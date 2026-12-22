@@ -1686,6 +1686,11 @@ function drawBack() {
     px[i] = dim[Math.max(0, Math.min(STEPS, Math.floor(k * STEPS + BAYER[(y & 3) * 4 + (x & 3)] / 16)))][at.get(px[i])];
   }
   g.putImageData(im, 0, 0);
+  // the bottom of the skull's teeth: no chest shows above this line
+  const m = big('maw'), mg = blank(m.width, m.height).getContext('2d'); mg.drawImage(m, 0, 0);
+  const mx = Math.round(m.width * 0.4), mw = Math.round(m.width * 0.2), ma = mg.getImageData(mx, 0, mw, m.height).data;
+  mouth = 0;
+  for (let i = 3; i < ma.length; i += 4) if (ma[i]) mouth = Math.floor((i >> 2) / mw) + 1;
   // Two spines, from neck to loin: the vertebrae grow on the way down and are spread to meet the skull above and the tailbones below.
   const k = box === 'chest' ? 1 : 0.66, y0 = big('maw').height, room = H - big('pelvis').height - y0, n = Math.max(1, Math.round(room / (17.5 * k)));
   const size = i => Math.min(5, Math.floor(i / n * 6)); let sum = 0, y = y0;
@@ -1697,6 +1702,7 @@ function drawBack() {
   }
 }
 const MID = () => FW + SPINE + CW / 2;                 // the middle of the chest tower
+let mouth = 0;                                         // where the chests come out, set by drawBack
 
 // the tower always reaches out of the top of the screen if there are enough chests
 function fill() {
@@ -1714,7 +1720,7 @@ function pop(i) {
   if (!c || S.wait <= 0) return false;
   stack.splice(i, 1);
   popSound();
-  const x = FW + SPINE + CW / 2, y = clamp(c.y + CH / 2, 10, H);
+  const x = FW + SPINE + CW / 2, y = clamp(c.y + CH / 2, mouth, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
     bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_BITS[c.pal]), t: 0.4 + rnd(0.5) });
   if (bits.length < 500) bits.push({ x, y, vx: -rnd(260) - 40, vy: -rnd(260) - 120, img: pic(`small${c.pal}o`), t: 0.7 });    // the empty one tumbles off
@@ -1889,6 +1895,7 @@ function frame(dt) {
   // chests
   const over = mouse.x >= FW && !chain.on ? chestAt(mouse.y) : -1;
   let floor = H - FOOT;
+  ux.save(); ux.beginPath(); ux.rect(FW, mouth, W - FW, H - mouth); ux.clip();
   stack.forEach((c, i) => {
     const rest = floor - CH;
     if (c.y < rest) { c.vy += 5200 * dt; c.y += c.vy * dt; }
@@ -1899,6 +1906,9 @@ function frame(dt) {
     if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
     if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
+  ux.fillStyle = '#000000'; ux.globalAlpha = 0.3;               // the skull's shadow on whatever is coming out
+  for (const h of [3, 6, 10, 15]) ux.fillRect(FW + SPINE - 1, mouth, CW + 2, h);
+  ux.restore();
   const maw = big('maw'), tail = big('pelvis');                // the thing that spits them out, and its other end
   ux.drawImage(maw, Math.round(MID() - maw.width / 2), 0);
   ux.drawImage(tail, Math.round(MID() - tail.width / 2), H - tail.height);

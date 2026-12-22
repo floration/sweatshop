@@ -136,6 +136,12 @@ ready.then(async ok => {
       const r = [...document.querySelectorAll('header > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
       check('header fits', r.every((a, i) => a.right <= innerWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
+    {
+      const strip = (y, h) => ux.getImageData(Math.round(FW * dpr), Math.round(y * dpr), Math.floor((W - FW) * dpr), Math.floor(h * dpr)).data.join();
+      const look = n => { S.wait = n; stack.length = bits.length = 0; for (let i = 0; i < 90; i++) frame(0.03); return [strip(0, mouth), strip(mouth, 60)]; };
+      const none = look(0), full = look(539);
+      check(`chests only show below the skull's teeth (line at ${mouth})`, mouth > 40 && mouth < big('maw').height && none[0] === full[0] && none[1] !== full[1]);
+    }
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
     S.last = Date.now();
     step(200);
