@@ -1,5 +1,5 @@
 # Renders all of Chest Nut's art the way 1997 did it: 3D models, one light, crushed onto a small palette.
-#   blender -b -P tools/render.py -- [items] [chests] [ui] [props] [tiles] [floor]      (no words = everything)
+#   blender -b -P tools/render.py -- [items] [chests] [ui] [frame] [props] [tiles] [floor]      (no words = everything)
 # Writes art/<name>.png (8-bit, palette from tools/palette.txt) and review sheets in obj/.
 # Everything is modelled in the picture plane: x right, y up, z toward the viewer.
 import bpy, sys, os, re, math, random, zlib, struct
@@ -88,7 +88,7 @@ SPEC = {
     'eye': ('#ff3018', '#ff3018', 0, .5, 1, 0, 6), 'flame': ('#ff7a18', '#d03008', 0, .6, 2, 0, 1.4), 'flame2': ('#ffd050', '#ff9a20', 0, .6, 2, 0, 2), 'bolt': ('#b8f0f0', '#60b0d8', 0, .3, 2, 0, 1),
     'dragon': ('#b83428', '#481010', 0, .4, 8, .7, 0), 'staryellow': ('#ffd860', '#d09020', .3, .3, 2, .1, .3), 'chain': ('#9aa0a8', '#2a2a2e', .8, .35, 4, .2, 0),
     'jewel0': ('#30060e', '#30060e', 0, .25, 1, 0, .02), 'jewel1': ('#780c1e', '#780c1e', 0, .25, 1, 0, .05), 'jewel2': ('#c01430', '#c01430', 0, .25, 1, 0, .1), 'jewel3': ('#ff5068', '#ff5068', 0, .25, 1, 0, .2),
-'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
+    'beam': ('#857a74', '#5a504e', 0, .75, 1.6, .15, 0), 'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
     'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
 }
 def M(name):
@@ -569,19 +569,32 @@ def frame_ring(size, t, prof, mat, rough=.03):       # a square ring whose heigh
     s = size / 2
     def f(X, Y): e = (s - np.maximum(np.abs(X), np.abs(Y))) / t; return np.where((e > 0) & (e < 1), prof(np.clip(e, 0, 1), X, Y), -1)
     return relief(f, mat, -s, s, -s, s, 64, rough=rough)
-@ui(108, 108)
-def u_frame():        # slice 22: stone blocks held by iron, a skull on each corner
-    S, T = 3.375, .6875
-    def p(e, X, Y):
-        a = np.where(np.abs(X) > np.abs(Y), Y, X); b = np.abs(((a + 1) % 1) - .5)
-        return .36 * np.sqrt(np.clip(1 - (2 * e - 1) ** 6, 0, 1)) - .2 * np.exp(-((.5 - b) / .035) ** 2) + .1 * np.exp(-((e - .5) / .12) ** 2)
-    frame_ring(S, T, p, 'darkstone', .1)
-    c = S / 2 - T / 2
+@ui(556, 556)
+def u_frame():        # slice 22. Each side is one long carved beam, 512 px before it starts over, and no two sides are alike
+    S, T, M = 17.375, .6875, 16; c = S / 2 - T / 2; dist = lambda X, x: (X - x + M / 2) % M - M / 2      # everything wraps around after M
+    def seg(X, Y, x0, y0, x1, y1, w):     # a chisel line
+        px, py, dx, dy = dist(X, x0), Y - y0, x1 - x0, y1 - y0; t = np.clip((px * dx + py * dy) / (dx * dx + dy * dy + 1e-9), 0, 1); return np.exp(-(np.hypot(px - dx * t, py - dy * t) / w) ** 2)
+    for side in range(4):
+        r = random.Random(40 + side); runes, x = [], .3
+        while x < M - .35:
+            y0, y1, k = -.13, .15, r.random()
+            runes.append((x, y0, x, y1)); d = r.choice((-.13, .13))
+            for _ in range(r.choice((1, 1, 2, 2, 3))): a = r.choice((y1, .06, 0, -.05)); runes.append((x, a, x + d, a + r.choice((-.11, .1, -.09)))); d = d if r.random() < .7 else -d
+            if k < .2: runes.append((x + d * 1.6, y0, x + d * 1.6, y1))
+            x += r.uniform(.38, .46) if r.random() > .24 else r.uniform(1.6, 3.6)        # words, with room between them
+        chips = [(r.uniform(0, M), r.uniform(.29, .37), r.uniform(.07, .3), r.uniform(.06, .13)) for _ in range(11)]
+        splits = [(M / 2, .16)] + [(r.uniform(0, M), r.uniform(.05, .12)) for _ in range(4)]; bends = [[r.uniform(-.09, .09) for _ in range(5)] for _ in splits]
+        def z(X, Y):
+            e = .5 - Y / T; lip = .46 * np.clip(1 - ((e - .13) / .17) ** 2, 0, 1) ** .5; cove = .16 + .5 * np.clip(e - .3, 0, 1) ** 2; h = smax(lip, cove, k=.02)
+            for s in runes: h = h - .05 * seg(X, Y + .05, *s, .034)
+            for cx, cy, w, d in chips: h = h - .28 * np.exp(-(dist(X, cx) / w) ** 4 - ((Y - cy) / d) ** 2) * (1 + 2 * noise(X, Y, 2))
+            for (cx, d), b in zip(splits, bends): h = h - d * np.exp(-((dist(X, cx) - np.interp(Y, np.linspace(-.35, .35, 5), b)) / .028) ** 2)
+            return h + .10 * noise(X, Y + side, .5) + .05 * noise(X, Y + side * 3, 1)
+        def beam():
+            relief(z, 'beam', -S / 2, S / 2, -T / 2, T / 2, 72, cut=-9); rod((-S / 2, -T / 2 + .08, .36), (S / 2, -T / 2 + .08, .36), .08, 'bronze')
+        sub(Rot(90 * side, 'Z') @ At(0, c, 0), beam)
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            box(sx * c, sy * c, .68, .68, 'blackiron', .5, .1, .1); skull('bone', sx * c, sy * c, .32, .36)
-    for k in range(4):
-        for t in (-.5, .5): spin(ball(t, c, .07, 'bronze', .42), k * 90)
+        for sy in (-1, 1): box(sx * c, sy * c, .7, .7, 'beam', .8, .1, .1); ring(sx * c, sy * c, .27, .04, 'bronze', .45); skull('bone', sx * c, sy * c, .32, .42)
 @ui(48, 48)
 def u_rim():          # slice 8, around buttons
     frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'bronze', .05)
@@ -920,7 +933,8 @@ if 'skulls' in WANT:                 # just to look at while sculpting, big and 
 if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEMS[k][0] == 32 else 1)
 isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
-if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k)}, 'ui', .06, lambda k: SMALL.get(k, 1))
+if not WANT or 'frame' in WANT: sheet({'frame': UI['frame']}, 'frame', .06, lambda k: 1)
+if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k != 'frame'}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()
 if not WANT or 'tiles' in WANT or 'floor' in WANT: floor()
