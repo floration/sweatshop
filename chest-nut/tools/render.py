@@ -837,7 +837,7 @@ def scene_setup():
         for d in p.devices: d.use = d.type == 'OPTIX'
         c.device = 'GPU'
     except Exception as e: print('cpu', e)
-    c.samples = 24 if 'skulls' in WANT else 96; c.use_denoising = False; c.max_bounces = 4; s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'
+    c.samples = 24 if 'skulls' in WANT or 'draft' in WANT else 96; c.use_denoising = False; c.max_bounces = 4; s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.5, .55, .7, 1); bg.inputs[1].default_value = .35
     for col, e, ang, d in (((1, .93, .82), 4.2, 12, (.55, -.8, -.75)), ((1, .4, .15), 1.1, 30, (-.9, .55, -.35)), ((.5, .6, 1), .5, 30, (-.6, -.3, -1))):
         l = bpy.data.lights.new('sun', 'SUN'); l.color = col; l.energy = e; l.angle = math.radians(ang); o = bpy.data.objects.new('sun', l); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).to_track_quat('-Z', 'Y'); s.collection.objects.link(o)
@@ -893,10 +893,15 @@ def sheet(things, name, dither, scale, WID=1280):
     for k, (w, h, f) in things.items():
         if k in skip: continue
         px, py = at[k]; cut = pre[py:py + h, px:px + w]; q = quantize(rgb[py:py + h, px:px + w], dither); m = cut[..., 3] > .5
-        if k.startswith(('chest', 'small', 'p_')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
+        if k.startswith(('chest', 'small', 'p_', 'mob', 'wee')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
         else: save(k, q, m)
         look[py:py + h, px:px + w] = np.where(m, q, look[py:py + h, px:px + w])
-    old, globals()['ART'] = ART, OBJ; save('sheet_' + name, look); globals()['ART'] = old
+    old, globals()['ART'] = ART, OBJ; save('sheet_' + name, look)
+    if name.startswith('mobs'):                       # triple size, five in a row, to look at
+        ks = [k for k in things if k.startswith('mob_')]; t = np.full((-(-len(ks) // 5) * 112, 5 * 100), HEX.index('#2b2223'), np.uint8)
+        for i, k in enumerate(ks): px, py = at[k]; y, x = i // 5 * 112 + 2, i % 5 * 100 + 2; c = look[py:py + 108, px:px + 96]; t[y:y + 108, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + 108, x:x + 96], c)
+        save('big_' + name, t.repeat(3, 0).repeat(3, 1))
+    globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
 
 # ------------------------------------------------------------------ tiling surfaces, lit from the same side
@@ -1015,6 +1020,10 @@ _f = os.path.join(ROOT, 'tools', 'chests_more.py'); exec(compile(open(_f, encodi
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 _some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
 if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
+for _n in ('mobs.py', 'mobs2.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+if not WANT or 'mobs' in WANT: sheet(MOBS, 'mobs', .05, lambda k: 1, 1000)
+_some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT}                  # "-- mob_ghoul mob_troll": just those
+if _some: sheet(_some, 'mobs_some', .05, lambda k: 1, 640)
 if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones

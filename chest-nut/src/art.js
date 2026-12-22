@@ -55,14 +55,20 @@ const GOLDEN = '4', CHEST_LOOKS = Object.keys(FILES).filter(k => /^chest(\d|_[a-
 const chestName = look => ['Oak', 'Ash', 'Moss', 'Blue', 'Golden'][look] || look[1].toUpperCase() + look.slice(2);
 const chestOff = new Set();      // looks kept out of the tower, see the Chests tab (racks.js)
 const chestBits = {};
-function bitsOf(look) {          // what flies off when one pops: colors from all over its picture, minus the darkest
+function bitsOf(look, kind = 'chest') {          // what flies off when one pops: colors from all over its picture, minus the darkest
   if (!chestBits[look]) {
-    const p = pic('chest' + look), c = blank(p.width, p.height), g = c.getContext('2d'); g.drawImage(p, 0, 0);
+    const p = pic(kind + look), c = blank(p.width, p.height), g = c.getContext('2d'); g.drawImage(p, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data, all = [];
     for (let i = 0; i < d.length; i += 4 * 37) if (d[i + 3] && d[i] + d[i + 1] + d[i + 2] > 150) all.push('#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''));
     chestBits[look] = all;
   }
   return chestBits[look];
+}
+// Monsters: art/mob_<name>.png, and wee_<name> for windows with less room (tools/mobs.py). They stand in the left column.
+const MOB_LOOKS = Object.keys(FILES).filter(k => k.startsWith('mob_')).map(k => k.slice(3)).sort(), mobOff = new Set(), MOBS_ON = { on: true };      // both set in the Monsters tab (racks.js)
+function newMob(near) {
+  const on = MOB_LOOKS.filter(l => !mobOff.has(l)), free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length > 1 ? on.filter(l => l !== near[near.length - 1]) : on.length ? on : MOB_LOOKS;
+  return from[Math.floor(Math.random() * from.length)];
 }
 // Any look that is switched on, but not one of the last few in the stack again.
 function newLook(near) {

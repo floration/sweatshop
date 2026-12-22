@@ -397,6 +397,8 @@ const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getCo
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
 let LIFT = 0;                                          // how far the skull reaches up over the top bar
 let SPINE = 30, FOOT = 94;                            // width of the backbone on either side of the chests, height of the ornament they stand on
+let FL = 0, TX = 0;                                   // the ground is FW wide and starts at FL, right of the monsters; the chest tower starts at TX
+let den = null, dens = [];                            // the monster column (null: no room or switched off) and who stands in it, bottom one first
 const big = name => pic(box === 'chest' ? name : name + 'small');
 const boxPic = c => pic(box + c.pal);
 let stack = [];                                        // chests you can see, bottom one first
@@ -404,6 +406,22 @@ const bits = [], chain = { on: false, t: 0, n: 0 };
 const mouse = { x: -99, y: -99, mode: '', t: 0, n: 0 };
 const TOP = 112, FLOOR_BAR = 64;
 
+// A skull on a canvas of its own: it rises out of the yard and over the top bar. The left one looks the other way.
+const flipped = im => { const c = blank(im.width, im.height), g = c.getContext('2d'); g.scale(-1, 1); g.drawImage(im, -im.width, 0); return c; };
+function crown(mc, m, mid) {
+  const lift = Math.round(m.height * (innerWidth > 1080 ? 0.3 : 0.21)), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');      // on a phone there are buttons right above it
+  mc.width = m.width + 5; mc.height = m.height;
+  g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, lift);      // its shadow on the bar, the one on the ground is in drawBack
+  g.clearRect(0, lift, mc.width, m.height);
+  const s = blank(mc.width, mc.height); s.getContext('2d').drawImage(mc, 0, 0);
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, mc.width, mc.height); g.globalAlpha = 0.6; g.drawImage(s, 0, 0); g.globalAlpha = 1; g.drawImage(m, 0, 0);
+  mc.style.left = $('yard').offsetLeft + left + 'px'; mc.style.top = $('yard').offsetTop - lift + 'px';
+  // the bottom of its teeth: nothing in the column shows above this line
+  const mx = Math.round(m.width * 0.4), mw = Math.round(m.width * 0.2), t = blank(m.width, m.height).getContext('2d'); t.drawImage(m, 0, 0);
+  const a = t.getImageData(mx, 0, mw, m.height).data; let low = 0;
+  for (let i = 3; i < a.length; i += 4) if (a[i]) low = Math.floor((i >> 2) / mw) + 1 - lift;
+  return [lift, low];
+}
 function resize() {
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
@@ -413,24 +431,21 @@ function resize() {
   cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
   box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
   [SPINE, FOOT] = box === 'chest' ? [30, 94] : [20, 62];
-  FW = W - CW - SPINE * 2 - 2;
-  $('yard').style.setProperty('--shaft', W - FW + 'px');
-  {                                                    // the skull has a canvas of its own, it rises out of the yard and over the top bar
-    const m = big('maw'), mc = $('maw'), left = Math.round(MID() - m.width / 2), g = mc.getContext('2d');
-    LIFT = Math.round(m.height * (innerWidth > 1080 ? 0.3 : 0.21));      // on a phone there are buttons right above it
-    mc.width = m.width + 5; mc.height = m.height;
-    g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, LIFT);      // its shadow on the bar, the one on the ground is in drawBack
-    g.clearRect(0, LIFT, mc.width, m.height);
-    const s = blank(mc.width, mc.height); s.getContext('2d').drawImage(mc, 0, 0);
-    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, mc.width, mc.height); g.globalAlpha = 0.6; g.drawImage(s, 0, 0); g.globalAlpha = 1; g.drawImage(m, 0, 0);
-    mc.style.left = $('yard').offsetLeft + left + 'px'; mc.style.top = $('yard').offsetTop - LIFT + 'px';
-    document.documentElement.style.setProperty('--levers', innerWidth - $('yard').offsetLeft - left + 'px');      // the top bar's text stays left of it
-  }
+  TX = W - CW - SPINE * 2 - 2;
+  // the monsters get what the loot can spare: big ones, small ones or none
+  den = null;
+  if (MOBS_ON.on) for (const [kind, w2, sp, foot, room] of [['mob', 90, 30, 94, 390], ['wee', 60, 20, 62, 340]]) if (!den && TX - w2 - sp * 2 - 2 >= room)
+    den = { kind, w: w2, sp, foot, mid: sp + 2 + w2 / 2, big: name => flipped(pic(kind === 'mob' ? name : name + 'small')) };
+  FL = den ? den.w + den.sp * 2 + 2 : 0; FW = TX - FL;
+  $('yard').style.setProperty('--shaft', W - TX + 'px'); $('yard').style.setProperty('--den', FL + 'px');
+  [LIFT, mouth] = crown($('maw'), big('maw'), MID());
+  $('maw2').hidden = !den; if (den) [den.lift, den.mouth] = crown($('maw2'), den.big('maw'), den.mid);
+  document.documentElement.style.setProperty('--levers', innerWidth - $('yard').offsetLeft - Math.round(MID() - big('maw').width / 2) + 'px');      // the top bar's text stays left of it
   cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
-  stack = [];
-  fill();
-  if (!first) stack.forEach((c, i) => { c.y = H - FOOT - (i + 1) * CH; });
+  stack = []; dens = [];
+  fill(); fillDen();
+  if (!first) { stack.forEach((c, i) => { c.y = H - FOOT - (i + 1) * CH; }); if (den) { let y = H - den.foot; for (const m of dens) m.y = y -= tallOf(m); } }
   relabel(); bagDirty = true;
 }
 // What stands around on the ground: name, how often, solid (loot lands beside it and it keeps to the sides).
@@ -444,13 +459,13 @@ function scatter() {
     const of = PROPS.filter(p => p[2] === solid && !props.some(o => o.name === p[0] && Math.hypot(o.x - x, o.y - y) < 330));      // no twins in sight of each other
     if (!of.length) return;
     let k = rand() * of.reduce((n, p) => n + p[1], 0); const name = of.find(p => (k -= p[1]) < 0)[0], im = pic(name), r = im.width / 2;
-    x = clamp(x, r * 0.55, FW - r * 0.8);
+    x = clamp(x, FL + r * (FL ? 0.8 : 0.55), TX - r * 0.8);
     if (props.some(p => Math.hypot(p.x - x, (p.y - y) * 2) < (p.r + r) * 0.95)) return;
     props.push({ name, im, x, y, r, solid });
   };
   for (let i = 0; i < 400; i++) {                      // the sides are cluttered, the middle is where loot lands
     const x = rand() * FW, y = 60 + rand() * (H - 90), mid = Math.hypot((x - FW / 2) / (FW * 0.42), (y - H * 0.62) / (H * 0.33));
-    if (i % 3 ? props.length < FW * H / 21000 && mid > 1 : i < 60) add(i % 3 ? 1 : 0, x, y);
+    if (i % 3 ? props.length < FW * H / 21000 && mid > 1 : i < 60) add(i % 3 ? 1 : 0, FL + x, y);
   }
   props.sort((a, b) => a.y - b.y);
 }
@@ -472,19 +487,23 @@ function drawBack() {
     g.drawImage(p.im, x0, y0);
   }
   // Two spines, from neck to loin: the vertebrae grow on the way down and are spread to meet the skull above and the tailbones below.
+  const cols = [{ mid: MID(), w: CW, sp: SPINE, big, lift: LIFT, k: box === 'chest' ? 1 : 0.66 }];
+  if (den) cols.push({ ...den, k: den.kind === 'mob' ? 1 : 0.66 });
   const spines = (g, dx, dy) => {
-    const k = box === 'chest' ? 1 : 0.66, y0 = big('maw').height - LIFT, room = H - big('pelvis').height - y0, n = Math.max(1, Math.round(room / (17.5 * k)));
-    const size = i => Math.min(5, Math.floor(i / n * 6)); let sum = 0, y = y0;
-    for (let i = 0; i < n; i++) sum += 15 + size(i);
-    for (let i = 0; i < n; i++) {
-      const v = big('vert' + size(i)), step = (15 + size(i)) * room / sum;
-      for (const x of [-1, 1]) g.drawImage(v, Math.round(MID() + x * (CW + SPINE) / 2 - v.width / 2) + dx, Math.round(y + step / 2 - v.height / 2) + dy);
-      y += step;
+    for (const { mid, w, sp, big, lift, k } of cols) {
+      const y0 = big('maw').height - lift, room = H - big('pelvis').height - y0, n = Math.max(1, Math.round(room / (17.5 * k)));
+      const size = i => Math.min(5, Math.floor(i / n * 6)); let sum = 0, y = y0;
+      for (let i = 0; i < n; i++) sum += 15 + size(i);
+      for (let i = 0; i < n; i++) {
+        const v = big('vert' + size(i)), step = (15 + size(i)) * room / sum;
+        for (const x of [-1, 1]) g.drawImage(v, Math.round(mid + x * (w + sp) / 2 - v.width / 2) + dx, Math.round(y + step / 2 - v.height / 2) + dy);
+        y += step;
+      }
     }
   };
-  {                                                    // the tower lies on the same ground and throws a shadow in its own shape
-    const s = blank(W, H).getContext('2d'), a = big('maw'), b = big('pelvis');
-    spines(s, 5, 4); s.drawImage(a, Math.round(MID() - a.width / 2) + 5, 4 - LIFT); s.drawImage(b, Math.round(MID() - b.width / 2) + 5, H - b.height + 4);
+  {                                                    // the columns lie on the same ground and throw a shadow in their own shape
+    const s = blank(W, H).getContext('2d'); spines(s, 5, 4);
+    for (const { mid, big, lift } of cols) { const a = big('maw'), b = big('pelvis'); s.drawImage(a, Math.round(mid - a.width / 2) + 5, 4 - lift); s.drawImage(b, Math.round(mid - b.width / 2) + 5, H - b.height + 4); }
     const d = s.getImageData(0, 0, W, H).data; for (let i = 0; i < shade.length; i++) if (d[i * 4 + 3]) shade[i] *= 0.4;
   }
   // torchlight: every palette color at every brightness is looked up once, steps are dithered
@@ -497,11 +516,6 @@ function drawBack() {
     px[i] = dim[Math.max(0, Math.min(STEPS, Math.floor(k * STEPS + BAYER[(y & 3) * 4 + (x & 3)] / 16)))][at.get(px[i])];
   }
   bare = new Uint8Array(W * H); for (let i = 0; i < bare.length; i++) bare[i] = at.get(px[i]);
-  // the bottom of the skull's teeth: no chest shows above this line
-  const m = big('maw'), mg = blank(m.width, m.height).getContext('2d'); mg.drawImage(m, 0, 0);
-  const mx = Math.round(m.width * 0.4), mw = Math.round(m.width * 0.2), ma = mg.getImageData(mx, 0, mw, m.height).data;
-  mouth = 0;
-  for (let i = 3; i < ma.length; i += 4) if (ma[i]) mouth = Math.floor((i >> 2) / mw) + 1 - LIFT;
   bones = blank(W, H); spines(bones.getContext('2d'), 0, 0);
   graded = ''; gradeWorld();
 }
@@ -518,7 +532,7 @@ function gradeWorld() {
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
     let s = LV;
     if (vig) {                                         // light stays where the loot lands
-      const u = (x - FW / 2) / (FW * 0.62), v = (y - H * 0.55) / (H * 0.68), t = Math.min(1, Math.max(0, (Math.sqrt(u * u + v * v) - from) / (1 - from)));
+      const u = (x - FL - FW / 2) / (FW * 0.62), v = (y - H * 0.55) / (H * 0.68), t = Math.min(1, Math.max(0, (Math.sqrt(u * u + v * v) - from) / (1 - from)));
       s = Math.min(LV, Math.floor((1 - vig * t * t * (3 - 2 * t)) * LV + BAYER[(y & 3) * 4 + (x & 3)] / 16));
     }
     px[i] = lut[s * 256 + bare[i]];
@@ -526,9 +540,48 @@ function gradeWorld() {
   g.putImageData(im, 0, 0); g.drawImage(bones, 0, 0);
 }
 fxWorldChanged = gradeWorld;
-const MID = () => FW + SPINE + CW / 2;                 // the middle of the chest tower
+const MID = () => TX + SPINE + CW / 2;                 // the middle of the chest tower
 let rush = 0;                                          // chests popped per second lately, sets how fast the tower falls
-let mouth = 0;                                       // where the chests come out, set by drawBack
+let mouth = 0;                                       // where the chests come out, set by resize
+
+// The monsters on the left stand on each other just like the chests, each on its own slab. They are only there to look at:
+// hit one and it bursts, nothing drops, the next one comes down. Which ones there are is in art.js, the Monsters tab picks.
+const tallOf = m => pic(den.kind + m.pal).height + 2;
+function fillDen() {
+  if (!den) return;
+  let tall = dens.reduce((n, m) => n + tallOf(m), 0);
+  while (tall < H + 130) {
+    const top = dens[dens.length - 1], m = { y: 0, vy: top ? top.vy : 0, pal: newMob(dens.map(m => m.pal)), jig: 0 };
+    m.y = Math.min(0, top ? top.y : 0) - tallOf(m); dens.push(m); tall += tallOf(m);
+  }
+}
+const mobAt = (x, y) => den && x >= 0 && x < FL && y > den.mouth ? dens.findIndex(m => y >= m.y && y < m.y + tallOf(m)) : -1;
+function squash(i) {
+  const m = dens[i], y = clamp(m.y + tallOf(m) / 2, den.mouth, H);
+  dens.splice(i, 1); popSound();
+  for (let k = 0; k < 16 && bits.length < 500; k++) bits.push({ x: den.mid + rnd(den.w * 0.6) - den.w * 0.3, y: y + rnd(40) - 20, vx: rnd(480) - 200, vy: -rnd(300) - 30, s: 3 + Math.floor(rnd(5)), c: pick(bitsOf(m.pal, 'mob')), t: 0.4 + rnd(0.5) });
+  fillDen();
+}
+function drawDen(dt) {
+  if (!den) return;
+  fillDen();
+  const over = mouse.mode ? -1 : mobAt(mouse.x, mouse.y); let floor = H - den.foot;
+  ux.save(); ux.beginPath(); ux.rect(0, den.mouth, FL, H - den.mouth); ux.clip();
+  dens.forEach((m, i) => {
+    const p = pic(den.kind + m.pal), h = p.height, rest = floor - h - 2;
+    if (m.y < rest) { m.vy += 5200 * dt; m.y += m.vy * dt; }
+    if (m.y >= rest) { if (m.vy > 60) m.jig = Math.min(1, m.vy / 900); m.y = rest; m.vy = 0; }
+    m.jig = Math.max(0, m.jig - dt * 6); floor = m.y;
+    const q = Math.round(m.jig * 9);                         // clay gives a little when it lands
+    if (m.y > -h) ux.drawImage(p, Math.round(den.mid - p.width / 2) - (q >> 1), Math.round(m.y) + 2 + q, p.width + q, h - q);
+    if (i === over) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(den.sp + 1, Math.round(m.y) + 1, den.w + 2, h + 1); }
+  });
+  ux.fillStyle = '#000000'; ux.globalAlpha = 0.3;
+  for (const h of [3, 6, 10, 15]) ux.fillRect(den.sp + 2, den.mouth, den.w, h);
+  ux.restore();
+  if (!den.tail) den.tail = den.big('pelvis');
+  ux.drawImage(den.tail, Math.round(den.mid - den.tail.width / 2), H - den.tail.height);
+}
 
 // the tower always reaches out of the top of the screen if there are enough chests
 function fill() {
@@ -546,7 +599,7 @@ function pop(i) {
   if (!c || S.wait <= 0) return false;
   stack.splice(i, 1);
   popSound();
-  const x = FW + SPINE + CW / 2, y = clamp(c.y + CH / 2, mouth, H);
+  const x = MID(), y = clamp(c.y + CH / 2, mouth, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
     bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(bitsOf(c.pal)), t: 0.4 + rnd(0.5) });
   loot(c.pal === GOLDEN, x, y);
@@ -561,7 +614,7 @@ const holdRate = t => Math.min(100, 3 + 1.5 * t * t) * (1 + stats().grip * 0.02)
 // Put an item on the ground. It flies there from sx, sy.
 function lay(it, sx, sy, now) {
   let x, y, n = 0;
-  do { const a = rnd(Math.PI * 2), d = Math.sqrt(Math.random()); x = 0.5 + Math.cos(a) * d * 0.36; y = 0.62 + Math.sin(a) * d * 0.28; } while (++n < 20 && inProp(x * FW, y * H));
+  do { const a = rnd(Math.PI * 2), d = Math.sqrt(Math.random()); x = 0.5 + Math.cos(a) * d * 0.36; y = 0.62 + Math.sin(a) * d * 0.28; } while (++n < 20 && inProp(FL + x * FW, y * H));
   const g = { it, x: now && it.gx ? clamp(it.gx, 0.05, 0.95) : x, y: now && it.gy ? clamp(it.gy, 0.1, 0.95) : y, sx, sy, t: now ? 1 : 0, lab: null, spin: rnd(9) };
   delete it.gx; delete it.gy; delete it.x; delete it.y;
   G.push(g);
@@ -573,7 +626,7 @@ function lay(it, sx, sy, now) {
     say('Floor is full, selling the worst bits');
   }
 }
-function drop(it, x = FW * 0.5, y = H * 0.4) { lay(it, x, y); }
+function drop(it, x = FL + FW * 0.5, y = H * 0.4) { lay(it, x, y); }
 function lift(g) { unlabel(g); const i = G.indexOf(g); if (i >= 0) G.splice(i, 1); refill = true; settleIn = settleIn || SETTLE; }
 function pickUp(g) {
   if (collect(g.it)) { lift(g); return true; }
@@ -607,17 +660,18 @@ function unlabel(g) {
 }
 function place(g) {
   labelFont();
-  const text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width) + 14;
+  let text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width) + 14;
+  while (w > FW - 12 && text.length > 6) { text = text.replace(/\.*$/, '').slice(0, -1).trim() + '...'; w = Math.ceil(cx.measureText(text).width) + 14; }      // too long for a narrow ground
   if (w > FW - 12) return false;
-  const px = g.x * FW, want = clamp(Math.floor((g.y * H - TOP) / rowH()), 0, rows.length - 1);
+  const px = FL + g.x * FW, want = clamp(Math.floor((g.y * H - TOP) / rowH()), 0, rows.length - 1);
   let best = null, cost = 1e9;
   for (let r = 0; r < rows.length; r++) {
     const dr = r - want, base = Math.abs(dr) * rowH() * (dr > 0 ? 2.2 : 1.3);
     if (base >= cost) continue;
-    let from = 6;
+    let from = FL + 6;
     const row = rows[r];
     for (let i = 0; i <= row.length; i++) {
-      const to = i < row.length ? row[i].lab.x - 3 : FW - 6;
+      const to = i < row.length ? row[i].lab.x - 3 : TX - 6;
       if (to - from >= w) {
         const x = clamp(px - w / 2, from, to - w), c = base + Math.abs(x + w / 2 - px);
         if (c < cost) { cost = c; best = { row: r, i, x: Math.round(x), y: TOP + r * rowH(), w, text }; }
@@ -645,7 +699,7 @@ function landed(g) {
 }
 // Something left the pile: labels that had to sit away from their item look for a closer spot,
 // farthest first, until nobody can improve. The one under the mouse stays put.
-const strayed = g => Math.abs(g.lab.y + rowH() / 2 - g.y * H) + Math.abs(g.lab.x + g.lab.w / 2 - g.x * FW);
+const strayed = g => Math.abs(g.lab.y + rowH() / 2 - g.y * H) + Math.abs(g.lab.x + g.lab.w / 2 - FL - g.x * FW);
 function settle() {
   const hot = mouse.mode === 'pop' ? null : labelAt(mouse.x, mouse.y);
   for (let pass = 0, moved = true; moved && pass < 6; pass++) {
@@ -694,7 +748,7 @@ function frame(dt) {
       if (g.t >= 1) landed(g);
     }
     if (g.t >= 1 && !g.lab) continue;
-    const a = artOf(g.it).img, gx = g.x * FW, gy = g.y * H, t = g.t;
+    const a = artOf(g.it).img, gx = FL + g.x * FW, gy = g.y * H, t = g.t;
     const x = t < 1 ? g.sx + (gx - g.sx) * t : gx, y = t < 1 ? g.sy + (gy - g.sy) * t - Math.sin(t * Math.PI) * 170 : gy;
     const r = rarOf(g.it);
     if (t >= 1 && r >= 4) {                                   // light beam on the really good stuff
@@ -709,15 +763,16 @@ function frame(dt) {
     cx.drawImage(a, Math.round(x - a.width / 2), Math.round(y - a.height / 2));
   }
 
+  drawDen(dt);
   // chests
-  const over = mouse.x >= FW && !chain.on ? chestAt(mouse.y) : -1;
+  const over = mouse.x >= TX && !chain.on ? chestAt(mouse.y) : -1;
   // Chests fall by gravity, but while popping goes on they also catch up with the popping speed,
   // so the tower never lags more than about half a chest behind however fast that gets.
   const pace = chain.on ? popRate(chain.t) : mouse.mode === 'pop' ? holdRate(mouse.t) : 0;
   rush = Math.max(pace, rush * Math.exp(-dt * 5));
   const catchUp = 1 - Math.exp(-dt * rush * 2);
   let floor = H - FOOT;
-  ux.save(); ux.beginPath(); ux.rect(FW, mouth, W - FW, H - mouth); ux.clip();
+  ux.save(); ux.beginPath(); ux.rect(TX, mouth, W - TX, H - mouth); ux.clip();
   stack.forEach((c, i) => {
     const rest = floor - CH;
     if (c.y < rest) { c.vy += 5200 * dt; c.y += Math.max(c.vy * dt, (H - FOOT - (i + 1) * CH - c.y) * catchUp); }
@@ -725,12 +780,12 @@ function frame(dt) {
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
     const q = Math.round(c.jig * 7);
-    if (c.y > -CH) { const p = boxPic(c), w = Math.min(p.width, CW), h = Math.min(p.height, CH - 1); ux.drawImage(p, FW + SPINE + (CW - w >> 1) - (q >> 1), Math.round(c.y) + CH - h + q, w + q, h - q); }      // some are a little narrower
-    if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
+    if (c.y > -CH) { const p = boxPic(c), w = Math.min(p.width, CW), h = Math.min(p.height, CH - 1); ux.drawImage(p, TX + SPINE + (CW - w >> 1) - (q >> 1), Math.round(c.y) + CH - h + q, w + q, h - q); }      // some are a little narrower
+    if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(TX + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
   ux.fillStyle = '#000000'; ux.globalAlpha = 0.3;               // the skull's shadow on whatever is coming out
   const above = stack.length ? Math.max(mouth, stack[stack.length - 1].y) : H;      // only on chests, never on the bare ground
-  for (const h of [3, 6, 10, 15]) if (above < mouth + h) ux.fillRect(FW + SPINE, above, CW, mouth + h - above);
+  for (const h of [3, 6, 10, 15]) if (above < mouth + h) ux.fillRect(TX + SPINE, above, CW, mouth + h - above);
   ux.restore();
   const tail = big('pelvis');                          // the other end of the thing that spits them out (#maw, see resize)
   ux.drawImage(tail, Math.round(MID() - tail.width / 2), H - tail.height);
@@ -759,8 +814,8 @@ function frame(dt) {
     cx.fillStyle = g === hot ? '#3b3059' : INK; cx.fillRect(x, y, l.w, h);
     cx.fillStyle = col; cx.fillText(l.text, x + 8, y + base);
   }
-  cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
-  if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
+  cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= TX || mobAt(mouse.x, mouse.y) >= 0 ? 'pointer' : 'default';
+  if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(FL, 0, FW, H); }   // a gold frame that thins out
 
   const hid = G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
   put($('numText'), 'textContent', (S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.') + (hid ? ` / ${hid} drops buried` : ''));
@@ -775,9 +830,10 @@ const letGo = () => { mouse.mode = ''; };
 cv.addEventListener('pointerdown', e => {
   if (e.button) return;
   [mouse.x, mouse.y] = spot(e);
-  if (held) { drop(held, mouse.x, mouse.y); G[G.length - 1].x = clamp(mouse.x / FW, 0.05, 0.95); G[G.length - 1].y = clamp(mouse.y / H, 0.1, 0.95); held = null; bagDirty = true; return; }
+  if (held) { drop(held, mouse.x, mouse.y); G[G.length - 1].x = clamp((mouse.x - FL) / FW, 0.05, 0.95); G[G.length - 1].y = clamp(mouse.y / H, 0.1, 0.95); held = null; bagDirty = true; return; }
   try { cv.setPointerCapture(e.pointerId); } catch {}
-  if (mouse.x >= FW) { mouse.mode = 'pop'; mouse.t = mouse.n = 0; pop(chestAt(mouse.y)); return; }
+  { const i = mobAt(mouse.x, mouse.y); if (i >= 0) { squash(i); return; } }
+  if (mouse.x >= TX) { mouse.mode = 'pop'; mouse.t = mouse.n = 0; pop(chestAt(mouse.y)); return; }
   mouse.mode = 'loot';
   const g = labelAt(mouse.x, mouse.y);
   if (g) pickUp(g);

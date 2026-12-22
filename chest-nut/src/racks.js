@@ -37,3 +37,43 @@ rackPage.addEventListener('contextmenu', e => {
   rackChange(true);
 });
 drawRacks();
+
+// The Monsters tab: the same for the column on the left, which can also be put away altogether.
+const DEN_KEY = 'chestnut.mobs', denPage = devEl.querySelector('[data-page=mobs]'), mobName = l => l[1].toUpperCase() + l.slice(2);
+let denBig = 2;
+try { const o = JSON.parse(localStorage.getItem(DEN_KEY)); if (o) { for (const l of [].concat(o.off)) if (MOB_LOOKS.includes(l)) mobOff.add(l); MOBS_ON.on = o.on !== false; if (o.big === 1 || o.big === 3) denBig = o.big; } } catch {}
+denPage.innerHTML = `<div class="caps"><button data-big="1">Real size</button><button data-big="2">Double</button><button data-big="3">Triple</button></div>
+  <div class="list"><div class="racks mobs">${MOB_LOOKS.map(l => `<button data-look="${l}" aria-label="${mobName(l)}"><img alt="" src="${url('mob' + l)}"><small>${mobName(l)}</small></button>`).join('')}</div></div>
+  <p></p><div class="caps"><button data-column></button><button data-rackcopy>Copy what's off</button><button data-rackall>All on</button></div>`;
+function drawMobs() {            // not before the game is up
+  denPage.style.setProperty('--big', denBig);
+  for (const b of denPage.querySelectorAll('[data-big]')) b.setAttribute('aria-pressed', +b.dataset.big === denBig);
+  for (const b of denPage.querySelectorAll('[data-look]')) { b.classList.toggle('off', mobOff.has(b.dataset.look)); b.firstChild.style.width = pic('mob' + b.dataset.look).width * denBig + 'px'; }
+  denPage.querySelector('[data-column]').textContent = MOBS_ON.on ? 'Hide the column' : 'Show the column';
+  denPage.querySelector('p').textContent = `${MOB_LOOKS.length} monsters, ${mobOff.size ? mobOff.size + ' off' : 'all in the column'}. Click one to switch it off or on, right click to see only that one.${MOBS_ON.on && !den ? ' This window is too narrow for the column.' : ''}`;
+}
+function mobChange(fresh) {      // fresh: everybody in the column is drawn again
+  try { localStorage.setItem(DEN_KEY, JSON.stringify({ off: [...mobOff], on: MOBS_ON.on, big: denBig })); } catch {}
+  dens.forEach((m, i) => { if (fresh || mobOff.has(m.pal)) m.pal = newMob(fresh ? dens.slice(0, i).map(o => o.pal) : dens.filter(o => o !== m).map(o => o.pal)); });
+  drawMobs();
+}
+denPage.addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b && b.dataset;
+  if (!d) return;
+  if (d.big) denBig = +d.big;
+  if (d.look && !mobOff.delete(d.look)) mobOff.add(d.look);
+  if ('column' in d) { MOBS_ON.on = !MOBS_ON.on; W = -1; resize(); }      // everything on the ground makes room or spreads out again
+  if ('rackall' in d) mobOff.clear();
+  if ('rackcopy' in d) {
+    const t = 'Chest Nut monsters to drop: ' + ([...mobOff].map(mobName).join(', ') || 'none');
+    navigator.clipboard.writeText(t).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy what\'s off'; }, 1500); }, () => prompt('Copy this:', t));
+  }
+  mobChange('rackall' in d || d.look && !mobOff.has(d.look));
+});
+denPage.addEventListener('contextmenu', e => {
+  const l = e.target.closest('[data-look]')?.dataset.look;
+  if (!l) return;
+  const others = MOB_LOOKS.filter(k => k !== l), alone = !mobOff.has(l) && others.every(k => mobOff.has(k));
+  mobOff.clear(); if (!alone) others.forEach(k => mobOff.add(k));
+  mobChange(true);
+});

@@ -10,7 +10,7 @@ ready.then(async ok => {
   const step = n => { for (let i = 0; i < n; i++) frame(0.016); };
   const total = () => S.bag.concat(G.map(g => g.it)).filter(i => i.t !== 'c').reduce((n, i) => n + i.n, 0);
   const tidy = bag => bag.every(i => { const b = blockers(bag, i, i.x, i.y); return b && !b.length; });
-  const labelsOk = () => rows.every(r => r.every((g, i) => g.lab.x >= 0 && g.lab.x + g.lab.w <= FW && (!i || r[i - 1].lab.x + r[i - 1].lab.w <= g.lab.x)));
+  const labelsOk = () => rows.every(r => r.every((g, i) => g.lab.x >= FL && g.lab.x + g.lab.w <= TX &&(!i || r[i - 1].lab.x + r[i - 1].lab.w <= g.lab.x)));
   const dress = () => { for (const s in SLOTS) S.gear[s] = makeGear(2 + Math.floor(Math.random() * 4), 12, BASES.filter(b => b.kind === SLOTS[s][1])[Math.floor(Math.random() * 2)].id); grown(); };
   const stuff = () => { for (const it of ITEMS) { S.found[it.id] = 1; stow(S.bag, { t: 'm', id: it.id, n: Math.ceil(60 / [1, 2, 4, 10, 40, 200][it.rar]) }); } for (const o of ORBS) stow(S.bag, { t: 'o', id: o.id, n: 4 }); };
   const at = (el, x, y) => { const r = el.getBoundingClientRect(); return { clientX: r.left + x, clientY: r.top + y, button: 0, bubbles: true, pointerId: 1 }; };
@@ -78,7 +78,11 @@ ready.then(async ok => {
     devGo('chests'); toggleDev(true);
     if (scene === 'chests2') { rackPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1200px;max-height:none'; }
   }
-  if (scene === 'pull') {                              // dev items in the bag, worn, on the ground and one on the cursor
+  if (/^mobs/.test(scene)) {                            // the monster viewer, mobs2: all of them at triple size
+    devGo('mobs'); toggleDev(true);
+    if (scene === 'mobs2') { denPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1500px;max-height:none'; }
+  }
+  if (scene === 'pull') {                            // dev items in the bag, worn, on the ground and one on the cursor
     devGo('items'); toggleDev(true);
     const of = (g, i) => fromPick(pickable.filter(k => k.startsWith(`l_${g}_`))[i]), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'], ['neck', 'amulet'], ['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
@@ -228,7 +232,7 @@ ready.then(async ok => {
       check('header fits', r.every((a, i) => a.right <= innerWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
     {
-      const strip = (y, h) => ux.getImageData(Math.round(FW * dpr), Math.round(y * dpr), Math.floor((W - FW) * dpr), Math.floor(h * dpr)).data.join();
+      const strip = (y, h) => ux.getImageData(Math.round(TX * dpr), Math.round(y * dpr), Math.floor((W - TX) * dpr), Math.floor(h * dpr)).data.join();
       const look = n => { S.wait = n; stack.length = bits.length = 0; for (let i = 0; i < 90; i++) frame(0.03); return [strip(0, mouth), strip(mouth, 60)]; };
       const none = look(0), full = look(539);
       check(`chests only show below the skull's teeth (line at ${mouth})`, mouth > 40 && mouth < big('maw').height - LIFT && none[0] === full[0] && none[1] !== full[1]);
@@ -246,6 +250,23 @@ ready.then(async ok => {
       hit(GOLDEN, 'click'); hit(GOLDEN, 'contextmenu'); check('chests can be switched off, shown alone and back on, golden stays', ok && !chestOff.size);
       S.gold = 0; stack = []; fill();
     }
+    // the monster column: the test window is resized by pretending the yard is wider
+    if (scene === 'self') {
+      const odd = MOB_LOOKS.filter(l => { const p = pic('mob' + l), q = pic('wee' + l); return p.width > 91 || p.width < 84 || p.height > 106 || q.width > 61 || q.width < 55 || q.height > 71; });
+      check(`${MOB_LOOKS.length} monsters, all fit the column at both sizes, no two alike${odd.length ? ': ' + odd.map(l => `${l} ${pic('mob' + l).width}x${pic('mob' + l).height} ${pic('wee' + l).width}x${pic('wee' + l).height}`).join(', ') : ''}`, MOB_LOOKS.length === 20 && new Set(MOB_LOOKS.map(l => FILES['mob' + l])).size === 20 && !odd.length);
+      const y = $('yard').style, real = [W, FL, FW], seen = [];
+      check(`too little room here (${W} px), no monsters`, !den && !FL && $('maw2').hidden);
+      for (const w of [560, 620, 700, 940]) {
+        y.flex = 'none'; y.width = w + 'px'; resize(); for (let i = 0; i < 150; i++) frame(0.02); seen.push(`${w}: ${den ? den.kind : 'none'}`);
+        let edge = den ? H - den.foot : 0; const stands = !den || dens.every(m => { const ok = Math.abs(edge - tallOf(m) - m.y) < 1; edge = m.y; return ok; });
+        check(`column at ${w} px (${den && den.kind}): stands still, reaches the skull, ground ${FW} px, labels and props keep out`, den && stands && edge < den.mouth && FW >= 340 && TX === FL + FW && labelsOk() && props.every(p => p.x > FL && p.x < TX) && new Set(dens.map(m => m.pal)).size === dens.length);
+        const m = dens[1], n = S.wait, g = G.length, p = at(cv, den.mid, m.y + tallOf(m) / 2); cv.dispatchEvent(new PointerEvent('pointerdown', p)); cv.dispatchEvent(new PointerEvent('pointerup', p));
+        check('a hit monster bursts and drops nothing', !dens.includes(m) && bits.length > 5 && S.wait === n && G.length === g); mouse.x = -99;
+      }
+      devGo('mobs'); const col = denPage.querySelector('[data-column]'); col.click(); check('the column can be put away and comes back', !den && FL === 0 && $('maw2').hidden && JSON.parse(localStorage.getItem(DEN_KEY)).on === false); col.click(); check('and the switch puts it back', den && FL > 0);
+      const one = denPage.querySelector('[data-look="_ghoul"]'), rc = () => one.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); one.click(); let ok = mobOff.has('_ghoul') && !dens.some(m => m.pal === '_ghoul'); rc(); ok &&= dens.every(m => m.pal === '_ghoul'); rc(); check('monsters can be switched off, shown alone and back on', ok && !mobOff.size);
+      devGo('fonts'); y.flex = y.width = ''; resize(); check('back to the real size', real.join() === [W, FL, FW].join());
+    }
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
     S.last = Date.now();
     step(200);
@@ -253,8 +274,8 @@ ready.then(async ok => {
     {
       const was = JSON.stringify(props.map(p => [p.name, p.x, p.y])), keep = G; G = [];
       for (let i = 0; i < 300; i++) lay({ t: 'm', id: ITEMS[0].id, n: 1 }, 0, 0);
-      check(`${props.length} props on the ground, loot lands beside them`, props.length > 8 && !G.some(g => inProp(g.x * FW, g.y * H)));
-      check('props stay inside the yard', props.every(p => PROPS.some(q => q[0] === p.name) && p.x > 0 && p.x < FW && p.y > 0 && p.y < H));
+      check(`${props.length} props on the ground, loot lands beside them`, props.length > 8 && !G.some(g => inProp(FL + g.x * FW, g.y * H)));
+      check('props stay inside the yard', props.every(p => PROPS.some(q => q[0] === p.name) && p.x > FL && p.x < TX && p.y > 0 && p.y < H));
       G = keep; const t = performance.now(); drawBack(); check(`the ground is always laid out the same (${Math.round(performance.now() - t)} ms)`, was === JSON.stringify(props.map(p => [p.name, p.x, p.y])));
     }
     $('popAll').click();
@@ -332,7 +353,7 @@ ready.then(async ok => {
       const slots = { dagger: 'weapon', metal: 'body', helmet: 'head', ring: 'ring1', amulet: 'neck', belt: 'belt', shoes: 'feet', largeshield: 'off' };
       for (const g in slots) drag(g, mid(slotEls[slots[g]])); check('dev gear can be worn', !held && Object.entries(slots).every(([g, s]) => S.gear[s]?.id === card(g).dataset.pick));
       drag('vial', mid(slotEls.head)); check('a vial is not a hat', held && held.t === 'm' && S.gear.head.t === 'g'); held = null;
-      devEl.style.left = '-500px'; drag('skull', [cv.getBoundingClientRect().left + FW * 0.9, 300]); devEl.style.left = ''; check('dev items can go on the ground', G.length === 1 && G[0].it.id === card('skull').dataset.pick);
+      devEl.style.left = '-500px'; drag('skull', [cv.getBoundingClientRect().left + FL + FW * 0.9, 300]); devEl.style.left = ''; check('dev items can go on the ground', G.length === 1 && G[0].it.id === card('skull').dataset.pick);
       const n = S.bag.length; fire(card('robe'), 'contextmenu', [0, 0]); check('right click sends one straight to the bag', S.bag.length === n + 1);
       down(5.5, 2.5); const lifted = held === sw; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('once in the bag it is yours, Escape puts it back', lifted && !held && S.bag.includes(sw));
       const back = parse(packed()); check('dev items survive a reload', back.bag.length === S.bag.length && Object.keys(back.gear).length === 8 && back.ground.length === 1);
@@ -344,7 +365,7 @@ ready.then(async ok => {
     // holding the button on the tower: however fast it pops, there is always a stack
     for (const [name, grip] of [['', 0], [' with 100 grip', 100]]) for (const [where, y] of [['bottom', () => H - FOOT - CH / 2], ['middle', () => H / 2], ['top', () => mouth + 20]]) for (const dt of [0.016, 0.033]) {
       S = fresh(); S.mute = true; S.wait = 5000; S.attr.grip = grip; cachedStats = null; G = []; relabel(); stack = []; rush = 0; mouse.mode = ''; mouse.x = -99; for (let i = 0; i < 90; i++) frame(0.03);
-      Object.assign(mouse, { x: FW + 50, y: y(), mode: 'pop', t: 0, n: 0 }); let gap = 0, bare = 0; const had = S.wait;
+      Object.assign(mouse, { x: TX + 50, y: y(), mode: 'pop', t: 0, n: 0 }); let gap = 0, bare = 0; const had = S.wait;
       for (let t = 0; t < 9; t += dt) {
         frame(dt); if (G.length > 300) { G = []; relabel(); }
         let edge = H - FOOT; for (const c of stack) { gap = Math.max(gap, edge - c.y - CH); edge = c.y; } bare = Math.max(bare, edge - mouth);
