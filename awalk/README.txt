@@ -104,7 +104,7 @@ are used.
 If obj/autotest exists, each line in it is run as awalk.exe --test=<line> after
 the build. These draw offscreen and write to test_results/. Useful names: ui,
 tall, audio, action, roads, career (how fast cars unlock, and that old saves
-still load), cars0-2, spots0-7, world0-8, bot0-7, ace00-27 (a clean
+still load), cars0-2, hood0-3, spots0-7, world0-8, bot0-7, ace00-27 (a clean
 driver; first digit is the difficulty, second is which eighth of the events),
 cuts0-7 (what the shortcuts are worth).
 
