@@ -114,6 +114,9 @@ BUILDING
 
   "only 8 9" in that file runs just those groups; hundreds stand for other resolutions (616 is group 16 at 0.01 mm). The word demo paints the mountain landscape in src\demo.h instead: a few
   thousand scripted strokes with the program's own brushes, saved as paintings\happy_little_trees_fine.ggcanvas.
+  The word evening paints the autumn lake in src\demo2.h, saved as paintings\autumn_evening.ggcanvas. There every stroke is made
+  up as mouse input first (missed aims, arcs, changing speed, tremor, whole pixels, one pressure setting) and goes through the
+  same calls as a real mouse. "evening coarse" does it at 0.2 mm, which is faster.
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, undo, files          src\ui.h      interface

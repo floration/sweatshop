@@ -56,7 +56,9 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed). It uses a hidden window, measures the
 rem paint against how real paint behaves, and leaves pictures and a log in test_results\.
 rem With the word "demo" in that file it paints the landscape in src\demo.h instead.
+rem The word "evening" paints the one in src\demo2.h, with mouse motion ("evening coarse" does it on a coarser grid, much faster).
 if not exist obj\autotest goto ship
+findstr /c:evening obj\autotest >nul && goto evening
 findstr /c:demo obj\autotest >nul && goto demo
 start "" /wait ggcanvas.exe --test
 type test_results\ggcanvas.log
@@ -64,6 +66,13 @@ goto ship
 :demo
 start "" /wait ggcanvas.exe --test=15
 type test_results\part15.log
+goto ship
+:evening
+set "GRID=--fine"
+findstr /c:coarse obj\autotest >nul && set "GRID=--coarse"
+start "" /wait ggcanvas.exe --test=22 %GRID%
+if errorlevel 1 echo THE PAINTING RUN REPORTED A FAILURE
+type test_results\part22.log
 :ship
 if exist paintings\happy_little_trees.ggcanvas for %%s in (paintings\happy_little_trees.ggcanvas ggcanvas.exe) do echo %%s: %%~zs bytes
 call :unlock ggcanvas_prebuilt.exe

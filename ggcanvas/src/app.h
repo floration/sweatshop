@@ -238,9 +238,9 @@ struct App {
     void relight() { all = true; }
 
     // ---- files -----------------------------------------------------------------------------------------------------
-    bool exportPng(const char* path) {
+    bool exportPng(const char* path, int shrink = 1) {
         Renderer::Img m = vk.makeImg(SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B), 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); VKC(vkDeviceWaitIdle(vk.dev)); fillGlob(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G);
-        vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); vk.draw(c, m, {}, true); }); bool ok = vk.grab(path, m); vk.freeImg(m); return ok;
+        vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); vk.draw(c, m, {}, true); }); bool ok = vk.grab(path, m, shrink); vk.freeImg(m); return ok;
     }
     struct Head { char tag[8]; int ver, w, h, layers, support, shape, type; float tilt; double studio; };
     bool save(const char* path) {

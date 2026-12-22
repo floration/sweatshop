@@ -223,7 +223,10 @@ struct Renderer {
         VkDeviceSize n = (VkDeviceSize)m.w * m.h * bpp; if (stage.size < n) { VKC(vkDeviceWaitIdle(dev)); freeBuf(stage); stage = makeBuf(n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true); } if (write) memcpy(stage.p, px.data(), (size_t)n);
         now([&](VkCommandBuffer c) { VkBufferImageCopy r = {}; r.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (u32)layer, 1 }; r.imageExtent = { (u32)m.w, (u32)m.h, 1 }; if (write) vkCmdCopyBufferToImage(c, stage.b, m.i, GEN, 1, &r); else vkCmdCopyImageToBuffer(c, m.i, GEN, stage.b, 1, &r); }); if (!write) px.assign(stage.p, stage.p + n);
     }
-    bool grab(const char* path, const Img& m) { std::vector<u8> px; layerIO(m, 0, px, false, 4); std::vector<u8> rgb((size_t)m.w * m.h * 3); for (size_t i = 0; i < (size_t)m.w * m.h; i++) for (int k = 0; k < 3; k++) rgb[i * 3 + k] = px[i * 4 + k]; return writePng(path, rgb.data(), m.w, m.h); }
+    // shrink: averages squares of that many pixels into one
+    bool grab(const char* path, const Img& m, int shrink = 1) { std::vector<u8> px; layerIO(m, 0, px, false, 4);
+        if (shrink > 1) { const int w = m.w / shrink, h = m.h / shrink; std::vector<u8> o((size_t)w * h * 3); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) for (int k = 0; k < 3; k++) { int t = 0; for (int j = 0; j < shrink; j++) for (int i = 0; i < shrink; i++) t += px[((size_t)(y * shrink + j) * m.w + x * shrink + i) * 4 + k]; o[((size_t)y * w + x) * 3 + k] = (u8)((t + shrink * shrink / 2) / (shrink * shrink)); } return writePng(path, o.data(), w, h); }
+        std::vector<u8> rgb((size_t)m.w * m.h * 3); for (size_t i = 0; i < (size_t)m.w * m.h; i++) for (int k = 0; k < 3; k++) rgb[i * 3 + k] = px[i * 4 + k]; return writePng(path, rgb.data(), m.w, m.h); }
     void bind(VkCommandBuffer c, VkPipeline p, bool gfx = false) { VkPipelineBindPoint bp = gfx ? VK_PIPELINE_BIND_POINT_GRAPHICS : VK_PIPELINE_BIND_POINT_COMPUTE; vkCmdBindPipeline(c, bp, p); vkCmdBindDescriptorSets(c, bp, pl, 0, 1, &ds[fr], 0, 0); }
     void push(VkCommandBuffer c, const Push& p) { vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof p, &p); }
     void waitFrame() { VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX)); }
