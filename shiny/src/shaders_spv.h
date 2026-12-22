@@ -29,6 +29,15 @@ static const uint32_t spv_trace_frag[] =
 static const uint32_t spv_real_frag[] =
 #include "spv/real.frag.inc"
 ;
+static const uint32_t spv_photon_vert[] =
+#include "spv/photon.vert.inc"
+;
+static const uint32_t spv_photon_frag[] =
+#include "spv/photon.frag.inc"
+;
+static const uint32_t spv_table_frag[] =
+#include "spv/table.frag.inc"
+;
 static const uint32_t spv_post_vert[] =
 #include "spv/post.vert.inc"
 ;

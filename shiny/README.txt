@@ -46,6 +46,14 @@ much you see straight through, how far the colors spread, the critical angle, de
   Workshop, Daylight, Candles         what the stone reflects
   Light map     red is strong light from above, green low light, blue your own reflection, black a leak
   Black light   some materials glow: uranium glass, benitoite, kunzite, ruby, fluorite and more
+  On the table  the stone over squared paper, with a white card, a plaster ball, a painted ball and a steel ball nearby, and
+                one hooded lamp on it. You see what the stone does with that light: its shadow, the flecks and spectra it
+                throws, colored light from colored stones, a green glow around uranium glass under the black light.
+                Drag the lamp on the little round plan (the middle is overhead, the rim is low).
+                Everything / Light coming in / Stone's light show both, only the lamp, or only what the stone throws.
+                Compare puts the first two side by side; drag the line between them.
+                The panel on the right counts it: the colors that hit the stone, the colors that land around it, and how
+                much lands nearby, goes off into the room, soaks in, or only glanced off the outside.
 Stones is the ordinary shelf, from ice to rutile. Curiosities do something odder with the light:
   Alexandrite is green by day and red by candle. Watermelon and ametrine are two colors in one stone; iolite and andalusite
   change color as they turn. Opal, moonstone and labradorite flash from inside. Rutilated quartz is full of needles, goldstone
@@ -84,7 +92,13 @@ The big stone in the cut lab gets the slow, proper version:
 Light keeps bouncing until next to nothing is left. Press "Keep turning" to stop the stone and the picture is averaged for as
 long as it sits still, getting cleaner as you watch. The number of rays adjusts to your graphics card; STONE RAYS in the
 settings caps it. The side-by-side walls, the light map and the shop use the quick version (three colors per ray).
-Still simplified: the room is a made-up studio, not a scan of a real one. The stone casts no light on its surroundings. Band
+On the table, light also runs the other way: photons leave the lamp, one wavelength each, go through the stone by the same
+rules, and light whatever they land on, up to a million and a half a frame. They are counted, and at every wavelength the
+light that came in equals what landed, left and was soaked up. A stone that bends nothing leaves the table looking as if it
+were not there.
+Still simplified: the room is a made-up studio, not a scan of a real one. On the table, light that lands on the paper does
+not bounce on to other things, the balls and card throw no light on the stone's surroundings beyond one steel reflection,
+opal, moonstone and needles only scatter or tint what passes, and the lamp's own glare in the stone is dimmed. Band
 strengths are set by eye, other stones are tinted by plain color, and opal, moonstone, labradorite, needles, fluorescence
 and the metals are approximations.
 
@@ -95,7 +109,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Eight hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Eleven hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time.
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

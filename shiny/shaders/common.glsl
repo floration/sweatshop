@@ -1,5 +1,5 @@
 // shared by every scene shader: the frame constants and the jeweler's studio that metal and stones reflect
-layout(set = 0, binding = 0) uniform U { mat4 vp; mat4 shadow; vec4 cam; vec4 camR; vec4 camU; vec4 camF; vec4 sun; vec4 misc; } u;
+layout(set = 0, binding = 0) uniform U { mat4 vp; mat4 shadow; vec4 cam; vec4 camR; vec4 camU; vec4 camF; vec4 sun; vec4 misc; vec4 lamp; vec4 tab; } u;
 
 float hash1(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 hash3(vec3 p) { return vec3(hash1(p), hash1(p + 17.3), hash1(p + 41.7)); }
