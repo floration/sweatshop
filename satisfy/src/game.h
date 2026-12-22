@@ -21,6 +21,12 @@ struct Num { vec3 p; float t; int v; u32 c; };
 struct Bomb { vec3 p, v; float t; int kind; };
 struct Toast { std::string s; float t; u32 c; int icon; };
 struct Glow { vec3 p; float r; vec3 c; };
+// A boss move that lives in the room. style is the layer it belongs to and picks the look. t counts up; it hurts after warn.
+// ring: r is how far it runs, sp its speed. wall: d, sp, gap center r, half gap (below 0: a low one to jump). beam: q[0] angle and slope, gap 1 or 2 follows the boss.
+enum { HZ_RING, HZ_SPIKE, HZ_FALL, HZ_BEAM, HZ_WALL, HZ_POOL, HZ_CLOUD, HZ_MINE, HZ_ROLL, HZ_STRIP, HZ_CAGE, HZ_SAFE, HZ_PUSH, HZ_KINDS };
+struct Haz { int kind, style; vec3 p, d, q[3]; float t, warn, life, r, r2, sp, dmg, len, gap; bool hit, on; };
+static const u32 HC[8] = { 0xb8a080, 0x7dffb0, 0xb8ecff, 0xf0e4c0, 0xd080ff, 0xff8020, 0xffc030, 0xe04060 };
+static const u8 HB[8] = { STONE, MYCEL, ICE, FOSSIL, CRYSTAL, MAGMA, RUIN, FLESH };
 
 enum Screen { SC_NONE, SC_INV, SC_MACH, SC_PAUSE, SC_DEAD, SC_TITLE, SC_WIN };
 static const int NINV = 40;
@@ -33,6 +39,8 @@ struct Game {
 
     // healT: seconds until the next healing flask. safePos: where you last stood on firm ground, for going back after a death.
     // The hole's craving: what, how many (0 = fed today), the day it was picked, how often it has been fed, and seconds of blessing left.
+    std::vector<Haz> hz; int forceMove = 0;   // forceMove: the self-test picks the boss's next move
+    Haz& haz(int kind, int style, vec3 p, float r, float warn, float life, float dmg); void updateHaz(float dt);
     float volleyT = 0;   // monsters take turns: no two may start an attack within this time of each other
     float healT = 0, burnT = 0, bless = 0; vec3 safePos; int crId = 0, crN = 0, crDay = -1, fedN = 0;
     static u32 key(int x, int y, int z) { return (u32)x | (u32)z << 8 | (u32)y << 16; }
@@ -335,7 +343,7 @@ struct Game {
         time += dt; w.now = time; w.stream(clampi(ifloor(pos.y) >> 5, 0, LAYERS + 3)); if (!started) return; if (screen == SC_PAUSE || screen == SC_TITLE) return; played += dt; dayT += dt / 780; if (dayT >= 1) { dayT -= 1; days++; } if (crDay != days) rollCrave();
         glows.clear(); stT -= dt; if (stT <= 0) { stT = 0.25f; stations(); }
         if (screen == SC_NONE) updatePlayer(dt); else if (screen != SC_DEAD) { Input z = {}; Input* k = in; in = &z; updatePlayer(dt); in = k; } else deadT += dt;
-        updateElev(dt); updateMachines(dt); updateCrops(dt); updateDrops(dt); spawnTick(dt); updateMobs(dt); updateProj(dt); updateFx(dt); flowT += dt; if (flowT > 0.07f) { flowT = 0; w.flow(700); }
+        updateElev(dt); updateMachines(dt); updateCrops(dt); updateDrops(dt); spawnTick(dt); updateMobs(dt); updateProj(dt); updateHaz(dt); updateFx(dt); flowT += dt; if (flowT > 0.07f) { flowT = 0; w.flow(700); }
         lensT -= dt; if (relic(4) && lensT <= 0) { lensT = 0.6f; lens.clear(); iv3 c = ::fl(eye()); for (int k = -11; k <= 11; k++) for (int j = -11; j <= 11; j++) for (int i = -11; i <= 11; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if ((b > O_COAL && b <= O_HEART) || b == LIFE || b == CHEST) { iv3 p = { c.x + i, c.y + j, c.z + k }; if (lens.size() < 160) lens.push_back(p); } } }
         if (dead) { hp = 0; screen = SC_DEAD; hookOn = false; }
         saveT += dt; if (saveT > 90 && boss < 0 && hp > 0 && !quiet) { saveT = 0; save(); }

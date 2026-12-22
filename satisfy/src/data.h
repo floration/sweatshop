@@ -142,7 +142,7 @@ static const MobDef MD[M_COUNT] = {
     { "Tongue",         SH_PLANT,  620, 60, 0,   1.5f,  0xd05068, 0xffc0a0, 7, P_ACID, I_GEL, 1 },
     { "Brood Sac",      SH_JELLY,  560, 60, 3.0f, 1.6f, 0xb04060, 0xffb060, 7, -1, I_GEL, 1, T_SPLIT, M_GUTHOUND },
     { "OLD MOLE",        SH_BMOLE,   620,   16, 7.0f, 3.0f, 0x5a4636, 0xe0a090, 0, P_ROCK, 0, 0 },
-    { "SPOREMOTHER",     SH_BSPORE,  1150,  20, 3.4f, 3.4f, 0xc24a7c, 0x60ffa8, 1, P_SPORE, 0, 0 },
+    { "SPOREMOTHER",     SH_BSPORE,  850, 20, 3.4f, 3.4f, 0xc24a7c, 0x60ffa8, 1, P_SPORE, 0, 0 },
     { "RIME WORM",       SH_BWORM,   1900,  28, 11.0f, 1.9f, 0xa8e0ff, 0x3a70b0, 2, P_ICE, 0, 0 },
     { "THE FOSSIL KING", SH_BKING,   3000,  32, 5.0f, 3.4f, 0xe8dcb8, 0x40ffd0, 3, P_BONE, 0, 0 },
     { "PRISM WARDEN",    SH_BPRISM,  4600,  42, 6.0f, 3.0f, 0xb080ff, 0xffffff, 4, P_PRISM, 0, 0 },

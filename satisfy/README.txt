@@ -112,6 +112,28 @@ sides and aim ahead of you, so change direction. A monster about to swing, shoot
 pounce, dive or burst out of the ground glows pale first: step back or dodge.
 Bosses break through walls you hide behind for more than a few seconds.
 
+Every boss has six or seven moves and never repeats either of its last two. Red on
+the floor means it will hurt there, and the fill shows how soon. Under half health
+they speed up and do more.
+  OLD MOLE         leaps with a shockwave (jump it), claws, bursts up under you,
+                   tunnels through you, brings the roof down, rolls boulders
+  SPOREMOTHER      gas that follows you, roots, a body slam, mines, a wind that
+                   pushes you into a ring of spores, sporelings
+  RIME WORM        sweeping frost breath, icicles, coils around you, rings of ice,
+                   breaches under you, charges
+  THE FOSSIL KING  a clock hand of bones, a low scythe (jump it), a cage of ribs,
+                   bone walls with a gap, the risen dead, rolling skulls
+  PRISM WARDEN     spinning low beams (jump), a stare (look away), beams from
+                   mirrors, a burning grid, lifts you up, blinks behind you
+  CINDER WYRM      breath that leaves the floor burning, meteors, a closing ring of
+                   fire, walls of flame, lava breaches, and a heat blast: get
+                   behind a pillar or your own blocks
+  THE FOREMAN      presses, a conveyor floor with saws, a drill charge that leaves
+                   him stuck (double damage), loose saws, tripwires, drones, rivets
+  THE HUNGER       breathes you in, tentacles, floods the floor (find a dry
+                   circle), lunges, bites from below, breeds, and coughs up a move
+                   from one of the other bosses
+
 There are 50 kinds: four on the surface at night and five or six in each layer.
   Hounds, rats    Come in threes.
   Crabs, officers Armored in front. Get behind them, or hit them as they swing.
