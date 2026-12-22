@@ -1,0 +1,11 @@
+cards.exe
+cards.sav
+cards.sav.tmp
+obj/
+test_results/
+*.obj
+# The card pack came without a license file, so the pack and the art baked from it stay on this PC.
+# The prebuilt exe carries what the game needs.
+uploads/
+assets/pack/
+src/art.inc
