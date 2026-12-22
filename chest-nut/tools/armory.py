@@ -175,7 +175,7 @@ def _():
 @wear('robe', 'blood_priest')
 def _(): z = robe('wine cloth', 'redcloth', 'black cloth', 'gold'); skin(z, 'black cloth', lambda X, Y: (np.abs(X) < .2) & (Y < .6) & (Y > -1.25), .05); [skin(z, 'red', lambda X, Y, x=x, y=y: (np.abs(X - x) < .025) & (Y < y) & (Y > -1.25), .065, 0) for x, y in ((-.12, .2), (0, .45), (.1, -.1))]; cutgem('ruby', 0, .52, .18, .56); gorget('gold plate')
 @wear('robe', 'hermit')
-def _(): z = robe('brown cloth', None, None, None, ragged=.14, hem=-1.38); skin(z, 'gray cloth', lambda X, Y: Y > .35 - .5 * np.abs(X) + .06 * np.sin(X * 19), .07, .04); sub(At(0, .92, .3) @ Matrix.Scale(.55, 4), lambda: hoodie('gray cloth')); lace(z, [(-.6, -.2), (0, -.27), (.6, -.2)], .05, 'straw', .05); [lace(z, [(x, -.26), (x + .04, -.62)], .035, 'straw', .08) for x in (-.18, -.1)]; ring(.28, -.44, .12, .03, 'iron', .56)
+def _(): z = robe('brown cloth', None, None, None, ragged=.14, hem=-1.38); skin(z, 'gray cloth', lambda X, Y: Y > .35 - .5 * np.abs(X) + .06 * np.sin(X * 19), .07, .04); sub(At(0, .92, .3) @ Matrix.Scale(.55, 4), lambda: hoodie('gray cloth')); lace(z, [(x, float(girdle_y(x)) - .05) for x in np.linspace(-.46, .46, 13)], .05, 'straw', .06); [lace(z, [(x, -.26), (x + .04, -.62)], .035, 'straw', .08) for x in (-.18, -.1)]; ring(.28, -.44, .12, .03, 'iron', .56)
 @wear('robe', 'inquisitor')
 def _(): z = robe('white cloth', 'redcloth', 'darkleather', 'iron'); skin(z, 'redcloth', lambda X, Y: ((np.abs(X) < .06) & (np.abs(Y - .32) < .34)) | ((np.abs(X) < .22) & (np.abs(Y - .42) < .06)), .07); pads('old plate', .28, .6, .86, 2, 'iron'); [path([(s * .3, -.12, .5), (s * .34, -.5, .52), (s * .1, -.62, .56)], .03, 'chain') for s in (-1, 1)]; box(0, -.66, .2, .26, 'leather', .1, .58, .03)
 @wear('robe', 'raven_witch')
@@ -190,7 +190,7 @@ def _(): z = robe('night', 'gray cloth', 'darkleather', 'steel'); [lace(z, p, .0
 @wear('robe', 'desert_nomad')
 def _(): z = robe('tan', 'white cloth', 'redcloth', None); path(bend([(-.45, .98, .3), (-.2, .74, .5), (0, .66, .58), (.2, .74, .5), (.45, .98, .3)]), .18, 'white cloth'); strap(z, -.42, .7, .45, -.15, .05, 'leather', .07); satchel(.44, -.3, .24, .5); sub(At(-.2, -.2, .6) @ Rot(28, 'Z'), lambda: (path(bend([(0, 0, 0), (.0, -.3, 0), (.14, -.5, 0)]), .06, 'leather', .03), rod((0, 0, 0), (0, .2, 0), .045, 'bone')))
 @wear('robe', 'executioner_apron')
-def _(): z = gown(hem=-1.3); skin(z, 'black cloth'); cuffs('darkleather', .3); skin(z, 'leather', lambda X, Y: (np.abs(X) < .4 - .12 * np.clip(Y, 0, 1)) & (Y < .62) & (Y > -1.2), .06, .05); skin(z, 'red', lambda X, Y: noise(X, Y, .8, 1) * (np.abs(X) < .38) * (Y < .2) * (Y > -1.15) > .17, .1, .0); both(lambda s: strap(z, s * .24, .62, s * .2, 1.0, .05, 'darkleather', .06)); sash(z, -.15, .06, 'darkleather', 'iron', .1)
+def _(): z = gown(hem=-1.3); skin(z, 'black cloth'); cuffs('darkleather', .3); skin(z, 'leather', lambda X, Y: (np.abs(X) < .4 - .12 * np.clip(Y, 0, 1)) & (Y < .62) & (Y > -1.2), .06, .05); skin(z, 'red', lambda X, Y: noise(X, Y, .8, 1) * (np.abs(X) < .38) * (Y < .2) * (Y > -1.15) > .17, .1, .0); both(lambda s: strap(z, s * .24, .62, s * .2, 1.0, .05, 'darkleather', .06)); robebelt(z, 'darkleather', 'iron', .065, .12)
 
 # ------------------------------------------------------------------ helmets
 def shell(rx=.6, ry=.8, cy=0, h=.65): return lambda X, Y: ell(X, Y, 0, cy, rx, ry, h)

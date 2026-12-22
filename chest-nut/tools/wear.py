@@ -238,22 +238,35 @@ def _(): z = torso(.75); skin(z, 'blue cloth', rough=.03); studs(z, [(x + dx, .6
 
 # ------------------------------------------------------------------ robes: 2 x 3
 def gown(hem=-1.42, flare=.4, neck=.26, fold=.045, ragged=0):
-    def z(X, Y):
-        A = np.abs(X); w = .5 + flare * np.clip((.6 - Y) / 2, 0, 1); d = (X / w) ** 2; low = hem + ragged * (np.abs(np.sin(X * 9 + 1)) + .5 * np.sin(X * 23))
-        b = .46 * np.sqrt(np.maximum(1 - d, 0)) - 1.5 * np.maximum(d - 1, 0) - 9 * np.maximum(low - Y, 0) - 9 * np.maximum(Y - 1.12, 0) + fold * np.sin(X / w * 15) * np.clip(.4 - Y, 0, 1)
-        return smax(b, sleeves(X, Y), k=.03) - 3 * np.maximum(neck - np.hypot(X, (Y - 1.24) * .8), 0)
+    def body(X, Y):                                                       # drawn in at the belt; every fold only cuts inward, so whatever lies on top still does
+        w = (.5 + flare * np.clip((.6 - Y) / 2, 0, 1)) * (1 - .12 * np.exp(-((Y + .16) / .2) ** 2)); u = X / w; d = u ** 2; g = Y - girdle_y(X)
+        skirt = np.abs(np.sin(u * 5.3 + .7 + .3 * np.sin(Y * 2.6 + 1) + .5 * np.sin(u * 2.3))) ** .6      # round ridges with sharp creases between them, uneven, wider toward the hem
+        drape = np.abs(np.sin(np.arctan2(X, Y + .42) * 6.5 + .6)) ** .6                                   # the chest is pulled in toward the buckle
+        pleat = np.abs(np.sin(X * 17 + .4)) ** .7
+        low = hem + .07 * (1 - skirt) + ragged * (np.abs(np.sin(X * 9 + 1)) + .5 * np.sin(X * 23))
+        b = .46 * np.sqrt(np.maximum(1 - d, 0)) - 1.5 * np.maximum(d - 1, 0) - 9 * np.maximum(low - Y, 0) - 9 * np.maximum(Y - 1.12, 0)
+        return b - fold * 6.5 * (1 - skirt) * np.clip((-.1 - g) / .4, 0, 1) - fold * 3.2 * (1 - drape) * np.clip((g - .1) / .25, 0, 1) * np.clip((1.0 - Y) / .4, 0, 1) - fold * (1 - pleat) * np.exp(-((np.abs(g) - .17) / .09) ** 2)
+    def z(X, Y): return smax(body(X, Y), sleeves(X, Y), k=.03) - 3 * np.maximum(neck - np.hypot(X, (Y - 1.24) * .8), 0)
+    z.body = body
     return z
-def sleeves(X, Y): return cap(np.abs(X), Y, .42, .9, .72, -.22, .2, .25, .4) - 9 * np.maximum(-.34 - Y, 0)
+def sleeves(X, Y): A = np.abs(X); return cap(A, Y, .42, .9, .72, -.22, .2, .25, .4) - 9 * np.maximum(-.34 - Y, 0) - .07 * (1 - np.abs(np.sin(Y * 7.5 - A * 5 + .5 * np.sign(X))) ** .6) * np.clip((.75 - Y) / .3, 0, 1)
+def girdle_y(X): return -.05 - .13 * np.cos(X * 2.6) + .05 * X              # a belt hangs lower in the middle and never quite level
+def robebelt(z, mat, buckle=None, h=.075, lift=.07):                         # around the waist only, the sleeves hang over its ends
+    on = lambda X, Y: sleeves(X, Y) < z.body(X, Y) + .02
+    skin(lambda X, Y: z(X, Y) + .035 * (1 - ((Y - girdle_y(X)) / h) ** 2), mat, lambda X, Y: (np.abs(Y - girdle_y(X)) < h * (1 + .14 * np.sin(X * 8 + 1))) & on(X, Y), lift, .02)
+    if buckle:
+        y = float(girdle_y(0)); box(0, y, .3, h * 2.4, buckle, .09, zat(z, 0, y) + lift + .03, .04, 4); box(0, y, .16, h * 1.1, 'black', .05, zat(z, 0, y) + lift + .07, .01, 4)
+        skin(z, mat, lambda X, Y: (np.abs(X - .2 - .05 * np.sin(Y * 5)) < .05) & (Y < y) & (Y > -.72 + .5 * np.abs(X - .24)), lift - .01, .02)      # its loose end
 def cuffs(mat, h=.12): relief(lambda X, Y: np.where(Y < -.34 + h, sleeves(X, Y) + .03, -9), mat, -1.05, 1.05, -.6, .2, 75, rough=.02); both(lambda s: ball(s * .72, -.36, .17, 'black', .14, (1.1, .35, 1)))
 def opening(z, mat, w=.07, lift=.04): skin(z, mat, lambda X, Y: np.abs(X) < w, lift)
 def robe(mat, trim=None, belt=None, buckle=None, **k):
     z = gown(**k); skin(z, mat); cuffs(trim or mat)
     if trim: opening(z, trim); skin(z, trim, hemmed(k.get('hem', -1.42), .13), .03) if not k.get('ragged') else None; skin(z, trim, lambda X, Y: np.hypot(X, (Y - 1.24) * .8) < .36, .04)
-    if belt: sash(z, -.12, .075, belt, buckle, .06)
+    if belt: robebelt(z, belt, buckle)
     return z
 @wear('robe', 'monk')
 def _():
-    z = robe('brown cloth'); lace(z, [(-.6, -.1), (-.3, -.15), (0, -.16), (.3, -.15), (.6, -.1)], .05, 'straw', .05); lace(z, [(.1, -.16), (.16, -.5), (.12, -.85)], .045, 'straw', .07); ball(.12, -.9, .075, 'straw', .55); path([(-.3, 1.0, .3), (-.2, .78, .45), (0, .68, .52), (.2, .78, .45), (.3, 1.0, .3)], .12, 'brown cloth')
+    z = robe('brown cloth'); lace(z, [(x, float(girdle_y(x))) for x in np.linspace(-.46, .46, 13)], .05, 'straw', .06); lace(z, [(.1, -.16), (.16, -.5), (.12, -.85)], .045, 'straw', .07); ball(.12, -.9, .075, 'straw', .55); path([(-.3, 1.0, .3), (-.2, .78, .45), (0, .68, .52), (.2, .78, .45), (.3, 1.0, .3)], .12, 'brown cloth')
 @wear('robe', 'red_and_gold')
 def _(): robe('redcloth', 'gold cloth', 'gold cloth', 'gold')
 @wear('robe', 'starry_night')
