@@ -25,9 +25,9 @@ struct Depths {
     v3 fromHead(v3 q) const { return (hc + (hR * q.x + hU * q.y + hZ * q.z) * LIFE) * S; }
     static float face(v3 q) {
         const v3 a = { fabsf(q.x), q.y, q.z }; float d = ell(q, { 0, 32, -8 }, { 72, 83, 97 }); d = smin(d, ell(q, { 0, -28, 27 }, { 57, 84, 60 }), 20); d = smin(d, ell(a, { 33, -36, 51 }, { 24, 28, 25 }), 18); d = smin(d, ell(q, { 0, -99, 72 }, { 17, 14, 16 }), 16); d = smin(d, ell(q, { 0, -72, 63 }, { 26, 22, 25 }), 14);
-        d = smin(d, cone(a, { 42, -62, 28 }, { 12, -99, 71 }, 15, 14), 16); d = smin(d, ell(a, { 23, -76, 60 }, { 18, 20, 18 }), 16); // the jaw
+        d = smin(d, cone(a, { 40, -58, 28 }, { 8, -99, 71 }, 13, 12), 18); d = smin(d, ell(a, { 21, -75, 58 }, { 17, 20, 18 }), 18); // the jaw
         d = smin(d, cone(a, { 7, 19, 83 }, { 47, 16, 62 }, 5.5f, 5), 9); d = smax(d, -ell(a, { 31, 0, 95 }, { 21, 13, 23 }), 8);
-        d = smin(d, cone(q, { 0, 17, 80 }, { 0, -38, 100 }, 6.2f, 7.4f), 8); d = smin(d, ell(q, { 0, -41, 102 }, { 8.6f, 8.2f, 9.5f }), 5); d = smin(d, ell(a, { 10, -45, 91 }, { 5.6f, 6, 9 }), 7); d = smax(d, -ell(a, { 5.8f, -53.5f, 97 }, { 3.2f, 5, 5.5f }), 2);
+        d = smin(d, cone(q, { 0, 17, 80 }, { 0, -38, 100 }, 5.2f, 6.2f), 10); d = smin(d, ell(q, { 0, -41, 102 }, { 7.4f, 7.6f, 9 }), 6); d = smin(d, ell(a, { 10, -45, 91 }, { 5.6f, 6, 9 }), 7); d = smax(d, -ell(a, { 5.8f, -53.5f, 97 }, { 3.2f, 5, 5.5f }), 2);
         d = smax(d, -cone(q, { 0, -54, 101 }, { 0, -62, 101 }, 3, 4.5f), 4); // the groove under the nose
         static const v3 up[4] = { { 0, -68, 90.5f }, { 7, -66, 90.5f }, { 16, -69.5f, 86 }, { 24.5f, -73.5f, 77.5f } }; static const float ur[4] = { 4.2f, 4.7f, 3.7f, 1.2f }; d = smin(d, line(a, up, ur, 4), 2.5f);
         static const v3 lo[3] = { { 0, -79.5f, 88.5f }, { 10, -79, 87 }, { 22, -75, 78.5f } }; static const float lr[3] = { 5.8f, 5.2f, 1.5f }; d = smin(d, line(a, lo, lr, 3), 2.5f); d = smax(d, -cone(a, { 0, -91, 98 }, { 15, -89, 92 }, 10, 8), 8);
@@ -43,7 +43,7 @@ struct Depths {
         static const float off[4] = { 6.3f, 2.2f, -1.9f, -5.7f }, reach[4] = { 21, 21.6f, 20.4f, 18.2f }, L[4][3] = { { 9.4f, 5.8f, 4.8f }, { 10.4f, 6.5f, 5 }, { 9.6f, 6.1f, 4.9f }, { 7.6f, 4.6f, 4.2f } }, B[4][3] = { { 14, 34, 18 }, { 24, 52, 24 }, { 32, 60, 26 }, { 38, 62, 26 } };
         float palm = 1e9f, all = 1e9f; for (int i = 0; i < 4; i++) { const v3 k = w + d * reach[i] + c * off[i] + o * (.7f - .13f * (i - 1) * (i - 1)); palm = smin(palm, cone(p, w + c * (off[i] * .42f), k, 3.7f, 2.65f), 3.2f); float g = 0, r = 2.2f - (i == 3 ? .3f : 0), f = 1e9f; v3 q = k; v3 dr = d;
             for (int j = 0; j < 3; j++) { g += B[i][j] * RAD; dr = d * cosf(g) - o * sinf(g) + c * (.05f * (1.2f - i)); const v3 n = q + dr * L[i][j]; f = smin(f, cone(p, q, n, r, r * .87f), .7f); if (j < 2) f = smin(f, len(p - n) - r * .93f, .5f); q = n; r *= .89f; }
-            const v3 back = norm(o * cosf(g) + d * sinf(g)), nail = q - dr * 1.0f + back * (r * .55f), s = p - nail; f = smin(f, ell({ dot(s, c), dot(s, dr), dot(s, back) }, { 0, 0, 0 }, { 1.15f, 1.9f, .85f }), .15f); all = smin(all, f, .35f); }
+            const v3 back = norm(o * cosf(g) + d * sinf(g)), nail = q - dr * .9f + back * (r * .72f), s = p - nail; f = smin(f, ell({ dot(s, c), dot(s, dr), dot(s, back) }, { 0, 0, 0 }, { 1.15f, 1.9f, .85f }), .15f); all = smin(all, f, .35f); }
         const v3 b = w + d * 4 + c * 4.6f - o * 1.2f, j1 = b + norm(d * .72f + c * .70f) * 9.5f, j2 = j1 + norm(d * .95f + c * .22f - o * .12f) * 7.2f, j3 = j2 + norm(d * .95f + c * -.02f - o * .22f) * 5.4f; palm = smin(palm, cone(p, w + c * 2, j1, 3.6f, 2.5f), 3); float th = smin(cone(p, j1, j2, 2.5f, 2.2f), cone(p, j2, j3, 2.3f, 1.75f), .7f); return smin(smin(palm, th, 1.2f), all, 1.3f); }
 
     float woman(v3 p) const {
@@ -59,21 +59,23 @@ struct Depths {
         { const float x = p.x + p.z * .35f; float c = ell(p, { 47, 60, 9 }, { 13, 60, 15 }); c -= 4 * folds(x / 6.2f + .5f * wob(p.y * .03f, 6), 15) - 2; d = smin(d, c, 1.5f); }
         // the arms, wrapped
         const v3 sR = { -41, 158, -3 }, eR = { -41, 102, 17 }, wR = { -17.5f, 140, 34 }, sL = { 42, 160, -5 }, eL = { 51, 104, 5 }, wL = { -4, 97, 33 }; float at;
-        { float u = cone(p, sR, eR, 13, 11.5f, &at); u -= 2.8f * folds((p.z * .7f - p.x * .7f + p.y * (.40f + .15f * at)) / 6.4f + .5f * wob(p.y * .05f, 7), 16) * clampv(at * 2.5f, .1f, 1.0f) - .8f; d = smin(d, u, 4); } // long folds, running down from the shoulder
-        { const v3 end = eR + (wR - eR) * .84f, ax = norm(wR - eR); float u = cone(p, eR, end, 12, 7.6f, &at); const v3 s = p - eR; u -= 1.9f * folds((dot(s, ax) * .62f + .9f * s.x - .5f * s.z) / 6.2f + .5f * wob(s.y * .07f, 24), 17) - .7f; u = smax(u, dot(p - end, ax) - 1.5f, 1.2f); d = smin(d, u, 1.5f); d = tmin(d, cone(p, eR, wR, 6.5f, 3.9f)); }
+        { float u = cone(p, sR, eR, 13, 11.5f, &at); u -= 2.8f * folds((p.z * .8f - p.x * .6f + p.y * .22f) / 5.8f + .3f * wob(p.y * .04f, 7), 16) * clampv(at * 3, .2f, 1.0f) * clampv((1.05f - at) * 4, .2f, 1.0f) - .8f; d = smin(d, u, 4); } // long folds, running down from the shoulder
+        { const v3 end = eR + (wR - eR) * .84f, ax = norm(wR - eR); float u = cone(p, eR, end, 12, 7.6f, &at); const v3 s = p - eR; u -= 1.9f * folds((dot(s, ax) * .62f + .9f * s.x - .5f * s.z) / 6.2f + .5f * wob(s.y * .07f, 24), 17) * clampv(at * 3, 0.0f, 1.0f) - .7f; u = smax(u, dot(p - end, ax) - 1.5f, 1.2f); d = smin(d, u, 5); d = tmin(d, cone(p, eR, wR, 6.5f, 3.9f)); }
         { float u = cone(p, sL, eL, 13, 12, &at); u -= 2.3f * folds((p.z * .85f + p.x * .55f + p.y * .30f) / 7.4f + .5f * wob(p.y * .05f, 18), 18) * clampv(at * 2.5f, .1f, 1.0f) - .8f; d = smin(d, u, 4); }
         // the left forearm goes under the right elbow, with the hand in the cloth
-        { float u = smin(cone(p, eL, wL, 12, 8.6f), cone(p, wL, { -30, 95, 25 }, 8.6f, 7), 6); u -= 2.2f * folds((p.y * 1.0f + p.x * .22f - p.z * .2f) / 5.8f + .5f * wob(p.x * .05f, 8), 19) - .8f; d = smin(d, u, 2); }
+        { float u = smin(cone(p, eL, wL, 12, 8.6f), cone(p, wL, { -41, 101, 15 }, 8.6f, 6), 6); u -= 2.2f * folds((p.y * 1.0f + p.x * .22f - p.z * .2f) / 5.8f + .5f * wob(p.x * .05f, 8), 19) - .8f; d = smin(d, u, 2); }
         // the thick roll of the cloak around the waist
         { static const v3 c[6] = { { -43, 50, -16 }, { -41, 56, 6 }, { -27, 67, 21 }, { -2, 78, 26 }, { 26, 89, 22 }, { 48, 102, 4 } }; static const float r[6] = { 6, 7.5f, 7.5f, 6.5f, 5.5f, 6 }; float u = line(p, c, r, 6, &at); const float mid = lerpf(c[tmin((int)at, 4)].y, c[tmin((int)at + 1, 5)].y, at - (int)at); u -= 2.6f * folds((p.y - mid) / 4.6f + at * .55f + 20, 20) - 1; d = smin(d, u, 4); }
         // the veil from the head to the shoulders, hollow around the neck
         const v3 q = head(p); { float u = ell(p, { -1, 188, -11 }, { 28.5f, 48, 22 }); u = smin(u, cone(p, { -34, 160, -6 }, { 34, 163, -6 }, 12.5f, 12.5f), 16); u -= 2.4f * folds((fabsf(p.x) + .10f * (p.y - 180) + .5f * p.z) / 5.6f + (p.x < 0 ? 30 : 60), 21) - 1; u = smax(u, -ell(p, { -1, 184, 17 }, { 20, 34, 18 }), 2); d = smin(d, u, 1.6f); }
-        { static const v3 c[6] = { { -23, 214, 6 }, { -23.5f, 194, 8 }, { -19, 176, 17 }, { -11, 161, 26 }, { -2, 145, 29 }, { 7, 116, 18 } }; static const float r[6] = { 2.4f, 3, 3.8f, 4, 4, 2.5f }; float u = line(p, c, r, 6); u -= 1.2f * folds((p.x + p.y * .45f - p.z * .3f) / 3.1f, 22) - .4f; d = smin(d, u, 4); }
-        { static const v3 c[5] = { { 20, 214, 4 }, { 22, 194, 5 }, { 24, 178, 9 }, { 34, 166, 10 }, { 46, 158, 0 } }; static const float r[5] = { 2.4f, 3, 3.4f, 3.6f, 3 }; float u = line(p, c, r, 5); u -= 1.0f * folds((p.x - p.y * .5f) / 3.3f, 23) - .4f; d = smin(d, u, 5); }
+        // its edge is one rolled hem, over the crown and down both sides; the folds in it run along it
+        const auto W = [&](float x, float y, float z) { return hc + (hR * x + hU * y + hZ * z) * LIFE; }; const auto across = [&](const v3* c, int n, float t) { const int i = tmin((int)t, n - 2); return p.x - lerpf(c[i].x, c[i + 1].x, t - i); };
+        { const v3 c[9] = { W(0, 120, 23), W(-35, 111, 24), W(-62, 91, 24), W(-92, 28, 20), { -23.5f, 194, 8 }, { -19, 176, 17 }, { -11, 161, 26 }, { -2, 145, 29 }, { 7, 116, 18 } }; static const float r[9] = { .9f, 1.0f, 1.4f, 2.2f, 3, 3.8f, 4, 4, 2.5f }; float u = line(p, c, r, 9, &at); u -= (1.2f * folds(across(c, 9, at) / 3.0f + 20.5f, 22) - .4f) * clampv(at - 2.5f, 0.0f, 1.0f); d = smin(d, u, 4); }
+        { const v3 c[8] = { W(0, 120, 23), W(35, 111, 24), W(62, 91, 24), W(92, 28, 20), { 22, 194, 5 }, { 24, 178, 9 }, { 34, 166, 10 }, { 46, 158, 0 } }; static const float r[8] = { .9f, 1.0f, 1.4f, 2.2f, 3, 3.4f, 3.6f, 3 }; float u = line(p, c, r, 8, &at); u -= (1.0f * folds(across(c, 8, at) / 3.2f + 20.5f, 23) - .4f) * clampv(at - 2.5f, 0.0f, 1.0f); d = smin(d, u, 5); }
         // the neck, the head and the hand
         d = tmin(d, smin(cone(p, { -.5f, 160, -3 }, hc + hU * -14 + hZ * 1, 13, 11.6f), 1e9f, 1)); if (len(q) < 190) { d = smin(d, face(q) * LIFE, 1.2f); d = tmin(d, tmin(hair(q), veil(q)) * LIFE); } d = tmin(d, hand(p));
         // below and behind, the block stays as it came from the quarry
-        const float back = ell(p, { 2, 14, -32 }, { 45, 84, 26 }) - 3 * wob(p.x * .05f + p.y * .03f, 25), foot = p.y - 17 - 3 * wob(p.x * .06f, 9) - 2 * wob(p.z * .07f, 10); return tmin(d, tmin(back, foot)); }
+        const float back = ell(p, { 2, 14, -32 }, { 45, 84, 26 }) - 3 * wob(p.x * .05f + p.y * .03f, 25), foot = p.y - 17; return tmin(d, tmin(back, foot)); }
     float want(v3 p) const { return woman(p * (1 / S)) * S; }
 
     // ---- true distances, worked out once --------------------------------------------------------------------------------
