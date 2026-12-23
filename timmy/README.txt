@@ -75,6 +75,7 @@ CONTROLS
   Backspace/Delete  sell the selected tower (your hero and expensive towers ask first: press again)
   1 and 2           your hero's two abilities
   Esc               cancel, then pause
+                    "Pause on focus lost" (title and pause screens) decides if the game stops when you switch windows
   F11 or Alt+Enter  fullscreen
 
 SAVES

@@ -7,6 +7,7 @@ static Input IN;
 enum { SC_TITLE, SC_MAPS, SC_PLAY, SC_BOOK, SC_MISSIONS, SC_VOWS, SC_ALTAR };
 static int g_wonBones = 0;  // what the game that just ended paid
 static float g_popIn = 0;   // an announcement on its way in
+static bool g_focusPause = true;  // pause when the window loses focus
 static int g_kept[NVOW] = {};  // the hardest setting each vow was ever kept on, plus one. 0: never
 static int g_misBest[NMIS] = {}, g_bookTower = 0; static bool g_fresh = false;  // fresh: the mission just won unlocked something new
 static int g_scr = SC_TITLE, g_back = SC_TITLE; static bool g_pause = false, g_quitReq = false, g_fsReq = false; static float g_t = 0;
@@ -20,7 +21,7 @@ static const int GILT = 0xE8D070, BLOOD = 0x9C1414;
 static void saveSettings() {
     if (g_dir.empty()) return; FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "w"); if (!f) return;
     fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < OLDMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int d = 3; d < NDIFF; d++) for (int m = 0; m < OLDMAPS; m++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%u ", g_unl); for (int m = 0; m < NMIS; m++) fprintf(f, "%d ", g_misBest[m]); fprintf(f, "%d ", g_bones); for (int m = OLDMAPS; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%d ", g_heroPick); fprintf(f, "%u ", g_vows); for (int v = 0; v < NVOW; v++) fprintf(f, "%d ", g_kept[v]);
-    fprintf(f, "xp %u %.2f %d ", g_own, g_troop, (int)T_COUNT); for (double x : g_txp) fprintf(f, "%.2f ", x); fprintf(f, "%d ", (int)NRELIC); for (int r : g_relic) fprintf(f, "%d ", r); fclose(f);  // whatever comes later goes last, in the order it came, so older files still load
+    fprintf(f, "xp %u %.2f %d ", g_own, g_troop, (int)T_COUNT); for (double x : g_txp) fprintf(f, "%.2f ", x); fprintf(f, "%d ", (int)NRELIC); for (int r : g_relic) fprintf(f, "%d ", r); fprintf(f, "focus %d ", (int)g_focusPause); fclose(f);  // whatever comes later goes last, in the order it came, so older files still load
 }
 static int mapBones(int map, int diff) { return (MAP_BONES[diff] * gradePct(MD[map].grade[0]) + 50) / 100; }
 static int againBones(int map, int diff) { return tmax(1, mapBones(map, diff) / 5); }
@@ -44,7 +45,7 @@ static void loadSettings() {
         if (fscanf(f, "%d", &x) == 1) g_heroPick = tclamp(x, 0, NHERO - 1);
         if (fscanf(f, "%u", &u) == 1) g_vows = u & ((1u << NVOW) - 1); for (int v = 0; v < NVOW; v++) if (fscanf(f, "%d", &x) == 1) g_kept[v] = tclamp(x, 0, NDIFF);
         double tx; int n = 0; if (fscanf(f, " xp %u %lf %d", &u, &tx, &n) != 3) carryOver(g_bones);
-        else { g_own = STARTERS | u; g_troop = tclamp(tx, 0., 1e9); for (int t = 0; t < n; t++) if (fscanf(f, "%lf", &tx) == 1 && t < T_COUNT) g_txp[t] = tclamp(tx, 0., 1e9); if (fscanf(f, "%d", &n) == 1) for (int r = 0; r < n; r++) if (fscanf(f, "%d", &x) == 1 && r < NRELIC) g_relic[r] = tclamp(x, 0, 3); } }
+        else { g_own = STARTERS | u; g_troop = tclamp(tx, 0., 1e9); for (int t = 0; t < n; t++) if (fscanf(f, "%lf", &tx) == 1 && t < T_COUNT) g_txp[t] = tclamp(tx, 0., 1e9); if (fscanf(f, "%d", &n) == 1) for (int r = 0; r < n; r++) if (fscanf(f, "%d", &x) == 1 && r < NRELIC) g_relic[r] = tclamp(x, 0, 3); if (fscanf(f, " focus %d", &x) == 1) g_focusPause = x != 0; } }
     fclose(f);
 }
 static void saveGame() {  // only ever called between rounds
@@ -127,7 +128,7 @@ static std::string levelBrings(int lv) {
     if (lv == MISSION_LEVEL) return "missions and vows"; for (auto& h : HE) if (h.level == lv) return h.name; for (int i = 1; i < 3; i++) if (RELIC_LEVEL[i] == lv) return i == 1 ? "relics two deep" : "relics three deep"; return "";
 }
 static void troopPanel(float x, float y, float w, bool gain) {  // 80 high
-    panel(x, y, w, 80); const int lv = troopLevel(); text(x + 14, y + 12, fmt("Level %d", lv).c_str(), 14, BROWN, -1, 1.3f); fitText(x + 24 + textW(fmt("Level %d", lv).c_str(), 14, 1.3f), y + 14, gain && G.xpGain >= 1 ? fmt("+%s XP", money(G.xpGain).c_str() + 1).c_str() : TITLE[lv / 5], 11, K(0x7C1010), w - 184);
+    panel(x, y, w, 80); const int lv = troopLevel(); text(x + 14, y + 12, fmt("Level %d", lv).c_str(), 14, BROWN, -1, 1.3f); fitText(x + 24 + textW(fmt("Level %d", lv).c_str(), 14, 1.3f), y + 14, gain && G.xpGain >= 1 ? fmt("+%s XP", money(G.xpGain).c_str() + 1).c_str() : TITLE[lv / 5], 11, K(0x7C1010), w - 80 - textW(fmt("Level %d", lv).c_str(), 14, 1.3f) - textW(gain && g_wonBones && G.won ? fmt("+%d", g_wonBones).c_str() : money(g_bones).c_str() + 1, 14, 1.3f));
     const std::string b = gain && g_wonBones && G.won ? fmt("+%d", g_wonBones) : money(g_bones).substr(1); text(x + w - 14, y + 12, b.c_str(), 14, gain && g_wonBones && G.won ? K(C_MOSS) : BROWN, 1, 1.3f); bones(x + w - 30 - textW(b.c_str(), 14, 1.3f), y + 19, 9, 0);
     if (lv >= MAXLEVEL) { text(x + 14, y + 40, "Nobody has buried more.", 11, K(C_MOSS), -1, 1.15f); xpBar(x + 14, y + 63, w - 28, 1); return; }
     int nx = lv + 1; while (nx < MAXLEVEL && levelBrings(nx).empty()) nx++; const std::string s = levelBrings(nx).empty() ? fmt("%d XP to level %d", (int)ceil(troopNeed(lv + 1) - g_troop), lv + 1) : fmt("Level %d: %s", nx, levelBrings(nx).c_str());
@@ -162,6 +163,8 @@ static void bgWall() {  // behind the map picker and the handbook
     box(640, 360, 640, 360, 0, rgb(0x4B3B40), rgb(0x362A30), M_SLAB); for (int i = -1; i <= 1; i += 2) { glow(640 + i * 640.f, 360, 460 + sinf(g_t * 7 + i) * 8, rgb(0x986131, 0.40f)); }
     box(640, 360, 640, 360, 0, rgb(0x05040A, 0.8f), 0, M_VIGN);
 }
+static void focusLost() { if (g_focusPause && g_scr == SC_PLAY && !G.over && (G.active || (g_auto && G.round > 0))) g_pause = true; }  // the window calls this
+static void focusButton(float x, float y, float w, float h) { if (button(x, y, w, h, g_focusPause ? "Pause on focus lost: on" : "Pause on focus lost: off", g_focusPause ? C_GO : C_OFF, 12)) { g_focusPause = !g_focusPause; saveSettings(); } }
 static bool relicOpen(int r) { return g_relic[r] < 3 && troopLevel() >= RELIC_LEVEL[g_relic[r]]; }
 static bool altarCalls() { for (int t = 0; t < T_COUNT; t++) if (BONE_COST[t] && !(g_own >> t & 1) && g_bones >= BONE_COST[t]) return true; for (int r = 0; r < NRELIC; r++) if (relicOpen(r) && g_bones >= RELIC_COST[g_relic[r]]) return true; return false; }  // is there anything to spend on?
 static bool buyTroop(int t) { if (!BONE_COST[t] || (g_own >> t & 1) || g_bones < BONE_COST[t]) return false; g_bones -= BONE_COST[t]; g_own |= 1u << t; snd(SFX_UNLOCK); saveSettings(); return true; }
@@ -214,7 +217,7 @@ static void screenTitle() {
     if (button(64, g_hasSave ? 386.f : 330.f, 200, 44, "How to play", C_ORANGE, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 4; }
     if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 386, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
     if (altarCalls()) glow(1116, 352, 130, rgb(0xE8B040, 0.55f)); if (button(1016, 330, 200, 44, "Bone Altar", C_GO, 15)) { g_scr = SC_ALTAR; g_back = SC_TITLE; }
-    troopPanel(1016, 624, 244, false); panel(20, 624, 244, 80); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
+    troopPanel(1016, 624, 244, false); panel(20, 580, 244, 124); focusButton(34, 592, 216, 30); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
 }
 static const int MEDAL[NDIFF][2] = {{0xD89058, 0xA86030}, {0xD8E0F0, 0x98A4C0}, {0xFFD040, 0xF0A020}, {0xE02828, 0x8C1010}, {0x50D8B8, 0x1C7868}, {0xB868FF, 0x5820A0}};  // a star's two colors for each setting
 // ---------------------------------------------------------------- vows
@@ -474,16 +477,16 @@ static void screenPlay(float dt) {
     announce(dt); if (g_choose && !g_pause) screenChoose();
     // overlays
     if (G.over || (G.won && !G.wonShown) || g_pause) {
-        box(640, 360, 640, 360, 0, rgb(0x05040A, 0.72f), rgb(0x05040A, 0.72f)); panel(420, 170, 440, G.over || !g_pause ? 330.f : 380.f, CREAM, 14); for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < 4; k++) { float an = 0.10f + k * 0.17f; Push q(at(640 + sd * 22.f, 158, sd > 0 ? -an : PI + an)); tri(40.f - k * 4, 0, 5, 38.f - k * 5, rgb(0xCED4DA), rgb(0x5B6073), M_METAL, 1.6f, PI / 2); } skull(640, 156, 30);  // a skull on a fan of blades
+        box(640, 360, 640, 360, 0, rgb(0x05040A, 0.72f), rgb(0x05040A, 0.72f)); panel(420, 170, 440, G.over || !g_pause ? 330.f : 426.f, CREAM, 14); for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < 4; k++) { float an = 0.10f + k * 0.17f; Push q(at(640 + sd * 22.f, 158, sd > 0 ? -an : PI + an)); tri(40.f - k * 4, 0, 5, 38.f - k * 5, rgb(0xCED4DA), rgb(0x5B6073), M_METAL, 1.6f, PI / 2); } skull(640, 156, 30);  // a skull on a fan of blades
 
         if (!g_pause) troopPanel(480, 530, 320, true);
         if (G.over) {
             text(640, 200, "The camp has fallen", 26, rgb(BLOOD), 0, 1.4f); { Push p(at(640, 316, 0, 1.3f)); drawCamp(0, 0, 0, g_t, 0); } text(640, 398, fmt("You reached round %d and popped %s.", G.round, money((double)G.pops).c_str() + 1).c_str(), 12, BROWN, 0, 1.15f);
             if (button(446, 430, 190, 46, "Try again", C_GO, 16)) { if (G.mission < 0) g_vows = G.vows; g_drawSeed = GetTickCount(); startGame(G.map, G.diff, G.mission); enterGame(); saveGame(); } if (button(646, 430, 190, 46, G.mission >= 0 ? "Missions" : "Pick a map", C_BLUE, 16)) { g_scr = G.mission >= 0 ? SC_MISSIONS : SC_MAPS; G = Game(); }
         } else if (g_pause) {
-            text(640, 198, "Paused", 30, BROWN, 0, 1.4f); slider(470, 258, 340, "Sound", g_volSfx); slider(470, 292, 340, "Music", g_volMus); if (button(470, 326, 340, 42, "Resume", C_GO, 15) || IN.key[VK_ESCAPE]) g_pause = false; if (button(470, 376, 165, 38, "Handbook", C_ORANGE, 12)) { g_back = SC_PLAY; g_scr = SC_BOOK; } if (button(645, 376, 165, 38, "Fullscreen", C_BLUE, 12)) g_fsReq = true;
-            if (G.mission >= 0) { if (button(470, 424, 340, 42, "Give up", C_RED, 15)) { G = Game(); g_scr = SC_MISSIONS; g_pause = false; return; } text(640, 482, "Missions are short and are not saved.", 11, BROWN, 0, 1.1f); text(640, 504, "Your other game is safe.", 11, BROWN, 0, 1.1f); }
-            else { if (button(470, 424, 340, 42, "Leave", C_RED, 15)) { if (!G.active) saveGame(); g_hasSave = !g_dir.empty(); G = Game(); g_scr = SC_TITLE; g_pause = false; return; } text(640, 482, G.active ? vow(V_RUSH) ? "Leaving now goes back to the last time the bell rang." : "Leaving now goes back to the start of this round." : "The game is saved.", 11, BROWN, 0, 1.1f); text(640, 504, "You can continue from the title screen.", 11, BROWN, 0, 1.1f); }
+            text(640, 198, "Paused", 30, BROWN, 0, 1.4f); slider(470, 258, 340, "Sound", g_volSfx); slider(470, 292, 340, "Music", g_volMus); if (button(470, 326, 340, 42, "Resume", C_GO, 15) || IN.key[VK_ESCAPE]) g_pause = false; if (button(470, 376, 165, 38, "Handbook", C_ORANGE, 12)) { g_back = SC_PLAY; g_scr = SC_BOOK; } if (button(645, 376, 165, 38, "Fullscreen", C_BLUE, 12)) g_fsReq = true; focusButton(470, 422, 340, 38);
+            if (G.mission >= 0) { if (button(470, 470, 340, 42, "Give up", C_RED, 15)) { G = Game(); g_scr = SC_MISSIONS; g_pause = false; return; } text(640, 528, "Missions are short and are not saved.", 11, BROWN, 0, 1.1f); text(640, 550, "Your other game is safe.", 11, BROWN, 0, 1.1f); }
+            else { if (button(470, 470, 340, 42, "Leave", C_RED, 15)) { if (!G.active) saveGame(); g_hasSave = !g_dir.empty(); G = Game(); g_scr = SC_TITLE; g_pause = false; return; } text(640, 528, G.active ? vow(V_RUSH) ? "Leaving now goes back to the last time the bell rang." : "Leaving now goes back to the start of this round." : "The game is saved.", 11, BROWN, 0, 1.1f); text(640, 550, "You can continue from the title screen.", 11, BROWN, 0, 1.1f); }
         } else if (G.mission >= 0) {
             const MisDef& m = MI[G.mission]; text(640, 198, m.name, 24, K(C_MOSS), 0, 1.4f); text(640, 234, g_fresh ? "Done. This is yours now, in every game:" : "Done again.", 12, BROWN, 0, 1.15f); glow(640, 302, 150, rgb(0xE8B040, 0.6f)); { Push p(at(640, 306, 0, 1.15f)); prizeArt(G.mission); }
             text(640, 362, m.prize, 15, K(0x7C1010), 0, 1.3f); { float w = 380; textBox(640 - w / 2, 386, w, m.gives, 10.5f, BROWN, 1.6f); } if (button(446, 436, 190, 46, "Missions", C_GO, 15)) { G = Game(); g_scr = SC_MISSIONS; } if (button(646, 436, 190, 46, "Pick a map", C_BLUE, 15)) { G = Game(); g_scr = SC_MAPS; }

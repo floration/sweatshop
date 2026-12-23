@@ -18,7 +18,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: R.dirty = true; return 0;
     case WM_ERASEBKGND: return 1;
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {660, 410}; return 0;
-    case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE && g_scr == SC_PLAY && !G.over && (G.active || (g_auto && G.round > 0))) g_pause = true; return 0;
+    case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) focusLost(); return 0;
     case WM_LBUTTONDOWN: SetCapture(h); IN.click = true; return 0;
     case WM_LBUTTONUP: ReleaseCapture(); IN.up = true; return 0;
     case WM_RBUTTONDOWN: IN.rclick = true; return 0;
