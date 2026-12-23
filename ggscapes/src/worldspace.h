@@ -18,7 +18,7 @@ static const Start OUT_THERE[] = {
           m.scatter("launch pads", "grown:launch pad", in, { { 0, .8f }, { 1, 128 }, { 2, 0 }, { 3, 14 }, { 5, 24 }, { 6, .9f }, { 7, 1 }, { 8, .1f }, { 13, .05f }, { 14, 2 } });
           m.scatter("domes", "grown:glass dome", in, { { 0, .9f }, { 1, 64 }, { 2, 0 }, { 3, 14 }, { 5, 15 }, { 6, .8f }, { 7, 1.15f }, { 8, .1f }, { 13, .05f }, { 14, 3 } });
           m.scatter("habitats", "grown:row of habitats", in, { { 0, .8f }, { 1, 43 }, { 2, 0 }, { 3, 14 }, { 5, 15 }, { 6, .75f }, { 7, 1 }, { 8, .1f }, { 13, .1f }, { 14, 4 } });
-          m.scatter("a radio telescope", "grown:radio telescope", l, { { 0, .5f }, { 1, 170 }, { 2, 0 }, { 3, 14 }, { 5, 14 }, { 6, .9f }, { 7, 1.3f }, { 8, .1f }, { 13, .05f }, { 14, 5 } });
+          m.scatter("a radio telescope", "grown:radio telescope on a moon", l, { { 0, .5f }, { 1, 170 }, { 2, 0 }, { 3, 14 }, { 5, 14 }, { 6, .9f }, { 7, 1.3f }, { 8, .1f }, { 13, .05f }, { 14, 5 } });
           m.scatter("solar fields", "grown:solar field", in, { { 0, .7f }, { 1, 32 }, { 2, .2f }, { 3, 14 }, { 5, 9 }, { 6, .9f }, { 7, 1.1f }, { 8, 0 }, { 13, .05f }, { 14, 6 } });
           m.scatter("landers", "grown:moon lander", l, { { 0, .6f }, { 1, 64 }, { 2, 0 }, { 3, 12 }, { 5, 7 }, { 6, .9f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f }, { 14, 7 } });
           m.scatter("tanks", "grown:fuel tanks", in, { { 0, .6f }, { 1, 43 }, { 2, 0 }, { 3, 14 }, { 5, 9 }, { 6, .7f }, { 7, 1 }, { 8, 0 }, { 13, .1f }, { 14, 8 } });
@@ -103,7 +103,7 @@ static const Start OUT_THERE[] = {
           m.scatter("plates of steel", "grown:hull plates", top, { { 0, 1 }, { 1, 12 }, { 2, 0 }, { 3, 70 }, { 5, 0 }, { 6, 1 }, { 7, 1.6f }, { 8, .3f }, { 13, .2f }, { 14, 20 } });
           m.scatter("machinery", "grown:crowded hull plates", top, { { 0, .8f }, { 1, 32 }, { 2, .3f }, { 3, 60 }, { 5, 0 }, { 6, 1.1f }, { 7, 1.9f }, { 8, .1f }, { 13, .15f }, { 14, 5 } });
           m.scatter("machinery in the trench", "grown:crowded hull plates", trench, { { 0, 1 }, { 1, 9 }, { 2, 0 }, { 3, 60 }, { 5, 0 }, { 6, .7f }, { 7, 1.2f }, { 8, .2f }, { 13, .15f }, { 14, 6 } });
-          m.scatter("dishes", "grown:radio telescope", top, { { 0, .5f }, { 1, 102 }, { 2, 0 }, { 3, 40 }, { 5, 9 }, { 6, .5f }, { 7, 1 }, { 8, .3f }, { 13, .05f }, { 14, 7 } });
+          m.scatter("dishes", "grown:radio telescope on a moon", top, { { 0, .5f }, { 1, 102 }, { 2, 0 }, { 3, 40 }, { 5, 9 }, { 6, .5f }, { 7, 1 }, { 8, .3f }, { 13, .05f }, { 14, 7 } });
           m.scatter("tanks", "grown:fuel tanks", top, { { 0, .5f }, { 1, 74 }, { 2, 0 }, { 3, 40 }, { 5, 7 }, { 6, .7f }, { 7, 1 }, { 8, .3f }, { 13, .1f }, { 14, 8 } });
           m.scatter("a repair crew", "grown:crew of three", top, { { 0, .5f }, { 1, 64 }, { 2, 0 }, { 3, 20 }, { 5, 1.5f }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 13, .1f }, { 14, 9 } });
           m.scatter("fighters", "grown:star fighter", -1, { { 0, .6f }, { 1, 64 }, { 2, .5f }, { 3, 90 }, { 5, 0 }, { 6, .9f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f }, { 14, 10 }, { 15, 70 } });

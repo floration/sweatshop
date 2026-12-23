@@ -539,6 +539,7 @@ static const Start IN_BLOOM[] = {
       } },
 };
 #include "worldspace.h"
+#include "worldworks.h"
 static const Start STARTS[] = { // files know them by their number: new ones go to the end
     { "a blank sheet", 21, [](Mk& m) { m.world(m.node(N_VALUE, "flat", { { 0, 0 } }), 0xb9b7ad); } },
     { "rolling hills", 10,
@@ -1188,6 +1189,11 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
     OUT_THERE[3],
     OUT_THERE[4],
     OUT_THERE[5],
+    AT_WORK[0],
+    AT_WORK[1],
+    AT_WORK[2],
+    AT_WORK[3],
+    AT_WORK[4],
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
 

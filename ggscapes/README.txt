@@ -3,7 +3,9 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          38 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
+  Lands     start here          43 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
+                                a refinery, a valley full of power stations, a factory floor, a suburb,
+                                a garden of geometry,
                                 a sea of flowers, a garden with lily ponds, a wood that blooms at night,
                                 mountain roads with bridges, farmland full of power lines,
                                 a world where land, sky, roads and things all lead to each other,
@@ -17,11 +19,12 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   567 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   709 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
-            and under water, spaceships, moon bases, asteroids and alien life), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            and under water, spaceships, moon bases, asteroids and alien life, industry, energy,
+            factories, homes and geometry), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -158,6 +161,21 @@ OUTER SPACE
   "far away in space", under the weather in the panel on the right, puts a nebula (and its color), a galaxy or shooting
   stars into any drawn sky; they need the dark to show. "Black hole" is a kind of its own among the suns, planets and moons.
   Floating things are scattered with "floats up to, m". They stay where they are: nothing flies around by itself.
+
+INDUSTRY, ENERGY, FACTORIES, HOMES AND GEOMETRY
+  142 objects under those five headings in Objects. "What" picks the thing, "how many" makes it longer, taller or fuller,
+  the rest is size, width, dirt, lights and three colors. For geometry also: spikes, twist, whole, open or only edges.
+  Industry       refineries, tanks, gas spheres, pipe bridges, silos, halls, a blast furnace, chimneys, containers and
+                 their crane, a dust filter, a water tower, settling basins, a flare, drums, ore heaps
+  Energy         cooling towers, nuclear and coal plants, a dam, a substation, mirror troughs, a solar tower, trackers,
+                 batteries, an oil platform, a gas station, geothermal wells, a fusion reactor, a tesla coil, turbines
+  Manufacturing  assembly lines, welding robots, presses, lathes, a steel ladle, a printing press, a loom, bottling,
+                 pallet racks, coils, gears, a workbench, a 3D printer, a rotary kiln, a control desk
+  Homes          houses, row houses, a villa, flats, a trailer, what stands in the garden and on the street, and sofas,
+                 beds, a kitchen, a bathroom, a dinner table, washing machines and a bookshelf
+  Geometry       the regular solids and their relatives, stars, frames, geodesic balls, knots, one-sided bands, a Klein
+                 bottle, sponges, fractals, gyroids, a cube in four dimensions, rings, string surfaces, columns
+  Worlds         "the refinery", "the power valley", "the factory floor", "the suburb", "the geometry garden"
 
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
@@ -296,7 +314,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora space, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -327,6 +345,8 @@ SOURCE
                        ready-made ones
   src\growspace.h      spacecraft, moon bases, asteroids and alien life; src\growspace.inc the ready-made ones; src\worldspace.h
                        the six worlds; shaders\space.glsl nebula, galaxy and shooting stars
+  src\growworks.h      industry and energy; src\growmake.h factories and homes; src\growsolid.h geometry; src\growworks.inc
+                       the ready-made ones; src\worldworks.h their five worlds
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

@@ -56,7 +56,7 @@
     { "hull tower", 36, { 15, 34, 5, 1, 1, .1f, 1 }, { 0xa4aab2, 0x8c4434, 0x7c8088 } },
     { "beacon", 36, { 16, 5, 1, 1, 1, .2f, 1 }, { 0xe0e0dc, 0xd8582c, 0x84888c } },
     { "reactor", 36, { 17, 14, 8, 1, 1, .2f, 1 }, { 0xc8cacc, 0xd8a42c, 0x74787c } },
-    { "radio telescope", 36, { 18, 24, 1, 1, 1, .1f, 0 }, { 0xeceae6, 0x3c6c8c, 0x84888c } },
+    { "radio telescope on a moon", 36, { 18, 24, 1, 1, 1, .1f, 0 }, { 0xeceae6, 0x3c6c8c, 0x84888c } },
     // ---- asteroids and alien life
     // what, size, how many, thick, rough, bent, glows
     { "asteroid", 37, { 0, 20, 14, 1, .5f, 0, 0 }, { 0x7c746c, 0x5c544e, 0x38322e } },

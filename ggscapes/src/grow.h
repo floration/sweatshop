@@ -899,10 +899,15 @@ static const Kind KINDS[] = {
     { "craft", "spacecraft", "Rockets, probes, stations, freighters and fighters, from an escape pod to a colony ship. Land them or hang them in the sky.", KNOBS(SPACECRAFT), { "hull", "stripes, second color", "metal" }, craft },
     { "moonbase", "space base", "What people put on a moon to live there: domes, rovers, launch pads, somebody in a suit. Hull plates make the skin of a great ship.", KNOBS(MOONBASE), { "walls, suit", "stripes, second color", "metal" }, moonbase },
     { "alien", "asteroid or alien", "Rocks that drift, a gate that somebody left, and what grows, lies or walks about under other suns.", KNOBS(ALIEN), { "color", "second color", "light, third color" }, alien },
+    { "industry", "industry", "Refineries, tanks, silos, furnaces, chimneys, warehouses, and what lies about between them.", KNOBS(INDUSTRY), { "walls, steel", "stripes, second color", "metal" }, industry },
+    { "energy", "energy", "Everything that makes power or passes it on, from a water wheel to a fusion reactor.", KNOBS(ENERGY), { "walls, steel", "stripes, second color", "metal" }, energy },
+    { "factory", "manufacturing", "What stands in a factory: assembly lines, robots, presses, lathes, looms, racks and gears.", KNOBS(FACTORY), { "paint", "what is made, second color", "metal" }, factory },
+    { "home", "home", "Houses and flats, what stands in the yard, and the rooms inside.", KNOBS(HOME), { "walls, cloth", "roof, second color", "doors, third color" }, home },
+    { "solid", "geometry", "Solids, stars, knots, bands with one side, sponges, fractals and curves. Whole, open or as a frame, one inside the other.", KNOBS(SOLID), { "color", "second color", "third color, edges" }, solid },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_ALIEN + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_SOLID + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1151,10 +1156,12 @@ static const Preset PRESETS[] = {
 #include "growwaves.inc"
 #include "growdeeps.inc"
 #include "growspace.inc"
+#include "growworks.inc"
 };
-static const char* const WAVES[14][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+static const char* const WAVES[19][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
                                                   { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
-                                                  { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" } }; // where each begins, its heading
+                                                  { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" },
+                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;
