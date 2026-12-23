@@ -129,6 +129,38 @@ static bool cabinNear(float x, float z, Cabin& out, float margin) {
     for (int k = cz - 1; k <= cz + 1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; if (cabinAt(cx, k, c) && fabsf(x - c.x) < c.hw + margin && fabsf(z - c.z) < c.hd + margin) { out = c; return true; } }
     return false;
 }
+// ---------------------------------------------------------------- things that cross high over the run: telephone wires, another lift, a power line
+enum { OV_PHONE, OV_LIFT, OV_POWER };
+static const float OVS = 260;
+struct Over { bool valid, has; int k; u32 seed, id; int kind, n; float z0, m; vec3 p[8]; float h[8]; };   // p: the foot of each pole, left to right; h: how tall it is
+static Over g_over[32];
+static const Over& overOf(int k) {
+    Over& o = g_over[k & 31]; if (o.valid && o.k == k && o.seed == g_seed) return o;
+    o.valid = true; o.has = false; o.k = k; o.seed = g_seed; o.n = 0; if (k < 1 || h01(k, 1, 841) >= T_OVER) return o;
+    o.id = hash2(k, 2, 842); const float a = h01(k, 3, 843); o.kind = a < 0.45f ? OV_PHONE : a < 0.80f ? OV_LIFT : OV_POWER;
+    if (zoneK((k + 0.5f) * OVS, Z_VILLAGE) > 0.3f) o.kind = OV_PHONE;
+    static const float U[3][8] = { { -100, -62, -24, 24, 62, 100 }, { -133, -80, -27, 27, 80, 133 }, { -205, -145, -85, -27, 27, 85, 145, 205 } }; const int N = o.kind == OV_POWER ? 8 : 6;
+    o.m = (h01(k, 4, 844) - 0.5f) * (o.kind == OV_PHONE ? 0.8f : 0.5f);   // it crosses at a slant
+    for (int tries = 0; tries < 5 && !o.has; tries++) {
+        o.z0 = (k + 0.15f + 0.5f * h01(k, 5, 845)) * OVS + tries * 17; o.n = 0; bool ok = true, right = false;
+        for (int i = 0; i < N && ok; i++) {
+            const float u = U[o.kind][i], z = o.z0 + o.m * u, lx = liftX(z); float x = pathX(z) + u, h = o.kind == OV_PHONE ? 9.5f : o.kind == OV_LIFT ? 15.0f : 24.0f;
+            if (o.kind == OV_PHONE) { if (x > lx - 8) break; }   // the wires stop short of the chairlift; the tall ones go over it
+            else { if (fabsf(x - lx) < 10) x = lx + 12; if (o.kind == OV_LIFT) h = i == 0 || i == N - 1 ? 6.5f : fabsf(x - lx) < 40 ? 19.0f : h; }
+            Cabin c; if (cabinNear(x, z, c, 3)) ok = false;
+            o.p[o.n] = V(x, groundH(x, z), z); o.h[o.n++] = h; if (u > 0) right = true;
+        }
+        o.has = ok && right;
+    }
+    return o;
+}
+template<class F> static void forOvers(float z0, float z1, F f) { for (int k = (int)floorf(z0 / OVS); k <= (int)floorf(z1 / OVS); k++) { const Over& o = overOf(k); if (o.has) f(o); } }
+// a strip is cut through the trees under it
+static bool overNear(float x, float z) {
+    bool hit = false; const float u = x - pathX(z);
+    forOvers(z - 2 * OVS, z + OVS, [&](const Over& o) { const float reach = o.kind == OV_POWER ? 212.0f : o.kind == OV_LIFT ? 142.0f : 104.0f; if (fabsf(u) < reach && fabsf(z - o.z0 - o.m * u) < (o.kind == OV_PHONE ? 2.8f : 6.0f)) hit = true; });
+    return hit;
+}
 // village lamp posts along both edges of the run
 static const float LAMPS = 19;
 struct Lamp { float x, y, z; };
@@ -197,7 +229,7 @@ struct Tree { float x, y, z, h, r; int kind; u32 id; };
 static bool clearZone(float x, float z) {
     float adx = fabsf(x - pathX(z));
     if (z > -60 && z < 70 && adx < 26) return true;
-    if (fabsf(x - liftX(z)) < 6.5f) return true;
+    if (fabsf(x - liftX(z)) < 6.5f || overNear(x, z)) return true;
     int k = (int)floorf((z - 30) / KSEG);
     for (int kk = k - 1; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && z > K.z - K.L - 14 && z < K.z + 30 && fabsf(x - K.x) < K.w + 6) return true; }
     Cabin c; if (cabinNear(x, z, c, 3.5f)) return true;

@@ -106,8 +106,11 @@ Trees, rocks and cabins throw blue shadows on the snow, and a tree's shadow goes
 leaves ski tracks, you too. Yellow chevron boards stand outside the sharp bends and point the way round (they
 break: SIGN SMASH). Saplings, bare shrubs, dead grass and stumps along the edges aren't solid. Cabins have smoking
 chimneys, shutters, icicles and woodpiles; the village has strings of coloured lights over the run; people ride
-the lift up; crows wheel over the valley; clouds drift; the wind drags loose snow along the ground.
-MOUNTAIN tab: shadow strength, undergrowth distance, and two draw distances (full detail, forest): turn the forest
+the lift up; every few hundred metres something crosses high over the run: telephone wires on wooden poles (crows sit
+on them and scatter as you come), another chairlift with people on it, gondola cabins that glow at night, or a power line
+on steel pylons with orange balls on the wires. You pass through the wires, but the poles are solid (they stand in the
+trees). Crows wheel over the valley; clouds drift; the wind drags loose snow along the ground.
+MOUNTAIN tab: how often wires and lifts cross overhead, shadow strength, undergrowth distance, and two draw distances (full detail, forest): turn the forest
 one down first if the game runs slowly.
 
 DAY AND NIGHT

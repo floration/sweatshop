@@ -715,7 +715,10 @@ hits:
         else if (pd < 2.5f && !P.ground && !tumbling && P.pos.y > top - 0.15f && g.id != P.lastCloseTree) { P.lastCloseTree = g.id; event("LOG HOP", 80, C_GREEN); } } }
     { int k = (int)floorf(P.pos.z / PYL + 0.5f); float pz = k * PYL, px = liftX(pz), dx = P.pos.x - px, dz = P.pos.z - pz, d = sqrtf(dx * dx + dz * dz);
       if (d < 0.95f && P.pos.y < groundH(px, pz) + PYLH) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), 0.97f - d); if (!tumbling) { sfxAt(S_TREE, V(px, P.pos.y + 1, pz), 0.8f, 10, 0.6f); crash("LIFT TOWER!", 25); } } }
-    for (int it = 0; it < 2; it++) { Cabin c; const float M = 0.7f;   // cabins: a solid box right up to the roof ridge, with room for your head
+    forOvers(P.pos.z - 2 * OVS, P.pos.z + OVS, [&](const Over& o) { for (int i = 0; i < o.n; i++) {   // the poles that hold up whatever crosses the run (the wires never snag you)
+        const float dx = P.pos.x - o.p[i].x, dz = P.pos.z - o.p[i].z, d = sqrtf(dx * dx + dz * dz), r = o.kind == OV_PHONE ? 0.65f : o.kind == OV_LIFT ? 0.95f : 2.0f;
+        if (d < r && P.pos.y < o.p[i].y + o.h[i] * (o.kind == OV_POWER ? 0.5f : 1.0f)) { solid(d > 1e-3f ? V(dx / d, 0, dz / d) : V(1, 0, 0), r + 0.02f - d); if (!tumbling) { sfxAt(S_TREE, P.pos, 0.8f, 10, o.kind == OV_PHONE ? 1.0f : 0.6f); if (spd > 7) crash(o.kind == OV_PHONE ? "TELEPHONE POLE!" : o.kind == OV_LIFT ? "LIFT TOWER!" : "PYLON!", 22); } } } });
+    for (int it = 0; it < 2; it++) { Cabin c; const float M = 0.7f;  // cabins: a solid box right up to the roof ridge, with room for your head
       if (cabinNear(P.pos.x, P.pos.z, c, M) && P.pos.y < c.y + 5.6f) {
         float ox = P.pos.x - c.x, oz = P.pos.z - c.z, px = c.hw + M - fabsf(ox), pz = c.hd + M - fabsf(oz);
         if (px < pz) solid(V(ox > 0 ? 1.0f : -1.0f, 0, 0), px); else solid(V(0, 0, oz > 0 ? 1.0f : -1.0f), pz);

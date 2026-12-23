@@ -152,6 +152,11 @@ static void feelReport() {
             auto chk = [&](float x, float z) { forTrees(x, z, 2, [&](const Tree& t) { if (hypotf(t.x - x, t.z - z) < 1.5f) bad++; }); forRocks(x, z, 4, [&](const Rock& r) { if (hypotf(r.x - x, r.z - z) < r.s + 1) bad++; }); Cabin c; if (cabinNear(x, z, c, 1)) bad++; };
             for (int i = 0; i < f.nGate; i++) chk(f.g[i].x, f.g[i].z); for (int i = 0; i < f.nRail; i++) for (float u = 0; u < f.r[i].len; u += 2) chk(f.r[i].x + f.r[i].dx * u, f.r[i].z + f.r[i].dz * u); }
         LOG("ride placed over 120 km: %d courses, %d rails, %d things in the way", cs, rl, bad);
+        // and what crosses overhead: how many of each, and how high the lowest wire of each kind hangs over the run
+        int n[3] = {}, ks = (int)(120000 / OVS); float low[3] = { 99, 99, 99 }, close = 99; for (int k = 0; k < ks; k++) { const Over& o = overOf(k); if (!o.has) continue; n[o.kind]++;
+            for (int i = 0; i < o.n; i++) close = tmin(close, fabsf(o.p[i].x - pathX(o.p[i].z)));
+            for (int i = 0; i + 1 < o.n; i++) { const vec3 a = o.p[i] + V(0, o.h[i], 0), b = o.p[i + 1] + V(0, o.h[i + 1], 0); for (int j = 0; j <= 20; j++) { const vec3 p = mix(a, b, j / 20.0f); if (fabsf(p.x - pathX(p.z)) > 14) continue; const float f = j / 20.0f, sag = len(b - a) * 0.03f * 4 * f * (1 - f); low[o.kind] = tmin(low[o.kind], p.y - sag - groundH(p.x, p.z)); } } }
+        LOG("ride overhead in 120 km: %d phone lines (lowest %.1f m over the run), %d lifts (%.1f), %d power lines (%.1f), nearest pole %.1f m from the middle", n[0], low[0], n[1], low[1], n[2], low[2], close);
     }
     for (int k = 0; k < Z_COUNT; k++) { Z& q = z[k]; double m = tmax(1.0, q.t) / 60; LOG("ride %-14s %4.0fs  avg %3.0f max %3.0f km/h  slow %2.0f%%  air %2.0f%% longest %.1fs | per min: hops %.1f jumps %.1f hard %.1f crashes %.1f trees %.1f | shake %.0f",
         ZONE_NAMES[k], q.t, q.v / tmax(1.0, q.t) * 3.6, q.vmax * 3.6f, 100 * q.slow / tmax(1.0, q.t), 100 * q.air / tmax(1.0, q.t), q.big, q.hop / m, q.jump / m, q.hard / m, q.crash / m, q.tree / m, sqrt(q.jolt / tmax(1.0, q.t))); }
@@ -666,13 +671,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (!animOnly && g_state == ST_PLAY && !tourDone && (tour >= 0 || g_playT > (skyOnly ? 1.0f : 50.5f))) {
                 struct Stop { float hour, az, pitch; int where; const char* name; };   // az: which way to look (0 = down the mountain); where: a zone, or -1 stay, -2 gates, -3 a rail, -4 a fight
                 static const Stop ST[] = { { 13.0f, 0, -0.05f, -1, "sky_day" }, { 16.6f, 10, 0.08f, -1, "sky_golden" }, { 17.45f, 10, 0.06f, Z_HILLY, "sky_sunset" }, { 18.7f, 8, 0.08f, -1, "sky_dusk" }, { 20.2f, 0, 0.02f, Z_VILLAGE, "sky_village" },
-                    { 22.5f, 0, 0.42f, -1, "sky_aurora" }, { 23.5f, 0, -0.03f, -2, "sky_gates" }, { 0.5f, 0, -0.03f, -3, "sky_rail" }, { 1.5f, 0, -0.02f, -4, "sky_fight" }, { 2.5f, 0, 0.12f, Z_WOODS, "sky_woods" }, { 5.0f, -10, 0.08f, -1, "sky_dawn" }, { 6.7f, -8, 0.05f, Z_OPEN, "sky_sunrise" } };
+                    { 22.5f, 0, 0.42f, -1, "sky_aurora" }, { 23.5f, 0, -0.03f, -2, "sky_gates" }, { 0.5f, 0, -0.03f, -3, "sky_rail" }, { 1.5f, 0, -0.02f, -4, "sky_fight" }, { 2.5f, 0, 0.12f, Z_WOODS, "sky_woods" }, { 5.0f, -10, 0.08f, -1, "sky_dawn" }, { 6.7f, -8, 0.05f, Z_OPEN, "sky_sunrise" },
+                    { 14.0f, 0, 0.36f, -10, "over_phone" }, { 14.0f, 0, 0.42f, -11, "over_chairs" }, { 14.0f, 0, 0.42f, -12, "over_gondola" }, { 14.0f, 0, 0.36f, -13, "over_power" }, { 21.5f, 0, 0.42f, -12, "over_gondola_night" } };   // -10 on: under something that crosses the run
                 const int NST = sizeof ST / sizeof ST[0]; float a = g_playT - tourT;
                 if (tour < 0 || a > 1.5f) {
                     tour++; tourT = g_playT; a = 0; tourSnap = false; if (tour >= NST) tourDone = true;
-                    else if (ST[tour].where >= 0 || ST[tour].where == -2 || ST[tour].where == -3) {
+                    else if (ST[tour].where >= 0 || ST[tour].where == -2 || ST[tour].where == -3 || ST[tour].where <= -10) {
                         float z0 = P.pos.z + 300; int wh = ST[tour].where;
                         if (wh >= 0) { for (int s = (int)(z0 / T_ZONELEN); s < (int)(z0 / T_ZONELEN) + 90; s++) if (zoneOfSeg(s) == wh) { z0 = (s + 0.35f) * T_ZONELEN; break; } }
+                        else if (wh <= -10) { for (int s = (int)(P.pos.z / OVS) + 1; s < 4000; s++) { const Over& o = overOf(s); if (!o.has || (wh == -10 ? o.kind != OV_PHONE || (o.id >> 9) % 8 < 4 : wh == -13 ? o.kind != OV_POWER : o.kind != OV_LIFT || (o.id & 1) != (wh == -12 ? 1u : 0u))) continue; z0 = o.z0 - (wh == -10 ? 38.0f : wh == -13 ? 62.0f : 43.0f); break; } }
                         else for (int s = (int)(P.pos.z / FSEG) + 1; s < 4000; s++) { const Feature& f = featureOf(s); if (wh == -3 ? f.nRail == 0 : f.nGate == 0) continue; z0 = (wh == -3 ? f.r[0].z : f.g[0].z) - 45; break; }
                         float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 18.0f; P.ground = true; P.grind = false; P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0;
                     }

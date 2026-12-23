@@ -259,8 +259,8 @@ static void drawEnemy(const Enemy& e0) {
         vec3 tip = h[i] + norm(d) * (1.02f * sc); if (!e.air) tip.y = tmax(tip.y, e.pos.y + onPlane(q.n, tip - e.pos) + 0.02f); pole(g, h[i], tip, V(0.50f, 0.51f, 0.54f)); }
 }
 // someone sitting on the lift, facing the way it goes (up). seat: the top of the seat
-static void drawRider(vec3 seat, vec3 jacket, vec3 hat, float sw, bool fine) {
-    const Body body(1); const Rig g = { seat - V(0, 0.80f, -0.08f), V(-1, 0, 0), V(0, 1, 0), V(0, 0, -1), 1, fine ? 8 : 5 }; const vec3 dk = V(0.16f, 0.17f, 0.22f); torso(g, 0, jacket, mix(hat, dk, 0.3f), L_PUFF, false); head(g, 0, HAT_BEANIE, hat, dk, V(0.86f, 0.62f, 0.50f), V(0.95f, 0.46f, 0.10f), false);
+static void drawRider(vec3 seat, vec3 jacket, vec3 hat, float sw, bool fine, vec3 F = V(0, 0, -1)) {
+    const Body body(1); const Rig g = { seat - V(0, 0.80f, 0) - F * 0.08f, V(F.z, 0, -F.x), V(0, 1, 0), F, 1, fine ? 8 : 5 }; const vec3 dk = V(0.16f, 0.17f, 0.22f); torso(g, 0, jacket, mix(hat, dk, 0.3f), L_PUFF, false); head(g, 0, HAT_BEANIE, hat, dk, V(0.86f, 0.62f, 0.50f), V(0.95f, 0.46f, 0.10f), false);
     for (int s = -1; s <= 1; s += 2) {
         g.limb({ { 0.09f * s, 0.90f, -0.05f, 0.10f, 0.10f }, { 0.10f * s, 0.88f, 0.06f, 0.10f, 0.095f }, { 0.115f * s, 0.88f, 0.40f, 0.082f, 0.084f }, { 0.115f * s, 0.80f, 0.47f, 0.080f, 0.084f }, { 0.115f * s, 0.55f, 0.48f + sw, 0.090f, 0.095f } }, g.R, dk, L_CLOTH, 1.8f);
         const Rig ft = { g.P(0, 0.25f, 0.50f + sw), g.R, g.U, g.F, 1, g.seg }; boot(ft, 0.115f * s, V(0.22f, 0.22f, 0.25f), hat, false); ski(ft, 0.115f * s, mix(jacket, dk, 0.4f), V(0.9f, 0.9f, 0.9f), hat, false);

@@ -37,7 +37,7 @@ struct FarCell { int gx, gz; bool valid, dens; float h, wood; vec3 n; }; static 
 static std::vector<TerrCell> g_terr(256 * 256);
 // shadows follow the sun: every few degrees it moves, the snow is re-shaded a few hundred spots per frame
 static vec3 g_shadeSun = { 0, 1, 0 }; static int g_shadeVer = 0, g_shadeBudget = 0;
-static void clearCaches() { for (auto& t : g_terr) t.valid = false; for (auto& l : g_far) { l.resize(256 * 256); for (auto& c : l) c.valid = false; } for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; g_trkN = g_trkAt = 0; }
+static void clearCaches() { for (auto& t : g_terr) t.valid = false; for (auto& l : g_far) { l.resize(256 * 256); for (auto& c : l) c.valid = false; } for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; for (auto& o : g_over) o.valid = false; g_trkN = g_trkAt = 0; }
 // how much of the sun something is blocking here, 0..1: trees and cabins throw a long soft shadow away from it, rocks a small one
 static float shadeAt(float x, float z) {
     float open = 1, fl = tmax(0.05f, len(V(g_shadeSun.x, 0, g_shadeSun.z))); vec3 sd = V(-g_shadeSun.x / fl, 0, -g_shadeSun.z / fl); float tanE = tmax(0.12f, g_shadeSun.y / fl), LM = tanE < 0.45f ? 21.0f : 14.0f;   // long shadows when it's low
@@ -275,7 +275,7 @@ static void drawLift(float z0, float z1, vec3 eye, float t) {
         float pz = k * PYL; vec3 tp = top(pz), bp = V(tp.x, tp.y - PYLH - 0.5f, tp.z); if (len(tp - eye) > VIEWR + 20) continue;
         beam(bp, tp, 0.35f, metal); obox(tp + V(0, 0.2f, 0), V(3.0f, 0, 0), V(0, 0.18f, 0), V(0, 0, 0.25f), V(0.85f, 0.25f, 0.1f));
         vec3 nt = top(pz + PYL);
-        ribbon(tp + V(-2.7f, 0.3f, 0), nt + V(-2.7f, 0.3f, 0), 0.03f, cable, eye); ribbon(tp + V(2.7f, 0.3f, 0), nt + V(2.7f, 0.3f, 0), 0.03f, cable, eye);
+        for (int s = -1; s <= 1; s += 2) { const vec3 o = V(2.7f * s, 0.3f, 0); for (int i = 0; i < 6; i++) { const vec3 a = mix(tp, nt, i / 6.0f) + o, b = mix(tp, nt, (i + 1) / 6.0f) + o; ribbon(a, b, tmax(0.03f, len((a + b) * 0.5f - eye) * 0.0024f), cable, eye); } }   // never thinner than a pixel
     }
     // chairs: up on the left cable, down on the right
     const float SP = 22, SPEED = 3.2f;
@@ -292,6 +292,79 @@ static void drawLift(float z0, float z1, vec3 eye, float t) {
                 drawRider(seat + V(q ? 0.34f : -0.34f, 0.06f, 0), J[(int)(h01(id, q, 682) * 4.99f)], J[(id + q) & 3], sinf(t * 1.6f + id + q * 2) * 0.08f, len(c - eye) < 45); }
         }
     }
+}
+// ---------------------------------------------------------------- whatever crosses high over the run (world.h: Over)
+static vec3 sagAt(vec3 a, vec3 b, float sag, float f) { return mix(a, b, f) - V(0, sag * 4 * f * (1 - f), 0); }
+static void sagWire(vec3 a, vec3 b, float sag, float w, vec3 col, vec3 eye) {   // never thinner than about a pixel, so far wires don't flicker
+    vec3 l = a; for (int i = 1; i <= 12; i++) { const vec3 p = sagAt(a, b, sag, i / 12.0f); ribbon(l, p, tmax(w, len((l + p) * 0.5f - eye) * 0.0024f), col, eye); l = p; } }
+static void drawOver(const Over& o, vec3 eye, float t) {
+    const vec3 Y = V(0, 1, 0), snow = V(0.95f, 0.97f, 1.0f), wire = V(0.10f, 0.10f, 0.12f), steel = V(0.42f, 0.44f, 0.48f); vec3 S[8], T[8], D[8];
+    for (int i = 0; i < o.n; i++) { D[i] = norm(flatv(o.p[tmin(i + 1, o.n - 1)] - o.p[tmax(i - 1, 0)])); S[i] = V(D[i].z, 0, -D[i].x); T[i] = o.p[i] + Y * o.h[i]; }
+    int mid = 0; for (int i = 0; i + 1 < o.n; i++) if (o.p[i].x < pathX(o.p[i].z)) mid = i;   // the span that goes over the run
+    if (o.kind == OV_PHONE) {
+        const vec3 wood = V(0.40f, 0.29f, 0.20f); static const float WX[6] = { -0.95f, -0.42f, 0.42f, 0.95f, -0.80f, 0.80f }, WY[6] = { -0.36f, -0.36f, -0.36f, -0.36f, -1.16f, -1.16f };
+        for (int i = 0; i < o.n; i++) {
+            beam(o.p[i] - Y * 0.6f, T[i], 0.15f, wood, L_BARK); rbox(T[i] + Y * 0.06f, S[i] * 0.21f, Y * 0.10f, D[i] * 0.21f, snow, L_POWDER);
+            for (int a = 0; a < 2; a++) { const vec3 c = T[i] - Y * (a ? 1.30f : 0.50f), arm = S[i] * (a ? 0.95f : 1.15f); obox(c, arm, Y * 0.06f, D[i] * 0.06f, wood * 0.9f, L_WOOD); obox(c + Y * 0.08f, arm * 0.97f, Y * 0.025f, D[i] * 0.065f, snow); for (int s = -1; s <= 1; s += 2) beam(c + S[i] * (0.6f * s), c - Y * 0.5f, 0.025f, steel); }
+            for (int w = 0; w < 6; w++) obox(T[i] + S[i] * WX[w] + Y * (WY[w] - 0.01f), S[i] * 0.045f, Y * 0.07f, D[i] * 0.045f, V(0.62f, 0.80f, 0.76f));   // glass insulators
+            if (((o.id >> i) & 3) == 0) { const vec3 c = T[i] - Y * 2.5f + D[i] * 0.42f; beam(c - Y * 0.45f, c + Y * 0.45f, 0.27f, V(0.50f, 0.53f, 0.55f), L_METAL); rbox(c + Y * 0.50f, S[i] * 0.29f, Y * 0.08f, D[i] * 0.29f, snow, L_POWDER); }   // a transformer
+            if (i == 0 || i == o.n - 1) { const vec3 g = o.p[i] + D[i] * (i ? 4.5f : -4.5f); ribbon(T[i] - Y * 0.8f, V(g.x, groundH(g.x, g.z), g.z), 0.02f, steel, eye); }
+        }
+        for (int i = 0; i + 1 < o.n; i++) for (int w = 0; w < 6; w++) sagWire(T[i] + S[i] * WX[w] + Y * (WY[w] + 0.05f), T[i + 1] + S[i + 1] * WX[w] + Y * (WY[w] + 0.05f), len(T[i + 1] - T[i]) * (0.022f + 0.003f * (w % 3)), 0.016f, wire, eye);
+        // crows sat along the top wire, who all go up as you come under them
+        const int nb = (o.id >> 9) % 8; const float q = clampf((eye.z - o.z0 + 34) / 34, 0, 4); if (q >= 4) return; const vec3 a = T[mid] + S[mid] * WX[3] + Y * (WY[3] + 0.05f), b = T[mid + 1] + S[mid + 1] * WX[3] + Y * (WY[3] + 0.05f); const float sag = len(b - a) * 0.022f;
+        for (int i = 0; i < nb; i++) { const float f = 0.22f + 0.56f * h01(i, o.k, 846), late = tmax(0.0f, q - 0.35f * h01(i, o.k, 847)), dir = (h01(i, o.k, 848) - 0.5f) * 2; const vec3 c = V(0.07f, 0.07f, 0.09f); vec3 p = sagAt(a, b, sag, f) + Y * (0.13f + late * 3.2f) + D[mid] * (late * dir * 5) + V(0, 0, late * 6);
+            const vec3 F = late > 0 ? norm(V(dir * 0.8f, 0.3f, 1)) : S[mid] * (dir > 0 ? 1.0f : -1.0f), R = norm(cross(Y, F));
+            flatTri(p + F * 0.20f, p - F * 0.30f, p + Y * 0.13f, c); obox(p, R * 0.065f, Y * 0.085f, F * 0.14f, c); obox(p + F * 0.13f + Y * 0.10f, R * 0.045f, Y * 0.045f, F * 0.06f, c);
+            if (late > 0) { const float fl = sinf(t * 16 + i * 2) * 0.35f; for (int s = -1; s <= 1; s += 2) flatTri(p + F * 0.14f, p - F * 0.14f, p + R * (0.62f * s) + Y * fl, c); } }
+        return;
+    }
+    if (o.kind == OV_LIFT) {
+        const float HW = 2.3f; const bool gondola = (o.id & 1) != 0; const vec3 red = V(0.80f, 0.22f, 0.12f), cable = V(0.13f, 0.13f, 0.15f); float at[8]; at[0] = 0;
+        for (int i = 0; i + 1 < o.n; i++) at[i + 1] = at[i] + len(T[i + 1] - T[i]);
+        for (int i = 0; i < o.n; i++) {
+            if (i == 0 || i == o.n - 1) {   // the station at each end
+                const vec3 c = o.p[i] + Y * 3.2f + D[i] * (i ? 1.5f : -1.5f); obox(c, D[i] * 4.5f, Y * 5.0f, S[i] * 3.9f, V(0.62f, 0.42f, 0.27f), L_LOG, 0.5f); obox(c + Y * 5.1f, D[i] * 5.1f, Y * 0.15f, S[i] * 4.5f, V(0.30f, 0.20f, 0.14f), L_WOOD, 0.5f); rbox(c + Y * 5.5f, D[i] * 5.0f, Y * 0.35f, S[i] * 4.4f, snow, L_POWDER, 0.5f);
+                obox(c + Y * 3.2f + D[i] * (i ? -4.52f : 4.52f), D[i] * 0.03f, Y * 1.6f, S[i] * 3.3f, V(0.05f, 0.05f, 0.06f)); continue; }
+            beam(o.p[i] - Y * 0.8f, T[i], 0.36f, steel, L_METAL); obox(T[i] + Y * 0.15f, S[i] * (HW + 0.45f), Y * 0.17f, D[i] * 0.22f, red); obox(T[i] + Y * 0.36f, S[i] * (HW + 0.40f), Y * 0.05f, D[i] * 0.24f, snow);
+            for (int s = -1; s <= 1; s += 2) obox(T[i] + S[i] * (HW * s) - Y * 0.10f, S[i] * 0.07f, Y * 0.12f, D[i] * 1.1f, steel * 0.7f);   // the wheels the cable runs over
+            for (float y = 1.5f; y < o.h[i] - 1 && len(T[i] - eye) < 90; y += 0.6f) obox(o.p[i] + Y * y + D[i] * 0.42f, S[i] * 0.22f, Y * 0.02f, D[i] * 0.02f, steel);   // rungs
+        }
+        for (int i = 0; i + 1 < o.n; i++) for (int s = -1; s <= 1; s += 2) sagWire(T[i] + S[i] * (HW * s), T[i + 1] + S[i + 1] * (HW * s), (at[i + 1] - at[i]) * 0.022f, 0.032f, cable, eye);
+        const float SP = gondola ? 31.0f : 15.0f, SPEED = gondola ? 5.0f : 3.4f; static const vec3 J[6] = { { 0.85f, 0.16f, 0.12f }, { 0.10f, 0.45f, 0.75f }, { 0.95f, 0.66f, 0.10f }, { 0.20f, 0.58f, 0.30f }, { 0.50f, 0.22f, 0.62f }, { 0.90f, 0.90f, 0.92f } };
+        for (int dir = 0; dir < 2; dir++) {
+            const float v = dir ? -1.0f : 1.0f; float off = fmodf(t * SPEED * v, SP); if (off < 0) off += SP;
+            for (float s = off; s < at[o.n - 1]; s += SP) {
+                int i = 0; while (i + 2 < o.n && s > at[i + 1]) i++; const float f = (s - at[i]) / (at[i + 1] - at[i]), side = dir ? HW : -HW; const vec3 c = sagAt(T[i] + S[i] * side, T[i + 1] + S[i + 1] * side, (at[i + 1] - at[i]) * 0.022f, f), F = norm(flatv(T[i + 1] - T[i])) * v, R = V(F.z, 0, -F.x);
+                const float d = len(c - eye); if (d > 260) continue; const int id = (int)floorf((s - t * SPEED * v) / SP + 0.5f); const vec3 col = J[(hash2(id, dir, o.id) >> 4) % 6];
+                if (gondola) {
+                    const vec3 m = c - Y * 2.9f; beam(c, m + Y * 1.0f, 0.06f, cable); obox(c - Y * 0.05f, R * 0.08f, Y * 0.10f, F * 0.35f, steel);
+                    rbox(m - Y * 0.60f, R * 0.95f, Y * 0.47f, F * 1.15f, col, L_PAINT, 1, 10, 0.35f); rbox(m + Y * 0.88f, R * 0.95f, Y * 0.17f, F * 1.15f, col, L_PAINT, 1, 10, 0.5f);
+                    for (int a = -1; a <= 1; a += 2) { for (int b = -1; b <= 1; b++) beam(m + R * (0.89f * a) + F * (1.05f * b) - Y * 0.25f, m + R * (0.89f * a) + F * (1.05f * b) + Y * 0.85f, 0.05f, col); }
+                    rbox(m + Y * 1.06f, R * 0.80f, Y * 0.09f, F * 0.98f, snow, L_POWDER, 1, 8, 0.6f);
+                    { const vec3 glass = mix(V(0.16f, 0.24f, 0.32f), V(1.9f, 1.35f, 0.65f), g_lamps); Shine sh(1.1f * g_lamps); obox(m + Y * 0.30f, R * 0.86f, Y * 0.52f, F * 1.03f, glass); }
+                    if (d < 60) for (int k = 0; k < 2; k++) beam(m + R * 1.02f + F * (0.25f + k * 0.18f) - Y * 0.75f, m + R * 1.02f + F * (0.25f + k * 0.18f) + Y * 0.35f, 0.025f, J[(id + k) & 3]);   // skis in the rack on the door
+                    if (g_lamps > 0.05f && d < 130) addLight(m - Y * 1.6f, 15, V(1.0f, 0.68f, 0.34f) * (0.8f * g_lamps * T_LAMPX));
+                } else {
+                    const vec3 seat = c - Y * 2.5f; beam(c, seat + Y * 0.75f - F * 0.30f, 0.045f, cable); obox(seat, R * 1.05f, Y * 0.06f, F * 0.28f, V(0.16f, 0.20f, 0.28f)); obox(seat + Y * 0.42f - F * 0.28f, R * 1.05f, Y * 0.32f, F * 0.05f, V(0.16f, 0.20f, 0.28f));
+                    if (d < 160) for (int k = -1; k <= 1; k++) { const u32 h = hash2(id, k + dir * 8, o.id); if ((h & 15) > 8) continue; drawRider(seat + R * (0.62f * k) + Y * 0.06f, J[(h >> 5) % 5], J[(h >> 9) % 5], sinf(t * 1.7f + id * 2 + k) * 0.10f, d < 40, F); }
+                    if (d < 60) beam(seat + F * 0.42f + Y * 0.36f - R * 1.0f, seat + F * 0.42f + Y * 0.36f + R * 1.0f, 0.028f, steel);   // the safety bar
+                }
+            }
+        }
+        return;
+    }
+    // a power line: lattice towers, six heavy wires, and orange balls on them so the helicopters see it
+    static const float AY[3] = { 1.5f, 5.5f, 9.5f }, AX[3] = { 3.6f, 5.2f, 4.2f }; const vec3 zinc = V(0.50f, 0.52f, 0.56f);
+    for (int i = 0; i < o.n; i++) {
+        const float d = len(o.p[i] - eye), H = o.h[i]; if (d > 330) continue; const int LV = d < 170 ? 6 : 3; auto corner = [&](int c, float y) { const float r = lerpf(1.9f, 0.35f, clampf(y / H, 0, 1)); return o.p[i] + Y * y + S[i] * ((c == 0 || c == 3) ? r : -r) + D[i] * (c < 2 ? r : -r); };
+        for (int c = 0; c < 4; c++) { beam(corner(c, -1.2f), corner(c, H), 0.09f, zinc, L_METAL); for (int l = 0; l < LV; l++) { const float y0 = H * l / LV, y1 = H * (l + 1) / LV; beam(corner(c, y0), corner((c + 1) & 3, y1), 0.045f, zinc); if (d < 170) beam(corner((c + 1) & 3, y0), corner(c, y1), 0.045f, zinc); beam(corner(c, y1), corner((c + 1) & 3, y1), 0.045f, zinc); } }
+        for (int a = 0; a < 3; a++) for (int s = -1; s <= 1; s += 2) { const vec3 tip = T[i] - Y * AY[a] + S[i] * (AX[a] * s); beam(T[i] - Y * (AY[a] - 0.9f), tip, 0.06f, zinc); beam(T[i] - Y * (AY[a] + 0.5f), tip, 0.06f, zinc); for (int k = 0; k < 4; k++) obox(tip - Y * (0.2f + k * 0.24f), S[i] * 0.11f, Y * 0.05f, D[i] * 0.11f, V(0.36f, 0.22f, 0.18f)); }
+        if (g_lamps > 0.05f) { const float on = 0.5f + 0.5f * sinf(t * 2.6f + o.k); Shine sh(2.0f * on * g_lamps); obox(T[i] + Y * 0.3f, S[i] * 0.2f, Y * 0.25f, D[i] * 0.2f, V(2.4f, 0.15f, 0.08f) * (0.3f + 0.7f * on)); }   // a red light for the aeroplanes
+    }
+    for (int i = 0; i + 1 < o.n; i++) for (int a = 0; a < 3; a++) for (int s = -1; s <= 1; s += 2) {
+        const vec3 A = T[i] - Y * (AY[a] + 1.15f) + S[i] * (AX[a] * s), B = T[i + 1] - Y * (AY[a] + 1.15f) + S[i + 1] * (AX[a] * s); const float sag = len(B - A) * 0.030f; sagWire(A, B, sag, 0.028f, wire, eye);
+        if (a == 0 && i >= mid - 1 && i <= mid + 1) for (int k = 1; k < 4; k++) sphere(sagAt(A, B, sag, k * 0.25f), 0.42f, k & 1 ? V(1.0f, 0.42f, 0.06f) : V(0.95f, 0.95f, 0.95f), 10); }
 }
 static void drawFlags(float z0, float z1) {
     const float FS = 22; for (float z = floorf(z0 / FS) * FS; z < z1; z += FS) {
@@ -374,6 +447,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         }
     }
     drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
+    forOvers(eye.z - 2 * OVS, eye.z + 320, [&](const Over& o) { const float ahead = o.z0 - eye.z; if (ahead > 320 || ahead < -200 || (cull && ahead * fh.z < -110)) return; drawOver(o, eye, time); });
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }
     // where you'll land: a ring on the snow (cyan clean, orange it'll hurt, red there's something solid there)
