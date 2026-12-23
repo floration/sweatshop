@@ -19,6 +19,8 @@ struct MB {
     std::vector<Vtx>* v; float tc = 1, ts = 0, tx = 0, tz = 0;   // everything added is first turned about (tx,tz), so buildings can face their streets
     void turn(float cx, float cz, float yaw) { tc = cosf(yaw); ts = sinf(yaw); tx = cx; tz = cz; } void unturn() { tc = 1; ts = 0; }
     void vert(vec3 p, vec3 n, C3 c, u8 m) { if (ts != 0) { float dx = p.x - tx, dz = p.z - tz; p.x = tx + dx * tc - dz * ts; p.z = tz + dx * ts + dz * tc; n = V(n.x * tc - n.z * ts, n.y, n.x * ts + n.z * tc); } Vtx x; x.x = p.x; x.y = p.y; x.z = p.z; x.nx = (i8)clampf(n.x * 127, -127, 127); x.ny = (i8)clampf(n.y * 127, -127, 127); x.nz = (i8)clampf(n.z * 127, -127, 127); x.pad = 0; x.r = c.r; x.g = c.g; x.b = c.b; x.m = m; v->push_back(x); }
+    void kind(int back, float k) { (*v)[v->size() - back].pad = (i8)clampf(k * 127, -127, 127); }   // the ground: 1 grass, 0 earth, -1 paved. A road: half lanes from its middle
+    void quadK(vec3 a, vec3 b, vec3 c, vec3 d, C3 ca, C3 cb, C3 cc, C3 cd, u8 m, float ka, float kb, float kc, float kd) { vec3 n = V(0, 1, 0); vert(a, n, ca, m); vert(b, n, cb, m); vert(c, n, cc, m); vert(a, n, ca, m); vert(c, n, cc, m); vert(d, n, cd, m); kind(6, ka); kind(5, kb); kind(4, kc); kind(3, ka); kind(2, kc); kind(1, kd); }
     void tri(vec3 a, vec3 b, vec3 c, vec3 n, C3 col, u8 m) { vert(a, n, col, m); vert(b, n, col, m); vert(c, n, col, m); }
     void triA(vec3 a, vec3 b, vec3 c, C3 col, u8 m) { tri(a, b, c, norm(cross(b - a, c - a)), col, m); }
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, C3 col, u8 m) { vec3 n = norm(cross(b - a, c - a)); tri(a, b, c, n, col, m); tri(a, c, d, n, col, m); }
@@ -184,7 +186,8 @@ static vec3 groundColor(double x, double z, const Bio& b, float h, float base, f
     }
     if (b.desert > 0.01f) { vec3 sand = V(0.84f, 0.65f, 0.43f); vec3 red = V(0.7f, 0.39f, 0.25f); vec3 d = mix(sand, red, smooth(6, 18, h - base)); c = mix(c, d, smooth(0.2f, 0.6f, b.desert)); if (b.desert > 0.5f) sf = SF_SAND; }
     float alp = smooth(base + 60, base + 160, h) * b.mount; c = mix(c, V(0.44f, 0.42f, 0.39f), alp * 0.85f); if (alp > 0.5f) sf = SF_ROCK;
-    float snow = smooth(SNOWLINE - 15 + vnoise(x / 60.0, z / 60.0, g_seed + 61) * 40, SNOWLINE + 15, h); if (snow > 0.01f) { c = mix(c, V(0.93f, 0.95f, 0.98f), snow); if (snow > 0.5f) sf = SF_SNOW; }
+    float snowLo = SNOWLINE - 15 + vnoise(x / 60.0, z / 60.0, g_seed + 61) * 40, snow = smooth(snowLo, tmax(SNOWLINE + 15.0f, snowLo + 8), h);   /* the top must stay above the bottom, or it snows on the lowlands */
+    if (snow > 0.01f) { c = mix(c, V(0.93f, 0.95f, 0.98f), snow); if (snow > 0.5f) sf = SF_SNOW; }
     if (h < 3.5f && base < 12 && b.desert < 0.5f) { c = mix(c, V(0.86f, 0.79f, 0.6f), smooth(3.5f, 1.5f, h)); if (h < 2.5f) sf = SF_SAND; }
     if (h < 0) c = mix(c, V(0.45f, 0.42f, 0.33f), smooth(0, -3, h));
     float uw = urbanW(b);
@@ -418,7 +421,7 @@ static void buildChunk(ChunkData& cd) {
     auto inLot = [&](const Lot& l, float lx, float lz, float m, float* v = 0) { float dx = lx - (float)(l.c.x - ox), dz = lz - (float)(l.c.z - oz), c = cosf(l.yaw), s = sinf(l.yaw), a = dx * c + dz * s, b = -dx * s + dz * c; if (v) *v = b; return fabsf(a) < l.hx + m && fabsf(b) < l.hz + m; };
     // ---- terrain grid (with a one-cell border for normals)
     const int N = fine ? FINE_N : COARSE_N; const float step = (float)CHUNK / N; const int G = N + 3;
-    std::vector<float> hh(G * G), rd(G * G); std::vector<vec3> colg(G * G); std::vector<u8> sfg(G * G); float minH = 1e9f;
+    std::vector<float> hh(G * G), rd(G * G); std::vector<vec3> colg(G * G); std::vector<u8> sfg(G * G); std::vector<float> kg(G * G); float minH = 1e9f;   // kg: grass, earth or paving, for the shader
     for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) {
         float lx = (i - 1) * step, lz = (j - 1) * step; double wx = ox + lx, wz = oz + lz;
         Bio b = bioAt(wx, wz); float base = baseH(wx, wz, b), raw = base + detailH(wx, wz, b);
@@ -426,7 +429,7 @@ static void buildChunk(ChunkData& cd) {
         if (!ramps.empty()) h = rampFlat(lx, lz, h);
         hh[j * G + i] = h; rd[j * G + i] = d; int sf; colg[j * G + i] = groundColor(wx, wz, b, h, base, d, &sf);
         for (const Lot* l : lots) if (l->kind == LT_STORE && inLot(*l, lx, lz, 1.5f)) { colg[j * G + i] = V(0.21f, 0.21f, 0.22f); sf = SF_CONCRETE; break; }   // a car park
-        sfg[j * G + i] = (u8)sf;
+        sfg[j * G + i] = (u8)sf; kg[j * G + i] = sf == SF_GRASS ? 0.55f + 0.45f * smooth(1.5f, 6, d) : sf == SF_CONCRETE ? -1.0f : 0.0f;   // thin beside a road
         if (i >= 1 && j >= 1 && i <= N + 1 && j <= N + 1) minH = tmin(minH, h);
     }
     // the grid is too coarse to follow every bend and crest, so wherever its triangles would show through a road they're let down
@@ -444,7 +447,7 @@ static void buildChunk(ChunkData& cd) {
     for (int j = 1; j <= N; j++) for (int i = 1; i <= N; i++) {
         int a[4][2] = { {i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1} };
         int tri[6] = { 0, 1, 2, 0, 2, 3 };
-        for (int k = 0; k < 6; k++) { int ii = a[tri[k]][0], jj = a[tri[k]][1]; mb.vert(P(ii, jj), Nn(ii, jj), colv(colg[jj * G + ii]), 1); }
+        for (int k = 0; k < 6; k++) { int ii = a[tri[k]][0], jj = a[tri[k]][1]; mb.vert(P(ii, jj), Nn(ii, jj), colv(colg[jj * G + ii]), 1); mb.kind(1, kg[jj * G + ii]); }
     }
     // skirts hide cracks against a neighbour at the other detail level
     for (int e = 0; e < 4; e++) for (int k = 1; k <= N; k++) {
@@ -469,7 +472,15 @@ static void buildChunk(ChunkData& cd) {
         roadSides(r, side); for (size_t i = 0; i < n; i++) { sAcc[i] = i ? sAcc[i - 1] + len2d(lp[i].x - lp[i - 1].x, lp[i].z - lp[i - 1].z) : 0; }
         bool street = hasPavement(r.kind), raised = isRaised(r.kind); float hw = r.hw, edge = roadEdgeW(r.kind);
         C3 asph = raised ? col3(0.2f, 0.2f, 0.21f) : col3(0.24f, 0.24f, 0.25f), sh = r.kind == RD_LANE ? col3(0.33f, 0.47f, 0.2f) : street ? col3(0.62f, 0.61f, 0.58f) : raised ? col3(0.3f, 0.3f, 0.3f) : col3(0.4f, 0.38f, 0.34f);
-        u8 shm = r.kind == RD_LANE ? 1 : 5;
+        bool verge = r.kind == RD_LANE || (!street && !raised);   // a verge is earth and gravel by the road, and whatever grows there at its far side
+        // how marked by traffic the road is at each point: not where another road shares its surface, as the two would show different marks
+        std::vector<float> wear(n, 0.0f); if (fine && !r.ring) for (size_t i = 0; i < n; i++) { if (sAcc[i] < r.skip0 || sAcc[i] > sAcc[n - 1] - r.skip1 || (raised && shared(lp[i], r, hw + 1))) continue; wear[i] = r.kind == RD_LANE ? 0.6f : 1.0f; }
+        if (fine && !r.ring) for (size_t i = 0; i + 1 < n; i++) { if (wear[i] == 0 && wear[i + 1] == 0) continue; vec3 a = lp[i], b = lp[i + 1]; float gap = (sAcc[i + 1] - sAcc[i]) * 0.13f + 0.5f; bool hit = false;
+            for (size_t k = 0; k < segs.size() && !hit; k++) { const RSeg& s = segs[k]; if (segOf[k] == &r || isRaised(s.kind) != raised) continue; float m = hw + s.hw + gap; if (tmin(s.ax, s.bx) - m > tmax(a.x, b.x) || tmax(s.ax, s.bx) + m < tmin(a.x, b.x) || tmin(s.az, s.bz) - m > tmax(a.z, b.z) || tmax(s.az, s.bz) + m < tmin(a.z, b.z)) continue;
+                for (int q = 0; q <= 4 && !hit; q++) { vec3 p = a + (b - a) * (q * 0.25f); float t; hit = segDist(p.x, p.z, s, t) < m && fabsf(lerpf(s.ay, s.by, t) - p.y) < 2.5f; } }
+            if (hit) wear[i] = wear[i + 1] = 0; }
+        // the ground's own colour and kind at a spot, so a verge can run into it
+        auto groundBy = [&](vec3 p, C3& c, float& k) { float fi = clampf(p.x / step + 1, 0, G - 1.001f), fj = clampf(p.z / step + 1, 0, G - 1.001f); int i = (int)fi, j = (int)fj, q = j * G + i; float fx = fi - i, fz = fj - j; c = colv(mix(mix(colg[q], colg[q + 1], fx), mix(colg[q + G], colg[q + G + 1], fx), fz)); k = lerpf(lerpf(kg[q], kg[q + 1], fx), lerpf(kg[q + G], kg[q + G + 1], fx), fz); };
         // where two kinds of road overlap, each kind's surface has a level of its own (6 mm apart), so one always covers the other cleanly
         const float asphY = (raised ? 0.054f : 0.06f) + lift, edgeY = (r.kind == RD_LANE ? 0.028f : raised ? 0.034f : street ? 0.046f : 0.04f) + lift;
         float total = sAcc[n - 1]; std::vector<u32> cross;
@@ -482,11 +493,13 @@ static void buildChunk(ChunkData& cd) {
             // where the tilt changes along a piece the surface is twisted: split it finely enough that its flat triangles never rise over the paint
             float twist = r.tilt.empty() ? 0.0f : fabsf(r.tilt[i + 1] - r.tilt[i]) * w0; int na = !fine || twist < 0.01f ? 1 : 4, nl = na == 1 ? 1 : tmin(8, 1 + (int)(twist / na * 0.5f / 0.006f));
             for (int u = 0; u < na; u++) for (int v = 0; v < nl; v++) { float o0 = -w0 + 2 * w0 * u / na, o1 = -w0 + 2 * w0 * (u + 1) / na, t0 = v / (float)nl, t1 = (v + 1) / (float)nl;
-                mb.quadN(on(i, t0, o0, asphY), on(i, t1, o0, asphY), on(i, t1, o1, asphY), on(i, t0, o1, asphY), V(0, 1, 0), asph, 3); }
+                C3 c0 = asph, c1 = asph; c0.b = (u8)(asph.b + 50 * lerpf(wear[i], wear[i + 1], t0)); c1.b = (u8)(asph.b + 50 * lerpf(wear[i], wear[i + 1], t1)); float hl = r.kind == RD_AVENUE ? 1.0f : 0.5f, k0 = o0 / w0 * hl, k1 = o1 / w0 * hl;   // the shader reads the wear out of the blue
+                mb.quadK(on(i, t0, o0, asphY), on(i, t1, o0, asphY), on(i, t1, o1, asphY), on(i, t0, o1, asphY), c0, c1, c1, c0, 3, k0, k0, k1, k1); }
             // the pavement or shoulder stops at the kerb of any street that comes through it
             cross.clear(); for (size_t k = 0; k < segs.size(); k++) { const RSeg& s = segs[k]; if (segOf[k] == &r || (raised && isRaised(s.kind))) continue; float m = hw + s.hw; if (tmin(s.ax, s.bx) - m < tmax(a.x, b.x) && tmax(s.ax, s.bx) + m > tmin(a.x, b.x) && tmin(s.az, s.bz) - m < tmax(a.z, b.z) && tmax(s.az, s.bz) + m > tmin(a.z, b.z) && fabsf(s.ay - lp[i].y) < 2.5f) cross.push_back((u32)k); }
             for (int k = -1; k <= 1; k += 2) { float f = (float)k; if (raised) { /* no shoulder out in the lanes of the road it's joining */ bool in = true; for (int q = 0; q < 3 && in; q++) in = shared(on(i, q * 0.5f, f * (hw - edge * 0.5f), 0), r, -edge * 1.2f); if (in) continue; }
-                auto strip = [&](float t0, float t1) { mb.quadN(on(i, t0, f * w0, edgeY), on(i, t1, f * w0, edgeY), on(i, t1, f * hw, edgeY), on(i, t0, f * hw, edgeY), V(0, 1, 0), sh, shm); };
+                auto strip = [&](float t0, float t1) { vec3 p0 = on(i, t0, f * hw, edgeY), p1 = on(i, t1, f * hw, edgeY), q0 = on(i, t0, f * w0, edgeY), q1 = on(i, t1, f * w0, edgeY); if (!verge) { mb.quadN(q0, q1, p1, p0, V(0, 1, 0), sh, 5); return; }
+                    C3 g0, g1, dirt = r.kind == RD_LANE ? col3(0.35f, 0.34f, 0.26f) : col3(0.4f, 0.38f, 0.33f); float k0, k1; groundBy(p0, g0, k0); groundBy(p1, g1, k1); mb.quadK(q0, q1, p1, p0, dirt, dirt, g1, g0, 1, 0, 0, k1, k0); };
                 auto open = [&](float t) { vec3 p = on(i, t, f * (hw - edge * 0.5f), 0); for (u32 q : cross) { const RSeg& s = segs[q]; float dx = s.bx - s.ax, dz = s.bz - s.az, l = tmax(sqrtf(dx * dx + dz * dz), 0.01f), u = ((p.x - s.ax) * dx + (p.z - s.az) * dz) / l; if (u >= 0 && u <= l && fabsf((p.x - s.ax) * dz - (p.z - s.az) * dx) / l < s.hw - roadEdgeW(s.kind)) return true; } return false; };
                 if (cross.empty()) { strip(0, 1); continue; } int ns = tmax(2, (int)((sAcc[i + 1] - sAcc[i]) / 0.6f)); bool was = open(0); float from = 0;
                 for (int q = 1; q <= ns; q++) { float t = q / (float)ns; bool now = open(t); if (now != was) { float lo = (q - 1) / (float)ns, hi = t; for (int z = 0; z < 6; z++) { float m = (lo + hi) * 0.5f; if (open(m) == was) lo = m; else hi = m; } if (!was) strip(from, lo); from = hi; was = now; } }

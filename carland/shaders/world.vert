@@ -7,10 +7,10 @@ layout(location=0) in vec3 pos; layout(location=1) in vec4 nrm; layout(location=
 layout(location=0) out vec3 rel; layout(location=1) out vec3 n; layout(location=2) out vec3 wp; layout(location=3) out vec3 c; layout(location=4) flat out int mat; layout(location=5) out vec4 sp;
 // per-vertex (Gouraud) lighting, the N64 way: the fill light, the unshadowed sun, the sun's highlight and the
 // fresnel/reflection vector are worked out here at the corners and interpolated across the triangle
-layout(location=6) out vec3 vFill; layout(location=7) out vec3 vSun; layout(location=8) out vec2 vSpec; layout(location=9) out vec3 vRefl;
+layout(location=6) out vec3 vFill; layout(location=7) out vec3 vSun; layout(location=8) out vec2 vSpec; layout(location=9) out vec3 vRefl; layout(location=10) out float kind;
 void main() {
     int m = int(col.a * 255.0 + 0.5);
-    rel = pos + pc.off.xyz; wp = pos + pc.texo.xyz; n = nrm.xyz; mat = m;
+    rel = pos + pc.off.xyz; wp = pos + pc.texo.xyz; n = nrm.xyz; mat = m; kind = nrm.w;
     c = pow(col.rgb, vec3(2.2)); vec3 nn = nrm.xyz;
     if (m == 25) {   // a power line: a bare centre line in the mesh, widened here to a pixel or so, and thinned away to nothing far off
         float d = length(rel), w = max(0.014, d * v.camU.w * 1.1 / v.misc.w) * (1.0 - smoothstep(150.0, 260.0, d));

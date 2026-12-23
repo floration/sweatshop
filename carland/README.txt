@@ -69,6 +69,15 @@ CLEAN PICTURE (both graphics modes)
   Edges       The scene is drawn with 4 samples a pixel (MSAA) where the graphics card supports it.
   Shadows     A 4096 map read through a smooth 3x3 filter, from a point just off the surface, so nothing shadows itself.
 
+GROUND TEXTURES (shaders/surface.glsl)
+  Worked out per pixel from the position in the world, so there are no image files and nothing tiles or repeats.
+  Tarmac      Stones in the surface, blotches of old and new, cracks that start and stop, oil stains, and two dark wheel
+              tracks to every lane (they stop at junctions). Road paint is rubbed through in places.
+  Grass       Blades and clumps, lush and dry patches (the standing grass takes the same colors), soil showing through.
+  The rest    Pebbly soil, rippled sand, nearly smooth snow, layered rock on steep banks, stained and cracked paving.
+  Country roads and lanes have earth verges that run into the grass. world.h marks each ground vertex as grass, earth or
+  paved, and each road vertex with how far across the road it is (MB::kind). Detail finer than a pixel fades out.
+
 NORMAL GRAPHICS
   SETTINGS > GRAPHICS switches between RETRO (the default: everything in the next four sections) and NORMAL. NORMAL
   draws at the window's full resolution in true colours, lit per pixel, with smoothed edges (FXAA in place of the RDP

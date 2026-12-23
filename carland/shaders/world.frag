@@ -6,6 +6,7 @@ layout(set=0,binding=1) uniform sampler2DShadow shadowMap;
 layout(push_constant) uniform PC { vec4 off; vec4 texo; } pc;   // texo.w: 1 = per-vertex lighting
 layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 wp; layout(location=3) in vec3 c; layout(location=4) flat in int mat; layout(location=5) in vec4 sp;
 layout(location=6) in vec3 vFill; layout(location=7) in vec3 vSun; layout(location=8) in vec2 vSpec; layout(location=9) in vec3 vRefl;
+layout(location=10) in float kind;   // on the ground: 1 grass, 0 earth, -1 paved. On a road: how far across it is, in half lanes
 layout(location=0) out vec4 o;
 
 // Ng: the flat normal of this triangle, toward the eye. The point is read a little off its surface, by as much as the
@@ -28,6 +29,7 @@ float gone(float w) { return smoothstep(0.35, 1.1, w); }   // 1 once a pattern w
 float h1(vec2 p, int s) { vec2 i = floor(p - 0.5), f = p - 0.5 - i; float a = hash(ivec3(ivec2(i), s)), b = hash(ivec3(ivec2(i) + ivec2(1, 0), s)), c = hash(ivec3(ivec2(i) + ivec2(0, 1), s)), d = hash(ivec3(ivec2(i) + ivec2(1, 1), s));
     return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y); }   // N64 3-point filtering
 float grain(vec2 p, int s, float w) { float g = gone(w); return g >= 1.0 ? 0.5 : mix(h1(p, s), 0.5, g); }   // w: how many texels a pixel covers
+#include "surface.glsl"
 vec3 env(vec3 r) { return skyCol(r, false); }
 
 void main() {
@@ -35,6 +37,7 @@ void main() {
     gl_SampleMask[0] = -1;   // build.bat compiles this file twice: the cars get this version, everything else the plain one (which keeps the early depth test)
 #endif
     vec3 pw = fwidth(wp); float pm = max(pw.x, max(pw.y, pw.z));   // how much of the world this pixel covers
+    float pt = pm * 0.55;   // the same for the ground textures, which are mostly seen at a slant: a little sharper
     vec3 N = normalize(n); vec3 Ng = cross(dFdx(rel), dFdy(rel)); Ng = dot(Ng, Ng) > 1e-20 ? normalize(Ng) : N; if (dot(Ng, rel) > 0.0) Ng = -Ng; if (mat == 26) Ng = N; else if (dot(N, Ng) < 0.0) N = -N;   // grass is lit like the ground it grows from, whichever way a blade faces
     vec3 col = c; float spec = 0.0, shin = 24.0, refl = 0.0; vec3 emis = vec3(0.0); float t = v.cam.w; float night = v.skyTop.w;
     vec3 Vd = normalize(-rel); float dist = length(rel);
@@ -45,11 +48,11 @@ void main() {
     bool unlit = false;
     if (mat == 1) {          // terrain: rock on steep ground, grain and patches everywhere
         float slope = 1.0 - N.y;
-        float big = fbm3(wp.xz * 0.02, 3), mid = vnoise(wp.xz * 0.21, 4), fine = grain(wp.xz * 3.0, 5, pm * 3.0);
+        float big = fbm3(wp.xz * 0.02, 3), mid = vnoise(wp.xz * 0.21, 4), steep = smoothstep(0.38, 0.55, slope + (mid - 0.5) * 0.12);
         col *= 0.78 + 0.32 * big + 0.12 * mid;
-        col *= 1.0 - 0.08 * fine * (1.0 - smoothstep(30.0, 120.0, dist));
-        vec3 rock = mix(vec3(0.33, 0.31, 0.29), c * 0.7 + vec3(0.06), 0.35) * (0.75 + 0.4 * vnoise(vec2(hz, wp.y) * vec2(0.15, 0.6), 6));
-        col = mix(col, rock, smoothstep(0.38, 0.55, slope + (mid - 0.5) * 0.12));
+        col = unburnt(col); if (steep < 1.0) col = groundTex(col, wp.xz, pt, kind);
+        vec3 rock = mix(vec3(0.2, 0.185, 0.17), unburnt(c) * 0.6 + vec3(0.03), 0.35) * (0.75 + 0.4 * vnoise(vec2(hz, wp.y) * vec2(0.15, 0.6), 6)) * (1.0 + 0.5 * soft(vec2(hz, wp.y * 2.2), 1.3, 22, pt) + 0.4 * speck(vec2(hz, wp.y), 7.0, 23, pt));
+        col = mix(col, rock, steep);
     } else if (mat == 2) {   // water
         vec2 q = wp.xz;
         vec3 wn = normalize(vec3(sin(q.x * 0.31 + t * 1.3) * 0.05 + sin(q.y * 0.9 + q.x * 0.4 - t * 1.9) * 0.03, 1.0, cos(q.y * 0.27 - t * 1.1) * 0.05 + sin(q.x * 0.8 - t * 1.7) * 0.03));
@@ -59,16 +62,17 @@ void main() {
         col = mix(deep, env(reflect(-Vd, N)), clamp(fres, 0.0, 1.0)); unlit = true;
         vec3 hv = normalize(v.sun.xyz + Vd); col += v.sunCol.rgb * pow(max(dot(N, hv), 0.0), 300.0) * 6.0 * (1.0 - night);
     } else if (mat == 3) {   // asphalt
-        col *= 0.88 + 0.2 * vnoise(wp.xz * 0.35, 7) + 0.1 * grain(wp.xz * 9.0, 8, pm * 9.0) * (1.0 - smoothstep(20.0, 80.0, dist));
-        col *= 0.92 + 0.08 * vnoise(wp.xz * 0.05, 9);
-        spec = 0.25; shin = 18.0; refl = 0.05;
+        float wear = clamp((c.b - c.r) * 10.0 - 0.1, 0.0, 1.0), shine; col.b = min(col.b, col.r * 1.08);   // the mesh hides how worn a road is in its blue
+        col = tarmac(col, wp.xz, pt, kind * 2.0, wear, shine);
+        spec = 0.25 * shine; shin = 18.0; refl = 0.05 * shine;
     } else if (mat == 4) {   // road paint
-        col *= 0.92 + 0.1 * mix(vnoise(wp.xz * 2.0, 10), 0.5, gone(pm * 2.0)); spec = 0.2; shin = 20.0;
+        float worn = 0.5 + soft(wp.xz, 1.6, 10, pt) * 0.7 + soft(wp.xz, 9.0, 24, pt) * 0.6 + speck(wp.xz, 30.0, 25, pt) * 0.7;   // rubbed through to the road in places
+        col = mix(col * (0.92 + 0.12 * vnoise(wp.xz * 0.7, 26)), vec3(0.06), smoothstep(0.72, 0.95, worn) * 0.7); spec = 0.2; shin = 20.0;
     } else if (mat == 24) {  // thin paint in a car park: sinks into the asphalt's colour once it's narrower than a pixel, or it would break into dashes
         col = mix(col, vec3(0.2), smoothstep(0.12, 0.5, pm)); spec = 0.0;
     } else if (mat == 5) {   // concrete, with a seam every 3 m
         vec2 q = top ? wp.xz : vec2(hz, wp.y), qw = (top ? pw.xz : vec2(hw, pw.y)) / 3.0 + 0.015;
-        col *= 0.88 + 0.16 * vnoise(q * 0.7, 11);
+        col = concrete(col * 0.97, q, pt, top);
         q = q / 3.0 + 0.045; col *= 1.0 - 0.14 * (1.0 - (1.0 - pulse(q.x, 0.09, qw.x)) * (1.0 - pulse(q.y, 0.09, qw.y)));
     } else if (mat == 6 || mat == 7 || mat == 21) {   // office facade, glass tower, brick block
         if (top) { col = vec3(0.16, 0.16, 0.17) * (0.8 + 0.3 * vnoise(wp.xz * 0.4, 12)); }
@@ -118,7 +122,7 @@ void main() {
         col *= 0.65 + 0.55 * lf;
         emis = col * v.sunCol.rgb * (0.14 + 0.3 * smoothstep(-0.2, 0.9, dot(normalize(-Vd.xz + 1e-4), normalize(v.sun.xz + 1e-4))));   // sunlight through the leaves, most when looking towards the sun
     } else if (mat == 26) {  // grass, flowers, bushes: in the same light and dark patches as the ground
-        col *= 0.78 + 0.32 * fbm3(wp.xz * 0.02, 3) + 0.12 * vnoise(wp.xz * 0.21, 4);
+        col *= 0.78 + 0.32 * fbm3(wp.xz * 0.02, 3) + 0.12 * vnoise(wp.xz * 0.21, 4); col = unburnt(col) * mix(vec3(1.0), growth(wp.xz), 0.7);
     } else if (mat == 16) {  // bark, wood
         col *= 0.8 + 0.3 * mix(vnoise(vec2(hz * 3.0, wp.y * 0.6), 19), 0.5, gone(hw * 3.0));
     } else if (mat == 17) {  // rock
