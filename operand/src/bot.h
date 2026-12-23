@@ -13,16 +13,26 @@ struct Bot {
     int wave, lastSite;
     bool out; // the army is on its way
     vec3 home, front, goal;
-    int regroup;
+    int regroup, held; // when the army was last told something, and how often in a row it has waited for the slow ones
+    int hunt;                  // the ore field being searched when no enemy building is known
+    std::vector<int> lookedAt; // when we last saw each of them
+    int owed; // ore for buildings whose hauler is still on the way: it is paid on arrival
     std::vector<Cmd>* o;
     Sim* s;
+    struct Mood {
+        float mine, field, his, need, threat;
+        bool trouble, out;
+        int gone, stay;
+        vec3 foe, mid, front, alarm;
+    } mood = {};
 
     void init(int player, u32 seed) {
         me = player;
         r = (seed * 7919u + player * 104729u) * 2654435761u | 1;
         rnd32(r), rnd32(r);
         style = (int)(rnd32(r) >> 8) % 4;
-        wave = 0, lastSite = -9999, out = false, regroup = 0;
+        wave = 0, lastSite = -9999, out = false, regroup = 0, held = 0, owed = 0, hunt = -1;
+        lookedAt.clear(), mood = Mood();
         home = front = goal = V(0, 0, 0);
     }
     float R(float a, float b) { return a + (b - a) * rnd01(r); }
@@ -32,7 +42,7 @@ struct Bot {
     }
     bool afford(int k, int spareOre = 0) const {
         const Player& P = s->pl[me];
-        return P.ore >= DEF[k].ore + spareOre && P.grain >= DEF[k].grain && P.flux >= DEF[k].flux;
+        return P.ore >= DEF[k].ore + spareOre + owed && P.grain >= DEF[k].grain && P.flux >= DEF[k].flux;
     }
     bool place(int kind, vec3 round, float near_, float far_, vec3& out_) {
         World& w = s->w;
@@ -41,8 +51,9 @@ struct Bot {
         for (const Spot& q : w.spots)
             if (len(q.p - w.baseAt(round)) < 9) sp = &q;
         float best = -1e9f;
-        for (int i = 0; i < 22; i++) {
-            float an = R(0, 2 * PI), d = R(near_, far_);
+        for (int i = 0; i < 64; i++) {
+            if (i >= 24 && best > -1e8f) break; // crowded or rough: keep looking, and further out
+            float an = R(0, 2 * PI), d = R(near_, i < 24 ? far_ : far_ * 1.6f);
             vec3 dir = a * cosf(an) + b * sinf(an);
             if (sp && dot(dir, sp->ore) > .15f && d < 24) continue; // keep the way to the ore free
             vec3 p = s->snap(kind, w.ground(round + dir * d));
@@ -59,13 +70,14 @@ struct Bot {
         Player& P = sim.pl[me];
         if (!P.alive || sim.over) return;
         const int skill = tmin(P.skill, 3);
-        static const int EVERY[4] = { 28, 14, 7, 4 }, ACTS[4] = { 1, 2, 4, 6 }, CREW[4] = { 14, 26, 46, 64 };
+        static const int EVERY[4] = { 28, 14, 6, 4 }, ACTS[4] = { 1, 2, 5, 7 }, CREW[4] = { 14, 26, 46, 64 };
         if ((sim.tick + me * 3) % EVERY[skill]) return;
         World& w = sim.w;
         int acts = ACTS[skill];
 
         // ---- what there is
         int n[K_COUNT] = {}, coming[K_COUNT] = {};
+        owed = 0;
         std::vector<Ent*> halls, crew, idle, army, makers, farms, refs;
         for (Ent& u : sim.e) {
             if (!u.kind || u.owner != me) continue;
@@ -77,7 +89,7 @@ struct Bot {
                 crew.push_back(&u);
                 if (!u.nq) idle.push_back(&u);
                 for (int i = 0; i < u.nq; i++)
-                    if (u.q[i].type == O_BUILD) coming[u.q[i].k]++;
+                    if (u.q[i].type == O_BUILD) coming[u.q[i].k]++, owed += DEF[u.q[i].k].ore;
             } else if (isUnit(u.kind))
                 army.push_back(&u);
             if (u.kind == B_HALL && sim.done(u)) halls.push_back(&u);
@@ -95,6 +107,9 @@ struct Bot {
         vec3 foe = V(0, 0, 0);
         float fd = 1e9f;
         const int tm = sim.teamMask(me);
+        lookedAt.resize(w.spots.size(), 0);
+        for (size_t i = 0; i < w.spots.size(); i++)
+            if (sim.vis[w.cellAt(w.spots[i].p)] & tm) lookedAt[i] = sim.tick;
         for (Ent& u : sim.e)
             if (isBuilding(u.kind) && u.owner < PLAYERS && sim.foe(me, u.owner) && (u.seenBy & tm)) {
                 float d = len(u.p - home) + (u.kind == B_TURRET ? 15 : 0);
@@ -108,8 +123,19 @@ struct Bot {
                 if (u.kind == B_HALL && u.owner < PLAYERS && sim.foe(me, u.owner))
                     for (vec3 c : cand)
                         if (len(c - u.p) < 12 && len(c - home) < fd) fd = len(c - home), foe = w.ground(c);
-            if (fd > 1e8f && !cand.empty()) foe = w.ground(cand[(sim.tick / 700) % cand.size()]);
-        }
+            if (fd > 1e8f && !w.spots.empty()) { // they have moved. Go through the ore fields, those not looked at for longest first
+                const vec3 from = dot(mood.mid, mood.mid) > 1 ? mood.mid : home;
+                if (hunt < 0 || lookedAt[hunt] == sim.tick) {
+                    float bs = -1e9f;
+                    for (size_t i = 0; i < w.spots.size(); i++) {
+                        const float sc = (float)(sim.tick - lookedAt[i]) / TPS - len(w.spots[i].p - from) * .5f;
+                        if (lookedAt[i] != sim.tick && sc > bs) bs = sc, hunt = (int)i;
+                    }
+                }
+                foe = w.ground(w.spots[tmax(0, hunt)].p);
+            }
+        } else
+            hunt = -1;
         if (!halls.empty()) { // the army waits at the hall nearest to them
             Ent* h = halls[0];
             for (Ent* q : halls)
@@ -228,6 +254,7 @@ struct Bot {
             c.ids.push_back(best->id);
             acts--;
             spare = 0;
+            owed += DEF[kind].ore;
         };
         const vec3 base = halls.empty() ? home : halls[(sim.tick / 160) % halls.size()]->p;
         // finish what somebody died over
@@ -288,16 +315,16 @@ struct Bot {
         static const int BAR[4] = { 3, 1, 1, 2 }, FAC[4] = { 1, 3, 1, 2 }, AIRF[4] = { 0, 0, 2, 1 };
         int extra = P.ore > 700 ? 2 : P.ore > 420 ? 1 : 0;
         if (skill == 0) extra = 0;
-        if (total(B_BARRACKS) < tmin(BAR[style] * hs, skill ? 6 : 2) + extra && nCrew >= (skill ? 18 : 14) && t > (skill ? 150 : 300)) want(B_BARRACKS, base, 14, 30);
+        if (total(B_BARRACKS) < tmin(BAR[style] * hs, skill ? 6 : 2) + extra && nCrew >= (skill ? 18 : 14) && t > (skill ? 150 : 230)) want(B_BARRACKS, base, 14, 30);
         if (skill && total(B_FACTORY) < tmin(FAC[style] * hs, 5) + (extra > 1) && nCrew >= 22 && t > 230) want(B_FACTORY, base, 15, 30);
         if (total(B_AIRFIELD) < tmin(AIRF[style] * hs, skill ? 4 : 1) && nCrew >= (skill ? 24 : 14) && t > (skill ? 280 : 480)) want(B_AIRFIELD, base, 15, 30);
-        if (total(B_TURRET) < (int)halls.size() * (skill >= 2 ? 3 : 2) - 1 && t > 200) want(B_TURRET, base, 11, 20);
-        if (P.grain < 60 && total(B_FARM) < 4 + hs * 3 && t > 240 && P.ore > 250) want(B_FARM, base, 12, 32);
+        if (total(B_TURRET) < (int)halls.size() * (skill == 1 ? 2 : 3) - 1 + (skill == 0 && P.ore > 700 ? 2 : 0) && t > (skill ? 200 : 170)) want(B_TURRET, base, 11, 20);
+        if (P.grain < 60 && total(B_FARM) < (skill ? 4 + hs * 3 : 4) && t > 240 && P.ore > 250) want(B_FARM, base, 12, 32);
 
         // ---- train
         int wantCrew = tmin(CREW[skill], tmax(14, hs * 17 + (int)refs.size() * 3));
         for (Ent* h : halls)
-            if (nCrew + coming[U_HAULER] < wantCrew && h->nqueue < 1 + (skill >= 2) && acts > 0 && P.ore >= 50) {
+            if (nCrew + coming[U_HAULER] < wantCrew && h->nqueue < 1 + (skill >= 2) && acts > 0 && P.ore - owed >= 50) {
                 Cmd& c = cmd(C_TRAIN);
                 c.k = U_HAULER, c.ids.push_back(h->id);
                 coming[U_HAULER]++;
@@ -315,7 +342,7 @@ struct Bot {
             if ((u.kind == U_SHRIKE || u.kind == U_PELICAN) && u.owner < PLAYERS && sim.foe(me, u.owner) && (u.seenBy & tm)) airFoe = true;
         for (Ent* m : makers) {
             if (acts <= 0 || m->nqueue >= 1 + (skill >= 2 && P.ore > 500)) continue;
-            if (skill < 2 && R(0, 1) > (skill ? .13f : .10f)) continue; // slow hands leave a barracks standing idle for a while
+            if (skill < 2 && R(0, 1) > (skill ? .10f : .26f)) continue; // slow hands leave a barracks standing idle for a while
             int k = 0;
             float x = R(0, 1);
             if (m->kind == B_BARRACKS) k = x < (airFoe ? .3f : .5f) ? U_RIFLE : x < .85f || n[U_MENDER] > (int)army.size() / 6 ? U_LANCER : U_MENDER;
@@ -345,7 +372,7 @@ struct Bot {
                         int a, g, f;
                         float tt;
                         Sim::itemCost(P, Q_UP + k, a, g, f, tt);
-                        if (P.ore >= a && P.grain >= g && P.flux >= f) {
+                        if (P.ore - owed >= a && P.grain >= g && P.flux >= f) {
                             Cmd& c = cmd(C_TRAIN);
                             c.k = (u8)(Q_UP + k), c.ids.push_back(u.id);
                             acts--;
@@ -384,6 +411,26 @@ struct Bot {
         }
 
         // ---- the army
+        float strong = 0;
+        for (Ent* u : army) strong += DEF[u->kind].supply;
+        if (trouble && threat * 4 < strong && strong > 16) { // a few stragglers: some go and see to it, the others carry on
+            std::sort(army.begin(), army.end(), [&](const Ent* a, const Ent* b) {
+                const float x = len(a->p - alarm), y = len(b->p - alarm);
+                return x != y ? x < y : a->id < b->id;
+            });
+            std::vector<u32> guard;
+            size_t k = 0;
+            for (float g = 0; k < army.size() && g < threat * 2 + 2; k++) {
+                g += DEF[army[k]->kind].supply;
+                if (!(army[k]->nq && army[k]->q[0].type == O_AMOVE && len(army[k]->q[0].p - alarm) < 10)) guard.push_back(army[k]->id);
+            }
+            army.erase(army.begin(), army.begin() + k);
+            if (!guard.empty()) {
+                Cmd& c = cmd(C_AMOVE);
+                c.p = alarm, c.ids = guard;
+            }
+            trouble = false;
+        }
         // those in the field fight together. Whoever is still at home waits there until there are enough for a second group
         float mine = 0, his = 0, field = 0;
         vec3 mid = V(0, 0, 0);
@@ -402,9 +449,10 @@ struct Bot {
             mid = mid * (1.0f / gone.size());
         for (Ent& u : sim.e)
             if (u.kind && u.owner < PLAYERS && sim.foe(me, u.owner) && sim.sees(me, u) && len(u.p - mid) < 45) his += u.kind == B_TURRET ? 3 : isUnit(u.kind) && u.kind != U_HAULER ? DEF[u.kind].supply : 0;
-        static const float FIRST[4] = { 9, 16, 34, 44 }, GROW[4] = { 3, 9, 14, 18 };
-        float need = tmin(FIRST[skill] + wave * GROW[skill], 95.0f);
-        bool late = t > 18 * 60;
+        static const float FIRST[4] = { 9, 22, 40, 48 }, GROW[4] = { 3, 8, 12, 16 }, MOST[4] = { 30, 48, 70, 82 }; // never wait for more than the food allows
+        float need = tmin(FIRST[skill] + wave * GROW[skill], MOST[skill]);
+        bool late = t > 16 * 60;
+        mood = { mine, field, his, need, threat, trouble, out, (int)gone.size(), (int)stay.size(), foe, mid, front, alarm }; // for the checks in tests.h
         std::vector<u32> fly, foot;
         for (Ent* u : army) foot.push_back(u->id);
         if (foot.empty()) {
@@ -426,12 +474,13 @@ struct Bot {
             }
             return;
         }
-        if (!out && (mine >= need || P.used > SUPPLY_MAX - 12 || (late && mine > 24))) {
+        static const int EARLY[4] = { 420, 360, 270, 210 }; // nobody is run over before their first tank is out
+        if (!out && t > EARLY[skill] && (mine >= need || P.used > SUPPLY_MAX - 12 || (late && mine > 24))) {
             out = true, wave++;
             regroup = 0;
         }
         if (out) {
-            if (skill >= 1 && his > field * (skill >= 2 ? 1.5f : 2.0f) && !late) { // this is not going to work
+            if (skill >= 1 && his > field * (skill >= 2 ? 1.5f : 2.0f) && his * 1.6f > mine && !late) { // this is not going to work
                 out = false;
                 Cmd& c = cmd(C_MOVE);
                 c.p = front, c.ids = foot;
@@ -454,7 +503,8 @@ struct Bot {
                     if (u->nq && u->q[0].type == O_AMOVE && len(u->q[0].p - goal) < 14) continue; // already on it
                     go.push_back(u->id);
                 }
-                if (spread > 26 && !fighting && skill >= 1) {
+                if (spread <= 26 || ++held > 30) held = 0;
+                if (spread > 26 && !fighting && skill >= 1 && !late && held < 6) { // but not for ever: some may never get here
                     int c0 = w.nearestOpen(w.ground(mid), 20);
                     if (c0 >= 0) {
                         Cmd& c = cmd(C_AMOVE);

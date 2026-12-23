@@ -9,6 +9,7 @@
 struct Cfg {
     int volume = 70, music = 45, sens = 100, padSens = 100, fov = 60, invert = 0, fullscreen = 1, vsync = 1, hints = 1, edge = 1;
     char name[24] = "Commander", ip[64] = "";
+    int theme = 0, kind[PLAYERS] = { -1, -1, -1, -1 }, team[PLAYERS] = {}, skill[PLAYERS] = {}; // the last match that was set up
 };
 struct Pad {
     bool on;
@@ -41,7 +42,7 @@ struct Alert {
     char text[96];
     float t;
     Rgba c;
-    int type;
+    int type, times = 1;
 };
 struct Floater {
     vec3 p;
@@ -64,7 +65,9 @@ struct Seat { // one person at this PC, or somebody looking on
     std::vector<Alert> alerts;
     std::vector<Floater> floats;
     float hurt = 0, camAt = 0;
-    std::vector<float> fogNow;
+    std::vector<float> fogNow, fogWant;
+    int fogTick = -1;
+    float foodAt = -99; // when it was last said that food runs short
     std::vector<u32> fog, map;
     Slot card[12];
     int padSlot = 0, idleAt = 0, hallAt = 0, cuts = 0, mapTick = -99;
@@ -153,6 +156,21 @@ struct App {
         snprintf(lob.name[0], 24, "%s", cfg.name);
         if (lob.skill[1] == 0 && k != 3) lob.skill[1] = 1;
     }
+    void remember() { // the last match set up here comes back the next time
+        cfg.theme = lob.theme, save = true;
+        for (int i = 0; i < PLAYERS; i++) cfg.kind[i] = lob.kind[i], cfg.team[i] = lob.team[i], cfg.skill[i] = lob.skill[i];
+    }
+    void recall() {
+        if (cfg.kind[0] < 0) return;
+        lob.theme = cfg.theme;
+        int people = 0;
+        for (int i = 0; i < PLAYERS; i++) {
+            lob.kind[i] = cfg.kind[i] < 0 ? SL_CLOSED : cfg.kind[i], lob.team[i] = cfg.team[i], lob.skill[i] = cfg.skill[i];
+            if (lob.kind[i] == SL_OPEN) lob.kind[i] = SL_CLOSED;
+            if (lob.kind[i] == SL_HUMAN && people++ > 1) lob.kind[i] = SL_BOT;
+        }
+        if (!people || lob.sides() < 2) preset(0); // only bots, or nobody to play against
+    }
     void load(const Setup& s, int pre) {
         if (job.state == 1) {
             want = true, wantSet = s, wantPre = pre;
@@ -236,6 +254,7 @@ struct App {
         page = PG_LOAD;
         fade = 1;
         lob = l;
+        if (!online) remember();
         load(l.setup(), 0);
     }
     void begin() { // the match in m is new
@@ -246,18 +265,24 @@ struct App {
         // the map, and which cell lies under every corner
         mapCol.resize(Renderer::MAPW * Renderer::MAPH), mapCell.resize(mapCol.size());
         const Theme& T = THEMES[w.theme];
-        for (int j = 0; j < Renderer::MAPH; j++)
-            for (int i = 0; i < Renderer::MAPW; i++) {
-                vec3 p = mapPos((i + .5f) / Renderer::MAPW, (j + .5f) / Renderer::MAPH);
-                int c = w.cellAt(p);
-                float h = w.height(p);
+        const int MW = Renderer::MAPW, MH = Renderer::MAPH;
+        std::vector<float> mh(mapCol.size());
+        for (int j = 0; j < MH; j++)
+            for (int i = 0; i < MW; i++) {
+                vec3 p = mapPos((i + .5f) / MW, (j + .5f) / MH);
+                mapCell[(size_t)j * MW + i] = w.cellAt(p), mh[(size_t)j * MW + i] = w.height(p);
+            }
+        for (int j = 0; j < MH; j++)
+            for (int i = 0; i < MW; i++) {
+                auto at = [&](int x, int y) { return mh[(size_t)tmin(MH - 1, tmax(0, y)) * MW + ((x + MW) % MW)]; };
+                const float h = at(i, j), dx = at(i + 1, j) - at(i - 1, j), dy = at(i, j + 1) - at(i, j - 1);
                 vec3 q = mix(mix(T.low, T.mid, smooth(-T.high, T.high * .2f, h)), T.top, smooth(T.high * .3f, T.high * 1.6f, h));
-                q = mix(q, T.cliff, smooth(.55f, .95f, w.cslope[c]));
-                if (h < w.water) q = T.water * (T.lava > 0 ? .8f : 1.2f);
-                q = q * (1.25f + .05f * clampf(h, -6, 6));
+                q = mix(q, T.cliff, smooth(1.6f, 3.6f, sqrtf(dx * dx + dy * dy)));
+                q = q * (1.35f * (1 + clampf((dx + dy) * .16f, -.45f, .45f))); // lit from the upper left, so hills stand out
+                const float sea = smooth(w.water + .35f, w.water - .35f, h);
+                q = mix(q, T.water * (T.lava > 0 ? .8f : 1.3f), sea);
                 auto b = [](float x) { return (u32)(powf(clampf(x, 0, 1), 1 / 2.2f) * 255 + .5f); };
-                mapCol[(size_t)j * Renderer::MAPW + i] = b(q.x) | b(q.y) << 8 | b(q.z) << 16;
-                mapCell[(size_t)j * Renderer::MAPW + i] = c;
+                mapCol[(size_t)j * MW + i] = b(q.x) | b(q.y) << 8 | b(q.z) << 16;
             }
         vcell.resize(w.nv);
         for (int i = 0; i < w.nv; i++) vcell[i] = w.cellAt(w.vpos[i]);
@@ -282,7 +307,7 @@ struct App {
             s.fogNow.assign(w.nv * 2, 0);
             s.fog.assign(w.nv, 0);
             s.map.assign(mapCol.size(), 0xff000000u);
-            if (attract) s.high = s.highWant = 15, s.pitch = -.35f;
+            if (attract) s.high = s.highWant = 24, s.pitch = -.42f;
         }
         fade = 1;
     }
@@ -377,6 +402,12 @@ struct App {
         vsnprintf(a.text, sizeof a.text, fmt, v);
         va_end(v);
         a.t = 6, a.c = c, a.type = type;
+        for (size_t i = 0; i < s.alerts.size(); i++)
+            if (s.alerts[i].type == type && !strcmp(s.alerts[i].text, a.text)) { // the same again: one line, counted
+                a.times = s.alerts[i].times + 1;
+                s.alerts.erase(s.alerts.begin() + i);
+                break;
+            }
         s.alerts.push_back(a);
         if (s.alerts.size() > 5) s.alerts.erase(s.alerts.begin());
     }
@@ -596,8 +627,8 @@ struct App {
             for (int i = 0; i < UP_COUNT; i++)
                 if (P.up[i] < UPS[i].max) set(i, A_TRAIN, Q_UP + i, IC[i], true, !sm.researching(s.player, i), UPS[i].name);
         }
-        if (busy) set(10, A_CANCEL, 0, IC_CANCEL, true, true, "Cancel last");
-        else if (raw) set(10, A_SCRAP, 0, IC_CANCEL, true, true, "Give up site");
+        if (busy) set(10, A_CANCEL, 0, IC_CANCEL, true, true, "Cancel");
+        else if (raw) set(10, A_SCRAP, 0, IC_CANCEL, true, true, "Scrap");
         set(11, A_MENU, 0, IC_BUILD, true, true, "Build");
     }
     void press(Seat& s, int i, bool shift, bool atOnce) { // atOnce: by key, so it goes where the crosshair is
@@ -795,13 +826,21 @@ struct App {
             if (s.mode == MD_PLACE) continue;
             if (q < best) best = q, s.pointed = e.id;
         }
+        if (Ent* t = sm.get(s.pointed)) // a vent with a refinery on it is the refinery
+            if (t->kind == R_VENT && t->link)
+                if (Ent* r = sm.get(t->link))
+                    if (shows(s, *r)) s.pointed = r->id;
     }
     void click(Seat& s, const View& v, const Act& a) {
         Sim& sm = m->s;
         Ent* t = sm.get(s.pointed);
         const bool twice = t && s.clickOn == t->id && now - s.clickAt < .38f;
+        const bool again = !t && !s.clickOn && now - s.clickAt < .38f;
         s.clickAt = now, s.clickOn = t ? t->id : 0;
-        if (!t) return; // the ground: keep what you have
+        if (!t) { // the ground: keep what you have, unless it is clicked twice
+            if (again) s.sel.clear();
+            return;
+        }
         if (mine(s, *t) && t->kind == B_FARM && sm.done(*t) && t->grow >= 1 && !twice) {
             cmd(s, C_HARVEST).ids.push_back(t->id);
             s.cuts++;
@@ -935,7 +974,7 @@ struct App {
         if (a.cursor && !s.pad) s.cursor = !s.cursor, s.drag = false;
         if (a.map && !s.pad) s.bigMap = !s.bigMap, s.cursor = s.bigMap;
         // over the map or a panel?
-        const Rect M = mapRect(s);
+        const Rect M = mapRect(s); // u.was: the button the pointer was on in the last frame
         const bool ptr = s.cursor, onMap_ = ptr && M.in(s.cx, s.cy);
         s.over = ptr && (onMap_ || (s.player >= 0 && cardRect(s).in(s.cx, s.cy)) || (!s.sel.empty() && selRect(s).in(s.cx, s.cy)) || u.was > 0);
         camera(s, v, a, dt);
@@ -990,6 +1029,16 @@ struct App {
         if (!s.over && a.amove && s.hasAt && alive) order(s, C_AMOVE, s.at, 0, a.shift);
         if (alive && now - s.camAt > 1) { // friends see where you are
             s.camAt = now;
+            const Player& P = m->s.pl[s.player];
+            if (P.used >= 10 && P.cap < SUPPLY_MAX && P.cap - P.used <= 3 && now - s.foodAt > 25) { // say so before training stops
+                bool coming = false;
+                for (Ent& e : m->s.e) {
+                    if (!e.kind || !mine(s, e)) continue;
+                    coming |= (e.kind == B_FARM || e.kind == B_HALL) && !m->s.done(e);
+                    for (int i = 0; i < e.nq; i++) coming |= e.q[i].type == O_BUILD && e.q[i].k == B_FARM;
+                }
+                if (!coming && m->s.has(s.player, B_HALL)) s.foodAt = now, alert(s, 24, AMB, 5, "Food runs short soon: build a Farm");
+            }
             Cmd& c = cmd(s, C_CAM);
             c.p = s.pos;
         }
@@ -1158,9 +1207,20 @@ struct App {
         if (!ms) {
             s.fog.assign(nv, 0xffffffffu);
         } else {
+            if (s.fogWant.size() != (size_t)nv * 2 || (sm.tick >> 2) != s.fogTick) { // the share of the nine cells round every corner
+                s.fogTick = sm.tick >> 2;
+                s.fogWant.resize((size_t)nv * 2);
+                for (int i = 0; i < nv; i++) {
+                    const int c = vcell[i], *q = &sm.w.nb[(size_t)c * 8];
+                    int v = (sm.vis[c] & ms) != 0, n = (sm.seen[c] & ms) != 0, all = 1;
+                    for (int e = 0; e < 8; e++)
+                        if (q[e] >= 0) v += (sm.vis[q[e]] & ms) != 0, n += (sm.seen[q[e]] & ms) != 0, all++;
+                    s.fogWant[i * 2] = (float)v / all, s.fogWant[i * 2 + 1] = (float)n / all;
+                }
+            }
             const float k = 1 - expf(-7 * dt);
             for (int i = 0; i < nv; i++) {
-                float a = sm.vis[vcell[i]] & ms ? 1.0f : 0.0f, b = sm.seen[vcell[i]] & ms ? 1.0f : 0.0f;
+                const float a = s.fogWant[i * 2], b = s.fogWant[i * 2 + 1];
                 float &x = s.fogNow[i * 2], &y = s.fogNow[i * 2 + 1];
                 x += (a - x) * k, y += (b - y) * k;
                 s.fog[i] = (u32)(x * 255 + .5f) | (u32)(y * 255 + .5f) << 8 | 0xffff0000u;
@@ -1171,12 +1231,30 @@ struct App {
         Seat& s = seat[k];
         if (abs(m->s.tick - s.mapTick) < 5) return;
         s.mapTick = m->s.tick;
-        const int ms = maskOf(s);
+        const int ms = maskOf(s), MW = Renderer::MAPW, MH = Renderer::MAPH;
+        // how bright every point is: unknown, known or in sight, blurred so that the cells of the ground do not show
+        static std::vector<int> a, b;
+        a.resize(mapCol.size()), b.resize(mapCol.size());
+        for (size_t i = 0; i < a.size(); i++) a[i] = !ms || (m->s.vis[mapCell[i]] & ms) ? 256 : m->s.seen[mapCell[i]] & ms ? 128 : 44;
+        if (ms)
+            for (int pass = 0; pass < 2; pass++) {
+                for (int j = 0; j < MH; j++) {
+                    const int* r = &a[(size_t)j * MW];
+                    int q = r[MW - 2] + r[MW - 1] + r[0] + r[1] + r[2];
+                    for (int i = 0; i < MW; i++) {
+                        b[(size_t)j * MW + i] = q / 5;
+                        q += r[i + 3 < MW ? i + 3 : i + 3 - MW] - r[i >= 2 ? i - 2 : i - 2 + MW];
+                    }
+                }
+                for (int j = 0; j < MH; j++) {
+                    const int* r[5];
+                    for (int e = 0; e < 5; e++) r[e] = &b[(size_t)tmin(MH - 1, tmax(0, j + e - 2)) * MW];
+                    for (int i = 0; i < MW; i++) a[(size_t)j * MW + i] = (r[0][i] + r[1][i] + r[2][i] + r[3][i] + r[4][i]) / 5;
+                }
+            }
         for (size_t i = 0; i < mapCol.size(); i++) {
-            u32 c = mapCol[i];
-            int q = mapCell[i];
-            if (ms && !(m->s.vis[q] & ms)) c = m->s.seen[q] & ms ? (c >> 1) & 0x7f7f7f : (c >> 3) & 0x1f1f1f;
-            s.map[i] = c | 0xff000000u;
+            const u32 c = mapCol[i], q = (u32)a[i];
+            s.map[i] = ((c & 255) * q >> 8) | ((c >> 8 & 255) * q >> 8) << 8 | ((c >> 16 & 255) * q >> 8) << 16 | 0xff000000u;
         }
         f.map[k] = s.map.data();
     }
@@ -1289,7 +1367,7 @@ struct App {
                 Act a;
                 if (attract) { // drift along
                     a.goZ = .10f, a.lookX = dt * .05f;
-                    if (s.high > 30) s.highWant = 15;
+                    if (s.high > 30) s.highWant = 24;
                 } else if (live && overAt < 0 && page == PG_PLAY)
                     a = i ? fromPad(s, k.pad, dt) : fromKeys(s, k, dt);
                 else if (overAt >= 0)

@@ -14,6 +14,11 @@ void main() {
         float n = noise(vec3(U.xy * 2.6, C.r * 31. + C.a * 7.)) * .6 + noise(vec3(U.xy * 6., C.r * 17.)) * .4;
         k = smoothstep(1., .35, r + (n - .5) * .9);
     } else if (s == 4) k = smoothstep(1., .0, abs(U.x)) * smoothstep(1., .5, abs(U.y)); // streak
+    else if (s == 5) { // burnt ground: dark in the middle, ragged and streaked outward
+        float n = noise(vec3(U.xy * 3.1, 4.)) * .6 + noise(vec3(U.xy * 9., 9.)) * .4;
+        float ray = noise(vec3(normalize(U.xy + 1e-4) * 5., 2.));
+        k = smoothstep(1., .2, r + (n - .5) * .5 + (ray - .5) * .45 * r) * smoothstep(1., .85, r);
+    }
     if (k <= .002) discard;
     o = C * k;
 }

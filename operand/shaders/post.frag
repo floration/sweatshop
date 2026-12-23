@@ -51,5 +51,8 @@ void main() {
     vec2 v = U - .5;
     c *= 1. - dot(v, v) * .28;
     c = mix(c, vec3(.75, .06, .03), pc.a.w * smoothstep(.12, .5, dot(v, v)) * .7);
-    o = vec4(c * (1. - pc.a.z), ao);
+    // a grain of noise before the picture is rounded to 8 bits, or dark skies show steps
+    vec2 q = gl_FragCoord.xy;
+    float r1 = fract(52.9829189 * fract(dot(q, vec2(.06711056, .00583715)))), r2 = fract(52.9829189 * fract(dot(q + 61.7, vec2(.00583715, .06711056))));
+    o = vec4(c * (1. - pc.a.z) + (r1 + r2 - 1.) / 255., ao);
 }

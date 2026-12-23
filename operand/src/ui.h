@@ -115,7 +115,7 @@ struct Letters {
 // ---- pictures
 enum { IC_MOVE, IC_ATTACK, IC_STOP, IC_HOLD, IC_PATROL, IC_DEPLOY, IC_BUILD, IC_RALLY, IC_REPAIR, IC_CANCEL, IC_CUT, IC_WEAPONS, IC_PLATING, IC_SEED, IC_MOTORS, IC_CLOCK, IC_MEND, IC_SCAN, IC_BARRAGE, IC_ORE, IC_GRAIN, IC_FLUX, IC_MEN, IC_CHARGE, IC_IDLE, IC_ARMY, IC_GATHER, IC_SKULL, IC_SYMS };
 struct Icons {
-    static const int S = 96, COLS = 21, ROWS = PLAYERS + 2;
+    static const int S = 96, COLS = 21, ROWS = PLAYERS + 4; // the last two rows: a picture of every world, two cells wide and high
     std::vector<u32> pix;
     std::vector<float> zb;
     // a model through a long lens, from ahead, above and to the left
@@ -144,10 +144,10 @@ struct Icons {
                 Xf x = { V(i.r[0], i.r[1], i.r[2]), V(i.r[4], i.r[5], i.r[6]), V(i.r[8], i.r[9], i.r[10]), V(i.r[3], i.r[7], i.r[11]) };
                 for (u32 k = 0; k + 2 < mb.range[m].count; k += 3) {
                     T t;
-                    bool deep = true;
+                    bool deep = false;
                     for (int c = 0; c < 3; c++) {
                         const Vtx& v = mb.v[mb.range[m].first + k + c];
-                        if (v.p[1] > -.6f || !isBuilding(kind)) deep = false;
+                        if (v.p[1] < -1.5f && isBuilding(kind)) deep = true;
                         vec3 q = mul(x, V(v.p[0], v.p[1], v.p[2]));
                         t.p[c] = V(dot(q, r), dot(q, u), dot(q, f));
                         t.n[c] = norm(rot(x, V(v.n[0], v.n[1], v.n[2]) * (1 / 127.0f)));
@@ -269,8 +269,59 @@ struct Icons {
         }
         return false;
     }
+    // the shape of a world with its colors, found by walking along a ray for every point of the picture
+    static float grain(vec3 p) {
+        const int x = (int)floorf(p.x), y = (int)floorf(p.y), z = (int)floorf(p.z);
+        auto f = [](float t) { return t * t * (3 - 2 * t); };
+        const float a = f(p.x - x), b = f(p.y - y), c = f(p.z - z);
+        auto h = [&](int i, int j, int k) { return (hash2(x + i, y + j + (z + k) * 131, 77) & 1023) / 1023.0f; };
+        return lerpf(lerpf(lerpf(h(0, 0, 0), h(1, 0, 0), a), lerpf(h(0, 1, 0), h(1, 1, 0), a), b), lerpf(lerpf(h(0, 0, 1), h(1, 0, 1), a), lerpf(h(0, 1, 1), h(1, 1, 1), a), b), c);
+    }
+    static float shapeAt(int shape, vec3 p) {
+        if (shape == W_PLANET) return len(p) - .90f;
+        const float q = sqrtf(p.x * p.x + p.z * p.z);
+        if (shape == W_TORUS) return sqrtf((q - .66f) * (q - .66f) + p.y * p.y) - .30f;
+        const float a = fabsf(q - .90f) - .025f, b = fabsf(p.y) - .25f;
+        return sqrtf(tmax(a, 0.0f) * tmax(a, 0.0f) + tmax(b, 0.0f) * tmax(b, 0.0f)) + tmin(tmax(a, b), 0.0f);
+    }
+    void world(int t) {
+        const Theme& T = THEMES[t];
+        const int N = S * 2;
+        const float tip = T.shape == W_PLANET ? .35f : T.shape == W_TORUS ? .75f : .42f;
+        const vec3 f = V(0, -sinf(tip), -cosf(tip)), r = V(1, 0, 0), u = V(0, cosf(tip), -sinf(tip)), L = norm(V(-.55f, .75f, .55f));
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++) {
+                vec3 sum = V(0, 0, 0);
+                int hit = 0;
+                for (int k = 0; k < 4; k++) {
+                    const float x = ((i + .25f + .5f * (k & 1)) / N * 2 - 1) * 1.02f, y = (1 - (j + .25f + .5f * (k >> 1)) / N * 2) * 1.02f;
+                    vec3 p = r * x + u * y - f * 2.0f;
+                    float go = 0, d = 1;
+                    for (int s = 0; s < 60 && go < 4 && d > .002f; s++) d = shapeAt(T.shape, p), p += f * d, go += d;
+                    if (d > .01f) continue;
+                    const float e = .004f, d0 = shapeAt(T.shape, p);
+                    vec3 n = norm(V(shapeAt(T.shape, p + V(e, 0, 0)) - d0, shapeAt(T.shape, p + V(0, e, 0)) - d0, shapeAt(T.shape, p + V(0, 0, e)) - d0));
+                    const vec3 g = p + V(t * 3.7f + 9, 5.0f, t * 1.9f + 9);
+                    const float h = grain(g * 2.6f) * .6f + grain(g * 6.1f) * .28f + grain(g * 13.0f) * .12f, wet = clampf(.46f + T.wet * .07f, .28f, .44f);
+                    const float q = sqrtf(p.x * p.x + p.z * p.z);
+                    const bool hull = T.shape == W_HALO && !(q < .895f && fabsf(p.y) < .235f), sea = h < wet;
+                    vec3 c = sea ? T.water * (T.lava > 0 ? 1.0f : 1.5f) : mix(mix(T.low, T.mid, smooth(wet, .55f, h)), T.top, smooth(.55f, .72f, h));
+                    if (hull) c = V(.30f, .31f, .33f) * (fmodf(atan2f(p.z, p.x) * 12 + 60, 1.0f) < .08f ? .55f : 1) * (fabsf(p.y) > .235f ? 1.4f : 1);
+                    const float ln = dot(n, L), rim = powf(1 - clampf(-dot(n, f), 0, 1), 3);
+                    c = c * (.30f + 1.25f * tmax(0.0f, ln * (T.shape == W_HALO && !hull ? .6f : 1) + (T.shape == W_HALO && !hull ? .35f : 0)));
+                    if (sea && T.lava > 0) c = c + T.water * .7f;
+                    if (!hull) c = c + T.air * (rim * .55f * T.airy);
+                    sum += c, hit++;
+                }
+                if (!hit) continue;
+                const vec3 c = sum * (1.0f / hit);
+                auto b = [](float v) { return (u32)(powf(clampf(v, 0, 1), 1 / 2.2f) * 255 + .5f); };
+                pix[(size_t)((PLAYERS + 2) * S + j) * S * COLS + t * N + i] = b(c.x) | b(c.y) << 8 | b(c.z) << 16 | (u32)(hit * 255 / 4) << 24;
+            }
+    }
     void make(const models::Builder& mb) {
         pix.assign((size_t)S * COLS * S * ROWS, 0);
+        for (int t = 0; t < NTHEME; t++) world(t);
         for (int p = 0; p < PLAYERS; p++)
             for (int k = 1; k < K_COUNT; k++) model(k, p, mb);
         for (int k = 0; k < IC_SYMS; k++) {
@@ -328,6 +379,12 @@ struct Ui {
         int i = k % Icons::COLS, j = PLAYERS + k / Icons::COLS;
         quad(x, y, w, w, c, 2, i * U, j * V_, (i + 1) * U, (j + 1) * V_);
     }
+    void world(int t, float x, float y, float r) { // round its middle
+        const float U = 1.0f / Icons::COLS, V_ = 1.0f / Icons::ROWS;
+        quad(x - r, y - r, r * 2, r * 2, { 1, 1, 1, 1 }, 2, t * 2 * U, (PLAYERS + 2) * V_, (t * 2 + 2) * U, (PLAYERS + 4) * V_);
+    }
+    // a dark plate for letters that lie on the land. x is where the text is aligned
+    void plate(float x, float y, float w, float h, int align, float a = 1) { quad(x - (align == 1 ? w * .5f : align == 2 ? w : 0) - 8 * s, y - 2 * s, w + 16 * s, h + 4 * s, { .03f, .035f, .04f, .62f * a }); }
     // align 0 left, 1 middle, 2 right. y is the top of the line
     float text(float x, float y, int st, Rgba c, const char* t, int align = 0, bool shadow = true, const char* end = 0) {
         float w = L->width(st, t, end);
@@ -384,12 +441,14 @@ struct Ui {
         }
         return on || key ? 1 : 0;
     }
-    bool button(float x, float y, float w, float h, const char* t, bool lit = false, bool on = true, int st = T_BIG) {
+    bool button(float x, float y, float w, float h, const char* t, bool lit = false, bool on = true, int st = T_BIG, bool left = false) {
         int k = on ? hot(x, y, w, h) : 0;
         Rgba c = k ? Rgba{ .30f, .25f, .13f, .95f } : lit ? Rgba{ .24f, .20f, .10f, .95f } : SLOT;
+        const float e = tmax(1.0f, s);
         quad(x, y, w, h, on ? c : c * .5f);
-        quad(x, y, 4 * s, h, lit || k ? AMB : LINE);
-        text(x + w * .5f, y + (h - L->line[st]) * .5f, st, !on ? DIM * .6f : k || lit ? AMB : INK, t, 1);
+        if (on) quad(x, y, w, e, k || lit ? AMB * .55f : LINE), quad(x, y + h - e, w, e, { 0, 0, 0, .45f });
+        quad(x, y, (k ? 7 : 4) * s, h, lit || k ? AMB : LINE);
+        text(left ? x + (k ? 30 : 24) * s : x + w * .5f, y + (h - L->line[st]) * .5f, st, !on ? DIM * .6f : k || lit ? AMB : INK, t, left ? 0 : 1);
         return k == 2;
     }
     bool slider(float x, float y, float w, float h, float& v) {

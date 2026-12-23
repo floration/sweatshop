@@ -36,6 +36,7 @@ void main() {
         float foam = smoothstep(.42, .0, deep + (noise(P * 1.7 + T * .25) - .5) * .5);
         r = mix(r, vec3(.9) * l, foam * .55);
         al = clamp(smoothstep(-.02, 1.3, deep) * .75 + .22 + fr * .5 + foam * .3, 0., .97);
+        al *= smoothstep(-.04, .16, deep + (noise(P * 2.3) - .5) * .12); // runs out on the shore instead of ending at the edge of a triangle
     }
     r = haze(r, P, up);
     o = vec4(veil(r, F.x, F.y) * al, al);

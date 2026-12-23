@@ -28,6 +28,6 @@ void main() {
             s += textureLod(ldr, q, 0.).a * k, w += k;
         }
     c *= mix(1., s / max(w, .001), .85);
-    float r = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); // dark skies would show steps
-    o = vec4(c + (r - .5) / 255. * 1.6, 1);
+    float r = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    o = vec4(c + (r - .5) / 255., 1);
 }

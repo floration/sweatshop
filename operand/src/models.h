@@ -30,7 +30,7 @@ static void limb(Forge& f, vec3 a, vec3 b, vec3 c, float r) { // shoulder, elbow
     f.paint(DARK);
     f.capsule(a, b, r, r * .85f, 8);
     f.own();
-    f.at(mix(a, b, .5f), 0, [&] { f.ball(V(0, 0, 0), V(r * 1.35f, r * 1.7f, r * 1.35f), 10, 6); });
+    f.cyl(mix(a, b, .30f), mix(a, b, .80f), r * 1.32f, r * 1.12f, 8, .015f); // a plate, like the one on the forearm
     f.paint(GRAY);
     f.capsule(b, c, r * .95f, r * .8f, 8);
     f.paint(BONE);

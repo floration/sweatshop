@@ -39,6 +39,13 @@ template <class F> static void fields(F f) {
     Cfg& c = P.cfg;
     f("volume", c.volume, 0, 100), f("music", c.music, 0, 100), f("sens", c.sens, 10, 300), f("padsens", c.padSens, 20, 250), f("fov", c.fov, 45, 80), f("invert", c.invert, 0, 1);
     f("fullscreen", c.fullscreen, 0, 1), f("vsync", c.vsync, 0, 1), f("hints", c.hints, 0, 1), f("edge", c.edge, 0, 1);
+    f("world", c.theme, 0, NTHEME - 1);
+    for (int i = 0; i < PLAYERS; i++) {
+        char n[16];
+        snprintf(n, sizeof n, "seat%d", i), f(n, c.kind[i], -1, SL_BOT);
+        snprintf(n, sizeof n, "team%d", i), f(n, c.team[i], 0, PLAYERS - 1);
+        snprintf(n, sizeof n, "skill%d", i), f(n, c.skill[i], 0, SKILLS - 1);
+    }
 }
 static void save() {
     char p[MAX_PATH + 32], q[MAX_PATH + 40];
@@ -291,6 +298,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     R.init(g_wnd, hi, strstr(cmd, "--validate") != 0, P.cfg.vsync != 0);
     A.init();
     P.init(&R, (u32)GetTickCount() | 1);
+    P.recall();
     P.title();
     LARGE_INTEGER fq, t0, t1;
     QueryPerformanceFrequency(&fq);

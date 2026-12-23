@@ -225,7 +225,17 @@ struct Glow {
     vec3 p, c;
     float r, age, life;
 };
+struct Mark { // burnt ground, or a wave of dust running out from a blow
+    vec3 p, c;
+    float r, age, life;
+    bool wave;
+};
 struct Fx {
+    std::vector<Mark> marks;
+    void mark(vec3 p, float rad, float life, bool wave, vec3 c = V(0, 0, 0)) {
+        if (marks.size() > 90) marks.erase(marks.begin());
+        marks.push_back({ p, c, rad, 0, life, wave });
+    }
     std::vector<Puff> puffs;
     std::vector<Trace> traces;
     std::vector<Glow> glows;
@@ -265,8 +275,11 @@ struct Fx {
         for (size_t i = 0; i < glows.size();)
             if ((glows[i].age += dt) >= glows[i].life) glows[i] = glows.back(), glows.pop_back();
             else i++;
+        for (size_t i = 0; i < marks.size();)
+            if ((marks[i].age += dt) >= marks[i].life) marks.erase(marks.begin() + i);
+            else i++;
     }
-    void clear() { puffs.clear(), traces.clear(), glows.clear(); }
+    void clear() { puffs.clear(), traces.clear(), glows.clear(), marks.clear(); }
 };
 
 static void quadFx(std::vector<FxV>& o, vec3 p, vec3 x, vec3 y, int shape, vec3 c, float a) {
@@ -320,6 +333,21 @@ struct Scene {
             a0 = A, b0 = B;
         }
     }
+    static void scorch(std::vector<FxV>& o, const World& w, vec3 p, float rad, float a) { // a soft dark spot that follows the ground
+        const int n = 10;
+        const vec3 up = w.upAt(p), e = norm(World::flat(w.east(p), up)), s = cross(up, e);
+        FxV g[n + 1][n + 1];
+        for (int j = 0; j <= n; j++)
+            for (int i = 0; i <= n; i++) {
+                const float x = i * 2.0f / n - 1, y = j * 2.0f / n - 1;
+                g[j][i] = { w.ground(p + e * (x * rad) + s * (y * rad)) + up * .2f, x, y, 5, .012f * a, .010f * a, .008f * a, a };
+            }
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++) {
+                const FxV q[6] = { g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j][i], g[j + 1][i + 1], g[j + 1][i] };
+                o.insert(o.end(), q, q + 6);
+            }
+    }
     static void groundLine(std::vector<FxV>& o, const World& w, vec3 a, vec3 b, float width, vec3 c, float al) {
         float l = len(b - a);
         int n = tmin(60, tmax(2, (int)(l / 2.5f)));
@@ -367,6 +395,7 @@ struct Scene {
                     for (int i = 0; i < 3; i++) fx.puff(e.p, fx.ball() * 4, up, .22f, .08f, 0, V(2.0f, 1.4f, .6f), 0, 0, 9);
                 } else if (d.shot != SHOT_BEAM || e.kind == U_STILT)
                     fx.boom(e.p, up, d.shot == SHOT_ROCKET ? .65f : d.shot == SHOT_SHELL ? .85f : d.shot == SHOT_ARC ? 1.9f : d.shot == SHOT_BOMB ? 2.2f : 1.1f);
+                if (d.shot == SHOT_ARC || d.shot == SHOT_BOMB) fx.mark(e.p, 3.4f, 22, false), fx.mark(e.p, d.splash * 1.3f, .4f, true, V(.55f, .48f, .38f));
                 break;
             }
             case E_DIE: {
@@ -378,6 +407,11 @@ struct Scene {
                 } else {
                     float k = isBuilding(e.kind) ? d.radius * .8f : d.radius * 1.2f + .4f;
                     fx.boom(p, up, k);
+                    if (!(d.cls & A_AIR)) {
+                        fx.mark(e.p, d.radius * (isBuilding(e.kind) ? 1.25f : 1.7f), isBuilding(e.kind) ? 60.0f : 26.0f, false);
+                        fx.mark(e.p, d.radius * (isBuilding(e.kind) ? 2.4f : 2.8f), isBuilding(e.kind) ? .9f : .4f, true, V(.6f, .5f, .4f));
+                        for (int i = 0; i < (isBuilding(e.kind) ? 14 : 5); i++) fx.puff(e.p + World::flat(fx.ball(), up) * d.radius * .5f + up * .4f, up * fx.R(1.2f, 2.6f), up, fx.R(2.5f, 5.5f), k * .5f, 1.8f, V(.08f, .075f, .07f), .55f, 3); // it goes on burning for a while
+                    }
                     if (isBuilding(e.kind))
                         for (int i = 0; i < 5; i++) fx.boom(p + World::flat(fx.ball(), up) * d.radius * .7f, up, k * .45f);
                     for (int i = 0; i < (int)(6 + d.radius * 4); i++) fx.puff(p, fx.ball() * (3 + d.radius) + up * fx.R(4, 9), up, fx.R(1, 2.2f), fx.R(.4f, 1.1f) * (.5f + d.radius * .15f), 0, V(.25f, .25f, .25f), 1, 0, 12, M_CHUNK);
@@ -386,6 +420,7 @@ struct Scene {
             }
             case E_BOOM:
                 fx.boom(e.p, up, 5);
+                fx.mark(e.p, POW[P_BARRAGE].radius * 1.5f, 40, false), fx.mark(e.p, POW[P_BARRAGE].radius * 2, .7f, true, V(1.0f, .75f, .5f));
                 for (int i = 0; i < 6; i++) fx.boom(w.ground(e.p + World::flat(fx.ball(), up) * 5), up, 2.2f);
                 break;
             case E_HARVEST:
@@ -550,6 +585,17 @@ struct Scene {
             } else if (!mask || (mask >> a.player & 1))
                 groundRing(v.fx, w, a.p, POW[P_SCAN].radius - .3f, .3f, V(.4f, 1.1f, 1.8f), .35f + .15f * sinf(time * 6));
         }
+        std::vector<FxV> burnt;
+        for (Mark& q : fx.marks) {
+            if (!seenAt(q.p) || vis(v, w, q.p, q.r) < 0 || len(q.p - v.cam) > 170) continue;
+            const float k = q.age / q.life;
+            if (q.wave) {
+                const float o = 1 - (1 - k) * (1 - k);
+                groundRing(burnt, w, q.p, q.r * o, q.r * .16f * (1 - k) + .05f, q.c, .45f * (1 - k), 0, 1, .2f, true);
+            } else
+                scorch(burnt, w, q.p, q.r, .8f * tmin(1.0f, (1 - k) * 3) * tmin(1.0f, q.age * 8));
+        }
+        v.fx.insert(v.fx.begin(), burnt.begin(), burnt.end()); // under everything else
         for (Glow& g : fx.glows)
             if (v.lights.size() < 14 && seenAt(g.p)) v.lights.push_back({ g.p, g.r, g.c * (1 - g.age / g.life) });
         for (Trace& q : fx.traces)

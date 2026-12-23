@@ -212,18 +212,47 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
     };
     // what is under the crosshair, or what is about to happen
     const float ty = s.cy + (s.cursor ? 26 : 34) * S;
+    auto tag = [&](const char* a, const char* b, float wide = 0) { // the dark plate behind one or two lines
+        u.plate(s.cx, ty, tmax(wide * S, tmax(L.width(T_TEXT, a), b ? L.width(T_SMALL, b) : 0.0f)), (b ? 44 : 24) * S, 1);
+    };
     if (s.mode == MD_PLACE) {
+        tag(DEF[s.what].name, s.what == B_FARM ? "" : 0, 110);
+        if (s.what != B_FARM) u.plate(s.cx, ty + 26 * S, 110 * S, 22 * S, 1);
+        else u.plate(s.cx, ty + 46 * S, 110 * S, 24 * S, 1);
         u.text(s.cx, ty, T_TEXT, AMB, DEF[s.what].name, 1);
         cost(s.cx - 40 * S, ty + 24 * S, T_TEXT, DEF[s.what].ore, DEF[s.what].grain, DEF[s.what].flux, 0);
         if (s.what == B_FARM && s.hasAt) u.textf(s.cx, ty + 48 * S, T_SMALL, INK, 1, "Soil %d%%", (int)(sm.w.fert[sm.w.cellAt(s.at)] * 100 + .5f));
-    } else if (s.mode == MD_TARGET)
-        u.text(s.cx, ty, T_TEXT, AMB, s.what == C_AMOVE ? "Attack towards..." : "Patrol to...", 1);
-    else if (on && !s.drag && !s.over) {
-        const bool res = isRes(on->kind);
-        u.text(s.cx, ty, T_TEXT, res ? AMB : on->owner == s.player ? INK : rgba(TEAMCOL[on->owner & 3] * .7f + V(.3f, .3f, .3f)), DEF[on->kind].name, 1);
-        if (res) u.textf(s.cx, ty + 22 * S, T_SMALL, DIM, 1, on->kind == R_ORE ? "%d ore left" : "%d flux left", on->amount);
-        else if (on->owner == s.player && on->kind == B_FARM && sm.done(*on)) u.textf(s.cx, ty + 22 * S, T_SMALL, on->grow >= 1 ? AMB : DIM, 1, on->grow >= 1 ? "Ripe: click to cut it" : "Ripe in %d s", (int)ceilf((1 - on->grow) * RIPE_TIME / (P && P->up[UP_SEED] ? 1.33f : 1)));
-        else if (on->owner != s.player) u.text(s.cx, ty + 22 * S, T_SMALL, DIM, nameOf(on->owner), 1);
+    } else if (s.mode == MD_TARGET) {
+        const char* t = s.what == C_AMOVE ? "Attack towards..." : "Patrol to...";
+        tag(t, 0);
+        u.text(s.cx, ty, T_TEXT, AMB, t, 1);
+    } else if (on && !s.drag && !s.over) {
+        const bool res = isRes(on->kind), own = on->owner == s.player;
+        char b[80] = "";
+        Rgba bc = DIM;
+        if (res) snprintf(b, sizeof b, on->kind == R_ORE ? "%d ore left" : "%d flux left", on->amount);
+        else if (own && !sm.done(*on)) snprintf(b, sizeof b, "Being built: %d%%", (int)(on->build * 100));
+        else if (own && on->kind == B_FARM && on->grow >= 1) snprintf(b, sizeof b, "Ripe: click to cut it"), bc = AMB;
+        else if (own && on->kind == B_FARM) snprintf(b, sizeof b, "Ripe in %d s", (int)ceilf((1 - on->grow) * RIPE_TIME / (P && P->up[UP_SEED] ? 1.33f : 1)));
+        else if (own && on->kind == B_HALL) { // how well its field is worked
+            int at = 0, full = 0;
+            for (Ent& e : sm.e) {
+                if (e.kind == R_ORE && len(e.p - on->p) < 20) full += 2;
+                if (e.kind == U_HAULER && mine(s, e) && e.nq && e.q[0].type == O_GATHER && len(e.q[0].p - on->p) < 20)
+                    if (Ent* t = sm.get(e.q[0].t)) at += t->kind == R_ORE;
+            }
+            snprintf(b, sizeof b, "%d / %d haulers on ore", at, full);
+            if (at < full) bc = AMB;
+        } else if (own && on->kind == B_REFINERY) {
+            int at = 0;
+            for (Ent& e : sm.e) at += e.kind == U_HAULER && mine(s, e) && e.nq && e.q[0].type == O_GATHER && e.q[0].t == on->id;
+            snprintf(b, sizeof b, "%d / 3 haulers", at);
+            if (at < 3) bc = AMB;
+        } else if (!own)
+            snprintf(b, sizeof b, "%s", nameOf(on->owner));
+        tag(DEF[on->kind].name, b[0] ? b : 0);
+        u.text(s.cx, ty, T_TEXT, res ? AMB : own ? INK : rgba(TEAMCOL[on->owner & 3] * .7f + V(.3f, .3f, .3f)), DEF[on->kind].name, 1);
+        if (b[0]) u.text(s.cx, ty + 22 * S, T_SMALL, bc, b, 1);
     }
 
     // ---- top: the time, and what you have
@@ -232,7 +261,7 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
     u.textf(X + WW * .5f, Y + 16 * S, T_BIG, t > COLLAPSE_AT ? BAD : INK, 1, "%d:%02d", (int)t / 60, (int)t % 60);
     if (t > COLLAPSE_AT - 180 && t < COLLAPSE_AT) u.textf(X + WW * .5f, Y + 54 * S, T_SMALL, AMB, 1, "Collapse in %d:%02d", (int)(COLLAPSE_AT - t) / 60, (int)(COLLAPSE_AT - t) % 60);
     if (P) {
-        const float w = 470 * S, x = X + WW - w - 14 * S, y = Y + 10 * S;
+        const float w = 520 * S, x = X + WW - w - 14 * S, y = Y + 10 * S;
         u.panel(x, y, w, 40 * S);
         auto one = [&](float at, int sym, Rgba c, const char* txt, Rgba tc) {
             u.sym(sym, x + at * S, y + 8 * S, 24 * S, c);
@@ -240,10 +269,10 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
         };
         char b[32];
         snprintf(b, sizeof b, "%d", P->ore), one(16, IC_ORE, C_ORE, b, INK);
-        snprintf(b, sizeof b, "%d", P->grain), one(130, IC_GRAIN, C_GRAIN, b, INK);
-        snprintf(b, sizeof b, "%d", P->flux), one(240, IC_FLUX, C_FLUX, b, INK);
+        snprintf(b, sizeof b, "%d", P->grain), one(142, IC_GRAIN, C_GRAIN, b, INK);
+        snprintf(b, sizeof b, "%d", P->flux), one(258, IC_FLUX, C_FLUX, b, INK);
         const bool full = P->used >= P->cap;
-        snprintf(b, sizeof b, "%d/%d", P->used, P->cap), one(345, IC_MEN, full ? BAD : DIM, b, full && dtc < .6f ? BAD : INK);
+        snprintf(b, sizeof b, "%d/%d", P->used, P->cap), one(368, IC_MEN, full ? BAD : DIM, b, full ? (dtc < .6f ? BAD : INK) : P->cap - P->used <= 3 && P->cap < SUPPLY_MAX ? AMB : INK);
         if (mapRect(s).w > 1 && s.cursor && u.in(x, y, w, 40 * S)) {
             u.panel(x, y + 46 * S, w, 64 * S);
             u.wrap(x + 14 * S, y + 54 * S, w - 28 * S, T_SMALL, INK, "Ore buys nearly everything. Grain feeds soldiers in training, flux builds machines. The last number is how many are fed: Halls and Farms raise it.");
@@ -278,13 +307,22 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
     {
         float y = (s.bigMap ? Y + HH - 60 * S : mr.y - 46 * S) - 30 * S;
         const float x = X + 20 * S;
-        for (int i = (int)s.alerts.size() - 1; i >= 0; i--, y -= 26 * S) u.text(x, y, T_TEXT, s.alerts[i].c * clampf(s.alerts[i].t, 0, 1), s.alerts[i].text);
+        for (int i = (int)s.alerts.size() - 1; i >= 0; i--, y -= 29 * S) {
+            const Alert& a = s.alerts[i];
+            const float k = clampf(a.t, 0, 1);
+            char b[120];
+            snprintf(b, sizeof b, a.times > 1 ? "%s  x%d" : "%s", a.text, a.times);
+            u.plate(x, y, L.width(T_TEXT, b), 23 * S, 0, k);
+            u.quad(x - 8 * S, y - 2 * S, 3 * S, 27 * S, a.c * k);
+            u.text(x + 2 * S, y, T_TEXT, a.c * k, b);
+        }
         if (k == 0) {
             int n = 0;
             for (int i = (int)net.chat.size() - 1; i >= 0 && n < 5; i--, n++, y -= 26 * S) {
                 char b[220];
                 snprintf(b, sizeof b, "%s: %s", nameOf(net.chat[i].slot), net.chat[i].text);
-                u.text(x, y, T_TEXT, INK * (typing ? 1.0f : .75f), b);
+                u.plate(x, y, L.width(T_TEXT, b), 22 * S, 0, .8f);
+                u.text(x, y, T_TEXT, INK * (typing ? 1.0f : .85f), b);
             }
             if (typing) {
                 u.quad(x - 6 * S, y - 4 * S, 520 * S, 30 * S, PANEL);
@@ -305,23 +343,24 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
             if (e.kind == B_FARM && sm.done(e) && e.grow >= 1) ripe++;
         }
     if (!s.bigMap) {
-        const float y = mr.y + mr.h - 40 * S, x = mr.x + mr.w + 12 * S;
-        (void)x, (void)y;
+        const bool tight = mr.w < 350 * S;
         float bx = mr.x - 7 * S, by = mr.y - 7 * S - 34 * S;
         auto chip = [&](int sym, int n, Rgba c, const char* keyName, int where) {
-            const float w = (keyName[0] && !s.pad ? 94 : 72) * S;
+            const float w = (keyName[0] && !s.pad && !tight ? 94 : 72) * S;
             int h = s.pad ? 0 : u.hot(bx, by, w, 28 * S);
             u.quad(bx, by, w, 28 * S, h ? SLOT : PANEL);
             u.sym(sym, bx + 6 * S, by + 4 * S, 20 * S, c);
             u.textf(bx + 31 * S, by + 4 * S, T_TEXT, c, 0, "%d", n);
-            if (!s.pad) u.text(bx + w - 6 * S, by + 6 * S, T_SMALL, DIM * .8f, keyName, 2, false);
+            if (!s.pad && !tight) u.text(bx + w - 6 * S, by + 6 * S, T_SMALL, DIM * .8f, keyName, 2, false);
             if (h == 2) go(s, where);
             bx += w + 5 * S;
         };
         chip(IC_IDLE, idle, idle ? (dtc < .5f ? AMB : INK) : DIM, "F1", 0);
         chip(IC_ARMY, army, army ? INK : DIM, "F2", 1);
         chip(IC_CUT, ripe, ripe ? AMB : DIM, "", 5);
-        u.textf(bx + 4 * S, by + 4 * S, T_SMALL, DIM, 0, "%d haulers", crew);
+        u.quad(bx, by, 74 * S, 28 * S, PANEL); // everybody who digs and builds
+        u.icon(U_HAULER, s.player, bx + 4 * S, by, 28 * S);
+        u.textf(bx + 36 * S, by + 4 * S, T_TEXT, INK, 0, "%d", crew);
     }
 
     // ---- the card
@@ -399,8 +438,10 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
                 u.wrap(c.x - 46 * S, y - 56 * S, c.w + 34 * S, T_SMALL, INK, POW[i].blurb);
             }
         }
-        u.sym(IC_CHARGE, c.x - 30 * S, y + 4 * S, 22 * S, AMB);
-        u.textf(c.x - 6 * S, y + 24 * S, T_SMALL, AMB, 2, "%d", (int)P->charge);
+        u.quad(c.x - 57 * S, y, 54 * S, h, PANEL);
+        u.quad(c.x - 57 * S, y + h - 4 * S, 54 * S * P->charge * .01f, 4 * S, AMB);
+        u.sym(IC_CHARGE, c.x - 55 * S, y + 9 * S, 22 * S, AMB);
+        u.textf(c.x - 7 * S, y + 10 * S, T_TEXT, AMB, 2, "%d", (int)P->charge);
         if (tip >= 0) {
             const Slot& q = s.card[tip];
             const float pw = c.w + 60 * S, px = c.x - 60 * S;
@@ -522,17 +563,62 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
                 }
             }
         }
+    } else if (!s.drag) { // nothing: what is in work everywhere, and who stands idle. A click picks it
+        struct Job {
+            Ent* e;
+            int what, n;
+            float done;
+        };
+        std::vector<Job> l;
+        for (Ent& e : sm.e) {
+            if (!isBuilding(e.kind) || !mine(s, e)) continue;
+            if (!sm.done(e)) l.push_back({ &e, e.kind, 0, e.build });
+            else if (e.nqueue) l.push_back({ &e, e.queue[0], e.nqueue, e.prog });
+            else if (e.kind == B_HALL || e.kind == B_LAB || (e.kind >= B_BARRACKS && e.kind <= B_AIRFIELD)) l.push_back({ &e, 0, 0, -1 });
+        }
+        std::stable_sort(l.begin(), l.end(), [](const Job& a, const Job& b) { return (a.done < 0) < (b.done < 0); });
+        const float z = 58 * S, g = 4 * S;
+        const int cols = tmax(1, (int)((q.w - 16 * S) / (z + g))), n = tmin((int)l.size(), cols);
+        if (n) {
+            const float w = n * (z + g) + 16 * S - g, x0 = q.x + (q.w - w) * .5f, y0 = q.y + q.h - z - 16 * S;
+            u.panel(x0, y0 - 24 * S, w, z + 40 * S);
+            int off = 0;
+            for (const Job& j : l) off += j.done < 0;
+            if (w > 190 * S) u.textf(x0 + 14 * S, y0 - 20 * S, T_SMALL, off ? AMB : DIM, 0, off ? "In work   %d idle" : "In work", off);
+            for (int i = 0; i < n; i++) {
+                const Job& j = l[i];
+                const float x = x0 + 8 * S + i * (z + g), y = y0 + 6 * S;
+                const int h = s.pad ? 0 : u.hot(x, y, z, z);
+                u.quad(x, y, z, z, h ? Rgba{ .30f, .25f, .13f, .95f } : SLOT);
+                static const int IC[UP_COUNT] = { IC_WEAPONS, IC_PLATING, IC_SEED, IC_MOTORS };
+                if (j.done < 0) {
+                    u.icon(j.e->kind, s.player, x, y, z, { .55f, .55f, .55f, .8f });
+                    u.sym(IC_IDLE, x + z - 21 * S, y + 2 * S, 19 * S, AMB);
+                    continue;
+                }
+                if (j.what >= Q_UP) u.sym(IC[(j.what - Q_UP) & 3], x + 8 * S, y + 6 * S, z - 16 * S);
+                else u.icon(j.what, s.player, x, y - 1 * S, z);
+                if (j.n > 1) u.textf(x + z - 3 * S, y, T_SMALL, INK, 2, "%d", j.n);
+                u.quad(x + 2 * S, y + z - 5 * S, (z - 4 * S) * clampf(j.done, 0, 1), 4 * S, j.n ? Rgba{ .45f, .75f, 1, 1 } : AMB);
+                if (h == 2) {
+                    choose(s, { j.e->id }, false);
+                    break;
+                }
+            }
+        }
     }
 
     // ---- first steps
     if (cfg.hints && k == 0 && !online && overAt < 0) {
-        static int step = 0;
+        static bool did[8];
         static const Match* of = 0;
-        if (of != m || sm.tick < 4) of = m, step = 0;
-        int farms = 0, bar = 0, ref = 0, rifles = 0;
+        if (of != m || sm.tick < 4) of = m, memset(did, 0, sizeof did);
+        int farms = 0, bar = 0, ref = 0, rifles = 0, more = 0;
+        for (Ent& e : sm.e)
+            for (int i = 0; e.kind && mine(s, e) && i < e.nqueue; i++) more += e.queue[i] == U_HAULER;
         for (Ent& e : sm.e)
             if (e.kind && mine(s, e)) farms += e.kind == B_FARM, bar += e.kind == B_BARRACKS && sm.done(e), ref += e.kind == B_REFINERY, rifles += e.kind == U_RIFLE;
-        const bool ok[8] = { crew >= 12, farms > 0, bar > 0, rifles >= 3, s.cuts > 0, ref > 0, s.moved, army >= 14 };
+        const bool ok[8] = { crew + more >= 12, farms > 0, bar > 0, rifles >= 3, s.cuts > 0, ref > 0, s.moved, army >= 14 };
         static const char* H[8] = {
             "Your haulers already dig ore. Make more of them: F4 picks your Hall, then press G twice.",
             "Everybody has to be fed. Press B, then E, and click on green soil: a Farm.",
@@ -543,7 +629,8 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
             "F2 picks the army. Look somewhere and press Q: they go there and shoot at what they meet.",
             "Get a Factory, a second Hall and an army. Whoever has no building left has lost.",
         };
-        while (step < 8 && ok[step]) step++;
+        int step = 8; // the first that was never done, in whatever order they were
+        for (int i = 7; i >= 0; i--) did[i] |= ok[i], step = did[i] ? step : i;
         if (step < 8) {
             const float w = 430 * S, x = X + 14 * S, y = Y + 10 * S, th = u.wrap(0, 0, w - 60 * S, T_TEXT, INK, H[step], false);
             u.panel(x, y, w, th + 18 * S);

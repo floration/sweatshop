@@ -456,7 +456,10 @@ struct World {
                     int step = ncost[c * 8 + k];
                     if (!F.air) {
                         if (!open(g)) { // the goal may be a building: go in through its walls
-                            if (open(c) || len(cpos[g] - gp) > 9) continue;
+                            if (open(c) || len(cpos[g] - gp) > 9) {
+                                if (!land[g]) continue;
+                                step = 63; // walled off: through somebody's building, if there is no other way
+                            }
                         } else if (k & 1) {
                             int s0 = nb[c * 8 + k - 1], s1 = nb[c * 8 + ((k + 1) & 7)];
                             if (s0 < 0 || s1 < 0 || ((!open(s0) || !open(s1)) && open(c))) continue;

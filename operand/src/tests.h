@@ -76,6 +76,18 @@ static void runBots(const char* cmd) {
                 if ((e.type == E_TRAINED || e.type == E_DONE) && e.player < PLAYERS) made[e.player][e.kind]++;
                 if (e.type == E_DIE && isUnit(e.kind)) fights++, first = first ? first : s.tick;
             }
+            if (has(cmd, "why") && s.now() > 13 * 60 && s.tick % (75 * TPS) == 0) // what the bots have in mind
+                for (int p = 0; p < PLAYERS; p++) {
+                    if (!s.pl[p].in) continue;
+                    const Bot::Mood& q = m.bot[p].mood;
+                    int near_ = 0, moving = 0, idle = 0, blind = 0;
+                    float close_ = 1e9f;
+                    const char* what = "-";
+                    for (Ent& e : s.e)
+                        if (isUnit(e.kind) && e.owner == p && e.kind != U_HAULER) near_ += len(e.p - q.foe) < 25, moving += e.nq && e.q[0].type == O_AMOVE, idle += !e.nq;
+                        else if (isBuilding(e.kind) && s.foe(p, e.owner) && len(e.p - q.foe) < close_) close_ = len(e.p - q.foe), what = DEF[e.kind].name, blind = !s.sees(p, e);
+                    LOG("   %d:%02d P%d mine %.0f field %.0f his %.0f need %.0f threat %.0f trouble %d out %d gone %d stay %d | near the goal %d, moving %d, idle %d | goal %s%s %.0f off, mid to goal %.0f, front to goal %.0f, alarm to front %.0f", (int)s.now() / 60, (int)s.now() % 60, p, q.mine, q.field, q.his, q.need, q.threat, q.trouble, q.out, q.gone, q.stay, near_, moving, idle, what, blind ? " unseen" : "", close_, len(q.mid - q.foe), len(q.front - q.foe), len(q.alarm - q.front));
+                }
             if (s.tick == 5 * 60 * TPS || s.tick == 10 * 60 * TPS)
                 for (int p = 0; p < PLAYERS; p++)
                     if (s.pl[p].in) snprintf(at5[p] + strlen(at5[p]), 40, " %d/%d+%d", s.pl[p].used, s.pl[p].cap, s.pl[p].ore);
@@ -373,6 +385,23 @@ static void shotsHud(const char* cmd) {
     b.step(3);
     shot("k_alt");
     b.K.down[VK_MENU] = false;
+    s.sel.clear();
+    b.step(3);
+    shot("n_nothing");
+    { // a barrage and a falling building, for the marks they leave
+        const vec3 at = s.at;
+        Ent* f = 0;
+        for (Ent& e : sm.e)
+            if (e.kind == B_FARM && e.owner == s.player && (!f || len(e.p - at) < len(f->p - at))) f = &e;
+        if (f) f->hp = -1;
+        b.step(10);
+        shot("o_blast");
+        sm.areas.push_back({ P_BARRAGE, s.player, sm.tick + 8, at });
+        b.step(21);
+        shot("p_barrage");
+        b.step(110);
+        shot("q_marks");
+    }
     // and the end
     if (!split) {
         for (Ent& e : sm.e)

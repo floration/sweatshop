@@ -58,6 +58,14 @@ CONTROLS
   R3 all of that kind, L3 last message, Start pause.
 
 GOOD TO KNOW
+  With nothing selected (double click bare ground, or Esc) the panel at the bottom
+  shows what every building is making and which ones stand idle. Click to pick one.
+  Pointing at a Hall or Refinery tells how many haulers work there. The supply
+  number turns amber when three or fewer places are left.
+  The last match you set up is remembered.
+  A building is paid for when the hauler gets there, not when you click.
+  If buildings close off the only way, your units slip through your own ones;
+  an enemy's have to be shot down.
   Farms feed eight each. Green soil grows more, and ripe wheat cut by hand (click
   it, or sweep over several farms) gives half as much again.
   Refineries stand on vents and want three haulers.

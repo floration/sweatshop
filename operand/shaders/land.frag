@@ -19,6 +19,15 @@ void main() {
         float h0 = noise(P * 2.6), hx = noise((P + vec3(e, 0, 0)) * 2.6), hy = noise((P + vec3(0, e, 0)) * 2.6), hz = noise((P + vec3(0, 0, e)) * 2.6);
         n = normalize(n - (vec3(hx, hy, hz) - h0) * (1.0 + .7 * smoothstep(.1, .3, slope)) * near_);
     }
+    // blades, grit and pebbles: only as fine as a pixel can still show
+    float wide = max(length(dFdx(P)), length(dFdy(P))), f1 = 1. - smoothstep(.05, .16, wide), f2 = 1. - smoothstep(.025, .08, wide), grit = 0.;
+    if (f1 > 0.) {
+        vec3 q = P * 7.3;
+        const float e = .3;
+        float g0 = noise(q), g1 = noise(P * 15.7 + 5.);
+        n = normalize(n - (vec3(noise(q + vec3(e, 0, 0)), noise(q + vec3(0, e, 0)), noise(q + vec3(0, 0, e))) - g0) * .55 * f1);
+        grit = (g0 - .5) * .55 * f1 + (g1 - .5) * .75 * f2;
+    }
     float t = H.x / g.low.w + (a - .5) * 1.3;
     vec3 c = mix(g.low.rgb, g.mid.rgb, smoothstep(-1.1, .1, t));
     c = mix(c, g.top.rgb, smoothstep(.35, 1.5, t));
@@ -28,6 +37,7 @@ void main() {
     c = mix(c, mix(g.cliff.rgb, g.mid.rgb, .45) * (.8 + .3 * d), smoothstep(.56, .70, b) * .5);
     float layers = .82 + .28 * noise(vec3(H.x * 2.1, a * 5., 3.));
     c = mix(c, g.cliff.rgb * layers * (.75 + .5 * d), smoothstep(.10, .24, slope + (b - .5) * .10));
+    c *= 1. + grit;
     float shore = H.x - g.geo.w;
     if (g.wat.w < .5) c = mix(c, mix(g.top.rgb, vec3(.62, .55, .42), .6) * (.8 + .3 * d), smoothstep(.9, .25, shore + (b - .5) * .7) * .8);
     else c += g.wat.rgb * smoothstep(1.0, .0, shore + (b - .5)) * .35;
@@ -42,5 +52,7 @@ void main() {
     float sk;
     vec3 r = c * lightAt(P, n, up, .75 + .25 * d, sk);
     r = haze(r, P, up);
-    o = vec4(veil(r, F.x, F.y), 1);
+    vec2 fo = clamp(F + (a - .5) * 2.4 * F * (1. - F), 0., 1.); // the edge of what is known wanders a little
+    fo = fo * fo * (3. - 2. * fo);
+    o = vec4(veil(r, fo.x, fo.y), 1);
 }

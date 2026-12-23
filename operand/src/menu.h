@@ -42,28 +42,6 @@ inline void App::menus(const Keys& key) {
         u.text(x + 12 * S, y + 7 * S, T_BIG, buf[0] || on ? INK : DIM * .6f, buf[0] || on ? b : empty);
         if (h == 2) edit = buf, editN = n;
     };
-    auto world = [&](float x, float y, float r, const Theme& T) { // a small picture of the shape
-        Rgba a = rgba(mix(T.mid, V(1, 1, 1), .12f) * 1.5f), b = rgba(T.low * 1.4f), c = rgba(T.water * 1.3f);
-        if (T.shape == W_PLANET) u.disc(x, y, r, b), u.disc(x - r * .06f, y - r * .08f, r * .88f, a), u.disc(x + r * .25f, y + r * .2f, r * .28f, c), u.disc(x - r * .4f, y - r * .1f, r * .2f, c);
-        else if (T.shape == W_TORUS)
-            for (int i = 0; i < 26; i++) {
-                float q = i * 2 * PI / 26;
-                u.disc(x + cosf(q) * r * .74f, y + sinf(q) * r * .52f, r * .30f, i % 5 == 0 ? c : i & 1 ? a : b);
-            }
-        else
-            for (int k = 0; k < 2; k++) // the far half shows the land on its inside, the near half the bare hull
-                for (int i = 0; i < 24; i++) {
-                    float X_[2], T_[2], B_[2];
-                    for (int e = 0; e < 2; e++) {
-                        const float q = (k ? 0 : PI) + (i + e) * PI / 24, h = r * (.22f + .06f * sinf(q));
-                        X_[e] = x + cosf(q) * r, T_[e] = y + sinf(q) * r * .42f - h, B_[e] = y + sinf(q) * r * .42f + h;
-                    }
-                    const float lit = .55f + .5f * sinf(i * PI / 24) - .12f * (i % 4 == 0);
-                    const Rgba col = k ? Rgba{ .30f * lit, .32f * lit, .35f * lit, 1 } : i % 7 == 3 ? c : (i / 2) & 1 ? a : b;
-                    u.tri(X_[0], T_[0], X_[1], T_[1], X_[1], B_[1], col), u.tri(X_[0], T_[0], X_[1], B_[1], X_[0], B_[0], col);
-                    if (k) u.line(X_[0], T_[0], X_[1], T_[1], tmax(1.0f, r * .05f), a);
-                }
-    };
 
     if (paused && page == PG_PLAY) {
         f.blur = 2.5f;
@@ -103,11 +81,16 @@ inline void App::menus(const Keys& key) {
         u.text(x - 6 * S, y - 200 * S, T_HUGE, INK, "OPERAND");
         u.text(x, y - 46 * S, T_TEXT, AMB, "Command from the air. On planets, rings and halos.");
         auto b = [&](const char* t) {
-            bool r = u.button(x, y, w, 52 * S, t);
-            y += 62 * S;
+            bool r = u.button(x, y, w, 52 * S, t, y < H * .5f - 129 * S, true, T_BIG, true);
+            y += 60 * S;
             return r;
         };
-        if (b("Play")) page = PG_SETUP;
+        if (b("Play")) {
+            page = PG_SETUP;
+            bool me = false;
+            for (int k : lob.kind) me |= k == SL_HUMAN;
+            if (!me) preset(0), recall(); // bots were watched last
+        }
         if (b("Host for others")) {
             for (int i = 1; i < PLAYERS; i++)
                 if (lob.kind[i] == SL_HUMAN) lob.kind[i] = SL_OPEN;
@@ -120,7 +103,9 @@ inline void App::menus(const Keys& key) {
         if (b("Join a game")) page = PG_JOIN, net.why[0] = 0;
         if (b("Watch bots fight")) {
             preset(3), lob.skill[0] = lob.skill[1] = 3, lob.theme = (int)(roll() % NTHEME), lob.seed = roll();
+            const Cfg was = cfg;
             play(lob);
+            memcpy(cfg.kind, was.kind, sizeof cfg.kind), memcpy(cfg.team, was.team, sizeof cfg.team), memcpy(cfg.skill, was.skill, sizeof cfg.skill), cfg.theme = was.theme; // not a match of one's own
         }
         if (b("Options")) page = PG_OPTIONS, optFrom = PG_TITLE;
         if (b("How to play")) page = PG_HELP, optFrom = PG_TITLE;
@@ -135,8 +120,8 @@ inline void App::menus(const Keys& key) {
         Lobby& l = guest || host ? net.lob : lob;
         if (!l.seed) l.seed = roll();
         bool ch = false;
-        const float w = 1180 * S, x = cx - w * .5f, y = H * .5f - 480 * S;
-        u.panel(x, y, w, 960 * S);
+        const float tall = host || guest ? 960.0f : 872.0f, w = 1180 * S, x = cx - w * .5f, y = H * .5f - tall * .5f * S;
+        u.panel(x, y, w, tall * S);
         u.text(x + 36 * S, y + 18 * S, T_TITLE, INK, guest ? "WAITING ROOM" : host ? "HOST A MATCH" : "NEW MATCH");
         if (!guest) {
             static const char* PR[4] = { "1 v 1", "2 v 2", "Free for all", "Bots only" };
@@ -193,9 +178,10 @@ inline void App::menus(const Keys& key) {
             const float ww = (w - 72 * S - 16 * S) / 3, xx = x + 36 * S + (i % 3) * (ww + 8 * S), yy = y + (350 + i / 3 * 124) * S, hh = 116 * S;
             const int k = guest ? 0 : u.hot(xx, yy, ww, hh);
             const bool on = l.theme == i;
-            u.quad(xx, yy, ww, hh, k ? Rgba{ .30f, .25f, .13f, .95f } : on ? Rgba{ .24f, .20f, .10f, .95f } : SLOT);
+            u.quad(xx, yy, ww, hh, on ? Rgba{ .24f, .20f, .10f, .95f } : k ? Rgba{ .19f, .21f, .225f, .95f } : SLOT); // only the chosen one is amber
             if (on) u.frame(xx, yy, ww, hh, 2 * S, AMB);
-            world(xx + 58 * S, yy + hh * .5f, 40 * S, THEMES[i]);
+            else if (k) u.frame(xx, yy, ww, hh, tmax(1.0f, S), INK * .45f);
+            u.world(i, xx + 58 * S, yy + hh * .5f, 48 * S);
             u.text(xx + 116 * S, yy + 8 * S, T_BIG, on ? AMB : INK, THEMES[i].name);
             u.text(xx + ww - 12 * S, yy + 13 * S, T_SMALL, DIM, SHAPE[THEMES[i].shape], 2);
             u.wrap(xx + 116 * S, yy + 40 * S, ww - 126 * S, T_SMALL, DIM, THEMES[i].about);
@@ -224,7 +210,7 @@ inline void App::menus(const Keys& key) {
                 u.text(x + 48 * S, yy + 3 * S, T_SMALL, INK, b);
             }
         }
-        const float yb = y + 886 * S;
+        const float yb = y + (tall - 74) * S;
         if (u.button(x + 36 * S, yb, 180 * S, 52 * S, "Back") || (escape && !edit)) {
             if (net.mode) net.stop();
             page = PG_TITLE;
@@ -323,7 +309,7 @@ inline void App::menus(const Keys& key) {
             static const char* L1[][2] = {
                 { "W A S D, wheel", "Fly, and higher or lower" },
                 { "Left click", "Select. Hold and sweep: a box" },
-                { "Double or Ctrl+click", "All of that kind in view" },
+                { "Double or Ctrl+click", "All of that kind in view. On bare ground: nothing" },
                 { "Shift", "Add to it, or queue orders" },
                 { "Right click", "Go, attack, dig, repair, or set the rally" },
                 { "Q  E  R  T  Z", "Attack, stop, hold, patrol, deploy: at the crosshair" },
@@ -387,7 +373,7 @@ inline void App::menus(const Keys& key) {
     case PG_LOAD: {
         const Theme& T = THEMES[lob.theme];
         u.quad(0, 0, (float)W, (float)H, { .025f, .03f, .035f, 1 });
-        world(cx, H * .34f, 130 * S, T);
+        u.world(lob.theme, cx, H * .32f, 150 * S);
         u.text(cx, H * .54f, T_TITLE, INK, T.name, 1);
         u.text(cx, H * .54f + 74 * S, T_BIG, DIM, T.about, 1);
         static const char* P[5] = { "Raising the land", "Growing trees", "Lighting the stars", "Setting out", "Waiting for the others" };

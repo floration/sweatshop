@@ -588,7 +588,13 @@ struct Sim {
 
     // ---- walking
     float speedOf(const Ent& u) const { return DEF[u.kind].speed * (u.owner < PLAYERS && pl[u.owner].up[UP_MOTORS] ? 1.12f : 1); }
-    bool step(Ent& u, vec3 dir, float speed) { // turn toward dir and go. false: there was no way
+    bool mayPass(const Ent& u, int c) { // a building is in the way and there is no way round: our own people let us through
+        const vec3 b = w.baseAt(w.cpos[c]);
+        for (Ent& t : e)
+            if (isBuilding(t.kind) && foe(u.owner, t.owner) && len(w.baseAt(t.p) - b) <= DEF[t.kind].radius) return false;
+        return true;
+    }
+    bool step(Ent& u, vec3 dir, float speed, bool through = false) { // turn toward dir and go. false: there was no way
         const Def& d = DEF[u.kind];
         vec3 up = w.upAt(u.p);
         dir = norm(World::flat(dir, up));
@@ -604,12 +610,13 @@ struct Sim {
         speed *= k;
         if (!air(u)) speed *= 1 - .35f * smooth(.25f, .8f, w.cslope[w.cellAt(u.p)]);
         static const float SW[5] = { 0, .8f, -.8f, 1.5f, -1.5f };
-        bool wasOpen = w.open(w.cellAt(u.p));
+        bool wasOpen = w.open(w.cellAt(u.p)), wasLand = w.land[w.cellAt(u.p)] != 0;
         for (int i = 0; i < 5; i++) {
             vec3 v = i ? rotAxis(go, up, SW[i]) : go;
             vec3 q = u.p + v * (speed * DT);
             if (!w.inside(q)) continue;
-            if (!air(u) && wasOpen && !w.open(w.cellAt(q))) continue;
+            if (!air(u) && wasOpen && !through && !w.open(w.cellAt(q))) continue;
+            if (!air(u) && wasLand && !w.land[w.cellAt(q)]) continue;
             q = w.ground(q);
             u.v = (q - u.p) * (float)TPS;
             u.p = q;
@@ -627,13 +634,18 @@ struct Sim {
         if (!u.direct || ((tick + (int)(u.id & 7)) & 7) == 0) u.direct = fly ? full < 55 : w.straight(u.p, goal);
         vec3 dir = d;
         int c = w.cellAt(u.p);
+        bool through = false;
         if (!u.direct) {
-            if (!fly && !w.open(c)) {
+            Field* f = w.field(cell, fly, (u32)tick);
+            if (!fly && !w.open(c) && !(f && w.land[c] && f->dir[c] < 8)) {
                 int o = w.nearestOpen(u.p, 12);
                 if (o >= 0) dir = w.cpos[o] - u.p;
             } else {
-                Field* f = w.field(cell, fly, (u32)tick);
                 if (f) {
+                    if (!fly && w.open(c) && f->dir[c] < 8) {
+                        const int nx = w.nb[c * 8 + f->dir[c]];
+                        through = nx >= 0 && !w.open(nx) && w.land[nx] && len(w.cpos[nx] - goal) > 9 && mayPass(u, nx);
+                    }
                     int g = c;
                     for (int i = 0; i < 3 && f->dir[g] < 8; i++) {
                         int nx = w.nb[g * 8 + f->dir[g]];
@@ -648,7 +660,7 @@ struct Sim {
         vec3 before = u.p;
         float sp = speedOf(u);
         if (l < 2.5f && (DEF[u.kind].cls & A_ARMORED)) sp *= .6f;
-        step(u, dir, tmin(sp, l * TPS));
+        step(u, dir, tmin(sp, l * TPS), through);
         float made = len(goal - before) - len(goal - u.p);
         if (l < 9 && made < sp * DT * .25f) u.stuck += DT;
         else u.stuck = tmax(0.0f, u.stuck - DT);
@@ -883,13 +895,20 @@ struct Sim {
         }
         case O_GATHER: gather(u); break;
         case O_BUILD: {
-            if (!walk(u, o->p, o->cell, DEF[o->k].radius + 1.4f)) break;
+            if (!walk(u, o->p, o->cell, DEF[o->k].radius + 1.4f)) {
+                if ((u.timer += DT) < 50) break;
+                say(E_BADPLACE, u.owner, PLACE_TAKEN, o->p); // no way there: back to work, or the site is waited for forever
+                pop(u);
+                if (!u.nq) back(u);
+                break;
+            }
             u32 vent = 0;
             int why = canPlace(o->k, o->p, u.owner, &vent), k = o->k;
             vec3 p = o->p;
             if (why) {
                 say(E_BADPLACE, u.owner, why, p);
                 pop(u);
+                if (!u.nq) back(u);
                 break;
             }
             if (!pay(u.owner, DEF[k].ore, DEF[k].grain, DEF[k].flux)) {
