@@ -238,8 +238,12 @@ static void buildHouse(Build& b) {
 }
 
 #include "objects2.h"
+#include "objects3.h"
+#include "objects4.h"
 
-enum { O_BOTTLE, O_MELON, O_PLATES, O_GNOME, O_POT, O_TOWER, O_CRATE, O_GUITAR, O_DOOR, O_FISH, O_TV, O_MATS, O_COOLER, O_TOILET, O_PC, O_COPIER, O_DUMMY, O_WASHER, O_PIANO, O_ARCADE, O_VENDING, O_HYDRANT, O_BOOTH, O_WALL, O_GREEN, O_CAR, O_CAMPER, O_HOUSE, NOBJ };
+enum { O_BOTTLE, O_MELON, O_PLATES, O_GNOME, O_POT, O_TOWER, O_CRATE, O_GUITAR, O_DOOR, O_FISH, O_TV, O_MATS, O_COOLER, O_TOILET, O_PC, O_COPIER, O_DUMMY, O_WASHER, O_PIANO, O_ARCADE, O_VENDING, O_HYDRANT, O_BOOTH, O_WALL, O_GREEN, O_CAR, O_CAMPER, O_HOUSE,
+    O_APPLES, O_BANANAS, O_COCO, O_PINE, O_PUMPKIN, O_STAND, O_MIRROR, O_CHINA, O_TOASTER, O_BLENDER, O_MICRO, O_STOVE, O_FRIDGE, O_BOOM, O_XYLO, O_DRUMS, O_CHAIR, O_SHELF, O_CLOCK, O_CANS, O_PINATA, O_MAILBOX,
+    O_DOG, O_TENT, O_DOLL, O_OUTHOUSE, O_CABIN, O_CART, O_BIKE, O_MOPED, O_PICKUP, O_ICE, O_BUS, NOBJ };   // saves know objects by these numbers: only ever add at the end
 static const u8 OLD_OBJ[13] = { O_BOTTLE, O_PLATES, O_POT, O_CRATE, O_DOOR, O_TV, O_TOILET, O_COPIER, O_PIANO, O_VENDING, O_WALL, O_CAR, O_HOUSE };   // the first release's numbering, for its save files
 // goal: share of all surface that has to be torn open for a wreck. mat: what it lands with. ph, pr: height and radius of the shop photo.
 struct ObjDef { const char* name; int unlock, pay; void (*build)(Build&); vec3 half; float goal; int mat; float ph, pr; const char* note; };
@@ -272,15 +276,65 @@ static const ObjDef OBJ[NOBJ] = {
     { "Sedan",            11000, 2800,  buildCar,     { 2.33f, 1.42f, .95f }, .12f, M_WOOD,    .710f, 1.85f, "It won't need its inspection." },
     { "Camper",           20000, 5200,  buildCamper,  { 2.97f, 2.40f, 1.24f }, .07f, M_PAINT,  1.15f, 2.35f, "Sleeps two. Slept." },
     { "House",            45000, 16000, buildHouse,   { 5.7f, 8.5f, 5.3f },   .28f, M_WOOD,    4.25f, 6.40f, "Two floors, furnished, up to code." },
+    { "Crate of apples",  18,   10,    buildApples,  { .22f, .18f, .18f },   .09f, M_WOOD,    .080f, .250f, "Eighteen of them. That keeps a lot of doctors away." },
+    { "Bananas",          26,    16,    buildBananas, { .15f, .12f, .10f },   .30f, M_FRUIT,   .050f, .150f, "Ripe until yesterday." },
+    { "Coconuts",         55,    25,    buildCoco,    { .15f, .13f, .16f },   .24f, M_WOOD,    .060f, .165f, "Three hard heads, full of water." },
+    { "Pineapple",        40,    20,    buildPine,    { .10f, .37f, .10f },   .30f, M_FRUIT,   .180f, .205f, "Wears a crown. Won't help." },
+    { "Pumpkin",          75,    32,    buildPumpkin, { .19f, .28f, .19f },   .28f, M_FRUIT,   .125f, .205f, "Never got its face." },
+    { "Fruit stand",      1300,  355,   buildStand,   { .90f, 2.45f, .50f },  .16f, M_WOOD,    1.18f, 1.45f, "Ninety-six pieces of fruit. No refunds." },
+    { "Standing mirror",  110,   42,    buildMirror,  { .40f, 1.65f, .22f },  .20f, M_WOOD,    .820f, .900f, "Seven years, starting now." },
+    { "China cabinet",    2200,  590,   buildChina,   { .55f, 2.05f, .24f },  .14f, M_WOOD,    1.02f, 1.10f, "Grandmother's. She never let anyone touch it." },
+    { "Toaster",          60,    27,    buildToaster, { .18f, .21f, .09f },   .16f, M_STEEL,   .100f, .185f, "Burns one side. Every time." },
+    { "Blender",          100,   40,    buildBlender, { .11f, .41f, .11f },   .20f, M_PLASTIC, .200f, .240f, "Strawberry. The lid was never tight." },
+    { "Microwave",        280,   90,    buildMicro,   { .26f, .31f, .22f },   .15f, M_PAINT,   .155f, .300f, "Your lunch is still in there. So is his fish." },
+    { "Stove",            1000,  285,   buildStove,   { .31f, 1.10f, .37f },  .12f, M_PAINT,   .550f, .680f, "Soup's on." },
+    { "Fridge",           1700,  450,   buildFridge,  { .36f, 1.77f, .40f },  .12f, M_PAINT,   .880f, .980f, "Fully stocked. The light does go off." },
+    { "Boombox",          200,   68,    buildBoom,    { .32f, .54f, .10f },   .18f, M_PLASTIC, .230f, .360f, "Twelve D batteries and one mixtape." },
+    { "Xylophone",        650,   190,   buildXylo,    { .70f, .87f, .29f },   .17f, M_WOOD,    .480f, .740f, "Twenty bars, all in tune." },
+    { "Drum kit",         1250,  340,   buildDrums,   { 1.02f, 1.28f, .72f }, .15f, M_WOOD,    .600f, 1.12f, "Finally, a reason to hit it harder." },
+    { "Wooden chair",     75,    32,    buildChair,   { .22f, .94f, .27f },   .22f, M_WOOD,    .470f, .540f, "Wobbles. Not for long." },
+    { "Bookshelf",        800,   235,   buildShelf,   { .46f, 1.91f, .16f },  .13f, M_WOOD,    .950f, 1.02f, "Mostly manuals." },
+    { "Grandfather clock", 1600, 420,   buildClock,   { .23f, 2.08f, .15f },  .22f, M_WOOD,    1.04f, 1.10f, "Kill some time." },
+    { "Can pyramid",      28,    17,    buildCans,    { .31f, 1.11f, .17f },  .16f, M_WOOD,    .560f, .620f, "Ten cans, shaken." },
+    { "Pinata",           85,    34,    buildPinata,  { .54f, 2.05f, .60f },  .22f, M_PLASTER, 1.06f, 1.12f, "It isn't your birthday. Go ahead." },
+    { "Mailbox",          150,   52,    buildMailbox, { .20f, 1.33f, .33f },  .14f, M_WOOD,    .670f, .750f, "Seven bills. Not technically yours." },
+    { "Doghouse",         350,   108,   buildDog,     { .46f, .96f, .72f },   .18f, M_WOOD,    .440f, .720f, "Rex lives indoors now." },
+    { "Tent",             500,   145,   buildTent,    { .90f, 1.23f, 1.78f }, .075f, M_FABRIC,  .560f, 1.35f, "Sleeps two, if they like each other." },
+    { "Dollhouse",        950,   275,   buildDoll,    { .50f, .87f, .25f },   .42f, M_WOOD,    .410f, .600f, "Practice for the real one." },
+    { "Outhouse",         2400,  640,   buildOuthouse, { .66f, 2.20f, .72f }, .20f, M_WOOD,    1.08f, 1.22f, "Occupied? Knock hard." },
+    { "Log cabin",        26000, 7600,  buildCabin,   { 2.75f, 4.00f, 2.05f }, .22f, M_WOOD,   1.75f, 3.10f, "Forty logs, one stove, no neighbors." },
+    { "Shopping cart",    220,   72,    buildCart,    { .60f, 1.07f, .29f },  .12f, M_STEEL,   .530f, .680f, "The one with the bad wheel." },
+    { "Bicycle",          420,   122,   buildBike,    { .88f, 1.00f, .33f },  .36f, M_STEEL,   .500f, .860f, "Not locked to anything." },
+    { "Moped",            2000,  530,   buildMoped,   { 1.00f, 1.36f, .34f }, .13f, M_PAINT,   .660f, 1.02f, "Fifty cc of freedom." },
+    { "Pickup",           14000, 3700,  buildPickup,  { 2.56f, 1.73f, 1.12f }, .085f, M_PAINT,  .860f, 2.05f, "Hauled everything else here." },
+    { "Ice cream truck",  17000, 4600,  buildIce,     { 2.54f, 3.55f, 1.48f }, .09f, M_PAINT,  1.72f, 2.35f, "You know the tune. Make it stop." },
+    { "School bus",       32000, 9500,  buildBus,     { 4.10f, 2.92f, 1.28f }, .065f, M_PAINT,  1.45f, 3.25f, "No more pencils, no more books." },
 };
-static_assert(NOBJ <= 32, "owned objects are bits of one number");
+static_assert(NOBJ <= 64, "owned objects are bits of one number");
+
+// Collections: what belongs together, cheapest first. Wreck one of each and the set pays out once more.
+enum { NCOLL = 10 };
+struct CollDef { const char* name; const char* note; std::vector<int> has; };
+static const CollDef COLL[NCOLL] = {
+    { "Fruits",        "Soft targets.",                              { O_MELON, O_APPLES, O_BANANAS, O_PINE, O_COCO, O_PUMPKIN, O_STAND } },
+    { "Glassware",     "Everything they told you not to drop.",      { O_BOTTLE, O_PLATES, O_TOWER, O_CRATE, O_MIRROR, O_DOOR, O_FISH, O_CHINA } },
+    { "Appliances",    "Out of warranty as of today.",               { O_TOASTER, O_BLENDER, O_MICRO, O_COOLER, O_STOVE, O_WASHER, O_FRIDGE } },
+    { "Electronics",   "Have you tried turning it off?",             { O_TV, O_PC, O_COPIER, O_ARCADE, O_VENDING } },
+    { "Music",         "One last song.",                             { O_GUITAR, O_BOOM, O_XYLO, O_DRUMS, O_PIANO } },
+    { "Furniture",     "No tools required for disassembly.",         { O_CHAIR, O_TOILET, O_SHELF, O_CLOCK } },
+    { "Targets",       "They were built for this.",                  { O_CANS, O_PINATA, O_MATS, O_DUMMY, O_WALL } },
+    { "Yard & street", "The neighbors will talk.",                   { O_GNOME, O_POT, O_MAILBOX, O_HYDRANT, O_BOOTH, O_GREEN } },
+    { "Vehicles",      "They're parked legally. That won't help.",   { O_CART, O_BIKE, O_MOPED, O_CAR, O_PICKUP, O_ICE, O_BUS } },
+    { "Homes",         "From four paws to four bedrooms.",           { O_DOG, O_TENT, O_DOLL, O_OUTHOUSE, O_CAMPER, O_CABIN, O_HOUSE } },
+};
+static int collOf(int type) { for (int c = 0; c < NCOLL; c++) for (int t : COLL[c].has) if (t == type) return c; return 0; }
+static int collBonus(int c) { double s = 0; for (int t : COLL[c].has) s += OBJ[t].pay; double u = s < 100 ? 5 : s < 1000 ? 10 : s < 10000 ? 100 : 500; return (int)(ceil(s / u) * u); }   // one more payday for everything in it
 
 // Builds an object at a spot on the lot and returns its item index.
 static int spawnItem(int type, vec3 at, float yaw) {
     if (g_freeP.size() < 2500 || g_freeB.size() < 60) return -1;
-    int it = -1; for (size_t i = 0; i < IT.size(); i++) if (!IT[i].live) { it = (int)i; break; } if (it < 0) { it = (int)IT.size(); IT.push_back(ItemState()); } IT[it] = ItemState(); IT[it].type = type; IT[it].live = true; IT[it].at = at;
-    Build b; OBJ[type].build(b); std::vector<int> o = b.ids; std::sort(o.begin(), o.end(), [](int a, int c) { return PC[a].lo.x < PC[c].lo.x; }); bool big = type == NOBJ - 1;
-    for (size_t i = 0; i < o.size(); i++) for (size_t j = i + 1; j < o.size() && PC[o[j]].lo.x <= PC[o[i]].hi.x + .004f; j++) if (PC[o[i]].group == PC[o[j]].group) tryBond(o[i], o[j], true);
+    int it = -1; for (size_t i = 0; i < IT.size(); i++) if (!IT[i].live) { it = (int)i; break; } if (it < 0) { it = (int)IT.size(); IT.push_back(ItemState()); } IT[it] = ItemState(); IT[it].type = type; IT[it].live = true; IT[it].at = at; IT[it].yaw = yaw;
+    Build b; OBJ[type].build(b); std::vector<int> o = b.ids; std::sort(o.begin(), o.end(), [](int a, int c) { return PC[a].lo.x < PC[c].lo.x; });    for (size_t i = 0; i < o.size(); i++) for (size_t j = i + 1; j < o.size() && PC[o[j]].lo.x <= PC[o[i]].hi.x + .004f; j++) if (PC[o[i]].group == PC[o[j]].group) tryBond(o[i], o[j], true);
     {   // anything still floating free of its neighbours gets screwed to the nearest part of the same thing
         int n = (int)o.size(); std::vector<int> cp(MAXP, -1), st; std::vector<std::vector<int>> comp; for (int id : o) { if (cp[id] >= 0) continue; int c = (int)comp.size(); comp.push_back({}); st.assign(1, id); cp[id] = c; while (!st.empty()) { int k = st.back(); st.pop_back(); comp[c].push_back(k); for (Bond& x : PC[k].bonds) if (cp[x.o] < 0) { cp[x.o] = c; st.push_back(x.o); } } } (void)n;
         std::vector<int> ord(comp.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; std::sort(ord.begin(), ord.end(), [&](int a, int c) { return comp[a].size() < comp[c].size(); }); std::vector<int> par(comp.size()); for (size_t i = 0; i < par.size(); i++) par[i] = (int)i; auto root = [&](int a) { while (par[a] != a) a = par[a]; return a; };
@@ -289,5 +343,5 @@ static int spawnItem(int type, vec3 at, float yaw) {
     int maxg = 0; for (int id : b.ids) { PC[id].item = it; IT[it].area += surfArea(PC[id]) * .5f; IT[it].mass += PC[id].vol * MT[PC[id].mat].rho; maxg = tmax(maxg, PC[id].group); }
     for (int g = 0; g <= maxg; g++) { std::vector<int> v; for (int id : b.ids) if (PC[id].group == g) v.push_back(id); if (v.empty()) continue; int bi = allocBody(); if (bi < 0) { for (int id : v) freePiece(id); continue; } Body& B = BD[bi]; B.item = it; B.pc = v; B.q = qaxis(V(0, 1, 0), yaw); B.R = qmat(B.q); B.x = at; B.lc = V(0, 0, 0); rebuild(bi); std::vector<int> born; splitBody(bi, &born); for (int k : born) if (BD[k].fixed) solveLoads(k, true); }
     for (int id : b.ids) if (PC[id].live && PC[id].mat == M_WATER) IT[it].water.push_back({ id, (int)PC[id].bonds.size() });
-    (void)big; return it;
+    return it;
 }

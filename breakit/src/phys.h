@@ -10,7 +10,7 @@ struct DustReq { vec3 p, d; int mat; float amt, spread; u32 col; };
 static std::vector<DustReq> g_dust;
 struct ChipReq { vec3 p, v; int mat; u32 col; float s; };
 static std::vector<ChipReq> g_chipReq;
-struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; };   // water: pieces of it and how many neighbours hold each
+struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0, yaw = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; };   // water: pieces of it and how many neighbours hold each
 static std::vector<ItemState> IT;
 
 struct Node { vec3 lo, hi; int l, n; };   // n > 0: leaf holding n pieces from l; n == 0: children at l and l + 1
@@ -164,7 +164,7 @@ struct Phys {
     static void pair(std::vector<Con>& o, int a, int b) {
         if (BD[a].pc.size() > BD[b].pc.size()) std::swap(a, b);
         const Body& A = BD[a]; const Body& B = BD[b]; Xf Ta = A.xf(), Tb = B.xf(); Xf AtoB = X(transpose(B.R) * A.R, inv(Tb, Ta.t)); int cnt = 0, lim = (A.vehicle || B.vehicle) ? 90 : tmin(A.rad, B.rad) < .22f ? 3 : tmin(A.rad, B.rad) < .8f ? 6 : 16; vec3 e0 = V(MARGIN, MARGIN, MARGIN);
-        vec3 blo = B.lo - e0, bhi = B.hi + e0; int nA = A.hull >= 0 ? 1 : (int)A.pc.size();
+        vec3 blo = B.lo - e0, bhi = B.hi + e0; int nA = A.hull >= 0 ? 1 : (int)A.pc.size(); if (nA == 1 && A.hull >= 0) lim = tmax(lim, 36);   // a pot on a burner touches every link of the coil: three of them would tip it
         for (int i = 0; i < nA && cnt < lim; i++) {
             int pa = A.hull >= 0 ? A.hull : A.pc[i]; const Piece& p = PC[pa]; vec3 c = (p.lo + p.hi) * .5f, e = (p.hi - p.lo) * .5f;
             if (nA > 1) { vec3 wc = Ta * c, h = V(dot(vabs(A.R.r[0]), e), dot(vabs(A.R.r[1]), e), dot(vabs(A.R.r[2]), e)); if (wc.x - h.x > bhi.x || wc.x + h.x < blo.x || wc.y - h.y > bhi.y || wc.y + h.y < blo.y || wc.z - h.z > bhi.z || wc.z + h.z < blo.z) continue; }
@@ -314,7 +314,7 @@ static void smash(int bi, vec3 Pw, vec3 dw, float E, float J, float jitter = .35
     std::vector<int> pcs = B.pc; std::vector<char> dead; std::vector<Cell> cells; std::vector<vec3> sites; std::vector<int> src; bool full = g_freeP.size() < 3000;
     for (Grp& g : gr) {
         if (full) break; src.clear(); vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo; for (size_t i = g.a; i < g.b; i++) { const Piece& q = PC[near[i]]; if (boxDist(q, p) < g.R) { src.push_back(near[i]); lo = vmin(lo, q.lo); hi = vmax(hi, q.hi); } }
-        if (src.empty()) continue; const Mat& mt = MT[g.mat]; vec3 S = V(1, 1, 1), sz = hi - lo; S[PC[src[0]].grain] = mt.aniso; float ext = maxc(sz * S), mid = sz.x + sz.y + sz.z - maxc(sz) - tmin(sz.x, tmin(sz.y, sz.z));
+        if (src.empty()) continue; const Mat& mt = MT[g.mat]; vec3 S = V(1, 1, 1), sz = hi - lo; if (PC[src[0]].grain < 3) S[PC[src[0]].grain] = mt.aniso; float ext = maxc(sz * S), mid = sz.x + sz.y + sz.z - maxc(sz) - tmin(sz.x, tmin(sz.y, sz.z));
         float span = tmin(ext, 2 * g.R), can = tmax(1.f, span / mt.frag) * tmax(1.f, tmin(mid, 2 * g.R) / mt.frag); int N = (int)tmin(mt.sites * few, can * 1.1f + rnd()); if (N < 2) { if (ext > mt.frag * .6f && rnd() < .6f) N = 2; else continue; }
         sites.clear(); std::vector<float> cum; float tot = 0; for (int id : src) { tot += PC[id].vol; cum.push_back(tot); } float r0 = g.R * .3f;
         for (int tries = 0; tries < N * 14 && (int)sites.size() < N; tries++) {

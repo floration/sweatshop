@@ -39,6 +39,7 @@ Surf surface(int m, vec3 o, vec3 on, vec3 wp, uvec4 d, vec3 col, float wear, out
     case M_BLOCK: tl = L_BLOCK; tp = o; ts = 1.2; tb = 1.2; break;
     case M_IRON: tl = inside ? L_AGG : L_FINE; ts = inside ? .12 : .10; tb = inside ? 1.4 : 1.1; break;
     case M_MELON: if (inside) { tl = L_SOIL; ts = .09; tb = .55; } break;
+    case M_FRUIT: tl = inside || g == 4 ? L_SOIL : g == 3 ? L_BARK : L_FINE; ts = inside || g == 4 ? .07 : g == 3 ? .10 : g == 6 ? .035 : .12; tb = inside || g == 4 ? .35 : g == 3 ? 1.3 : g == 6 ? .9 : .10; break;
     case M_WATER: break;
     case M_CRT: case M_LIGHT: case M_LEAF: case M_FOLIAGE: case M_GLASS: break;
     default: tl = L_ASPHALT; tp = wp; ts = 1.15; tb = 1.25; break;
@@ -64,7 +65,18 @@ Surf surface(int m, vec3 o, vec3 on, vec3 wp, uvec4 d, vec3 col, float wear, out
   } else if (m == M_STEEL || m == M_ALU) { s.metal = 1.; s.alb = col * mix(1., a.r * 2., .4); s.rough = (m == M_ALU ? .26 : .30) + .30 * n.z + .15 * wear; if (dot(col, vec3(.33)) < .12) { s.metal = .4; s.rough += .2; } s.ao = n.w; }
   else if (m == M_RUBBER) { s.alb = col * a.rgb * 2.; s.rough = .82; s.ao = n.w; }
   else if (m == M_FABRIC) { s.alb = col * a.rgb * 1.7; s.rough = .97; s.ao = n.w; }
-  else if (m == M_CRT) { s.alb = inside ? vec3(.35, .42, .38) : col; s.rough = inside ? .12 : .05; }
+  else if (m == M_CRT) { s.alb = inside ? vec3(.35, .42, .38) : col; s.rough = inside ? .12 : .05; if (!inside && min(col.r, min(col.g, col.b)) > .80) { s.metal = 1.; s.alb = vec3(.93); s.rough = .015; } }   // near white is a mirror
+  else if (m == M_FRUIT) {   // g: 0 apple, 1 banana, 2 pineapple, 3 coconut, 4 bread and cream, 5 pumpkin, 6 citrus
+    float n1 = vnoise(p.xy * 60. + p.z * 43.), n2 = vnoise(p.yz * 210. + p.x * 170.), tx = .72 + .55 * a.r; s.coat = 0.; s.rough = .4;
+    if (inside) { vec3 fl = g == 0 ? vec3(.86, .80, .56) : g == 1 ? vec3(.90, .84, .62) : g == 2 ? vec3(.90, .68, .16) : g == 3 ? vec3(.24, .14, .07) : g == 4 ? col * 1.05 : g == 5 ? vec3(.88, .48, .13) : mix(col, vec3(.95, .62, .20), .35); s.alb = fl * tx * mix(.90, 1.08, n1); s.rough = g == 3 ? .9 : g == 4 ? .7 : .28; s.coat = g == 3 || g == 4 ? 0. : .3; }
+    else if (g == 0) { s.alb = mix(col, col * vec3(1.1, 1.8, 1.4) + vec3(.03, .03, .01), smoothstep(.35, .95, n1) * .6); s.alb = mix(s.alb, vec3(.60, .42, .20), smoothstep(.86, .95, n2) * .35); s.rough = .24; s.coat = .55; }
+    else if (g == 1) { s.alb = mix(col, vec3(.16, .085, .03), smoothstep(.70, .82, n1 * .55 + n2 * .5) * .85); s.alb = mix(s.alb, vec3(.46, .50, .12), smoothstep(.6, .95, vnoise(p.xz * 14.)) * .22); s.rough = .42; s.coat = .12; }
+    else if (g == 2) { float an = atan(o.z, o.x) / (2. * PI), y = o.y * 34.; vec2 q = vec2(an * 13. + y * .5, an * 13. - y * .5), e = abs(fract(q) - .5); float ed = max(e.x, e.y), eye = length(fract(q) - .5); s.alb = mix(vec3(.78, .50, .13), vec3(.30, .27, .08), smoothstep(.25, .48, ed)); s.alb = mix(s.alb, vec3(.12, .07, .03), smoothstep(.43, .49, ed)); s.alb = mix(s.alb, vec3(.24, .12, .05), smoothstep(.13, .07, eye)); s.alb *= .75 + .5 * n2; s.ao = mix(1., .45, smoothstep(.36, .5, ed)); s.rough = .6; }
+    else if (g == 3) { s.alb = col * a.rgb * 2.6 * (.7 + .6 * vnoise(vec2(atan(o.z, o.x) * 60., p.y * 500.))); s.rough = .97; s.ao = n.w; }
+    else if (g == 4) { s.alb = col * tx * mix(.94, 1.05, n2); s.rough = .62; }
+    else if (g == 5) { s.alb = col * mix(.80, 1.14, n1) * mix(.93, 1.05, n2) * (1. - .45 * pow(abs(cos(atan(o.z, o.x) * 5.)), 7.)); s.alb = mix(s.alb, vec3(.78, .56, .20), smoothstep(.72, .95, vnoise(p.xz * 17. + p.y * 9.)) * .35); s.rough = .38; s.coat = .22; }
+    else { s.alb = col * mix(.88, 1.08, n1); s.rough = .33; s.coat = .30; }
+  }
   else if (m == M_LIGHT) { s.alb = col * .85; s.rough = .10; s.emit = (inside || U.mode.x > 1.5) ? vec3(0.) : col * smoothstep(.6, 1., max(col.r, max(col.g, col.b))) * .55; }
   else if (m == M_PAPER) { s.alb = col * a.rgb * 1.2; s.rough = .85; if (abs(on.y) < .6 && o.y > .036 && o.y < .1225 && length(o.xz) < .038 && length(o.xz) > .03) { float an = atan(o.z, o.x) / PI, y = (o.y - .036) / .086; float bd = step(abs(y - .5), .47) * step(.43, abs(y - .5)), md = smoothstep(.27, .26, length(vec2(fract(an * 1.5) - .5, (y - .52) * .62))), ln = step(.5, fract(y * 11.)) * step(abs(y - .16), .09) * step(.45, hash(floor(vec2(an * 90., y * 11.)))); s.alb = mix(s.alb, vec3(.42, .045, .035), max(bd, md)); s.alb = mix(s.alb, vec3(.75, .55, .20), smoothstep(.185, .175, length(vec2(fract(an * 1.5) - .5, (y - .52) * .62)))); s.alb = mix(s.alb, vec3(.12), ln * .8); } }
   else if (m == M_LEAF) { s.alb = col; s.rough = .42; }

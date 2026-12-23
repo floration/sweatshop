@@ -44,7 +44,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
-    static const int FIF = 2, SHADOW = 2048, TEX = 1024, LAYERS = 22, NBLOOM = 6, ICON = 256, NICON = 48, RAW = 512, PRE = 128; static const int MAXI = 24000, MAXC = 60000, MAXQ = 9000, NQ = 10;
+    static const int FIF = 2, SHADOW = 2048, TEX = 1024, LAYERS = 22, NBLOOM = 6, ICON = 256, NICON = 80, RAW = 512, PRE = 128; static const int MAXI = 24000, MAXC = 60000, MAXQ = 9000, NQ = 10;
     static const VkDeviceSize VBYTES = 72ull << 20, UBYTES = 6ull << 20;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
