@@ -190,7 +190,7 @@ both come back twice as fast. Every level that changes how a hero fights also ch
 | Captain Marrow | $500 | level 2 | a bit of everything | Dread Horn hurts and stuns all; Blood Oath makes every tower faster | never the best at anything |
 | Sister Cinder | $600 | 6 | crowds | Rain of Ash burns the whole map; Path of Coals burns the last stretch | white balloons until level 5; beasts |
 | Brother Tallow | $650 | 8 | makes a cluster of good towers better | Vigil gives sight and lifts stuns and curses; Candle Mass doubles speed in the light | barely fights, and the light is small |
-| Old Penny | $700 | 11 | money | Rob the Dead doubles pay for pops; Old Debts pays for every round so far | worst fighter, worthless if hired late |
+| Old Penny | $700 | 11 | money | Rob the Dead doubles pay for pops; Old Debts pays for every round so far, once a round | worst fighter, worthless if hired late |
 | The Headsman | $650 | 14 | beasts and bosses | The Drop cuts the strongest one; Death Sentence makes all of them take more | one axe at a time, crowds walk past |
 | Nana Midnight | $600 | 18 | time | Stopped Clock freezes; Yesterday throws everything back | hardly pops anything |
 
@@ -368,12 +368,12 @@ every other tower of its kind, and the money that went into them makes it strong
 | Rime Macaque | SNOW | slows a crowd for others; fully upgraded, the strongest slow | hardly any damage |
 | Blight Tamarin | SAP | long slow on single targets; fully upgraded, rot or making others hit harder | needs a partner |
 | Deadeye Baboon | SNIPER | sees the whole map, single big hits | swarms |
-| Ferryman | BOAT | best value for money, the reward for reading the map | water only; iron and shrouds until upgraded |
+| Ferryman | BOAT | strong for its price ($450), the reward for reading the map | water only; iron and shrouds until upgraded |
 | Carrion Flyer | PLANE | cover anywhere, no range | thin damage, wanders |
 | Mandrill Warlock | MAGE | bolts hit everything and seek | pricey for its rate; the fire path is stopped by white balloons |
 | Stake Mill | MILL | last line on the path, stores power between rushes | slow to build up |
 | War Drums | DRUMS | multiplies neighbors, gives true sight | does nothing alone |
-| Black Market | FRUIT | money later for danger now | never pays back late |
+| Black Market | FRUIT | money later for danger now | never pays back late; the second pays 75%, the third 50%, all others 25% |
 | Dread Gorilla | TITAN | the thing you save for | the price |
 | Omen Aye-Aye | OMEN | one target at a time, hurts more the longer it points, up to six times | crowds: small ones pop before it gets angry |
 | Marsh Maw | MAW | swallows a small balloon whole, however many layers it has, and nothing inside gets out | chews between bites, only bites beasts, water only |
@@ -389,6 +389,17 @@ Upgrades: two paths of four. Both can reach tier 2; only one can go past it. Tie
 how the tower behaves, tier 4 is the late-game version. Every tier adds something you can see on the tower.
 
 A stun is followed by about a second in which the balloon can't be stunned again, so nothing holds it still forever.
+Being dragged or thrown back works the same way. Every tower that pulls shares one timer per balloon: 2.5 seconds for a small
+one, 5 for a beast, 9 for a boss.
+
+## Between rounds
+
+- **The sign.** It shows which balloons come next, how many and with which modifiers. A red line warns if no tower on the map can
+  see shrouds or pop iron and the round has them. Losing to something you could not have known about teaches nothing.
+- **Next now.** Once a whole round is on the road, the next can be sent early for $1 per layer still alive, up to $30 plus $2
+  per round. It is there for impatient good players: it saves more time than it pays money, and two rounds at once are a real risk.
+- **One way back.** Once per game a loss can be taken back to the start of that round. A game takes too long to end on a single
+  mistake, but a second loss counts. Last Candle and the missions don't have it, because one life is the point there.
 
 ## Maps: one idea each
 
@@ -414,6 +425,10 @@ A stun is followed by about a second in which the balloon can't be stunned again
 | The Bottomless | the road drops into a pit and climbs out on the far side: two separate fights with a pause in between, and no water | bare rock, ledges, chains, something looking up |
 
 The second and third six are open from the start. No tune, balloon or tower was added for them; the road alone has to make the difference.
+
+**Things lying around.** Every map has eight props that fit it (a campfire, a broken wheel, a coffin, a body cart), up to sixteen
+bushes or rubble heaps, stones and tufts along the road, wheel ruts, and something drifting in the air. They never lie on the
+road, never block a tower, and disappear under one. They stay darker and grayer than the balloons.
 
 ## Sound
 

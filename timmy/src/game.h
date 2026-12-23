@@ -42,6 +42,7 @@ struct Game {
     double dmgBy[T_COUNT] = {}; int mission = -1; bool jars = false, gates = false; float bulk = 1, back = 0.7f;
     uint32_t vows = 0, draw = 0;  // what was sworn before this game, and which towers the lots gave
     double xpGain = 0;  // what the troop has earned in this game, for the last screen
+    int took[B_COUNT] = {}, debtRound = -1; bool ran = false, second = false;  // lives lost this round, by what took them. The round Penny last collected in. A round was called early since the last bell. The second chance is used up
     int hero = -1; float vigilT = 0, massT = 0, robT = 0, markT = 0;  // which hero this game has, -1 until one is placed, and how long the abilities of the others still last
 };
 static Game G;
@@ -451,6 +452,10 @@ static void hurt(int i, float dmg, int src) {
         b.type = LADDER[rung(b.type) - 1]; b.hp = b.maxHp = 1; b.regT = 0;
     }
 }
+// Throws one back along the road. Everything that does so shares this timer, so nothing can be held forever.
+static void haul(Balloon& b, float small, float big, float boss) {
+    const bool l = isBoss(b.type), m = isBlimp(b.type); const float k = l ? boss : m ? big : small; if (k <= 0 || b.hookCd > 0.05f) return; b.drag = tmax(b.drag, k); b.hookCd = l ? 9.f : m ? 5.f : 2.5f;
+}
 // everything a hit can do. Returns false if it bounced off.
 static bool hitB(int i, const St& s, int src) {
     Balloon& b = G.b[i]; if (b.dead) return false;
@@ -698,7 +703,7 @@ static void fire(int ti) {
     if (t.type == T_TITAN && b >= 3 && t.cd2 <= 0 && G.active) {
         St h = s; h.dt = DT_ZAP; h.dmg = (b >= 5 ? 2500.f : b >= 4 ? 400.f : 30.f) + s.plus; h.stun = b >= 4 ? 1.0f : 0.8f; h.blast = s.range; h.pierce = 400; h.sight = true; bool any = false;
         nearB(t.x, t.y, s.range, [&](int) { any = true; return false; });
-        if (any) { t.cd2 = (b >= 5 ? 1.5f : 2.5f) * s.quick; if (b >= 4) nearB(t.x, t.y, s.range, [&](int i) { int ty = G.b[i].type; if (isBlimp(ty)) G.b[i].s = tmax(1.f, G.b[i].s - (isBoss(ty) ? 10.f : 45 * tmin(1.f, 26 / BD[ty].r))); return true; }); blastAt(t.x, t.y, h, ti, true); addFx(FX_RING, t.x, t.y, rgb(0xE8D8A0), 0.4f, s.range); G.shake = tmax(G.shake, 0.35f); snd(SFX_STOMP, t.x); }
+        if (any) { t.cd2 = (b >= 5 ? 1.5f : 2.5f) * s.quick; if (b >= 4) nearB(t.x, t.y, s.range, [&](int i) { int ty = G.b[i].type; if (isBlimp(ty)) haul(G.b[i], 0, 90 * tmin(1.f, 26 / BD[ty].r), 36); return true; }); blastAt(t.x, t.y, h, ti, true); addFx(FX_RING, t.x, t.y, rgb(0xE8D8A0), 0.4f, s.range); G.shake = tmax(G.shake, 0.35f); snd(SFX_STOMP, t.x); }
     }
     if (t.type == T_MILL) {
         if (!G.active || t.cd > 0) return;
@@ -728,7 +733,7 @@ static void fire(int ti) {
             while (g >= 0 && jumps-- > 0) {
                 float nx = G.b[g].x, ny = G.b[g].y; seen.push_back(G.b[g].id);
                 if (!g_headless) { addFx(FX_BOLT, x, y, rgb(0xBDE8FF), 0.13f, 0, nx, ny); }
-                if (b >= 4 && !isBlimp(G.b[g].type) && G.rng.f() < 0.35f) G.b[g].s = tmax(1.f, G.b[g].s - 160);
+                if (b >= 4 && !isBlimp(G.b[g].type) && G.rng.f() < 0.35f) haul(G.b[g], 160, 0, 0);
                 hitB(g, f, ti); x = nx; y = ny; int nb = -1; float bd = 100 * 100;
                 nearB(x, y, 90, [&](int i) { if (!s.sight && isCamo(G.b[i])) return true; for (uint32_t q : seen) if (q == G.b[i].id) return true; float d = len2(G.b[i].x - x, G.b[i].y - y); if (d < bd) { bd = d; nb = i; } return true; });
                 g = nb;
@@ -938,15 +943,19 @@ static void startGame(int map, int diff, int mission = -1) {
 static int finalRound() { return G.mission >= 0 ? MI[G.mission].rounds : DD[G.diff].rounds; }
 static bool startRound() {
     if (G.active || G.over || (G.mission >= 0 && G.round >= finalRound())) return false;
-    G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.active = true; G.bannerT = 4; snd(SFX_START); return true;
+    G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.active = true; G.ran = false; G.bannerT = 4; memset(G.took, 0, sizeof G.took); snd(SFX_START); return true;
 }
 static int levelNeed(int lv) { static const int n[] = {0, 2, 5, 9, 13, 18, 23, 29, 35, 41}; return lv < 10 ? n[lv] : 9999; }  // rounds of company needed
 // The Offering: who the dark comes for next. The cheapest on the map, the oldest of those if there are several, never the captain.
 static int tollVictim() { int v = -1; for (int i = 0; i < (int)G.tw.size(); i++) if (G.tw[i].alive && G.tw[i].type != T_HERO && (v < 0 || G.tw[i].spent < G.tw[v].spent)) v = i; return v; }
 static void removeTower(int ti) { G.tw[ti].alive = false; for (auto& p : G.pr) if (p.src == ti) p.dead = true; for (auto& b : G.b) if (b.dotSrc == ti) b.dotSrc = -1; for (auto& u : G.bursts) if (u.src == ti) u.src = -1; }
+// The best market sells at full price. Each further one finds fewer buyers left: a quarter less every time, down to a quarter.
+static float marketPart(const Tower& t) {
+    if (t.type != T_FRUIT) return 1; int before = 0; for (auto& u : G.tw) if (u.alive && u.type == T_FRUIT && &u != &t && (u.s.income > t.s.income || (u.s.income == t.s.income && &u < &t))) before++; return 1 - 0.25f * tmin(before, 3);
+}
 static void payRound() {
     double inc = (130 + G.round * 2) * (vow(V_POOR) ? 0.5 : 1) + relic(R_PLATE); const double tax = vow(V_TAX) ? floor(tmax(0., G.cash) * 0.1) : 0; float intr = 0, cap = 0; int heal = 0; double side = 0;
-    for (auto& t : G.tw) if (t.alive) { side += t.s.income; intr = tmax(intr, t.s.interest); cap = tmax(cap, t.s.cap); heal += t.s.lives; }
+    for (auto& t : G.tw) if (t.alive) { side += t.s.income * marketPart(t); intr =tmax(intr, t.s.interest); cap = tmax(cap, t.s.cap); heal += t.s.lives; }
     side += tmin((double)cap, G.cash * intr); inc += side; G.cash -= tax; earn(inc); G.lastIncome = payOf(inc) - tax; grantXp();
     if (heal && DD[G.diff].heal) G.lives = tmin(G.livesMax, G.lives + heal);
     for (auto& t : G.tw) if (t.alive && t.type == T_HERO) { t.xp += 1 + relic(R_STORIES) * 0.01f; while (t.lv < 10 && t.xp >= levelNeed(t.lv)) { t.lv++; refreshStats(); snd(SFX_LEVEL, t.x); addText(t.x, t.y - 26, fmt("Level %d", t.lv).c_str(), rgb(0xFFE060)); } }
@@ -973,6 +982,18 @@ static void endRound() {
     G.active = false; payRound(); takeToll();
     G.pr.erase(std::remove_if(G.pr.begin(), G.pr.end(), [](const Proj& p) { return p.dead || (p.kind != PK_SPIKES && p.kind != PK_GATE); }), G.pr.end()); for (auto& p : G.pr) if (p.kind == PK_GATE) p.oy = p.life0;  // mended for the next one
     if (G.round == finalRound() && !G.won) { G.won = true; snd(SFX_WIN); } else snd(SFX_ROUND);
+}
+// The next round begins while this one still walks: for the brave, and for whoever is tired of waiting for one slow beast.
+static void rollOn() { payRound(); takeToll(); G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.bannerT = 4; memset(G.took, 0, sizeof G.took); snd(SFX_START); }
+static bool canCall() { return G.active && !G.over && G.mission < 0 && G.round != finalRound() && !noPause() && !G.q.empty() && G.qi >= G.q.size() && !G.b.empty(); }
+static int callPay() { int n = 0; for (auto& b : G.b) if (!b.dead) n += layersLeft(b.type, tmin(b.hp, 100.f)); return tmin(n, 30 + 2 * G.round) / 5 * 5; }  // $1 for every layer still out there, up to a point
+static bool callEarly() { if (!canCall()) return false; const int v = callPay(); if (v > 0) { earn(v); addText(MD[G.map].baseX, MD[G.map].baseY - 50, fmt("+$%d", v).c_str(), rgb(0xFFE060)); } G.ran = true; rollOn(); return true; }
+// What is coming that nothing on the map could deal with. 1: nothing sees through shrouds. 2: nothing pops iron. 0: all is well, as far as anyone can tell.
+static int blindSpot(const std::vector<Spawn>& q) {
+    int bad = 0; for (size_t i = 0; i < q.size(); i++) {
+        if (i && q[i].type == q[i - 1].type && q[i].mods == q[i - 1].mods) continue; const bool hid = (q[i].mods & MOD_CAMO) || q[i].type == B_PHANTOM, iron = q[i].type == B_METAL || (q[i].mods & MOD_ARMOR); if (!hid && !iron) continue; bool sees = false, pops = false;
+        for (auto& t : G.tw) if (t.alive && t.type != T_DRUMS && t.type != T_FRUIT) { const int a = t.up[0], b = t.up[1]; const St& s = t.s; sees |= s.sight || t.type == T_MILL || t.type == T_BELL || (t.type == T_TITAN && b >= 3); pops |= s.any || ((s.dmg > 0 || s.dot > 0) && !(BD[B_METAL].immune >> s.dt & 1)) || t.type == T_BELL || t.type == T_MAW || (t.type == T_MAGE && a >= 1) || (t.type == T_BOAT && a >= 3) || (t.type == T_PLANE && b >= 1) || (t.type == T_TITAN && b >= 3); }
+        if (hid && !sees) return 1; if (iron && !pops) bad = 2; } return bad;
 }
 static int placeTower(int type, float x, float y) {
     if (type == T_HERO) for (auto& t : G.tw) if (t.alive && t.type == T_HERO) return -1;
@@ -1038,7 +1059,7 @@ static bool otherSecond(Tower* t) {
     switch (G.hero) {
     case H_CINDER: { St f = t->s; f.dt = DT_ZAP; f.blast = 0; f.burn = 0; f.r = 32; f.dmg = L >= 10 ? 12.f : L >= 8 ? 2.f : 1.f; for (int k = 0; k < G.nPath; k++) for (float d = G.path[k].len - 80; d > G.path[k].len * 0.62f; d -= 62) { if (inTun(MD[G.map], d, G.path[k].len)) continue; float x, y; pathAt(k, d, x, y); shoot(PK_WALL, src, f, x, y, 0, 0, 8).sight = true; } snd(SFX_ASH, hx, 0.7f); } break;
     case H_TALLOW: G.massT = 6; addFx(FX_RING, hx, hy, rgb(0xFFE8A0), 0.9f, t->s.range); snd(SFX_VIGIL, hx, 1.33f); break;
-    case H_PENNY: { double v = (L >= 10 ? 25. : 12.) * G.round; earn(v); addText(hx, hy - 26, fmt("+$%d", (int)payOf(v)).c_str(), rgb(0xFFE060)); snd(SFX_DEBT, hx, 1.25f); } break;
+    case H_PENNY: { if (G.debtRound == G.round) return false; G.debtRound = G.round; double v = (L >= 10 ? 25. : 12.) * G.round; earn(v); addText(hx, hy - 26, fmt("+$%d", (int)payOf(v)).c_str(), rgb(0xFFE060)); snd(SFX_DEBT, hx, 1.25f); } break;
     case H_AXE: G.markT = 8; for (auto& b : G.b) if (!b.dead && !b.hidden && isBlimp(b.type)) addFx(FX_RING, b.x, b.y, rgb(0xC01818), 0.6f, 100); snd(SFX_DROP, hx, 0.7f); break;
     case H_NANA: for (auto& b : G.b) if (!b.dead && b.s > 0) b.drag = tmax(b.drag, (isBoss(b.type) ? 40.f : isBlimp(b.type) ? 140.f : 420.f) * (L >= 10 ? 1.7f : 1)); addFx(FX_RING, hx, hy, rgb(0xB0A0E0), 1.2f, 900); snd(SFX_CLOCK, hx, 0.7f); break;
     }
@@ -1066,7 +1087,7 @@ static void step() {
         G.rt += DT; while (G.qi < G.q.size() && G.q[G.qi].t <= G.rt) { auto& q = G.q[G.qi++]; for (int twin = 0; twin < (misFlag(MF_TWICE) ? 2 : 1); twin++) { int p = G.nPath > 1 ? (G.spawnAlt++ & 1) : 0; G.b.push_back(mkBalloon(q.type, extraMod(q.type, q.mods), p, 0.5f)); if (twin) { Balloon& c = G.b.back(); c.s = 0.5f - (isBoss(q.type) ? 200.f : isBlimp(q.type) ? 90.f : 9.f); } } announce(q.type); }
     }
     if (G.active && noPause() && G.qi >= G.q.size() && !G.q.empty() && G.rt > G.q.back().t + 3) {  // no bell: paid on the run, and on it goes
-        payRound(); takeToll(); G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.bannerT = 4; snd(SFX_START);
+        rollOn();
     }
     // balloons drift on
     const MapDef& m = MD[G.map]; linkChains(); lanternLight(); collectGates();
@@ -1095,7 +1116,7 @@ static void step() {
         if ((b.mods & MOD_REGROW) && canGrow(b)) { b.regT += DT; if (b.regT > 2.2f) { b.regT = 0; b.type = LADDER[rung(b.type) + 1]; b.grown++; } }
         if (isBoss(b.type)) { bossStep(i); if (G.b[i].dead) continue; } else if (b.type > B_CLAY) specialStep(i);
         if (G.b[i].s >= L - 2) {
-            Balloon& c = G.b[i]; c.dead = true; int e = leakCost(c.type, tmin(c.hp, hpOf(c.type, c.mods & ~MOD_BLOAT))); G.lives -= e; G.lastLeak = e; G.leakT = 0.6f; G.shake = tmax(G.shake, 0.3f); snd(SFX_LEAK, c.x); addText(m.baseX, m.baseY - 50, fmt("-%d", tmin(e, G.livesMax)).c_str(), rgb(0xFF7080));
+            Balloon& c = G.b[i]; c.dead = true; int e = leakCost(c.type, tmin(c.hp, hpOf(c.type, c.mods & ~MOD_BLOAT))); G.lives -= e; G.took[c.type] += e; G.lastLeak = e; G.leakT = 0.6f; G.shake = tmax(G.shake, 0.3f); snd(SFX_LEAK, c.x); addText(m.baseX, m.baseY - 50, fmt("-%d", tmin(e, G.livesMax)).c_str(), rgb(0xFF7080));
             if (G.lives <= 0) { G.lives = 0; G.over = true; G.active = false; snd(SFX_LOSE); return; }
             if (misFlag(MF_LOOP)) { c.dead = false; c.s = 0.5f; c.gateCd = 0; c.gateS = 0; c.hidden = false; pathAt(c.path, c.s, c.x, c.y); }  // and in it walks again
         }

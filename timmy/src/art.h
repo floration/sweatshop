@@ -37,12 +37,13 @@ static void flame(float x, float y, float s, float time, float rot = 0) {  // th
 #include "foes.h"
 #include "stage.h"
 #include "maps.h"
+#include "dress.h"
 #include "shots.h"
 
 // ---------------------------------------------------------------- the whole scene
 static void drawWorld(float time, int sel, bool ranges) {
     float sx = G.shake > 0 ? sinf(time * 71) * G.shake * 5 : 0, sy = G.shake > 0 ? cosf(time * 57) * G.shake * 5 : 0; Push sh(at(sx, sy));
-    drawMapGround(time); const MapDef& m = MD[G.map]; drawCamp(m.baseX, m.baseY, (float)G.lives / G.livesMax, time, G.leakT);
+    drawMapGround(time); if (!g_thumb) drawDress(time); const MapDef& m = MD[G.map]; drawCamp(m.baseX, m.baseY, (float)G.lives / G.livesMax, time, G.leakT);
     if (ranges && sel >= 0) { Tower& t = G.tw[sel]; if (t.s.range < 1000 && t.type != T_FRUIT) { ell(t.x, t.y, t.s.range, t.s.range, K(0xFFFFFF, 0.16f), K(0xFFFFFF, 0.16f)); ring(t.x, t.y, t.s.range, 2, K(0xFFFFFF, 0.7f)); } }
     if (G.hero == H_TALLOW) if (Tower* h = hero()) { float R1 = h->s.range + sinf(time * 5) * 1.5f, m = G.massT > 0 ? 2.6f : 1; ell(h->x, h->y, R1, R1, rgb(0xE8B050, 0.10f * m), rgb(0xE8A040, 0.05f * m)); ring(h->x, h->y, R1, 1.6f, rgb(0xF0C870, 0.35f * tmin(m, 2.f))); }  // who stands in the light is a rule, so the light has an edge
     for (auto& p : G.pr) if (p.kind == PK_SPIKES || p.kind == PK_WALL || (p.kind == PK_GATE && p.pierce)) drawProj(p, time);
@@ -85,6 +86,7 @@ static void drawWorld(float time, int sel, bool ranges) {
     if (G.map == 3 && !g_thumb) for (int i = 0; i < 40; i++) { float t = fmodf(time * (0.05f + i % 3 * 0.015f) + i * 0.0731f, 1.f); ell(fmodf(i * 173.3f + sinf(time * 0.5f + i) * 14 + 1000, 1000), t * 720, 1.6f + i % 3 * 0.5f, 1.6f + i % 3 * 0.5f, K(0xFFFFFF, 0.8f), K(0xFFFFFF, 0.8f)); }
     if (G.map == 7) for (int i = 0; i < 7; i++) { float x = fmodf(i * 211.f + time * (5 + i % 3 * 2), 1400) - 200; put(S_ELL, M_SMOKE, x, 90 + (i * 173 % 560), 190, 62, rgb(0x5C6C60, 0.20f), 0).seed = i * 0.61f; }  // mist, thin enough to see through
     if (G.map == 16) for (int i = 0; i < 6; i++) { float x = fmodf(i * 241.f + time * (6 + i % 3 * 2), 1400) - 200; put(S_ELL, M_SMOKE, x, 80 + (i * 197 % 580), 180, 54, rgb(0x6C6078, 0.18f), 0).seed = i * 0.4f; }
+    drawAir(time);
     if (!g_thumb) box(500, 360, 500, 360, 0, rgb(0x08050A, G.map == 10 || G.map == M_PIT ? 0.52f : 0.30f), 0, M_VIGN);  /* light enough that nothing hides where the path comes in */
     if (G.rallyT > 0) box(500, 360, 498, 358, 0, K(0xFFD040, 0.07f), K(0xFF8020, 0.07f));
     if (G.robT > 0) box(500, 360, 498, 358, 0, K(0xFFE060, 0.08f), K(0xC89020, 0.08f));

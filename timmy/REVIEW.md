@@ -417,16 +417,38 @@ Eight missions that unlock nothing. 200 made-up plans each, with nothing unlocke
 - **Open question:** these numbers are from bots. With third paths, fifths and horrors unlocked a good player has far more to
   work with than a made-up plan, and one bot with everything wins The Worst Night without losing a life.
 
+## Trying to break the game
+
+This time the goal was to cheat. `src/attack.h` keeps every attempt as a test. Balance numbers in older sections are from before this.
+
+| Attack | Before | Fix | After |
+|---|---|---|---|
+| Dread Gorillas with World Breaker drag a Leviathan back over and over | three hold it forever; ten hold a boss forever | all dragging shares one timer per balloon | ten hold a Leviathan 151 s, a boss 46 s (41 s with none) |
+| Warlock storms blow Grave Clay back | ten hold it forever | the same timer | 14 s |
+| Build nothing but Black Markets for 45 rounds | 99 markets: $483,830 | later markets pay 75%, 50%, 25% | $53,585 at best; one market $23,760 |
+| Old Penny collects Old Debts again and again | 20 times in one round, $30,000 | once a round | $1,500 |
+| Ferrymen alone on Normal | round 44 of 45 on two of three maps | $450 instead of $400, and dearer guns | round 23 on all three |
+
+| What was dull or unfair | Fix |
+|---|---|
+| You learned about shrouds or iron by losing to them | a sign shows the next round and warns if you have no answer. Checked against 630 towers: never wrong |
+| Good players waited for the last balloon to crawl home | the next round can be sent early for a little money. The first version paid 17% more for no risk, so the pay was halved. A bot that always does it wins 12 of 15 games, the same as one that waits |
+| One mistake in round 58 threw away the whole game | one way back per game, remembered in the saved game |
+| The loss screen didn't say what got through | it does now |
+| The maps were bare between the road and the edges | 144 props, bushes, roadside stones, things in the air |
+
+**What it cost:** in the main table Hard wins fell from 7 to 5, Damned from 6 to 4, and Oblivion from 1 to 0. With everything
+unlocked, boats and planes still win Oblivion on three maps, so it can be done.
+
 ## Still open
 
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
-- **Gunboats are strong** where there is water: with planes they have six of the seven Hard wins and every win above that, and see the
-  Ferryman above. A build that survives Hard there goes on to win Damned untouched, so rounds 61 to 90 may be too kind to it.
-- **Late money snowballs.** The one bot that wins Oblivion lives off a Black Market and its legend, and earns about
-  $1.6 million. Without a market the same build dies at round 105.
+- **Boats with planes are still the best build** where there is water: four of the five Hard wins and every win above that. A Ferryman
+  alone is no longer enough, but the pair may still be too good.
+- **"Next now" and the way back** were only tried by bots. Whether the pay feels worth the risk is for people to say.
 - **On Widow's Fork, Drowned Lagoon and Hellmouth** no bot gets past Hard's first 45 rounds, so nothing shows yet that the three
   hardest settings can be won there.
-- **Round 30 is a wall.** Many lost games end at The Phantom. Bring camo sight.
+- **Round 30 is a wall.** Many lost games end at The Phantom. Bring true sight; the sign now warns about it.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.
 

@@ -78,12 +78,13 @@ static void botBuy(const Bot& B, BotRun& r) {
         if (p < 0 || !upAllowed(t, p)) { goalDone(r); continue; } if (!buyUp(r.cur, p)) return;
     }
 }
+static bool g_botCalls = false; static double g_called = 0;  // calls every round the moment it can, and what that paid
 // plays until the lives are gone or the target round is done; returns the last round finished
 static int botPlay(const Bot& B, int map, int diff, int upTo, std::string* trail = 0, int mission = -1) {
     startGame(map, diff, mission); BotRun r; int lastLives = G.lives; double gameTime = 0; const float most = misFlag(MF_RUSH) || vow(V_RUSH) ? 1500.f : 400.f;
     while (!G.over && G.round < upTo) {
         botBuy(B, r); startRound(); float t = 0;
-        while (G.active && t < most) { step(); t += DT; if ((int)(t * 60) % 60 == 0) { botBuy(B, r); if (G.b.size() > 60 && G.hero != H_AXE) useCry(); bool big = false, late = false; for (auto& b : G.b) { big |= isBlimp(b.type); late |= b.s > G.path[b.path].len * 0.7f; } if (big) { useRally(); useCry(); } if (G.hero == H_PENNY && G.b.size() > 8) { useCry(); useRally(); } if (late && (G.hero == H_CINDER || G.hero == H_NANA)) { useRally(); useCry(); } if (G.hero == H_TALLOW && G.b.size() > 60) useRally(); } }
+        while (G.active && t < most) { step(); t += DT; if (g_botCalls && canCall()) { g_called += callPay(); callEarly(); gameTime += t; t = 0; } if ((int)(t * 60) % 60 == 0) { botBuy(B, r); if (G.b.size() > 60 && G.hero != H_AXE) useCry(); bool big = false, late = false; for (auto& b : G.b) { big |= isBlimp(b.type); late |= b.s > G.path[b.path].len * 0.7f; } if (big) { useRally(); useCry(); } if (G.hero == H_PENNY && G.b.size() > 8) { useCry(); useRally(); } if (late && (G.hero == H_CINDER || G.hero == H_NANA)) { useRally(); useCry(); } if (G.hero == H_TALLOW && G.b.size() > 60) useRally(); } }
         gameTime += t; if (t >= most) { if (trail) *trail += fmt(" STUCK r%d (%d balloons)", G.round, (int)G.b.size()); break; }
         if (G.lives != lastLives) { if (trail && G.lives < lastLives) *trail += fmt(" r%d:-%d", G.round, lastLives - G.lives); lastLives = G.lives; }
     }
@@ -485,6 +486,7 @@ static void testTheme(int th) {
     if (th) { g_scr = SC_MAPS; frame(); snap(fmt("theme%d_maps", th).c_str()); }
 }
 
+#include "attack.h"
 static void runTests(const char* what) {
     // people use this PC while it tests: idle priority and at most half the threads, ten at most. Child processes inherit both.
     { SYSTEM_INFO si; GetSystemInfo(&si); int n = tclamp((int)si.dwNumberOfProcessors / 2, 1, 10); SetProcessAffinityMask(GetCurrentProcess(), ((DWORD_PTR)1 << n) - 1); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
@@ -494,5 +496,5 @@ static void runTests(const char* what) {
         if (!hs.empty()) WaitForMultipleObjects((DWORD)hs.size(), hs.data(), TRUE, 300000); return;
     }
     CreateDirectoryA("test_results", 0); g_log = fopen(fmt("test_results\\log_%s.txt", what).c_str(), "w"); g_dir = "";
-    double t0 = nowSec(); if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(atoi(p + 5), 0, 10)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
+    double t0 = nowSec(); if (strstr(what, "attack")) testAttack(); if (strstr(what, "shotsA")) { fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; maxAll(); testAttackShots(); } else if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(atoi(p + 5), 0, 10)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
 }
