@@ -3,6 +3,7 @@
 #include "app.h"
 #include "font.h"
 #include "reference.h"
+#include "smooth.h"
 
 struct Rect { float x, y, w, h; bool has(v2 p) const { return p.x >= x && p.y >= y && p.x < x + w && p.y < y + h; } };
 static u32 rgba(int r, int g, int b, int a = 255) { return (u32)r | (u32)g << 8 | (u32)b << 16 | (u32)a << 24; }
@@ -99,7 +100,8 @@ struct UI {
         // the knife and the comb have no bristles to set, which leaves room for how they are held
         y = tmax(drawer == 0 ? y : 0.0f, ty + 9 * 24.5f * s + 14 * s); char b[64]; const bool tight = Hairs::has(a.tool); const float sh = (tight ? 28.9f : 30.2f) * s, ch = (tight ? 20 : 22) * s; const PaintType& T = TYPE[a.type]; snprintf(b, 64, a.size[a.tool] < 2.95f && a.size[a.tool] != floorf(a.size[a.tool]) ? "%.1f mm" : "%.0f mm", a.size[a.tool]); slider({ x, y, w, sh - 4 * s }, "Size", b, a.size[a.tool], App::mmMin(), App::mmMax(), 1.7f, "Real width in millimeters. [ and ] keys."); y += sh;
         { const float was = a.turn[a.tool] * 57.29578f; float v = was; snprintf(b, 64, "%d deg", (int)floorf(v + .5f)); if (slider({ x, y, w, sh - 4 * s }, "Angle", b, v, -180, 180, 1, a.follow && TOOL[a.tool].aspect < 1 ? "Turns the tool. 0 is square to the stroke, 90 paints with the edge. Alt + wheel, or , and . keys." : "Turns the tool, clockwise. Alt + wheel, or the , and . keys.")) { const float q = floorf(v / 45 + .5f) * 45; if (fabsf(q - v) < 5) v = q; a.turnBy((v - was) / 57.29578f); } y += sh; }
-        snprintf(b, 64, "%.0f%%", a.press * 100); slider({ x, y, w, sh - 4 * s }, "Pressure", b, a.press, .03f, 1, 1, "How hard the mouse presses. A pen uses its own pressure."); y += sh; bool re = false;
+        snprintf(b, 64, "%.0f%%", a.press * 100); slider({ x, y, hw, sh - 4 * s }, "Pressure", b, a.press, .03f, 1, 1, "How hard the mouse presses. A pen uses its own pressure.");
+        if (smooth.amount < .015f) snprintf(b, 64, "off"); else snprintf(b, 64, "%.0f%%", smooth.amount * 100); if (slider({ x + hw + 6 * s, y, hw, sh - 4 * s }, "Smooth", b, smooth.amount, 0, 1, 1, "Drags the brush behind your hand and calms its movement. It catches up when you stop or let go.") && smooth.amount < .015f) smooth.amount = 0; y += sh; bool re = false;
         snprintf(b, 64, "%.0f%%", a.load * 100); re |= slider({ x, y, w, sh - 4 * s }, a.tool == T_CAN ? "Paint from the can" : "Paint on brush", b, a.load, .05f, 1.6f, 1, "A loaded brush lays thick paint, a starved one skips over the weave."); y += sh;
         { const bool can = App::heaps(a.tool); const float f = can ? a.firm() : 1; if (a.body < .015f) snprintf(b, 64, "flat"); else snprintf(b, 64, !can ? "not this tool" : f < .35f ? "too runny" : "%.0f%%", a.body * 100); re |= slider({ x, y, w, sh - 4 * s }, "Impasto", b, a.body, 0, 1, 1, "Heaps the paint on: strokes stack, squeeze out ridges and leave a torn lip where the tool lifts. Needs stiff paint, so little thinner."); y += sh; }
         snprintf(b, 64, "%.0f%%", a.thin * 100); re |= slider({ x, y, w, sh - 4 * s }, T.thinner, b, a.thin, 0, .97f, .6f, "Share of thinner by volume. Thin paint runs, levels, and shows what is under it."); y += sh;
@@ -186,7 +188,20 @@ struct UI {
         if (!a.ruler || modal()) return; v2 p = toScreen(a.rulA), q = toScreen(a.rulB), d = q - p; float l = len(d); if (l < 4) return; d = d * (1 / l); v2 n = { -d.y, d.x }; if (n.y < 0) n = n * -1.0f; const float w = 95 * zoom; solid(p, q, q + n * w, p + n * w, rgba(210, 216, 205, 90)); line(p, q, 1.6f * s, rgba(40, 40, 36, 220)); line(p + n * w, q + n * w, 1, rgba(40, 40, 36, 110));
         const float mm = 5 * zoom; const int step = mm > 4 * s ? 1 : mm > 1 * s ? 5 : 10; for (int i = 0; i * mm < l && i < 2000; i += step) line(p + d * (i * mm), p + d * (i * mm) + n * ((i % 10 == 0 ? 12 : i % 5 == 0 ? 8 : 5) * s), 1, rgba(40, 40, 36, 200));
     }
+    // ---- a stroke by hand, with the brush dragged behind when smoothing is on. now: seconds. Tools that are pressed, laid or tapped in one
+    // spot go straight where the hand is. handMove and handWait tell whether the brush moved.
+    Smooth smooth; v2 sent = {}; float owed = 0;
+    bool smooths() const { return smooth.amount >= .015f && !oneShot(a.tool) && !a.taps(); }
+    void handDown(v2 c, float P, int r, double now) { a.strokeBegin(c, P, r); smooth.on = false; if (a.st.on && smooths()) { smooth.begin(c, P, now); sent = c; owed = 0; } }
+    // steps too short to count are added up, so that no time is lost and the speed of the brush stays right
+    bool drag(v2 c, float P, float dt) { owed += dt; if (len(c - sent) < .8f * App::nudge()) return false; a.strokeMove(c, P, clampv(owed, .001f, .1f)); sent = c; owed = 0; return true; }
+    bool handWait(double now) { bool any = false; if (a.st.on && smooth.on) smooth.go(now, [&](v2 c, float P, float dt) { any = drag(c, P, dt) || any; }); return any; }
+    bool handMove(v2 c, float P, double now, float dt) { if (!a.st.on) return false; if (!smooth.on) { a.strokeMove(c, P, dt); return true; } smooth.hand = c; smooth.press = P; return handWait(now); }
+    void handUp(float P, float idle) { if (!a.st.on) { smooth.on = false; return; } if (smooth.on) { smooth.finish([&](v2 c, float p, float dt) { drag(c, p, dt); }); P = smooth.P; } a.strokeEnd(P, idle); }
+    v2 fromCell(v2 c, int region) { const Rect r = palRect(); return region == 1 ? v2{ r.x + (c.x - PALX) * r.w / PALW, r.y + (c.y - PALY) * r.w / PALW } : toScreen(c); }
     void cursor() {
+        // the brush is drawn where it paints, on a thread that leads to the hand
+        const v2 hand = m; struct Back { v2 &m, was; ~Back() { m = was; } } back{ m, m }; if (a.st.on && smooth.on && !modal()) { m = fromCell(smooth.at, a.st.region); if (len(hand - m) > 3 * s) { line(m, hand, 3.0f * s, rgba(0, 0, 0, 60)); line(m, hand, 1.3f * s, C_PICK); box({ hand.x - 3.5f * s, hand.y - 3.5f * s, 7 * s, 7 * s }, C_PICK, 3.5f * s); } }
         if (act && !a.st.on) return; if (modal()) return; v2 c; if (oneShot(a.tool)) {
             const int g = a.st.on ? a.st.region : pick(m, c); if (g < 0) return; const float k = g ? palRect().w / PALW : zoom, R = a.radius() * k; v2 o = a.st.on && g == 0 ? toScreen(a.st.last) : m;
             if (a.tool == T_TAPE) { v2 d = m - o; float l = len(d); if (l < 3) { outline({ m + v2{ -R, -R * .2f }, m + v2{ R, -R * .2f }, m + v2{ R, R * .2f }, m + v2{ -R, R * .2f } }); return; } d = d * (1 / l); v2 n = v2{ -d.y, d.x } * R; outline({ o + n, m + n, m - n, o - n }); return; }

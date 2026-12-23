@@ -51,6 +51,9 @@ CONTROLS
   Alt + wheel, or , .    turn the tool, also in the middle of a stroke. The Angle slider does the same, and every tool keeps its own.
                          With "Flat tools turn with stroke" on, the angle counts from square to the stroke: 90 paints with the edge.
                          Off, the tool holds that angle, as for calligraphy. Stamps and stencils turn too.
+  Smooth slider          drags the brush behind your hand on a thread, which calms a shaky line. The more of it, the further the brush
+                         trails. It catches up when you stop, and goes the rest of the way when you let go. Off to begin with.
+                         Taps, stamps, tape and stencils always go right where you point.
   Alt + click            take a color from the canvas and see which tubes make it
   T                      lay the reference picture over the canvas, or take it off
   W                      show what is still wet
@@ -323,6 +326,7 @@ BUILDING
   src\test_video.h, test_impasto.h, test_holds.h, test_taps.h, test_under.h  their tests, those of thick paint, of the
                     knife holds, of tapping and of wet under wet (groups 38 to 42)
   shaders\wear.glsl the 26 kinds of wear                src\test_wear.h  their tests and those of pencil and charcoal (group 43)
+  src\smooth.h      the smoothing of the hand; src\test_smooth.h tests it (group 46)
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
