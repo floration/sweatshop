@@ -682,7 +682,7 @@ struct App {
         const Head h = { "GGCANV", 7, to.w, to.h, NALL, support, shapeId, type, 0, studio }; const int inUse[2] = { 15, 0 }; FILE* f = fopen(path, "wb"); if (!f) return false; fwrite(&h, sizeof h, 1, f); fwrite(inUse, 4, 2, f); fwrite(&to, sizeof to, 1, f);
         // a small picture for the gallery page
         Thumb t; t.h = 72; t.w = 72 * R.w / R.h; t.c.resize(t.w * t.h); for (int y = 0; y < t.h; y++) for (int x = 0; x < t.w; x++) { float sum[3] = {}; int m = 0; for (int j = R.h * y / t.h; j < R.h * (y + 1) / t.h; j += 3) for (int i = R.w * x / t.w; i < R.w * (x + 1) / t.w; i += 3, m++) for (int b = 0; b < 8; b++) { const float v = fin::back(4 + b, px[((size_t)j * R.w + i) * fin::NCH + 4 + b]); for (int k = 0; k < 3; k++) sum[k] += g_WD65[k][b] * v; } t.c[y * t.w + x] = packRGB({ sum[0] / m, sum[1] / m, sum[2] / m }); }
-        fwrite(&t.w, 4, 2, f); fwrite(t.c.data(), 4, t.c.size(), f); for (auto& q : z_) { const u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } const bool ok = !ferror(f); return fclose(f) == 0 && ok;
+        fwrite(&t.w, 4, 2, f); fwrite(t.c.data(), 4, t.c.size(), f); for (auto& q : z_) { const u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } if (rec.on) writeRec(f); const bool ok = !ferror(f); return fclose(f) == 0 && ok;
     }
     struct Thumb { int w = 0, h = 0; std::vector<u32> c; };
     static bool readThumb(FILE* f, Thumb& t) { if (fread(&t.w, 4, 2, f) != 2 || t.w < 1 || t.h < 1 || t.w > 256 || t.h > 256) { t = {}; return false; } t.c.resize((size_t)t.w * t.h); return fread(t.c.data(), 4, t.c.size(), f) == t.c.size(); }
@@ -698,6 +698,7 @@ struct App {
         FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 7 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
         int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver >= 6 ? !inUse() || !(h.ver == 7 ? readFinished(f, h, s) : readChunks(f, h, s)) : !readLayers(f, h, inUse, s)) return false; Rec was; Sheet start; Rec::Hush hush(rec);
         if (h.ver == 6) { u32 lights[2] = {}; Scene c; if (fread(lights, 4, 2, f) == 2 && lights[0] == 0x4e454353 && lights[1] == sizeof c && fread(&c, sizeof c, 1, f) == 1) { c.tidy(); scene = c; Rec r; Sheet q; if (readRec(f, h, r, q)) { was = std::move(r); start = std::move(q); } } }
+        if (h.ver == 7) { Rec r; Sheet q; if (readRec(f, h, r, q)) { was = std::move(r); start = std::move(q); } }
         const Lay L = s.L; u64 any = 0; for (auto& e : s.h) any |= e.mask;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
         const float sheet = L.B / L.z; float size_ = sheet / 64; for (float q : SHEETS) if (fabsf(size_ / q - 1) < .05f) size_ = q; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { vk.sheetS = size_; const int b = tmin(L.B, vk.blockFor(L.z)); setGrid(L.z * b / L.B, b, false); }

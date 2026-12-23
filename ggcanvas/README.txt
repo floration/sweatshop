@@ -98,7 +98,7 @@ CAPTURE
 
 VIDEO OF THE PAINTING BEING MADE
   Every painting started from now on remembers how it was made: each stroke in order, its tool, paint and settings. It is kept inside
-  the .ggcanvas file, so it goes on after saving and opening. Paintings from before, and those in the gallery, have no such record.
+  the .ggcanvas file, so it goes on after saving and opening. The six gallery paintings have it too. Paintings from before do not.
   On the capture screen choose Video, then
   720p, 1080p, 4K    the size            15 s to 3 min, or Real time    how long it may get. Waits are cut short in all of them.
   Brush              shows the tool at work
@@ -159,6 +159,7 @@ GALLERY
   (Pablo Picasso), Old Man with a Chain (Rembrandt), The Green Boat (Claude Monet)
   Open               loads the finished, dry painting, for you to look at closely or paint over. Needs the gallery folder next to the
                      exe. They are stored at 0.15 mm, without the hidden layers, so sanding will not find older coats under them.
+                     Every stroke is in the file, so Capture, Video can make a film of it.
   Watch it painted   paints it from a bare canvas, stroke by stroke. Takes a few minutes and works without the folder. Esc stops it,
                      and the canvas is yours as it stands.
 
@@ -275,7 +276,7 @@ BUILDING
   up as mouse input first (missed aims, arcs, changing speed, tremor, whole pixels, one pressure setting) and goes through the
   same calls as a real mouse. "evening coarse" does it at 0.2 mm, which is faster.
   "masters 1 2 3" paints those of the six gallery pictures into gallery\ (1 Ross, 2 Leonardo, 3 van Gogh, 4 Picasso, 5 Rembrandt,
-  6 Monet), three at a time; "masters 7" tests the gallery page and the live painting.
+  6 Monet), three at a time; "masters 7" tests the gallery page and the live painting. Add the word film for a video of each.
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, files                src\ui.h      interface
