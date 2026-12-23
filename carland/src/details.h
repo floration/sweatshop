@@ -1,11 +1,12 @@
-// details.h - the small stuff that makes the world look lived in: 25 kinds of detail. This file holds the models;
+// details.h - the small stuff that makes the world look lived in: 35 kinds of detail. This file holds the models;
 // buildChunk (world.h) decides where they go. Included by world.h, after the mesh builder and the props list.
 #pragma once
 
 enum Detail { DT_CROSS, DT_MANHOLE, DT_PATCH, DT_HYDRANT, DT_BIN, DT_MAIL, DT_METER, DT_BENCH, DT_BUS, DT_PHONE, DT_STOP, DT_CARS, DT_FENCE, DT_DRIVE, DT_POOL, DT_TANK, DT_ESCAPE, DT_AWNING,
-              DT_BOARD, DT_WIRES, DT_RAIL, DT_MILL, DT_FLOWERS, DT_LOGS, DT_BOAT, DT_COUNT };
+              DT_BOARD, DT_WIRES, DT_RAIL, DT_MILL, DT_FLOWERS, DT_LOGS, DT_BOAT, DT_DRAIN, DT_ARROW, DT_SPEED, DT_NAMES, DT_WORKS, DT_PLANTER, DT_NEWS, DT_BAGS, DT_GUARD, DT_BEND, DT_COUNT };
 static const char* DT_NAME[DT_COUNT] = { "crosswalks", "manholes", "road patches", "hydrants", "trash cans", "mailboxes", "parking meters", "benches", "bus shelters", "phone booths", "stop signs", "parked cars", "garden fences", "driveways",
-              "pools", "water tanks", "fire escapes", "awnings", "billboards", "power lines", "farm fences", "windpumps and scarecrows", "grass and flowers", "logs and stumps", "sailboats and buoys" };
+              "pools", "water tanks", "fire escapes", "awnings", "billboards", "power lines", "farm fences", "windpumps and scarecrows", "grass and flowers", "logs and stumps", "sailboats and buoys",
+              "storm drains", "turn arrows", "speed limit signs", "street name signs", "roadworks", "planters", "newspaper boxes", "trash bags", "guard rails", "bend signs" };
 static std::atomic<int> g_dtCount[DT_COUNT];                       // how many have been built, for the self test
 struct DetailSpot { int kind, cx, cz; float x, y, z, yaw; };       // yaw: which way it faces
 static thread_local std::vector<DetailSpot>* t_spots;              // set while the self test looks for things to photograph
@@ -25,7 +26,8 @@ static u16 blockGlyph(char c) {   // 3 x 5, a row at a time from the top
     case 'F': return 0b111100110100100; case 'G': return 0b011100101101011; case 'H': return 0b101101111101101; case 'I': return 0b111010010010111; case 'J': return 0b001001001101010; case 'K': return 0b101101110101101;
     case 'L': return 0b100100100100111; case 'M': return 0b101111111101101; case 'N': return 0b110101101101101; case 'O': return 0b111101101101111; case 'P': return 0b110101110100100;
     case 'R': return 0b110101110101101; case 'S': return 0b011100010001110; case 'T': return 0b111010010010010; case 'U': return 0b101101101101111; case 'V': return 0b101101101101010; case 'W': return 0b101101111111101;
-    case 'X': return 0b101101010101101; case 'Y': return 0b101101010010010; case '9': return 0b111101111001111; default: return 0;
+    case 'X': return 0b101101010101101; case 'Y': return 0b101101010010010; case 'Z': return 0b111001010100111; case '0': return 0b111101101101111; case '1': return 0b010110010010111; case '2': return 0b111001111100111; case '3': return 0b111001111001111;
+    case '4': return 0b101101111001001; case '5': return 0b111100111001111; case '6': return 0b111100111101111; case '7': return 0b111001001001001; case '8': return 0b111101111101111; case '9': return 0b111101111001111; default: return 0;
     }
 }
 // block letters on a wall facing -z, centred on cx, each dot px metres
@@ -58,6 +60,17 @@ static void propMesh(int kind, std::vector<Vtx>& out) {
     case PR_SCARE: { mb.box(0, 0, -0.4f, 1.9f, 0.05f, 0.05f, 0, wood, 16, wood, 16); mb.box(0, 0, 1.38f, 1.46f, 0.85f, 0.04f, 0, wood, 16, wood, 16, true); C3 sh = col3(0.55f, 0.16f, 0.12f), straw = col3(0.85f, 0.7f, 0.35f); mb.box(0, 0, 0.8f, 1.55f, 0.26f, 0.13f, 0, sh, 13, sh, 13, true);
         for (int k = -1; k <= 1; k += 2) { mb.box(0.48f * k, 0, 1.3f, 1.54f, 0.23f, 0.09f, 0, sh, 13, sh, 13, true); mb.box(0.8f * k, 0, 1.33f, 1.51f, 0.12f, 0.06f, 0, straw, 13, straw, 13, true); } mb.box(0, 0, 0.5f, 0.8f, 0.2f, 0.1f, 0, col3(0.18f, 0.24f, 0.4f), 13, dark, 13, true);
         mb.prism(V(0, 1.6f, 0), 0.34f, 0.16f, 0.18f, 8, straw, 13, true); mb.prism(V(0, 1.92f, 0), 0.03f, 0.36f, 0.36f, 10, dark, 13, true); mb.prism(V(0, 1.95f, 0), 0.24f, 0.19f, 0.13f, 8, dark, 13, true); break; }
+    case PR_SPEED: case PR_SPEED2: { mb.prism(V(0, -0.3f, 0), 2.95f, 0.035f, 0.035f, 5, steel, 12, true); mb.box(0, -0.05f, 1.75f, 2.6f, 0.33f, 0.012f, 0, col3(0.1f, 0.1f, 0.1f), 13, dark, 13, true); mb.box(0, -0.066f, 1.78f, 2.57f, 0.3f, 0.008f, 0, col3(0.8f, 0.79f, 0.75f), 13, wht, 13, true);
+        signText(mb, "SPEED", 0, 2.38f, -0.082f, 0.024f, dark, 13); signText(mb, "LIMIT", 0, 2.22f, -0.082f, 0.024f, dark, 13); signText(mb, kind == PR_SPEED ? "50" : "90", 0, 1.84f, -0.082f, 0.062f, dark, 13); break; }
+    case PR_CURVE: { C3 yel = col3(0.72f, 0.5f, 0.06f); mb.prism(V(0, -0.3f, 0), 2.8f, 0.035f, 0.035f, 5, steel, 12, true); vec3 o = V(0, 2.2f, -0.05f); auto dia = [&](float r, float z, C3 c) { vec3 q = o + V(0, 0, z); mb.quadN(q + V(-r, 0, 0), q + V(0, -r, 0), q + V(r, 0, 0), q + V(0, r, 0), V(0, 0, -1), c, 13); }; dia(0.52f, 0, dark); dia(0.48f, -0.01f, yel); mb.quadN(o + V(-0.52f, 0, 0.02f), o + V(0, -0.52f, 0.02f), o + V(0.52f, 0, 0.02f), o + V(0, 0.52f, 0.02f), V(0, 0, 1), steel, 12);
+        static const float X[5] = { 0.0f, 0.0f, 0.09f, -0.09f, 0.0f }, Y[5] = { -0.3f, -0.14f, -0.02f, 0.12f, 0.2f }; for (int k = 0; k < 4; k++) mb.quadN(o + V(X[k] - 0.035f, Y[k], -0.02f), o + V(X[k] + 0.035f, Y[k], -0.02f), o + V(X[k + 1] + 0.035f, Y[k + 1], -0.02f), o + V(X[k + 1] - 0.035f, Y[k + 1], -0.02f), V(0, 0, -1), dark, 13);   // a road that winds, with an arrow on the end
+        mb.tri(o + V(-0.1f, 0.18f, -0.02f), o + V(0.1f, 0.18f, -0.02f), o + V(0, 0.33f, -0.02f), V(0, 0, -1), dark, 13); break; }
+    case PR_CHEVL: case PR_CHEVR: { float f = kind == PR_CHEVR ? -1.0f : 1.0f; mb.prism(V(0, -0.4f, 0), 1.7f, 0.035f, 0.035f, 5, steel, 12, true); mb.box(0, -0.05f, 0.75f, 1.45f, 0.29f, 0.015f, 0, col3(0.72f, 0.5f, 0.06f), 13, dark, 13, true);   // read from in front, right is toward -x
+        for (int k = -1; k <= 1; k += 2) { float y0 = 1.1f, y1 = 1.1f + 0.29f * k; mb.quadN(V(f * 0.2f, y0, -0.075f), V(f * 0.02f, y0, -0.075f), V(-f * 0.17f, y1, -0.075f), V(f * 0.01f, y1, -0.075f), V(0, 0, -1), dark, 13); } break; }
+    case PR_NEWS: { static const vec3 NC[2] = { { 0.55f, 0.1f, 0.07f }, { 0.1f, 0.22f, 0.45f } }; for (int k = 0; k < 2; k++) { float x = k ? 0.27f : -0.27f; C3 c = colv(NC[k]); mb.box(x, 0, 0.0f, 0.4f, 0.05f, 0.05f, 0, dark, 13, dark, 13); mb.box(x, 0, 0.4f, 1.05f, 0.23f, 0.2f, 0, c, 10, c, 10, true); mb.box(x, -0.205f, 0.66f, 0.98f, 0.18f, 0.01f, 0, col3(0.2f, 0.24f, 0.25f), 11, dark, 13); mb.box(x, -0.21f, 0.68f, 0.86f, 0.13f, 0.012f, 0, col3(0.6f, 0.58f, 0.52f), 13, wht, 13); mb.box(x, -0.02f, 1.05f, 1.1f, 0.24f, 0.22f, 0, dark, 13, dark, 13); mb.box(x + 0.12f, -0.22f, 0.5f, 0.6f, 0.05f, 0.03f, 0, steel, 12, steel, 12, true); } break; }
+    case PR_BAGS: { u32 s = 77; C3 bag = col3(0.055f, 0.055f, 0.06f), card = col3(0.45f, 0.33f, 0.2f); mb.blob(V(-0.32f, 0.26f, 0.02f), 0.36f, 0.36f, 0.32f, bag, 10, s); mb.blob(V(0.28f, 0.24f, 0.08f), 0.34f, 0.32f, 0.34f, bag, 10, s); mb.blob(V(0.02f, 0.5f, 0.12f), 0.3f, 0.3f, 0.28f, bag, 10, s); mb.prism(V(-0.32f, 0.55f, 0.02f), 0.12f, 0.04f, 0.09f, 5, bag, 10, true); mb.prism(V(0.02f, 0.74f, 0.12f), 0.12f, 0.04f, 0.09f, 5, bag, 10, true); mb.box(0.15f, -0.38f, 0, 0.3f, 0.26f, 0.17f, 0.3f, card, 13, card, 13); break; }
+    case PR_BLOCK: { C3 org = col3(0.72f, 0.24f, 0.04f), pale = col3(0.75f, 0.74f, 0.7f); for (int k = -1; k <= 1; k += 2) for (int j = -1; j <= 1; j += 2) beam(mb, V(0.7f * k, 0, 0.3f * j), V(0.7f * k, 1.15f, 0.02f * j), 0.03f, 0.03f, 4, steel, 12); for (int r = 0; r < 2; r++) for (int k = 0; k < 8; k++) { float x0 = -0.88f + k * 0.22f, y = 0.55f + r * 0.35f, z = -0.17f + r * 0.1f; mb.box(x0 + 0.11f, z, y, y + 0.22f, 0.11f, 0.015f, 0, k & 1 ? pale : org, 13, k & 1 ? pale : org, 13, true); }
+        for (int k = -1; k <= 1; k += 2) mb.prism(V(0.7f * k, 1.15f, 0), 0.16f, 0.07f, 0.07f, 7, col3(1.0f, 0.55f, 0.1f), 18, true); break; }
     }
 }
 
@@ -94,6 +107,13 @@ static void parkedCar(MB& mb, vec3 o, vec3 R, vec3 U, vec3 B, u32& s) {
             float lx = 0.62f * f; mb.quadN(W(lx - 0.13f, 0.56f, 2.215f * e), W(lx + 0.13f, 0.56f, 2.215f * e), W(lx + 0.13f, 0.74f, 2.19f * e), W(lx - 0.13f, 0.74f, 2.19f * e), D(0, 0.1f, (float)e), e < 0 ? col3(0.9f, 0.88f, 0.78f) : col3(0.6f, 0.05f, 0.04f), 13); } }
     for (int e = -1; e <= 1; e += 2) mb.quadN(W(-0.88f, 0.38f, 2.24f * e), W(0.88f, 0.38f, 2.24f * e), W(0.88f, 0.5f, 2.24f * e), W(-0.88f, 0.5f, 2.24f * e), D(0, 0, (float)e), chrome, 12);
     mb.quadN(W(-0.84f, 0.3f, -2.1f), W(0.84f, 0.3f, -2.1f), W(0.84f, 0.3f, 2.1f), W(-0.84f, 0.3f, 2.1f), -U, dark, 13);
+    // the fiddly bits: door gaps, handles, mirrors, a grille, number plates, wipers
+    C3 plate = col3(0.7f, 0.68f, 0.62f), gapC = dimC(pc, 0.25f); auto rect = [&](float x0, float x1, float y0, float y1, float z, vec3 n, C3 c, u8 m) { mb.quadN(W(x0, y0, z), W(x1, y0, z), W(x1, y1, z), W(x0, y1, z), n, c, m); };
+    rect(-0.46f, 0.46f, 0.56f, 0.74f, -2.222f, D(0, 0.1f, -1), dark, 13); for (int k = 0; k < 3; k++) rect(-0.44f, 0.44f, 0.6f + k * 0.045f, 0.615f + k * 0.045f, -2.232f, D(0, 0, -1), chrome, 12);
+    for (int e = -1; e <= 1; e += 2) rect(-0.17f, 0.17f, 0.39f, 0.49f, 2.252f * e, D(0, 0, (float)e), plate, 13);
+    for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd, x = 0.872f * f; vec3 n = D(f, 0, 0); for (float z : { -0.72f, 0.45f }) mb.quadN(W(x, 0.36f, z), W(x, 0.36f, z + 0.025f), W(x, 0.92f, z + 0.025f), W(x, 0.92f, z), n, gapC, 13);
+        mb.quadN(W(x * 1.012f, 0.8f, 0.2f), W(x * 1.012f, 0.8f, 0.36f), W(x * 1.012f, 0.835f, 0.36f), W(x * 1.012f, 0.835f, 0.2f), n, chrome, 12); mb.quadN(W(0.8f * f, 1.0f, -0.56f), W(1.02f * f, 1.0f, -0.6f), W(1.02f * f, 1.12f, -0.6f), W(0.8f * f, 1.12f, -0.56f), D(0, 0, -1), pc, 10); mb.quadN(W(0.8f * f, 1.0f, -0.55f), W(1.02f * f, 1.0f, -0.58f), W(1.02f * f, 1.12f, -0.58f), W(0.8f * f, 1.12f, -0.55f), D(0, 0, 1), col3(0.4f, 0.45f, 0.48f), 12);
+        vec3 a = W(0.12f * f + 0.1f, 0.965f, -0.74f), b = W(0.12f * f + 0.42f, 1.17f, -0.46f), w = D(0, 0.8f, -1) * 0.02f; mb.quadN(a + w, a + w + R * 0.03f, b + w + R * 0.03f, b + w, D(0, 0.8f, -1), dark, 13); }
 }
 // striped canvas over a shop front. zf: the wall, which faces -z. y: the floor
 static void awning(MB& mb, float cx, float zf, float y, float hw, u32& s) {
@@ -134,6 +154,27 @@ static void phoneBooth(MB& mb, float x, float z, float y) {
     C3 red = col3(0.62f, 0.1f, 0.08f), gl = col3(0.3f, 0.38f, 0.38f); for (int k = 0; k < 4; k++) mb.box(x + ((k & 1) ? 0.42f : -0.42f), z + ((k & 2) ? 0.42f : -0.42f), y - 0.3f, y + 2.2f, 0.05f, 0.05f, 0, red, 10, red, 10);
     mb.box(x, z, y - 0.3f, y + 0.5f, 0.4f, 0.4f, 0, red, 10, red, 10); mb.box(x, z, y + 0.5f, y + 2.05f, 0.385f, 0.385f, 0, gl, 11, red, 10); for (int k = 0; k < 2; k++) mb.box(x, z, y + 0.95f + k * 0.5f, y + 1.0f + k * 0.5f, 0.41f, 0.41f, 0, red, 10, red, 10, true);
     mb.box(x, z, y + 2.05f, y + 2.35f, 0.46f, 0.46f, 0, col3(1.0f, 0.85f, 0.55f), 18, red, 10, true); mb.box(x, z, y + 2.35f, y + 2.48f, 0.52f, 0.52f, 0, red, 10, red, 10, true); signText(mb, "PHONE", x, y + 2.13f, z - 0.475f, 0.032f, col3(0.1f, 0.1f, 0.12f), 13);
+}
+// a street's name on a corner post, to be read from both sides: two blades, one for each street
+static void nameSign(MB& mb, float x, float z, float y, u32& s) {
+    static const char* NAMES[24] = { "OAK ST", "ELM ST", "MAIN ST", "MILL LN", "HILL RD", "PARK AVE", "LAKE RD", "PINE ST", "KING ST", "BAKER ST", "MAPLE DR", "FERRY RD", "UNION ST", "CEDAR LN", "RIVER RD", "FIRST AVE", "SOUTH ST", "HARBOR RD", "PLUM LN", "FOX RUN", "BIRCH LN", "STATION RD", "CHURCH ST", "WILLOW DR" };
+    C3 post = col3(0.4f, 0.41f, 0.42f), gr = col3(0.03f, 0.2f, 0.11f), wh = col3(0.72f, 0.71f, 0.68f); mb.prism(V(x, y - 0.4f, z), 3.35f, 0.04f, 0.035f, 6, post, 12, true); u32 a = rnd32(s) % 24, b = (a + 1 + rnd32(s) % 22) % 24;
+    const char* n = NAMES[a]; float px = 0.042f, w = (strlen(n) * 4 - 1) * px * 0.5f + 0.08f; mb.box(x, z, y + 2.68f, y + 2.98f, w, 0.014f, 0, gr, 13, gr, 13, true); signText(mb, n, x, y + 2.725f, z - 0.022f, px, wh, 13);
+    { MB t = mb; std::vector<Vtx> q; t.v = &q; t.unturn(); signText(t, n, 0, y + 2.725f, -0.022f, px, wh, 13); for (Vtx& v : q) mb.vert(V(x - v.x, v.y, z - v.z), V(0, 0, 1), wh, 13);   /* the same turned half round, for the back */
+      n = NAMES[b]; w = (strlen(n) * 4 - 1) * px * 0.5f + 0.08f; mb.box(x, z, y + 2.99f, y + 3.29f, 0.014f, w, 0, gr, 13, gr, 13, true); q.clear(); signText(t, n, 0, y + 3.035f, -0.022f, px, wh, 13); for (Vtx& v : q) { mb.vert(V(x + v.z, v.y, z - v.x), V(-1, 0, 0), wh, 13); } for (Vtx& v : q) mb.vert(V(x - v.z, v.y, z + v.x), V(1, 0, 0), wh, 13); }
+}
+// a concrete tub with a shrub in it
+static void planter(MB& mb, float x, float z, float y, u32& s) {
+    C3 con = jitterC(V(0.5f, 0.48f, 0.44f), s, 0.12f), soil = col3(0.14f, 0.1f, 0.07f), leaf = jitterC(V(0.12f, 0.28f, 0.12f), s, 0.3f); static const vec3 FC[4] = { { 0.6f, 0.12f, 0.1f }, { 0.6f, 0.42f, 0.08f }, { 0.5f, 0.2f, 0.42f }, { 0.6f, 0.58f, 0.54f } }; C3 fl = colv(FC[rnd32(s) % 4]);
+    mb.prism(V(x, y - 0.1f, z), 0.72f, 0.42f, 0.55f, 8, con, 5, false); mb.prism(V(x, y + 0.62f, z), 0.09f, 0.6f, 0.6f, 8, con, 5, true); mb.prism(V(x, y + 0.71f, z), 0.015f, 0.5f, 0.5f, 8, soil, 13, true); mb.blob(V(x, y + 0.98f, z), 0.44f, 0.4f, 0.44f, leaf, 15, s);
+    for (int k = 0; k < 9; k++) { float a = k * 2.4f, r = 0.24f + 0.2f * rnd01(s); vec3 p = V(x + cosf(a) * r, y + 0.86f + 0.3f * rnd01(s), z + sinf(a) * r); mb.box(p.x, p.z, p.y, p.y + 0.09f, 0.05f, 0.05f, a, fl, 13, fl, 13); }
+}
+// a length of steel guard rail from a to b (on the road's edge line). out: away from the road
+static void guardRail(MB& mb, vec3 a, vec3 b, vec3 out, bool post) {
+    C3 st = col3(0.52f, 0.53f, 0.54f), dk = col3(0.36f, 0.37f, 0.38f), wood = col3(0.3f, 0.24f, 0.18f); static const float Y[6] = { 0.42f, 0.48f, 0.56f, 0.64f, 0.72f, 0.78f }, D[6] = { 0.0f, -0.07f, 0.0f, 0.0f, -0.07f, 0.0f };   /* the W shape */
+    for (int k = 0; k < 5; k++) { if (k == 2) { mb.quadN(a + V(0, Y[2], 0), b + V(0, Y[2], 0), b + V(0, Y[3], 0), a + V(0, Y[3], 0), -out, dk, 12); continue; } float n = D[k + 1] - D[k]; mb.quadN(a + V(0, Y[k], 0) + out * D[k], b + V(0, Y[k], 0) + out * D[k], b + V(0, Y[k + 1], 0) + out * D[k + 1], a + V(0, Y[k + 1], 0) + out * D[k + 1], norm(out * -1.0f + V(0, n > 0 ? 0.8f : -0.8f, 0)), st, 12); }
+    mb.quadN(a + V(0, 0.42f, 0) + out * 0.012f, b + V(0, 0.42f, 0) + out * 0.012f, b + V(0, 0.78f, 0) + out * 0.012f, a + V(0, 0.78f, 0) + out * 0.012f, out, dk, 12);
+    if (post) mb.box(a.x + out.x * 0.12f, a.z + out.z * 0.12f, a.y - 1.0f, a.y + 0.76f, 0.09f, 0.09f, atan2f(out.z, out.x), wood, 16, wood, 16);
 }
 // a windpump's tower; its wheel is a mover
 static void windpump(MB& mb, vec3 p, float h, float yaw) {

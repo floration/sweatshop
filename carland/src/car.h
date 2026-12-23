@@ -44,6 +44,7 @@ static const vec3 PAINTS[] = { {0.85f,0.82f,0.74f}, {0.92f,0.92f,0.92f}, {0.08f,
                                {0.05f,0.35f,0.2f}, {0.1f,0.55f,0.75f}, {0.12f,0.2f,0.55f}, {0.4f,0.12f,0.55f}, {0.95f,0.4f,0.6f}, {0.45f,0.3f,0.18f}, {0.2f,0.85f,0.8f}, {0.7f,0.6f,0.4f} };
 static const int NPAINTS = sizeof PAINTS / sizeof PAINTS[0];
 
+static const vec3 COP_PAINT = { 0.035f, 0.04f, 0.055f };   // nobody else can buy this black: a car in it gets the police's white doors and lettering
 struct Tune { int up[UP_COUNT]; };
 struct CarStats { float mass, kw, redline, peak, gears[6], fin, drag, down, grip, cgH, wheelbase, track, wheelR, Ls, k, c, steerMax, brake, nitroCap; int drive, ng; vec3 I; float shift, brakeK, trL; bool bike; };   // brakeK: trucks stop slower. trL: hitch to trailer axles, 0 for no trailer
 static CarStats statsFor(int id, const Tune& t) {
@@ -295,6 +296,9 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
     // a height map of the reshaped body (24 across x 64 along), for laying the upgrade parts on it
     const int HX = 24, HZ = 64; std::vector<float> hm(HX * HZ, 0.0f);
     auto hIdx = [&](float x, float z, int& i, int& j) { i = (int)clampf((x / hw * 0.5f + 0.5f) * HX, 0, HX - 1); j = (int)clampf((z - zN) / (zT - zN) * HZ, 0, HZ - 1); };
+    // and how wide the sides are, by height (16) and along (64)
+    const int SY = 16; std::vector<float> wm(SY * HZ, 0.0f); auto sIdx = [&](float y, float z, int& i, int& j) { i = (int)clampf(y / (belt + 0.05f) * SY, 0, SY - 1); j = (int)clampf((z - zN) / (zT - zN) * HZ, 0, HZ - 1); };
+    vec3 pl0 = V(9, 9, -9), pl1 = V(-9, -9, 0); bool cop = paint.x == COP_PAINT.x && paint.y == COP_PAINT.y && paint.z == COP_PAINT.z; C3 white = col3(0.62f, 0.62f, 0.6f);
     float minY = 9;
     auto emitClass = [&](int want) {
         for (int t = 0; t < C142_NTRI; t++) { const short* q = C142 + t * 19; int cls = q[18]; if (cls != want) continue;
@@ -305,7 +309,8 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
             C3 c = pc; u8 mt = 10;
             switch (cls) {
             case 0: { vec3 fn = norm(cross(P[1] - P[0], P[2] - P[0])); float my = (P[0].y + P[1].y + P[2].y) / 3, mz = (P[0].z + P[1].z + P[2].z) / 3;
-                if (uW >= 2 && my > belt + 0.15f && fabsf(fn.y) > 0.6f) c = carbon;                                  /* carbon roof */
+                if (cop && ((my > belt + 0.2f && fabsf(fn.y) > 0.6f) || (fabsf(fn.x) > 0.6f && mz > mapZ(-1.32f) && mz < bPil + 0.12f && my < belt + 0.02f))) c = white;   /* the police's white roof and doors */
+                else if (uW >= 2 && my > belt + 0.15f && fabsf(fn.y) > 0.6f) c = carbon;                                 /* carbon roof */
                 else if (uW >= 1 && !mid && mz < -wbH + 0.5f && my > belt - 0.25f && fabsf(fn.y) > 0.6f) c = carbon;   /* carbon bonnet */
                 else if (uW >= 3 && mz > wbH - 0.3f && my > belt - 0.25f && fabsf(fn.y) > 0.6f) c = carbon; } break;  /* carbon boot */
             case 1: c = glass; mt = 11; break; case 2: c = dark; mt = 13; break; case 3: c = chrome; mt = 12; break;
@@ -314,6 +319,8 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
             for (int k = 0; k < 3; k++) mb.vert(P[k], Nn[k], c, mt);
             if (cls == 0 || cls == 1 || cls == 2) for (int a = 0; a <= 4; a++) for (int b = 0; a + b <= 4; b++) {   // the height map
                 vec3 sp = P[0] + (P[1] - P[0]) * (a / 4.0f) + (P[2] - P[0]) * (b / 4.0f); int i, j; hIdx(sp.x, sp.z, i, j); hm[j * HX + i] = tmax(hm[j * HX + i], sp.y); }
+            if (cls == 0) for (int a = 0; a <= 4; a++) for (int b = 0; a + b <= 4; b++) { vec3 sp = P[0] + (P[1] - P[0]) * (a / 4.0f) + (P[2] - P[0]) * (b / 4.0f); if (sp.y < belt + 0.03f) { int i, j; sIdx(sp.y, sp.z, i, j); wm[j * SY + i] = tmax(wm[j * SY + i], fabsf(sp.x)); } }
+            if (cls == 8 && P[0].z > 0) for (int k = 0; k < 3; k++) { pl0.x = tmin(pl0.x, P[k].x); pl0.y = tmin(pl0.y, P[k].y); pl0.z = tmax(pl0.z, P[k].z); pl1.x = tmax(pl1.x, P[k].x); pl1.y = tmax(pl1.y, P[k].y); }   /* the number plate */
             if (cls == 0) for (int k = 0; k < 3; k++) minY = tmin(minY, P[k].y); }
     };
     for (int c : { 0, 1, 2, 3, 5, 7, 8 }) emitClass(c);
@@ -361,6 +368,28 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
           for (int i = 0; i < N; i++) { float a0 = 2 * PI * i / N, a1 = 2 * PI * (i + 1) / N; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0), c = V(x, y, 0);
               mb.quadN(c + d0 * er + V(0, 0, za), c + d1 * er + V(0, 0, za), c + d1 * er + V(0, 0, zb), c + d0 * er + V(0, 0, zb), norm(d0 + d1), chrome, 12);
               mb.tri(c + V(0, 0, zb - 0.01f), c + d0 * (er * 0.78f) + V(0, 0, zb - 0.01f), c + d1 * (er * 0.78f) + V(0, 0, zb - 0.01f), V(0, 0, 1), dark, 13); } } }
+    // ---- the small stuff: gaps round the doors, a strip along the sills, mirrors, wipers, an aerial, mud flaps, plates, fog lamps
+    { VB v; v.b.v = &m.body; C3 gapC = col3(paint.x * 0.18f, paint.y * 0.18f, paint.z * 0.18f), rubber = col3(0.045f, 0.045f, 0.05f);
+      for (int i = 0; i < SY; i++) for (int pass = 0; pass < 2; pass++) for (int j = 1; j < HZ; j++) { int jj = pass ? HZ - 1 - j : j, jp = pass ? jj + 1 : jj - 1; if (wm[jj * SY + i] <= 0) wm[jj * SY + i] = wm[jp * SY + i]; }
+      auto sideX = [&](float y, float z) { int i, j; sIdx(y, z, i, j); float x = wm[j * SY + i]; return x > hw * 0.5f ? x : hw; };
+      auto seam = [&](float z, float y0, float y1, float w, C3 c, u8 mt) { const int N = 6; for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < N; k++) { float ya = lerpf(y0, y1, k / (float)N), yb = lerpf(y0, y1, (k + 1) / (float)N), xa = sideX((ya + yb) * 0.5f, z) + 0.006f; mb.quadN(V(sd * xa, ya, z), V(sd * xa, ya, z + w), V(sd * xa, yb, z + w), V(sd * xa, yb, z), V((float)sd, 0, 0), c, mt); } };
+      float doorA = mapZ(-1.3f), doorB = bPil + 0.1f, sill = bottom + 0.1f; if (!cop) { seam(doorA, sill, belt - 0.03f, 0.014f, gapC, 13); seam(doorB, sill, belt - 0.03f, 0.014f, gapC, 13); }
+      float fa = -wbH + r * 1.35f, fb = wbH - r * 1.35f; const int SN = 8; for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < SN; k++) { float za = lerpf(fa, fb, k / (float)SN), zb = lerpf(fa, fb, (k + 1) / (float)SN), xa = sideX(sill, (za + zb) * 0.5f) + 0.012f; mb.quadN(V(sd * xa, sill - 0.02f, za), V(sd * xa, sill - 0.02f, zb), V(sd * xa, sill + 0.025f, zb), V(sd * xa, sill + 0.025f, za), V((float)sd, 0, 0), mid ? rubber : chrome, mid ? 13 : 12); }
+      for (int sd = -1; sd <= 1; sd += 2) { float f = (float)sd;   /* mirrors, side lamps, mud flaps */
+          float mz = Zf(zw) + 0.38f, my = belt + 0.1f, mx = hw + 0.09f; v.tube(V(f * (hw - 0.1f), belt + 0.01f, mz), V(f * (mx - 0.02f), my, mz - 0.02f), 0.014f, 0.012f, mid ? rubber : chrome, 12, 5, false); v.ellip(V(f * mx, my + 0.03f, mz - 0.03f), 0.095f, 0.062f, 0.05f, cop || mid ? pc : chrome, cop || mid ? 10 : 12, 8, 6); v.box(f * mx, mz + 0.015f, my - 0.015f, my + 0.075f, 0.07f, 0.006f, col3(0.3f, 0.35f, 0.38f), 12);
+          for (int e = 0; e < 2; e++) { float z = e ? zT - 0.42f : zN + 0.42f, y = belt * 0.62f, x = sideX(y, z); v.box(f * x, z, y - 0.022f, y + 0.022f, 0.014f, 0.055f, e ? col3(0.35f, 0.03f, 0.02f) : col3(0.6f, 0.28f, 0.04f), 13); }
+          for (int e = 0; e < 2; e++) { float z = (e ? wbH : -wbH) + r + 0.09f; v.box(f * (hw - 0.14f), z, r * 0.42f, r * 1.05f, 0.1f, 0.008f, rubber, 13); }
+          if (!pick || sd < 0) { float x0 = f * hw * 0.12f, zfa = zw + 0.03f, zfb = tmin(zw + 0.34f, zr0); vec3 a = V(x0 + 0.05f, surfY(zfa, x0) + 0.02f, Zf(zfa)), b = V(x0 + hw * 0.42f, surfY(zfb, x0) + 0.012f, Zf(zfb)); v.tube(a, b, 0.01f, 0.007f, rubber, 13, 4, false); }   /* wipers */
+          if (!mid) v.disc(V(f * hw * 0.5f, bottom + 0.1f, zN + 0.02f), 0.06f, V(0, 0, -1), col3(0.6f, 0.5f, 0.25f), 13, 10); }
+      { float zf = zw * 0.82f, x = hw * 0.74f, y = surfY(zf, x) - 0.01f; if (!mid) v.tube(V(x, y, Zf(zf)), V(x + 0.03f, y + 0.72f, Zf(zf) + 0.22f), 0.008f, 0.005f, chrome, 12, 4, false); }   /* the aerial */
+      { float z = wbH + r * 0.25f, y = belt - 0.1f, x = sideX(y, z); v.disc(V(x + 0.008f, y, z), 0.06f, V(1, 0, 0), chrome, 12, 10); v.disc(V(x + 0.012f, y, z), 0.045f, V(1, 0, 0), cop ? white : pc, 10, 10); }   /* the filler cap */
+      static const char* PLATE[8] = { "KIP 142", "SED 204", "WGN 77", "RUM 389", "TOW 55", "ZIP 911", "VAN 700", "LUX 12" }; const char* pt = cop ? "POLICE" : PLATE[id & 7];
+      if (pl1.x > pl0.x) v.text(V((pl0.x + pl1.x) * 0.5f, (pl0.y + pl1.y) * 0.5f, pl0.z + 0.008f), V(0, 0, 1), tmin(0.055f, (pl1.y - pl0.y) * 0.7f), pt, col3(0.08f, 0.1f, 0.2f), 13);
+      { float y = bottom + 0.2f, z = zN - 0.012f; v.box(0, z, y - 0.05f, y + 0.05f, 0.23f, 0.008f, col3(0.6f, 0.59f, 0.55f), 13); v.text(V(0, y, z - 0.014f), V(0, 0, -1), 0.06f, pt, col3(0.08f, 0.1f, 0.2f), 13); }
+      if (cop) {   /* lettering on the doors, a push bar, a searchlight and a second aerial on the boot */
+          float zc = (doorA + doorB) * 0.5f, y = belt * 0.68f, x = 0; for (int k = 0; k < 27; k++) x = tmax(x, sideX(y + (k % 3 - 1) * 0.08f, lerpf(doorA, doorB, k / 26.0f))); v.textSides(x + 0.022f, y, zc, 0.15f, "POLICE", col3(0.03f, 0.05f, 0.14f), 13);
+          for (int sd = -1; sd <= 1; sd += 2) { v.tube(V(sd * 0.34f, bottom + 0.02f, zN - 0.1f), V(sd * 0.34f, belt - 0.12f, zN - 0.08f), 0.03f, 0.03f, rubber, 13, 6); for (int k = 0; k < 2; k++) v.tube(V(sd * 0.34f, bottom + 0.16f + k * 0.2f, zN - 0.1f), V(sd * 0.34f, bottom + 0.16f + k * 0.2f, zN + 0.3f), 0.022f, 0.022f, rubber, 13, 5); } for (int k = 0; k < 2; k++) v.tube(V(-0.42f, bottom + 0.16f + k * 0.26f, zN - 0.1f), V(0.42f, bottom + 0.16f + k * 0.26f, zN - 0.1f), 0.026f, 0.026f, rubber, 13, 6);
+          v.tube(V(-hw + 0.02f, belt + 0.16f, Zf(zw) + 0.12f), V(-hw + 0.02f, belt + 0.16f, Zf(zw) + 0.3f), 0.075f, 0.055f, chrome, 12, 9); float yb = surfY(Lb - 0.35f, 0.3f); v.tube(V(0.3f, yb - 0.02f, zT - 0.35f), V(0.3f, yb + 0.9f, zT - 0.25f), 0.009f, 0.005f, rubber, 13, 4, false); } }
     // ---- the taxi's checkers and its roof sign
     if (s.style == BS_CAB) { VB v; v.b.v = &m.body; float za = Zf(Lb * 0.24f), zb = Zf(Lb * 0.76f), q = 0.08f, y = belt - 0.27f; int n = (int)((zb - za) / q);
         for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < n; i++) for (int j = 0; j < 2; j++) v.side((float)sd, hw + 0.006f, za + i * q, za + (i + 1) * q, y + j * q, y + (j + 1) * q, (i + j) & 1 ? dark : col3(0.93f, 0.91f, 0.84f), 13);

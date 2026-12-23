@@ -12,10 +12,14 @@ THE CITY SANDBOX
     through parks and alleys. A compass at the top points to the next one. CIRCUIT: laps of a city loop against
     rivals, following the chevrons. BLITZ: you alone against a countdown, checkpoints along the way, gold if you
     beat the par time. CRUISE (on the title screen): free roam with no events and no career, just the city.
-  - Police. Patrol cars (black, with a roof light bar) drive the streets. If one sees you speeding, running a red
-    light, hitting cars or pedestrians, or ramming them, a pursuit starts. 1 to 5 stars, more cops the hotter it
-    gets, sirens, flashing lights. Stop near a cop for 2 s and you're BUSTED (a fine). Keep 170 m clear of every
-    cop for 10 s and you ESCAPE (cash and rep). Ducking into a garage also ends it.
+  - You start in an exurb: a winding lane on the edge of a town, with open country close by and a garage near.
+  - Police (src/police.h). Black and white patrol cars drive the streets at the speed limit. If one sees you speeding,
+    running a red light, hitting cars or pedestrians, or ramming them, a pursuit starts: 1 to 5 stars, more cops the
+    hotter it gets. They only know what they can see. In a chase they follow the line you drove, share where you
+    were last seen, and every other car goes round to cut you off. They're ordinary sedans: about 110 km/h flat out
+    at one star, 160 at five, and they only lean on you from three stars. Stop and they box you in; stopped near one
+    for 2 s and you're BUSTED (a fine). Get out of sight, behind buildings or over a hill, and they search the streets
+    where they lost you; stay out of sight for 12 s and you ESCAPE (cash and rep). Ducking into a garage also ends it.
   - Traffic stops at red lights. The busier town junctions have signals on a 22 s cycle.
   - Damage. Crashes dent the bodywork where they hit, and the car loses power as it gets battered. A little smoke
     under 30% health, fire near the end, and at zero it's totalled and towed back to the road. Garages repair for free.
@@ -167,7 +171,9 @@ THE WORLD (src/maps.h, src/roads.h, src/town.h, src/world.h)
                 "section line" roads over farmland, winding and sparser in hills and woods, and in town the avenues,
                 knocked out of line. Then each superblock between them is filled in by itself, at its own angle and with
                 its own pattern (see TOWNS); some are laid out along an old diagonal highway. A main road gathers up the
-                streets from both sides and makes the junctions. A road only ever ends in a cul-de-sac.
+                streets from both sides and makes the junctions. A road only ever ends in a cul-de-sac. Away from the
+                flat farmland roads wander from side to side as they go (wander in src/roads.h): most in the hills, a
+                little on the avenues, and the lanes in the suburbs snake.
   Junctions     Every road runs dead straight through a junction and lines up with the one opposite. Most are square;
                 about one in six is skewed, by up to 27 degrees, where the roads really come together at a slant, and
                 some neighborhoods are platted askew altogether. Streets that reach a main road from both sides at
@@ -210,13 +216,15 @@ TOWNS
   g_townHill (src/maps.h) sets how big the hills are.
 
 THE SMALL STUFF (src/details.h)
-  25 kinds of detail, placed by the seed like everything else and drawn within about 320 m of you:
-    on the road    crosswalks with stop lines (traffic stops short of them), manholes (a few steam), patches and tar cracks
+  35 kinds of detail, placed by the seed like everything else and drawn within about 320 m of you:
+    on the road    crosswalks with stop lines (traffic stops short of them), manholes (a few steam), patches and tar cracks,
+                   storm drains, turn arrows, roadworks with cones and a barrier
     sidewalks      hydrants (hit one and it bursts into a fountain), trash cans, mailboxes, parking meters, benches,
-                   bus shelters, phone booths, stop signs
+                   bus shelters, phone booths, stop signs, street name signs, speed limits, planters, newspaper boxes,
+                   bags of trash
     lots           parked cars, garden fences and hedges, driveways and front paths, swimming pools
     buildings      rooftop water tanks, fire escapes, striped shop awnings
-    country        billboards, power lines, farm fences, windpumps and scarecrows, grass and wild flowers and bushes,
+    country        guard rails round bends and along drops, bend warnings and chevrons, billboards, power lines, farm fences, windpumps and scarecrows, grass and wild flowers and bushes,
                    logs and stumps
     water          sailboats and buoys
   Greenery is thickest where people live and in the parks: trees line both sides of the streets there (each street keeps
@@ -244,7 +252,7 @@ THE SMALL STUFF (src/details.h)
   gusts, and lies down under your car. The blades are made afresh each frame, thinning out with distance.
   (test_results\grass_*.png)
   The self test counts every kind (of detail, tree and bush), notes a PROBLEM if any is missing or if street furniture
-  stands on a road, and photographs one of each (test_results\detail_01..25.png, all together in details_sheet.png).
+  stands on a road, and photographs one of each (test_results\detail_01..35.png, all together in details_sheet.png).
 
 CITY CIRCUITS
   Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about
@@ -280,8 +288,8 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs the self test, in twelve parts, five at a time
-  ("carland.exe --shots=roads", race, motorway, fleet, checkpoints, town, map, lands, worlds, stunts, garage, details; plain --shots
-  does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot,
+  Developer test: create obj\autotest and build.bat runs the self test, in thirteen parts, five at a time
+  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, details; plain --shots
+  does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot, three police chases,
   drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. Name parts in
   obj\autotest (say: details) to run only those: that one is enough after adding plants, props and other small things.

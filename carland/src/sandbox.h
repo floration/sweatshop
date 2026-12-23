@@ -246,111 +246,19 @@ static void drawSignals() {
     }
 }
 
-// ------------------------------------------------------------------ the police
-struct Heat { float heat, bustT, lostT, freezeT, msgCool, speedT; bool pursuit; u64 lastJ; };
-static Heat g_heat;
-static bool copsOn() { return cfg.cops != 0; }
-static int heatStars() { return g_heat.pursuit ? tmin(5, tmax(1, (int)g_heat.heat)) : 0; }
-static bool copLive(const Agent& a) { return a.role == ROLE_COP && a.burnT <= 0 && a.car.hp > 0; }
-static bool copSees(vec3 at, float range) { for (const Agent& a : g_ag) if (copLive(a)) { vec3 d = a.car.p - at; if (len2d(d.x, d.z) < range) return true; } return false; }
-static void offence(const char* what, float amt) {
-    if (!copsOn() || g_heat.freezeT > 0) return; if (!copSees(g_pc.p, g_heat.pursuit ? 260.0f : 95.0f)) return;
-    g_heat.heat = tmin(5.99f, g_heat.heat + amt); g_heat.lostT = 0;
-    if (!g_heat.pursuit && g_heat.heat >= 1) { g_heat.pursuit = true; toast("POLICE PURSUIT", what, RED, 1, 3.0f); A.ui(S_LOSE, 0.4f, 1.3f); }
-    else if (g_heat.msgCool <= 0) { toast(what, g_heat.pursuit ? "the heat is rising" : "a cop saw that", RED, 0, 1.6f); g_heat.msgCool = 3; }
-}
-static void stopPursuit() { g_heat.heat = 0; g_heat.pursuit = false; g_heat.bustT = g_heat.lostT = 0; for (Agent& a : g_ag) if (a.role == ROLE_COP) a.chasing = false; }
-static bool spawnCop(bool pursuit) {
-    GraphCache gc; float ang = rnd(0, 2 * PI), r = pursuit ? rnd(150, 260) : rnd(180, 380);
-    double x = pWX() + cosf(ang) * r, z = pWZ() + sinf(ang) * r; NodeId n; if (!nearestNode(x, z, n)) return false;
-    DP np = nodePos(n); if (len2d((float)(np.x - pWX()), (float)(np.z - pWZ())) < 120) return false;
-    Agent a = Agent(); a.role = ROLE_COP; NodeId e, ep; walkEdges(n, n, false, 5, a.edges, e, ep); if (a.edges.empty()) return false; a.node = e; a.prevNode = ep;
-    edgesToPath(a.edges, a.path, &a.lim); if (a.path.p.size() < 8) return false;
-    DP p = a.path.at(4), q = a.path.at(8); for (Agent& o : g_ag) { vec3 d = o.car.p - toLocal(p.x, 0, p.z); if (len2d(d.x, d.z) < 14) return false; }
-    int id = heatStars() >= 3 ? 6 : 1; Tune t; memset(&t, 0, sizeof t); t.up[UP_ENGINE] = 2; t.up[UP_TIRES] = 2; vec3 paint = V(0.035f, 0.04f, 0.055f);
-    a.car.init(id, t, paint); a.model = modelFor(id, paint, t);
-    float yw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z))); int idx = a.path.nearest(p.x, p.z, 0, (int)a.path.p.size()); float lane = laneFor(a.lim[idx]);
-    placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw, p.y);
-    a.drv.idx = idx; a.drv.lane = lane; a.drv.skill = 0.9f; a.drv.limit = a.lim[idx]; a.baseSkill = 0.95f; a.chasing = pursuit; snprintf(a.name, sizeof a.name, "POLICE"); g_ag.push_back(a); return true;
-}
-// a road route from the cop to wherever the player is now
-static void copRoute(Agent& a) {
-    GraphCache gc; NodeId s, t; a.routed = false;
-    double wx = wX(a.car.p.x), wz = wZ(a.car.p.z); if (!nearestNode(wx, wz, s, a.car.p.y) || !nearestNode(pWX(), pWZ(), t, g_pc.p.y) || s == t) return;
-    bool up = s.t == 0 || t.t == 0; std::unordered_map<u64, Visit> vis; vec3 d = g_pc.p - a.car.p; search(s, len2d(d.x, d.z) * 2.5 + (up ? 5000 : 600), vis, 0, &t, 5000); if (!vis.count(nkey(t))) return;   /* motorway junctions are a long way apart */
-    std::vector<GEdge> es; edgesTo(vis, nkey(t), es); a.edges = es; edgesToPath(es, a.path, &a.lim); if (a.path.p.size() < 3) return;
-    if (s.t == 0) { std::vector<DP> pre; mwTo(wx, wz, s, pre); a.path.p.insert(a.path.p.begin(), pre.begin(), pre.end()); a.lim.insert(a.lim.begin(), pre.size(), speedLimit(RD_MOTORWAY)); a.path.finish(); }
-    a.drv.idx = a.path.nearest(wx, wz, 0, (int)a.path.p.size(), a.car.p.y); a.routed = true;
-}
-// back to patrolling the streets from wherever the chase left it
-static void repatrol(Agent& a) {
-    GraphCache gc; NodeId n; if (!nearestNode(wX(a.car.p.x), wZ(a.car.p.z), n, a.car.p.y)) return; a.edges.clear(); NodeId e, ep;
-    if (n.t == 0) { MwRef r = mwRef(n.i); n.j -= r.side; }   // up on a motorway: start from the junction it last passed, so its route runs through where it is
-    walkEdges(n, n, false, 5, a.edges, e, ep); a.node = e; a.prevNode = ep;
-    edgesToPath(a.edges, a.path, &a.lim); a.drv.idx = a.path.nearest(wX(a.car.p.x), wZ(a.car.p.z), 0, (int)a.path.p.size(), a.car.p.y); a.routed = false;
-}
-static CarInput chaseInput(Agent& a, float dt) {
-    (void)dt; vec3 d = g_pc.p - a.car.p; float dist = len2d(d.x, d.z);
-    if (dist > 70 && a.routed && a.path.p.size() > 3 && a.path.length() - a.path.s[a.drv.idx] > 20) {
-        a.drv.limit = 52; a.drv.skill = 1.02f; a.drv.lane = 0; CarInput in = drivePath(a.car, a.drv, a.path, g_ox, g_oz, false); in.nitro = false; return in; }
-    CarInput in = { 0, 0, 0, 0, false }; vec3 tgt = g_pc.p + g_pc.v * clampf(dist / 35, 0.15f, 0.9f); vec3 to = tgt - a.car.p; to.y = 0;
-    vec3 f = a.car.fwd(); f.y = 0; f = norm(f); vec3 r = a.car.right(); r.y = 0; r = norm(r);
-    float ang = atan2f(dot(to, r), dot(to, f)); in.steer = clampf(ang * 2.4f, -1, 1); in.throttle = 1; float spd = a.car.speed();
-    if (fabsf(ang) > 1.1f && spd > 14) { in.throttle = 0.2f; in.brake = 0.4f; }
-    if (fabsf(ang) > 2.0f && spd < 6) { in.throttle = 0; in.brake = 1; in.steer = -in.steer; }
-    if (dist < 7 && g_pc.speed() < 4) { in.throttle = 0; in.brake = 1; }   // boxing you in
-    return in;
-}
-static void busted() {
-    int s = heatStars(); long long fine = g_cruise ? 0 : tmin(SV.money, (long long)(250 * s + 250)); SV.money -= fine;
-    char b[64]; if (fine > 0) snprintf(b, sizeof b, "fined %s", money(fine).c_str()); else snprintf(b, sizeof b, "let off with a warning");
-    toast("BUSTED!", b, RED, 1, 3.4f); A.ui(S_LOSE, 0.6f); if (!g_cruise) SV.busts++; stopPursuit(); g_heat.freezeT = 3;
-}
-static void escaped() {
-    int s = heatStars(); toast("ESCAPED", "the police lost you", LIME, 1, 3.2f); A.ui(S_WIN, 0.45f);
-    if (!g_cruise) { SV.escapes++; SV.bestStars = tmax(SV.bestStars, s); earn(300 * s, "escaped the police"); addRep(80 * s, "got away"); checkChallenges(); }
-    stopPursuit();
-}
-static Agent* g_nearCop; static float g_nearCopD;
-static void copUpdate(float dt) {
-    Heat& H = g_heat; int want = copsOn() ? (H.pursuit ? tmin(6, 1 + heatStars()) : 2) : 0; int have = 0; g_nearCop = 0; g_nearCopD = 1e9f;
-    if (!copsOn() && H.pursuit) stopPursuit();
-    for (size_t i = 0; i < g_ag.size();) {
-        Agent& a = g_ag[i]; if (a.role != ROLE_COP) { i++; continue; }
-        vec3 d = a.car.p - g_pc.p; float dist = len(d); if (a.burnT > 0) a.burnT += dt;
-        if (a.car.hp <= 0 && a.burnT <= 0) { a.burnT = 0.001f; sparks(a.car.p, V(0, 1, 0), 30); A.at(S_HIT, a.car.p - g_cam.pos, F.r, 0.8f); for (int k = 0; k < 10; k++) spawnPart(0, a.car.p + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-2, 2), rnd(2, 6), rnd(-2, 2)), rnd(1.2f, 2.2f), rnd(0.8f, 1.2f), V(0.22f, 0, 0)); if (H.pursuit) toast("COP CAR WRECKED", "", ORANGE, 0, 1.6f); }
-        bool gone = (a.burnT > 9 && dist > 60) || a.burnT > 25 || dist > (H.pursuit ? 700.0f : 520.0f) || (a.stuckT > 14 && dist > 80) || (a.car.upsideT > 4 && dist > 60) || a.car.p.y < -20 || (have >= want && dist > 220);
-        if (gone) { g_ag[i] = g_ag.back(); g_ag.pop_back(); continue; }
-        bool live = a.burnT <= 0 && a.car.hp > 0; a.chasing = H.pursuit && live;
-        if (a.chasing) { a.routeT -= dt; if (a.routeT <= 0 && dist > 60) { a.routeT = 1.6f + rnd() * 0.6f; copRoute(a); } }
-        else if (a.routed) repatrol(a);
-        else if (a.path.p.size() > 1 && a.path.length() - a.path.s[a.drv.idx] < 170) extendTraffic(a);
-        if (live) { have++; if (dist < g_nearCopD) { g_nearCopD = dist; g_nearCop = &a; } }
-        i++;
-    }
-    static float spT; spT -= dt; if (have < want && spT <= 0) { spT = H.pursuit ? 0.6f : 2.0f; spawnCop(H.pursuit); }
-    H.msgCool -= dt; H.freezeT = tmax(0.0f, H.freezeT - dt);
-    if (H.pursuit) {
-        H.heat = tmin(5.99f, H.heat + dt * 0.012f);
-        if (g_nearCop && g_nearCopD < 11 && g_pc.speed() < 3.5f) H.bustT += dt; else H.bustT = tmax(0.0f, H.bustT - dt);
-        if (H.bustT > 2.2f) busted();
-        else { if (!g_nearCop || g_nearCopD > 170) H.lostT += dt; else H.lostT = tmax(0.0f, H.lostT - dt * 2); if (H.lostT > 10) escaped(); }
-    }
-    if (g_heat.pursuit && g_nearCop) { A.sirenK = clampf(1 - g_nearCopD / 320, 0, 1) * 0.9f; vec3 rel = g_nearCop->car.p - g_cam.pos; float l = len(rel); A.sirenPan = l > 0.1f ? clampf(dot(rel * (1 / l), F.r), -1, 1) : 0; }
-    else A.sirenK = 0;
-}
+#include "police.h"
 // the player's own driving, as the police see it: speeding past a cop, running red lights
 static void heatUpdate(float dt) {
     if (!copsOn() || g_state != ST_DRIVE) return; Heat& H = g_heat; double x = pWX(), z = pWZ(); float spd = g_pc.speed();
     float limit = bioAt(x, z).urban > SUB_T ? 26.0f : 36.0f;
-    if (spd > limit && copSees(g_pc.p, 70)) { H.speedT += dt; if (H.speedT > 1.2f) { offence("SPEEDING", 0.6f); H.speedT = -4; } } else if (H.speedT > 0) H.speedT = 0; else H.speedT = tmin(0.0f, H.speedT + dt);
+    if (spd > limit && copSees(80)) { H.speedT += dt; if (H.speedT > 1.2f) { offence("SPEEDING", 0.6f); H.speedT = -4; } } else if (H.speedT > 0) H.speedT = 0; else H.speedT = tmin(0.0f, H.speedT + dt);
     for (const NodeId& n : litNear(x, z)) { const Junc& j = juncAt(n); DP p = j.p; if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) > 9 * 9 || fabsf(p.y - g_pc.p.y) > 5 || nkey(n) == H.lastJ) continue; H.lastJ = nkey(n);
         if (spd > 7 && lightState(j, axisOf(j, g_pc.v)) == 2) offence("RAN A RED LIGHT", 1.0f); break; }
 }
 // a light bar on the roof: red and blue, flashing in a chase
 static void drawCopLights(const Agent& a) {
     const Car& c = a.car; vec3 u = c.up(), r = c.right(); vec3 top = c.p + u * (CARS[c.id].hgt - c.st.cgH + 0.02f) - g_camL; bool on = a.chasing;
-    float ph = fmodf(g_t * 7.0f + (float)(size_t)&a * 0.001f, 2.0f); bool redOn = on && ph < 1, blueOn = on && ph >= 1;
+    float ph = fmodf(g_t * 7.0f + a.slot * 0.7f, 2.0f); bool redOn = on && ph < 1, blueOn = on && ph >= 1;
     obox(top, c.vq, V(0.62f, 0.06f, 0.15f), col3(0.05f, 0.05f, 0.06f), 12);
     obox(top + r * -0.32f + u * 0.1f, c.vq, V(0.24f, 0.07f, 0.13f), redOn ? col3(1, 0.12f, 0.08f) : col3(0.35f, 0.04f, 0.04f), redOn ? 14 : 13);
     obox(top + r * 0.32f + u * 0.1f, c.vq, V(0.24f, 0.07f, 0.13f), blueOn ? col3(0.15f, 0.35f, 1) : col3(0.04f, 0.06f, 0.3f), blueOn ? 14 : 13);
@@ -446,10 +354,10 @@ static void drawHeat() {
     Heat& H = g_heat; if (!H.pursuit && H.freezeT <= 0 && H.heat <= 0.05f) return;
     float w = 210.0f * S1, h = 56.0f * S1, x = U.W / 2 - w / 2, y = 12.0f * S1; U.paper(x, y, w, h, RED);
     if (H.freezeT > 0) { U.textf(U.W / 2, y + 18.0f * S1, RED, 2 * S1, 1, "PULLED OVER"); return; }
-    U.textf(U.W / 2, y + 7.0f * S1, RED, S1, 1, H.pursuit ? "POLICE PURSUIT" : "THE POLICE ARE WATCHING");
+    U.textf(U.W / 2, y + 7.0f * S1, RED, S1, 1, H.pursuit ? (H.lostT > 1.5f ? "THEY'VE LOST SIGHT OF YOU" : "POLICE PURSUIT") : "THE POLICE ARE WATCHING");
     int st = H.pursuit ? heatStars() : 0; for (int i = 0; i < 5; i++) { float sx = U.W / 2 + (i - 2) * 24.0f * S1, sy = y + 30.0f * S1; drawStar(sx, sy, 9.0f * S1, i < st ? inkOf(RED) : C(0, 0, 0, 0.15f)); }
     if (H.bustT > 0.05f) { U.rect(x + 10.0f * S1, y + h - 10.0f * S1, (w - 20.0f * S1) * clampf(H.bustT / 2.2f, 0, 1), 4.0f * S1, inkOf(RED)); }
-    else if (H.lostT > 0.05f) { U.rect(x + 10.0f * S1, y + h - 10.0f * S1, (w - 20.0f * S1) * clampf(H.lostT / 10, 0, 1), 4.0f * S1, C(0.2f, 0.55f, 0.12f)); }
+    else if (H.lostT > 0.05f) { U.rect(x + 10.0f * S1, y + h - 10.0f * S1, (w - 20.0f * S1) * clampf(H.lostT / LOSE_T, 0, 1), 4.0f * S1, C(0.2f, 0.55f, 0.12f)); }
 }
 static void drawDamageBar(float x, float y, float w) {
     float k = clampf(g_pc.hp / 100, 0, 1); U.rect(x, y, w, 5.0f * S1, C(0, 0, 0, 0.6f)); Col c = k > 0.55f ? C(0.4f, 0.85f, 0.3f) : k > 0.2f ? GOLD : RED;

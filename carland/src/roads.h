@@ -168,6 +168,13 @@ static void bendTo(std::vector<DP>& out, DP a, double adir, double la, DP b, dou
     for (int k = 1; k <= n; k++) { double t = k / (double)n, s = 1 - t, c0 = s * s * s, c1 = 3 * s * s * t, c2 = 3 * s * t * t, c3 = t * t * t; DP o = { p.x * c0 + (p.x + cos(adir) * m) * c1 + (q.x - cos(bdir) * m) * c2 + q.x * c3, p.z * c0 + (p.z + sin(adir) * m) * c1 + (q.z - sin(bdir) * m) * c2 + q.z * c3 }; out.push_back(o); }
     if (lb > 0) out.push_back(b);
 }
+// how many metres a main road strays from the short way: a lot in the hills and the woods, less between square fields, a little in town
+static float wanderOf(int kind, DP mid) { if (kind == RD_AVENUE) return 24.0f; Bio b = bioAt(mid.x, mid.z); return 120 * b.mount + tmax(85 * (1 - smooth(0.3f, 0.6f, b.farm)), 34.0f) * (1 - b.desert * 0.5f); }
+// push the points between k0 and k1 from side to side: long sweeps with shorter bends on top, fading out toward both ends
+static void wander(std::vector<DP>& p, int k0, int k1, float amp, double sx, double sz) {
+    if (k1 - k0 < 5) return; double L = dist2d(p[k0], p[k1]); if (L < 120) return; double nx = -(p[k1].z - p[k0].z) / L, nz = (p[k1].x - p[k0].x) / L; amp *= (float)tmin(1.0, L / 420);
+    for (int k = k0 + 1; k < k1; k++) { double t = (k - k0) / (double)(k1 - k0), e = 4 * t * (1 - t), o = ((vnoise(t * L / 270 + sx, sz, g_seed + 45) - 0.5) * 2 + (vnoise(t * L / 120 + sx + 90, sz, g_seed + 46) - 0.5) * 0.55) * amp * e * tmin(1.0, e * 1.4); p[k].x += nx * o; p[k].z += nz * o; }
+}
 static MainRoad& mainRoad(int a, int b, int dir) {
     auto& m = roadCache().road[dir]; u64 key = ckey(a, b); auto it = m.find(key); if (it != m.end()) return it->second;
     MainRoad r; r.kind = mainKind(a, b, dir); r.cut = false; r.slip[0] = r.slip[1] = -1; r.slipCut[0] = r.slipCut[1] = -1; int s0 = -1, s1 = -1;
@@ -177,10 +184,9 @@ static MainRoad& mainRoad(int a, int b, int dir) {
         if (crossesMw(a, b, dir, axis, line, c)) {    // straight under the motorway, square to it
             double k = crossPos(axis, line, c); auto P = [&](double o) { return mwAcross(axis, line, k, o); }; auto way = [&](double o) { DP p = P(o - 0.05), q = P(o + 0.05); return atan2(q.z - p.z, q.x - p.x); };
             bendTo(r.p, A.p, da, SQ, P(-1.6), way(-1.6), 0, 18); int at = (int)r.p.size() - 1; for (int q = 1; q <= 16; q++) r.p.push_back(P(-1.6 + q * 0.2)); s0 = at + 3; s1 = at + 13; bendTo(r.p, P(1.6), way(1.6), 0, B.p, db, SQ, 18);
+            float amp = wanderOf(r.kind, mixDP(A.p, B.p, 0.5)) * 0.5f; wander(r.p, 1, at - 1, amp, a * 7.31, b * 3.17 + dir * 0.7); wander(r.p, s1 + 5, (int)r.p.size() - 2, amp, a * 7.31 + 40, b * 3.17 + dir * 0.7);
         } else {
-            bendTo(r.p, A.p, da, SQ, B.p, db, SQ, 18); DP mid = mixDP(A.p, B.p, 0.5); Bio bi2 = bioAt(mid.x, mid.z); double L = dist2d(A.p, B.p), nx = -(B.p.z - A.p.z) / L, nz = (B.p.x - A.p.x) / L;
-            float amp = r.kind == RD_AVENUE ? 12.0f : 85 * bi2.mount + 45 * (1 - smooth(0.3f, 0.6f, bi2.farm)) * (1 - bi2.desert * 0.6f);   // country roads wander round the hills; section roads don't
-            for (size_t k = 2; k + 2 < r.p.size(); k++) { double t = (k - 1) / (double)(r.p.size() - 3), e = 4 * t * (1 - t), o = (vnoise(t * L / 270 + a * 7.31, b * 3.17 + dir * 0.7, g_seed + 45) - 0.5) * 2 * amp * e * e; r.p[k].x += nx * o; r.p[k].z += nz * o; }
+            bendTo(r.p, A.p, da, SQ, B.p, db, SQ, 18); wander(r.p, 1, (int)r.p.size() - 2, wanderOf(r.kind, mixDP(A.p, B.p, 0.5)), a * 7.31, b * 3.17 + dir * 0.7);
         }
     }
     r.x0 = r.z0 = 1e18; r.x1 = r.z1 = -1e18; r.s.push_back(0); for (size_t k = 0; k < r.p.size(); k++) { if (k) r.s.push_back(r.s.back() + dist2d(r.p[k], r.p[k - 1])); r.x0 = tmin(r.x0, r.p[k].x); r.x1 = tmax(r.x1, r.p[k].x); r.z0 = tmin(r.z0, r.p[k].z); r.z1 = tmax(r.z1, r.p[k].z); }
@@ -263,6 +269,8 @@ static double nearestS(const MainRoad& r, DP p) {
     double best = 1e18, at = 0; for (size_t k = 1; k < r.p.size(); k++) { double dx = r.p[k].x - r.p[k - 1].x, dz = r.p[k].z - r.p[k - 1].z, l = dx * dx + dz * dz, t = l > 1e-9 ? ((p.x - r.p[k - 1].x) * dx + (p.z - r.p[k - 1].z) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; double ex = r.p[k - 1].x + dx * t - p.x, ez = r.p[k - 1].z + dz * t - p.z, e = ex * ex + ez * ez; if (e < best) { best = e; at = r.s[k - 1] + (r.s[k] - r.s[k - 1]) * t; } } return at;
 }
 struct Pattern { double along, across, bend, turn; int kind; bool lanes; double shear = 0; };   // junction spacing along the streets and between them, how far they curve, their angle, and how far the cross streets are from square to them
+// 1 at the very edge of town, where the houses thin out into the country, 0 well inside it
+static float exurb(double x, double z) { return 1 - smooth(SUB_T, SUB_T + 0.05f, bioAt(x, z).urban); }
 static Pattern patternFor(Face& f) {
     Pattern p; p.along = 150; p.across = 78; p.bend = p.turn = 0; p.kind = RD_STREET; p.lanes = false; u32 h = hash2(f.a * 3 + f.half, f.b, g_seed + 240); float r = (h & 1023) / 1024.0f;
     // most neighbourhoods were platted square to one of the main roads beside them; downtown is square to something older
@@ -272,7 +280,7 @@ static Pattern patternFor(Face& f) {
     case Z_SHOPS: p.along = 124; p.across = 82; break;
     case Z_FLATS: p.along = 150 + r * 20; p.across = 78; break;
     case Z_WORKS: p.along = 230; p.across = 150; break;
-    default: p.kind = RD_LANE; if (r < 0.22f) { p.along = 150; p.across = 76; } else { p.lanes = true; p.along = 104 + r * 24; p.across = 74; p.bend = 30 + r * 16; } break;
+    default: p.kind = RD_LANE; if (r < 0.22f) { p.along = 150; p.across = 76; } else { p.lanes = true; float ex = exurb(f.c.x, f.c.z); p.along = 104 + r * 24 + ex * 36; p.across = 74 + ex * 30; p.bend = 36 + r * 16 + ex * 14; } break;   // out at the edge of town the lanes are further apart, and wind more
     }
     if (f.r.w == 1 && f.r.h == 1) if (int d = diagOf(f.a, f.b)) {   // an old highway cuts through, and the streets were laid out along it. It's aimed a little off the corners, so it comes out along a side
         DP o = skNode(f.a, f.b + (d == 3)).p, q = skNode(f.a + 1, f.b + (d == 2)).p; p.turn = atan2(q.z - o.z, q.x - o.x) + (((f.a >> 1) ^ d) & 1 ? 0.27 : -0.27); if (f.zone == Z_SUBURB) { p.kind = RD_STREET; p.lanes = false; p.bend = 0; p.along = 150; p.across = 78; } }
@@ -296,6 +304,7 @@ static void fillFace(Face& f) {
     // the streets between neighbouring junctions
     std::vector<DP> pts; for (int q = 0; q < nn; q++) for (int d = 0; d < 2; d++) { int m = f.n[q].m, n = f.n[q].n, o = d == 0 ? (m < M ? idx(m + 1, n) : -1) : (n < N ? idx(m, n + 1) : -1); if (o < 0) continue;
         double w0 = heading(m, n, d * 2), w1 = heading(m + (d == 0), n + (d == 1), d * 2); pts.clear(); pts.push_back(f.n[q].p); pts[0].y = NOY; DP to = f.n[o].p; to.y = NOY; bendTo(pts, pts[0], w0, 13, to, w1, 13, 8);
+        if (P.lanes && pts.size() > 8) { /* a suburban lane snakes on its way */ int k1 = (int)pts.size() - 2; double L = dist2d(pts[1], pts[k1]), nx = -(pts[k1].z - pts[1].z) / L, nz = (pts[k1].x - pts[1].x) / L, am = (hashf(q, d + 20, S) - 0.5) * 0.2 * L; bool twice = hashf(q, d + 22, S) < 0.6f; for (int k = 2; k < k1; k++) { double t = (k - 1) / (double)(k1 - 1), e = 4 * t * (1 - t), o = am * e * e * (twice ? 1.4 * sin(t * 6.283185307179586) : 1.0); pts[k].x += nx * o; pts[k].z += nz * o; } }
         size_t np = pts.size(); if (!fits(pts[np / 4], 26) || !fits(pts[np / 2], 26) || !fits(pts[np * 3 / 4], 26)) continue; add(q, o, -1, 0, w0, pts, d == 0 && n == 0); }
     int inner = (int)f.e.size(); std::vector<int> deg(nn, 0); for (const FEdge& e : f.e) { deg[e.a]++; deg[e.b]++; }
     // which of them are really built: a street grid with the odd double block, or a suburb with most cross streets left out
@@ -316,11 +325,16 @@ static void fillFace(Face& f) {
         if (found < 0) continue; const MainRoad& r = mainRoad(f.side[found].a, f.side[found].b, f.side[found].dir);
         // it carries on the way it was going for half the distance, then turns to face the main road
         double wd = heading(m, n, d), half = dist2d(hp, f.n[q].p) * 0.5; DP turn = { f.n[q].p.x + cos(wd) * half, f.n[q].p.z + sin(wd) * half }; hs = nearestS(r, turn); hp = roadAtS(r, hs);
-        if (hs < 66 || hs > r.s.back() - 66) continue; if (r.slip[0] >= 0 && hs > r.slip[0] - 66 && hs < r.slip[1] + 66) continue; if (dist2d(hp, f.n[q].p) < 40) continue;
+        if (hs < 66 || hs > r.s.back() - 66) continue; if (r.slip[0] >= 0 && hs > r.slip[0] - 66 && hs < r.slip[1] + 66) continue; if (dist2d(hp, f.n[q].p) < 48) continue;
         Out o = { hash2(q, 5 + d, S), q, found, hs, wd, hp, dm != 0 && n == 0 }; outs.push_back(o); }
     std::sort(outs.begin(), outs.end(), [](const Out& a, const Out& b) { return a.main != b.main ? a.main : a.r < b.r; }); std::vector<char> way(nn, 0); std::vector<Out> in;
     for (const Out& o : outs) { int rt = root(o.node); bool ok = true; for (const Out& i : in) if ((i.side == o.side && fabs(i.s - o.s) < SIDE_GAP) || (P.lanes && way[rt] && dist2d(i.p, o.p) < g_city.waysIn)) { ok = false; break; } if (!ok) continue;
-        const FSide& sd = f.side[o.side]; double dx, dz; roadAtS(mainRoad(sd.a, sd.b, sd.dir), o.s, &dx, &dz); DP a = f.n[o.node].p; a.y = NOY; stubPts(a, o.dir, o.p, dx, dz, 0, pts);   // it mustn't brush past any other street on the way
+        const FSide& sd = f.side[o.side]; double dx, dz; roadAtS(mainRoad(sd.a, sd.b, sd.dir), o.s, &dx, &dz); DP a = f.n[o.node].p; a.y = NOY;
+        // no hairpins, wherever it ends up once it has been lined up with a street on the far side
+        for (int w = -1; w <= 1 && ok; w++) { double ex, ez; DP b = roadAtS(mainRoad(sd.a, sd.b, sd.dir), o.s + w * LINE_UP * 0.5, &ex, &ez); stubPts(a, o.dir, b, ex, ez, 0, pts);
+            for (size_t q = 2; q < pts.size() && ok; q++) if (fabs(turnOf(atan2(pts[q].z - pts[q - 1].z, pts[q].x - pts[q - 1].x) - atan2(pts[q - 1].z - pts[q - 2].z, pts[q - 1].x - pts[q - 2].x))) > 0.092 * (dist2d(pts[q], pts[q - 1]) + dist2d(pts[q - 1], pts[q - 2])) * 0.5) ok = false; }
+        if (!ok) continue; stubPts(a, o.dir, o.p, dx, dz, 0, pts);
+        // it mustn't brush past any other street on the way
         for (size_t q = 1; q < pts.size() && ok; q++) { const DP& p = pts[q]; if (dist2d(p, o.p) > 25 && polyDist(f.poly, p.x, p.z) < 20) ok = false;
             for (const FEdge& e : f.e) { if (!ok) break; if (!e.on || p.x < e.x0 - 24 || p.x > e.x1 + 24 || p.z < e.z0 - 24 || p.z > e.z1 + 24) continue; if ((e.a == o.node || e.b == o.node) && dist2d(p, a) < 42) continue;
                 for (size_t k = 1; k < e.p.size(); k++) { double ex = e.p[k].x - e.p[k - 1].x, ez = e.p[k].z - e.p[k - 1].z, l = ex * ex + ez * ez, t = l > 1e-9 ? ((p.x - e.p[k - 1].x) * ex + (p.z - e.p[k - 1].z) * ez) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; double qx = e.p[k - 1].x + ex * t - p.x, qz = e.p[k - 1].z + ez * t - p.z; if (qx * qx + qz * qz < 24 * 24) { ok = false; break; } } } }

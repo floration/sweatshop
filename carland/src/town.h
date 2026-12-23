@@ -48,7 +48,7 @@ static void makeLots(Face& f) {
                 case Z_SHOPS: offer(5 + a * 4, 7 + b * 3, 1.2f, 0.8f, LT_SHOP, 6 + c * 8 + dense * d * 14); step += 0.8f + (d < 0.15f ? 7 : 0); break;
                 case Z_FLATS: offer(8 + a * 5, 7 + b * 2, 3.2f, 0.8f, LT_FLATS, 11 + c * 9 + dense * d * 16); step += 3 + d * 5; break;
                 case Z_WORKS: offer(18 + a * 14, 12 + b * 9, 7, 1.5f, LT_SHED, 0); offer(10 + a * 5, 8 + b * 3, 5, 1.5f, LT_SHED, 0); step += 8 + d * 12; break;
-                default: offer(5.4f + a * 1.8f, 4 + b, 6 + c * 2.5f, 0.8f, LT_HOUSE, 0); step += 5 + d * 5; break; }
+                default: { float ex = exurb(o.x, o.z); offer(5.4f + a * 1.8f + ex, 4 + b, 6 + c * 2.5f + ex * (2 + d * 3), 0.8f, LT_HOUSE, 0); step += 5 + d * 5 + ex * (8 + c * 22); break; } }   // at the edge of town they sit further back, with ground all round
             t += tmax(step, 6.0f);
         } };
     u32 S = hash2(f.a * 3 + f.half, f.b, g_seed + 80); auto isMain = [](int kind) { return kind == RD_AVENUE; };

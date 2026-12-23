@@ -127,6 +127,7 @@ enum Role { ROLE_RACER, ROLE_TRAFFIC, ROLE_COP };
 struct Agent {
     Car car; int model; Driver drv; Path path; std::vector<float> lim; int role; char name[24];
     int cpN; bool chasing; float routeT; bool routed;   // free-route checkpoints passed; police: chasing, route refresh
+    bool sees, searching; float seeT; int slot;         // police: has you in sight, looking for you, when it next looks, and its place in the pack
     // (agents are always made as Agent(), so these start at zero)
     bool finished; float finishT, prog, lastS; int lap, idx; NodeId node; GEdge edge; bool hasEdge; float nearT; bool nearMissed;
     std::vector<GEdge> edges; float stuckT, life; NodeId prevNode; float baseSkill;
@@ -562,8 +563,8 @@ static void drawSkids() {
 }
 
 // ------------------------------------------------------------------ knockable props: still in the chunk until a car hits them, then they fly
-static const float PROP_R[PR_COUNT] = { 0.3f, 0.45f, 0.8f, 0.25f, 0.32f, 0.35f, 0.15f, 0.7f, 0.15f, 0.2f, 0.8f, 1.2f, 0.4f }, PROP_MASS[PR_COUNT] = { 0.012f, 0.05f, 0.12f, 0.07f, 0.025f, 0.07f, 0.03f, 0.05f, 0.03f, 0.015f, 0.015f, 0.025f, 0.02f },
-    PROP_HC[PR_COUNT] = { 0.35f, 0.48f, 0.75f, 0.38f, 0.5f, 0.6f, 0.75f, 0.42f, 1.4f, 0.7f, 0.45f, 0.6f, 1.0f }, PROP_FAR[PR_COUNT] = { 220, 220, 220, 130, 150, 150, 120, 150, 200, 120, 170, 260, 220 };   // PROP_FAR: how far off each is still drawn
+static const float PROP_R[PR_COUNT] = { 0.3f, 0.45f, 0.8f, 0.25f, 0.32f, 0.35f, 0.15f, 0.7f, 0.15f, 0.2f, 0.8f, 1.2f, 0.4f, 0.15f, 0.15f, 0.15f, 0.2f, 0.2f, 0.3f, 0.5f, 0.6f }, PROP_MASS[PR_COUNT] = { 0.012f, 0.05f, 0.12f, 0.07f, 0.025f, 0.07f, 0.03f, 0.05f, 0.03f, 0.015f, 0.015f, 0.025f, 0.02f, 0.03f, 0.03f, 0.03f, 0.02f, 0.02f, 0.04f, 0.02f, 0.02f },
+    PROP_HC[PR_COUNT] = { 0.35f, 0.48f, 0.75f, 0.38f, 0.5f, 0.6f, 0.75f, 0.42f, 1.4f, 0.7f, 0.45f, 0.6f, 1.0f, 1.4f, 1.4f, 1.4f, 0.8f, 0.8f, 0.6f, 0.3f, 0.6f }, PROP_FAR[PR_COUNT] = { 220, 220, 220, 130, 150, 150, 120, 150, 200, 120, 170, 260, 220, 200, 200, 260, 260, 260, 130, 110, 220 };   // PROP_FAR: how far off each is still drawn
 static std::vector<Vtx> g_propMesh[PR_COUNT];
 static void buildPropMeshes() {
     for (int k = PR_HYDRANT; k < PR_COUNT; k++) propMesh(k, g_propMesh[k]);
