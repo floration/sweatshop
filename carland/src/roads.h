@@ -555,8 +555,8 @@ struct RoadLine { std::vector<DP> p; float hw; int kind; bool ghost; float skip0
 // Round a junction every road lies in one plane, the slope of the ground there, so that their surfaces meet edge to edge
 // instead of one poking through another. Further off each goes back to level across, and to its own height
 static void levelAt(RoadLine& r, NodeId n, float flat) {
-    const Corner& c = cornerOf(n); if (c.round) { if (c.R < 11) return; flat = c.R + 10; } size_t m = r.p.size(); if (r.tilt.empty()) r.tilt.assign(m, 0.0f); float y0 = roadY(c.p.x, c.p.z);
-    for (size_t i = 0; i < m; i++) { DP& p = r.p[i]; float k = 1 - smooth(flat, flat + 20, (float)dist2d(p, c.p)); if (k <= 0) continue; const DP &a = r.p[i ? i - 1 : 0], &b = r.p[i + 1 < m ? i + 1 : m - 1]; double l = tmax(dist2d(a, b), 1e-6), sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l;
+    const Corner& c = cornerOf(n); if (c.round) flat = c.R + 10; size_t m = r.p.size(); if (r.tilt.empty()) r.tilt.assign(m, 0.0f); float y0 = roadY(c.p.x, c.p.z);
+    for (size_t i = 0; i < m; i++) { DP& p = r.p[i]; float k = 1 - smooth(flat, flat + 20, (float)dist2d(p, c.p)); if (k <= 0) continue; const DP &a = r.p[i ? i - 1 : r.ring ? m - 2 : 0], &b = r.p[i + 1 < m ? i + 1 : r.ring ? 1 : m - 1]; double l = tmax(dist2d(a, b), 1e-6), sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l;
         p.y = lerpf(p.y, y0 + c.gx * (float)(p.x - c.p.x) + c.gz * (float)(p.z - c.p.z), k); r.tilt[i] = lerpf(r.tilt[i], c.gx * (float)sx + c.gz * (float)sz, k); }
 }
 static void addLine(std::vector<RoadLine>& out, const std::vector<DP>& pts, int kind, float past0, float past1, bool ghost = false) {   // past0, past1: how far to run on beyond each end

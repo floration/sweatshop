@@ -5,11 +5,12 @@
 //   buildings, trees or bridge piers standing on a carriageway, and buildings cut into the ground.
 #pragma once
 
-enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_JOG, RC_STEEP, RC_BLOCKED, RC_BURIED, RC_SUNK, RC_FIGHT, RC_COUNT };
-static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "junctions that aren't square", "streets that don't line up", "steep roads", "things standing on a road", "ground showing through a road", "buildings cut into the ground", "surfaces flickering through each other" };
+enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_JOG, RC_STEEP, RC_BLOCKED, RC_BURIED, RC_SUNK, RC_FIGHT, RC_LEDGE, RC_UNSEEN, RC_COUNT };
+static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "junctions that aren't square", "streets that don't line up", "steep roads", "things standing on a road", "ground showing through a road", "buildings cut into the ground", "surfaces flickering through each other", "ledges in a junction", "junctions that don't drive the way they look" };
 struct RoadCheck {
     int bad[RC_COUNT] = {}, corners = 0, culs = 0, streets = 0, ramps = 0, chunks = 0, things = 0; double kmStreet = 0, kmMotor = 0;
     int most = 0; double verts = 0;   // corners in the biggest chunk, and in all of them
+    int felt = 0, ledges = 0, offs = 0; double feelN = 0; float ledge = 0, feelOff = 0;   // junctions driven over: spots over 0.1 m of ledge, or that far from what's drawn, and the worst of each
     int plots = 0, tallBase = 0; float base = 0, sumBase = 0, bank = 0;   // buildings looked at, how many show over 1.5 m of foundation, the most and the total shown, and the highest ground 2 m out from a wall
     int spots = 0, crossings = 0, skewed = 0, bigRound = 0, smallRound = 0; float bent = 0, skew = 0, slipSkew = 0, minJog = 1e9f, minClear = 1e9f, gradeS = 0, gradeM = 0, gradeR = 0; std::vector<std::string> notes;
     void fail(int what, double x, double z, const char* fmt, ...) {
@@ -44,6 +45,25 @@ static void checkFights(const ChunkData& cd, RoadCheck& C) {
                 vec3 n0 = nrm(t), n1 = nrm(h.t); if (dot(n0, n1) < 0) n1 = -n1; if (len(n0 - n1) > 0.002f) continue;   /* two slopes that cross meet in one clean line; only lying together flickers */
                 float p[3]; p[ax] = h.d * sg; p[ua] = i + 0.41f; p[va] = j + 0.37f + off;
                 C.fail(RC_FIGHT, ox + p[0], oz + p[2], "seen from side %d at height %.1f, materials %d (%d %d %d) and %d (%d %d %d), %.4f m apart", dir, p[1], q.m, q.r, q.g, q.b, r.m, r.r, r.g, r.b, h.d - d); if (++found >= 2) break; } } }
+}
+// what the wheels feel against what's drawn, over the 32 m round a junction: no ledges in the road, and nothing invisible to
+// drive on or sink into. The drawn height comes from the mesh's own triangles
+static void checkFeel(NodeId n, RoadCheck& C) {
+    const Corner c = cornerOf(n); static const int K = 160; const float q = 0.2f; ChunkData cd; cd.cx = (int)floor(c.p.x / CHUNK); cd.cz = (int)floor(c.p.z / CHUNK); cd.lod = 0; cd.gen = 0; buildChunk(cd); C.felt++;
+    const float mx = (float)(c.p.x - cd.cx * (double)CHUNK), mz = (float)(c.p.z - cd.cz * (double)CHUNK), x0 = mx - K * q * 0.5f, z0 = mz - K * q * 0.5f, y0 = roadY(c.p.x, c.p.z); const float none = -1e9f;
+    std::vector<float> seen(K * K, none), feel(K * K, none); std::vector<u8> road(K * K, 0);
+    for (size_t t = 0; t + 2 < cd.verts.size(); t += 3) { const Vtx *v = &cd.verts[t]; if (v->m != 1 && v->m != 3 && v->m != 5 && v->m != 13) continue; float e1 = v[1].x - v->x, f1 = v[1].z - v->z, e2 = v[2].x - v->x, f2 = v[2].z - v->z, det = e1 * f2 - e2 * f1; if (fabsf(det) < 1e-4f) continue;
+        float lx = v->x + tmin(0.0f, tmin(e1, e2)), hx = v->x + tmax(0.0f, tmax(e1, e2)), lz = v->z + tmin(0.0f, tmin(f1, f2)), hz = v->z + tmax(0.0f, tmax(f1, f2));
+        for (int j = tmax(0, (int)ceilf((lz - z0) / q)); j < K && z0 + j * q <= hz; j++) for (int i = tmax(0, (int)ceilf((lx - x0) / q)); i < K && x0 + i * q <= hx; i++) { float x = x0 + i * q - v->x, z = z0 + j * q - v->z, s = (x * f2 - e2 * z) / det, w = (e1 * z - x * f1) / det; if (s < -1e-4f || w < -1e-4f || s + w > 1.0001f) continue; float y = v->y + (v[1].y - v->y) * s + (v[2].y - v->y) * w; if (fabsf(y - y0) < 4.5f && y > seen[j * K + i]) seen[j * K + i] = v->m == 13 ? 1e6f : y; } }
+    for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { float x = x0 + i * q, z = z0 + j * q, h; vec3 nn; if (x < 0 || z < 0 || x >= CHUNK || z >= CHUNK) continue; bool r = roadAt(&cd, x, z, y0 + 4, h, nn); road[j * K + i] = r; feel[j * K + i] = r ? h : gridH(&cd, x, z); }
+    float led = 0, off = 0; int li = 0, lj = 0, oi = 0, oj = 0;
+    for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { int k = j * K + i; if (feel[k] == none) continue; float px = x0 + i * q, pz = z0 + j * q; if (len2d(px - mx, pz - mz) > K * q * 0.5f) continue;
+        for (int d = 0; d < 2; d++) { if ((d ? j : i) + 1 >= K) continue; int o = k + (d ? K : 1); if (feel[o] == none || !(road[k] && road[o])) continue; C.feelN++; float s = fabsf(feel[o] - feel[k]); if (s > 0.1f) C.ledges++; if (s > led) { led = s; li = i; lj = j; } }
+        bool edge = px < 10 || pz < 10 || px > CHUNK - 10 || pz > CHUNK - 10; if (road[k] && !edge && seen[k] > -1e8f && seen[k] < 1e5f) { float s = fabsf(feel[k] - seen[k]); if (s > 0.1f) C.offs++; if (s > off) { off = s; oi = i; oj = j; } } }
+    C.ledge = tmax(C.ledge, led); C.feelOff = tmax(C.feelOff, off); const double ox = cd.cx * (double)CHUNK, oz = cd.cz * (double)CHUNK;
+    if (led > 0.15f) C.fail(RC_LEDGE, ox + x0 + li * q, oz + z0 + lj * q, "%.2f m, %.1f, %.1f from the middle of a junction on a %.0f%% slope (type %d, %d roads, round %d R %.0f)", led, li * q - 16, lj * q - 16, len2d(c.gx, c.gz) * 100, n.t, c.deg, c.round, c.R);
+    if (led > 0.15f) for (int e = 0; e < 3; e++) { float x = x0 + (li + (e == 1)) * q, z = z0 + (lj + (e == 2)) * q; std::string w; char b[120]; for (u16 k : cd.bucket[(int)clampf(floorf(z / 20), 0, 7) * 8 + (int)clampf(floorf(x / 20), 0, 7)]) { float t, y, in; const RSeg& s = cd.segs[k]; if (segPatch(x, z, s, t, y, in)) { snprintf(b, sizeof b, " [road kind %d, %.2f along, height %.2f, %.2f in]", s.kind, t, y, in); w += b; } } C.notes.push_back("         there:" + w); }
+    if (off > 0.25f) /* a sliver of kerb corner is left undrawn here and there, 0.21 m down to the soil: driving over it as if it were there is right */ C.fail(RC_UNSEEN, ox + x0 + oi * q, oz + z0 + oj * q, "%.2f m (felt %.2f, drawn %.2f), %.1f, %.1f from the middle of a junction on a %.0f%% slope (type %d, %d roads, round %d R %.0f)", off, feel[oj * K + oi], seen[oj * K + oi], oi * q - 16, oj * q - 16, len2d(c.gx, c.gz) * 100, n.t, c.deg, c.round, c.R);
 }
 static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) {
     GraphCache gc; struct E { GEdge e; NodeId from; std::vector<DP> p; }; std::vector<E> es; std::unordered_set<u64> seen; std::vector<GEdge> ed;
@@ -94,6 +114,9 @@ static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) 
         while (!q.empty()) { NodeId n = q.back(); q.pop_back(); edgesOf(n, ed); for (const GEdge& e : ed) { DP p = nodePos(e.to); if (fabs(p.x - cx) > W || fabs(p.z - cz) > W) continue; rev[nkey(e.to)].push_back(nkey(n)); if (!fwd.count(nkey(e.to))) { fwd[nkey(e.to)] = e.to; q.push_back(e.to); } } }
         std::unordered_set<u64> bk; std::vector<u64> r; r.push_back(nkey(st)); bk.insert(nkey(st)); while (!r.empty()) { u64 k = r.back(); r.pop_back(); for (u64 o : rev[k]) if (bk.insert(o).second) r.push_back(o); }
         for (const NodeId& n : nodes) { bool to = fwd.count(nkey(n)) != 0, from = bk.count(nkey(n)) != 0; if (to && from) continue; DP p = nodePos(n); C.fail(RC_CUTOFF, p.x, p.z, "%s %d,%d: %s", n.t ? "corner" : "motorway node", n.i, n.j, to ? "no way back" : "no way there"); } } }
+    // how the junctions drive: the eight steepest here, and four more
+    if (solid) { std::vector<std::pair<float, int>> st; for (int k = 0; k < (int)nodes.size(); k++) if (nodes[k].t) { const Corner& c = cornerOf(nodes[k]); if ((c.deg >= 3 || c.round) && c.p.x > cx - R && c.p.x < cx + R && c.p.z > cz - R && c.p.z < cz + R) st.push_back(std::make_pair(-len2d(c.gx, c.gz), k)); }
+        std::sort(st.begin(), st.end()); for (size_t k = 0; k < st.size() && k < 12; k++) checkFeel(nodes[st[k < 8 ? k : (k - 7) * st.size() / 5].second], C); }
     // what's been built: nothing solid may stand on a carriageway
     std::vector<DP> mixed; if (solid) for (const NodeId& n : nodes) if (n.t == 1 && mixed.size() < 20) { edgesOf(n, ed); bool a = false, b = false; for (const GEdge& e : ed) (e.kind == RD_AVENUE ? a : b) = true; float r; if ((a && b) || isRound(n, r)) mixed.push_back(nodePos(n)); }   // always look at some where a country road meets an avenue, and at big roundabouts
     if (solid) for (int k = 0; k < 30 + (int)mixed.size(); k++) { ChunkData cd; int m = (int)(R * 0.5 / CHUNK); u32 h = hash2(k, (int)(cx + cz), 77);
@@ -126,10 +149,12 @@ static void runRoadChecks() {
         g_seed = sd; struct Job { double x, z; RoadCheck c; }; std::vector<Job> jobs(8); u32 s = sd * 2654435761u | 1; for (size_t k = 0; k < jobs.size(); k++) { jobs[k].x = k ? (rnd01(s) - 0.5f) * 80000.0 : 0; jobs[k].z = k ? (rnd01(s) - 0.5f) * 80000.0 : 0; }
         std::atomic<int> next(0); std::vector<std::thread> th; for (int t = 0; t < 4; t++) th.push_back(std::thread([&]() { for (int k; (k = next++) < (int)jobs.size();) checkArea(jobs[k].x, jobs[k].z, 2000, true, jobs[k].c); })); for (auto& t : th) t.join();
         RoadCheck A; for (Job& j : jobs) { const RoadCheck& c = j.c; int n = 0; for (int q = 0; q < RC_COUNT; q++) { A.bad[q] += c.bad[q]; n += c.bad[q]; } A.corners += c.corners; A.culs += c.culs; A.streets += c.streets; A.ramps += c.ramps; A.chunks += c.chunks; A.things += c.things; A.kmStreet += c.kmStreet; A.kmMotor += c.kmMotor; A.most = tmax(A.most, c.most); A.verts += c.verts;
+            A.felt += c.felt; A.ledges += c.ledges; A.offs += c.offs; A.feelN += c.feelN; A.ledge = tmax(A.ledge, c.ledge); A.feelOff = tmax(A.feelOff, c.feelOff);
             A.plots += c.plots; A.tallBase += c.tallBase; A.base = tmax(A.base, c.base); A.sumBase += c.sumBase; A.bank = tmax(A.bank, c.bank); A.crossings += c.crossings; A.skewed += c.skewed; A.bigRound += c.bigRound; A.smallRound += c.smallRound; A.bent = tmax(A.bent, c.bent); A.skew = tmax(A.skew, c.skew); A.slipSkew = tmax(A.slipSkew, c.slipSkew); A.minJog = tmin(A.minJog, c.minJog); A.minClear = tmin(A.minClear, c.minClear); A.gradeS = tmax(A.gradeS, c.gradeS); A.gradeM = tmax(A.gradeM, c.gradeM); A.gradeR = tmax(A.gradeR, c.gradeR); for (const std::string& w : c.notes) if (A.notes.size() < 24) A.notes.push_back(w); total += n; }
         LOG("road check, seed %u: 8 areas of 4 km, %d junctions, %d cul-de-sacs, %d streets (%.0f km), %.0f km of motorway, %d slip roads, %d chunks with %d solid things", sd, A.corners, A.culs, A.streets, A.kmStreet, A.kmMotor, A.ramps, A.chunks, A.things);
         LOG("   least square junction %.1f deg out (slip road %.1f), closest junctions %.0f m apart, lowest bridge %.1f m, steepest street %.0f%%, motorway %.0f%%, slip road %.0f%%", A.skew, A.slipSkew, A.minJog,A.minClear, A.gradeS * 100, A.gradeM * 100, A.gradeR * 100);
         LOG("   skewed crossings: %d of %d, roads opposite each other at most %.1f deg out of line. roundabouts: %d where main roads meet, %d in neighborhoods", A.skewed, A.crossings, A.bent, A.bigRound, A.smallRound);
+        LOG("   %d junctions felt: worst ledge %.2f m, %d spots over 0.1 m; worst gap between felt and drawn %.2f m, %d spots over 0.1 m, of %.0f thousand", A.felt, A.ledge, A.ledges, A.feelOff, A.offs, A.feelN / 1000);
         LOG("   %d buildings: %.2f m of foundation showing on average, %.1f m at most, over 1.5 m on %d. The ground 2 m out from a wall is never more than %.1f m above the floor", A.plots, A.plots ? A.sumBase / A.plots : 0.0f, A.base, A.tallBase, A.bank);
         LOG("   a chunk has %.0f corners on average, %d at most", A.chunks ? A.verts / A.chunks : 0.0, A.most);
         for (int q = 0; q < RC_COUNT; q++) if (A.bad[q]) LOG("   PROBLEM: %d %s", A.bad[q], RC_NAME[q]); for (const std::string& w : A.notes) LOG("%s", w.c_str());

@@ -179,6 +179,9 @@ THE WORLD (src/maps.h, src/roads.h, src/town.h, src/world.h)
   Motorways     Every 5.8 km or so, both ways: two one-way carriageways, always bridged over what they cross, with
                 barriers, piers, lamps and signs. Slip roads join them to the streets at interchanges, and
                 cloverleafs join them to each other. Traffic, police, races and the GPS all use them.
+  Hitbox        You drive on the very surface that's drawn (segPatch and roadAt in src/world.h). Where roads overlap in a
+                junction it runs smoothly from one to the next. The road check drives over the steepest junctions of each
+                area and fails on any ledge over 15 cm, or if the road felt isn't where it's drawn.
   Road check    The self test checks 48 areas of 4 km in six worlds (src/roadtest.h) for dead ends, places you can't
                 reach or leave, crossings with no junction, low bridges, junctions that are too sharp (over 30
                 degrees from square, or 15 for a slip road) or too close together, opposite roads that don't
