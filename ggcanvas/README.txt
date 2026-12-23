@@ -355,6 +355,8 @@ BUILDING
   src\stretch.h     the cloth on its bars, thread by thread             shaders\frame.glsl  its edges, folds, sides and staples
   src\test_frame.h  their tests (group 49)
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
+  src\rainforest.h  "only 50" paints a rainforest in thick acrylic, saved as gallery\impasto_rainforest.ggcanvas (drop it on the
+                    window to open it), with pictures in test_results\. "only 150" is a quick rough one, "only 250" just the plan
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
   shaders\stone.glsl  the marble, granite and grain of the interface; shaders\ui.frag puts

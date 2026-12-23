@@ -23,7 +23,8 @@ struct Masters : Evening {
     // Fat over lean: every later layer gets more oil than the one below, or it cracks. This is how much has been added so far.
     float fat = 0; void mix(const Parts& m, int tool, float mm, float load = .8f, float thin = .05f) { dipIn(m, tool, mm, load, thin, 0); go1(); }
     float heaped = 0; // how much the paint is heaped on from here on, 0 to 1
-    void dipIn(const Parts& m, int tool, float mm, float load, float thin, float med) { a.type = OIL; a.body = heaped; a.thin = thin; a.med = med + fat; a.load = load; memset(a.parts, 0, sizeof a.parts); for (auto& p : m) a.parts[p.first] += p.second; a.setTool(tool); a.size[tool] = mm; a.reload(true); }
+    int paints = OIL; // the masters all use oil
+    void dipIn(const Parts& m, int tool, float mm, float load, float thin, float med) { a.type = paints; a.body = heaped; a.thin = thin; a.med = med + fat; a.load = load; memset(a.parts, 0, sizeof a.parts); for (auto& p : m) a.parts[p.first] += p.second; a.setTool(tool); a.size[tool] = mm; a.reload(true); }
 
     // ---- one way of covering ground: what brush, how long the strokes, how thick, how freely the color wanders
     struct Br {
