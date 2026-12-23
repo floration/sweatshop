@@ -300,8 +300,29 @@ static const MapDef MD[] = {
     {"The Gullet", "Tricky", "Something swallowed the camp. It is a very short way down.", 1, true,
      {{500, -40, 505, 90, 440, 200, 425, 320, 510, 430, 580, 530, 520, 632}, {}},
      {{0, 235, 440, 84, 0}, {0, 770, 330, 88, 0}}, {}, {{0, 540, 270, 36, 0}, {0, 320, 220, 34, 0}, {0, 455, 520, 30, 0}, {1, 34, 150, 52, 15}, {1, 34, 320, 52, 15}, {1, 34, 620, 52, 15}, {1, 966, 120, 52, 15}, {1, 966, 470, 52, 15}, {1, 966, 630, 52, 15}}, 470, 660, 0, 0, 2, 104, -6, 2},
+    // the third page
+    {"The Long Penance", "Beginner", "The longest road there is, seven rows of it. Plenty of time to think.", 1, false,
+     {{80, -40, 80, 630, 210, 630, 210, 90, 340, 90, 340, 470, 470, 470, 470, 90, 600, 90, 600, 630, 730, 630, 730, 90, 860, 90, 860, 540}, {}},
+     {{0, 405, 612, 48, 0}}, {}, {{1, 145, 330, 16, 80}, {0, 665, 360, 24, 0}, {1, 958, 330, 18, 150}}, 860, 602, 0, 0, 1, 70, 4, 1},
+    {"Kingsbarrow", "Gentle", "Once around the grave, then back around farther out. The top only covers the inner ring.", 1, true,
+     {{540, -40, 535, 60, 545, 160, 600, 245, 660, 300, 682, 370, 655, 445, 585, 500, 490, 520, 395, 500, 325, 445, 300, 370, 325, 295, 385, 235, 400, 165, 345, 105, 250, 125, 165, 220, 120, 370, 170, 515, 305, 621, 490, 660, 675, 621, 810, 515, 860, 370, 805, 220}, {}},
+     {{0, 68, 82, 56, 0}, {0, 935, 645, 60, 0}}, {}, {{0, 490, 370, 28, 0}, {0, 770, 370, 20, 0}, {0, 210, 370, 20, 0}, {0, 490, 590, 20, 0}, {0, 950, 60, 34, 0}}, 772, 162, 0, 0, 0, 80, -1, 1},
+    {"The Black River", "Medium", "One river, three bridges. Hold the water and you hold them all.", 1, true,
+     {{-40, 150, 150, 120, 350, 140, 500, 150, 680, 130, 830, 190, 800, 310, 650, 350, 500, 360, 330, 360, 190, 400, 170, 520, 290, 600, 500, 600, 690, 580, 830, 520, 900, 455}, {}},
+     {{1, 500, 360, 58, 360}, {0, 475, 255, 72, 0}, {0, 530, 480, 72, 0}}, {}, {{1, 310, 250, 44, 32}, {0, 690, 240, 24, 0}, {0, 680, 465, 24, 0}, {0, 60, 640, 34, 0}, {0, 940, 90, 34, 0}}, 925, 395, 0, 0, 2, 88, 3, 0},
+    {"The Broken Wall", "Expert", "A wall keeps the two roads apart. Only the breaches see both.", 2, true,
+     {{-40, 205, 70, 200, 130, 95, 225, 90, 275, 190, 335, 275, 440, 195, 530, 75, 630, 140, 700, 270, 780, 200, 820, 85, 910, 110, 936, 297}, {-40, 515, 70, 520, 130, 625, 225, 630, 275, 530, 335, 445, 440, 525, 530, 645, 630, 580, 700, 450, 780, 520, 820, 635, 910, 610, 936, 423}},
+     {{0, 530, 495, 54, 0}}, {}, {{1, 140, 360, 140, 24}, {1, 515, 360, 135, 24}, {1, 805, 360, 55, 24}, {0, 530, 215, 34, 0}, {0, 52, 90, 28, 0}, {0, 955, 60, 32, 0}, {0, 955, 660, 32, 0}}, 935, 360, 0, 0, 1, 100, -2, 2},
+    {"Liar's Road", "Expert", "One long road and one shortcut. Half of them know the shortcut.", 2, true,
+     {{-40, 610, 130, 620, 280, 560, 250, 440, 130, 370, 120, 230, 240, 130, 400, 130, 470, 240, 440, 370, 480, 500, 600, 590, 740, 580, 850, 500, 905, 405}, {590, -40, 600, 70, 700, 110, 780, 60, 870, 110, 850, 210, 740, 230, 690, 310, 760, 370, 845, 350}},
+     {{0, 345, 295, 62, 0}, {0, 640, 455, 56, 0}}, {}, {{0, 545, 300, 16, 0}, {0, 60, 60, 34, 0}, {0, 380, 660, 24, 0}, {0, 955, 640, 34, 0}, {0, 960, 220, 24, 0}}, 905, 345, 0, 0, 2, 76, 1, 2},
+    {"The Bottomless", "Medium", "They drop into the pit and climb out the other side. Nothing reaches them down there.", 1, true,
+     {{300, -40, 320, 50, 440, 92, 650, 90, 840, 130, 910, 250, 850, 350, 725, 365, 480, 370, 235, 365, 120, 385, 80, 480, 150, 600, 340, 640, 560, 638}, {}},
+     {}, {}, {{0, 400, 365, 165, 0}, {0, 560, 365, 165, 0}, {1, 480, 365, 80, 165}, {0, 60, 230, 30, 0}, {0, 955, 650, 32, 0}, {0, 955, 60, 30, 0}}, 622, 632, 0.446f, 0.656f, 0, 66, -5, 0},
 };
-static const int NMAPS = 12, OLDMAPS = 6;  // the first six, whose records come first in the settings file
+// The settings file holds the records of the first six maps first, of the next six in the middle, and of all later ones at the very end.
+static const int NMAPS = 18, OLDMAPS = 6, MIDMAPS = 12, M_RIVER = 14, M_PIT = 17;
+static_assert(sizeof MD / sizeof *MD == NMAPS && NMAPS % 6 == 0, "the picker shows full pages of six");
 // hp is for beasts only. extra: how many of the small balloons bring a modifier the round list did not give them. heal: can lives come back?
 struct DiffDef { const char* name; int rounds, lives; float cost, speed, hp, bossHp; const char* note; float extra; bool heal; const char* rule; };
 static const int NDIFF = 6;

@@ -349,9 +349,36 @@ Wins out of 200 made-up plans, and out of eight fixed builds that know nothing a
 - Two mixed builds around the new towers win 7 of 12 on Normal and 4 of 12 on Hard. The five old ones, with nothing from
   missions, win 20 of 30 and 7 of 30.
 
+## The third page of maps
+
+The five mixed builds with nothing from missions, wins out of 5:
+
+| Map | Grade | Road | Easy | Normal | Hard | Damned | Torment | Oblivion |
+|---|---|---|---|---|---|---|---|---|
+| The Long Penance | Beginner | 4128 | 5 | 5 | 4 | 2 | 2 | 1 |
+| Kingsbarrow | Gentle | 2908 | 5 | 5 | 1 | 0 | 0 | 0 |
+| The Black River | Medium | 2576 | 5 | 4 | 2 | 2 | 0 | 0 |
+| The Bottomless | Medium | 2300, a fifth of it in the pit | 5 | 3 | 2 | 0 | 0 | 0 |
+| The Broken Wall | Expert | 1644 and its mirror image | 3 | 0 | 0 | 0 | 0 | 0 |
+| Liar's Road | Expert | 2024 and a shortcut | 3 | 0 | 0 | 0 | 0 | 0 |
+
+A new player's "bit of everything" build wins Easy on all six and Normal on none.
+
+| Finding | Fix |
+|---|---|
+| Did the first twelve maps change? | no: every earlier bot game and mission plan ends exactly as before |
+| The Bottomless was planned as Expert, but every bot won Easy untouched and planes won Hard | the road starts later and the camp moved closer. The same number of bots still win, so it is called Medium |
+| The Broken Wall was planned as Tricky, but no bot wins it on Normal | longer roads did not change that, so it is Expert. The bots don't know what a breach is good for; a person should do better |
+| Balloons would have vanished before they reached the pit | the self-test now compares the pit's rim with the hidden part of the road |
+| The pit's rim had notches where its circles met | one straight piece between two half circles |
+| Records of the new maps in an old settings file | they go at the very end; a file from the last version loads with everything in it, and the new maps start empty |
+
+- **Open question:** The Long Penance is generous. Boats with planes win it up to Torment, from one small pond. It is the map
+  to learn on and pays the least, like Bonewood Clearing, where the same build wins Oblivion.
+
 ## Still open
 
-- **The Blind Mine** is the hardest map: no bot wins it on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
+- **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
 - **Gunboats are strong** where there is water: with planes they have six of the seven Hard wins and every win above that, and see the
   Ferryman above. A build that survives Hard there goes on to win Damned untouched, so rounds 61 to 90 may be too kind to it.
 - **Late money snowballs.** The one bot that wins Oblivion lives off a Black Market and its legend, and earns about

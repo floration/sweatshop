@@ -384,8 +384,14 @@ A stun is followed by about a second in which the balloon can't be stunned again
 | Crow's Cross | two roads that cross twice: a few spots reach both, and there are never enough of them | dead wheat, haystacks, a scarecrow |
 | The Blind Mine | two long tunnels hide well over a third of the road: most of the damage must fit into three short stretches | rails, ore, stalagmites |
 | The Gullet | the shortest road of all: whatever you own has seconds, not minutes | flesh, ribs, teeth, pools of bile |
+| The Long Penance | the longest road of all, in seven rows: one tower between two rows is busy most of the round | cloister garden, worn flagstones, candles, a stone angel |
+| Kingsbarrow | a ring around the grave, then a wider ring the other way: the top of the mound sees the inner one whole, the outer one needs a second camp | a stepped burial mound, standing stones, the king's door |
+| The Black River | one river, three bridges: a boat between two bridges covers both, so the water is worth more than the land | black water, plank bridges, a mill |
+| The Broken Wall | two roads with a wall between them, just where a tower would reach both. Two breaches are left, and both roads bend toward them | battlefield mud, arrows, shields, a catapult |
+| Liar's Road | one road is long, the other a shortcut, and they share the balloons: money must go where time is short | heather, toadstools, more signposts than roads |
+| The Bottomless | the road drops into a pit and climbs out on the far side: two separate fights with a pause in between, and no water | bare rock, ledges, chains, something looking up |
 
-The second six are open from the start. No tune, balloon or tower was added for them; the road alone has to make the difference.
+The second and third six are open from the start. No tune, balloon or tower was added for them; the road alone has to make the difference.
 
 ## Sound
 
