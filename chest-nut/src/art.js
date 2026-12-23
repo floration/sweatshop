@@ -112,9 +112,23 @@ function bitsOf(look, kind = 'chest') {          // what flies off when one pops
 // Monsters: art/mob_<name>.png, and wee_<name> for windows with less room (tools/mobs.py). They stand in the left column.
 const MOB_LOOKS = Object.keys(FILES).filter(k => k.startsWith('mob_')).map(k => k.slice(3)).sort(), mobOff = new Set(), MOBS_ON = { on: true };      // both set in the Monsters tab (racks.js)
 const BOSS = '_colossus', BOSS_HITS = 12;      // tools/boss.py. Takes that many hits, after half of them its picture is mobhurt_colossus. When it comes is up to fillDen
+// The categories, for the Monsters tab and for a fair mix. A new picture that isn't listed here ends up in Others.
+const MOB_KINDS = Object.entries({
+  Skeletons: 'skeleton bruiser pikeman legionary halberdier crossbowman archer bannerman assassin samurai berserker executioner corsair gladiator crusader headless wizard pyromancer cryomancer necromancer king',
+  Undead: 'ghoul lich mummy wraith',
+  Beasts: 'hellhound rat spider werewolf worm',
+  Brutes: 'butcher golem minotaur troll',
+  Horrors: 'angler beholder demon slime',
+  Forest: 'mushroom treant',
+  Bosses: 'colossus',
+}).map(([name, list]) => ({ name, looks: list.split(' ').map(n => '_' + n).filter(l => MOB_LOOKS.includes(l)) }));
+{ const rest = MOB_LOOKS.filter(l => !MOB_KINDS.some(k => k.looks.includes(l))); if (rest.length) MOB_KINDS.push({ name: 'Others', looks: rest }); }
+const kindOfMob = l => MOB_KINDS.find(k => k.looks.includes(l));
+// First a category, then one of it, so a big category doesn't crowd out the rest.
 function newMob(near) {
   const all = MOB_LOOKS.filter(l => !mobOff.has(l)), on = all.length > 1 ? all.filter(l => l !== BOSS) : all, free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length > 1 ? on.filter(l => l !== near[near.length - 1]) : on.length ? on : MOB_LOOKS;
-  return from[Math.floor(Math.random() * from.length)];
+  const kinds = MOB_KINDS.map(k => k.looks.filter(l => from.includes(l))).filter(k => k.length), kind = kinds[Math.floor(Math.random() * kinds.length)];
+  return kind[Math.floor(Math.random() * kind.length)];
 }
 // Any look that is switched on, but not one of the last few in the stack again.
 function newLook(near) {

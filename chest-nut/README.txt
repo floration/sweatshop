@@ -67,8 +67,14 @@ ART, FONT AND COLORS
   them all, "-- chest_coffin chest_mimic" just those). They only look different.
   Everything molten uses the liquid in tools\molten.py ("-- lava" draws all items
   with lava on them): it is sculpted with real thickness, never drawn as lines.
-  Its Monsters tab does the same for the 21 monsters and can hide their column.
-  They are sculpted in tools\mobs.py and tools\mobs2.py: balls, tubes and plates
+  Its Monsters tab does the same for the 41 monsters and can hide their column.
+  They are in categories (Skeletons, Undead, Beasts, Brutes, Horrors, Forest,
+  Bosses): click one at the top to see it, right click it to put only that one in
+  the column. The lists are MOB_KINDS in src\art.js, a new monster goes in there.
+  The column picks a category first and then a monster, so they mix evenly. The
+  skeleton troop is in tools\skeletons.py ("-- skeletons" draws all 20 and needs
+  a lot of memory, "-- mob_king mob_wizard" just those, five at a time is safe).
+  The others are sculpted in tools\mobs.py and tools\mobs2.py: balls, tubes and plates
   pressed into one lump of clay, then given fur, bark, bandages or warts ("-- mobs"
   draws them all, "-- draft mob_ghoul mob_troll" just those and quicker, in obj\
   there is a big_mobs picture at triple size). The boss is in tools\boss.py, whole

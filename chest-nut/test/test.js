@@ -80,7 +80,8 @@ ready.then(async ok => {
   }
   if (/^mobs/.test(scene)) {                            // the monster viewer, mobs2: all of them at triple size
     devGo('mobs'); toggleDev(true);
-    if (scene === 'mobs2') { denPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1500px;max-height:none'; }
+    if (scene !== 'mobs') denPage.querySelector(`[data-kind="${scene === 'mobs2' ? 'Skeletons' : ''}"]`).click();
+    if (scene !== 'mobs') { denPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1500px;max-height:none'; }
   }
   if (scene === 'many') { const hurt = () => { for (const m of dens) if (m.pal === BOSS) m.hp = 4; requestAnimationFrame(hurt); }; hurt(); }          // the boss, cracked open, also if the column is filled again
   if (scene === 'pull') {                           // dev items in the bag, worn, on the ground and one on the cursor
@@ -255,7 +256,9 @@ ready.then(async ok => {
     if (scene === 'self') {
       const odd = MOB_LOOKS.filter(l => { const p = pic('mob' + l), q = pic('wee' + l), t = l === BOSS ? 192 : 106; return p.width > 91 || p.width < 84 || p.height > t || q.width > 61 || q.width < 55 || q.height > t * 0.67 || l === BOSS && p.height < 150; });
       check('the boss keeps its size when it cracks', ['mob', 'wee'].every(k => { const p = pic(k + BOSS), q = pic(k + 'hurt' + BOSS); return p.width === q.width && p.height === q.height && FILES[k + BOSS] !== FILES[k + 'hurt' + BOSS]; }));
-      check(`${MOB_LOOKS.length} monsters, all fit the column at both sizes, no two alike${odd.length ? ': ' + odd.map(l => `${l} ${pic('mob' + l).width}x${pic('mob' + l).height} ${pic('wee' + l).width}x${pic('wee' + l).height}`).join(', ') : ''}`, MOB_LOOKS.length === 21 && new Set(MOB_LOOKS.map(l => FILES['mob' + l])).size === 21 && !odd.length);
+      check(`${MOB_LOOKS.length} monsters, all fit the column at both sizes, no two alike${odd.length ? ': ' + odd.map(l => `${l} ${pic('mob' + l).width}x${pic('mob' + l).height} ${pic('wee' + l).width}x${pic('wee' + l).height}`).join(', ') : ''}`, MOB_LOOKS.length === 41 && new Set(MOB_LOOKS.map(l => FILES['mob' + l])).size === 41 && !odd.length);
+      check(`${MOB_KINDS.length} monster categories (${MOB_KINDS.map(k => k.name + ' ' + k.looks.length).join(', ')}), every monster in exactly one`, MOB_KINDS.flatMap(k => k.looks).sort().join() === MOB_LOOKS.join() && !MOB_KINDS.some(k => k.name === 'Others' || !k.looks.length) && looksOf('Skeletons').length === 21);
+      { const n = {}; for (let i = 0; i < 6000; i++) { const k = kindOfMob(newMob([])).name; n[k] = (n[k] || 0) + 1; } check(`the column mixes the categories evenly (${Object.values(n).join(' ')})`, Object.keys(n).length === 6 && Object.values(n).every(v => v > 800 && v < 1200)); }
       const y = $('yard').style, real = [W, FL, FW], seen = [];
       check(`too little room here (${W} px), no monsters`, !den && !FL && $('maw2').hidden);
       for (const w of [560, 620, 700, 940]) {
@@ -270,6 +273,9 @@ ready.then(async ok => {
       }
       devGo('mobs'); const col = denPage.querySelector('[data-column]'); col.click(); check('the column can be put away and comes back', !den && FL === 0 && $('maw2').hidden && JSON.parse(localStorage.getItem(DEN_KEY)).on === false); col.click(); check('and the switch puts it back', den && FL > 0);
       const one = denPage.querySelector('[data-look="_ghoul"]'), rc = () => one.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); one.click(); let ok = mobOff.has('_ghoul') && !dens.some(m => m.pal === '_ghoul'); rc(); ok &&= dens.every(m => m.pal === '_ghoul'); rc(); check('monsters can be switched off, shown alone and back on', ok && !mobOff.size);
+      const chip = denPage.querySelector('[data-kind="Skeletons"]'), flip = denPage.querySelector('[data-flip="Skeletons"]'), only = () => chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), bony = m => looksOf('Skeletons').includes(m.pal);
+      chip.click(); ok = [...denPage.querySelectorAll('[data-of]')].filter(s => !s.hidden).map(s => s.dataset.of).join() === 'Skeletons'; only(); ok &&= dens.every(bony); only(); ok &&= !mobOff.size; flip.click(); ok &&= mobOff.size === 21 && !dens.some(bony); flip.click(); denPage.querySelector('[data-kind=""]').click();
+      check('a category can be shown, switched off, stood in the column alone and brought back', ok && !mobOff.size && ![...denPage.querySelectorAll('[data-of]')].some(s => s.hidden));
       devGo('fonts'); y.flex = y.width = ''; resize(); check('back to the real size', real.join() === [W, FL, FW].join());
     }
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
