@@ -188,19 +188,24 @@ def body():
         b.strap(q((.148, 1.03, .09), (.172, 1.05, .02), (.155, 1.06, -.07), (.125, 1.07, -.13)), .018, .011, WEB)     # lateral
         b.M = b.on((s * .150, 1.015, .10), .019); b.ring((0, 0, 0), .021, .0055, STEEL, .003, wet=.7)
         b.M = b.on((s * .117, .912, .115), .023); b.box((0, 0, 0), (.029, .015, .006), STEEL, .003, (0, 0, -s * 32), rnd=.005, wet=.7); b.M = Matrix.Identity(4)
-        b.ring((s * .150, 1.405, .134), .024, .006, STEEL, .003, (-8, 0, 0), wet=.7); b.ring((s * .151, 1.438, .137), .017, .005, STEEL, .003, (-8, 0, 0), wet=.7); b.ring((s * .152, 1.464, .136), .011, .0042, STEEL, .003, (-8, 0, 0), wet=.7)
-    b.strap([(-.142, 1.30, .11), (-.07, 1.295, .125), (0, 1.292, .13), (.07, 1.295, .125), (.142, 1.30, .11)], .017, .012, WEB); b.box((-.085, 1.297, .146), (.021, .021, .006), STEEL, .003, rnd=.005, wet=.7, rot=(0, -12, 0))
-    b.tube([(-.105, 1.29, .143), (-.112, 1.25, .147), (-.108, 1.205, .143)], [.010, .010, .009], WEB, .004)          # loose end
+    b.strap([(-.142, 1.30, .11), (-.07, 1.295, .125), (0, 1.292, .13), (.07, 1.295, .125), (.142, 1.30, .11)], .017, .012, WEB); b.M = b.on((-.085, 1.297, .11), .013); b.box((0, 0, 0), (.021, .021, .006), STEEL, .003, rnd=.005, wet=.7); b.M = Matrix.Identity(4)
+    b.tube([tuple(b.on(p, .007).translation) for p in ((-.100, 1.290, .11), (-.104, 1.25, .11), (-.101, 1.205, .11))], [.010, .010, .009], WEB, .004)          # loose end
     b.M = b.on((-.140, 1.185, .10), .020); b.box((0, 0, 0), (.021, .043, .014), RED, .004, rnd=.012)                             # cutaway pillow, his right
     b.M = b.on((.140, 1.185, .10), .020); b.ring((0, 0, 0), .032, .0078, STEEL, .003, sx=.72, wet=.7); b.box((0, .036, -.002), (.019, .013, .010), RED, .003, rnd=.008); b.M = Matrix.Identity(4)      # reserve handle, his left
     b.mesh('body', body_skin)
-    r = Lump((-.32, 1.36, -.20), (.32, 2.30, .22), .004)          # risers
+    r = Lump((-.32, 1.28, -.20), (.32, 2.30, .22), .003)          # risers
     for s in (-1, 1):
+        # how they hold on: the harness webbing loops through the big ring from below, the riser from above, the two small rings lie on the riser
+        lo = b.on((s * .148, 1.335, .10), .012).translation; mi = b.on((s * .149, 1.385, .10), .020).translation; Y, Z = 1.420, mi.z + .004; print('RING', s, tuple(lo), tuple(mi), flush=True)
+        r.ring((s * .150, Y, Z), .027, .0062, STEEL, .002, wet=.7)
         def web(P, w, t, col):
             Q = curve([sx(p, s) for p in P], 8)
             def fn(x, y, z): cx, cz = np.interp(y, Q[:, 1], Q[:, 0]), np.interp(y, Q[:, 1], Q[:, 2]); return rbox(x - cx, y - (Q[0, 1] + Q[-1, 1]) / 2, z - cz, (w, (Q[-1, 1] - Q[0, 1]) / 2, t), .0045)
             r.ap(fn, Q.min(0) - w, Q.max(0) + w, col, .003)
-        web([(.152, 1.455, .128), (.160, 1.62, .110), (.185, 1.95, .070), LINKF], .020, .0065, WEB); web([(.153, 1.455, .118), (.163, 1.62, .082), (.192, 1.95, -.015), LINKR], .020, .0065, WEB)
+        web([(abs(lo.x) - .002, 1.285, lo.z - .010), (abs(lo.x), 1.335, lo.z - .006), (.144, 1.375, (lo.z + Z) / 2), (.150, Y - .017, Z)], .0205, .0110, WEB)
+        web([(.150, Y + .017, Z), (.151, Y + .05, Z - .001), (.160, 1.62, .110), (.185, 1.95, .070), LINKF], .020, .0068, WEB); web([(.150, Y + .017, Z - .005), (.151, Y + .05, Z - .009), (.163, 1.62, .082), (.192, 1.95, -.015), LINKR], .020, .0068, WEB)
+        r.box((s * .150, Y + .030, Z), (.020, .014, .0115), WEB, .003, rnd=.005)
+        r.ring((s * .1505, Y + .052, Z + .0095), .017, .0050, STEEL, .002, (4, 0, 0), wet=.7); r.ring((s * .152, Y + .079, Z + .009), .0105, .0042, STEEL, .002, (6, 0, 0), wet=.7); r.tube([(s * .152, Y + .086, Z + .006), (s * .1522, Y + .092, Z + .015), (s * .1525, Y + .102, Z + .005)], .0032, CREAM, .002)
         for L in (LINKF, LINKR): x, y, z = sx(L, s); r.ring((x, y + .014, z), .015, .0048, STEEL, .003, (0, 25, 0), sx=.75, wet=.7); r.box((x, y - .015, z), (.022, .014, .009), RIG2, .003, rnd=.006)
         r.ring((s * .213, 2.13, -.072), .011, .0042, STEEL, .002, (90, 0, 0), wet=.7); r.box((s * .205, 2.09, -.062), (.021, .035, .009), YELLOW, .003, (-14, 0, 0), rnd=.007)
     r.mesh('risers', lambda p, n, c: noise(p, 14, 2) * .0009)
@@ -390,7 +395,7 @@ PARTS = {'body': body, 'head': head, 'hand': lambda: (hand(-1), hand(1)), 'slide
 want = next((a for a in ARGS if a.startswith('sculpt')), '')
 for k, f in PARTS.items():
     if want == 'sculpt' or k in want[7:].split(','): t0 = time.time(); f(); print('SCULPT', k, f'{time.time() - t0:.1f} s', flush=True)
-if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail')):
+if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail', 'risers')):
     LIGHTS, CAM = scene(); load('body'); load('risers'); load('head', At(0, 1.665, .012) @ Ro(4, 0, 0)); load('hand_r', hand_matrix(-1)); load('hand_l', hand_matrix(1)); load('slider'); load('canopy'); end = lines(); flush('lines'); load('pilot', At(*end))
     if 'whole' in ARGS: c = (0, 2.98, -.1); P = [shot('whole ' + v, v, c if v != 'top' else (0, 3, -1.0), 6.5 if v != 'top' else 6.5, 1000, 1000) for v in VIEWS]; save('clay_whole', grid([P[:2], P[2:]]))
     if 'diver' in ARGS: P = [shot('diver ' + v, v, (0, 1.255, 0) if v != 'top' else (0, 1.2, -.02), 2.70 if v != 'top' else 1.5, 1000, 1000, () if v != 'top' else ('canopy', 'lines', 'slider', 'pilot')) for v in VIEWS]; save('clay_diver', grid([P[:2], P[2:]]))
@@ -398,4 +403,5 @@ if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail')):
         N = ('canopy',); P = []
         for s in (-1, 1): m = hand_matrix(s) @ Vector((0, -.01, 0)); P.append([shot('hand', v, m, .34, 640, 640, N) for v in ('front', (0, -s * 60, 0), 'back', (0, s * 90, 0))])
         save('clay_hands', grid(P))
+    if 'risers' in ARGS: N = ('canopy',); P = [shot('risers', v, c, h, 1000, 1000, N) for v, c, h in (('front', (0, 1.43, .1), .56), ((-6, -40, 0), (-.15, 1.43, .1), .42), ((0, -90, 0), (0, 1.40, .03), .56), ((-25, 25, 0), (.15, 1.43, .1), .42))]; save('clay_risers', grid([P[:2], P[2:]]))
     if 'detail' in ARGS: N = ('canopy',); P = [shot('face', (-4, 28, 0), (0, 1.60, .02), .62, 1000, 1000, N), shot('harness', (-4, -22, 0), (0, 1.18, .05), .78, 1000, 1000, N), shot('container', (-8, 205, 0), (0, 1.27, -.1), .78, 1000, 1000, N), shot('canopy', (18, 24, 0), (0, 4.9, 0), 3.9, 1000, 1000)]; save('clay_detail', grid([P[:2], P[2:]]))
