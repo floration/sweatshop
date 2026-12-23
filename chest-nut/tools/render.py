@@ -926,7 +926,8 @@ def trims():
         K = 3; g = (np.arange(N * K) + .5) / K; X, Y = np.meshgrid(g, g); D = np.stack([X, Y, N - X, N - Y]); d = D.min(0); side = D.argmin(0); a = np.where(side % 2 == 0, Y, X) - T
         P = N - 2 * T; F = fbm(P, 2.7, 71, 3) - .5; f = F[(d.astype(int) + side * 31) % P, np.floor(a).astype(int) % P]       # the same wear on every lap
         L = lit(height(d, a, X, Y) * K + f * worn * K, bands(d, a, X, Y) * (1 + f[..., None] * .5), .5, 0)
-        L = L.reshape(N, K, N, K, 3).mean((1, 3)); e = np.minimum(np.arange(N), np.arange(N)[::-1]); save(name, quantize(L, dither), (np.minimum(e[None], e[:, None]) < T) & (solid is None or solid(X, Y).reshape(N, K, N, K).mean((1, 3)) > .5))
+        L = L.reshape(N, K, N, K, 3).mean((1, 3)); e = np.minimum(np.arange(N), np.arange(N)[::-1]); keep = ART; globals()['ART'] = OBJ; save('big_' + name, quantize(L, dither)[:40, :40].repeat(10, 0).repeat(10, 1)); globals()['ART'] = keep      # a corner at ten times the size, to look at
+        save(name, quantize(L, dither), (np.minimum(e[None], e[:, None]) < T) & (solid is None or solid(X, Y).reshape(N, K, N, K).mean((1, 3)) > .5))
     def paint(*stops):                                                     # (up to this d, color) ...
         def f(d, a, X, Y):
             c = np.empty(d.shape + (3,)); c[:] = hexc(stops[-1][1])
@@ -941,20 +942,21 @@ def trims():
     # slice 8. Slots, bag and portrait: a stone edge and a dark step down to what lies in it.
     trim('rope', 80, 8, lambda d, a, X, Y: lip(d, 2.8, 2.6, 2.2) - 1.5 * (d > 5.6), paint((.6, '#100d0e'), (5.4, '#6e6260'), (8, '#0c0a0b')))
     # Buttons (rim, slice 14) and boards (board, slice 20: item info, messages) are cut from the same cloth as the window frame: its stone molding
-    # and its thin lip, in the old gold of the spines, with a gold stud and two leaves on every corner. s is the size, the edge itself is 8 * s wide.
-    def cornered(name, T, s, stone, gold, long=7, bare=False):      # long: of the leaves, bare: no corner pieces, for the tiny buttons
+    # and its thin lip, in the old gold of the spines, with a riveted gold plate on every corner, curved on the inside, its two arms ending in a point. s is the size, the edge itself is 8 * s wide.
+    def cornered(name, T, s, stone, gold, long=13.5, bare=False):      # long: how far the plates reach, bare: none, for the tiny buttons
         N = 64 + 2 * T
-        def leaf(X, Y, grow=0):                        # height of the corner piece, 0 where there is none
+        def leaf(X, Y, grow=0):                        # height of the corner plate, 0 where there is none
             if bare: return np.zeros(X.shape)
-            u, v = np.minimum(X, N - X) / s, np.minimum(Y, N - Y) / s; dome = lambda q: np.sqrt(np.clip(1 - q, 0, 1)); h = 3.2 * dome(((u - 4.9) ** 2 + (v - 4.9) ** 2) / (3.3 + grow) ** 2)
-            for p, q in ((u, v), (v, u)): t = (p - 6.5) / (long + grow); w = np.where((t > 0) & (t < 1), 2.7 * np.clip(1 - t, 0, 1) ** .8 + grow, 1e-3); h = np.maximum(h, 2.3 * dome(((q - 5.3 - 1.5 * np.sin(np.clip(t, 0, 1) * math.pi)) / w) ** 2))
-            t = ((u + v) / 2 - 6.5) / (long * .45 + grow); w = np.where((t > 0) & (t < 1), 1.9 * np.clip(1 - t, 0, 1) + grow, 1e-3); return np.maximum(h, 2 * dome(((u - v) / 1.414 / w) ** 2))
+            u, v = np.minimum(X, N - X) / s, np.minimum(Y, N - Y) / s; m, c = np.minimum(u, v), 7.1 + 3.4
+            inner = np.where((u < c) & (v < c), np.hypot(c - u, c - v) - 3.4, 7.1 - m); e = np.minimum(np.minimum(m - .7, inner), long - np.maximum(u, v) - np.abs(m - 3.9) * .75) + grow      # how far from the plate's edge
+            return np.where(e > 0, .05 + 1.3 * np.clip(e / 1.3, 0, 1) + 1.9 * np.sqrt(np.clip(1 - ((u - 4.3) ** 2 + (v - 4.3) ** 2) / 1.9 ** 2, 0, 1)), 0)
+        groove = lambda X, Y: np.abs(np.hypot(np.minimum(X, N - X) / s - 4.3, np.minimum(Y, N - Y) / s - 4.3) - 2.3) < .4
         flat = lambda d, a, X, Y: lip(d / s, 2.5, 1.9, 1.7) + lip(d / s, 5.9, 1.2, 1.5) - 1.2 * (d / s > 7.1)
-        def height(d, a, X, Y): h = leaf(X, Y); return s * np.where(h > 0, 1.2 + h, np.where(leaf(X, Y, .8) > 0, -.6, flat(d, a, X, Y)))
-        def bands(d, a, X, Y): c = paint((.7, '#0c0a0b'), (4.3, stone), (4.8, '#141012'), (7.1, gold), (99, '#0c0a0b'))(d / s, a, X, Y); c[leaf(X, Y, .8) > 0] = hexc('#0c0a0b'); c[leaf(X, Y) > 0] = hexc(gold); return c
+        def height(d, a, X, Y): h = leaf(X, Y); return s * np.where(h > 0, .9 + h, np.where(leaf(X, Y, .8) > 0, -.6, flat(d, a, X, Y)))
+        def bands(d, a, X, Y): c = paint((.7, '#0c0a0b'), (4.3, stone), (4.8, '#141012'), (7.1, gold), (99, '#0c0a0b'))(d / s, a, X, Y); c[leaf(X, Y, .8) > 0] = hexc('#0c0a0b'); on = leaf(X, Y) > 0; c[on] = hexc(gold); c[on & groove(X, Y)] *= .4; return c
         trim(name, N, T, height, bands, solid=lambda X, Y: (np.minimum(np.minimum(X, N - X), np.minimum(Y, N - Y)) < 8 * s) | (leaf(X, Y, .8) > 0))
     for name, stone, gold in (('rim', '#6e6460', '#ae8246'), ('rimhot', '#8a7e76', '#f0c478'), ('rimoff', '#484042', '#4e4644')):
-        cornered(name, 14, 1, stone, gold, 5); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
+        cornered(name, 14, 1, stone, gold); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
     cornered('board', 20, 1.4, '#746a66', '#ae8246')
 def tiles():
     # Walls and plates stay calm: wide soft patches, fine grit, a rare crack. Post processing adds a fifth more contrast on top.
