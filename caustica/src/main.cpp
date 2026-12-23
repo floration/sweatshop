@@ -67,17 +67,17 @@ static void playSolution(Game& g, int i, int skip, float stageT, float lastT) {
     }
 }
 // The self-test runs as single-threaded, low-priority processes side by side: one per chapter, then SPARES more that
-// check whether every move of a solution is needed. This one starts them (never more than three quarters of the PC's
+// check whether every move of a solution is needed. This one starts them (never more than half of the PC's
 // cores at once), waits, and joins their reports into selftest.txt.
 static const int FIRST_NEW = 29, SPARES = 6, SHARDS = NUM_CHAPTERS + SPARES;
 static int selftestAll(const char* dir) {
     char exe[MAX_PATH], path[600]; GetModuleFileNameA(0, exe, MAX_PATH); DWORD codes[SHARDS]; int fails = 0, next = 0, live = 0;
-    const int most = tmax(1, tmin(SHARDS, (int)std::thread::hardware_concurrency() * 3 / 4)); HANDLE h[SHARDS]; int id[SHARDS];
+    const int most = tmax(1, tmin(SHARDS, (int)std::thread::hardware_concurrency() / 2)); HANDLE h[SHARDS]; int id[SHARDS];
     while (next < SHARDS || live) {
         while (next < SHARDS && live < most) {
             int k = SHARDS - 1 - next++; codes[k] = 99; char cl[1200]; snprintf(cl, sizeof cl, "\"%s\" --shard%02d %s", exe, k, dir); STARTUPINFOA si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi;
             snprintf(path, sizeof path, "%s\\part%d.txt", dir, k); DeleteFileA(path);
-            if (CreateProcessA(0, cl, 0, 0, FALSE, BELOW_NORMAL_PRIORITY_CLASS, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); h[live] = pi.hProcess; id[live++] = k; }
+            if (CreateProcessA(0, cl, 0, 0, FALSE, IDLE_PRIORITY_CLASS, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); h[live] = pi.hProcess; id[live++] = k; }
         }
         if (!live) break;
         DWORD q = WaitForMultipleObjects(live, h, FALSE, INFINITE) - WAIT_OBJECT_0; if (q >= (DWORD)live) break;
@@ -133,6 +133,14 @@ static int selftest(HINSTANCE hi, const char* dir, int shard) {
             if (cell == 8 || i + 1 == NUM_LEVELS) { int c = (i - FIRST_NEW) / 9 + 4; snprintf(path, sizeof path, "%s\\ch%d_start.png", dir, c); r.savePng(path, r.W, r.H, sheetA.data()); snprintf(path, sizeof path, "%s\\ch%d_solved.png", dir, c); r.savePng(path, r.W, r.H, sheetB.data()); sheetA.clear(); sheetB.clear(); }
         }
         fflush(out);
+    }
+    if (shard == LEVELS[NUM_LEVELS - 1].chapter) {   // the finale, step by step: one picture at the end of every stage
+        g.load(NUM_LEVELS - 1); int n = solStages();
+        for (int st = 0; st < n; st++) {
+            applySol(g.w, st); for (float t = 0; t < 16; t += dt) g.tick(dt);
+            for (auto& s : g_sol) if (s.stage == st) fprintf(out, "finale step %d: %s at (%.2f,%.2f) solved %d\n", st + 1, g.partName(g.w.objs[s.oi]), s.pos.x, s.pos.y, (int)g.solved);
+            g.solved = false; snprintf(r.shotPath, sizeof r.shotPath, "%s\\finale_step%d.png", dir, st + 1); present(g, fd); r.draw(fd);
+        }
     }
     if (shard == 0) {   // the sandbox: place every part once and run it, to be sure nothing in it breaks
         g.loadSandbox(); for (int id = 0; id < PAL_N; id++) { float x = 3.0f + (id % 10) * 2.9f, y = id < 10 ? 5.0f : 12.0f; g.spawn(id, P(x, y), P(x, y)); g.drag = -1; }
