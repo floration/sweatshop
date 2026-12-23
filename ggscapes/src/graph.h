@@ -939,7 +939,7 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                 const Asset& a = *(kinds[which % 3] ? kinds[which % 3] : kinds[0]);
                 stamp(a, at, size, tint, (float)(which % 997), o);
                 if (!q.what.compare(0, 6, "object") && a.pieces.size() > 6) o.nBuild++;
-                else if (q.what.find("tree") != std::string::npos || q.what.find("pine") != std::string::npos || q.what.find("palm") != std::string::npos || q.what.find("wood") != std::string::npos || q.what.find("birch") != std::string::npos) o.nTree++;
+                else if ((lib().m[a.pieces[0].mesh].grown && lib().m[a.pieces[0].mesh].name.find("grow:tree") == 0) || q.what.find("tree") != std::string::npos || q.what.find("pine") != std::string::npos || q.what.find("palm") != std::string::npos || q.what.find("wood") != std::string::npos || q.what.find("birch") != std::string::npos) o.nTree++;
             }
     }
 }

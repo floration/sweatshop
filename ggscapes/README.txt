@@ -3,12 +3,13 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          nine worlds made of nodes, from a blank sheet to fields of fire
+  Lands     start here          eleven worlds made of nodes, from a blank sheet to an old wood
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
   Skies     hangtown's, more in the spirit of the other projects, and any .hdr of yours
-  Objects   shapes, plants, stones and things, 46 from hangtown, and the ones you make
+  Objects   44 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+            columns), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -31,7 +32,9 @@ LOOKING AROUND
 CHANGING A LAND BY HAND (the strip on the left of the view, keys 1 to 9 and 0)
   Look  Pick  Place  Raise  Lower  Smooth  Flatten  Paint  Clear  Restore
   Pick      choose a thing, grown or placed; drag it, turn it, resize it, delete it
-  Place     puts down whatever object is chosen
+            Ctrl+D doubles it
+  Place     puts down whatever object is chosen. With "each one grown differently" on, a grown thing
+            comes up in six shapes
   Clear     takes the things away under the brush
   Restore   gives back what grew there
   [ ]       brush size       Del  delete      Esc  let go
@@ -57,6 +60,16 @@ MAKING AN OBJECT
   Hold Ctrl while dragging for even steps; Ctrl+D duplicates a piece. Save puts it into the catalog, for placing or scattering.
   Any object there can be taken apart and changed as well.
 
+GROWN FROM KNOBS
+  Open one of the cards at the top of Objects and the panel on the right shows how it grows: height,
+  crown, branches, wind, leaves, chips, layers and so on. It regrows while you drag.
+  New seed (or R)   another one of the same kind
+  Surprise me       changes a handful of knobs and colors at once; undo brings it back
+  Save              puts yours into the catalog. Place it by hand or give it to a scatter node, which
+                    uses three differently grown ones of it.
+  Grown pieces mix with shapes and other models in one object. Each has a simpler version that is
+  drawn from afar. Export model writes the full one.
+
 FILES (next to the exe)
   saved\     lands with their nodes and changes     assets\    your objects
   hdri\      set skies                              exports\   everything below
@@ -81,7 +94,7 @@ BUILDING
   ggscapes_prebuilt.exe. Shaders are embedded; with the Vulkan SDK's glslc around they are recompiled.
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
-  Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube graphs
+  Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
   editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
@@ -89,7 +102,9 @@ SOURCE
   src\graph.h          the nodes: what each one does, and how a tile grows out of them
   src\grounds.h        the other projects' ground formulas
   src\worlds.h         the ready-made node worlds and their skies
-  src\plants.h         plants, stones and shapes
+  src\grow.h           models grown from knobs: a kind is a list of knobs and a function, a ready-made
+                       one is a line in PRESETS
+  src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out
   src\edits.h          changes made by hand; src\assets.h your own objects

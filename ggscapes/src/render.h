@@ -6,7 +6,7 @@
 #include "vulkan/vk_platform.h"
 #include "vulkan/vulkan_core.h"
 #include "vulkan/vulkan_win32.h"
-#include "scape.h"
+#include "grow.h"
 
 #define SHADER(n, f) \
     static const uint32_t spv_##n[] =
@@ -77,12 +77,18 @@ struct FrameDesc {
     float cloudAmount, hdrTurn, hdrExposure;
     float walkX, walkZ; // meters walked over whole tiles, so the clouds do not jump at a border
     Surface surf;
-    std::vector<std::vector<Inst>> inst; // one list per library mesh, and one more for the plinth
+    std::vector<std::vector<Inst>> inst; // one list per library mesh
+    std::vector<Inst> plinth;
     std::vector<TileDraw> tiles;
     std::vector<FxV> fx;
+    void add(int mesh, const Inst& q) {
+        if (mesh >= (int)inst.size()) inst.resize(mesh + 1); // grown since this frame began
+        inst[mesh].push_back(q);
+    }
     void clear() {
-        inst.resize(lib().m.size() + 1);
+        inst.resize(lib().n);
         for (auto& i : inst) i.clear();
+        plinth.clear();
         tiles.clear();
         fx.clear();
         equirect = bright = false;
@@ -151,6 +157,7 @@ static float fromHalf(u16 h) {
 struct Renderer {
     static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 8192;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 60000;
+    static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     struct Buf {
@@ -204,6 +211,78 @@ struct Renderer {
     VkSampler nearest, linear, repeat;
     VkPipeline pSky, pGround, pMesh, pFx, pPost, pUi;
     u32 drawnInst, drawnTris;
+    struct Held { // a grown model on the card
+        u32 first, count, gen, frame;
+        bool on;
+    };
+    std::vector<Held> held;
+    std::vector<int> heldList;
+    Buf grown;
+    u32 poolAt, frameNo, sent;
+
+    // Bring the grown models a frame shows onto the card. To be called before anything of the frame is recorded.
+    void fetch(const FrameDesc& f) {
+        frameNo++;
+        if (held.size() < lib().m.size()) held.resize(lib().m.size());
+        struct New {
+            int mesh;
+            grow::Verts v;
+        };
+        std::vector<New> news;
+        size_t bytes = 0;
+        for (size_t m = grow::shop().first; m < f.inst.size(); m++) {
+            if (f.inst[m].empty()) continue;
+            Held& h = held[m];
+            h.frame = frameNo;
+            if (h.on && h.gen == lib().m[m].gen) continue;
+            New n = { (int)m, grow::vertsOf((int)m) };
+            if (!n.v.n || n.v.n > POOL) continue;
+            bytes += n.v.n * sizeof(Vtx);
+            news.push_back(n);
+        }
+        if (news.empty()) return;
+        Buf s = makeBuf(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        std::vector<VkBufferCopy> cp;
+        size_t at = 0;
+        for (New& n : news) {
+            Held& h = held[n.mesh];
+            h.on = false;
+            int wraps = 0;
+            for (bool again = true; again;) { // the next free stretch, over models that this frame does without
+                again = false;
+                if (poolAt + n.v.n > POOL) {
+                    poolAt = 0;
+                    if (++wraps > 1) break;
+                }
+                for (size_t i = heldList.size(); i-- > 0;) {
+                    Held& o = held[heldList[i]];
+                    if (o.on && (o.first >= poolAt + n.v.n || o.first + o.count <= poolAt)) continue;
+                    if (o.on && o.frame == frameNo && o.gen == lib().m[heldList[i]].gen) {
+                        poolAt = o.first + o.count;
+                        again = true;
+                        break;
+                    }
+                    o.on = false;
+                    heldList.erase(heldList.begin() + i);
+                }
+            }
+            if (wraps > 1) continue; // more than fits: this one is left out
+            memcpy(s.p + at, n.v.p, n.v.n * sizeof(Vtx));
+            VkBufferCopy r = { at, (VkDeviceSize)poolAt * sizeof(Vtx), n.v.n * sizeof(Vtx) };
+            cp.push_back(r);
+            at += n.v.n * sizeof(Vtx);
+            h.first = poolAt;
+            h.count = n.v.n;
+            h.gen = lib().m[n.mesh].gen;
+            h.on = true;
+            heldList.push_back(n.mesh);
+            poolAt += n.v.n;
+            sent++;
+        }
+        if (!cp.empty()) now([&](VkCommandBuffer c) { vkCmdCopyBuffer(c, s.b, grown.b, (u32)cp.size(), cp.data()); });
+        else VKC(vkDeviceWaitIdle(dev));
+        freeBuf(s);
+    }
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
         for (u32 i = 0; i < mp.memoryTypeCount; i++)
@@ -592,6 +671,7 @@ struct Renderer {
         }
         upload(verts, lib().v.data(), lib().v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         extra = makeBuf(MAX_EXTRA * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
+        grown = makeBuf((VkDeviceSize)POOL * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
         std::vector<u32> ix;
         ix.reserve(GN * GN * 6);
         for (int z = 0; z < GN; z++)
@@ -854,14 +934,23 @@ struct Renderer {
         drawnTris = 0;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh);
         vkCmdBindVertexBuffers(c, 0, 1, &verts.b, &zero);
-        for (size_t m = 0; m < f.inst.size(); m++) {
-            u32 n = tmin((u32)f.inst[m].size(), MAX_INST - at);
+        bool onPool = false;
+        for (size_t m = 0; m <= f.inst.size(); m++) {
+            bool own = m == f.inst.size(); // the plinth comes last
+            const std::vector<Inst>& in = own ? f.plinth : f.inst[m];
+            u32 n = tmin((u32)in.size(), MAX_INST - at);
             if (!n) continue;
-            bool own = m == lib().m.size();
             u32 count = own ? extraN : lib().m[m].count, first = own ? 0 : lib().m[m].first;
+            if (!own && lib().m[m].grown) {
+                if (m >= held.size() || !held[m].on) continue;
+                count = held[m].count;
+                first = held[m].first;
+                if (!onPool) vkCmdBindVertexBuffers(c, 0, 1, &grown.b, &zero);
+                onPool = true;
+            }
             if (!count) continue;
             if (own) vkCmdBindVertexBuffers(c, 0, 1, &extra.b, &zero);
-            memcpy((void*)(ip + at), f.inst[m].data(), n * sizeof(Inst));
+            memcpy((void*)(ip + at), in.data(), n * sizeof(Inst));
             vkCmdDraw(c, count, n, first, at);
             at += n;
             drawnTris += count / 3 * n;
@@ -917,6 +1006,7 @@ struct Renderer {
         bar(c, final_.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     }
     void draw(const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels) {
+        if (f) fetch(*f);
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull));
         u32 im = 0;
         VkResult r = vkAcquireNextImageKHR(dev, sc, ~0ull, semAcq[fr], VK_NULL_HANDLE, &im);
@@ -967,6 +1057,7 @@ struct Renderer {
     }
     // The whole window as bytes (rgba), without showing it.
     const u8* grab(const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels) {
+        if (f) fetch(*f);
         now([&](VkCommandBuffer c) {
             record(c, FIF, f, ui, x, y, w, h, pixels);
             VkBufferImageCopy r = region(0, 0, W, H);
@@ -991,6 +1082,7 @@ struct Renderer {
     }
     void drawThumb(const FrameDesc& f, int x, int y, int w, int h) {
         sizeTarget(thumb, w * 2, h * 2);
+        fetch(f);
         now([&](VkCommandBuffer c) {
             scene(c, FIF, f, thumb);
             bar(c, atlas.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -1012,7 +1104,8 @@ struct Renderer {
         Target t;
         memset(&t, 0, sizeof t);
         sizeTarget(t, w, h);
-        Buf b = makeBuf((VkDeviceSize)w * h * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true);
+        fetch(f);
+        Buf b =makeBuf((VkDeviceSize)w * h * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true);
         now([&](VkCommandBuffer c) {
             scene(c, FIF, f, t);
             bar(c, t.color.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);

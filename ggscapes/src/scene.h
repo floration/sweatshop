@@ -158,8 +158,11 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
         int n = snprintf(h, sizeof h, "water=%.9g %.6g %.6g %.6g %d\nexact2=%d %d %d %d %zu %zu %zu %d %.9g %d\nmeshes=", bake->water, bake->waterCol.x, bake->waterCol.y, bake->waterCol.z, (int)bake->glow, x0, z0, x1, z1, ps.size(), lamps.size(),
                          beacons.size(), (int)bake->hang, bake->base, bake->nBuild);
         b.insert(b.end(), h, h + n);
-        for (const MeshDef& m : lib().m) {
-            b.insert(b.end(), m.name.begin(), m.name.end());
+        std::vector<bool> in(lib().n, false);
+        for (const Part& p : ps) in[p.mesh] = true;
+        for (size_t i = 0; i < in.size(); i++) { // only the names that are needed: a grown model's is long
+            const std::string& nm = lib().m[i].name;
+            if (in[i]) b.insert(b.end(), nm.begin(), nm.end());
             b.push_back(',');
         }
         b.push_back('\n');
@@ -326,14 +329,14 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     raw((void*)bake.lamps.data(), nl * 12);
     bake.beacons.resize(nc);
     raw((void*)bake.beacons.data(), nc * 12);
+    std::vector<int> now(meshes.size(), -2);
     for (Part& p : ps) { // meshes are remembered by name: their numbers move when a new project is imported
         if (p.mesh >= meshes.size()) return false;
-        for (size_t i = 0; i < lib().m.size(); i++)
-            if (!meshes[p.mesh].empty() && lib().m[i].name == meshes[p.mesh]) {
-                p.mesh = (u16)i;
-                bake.parts.push_back(p);
-                break;
-            }
+        int& to = now[p.mesh];
+        if (to == -2) to = meshes[p.mesh].empty() ? -1 : plants::meshOf(meshes[p.mesh]);
+        if (to < 0) continue;
+        p.mesh = (u16)to;
+        bake.parts.push_back(p);
     }
     s.baked = true;
     return true;
@@ -558,7 +561,8 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
         n.r[3] += ox;
         n.r[11] += oz;
         const MeshDef& k = lib().m[p.mesh];
-        f.inst[k.far_ >= 0 && d2 * px * px > .13f * .13f ? k.far_ : p.mesh].push_back(n);
+        float turn = k.grown ? tmax(p.bound * .012f, .004f) : .13f; // a grown one can be a daisy or a redwood
+        f.add(k.far_ >= 0 && d2 * px * px > turn * turn ? k.far_ : p.mesh, n);
     }
     auto clear = [&](float r) { return expf(-powf(r / f.haze, 2.3f)); };
     for (vec3 q : d.lamps) {
@@ -591,9 +595,9 @@ static void objectBox(const TileData& d, vec3& lo, vec3& hi) {
     hi = -lo;
     for (const Part& p : d.parts) {
         Xf m = partXf(p);
-        const MeshDef& k = lib().m[p.mesh];
-        for (u32 i = 0; i < k.count; i++) {
-            const Vtx& v = lib().v[k.first + i];
+        grow::Verts k = grow::vertsOf(p.mesh);
+        for (u32 i = 0; i < k.n; i++) {
+            const Vtx& v = k.p[i];
             vec3 q = mul(m, V(v.p[0], v.p[1], v.p[2]));
             lo = V(tmin(lo.x, q.x), tmin(lo.y, q.y), tmin(lo.z, q.z));
             hi = V(tmax(hi.x, q.x), tmax(hi.y, q.y), tmax(hi.z, q.z));
@@ -608,7 +612,7 @@ static Cam camFor(const Scene& s, const TileData* d) {
     if (s.kind) {
         vec3 lo = V(250, base - 5, 250), hi = V(262, base + 5, 262);
         if (d) objectBox(*d, lo, hi);
-        return camAt((lo + hi) * .5f, .62f, hang ? .16f : -.20f, len(hi - lo) * .95f + 3);
+        return camAt((lo + hi) * .5f, .62f, hang ? .16f : -.20f, len(hi - lo) * .95f + tmin(3.0f, len(hi - lo) * .3f + .2f));
     }
     const Layout& l = s.lay;
     if (l.mode == LAY_SURFACE) {
@@ -666,7 +670,7 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
 }
 static void addPlinth(FrameDesc& f) {
     Inst n = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, { 1, 1, 1, 1 }, { MAT_MODEL, 0, .9f, 5 } };
-    f.inst[lib().m.size()].push_back(n);
+    f.plinth.push_back(n);
 }
 static void addGrid(FrameDesc& f, float base, float span) { // meters under an object: thin every one or five, stronger every ten
     float step = span < 14 ? 1.0f : 5.0f, half = ceilf(span / step + 1) * step;

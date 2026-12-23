@@ -20,10 +20,13 @@ struct MeshDef {
     u32 first, count;
     float reach;
     int far_; // a simpler mesh that stands in for it far away, or -1
+    bool grown = false; // from knobs, see grow.h: its triangles come from grow::vertsOf, not from here
+    u32 gen = 0;        // counts up when the number gets a new model
 };
 struct Library {
     std::vector<Vtx> v;
     std::vector<MeshDef> m;
+    std::atomic<int> n{ 0 }; // how many of them are in use, once the program runs
 };
 static Library& lib() {
     static Library l;

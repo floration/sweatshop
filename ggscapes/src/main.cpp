@@ -199,6 +199,11 @@ struct App {
     void skyRows(float x, float& y, float w1);
     void openAsset(AssetP a, const std::string& file);
     void newAsset();
+    void openGrown(const std::string& name);
+    bool growRows(float x, float& y, float w1, Piece& q);
+    void copyChosen();
+    std::vector<int> drafts; // grown models that came up since the button went down
+    bool placeAlike = false;
     void saveAsset();
     void shapeRows(float x, float& y, float w1);
     void copyPiece();
@@ -536,11 +541,20 @@ struct App {
                 }
         if (tab == TAB_OBJECTS) {
             q.kind = 1;
-            q.sky = skyDefault(1);
+            q.sky = skyDefault(SKY_FIRST_OWN); // plain daylight
             for (size_t i = 0; i < mine.size(); i++) {
                 q.asset = mine[i];
                 needThumb(mineKey(mineFile[i]), q);
             }
+            for (const grow::Preset& p : grow::PRESETS)
+                if (!drawn[std::string("grown") + p.name] && place(std::string("grown") + p.name) >= 0) {
+                    bool asked1 = false; // growing one takes a moment: one a frame
+                    for (auto& a : thumbAsked) asked1 = asked1 || a == std::string("grown") + p.name;
+                    if (asked1) continue;
+                    q.asset = assetFor(std::string("grown:") + p.name, 0, 0);
+                    if (q.asset) needThumb(std::string("grown") + p.name, q);
+                    return;
+                }
             for (int i = 0; i < plants::NINFO; i++)
                 if (!drawn[meshKey(i)]) {
                     q.asset = assetFor(std::string("mesh:") + plants::INFO[i].mesh, 0, 0);
@@ -1114,6 +1128,20 @@ struct App {
                     scan();
                     break;
                 }
+            }
+            done();
+            ui.heading(M, y, hw, "grown from knobs");
+            y += 13 * K;
+            ui.wrap(M, y, hw, "Open one and change how it grows.", SMALL, SOFT, 14 * K);
+            y -= 4 * K;
+            for (const grow::Preset& p : grow::PRESETS) {
+                pos(x);
+                std::string key = std::string("grown") + p.name, what = std::string("grown:") + p.name;
+                if (card(key, x, y, cw, key, p.name, put ? item == what : s.kind && s.asset && s.asset->from == what && assetFile.empty(), false) == 1) {
+                    if (put) item = what;
+                    else openGrown(p.name);
+                }
+                next();
             }
             done();
             static const char* const G[3] = { "shapes", "plants", "stones and things" };
@@ -1897,6 +1925,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         worldChecks();
         editChecks();
     }
+    if (has("grown")) growChecks();
     A.start();
     A.r.init(0, hi, true);
     A.size(1600, 900, 1);
@@ -2050,6 +2079,10 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         cubeTest();
     }
     if (has("cube") && !has("files")) cubeTest();
+    if (has("grown")) {
+        growSheets();
+        growEditor();
+    }
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);
@@ -2152,6 +2185,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     std::string args = cmd ? cmd : "";
     hangtown::addMeshes();
     plants::addMeshes();
+    grow::open();
     worlds::addAll();
     size_t ta = args.find("--test");
     if (ta != std::string::npos) {

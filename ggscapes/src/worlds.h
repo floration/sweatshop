@@ -369,6 +369,36 @@ static const Start STARTS[] = {
           m.scatter("burnt trees", "mesh:burnt_tree", m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 28 } }, h), { { 0, .5f }, { 1, 13 }, { 2, .6f } });
           m.scatter("boulders", "mesh:boulder", -1, { { 0, .4f }, { 1, 16 }, { 2, .3f }, { 3, 60 }, { 6, .4f }, { 7, 2 }, { 9, .7f }, { 10, .6f }, { 11, .55f }, { 12, .55f }, { 14, 3 } });
       } },
+    { "the old wood", 2,
+      [](Mk& m) { // everything in it is grown from knobs, three individuals of each
+          int a = m.node(N_NOISE, "hills", { { 1, 200 }, { 2, 6 }, { 3, .46f }, { 5, -10 }, { 6, 30 } }), h = m.node(N_EROSION, "rain", { { 0, 26 }, { 1, 1.2f }, { 2, .4f } }, a);
+          int w = m.node(N_FLOW, "where water runs", { { 0, 60 }, { 1, 1 } }, h), s = m.node(N_SLOPE, "steep", { { 1, 28 }, { 2, 42 } }, h), l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 22 }, { 2, 38 } }, h);
+          m.world(h, 0x55603a, 0, 0x35636b);
+          m.paint("moss to dry leaves", -1, 0x73683f, 0x4a6a32, 2, .25f, w);
+          m.paint("stone", s, 0x77736c, 0x5e5a56, 5);
+          m.paint("mud by the water", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, .8f }, { 2, .6f } }, h), 0x5a4c38, 0x6a5a42, 6);
+          int wet = m.node(N_MATH, "wet and level", { { 0, 2 } }, w, l), dry = m.node(N_MATH, "dry and level", { { 0, 1 } }, l, w);
+          m.scatter("old oaks", "grown:oak", l, { { 0, .6f }, { 1, 19 }, { 2, .4f }, { 5, 4 }, { 6, .8f }, { 7, 1.5f } });
+          m.scatter("spruces on the dry side", "grown:spruce", dry, { { 0, .7f }, { 1, 12 }, { 2, .8f }, { 5, 2 }, { 6, .7f }, { 7, 1.5f }, { 14, 3 } });
+          m.scatter("willows by the water", "grown:willow", m.node(N_BAND, "banks", { { 0, .4f }, { 1, 2.6f }, { 2, .6f } }, h), { { 0, .6f }, { 1, 16 }, { 2, .2f }, { 5, 4 }, { 6, .7f }, { 7, 1.1f }, { 14, 4 } });
+          m.scatter("mossy boulders", "grown:mossy boulder", m.node(N_HOLLOWS, "in the dips", { { 1, 24 }, { 2, 2 } }, h), { { 0, .5f }, { 1, 17 }, { 2, .3f }, { 3, 50 }, { 5, 2 }, { 6, .3f }, { 7, 1.5f }, { 9, .6f }, { 14, 5 } });
+          m.scatter("ferns", "grown:forest fern", wet, { { 0, .85f }, { 1, 4.5f }, { 2, .3f }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 6 } });
+          m.scatter("bluebells", "grown:bluebells", l, { { 0, .6f }, { 1, 6 }, { 2, .9f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 7 } });
+          m.scatter("fly agarics", "grown:fly agaric", dry, { { 0, .4f }, { 1, 10 }, { 2, .7f }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 8 } });
+      } },
+    { "under another sun", 13,
+      [](Mk& m) {
+          int c = m.node(N_CELLS, "plates", { { 0, 1 }, { 1, 85 } }), n = m.node(N_NOISE, "ground", { { 1, 128 }, { 2, 5 }, { 5, -9 }, { 6, 22 } });
+          int h = m.node(N_MATH, "all of it", {}, n, m.node(N_LEVELS, "raised plates", { { 0, .1f }, { 1, .35f }, { 3, 9 } }, c));
+          m.world(h, 0x3b2f5c, -3, 0x28d0c0, true);
+          m.paint("two colors of moss", -1, 0x4a2f66, 0x2f5a66, 2, .2f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 64 }, { 7, 4 } }));
+          m.paint("edges", m.node(N_SLOPE, "steep", { { 1, 30 }, { 2, 46 } }, h), 0x241d3a, 0x3a2c58, 5);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 16 }, { 2, 32 } }, h);
+          m.scatter("giant toadstools", "grown:giant toadstool", l, { { 0, .6f }, { 1, 26 }, { 2, .5f }, { 5, 5 }, { 6, .7f }, { 7, 2.6f }, { 10, .9f }, { 11, .7f }, { 12, 1.2f } });
+          m.scatter("glowing caps", "grown:glowing caps", l, { { 0, .6f }, { 1, 9 }, { 2, .8f }, { 5, 1 }, { 6, .6f }, { 7, 1.8f }, { 14, 3 } });
+          m.scatter("shards", "grown:glowing shards", m.node(N_HOLLOWS, "foot of the plates", { { 1, 24 }, { 2, 2 } }, h), { { 0, .5f }, { 1, 21 }, { 2, .5f }, { 3, 50 }, { 5, 2 }, { 6, .5f }, { 7, 1.8f }, { 9, .5f }, { 14, 4 } });
+          m.scatter("tree ferns", "grown:tree fern", l, { { 0, .5f }, { 1, 13 }, { 2, .6f }, { 5, 1 }, { 6, .8f }, { 7, 2 }, { 10, .7f }, { 11, .8f }, { 12, 1.24f }, { 14, 5 } });
+      } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
 

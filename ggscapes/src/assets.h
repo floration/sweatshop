@@ -2,7 +2,7 @@
 // can also start from nothing. The same list is what gets scattered over a land or put down by hand.
 #pragma once
 #include "gen_hangtown.h"
-#include "plants.h"
+#include "grow.h"
 #include <map>
 #include <mutex>
 
@@ -148,7 +148,31 @@ static Asset assetFromObject(int id, u32 seed, const float* v) {
     return a;
 }
 
-// "mesh:birch", "object:house", or "asset:something of yours" which has to be handed over with the world that uses it
+static std::string assetText(const Asset& a);
+// Whatever was grown in it comes out as another one of its kind. 0 is the thing itself.
+static AssetP variantOf(const AssetP& a, int variant) {
+    static std::mutex mx;
+    static std::map<std::string, AssetP> made;
+    bool any = false;
+    if (a && variant)
+        for (const Piece& q : a->pieces) any = any || lib().m[q.mesh].grown;
+    if (!any) return a;
+    std::string key = std::to_string(variant) + assetText(*a);
+    std::lock_guard<std::mutex> k(mx);
+    AssetP& o = made[key];
+    if (o) return o;
+    auto b = std::make_shared<Asset>(*a);
+    for (Piece& q : b->pieces) {
+        grow::Made g;
+        if (!grow::parse(lib().m[q.mesh].name, g)) continue;
+        g.seed += variant * 101;
+        q.mesh = grow::meshOf(g);
+    }
+    if (made.size() > 400) made.clear();
+    return made[key] = b;
+}
+
+// "mesh:birch", "grown:oak", "object:house", or "asset:something of yours" which has to be handed over with the world that uses it
 static AssetP assetFor(const std::string& what, const std::vector<AssetP>* own, int variant) {
     static std::mutex mx;
     static std::map<std::string, AssetP> made;
@@ -157,7 +181,7 @@ static AssetP assetFor(const std::string& what, const std::vector<AssetP>* own, 
     if (kind == "asset") {
         if (own)
             for (const AssetP& a : *own)
-                if (a->name == name) return a;
+                if (a->name == name) return variantOf(a, variant);
         return AssetP();
     }
     std::string key = what + "/" + std::to_string(variant);
@@ -184,6 +208,14 @@ static AssetP assetFor(const std::string& what, const std::vector<AssetP>* own, 
         }
         if (!name.compare(0, 5, "shape") || name == "block") q.tint = V(.80f, .76f, .70f), q.p.y = .5f;
         a->pieces.push_back(q);
+    } else if (kind == "grown") {
+        const grow::Preset* p = grow::preset(name);
+        if (!p) return AssetP();
+        a->name = name;
+        a->from = what;
+        Piece q = newPiece(grow::meshOf(grow::madeOf(*p, 7 + variant * 101)));
+        q.tint = V(1, 1, 1);
+        a->pieces.push_back(q);
     } else if (kind == "object") {
         int id = -1;
         for (int i = 0; i < hangtown::O_COUNT; i++)
@@ -199,7 +231,7 @@ static AssetP assetFor(const std::string& what, const std::vector<AssetP>* own, 
 // ---- as text. One line for the name, one for each piece, one for each lamp
 static std::string assetText(const Asset& a) {
     std::string o = "asset=" + a.name + "\n";
-    char b[600];
+    char b[1600];
     for (const Piece& q : a.pieces) {
         snprintf(b, sizeof b, "piece=%s %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d %.9g %.9g %.9g %.9g %d\n", lib().m[q.mesh].name.c_str(), q.mat, q.p.x, q.p.y, q.p.z, q.yaw, q.pitch, q.roll, q.s.x, q.s.y,
                  q.s.z, q.tint.x, q.tint.y, q.tint.z, q.tex, q.seed, q.copies, q.step.x, q.step.y, q.step.z, q.turn, q.mirror);
@@ -213,9 +245,9 @@ static std::string assetText(const Asset& a) {
 }
 static bool assetLine(Asset& a, const std::string& k, const std::string& v) {
     if (k == "piece") {
-        char nm[128];
+        char nm[1024];
         Piece q = newPiece(0);
-        if (sscanf(v.c_str(), "%127s %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d %f %f %f %f %d", nm, &q.mat, &q.p.x, &q.p.y, &q.p.z, &q.yaw, &q.pitch, &q.roll, &q.s.x, &q.s.y, &q.s.z, &q.tint.x, &q.tint.y, &q.tint.z, &q.tex, &q.seed,
+        if (sscanf(v.c_str(), "%1023s %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d %f %f %f %f %d", nm, &q.mat, &q.p.x, &q.p.y, &q.p.z, &q.yaw, &q.pitch, &q.roll, &q.s.x, &q.s.y, &q.s.z, &q.tint.x, &q.tint.y, &q.tint.z, &q.tex, &q.seed,
                    &q.copies, &q.step.x, &q.step.y, &q.step.z, &q.turn, &q.mirror) != 22) return false;
         q.mesh = plants::meshOf(nm);
         q.copies = tmax(1, tmin(q.copies, 200));

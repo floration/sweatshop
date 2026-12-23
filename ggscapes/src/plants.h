@@ -3,10 +3,11 @@
 #pragma once
 #include "scape.h"
 
+static int grownMesh(const std::string& name); // in grow.h
 namespace plants {
 struct Mold {
     std::vector<Vtx> v;
-    bool keep = true;
+    bool keep = true, glow = false;
     void tri(vec3 a, vec3 b, vec3 c, vec3 col, vec3 out) { // out: roughly which way is outside
         vec3 n = norm(cross(b - a, c - a));
         if (dot(n, out) < 0) {
@@ -15,7 +16,7 @@ struct Mold {
         }
         vec3 p[3] = { a, b, c };
         for (vec3 q : p) {
-            Vtx t = { { q.x, q.y, q.z }, { (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), 0 }, { (u8)(clampf(col.x, 0, 1) * 255), (u8)(clampf(col.y, 0, 1) * 255), (u8)(clampf(col.z, 0, 1) * 255), (u8)(keep ? 255 : 0) } };
+            Vtx t = { { q.x, q.y, q.z }, { (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), (int8_t)(glow ? 127 : 0) }, { (u8)(clampf(col.x, 0, 1) * 255), (u8)(clampf(col.y, 0, 1) * 255), (u8)(clampf(col.z, 0, 1) * 255), (u8)(keep ? 255 : 0) } };
             v.push_back(t);
         }
     }
@@ -62,7 +63,12 @@ struct Mold {
     }
     void add(const char* name) {
         Library& l = lib();
-        MeshDef d = { name, (u32)l.v.size(), (u32)v.size(), 0, -1 };
+        MeshDef d;
+        d.name = name;
+        d.first = (u32)l.v.size();
+        d.count = (u32)v.size();
+        d.reach = 0;
+        d.far_ = -1;
         for (const Vtx& q : v) d.reach = tmax(d.reach, len(V(q.p[0], q.p[1], q.p[2])));
         l.v.insert(l.v.end(), v.begin(), v.end());
         l.m.push_back(d);
@@ -398,7 +404,8 @@ static void addMeshes() {
 }
 static int meshOf(const std::string& name) {
     const Library& l = lib();
-    for (size_t i = 0; i < l.m.size(); i++)
+    if (!name.compare(0, 5, "grow:") || !name.compare(0, 5, "grew:")) return grownMesh(name);
+    for (int i = 0; i < l.n && !l.m[i].grown; i++)
         if (l.m[i].name == name) return (int)i;
     return -1;
 }

@@ -580,8 +580,9 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                 auto it = kinds.find({ p.mesh, key });
                 if (it == kinds.end()) {
                     Geo a, b;
-                    for (u32 i = 0; i < d.count; i += 3) {
-                        const Vtx* v = &l.v[d.first + i];
+                    grow::Verts mv = grow::vertsOf(p.mesh);
+                    for (u32 i = 0; i + 2 < mv.n; i += 3) {
+                        const Vtx* v = mv.p + i;
                         vec3 q[3], n = norm(V(v->n[0], v->n[1], v->n[2])), c = V(v->c[0], v->c[1], v->c[2]) * (1 / 255.0f);
                         for (int k = 0; k < 3; k++) q[k] = V(v[k].p[0], v[k].p[1], v[k].p[2]);
                         if (dot(cross(q[1] - q[0], q[2] - q[0]), n) < 0) std::swap(q[1], q[2]);
@@ -593,8 +594,9 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                     if (!a.p.empty()) pr = a.prim(g, p.mat == MAT_WATER ? waterM : plainM);
                     if (!b.p.empty()) pr += (pr.empty() ? "" : ",") + b.prim(g, glowM);
                     if (!g.meshes.empty()) g.meshes += ',';
-                    g.meshes += "{\"name\":\"" + d.name + "\",\"primitives\":[" + pr + "]}";
-                    Kind k = { g.nMesh++, d.name };
+                    std::string called = grow::label(d.name);
+                    g.meshes += "{\"name\":\"" + called + "\",\"primitives\":[" + pr + "]}";
+                    Kind k = { g.nMesh++, called };
                     it = kinds.insert({ { p.mesh, key }, k }).first;
                 }
                 if (curved) {

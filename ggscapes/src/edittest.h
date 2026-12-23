@@ -568,6 +568,272 @@ static void editorTest() {
     A.hover = false;
     A.tab = TAB_LANDS;
 }
+// ---- models grown from knobs
+static u32 vtxHash(const std::vector<Vtx>& v) {
+    u32 k = 2166136261u;
+    const u8* b = (const u8*)v.data();
+    for (size_t i = 0; i < v.size() * sizeof(Vtx); i++) k = (k ^ b[i]) * 16777619u;
+    return k;
+}
+static bool sound(const std::vector<Vtx>& v) {
+    for (const Vtx& q : v)
+        for (float x : q.p)
+            if (!(fabsf(x) < 1000)) return false;
+    return !v.empty() && v.size() % 3 == 0;
+}
+static void growChecks() {
+    int bad = 0;
+    double slow = 0;
+    for (const grow::Preset& p : grow::PRESETS) {
+        grow::Made q = grow::madeOf(p);
+        double t0 = now_();
+        grow::VtxP a = grow::growNow(q, true);
+        double ms = (now_() - t0) * 1000;
+        grow::VtxP b = grow::growNow(q, false), c = grow::growNow(q, true);
+        q.seed++;
+        grow::VtxP d = grow::growNow(q, true);
+        vec3 lo[2] = { V(1e9f, 1e9f, 1e9f), V(1e9f, 1e9f, 1e9f) }, hi[2] = { -lo[0], -lo[0] };
+        for (int k = 0; k < 2; k++)
+            for (const Vtx& w : *(k ? b : a)) {
+                lo[k] = V(tmin(lo[k].x, w.p[0]), tmin(lo[k].y, w.p[1]), tmin(lo[k].z, w.p[2]));
+                hi[k] = V(tmax(hi[k].x, w.p[0]), tmax(hi[k].y, w.p[1]), tmax(hi[k].z, w.p[2]));
+            }
+        vec3 s = hi[0] - lo[0], s2 = hi[1] - lo[1];
+        float off = tmax(fabsf(s2.y - s.y) / s.y, fabsf((s2.x + s2.z) - (s.x + s.z)) / (s.x + s.z));
+        bool ok = sound(*a) && sound(*b) && vtxHash(*a) == vtxHash(*c) && vtxHash(*a) != vtxHash(*d) && lo[0].y > -.35f * s.y - .3f && lo[0].y < .1f * s.y && a->size() / 3 < 16000 && b->size() / 3 < 2600 && off < .35f;
+        LOG("  %s %-20s %5d triangles, %4d from afar, %5.1f ms, %.1f x %.1f x %.1f m, starts at %.2f, afar %.0f%% off in size", ok ? "ok  " : "BAD ", p.name, (int)a->size() / 3, (int)b->size() / 3, ms, s.x, s.y, s.z, lo[0].y, off * 100);
+        bad += !ok;
+        slow = tmax(slow, ms);
+    }
+    CHECK(!bad, "%d models to start from grow the same way twice and differently from another seed, slowest %.0f ms, %d do not", grow::NPRESET, slow, bad);
+    // any mix of knobs, to the ends of what they can be
+    std::atomic<int> wrong(0), names(0), most(0);
+    inParallel(1600, [&](int i) {
+        const grow::Kind& k = grow::KINDS[i % grow::NKIND];
+        grow::Made q = grow::madeOf(grow::firstOf(i % grow::NKIND), i), back;
+        grow::Rng r(i, 9);
+        for (int j = 0; j < k.n; j++) {
+            float a = r();
+            if (i % 3 == 0) a = a < .5f ? 0.0f : 1.0f;
+            q.v[j] = lerpf(k.k[j].lo, k.k[j].hi, a);
+            if (k.k[j].step >= 1) q.v[j] = floorf(q.v[j] + .5f);
+        }
+        if (i % 5 == 0) grow::surprise(q, i);
+        std::string nm = grow::nameOf(q);
+        if (!grow::parse(nm, back) || grow::nameOf(back) != nm || back.kind != q.kind || nm.size() > 400) names++;
+        for (int f = 0; f < 2; f++) {
+            grow::VtxP v = grow::growNow(back, f != 0);
+            if (!sound(*v)) {
+                wrong++;
+                LOG("  broken: %s", nm.c_str());
+            }
+            int n = (int)v->size() / 3, was = most;
+            while (n > was && !most.compare_exchange_weak(was, n)) {}
+        }
+    });
+    CHECK(!wrong && !names, "1600 random recipes: %d broken, %d names that do not come back, the biggest has %d triangles", (int)wrong, (int)names, (int)most);
+    grow::Made q;
+    CHECK(!grow::parse("grow:nothing/1/2/3/4/5", q) && !grow::parse("grow:tree", q) && grow::parse("grow:tree/5/nan/1e30/-7/ffffff/0/zz", q) && q.v[0] == grow::KINDS[0].k[0].lo && q.v[1] == grow::KINDS[0].k[1].hi, "a damaged recipe is refused or mended");
+    // memory: let go of everything, and it comes back
+    int id = grow::meshOf(grow::madeOf(grow::PRESETS[0]));
+    u32 h = vtxHash(*grow::vertsOf(id).hold);
+    grow::shop().most = 1;
+    for (int i = 1; i < 6; i++) grow::meshOf(grow::madeOf(grow::PRESETS[i]));
+    int before = grow::shop().regrown;
+    bool same = vtxHash(*grow::vertsOf(id).hold) == h;
+    CHECK(same && grow::shop().regrown > before, "a model that was let go comes back the same");
+    grow::shop().most = 4000000;
+    std::vector<int> ids(64);
+    inParallel(64, [&](int i) { ids[i] = grow::meshOf(grow::madeOf(grow::PRESETS[i % 4], 900)); });
+    bool one = true;
+    for (int i = 4; i < 64; i++) one = one && ids[i] == ids[i % 4];
+    CHECK(one, "asked for from many threads at once, a model is still only there once");
+}
+static void growSheets() { // every one to start from, and what Surprise me makes of them
+    const int w = 384, h = 288, across = 5, down = 4;
+    A.nodes = A.panels = A.grid = false;
+    A.noteT = 0;
+    A.look = LOOK_SMOOTH;
+    A.size(w, h, 1);
+    A.r.sizeWindow(w, h);
+    std::vector<u8> sheet;
+    int n = 0, no = 0;
+    auto flush = [&] {
+        if (n) savePng(g_dir + "test_results\\grown_" + std::to_string(no++) + ".png", w * across, h * down, 3, 8, sheet.data(), w * across * 3);
+        n = 0;
+    };
+    for (int pass = 0; pass < 3; pass++) {
+        for (int i = 0; i < grow::NPRESET; i++) {
+            grow::Made q = grow::madeOf(grow::PRESETS[i]);
+            if (pass == 1 && i % 2) continue;
+            if (pass == 1) grow::surprise(q, 40 + i);
+            if (pass == 2 && i % 4) continue;
+            if (!n) sheet.assign((size_t)w * h * across * down * 3, 0);
+            auto a = std::make_shared<Asset>();
+            a->name = grow::PRESETS[i].name;
+            int id = grow::meshOf(q);
+            Piece pc = newPiece(pass == 2 ? lib().m[id].far_ : id);
+            pc.tint = V(1, 1, 1);
+            a->pieces.push_back(pc);
+            Scene s = firstScene();
+            s.kind = 1;
+            s.asset = a;
+            s.sky = skyDefault(SKY_FIRST_OWN);
+            A.show(s);
+            A.dropAll();
+            A.piece = -1;
+            memset((void*)&A.ui.in, 0, offsetof(Input, chars));
+            A.ui.in.x = A.ui.in.y = -100;
+            A.ui.begin(A.ui.in);
+            A.draw();
+            A.ui.write(8, 18, a->name, BODY, INK);
+            A.target();
+            settle();
+            const u8* b = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, false);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    for (int c = 0; c < 3; c++) sheet[(((size_t)(n / across * h + y)) * w * across + n % across * w + x) * 3 + c] = b[(y * w + x) * 4 + c];
+            if (++n == across * down) flush();
+        }
+        flush();
+    }
+    A.grid = true;
+    A.size(1600, 900, 1);
+}
+static void growEditor() {
+    memset((void*)&g_ti, 0, offsetof(Input, chars));
+    A.panels = true;
+    A.nodes = false;
+    A.tool = T_LOOK;
+    A.look = LOOK_SMOOTH;
+    A.size(1600, 900, 1);
+    A.hist.clear();
+    A.histAt = 0;
+    A.tab = TAB_OBJECTS;
+    A.scroll[TAB_OBJECTS] = 0;
+    A.scrollR = 0;
+    A.openGrown("oak");
+    allThumbs(TAB_OBJECTS);
+    rest(-50, -50);
+    picture("grow_editor");
+    int id0 = A.s.asset->pieces[0].mesh, n0 = lib().n;
+    // drag the first slider: find it by looking for a place that changes the recipe
+    bool found = false;
+    float sx = A.W - 100.0f, sy = 0;
+    for (float y = 320; y < 700 && !found; y += 6) { // below the seed buttons
+        press(sx, y);
+        found = A.s.asset->pieces[0].mesh != id0 && A.ui.editing.empty();
+        sy = y;
+        if (found) break;
+        letGo();
+        if (A.s.asset->pieces.size() != 1 || A.piece != 0) {
+            A.openGrown("oak");
+            rest(-50, -50);
+        }
+    }
+    dragTo(sx + 70, sy, 25);
+    dragTo(sx - 50, sy, 25);
+    int during = lib().n - n0;
+    letGo();
+    rest(-50, -50);
+    int id1 = A.s.asset->pieces[0].mesh;
+    CHECK(found && id1 != id0 && during > 10, "dragging a knob grows it over and over: %d models on the way", during);
+    CHECK((int)grow::shop().gone.size() >= during - 4 && lib().m[id0].grown && grow::shop().ids.count(lib().m[id0].name) && grow::shop().ids.count(lib().m[id1].name), "those in between are handed back (%d), first and last are kept", (int)grow::shop().gone.size());
+    picture("grow_dragged");
+    hitKey('Z', true);
+    rest(-50, -50);
+    CHECK(A.s.asset->pieces[0].mesh == id0 && A.at(0, 0)->d->parts[0].mesh == id0, "undo brings the first one back");
+    hitKey('Y', true);
+    rest(-50, -50);
+    CHECK(A.s.asset->pieces[0].mesh == id1, "redo the other");
+    // a file of its own, a world with it, a set piece
+    A.saveAsset();
+    AssetP back = loadAssetFile(g_dir + "assets\\" + A.assetFile);
+    CHECK(back && back->pieces.size() == 1 && back->pieces[0].mesh == id1, "saved and read, it is the same model");
+    std::vector<u8> glb;
+    u32 tris = 0;
+    glb = buildGlb(*A.at(0, 0)->d, Cut(), Surface::flat(), 1, 0, 0, 64, &tris);
+    CHECK(glbOk(glb) && tris == lib().m[id1].count / 3, "and as .glb: %u triangles, %.1f MB", tris, glb.size() / 1048576.0);
+    std::string file = A.assetFile;
+    Scene s = firstScene(), q;
+    setLand(s, 2, 1, 0);
+    s.sky = skyDefault(10);
+    auto g = std::make_shared<Graph>(*s.graph);
+    g->own.push_back(back);
+    int sc = g->find(N_SCATTER);
+    g->n[sc].what = "asset:" + back->name;
+    s.graph = g;
+    s.lay.mode = LAY_PIECE;
+    TileData t, t2, bake;
+    growScene(s, 0, 0, t);
+    std::map<int, int> kinds;
+    for (const Part& p : t.parts)
+        if (lib().m[p.mesh].grown) kinds[p.mesh]++;
+    CHECK(kinds.size() == 3, "scattered, it comes in %d shapes", (int)kinds.size());
+    std::string path = g_dir + "test_results\\grown.scape", nm;
+    bool ok = saveScape(path, "grown", s, &t) && loadScape(path, nm, q, bake);
+    Cut cut = cutOf(s.lay);
+    size_t in = 0, same = 0;
+    for (const Part& p : t.parts)
+        if (cut.has(p.ax, p.az, p.ar * .8f)) same += in < bake.parts.size() && !memcmp((const void*)&p, (const void*)&bake.parts[in], sizeof(Part)), in++;
+    CHECK(ok && q.baked && in == bake.parts.size() && same == in && in > 10, "a set piece with grown things comes back exactly: %d of %d", (int)same, (int)in);
+    DeleteFileW(wide(g_dir + "assets\\" + file).c_str());
+    A.scan();
+    // put down by hand, each one different; then doubled
+    s.lay.mode = LAY_LOOP;
+    setLand(s, 2, 1, 0);
+    A.show(s);
+    A.dropAll();
+    A.tool = T_PLACE;
+    A.item = "grown:chipped granite";
+    A.placeSize = 3;
+    A.placeUp = 0;
+    float mx = A.vpX + A.vpW * .5f, my = A.vpY + A.vpH * .6f;
+    rest(mx, my);
+    for (int i = 0; i < 4; i++) click(mx - 240 + i * 120, my + 60);
+    const TileEdit* e = A.s.edits ? A.s.edits->at(0, 0) : 0;
+    std::map<int, int> stones;
+    if (e)
+        for (const Placed& p : e->put) stones[p.a->pieces[0].mesh]++;
+    CHECK(e && e->put.size() == 4 && stones.size() == 4, "four rocks put down are %d different ones", (int)stones.size());
+    A.tool = T_PICK;
+    if (e) {
+        A.sel.on = true;
+        A.sel.tx = A.sel.tz = 0;
+        A.sel.put = 3;
+        A.sel.x = e->put[3].x;
+        A.sel.z = e->put[3].z;
+        hitKey('D', true);
+        CHECK(A.s.edits->at(0, 0)->put.size() == 5 && A.sel.put == 4, "Ctrl+D doubles a thing in a land");
+    }
+    picture("grow_placed");
+    A.tool = T_LOOK;
+    A.hover = false;
+    A.placeSize = 1;
+    // the worlds made of grown things
+    for (int p = 0; p < GENS[2].nPresets; p++) {
+        bool uses = false;
+        for (const Node& nd : worlds::graphOf(2, p)->n) uses = uses || !nd.what.compare(0, 6, "grown:");
+        if (!uses) continue;
+        s = firstScene();
+        setLand(s, 2, p, 0);
+        s.sky = skyDefault(worlds::skyOf(2, p));
+        A.show(s);
+        A.dropAll();
+        A.noteT = 0;
+        double t0 = now_();
+        shot(("grown_world_" + std::to_string(p)).c_str(), false);
+        LOG("  %s: %.1f s, %d things, %.1f M triangles, %d models sent to the card", GENS[2].presets[p], now_() - t0, (int)A.at(0, 0)->d->parts.size(), A.r.drawnTris / 1e6, (int)A.r.sent);
+        vec3 a = V(256, 0, 256);
+        const TileData& d = *A.at(0, 0)->d;
+        for (int i = 0; i < 60 && d.ground(a.x, a.z) < d.water + 1; i++) a = V(100 + (i % 8) * 40.0f, 0, 100 + (i / 8) * 40.0f);
+        a.y = d.ground(a.x, a.z) + 3;
+        A.cam = camAt(a, .7f, -.05f, 22);
+        shot(("grown_world_" + std::to_string(p) + "_inside").c_str(), false);
+        LOG("  from inside: %.1f M triangles", A.r.drawnTris / 1e6);
+    }
+    A.panels = true;
+}
 // All worlds, small, sixteen to a picture
 static void worldSheets() {
     const int w = 480, h = 270;

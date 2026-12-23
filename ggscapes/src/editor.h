@@ -14,6 +14,13 @@ static float wrapF(float a) { return a - TILE * floorf(a / TILE); }
 // ---- undo
 void App::commit() {
     if (we || ui.in.down || !ui.editing.empty()) return;
+    for (int id : drafts) { // models that were only on the way while a knob was dragged
+        bool used = false;
+        if (s.asset)
+            for (const Piece& q : s.asset->pieces) used = used || q.mesh == id;
+        if (!used) grow::retire(id);
+    }
+    drafts.clear();
     if (!hist.empty() && sameScene(hist[histAt].s, s) && hist[histAt].baked == baked) return;
     if (!hist.empty()) hist.resize(histAt + 1);
     Snap q = { s, baked };
@@ -115,9 +122,9 @@ static int hitPart(const TileData& d, vec3 o, vec3 dir, float& best, const Cut& 
         float al = dot(c, dir), R = p.bound * 1.05f + (p.mat == MAT_ROCK || p.mat == MAT_WATER ? tmax(fabsf(p.s.y), 1.0f) : 0);
         if (al < -R || al - R > best || dot(c, c) - al * al > R * R) continue;
         Xf m = partXf(p);
-        const MeshDef& k = lib().m[p.mesh];
-        for (u32 q = 0; q + 2 < k.count; q += 3) {
-            const Vtx* v = &lib().v[k.first + q];
+        grow::Verts k = grow::vertsOf(p.mesh);
+        for (u32 q = 0; q + 2 < k.n; q += 3) {
+            const Vtx* v = k.p + q;
             vec3 a = mul(m, V(v[0].p[0], v[0].p[1], v[0].p[2])), e1 = mul(m, V(v[1].p[0], v[1].p[1], v[1].p[2])) - a, e2 = mul(m, V(v[2].p[0], v[2].p[1], v[2].p[2])) - a;
             vec3 h = cross(dir, e2);
             float det = dot(e1, h);
@@ -279,7 +286,10 @@ void App::brush(vec3 c, float dt) {
 }
 
 // ---- placing and picking
-AssetP App::itemAsset() { return item.compare(0, 6, "tuned:") ? assetFor(item, &mine, 0) : tuned; }
+AssetP App::itemAsset() { // what is grown comes out a little different every time
+    int v = placeAlike ? 0 : placeN % 6;
+    return item.compare(0, 6, "tuned:") ? assetFor(item, &mine, v) : tuned;
+}
 void App::placeOne(vec3 p) {
     AssetP a = itemAsset();
     float lx, lz;
@@ -339,8 +349,7 @@ void App::makeMovable() { // something the generator put there becomes something
     for (vec3 q : l->d->lamps)
         if ((q.x - sel.x) * (q.x - sel.x) + (q.z - sel.z) * (q.z - sel.z) < 4) only.lamps.push_back(q);
     std::string nm = lib().m[only.parts[0].mesh].name;
-    for (const plants::Info& i : plants::INFO)
-        if (nm == i.mesh) nm = i.name;
+    nm = whatName("mesh:" + nm);
     if (only.parts.size() > 5) nm = "building";
     auto a = std::make_shared<Asset>(assetFrom(only, standAt(V(sel.x, l->d->ground(sel.x, sel.z), sel.z), 0, l->d->hang), nm));
     TileEdit& e = touch(sel.tx, sel.tz);
@@ -362,6 +371,21 @@ void App::removeChosen() {
     }
     endTouch();
     sel.on = false;
+}
+void App::copyChosen() { // one more, beside it
+    if (!sel.on) return;
+    makeMovable();
+    const Placed* c = chosen();
+    if (!c) return;
+    Placed q = *c;
+    float by = clampf(sel.r * .8f, 1.5f, 60);
+    q.x += q.x + by < TILE ? by : -by;
+    if (s.lay.mode == LAY_PIECE && !cutOf(s.lay).has(q.x, q.z, 0)) q.x = c->x;
+    std::vector<Placed>& v = touch(sel.tx, sel.tz).put;
+    v.push_back(q);
+    sel.put = (int)v.size() - 1;
+    sel.x = q.x;
+    endTouch();
 }
 void App::moveChosen(vec3 p) {
     float lx, lz;
@@ -541,10 +565,10 @@ void App::marks() {
                 if (l->d->owner[i] != piece) continue;
                 const Part& p = l->d->parts[i];
                 Xf m = partXf(p);
-                const MeshDef& d = lib().m[p.mesh];
+                grow::Verts d = grow::vertsOf(p.mesh);
                 vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
-                for (u32 q = 0; q < d.count; q++) {
-                    const float* v = lib().v[d.first + q].p;
+                for (u32 q = 0; q < d.n; q++) {
+                    const float* v = d.p[q].p;
                     lo = V(tmin(lo.x, v[0]), tmin(lo.y, v[1]), tmin(lo.z, v[2]));
                     hi = V(tmax(hi.x, v[0]), tmax(hi.y, v[1]), tmax(hi.z, v[2]));
                 }
@@ -595,7 +619,7 @@ void App::marks() {
         for (const Part& p : t.parts) {
             Xf m = partXf(p);
             Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, 0, p.tex, p.seed } };
-            f.inst[p.mesh].push_back(q);
+            f.add(p.mesh, q);
         }
         ring(hoverP, tmax(.6f, a->reach() * placeSize * .7f), mk);
     }
@@ -656,6 +680,13 @@ void App::choosePiece(float x, float y, std::function<void(std::string)> f1, boo
         cols[i.group].items.push_back(std::make_pair(std::string(i.name), (int)what.size()));
         what.push_back(std::string("mesh:") + i.mesh);
     }
+    PopCol grown;
+    grown.name = "grown from knobs";
+    for (const grow::Preset& p : grow::PRESETS) {
+        grown.items.push_back(std::make_pair(std::string(p.name), (int)what.size()));
+        what.push_back(meshesOnly ? "mesh:" + grow::nameOf(grow::madeOf(p)) : std::string("grown:") + p.name);
+    }
+    cols.insert(cols.begin(), grown);
     if (!meshesOnly) {
         PopCol h, m;
         h.name = "hangtown";
@@ -679,7 +710,7 @@ static std::string whatName(const std::string& w) {
     if (!w.compare(0, 5, "mesh:"))
         for (const plants::Info& i : plants::INFO)
             if (n == i.mesh) return i.name;
-    return n;
+    return grow::label(n);
 }
 
 // ---- the board of nodes
@@ -1094,6 +1125,12 @@ void App::toolRows(float x, float& y, float w1) {
         y += 4 * K;
         if (ui.button("pwhat", x, y, w1, 24 * K, whatName(item))) choosePiece(ui.in.x - 500 * K, y, [this](std::string w2) { item = w2; });
         y += 28 * K;
+        AssetP it = itemAsset();
+        bool can = false;
+        if (it)
+            for (const Piece& p : it->pieces) can = can || lib().m[p.mesh].grown;
+        bool differ = !placeAlike;
+        if (can && ui.toggle("palike", x, y, w1, "each one grown differently", differ)) placeAlike = !differ;
         ui.toggle("pspin", x, y, w1, "turned any way", placeSpin);
         if (!placeSpin) ui.slider("pturn", x, y, w1, "turn, degrees", placeTurn, 0, 360, 1, 0);
         ui.slider("psz", x, y, w1, "size", placeSize, .1f, 10, .01f, 1);
@@ -1211,6 +1248,43 @@ void App::newAsset() {
     openAsset(a, "");
     piece = 0;
 }
+void App::openGrown(const std::string& name) {
+    AssetP a = assetFor("grown:" + name, 0, 0);
+    if (!a) return;
+    s.objHang = false;
+    openAsset(a, "");
+    piece = 0; // its knobs are what you came for
+}
+// The knobs of a grown piece. True when it has become another model.
+bool App::growRows(float x, float& y, float w1, Piece& q) {
+    const float K = k;
+    grow::Made g;
+    if (!grow::parse(lib().m[q.mesh].name, g)) return false;
+    const grow::Kind& kd = grow::KINDS[g.kind];
+    const grow::Preset& first = grow::firstOf(g.kind);
+    y += 13 * K;
+    ui.wrap(x, y, w1, kd.about, SMALL, SOFT, 14 * K);
+    y -= 6 * K;
+    bool d = false;
+    seedRow(x, y, w1, g.seed, d);
+    if (ui.button("gsur", x, y, w1, 24 * K, "Surprise me")) grow::surprise(g, newSeed()), d = true;
+    y += 30 * K;
+    for (int i = 0; i < kd.n; i++) {
+        const grow::Knob& a = kd.k[i];
+        if (a.group) ui.heading(x, y, w1, a.group);
+        d |= ui.slider(std::string("g") + kd.id + std::to_string(i), x, y, w1, a.name, g.v[i], a.lo, a.hi, a.step, first.v[i], a.words);
+    }
+    ui.heading(x, y, w1, "colors");
+    grow::Made was = grow::madeOf(first);
+    for (int i = 0; i < 3; i++) d |= ui.color(std::string("gc") + std::to_string(i), x, y, w1, kd.colors[i], &g.c[i].x, &was.c[i].x);
+    if (!d) return false;
+    bool fresh;
+    int id = grow::meshOf(g, &fresh);
+    if (fresh) drafts.push_back(id);
+    if (id == q.mesh) return false;
+    q.mesh = id;
+    return true;
+}
 static std::string cleanName(const std::string& n) {
     std::string o;
     for (char c : n)
@@ -1297,7 +1371,8 @@ void App::shapeRows(float x, float& y, float w1) {
         Piece q = s.asset->pieces[piece];
         const std::string mesh = lib().m[q.mesh].name;
         ui.heading(x, y, w1, whatName("mesh:" + mesh));
-        bool d = false;
+        bool d = growRows(x, y, w1, q);
+        if (lib().m[q.mesh].grown) ui.heading(x, y, w1, "where it is");
         int at_ = piece;
         if (ui.button("pmodel", x, y, w1, 24 * K, "Use another model"))
             choosePiece(ui.in.x - 420 * K, y, [this, at_](std::string w2) {
@@ -1320,7 +1395,7 @@ void App::shapeRows(float x, float& y, float w1) {
         d |= ui.slider("asx", x, y, w1, "wide", q.s.x, .02f, 50, .01f, 1);
         d |= ui.slider("asy", x, y, w1, "high", q.s.y, .02f, 50, .01f, 1);
         d |= ui.slider("asz", x, y, w1, "deep", q.s.z, .02f, 50, .01f, 1);
-        d |= ui.color("acol", x, y, w1, "color", &q.tint.x);
+        d |= ui.color("acol", x, y, w1, lib().m[q.mesh].grown ? "tint over all" : "color", &q.tint.x);
         static const char* const MATS[7] = { "paint", "wall with windows", "ledge", "neon", "even light", "rock", "falling water" };
         float mt = (float)q.mat;
         if (ui.slider("amat", x, y, w1, "made of", mt, 0, 6, 1, 0, MATS)) q.mat = (int)mt, d = true;
@@ -1500,6 +1575,7 @@ void App::keys(const Input& in) {
         if (in.key('D')) {
             if (s.kind && s.asset) copyPiece();
             else if (nd && s.graph->n[node].type != N_WORLD) copyNode(node);
+            else if (!s.kind && tool == T_PICK) copyChosen();
         }
         return;
     }
@@ -1516,7 +1592,11 @@ void App::keys(const Input& in) {
     if (in.key('F')) frameIt();
     if (in.key('H')) panels = !panels;
     if (in.key('N') && !s.kind) nodes = !nodes, fitNext = nodes;
-    if (in.key('R') && !(s.kind && s.asset)) {
+    grow::Made g;
+    if (in.key('R') && s.kind && s.asset && piece >= 0 && piece < (int)s.asset->pieces.size() && grow::parse(lib().m[s.asset->pieces[piece].mesh].name, g)) {
+        g.seed = newSeed();
+        editAsset([&](Asset& a) { a.pieces[piece].mesh = grow::meshOf(g); });
+    } else if (in.key('R') && !(s.kind && s.asset)) {
         (s.kind ? s.objSeed : s.land.seed) = newSeed();
         changed();
     }
