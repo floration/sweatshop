@@ -41,6 +41,8 @@ layout(std140, binding = 0) uniform Glob {
     ivec4 use;       // which groups of 4 pigments were ever used (one bit each), tiles in a row, picture has mips, chunks in a row
     vec4 tl;         // gravity along x, along y and into the sheet (1 in all), ultraviolet in the lamp
     vec4 ex;         // 1 when the canvas is a marbling bath
+    vec4 lt[12];     // up to 4 lights, three each: where it is (or the way to it) and its kind | color, radius | what it points at, cosine of its cone, strength at 1 unit
+    vec4 rm;         // light from the room itself, how many lights are on
 } g;
 
 int region(ivec2 p) {

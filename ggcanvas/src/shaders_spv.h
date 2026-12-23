@@ -35,6 +35,21 @@ SHADER(full_vert, 0)
 SHADER(view_frag, 0)
 #include "spv/view.frag.inc"
 ;
+SHADER(room_frag, 0)
+#include "spv/room.frag.inc"
+;
+SHADER(lens_frag, 0)
+#include "spv/lens.frag.inc"
+;
+SHADER(optics_frag, 0)
+#include "spv/optics.frag.inc"
+;
+SHADER(glow_frag, 0)
+#include "spv/glow.frag.inc"
+;
+SHADER(develop_frag, 0)
+#include "spv/develop.frag.inc"
+;
 SHADER(ui_vert, 0)
 #include "spv/ui.vert.inc"
 ;

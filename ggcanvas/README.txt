@@ -11,7 +11,7 @@ RESOLUTION
   It starts at 0.1 mm, or at 0.2 mm on cards with less than 6 GB and graphics built into the processor.
 
   Zoomed in past the size of a cell, the view fills in what lies between the cells: it follows the edges of the paint, so they come
-  out as smooth lines instead of stairs. That is only how it is drawn, the paint stays on its cells. Exported pictures can do the
+  out as smooth lines instead of stairs. That is only how it is drawn, the paint stays on its cells. Captured pictures can do the
   same at 2x, 4x and 8x.
 
 CANVAS SIZE
@@ -58,23 +58,46 @@ CONTROLS
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
                          Pictures always come out at full size, one pixel for each cell or more, never less.
-  Ctrl+E                 export just the picture, as a PNG (exact) or a JPG (smaller file), at 1x, 2x, 4x or 8x. 1x is one pixel to a
-                         cell. The others draw smooth edges between the cells, which adds pixels but no new paint detail.
-                         A normal 0.1 mm canvas is 24576 x 18432 pixels at 8x. No side can pass 65535 pixels, so very fine grids stop
-                         at 2x or 4x. The largest take minutes and gigabytes, and some programs cannot open them.
-                         The title bar shows how far it is, and Esc stops it.
+  Ctrl+E                 the capture screen (see CAPTURE)
+  L                      the scene: the room with its lights (see SCENE)
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
   Ctrl+N                 new canvas: 8 surfaces and the marbling bath, six sizes, three shapes
   Ctrl + / Ctrl -        interface size
   F1                     help
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
-  way it is tipped, move the lamp, change the kind of light (black light too).
+  way it is tipped, move the first lamp, change the kind of light (black light too).
   A pen's tilt and twist lean and turn the tool.
+
+SCENE
+  The Scene button (or L) opens a small 3D view of the studio beside the canvas. It stays open while you paint, and the canvas is lit
+  by what stands in that room. Drag a light to move it, drag anywhere else to walk around, wheel to step closer. Up to four lights:
+  Far                the same everywhere, like the sun or a window. Haze softens its shadows.
+  Bulb, Softbox      fall off with the square of the distance. Larger ones have softer shadows and a broader shine.
+  Spot               a cone. Drag the ring to point it.
+  Each has its power, warmth in Kelvin, color gel, side and height. The lamp sliders of the bottom bar move the first light.
+  Eyes adapt         more light than usual does not burn the picture out. Turn it off and it does.
+  Reset brings back the usual lamp. The lights are saved with the painting.
+
+CAPTURE
+  The Capture button (or Ctrl+E) stops time and opens a screen for taking the picture. It starts with the canvas just as you see it, so
+  Capture right away saves exactly that. Nothing done here touches the paint. Back to painting (or Esc) lets time go on.
+  Lens               Flat scan is no lens at all. The others are cameras: 50 mm, 24 mm wide, 85 mm, Macro, Vintage, Toy camera, Phone,
+                     Pinhole. Set focal length, aperture, bent lines, color fringes, soft and dark corners, and turn the camera to the
+                     side or up. Click the picture to choose what is in focus. "Closer" takes in less; drag to choose the part.
+  Look               six presets, then exposure, warmth, tint, contrast, saturation, faded blacks, sharpness and its width, local
+                     contrast, smoothing, glow, film grain
+  Curves             for all colors, or red, green and blue alone. Click adds a point, right-click takes it off.
+  Lights             the same room as in the scene. The easel gets its own lights back afterwards, unless you tick "Keep these lights".
+  Compare            hold it to see the picture without lens and look.     Last capture    the settings of last time
+  Files              PNG (exact) or JPG (smaller), at 1x, 2x, 4x or 8x. 1x is one pixel to a cell. The others draw smooth edges between
+                     the cells, which adds pixels but no new paint detail. A normal 0.1 mm canvas is 24576 x 18432 pixels at 8x. No
+                     side can pass 65535 pixels, so very fine grids stop at 2x or 4x. The largest take minutes and gigabytes, and some
+                     programs cannot open them. The title bar shows how far it is, and Esc stops it.
 
 REFERENCE PICTURE
   The Reference button in the bottom bar loads a picture to paint from (PNG, JPG, BMP, GIF, TIFF). You can also drop the file on the
   window; a dropped .ggcanvas painting is opened. The picture floats beside the canvas: drag its title to move it, its corner to size it.
-  Over the canvas    shows it faintly on the canvas, to trace. It is only light: no paint, not saved, not in exports.
+  Over the canvas    shows it faintly on the canvas, to trace. It is only light: no paint, not saved, not in captures.
   Grid               four squares along the short side, on the picture and on the canvas, for carrying a drawing over by eye
   Click the picture  to match that color
 
@@ -220,6 +243,10 @@ BUILDING
   src\finish.h      packs a finished painting small
   src\reference.h   loads pictures, finds the tubes for a color         src\ui_match.h  their panels
   src\rescue.h      the copy kept against crashes                       src\test_match.h  tests of all three
+  src\scene.h       lights, lenses, looks and curves    src\photo.h   the passes that take the picture
+  src\ui_scene.h    the scene panel and the capture screen              src\test_scene.h  their tests
+  shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
+  shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
   src\chunks.h      memory for the painted parts only, and moving them off the card
   shaders\flow.comp paint moving     shaders\dry.comp    drying, soaking, settling, cracking
   shaders\stroke.comp brush on canvas shaders\resolve.comp paint to color     shaders\view.frag lighting

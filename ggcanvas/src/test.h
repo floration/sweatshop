@@ -55,9 +55,10 @@ struct Test {
     void patch(int type, int pig, int sup, float thin = -1) { fresh(sup); paint(type, { pig }, T_FLAT, 24, 1.0f, thin); for (int i = 0; i < 4; i++) stroke({ { 250, 300 + i * 60.0f }, { 800, 300 + i * 60.0f } }, .5f); run(.3); }
 
     void swatchOil() {
+        std::vector<u8> before, now_; int w = 0, h = 0, most = 0; const std::string file = std::string("test_results/") + pre() + "01_oil_masstone_and_tint.png"; const bool had = decode(file.c_str(), before, w, h);
         fresh(0, 0);
         for (int i = 0; i < 16; i++) { float x = 60 + (i % 8) * 184.0f, y = 40 + (i / 8) * 560.0f; paint(OIL, { i }, T_FLAT, 18, 1.0f); stroke({ { x + 50, y + 20 }, { x + 50, y + 240 } }, .5f); if (i) { paint(OIL, { i, 0, 0, 0, 0, 0, 0, 0, 0 }, T_FLAT, 18, 1.0f); stroke({ { x + 50, y + 280 }, { x + 50, y + 500 } }, .5f); } }
-        png("01_oil_masstone_and_tint");
+        png("01_oil_masstone_and_tint"); if (had && decode(file.c_str(), now_, w, h)) { const double d = apart(before, now_, most); LOG("       the chart of the last run and this one: %.3f of 255 apart, %d at most", d, most); }
     }
     void swatchWater() { fresh(4, 0); for (int i = 0; i < 16; i++) { float x = 60 + (i % 8) * 184.0f, y = 40 + (i / 8) * 560.0f; paint(WATERCOLOR, { i }, T_MOP, 20, .8f); stroke({ { x + 60, y + 40 }, { x + 60, y + 420 } }, .5f); } wait(1500); png("02_watercolor_chart"); }
     void conserve() {
@@ -255,7 +256,7 @@ struct Test {
     void enlarged() {
         LOG("-- enlarged pictures"); fresh(0, 0); paint(OIL, { 10 }, T_FLAT, 7, 1); for (int i = 0; i < 3; i++) stroke({ { 60, 50 + i * 25.0f }, { 180, 50 + i * 25.0f } }); paint(OIL, { 5 }, T_FLAT, 7, 1); for (int i = 0; i < 3; i++) stroke({ { 1350, 1050 + i * 25.0f }, { 1480, 1050 + i * 25.0f } });
         paint(OIL, { 17 }, T_ROUND, 6, 1); stroke({ { 250, 200 }, { 700, 520 }, { 1100, 480 }, { 1300, 900 } }); paint(OIL, { 24 }, T_RIGGER, 2, 1); stroke({ { 300, 500 }, { 620, 380 }, { 900, 640 } }); run(.2); const int W = a.picW(), H = a.picH(); const float fw = 1.0f / SHAPEW[0], fh = 1.0f / SHAPEH[0]; char p[90]; std::vector<u8> A, B; int w = 0, h = 0;
-        const bool huge = W > 8000; if (!huge) { ui.fit(); ui.askExport(); ui.expPer = 4; screen("49_export_page"); ui.expo = false; ui.expPer = 1; snprintf(p, 90, "test_results/%s50_1x.png", pre()); const bool s = a.exportPng(p) && decode(p, A, w, h); ok(s && w == W && h == H, "1x: %d x %d", w, h); DeleteFileA(p); }
+        const bool huge = W > 8000; if (!huge) { ui.fit(); ui.fit(); snprintf(p, 90, "test_results/%s50_1x.png", pre()); const bool s = a.exportPng(p) && decode(p, A, w, h); ok(s && w == W && h == H, "1x: %d x %d", w, h); DeleteFileA(p); }
         ok(!a.canPic(4096) && !a.exportPng("test_results/x.png", 4096), "a picture that would be too large is refused");
         for (int per : { 2, 4, 8 }) {
             if (!a.canPic(per)) { LOG("       %dx is not offered here", per); continue; } snprintf(p, 90, "test_results/%s50_%dx.png", pre(), per); float far_ = 0; int calls = 0; a.told = [&](float f) { calls += f > far_; far_ = f; return true; }; double q = nowSec(); const bool s = a.exportPng(p, per); q = nowSec() - q; a.told = nullptr; int b[3], r[3];
@@ -398,10 +399,11 @@ struct Test {
 
 #include "test_craft.h"
 #include "test_match.h"
+#include "test_scene.h"
     static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; case 34: fullSize(); break; case 35: enlarged(); break; case 36: matching(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; case 34: fullSize(); break; case 35: enlarged(); break; case 36: matching(); break; case 37: lighting(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };
@@ -414,7 +416,7 @@ static int testAll() {
     // every grid below. The finest take 5 GB of graphics memory, so those from 400 on run two at a time. Group 17 times them, alone.
     // 7: hardly any graphics memory allowed. 8: ordinary images, as on cards that cannot do sparse ones.
     static const char* RES[9] = { "", " --coarse", " --res=0.5", " --res=0.3", " --res=0.05", " --res=0.02", " --res=0.01", " --cap=400", " --dense" };
-    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo = { 20, 19, 24, 26, 23, 27, 28, 25, 32 }, logs; todo.insert(todo.end(), ORDER, ORDER + N); for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : { 19, 20, 23, 24, 25, 26, 27, 28, 32 }) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); } for (int r = 0; r < 7; r++) { todo.push_back(r * 100 + 16); logs.push_back(r * 100 + 16); if (r >= 4) { todo.push_back(r * 100 + 17); logs.push_back(r * 100 + 17); } } for (int g : { 35, 36, 135, 136, 418, 436, 836, 634, 635, 721, 735, 803, 811, 824, 835 }) { todo.push_back(g); logs.push_back(g); }
+    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo = { 20, 19, 24, 26, 23, 27, 28, 25, 32 }, logs; todo.insert(todo.end(), ORDER, ORDER + N); for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : { 19, 20, 23, 24, 25, 26, 27, 28, 32 }) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); } for (int r = 0; r < 7; r++) { todo.push_back(r * 100 + 16); logs.push_back(r * 100 + 16); if (r >= 4) { todo.push_back(r * 100 + 17); logs.push_back(r * 100 + 17); } } for (int g : { 35, 36, 37, 135, 136, 137, 418, 436, 737, 836, 837, 634, 635, 721, 735, 803, 811, 824, 835 }) { todo.push_back(g); logs.push_back(g); }
     // While tuning one thing, "only 8 108 14" in obj\autotest runs just those groups
     bool timing = true; if (FILE* f = fopen("obj/autotest", "r")) { char w[64]; if (fscanf(f, "%63s", w) == 1 && !strcmp(w, "only")) { todo.clear(); logs.clear(); timing = false; int g; while (fscanf(f, "%d", &g) == 1) { logs.push_back(g); if (g == N) timing = true; else todo.push_back(g); } LOG("ONLY SOME OF THE GROUPS:"); } fclose(f); }
     for (int g : logs) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }

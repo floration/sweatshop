@@ -3,6 +3,7 @@
 #include "hairs.h"
 #include "render.h"
 #include "finish.h"
+#include "scene.h"
 #include <functional>
 
 // opt: which kind of the tool; one: the only pigment it lays down, or -1 for the mix; R: its radius in units; full: ink left on a nib
@@ -25,7 +26,13 @@ struct App {
     typedef Renderer::Chunk Chunk_; Renderer vk; Glob G = {};
     // materials in hand
     int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[NPIG] = {}; float thin = 0, med = 0, load = .7f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
-    float tilt = 0, tiltDir = 90, lightAng = 225, lightHt = 42; // tiltDir: which way is down, 90 is toward you, 0 to the right
+    float tilt = 0, tiltDir = 90; // tiltDir: which way is down, 90 is toward you, 0 to the right
+    Scene scene; float &lightAng = scene.l[0].ang, &lightHt = scene.l[0].ht; // the first light, which the lamp sliders move
+    // The 3D view of the scene, and its size in pixels while something shows it (0: nobody does)
+    RoomCam room; int roomW = 0, roomH = 0;
+    // The capture screen. still: time stands still. see: the window of the picture it shows, w x h pixels from x0, y0 on, of a picture pw
+    // pixels wide. shotDue: it has to be made again.
+    bool still = false, shotOn = false, shotDue = true; Shot shot; struct See { float x0, y0, pw; int w, h; } see = {}; struct { Shot s; Scene c; See v; int lamp; } made = {}; int shotNo = 0;
     int opt[NTOOL] = {}; float ink = 1; int poured = 0;
     // A straightedge on the canvas. Strokes that start near it slide along it.
     bool ruler = false; v2 rulA = { 200, 600 }, rulB = { 1300, 600 }, rulD = {}, rulO = {}; bool ruled = false;
@@ -191,8 +198,23 @@ struct App {
         // bristles stiffer than usual also cut deeper furrows and push more wet paint off, softer ones glide over it
         const Tool& T = TOOL[tool]; const float ds = stiff[tool] - T.stiff, furrow = ds == 0 ? T.contrast : clampv(T.contrast + .6f * ds, .05f, 1.0f), scoop = ds == 0 ? T.scoop : clampv(T.scoop + .35f * ds, .1f, 1.0f);
         float b0[4] = { radius() * g_Z, T.aspect, stiff[tool], T.hair }, b1[4] = { furrow, T.tip, belly(), T.film }, b2[4] = { load, scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
-        float a = lightAng * 3.14159265f / 180, e = lightHt * 3.14159265f / 180; G.light[0] = cosf(a) * cosf(e); G.light[1] = sinf(a) * cosf(e); G.light[2] = sinf(e); G.light[3] = lamp == BLACKLIGHT ? .12f : 1.0f; G.scr[2] = dampView ? 1.0f : 0.0f;
+        float a = lightAng * 3.14159265f / 180, e = lightHt * 3.14159265f / 180; G.light[0] = cosf(a) * cosf(e); G.light[1] = sinf(a) * cosf(e); G.light[2] = sinf(e); G.light[3] = lamp == BLACKLIGHT ? .12f : 1.0f; G.scr[2] = dampView && !still ? 1.0f : 0.0f;
+        int n = 0; const float S = sheetW(); for (int i = 0; i < scene.n; i++) {
+            const Light& l = scene.l[i]; if (!l.on) continue; float (*q)[4] = &G.lt[n++ * 3]; const RGB c = colorOf(l); const v3 p = l.kind ? placeOf(l, S) : toward(l); const bool aims = l.kind == SPOT; const float B = l.beam * 3.14159265f / 180;
+            // a light in the room is as strong as the far lamp when it stands where a new one does: 1.1 sheets off, 42 degrees up
+            const float v[3][4] = { { p.x, p.y, p.z, (float)l.kind }, { c.r, c.g, c.b, l.kind == FARLIGHT ? tanf(l.haze * 3.14159265f / 360) : (l.kind == SPOT ? .012f : l.size) * S }, { aims ? l.aimX * S : 0, aims ? l.aimY * S : 0, cosf(B), 1.21f * S * S * 1.4945f } }; memcpy(q, v, sizeof v);
+        }
+        // Eyes get used to more light than usual, nearly all of it, going by the brightest part of the canvas. (See fromLight in shaders\look.glsl.)
+        float gain = 1; if (scene.adapt) {
+            float most = 0; const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; for (int j = 0; j < 49; j++) {
+                const v3 at = { (j % 7 / 6.0f - .5f) * W, (j / 7 / 6.0f - .5f) * H, 0 }; float E = .5f * scene.room; for (int i = 0; i < n; i++) {
+                    const float (*q)[4] = &G.lt[i * 3]; const v3 p = { q[0][0], q[0][1], q[0][2] }; float k = 1; if (q[0][3] > .5f) { const v3 d = p - at; const float dd = tmax(dot(d, d), 1.0f); const v3 L = d * (1 / sqrtf(dd)); const float c = dot(L, unit(p - v3{ q[2][0], q[2][1], 0 })); k = q[2][3] / (dd + q[1][3] * q[1][3]) * tmax(L.z, 0.0f); if (q[0][3] > 2.5f) { const float x = clampv((c - q[2][2]) / tmax(1e-6f, .45f * (1 - q[2][2])), 0.0f, 1.0f); k *= x * x * (3 - 2 * x); } else if (q[0][3] > 1.5f) k *= tmax(c, 0.0f); }
+                    E += .5f * k * (.2126f * q[1][0] + .7152f * q[1][1] + .0722f * q[1][2]); }
+                most = tmax(most, E); }
+            if (most > 1.001f) gain = powf(most, -.92f); }
+        for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) G.lt[i * 3 + 1][k] *= gain; G.rm[0] = G.rm[1] = G.rm[2] = scene.room * gain; G.rm[3] = (float)n;
     }
+    static float sheetW() { return 24 * g_B / g_Z; }
 
     // ---- strokes ---------------------------------------------------------------------------------------------------
     void setTool(int n) { if (tool == n) return; tool = n; contentAng = angle = turn[n]; if (n < T_RAG) reload(true); }
@@ -304,6 +326,7 @@ struct App {
     }
     // The chunks on screen, when the view is close enough to show single cells, and a margin (m), as a smooth close-up looks 3 cells further
     void inView(std::vector<int>& ks) {
+        if (shotOn && see.w) { const float px = 1 / (see.pw / picW()) / tmax(1.0f, shot.zoom); if (px <= 2.5f) shotBox(see.x0, see.y0, see.x0 + see.w, see.y0 + see.h, see.pw, ks); return; }
         for (int r = 0; r < 2; r++) { const float* v = r ? G.pv : G.cv; if (v[0] <= 0 || g_Z / v[0] > 2.5f) continue; const float ox = r ? PALX : 0, oy = r ? PALY : 0; const float m = 4 / g_Z; const Box b = cells(ox - v[1] / v[0] - m, oy - v[2] / v[0] - m, ox + (vk.scr.w - v[1]) / v[0] + m, oy + (vk.scr.h - v[2]) / v[0] + m, r); if (b.w <= 0 || b.h <= 0) continue; const int C = Renderer::CH; for (int j = b.y / C; j <= (b.y + b.h - 1) / C; j++) for (int i = b.x / C; i <= (b.x + b.w - 1) / C; i++) ks.push_back(j * vk.CX + i); }
     }
     void blankRegion(int r) { vk.wipe(r); for (int i = 0; i < NTILE; i++) { const int k = chunkOf(i); if (vk.ck[k].region != r) continue; wet[i] = water[i] = touch[i] = 0; wake[i] = 0; stale[i] = 1; due[k] = 0; } }
@@ -393,13 +416,14 @@ struct App {
     void frame(float dt, const std::vector<UiV>& ui, bool present) {
         if (layersFor(dipping() | use) > vk.moreLayers()) moreColors(layersFor(dipping() | use)); special(); vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++; vk.tick++; vk.clock = studio;
         while (!ops.empty() && ops[0].k == Op::INIT && ops[0].f <= 0) { blankRegion(ops[0].s.region); ops.erase(ops.begin()); }
+        if (still) { stillFrame(f, dt, ui, present); return; }
         const double before = studio; double sim = dt * timeScale; if (skip > 0) { double s = tmin(skip, tmax(1.0, skipDone * .22)); skip -= s; skipDone += s; sim = s; if (skip < 1e-6) { skip = 0; for (int i = 0; i < NTILE; i++) if (wet[i] && vk.ck[chunkOf(i)].parked) due[chunkOf(i)] = 1; } } else skipDone = 0; studio += sim; dtAcc += (float)sim;
         bool fast = timeScale > 1.5 || skip > 0, slowTurn = frameNo % 16 == 0 || fast; u32* L = (u32*)vk.tileB[f].p; std::vector<int> flow, dryW, dryO, res, ret; std::vector<u8> act(NTILE, 0); const size_t nOps = gather(fast, present || !ui.empty());
         auto put = [&](const std::vector<int>& v, int off) { for (size_t i = 0; i < v.size(); i++) L[off + i] = (u32)(v[i] % TX) | (u32)(v[i] / TX) << 16; };
         // Chunks that came back missed some drying; owed says how much, for tiles a to a + n of ret
         struct Owed { int a, n; double s; }; std::vector<Owed> owed; std::sort(back.begin(), back.end(), [&](int p, int q) { const double x = vk.ck[p].held.since, y = vk.ck[q].held.since; return x != y ? x < y : p < q; }); back.erase(std::unique(back.begin(), back.end()), back.end());
         for (int k : back) { Chunk_& q = vk.ck[k]; if (q.parked) continue; const double s = q.held.since >= 0 ? tmax(0.0, before - q.held.since) : 0; q.held.since = -1; const int a = (int)ret.size(); tilesOf(k, [&](int i) { ret.push_back(i); touch[i] = 1; if (s > 0) { wet[i] = 1; wake[i] = tmax(wake[i], t + .3); } }); if (s <= 0) continue; if (!owed.empty() && owed.back().s == s) owed.back().n += (int)ret.size() - a; else owed.push_back({ a, (int)ret.size() - a, s }); } back.clear();
-        VkCommandBuffer c = vk.cb[f]; vk.begin(f); Renderer::sync(c); vkCmdFillBuffer(c, vk.stat.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); const bool brushed = nOps > 0;
+        prepare(); VkCommandBuffer c = vk.cb[f]; vk.begin(f); Renderer::sync(c); vkCmdFillBuffer(c, vk.stat.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); const bool brushed = nOps > 0;
         if (!ret.empty()) {
             // heights first: how fast paint dries depends on where its edge is
             put(ret, NTILE * 4); Push u = {}; const int G8 = TC / 8; tileGroup(c, vk.pResolve, NTILE * 4, (int)ret.size(), u, G8, G8); Renderer::syncCS(c); int n = 0; for (const Owed& o : owed) for (double left = o.s, done = 0; left > 1e-3;) { const double d = tmin(left, tmax(2.0, done * .3)); left -= d; done += d; u.a[0] = (float)d; u.i[3] = (int)(frameNo * 64 + n++); tileGroup(c, vk.pDry, NTILE * 4 + o.a, o.n, u, G8, G8); Renderer::syncCS(c); }
@@ -426,9 +450,65 @@ struct App {
         u.i[3] = (int)frameNo; u.a[0] = (float)dryT; tileGroup(c, vk.pDry, NTILE, (int)dryW.size(), u, G8, G8); if (slowTurn) { u.a[0] = dtAcc; tileGroup(c, vk.pDry, NTILE * 2, (int)dryO.size(), u, G8, G8); dtAcc = 0; } Renderer::syncCS(c);
         tileGroup(c, vk.pResolve, NTILE * 3, (int)res.size(), u, G8, G8); if (brushed) { Push b = {}; b.i[0] = 6; b.i[1] = (int)frameNo; vk.bind(c, vk.pBrush); vk.push(c, b); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } Renderer::sync(c); vk.shrink(c, res); slot[f].weighed = brushed;
         slot[f].dried = dryW; if (!owed.empty()) slot[f].dried.insert(slot[f].dried.end(), ret.begin(), ret.end()); if (slowTurn) slot[f].dried.insert(slot[f].dried.end(), dryO.begin(), dryO.end()); slot[f].valid = true; VkBufferCopy bc = { 0, 0, vk.stat.size }; vkCmdCopyBuffer(c, vk.stat.b, vk.statR[f].b, 1, &bc);
-        if (present || !ui.empty()) vk.draw(c, vk.scr, ui, false); Renderer::sync(c); vk.finish(present);
+        if (present || !ui.empty()) { roomPass(c); vk.draw(c, vk.scr, ui, false); } Renderer::sync(c); vk.finish(present);
         // While the program paints by itself, this keeps the window alive in between
         if (pulse && !inPulse) { inPulse = true; struct Out { bool& b; ~Out() { b = false; } } out{ inPulse }; pulse(); }
+    }
+    // A frame in which no time passes: nothing flows, dries or moves, only the picture is made. What was about to happen waits.
+    void stillFrame(int f, float dt, const std::vector<UiV>& ui, bool present) {
+        for (double& w : wake) w += dt; std::vector<int> see_, res; inView(see_); if (see_.size() * 4 > vk.roomFor()) see_.clear(); bring(see_, res, true); prepare(); globalsAt(f); u32* L = (u32*)vk.tileB[f].p; int n = 0;
+        for (int i = 0; i < NTILE; i++) { const int k = chunkOf(i); if (vk.ck[k].region >= 0 && touch[i] && here(k)) res.push_back(i); } const int spare = (int)(24e6 / ((double)TC * TC)); for (int i = 0; i < NTILE && (int)res.size() < spare; i++) if (stale[i] && !touch[i] && vk.ck[chunkOf(i)].region >= 0 && here(chunkOf(i))) res.push_back(i);
+        for (int i : res) { stale[i] = 0; touch[i] = 0; L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; } if (n) shotDue = true; vk.gone.clear();
+        VkCommandBuffer c = vk.cb[f]; vk.begin(f); Renderer::sync(c); Push u = {}; tileGroup(c, vk.pResolve, 0, n, u, TC / 8, TC / 8); Renderer::sync(c); vk.shrink(c, res);
+        if (present || !ui.empty()) { roomPass(c); shotPass(c); vk.draw(c, vk.scr, ui, false); } Renderer::sync(c); vk.finish(present);
+    }
+    // the camera in use, or while comparing the untouched one
+    bool bare = false; Shot none; const Shot& cam() const { return bare ? none : shot; }
+    void globalsAt(int f) { fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); }
+    // Everything on its way to the canvas lands, and then time stops, or goes on
+    void freeze(bool on) { if (on == still) return; if (on) { st.on = false; while (!ops.empty()) frame(1 / 60.0f, {}, false); frame(1 / 60.0f, {}, false); relight(); shotDue = true; } still = on; shotOn = on; if (!on) see = {}; }
+
+    // ---- the room and the camera (scene.h, photo.h) -----------------------------------------------------------------
+    // Pictures change their size here, before the frame's commands are written
+    void prepare() { if (roomW > 0) vk.target(vk.roomI, 21, roomW, roomH, Renderer::CF); if (!shotOn || see.w <= 0) return; const Camera k(cam(), SHAPEW[shapeId], SHAPEH[shapeId]); const int m = Camera::margin(cam(), k, see.pw); vk.target(vk.shotI, 25, see.w, see.h, Renderer::CF); if (!vk.window(see.w + 2 * m, see.h + 2 * m)) LOG("       no room for the preview"); smallOne(); }
+    void smallOne() { const float w = SHAPEW[shapeId], h = SHAPEH[shapeId]; vk.tiny(256, tmax(16, (int)(256 * h / w))); }
+    void roomPass(VkCommandBuffer c) {
+        if (roomW <= 0) return; const float S = sheetW(); const Looker k = room.look(S, (float)roomW, (float)roomH); Push u = {}; const float v[4][4] = { { k.eye.x, k.eye.y, k.eye.z, S }, { k.ax.x, k.ax.y, k.ax.z, k.tx }, { k.ay.x, k.ay.y, k.ay.z, k.ty }, { k.az.x, k.az.y, k.az.z, (float)roomH } }; memcpy(&u, v, sizeof v); vk.tellHere(); vk.pass(c, vk.pRoom, vk.roomI, u);
+    }
+    void photoBlock() { const Camera k(cam(), SHAPEW[shapeId], SHAPEH[shapeId]); k.fill(cam(), (float (*)[4])vk.photoB[vk.fr].p); }
+    float shotH(float pw) const { return pw * picH() / picW(); }
+    void shotPass(VkCommandBuffer c) {
+        if (!shotOn || see.w <= 0) return; photoBlock(); if (!shotDue && !memcmp(&made.s, &cam(), sizeof shot) && made.c.same(scene) && !memcmp(&made.v, &see, sizeof see) && made.lamp == lamp) return; made.s = cam(); made.c = scene; made.v = see; made.lamp = lamp; shotDue = false; shotNo++;
+        vk.tellHere(); const Camera k(cam(), SHAPEW[shapeId], SHAPEH[shapeId]); if (cam().glow > 0) vk.glowOf(c); vk.develop(c, vk.shotI, see.x0, see.y0, see.pw, shotH(see.pw), Camera::margin(cam(), k, see.pw));
+    }
+    // The chunks a window of the picture looks at, x0..y1 in pixels of a picture pw wide
+    void shotBox(float x0, float y0, float x1, float y1, float pw, std::vector<int>& ks) {
+        const float W = SHAPEW[shapeId], H = SHAPEH[shapeId], ph = shotH(pw); const Camera k(cam(), W, H); float a = 1e9f, b = 1e9f, c = -1e9f, d = -1e9f; const int N = 8;
+        for (int j = 0; j <= N; j++) for (int i = 0; i <= N; i++) { v2 q; const float x = clampv((x0 + (x1 - x0) * i / N) / pw, 0.0f, 1.0f), y = clampv((y0 + (y1 - y0) * j / N) / ph, 0.0f, 1.0f); if (!k.toCanvas(x * 2 - 1, y * 2 - 1, q)) continue; a = tmin(a, q.x); b = tmin(b, q.y); c = tmax(c, q.x); d = tmax(d, q.y); }
+        const float m = 8 / g_Z + (c - a) * .02f; if (a > c) return; const Box e = cells(a + W / 2 - m, b + H / 2 - m, c + W / 2 + m, d + H / 2 + m, 0); if (e.w <= 0 || e.h <= 0) return; const int C = Renderer::CH; for (int j = e.y / C; j <= (e.y + e.h - 1) / C; j++) for (int i = e.x / C; i <= (e.x + e.w - 1) / C; i++) ks.push_back(j * vk.CX + i);
+    }
+    // Makes sure these chunks can be looked at from close by. tiles: those whose picture has to be made for that; fresh: only of chunks
+    // that were not there yet.
+    bool bring(const std::vector<int>& ks, std::vector<int>& tiles, bool fresh) {
+        vk.tick++; vk.clock = studio; if (ks.empty()) return true; std::vector<int> there, look, came; for (int k : ks) if (vk.painted(k)) there.push_back(k); const bool all = vk.need(there, came); for (int k : ks) if (!vk.ck[k].parked) look.push_back(k); vk.needLook(look, came);
+        std::sort(came.begin(), came.end()); came.erase(std::unique(came.begin(), came.end()), came.end()); back.insert(back.end(), came.begin(), came.end()); for (int k : fresh ? came : look) if (!vk.ck[k].parked) tilesOf(k, [&](int i) { tiles.push_back(i); touch[i] = 0; }); return all;
+    }
+    // Takes the picture. An untouched camera is the plain export, dot for dot.
+    bool capture(const char* path, int per) { try { return canPic(per) && (shot.plain() ? drawPng(path, per) : drawShot(path, per)); } catch (const std::bad_alloc&) { LOG("       out of memory while capturing"); return false; } }
+    bool drawShot(const char* path, int per) {
+        // pieces and margins are multiples of 64 pixels, so the smaller copies made of each piece fit together without a seam
+        bare = false; const int w = picW() * per, h = picH() * per; const Camera k(shot, SHAPEW[shapeId], SHAPEH[shapeId]); const int m = Camera::margin(shot, k, (float)w), T = m > 512 && w <= 32768 ? 2048 : 1024; PicOut out(path, w, h); if (!out.f) return false; shotDue = true; globals(); smallOne(); std::vector<u8> rgb((size_t)w * T * 3), px; bool ok = vk.window(T + 2 * m, T + 2 * m);
+        Renderer::Img to = vk.makeImg(T, T, 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); vk.now([&](VkCommandBuffer c) { Renderer::layout(c, to.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); }); photoBlock(); vk.tellHere(); if (shot.glow > 0) vk.now([&](VkCommandBuffer c) { vk.glowOf(c); });
+        for (int y0 = 0; y0 < h && ok; y0 += T) {
+            const int n1 = tmin(T, h - y0); for (int x0 = 0; x0 < w; x0 += T) {
+                globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); photoBlock(); std::vector<int> ks, res; shotBox((float)x0 - m, (float)y0 - m, (float)x0 + T + m, (float)y0 + T + m, (float)w, ks); if (!bring(ks, res, false)) { ks.clear(); res.clear(); shotBox((float)x0, (float)y0, (float)x0 + T, (float)y0 + T, (float)w, ks); bring(ks, res, false); } u32* L = (u32*)vk.tileB[vk.fr].p; int n = 0; for (int i : res) L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; vk.tellHere();
+                vk.now([&](VkCommandBuffer c) { if (n) { Push u = {}; vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); Renderer::sync(c); } vk.develop(c, to, (float)x0, (float)y0, (float)w, (float)h, m); }); vk.layerIO(to, 0, px, false, 4);
+                const int w1 = tmin(T, w - x0); parFor(n1, [&](int y) { u8* o = &rgb[((size_t)y * w + x0) * 3]; const u8* p = &px[(size_t)y * T * 4]; for (int x = 0; x < w1; x++, o += 3, p += 4) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; } });
+                if (told && !told(((float)y0 + (float)n1 * (x0 + w1) / w) / h * .9999f)) { ok = false; break; }
+            }
+            ok = ok && out.rows(rgb.data(), n1);
+        }
+        vk.freeImg(to); if (ok && told) told(1); return ok && out.done();
     }
     std::function<void()> pulse; bool inPulse = false;
     void readStats(int f) {
@@ -487,7 +567,8 @@ struct App {
             std::vector<std::vector<u8>> z(ks.size() * 8); parFor((int)z.size(), [&](int q) { const Renderer::Held& e = *hs[q / 8]; const size_t n = e.z.size() / 8; if (!n) return; std::vector<u8> pl(n); for (size_t i = 0; i < n; i++) pl[i] = e.z[i * 8 + (q & 7)]; z[q] = pack(pl.data(), n); });
             for (size_t i = 0; i < ks.size(); i++) { if (!hs[i]->mask) continue; const u32 at = (u32)ks[i]; fwrite(&at, 4, 1, f); fwrite(&hs[i]->mask, 8, 1, f); fwrite(&hs[i]->since, 8, 1, f); for (int k = 0; k < 8; k++) { const std::vector<u8>& q = z[i * 8 + k]; u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
         }
-        const u32 end = ~0u; fwrite(&end, 4, 1, f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
+        // the lights come after the end, where versions that do not know them stop reading
+        const u32 end = ~0u, lights[2] = { 0x4e454353, sizeof(Scene) }; fwrite(&end, 4, 1, f); fwrite(lights, 4, 2, f); fwrite(&scene, sizeof scene, 1, f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
     }
     // Version 7, for a painting that has dried through and will not be worked into: only its surface, on cells of mm (see finish.h).
     // It opens like any other and can be painted over, but the coats under the surface are gone.
@@ -515,6 +596,7 @@ struct App {
     bool load_(const char* path) {
         FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 7 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
         int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver >= 6 ? !inUse() || !(h.ver == 7 ? readFinished(f, h, s) : readChunks(f, h, s)) : !readLayers(f, h, inUse, s)) return false;
+        if (h.ver == 6) { u32 lights[2] = {}; Scene c; if (fread(lights, 4, 2, f) == 2 && lights[0] == 0x4e454353 && lights[1] == sizeof c && fread(&c, sizeof c, 1, f) == 1) { c.tidy(); scene = c; } }
         const Lay L = s.L; u64 any = 0; for (auto& e : s.h) any |= e.mask;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
         const float sheet = L.B / L.z; float size_ = sheet / 64; for (float q : SHEETS) if (fabsf(size_ / q - 1) < .05f) size_ = q; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { vk.sheetS = size_; const int b = tmin(L.B, vk.blockFor(L.z)); setGrid(L.z * b / L.B, b, false); }
