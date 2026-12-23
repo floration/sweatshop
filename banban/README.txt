@@ -25,11 +25,21 @@ RULES
 - The blue one is a spare you, asleep. It has your doors and your board, and you
   push it like a crate. When it is stuck, crates go into it through its doors,
   and so do you. Nothing comes out of it: things only come out of you.
+- The pink ones are clingy. Walk straight away from one and it comes along, and
+  one behind it holds on to that one. Turn a corner and it loses you.
+- A red shutter is a door that is only open while every button is held down. You,
+  a crate, anything will do. It checks before each move, so stepping off a button
+  is still a move with the shutter open.
+- Lie down on a bed and the spare wakes up. From then on that one is you: things
+  come out of it, and your old body is the spare. Each body keeps its own turn.
+- The spare turns on turntables and mirrors too, when it is pushed onto them.
 
-56 boards in 7 chapters. A chapter opens when 5 boards of the one before it are
-solved. The last one, Casino Strip, has the spare in it and opens after 5 boards
-of the first chapter, so you can go there early. On the board list a check means
-solved, and a diamond means solved in the fewest moves possible.
+80 boards in 10 chapters. A chapter opens when 5 boards of the one before it are
+solved, except the last four. Casino Strip (the spare), Zombie Estate (clingy
+ones) and Lost Pyramid (shutters) open after 5 boards of the first chapter, and
+Midnight Freeway (beds, and everything else mixed in) after 5 of Casino Strip.
+On the board list a check means solved, and a diamond means solved in the fewest
+moves possible.
 
 
 FRESH BOARDS
@@ -48,7 +58,7 @@ how few moves.
 
   Left click or drag    put down the chosen piece
   Right click or drag   erase
-  Click the rim         open or close a door
+  Click the rim         door, then shutter, then wall again
   Mouse wheel or H      next piece
   Arrows, Enter         the same without a mouse
   Z                     undo
@@ -85,13 +95,17 @@ Run build.bat. It uses Visual Studio or its Build Tools, or else g++. With the
 Vulkan SDK installed it recompiles the shaders; without it, it uses the ones in
 src\spv. No other libraries are needed.
 
-After compiling, the game tests itself: a solver goes through all 56 boards and
+After compiling, the game tests itself: a solver goes through all 80 boards and
 the build fails if one can't be solved or its fewest-moves number is wrong. It
 also makes random moves on made boards and solves one fresh board of each kind.
+The boards of the last three chapters must be impossible without their new rule.
+
+The tile sheets are packed into assets\tiles.bin, without loss. Delete that file
+and build.bat makes it again from the PNGs.
 
   gen.req     put a number of seconds in this file and build.bat searches for
-              new boards instead, and writes them to obj\gen.txt. A chapter
-              number after the seconds searches for that chapter only
+              new boards instead, and writes them to obj\gen.txt. Chapter
+              numbers after the seconds search for those chapters only
   shots.req   build.bat also renders screenshots into shots\, without a window
 
 

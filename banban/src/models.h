@@ -5,7 +5,7 @@
 
 static const float WALLH = 0.45f, FIT = 0.86f, YOUTOP = 0.62f;   // your top face sits this high above the floor you stand on
 struct Mesh { u32 first, count; };
-enum { M_GOAL, M_PAD, M_DISC, M_MIRROR, M_CRATE, M_BARREL, M_BALL, M_TUFT, M_ARROW, M_N };
+enum { M_GOAL, M_PAD, M_DISC, M_MIRROR, M_CRATE, M_BARREL, M_BALL, M_TUFT, M_ARROW, M_BUTTON, M_BED, M_SHUT, M_CLING, M_N };
 
 struct Builder {
     std::vector<Vtx> v; u32 mark = 0; void begin() { mark = (u32)v.size(); } Mesh end() { Mesh m = { mark, (u32)v.size() - mark }; return m; }
@@ -21,6 +21,9 @@ static Mesh g_mesh[M_N];
 static void buildShared(Builder& b) {
     const u32 W = 0xffffffff; const vec3 O = V(0, 0, 0), up = V(0, 1, 0);
     for (int i = 0; i < 4; i++) { b.begin(); b.top(O, 0.5f, 0.5f, 0, -1, W, (float)(2 + i)); g_mesh[i] = b.end(); }
+    for (int i = 0; i < 2; i++) { b.begin(); b.top(O, 0.5f, 0.5f, 0, -1, W, (float)(9 + i)); g_mesh[M_BUTTON + i] = b.end(); }
+    b.begin(); for (int d = 0; d < 4; d += 2) b.side(O, 0.5f, 0, 0.40f, 0.20f, d, 14, W, 0, 0.1f, 0.6f); b.quad(V(-0.5f, 0.40f, -0.20f), V(0.5f, 0.40f, -0.20f), V(0.5f, 0.40f, 0.20f), V(-0.5f, 0.40f, 0.20f), up, 20, W, 0, 0.1f, 0.1f, 0.9f, 0.4f); g_mesh[M_SHUT] = b.end();
+    b.begin(); { const float h = 0.39f, c = 0.11f; const u32 k = rgba(1, 1, 1, 0.35f), lo = rgba(0.86f, 0.80f, 0.86f, 0.35f); for (int d = 0; d < 4; d++) { b.side(O, h, 0.02f, 0.78f - c, h, d, -1, lo, 8); b.bevel(O, h, c, 0.78f, d, k, 8, -1); } b.top(O, h - c, h - c, 0.78f, -1, k, 8); } g_mesh[M_CLING] = b.end();
     b.begin(); { const float h = 0.40f, c = 0.045f; for (int d = 0; d < 4; d++) { b.side(O, h, 0.02f, 0.8f - c, h, d, 18, W); b.bevel(O, h, c, 0.8f, d, W, 0, 18); } b.top(O, h - c, h - c, 0.8f, 18, W); } g_mesh[M_CRATE] = b.end();
     b.begin(); { const int N = 18; const float R = 0.37f; auto pt = [](vec3 d, float r, float y) { return V(d.x * r, y, d.z * r); };
         for (int i = 0; i < N; i++) { float a0 = i * 2 * PI / N, a1 = (i + 1) * 2 * PI / N; vec3 p = V(cosf(a0), 0, sinf(a0)), q = V(cosf(a1), 0, sinf(a1)); float u0 = i * 2.0f / N, u1 = (i + 1) * 2.0f / N;

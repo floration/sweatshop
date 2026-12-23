@@ -13,10 +13,15 @@ if not exist src\spv mkdir src\spv
 if not exist assets mkdir assets
 rem The art, fonts and sounds are the Dreamcast set of thesetthatcontainsallsets, copied here once
 set "DC=..\thesetthatcontainsallsets\dreamcast"
-for %%f in (01_turquoise-coast 02_graffiti-district 06_harbor-town-1986 12_music-planet 11_snow-resort 10_cosmic-station 13_casino-strip) do if not exist assets\%%f.png copy /y "%DC%\tilesets\%%f.png" assets\ >nul
+set "SHEETS=01_turquoise-coast 02_graffiti-district 06_harbor-town-1986 12_music-planet 11_snow-resort 10_cosmic-station 13_casino-strip 15_zombie-estate 09_lost-pyramid 05_midnight-freeway"
+for %%f in (%SHEETS%) do if not exist assets\%%f.png copy /y "%DC%\tilesets\%%f.png" assets\ >nul
 for %%f in (04_crazy-meter 15_rocket-skate 11_net-lobby) do if not exist assets\%%f.ttf copy /y "%DC%\fonts\%%f.ttf" assets\ >nul
 for %%f in (02_ring-pickup 04_dash-release 05_homing-hit 07_can-shake 09_fare-bonus 10_heavy-kick 14_menu-whip 15_menu-decide 03_spin-charge) do if not exist assets\%%f.wav copy /y "%DC%\sfx\%%f.wav" assets\ >nul
 for %%f in (01_hyper-lead 02_big-air-talkbox 03_funk-slap 04_ocean-pad 05_rave-piano 06_swirl-bell 07_sky-brass 08_disco-strings 11_house-kick 12_funky-snare 13_sixteenth-hat 14_bright-crash 16_agogo) do if not exist assets\i%%f.wav copy /y "%DC%\instruments\%%f.wav" assets\i%%f.wav >nul
+set "PNGS="
+setlocal enabledelayedexpansion
+for %%f in (%SHEETS%) do set "PNGS=!PNGS! assets\%%f.png"
+endlocal & set "PNGS=%PNGS%"
 if exist gen.req goto compiler
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
@@ -38,6 +43,11 @@ where cl >nul 2>nul || goto gcc
 :msvc
 set "CF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /Ivkheaders /Foobj\"
 if exist gen.req goto genms
+if not exist assets\tiles.bin (
+  echo Packing the tiles
+  cl %CF% /Feobj\pack.exe src\pack.cpp /link user32.lib gdi32.lib || goto done
+  obj\pack.exe %PNGS% || goto packfail
+)
 echo Building with Visual C++
 rc /nologo /i src /fo obj\assets.res src\assets.rc || goto done
 cl %CF% /Febanban.exe src\main.cpp obj\assets.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
@@ -52,6 +62,10 @@ if exist gen.req (
   g++ -std=c++17 -O2 -static -DNOMINMAX -o obj/gen.exe src/gen.cpp || goto done
   goto gen
 )
+if not exist assets\tiles.bin (
+  g++ -std=c++17 -O2 -static -DNOMINMAX -o obj/pack.exe src/pack.cpp -lgdi32 -luser32 || goto done
+  obj\pack.exe %PNGS% || goto packfail
+)
 windres -I src src/assets.rc -O coff -o obj/assets.o || goto done
 g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -o banban.exe src/main.cpp obj/assets.o -lwinmm -lgdi32 -luser32
 goto done
@@ -61,6 +75,9 @@ obj\gen.exe %SECS% || (echo SEARCH FAILED & exit /b 1)
 del gen.req
 echo SEARCH DONE
 exit /b 0
+:packfail
+echo BUILD FAILED: the tiles could not be packed
+exit /b 1
 :shaderfail
 echo BUILD FAILED: shader did not compile
 exit /b 1

@@ -1,9 +1,10 @@
-// levels.h - 56 boards, 8 a chapter. The outer ring is part of the text; a gap in it is a door.
+// levels.h - 80 boards, 8 a chapter. The outer ring is part of the text; a gap in it is a door, a : is a shutter.
+// c clingy one (C on a goal, q on your place)  _ button  w bed  Z the spare on a goal  z the spare on your place
 // P you  S the spare you  E your place  o crate  b barrel  x goal  * crate on a goal  > < turntables  m mirror  # wall  Q you on a goal  e crate on your place
 // par is the fewest moves possible. The self test solves every board again and fails if a number here is wrong.
 #pragma once
 struct LevelDef { const char* name; int par; const char* map; const char* tip; };
-static const int NLEVELS = 56, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
+static const int NLEVELS = 80, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
 static const LevelDef LEVELS[NLEVELS] = {
     // Turquoise Coast: crates, and what happens to a stuck one
     { "Hello, me", 5, "######/#....#/#Po.x#/#....#/#...E#/######", "You are the little box. The board you are standing on is on your own head. Get the crate onto the yellow square, then stand on your own face." },
@@ -68,4 +69,31 @@ static const LevelDef LEVELS[NLEVELS] = {
     { "Second opinion", 35, "#######/#..##S#/##...../#oP...#/...#xx#/#...e.#/##.####", "" },
     { "Side bet", 51, "###.###/.P.S..#/##..Eo./#....##/##....#/#x...x#/#######", "" },
     { "The house always wins", 77, "#######/.PS.#.#/##o.o../#....##/##.E..#/###.xx#/#######", "" },
+    // Zombie Estate: the clingy ones. Opens after the first chapter
+    { "Hold my hand", 4, "#######/#.....#/#.....#/#cP.x.#/#....E#/#.....#/#######", "This one doesn't want to be alone. Walk straight away from it and it comes along. Turn a corner and it loses you." },
+    { "Conga line", 4, "########/#......#/#......#/#ccPxx.#/#.....E#/#......#/#......#/########", "They hold on to each other, too." },
+    { "Separation anxiety", 25, "#######/...x#.#/#.....#/##.#.../#E.#Pc#/#...#.#/#######", "" },
+    { "Shake it off", 31, "###.###/#.....#/#..#..#/..P.###/#..#.../#..cxE#/#######", "" },
+    { "Dance partner", 34, "#######/###...#/##.xc.#/#.#E#.#/...#P>./#.....#/#######", "" },
+    { "Third wheel", 39, "####.##/......#/###...#/#.Exx.#/#.c#.b./#P#...#/####.##", "" },
+    { "House guests", 65, "#######/#..#oc#/#.#.xc#/#..#Q../#.#.E.#/...x.##/####.##", "" },
+    { "Never let go", 89, "#.#####/#.xxP.#/..E.#b#/#cx#..#/#x.#o##/#.#.o.#/#.#####", "" },
+    // Lost Pyramid: buttons, and doors that are shutters. Opens after the first chapter
+    { "Open sesame", 10, "####:###/#x...o##/#...._P#/##...E.#/##.....#/#......#/##.....#/########", "A shutter in your side is open while something holds down the button. The button is inside you." },
+    { "Doorstop", 12, "###:###/#...xo#/#...._#/#..#.A#/#.#...#/#.....#/#####.#", "It is the button that counts, not what is on it. You will do." },
+    { "Dead weight", 23, "####.##/#.x...#/#.....#/:.....#/#....P#/#E_.o.#/#######", "" },
+    { "Tomb service", 29, "#######/#...#.:/:.#...#/#..P###/#E##..#/#_.xo.#/##.####", "" },
+    { "In and out", 35, "#######/#.#...#/#.#P..#/#e..._#/:.#..>./#x#...#/#######", "" },
+    { "Four walls", 52, "####.##/#Px_c.#/##..x.#/#.#_.o./#.#.e##/#.x.###/#:#####", "" },
+    { "Grave robbers", 64, "#####:#/#.##Pc#/#.x#.e#/:..x#_#/#x...../#.#o..#/####.##", "" },
+    { "Curse of the crate", 94, "###:###/#.bo._#/#P.#x../####.x#/#o...##/#...Ex#/####.##", "" },
+    // Midnight Freeway: beds, and which one of you is awake. Opens after 5 boards of Casino Strip
+    { "Sleep on it", 6, "#######/#P.w..#/#.....#/#######/#S...E#/#.....#/#######", "Lie down, and the other you wakes up. Whoever is awake is you, and things only come out of the one who is awake." },
+    { "Night shift", 23, "#######/#...EP#/#w..w.#/###..##/#Sm.#../#..xo.#/####.##", "" },
+    { "Wrong side of the bed", 27, "#######/#.o...#/#P.#..#/##...E./#S#..w#/#.x...#/#.#####", "" },
+    { "Sleepwalker", 28, "#######/#..#Sc#/#..wP.#/#....##/##...x#/#..w#E./##.####", "" },
+    { "Double shift", 33, "####.##/###E..#/#....o#/#Q#..##/#....##/#Sw.w##/####.##", "" },
+    { "Insomnia", 51, "#######/..#.###/#oo.w##/###...#/#zPxxw./#..#.##/####.##", "" },
+    { "Tag team", 74, "#######/#S#.#E#/#.....#/.c.#.x:/#..._w#/#.w..P#/#:#####", "" },
+    { "Neither of us", 82, "#######/#...o##/##..wE#/#x..x##/#.#S.P:/.o_.#m#/#######", "" },
 };
