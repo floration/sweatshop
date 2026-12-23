@@ -103,6 +103,10 @@ struct Renderer {
         VkDeviceSize n = v.size() * sizeof(Vtx); Buf s = makeBuf(n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT); memcpy(s.p, v.data(), n); mesh = makeBuf(n, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
         once([&](VkCommandBuffer c) { VkBufferCopy r = { 0, 0, n }; vkCmdCopyBuffer(c, s.b, mesh.b, 1, &r); VkMemoryBarrier2 m = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 }; m.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT; m.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; m.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT; m.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT; VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; d.memoryBarrierCount = 1; d.pMemoryBarriers = &m; vkCmdPipelineBarrier2(c, &d); }); freeBuf(s);
     }
+    void patch(u32 first, const std::vector<Vtx>& v) { // replaces part of the mesh. Slow, but it only happens when a board changes
+        if (!mesh.b || v.empty()) return; VKC(vkDeviceWaitIdle(dev)); VkDeviceSize n = v.size() * sizeof(Vtx); Buf s = makeBuf(n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT); memcpy(s.p, v.data(), n);
+        once([&](VkCommandBuffer c) { VkBufferCopy r = { 0, first * sizeof(Vtx), n }; vkCmdCopyBuffer(c, s.b, mesh.b, 1, &r); VkMemoryBarrier2 m = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 }; m.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT; m.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; m.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT; m.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT; VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; d.memoryBarrierCount = 1; d.pMemoryBarriers = &m; vkCmdPipelineBarrier2(c, &d); }); freeBuf(s);
+    }
     void init(HWND w, HINSTANCE hi) {
         hwnd = w; dll = LoadLibraryA("vulkan-1.dll"); if (!dll) fatal("vulkan-1.dll not found.\nInstall a current graphics driver."); vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(dll, "vkGetInstanceProcAddr"); if (!vkGetInstanceProcAddr_) fatal("vulkan-1.dll is broken");
 #define X(n) n = (PFN_##n)vkGetInstanceProcAddr_(0, #n);

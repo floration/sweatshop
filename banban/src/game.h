@@ -4,7 +4,11 @@
 #include "levels.h"
 #include "audio.h"
 
-static Level g_lv[NLEVELS]; static State g_start[NLEVELS]; static Mesh g_board[NLEVELS], g_body[NLEVELS];
+static const int NALL = NLEVELS + 2;   // two places for fresh and homemade boards: one to play, one to be the next
+static Level g_lv[NALL]; static State g_start[NALL]; static Mesh g_board[NALL], g_body[NALL];
+struct Custom { std::string name, map, label; int theme = 0; LevelDef d = { "", 0, "", "" }; }; static Custom g_cus[2];
+static int themeOf(int lv) { return lv < NLEVELS ? lv / 8 : g_cus[lv - NLEVELS].theme; }
+static const LevelDef& defOf(int lv) { return lv < NLEVELS ? LEVELS[lv] : g_cus[lv - NLEVELS].d; }
 static const vec3 HAZE[THEMES] = { { 0.55f, 0.83f, 0.96f }, { 0.74f, 0.80f, 0.90f }, { 0.97f, 0.76f, 0.58f }, { 0.76f, 0.58f, 0.97f }, { 0.80f, 0.90f, 1.0f }, { 0.50f, 0.44f, 0.86f }, { 0.98f, 0.72f, 0.50f } };
 static const char* CHNAME[THEMES] = { "Turquoise Coast", "Graffiti District", "Harbor Town", "Music Planet", "Snow Resort", "Cosmic Station", "Casino Strip" };
 static inline float easeIO(float t) { t = clampf(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -12,7 +16,7 @@ static inline float easeOut(float t) { t = clampf(t, 0, 1); return 1 - (1 - t) *
 
 struct View { // a board and whatever it is in the middle of doing
     int lv = 0; State prev, cur; Step st; float T = 1e9f, total = 0; int bumpD = -1; float bumpT = 9; float gulp = 9, cheer = -1; int lookD = 2; float walk = 0;
-    const Level& L() const { return g_lv[lv]; } int theme() const { return lv / 8; }
+    const Level& L() const { return g_lv[lv]; } int theme() const { return themeOf(lv); }
     void reset(int l) { *this = View(); lv = l; prev = cur = g_start[l]; }
     static constexpr float GO = 4.2f; bool going() const { return st.into && T < GO; } float goE() const { return easeIO(T / GO); }   // on your way into the spare
     bool flying(int i) const { for (auto& g : st.seg) if (g.obj == i && (g.up || g.down) && T >= g.t0 && T < g.t1) return true; return false; }

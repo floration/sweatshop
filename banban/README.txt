@@ -28,8 +28,36 @@ RULES
 
 56 boards in 7 chapters. A chapter opens when 5 boards of the one before it are
 solved. The last one, Casino Strip, has the spare in it and opens after 5 boards
-of the first chapter, so you can go there early. On the board list a check means solved, and a diamond means solved in
-the fewest moves possible.
+of the first chapter, so you can go there early. On the board list a check means
+solved, and a diamond means solved in the fewest moves possible.
+
+
+FRESH BOARDS
+
+The game finds new boards by itself, for as long as you like. Pick a kind (any
+chapter you have opened, or anything) and a size (8 to 20 moves, 21 to 40, or 41
+and up). The next board is worked out while you play and is waiting inside you
+when you win. Long ones can take a while to find.
+
+
+MAKE YOURSELF
+
+A board maker with room for 12 boards, 3 to 9 squares wide, up to 7 pieces each.
+A solver checks the board after every change and says if it can be solved, and in
+how few moves.
+
+  Left click or drag    put down the chosen piece
+  Right click or drag   erase
+  Click the rim         open or close a door
+  Mouse wheel or H      next piece
+  Arrows, Enter         the same without a mouse
+  Z                     undo
+  R                     try the board
+  Esc                   back
+
+Copy puts the board on the clipboard as a line of text, and Paste reads one, so
+boards can be sent in a chat. "Copy this board" in the pause menu does it for any
+board in the game. Your boards are in banban_boards.txt next to the exe.
 
 
 CONTROLS
@@ -58,7 +86,8 @@ Vulkan SDK installed it recompiles the shaders; without it, it uses the ones in
 src\spv. No other libraries are needed.
 
 After compiling, the game tests itself: a solver goes through all 56 boards and
-the build fails if one can't be solved or its fewest-moves number is wrong.
+the build fails if one can't be solved or its fewest-moves number is wrong. It
+also makes random moves on made boards and solves one fresh board of each kind.
 
   gen.req     put a number of seconds in this file and build.bat searches for
               new boards instead, and writes them to obj\gen.txt. A chapter
