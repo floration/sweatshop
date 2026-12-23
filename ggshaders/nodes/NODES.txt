@@ -1,0 +1,78 @@
+WRITING YOUR OWN NODES
+Put a .glsl file into this folder (nodes\, next to the exe). It is read when the program starts and again whenever you save it.
+Every node is one GLSL function with a few comment lines above it. The program compiles it itself; nothing has to be installed.
+
+EXAMPLE
+  //# module mystuff
+  float ripple(float d, float n) { return 0.5 + 0.5 * sin(d * n); }      // a helper, not a node
+
+  //# node rings | Rings | Pattern | me
+  //# about Rings around the middle that wander outward.
+  //# use picture
+  //# in mask number 1
+  //# knob count Rings 1 60 12
+  //# knob speed Speed -5 5 1
+  //# color tint Color 1 0.6 0.2
+  vec4 rings(vec3 p, float mask, float count, float speed, vec3 tint) {
+      float k = ripple(length(p.xy) - time * speed * 0.1, count * 6.2831853) * mask;
+      return vec4(tint * k, k);
+  }
+
+THE LINES
+  //# module <name>                       once per file: a short lower case word. Files cannot clash: all names are private to the file.
+  //# node <id> | <Name> | <Group> | <project>
+                                          starts a node. id: lower case letters, digits and _ , and exactly the name of the function.
+                                          Group is the heading in the list. The function must follow before the next "//# node".
+  //# about <one sentence>
+  //# use picture|screen|surface|sky|sprite     what it is for (see WHERE IT IS DRAWN)
+  //# in <name> number [default]          an input, handed over as float
+  //# in <name> color [r g b [a]]         ... as vec4 (premultiplied: rgb already times alpha)
+  //# in <name> position                  ... as vec3; with nothing plugged in it is p
+  //# in <name> field.number [default]    an input you can look up ANYWHERE: call it like a function, float name(vec3 q)
+  //# in <name> field.color [r g b [a]]   ... vec4 name(vec3 q)
+  //# in <name> picture                   ... vec4 name(vec2 q), drawn into a buffer of its own first, so many lookups are cheap (blurs)
+  //# knob <name> <Label> <low> <high> <default> [step]        a slider, float. Write spaces in labels as _ : Edge_width
+  //# color <name> <Label> <r> <g> <b>                         a color, vec3
+  //# choice <name> <Label> <A|B|C> <default number>           pick one, float (0, 1, 2)
+  //# toggle <name> <Label> <0|1>                              on or off, float (0 or 1)
+  //# out <name> number|color|position    a further output, written through a trailing "out float / out vec4 / out vec3" parameter
+  //# history [steps]                     the node may read its own last frame: vec4 last(vec2 q). For simulations and trails.
+                                          steps: how many times it runs per frame
+
+THE FUNCTION
+  <float|vec3|vec4> <id>(vec3 p, <value inputs, knobs, colors, choices, toggles in the order of their lines>, <further outputs>)
+  Field and picture inputs and "last" are NOT parameters: just call them by name.
+  float = number, vec3 = position or direction, vec4 = color.
+
+WHERE IT IS DRAWN (what p is)
+  picture, screen   p.xy: 0,0 is the middle, x to the right, y UP, the picture is 1 high (y from -0.5 to 0.5); p.z = 0
+  sprite            the same, on one particle
+  surface           p = the point on the object, about -1 to 1 in x, y and z (or u, v, 0 when mapped flat, same range as a picture)
+  sky               p = direction you look in, length 1, y up
+
+ALWAYS THERE
+  float time        seconds
+  float frame       number of the frame
+  vec2  res         size of the picture in pixels
+  float px          size of one pixel in units of p
+  vec3  sunDir      direction to the sun
+  vec3  camPos, camRight, camUp, camFwd      the camera
+  vec3  rayDir(vec2 q)     world direction through picture position q
+  float distAt(vec2 q)     how far away the scene is there, in meters (screen effects)
+  vec3  posAt(vec2 q)      the point of the scene that is seen there
+  vec3  gN, gV      on surfaces: normal, and direction to the eye. Elsewhere 0,0,1
+  vec3  gO          on surfaces: the normal in the object's own space, like p. Use it to pick a side of the object
+  float gAge, gSeed on particles: age 0 to 1, and a random number. Elsewhere 0
+  Helpers:  float rnd1(float) rnd2(vec2) rnd3(vec3)   vec2 rnd22(vec2)   vec3 rnd33(vec3)     random, 0 to 1
+            float vnoise(vec3)   smooth noise 0 to 1       float gnoise(vec3)   gradient noise about -1 to 1
+            float fbm(vec3, int octaves)   layered vnoise, 0 to 1
+            vec3 cells(vec3)   nearest distance, second nearest, random number of the cell
+            float luma(vec3)   vec3 hsv(float h, float s, float v)   vec2 turn(vec2, float angle)
+            vec4 lay(vec3 color, float alpha)   vec4 over(vec4 top, vec4 below)
+  A file may define functions with these names itself; then its own are used.
+
+THE LANGUAGE is GLSL 4.50 with these limits
+  Yes: float int uint bool, vec ivec uvec bvec, mat2 mat3 mat4, arrays, const, functions with in/out/inout, overloading, if, for, while,
+       do, break, continue, return, ?:, swizzles, all operators, #define (with parameters too), #ifdef/#ifndef/#if 0|1/#else/#endif.
+  No:  struct, switch, texture() and samplers (use the inputs), dFdx/dFdy/fwidth (use px), discard, gl_ variables, uniforms, #include.
+       Top level constants are written   const float A = 1.0;   or   const vec3 P[4] = vec3[4](...);
