@@ -98,11 +98,11 @@ def Zteeth(P, n, size, col='#e6d9ae', way=-1, r=.035, lean=0, z=0, seed=1, jit=.
 def Zhand(p, aim, up, size, col, claw='#d8c898', spread=1, curl=.5, n=4, thumb=1, k=.05, long=1, **o):         # p = wrist, up = back of the hand
     p, aim, up = (np.array(v, float) for v in (p, aim, up)); aim /= np.linalg.norm(aim)
     if aim[2] > .75 and up[1] > .7 and .8 < curl < 1.05: aim, up, curl = np.array((aim[0] * .8, -.62, .72)), np.array((0, .8, .6)), .4      # stretched out at the viewer it hangs down, or there'd be nothing but fingertips to see
-    aim /= np.linalg.norm(aim); up -= aim * (up @ aim); up /= np.linalg.norm(up); side = np.cross(aim, up); s = size
+    aim /= np.linalg.norm(aim); up -= aim * (up @ aim); up /= np.linalg.norm(up); side = np.cross(up, aim); s = size      # thumb 1: his right hand (left in the picture), -1: his left. With the back of the hand up it points inward
     Zt([p, p + aim * .16 * s], [.11 * s, .15 * s], col, k, **o)
     for i in range(n + (thumb != 0)):
-        u = i - (n - 1) / 2 if i < n else thumb * (n / 2 + .35); l = (1 - .1 * abs(u) if i < n else .75) * long; b = p + aim * (.2 if i < n else .04) * s + side * u * .085 * s
-        a1 = aim + side * u * .22 * spread * (1 if i < n else 1.8); a1 /= np.linalg.norm(a1); m = b + a1 * .2 * l * s + up * .03 * s; e = m + (a1 - up * curl) * .17 * l * s; c = e + (a1 * .6 - up * (curl + .35)) * .2 * s
+        u = i - (n - 1) / 2 if i < n else thumb * (n / 2 + .35); l = (1 - .1 * abs(u) if i < n else .55) * long; b = p + aim * (.2 if i < n else .04) * s + side * u * .085 * s
+        a1 = aim + side * u * .22 * spread * (1 if i < n else 1.25); a1 /= np.linalg.norm(a1); m = b + a1 * .2 * l * s + up * .03 * s; e = m + (a1 - up * curl) * .17 * l * s; c = e + (a1 * .6 - up * (curl + .35)) * .2 * s
         Zt([b, m, e] if i < n else [p + aim * .1 * s, b, m, e], [.062 * s, .058 * s, .05 * s] if i < n else [.08 * s, .07 * s, .06 * s, .05 * s], col, .03, 3, **o); Zt([e - (c - e) * .15, e + (c - e) * .5 + up * .02 * s, c], [.045 * s, .035 * s, .006], claw, .012, 3, skin=0, wet=.4)
 def Zfist(col, dark, thumb=1, s=1, **o):               # a fat fist closed around a handle that runs along y through 0, fingers toward the viewer
     Zb((0, 0, -.05 * s), (.19 * s, .27 * s, .15 * s), dark, .04, **o)
@@ -252,7 +252,7 @@ def _():
         Zt([(0, -.36, 0), (0, .36, 0)], .075, '#7a5030', .015, skin=0)
         Zt([(-.1, 0, .04), (-.32, 0, .06), (-.42, .07, .06), (-.56, .17, .06), (-.74, .13, .06), (-.82, -.03, .06), (-.74, -.19, .06), (-.55, -.24, .06)], [.055, .055, .056, .058, .06, .058, .045, .008], '#9a9ea8', .012, 6, skin=0, wet=.8)
         Zb((-.79, -.12, .08), (.1, .13, .12), Zblood, .03, op='paint', wet=.9, skin=0)
-        Zfist(s0, s1, thumb=1, s=1.05, skin=.3)
+        Zin((0, 0, 0), lambda: Zfist(s0, s1, thumb=1, s=1.05, skin=.3), tilt=180)      # from above: knuckles on top, thumb on the inside
     Zin((-1.02, 1.0, .66), hook, tilt=90)
     # the other holds a cleaver up, blade above the fist, cutting edge to the left
     Zt([(.66, 1.72, 0), (1.1, 1.2, .12), (1.06, 1.36, .5)], [.29, .24, .17], s0, .09)
