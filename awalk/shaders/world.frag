@@ -4,7 +4,7 @@
 layout(location = 0) in vec3 rel; layout(location = 1) in vec3 nrm; layout(location = 2) in vec4 col; layout(location = 3) in vec2 uv; layout(location = 4) flat in int mat; layout(location = 5) in vec3 wp; layout(location = 6) in float ao;
 layout(location = 0) out vec4 o;
 // materials: 0 plain, 1 asphalt, 2 terrain, 4 water, 5 emissive, 6 steel, 7 dirt road, 8 chevron sign, 9 bark, 10 rock, 12 checker banner, 13 tunnel wall, 14 showroom floor, 15 concrete, 16 lava, 17 planks, 18 shingles, 19 field stone,
-// 20 brick, 22-25 building fronts, 26 cactus, 27 flagstone road, 28 roadside bank, 32 and up plant cards. Regions: 0 desert, 1 forest, 2 mountain, 3 coast, 4 canyon, 5 city, 6 volcano, 7 swamp
+// 20 brick, 22-25 building fronts, 26 cactus, 27 flagstone road, 28 roadside bank, 29 painted sign, 32 and up plant cards. Regions: 0 desert, 1 forest, 2 mountain, 3 coast, 4 canyon, 5 city, 6 volcano, 7 swamp
 float line(float x, float w) { float f = fwidth(x); return sat((w - abs(x)) / max(f, 1e-4) + 0.5) * sat(w * 2.0 / max(f, 1e-4)); }
 vec4 mt(vec2 p, float layer) { return texture(matTex, vec3(p, layer)); }
 // a surface that never shows its repeat: up close as painted, further off a turned and much bigger copy takes over
@@ -37,6 +37,16 @@ void main() {
         float white = max(line(abs(lat) - (hw - 0.35), 0.085), line(abs(lat) - 3.7, 0.075) * dash), yel = line(abs(lat) - 0.17, 0.075);
         if (flag) { white *= 0.55; yel = 0.0; white *= step(5.0, abs(lat)); }
         a = mix(a, vec3(0.74, 0.74, 0.70), white * wear); a = mix(a, vec3(0.80, 0.49, 0.06), yel * wear);
+        if (!flag) {     // what traffic leaves: oil down the middle of the lanes, old skids, squares of newer tar, and the furniture set into it
+            float fw = max(fwidth(uv.y), 1e-3), near = smoothstep(140.0, 40.0, dist); a *= 1.0 - 0.20 * smoothstep(0.30, 0.0, lane) * smoothstep(0.30, 0.60, n1.r + 0.2 * n2.a) * near;
+            float ci = floor(uv.y / 43.0), h1 = fract(sin(ci * 12.9898 + 3.1) * 43758.5453), h2 = fract(h1 * 91.7), h3 = fract(h1 * 517.3), y = uv.y - ci * 43.0;
+            if (h1 < 0.55 && snow < 0.01) { float yy = y - 6.0, c0 = (floor(h2 * 4.0) - 1.5) * 3.7 + (h3 - 0.5) * 4.0 * yy * yy / 700.0, x = abs(lat - c0) - 0.74, m = sat((0.105 - abs(x)) / max(fwidth(lat), 0.02) + 0.5) * smoothstep(0.0, 5.0, yy) * smoothstep(12.0 + 18.0 * h3, 8.0 + 10.0 * h3, yy); a *= 1.0 - 0.50 * m * (0.55 + 0.6 * n2.r) * near; }
+            float cp = floor(uv.y / 61.0), q1 = fract(sin(cp * 78.233 + 1.7) * 43758.5453), q2 = fract(q1 * 133.1); vec2 pc = vec2(lat - (floor(q2 * 4.0) - 1.5) * 3.7, uv.y - cp * 61.0 - 14.0), hs = vec2(1.1 + 0.6 * q1, 1.6 + 5.0 * fract(q1 * 37.0)); float pd = min(hs.x - abs(pc.x), hs.y - abs(pc.y));
+            if (q1 < 0.45) { a *= 1.0 - 0.34 * sat(pd / max(fwidth(pd), 0.01) + 0.5) * (1.0 - white) * (1.0 - yel); a *= 1.0 - 0.35 * sat((0.045 - abs(pd)) / max(fwidth(pd), 0.02) + 0.5) * near; }
+            if (region == 5) { vec2 mh = vec2(abs(lat) - 1.85, mod(uv.y, 57.0) - 28.0 - (lat > 0.0 ? 13.0 : 0.0)); float d = 0.38 - length(mh), k = sat(d / max(fwidth(d), 0.004) + 0.5) * near; vec2 g = abs(fract(mh * 9.0) - 0.5); a = mix(a, vec3(0.10, 0.098, 0.095) * (0.55 + 0.9 * step(0.16, min(g.x, g.y))) * (d < 0.05 ? 1.5 : 1.0), k); }
+            else if (region != 2) { float rs = step(hw - 0.24, abs(lat)) * step(abs(lat), hw + 0.10), nt = abs(fract(uv.y / 0.45) - 0.5) * 2.0; a *= 1.0 - 0.45 * rs * smoothstep(0.45, 0.70, nt) * smoothstep(0.35, 0.08, fw); }     // the strip that growls
+            vec2 st = vec2(min(abs(abs(lat) - 3.7), abs(lat)), abs(mod(uv.y + 6.0, 12.0) - 6.0)); vec2 sf = vec2(0.055, 0.06), px = vec2(max(fwidth(lat), 1e-3), fw); vec2 sc = clamp((sf - st) / px + 0.5, 0.0, 1.0) * min(vec2(1.0), sf * 2.0 / px + 0.15); float sd = sc.x * sc.y; a = mix(a, vec3(0.55, 0.52, 0.42), sd * near); emi += (abs(lat) < 1.0 ? vec3(1.0, 0.55, 0.10) : vec3(1.0, 0.95, 0.85)) * sd * u.skyTop.w * 5.0 * smoothstep(170.0, 20.0, dist);     // cat's eyes
+        }
         float edge = smoothstep(hw - 0.05, hw + 0.55, abs(lat) + n2.r * 0.8 - 0.4 + (n1.a - 0.5) * 0.5);                // the verge creeps over the edge
         vec3 verge = region == 1 ? vec3(0.17, 0.135, 0.08) : region == 2 ? vec3(0.24, 0.215, 0.18) : region == 3 ? vec3(0.36, 0.29, 0.185) : region == 4 ? vec3(0.46, 0.235, 0.14) : region == 5 ? vec3(0.23, 0.225, 0.215) : region == 6 ? vec3(0.105, 0.092, 0.088) : region == 7 ? vec3(0.16, 0.13, 0.075) : vec3(0.52, 0.36, 0.21);
         vec4 gv = region == 5 ? mt(wp.xz / 4.0, M_CONC) : mt(wp.xz / 4.0, M_DIRT); verge *= gv.rgb * 2.1; if (region != 5 && region != 6) { vec4 g = ground(region, wp.xz, 0.0); verge = mix(verge, g.rgb, smoothstep(9.0, 11.5, abs(lat) + (n1.r - 0.5) * 3.0 + g.a * 0.8)); } if (snow > 0.01) verge = mix(verge, mt(wp.xz / 4.0, M_SNOW).rgb, snow * 0.85);
@@ -94,6 +104,7 @@ void main() {
         emi = vec3(1.0, 0.68, 0.32) * (0.55 + 2.2 * t.rgb) * glassK * on * (region == 5 ? 1.0 : 2.2) * u.skyTop.w; spec = mix(0.05, 0.6, glassK); gloss = mix(24.0, 120.0, glassK); refl = glassK * 0.9;
     }
     else if (mat == 26) { float r = abs(fract(uv.x * 9.0) - 0.5) * 2.0; vec4 n1 = texture(noiseTex, vec2(uv.x * 2.0, uv.y * 0.3)); a *= (0.55 + 0.75 * r) * (0.75 + 0.5 * n1.r); a = mix(a, vec3(0.62, 0.58, 0.40), smoothstep(0.86, 0.97, r) * smoothstep(0.35, 0.15, abs(fract(uv.y * 7.0) - 0.5)) * smoothstep(60.0, 15.0, dist)); }
+    else if (mat == 29) { a *= 0.78 + 0.42 * mt(onFace(n) / 4.0, M_STEEL).r; emi = a * u.skyTop.w * 0.55; spec = 0.12; gloss = 40.0; }
     else { a *= 0.70 + 0.62 * mt(onFace(n) / 3.0, M_CONC).r; }
     float sh = shadowAt(rel, normalize(nrm)); float nl = max(dot(n, u.sun.xyz), 0.0);
     if (card) { nl = nl * 0.70 + 0.28; sh = mix(sh, 1.0, 0.30); }

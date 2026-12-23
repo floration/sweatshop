@@ -38,6 +38,8 @@ HOW TO DRIVE
               slippery, with rocks to weave between (look for the orange
               markers), so they only pay if you drive them clean. An arrow
               shows as you come up on one, and they are thin on the mini map.
+  Clutter     Cones, barrels, bins and crates on the shoulder never slow you
+              down. Knock over as many as you like.
   Damage      In pursuits, ramming, spikes and crashes wear down BODYWORK.
               At zero you are out.
 
@@ -106,13 +108,16 @@ the build. These draw offscreen and write to test_results/. Useful names: ui,
 tall, audio, action, roads, career (how fast cars unlock, and that old saves
 still load), cars0-2, hood0-3, spots0-7, world0-8, bot0-7, ace00-27 (a clean
 driver; first digit is the difficulty, second is which eighth of the events),
-cuts0-7 (what the shortcuts are worth).
+cuts0-7 (what the shortcuts are worth), detail0-7 (each region's landmarks,
+signs, crowds and clutter up close).
 
   src/main.cpp    window, input, main loop, self tests
   src/game.h      menus, garage, HUD
   src/scene.h     drawing the race, particles, cameras
   src/sim.h       driving, AI, police, weapons, rules
   src/track.h     roads, land and scenery
+  src/details.h   landmarks, crowds, fences, street furniture, roadworks
+  src/signs.h     road signs and the made-up billboards
   src/cars.h      the cars; src/carmesh.h builds their bodies
   src/events.h    the 144 events
   src/career.h    levels, money, saves

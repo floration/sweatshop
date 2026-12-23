@@ -54,11 +54,12 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock awalk_prebuilt.exe
 copy /y awalk.exe awalk_prebuilt.exe >nul || (echo BUILD FAILED: could not copy awalk_prebuilt.exe & exit /b 1)
 rem Developer self-test: only when obj\autotest exists (obj\ is never committed). Its text is the list of parts to run.
+rem People use this PC meanwhile: half its threads at most, idle priority, and no more than four parts drawing at once.
 rem It renders offscreen (no window, no input, no sound) into test_results\ and lets a bot play every event.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   if exist test_results\log*.txt del /q test_results\log*.txt
-  powershell -NoProfile -Command "$run = @(); foreach ($n in (Get-Content obj\autotest)) { if (-not $n.Trim()) { continue }; while (@($run | Where-Object { -not $_.HasExited }).Count -ge 13) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\awalk.exe -ArgumentList ('--test=' + $n.Trim()) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } elseif ($p.ExitCode -ne 0) { Write-Host ('SELF TEST: exit code ' + $p.ExitCode) } }"
+  powershell -NoProfile -Command "$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'; $half = [Math]::Max(1, [int]([Environment]::ProcessorCount / 2)); $me.ProcessorAffinity = [IntPtr][long]([Math]::Pow(2, $half) - 1); $run = @(); foreach ($n in (Get-Content obj\autotest)) { $n = $n.Trim(); if (-not $n) { continue }; $draws = $n -notmatch '^(bot|ace|cuts|audio|career|roads)'; while (@($run | Where-Object { -not $_.HasExited }).Count -ge $half -or ($draws -and @($run | Where-Object { -not $_.HasExited -and $_.Draws }).Count -ge 4)) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\awalk.exe -ArgumentList ('--test=' + $n) -PassThru; $null = $p.Handle; $p | Add-Member -NotePropertyName Draws -NotePropertyValue $draws; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } elseif ($p.ExitCode -ne 0) { Write-Host ('SELF TEST: exit code ' + $p.ExitCode) } }"
   type test_results\log_*.txt
 )
 echo BUILD OK
