@@ -1,5 +1,6 @@
 # DIVERS clay art: the skydiver, the rig, the lines and the canopy, sculpted as clay and rendered with Cycles.
 #   blender -b -P tools/clay_diver.py -- [sculpt | sculpt:body,head,hand,slider,canopy] [draft] [whole] [diver] [hands] [detail]
+# The freefall box position and its 256 game sprites are in clay_box.py, run through this script too.
 # Sculpted lumps are kept in obj/clay/*.npz, so changing one doesn't mean redoing all. Pictures go to renders/.
 # Measures are meters. y is up, the diver looks toward +z, so his right hand is at -x.
 # Every lump is a distance field on a grid that shapes are pressed onto and dug out of, then turned into one mesh.
@@ -116,7 +117,7 @@ class Lump:
                 a, b = a - w + r, b - (t[i] * (1 - c) + t[i + 1] * c) + r; d = np.sqrt(np.maximum(a, 0) ** 2 + np.maximum(b, 0) ** 2 + e ** 2) + np.minimum(np.maximum(a, b), 0) - r; take = far_ < near; best = np.where(take, d, best); near = np.where(take, far_, near)
             return best
         s.ap(fn, Q.min(0) - w, Q.max(0) + w, col, k, **o)
-    def mesh(s, name, skin=None):
+    def mesh(s, name, skin=None, bend=None):
         t0 = time.time(); D = s.D; I = D < 0; n = np.array(D.shape) - 1; cnt = np.zeros(n, np.int8)
         for q in range(8): a, b, c = q & 1, q >> 1 & 1, q >> 2 & 1; cnt += I[a:n[0] + a, b:n[1] + b, c:n[2] + c]
         act = (cnt > 0) & (cnt < 8); ids = np.argwhere(act); num = np.full(n, -1, np.int32); num[act] = np.arange(len(ids)); acc = np.zeros((len(ids), 3)); m = np.zeros(len(ids))
@@ -135,6 +136,7 @@ class Lump:
         col, wet, cloth = c[:, :3], np.clip(c[:, 3], 0, 1), np.clip(c[:, 4], 0, 1)
         if skin: p = p + N * skin(p, N, cloth)[:, None]
         col = col * (1 + .05 * np.clip(noise(p, 9, 2), -2, 2))[:, None]
+        if bend: p = bend(p)
         np.savez(os.path.join(OBJ, name + '.npz'), p=p.astype(np.float32), f=F.astype(np.int32), c=np.hstack([np.clip(col, 0, 1), wet[:, None]]).astype(np.float32)); print('LUMP', name, D.shape, len(p), f'{time.time() - t0:.1f} s', flush=True)
 
 # ---------------------------------------------------------------- where things are
@@ -148,6 +150,10 @@ def hand_matrix(s):
     e, w = Vector(sx(EL, s)), Vector(sx(WR, s)); y = ((w - e).normalized() + Vector((0, 1.1, 0))).normalized(); x = Vector((1, 0, 0)); x = (x - y * x.dot(y)).normalized(); z = x.cross(y)
     R = Matrix((x, y, z)).transposed().to_4x4(); return Matrix.Translation(w - (R @ (HW * HS))) @ R @ Matrix.Scale(HS, 4)
 
+# ---------------------------------------------------------------- poses: hanging under the canopy here, the freefall box position and its sprites in clay_box.py
+STAND = dict(name='body', box=False, lo=(-.52, -.02, -.34), hi=(.52, 1.94, .32), EL=EL, WR=WR, leg=[(.092, .94, -.005), (.114, .72, .045), (.126, .50, .075), (.131, .32, .015), (.134, .15, -.04)], pad=(.128, .505, .128), padrot=0)
+exec(compile(open(os.path.join(ROOT, 'tools', 'clay_box.py'), encoding='utf8').read(), 'clay_box.py', 'exec'))
+
 # ---------------------------------------------------------------- body, harness and container in one lump
 JOINTS = [(s * a, b, c, r) for s in (-1, 1) for a, b, c, r in ((.115, .50, .04, .10), (.12, .17, -.03, .07), (.09, .86, .06, .09), (.418, 1.58, .11, .09), (.21, 1.46, .0, .08), (.335, 1.79, .065, .05))] + [(0, 1.08, .08, .12)]
 def body_skin(p, n, cloth):
@@ -155,31 +161,36 @@ def body_skin(p, n, cloth):
     for x, y, z, r in JOINTS: w = np.maximum(w, np.exp(-((p - (x, y, z)) ** 2).sum(1) / (2 * r * r)))
     q = p + .012 * np.stack([noise(p, 7, i) for i in range(3)], 1); folds = 1 - np.minimum(np.abs(noise(q, 7, 0, (.45, 1.25, .45))), 1.2) / .6
     return cloth * (w * folds * .0095 + noise(p, 5, 1) * .0028) + noise(p, 14, 2) * .0009
-def body():
-    b = Lump((-.52, -.02, -.34), (.52, 1.94, .32), .004); C = dict(cloth=1)
+def body(P=STAND):
+    global JOINTS
+    EL, WR, leg, box = P['EL'], P['WR'], P['leg'], P['box']; b = Lump(P['lo'], P['hi'], .004); C = dict(cloth=1)
+    if box: JOINTS = boxjoints()
     for s in (-1, 1):
-        b.tube([(s * .092, .94, -.005), (s * .114, .72, .045), (s * .126, .50, .075), (s * .131, .32, .015), (s * .134, .15, -.04)], [.102, .090, .067, .067, .053], SUIT, .04, **C)
+        b.tube([sx(p, s) for p in leg], [.102, .090, .067, .067, .053], SUIT, .04, **C)
         b.ball((s * .075, .93, -.055), (.088, .10, .085), SUIT, .05, **C)
     b.ball((0, .98, 0), (.165, .13, .112), SUIT, .06, **C); b.ball((0, 1.12, .005), (.142, .17, .102), SUIT, .06, **C); b.ball((0, 1.31, 0), (.172, .19, .118), SUIT, .06, **C)
     b.tube([(-.14, 1.45, -.02), (0, 1.475, -.025), (.14, 1.45, -.02)], [.066, .075, .066], SUIT, .05, **C)
     for s in (-1, 1):
         b.ball((s * .185, 1.45, -.01), (.072, .072, .070), SUIT, .05, **C)
-        E, W = np.array(sx(EL, s)), np.array(sx(WR, s)); b.tube([sx(SH, s), (np.array(sx(SH, s)) + E) / 2 + (0, -.01, 0), E, E * .55 + W * .45 + (s * .006, 0, -.004), W * .87 + E * .13], [.064, .057, .048, .047, .037], SUIT, .035, **C)
+        E, W = np.array(sx(EL, s)), np.array(sx(WR, s)); b.tube([sx(SH, s), (np.array(sx(SH, s)) + E) / 2 + (0, -.01, 0), E, E * .55 + W * .45 + ((s * .012, 0, 0) if box else (s * .006, 0, -.004)), W * .87 + E * .13], [.064, .057, .048, .047, .037], SUIT, .035, **C)
         # colored panels: outer leg and arm, knees, yoke
-        b.tube([(s * .215, 1.0, -.01), (s * .218, .72, .035), (s * .205, .50, .05), (s * .211, .32, .01), (s * .197, .12, -.04)], [.038, .046, .04, .042, .04], TRIM, .01, op='paint', **C)
-        b.tube([(s * .22, 1.40, -.03), (s * .33, 1.47, .05), E + (s * .03, -.045, .0)], [.03, .036, .042], TRIM, .01, op='paint', **C)
-        b.ball((s * .128, .505, .128), (.046, .066, .026), TRIM, .014, cloth=.4)
-        b.ring((s * .134, .128, -.042), .050, .010, TRIM, .008, (80, 0, 0), cloth=.3)
+        b.tube([(s * .215, 1.0, -.01), *[(s * (p[0] + o), p[1], p[2]) for p, o in zip(leg[1:], (.098, .082, .078, .062))]] if box else [(s * .215, 1.0, -.01), (s * .218, .72, .035), (s * .205, .50, .05), (s * .211, .32, .01), (s * .197, .12, -.04)], [.038, .046, .04, .042, .04], TRIM, .01, op='paint', **C)
+        b.tube([(s * .235, 1.40, -.02), (s * .34, 1.435, -.04), E + (s * .035, -.040, 0)] if box else [(s * .22, 1.40, -.03), (s * .33, 1.47, .05), E + (s * .03, -.045, .0)], [.03, .036, .042], TRIM, .01, op='paint', **C)
+        b.ball(sx(P['pad'], s), (.046, .066, .026), TRIM, .014, (P['padrot'], 0, 0), cloth=.4)
+        if box: a, c = np.array(sx(leg[4], s)), np.array(sx(leg[3], s)); u = (a - c) / np.linalg.norm(a - c); b.disc(a + u * .012, a + u * .036, .0585, TRIM, .008, .009, cloth=.3)
+        else: b.ring((s * .134, .128, -.042), .050, .010, TRIM, .008, (80, 0, 0), cloth=.3)
         d = W - E; d /= np.linalg.norm(d); b.disc(W - d * .050, W - d * .018, .0415, TRIM, .004, cloth=.2)
     b.ring((0, 1.518, -.012), .064, .018, TRIM, .012, (78, 0, 0), cloth=.2)      # collar
     # container: the reserve is still packed (full, on top), the main tray below it is empty and slack
-    b.box((0, 1.27, -.115), (.128, .235, .05), RIG, .02, rnd=.035); b.box((0, 1.365, -.172), (.122, .125, .068), RIG, .02, (-6, 0, 0), rnd=.045); b.box((0, 1.135, -.155), (.118, .108, .034), RIG, .015, (7, 0, 0), rnd=.028)
-    b.box((0, 1.385, -.238), (.058, .088, .010), RIG2, .005, (-6, 0, 0), rnd=.008); b.box((0, 1.31, -.247), (.030, .022, .008), RIG, .004, (-6, 0, 0), rnd=.007)      # pin cover and its tuck tab
-    for s in (-1, 1):
-        b.box((s * .060, 1.135, -.192), (.053, .088, .007), RIG, .003, (7, s * 9, s * 3), rnd=.006)      # the main's side flaps, hanging open
-        b.tube([(s * .120, 1.47, -.17), (s * .127, 1.36, -.19), (s * .124, 1.24, -.17), (s * .121, 1.12, -.165), (s * .11, 1.04, -.15)], .0065, RIG2, .004)
-    b.box((0, 1.045, -.185), (.075, .05, .008), RIG, .004, (24, 0, 0), rnd=.007); b.tube([(-.105, 1.245, -.205), (0, 1.236, -.216), (.105, 1.245, -.205)], .005, BLACK, .004, op='cut')
-    b.tube([(-.088, 1.02, -.168), (0, 1.008, -.176), (.088, 1.02, -.168)], [.014, .017, .014], WEB, .006)          # empty pilot chute pouch
+    if box: container(b)
+    else:
+        b.box((0, 1.27, -.115), (.128, .235, .05), RIG, .02, rnd=.035); b.box((0, 1.365, -.172), (.122, .125, .068), RIG, .02, (-6, 0, 0), rnd=.045); b.box((0, 1.135, -.155), (.118, .108, .034), RIG, .015, (7, 0, 0), rnd=.028)
+        b.box((0, 1.385, -.238), (.058, .088, .010), RIG2, .005, (-6, 0, 0), rnd=.008); b.box((0, 1.31, -.247), (.030, .022, .008), RIG, .004, (-6, 0, 0), rnd=.007)      # pin cover and its tuck tab
+        for s in (-1, 1):
+            b.box((s * .060, 1.135, -.192), (.053, .088, .007), RIG, .003, (7, s * 9, s * 3), rnd=.006)      # the main's side flaps, hanging open
+            b.tube([(s * .120, 1.47, -.17), (s * .127, 1.36, -.19), (s * .124, 1.24, -.17), (s * .121, 1.12, -.165), (s * .11, 1.04, -.15)], .0065, RIG2, .004)
+        b.box((0, 1.045, -.185), (.075, .05, .008), RIG, .004, (24, 0, 0), rnd=.007); b.tube([(-.105, 1.245, -.205), (0, 1.236, -.216), (.105, 1.245, -.205)], .005, BLACK, .004, op='cut')
+        b.tube([(-.088, 1.02, -.168), (0, 1.008, -.176), (.088, 1.02, -.168)], [.014, .017, .014], WEB, .006)          # empty pilot chute pouch
     # harness
     b.freeze(); b.strap([(0, 1.49, .075), (0, 1.40, .118), (0, 1.25, .128), (0, 1.08, .115), (0, .92, .118)], .009, .0045, TRIM)      # zip
     for s in (-1, 1):
@@ -196,7 +207,9 @@ def body():
     b.tube([tuple(b.on(p, .007).translation) for p in ((-.100, 1.290, .11), (-.104, 1.25, .11), (-.101, 1.205, .11))], [.010, .010, .009], WEB, .004)          # loose end
     b.M = b.on((-.140, 1.185, .10), .020); b.box((0, 0, 0), (.021, .043, .014), RED, .004, rnd=.012)                             # cutaway pillow, his right
     b.M = b.on((.140, 1.185, .10), .020); b.ring((0, 0, 0), .032, .0078, STEEL, .003, sx=.72, wet=.7); b.box((0, .036, -.002), (.019, .013, .010), RED, .003, rnd=.008); b.M = Matrix.Identity(4)      # reserve handle, his left
-    b.mesh('body', body_skin)
+    if box: stowed(b)
+    b.mesh(P['name'], body_skin, arch if box else None)
+    if box: return
     r = Lump((-.32, 1.28, -.20), (.32, 2.30, .22), .003)          # risers
     for s in (-1, 1):
         # how they hold on: the harness webbing loops through the big ring from below, the riser from above, the two small rings lie on the riser
@@ -214,10 +227,10 @@ def body():
     r.mesh('risers', lambda p, n, c: noise(p, 14, 2) * .0009)
 
 # ---------------------------------------------------------------- sneakers, in a finer lump of their own
-def shoes():
-    b = Lump((-.23, -.03, -.17), (.23, .175, .18), .002); U, SO, GUM = '#4b4e55', '#ddd6c8', '#8a6a4a'
+def shoes(box=False):
+    b = Lump((-.30, .02, -.53), (.30, .38, -.28), .002) if box else Lump((-.23, -.03, -.17), (.23, .175, .18), .002); U, SO, GUM = '#4b4e55', '#ddd6c8', '#8a6a4a'
     for s in (-1, 1):                               # own space: ankle at 0, toes toward z, the big toe on the -s side
-        b.M = At(s * .134, .125, -.045) @ Ro(20, s * 8, 0)
+        b.M = At(s * BOXFOOT[0], *BOXFOOT[1:3]) @ Ro(BOXFOOT[3], 0, 0) if box else At(s * .134, .125, -.045) @ Ro(20, s * 8, 0)
         b.tube([(0, -.004, -.004), (0, -.04, .012), (s * .001, -.060, .080), (-s * .005, -.066, .130)], [.035, .046, .042, .034], U, .015); b.ball((0, -.045, -.032), (.036, .044, .036), U, .015)
         # the footprint: round heel, narrow arch, wide ball, rounded toe that leans inward
         foot = curve([(0, 0, -.044), (s * .004, 0, .020), (s * .001, 0, .088), (-s * .007, 0, .131)], 8); R = np.interp(np.linspace(0, 3, len(foot)), range(4), [.0345, .0315, .0445, .0365])
@@ -236,12 +249,13 @@ def shoes():
         b.tube([(0, .008, .030), (0, -.012, .054), (0, -.026, .078)], [.016, .017, .015], '#5c6068', .006)                       # tongue
         for i in range(4): t = i / 3; b.tube([(-.027, -.020 - .022 * t, .042 + .043 * t), (0, .006 - .029 * t, .053 + .043 * t), (.027, -.020 - .022 * t, .042 + .043 * t)], .0044, SO, .002)
         for q in (-1, 1): b.tube([(q * .040, -.045, -.030), (q * .046, -.062, .015), (q * .043, -.040, .058)], .007, SUIT, .003, op='paint')
-    b.mesh('shoes', lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002)
+    b.mesh('boxshoes' if box else 'shoes', lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002, arch if box else None)
 
 # ---------------------------------------------------------------- head: an open helmet, goggles, a grown up face
-def head():
-    h = Lump((-.15, -.20, -.17), (.15, .175, .16), .0022); S = dict(wet=.25); K = SKIN
-    h.tube([(0, -.075, -.012), (0, -.18, -.03)], [.056, .062], K, .02, **S)
+def head(box=False):
+    h = Lump((-.15, -.20, -.23 if box else -.17), (.15, .175, .16), .0022); S = dict(wet=.25); K = SKIN
+    if box: h.tube([(0, -.050, -.020), (0, -.095, -.075), tuple(BOXHEAD.inverted() @ Vector(BOXNECK))], [.056, .057, .062], K, .02, **S)      # head thrown back: the neck comes out behind
+    else: h.tube([(0, -.075, -.012), (0, -.18, -.03)], [.056, .062], K, .02, **S)
     h.ball((0, .02, -.008), (.077, .102, .097), K, .02, **S); h.ball((0, -.045, .030), (.058, .066, .060), K, .03, **S); h.tube([(-.056, -.045, .0), (-.044, -.083, .035), (0, -.100, .062), (.044, -.083, .035), (.056, -.045, .0)], [.018, .018, .019, .018, .018], K, .02, **S)
     h.ball((0, -.096, .074), (.021, .016, .015), K, .014, **S)
     for s in (-1, 1): h.ball((s * .042, -.018, .062), (.024, .021, .022), K, .02, **S); h.tube([(s * .021, -.030, .099), (s * .031, -.050, .091), (s * .033, -.068, .083)], .0022, None, .008, op='cut')
@@ -268,7 +282,7 @@ def head():
     for s in (-1, 1): h.ball((s * .0115, -.0275, .104), (.0075, .0065, .0085), K, .005, **S); h.ball((s * .0062, -.0345, .1085), (.0036, .0025, .0045), '#3a1a14', .002, op='cut')
     h.strap([(-.074, -.050, .030), (-.055, -.088, .030), (-.03, -.108, .035), (0, -.114, .038), (.03, -.108, .035), (.055, -.088, .030), (.074, -.050, .030)], .0075, .0045, WEB)      # chin strap
     h.box((.050, -.094, .036), (.010, .008, .005), RIG, .002, (30, 40, 40), rnd=.004)
-    h.mesh('head', lambda p, n, c: noise(p, 16, 1) * .0010 + noise(p, 45, 2) * .0003)
+    h.mesh('boxhead' if box else 'head',lambda p, n, c: noise(p, 16, 1) * .0010 + noise(p, 45, 2) * .0003)
 
 # ---------------------------------------------------------------- a gloved fist closed around the toggle's bar (the bar runs along x through 0, palm forward, thumb inward)
 def hand(side):                                     # side: where the arm is, -1 = his right. The thumb points to the head
@@ -421,8 +435,9 @@ def grid(rows): return np.vstack([np.hstack(r) for r in rows])
 
 PARTS = {'body': body, 'shoes': shoes,'head': head, 'hand': lambda: (hand(-1), hand(1)), 'slider': slider, 'pilot': pilot, 'canopy': canopy}
 want = next((a for a in ARGS if a.startswith('sculpt')), '')
-for k, f in PARTS.items():
+for k, f in (*PARTS.items(), *BOXPARTS.items()):
     if want == 'sculpt' or k in want[7:].split(','): t0 = time.time(); f(); print('SCULPT', k, f'{time.time() - t0:.1f} s', flush=True)
+boxjobs()
 if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail', 'risers', 'feet')):
     LIGHTS, CAM = scene(); load('body'); load('shoes');load('risers'); load('head', At(0, 1.665, .012) @ Ro(4, 0, 0)); load('hand_r', hand_matrix(-1)); load('hand_l', hand_matrix(1)); load('slider'); load('canopy'); end = lines(); flush('lines'); load('pilot', At(*end))
     if 'whole' in ARGS: c = (0, 2.98, -.1); P = [shot('whole ' + v, v, c if v != 'top' else (0, 3, -1.0), 6.5 if v != 'top' else 6.5, 1000, 1000) for v in VIEWS]; save('clay_whole', grid([P[:2], P[2:]]))

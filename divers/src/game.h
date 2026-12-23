@@ -48,6 +48,39 @@ struct Game {
     bool quitReq, settingsDirty, botOn; int W, H;
     char dataDir[512];
 
+    // ------------------------------------------------------------------ sprite viewer (dev): the clay diver over the drop zone, a camera to swing around him
+    struct ViewIn { float dx, dy, wheel; bool spin, reset, map, prev, next, back; int preset; float steer, pitch; };   // mouse drag in window pixels, keys as edges
+    bool viewOn, vSpin, vMap; float vAz, vEl, vZoom, vAzT, vElT; bool vGlide; int vIdx;
+    void openViewer() { viewOn = true; vSpin = false; vMap = true; vGlide = false; vAz = 0.6f; vEl = 0.35f; vZoom = 1; vIdx = 0; A->play(S_UI2, 0.4f); }
+    void viewerTick(float dt, const ViewIn& in) {
+        now += dt; updatePuffs(dt); if (in.back) { viewOn = false; A->play(S_UI, 0.3f); return; }
+        bool moved = in.dx || in.dy || in.steer || in.pitch; if (moved) vGlide = false;
+        vAz -= in.dx * 0.008f + in.steer * 1.8f * dt; vEl += in.dy * 0.008f + in.pitch * 1.4f * dt; if (vSpin && !moved && !vGlide) vAz += 0.7f * dt;
+        if (in.spin) vSpin = !vSpin; if (in.map) vMap = !vMap; if (in.wheel) vZoom = clampf(vZoom * powf(1.25f, in.wheel), 0.2f, 3.0f); if (fabsf(vZoom - 1) < 0.06f) vZoom = 1;
+        auto go = [&](float az, float el) { vAzT = az; vElT = el; vGlide = true; vSpin = false; };
+        static const float PRE[6][2] = { { 0, 0 }, { 90, 0 }, { 180, 0 }, { 270, 0 }, { 180, 90 }, { 0, -90 } }; if (in.preset >= 1 && in.preset <= 6) go(PRE[in.preset - 1][0] * PI / 180, PRE[in.preset - 1][1] * PI / 180);
+        if (in.prev || in.next) { vIdx = (vIdx + (in.next ? 1 : SPR_N - 1)) % SPR_N; vAz = SPR_VIEW[vIdx][1] * PI / 180; vEl = SPR_VIEW[vIdx][0] * PI / 180; vGlide = vSpin = false; }
+        if (in.reset) { vZoom = 1; go(0.6f, 0.35f); }
+        if (vGlide) { float k = 1 - expf(-10 * dt), da = wrapAngle(vAzT - vAz); vAz += da * k; vEl += (vElT - vEl) * k; if (fabsf(da) < 0.002f && fabsf(vElT - vEl) < 0.002f) { vAz = vAzT; vEl = vElT; vGlide = false; } }
+        vAz = wrapAngle(vAz); vEl = clampf(vEl, -PI / 2, PI / 2);
+    }
+    vec3 viewerSpot() const { return V(0, ty0() + 900, 0); }
+    void viewerCamera() {   // at zoom 1 one sprite pixel is exactly one game pixel
+        ty = 0.5f; tx = ty * W / (float)H; float dist = H / (2 * ty) / (SPR_PX / SPR_SIZE * vZoom); vec3 d = V(cosf(vEl) * sinf(vAz), sinf(vEl), cosf(vEl) * cosf(vAz));
+        camPos = viewerSpot() + d * dist; cF = -d; cU = V(-sinf(vEl) * sinf(vAz), cosf(vEl), -sinf(vEl) * cosf(vAz)); cR = cross(cF, cU);
+    }
+    void viewerHud(Ui& ui) {
+        Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), dim = C4(0.75f, 0.78f, 0.85f); auto deg = [](float a) { int d = (int)floorf(a * 180 / PI + 0.5f); return d < 0 ? d + 360 : d % 360; };
+        vec3 d = -cF; float off = acosf(clampf(dot(d, sprDir(vIdx)), -1, 1)) * 180 / PI;
+        ui.panel(6, 6, 122, 56); ui.text(12, 11, "SPRITE VIEWER", 1, orange); ui.textf(12, 23, 1, white, 0, "SPRITE %d/%d", vIdx + 1, SPR_N); ui.textf(12, 34, 1, dim, 0, "AROUND %d  UP %d", deg(vAz), (int)floorf(vEl * 180 / PI + 0.5f)); ui.textf(12, 45, 1, dim, 0, "OFF %.1f  ZOOM %.1f", off, vZoom);
+        if (vMap) {   // every view as a dot on a ball, seen from the camera; the one in use is lit
+            float R0 = 34, cx = W - R0 - 12, cy = R0 + 12; ui.disc(cx, cy, R0 + 4, C4(0.02f, 0.05f, 0.1f, 0.55f), 28); ui.ringO(cx, cy, R0 + 4, 1, C4(0.95f, 0.62f, 0.15f, 0.9f));
+            for (int i = 0; i < SPR_N; i++) { vec3 p = sprDir(i); if (dot(p, d) < 0 || i == vIdx) continue; ui.rect(floorf(cx + dot(p, cR) * R0), floorf(cy - dot(p, cU) * R0), 1, 1, C4(0.6f, 0.8f, 0.95f, 0.85f)); }
+            vec3 p = sprDir(vIdx); ui.rect(floorf(cx + dot(p, cR) * R0) - 1, floorf(cy - dot(p, cU) * R0) - 1, 3, 3, C4(1, 0.8f, 0.2f)); ui.rect(floorf(cx), floorf(cy), 1, 1, C4(1, 1, 1));
+        }
+        ui.text(W * 0.5f, H - 25, "DRAG OR ARROWS TURN   WHEEL ZOOM   SPACE SPIN   1-6 SIDES", 1, dim, 1); ui.text(W * 0.5f, H - 14, "Q/E STEP SPRITES   M MAP   R RESET   ESC BACK", 1, dim, 1);
+    }
+
     // ------------------------------------------------------------------ persistence
     void loadSave() {
         for (int i = 0; i < NLEVELS; i++) { best[i] = 0; bestMedal[i] = 0; }
@@ -66,7 +99,7 @@ struct Game {
 
     // ------------------------------------------------------------------ setup
     void init(Audio* a, Renderer* r) {
-        A = a; R = r; builtLv = -1; lv = 0; wantLv = 0; rebuildT = 0; now = 0; menu = MN_MAIN; sel = 0; setSel = 0; pauseSel = 0; menuT = 0; quitReq = false; settingsDirty = false; botOn = false;
+        A = a; R = r; builtLv = -1; lv = 0; wantLv = 0; rebuildT = 0; now = 0; menu = MN_MAIN; sel = 0; setSel = 0; pauseSel = 0; menuT = 0; quitReq = false; settingsDirty = false; botOn = false; viewOn = false;
         camOff = V(0, 6, 10); lookOff = V(0, -10, 0); shake = 0; ph = P_TITLE; phT = 0; pops.clear(); puffs.clear(); puffT = 0;
         loadSave(); applyAudio(); buildLevel(0); goTitle();
     }
@@ -296,14 +329,15 @@ struct Game {
     // ------------------------------------------------------------------ menus
     void updateMenu(const Input& in) {
         if (menu == MN_MAIN) {
-            int n = NLEVELS + 2;
+            int n = NLEVELS + 3;
             if (in.up) { sel = (sel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { sel = (sel + 1) % n; A->play(S_UI, 0.3f); }
             if (sel < NLEVELS) wantLv = sel;
             if (in.confirm || in.act) { A->play(S_UI2, 0.4f);
                 if (sel < NLEVELS) { lv = sel; if (builtLv != lv) buildLevel(lv); startJump(); }
                 else if (sel == NLEVELS) { menu = MN_SETTINGS; setSel = 0; }
+                else if (sel == NLEVELS + 1) openViewer();
                 else quitReq = true; }
-            if (in.back) { if (sel == NLEVELS + 1) quitReq = true; else sel = NLEVELS + 1; }
+            if (in.back) { if (sel == NLEVELS + 2) quitReq = true; else sel = NLEVELS + 2; }
         } else if (menu == MN_SETTINGS) {
             int n = 6;
             if (in.up) { setSel = (setSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { setSel = (setSel + 1) % n; A->play(S_UI, 0.3f); }
@@ -472,12 +506,13 @@ struct Game {
     void setBasis(vec3 f) { cF = f; cR = norm(cross(f, V(0, 1, 0))); cU = cross(cR, f); }
 
     void render(FrameDesc& fd, float dt) {
-        W = R->W; H = R->H; camera(dt);
+        W = R->W; H = R->H; if (viewOn) viewerCamera(); else camera(dt);
         const Level& lvl = L(); fd.time = now; fd.cam = camPos; fd.r = cR; fd.u = cU; fd.f = cF; fd.tx = tx; fd.ty = ty;
         fd.fogCol = lvl.fog; fd.fogStart = lvl.fogStart; fd.fogEnd = lvl.fogEnd; fd.skyTop = lvl.skyTop; fd.skyHor = lvl.skyHor; fd.sun = lvl.sun; fd.sunCol = lvl.sunCol; fd.amb = lvl.amb; fd.night = lvl.night;
         fd.cloudAlt = lvl.cloudAlt; fd.cloudCover = lvl.cloudCover; fd.snap = set.wobble; fd.dither = set.dither;
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
-        fd.dyn.clear(); fd.ui.clear(); Mesh M = { &fd.dyn };
+        fd.dyn.clear(); fd.spr.clear(); fd.ui.clear(); Mesh M = { &fd.dyn };
+        if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), camPos, cU, SPR_PX / SPR_SIZE * vZoom); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
         drawRings(M); drawSmokeAndSock(M);
         if (ph != P_TITLE) {
             if (ph == P_PLANE || (ph == P_FREE && jumpT < 30)) { if (ph == P_FREE) planePos = planePos + dirFrom(planeYaw, 0) * (40 * dt) + V(0, 2 * dt, 0); drawPlane(M); }
@@ -594,13 +629,13 @@ struct Game {
         ui.text(lx, ly, logo, sc, C4(1, 0.55f, 0.12f), 0, true);
         ui.text(W * 0.5f, ly + 40, "FALL FAST. THREAD THE RINGS. LAND ON THE DOT.", 1, C4(0.95f, 0.95f, 0.9f), 1);
         if (menu == MN_SETTINGS) { settingsHud(ui); return; }
-        float w = 300, x = W * 0.5f - w * 0.5f, y = 70, rowH = 13; int n = NLEVELS + 2; ui.panel(x, y, w, 10 + n * rowH, 0.78f);
+        float w = 300, x = W * 0.5f - w * 0.5f, y = 70, rowH = 13; int n = NLEVELS + 3; ui.panel(x, y, w, 10 + n * rowH, 0.78f);
         for (int i = 0; i < n; i++) {
             float iy = y + 8 + i * rowH; bool s = i == sel; if (s) ui.rect(x + 4, iy - 3, w - 8, rowH - 1, C4(1, 0.6f, 0.1f, 0.3f));
             Col c = s ? C4(1, 0.95f, 0.6f) : C4(0.8f, 0.82f, 0.88f);
             if (i < NLEVELS) { ui.textf(x + 10, iy, 1, c, 0, "%d  %s", i + 1, g_levels[i].name);
                 if (best[i] > 0) { ui.textf(x + w - 26, iy, 1, C4(0.75f, 0.75f, 0.8f), 2, "%d", best[i]); } if (bestMedal[i] > 0) ui.disc(x + w - 15, iy + 3, 4, medalCol(bestMedal[i]), 10); }
-            else ui.text(x + 10, iy, i == NLEVELS ? "SETTINGS" : "QUIT", 1, c);
+            else ui.text(x + 10, iy, i == NLEVELS ? "SETTINGS" : i == NLEVELS + 1 ? "SPRITE VIEWER (DEV)" : "QUIT", 1, c);
         }
         if (sel < NLEVELS) { const Level& l = g_levels[sel]; float by = y + 14 + n * rowH; ui.panel(x, by, w, 34, 0.7f); ui.text(W * 0.5f, by + 6, l.blurb, 1, C4(0.95f, 0.95f, 0.9f), 1);
             ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "EXIT %d M   %d RINGS   %d GATES   WIND %d KTS", (int)l.exitAlt, l.rings, l.gates, (int)(len2d(l.wind) * 1.94f + 0.5f)); }

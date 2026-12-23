@@ -1,0 +1,39 @@
+// sprites.h - the prerendered clay diver: 256 views spread evenly over a sphere, picked by where the camera is.
+// The pictures come from tools/clay_diver.py (sprites pack). To the renderer a sprite is a flat card in the world, the
+// nearest view on it, turned so the diver's up stays up on screen.
+#pragma once
+#include "base.h"
+#include "sprites_box.inc"
+
+// everything the sprite shader reads: 256 colors, then every view at 128, 64 and 32 pixels, one byte a pixel, 0 = see through
+static std::vector<u32> buildSpriteData() {
+    const int P = SPR_PX, N = SPR_N; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
+    for (int i = 0; i < 256; i++) out[i] = SPR_PAL[i][0] | SPR_PAL[i][1] << 8 | (u32)SPR_PAL[i][2] << 16;
+    const size_t total = sizeof SPR_DATA; size_t at = 0; auto next = [&]() -> int { if (at >= total) return 0; int b = SPR_DATA[at / 4] >> (at % 4 * 8) & 255; at++; return b; };
+    for (int row = 0; row < N * P; row++) { u8* d = px + (size_t)row * P; int x = 0; while (x < P && at < total) { x += next(); int n = next(); for (int i = 0; i < n; i++) { int v = next(); if (x < P) d[x] = (u8)v; x++; } } }
+    // smaller copies for when he is far away: average four pixels, then the closest color of the palette
+    std::vector<u8> lut(32768); for (int c = 0; c < 32768; c++) { int r = (c >> 10) * 8 + 4, g = (c >> 5 & 31) * 8 + 4, b = (c & 31) * 8 + 4, bd = 1 << 30; for (int i = 1; i < 256; i++) { int dr = r - SPR_PAL[i][0], dg = g - SPR_PAL[i][1], db = b - SPR_PAL[i][2], d = dr * dr + dg * dg + db * db; if (d < bd) { bd = d; lut[c] = (u8)i; } } }
+    u8* src = px; int S = P;
+    for (int lod = 0; lod < 2; lod++) { u8* dst = src + (size_t)N * S * S; int H = S / 2;
+        for (int f = 0; f < N; f++) for (int y = 0; y < H; y++) for (int x = 0; x < H; x++) { int r = 0, g = 0, b = 0, n = 0;
+            for (int k = 0; k < 4; k++) { u8 v = src[((size_t)f * S + y * 2 + (k >> 1)) * S + x * 2 + (k & 1)]; if (v) { r += SPR_PAL[v][0]; g += SPR_PAL[v][1]; b += SPR_PAL[v][2]; n++; } }
+            dst[((size_t)f * H + y) * H + x] = n >= 2 ? lut[(r / n >> 3) << 10 | (g / n >> 3) << 5 | (b / n >> 3)] : 0; }
+        src = dst; S = H; }
+    return out;
+}
+
+// which way view i was rendered from, in the diver's own space: x his left, y up (his back), z where his head points
+static vec3 sprDir(int i) { float e = SPR_VIEW[i][0] * PI / 180, a = SPR_VIEW[i][1] * PI / 180; return V(cosf(e) * sinf(a), sinf(e), cosf(e) * cosf(a)); }
+static vec3 sprUp(int i) { float e = SPR_VIEW[i][0] * PI / 180, a = SPR_VIEW[i][1] * PI / 180; return V(-sinf(e) * sinf(a), cosf(e), -sinf(e) * cosf(a)); }
+static int sprPick(vec3 d) { int b = 0; float bd = -2; for (int i = 0; i < SPR_N; i++) { float k = dot(d, sprDir(i)); if (k > bd) { bd = k; b = i; } } return b; }
+
+// adds the diver's card to the frame. F: where his head points, Up: where his back faces. pxPerM: screen pixels a meter covers there.
+static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, vec3 cam, vec3 camU, float pxPerM) {
+    vec3 Lf = cross(Up, F), w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)));
+    vec3 a = sprDir(i), b = sprUp(i); vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
+    u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
+    vec3 r = cross(u, w); float h = SPR_SIZE * 0.5f; float k = pxPerM * SPR_SIZE / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
+    const vec3 p[4] = { c - r * h + u * h, c + r * h + u * h, c + r * h - u * h, c - r * h - u * h }; const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }; const int id[6] = { 0, 1, 2, 0, 2, 3 };
+    for (int q : id) { Vtx v; memset(&v, 0, sizeof v); v.x = p[q].x; v.y = p[q].y; v.z = p[q].z; v.u = uv[q][0]; v.v = uv[q][1]; v.r = (u8)(i & 255); v.g = (u8)(i >> 8); v.b = (u8)lod; out.push_back(v); }
+    return i;
+}

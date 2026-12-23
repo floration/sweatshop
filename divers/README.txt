@@ -47,6 +47,24 @@ CONTROLS
 SETTINGS has volume, music, vertex wobble, dither and fullscreen. They live in divers.cfg and
 best scores in divers.sav, next to the exe.
 
+
+SPRITE VIEWER (for development)
+-------------------------------
+Main menu > SPRITE VIEWER (DEV), or F2 on the title screen. The clay diver hangs in the box position over the drop
+zone and the camera swings around him; the game shows whichever of the 256 prerendered views is nearest.
+  Drag, arrows/WASD, stick  swing the camera
+  Wheel, + / -              zoom (at 1.0 one sprite pixel is one game pixel)
+  Space                     keep turning
+  1 2 3 4 5 6               front, his left, back, his right, top, bottom
+  Q / E                     previous / next sprite, looked at straight on
+  M                         hide the ball of dots (every view, the lit one is in use)
+  R                         reset          Esc  back
+
+The views sit in 16 rows from straight below to straight above, 11.25 degrees apart, each row with as many views as
+its circle has room for (3 near the poles, 25 at the middle, 16 on average), so they are spread evenly.
+Each is 128x128 pixels, a frame is 2.04 m wide, all share one palette of 255 colors.
+
+
 The font is DIVERS' own: "Drop Zone", a hand-drawn chunky stencil face in src/font.h.
 
 
@@ -63,5 +81,9 @@ Developer self-test: create an empty file obj\autotest and build.bat runs "diver
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots
 to test_results\.
 
-Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot),
-world.h (the five zones and their terrain), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+Clay art: tools\clay_diver.py and clay_box.py sculpt and render the diver with Blender (not needed to build).
+  blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the box position's clay
+  blender -b -P tools/clay_diver.py -- sprites fresh pack                          256 views into src\sprites_box.inc
+
+Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer),
+sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five zones and their terrain), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
