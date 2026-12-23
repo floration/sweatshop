@@ -322,6 +322,8 @@ struct App {
     void outfit(Step& s) {
         const float lean = hand == 2 ? tmin(1.0f, len(penTilt)) : 0; s.opt = opt[tool]; s.one = -1; s.R = radius(); s.full = 1;
         if (tool == T_PENCIL) { if (s.opt < 3) s.one = 15; s.R *= 1 + 5 * lean; s.P /= 1 + 1.5f * lean; } if (tool == T_CHARCOAL) { s.one = s.opt == 2 ? 0 : 15; s.R *= 1 + 2 * lean; s.P /= 1 + .7f * lean; }
+        // How far along its stroke a stick is, for its streaks. No hand draws a line of even width: the point wears, and rolls a little.
+        if (tool == T_PENCIL || tool == T_CHARCOAL) { s.full = st.phase * 977 + st.dist; if (hand) s.R *= 1 + .10f * Hairs::wave(st.dist * .021f + st.phase) + .05f * Hairs::wave(st.dist * .067f + st.phase * 2.3f); }
         if (tool == T_PASTE && s.opt) s.one = 0; if (tool == T_NIB) { s.full = ink; ink = tmax(0.0f, ink - s.travel * s.R * (.4f + .6f * s.P) / 5200); }
         // a cup filled in layers lets its colors out one after the other
         if (tool == T_POUR && !s.opt) { float tot = 0; for (float p : parts) tot += p; float at = fmodf(poured++ / 9.0f, tmax(tot, .01f)); for (int i = 0; i < NPIG; i++) { if (parts[i] > 0 && at < parts[i]) { s.one = i; break; } at -= parts[i]; } }
@@ -334,7 +336,7 @@ struct App {
     // A stroke may start a little off the edge of the canvas, as real ones do
     void strokeBegin(v2 c, float P, int r) {
         const int X = snapX(c.x, r), Y = snapY(c.y, r), Q = snapP(P); c = snapped(X, Y, r); P = Q / 4096.0f; Note n(*this); if (n.top) rec.begin(r, X, Y, Q); ruled = false; if (ruler && r == 0 && !oneShot(tool)) { v2 d = rulB - rulA; float l = len(d); if (l > 5) { d = d * (1 / l); v2 e = c - rulA; float along = e.x * d.x + e.y * d.y, off = fabsf(e.x * d.y - e.y * d.x); if (off < 100 && along > -60 && along < l + 60) { ruled = true; rulD = d; rulO = c; } } }
-        st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (crafty(tool) ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
+        st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * ((tool == T_PENCIL || tool == T_CHARCOAL) && hand == 1 ? .45f : crafty(tool) ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
         if (!follow || aspect() >= 1) angle = turn[tool];
         if (oneShot(tool)) return; if (tool == T_NIB && redip) ink = 1; if (tool == T_COMB || holds(K_SCRAPE)) reload(true); if (redip && r == 0 && dipsNow()) reload(false); if (taps()) { angle = turn[tool]; tapAt(c, P); return; } if (aspect() >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
@@ -431,7 +433,7 @@ struct App {
     // One pass of a special tool over such a box
     void craft(VkCommandBuffer c, const Step& s, float x0, float y0, float x1, float y1) {
         Box b = cells(x0, y0, x1, y1, s.region); if (b.w <= 0 || b.h <= 0 || !vk.pCraft) return; Push u = {}; const bool two = s.tool == T_TAPE; float a[4] = { s.x * g_Z, s.y * g_Z, s.ang, s.P }, e[4] = { two ? s.dx * g_Z : s.dx, two ? s.dy * g_Z : s.dy, s.travel, s.R * g_Z }; memcpy(u.a, a, 16); memcpy(u.b, e, 16);
-        u.i[0] = s.opt; if (s.tool == T_NIB) memcpy(&u.i[1], &s.full, 4); else u.i[1] = s.tool == T_PEEL ? s.R > 5000 : s.land; u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = b.x; u.j[1] = b.y; u.j[2] = s.seed; u.j[3] = s.one; vk.bind(c, vk.pCraft); vk.push(c, u); vkCmdDispatch(c, b.gx(), b.gy(), 1); Renderer::syncCS(c); touchRect(x0, y0, x1, y1);
+        u.i[0] = s.opt; if (s.tool == T_NIB || s.tool == T_PENCIL || s.tool == T_CHARCOAL) memcpy(&u.i[1], &s.full, 4); else u.i[1] = s.tool == T_PEEL ? s.R > 5000 : s.land; u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = b.x; u.j[1] = b.y; u.j[2] = s.seed; u.j[3] = s.one; vk.bind(c, vk.pCraft); vk.push(c, u); vkCmdDispatch(c, b.gx(), b.gy(), 1); Renderer::syncCS(c); touchRect(x0, y0, x1, y1);
     }
     void pressOn(VkCommandBuffer c, Step s) {
         const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; switch (s.tool) {
@@ -572,7 +574,8 @@ struct App {
     void shotBox(float x0, float y0, float x1, float y1, float pw, std::vector<int>& ks) {
         const float W = SHAPEW[shapeId], H = SHAPEH[shapeId], ph = shotH(pw); const Camera k(cam(), W, H); float a = 1e9f, b = 1e9f, c = -1e9f, d = -1e9f; const int N = 8;
         for (int j = 0; j <= N; j++) for (int i = 0; i <= N; i++) { v2 q; const float x = clampv((x0 + (x1 - x0) * i / N) / pw, 0.0f, 1.0f), y = clampv((y0 + (y1 - y0) * j / N) / ph, 0.0f, 1.0f); if (!k.toCanvas(x * 2 - 1, y * 2 - 1, q)) continue; a = tmin(a, q.x); b = tmin(b, q.y); c = tmax(c, q.x); d = tmax(d, q.y); }
-        const float m = 8 / g_Z + (c - a) * .02f; if (a > c) return; const Box e = cells(a + W / 2 - m, b + H / 2 - m, c + W / 2 + m, d + H / 2 + m, 0); if (e.w <= 0 || e.h <= 0) return; const int C = Renderer::CH; for (int j = e.y / C; j <= (e.y + e.h - 1) / C; j++) for (int i = e.x / C; i <= (e.x + e.w - 1) / C; i++) ks.push_back(j * vk.CX + i);
+        const float* w = cam().wear; const float m = 8 / g_Z + (c - a) * .02f + (w[W_DOUBLE] + w[W_GHOST] + w[W_BLEND] + w[W_SMEAR] > 0 ? 50 : 0); if (a > c) return; // some accidents move color over up to a centimeter
+ const Box e = cells(a + W / 2 - m, b + H / 2 - m, c + W / 2 + m, d + H / 2 + m, 0); if (e.w <= 0 || e.h <= 0) return; const int C = Renderer::CH; for (int j = e.y / C; j <= (e.y + e.h - 1) / C; j++) for (int i = e.x / C; i <= (e.x + e.w - 1) / C; i++) ks.push_back(j * vk.CX + i);
     }
     // Makes sure these chunks can be looked at from close by. tiles: those whose picture has to be made for that; fresh: only of chunks
     // that were not there yet.

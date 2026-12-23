@@ -12,6 +12,7 @@ layout(std140, binding = 24) uniform Photo {
     vec4 dev;     // exposure, sharpness, local contrast, smoothing
     vec4 wb;      // gain of red, green, blue, and saturation
     vec4 rad;     // radius of sharpness, local contrast, smoothing; 1: nothing but canvas is in the picture
+    vec4 wr[7];   // wear and accidents: 26 dials (see wear.glsl and scene.h), which arrangement of them, and whether any is on
 } ph;
 layout(push_constant) uniform PC { vec4 win; vec4 b; } pc; // first pixel of the window, size of the whole picture | margin of the window
 const float GOLD = 2.39996323;

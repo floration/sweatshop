@@ -185,7 +185,8 @@ void main() {
 
     if (t == T_RAG && pc.j.w > 0) {
         // the eraser: lifts dust, graphite and charcoal, and leaves the paint alone
-        if (h > 1.0 || df.w <= 0.0) return; float f = 1.0 - k * 0.7 * max(dust, 0.15); df.w = 0.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 q = dl(p, i) * f; df.w += sum4(q); ds(p, i, q); } df.x *= f; cs(p, L_DF, df); if (TECH > 1) { vec4 V = ql(p, Q_V); V.w *= f; qs(p, Q_V, V); } return;
+        // It hardly gets into the pits, and a faint gray always stays. A kneaded one is pressed on and lifts gently, from everywhere alike.
+        if (h > 1.0 || df.w <= 0.0) return; float f = 1.0 - k * (pc.j.w > 1 ? 0.12 + 0.18 * P : 0.7 * mix(0.35, 1.0, smoothstep(-22.0, 4.0, rough))) * max(dust, 0.15); f = max(f, min(1.0, (pc.j.w > 1 ? 0.012 : 0.006) / df.w)); df.w = 0.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 q = dl(p, i) * f; df.w += sum4(q); ds(p, i, q); } df.x *= f; cs(p, L_DF, df); if (TECH > 1) { vec4 V = ql(p, Q_V); V.w *= f; qs(p, Q_V, V); } return;
     }
     if (t == T_RAG) {
         float f =1.0 - k * 0.85 * soft; if (h > 0.0) { for (int l = 0; l < NG; l++) if (USED(l)) ws(p, l, wl(p, l) * f); cs(p, L_F0, a * f); cs(p, L_F1, b * f); }

@@ -56,13 +56,24 @@ struct Curve {
     void move(int i, v2 q) { const float lo = i ? p[i - 1].x + .01f : 0, hi = i < n - 1 ? p[i + 1].x - .01f : 1; p[i] = { clampv(q.x, lo, hi), clampv(q.y, 0.0f, 1.0f) }; }
 };
 
+// What can go wrong with a picture (shaders\wear.glsl)
+enum { W_DOUBLE, W_GHOST, W_WEIGHT, W_HATCH, W_OVERLAP, W_BLEND, W_DRY, W_POOL, W_UNDER, W_PAPER, W_SMEAR, W_PRINTS, W_OILS, W_ERASER, W_DUST, W_STAINS, W_FOLDS, W_WRINKLES, W_DENTS, W_SCRATCH, W_CRAQUELURE, W_FADING, W_FOXING, W_OXIDE, W_BADLIGHT, W_REFLECT, NWEAR };
+static const struct { const char* n; const char* tip; } WEAR[NWEAR] = {
+    { "Double lines", "Lines drawn twice, not quite in the same place." }, { "Ghost lines", "An earlier drawing that was erased still shows, a little to the side." }, { "Line weight", "Lines swell and thin out." }, { "Uneven hatching", "Some strokes heavier than others." }, { "Overlaps", "Strokes that went over the same place twice." }, { "Patchy blending", "Rubbed soft in some places, left raw in others." }, { "Dry brush", "The brush ran out and skipped the hollows." }, { "Ink pooling", "Dark rims and drops where wet color stood too long." }, { "Underpainting", "A warm first coat shows through." }, { "Paper showing", "Color missed the deepest hollows of the surface." },
+    { "Smears", "A hand or a sleeve dragged the color along." }, { "Fingerprints", "Sooty ones and greasy ones. Look closer to see the ridges." }, { "Skin oils", "Yellow, shiny patches, mostly where a sheet is held." }, { "Eraser residue", "Crumbs, and pale places that were rubbed out." }, { "Dust", "Specks, lint and hairs." }, { "Stains", "Drips and splashes. Turned up far, somebody put a cup down." },
+    { "Folds, cracks", "Folded twice, one corner bent. The color broke off along the crease." }, { "Wrinkles", "Low light shows them best." }, { "Dents", "Pushed in from the front or the back." }, { "Scratches", 0 }, { "Craquelure", "The cracks of old, brittle paint. The rims of the islands curl up." },
+    { "Fading", "Too much sun. Reds go first." }, { "Foxing", "Rusty spots in old paper." }, { "Oxidation", "Paper, oil and varnish turn yellow and brown, the edges first." }, { "Bad lighting", "Two lamps of different color, a dark side, and the shadow of the phone." }, { "Reflections", "A window and the flash. Shiny paint shows them more." } };
+static const struct { const char* n; int from, to; } WEARGROUP[5] = { { "Marks of the hand", 0, 10 }, { "Handling", 10, 16 }, { "Paper and canvas", 16, 21 }, { "Time", 21, 24 }, { "The photo", 24, 26 } };
+
 // How the picture is taken and developed. As it stands here, it is the canvas just as the easel shows it.
 struct Shot {
     // the lens: focal length in mm on a 36 mm frame; turn, lift: degrees the camera stands to the side and above; at, focus: from -1 to 1
     int lens = 0; float mm = 50, stop = 8, turn = 0, lift = 0, zoom = 1, atX = 0, atY = 0, focusX = 0, focusY = 0, bend = 0, fringe = 0, dark = 0, edge = 0;
     // the picture. radius: of the sharpness, in mm on a sheet of the normal size
     float expo = 0, warm = 0, tint = 0, sat = 1, con = 0, fade = 0, sharp = 0, radius = .3f, clear = 0, smooth = 0, glow = 0, grain = 0; Curve c[4];
-    bool plain() const { const Shot d; for (auto& q : c) if (!q.plain()) return false; return !lens && zoom == 1 && atX == 0 && atY == 0 && bend == 0 && fringe == 0 && dark == 0 && edge == 0 && expo == 0 && warm == 0 && tint == 0 && sat == 1 && con == 0 && fade == 0 && sharp == 0 && clear == 0 && smooth == 0 && glow == 0 && grain == 0; }
+    // wear and accidents, from 0 to 1 each in the order of WEAR, and which arrangement of them. Only the picture gets them, never the canvas.
+    float wear[NWEAR] = {}; int mess = 1; bool worn() const { for (float w : wear) if (w > 0) return true; return false; }
+    bool plain() const { const Shot d; if (worn()) return false; for (auto& q : c) if (!q.plain()) return false; return !lens && zoom == 1 && atX == 0 && atY == 0 && bend == 0 && fringe == 0 && dark == 0 && edge == 0 && expo == 0 && warm == 0 && tint == 0 && sat == 1 && con == 0 && fade == 0 && sharp == 0 && clear == 0 && smooth == 0 && glow == 0 && grain == 0; }
 };
 static const int NLENS = 9, NLOOK = 6;
 static void setLens(Shot& s, int k) {
@@ -75,6 +86,16 @@ static const char* LOOKNAME[NLOOK] = { "Natural", "Crisp", "Film", "Black & whit
 static void setLook(Shot& s, int k) {
     static const struct { float expo, warm, tint, sat, con, fade, sharp, clear, smooth, glow, grain; } L[NLOOK] = { { 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 1.04f, .10f, 0, .9f, .35f, 0, 0, 0 }, { .05f, .18f, 0, .92f, .18f, .25f, 0, 0, .15f, .18f, .35f }, { 0, 0, 0, 0, .30f, 0, .4f, .30f, 0, 0, .20f }, { .10f, .22f, -.05f, .65f, -.20f, .70f, 0, 0, .10f, 0, .15f }, { .05f, .04f, 0, 1.30f, .35f, 0, .5f, .35f, 0, 0, 0 } };
     const auto& q = L[k]; s.expo = q.expo; s.warm = q.warm; s.tint = q.tint; s.sat = q.sat; s.con = q.con; s.fade = q.fade; s.sharp = q.sharp; s.clear = q.clear; s.smooth = q.smooth; s.glow = q.glow; s.grain = q.grain; for (auto& c : s.c) c = Curve(); s.radius = .3f;
+}
+static const int NWORN = 6; static const char* WORNNAME[NWORN] = { "None", "Sketchbook", "Studio wall", "Attic find", "Old master", "Phone photo" };
+static void setWear(Shot& s, int k) {
+    memset(s.wear, 0, sizeof s.wear); struct P { int i; float v; }; static const std::vector<P> L[NWORN] = { {},
+        { { W_DOUBLE, .5f }, { W_GHOST, .6f }, { W_WEIGHT, .5f }, { W_HATCH, .4f }, { W_OVERLAP, .3f }, { W_SMEAR, .6f }, { W_PRINTS, .5f }, { W_ERASER, .35f }, { W_DUST, .25f }, { W_WRINKLES, .10f } },
+        { { W_BLEND, .3f }, { W_DRY, .35f }, { W_UNDER, .3f }, { W_POOL, .3f }, { W_PRINTS, .3f }, { W_OILS, .3f }, { W_DUST, .4f }, { W_STAINS, .3f }, { W_DENTS, .4f }, { W_SCRATCH, .3f } },
+        { { W_SMEAR, .3f }, { W_PRINTS, .3f }, { W_OILS, .5f }, { W_DUST, .7f }, { W_STAINS, .6f }, { W_FOLDS, .7f }, { W_WRINKLES, .3f }, { W_DENTS, .5f }, { W_SCRATCH, .5f }, { W_FADING, .5f }, { W_FOXING, .7f }, { W_OXIDE, .7f } },
+        { { W_UNDER, .3f }, { W_DUST, .25f }, { W_DENTS, .25f }, { W_SCRATCH, .25f }, { W_CRAQUELURE, .8f }, { W_FADING, .15f }, { W_OXIDE, .8f }, { W_REFLECT, .10f } },
+        { { W_PRINTS, .2f }, { W_DUST, .3f }, { W_WRINKLES, .2f }, { W_BADLIGHT, .7f }, { W_REFLECT, .5f } } };
+    for (const P& p : L[k]) s.wear[p.i] = p.v;
 }
 // The tone curve of one color, everything taken together. x and the result are as stored in the file, from 0 to 1.
 static float tone(const Shot& s, int k, float x) { const float t = x * x * (3 - 2 * x); x = s.con >= 0 ? lerpf(x, t, s.con) : lerpf(x, .5f + (x - .5f) * .4f, -s.con); x = s.c[k + 1].at(s.c[0].at(x)); return x * (1 - .20f * s.fade) + .13f * s.fade; }
@@ -99,5 +120,6 @@ struct Camera {
         for (int i = 0; i < 256; i++) for (int j = 0; j < 4; j++) o[i][j] = j < 3 ? tone(s, j, i / 255.0f) : 0; float (*q)[4] = o + 256; auto put = [&](int i, float a, float b, float c, float d) { q[i][0] = a; q[i][1] = b; q[i][2] = c; q[i][3] = d; };
         put(0, k.eye.x, k.eye.y, k.eye.z, lens ? 1.0f : 0.0f); put(1, k.ax.x, k.ax.y, k.ax.z, k.tx); put(2, k.ay.x, k.ay.y, k.ay.z, k.ty); put(3, k.az.x, k.az.y, k.az.z, bend); put(4, coc, focus, most, .010f * s.edge); put(5, mid[0], mid[1], half[0], half[1]); put(6, s.fringe, s.dark, s.glow, s.grain); put(7, powf(2, s.expo), s.sharp, s.clear, s.smooth);
         const float y0 = powf(2, .45f * s.warm), y2 = powf(2, -.45f * s.warm), y1 = powf(2, -.25f * s.tint), l = .2126f * y0 + .7152f * y1 + .0722f * y2; const bool white = s.warm == 0 && s.tint == 0; put(8, white ? 1 : y0 / l, white ? 1 : y1 / l, white ? 1 : y2 / l, s.sat); put(9, s.radius * 5 / W * s.zoom, .010f, .0022f, inside ? 1.0f : 0.0f);
+        for (int i = 0; i < 28; i++) q[10 + i / 4][i & 3] = i < NWEAR ? s.wear[i] : i == NWEAR ? (float)s.mess : s.worn() ? 1.0f : 0.0f;
     }
 };

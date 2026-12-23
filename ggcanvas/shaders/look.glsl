@@ -55,12 +55,18 @@ float sky(vec2 c, float h0, vec4 lim) {
     float s = 0.0; for (int i = 0; i < 8; i++) { const float a = float(i) * 0.7854 + 0.2, l = max((i & 1) == 0 ? 2.0 * Z : 6.0 * Z, 1.5 * big), m = max((H(c + vec2(cos(a), sin(a)) * l, lim) - h0) / (l * CELL_UM) - 0.12, 0.0); s += m * m / (1.0 + m * m); }
     return 1.0 - s / 8.0;
 }
+#ifdef WEAR
+#include "wear.glsl"
+#endif
 vec3 shade(vec2 c, int r) {
     vec4 lim = vec4(g.reg[r]); lim_ = lim; c = clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big);
     vec4 s = S_(c), hh = H_(c), s2, h2; vec2 sl2; const bool fine = near > 0.0 && wide(c); if (fine) { between(c, s2, h2, sl2); s = mix(s, s2, near); hh = mix(hh, h2, near); } float metal = clamp(s.a - 1.0, 0.0, 1.0); s.a = min(s.a, 1.0);
     // light wanders a little inside the paint before it comes back out, so the very finest relief is softened
     float e = max(0.8, 0.4 * sqrt(2.0 * Z)); if (lod > 0.0) e = max(e, 0.8 * big);
     vec2 sl = vec2(H(c + vec2(e, 0), lim) - H(c - vec2(e, 0), lim), H(c + vec2(0, e), lim) - H(c - vec2(0, e), lim)) / (2.0 * e * CELL_UM); if (fine) sl = mix(sl, sl2 / CELL_UM, near);
+#ifdef WEAR
+    shine_ = 0.0; worn(c, lim, s, sl);
+#endif
     vec3 n = normalize(vec3(-sl, 1.0)); const vec3 at = vec3((c - 0.5 * (lim.xy + lim.zw)) / Z, 0.0);
     vec3 V = eyeOn ? normalize(eyeP - at) : normalize(vec3((c - 0.5 * (lim.xy + lim.zw)) * -0.00025 / Z * min(1.0, 1536.0 * Z / (lim.z - lim.x)), 1.0));
     // in a hollow, light bounces from wall to wall, so the darkness there is deep in dark paint and warm with color in a bright one
@@ -83,6 +89,9 @@ vec3 shade(vec2 c, int r) {
     vec3 col = s.rgb * dif; float win = exp(-pow(length(reflect(-V, n).xy - vec2(-0.35, -0.5)) / 0.28, 4.0)) * s.a * s.a;
     if (metal > 0.0) col = mix(col, s.rgb * (0.30 * g.rm.rgb * mix(0.6, 1.0, N > 0 ? open / float(N) : 1.0) + mir) * mix(0.25, 1.0, g.light.w), metal);
     col += hh.w * pearl * g.light.w; col += (spec + win * 0.05 * g.rm.rgb) * g.light.w * (1.0 - metal);
+#ifdef WEAR
+    col += mirrored(c, lim, n, V, s.a);
+#endif
     if (g.scr.z > 0.5) { float w = clamp(log2(1.0 + hh.y) / 9.0, 0.0, 1.0), q = clamp(hh.z / 60.0, 0.0, 1.0); col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))) * 0.35, mix(vec3(0.75, 0.35, 0.05), vec3(0.05, 0.35, 0.85), q), hh.y > 0.05 || hh.z > 0.3 ? 0.25 + 0.65 * max(w, q * 0.5) : 0.0); }
     return col;
 }

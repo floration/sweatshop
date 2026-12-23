@@ -96,6 +96,19 @@ CAPTURE
 
   A tilted camera sees real relief: thick paint covers what is behind it.
 
+WEAR AND ACCIDENTS
+  The second tab on the right of the capture screen. 26 sliders, all at none to begin with, that make the picture look handled, old or
+  badly photographed. They work on the captured picture or video only: the painting itself stays as it is.
+  Start from         Sketchbook, Studio wall, Attic find, Old master, Phone photo, or None to clear them all
+  Another arrangement  puts the prints, folds, stains and so on in other places
+  Marks of the hand  double lines, ghost lines, line weight, uneven hatching, overlaps, patchy blending, dry brush, ink pooling,
+                     underpainting, paper showing
+  Handling           smears, fingerprints, skin oils, eraser residue, dust, stains
+  Paper and canvas   folds and cracks, wrinkles, dents, scratches, craquelure
+  Time               fading, foxing, oxidation
+  The photo          bad lighting, reflections
+  These are drawn over the finished picture, not simulated like the paint is.
+
 VIDEO OF THE PAINTING BEING MADE
   Every painting started from now on remembers how it was made: each stroke in order, its tool, paint and settings. It is kept inside
   the .ggcanvas file, so it goes on after saving and opening. The six gallery paintings have it too. Paintings from before do not.
@@ -205,7 +218,9 @@ TOOLS
   Pastel, Tube, Airbrush and Spatter use the tubes you picked and never run out.
 
   DRAW       Pencil (HB, 2B, 6B, colored), Charcoal, Crayon (wax: washes draw back from it), Oil pastel, Dip pen (opens with pressure,
-             runs dry). The Rag doubles as an eraser.
+             runs dry). Pencil and charcoal catch on the tooth of the paper and build up tone pass by pass, up to what each can
+             give. Hard pencils dent the sheet, soft ones and charcoal leave dust. Lines vary a little in width and weight.
+             The Rag has two more kinds: Eraser, which leaves a faint trace in the pits, and Kneaded, which lifts tone gently.
   MASK       Tape       drag from end to end, paint over it, peel it off. Runny paint creeps under it on rough paper.
              Mask fluid keeps lines white under a wash       Stencil    paint through the holes
              Peel       pulls all of these off; "Peel everything off" does it in one go       Ruler
@@ -297,6 +312,8 @@ BUILDING
   src\record.h      remembers the strokes               src\video.h, mp4.h  paint them again and write the film
   src\test_video.h, test_impasto.h, test_holds.h, test_taps.h, test_under.h  their tests, those of thick paint, of the
                     knife holds, of tapping and of wet under wet (groups 38 to 42)
+  shaders\wear.glsl the 26 kinds of wear                src\test_wear.h  their tests and those of pencil and charcoal (group 43)
+  src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
   shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
   src\chunks.h      memory for the painted parts only, and moving them off the card

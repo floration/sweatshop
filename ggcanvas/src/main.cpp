@@ -1,5 +1,5 @@
 // ggcanvas - paint that behaves like paint. Window, pen and mouse, files, main loop.
-#include "masters.h"
+#include "study.h"
 #include <shellapi.h>
 
 static App* A; static UI* U; static bool g_run = true, g_pan = false, g_space = false, g_wasPainting = false; static v2 g_panFrom; static double g_last = 0; static float g_pen = -1; static HWND g_w;
@@ -129,7 +129,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (test) {
         // a crash in a test should say where it was, not just end the log
         SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* e) -> LONG { MEMORYSTATUSEX ms = { sizeof ms }; GlobalMemoryStatusEx(&ms); LOG(" FAIL  crashed: code %08lx, %llu MB of memory left, at ggcanvas.exe+%llx", e->ExceptionRecord->ExceptionCode, (unsigned long long)(ms.ullAvailPageFile >> 20), (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0))); return EXCEPTION_EXECUTE_HANDLER; });
-        Test t(*a, *u); int f = 0; if (group == 347) { testGallery(t); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group > 340 && group < 347) { Masters m(t); m.planOnly = strstr(cmd, "--plan") != 0; m.film = strstr(cmd, "--film") != 0; m.paint(group - 340); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
+        Test t(*a, *u); int f = 0; if (group == 347) { testGallery(t); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group > 340 && group < 347) { Masters m(t); m.planOnly = strstr(cmd, "--plan") != 0; m.film = strstr(cmd, "--film") != 0; m.paint(group - 340); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group == 44) { Study(t).draw(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
     RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); DragAcceptFiles(g_w, TRUE);
     char pd[MAX_PATH + 64]; folder(pd, "paintings"); R_ = new Rescue(*a); const bool left = R_->start(pd, nowSec()); for (int i = 0; i < 2; i++) { u->build(); a->vk.setScreen(u->W, u->H); a->frame(.001f, u->v, true); } if (left) comeBack(); double last = nowSec();
     while (g_run) {

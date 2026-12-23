@@ -197,7 +197,7 @@ struct Renderer {
     bool roomy() const { return sparse || allMB(g_B) <= (double)(vram >> 20) * .85 - 500; }
 
 #include "chunks.h"
-    static const VkDeviceSize PHOTO_BYTES = (256 + 10) * 16; // the camera's block, see photo.glsl
+    static const VkDeviceSize PHOTO_BYTES = (256 + 17) * 16; // the camera's block, see photo.glsl
 #include "photo.h"
 
     // ---- the grid ----------------------------------------------------------------------------------------------------
