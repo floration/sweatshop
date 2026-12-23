@@ -7,11 +7,28 @@ void main() {
     float d = length(rel); vec3 N = normalize(n), V = rel/d; float y = v.cam.y + rel.y; int mat = int(misc.x + 0.5), sd = int(misc.w); vec3 hs = fl.yzw;
     vec3 L = daylight(N, y); vec3 q = c.rgb; vec3 glow = vec3(0); bool side = abs(ln.y) < 0.5; float u = abs(ln.x) > 0.5 ? lp.z : lp.x, hu = abs(ln.x) > 0.5 ? hs.z : hs.x;
     if (mat == 1 && side) {            // facade: windows, floor bands, corner piers
-        float cols = max(1.0, floor((hu*2.0-1.2)/2.4)), cw = (hu*2.0-1.2)/cols, fu = (u + hu - 0.6)/cw, fv = (hs.y - lp.y)/3.4; vec2 id = floor(vec2(fu,fv)), f = fract(vec2(fu,fv)); float aa = clamp(d*0.0045, 0.02, 0.5);
+        float cols = max(1.0, floor((hu*2.0-1.2)/2.4)), cw = (hu*2.0-1.2)/cols, fu = (u + hu - 0.6)/cw, fv = (hs.y - lp.y)/3.4; vec2 id = floor(vec2(fu,fv)), f = fract(vec2(fu,fv)); float aa = clamp(d*0.0021, 0.008, 0.5);
         float in_ = step(0.0,fu)*step(fu,cols)*step((id.y+1.0)*3.4, hs.y*2.0); int fs = sd*7 + int(dot(ln, vec3(1,0,3)) + 5.0); float h = hash(ivec3(ivec2(id), fs)), style = hash(ivec3(sd,1,2)); vec2 lo = mix(vec2(0.14,0.22), vec2(0.04,0.34), step(0.6,style)), hi = 1.0 - mix(vec2(0.14,0.20), vec2(0.04,0.16), step(0.6,style));
         vec2 w2 = smoothstep(lo-aa, lo+aa, f)*(1.0 - smoothstep(hi-aa, hi+aa, f)); float w = w2.x*w2.y*in_; vec3 R = reflect(V, N); vec3 gl = air(R)*0.50 + vec3(0.02,0.04,0.06); gl *= 0.75 + 0.45*hash(ivec3(ivec2(id), fs+1));
         float on = step(0.74 - 0.24*v.pal[0].w, h); vec3 lamp = mix(vec3(1.0,0.78,0.42), vec3(0.70,0.92,0.95), step(0.94,h)); q *= 0.94 + 0.10*hash(ivec3(0,int(id.y),fs)); q *= 1.0 - 0.20*(1.0-smoothstep(0.0,0.06+aa,f.y));
-        q = q*L; q += c.rgb*lights(rel,N)*3.0; q = mix(q, mix(gl, lamp*(0.92+0.12*v.pal[0].w), on*(0.85+0.12*v.pal[0].w)), w); 
+        float det = 1.0 - smoothstep(16.0, 75.0, d), made = hash(ivec3(sd,3,9)); vec3 trim = mix(c.rgb*1.25, vec3(0.86,0.80,0.70), 0.35);
+        if (made < 0.45) {             // bricks, with bigger stones up the corners
+            vec2 b = vec2(u*2.4 + 64.0, lp.y*5.2 + 640.0); b.x += 0.5*mod(floor(b.y), 2.0); vec2 bf = fract(b); float joint = max(step(bf.x, 0.09), step(bf.y, 0.16)); q *= mix(1.0, (0.88 + 0.22*hash(ivec3(ivec2(floor(b)), fs)))*(1.0 - 0.16*joint), det);
+            float pier = 1.0 - in_*step(-0.25,fu)*step(fu,cols+0.25), st = step(0.5, fract(lp.y*0.62)); q = mix(q, trim*(0.90 + 0.12*st), pier*step(hu-0.34-0.26*st, abs(u)));
+        } else if (made < 0.72) {      // cast panels, a seam round every window
+            vec2 e = min(f, 1.0-f)*vec2(cw,3.4); float seam = 1.0 - smoothstep(0.03, 0.07+aa, min(e.x,e.y)); q *= 1.0 - 0.28*seam*(0.35+0.65*det); q *= 0.95 + 0.09*hash(ivec3(ivec2(id)+7, fs));
+        } else {                       // plaster that has come off here and there
+            float bare = smoothstep(0.66, 0.72, vnoise(vec2(u*0.55 + float(sd), lp.y*0.42), sd)*0.75 + 0.25*vnoise(vec2(u*2.5, lp.y*2.5), sd+3)); vec2 b = vec2(u*2.4 + 64.0, lp.y*5.2 + 640.0); b.x += 0.5*mod(floor(b.y), 2.0); vec2 bf = fract(b); q = mix(q, vec3(0.50,0.30,0.24)*(0.8 + 0.3*hash(ivec3(ivec2(floor(b)), fs)))*(1.0 - 0.2*det*max(step(bf.x,0.09), step(bf.y,0.16))), bare*0.85);
+        }
+        q *= 0.90 + 0.16*vnoise(vec2(u*2.7 + float(sd), lp.y*0.23), sd+1);      // what the rain left
+        vec2 fr = smoothstep(lo-vec2(0.055,0.045)-aa, lo-vec2(0.055,0.045)+aa, f)*(1.0 - smoothstep(hi+vec2(0.055,0.045)-aa, hi+vec2(0.055,0.045)+aa, f)); q = mix(q, trim, fr.x*fr.y*(1.0-w)*in_*0.8);
+        float sill = in_*step(lo.x-0.09, f.x)*step(f.x, hi.x+0.09)*step(lo.y-0.105, f.y)*step(f.y, lo.y-0.04); q = mix(q, trim*1.15, sill*(0.3+0.7*det));
+        float near_ = 1.0 - smoothstep(35.0, 95.0, d), inX = (f.x-lo.x)/(hi.x-lo.x), inY = (f.y-lo.y)/(hi.y-lo.y), h2 = hash(ivec3(ivec2(id), fs+2)), h3 = hash(ivec3(ivec2(id), fs+3));
+        float cover = h2 < 0.30 ? step(1.0 - (0.2 + 0.6*h3), inY) : h2 < 0.58 ? step(0.5 - (0.16 + 0.2*h3), abs(inX-0.5)) : 0.0; vec3 cloth = mix(vec3(0.72,0.66,0.56), mix(vec3(0.60,0.34,0.30), vec3(0.40,0.50,0.52), step(0.5,h3)), step(0.6, fract(h3*7.0)))*(0.86 + 0.20*step(0.5, fract(h2 < 0.30 ? inY*9.0 : inX*11.0)));
+        float bars = style < 0.6 ? max(1.0 - smoothstep(0.02, 0.035+aa*0.4, abs(f.x-0.5)), 1.0 - smoothstep(0.02, 0.03+aa*0.4, abs(inY-0.62)*(hi.y-lo.y))) : 1.0 - smoothstep(0.015, 0.03+aa*0.4, abs(fract(inX*3.0+0.5)-0.5)/3.0);
+        float deep = 1.0 - 0.45*(1.0 - smoothstep(0.0, 0.10, min(inX, 1.0-inY)));
+        q = q*L; q += c.rgb*lights(rel,N)*3.0; vec3 lit = lamp*(0.92+0.12*v.pal[0].w)*(1.06 - 0.22*inY*near_); lit = mix(lit, lit*cloth*1.25, cover*near_); gl = mix(gl, cloth*L*0.62, cover*near_*0.9); gl *= mix(1.0, deep, near_);
+        vec3 win = mix(gl, lit, on*(0.85+0.12*v.pal[0].w)); win = mix(win, trim*L*0.75, bars*near_*0.9); q = mix(q, win, w);
     } else {
         if (mat == 1) { vec2 e = hs.xz - abs(lp.xz); float rim = 1.0 - smoothstep(0.5, 0.6+d*0.004, min(e.x,e.y)); q = mix(q*0.72, q*1.08, rim); }             // an upside-down roof
         if (mat == 2) { vec2 e = hs.xz - abs(lp.xz); float rim = side ? 1.0 - smoothstep(0.16, 0.2+d*0.004, hs.y-lp.y) : (ln.y > 0.0 ? 1.0 - smoothstep(0.28, 0.32+d*0.004, min(e.x,e.y)) : 0.0); q *= 0.93 + 0.12*hash(ivec3(floor(lp*0.5)+512.0)); q = mix(q, vec3(0.98,0.66,0.26), rim*0.85); glow += vec3(0.98,0.56,0.18)*rim*0.28; }  // anything with an orange lip can be stood on
@@ -19,6 +36,8 @@ void main() {
         if (mat == 0 && misc.z > 0.0) { float a = hash(ivec3(floor(lp*misc.z)+4096.0)), b = hash(ivec3(floor(lp*misc.z*0.31)+4096.0)); q *= 0.82 + 0.22*a + 0.14*b; }
         if (mat == 5) { float s1 = hash(ivec3(floor(lp*vec3(0.9,1.6,0.9))+512.0)), s2 = vnoise(vec2(lp.y*0.55 + 0.25*sin(lp.x*0.7+lp.z*0.5), 3.0), sd); q *= 0.74 + 0.24*s1 + 0.34*s2; q = mix(q, vec3(0.45,0.52,0.25)*(0.8+0.35*s1), smoothstep(0.55,0.75,N.y)); }   // rock, turf where it faces up
         if (mat == 6) { float a = atan(lp.z, lp.x)*2.0, f = vnoise(vec2(a*3.0 + sd, lp.y*0.16 + v.cam.w*3.2), 8)*0.6 + vnoise(vec2(a*9.0, lp.y*0.5 + v.cam.w*7.0), 9)*0.4; float fade = smoothstep(-hs.y, -hs.y*0.1, lp.y); ivec2 px = ivec2(gl_FragCoord.xy); if (f*0.75 + 0.35*fade < 0.40 + 0.32*hash(ivec3(px&3, 1))) discard; o = vec4(mix(mix(vec3(0.62,0.74,0.78), vec3(1.0,0.93,0.85), f), air(V), haze(d)), 1); return; }   // falling water
+        if (mat == 5 && N.y > 0.6) { float k = 1.0 - smoothstep(14.0, 60.0, d), s = hash(ivec3(floor(vec3(lp.x*5.0, 3.0, lp.z*5.0))+512.0)); q *= mix(1.0, 0.84 + 0.32*hash(ivec3(floor(vec3(lp.x*9.0, 7.0, lp.z*3.0))+512.0)), k); q = mix(q, vec3(0.90,0.80,0.52), k*0.8*step(0.985, s)); }   // blades and petals on the islands
+        if (mat == 0 && (abs(misc.z-3.0) < 0.05 || misc.z > 25.0)) { float e = pow(1.0-abs(dot(N,V)), 3.0); glow += air(reflect(V,N))*(misc.z > 25.0 ? 0.025+0.16*e : 0.075+0.36*e); }                                                                                       // enemies and guns are polished: the sky shows in them
         if (fl.x > 0.5) { o = vec4(mix(c.rgb*1.15 + misc.y*0.5, air(V), haze(d)*0.6), 1); return; }
         q = q*L + c.rgb*lights(rel,N)*3.0; if (mat == 4) q = c.rgb;
     }

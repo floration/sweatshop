@@ -48,18 +48,24 @@ struct Scene {
         for (size_t i = 0; i < l.things.size(); i++) {
             const Thing& t = l.things[i];
             vec3 rel = delta(t.p, v.cam);
-            float d2 = rel.x * rel.x + rel.z * rel.z, far_ = t.bound < 3.2f ? 120.0f : t.bound < 9 ? 190.0f : 252.0f;
+            float d2 = rel.x * rel.x + rel.z * rel.z, far_ = t.see > 0        ? t.see
+                                                             : t.bound < 1.8f ? 95.0f
+                                                             : t.bound < 3.2f ? 120.0f
+                                                             : t.bound < 9    ? 190.0f
+                                                                              : 252.0f;
             if (d2 > far_ * far_) continue;
+            int mesh = t.mesh;
+            if (d2 > 60 * 60) mesh = mesh == M_TREE0 ? M_TREE0F : mesh == M_TREE1 ? M_TREE1F : mesh == M_PINE ? M_PINEF : mesh;
             vec3 c = rel;
             if (t.mesh == M_ROCK0 || t.mesh == M_ROCK1) c.y -= t.s.y * .5f;
             if (t.mesh == M_FALL) c.y += t.s.y * .5f;
             if (!visible(v, c, t.bound)) continue;
-            Xf m = xfLook(t.p, t.yaw, 0);
+            Xf m = xfLook(t.p, t.yaw, t.pitch);
             if (t.flip) {
                 m.y = -m.y;
                 m.x = -m.x;
             }
-            f.inst[0][t.mesh].push_back(makeInst(scaled(m, t.s), t.tint, t.mat, 0, t.tex, t.seed));
+            f.inst[0][mesh].push_back(makeInst(scaled(m, t.s), t.tint, t.mat, 0, t.tex, t.seed));
         }
         for (size_t i = 0; i < l.lamps.size(); i++) {
             vec3 r = delta(l.lamps[i], v.cam);
@@ -373,7 +379,7 @@ struct Scene {
         vec3 rest = p.weapon == W_SHIELD ? V(-.30f, -.34f, -.52f)
                                          : mul(G, p.weapon == W_RIFLE      ? V(-.01f, -.045f, -.30f)
                                                   : p.weapon == W_SHOTGUN  ? V(0, -.01f, -.40f)
-                                                  : p.weapon == W_REVOLVER ? V(-.01f, -.06f, -.02f)
+                                                  : p.weapon == W_REVOLVER ? V(-.075f, -.125f, .0f)
                                                                            : V(-.005f, -.10f, -.24f)),
              up = V(-.34f, -.27f, -.70f);
         vec3 h = mix(rest, up, hookF);

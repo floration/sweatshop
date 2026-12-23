@@ -77,13 +77,19 @@ threat and how many are around you decide how hard it goes. Sound, music and win
 WORLDS
 Every run grows new ones from a seed. hangtown.exe --play --seed 4242 --level 5 goes straight to one.
 A rope catches on trees, cars and lamps as well as on buildings and rock. You and your shots go through them.
+The same goes for balconies, fire escapes, billboards, vans and dead trees. Water tanks and cranes are solid.
+An orange lip means you can stand on it. A lime glow is always an enemy.
 
 SOURCE
-land.h world growth and collision   game.h rope, combat, upgrades   models.h   audio.h sound   jungle.h music   leads.h lead instruments
+land.h world growth and collision   dress.h street furniture, balconies, roofs, plants (how much of each: DRESS, per theme)
+models.h building tools and bosses   models_world.h scenery   models_enemy.h enemies   models_gear.h weapons, arm and hook
+game.h rope, combat, upgrades   audio.h sound   jungle.h music   leads.h lead instruments
 scene.h drawing   render.h Vulkan   main.cpp window, menus, HUD, tests
 Numbers worth tweaking are at the top of game.h: UPS (upgrades), EDEF (enemies and bosses) and LV (levels).
 Boss behaviour is in bossBrain() in game.h. Unlocks are cleared() in main.cpp.
 THEMES in land.h shapes the districts, styleOf in jungle.h the music.
+hangtown.exe --hidden --tour takes 57 pictures of places and models into test_results (the folder has to exist) without
+showing a window. --hidden works with --auto too: nothing on screen, no keys taken.
 After editing shaders/, run tools_embed_shaders.py (needs the Vulkan SDK), then build.bat.
 .clang-format holds the code style. One statement a line: a comment in the middle of a long line once switched off the music.
 vkheaders/ is Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT).

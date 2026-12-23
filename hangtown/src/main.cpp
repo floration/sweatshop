@@ -95,8 +95,8 @@ static void loadFrom(const char* p) {
 #define I(x)                                                                                                                     \
     if (!strcmp(k, #x)) cfg.x = atoi(v);
             I(fov)
-            I(volume) I(music) I(wind) I(fullscreen) I(vsync) I(lines) I(hookToggle) if (!strcmp(k, "sens"))
-                cfg.sens = (float)atof(v);
+            I(volume)
+            I(music) I(wind) I(fullscreen) I(vsync) I(lines) I(hookToggle) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
             if (!strcmp(k, "best") && nb < 5) {
                 Best b = {};
                 if (sscanf(v, "%lld %d %d %d %u %d", &b.score, &b.threat, &b.kills, &b.secs, &b.seed, &b.stage) >= 5)
@@ -426,7 +426,7 @@ static void endRun() {
         cfg.run.on = 0;
         saveCfg();
     }
-}                     // dead, or won: one life, so there is nothing left to carry on
+} // dead, or won: one life, so there is nothing left to carry on
 static void leave() { // walking away from a run that isn't over: its score still counts
     if (g_auto || !G.running || G.dead || g_sc == SC_DONE) return;
     record();
@@ -1665,7 +1665,7 @@ static int selfTest(int only) {
                         }
                 }
             }
-            ck(seam < 3 && fewest > 25 && perch > 80 && hook > N * .97f && okStart && thingN < 9000,
+            ck(seam < 3 && fewest > 25 && perch > 80 && hook > N * .97f && okStart && thingN < 15000,
                "%s: at least %.0f buildings, %.0f perches, at most %u objects; a rope finds something from %.1f%% of the air; "
                "grows in %.0f ms",
                l.th->name, fewest, perch, thingN, 100 * hook / N, ms);
@@ -3052,6 +3052,107 @@ static int selfTest(int only) {
     return bad;
 }
 
+// --tour: a fixed list of views for looking at the art. Streets and overviews of every district, then models, then what you hold.
+static const int TOUR_WORLDS = 40, TOUR_SHEETS = 12, TOUR = TOUR_WORLDS + TOUR_SHEETS + W_COUNT;
+static void tourView(int k, bool first) {
+    const Land& l = G.land;
+    if (k < TOUR_WORLDS) {
+        static vec3 cam;
+        static float yaw, pit;
+        if (first) {
+            int th = k / 4, kind = k % 4;
+            if (kind == 0) G.makeWorld(4242 + th, th);
+            float best = -1e9f;
+            u32 q = 99 + k * 31;
+            for (int i = 0; i < 3000; i++) {
+                const std::vector<vec3>& rd = l.roads[rnd32(q) % l.roads.size()];
+                size_t n = 1 + rnd32(q) % (rd.size() - 2);
+                vec3 p = rd[n], t = norm(rd[n + 1] - rd[n - 1]);
+                float d = Land::samp(l.town, p.x, p.z), a = rnd01(q), y;
+                if (kind == 0) { // down the street
+                    p.y = l.ceil_(p.x, p.z) - 3.2f;
+                    y = yawOf(t);
+                } else if (kind == 1) { // the houses across the road
+                    vec3 s = V(-t.z, 0, t.x);
+                    p = p + s * 5;
+                    p.y = l.ceil_(p.x, p.z) - 5;
+                    y = yawOf(-s) + .45f;
+                } else { // hanging over the town, or over the wilds
+                    p = V(rnd01(q) * WORLD, 0, rnd01(q) * WORLD);
+                    d = Land::samp(l.town, p.x, p.z) * (kind == 3 ? -1.0f : 1.0f);
+                    p.y = l.ceil_(p.x, p.z) - (kind == 3 ? 9 : 34);
+                    y = a * 6.28f;
+                }
+                float up = kind == 2 ? .28f : kind == 3 ? .12f : -.06f;
+                if (!l.freeAt(p, 1.5f)) continue;
+                Hit h;
+                float room = l.cast(p, dirFrom(y, up), 60, h) ? h.t : 60, sc = d * 60 + tmin(room, kind == 1 ? 14.0f : 45.0f);
+                if (kind == 1 && room > 20) sc -= 40;
+                if (sc > best) {
+                    best = sc;
+                    cam = canon(p);
+                    yaw = y;
+                    pit = up;
+                }
+            }
+        }
+        buildView(cam, yaw, pit, 0, 80);
+        S.world(F, l);
+        return;
+    }
+    k -= TOUR_WORLDS;
+    static const int SHEET[TOUR_SHEETS][6] = {
+        { M_GNAT, M_WASP, M_LANCER, M_SHEARS, M_SOWER, M_MINE },
+        { M_BELL, M_HIVE, M_SHEPHERD, M_KEEPER, M_MOTHER, M_QUEEN },
+        { M_RIFLE, M_SHOTGUN, M_REVOLVER, M_LAUNCHER, M_MISSILE, M_HOOK },
+        { M_SHIELD, M_ARM, M_CAR, M_VAN, M_LAMP, M_CRANE },
+        { M_TREE0, M_TREE1, M_PINE, M_DEAD, M_BUSH, M_STUMP },
+        { M_TUFT, M_FLOWER, M_STONE, M_VINE, M_ROOTS, M_SHROOM },
+        { M_BENCH, M_BIN, M_HYDRANT, M_POST, M_SIGNPOST, M_FENCE },
+        { M_CRATE, M_DRUMS, M_DOOR, M_SHOP, M_BALCONY, M_AC },
+        { M_ESCAPE, M_PLANTER, M_TANK, M_DISH, M_VENT, M_CHIMNEY },
+        { M_BILL, M_ROCK0, M_ROCK1, M_ROOF, M_STACK, M_HOOKLINE },
+        { M_TWIN, M_STORM, M_SWARM, M_MAW, M_HORNET, M_GARDENER },
+        { M_FURNACE, M_KING, M_TAILOR, M_EYE, M_LID, M_GATE },
+    };
+    if (k < TOUR_SHEETS) { // six models a sheet, each scaled to fill its place, turned a little to the side
+        if (first && !k) G.makeWorld(4242, 0);
+        vec3 cam = V(0, -65, 0);
+        buildView(cam, PI, 0, 0, 60); // the sun is behind us
+        const Xf room = xfLook(cam, PI, 0);
+        const ModelBuilder& mb = models();
+        for (int i = 0; i < 6; i++) {
+            int id = SHEET[k][i];
+            vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
+            for (u32 q = 0; q < mb.range[id].count; q++) {
+                const float* p = mb.v[mb.range[id].first + q].p;
+                lo = V(tmin(lo.x, p[0]), tmin(lo.y, p[1]), tmin(lo.z, p[2]));
+                hi = V(tmax(hi.x, p[0]), tmax(hi.y, p[1]), tmax(hi.z, p[2]));
+            }
+            float s = 1.95f / len(hi - lo);
+            bool held = k == 2 || (k == 3 && i < 2);
+            Xf m = mul(room, xfLook(V((i % 3 - 1) * 1.75f, .82f - (i / 3) * 1.64f, -3.0f), held ? -2.2f : PI - .65f,
+                                    held ? .15f : -.12f));
+            m.t = m.t - rot(m, (lo + hi) * .5f) * s;
+            bool foe = k < 2 || k > 9;
+            F.inst[0][id].push_back(makeInst(scaled(m, V(s, s, s)), foe || held ? V(1, 1, 1) : V(.85f, .80f, .72f), MAT_MODEL, 0,
+                                             foe    ? 3.0f
+                                             : held ? 55.0f
+                                                    : 0,
+                                             0));
+        }
+        return;
+    }
+    k -= TOUR_SHEETS;
+    if (first && !k) G.start(4242, 1);
+    G.p.weapon = k;
+    vec3 cam = canon(l.start + V(0, 2.2f, 0));
+    G.p.pos = cam;
+    buildView(cam, G.p.yaw, -.02f, 0, 90);
+    S.world(F, l);
+    S.hands(F, G, 0, 0, 0, 0, k == 1 ? 1.0f : 0);
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH);
     char* sl = strrchr(g_dir, '\\');
@@ -3090,7 +3191,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     }
     int maxFrames = atoi(val("--frames", "0"));
     float maxSecs = (float)atof(val("--seconds", "0"));
-    g_noSave = maxFrames || maxSecs > 0;
+    g_noSave = maxFrames || maxSecs > 0 || arg("--tour");
     loadCfg();
     if (arg("--windowed")) cfg.fullscreen = 0;
     if (arg("--novsync")) cfg.vsync = 0;
@@ -3117,10 +3218,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     if (!g_wnd) fatal("Could not create a window");
     RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd };
     RegisterRawInputDevices(&rd, 1, sizeof rd);
-    ShowWindow(g_wnd, SW_SHOW);
-    SetForegroundWindow(g_wnd);
-    SetFocus(g_wnd);
-    if (cfg.fullscreen) setFullscreen(true);
+    bool tour = arg("--tour") != 0;
+    if (tour || arg("--hidden")) // draws as usual, but nothing shows up on the desktop and no input is taken
+        g_focus = false;
+    else {
+        ShowWindow(g_wnd, SW_SHOW);
+        SetForegroundWindow(g_wnd);
+        SetFocus(g_wnd);
+        if (cfg.fullscreen) setFullscreen(true);
+    }
     R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines);
     if (!arg("--mute"))
         A.init(cfg.volume / 100.0f);
@@ -3201,7 +3307,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     QueryPerformanceFrequency(&fq);
     QueryPerformanceCounter(&t0);
     int frame = 0, accN = 0;
-    double total = 0, worst = 0, acc = 0, run = 0;
+    double total = 0, worst = 0, acc = 0, run = 0, work = 0, workMax = 0;
     std::vector<float> packed;
     while (!g_quit) {
         memset(g_hit, 0, sizeof g_hit);
@@ -3402,6 +3508,22 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 shop();
             else if (g_sc != SC_PLAY)
                 menu();
+        } else if (tour) { // three frames each, and a picture of the last
+            tourView(frame / 3, frame % 3 == 0);
+            if (G.worldDirty) {
+                G.worldDirty = false;
+                G.land.pack(packed);
+                R.setLand(packed.data());
+            }
+            setSky(G.land.theme, 0);
+            g_fade = 0;
+            if (frame % 3 == 2) {
+                size_t ni = 0;
+                for (int q = 0; q < M_COUNT; q++) ni += F.inst[0][q].size();
+                LOG("tour %02d: %u objects drawn", frame / 3, (u32)ni);
+                snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\tour_%02d.bmp", g_dir, frame / 3);
+            }
+            if (frame + 1 >= TOUR * 3) g_quit = true;
         } else {
             const Land& l = G.land;
             float a = g_t * .035f + 1;
@@ -3434,6 +3556,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             static int sn;
             snprintf(R.shotPath, sizeof R.shotPath, "%sscreenshot_%u_%d.bmp", g_dir, (u32)GetTickCount(), sn++);
         }
+        LARGE_INTEGER t2;
+        QueryPerformanceCounter(&t2);
+        if (frame > 10) { // our own part of the frame, without waiting for the screen
+            double w = (double)(t2.QuadPart - t1.QuadPart) / fq.QuadPart;
+            work += w;
+            workMax = tmax(workMax, w);
+        }
         R.draw(F);
         frame++;
         if ((maxFrames && frame >= maxFrames) || (maxSecs > 0 && run >= maxSecs)) g_quit = true;
@@ -3441,6 +3570,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     }
     LOG("ran %d frames, average %.2f ms (%.0f fps), worst %.1f ms, gpu %.2f ms, validation errors %d", frame,
         total / tmax(1, frame - 11) * 1000, tmax(1, frame - 11) / tmax(total, 1e-9), worst * 1000, R.gpuMs, g_validationErrors);
+    LOG("the game's own work: %.2f ms a frame, worst %.2f ms", work / tmax(1, frame - 11) * 1000, workMax * 1000);
+    double ms = 1000.0 / fq.QuadPart / tmax(1, frame);
+    LOG("own work in drawing: wait %.2f, record %.2f, submit %.2f, present %.2f ms a frame", R.spent[0] * ms, R.spent[1] * ms,
+        R.spent[2] * ms, R.spent[3] * ms);
     leave();
     saveCfg();
     capture(false);

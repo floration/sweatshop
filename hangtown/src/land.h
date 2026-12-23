@@ -67,6 +67,46 @@ enum MeshId {
     M_TAILOR,
     M_EYE,
     M_LID,
+    // dressing: see dress.h. The F ones stand in for the trees when they are far off
+    M_TREE0F,
+    M_TREE1F,
+    M_PINEF,
+    M_DEAD,
+    M_BUSH,
+    M_TUFT,
+    M_FLOWER,
+    M_STONE,
+    M_STUMP,
+    M_VINE,
+    M_ROOTS,
+    M_SHROOM,
+    M_VAN,
+    M_BENCH,
+    M_BIN,
+    M_HYDRANT,
+    M_POST,
+    M_SIGNPOST,
+    M_FENCE,
+    M_CRATE,
+    M_DRUMS,
+    M_DOOR,
+    M_SHOP,
+    M_BALCONY,
+    M_AC,
+    M_PIPE,
+    M_ESCAPE,
+    M_PLANTER,
+    M_TANK,
+    M_DISH,
+    M_VENT,
+    M_CHIMNEY,
+    M_BILL,
+    M_WALK,
+    M_WIRE,
+    M_LANTERNS,
+    M_LAUNDRY,
+    M_CRANE,
+    M_HOOKLINE,
     M_COUNT
 };
 enum Mat { MAT_MODEL, MAT_WALL, MAT_SLAB, MAT_NEON, MAT_FLAT, MAT_ROCK, MAT_WATER };
@@ -87,6 +127,7 @@ struct Thing {
     vec3 tint;
     float bound, seed, tex;
     bool flip;
+    float pitch, see; // see: how far off it is still drawn; 0 = decided by its size
 };
 struct Hit {
     float t;
@@ -191,8 +232,25 @@ struct Land {
     u32 r;
     struct Foot {
         float x, z, hw, hd, yaw, rad, top, bottom;
+        int front; // +1 or -1: which long side faces the road
     };
     std::vector<Foot> feet;
+    struct Block { // one storey-stack of a building, for dress()
+        float x, z, yaw, hw, hd, top, bot, rh;
+        int front, tier;
+        bool house, last, roofed;
+        vec3 tint;
+    };
+    struct Walk {
+        float x, y, z, yaw, hw;
+    };
+    struct Isle {
+        vec3 p;
+        float R, L, hut, yaw;
+    };
+    std::vector<Block> blocks;
+    std::vector<Walk> walks;
+    std::vector<Isle> isles;
 
     static float fade(float t) { return t * t * t * (t * (t * 6 - 15) + 10); }
     static float grad(u32 k, float x, float y) {
@@ -252,6 +310,7 @@ struct Land {
         t.seed = (float)(rnd32(r) % 997);
         t.tex = tex;
         t.flip = flip;
+        t.pitch = t.see = 0;
         things.push_back(t);
     }
     void box(vec3 c, vec3 half, float yaw, int mat, vec3 tint, bool solid = true) {
@@ -360,6 +419,8 @@ struct Land {
             f.top = top;
             f.bottom = y1 - rh;
             feet.push_back(f);
+            Block b = { f.x, f.z, f.yaw, f.hw, f.hd, top + 1, y1, rh, f.front, 0, true, true, true, tint };
+            blocks.push_back(b);
             return;
         }
         float total = lerpf(14, 92, powf(clampf((dens - .42f) / .5f, 0, 1), 1.25f)) * rr(.62f, 1.22f) * th->tall;
@@ -367,10 +428,13 @@ struct Land {
         int tiers = total > 55 ? 3 : total > 26 ? 2 : 1;
         float y = bot, hw = f.hw, hd = f.hd;
         box(V(f.x, (top + bot) * .5f + 1.5f, f.z), V(hw, (top - bot) * .5f + 1.5f, hd), f.yaw, MAT_MODEL, tint * .7f);
+        things.back().tex = 1.7f; // rough stone
         for (int t = 0; t < tiers; t++) {
             float L = t == tiers - 1 ? total : total * rr(.42f, .62f);
             total -= L;
             box(V(f.x, y - L * .5f, f.z), V(hw, L * .5f, hd), f.yaw, MAT_WALL, tint);
+            Block b = { f.x, f.z, f.yaw, hw, hd, y, y - L, 0, f.front, t, false, t == tiers - 1, false, tint };
+            blocks.push_back(b);
             int nl = 1 + (L > 24) + (L > 44);
             for (int k = 0; k < nl; k++) {
                 float ly = y - L * (k + rr(.35f, .9f)) / nl, o = rr(1.7f, 2.9f);
@@ -405,6 +469,7 @@ struct Land {
             hd = tmin(hd, f.hd);
             thing(M_ROOF, MAT_MODEL, V(f.x, y + .07f, f.z), f.yaw, V(hw, rh, hd), TILE[rnd32(r) % 3], f.rad + rh, 1.2f);
             roofShape(f, y + .07f, hw, rh, hd);
+            blocks.back().roofed = true;
             y -= rh;
         } else if (tiers > 1 && chance(.7f)) {
             float a = rr(4, 11);
@@ -511,6 +576,9 @@ struct Land {
         beacons.clear();
         feet.clear();
         roads.clear();
+        blocks.clear();
+        walks.clear();
+        isles.clear();
         nBuild = nRoad = nTown = 0;
         for (int i = 0; i < BN * BN; i++) bucket[i].clear();
         low = 999;
@@ -606,6 +674,7 @@ struct Land {
                         continue;
                     }
                     Foot f = {};
+                    f.front = -side;
                     bool house = d < .42f;
                     f.hw = house ? rr(3, 5) : rr(4.5f, 6.5f + 4 * d);
                     f.hd = house ? rr(3, 4.5f) : rr(4.5f, 6 + 4 * d);
@@ -663,6 +732,8 @@ struct Land {
                 box(V(m.x - sinf(yaw) * 1.45f * s, y + .9f, m.z + cosf(yaw) * 1.45f * s), V(L * .5f, .05f, .05f), yaw, MAT_MODEL,
                     V(.40f, .34f, .30f), false);
             perch.push_back(m + V(0, .25f, 0));
+            Walk w = { m.x, y, m.z, yaw, L * .5f };
+            walks.push_back(w);
             made++;
         }
         // the works: chimneys and tanks, still going
@@ -737,9 +808,13 @@ struct Land {
                       V(1, 1, 1) * rr(.85f, 1.15f), 7 * s, 2.2f);
                 softTree(things.back().p, s, things.back().mesh == M_PINE, false);
             }
+            Isle is = { p, R, L, 0, 0 };
+            isles.push_back(is);
             if (R > 6 && chance(theme == 6 ? .8f : .45f)) {
                 float hx = rr(1.8f, 2.6f), yw = rr(0, 6.28f);
                 box(p + V(0, 1.5f, 0), V(hx, 1.6f, hx), yw, MAT_WALL, TINTS[theme][rnd32(r) % 6]);
+                isles.back().hut = hx;
+                isles.back().yaw = yw;
             }
             n++;
         }
@@ -812,7 +887,9 @@ struct Land {
                 start = p;
             }
         }
+        dress();
     }
+    void dress(); // dress.h
 
     // ---- queries
     template <class F> void near_(vec3 p, float rad, F f) const {

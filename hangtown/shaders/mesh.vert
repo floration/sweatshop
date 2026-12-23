@@ -9,5 +9,5 @@ void main() {
     Inst k = I[gl_InstanceIndex]; vec3 s = vec3(length(vec3(k.r0.x,k.r1.x,k.r2.x)), length(vec3(k.r0.y,k.r1.y,k.r2.y)), length(vec3(k.r0.z,k.r1.z,k.r2.z)));
     vec3 d = vec3(k.r0.w,k.r1.w,k.r2.w) - v.cam.xyz; d.xz -= WORLD*floor(d.xz/WORLD + 0.5);
     rel = d + vec3(dot(k.r0.xyz,pos), dot(k.r1.xyz,pos), dot(k.r2.xyz,pos)); vec3 q = nrm.xyz/(s*s); n = vec3(dot(k.r0.xyz,q), dot(k.r1.xyz,q), dot(k.r2.xyz,q));
-    lp = pos*s; ln = nrm.xyz; c = vec4(col.rgb*k.tint.rgb, col.a); misc = k.misc; fl = vec4(nrm.w, s*0.5); gl_Position = v.vp*vec4(rel,1);
+    lp = pos*s; ln = nrm.xyz; c = vec4(col.a > 0.5 ? col.rgb : col.rgb*k.tint.rgb, col.a); /* alpha: keeps its own colour */ misc = k.misc; fl = vec4(nrm.w, s*0.5); gl_Position = v.vp*vec4(rel,1);
 }

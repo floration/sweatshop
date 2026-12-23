@@ -665,7 +665,7 @@ struct Game {
     }
     float stallPay() const {
         return clampf(1 - (stall - 60) / 60, 0, 1);
-    }                                      // while threat stands still, small fry pay in full for a minute, then less and less
+    } // while threat stands still, small fry pay in full for a minute, then less and less
     float weakness(const Enemy& e) const { // bosses are armoured except in the moment their trick leaves them open
         if (!isBoss(e.type) || e.type == E_TWIN) return 1;
         if (e.type == E_KING || e.type == E_SWARM) return e.shield ? 1.0f : 2.0f;

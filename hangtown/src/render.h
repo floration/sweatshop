@@ -58,36 +58,38 @@ struct FrameDesc {
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceVersion)
 #define VK_INST(X)                                                                                                               \
     X(vkDestroyInstance)                                                                                                         \
-    X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2)                               \
-        X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)                                       \
-            X(vkEnumerateDeviceExtensionProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr) X(vkCreateWin32SurfaceKHR)          \
-                X(vkDestroySurfaceKHR) X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)      \
-                    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)
+    X(vkEnumeratePhysicalDevices)                                                                                                \
+    X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties)                 \
+        X(vkGetPhysicalDeviceMemoryProperties) X(vkEnumerateDeviceExtensionProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr)  \
+            X(vkCreateWin32SurfaceKHR) X(vkDestroySurfaceKHR) X(vkGetPhysicalDeviceSurfaceSupportKHR)                            \
+                X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)                             \
+                    X(vkGetPhysicalDeviceSurfacePresentModesKHR)
 #define VK_DEV(X)                                                                                                                \
     X(vkDestroyDevice)                                                                                                           \
-    X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR)          \
-        X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) X(vkQueueSubmit2) X(vkCreateCommandPool) X(vkDestroyCommandPool)           \
-            X(vkAllocateCommandBuffers) X(vkResetCommandPool) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCreateFence)     \
-                X(vkDestroyFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore)                 \
-                    X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory)                  \
-                        X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage)                    \
-                            X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView)      \
-                                X(vkCreateSampler) X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule)          \
-                                    X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines)            \
-                                        X(vkDestroyPipeline) X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout)      \
-                                            X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets)     \
-                                                X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets)        \
-                                                    X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) X(vkCmdDraw)               \
-                                                        X(vkCmdDrawIndexed) X(vkCmdPushConstants) X(vkCmdSetViewport)            \
-                                                            X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering)       \
-                                                                X(vkCmdPipelineBarrier2) X(vkCmdBlitImage)                       \
-                                                                    X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer)                 \
-                                                                        X(vkCreateQueryPool) X(vkDestroyQueryPool)               \
-                                                                            X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2)       \
-                                                                                X(vkGetQueryPoolResults)
+    X(vkGetDeviceQueue)                                                                                                          \
+    X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR)     \
+        X(vkQueuePresentKHR) X(vkQueueSubmit2) X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers)        \
+            X(vkResetCommandPool) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCreateFence) X(vkDestroyFence)               \
+                X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkCreateBuffer)                 \
+                    X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory)                \
+                        X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements)        \
+                            X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler)                   \
+                                X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout)   \
+                                    X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline)                 \
+                                        X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreateDescriptorPool) \
+                                            X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets)     \
+                                                X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers)        \
+                                                    X(vkCmdBindIndexBuffer) X(vkCmdDraw) X(vkCmdDrawIndexed)                     \
+                                                        X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor)             \
+                                                            X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) \
+                                                                X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer)   \
+                                                                    X(vkCreateQueryPool) X(vkDestroyQueryPool)                   \
+                                                                        X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2)           \
+                                                                            X(vkGetQueryPoolResults)
 #define X(n) static PFN_##n n;
 VK_GLOBAL(X)
-VK_INST(X) VK_DEV(X)
+VK_INST(X)
+VK_DEV(X)
 #undef X
     static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e)                                                                                                                   \
@@ -148,6 +150,7 @@ struct Renderer {
     VkQueryPool qp;
     bool qpValid[FIF];
     float gpuMs;
+    long long spent[4] = {}; // clock ticks: waiting for a free frame, recording, submitting, presenting
     Buf ubo[FIF], instb[FIF], dyn[FIF], verts, index, heights, readback;
     Img color, depth, final_;
     int W, H, scale;
@@ -426,7 +429,7 @@ struct Renderer {
             VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
             f2.pNext = &f13;
             vkGetPhysicalDeviceFeatures2(pds[i], &f2);
-            if (!f13.dynamicRendering || !f13.synchronization2) continue;
+            if (!f13.dynamicRendering || !f13.synchronization2 || !f13.shaderDemoteToHelperInvocation) continue;
             u32 k = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(pds[i], &k, 0);
             std::vector<VkQueueFamilyProperties> fp(k + 1);
@@ -457,7 +460,7 @@ struct Renderer {
         qi.queueCount = 1;
         qi.pQueuePriorities = &pr;
         VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
-        f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
+        f13.dynamicRendering = f13.synchronization2 = f13.shaderDemoteToHelperInvocation = VK_TRUE; // the last is for "discard"
         f13.maintenance4 = VK_TRUE;
         const char* dx = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
         VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
@@ -619,7 +622,7 @@ struct Renderer {
         int s = tmax(1, (int)(h / (float)lines + 0.5f));
         while (s > 1 && (w / s < 420 || h / s < 236)) s--;
         return s;
-    }                 // never so coarse that the menus cannot fit
+    } // never so coarse that the menus cannot fit
     bool makeSwap() { // false while minimised
         VKC(vkDeviceWaitIdle(dev));
         VkSurfaceCapabilitiesKHR c;
@@ -848,6 +851,8 @@ struct Renderer {
                 Sleep(20);
                 return;
             }
+        LARGE_INTEGER q0, q1, q2, q3, q4;
+        QueryPerformanceCounter(&q0);
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull));
         u32 im = 0;
         VkResult r = vkAcquireNextImageKHR(dev, sc, ~0ull, semAcq[fr], VK_NULL_HANDLE, &im);
@@ -859,6 +864,7 @@ struct Renderer {
             dirty = true;
         else
             VKC(r);
+        QueryPerformanceCounter(&q1);
         VKC(vkResetFences(dev, 1, &fence[fr]));
         if (qpValid[fr]) {
             u64 t[2];
@@ -953,6 +959,7 @@ struct Renderer {
         vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, qp, fr * 2 + 1);
         qpValid[fr] = true;
         VKC(vkEndCommandBuffer(c));
+        QueryPerformanceCounter(&q2);
         VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = ws;
         ws.semaphore = semAcq[fr];
         ws.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
@@ -979,7 +986,13 @@ struct Renderer {
         pi.swapchainCount = 1;
         pi.pSwapchains = &sc;
         pi.pImageIndices = &im;
+        QueryPerformanceCounter(&q3);
         r = vkQueuePresentKHR(q, &pi);
+        QueryPerformanceCounter(&q4);
+        spent[0] += q1.QuadPart - q0.QuadPart;
+        spent[1] += q2.QuadPart - q1.QuadPart;
+        spent[2] += q3.QuadPart - q2.QuadPart;
+        spent[3] += q4.QuadPart - q3.QuadPart;
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
             dirty = true;
         else
