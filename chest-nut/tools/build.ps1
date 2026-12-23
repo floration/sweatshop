@@ -14,7 +14,7 @@ function Read-Text($p) { [IO.File]::ReadAllText((Join-Path $root $p)) }
 # Only colors from tools\palette.txt are allowed in the game.
 $palette = [regex]::Matches((Read-Text 'tools\palette.txt'), '#[0-9a-f]{6}') | ForEach-Object { $_.Value }
 $bad = 0
-foreach ($f in 'style.css', 'page.html', 'dev.js', 'art.js', 'fx.js', 'notes.js', 'picks.js', 'racks.js', 'data.js', 'gear.js', 'game.js', 'heads.js') {
+foreach ($f in 'style.css', 'page.html', 'dev.js', 'art.js', 'fx.js', 'notes.js', 'picks.js', 'racks.js', 'maps.js', 'data.js', 'gear.js', 'game.js', 'heads.js') {
   $n = 0
   foreach ($l in (Read-Text "src\$f") -split "`n") {
     $n++
@@ -60,7 +60,7 @@ foreach ($f in Get-ChildItem (Join-Path $root 'uploads') -File | Sort-Object @{ 
   $zip.Dispose()
 }
 if (-not $seen[[IO.Path]::GetFileNameWithoutExtension($use).ToLower()]) { Write-Host "$use is not in uploads"; exit 1 }
-$js = (@('dev', 'art', 'fx', 'notes', 'picks', 'racks', 'data', 'gear', 'game', 'heads') | ForEach-Object { Read-Text "src\$_.js" }) -join "`n"
+$js = (@('dev', 'art', 'fx', 'notes', 'picks', 'racks', 'maps', 'data', 'gear', 'game', 'heads') | ForEach-Object { Read-Text "src\$_.js" }) -join "`n"
 
 # Everything in art\ goes in as it is: tools\render.py already put it on the palette.
 $data = Get-ChildItem (Join-Path $root 'art') -Filter *.png | Sort-Object Name | ForEach-Object { "'$($_.BaseName)':'" + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) + "'" }
@@ -114,7 +114,7 @@ Remove-Item $old -ErrorAction SilentlyContinue
 $jobs = New-Object Collections.Queue
 $jobs.Enqueue(@('self', '1280,800', 3000, @('--dump-dom')))
 foreach ($s in @(@('start', '1280,800', 3000), @('few', '1440,900', 3000), @('many', '1440,900', 3000), @('huge', '1280,800', 3000), @('wide', '1920,1000', 3000),
-    @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000), @('gear', '1280,800', 2000), @('items', '1440,900', 3000), @('items2', '1020,2200', 3000), @('items3', '1020,2600', 3000), @('items4', '1020,3000', 3000), @('items5', '1020,3500', 3000), @('items6', '1020,2400', 3000), @('items7', '1020,2400', 3000), @('items8', '1020,1600', 3000), @('items9', '1020,3500', 3000), @('items11', '1020,2500', 3000), @('items12', '1020,4200', 3000), @('items13', '1020,1450', 3000), @('items14', '1020,2160', 3000), @('items15', '1020,1200', 3000), @('changes', '1640,2300', 3000), @('chests', '1440,900', 3000), @('chests2', '1220,2200', 3000), @('mobs', '1920,1000', 3000), @('ui', '1920,1000', 3000), @('ui2', '1020,4300', 3000), @('notes', '1440,900', 3000), @('mobs2', '1520,2000', 3000), @('mobs3', '1520,7100', 3000), @('mobs4', '1520,1700', 3000), @('mobs5', '1520,1700', 3000), @('items10', '1020,4300', 3000), @('pull', '1440,900', 3000), @('heads', '1500,1130', 3000), @('fit', '1280,800', 3000),
+    @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000), @('gear', '1280,800', 2000), @('items', '1440,900', 3000), @('items2', '1020,2200', 3000), @('items3', '1020,2600', 3000), @('items4', '1020,3000', 3000), @('items5', '1020,3500', 3000), @('items6', '1020,2400', 3000), @('items7', '1020,2400', 3000), @('items8', '1020,1600', 3000), @('items9', '1020,3500', 3000), @('items11', '1020,2500', 3000), @('items12', '1020,4200', 3000), @('items13', '1020,1450', 3000), @('items14', '1020,2160', 3000), @('items15', '1020,1200', 3000), @('changes', '1640,2300', 3000), @('chests', '1440,900', 3000), @('chests2', '1220,2200', 3000), @('mobs', '1920,1000', 3000), @('maps', '1920,1000', 3000), @('maps2', '1220,4300', 3000), @('map_snow', '1920,1000', 3000), @('map_forest', '1920,1000', 3000), @('map_jungle', '1920,1000', 3000), @('map_swamp', '1920,1000', 3000), @('map_lava', '1920,1000', 3000), @('map_desert', '1920,1000', 3000), @('map_prison', '1920,1000', 3000), @('ui', '1920,1000', 3000), @('ui2', '1020,4300', 3000), @('notes', '1440,900', 3000), @('mobs2', '1520,2000', 3000), @('mobs3', '1520,7100', 3000), @('mobs4', '1520,1700', 3000), @('mobs5', '1520,1700', 3000), @('items10', '1020,4300', 3000), @('pull', '1440,900', 3000), @('heads', '1500,1130', 3000), @('fit', '1280,800', 3000),
     @('fonts', '1440,900', 3000), @('fits', '1366,768', 6000), @('sheet', '1700,2720', 4000), @('phone', '500,1700', 3000),
     @('world1', '1440,900', 3000), @('world2', '1440,900', 3000), @('world3', '1440,900', 3000),
     @('fx0', '1440,900', 3000), @('fx12', '1440,900', 3000), @('fx2', '1440,900', 3000), @('fx3', '1440,900', 3000), @('fx4', '1440,900', 3000), @('fx5', '1440,900', 3000),

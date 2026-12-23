@@ -19,7 +19,8 @@ ready.then(async ok => {
   if (post) { fxPreset(post); if (scene === 'fx0') { devGo('post'); toggleDev(true); } }
   const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
   if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
-  if (post || world || ['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
+  if (/^map_/.test(scene)) goMap(scene.slice(4));
+  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
     const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
@@ -78,7 +79,11 @@ ready.then(async ok => {
     devGo('chests'); toggleDev(true);
     if (scene === 'chests2') { rackPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1200px;max-height:none'; }
   }
-  if (/^ui/.test(scene)) {                              // the UI tab, ui2: all of it
+  if (/^maps/.test(scene)) {                            // the Maps tab, maps2: all of them
+    goMap('swamp'); devGo('maps'); toggleDev(true);
+    if (scene === 'maps') { notes = { p_swamp_boat: 'more holes, some moss', t_floor_swamp: 'less algae' }; openNote('p_swamp_boat'); } else { mapPage.querySelector('[data-map=""]').click(); devEl.style.cssText = 'top:0;left:0;width:1200px;max-height:none'; }
+  }
+  if (/^ui/.test(scene)) {                             // the UI tab, ui2: all of it
     devGo('ui'); toggleDev(true);
     if (scene === 'ui') { notes = { 'ui:Bag': 'cells a bit darker', 'mob_lich': 'crown bigger' }; openNote('ui:Bag'); } else devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none';
   }
@@ -334,8 +339,22 @@ ready.then(async ok => {
       const was = JSON.stringify(props.map(p => [p.name, p.x, p.y])), keep = G; G = [];
       for (let i = 0; i < 300; i++) lay({ t: 'm', id: ITEMS[0].id, n: 1 }, 0, 0);
       check(`${props.length} props on the ground, loot lands beside them`, props.length > 8 && !G.some(g => inProp(FL + g.x * FW, g.y * H)));
-      check('props stay inside the yard', props.every(p => PROPS.some(q => q[0] === p.name) && p.x > FL && p.x < TX && p.y > 0 && p.y < H));
+      check('props stay inside the yard', props.every(p => MAP.now.props.some(q => q.name === p.name) &&p.x > FL && p.x < TX && p.y > 0 && p.y < H));
       G = keep; const t = performance.now(); drawBack(); check(`the ground is always laid out the same (${Math.round(performance.now() - t)} ms)`, was === JSON.stringify(props.map(p => [p.name, p.x, p.y])));
+      const seen = new Set(), bad = []; toggleDev(true); devGo('maps');
+      for (const m of MAPS) {                           // every map: its own ground and props, room for loot, colors from the palette
+        mapPage.querySelector(`[data-map="${m.id}"]`).click(); G = [];
+        for (let i = 0; i < 200; i++) lay({ t: 'm', id: ITEMS[0].id, n: 1 }, 0, 0);
+        const pre = bare.join().length + ':' + bare.reduce((n, v, i) => (n * 31 + v + i) | 0, 0); seen.add(pre);
+        if (MAP.now !== m || bare.includes(undefined) || props.length <= 6 || G.some(g => inProp(FL + g.x * FW, g.y * H)) || !props.every(p => m.props.some(q => q.name === p.name) && p.x > FL && p.x < TX && p.y > 0 && p.y < H) || m.props.some(p => mapName(p.name) === '' || !FILES[p.name])) bad.push(`${m.id} (${props.length})`);
+      }
+      G = keep; check(`${MAPS.length} maps with ${propCount} props, loot lands beside them` + (bad.length ? ': ' + bad : ''), !bad.length && seen.size === MAPS.length);
+      const lost = Object.keys(FILES).filter(k => /^(p_|t_floor)/.test(k) && !mapOf(k)); check('every ground and prop is on a map' + (lost.length ? ': ' + lost : ''), !lost.length);
+      goMap('snow'); const tap = q => mapPage.querySelector(q).click(), has = n => props.some(p => p.name === n); let fine = has('p_snow_pine'); tap('[data-prop="p_snow_pine"]'); fine &&= !has('p_snow_pine') && JSON.parse(localStorage.getItem(MAP_KEY)).off.join() === 'p_snow_pine'; tap('[data-prop="p_snow_pine"]'); fine &&= has('p_snow_pine');
+      openNote('p_desert_ribs'); tap('[data-solo]'); fine &&= MAP.now.id === 'desert' && props.length > 0 && props.every(p => p.name === 'p_desert_ribs'); tap('[data-solo]'); fine &&= !propOff.size;
+      noteText.value = 'longer'; noteText.dispatchEvent(new Event('input', { bubbles: true })); openNote('t_floor_desert'); noteText.value = 'redder'; noteText.dispatchEvent(new Event('input', { bubbles: true })); openNote('');
+      check('props can be switched off, shown alone and have notes, grounds too', fine && notePrompt() === 'Chest Nut changes (2), leave everything else as it is:\nMaps\n- Giant ribs (p_desert_ribs): longer\n- Desert ground (t_floor_desert): redder'); notes = {}; saveNotes();
+      goMap('dungeon'); devGo('fonts'); toggleDev(false); check('back in the dungeon it looks like before', was === JSON.stringify(props.map(p => [p.name, p.x, p.y])));
     }
     $('popAll').click();
     let clean = true; const tall1 = rowH(), rows1 = rows.length;

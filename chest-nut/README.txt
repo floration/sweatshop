@@ -68,10 +68,15 @@ ART, FONT AND COLORS
   Everything molten uses the liquid in tools\molten.py ("-- lava" draws all items
   with lava on them): it is sculpted with real thickness, never drawn as lines.
   Its Monsters tab does the same for the 81 monsters and can hide their column.
-  Its UI tab has everything else: parts of the screen, frames, ornaments, the world,
-  and what chests drop now. New pictures show up there by themselves, their names
-  and groups are at the top of src\notes.js.
-  Right click any monster, item, chest or piece of the UI to write down what should
+  Its Maps tab has 8 maps (dungeon, snow field, forest, jungle, swamp, lava dungeon,
+  desert, prison) and the 89 props that stand on them. Pick one at the top to go
+  there, click a prop to keep it off the ground. The grounds are in tools\maps.py
+  ("-- floors" or "-- floor_snow"), the props in tools\scenery.py ("-- scenery",
+  "-- map_snow" or "-- p_snow_pine"; add "draft" for a quick look). What stands
+  where, how often and how bright a map is: MAPS in src\art.js.
+  Its UI tab has everything else: parts of the screen, frames, ornaments and what
+  chests drop now. New pictures show up there by themselves, their names and groups are at the top of src\notes.js.
+  Right click any monster, item, chest, map, prop or piece of the UI to write down what should
   change about it (Enter is done, Shift+Enter a new line). Copy changes at the
   bottom copies the notes of all tabs as one prompt. They stay in that browser
   until you clear them.

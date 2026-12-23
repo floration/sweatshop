@@ -1,4 +1,4 @@
-// Notes in the dev panel: right click a monster, item, chest or piece of the UI and write down what should change about it.
+// Notes in the dev panel: right click a monster, item, chest, map, prop or piece of the UI and write down what should change about it.
 // Everything with a data-note can have one: the name of its picture in art/, or "ui:<name>" for the parts of the screen below.
 // They stay in this browser. The buttons at the bottom of each tab copy or clear all of them together, as one prompt.
 const NOTE_KEY = 'chestnut.notes', NOTE_FOOT = '<div class="caps"><button data-notecopy></button><button data-noteclear></button></div>';
@@ -13,9 +13,9 @@ const UI_PARTS = [['Top bar', 'header'], ['Title', 'h1'], ['Next chest potion', 
 const UI_NAMES = { frame: 'Window frame', rim: 'Button rim', rimhot: 'Button rim, mouse over', rimoff: 'Button rim, off', rope: 'Slot rim', t_plate: 'Button stone', t_plateoff: 'Button stone, off', t_ember: 'Red button stone', t_slab: 'Background stone', t_cell40: 'Dev cells', t_bag20: 'Bag cells', t_page: 'Paper',
   crest: 'Inventory skull', maw: 'Tower skull', pelvis: 'Tower bottom', gargoyle: 'Gargoyle', skull: 'XP skull, empty', skullfull: 'XP skull, full', vial: 'Potion, empty', vialfull: 'Potion, full',
   reaper: 'Reaper', reaperbare: 'Reaper, no hood', reaperhead: 'Reaper head', shelf: 'Tower shelf', graves: 'Graves', brag_on: 'Brag, done', brag_off: 'Brag, locked', o_coin: 'Gold',
-  t_floor: 'Floor', p_crates: 'Crates', p_crate: 'Crate', p_smash: 'Smashed crate', p_barrels: 'Barrels', p_barrel: 'Barrel', p_rocks: 'Rocks', p_rock: 'Rock', p_pillar: 'Pillar', p_dirt: 'Dirt', p_dirt2: 'Dirt, small', p_bones: 'Bones', p_stones: 'Stones', mobhurt_colossus: 'Colossus, cracked' };
-const UI_KINDS = [['Frames and stone', /^(frame|rim|rope|t_(?!floor))/], ['Ornaments', /^(crest|maw|pelvis|vert|garg|skull|vial)/], ['Character', /^(reaper|shelf|graves|brag_|v_|o_coin)/], ['World', /^(t_floor|p_|mobhurt)/], ['Gear from chests', /^g_/], ['Trinkets and orbs', /^[io]_/], ['Other', /./]];
-const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt)_|^chest|^small|small$|^t_bag16$/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
+  mobhurt_colossus: 'Colossus, cracked' };
+const UI_KINDS = [['Frames and stone', /^(frame|rim|rope|t_)/], ['Ornaments', /^(crest|maw|pelvis|vert|garg|skull|vial)/], ['Character', /^(reaper|shelf|graves|brag_|v_|o_coin)/], ['Boss', /^mobhurt/], ['Gear from chests', /^g_/], ['Trinkets and orbs', /^[io]_/], ['Other', /./]];
+const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt|p)_|^chest|^t_floor|^small|small$|^t_bag16$/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
 const uiKindOf = k => UI_KINDS.find(u => u[1].test(k))[0], uiName = k => UI_NAMES[k] || (k[0] === 'g' && BASE[k.slice(2)] || ITEMS.find(i => 'i_' + i.id === k) || k[0] === 'o' && ORB[k.slice(2)] || {}).name || (/^vert\d/.test(k) ? 'Spine ' + (+k[4] + 1) : /^v_/.test(k) ? k[2].toUpperCase() + k.slice(3) + ' potion' : k);
 let uiKind = '';
 function loadUI() {              // when the tab is first opened: the names come from files further down
@@ -56,9 +56,9 @@ uiPage.addEventListener('click', e => {
 const noteBox = document.createElement('div');
 noteBox.className = 'note';
 noteBox.innerHTML = '<b></b><textarea rows="3" maxlength="1000" placeholder="What should change?"></textarea><div class="caps"><button data-notedone>Done</button><button data-solo></button></div>';
-const noteText = noteBox.querySelector('textarea'), noteKind = k => k.startsWith('mob_') ? 'Monsters' : k.startsWith('l_') ? 'Items' : k.startsWith('chest') ? 'Chests' : 'UI';
-const noteName = k => ({ Monsters: () => mobName(k.slice(3)), Items: () => pickName(k), Chests: () => chestName(k.slice(5)), UI: () => k.startsWith('ui:') ? k.slice(3) : uiName(k) })[noteKind(k)]();
-const notesOf = () => ['Monsters', 'Items', 'Chests', 'UI'].flatMap(n => Object.keys(notes).filter(k => noteKind(k) === n));
+const noteText = noteBox.querySelector('textarea'), noteKind = k => k.startsWith('mob_') ? 'Monsters' : k.startsWith('l_') ? 'Items' : k.startsWith('chest') ? 'Chests' : /^(p_|t_floor)/.test(k) ? 'Maps' : 'UI';
+const noteName = k => ({ Monsters: () => mobName(k.slice(3)), Items: () => pickName(k), Chests: () => chestName(k.slice(5)), Maps: () => mapName(k), UI: () => k.startsWith('ui:') ? k.slice(3) : uiName(k) })[noteKind(k)]();
+const notesOf = () => ['Monsters', 'Items', 'Chests', 'Maps', 'UI'].flatMap(n => Object.keys(notes).filter(k => noteKind(k) === n));
 function notePrompt() {
   const all = notesOf();
   return `Chest Nut changes (${all.length}), leave everything else as it is:` + all.map((k, i) => (i && noteKind(all[i - 1]) === noteKind(k) ? '' : `\n${noteKind(k)}`) + `\n- ${noteName(k)}${k.startsWith('ui:') ? '' : ` (${k})`}: ${notes[k].trim().replace(/\s*\n\s*/g, '\n  ')}`).join('');
@@ -66,6 +66,8 @@ function notePrompt() {
 function noteExtra(k) {          // the second button in the box: what it says and does
   const l = k.slice(k.startsWith('mob_') ? 3 : 5);
   if (k.startsWith('mob_')) return [aloneMob([l]) ? 'Everybody back in the column' : 'Only this one in the column', () => soloMobs([l])];
+  if (k.startsWith('p_')) return [aloneProp(k) ? 'All back on the map' : 'Only this one on the map', () => soloProp(k)];
+  if (k.startsWith('t_floor')) return mapOf(k) === MAP.now ? undefined : ['Go to this map', () => goMap(mapOf(k).id)];
   if (k.startsWith('l_')) return ['Put one in my bag', () => bagPick(k)];
   if (k.startsWith('chest') && l !== GOLDEN) return [aloneChest(l) ? 'All back in the tower' : 'Only this one in the tower', () => soloChest(l)];
 }

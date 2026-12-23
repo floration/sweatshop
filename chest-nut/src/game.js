@@ -448,20 +448,18 @@ function resize() {
   if (!first) { stack.forEach((c, i) => { c.y = H - FOOT - (i + 1) * CH; }); if (den) { let y = H - den.foot; for (const m of dens) m.y = y -= tallOf(m); } }
   relabel(); bagDirty = true;
 }
-// What stands around on the ground: name, how often, solid (loot lands beside it and it keeps to the sides).
-// Every size of window gets its own scatter, but always the same one.
-const PROPS = [['p_crates', 3, 1], ['p_crate', 3, 1], ['p_smash', 2, 1], ['p_barrels', 2, 1], ['p_barrel', 2, 1], ['p_rocks', 3, 1], ['p_pillar', 1, 1], ['p_rock', 3, 1], ['p_dirt', 4, 0], ['p_dirt2', 4, 0], ['p_bones', 2, 0], ['p_stones', 5, 0]];
-let props = [];                                        // x, y = the middle of its foot; r = half its width
+// What stands around on the ground, from the map's list in art.js. Every size of window gets its own scatter, but always the same one.
+let props = [];                                        // x = its middle, r = half its width; fx, y = the middle of its foot, fr = half the foot's width
 function scatter() {
   let seed = 11; const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   props = [];
   const add = (solid, x, y) => {
-    const of = PROPS.filter(p => p[2] === solid && !props.some(o => o.name === p[0] && Math.hypot(o.x - x, o.y - y) < 330));      // no twins in sight of each other
+    const of = MAP.now.props.filter(p => p.solid === solid && !propOff.has(p.name) && !props.some(o => o.name === p.name && Math.hypot(o.x - x, o.y - y) < 330));      // no twins in sight of each other
     if (!of.length) return;
-    let k = rand() * of.reduce((n, p) => n + p[1], 0); const name = of.find(p => (k -= p[1]) < 0)[0], im = pic(name), r = im.width / 2;
+    let k = rand() * of.reduce((n, p) => n + p.often, 0); const { name, foot, mid } = of.find(p => (k -= p.often) < 0), im = pic(name), r = im.width / 2;
     x = clamp(x, FL + r * (FL ? 0.8 : 0.55), TX - r * 0.8);
     if (props.some(p => Math.hypot(p.x - x, (p.y - y) * 2) < (p.r + r) * 0.95)) return;
-    props.push({ name, im, x, y, r, solid });
+    props.push({ name, im, x, y, r, solid, fx: x + (mid * 2 - 1) * r, fr: r * foot });
   };
   for (let i = 0; i < 400; i++) {                      // the sides are cluttered, the middle is where loot lands
     const x = rand() * FW, y = 60 + rand() * (H - 90), mid = Math.hypot((x - FW / 2) / (FW * 0.42), (y - H * 0.62) / (H * 0.33));
@@ -469,15 +467,15 @@ function scatter() {
   }
   props.sort((a, b) => a.y - b.y);
 }
-const inProp = (x, y) => props.some(p => p.solid && Math.abs(x - p.x) < p.r + 10 && y < p.y + p.r / 2 + 12 && y > p.y + p.r / 2 - p.im.height - 12);
+const inProp = (x, y) => props.some(p => p.solid && Math.abs(x - p.x) < p.r + 10 && y < p.y + p.fr / 2 + 12 && y > p.y + p.fr / 2 - p.im.height - 12);
 function drawBack() {
   back = blank(W, H);
   const g = back.getContext('2d', { willReadFrequently: true });
-  tile(g, pic('t_floor'), 0, 0, W, H);
+  tile(g, pic(MAP.now.floor), 0, 0, W, H);
   scatter();
   const shade = new Float32Array(W * H).fill(1);       // each prop darkens the ground around its foot and to the right, away from the light
   for (const p of props) {
-    const x0 = Math.round(p.x - p.r), y0 = Math.round(p.y + p.r / 2 - p.im.height), sx = p.x + p.r * 0.22, rx = p.r * 1.25, ry = p.r * 0.68;
+    const x0 = Math.round(p.x - p.r), y0 = Math.round(p.y + p.fr / 2 - p.im.height), sx = p.fx + p.fr * 0.22, rx = p.fr * 1.25, ry = p.fr * 0.68;
     for (let y = Math.max(0, Math.ceil(p.y - ry)); y < Math.min(H, p.y + ry); y++) for (let x = Math.max(0, Math.ceil(sx - rx)); x < Math.min(W, sx + rx); x++) {
       const d = Math.hypot((x - sx) / rx, (y - p.y) / ry); if (d < 1) shade[y * W + x] *= 1 - (p.solid ? 0.75 : 0.4) * Math.min(1, (1 - d) * 1.7);
     }
@@ -507,8 +505,8 @@ function drawBack() {
     const d = s.getImageData(0, 0, W, H).data; for (let i = 0; i < shade.length; i++) if (d[i * 4 + 3]) shade[i] *= 0.4;
   }
   // torchlight: every palette color at every brightness is looked up once, steps are dithered
-  const STEPS = 24, at = new Map(RGB.map((_, i) => [bits32(i), i])), dim = [];
-  for (let s = 0; s <= STEPS; s++) { const k = s / STEPS * 1.1; dim.push(RGB.map(c => bits32(nearest(c[0] * k * 1.06, c[1] * k * 0.98, c[2] * k * 0.9)))); }
+  const [lr, lg, lb] = MAP.now.light, STEPS = 24, at = new Map(RGB.map((_, i) => [bits32(i), i])), dim = [];
+  for (let s = 0; s <= STEPS; s++) { const k = s / STEPS * 1.1; dim.push(RGB.map(c => bits32(nearest(c[0] * k * lr, c[1] * k * lg, c[2] * k * lb)))); }
   const im = g.getImageData(0, 0, W, H), px = new Uint32Array(im.data.buffer);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const d = Math.hypot((x - W / 2) / (W * 0.62), (y - H * 0.55) / (H * 0.62)), i = y * W + x;

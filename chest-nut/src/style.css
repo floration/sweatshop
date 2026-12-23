@@ -258,6 +258,14 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev .cells .note { flex: 0 0 100%; margin: 4px 0; }
 #dev .cells .noted { outline: 2px dashed #6798bd; outline-offset: -3px; }
 #dev .cells .open { background: #314780; }
+/* the Maps tab: the ground is a strip across, wide props take two places */
+#dev .racks.maps { grid-template-columns: repeat(auto-fill, minmax(calc(108px * var(--big)), 1fr)); grid-auto-flow: row dense; }
+#dev .racks.maps button { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+#dev .racks.maps img { height: auto; max-width: 100%; }
+#dev .racks.maps .wide { grid-column: span 2; }
+#dev .racks.maps .ground { grid-column: 1 / -1; }
+#dev .racks.maps .ground img { width: 100%; height: 130px; object-fit: cover; }
+#dev .racks.maps .note { grid-column: 1 / -1; }
 /* the UI tab */
 #dev .racks.ui { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); grid-auto-flow: row dense; }
 #dev .racks.ui button { display: flex; flex-direction: column; justify-content: center; align-items: center; white-space: normal; min-height: 34px; }

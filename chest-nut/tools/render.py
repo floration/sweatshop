@@ -893,6 +893,7 @@ def sheet(things, name, dither, scale, WID=1280):
     for k, (w, h, f) in things.items():
         if k in skip: continue
         px, py = at[k]; cut = pre[py:py + h, px:px + w]; q = quantize(rgb[py:py + h, px:px + w], dither); m = cut[..., 3] > .5
+        if k.startswith('p_') and (m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any()): print('CUT OFF', k, [int(e.sum()) for e in (m[0], m[-1], m[:, 0], m[:, -1])])      # top, bottom, left, right: give it a bigger cell
         if k.startswith(('chest', 'small', 'p_', 'mob', 'wee')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
         else: save(k, q, m)
         look[py:py + h, px:px + w] = np.where(m, q, look[py:py + h, px:px + w])
@@ -901,6 +902,7 @@ def sheet(things, name, dither, scale, WID=1280):
         ks = [k for k in things if k.startswith('mob')]; hh = max(things[k][1] for k in ks); t = np.full((-(-len(ks) // 5) * (hh + 4), 5 * 100), HEX.index('#2b2223'), np.uint8)
         for i, k in enumerate(ks): px, py = at[k]; h = things[k][1]; y, x = i // 5 * (hh + 4) + 2 + hh - h, i % 5 * 100 + 2; c = look[py:py + h, px:px + 96]; t[y:y + h, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + h, x:x + 96], c)
         save('big_' + name, t.repeat(3, 0).repeat(3, 1))
+    if name.startswith('map_'): save('big_' + name, look.repeat(2, 0).repeat(2, 1))
     if name in ('wear_lava', 'chests_some'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
     globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
@@ -1045,5 +1047,6 @@ if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvi
 if 'garg' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
+for _n in ('maps.py', 'scenery.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))      # the other maps
 if not WANT or 'tiles' in WANT: tiles()
 if not WANT or 'tiles' in WANT or 'floor' in WANT: floor()

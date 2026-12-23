@@ -79,4 +79,3 @@ denPage.addEventListener('contextmenu', e => {
   const d = e.target.closest('[data-kind]')?.dataset;
   if (d) soloMobs(d.kind ? looksOf(d.kind) : MOB_LOOKS);
 });
-drawNotes();      // all tabs but UI are there now
