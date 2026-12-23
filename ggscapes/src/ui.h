@@ -16,9 +16,29 @@ enum { SMALL, BODY, HEAD, TITLE };
 
 struct Input {
     float x, y, wheel;
-    bool down, pressed, released, dbl, rpressed, rdown;
-    std::vector<int> chars;
+    bool down, pressed, released, dbl, rpressed, rdown, ctrl, shift;
+    std::vector<int> chars, keys; // letters typed, and keys pressed
+    bool key(int k) const {
+        for (int q : keys)
+            if (q == k) return true;
+        return false;
+    }
 };
+static vec3 hsv(float h, float s, float v) {
+    auto f = [&](float n) {
+        float k = fmodf(n + h * 6, 6.0f);
+        return v - v * s * clampf(tmin(k, 4 - k), 0, 1);
+    };
+    return V(f(5), f(3), f(1));
+}
+static void toHsv(vec3 c, float& h, float& s, float& v) {
+    float hi = tmax(c.x, tmax(c.y, c.z)), lo = tmin(c.x, tmin(c.y, c.z)), d = hi - lo;
+    v = hi;
+    s = hi > 0 ? d / hi : 0;
+    if (d < 1e-5f) return; // a gray keeps the hue it had
+    h = (hi == c.x ? (c.y - c.z) / d : hi == c.y ? 2 + (c.z - c.x) / d : 4 + (c.x - c.y) / d) / 6;
+    if (h < 0) h += 1;
+}
 struct Ui {
     std::vector<UiV> v;
     Datum font;
@@ -27,6 +47,10 @@ struct Ui {
     float cx0, cy0, cx1, cy1;
     std::string active, editing, text, tip;
     bool captured; // the mouse is over a panel or held by a control
+    std::string picking; // the color that is open for choosing
+    float ph = 0, ps = 0, pv = 0;
+    std::string next, nextText;
+    bool seen = false; // the line being typed in was on show
 
     void begin(const Input& i) {
         in = i;
@@ -34,6 +58,13 @@ struct Ui {
         captured = false;
         noClip();
         if (!in.down && !in.released) active.clear();
+        if (!seen) editing.clear();
+        if (!next.empty()) {
+            editing = next;
+            text = nextText;
+            next.clear();
+        }
+        seen = false;
     }
     void noClip() {
         cx0 = cy0 = -1e9f;
@@ -66,7 +97,36 @@ struct Ui {
         rect(x, y + t, t, h - 2 * t, c);
         rect(x + w - t, y + t, t, h - 2 * t, c);
     }
-    void line(float x0, float y0, float x1, float y1, float w, Col c, float a = 1) { // soft edged, not clipped
+    void shade(float x, float y, float w, float h, Col a, Col b, Col c, Col d) { // corners: top left, top right, bottom right, bottom left
+        float X0 = tmax(x, cx0), Y0 = tmax(y, cy0), X1 = tmin(x + w, cx1), Y1 = tmin(y + h, cy1);
+        if (X1 <= X0 || Y1 <= Y0) return;
+        auto at = [&](float px, float py) {
+            float u = (px - x) / w, t = (py - y) / h;
+            auto m = [&](float p, float q, float r, float s) { return lerpf(lerpf(p, q, u), lerpf(s, r, u), t); };
+            UiV k = { px, py, 0, 0, 0, m(a.r, b.r, c.r, d.r), m(a.g, b.g, c.g, d.g), m(a.b, b.b, c.b, d.b), 1 };
+            return k;
+        };
+        UiV q[4] = { at(X0, Y0), at(X1, Y0), at(X1, Y1), at(X0, Y1) };
+        static const int ix[6] = { 0, 1, 2, 0, 2, 3 };
+        for (int i : ix) v.push_back(q[i]);
+    }
+    void line(float x0, float y0, float x1, float y1, float w, Col c, float a = 1) { // soft edged
+        float t0 = 0, t1 = 1, p[4] = { x0 - x1, x1 - x0, y0 - y1, y1 - y0 }, q0[4] = { x0 - cx0, cx1 - x0, y0 - cy0, cy1 - y0 };
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0) {
+                if (q0[i] < 0) return;
+                continue;
+            }
+            float t = q0[i] / p[i];
+            if (p[i] < 0) t0 = tmax(t0, t);
+            else t1 = tmin(t1, t);
+        }
+        if (t0 >= t1) return;
+        float ex = x1 - x0, ey = y1 - y0;
+        x1 = x0 + ex * t1;
+        y1 = y0 + ey * t1;
+        x0 += ex * t0;
+        y0 += ey * t0;
         float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
         if (l < .01f) return;
         float e = w * .5f + 1, nx = -dy / l * e, ny = dx / l * e;
@@ -167,7 +227,21 @@ struct Ui {
             active.clear();
         } else if (o && in.pressed && editing != id)
             active = id;
-        if (active == id && in.down) val = lo + (hi - lo) * clampf((in.x - x) / w, 0, 1);
+        // a very long range moves slowly near nothing and faster further out
+        bool deep = (hi - lo) / step > 2500;
+        float side = lo < 0 ? .5f : 0;
+        auto place = [&](float v1) {
+            if (!deep) return (v1 - lo) / (hi - lo);
+            if (lo < 0 && v1 < 0) return side - side * cbrtf(v1 / lo);
+            float from = tmax(lo, 0.0f);
+            return side + (1 - side) * cbrtf((v1 - from) / (hi - from));
+        };
+        if (active == id && in.down) {
+            float q = clampf((in.x - x) / w, 0, 1), from = tmax(lo, 0.0f);
+            if (!deep) val = lo + (hi - lo) * q;
+            else if (q < side) val = lo * powf((side - q) / side, 3);
+            else val = from + (hi - from) * powf((q - side) / (1 - side), 3);
+        }
         if (editing == id) {
             for (int c : in.chars) {
                 if (c == 8 && !text.empty()) text.pop_back();
@@ -181,9 +255,10 @@ struct Ui {
             }
             if (in.pressed && !o) editing.clear();
         }
-        val = clampf(lo + floorf((val - lo) / step + .5f) * step, lo, hi);
+        if (val != old && val != def) val = clampf(floorf(val / step + .5f) * step, lo, hi); // a value nobody touched stays exactly what it is
         bool live = active == id || editing == id;
-        float t = (val - lo) / (hi - lo), d = (def - lo) / (hi - lo);
+        seen = seen || editing == id;
+        float t = clampf(place(val), 0, 1), d = clampf(place(clampf(def, lo, hi)), 0, 1);
         write(x, y + 15 * k, label, BODY, INK);
         std::string sv = editing == id ? text + "_" : names ? names[(int)(val + .5f)] : num(val, step);
         write(x + w, y + 15 * k, sv, BODY, live ? MARK : SOFT, 2, w - font.width(label.c_str(), BODY) - 8 * k);
@@ -193,6 +268,106 @@ struct Ui {
         rect(x + w * t - 2 * k, ty - 3 * k, 4 * k, 8 * k, live || o ? MARK : INK);
         y += h;
         return val != old;
+    }
+    // A line to type in. True when it was changed: Enter, or a click somewhere else. Esc leaves it as it was.
+    bool field(const std::string& id, float x, float y, float w, float h, std::string& val, const char* empty, size_t most = 40) {
+        bool ed = editing == id, o = over(x, y, w, h), done = false;
+        if (ed) {
+            for (int c : in.chars) {
+                if (c == 8 && !text.empty()) text.pop_back();
+                if (c >= 32 && c < 127 && text.size() < most) text += (char)c;
+                if (c == 13) done = true;
+                if (c == 27) {
+                    editing.clear();
+                    return false;
+                }
+            }
+            if (in.pressed && !o) done = true;
+            if (done) {
+                done = val != text;
+                val = text;
+                editing.clear();
+            }
+        } else if (o && in.pressed) { // from the next frame on, so that whatever was being typed elsewhere is kept first
+            next = id;
+            nextText = val;
+        }
+        ed = editing == id;
+        seen = seen || ed;
+        rect(x, y, w, h, WHITE);
+        frame(x, y, w, h, k, ed ? MARK : o ? SOFT : RULE);
+        std::string t = ed ? text + "_" : val;
+        while (ed && t.size() > 2 && font.width(t.c_str(), BODY) > w - 14 * k) t.erase(0, 1);
+        write(x + 7 * k, mid(y, h, BODY), t.empty() ? empty : t, BODY, t.empty() ? SOFT : INK, 0, w - 12 * k);
+        return done;
+    }
+    static Col col(vec3 c) {
+        Col k = { clampf(c.x, 0, 1), clampf(c.y, 0, 1), clampf(c.z, 0, 1) };
+        return k;
+    }
+    // A color: click it and a field of shades, a strip of hues and its number open underneath
+    bool color(const std::string& id, float x, float& y, float w, const std::string& label, float* c, const float* def = 0) {
+        float h = 26 * k, sw = 58 * k;
+        vec3 was = V(c[0], c[1], c[2]);
+        bool o = over(x, y, w, h), open = picking == id;
+        if (o && in.rpressed && def) memcpy(c, def, 12);
+        if (hit(id, x, y, w, h)) {
+            picking = open ? "" : id;
+            open = !open;
+            if (open) {
+                ph = 0;
+                toHsv(was, ph, ps, pv);
+            }
+        }
+        write(x, mid(y, h, BODY), label, BODY, INK, 0, w - sw - 8 * k);
+        rect(x + w - sw, y + 4 * k, sw, h - 8 * k, col(V(c[0], c[1], c[2])));
+        frame(x + w - sw, y + 4 * k, sw, h - 8 * k, k, open || o ? MARK : SOFT);
+        y += h;
+        if (open) {
+            vec3 now = hsv(ph, ps, pv);
+            if (len(now - V(c[0], c[1], c[2])) > .004f) toHsv(V(c[0], c[1], c[2]), ph, ps, pv);
+            float sh = 96 * k;
+            const int N = 24;
+            for (int i = 0; i < N; i++) {
+                Col a = col(hsv(ph, i / (float)N, 1)), b = col(hsv(ph, (i + 1) / (float)N, 1)), z = { 0, 0, 0 };
+                shade(x + w * i / N, y, w / N + .5f, sh, a, b, z, z);
+                Col p = col(hsv(i / (float)N, 1, 1)), q = col(hsv((i + 1) / (float)N, 1, 1));
+                shade(x + w * i / N, y + sh + 6 * k, w / N + .5f, 14 * k, p, q, q, p);
+            }
+            if (in.pressed && over(x, y, w, sh)) active = id + "sv";
+            if (in.pressed && over(x, y + sh + 4 * k, w, 18 * k)) active = id + "h";
+            bool moved = false;
+            if (active == id + "sv" && in.down) {
+                ps = clampf((in.x - x) / w, 0, 1);
+                pv = 1 - clampf((in.y - y) / sh, 0, 1);
+                moved = true;
+            }
+            if (active == id + "h" && in.down) {
+                ph = clampf((in.x - x) / w, 0, .9999f);
+                moved = true;
+            }
+            if (moved) {
+                now = hsv(ph, ps, pv);
+                memcpy(c, &now, 12);
+            }
+            float mx = x + ps * w, my = y + (1 - pv) * sh;
+            frame(mx - 4 * k, my - 4 * k, 8 * k, 8 * k, k, pv > .5f ? INK : WHITE);
+            frame(x + ph * w - 2 * k, y + sh + 4 * k, 5 * k, 18 * k, k, INK);
+            char b[16];
+            snprintf(b, sizeof b, "%06x", (unsigned)((u32)(clampf(c[0], 0, 1) * 255 + .5f) << 16 | (u32)(clampf(c[1], 0, 1) * 255 + .5f) << 8 | (u32)(clampf(c[2], 0, 1) * 255 + .5f)));
+            std::string t = b;
+            if (field(id + "hex", x, y + sh + 27 * k, 90 * k, 22 * k, t, "", 7)) {
+                if (!t.empty() && t[0] == '#') t.erase(0, 1);
+                char* e;
+                u32 q = (u32)strtoul(t.c_str(), &e, 16);
+                if (t.size() == 6 && !*e) {
+                    Col n = hex(q);
+                    memcpy(c, &n, 12);
+                }
+            }
+            y += sh + 56 * k;
+        }
+        return len(V(c[0], c[1], c[2]) - was) > 0;
     }
     void heading(float x, float& y, float w, const std::string& t) {
         y += 12 * k;

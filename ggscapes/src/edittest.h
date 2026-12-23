@@ -1,0 +1,613 @@
+// edittest.h - self-tests for the node worlds and the editor. Included by main.cpp, after its own.
+#pragma once
+
+template <class F> static void inParallel(int n, F f1) {
+    std::atomic<int> next(0);
+    std::vector<std::thread> th;
+    for (int t = 0; t < 8; t++)
+        th.emplace_back([&] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            for (int i; (i = next++) < n;) f1(i);
+        });
+    for (auto& t : th) t.join();
+}
+struct Fit { // how well a graph closes in a loop and meets its neighbors
+    float loop = 0, step = 0, lo = 0, hi = 0, wet = 0;
+    int colors = 0, parts = 0, bad = 0, twins = 0;
+    double ms = 0;
+};
+static Fit fitOf(const Graph& g, u32 seed) {
+    Fit r;
+    TileData a, b, c;
+    double t0 = now_();
+    growGraph(g, seed, false, 0, 0, a);
+    r.ms = (now_() - t0) * 1000;
+    r.lo = a.lo;
+    r.hi = a.hi;
+    r.parts = (int)a.parts.size();
+    int wet = 0;
+    for (float h : a.h) wet += h < a.water, r.bad += !(fabsf(h) < 1e6f);
+    r.wet = wet * 100.0f / a.h.size();
+    for (const Part& p : a.parts) r.bad += !(fabsf(p.p.y) < 1e6f) || !(p.bound < 1e4f) || !(fabsf(p.yaw) < 100);
+    for (int i = 0; i < GW; i++) r.loop = tmax(r.loop, tmax(fabsf(a.h[i * GW] - a.h[i * GW + GN]), fabsf(a.h[i] - a.h[GN * GW + i])));
+    growGraph(g, seed, true, 5, -3, a);
+    growGraph(g, seed, true, 6, -3, b);
+    growGraph(g, seed, true, 5, -2, c);
+    for (int i = 0; i < GW; i++) {
+        const GroundV &p = a.gpu[i * GW + GN], &q = b.gpu[i * GW], &s = a.gpu[GN * GW + i], &t = c.gpu[i];
+        r.step = tmax(r.step, tmax(fabsf(p.h - q.h), fabsf(s.h - t.h)));
+        r.colors += (p.color != q.color) + (s.color != t.color);
+    }
+    r.twins = a.hash() == b.hash();
+    return r;
+}
+static void nodeChecks() {
+    std::vector<Graph> gs(N_COUNT);
+    std::vector<Fit> fs(N_COUNT);
+    for (int t = 0; t < N_COUNT; t++) { // each kind of node behind a noise in meters
+        worlds::Mk m;
+        int a = m.node(N_NOISE, "", { { 1, 120 }, { 5, 0 }, { 6, 40 } }), b = m.node(N_CELLS, "", { { 1, 50 } });
+        bool out = NODES[t].fam == F_OUT, zero = t == N_WARP || t == N_BLEND || t == N_MATH || t == N_SPREAD || t == N_CURVE || t == N_CHANGE;
+        int q = t == N_WORLD ? a : NODES[t].nIn > 1 ? m.node(t, "", {}, out ? b : a, b, b) : NODES[t].nIn ? m.node(t, "", {}, out ? b : zero ? b : a) : m.node(t, "", {});
+        if (t == N_LEVELS || t == N_BAND) m.g.n[q].v[0] = 12, m.g.n[q].v[1] = 22;
+        m.world(out ? a : q, 0x808080);
+        gs[t] = m.g;
+    }
+    inParallel(N_COUNT, [&](int t) { fs[t] = fitOf(gs[t], 3); });
+    int bad = 0;
+    for (int t = 0; t < N_COUNT; t++) {
+        const Fit& f = fs[t];
+        bool ramp = t == N_RAMP;
+        bool ok = !f.bad && f.step < .01f && f.loop < .001f && (f.hi - f.lo > .01f || t == N_VALUE);
+        if (!ok) bad++;
+        LOG("  %s %-16s %.0f ms, %.2f to %.2f, loop %.5f, step %.5f, %d colors differ%s", ok ? "ok  " : "BAD ", NODES[t].name, f.ms, f.lo, f.hi, f.loop, f.step, f.colors, ramp ? "" : "");
+    }
+    CHECK(!bad, "all %d nodes close in a loop and meet their neighbors, %d do not", (int)N_COUNT, bad);
+    Graph g;
+    for (int i = 0; i < 4; i++) g.n.push_back(newNode(N_MATH));
+    bool ok = g.plug(0, 1, 0) && g.plug(1, 2, 0) && !g.plug(2, 0, 1) && !g.plug(1, 1, 0) && g.plug(0, 3, 1);
+    g.erase(1);
+    CHECK(ok && g.n.size() == 3 && g.n[1].in[0] == 0 && g.n[2].in[1] == 0, "no wire can run in a circle, and taking a node out joins its ends");
+}
+static void worldChecks() {
+    struct One {
+        int g, p;
+        Fit f;
+    };
+    std::vector<One> all;
+    for (int g = 2; g < NGEN; g++)
+        for (int p = 0; p < GENS[g].nPresets; p++) {
+            One o = { g, p, Fit() };
+            worlds::graphOf(g, p);
+            all.push_back(o);
+        }
+    double t0 = now_();
+    inParallel((int)all.size(), [&](int i) { all[i].f = fitOf(*worlds::graphOf(all[i].g, all[i].p), 0); });
+    float loop = 0, step = 0;
+    int bad = 0, colors = 0, twins = 0;
+    for (const One& o : all) {
+        LOG("  %-14s %-18s ground %7.1f to %6.1f  %3.0f%% under water  %5d things  %5.0f ms  loop %.4f step %.4f colors %d%s", GENS[o.g].name, GENS[o.g].presets[o.p], o.f.lo, o.f.hi, o.f.wet, o.f.parts, o.f.ms, o.f.loop, o.f.step, o.f.colors, o.f.twins ? "  TWINS" : "");
+        loop = tmax(loop, o.f.loop);
+        step = tmax(step, o.f.step);
+        bad += o.f.bad;
+        colors += o.f.colors;
+        twins += o.f.twins && o.p + o.g * 100 != 200;
+    }
+    CHECK(!bad && loop < .01f && step < .02f, "%d worlds: loops close within %.4f m, neighbors meet within %.4f m, %d broken numbers (%.0f s)", (int)all.size(), loop, step, bad, now_() - t0);
+    LOG("  %d corners differ in color over a border, %d worlds have twin tiles", colors, twins);
+}
+static u32 paintOf(const TileData& d) {
+    u32 k = 7;
+    for (const GroundV& v : d.gpu) k = k * 31 + v.color;
+    return k;
+}
+static void editChecks() {
+    // hills pushed up right on a border, from both sides
+    auto e = std::make_shared<Edits>();
+    for (int x = 0; x < 2; x++) {
+        auto t = std::make_shared<TileEdit>();
+        t->dh.assign(GN * GN, 0);
+        t->paint.assign(GN * GN, 0);
+        for (int j = 60; j < 120; j++)
+            for (int i = 0; i < 30; i++) {
+                t->dh[j * GN + (x ? i : GN - 30 + i)] = 3 + i * .1f;
+                t->paint[j * GN + (x ? i : GN - 30 + i)] = 0xC02040F0;
+            }
+        e->t[std::make_pair(x, 0)] = t;
+    }
+    GraphP g = worlds::graphOf(2, 1);
+    TileData a, b;
+    growGraph(*g, 0, true, 0, 0, a);
+    growGraph(*g, 0, true, 1, 0, b);
+    size_t parts = a.parts.size();
+    applyEdits(*e, true, 0, 0, a);
+    applyEdits(*e, true, 1, 0, b);
+    float gap = 0;
+    int cd = 0, nd = 0;
+    for (int i = 0; i < GW; i++) {
+        const GroundV &p = a.gpu[i * GW + GN], &q = b.gpu[i * GW];
+        gap = tmax(gap, fabsf(p.h - q.h));
+        cd += p.color != q.color;
+        nd += p.normal != q.normal;
+    }
+    CHECK(gap < .001f && !cd && nd < 6 && a.parts.size() == parts, "a hill made by hand over a border has no crack: %.5f m, %d colors, %d normals differ", gap, cd, nd);
+    // everything at once into a file and back
+    Scene s = firstScene(), q;
+    setLand(s, 2, 2, 0);
+    s.edits = e;
+    auto gr = std::make_shared<Graph>(*s.graph);
+    auto mineA = std::make_shared<Asset>(assetFromObject(0, 7, hangtown::object(0).def));
+    mineA->name = "my own house";
+    mineA->pieces[0].roll = 12;
+    gr->own.push_back(mineA);
+    Node sc = newNode(N_SCATTER, 5, 6);
+    sc.what = "asset:my own house";
+    sc.label = "my houses";
+    sc.v[1] = 90;
+    gr->n.push_back(sc);
+    s.graph = gr;
+    auto te = std::make_shared<TileEdit>(*e->at(0, 0));
+    Placed pl = { mineA, 200, .5f, 210, 1.1f, 1.7f, V(.5f, .6f, .7f) };
+    te->put.push_back(pl);
+    TileData raw;
+    growScene(s, 0, 0, raw);
+    Gone gn = { raw.parts[10].ax, raw.parts[10].az };
+    te->gone.push_back(gn);
+    e->t[std::make_pair(0, 0)] = te;
+    s.sky = skyDefault(12);
+    s.sky.own = 1;
+    s.sky.c[3] = V(.1f, .2f, .3f);
+    std::string path = g_dir + "test_results\\world.scape", nm;
+    TileData bake, r1, r2;
+    bool ok = saveScape(path, "a world", s, 0) && loadScape(path, nm, q, bake);
+    CHECK(ok && q.graph && q.edits, "a world with nodes, edits and an object of your own can be saved and read");
+    if (ok && q.graph && q.edits) {
+        auto w1 = std::make_shared<TileData>(), w2 = std::make_shared<TileData>();
+        growScene(s, 0, 0, *w1);
+        growScene(q, 0, 0, *w2);
+        u32 h1 = w1->hash(), h2 = w2->hash();
+        w1 = withEdits(s, w1, 0, 0);
+        w2 = withEdits(q, w2, 0, 0);
+        CHECK(h1 == h2 && w1->hash() == w2->hash() && w1->hash() != h1 && paintOf(*w1) == paintOf(*w2) && w1->parts.size() != raw.parts.size(), "and grows to the very same place: %d things", (int)w1->parts.size());
+        CHECK(q.sky.own && q.sky.c[3].y == .2f && q.graph->own.size() == 1 && q.graph->n.back().label == "my houses", "with its sky colors, names and objects");
+    }
+    s.lay.mode = LAY_PIECE;
+    ok = saveScape(path, "a piece", s, &raw) && loadScape(path, nm, q, bake);
+    int off = 0;
+    Cut cut = cutOf(s.lay);
+    for (int z = 0; z < GW; z++)
+        for (int x = 0; x < GW; x++) off += cut.has(x * GCELL, z * GCELL, 0) && memcmp(&raw.gpu[z * GW + x], &bake.gpu[z * GW + x], sizeof(GroundV));
+    CHECK(ok && q.baked && !off && bake.water == raw.water && q.edits, "as a set piece too, stone for stone, with its water: %d off", off);
+    auto bakeP = std::make_shared<TileData>(bake);
+    CHECK(withEdits(q, bakeP, 0, 0)->hash() != bake.hash(), "and what was done by hand still lies on top");
+    // objects taken apart look the same
+    int wrong = 0;
+    for (int o = 0; o < hangtown::O_COUNT; o++)
+        for (int h = 0; h < 2; h++) {
+            TileData x, y;
+            hangtown::makeObject(o, 7, hangtown::object(o).def, false, x);
+            Asset as = assetFromObject(o, 7, hangtown::object(o).def);
+            std::string t = assetText(as), ln;
+            Asset back;
+            for (char c : t) {
+                if (c != '\n') {
+                    ln += c;
+                    continue;
+                }
+                size_t k = ln.find('=');
+                if (ln.compare(0, 6, "asset=")) assetLine(back, ln.substr(0, k), ln.substr(k + 1));
+                ln.clear();
+            }
+            makeAsset(back, h != 0, y);
+            vec3 l0, h0, l1, h1;
+            objectBox(x, l0, h0);
+            objectBox(y, l1, h1);
+            if (h) l1 = V(l1.x, 64 - h1.y, 512 - h1.z), h1 = V(h1.x, 64 - l1.y, h1.z); // only the sides are compared for the hanging one
+            bool same = h ? fabsf(l1.x - l0.x) < .02f : len(l1 - l0) < .02f && len(h1 - h0) < .02f;
+            if (x.parts.size() != y.parts.size() || !same) wrong++, LOG("  taken apart, not the same: %s %d", hangtown::object(o).name, h);
+        }
+    CHECK(!wrong, "%d objects taken apart into pieces look the same", hangtown::O_COUNT);
+}
+
+// ---- the editor, by hand but without a window
+static Input g_ti;
+static void turn(bool draw = true) { // one frame, the way the window does it
+    A.keys(g_ti);
+    A.ui.begin(g_ti);
+    A.draw();
+    A.useTool(g_ti, !A.ui.captured, 1 / 60.0f);
+    A.target();
+    A.build(A.vpW / (float)A.vpH, A.r.view.h);
+    A.commit();
+    (void)draw;
+    g_ti.pressed = g_ti.released = g_ti.rpressed = g_ti.dbl = false;
+    g_ti.wheel = 0;
+    g_ti.keys.clear();
+    g_ti.chars.clear();
+}
+static void rest(float x, float y) {
+    g_ti.x = x;
+    g_ti.y = y;
+    for (int i = 0; i < 3000; i++) {
+        turn();
+        if (A.settled() && i > 8) break;
+        Sleep(5);
+    }
+}
+static void press(float x, float y) {
+    g_ti.x = x;
+    g_ti.y = y;
+    g_ti.down = g_ti.pressed = true;
+    turn();
+}
+static void dragTo(float x, float y, int n) {
+    float x0 = g_ti.x, y0 = g_ti.y;
+    for (int i = 1; i <= n; i++) {
+        g_ti.x = lerpf(x0, x, i / (float)n);
+        g_ti.y = lerpf(y0, y, i / (float)n);
+        turn();
+    }
+}
+static void letGo() {
+    g_ti.down = false;
+    g_ti.released = true;
+    turn();
+    turn();
+}
+static void click(float x, float y) {
+    press(x, y);
+    letGo();
+}
+static void hitKey(int k, bool ctrl = false) {
+    g_ti.keys.push_back(k);
+    g_ti.ctrl = ctrl;
+    turn();
+    g_ti.ctrl = false;
+}
+static void picture(const char* name) { // with whatever is open and under the mouse
+    A.r.sizeWindow(A.W, A.H);
+    rest(g_ti.x, g_ti.y);
+    const u8* p = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
+    std::vector<u8> rgb((size_t)A.W * A.H * 3);
+    for (size_t i = 0; i < (size_t)A.W * A.H; i++)
+        for (int c = 0; c < 3; c++) rgb[i * 3 + c] = p[i * 4 + c];
+    savePng(g_dir + "test_results\\" + name + ".png", A.W, A.H, 3, 8, rgb.data(), A.W * 3);
+    LOG("shot %s", name);
+}
+static void editorTest() {
+    memset((void*)&g_ti, 0, offsetof(Input, chars));
+    A.panels = true;
+    A.nodes = false;
+    A.size(1600, 900, 1);
+    A.hist.clear();
+    Scene s = firstScene();
+    setLand(s, 2, 1, 0);
+    s.sky = skyDefault(10);
+    A.show(s);
+    A.reframe = true;
+    rest(-50, -50);
+    float mx = A.vpX + A.vpW * .5f, my = A.vpY + A.vpH * .6f;
+    auto hash = [] { return A.at(0, 0)->d->hash() ^ paintOf(*A.at(0, 0)->d); };
+    u32 h0 = hash();
+    size_t steps = A.hist.size();
+    A.tool = T_RAISE;
+    A.brushR = 40;
+    A.brushPow = .8f;
+    vec3 hit;
+    bool on = A.pickGround(mx, my, hit);
+    float y0 = 0, y1 = 0;
+    A.groundAt(hit.x, hit.z, y0);
+    press(mx, my);
+    for (int i = 0; i < 40; i++) turn();
+    letGo();
+    rest(mx, my);
+    A.groundAt(hit.x, hit.z, y1);
+    CHECK(on && y1 > y0 + 5 && A.hist.size() == steps + 1, "the brush raises the ground from %.1f to %.1f m, as one step", y0, y1);
+    A.tool = T_PAINT;
+    press(mx + 60, my);
+    dragTo(mx + 200, my + 30, 30);
+    letGo();
+    picture("edit_brush");
+    u32 h1 = hash();
+    hitKey('Z', true);
+    hitKey('Z', true);
+    rest(mx, my);
+    u32 h2 = hash();
+    hitKey('Y', true);
+    hitKey('Y', true);
+    rest(mx, my);
+    CHECK(h2 == h0 && hash() == h1 && h1 != h0, "undo brings back exactly what was there, redo what came after");
+    // put a house down, move it, take it away
+    A.tool = T_PLACE;
+    A.item = "object:house";
+    A.placeSpin = false;
+    A.placeSize = 2;
+    click(mx - 220, my + 40);
+    rest(mx - 220, my + 40);
+    int put = A.s.edits->at(0, 0) ? (int)A.s.edits->at(0, 0)->put.size() : 0;
+    A.tool = T_PICK;
+    vec3 g;
+    A.pickGround(mx - 220, my + 40, g);
+    float px, py;
+    A.onScreen(g + V(0, 6, 0), px, py);
+    click(px, py);
+    bool chose = A.chosen() != 0;
+    Placed was = chose ? *A.chosen() : Placed();
+    press(px, py);
+    dragTo(px + 150, py + 40, 12);
+    letGo();
+    rest(px + 150, py + 40);
+    bool moved = A.chosen() && fabsf(A.chosen()->x - was.x) + fabsf(A.chosen()->z - was.z) > 5;
+    CHECK(put == 1 && chose && moved, "a house is put down (%d), picked (%d) and moved (%d)", put, chose, moved);
+    picture("edit_pick");
+    hitKey(VK_DELETE);
+    rest(mx, my);
+    CHECK(A.s.edits->at(0, 0)->put.empty(), "and taken away");
+    // a natural tree
+    bool tree = false;
+    const TileData& d = *A.at(0, 0)->d;
+    size_t n0 = d.parts.size();
+    float wx = 0, wz = 0;
+    for (const Part& p : d.parts) {
+        vec3 c = p.p + V(0, p.bound * .5f, 0);
+        float sx, sy;
+        if (p.bound < 3 || len(c - A.cam.p) > 160 || !A.onScreen(c, sx, sy) || sx < A.vpX + 200 || sx > A.vpX + A.vpW - 60 || sy < A.vpY + 60 || sy > A.vpY + A.vpH - 60) continue;
+        click(sx, sy);
+        if (A.sel.on && A.sel.put < 0) {
+            tree = true;
+            wx = A.sel.x;
+            wz = A.sel.z;
+            press(sx, sy);
+            dragTo(sx + 90, sy + 30, 8);
+            letGo();
+            break;
+        }
+    }
+    rest(mx, my);
+    const TileEdit* te = A.s.edits->at(0, 0);
+    CHECK(tree && te && te->gone.size() == 1 && te->put.size() == 1 && A.at(0, 0)->d->parts.size() == n0 && fabsf(te->put[0].x - wx) + fabsf(te->put[0].z - wz) > 2, "a tree that grew there can be dragged somewhere else");
+    A.tool = T_CLEAR;
+    A.brushR = 50;
+    press(mx, my);
+    dragTo(mx + 100, my, 20);
+    letGo();
+    rest(mx, my);
+    size_t n1 = A.at(0, 0)->d->parts.size();
+    A.tool = T_RESTORE;
+    A.brushPow = 1;
+    press(mx, my);
+    dragTo(mx + 100, my, 60);
+    letGo();
+    rest(mx, my);
+    CHECK(n1 < n0 && A.at(0, 0)->d->parts.size() > n1, "Clear takes things away (%d of %d), Restore brings them back (%d)", (int)(n0 - n1), (int)n0, (int)A.at(0, 0)->d->parts.size());
+    // endless: a hill over a corner where four tiles meet
+    s.lay.mode = LAY_ENDLESS;
+    A.show(s);
+    A.dropAll();
+    rest(-50, -50);
+    A.reframe = false;
+    A.cam = camAt(V(512, 20, 512), .55f, -.6f, 160);
+    A.tool = T_RAISE;
+    A.brushR = 60;
+    rest(-50, -50);
+    mx = A.vpX + A.vpW * .5f;
+    my = A.vpY + A.vpH * .5f;
+    press(mx, my);
+    for (int i = 0; i < 40; i++) turn();
+    letGo();
+    rest(mx, my);
+    float gap = 0;
+    int tiles = A.s.edits ? (int)A.s.edits->t.size() : 0;
+    for (auto& l : A.live) {
+        Live *e1 = A.at(l->tx + 1, l->tz), *s1 = A.at(l->tx, l->tz + 1);
+        for (int i = 0; i < GW; i++) {
+            if (e1) gap = tmax(gap, fabsf(l->d->gpu[i * GW + GN].h - e1->d->gpu[i * GW].h));
+            if (s1) gap = tmax(gap, fabsf(l->d->gpu[GN * GW + i].h - s1->d->gpu[i].h));
+        }
+    }
+    CHECK(tiles == 4 && gap < .001f, "a hill over the corner of %d endless tiles has no crack (%.5f m)", tiles, gap);
+    picture("edit_endless");
+    // the same tools on hangtown, from below and from above
+    for (int side = 0; side < 2; side++) {
+        A.dropAll();
+        s = firstScene();
+        setLand(s, side, 1, 0);
+        A.show(s);
+        A.reframe = true;
+        A.tool = T_LOOK;
+        rest(-50, -50);
+        mx = A.vpX + A.vpW * .5f;
+        my = A.vpY + A.vpH * .5f;
+        u32 before = hash();
+        size_t parts = A.at(0, 0)->d->parts.size();
+        A.tool = T_PICK;
+        int tries = 0;
+        bool got = false;
+        float ax = 0, az = 0;
+        for (int i = 0; i < 40 && !got; i++, tries++) { // some building, wherever there is one
+            float x = mx + (i % 8 - 4) * 60.0f, y = my + (i / 8 - 2) * 50.0f;
+            click(x, y);
+            got = A.sel.on && A.sel.put < 0 && A.pickGround(x, y, g) && A.pickGround(x + 70, y + 20, g);
+            if (!got) continue;
+            ax = A.sel.x;
+            az = A.sel.z;
+            press(x, y);
+            dragTo(x + 70, y + 20, 10);
+            letGo();
+        }
+        rest(-50, -50);
+        te = A.s.edits ? A.s.edits->at(0, 0) : 0;
+        bool went = got && te && te->put.size() == 1 && fabsf(te->put[0].x - ax) + fabsf(te->put[0].z - az) > 2;
+        size_t after = A.at(0, 0)->d->parts.size();
+        CHECK(went && after == parts, "hangtown %s: what stood there can be dragged (%d tries), %d parts before, %d after", side ? "standing" : "hanging", tries, (int)parts, (int)after);
+        A.tool = T_RAISE;
+        A.brushR = 50;
+        A.brushPow = .6f;
+        on = A.pickGround(mx, my, hit);
+        A.groundAt(hit.x, hit.z, y0);
+        press(mx, my);
+        for (int i = 0; i < 40; i++) turn();
+        letGo();
+        rest(mx, my);
+        A.groundAt(hit.x, hit.z, y1);
+        CHECK(on && (side ? y1 - y0 : y0 - y1) > 3, "and its ground pushed out of the rock, from %.1f to %.1f m", y0, y1);
+        picture(side ? "edit_standing" : "edit_hanging");
+        for (int i = 0; i < 4 && A.s.edits && !A.s.edits->t.empty(); i++) hitKey('Z', true);
+        rest(-50, -50);
+        CHECK(hash() == before, "and all of it undone");
+    }
+    // the board
+    A.tool = T_LOOK;
+    s = firstScene();
+    setLand(s, 2, 2, 0);
+    s.sky = skyDefault(0);
+    A.show(s);
+    A.dropAll();
+    A.nodes = A.fitNext = true;
+    g_ti.x = g_ti.y = -50;
+    picture("nodes_rain");
+    GraphP g0 = A.s.graph;
+    auto NX = [](float x) { return A.vpX + A.vpW * .5f + (x - A.boardX) * A.boardZ * A.k; };
+    auto NY = [](float y) { return A.vpY + A.vpH + 30 * A.k + (A.boardH - 30 * A.k) * .5f + (y - A.boardY) * A.boardZ * A.k; };
+    int er = g0->find(N_EROSION);
+    click(NX(g0->n[er].x + 60), NY(g0->n[er].y + 8));
+    CHECK(A.node == er, "a click chooses a node (%d, wanted %d)", A.node, er);
+    picture("nodes_chosen");
+    int from = g0->n[er].in[0];
+    press(NX(g0->n[er].x), NY(g0->n[er].y + 33)); // pull its wire off and drop it back on
+    bool loose = A.s.graph->n[er].in[0] < 0;
+    dragTo(NX(g0->n[er].x + 50), NY(g0->n[er].y + 60), 6);
+    letGo();
+    CHECK(loose && A.s.graph->n[er].in[0] == from, "a wire can be pulled off and plugged in again");
+    size_t nn = A.s.graph->n.size();
+    g_ti.x = NX(g0->n[er].x + 60);
+    hitKey('D', true);
+    hitKey(VK_DELETE);
+    bool same = A.s.graph->n.size() == nn;
+    hitKey('Z', true);
+    CHECK(same && A.s.graph->n.size() == nn + 1, "a node can be copied, deleted, and brought back");
+    // the menu that adds one
+    g_ti.rpressed = true;
+    g_ti.x = A.vpX + 20.0f;
+    g_ti.y = A.vpY + A.vpH + A.boardH - 12;
+    turn();
+    bool open = A.pop.on;
+    picture("nodes_menu");
+    float bx = A.pop.x, by = A.pop.y;
+    (void)bx;
+    (void)by;
+    hitKey(VK_ESCAPE);
+    CHECK(open && !A.pop.on, "the menu opens and closes");
+    A.mutate();
+    picture("nodes_surprise");
+    A.node = A.s.graph->find(N_SCATTER);
+    A.look = LOOK_SMOOTH;
+    picture("nodes_scatter");
+    A.nodes = false;
+    A.node = -1;
+    A.scrollR = 0;
+    picture("world_panel");
+    // an object from nothing
+    A.newAsset();
+    A.editAsset([](Asset& a) {
+        a.name = "lantern post";
+        Piece q = newPiece(plants::meshOf("shape_cylinder") >= 0 ? plants::meshOf("shape_cylinder") : a.pieces[0].mesh);
+        q.p = V(0, 2.5f, 0);
+        q.s = V(.3f, 4, .3f);
+        q.tint = V(.2f, .22f, .25f);
+        a.pieces.push_back(q);
+        q = newPiece(a.pieces[0].mesh);
+        q.p = V(1, 4.6f, 0);
+        q.s = V(.5f, .6f, .5f);
+        q.mat = MAT_FLAT;
+        q.tint = V(1, .8f, .4f);
+        q.copies = 4;
+        q.turn = 90;
+        a.pieces.push_back(q);
+        a.lamps.push_back(V(0, 4.6f, 0));
+    });
+    A.piece = 1;
+    A.reframe = true;
+    rest(-50, -50);
+    Xf m = A.pieceFrame();
+    A.onScreen(m.t + m.x * A.gizmoSize(), px, py);
+    float ox, oy;
+    A.onScreen(m.t, ox, oy);
+    float x0 = A.s.asset->pieces[1].p.x;
+    press(px, py);
+    dragTo(px + (px - ox) * .5f, py + (py - oy) * .5f, 8);
+    float x1 = A.s.asset->pieces[1].p.x;
+    picture("asset_editor");
+    letGo();
+    CHECK(x1 > x0 + .1f && A.piece == 1, "a piece can be dragged along its arrow: %.2f to %.2f m", x0, x1);
+    hitKey('Z', true);
+    CHECK(A.s.asset->pieces[1].p.x == x0, "and undo puts it back");
+    A.saveAsset();
+    bool there = false;
+    for (const AssetP& a : A.mine) there = there || a->name == "lantern post";
+    CHECK(there && exists(g_dir + "assets\\lantern post.asset"), "an object of your own is saved and in the catalog");
+    A.tab = TAB_OBJECTS;
+    A.scroll[TAB_OBJECTS] = 0;
+    allThumbs(TAB_OBJECTS);
+    A.piece = -1;
+    picture("asset_catalog");
+    A.item = "asset:lantern post";
+    A.backToLand();
+    A.tool = T_PLACE;
+    A.placeSize = 3;
+    mx = A.vpX + A.vpW * .5f;
+    my = A.vpY + A.vpH * .6f;
+    rest(mx, my);
+    click(mx - 100, my + 60);
+    click(mx - 200, my + 90);
+    picture("asset_placed");
+    CHECK(A.s.edits && A.s.edits->at(0, 0) && A.s.edits->at(0, 0)->put.size() == 2, "and can be put down");
+    DeleteFileW(wide(g_dir + "assets\\lantern post.asset").c_str());
+    A.scan();
+    A.tool = T_LOOK;
+    A.hover = false;
+    A.tab = TAB_LANDS;
+}
+// All worlds, small, sixteen to a picture
+static void worldSheets() {
+    const int w = 480, h = 270;
+    std::vector<u8> sheet;
+    int n = 0, no = 0;
+    auto flush = [&] {
+        if (!n) return;
+        savePng(g_dir + "test_results\\worlds_" + std::to_string(no++) + ".png", w * 4, h * 4, 3, 8, sheet.data(), w * 4 * 3);
+        n = 0;
+    };
+    A.nodes = false;
+    A.panels = false;
+    A.noteT = 0;
+    A.tool = T_LOOK;
+    A.hover = false;
+    A.look = LOOK_SMOOTH;
+    A.size(w, h, 1);
+    A.r.sizeWindow(w, h);
+    for (int g = 2; g < NGEN; g++)
+        for (int p = 0; p < GENS[g].nPresets; p++) {
+            if (!n) sheet.assign((size_t)w * h * 16 * 3, 0);
+            Scene s = firstScene();
+            setLand(s, g, p, 0);
+            s.sky = skyDefault(worlds::skyOf(g, p));
+            A.show(s);
+            A.dropAll();
+            memset((void*)&A.ui.in, 0, offsetof(Input, chars));
+            A.ui.in.x = A.ui.in.y = -100;
+            A.ui.begin(A.ui.in);
+            A.draw();
+            A.ui.write(8, 18, std::string(GENS[g].name) + ", " + GENS[g].presets[p], BODY, WHITE);
+            A.target();
+            settle();
+            const u8* b = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, false);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    for (int c = 0; c < 3; c++) sheet[(((size_t)(n / 4 * h + y)) * w * 4 + n % 4 * w + x) * 3 + c] = b[(y * w + x) * 4 + c];
+            if (++n == 16) flush();
+        }
+    flush();
+    LOG("%d sheets of worlds", no);
+    A.size(1600, 900, 1);
+}

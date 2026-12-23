@@ -120,7 +120,7 @@ static void collect(const Land& l, bool hang, bool ground, TileData& o) {
                 o.wood[k] = l.wood[src];
                 o.lo = tmin(o.lo, o.h[k]);
                 o.hi = tmax(o.hi, o.h[k]);
-                GroundV g = { o.h[k], o.road[k], packUn(o.town[k], o.wood[k]), packSn(n.x, n.z) };
+                GroundV g = { o.h[k], o.road[k], packUn(o.town[k], o.wood[k]), packSn(n.x, n.z), 0 };
                 o.gpu[k] = g;
             }
     }
@@ -410,19 +410,20 @@ static const SkyPal SKIES[9] = {
 };
 } // namespace hangtown
 
-static const GenDef GENS[] = {
+static const GenDef HANGTOWN[2] = {
     { "hangtown-hanging", "hangtown, hanging", "hangtown", "The city as the game has it: hung from the ground, over the clouds.", true,
-      hangtown::KNOBS, hangtown::K_N, hangtown::DISTRICTS, 10, hangtown::preset, hangtown::makeHanging },
+      hangtown::KNOBS, hangtown::K_N, hangtown::DISTRICTS, 10, hangtown::preset, hangtown::makeHanging, false },
     { "hangtown-standing", "hangtown, standing", "hangtown", "The same city turned the right way up. Same seed, same streets.", false,
-      hangtown::KNOBS, hangtown::K_N, hangtown::DISTRICTS, 10, hangtown::preset, hangtown::makeStanding },
+      hangtown::KNOBS, hangtown::K_N, hangtown::DISTRICTS, 10, hangtown::preset, hangtown::makeStanding, false },
 };
-static const int NGEN = sizeof GENS / sizeof GENS[0];
+static std::vector<GenDef> GENS(HANGTOWN, HANGTOWN + 2); // worlds.h adds one for every other project when the program starts
+static int NGEN = 2;
 static Recipe recipeOf(int gen, int which, u32 seed) {
     Recipe q;
     memset((void*)&q, 0, sizeof q);
     q.gen = gen;
     q.preset = which;
     q.seed = seed;
-    GENS[gen].preset(which, q.v);
+    if (GENS[gen].preset) GENS[gen].preset(which, q.v);
     return q;
 }

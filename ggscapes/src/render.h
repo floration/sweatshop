@@ -64,6 +64,7 @@ struct ViewDesc {
 struct TileDraw {
     float off[4]; // x, 0, z, slot
     float cut[4];
+    float water[4]; // level, red and green in one number, blue, and 0 the ground itself / 1 water / 2 lava
 };
 struct FrameDesc {
     float time;
@@ -147,8 +148,8 @@ static float fromHalf(u16 h) {
 }
 
 struct Renderer {
-    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 4096;
-    static const u32 MAX_INST = 150000, MAX_EXTRA = 60000;
+    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 8192;
+    static const u32 MAX_INST = 240000, MAX_EXTRA = 60000;
     static const VkDeviceSize DYN = 8 << 20;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     struct Buf {
@@ -563,7 +564,7 @@ struct Renderer {
         view.ds = newSet(dslTex);
         thumb.ds = newSet(dslTex);
         dsUi = newSet(dslTex);
-        plScene = newLayout(dslScene, 32);
+        plScene = newLayout(dslScene, sizeof(TileDraw));
         plPost = newLayout(dslTex, 32);
         plUi = newLayout(dslTex, 16);
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
@@ -868,7 +869,7 @@ struct Renderer {
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGround);
         vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);
         for (const TileDraw& d : f.tiles) {
-            vkCmdPushConstants(c, plScene, PC, 0, 32, &d);
+            vkCmdPushConstants(c, plScene, PC, 0, sizeof d, &d);
             vkCmdDrawIndexed(c, nIndex, 1, 0, 0, 0);
             drawnTris += nIndex / 3;
         }
@@ -971,6 +972,21 @@ struct Renderer {
             vkCmdCopyImageToBuffer(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &r);
         });
         return readback.p;
+    }
+    void putAtlas(int x, int y, int w, int h, int across, int n, const u8* rgba) { // n pictures of w x h, one after the other
+        Buf s = makeBuf((VkDeviceSize)w * h * 4 * n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        memcpy(s.p, rgba, (size_t)w * h * 4 * n);
+        std::vector<VkBufferImageCopy> r;
+        for (int i = 0; i < n; i++) {
+            r.push_back(region((VkDeviceSize)w * h * 4 * i, 0, w, h));
+            r.back().imageOffset = { x + i % across * w, y + i / across * h, 0 };
+        }
+        now([&](VkCommandBuffer c) {
+            bar(c, atlas.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            vkCmdCopyBufferToImage(c, s.b, atlas.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (u32)r.size(), r.data());
+            bar(c, atlas.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+        freeBuf(s);
     }
     void drawThumb(const FrameDesc& f, int x, int y, int w, int h) {
         sizeTarget(thumb, w * 2, h * 2);

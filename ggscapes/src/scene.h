@@ -3,14 +3,15 @@
 #pragma once
 #include "render.h"
 #include "export.h"
-#include "gen_hangtown.h"
+#include "edits.h"
+#include "worlds.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <thread>
 
 static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift" };
-static const int SKY_DRIFT = 9, SKY_COUNT = 10, SKY_PIC = 100;
+static const char* const SKY_COLOR[10] = { "far horizon", "horizon at the sun", "overhead", "below", "the sun", "clouds, dark side", "clouds, bright side", "sunlight", "light off the ground", "light from above" };
 enum { WHERE_AUTO, WHERE_BELOW, WHERE_ABOVE, WHERE_BOTH, WHERE_NONE };
 static float skyLo(int i) {
     static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0 };
@@ -32,8 +33,16 @@ static std::vector<Picture> g_pics;
 
 static SkyR skyDefault(int id) {
     SkyR s;
+    memset((void*)&s, 0, sizeof s);
     s.id = id;
-    float v[SK_N] = { 25.1f, 5.2f, id < 9 ? hangtown::SKIES[id].night : 0, 0, 1, 179, 1, WHERE_AUTO, 560, 0 };
+    float v[SK_N] = { 25.1f, 5.2f, id != SKY_DRIFT && id < SKY_COUNT ? skyPal(id).night : 0, 0, 1, 179, 1, WHERE_AUTO, 560, 0 };
+    if (id >= SKY_FIRST_OWN && id < SKY_PIC) { // these come from places with a higher sun and fewer clouds
+        v[SK_EL] = 34;
+        v[SK_CLOUD] = .45f;
+        v[SK_LEVEL] = 300;
+        v[SK_HAZE] = 700;
+        if (!strcmp(skyPal(id).name, "deep space")) v[SK_CLOUD] = 0;
+    }
     if (id >= SKY_PIC) {
         v[SK_AZ] = 0;
         v[SK_EL] = 0;
@@ -44,35 +53,59 @@ static SkyR skyDefault(int id) {
 }
 
 struct Scene {
-    int kind; // 0 landscape, 1 object
-    Recipe land;
+    int kind = 0; // 0 landscape, 1 object
+    Recipe land = {};
     Layout lay;
-    SkyR sky;
-    int obj;
-    u32 objSeed;
-    float objV[6];
-    bool objHang, baked;
+    SkyR sky = {};
+    int obj = 0;
+    u32 objSeed = 7;
+    float objV[6] = {};
+    bool objHang = false, baked = false;
+    GraphP graph;  // the nodes a land is grown from, unless it is hangtown
+    EditsP edits;  // what was done to it by hand
+    AssetP asset;  // an object of your own, instead of number obj
     bool hang() const { return kind ? objHang : GENS[land.gen].hang; }
 };
+static bool sameLay(const Layout& a, const Layout& b) {
+    return a.mode == b.mode && a.shape == b.shape && a.wraps == b.wraps && a.inside == b.inside && a.round == b.round && a.cx == b.cx && a.cz == b.cz && a.size == b.size && a.thick == b.thick;
+}
+static bool sameGrowth(const Scene& a, const Scene& b) { // would the same land or object come out, before anything done by hand?
+    return a.kind == b.kind && !memcmp(&a.land, &b.land, sizeof a.land) && a.obj == b.obj && a.objSeed == b.objSeed && !memcmp(a.objV, b.objV, sizeof a.objV) && a.objHang == b.objHang && a.baked == b.baked && a.graph == b.graph && a.asset == b.asset &&
+           (a.lay.mode == LAY_ENDLESS) == (b.lay.mode == LAY_ENDLESS);
+}
+static bool sameScene(const Scene& a, const Scene& b) { return sameGrowth(a, b) && a.edits == b.edits && sameLay(a.lay, b.lay) && !memcmp(&a.sky, &b.sky, sizeof a.sky); }
+static void setLand(Scene& s, int gen, int preset, u32 seed) {
+    s.land = recipeOf(gen, preset, GENS[gen].graph ? 0 : seed); // seed 0 is the very place from the game
+    s.graph = GENS[gen].graph ? worlds::graphOf(gen, preset) : GraphP();
+    s.edits.reset();
+}
 static void setObject(Scene& s, int id) {
     s.obj = id;
     for (int i = 0; i < 6; i++) s.objV[i] = hangtown::object(id).def[i];
 }
 static Scene firstScene() {
     Scene s;
-    memset((void*)&s, 0, sizeof s);
     s.land = recipeOf(0, 4, 4242);
-    s.lay = Layout();
     s.sky = skyDefault(0);
-    s.objSeed = 7;
     setObject(s, 0);
     return s;
 }
-static void growScene(const Scene& s, int tx, int tz, TileData& o) {
-    if (s.kind)
+static void growScene(const Scene& s, int tx, int tz, TileData& o) { // without the edits: those are laid over it when it arrives
+    if (s.kind && s.asset)
+        makeAsset(*s.asset, s.objHang, o);
+    else if (s.kind)
         hangtown::makeObject(s.obj, s.objSeed, s.objV, s.objHang, o);
-    else
+    else if (GENS[s.land.gen].graph) {
+        static const Graph none;
+        growGraph(s.graph ? *s.graph : none, s.land.seed, s.lay.mode == LAY_ENDLESS, tx, tz, o);
+    } else
         GENS[s.land.gen].make(s.land, s.lay.mode == LAY_ENDLESS, tx, tz, o);
+}
+static std::shared_ptr<TileData> withEdits(const Scene& s, const std::shared_ptr<TileData>& raw, int tx, int tz) {
+    if (s.kind || !s.edits || s.edits->t.empty()) return raw;
+    auto d = std::make_shared<TileData>(*raw);
+    applyEdits(*s.edits, s.lay.mode == LAY_ENDLESS, tx, tz, *d);
+    return d;
 }
 
 // ---- files. A few lines of text; a set piece also carries its exact geometry, so later changes to a generator cannot move a stone.
@@ -99,7 +132,16 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
     put("object.seed", s.objSeed);
     put("object.hangs", s.objHang);
     for (int i = 0; i < 6; i++) put("object." + std::to_string(i), s.objV[i]);
+    if (s.sky.own)
+        for (int i = 0; i < 10; i++) {
+            char c[120];
+            snprintf(c, sizeof c, "skycolor=%d %.6g %.6g %.6g\n", i, s.sky.c[i].x, s.sky.c[i].y, s.sky.c[i].z);
+            o += c;
+        }
+    if (s.asset) o += "mine=1\n" + assetText(*s.asset);
+    if (s.graph) o += "nodes=1\n" + graphText(*s.graph);
     std::vector<u8> b(o.begin(), o.end());
+    if (s.edits) saveEdits(*s.edits, b);
     if (bake && !bake->h.empty()) {
         Cut c = cutOf(s.lay);
         int x0 = tmax(0, (int)((c.x - c.half) / GCELL) - 2), z0 = tmax(0, (int)((c.z - c.half) / GCELL) - 2), x1 = tmin(GN, (int)((c.x + c.half) / GCELL) + 3),
@@ -113,7 +155,8 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
         for (vec3 q : bake->beacons)
             if (c.has(q.x, q.z, 0)) beacons.push_back(q);
         char h[256];
-        int n = snprintf(h, sizeof h, "exact=%d %d %d %d %zu %zu %zu %d %.9g %d\nmeshes=", x0, z0, x1, z1, ps.size(), lamps.size(), beacons.size(), (int)bake->hang, bake->base, bake->nBuild);
+        int n = snprintf(h, sizeof h, "water=%.9g %.6g %.6g %.6g %d\nexact2=%d %d %d %d %zu %zu %zu %d %.9g %d\nmeshes=", bake->water, bake->waterCol.x, bake->waterCol.y, bake->waterCol.z, (int)bake->glow, x0, z0, x1, z1, ps.size(), lamps.size(),
+                         beacons.size(), (int)bake->hang, bake->base, bake->nBuild);
         b.insert(b.end(), h, h + n);
         for (const MeshDef& m : lib().m) {
             b.insert(b.end(), m.name.begin(), m.name.end());
@@ -147,6 +190,10 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     int e[4] = {}, hang = 0, nb = 0;
     size_t np = 0, nl = 0, nc = 0;
     float base = 0;
+    bool old = false; // from before the ground had a color of its own
+    EditReader er;
+    Graph graph;
+    std::shared_ptr<Asset> mine, reading;
     while (at < d.size() && meshes.empty()) {
         std::string ln;
         while (at < d.size() && d[at] != '\n') ln += (char)d[at++];
@@ -157,13 +204,33 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         if (q == std::string::npos) continue;
         std::string k = ln.substr(0, q), v = ln.substr(q + 1);
         float f = strtof(v.c_str(), 0);
-        if (k == "name") name = v;
+        if (k == "mine") mine = reading = std::make_shared<Asset>();
+        else if (k == "own") {
+            reading = std::make_shared<Asset>();
+            graph.own.push_back(reading);
+        } else if (k == "asset" && reading) reading->name = v;
+        else if (reading && (k == "piece" || k == "light")) {
+            if (!assetLine(*reading, k, v)) return false;
+        } else if (graphLine(graph, k, v)) continue;
+        else if (int r = er.line(k, v, d, at)) {
+            if (r < 0) return false;
+            if (k == "model") reading = er.models.back();
+        } else if (k == "skycolor") {
+            int i;
+            vec3 c;
+            if (sscanf(v.c_str(), "%d %f %f %f", &i, &c.x, &c.y, &c.z) == 4 && i >= 0 && i < 10) s.sky.c[i] = c, s.sky.own = 1;
+        } else if (k == "water") {
+            int g;
+            if (sscanf(v.c_str(), "%f %f %f %f %d", &bake.water, &bake.waterCol.x, &bake.waterCol.y, &bake.waterCol.z, &g) != 5) return false;
+            bake.glow = g != 0;
+        } else if (k == "name") name = v;
         else if (k == "kind") s.kind = f > .5f;
         else if (k == "generator") {
             known = false;
             for (int i = 0; i < NGEN; i++)
                 if (v == GENS[i].id) {
                     s.land = recipeOf(i, 0, 1);
+                    s.graph.reset();
                     known = true;
                 }
         } else if (k == "preset") s.land.preset = tmax(0, tmin((int)f, GENS[s.land.gen].nPresets - 1));
@@ -178,7 +245,8 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         } else if (k == "object.seed") s.objSeed = (u32)strtoul(v.c_str(), 0, 10);
         else if (k == "object.hangs") s.objHang = f > .5f;
         else if (k.size() == 8 && !k.compare(0, 7, "object.") && k[7] >= '0' && k[7] < '6') s.objV[k[7] - '0'] = f;
-        else if (k == "exact") {
+        else if (k == "exact" || k == "exact2") {
+            old = k == "exact";
             if (sscanf(v.c_str(), "%d %d %d %d %zu %zu %zu %d %f %d", &e[0], &e[1], &e[2], &e[3], &np, &nl, &nc, &hang, &base, &nb) != 10) return false;
         } else if (k == "meshes") {
             std::string w;
@@ -210,9 +278,16 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         }
     }
     if (!known) return false;
+    if (GENS[s.land.gen].graph) {
+        checkGraph(graph);
+        s.graph = graph.n.empty() ? worlds::graphOf(s.land.gen, s.land.preset) : std::make_shared<Graph>(graph);
+    }
+    s.edits = er.done();
+    s.asset = mine;
     if (meshes.empty()) return true;
+    const size_t GB = old ? OLD_GROUND : sizeof(GroundV), PB = old ? OLD_PART : sizeof(Part);
     if (e[0] < 0 || e[1] < 0 || e[2] > GN || e[3] > GN || e[2] < e[0] || e[3] < e[1] || np > 1000000 || nl > 1000000 || nc > 1000000) return false;
-    size_t cells = (size_t)(e[2] - e[0] + 1) * (e[3] - e[1] + 1), need = cells * (sizeof(GroundV) + 8) + np * sizeof(Part) + (nl + nc) * 12;
+    size_t cells = (size_t)(e[2] - e[0] + 1) * (e[3] - e[1] + 1), need = cells * (GB + 8) + np * PB + (nl + nc) * 12;
     if (at + need > d.size()) return false;
     bake.hang = hang != 0;
     bake.base = base;
@@ -221,7 +296,7 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     bake.road.assign(GW * GW, 14);
     bake.town.assign(GW * GW, 0);
     bake.wood.assign(GW * GW, 0);
-    GroundV none = { base, 14, 0, packSn(0, 0) };
+    GroundV none = { base, 14, 0, packSn(0, 0), 0 };
     bake.gpu.assign(GW * GW, none);
     bake.lo = 1e9f;
     bake.hi = -1e9f;
@@ -233,7 +308,7 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         for (int x = e[0]; x <= e[2]; x++) {
             int i = z * GW + x;
             float tw[2];
-            raw(&bake.gpu[i], sizeof(GroundV));
+            raw(&bake.gpu[i], GB);
             raw(tw, 8);
             bake.h[i] = bake.gpu[i].h;
             bake.road[i] = bake.gpu[i].road;
@@ -243,7 +318,10 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             bake.hi = tmax(bake.hi, bake.h[i]);
         }
     std::vector<Part> ps(np);
-    raw((void*)ps.data(), np * sizeof(Part));
+    for (Part& p : ps) {
+        p.roll = 0;
+        raw((void*)&p, PB);
+    }
     bake.lamps.resize(nl);
     raw((void*)bake.lamps.data(), nl * 12);
     bake.beacons.resize(nc);
@@ -263,10 +341,12 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
 
 // ---- background work
 struct Job {
-    int kind; // 0 a tile of what is on show, 1 a thumbnail
+    int kind; // 0 a tile of what is on show, 1 a thumbnail, 2 the little pictures on the nodes
     int version, tx, tz, slot;
     Scene s;
     std::shared_ptr<TileData> out;
+    std::vector<u8> px;
+    std::vector<vec3> range;
 };
 struct Workers {
     std::mutex m;
@@ -288,8 +368,12 @@ struct Workers {
                     if (j.kind == 0 && j.version != latest) continue;
                     busy++;
                     k.unlock();
-                    j.out = std::make_shared<TileData>();
-                    growScene(j.s, j.tx, j.tz, *j.out);
+                    if (j.kind == 2) sketchGraph(*j.s.graph, j.s.land.seed, j.s.lay.mode == LAY_ENDLESS, j.tx, j.tz, j.px, j.range);
+                    else {
+                        j.out = std::make_shared<TileData>();
+                        growScene(j.s, j.tx, j.tz, *j.out);
+                        if (j.kind == 1) j.out = withEdits(j.s, j.out, j.tx, j.tz);
+                    }
                     k.lock();
                     busy--;
                     done.push_back(std::move(j));
@@ -303,7 +387,9 @@ struct Workers {
             size_t at = 0;
             while (at < todo.size() && todo[at].kind == 0) at++;
             todo.insert(todo.begin() + at, j);
-        } else
+        } else if (j.kind == 2)
+            todo.push_front(j);
+        else
             todo.push_back(j);
         cv.notify_one();
     }
@@ -340,7 +426,8 @@ struct Workers {
 struct Live { // a grown tile, ready to draw
     int tx, tz, version, slot;
     unsigned long long used;
-    std::shared_ptr<TileData> d;
+    std::shared_ptr<TileData> d, raw; // with what was done by hand, and as it was grown
+    bool stale = false; // something was done to it by hand since
     std::vector<Inst> in;
     std::vector<vec3> mid; // middle of each part, for culling
 };
@@ -418,7 +505,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
             t = smooth(.5f, 1, q - floorf(q));
             f.night = tmax(f.night, lerpf(hangtown::SKIES[a].night, hangtown::SKIES[b].night, t));
         }
-        for (int i = 0; i < 10; i++) f.pal[i] = mix(hangtown::SKIES[a].c[i], hangtown::SKIES[b].c[i], t);
+        for (int i = 0; i < 10; i++) f.pal[i] = s.own ? s.c[i] : mix(skyPal(a).c[i], skyPal(b).c[i], t);
     }
     float w = s.v[SK_WARM];
     for (vec3& c : f.pal) c = V(c.x * (1 + .16f * w), c.y, c.z * (1 - .20f * w));
@@ -442,9 +529,14 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
     bool bent = f.surf.shape >= 0;
     float px = 2 * v.ty / lines;
     if (!d.h.empty()) {
-        vec3 c = V(ox + TILE / 2, (d.lo + d.hi) * .5f, oz + TILE / 2);
-        if (bent || inView(v, c - v.cam, TILE * .72f + (d.hi - d.lo))) {
-            TileDraw t = { { ox, 0, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f } };
+        float hi = tmax(d.hi, d.water);
+        vec3 c = V(ox + TILE / 2, (d.lo + hi) * .5f, oz + TILE / 2);
+        if (!bent && !inView(v, c - v.cam, TILE * .72f + (hi - d.lo) + 60)) return;
+        TileDraw t = { { ox, 0, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f }, { 0, 0, 0, 0 } };
+        f.tiles.push_back(t);
+        if (d.water > d.lo) {
+            float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : 1.0f };
+            memcpy(t.water, w, sizeof w);
             f.tiles.push_back(t);
         }
     }
@@ -521,23 +613,51 @@ static Cam camFor(const Scene& s, const TileData* d) {
         if (inner) return l.shape == SURF_CYL ? camAt(V(0, -rho * .2f, 0), .18f, -.03f, rho * 1.9f) : camAt(V(0, -rho * .3f, 0), .4f, -.12f, rho * .5f);
         return camAt(V(0, 0, 0), .6f, l.shape == SURF_TORUS ? -.62f : -.34f, rho * (l.shape == SURF_TORUS ? 4.6f : l.shape == SURF_CYL ? 6.2f : 3.6f) + 90);
     }
+    if (GENS[s.land.gen].graph) { // the ground can be at any height
+        float y = 6, relief = 30;
+        if (d && !d->h.empty()) {
+            y = 0;
+            float x0 = l.mode == LAY_PIECE ? l.cx : 256, z0 = l.mode == LAY_PIECE ? l.cz : 256, r = l.mode == LAY_PIECE ? l.size * .4f : 110;
+            for (int j = -2; j <= 2; j++)
+                for (int i = -2; i <= 2; i++) y += tmax(d->ground(x0 + i * r * .5f, z0 + j * r * .5f), d->water) / 25;
+            relief = d->hi - tmax(d->lo, d->water);
+        }
+        if (l.mode == LAY_PIECE) return camAt(V(l.cx, y, l.cz), .62f, -.46f, l.size * 1.35f + 50 + relief * .3f);
+        Cam c = camAt(V(256, y + 4, 256), .55f, -.36f, 210 + clampf(relief, 0, 300) * .55f);
+        for (int k = 0; k < 11 && d && !d->h.empty(); k++) { // steeper, until no hill stands in between
+            bool clear = true;
+            for (float t = 0; t < .85f; t += .05f) {
+                vec3 p = c.p + dirFrom(c.yaw, c.pitch) * (c.dist * t);
+                clear = clear && p.y > d->ground(p.x - TILE * floorf(p.x / TILE), p.z - TILE * floorf(p.z / TILE)) + 8;
+            }
+            if (clear) break;
+            c = camAt(V(256, y + 4, 256), c.yaw, c.pitch - .08f, c.dist);
+        }
+        return c;
+    }
     if (l.mode == LAY_PIECE) return camAt(V(l.cx, base + (hang ? -12 : 8), l.cz), .62f, hang ? .42f : -.46f, l.size * 1.35f + 50);
     return hang ? camAt(V(256, base - 26, 256), .55f, .20f, 175) : camAt(V(256, 14, 256), .55f, -.30f, 230);
 }
 // Everything that is the same for the window, a thumbnail and a test picture.
-static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, float fov, float time) {
+static float groundLevel(const Scene& s, const TileData* d) { // the height that lies right on a surface when a land is wrapped around it
+    if (s.hang()) return hangtown::CEIL;
+    return !s.kind && GENS[s.land.gen].graph && d && !d->h.empty() ? tmax(d->water, d->lo + (d->hi - d->lo) * .35f) : 0;
+}
+static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, float fov, float time, const TileData* d = 0) {
     f.clear();
     f.walkX = c.tx * TILE;
     f.walkZ = c.tz * TILE;
     f.time = time;
     f.view = viewOf(c.p, c.yaw, c.pitch, fov, aspect);
     bool hang = s.hang(), bent = !s.kind && s.lay.mode == LAY_SURFACE, piece = !s.kind && s.lay.mode == LAY_PIECE;
-    applySky(f, s.sky, hang, bent);
+    SkyR sky = s.sky;
+    if (s.kind) sky.v[SK_AZ] += 150; // an object is looked at with the sun behind you
+    applySky(f, sky, hang, bent);
     if (bent || piece || s.kind) f.haze = 1e6f;
     f.side = hang ? 1.0f : -1.0f;
-    f.base = hang ? hangtown::CEIL : 0;
+    f.base = groundLevel(s, d);
     f.ledge = 1;
-    if (!s.kind) f.surf = Surface::of(s.lay, f.base);
+    if (!s.kind) f.surf = Surface::of(s.lay, f.base, hang);
 }
 static void addPlinth(FrameDesc& f) {
     Inst n = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, { 1, 1, 1, 1 }, { MAT_MODEL, 0, .9f, 5 } };

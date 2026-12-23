@@ -1,14 +1,15 @@
 GGSCAPES
-A generator and catalog of landscapes, skies and world objects for making games.
+A generator, editor and catalog of landscapes, skies and world objects for making games.
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     hangtown, hanging   the upside-down city as the game grows it, ten districts
+  Lands     start here          nine worlds made of nodes, from a blank sheet to fields of fire
+            hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
-  Skies     nine from hangtown, one that drifts through eight of them, and any .hdr of yours
-  Objects   46 from hangtown: houses, towers, islands, trees, cars, lamps, cranes, shop fronts...
+            the other projects  47 grounds by the games' own formulas, each one a node world to change
+  Skies     hangtown's, more in the spirit of the other projects, and any .hdr of yours
+  Objects   shapes, plants, stones and things, 46 from hangtown, and the ones you make
   Saved     what you kept
-  The other projects' landscapes come next.
 
 WAYS TO LAY A LAND OUT
   Loop       one 512 m tile that meets itself on every side
@@ -18,41 +19,71 @@ WAYS TO LAY A LAND OUT
   Set piece  a square or round piece cut out of a tile; pick the spot on the little map.
              A saved piece is stored stone for stone, so it never changes.
 
-CONTROLS
-  left drag          orbit
+LOOKING AROUND
+  left drag          orbit (with the Look tool)
   right drag + WASD  look and fly (Q/E down and up, Shift faster)
   middle drag        pan
   wheel              closer / further
-  F                  frame it          R    new seed
-  H                  hide the panels   F12  picture into exports\
-  Ctrl+S             save
+  F  frame it    R  new seed    H  hide the panels    N  nodes    F12  picture into exports\
   sliders            double click to type a number, right click for the default
   drop a .hdr on the window to add it as a set sky
 
-EXPORTS (into exports\ next to the exe)
+CHANGING A LAND BY HAND (the strip on the left of the view, keys 1 to 9 and 0)
+  Look  Pick  Place  Raise  Lower  Smooth  Flatten  Paint  Clear  Restore
+  Pick      choose a thing, grown or placed; drag it, turn it, resize it, delete it
+  Place     puts down whatever object is chosen
+  Clear     takes the things away under the brush
+  Restore   gives back what grew there
+  [ ]       brush size       Del  delete      Esc  let go
+  Ctrl+Z    undo             Ctrl+Y or Ctrl+Shift+Z  redo           Ctrl+S  save
+  Works on every land, hangtown too, and hand-made changes are saved with it.
+
+NODES (N, for "start here" and the other projects' lands)
+  Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
+  click the board, to add a node there. Every node shows a small picture of what it gives.
+  Blue    makes something: noise, cells, waves, stamps, path, ramp, number, game ground
+  Green   changes it: warp, levels, curve, terraces, smooth, rain, crumble, steepness, between,
+          hollows, where water runs, spread, change
+  Brown   joins two: combine, blend
+  Purple  the result: world (height and water), paint (ground color), scatter (any object)
+  "Game ground" is the ground of one of the other projects, so they can be mixed with each other.
+  Surprise me changes a few things at random; undo brings it back.
+  Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate. Wheel zooms the board.
+  Whatever you plug together still loops and still joins its neighbors.
+
+MAKING AN OBJECT
+  Objects, New object. Add pieces (shapes or any model in the catalog), move, turn and stretch them
+  with the handles or by number, color them, repeat them in a ring or a row, mirror them, add lights.
+  Hold Ctrl while dragging for even steps; Ctrl+D duplicates a piece. Save puts it into the catalog, for placing or scattering.
+  Any object there can be taken apart and changed as well.
+
+FILES (next to the exe)
+  saved\     lands with their nodes and changes     assets\    your objects
+  hdri\      set skies                              exports\   everything below
   Export model   .glb with vertex colors; the layout you see (tile, surface or piece)
   Height maps    16-bit heights plus masks
   Export sky     .hdr panorama plus six cube sides
   Keep as a set sky   the sky becomes a fixed .hdr in hdri\
-  Saves are in saved\.
-
-NOT THERE YET
-  Placing objects into a landscape by hand.
 
 BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds ggscapes.exe and copies it to
   ggscapes_prebuilt.exe. Shaders are embedded; with the Vulkan SDK's glslc around they are recompiled.
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
-  Self-test: put words in obj\autotest (check lands street layouts objects skies ui files, all)
-  and run build.bat. Log and pictures go to obj\test_results\.
+  Self-test: put words in obj\autotest (check lands street layouts objects skies ui files graphs
+  editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
-ADDING A GENERATOR
+SOURCE
+  src\graph.h          the nodes: what each one does, and how a tile grows out of them
+  src\grounds.h        the other projects' ground formulas
+  src\worlds.h         the ready-made node worlds and their skies
+  src\plants.h         plants, stones and shapes
+  src\editor.h         tools, node board, object editor
+  src\edits.h          changes made by hand; src\assets.h your own objects
   src\scape.h          what a land is made of: TileData, parts, meshes, layouts
-  src\gen_hangtown.h   how hangtown does it: meshes into the library, knobs, presets, objects, skies
-  src\hangtown\        hangtown's own generator and models, taken over with small changes
-  A new project gets its own gen_<name>.h and a line in GENS[].
+  src\gen_hangtown.h   how hangtown does it; src\hangtown\ is its own generator and models
+  A new noise landscape is a formula in grounds.h and a line in worlds.h.
 
 FONT
   Datum, drawn for this program (src\font_datum.h).

@@ -1,0 +1,430 @@
+// worlds.h - ready-made node worlds. Every other project's landscape is one: its own height formula in a "Game ground" node, with its
+// colors, water and growth as ordinary nodes around it, so any of them can be taken apart and changed. And a few to start from.
+#pragma once
+#include "graph.h"
+
+enum { SKY_FIRST_OWN = 10, SKY_COUNT = 24, SKY_DRIFT = 9, SKY_PIC = 100 };
+namespace worlds {
+static vec3 rgb(u32 c) { return V((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
+
+// ---- skies
+struct SkyMade {
+    const char *name, *project;
+    u32 top, hor, sun;
+    float night;
+};
+static const SkyMade SKIES[SKY_COUNT - SKY_FIRST_OWN] = {
+    { "meadow", "coastr", 0x3f7fd8, 0xc4e2f4, 0xfff2d0, 0 },     { "desert", "coastr", 0x4a86c5, 0xf3d6ae, 0xffe2b0, 0 },
+    { "tundra", "coastr", 0x5d78c4, 0xf6c2a8, 0xffd8c0, 0 },     { "neon", "coastr", 0x04030c, 0x3a1258, 0xff7ae0, .95f },
+    { "volcano", "coastr", 0x2a0f0c, 0xc0532a, 0xffa060, .3f },  { "autumn", "coastr", 0x5f8fc9, 0xf2d9b5, 0xffe6b8, 0 },
+    { "farmland", "divers", 0x386bd9, 0xb8d1f0, 0xfff4da, 0 },   { "mesa sunset", "divers", 0x4766b8, 0xfab87a, 0xffd9a0, 0 },
+    { "over the isles", "divers", 0x2e7ae6, 0xc2e0f5, 0xfff8e4, 0 }, { "thin air", "divers", 0x6b8ab8, 0xd1dbeb, 0xffffff, 0 },
+    { "neon dusk", "divers", 0x120f38, 0xeb615c, 0xffb080, .7f }, { "flat white", "ggscapes", 0xc6ced2, 0xe8ecec, 0xffffff, 0 },
+    { "deep space", "ggscapes", 0x020308, 0x0a0d18, 0xffffff, 1 }, { "blood", "johnjohn", 0x3a0a10, 0xa84438, 0xffb090, .1f },
+};
+static SkyPal makePal(const SkyMade& m) { // ten colors out of three
+    vec3 t = rgb(m.top), h = rgb(m.hor), s = rgb(m.sun);
+    float l = clampf(h.x * .3f + h.y * .59f + h.z * .11f, 0, 1), bright = lerpf(.45f, .80f, smooth(.1f, .7f, l)), dim = lerpf(1, .72f, smooth(.4f, .9f, l)), dark = 1 - smooth(0, .3f, l);
+    if (!strcmp(m.name, "deep space")) bright = 1.1f, dark = .25f; // no air, but the sun is as strong as ever
+    if (!strcmp(m.name, "flat white")) bright = .42f;
+    SkyPal p = { m.name, m.project, { h, mix(h, s, .45f), t, mix(h, t, .3f) * .85f, s, mix(t, h, .55f) * .8f, mix(h, V(1, 1, 1), .35f * l + .1f), s * bright, mix(h, V(.6f, .52f, .46f), .4f) * ((.35f + .5f * l) * dim), mix(t, h, .35f) * ((.25f + .45f * l) * dim) + V(.03f, .04f, .05f) + V(.13f, .10f, .18f) * dark }, m.night };
+    return p;
+}
+} // namespace worlds
+static const SkyPal& skyPal(int i) { // 0-8 hangtown's, 9 drifts through those, 10 and up from everywhere else
+    static std::vector<SkyPal> own;
+    static bool built = [] {
+        for (const worlds::SkyMade& m : worlds::SKIES) own.push_back(worlds::makePal(m));
+        return true;
+    }();
+    (void)built;
+    if (i >= SKY_FIRST_OWN && i < SKY_COUNT) return own[i - SKY_FIRST_OWN];
+    return hangtown::SKIES[tmax(0, tmin(i, 8))];
+}
+
+namespace worlds {
+// ---- putting graphs together
+struct Mk {
+    Graph g;
+    int node(int type, const char* label, std::initializer_list<std::pair<int, float>> set, int a = -1, int b = -1, int c = -1) {
+        Node n = newNode(type);
+        n.label = label;
+        for (auto& s : set) n.v[s.first] = s.second;
+        n.in[0] = a;
+        n.in[1] = b;
+        n.in[2] = c;
+        g.n.push_back(n);
+        return (int)g.n.size() - 1;
+    }
+    void color(int n, int at, u32 c) {
+        vec3 k = rgb(c);
+        g.n[n].v[at] = k.x;
+        g.n[n].v[at + 1] = k.y;
+        g.n[n].v[at + 2] = k.z;
+    }
+    int world(int h, u32 bare, float water = NO_WATER, u32 waterCol = 0, bool glows = false) {
+        int n = node(N_WORLD, "", {}, h);
+        color(n, 2, bare);
+        if (water > NO_WATER) {
+            g.n[n].v[5] = 1;
+            g.n[n].v[6] = water;
+            color(n, 7, waterCol);
+            g.n[n].v[10] = glows;
+        }
+        return n;
+    }
+    int paint(const char* label, int mask, u32 a, u32 b, float layer, float patchy = .3f, int t = -1) {
+        int n = node(N_PAINT, label, { { 7, patchy }, { 8, layer } }, mask, t);
+        color(n, 0, a);
+        color(n, 3, b);
+        return n;
+    }
+    int scatter(const char* label, const char* what, int mask, std::initializer_list<std::pair<int, float>> set) {
+        int n = node(N_SCATTER, label, set, mask);
+        g.n[n].what = what;
+        return n;
+    }
+    GraphP done() {
+        g.tidy();
+        return std::make_shared<Graph>(g);
+    }
+};
+
+// ---- the other projects
+enum { W_LEVEL, W_LOW, W_HIGH, W_DIP, W_ANY }; // where things grow: level ground, by the water, high up, in hollows, anywhere
+struct Grows {
+    const char* what;
+    float every, often, least, most, groups;
+    int where;
+};
+struct Spec {
+    const char *name, *ground, *about;
+    float size, height, raise, east, south;
+    float water;
+    u32 waterCol;
+    bool glows;
+    u32 a, b, rock;
+    float steep;       // degrees where rock starts to show
+    u32 sand;
+    float sandTop;     // meters above the water
+    u32 snow;
+    float snowFrom;
+    float road;        // a road lies at exactly this height, or 0
+    int sky;
+    Grows grow[4];
+};
+#define DRY NO_WATER, 0, false
+#define NOSAND 0, 0
+#define NOSNOW 0, 0
+static const Spec SPECS[] = {
+    { "murk, the hills", "murk-hills", "Low hills with wrecks and broken walls in the gloom.", 1, 1, 0, 0, 0, DRY, 0x59603f, 0x77704a, 0x5a5650, 30, NOSAND, NOSNOW, 0, 3,
+      { { "mesh:dead_tree", 26, .6f, .8f, 1.4f, .5f, W_LEVEL }, { "mesh:boulder", 34, .5f, .5f, 1.8f, .2f, W_ANY }, { "mesh:wall_broken", 80, .7f, .8f, 1.2f, .4f, W_LEVEL }, { "mesh:truck_wreck", 128, .7f, 1, 1, 0, W_LEVEL } } },
+    { "murk, frost", "murk-frost", "The same hills a winter later.", 1, 1, 0, 0, 0, DRY, 0xc9d3d8, 0xa7b4bd, 0x6d7378, 30, NOSAND, NOSNOW, 0, 6,
+      { { "mesh:pine_snow", 18, .6f, .7f, 1.4f, .6f, W_LEVEL }, { "mesh:ice", 56, .5f, .6f, 1.6f, .3f, W_ANY }, { "mesh:wall_broken", 90, .6f, .8f, 1.2f, .4f, W_LEVEL }, { "mesh:truck_wreck", 170, .7f, 1, 1, 0, W_LEVEL } } },
+    { "carpet, land and sea", "carpet-land", "Ridges and sounds, seen from a flying carpet.", 1, 1, 0, 0, 0, 0, 0x2c7f94, false, 0x5e8a41, 0x93a552, 0x857a68, 30, 0xdcc68e, 2.2f, NOSNOW, 0, 0,
+      { { "mesh:palm", 15, .5f, .8f, 1.3f, .5f, W_LOW }, { "mesh:tree_green", 13, .5f, .8f, 1.3f, .7f, W_LEVEL }, { "mesh:tuft", 6, .5f, .8f, 1.6f, .4f, W_LEVEL }, { "mesh:stone", 16, .4f, .8f, 2.4f, .2f, W_ANY } } },
+    { "carpet, under it", "carpet-cave", "The caves with their roof taken off, lakes and rivers in them.", 1, 1, 0, 0, 0, -5.5f, 0x1f6272, false, 0x6d6470, 0x84766f, 0x4c4552, 32, NOSAND, NOSNOW, 0, 8,
+      { { "mesh:crystal", 26, .6f, .6f, 1.7f, .5f, W_DIP }, { "mesh:mushroom", 9, .5f, 1, 3, .7f, W_LEVEL }, { "mesh:boulder", 22, .4f, .5f, 1.5f, .2f, W_ANY } } },
+    { "coastr, meadow", "coastr-meadow", "Six lands to lay a roller coaster over.", 1, 1, 0, 0, 0, 0, 0x3a8fc4, false, 0x5d9c3a, 0x9cc455, 0x8a8478, 32, 0xe3d39a, 2, NOSNOW, 0, 10,
+      { { "mesh:tree_green", 14, .6f, .8f, 1.4f, .7f, W_LEVEL }, { "mesh:flower", 6, .5f, .8f, 1.5f, .6f, W_LEVEL }, { "mesh:tuft", 5, .5f, .8f, 1.4f, .2f, W_LEVEL } } },
+    { "coastr, desert", "coastr-desert", "", 1, 1, 0, 0, 0, 0, 0x2aa198, false, 0xd99a5b, 0xc66c3a, 0xa5532f, 26, 0xf0cc8e, 2, NOSNOW, 0, 11,
+      { { "mesh:cactus", 17, .5f, .7f, 1.4f, .3f, W_LEVEL }, { "mesh:slab_rock", 30, .5f, .6f, 1.8f, .2f, W_ANY }, { "mesh:palm", 12, .6f, .8f, 1.2f, .6f, W_LOW } } },
+    { "coastr, tundra", "coastr-tundra", "", 1, 1, 0, 0, 0, 0, 0x5a7fa8, false, 0xdde6ee, 0xffffff, 0x5f6b78, 33, 0xc9d6df, 2, NOSNOW, 0, 12,
+      { { "mesh:pine_snow", 13, .6f, .8f, 1.6f, .7f, W_LEVEL }, { "mesh:ice", 40, .5f, .6f, 1.8f, .3f, W_LOW }, { "mesh:boulder", 30, .4f, .6f, 1.6f, .2f, W_ANY } } },
+    { "coastr, neon", "coastr-neon", "", 1, 1, 0, 0, 0, 0, 0xff2fd0, true, 0x3a2668, 0x552a88, 0x7a3ac0, 28, 0x3a1d5c, 2, NOSNOW, 0, 13,
+      { { "mesh:crystal", 24, .7f, .8f, 2.2f, .4f, W_LEVEL }, { "mesh:shape_pyramid", 60, .5f, 4, 10, 0, W_LEVEL } } },
+    { "coastr, volcano", "coastr-volcano", "", 1, 1, 0, 0, 0, 0, 0xff5a1a, true, 0x3b3433, 0x2a2424, 0x1c1818, 30, 0x5a4a42, 2, NOSNOW, 0, 14,
+      { { "mesh:burnt_tree", 16, .5f, .7f, 1.4f, .5f, W_LEVEL }, { "mesh:boulder", 22, .5f, .5f, 2, .2f, W_ANY } } },
+    { "coastr, autumn", "coastr-autumn", "", 1, 1, 0, 0, 0, 0, 0x4a7f9e, false, 0x8c7a3a, 0xb08a3e, 0x7d756a, 32, 0xd9c38f, 2, NOSNOW, 0, 15,
+      { { "mesh:tree_gold", 12, .7f, .8f, 1.5f, .7f, W_LEVEL }, { "mesh:birch", 15, .5f, .8f, 1.3f, .7f, W_LEVEL }, { "mesh:tuft", 6, .5f, .8f, 1.4f, .2f, W_LEVEL } } },
+    { "dingle, the hollow", "dingle", "A hollow in the hills with a stream through it.", 1, 1, 0, 0, 0, DRY, 0x5c7338, 0x7f8744, 0x6e6658, 34, NOSAND, NOSNOW, 0, 2,
+      { { "mesh:tree_green", 11, .7f, .8f, 1.5f, .5f, W_HIGH }, { "mesh:fern", 5, .6f, .8f, 1.5f, .6f, W_LEVEL }, { "mesh:mushroom", 13, .5f, 1, 2, .7f, W_LEVEL }, { "mesh:stone", 14, .4f, .8f, 2, .2f, W_ANY } } },
+    { "divers, farmland", "divers-farm", "Places to jump out of a plane over, at a quarter of their size.", .25f, .25f, 0, 0, -237, 0, 0x3b7ea6, false, 0x548c33, 0xccb352, 0x7a5638, 36, NOSAND, NOSNOW, 0, 16,
+      { { "mesh:wheat", 4, .9f, .8f, 1.2f, .95f, W_LEVEL }, { "mesh:tree_green", 22, .5f, .6f, 1, .5f, W_LEVEL }, { "object:house", 110, .7f, .6f, .8f, 0, W_LEVEL } } },
+    { "divers, mesas", "divers-mesa", "", .25f, .25f, 0, 0, 0, DRY, 0xdb9457, 0xbd7547, 0xa85233, 26, NOSAND, NOSNOW, 0, 17,
+      { { "mesh:cactus", 22, .5f, .5f, 1, .3f, W_LEVEL }, { "mesh:joshua", 30, .5f, .5f, 1, .4f, W_LEVEL }, { "mesh:slab_rock", 30, .4f, .5f, 1.4f, .2f, W_ANY } } },
+    { "divers, isles", "divers-isles", "", .25f, .25f, 0, 0, 0, 0, 0x2a9fc4, false, 0x47994a, 0x337333, 0x807868, 36, 0xebd699, 1.4f, NOSNOW, 0, 18,
+      { { "mesh:palm", 10, .6f, .5f, 1, .5f, W_LOW }, { "mesh:tree_green", 9, .7f, .4f, .8f, .7f, W_LEVEL } } },
+    { "divers, peaks", "divers-peaks", "", .25f, .25f, -190, 0, 0, DRY, 0x5c8542, 0x808c57, 0x70707f, 38, NOSAND, 0xf2f5fa, 150, 0, 19,
+      { { "mesh:pine", 8, .7f, .4f, .8f, .5f, W_LOW }, { "mesh:boulder", 24, .5f, .5f, 2, .2f, W_ANY } } },
+    { "divers, city plain", "divers-city", "", .25f, .5f, 0, -337, 0, 0, 0x2e4a66, false, 0x5c6058, 0x74736a, 0x5a5650, 36, NOSAND, NOSNOW, 0, 20,
+      { { "object:skyscraper", 40, .5f, .8f, 1, .8f, W_LEVEL }, { "object:tower", 36, .5f, .8f, 1, .4f, W_LEVEL }, { "object:tenement", 30, .5f, .7f, 1, 0, W_LEVEL }, { "object:street lamp", 24, .5f, 1, 1, 0, W_LEVEL } } },
+    { "flie, the island", "flie", "A 40 km island to fly round, here at a twentieth of its size.", .05f, .06f, 0, -280, -150, 0, 0x2c6f9a, false, 0x57853a, 0x70943d, 0x787066, 30, 0xc7b885, .8f, 0xf2f5fa, 85, 0, 18,
+      { { "mesh:pine", 5, .7f, .18f, .36f, .8f, W_LEVEL }, { "mesh:tree_green", 6, .6f, .16f, .32f, .8f, W_LEVEL } } },
+    { "johnjohn, the meat", "johnjohn", "Skin, fat, bone and gut around a sea of blood.", 1, 1, 0, 0, 0, 0, 0x7a0a12, false, 0xd9a088, 0xc0505a, 0x8c1c22, 24, 0xb87868, 1.5f, 0xe4dcc0, 26, 0, 23,
+      { { "mesh:rib", 34, .6f, .7f, 1.8f, .5f, W_LEVEL }, { "mesh:stalk", 13, .5f, .6f, 1.8f, .6f, W_LEVEL }, { "mesh:eye", 40, .5f, .5f, 1.6f, .5f, W_ANY } } },
+    { "mee-channel, the wood", "mee-channel", "A wood in zones, with a trail through the middle of it.", 1, 1, 0, 0, 0, DRY, 0x55613a, 0x6f6a3e, 0x6b6459, 34, NOSAND, NOSNOW, 0, 1,
+      { { "mesh:birch", 9, .6f, .8f, 1.4f, .8f, W_LEVEL }, { "mesh:pine", 8, .7f, .8f, 1.6f, .7f, W_LEVEL }, { "mesh:redwood", 24, .6f, .7f, 1.2f, .8f, W_LEVEL }, { "mesh:fern", 5, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+    { "mindfuck, the island", "mindfuck-sp", "Its drawn coastline, hills and beaches.", 1, 1, 0, 0, 0, 0, 0x263c3d, false, 0x5a6338, 0x747344, 0x574f4a, 32, 0x999075, 1.4f, NOSNOW, 0, 21,
+      { { "mesh:cypress", 14, .6f, .8f, 1.5f, .6f, W_LEVEL }, { "mesh:tuft", 5, .6f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:boulder", 24, .4f, .5f, 1.6f, .2f, W_ANY } } },
+    { "pevil, the pit", "pevil", "Hills round a pit, and mountains round the hills.", 1, 1, 0, 0, 0, DRY, 0x54732b, 0x738033, 0x736e66, 32, NOSAND, 0xe8edf2, 18, 0, 5,
+      { { "mesh:dead_tree", 13, .5f, .8f, 1.5f, .5f, W_LEVEL }, { "mesh:stalk", 22, .5f, .5f, 1.6f, .7f, W_DIP }, { "mesh:boulder", 22, .5f, .5f, 1.8f, .2f, W_ANY } } },
+    { "skiibal, the mountain", "skiibal", "A slope that never ends. Best laid out endless: it only goes down.", 1, 1, 0, 0, 0, DRY, 0xeef4fa, 0xd6e4f0, 0x6e7480, 46, NOSAND, NOSNOW, 0, 19,
+      { { "mesh:pine_snow", 10, .7f, .8f, 1.7f, .7f, W_ANY }, { "mesh:boulder", 34, .4f, .6f, 1.8f, .2f, W_ANY } } },
+    { "warr, plains", "warr-plains", "Battlefields, the same from both ends.", 1, 1, 0, 0, 0, DRY, 0x7b8a45, 0x9a9150, 0x7a7060, 30, NOSAND, NOSNOW, 0, 0,
+      { { "mesh:tuft", 5, .6f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:tree_green", 34, .4f, .8f, 1.4f, .6f, W_LEVEL }, { "mesh:stone", 22, .4f, .8f, 2, 0, W_ANY } } },
+    { "warr, hills", "warr-hills", "", 1, 1, 0, 0, 0, DRY, 0x6f8a40, 0x98964c, 0x7a7060, 26, NOSAND, NOSNOW, 0, 0,
+      { { "mesh:tree_green", 22, .5f, .8f, 1.4f, .6f, W_LEVEL }, { "mesh:boulder", 30, .5f, .5f, 1.6f, .2f, W_ANY }, { "mesh:tuft", 6, .5f, .8f, 1.6f, .3f, W_LEVEL } } },
+    { "warr, river", "warr-river", "", 1, 1, 0, 0, 0, .9f, 0x3e7f9c, false, 0x6f8f43, 0x94954c, 0x7a7060, 30, 0xb5a26c, .5f, NOSNOW, 0, 0,
+      { { "mesh:reeds", 4, .7f, .8f, 1.3f, .6f, W_LOW }, { "mesh:tree_green", 24, .5f, .8f, 1.4f, .6f, W_LEVEL }, { "mesh:tuft", 6, .5f, .8f, 1.6f, .3f, W_LEVEL } } },
+    { "warr, forest", "warr-forest", "", 1, 1, 0, 0, 0, DRY, 0x4d6a35, 0x65713a, 0x6e6658, 30, NOSAND, NOSNOW, 0, 2,
+      { { "mesh:tree_green", 9, .8f, .8f, 1.5f, .5f, W_LEVEL }, { "mesh:pine", 11, .6f, .8f, 1.5f, .6f, W_LEVEL }, { "mesh:fern", 5, .5f, .8f, 1.4f, .4f, W_LEVEL } } },
+    { "warr, highlands", "warr-highlands", "", 1, 1, 0, 0, 0, DRY, 0x7a8a52, 0xa09a62, 0x77716a, 24, NOSAND, 0xe9eef2, 17, 0, 6,
+      { { "mesh:pine", 14, .5f, .7f, 1.4f, .6f, W_LEVEL }, { "mesh:boulder", 20, .5f, .5f, 2, .2f, W_ANY } } },
+    { "warr, lakes", "warr-lakes", "", 1, 1, 0, 0, 0, 1.2f, 0x37799b, false, 0x688c43, 0x90984c, 0x7a7060, 30, 0xc4b27c, .5f, NOSNOW, 0, 0,
+      { { "mesh:reeds", 4, .7f, .8f, 1.3f, .6f, W_LOW }, { "mesh:tree_green", 18, .5f, .8f, 1.4f, .6f, W_LEVEL }, { "mesh:tuft", 6, .5f, .8f, 1.6f, .3f, W_LEVEL } } },
+    { "satisfy, the plot", "satisfy", "Meter by meter in blocks, hills round the edge.", 1, 1, 0, 0, 0, DRY, 0x6fa04a, 0x8fb257, 0x8a7f70, 60, NOSAND, NOSNOW, 0, 0,
+      { { "mesh:tree_green", 11, .8f, .7f, 1.2f, .9f, W_LEVEL }, { "mesh:flower", 5, .5f, .8f, 1.4f, .6f, W_LEVEL } } },
+    { "realn, the field", "realn", "Low bumps under thick grass.", 1, 1, 0, 0, 0, DRY, 0x5f7f3a, 0x86924a, 0x7a7060, 40, NOSAND, NOSNOW, 0, 0,
+      { { "mesh:tuft", 3.5f, .8f, .8f, 2, .2f, W_LEVEL }, { "mesh:tree_green", 26, .5f, .8f, 1.5f, .5f, W_LEVEL }, { "mesh:bush", 14, .5f, .8f, 1.5f, .5f, W_LEVEL }, { "mesh:flower", 7, .5f, .8f, 1.4f, .7f, W_LEVEL } } },
+    { "rts, the map", "rts", "Deep water, shallows, beach, grass and terraces of rock.", 1, 1, 0, 0, 0, 0, 0x2f86a8, false, 0x5f8f45, 0x86a04c, 0x7c7468, 26, 0xd8c48a, .9f, NOSNOW, 0, 0,
+      { { "mesh:pine", 9, .7f, .7f, 1.3f, .85f, W_LEVEL }, { "mesh:crystal", 60, .7f, .8f, 1.6f, .6f, W_LEVEL }, { "mesh:stone", 20, .4f, 1, 2.4f, .2f, W_ANY } } },
+    { "carland, the country", "carland", "A piece of a whole country, a quarter of its size, before the roads.", .25f, .5f, 0, 0, 0, 0, 0x35759a, false, 0x6a8a44, 0x9b9a55, 0x77706a, 30, 0xccb98a, 1, 0xeef2f5, 90, 0, 0,
+      { { "mesh:pine", 9, .6f, .5f, 1, .8f, W_LEVEL }, { "mesh:tree_green", 12, .6f, .5f, 1, .7f, W_LEVEL }, { "mesh:tuft", 7, .4f, .8f, 1.4f, .3f, W_LEVEL } } },
+    { "awalk, desert", "awalk-desert", "Eight roads to walk, with a long bend in each.", 1, 1, 0, 0, 0, DRY, 0xc09a68, 0xcfa878, 0xa56a45, 26, NOSAND, NOSNOW, 39.25f, 11,
+      { { "mesh:joshua", 24, .5f, .8f, 1.4f, .3f, W_LEVEL }, { "mesh:cactus", 20, .5f, .7f, 1.3f, .4f, W_LEVEL }, { "mesh:slab_rock", 24, .4f, .5f, 1.6f, .2f, W_ANY } } },
+    { "awalk, forest", "awalk-forest", "", 1, 1, 0, 0, 0, DRY, 0x5f6236, 0x74653f, 0x6a645a, 32, NOSAND, NOSNOW, 39.25f, 2,
+      { { "mesh:pine", 8, .75f, .8f, 1.7f, .5f, W_LEVEL }, { "mesh:tree_green", 12, .5f, .8f, 1.4f, .6f, W_LEVEL }, { "mesh:fern", 5, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+    { "awalk, mountain", "awalk-mountain", "", 1, 1, 0, 0, 0, DRY, 0x727848, 0x887d62, 0x76716c, 34, NOSAND, 0xeef2f6, 130, 39.25f, 19,
+      { { "mesh:pine", 10, .7f, .7f, 1.5f, .7f, W_LEVEL }, { "mesh:boulder", 18, .5f, .5f, 2, .2f, W_ANY } } },
+    { "awalk, coast", "awalk-coast", "", 1, 1, 0, 0, 0, 0, 0x2f7f9f, false, 0x968c58, 0x6e7a45, 0x80776a, 34, 0xc9b896, 2, NOSNOW, 12.25f, 18,
+      { { "mesh:cypress", 16, .5f, .8f, 1.5f, .6f, W_LEVEL }, { "mesh:tuft", 5, .5f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:boulder", 20, .4f, .5f, 1.8f, .2f, W_ANY } } },
+    { "awalk, canyon", "awalk-canyon", "", 1, 1, 0, 0, 0, DRY, 0xb87f5c, 0xc79a78, 0x9c553a, 24, NOSAND, NOSNOW, 39.25f, 17,
+      { { "mesh:cactus", 20, .5f, .7f, 1.3f, .3f, W_LEVEL }, { "mesh:slab_rock", 20, .5f, .5f, 1.8f, .2f, W_ANY }, { "mesh:dead_tree", 34, .4f, .7f, 1.2f, .3f, W_LEVEL } } },
+    { "awalk, city", "awalk-city", "", 1, 1, 0, 0, 0, DRY, 0x73716d, 0x84827c, 0x6a6660, 34, NOSAND, NOSNOW, 23.25f, 20,
+      { { "object:tenement", 30, .8f, .8f, 1, .2f, W_LEVEL }, { "object:tower", 42, .7f, .8f, 1, .4f, W_LEVEL }, { "object:street lamp", 26, .5f, 1, 1, 0, W_LEVEL }, { "object:car", 22, .4f, 1, 1, 0, W_LEVEL } } },
+    { "awalk, lava", "awalk-lava", "", 1, 1, 0, 0, 0, -1.5f, 0xff5a1a, true, 0x453f3d, 0x5e5955, 0x2c2827, 28, 0x241f1d, 2.5f, NOSNOW, 16.25f, 14,
+      { { "mesh:burnt_tree", 15, .5f, .7f, 1.4f, .5f, W_LEVEL }, { "mesh:boulder", 18, .5f, .5f, 2, .2f, W_ANY } } },
+    { "awalk, swamp", "awalk-swamp", "", 1, 1, 0, 0, 0, 0, 0x3a4a34, false, 0x5e6438, 0x716a42, 0x5d5848, 36, 0x4a4632, .7f, NOSNOW, 3.25f, 2,
+      { { "mesh:swamp_tree", 14, .7f, .8f, 1.5f, .5f, W_LEVEL }, { "mesh:reeds", 4, .7f, .8f, 1.5f, .5f, W_LOW }, { "mesh:fern", 6, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+    { "crabfox, jungle island", "crabfox-jungle", "The islands on its world map, five times as big.", 5, 5, 0, 0, 0, 0, 0x1f8fb0, false, 0x3f8f3c, 0x6bab45, 0x6d6254, 38, 0xf0dca0, 2.6f, NOSNOW, 0, 18,
+      { { "mesh:palm", 8, .8f, .8f, 1.6f, .3f, W_LOW }, { "mesh:tree_green", 8, .8f, .8f, 1.5f, .4f, W_LEVEL }, { "mesh:fern", 6, .5f, 1, 2, .4f, W_LEVEL } } },
+    { "crabfox, desert island", "crabfox-desert", "", 5, 5, 0, 0, 0, 0, 0x2aa198, false, 0xe2b46c, 0xd19a52, 0xa8673f, 34, 0xf4dca4, 2.6f, NOSNOW, 0, 11,
+      { { "mesh:cactus", 13, .6f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:shape_pyramid", 90, .8f, 12, 22, 0, W_LEVEL }, { "mesh:palm", 12, .5f, .8f, 1.4f, .6f, W_LOW } } },
+    { "crabfox, snow island", "crabfox-snow", "", 5, 5, 0, 0, 0, 0, 0x4a86b0, false, 0xe6eef4, 0xffffff, 0x76808c, 38, 0xc9d6df, 2.6f, NOSNOW, 0, 12,
+      { { "mesh:pine_snow", 9, .8f, .8f, 1.7f, .5f, W_LEVEL }, { "mesh:ice", 26, .6f, .8f, 2, .3f, W_LOW } } },
+    { "crabfox, city island", "crabfox-city", "", 5, 5, 0, 0, 0, 0, 0x2a4a72, false, 0x5d5f6a, 0x6e6f78, 0x55545c, 38, 0x8f8b84, 2.6f, NOSNOW, 0, 20,
+      { { "object:skyscraper", 34, .8f, .8f, 1.1f, .3f, W_LEVEL }, { "object:tower", 28, .7f, .7f, 1, 0, W_LEVEL }, { "object:street lamp", 16, .5f, 1, 1, 0, W_LEVEL } } },
+    { "crabfox, cloud island", "crabfox-cloud", "", 5, 5, 0, 0, 0, DRY, 0xf4f6fb, 0xdfe6f4, 0xc6d0e6, 40, NOSAND, NOSNOW, 0, 18,
+      { { "mesh:cloud_puff", 20, .8f, .8f, 2.4f, .3f, W_ANY }, { "mesh:shape_arch", 90, .6f, 8, 14, 0, W_LEVEL } } },
+    { "crabfox, space island", "crabfox-space", "", 5, 5, 0, 0, 0, DRY, 0x5b5372, 0x79708c, 0x3c3650, 36, NOSAND, NOSNOW, 0, 22,
+      { { "mesh:crystal", 20, .7f, .8f, 2.4f, .4f, W_LEVEL }, { "mesh:boulder", 18, .5f, .6f, 2.2f, .2f, W_ANY } } },
+    { "muskism, the hills", "muskism", "Its painted hills, one row behind the other.", 1, 1, 0, 0, 0, DRY, 0x7f8a3e, 0xc6aa5c, 0x8a7a58, 34, NOSAND, NOSNOW, 0, 15,
+      { { "mesh:tuft", 6, .5f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:turbine", 100, .7f, .8f, 1.1f, .3f, W_HIGH }, { "mesh:bush", 14, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+};
+static const int NSPEC = sizeof SPECS / sizeof SPECS[0];
+static GraphP fromSpec(const Spec& s) {
+    Mk m;
+    bool wet = s.water > NO_WATER;
+    int ground = m.node(N_GROUND, "", { { 0, (float)grounds::find(s.ground) }, { 1, s.size }, { 2, s.height }, { 3, s.raise }, { 4, s.east }, { 5, s.south } });
+    m.g.n[ground].label = std::string("ground of ") + grounds::ALL[grounds::find(s.ground)].project;
+    int rain = m.node(N_EROSION, "rain, switched off", { { 0, 24 } }, ground);
+    m.g.n[rain].off = true;
+    m.world(rain, s.a, s.water, s.waterCol, s.glows);
+    int soft = m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 90 }, { 2, 4 }, { 7, 5 } });
+    m.paint("ground cover", -1, s.a, s.b, 2, 0, soft);
+    int steep = m.node(N_SLOPE, "cliffs", { { 1, s.steep }, { 2, s.steep + 14 } }, rain);
+    vec3 rk = rgb(s.rock) * .8f;
+    int cliff = m.paint("bare rock", steep, s.rock, packCol(V(rk.z, rk.y, rk.x)) & 0xffffff, 6, .35f);
+    (void)cliff;
+    if (s.snow) m.paint("snow", m.node(N_BAND, "above the snow line", { { 0, s.snowFrom }, { 1, 1000 }, { 2, tmax(1.5f, s.snowFrom * .25f) } }, rain), s.snow, s.snow, 7, .4f);
+    if (s.sandTop > 0) m.paint("shore", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, s.water + s.sandTop }, { 2, tmax(.4f, s.sandTop * .5f) } }, rain), s.sand, s.sand, 8, .25f);
+    int road = -1;
+    if (s.road != 0) {
+        road = m.node(N_BAND, "the road", { { 0, s.road - .06f }, { 1, s.road + .06f }, { 2, .1f } }, ground);
+        m.paint("asphalt", road, 0x3a3a3e, 0x46464a, 9, 0);
+    }
+    int level = -1, low = -1, high = -1, dip = -1;
+    auto keepOff = [&](int k) { return road < 0 ? k : m.node(N_MATH, "not on the road", { { 0, 1 } }, k, road); };
+    for (const Grows& w : s.grow) {
+        if (!w.what) continue;
+        int at = -1;
+        if (w.where == W_LEVEL) {
+            if (level < 0) level = keepOff(m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, tmin(s.steep - 6, 26.0f) }, { 2, s.steep + 4 } }, rain));
+            at = level;
+        } else if (w.where == W_LOW) {
+            float top = wet ? s.water + tmax(s.sandTop * 2.4f, 2.0f) : s.snow ? s.snowFrom * .55f : 6;
+            if (low < 0) low = m.node(N_BAND, "low down", { { 0, wet ? s.water - .4f : -300 }, { 1, top }, { 2, tmax(1.0f, top * .2f) } }, rain);
+            at = low;
+        } else if (w.where == W_HIGH) {
+            if (high < 0) high = m.node(N_HOLLOWS, "on the tops", { { 0, 1 }, { 1, 50 }, { 2, 2 } }, rain);
+            at = high;
+        } else if (w.where == W_DIP) {
+            if (dip < 0) dip = m.node(N_HOLLOWS, "in the dips", { { 0, 0 }, { 1, 40 }, { 2, 2 } }, rain);
+            at = dip;
+        } else if (road >= 0) {
+            if (level < 0) level = keepOff(m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, tmin(s.steep - 6, 26.0f) }, { 2, s.steep + 4 } }, rain));
+            at = level;
+        }
+        bool house = !strncmp(w.what, "object:", 7), little = w.every <= 7;
+        const char* nm = strchr(w.what, ':') + 1;
+        std::string label = nm;
+        for (const plants::Info& i : plants::INFO)
+            if (label == i.mesh) label = i.name;
+        float clear = house ? tmin(w.every * .3f, 14.0f) : little ? 0 : tmin(2.5f, w.every * .15f);
+        int n = m.scatter(label.c_str(), w.what, at, { { 0, w.often }, { 1, w.every }, { 2, w.groups }, { 3, w.where == W_ANY ? 60.0f : house ? 14.0f : 34.0f }, { 4, strcmp(nm, "reeds") ? 1.0f : 0.0f }, { 5, clear }, { 6, w.least }, { 7, w.most }, { 8, house ? .25f : .1f }, { 9, w.where == W_ANY ? .6f : 0 }, { 13, house ? 0 : .35f }, { 14, (float)m.g.n.size() } });
+        if (house) m.g.n[n].label = nm;
+    }
+    // big things first: small ones keep out of their way
+    return m.done();
+}
+
+// ---- to start from
+struct Start {
+    const char* name;
+    int sky;
+    void (*make)(Mk& m);
+};
+static const Start STARTS[] = {
+    { "a blank sheet", 21, [](Mk& m) { m.world(m.node(N_VALUE, "flat", { { 0, 0 } }), 0xb9b7ad); } },
+    { "rolling hills", 10,
+      [](Mk& m) {
+          int h = m.node(N_NOISE, "hills", { { 1, 210 }, { 2, 5 }, { 3, .42f }, { 5, -14 }, { 6, 30 } });
+          m.world(h, 0x67813d, 0, 0x3a7f9c);
+          m.paint("grass", -1, 0x5f8238, 0x98974a, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 70 }, { 7, 9 } }));
+          m.paint("shore", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, 1 }, { 2, .7f } }, h), 0xcdb98a, 0xd8c79c, 5);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 30 } }, h);
+          m.scatter("trees", "mesh:tree_green", l, { { 0, .7f }, { 1, 11 }, { 2, .8f } });
+          m.scatter("bushes", "mesh:bush", l, { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 5, 0 }, { 14, 4 } });
+          m.scatter("grass", "mesh:tuft", l, { { 0, .6f }, { 1, 5 }, { 2, .2f }, { 5, 0 }, { 6, .8f }, { 7, 1.8f }, { 14, 5 } });
+      } },
+    { "the rain decides", 0,
+      [](Mk& m) {
+          int a = m.node(N_NOISE, "ridges", { { 0, 2 }, { 1, 256 }, { 2, 6 }, { 5, -16 }, { 6, 120 } }), b = m.node(N_NOISE, "broad shape", { { 1, 256 }, { 2, 3 }, { 5, -18 }, { 6, 34 }, { 7, 2 } });
+          int h = m.node(N_EROSION, "rain", { { 0, 40 }, { 1, 1.6f }, { 2, .35f } }, m.node(N_MATH, "together", {}, a, b));
+          int w = m.node(N_FLOW, "where water runs", { { 0, 60 }, { 1, 1 } }, h), s = m.node(N_SLOPE, "cliffs", { { 1, 34 }, { 2, 50 } }, h), l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 24 }, { 2, 42 } }, h);
+          m.world(h, 0x8b8852, -2, 0x3b7f95);
+          m.paint("dry to lush", -1, 0xa79a5c, 0x4c7434, 2, .2f, w);
+          m.paint("cliffs", s, 0x857b70, 0x6a625b, 5);
+          m.paint("snow", m.node(N_MATH, "high and not steep", { { 0, 2 } }, m.node(N_BAND, "snow line", { { 0, 66 }, { 1, 1000 }, { 2, 14 } }, h), l), 0xf0f4f8, 0xffffff, 7, .4f);
+          int wet = m.node(N_MATH, "wet and level", { { 0, 2 } }, w, l);
+          m.scatter("forest by the streams", "mesh:tree_green", wet, { { 0, .9f }, { 1, 8 }, { 2, .2f }, { 6, .7f }, { 7, 1.4f } });
+          m.scatter("pines on the dry side", "mesh:pine", m.node(N_MATH, "dry", { { 0, 1 } }, l, w), { { 0, .45f }, { 1, 11 }, { 2, .6f }, { 14, 3 } });
+          m.scatter("reeds", "mesh:reeds", m.node(N_BAND, "at the water's edge", { { 0, -2.6f }, { 1, -1 }, { 2, .5f } }, h), { { 0, .9f }, { 1, 3 }, { 2, 0 }, { 4, 0 }, { 5, 0 }, { 14, 4 } });
+          m.scatter("boulders under the cliffs", "mesh:boulder", m.node(N_HOLLOWS, "foot of the cliffs", { { 1, 20 }, { 2, 2 } }, h), { { 0, .4f }, { 1, 14 }, { 3, 60 }, { 6, .4f }, { 7, 1.8f }, { 9, .7f }, { 14, 5 } });
+      } },
+    { "dunes and mesas", 17,
+      [](Mk& m) {
+          int d = m.node(N_WAVES, "dunes", { { 0, 52 }, { 1, 25 }, { 2, .7f }, { 3, .55f }, { 5, 9 } }), base = m.node(N_NOISE, "ground", { { 1, 256 }, { 2, 4 }, { 5, -6 }, { 6, 14 } });
+          int mesa = m.node(N_WARP, "ragged edges", { { 0, 22 }, { 1, 70 } }, m.node(N_STAMPS, "mesas", { { 0, 3 }, { 1, 170 }, { 2, .75f }, { 3, 36 }, { 4, 74 }, { 6, 58 }, { 7, .5f } }));
+          int t = m.node(N_TERRACE, "ledges", { { 0, 11 }, { 1, .75f }, { 2, .85f } }, mesa), h = m.node(N_MATH, "all of it", { { 0, 4 }, { 2, 8 } }, m.node(N_MATH, "dunes on ground", {}, base, d), t);
+          m.world(h, 0xe0ae70);
+          m.paint("sand", -1, 0xe6b878, 0xcf9254, 2, 0, d);
+          m.paint("red rock", m.node(N_SLOPE, "cliffs", { { 1, 30 }, { 2, 42 } }, h), 0xa9543a, 0xc27a52, 5, .2f);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 28 } }, h);
+          m.scatter("cacti", "mesh:cactus", l, { { 0, .4f }, { 1, 17 }, { 2, .5f } });
+          m.scatter("joshua trees", "mesh:joshua", l, { { 0, .4f }, { 1, 26 }, { 2, .5f }, { 14, 3 } });
+          m.scatter("flat rocks", "mesh:slab_rock", m.node(N_HOLLOWS, "foot of the cliffs", { { 1, 24 }, { 2, 2 } }, h), { { 0, .5f }, { 1, 14 }, { 3, 50 }, { 6, .5f }, { 7, 1.8f }, { 9, .7f }, { 10, .95f }, { 11, .66f }, { 12, .5f }, { 14, 4 } });
+      } },
+    { "archipelago", 18,
+      [](Mk& m) {
+          int n = m.node(N_NOISE, "islands", { { 1, 190 }, { 2, 6 }, { 3, .48f } }), h = m.node(N_CURVE, "deep, then beach, then hills", { { 0, .25f }, { 1, .8f }, { 2, 0 }, { 3, .25f }, { 4, .36f }, { 5, .62f }, { 6, 1 }, { 7, -22 }, { 8, 48 } }, n);
+          m.world(h, 0x4f9347, 0, 0x2796b8);
+          m.paint("green", -1, 0x3f8a40, 0x82ab4c, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 3 } }));
+          m.paint("cliffs", m.node(N_SLOPE, "cliffs", { { 1, 34 }, { 2, 46 } }, h), 0x8a8070, 0x746b5e, 5);
+          m.paint("beach", m.node(N_BAND, "beach", { { 0, -300 }, { 1, 2 }, { 2, 1 } }, h), 0xf0dfac, 0xe2cc92, 7, .1f);
+          m.scatter("palms", "mesh:palm", m.node(N_BAND, "back of the beach", { { 0, 1.4f }, { 1, 5 }, { 2, 1.5f } }, h), { { 0, .8f }, { 1, 7 }, { 2, .5f } });
+          m.scatter("trees", "mesh:tree_green", m.node(N_BAND, "inland", { { 0, 6 }, { 1, 100 }, { 2, 2 } }, h), { { 0, .8f }, { 1, 9 }, { 2, .5f }, { 14, 3 } });
+      } },
+    { "canyons", 11,
+      [](Mk& m) {
+          int top = m.node(N_NOISE, "plateau", { { 1, 256 }, { 2, 4 }, { 5, 54 }, { 6, 80 } }), river = m.node(N_PATH, "river", { { 2, 16 }, { 3, 70 }, { 4, 90 }, { 5, 256 } }), side = m.node(N_PATH, "side canyon", { { 0, 1 }, { 2, 6 }, { 3, 50 }, { 4, 70 }, { 5, 170 }, { 6, 4 } });
+          int cut = m.node(N_MATH, "the deeper one", { { 0, 4 }, { 2, .15f } }, river, m.node(N_MATH, "not as deep", { { 0, 2 }, { 1, .8f } }, side));
+          int depth = m.node(N_CURVE, "how the walls stand", { { 2, 0 }, { 3, .08f }, { 4, .42f }, { 5, .86f }, { 6, 1 }, { 8, 72 } }, m.node(N_WARP, "rough", { { 0, 14 }, { 1, 50 } }, cut));
+          int h = m.node(N_TERRACE, "layers", { { 0, 9 }, { 1, .8f }, { 2, .8f } }, m.node(N_MATH, "dig", { { 0, 1 } }, top, depth));
+          m.world(h, 0xc98d62, 2, 0x4b8a80);
+          m.paint("tops", -1, 0xc99a6c, 0xb98458, 2, .1f);
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 28 }, { 2, 42 } }, h), 0xa24d33, 0xc9764c, 5, .1f, m.node(N_CHANGE, "in stripes", { { 0, 6 } }, m.node(N_MATH, "thin layers", { { 0, 2 }, { 1, .13f } }, h)));
+          m.paint("green by the river", m.node(N_BAND, "river banks", { { 0, -300 }, { 1, 5 }, { 2, 2 } }, h), 0x7c9448, 0xa3a05a, 7);
+          m.scatter("trees by the river", "mesh:tree_green", m.node(N_BAND, "on the banks", { { 0, 2.4f }, { 1, 9 }, { 2, 1 } }, h), { { 0, .7f }, { 1, 8 }, { 2, .5f }, { 6, .7f } });
+          m.scatter("dry bushes", "mesh:bush", m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 26 } }, h), { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 10, 1.0f }, { 11, .85f }, { 12, .6f }, { 14, 3 } });
+      } },
+    { "crater moon", 22,
+      [](Mk& m) {
+          int g = m.node(N_NOISE, "dust", { { 0, 3 }, { 1, 128 }, { 2, 6 }, { 5, -6 }, { 6, 12 } }), big = m.node(N_STAMPS, "big craters", { { 0, 2 }, { 1, 170 }, { 2, .8f }, { 3, 50 }, { 4, 90 }, { 6, 30 } }), few = m.node(N_STAMPS, "small craters", { { 0, 2 }, { 1, 40 }, { 2, .7f }, { 3, 6 }, { 4, 16 }, { 6, 6 }, { 8, 2 } });
+          int h = m.node(N_MATH, "all of it", {}, m.node(N_MATH, "craters", {}, big, few), g);
+          m.world(h, 0x8d8b88);
+          m.paint("light and dark", -1, 0x77757a, 0xa8a5a0, 2, 0, m.node(N_NOISE, "seas", { { 1, 150 }, { 2, 6 }, { 7, 6 } }));
+          m.scatter("rocks", "mesh:boulder", -1, { { 0, .5f }, { 1, 13 }, { 2, .5f }, { 3, 60 }, { 5, 0 }, { 6, .2f }, { 7, 1.7f }, { 9, .8f }, { 10, 1 }, { 11, 1.0f }, { 12, 1 } });
+      } },
+    { "crystal caves", 8,
+      [](Mk& m) {
+          int c = m.node(N_SPREAD, "rock closes in", { { 0, .5f }, { 1, 6 } }, m.node(N_NOISE, "where it is likely", { { 1, 64 }, { 2, 3 }, { 5, .2f }, { 6, .84f } })), wall = m.node(N_SMOOTH, "worn", { { 0, 5 } }, c);
+          int h = m.node(N_MATH, "floor and walls", {}, m.node(N_LEVELS, "walls", { { 0, .25f }, { 1, .75f }, { 3, 24 } }, wall), m.node(N_NOISE, "floor", { { 1, 64 }, { 2, 4 }, { 5, -5 }, { 6, 4 } }));
+          m.world(h, 0x4a4560, -1.4f, 0x2ad0c0, true);
+          m.paint("floor", -1, 0x4f4a68, 0x665a78, 2);
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 34 }, { 2, 50 } }, h), 0x332f48, 0x463c58, 5);
+          int f = m.node(N_CHANGE, "open floor", {}, wall);
+          m.scatter("crystals", "mesh:crystal", m.node(N_BAND, "along the walls", { { 0, .06f }, { 1, .3f }, { 2, .05f } }, wall), { { 0, .6f }, { 1, 9 }, { 2, .5f }, { 3, 60 }, { 6, .5f }, { 7, 2.2f }, { 9, .8f } });
+          m.scatter("mushrooms", "mesh:mushroom", f, { { 0, .5f }, { 1, 6 }, { 2, .8f }, { 5, 0 }, { 6, 1 }, { 7, 4 }, { 14, 3 } });
+      } },
+    { "fields of fire", 14,
+      [](Mk& m) {
+          int v = m.node(N_STAMPS, "volcanoes", { { 0, 6 }, { 1, 256 }, { 2, .8f }, { 3, 110 }, { 4, 160 }, { 6, 120 }, { 7, .4f } }), g = m.node(N_NOISE, "ground", { { 1, 170 }, { 2, 6 }, { 5, -12 }, { 6, 16 } }), h = m.node(N_MATH, "all of it", {}, v, g);
+          m.world(h, 0x3a3432, -2, 0xff5414, true);
+          int crack = m.node(N_CELLS, "cooling", { { 0, 1 }, { 1, 26 } });
+          m.paint("crust", -1, 0x2c2726, 0x4d4643, 2, 0, crack);
+          m.paint("ash", m.node(N_FLOW, "washed down", { { 0, 60 } }, h), 0x6e6660, 0x57504c, 4);
+          m.paint("embers", m.node(N_MATH, "cracks low down", { { 0, 2 } }, m.node(N_CHANGE, "in the cracks", {}, crack), m.node(N_BAND, "near the lava", { { 0, -300 }, { 1, 2 }, { 2, 4 } }, h)), 0xff7a2a, 0xd8401a, 8, 0);
+          m.scatter("burnt trees", "mesh:burnt_tree", m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 28 } }, h), { { 0, .5f }, { 1, 13 }, { 2, .6f } });
+          m.scatter("boulders", "mesh:boulder", -1, { { 0, .4f }, { 1, 16 }, { 2, .3f }, { 3, 60 }, { 6, .4f }, { 7, 2 }, { 9, .7f }, { 10, .6f }, { 11, .55f }, { 12, .55f }, { 14, 3 } });
+      } },
+};
+static const int NSTART = sizeof STARTS / sizeof STARTS[0];
+
+// ---- into the catalog
+struct Group {
+    std::string id, name, project;
+    std::vector<const char*> names;
+    int first;
+};
+static std::vector<std::unique_ptr<Group>>& groups() {
+    static std::vector<std::unique_ptr<Group>> g;
+    return g;
+}
+static void addAll() {
+    static const char* const OWN = "Build them up from noise. Open the nodes to see how each is made, and change anything.";
+    auto put = [](Group* g, const char* about) {
+        GenDef d = { g->id.c_str(), g->name.c_str(), g->project.c_str(), about, false, 0, 0, g->names.data(), (int)g->names.size(), 0, 0, true };
+        GENS.push_back(d);
+    };
+    std::unique_ptr<Group> s(new Group);
+    s->id = "start";
+    s->name = "start here";
+    s->project = "ggscapes";
+    s->first = -1;
+    for (const Start& q : STARTS) s->names.push_back(q.name);
+    put(s.get(), OWN);
+    groups().push_back(std::move(s));
+    for (int i = 0; i < NSPEC;) {
+        std::unique_ptr<Group> g(new Group);
+        const char* p = grounds::ALL[grounds::find(SPECS[i].ground)].project;
+        g->project = g->name = p;
+        g->id = std::string("world-") + p;
+        g->first = i;
+        const char* about = SPECS[i].about;
+        for (; i < NSPEC && !strcmp(grounds::ALL[grounds::find(SPECS[i].ground)].project, p); i++) {
+            const char* c = strchr(SPECS[i].name, ',');
+            g->names.push_back(c ? c + 2 : SPECS[i].name);
+        }
+        put(g.get(), about);
+        groups().push_back(std::move(g));
+    }
+    NGEN = (int)GENS.size();
+}
+static bool isStart(int gen) { return groups()[gen - 2]->first < 0; }
+static GraphP graphOf(int gen, int preset) { // built once
+    static std::map<int, GraphP> made;
+    GraphP& g = made[gen * 1000 + preset];
+    if (!g) {
+        if (isStart(gen)) {
+            Mk m;
+            STARTS[preset].make(m);
+            g = m.done();
+        } else
+            g = fromSpec(SPECS[groups()[gen - 2]->first + preset]);
+    }
+    return g;
+}
+static int skyOf(int gen, int preset) { return isStart(gen) ? STARTS[preset].sky : SPECS[groups()[gen - 2]->first + preset].sky; }
+} // namespace worlds

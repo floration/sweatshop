@@ -336,6 +336,15 @@ static std::vector<u8> paintGround(const TileData& t, float x0, float z0, float 
             c = mix(c, V(.25f, .33f, .22f), smooth(.40f, .62f, wd + .2f * (med - .5f)));
             c = mix(c, V(.45f, .39f, .37f) * (.8f + .4f * med), 1 - smooth(.70f, .84f, up + .08f * (med - .5f)));
             c = mix(c, pave * (.9f + .15f * tx2), smooth(.52f, .66f, tn + .12f * (med - .5f)) * smooth(.7f, .85f, up));
+            vec3 own = V(0, 0, 0);
+            float cover = 0, u = clampf(x / GCELL - gx, 0, 1), w = clampf(z / GCELL - gz, 0, 1);
+            for (int k = 0; k < 4; k++) {
+                u32 q = t.gpu[(gz + (k >> 1)) * GW + gx + (k & 1)].color;
+                float m = (k & 1 ? u : 1 - u) * (k >> 1 ? w : 1 - w);
+                own += unCol(q) * m;
+                cover += (q >> 24) / 255.0f * m;
+            }
+            c = mix(c, own, cover);
             c = c * (.84f + .18f * tex + .14f * tx2);
             float town = smooth(.35f, .5f, tn);
             c = mix(c, pave * 1.08f, town * (1 - smooth(5.4f - aa, 5.4f + aa, r)));
@@ -395,6 +404,13 @@ struct Glb {
     }
     int water() {
         add(mats, "{\"name\":\"water\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.6,0.72,0.75,0.6],\"metallicFactor\":0,\"roughnessFactor\":0.2},\"alphaMode\":\"BLEND\",\"doubleSided\":true}");
+        return nMat++;
+    }
+    int sheet(vec3 c, bool glows) { // a lake, or a lake of fire
+        if (glows)
+            add(mats, "{\"name\":\"lava\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.4f,%.4f,%.4f,1],\"metallicFactor\":0,\"roughnessFactor\":1},\"extensions\":{\"KHR_materials_unlit\":{}},\"doubleSided\":true}", lin(c.x), lin(c.y), lin(c.z));
+        else
+            add(mats, "{\"name\":\"lake\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.4f,%.4f,%.4f,0.75],\"metallicFactor\":0,\"roughnessFactor\":0.12},\"alphaMode\":\"BLEND\",\"doubleSided\":true}", lin(c.x), lin(c.y), lin(c.z));
         return nMat++;
     }
     int picture(const std::vector<u8>& png) {
@@ -677,6 +693,35 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                 g.node("ground", g.nMesh++, 0);
                 g.tris += (u32)ix.size() / 3;
             }
+        if (t.water > t.lo) {
+            Geo w;
+            if (cut.on)
+                for (size_t i = 2; i < outline.size(); i++) {
+                    vec3 q[3] = { place(outline[0] + V(0, t.water, 0)), place(outline[i] + V(0, t.water, 0)), place(outline[i - 1] + V(0, t.water, 0)) };
+                    w.tri(q, V(0, 1, 0), V(1, 1, 1));
+                }
+            else { // in squares of 8 m, only where there is ground below the water
+                const int S = 4;
+                for (int cz = 0; cz < copies; cz++)
+                    for (int cx = 0; cx < copies; cx++)
+                        for (int z = 0; z < GN; z += S)
+                            for (int x = 0; x < GN; x += S) {
+                                bool wet = false;
+                                for (int j = 0; j <= S; j++)
+                                    for (int i = 0; i <= S; i++) wet = wet || t.h[(z + j) * GW + x + i] < t.water;
+                                if (!wet) continue;
+                                float ax = cx * TILE + x * GCELL, az = cz * TILE + z * GCELL, e = S * GCELL;
+                                vec3 q[4] = { V(ax, t.water, az), V(ax, t.water, az + e), V(ax + e, t.water, az + e), V(ax + e, t.water, az) };
+                                quad(w, q, V(1, 1, 1));
+                            }
+            }
+            if (!w.p.empty()) {
+                std::string wp = w.prim(g, g.sheet(t.waterCol, t.glow));
+                Glb::add(g.meshes, "{\"name\":\"water\",\"primitives\":[%s]}", wp.c_str());
+                g.node("water", g.nMesh++, 0);
+                g.tris += (u32)w.p.size() / 3;
+            }
+        }
     }
     if (tris) *tris = g.tris;
     return g.finish();

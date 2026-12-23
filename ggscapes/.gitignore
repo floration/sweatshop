@@ -4,5 +4,6 @@ obj/
 exports/
 test_results/
 saved/
+/assets/
 hdri/
 *.log

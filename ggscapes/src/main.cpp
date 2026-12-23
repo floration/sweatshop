@@ -71,6 +71,30 @@ static std::string freeName(const std::string& dir, const std::string& base, con
     return n;
 }
 
+static std::string cleanName(const std::string& n);
+static AssetP loadAssetFile(const std::string& path);
+static std::string whatName(const std::string& w);
+
+enum { T_LOOK, T_PICK, T_PLACE, T_RAISE, T_LOWER, T_SMOOTH, T_FLATTEN, T_PAINT, T_CLEAR, T_RESTORE, T_COUNT };
+struct Snap { // one step to go back to
+    Scene s;
+    std::shared_ptr<TileData> baked;
+};
+struct Sel { // a thing that was picked: where it stands, and which of the placed ones it is
+    bool on = false;
+    int tx = 0, tz = 0, put = -1;
+    float x = 0, z = 0, r = 1;
+};
+struct PopCol {
+    std::string name;
+    std::vector<std::pair<std::string, int>> items;
+};
+struct Pop {
+    bool on = false, fresh = false;
+    float x = 0, y = 0;
+    std::vector<PopCol> cols;
+    std::function<void(int)> pick;
+};
 enum { TAB_LANDS, TAB_SKIES, TAB_OBJECTS, TAB_SAVED };
 enum { LOOK_SMOOTH, LOOK_CRISP, LOOK_PIXELS };
 struct Keep { // a file in saved\.
@@ -100,8 +124,85 @@ struct App {
     std::atomic<int> outState; // 1 busy, 2 done
     std::string outNote;
     std::vector<Vtx> plinthV;
-    std::string plinthKey;
-    int extraLive;
+    std::string plinthKey, fileName;
+    bool autoSky = true; // the sky still follows the land
+
+    // ---- editing: all of this is in editor.h
+    int tool = T_LOOK, histAt = 0, axis = -1, placeN = 0;
+    std::vector<Snap> hist;
+    std::shared_ptr<Edits> we; // what is being changed right now
+    std::map<std::pair<int, int>, std::shared_ptr<TileEdit>> wt;
+    bool holding = false, hover = false, placeSpin = true, placeDrag = true, snap = false;
+    vec3 hoverP = {}, dragOff = {}, lastPut = {};
+    float pressX = 0, pressY = 0, flatY = 0, brushR = 20, brushPow = .4f, brushSoft = .7f, placeUp = 0, placeTurn = 0, placeSize = 1, placeVary = .2f, placeGap = 6;
+    float paintC[3] = { .72f, .30f, .22f }, placeC[3] = { 1, 1, 1 };
+    std::string item = "mesh:tree_green", assetFile;
+    AssetP tuned;
+    std::vector<AssetP> mine;
+    std::vector<std::string> mineFile;
+    Sel sel;
+    Cam landCam = {};
+    int piece = -1, gizmo = 0;
+    Piece grabbed = {};
+    bool nodes = false, fitNext = true, sketched = false, sketching = false, clipOn = false;
+    int node = -1, wireFrom = -1, sketchMode = 0, sketchX = 0, sketchZ = 0;
+    u32 sketchSeed = 0;
+    float boardX = 0, boardY = 0, boardZ = 1, boardW = 800, boardH = 300, dragX = 0, dragY = 0;
+    GraphP sketchOf;
+    std::vector<vec3> ranges;
+    Node clip = {};
+    Pop pop;
+    static const int SKETCH_Y = 6800, CARDS = 280;
+    void commit();
+    void step(int d);
+    bool canEdit() const;
+    Live* tileAt(float x, float z, float& lx, float& lz, int& tx, int& tz);
+    bool groundAt(float x, float z, float& y);
+    vec3 ray(float mx, float my) const;
+    bool onScreen(vec3 p, float& x, float& y) const;
+    bool pickGround(float mx, float my, vec3& hit);
+    TileEdit& touch(int tx, int tz);
+    void touched();
+    void endTouch();
+    void brush(vec3 c, float dt);
+    AssetP itemAsset();
+    void placeOne(vec3 p);
+    const Placed* chosen() const;
+    bool pickThing(float mx, float my, vec3* where);
+    void makeMovable();
+    void removeChosen();
+    void moveChosen(vec3 p);
+    bool useTool(const Input& in, bool inside, float dt);
+    bool shapeTool(const Input& in, bool inside);
+    Xf pieceFrame() const;
+    float gizmoSize() const;
+    template <class F> void editAsset(F f);
+    template <class F> void editGraph(F f, bool grows = true);
+    void marks();
+    void openPop(float x, float y, std::vector<PopCol> cols, std::function<void(int)> f1);
+    void drawPop();
+    void choosePiece(float x, float y, std::function<void(std::string)> f1, bool meshesOnly = false);
+    void sketches();
+    void fitBoard();
+    void addNodeMenu(float mx, float my, float gx, float gy, int from);
+    void mutate();
+    void board(float x, float y, float w1, float h1);
+    void nodeRows(int i, float x, float& y, float w1);
+    void nodePanel(float x, float& y, float w1);
+    void copyNode(int i);
+    void deleteNode();
+    void toolRows(float x, float& y, float w1);
+    void worldRows(float x, float& y, float w1);
+    void skyRows(float x, float& y, float w1);
+    void openAsset(AssetP a, const std::string& file);
+    void newAsset();
+    void saveAsset();
+    void shapeRows(float x, float& y, float w1);
+    void copyPiece();
+    void deletePiece();
+    void backToLand();
+    bool overlay();
+    void keys(const Input& in);
 
     void start() {
         W = 1600;
@@ -118,10 +219,9 @@ struct App {
         reframe = true;
         tick = 1;
         outState = 0;
-        extraLive = 0;
         s = firstScene();
-        cam = camFor(s, 0);
-        memset((void*)&ui.in, 0, sizeof ui.in);
+        cam = landCam = camFor(s, 0);
+        memset((void*)&ui.in, 0, offsetof(Input, chars));
         ui.captured = false;
     }
     void say(const std::string& t) {
@@ -134,6 +234,18 @@ struct App {
             Keep q = { f1, stem(f1) };
             saved.push_back(q);
         }
+        mine.clear();
+        mineFile.clear();
+        for (const std::string& f1 : list(g_dir + "assets\\*.asset"))
+            if (AssetP a = loadAssetFile(g_dir + "assets\\" + f1)) {
+                if (a->name != stem(f1)) { // the file was renamed
+                    auto b = std::make_shared<Asset>(*a);
+                    b->name = stem(f1);
+                    a = b;
+                }
+                mine.push_back(a);
+                mineFile.push_back(f1);
+            }
         for (const std::string& f1 : list(g_dir + "hdri\\*.hdr")) {
             bool have = false;
             for (const Picture& p : g_pics) have = have || p.file == f1;
@@ -173,9 +285,15 @@ struct App {
         baked.reset();
         s.baked = false;
     }
+    void dropAll() {
+        for (size_t i = live.size(); i-- > 0;) drop(i);
+    }
     void show(const Scene& q) {
         s = q;
         changed();
+        sel.on = false;
+        node = piece = -1;
+        fitNext = true;
         cam = camFor(s, 0);
         reframe = true;
     }
@@ -185,13 +303,34 @@ struct App {
             if (l->tx == tx && l->tz == tz && (!b || l->version > b->version)) b = l.get();
         return b;
     }
-    int freeSlot() {
+    void reapply() { // lay what was done by hand over the tiles again
+        int left = 6;
+        for (size_t i = 0; i < live.size() && left; i++) {
+            Live& l = *live[i];
+            if (!l.stale) continue;
+            std::shared_ptr<TileData> d = withEdits(s, l.raw, l.tx, l.tz);
+            if (!d->gpu.empty()) {
+                int slot = freeSlot(false);
+                if (slot < 0) return;
+                if (l.slot >= 0) slotAge[l.slot] = tick;
+                l.slot = slot;
+                r.setSlot(slot, d->gpu.data());
+            }
+            l.d = d;
+            ready(l);
+            l.stale = false;
+            plinthKey.clear();
+            left--;
+        }
+    }
+    int freeSlot(bool evict = true) {
         const int n = Renderer::SLOTS - 1; // the last one is for thumbnails
         std::vector<bool> used(n, false);
         for (auto& l : live)
             if (l->slot >= 0) used[l->slot] = true;
         for (int i = 0; i < n; i++)
             if (!used[i] && slotAge[i] + 4 < tick) return i;
+        if (!evict) return -1;
         int best = -1;
         for (size_t i = 0; i < live.size(); i++)
             if (live[i]->slot >= 0 && live[i]->used + 4 < tick && (best < 0 || live[i]->used < live[best]->used)) best = (int)i;
@@ -218,24 +357,25 @@ struct App {
                 continue;
             }
             int slot = -1;
-            if (!q.out->gpu.empty()) {
-                slot = freeSlot();
-                if (slot < 0) return;
-                r.setSlot(slot, q.out->gpu.data());
-            }
+            if (!q.out->gpu.empty() && (slot = freeSlot()) < 0) return;
+            std::shared_ptr<TileData> d = withEdits(s, q.out, q.tx, q.tz);
+            if (slot >= 0) r.setSlot(slot, d->gpu.data());
             std::unique_ptr<Live> l(new Live);
             l->tx = q.tx;
             l->tz = q.tz;
             l->version = q.version;
             l->slot = slot;
             l->used = tick;
-            l->d = q.out;
+            l->raw = q.out;
+            l->d = d;
             ready(*l);
             for (size_t i = live.size(); i-- > 0;)
                 if (live[i]->tx == q.tx && live[i]->tz == q.tz) drop(i);
             live.push_back(std::move(l));
-            if (reframe && q.version == version && s.kind) cam = camFor(s, q.out.get());
-            if (q.version == version) reframe = false;
+            if (reframe && q.version == version && q.tx == cam.tx && q.tz == cam.tz) {
+                if (s.kind || GENS[s.land.gen].graph) frameOn(d.get());
+                reframe = false;
+            }
             late.pop_front();
         }
     }
@@ -259,14 +399,24 @@ struct App {
         } else
             w.add(j);
     }
-    bool settled() { return late.empty() && w.idle(); }
+    bool settled() {
+        for (auto& l : live)
+            if (l->stale) return false;
+        return late.empty() && w.idle();
+    }
+    void frameOn(const TileData* d) {
+        int tx = cam.tx, tz = cam.tz;
+        cam = camFor(s, d);
+        cam.tx = tx;
+        cam.tz = tz;
+    }
 
     // ---- pictures for the cards
     int place(const std::string& key) {
         auto it = cell.find(key);
         if (it != cell.end()) return it->second;
         int n = (int)cell.size();
-        if (n >= 7 * 24) return -1;
+        if (n >= CARDS) return -1;
         cell[key] = n;
         return n;
     }
@@ -275,6 +425,13 @@ struct App {
     static std::string skyKey(int id) { return id >= SKY_PIC ? "pic" + g_pics[id - SKY_PIC].file : "sky" + std::to_string(id); }
     static std::string objKey(int o) { return "obj" + std::to_string(o); }
     static std::string saveKey(const std::string& file) { return "saved" + file; }
+    static std::string mineKey(const std::string& file) { return "mine" + file; }
+    static std::string meshKey(int i) { return std::string("mesh") + plants::INFO[i].mesh; }
+    void forgetThumb(const std::string& key) {
+        drawn[key] = false;
+        for (size_t i = thumbAsked.size(); i-- > 0;)
+            if (thumbAsked[i] == key) thumbAsked.erase(thumbAsked.begin() + i);
+    }
     bool askThumb(const std::string& key) {
         for (auto& a : thumbAsked)
             if (a == key) return false;
@@ -299,9 +456,9 @@ struct App {
         int cx = slot % 7 * 292 + 2, cy = slot / 7 * 170 + 2;
         showPic(q.sky.id);
         Cam c = camFor(q, d);
-        if (d && !q.kind && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
+        if (d && !q.kind && !GENS[q.land.gen].graph && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
         if (!d) c = camAt(V(0, 40, 0), q.sky.v[SK_AZ] * PI / 180 - .28f, .10f, 1);
-        setFrame(t, q, c, 288 / 166.0f, 55, 20);
+        setFrame(t, q, c, 288 / 166.0f, 55, 20, d);
         if (!d) {
             t.above = q.sky.v[SK_CLOUD] > 0;
             t.below = false;
@@ -355,7 +512,7 @@ struct App {
                 thumbOf[place(key)] = key;
                 if (!loadScape(g_dir + "saved\\" + kp.file, nm, q, b)) continue;
                 if (q.baked) {
-                    drawThumbOf(place(key), q, &b);
+                    drawThumbOf(place(key), q, withEdits(q, std::make_shared<TileData>(b), 0, 0).get());
                     drawn[key] = true;
                 } else {
                     j.kind = 1;
@@ -369,11 +526,25 @@ struct App {
         if (tab == TAB_LANDS)
             for (int g = 0; g < NGEN; g++)
                 for (int p = 0; p < GENS[g].nPresets; p++) {
-                    q.land = recipeOf(g, p, 4242);
-                    q.sky = skyDefault(p < 9 ? (p == 8 ? 6 : p) : 8);
-                    q.sky.v[SK_HAZE] = 460;
+                    setLand(q, g, p, 4242);
+                    q.sky = skyDefault(GENS[g].graph ? worlds::skyOf(g, p) : p < 9 ? (p == 8 ? 6 : p) : 8);
+                    if (!GENS[g].graph) q.sky.v[SK_HAZE] = 460;
                     needThumb(landKey(g, p), q);
                 }
+        if (tab == TAB_OBJECTS) {
+            q.kind = 1;
+            q.sky = skyDefault(1);
+            for (size_t i = 0; i < mine.size(); i++) {
+                q.asset = mine[i];
+                needThumb(mineKey(mineFile[i]), q);
+            }
+            for (int i = 0; i < plants::NINFO; i++)
+                if (!drawn[meshKey(i)]) {
+                    q.asset = assetFor(std::string("mesh:") + plants::INFO[i].mesh, 0, 0);
+                    if (q.asset) needThumb(meshKey(i), q);
+                }
+            q.asset.reset();
+        }
         if (tab == TAB_OBJECTS)
             for (int o = 0; o < hangtown::O_COUNT; o++) {
                 q.kind = 1;
@@ -397,15 +568,19 @@ struct App {
             while (cam.p.z >= TILE) cam.p.z -= TILE, cam.tz++;
         }
         accept();
+        reapply();
+        sketches();
+        if (land) landCam = cam;
+        Live* here = land && s.lay.mode == LAY_ENDLESS ? at(cam.tx, cam.tz) : at(0, 0);
         if (wide_) {
-            Live* l = s.lay.mode == LAY_LOOP ? at(0, 0) : at(cam.tx, cam.tz);
+            Live* l = here;
             if (l) {
-                float g = l->d->ground(cam.p.x, cam.p.z);
+                float g = tmax(l->d->ground(cam.p.x, cam.p.z), l->d->water);
                 cam.p.y = l->d->hang ? tmin(cam.p.y, g - .6f) : tmax(cam.p.y, g + .6f);
             }
         }
         showPic(s.sky.id);
-        setFrame(f, s, cam, aspect, FOV, time);
+        setFrame(f, s, cam, aspect, FOV, time, here ? here->d.get() : 0);
         Cut cut = land ? cutOf(s.lay) : Cut();
         if (!land) cut.on = false;
         float reach = wide_ ? s.sky.v[SK_HAZE] * 1.7f : 1e5f;
@@ -449,6 +624,7 @@ struct App {
                 }
             }
         }
+        marks();
         size_t total = 0; // never more than the card has room for: thin out from the far side of the list
         for (auto& i : f.inst) total += i.size();
         if (total > Renderer::MAX_INST) f.haze = tmin(f.haze, 400.0f);
@@ -504,10 +680,19 @@ struct App {
 
     // ---- out into files
     std::string title() const {
-        if (s.kind) return std::string(hangtown::object(s.obj).name) + " " + std::to_string(s.objSeed);
+        if (s.kind) return s.asset ? s.asset->name : std::string(hangtown::object(s.obj).name) + " " + std::to_string(s.objSeed);
+        if (GENS[s.land.gen].graph) {
+            std::string n = GENS[s.land.gen].presets[s.land.preset];
+            if (!worlds::isStart(s.land.gen)) n = std::string(GENS[s.land.gen].name) + " " + n;
+            return s.land.seed ? n + " " + std::to_string(s.land.seed) : n;
+        }
         return std::string(GENS[s.land.gen].presets[s.land.preset]) + (GENS[s.land.gen].hang ? " hanging " : " standing ") + std::to_string(s.land.seed);
     }
     void save() {
+        if (s.kind && s.asset) {
+            saveAsset();
+            return;
+        }
         folder("saved");
         Live* l = at(0, 0);
         bool piece = !s.kind && s.lay.mode == LAY_PIECE;
@@ -515,12 +700,18 @@ struct App {
             say("still growing, try again in a moment");
             return;
         }
-        std::string n = freeName("saved", title(), ".scape");
-        if (!saveScape(g_dir + "saved\\" + n + ".scape", n, s, piece ? l->d.get() : 0)) {
+        std::string n = cleanName(fileName);
+        if (n.empty()) n = title();
+        bool again = n + ".scape" == savedName && exists(g_dir + "saved\\" + savedName);
+        if (!again) n = freeName("saved", n, ".scape");
+        if (!saveScape(g_dir + "saved\\" + n + ".scape", n, s, piece ? l->raw.get() : 0)) {
             say("could not write to the saved folder");
             return;
         }
-        say("saved as " + n);
+        say((again ? "saved over " : "saved as ") + n);
+        savedName = n + ".scape";
+        fileName = n;
+        forgetThumb(saveKey(savedName));
         scan();
     }
     void open(const std::string& file) {
@@ -531,15 +722,16 @@ struct App {
             say(file + " could not be read");
             return;
         }
-        s = q;
-        changed();
+        show(q);
+        dropAll();
         if (q.baked) {
             s.baked = true;
             baked = std::make_shared<TileData>(b);
         }
         savedName = file;
-        cam = camFor(s, 0);
-        reframe = true;
+        fileName = stem(file);
+        assetFile.clear();
+        autoSky = false;
     }
     void exportModel() {
         Live* l = s.lay.mode == LAY_ENDLESS && !s.kind ? at(cam.tx, cam.tz) : at(0, 0);
@@ -553,7 +745,7 @@ struct App {
         std::shared_ptr<TileData> d = l->d;
         Cut cut = s.kind ? Cut() : cutOf(s.lay);
         if (s.kind) cut.on = false;
-        Surface sf = s.kind ? Surface::flat() : Surface::of(s.lay, d->base);
+        Surface sf = s.kind ? Surface::flat() : Surface::of(s.lay, groundLevel(s, d.get()), d->hang);
         int wr = s.lay.wraps;
         float th = s.lay.thick, nt = s.sky.v[SK_NIGHT];
         std::string path = g_dir + "exports\\" + n + ".glb";
@@ -627,7 +819,7 @@ struct App {
                 if (g_pics[i].file == n + ".hdr") s.sky = skyDefault(SKY_PIC + (int)i);
         }
     }
-    static std::string skyName(int id) { return id >= SKY_PIC ? g_pics[id - SKY_PIC].name : id == SKY_DRIFT ? "the long drift" : hangtown::SKIES[id].name; }
+    static std::string skyName(int id) { return id >= SKY_PIC ? g_pics[id - SKY_PIC].name : id == SKY_DRIFT ? "the long drift" : skyPal(id).name; }
     void dropFile(const std::string& path) {
         size_t sl = path.find_last_of("\\/");
         std::string file = path.substr(sl + 1), ext = file.size() > 4 ? file.substr(file.size() - 4) : "";
@@ -657,20 +849,34 @@ struct App {
         vpX = (int)LW;
         vpY = (int)TH;
         vpW = tmax(16, W - (int)(LW + RW));
-        vpH = tmax(16, H - (int)(TH + BH));
+        int below = panels && nodes ? (int)((H - TH - BH) * .52f) : 0;
+        vpH = tmax(16, H - (int)(TH + BH) - below);
+        Input real = ui.in;
+        if (pop.on) { // a list is open: nothing under it feels the mouse
+            ui.in.x = ui.in.y = -1e5f;
+            ui.in.wheel = 0;
+            ui.in.pressed = ui.in.released = ui.in.rpressed = ui.in.dbl = false;
+        }
+        bool onTool = false;
         if (panels) {
+            onTool = overlay();
             left(LW);
             right((float)W - RW, RW);
             top(LW, (float)vpW, TH);
+            if (below) board(LW, (float)(vpY + vpH), (float)vpW, (float)below);
+            ui.noClip();
             status(LW, (float)H - BH, (float)vpW, BH);
         }
+        bool wasPop = pop.on;
+        ui.in = real;
         if (noteT > 0 && !note.empty()) {
             float w1 = ui.font.width(note.c_str(), BODY) + 24 * K, x = vpX + (vpW - w1) * .5f, y = vpY + vpH - 48 * K;
             ui.rect(x, y, w1, 28 * K, INK);
             ui.write(x + w1 * .5f, ui.mid(y, 28 * K, BODY), note, BODY, WHITE, 1);
         }
         bool in = ui.in.x >= vpX && ui.in.y >= vpY && ui.in.x < vpX + vpW && ui.in.y < vpY + vpH;
-        ui.captured = !in || !ui.active.empty();
+        if (pop.on) drawPop();
+        ui.captured = !in || !ui.active.empty() || onTool || wasPop || pop.on;
     }
     // One card: a picture, a name, and whether it is the one on show. Returns 1 for a click, 2 for its cross.
     int card(const std::string& id, float x, float y, float w1, const std::string& key, const std::string& name, bool on, bool cross) {
@@ -683,7 +889,7 @@ struct App {
             ui.quad(x, y, x + w1, y + ph, cx / Renderer::ATLAS_W, cy / Renderer::ATLAS_H, (cx + 288) / Renderer::ATLAS_W, (cy + 166) / Renderer::ATLAS_H, 2, WHITE, 1);
         } else {
             ui.rect(x, y, w1, ph, WATER);
-            ui.write(x + w1 * .5f, ui.mid(y, ph, SMALL), cell.size() >= 168 && it == cell.end() ? "no picture" : "growing", SMALL, SOFT, 1);
+            ui.write(x + w1 * .5f, ui.mid(y, ph, SMALL), cell.size() >= CARDS && it == cell.end() ? "no picture" : "growing", SMALL, SOFT, 1);
         }
         ui.rect(x, y + ph, w1, h - ph, on ? INK : o ? WHITE : PANEL2);
         ui.write(x + 6 * K, ui.mid(y + ph, h - ph, BODY), name, BODY, on ? WHITE : INK, 0, w1 - (cross ? 28 : 10) * K);
@@ -747,33 +953,44 @@ struct App {
         };
         float x;
         if (tab == TAB_LANDS) {
-            for (int g = 0; g < NGEN; g++) {
+            for (int i = 0; i < NGEN; i++) {
+                int g = i == 0 ? 2 : i < 3 ? i - 1 : i; // what to start from comes first
                 ui.heading(M, y, LW - 2 * M - 8 * K, GENS[g].name);
                 y += 13 * K;
-                ui.wrap(M, y, LW - 2 * M - 10 * K, GENS[g].about, SMALL, SOFT, 14 * K);
-                y += 0 * K;
+                if (GENS[g].about[0]) ui.wrap(M, y, LW - 2 * M - 10 * K, GENS[g].about, SMALL, SOFT, 14 * K);
+                else y -= 8 * K;
                 for (int p = 0; p < GENS[g].nPresets; p++) {
                     pos(x);
                     bool on = !s.kind && s.land.gen == g && s.land.preset == p;
                     if (card(landKey(g, p), x, y, cw, landKey(g, p), GENS[g].presets[p], on, false) == 1) {
                         Scene q = s;
                         q.kind = 0;
-                        q.land = recipeOf(g, p, s.land.seed);
-                        bool same = !s.kind && !s.baked && GENS[s.land.gen].hang == GENS[g].hang;
+                        setLand(q, g, p, s.land.seed ? s.land.seed : 4242);
+                        bool same = !s.kind && !s.baked && GENS[s.land.gen].hang == GENS[g].hang && !GENS[g].graph && !GENS[s.land.gen].graph;
+                        if (autoSky && GENS[g].graph) q.sky = keepSky(worlds::skyOf(g, p));
+                        else if (autoSky && s.sky.id >= SKY_FIRST_OWN) q.sky = skyDefault(0);
                         Cam c = cam;
                         show(q);
-                        if (same) cam = c;
+                        if (same) cam = c, reframe = false;
+                        fileName.clear();
+                        savedName.clear();
                     }
                     next();
                 }
                 done();
             }
         } else if (tab == TAB_SKIES) {
-            ui.heading(M, y, LW - 2 * M - 8 * K, "made by numbers");
-            y += 5 * K;
             for (int i = 0; i < SKY_COUNT; i++) {
+                if (i == 0 || i == SKY_FIRST_OWN) {
+                    done();
+                    ui.heading(M, y, LW - 2 * M - 8 * K, i ? "from the other projects" : "hangtown");
+                    y += 5 * K;
+                }
                 pos(x);
-                if (card(skyKey(i), x, y, cw, skyKey(i), skyName(i), s.sky.id == i, false) == 1) s.sky = keepSky(i);
+                if (card(skyKey(i), x, y, cw, skyKey(i), skyName(i), s.sky.id == i, false) == 1) {
+                    s.sky = keepSky(i);
+                    autoSky = false;
+                }
                 next();
             }
             done();
@@ -783,18 +1000,74 @@ struct App {
             for (int i = 0; i < (int)g_pics.size(); i++) {
                 pos(x);
                 int id = SKY_PIC + i;
-                if (!g_pics[i].bad && card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1 && loadPic(i)) s.sky = skyDefault(id);
+                if (!g_pics[i].bad && card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1 && loadPic(i)) s.sky = skyDefault(id), autoSky = false;
                 if (!g_pics[i].bad) next();
             }
             done();
         } else if (tab == TAB_OBJECTS) {
-            ui.heading(M, y, LW - 2 * M - 8 * K, "hangtown");
+            const float hw = LW - 2 * M - 8 * K;
+            bool put = !s.kind && tool == T_PLACE; // then a card says what to put down
+            y += 8 * K;
+            if (ui.button("anew", M, y, hw, 26 * K, "New object", false, true)) newAsset();
+            y += 32 * K;
+            if (put) {
+                y += 10 * K;
+                ui.wrap(M, y, hw, "Click a card, then click the ground to put one down.", SMALL, SOFT, 14 * K);
+                y -= 8 * K;
+            }
+            if (!mine.empty()) ui.heading(M, y, hw, "yours"), y += 5 * K;
+            for (size_t i = 0; i < mine.size(); i++) {
+                pos(x);
+                std::string file = mineFile[i], key = mineKey(file), what = "asset:" + mine[i]->name;
+                int c = card(key, x, y, cw, key, sure == key ? "again to delete" : mine[i]->name, put ? item == what : s.kind && s.asset && assetFile == file, true);
+                next();
+                if (c == 1) {
+                    sure.clear();
+                    if (put) item = what;
+                    else openAsset(mine[i], file);
+                }
+                if (c == 2 && sure != key) sure = key;
+                else if (c == 2) {
+                    DeleteFileW(wide(g_dir + "assets\\" + file).c_str());
+                    forgetThumb(key);
+                    if (assetFile == file) assetFile.clear();
+                    sure.clear();
+                    scan();
+                    break;
+                }
+            }
+            done();
+            static const char* const G[3] = { "shapes", "plants", "stones and things" };
+            for (int g = 0; g < 3; g++) {
+                ui.heading(M, y, hw, G[g]);
+                y += 5 * K;
+                for (int i = 0; i < plants::NINFO; i++) {
+                    if (plants::INFO[i].group != g) continue;
+                    pos(x);
+                    std::string what = std::string("mesh:") + plants::INFO[i].mesh;
+                    if (card(meshKey(i), x, y, cw, meshKey(i), plants::INFO[i].name, put ? item == what : s.kind && s.asset && s.asset->from == what && assetFile.empty(), false) == 1) {
+                        if (put) item = what;
+                        else if (AssetP a = assetFor(what, 0, 0)) openAsset(a, "");
+                    }
+                    next();
+                }
+                done();
+            }
+            ui.heading(M, y, hw, "hangtown");
             y += 5 * K;
             for (int i = 0; i < hangtown::O_COUNT; i++) {
                 pos(x);
-                if (card(objKey(i), x, y, cw, objKey(i), hangtown::object(i).name, s.kind && s.obj == i, false) == 1) {
+                std::string what = std::string("object:") + hangtown::object(i).name;
+                if (card(objKey(i), x, y, cw, objKey(i), hangtown::object(i).name, put ? item == what : s.kind && !s.asset && s.obj == i, false) == 1) {
+                    if (put) {
+                        item = what;
+                        next();
+                        continue;
+                    }
                     Scene q = s;
                     q.kind = 1;
+                    q.asset.reset();
+                    assetFile.clear();
                     setObject(q, i);
                     show(q);
                 }
@@ -819,9 +1092,7 @@ struct App {
                         continue;
                     }
                     DeleteFileW(wide(g_dir + "saved\\" + kp.file).c_str());
-                    drawn[saveKey(kp.file)] = false;
-                    for (size_t i = thumbAsked.size(); i-- > 0;)
-                        if (thumbAsked[i] == saveKey(kp.file)) thumbAsked.erase(thumbAsked.begin() + i);
+                    forgetThumb(saveKey(kp.file));
                     sure.clear();
                     scan();
                     break;
@@ -837,7 +1108,7 @@ struct App {
     }
     SkyR keepSky(int id) const { // a new palette under the same sun and clouds
         SkyR q = skyDefault(id);
-        if (s.sky.id < SKY_PIC)
+        if (s.sky.id < SKY_PIC && (s.sky.id < SKY_FIRST_OWN) == (id < SKY_FIRST_OWN) && s.sky.v[SK_CLOUD] > 0 && q.v[SK_CLOUD] > 0)
             for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE }) q.v[i] = s.sky.v[i];
         return q;
     }
@@ -860,28 +1131,33 @@ struct App {
                 }
                 bool regrow = m == LAY_ENDLESS || s.lay.mode == LAY_ENDLESS || s.baked;
                 s.lay.mode = m;
+                Live* l = at(0, 0);
+                std::shared_ptr<TileData> d = l ? l->d : std::shared_ptr<TileData>();
                 if (regrow) {
                     changed();
-                    for (size_t i = live.size(); i-- > 0;) drop(i);
+                    dropAll();
+                    reframe = true;
                 }
-                cam = camFor(s, 0);
+                sel.on = false;
+                cam = camFor(s, d.get());
             }
         } else
-            ui.write(x + 12 * K, ui.mid(0, h, HEAD), hangtown::object(s.obj).name, HEAD, INK);
+            ui.write(x + 12 * K, ui.mid(0, h, HEAD), s.asset ? s.asset->name : hangtown::object(s.obj).name, HEAD, INK, 0, 280 * K);
         int q = ui.segments("look", x + w1 - (tight ? 200 : 298) * K, y, 190 * K, bh, Q, 3, look);
         if (q >= 0) look = q;
         if (!tight && ui.button("frame", x + w1 - 100 * K, y, 90 * K, bh, "Frame it")) frameIt();
     }
     void frameIt() {
-        Live* l = at(0, 0);
-        cam = camFor(s, l ? l->d.get() : 0);
+        Live* l = s.lay.mode == LAY_ENDLESS && !s.kind ? at(cam.tx, cam.tz) : at(0, 0);
+        frameOn(l ? l->d.get() : 0);
     }
     void status(float x, float y, float w1, float h) {
         ui.rect(x, y, w1, h, PANEL);
         ui.rect(x, y, w1, k, INK);
         Live* l = s.kind || s.lay.mode != LAY_ENDLESS ? at(0, 0) : at(cam.tx, cam.tz);
         char a[300] = "growing", b[200];
-        if (l && !s.kind) snprintf(a, sizeof a, "%d buildings   %d roads   %d trees   %d things%s", l->d->nBuild, l->d->nRoad, l->d->nTree, (int)l->d->parts.size(), l->version != version ? "   growing" : "");
+        if (l && !s.kind && GENS[s.land.gen].graph) snprintf(a, sizeof a, "%d things   ground from %.1f to %.1f m%s", (int)l->d->parts.size(), l->d->lo, l->d->hi, l->version != version ? "   growing" : "");
+        else if (l && !s.kind) snprintf(a, sizeof a, "%d buildings   %d roads   %d trees   %d things%s", l->d->nBuild, l->d->nRoad, l->d->nTree, (int)l->d->parts.size(), l->version != version ? "   growing" : "");
         if (l && s.kind) {
             vec3 lo, hi;
             objectBox(*l->d, lo, hi);
@@ -898,11 +1174,19 @@ struct App {
         const float K = k, M = 14 * K, w1 = RW - 2 * M - 6 * K;
         ui.noClip();
         ui.rect(x0, 0, RW, (float)H, PANEL);
-        float x = x0 + M, foot = 74 * K, h = H - foot, y = -floorf(scrollR), top0 = y;
+        bool own = s.kind && s.asset;
+        float x = x0 + M, foot = (own ? 74 : 105) * K, h = H - foot, y = -floorf(scrollR), top0 = y;
         if (ui.over(x0, 0, RW, h)) scrollR -= ui.in.wheel * 60 * K;
         ui.clip(x0, 0, RW, h);
         bool re = false;
         if (s.kind) {
+            y += 10 * K;
+            if (ui.button("toLand", x, y, w1, 24 * K, "Back to the land")) backToLand();
+            y += 24 * K;
+        }
+        if (own && s.kind)
+            shapeRows(x, y, w1);
+        else if (s.kind) {
             const hangtown::ObjDef& d = hangtown::object(s.obj);
             ui.heading(x, y, w1, d.name);
             y += 13 * K;
@@ -916,9 +1200,29 @@ struct App {
             }
             (void)was;
             ui.toggle("grid", x, y, w1, "grid in meters", grid);
-        } else {
+            y += 6 * K;
+            bool apart = ui.button("apart", x, y, w1, 24 * K, "Take it apart and change it");
+            y += 29 * K;
+            bool putIt = ui.button("putit", x, y, w1, 24 * K, "Put it into the land");
+            y += 30 * K;
+            if (apart || putIt) {
+                auto a = std::make_shared<Asset>(assetFromObject(s.obj, s.objSeed, s.objV));
+                if (apart) {
+                    openAsset(a, "");
+                    re = false;
+                } else {
+                    tuned = a;
+                    item = "tuned:" + a->name;
+                    backToLand();
+                    tool = T_PLACE;
+                }
+            }
+        } else if (s.graph && node >= 0 && node < (int)s.graph->n.size() && nodes && !s.baked)
+            nodePanel(x, y, w1);
+        else {
             const GenDef& g = GENS[s.land.gen];
-            ui.heading(x, y, w1, g.presets[s.land.preset]);
+            toolRows(x, y, w1);
+            ui.heading(x, y, w1, g.graph && !worlds::isStart(s.land.gen) ? std::string(g.name) + ", " + g.presets[s.land.preset] : g.presets[s.land.preset]);
             if (s.baked) {
                 y += 14 * K;
                 ui.wrap(x, y, w1, "This piece is set: it is drawn from the file, stone for stone, not grown. Growing it again gives you the knobs back.", BODY, SOFT, 17 * K);
@@ -927,12 +1231,28 @@ struct App {
             } else {
                 seedRow(x, y, w1, s.land.seed, re);
                 layoutRows(x, y, w1);
+                if (s.graph) worldRows(x, y, w1);
                 float def[MAXP];
-                g.preset(s.land.preset, def);
+                if (g.preset) g.preset(s.land.preset, def);
                 for (int i = 0; i < g.nPar; i++) {
                     if (g.par[i].group) ui.heading(x, y, w1, g.par[i].group);
                     re |= ui.slider(std::string("k") + g.par[i].name, x, y, w1, g.par[i].name, s.land.v[i], g.par[i].lo, g.par[i].hi, g.par[i].step, def[i]);
                 }
+            }
+            if (s.edits) {
+                int put = 0, gone = 0;
+                for (auto& t : s.edits->t) put += (int)t.second->put.size(), gone += (int)t.second->gone.size();
+                ui.heading(x, y, w1, "done by hand");
+                char b[120];
+                snprintf(b, sizeof b, "%d put down, %d taken away, ground on %d tiles", put, gone, (int)s.edits->t.size());
+                ui.write(x, y + 13 * K, b, SMALL, SOFT);
+                y += 20 * K;
+                if (ui.button("noedits", x, y, w1, 24 * K, "Undo everything done by hand") && !we) {
+                    s.edits.reset();
+                    sel.on = false;
+                    for (auto& l : live) l->stale = true;
+                }
+                y += 28 * K;
             }
         }
         ui.heading(x, y, w1, "sky");
@@ -954,6 +1274,7 @@ struct App {
             }
             ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, nm, s.sky.v[i], lo, hi, st, sd.v[i], i == SK_WHERE ? WHERE : 0);
         }
+        skyRows(x, y, w1);
         y += 6 * K;
         if (!pic && ui.button("keep", x, y, w1, 24 * K, "Keep as a set sky")) exportSky(true);
         if (!pic) y += 34 * K;
@@ -964,6 +1285,11 @@ struct App {
         ui.rect(x0, h, RW, foot, PANEL);
         ui.rect(x0, h, RW, K, RULE);
         float bw = (RW - 2 * M - 6 * K) / 2, by = h + 9 * K, bh = 26 * K;
+        if (!own) {
+            std::string nm = fileName;
+            if (ui.field("fname", x, by, bw * 2 + 6 * K, bh, nm, "a name to save it under")) fileName = cleanName(nm);
+            by += bh + 5 * K;
+        }
         if (ui.button("save", x, by, bw, bh, "Save", false, true)) save();
         if (ui.button("glb", x + bw + 6 * K, by, bw, bh, "Export model")) exportModel();
         by += bh + 5 * K;
@@ -999,6 +1325,7 @@ struct App {
             ui.text.clear();
         }
         ed = ui.editing == "seed";
+        ui.seen = ui.seen || ed;
         ui.rect(x, y, w1 * .56f, 26 * K, WHITE);
         ui.frame(x, y, w1 * .56f, 26 * K, K, ed ? MARK : o ? SOFT : RULE);
         ui.write(x + 8 * K, ui.mid(y, 26 * K, BODY), "seed " + (ed ? ui.text + "_" : std::to_string(seed)), BODY, INK);
@@ -1060,6 +1387,7 @@ struct App {
                         int c = (j * 4 + 2) * GW + i * 4 + 2;
                         float town = d.town[c], wood = d.wood[c], road = d.road[c];
                         Col a = road < 4.5f ? INK : town > .5f ? hex(0xD9A98A) : wood > .5f ? hex(0x8FB08A) : LAND;
+                        if (GENS[s.land.gen].graph) a = d.h[c] < d.water ? WATER : Ui::col(unCol(d.gpu[c].color));
                         float xa = floorf(x + i * ms / N), xb = floorf(x + (i + 1) * ms / N), ya = floorf(y + j * ms / N), yb = floorf(y + (j + 1) * ms / N);
                         if (a.r != LAND.r) ui.quad(xa, ya, xb, yb, 0, 0, 0, 0, 0, a, 1);
                     }
@@ -1117,6 +1445,7 @@ struct App {
         r.sizeTarget(r.view, tw, th);
     }
 };
+#include "editor.h"
 static App A;
 
 // ---- the self-test: no window, nothing on the desktop. What it finds goes to test_results\.
@@ -1313,7 +1642,7 @@ static void checks() {
     CHECK(glbOk(g) && tris > 1000, "a round piece as .glb: %.1f MB, %u triangles", g.size() / 1048576.0, tris);
     Layout ls;
     ls.mode = LAY_SURFACE;
-    g = buildGlb(a, none, Surface::of(ls, a.base), 1, 0, 0, 1024, &tris);
+    g = buildGlb(a, none, Surface::of(ls, a.base, a.hang), 1, 0, 0, 1024, &tris);
     CHECK(glbOk(g), "a sphere as .glb: %.1f MB, %u triangles", g.size() / 1048576.0, tris);
     int badObj = 0;
     for (int o = 0; o < hangtown::O_COUNT; o++)
@@ -1342,10 +1671,16 @@ static void checks() {
     }
     CHECK(ok && err < .01f, "an .hdr comes back within %.2f%%", err * 100);
 }
+#include "edittest.h"
 static int selfTest(HINSTANCE hi, const std::string& what) {
     folder("test_results");
     auto has = [&](const char* w) { return what.find(w) != std::string::npos; };
     if (has("check")) checks();
+    if (has("graphs")) {
+        nodeChecks();
+        worldChecks();
+        editChecks();
+    }
     A.start();
     A.r.init(0, hi, true);
     A.size(1600, 900, 1);
@@ -1494,6 +1829,8 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         A.show(s);
         shot("picture_sky", false);
     }
+    if (has("editor")) editorTest();
+    if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);
     A.w.stop();
     LOG("%s", g_bad ? "THERE ARE FAILURES" : "ALL GOOD");
@@ -1567,15 +1904,9 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_KEYDOWN:
-        if (!A.ui.editing.empty() || (lp & 0x40000000)) return 0;
-        if (wp == 'F') A.frameIt();
-        if (wp == 'H') A.panels = !A.panels;
-        if (wp == 'R') {
-            (A.s.kind ? A.s.objSeed : A.s.land.seed) = App::newSeed();
-            A.changed();
-        }
-        if (wp == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) A.save();
+        if ((lp & 0x40000000) && wp != 'Z' && wp != 'Y' && wp != VK_OEM_4 && wp != VK_OEM_6) return 0;
         if (wp == VK_F12) A.note = "shot";
+        g_in.keys.push_back((int)wp);
         return 0;
     }
     return DefWindowProcW(h, m, wp, lp);
@@ -1599,6 +1930,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_dir.resize(g_dir.find_last_of('\\') + 1);
     std::string args = cmd ? cmd : "";
     hangtown::addMeshes();
+    plants::addMeshes();
+    worlds::addAll();
     size_t ta = args.find("--test");
     if (ta != std::string::npos) {
         g_test = true;
@@ -1637,6 +1970,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_in.pressed = g_in.released = g_in.rpressed = g_in.dbl = false;
         g_in.wheel = 0;
         g_in.chars.clear();
+        g_in.keys.clear();
         g_dx = g_dy = 0;
         MSG m;
         while (PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) {
@@ -1671,12 +2005,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         bool pic = A.note == "shot";
         if (pic) A.note.clear();
+        g_in.ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        g_in.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        A.keys(g_in);
         A.ui.begin(g_in);
         A.draw();
         POINT cp;
         bool inside = !A.ui.captured && GetCursorPos(&cp) && WindowFromPoint(cp) == g_wnd;
+        bool tooled = A.useTool(g_in, inside, dt);
         if (g_in.pressed && inside) {
-            g_hold = 1;
+            if (!tooled) g_hold = 1;
             A.ui.editing.clear();
         }
         if (g_in.rpressed && inside) g_hold = 2;
@@ -1689,6 +2027,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         A.thumbs();
         A.target();
         A.build(A.vpW / (float)A.vpH, A.r.view.h);
+        A.commit();
         if (pic) screenshot();
         A.r.draw(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
         if (!g_focus) Sleep(60);

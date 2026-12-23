@@ -1,0 +1,1044 @@
+// graph.h - worlds out of nodes. Every node turns a place into a number; wires carry those numbers along until they reach the
+// outputs: the height of the ground, its paint, and the things standing on it.
+//
+// Everything is worked out on the world's own 2 m lattice, by whole-number position, so a tile and its neighbor compute exactly the same
+// value for the corners they share. Nodes that look around themselves (smooth, erosion, ...) get a margin as wide as they can see.
+// In a loop every lattice wraps round after 512 m instead.
+#pragma once
+#include "assets.h"
+#include "grounds.h"
+
+enum { F_SOURCE, F_CHANGE, F_MIX, F_OUT, F_COUNT };
+enum { RAIN_SOFT = 2 }; // soft passes after the rain
+enum {
+    N_NOISE, N_CELLS, N_WAVES, N_STAMPS, N_PATH, N_RAMP, N_VALUE, N_GROUND,
+    N_WARP, N_LEVELS, N_CURVE, N_TERRACE, N_SMOOTH, N_EROSION, N_CRUMBLE, N_SLOPE, N_BAND, N_HOLLOWS, N_FLOW, N_SPREAD, N_CHANGE,
+    N_MATH, N_BLEND,
+    N_WORLD, N_PAINT, N_SCATTER, N_COUNT
+};
+static const int NP = 16;
+struct NodeDef {
+    const char *id, *name, *about;
+    int fam, nIn;
+    const char* in[3];
+    int nPar;
+    ParamDef p[NP]; // a name that starts with # is a color: it and the next two
+    float def[NP];
+    const char* const* names[NP];
+};
+static const char* const NOISE_KINDS[] = { "hills", "soft", "ridges", "billows", "swirls" };
+static const char* const CELL_KINDS[] = { "dots", "cracks", "plates", "walls" };
+static const char* const STAMP_KINDS[] = { "mound", "cone", "crater", "mesa", "bowl", "ring", "volcano" };
+static const char* const RAMP_KINDS[] = { "to the east", "to the south", "from the middle", "from the middle, square" };
+static const char* const DIRS[] = { "south", "east" };
+static const char* const SLOPE_KINDS[] = { "where it is steep", "where it is flat" };
+static const char* const HOLLOW_KINDS[] = { "hollows", "tops" };
+static const char* const CHANGE_KINDS[] = { "1 minus it", "minus it", "without sign", "squared", "root", "whole steps", "fold" };
+static const char* const MATH_KINDS[] = { "a + b", "a - b", "a x b", "lower of the two", "higher of the two", "average", "difference", "a to the b" };
+static const char* const YESNO[] = { "no", "yes" };
+static const char* const* groundNames() {
+    static std::vector<const char*> v;
+    if (v.empty())
+        for (const grounds::Ground& g : grounds::ALL) v.push_back(g.name);
+    return v.data();
+}
+#define P_SEED { "seed", 0, 999, 1, 0 }
+#define P_LOW(a, b, c) { "low", a, b, c, 0 }
+#define P_HIGH(a, b, c) { "high", a, b, c, 0 }
+static const NodeDef NODES[N_COUNT] = {
+    { "noise", "Noise", "Random hills. Size is how far apart they are, detail how many smaller ones ride on top.", F_SOURCE, 0, {}, 8,
+      { { "kind", 0, 4, 1, 0 }, { "size, m", 4, 512, 1, 0 }, { "detail", 1, 8, 1, 0 }, { "roughness", .1f, .9f, .01f, 0 }, { "stretch", .2f, 5, .01f, 0 }, P_LOW(-200, 200, .01f), P_HIGH(-200, 200, .01f), P_SEED }, { 0, 170, 5, .5f, 1, 0, 1, 1 }, { NOISE_KINDS } },
+    { "cells", "Cells", "Splits the land into cells, like dried mud or paving. Plates gives every cell a height of its own.", F_SOURCE, 0, {}, 6,
+      { { "kind", 0, 3, 1, 0 }, { "size, m", 4, 256, 1, 0 }, { "disorder", 0, 1, .01f, 0 }, P_LOW(-200, 200, .01f), P_HIGH(-200, 200, .01f), P_SEED }, { 0, 64, 1, 0, 1, 1 }, { CELL_KINDS } },
+    { "waves", "Waves", "Rows of dunes or ripples. Sharpness gives them a steep side.", F_SOURCE, 0, {}, 7,
+      { { "length, m", 4, 256, 1, 0 }, { "direction", 0, 180, 1, 0 }, { "sharpness", 0, 1, .01f, 0 }, { "wobble", 0, 1, .01f, 0 }, P_LOW(-200, 200, .01f), P_HIGH(-200, 200, .01f), P_SEED }, { 48, 25, .5f, .4f, 0, 1, 1 }, {} },
+    { "stamps", "Stamps", "Drops craters, mounds, mesas or volcanoes here and there. One every 512 m, always, with no disorder gives one per tile, in the middle.", F_SOURCE, 0, {}, 9,
+      { { "kind", 0, 6, 1, 0 }, { "one every, m", 16, 512, 1, 0 }, { "how often", 0, 1, .01f, 0 }, { "smallest radius", 1, 240, 1, 0 }, { "largest radius", 1, 240, 1, 0 }, { "disorder", 0, 1, .01f, 0 }, { "height", -200, 200, .01f, 0 }, { "varied", 0, 1, .01f, 0 }, P_SEED },
+      { 0, 128, .7f, 20, 50, 1, 1, .4f, 1 }, { STAMP_KINDS } },
+    { "path", "Path", "A river or trail that winds across. 1 on it, falling to 0 past the banks: subtract it to dig a bed, or paint with it.", F_SOURCE, 0, {}, 7,
+      { { "runs", 0, 1, 1, 0 }, { "per tile", 1, 4, 1, 0 }, { "width, m", 1, 120, .5f, 0 }, { "banks, m", .5f, 200, .5f, 0 }, { "wander, m", 0, 200, 1, 0 }, { "bends, m", 32, 512, 1, 0 }, P_SEED }, { 0, 1, 12, 24, 60, 170, 1 }, { DIRS } },
+    { "ramp", "Ramp", "Rises evenly from one value to the other. In a loop it comes back down again on the way round.", F_SOURCE, 0, {}, 4,
+      { { "goes", 0, 3, 1, 0 }, { "over, m", 8, 2048, 1, 0 }, P_LOW(-500, 500, .01f), P_HIGH(-500, 500, .01f) }, { 2, 256, 0, 1 }, { RAMP_KINDS } },
+    { "value", "Number", "The same number everywhere.", F_SOURCE, 0, {}, 1, { { "value", -500, 500, .01f, 0 } }, { 1 }, {} },
+    { "ground", "Game ground", "The ground of one of the other projects, by its own formula. With seed 0 and size 1 it is the very place from the game.", F_SOURCE, 0, {}, 6,
+      { { "which", 0, (float)grounds::N - 1, 1, 0 }, { "size", .05f, 8, .01f, 0 }, { "height", 0, 5, .01f, 0 }, { "raise, m", -1000, 500, .5f, 0 }, { "east, m", -20000, 20000, 1, 0 }, { "south, m", -20000, 20000, 1, 0 } }, { 0, 1, 1, 0, 0, 0 }, { groundNames() } },
+
+    { "warp", "Warp", "Pushes its input around, so straight things bend. Plug something into push to decide where.", F_CHANGE, 2, { "in", "push" }, 3,
+      { { "strength, m", 0, 200, .5f, 0 }, { "size, m", 8, 512, 1, 0 }, P_SEED }, { 30, 120, 1 }, {} },
+    { "levels", "Levels", "Takes one range and turns it into another. Kept inside means nothing gets out of the new range.", F_CHANGE, 1, { "in" }, 6,
+      { { "from", -200, 200, .01f, 0 }, { "to", -200, 200, .01f, 0 }, P_LOW(-200, 200, .01f), P_HIGH(-200, 200, .01f), { "bend", .2f, 5, .01f, 0 }, { "kept inside", 0, 1, 1, 0 } }, { 0, 1, 0, 1, 1, 1 }, { 0, 0, 0, 0, 0, YESNO } },
+    { "curve", "Curve", "Draw what comes out for what goes in. Drag the five points in the picture.", F_CHANGE, 1, { "in" }, 9,
+      { { "from", -200, 200, .01f, 0 }, { "to", -200, 200, .01f, 0 }, { "at 0", 0, 1, .01f, 0 }, { "at 1/4", 0, 1, .01f, 0 }, { "at 1/2", 0, 1, .01f, 0 }, { "at 3/4", 0, 1, .01f, 0 }, { "at 1", 0, 1, .01f, 0 }, P_LOW(-200, 200, .01f), P_HIGH(-200, 200, .01f) },
+      { 0, 1, 0, .1f, .5f, .9f, 1, 0, 1 }, {} },
+    { "terrace", "Terraces", "Cuts slopes into steps.", F_CHANGE, 1, { "in" }, 3, { { "step", .05f, 60, .05f, 0 }, { "sharpness", 0, 1, .01f, 0 }, { "how much", 0, 1, .01f, 0 } }, { 8, .8f, 1 }, {} },
+    { "smooth", "Smooth", "Takes the edges off.", F_CHANGE, 1, { "in" }, 1, { { "radius, m", 2, 60, 1, 0 } }, { 10 }, {} },
+    { "erosion", "Rain", "Lets it rain: water runs down, digs gullies and leaves what it carried in the valleys. Wants heights in meters.", F_CHANGE, 1, { "height" }, 4,
+      { { "how long", 1, 44, 1, 0 }, { "digging", 0, 3, .01f, 0 }, { "settling", 0, 1, .01f, 0 }, { "how much", 0, 1, .01f, 0 } }, { 30, 1, .3f, 1 }, {} },
+    { "crumble", "Crumble", "Whatever is steeper than this falls down and makes a slope at the bottom. Wants heights in meters.", F_CHANGE, 1, { "height" }, 2, { { "holds up to, degrees", 5, 80, 1, 0 }, { "how long", 1, 40, 1, 0 } }, { 38, 20 }, {} },
+    { "slope", "Steepness", "1 where the ground is steep, 0 where it is not. For cliffs, or for trees that want level ground.", F_CHANGE, 1, { "height" }, 3, { { "gives 1", 0, 1, 1, 0 }, { "from, degrees", 0, 85, 1, 0 }, { "to, degrees", 1, 90, 1, 0 } }, { 0, 28, 42 }, { SLOPE_KINDS } },
+    { "band", "Between", "1 where the input is between two values. For beaches, snow lines, tree lines.", F_CHANGE, 1, { "in" }, 3, { { "from", -300, 1000, .05f, 0 }, { "to", -300, 1000, .05f, 0 }, { "soft edge", 0, 100, .05f, 0 } }, { 0, 3, 1 }, {} },
+    { "hollows", "Hollows", "1 in the dips, or on the tops, compared with the ground around.", F_CHANGE, 1, { "height" }, 3, { { "gives 1", 0, 1, 1, 0 }, { "looks around, m", 4, 60, 1, 0 }, { "strength", .05f, 5, .01f, 0 } }, { 0, 24, 1 }, { HOLLOW_KINDS } },
+    { "flow", "Where water runs", "Follows the rain downhill. Close to 1 in stream beds, 0 on the ridges. Trees like it.", F_CHANGE, 1, { "height" }, 2, { { "how far", 4, 90, 1, 0 }, { "strength", .1f, 3, .01f, 0 } }, { 50, 1 }, {} },
+    { "spread", "Spread", "Starts as scattered dots, as many as the input says, that then join up or die out by their neighbors. Caves, lichen, patches.", F_CHANGE, 1, { "chance" }, 4,
+      { { "chance", 0, 1, .01f, 0 }, { "how long", 0, 16, 1, 0 }, { "neighbors wanted", 3, 6, 1, 0 }, P_SEED }, { .5f, 5, 5, 1 }, {} },
+    { "change", "Change", "One small sum on the input.", F_CHANGE, 1, { "in" }, 1, { { "gives", 0, 6, 1, 0 } }, { 0 }, { CHANGE_KINDS } },
+
+    { "math", "Combine", "Two inputs into one. With nothing plugged into b, the number below is used.", F_MIX, 2, { "a", "b" }, 3, { { "gives", 0, 7, 1, 0 }, { "b", -300, 300, .01f, 0 }, { "soft edge", 0, 40, .1f, 0 } }, { 0, 0, 0 }, { MATH_KINDS } },
+    { "blend", "Blend", "a where the mask is 0, b where it is 1.", F_MIX, 3, { "a", "b", "mask" }, 3, { { "a", -300, 300, .01f, 0 }, { "b", -300, 300, .01f, 0 }, { "mask", 0, 1, .01f, 0 } }, { 0, 1, .5f }, {} },
+
+    { "world", "World", "The land itself. Height in meters goes in here.", F_OUT, 1, { "height" }, 11,
+      { { "times", 0, 200, .01f, "ground" }, { "raise, m", -500, 500, .1f, 0 }, { "#bare ground", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "water", 0, 1, 1, "water" }, { "level, m", -200, 500, .1f, 0 }, { "#water color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "glows", 0, 1, 1, 0 } },
+      { 1, 0, .42f, .48f, .27f, 0, 0, .16f, .36f, .44f, 0 }, { 0, 0, 0, 0, 0, YESNO, 0, 0, 0, 0, YESNO } },
+    { "paint", "Paint", "Colors the ground wherever the mask is 1. The second input goes from the one color to the other.", F_OUT, 2, { "mask", "one to other" }, 9,
+      { { "#one color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#other color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "covers", 0, 1, .01f, 0 }, { "patchy", 0, 1, .01f, 0 }, { "layer", 0, 20, 1, 0 } },
+      { .40f, .47f, .24f, .58f, .53f, .28f, 1, .3f, 5 }, {} },
+    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own.", F_OUT, 1, { "mask" }, 15,
+      { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "above water", 0, 1, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
+        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED },
+      { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1 }, { 0, 0, 0, 0, YESNO } },
+};
+static int nodeType(const std::string& id) {
+    for (int i = 0; i < N_COUNT; i++)
+        if (id == NODES[i].id) return i;
+    return -1;
+}
+
+struct Node {
+    int type;
+    float v[NP];
+    int in[3];  // the nodes plugged in, or -1
+    float x, y; // on the board
+    bool off;   // passes its first input on untouched; an output that is off does nothing
+    std::string what;  // scatter: mesh:, object: or asset:
+    std::string label; // a name of your own for it
+    const char* title() const { return label.empty() ? NODES[type].name : label.c_str(); }
+};
+static Node newNode(int type, float x = 0, float y = 0) {
+    Node n;
+    n.type = type;
+    memcpy(n.v, NODES[type].def, sizeof n.v);
+    n.in[0] = n.in[1] = n.in[2] = -1;
+    n.x = x;
+    n.y = y;
+    n.off = false;
+    if (type == N_SCATTER) n.what = "mesh:pine";
+    return n;
+}
+struct Graph {
+    std::vector<Node> n;
+    std::vector<AssetP> own; // things of yours that it scatters, carried along so that the world is complete by itself
+    int find(int type) const {
+        for (size_t i = 0; i < n.size(); i++)
+            if (n[i].type == type) return (int)i;
+        return -1;
+    }
+    bool uses(int a, int b) const { // does a depend on b?
+        if (a == b) return true;
+        for (int i : n[a].in)
+            if (i >= 0 && uses(i, b)) return true;
+        return false;
+    }
+    bool plug(int from, int to, int slot) { // false: it would run in a circle, or there is nothing to plug
+        if (from < 0 || to < 0 || slot >= NODES[n[to].type].nIn || NODES[n[from].type].fam == F_OUT || uses(from, to)) return false;
+        n[to].in[slot] = from;
+        return true;
+    }
+    void erase(int k) {
+        int through = NODES[n[k].type].nIn ? n[k].in[0] : -1; // whoever it fed gets what it was fed
+        for (Node& m : n)
+            for (int& i : m.in) {
+                if (i == k) i = through;
+                if (i > k) i--;
+            }
+        n.erase(n.begin() + k);
+    }
+    // Every node to the right of what it needs, wires as short as a few passes can make them.
+    void tidy() {
+        std::vector<int> col(n.size(), 0);
+        int last = 0;
+        for (size_t pass = 0; pass < n.size() + 1; pass++)
+            for (size_t i = 0; i < n.size(); i++)
+                for (int k : n[i].in)
+                    if (k >= 0) col[i] = tmax(col[i], col[k] + 1);
+        for (int c : col) last = tmax(last, c);
+        std::vector<int> want = col;
+        for (int pass = 0; pass < last + 1; pass++) // a source stands just before whoever uses it
+            for (size_t i = 0; i < n.size(); i++) {
+                int lo = 1000;
+                for (size_t j = 0; j < n.size(); j++)
+                    for (int k : n[j].in)
+                        if (k == (int)i) lo = tmin(lo, want[j] - 1);
+                if (lo < 1000) want[i] = tmax(col[i], lo);
+                if (NODES[n[i].type].fam == F_OUT) want[i] = last;
+            }
+        std::vector<std::vector<int>> at(last + 1);
+        for (size_t i = 0; i < n.size(); i++) at[want[i]].push_back((int)i);
+        std::vector<float> row(n.size(), 0);
+        for (auto& c : at)
+            for (size_t i = 0; i < c.size(); i++) row[c[i]] = (float)i;
+        for (int pass = 0; pass < 8; pass++)
+            for (int c = pass & 1 ? 0 : last; c >= 0 && c <= last; c += pass & 1 ? 1 : -1) {
+                std::vector<std::pair<float, int>> o;
+                for (int i : at[c]) {
+                    float s = 0;
+                    int m = 0;
+                    for (size_t j = 0; j < n.size(); j++)
+                        for (int q = 0; q < 3; q++) {
+                            if (n[j].in[q] == i) s += row[j] + q * .1f, m++;
+                            if ((int)j == i && n[i].in[q] >= 0) s += row[n[i].in[q]], m++;
+                        }
+                    o.push_back(std::make_pair(m ? s / m : row[i], i));
+                }
+                std::stable_sort(o.begin(), o.end());
+                for (size_t i = 0; i < o.size(); i++) {
+                    at[c][i] = o[i].second;
+                    row[o[i].second] = i - (o.size() - 1) * .5f;
+                }
+            }
+        float x = 0;
+        for (int c = 0; c <= last; c++) { // a tall column stands in two or three rows, like bricks
+            int rows = ((int)at[c].size() + 4) / 5;
+            for (size_t i = 0; i < at[c].size(); i++) {
+                n[at[c][i]].x = x + (i % rows) * 172.0f;
+                n[at[c][i]].y = (i - (at[c].size() - 1) * .5f) * 104.0f / rows;
+            }
+            x += 200 + (tmax(rows, 1) - 1) * 172.0f;
+        }
+    }
+};
+typedef std::shared_ptr<const Graph> GraphP;
+
+// ---- working it out
+typedef std::vector<float> Field;
+struct Spots {
+    std::vector<double> x, z;
+};
+struct Eval {
+    const Graph& g;
+    u32 seed;
+    bool loop;
+    int n, mg, period; // samples along a side with the margin, the margin, samples round a loop
+    double step;
+    long long gx, gz; // which lattice point the first sample is
+    Spots base;
+    std::vector<std::shared_ptr<Field>> memo;
+
+    // How many samples around itself a node looks at, everything before it included.
+    int reach(int i, double st, std::vector<int>& known) const {
+        if (i < 0) return 0;
+        if (known[i] >= 0) return known[i];
+        const Node& q = g.n[i];
+        int m = 0;
+        for (int k : q.in) m = tmax(m, reach(k, st, known));
+        if (!q.off) switch (q.type) {
+            case N_WARP: m += point(q.in[0]) ? 0 : (int)ceil(q.v[0] / st) + 1; break;
+            case N_SMOOTH: m += cells(q.v[0], st) * 2; break;
+            case N_EROSION: m += (int)q.v[0] * 2 + 1 + RAIN_SOFT; break;
+            case N_CRUMBLE: m += (int)q.v[1] * 2; break;
+            case N_SLOPE: m += 1; break;
+            case N_HOLLOWS: m += cells(q.v[1], st) * 2; break;
+            case N_FLOW: m += (int)q.v[0] + 1; break;
+            case N_SPREAD: m += (int)q.v[1] + 1; break;
+            }
+        return known[i] = m;
+    }
+    static int cells(double meters, double st) { return tmax(1, (int)(meters / st * .5 + .5)); }
+    bool point(int i) const { // can it be asked about any place, without its neighbors?
+        if (i < 0) return true;
+        const Node& q = g.n[i];
+        if (!q.off && (q.type == N_SMOOTH || q.type == N_EROSION || q.type == N_CRUMBLE || q.type == N_SLOPE || q.type == N_HOLLOWS || q.type == N_FLOW || q.type == N_SPREAD)) return false;
+        for (int k : q.in)
+            if (!point(k)) return false;
+        return true;
+    }
+    Eval(const Graph& graph, u32 sd, bool lp, int tx, int tz, int perTile) : g(graph), seed(sd), loop(lp) {
+        step = TILE / (double)perTile;
+        period = perTile;
+        std::vector<int> known(g.n.size(), -1);
+        mg = 1;
+        for (size_t i = 0; i < g.n.size(); i++) mg = tmax(mg, reach((int)i, step, known) + 1);
+        mg = tmin(mg, perTile == GN ? 190 : 24);
+        n = perTile + 1 + 2 * mg;
+        gx = (loop ? 0 : (long long)tx * perTile) - mg;
+        gz = (loop ? 0 : (long long)tz * perTile) - mg;
+        base.x.resize((size_t)n * n);
+        base.z.resize((size_t)n * n);
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++) {
+                base.x[(size_t)j * n + i] = wrap(gx + i) * step;
+                base.z[(size_t)j * n + i] = wrap(gz + j) * step;
+            }
+        memo.resize(g.n.size());
+    }
+    long long wrap(long long k) const { return loop ? ((k % period) + period) % period : k; }
+    int at(int x, int z) const { return (z + mg) * n + x + mg; } // a sample of the tile itself
+    static int mod(int a, int m) { return ((a % m) + m) % m; }
+
+    // ---- noise that can wrap
+    float value(double x, double z, int per, u32 s) const {
+        double fx = floor(x), fz = floor(z);
+        int i = (int)(long long)fx, j = (int)(long long)fz, i1 = i + 1, j1 = j + 1;
+        float u = (float)(x - fx), v = (float)(z - fz);
+        if (per) i = mod(i, per), i1 = mod(i1, per), j = mod(j, per), j1 = mod(j1, per);
+        u = u * u * u * (u * (u * 6 - 15) + 10);
+        v = v * v * v * (v * (v * 6 - 15) + 10);
+        auto h = [&](int a, int b) { return (hash2(a, b, s) >> 8) * (1 / 16777216.0f); };
+        return lerpf(lerpf(h(i, j), h(i1, j), u), lerpf(h(i, j1), h(i1, j1), u), v);
+    }
+    float grad(double x, double z, int perX, int perZ, u32 s) const { // -1 .. 1, about
+        double fx = floor(x), fz = floor(z);
+        int i = (int)(long long)fx, j = (int)(long long)fz, i1 = i + 1, j1 = j + 1;
+        float u = (float)(x - fx), v = (float)(z - fz);
+        if (perX) i = mod(i, perX), i1 = mod(i1, perX);
+        if (perZ) j = mod(j, perZ), j1 = mod(j1, perZ);
+        static const float DX[16] = { 1, .924f, .707f, .383f, 0, -.383f, -.707f, -.924f, -1, -.924f, -.707f, -.383f, 0, .383f, .707f, .924f };
+        auto d = [&](int a, int b, float p, float q) {
+            u32 h = hash2(a, b, s) >> 9 & 15;
+            return DX[h] * p + DX[(h + 12) & 15] * q;
+        };
+        float a = u * u * u * (u * (u * 6 - 15) + 10), b = v * v * v * (v * (v * 6 - 15) + 10);
+        return lerpf(lerpf(d(i, j, u, v), d(i1, j, u - 1, v), a), lerpf(d(i, j1, u, v - 1), d(i1, j1, u - 1, v - 1), a), b) * 1.5f;
+    }
+    int rounds(double size) const { return tmax(1, (int)floor(TILE / size + .5)); } // how often a size fits a loop
+    float layered(int kind, double x, double z, double sx, double sz, int oct, float rough, u32 s) const { // 0 .. 1, about
+        double px = 0, pz = 0, u, v;
+        if (loop) {
+            px = tmax(kind == 1 ? 2 : 1, rounds(sx));
+            pz = tmax(kind == 1 ? 2 : 1, rounds(sz));
+            u = x / TILE * px;
+            v = z / TILE * pz;
+        } else {
+            u = x / sx;
+            v = z / sz;
+        }
+        float sum = 0, a = 1, tot = 0, w = 1;
+        for (int o = 0; o < oct; o++) {
+            double p = u + o * .37 + .21, q = v + o * .61 + .43; // so that the octaves do not all have a corner in the same place
+            u32 so = s + o * 1013;
+            float k;
+            if (kind == 1) {
+                k = loop ? wrapValue(p, q, (int)px, (int)pz, so) : value(p, q, 0, so);
+            } else {
+                k = grad(p, q, (int)px, (int)pz, so);
+                if (kind == 2) {
+                    k = 1 - fabsf(k) * 1.6f;
+                    k = tmax(0.0f, k);
+                    k = k * k * w;
+                    w = clampf(k * 1.7f, 0, 1);
+                } else if (kind == 3) k = fabsf(k) * 1.7f;
+                else k = k * .5f + .5f;
+            }
+            sum += k * a;
+            tot += a;
+            a *= rough;
+            u *= 2;
+            v *= 2;
+            px *= 2;
+            pz *= 2;
+        }
+        return sum / tot;
+    }
+    float wrapValue(double x, double z, int px, int pz, u32 s) const {
+        double fx = floor(x), fz = floor(z);
+        int i = (int)fx, j = (int)fz;
+        float u = (float)(x - fx), v = (float)(z - fz);
+        u = u * u * u * (u * (u * 6 - 15) + 10);
+        v = v * v * v * (v * (v * 6 - 15) + 10);
+        auto h = [&](int a, int b) { return (hash2(mod(a, px), mod(b, pz), s) >> 8) * (1 / 16777216.0f); };
+        return lerpf(lerpf(h(i, j), h(i + 1, j), u), lerpf(h(i, j + 1), h(i + 1, j + 1), u), v);
+    }
+
+    // ---- one node at any places
+    float slot(const Node& q, int k, const Field* f, size_t i) const { return f ? (*f)[i] : q.v[k]; }
+    std::shared_ptr<Field> get(int i) { // on the lattice, remembered
+        if (!memo[i]) {
+            memo[i] = std::make_shared<Field>();
+            run(i, base, *memo[i], true);
+        }
+        return memo[i];
+    }
+    float between(const Field& f, double x, double z) const { // a place somewhere on the lattice, near the tile
+        double lx = x / step - gx, lz = z / step - gz;
+        if (loop) {
+            // the nearest copy that lies on the board
+            if (lx >= n - 1) lx -= period;
+            if (lz >= n - 1) lz -= period;
+            if (lx < 0) lx += period;
+            if (lz < 0) lz += period;
+        }
+        lx = tmin(tmax(lx, 0.0), n - 1.0001);
+        lz = tmin(tmax(lz, 0.0), n - 1.0001);
+        int a = (int)lx, b = (int)lz;
+        float u = (float)(lx - a), v = (float)(lz - b);
+        const float* p = &f[(size_t)b * n + a];
+        return lerpf(lerpf(p[0], p[1], u), lerpf(p[n], p[n + 1], u), v);
+    }
+    void run(int id, const Spots& s, Field& o, bool lattice) {
+        const Node& q = g.n[id];
+        const NodeDef& d = NODES[q.type];
+        const float* v = q.v;
+        size_t N = s.x.size();
+        o.resize(N);
+        std::shared_ptr<Field> in[3];
+        for (int k = 0; k < d.nIn; k++) {
+            if (q.in[k] < 0 || (q.type == N_WARP && k == 0 && !q.off)) continue;
+            if (lattice) in[k] = get(q.in[k]);
+            else {
+                in[k] = std::make_shared<Field>();
+                run(q.in[k], s, *in[k], false);
+            }
+        }
+        if (q.off) {
+            if (in[0]) o = *in[0];
+            else std::fill(o.begin(), o.end(), 0.0f);
+            return;
+        }
+        u32 sd = seed * 7919u + q.type * 104729u; // which node it is does not matter, so a copy looks like the original
+        switch (q.type) {
+        case N_NOISE: {
+            int kind = (int)v[0], oct = (int)v[2];
+            u32 ss = sd + (u32)v[7] * 2657u;
+            for (size_t i = 0; i < N; i++) {
+                double x = s.x[i], z = s.z[i];
+                if (kind == 4) {
+                    double a = layered(0, x, z, v[1] * 1.3, v[1] * 1.3, 2, .5f, ss + 71) - .5, b = layered(0, x, z, v[1] * 1.3, v[1] * 1.3, 2, .5f, ss + 72) - .5;
+                    x += a * v[1] * 2.2;
+                    z += b * v[1] * 2.2;
+                }
+                float k = layered(kind == 4 ? 0 : kind, x, z, v[1], v[1] * v[4], oct, v[3], ss);
+                o[i] = v[5] + (v[6] - v[5]) * k;
+            }
+            break;
+        }
+        case N_CELLS: {
+            int kind = (int)v[0], per = loop ? tmax(2, rounds(v[1])) : 0;
+            double sz = loop ? TILE / (double)per : v[1];
+            u32 ss = sd + (u32)v[5] * 2657u;
+            for (size_t i = 0; i < N; i++) {
+                double x = s.x[i] / sz, z = s.z[i] / sz;
+                int cx = (int)floor(x), cz = (int)floor(z);
+                float f1 = 9, f2 = 9, own = 0;
+                for (int b = -1; b <= 1; b++)
+                    for (int a = -1; a <= 1; a++) {
+                        int px = cx + a, pz = cz + b;
+                        u32 h = per ? hash2(mod(px, per), mod(pz, per), ss) : hash2(px, pz, ss);
+                        float dx = (float)(px + .5 + ((h & 1023) / 1023.0 - .5) * v[2] - x), dz = (float)(pz + .5 + ((h >> 10 & 1023) / 1023.0 - .5) * v[2] - z), dd = dx * dx + dz * dz;
+                        if (dd < f1) f2 = f1, f1 = dd, own = (h >> 20) / 4095.0f;
+                        else if (dd < f2) f2 = dd;
+                    }
+                f1 = sqrtf(f1);
+                f2 = sqrtf(f2);
+                float e = clampf((f2 - f1) * 1.6f, 0, 1), k = kind == 0 ? clampf(1 - f1 * 1.2f, 0, 1) : kind == 1 ? smooth(0, .22f, e) : kind == 2 ? own : 1 - smooth(.05f, .5f, e);
+                o[i] = v[3] + (v[4] - v[3]) * k;
+            }
+            break;
+        }
+        case N_WAVES: {
+            double a = v[1] * PI / 180, kx = cos(a) / v[0], kz = sin(a) / v[0];
+            if (loop) {
+                kx = floor(kx * TILE + .5) / TILE;
+                kz = floor(kz * TILE + .5) / TILE;
+                if (kx == 0 && kz == 0) kx = 1 / TILE;
+            }
+            u32 ss = sd + (u32)v[6] * 2657u;
+            for (size_t i = 0; i < N; i++) {
+                double p = s.x[i] * kx + s.z[i] * kz + v[3] * 1.6 * (layered(0, s.x[i], s.z[i], 150, 150, 3, .5f, ss) - .5);
+                float t = (float)(p - floor(p)), top = lerpf(.5f, .86f, v[2]), k = t < top ? t / top : (1 - t) / (1 - top);
+                k = lerpf(k * k * (3 - 2 * k), powf(k, 1.4f), v[2]) * lerpf(1, .55f + .9f * (layered(0, s.x[i], s.z[i], 200, 200, 2, .5f, ss + 5) - .05f), v[3]);
+                o[i] = v[4] + (v[5] - v[4]) * k;
+            }
+            break;
+        }
+        case N_STAMPS: {
+            int kind = (int)v[0], per = loop ? rounds(v[1]) : 0;
+            double sz = loop ? TILE / (double)per : v[1];
+            u32 ss = sd + (u32)v[8] * 2657u;
+            int look = tmin(3, 1 + (int)(tmax(v[3], v[4]) / sz));
+            for (size_t i = 0; i < N; i++) {
+                double x = s.x[i] / sz, z = s.z[i] / sz;
+                int cx = (int)floor(x), cz = (int)floor(z);
+                float best = 0;
+                for (int b = -look; b <= look; b++)
+                    for (int a = -look; a <= look; a++) {
+                        int px = cx + a, pz = cz + b;
+                        u32 h = per ? hash2(mod(px, per), mod(pz, per), ss) : hash2(px, pz, ss), h2 = h * 2654435761u;
+                        if ((h2 >> 20) / 4096.0f >= v[2]) continue;
+                        float dx = (float)((px + .5 + ((h & 1023) / 1023.0 - .5) * v[5] - x) * sz), dz = (float)((pz + .5 + ((h >> 10 & 1023) / 1023.0 - .5) * v[5] - z) * sz), R = lerpf(v[3], v[4], (h >> 20) / 4095.0f), r = sqrtf(dx * dx + dz * dz) / R, k = 0;
+                        if (r > 1.6f) continue;
+                        if (kind == 0) k = r < 1 ? (1 - r * r) * (1 - r * r) : 0;
+                        else if (kind == 1) k = tmax(0.0f, 1 - r);
+                        else if (kind == 2) k = r < .8f ? -.62f + .97f * (r / .8f) * (r / .8f) : .35f * smooth(1.6f, .8f, r);
+                        else if (kind == 3) k = smooth(1, .72f, r);
+                        else if (kind == 4) k = r < 1 ? -(1 - r * r) : 0;
+                        else if (kind == 5) k = expf(-(r - .75f) * (r - .75f) * 40) * (r < 1.5f ? 1.0f : 0.0f);
+                        else {
+                            float an = atan2f(dz, dx), up = clampf((1 - r) / .87f, 0, 1), rib = sinf(an * 9 + (h & 63)) * .5f + sinf(an * 14 + (h >> 6 & 63)) * .3f;
+                            k = powf(up, 1.7f) + rib * .10f * up * (1 - up) * 4 - .38f * smooth(.13f, .05f, r);
+                        }
+                        k *= 1 - v[7] * ((h2 >> 8 & 1023) / 1023.0f);
+                        if (fabsf(k) > fabsf(best)) best = k;
+                    }
+                o[i] = best * v[6];
+            }
+            break;
+        }
+        case N_PATH: {
+            int count = (int)v[1];
+            double apart = TILE / (double)count;
+            u32 ss = sd + (u32)v[6] * 2657u;
+            int per = loop ? tmax(2, rounds(v[5])) : 0;
+            double wl = loop ? TILE / (double)per : v[5];
+            auto line = [&](int k, double along) { // where river number k is
+                u32 h = ss + (u32)(loop ? mod(k, count) : k) * 131u;
+                float a = value(along / wl, .5, per, h) - .5f, b = value(along / wl * 2, .5, per * 2, h + 7) - .5f;
+                return (k + .5) * apart + v[4] * (a * 1.7 + b * .55);
+            };
+            for (size_t i = 0; i < N; i++) {
+                double u = v[0] > .5f ? s.z[i] : s.x[i], w = v[0] > .5f ? s.x[i] : s.z[i];
+                int k = (int)floor(u / apart);
+                double best = 1e9;
+                for (int a = -2; a <= 2; a++) {
+                    double p = line(k + a, w), sl = (line(k + a, w + 2) - p) * .5;
+                    best = tmin(best, fabs(u - p) / sqrt(1 + sl * sl));
+                }
+                o[i] = 1 - smooth(v[2] * .5f, v[2] * .5f + v[3], (float)best);
+            }
+            break;
+        }
+        case N_RAMP:
+            for (size_t i = 0; i < N; i++) {
+                double x = s.x[i], z = s.z[i], t;
+                int k = (int)v[0];
+                if (k == 0) t = loop ? 1 - fabs(x / 256 - 1) : x / v[1];
+                else if (k == 1) t = loop ? 1 - fabs(z / 256 - 1) : z / v[1];
+                else if (k == 2) t = sqrt((x - 256) * (x - 256) + (z - 256) * (z - 256)) / v[1];
+                else t = tmax(fabs(x - 256), fabs(z - 256)) / v[1];
+                if (k >= 2) t = tmin(t, 1.0);
+                o[i] = (float)(v[2] + (v[3] - v[2]) * t);
+            }
+            break;
+        case N_VALUE: std::fill(o.begin(), o.end(), v[0]); break;
+        case N_GROUND: {
+            const grounds::Ground& gr = grounds::ALL[tmax(0, tmin((int)v[0], grounds::N - 1))];
+            double c = gr.centered ? 256 : 0, k = 1 / (double)v[1], fits = gr.loops > 0 ? TILE * k / gr.loops : 0;
+            u32 ss = gr.seed + seed;
+            bool seamless = !loop || (fits > .5 && fabs(fits - floor(fits + .5)) < 1e-3);
+            auto f = [&](double x, double z) { return gr.f((x - c - v[4]) * k, (z - c - v[5]) * k, ss); };
+            const double B = 144; // near the far edges it turns into what lies before the near ones
+            for (size_t i = 0; i < N; i++) {
+                double x = s.x[i], z = s.z[i];
+                float h;
+                if (seamless) h = f(x, z);
+                else {
+                    x -= floor(x / TILE) * TILE;
+                    z -= floor(z / TILE) * TILE;
+                    float tx = smooth((float)(TILE - B), TILE, (float)x), tz = smooth((float)(TILE - B), TILE, (float)z);
+                    h = f(x, z);
+                    if (tx > 0) h = lerpf(h, f(x - TILE, z), tx);
+                    if (tz > 0) {
+                        float h2 = f(x, z - TILE);
+                        if (tx > 0) h2 = lerpf(h2, f(x - TILE, z - TILE), tx);
+                        h = lerpf(h, h2, tz);
+                    }
+                }
+                o[i] = h * v[2] + v[3];
+            }
+            break;
+        }
+        case N_WARP: {
+            Spots t;
+            t.x.resize(N);
+            t.z.resize(N);
+            u32 ss = sd + (u32)v[2] * 2657u;
+            for (size_t i = 0; i < N; i++) {
+                double x = s.x[i], z = s.z[i], a, b;
+                if (in[1]) { // one number decides which way: round the compass
+                    double p = (*in[1])[i] * 2 * PI;
+                    a = cos(p);
+                    b = sin(p);
+                } else {
+                    a = clampf((layered(0, x, z, v[1], v[1], 3, .5f, ss) - .5f) * 3, -1, 1);
+                    b = clampf((layered(0, x, z, v[1], v[1], 3, .5f, ss + 99) - .5f) * 3, -1, 1);
+                }
+                t.x[i] = x + a * v[0];
+                t.z[i] = z + b * v[0];
+            }
+            if (q.in[0] < 0) std::fill(o.begin(), o.end(), 0.0f);
+            else if (point(q.in[0])) {
+                if (loop)
+                    for (size_t i = 0; i < N; i++) {
+                        t.x[i] -= floor(t.x[i] / TILE) * TILE;
+                        t.z[i] -= floor(t.z[i] / TILE) * TILE;
+                    }
+                run(q.in[0], t, o, false);
+            } else {
+                std::shared_ptr<Field> f = get(q.in[0]);
+                for (size_t i = 0; i < N; i++) o[i] = between(*f, t.x[i], t.z[i]);
+            }
+            break;
+        }
+        case N_LEVELS:
+            for (size_t i = 0; i < N; i++) {
+                float w = v[1] - v[0], t = ((in[0] ? (*in[0])[i] : 0) - v[0]) / (fabsf(w) < 1e-5f ? 1e-5f : w);
+                if (v[5] > .5f) t = clampf(t, 0, 1);
+                if (v[4] != 1) t = t < 0 ? -powf(-t, v[4]) : powf(t, v[4]);
+                o[i] = v[2] + (v[3] - v[2]) * t;
+            }
+            break;
+        case N_CURVE:
+            for (size_t i = 0; i < N; i++) {
+                float w = v[1] - v[0], t = clampf(((in[0] ? (*in[0])[i] : 0) - v[0]) / (fabsf(w) < 1e-5f ? 1e-5f : w), 0, 1);
+                o[i] = v[7] + (v[8] - v[7]) * curve(v + 2, t);
+            }
+            break;
+        case N_TERRACE:
+            for (size_t i = 0; i < N; i++) {
+                float a = in[0] ? (*in[0])[i] : 0, t = a / v[0], f = floorf(t), e = smooth(v[1] * .94f, 1, t - f);
+                o[i] = lerpf(a, (f + e) * v[0], v[2]);
+            }
+            break;
+        case N_CHANGE:
+            for (size_t i = 0; i < N; i++) {
+                float a = in[0] ? (*in[0])[i] : 0;
+                switch ((int)v[0]) {
+                case 0: a = 1 - a; break;
+                case 1: a = -a; break;
+                case 2: a = fabsf(a); break;
+                case 3: a = a * a; break;
+                case 4: a = sqrtf(tmax(a, 0.0f)); break;
+                case 5: a = floorf(a + .5f); break;
+                default: a = 1 - fabsf(2 * (a - floorf(a)) - 1);
+                }
+                o[i] = a;
+            }
+            break;
+        case N_BAND:
+            for (size_t i = 0; i < N; i++) {
+                float a = in[0] ? (*in[0])[i] : 0, w = tmax(v[2], .001f);
+                o[i] = smooth(v[0] - w, v[0], a) * smooth(v[1] + w, v[1], a);
+            }
+            break;
+        case N_MATH:
+            for (size_t i = 0; i < N; i++) {
+                float a = in[0] ? (*in[0])[i] : 0, b = slot(q, 1, in[1].get(), i);
+                int k = (int)v[0];
+                if (k == 3 || k == 4) { // rounded where the two meet
+                    float w = v[2], m = k == 3 ? tmin(a, b) : tmax(a, b);
+                    if (w > .01f) {
+                        float t = tmax(w - fabsf(a - b), 0.0f) / w;
+                        m += (k == 3 ? -1 : 1) * t * t * w * .25f;
+                    }
+                    a = m;
+                } else
+                    a = k == 0 ? a + b : k == 1 ? a - b : k == 2 ? a * b : k == 5 ? (a + b) * .5f : k == 6 ? fabsf(a - b) : powf(tmax(a, 0.0f), b);
+                o[i] = a;
+            }
+            break;
+        case N_BLEND:
+            for (size_t i = 0; i < N; i++) o[i] = lerpf(slot(q, 0, in[0].get(), i), slot(q, 1, in[1].get(), i), clampf(slot(q, 2, in[2].get(), i), 0, 1));
+            break;
+        case N_WORLD:
+            for (size_t i = 0; i < N; i++) o[i] = (in[0] ? (*in[0])[i] : 0) * v[0] + v[1];
+            break;
+        case N_PAINT:
+        case N_SCATTER:
+            for (size_t i = 0; i < N; i++) o[i] = in[0] ? clampf((*in[0])[i], 0, 1) : 1;
+            break;
+        default: around(q, in[0].get(), o, sd);
+        }
+        for (float& x : o)
+            if (!(fabsf(x) < 1e6f)) x = x > 0 ? 1e6f : x < 0 ? -1e6f : 0; // whatever is plugged in, nothing gets endless
+    }
+    static float curve(const float* p, float t) { // through five points, without bumps in between
+        float x = t * 4;
+        int i = tmin(3, (int)x);
+        x -= i;
+        auto m = [&](int k) {
+            if (k == 0) return p[1] - p[0];
+            if (k == 4) return p[4] - p[3];
+            float a = p[k] - p[k - 1], b = p[k + 1] - p[k];
+            return a * b <= 0 ? 0.0f : 2 * a * b / (a + b);
+        };
+        float a = p[i], b = p[i + 1], c = m(i), d = m(i + 1), x2 = x * x, x3 = x2 * x;
+        return a * (2 * x3 - 3 * x2 + 1) + c * (x3 - 2 * x2 + x) + b * (3 * x2 - 2 * x3) + d * (x3 - x2);
+    }
+
+    // ---- nodes that look at their neighbors: always on the lattice. What the edge of the margin gets wrong stays in the margin
+    void blur(Field& f, int r) const {
+        Field t(f.size());
+        for (int pass = 0; pass < 2; pass++) {
+            float k = 1.0f / (2 * r + 1);
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) {
+                    float a = 0;
+                    for (int c = -r; c <= r; c++) a += f[(size_t)j * n + tmin(n - 1, tmax(0, i + c))];
+                    t[(size_t)j * n + i] = a * k;
+                }
+            for (int j = 0; j < n; j++) {
+                float* o = &f[(size_t)j * n];
+                std::fill(o, o + n, 0.0f);
+                for (int c = -r; c <= r; c++) {
+                    const float* a = &t[(size_t)tmin(n - 1, tmax(0, j + c)) * n];
+                    for (int i = 0; i < n; i++) o[i] += a[i];
+                }
+                for (int i = 0; i < n; i++) o[i] *= k;
+            }
+        }
+    }
+    void around(const Node& q, const Field* src, Field& o, u32 sd) {
+        const float* v = q.v;
+        size_t N = o.size();
+        static const int DX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DZ[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        static const float DL[8] = { 1, 1, 1, 1, .70711f, .70711f, .70711f, .70711f };
+        if (src) o = *src;
+        else std::fill(o.begin(), o.end(), q.type == N_SPREAD ? v[0] : 0.0f);
+        float st = (float)step;
+        if (q.type == N_SMOOTH) blur(o, cells(v[0], step));
+        else if (q.type == N_SLOPE) {
+            Field h = o;
+            float a = tanf(clampf(tmin(v[1], v[2] - 1), 0, 88) * PI / 180), b = tanf(clampf(v[2], 1, 89) * PI / 180);
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) {
+                    int l = tmax(i - 1, 0), r = tmin(i + 1, n - 1), u = tmax(j - 1, 0), d = tmin(j + 1, n - 1);
+                    float x = (h[(size_t)j * n + r] - h[(size_t)j * n + l]) / (2 * st), z = (h[(size_t)d * n + i] - h[(size_t)u * n + i]) / (2 * st), k = smooth(a, b, sqrtf(x * x + z * z));
+                    o[(size_t)j * n + i] = v[0] > .5f ? 1 - k : k;
+                }
+        } else if (q.type == N_HOLLOWS) {
+            Field h = o;
+            blur(o, cells(v[1], step));
+            for (size_t i = 0; i < N; i++) o[i] = clampf((v[0] > .5f ? h[i] - o[i] : o[i] - h[i]) * v[2] * 6 / v[1], 0, 1);
+        } else if (q.type == N_CRUMBLE) {
+            float hold = tanf(v[0] * PI / 180) * st;
+            Field h;
+            for (int it = 0; it < (int)v[1]; it++) {
+                h = o;
+                auto falls = [&](int i, int j, int k) { // how much slides from here toward neighbor k
+                    float a = h[(size_t)j * n + i], sum = 0, top = 0, mine = 0;
+                    for (int c = 0; c < 8; c++) {
+                        float e = a - h[(size_t)(j + DZ[c]) * n + i + DX[c]] - hold / DL[c];
+                        if (e <= 0) continue;
+                        sum += e;
+                        top = tmax(top, e);
+                        if (c == k) mine = e;
+                    }
+                    return mine > 0 ? top * .45f * mine / sum : 0;
+                };
+                for (int j = 2; j < n - 2; j++)
+                    for (int i = 2; i < n - 2; i++) {
+                        float d = 0;
+                        for (int c = 0; c < 8; c++) {
+                            size_t p = (size_t)(j + DZ[c]) * n + i + DX[c];
+                            float e = h[(size_t)j * n + i] - h[p], lim = hold / DL[c];
+                            if (e > lim) d -= falls(i, j, c);
+                            else if (-e > lim) d += falls(i + DX[c], j + DZ[c], c ^ (c < 4 ? 1 : 3));
+                        }
+                        o[(size_t)j * n + i] = h[(size_t)j * n + i] + d;
+                    }
+            }
+        } else if (q.type == N_FLOW) {
+            // each place passes what it gets to the lower ones around it, more to the steepest
+            Field h = o, w(N, 1), nx(N), part(N * 8, 0);
+            for (int j = 1; j < n - 1; j++)
+                for (int i = 1; i < n - 1; i++) {
+                    float sum = 0, e[8];
+                    for (int c = 0; c < 8; c++) {
+                        e[c] = tmax(0.0f, (h[(size_t)j * n + i] - h[(size_t)(j + DZ[c]) * n + i + DX[c]]) * DL[c]);
+                        e[c] *= e[c];
+                        sum += e[c];
+                    }
+                    for (int c = 0; c < 8; c++) part[((size_t)j * n + i) * 8 + c] = sum > 1e-9f ? e[c] / sum : 0;
+                }
+            for (int it = 0; it < (int)v[0]; it++) {
+                for (int j = 1; j < n - 1; j++)
+                    for (int i = 1; i < n - 1; i++) {
+                        float a = 1;
+                        for (int c = 0; c < 8; c++) {
+                            size_t p = (size_t)(j + DZ[c]) * n + i + DX[c];
+                            a += w[p] * part[p * 8 + (c ^ (c < 4 ? 1 : 3))];
+                        }
+                        nx[(size_t)j * n + i] = a;
+                    }
+                w.swap(nx);
+            }
+            for (size_t i = 0; i < N; i++) o[i] = smooth(1.2f, 6.5f, log2f(tmax(w[i], 1.0f)) * v[1]);
+        } else if (q.type == N_SPREAD) {
+            u32 ss = sd + (u32)v[3] * 2657u;
+            Field a(N);
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) a[(size_t)j * n + i] = (hash2((int)wrap(gx + i), (int)wrap(gz + j), ss) >> 8) * (1 / 16777216.0f) < o[(size_t)j * n + i] ? 1.0f : 0.0f;
+            for (int it = 0; it <= (int)v[1]; it++) { // the last round only takes the corners off
+                o = a;
+                for (int j = 1; j < n - 1; j++)
+                    for (int i = 1; i < n - 1; i++) {
+                        size_t p = (size_t)j * n + i;
+                        float k = 0;
+                        for (int c = 0; c < 8; c++) k += o[p + DZ[c] * n + DX[c]];
+                        a[p] = it == (int)v[1] ? (k + o[p] * 2) / 10 : k + o[p] >= v[2] ? 1.0f : 0.0f;
+                    }
+            }
+            o = a;
+        } else if (q.type == N_EROSION) rain(v, o, st);
+    }
+    void rain(const float* v, Field& o, float st) const {
+        static const int DX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DZ[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        static const float DL[8] = { 1, 1, 1, 1, .70711f, .70711f, .70711f, .70711f };
+        size_t N = o.size();
+        Field first = o, w(N, 0), mud(N, 0), w2(N), m2(N), out(N), steep(N), share(N * 8), dug(N);
+        for (int it = 0; it < (int)v[0]; it++) {
+            for (size_t i = 0; i < N; i++) w[i] = w[i] * .97f + .02f;
+            for (int j = 1; j < n - 1; j++) // who gets what
+                for (int i = 1; i < n - 1; i++) {
+                    size_t p = (size_t)j * n + i;
+                    float me = o[p] + w[p], sum = 0, top = 0, e[8];
+                    for (int c = 0; c < 8; c++) {
+                        size_t q = p + DZ[c] * n + DX[c];
+                        e[c] = tmax(0.0f, (me - o[q] - w[q]) * DL[c]);
+                        top = tmax(top, e[c]);
+                        sum += e[c];
+                    }
+                    out[p] = tmin(w[p], top * .5f);
+                    steep[p] = top / st;
+                    for (int c = 0; c < 8; c++) share[p * 8 + c] = sum > 1e-9f ? e[c] / sum : 0;
+                }
+            for (int j = 1; j < n - 1; j++) // it goes there, and the mud goes with it
+                for (int i = 1; i < n - 1; i++) {
+                    size_t p = (size_t)j * n + i;
+                    float a = w[p] - out[p], b = mud[p] * (w[p] > 1e-9f ? 1 - out[p] / w[p] : 1);
+                    for (int c = 0; c < 8; c++) {
+                        size_t q = p + DZ[c] * n + DX[c];
+                        int back = c ^ (c < 4 ? 1 : 3);
+                        float t = out[q] * share[q * 8 + back];
+                        a += t;
+                        if (t > 0) b += mud[q] * t / w[q];
+                    }
+                    w2[p] = a;
+                    m2[p] = b;
+                }
+            w.swap(w2);
+            mud.swap(m2);
+            for (size_t i = 0; i < N; i++) dug[i] = o[i] - first[i];
+            for (int j = 1; j < n - 1; j++)
+                for (int i = 1; i < n - 1; i++) { // fast water digs, slow water drops what it has
+                    size_t p = (size_t)j * n + i;
+                    float can = v[1] * 14 * out[p] * tmin(steep[p], 2.0f), d = can - mud[p];
+                    d = d > 0 ? tmin(d * .5f, steep[p] * st * .10f) : d * v[2];
+                    // the banks give way a little, or single points would be left standing like needles
+                    float bank = ((dug[p - 1] + dug[p + 1] + dug[p - n] + dug[p + n]) * .15f + (dug[p - n - 1] + dug[p - n + 1] + dug[p + n - 1] + dug[p + n + 1]) * .10f - dug[p]) * .30f;
+                    o[p] += bank - d;
+                    mud[p] += d;
+                }
+        }
+        // teeth two or three points wide are left between gullies: soften what the rain changed, not the land
+        for (size_t i = 0; i < N; i++) dug[i] = o[i] + mud[i] - first[i];
+        for (int it = 0; it < RAIN_SOFT; it++) {
+            m2 = dug;
+            for (int j = 1; j < n - 1; j++)
+                for (int i = 1; i < n - 1; i++) {
+                    size_t p = (size_t)j * n + i;
+                    dug[p] = m2[p] * .25f + (m2[p - 1] + m2[p + 1] + m2[p - n] + m2[p + n]) * .125f + (m2[p - n - 1] + m2[p - n + 1] + m2[p + n - 1] + m2[p + n + 1]) * .0625f;
+                }
+        }
+        for (size_t i = 0; i < N; i++) o[i] = first[i] + dug[i] * v[3];
+    }
+};
+
+// ---- a whole tile
+static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, TileData& o) {
+    o.reset();
+    int wi = g.find(N_WORLD);
+    Eval e(g, seed, !endless, tx, tz, GN);
+    static const Node plain = newNode(N_WORLD);
+    const Node& w = wi < 0 ? plain : g.n[wi];
+    Field flat((size_t)e.n * e.n, 0);
+    std::shared_ptr<Field> hf = wi < 0 ? std::make_shared<Field>(flat) : e.get(wi);
+    const Field& H = *hf;
+    if (w.v[5] > .5f) {
+        o.water = w.v[6];
+        o.waterCol = V(w.v[7], w.v[8], w.v[9]);
+        o.glow = w.v[10] > .5f;
+    }
+    o.h.resize(GW * GW);
+    o.road.assign(GW * GW, 14);
+    o.town.assign(GW * GW, 0);
+    o.wood.assign(GW * GW, 0);
+    o.gpu.resize(GW * GW);
+    o.lo = 1e9f;
+    o.hi = -1e9f;
+    std::vector<vec3> col(GW * GW, V(w.v[2], w.v[3], w.v[4])), nor(GW * GW);
+    for (int z = 0; z < GW; z++)
+        for (int x = 0; x < GW; x++) {
+            int k = z * GW + x, p = e.at(x, z);
+            o.h[k] = H[p];
+            o.lo = tmin(o.lo, H[p]);
+            o.hi = tmax(o.hi, H[p]);
+            nor[k] = norm(V(H[p - 1] - H[p + 1], 2 * GCELL, H[p - e.n] - H[p + e.n]));
+        }
+    std::vector<int> coats;
+    for (size_t i = 0; i < g.n.size(); i++)
+        if (g.n[i].type == N_PAINT && !g.n[i].off) coats.push_back((int)i);
+    std::stable_sort(coats.begin(), coats.end(), [&](int a, int b) { return g.n[a].v[8] < g.n[b].v[8]; });
+    for (int c : coats) {
+        const Node& q = g.n[c];
+        std::shared_ptr<Field> m = e.get(c), t = q.in[1] >= 0 ? e.get(q.in[1]) : std::shared_ptr<Field>();
+        vec3 a = V(q.v[0], q.v[1], q.v[2]), b = V(q.v[3], q.v[4], q.v[5]);
+        for (int z = 0; z < GW; z++)
+            for (int x = 0; x < GW; x++) {
+                int k = z * GW + x, p = e.at(x, z);
+                double X = e.base.x[p], Z = e.base.z[p];
+                float n1 = q.v[7] > 0 || !t ? e.layered(0, X, Z, 32, 32, 3, .6f, 4243) : .5f, s = t ? clampf((*t)[p], 0, 1) : clampf((n1 - .5f) * 2.4f + .5f, 0, 1), cover = (*m)[p];
+                cover = lerpf(cover, smooth(.3f, .7f, cover + (n1 - .5f) * 1.2f), q.v[7]) * q.v[6];
+                col[k] = mix(col[k], mix(a, b, s), clampf(cover, 0, 1));
+            }
+    }
+    for (int k = 0; k < GW * GW; k++) {
+        GroundV v = { o.h[k], 14, 0, packSn(nor[k].x, nor[k].z), packCol(col[k]) };
+        o.gpu[k] = v;
+    }
+    // things, one patch of ground at a time: a patch belongs to one tile, so no two tiles ever argue over it
+    std::vector<u8> taken(GN * GN, 0);
+    for (size_t i = 0; i < g.n.size(); i++) {
+        const Node& q = g.n[i];
+        if (q.type != N_SCATTER || q.off) continue;
+        AssetP kinds[3] = { assetFor(q.what, &g.own, 0), assetFor(q.what, &g.own, 1), assetFor(q.what, &g.own, 2) };
+        if (!kinds[0] || kinds[0]->pieces.empty()) continue;
+        const float* v = q.v;
+        std::shared_ptr<Field> m = e.get((int)i);
+        int per = tmax(1, (int)(TILE / v[1] + .5f));
+        float cell = TILE / per, steep = cosf(clampf(v[3], 0, 90) * PI / 180), away = v[5];
+        u32 ss = seed * 7919u + (u32)v[14] * 2657u + 31337u;
+        float most = 24000.0f / kinds[0]->pieces.size(), thin = tmin(1.0f, most / tmax(1.0f, per * per * v[0])); // too many to draw: fewer, but everywhere
+        for (int cz = 0; cz < per; cz++)
+            for (int cx = 0; cx < per && o.parts.size() < 90000; cx++) {
+                int wx = endless ? tx * per + cx : cx, wz = endless ? tz * per + cz : cz;
+                u32 r = hash2(wx, wz, ss) | 1;
+                float x = (cx + .12f + .76f * rnd01(r)) * cell, z = (cz + .12f + .76f * rnd01(r)) * cell, roll = rnd01(r), size = lerpf(v[6], v[7], rnd01(r)), yaw = rnd01(r) * 2 * PI, shade = rnd01(r), hue = rnd01(r);
+                u32 which = rnd32(r);
+                int k = tmin(GN, (int)(z / GCELL + .5f)) * GW + tmin(GN, (int)(x / GCELL + .5f));
+                float chance = v[0] * thin * (*m)[e.at(k % GW, k / GW)];
+                if (v[2] > 0) chance *= lerpf(1, 2.4f * smooth(.46f, .62f, e.layered(0, (endless ? tx * TILE : 0) + x, (endless ? tz * TILE : 0) + z, 56, 56, 3, .6f, ss + 9)), v[2]);
+                if (roll >= chance || nor[k].y < steep) continue;
+                float y = o.ground(x, z);
+                if (v[4] > .5f && y < o.water + .15f) continue;
+                int c0 = tmin(GN - 1, (int)(x / GCELL)), c1 = tmin(GN - 1, (int)(z / GCELL)), rad = (int)(away * size / GCELL + .5f);
+                if (away > 0) {
+                    if (taken[c1 * GN + c0]) continue;
+                    for (int b = tmax(0, c1 - rad); b <= tmin(GN - 1, c1 + rad); b++)
+                        for (int a = tmax(0, c0 - rad); a <= tmin(GN - 1, c0 + rad); a++)
+                            if ((a - c0) * (a - c0) + (b - c1) * (b - c1) <= rad * rad + 1) taken[b * GN + a] = 1;
+                }
+                Xf at = turnXf(V(x, y - v[8] * size, z), yaw, 0, 0);
+                if (v[9] > 0) {
+                    vec3 up = norm(mix(V(0, 1, 0), nor[k], v[9])), f = norm(cross(up, at.x));
+                    at.z = f * -1.0f;
+                    if (dot(at.z, turnXf(V(0, 0, 0), yaw, 0, 0).z) < 0) at.z = -at.z;
+                    at.y = up;
+                    at.x = norm(cross(at.y, at.z));
+                }
+                float dk = 1 + (shade - .5f) * .7f * v[13], h2 = (hue - .5f) * .35f * v[13];
+                vec3 tint = V(v[10] * dk * (1 + h2), v[11] * dk, v[12] * dk * (1 - h2));
+                const Asset& a = *(kinds[which % 3] ? kinds[which % 3] : kinds[0]);
+                stamp(a, at, size, tint, (float)(which % 997), o);
+                if (!q.what.compare(0, 6, "object") && a.pieces.size() > 6) o.nBuild++;
+                else if (q.what.find("tree") != std::string::npos || q.what.find("pine") != std::string::npos || q.what.find("palm") != std::string::npos || q.what.find("wood") != std::string::npos || q.what.find("birch") != std::string::npos) o.nTree++;
+            }
+    }
+}
+// Small pictures of what every node puts out, SK x SK each.
+static const int SK = 64;
+static void sketchGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, std::vector<u8>& out, std::vector<vec3>& range) {
+    out.assign(g.n.size() * SK * SK * 4, 255);
+    range.assign(g.n.size(), V(0, 0, 0));
+    Eval e(g, seed, !endless, tx, tz, SK);
+    for (size_t i = 0; i < g.n.size(); i++) {
+        const Node& q = g.n[i];
+        std::shared_ptr<Field> f = e.get((int)i), t;
+        if (q.type == N_PAINT && q.in[1] >= 0) t = e.get(q.in[1]);
+        float lo = 1e9f, hi = -1e9f;
+        for (int z = 0; z < SK; z++)
+            for (int x = 0; x < SK; x++) {
+                float a = (*f)[e.at(x, z)];
+                lo = tmin(lo, a);
+                hi = tmax(hi, a);
+            }
+        range[i] = V(lo, hi, 0);
+        if (hi - lo < 1e-5f) hi = lo + 1;
+        for (int z = 0; z < SK; z++)
+            for (int x = 0; x < SK; x++) {
+                int p = e.at(x, z);
+                float a = ((*f)[p] - lo) / (hi - lo);
+                vec3 c = V(1, 1, 1) * (.10f + .85f * a);
+                if (NODES[q.type].fam == F_OUT) a = (*f)[p];
+                if (q.type == N_WORLD) {
+                    float l = clampf(.62f + ((*f)[p + 1] - (*f)[p - 1] + (*f)[p + e.n] - (*f)[p - e.n]) / (4 * (float)e.step) * -1.1f, .12f, 1);
+                    c = q.v[5] > .5f && a < q.v[6] ? V(q.v[7], q.v[8], q.v[9]) : V(q.v[2], q.v[3], q.v[4]) * (l * 1.7f);
+                } else if (q.type == N_PAINT) c = mix(V(.80f, .84f, .83f), mix(V(q.v[0], q.v[1], q.v[2]), V(q.v[3], q.v[4], q.v[5]), t ? clampf((*t)[p], 0, 1) : .3f + .4f * e.layered(0, e.base.x[p], e.base.z[p], 32, 32, 2, .6f, 4243)), clampf(a * q.v[6], 0, 1));
+                else if (q.type == N_SCATTER) c = mix(V(.80f, .84f, .83f), V(.20f, .36f, .24f), (hash2(x, z, 5) & 255) / 255.0f < a * (.25f + q.v[0] * .6f) ? 1.0f : a * .25f);
+                u8* o = &out[(i * SK * SK + z * SK + x) * 4];
+                o[0] = (u8)(clampf(c.x, 0, 1) * 255);
+                o[1] = (u8)(clampf(c.y, 0, 1) * 255);
+                o[2] = (u8)(clampf(c.z, 0, 1) * 255);
+            }
+    }
+}
+
+// ---- as text
+static std::string graphText(const Graph& g) {
+    std::string o;
+    char b[256];
+    for (const AssetP& a : g.own) o += "own=1\n" + assetText(*a);
+    for (size_t i = 0; i < g.n.size(); i++) {
+        const Node& q = g.n[i];
+        const NodeDef& d = NODES[q.type];
+        snprintf(b, sizeof b, "node=%s %.6g %.6g %d\n", d.id, q.x, q.y, (int)q.off);
+        o += b;
+        for (int k = 0; k < d.nPar; k++) {
+            snprintf(b, sizeof b, "set=%d %.9g\n", k, q.v[k]);
+            o += b;
+        }
+        for (int k = 0; k < d.nIn; k++)
+            if (q.in[k] >= 0) {
+                snprintf(b, sizeof b, "wire=%d %d\n", k, q.in[k]);
+                o += b;
+            }
+        if (!q.what.empty()) o += "what=" + q.what + "\n";
+        if (!q.label.empty()) o += "called=" + q.label + "\n";
+    }
+    return o;
+}
+static bool graphLine(Graph& g, const std::string& k, const std::string& v) { // false: not a line of a graph
+    if (k == "node") {
+        char id[64];
+        float x, y;
+        int off;
+        if (sscanf(v.c_str(), "%63s %f %f %d", id, &x, &y, &off) != 4) return true;
+        int t = nodeType(id);
+        g.n.push_back(newNode(t < 0 ? (int)N_VALUE : t, x, y));
+        g.n.back().off = off != 0;
+        return true;
+    }
+    if (g.n.empty()) return false;
+    Node& q = g.n.back();
+    const NodeDef& d = NODES[q.type];
+    int a, b;
+    float f;
+    if (k == "set") {
+        if (sscanf(v.c_str(), "%d %f", &a, &f) == 2 && a >= 0 && a < d.nPar) q.v[a] = clampf(f, d.p[a].lo, d.p[a].hi);
+        return true;
+    }
+    if (k == "wire") {
+        if (sscanf(v.c_str(), "%d %d", &a, &b) == 2 && a >= 0 && a < d.nIn) q.in[a] = b;
+        return true;
+    }
+    if (k == "what" || k == "called") {
+        (k == "what" ? q.what : q.label) = v;
+        return true;
+    }
+    return false;
+}
+static void checkGraph(Graph& g) { // after reading a file: no wire to nowhere, none in circles
+    std::vector<Node> was = g.n;
+    for (Node& q : g.n) q.in[0] = q.in[1] = q.in[2] = -1;
+    for (size_t i = 0; i < was.size(); i++)
+        for (int k = 0; k < 3; k++)
+            if (was[i].in[k] >= 0 && was[i].in[k] < (int)was.size()) g.plug(was[i].in[k], (int)i, k);
+}

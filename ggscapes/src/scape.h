@@ -42,9 +42,17 @@ struct Part { // one thing in the world
     vec3 s, tint;
     float bound, seed, tex;
     float ax, az, ar; // the middle and radius of what it belongs to
+    float roll;       // last, so that files from before it was there can still be read
 };
+static const size_t OLD_PART = sizeof(Part) - 4, OLD_GROUND = 16;
 static Xf partXf(const Part& t) {
     Xf m = xfLook(t.p, t.yaw, t.pitch);
+    if (t.roll != 0) {
+        float c = cosf(t.roll), s = sinf(t.roll);
+        vec3 x = m.x * c + m.y * s;
+        m.y = m.y * c - m.x * s;
+        m.x = x;
+    }
     if (t.flip) {
         m.x = -m.x;
         m.y = -m.y;
@@ -57,12 +65,18 @@ static Xf partXf(const Part& t) {
 struct GroundV { // what the terrain shader reads for each corner
     float h, road;
     u32 townWood, normal;
+    u32 color; // r g b, and how much of it covers hangtown's grass and streets
 };
+static const float NO_WATER = -1e9f;
 struct TileData {
     std::vector<float> h, road, town, wood; // GW x GW. Empty for an object
     std::vector<GroundV> gpu;
     std::vector<Part> parts;
     std::vector<vec3> lamps, beacons;
+    std::vector<int> owner; // for an object made of pieces: which piece each part came from
+    float water; // the level of a sheet of water, or NO_WATER
+    vec3 waterCol;
+    bool glow; // it is lava
     bool hang;
     float base; // the height the ground averages around
     int nBuild, nRoad, nTree;
@@ -77,6 +91,10 @@ struct TileData {
         parts.clear();
         lamps.clear();
         beacons.clear();
+        owner.clear();
+        water = NO_WATER;
+        waterCol = V(.2f, .4f, .5f);
+        glow = false;
         hang = false;
         base = lo = hi = 0;
         nBuild = nRoad = nTree = 0;
@@ -108,6 +126,11 @@ struct TileData {
 static u32 packUn(float a, float b) {
     return (u32)(clampf(a, 0, 1) * 65535 + .5f) | (u32)(clampf(b, 0, 1) * 65535 + .5f) << 16;
 }
+static u32 packCol(vec3 c, float a = 1) {
+    auto q = [](float v) { return (u32)(clampf(v, 0, 1) * 255 + .5f); };
+    return q(c.x) | q(c.y) << 8 | q(c.z) << 16 | q(a) << 24;
+}
+static vec3 unCol(u32 c) { return V((c & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c >> 16 & 255) / 255.0f); }
 static u32 packSn(float a, float b) {
     return (u32)(u16)(int16_t)lrintf(clampf(a, -1, 1) * 32767) | (u32)(u16)(int16_t)lrintf(clampf(b, -1, 1) * 32767) << 16;
 }
@@ -133,6 +156,7 @@ struct GenDef {
     int nPresets;
     void (*preset)(int which, float* v);
     void (*make)(const Recipe& q, bool endless, int tx, int tz, TileData& o);
+    bool graph; // grown from nodes: preset and make are not used
 };
 
 // ---- ways to lay it out
@@ -182,9 +206,9 @@ struct Surface {
         Surface s = { -1, 1, 1, 0 };
         return s;
     }
-    static Surface of(const Layout& l, float base) {
+    static Surface of(const Layout& l, float base, bool hang) {
         if (l.mode != LAY_SURFACE) return flat();
-        Surface s = { l.shape, l.inside != (base > 0) ? -1.0f : 1.0f, TILE * l.wraps / (2 * PI), base }; // a hanging land grows the other way
+        Surface s = { l.shape, l.inside != hang ? -1.0f : 1.0f, TILE * l.wraps / (2 * PI), base }; // a hanging land grows the other way
         if (l.shape == SURF_TORUS) s.side = 1;
         return s;
     }
@@ -261,6 +285,13 @@ static void plinth(const TileData& t, const Cut& c, float thick, std::vector<Vtx
         }
     };
     for (int i = 0; i < n; i++) {
+        vec3 a = rim[i], b = rim[(i + 1) % n], o0 = V((a.x + b.x) * .5f - c.x, 0, (a.z + b.z) * .5f - c.z);
+        if (t.water <= tmin(a.y, b.y)) continue; // the side of the water, as if behind glass
+        vec3 up0 = V(a.x, tmax(a.y, t.water), a.z), up1 = V(b.x, tmax(b.y, t.water), b.z);
+        put(a, b, up1, norm(o0), t.waterCol * .8f);
+        put(a, up1, up0, norm(o0), t.waterCol * .8f);
+    }
+    for (int i = 0; i < n; i++) {
         vec3 a = rim[i], b = rim[(i + 1) % n], o = norm(V((a.x + b.x) * .5f - c.x, 0, (a.z + b.z) * .5f - c.z));
         if (!c.round) o = fabsf(o.x) > fabsf(o.z) ? V(o.x > 0 ? 1.0f : -1.0f, 0, 0) : V(0, 0, o.z > 0 ? 1.0f : -1.0f);
         float da = 0, db = 0;
@@ -282,6 +313,8 @@ enum { SK_AZ, SK_EL, SK_NIGHT, SK_WARM, SK_CLOUD, SK_LEVEL, SK_WIND, SK_WHERE, S
 struct SkyR {
     int id; // below 100: made from a palette. 100 and up: a picture, hdri file id-100
     float v[SK_N];
+    int own;    // 1: its colors were changed by hand
+    vec3 c[10]; // and these are they
 };
 struct SkyPal {
     const char *name, *project;

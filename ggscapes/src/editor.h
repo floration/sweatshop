@@ -1,0 +1,1527 @@
+// editor.h - everything you can do to what is on show: brushes, placing and picking things, the board of nodes, objects of your own,
+// and taking it all back. The rest of App is in main.cpp.
+#pragma once
+
+static const char* const TOOLS[T_COUNT] = { "Look", "Pick", "Place", "Raise", "Lower", "Smooth", "Flatten", "Paint", "Clear", "Restore" };
+static const char* const TOOL_ABOUT[T_COUNT] = {
+    "", "Click a thing to choose it. Drag it to put it somewhere else, Del takes it away.", "Click the ground to put one down. Cards under Objects choose what.",
+    "Hold to push the ground up.", "Hold to press the ground down.", "Hold to take the edges off.", "Hold to bring everything to the height where you started.",
+    "Hold to color the ground.", "Hold to take away whatever stands there.", "Hold to bring back what the land was like before you touched it.",
+};
+static int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+static float wrapF(float a) { return a - TILE * floorf(a / TILE); }
+
+// ---- undo
+void App::commit() {
+    if (we || ui.in.down || !ui.editing.empty()) return;
+    if (!hist.empty() && sameScene(hist[histAt].s, s) && hist[histAt].baked == baked) return;
+    if (!hist.empty()) hist.resize(histAt + 1);
+    Snap q = { s, baked };
+    hist.push_back(q);
+    if (hist.size() > 120) hist.erase(hist.begin());
+    histAt = (int)hist.size() - 1;
+}
+void App::step(int d) {
+    if (we || histAt + d < 0 || histAt + d >= (int)hist.size()) return;
+    histAt += d;
+    Snap q = hist[histAt];
+    Scene old = s;
+    bool grow = !sameGrowth(s, q.s) || baked != q.baked;
+    s = q.s;
+    if (grow) {
+        changed();
+        s.baked = q.s.baked;
+        baked = q.baked;
+        if ((old.lay.mode == LAY_ENDLESS) != (s.lay.mode == LAY_ENDLESS)) dropAll();
+    }
+    for (auto& l : live) l->stale = true;
+    if (old.kind != s.kind || old.land.gen != s.land.gen || old.obj != s.obj || old.lay.mode != s.lay.mode) {
+        cam = camFor(s, 0);
+        reframe = true;
+    }
+    sel.on = false;
+    if (!s.graph || node >= (int)s.graph->n.size()) node = -1;
+    if (!s.asset || piece >= (int)s.asset->pieces.size()) piece = -1;
+}
+
+// ---- where the mouse points
+bool App::canEdit() const { return !s.kind && s.lay.mode != LAY_SURFACE; }
+Live* App::tileAt(float x, float z, float& lx, float& lz, int& tx, int& tz) { // from meters around the camera to a tile and meters on it
+    int dx = (int)floorf(x / TILE), dz = (int)floorf(z / TILE);
+    lx = x - dx * TILE;
+    lz = z - dz * TILE;
+    tx = tz = 0;
+    if (s.lay.mode == LAY_ENDLESS) {
+        tx = cam.tx + dx;
+        tz = cam.tz + dz;
+    } else if (s.lay.mode == LAY_PIECE && (dx || dz))
+        return 0;
+    return at(tx, tz);
+}
+bool App::groundAt(float x, float z, float& y) {
+    float lx, lz;
+    int tx, tz;
+    Live* l = tileAt(x, z, lx, lz, tx, tz);
+    if (!l || l->d->h.empty() || (s.lay.mode == LAY_PIECE && !cutOf(s.lay).has(lx, lz, 0))) return false;
+    y = l->d->ground(lx, lz);
+    return true;
+}
+vec3 App::ray(float mx, float my) const {
+    ViewDesc v = viewOf(cam.p, cam.yaw, cam.pitch, 60, vpW / (float)vpH);
+    float a = ((mx - vpX) / vpW * 2 - 1) * v.tx, b = (1 - (my - vpY) / vpH * 2) * v.ty;
+    return norm(v.f + v.r * a + v.u * b);
+}
+bool App::onScreen(vec3 p, float& x, float& y) const {
+    ViewDesc v = viewOf(cam.p, cam.yaw, cam.pitch, 60, vpW / (float)vpH);
+    vec3 r = p - v.cam;
+    float z = dot(r, v.f);
+    if (z < .1f) return false;
+    x = vpX + vpW * (.5f + .5f * dot(r, v.r) / (z * v.tx));
+    y = vpY + vpH * (.5f - .5f * dot(r, v.u) / (z * v.ty));
+    return true;
+}
+bool App::pickGround(float mx, float my, vec3& hit) {
+    vec3 d = ray(mx, my), p = cam.p;
+    float side = s.hang() ? -1.0f : 1.0f, t0 = 0, far_ = tmax(1500.0f, cam.dist * 3);
+    for (float t = 0; t < far_;) {
+        vec3 q = p + d * t;
+        float y;
+        bool have = groundAt(q.x, q.z, y);
+        float over = have ? (q.y - y) * side : 1;
+        if (have && over <= 0) {
+            float a = t0, b = t;
+            for (int i = 0; i < 18; i++) {
+                float m = (a + b) * .5f, g = 0;
+                q = p + d * m;
+                if (groundAt(q.x, q.z, g) && (q.y - g) * side <= 0) b = m;
+                else a = m;
+            }
+            hit = p + d * b;
+            groundAt(hit.x, hit.z, hit.y);
+            return true;
+        }
+        t0 = t;
+        t += tmax(.4f, have ? tmin(over * .4f, 12.0f) : 4.0f);
+    }
+    return false;
+}
+// The nearest part a line goes through, or -1.
+static int hitPart(const TileData& d, vec3 o, vec3 dir, float& best, const Cut& cut) {
+    int found = -1;
+    for (size_t i = 0; i < d.parts.size(); i++) {
+        const Part& p = d.parts[i];
+        if (cut.on && !cut.has(p.ax, p.az, p.ar * .8f)) continue;
+        vec3 c = p.p - o;
+        float al = dot(c, dir), R = p.bound * 1.05f + (p.mat == MAT_ROCK || p.mat == MAT_WATER ? tmax(fabsf(p.s.y), 1.0f) : 0);
+        if (al < -R || al - R > best || dot(c, c) - al * al > R * R) continue;
+        Xf m = partXf(p);
+        const MeshDef& k = lib().m[p.mesh];
+        for (u32 q = 0; q + 2 < k.count; q += 3) {
+            const Vtx* v = &lib().v[k.first + q];
+            vec3 a = mul(m, V(v[0].p[0], v[0].p[1], v[0].p[2])), e1 = mul(m, V(v[1].p[0], v[1].p[1], v[1].p[2])) - a, e2 = mul(m, V(v[2].p[0], v[2].p[1], v[2].p[2])) - a;
+            vec3 h = cross(dir, e2);
+            float det = dot(e1, h);
+            if (fabsf(det) < 1e-9f) continue;
+            vec3 w = o - a, n = cross(w, e1);
+            float u = dot(w, h) / det, vv = dot(dir, n) / det, t = dot(e2, n) / det;
+            if (u < 0 || vv < 0 || u + vv > 1 || t < .05f || t >= best) continue;
+            best = t;
+            found = (int)i;
+        }
+    }
+    return found;
+}
+
+// ---- changing what was done by hand. Everything between the first touch and endTouch is one step to undo
+TileEdit& App::touch(int tx, int tz) {
+    if (!we) {
+        we = std::make_shared<Edits>(s.edits ? *s.edits : Edits());
+        s.edits = we;
+    }
+    auto key = std::make_pair(tx, tz);
+    std::shared_ptr<TileEdit>& q = wt[key];
+    if (!q) {
+        const TileEdit* old = we->at(tx, tz);
+        q = std::make_shared<TileEdit>(old ? *old : TileEdit());
+        we->t[key] = q;
+    }
+    return *q;
+}
+void App::touched() {
+    for (auto& l : live)
+        for (auto& k : wt)
+            if (l->tx == k.first.first && l->tz == k.first.second) l->stale = true;
+}
+void App::endTouch() {
+    if (!we) return;
+    touched();
+    we.reset();
+    wt.clear();
+}
+void App::brush(vec3 c, float dt) {
+    const float R = brushR, pw = brushPow;
+    if (tool == T_CLEAR || tool == T_RESTORE) {
+        std::vector<std::pair<int, int>> tiles;
+        int a0 = (int)floorf((c.x - R) / TILE), a1 = (int)floorf((c.x + R) / TILE), b0 = (int)floorf((c.z - R) / TILE), b1 = (int)floorf((c.z + R) / TILE);
+        for (int b = b0; b <= b1; b++)
+            for (int a = a0; a <= a1; a++) {
+                float lx, lz;
+                int tx, tz;
+                Live* l = tileAt((a + .5f) * TILE, (b + .5f) * TILE, lx, lz, tx, tz);
+                if (!l) continue;
+                float mx = c.x - a * TILE, mz = c.z - b * TILE;
+                auto in = [&](float x, float z) { return (x - mx) * (x - mx) + (z - mz) * (z - mz) < R * R; };
+                if (tool == T_RESTORE) {
+                    const TileEdit* e = s.edits ? s.edits->at(tx, tz) : 0;
+                    if (!e) continue;
+                    bool any = false;
+                    for (const Gone& g : e->gone) any = any || in(g.x, g.z);
+                    if (!any) continue;
+                    std::vector<Gone> keep;
+                    for (const Gone& g : e->gone)
+                        if (!in(g.x, g.z)) keep.push_back(g);
+                    touch(tx, tz).gone = keep;
+                    continue;
+                }
+                const TileData& d = *l->d;
+                float px = -1, pz = -1;
+                for (size_t i = 0; i < d.parts.size(); i++) {
+                    const Part& p = d.parts[i];
+                    if ((p.ax == px && p.az == pz) || !in(p.ax, p.az) || (i < d.owner.size() && d.owner[i] >= 0)) continue;
+                    px = p.ax;
+                    pz = p.az;
+                    Gone g = { px, pz };
+                    std::vector<Gone>& list = touch(tx, tz).gone;
+                    bool have = false;
+                    for (const Gone& q : list) have = have || sameSpot(px, pz, q);
+                    if (!have) list.push_back(g);
+                }
+                const TileEdit* e = s.edits ? s.edits->at(tx, tz) : 0;
+                bool any = false;
+                if (e)
+                    for (const Placed& p : e->put) any = any || in(p.x, p.z);
+                if (any) {
+                    std::vector<Placed> keep;
+                    for (const Placed& p : e->put)
+                        if (!in(p.x, p.z)) keep.push_back(p);
+                    touch(tx, tz).put = keep;
+                }
+            }
+        if (tool == T_CLEAR) {
+            touched();
+            return;
+        }
+    }
+    int x0 = (int)ceilf((c.x - R) / GCELL), x1 = (int)floorf((c.x + R) / GCELL), z0 = (int)ceilf((c.z - R) / GCELL), z1 = (int)floorf((c.z + R) / GCELL);
+    struct Dot {
+        int x, z;
+        float add;
+    };
+    std::vector<Dot> todo;
+    float out = s.hang() ? -1.0f : 1.0f;
+    for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++) {
+            float dx = x * GCELL - c.x, dz = z * GCELL - c.z, r = sqrtf(dx * dx + dz * dz) / R;
+            if (r >= 1 || (s.lay.mode == LAY_PIECE && (x < 0 || z < 0 || x > GN || z > GN))) continue;
+            float w = smooth(1, 1 - tmax(brushSoft, .02f), r), y = 0;
+            Dot q = { x, z, 0 };
+            if (tool == T_RAISE || tool == T_LOWER) q.add = w * dt * (2 + 60 * pw * pw) * (tool == T_RAISE ? out : -out);
+            else if (tool == T_SMOOTH || tool == T_FLATTEN) {
+                if (!groundAt(x * GCELL, z * GCELL, y)) continue;
+                float want = flatY, k = clampf(dt * w * (2 + 14 * pw), 0, 1);
+                if (tool == T_SMOOTH) {
+                    float sum = 0;
+                    int n = 0;
+                    for (int j = -2; j <= 2; j += 2)
+                        for (int i = -2; i <= 2; i += 2) {
+                            float h;
+                            if (groundAt((x + i) * GCELL, (z + j) * GCELL, h)) sum += h, n++;
+                        }
+                    want = n ? sum / n : y;
+                }
+                q.add = (want - y) * k;
+            } else q.add = clampf(tmax(w * dt * (1.5f + 12 * pw), w > .05f ? .012f : 0), 0, 1);
+            todo.push_back(q);
+        }
+    for (const Dot& q : todo) {
+        int dx = fdiv(q.x, GN), dz = fdiv(q.z, GN), tx = 0, tz = 0;
+        if (s.lay.mode == LAY_ENDLESS) tx = cam.tx + dx, tz = cam.tz + dz;
+        int k = (q.z - dz * GN) * GN + q.x - dx * GN;
+        const TileEdit* was = s.edits ? s.edits->at(tx, tz) : 0;
+        if (tool == T_RESTORE) {
+            if (!was || (was->dh.empty() && was->paint.empty())) continue;
+            TileEdit& e = touch(tx, tz);
+            if (!e.dh.empty()) {
+                e.dh[k] *= 1 - q.add;
+                if (fabsf(e.dh[k]) < .01f) e.dh[k] = 0;
+            }
+            if (!e.paint.empty()) {
+                u32 a = e.paint[k] >> 24, b = (u32)(a * (1 - q.add));
+                e.paint[k] = (e.paint[k] & 0xffffff) | (b < 3 ? 0 : b) << 24;
+            }
+            continue;
+        }
+        TileEdit& e = touch(tx, tz);
+        if (tool == T_PAINT) {
+            if (e.paint.empty()) e.paint.assign(GN * GN, 0);
+            e.paint[k] = coat(e.paint[k], packCol(V(paintC[0], paintC[1], paintC[2]), q.add));
+        } else {
+            if (e.dh.empty()) e.dh.assign(GN * GN, 0);
+            e.dh[k] = clampf(e.dh[k] + q.add, -400, 400);
+        }
+    }
+    touched();
+    if (s.lay.mode != LAY_ENDLESS) return;
+    float far_ = R + 3 * GCELL; // the neighbors share the corners along the border
+    for (int b = (int)floorf((c.z - far_) / TILE); b <= (int)floorf((c.z + far_) / TILE); b++)
+        for (int a = (int)floorf((c.x - far_) / TILE); a <= (int)floorf((c.x + far_) / TILE); a++)
+            if (Live* l = at(cam.tx + a, cam.tz + b)) l->stale = true;
+}
+
+// ---- placing and picking
+AssetP App::itemAsset() { return item.compare(0, 6, "tuned:") ? assetFor(item, &mine, 0) : tuned; }
+void App::placeOne(vec3 p) {
+    AssetP a = itemAsset();
+    float lx, lz;
+    int tx, tz;
+    if (!a || !tileAt(p.x, p.z, lx, lz, tx, tz)) return;
+    Placed q = { a, lx, placeUp, lz, placeTurn * PI / 180, placeSize, V(placeC[0], placeC[1], placeC[2]) };
+    u32 r = hash2((int)(lx * 64), (int)(lz * 64), 901 + placeN++) | 1;
+    if (placeSpin) q.yaw = rnd01(r) * 2 * PI;
+    q.size *= 1 + (rnd01(r) * 2 - 1) * placeVary;
+    touch(tx, tz).put.push_back(q);
+    lastPut = p;
+    touched();
+}
+const Placed* App::chosen() const {
+    if (!sel.on || sel.put < 0 || !s.edits) return 0;
+    const TileEdit* e = s.edits->at(sel.tx, sel.tz);
+    return e && sel.put < (int)e->put.size() ? &e->put[sel.put] : 0;
+}
+bool App::pickThing(float mx, float my, vec3* where) {
+    vec3 d = ray(mx, my), ground;
+    float best = 1e5f;
+    if (pickGround(mx, my, ground)) best = len(ground - cam.p) + 1.5f; // not what is behind the hill
+    Sel q;
+    bool wide_ = s.lay.mode != LAY_PIECE;
+    Cut cut = cutOf(s.lay);
+    for (int z = wide_ ? -1 : 0; z <= (wide_ ? 1 : 0); z++)
+        for (int x = wide_ ? -1 : 0; x <= (wide_ ? 1 : 0); x++) {
+            bool en = s.lay.mode == LAY_ENDLESS;
+            Live* l = en ? at(cam.tx + x, cam.tz + z) : at(0, 0);
+            if (!l) continue;
+            int k = hitPart(*l->d, cam.p - V(x * TILE, 0, z * TILE), d, best, cut);
+            if (k < 0) continue;
+            const Part& p = l->d->parts[k];
+            q.on = true;
+            q.tx = l->tx;
+            q.tz = l->tz;
+            q.x = p.ax;
+            q.z = p.az;
+            q.r = p.ar;
+            q.put = k < (int)l->d->owner.size() ? l->d->owner[k] : -1;
+        }
+    if (where) *where = cam.p + d * best;
+    sel = q;
+    return q.on;
+}
+void App::makeMovable() { // something the generator put there becomes something you put there
+    if (!sel.on || sel.put >= 0) return;
+    Live* l = at(sel.tx, sel.tz);
+    if (!l) return;
+    TileData only;
+    for (size_t i = 0; i < l->d->parts.size(); i++) {
+        const Part& p = l->d->parts[i];
+        Gone g = { sel.x, sel.z };
+        if (sameSpot(p.ax, p.az, g) && (i >= l->d->owner.size() || l->d->owner[i] < 0)) only.parts.push_back(p);
+    }
+    if (only.parts.empty()) return;
+    for (vec3 q : l->d->lamps)
+        if ((q.x - sel.x) * (q.x - sel.x) + (q.z - sel.z) * (q.z - sel.z) < 4) only.lamps.push_back(q);
+    std::string nm = lib().m[only.parts[0].mesh].name;
+    for (const plants::Info& i : plants::INFO)
+        if (nm == i.mesh) nm = i.name;
+    if (only.parts.size() > 5) nm = "building";
+    auto a = std::make_shared<Asset>(assetFrom(only, standAt(V(sel.x, l->d->ground(sel.x, sel.z), sel.z), 0, l->d->hang), nm));
+    TileEdit& e = touch(sel.tx, sel.tz);
+    Gone g = { sel.x, sel.z };
+    e.gone.push_back(g);
+    Placed p = { a, sel.x, 0, sel.z, 0, 1, V(1, 1, 1) };
+    e.put.push_back(p);
+    sel.put = (int)e.put.size() - 1;
+    touched();
+}
+void App::removeChosen() {
+    if (!sel.on) return;
+    if (chosen()) {
+        std::vector<Placed>& v = touch(sel.tx, sel.tz).put;
+        v.erase(v.begin() + sel.put);
+    } else {
+        Gone g = { sel.x, sel.z };
+        touch(sel.tx, sel.tz).gone.push_back(g);
+    }
+    endTouch();
+    sel.on = false;
+}
+void App::moveChosen(vec3 p) {
+    float lx, lz;
+    int tx, tz;
+    if (!chosen() || !tileAt(p.x, p.z, lx, lz, tx, tz)) return;
+    if (s.lay.mode == LAY_PIECE && !cutOf(s.lay).has(lx, lz, 0)) return;
+    if (tx == sel.tx && tz == sel.tz) {
+        Placed& q = touch(tx, tz).put[sel.put];
+        q.x = lx;
+        q.z = lz;
+    } else {
+        Placed q = *chosen();
+        std::vector<Placed>& v = touch(sel.tx, sel.tz).put;
+        v.erase(v.begin() + sel.put);
+        q.x = lx;
+        q.z = lz;
+        std::vector<Placed>& n = touch(tx, tz).put;
+        n.push_back(q);
+        sel.tx = tx;
+        sel.tz = tz;
+        sel.put = (int)n.size() - 1;
+    }
+    sel.x = lx;
+    sel.z = lz;
+    touched();
+}
+
+// The left button in the view. True while a tool has hold of it, so that it does not turn the camera too.
+bool App::useTool(const Input& in, bool inside, float dt) {
+    if (!in.down) {
+        endTouch();
+        holding = false;
+        axis = -1;
+    }
+    hover = false;
+    if (s.kind) return s.asset ? shapeTool(in, inside) : false;
+    if (tool == T_LOOK || !canEdit()) return false;
+    hover = (inside || holding) && pickGround(in.x, in.y, hoverP);
+    if (in.pressed && inside) {
+        pressX = in.x;
+        pressY = in.y;
+        if (tool == T_PICK) {
+            Sel was = sel;
+            bool got = pickThing(in.x, in.y, 0);
+            holding = got;
+            dragOff = V(0, 0, 0);
+            if (got && hover) {
+                float ox = s.lay.mode == LAY_ENDLESS ? (sel.tx - cam.tx) * TILE : 0, oz = s.lay.mode == LAY_ENDLESS ? (sel.tz - cam.tz) * TILE : 0;
+                dragOff = V(sel.x + ox - hoverP.x, 0, sel.z + oz - hoverP.z);
+                if (s.lay.mode == LAY_LOOP) { // the nearest copy
+                    dragOff.x -= TILE * floorf(dragOff.x / TILE + .5f);
+                    dragOff.z -= TILE * floorf(dragOff.z / TILE + .5f);
+                }
+            }
+            (void)was;
+            return holding;
+        }
+        if (hover) {
+            holding = true;
+            flatY = hoverP.y;
+            if (tool == T_PLACE) placeOne(hoverP);
+        }
+    }
+    if (!holding || !in.down || !hover) return holding;
+    if (tool == T_PICK) {
+        if (fabsf(in.x - pressX) + fabsf(in.y - pressY) > 5 * k || we) {
+            makeMovable();
+            moveChosen(hoverP + dragOff);
+        }
+    } else if (tool == T_PLACE) {
+        AssetP a = itemAsset();
+        vec3 m = hoverP - lastPut;
+        m.y = 0;
+        if (placeDrag && a && len(m) > tmax(placeGap, .5f)) placeOne(hoverP);
+    } else
+        brush(hoverP, tmin(dt, .05f));
+    return true;
+}
+
+// ---- an object of your own: its pieces in the view
+static Xf shapeFrame(bool hang) { return standAt(V(256, hang ? hangtown::CEIL : 0, 256), 0, hang); }
+bool App::shapeTool(const Input& in, bool inside) {
+    Xf at0 = shapeFrame(s.objHang);
+    bool have = piece >= 0 && piece < (int)s.asset->pieces.size();
+    if (in.pressed && inside) {
+        axis = -1;
+        if (have) {
+            float L = gizmoSize(), ox, oy;
+            Xf m = pieceFrame();
+            for (int i = 2; i >= 0; i--) {
+                vec3 a = i == 0 ? m.x : i == 1 ? m.y : m.z;
+                if (onScreen(m.t + a * L, ox, oy) && fabsf(ox - in.x) < 11 * k && fabsf(oy - in.y) < 11 * k) axis = i;
+            }
+            if (axis < 0 && gizmo == 0 && onScreen(m.t, ox, oy) && fabsf(ox - in.x) < 9 * k && fabsf(oy - in.y) < 9 * k) axis = 3;
+            if (axis >= 0) {
+                grabbed = s.asset->pieces[piece];
+                pressX = in.x;
+                pressY = in.y;
+                holding = true;
+                return true;
+            }
+        }
+        Live* l = this->at(0, 0);
+        float best = 1e5f;
+        Cut none = Cut();
+        none.on = false;
+        int hit = l ? hitPart(*l->d, cam.p, ray(in.x, in.y), best, none) : -1;
+        piece = hit >= 0 && hit < (int)l->d->owner.size() ? l->d->owner[hit] : -1;
+        return false;
+    }
+    if (!holding || !have || axis < 0) return holding;
+    Piece q = grabbed;
+    Xf own = turnXf(q.p, q.yaw * PI / 180, q.pitch * PI / 180, q.roll * PI / 180);
+    vec3 world = mul(at0, q.p);
+    if (axis == 3) { // over the ground, at the height it has
+        vec3 a = ray(pressX, pressY), b = ray(in.x, in.y);
+        float ta = (world.y - cam.p.y) / a.y, tb = (world.y - cam.p.y) / b.y;
+        if (ta > 0 && tb > 0 && tb < 2000) {
+            vec3 m = b * tb - a * ta;
+            q.p += V(dot(m, at0.x), 0, dot(m, at0.z));
+        }
+    } else {
+        vec3 a = axis == 0 ? V(1, 0, 0) : axis == 1 ? V(0, 1, 0) : V(0, 0, 1);
+        if (gizmo == 2) a = axis == 0 ? own.x : axis == 1 ? own.y : own.z;
+        float x0, y0, x1, y1, L = gizmoSize();
+        vec3 dir = rot(at0, a);
+        if (onScreen(world, x0, y0) && onScreen(world + dir * L, x1, y1)) {
+            float ex = x1 - x0, ey = y1 - y0, n = tmax(ex * ex + ey * ey, 16.0f), t = ((in.x - pressX) * ex + (in.y - pressY) * ey) / n * L; // meters along it
+            if (gizmo == 0) q.p += a * t;
+            else if (gizmo == 1) {
+                float turn = ((in.x - pressX) - (in.y - pressY)) * .5f;
+                (axis == 0 ? q.pitch : axis == 1 ? q.yaw : q.roll) += turn;
+            } else {
+                float* sc = axis == 0 ? &q.s.x : axis == 1 ? &q.s.y : &q.s.z;
+                *sc = tmax(.02f, *sc * tmax(.02f, 1 + t / L));
+            }
+        }
+    }
+    if (snap || in.ctrl) {
+        auto r = [](float v, float st) { return floorf(v / st + .5f) * st; };
+        if (gizmo == 0) q.p = V(r(q.p.x, .25f), r(q.p.y, .25f), r(q.p.z, .25f));
+        if (gizmo == 1) q.yaw = r(q.yaw, 15), q.pitch = r(q.pitch, 15), q.roll = r(q.roll, 15);
+        if (gizmo == 2) q.s = V(tmax(.25f, r(q.s.x, .25f)), tmax(.25f, r(q.s.y, .25f)), tmax(.25f, r(q.s.z, .25f)));
+    }
+    if (memcmp((void*)&q, (const void*)&s.asset->pieces[piece], sizeof q)) editAsset([&](Asset& a) { a.pieces[piece] = q; });
+    return true;
+}
+Xf App::pieceFrame() const { // where the handles of the chosen piece go
+    const Piece& q = s.asset->pieces[piece];
+    Xf at0 = shapeFrame(s.objHang), own = xfIdent();
+    if (gizmo == 2) own = turnXf(V(0, 0, 0), q.yaw * PI / 180, q.pitch * PI / 180, q.roll * PI / 180);
+    own.t = q.p;
+    return mul(at0, own);
+}
+float App::gizmoSize() const { return tmax(.3f, len(pieceFrame().t - cam.p) * .17f); }
+template <class F> void App::editAsset(F f) {
+    auto a = std::make_shared<Asset>(*s.asset);
+    f(*a);
+    s.asset = a;
+    changed();
+}
+template <class F> void App::editGraph(F f, bool grows) {
+    auto g = std::make_shared<Graph>(s.graph ? *s.graph : Graph());
+    f(*g);
+    bool same = sketchOf == s.graph;
+    s.graph = g;
+    if (grows) changed();
+    else if (same) sketchOf = g; // only moved about on the board
+}
+
+// Rings, ghosts and frames in the view, once the camera is known.
+void App::marks() {
+    if (s.kind) {
+        if (s.asset && piece >= 0 && piece < (int)s.asset->pieces.size()) {
+            Live* l = at(0, 0);
+            for (size_t i = 0; l && i < l->d->parts.size() && i < l->d->owner.size(); i++) {
+                if (l->d->owner[i] != piece) continue;
+                const Part& p = l->d->parts[i];
+                Xf m = partXf(p);
+                const MeshDef& d = lib().m[p.mesh];
+                vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
+                for (u32 q = 0; q < d.count; q++) {
+                    const float* v = lib().v[d.first + q].p;
+                    lo = V(tmin(lo.x, v[0]), tmin(lo.y, v[1]), tmin(lo.z, v[2]));
+                    hi = V(tmax(hi.x, v[0]), tmax(hi.y, v[1]), tmax(hi.z, v[2]));
+                }
+                auto c = [&](int j) { return mul(m, V(j & 1 ? hi.x : lo.x, j & 2 ? hi.y : lo.y, j & 4 ? hi.z : lo.z)) - f.view.cam; };
+                for (int a = 0; a < 8; a++)
+                    for (int b = 1; b < 8; b <<= 1)
+                        if (!(a & b)) fxLine(f.fx, c(a), c(a | b), tmax(.004f, dot(c(a), f.view.f) * .0014f), V(MARK.r, MARK.g, MARK.b), 1);
+            }
+        }
+        return;
+    }
+    if (!canEdit()) return;
+    float side = s.hang() ? -1.0f : 1.0f;
+    auto ring = [&](vec3 c, float r, vec3 col) {
+        vec3 last = V(0, 0, 0);
+        for (int i = 0; i <= 64; i++) {
+            float a = 2 * PI * i / 64, y = c.y;
+            vec3 p = V(c.x + cosf(a) * r, 0, c.z + sinf(a) * r);
+            groundAt(p.x, p.z, y);
+            p.y = y + side * .25f;
+            p = p - f.view.cam;
+            float z = dot(p, f.view.f);
+            if (i && z > .3f && dot(last, f.view.f) > .3f) fxLine(f.fx, last, p, tmax(.03f, z * .0022f), col, 1);
+            last = p;
+        }
+    };
+    vec3 mk = V(MARK.r, MARK.g, MARK.b);
+    if (sel.on && tool == T_PICK) {
+        float ox = s.lay.mode == LAY_ENDLESS ? (sel.tx - cam.tx) * TILE : 0, oz = s.lay.mode == LAY_ENDLESS ? (sel.tz - cam.tz) * TILE : 0, y = 0;
+        if (s.lay.mode == LAY_LOOP) { // round the copy nearest to where you look
+            ox = TILE * floorf((cam.aim().x - sel.x) / TILE + .5f);
+            oz = TILE * floorf((cam.aim().z - sel.z) / TILE + .5f);
+        }
+        groundAt(sel.x + ox, sel.z + oz, y);
+        ring(V(sel.x + ox, y, sel.z + oz), clampf(sel.r * .7f, .6f, 40), mk);
+    }
+    if (!hover) return;
+    if (tool >= T_RAISE) {
+        ring(hoverP, brushR, mk);
+        if (brushSoft > .05f && brushSoft < .98f) ring(hoverP, brushR * (1 - brushSoft), mk * .6f);
+    }
+    if (tool == T_PLACE && !holding) {
+        AssetP a = itemAsset();
+        if (!a) return;
+        TileData t;
+        t.hang = s.hang();
+        stamp(*a, standAt(hoverP + V(0, placeUp * side, 0), placeTurn * PI / 180, t.hang), placeSize, V(placeC[0], placeC[1], placeC[2]), 0, t);
+        for (const Part& p : t.parts) {
+            Xf m = partXf(p);
+            Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, 0, p.tex, p.seed } };
+            f.inst[p.mesh].push_back(q);
+        }
+        ring(hoverP, tmax(.6f, a->reach() * placeSize * .7f), mk);
+    }
+}
+
+// ---- lists to choose from, on top of everything else
+void App::openPop(float x, float y, std::vector<PopCol> cols, std::function<void(int)> f1) {
+    pop.on = true;
+    pop.fresh = true;
+    pop.x = x;
+    pop.y = y;
+    pop.cols.clear();
+    pop.pick = f1;
+    for (PopCol& c : cols) // long ones go on in the next column
+        for (size_t i = 0; i < c.items.size(); i += 22) {
+            PopCol q;
+            q.name = i ? "" : c.name;
+            q.items.assign(c.items.begin() + i, c.items.begin() + tmin(c.items.size(), i + 22));
+            pop.cols.push_back(q);
+        }
+}
+void App::drawPop() {
+    const float K = k, cw = 128 * K, rh = 19 * K;
+    size_t rows = 1;
+    for (const PopCol& c : pop.cols) rows = tmax(rows, c.items.size());
+    float w1 = cw * pop.cols.size() + 12 * K, h1 = rh * rows + 32 * K, x = clampf(pop.x, 4 * K, tmax(4 * K, W - w1 - 4 * K)), y = clampf(pop.y, 4 * K, tmax(4 * K, H - h1 - 4 * K));
+    ui.noClip();
+    ui.rect(x + 3 * K, y + 3 * K, w1, h1, INK, .25f);
+    ui.rect(x, y, w1, h1, PANEL);
+    ui.frame(x, y, w1, h1, K, INK);
+    int got = -1;
+    for (size_t c = 0; c < pop.cols.size(); c++) {
+        float px = x + 6 * K + c * cw;
+        ui.write(px + 6 * K, y + 18 * K, pop.cols[c].name, BODY, SOFT);
+        for (size_t i = 0; i < pop.cols[c].items.size(); i++) {
+            float py = y + 26 * K + i * rh;
+            bool o = ui.over(px, py, cw, rh);
+            if (o) ui.rect(px, py, cw, rh, INK);
+            ui.write(px + 6 * K, ui.mid(py, rh, BODY), pop.cols[c].items[i].first, BODY, o ? WHITE : INK, 0, cw - 10 * K);
+            if (ui.hit("pop" + std::to_string(c) + "_" + std::to_string(i), px, py, cw, rh)) got = pop.cols[c].items[i].second;
+        }
+    }
+    bool away = ui.in.pressed && !ui.over(x, y, w1, h1);
+    if (got >= 0) {
+        pop.on = false;
+        auto f1 = pop.pick;
+        f1(got);
+    } else if ((away && !pop.fresh) || ui.in.key(VK_ESCAPE))
+        pop.on = false;
+    if (!ui.in.down) pop.fresh = false;
+}
+void App::choosePiece(float x, float y, std::function<void(std::string)> f1, bool meshesOnly) {
+    static const char* const G[3] = { "shapes", "plants", "stones and things" };
+    std::vector<PopCol> cols(3);
+    std::vector<std::string> what;
+    for (int g = 0; g < 3; g++) cols[g].name = G[g];
+    for (const plants::Info& i : plants::INFO) {
+        cols[i.group].items.push_back(std::make_pair(std::string(i.name), (int)what.size()));
+        what.push_back(std::string("mesh:") + i.mesh);
+    }
+    if (!meshesOnly) {
+        PopCol h, m;
+        h.name = "hangtown";
+        for (int i = 0; i < hangtown::O_COUNT; i++) {
+            h.items.push_back(std::make_pair(std::string(hangtown::object(i).name), (int)what.size()));
+            what.push_back(std::string("object:") + hangtown::object(i).name);
+        }
+        m.name = "yours";
+        for (const AssetP& a : mine) {
+            m.items.push_back(std::make_pair(a->name, (int)what.size()));
+            what.push_back("asset:" + a->name);
+        }
+        cols.push_back(h);
+        if (!mine.empty()) cols.insert(cols.begin(), m);
+    }
+    openPop(x, y, cols, [what, f1](int i) { f1(what[i]); });
+}
+static std::string whatName(const std::string& w) {
+    size_t c = w.find(':');
+    std::string n = c == std::string::npos ? w : w.substr(c + 1);
+    if (!w.compare(0, 5, "mesh:"))
+        for (const plants::Info& i : plants::INFO)
+            if (n == i.mesh) return i.name;
+    return n;
+}
+
+// ---- the board of nodes
+static const float NW = 152, NH = 90;
+void App::sketches() {
+    Job j;
+    if (w.take(j, 2)) {
+        sketching = false;
+        int n = tmin((int)j.s.graph->n.size(), 32 * 20);
+        if (n) r.putAtlas(0, SKETCH_Y, SK, SK, 32, n, j.px.data());
+        ranges = j.range;
+        sketched = true;
+    }
+    if (s.kind || !s.graph || !nodes || sketching) return;
+    int tx = s.lay.mode == LAY_ENDLESS ? cam.tx : 0, tz = s.lay.mode == LAY_ENDLESS ? cam.tz : 0;
+    if (sketchOf == s.graph && sketchSeed == s.land.seed && sketchMode == s.lay.mode && sketchX == tx && sketchZ == tz) return;
+    if (!sketchOf || sketchOf->n.size() != s.graph->n.size()) sketched = false;
+    sketchOf = s.graph;
+    sketchSeed = s.land.seed;
+    sketchMode = s.lay.mode;
+    sketchX = tx;
+    sketchZ = tz;
+    j.kind = 2;
+    j.version = 0;
+    j.tx = tx;
+    j.tz = tz;
+    j.slot = -1;
+    j.s = s;
+    j.out.reset();
+    sketching = true;
+    w.add(j);
+}
+void App::fitBoard() {
+    if (!s.graph || s.graph->n.empty()) return;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (const Node& q : s.graph->n) {
+        x0 = tmin(x0, q.x);
+        x1 = tmax(x1, q.x + NW);
+        y0 = tmin(y0, q.y);
+        y1 = tmax(y1, q.y + NH);
+    }
+    boardX = (x0 + x1) * .5f;
+    boardY = (y0 + y1) * .5f;
+    boardZ = clampf(tmin(boardW / k / (x1 - x0 + 40), (boardH / k - 34) / (y1 - y0 + 24)), .42f, 1);
+}
+void App::addNodeMenu(float mx, float my, float gx, float gy, int from) {
+    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "goes into the world" };
+    std::vector<PopCol> cols;
+    for (int f1 = 0; f1 < F_COUNT; f1++) {
+        PopCol c;
+        c.name = F[f1];
+        for (int i = 0; i < N_COUNT; i++)
+            if (NODES[i].fam == f1 && (from < 0 || NODES[i].nIn) && !(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
+        if (!c.items.empty()) cols.push_back(c);
+    }
+    openPop(mx, my, cols, [this, gx, gy, from](int t) {
+        editGraph([&](Graph& g) {
+            Node n = newNode(t, gx, gy);
+            g.n.push_back(n);
+            if (from >= 0) g.plug(from, (int)g.n.size() - 1, 0);
+        });
+        node = (int)s.graph->n.size() - 1;
+    });
+}
+void App::mutate() { // the same nodes, with other numbers in them
+    u32 r = newSeed() | 1;
+    editGraph([&](Graph& g) {
+        for (Node& q : g.n) {
+            const NodeDef& d = NODES[q.type];
+            if (q.type == N_GROUND) {
+                q.v[4] = floorf((rnd01(r) - .5f) * 3000);
+                q.v[5] = floorf((rnd01(r) - .5f) * 3000);
+                continue;
+            }
+            if (d.fam != F_SOURCE && q.type != N_WARP && q.type != N_SPREAD) continue;
+            for (int i = 0; i < d.nPar; i++) {
+                const ParamDef& p = d.p[i];
+                std::string nm = p.name;
+                if (nm == "seed") q.v[i] = (float)(rnd32(r) % 1000);
+                else if (d.names[i] || nm == "low" || nm == "high" || nm == "value" || nm == "runs" || nm == "per tile") {
+                    if (q.type == N_NOISE && i == 0 && rnd01(r) < .3f) q.v[i] = (float)(rnd32(r) % 5);
+                } else {
+                    float st = p.step, v = q.v[i] * expf((rnd01(r) - .5f) * .9f);
+                    q.v[i] = clampf(p.lo + floorf((v - p.lo) / st + .5f) * st, p.lo, p.hi);
+                }
+            }
+        }
+    });
+}
+void App::board(float x, float y, float w1, float h1) {
+    const float K = k;
+    boardW = w1;
+    boardH = h1;
+    ui.noClip();
+    ui.rect(x, y, w1, h1, PANEL2);
+    ui.rect(x, y, w1, K, INK);
+    if (!s.graph || s.kind) {
+        ui.write(x + w1 * .5f, y + h1 * .5f, s.kind ? "Nodes belong to a land. Choose one under Lands." : "Hangtown is grown by its own program: its knobs are on the right. Every other land is made of nodes.", BODY, SOFT, 1, w1 - 20 * K);
+        return;
+    }
+    if (fitNext) {
+        fitBoard();
+        fitNext = false;
+    }
+    const Graph g = *s.graph;
+    float bar = 30 * K, by = y + 4 * K, bx = x + 8 * K;
+    bool overBar = ui.over(x, y, w1, bar);
+    float z = boardZ * K, cx = x + w1 * .5f, cy = y + bar + (h1 - bar) * .5f;
+    auto SX = [&](float a) { return cx + (a - boardX) * z; };
+    auto SY = [&](float a) { return cy + (a - boardY) * z; };
+    auto GX = [&](float a) { return (a - cx) / z + boardX; };
+    auto GY = [&](float a) { return (a - cy) / z + boardY; };
+    ui.clip(x, y + bar, w1, h1 - bar);
+    bool in = ui.over(x, y + bar, w1, h1 - bar);
+    if (in && ui.in.wheel != 0) { // closer, toward the mouse
+        float ax = GX(ui.in.x), ay = GY(ui.in.y);
+        boardZ = clampf(boardZ * powf(1.13f, ui.in.wheel), .3f, 1.6f);
+        z = boardZ * K;
+        boardX = ax - (ui.in.x - cx) / z;
+        boardY = ay - (ui.in.y - cy) / z;
+    }
+    float grid = 40 * (boardZ < .6f ? 2 : 1);
+    for (float a = floorf(GX(x) / grid) * grid; SX(a) < x + w1; a += grid) ui.rect(SX(a), y, K, h1, RULE, .45f);
+    for (float a = floorf(GY(y) / grid) * grid; SY(a) < y + h1; a += grid) ui.rect(x, SY(a), w1, K, RULE, .45f);
+    auto inY = [&](const Node& q, int i) { return SY(q.y) + (33 + i * 20) * z; };
+    auto outY = [&](const Node& q) { return SY(q.y) + 54 * z; };
+    auto wire = [&](float x0, float y0, float x1, float y1, Col c, float t) {
+        float px = x0, py = y0, d = tmax(30 * z, fabsf(x1 - x0) * .5f);
+        for (int i = 1; i <= 18; i++) {
+            float u = i / 18.0f, a = (1 - u) * (1 - u) * (1 - u), b = 3 * u * (1 - u) * (1 - u), e = 3 * u * u * (1 - u), f1 = u * u * u, nx = a * x0 + b * (x0 + d) + e * (x1 - d) + f1 * x1, ny = a * y0 + b * y0 + e * y1 + f1 * y1;
+            ui.line(px, py, nx, ny, t, c);
+            px = nx;
+            py = ny;
+        }
+    };
+    for (size_t i = 0; i < g.n.size(); i++)
+        for (int q = 0; q < NODES[g.n[i].type].nIn; q++) {
+            int a = g.n[i].in[q];
+            if (a < 0) continue;
+            bool lit = (int)i == node || a == node;
+            wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), lit ? MARK : SOFT, (lit ? 2.4f : 1.7f) * K);
+        }
+    // what is under the mouse, topmost first
+    int over = -1, overIn = -1, overOut = -1, overSlot = -1;
+    float pr = tmax(8 * K, 9 * z);
+    if (in)
+        for (int i = (int)g.n.size() - 1; i >= 0; i--) {
+            const Node& q = g.n[i];
+            const NodeDef& d = NODES[q.type];
+            if (d.fam != F_OUT && overOut < 0 && over < 0 && fabsf(ui.in.x - SX(q.x + NW)) < pr && fabsf(ui.in.y - outY(q)) < pr) overOut = i;
+            for (int a = 0; a < d.nIn; a++)
+                if (overIn < 0 && over < 0 && fabsf(ui.in.x - SX(q.x)) < pr && fabsf(ui.in.y - inY(q, a)) < pr) overIn = i, overSlot = a;
+            if (over < 0 && ui.over(SX(q.x), SY(q.y), NW * z, NH * z)) over = i;
+        }
+    if (in && ui.in.pressed) {
+        if (overOut >= 0) {
+            wireFrom = overOut;
+            ui.active = "wire";
+        } else if (overIn >= 0 && g.n[overIn].in[overSlot] >= 0) { // take the end of this wire
+            wireFrom = g.n[overIn].in[overSlot];
+            int a = overIn, b = overSlot;
+            editGraph([&](Graph& e) { e.n[a].in[b] = -1; });
+            ui.active = "wire";
+        } else if (over >= 0) {
+            node = over;
+            ui.active = "node";
+            dragX = GX(ui.in.x) - g.n[over].x;
+            dragY = GY(ui.in.y) - g.n[over].y;
+        } else {
+            ui.active = "board";
+            node = -1;
+            dragX = GX(ui.in.x);
+            dragY = GY(ui.in.y);
+        }
+    }
+    if (in && ui.in.rpressed) {
+        if (over >= 0) node = over;
+        else addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y), -1);
+    }
+    if (ui.active == "node" && ui.in.down && node >= 0) {
+        float nx = floorf(GX(ui.in.x) - dragX + .5f), ny = floorf(GY(ui.in.y) - dragY + .5f);
+        if (nx != g.n[node].x || ny != g.n[node].y) editGraph([&](Graph& e) { e.n[node].x = nx, e.n[node].y = ny; }, false);
+    }
+    if (ui.active == "board" && ui.in.down) {
+        boardX += dragX - GX(ui.in.x);
+        boardY += dragY - GY(ui.in.y);
+    }
+    if (ui.active == "wire" && wireFrom >= 0) {
+        if (ui.in.released) {
+            int to = overIn >= 0 ? overIn : over, slot = overIn >= 0 ? overSlot : -1;
+            if (to >= 0 && slot < 0) { // dropped on the node: the first free place
+                for (int a = NODES[g.n[to].type].nIn - 1; a >= 0; a--)
+                    if (g.n[to].in[a] < 0) slot = a;
+                if (slot < 0) slot = 0;
+            }
+            if (to >= 0 && to != wireFrom) {
+                Graph test = g;
+                if (test.plug(wireFrom, to, slot)) {
+                    int a = wireFrom;
+                    editGraph([&](Graph& e) { e.plug(a, to, slot); });
+                    node = to;
+                } else
+                    say(NODES[g.n[to].type].nIn ? "that would run in a circle" : "nothing can be plugged into that one");
+            } else if (to < 0 && in)
+                addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y) - 40, wireFrom);
+            wireFrom = -1;
+        }
+    }
+    static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55) };
+    for (int i = 0; i < (int)g.n.size(); i++) {
+        const Node& q = g.n[i];
+        const NodeDef& d = NODES[q.type];
+        float nx = SX(q.x), ny = SY(q.y), w2 = NW * z, h2 = NH * z, th = tmax(19 * z, 14 * K);
+        if (nx > x + w1 || ny > y + h1 || nx + w2 < x || ny + h2 < y) continue;
+        bool on = i == node;
+        ui.rect(nx + 2 * K, ny + 2 * K, w2, h2, INK, .18f);
+        ui.rect(nx, ny, w2, h2, q.off ? PANEL2 : PANEL);
+        ui.rect(nx, ny, w2, th, q.off ? SOFT : FAM[d.fam]);
+        int fs = z < .8f * K ? SMALL : BODY;
+        ui.write(nx + 6 * z, ui.mid(ny, th, fs), q.title(), fs, WHITE, 0, w2 - 10 * z);
+        float ps = tmin(64 * z, h2 - th - 5 * z), px = nx + w2 - ps - 4 * z, py = ny + th + 3 * z;
+        if (sketched && i < (int)ranges.size() && i < 640) {
+            float u = (i % 32) * (float)SK / Renderer::ATLAS_W, v = (SKETCH_Y + i / 32 * SK) / (float)Renderer::ATLAS_H, dim = q.off ? .6f : 1;
+            Col c = { dim, dim, dim };
+            ui.quad(px, py, px + ps, py + ps, u, v, u + SK / (float)Renderer::ATLAS_W, v + SK / (float)Renderer::ATLAS_H, 2, c, 1);
+        } else
+            ui.rect(px, py, ps, ps, WATER);
+        float lw = w2 - ps - 18 * z;
+        for (int a = 0; a < d.nIn; a++) {
+            float iy = inY(q, a), rr = 4.5f * tmax(z, .7f * K);
+            bool full = q.in[a] >= 0, o = overIn == i && overSlot == a;
+            ui.rect(nx - rr, iy - rr, rr * 2, rr * 2, o ? MARK : full ? INK : WHITE);
+            ui.frame(nx - rr, iy - rr, rr * 2, rr * 2, K, o ? MARK : INK);
+            if (boardZ > .55f) ui.write(nx + 9 * z, ui.mid(iy - 8 * z, 16 * z, SMALL), d.in[a], SMALL, full ? INK : SOFT, 0, lw);
+        }
+        if (!d.nIn && boardZ > .55f) ui.write(nx + 7 * z, ny + 40 * z, d.names[0] && q.type != N_GROUND ? d.names[0][(int)q.v[0]] : "", SMALL, SOFT, 0, lw);
+        if (q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, "off", SMALL, MARK);
+        if (d.fam != F_OUT) {
+            float oy = outY(q), rr = 4.5f * tmax(z, .7f * K);
+            ui.rect(nx + w2 - rr, oy - rr, rr * 2, rr * 2, overOut == i || wireFrom == i ? MARK : INK);
+        }
+        ui.frame(nx, ny, w2, h2, on ? 2 * K : K, on ? MARK : over == i ? INK : SOFT);
+    }
+    if (ui.active == "wire" && wireFrom >= 0 && wireFrom < (int)g.n.size()) wire(SX(g.n[wireFrom].x + NW), outY(g.n[wireFrom]), ui.in.x, ui.in.y, MARK, 2.4f * K);
+    // the row of buttons
+    ui.noClip();
+    (void)overBar;
+    ui.rect(x, y + K, w1, bar - K, PANEL);
+    ui.rect(x, y + bar - K, w1, K, RULE);
+    auto b = [&](const char* id, const char* label, float bw) {
+        bool q = ui.button(id, bx, by, bw * K, 22 * K, label);
+        bx += (bw + 5) * K;
+        return q;
+    };
+    if (b("nadd", "Add a node", 86)) addNodeMenu(bx - 91 * K, by + 24 * K, boardX - NW * .5f, boardY - NH * .5f, -1);
+    if (b("ntidy", "Tidy up", 66)) {
+        editGraph([](Graph& e) { e.tidy(); }, false);
+        fitNext = true;
+    }
+    if (b("nfit", "See all", 62)) fitBoard();
+    if (b("nmut", "Surprise me", 90)) mutate();
+    ui.write(bx + 8 * K, ui.mid(by, 22 * K, SMALL), "Drag from the right edge of a node to the left edge of another. Drop a wire on nothing to add a node there.", SMALL, SOFT, 0, x + w1 - bx - 76 * K);
+    if (ui.button("nclose", x + w1 - 64 * K, by, 56 * K, 22 * K, "Close")) nodes = false;
+}
+// What one node can be told, in the panel on the right.
+void App::nodeRows(int i, float x, float& y, float w1) {
+    const float K = k;
+    Node q = s.graph->n[i];
+    const NodeDef& d = NODES[q.type];
+    bool diff = false;
+    std::string id = "n" + std::to_string(i) + "_";
+    if (q.type == N_SCATTER) {
+        y += 4 * K;
+        ui.write(x, ui.mid(y, 24 * K, BODY), "what", BODY, INK);
+        if (ui.button(id + "what", x + 60 * K, y, w1 - 60 * K, 24 * K, whatName(q.what)))
+            choosePiece(ui.in.x - 500 * K, y, [this, i](std::string w2) {
+                editGraph([&](Graph& g) {
+                    if (i >= (int)g.n.size()) return;
+                    if (g.n[i].label == whatName(g.n[i].what)) g.n[i].label = whatName(w2);
+                    g.n[i].what = w2;
+                    if (w2.compare(0, 6, "asset:")) return;
+                    for (size_t a = g.own.size(); a-- > 0;)
+                        if (g.own[a]->name == w2.substr(6)) g.own.erase(g.own.begin() + a);
+                    for (const AssetP& a : mine)
+                        if (a->name == w2.substr(6)) g.own.push_back(a);
+                });
+            });
+        y += 30 * K;
+    }
+    if (q.type == N_CURVE) { // five points to drag
+        float h1 = 110 * K;
+        y += 6 * K;
+        ui.rect(x, y, w1, h1, WHITE);
+        for (int a = 1; a < 4; a++) ui.rect(x + w1 * a / 4, y, K, h1, RULE);
+        float py = Eval::curve(q.v + 2, 0);
+        for (int a = 1; a <= 48; a++) {
+            float ny = Eval::curve(q.v + 2, a / 48.0f);
+            ui.line(x + w1 * (a - 1) / 48, y + h1 * (1 - py), x + w1 * a / 48, y + h1 * (1 - ny), 2 * K, MARK);
+            py = ny;
+        }
+        for (int a = 0; a < 5; a++) {
+            float px = x + w1 * a / 4, qy = y + h1 * (1 - q.v[2 + a]);
+            std::string ci = id + "c" + std::to_string(a);
+            if (ui.in.pressed && ui.over(px - w1 / 8, y, w1 / 4, h1)) ui.active = ci;
+            if (ui.active == ci && ui.in.down) {
+                q.v[2 + a] = floorf(clampf(1 - (ui.in.y - y) / h1, 0, 1) * 100 + .5f) / 100;
+                diff = true;
+            }
+            ui.rect(px - 3 * K, qy - 3 * K, 7 * K, 7 * K, ui.active == ci ? MARK : INK);
+        }
+        ui.frame(x, y, w1, h1, K, SOFT);
+        y += h1 + 6 * K;
+    }
+    for (int p = 0; p < d.nPar; p++) {
+        const ParamDef& a = d.p[p];
+        if (q.type == N_CURVE && p >= 2 && p <= 6) continue;
+        if (a.group) ui.heading(x, y, w1, a.group);
+        std::string pid = id + std::to_string(p);
+        if (a.name[0] == '#') {
+            diff |= ui.color(pid, x, y, w1, a.name + 1, q.v + p, d.def + p);
+            p += 2;
+            continue;
+        }
+        if (d.names[p] == YESNO) {
+            bool on = q.v[p] > .5f;
+            if (ui.toggle(pid, x, y, w1, a.name, on)) {
+                q.v[p] = on;
+                diff = true;
+            }
+            continue;
+        }
+        if (d.names[p]) {
+            y += 3 * K;
+            ui.write(x, ui.mid(y, 24 * K, BODY), a.name, BODY, INK);
+            if (ui.button(pid, x + 60 * K, y, w1 - 60 * K, 24 * K, d.names[p][(int)q.v[p]])) {
+                PopCol c;
+                c.name = q.type == N_GROUND ? "from the games" : a.name;
+                for (int v = 0; v <= (int)a.hi; v++) c.items.push_back(std::make_pair(std::string(d.names[p][v]), v));
+                openPop(ui.in.x - 260 * K, y, { c }, [this, i, p](int v) {
+                    editGraph([&](Graph& g) {
+                        if (i < (int)g.n.size()) g.n[i].v[p] = (float)v;
+                    });
+                });
+            }
+            y += 28 * K;
+            continue;
+        }
+        diff |= ui.slider(pid, x, y, w1, a.name, q.v[p], a.lo, a.hi, a.step, d.def[p]);
+    }
+    if (diff) editGraph([&](Graph& g) { memcpy(g.n[i].v, q.v, sizeof q.v); });
+}
+void App::nodePanel(float x, float& y, float w1) {
+    const float K = k;
+    const Node q = s.graph->n[node];
+    const NodeDef& d = NODES[q.type];
+    ui.heading(x, y, w1, d.name);
+    y += 13 * K;
+    ui.wrap(x, y, w1, d.about, SMALL, SOFT, 14 * K);
+    std::string nm = q.label;
+    if (ui.field("nlabel" + std::to_string(node), x, y - 4 * K, w1, 24 * K, nm, "a name of your own for it")) editGraph([&](Graph& g) { g.n[node].label = nm; }, false);
+    y += 26 * K;
+    if (sketched && sketchOf == s.graph && node < (int)ranges.size()) {
+        char b[100];
+        if (d.fam != F_OUT || q.type == N_WORLD) {
+            snprintf(b, sizeof b, "goes from %.4g to %.4g around here", ranges[node].x, ranges[node].y);
+            ui.write(x, y + 12 * K, b, SMALL, SOFT);
+            y += 18 * K;
+        }
+    }
+    bool on = !q.off;
+    if (q.type != N_WORLD && ui.toggle("non", x, y, w1, d.nIn && d.fam != F_OUT ? "on (off lets its input straight through)" : "on", on)) editGraph([&](Graph& g) { g.n[node].off = !on; });
+    nodeRows(node, x, y, w1);
+    y += 8 * K;
+    float bw = (w1 - 6 * K) / 2;
+    bool copy = q.type != N_WORLD && ui.button("ncopy", x, y, bw, 24 * K, "Duplicate"), del = ui.button("ndel", x + bw + 6 * K, y, bw, 24 * K, "Delete");
+    y += 30 * K;
+    if (ui.button("nback", x, y, w1, 24 * K, "Back to the whole land")) node = -1;
+    y += 30 * K;
+    if (copy) copyNode(node);
+    if (del) deleteNode();
+}
+void App::copyNode(int i) {
+    Node c = s.graph->n[i];
+    c.x += 24;
+    c.y += NH + 14;
+    editGraph([&](Graph& g) { g.n.push_back(c); });
+    node = (int)s.graph->n.size() - 1;
+}
+void App::deleteNode() {
+    if (node < 0 || !s.graph || node >= (int)s.graph->n.size()) return;
+    int i = node;
+    node = -1;
+    editGraph([&](Graph& g) { g.erase(i); });
+}
+
+// ---- the other panels
+void App::toolRows(float x, float& y, float w1) {
+    const float K = k;
+    if (tool == T_LOOK) return;
+    ui.heading(x, y, w1, TOOLS[tool]);
+    y += 13 * K;
+    ui.wrap(x, y, w1, canEdit() ? TOOL_ABOUT[tool] : "This works on a land that lies flat. Choose Loop, Endless or Set piece at the top first.", SMALL, SOFT, 14 * K);
+    y -= 8 * K;
+    if (tool >= T_RAISE) {
+        ui.slider("bsize", x, y, w1, "radius, m", brushR, 2, 120, .5f, 20);
+        if (tool != T_CLEAR) {
+            ui.slider("bpow", x, y, w1, "strength", brushPow, 0, 1, .01f, .4f);
+            ui.slider("bsoft", x, y, w1, "soft edge", brushSoft, 0, 1, .01f, .7f);
+        }
+        if (tool == T_PAINT) ui.color("bcol", x, y, w1, "color", paintC);
+    } else if (tool == T_PLACE) {
+        y += 4 * K;
+        if (ui.button("pwhat", x, y, w1, 24 * K, whatName(item))) choosePiece(ui.in.x - 500 * K, y, [this](std::string w2) { item = w2; });
+        y += 28 * K;
+        ui.toggle("pspin", x, y, w1, "turned any way", placeSpin);
+        if (!placeSpin) ui.slider("pturn", x, y, w1, "turn, degrees", placeTurn, 0, 360, 1, 0);
+        ui.slider("psz", x, y, w1, "size", placeSize, .1f, 10, .01f, 1);
+        ui.slider("pvary", x, y, w1, "sizes differ by", placeVary, 0, .9f, .01f, .2f);
+        ui.slider("pup", x, y, w1, "off the ground, m", placeUp, -20, 60, .1f, 0);
+        ui.toggle("pdrag", x, y, w1, "one after the other while dragging", placeDrag);
+        if (placeDrag) ui.slider("pgap", x, y, w1, "apart, m", placeGap, .5f, 60, .5f, 6);
+        static const float one[3] = { 1, 1, 1 };
+        ui.color("pcol", x, y, w1, "tint", placeC, one);
+    } else if (tool == T_PICK && sel.on) {
+        const Placed* c = chosen();
+        y += 4 * K;
+        if (c) {
+            Placed q = *c;
+            bool diff = false;
+            float turn = q.yaw * 180 / PI;
+            turn -= 360 * floorf(turn / 360);
+            ui.write(x, y + 13 * K, q.a->name, BODY, INK);
+            y += 18 * K;
+            if (ui.slider("cturn", x, y, w1, "turn, degrees", turn, 0, 360, 1, 0)) q.yaw = turn * PI / 180, diff = true;
+            diff |= ui.slider("csize", x, y, w1, "size", q.size, .1f, 10, .01f, 1);
+            diff |= ui.slider("cup", x, y, w1, "off the ground, m", q.up, -20, 60, .1f, 0);
+            float t[3] = { q.tint.x, q.tint.y, q.tint.z };
+            static const float one[3] = { 1, 1, 1 };
+            if (ui.color("ccol", x, y, w1, "tint", t, one)) q.tint = V(t[0], t[1], t[2]), diff = true;
+            if (diff) {
+                touch(sel.tx, sel.tz).put[sel.put] = q;
+                touched();
+                if (!ui.in.down) endTouch();
+            }
+        } else {
+            ui.write(x, y + 13 * K, "part of the land", BODY, SOFT);
+            y += 20 * K;
+            if (ui.button("cmove", x, y, w1, 24 * K, "Make it movable")) {
+                makeMovable();
+                endTouch();
+            }
+            y += 30 * K;
+        }
+        y += 4 * K;
+        float bw = (w1 - 6 * K) / 2;
+        if (c && ui.button("cedit", x, y, bw, 24 * K, "Open as object")) {
+            AssetP a = c->a;
+            openAsset(a, "");
+            return;
+        }
+        if (ui.button("cdel", x + (c ? bw + 6 * K : 0), y, c ? bw : w1, 24 * K, "Take it away")) removeChosen();
+        y += 30 * K;
+    }
+}
+void App::worldRows(float x, float& y, float w1) {
+    const float K = k;
+    int wi = s.graph->find(N_WORLD);
+    if (wi >= 0) nodeRows(wi, x, y, w1);
+    ui.heading(x, y, w1, "made of");
+    for (int i = 0; i < (int)s.graph->n.size(); i++) {
+        const Node& q = s.graph->n[i];
+        if (i == wi) continue;
+        float h = 21 * K, sw = 12 * K;
+        bool o = ui.over(x, y, w1 - 24 * K, h);
+        if (o) ui.rect(x - 4 * K, y, w1 - 18 * K, h, WHITE);
+        ui.write(x, ui.mid(y, h, BODY), q.title(), BODY, q.off ? SOFT : INK, 0, w1 - 110 * K);
+        ui.write(x + w1 - 26 * K, ui.mid(y, h, SMALL), q.label.empty() ? "" : NODES[q.type].name, SMALL, SOFT, 2, 84 * K);
+        ui.rect(x + w1 - sw, y + (h - sw) * .5f, sw, sw, q.off ? WHITE : INK);
+        ui.frame(x + w1 - sw, y + (h - sw) * .5f, sw, sw, K, SOFT);
+        if (ui.hit("ron" + std::to_string(i), x + w1 - 20 * K, y, 20 * K, h)) {
+            editGraph([&](Graph& g) { g.n[i].off = !g.n[i].off; });
+            return;
+        }
+        if (ui.hit("row" + std::to_string(i), x, y, w1 - 24 * K, h)) {
+            node = i;
+            if (!nodes) fitNext = true;
+            nodes = true;
+        }
+        y += h;
+    }
+    y += 6 * K;
+    if (ui.button("mutate", x, y, w1, 24 * K, "Surprise me")) mutate();
+    y += 28 * K;
+}
+void App::skyRows(float x, float& y, float w1) {
+    if (s.sky.id >= SKY_PIC) return;
+    bool own = s.sky.own != 0;
+    if (ui.toggle("ownsky", x, y, w1, "colors of my own", own)) {
+        if (own) {
+            FrameDesc t;
+            SkyR q = s.sky;
+            q.v[SK_WARM] = 0;
+            applySky(t, q, s.hang(), false);
+            memcpy((void*)s.sky.c, t.pal, sizeof t.pal);
+        }
+        s.sky.own = own;
+    }
+    if (!s.sky.own) return;
+    for (int i = 0; i < 10; i++) ui.color("sky" + std::to_string(i), x, y, w1, SKY_COLOR[i], &s.sky.c[i].x);
+}
+
+// ---- objects of your own
+void App::openAsset(AssetP a, const std::string& file) {
+    s.kind = 1;
+    s.asset = a;
+    assetFile = file;
+    piece = -1;
+    changed();
+    cam = camFor(s, 0);
+    reframe = true;
+}
+void App::newAsset() {
+    auto a = std::make_shared<Asset>();
+    a->name = "new object";
+    Piece q = newPiece(plants::meshOf("block"));
+    q.p.y = .5f;
+    a->pieces.push_back(q);
+    s.objHang = false;
+    openAsset(a, "");
+    piece = 0;
+}
+static std::string cleanName(const std::string& n) {
+    std::string o;
+    for (char c : n)
+        if (!strchr("\\/:*?\"<>|", c) && (u8)c >= 32) o += c;
+    while (!o.empty() && (o.back() == ' ' || o.back() == '.')) o.pop_back();
+    while (!o.empty() && o[0] == ' ') o.erase(0, 1);
+    return o;
+}
+static bool saveAssetFile(const std::string& path, const Asset& a) {
+    std::string t = "ggasset 1\n" + assetText(a);
+    return save_(path, t.data(), t.size());
+}
+static AssetP loadAssetFile(const std::string& path) {
+    std::vector<u8> d;
+    if (!load_(path, d)) return AssetP();
+    auto a = std::make_shared<Asset>();
+    std::string ln;
+    bool first = true;
+    d.push_back('\n');
+    for (u8 c : d) {
+        if (c != '\n') {
+            if (c != '\r') ln += (char)c;
+            continue;
+        }
+        if (first && ln.compare(0, 7, "ggasset")) return AssetP();
+        first = false;
+        size_t q = ln.find('=');
+        if (q != std::string::npos) {
+            std::string k1 = ln.substr(0, q), v = ln.substr(q + 1);
+            if (k1 == "asset") a->name = v;
+            else if (!assetLine(*a, k1, v)) return AssetP();
+        }
+        ln.clear();
+    }
+    return a;
+}
+void App::saveAsset() {
+    std::string n = cleanName(s.asset->name);
+    if (n.empty()) n = "object";
+    std::string old = s.asset->name;
+    if (n + ".asset" != assetFile) n = freeName("assets", n, ".asset");
+    folder("assets");
+    if (n != s.asset->name) {
+        auto a = std::make_shared<Asset>(*s.asset);
+        a->name = n;
+        s.asset = a;
+        changed();
+    }
+    if (!saveAssetFile(g_dir + "assets\\" + n + ".asset", *s.asset)) {
+        say("could not write to the assets folder");
+        return;
+    }
+    assetFile = n + ".asset";
+    forgetThumb(mineKey(assetFile));
+    if (s.graph) { // a land that uses it gets the new one
+        bool uses = false;
+        for (const AssetP& a : s.graph->own) uses = uses || a->name == n;
+        if (uses) {
+            auto g = std::make_shared<Graph>(*s.graph);
+            for (AssetP& a : g->own)
+                if (a->name == n) a = s.asset;
+            s.graph = g;
+        }
+    }
+    scan();
+    say("saved as " + n + ", it is under Objects now");
+}
+void App::shapeRows(float x, float& y, float w1) {
+    const float K = k;
+    std::string nm = s.asset->name;
+    y += 10 * K;
+    if (ui.field("aname", x, y, w1, 26 * K, nm, "a name for it")) editAsset([&](Asset& a) { a.name = cleanName(nm); });
+    y += 34 * K;
+    static const char* const G[3] = { "Move", "Turn", "Stretch" };
+    int m = ui.segments("gizmo", x, y, w1, 24 * K, G, 3, gizmo);
+    if (m >= 0) gizmo = m;
+    y += 28 * K;
+    ui.toggle("snap", x, y, w1, "in steps of 0.25 m and 15 degrees", snap);
+    ui.toggle("hangs", x, y, w1, "show it hanging", s.objHang) ? (changed(), reframe = true) : false;
+    ui.toggle("grid", x, y, w1, "grid in meters", grid);
+    int n = (int)s.asset->pieces.size();
+    if (piece >= n) piece = -1;
+    if (piece >= 0) {
+        Piece q = s.asset->pieces[piece];
+        const std::string mesh = lib().m[q.mesh].name;
+        ui.heading(x, y, w1, whatName("mesh:" + mesh));
+        bool d = false;
+        int at_ = piece;
+        if (ui.button("pmodel", x, y, w1, 24 * K, "Use another model"))
+            choosePiece(ui.in.x - 420 * K, y, [this, at_](std::string w2) {
+                int id = plants::meshOf(w2.substr(5));
+                if (id >= 0 && s.asset && at_ < (int)s.asset->pieces.size()) editAsset([&](Asset& a) { a.pieces[at_].mesh = id; });
+            }, true);
+        y += 28 * K;
+        d |= ui.slider("ax", x, y, w1, "east, m", q.p.x, -50, 50, .01f, 0);
+        d |= ui.slider("ay", x, y, w1, "up, m", q.p.y, -50, 50, .01f, 0);
+        d |= ui.slider("az", x, y, w1, "south, m", q.p.z, -50, 50, .01f, 0);
+        auto wr = [](float a) { return a - 360 * floorf((a + 180) / 360); };
+        q.yaw = wr(q.yaw);
+        q.pitch = wr(q.pitch);
+        q.roll = wr(q.roll);
+        d |= ui.slider("ayaw", x, y, w1, "turn", q.yaw, -180, 180, .5f, 0);
+        d |= ui.slider("apit", x, y, w1, "tip forward", q.pitch, -180, 180, .5f, 0);
+        d |= ui.slider("arol", x, y, w1, "tip sideways", q.roll, -180, 180, .5f, 0);
+        float all = (q.s.x + q.s.y + q.s.z) / 3, was = all;
+        if (ui.slider("aall", x, y, w1, "size", all, .02f, 50, .01f, 1) && was > 0) q.s = q.s * (all / was), d = true;
+        d |= ui.slider("asx", x, y, w1, "wide", q.s.x, .02f, 50, .01f, 1);
+        d |= ui.slider("asy", x, y, w1, "high", q.s.y, .02f, 50, .01f, 1);
+        d |= ui.slider("asz", x, y, w1, "deep", q.s.z, .02f, 50, .01f, 1);
+        d |= ui.color("acol", x, y, w1, "color", &q.tint.x);
+        static const char* const MATS[7] = { "paint", "wall with windows", "ledge", "neon", "even light", "rock", "falling water" };
+        float mt = (float)q.mat;
+        if (ui.slider("amat", x, y, w1, "made of", mt, 0, 6, 1, 0, MATS)) q.mat = (int)mt, d = true;
+        d |= ui.slider("atex", x, y, w1, "speckles", q.tex, 0, 6, .1f, 0);
+        if (q.mat == MAT_WALL || q.mat == MAT_WATER || q.mat == MAT_NEON) d |= ui.slider("aseed", x, y, w1, "pattern", q.seed, 0, 999, 1, 1);
+        float cp = (float)q.copies;
+        if (ui.slider("acop", x, y, w1, "how many", cp, 1, 100, 1, 1)) {
+            q.copies = (int)cp;
+            if (len(q.step) == 0 && q.turn == 0) q.step.x = 1;
+            d = true;
+        }
+        if (q.copies > 1) {
+            d |= ui.slider("astx", x, y, w1, "each further east", q.step.x, -20, 20, .05f, 0);
+            d |= ui.slider("asty", x, y, w1, "each further up", q.step.y, -20, 20, .05f, 0);
+            d |= ui.slider("astz", x, y, w1, "each further south", q.step.z, -20, 20, .05f, 0);
+            d |= ui.slider("atrn", x, y, w1, "each round the middle", q.turn, -180, 180, .5f, 0);
+        }
+        bool mi = q.mirror != 0;
+        if (ui.toggle("amir", x, y, w1, "and mirrored", mi)) q.mirror = mi, d = true;
+        if (d) editAsset([&](Asset& a) { a.pieces[piece] = q; });
+        y += 6 * K;
+        float bw = (w1 - 6 * K) / 2;
+        if (ui.button("adup", x, y, bw, 24 * K, "Duplicate")) copyPiece();
+        if (ui.button("adel", x + bw + 6 * K, y, bw, 24 * K, "Delete")) deletePiece();
+        y += 28 * K;
+        n = (int)s.asset->pieces.size();
+    }
+    ui.heading(x, y, w1, "pieces");
+    if (ui.button("aadd", x, y, w1, 24 * K, "Add a piece"))
+        choosePiece(ui.in.x - 420 * K, y, [this](std::string w2) {
+            int id = plants::meshOf(w2.substr(5));
+            if (id < 0 || !s.asset) return;
+            editAsset([&](Asset& a) {
+                Piece q = newPiece(id);
+                bool shape = !w2.compare(5, 5, "shape") || w2 == "mesh:block";
+                if (shape) q.p.y = .5f;
+                else q.tint = V(1, 1, 1);
+                if (piece >= 0 && piece < (int)a.pieces.size()) q.p += V(a.pieces[piece].p.x + 1, 0, a.pieces[piece].p.z);
+                a.pieces.push_back(q);
+            });
+            piece = (int)s.asset->pieces.size() - 1;
+        }, true);
+    y += 30 * K;
+    for (int i = 0; i < tmin(n, 60); i++) {
+        const Piece& q = s.asset->pieces[i];
+        float h = 20 * K;
+        bool o = ui.over(x, y, w1, h), on = i == piece;
+        if (o || on) ui.rect(x - 4 * K, y, w1 + 4 * K, h, on ? INK : WHITE);
+        ui.rect(x, y + 4 * K, 12 * K, 12 * K, Ui::col(q.tint));
+        ui.write(x + 18 * K, ui.mid(y, h, BODY), whatName("mesh:" + lib().m[q.mesh].name) + (q.copies > 1 ? " x " + std::to_string(q.copies) : ""), BODY, on ? WHITE : INK, 0, w1 - 24 * K);
+        if (ui.hit("pc" + std::to_string(i), x, y, w1, h)) piece = on ? -1 : i;
+        y += h;
+    }
+    if (n > 60) {
+        ui.write(x, y + 13 * K, "and " + std::to_string(n - 60) + " more: click them in the view", SMALL, SOFT);
+        y += 18 * K;
+    }
+    ui.heading(x, y, w1, "lights");
+    for (size_t i = 0; i < tmin(s.asset->lamps.size(), (size_t)12); i++) {
+        vec3 l = s.asset->lamps[i];
+        std::string id = "lg" + std::to_string(i);
+        bool d = ui.slider(id + "x", x, y, w1, "light " + std::to_string(i + 1) + ", east", l.x, -50, 50, .01f, 0);
+        d |= ui.slider(id + "y", x, y, w1, "up", l.y, -50, 50, .01f, 2);
+        d |= ui.slider(id + "z", x, y, w1, "south", l.z, -50, 50, .01f, 0);
+        if (d) editAsset([&](Asset& a) { a.lamps[i] = l; });
+        if (ui.button(id + "r", x, y, w1, 22 * K, "Remove this light")) {
+            editAsset([&](Asset& a) { a.lamps.erase(a.lamps.begin() + i); });
+            break;
+        }
+        y += 27 * K;
+    }
+    if (ui.button("ladd", x, y, w1, 24 * K, "Add a light")) editAsset([](Asset& a) { a.lamps.push_back(V(0, 2, 0)); });
+    y += 34 * K;
+    if (ui.button("toland", x, y, w1, 24 * K, "Put it into the land")) {
+        if (assetFile.empty()) saveAsset();
+        for (size_t i = mine.size(); i-- > 0;)
+            if (mine[i]->name == s.asset->name) mine[i] = s.asset;
+        item = "asset:" + s.asset->name;
+        backToLand();
+        tool = T_PLACE;
+    }
+    y += 32 * K;
+}
+void App::copyPiece() {
+    if (piece < 0) return;
+    editAsset([&](Asset& a) {
+        Piece q = a.pieces[piece];
+        q.p.x += tmax(.25f, lib().m[q.mesh].reach * q.s.x);
+        a.pieces.push_back(q);
+    });
+    piece = (int)s.asset->pieces.size() - 1;
+}
+void App::deletePiece() {
+    if (piece < 0 || !s.asset || piece >= (int)s.asset->pieces.size()) return;
+    int i = piece;
+    piece = -1;
+    editAsset([&](Asset& a) { a.pieces.erase(a.pieces.begin() + i); });
+}
+void App::backToLand() {
+    s.kind = 0;
+    changed();
+    cam = landCam;
+    reframe = false;
+}
+
+// Over the view: the tools down its left side, and the handles of a chosen piece.
+bool App::overlay() { // true: the mouse is on one of the buttons
+    const float K = k;
+    bool on = false;
+    std::vector<int> row = { -1, -2 };
+    if (!s.kind) {
+        for (int i = 0; i < T_COUNT; i++) row.push_back(i);
+        row.push_back(-3);
+    }
+    int fit = tmax(1, (int)((vpH - 16 * K) / (25 * K)));
+    float bw = 70 * K, bh = 23 * K;
+    for (size_t i = 0; i < row.size(); i++) {
+        float x = vpX + 8 * K + (i / fit) * (bw + 3 * K), y = vpY + 8 * K + (i % fit) * 25 * K;
+        on = on || ui.over(x - 2 * K, y - 2 * K, bw + 4 * K, bh + 4 * K);
+        int t = row[i];
+        if (t >= 0) {
+            if (ui.button("tool" + std::to_string(t), x, y, bw, bh, TOOLS[t], tool == t)) {
+                tool = t;
+                sel.on = false;
+                node = -1;
+            }
+        } else if (t == -3) {
+            if (ui.button("nodes", x, y, bw, bh, "Nodes", nodes)) {
+                nodes = !nodes;
+                fitNext = nodes;
+            }
+        } else {
+            bool can = t == -1 ? histAt > 0 : histAt + 1 < (int)hist.size();
+            if (ui.button(t == -1 ? "undo" : "redo", x, y, bw, bh, t == -1 ? "Undo" : "Redo") && can) step(t == -1 ? -1 : 1);
+            if (!can) ui.rect(x, y, bw, bh, PANEL, .55f);
+        }
+    }
+    if (s.kind && s.asset && piece >= 0 && piece < (int)s.asset->pieces.size()) {
+        static const Col AX[3] = { hex(0xC23B2E), hex(0x3F8F3F), hex(0x2F6FC0) };
+        Xf m = pieceFrame();
+        float L = gizmoSize(), x0, y0, x1, y1;
+        ui.clip((float)vpX, (float)vpY, (float)vpW, (float)vpH);
+        if (onScreen(m.t, x0, y0)) {
+            for (int i = 0; i < 3; i++)
+                if (onScreen(m.t + (i == 0 ? m.x : i == 1 ? m.y : m.z) * L, x1, y1)) {
+                    float e = (axis == i ? 7 : 5) * K;
+                    ui.line(x0, y0, x1, y1, (axis == i ? 4 : 2.5f) * K, AX[i]);
+                    ui.rect(x1 - e, y1 - e, 2 * e, 2 * e, gizmo == 1 ? WHITE : AX[i]);
+                    ui.frame(x1 - e, y1 - e, 2 * e, 2 * e, 2 * K, AX[i]);
+                }
+            if (gizmo == 0) {
+                ui.rect(x0 - 5 * K, y0 - 5 * K, 10 * K, 10 * K, LAND);
+                ui.frame(x0 - 5 * K, y0 - 5 * K, 10 * K, 10 * K, 2 * K, INK);
+            }
+        }
+        ui.noClip();
+    }
+    return on;
+}
+void App::keys(const Input& in) {
+    if (!ui.editing.empty() || !ui.next.empty() || pop.on) return;
+    if (in.ctrl) {
+        if (in.key('Z')) step(in.shift ? 1 : -1);
+        if (in.key('Y')) step(1);
+        if (in.key('S')) save();
+        bool nd = nodes && !s.kind && s.graph && node >= 0 && node < (int)s.graph->n.size();
+        if (in.key('C') && nd) clip = s.graph->n[node], clipOn = true;
+        if (in.key('V') && nodes && clipOn && !s.kind && s.graph) {
+            Node c = clip;
+            c.x = clip.x += 24;
+            c.y = clip.y += 24;
+            for (int& i : c.in)
+                if (i >= (int)s.graph->n.size()) i = -1;
+            editGraph([&](Graph& g) { g.n.push_back(c); });
+            node = (int)s.graph->n.size() - 1;
+        }
+        if (in.key('D')) {
+            if (s.kind && s.asset) copyPiece();
+            else if (nd && s.graph->n[node].type != N_WORLD) copyNode(node);
+        }
+        return;
+    }
+    if (in.key(VK_DELETE) || in.key(VK_BACK)) {
+        if (s.kind) deletePiece();
+        else if (nodes && node >= 0) deleteNode();
+        else if (tool == T_PICK) removeChosen();
+    }
+    if (in.key(VK_ESCAPE)) {
+        if (s.kind) piece = -1;
+        else if (sel.on || node >= 0) sel.on = false, node = -1;
+        else tool = T_LOOK;
+    }
+    if (in.key('F')) frameIt();
+    if (in.key('H')) panels = !panels;
+    if (in.key('N') && !s.kind) nodes = !nodes, fitNext = nodes;
+    if (in.key('R') && !(s.kind && s.asset)) {
+        (s.kind ? s.objSeed : s.land.seed) = newSeed();
+        changed();
+    }
+    for (int i = 0; i < T_COUNT; i++)
+        if (!s.kind && in.key(i == 9 ? '0' : '1' + i)) tool = i, sel.on = false;
+    if (in.key(VK_OEM_4)) brushR = tmax(2.0f, brushR * .8f);
+    if (in.key(VK_OEM_6)) brushR = tmin(120.0f, brushR * 1.25f);
+}
