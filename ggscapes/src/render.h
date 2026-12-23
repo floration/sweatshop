@@ -165,6 +165,40 @@ static float fromHalf(u16 h) {
     return h & 0x8000 ? -v : v;
 }
 
+struct HdrChain { // a picture in linear light with ever smaller ones for haze, the way the graphics card wants it
+    int w = 0, h = 0;
+    std::vector<u16> px;
+    std::vector<size_t> at;
+    void make(int w_, int h_, const float* rgb) {
+        w = w_;
+        h = h_;
+        px.clear();
+        at.clear();
+        px.reserve((size_t)w * h * 4 * 4 / 3 + 64);
+        std::vector<float> cur(rgb, rgb + (size_t)w * h * 3), nx;
+        int mw = w, mh = h;
+        for (;;) {
+            at.push_back(px.size());
+            for (size_t i = 0; i < (size_t)mw * mh; i++) {
+                for (int k = 0; k < 3; k++) px.push_back(toHalf(cur[i * 3 + k]));
+                px.push_back(0x3c00);
+            }
+            if (mw == 1 && mh == 1) break;
+            int nw = tmax(1, mw / 2), nh = tmax(1, mh / 2);
+            nx.assign((size_t)nw * nh * 3, 0);
+            for (int y = 0; y < nh; y++)
+                for (int x = 0; x < nw; x++)
+                    for (int k = 0; k < 3; k++) {
+                        float a = 0;
+                        for (int j = 0; j < 4; j++) a += cur[((size_t)tmin(y * 2 + (j >> 1), mh - 1) * mw + tmin(x * 2 + (j & 1), mw - 1)) * 3 + k];
+                        nx[((size_t)y * nw + x) * 3 + k] = a * .25f;
+                    }
+            cur.swap(nx);
+            mw = nw;
+            mh = nh;
+        }
+    }
+};
 struct Renderer {
     static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 14992;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 200000;
@@ -769,37 +803,20 @@ struct Renderer {
         setTex(dsUi, 0, font.v, nearest);
         setTex(dsUi, 1, atlas.v, linear);
     }
-    void setHdr(int w, int h, const float* rgb) { // linear light, with a chain of smaller ones for haze
+    void setHdr(const HdrChain& c) {
         VKC(vkDeviceWaitIdle(dev));
         freeImg(hdr);
-        std::vector<float> cur(rgb, rgb + (size_t)w * h * 3), nx;
-        std::vector<u16> all;
         std::vector<VkBufferImageCopy> regs;
-        int mw = w, mh = h, mips = 0;
-        for (;;) {
-            regs.push_back(region(all.size() * 2, mips++, mw, mh));
-            for (size_t i = 0; i < (size_t)mw * mh; i++) {
-                for (int k = 0; k < 3; k++) all.push_back(toHalf(cur[i * 3 + k]));
-                all.push_back(0x3c00);
-            }
-            if (mw == 1 && mh == 1) break;
-            int nw = tmax(1, mw / 2), nh = tmax(1, mh / 2);
-            nx.assign((size_t)nw * nh * 3, 0);
-            for (int y = 0; y < nh; y++)
-                for (int x = 0; x < nw; x++)
-                    for (int k = 0; k < 3; k++) {
-                        float a = 0;
-                        for (int j = 0; j < 4; j++) a += cur[((size_t)tmin(y * 2 + (j >> 1), mh - 1) * mw + tmin(x * 2 + (j & 1), mw - 1)) * 3 + k];
-                        nx[((size_t)y * nw + x) * 3 + k] = a * .25f;
-                    }
-            cur.swap(nx);
-            mw = nw;
-            mh = nh;
-        }
-        hdr = makeImg(w, h, SF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mips);
-        fillImg(hdr, all.data(), all.size() * 2, regs);
-        hdrMips = tmax(0.0f, mips - 4.0f);
+        for (size_t i = 0, mw = c.w, mh = c.h; i < c.at.size(); i++, mw = tmax((size_t)1, mw / 2), mh = tmax((size_t)1, mh / 2)) regs.push_back(region(c.at[i] * 2, (int)i, (int)mw, (int)mh));
+        hdr = makeImg(c.w, c.h, SF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, (int)regs.size());
+        fillImg(hdr, c.px.data(), c.px.size() * 2, regs);
+        hdrMips = tmax(0.0f, regs.size() - 4.0f);
         sceneSets();
+    }
+    void setHdr(int w, int h, const float* rgb) {
+        HdrChain c;
+        c.make(w, h, rgb);
+        setHdr(c);
     }
     void sizeTarget(Target& t, int w, int h) {
         if (t.w == w && t.h == h) return;

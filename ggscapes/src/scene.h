@@ -31,8 +31,47 @@ struct Picture { // a set sky: an .hdr file in hdri\.
     vec3 pal[10];
     float yaw = 0, pitch = 0;
     bool ready = false, bad = false;
+    // one that UniverseBox works out: these knobs, and all of it ready for the graphics card instead of rgb
+    float u[UX_N] = {};
+    HdrChain chain;
 };
-static std::vector<Picture> g_pics;
+static std::vector<Picture> ubxPics() { // they come first, so that their numbers never change
+    std::vector<Picture> o(NUBX);
+    for (int i = 0; i < NUBX; i++) {
+        o[i].name = UBX_PRESETS[i].name;
+        o[i].file = "universebox:" + o[i].name;
+    }
+    return o;
+}
+static std::vector<Picture> g_pics = ubxPics();
+static bool isUbx(int id) { return id >= SKY_PIC && id < SKY_PIC + NUBX; }
+static bool ubxAir(const float* u) { return u[UX_ALT] < 4.5f && u[UX_AIR] >= .005f; } // something to be hazy with
+static bool ubxPicture(const float* u, int w, int threads, const std::atomic<bool>& stop, Picture& p) {
+    UbxLight light;
+    std::vector<float> rgb;
+    if (!ubxBake(u, w, w / 2, threads, stop, rgb, light)) return false;
+    p.w = w;
+    p.h = w / 2;
+    memcpy(p.u, u, sizeof p.u);
+    readSky(p.w, p.h, rgb, p.pal, p.yaw, p.pitch);
+    const vec3 sun = V(light.sun[0], light.sun[1], light.sun[2]);
+    if (light.strength > .02f) {
+        p.yaw = u[UX_AZ] * PI / 180;
+        p.pitch = tmax(u[UX_EL], 3.0f) * PI / 180;
+        p.pal[4] = sun;
+        p.pal[1] = mix(p.pal[0], sun, .3f);
+        p.pal[7] = sun * light.strength;
+    } else { // what light there is comes from the sky
+        p.yaw = u[UX_AZ] * PI / 180 + 2.1f;
+        p.pitch = .8f;
+        p.pal[1] = p.pal[4] = p.pal[0];
+        p.pal[7] = p.pal[2] * .8f + V(.06f, .08f, .12f);
+    }
+    if (stop) return false;
+    p.chain.make(p.w, p.h, rgb.data());
+    p.ready = true;
+    return true;
+}
 
 static SkyR skyDefault(int id) {
     SkyR s;
@@ -65,6 +104,10 @@ static SkyR skyDefault(int id) {
         v[SK_AZ] = 0;
         v[SK_EL] = 0;
         v[SK_CLOUD] = 0;
+        if (isUbx(id)) {
+            memcpy(s.u, UBX_PRESETS[id - SKY_PIC].v, sizeof s.u);
+            v[SK_HAZE] = 700;
+        }
     }
     memcpy(s.v, v, sizeof v);
     return s;
@@ -127,6 +170,7 @@ static SkyIn skyInOf(const SkyR& s) { // what the nodes are told
         const bool there = i < g_pics.size() && g_pics[i].ready;
         az += there ? g_pics[i].yaw : 0;
         el = there ? g_pics[i].pitch : .5f;
+        if (isUbx(s.id)) az = (v[SK_AZ] + s.u[UX_AZ]) * PI / 180, el = s.u[UX_EL] * PI / 180;
     }
     o.v[SR_CLOUDS] = v[SK_CLOUD];
     o.v[SR_GLOOM] = v[SK_GLOOM];
@@ -137,7 +181,7 @@ static SkyIn skyInOf(const SkyR& s) { // what the nodes are told
     o.v[SR_WET] = v[SK_WET];
     o.v[SR_FOG] = v[SK_FOG];
     o.v[SR_WIND] = v[SK_WIND] / 6;
-    o.v[SR_NIGHT] = v[SK_NIGHT];
+    o.v[SR_NIGHT] = isUbx(s.id) ? ubxNight(s.u) : v[SK_NIGHT];
     o.v[SR_HIGH] = clampf(el / (PI / 2), 0, 1);
     o.v[SR_WARM] = v[SK_WARM] * .5f + .5f;
     o.v[SR_BOLT] = v[SK_BOLT];
@@ -287,6 +331,12 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
     for (int i = 0; i < 10; i++) put(std::string("layout.") + LN[i], lv[i]);
     put("sky", s.sky.id);
     if (s.sky.id >= SKY_PIC && s.sky.id - SKY_PIC < (int)g_pics.size()) o += "picture=" + g_pics[s.sky.id - SKY_PIC].file + "\n";
+    if (isUbx(s.sky.id)) {
+        o += "universe=";
+        char c[40];
+        for (float x : s.sky.u) snprintf(c, sizeof c, "%.6g ", x), o += c;
+        o += "\n";
+    }
     for (int i = 0; i < SK_N; i++) put(std::string("sky.") + SKY_KNOB[i], s.sky.v[i]);
     o += std::string("object=") + hangtown::object(s.obj).name + "\n";
     put("object.seed", s.objSeed);
@@ -455,6 +505,14 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         else if (k == "picture") {
             for (size_t i = 0; i < g_pics.size(); i++)
                 if (g_pics[i].file == v) s.sky = skyDefault(SKY_PIC + (int)i);
+        } else if (k == "universe" && isUbx(s.sky.id)) {
+            const char* p = v.c_str();
+            char* to = 0;
+            for (int i = 0; i < UX_N; i++, p = to) {
+                const float x = strtof(p, &to);
+                if (to == p) break; // from before there was this knob
+                s.sky.u[i] = clampf(x, UBX_KNOB[i].lo, UBX_KNOB[i].hi);
+            }
         } else if (k == "object") {
             for (int i = 0; i < hangtown::O_COUNT; i++)
                 if (v == hangtown::object(i).name) setObject(s, i);
@@ -716,7 +774,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
     f.hdr = pic;
     f.hdrTurn = 0;
     f.hdrExposure = 1;
-    f.night = s.v[SK_NIGHT];
+    f.night = isUbx(s.id) ? ubxNight(s.u) : s.v[SK_NIGHT];
     if (pic) {
         const Picture& p = g_pics[s.id - SKY_PIC];
         memcpy((void*)f.pal, p.pal, sizeof p.pal);
@@ -751,7 +809,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
     f.cloudLow = (hang ? hangtown::CEIL : 0) - s.v[SK_LEVEL];
     f.cloudHigh = (hang ? hangtown::CEIL : 0) + s.v[SK_LEVEL];
     f.wind = s.v[SK_WIND];
-    f.haze = s.v[SK_HAZE];
+    f.haze = isUbx(s.id) && !ubxAir(s.u) ? 2800 : s.v[SK_HAZE];
     f.stars = open;
     // ---- more suns and planets, and what stands in front of what
     f.nOrb = tmax(0, tmin(s.n, MAXORB));

@@ -11,7 +11,16 @@ if exist obj\autotest if not defined GG_EASY (
 )
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
+rem UniverseBox works the physical skies out; a copy of its core is kept in here
+if not exist universebox_src\src\config.cpp if exist ..\spak\universebox_src\src\config.cpp (
+  xcopy /e /i /q /y ..\spak\universebox_src\include universebox_src\include >nul
+  if not exist universebox_src\src mkdir universebox_src\src
+  copy /y ..\spak\universebox_src\src\config.cpp universebox_src\src\config.cpp >nul
+  copy /y ..\spak\universebox_src\README.md universebox_src\README.md >nul
+)
+if not exist universebox_src\src\config.cpp (echo BUILD FAILED: universebox_src missing & exit /b 1)
 if not exist obj mkdir obj
+if not exist obj\test mkdir obj\test
 rem Big files the last self-test wrote; the next one writes them again
 if exist obj\autotest del /q obj\test_results\*.glb >nul 2>nul
 set "GLSLC="
@@ -44,20 +53,20 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock ggscapes.exe
-set "CLF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc"
+set "CLF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc /Iuniversebox_src\include"
 set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib"
 if not defined ORIG goto ship1
 rem the tester is a build of its own, so nothing of it ends up in the program
-cl %CLF% %ORIG% /Foobj\test.obj /Feobj\ggscapes_test.exe src\main.cpp %LIBS%
+cl %CLF% %ORIG% /Foobj\test\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 :ship1
-cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp %LIBS%
+cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp %LIBS%
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock ggscapes.exe
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o ggscapes.exe src/main.cpp -lgdi32 -luser32 -lshell32
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iuniversebox_src/include -o ggscapes.exe src/main.cpp src/ubxsky.cpp -lgdi32 -luser32 -lshell32
 goto done
 :unlock
 rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

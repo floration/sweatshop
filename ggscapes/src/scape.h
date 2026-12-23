@@ -2,6 +2,7 @@
 // lay a landscape out. A new project is imported by adding its meshes to the library and a GenDef that fills a TileData.
 #pragma once
 #include "orbs.h"
+#include "ubxsky.h"
 #include <algorithm>
 #include <atomic>
 #include <functional>
@@ -424,6 +425,7 @@ struct SkyR {
     vec3 c[10]; // and these are they
     int n;      // more suns and planets: orbs.h. The places behind the last one are all zero
     Orb orb[MAXORB];
+    float u[UX_N]; // knobs of a UniverseBox sky: ubxsky.h. All zero for the others
 };
 struct SkyPal {
     const char *name, *project;

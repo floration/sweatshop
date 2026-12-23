@@ -315,7 +315,7 @@ struct App {
     bool loadPic(int i) {
         Picture& p = g_pics[i];
         if (p.ready) return true;
-        if (p.bad) return false;
+        if (p.bad || i < NUBX) return false;
         if (!loadHdr(g_dir + "hdri\\" + p.file, p.w, p.h, p.rgb)) {
             p.bad = true;
             say(p.file + " could not be read. It has to be a Radiance .hdr");
@@ -329,8 +329,72 @@ struct App {
     void showPic(int id) { // make sure the picture this sky needs is the one on the graphics card
         if (id < SKY_PIC || id == hdrShown || id - SKY_PIC >= (int)g_pics.size() || !loadPic(id - SKY_PIC)) return;
         const Picture& p = g_pics[id - SKY_PIC];
-        r.setHdr(p.w, p.h, p.rgb.data());
+        if (isUbx(id)) r.setHdr(p.chain);
+        else r.setHdr(p.w, p.h, p.rgb.data());
         hdrShown = id;
+    }
+    // ---- UniverseBox: a small one at once while a knob moves, the big one on the side as soon as it rests
+    static const int UBX_SMALL = 768, UBX_BIG = 4096;
+    struct UbxJob {
+        std::atomic<bool> stop{ false };
+        int id = 0, w = 0;
+        float u[UX_N] = {};
+        std::future<std::shared_ptr<Picture>> f;
+        ~UbxJob() { stop = true; }
+    } ubx;
+    static int ubxThreads() { return tmax(1, tmin(10, (int)std::thread::hardware_concurrency() / 2)); }
+    bool ubxDone() const {
+        if (!isUbx(s.sky.id)) return true;
+        const Picture& p = g_pics[s.sky.id - SKY_PIC];
+        return p.ready && p.w == UBX_BIG && !memcmp(p.u, s.sky.u, sizeof p.u);
+    }
+    void ubxTick() {
+        if (ubx.f.valid() && ubx.f.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            std::shared_ptr<Picture> q = ubx.f.get();
+            Picture& p = g_pics[ubx.id - SKY_PIC];
+            if (q && ubx.id == s.sky.id && (ubx.w == UBX_SMALL || !memcmp(ubx.u, s.sky.u, sizeof ubx.u))) {
+                q->file = p.file;
+                q->name = p.name;
+                p = std::move(*q);
+                hdrShown = -1;
+            }
+        }
+        for (int i = 0; i < NUBX; i++) // they are big: only the one on show stays
+            if (g_pics[i].ready && s.sky.id != SKY_PIC + i) {
+                g_pics[i].ready = false;
+                g_pics[i].chain = HdrChain();
+                if (hdrShown == SKY_PIC + i) hdrShown = -1;
+            }
+        if (!isUbx(s.sky.id) || ubxDone()) {
+            if (ubx.f.valid()) ubx.stop = true;
+            return;
+        }
+        Picture& p = g_pics[s.sky.id - SKY_PIC];
+        const bool mine_ = p.ready && !memcmp(p.u, s.sky.u, sizeof p.u);
+        if (!p.ready) { // nothing to show at all
+            std::atomic<bool> go{ false };
+            ubxPicture(s.sky.u, UBX_SMALL / 2, ubxThreads(), go, p);
+            hdrShown = -1;
+        }
+        if (ubx.f.valid()) {
+            if (ubx.id != s.sky.id || (ubx.w == UBX_BIG && memcmp(ubx.u, s.sky.u, sizeof ubx.u))) ubx.stop = true;
+            return;
+        }
+        ubx.stop = false;
+        ubx.id = s.sky.id;
+        ubx.w = mine_ ? UBX_BIG : UBX_SMALL;
+        memcpy(ubx.u, s.sky.u, sizeof ubx.u);
+        UbxJob* j = &ubx;
+        ubx.f = std::async(std::launch::async, [j] {
+            auto q = std::make_shared<Picture>();
+            return ubxPicture(j->u, j->w, ubxThreads(), j->stop, *q) ? q : std::shared_ptr<Picture>();
+        });
+    }
+    void ubxFinish() { // for whatever goes into a file
+        while (!ubxDone()) {
+            ubxTick();
+            if (ubx.f.valid()) ubx.f.wait();
+        }
     }
 
     // ---- growing
@@ -545,7 +609,7 @@ struct App {
     bool settled() {
         for (auto& l : live)
             if (l->stale || l->recast) return false;
-        return roadDirty.empty() && late.empty() && w.idle();
+        return roadDirty.empty() && late.empty() && w.idle() && ubxDone();
     }
     void frameOn(const TileData* d) {
         int tx = cam.tx, tz = cam.tz;
@@ -597,6 +661,18 @@ struct App {
     void drawThumbOf(int slot, const Scene& of, const TileData* d) {
         FrameDesc t;
         int cx = slot % 7 * 292 + 2, cy = slot / 7 * 170 + 2;
+        Picture mine_; // the one in the window makes room for a moment
+        const bool uni = isUbx(of.sky.id);
+        if (uni) {
+            Picture& p = g_pics[of.sky.id - SKY_PIC];
+            mine_ = std::move(p);
+            p = Picture();
+            p.file = mine_.file;
+            p.name = mine_.name;
+            std::atomic<bool> go{ false };
+            ubxPicture(of.sky.u, UBX_SMALL, ubxThreads(), go, p);
+            hdrShown = -1;
+        }
         showPic(of.sky.id);
         Cam c = camFor(of, d);
         Scene q = of;
@@ -630,6 +706,10 @@ struct App {
         }
         addAir(t, q, d ? 900.0f : 2000.0f, 332, [&](int, int) { return d ? &l : (const Live*)0; });
         r.drawThumb(t, cx, cy, 288, 166);
+        if (uni) {
+            g_pics[of.sky.id - SKY_PIC] = std::move(mine_);
+            hdrShown = -1;
+        }
     }
     void thumbs() { // at most one a frame
         Job j;
@@ -642,7 +722,7 @@ struct App {
         if (tab == TAB_SKIES)
             for (int i = 0; i < SKY_COUNT + (int)g_pics.size(); i++) {
                 int id = i < SKY_COUNT ? i : SKY_PIC + i - SKY_COUNT;
-                if (drawn[skyKey(id)] || (id >= SKY_PIC && !loadPic(id - SKY_PIC)) || place(skyKey(id)) < 0) continue;
+                if (drawn[skyKey(id)] || (id >= SKY_PIC && !isUbx(id) && !loadPic(id - SKY_PIC)) || place(skyKey(id)) < 0) continue;
                 q.sky = skyDefault(id);
                 q.land = recipeOf(1, 0, 1);
                 if (id == SKY_DRIFT) q.sky.v[SK_POS] = 3.8f;
@@ -724,6 +804,7 @@ struct App {
         }
         bool cube = cubeSide >= 0;
         if (!cube) {
+            ubxTick();
             if (land && !s.baked && s.graph && skyUse(s) != grownFor) changed(); // the sky is another one, and the land looks at it
             if (blockWas != s.lay.block) { // by a button, by undo or by a file
                 blockWas = s.lay.block;
@@ -988,6 +1069,7 @@ struct App {
     }
     void exportSky(bool keep) {
         folder(keep ? "hdri" : "exports");
+        ubxFinish();
         std::vector<float> rgb;
         skyPicture(2048, 1024, rgb);
         std::string base = s.sky.id >= SKY_PIC ? g_pics[s.sky.id - SKY_PIC].name : skyName(s.sky.id), dir = keep ? "hdri" : "exports", n = freeName(dir, base, ".hdr");
@@ -1033,6 +1115,7 @@ struct App {
                     if (!l || l->version != version || l->stale || l->recast) return false;
                 }
         }
+        ubxFinish();
         FrameDesc keep;
         std::swap(keep, f);
         for (int i = 0; i < 6; i++) {
@@ -1263,10 +1346,20 @@ struct App {
                 next();
             }
             done();
+            ui.heading(M, y, LW - 2 * M - 8 * K, "UniverseBox");
+            y += 13 * K;
+            ui.wrap(M, y, LW - 2 * M - 10 * K, "Real physics: air, sunlight, stars and the galaxy, from the ground up to deep space.", SMALL, SOFT, 14 * K);
+            for (int i = 0; i < NUBX; i++) {
+                pos(x);
+                const int id = SKY_PIC + i;
+                if (card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1) s.sky = keepSky(id), autoSky = false;
+                next();
+            }
+            done();
             ui.heading(M, y, LW - 2 * M - 8 * K, "set skies");
             y += 13 * K;
             ui.wrap(M, y, LW - 2 * M - 10 * K, "Drop any .hdr on the window to add it, or keep one of the skies above as a picture.", SMALL, SOFT, 14 * K);
-            for (int i = 0; i < (int)g_pics.size(); i++) {
+            for (int i = NUBX; i < (int)g_pics.size(); i++) {
                 pos(x);
                 int id = SKY_PIC + i;
                 if (!g_pics[i].bad && card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1 && loadPic(i)) s.sky = keepSky(id), autoSky = false;
@@ -1570,12 +1663,15 @@ struct App {
         ui.write(x, y + 14 * K, skyName(s.sky.id), BODY, SOFT);
         y += 22 * K;
         bool pic = s.sky.id >= SKY_PIC;
+        const bool uni = isUbx(s.sky.id);
         SkyR sd = skyDefault(s.sky.id);
+        if (uni) universeRows(x, y, w1, sd);
         static const char* const WHERE[5] = { "by itself", "below", "above", "both", "none" };
         for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_SIZE, (int)SK_POWER, (int)SK_NIGHT, (int)SK_WARM, (int)SK_CLOUD, (int)SK_KIND, (int)SK_LEVEL, (int)SK_THICK, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE, (int)SK_POS }) {
             if (i == SK_THICK && s.sky.v[SK_KIND] != CLOUD_PUFFS && s.sky.v[SK_KIND] != CLOUD_TOWERS) continue;
             if (i == SK_POS && s.sky.id != SKY_DRIFT) continue;
             if (pic && i != SK_AZ && i != SK_EL && i != SK_HAZE && i != SK_POWER) continue;
+            if (uni && (i == SK_AZ || (i == SK_HAZE && !ubxAir(s.sky.u)))) continue;
             float lo = skyLo(i), hi = skyHi(i), st = i == SK_SIZE ? .1f : i == SK_POWER || i == SK_NIGHT || i == SK_WARM || i == SK_CLOUD || i == SK_POS ? .01f : i == SK_WIND ? .1f : i == SK_EL || i == SK_AZ ? .5f : 1;
             const char* nm = SKY_KNOB[i];
             if (pic && i == SK_AZ) nm = "turn";
@@ -1590,8 +1686,8 @@ struct App {
         skyRows(x, y, w1);
         orbRows(x, y, w1);
         y += 6 * K;
-        if (!pic && ui.button("keep", x, y, w1, 24 * K, "Keep as a set sky")) exportSky(true);
-        if (!pic) y += 34 * K;
+        if ((!pic || uni) && ui.button("keep", x, y, w1, 24 * K, "Keep as a set sky")) exportSky(true);
+        if (!pic || uni) y += 34 * K;
         ui.heading(x, y, w1, "cubemap");
         y += 14 * K;
         static const char* const SIZES[4] = { "256", "512", "1024", "2048" };
@@ -1630,6 +1726,31 @@ struct App {
         if (ui.button("cube", x, by, bw * 2 + 6 * K, bh, "Export cubemap")) exportCube();
         ui.rect(x0, 0, K, (float)H, INK);
         if (re) changed();
+    }
+    void universeRows(float x, float& y, float w1, const SkyR& sd) {
+        const float K = k;
+        const SkyR was = s.sky;
+        y += 9 * K;
+        ui.wrap(x, y, w1, ubxDone() ? "worked out by UniverseBox" : "sharpening...", SMALL, SOFT, 14 * K);
+        for (int i = 0; i < UX_N; i++) {
+            const UbxKnob& q = UBX_KNOB[i];
+            float* u = s.sky.u;
+            const bool planet = u[UX_ALT] < 8.99f, air = planet && u[UX_AIR] >= .005f;
+            if (!planet && i > UX_ALT && i <= UX_GROUND) continue; // nothing left of it out there
+            if (!air && (i == UX_HUE || i == UX_DUST || i == UX_GLOW)) continue;
+            if (q.group) ui.heading(x, y, w1, q.group);
+            char b[60];
+            const float m = powf(10, u[UX_ALT]);
+            if (!planet) snprintf(b, sizeof b, "out in space");
+            else if (m < 1000) snprintf(b, sizeof b, "%.0f m", m);
+            else snprintf(b, sizeof b, m < 10000 ? "%.1f km" : "%.0f km", m / 1000);
+            ui.slider(std::string("ux") + q.name, x, y, w1, q.name, u[i], q.lo, q.hi, q.step, sd.u[i], 0, i == UX_ALT ? b : 0);
+        }
+        y += 4 * K;
+        if (ui.button("uxseed", x, y, w1, 24 * K, "Other stars")) s.sky.u[UX_SEED] = (float)(1 + newSeed() % 999);
+        y += 30 * K;
+        ui.heading(x, y, w1, "how it is shown");
+        if (memcmp(was.u, s.sky.u, sizeof was.u)) autoSky = false;
     }
     void weatherRows(float x, float& y, float w1, const SkyR& sd) {
         const float K = k;
@@ -2070,6 +2191,7 @@ static void checks() {
 #include "airtest.h"
 #include "linktest.h"
 #include "voxtest.h"
+#include "ubxtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2366,6 +2488,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("air")) airTest();
     if (has("links")) linkTest();
     if (has("voxels")) voxTest();
+    if (has("universe")) ubxTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

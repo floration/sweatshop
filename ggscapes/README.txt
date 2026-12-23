@@ -15,7 +15,7 @@ WHAT IS IN IT
                                 "Bryce, its first world" in a Game ground node: east and south go
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
-            and moons, twelve with weather, and any .hdr of yours
+            and moons, twelve with weather, thirteen worked out by UniverseBox, and any .hdr of yours
   Objects   209 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
@@ -110,6 +110,22 @@ SUNS, PLANETS AND MOONS
   Ready-made: two suns, ringed giant, red giant, earthrise, crowded sky, eclipse, another sun.
   Suns and planets are in everything that is exported. "Keep as a set sky" bakes them into the picture; after that
   only the brightest sun in it lights the land.
+
+UNIVERSEBOX SKIES (Skies, under "UniverseBox")
+  UniverseBox is a sky renderer that follows real physics: sunlight scattered in air, a planet below, real star colors
+  and a whole galaxy around it. Thirteen to start from: clear morning, sunset, earth's shadow, dark night, low orbit,
+  orbital sunrise, on a moon, deep space, near the core, above the galaxy, red dwarf, green air, red air.
+  Its knobs are in the panel on the right, under "sky":
+    sun               direction, height, temperature, size
+    air and planet    how high up you are (from 1 m to out in space), thickness and color of the air, dust, airglow,
+                      size of the planet, its seas and clouds, how bright the ground is
+    stars and galaxy  stars by daylight, faintest stars, where the middle of the galaxy stands and how it leans, how far
+                      out and how far above it you are, spiral arms, dark lanes. "Other stars" deals new ones.
+  While you drag you see a small version, and a sharp one (4096 x 2048) follows a few seconds after you let go. Exports
+  wait for the sharp one. More suns, planets and moons can be added on top, and rain, snow and fog too;
+  clouds cannot, as with any set sky.
+  Brightness is not to scale: a day sky is millions of times brighter than the Milky Way, so each is shown the way eyes that
+  got used to it would see it.
 
 CLOUDS AND WEATHER
   Under "weather" in the panel on the right are 15 buttons: Clear, Fair, Wisps, Cloudy, Overcast, Fog, Rain, Storm,
@@ -216,7 +232,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -233,6 +249,8 @@ SOURCE
   src\growwire.h       masts, poles, pylons and their wires; src\wires.h strings them over the land
   src\growmach.h       vehicles and machines; src\growrides.h decides who is on a road, and where
   src\orbs.h           suns, planets and moons; shaders\orbs.glsl draws them
+  src\ubxsky.h         the knobs and starting points of the UniverseBox skies; src\ubxsky.cpp turns them into a picture
+  universebox_src\     the core of UniverseBox, by floration, unchanged (copied from ..\spak)
   src\weather.h        kinds of weather and the skies that come with it; shaders\weather.glsl draws clouds, fog,
                        snow and puddles, src\air.h what falls and who flies
   src\growair.h        aircraft, balloons, birds and solid clouds

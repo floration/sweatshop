@@ -217,7 +217,7 @@ struct Ui {
         return b;
     }
     // Drag along the row. Double click types a number, right click goes back to the default.
-    bool slider(const std::string& id, float x, float& y, float w, const std::string& label, float& val, float lo, float hi, float step, float def, const char* const* names = 0) {
+    bool slider(const std::string& id, float x, float& y, float w, const std::string& label, float& val, float lo, float hi, float step, float def, const char* const* names = 0, const char* reads = 0) {
         float h = 27 * k, ty = R(y + h - 7 * k), old = val;
         bool o = over(x, y, w, h);
         if (o && in.rpressed) val = def;
@@ -260,7 +260,7 @@ struct Ui {
         seen = seen || editing == id;
         float t = clampf(place(val), 0, 1), d = clampf(place(clampf(def, lo, hi)), 0, 1);
         write(x, y + 15 * k, label, BODY, INK);
-        std::string sv = editing == id ? text + "_" : names ? names[(int)(val + .5f)] : num(val, step);
+        std::string sv = editing == id ? text + "_" : reads ? reads : names ? names[(int)(val + .5f)] : num(val, step);
         write(x + w, y + 15 * k, sv, BODY, live ? MARK : SOFT, 2, w - font.width(label.c_str(), BODY) - 8 * k);
         rect(x, ty, w, 2 * k, RULE);
         rect(x, ty, w * t, 2 * k, live || o ? MARK : INK);
