@@ -475,6 +475,16 @@ static void testMix() {
     for (int id : show) { g_pan = 0; sfxVoices(id, 1); const bool big = id == SFX_START || id == SFX_WHALE || id == SFX_LEVEL || id == SFX_UNLOCK || id == SFX_ROUND || id == SFX_UPGRADE; int n = big ? SR * 5 / 4 : SR * 6 / 10; if (id == SFX_ROUND) n = SR * 5 / 2; std::vector<float> a(n), b(n); audioRender(a.data(), b.data(), n, false); dl.insert(dl.end(), a.begin(), a.end()); dr.insert(dr.end(), b.begin(), b.end()); }
     writeWav("test_results\\sounds_demo.wav", dl, dr); LOG("sounds_demo.wav: %.1f s", dl.size() / (double)SR); g_sfx = 0; g_audioOk = false; g_csOk = false;
 }
+// theme0 to theme5: the same moment in every look, so they can be compared
+static void testTheme(int th) {
+    g_theme = th; fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; maxAll(); auto B = bots();
+    g_headless = true; botPlay(B[0], 0, 0, 27); g_headless = false; G.over = false; G.lives = 112; g_scr = SC_PLAY; g_place = g_sel = -1; g_wantTune = 0; if (!G.active) startRound(); G.wonShown = true;
+    static const struct { int t, mods; } W[] = {{B_MINNOW, 0}, {B_RED, 0}, {B_BLUE, 0}, {B_GREEN, 0}, {B_YELLOW, 0}, {B_PINK, 0}, {B_PINK, MOD_REGROW}, {B_BLACK, 0}, {B_WHITE, 0}, {B_STRIPED, 0}, {B_METAL, 0}, {B_GREEN, MOD_CAMO}, {B_ORANGE, 0}, {B_CLAY, 0}, {B_VIOLET, 0}, {B_YELLOW, MOD_REGROW}, {B_BLUE, 0}, {B_RED, 0}, {B_WHALE, 0}};
+    G.b.clear(); G.q.clear(); const float len = G.path[0].len; const int n = sizeof W / sizeof *W; for (int i = 0; i < n; i++) { G.b.push_back(mkBalloon(W[i].t, W[i].mods, 0, len * (0.93f - 0.86f * i / (n - 1)))); G.b.back().hp *= 40; G.b.back().maxHp *= 40; }
+    for (int i = 0; i < 42; i++) step(); G.active = true; G.won = G.over = false; frame(); snap(fmt("theme%d", th).c_str());
+    if (th) { g_scr = SC_MAPS; frame(); snap(fmt("theme%d_maps", th).c_str()); }
+}
+
 static void runTests(const char* what) {
     // people use this PC while it tests: idle priority and at most half the threads, ten at most. Child processes inherit both.
     { SYSTEM_INFO si; GetSystemInfo(&si); int n = tclamp((int)si.dwNumberOfProcessors / 2, 1, 10); SetProcessAffinityMask(GetCurrentProcess(), ((DWORD_PTR)1 << n) - 1); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
@@ -484,5 +494,5 @@ static void runTests(const char* what) {
         if (!hs.empty()) WaitForMultipleObjects((DWORD)hs.size(), hs.data(), TRUE, 300000); return;
     }
     CreateDirectoryA("test_results", 0); g_log = fopen(fmt("test_results\\log_%s.txt", what).c_str(), "w"); g_dir = "";
-    double t0 = nowSec(); if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
+    double t0 = nowSec(); if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(p[5] - '0', 0, 5)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
 }

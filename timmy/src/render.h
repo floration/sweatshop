@@ -34,6 +34,7 @@ enum { S_BOX, S_ELL, S_TRI, S_RING, S_STAR, S_HEART, S_BALLOON, S_PIE, S_GLYPH, 
 enum { M_FLAT, M_RUBBER, M_PLASTIC, M_WOOD, M_FUR, M_METAL, M_GLOW, M_STRIPE, M_CLAY, M_WATER, M_GRASS, M_LAVA, M_LEAF, M_SAND,
        M_PAPER, M_ROCK, M_SNOW, M_FLAGS, M_DIRT, M_SLAB, M_FRAME, M_SMOKE, M_BONE, M_VIGN, M_BUTTON, M_NICHE };
 struct Prim { float x, y, hw, hh, c, s, shape, mat, p[4], ow, soft, seed, ex; Col c0, c1, co; };
+static int g_theme = 0;  // 0 the game's own look; 1 to 5 woodcut, stained glass, lantern night, felt, comic (shaders/themes.glsl)
 static std::vector<Prim> g_pr;
 struct Xf { float x = 0, y = 0, c = 1, s = 0, k = 1, a = 1; };
 static Xf X;
@@ -241,8 +242,9 @@ static void gpuInit(HINSTANCE hi, HWND hwnd, uint32_t offW = 0, uint32_t offH = 
     VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
     VkPipelineLayoutCreateInfo pl = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO}; pl.setLayoutCount = 1; pl.pSetLayouts = &dsl; pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pcr; VKC(vkCreatePipelineLayout(R.dev, &pl, 0, &R.pl));
     // two pipelines: 0 draws the shapes into the scene, 1 dithers the scene into the window
+    VkSpecializationMapEntry sme = {0, 0, 4}; VkSpecializationInfo look = {1, &sme, 4, &g_theme};
     for (int pipe = 0; pipe < 2; pipe++) {
-    VkPipelineShaderStageCreateInfo st[2] = {}; const uint32_t* code[2] = {pipe ? SPV_PVERT : SPV_VERT, pipe ? SPV_PFRAG : SPV_FRAG}; size_t sz[2] = {pipe ? sizeof SPV_PVERT : sizeof SPV_VERT, pipe ? sizeof SPV_PFRAG : sizeof SPV_FRAG};
+    VkPipelineShaderStageCreateInfo st[2] = {}; st[1].pSpecializationInfo = &look; const uint32_t* code[2] = {pipe ? SPV_PVERT : SPV_VERT, pipe ? SPV_PFRAG : SPV_FRAG}; size_t sz[2] = {pipe ? sizeof SPV_PVERT : sizeof SPV_VERT, pipe ? sizeof SPV_PFRAG : sizeof SPV_FRAG};
     for (int i = 0; i < 2; i++) {
         VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO}; mi.codeSize = sz[i]; mi.pCode = code[i];
         st[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; st[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT; st[i].pName = "main"; VKC(vkCreateShaderModule(R.dev, &mi, 0, &st[i].module));

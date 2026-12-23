@@ -464,6 +464,19 @@ Gritty 90s dark fantasy, like a prerendered model on a CD-ROM, after its neighbo
 - Your lives are a skull full of blood that drains as balloons get through.
 - The font, "Rootcarve", is drawn for this game: Roman capitals with cut serifs, small capitals instead of lowercase.
 
+### Five candidate looks
+
+Drawn by `shaders/themes.glsl`, chosen when the pipeline is made (`g_theme` in render.h). The game still uses its own look;
+the tests `theme1` to `theme5` render the same moment in each, so one can be picked. Rules never change with the look.
+
+1. Woodcut: black engraving lines on aged paper, tinted by hand.
+2. Stained Glass: jewel-colored panes in lead with the sun behind them.
+3. Lantern Night: moonlight, and every balloon is a paper lantern that lights the road under it.
+4. Stitched: a felt and burlap quilt, everything sewn on.
+5. Horror Comic: heavy ink, halftone dots, colors printed slightly off.
+
+In all of them black, white, striped and metal balloons must stay easy to tell apart.
+
 ## How balance is checked
 
 The game plays itself without a window: five mixed builds on every map and difficulty, and single-tower builds on three

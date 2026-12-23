@@ -13,6 +13,7 @@ layout(location = 6) flat in vec4 fC1;
 layout(location = 7) flat in vec4 fCo;
 layout(location = 8) flat in vec2 fRot;
 layout(location = 0) out vec4 o;
+layout(constant_id = 0) const int TH = 0;  // which look: 0 is the game's own, the others live in themes.glsl
 
 // integer hash: a float one gave slightly different answers on the two sides of a cell, which showed up as seams in the water
 float hash(vec2 p) {
@@ -217,16 +218,33 @@ vec4 material(int m, float d, vec2 p, vec2 h, vec2 g) {
   return c;
 }
 
+#include "themes.glsl"
+
 void main() {
   int t = int(fHalf.z + 0.5), m = int(fHalf.w + 0.5);
   float aa = pc.misc.x;
   float d = shape(t, vP, fHalf.xy, fPar);
   vec2 g = vec2(dFdx(d), dFdy(d)); g = dot(g, g) > 1e-9 ? normalize(g) : vec2(0.0);
   float cover = fFx.y > 0.0 ? 1.0 - smoothstep(-fFx.y, fFx.y, d) : clamp(0.5 - d / aa, 0.0, 1.0);
-  vec4 c = material(m, d, vP, fHalf.xy, g);
+  vec4 c; if (TH == 0) c = material(m, d, vP, fHalf.xy, g); else c = themed(m, t, d, vP, fHalf.xy, g);
   c.rgb = clamp(c.rgb, 0.0, 1.0);
   vec4 f = vec4(c.rgb * c.a, c.a) * cover;
-  if (fFx.x > 0.0) {  // a thin dark crevice around the shape, and the shadow it throws on whatever is behind it
+  if (TH == NIGHT && m == 6) { if (max(f.r, max(f.g, f.b)) < 0.002) discard; o = vec4(f.rgb, 0.0); return; }
+  if (TH != 0 && fFx.x > 0.0) {  // every theme has its own line around things
+    float ow = fFx.x, oc, big = min(min(fHalf.x, fHalf.y) * 0.22, 1.0); vec3 ink = fCo.rgb;
+    if (t == 8) oc = clamp(0.5 - (d - ow * 0.8) / aa, 0.0, 1.0);
+    else {
+      vec2 off = vec2(ow * 0.9, ow * 1.35), lo = vec2(off.x * fRot.x + off.y * fRot.y, -off.x * fRot.y + off.y * fRot.x);
+      float thrown = shape(t, vP - lo, fHalf.xy, fPar), under = shape(t, vP - lo * 0.45, fHalf.xy, fPar);
+      if (TH == WOODCUT) { oc = max(clamp(0.5 - (d - ow * 0.62) / aa, 0.0, 1.0), clamp(0.5 - (under - ow * 0.62) / aa, 0.0, 1.0)); ink = INKC; }
+      else if (TH == GLASS) { oc = clamp(0.5 - (d - ow * 1.05) / aa, 0.0, 1.0); ink = lead(d / (ow * 0.55) - 1.0); }
+      else if (TH == NIGHT) oc = max(clamp(0.5 - (d - ow * 0.30) / aa, 0.0, 1.0) * 0.85, (1.0 - smoothstep(-ow * 0.8, ow * 1.9, thrown)) * 0.55);
+      else if (TH == FELT) { oc = (1.0 - smoothstep(-ow * 0.8, ow * 2.0, thrown)) * 0.62; ink = vec3(0.07, 0.04, 0.06); }
+      else { oc = max(clamp(0.5 - (d - ow * 0.85) / aa, 0.0, 1.0), clamp(0.5 - (under - ow * 0.95) / aa, 0.0, 1.0)); ink = BLK; }
+    }
+    oc *= (1.0 - cover) * fCo.a; f += vec4(ink * oc, oc);
+  }
+  if (TH == 0 && fFx.x > 0.0) {  // a thin dark crevice around the shape, and the shadow it throws on whatever is behind it
     float ow = fFx.x, oc;
     if (t == 8) oc = clamp(0.5 - (d - ow * 0.8) / aa, 0.0, 1.0);
     else { vec2 off = vec2(ow * 0.9, ow * 1.35), lo = vec2(off.x * fRot.x + off.y * fRot.y, -off.x * fRot.y + off.y * fRot.x);
