@@ -20,13 +20,13 @@ ready.then(async ok => {
   const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
   if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'phone', 'wide', 'tip', 'hover', 'fonts'].includes(scene)) {
+  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'phone', 'wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
     const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
-    if (scene === 'tip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
+    if (scene === 'tip' || scene === 'hdtip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
     if (scene === 'hover') {                           // a label, some buttons and a crafting thing under the mouse, points to spend
       labelAt = () => rows.flat().filter(g => rarOf(g.it) < 4).sort((a, b) => a.lab.y - b.lab.y)[0]; S.pts = 3; dirty = true; step(1);
       for (const b of [$('gamble'), $('headBtn'), document.querySelector('.attr button')]) { b.style.setProperty('--edge', b.id === 'gamble' ? 'var(--rimhot)' : 'var(--weehot)'); b.style.color = '#ffffff'; }
@@ -34,7 +34,7 @@ ready.then(async ok => {
     }
   }
   if (scene === 'air') { S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
-  if (scene === 'peen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }
+  if (scene === 'peen' || scene === 'hdpeen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }
   if (scene === 'brags') { S.popped = 1234; checkBrags(); click('brags'); }
   if (scene === 'card') { S.cm = 72000; S.lvl = 31; S.popped = 4210; S.maxWait = 539; dress();
     const c = drawCard(); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; document.body.append(c); }
@@ -302,11 +302,11 @@ ready.then(async ok => {
       };
       check('mirror, shape/with shading in %: ' + MOB_LOOKS.map(l => [l, ...mirror(l)]).sort((a, b) => b[1] + b[2] - a[1] - a[2]).map(([l, a, b]) => `${l.slice(1)} ${a}/${b}`).join(', '), true);
       const y = $('yard').style, real = [W, FL, FW], seen = [];
-      check(`too little room here (${W} px), no monsters`, !den && !FL && $('maw2').hidden);
-      for (const w of [560, 620, 700, 940]) {
+      y.flex = 'none'; y.width = '460px'; resize(); check('too little room on a phone, no monsters', !den && !FL && $('maw2').hidden && box === 'small');
+      for (const w of [500, 560, 620, 700, 940]) {
         y.flex = 'none'; y.width = w + 'px'; resize(); for (let i = 0; i < 150; i++) frame(0.02); seen.push(`${w}: ${den ? den.kind : 'none'}`);
         let edge = den ? H - den.foot : 0; const stands = !den || dens.every(m => { const ok = Math.abs(edge - tallOf(m) - m.y) < 1; edge = m.y; return ok; });
-        check(`column at ${w} px (${den && den.kind}): stands still, reaches the skull, ground ${FW} px, labels and props keep out`, den && stands && edge < den.mouth && FW >= 340 && TX === FL + FW && labelsOk() && props.every(p => p.x > FL && p.x < TX) && new Set(dens.map(m => m.pal)).size === dens.length);
+        check(`column at ${w} px (${den && den.kind}): stands still, reaches the skull, ground ${FW} px, labels and props keep out`, den && stands && edge < den.mouth && FL === W - TX && $('maw').width === $('maw2').width && FW >= ROOM.small && TX === FL + FW && labelsOk() && props.every(p => p.x > FL && p.x < TX) && new Set(dens.map(m => m.pal)).size === dens.length);
         const m = dens[1], n = S.wait, g = G.length, p = at(cv, den.mid, m.y + tallOf(m) / 2); cv.dispatchEvent(new PointerEvent('pointerdown', p)); cv.dispatchEvent(new PointerEvent('pointerup', p));
         check('a hit monster bursts and drops nothing', !dens.includes(m) && bits.length > 5 && S.wait === n && G.length === g); mouse.x = -99;
         const b = dens.find(o => o.pal === BOSS), hits = []; let alone = dens.filter(o => o.pal === BOSS).length === 1; for (let i = 0; i < 100; i++) frame(0.02);
@@ -325,7 +325,7 @@ ready.then(async ok => {
         press('[data-noteclear]'); ok = !notesOf().length; press('[data-noteclear]'); ok &&= notesOf().length === 2; press('[data-noteclear]'); check('notes can be cleared and put back', ok && !notesOf().length && !denPage.querySelector('.noted'));
         devGo('ui'); const names = [...uiPage.querySelectorAll('[data-note]')].map(b => b.textContent), odd = uiArt.filter(k => uiName(k) === k || uiKindOf(k) === 'Other'), gone = UI_PARTS.filter(p => p[1] && !document.querySelector(p[1]));
         check(`the UI tab has ${names.length} things, all with a name and a place` + (odd.length || gone.length ? ': ' + odd + gone : ''), names.length === uiArt.length + UI_PARTS.length && !odd.length && !gone.length);
-        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee)|small$|^t_bag16$/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
+        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee)|small$|^t_bag1/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
         openNote('ui:Bag'); type('darker'); ok = !spotBox.hidden && Math.abs(spotBox.getBoundingClientRect().width - $('bag').getBoundingClientRect().width) < 1; openNote('');
         devGo('items'); openNote('l_helmet_dragon'); type('more teeth'); openNote(''); devGo('chests'); openNote('chest_mimic'); type('bigger tongue'); devEl.querySelector('[data-go=fonts]').click();
         check('items, chests and UI are in the same prompt, changing tabs closes the box', ok && !noteFor && spotBox.hidden && notePrompt() === 'Chest Nut changes (3), leave everything else as it is:\nItems\n- dragon (l_helmet_dragon): more teeth\nChests\n- Mimic (chest_mimic): bigger tongue\nUI\n- Bag: darker');
@@ -360,7 +360,7 @@ ready.then(async ok => {
         const part = fogs.map(f => { const d = f.getContext('2d').getImageData(0, 0, f.width, f.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 60; return n / (d.length / 4); });
         check(`fog drifts over the graveyard only (${part.map(p => Math.round(p * 100) + '%')})`, none && part.every(p => p > 0.2 && p < 0.85));
       }
-      goMap('snow'); const tap = q => mapPage.querySelector(q).click(), has = n => props.some(p => p.name === n); let fine = has('p_snow_pine'); tap('[data-prop="p_snow_pine"]'); fine &&= !has('p_snow_pine') && JSON.parse(localStorage.getItem(MAP_KEY)).off.join() === 'p_snow_pine'; tap('[data-prop="p_snow_pine"]'); fine &&= has('p_snow_pine');
+      goMap('snow'); const tap = q => mapPage.querySelector(q).click(), has = n => props.some(p => p.name === n); const some = props[0].name; let fine = has(some); tap(`[data-prop="${some}"]`); fine &&= !has(some) && JSON.parse(localStorage.getItem(MAP_KEY)).off.join() === some; tap(`[data-prop="${some}"]`); fine &&= has(some);
       openNote('p_desert_ribs'); tap('[data-solo]'); fine &&= MAP.now.id === 'desert' && props.length > 0 && props.every(p => p.name === 'p_desert_ribs'); tap('[data-solo]'); fine &&= !propOff.size;
       noteText.value = 'longer'; noteText.dispatchEvent(new Event('input', { bubbles: true })); openNote('t_floor_desert'); noteText.value = 'redder'; noteText.dispatchEvent(new Event('input', { bubbles: true })); openNote('');
       check('props can be switched off, shown alone and have notes, grounds too', fine && notePrompt() === 'Chest Nut changes (2), leave everything else as it is:\nMaps\n- Giant ribs (p_desert_ribs): longer\n- Desert ground (t_floor_desert): redder'); notes = {}; saveNotes();

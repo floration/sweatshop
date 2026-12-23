@@ -9,8 +9,9 @@ notice it says (539), go pop them all.
 THE SCREEN
   Left      you, in a hood: level, attributes, e-peen monument, brags
   Monsters  a second column, left of the ground. On trial, only there to look at:
-            hit one and it bursts, but it drops nothing. Windows under about 1520
-            wide get smaller ones, under about 1360 there is no room for them.
+            hit one and it bursts, but it drops nothing. Always the same size as
+            the chest tower: both are big from about 1520 wide, small below that.
+            Under about 500 wide (phones) there is no room for them.
             The Colossus, twice as tall, is the third one and then every twelfth:
             it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels

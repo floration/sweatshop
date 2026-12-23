@@ -15,7 +15,7 @@ const UI_NAMES = { frame: 'Window frame', rim: 'Button rim', rimhot: 'Button rim
   reaper: 'Reaper', reaperbare: 'Reaper, no hood', reaperhead: 'Reaper head', shelf: 'Tower shelf', graves: 'Graves', brag_on: 'Brag, done', brag_off: 'Brag, locked', o_coin: 'Gold',
   mobhurt_colossus: 'Colossus, cracked' };
 const UI_KINDS = [['Frames and stone', /^(frame|rim|wee|rope|board|t_)/], ['Ornaments', /^(crest|maw|pelvis|vert|garg|skull|vial)/], ['Character', /^(reaper|shelf|graves|brag_|v_|o_coin)/], ['Boss', /^mobhurt/], ['Gear from chests', /^g_/], ['Trinkets and orbs', /^[io]_/], ['Other', /./]];
-const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt|p)_|^chest|^t_floor|^small|small$|^t_bag16$/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
+const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt|p)_|^chest|^t_floor|^small|small$|^t_bag1/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
 const uiKindOf = k => UI_KINDS.find(u => u[1].test(k))[0], uiName = k => UI_NAMES[k] || (k[0] === 'g' && BASE[k.slice(2)] || ITEMS.find(i => 'i_' + i.id === k) || k[0] === 'o' && ORB[k.slice(2)] || {}).name || (/^vert\d/.test(k) ? 'Spine ' + (+k[4] + 1) : /^v_/.test(k) ? k[2].toUpperCase() + k.slice(3) + ' potion' : k);
 let uiKind = '';
 function loadUI() {              // when the tab is first opened: the names come from files further down

@@ -409,7 +409,7 @@ const TOP = 112, FLOOR_BAR = 64;
 // A skull on a canvas of its own: it rises out of the yard and over the top bar. The left one looks the other way.
 const flipped = im => { const c = blank(im.width, im.height), g = c.getContext('2d'); g.scale(-1, 1); g.drawImage(im, -im.width, 0); return c; };
 function crown(mc, m, mid) {
-  const lift = Math.round(m.height * (innerWidth > 1080 ? 0.3 : 0.21)), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');      // on a phone there are buttons right above it
+  const lift = Math.round(m.height * (innerWidth > 1180 ? 0.3 : 0.21)), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');      // on a phone there are buttons right above it
   mc.width = m.width + 5; mc.height = m.height;
   g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, lift);      // its shadow on the bar, the one on the ground is in drawBack
   g.clearRect(0, lift, mc.width, m.height);
@@ -422,26 +422,28 @@ function crown(mc, m, mid) {
   for (let i = 3; i < a.length; i += 4) if (a[i]) low = Math.floor((i >> 2) / mw) + 1 - lift;
   return [lift, low];
 }
+const ROOM = { small: 290, big: 390 };                 // what the ground keeps next to two small or two big columns
 function resize() {
+  // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
+  const size = innerWidth >= 1700 && innerHeight >= 900 ? 40 : innerWidth > 1180 && innerHeight < 700 ? 24 : 32;
+  if (size !== cell) { cell = size; document.documentElement.style.setProperty('--c', cell + 'px'); bagDirty = true; }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
   if (w === W && h === H && d === dpr) return;
   const first = !W;
   W = w; H = h; dpr = d;
   cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
-  box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
+  // Both columns always have the same size: two big ones, two small ones, or on a phone only the chests.
+  const two = MOBS_ON.on && w >= 102 * 2 + ROOM.small;
+  box = w - 152 * (two ? 2 : 1) >= ROOM.big ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
   [SPINE, FOOT] = box === 'chest' ? [30, 94] : [20, 62];
   TX = W - CW - SPINE * 2 - 2;
-  // the monsters get what the loot can spare: big ones, small ones or none
-  den = null;
-  if (MOBS_ON.on) for (const [kind, w2, sp, foot, room] of [['mob', 90, 30, 94, 390], ['wee', 60, 20, 62, 340]]) if (!den && TX - w2 - sp * 2 - 2 >= room)
-    den = { kind, w: w2, sp, foot, mid: sp + 2 + w2 / 2, big: name => flipped(pic(kind === 'mob' ? name : name + 'small')) };
+  den = two ? { kind: box === 'chest' ? 'mob' : 'wee', w: CW, sp: SPINE, foot: FOOT, mid: SPINE + 2 + CW / 2, big: name => flipped(big(name)) } : null;
   FL = den ? den.w + den.sp * 2 + 2 : 0; FW = TX - FL;
   $('yard').style.setProperty('--shaft', W - TX + 'px'); $('yard').style.setProperty('--den', FL + 'px');
   [LIFT, mouth] = crown($('maw'), big('maw'), MID());
   $('maw2').hidden = !den; if (den) [den.lift, den.mouth] = crown($('maw2'), den.big('maw'), den.mid);
   document.documentElement.style.setProperty('--levers', innerWidth - $('yard').offsetLeft - Math.round(MID() - big('maw').width / 2) + 'px');      // the top bar's text stays left of it
-  cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
   stack = []; dens = []; denCount = denShake = 0;
   fill(); fillDen();

@@ -969,7 +969,7 @@ def tiles():
     save('t_ember', quantize(lit(h, mix('#5a2622', '#86382c', fbm(n, 2.6, 21, 2)), .2, .03), .05))
     # recessed cells, all shown at double size: t_cell40 in the dev panel, t_bag16 and t_bag20 in the bag.
     # The bag lies under the post processing, whose contrast eats dark stone, so its cells start out that much lighter.
-    for name, c in (('t_cell40', 40), ('t_bag16', 16), ('t_bag20', 20)):
+    for name, c in (('t_cell40', 40), ('t_bag12', 12), ('t_bag16', 16), ('t_bag20', 20)):      # t_bag12: low windows
         m = c * 8; Y, X = np.mgrid[:m, :m]; u, v = X % c, Y % c; e = np.minimum(np.minimum(u, c - 1 - u), np.minimum(v, c - 1 - v)); s = round(c * .14)
         g = fbm(m, 1.2, 50, 6) - .5; h = np.where(e < 1, 5, 0) + g * 3 + (fbm(m, 2.4, 51, 3) - .5) * 6
         L = lit(h, mix('#1c181a', '#332c2e', fbm(m, 2, 52, 2)), .4, .12); L *= np.where((u < s) | (v < s), .62, 1)[..., None]; L = np.where((e < 1)[..., None], L * 1.5 + .03, L)
