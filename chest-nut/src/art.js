@@ -118,6 +118,7 @@ const MOB_KINDS = Object.entries({
   Undead: 'ghoul lich mummy wraith',
   Beasts: 'hellhound rat spider werewolf worm',
   Insects: 'mantis stag scarab moth wasp fly locust centipede roach termite caterpillar mosquito cicada phasmid dragonfly ladybug firefly antlion corpsebug cordyceps',
+  Plants: 'flytrap pitcher rafflesia mandrake cactus sunflower briar rose belladonna ivy maize sundew lotus snapdragon bloodroot thistle agave fern dandelion arum',
   Brutes: 'butcher golem minotaur troll',
   Horrors: 'angler beholder demon slime',
   Forest: 'mushroom treant',
