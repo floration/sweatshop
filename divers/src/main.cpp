@@ -3,7 +3,7 @@
 #include <xinput.h>
 
 static FILE* g_log; static bool g_quiet; static HWND g_wnd; static bool g_keys[256], g_prev[256]; static bool g_focus = true, g_fullscreen = false; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) };
-static char g_dir[MAX_PATH]; static bool g_drag; static int g_mx, g_my; static float g_mdx, g_mdy, g_wheel;
+static char g_dir[MAX_PATH]; static bool g_drag, g_click; static int g_mx, g_my; static float g_mdx, g_mdy, g_wheel;
 
 void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
 void fatal(const char* fmt, ...) {
@@ -33,7 +33,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_SETFOCUS: g_focus = true; break;
     case WM_KILLFOCUS: g_focus = false; g_drag = false; memset(g_keys, 0, sizeof g_keys); break;
     // the mouse is only used by the sprite viewer
-    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: g_drag = true; g_mx = (short)LOWORD(lp); g_my = (short)HIWORD(lp); SetCapture(h); return 0;
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: g_drag = true; g_click = m == WM_LBUTTONDOWN; g_mx = (short)LOWORD(lp); g_my = (short)HIWORD(lp); SetCapture(h); return 0;
     case WM_LBUTTONUP: case WM_RBUTTONUP: g_drag = false; ReleaseCapture(); return 0;
     case WM_MOUSEMOVE: if (g_drag) { int x = (short)LOWORD(lp), y = (short)HIWORD(lp); g_mdx += x - g_mx; g_mdy += y - g_my; g_mx = x; g_my = y; } return 0;
     case WM_MOUSEWHEEL: g_wheel += (short)HIWORD(wp) / 120.0f; return 0;
@@ -75,12 +75,19 @@ static void runShots(Renderer& R, Game& G) {
     shot(R, G, fd, "00_title");
     G.menu = MN_SETTINGS; shot(R, G, fd, "00_settings"); G.menu = MN_MAIN;
     {   // the sprite viewer: a few sides, zooms, and every view picked by its own direction
-        G.openViewer(); const float S[8][3] = { { 0, 0, 1 }, { 90, 0, 1 }, { 180, 0, 1 }, { 180, 90, 1 }, { 0, -90, 1 }, { 38, 24, 1 }, { 215, 52, 2 }, { 300, -35, 0.4f } };
+        G.set.viewH = SPR_AROUND; G.set.viewV = SPR_ROWS; G.openViewer(); const float S[8][3] = { { 0, 0, 1 }, { 90, 0, 1 }, { 180, 0, 1 }, { 180, 90, 1 }, { 0, -90, 1 }, { 38, 24, 1 }, { 215, 52, 2 }, { 300, -35, 0.4f } };
         for (int i = 0; i < 8; i++) { char nm[32]; snprintf(nm, sizeof nm, "v%d_viewer", i); G.vAz = S[i][0] * PI / 180; G.vEl = S[i][1] * PI / 180; G.vZoom = S[i][2]; shot(R, G, fd, nm); }
         int bad = 0; float worst = 0; for (int i = 0; i < SPR_N; i++) if (sprPick(sprDir(i)) != i) bad++;
         for (int i = 0; i < 20000; i++) { float z = 1 - 2 * (i + 0.5f) / 20000, a = i * 2.3999632f, r = sqrtf(1 - z * z); vec3 d = V(r * cosf(a), z, r * sinf(a)); worst = tmax(worst, acosf(clampf(dot(d, sprDir(sprPick(d))), -1, 1)) * 180 / PI); }
         Game::ViewIn vi; memset(&vi, 0, sizeof vi); vi.next = true; int seen = 0, last = -1; for (int i = 0; i < SPR_N; i++) { G.viewerTick(dt, vi); G.render(fd, 0); if (G.vIdx != last) seen++; last = G.vIdx; }
         LOG("sprites: %d views, %d not found by their own direction, stepping saw %d, farthest the camera can be from one: %.1f degrees", SPR_N, bad, seen, worst);
+        // fewer angles: every setting must leave as many different views as it says, and the sliders must reach both ends
+        int wrong = 0; bool use[SPR_N]; for (int h = 1; h <= SPR_AROUND; h++) for (int v = 1; v <= SPR_ROWS; v++) { int t = sprThin(h, v, use), c = 0; for (bool b : use) c += b; if (c != t || t < v) wrong++; }
+        for (const int* p : { new int[2]{ 25, 16 }, new int[2]{ 16, 16 }, new int[2]{ 16, 8 }, new int[2]{ 12, 8 }, new int[2]{ 8, 8 }, new int[2]{ 8, 5 }, new int[2]{ 1, 1 } }) { G.thin(p[0], p[1]); LOG("  h %d v %d: %d sprites, worst off %.1f", p[0], p[1], G.vCount, G.vWorst); }
+        memset(&vi, 0, sizeof vi); vi.click = vi.held = true; vi.mx = 0; vi.mx = G.SLX - 3; vi.my = G.SLY[0] + 1; G.viewerTick(dt, vi); int h0 = G.set.viewH; vi.click = false; vi.mx = 400; vi.dx = 50; float az = G.vAz; G.viewerTick(dt, vi); int h1 = G.set.viewH; bool still = G.vAz == az;
+        vi.click = true; vi.mx = G.SLX + G.SLW; vi.my = G.SLY[1] + 1; G.viewerTick(dt, vi); int v1 = G.set.viewV; vi.held = vi.click = false; vi.dx = 0; G.viewerTick(dt, vi);
+        LOG("fewer angles: %d settings wrong, slider H %d to %d, V to %d, camera %s while sliding", wrong, h0, h1, v1, still ? "still" : "MOVED");
+        G.vAz = 38 * PI / 180; G.vEl = 24 * PI / 180; G.vZoom = 1; G.thin(16, 8); shot(R, G, fd, "v8_viewer_16x8"); G.thin(8, 5); shot(R, G, fd, "v9_viewer_8x5"); G.thin(25, 16);
         memset(&vi, 0, sizeof vi); vi.back = true; G.viewerTick(dt, vi); if (G.viewOn) LOG("viewer did not close");
     }
     int grand = 0;
@@ -150,8 +157,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (edge(VK_F11)) setFullscreen(!g_fullscreen);
         if (g_focus && edge(VK_F2) && G.ph == P_TITLE && !G.viewOn) G.openViewer();
         Game::ViewIn vi; memset(&vi, 0, sizeof vi);
-        if (G.viewOn && g_focus) { vi.dx = g_mdx; vi.dy = g_mdy; vi.wheel = g_wheel + (edge(VK_OEM_PLUS) || edge(VK_ADD) ? 1.0f : 0.0f) - (edge(VK_OEM_MINUS) || edge(VK_SUBTRACT) ? 1.0f : 0.0f); vi.reset = edge('R'); vi.map = edge('M'); vi.prev = edge('Q'); vi.next = edge('E'); for (int k = 1; k <= 6; k++) if (edge('0' + k)) vi.preset = k; }
-        g_mdx = g_mdy = g_wheel = 0;
+        if (G.viewOn && g_focus) { vi.dx = g_mdx; vi.dy = g_mdy; vi.wheel = g_wheel + (edge(VK_OEM_PLUS) || edge(VK_ADD) ? 1.0f : 0.0f) - (edge(VK_OEM_MINUS) || edge(VK_SUBTRACT) ? 1.0f : 0.0f); vi.reset = edge('R'); vi.map = edge('M'); vi.prev = edge('Q'); vi.next = edge('E'); for (int k = 1; k <= 6; k++) if (edge('0' + k)) vi.preset = k;
+            vi.dh = (edge('X') ? 1 : 0) - (edge('Z') ? 1 : 0); vi.dv = (edge('V') ? 1 : 0) - (edge('C') ? 1 : 0); vi.mx = g_mx / (float)R.scale; vi.my = g_my / (float)R.scale; vi.click = g_click; vi.held = g_drag; }
+        g_click = false; g_mdx = g_mdy = g_wheel = 0;
         Input in = g_focus ? readInput() : Input(); if (!g_focus) { memset(&in, 0, sizeof in); memcpy(g_prev, g_keys, sizeof g_keys); }
         if (!g_focus && G.menu == MN_NONE && G.ph != P_TITLE && G.ph != P_RESULTS) { G.menu = MN_PAUSE; G.pauseSel = 0; }
         if (G.viewOn) { vi.steer = in.steer; vi.pitch = in.pitch; vi.spin = in.act; vi.back = in.back; G.viewerTick(dt, vi); G.render(fd, dt); R.draw(fd); acc = 0; Sleep(1); continue; }

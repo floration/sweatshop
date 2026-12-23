@@ -13,7 +13,7 @@ struct Input {
     float steer, pitch; bool actHeld;
     bool act, back, up, down, left, right, confirm, retry, pause;   // edges
 };
-struct Settings { int volume = 8, music = 6; bool wobble = true, dither = true, fullscreen = false; };
+struct Settings { int volume = 8, music = 6; bool wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; };
 
 struct Ring { vec3 p, n; float r; bool gold, gate; int state; float flash; };
 struct Pop { char s[48]; float t; Col c; int sc; };
@@ -49,17 +49,26 @@ struct Game {
     char dataDir[512];
 
     // ------------------------------------------------------------------ sprite viewer (dev): the clay diver over the drop zone, a camera to swing around him
-    struct ViewIn { float dx, dy, wheel; bool spin, reset, map, prev, next, back; int preset; float steer, pitch; };   // mouse drag in window pixels, keys as edges
+    struct ViewIn { float dx, dy, wheel; bool spin, reset, map, prev, next, back; int preset; float steer, pitch; int dh, dv; float mx, my; bool click, held; };   // mouse drag in window pixels, mx/my in game pixels, keys as edges
     bool viewOn, vSpin, vMap; float vAz, vEl, vZoom, vAzT, vElT; bool vGlide; int vIdx;
-    void openViewer() { viewOn = true; vSpin = false; vMap = true; vGlide = false; vAz = 0.6f; vEl = 0.35f; vZoom = 1; vIdx = 0; A->play(S_UI2, 0.4f); }
-    void viewerTick(float dt, const ViewIn& in) {
-        now += dt; updatePuffs(dt); if (in.back) { viewOn = false; A->play(S_UI, 0.3f); return; }
+    bool vUse[SPR_N]; int vCount, vGrab; float vWorst;   // which views are in use, and which slider the mouse holds (0 none, 1 H, 2 V)
+    void thin(int h, int v) { set.viewH = (int)clampf((float)h, 1, (float)SPR_AROUND); set.viewV = (int)clampf((float)v, 1, (float)SPR_ROWS); vCount = sprThin(set.viewH, set.viewV, vUse); vWorst = sprWorst(vUse); }
+    static constexpr float SLX = 12, SLW = 110, SLY[2] = { 85, 108 };
+    void sliders(const ViewIn& in) {
+        if (in.click) { vGrab = 0; for (int i = 0; i < 2; i++) if (in.mx >= SLX - 6 && in.mx <= SLX + SLW + 6 && in.my >= SLY[i] - 13 && in.my <= SLY[i] + 9) vGrab = i + 1; }
+        if (vGrab) { float t = clampf((in.mx - SLX) / SLW, 0, 1); int h = set.viewH, v = set.viewV; if (vGrab == 1) h = 1 + (int)(t * (SPR_AROUND - 1) + 0.5f); else v = 1 + (int)(t * (SPR_ROWS - 1) + 0.5f); if (h != set.viewH || v != set.viewV) thin(h, v); }
+        if (in.dh || in.dv) thin(set.viewH + in.dh, set.viewV + in.dv);
+    }
+    void openViewer() { viewOn = true; vGrab = 0; thin(set.viewH, set.viewV); vSpin = false; vMap = true; vGlide = false; vAz = 0.6f; vEl = 0.35f; vZoom = 1; vIdx = 0; A->play(S_UI2, 0.4f); }
+    void viewerTick(float dt, ViewIn in) {
+        now += dt; updatePuffs(dt); if (in.back) { viewOn = false; writeCfg(); A->play(S_UI, 0.3f); return; }
+        sliders(in); if (vGrab) in.dx = in.dy = 0; if (!in.held) vGrab = 0;
         bool moved = in.dx || in.dy || in.steer || in.pitch; if (moved) vGlide = false;
         vAz -= in.dx * 0.008f + in.steer * 1.8f * dt; vEl += in.dy * 0.008f + in.pitch * 1.4f * dt; if (vSpin && !moved && !vGlide) vAz += 0.7f * dt;
         if (in.spin) vSpin = !vSpin; if (in.map) vMap = !vMap; if (in.wheel) vZoom = clampf(vZoom * powf(1.25f, in.wheel), 0.2f, 3.0f); if (fabsf(vZoom - 1) < 0.06f) vZoom = 1;
         auto go = [&](float az, float el) { vAzT = az; vElT = el; vGlide = true; vSpin = false; };
         static const float PRE[6][2] = { { 0, 0 }, { 90, 0 }, { 180, 0 }, { 270, 0 }, { 180, 90 }, { 0, -90 } }; if (in.preset >= 1 && in.preset <= 6) go(PRE[in.preset - 1][0] * PI / 180, PRE[in.preset - 1][1] * PI / 180);
-        if (in.prev || in.next) { vIdx = (vIdx + (in.next ? 1 : SPR_N - 1)) % SPR_N; vAz = SPR_VIEW[vIdx][1] * PI / 180; vEl = SPR_VIEW[vIdx][0] * PI / 180; vGlide = vSpin = false; }
+        if (in.prev || in.next) { do vIdx = (vIdx + (in.next ? 1 : SPR_N - 1)) % SPR_N; while (!vUse[vIdx]); vAz = SPR_VIEW[vIdx][1] * PI / 180; vEl = SPR_VIEW[vIdx][0] * PI / 180; vGlide = vSpin = false; }
         if (in.reset) { vZoom = 1; go(0.6f, 0.35f); }
         if (vGlide) { float k = 1 - expf(-10 * dt), da = wrapAngle(vAzT - vAz); vAz += da * k; vEl += (vElT - vEl) * k; if (fabsf(da) < 0.002f && fabsf(vElT - vEl) < 0.002f) { vAz = vAzT; vEl = vElT; vGlide = false; } }
         vAz = wrapAngle(vAz); vEl = clampf(vEl, -PI / 2, PI / 2);
@@ -73,9 +82,14 @@ struct Game {
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), dim = C4(0.75f, 0.78f, 0.85f); auto deg = [](float a) { int d = (int)floorf(a * 180 / PI + 0.5f); return d < 0 ? d + 360 : d % 360; };
         vec3 d = -cF; float off = acosf(clampf(dot(d, sprDir(vIdx)), -1, 1)) * 180 / PI;
         ui.panel(6, 6, 122, 56); ui.text(12, 11, "SPRITE VIEWER", 1, orange); ui.textf(12, 23, 1, white, 0, "SPRITE %d/%d", vIdx + 1, SPR_N); ui.textf(12, 34, 1, dim, 0, "AROUND %d  UP %d", deg(vAz), (int)floorf(vEl * 180 / PI + 0.5f)); ui.textf(12, 45, 1, dim, 0, "OFF %.1f  ZOOM %.1f", off, vZoom);
-        if (vMap) {   // every view as a dot on a ball, seen from the camera; the one in use is lit
+        ui.panel(6, 66, 122, 76);
+        for (int i = 0; i < 2; i++) { int val = i ? set.viewV : set.viewH, top = i ? SPR_ROWS : SPR_AROUND; float y = SLY[i], kx = SLX + floorf(SLW * (val - 1) / (top - 1)); bool hot = vGrab == i + 1;
+            ui.textf(SLX, y - 12, 1, white, 0, "%s ANGLES %d", i ? "V" : "H", val); ui.text(SLX + SLW, y - 12, i ? "C/V" : "Z/X", 1, dim, 2);
+            ui.rect(SLX, y, SLW, 3, C4(0.02f, 0.03f, 0.07f, 0.9f)); ui.rect(SLX, y, kx - SLX, 3, orange); ui.rect(kx - 2, y - 2, 5, 7, hot ? C4(1, 0.95f, 0.6f) : white); }
+        ui.textf(SLX, 118, 1, orange, 0, "%d SPRITES", vCount); ui.textf(SLX, 129, 1, dim, 0, "WORST OFF %.1f", vWorst);
+        if (vMap) {   // every view in use as a dot on a ball, seen from the camera; the one in use is lit
             float R0 = 34, cx = W - R0 - 12, cy = R0 + 12; ui.disc(cx, cy, R0 + 4, C4(0.02f, 0.05f, 0.1f, 0.55f), 28); ui.ringO(cx, cy, R0 + 4, 1, C4(0.95f, 0.62f, 0.15f, 0.9f));
-            for (int i = 0; i < SPR_N; i++) { vec3 p = sprDir(i); if (dot(p, d) < 0 || i == vIdx) continue; ui.rect(floorf(cx + dot(p, cR) * R0), floorf(cy - dot(p, cU) * R0), 1, 1, C4(0.6f, 0.8f, 0.95f, 0.85f)); }
+            for (int i = 0; i < SPR_N; i++) { vec3 p = sprDir(i); if (!vUse[i] || dot(p, d) < 0 || i == vIdx) continue; ui.rect(floorf(cx + dot(p, cR) * R0), floorf(cy - dot(p, cU) * R0), 1, 1, C4(0.6f, 0.8f, 0.95f, 0.85f)); }
             vec3 p = sprDir(vIdx); ui.rect(floorf(cx + dot(p, cR) * R0) - 1, floorf(cy - dot(p, cU) * R0) - 1, 3, 3, C4(1, 0.8f, 0.2f)); ui.rect(floorf(cx), floorf(cy), 1, 1, C4(1, 1, 1));
         }
         ui.text(W * 0.5f, H - 25, "DRAG OR ARROWS TURN   WHEEL ZOOM   SPACE SPIN   1-6 SIDES", 1, dim, 1); ui.text(W * 0.5f, H - 14, "Q/E STEP SPRITES   M MAP   R RESET   ESC BACK", 1, dim, 1);
@@ -86,14 +100,14 @@ struct Game {
         for (int i = 0; i < NLEVELS; i++) { best[i] = 0; bestMedal[i] = 0; }
         char p[600]; snprintf(p, sizeof p, "%sdivers.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, b, m; while (fscanf(f, "%d %d %d", &i, &b, &m) == 3) if (i >= 0 && i < NLEVELS) { best[i] = b; bestMedal[i] = m; } fclose(f); }
         snprintf(p, sizeof p, "%sdivers.cfg", dataDir); f = fopen(p, "r"); if (f) { char k[32]; int v; while (fscanf(f, "%31s %d", k, &v) == 2) {
-            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "music")) set.music = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; } fclose(f); }
+            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "music")) set.music = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "view_h")) set.viewH = v; else if (!strcmp(k, "view_v")) set.viewV = v; } fclose(f); }
         set.volume = (int)clampf((float)set.volume, 0, 10); set.music = (int)clampf((float)set.music, 0, 10);
     }
     void writeSave() {
         if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int i = 0; i < NLEVELS; i++) fprintf(f, "%d %d %d\n", i, best[i], bestMedal[i]); fclose(f); }
     }
     void writeCfg() {
-        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nmusic %d\nwobble %d\ndither %d\nfullscreen %d\n", set.volume, set.music, set.wobble, set.dither, set.fullscreen); fclose(f); }
+        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nmusic %d\nwobble %d\ndither %d\nfullscreen %d\nview_h %d\nview_v %d\n", set.volume, set.music, set.wobble, set.dither, set.fullscreen, set.viewH, set.viewV); fclose(f); }
     }
     void applyAudio() { A->volume = set.volume / 10.0f; A->musicVol = set.music / 10.0f * 0.8f; }
 
@@ -512,7 +526,7 @@ struct Game {
         fd.cloudAlt = lvl.cloudAlt; fd.cloudCover = lvl.cloudCover; fd.snap = set.wobble; fd.dither = set.dither;
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
         fd.dyn.clear(); fd.spr.clear(); fd.ui.clear(); Mesh M = { &fd.dyn };
-        if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), camPos, cU, SPR_PX / SPR_SIZE * vZoom); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
+        if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
         drawRings(M); drawSmokeAndSock(M);
         if (ph != P_TITLE) {
             if (ph == P_PLANE || (ph == P_FREE && jumpT < 30)) { if (ph == P_FREE) planePos = planePos + dirFrom(planeYaw, 0) * (40 * dt) + V(0, 2 * dt, 0); drawPlane(M); }

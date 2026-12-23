@@ -25,11 +25,26 @@ static std::vector<u32> buildSpriteData() {
 // which way view i was rendered from, in the diver's own space: x his left, y up (his back), z where his head points
 static vec3 sprDir(int i) { float e = SPR_VIEW[i][0] * PI / 180, a = SPR_VIEW[i][1] * PI / 180; return V(cosf(e) * sinf(a), sinf(e), cosf(e) * cosf(a)); }
 static vec3 sprUp(int i) { float e = SPR_VIEW[i][0] * PI / 180, a = SPR_VIEW[i][1] * PI / 180; return V(-sinf(e) * sinf(a), cosf(e), -sinf(e) * cosf(a)); }
-static int sprPick(vec3 d) { int b = 0; float bd = -2; for (int i = 0; i < SPR_N; i++) { float k = dot(d, sprDir(i)); if (k > bd) { bd = k; b = i; } } return b; }
+static int sprPick(vec3 d, const bool* use = 0) { int b = 0; float bd = -2; for (int i = 0; i < SPR_N; i++) { if (use && !use[i]) continue; float k = dot(d, sprDir(i)); if (k > bd) { bd = k; b = i; } } return b; }
+
+// fewer angles from the views there are: v rows spread over the height, h views around the middle and as many fewer toward the
+// poles as the full set has. The first of a row, seen from the front, always stays. Returns how many are left.
+static const int SPR_ROWS = 16, SPR_AROUND = 25;
+static int sprThin(int h, int v, bool* use) {
+    int start[SPR_ROWS + 1], rows = 0, total = 0; for (int i = 0; i < SPR_N; i++) { use[i] = false; if ((i == 0 || SPR_VIEW[i][0] != SPR_VIEW[i - 1][0]) && rows < SPR_ROWS) start[rows++] = i; } start[rows] = SPR_N;
+    for (int i = 0; i < v; i++) { int r = (int)((i + 0.5f) * rows / v), c = start[r + 1] - start[r], k = tmin(c, tmax(1, (int)(h * c / (float)SPR_AROUND + 0.5f)));
+        for (int j = 0; j < k; j++) { use[start[r] + (int)(j * c / (float)k + 0.5f) % c] = true; total++; } }
+    return total;
+}
+// the farthest a camera can be from the nearest view in use, in degrees
+static float sprWorst(const bool* use) {
+    float w = 1; for (int i = 0; i < 4000; i++) { float y = 1 - 2 * (i + 0.5f) / 4000, a = i * 2.3999632f, r = sqrtf(1 - y * y); vec3 d = V(r * cosf(a), y, r * sinf(a)); w = tmin(w, dot(d, sprDir(sprPick(d, use)))); }
+    return acosf(clampf(w, -1, 1)) * 180 / PI;
+}
 
 // adds the diver's card to the frame. F: where his head points, Up: where his back faces. pxPerM: screen pixels a meter covers there.
-static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, vec3 cam, vec3 camU, float pxPerM) {
-    vec3 Lf = cross(Up, F), w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)));
+static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0) {
+    vec3 Lf = cross(Up, F), w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)), use);
     vec3 a = sprDir(i), b = sprUp(i); vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
     u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
     vec3 r = cross(u, w); float h = SPR_SIZE * 0.5f; float k = pxPerM * SPR_SIZE / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;

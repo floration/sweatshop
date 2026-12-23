@@ -58,7 +58,12 @@ zone and the camera swings around him; the game shows whichever of the 256 prere
   1 2 3 4 5 6               front, his left, back, his right, top, bottom
   Q / E                     previous / next sprite, looked at straight on
   M                         hide the ball of dots (every view, the lit one is in use)
-  R                         reset          Esc  back
+  R                         reset the camera     Esc  back
+  H ANGLES, V ANGLES        fewer angles, to see how few will do: drag the sliders, or Z / X and C / V. H is how many
+                            views go around the middle (rows nearer the poles get fewer), V how many rows there are.
+                            Nothing is rendered again: it leaves out some of the 256, so the gaps are not always
+                            perfectly equal. WORST OFF is the most the camera can be away from a view, in degrees.
+                            The setting is remembered in divers.cfg.
 
 The views sit in 16 rows from straight below to straight above, 11.25 degrees apart, each row with as many views as
 its circle has room for (3 near the poles, 25 at the middle, 16 on average), so they are spread evenly.
