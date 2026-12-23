@@ -78,6 +78,16 @@ ready.then(async ok => {
     devGo('chests'); toggleDev(true);
     if (scene === 'chests2') { rackPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1200px;max-height:none'; }
   }
+  if (scene === 'changes') {                            // before and after of everything that was drawn again. The old pictures are kept in obj/before by tools/render.py
+    const list = `helmet: executioner_hood iron_mask stag_antlers plague_doctor dragon; shoes: mossy_stone vampire_court; smallshield: winged_leather rawhide_drum; largeshield: stained_glass feathered_wing; robe: fire_mage storm_caller; sword: black_rune vampire; dagger: cult_ritual; cube: heart_casket;
+      ring: spider bat; amulet: rune_stone bat spider thunderbolt; mat: dragon_scales glass_shards spider_legs claws lead_plates steel_bars flint; ingot: iron_pyramid dark_metal_bars star_metal; craft: basalt_block black_wool window_glass blank_paper; scrap: ripped_rag broken_plate old_boot; body: beard guts_bucket handful_of_teeth; monster: giant_spider_fangs dragon_tongue gargoyle_chip;
+      mob: stag fly roach mosquito ladybug firefly antlion spider angler`;
+    const all = list.split(';').flatMap(l => { const [g, n] = l.split(':'); return n.trim().split(/\s+/).map(x => g.trim() === 'mob' ? 'mob_' + x : `l_${g.trim()}_${x}`); });
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start;letter-spacing:0;text-transform:none';
+    d.innerHTML = all.map(k => `<div style="background:#120f10;padding:6px 8px;text-align:center;font:13px system-ui;color:#d8c8b0"><div style="display:flex;gap:10px;align-items:center;justify-content:center"><img src="before/${k}.png"><span style="color:#e8b450">&rarr;</span><img src="../art/${k}.png"></div>${k.replace(/^l_[a-z]+_|^mob_/, '').replace(/_/g, ' ')}</div>`).join('');
+    document.body.append(d); const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+    await Promise.all([...d.querySelectorAll('img')].map(i => i.decode().then(() => { i.style.cssText = `image-rendering:pixelated;width:${i.naturalWidth * 2}px`; }, () => i.remove()))); clearInterval(wait);
+  }
   if (/^mobs/.test(scene)) {                            // the monster viewer, mobs2: all of them at triple size
     devGo('mobs'); toggleDev(true);
     if (scene !== 'mobs') denPage.querySelector(`[data-kind="${{ mobs2: 'Skeletons', mobs4: 'Insects', mobs5: 'Plants' }[scene] || ''}"]`).click();

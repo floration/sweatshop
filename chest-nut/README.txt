@@ -74,6 +74,9 @@ ART, FONT AND COLORS
   The column picks a category first and then a monster, so they mix evenly. The
   skeleton troop is in tools\skeletons.py ("-- skeletons" draws all 20 and needs
   a lot of memory, "-- mob_king mob_wizard" just those, five at a time is safe).
+  Items that were drawn a second time are in tools\redo.py, which wins over the
+  older files ("-- redo", or any item by its full name, like "-- l_helmet_dragon").
+  The build puts a before and after picture of them in obj\shots\changes.png.
   The 20 insects are in tools\insects.py ("-- insects", or a few by name) and the
   20 plants in tools\plants.py ("-- plants"). The self test prints a "mirror" line:
   how much of each monster equals its own mirror image. New ones shouldn't be near

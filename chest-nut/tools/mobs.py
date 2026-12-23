@@ -278,7 +278,11 @@ def _():
         [Zt([(math.sin(a) * .4, -.4, math.cos(a) * .32), (math.sin(a) * .47, -.56, math.cos(a) * .4)], .017, '#2a1a18', .01, skin=0) for a in np.linspace(-1.3, 1.3, 8)]; Zb((.12, .34, .3), (.05, .2, .1), Zblood, .08, op='paint', wet=.8)
     Zin((-.14, 2.12, .16), head, turn=8, nod=4, tilt=4, s=1.1)
 
+def Zpose(turn=0, tilt=0, y=1.0):      # goes under @Zmob: turns the whole sculpture on its slab and tips it around the height y, so it isn't its own mirror image. Never more than 8 degrees, it has to look at the player
+    def posed(f): return lambda: Zin((0, y, 0), lambda: Zin((0, -y, 0), f), turn, 0, tilt)
+    return posed
 @Zmob('spider', skin=Zfur, base='ash', brush=.9)
+@Zpose(6)
 def _():
     c0, c1, c2 = '#64524c', '#74382e', '#443632'
     Zb((0, 1.58, -.38), (.84, .84, .56), c0, .08)
@@ -287,9 +291,10 @@ def _():
     Zb((0, .82, .3), (.42, .36, .4), c2, .1)
     for s in (-1, 1):
         for kx, ky, kz, fx, fz in ((.68, 1.08, .74, .57, .95), (.93, 1.48, .5, .83, .75), (1.13, 1.88, .28, 1.08, .5), (1.27, 2.28, .06, 1.33, .2)):      # all eight are one roll of clay, equally thick from the body to the claw, with air between them
-            r = .088; ax, ay, az = kx + (fx - kx) * .5 + .05, ky * .5 + .03, (kz + fz) / 2; Zt([(s * .3, .85, .25), (s * kx * .66, ky * .8 + .16, kz + .03), (s * kx, ky, kz)], r, c0, .015, 5, skin=.15); Zt([(s * kx, ky, kz), (s * ax, ay, az), (s * fx, .17, fz)], r, c0, .015, 5, skin=.15)
+            if s < 0 and kx == .93: r = .088; Zt([(-.3, .85, .25), (-.62, 1.5, .5), (-.93, 1.72, .5)], r, c0, .015, 5, skin=.15); Zt([(-.93, 1.72, .5), (-.98, 1.26, .68), (-.92, .84, .8)], r, c0, .015, 5, skin=.15); [Zb(p, r * 1.22, c1, .015, skin=.1) for p in ((-.93, 1.72, .5), (-.98, 1.26, .68))]; Zt([(-.92, .87, .79), (-.9, .77, .82), (-.87, .64, .86)], [r * .95, r * .7, .012], '#2c2022', .01, 3, skin=0, wet=.5); continue      # one leg is up, feeling for you
+            r = .088; ax, ay, az =kx + (fx - kx) * .5 + .05, ky * .5 + .03, (kz + fz) / 2; Zt([(s * .3, .85, .25), (s * kx * .66, ky * .8 + .16, kz + .03), (s * kx, ky, kz)], r, c0, .015, 5, skin=.15); Zt([(s * kx, ky, kz), (s * ax, ay, az), (s * fx, .17, fz)], r, c0, .015, 5, skin=.15)
             [Zb((s * x, y, z), r * 1.22, c1, .015, skin=.1) for x, y, z in ((kx, ky, kz), (ax, ay, az))]; Zt([(s * fx, .2, fz), (s * fx, .1, fz + .02), (s * (fx - .02), -.01, fz + .05)], [r * .95, r * .7, .012], '#2c2022', .01, 3, skin=0, wet=.5)
-    for s in (-1, 1): Zt([(s * .14, .72, .62), (s * .22, .62, .82), (s * .15, .42, .86)], [.13, .12, .09], c1, .05); Zt([(s * .15, .46, .87), (s * .12, .28, .9), (s * .03, .16, .84)], [.07, .05, .008], '#e0cfa0', .015, skin=0, wet=.7); Zt([(s * .3, .66, .55), (s * .46, .5, .82), (s * .36, .2, .95)], [.07, .065, .04], c2, .02, skin=.1)      # little fur on anything thin: it adds up to .09
+    for s in (-1, 1): Zt([(s * .14, .72, .62), (s * .22, .62, .82), (s * .15, .42, .86)], [.15, .14, .1], c1, .05, skin=.15); Zt([(s * .15, .46, .87), (s * .12, .28, .9), (s * .03, .16, .84)], [.07, .05, .008], '#e0cfa0', .015, skin=0, wet=.7); Zt([(s * .3, .66, .55), (s * .46, .5, .82), (s * .36, .2, .95)], [.07, .065, .04], c2, .02, skin=.1)      # little fur on anything thin: it adds up to .09
     for x, y, r in ((.1, 1.0, .075), (.26, .98, .06), (.09, .86, .05), (.23, .84, .045), (.36, .9, .04)):
         for s in (-1, 1): z = .3 + .4 * math.sqrt(max(0, 1 - (x / .42) ** 2 - ((y - .82) / .36) ** 2)); Zb((s * x, y, z), r * 1.3, Zdark, .03, op='cut', skin=0); Zglow((s * x, y, z + .005), r * .95, 'eye')
 
