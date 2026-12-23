@@ -904,10 +904,11 @@ static const Kind KINDS[] = {
     { "factory", "manufacturing", "What stands in a factory: assembly lines, robots, presses, lathes, looms, racks and gears.", KNOBS(FACTORY), { "paint", "what is made, second color", "metal" }, factory },
     { "home", "home", "Houses and flats, what stands in the yard, and the rooms inside.", KNOBS(HOME), { "walls, cloth", "roof, second color", "doors, third color" }, home },
     { "solid", "geometry", "Solids, stars, knots, bands with one side, sponges, fractals and curves. Whole, open or as a frame, one inside the other.", KNOBS(SOLID), { "color", "second color", "third color, edges" }, solid },
+    { "cowtown", "Fort Worth", "The landmarks of Fort Worth at their true height, and the garages, storefronts, ranch houses and longhorns between them.", KNOBS(COWTOWN), { "walls", "roof, glass, second color", "trim, third color" }, cowtown },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_SOLID + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_COWTOWN + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1157,11 +1158,12 @@ static const Preset PRESETS[] = {
 #include "growdeeps.inc"
 #include "growspace.inc"
 #include "growworks.inc"
+#include "growcowtown.inc"
 };
-static const char* const WAVES[19][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+static const char* const WAVES[20][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
                                                   { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
                                                   { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" },
-                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" } }; // where each begins, its heading
+                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;

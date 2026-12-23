@@ -10,6 +10,7 @@ WHAT IS IN IT
                                 mountain roads with bridges, farmland full of power lines,
                                 a world where land, sky, roads and things all lead to each other,
                                 a building site with pits, cranes and trains, a balloon festival
+            Fort Worth, Texas   the city from its freeways to the Stockyards, five places to start (see below)
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
@@ -19,12 +20,12 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   709 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   748 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
             and under water, spaceships, moon bases, asteroids and alien life, industry, energy,
-            factories, homes and geometry), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            factories, homes, geometry and Fort Worth), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -177,6 +178,20 @@ INDUSTRY, ENERGY, FACTORIES, HOMES AND GEOMETRY
                  bottle, sponges, fractals, gyroids, a cube in four dimensions, rings, string surfaces, columns
   Worlds         "the refinery", "the power valley", "the factory floor", "the suburb", "the geometry garden"
 
+FORT WORTH, TEXAS (Lands, under "start here")
+  Five places to start: downtown, the Stockyards, the Cultural District, where the forks meet, TCU. All five are the same
+  map, so you can fly from one to the next. It opens as an endless land with fair weather; the other layouts work too.
+  Downtown      the courthouse on its bluff, Main Street, Sundance Square, Bass Hall, Burnett Plaza, 777 Main, the City
+                Center pair, The Tower, Frost Tower, the convention center, the Water Gardens, the T&P station
+  Further out   the Stock Yards sign over Exchange Avenue, the coliseum, cattle pens and longhorns; the Kimbell, the Modern,
+                Will Rogers, Dickies Arena, Montgomery Plaza and the West 7th arches; the stadium at TCU
+  In between    both forks of the Trinity with trails and bridges, I-30 and I-35W with ramps, freight trains, homes
+  Knobs         traffic, parked cars, trees, lamps and signals, trains, how high it is built
+  It is a rendition, not a survey. The districts are closer together than they really are, some buildings are narrower, and
+  everything between the landmarks is made up. Another seed changes only that part.
+  39 objects under "Fort Worth" in Objects are its landmarks, houses and storefronts, to place anywhere.
+  Vehicles and trains stand still. It is a lot to draw: on a slow graphics card take a set piece or less traffic.
+
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
   the panel on the right, below the knobs of the sky; "Surprise me with a sky full" puts up a handful.
@@ -314,7 +329,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -347,6 +362,7 @@ SOURCE
                        the six worlds; shaders\space.glsl nebula, galaxy and shooting stars
   src\growworks.h      industry and energy; src\growmake.h factories and homes; src\growsolid.h geometry; src\growworks.inc
                        the ready-made ones; src\worldworks.h their five worlds
+  src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

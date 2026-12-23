@@ -6,6 +6,7 @@
 #include "edits.h"
 #include "voxel.h"
 #include "weather.h"
+#include "gen_fortworth.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -21,7 +22,7 @@ static float skyLo(int i) {
     return A[i];
 }
 static float skyHi(int i) {
-    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250, 1, 1, 1, 1 };
+    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 1400, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250, 1, 1, 1, 1 };
     return A[i];
 }
 struct Picture { // a set sky: an .hdr file in hdri\.
@@ -113,6 +114,15 @@ static SkyR skyDefault(int id) {
     return s;
 }
 
+static SkyR citySky() { // a clear Texas afternoon, and far to see
+    SkyR s = skyDefault(SKY_FIRST_WEATHER);
+    s.v[SK_AZ] = 235;
+    if (s.v[SK_AZ] > 180) s.v[SK_AZ] -= 360;
+    s.v[SK_EL] = 38;
+    s.v[SK_HAZE] = 1250;
+    s.v[SK_LEVEL] = 480; // the towers stay well below them
+    return s;
+}
 static void setWeather(SkyR& s, int i) { // one of the buttons. The sun, the colors and who flies about stay
     SkyR d = skyDefault(s.id < SKY_PIC ? 0 : s.id);
     for (int k = SK_KIND; k <= SK_AURORA; k++) s.v[k] = d.v[k]; // the stars and what is behind them stay too
@@ -654,6 +664,18 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             }
     }
     std::vector<int> now(meshes.size(), -2);
+    if (isCity(s.land.gen) && !s.kind) { // its streets and freeways were made for the spot: build them once more, and keep them by their names
+        TileData t;
+        growScene(s, 0, 0, t);
+        std::map<std::string, int> laid;
+        for (const Part& p : t.parts)
+            if (!lib().m[p.mesh].name.compare(0, 5, "laid:")) laid[lib().m[p.mesh].name] = p.mesh;
+        for (size_t i = 0; i < meshes.size(); i++) {
+            auto it = laid.find(meshes[i]);
+            if (it != laid.end()) now[i] = it->second;
+        }
+        bake.hold = t.hold;
+    }
     for (Part& p : ps) { // meshes are remembered by name: their numbers move when a new project is imported
         if (p.mesh >= meshes.size()) return false;
         int& to = now[p.mesh];
@@ -1173,12 +1195,18 @@ static Cam camFor(const Scene& s, const TileData* d) {
         }
         return c;
     }
+    if (isCity(s.land.gen)) {
+        const fw::Look& q = fw::LOOKS[tmax(0, tmin(4, s.land.preset))];
+        if (l.mode == LAY_PIECE) return camAt(V(l.cx, (d && !d->h.empty() ? d->ground(l.cx, l.cz) : 20) + 8, l.cz), .62f, -.46f, l.size * 1.35f + 50);
+        return camAt(V(q.x, q.y, q.z), q.yaw, q.pitch, q.dist);
+    }
     if (l.mode == LAY_PIECE) return camAt(V(l.cx, base + (hang ? -12 : 8), l.cz), .62f, hang ? .42f : -.46f, l.size * 1.35f + 50);
     return hang ? camAt(V(256, base - 26, 256), .55f, .20f, 175) : camAt(V(256, 14, 256), .55f, -.30f, 230);
 }
 // Everything that is the same for the window, a thumbnail and a test picture.
 static float groundLevel(const Scene& s, const TileData* d) { // the height that lies right on a surface when a land is wrapped around it
     if (s.hang()) return hangtown::CEIL;
+    if (!s.kind && isCity(s.land.gen)) return d ? d->base : 15;
     return !s.kind && GENS[s.land.gen].graph && d && !d->h.empty() ? tmax(d->water, d->lo + (d->hi - d->lo) * .35f) : 0;
 }
 static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, float fov, float time, const TileData* d = 0) {

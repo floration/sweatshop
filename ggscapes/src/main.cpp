@@ -582,7 +582,7 @@ struct App {
                 if (live[i]->tx == q.tx && live[i]->tz == q.tz) drop(i);
             live.push_back(std::move(l));
             if (reframe && q.version == version && q.tx == cam.tx && q.tz == cam.tz) {
-                if (s.kind || GENS[s.land.gen].graph) frameOn(d.get());
+                if (s.kind || GENS[s.land.gen].graph || isCity(s.land.gen)) frameOn(d.get());
                 reframe = false;
             }
             late.pop_front();
@@ -692,6 +692,7 @@ struct App {
         int tx = cam.tx, tz = cam.tz;
         airy = false;
         cam = camFor(s, d);
+        if (!s.kind && isCity(s.land.gen)) return; // each part of it is where it is
         cam.tx = tx;
         cam.tz = tz;
     }
@@ -753,9 +754,13 @@ struct App {
         }
         showPic(of.sky.id);
         Cam c = camFor(of, d);
+        if (!of.kind && isCity(of.land.gen) && of.lay.mode != LAY_PIECE && of.lay.mode != LAY_SURFACE) { // there is only the one tile here
+            const fw::Look& l = fw::LOOKS[tmax(0, tmin(4, of.land.preset))];
+            c = camAt(V(l.x, l.y, l.z), l.yaw, l.pitch, l.dist * .7f);
+        }
         Scene q = of;
         q.sky = skyAt(of, c.p, [&](int, int) { return d; });
-        if (d && !q.kind && !GENS[q.land.gen].graph && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
+        if (d && !q.kind && !GENS[q.land.gen].graph && !isCity(q.land.gen) && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
         if (!d) c = camAt(V(0, 40, 0), q.sky.n ? .26f : q.sky.v[SK_AZ] * PI / 180 - .28f, q.sky.n ? .2f : .10f, 1);
         setFrame(t, q, c, 288 / 166.0f, 55, 20, d);
         if (!d) {
@@ -837,6 +842,7 @@ struct App {
                     setLand(q, g, p, 4242);
                     q.sky = skyDefault(GENS[g].graph ? worlds::skyOf(g, p) : p < 9 ? (p == 8 ? 6 : p) : 8);
                     if (!GENS[g].graph) q.sky.v[SK_HAZE] = 460;
+                    if (isCity(g)) q.sky = citySky();
                     needThumb(landKey(g, p), q);
                 }
         if (tab == TAB_OBJECTS) {
@@ -1032,6 +1038,7 @@ struct App {
             if (!worlds::isStart(s.land.gen)) n = std::string(GENS[s.land.gen].name) + " " + n;
             return s.land.seed ? n + " " + std::to_string(s.land.seed) : n;
         }
+        if (isCity(s.land.gen)) return std::string("Fort Worth, ") + GENS[s.land.gen].presets[s.land.preset];
         return std::string(GENS[s.land.gen].presets[s.land.preset]) + (GENS[s.land.gen].hang ? " hanging " : " standing ") + std::to_string(s.land.seed);
     }
     void save() {
@@ -1398,7 +1405,7 @@ struct App {
         float x;
         if (tab == TAB_LANDS) {
             for (int i = 0; i < NGEN; i++) {
-                int g = i == 0 ? 2 : i < 3 ? i - 1 : i; // what to start from comes first
+                int g = i == 0 ? 2 : i == 1 ? cityGen() : i < 4 ? i - 2 : i - 1; // what to start from comes first, then the city
                 ui.heading(M, y, LW - 2 * M - 8 * K, GENS[g].name);
                 y += 13 * K;
                 if (GENS[g].about[0]) ui.wrap(M, y, LW - 2 * M - 10 * K, GENS[g].about, SMALL, SOFT, 14 * K);
@@ -1410,8 +1417,10 @@ struct App {
                         Scene q = s;
                         q.kind = 0;
                         setLand(q, g, p, s.land.seed ? s.land.seed : 4242);
-                        bool same = !s.kind && !s.baked && GENS[s.land.gen].hang == GENS[g].hang && !GENS[g].graph && !GENS[s.land.gen].graph;
-                        if (autoSky && GENS[g].graph) q.sky = keepSky(worlds::skyOf(g, p));
+                        bool same = !s.kind && !s.baked && GENS[s.land.gen].hang == GENS[g].hang && !GENS[g].graph && !GENS[s.land.gen].graph && !isCity(g) && !isCity(s.land.gen);
+                        if (isCity(g)) q.lay.mode = LAY_ENDLESS; // there is more of it than one tile
+                        if (autoSky && isCity(g)) q.sky = citySky();
+                        else if (autoSky && GENS[g].graph) q.sky = keepSky(worlds::skyOf(g, p));
                         else if (autoSky && s.sky.id >= SKY_FIRST_OWN) q.sky = skyDefault(0);
                         Cam c = cam;
                         show(q);
@@ -2299,6 +2308,7 @@ static void checks() {
 #include "floratest.h"
 #include "spacetest.h"
 #include "workstest.h"
+#include "cowtowntest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2523,6 +2533,9 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         for (int t = 0; t < 4; t++) allThumbs(t);
         A.tab = TAB_LANDS;
         shot("ui_lands", true);
+        A.scroll[TAB_LANDS] = 2200;
+        shot("ui_city", true);
+        A.scroll[TAB_LANDS] = 0;
         A.scrollR = 1e6f;
         shot("ui_cubemap", true);
         A.scrollR = 0;
@@ -2601,6 +2614,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
     if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
+    if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);
@@ -2705,6 +2719,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     plants::addMeshes();
     grow::open();
     worlds::addAll();
+    fw::add();
     size_t ta = args.find("--test");
     if (ta != std::string::npos) {
         g_test = true;

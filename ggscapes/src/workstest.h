@@ -7,7 +7,7 @@ static void worksRules() {
     int kinds[5] = {};
     for (const grow::Preset& p : grow::PRESETS) {
         names[p.name]++;
-        if (p.kind < grow::K_INDUSTRY) continue;
+        if (p.kind < grow::K_INDUSTRY || p.kind > grow::K_SOLID) continue; // cowtowntest.h looks after the next one
         kinds[p.kind - grow::K_INDUSTRY]++;
         const grow::Made q = grow::madeOf(p);
         const grow::VtxP a = grow::growNow(q, true), b = grow::growNow(q, false);

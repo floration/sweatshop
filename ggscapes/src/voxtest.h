@@ -40,7 +40,7 @@ static void voxTest() {
         int gen, preset;
     };
     std::vector<Land> lands = { { "hanging city", 0, 4 }, { "standing city", 1, 1 }, { "village", 2, startNamed("a village") } };
-    for (int g = 3; g < NGEN; g += 9) lands.push_back({ GENS[g].name, g, 0 });
+    for (int g = 3; g < NGEN; g += 9) if (GENS[g].graph) lands.push_back({ GENS[g].name, g, 0 });
     for (const Land& l : lands) {
         Scene s = firstScene();
         setLand(s, l.gen, l.preset, 4242);

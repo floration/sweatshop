@@ -76,7 +76,7 @@ static void worldChecks() {
     };
     std::vector<One> all;
     for (int g = 2; g < NGEN; g++)
-        for (int p = 0; p < GENS[g].nPresets; p++) {
+        for (int p = 0; p < GENS[g].nPresets && GENS[g].graph; p++) {
             One o = { g, p, Fit() };
             worlds::graphOf(g, p);
             all.push_back(o);
@@ -859,7 +859,7 @@ static void worldSheets() {
     A.size(w, h, 1);
     A.r.sizeWindow(w, h);
     for (int g = 2; g < NGEN; g++)
-        for (int p = 0; p < GENS[g].nPresets; p++) {
+        for (int p = 0; p < GENS[g].nPresets && GENS[g].graph; p++) {
             if (!n) sheet.assign((size_t)w * h * 16 * 3, 0);
             Scene s = firstScene();
             setLand(s, g, p, 0);
