@@ -1,0 +1,16 @@
+#version 460
+// Puts the worked cells back, and takes the memory of bricks that no longer have any surface in them.
+#include "common.glsl"
+#include "tool.glsl"
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+layout(std430, binding = 9) readonly buffer B9 { uint scratch[]; };
+shared int lo, hi; shared uint mats, first, wets, heats;
+void main() {
+    uint n = gl_WorkGroupID.x, pi = list[n], slot = page[pi] & SMASK, k = cellIdx(ivec3(gl_LocalInvocationID)), w = (n * 512u + k) * 4u, at = slot * 512u + k;
+    if (k == 0u) { lo = 32767; hi = -32767; mats = 0u; wets = 0u; heats = 0u; } barrier(); memoryBarrierShared();
+    int f = int(scratch[w]); uint b = scratch[w + 2u]; phi[at] = int16_t(f); attA[at] = scratch[w + 1u]; attB[at] = b; attC[at] = scratch[w + 3u];
+    atomicMin(lo, f); atomicMax(hi, f); atomicOr(mats, 1u << (b & 31u)); atomicAdd(wets, b >> 8 & 255u); atomicMax(heats, b >> 16 & 255u); barrier(); memoryBarrierShared();
+    if (k != 0u) return; const int far_ = 32600; uint e;
+    if (lo > far_) e = 0u; else if (hi < -far_ && bitCount(mats) == 1) e = SOLID | uint(findLSB(mats)) | (wets / 512u) << 8 | heats << 16; else return;
+    page[pi] = e; int i = atomicAdd(freeN, 1); freeL[i] = slot;
+}

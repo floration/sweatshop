@@ -1,0 +1,152 @@
+#version 460
+// Works the material. One group for each brick on the list; results go to a scratch copy, so every cell sees its neighbours as
+// they were before. Mode 0 works, mode 1 only measures how much is pushed away and how much surface there is to take it,
+// mode 3 weighs.
+#include "common.glsl"
+#include "tool.glsl"
+#include "coats.glsl"
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+layout(std430, binding = 9) writeonly buffer B9 { uint scratch[]; };
+shared uint sVol, sArea, sWet;
+
+float occu(float f) { return clamp(.5 - f, 0.0, 1.0); }
+float cr(float a, float b, float c, float d, float t) { return b + .5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))); }
+float sdfSharp(vec3 g) { // keeps fine detail where moving clay would blur it
+    vec3 q = g - .5; ivec3 i = ivec3(floor(q)); vec3 f = q - vec3(i); float z[4]; for (int c = 0; c < 4; c++) { float y[4]; for (int b = 0; b < 4; b++) { ivec3 k = i + ivec3(0, b - 1, c - 1); y[b] = cr(phiV(k - ivec3(1, 0, 0)), phiV(k), phiV(k + ivec3(1, 0, 0)), phiV(k + ivec3(2, 0, 0)), f.x); } z[c] = cr(y[0], y[1], y[2], y[3], f.y); } return cr(z[0], z[1], z[2], z[3], f.z);
+}
+float around(vec3 g, float s) { float a = 0.0, d = s * .577; for (int k = 0; k < 3; k++) { vec3 e = vec3(0); e[k] = s; a += sdf(g + e) + sdf(g - e); } for (int k = 0; k < 4; k++) { vec3 e = vec3((k & 1) * 2 - 1, (k & 2) - 1, 1) * d; a += sdf(g + e) + sdf(g - e); } return a / 14.0; }
+// How hollow the surface is next to this cell: more than 0 in a dent, less on a ridge. n: which way is out; it is made better too
+float dent(vec3 g, inout vec3 n, float f, float s) { vec3 q = g - n * f; n = safeN(gradAt(q, 1.6), n); q -= n * sdf(q); return sdf(q) - around(q, s); }
+// How deep a place lies between its surroundings, or how far it sticks out (away = -1), judged at up to R cells
+float hollow(vec3 g, vec3 n, float R, float away) {
+    vec3 t = normalize(abs(n.y) < .9 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0))), b = cross(n, t); float h = 0.0;
+    for (int k = 0; k < 6; k++) { float a = float(k) * 1.0472 + .3; vec3 d = normalize(n * away * .8 + t * cos(a) + b * sin(a)); float s = max(2.0, R * .12); for (int j = 0; j < 5; j++) { float v = sdf(g + n * away * .8 + d * s) * away; if (v < 0.0) { h += 1.0 - float(j) * .13; break; } s *= 1.55; } } return h / 6.0;
+}
+vec3 foldN(Op o, vec3 p, vec3 n) { if ((o.fl.x & F_SPIN) == 0) return n; vec2 t = safeN(vec3(o.pos.x, 0, o.pos.z), vec3(0, 0, 1)).xz, w = safeN(vec3(p.x, 0, p.z), vec3(0, 0, 1)).xz; vec2 q = t * dot(n.xz, w) + vec2(-t.y, t.x) * dot(n.xz, vec2(-w.y, w.x)); return vec3(q.x, n.y, q.y); }
+float byteUp(float v, float r) { return floor(v + r); }
+vec3 ks(vec3 r) { r = clamp(r, .004, .996); return (1.0 - r) * (1.0 - r) / (2.0 * r); }
+vec3 unks(vec3 k) { return 1.0 + k - sqrt(k * k + 2.0 * k); }
+
+void main() {
+    if (gl_LocalInvocationIndex == 0u) { sVol = 0u; sArea = 0u; sWet = 0u; } barrier(); memoryBarrierShared();
+    uint n_ = gl_WorkGroupID.x, pi = list[n_], slot = page[pi] & SMASK; ivec3 L = ivec3(gl_LocalInvocationID), D = U.dim.xyz, b = ivec3(int(pi) % D.x, int(pi) / D.x % D.y, int(pi) / (D.x * D.y)), v = b * 8 + L; uint at = slot * 512u + cellIdx(L);
+    float f0 = float(int(phi[at])) * (BAND / 32767.0), fn = f0; Att a0 = Att(attA[at], attB[at], attC[at]), a = a0; const float vs = U.org.w; vec3 g = vec3(v) + .5, p = toMM(g);
+    if (pc.mode == 3) { float w = occu(f0); atomicAdd(sVol, uint(w * 256.0)); atomicAdd(sWet, uint(w * moistOf(a0.b) * 255.0)); barrier(); if (gl_LocalInvocationIndex == 0u) { atomicAdd(stVol, sVol >> 8); atomicAdd(stCount, sWet >> 8); } return; }
+    Op o = ops[pc.op]; const int K = o.id.x; const float still = float(int(stVol)) / 256.0 + (K == K_SLUMP ? o.p1.y : 0.0), room = max(1.0, float(stArea) / 256.0);
+    uint m = matOf(a0.b), kd = kindOf(a0.b); float wet = moistOf(a0.b), heat = heatOf(a0.b), fin = finishOf(a0.b); const float H = hardness(realMat(m, p), wet, heat); const vec3 rnd = hash3(v * 3 + ivec3(o.id.w * 131, int(U.img.z), 7));
+    vec3 pf = fold(o, p), q = pf - o.pos.xyz; q -= o.dir.xyz * clamp(dot(q, o.dir.xyz), -o.pos.w, 0.0);
+    float vol = 0.0, area = 0.0, soft = 1.0; bool wetSet = false; const float skin = max(0.0, 1.0 - abs(f0)); const bool nearS = abs(f0) < 2.6;
+    // how much of the tool bears on this place, for tools that work on an area
+    float ls = dot(q, o.side.xyz) / max(o.dim.x, vs), lf = dot(q, cross(o.axis.xyz, o.side.xyz)) / max(o.dim.y, vs), up = dot(q, o.nrm.xyz); float rr = o.id.y == 1 ? pow(pow(abs(ls), 6.0) + pow(abs(lf), 6.0), 1.0 / 6.0) : length(vec2(ls, lf)); float bear = (1.0 - smoothstep(1.0 - clamp(o.p1.w, .02, 1.0), 1.0, rr)) * (1.0 - smoothstep(.75, 1.0, abs(up) / max(o.axis.w, vs)));
+
+    if (K == K_ADD) {
+        // distances are only known to 4 cells, so the fillet has to fade out before that
+        float d = toolSD(o, p) / vs, k = min(o.p1.w / vs, 10.0); float h = k > 0.0 ? max(k - abs(f0 - d), 0.0) / k : 0.0; fn = min(f0, d) - h * h * k * .25 * clamp((3.8 - max(f0, d)) / 1.2, 0.0, 1.0);
+        if ((d < f0 && d < 3.9) || (a0.b == 0u && f0 > 0.0 && fn < 3.0)) { a.a = 0u; a.c = 0u; a.b = packB(uint(o.id.z), 0u, o.col.w, o.col.x, o.p1.z); }
+    } else if (K == K_CUT) {
+        float d = toolSD(o, p), r = smoothstep(o.p0.y - .02, o.p0.y + .1, H); if (f0 > 2.6) r = 0.0; d += r > .97 ? 1e3 : r * max(o.nrm.w, vs); fn = max(f0, -d / vs); float pl = o.p0.x * (1.0 - smoothstep(.2, .4, H)); vol = (occu(f0) - occu(fn)) * pl;
+        if (o.p0.x > 0.0 && d > 0.0) {
+            float lam = max(o.dim.x * .8, 2.0 * vs), w = exp(-d * d / (lam * lam)); vec3 dq = safeN(q, vec3(0)); w *= 1.0 + .7 * dot(dq, o.dir.xyz) * step(.01, o.pos.w); if (p.y < vs) w = 0.0; w *= smoothstep(-.7, -.1, dot(q, o.nrm.xyz) / max(o.nrm.w, 2.0 * vs)); area = skin * w; // it rises at the rim, not in the groove
+            if (pc.mode == 0 && abs(f0) < 3.9) fn -= min(still / room, min(3.0, o.dim.x / vs * .4)) * w; }
+        if (fn > f0 + .02 && fn < 2.6) fin = mix(o.p1.z, fin, r);
+    } else if (K == K_WARP) {
+        float eps = o.dim.x; vec3 r = pf - o.pos.xyz, u; float re = sqrt(dot(r, r) + eps * eps), win = 1.0 - smoothstep(.55, 1.0, length(r) / o.axis.w);
+        if (o.fl.y == 0) u = eps * (.5 / re * o.drag.xyz + .5 / (re * re * re) * dot(r, o.drag.xyz) * r + .5 * eps * eps / (re * re * re) * o.drag.xyz);
+        else if (o.fl.y == 1) { float s = o.drag.w * exp(-dot(r, r) / (eps * eps)); vec3 n = o.nrm.xyz; float rn = dot(r, n), rs = dot(r, o.side.xyz); u = -o.side.xyz * rs * s + n * (rn + eps * .5) * s * .9; } // squeezed from two sides, it rises between the fingers
+        else { float s = o.drag.w * (1.0 + 1.5 * eps * eps / (re * re)) * eps * eps * eps / (re * re * re) * .4; u = cross(o.axis.xyz, r) * s; }
+        u *= win * smoothstep(0.0, .5 * eps, p.y + vs); // the foot sticks to the table
+        if ((o.fl.x & F_SPIN) != 0) { vec2 t = safeN(vec3(o.pos.x, 0, o.pos.z), vec3(0, 0, 1)).xz, w = safeN(vec3(p.x, 0, p.z), vec3(0, 0, 1)).xz; float rad = dot(u.xz, t), tan_ = dot(u.xz, vec2(-t.y, t.x)); u.xz = w * rad + vec2(-w.y, w.x) * tan_; }
+        vec3 s = g - u / vs; if (dot(u, u) > 1e-10) { fn = clamp(sdfSharp(s), -BAND, BAND); if (fn > .2) s -= safeN(gradAt(s, 1.0), vec3(0)) * (fn + .7); ivec3 sv = ivec3(floor(s)); if (!airAt(sv)) { Att as = attAt(sv); if (as.b != 0u) a = as; } }
+        fin = finishOf(a.b); wet = moistOf(a.b); m = matOf(a.b); kd = kindOf(a.b); heat = heatOf(a.b);
+    } else if (K == K_SMOOTH) {
+        float w = bear * o.p1.x * (1.0 - smoothstep(o.p0.y - .05, o.p0.y + .1, f0 > 2.6 ? 0.0 : H)); if (w > 0.0) { fn = f0 + w * (around(g, 2.2) - f0); } vol = (occu(f0) - occu(fn)) * o.p0.x; area = skin * bear;
+        if (pc.mode == 0) { if (o.p0.x > 0.0) fn -= clamp(still / room, -.6, .6) * bear; if (nearS && w > 0.0) { fin = mix(fin, o.p1.z, w * .5); if (o.col.w > 0.0) wet = min(1.0, wet + o.col.w * w * .1); } }
+    } else if (K == K_FLAT) {
+        float pl = up + o.nrm.w, r = smoothstep(o.p0.y - .02, o.p0.y + .1, f0 > 2.6 ? 0.0 : H); pl -= (1.0 - bear) * max(o.nrm.w * 3.0, 6.0 * vs) + r * o.nrm.w * 1.2; if (o.dim.w > 0.0) pl -= abs(fract(ls * o.dim.x / o.dir.w) - .5) * 2.0 * o.dim.w; if (rr < 1.0 && r < .97) fn = max(f0, pl / vs); vol = (occu(f0) - occu(fn)) * o.p0.x;
+        float w = bear * smoothstep(-o.dim.x * .35 - 3.0 * vs, 0.0, pl) * step(pl, 0.0); area = skin * w; if (pc.mode == 0) { if (o.p0.x > 0.0 && abs(f0) < 3.9) fn = max(fn - min(still / room, 2.0) * w, min(fn, pl / vs)); if (abs(fn - f0) > .03 && abs(fn) < 2.6) fin = mix(fin, o.p1.z, bear); }
+    } else if (K == K_ABRADE) {
+        float e = up + o.nrm.w, c = max(o.p0.x, vs * .5), w = bear * smoothstep(-c, c, e); float along = dot(pf, o.dir.xyz), across = dot(pf, o.side.xyz); float scr = vnoise(vec3(across / max(o.p1.y, vs * .7), along / max(o.p1.y * 14.0, vs * 6.0), float(o.id.w % 251))) - .5;
+        float bite = o.p1.x * (1.0 - .88 * H) * step(H, o.p0.y + .1); float rem = w * bite + scr * min(o.p1.y, 1.6) * w * min(1.0, bite * 6.0) * .5; if (f0 < 3.9) fn = f0 + rem / vs;
+        if (nearS && w > 0.0) { // skipping a grit leaves the scratches of the one before
+            float t = o.p1.z, gap = t - fin; fin += gap * w * clamp(o.p1.x / max(o.p1.y, .001) * .9, .04, .8) * (gap < 0.0 ? .8 : gap < .32 ? .55 : .1);
+            float wear = w * o.p1.x * (kd == C_GLAZE && heat > 900.0 ? 1.0 : 8.0) * (1.0 + scr); if (wear > 0.0) { a.a = packTop(a.a, max(0.0, topThick(a.a) - byteUp(wear * 40.0, rnd.x))); if (a.a >> 24 == 0u) kd = C_NONE; float op = pigOp(a.c); a.c = setOp(a.c, max(0.0, op - wear * .25 - rnd.y / 127.0 * step(.01, wear))); } }
+    } else if (K == K_COAT) {
+        const int pat = o.fl.y; if (pat == 7) bear = smoothstep(o.drag.x, o.drag.x + .8, p.y + (vnoise(p * vec3(.12, .0, .12)) - .5) * 1.5) * (.88 + .24 * fbm(p / 25.0, 3)); // dipped
+        if (nearS && bear > 0.0) {
+            vec3 n = safeN(gradAt(g, 1.0), o.nrm.xyz); float w = bear; if (pat == 7) w = bear; else if (pat == 5 || pat == 6) { vec3 to = safeN(o.pos.xyz + o.axis.xyz * o.axis.w * 1.6 - p, o.axis.xyz); w *= smoothstep(-.05, .45, dot(n, to)); vec3 s = g + n * 2.5; if ((o.fl.x & F_SPIN) != 0) w = bear * smoothstep(-.1, .35, dot(foldN(o, p, n), o.axis.xyz)); else for (int i = 0; i < 26 && w > 0.0; i++) { s += to * (2.0 + float(i) * .6); if (sdf(s) < -.4) w = 0.0; } } else w *= smoothstep(-.1, .35, dot(foldN(o, p, n), o.axis.xyz));
+            float along = dot(pf, o.dir.xyz), across = dot(pf, o.side.xyz), R = max(3.0, o.dim.w / vs);
+            if (pat == 1) w *= .55 + .9 * vnoise(vec3(across / max(.18, vs), along / 18.0, 1.0 + float(o.id.w % 7)));
+            if (pat == 2) w *= smoothstep(.42, .62, fbm(p / max(o.dim.x * .13, vs * 2.0) + float(o.id.w) * 3.1, 3));
+            if (pat == 3) w *= smoothstep(.12, .55, hollow(g, n, R, 1.0)) * 1.2 + .06;                          // a thin wash settles in the hollows
+            if (pat == 4) w *= smoothstep(.25, .8, hollow(g, n, R * .7, -1.0)) * (.4 + 1.0 * vnoise(vec3(across / max(.25, vs), along / 9.0, 5.0)));  // a dry brush only finds the edges
+            if (pat == 6) { vec3 id; vec3 c = cells(p / max(o.p1.y, vs * 2.5) + float(o.id.w) * 1.7, id); w *= step(id.x, .3) * smoothstep(.12 + .3 * id.y, .06 + .2 * id.y, c.x) * 3.0; }
+            w = clamp(w * o.p1.x, 0.0, 1.0); const int ck = o.fl.z;
+            if (w > .001) {
+                if (ck == 0) { float op = pigOp(a.c), k = w, on = 1.0 - (1.0 - op) * (1.0 - k); vec3 old = pigCol(a.c); vec3 col = op < .01 ? o.col.rgb : unks(mix(ks(old), ks(o.col.rgb), clamp(k / max(on, .001), 0.0, 1.0))); if (k > rnd.z * .02) a.c = packPig(col, min(1.0, on + (rnd.x - .5) / 127.0), o.fl.w != 0); if (kd == C_LEAF && w > .3) { kd = C_NONE; a.a = 0u; } }
+                else if (ck == 1) { float t = kd == C_GLAZE ? topThick(a.a) : 0.0; uint i1 = uint(o.fl.w), i2 = kd == C_GLAZE ? ((a.a & 255u) == i1 ? (a.a >> 16 & 255u) : (a.a & 255u)) : i1; t = min(255.0, byteUp(t + w * o.col.w * 255.0, rnd.x)); if (kd == C_GLAZE && rnd.z > smoothstep(0.0, .28, w * o.col.w)) { i1 = a.a & 255u; i2 = a.a >> 16 & 255u; } /* a thin second glaze only shows in places */ if (t > 0.0) { kd = C_GLAZE; a.a = i1 | i2 << 16 | uint(t) << 24; } }
+                else if (ck == 2) { float t = min(255.0, byteUp((kd == C_VARNISH ? topThick(a.a) : 0.0) + w * 255.0, rnd.x)); if (kd != C_GLAZE && kd != C_LEAF) { kd = C_VARNISH; a.a = uint(o.col.w * 255.0) | uint(t) << 24; } }
+                else if (ck == 3) { if (w * (.6 + .8 * fbm(p * .35 + float(o.id.w), 4)) > .42) { kd = C_LEAF; a.a = uint(o.fl.w) | 255u << 24; } }
+                else if (ck == 5) { if (m == M_ICE || m == M_SNOW) { fn -= w * .35 * (.6 + .8 * vnoise(p / 3.0)); fin = mix(fin, .96, w * .6); wet = max(wet, w); } else if (heat < 500.0) wet = min(1.0, wet + w * .5 + rnd.x / 255.0); }
+            } }
+    } else if (K == K_MELT) {
+        float w = bear * smoothstep(-.2, .5, dot(foldN(o, p, safeN(gradAt(g, 1.0), o.nrm.xyz)), o.axis.xyz)); if (w > 0.0) { bool melts = m == M_ICE || m == M_SNOW || m == M_WAX; if (melts || f0 > .5) { if (f0 < 3.9) fn = f0 + w * o.p1.x / vs * (.75 + .5 * vnoise(p / 5.0)); if (nearS) { fin = mix(fin, .97, w * .5); if (m != M_WAX) wet = mix(wet, 1.0, w * .5); } } if (!melts) wet = max(0.0, wet - w * o.p1.x * .6 * (.5 + rnd.x)); }
+    } else if (K == K_REINIT) {
+        {
+            float xm = phiV(v - ivec3(1, 0, 0)), xp = phiV(v + ivec3(1, 0, 0)), ym = phiV(v - ivec3(0, 1, 0)), yp = phiV(v + ivec3(0, 1, 0)), zm = phiV(v - ivec3(0, 0, 1)), zp = phiV(v + ivec3(0, 0, 1)); bool cross_ = min(f0 * xm, min(f0 * xp, min(f0 * ym, min(f0 * yp, min(f0 * zm, f0 * zp))))) < 0.0;
+            if (cross_) { vec3 c = vec3(xp - xm, yp - ym, zp - zm) * .5; vec3 one = max(abs(vec3(xp - f0, yp - f0, zp - f0)), abs(vec3(f0 - xm, f0 - ym, f0 - zm))); float gl = max(length(c), .35 * length(one)); fn = mix(f0, f0 / clamp(gl, .4, 2.5), .6 * smoothstep(.1, .4, abs(gl - 1.0))); } /* what is nearly right stays as it is: small corrections add up to steps */
+            else { vec3 lo = f0 - vec3(xm, ym, zm), hi = vec3(xp, yp, zp) - f0; if (f0 > 0.0) { lo = max(lo, 0.0); hi = min(hi, 0.0); } else { lo = min(lo, 0.0); hi = max(hi, 0.0); } float gl = length(max(abs(lo), abs(hi))); gl -= 1.0; gl -= clamp(gl, -.07, .07); fn = f0 - .45 * sign(f0) * gl; if (fn * f0 < 0.0) fn = f0 * .2; } }
+    } else if (K == K_DRY) {
+        if (f0 >= 1.0 && nearS) { vec3 n = safeN(gradAt(g, 1.0), vec3(0, 1, 0)); Att s = attAt(ivec3(floor(g - n * (f0 + .5)))); wet = moistOf(s.b); }
+        else { float s = 0.0, c = 0.0; for (int k = 0; k < 6; k++) { ivec3 e = ivec3(0); e[k / 2] = (k & 1) * 2 - 1; if (phiV(v + e) < 1.0) { s += moistOf(attAt(v + e).b); c += 1.0; } } if (c > 0.0) wet = mix(wet, s / c, .5); if (m != M_ICE) wet *= exp(-o.p1.x * (f0 > -1.5 ? 1.0 : .25 / (1.0 + .02 * U.dim.x * vs / 100.0))); wet = max(0.0, wet + (rnd.x - .5) / 255.0 - (wet < .02 ? .003 : 0.0)); }
+        wetSet = true;
+    } else if (K == K_FIRE) {
+        const float T = o.p1.x; if (isClay(m)) { heat = max(heat, T);
+            if (o.p1.y > .5 && wet > .1 && f0 < .5) { /* only when the piece as a whole went in damp */ vec3 id; vec3 c = cells(p / 14.0 + U.kiln.w, id); if (id.x < smoothstep(.08, .5, wet) * .8) fn = max(f0, (9.0 * (.4 + id.y) - c.x * 14.0 + (fbm(p * .6, 3) - .5) * 5.0) / vs); fin = 0.0; } wet = 0.0;
+            if (kd == C_GLAZE) { float me = GLAZE_T[min(a.a & 255u, 12u)]; float mt = max(float(a.a >> 8 & 255u) / 255.0, smoothstep(me - 130.0, me + 5.0, T)); a.a = (a.a & 0xffff00ffu) | uint(mt * 255.0) << 8; } else if (kd != C_NONE) { kd = C_NONE; a.a = 0u; }
+            if (a.c != 0u && T > 350.0 && !pigFired(a.c)) a.c = 0u; } // acrylic burns away, oxides stay
+    } else if (K == K_SLUMP) {
+        if (m == M_SAND || m == M_SNOW || f0 > .3) {
+            vec3 n = safeN(gradAt(g, 1.6), vec3(0, 1, 0)); Att s = f0 > .3 ? attAt(ivec3(floor(g - n * (f0 + .7)))) : a0; uint sm = matOf(s.b); bool grain = sm == M_SAND && s.b != 0u; float sw = moistOf(s.b); if (grain && abs(f0) < 3.95) { float dip = max(0.0, dent(g, n, f0, 2.4));
+                // dry sand holds 33 degrees; damp sand stands upright, held by water between the grains; too much water and it runs
+                float hold = sw > .9 ? .35 : mix(.576, 1.9, smoothstep(.05, .25, sw)); float slope = acos(clamp(n.y, -1.0, 1.0)); float over_ = slope - (hold + (vnoise(p / 2.5) - .5) * .1), fed = 0.0;
+                // what slides down comes to rest where dry sand still stands higher than its slope allows, seen from here
+                // and mostly close to where it came from. No more slides in one step than finds a place.
+                if (over_ < .06 || p.y < 4.0 * vs) for (int i = 0; i < 6; i++) { float an = (float(i) + rnd.x) * 1.0472, st = 2.6, near_ = .6; for (int j = 0; j < 6; j++) { vec3 h = g + vec3(cos(an) * st, st * .65 + .6, sin(an) * st); if (sdf(h) < 0.0) { Att t = attAt(ivec3(floor(h))); if (matOf(t.b) == M_SAND && moistOf(t.b) < .2) fed += near_; break; } st *= 1.8; near_ *= .45; } } fed = min(fed, 1.0);
+                float came = float(int(stVol)) / 256.0, fit = pc.mode == 0 ? min(1.0, room * .9 / max(came, .01)) : 1.0;
+                bool foot = p.y < 4.0 * vs && fed > 0.0; float e = foot ? 0.0 : fit * clamp(over_ * 2.2, 0.0, 1.0) * o.p1.x * clamp(p.y / 30.0, .2, 1.0); fn = f0 + e; vol = occu(f0) - occu(fn); // the higher, the more slides past: that is what makes a cone
+                float w = foot ? 1.0 : over_ < 0.0 ? max(fed, min(1.0, dip * 4.0)) + (sw < .2 ? .01 : 0.0) : 0.0; area = skin * w; if (pc.mode == 0) { fn -= min((came * fit + o.p1.y) / room, 1.0) * w; if (e > .05 || w > .1) fin = 0.0; } } }
+    } else if (K == K_HEIGHT) {
+        vec2 h = heightAt(o, p.xz); float dh = h.y - h.x, sp = o.dim.x; vec2 e0 = heightAt(o, p.xz + vec2(sp, 0)), e1 = heightAt(o, p.xz - vec2(sp, 0)), e2 = heightAt(o, p.xz + vec2(0, sp)), e3 = heightAt(o, p.xz - vec2(0, sp)); if (max(abs(dh), max(max(abs(e0.y - e0.x), abs(e1.y - e1.x)), max(abs(e2.y - e2.x), abs(e3.y - e3.x)))) > .02 * vs) {
+            vec2 sl = vec2(e0.y - e1.y, e2.y - e3.y) / (2.0 * sp); float top = h.y + (fbm(p / 1.3, 2) - .5) * .7 * min(1.0, abs(dh) / 2.0) * step(.3, h.y), d = (p.y - top) / sqrt(1.0 + dot(sl, sl)) / vs;
+            float fill = dh > 0.0 ? max(d, (h.x - p.y) / vs - 3.0) : 9.0; if (fill < f0) { fn = fill; a.a = 0u; a.c = 0u; kd = C_NONE; m = M_SAND; wet = 0.0; heat = 0.0; fin = 0.0; }
+            else { bool loose = m == M_SAND && wet < .2 && a0.b != 0u; if (f0 > 0.0) { Att s = attAt(ivec3(floor(g - safeN(gradAt(g, 1.6), vec3(0, 1, 0)) * (f0 + .7)))); loose = s.b == 0u || (matOf(s.b) == M_SAND && moistOf(s.b) < .2); } if (loose) fn = max(f0, d); } }
+    } else if (K == K_GFLOW) {
+        if (nearS && (kd == C_GLAZE || kindOf(attAt(v + ivec3(0, 1, 0)).b) == C_GLAZE || kindOf(attAt(v + ivec3(0, 2, 0)).b) == C_GLAZE)) {
+            vec3 n = safeN(gradAt(g, 1.0), vec3(0, 1, 0)), t = vec3(0, -1, 0) + n * n.y; float gt = length(t); vec3 dn = gt > .02 ? t / gt : vec3(0); ivec3 upv = ivec3(floor(g - dn * 1.3 + (rnd - .5) * .5)); Att s = attAt(upv); float T = kd == C_GLAZE ? topThick(a.a) / 255.0 : 0.0, Tu = kindOf(s.b) == C_GLAZE && abs(phiV(upv)) < 2.6 ? topThick(s.a) / 255.0 : 0.0;
+            float ru = o.p1.x * GLAZE_RUN[min((kd == C_GLAZE ? a.a : s.a) & 255u, 12u)], out_ = ru * gt * T * T * T, in_ = ru * gt * Tu * Tu * Tu; if (p.y < 2.0 * vs) out_ = 0.0; vec3 n2 = n; float dip = -dent(g, n2, f0, 2.4); T += clamp(in_ - out_, -T * .5, .3) - T * (o.p0.x > .5 ? 0.0 : 1.0) * clamp(dip, -.6, .6) * .22 * min(1.0, ru * 3.0);
+            float tn = clamp(byteUp(T * 255.0, rnd.y), 0.0, 255.0); if (kd == C_GLAZE) a.a = (a.a & 0x00ffffffu) | uint(tn) << 24; else if (tn > 2.0 && Tu > 0.0 && kd == C_NONE) { kd = C_GLAZE; a.a = (s.a & 0x00ffffffu) | uint(tn) << 24; } }
+    } else if (K == K_ERODE) {
+        const bool melt = o.fl.y == 1; uint rm = realMat(m, p); if (f0 > (melt ? -3.95 : -2.4) && f0 < 3.9 && (f0 > .3 || (melt ? m == M_ICE || m == M_SNOW : true))) {
+            vec3 n = safeN(gradAt(g, 1.5), vec3(0, 1, 0)); float bump = clamp((melt ? 1.0 : .35) - dent(g, n, f0, 2.4) * 1.8, 0.0, 2.5), so = 1.0; if (f0 > .3) { Att s = attAt(ivec3(floor(g - n * (f0 + .7)))); rm = realMat(matOf(s.b), p); }
+            if (!melt) { so = 1.15 - hardness(rm, 0.0, 0.0); if (rm == M_SANDST) so *= .25 + 1.6 * smoothstep(.35, .7, vnoise(vec3(p.x * .012, p.y * .42, p.z * .012) + 9.0)) ; so *= .35 + 1.3 * smoothstep(.3, .75, fbm(p / 9.0, 4)); } else so = .7 + .45 * n.y + .35 * vnoise(p * vec3(.16, .03, .16));
+            if (f0 < 3.9) fn = f0 + o.p1.x * bump * so / vs; if (nearS) { fin = melt ? mix(fin, .96, .5) : fin * .8; if (melt) wet = mix(wet, 1.0, .4); else { a.c = setOp(a.c, max(0.0, pigOp(a.c) - o.p1.x * bump * so * 2.2 * vnoise(p / 6.0) - rnd.x * .012)); if (kd != C_GLAZE && kd != C_NONE && rnd.y < o.p1.x * bump) { kd = C_NONE; a.a = 0u; } } } }
+    } else if (K == K_DETACH) {
+        ivec3 h = L >> 2; uint bit = uint(h.x + h.y * 2 + h.z * 4); if ((mask[pi >> 2] >> ((pi & 3u) * 8u) >> bit & 1u) != 0u) fn = BAND;
+    } else if (K == K_CRACK) {
+        vec3 id, w = (vec3(fbm(p * .11, 3), fbm(p * .11 + 40.0, 3), fbm(p * .11 + 80.0, 3)) - .5) * o.p1.y * .8; vec3 c = cells((p + w) / o.p1.y + U.kiln.w * 3.0, id); float edge = c.z * o.p1.y * .5, some = smoothstep(1.0 - o.p1.x, 1.25 - o.p1.x, fbm(p / (o.p1.y * 1.6) + 5.0, 3) + .25); float wd = o.nrm.w * some; if (wd > 0.0) { fn = max(f0, (wd - edge) / vs); if (fn > f0 + .1) fin = 0.0; }
+    } else if (K == K_RINSE) {
+        if (nearS && bear > 0.0) { float w = bear * o.p1.x; if (kd == C_GLAZE && (a.a >> 8 & 255u) < 60u) { a.a = packTop(a.a, max(0.0, topThick(a.a) - byteUp(w * 90.0, rnd.x))); if (a.a >> 24 == 0u) { kd = C_NONE; a.a = 0u; } } if (!(pigFired(a.c) && heat > 550.0)) a.c = setOp(a.c, max(0.0, pigOp(a.c) - w * .35)); if (heat < 500.0 && isClay(m)) wet = min(1.0, wet + w * .15); }
+    }
+    if (pc.mode == 1) {
+        atomicAdd(sVol, uint(int(vol * 256.0))); atomicAdd(sArea, uint(area * 256.0)); barrier(); if (gl_LocalInvocationIndex == 0u) { atomicAdd(stVol, sVol); atomicAdd(stArea, sArea); } return;
+    }
+    fn = clamp(fn, -BAND, BAND);
+    if (K != K_ADD) {
+        if (K != K_WARP && K != K_HEIGHT && fn < f0 - .02 && f0 > -.6) { // material came up here: it brings its own color and moisture along
+            vec3 n = safeN(gradAt(g, 1.0), vec3(0, 1, 0)); Att s = attAt(ivec3(floor(g - n * (max(f0, 0.0) + .6)))); for (int k = 0; k < 12 && s.b == 0u; k++) { ivec3 e = ivec3(0); e[k % 3] = (k / 3 & 1) * 4 - 2; if (k > 5) e *= 2; if (phiV(v + e) < 1.0) s = attAt(v + e); } if (s.b != 0u || s.a != 0u) { m = matOf(s.b); if (!wetSet) wet = moistOf(s.b); heat = heatOf(s.b); kd = kindOf(s.b); a.a = s.a; a.c = s.c; } }
+        // cut deeper than the coat, and the bare material shows
+        if (K != K_WARP && K != K_GFLOW && K != K_REINIT && K != K_SMOOTH && fn - f0 > .8 && f0 > -3.9) { kd = C_NONE; a.a = 0u; a.c = 0u; }
+        a.b = packB(m, kd, wet, 0.0, fin) & 0xff00ffffu; a.b |= K == K_FIRE ? packB(0u, 0u, 0.0, heat, 0.0) & 0x00ff0000u : heatByte(heat);
+    }
+    uint w = (n_ * 512u + cellIdx(L)) * 4u; scratch[w] = uint(int(round(fn * (32767.0 / BAND)))); scratch[w + 1u] = a.a; scratch[w + 2u] = a.b; scratch[w + 3u] = a.c;
+}

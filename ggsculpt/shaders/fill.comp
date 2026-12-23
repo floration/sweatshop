@@ -1,0 +1,10 @@
+#version 460
+// Fills bricks that just got memory with what they stood for: air, or solid material.
+#include "common.glsl"
+#include "tool.glsl"
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+void main() {
+    uint n = gl_WorkGroupID.x, i = list[MAXL + n * 2u], e = list[MAXL + n * 2u + 1u], s = page[i] & SMASK, o = s * 512u + cellIdx(ivec3(gl_LocalInvocationID));
+    phi[o] = int16_t(e == 0u ? 32767 : -32767); attA[o] = 0u; attC[o] = 0u; attB[o] = e == 0u ? 0u : solidB(e);
+    if (gl_LocalInvocationIndex == 0u) page[i] = SLOT | s;
+}

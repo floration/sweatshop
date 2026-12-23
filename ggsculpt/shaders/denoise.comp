@@ -1,0 +1,24 @@
+#version 460
+// While there are few samples, smooths the light (not the colors) between places that face the same way. Fades out by itself.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba32f, binding = 12) uniform readonly image2D iAcc;
+layout(rgba32f, binding = 13) uniform readonly image2D iNrm;
+layout(rgba16f, binding = 14) uniform readonly image2D iAlb;
+layout(rgba16f, binding = 15) uniform image2D iA;
+layout(rgba16f, binding = 16) uniform image2D iB;
+layout(push_constant) uniform PC { int op, mode, x0, y0, z0, x1, y1, z1; } pc; // mode: pass, op: passes in all
+float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+vec4 get(ivec2 p) { return (pc.mode & 1) == 1 ? imageLoad(iB, p) : imageLoad(iA, p); }
+void put(ivec2 p, vec4 v) { if ((pc.mode & 1) == 1) imageStore(iA, p, v); else imageStore(iB, p, v); }
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID), sz = ivec2(U.img.xy); if (any(greaterThanEqual(p, sz))) return; vec3 alb = max(imageLoad(iAlb, p).rgb, .01);
+    if (pc.mode == -1) { imageStore(iA, p, vec4(imageLoad(iAcc, p).rgb / alb, 1)); return; }
+    if (pc.mode == 100) { vec4 c = (pc.op & 1) == 1 ? imageLoad(iB, p) : imageLoad(iA, p); imageStore(iA, p, vec4(c.rgb * alb, 1)); return; }
+    const int st = 1 << pc.mode; vec4 n0 = imageLoad(iNrm, p); vec3 c0 = get(p).rgb; float l0 = log(lum(c0) + 1e-3), N = U.img.w + 1.0, sl = 2.8 / sqrt(N) + .02; const float K[3] = float[3](.375, .25, .0625);
+    // one stray bright dot must not spread
+    if (pc.mode == 0) { float m = 0.0; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) if (x != 0 || y != 0) m = max(m, lum(get(clamp(p + ivec2(x, y), ivec2(0), sz - 1)).rgb)); float l = lum(c0); if (l > m * 1.3 && N < 200.0) { c0 *= m * 1.3 / l; l0 = log(lum(c0) + 1e-3); } }
+    vec3 s = c0 * K[0] * K[0]; float w = K[0] * K[0];
+    for (int y = -2; y < 3; y++) for (int x = -2; x < 3; x++) { if (x == 0 && y == 0) continue; ivec2 q = p + ivec2(x, y) * st; if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, sz))) continue; vec4 n1 = imageLoad(iNrm, q); vec3 c = get(q).rgb; float d = dot(n0.xyz, n1.xyz) / max(length(n0.xyz) * length(n1.xyz), 1e-4), z = abs(n0.w - n1.w) / (.004 * n0.w * float(st) + .15); float k = K[abs(x)] * K[abs(y)] * pow(max(d, 0.0), 40.0) * exp(-z - abs(log(lum(c) + 1e-3) - l0) / sl); s += c * k; w += k; }
+    put(p, vec4(s / w, 1));
+}
