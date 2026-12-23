@@ -1,7 +1,7 @@
 // scape.h - what the catalog is made of: a mesh library, landscapes (generators with knobs), objects, skies, and the ways to
 // lay a landscape out. A new project is imported by adding its meshes to the library and a GenDef that fills a TileData.
 #pragma once
-#include "base.h"
+#include "orbs.h"
 #include <algorithm>
 #include <atomic>
 #include <functional>
@@ -332,12 +332,14 @@ static void plinth(const TileData& t, const Cut& c, float thick, std::vector<Vtx
 }
 
 // ---- skies
-enum { SK_AZ, SK_EL, SK_NIGHT, SK_WARM, SK_CLOUD, SK_LEVEL, SK_WIND, SK_WHERE, SK_HAZE, SK_POS, SK_N };
+enum { SK_AZ, SK_EL, SK_NIGHT, SK_WARM, SK_CLOUD, SK_LEVEL, SK_WIND, SK_WHERE, SK_HAZE, SK_POS, SK_SIZE, SK_POWER, SK_N };
 struct SkyR {
     int id; // below 100: made from a palette. 100 and up: a picture, hdri file id-100
     float v[SK_N];
     int own;    // 1: its colors were changed by hand
     vec3 c[10]; // and these are they
+    int n;      // more suns and planets: orbs.h. The places behind the last one are all zero
+    Orb orb[MAXORB];
 };
 struct SkyPal {
     const char *name, *project;

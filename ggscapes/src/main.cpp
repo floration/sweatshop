@@ -197,6 +197,18 @@ struct App {
     void toolRows(float x, float& y, float w1);
     void worldRows(float x, float& y, float w1);
     void skyRows(float x, float& y, float w1);
+    // more suns and planets
+    static const int ORB_OWN = 100; // the sky's own sun
+    int orb = -1, orbHeld = -1;     // the one whose knobs are open, and the one being dragged
+    float orbAz = 0, orbEl = 0;
+    void addOrb(const Orb& q);
+    void removeOrb(int i);
+    void swapOrbs(int i, int j);
+    void lookAtOrb(int i);
+    int orbAt(vec3 d) const;
+    bool orbTool(const Input& in, bool inside);
+    void orbMarks();
+    void orbRows(float x, float& y, float w1);
     void openAsset(AssetP a, const std::string& file);
     void newAsset();
     void openGrown(const std::string& name);
@@ -521,7 +533,7 @@ struct App {
         showPic(q.sky.id);
         Cam c = camFor(q, d);
         if (d && !q.kind && !GENS[q.land.gen].graph && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
-        if (!d) c = camAt(V(0, 40, 0), q.sky.v[SK_AZ] * PI / 180 - .28f, .10f, 1);
+        if (!d) c = camAt(V(0, 40, 0), q.sky.n ? .26f : q.sky.v[SK_AZ] * PI / 180 - .28f, q.sky.n ? .2f : .10f, 1);
         setFrame(t, q, c, 288 / 166.0f, 55, 20, d);
         if (!d) {
             t.above = q.sky.v[SK_CLOUD] > 0;
@@ -1130,9 +1142,9 @@ struct App {
             }
         } else if (tab == TAB_SKIES) {
             for (int i = 0; i < SKY_COUNT; i++) {
-                if (i == 0 || i == SKY_FIRST_OWN) {
+                if (i == 0 || i == SKY_FIRST_OWN || i == SKY_FIRST_ORBS) {
                     done();
-                    ui.heading(M, y, LW - 2 * M - 8 * K, i ? "from the other projects" : "hangtown");
+                    ui.heading(M, y, LW - 2 * M - 8 * K, i == SKY_FIRST_ORBS ? "more suns and planets" : i ? "from the other projects" : "hangtown");
                     y += 5 * K;
                 }
                 pos(x);
@@ -1149,7 +1161,7 @@ struct App {
             for (int i = 0; i < (int)g_pics.size(); i++) {
                 pos(x);
                 int id = SKY_PIC + i;
-                if (!g_pics[i].bad && card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1 && loadPic(i)) s.sky = skyDefault(id), autoSky = false;
+                if (!g_pics[i].bad && card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1 && loadPic(i)) s.sky = keepSky(id), autoSky = false;
                 if (!g_pics[i].bad) next();
             }
             done();
@@ -1271,9 +1283,18 @@ struct App {
         ui.rect(LW - K, 0, K, (float)H, INK);
     }
     SkyR keepSky(int id) const { // a new palette under the same sun and clouds
-        SkyR q = skyDefault(id);
-        if (s.sky.id < SKY_PIC && (s.sky.id < SKY_FIRST_OWN) == (id < SKY_FIRST_OWN) && s.sky.v[SK_CLOUD] > 0 && q.v[SK_CLOUD] > 0)
-            for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE }) q.v[i] = s.sky.v[i];
+        SkyR q = skyDefault(id), had = skyDefault(s.sky.id);
+        if (q.n) return q; // it comes with its own
+        bool mine_ = s.sky.n && (s.sky.n != had.n || memcmp((const void*)s.sky.orb, (const void*)had.orb, sizeof had.orb)); // planets somebody put there stay
+        if (mine_) {
+            q.n = s.sky.n;
+            memcpy((void*)q.orb, (const void*)s.sky.orb, sizeof q.orb);
+            if (s.sky.id < SKY_PIC && id < SKY_PIC)
+                for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_SIZE, (int)SK_POWER }) q.v[i] = s.sky.v[i];
+        }
+        if (had.n && !mine_) return q;
+        if (id < SKY_PIC && s.sky.id < SKY_PIC && (s.sky.id < SKY_FIRST_OWN) == (id < SKY_FIRST_OWN) && s.sky.v[SK_CLOUD] > 0 && q.v[SK_CLOUD] > 0)
+            for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE, (int)SK_SIZE, (int)SK_POWER }) q.v[i] = s.sky.v[i];
         return q;
     }
     void top(float x, float w1, float h) {
@@ -1427,10 +1448,10 @@ struct App {
         bool pic = s.sky.id >= SKY_PIC;
         SkyR sd = skyDefault(s.sky.id);
         static const char* const WHERE[5] = { "by itself", "below", "above", "both", "none" };
-        for (int i = 0; i < SK_N; i++) {
+        for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_SIZE, (int)SK_POWER, (int)SK_NIGHT, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE, (int)SK_POS }) {
             if (i == SK_POS && s.sky.id != SKY_DRIFT) continue;
-            if (pic && i != SK_AZ && i != SK_EL && i != SK_HAZE) continue;
-            float lo = skyLo(i), hi = skyHi(i), st = i == SK_NIGHT || i == SK_WARM || i == SK_CLOUD || i == SK_POS ? .01f : i == SK_WIND ? .1f : i == SK_EL || i == SK_AZ ? .5f : 1;
+            if (pic && i != SK_AZ && i != SK_EL && i != SK_HAZE && i != SK_POWER) continue;
+            float lo = skyLo(i), hi = skyHi(i), st = i == SK_SIZE ? .1f : i == SK_POWER || i == SK_NIGHT || i == SK_WARM || i == SK_CLOUD || i == SK_POS ? .01f : i == SK_WIND ? .1f : i == SK_EL || i == SK_AZ ? .5f : 1;
             const char* nm = SKY_KNOB[i];
             if (pic && i == SK_AZ) nm = "turn";
             if (pic && i == SK_EL) {
@@ -1441,6 +1462,7 @@ struct App {
             ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, nm, s.sky.v[i], lo, hi, st, sd.v[i], i == SK_WHERE ? WHERE : 0);
         }
         skyRows(x, y, w1);
+        orbRows(x, y, w1);
         y += 6 * K;
         if (!pic && ui.button("keep", x, y, w1, 24 * K, "Keep as a set sky")) exportSky(true);
         if (!pic) y += 34 * K;
@@ -1857,6 +1879,7 @@ static void checks() {
 #include "roadtest.h"
 #include "wiretest.h"
 #include "machtest.h"
+#include "orbtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2149,6 +2172,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("roads")) roadTest();
     if (has("wires")) wireTest();
     if (has("machines")) machTest();
+    if (has("orbs")) orbTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

@@ -52,7 +52,16 @@ void main() {   // src/export.h paints the same ground into a texture
         body *= daylight(N, tn, v.env.y - 40.0*v.env.w)*1.05;
         float edge = (1.0 - smoothstep(0.0, 0.28, abs(dd - 0.12 - 0.12*sin(tm*0.9 + w1*14.0))))*smoothstep(1.4, 0.2, px);
         body = mix(body, v.pal[6].rgb*0.95, edge*0.45);
-        body = mix(body, air(R), fr) + v.pal[4].rgb*(pow(gl, 220.0)*0.9 + pow(gl, 30.0)*0.10)*(1.0 - v.pal[0].w);
+        vec3 above = air(R), glint = v.pal[4].rgb*(pow(gl, 220.0)*0.9 + pow(gl, 30.0)*0.10)*(1.0 - v.pal[0].w)*v.bodies.z;
+        if (v.bodies.x > 0.5) {        // the planets lie in it upside down, and every sun leaves its own path of light
+            float none;
+            above = orbsOver(above, R, false, none);
+            for (int i = 0; i < int(v.bodies.x + 0.5); i++) {
+                float g = max(dot(R, v.orb[i*6].xyz), 0.0);
+                glint += v.orb[i*6+1].rgb*v.orb[i*6+2].w*(pow(g, 220.0)*0.9 + pow(g, 30.0)*0.10);
+            }
+        }
+        body = mix(body, above, fr) + glint;
         o = vec4(mix(body, air(V), haze(d)), 1);
         return;
     }

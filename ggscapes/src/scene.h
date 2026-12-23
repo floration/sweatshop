@@ -10,15 +10,15 @@
 #include <mutex>
 #include <thread>
 
-static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift" };
+static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength" };
 static const char* const SKY_COLOR[10] = { "far horizon", "horizon at the sun", "overhead", "below", "the sun", "clouds, dark side", "clouds, bright side", "sunlight", "light off the ground", "light from above" };
 enum { WHERE_AUTO, WHERE_BELOW, WHERE_ABOVE, WHERE_BOTH, WHERE_NONE };
 static float skyLo(int i) {
-    static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0 };
+    static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0, 0, 0 };
     return A[i];
 }
 static float skyHi(int i) {
-    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8 };
+    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8, 60, 2 };
     return A[i];
 }
 struct Picture { // a set sky: an .hdr file in hdri\.
@@ -35,13 +35,22 @@ static SkyR skyDefault(int id) {
     SkyR s;
     memset((void*)&s, 0, sizeof s);
     s.id = id;
-    float v[SK_N] = { 25.1f, 5.2f, id != SKY_DRIFT && id < SKY_COUNT ? skyPal(id).night : 0, 0, 1, 179, 1, WHERE_AUTO, 560, 0 };
+    float v[SK_N] = { 25.1f, 5.2f, id != SKY_DRIFT && id < SKY_COUNT ? skyPal(id).night : 0, 0, 1, 179, 1, WHERE_AUTO, 560, 0, SUN_SIZE, 1 };
     if (id >= SKY_FIRST_OWN && id < SKY_PIC) { // these come from places with a higher sun and fewer clouds
         v[SK_EL] = 34;
         v[SK_CLOUD] = .45f;
         v[SK_LEVEL] = 300;
         v[SK_HAZE] = 700;
-        if (!strcmp(skyPal(id).name, "deep space")) v[SK_CLOUD] = 0;
+        if (!strcmp(skyPal(id).name, "deep space") || !strcmp(skyPal(id).name, "earthrise")) v[SK_CLOUD] = 0;
+        float own[4];
+        s.n = orbsOf(skyPal(id).name, s.orb, own);
+        if (s.n) {
+            v[SK_AZ] = own[0];
+            v[SK_EL] = own[1];
+            v[SK_SIZE] = own[2];
+            v[SK_POWER] = own[3];
+            v[SK_CLOUD] = tmin(v[SK_CLOUD], .3f); // so that there is something to see of them
+        }
     }
     if (id >= SKY_PIC) {
         v[SK_AZ] = 0;
@@ -170,6 +179,14 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
             snprintf(c, sizeof c, "skycolor=%d %.6g %.6g %.6g\n", i, s.sky.c[i].x, s.sky.c[i].y, s.sky.c[i].z);
             o += c;
         }
+    put("orbs", s.sky.n);
+    for (int i = 0; i < s.sky.n; i++) {
+        const Orb& q = s.sky.orb[i];
+        o += "orb=";
+        char c[40];
+        for (int j = 0; j < OB_N + 6; j++) snprintf(c, sizeof c, "%.6g ", j < OB_N ? q.v[j] : (&(j < OB_N + 3 ? q.a : q.b).x)[(j - OB_N) % 3]), o += c;
+        o += "\n";
+    }
     if (s.asset) o += "mine=1\n" + assetText(*s.asset);
     if (s.graph) o += "nodes=1\n" + graphText(*s.graph);
     std::vector<u8> b(o.begin(), o.end());
@@ -264,6 +281,23 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             int i;
             vec3 c;
             if (sscanf(v.c_str(), "%d %f %f %f", &i, &c.x, &c.y, &c.z) == 4 && i >= 0 && i < 10) s.sky.c[i] = c, s.sky.own = 1;
+        } else if (k == "orbs") { // instead of the ones this sky comes with
+            s.sky.n = 0;
+            memset((void*)s.sky.orb, 0, sizeof s.sky.orb);
+        } else if (k == "orb" && s.sky.n < MAXORB) {
+            Orb& q = s.sky.orb[s.sky.n];
+            const char* p = v.c_str();
+            float w[OB_N + 6];
+            int got = 0;
+            for (char* e; got < OB_N + 6; got++, p = e) {
+                w[got] = strtof(p, &e);
+                if (e == p || !(fabsf(w[got]) < 1e6f)) break;
+            }
+            if (got < OB_N + 6) continue;
+            for (int j = 0; j < OB_N; j++) q.v[j] = clampf(w[j], ORB_KNOB[j].lo, ORB_KNOB[j].hi);
+            q.a = V(w[OB_N], w[OB_N + 1], w[OB_N + 2]);
+            q.b = V(w[OB_N + 3], w[OB_N + 4], w[OB_N + 5]);
+            s.sky.n++;
         } else if (k == "water") {
             int g;
             if (sscanf(v.c_str(), "%f %f %f %f %d", &bake.water, &bake.waterCol.x, &bake.waterCol.y, &bake.waterCol.z, &g) != 5) return false;
@@ -573,6 +607,42 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
     f.wind = s.v[SK_WIND];
     f.haze = s.v[SK_HAZE];
     f.stars = open;
+    // ---- more suns and planets, and what stands in front of what
+    f.nOrb = tmax(0, tmin(s.n, MAXORB));
+    f.nLight = 0;
+    f.sunSize = pic ? 0 : s.v[SK_SIZE] * s.v[SK_SIZE] / (SUN_SIZE * SUN_SIZE);
+    f.sunStrength = s.v[SK_POWER];
+    f.eclipse = 0;
+    vec3 dir[MAXORB];
+    float rad[MAXORB], others = 0, left_ = 1;
+    for (int i = 0; i < f.nOrb; i++) {
+        dir[i] = orbDir(s.orb[i]);
+        rad[i] = s.orb[i].v[OB_SIZE] * PI / 360;
+    }
+    const float sunR = pic ? .005f : s.v[SK_SIZE] * PI / 360;
+    for (int i = 0; i < f.nOrb; i++) {
+        const Orb& o = s.orb[i];
+        const bool sun = o.v[OB_KIND] < .5f;
+        float left = 1;
+        for (int j = i + 1; j < f.nOrb; j++) left *= 1 - discHidden(dir[i], rad[i], dir[j], rad[j]);
+        if (sunR > 0 && !sun) left_ *= 1 - discHidden(f.sun, sunR, dir[i], rad[i]); // a sun in front of the sun takes nothing away
+        const Xf look = xfLook(V(0, 0, 0), o.v[OB_AZ] * PI / 180, o.v[OB_EL] * PI / 180);
+        const float t = o.v[OB_TILT] * PI / 180, l = o.v[OB_TIP] * PI / 180, ring = sun || o.v[OB_RING] < 1.3f ? 0 : o.v[OB_RING], light = o.v[OB_LIGHT] * left;
+        const vec3 ax = norm((look.y * cosf(t) + look.x * sinf(t)) * cosf(l) + look.z * sinf(l));
+        const float reach = tmin(3.1f, sun ? rad[i] * 6 : tmax(rad[i] * 1.4f, ring > 0 ? atanf(sinf(rad[i]) * ring * 1.5f) : 0) + .01f);
+        const float v[6][4] = { { dir[i].x, dir[i].y, dir[i].z, rad[i] }, { o.a.x, o.a.y, o.a.z, o.v[OB_KIND] }, { o.b.x, o.b.y, o.b.z, light }, { ax.x, ax.y, ax.z, fmodf(f.time * o.v[OB_SPIN] * PI / 180, 2 * PI) },
+                                { o.v[OB_GLOW], o.v[OB_DARK], ring, o.v[OB_AIR] }, { o.v[OB_SEED], o.v[OB_LIGHT], cosf(reach), 0 } };
+        memcpy(f.orb[i], v, sizeof v);
+        f.nLight += light > 0;
+        if (sun) others += light;
+    }
+    f.pal[7] = f.pal[7] * (f.sunStrength * left_);
+    if (left_ < .5f) { // most of it is gone: it gets dark, unless there is another one
+        f.eclipse = smooth(.5f, 0, left_) * (1 - clampf(others * 1.5f, 0, 1));
+        for (int i = 0; i < 10 && !pic; i++)
+            if (i != 4 && i != 7) f.pal[i] = f.pal[i] * (1 - (i < 4 ? .78f : .6f) * f.eclipse);
+        f.night = tmax(f.night, .85f * f.eclipse);
+    }
 }
 
 // Put one tile (at an offset) into the frame, leaving out what cannot be seen.
@@ -678,7 +748,7 @@ static Cam camFor(const Scene& s, const TileData* d) {
             relief = d->hi - tmax(d->lo, d->water);
         }
         if (l.mode == LAY_PIECE) return camAt(V(l.cx, y, l.cz), .62f, -.46f, l.size * 1.35f + 50 + relief * .3f);
-        Cam c = camAt(V(256, y + 4, 256), .55f, -.36f, 210 + clampf(relief, 0, 300) * .55f);
+        Cam c = camAt(V(256, y + 4, 256), .55f, s.sky.n ? -.20f : -.36f, 210 + clampf(relief, 0, 300) * .55f);
         for (int k = 0; k < 11 && d && !d->h.empty(); k++) { // steeper, until no hill stands in between
             bool clear = true;
             for (float t = 0; t < .85f; t += .05f) {
@@ -706,7 +776,10 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
     f.view = viewOf(c.p, c.yaw, c.pitch, fov, aspect);
     bool hang = s.hang(), bent = !s.kind && s.lay.mode == LAY_SURFACE, piece = !s.kind && s.lay.mode == LAY_PIECE;
     SkyR sky = s.sky;
-    if (s.kind) sky.v[SK_AZ] += 150; // an object is looked at with the sun behind you
+    if (s.kind) { // an object is looked at with the sun behind you
+        sky.v[SK_AZ] += 150;
+        for (int i = 0; i < sky.n; i++) sky.orb[i].v[OB_AZ] += 150;
+    }
     applySky(f, sky, hang, bent);
     if (bent || piece || s.kind) f.haze = 1e6f;
     f.side = hang ? 1.0f : -1.0f;

@@ -9,7 +9,8 @@ WHAT IS IN IT
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
-  Skies     hangtown's, more in the spirit of the other projects, and any .hdr of yours
+  Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
+            and moons, and any .hdr of yours
   Objects   165 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines), shapes, plants and stones, 46 things from hangtown, and the ones you make
@@ -78,6 +79,21 @@ VEHICLES AND MACHINES
             a farm track, trains on rails. They keep right and follow bridges and slopes. "More traffic" on the
             Roads node does it for a whole net. They are parked there: nothing drives.
 
+SUNS, PLANETS AND MOONS
+  Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
+  the panel on the right, below the knobs of the sky; "Surprise me with a sky full" puts up a handful.
+  6 kinds: sun, rocky planet, moon, gas giant, living world, lava world. Knobs for size, colors, light, glow,
+  rings, tilt, spin, seed and how much the air fades it.
+  Click one in the list to open it, then drag it across the sky with Look. Pick takes hold of any of them, the
+  sky's own sun too. Del takes it away, Esc lets go.
+  "Nearer" and "Further away" change which one stands in front.
+  Every sun lights the land, colors the air, glints on water and shines on the planets, which gives them phases.
+  Put a moon right before the sun and it gets dark, unless there is another sun.
+  The sky's own sun has a size and a strength now; size 0 hides it.
+  Ready-made: two suns, ringed giant, red giant, earthrise, crowded sky, eclipse, another sun.
+  Suns and planets are in everything that is exported. "Keep as a set sky" bakes them into the picture; after that
+  only the brightest sun in it lights the land.
+
 NODES (N, for "start here" and the other projects' lands)
   Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
   click the board, to add a node there. Every node shows a small picture of what it gives.
@@ -138,7 +154,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -152,6 +168,7 @@ SOURCE
                        bridges, finding a way); src\roadtool.h draws it by hand
   src\growwire.h       masts, poles, pylons and their wires; src\wires.h strings them over the land
   src\growmach.h       vehicles and machines; src\growrides.h decides who is on a road, and where
+  src\orbs.h           suns, planets and moons; shaders\orbs.glsl draws them
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

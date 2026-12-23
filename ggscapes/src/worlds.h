@@ -3,7 +3,7 @@
 #pragma once
 #include "graph.h"
 
-enum { SKY_FIRST_OWN = 10, SKY_COUNT = 24, SKY_DRIFT = 9, SKY_PIC = 100 };
+enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_COUNT = 31, SKY_DRIFT = 9, SKY_PIC = 100 };
 namespace worlds {
 static vec3 rgb(u32 c) { return V((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
 
@@ -21,11 +21,16 @@ static const SkyMade SKIES[SKY_COUNT - SKY_FIRST_OWN] = {
     { "over the isles", "divers", 0x2e7ae6, 0xc2e0f5, 0xfff8e4, 0 }, { "thin air", "divers", 0x6b8ab8, 0xd1dbeb, 0xffffff, 0 },
     { "neon dusk", "divers", 0x120f38, 0xeb615c, 0xffb080, .7f }, { "flat white", "ggscapes", 0xc6ced2, 0xe8ecec, 0xffffff, 0 },
     { "deep space", "ggscapes", 0x020308, 0x0a0d18, 0xffffff, 1 }, { "blood", "johnjohn", 0x3a0a10, 0xa84438, 0xffb090, .1f },
+    // with more than one sun, or planets: orbsOf in orbs.h says which
+    { "two suns", "ggscapes", 0x3f78c0, 0xf2cfa4, 0xfff0cc, 0 }, { "ringed giant", "ggscapes", 0x1c2a58, 0xc88a80, 0xffd2a8, .4f },
+    { "red giant", "ggscapes", 0x2a1218, 0xb0583c, 0xffc090, .2f }, { "earthrise", "ggscapes", 0x020308, 0x0a0d18, 0xffffff, 1 },
+    { "crowded sky", "ggscapes", 0x141c44, 0x7c6a94, 0xffe0c0, .6f }, { "eclipse", "ggscapes", 0x3f74b8, 0xd8c4a8, 0xfff0d8, 0 },
+    { "another sun", "ggscapes", 0x0a0820, 0x4a2468, 0xff9ae0, .8f },
 };
 static SkyPal makePal(const SkyMade& m) { // ten colors out of three
     vec3 t = rgb(m.top), h = rgb(m.hor), s = rgb(m.sun);
     float l = clampf(h.x * .3f + h.y * .59f + h.z * .11f, 0, 1), bright = lerpf(.45f, .80f, smooth(.1f, .7f, l)), dim = lerpf(1, .72f, smooth(.4f, .9f, l)), dark = 1 - smooth(0, .3f, l);
-    if (!strcmp(m.name, "deep space")) bright = 1.1f, dark = .25f; // no air, but the sun is as strong as ever
+    if (!strcmp(m.name, "deep space") || !strcmp(m.name, "earthrise")) bright = 1.1f, dark = .25f; // no air, but the sun is as strong as ever
     if (!strcmp(m.name, "flat white")) bright = .42f;
     SkyPal p = { m.name, m.project, { h, mix(h, s, .45f), t, mix(h, t, .3f) * .85f, s, mix(t, h, .55f) * .8f, mix(h, V(1, 1, 1), .35f * l + .1f), s * bright, mix(h, V(.6f, .52f, .46f), .4f) * ((.35f + .5f * l) * dim), mix(t, h, .35f) * ((.25f + .45f * l) * dim) + V(.03f, .04f, .05f) + V(.13f, .10f, .18f) * dark }, m.night };
     return p;
@@ -344,7 +349,7 @@ static const Start STARTS[] = {
           m.scatter("trees by the river", "mesh:tree_green", m.node(N_BAND, "on the banks", { { 0, 2.4f }, { 1, 9 }, { 2, 1 } }, h), { { 0, .7f }, { 1, 8 }, { 2, .5f }, { 6, .7f } });
           m.scatter("dry bushes", "mesh:bush", m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 26 } }, h), { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 10, 1.0f }, { 11, .85f }, { 12, .6f }, { 14, 3 } });
       } },
-    { "crater moon", 22,
+    { "crater moon", 27,
       [](Mk& m) {
           int g = m.node(N_NOISE, "dust", { { 0, 3 }, { 1, 128 }, { 2, 6 }, { 5, -6 }, { 6, 12 } }), big = m.node(N_STAMPS, "big craters", { { 0, 2 }, { 1, 170 }, { 2, .8f }, { 3, 50 }, { 4, 90 }, { 6, 30 } }), few = m.node(N_STAMPS, "small craters", { { 0, 2 }, { 1, 40 }, { 2, .7f }, { 3, 6 }, { 4, 16 }, { 6, 6 }, { 8, 2 } });
           int h = m.node(N_MATH, "all of it", {}, m.node(N_MATH, "craters", {}, big, few), g);
@@ -391,7 +396,7 @@ static const Start STARTS[] = {
           m.scatter("bluebells", "grown:bluebells", l, { { 0, .6f }, { 1, 6 }, { 2, .9f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 7 } });
           m.scatter("fly agarics", "grown:fly agaric", dry, { { 0, .4f }, { 1, 10 }, { 2, .7f }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 8 } });
       } },
-    { "under another sun", 13,
+    { "under another sun", 30,
       [](Mk& m) {
           int c = m.node(N_CELLS, "plates", { { 0, 1 }, { 1, 85 } }), n = m.node(N_NOISE, "ground", { { 1, 128 }, { 2, 5 }, { 5, -9 }, { 6, 22 } });
           int h = m.node(N_MATH, "all of it", {}, n, m.node(N_LEVELS, "raised plates", { { 0, .1f }, { 1, .35f }, { 3, 9 } }, c));

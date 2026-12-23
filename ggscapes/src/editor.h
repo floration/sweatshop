@@ -440,6 +440,7 @@ bool App::useTool(const Input& in, bool inside, float dt) {
     }
     hover = false;
     if (s.kind) return s.asset ? shapeTool(in, inside) : false;
+    if (orbTool(in, inside)) return true;
     if (tool == T_LOOK || !canEdit()) return false;
     hover = (inside || holding) && pickGround(in.x, in.y, hoverP);
     if (tool == T_ROAD) return roadTool(in, inside);
@@ -577,6 +578,7 @@ template <class F> void App::editGraph(F f, bool grows) {
 
 // Rings, ghosts and frames in the view, once the camera is known.
 void App::marks() {
+    orbMarks();
     if (s.kind) {
         if (s.asset && piece >= 0 && piece < (int)s.asset->pieces.size()) {
             Live* l = at(0, 0);
@@ -1260,8 +1262,10 @@ void App::skyRows(float x, float& y, float w1) {
     if (ui.toggle("ownsky", x, y, w1, "colors of my own", own)) {
         if (own) {
             FrameDesc t;
-            SkyR q = s.sky;
+            SkyR q = s.sky; // as they are with nothing in front of the sun
             q.v[SK_WARM] = 0;
+            q.v[SK_POWER] = 1;
+            q.n = 0;
             applySky(t, q, s.hang(), false);
             memcpy((void*)s.sky.c, t.pal, sizeof t.pal);
         }
@@ -1269,6 +1273,171 @@ void App::skyRows(float x, float& y, float w1) {
     }
     if (!s.sky.own) return;
     for (int i = 0; i < 10; i++) ui.color("sky" + std::to_string(i), x, y, w1, SKY_COLOR[i], &s.sky.c[i].x);
+}
+
+// ---- more suns and planets
+void App::addOrb(const Orb& q) {
+    if (s.sky.n >= MAXORB) {
+        say("a sky has room for eight of them");
+        return;
+    }
+    s.sky.orb[s.sky.n] = q;
+    orb = s.sky.n++;
+    autoSky = false;
+}
+void App::removeOrb(int i) {
+    if (i < 0 || i >= s.sky.n) return;
+    for (int j = i; j + 1 < s.sky.n; j++) s.sky.orb[j] = s.sky.orb[j + 1];
+    s.sky.n--;
+    memset((void*)&s.sky.orb[s.sky.n], 0, sizeof(Orb));
+    orb = orb == i ? -1 : orb > i ? orb - 1 : orb;
+    autoSky = false;
+}
+void App::swapOrbs(int i, int j) { // later in the list is nearer
+    if (i < 0 || j < 0 || i >= s.sky.n || j >= s.sky.n) return;
+    std::swap(s.sky.orb[i], s.sky.orb[j]);
+    orb = orb == i ? j : orb == j ? i : orb;
+    autoSky = false;
+}
+void App::lookAtOrb(int i) {
+    if (i < 0 || i >= s.sky.n) return;
+    cam.yaw = (s.sky.orb[i].v[OB_AZ] + (s.kind ? 150 : 0)) * PI / 180;
+    cam.pitch = clampf(s.sky.orb[i].v[OB_EL] * PI / 180 - .16f, -1.5f, 1.5f); // a bit of land under it
+}
+int App::orbAt(vec3 d) const { // the nearest one there. ORB_OWN: the sky's own sun
+    for (int i = s.sky.n; i-- > 0;) {
+        const Orb& q = s.sky.orb[i];
+        if (acosf(clampf(dot(d, orbDir(q)), -1, 1)) < tmax(q.v[OB_SIZE] * PI / 360, .012f)) return i;
+    }
+    const float r = s.sky.v[SK_SIZE] * PI / 360;
+    if (s.sky.id < SKY_PIC && r > 0 && acosf(clampf(dot(d, dirFrom(s.sky.v[SK_AZ] * PI / 180, s.sky.v[SK_EL] * PI / 180)), -1, 1)) < tmax(r, .012f)) return ORB_OWN;
+    return -1;
+}
+bool App::orbTool(const Input& in, bool inside) { // the chosen one can be dragged with Look, any of them with Pick
+    if (!in.down) orbHeld = -1;
+    if (tool != T_LOOK && tool != T_PICK) return false;
+    vec3 d = ray(in.x, in.y);
+    if (in.pressed && inside) {
+        vec3 hit;
+        int i = orbAt(d);
+        if (i == -1 || (tool == T_LOOK && i != orb) || (canEdit() && pickGround(in.x, in.y, hit))) return false;
+        if (tool == T_PICK && canEdit()) { // something may stand in front of it
+            if (pickThing(in.x, in.y, 0)) return false;
+        }
+        const bool own = i == ORB_OWN;
+        orb = own ? -1 : i;
+        orbHeld = i;
+        orbAz = (own ? s.sky.v[SK_AZ] : s.sky.orb[i].v[OB_AZ]) - yawOf(d) * 180 / PI;
+        orbEl = (own ? s.sky.v[SK_EL] : s.sky.orb[i].v[OB_EL]) - pitchOf(d) * 180 / PI;
+        return true;
+    }
+    if (orbHeld == -1 || (orbHeld != ORB_OWN && orbHeld >= s.sky.n)) return false;
+    float az = wrapAngle((orbAz + yawOf(d) * 180 / PI) * PI / 180) * 180 / PI, el = orbEl + pitchOf(d) * 180 / PI;
+    if (orbHeld == ORB_OWN) {
+        s.sky.v[SK_AZ] = az;
+        s.sky.v[SK_EL] = clampf(el, skyLo(SK_EL), skyHi(SK_EL));
+    } else {
+        s.sky.orb[orbHeld].v[OB_AZ] = az;
+        s.sky.orb[orbHeld].v[OB_EL] = clampf(el, ORB_KNOB[OB_EL].lo, ORB_KNOB[OB_EL].hi);
+    }
+    autoSky = false;
+    return true;
+}
+void App::orbMarks() { // a ring round the chosen one
+    if (orb < 0 || orb >= s.sky.n || !panels) return;
+    Orb q = s.sky.orb[orb];
+    if (s.kind) q.v[OB_AZ] += 150;
+    vec3 d = orbDir(q), a = norm(cross(fabsf(d.y) < .9f ? V(0, 1, 0) : V(1, 0, 0), d)), b = cross(d, a);
+    float r = tmax(q.v[OB_SIZE] * PI / 360, .01f) * 1.04f + .006f;
+    vec3 last = V(0, 0, 0);
+    const float far_ = 900;
+    for (int i = 0; i <= 96; i++) {
+        float t = 2 * PI * i / 96;
+        vec3 p = (d * cosf(r) + (a * cosf(t) + b * sinf(t)) * sinf(r)) * far_;
+        if (i && dot(p, f.view.f) > 1 && dot(last, f.view.f) > 1) fxLine(f.fx, last, p, far_ * .0016f, V(MARK.r, MARK.g, MARK.b), 1);
+        last = p;
+    }
+}
+void App::orbRows(float x, float& y, float w1) {
+    const float K = k;
+    ui.heading(x, y, w1, "suns and planets");
+    SkyR was = s.sky;
+    if (orb >= s.sky.n) orb = -1;
+    if (!s.sky.n) {
+        y += 13 * K;
+        ui.wrap(x, y, w1, "Up to eight more. Suns light the land, planets are lit by the suns.", SMALL, SOFT, 14 * K);
+        y -= 8 * K;
+    }
+    for (int i = 0; i < s.sky.n; i++) {
+        Orb& q = s.sky.orb[i];
+        const float h = 24 * K, sw = 13 * K;
+        const std::string id = "orb" + std::to_string(i);
+        bool on = i == orb, o = ui.over(x, y, w1 - 24 * K, h);
+        if (on || o) ui.rect(x - 4 * K, y, w1 - 18 * K, h, on ? PANEL2 : WHITE);
+        ui.rect(x, y + (h - sw) * .5f, sw, sw, Ui::col(q.a));
+        ui.frame(x, y + (h - sw) * .5f, sw, sw, K, SOFT);
+        ui.write(x + sw + 8 * K, ui.mid(y, h, BODY), ORB_NAME[(int)q.v[OB_KIND]], BODY, INK);
+        ui.write(x + w1 - 28 * K, ui.mid(y, h, SMALL), i == s.sky.n - 1 && i ? "nearest" : i == 0 && s.sky.n > 1 ? "furthest" : "", SMALL, SOFT, 2);
+        bool x1 = ui.over(x + w1 - 20 * K, y, 20 * K, h);
+        ui.write(x + w1 - 10 * K, ui.mid(y, h, BODY), "x", BODY, x1 ? MARK : SOFT, 1);
+        if (ui.hit(id + "x", x + w1 - 20 * K, y, 20 * K, h)) {
+            removeOrb(i);
+            return;
+        }
+        if (ui.hit(id, x, y, w1 - 24 * K, h)) orb = on ? -1 : i;
+        y += h;
+        if (orb != i) continue;
+        const int kind = (int)q.v[OB_KIND];
+        const Orb def = newOrb(kind, q.v[OB_AZ], q.v[OB_EL], q.v[OB_SIZE], (u32)q.v[OB_SEED]);
+        for (int j = 0; j < OB_N; j++) {
+            if (kind == ORB_SUN && (j == OB_AIR || j == OB_DARK || j == OB_TILT || j == OB_TIP || j == OB_RING)) continue;
+            if (ui.slider(id + ORB_KNOB[j].name, x, y, w1, ORB_KNOB[j].name, q.v[j], ORB_KNOB[j].lo, ORB_KNOB[j].hi, ORB_KNOB[j].step, def.v[j], j == OB_KIND ? ORB_NAME : 0) && j == OB_KIND && (int)q.v[j] != kind) {
+                Orb n = newOrb((int)q.v[j], q.v[OB_AZ], q.v[OB_EL], q.v[OB_SIZE], (u32)q.v[OB_SEED]); // another kind starts with its own colors and light
+                n.v[OB_TILT] = q.v[OB_TILT];
+                n.v[OB_TIP] = q.v[OB_TIP];
+                q = n;
+            }
+        }
+        ui.color(id + "a", x, y, w1, "main color", &q.a.x, &def.a.x);
+        ui.color(id + "b", x, y, w1, "second color", &q.b.x, &def.b.x);
+        y += 5 * K;
+        const float bw = (w1 - 5 * K) * .5f, bh = 23 * K;
+        if (ui.button(id + "look", x, y, bw, bh, "Look at it")) lookAtOrb(i);
+        bool copy = ui.button(id + "copy", x + bw + 5 * K, y, bw, bh, "One more like it");
+        y += bh + 5 * K;
+        bool back = ui.button(id + "back", x, y, bw, bh, "Further away"), front = ui.button(id + "front", x + bw + 5 * K, y, bw, bh, "Nearer");
+        y += bh + 8 * K;
+        if (back) swapOrbs(i, i - 1);
+        else if (front) swapOrbs(i, i + 1);
+        else if (copy) {
+            Orb c = q;
+            c.v[OB_AZ] = wrapAngle((c.v[OB_AZ] + c.v[OB_SIZE] * 1.2f) * PI / 180) * 180 / PI;
+            c.v[OB_SEED] = (float)(1 + newSeed() % 999);
+            addOrb(c);
+        }
+        if (back || front || copy) return;
+    }
+    y += 6 * K;
+    static const char* const ADD[3] = { "+ sun", "+ planet", "+ moon" };
+    static const int KIND[3] = { ORB_SUN, ORB_GAS, ORB_MOON };
+    float bw = (w1 - 10 * K) / 3;
+    for (int i = 0; i < 3; i++)
+        if (ui.button(ADD[i], x + i * (bw + 5 * K), y, bw, 24 * K, ADD[i])) {
+            static const float SIZE[3] = { 6, 22, 8 };
+            int before = s.sky.n;
+            float az = wrapAngle(cam.yaw - (s.kind ? 150 * PI / 180 : 0)) * 180 / PI; // where you are looking, over the horizon
+            addOrb(newOrb(KIND[i], floorf(az), clampf(floorf(cam.pitch * 180 / PI), 14, 75), SIZE[i], 1 + newSeed() % 999));
+            if (s.sky.n > before) lookAtOrb(orb);
+        }
+    y += 29 * K;
+    if (ui.button("orbsany", x, y, w1, 24 * K, "Surprise me with a sky full")) {
+        memset((void*)s.sky.orb, 0, sizeof s.sky.orb);
+        s.sky.n = orbsAtRandom(newSeed(), (cam.yaw * 180 / PI) - (s.kind ? 150 : 0), s.sky.orb);
+        for (int i = 0; i < s.sky.n; i++) s.sky.orb[i].v[OB_AZ] = wrapAngle(s.sky.orb[i].v[OB_AZ] * PI / 180) * 180 / PI;
+        orb = -1;
+    }
+    y += 30 * K;
+    if (memcmp((const void*)&was, (const void*)&s.sky, sizeof was)) autoSky = false;
 }
 
 // ---- objects of your own
@@ -1635,8 +1804,9 @@ void App::keys(const Input& in) {
     if (in.key(VK_DELETE) || in.key(VK_BACK)) {
         if (s.kind) deletePiece();
         else if (nodes && node >= 0) deleteNode();
-        else if (tool == T_PICK) removeChosen();
         else if (tool == T_ROAD) dropRoad();
+        else if (tool == T_PICK && sel.on) removeChosen();
+        else if (orb >= 0) removeOrb(orb);
     }
     if (in.key(VK_RETURN) && tool == T_ROAD) endRoad();
     if (in.key(VK_ESCAPE)) {
@@ -1644,6 +1814,7 @@ void App::keys(const Input& in) {
         else if (tool == T_ROAD && drawing && theRoad()) endRoad();
         else if (tool == T_ROAD && theRoad()) road = roadDot = -1;
         else if (sel.on || node >= 0) sel.on = false, node = -1;
+        else if (orb >= 0) orb = -1;
         else setTool(T_LOOK);
     }
     if (in.key('P') && !s.kind) setTool(T_ROAD);

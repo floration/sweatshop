@@ -10,7 +10,9 @@ layout(set=0,binding=0) uniform View {
     vec4 hdr;             // picture on, turned by, exposure, blurriest mip
     vec4 surf;            // shape (-1 flat), side, radius, street level
     vec4 misc;            // wind, size of a pixel at one meter, ledge paint, stars everywhere
-    vec4 walk;            // whole tiles walked so far, in meters
+    vec4 walk;            // whole tiles walked so far, in meters. w: how far the sun is eclipsed
+    vec4 bodies;          // how many more suns and planets, size of the sun squared (1 = hangtown's), its strength, how many of the others give light
+    vec4 orb[48];         // six for each: orbs.glsl
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
 const float PI = 3.14159265;
@@ -39,8 +41,16 @@ vec3 air(vec3 d) {        // sky without clouds or sun disc: also the haze color
     float s = max(0.0, dot(d, v.sun.xyz));
     vec3 hor = mix(v.pal[0].rgb, v.pal[1].rgb, pow(s, 2.5));
     vec3 c = d.y > 0.0 ? mix(hor, v.pal[2].rgb, smoothstep(0.0, 0.55, d.y)) : mix(hor, v.pal[3].rgb, smoothstep(0.0, 0.35, -d.y));
-    return c + v.pal[1].rgb*vec3(1.0,0.75,0.55)*pow(s, 24.0)*0.24;
+    c += v.pal[1].rgb*vec3(1.0,0.75,0.55)*pow(s, 24.0)*0.24;
+    if (v.bodies.w > 0.5)
+        for (int i = 0; i < int(v.bodies.x + 0.5); i++)
+            if (v.orb[i*6+1].w < 0.5 && v.orb[i*6+2].w > 0.0) { // every sun colors the air around it
+                float t = max(0.0, dot(d, v.orb[i*6].xyz));
+                c += v.orb[i*6+1].rgb*v.orb[i*6+2].w*v.orb[i*6+4].x*(pow(t, 24.0)*0.55 + pow(t, 3.0)*0.35*(1.0 - smoothstep(0.0, 0.6, abs(d.y))))*(1.0 - 0.7*clamp(c, 0.0, 1.0));
+            }
+    return c;
 }
+#include "orbs.glsl"
 
 // A sheet of cloud at some level, with parallax. hi: seen from below
 vec4 clouds(vec3 d, float level, bool hi) {
@@ -53,18 +63,36 @@ vec4 clouds(vec3 d, float level, bool hi) {
     float gap = 1.0 - v.sky.z, cover = v.sky.z >= 0.995 ? 1.0 : smoothstep(gap*0.75, gap*0.75 + 0.16, a);
     return vec4(k, cover*exp(-t/(hi ? 900.0 : 520.0)));
 }
+vec3 pictureSky(vec3 d) {
+    if (v.fwd.w > 1.5) return pow(max(textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb*v.hdr.z, vec3(0)), vec3(1.0/2.2)); // for a cubemap: nothing bent, however bright
+    return v.fwd.w > 0.5 ? textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb : picture(d, 0.0);
+}
 vec3 skyCol(vec3 d) {
-    if (v.hdr.x > 0.5 && v.fwd.w > 1.5) return pow(max(textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb*v.hdr.z, vec3(0)), vec3(1.0/2.2)); // for a cubemap: nothing bent, however bright
-    if (v.hdr.x > 0.5) return v.fwd.w > 0.5 ? textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb : picture(d, 0.0);
+    float shine = 0.0;
+    if (v.hdr.x > 0.5) {
+        vec3 p = pictureSky(d);
+        if (v.bodies.x < 0.5) return p;
+        bool light = v.fwd.w > 0.5 && v.fwd.w < 1.5;    // then the picture goes out as linear light
+        if (light) p = pow(max(p, vec3(0)), vec3(1.0/2.2));
+        p = orbsOver(p, d, true, shine);
+        return light ? pow(max(p, vec3(0)), vec3(2.2)) : p;
+    }
     vec3 c = air(d);
-    float s = dot(d, v.sun.xyz);
-    c += v.pal[1].rgb*vec3(1.0,0.8,0.65)*0.18*smoothstep(0.96, 1.0, s);
-    float disc = smoothstep(0.9962, 0.9968, s);
-    c = mix(c, v.pal[4].rgb*v.sun.w, disc);
+    float s = dot(d, v.sun.xyz), size = v.bodies.y, disc = 0.0;
+    if (size > 0.0) {
+        c += v.pal[1].rgb*vec3(1.0,0.8,0.65)*0.18*smoothstep(0.96, 1.0, s);
+        if (v.walk.w > 0.0) c += v.pal[4].rgb*v.walk.w*0.9*exp(-max(length(cross(d, v.sun.xyz))/(0.0838*sqrt(size)) - 1.0, 0.0)*1.9)*step(0.0, s); // what is left to see of it in an eclipse
+        disc = smoothstep(1.0 - 0.0038*size, 1.0 - 0.0032*size, s);
+        c = mix(c, v.pal[4].rgb*v.sun.w, disc);
+    }
     float high = v.misc.w > 0.5 ? 1.0 : smoothstep(0.02,0.2,d.y);
     if (v.pal[0].w > 0.3 && high > 0.0) {
         vec3 q = floor(d*210.0);
-        c += vec3(0.8,0.85,1.0)*step(0.9972, hash(ivec3(q)+700))*(v.pal[0].w-0.3)*high;
+        c += vec3(0.8,0.85,1.0)*step(0.9972, hash(ivec3(q)+700))*(v.pal[0].w-0.3)*high*(1.0-disc);
+    }
+    if (v.bodies.x > 0.5) {
+        c = orbsOver(c, d, true, shine);
+        disc = max(disc, shine);
     }
     if (v.sky.x > 0.5 && d.y < -0.004 && v.cam.y > v.env.z) { vec4 k = clouds(d, v.env.z, false); c = mix(c, k.rgb, k.a); }
     if (v.sky.y > 0.5 && d.y > 0.004 && v.cam.y < v.sky.w) { vec4 k = clouds(d, v.sky.w, true); c = mix(c, k.rgb, k.a*(1.0 - 0.8*disc)); } // the sun shines through thin cloud
@@ -75,5 +103,7 @@ float haze(float d) { return 1.0 - exp(-pow(d/v.env.x, 2.3)); }
 vec3 daylight(vec3 n, vec3 t, float y) {
     float up = t.y*v.env.w;
     vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb + (0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w);
+    if (v.bodies.w > 0.5)
+        for (int i = 0; i < int(v.bodies.x + 0.5); i++) a += max(dot(n, v.orb[i*6].xyz), 0.0)*v.orb[i*6+1].rgb*v.orb[i*6+2].w;
     return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, (v.env.y - y)*v.env.w));
 }

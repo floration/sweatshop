@@ -72,6 +72,8 @@ struct FrameDesc {
     ViewDesc view;
     vec3 pal[10], sun;
     float night, sunPower, haze, side, base, wind, ledge;
+    int nOrb = 0, nLight = 0;  // more suns and planets
+    float orb[MAXORB][6][4], sunSize = 1, sunStrength = 1, eclipse = 0;
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
     float cloudAmount, hdrTurn, hdrExposure;
@@ -177,7 +179,7 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4];
     };
     VkInstance inst;
     VkDebugUtilsMessengerEXT dbg;
@@ -892,7 +894,9 @@ struct Renderer {
         put(u.hdr, V(f.hdr, f.hdrTurn, f.hdrExposure), hdrMips);
         put(u.surf, V((float)f.surf.shape, f.surf.side, f.surf.rho), f.surf.base);
         put(u.misc, V(f.wind, 2 * d.ty / h, f.ledge), f.stars);
-        put(u.walk, V(f.walkX, 0, f.walkZ), 0);
+        put(u.walk, V(f.walkX, 0, f.walkZ), f.eclipse);
+        put(u.bodies, V((float)f.nOrb, f.sunSize, f.sunStrength), (float)f.nLight);
+        memcpy(u.orb, f.orb, sizeof u.orb[0] * f.nOrb);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {
