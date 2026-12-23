@@ -18,6 +18,7 @@ GAME
 Up to 16 players, bots fill in. A new city every match. Pick the mode in PLAY.
 35 weapons (9 of them melee), 5 gadgets, 12 perks. Pick them in LOADOUT.
 10 ready-made classes with a bonus each in CLASSES. A new class starts on your next life. Gladiator ignores classes.
+Damage you take stays on the health bar as an orange chunk and adds up while you keep getting hit. After 0.9 seconds without a hit it drains.
 46 masks: 12 from Cocaine Diesel and 34 white paper ones. Pick one in MASKS, everyone sees it.
 
 MELEE
@@ -76,7 +77,7 @@ PLAY hosts on UDP port 27977. JOIN lists games on the LAN or takes an address. F
 BUILD
 build.bat finds Visual Studio Build Tools, or g++, and writes quarkane-diesel.exe and quarkane-diesel_prebuilt.exe.
 The Vulkan SDK is only needed to change shaders/sky.*. Cocaine Diesel's shaders ship as SPIR-V in src/assets.pak.
-Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, gear, fp, m0 to m7) run as self-tests after the build. Pictures land in obj.
+Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, gear, fp, hud, m0 to m7) run as self-tests after the build. Pictures land in obj.
 Settings go to quarkane-diesel.cfg. The baked sky is cached in %LOCALAPPDATA%\quarkane-diesel.
 
 CREDITS
