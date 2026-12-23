@@ -469,16 +469,17 @@ A paper lightbox (theme 10 of the ten below, picked in December 2026): stacked s
 The first paper version was too cartoony: round white eyeballs, grins, tongues, eyes on the cannon, black outlines, candy
 colors. The rules since then:
 
-- No eyeballs, grins or tongues. An eye is a narrow lit slit, and small balloons have no mouth at all.
-- Machines have no faces. Only animals, beasts and balloons look back at you.
+- Small balloons have no eyes, mouths or masks, only a marking. Two matching holes side by side already read as eyes.
+- No eyeballs, grins or tongues. Where something does have an eye, it is a narrow lit slit.
+- Machines have no faces. Only animals, beasts and bosses look back at you.
 - No drawn outlines. A sheet is set off from the next one by the shadow it throws.
 - Old dyed paper, not candy: nothing on screen is brighter than the lamp. Balloons still have the strongest colors.
 
 ### Models: cut out, and lit from inside
 
-- **Balloons:** each is cut differently, and the cut says what the balloon is. Drowned Blue has two channels worn down from its
-  eyes, Bile Yellow shows its ribs, Rot Green has one eye sewn shut, Iron is a helmet with somebody in it, the Plague Doctor
-  wears the beak. The ones that split have a tear low on one side, in the color of what is inside. Behind each of the plain colors and the black, white, iron and clay ones is a second sheet that
+- **Balloons:** each has its own marking, and the marking says what the balloon is. Blood Red is plain, water runs down Drowned
+  Blue, Bile Yellow shows its ribs, Rot Green has a seam sewn shut, black was clawed at, white is cracked bone, Iron is banded,
+  the striped one counts its days and the Plague Doctor has a lit cross. The ones that split have a tear low on one side, in the color of what is inside. Behind each of the plain colors and the black, white, iron and clay ones is a second sheet that
   gives it its own outline (spikes, streamers, petals, crossed bones, a moon), so shape helps where color doesn't. A row of
   small holes lights the top, and three paper strips hang from the knot. Color still tells them apart first.
 - **Beasts and bosses:** long paper lanterns, stiff sheets one behind the other, with lit slits along the sides. Medusa is a bell
@@ -493,7 +494,7 @@ colors. The rules since then:
 - **Effects:** shots are folded darts and card teeth, and a burst throws scraps. When many explosions go off at once they get
   smaller and lose their smoke, so they never hide the balloons.
 - **Horrors:** the hole under them is a mouth ringed with fangs, and one veined eye sits above the tower.
-- Modifiers (mold, chains, boils, cracks, horns) are drawn over the face and must stay readable on top of it.
+- Modifiers (mold, chains, boils, cracks, horns) are drawn over the marking and must stay readable on top of it.
 - Your lives are a skull full of blood that drains as balloons get through.
 - The font, "Rootcarve", is drawn for this game: Roman capitals with cut serifs, small capitals instead of lowercase.
 

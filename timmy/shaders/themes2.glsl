@@ -162,6 +162,7 @@ vec4 paper(int m, int t, float d, vec2 p, vec2 h, vec4 c, vec3 N, float dif, flo
   }
   // three sheets, the top ones smaller and shifted toward the light. Only the edges cast shadows, faces stay flat
   vec3 f = dye(m, c.rgb); if (m == 22) f = vec3(0.86, 0.79, 0.66); if (t == 8 || s < 4.0) return vec4(f * (0.78 + 0.25 * dif) * gr, c.a);
+  if (t == 6) { vec2 e = q * vec2(1.0 + 0.30 * q.y, 1.0) * 0.92; dif = clamp(dot(normalize(vec3(-0.42, -0.52, 0.74)), vec3(e, sqrt(max(1.0 - dot(e, e), 0.0)))), 0.0, 1.0); }  // a balloon's sheets are round: the shape's own ridge left a notch like a nose in them
   float a = dif, l = smoothstep(0.0, 0.03, a - 0.52) + smoothstep(0.0, 0.03, a - 0.80), sh = smoothstep(0.14, 0.0, 0.52 - a) * step(a, 0.52) + smoothstep(0.10, 0.0, 0.80 - a) * step(0.52, a) * step(a, 0.80); f *= 0.56 + 0.25 * l; f *= 1.0 - 0.30 * sh; f += f * l * l * 0.03;
   if (isBall(m)) { float in_ = smoothstep(0.10, 0.95, v / s); f = f * (0.92 + 0.42 * in_) + vec3(0.050, 0.026, 0.0) * in_; } else if (m == 5) f = mix(f, vec3(1.0, 0.98, 0.92), smoothstep(0.962, 0.972, a) * 0.6);  // paper doesn't shine: the lamp is inside, so it is brightest in the middle
   f += f * smoothstep(1.4, 0.4, v) * 0.35; return vec4(f * gr, c.a);
