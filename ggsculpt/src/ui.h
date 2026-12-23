@@ -19,7 +19,7 @@ static const ShowDef SHOW[NSHOW] = {
     { "Swan", "Clear ice", "Built up feather by feather, then gone over with the heat gun. Lit from behind so the ice does the work." },
     { "Tide Coming In", "Damp sand", "Bucket towers, a wall, stairs, dripped spires, and one tower that dried out too early and slid down to its natural slope." },
     { "The Old Gate", "Brickwork and sandstone", "A brick wall with a carved sandstone arch, painted once, then left out in the rain for two hundred years." },
-    { "Roman Matron", "Carrara marble, matte", "A full-figured lady in stola and veil, in the manner of ancient Rome. Every fold is laid over the body." } };
+    { "Roman Matron", "Carrara marble, matte", "A veiled lady in the manner of ancient Rome, carved out of one block. The base and the back stay rough." } };
 
 struct UI {
     App& a; std::vector<UiV> v; float S = 1, user = 1; v2 m = {}; bool down = false, click = false, right = false; const void* act = 0; int W = 1600, H = 900; float scrollL = 0, scrollR = 0, tallL = 0, tallR = 0; float wheel = 0; std::string note; double noteT = 0; int lampSel = 0; bool help = false, focusPick = false; int drawer = D_HANDS; Piece::Kiln kiln; float dryH = 24, foot = 4, years = 50, minutes = 30; bool covered = true; std::string tip; Rect view = {};

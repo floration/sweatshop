@@ -1,13 +1,14 @@
 // shows.h - the six examples. Each is a list of steps done with the same operations the tools use, so it can be watched being made.
 #pragma once
 #include "ui.h"
+#include "carve.h"
 
 struct Maker {
     App& a; Piece& p; std::function<void(const char*, float, bool)> pulse; const char* now = ""; float part = 0; int since = 0; u32 r = 12345; // pulse: what is being done, how far it is, whether it is a good moment to look
     Maker(App& a_) : a(a_), p(a_.p) {}
     float rnd(float lo = 0, float hi = 1) { return lo + (hi - lo) * Hand::rnd(r); }
     void step(const char* s, float f) { now = s; part = f; p.weigh(true); if (a.quiet) { static double t0 = nowSec(); LOG("         %5.1f s, %6.1f cm3, %6u bricks: %s", nowSec() - t0, p.cm3(), p.g.slots - p.freeSlots, s); t0 = nowSec(); } if (pulse) pulse(now, part, true); }
-    void beat() { if (++since % 220 == 0) p.g.submit(); if (pulse) pulse(now, part, false); }
+    void beat() { if (++since % 220 == 0 && p.g.open) /* strokes that miss the piece record nothing */ p.g.submit(); if (pulse) pulse(now, part, false); }
     void go(Op& o) { p.apply(o); beat(); }
     Op tool(int kind, int shape, v3 at, v3 axis, v3 side, v3 half, float round = .5f) { Op o = p.make(kind, shape, at, axis, axis, side); Piece::put(o.dim, half, 0); o.side[3] = round; o.axis[3] = Hand::reachOf(o) + tmax(half.x, half.y) + 1; if (kind == K_CUT) o.fl[0] = F_CUT; return o; }
     void add(int shape, int mat, v3 at, v3 axis, v3 side, v3 half, float round = .5f, float blend = 0, float fin = .3f, float rag = 0, float wet = -1) { Op o = tool(K_ADD, shape, at, axis, side, half, round); o.id[2] = mat; o.p1[3] = blend; o.p1[2] = fin; o.p0[3] = rag; o.col[3] = wet < 0 ? MAT[mat].wet : wet; o.axis[3] += blend + rag; go(o); }
@@ -91,6 +92,8 @@ struct Maker {
         step("Two hundred years of rain", .68f); for (int i = 0; i < 4; i++) { p.weather(50); part = .68f + .07f * i; step(now, part); } { Op o = p.make(K_COAT, S_BALL, { 0, 110, 40 }, { 0, 0, 1 }, { 0, 0, 1 }); o.dim[0] = o.dim[1] = 210; o.dim[3] = 5; o.axis[3] = 300; Piece::put(o.dir, { 1, 0, 0 }, 1); o.fl[1] = 3; o.col[0] = .05f; o.col[1] = .042f; o.col[2] = .03f; o.p1[0] = .5f; o.p1[3] = .1f; go(o); } p.fallOff(); p.weigh(true); step("Done", 1);
     }
     // ---- 6 -------------------------------------------------------------------------------------------------------------
+#include "matron.h"
+#if 0 // the first matron, put together instead of carved: not built any more, can be deleted
     // Folds of cloth. Each is a line drawn on the air around the body: rays carry it onto the surface, and a ridge or a groove follows it there.
     struct Fold { std::vector<std::pair<v3, v3>> ray; float r; bool groove; float fade; };
     void lay(const std::vector<Fold>& fs, int mat, float fin) {
@@ -146,5 +149,6 @@ struct Maker {
         step("The hand at the veil, and the feet", .93f); hand(wR + v3{ 1.8f, 5.5f, -.6f }, { -.28f, 1, -.16f }, { -.25f, .1f, 1 }, -.3f, 1); for (int k = 0; k < 2; k++) { const v3 q = k ? v3{ 15, 20.2f, 17 } : v3{ -16, 20.2f, 17 }, d = norm(k ? v3{ .22f, 0, 1 } : v3{ -.34f, 0, 1 }), c = cross(Y, d); limb(M, q, q + d * 10 - v3{ 0, 1.2f, 0 }, 5, 3.4f, .7f, F); for (int i = 0; i < 5; i++) { const float x = (i - 2) * 1.95f * (k ? -1 : 1); limb(M, q + d * 8 + c * x - v3{ 0, 1.4f, 0 }, q + d * (15.2f - i * .85f) + c * (x * 1.08f) - v3{ 0, 2.0f, 0 }, 1.45f, i ? 1.05f : 1.4f, .4f, F); } }
         step("A thin lime wash rubbed in, so it stays matte", .97f); p.tidy({ 0, 130, 0 }, 260, false, 2); p.fallOff(); { Op o = p.all(K_COAT); o.fl[1] = 7; o.fl[2] = 0; o.drag[0] = -9; o.col[0] = .82f; o.col[1] = .79f; o.col[2] = .73f; o.p1[0] = .86f; go(o); } p.weigh(true); step("Done", 1);
     }
+#endif
     void make(int i) { a.hand.on = false; a.hand.spin = a.hand.mirror = false; a.hand.around = 1; switch (i) { case 0: vase(); break; case 1: shell(); break; case 2: swan(); break; case 3: castle(); break; case 4: gate(); break; default: matron(); } p.modified = false; a.touchAll(); }
 };

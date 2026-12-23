@@ -91,7 +91,7 @@ EXAMPLES
   Swan                    clear ice, finished with the heat gun
   Tide Coming In          a sandcastle, with one tower that dried out and slid
   The Old Gate            brickwork and carved sandstone, two hundred years in the rain
-  Roman Matron            Carrara marble left matte under a rubbed-in lime wash: a full-figured lady in stola, wrap and veil
+  Roman Matron            matte Carrara marble, carved from one block by taking stone away: a veiled lady, half length, base and back left rough
   They are built step by step in src\shows.h with the same operations the tools use. There are no stored models.
 
 BUILDING
