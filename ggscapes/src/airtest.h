@@ -1,7 +1,7 @@
 // airtest.h - self-tests for what is in the air: aircraft, balloons, birds, clouds, weather and who is flying about. Included by main.cpp.
 #pragma once
 
-static void airSheet(int from, int to) { // every model of these kinds, one picture each
+static void airSheet(int from, int to, const char* called = "air_models_") { // every model of these kinds, one picture each
     const int w = 480, h = 360, across = 5, down = 4;
     A.size(w, h, 1);
     A.r.sizeWindow(w, h);
@@ -9,11 +9,12 @@ static void airSheet(int from, int to) { // every model of these kinds, one pict
     std::vector<u8> sheet;
     int n = 0, no = 0;
     auto flush = [&] {
-        if (n) savePng(g_dir + "test_results\\air_models_" + std::to_string(no++) + ".png", w * across, h * down, 3, 8, sheet.data(), w * across * 3);
+        if (n) savePng(g_dir + "test_results\\" + called + std::to_string(no++) + ".png", w * across, h * down, 3, 8, sheet.data(), w * across * 3);
         n = 0;
     };
     for (const grow::Preset& p : grow::PRESETS) {
-        if (p.kind < from || p.kind > to) continue;
+        const bool wave = &p >= grow::preset(grow::WAVES[0][0]);
+        if (from < 0 ? !wave : wave || p.kind < from || p.kind > to) continue; // from -1: the ones off the record sleeves
         auto a = std::make_shared<Asset>();
         a->name = p.name;
         Piece pc = newPiece(grow::meshOf(grow::madeOf(p)));
@@ -27,6 +28,7 @@ static void airSheet(int from, int to) { // every model of these kinds, one pict
         A.dropAll();
         A.noteT = 0;
         settle();
+        if (wave) A.cam = camAt(A.cam.aim(), A.cam.yaw, A.cam.pitch, A.cam.dist * .6f), A.reframe = false;
         memset((void*)&A.ui.in, 0, offsetof(Input, chars));
         A.ui.in.x = A.ui.in.y = -100;
         A.ui.begin(A.ui.in);

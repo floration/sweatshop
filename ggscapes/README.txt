@@ -16,10 +16,10 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   209 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+  Objects   283 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
-            birds, clouds), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            birds, clouds, things for vaporwave, synthwave and barber beats), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -95,6 +95,17 @@ VEHICLES AND MACHINES
   Traffic   the "traffic" knob of a road puts vehicles on it that fit: cars and trucks on a highway, tractors on
             a farm track, trains on rails. They keep right and follow bridges and slopes. "More traffic" on the
             Roads node does it for a whole net. They are parked there: nothing drives.
+
+VAPORWAVE, SYNTHWAVE AND BARBER BEATS
+  74 objects under those three headings in Objects, all grown from knobs. Five new kinds make most of them:
+  Statue       marble busts, heads, hands and robed figures: hair, beard, cloth, sunglasses, blindfold, laurel, headphones,
+               flowers or a veil, cut into slices, broken off, veins in the stone
+  Electronics  computer, television, boombox, cassette, synthesizer, drum machine, arcade cabinet, turntable, tape machine,
+               floppy disks, windows that won't close. Screens show one of eight pictures, and can glitch
+  Neon sign    20 shapes and words, on a board, a frame or a brick wall, repeated behind, with tubes burned out
+  Scenery      checkered floors, grid hills, a pool, arches, stairs to nowhere, a light tunnel, a dolphin, a wedge car
+  Barber shop  pole, chair, mirror with bulbs, scissors, combs, razor, saxophone, armchair, records, whiskey, blinds, lamp
+  Screens, neon and bulbs shine by themselves, so they stay bright at night. They do not light what is around them.
 
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
@@ -232,7 +243,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -254,6 +265,8 @@ SOURCE
   src\weather.h        kinds of weather and the skies that come with it; shaders\weather.glsl draws clouds, fog,
                        snow and puddles, src\air.h what falls and who flies
   src\growair.h        aircraft, balloons, birds and solid clouds
+  src\growstatue.h     statues; src\growwave.h electronics, neon, scenery and the barber shop; src\growwaves.inc the
+                       ready-made ones of vaporwave, synthwave and barber beats
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

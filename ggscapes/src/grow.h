@@ -855,6 +855,8 @@ static void column(const Made& q, Mold& m, bool fine) {
 #include "growwire.h"
 #include "growmach.h"
 #include "growair.h"
+#include "growstatue.h"
+#include "growwave.h"
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -878,10 +880,15 @@ static const Kind KINDS[] = {
     { "balloon", "balloon or airship", "Hot air balloons, blimps, kites, parachutes and lanterns: cloth in strips, and what hangs from it.", KNOBS(BALLOON), { "cloth", "second color", "basket, cabin" }, balloon },
     { "birds", "birds", "One bird, or a flock in a V, a line, a cloud or a circle.", KNOBS(BIRDS), { "body", "wing tips", "beak" }, birds },
     { "cloud", "cloud", "A solid cloud to put where you want one, from a puff to a thunderhead. The ones that fill the sky are under Look, weather.", KNOBS(CLOUD), { "bright side", "dark side", "underneath" }, cloudHeap },
+    { "statue", "statue", "Busts, heads, hands and robed figures in marble. Give them sunglasses, cut them into slices, break a piece off.", KNOBS(STATUE), { "marble", "veins, what it wears", "foot, plinth" }, statue },
+    { "retro", "old electronics", "Computers, televisions, tapes, synthesizers and an arcade cabinet. Their screens show what you pick.", KNOBS(RETRO), { "case", "color", "second color, light" }, retro },
+    { "dream", "dream scenery", "Pools, checkered floors, arches, grid hills, light tunnels, chrome, and a dolphin.", KNOBS(DREAM), { "color", "second color", "third color" }, dream },
+    { "neon", "neon sign", "Glass tube bent into a picture or a word, one behind the other if you like.", KNOBS(NEON), { "tube", "second tube", "behind it" }, neon },
+    { "parlor", "barber shop", "What stands in a barber shop, and in the lounge behind it.", KNOBS(PARLOR), { "color", "second color", "third color" }, parlor },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_CLOUD + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_PARLOR + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1120,7 +1127,9 @@ static const Preset PRESETS[] = {
     { "thunderhead", 19, { 160, .9f, 1, 30, .9f, .8f, .95f, .8f, 0, .5f }, { 0xf4f2f0, 0x7c8698, 0x4c5464 } },
     { "long flat cloud", 19, { 90, .35f, .1f, 14, .4f, .4f, 0, 0, .8f, 0 }, { 0xfcfaf6, 0xb8c2ce, 0xa0aab8 } },
     { "rain cloud", 19, { 80, .8f, .3f, 20, .8f, .7f, .2f, 0, 0, .8f }, { 0x9ca4ae, 0x666e7a, 0x4a515c } },
+#include "growwaves.inc"
 };
+static const char* const WAVES[3][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;

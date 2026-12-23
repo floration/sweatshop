@@ -600,7 +600,7 @@ static void growChecks() {
             }
         vec3 s = hi[0] - lo[0], s2 = hi[1] - lo[1];
         float off = tmax(fabsf(s2.y - s.y) / s.y, fabsf((s2.x + s2.z) - (s.x + s.z)) / (s.x + s.z));
-        bool ok = sound(*a) && sound(*b) && vtxHash(*a) == vtxHash(*c) && vtxHash(*a) != vtxHash(*d) && lo[0].y > -.35f * s.y - .3f && lo[0].y < .1f * s.y && a->size() / 3 < 16000 && b->size() / 3 < 2600 && off < .35f;
+        bool ok = sound(*a) && sound(*b) && vtxHash(*a) == vtxHash(*c) && vtxHash(*a) != vtxHash(*d) && lo[0].y > -.35f * s.y - .3f && lo[0].y < .1f * s.y && a->size() / 3 < (p.kind == grow::K_STATUE ? 26000 : 16000) && b->size() / 3 < 2600 && off < .35f;
         LOG("  %s %-20s %5d triangles, %4d from afar, %5.1f ms, %.1f x %.1f x %.1f m, starts at %.2f, afar %.0f%% off in size", ok ? "ok  " : "BAD ", p.name, (int)a->size() / 3, (int)b->size() / 3, ms, s.x, s.y, s.z, lo[0].y, off * 100);
         bad += !ok;
         slow = tmax(slow, ms);

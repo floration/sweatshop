@@ -159,7 +159,7 @@ struct App {
     std::vector<vec3> ranges;
     Node clip = {};
     Pop pop;
-    static const int SKETCH_Y = 13600, CARDS = 560; // 80 rows of 7 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, CARDS = 616; // 88 rows of 7 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -1404,6 +1404,12 @@ struct App {
             ui.wrap(M, y, hw, "Open one and change how it grows.", SMALL, SOFT, 14 * K);
             y -= 4 * K;
             for (const grow::Preset& p : grow::PRESETS) {
+                for (auto& w : grow::WAVES)
+                    if (!strcmp(w[0], p.name)) {
+                        done();
+                        ui.heading(M, y, hw, w[1]);
+                        y += 5 * K;
+                    }
                 pos(x);
                 std::string key = std::string("grown") + p.name, what = std::string("grown:") + p.name;
                 if (card(key, x, y, cw, key, p.name, put ? item == what : s.kind && s.asset && s.asset->from == what && assetFile.empty(), false) == 1) {
@@ -1984,9 +1990,9 @@ static void shot(const char* name, bool panels) {
 }
 static void allThumbs(int tab) {
     A.tab = tab;
-    for (int i = 0; i < 6000; i++) {
+    for (int i = 0, rest = 0; i < 20000 && rest < 12; i++) { // the worker also rests a moment between two pictures
         A.thumbs();
-        if (A.w.idle() && i > 60) break;
+        rest = A.w.idle() && i > 60 ? rest + 1 : 0;
         Sleep(5);
     }
 }
@@ -2192,6 +2198,7 @@ static void checks() {
 #include "linktest.h"
 #include "voxtest.h"
 #include "ubxtest.h"
+#include "wavetest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2489,6 +2496,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("links")) linkTest();
     if (has("voxels")) voxTest();
     if (has("universe")) ubxTest();
+    if (has("waves")) waveTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

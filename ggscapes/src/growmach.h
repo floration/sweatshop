@@ -43,7 +43,7 @@ struct Fab {
     Mold& m;
     bool fine;
     u32 seed;
-    float rust = 0;
+    float rust = 0, least = 1e-3f; // thinner than that is left out
     vec3 o = { 0, 0, 0 }, F = { 0, 0, -1 }, R = { 1, 0, 0 };
     Fab(Mold& mold, bool fn, u32 sd, float ru) : m(mold), fine(fn), seed(sd), rust(ru) {}
     vec3 at(float s, float u, float h) const { return o + F * s + R * u + UP * h; }
@@ -87,7 +87,7 @@ struct Fab {
         }
     }
     void brick(float s0, float s1, float u0, float u1, float h0, float h1, vec3 col) {
-        if (s1 - s0 < 1e-3f || u1 - u0 < 1e-3f || h1 - h0 < 1e-3f) return;
+        if (s1 - s0 < least || u1 - u0 < least || h1 - h0 < least) return;
         auto P = [&](int i) { return at(i & 1 ? s1 : s0, i & 2 ? u1 : u0, i & 4 ? h1 : h0); };
         sheet(P(0), P(1), P(3), P(2), col * .6f, -UP);
         sheet(P(4), P(5), P(7), P(6), col * 1.05f, UP);
