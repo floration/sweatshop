@@ -64,6 +64,11 @@ static inline int bayer8(int x, int y) {
     int q = x ^ y; return (q & 1) << 5 | (y & 1) << 4 | (q & 2) << 2 | (y & 2) << 1 | (q & 4) >> 1 | (y & 4) >> 2;
 }
 
+// a shade between 0 (first color of the ramp) and 1 (last), with flat steps and a dithered seam between them
+static inline uint32_t ramp(const uint32_t* r, int n, float v, int x, int y, float hard = 1.5f) {
+    v = tclamp(v, 0.f, 0.9999f) * (n - 1); int i = (int)v; float f = (v - i - 0.5f) * hard + 0.5f; return r[i + (bayer8(x & 7, y & 7) < f * 64 ? 1 : 0)];
+}
+
 static inline void pset(int x, int y, uint32_t c) { if ((unsigned)x < (unsigned)W && (unsigned)y < (unsigned)H) FB[y * W + x] = c; }
 // see-through means dithered: a is the share of pixels that get painted
 static inline void pblend(int x, int y, uint32_t c, float a) {

@@ -190,6 +190,18 @@ static void drawCritter(int kind, float x, float y, int face, float ang, float t
         rectFill(fl0(x) - 2, fl0(y) - 1, 1, 2, YELLOW); rectFill(fl0(x) + 1, fl0(y) - 1, 1, 2, YELLOW); pset(fl0(x) - 1, fl0(y) + 2, W1); pset(fl0(x) + 1, fl0(y) + 2, W1); break;
     }
 }
+// an earthworm about 22 pixels long: ringed, shiny along the back, bunching up and stretching as it goes
+static void drawWorm(float x, float y, int face, float t, float size) {
+    static const u32 SKIN[4] = { ORCHID, ROSE, PINK, CREAM }; const int N = 23; float px[N], py[N];
+    for (int i = 0; i < N; i++) { float u = i / (N - 1.f) - 0.5f; px[i] = x + face * u * (19 + sinf(t * 3) * 2.5f) * size; py[i] = y + sinf(u * 8.5f - t * 3) * 2.4f * size * (i > 15 ? 1 - (i - 15) * 0.09f : 1); }
+    auto R = [&](int i) { return (i < 4 ? 0.9f + i * 0.3f : i > 19 ? 2.7f : i > 11 && i < 16 ? 2.4f : 2.0f) * size; };
+    for (int i = 0; i < N; i++) { float r = R(i); for (int b = fl0(py[i] - r); b <= fl0(py[i] + r); b++) for (int a = fl0(px[i] - r); a <= fl0(px[i] + r); a++) { float dx = a + 0.5f - px[i], dy = b + 0.5f - py[i]; if (dx * dx + dy * dy <= r * r) { rectFill(a - 1, b, 3, 1, INK); rectFill(a, b - 1, 1, 3, INK); } } }
+    for (int i = 0; i < N; i++) {
+        float r = R(i); bool band = i > 11 && i < 16, ring = i % 4 == 0 && i < 19;   // the saddle near the head, and the rings
+        for (int b = fl0(py[i] - r); b <= fl0(py[i] + r); b++) for (int a = fl0(px[i] - r); a <= fl0(px[i] + r); a++) { float dx = a + 0.5f - px[i], dy = b + 0.5f - py[i]; if (dx * dx + dy * dy > r * r) continue; float v = -dy / r; pset(a, b, band ? (v > 0.2f ? CREAM : PEACH) : SKIN[(v > 0.5f ? 3 : v > -0.4f ? 2 : 1) - ring]); }
+    }
+    int hx = fl0(px[N - 1]), hy = fl0(py[N - 1]); rectFill(hx + face, hy - 1, 1, 2, INK); rectFill(hx - face, hy - 1, 1, 2, INK);
+}
 static void drawCrate(float x, float y, bool open, float t) {
     int ix = fl0(x), iy = fl0(y); rectFill(ix - 7, iy - 5, 15, 11, INK); rectFill(ix - 6, iy - 4, 13, 9, PEACH); rectFill(ix - 6, iy - 4, 13, 1, CREAM); rectFill(ix - 6, iy + 1, 13, 1, PURPLE); for (int i = 0; i < 13; i += 2) { pset(ix - 6 + i, iy + 2, ROSE); pset(ix - 6 + i, iy + 4, ROSE); if (i < 12) pset(ix - 5 + i, iy + 3, ROSE); }
     if (open) { rectFill(ix - 5, iy - 5, 11, 4, INK); return; }
@@ -233,6 +245,25 @@ static void drawItem(int w, float x, float y, float a, float t) {
 }
 
 // ---- sky: dithered bands and three rows of hills ----
+// A cloud is a heap of balls lit from the upper left. The dither belongs to the cloud and drifts along with it.
+struct Cloud { int w, h; std::vector<u32> px; }; static const int CLOUDS = 9; static Cloud g_clouds[CLOUDS];
+static void makeCloud(int id) {
+    static const u32 R[6] = { INDIGO, BLUE, AZURE, SKY, WHITE, WHITE }; struct Puff { float x, y, z, r; }; std::vector<Puff> p;
+    uint32_t s = hash2(id, 977) | 1; for (int i = 0; i < 5; i++) xrand(s); float big = 0.55f + 0.45f * id / (CLOUDS - 1), len = (95 + frand(s) * 75) * big; Cloud& c = g_clouds[id]; c.w = (int)len + 72; c.h = (int)(96 * big) + 12; c.px.assign(c.w * c.h, 0);
+    float base = c.h - 12.f, peak = frange(s, 0.3f, 0.7f); int n = 5 + (int)(len / 30);
+    for (int i = 0; i < n; i++) { float f = (i + 0.5f) / n, e = 1 - fabsf(f - peak) / tmax(peak, 1 - peak), r = (12 + 13 * e) * big * frange(s, 0.9f, 1.15f); p.push_back({ 36 + f * len, base - r * 0.6f - e * 12 * big, frange(s, -4, 4), r }); }
+    for (int i = 0; i < n * 3; i++) {   // smaller ones: along the top edge, and bulging out of the front
+        Puff q = p[i % n]; bool front = i >= n * 2; float a = front ? frange(s, 0, TAU) : frange(s, -PI * 0.95f, -PI * 0.05f), d = q.r * (front ? frange(s, 0.15f, 0.55f) : frange(s, 0.6f, 0.85f)), r = q.r * frange(s, 0.42f, 0.66f);
+        p.push_back({ q.x + cosf(a) * d, q.y + sinf(a) * d, q.z + (front ? sqrtf(tmax(0.f, q.r * q.r - d * d)) - r * 0.45f : q.r * 0.25f), r });
+    }
+    for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++) {
+        float in = 0, nx = 0, ny = 0, nz = 0, sum = 0;   // where balls meet, their surfaces melt together: soft folds, no hard seams
+        for (auto& q : p) { float dx = x - q.x, dy = y - q.y; if (dy > 0) dy *= 1.4f; float d2 = dx * dx + dy * dy; if (d2 >= q.r * q.r) continue; float hh = sqrtf(q.r * q.r - d2), k = expf((q.z + hh) / (1.5f * big)) * tmin(1.f, hh / 3); in = tmax(in, q.r - sqrtf(d2)); sum += k; nx += k * dx / q.r; ny += k * dy / q.r; nz += k * hh / q.r; }
+        if (in <= 0 || sum <= 0 || bayer8(x & 7, y & 7) >= in / 1.6f * 64) continue;   // the rim frays into the sky
+        float v = 0.44f + 0.46f * (nx * -0.50f + ny * -0.74f + nz * 0.42f) / sum + 0.20f * (base - y) / base;
+        c.px[y * c.w + x] = ramp(R, 6, v, x, y, 1.1f);
+    }
+}
 static void drawSky(int camx, int camy, float time) {
     static const u32 B[8] = { NAVY, INDIGO, BLUE, AZURE, SKY, CREAM, PEACH, ROSE };
     int up = (int)(camy * 0.35f) + 70 + 1024;
@@ -241,9 +272,12 @@ static void drawSky(int camx, int camy, float time) {
         int yy = y + up; float t = tclamp((yy - 1024) / 44.0f, 0.f, 6.999f); int k = (int)t, f = (int)(((t - k) - 0.3f) / 0.7f * 65), row = bayer8(0, yy);
         for (int x = 0; x < W; x++) FB[y * W + x] = B[k + ((k & 1 ? row + ((x + yy) & 1) * 9 : bayer8(x, yy)) < f)];
     }
-    for (int i = 0; i < 9; i++) {
-        uint32_t h = hash2(i, 31); float cx = fmodf((h % 900) + time * (3 + (i & 3)) - camx * 0.08f + 9000, 900.f) - 130, cy = 10.f + (h >> 10) % 100 - camy * 0.2f; cx = floorf(cx); cy = floorf(cy);
-        for (int pass = 0; pass < 2; pass++) for (int j = 0; j < 5; j++) { uint32_t q = hash2(i * 8 + j, 7); circleFill(cx + j * 15, cy + (q % 5) - pass * 2.f + 2, 6.f + (q >> 4) % 6 + (j == 2) * 4, pass ? WHITE : INDIGO); }
+    // clouds: small ones far off and slow, big ones closer
+    static bool made = false; if (!made) { made = true; for (int i = 0; i < CLOUDS; i++) makeCloud(i); }
+    for (int i = 0; i < CLOUDS; i++) {
+        uint32_t h = hash2(i, 31); const Cloud& c = g_clouds[i]; float near_ = 0.4f + 0.6f * i / (CLOUDS - 1);
+        int cx = fl0(fmodf(i * 397 % 1060 + h % 60 + time * 5 * near_ - camx * 0.12f * near_ + 10600, 1060.f)) - 250, cy = fl0((h >> 10) % 70 + 8 + (1 - near_) * 70 - camy * 0.2f - c.h * 0.4f);
+        for (int y = tmax(0, -cy); y < c.h && cy + y < H; y++) for (int x = tmax(0, -cx); x < c.w && cx + x < W; x++) if (u32 p = c.px[y * c.w + x]) FB[(cy + y) * W + cx + x] = p;
     }
     static const u32 HC[3][3] = { { AZURE, BLUE, SKY }, { TEAL, SEA, GREEN }, { NAVY, SLATE, INDIGO } }; static const int HP[3] = { P_SCAN, P_DIAG, P_SCALE };
     static const float PX[3] = { 0.12f, 0.24f, 0.42f };
@@ -294,7 +328,7 @@ static void drawGround(int camx, int camy, float time) {
             for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? SLATE : PLUM; }
             for (u64 v = s & ~dark; v; v &= v - 1) {
                 int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = col[i];
-                if ((cave | edge) & bit) { int l = lay[i]; c = l >= L_PLANT ? (l == L_GRASS || (cave & bit) ? c : INK) : LAYER[l].col[cave & ~burn & bit ? 2 : 1]; }
+                if ((cave | edge) & bit) { int l = lay[i]; c = l >= L_PLANT ? (l == L_GRASS ? c : INK) : LAYER[l].col[cave & ~burn & bit ? 2 : 1]; }
                 else if (ink & bit) c = INK;
                 out[x + i] = c;
             }

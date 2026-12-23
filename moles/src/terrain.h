@@ -270,42 +270,11 @@ static float vnoise(float x, float y, uint32_t seed) {
 static float fbm(float x, float y, uint32_t s) { return vnoise(x, y, s) * 0.57f + vnoise(x * 2.03f, y * 2.03f, s + 1) * 0.29f + vnoise(x * 4.1f, y * 4.1f, s + 2) * 0.14f; }
 
 static int g_surf[WW];
-static void putGround(int x, int y, u32 c) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) { g_solid.set(x, y); g_col[y][x] = c; g_lay[y][x] = L_PLANT; } }
-
-static void giantCarrot(int x, int y, int len, int w, uint32_t& s) {
-    for (int k = 0; k < 5; k++) {   // the leaves
-        float a = -PI / 2 + (k - 2) * 0.27f, l = 20 + frand(s) * 12, px = (float)x, py = (float)y;
-        for (float t = 0; t < l; t += 0.5f) {
-            px += cosf(a) * 0.5f; py += sinf(a) * 0.5f; a += (k - 2) * 0.006f; int th = t < l * 0.35f ? 1 : 2;
-            for (int o = -th; o <= th; o++) if (th == 1 || ((int)t + abs(o)) % 3) putGround((int)px + o, (int)py, o < 0 ? MINT : GREEN);
-        }
-    }
-    for (int j = 0; j < len; j++) {
-        float t = j / (float)len, h = w * sqrtf(tmin(1.f, j / 5.f + 0.3f)) * (1 - t * t * 0.95f), sway = sinf(t * 2.4f) * 5;
-        for (int i = (int)-h; i <= (int)h; i++) {
-            float u = i / tmax(h, 1.f); int b = bayer8(x + i, y + j); u32 c = b < (-u - 0.3f) * 110 ? YELLOW : b < (u - 0.1f) * 90 ? ROSE : PEACH;
-            if ((j * 7 + (int)(hash2(x, j / 6) & 7)) % 13 == 0 && fabsf(u) > 0.2f) c = PURPLE;
-            int px = x + i + (int)sway, py = y + j; putGround(px, py, c);
-            if ((unsigned)px < (unsigned)WW && (unsigned)py < (unsigned)WH) g_hard.r[py][(px >> 6) + 1] &= ~(1ull << (px & 63));
-        }
-    }
-}
-static void giantMushroom(int x, int y, int h, int cap) {
-    for (int j = -6; j < h; j++) { int hw = 4 + (j < 3 ? 2 : 0); for (int i = -hw; i <= hw; i++) putGround(x + i, y - j, i < -2 ? WHITE : i > 2 || (i > 0 && ((x + i + y - j) & 1)) ? PEACH : CREAM); }
-    int cy = y - h;
-    for (int j = 0; j <= cap * 3 / 4; j++) {
-        float t = j / (cap * 0.75f); int hw = (int)(cap * sqrtf(1 - t * t));
-        for (int i = -hw; i <= hw; i++) {
-            u32 c = j < 3 ? PURPLE : bayer8(x + i, cy - j) < (i / (float)cap - j / (float)cap * 0.5f + 0.55f) * 64 ? ROSE : PINK;
-            int sx = (i + 200) % 13 - 6, sy = (j + (((i + 200) / 13) & 1) * 5) % 11 - 5; if (sx * sx + sy * sy < 7 && j > 3 && j < cap * 0.68f) c = WHITE;
-            putGround(x + i, cy - j, c);
-        }
-    }
-}
+#include "plants.h"
 
 static void genMap(uint32_t seed) {
     g_mapSeed = seed; uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
-    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear();
+    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear(); g_plants.clear();
     // Floyd-Steinberg over the whole map, one row of carried error at a time
     { static float err[2][WW + 2]; memset(err, 0, sizeof err); memset(g_diffuse, 0, sizeof g_diffuse);
       for (int y = 0; y < WH; y++) {
@@ -349,8 +318,14 @@ static void genMap(uint32_t seed) {
         if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = SKY;
         else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = INK;
     }
-    for (int i = 0; i < 6; i++) { int x = 230 + i * 270 + xrand(s) % 130; if (g_solid.get(x, g_surf[x] + 8)) giantCarrot(x, g_surf[x] - 3, 44 + xrand(s) % 46, 8 + xrand(s) % 6, s); }
-    for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; for (int k = 0; k < 40 && g_solid.countBox(x - 32, g_surf[x] - 22, 64, 8) > 0; k++) x += 6; if (g_solid.get(x, g_surf[x] + 8)) giantMushroom(x, g_surf[x], 22 + xrand(s) % 22, 17 + xrand(s) % 10); }
+    uint32_t caveSeed = s; s ^= 0x5bd1e995; if (!s) s = 1;   // the plants roll their own dice, so changing them leaves the caves alone
+    for (int i = 0; i < 6; i++) { int x = 230 + i * 270 + xrand(s) % 130; if (g_solid.get(x, g_surf[x] + 8)) giantCarrot(x, g_surf[x] - 9, 58 + xrand(s) % 46, 11 + xrand(s) % 6, s); }
+    for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; for (int k = 0; k < 40 && g_solid.countBox(x - 32, g_surf[x] - 22, 64, 8) > 0; k++) x += 6; if (g_solid.get(x, g_surf[x] + 8)) {
+        int kind = i % 3, h = 26 + xrand(s) % 20, cap = kind == 1 ? 15 + xrand(s) % 5 : 21 + xrand(s) % 8, side = xrand(s) & 1 ? 1 : -1; g_plants.push_back(x);
+        for (int n = 0; n < 2; n++) { int q = tclamp(x + (n ? -side * 20 : side * 17), 0, WW - 1), k = n ? 11 : 15; if (abs(g_surf[q] - g_surf[x]) < 16) giantMushroom(q, g_surf[q] + 1, k - 2 + xrand(s) % 4, k / 2 + 1, kind, frange(s, 0, 4) * (n ? -side : side), s); }   // small ones at its foot
+        giantMushroom(x, g_surf[x] + 1, h, cap, kind, frange(s, -5, 5), s);
+    } }
+    s = caveSeed;
     // sealed caves: chains of discs that keep their distance from each other and from the surface, all of it fogged
     for (int t = 0; t < 3000 && g_caves.size() < 34; t++) {
         Cave c; bool low = g_caves.size() >= 6; float x = frange(s, 90, WW - 90.f), y = g_surf[(int)x] + (low ? frange(s, 130, WH - 300.f) : frange(s, 95, 190)), a = frand(s) < 0.5f ? 0 : PI; int n = 3 + xrand(s) % 6; bool ok = true;

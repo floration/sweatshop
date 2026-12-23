@@ -416,7 +416,7 @@ static void drawWorld(float time) {
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
     if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
     drawGround(sx, sy, time);
-    for (auto& g : g_grubs) if (!g.gone && (g.loose || g_seeAll || !g_dark.get(fl(g.x), fl(g.y))) && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) for (int i = 0; i < 13; i++) { float x = g.x - 6 + i - sx, y = g.y + sinf(i * 0.7f + time * 5) * 2 - sy; rectFill(fl(x), fl(y) - 1, 1, 3, i % 4 == 3 ? WHITE : PINK); pset(fl(x), fl(y) + 2, INK); pset(fl(x), fl(y) - 2, INK); }
+    for (auto& g : g_grubs) if (!g.gone && (g.loose || g_seeAll || !g_dark.get(fl(g.x), fl(g.y))) && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) drawWorm(g.x - sx, g.y - sy, hash2(fl(g.x), 3) & 1 ? 1 : -1, time + (hash2(fl(g.x), 9) & 255) * 0.1f, g.heal > 20 ? 1.35f : g.heal < 20 ? 0.8f : 1);
     for (auto& c : g_crates) if (!fogged(c.x, c.y)) drawCrate(c.x - sx, c.y - sy, c.open, time);
     if (g_rope.on) {
         g_rope.x.push_back(m.x); g_rope.y.push_back(m.y);

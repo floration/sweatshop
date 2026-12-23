@@ -62,4 +62,5 @@ BUILDING
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD
   src\draw.h     font, sprites, sky, ground, fog    src\main.cpp window, input, menus
+  src\plants.h   the giant carrots and mushrooms
   src\audio.h    synthesized sounds                 src\vk.h     Vulkan presenter

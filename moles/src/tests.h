@@ -59,7 +59,8 @@ static int runTests() {
     { int bad = 0, few = 99, en = 0; for (int g = 0; g < 10; g++) { newGame(50 + g * 13); bad += openCaves(); few = tmin(few, (int)g_caves.size()); en += (int)g_en.size(); } LOG("ten maps: at least %d caves, %d enemies on average", few, en / 10); expect(!bad, "caves stay fogged until opened"); expect(few >= 18, "enough caves"); }
     newGame(4); t = nowUs(); for (int i = 0; i < 1000; i++) openCaves(); LOG("looking for opened caves: %.0f us", (nowUs() - t) / 1000); t = nowUs(); for (int i = 0; i < 200; i++) buildFlow(); LOG("path field: %.0f us", (nowUs() - t) / 200);
     // the soil fog: hidden from the start except around the mole, and digging uncovers a small radius and nothing else
-    { newGame(4); int a = count(g_dark), near_ = 0, far_ = 0; Mask* was = new Mask(g_dark); float px = g_me.x, py = g_me.y; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 4, g_me.y + 40); k.dig = true; tickGame(k); }
+    // (without caves: opening one shows its walls too)
+    { newGame(4); g_en.clear(); for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) { g_solid.r[y][w] |= g_fog.r[y][w]; g_fog.r[y][w] = 0; } int a = count(g_dark), near_ = 0, far_ = 0; Mask* was = new Mask(g_dark); float px = g_me.x, py = g_me.y; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 4, g_me.y + 40); k.dig = true; tickGame(k); }
       for (int y = 0; y < WH; y++) for (int x = 0; x < WW; x++) { if (dist((float)x, (float)y, g_me.x, g_me.y) < SIGHT - SOFT - 1) near_ += g_dark.get(x, y); if (was->get(x, y) && !g_dark.get(x, y)) { float u = tclamp((y - py) / tmax(1.f, g_me.y - py), 0.f, 1.f); if (dist((float)x, (float)y, lerpf(px, g_me.x, u), lerpf(py, g_me.y, u)) > SIGHT + 24) far_++; } }
       delete was; LOG("soil fog: %d pixels hidden at the start, %d after digging, %d hidden beside the mole, %d uncovered far off", a, count(g_dark), near_, far_); expect(a > WW * WH / 2 && !near_ && !far_, "soil is hidden except around the mole"); newGame(4); }
     g_seeAll = true;
@@ -108,6 +109,7 @@ static int runTests() {
     // each kind alone against a standing mole, in a hollow of its own, then against one that shoots back
     for (int kind = 0; kind < ENEMIES; kind++) for (int fight = 0; fight < 2; fight++) {
         newGame(4); g_en.clear(); float cx = 960, cy = 900; auto hollow = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); }); };
+        for (int y = 780; y < 1020; y++) for (int x = 760; x < 1160; x++) { g_solid.set(x, y); g_fog.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); }   // no real cave may run into it
         for (int i = -4; i <= 4; i++) hollow(cx + i * 24, cy, 30); respawn(); g_me.x = cx - 80; g_me.y = cy; Enemy e = {}; e.kind = kind; e.hp = EK[kind].hp; e.x = cx + 80; e.y = cy; e.state = HUNT; e.face = -1; g_caves[0].left = 1; g_en.push_back(e); int i = 0, first = -1; bool pic = false;
         for (; i < 3000 && !g_me.dead && !g_en.empty(); i++) { Input k = aimAt(g_en[0].x, g_en[0].y); k.fire = fight != 0; tickGame(k); if (g_me.hp < 100 && first < 0) first = i; if (!fight && !pic && i == 60) { pic = true; snapCam(cx, cy); shot(fmt("4%d_%s", kind, EK[kind].name).c_str()); } }
         LOG("%s, mole %s: first hurt at %.1f s, ends at %.1f s with %d hp, enemy %s", EK[kind].name, fight ? "shooting" : "standing", first / 60.f, i / 60.f, g_me.hp, g_en.empty() ? "dead" : "alive");
@@ -125,6 +127,11 @@ static int runTests() {
     // every layer up close: its main pattern and both kinds of pocket, then what the mole packs and rock
     rectFill(0, 0, W, H, INK); for (int l = 0; l < 10; l++) for (int p = 0; p < 3; p++) for (int y = 0; y < 66; y++) for (int x = 0; x < 58; x++) pset(4 + (l % 5) * 63 + x, 4 + (l / 5) * 70 * 1 + y, LAYER[l].col[pattern(LAYER[l].pat[y / 22], x + 600, y + 700, x / 57.f)]);
     writePNG("test_results/52_patterns.png", 0, 0, 317, 144, 4);
+    // every plant up close, the worms, and the sky by itself
+    { static u32 sheet[H * W]; for (u32& v : sheet) v = INK; for (size_t i = 0; i < g_plants.size() && i < 10; i++) { int px = tclamp(g_plants[i] - 64, 0, WW - W), py = g_surf[g_plants[i]] - 75; drawSky(px, py, 0); drawGround(px, py, 0); int ox = (int)(i % 5) * 128, oy = (int)(i / 5) * 180, from = tclamp(g_plants[i] - 63 - px, 0, W - 126); for (int y = 0; y < 178; y++) for (int x = 0; x < 126; x++) sheet[(oy + y) * W + ox + x] = FB[y * W + x + from]; }
+      memcpy(FB, sheet, sizeof FB); offPalette(); writePNG("test_results/57_plants.png", 0, 0, W, H, 3); }
+    for (int k = 0; k < 160 * W; k++) FB[k] = LAYER[1 + (k / W) / 40].col[pattern(LAYER[1 + (k / W) / 40].pat[0], k % W, k / W, 0)]; for (int k = 0; k < 4; k++) for (int f = 0; f < 5; f++) drawWorm(24.f + f * 38, 20.f + k * 40, f & 1 ? 1 : -1, f * 0.45f, k == 3 ? 1.35f : k == 2 ? 0.8f : 1); writePNG("test_results/58_worms.png", 0, 0, 200, 160, 6);
+    drawSky(300, 60, 0); offPalette(); writePNG("test_results/59_sky.png", 0, 0, W, 240, 3);
     // one tall slice of the hill, dug through and blasted, at full size
     { static u32 keep[H * W]; for (int k = 0; k < 4; k++) { for (int i = 0; i < 9; i++) { float x = 830.f + i * 34, y = 330.f + k * 300 + sinf(i * 1.3f + k) * 34; carveCapsule(x, y, x + 34, 330.f + k * 300 + sinf((i + 1) * 1.3f + k) * 34, 11); } burnDisc(1000, 330.f + k * 300, 44); carveDisc(1000, 330.f + k * 300, 38); }
       for (int k = 0; k < 4; k++) { drawSky(800, 150 + k * 300, 0); drawGround(800, 150 + k * 300, 0); offPalette(); memcpy(keep, FB, sizeof keep); writePNG(fmt("test_results/53_hill%d.png", k).c_str(), 0, 0, 400, 300, 3); } }
