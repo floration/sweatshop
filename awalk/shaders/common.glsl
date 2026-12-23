@@ -27,6 +27,18 @@ const float M_ASPH = 0.0, M_WEAR = 1.0, M_FLAG = 2.0, M_GRASS = 3.0, M_DRY = 4.0
 const float PI = 3.14159265;
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 
+// crash damage. The whole part of k is five 3-bit depths (front, rear, left, right, roof), its fraction is how scuffed the paint is
+float dentOf(float k, int i) { return float((int(k) >> (i * 3)) & 7) / 7.0; }
+float fold(float x) { return abs(fract(x) - 0.5) * 2.0; }
+vec3 crumple(vec3 p, float k) {
+    if (k < 1.0) return p; vec3 o = p; float a = fold(p.x * 0.83 + p.y * 0.6 + 0.27), b = fold(p.z * 0.95 - p.y * 0.7 + p.x * 0.3), c = fold(p.z * 1.9 + p.x * 1.6 + p.y * 0.8);
+    float F = dentOf(k, 0), R = dentOf(k, 1), S = p.x < 0.0 ? dentOf(k, 2) : dentOf(k, 3), T = dentOf(k, 4), hi = smoothstep(0.45, 0.80, p.y);
+    float f = F * smoothstep(0.95, 2.25, p.z), r = R * smoothstep(-0.95, -2.25, p.z);
+    o.z -= f * (0.20 + 0.34 * a + 0.12 * c * hi); o.y += F * hi * smoothstep(0.75, 1.30, p.z) * smoothstep(2.2, 1.45, p.z) * (0.05 + 0.24 * b) - f * hi * 0.16 * c; o.x += f * 0.10 * (b - 0.5) * p.x;
+    o.z += r * (0.16 + 0.32 * a + 0.10 * c * hi); o.y += R * hi * smoothstep(-0.95, -1.5, p.z) * smoothstep(-2.3, -1.6, p.z) * 0.17 * b - r * hi * 0.10 * c;
+    float s = S * smoothstep(0.55, 0.92, abs(p.x)) * smoothstep(2.3, 1.2, abs(p.z)); o.x -= sign(p.x) * s * (0.05 + 0.17 * b + 0.05 * c);
+    float t = T * smoothstep(0.92, 1.15, p.y); o.y -= t * (0.06 + 0.17 * b + 0.06 * c); o.x += t * 0.07 * (a - 0.4); return o; }
+
 vec3 skyBase(vec3 d) {
     float h = max(d.y, 0.0);
     vec3 c = mix(u.horizon.rgb, u.skyTop.rgb, 1.0 - exp(-h * 3.4));

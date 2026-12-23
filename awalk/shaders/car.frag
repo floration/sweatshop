@@ -29,8 +29,8 @@ void main() {
     if (mat == 0) {
         float glass = cov(f0.x), lamp = cov(f0.y), trim = cov(f0.z), liv = cov(f1.x), stripe = pc.p1.w * cov(0.10 - abs(abs(lp.x) - 0.17)) * step(0.3, ln.y + abs(ln.z)), core = cov(f1.z);
         vec3 base = mix(pc.paint.rgb, pc.paint2.rgb, max(liv, stripe));
-        float dm = pc.p0.z; if (dm > 0.01) { vec4 s = texture(noiseTex, vec2(lp.z * 0.9, lp.y * 2.3 + lp.x * 0.4)), s2 = texture(noiseTex, vec2(lp.z * 0.23 + lp.x * 0.1, lp.y * 0.5));
-            float sc = smoothstep(0.80 - dm * 0.30, 0.86 - dm * 0.30, s.r * 0.55 + s2.a * 0.55); base = mix(base, vec3(0.16, 0.155, 0.15), sc * 0.85); n = normalize(n + (s2.rgb - 0.5) * dm * 0.55); coat -= sc * 0.6; }
+        float dm = fract(pc.p0.z); if (dm > 0.01) { vec4 s = texture(noiseTex, vec2(lp.z * 0.30, lp.y * 7.0 + lp.x * 2.6)), s2 = texture(noiseTex, vec2(lp.z * 0.23 + lp.x * 0.1, lp.y * 0.5));
+            float v = s.r * 0.70 + s2.a * 0.40, e = 0.92 - dm * 0.21, pr = smoothstep(e, e + 0.03, v), sc = smoothstep(e + 0.05, e + 0.09, v); base = mix(base, base * 0.6 + 0.07, pr * 0.7); base = mix(base, vec3(0.34, 0.345, 0.36), sc * 0.9); n = normalize(n + (s2.rgb - 0.5) * dm * 0.55); coat -= sc * 0.6; }
         metal = pc.p0.x; coat += 1.0 - pc.p0.y; a = base; spec = 0.0;
         float ln1 = max(gap(f0.w, 0.0045), gap(f1.w, 0.0045)) * (1.0 - glass); a *= 1.0 - 0.88 * ln1; coat *= 1.0 - ln1;
         a = mix(a, vec3(0.032), trim); metal *= 1.0 - trim; coat *= 1.0 - trim * 0.75;
@@ -38,6 +38,16 @@ void main() {
         // painted on: shading into the panel gaps, sun on the edges next to them, road dust along the sills
         float gp = min(abs(f0.w), abs(f1.w)), body = (1.0 - trim) * (1.0 - glass); a *= 1.0 - 0.20 * smoothstep(0.030, 0.0, gp) * body; a *= 1.0 + 0.16 * smoothstep(0.006, 0.0, abs(gp - 0.011)) * body;
         a *= mix(1.0, mix(0.72, 1.05, smoothstep(0.18, 0.80, lp.y)), body); if (u.misc2.x < 0.5) { vec4 dn = texture(noiseTex, vec2(lp.z * 0.55 + lp.x * 0.3, lp.y * 0.9)); float du = smoothstep(0.62, 0.16, lp.y + (dn.r - 0.5) * 0.35) * (0.35 + 0.4 * dn.a) * (1.0 - glass) * (1.0 - lamp); a = mix(a, u.ground.rgb * 0.45 + vec3(0.07, 0.06, 0.05), du * 0.55); coat *= 1.0 - 0.6 * du; metal *= 1.0 - 0.5 * du; }
+        float uf = smoothstep(-0.62, -0.88, ln.y) * step(lp.y, 0.45); if (uf > 0.0) {     // underneath, for when it's upside down: ribbed floor pan, sump, driveshaft, exhaust and silencer, axles
+            vec3 R = normalize(vec3(pc.r0.x, pc.r1.x, pc.r2.x)), F = normalize(vec3(pc.r0.z, pc.r1.z, pc.r2.z)); float x = lp.x, z = lp.z, nx_ = 0.0, nz_ = 0.0, mt = 0.0; vec3 q = vec3(0.075, 0.073, 0.070) * (0.7 + 0.6 * texture(noiseTex, lp.xz * 0.9).r);
+            float rb = fract(z * 4.5); if (abs(abs(x) - 0.48) < 0.20 && abs(z) < 1.05) { nz_ = (rb < 0.18 ? 1.0 : rb > 0.32 && rb < 0.50 ? -1.0 : 0.0) * 0.55; q *= rb > 0.18 && rb < 0.32 ? 1.35 : 1.0; }
+            if (abs(abs(x) - 0.78) < 0.045) { q *= 1.5; nx_ = (abs(x) - 0.78) * sign(x) * 14.0; }
+            float ax = min(abs(z - 1.32), abs(z + 1.32)); if (ax < 0.10) { q = vec3(0.11); nz_ = ((abs(z - 1.32) < 0.2 ? z - 1.32 : z + 1.32)) * 8.0; mt = 0.4; }
+            if (abs(x) < 0.075 && z < 0.85 && z > -1.30) { q = vec3(0.20); nx_ = x * 11.0; mt = 0.6; }
+            if (abs(x - 0.20) < 0.045 && z < 1.0 && z > -1.75) { q = vec3(0.23, 0.17, 0.12); nx_ = (x - 0.20) * 18.0; mt = 0.6; }
+            if (max(abs(x) / 0.55, abs(z + 1.80) / 0.17) < 1.0) { q = vec3(0.24, 0.22, 0.20); nz_ = (z + 1.80) * 5.0; mt = 0.6; }
+            if (max(abs(x) / 0.26, abs(z - 1.10) / 0.36) < 1.0) { q = vec3(0.14); nx_ = 0.0; nz_ = 0.45 * sin(z * 70.0); mt = 0.5; }
+            float occ_ = smoothstep(0.0, 0.03, abs(abs(x) - 0.92)); a = mix(a, q * mix(0.6, 1.0, occ_), uf); n = normalize(n + (R * nx_ + F * nz_) * uf); metal = mix(metal, mt, uf); coat *= 1.0 - 0.85 * uf; spec = mix(spec, 0.25, uf); nl = max(dot(n, u.sun.xyz), 0.0); amb = mix(amb, hemi(n) * mix(0.25, 1.0, lit) + u.sunCol.rgb * 0.06 * lit, uf * 0.8); }
         if (glass > 0.01) {     // seats, a dash and a driver's side wheel, seen through the tint
             vec3 ld = -(v.x * pc.r0.xyz + v.y * pc.r1.xyz + v.z * pc.r2.xyz); vec3 in_ = vec3(0.012, 0.013, 0.016);
             for (int i = 0; i < 2; i++) { float zs = i == 0 ? -0.30 : 0.46, tz = (zs - lp.z) / (abs(ld.z) < 1e-3 ? 1e-3 : ld.z); vec3 p = lp + ld * tz; if (tz < 0.0 || abs(p.x) > 0.70) continue; float sx = abs(p.x) - 0.36;
@@ -45,7 +55,8 @@ void main() {
                 else { float s = sat((0.80 + 0.05 * sat(1.0 - abs(p.x + 0.36) * 4.0) - p.y) * 60.0); in_ = mix(in_, vec3(0.040, 0.041, 0.045), s); float w = abs(length(vec2(p.x + 0.36, p.y - 0.82)) - 0.16); in_ = mix(in_, vec3(0.020), sat((0.014 - w) * 90.0)); } }
             if (pc.paint.w > 0.5 && u.misc2.x < 0.5) {     // somebody at the wheel, behind or in front of the seats depending on where you look from
                 float tz = (-0.10 - lp.z) / (abs(ld.z) < 1e-3 ? 1e-3 : ld.z); vec3 p = lp + ld * tz; if (tz > 0.0) { vec2 q = vec2(p.x + 0.36, p.y); bool cop = siren >= 0.0; float hd = 0.105 - length((q - vec2(0.0, 1.03)) * vec2(1.12, 0.92)), sh2 = min(0.225 - abs(q.x) - 0.35 * max(q.y - 0.80, 0.0), 0.90 - q.y); vec3 sk = vec3(0.30, 0.18, 0.115), top = cop ? vec3(0.025, 0.035, 0.075) : pc.paint.rgb * 0.35 + 0.03; vec3 dc = hd > sh2 ? (q.y > 1.055 ? (cop ? vec3(0.02, 0.025, 0.05) : vec3(0.035, 0.022, 0.015)) : ld.z < 0.0 ? sk : vec3(0.05, 0.032, 0.022)) : top; if (ld.z < 0.0 && hd > 0.0 && abs(q.y - 1.045) < 0.014) dc = vec3(0.01); float hide = ld.z > 0.0 ? step(0.94, q.y) * step(0.105, length((q - vec2(0.0, 1.02)) * vec2(1.0, 1.3))) : 1.0; in_ = mix(in_, dc, sat(max(hd, sh2) * 60.0) * max(hide, 0.0)); } }
-            a = mix(a, in_, glass); float fr_ = 1.0 - cov(f0.x - 0.016); a = mix(a, vec3(0.012), glass * fr_); }
+            a = mix(a, in_, glass); float fr_ = 1.0 - cov(f0.x - 0.016); a = mix(a, vec3(0.012), glass * fr_);
+            float dg = fract(pc.p0.z); if (dg > 0.45) { vec2 cq = vec2(lp.x + lp.z * 0.35, lp.y * 1.3 + lp.z * 0.6); float w1 = texture(noiseTex, cq * 0.42).b, w2 = texture(noiseTex, cq * 1.15 + 0.37).b, cr = max(smoothstep(0.045, 0.0, abs(w1 - 0.5)), 0.6 * smoothstep(0.035, 0.0, abs(w2 - 0.5))) * smoothstep(0.45, 0.85, dg); a = mix(a, vec3(0.42, 0.45, 0.47), cr * glass * 0.75); } }
         metal *= 1.0 - glass; coat = mix(coat, 1.0, glass);
         if (lamp > 0.01) { vec2 q = vec2(abs(lp.x), lp.y); float rib = 0.55 + 0.45 * step(0.30, fract(q.x * 38.0)), rim = 1.0 - cov(f0.y - 0.009), bowl = smoothstep(0.0, 0.035, f1.z); vec3 la = lp.z > 0.0 ? mix(vec3(0.115, 0.125, 0.145) * rib, vec3(0.62, 0.65, 0.70) * (0.55 + 0.45 * bowl), core) : vec3(0.30, 0.012, 0.010) * rib * mix(0.75, 1.5, step(0.5, fract(q.y * 42.0))); la = mix(la, vec3(0.015), rim * 0.9); a = mix(a, la, lamp); }
         metal *= 1.0 - lamp; coat = mix(coat, 1.0, lamp);

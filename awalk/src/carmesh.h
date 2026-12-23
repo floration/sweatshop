@@ -246,6 +246,16 @@ static std::vector<CarVtx> buildToy(int k) {
     default: { u32 s = 91; for (int i = 0; i < 46; i++) { auto P = [&]() { float a = rnd01(s) * 2 * PI, z = rnd01(s) * 2 - 1, q = sqrtf(1 - z * z), d = rndr(s, .75f, 1.0f); return V(cosf(a) * q, z, sinf(a) * q) * d; }; vec3 a = P(), b = P(); b = norm(mix(a, b, .55f)) * rndr(s, .7f, 1.05f); m.tube(a, b, .022f, .012f, 8, 3, false); if (i % 3 == 0) m.tube(a, a * .1f, .025f, .02f, 8, 3, false); } break; } }
     return m.v; }
 
+// what comes off in a crash, each about its own middle: a bumper, a door, a hood folded in the middle, a torn strip of bodywork
+enum { NDEBRIS = 4 };
+static std::vector<CarVtx> buildDebris(int k) {
+    MB m; auto sheet = [&](vec3 a, vec3 b, vec3 c, vec3 d, float t) { vec3 n = norm(cross(b - a, d - a)) * t; m.quad(a, b, c, d, 8); m.quad(a - n, d - n, c - n, b - n, 4); m.quad(a, a - n, b - n, b, 4); m.quad(b, b - n, c - n, c, 4); m.quad(c, c - n, d - n, d, 4); m.quad(d, d - n, a - n, a, 4); };
+    if (k == 0) { sheet(V(-.82f, -.10f, .16f), V(-.45f, -.12f, 0), V(-.45f, .13f, -.02f), V(-.84f, .12f, .14f), .03f); sheet(V(-.45f, -.12f, 0), V(.38f, -.10f, -.05f), V(.40f, .14f, -.03f), V(-.45f, .13f, -.02f), .03f); sheet(V(.38f, -.10f, -.05f), V(.80f, -.02f, .20f), V(.78f, .15f, .17f), V(.40f, .14f, -.03f), .03f); m.box(V(-.05f, -.05f, -.07f), V(.30f, .045f, .012f), 10); }
+    else if (k == 1) { sheet(V(-.52f, 0, -.26f), V(.50f, .04f, -.28f), V(.52f, 0, .10f), V(-.50f, .05f, .12f), .035f); sheet(V(-.50f, .05f, .12f), V(.52f, 0, .10f), V(.44f, -.05f, .30f), V(-.46f, -.03f, .32f), .035f); for (int s = -1; s <= 1; s += 2) m.box(V(s * .42f, -.05f, .46f), V(.022f, .02f, .17f), 4); m.box(V(0, -.06f, .63f), V(.42f, .02f, .02f), 4); m.box(V(.30f, .05f, -.02f), V(.07f, .012f, .012f), 4); }
+    else if (k == 2) { sheet(V(-.62f, 0, -.48f), V(.60f, -.02f, -.46f), V(.63f, .20f, .02f), V(-.60f, .26f, .04f), .02f); sheet(V(-.60f, .26f, .04f), V(.63f, .20f, .02f), V(.58f, .02f, .50f), V(-.61f, .06f, .46f), .02f); }
+    else sheet(V(-.24f, 0, -.09f), V(.20f, .05f, -.12f), V(.26f, .0f, .08f), V(-.16f, .07f, .11f), .015f);
+    return m.v; }
+
 // a spike strip across one lane, and a roadblock barrier
 static std::vector<CarVtx> buildSpikes() { MB m; m.box(V(0, 0.03f, 0), V(3.0f, 0.025f, 0.20f), 4); for (int i = -14; i <= 14; i++) for (int j = -1; j <= 1; j++) { vec3 c = V(i * 0.205f + j * 0.05f, 0.05f, j * 0.12f); m.tube(c, c + V(0, 0.13f, 0), 0.026f, 0.0f, 3, 4, false); } for (int s = -1; s <= 1; s += 2) m.box(V(s * 2.9f, 0.07f, 0), V(0.12f, 0.05f, 0.22f), 5); return m.v; }
 static std::vector<CarVtx> buildBarrier() { MB m; for (int i = 0; i < 6; i++) m.box(V((i - 2.5f) * 0.4f, 0.80f, 0), V(0.20f, 0.11f, 0.03f), i % 2 ? 12 : 11); for (int s = -1; s <= 1; s += 2) { m.box(V(s * 0.95f, 0.45f, 0), V(0.04f, 0.45f, 0.04f), 4); m.box(V(s * 0.95f, 0.05f, 0), V(0.05f, 0.05f, 0.35f), 4); } m.box(V(-0.95f, 0.98f, 0), V(0.07f, 0.07f, 0.07f), 5); m.box(V(0.95f, 0.98f, 0), V(0.07f, 0.07f, 0.07f), 6); return m.v; }

@@ -34,6 +34,18 @@ HOW TO DRIVE
               brake to just slow down. Drifts fill the nitro.
   Nitro       Also fills from near misses and from driving in the oncoming
               lane (outlaws only).
+  Slipstream  Sit close behind a car until the meter fills, then pull out for
+              a slingshot. Rivals do it too.
+  Launch      Get on the gas in the green, just before GO. Hold it too early
+              and you spin the wheels.
+  Chain       Near misses, drifts, jumps, slingshots and wrong-way driving
+              link up while they keep coming. The chain pays cash when it
+              ends, and nothing if you crash. A longer chain also makes near
+              misses worth more nitro.
+  Shunts      Squeeze a rival hard into the barrier to wreck them. They come
+              back angry.
+  Crashes     Wrecks stay on the road and other cars hit them. After a crash,
+              tap the gas (or nitro) to get back sooner.
   Shortcuts   Narrow dirt tracks cut across the big bends. They are
               slippery, with rocks to weave between (look for the orange
               markers), so they only pay if you drive them clean. An arrow
@@ -109,12 +121,14 @@ tall, audio, action, roads, career (how fast cars unlock, and that old saves
 still load), cars0-2, hood0-3, spots0-7, world0-8, bot0-7, ace00-27 (a clean
 driver; first digit is the difficulty, second is which eighth of the events),
 cuts0-7 (what the shortcuts are worth), detail0-7 (each region's landmarks,
-signs, crowds and clutter up close).
+signs, crowds and clutter up close), crash0-1 (eight kinds of accident as strips
+of pictures), crashes (600 wrecks, checked for landing and stopping), fps.
 
   src/main.cpp    window, input, main loop, self tests
   src/game.h      menus, garage, HUD
   src/scene.h     drawing the race, particles, cameras
   src/sim.h       driving, AI, police, weapons, rules
+  src/wreck.h     what a car does in a crash: tumbling, dents, lost wheels
   src/track.h     roads, land and scenery
   src/details.h   landmarks, crowds, fences, street furniture, roadworks
   src/signs.h     road signs and the made-up billboards
