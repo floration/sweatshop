@@ -259,6 +259,18 @@ ready.then(async ok => {
       check(`${MOB_LOOKS.length} monsters, all fit the column at both sizes, no two alike${odd.length ? ': ' + odd.map(l => `${l} ${pic('mob' + l).width}x${pic('mob' + l).height} ${pic('wee' + l).width}x${pic('wee' + l).height}`).join(', ') : ''}`, MOB_LOOKS.length === 81 && new Set(MOB_LOOKS.map(l => FILES['mob' + l])).size === 81 && !odd.length);
       check(`${MOB_KINDS.length} monster categories (${MOB_KINDS.map(k => k.name + ' ' + k.looks.length).join(', ')}), every monster in exactly one`, MOB_KINDS.flatMap(k => k.looks).sort().join() === MOB_LOOKS.join() && !MOB_KINDS.some(k => k.name === 'Others' || !k.looks.length) && looksOf('Skeletons').length === 21 && looksOf('Insects').length === 20 && looksOf('Plants').length === 20);
       { const n = {}; for (let i = 0; i < 8000; i++) { const k = kindOfMob(newMob([])).name; n[k] = (n[k] || 0) + 1; } check(`the column mixes the categories evenly (${Object.values(n).join(' ')})`, Object.keys(n).length === 8 && Object.values(n).every(v => v > 800 && v < 1200)); }
+      // How much of a monster (without its slab) looks the same in a mirror, laid over itself as well as possible: shape and shading. The most mirrored ones come first.
+      const mirror = l => {
+        const p = pic('mob' + l), c = document.createElement('canvas'), w = c.width = p.width, h = c.height = p.height, x = c.getContext('2d'); x.drawImage(p, 0, 0);
+        const d = x.getImageData(0, 0, w, h).data, on = (i, j) => i >= 0 && i < w && d[(j * w + i) * 4 + 3] > 99, lum = (i, j) => { const o = (j * w + i) * 4; return d[o] * .3 + d[o + 1] * .6 + d[o + 2] * .1; }; let shape = 0, both = 0;
+        for (let s = w - 13; s <= w + 11; s++) {
+          let any = 0, two = 0, same = 0;
+          for (let j = 0; j < h - 17; j++) for (let i = 0; i < w; i++) { const a = on(i, j), b = on(s - i, j); if (a || b) any++; if (a && b) { two++; if (Math.abs(lum(i, j) - lum(s - i, j)) < 32) same++; } }
+          if (two / any > shape) { shape = two / any; both = same / any; }
+        }
+        return [Math.round(shape * 100), Math.round(both * 100)];
+      };
+      check('mirror, shape/with shading in %: ' + MOB_LOOKS.map(l => [l, ...mirror(l)]).sort((a, b) => b[1] + b[2] - a[1] - a[2]).map(([l, a, b]) => `${l.slice(1)} ${a}/${b}`).join(', '), true);
       const y = $('yard').style, real = [W, FL, FW], seen = [];
       check(`too little room here (${W} px), no monsters`, !den && !FL && $('maw2').hidden);
       for (const w of [560, 620, 700, 940]) {

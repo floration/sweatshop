@@ -75,7 +75,9 @@ ART, FONT AND COLORS
   skeleton troop is in tools\skeletons.py ("-- skeletons" draws all 20 and needs
   a lot of memory, "-- mob_king mob_wizard" just those, five at a time is safe).
   The 20 insects are in tools\insects.py ("-- insects", or a few by name) and the
-  20 plants in tools\plants.py ("-- plants").
+  20 plants in tools\plants.py ("-- plants"). The self test prints a "mirror" line:
+  how much of each monster equals its own mirror image. New ones shouldn't be near
+  the front of it, a turn or a lean (Btany in plants.py) helps.
   The others are sculpted in tools\mobs.py and tools\mobs2.py: balls, tubes and plates
   pressed into one lump of clay, then given fur, bark, bandages or warts ("-- mobs"
   draws them all, "-- draft mob_ghoul mob_troll" just those and quicker, in obj\
