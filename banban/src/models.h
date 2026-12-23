@@ -37,10 +37,10 @@ static void buildShared(Builder& b) {
 static inline vec3 cellPos(const Level& L, int c) { return V(c % L.n - (L.n - 1) * 0.5f, 0, c / L.n - (L.n - 1) * 0.5f); }
 static bool wallRing(const Level& L, int x, int y) { int n = L.n; if (x < -1 || y < -1 || x > n || y > n) return false; if (y == -1) return !(x >= 0 && x < n && L.door[DN] == x); if (y == n) return !(x >= 0 && x < n && L.door[DS] == x); if (x == -1) return L.door[DW] != y; if (x == n) return L.door[DE] != y; return L.t[y * n + x] == T_WALL; }
 
-// The board and the body under it. y = 0 is the floor.
-static Mesh buildBoard(Builder& b, const Level& L, u32 seed) {
+// The board, or with body = true the block under it, which gets its color when it is drawn. y = 0 is the floor.
+static Mesh buildBoard(Builder& b, const Level& L, u32 seed, bool body) {
     b.begin(); const int n = L.n; const float o = (n - 1) * 0.5f, H = (n + 2) * 0.5f, F = (n + 2) / FIT, bv = 0.07f, ty = WALLH; const u32 W = 0xffffffff; const vec3 up = V(0, 1, 0);
-    for (int y = -1; y <= n; y++) for (int x = -1; x <= n; x++) {
+    for (int y = -1; !body && y <= n; y++) for (int x = -1; x <= n; x++) {
         vec3 p = V(x - o, 0, y - o); float r = hashf(x, y, seed); bool ring = x < 0 || y < 0 || x >= n || y >= n;
         if (!wallRing(L, x, y)) { float sh = ((x + y) & 1) ? 0.88f : 1.0f; b.top(p, 0.5f, 0.5f, 0, ring ? 23.0f : r < 0.10f ? 1.0f : 0.0f, ring ? W : rgba(sh, sh, sh)); continue; }
         bool open[4]; for (int d = 0; d < 4; d++) { open[d] = !wallRing(L, x + DX[d], y + DY[d]); if (!open[d]) continue; float q = hashf(x * 7 + d, y * 3, seed + 5); bool outer = x + DX[d] < -1 || y + DY[d] < -1 || x + DX[d] > n || y + DY[d] > n; float t = outer ? 11.0f : ring ? (q < 0.13f ? 12.0f : q < 0.24f ? 13.0f : q < 0.36f ? 15.0f : q < 0.50f ? 9.0f : 10.0f) : (q < 0.25f ? 15.0f : q < 0.45f ? 9.0f : 10.0f); float v0 = t == 12 ? 0.08f : t == 10 ? 0.52f : t == 15 ? 0.15f : 0.02f; b.side(p, 0.5f, 0, ty - bv, 0.5f, d, t, W, 0, v0, t == 12 ? 0.92f : v0 + 0.48f); }   // walls are low, so they show part of their texture
@@ -49,11 +49,12 @@ static Mesh buildBoard(Builder& b, const Level& L, u32 seed) {
         if (open[DN]) b.quad(p + V(-0.5f, yl, -0.5f), p + V(0.5f, yl, -0.5f), p + V(x1, ty, z0), p + V(x0, ty, z0), norm(V(0, 1, -1)), 20, W, 0, 0.1f, 0.1f, 0.9f, 0.2f); if (open[DS]) b.quad(p + V(-0.5f, yl, 0.5f), p + V(0.5f, yl, 0.5f), p + V(x1, ty, z1), p + V(x0, ty, z1), norm(V(0, 1, 1)), 20, W, 0, 0.1f, 0.1f, 0.9f, 0.2f);
     }
     // the body: a shiny block with cut corners, a striped belt under the board, and a chute below every door
-    const float yb = -0.43f * F, cut = 0.07f * F, bz = 0.06f * F, belt = 0.075f * F; u32 body = rgba(1.0f, 0.46f, 0.07f, 0.45f), low = rgba(0.90f, 0.33f, 0.05f, 0.45f);
+    const float yb = -0.43f * F, cut = 0.07f * F, bz = 0.06f * F, belt = 0.075f * F; u32 main = rgba(1, 1, 1, 0.45f), low = rgba(0.84f, 0.80f, 0.84f, 0.45f);
     auto pt = [&](int i, float in, float y) { static const int sx[8] = { -1, 1, 1, 1, 1, -1, -1, -1 }, sz[8] = { -1, -1, -1, 1, 1, 1, 1, -1 }, cx[8] = { 1, 1, 0, 0, 1, 1, 0, 0 }; i &= 7; float h = H - in, k = h - cut; return V(sx[i] * (cx[i] ? k : h), y, sz[i] * (cx[i] ? h : k)); };
     const float ys[4] = { 0, -belt, yb + bz, yb }, in[4] = { 0, 0.004f * F, 0.004f * F, bz };
-    for (int i = 0; i < 8; i++) { vec3 a = pt(i, 0, 0), c = pt(i + 1, 0, 0), e = c - a, nn = norm(V(e.z, 0, -e.x)); if (dot(nn, a + c) < 0) nn = nn * -1; float w = len(e); for (int k = 0; k < 3; k++) { vec3 N = k == 2 ? norm(nn + V(0, -1, 0)) : nn; vec3 p = pt(i, in[k], ys[k]), q = pt(i + 1, in[k], ys[k]), r = pt(i + 1, in[k + 1], ys[k + 1]), s = pt(i, in[k + 1], ys[k + 1]); if (k == 0) b.quad(p, q, r, s, N, 16, W, 7, 0, 0, w / belt, 1); else b.quad(p, q, r, s, N, -1, k == 2 ? low : body, 1); }
-        vec3 z = V(0, yb, 0); b.vert(z, up * -1, 0, 0, -1, low, 1); b.vert(pt(i, bz, yb), up * -1, 0, 0, -1, low, 1); b.vert(pt(i + 1, bz, yb), up * -1, 0, 0, -1, low, 1); }
+    for (int i = 0; i < 8; i++) { vec3 a = pt(i, 0, 0), c = pt(i + 1, 0, 0), e = c - a, nn = norm(V(e.z, 0, -e.x)); if (dot(nn, a + c) < 0) nn = nn * -1; float w = len(e); for (int k = 0; k < 3; k++) { if ((k > 0) != body) continue; vec3 N = k == 2 ? norm(nn + V(0, -1, 0)) : nn; vec3 p = pt(i, in[k], ys[k]), q = pt(i + 1, in[k], ys[k]), r = pt(i + 1, in[k + 1], ys[k + 1]), s = pt(i, in[k + 1], ys[k + 1]); if (k == 0) b.quad(p, q, r, s, N, 16, W, 7, 0, 0, w / belt, 1); else b.quad(p, q, r, s, N, -1, k == 2 ? low : main, 8); }
+        if (body) { vec3 z = V(0, yb, 0); b.vert(z, up * -1, 0, 0, -1, low, 8); b.vert(pt(i, bz, yb), up * -1, 0, 0, -1, low, 8); b.vert(pt(i + 1, bz, yb), up * -1, 0, 0, -1, low, 8); } }
+    if (body) return b.end();
     { vec3 A = V(-H, -0.01f, -H); b.quad(A, A + V(2 * H, 0, 0), A + V(2 * H, 0, 2 * H), A + V(0, 0, 2 * H), up * -1, 20, 0xff909090); }
     for (int d = 0; d < 4; d++) if (L.door[d] >= 0) { float k = L.door[d] - o; vec3 c = d == DN || d == DS ? V(k, 0, 0) : V(0, 0, k); b.side(c, 0.5f, -belt * 1.02f, 0, H + 0.012f * F, d, 23, W); if (d == DS) continue; b.side(c, 0.72f, -belt * 2.6f, -belt * 1.02f, H + 0.012f * F, d, -1, rgba(0.12f, 0.08f, 0.12f, 0.2f), 1); b.side(c, 0.50f, -belt * 2.35f, -belt * 1.02f, H + 0.016f * F, d, 30, W); }
     return b.end();

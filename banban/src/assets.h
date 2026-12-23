@@ -33,7 +33,7 @@ static std::vector<u8> readPng(Blob b, int& w, int& h) {
 // ---- mip chains
 static std::vector<u8> halve(const std::vector<u8>& s, int w, int h, int ch) { std::vector<u8> d((size_t)(w / 2) * (h / 2) * ch); for (int y = 0; y < h / 2; y++) for (int x = 0; x < w / 2; x++) for (int c = 0; c < ch; c++) d[((size_t)y * (w / 2) + x) * ch + c] = (u8)((s[((size_t)y * 2 * w + x * 2) * ch + c] + s[((size_t)y * 2 * w + x * 2 + 1) * ch + c] + s[(((size_t)y * 2 + 1) * w + x * 2) * ch + c] + s[(((size_t)y * 2 + 1) * w + x * 2 + 1) * ch + c] + 2) / 4); return d; }
 
-static const int THEMES = 6, TILE = 128, LAYERS = THEMES * 32;
+static const int THEMES = 7, TILE = 128, LAYERS = THEMES * 32;
 static std::vector<u8> loadTiles() { std::vector<u8> all((size_t)LAYERS * TILE * TILE * 4); for (int t = 0; t < THEMES; t++) { char n[8]; snprintf(n, sizeof n, "T%d", t); int w = 0, h = 0; std::vector<u8> p = readPng(resBlob(n), w, h); if (w != 1024 || h != 512) fatal("Tile sheet %d has the wrong size", t); for (int k = 0; k < 32; k++) for (int y = 0; y < TILE; y++) memcpy(&all[((size_t)(t * 32 + k) * TILE + y) * TILE * 4], &p[((size_t)(k / 8 * TILE + y) * w + k % 8 * TILE) * 4], TILE * 4); } return all; }
 
 // ---- letters: Windows draws the three embedded fonts into one gray sheet

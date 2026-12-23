@@ -1,9 +1,9 @@
-// levels.h - 48 boards, 8 a chapter. The outer ring is part of the text; a gap in it is a door.
-// P you  E your place  o crate  b barrel  x goal  * crate on a goal  > < turntables  m mirror  # wall  Q you on a goal  e crate on your place
+// levels.h - 56 boards, 8 a chapter. The outer ring is part of the text; a gap in it is a door.
+// P you  S the spare you  E your place  o crate  b barrel  x goal  * crate on a goal  > < turntables  m mirror  # wall  Q you on a goal  e crate on your place
 // par is the fewest moves possible. The self test solves every board again and fails if a number here is wrong.
 #pragma once
 struct LevelDef { const char* name; int par; const char* map; const char* tip; };
-static const int NLEVELS = 48;
+static const int NLEVELS = 56, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
 static const LevelDef LEVELS[NLEVELS] = {
     // Turquoise Coast: crates, and what happens to a stuck one
     { "Hello, me", 5, "######/#....#/#Po.x#/#....#/#...E#/######", "You are the little box. The board you are standing on is on your own head. Get the crate onto the yellow square, then stand on your own face." },
@@ -59,4 +59,13 @@ static const LevelDef LEVELS[NLEVELS] = {
     { "Strange loop", 60, "#######/#mE#..#/#.x.#x#/#...Pb#/#.>..<./#.##o##/#.#####", "" },
     { "Fixed point", 66, "#######/#Em..##/.bP..##/#.#.xx#/#o##>.#/#..#..#/#######", "" },
     { "The set of all me", 75, "#####.#/..#x.E#/#b.#.x./#.>.#.#/#..#..#/##mbQo#/####.##", "" },
+    // Casino Strip: a second you. Opens after the first chapter
+    { "Body double", 6, "#######/#.P.S##/#.....#/#######/.....E#/#.....#/#######", "That is a spare you, asleep. It has your doors and your board. Push it against the wall and keep walking." },
+    { "Double or nothing", 7, "#######/#P.oS##/#.....#/#######/...x.##/#...E.#/#######", "Crates go into it too. Nothing ever comes out of it: things only come out of you." },
+    { "Out of body", 14, "#######/#.PxE../#...###/#.oS..#/#.....#/#.....#/###.###", "" },
+    { "Beside myself", 21, "###.###/#..E.##/#.#.#.#/......#/#o...##/#.xPS##/####.##", "" },
+    { "Split hand", 27, "#######/##..#.#/#..#.E./#.P.x.#/#oS..##/...#..#/##.####", "" },
+    { "Second opinion", 35, "#######/#..##S#/##...../#oP...#/...#xx#/#...e.#/##.####", "" },
+    { "Side bet", 51, "###.###/.P.S..#/##..Eo./#....##/##....#/#x...x#/#######", "" },
+    { "The house always wins", 77, "#######/.PS.#.#/##o.o../#....##/##.E..#/###.xx#/#######", "" },
 };

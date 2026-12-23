@@ -2,7 +2,7 @@
 rem Builds banban.exe (SOKOBANBAN) with whatever C++ compiler this PC has: Visual Studio or its Build Tools first, then g++.
 rem With the Vulkan SDK installed the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 rem After building, the solver goes through every level (banban.exe --selftest). If one can't be solved, the build fails.
-rem   gen.req    search for new levels instead (result in obj\gen.txt)
+rem   gen.req    search for new levels instead (result in obj\gen.txt). Holds the seconds, and a chapter number if you want just one
 rem   shots.req  also render screenshots into shots\, without a window
 setlocal
 cd /d "%~dp0"
@@ -13,7 +13,7 @@ if not exist src\spv mkdir src\spv
 if not exist assets mkdir assets
 rem The art, fonts and sounds are the Dreamcast set of thesetthatcontainsallsets, copied here once
 set "DC=..\thesetthatcontainsallsets\dreamcast"
-for %%f in (01_turquoise-coast 02_graffiti-district 06_harbor-town-1986 12_music-planet 11_snow-resort 10_cosmic-station) do if not exist assets\%%f.png copy /y "%DC%\tilesets\%%f.png" assets\ >nul
+for %%f in (01_turquoise-coast 02_graffiti-district 06_harbor-town-1986 12_music-planet 11_snow-resort 10_cosmic-station 13_casino-strip) do if not exist assets\%%f.png copy /y "%DC%\tilesets\%%f.png" assets\ >nul
 for %%f in (04_crazy-meter 15_rocket-skate 11_net-lobby) do if not exist assets\%%f.ttf copy /y "%DC%\fonts\%%f.ttf" assets\ >nul
 for %%f in (02_ring-pickup 04_dash-release 05_homing-hit 07_can-shake 09_fare-bonus 10_heavy-kick 14_menu-whip 15_menu-decide 03_spin-charge) do if not exist assets\%%f.wav copy /y "%DC%\sfx\%%f.wav" assets\ >nul
 for %%f in (01_hyper-lead 02_big-air-talkbox 03_funk-slap 04_ocean-pad 05_rave-piano 06_swirl-bell 07_sky-brass 08_disco-strings 11_house-kick 12_funky-snare 13_sixteenth-hat 14_bright-crash 16_agogo) do if not exist assets\i%%f.wav copy /y "%DC%\instruments\%%f.wav" assets\i%%f.wav >nul

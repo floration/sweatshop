@@ -49,7 +49,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 struct Renderer {
     static const int FIF = 2; static const VkFormat SF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT; static const VkSampleCountFlagBits MS = VK_SAMPLE_COUNT_4_BIT;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; }; struct Push { float vp[16]; vec4 cam, p, q; };
-    static const u32 MAX_INST = 8192, MAX_LEV = 32, MAX_BOX = 1024, MAX_UI = 60000;
+    static const u32 MAX_INST = 8192, MAX_LEV = 64, MAX_BOX = 1024, MAX_UI = 60000;
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkExtent2D ext, in3; std::vector<VkImage> scImg; std::vector<VkImageView> scView; std::vector<VkSemaphore> semDone; bool dirty = false, headless = false, canGrab = false, retro = true;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0;

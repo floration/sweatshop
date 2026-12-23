@@ -22,9 +22,13 @@ RULES
 - Barrels roll until something stops them, through you as well.
 - Turntables turn you a quarter. Ice mirrors swap your left and right. Both
   move your doors.
+- The blue one is a spare you, asleep. It has your doors and your board, and you
+  push it like a crate. When it is stuck, crates go into it through its doors,
+  and so do you. Nothing comes out of it: things only come out of you.
 
-48 boards in 6 chapters. A chapter opens when 5 boards of the one before it are
-solved. On the board list a check means solved, and a diamond means solved in
+56 boards in 7 chapters. A chapter opens when 5 boards of the one before it are
+solved. The last one, Casino Strip, has the spare in it and opens after 5 boards
+of the first chapter, so you can go there early. On the board list a check means solved, and a diamond means solved in
 the fewest moves possible.
 
 
@@ -53,11 +57,12 @@ Run build.bat. It uses Visual Studio or its Build Tools, or else g++. With the
 Vulkan SDK installed it recompiles the shaders; without it, it uses the ones in
 src\spv. No other libraries are needed.
 
-After compiling, the game tests itself: a solver goes through all 48 boards and
+After compiling, the game tests itself: a solver goes through all 56 boards and
 the build fails if one can't be solved or its fewest-moves number is wrong.
 
   gen.req     put a number of seconds in this file and build.bat searches for
-              new boards instead, and writes them to obj\gen.txt
+              new boards instead, and writes them to obj\gen.txt. A chapter
+              number after the seconds searches for that chapter only
   shots.req   build.bat also renders screenshots into shots\, without a window
 
 

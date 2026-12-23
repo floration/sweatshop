@@ -34,7 +34,7 @@ void main() {
     Inst I = inst[id]; uint k = uint(I.misc.x); Lev L = lev[k]; int own = int(I.misc.y); float A = I.misc.z, B = I.misc.w, time = pc.cam.w; vec3 n = normalize(ln), l = L.light.xyz; vec3 alb = c.rgb, glow = vec3(0.0); float gloss = 0.0, alpha = 1.0; vec2 q = uv.xy - 0.5;
     float th = L.light.w * 32.0;
     if (uv.z >= -0.5) { vec4 t = texture(tiles, vec3(uv.xy, th + uv.z)); alb *= t.rgb; if (kd == 6) { if (t.a < 0.5) discard; } }
-    if (kd == 1) gloss = c.a; if (kd == 7) gloss = 0.45;
+    if (kd == 1 || kd == 8) gloss = c.a; if (kd == 8) alb *= I.tint.rgb; if (kd == 7) gloss = 0.45;
     if (kd == 2) { // a place for a crate. A: how full
         float a = 0.0; vec3 e = mix(vec3(1.0, 0.86, 0.10), vec3(0.25, 1.0, 0.45), A); float z = fract(-time * 0.35); for (int i = 0; i < 3; i++) { float r = 0.42 * pow(0.62, float(i) + z * (1.0 - A)); float v = i == 0 ? 1.0 - z * (1.0 - A) * 0.0 : 1.0; a = max(a, ln_(sq(q, r), 0.028 * (r / 0.42) + 0.006) * v); } float corner = ln_(sq(q, 0.44), 0.035); a = max(a, corner);
         alpha = max(a, fil(sq(q, 0.44)) * 0.5); alb = mix(vec3(0.10, 0.07, 0.16), e, a); glow = e * a * 0.55; }
@@ -47,12 +47,12 @@ void main() {
     if (kd == 5) { // mirror
         float fr = fil(-sq(q, 0.40)); vec2 g = q; float b = smoothstep(0.02, 0.03, fract((q.x + q.y * 0.6) * 1.1 + time * 0.12)); float st = smoothstep(0.55, 0.60, b * fract((q.x + q.y * 0.6) * 1.1 + time * 0.12)); vec3 m = mix(vec3(0.55, 0.78, 0.95), vec3(0.88, 0.97, 1.0), st); float tri = max(abs(q.y) - (0.27 - abs(q.x)) * 0.9, 0.05 - abs(q.x)); vec3 e = q.x > 0.0 ? vec3(1.0, 0.30, 0.55) : vec3(0.20, 0.45, 1.0); float t = fil(tri); float mid = fil(abs(q.x) - 0.012) * fil(abs(q.y) - 0.34); alb = mix(mix(m, e, t), vec3(0.1, 0.12, 0.3), mid); alb = mix(alb, vec3(0.85, 0.80, 0.55), fr); glow = alb * 0.25; gloss = 0.6; if (sq(q, 0.46) > 0.0) discard; }
     float haze = L.haze.a; vec3 P = lp + n * 0.012; float nl = max(dot(n, l), 0.0), sh = nl > 0.0 ? sun(P, l, k, own) : 0.0; float ao = lp.y > -0.05 ? contact(P, k, own) : 1.0;
-    if (L.info.w > 0u && sh > 0.0) { uint pk = L.info.w - 1u; vec4 h = vec4(P, 1.0); vec3 pp = vec3(dot(L.par[0], h), dot(L.par[1], h), dot(L.par[2], h)); vec3 pl = normalize(vec3(dot(L.par[0].xyz, l), dot(L.par[1].xyz, l), dot(L.par[2].xyz, l))); sh *= sun(pp, pl, pk, 0); }
+    if (L.info.w > 0u && sh > 0.0) { uint pk = (L.info.w & 0xffffu) - 1u; vec4 h = vec4(P, 1.0); vec3 pp = vec3(dot(L.par[0], h), dot(L.par[1], h), dot(L.par[2], h)); vec3 pl = normalize(vec3(dot(L.par[0].xyz, l), dot(L.par[1].xyz, l), dot(L.par[2].xyz, l))); sh *= sun(pp, pl, pk, int(L.info.w >> 16)); }
     // lit in gamma space with a hemisphere and one sun, like the hardware
     vec3 amb = mix(vec3(0.40, 0.36, 0.50), vec3(0.62, 0.66, 0.76), n.y * 0.5 + 0.5); vec3 col = alb * (amb * ao + vec3(0.86, 0.80, 0.66) * nl * sh);
     vec3 v = normalize(pc.cam.xyz - wp), N = normalize(wn); vec3 r = reflect(-v, N);
     if (gloss > 0.0) { float fr = 0.12 + 0.88 * pow(1.0 - max(dot(N, v), 0.0), 4.0); col = mix(col, skyAt(r, L.haze.rgb), clamp(gloss * fr, 0.0, 1.0)); vec3 sl = normalize(vec3(-0.45, 0.80, 0.40)); col += gloss * pow(max(dot(r, sl), 0.0), 40.0) * 0.8 * max(sh, 0.3); }
-    col = mix(col, col * I.tint.rgb, 1.0) + glow + alb * I.tint.a;
+    if (kd != 8) col *= I.tint.rgb; col += glow + alb * I.tint.a;
     float lum = dot(col, vec3(0.3, 0.55, 0.15)); col = mix(col, mix(vec3(lum), col, 0.75), min(haze * 1.6, 1.0)); col = mix(col, L.haze.rgb, haze); float dist = length(pc.cam.xyz - wp); float fog = 1.0 - exp(-max(dist - 30.0, 0.0) * 0.0035); if (haze > 0.0) col = mix(col, L.haze.rgb, fog);
     o = vec4(col, alpha);
 }
