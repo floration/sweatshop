@@ -47,7 +47,7 @@ static void envBegin(float t) {
     vec3 auL = mix(V(0.05f, 0.21f, 0.11f), V(0.10f, 0.13f, 0.21f), 0.35f + 0.35f * sinf(t * 0.07f + 1)) * au;
     auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; }; Env& e = g_env;
     put(e.sun, g_sunDir, g_sunEl); put(e.sunCol, disc, au); put(e.key, g_sun, 0); put(e.keyCol, g_keyCol, T_CLOUDS); put(e.amb, amb, g_night); put(e.moon, g_moonDir, moonK);
-    put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * g_lamps); e.misc[0] = t; e.misc[1] = -g_dayP * 2 * PI;
+    put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * g_lamps); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
     g_lights.clear();
 }
 // after drawing: the camera, the lights that matter most from here, and where the sun is on screen for its rays

@@ -45,12 +45,12 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /Ivkheaders /Iuniversebox_src\include /Foobj\ /Feskiibal.exe src\main.cpp src\skybake.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /Ivkheaders /Iuniversebox_src\include /Foobj\ /Feskiibal.exe src\main.cpp src\skybake.cpp src\ranges.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -Iuniversebox_src/include -o skiibal.exe src/main.cpp src/skybake.cpp -lwinmm -lgdi32 -luser32
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -Iuniversebox_src/include -o skiibal.exe src/main.cpp src/skybake.cpp src/ranges.cpp -lwinmm -lgdi32 -luser32
 goto done
 :shaderfail
 echo BUILD FAILED: shader did not compile

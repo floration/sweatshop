@@ -11,7 +11,7 @@ layout(set = 0, binding = 2, std140) uniform G {
     vec4 moon;                 // direction, w: strength
     vec4 night;                // the faint glow of a dark sky, w: how visible the stars are
     vec4 aur;                  // light the aurora throws on the snow, w: headlamp strength
-    vec4 misc;                 // time, how far the stars have turned, number of lights, spare
+    vec4 misc;                 // time, how far the stars have turned, number of lights, the ranges fading in once they're surveyed (0..1)
     vec4 lp[MAXL];             // point lights: position from the eye, radius
     vec4 lc[MAXL];             // colour
 } g;
@@ -35,3 +35,9 @@ vec3 hazeCol(vec3 d) {
     return mix(c, snow, 0.35) + g.aur.rgb * 0.22;
 }
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+}
+// bright colours level off below white instead of burning out, and keep their hue
+vec3 soft(vec3 c, float from, float room) { float m = max(c.r, max(c.g, c.b)); return m <= from ? c : c * ((from + room * (1.0 - exp(-(m - from) / room))) / m); }

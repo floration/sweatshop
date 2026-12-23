@@ -76,7 +76,8 @@ static float kickerAdd(float x, float z) {
 static float groundH(float x, float z) {
     float base = -T_SLOPE * z - 26 * vn1(z / 240.0f, 11);
     float px = pathX(z), dx = x - px, adx = fabsf(dx);
-    float valley = adx < 110 ? T_VALLEY * dx * dx : T_VALLEY * 110 * 110 + T_VALLEY * 220 * (adx - 110);
+    float valley = adx < 110 ? T_VALLEY * dx * dx : T_VALLEY * 110 * 110 + T_VALLEY * 220 * 85 * (1 - expf(-(adx - 110) / 85));   // the walls roll over into ridges, so the mountains beyond can be seen
+    if (adx > 80) valley += smooth(80, 230, adx) * 46 * (vn2(x / 95.0f, z / 95.0f, 61) - 0.5f);
     // every shape on the run is long enough to read and ride at 130 km/h: nothing short that only rattles you
     float roll = T_ROLL * fbm2(x / 80.0f, z / 80.0f, 21, 2);
     float bank = -T_BANK * pathC(z) * 18 * tanhf(dx / 18);   // the outside of every bend is built up, so you lean on it and it carries you round

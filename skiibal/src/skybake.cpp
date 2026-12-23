@@ -73,8 +73,9 @@ void skyLutBake(SkyLut& out) {
     out.seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count();
 }
 
-void starMapStart(StarMap* job) {
-    std::thread([job] {
+void starMapStart(StarMap* job, const std::atomic<bool>* after) {
+    std::thread([job, after] {
+        while (after && !*after) std::this_thread::sleep_for(std::chrono::milliseconds(20));
         auto t0 = std::chrono::steady_clock::now(); SetThreadPriority(GetCurrentThread(), -1);
         const UbxParams P = pack_params(mountain(), 6.2831853 / STAR_W);
         // the band of the galaxy is soft: an eighth of the resolution is plenty, and it's the slow part

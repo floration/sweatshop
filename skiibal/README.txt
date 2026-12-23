@@ -97,12 +97,17 @@ Sliders: MOUNTAIN (course and rail chance), SKIING (rail catch distance and fric
 SCORING (points for each).
 
 SCENERY
+The mountains on the horizon are a real 48 km piece of land, raised and then worn down by half a million raindrops
+when the game starts (about a second, in the background): peaks, gullies, forest, a lake, village lights after dark.
+They're lit live, so they go pink at sunset and green under the northern lights. The slope itself carries on for
+860 m. Snow has drifts, groomed ridges that follow the run, old ski tracks and glitter, and rock shows where it's steep.
 Trees, rocks and cabins throw blue shadows on the snow, and a tree's shadow goes when the tree does. Everyone
 leaves ski tracks, you too. Yellow chevron boards stand outside the sharp bends and point the way round (they
 break: SIGN SMASH). Saplings, bare shrubs, dead grass and stumps along the edges aren't solid. Cabins have smoking
 chimneys, shutters, icicles and woodpiles; the village has strings of coloured lights over the run; people ride
 the lift up; crows wheel over the valley; clouds drift; the wind drags loose snow along the ground.
-MOUNTAIN tab: shadow strength, undergrowth distance.
+MOUNTAIN tab: shadow strength, undergrowth distance, and two draw distances (full detail, forest): turn the forest
+one down first if the game runs slowly.
 
 DAY AND NIGHT
 A whole day goes by every 8 minutes. A run starts mid-afternoon: the sun sets ahead of you about a minute in, it's
@@ -234,6 +239,7 @@ tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
 world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
+ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights
 shaders\  sky.frag (sky, clouds, northern lights), world.* (light on everything), bloom.frag (glow, sunbeams)
 draw.h    terrain grid (cached), forest, decor, people, gibs, blood, viewmodel
 audio.h   synthesised sound effects + mixer;  jungle.h / leads.h  the music

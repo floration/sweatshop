@@ -16,6 +16,7 @@
 #include <string>
 #include "shaders_spv.h"
 #include "skybake.h"
+#include "ranges.h"
 
 // ---------------------------------------------------------------- input
 static bool g_down[256];
@@ -103,8 +104,8 @@ struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[
 static Env g_env = {};
 struct BloomPC { float p[4], sun[4], sunCol[4]; }; static BloomPC g_bloom = {};   // sun: where it is on screen (0..1), z: shafts; p[1]: glow strength
 
-static const int SW = 640, SH = 360, UIW = 640, UIH = 360, FIF = 2, TEXN = 64;
-enum { L_POWDER, L_CORD, L_FLAT, L_BARK, L_ROCK, L_WOOD, L_NEEDLE, L_PACKED, LAYERS };
+static const int SW = 640, SH = 360, UIW = 640, UIH = 360, FIF = 2, TEXN = 128, TEXMIPS = 7;
+enum { L_POWDER, L_CORD, L_FLAT, L_BARK, L_ROCK, L_WOOD, L_NEEDLE, L_PACKED, L_FIR, L_LOG, LAYERS };   // (world.frag knows CORD, BARK, ROCK and PACKED by number)
 static const VkDeviceSize VBYTES = 40 * 1024 * 1024;
 static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT;
 
@@ -114,9 +115,9 @@ static VkSwapchainKHR sc; static VkFormat scFmt; static VkExtent2D scExt; static
 static bool swapOk = false;
 static VkCommandPool cpool; static VkCommandBuffer cb[FIF]; static VkFence fence[FIF]; static VkSemaphore semAcq[FIF]; static int fi = 0;
 static VkBuffer vbuf[FIF]; static u8* vmap[FIF];
-static Img sceneImg, depthImg, uiImg, texImg, fontImg, lutImg, starImg, glowImg[2];
+static Img sceneImg, depthImg, uiImg, texImg, fontImg, lutImg, starImg, panImg, glowImg[2];
 static const int GW_ = SW / 4, GH_ = SH / 4; static const VkFormat GF = VK_FORMAT_R16G16B16A16_SFLOAT; static const u32 ENVSTEP = 2048;
-static VkBuffer envBuf; static u8* envMap; static SkyLut g_lut; static StarMap g_stars;
+static VkBuffer envBuf; static u8* envMap; static SkyLut g_lut; static StarMap g_stars; static RangeMap g_ranges; static float g_rangeK = 0;   // g_rangeK: the mountains fade in when their survey arrives
 static VkSampler sampRepeat, sampClamp, sampLin; static VkDescriptorSetLayout dsl; static VkDescriptorSet dsWorld, dsComp, dsGlow[3]; static VkPipelineLayout pl;
 static VkPipeline pWorld, pUi, pComp, pSky, pGlow, pGlowAdd;
 static int fontCW = 8, fontCH = 12;
@@ -131,19 +132,19 @@ static VkBuffer makeBuf(VkDeviceSize size, VkBufferUsageFlags use, u8** map) {
     ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     VkDeviceMemory m; VKC(vkAllocateMemory(dev, &ai, 0, &m)); VKC(vkBindBufferMemory(dev, b, m, 0)); VKC(vkMapMemory(dev, m, 0, VK_WHOLE_SIZE, 0, (void**)map)); return b;
 }
-static Img makeImg(int w, int h, int layers, VkFormat f, VkImageUsageFlags use, VkImageAspectFlags asp) {
+static Img makeImg(int w, int h, int layers, VkFormat f, VkImageUsageFlags use, VkImageAspectFlags asp, int mips = 1) {
     Img m = {}; VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = f; ci.extent = { (u32)w, (u32)h, 1 };
-    ci.mipLevels = 1; ci.arrayLayers = layers; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.usage = use; VKC(vkCreateImage(dev, &ci, 0, &m.i));
+    ci.mipLevels = mips; ci.arrayLayers = layers; ci.samples = VK_SAMPLE_COUNT_1_BIT; ci.usage = use; VKC(vkCreateImage(dev, &ci, 0, &m.i));
     VkMemoryRequirements r; vkGetImageMemoryRequirements(dev, m.i, &r); VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size;
     ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); VKC(vkAllocateMemory(dev, &ai, 0, &m.m)); VKC(vkBindImageMemory(dev, m.i, m.m, 0));
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = m.i; vi.viewType = layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D; vi.format = f;
-    vi.subresourceRange.aspectMask = asp; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = layers; VKC(vkCreateImageView(dev, &vi, 0, &m.v)); return m;
+    vi.subresourceRange.aspectMask = asp; vi.subresourceRange.levelCount = mips; vi.subresourceRange.layerCount = layers; VKC(vkCreateImageView(dev, &vi, 0, &m.v)); return m;
 }
 static void barrier(VkCommandBuffer c, VkImage img, VkImageAspectFlags asp, u32 layers, VkImageLayout from, VkImageLayout to,
                     VkPipelineStageFlags2 ss, VkAccessFlags2 sa, VkPipelineStageFlags2 ds, VkAccessFlags2 da) {
     VkImageMemoryBarrier2 b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 }; b.srcStageMask = ss; b.srcAccessMask = sa; b.dstStageMask = ds; b.dstAccessMask = da;
     b.oldLayout = from; b.newLayout = to; b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.image = img;
-    b.subresourceRange.aspectMask = asp; b.subresourceRange.levelCount = 1; b.subresourceRange.layerCount = layers;
+    b.subresourceRange.aspectMask = asp; b.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS; b.subresourceRange.layerCount = layers;
     VkDependencyInfo di = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; di.imageMemoryBarrierCount = 1; di.pImageMemoryBarriers = &b; vkCmdPipelineBarrier2(c, &di);
 }
 static VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkFormat cf, int depth, int blend, int layout) {   // depth 2: there's a depth buffer around, but ignore it; blend 2: added on
@@ -198,7 +199,8 @@ static void createSwapchain() {
     swapOk = true;
 }
 
-// ---------------------------------------------------------------- textures: greyscale detail, multiplied by vertex colour
+// ---------------------------------------------------------------- textures: detail, multiplied by vertex colour. Mostly greyscale;
+// the fir boughs bring their own green, snow and outline
 static float tnoise(float x, float y, int period, int seed) {
     int xi = (int)floorf(x), yi = (int)floorf(y); float fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
     auto h = [&](int a, int b) { a = ((a % period) + period) % period; b = ((b % period) + period) % period; return (hash2(a, b, (u32)seed * 7919u) & 0xffffff) / 16777216.0f; };
@@ -210,22 +212,56 @@ static float tfbm(float x, float y, int seed, int base = 4) {
     return s / t;
 }
 static void genTextures(std::vector<u8>& out) {
-    out.assign(TEXN * TEXN * 4 * LAYERS, 255);
-    for (int L = 0; L < LAYERS; L++) for (int y = 0; y < TEXN; y++) for (int x = 0; x < TEXN; x++) {
-        float n = tfbm((float)x, (float)y, 10 + L * 13), sp = (hash2(x, y, 99 + L) & 0xffff) / 65535.0f, v = 1, b = 0;   // b: extra blue
+    out.assign(TEXN * TEXN * 4 * LAYERS, 255); const float S = 64.0f / TEXN;
+    for (int L = 0; L < LAYERS; L++) for (int py = 0; py < TEXN; py++) for (int px = 0; px < TEXN; px++) {
+        const float x = px * S, y = py * S; const int xi = (int)x, yi = (int)y;   // everything is laid out on a 64 x 64 tile
+        float n = tfbm(x, y, 10 + L * 13), sp = (hash2(px, py, 99 + L) & 0xffff) / 65535.0f, v = 1, al = 1; vec3 tint = V(1, 1, 1);
         switch (L) {
-        case L_POWDER: v = 0.94f + (n - 0.5f) * 0.10f; if (sp > 0.985f) { v = 1.0f; b = 0.02f; } break;
-        case L_CORD: { float s = (x % 4 < 2) ? 0.972f : 1.0f; v = s + (n - 0.5f) * 0.05f; if (sp > 0.99f) v = 1.0f; } break;
+        case L_POWDER: v = 0.95f + (n - 0.5f) * 0.08f + (sp - 0.5f) * 0.02f; break;
+        case L_CORD: v = 0.985f + (n - 0.5f) * 0.04f + (sp - 0.5f) * 0.02f; break;   // (the grooves are in world.frag)
         case L_FLAT: v = 1; break;
-        case L_BARK: { float st = tnoise(x / 4.0f, y / 24.0f, 16, 5); v = 0.62f + st * 0.38f + (sp - 0.5f) * 0.1f; } break;
-        case L_ROCK: { v = 0.62f + n * 0.45f + (sp - 0.5f) * 0.12f; float cr = tfbm(x + 9.0f, y * 2.0f, 70, 2); if (fabsf(cr - 0.5f) < 0.02f) v *= 0.6f; } break;
-        case L_WOOD: { v = 0.72f + n * 0.3f; if (y % 16 == 0) v = 0.45f; if ((y / 16 + x / 32) % 2 == 0 && x % 32 == 0) v = 0.5f; } break;
-        case L_NEEDLE: { v = 0.72f + n * 0.25f + (sp > 0.7f ? 0.12f : 0.0f); } break;
-        case L_PACKED: { v = 0.9f + (n - 0.5f) * 0.1f; if (y % 8 == 0) v *= 0.93f; } break;
+        case L_BARK: { float st = tnoise(x / 3.0f + 0.6f * tnoise(x / 8.0f, y / 8.0f, 8, 6), y / 16.0f, 64, 5), pl = tnoise(x / 2.0f, y / 5.33f, 64, 8); v = 0.46f + st * 0.42f + (sp - 0.5f) * 0.12f; if (st < 0.34f) v *= 0.55f; if (pl > 0.78f) v *= 1.18f; tint = V(1.0f, 0.98f, 0.95f); } break;   // furrows and loose plates
+        case L_ROCK: { v = 0.58f + n * 0.52f + (sp - 0.5f) * 0.12f; float cr = tfbm(x + 9.0f, y, 70, 3), cr2 = tfbm(x, y + 21.0f, 91, 6); if (fabsf(cr - 0.5f) < 0.014f) v *= 0.45f; else if (fabsf(cr2 - 0.5f) < 0.010f) v *= 0.7f;
+            float li = tfbm(x + 30.0f, y + 11.0f, 55, 5); if (li > 0.63f) { tint = V(0.98f, 0.99f, 0.80f); v *= 1.10f; } else tint = V(1.0f, 0.985f, 0.97f); } break;   // cracks and a little lichen
+        case L_WOOD: { float gr = tnoise(x / 16.0f, y * 1.0f + 1.6f * tnoise(x / 16.0f, y / 8.0f, 8, 31), 64, 32); v = 0.60f + gr * 0.32f + n * 0.14f + (sp - 0.5f) * 0.05f; } break;   // long grain
+        case L_NEEDLE: v = 0.72f + n * 0.25f + (sp > 0.7f ? 0.12f : 0.0f); break;
+        case L_PACKED: v = 0.9f + (n - 0.5f) * 0.1f; if (yi % 8 == 0) v *= 0.93f; break;
+        case L_LOG: {   // walls of round logs, laid up with their gaps chinked
+            float f = y / 8.0f, fy = f - floorf(f), r = fabsf(fy * 2 - 1); int row = (int)f; float gr = tnoise(x / 8.0f, y * 1.0f, 64, 40 + row % 3);
+            if (r > 0.90f) { v = 0.95f; tint = V(0.70f, 0.78f, 0.90f); } else v = (0.42f + 0.50f * sqrtf(1 - r * r) + (fy < 0.5f ? 0.07f : -0.07f)) * (0.78f + 0.30f * gr) * (0.86f + 0.24f * ((hash2(row, 3, 41) & 255) / 255.0f));
+            int kx = (int)(hash2(row, 5, 42) % 64); float dk = len(V((float)(xi - kx) * 0.7f, (fy - 0.5f) * 8, 0)); if (r <= 0.9f && dk < 1.6f) v *= 0.55f; } break;   // a knot here and there
+        case L_FIR: {   // four boughs side by side, hanging outwards: v 0 at the trunk, 1 at the tips
+            float u = x / 16.0f, fu = u - floorf(u) - 0.5f, w = (y + 0.5f * S) / 64.0f; int bi = (int)u; float ln = 0.80f + 0.19f * ((hash2(bi, 7, 77) & 255) / 255.0f);
+            float tw = w * 11.0f - fabsf(fu) * 5.0f + bi * 0.37f; tw = fabsf(tw - floorf(tw) - 0.5f) * 2;   // side twigs sweep back from the spine
+            float hw = 0.60f - 0.60f * smooth(0.30f, ln, w); hw *= 0.66f + 0.52f * tw; float a = fabsf(fu), k = hw > 0.01f ? a / hw : 9; al = a < hw && w < ln ? 1.0f : 0.0f;
+            float green = (0.40f + 0.75f * tw * (0.5f + n)) * (0.75f + 0.5f * sp) * (0.55f + 0.55f * w), sn = 1.05f - k * 0.95f + (n - 0.5f) * 1.5f + tw * 0.22f - 0.25f * smooth(0.75f, 1.0f, w / ln);   // snow lies along the spine and on the twigs
+            if (sn > 0.70f && w > 0.10f) { v = 1; float sh = 0.88f + 0.12f * tnoise(x / 2.0f, y / 2.0f, 32, 78); tint = V(sh * 0.97f, sh * 0.985f, sh); if (sn < 0.80f) tint = tint * 0.80f; } else { v = 1; tint = V(0.115f, 0.255f, 0.165f) * green * 1.75f; } } break;
         }
-        u8* p = &out[((L * TEXN + y) * TEXN + x) * 4];
-        p[0] = (u8)(clampf(v - b, 0, 1) * 255); p[1] = (u8)(clampf(v, 0, 1) * 255); p[2] = (u8)(clampf(v + b, 0, 1) * 255); p[3] = 255;
+        u8* p = &out[((L * TEXN + py) * TEXN + px) * 4];
+        p[0] = (u8)(clampf(v * tint.x, 0, 1) * 255); p[1] = (u8)(clampf(v * tint.y, 0, 1) * 255); p[2] = (u8)(clampf(v * tint.z, 0, 1) * 255); p[3] = al > 0.5f ? 255 : 0;
     }
+}
+// all the textures and their smaller versions, so nothing far away shimmers. Colour is averaged over what's solid, and cut-outs are
+// kept as full as they were (plain averaging would thin the forest out with distance)
+static void uploadTextures(Img& img, std::vector<u8> lv) {
+    std::vector<u8> all; std::vector<VkBufferImageCopy> rg; int n = TEXN;
+    for (int m = 0; m < TEXMIPS; m++) {
+        VkBufferImageCopy r = {}; r.bufferOffset = all.size(); r.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; r.imageSubresource.mipLevel = m; r.imageSubresource.layerCount = LAYERS; r.imageExtent = { (u32)n, (u32)n, 1 }; rg.push_back(r);
+        size_t at = all.size(); all.insert(all.end(), lv.begin(), lv.end());
+        if (m > 0) for (int i = 0; i < n * n; i++) { u8& a = all[at + ((size_t)L_FIR * n * n + i) * 4 + 3]; a = (u8)tmin(255, (int)(a * (1.0f + 0.16f * m))); }
+        int h = n / 2; std::vector<u8> nx((size_t)h * h * 4 * LAYERS);
+        for (int L = 0; L < LAYERS; L++) for (int y = 0; y < h; y++) for (int x = 0; x < h; x++) { float c[3] = { 0, 0, 0 }, a = 0;
+            for (int k = 0; k < 4; k++) { const u8* s = &lv[(((size_t)L * n + y * 2 + (k >> 1)) * n + x * 2 + (k & 1)) * 4]; float w = s[3] + 0.01f; for (int q = 0; q < 3; q++) c[q] += s[q] * w; a += w; }
+            u8* o = &nx[(((size_t)L * h + y) * h + x) * 4]; for (int q = 0; q < 3; q++) o[q] = (u8)(c[q] / a + 0.5f); o[3] = (u8)tmin(255.0f, a / 4 + 0.5f); }
+        lv.swap(nx); n = h;
+    }
+    u8* map; VkBuffer st = makeBuf(all.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &map); memcpy(map, all.data(), all.size());
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ai.commandPool = cpool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1; VkCommandBuffer c; VKC(vkAllocateCommandBuffers(dev, &ai, &c));
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
+    barrier(c, img.i, VK_IMAGE_ASPECT_COLOR_BIT, LAYERS, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    vkCmdCopyBufferToImage(c, st, img.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (u32)rg.size(), rg.data());
+    barrier(c, img.i, VK_IMAGE_ASPECT_COLOR_BIT, LAYERS, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    VKC(vkEndCommandBuffer(c)); VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO }; si.commandBufferCount = 1; si.pCommandBuffers = &c; VKC(vkQueueSubmit(q, 1, &si, VK_NULL_HANDLE)); VKC(vkQueueWaitIdle(q));
 }
 static void genFont(std::vector<u8>& out, int& W, int& H) {
     HDC dc = CreateCompatibleDC(0);
@@ -357,14 +393,14 @@ static void initVulkan(HINSTANCE hi) {
     depthImg = makeImg(SW, SH, 1, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     uiImg = makeImg(UIW, UIH, 1, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     std::vector<u8> tex; genTextures(tex);
-    texImg = makeImg(TEXN, TEXN, LAYERS, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    uploadImage(texImg, tex.data(), tex.size(), TEXN, TEXN, LAYERS);
+    texImg = makeImg(TEXN, TEXN, LAYERS, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, TEXMIPS);
+    uploadTextures(texImg, tex);
     std::vector<u8> font; int fw, fh; genFont(font, fw, fh);
     fontImg = makeImg(fw, fh, 1, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     uploadImage(fontImg, font.data(), font.size(), fw, fh, 1);
 
     VkSamplerCreateInfo smp = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; smp.magFilter = smp.minFilter = VK_FILTER_NEAREST; smp.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    smp.addressModeU = smp.addressModeV = smp.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT; VKC(vkCreateSampler(dev, &smp, 0, &sampRepeat));
+    smp.addressModeU = smp.addressModeV = smp.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT; smp.maxLod = (float)TEXMIPS; smp.mipLodBias = -0.4f; VKC(vkCreateSampler(dev, &smp, 0, &sampRepeat)); smp.maxLod = smp.mipLodBias = 0;
     smp.addressModeU = smp.addressModeV = smp.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &smp, 0, &sampClamp));
 
     smp.magFilter = smp.minFilter = VK_FILTER_LINEAR; smp.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT; VKC(vkCreateSampler(dev, &smp, 0, &sampLin));   // round the sky, clamped at the poles
@@ -374,24 +410,26 @@ static void initVulkan(HINSTANCE hi) {
     lutImg = makeImg(LUT_AZ, LUT_EL, LUT_SUN, GF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT); uploadImage(lutImg, g_lut.px.data(), g_lut.px.size() * 2, LUT_AZ, LUT_EL, LUT_SUN);
     starImg = makeImg(STAR_W, STAR_H, 1, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     { std::vector<u8> none((size_t)STAR_W * STAR_H * 4, 0); uploadImage(starImg, none.data(), none.size(), STAR_W, STAR_H, 1); }
-    starMapStart(&g_stars);
+    panImg = makeImg(PAN_W, PAN_H, PAN_LAYERS, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    { std::vector<u8> none((size_t)PAN_W * PAN_H * PAN_LAYERS * 4, 0); uploadImage(panImg, none.data(), none.size(), PAN_W, PAN_H, PAN_LAYERS); }
+    rangesStart(&g_ranges); starMapStart(&g_stars, &g_ranges.done);   // the mountains first, then the stars
     for (auto& g : glowImg) g = makeImg(GW_, GH_, 1, GF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     static_assert(sizeof(Env) <= ENVSTEP, "Env outgrew its slot"); envBuf = makeBuf(ENVSTEP * FIF, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, &envMap);
 
-    // every set has the same five things: two pictures (which ones depends on the pass), this frame's light, the air and the stars
+    // every set has the same six things: two pictures (which ones depends on the pass), this frame's light, the air, the stars, the mountains
     const int NSET = 5; const VkDescriptorType CIS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, UBD = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-    VkDescriptorSetLayoutBinding b[5] = {}; for (int i = 0; i < 5; i++) { b[i].binding = i; b[i].descriptorType = i == 2 ? UBD : CIS; b[i].descriptorCount = 1; b[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; }
-    VkDescriptorSetLayoutCreateInfo lci = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; lci.bindingCount = 5; lci.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &lci, 0, &dsl));
-    VkDescriptorPoolSize ps[2] = { { CIS, 4 * NSET }, { UBD, NSET } }; VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = NSET; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
+    VkDescriptorSetLayoutBinding b[6] = {}; for (int i = 0; i < 6; i++) { b[i].binding = i; b[i].descriptorType = i == 2 ? UBD : CIS; b[i].descriptorCount = 1; b[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; }
+    VkDescriptorSetLayoutCreateInfo lci = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; lci.bindingCount = 6; lci.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &lci, 0, &dsl));
+    VkDescriptorPoolSize ps[2] = { { CIS, 5 * NSET }, { UBD, NSET } }; VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = NSET; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
     VkDescriptorPool dp; VKC(vkCreateDescriptorPool(dev, &dpi, 0, &dp));
     VkDescriptorSetLayout ls[NSET] = { dsl, dsl, dsl, dsl, dsl }; VkDescriptorSetAllocateInfo dai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; dai.descriptorPool = dp; dai.descriptorSetCount = NSET; dai.pSetLayouts = ls;
     VkDescriptorSet sets[NSET]; VKC(vkAllocateDescriptorSets(dev, &dai, sets)); dsWorld = sets[0]; dsComp = sets[1]; for (int i = 0; i < 3; i++) dsGlow[i] = sets[2 + i];
     VkImageView v0[NSET] = { texImg.v, sceneImg.v, sceneImg.v, glowImg[0].v, glowImg[1].v }, v1[NSET] = { fontImg.v, uiImg.v, uiImg.v, uiImg.v, uiImg.v };
     for (int i = 0; i < NSET; i++) {
-        const VkImageLayout RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; VkDescriptorImageInfo ii[5] = { { i == 0 ? sampRepeat : i == 1 ? sampClamp : sampLin, v0[i], RO }, { sampClamp, v1[i], RO }, {}, { sampLin, lutImg.v, RO }, { sampLin, starImg.v, RO } };
-        VkDescriptorBufferInfo dbi = { envBuf, 0, sizeof(Env) }; VkWriteDescriptorSet w[5] = {};
-        for (int k = 0; k < 5; k++) { w[k].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[k].dstSet = sets[i]; w[k].dstBinding = k; w[k].descriptorCount = 1; w[k].descriptorType = k == 2 ? UBD : CIS; if (k == 2) w[k].pBufferInfo = &dbi; else w[k].pImageInfo = &ii[k]; }
-        vkUpdateDescriptorSets(dev, 5, w, 0, 0);
+        const VkImageLayout RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; VkDescriptorImageInfo ii[6] ={ { i == 0 ? sampRepeat : i == 1 ? sampClamp : sampLin, v0[i], RO }, { sampClamp, v1[i], RO }, {}, { sampLin, lutImg.v, RO }, { sampLin, starImg.v, RO }, { sampLin, panImg.v, RO } };
+        VkDescriptorBufferInfo dbi = { envBuf, 0, sizeof(Env) }; VkWriteDescriptorSet w[6] = {};
+        for (int k = 0; k < 6; k++) { w[k].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[k].dstSet = sets[i]; w[k].dstBinding = k; w[k].descriptorCount = 1; w[k].descriptorType = k == 2 ? UBD : CIS; if (k == 2) w[k].pBufferInfo = &dbi; else w[k].pImageInfo = &ii[k]; }
+        vkUpdateDescriptorSets(dev, 6, w, 0, 0);
     }
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(WorldPC) };
     VkPipelineLayoutCreateInfo plci = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; plci.setLayoutCount = 1; plci.pSetLayouts = &dsl; plci.pushConstantRangeCount = 1; plci.pPushConstantRanges = &pcr;
@@ -437,14 +475,17 @@ static void endSeg() { g_segs.back().count = (u32)g_wv.size() - g_segs.back().fi
 static vec3 g_sun = { 0.42f, 0.62f, -0.66f };   // towards whatever casts the shadows: the sun, or the moon at night (daynight.h moves it)
 static inline u8 cb8(float v) { v = clampf(v, 0, 1); return (u8)(v * 255 + 0.5f); }
 // what the next vertices are (see world.frag): K_LIT faces its normal to the light, K_PLAIN just takes the light around it, K_GLOW shines
-// by itself, K_FAR a far mountain (alpha = haze), K_SNOW the ground (alpha = how much sun reaches it)
-enum { K_LIT, K_PLAIN, K_GLOW, K_FAR, K_SNOW };
+// by itself, K_FIR a fir bough (alpha = how much sun gets in), K_SNOW the ground (alpha = how much sun reaches it)
+enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW };
 static int g_kind = K_LIT; static vec3 g_nrm = { 0, 1, 0 }; static float g_shine = 0;   // g_shine > 0: everything drawn glows, this bright
 struct Shine { float was; Shine(float k) { was = g_shine; g_shine = k; } ~Shine() { g_shine = was; } };
-static inline void wv(vec3 p, float u, float v, int layer, vec3 c, float fogA = 1) {
-    if (g_kind == K_GLOW) c = c * (1 / 3.0f);
-    WV x = { p.x, p.y, p.z, u, v, (u8)(layer | g_kind << 4), (u8)(g_nrm.x * 127 + 127.5f), (u8)(g_nrm.y * 127 + 127.5f), (u8)(g_nrm.z * 127 + 127.5f), cb8(c.x), cb8(c.y), cb8(c.z), cb8(fogA) }; g_wv.push_back(x);
+static inline WV mkv(vec3 p, float u, float v, int layer, vec3 c, float fogA, vec3 n, int kind) {   // pack one corner; meshes that share corners pack each once and copy it
+    if (kind == K_GLOW) c = c * (1 / 3.0f);
+    WV x = { p.x, p.y, p.z, u, v, (u8)(layer | kind << 4), (u8)(n.x * 127 + 127.5f), (u8)(n.y * 127 + 127.5f), (u8)(n.z * 127 + 127.5f), cb8(c.x), cb8(c.y), cb8(c.z), cb8(fogA) }; return x;
 }
+static inline void wv(vec3 p, float u, float v, int layer, vec3 c, float fogA = 1) { g_wv.push_back(mkv(p, u, v, layer, c, fogA, g_nrm, g_kind)); }
+static inline WV* wvGrow(size_t n) { size_t at = g_wv.size(); g_wv.resize(at + n); return &g_wv[at]; }
+static inline void quadv(const WV& a, const WV& b, const WV& c, const WV& d) { WV* o = wvGrow(6); o[0] = a; o[1] = b; o[2] = c; o[3] = a; o[4] = c; o[5] = d; }   // corners in order round it
 static inline vec3 cmul(vec3 a, vec3 b) { return V(a.x * b.x, a.y * b.y, a.z * b.z); }
 static inline bool hot(vec3 c) { return tmax(c.x, tmax(c.y, c.z)) > 1.12f; }   // a colour brighter than white is a light
 // the next vertices face n. (The light itself is worked out in world.frag, for the time of day.)
@@ -476,11 +517,30 @@ static void obox(vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 col, int layer = L_FLAT, f
         wv(p0, u0, v0, layer, lc); wv(p2, u2, v2, layer, lc); wv(p3, u3, v3, layer, lc);
     }
 }
-// a square-section box from a to b, w = half thickness
+// a tube round the axis F through o, its outline given at a few places along it; smooth all round, closed at both ends.
+// R and U span the cross-section; hx, hy: half sizes there; y: how far it's shifted along U. sq: 1 round, lower is squarer
+struct Ring { float z, y, hx, hy; };
+static void loft(vec3 o, vec3 R, vec3 U, vec3 F, const Ring* r, int n, vec3 col, int layer = L_FLAT, float ts = 4, int seg = 8, float sq = 1, float caps = 1) {
+    float cx[17], cy[17], nx[17], ny[17]; for (int i = 0; i <= seg; i++) { float a = 2 * PI * (i + 0.5f) / seg, c = cosf(a), s = sinf(a); cx[i] = (c < 0 ? -1 : 1) * powf(fabsf(c), sq); cy[i] = (s < 0 ? -1 : 1) * powf(fabsf(s), sq); nx[i] = c; ny[i] = s; }
+    auto pt = [&](const Ring& q, int i) { return o + R * (cx[i] * q.hx) + U * (cy[i] * q.hy + q.y) + F * q.z; };
+    auto nm = [&](const Ring& q, int i, float sl) { return norm(R * (nx[i] / tmax(q.hx, 1e-4f)) + U * (ny[i] / tmax(q.hy, 1e-4f)) - F * (sl / tmax(tmin(q.hx, q.hy), 1e-4f))); };
+    for (int k = 0; k + 1 < n; k++) { const Ring &a = r[k], &b = r[k + 1]; float dz = b.z - a.z, sl = fabsf(dz) > 1e-5f ? clampf(((b.hx - a.hx) + (b.hy - a.hy)) * 0.5f / dz, -4, 4) : (b.hx > a.hx ? 4.0f : -4.0f);
+        for (int i = 0; i < seg; i++) { float u0 = i / (float)seg * (a.hx + a.hy) * PI * ts, u1 = (i + 1) / (float)seg * (a.hx + a.hy) * PI * ts, v0 = a.z * ts, v1 = b.z * ts; vec3 p0 = pt(a, i), p1 = pt(a, i + 1), p2 = pt(b, i + 1), p3 = pt(b, i), n0 = nm(a, i, sl), n1 = nm(a, i + 1, sl), n2 = nm(b, i + 1, sl), n3 = nm(b, i, sl);
+            // (grain runs along the tube: v across, u along)
+            vec3 c = lightN(n0, col); wv(p0, v0, u0, layer, c); lightN(n1, col); wv(p1, v0, u1, layer, c); lightN(n2, col); wv(p2, v1, u1, layer, c); lightN(n0, col); wv(p0, v0, u0, layer, c); lightN(n2, col); wv(p2, v1, u1, layer, c); lightN(n3, col); wv(p3, v1, u0, layer, c); } }
+    if (caps > 0) for (int e = 0; e < 2; e++) { const Ring& q = r[e ? n - 1 : 0]; vec3 c = lightN(e ? F : -F, col), m = o + U * q.y + F * q.z; for (int i = 0; i < seg; i++) { wv(m, 0, 0, layer, c); wv(pt(q, i), cx[i] * q.hx * ts, cy[i] * q.hy * ts, layer, c); wv(pt(q, i + 1), cx[i + 1] * q.hx * ts, cy[i + 1] * q.hy * ts, layer, c); } }
+}
+// a box with its edges rounded off, long way round its longest side. Even ends make it a cylinder
+static void rbox(vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 col, int layer = L_FLAT, float ts = 1, int seg = 8, float bevel = 0.35f) {
+    vec3 ax[3] = { X, Y, Z }; float l[3] = { len(X), len(Y), len(Z) }; int a = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2, b = (a + 1) % 3, d = (a + 2) % 3; if (l[a] < 1e-5f || l[b] < 1e-5f || l[d] < 1e-5f) return;
+    float hx = l[b], hy = l[d], in = tmin(tmin(hx, hy) * bevel, l[a] * 0.5f), kx = (hx - in) / hx, ky = (hy - in) / hy; Ring r[4] = { { -l[a], 0, hx * kx, hy * ky }, { -l[a] + in, 0, hx, hy }, { l[a] - in, 0, hx, hy }, { l[a], 0, hx * kx, hy * ky } };
+    loft(c, ax[b] * (1 / hx), ax[d] * (1 / hy), ax[a] * (1 / l[a]), r, 4, col, layer, ts, seg, fabsf(hx - hy) < 0.12f * tmax(hx, hy) ? 1.0f : 0.62f);
+}
+// a square-section box from a to b, w = half thickness (thick ones are round)
 static void beam(vec3 a, vec3 b, float w, vec3 col, int layer = L_FLAT) {
     vec3 d = b - a; float L = len(d); if (L < 1e-4f) return; vec3 z = d * (1.0f / L);
     vec3 x = fabsf(z.y) < 0.9f ? norm(cross(V(0, 1, 0), z)) : V(1, 0, 0); vec3 y = cross(z, x);
-    obox((a + b) * 0.5f, x * w, y * w, z * (L * 0.5f), col, layer);
+    if (w > 0.09f) rbox((a + b) * 0.5f, x * w, y * w, z * (L * 0.5f), col, layer, 1, 8, 0.12f); else obox((a + b) * 0.5f, x * w, y * w, z * (L * 0.5f), col, layer);
 }
 // camera-facing square (unlit)
 static void bill(vec3 p, float s, vec3 col, vec3 R, vec3 U, float fogA = 1) {
@@ -547,6 +607,9 @@ static void renderFrame() {
 
     memcpy(envMap + ENVSTEP * fi, &g_env, sizeof g_env); const u32 envOff = ENVSTEP * fi;
     { static bool up = false; if (!up && g_stars.done) { up = true; vkDeviceWaitIdle(dev); uploadImage(starImg, g_stars.px.data(), g_stars.px.size(), STAR_W, STAR_H, 1); LOG("sky: stars baked in %.2f s", g_stars.seconds); std::vector<u8>().swap(g_stars.px); } }
+
+    if (g_rangeK > 0) g_rangeK = tmin(1.0f, g_rangeK + 0.03f);
+    else if (g_ranges.done) { g_rangeK = 0.01f; vkDeviceWaitIdle(dev); uploadImage(panImg, g_ranges.px.data(), g_ranges.px.size(), PAN_W, PAN_H, PAN_LAYERS); LOG("mountains: raised, eroded and surveyed in %.2f s", g_ranges.seconds); std::vector<u8>().swap(g_ranges.px); }
 
     VkCommandBuffer c = cb[fi]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
     const VkPipelineStageFlags2 FS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, CO = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, DT = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;

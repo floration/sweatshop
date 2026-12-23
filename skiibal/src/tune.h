@@ -212,7 +212,8 @@ TUNEW(T_ZONEUNLOCK, "MOUNTAIN", "zones: a new kind opens every (km)", 4, 0.1f, 3
 TUNEW(T_ZONEMIX, "MOUNTAIN", "zones: strength (0 = all open slopes)", 1, 0, 1)
 TUNEW(T_ROLLERS, "MOUNTAIN", "zones: roller wave height", 4, 0, 10)
 TUNE(T_FOG, "MOUNTAIN", "fog x", 1, 0, 5)
-TUNE(T_VIEWR, "MOUNTAIN", "draw distance", 205, 60, 320)
+TUNE(T_VIEWR, "MOUNTAIN", "draw distance: full detail", 205, 60, 320)
+TUNE(T_FARR, "MOUNTAIN", "draw distance: forest", 340, 60, 400)
 // ---- music & sound
 TUNE(T_MASTER, "MUSIC", "master volume", 0.8f, 0, 1.5f)
 TUNE(T_MUSVOL, "MUSIC", "music volume", 0.55f, 0, 1.5f)

@@ -16,4 +16,4 @@ struct SkyLut { std::vector<uint16_t> px; float sunT[LUT_SUN][3]; float seconds;
 struct StarMap { std::vector<uint8_t> px; float seconds = 0; std::atomic<bool> done{ false }; };   // px: RGBA8, equirectangular, +Y at the top
 
 void skyLutBake(SkyLut& out);           // blocks for a moment, on half the cores
-void starMapStart(StarMap* job);        // in the background at low priority; poll job->done
+void starMapStart(StarMap* job, const std::atomic<bool>* after);   // in the background at low priority, once *after is set (so two bakes never pile up); poll job->done

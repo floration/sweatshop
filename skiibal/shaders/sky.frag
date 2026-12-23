@@ -4,13 +4,10 @@
 // moon, the clouds, the northern lights and the odd shooting star. Alpha is how much a pixel glows (see bloom.frag).
 #include "sky.glsl"
 layout(set = 0, binding = 4) uniform sampler2D stars;
+layout(set = 0, binding = 5) uniform sampler2DArray pan;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 o;
 
-float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
-}
 float fbm(vec2 p, int n) { float s = 0.0, a = 0.5; for (int i = 0; i < n; i++) { s += vnoise(p) * a; a *= 0.5; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; } return s; }
 
 // Curtains of light hanging from about 100 km up: march up through thin sheets, each a bright winding line seen from below.
@@ -34,12 +31,37 @@ vec3 aurora(vec3 d, float t) {
     return acc * (13.0 / float(N)) * smoothstep(0.03, 0.22, d.y);
 }
 
-// bright colours level off below white instead of burning out, and keep their hue
-vec3 soft(vec3 c, float from, float room) { float m = max(c.r, max(c.g, c.b)); return m <= from ? c : c * ((from + room * (1.0 - exp(-(m - from) / room))) / m); }
+// The mountains on the horizon (src/ranges.cpp surveyed them: what each pixel is, not what it looks like), lit for right now.
+const float PAN_LO = -26.0, PAN_HI = 24.0;
+vec4 ranges(vec3 d, float t, out float glow) {
+    glow = 0.0; float el = degrees(asin(clamp(d.y, -1.0, 1.0))), v = (el - PAN_LO) / (PAN_HI - PAN_LO); if (v > 0.997 || g.misc.w <= 0.0) return vec4(0.0);
+    vec2 q = vec2(atan(d.x, d.z) / (2.0 * PI) + 0.5, max(v, 0.001)); vec4 B = textureLod(pan, vec3(q, 1.0), 0.0); if (B.a < 0.02) return vec4(0.0);
+    vec4 A = textureLod(pan, vec3(q, 0.0), 0.0), C = textureLod(pan, vec3(q, 2.0), 0.0);
+    vec3 n = normalize(A.xyz * 2.0 - 1.0); float s = g.sun.w, alt = B.y, open = B.z;
+    vec3 rock = mix(vec3(0.20, 0.20, 0.235), vec3(0.42, 0.39, 0.40), C.z), alb = mix(rock, vec3(0.90, 0.93, 0.98), smoothstep(0.30, 0.70, A.w));
+    alb = mix(alb, mix(vec3(0.045, 0.085, 0.080), vec3(0.17, 0.24, 0.22), C.z), C.y);
+    // a low sun only reaches the tops; the valley is already (or still) in shadow
+    float lit = s < -1.2 ? 1.0 : smoothstep(-0.07, 0.10, alt - (0.40 - s * 0.055)), ndl = max(dot(n, g.key.xyz), 0.0);
+    vec3 L = g.amb.rgb * (0.30 + 0.70 * open) * (0.62 + 0.38 * n.y) + g.keyCol.rgb * (ndl * 1.35 * lit * (0.55 + 0.45 * open)) + g.aur.rgb * 0.8;
+    vec3 c = alb * L; vec2 dh = normalize(d.xz), sh = normalize(g.sun.xz);
+    c += alb * vec3(0.62, 0.24, 0.22) * (smoothstep(0.30, 0.62, alt) * exp(-(s + 0.5) * (s + 0.5) / 9.0) * (0.55 - 0.45 * dot(dh, sh)) * (0.4 + 0.6 * open));   // alpenglow
+    float up = smoothstep(-3.0, 0.5, s);
+    if (C.w > 0.01) {   // the lake: dark ice that holds the sky
+        vec3 r = normalize(vec3(d.x, max(-d.y, 0.03), d.z)); vec3 lc = soft(skyLut(r, 0.02), 0.45, 0.45) * 0.80 + g.sunCol.rgb * (0.55 * exp(-acos(clamp(dot(r, g.sun.xyz), -1.0, 1.0)) * 7.0) * up) + g.aur.rgb * 0.5;
+        c = mix(c, lc, C.w * (0.60 + 0.25 * vnoise(vec2(q.x * 900.0, v * 420.0))));
+    }
+    vec3 hz = mix(hazeCol(d), skyLut(vec3(dh.x, 0.07, dh.y), 0.07), 0.40) + g.sunCol.rgb * (0.24 * exp(-acos(clamp(dot(d, g.sun.xyz), -1.0, 1.0)) * 4.5) * up); hz = soft(hz, 0.45, 0.45);
+    // banks of mist lie in the valley and creep along it
+    float mist = smoothstep(0.17, 0.05, alt) * smoothstep(0.42, 0.68, fbm(vec2(q.x * 46.0 + t * 0.012, v * 17.0 - t * 0.004), 4)) * 0.80, bot = smoothstep(-9.0, -22.0, el);
+    c = mix(c, hz, 1.0 - (1.0 - B.x) * (1.0 - mist) * (1.0 - bot));
+    float on = C.x * smoothstep(-0.5, -5.0, s) * (1.0 - bot); c += vec3(1.0, 0.66, 0.30) * on; glow = on * 0.7;
+    return vec4(c, smoothstep(0.05, 0.95, B.a) * g.misc.w);
+}
 
 void main() {
     vec2 n = uv * 2.0 - 1.0; float t = g.misc.x;
     vec3 d = normalize(g.camF.xyz + g.camR.xyz * (n.x * g.camR.w) - g.camU.xyz * (n.y * g.camU.w));
+    float rg; vec4 mt = ranges(d, t, rg); if (mt.a > 0.996) { o = vec4(clamp(mt.rgb + (hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0, 0.0, 1.0), clamp(rg, 0.0, 1.0)); return; }
     // the best colours sit in the last few degrees over the horizon, which is where the mountains are: stretch the low sky up over
     // the peaks (daynight.h lifts the sun to match)
     float el = asin(clamp(d.y, -1.0, 1.0)), x = max(el, 0.0) / (PI * 0.5), we = max(el, 0.0) * (0.42 + 0.58 * x);
@@ -97,6 +119,7 @@ void main() {
         }
     }
     c = c + behind * (1.0 - min(c, vec3(1.0)) * 0.6);
+    c = mix(min(c, vec3(1.0)), mt.rgb, mt.a); glow = mix(glow, rg, mt.a);
     c += (hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0;   // a little grain: no bands across a dark sky
     o = vec4(clamp(c, 0.0, 1.0), clamp(glow, 0.0, 1.0));
 }

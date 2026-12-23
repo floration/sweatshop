@@ -279,7 +279,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         else if (outOf(i)) snprintf(t, sizeof t, "EMPTY  %d %s", i + 1, WD[i].name);
         else if (fuelW(i)) snprintf(t, sizeof t, "%d%%  %d %s", (int)(100 * P.res[i] / resMax(i) + 0.5f), i + 1, WD[i].name);
         else snprintf(t, sizeof t, "%d  %d %s", P.mag[i] + (int)P.res[i], i + 1, WD[i].name);
-        uiTextR(UIW - 14, y, t, outOf(i) ? (cur ? 0xff7060ff : 0xff504080) : cur ? 0xffffffff : 0x8090a0a0);
+        uiTextR(UIW - 14, y, t, outOf(i) ? (cur ? 0xff7060ff : 0xff504080) : cur ? 0xffffffff : 0xb8c8d8e8);
         if (cur) uiRect(UIW - 12, y, 2, 9, colA(C_GOLD, 1));
     }
     // health
@@ -599,11 +599,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         { float hf = atanf(tanf(cam.fov * PI / 360) * (float)SW / SH); g_cullCos = cosf(tmin(1.5f, hf + 0.25f)); }
         envBegin(realT); const vec3 noFog = V(0, 0, 0);   // (fog takes its colour from the sky behind it, in the shader)
         WorldPC pc = camPC(cam, noFog, FOGK);
-        // the sky and far mountains get their own pass with a far-out near plane, so ~900 m away the depth buffer still has
-        // millimetre precision (with the gameplay near plane it was about a metre, and the ranges flickered through each other)
-        { Cam sc = cam; sc.zn = 20; beginSeg(camPC(sc, noFog, FOGK), false); drawSky(cam.eye); endSeg(); }
         beginSeg(pc, true); drawWorld(cam, realT, rdt); endSeg();
-        if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; beginSeg(camPC(vc, noFog, FOGK), true); drawGun(vc); endSeg(); }
+        if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; vc.eye = V(0, 0, 0);   // built round the origin: 20 km down the run a float can't place a scope lens to the millimetre
+            beginSeg(camPC(vc, noFog, FOGK), true); drawGun(vc); endSeg(); }
         envEnd(cam);
         if (g_state == ST_PLAY || g_state == ST_PAUSE) drawHUD(pc, cam, realT);
         if (g_state == ST_TITLE) drawTitle(realT);
