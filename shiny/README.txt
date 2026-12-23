@@ -36,7 +36,7 @@ THE TOOLS (all mouse)
 
 
 THE CUT LAB (from the title or the shop; free, and separate from your save)
-A generator and simulator for looking at stones. On the left, start from one of 18 known cuts or make your own: nine
+A generator and simulator for looking at stones. On the left, start from one of 18 known cuts, or Wildfire, or make your own: nine
 outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
 "Surprise me" invents one. "Find the best angles" searches for the angles that send the most light back in that material.
 On the right, 88 materials on three shelves (see below), and what the simulated light does: how much comes back out of the top, how
@@ -64,6 +64,12 @@ Lab grown holds crystals people make, for lasers, optics or passing as diamond: 
   molybdate, YAG, zincite, gallium phosphide and so on. Rutile and many others here bend light two ways at once, so you see
   the far facets double; the panel then shows both indexes. The light numbers use the first. Some of the rarer crystals'
   color spreads are estimates.
+Wildfire is a cut made for synthetic rutile and nothing else, one step left of the round brilliant. A search bred some 200,000
+  stones and kept the one that is both brightest and most colorful. In rutile it beats all 18 known cuts at everything the
+  lab measures: light returned, color spread, and the brightness and fire of the finished picture in the workshop and in
+  daylight. It cannot really be cut: its 64 facets carry grooves about 0.7 microns apart, which spread colors like the back
+  of a CD, and here every bit of light obeys them, where real grooves lose some to other directions. The two angle sliders
+  bend it; changing anything else turns it into an ordinary cut.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 
@@ -85,6 +91,7 @@ The big stone in the cut lab gets the slow, proper version:
   the way it really does.
   Each ray carries its polarization. Facets reflect by the full Fresnel equations, and total reflection twists it.
   Doubling crystals split light into an ordinary and an extraordinary ray at every facet.
+  Grooved facets follow the grating law: they push each wave sideways in proportion to its wavelength, going in and out.
   Twenty-one colored stones absorb in bands (ruby, emerald, sapphire, neodymium glass...). Alexandrite is not told to change
   color: the same bands pass blue-green out of daylight and dark red out of candlelight.
   Lights have real kinds of spectra: glowing filaments and flames, sun and blue sky, LEDs, a near-violet black light.
@@ -109,7 +116,9 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Eleven hidden copies play different commissions and
-the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time.
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirteen hidden copies play different commissions and
+the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
+at most ten threads at idle priority. "only 5 11" in that file runs just those parts. If obj\design exists, build.bat first runs
+the search that found Wildfire (src\design.h, about three and a half minutes) and writes what it finds to test_results\design.txt.
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

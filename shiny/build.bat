@@ -54,6 +54,12 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock shiny_prebuilt.exe
 copy /y shiny.exe shiny_prebuilt.exe >nul || (echo BUILD FAILED: could not copy shiny_prebuilt.exe & exit /b 1)
+rem Developer only: the search for a cut (src\design.h), when obj\design exists. Runs once, then removes its flag.
+if exist obj\design (
+  .\shiny.exe --design
+  del obj\design
+  type test_results\design.txt
+)
 rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed). In a hidden window, a bot works every
 rem tool through the real input path, plays whole commissions, and renders screenshots into test_results\.
 if exist obj\autotest (

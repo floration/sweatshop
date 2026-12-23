@@ -43,14 +43,17 @@ float leg(Gem q, vec3 p, vec3 d, float t, int ch, int b, inout float a) {
     if (u.misc.w > 3.5) e += q.gl[ch] * min(t, 1.6) * .16;
     float L = a * e; a *= T; return L;
 }
-float walk(Gem q, vec3 p, vec3 d, vec3 n, float ior, int ch, vec3 eye) {
-    int cnt = int(q.info.x), base = int(q.info.y); float ci = max(-dot(d, n), 0.), F = fres(ci, 1., ior);
-    gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; float L = F * envGem(W(q, reflect(d, n)), eye)[ch], a = 1. - F; if (a < .001) return L; d = refract(d, n, 1. / ior);
+vec3 across(vec3 d, vec3 n, float n1, float n2, vec3 push, out float F) {   // through a grooved facet: Snell's law with a sideways push. F is what stays behind
+    float ci = -dot(d, n); vec3 t = ((d + n * ci) * n1 + push) / n2; float k = 1. - dot(t, t); if (k <= 0.) { F = 1.; return d; } float ct = sqrt(k), a = (n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), b = (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct); F = .5 * (a * a + b * b); return t - n * ct;
+}
+float walk(Gem q, vec3 p, vec3 d, vec3 n, float ior, int ch, vec3 eye, vec3 g0, float um) {   // g0: the grooves where the ray goes in. um: this color's wavelength in microns
+    int cnt = int(q.info.x), base = int(q.info.y); bool cd = dot(g0, g0) > 0.; float ci = max(-dot(d, n), 0.), F = fres(ci, 1., ior); vec3 in_ = cd ? across(d, n, 1., ior, g0 * um, F) : vec3(0);
+    gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; float L = F * envGem(W(q, reflect(d, n)), eye)[ch], a = 1. - F; if (a < .001) return L; d = cd ? in_ : refract(d, n, 1. / ior);
     for (int b = 0; b < 9; b++) {
         float t = 1e9; int hit = -1; for (int i = 0; i < cnt; i++) { vec4 P = pl[(base + i) * 2]; float dn = dot(P.xyz, d); if (dn > 1e-5) { float s = max((P.w - dot(P.xyz, p)) / dn, 0.); if (s < t) { t = s; hit = i; } } }
         if (hit < 0) break; L += leg(q, p, d, t, ch, b, a); p += d * t; vec3 m = bump(pl[(base + hit) * 2].xyz, p, pl[(base + hit) * 2 + 1].x);
         float c = dot(d, m); if (c <= 0.) { m = pl[(base + hit) * 2].xyz; c = dot(d, m); }
-        float f = fres(c, ior, 1.); if (f < 1.) { vec3 e = refract(d, -m, ior); L += a * (1. - f) * envGem(W(q, e), eye)[ch]; a *= f; }
+        vec3 gv = pl[(base + hit) * 2 + 1].yzw, e; float f; bool gr = dot(gv, gv) > 0.; if (gr) e = across(d, -m, ior, 1., gv * um, f); else f = fres(c, ior, 1.); if (f < 1.) { if (!gr) e = refract(d, -m, ior); L += a * (1. - f) * envGem(W(q, e), eye)[ch]; a *= f; }
         d = reflect(d, m); if (a < .012) break;
     }
     return L + a * .10;
@@ -74,7 +77,7 @@ void main() {
         vec3 eye = W(q, -d); if (shut) { c += skin(q, p, d, n, eye); continue; }
         float ds = q.info.z, n0 = q.ab.w + ds * .5 * ((float(s) + .5) / float(ns) - .5);   // each ray takes its own slice of the color band, so strong fire smears instead of splitting into three ghosts
         if (q.fx.z != 0. && (s & 1) == 1) { float k = dot(refract(d, n, 1. / n0), normalize(vec3(1., .25, .35))); n0 += q.fx.z * (1. - k * k); }   // a doubling crystal: half the light feels a second index that depends on its angle to the crystal's axis
-        c.r += walk(q, p, d, n, n0 - ds * .5, 0, eye); c.g += walk(q, p, d, n, n0, 1, eye); c.b += walk(q, p, d, n, n0 + ds * .6, 2, eye);
+        float um = .04 - .08 * (float(s) + .5) / float(ns); c.r += walk(q, p, d, n, n0 - ds * .5, 0, eye, X.yzw, .62 + um); c.g += walk(q, p, d, n, n0, 1, eye, X.yzw, .54 + um); c.b += walk(q, p, d, n, n0 + ds * .6, 2, eye, X.yzw, .46 + um);
     }
     c /= float(ns); vec3 tint = exp(-q.ab.xyz * .9);
     float fr = X.x; vec3 wn = W(q, P.xyz); float nl = max(dot(wn, normalize(u.sun.xyz)), 0.);

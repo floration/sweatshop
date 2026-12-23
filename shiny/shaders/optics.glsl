@@ -61,6 +61,7 @@ float absorb(vec3 p, vec3 d, float t) {
     if (k == FX_PLEO) a = mix(a, rgb(q.c2.xyz), smoothstep(.15, .75, d.x * d.x)); return a;
 }
 float fog() { return int(q.fx.x + .5) == FX_HAZE && mode != 5 ? (q.fx.y > 1. ? 4.5 : .16 * pow(550. / lam, 4.)) : 0.; }   // gummy: thick fog. aerogel: the same scattering that makes the sky blue
+vec3 grooves(int f) { return pl[(base + f) * 2 + 1].yzw * (lam * 1e-3); }   // what fine grooves on a facet add to the sideways part of every wave that crosses it, either way: the grating law, with all the light in one order
 vec2 amps(float ci, float ct, float n1, float n2) { return vec2((n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct)); }
 float metal(vec3 p, vec3 n, float ci) {   // how much of this wavelength a metal sends back
     float r = rgb(q.c2.xyz); if (q.c2.x > .99) r = mix(.36, .97, smoothstep(470., 590., lam));   // gold: its electrons swallow blue
