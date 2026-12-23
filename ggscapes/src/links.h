@@ -4,7 +4,7 @@
 #include "scene.h"
 
 namespace links {
-enum { L_FLOWERS, L_LEAVES, L_SHROOMS, L_STREET, L_PETALS, L_MOSS, L_DRIFTS, L_BARE, L_LUSH, L_SMALL, L_REEDS, L_SNOW, L_FOG, L_ROCK };
+enum { L_FLOWERS, L_LEAVES, L_SHROOMS, L_STREET, L_PETALS, L_MOSS, L_DRIFTS, L_BARE, L_LUSH, L_SMALL, L_REEDS, L_SNOW, L_FOG, L_ROCK, L_FOREST, L_GARDEN, L_LILIES };
 struct Link {
     int id;
     const char *from, *name, *about;
@@ -13,6 +13,8 @@ static const Link LINKS[] = {
     { L_FLOWERS, "from the roads", "flowers along the roads", "flowers keep to the sides of the roads now, wherever those go" },
     { L_LEAVES, "from the things", "fallen leaves under trees", "the ground under the trees is covered in leaves" },
     { L_SHROOMS, "from the things", "mushrooms around trees", "mushrooms come up around the trees" },
+    { L_FOREST, "from the things", "a forest floor under trees", "ferns, moss, logs and brambles grow under the trees" },
+    { L_GARDEN, "from the things", "gardens around houses", "the houses have flower beds, roses and pots around them" },
     { L_STREET, "from the things", "streets to the houses", "streets go to wherever the houses stand" },
     { L_PETALS, "from the things", "petals where the trees are", "walk in among the trees and petals fall" },
     { L_ROCK, "from the things", "hills shaped like a rock", "there are hills in the shape of a boulder now: open that node to choose another thing" },
@@ -22,6 +24,7 @@ static const Link LINKS[] = {
     { L_LUSH, "from the sky", "greener when it is wet", "the ground turns green when it is wet: choose Rain under weather" },
     { L_SMALL, "from the land", "trees smaller higher up", "the higher up, the smaller the trees" },
     { L_REEDS, "from the land", "reeds along the water", "reeds stand along the water, wherever it reaches" },
+    { L_LILIES, "from the land", "lilies on the water", "water lilies float where the water is not too deep" },
     { L_SNOW, "from the land", "it snows on the heights", "go up high and it starts to snow" },
     { L_FOG, "from the land", "fog over the water", "fog comes up near the water" },
 };
@@ -106,6 +109,35 @@ static std::string add(Graph& g, int which, float lo, float hi) {
         if (tree < 0) return NOTREE;
         thing("mushrooms", "grown:fly agaric", put(N_NEAR, "around the trees", { { 1, 2 }, { 2, 4 } }, tree), .5f, 4, .7f, 1.5f);
         break;
+    case L_FOREST: {
+        if (tree < 0) return NOTREE;
+        const int k = put(N_NEAR, "under the trees", { { 1, 2 }, { 2, 7 } }, tree);
+        thing("ferns", "grown:forest fern", k, .6f, 4, .6f, 1.3f);
+        seed++;
+        thing("moss", "grown:moss cushions", k, .5f, 6, .8f, 1.6f);
+        seed++;
+        thing("logs", "grown:fallen log", k, .5f, 26, .6f, 1.2f);
+        seed++;
+        thing("brambles", "grown:brambles", k, .4f, 13, .8f, 1.3f);
+        break;
+    }
+    case L_GARDEN: {
+        if (house < 0) return "there are no houses here yet: add a Scatter node with some first";
+        const int k = put(N_NEAR, "around the houses", { { 1, 8 }, { 2, 6 } }, house);
+        for (int i = 0; i < 4; i++, seed++) {
+            static const char* const WHAT[4] = { "flower bed", "rose bush", "flower pot", "alliums" };
+            static const float EVERY[4] = { 9, 7, 8, 5 };
+            g.n[thing(WHAT[i], (std::string("grown:") + WHAT[i]).c_str(), k, .6f, EVERY[i], .7f, 1.1f)].v[5] = i < 3 ? 1.2f : 0;
+        }
+        break;
+    }
+    case L_LILIES: {
+        if (!wet) return "there is no water here: switch it on in the World node first";
+        const float level = g.n[w].v[6];
+        Node& q = g.n[thing("water lilies", "grown:water lilies", put(N_BAND, "where it is not too deep", { { 0, level - 4 }, { 1, level }, { 2, 1.2f } }, h), .7f, 6, .8f, 1.4f)];
+        q.v[3] = 60, q.v[4] = 0, q.v[8] = 0, q.v[16] = ON_WATER;
+        break;
+    }
     case L_STREET: {
         if (house < 0) return "there are no houses here yet: add a Scatter node with some first";
         const int i = put(N_ROADS, "streets", { { 0, 6 }, { 1, .4f }, { 2, 0 }, { 3, .4f }, { 4, (float)seed }, { 5, .15f } }, put(N_NEAR, "around the houses", { { 1, 16 }, { 2, 16 } }, house));

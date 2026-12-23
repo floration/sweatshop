@@ -22,6 +22,7 @@ struct MeshDef {
     float reach;
     int far_; // a simpler mesh that stands in for it far away, or -1
     bool grown = false; // from knobs, see grow.h: its triangles come from grow::vertsOf, not from here
+    float tiny = 0;     // flowers: how big a blossom is, in meters. The patch is left out where they are too small to see
     u32 gen = 0;        // counts up when the number gets a new model
 };
 struct Library {

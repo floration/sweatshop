@@ -3,7 +3,8 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          29 worlds made of nodes, six caves and five seas among them, from a blank sheet to a village,
+  Lands     start here          32 worlds made of nodes, six caves and five seas among them, from a blank sheet to a village,
+                                a sea of flowers, a garden with lily ponds, a wood that blooms at night,
                                 mountain roads with bridges, farmland full of power lines,
                                 a world where land, sky, roads and things all lead to each other,
                                 a building site with pits, cranes and trains, a balloon festival
@@ -16,7 +17,7 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   394 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+  Objects   484 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
@@ -96,6 +97,21 @@ VEHICLES AND MACHINES
   Traffic   the "traffic" knob of a road puts vehicles on it that fit: cars and trucks on a highway, tractors on
             a farm track, trains on rails. They keep right and follow bridges and slopes. "More traffic" on the
             Roads node does it for a whole net. They are parked there: nothing drives.
+
+FLOWERS AND FOLIAGE
+  90 objects in Objects, all grown from knobs. Four new kinds make most of them:
+  Flower       21 sorts: sunflowers, poppies, roses, peonies, lilies, irises, orchids, daffodils, thistles, foxgloves, lupins,
+               water lilies, lotus, pitcher plants, flytraps, and two that glow at night. "field of ..." are wide patches
+               for covering a lot of ground
+  Bush         rose bushes, hydrangea, berries, heather, hedges and clipped shapes, ivy, wisteria, a rose arch, grapevine,
+               bamboo, banana plants, monstera, cattails, pampas grass, tumbleweed
+  Cactus       saguaro, barrels, prickly pear, organ pipe, houseleeks, aloe, ocotillo, living stones
+  On the ground  fallen leaves, twigs, pine cones, stumps, logs, moss, clover, pebbles, driftwood, pumpkins, flower beds, pots,
+               window boxes, hanging baskets, a wheelbarrow, a bird's nest
+  Three worlds show them off: a sea of flowers, the lily garden, what blooms at night. Most of the other lands got some too.
+  The wind moves them, harder when it blows harder.
+  A scatter's "held by" can be the ground, a cave's roof, both, or the water: lilies lie on it.
+  Small flowers thin out with distance; paint the ground in their color to see a meadow from far away.
 
 VAPORWAVE, SYNTHWAVE AND BARBER BEATS
   74 objects under those three headings in Objects, all grown from knobs. Five new kinds make most of them:
@@ -198,12 +214,13 @@ NODES (N, for "start here" and the other projects' lands)
   Whatever you plug together still loops and still joins its neighbors.
 
 ONE THING LEADS TO ANOTHER (Connect, on the board and in the panel on the right)
-  The land, the sky, the roads and the things can listen to each other. "Connect" has 14 ready-made links, a click each:
+  The land, the sky, the roads and the things can listen to each other. "Connect" has 17 ready-made links, a click each:
     from the roads    flowers along the roads
-    from the things   fallen leaves under trees, mushrooms around trees, streets to the houses, petals where the trees
-                      are, hills shaped like a rock
+    from the things   fallen leaves under trees, mushrooms around trees, a forest floor under trees, gardens around
+                      houses, streets to the houses, petals where the trees are, hills shaped like a rock
     from the sky      moss out of the sun, snowdrifts out of the wind, trees go bare in snow, greener when it is wet
-    from the land     trees smaller higher up, reeds along the water, it snows on the heights, fog over the water
+    from the land     trees smaller higher up, reeds along the water, lilies on the water, it snows on the heights,
+                      fog over the water
   Each puts a few ordinary nodes on the board, to change as you like. These are the nodes they are made of:
     Near              how close something is: plug in Roads, Scatter, or World for its water
     Sky               a number out of the sky: lying snow, wind, wet ground, night, clouds and nine more
@@ -263,7 +280,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -289,6 +306,8 @@ SOURCE
                        ready-made ones of vaporwave, synthwave and barber beats
   src\deep.h           light in caves, clear water, and who lives there; shaders\deep.glsl draws both
   src\growdeep.h       cave things; src\growreef.h corals and plants; src\growsea.h animals and wrecks; src\growdeeps.inc the
+                       ready-made ones
+  src\growflora.h      flowers; src\growbush.h bushes, climbers, cacti and what lies on the ground; src\growfloras.inc the
                        ready-made ones
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor

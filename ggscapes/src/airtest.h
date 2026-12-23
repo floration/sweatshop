@@ -15,7 +15,7 @@ static void airSheet(int from, int to, const char* called = "air_models_") { // 
     for (const grow::Preset& p : grow::PRESETS) {
         const bool wave = &p >= grow::preset(grow::WAVES[0][0]);
         const bool deep = &p >= grow::preset(grow::WAVES[3][0]);
-        if (from == -2 ? !deep || p.kind < to : from < 0 ? !wave || deep : wave || p.kind < from || p.kind > to) continue; // from -1: the ones off the record sleeves, -2: caves and water, from this kind on
+        if (from == -3 ? p.kind < to : from == -2 ? !deep || p.kind < to : from < 0 ? !wave || deep : wave || p.kind < from || p.kind > to) continue; // from -1: the ones off the record sleeves, -2: caves and water, from this kind on, -3: every one from this kind on
         auto a = std::make_shared<Asset>();
         a->name = p.name;
         Piece pc = newPiece(grow::meshOf(grow::madeOf(p)));
@@ -29,7 +29,7 @@ static void airSheet(int from, int to, const char* called = "air_models_") { // 
         A.dropAll();
         A.noteT = 0;
         settle();
-        if (wave) A.cam = camAt(A.cam.aim(), A.cam.yaw, A.cam.pitch, A.cam.dist * .6f), A.reframe = false;
+        if (wave || from == -3) A.cam = camAt(A.cam.aim(), A.cam.yaw, A.cam.pitch, A.cam.dist * .6f), A.reframe = false;
         memset((void*)&A.ui.in, 0, offsetof(Input, chars));
         A.ui.in.x = A.ui.in.y = -100;
         A.ui.begin(A.ui.in);

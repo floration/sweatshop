@@ -1267,9 +1267,15 @@ static void wreck(const Made& q, Mold& out, bool fine) {
     putDown(m, out, v[WK_SIZE], sd);
 }
 
-// How it moves: shaders/mesh.vert. 0 not at all, 2 sways, 3 like a jellyfish, 4 a fish, 5 wings, 6 a whale
+// How it moves: shaders/mesh.vert. 0 not at all, 2 sways, 3 like a jellyfish, 4 a fish, 5 wings, 6 a whale, 7 in the wind
 static int moves(const Made& q) {
     if (q.kind == K_SEAPLANT) return 2;
+    if (q.kind == K_PLANT) return 7;
+    if (q.kind == K_FLOWER) return (int)q.v[FO_WHAT] == FW_WATER ? 0 : 7;
+    if (q.kind == K_BUSH) {
+        const int w = (int)q.v[BS_WHAT];
+        return w == BU_HEDGE || w == BU_BALL || w == BU_SPIRAL || w == BU_IVY || w == BU_STONE || w == BU_WISTERIA || w == BU_ARCH || w == BU_GRAPES ? 0 : 7;
+    }
     if (q.kind == K_CORAL) {
         const int w = (int)q.v[CR_WHAT];
         return w == CO_FAN || w == CO_ANEMONE || w == CO_SOFT || w == CO_PENS ? 2 : 0;
@@ -1282,5 +1288,7 @@ static bool hangs(const Made& q) { // it was made hanging down: from the roof of
         const int w = (int)q.v[SO_WHAT];
         return w == SP_TITES || w == SP_CURTAIN || w == SP_WORMS || w == SP_ROOTS;
     }
+    if (q.kind == K_BUSH) return (int)q.v[BS_WHAT] == BU_IVY;
+    if (q.kind == K_LITTER) return (int)q.v[LR_WHAT] == LT_BASKET;
     return (q.kind == K_CAVEGEAR && (int)q.v[GG_WHAT] == CG_LAMP) || (q.kind == K_SEALIFE && (int)q.v[SL_WHAT] == SL_SLEEPER);
 }

@@ -771,8 +771,10 @@ static void growEditor() {
     TileData t, t2, bake;
     growScene(s, 0, 0, t);
     std::map<int, int> kinds;
-    for (const Part& p : t.parts)
-        if (lib().m[p.mesh].grown) kinds[p.mesh]++;
+    grow::Made mine, other;
+    grow::parse(lib().m[id1].name, mine);
+    for (const Part& p : t.parts) // flowers grow in that world too, and they are not meant
+        if (grow::parse(lib().m[p.mesh].name, other) && other.kind == mine.kind) kinds[p.mesh]++;
     CHECK(kinds.size() == 3, "scattered, it comes in %d shapes", (int)kinds.size());
     std::string path = g_dir + "test_results\\grown.scape", nm;
     bool ok = saveScape(path, "grown", s, &t) && loadScape(path, nm, q, bake);

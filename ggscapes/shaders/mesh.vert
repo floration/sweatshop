@@ -18,7 +18,7 @@ layout(location=6) flat out vec3 ln;
 layout(location=7) out vec3 tn;        // normal before bending
 layout(location=8) out vec3 wp;        // where it is before bending
 layout(location=9) flat out float upright;
-vec3 moved(vec3 q, float code, float L, float seed, float s) { // what is alive moves. L: how big the model is. It looks toward +z
+vec3 moved(vec3 q, float code, float L, float seed, float s, vec2 at) { // what is alive moves. L: how big the model is. It looks toward +z
     float ph = fract(seed*0.137)*6.283 + seed, w = 9.0/sqrt(max(L*s, 0.05)), t = v.cam.w;
     if (code < 2.5) {                  // weeds sway, more toward their tips
         float a = clamp(q.y/L, 0.0, 1.0);
@@ -36,6 +36,12 @@ vec3 moved(vec3 q, float code, float L, float seed, float s) { // what is alive 
     } else if (code < 5.5) {           // wings
         float a = abs(q.x)/L;
         q.y += L*0.55*pow(a, 1.35)*sin(t*min(w*0.75, 16.0) + ph - a*2.2);
+    } else if (code > 6.5) {           // flowers and grass in the wind: a gust that goes over the land, and a flutter
+        float a = clamp(q.y/L, 0.0, 1.0), blow = min(v.misc.x, 6.0), g = t*(0.9 + 0.25*blow);
+        a *= a*L*(0.006 + 0.020*blow)/(1.0 + 0.08*L);
+        float gust = 0.6 + 0.4*sin(g*0.55 - at.x*0.09 - at.y*0.05);
+        q.x += a*gust*(sin(g*1.7 + ph) + 0.35*sin(g*4.3 + ph*2.0 + q.y/L*2.0));
+        q.z += a*gust*0.7*sin(g*1.3 + ph*1.6 + 1.0);
     } else {                           // a whale beats up and down
         float a = clamp(0.5 - q.z/L, 0.0, 1.0);
         q.y += L*(0.01 + 0.09*a*a)*sin(t*w*0.6 + ph + q.z/L*4.0);
@@ -46,7 +52,7 @@ void main() {
     Inst k = I[gl_InstanceIndex];
     vec3 s = vec3(length(vec3(k.r0.x,k.r1.x,k.r2.x)), length(vec3(k.r0.y,k.r1.y,k.r2.y)), length(vec3(k.r0.z,k.r1.z,k.r2.z)));
     vec3 pos = pos0;
-    if (k.misc.y > 1500.0) pos = moved(pos, floor(k.misc.y/1000.0 + 1e-3), mod(k.misc.y, 1000.0), mod(k.misc.w, 977.0), s.y);
+    if (k.misc.y > 1500.0) pos = moved(pos, floor(k.misc.y/1000.0 + 1e-3), mod(k.misc.y, 1000.0), mod(k.misc.w, 977.0), s.y, vec2(k.r0.w, k.r2.w));
     vec3 w = vec3(dot(k.r0,vec4(pos,1)), dot(k.r1,vec4(pos,1)), dot(k.r2,vec4(pos,1)));
     vec3 q = nrm.xyz/(s*s);
     tn = vec3(dot(k.r0.xyz,q), dot(k.r1.xyz,q), dot(k.r2.xyz,q));

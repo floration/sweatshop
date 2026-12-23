@@ -48,7 +48,7 @@ static float motionOf(int mesh, float scale) {
     if (code) {
         const grow::Verts v = grow::vertsOf(mesh);
         float L = 0;
-        for (u32 i = 0; i < v.n; i++) L = tmax(L, code <= 3 ? v.p[i].p[1] : 2 * fabsf(v.p[i].p[code == 5 ? 0 : 2]));
+        for (u32 i = 0; i < v.n; i++) L = tmax(L, code <= 3 || code == 7 ? v.p[i].p[1] : 2 * fabsf(v.p[i].p[code == 5 ? 0 : 2]));
         k.second = code * 1000.0f + clampf(L * scale, .01f, 990);
     }
     return k.second;

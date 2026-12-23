@@ -160,7 +160,7 @@ struct App {
     std::vector<vec3> ranges;
     Node clip = {};
     Pop pop;
-    static const int SKETCH_Y = 14960, ACROSS = 9, CARDS = 88 * ACROSS; // 88 rows of 9 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, ACROSS = 10, CARDS = 88 * ACROSS; // 88 rows of 10 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -2292,6 +2292,7 @@ static void checks() {
 #include "ubxtest.h"
 #include "wavetest.h"
 #include "deeptest.h"
+#include "floratest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2591,6 +2592,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("universe")) ubxTest();
     if (has("waves")) waveTest();
     if (has("deep")) deepTest(has("models"), has("scenes"), has("rules"));
+    if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

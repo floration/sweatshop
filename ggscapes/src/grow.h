@@ -892,10 +892,14 @@ static const Kind KINDS[] = {
     { "seaplant", "seaweed", "Kelp as tall as a house, seagrass, and weeds that sway with the water.", KNOBS(SEAPLANT), { "leaves", "tips", "stems, third color" }, seaPlant },
     { "sealife", "sea and cave animals", "Fish, sharks, whales, jellyfish, crabs, bats and more. They move, unless you tell them to stay still.", KNOBS(SEALIFE), { "body", "second color", "third color" }, seaLife },
     { "wreck", "wrecks and divers", "Ships, submarines and airplanes that sank, what was on board, and what went down to look for it.", KNOBS(WRECK), { "color", "second color", "third color" }, wreck },
+    { "flower", "flower", "Twenty-one flowers by name, from a snowdrop to a sunflower, one of them or a whole patch.", KNOBS(FLOWER), { "petals", "middle, second color", "leaves" }, flower },
+    { "bush", "bush or climber", "Bushes in bloom, hedges, ivy, a rose arch, bamboo, banana, pampas grass and brambles.", KNOBS(BUSH), { "leaves", "flowers, fruit", "wood, second color" }, bush },
+    { "cactus", "cactus or succulent", "With ribs, spines and flowers, from living stones to a saguaro.", KNOBS(CACTUS), { "skin", "flowers", "spines, second skin" }, cactus },
+    { "litter", "on the ground", "What lies in a wood, from fallen leaves to a rotten log, and what blooms in pots and beds.", KNOBS(LITTER), { "color", "second color", "third color" }, litter },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_WRECK + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_LITTER + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -937,6 +941,13 @@ static const Preset PRESETS[] = {
     { "agave", 3, { 1.2f, 26, .4f, .12f, 1, .2f, 1.25f, .1f, 0, 0, 0, .1f, 5 }, { 0x7f9c86, 0xe0c060, 0xffffff } },
     { "big leaves", 3, { 2.2f, 9, .4f, .25f, 1, .36f, .5f, 1.1f, 0, .1f, 1, .18f, 5 }, { 0x3f8038, 0xe06030, 0xf0c040 } },
     { "bluebells", 3, { .4f, 20, .3f, .9f, 0, .05f, .5f, .9f, 0, .7f, 3, .11f, 5 }, { 0x4f8040, 0x5a6fd0, 0xa0b0f0 } },
+    { "buttercups", 3, { .35f, 34, .5f, 1.1f, 3, .03f, .4f, .4f, .05f, .9f, 1, .09f, 5 }, { 0x5c8a38, 0xf4cc24, 0xe0a818 } },
+    { "crocuses", 3, { .14f, 22, .3f, .8f, 0, .06f, .35f, .5f, 0, .75f, 1, .42f, 6 }, { 0x5a8040, 0x8a5cc0, 0xf0a020 } },
+    { "barley", 3, { .8f, 40, .2f, 1.3f, 0, .018f, .16f, .7f, .1f, .8f, 2, .10f, 5 }, { 0xb8b05c, 0xe0cc80, 0xd0b468 } },
+    { "red fescue", 3, { .5f, 70, .5f, .35f, 0, .022f, .75f, 1.3f, 0, .12f, 2, .10f, 5 }, { 0x7c8c50, 0xb87c68, 0xa06458 } },
+    { "blue fescue", 3, { .32f, 85, .35f, .12f, 0, .024f, 1.1f, .55f, 0, 0, 2, .10f, 5 }, { 0x7c9ca4, 0xc8c090, 0xa89c70 } },
+    { "bracken", 3, { 1.5f, 11, .45f, .5f, 2, .22f, .55f, 1.5f, 0, 0, 0, .1f, 5 }, { 0x6c8434, 0xffffff, 0xffffff } },
+#include "growfloras.inc"
     // width, height, depth, boxy, narrow, lean, lumpy, lumps, chips, deep, layers, worn, moss, stones, sunk
     { "chipped granite", 4, { 2.6f, 1.9f, 2.2f, .35f, .15f, 0, .35f, 1, 18, .55f, 0, 0, 0, 5, .2f }, { 0x8f8a84, 0x6f6a68, 0x6a7c3a } },
     { "mossy boulder", 4, { 3, 2, 2.6f, .1f, .1f, 0, .55f, 1.1f, 6, .4f, 0, 0, .62f, 7, .28f }, { 0x77736c, 0x5e5a56, 0x5f7a34 } },
@@ -1137,7 +1148,8 @@ static const Preset PRESETS[] = {
 #include "growwaves.inc"
 #include "growdeeps.inc"
 };
-static const char* const WAVES[5][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" } }; // where each begins, its heading
+static const char* const WAVES[11][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+                                                  { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;
@@ -1306,6 +1318,7 @@ static int list(const std::string& name, const VtxP& v) { // with the lock held
     for (const Vtx& q : *v) d.reach = tmax(d.reach, len(V(q.p[0], q.p[1], q.p[2])));
     d.far_ = -1;
     d.grown = true;
+    d.tiny = 0;
     d.gen++;
     if (s.data[id].v) s.held -= s.data[id].v->size();
     s.data[id].v = v;
@@ -1336,6 +1349,7 @@ static int meshOf(const Made& q0, bool* fresh = 0) {
     int id = list(name, a);
     if (id < 0) return 0; // 65000 models in one sitting
     lib().m[id].far_ = list(nameOf(q, false), b);
+    if (q.kind == K_FLOWER) lib().m[id].tiny = tmin(q.v[FO_HEAD], .2f);
     if (fresh) *fresh = true;
     return id;
 }

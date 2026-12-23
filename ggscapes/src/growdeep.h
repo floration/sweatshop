@@ -698,4 +698,6 @@ static void caveGear(const Made& q, Mold& out, bool fine) {
 }
 
 #include "growreef.h"
+#include "growflora.h"
+#include "growbush.h"
 #include "growsea.h"

@@ -27,7 +27,7 @@ struct SkyIn { // what the nodes are told about the sky, 0 to 1 each
     float az = .44f, el = .5f, wx = -.87f, wz = -.49f; // where the sun is, and where the wind comes from
 };
 static const int NP = 20;
-enum { ON_GROUND, ON_ROOF, ON_BOTH }; // where a scattered thing is fixed: it hangs from a roof, or reaches from the floor up to it
+enum { ON_GROUND, ON_ROOF, ON_BOTH, ON_WATER }; // where a scattered thing is fixed: it hangs from a roof, reaches from the floor up to it, or floats
 enum { LI_SHOAL, LI_REEF, LI_TUNA, LI_SHARK, LI_MANTA, LI_TURTLE, LI_WHALE, LI_JELLY, LI_SQUID, LI_BATS, LI_GLOW, LI_BUBBLES, LI_SPECKS, LI_DRIPS, LI_N };
 struct NodeDef {
     const char *id, *name, *about;
@@ -53,7 +53,7 @@ static const char* const NEAR_KINDS[] = { "close to it", "away from it" };
 static const char* const WEATHER_KINDS[] = { "Clear", "Fair", "Wisps", "Cloudy", "Overcast", "Fog", "Rain", "Storm", "Hail", "Snow", "Blizzard", "Sandstorm", "Ash", "Petals", "Leaves" }; // the same as WEATHERS in weather.h
 static const char* const YESNO[] ={ "no", "yes" };
 static const char* const WATERS[] = { "above and below", "only above", "only below" };
-static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof" };
+static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof", "floats on the water" };
 static const char* const LIVES[LI_N] = { "silver fish, in shoals", "reef fish", "tuna", "sharks", "manta rays", "sea turtles", "whales", "jellyfish", "squid", "bats", "glowing specks", "bubbles", "drifting specks", "dripping water" };
 static const char* const* groundNames() {
     static std::vector<const char*> v;
@@ -113,7 +113,7 @@ static const NodeDef NODES[N_COUNT] = {
       { .40f, .47f, .24f, .58f, .53f, .28f, 1, .3f, 5 }, {} },
     { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own. Size goes from the smallest at 0 to the largest at 1. Turns into: at 1 they are another object, and in between something of both.", F_OUT, 3, { "mask", "size", "turns into" }, 17,
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "water", 0, 2, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
-        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "in a cave", 0, 2, 1, 0 } },
+        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "held by", 0, 3, 1, 0 } },
       { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1, 0, 0 }, { 0, 0, 0, 0, WATERS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, HOLDS } },
     { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 6,
       { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED, { "more traffic", 0, 1, .01f, 0 } }, { 5, .3f, .8f, .5f, 1, 0 }, {} },
@@ -1571,11 +1571,17 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
             const bool sky_ = mk && (*mk)[t.p] > .1f;
             t.room = sky_ && (*mk)[t.p] > .45f ? 1e4f : top - t.y;
             if (t.room < 1.2f) return false; // solid rock
-            if (v[16] > .5f) {
+            if (v[16] > .5f && v[16] < 2.5f) {
                 if (sky_) return false;
                 if (v[16] < 1.5f) t.y = top;
             }
-        } else if (v[16] > .5f) return false;
+        } else if (v[16] > .5f && v[16] < 2.5f) return false;
+        if (v[16] > 2.5f) { // on the water, where it is deep enough
+            if (o.water <= NO_WATER * .5f || t.y > o.water - .25f) return false;
+            t.room -= o.water - t.y;
+            t.y = o.water;
+            return t.room > .5f;
+        }
         if (v[4] > 1.5f) return t.y < o.water - .3f && (v[16] < .5f || o.water > NO_WATER * .5f);
         return !(v[4] > .5f && t.y < o.water + .15f);
     };
@@ -1632,10 +1638,10 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                 float lift = v[15] > 0 ? v[15] * (.25f + .75f * (hash2((int)(which & 0xffff), 5, 77) % 1000) / 1000.0f) : 0; // each at a height of its own
                 if (lift > 0 && v[4] > 1.5f) lift = tmin(lift, tmax(0.0f, o.water - t.y - 1.5f * size)); // it stays in the water
                 if (lift > 0) lift = tmin(lift, t.room * .8f);
-                Xf at = turnXf(V(x, t.y + (lift - v[8] * size) * hold, z), t.yaw, 0, 0);
+                Xf at = turnXf(V(x, t.y + (lift - (holds == ON_WATER ? 0 : v[8] * size)) * hold, z), t.yaw, 0, 0);
                 if (holds == ON_ROOF && down[kinds[which % 3] ? which % 3 : 0]) at.t.y -= high * size;
                 else if (holds == ON_ROOF) at.x = -at.x, at.y = -at.y;
-                else if (v[9] > 0) {
+                else if (v[9] > 0 && holds != ON_WATER) {
                     vec3 up = norm(mix(V(0, 1, 0), nor[t.k], v[9])), f = norm(cross(up, at.x));
                     at.z = f * -1.0f;
                     if (dot(at.z, turnXf(V(0, 0, 0), t.yaw, 0, 0).z) < 0) at.z = -at.z;

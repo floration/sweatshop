@@ -1013,6 +1013,11 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
         q.z += oz;
         vec3 rel = f.surf.point(q) - v.cam;
         float d2 = dot(rel, rel), far_ = tmin(reach + p.bound, p.bound / (px * (p.bound < 3.2f ? 2.4f : 1.0f)));
+        const MeshDef& k = lib().m[p.mesh];
+        if (k.tiny > 0 && k.reach > 0) { // they thin out with distance, or a meadow would be mostly specks nobody can make out
+            const float often = i * .618034f;
+            far_ = tmin(far_, k.tiny * p.bound / k.reach / (px * .35f) * (.45f + .55f * (often - floorf(often))));
+        }
         if (d2 > far_ * far_ || !inView(v, rel, p.bound * (bent ? 1.8f : 1.05f))) continue;
         float murk = 0; // looking down into clear water: how much of it lies in between
         if (over && q.y + p.bound < d.water) murk = sqrtf(d2) * (d.water - q.y - p.bound) / (v.cam.y - q.y);
@@ -1020,7 +1025,6 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
         Inst n = l.in[i];
         n.r[3] += ox;
         n.r[11] += oz;
-        const MeshDef& k = lib().m[p.mesh];
         if (p.bound <= 0) continue;
         float turn = p.mat == MAT_VOX ? .36f / p.tex : k.grown ? tmax(p.bound * .012f, .004f) : .13f; // a grown one can be a daisy or a redwood. Blocks get bigger once they are smaller than three pixels
         f.add(k.far_ >= 0 && (d2 * px * px > turn * turn || d2 > dim * dim || murk > d.see * .6f) ? k.far_ : p.mesh, n);

@@ -115,7 +115,7 @@ struct Mk {
 };
 
 // ---- the other projects
-enum { W_LEVEL, W_LOW, W_HIGH, W_DIP, W_ANY }; // where things grow: level ground, by the water, high up, in hollows, anywhere
+enum { W_LEVEL, W_LOW, W_HIGH, W_DIP, W_ANY, W_AFLOAT }; // where things grow: level ground, by the water, high up, in hollows, anywhere, on the water
 struct Grows {
     const char* what;
     float every, often, least, most, groups;
@@ -286,6 +286,56 @@ static const Spec SPECS[] = {
       { { "grown:crystal cluster", 13, .7f, .8f, 3.6f, .4f, W_LEVEL }, { "mesh:crystal", 34, .7f, 2, 5.5f, .3f, W_LEVEL }, { "grown:salt spikes", 26, .5f, .8f, 2, .6f, W_LEVEL } } },
 };
 static const int NSPEC = sizeof SPECS / sizeof SPECS[0];
+struct Flora { // what else grows there: flowers, bushes, cacti and what lies on the ground
+    const char* land;
+    Grows grow[4];
+};
+static const Flora FLORA[] = {
+    { "carpet, land and sea", { { "grown:poppies", 9, .5f, .8f, 1.3f, .85f, W_LEVEL }, { "grown:bougainvillea", 26, .4f, .8f, 1.3f, .6f, W_LEVEL } } },
+    { "coastr, meadow", { { "grown:lupins", 9, .5f, .8f, 1.3f, .85f, W_LEVEL }, { "grown:ox-eye daisies", 7, .5f, .8f, 1.3f, .8f, W_LEVEL } } },
+    { "coastr, desert", { { "grown:saguaro", 34, .4f, .7f, 1.3f, .4f, W_LEVEL }, { "grown:prickly pear", 19, .4f, .8f, 1.6f, .5f, W_LEVEL }, { "grown:tumbleweed", 24, .3f, .8f, 1.5f, 0, W_LEVEL } } },
+    { "coastr, autumn", { { "grown:fallen leaves", 6, .6f, 1, 2, .6f, W_LEVEL }, { "grown:berry bush", 17, .4f, .8f, 1.3f, .5f, W_LEVEL }, { "grown:pumpkins", 32, .4f, .8f, 1.2f, .7f, W_LEVEL } } },
+    { "dingle, the hollow", { { "grown:foxgloves", 9, .5f, .8f, 1.3f, .8f, W_LEVEL }, { "grown:fallen log", 34, .5f, .7f, 1.2f, .2f, W_LEVEL }, { "grown:moss cushions", 9, .5f, .8f, 1.8f, .5f, W_DIP } } },
+    { "divers, farmland", { { "grown:sunflowers", 4, .8f, .5f, .8f, .98f, W_LEVEL } } },
+    { "divers, isles", { { "grown:hibiscus", 13, .5f, .5f, 1, .5f, W_LEVEL } } },
+    { "mee-channel, the wood", { { "grown:mossy stump", 26, .5f, .7f, 1.3f, .3f, W_LEVEL }, { "grown:fallen log", 34, .4f, .7f, 1.3f, .2f, W_LEVEL }, { "grown:brambles", 14, .4f, .8f, 1.4f, .7f, W_LEVEL } } },
+    { "mindfuck, the island", { { "grown:heather", 8, .5f, .8f, 1.4f, .7f, W_LEVEL }, { "grown:thistles", 11, .4f, .8f, 1.3f, .6f, W_LEVEL } } },
+    { "pevil, the pit", { { "grown:brambles", 14, .4f, .8f, 1.5f, .6f, W_LEVEL } } },
+    { "warr, plains", { { "grown:field of poppies", 5, .7f, .8f, 1.3f, .85f, W_LEVEL }, { "grown:field of cornflowers", 8, .5f, .8f, 1.3f, .85f, W_LEVEL } } },
+    { "warr, hills", { { "grown:dandelions", 7, .5f, .8f, 1.4f, .7f, W_LEVEL }, { "grown:broom in bloom", 21, .4f, .8f, 1.3f, .7f, W_LEVEL } } },
+    { "warr, river", { { "grown:irises", 5, .5f, .8f, 1.3f, .7f, W_LOW }, { "grown:water lilies", 9, .6f, .8f, 1.4f, .7f, W_AFLOAT } } },
+    { "warr, forest", { { "grown:fallen log", 30, .5f, .7f, 1.3f, .2f, W_LEVEL }, { "grown:clover", 5, .5f, .8f, 1.5f, .8f, W_LEVEL }, { "grown:twigs", 9, .4f, .8f, 1.3f, .4f, W_LEVEL } } },
+    { "warr, highlands", { { "grown:heather", 7, .6f, .8f, 1.4f, .7f, W_LEVEL }, { "grown:thistles", 10, .4f, .8f, 1.3f, .7f, W_LEVEL } } },
+    { "warr, lakes", { { "grown:cattails", 5, .6f, .8f, 1.2f, .7f, W_LOW }, { "grown:white water lilies", 9, .6f, .8f, 1.4f, .7f, W_AFLOAT }, { "grown:ox-eye daisies", 8, .4f, .8f, 1.3f, .8f, W_LEVEL } } },
+    { "realn, the field", { { "grown:buttercups", 6, .5f, .8f, 1.4f, .8f, W_LEVEL }, { "grown:poppies", 9, .4f, .8f, 1.2f, .8f, W_LEVEL } } },
+    { "carland, the country", { { "grown:sunflowers", 4.5f, .7f, .7f, 1, .98f, W_LEVEL } } },
+    { "awalk, desert", { { "grown:ocotillo", 26, .4f, .8f, 1.3f, .4f, W_LEVEL }, { "grown:golden barrels", 17, .4f, .8f, 1.6f, .5f, W_LEVEL }, { "grown:tumbleweed", 26, .3f, .8f, 1.4f, 0, W_LEVEL } } },
+    { "awalk, forest", { { "grown:foxgloves", 11, .4f, .8f, 1.3f, .8f, W_LEVEL }, { "grown:mossy stump", 30, .5f, .7f, 1.3f, .2f, W_LEVEL }, { "grown:pine cones", 7, .4f, .8f, 1.4f, .4f, W_LEVEL } } },
+    { "awalk, mountain", { { "grown:heather", 8, .5f, .8f, 1.3f, .7f, W_LEVEL }, { "grown:lupins", 11, .4f, .8f, 1.3f, .85f, W_LEVEL } } },
+    { "awalk, coast", { { "grown:pampas grass", 14, .5f, .7f, 1.2f, .6f, W_LEVEL }, { "grown:driftwood", 13, .4f, .7f, 1.8f, .3f, W_LOW } } },
+    { "awalk, canyon", { { "grown:organ pipe cactus", 34, .4f, .7f, 1.2f, .3f, W_LEVEL }, { "grown:ocotillo", 24, .4f, .8f, 1.3f, .5f, W_LEVEL } } },
+    { "awalk, swamp", { { "grown:cattails", 5, .6f, .8f, 1.3f, .7f, W_LOW }, { "grown:water lilies", 8, .6f, .8f, 1.5f, .6f, W_AFLOAT }, { "grown:pitcher plants", 9, .4f, .8f, 1.8f, .7f, W_LOW } } },
+    { "crabfox, jungle island", { { "grown:banana plant", 13, .5f, .8f, 1.4f, .5f, W_LEVEL }, { "grown:monstera", 7, .5f, .8f, 1.6f, .5f, W_LEVEL }, { "grown:bird of paradise", 11, .5f, .9f, 1.5f, .7f, W_LEVEL } } },
+    { "crabfox, desert island", { { "grown:prickly pear", 17, .5f, .8f, 1.7f, .5f, W_LEVEL }, { "grown:aloe in bloom", 13, .4f, .8f, 1.5f, .5f, W_LEVEL } } },
+    { "crabfox, space island", { { "grown:moonflowers", 10, .5f, .9f, 2, .7f, W_LEVEL } } },
+    { "muskism, the hills", { { "grown:field of sunflowers", 4, .8f, .7f, 1.1f, .9f, W_LEVEL } } },
+    { "bryce, where you wake up", { { "grown:fallen leaves", 6, .6f, 1, 2, .6f, W_LEVEL }, { "grown:berry bush", 19, .4f, .8f, 1.3f, .6f, W_LEVEL } } },
+    { "bryce, meadow", { { "grown:poppies", 8, .5f, .8f, 1.3f, .85f, W_LEVEL }, { "grown:cornflowers", 9, .5f, .8f, 1.3f, .85f, W_LEVEL }, { "grown:dandelions", 7, .4f, .8f, 1.4f, .7f, W_LEVEL } } },
+    { "bryce, giant tree grove", { { "grown:fallen log", 26, .5f, 1.2f, 2.6f, .2f, W_LEVEL }, { "grown:clover", 5, .5f, .9f, 1.7f, .6f, W_LEVEL } } },
+    { "bryce, taiga lakes", { { "grown:white water lilies", 10, .5f, .7f, 1.2f, .7f, W_AFLOAT }, { "grown:blueberries", 9, .5f, .8f, 1.3f, .7f, W_LEVEL }, { "grown:moss cushions", 8, .4f, .8f, 1.8f, .5f, W_LEVEL } } },
+    { "bryce, heath", { { "grown:heather", 5, .7f, .8f, 1.5f, .5f, W_LEVEL }, { "grown:broom in bloom", 19, .4f, .8f, 1.2f, .7f, W_LEVEL } } },
+    { "bryce, bamboo and pools", { { "grown:bamboo", 6, .7f, .7f, 1.4f, .7f, W_LEVEL }, { "grown:lotus", 8, .6f, .9f, 1.5f, .6f, W_AFLOAT }, { "grown:water lilies", 9, .6f, .8f, 1.4f, .6f, W_AFLOAT } } },
+    { "bryce, karst towers", { { "grown:banana plant", 17, .4f, .8f, 1.3f, .7f, W_LEVEL }, { "grown:lotus", 9, .6f, .9f, 1.5f, .7f, W_AFLOAT } } },
+    { "bryce, tepui", { { "grown:pitcher plants", 8, .5f, .8f, 2, .7f, W_LEVEL }, { "grown:orchid", 9, .5f, .9f, 1.6f, .7f, W_LEVEL } } },
+    { "bryce, cypress swamp", { { "grown:water lilies", 7, .7f, .8f, 1.5f, .6f, W_AFLOAT }, { "grown:cattails", 6, .5f, .8f, 1.3f, .7f, W_LOW }, { "grown:flytraps", 7, .4f, 1, 2, .8f, W_LOW } } },
+    { "bryce, warm coast", { { "grown:hibiscus", 13, .5f, .7f, 1.2f, .5f, W_LEVEL }, { "grown:bougainvillea", 17, .5f, .7f, 1.2f, .6f, W_LEVEL }, { "grown:driftwood", 15, .4f, .7f, 1.7f, .2f, W_LOW } } },
+    { "bryce, baobab savanna", { { "grown:aloe in bloom", 15, .4f, .8f, 1.5f, .6f, W_LEVEL } } },
+    { "bryce, white sands", { { "grown:prickly pear", 21, .4f, .7f, 1.3f, .5f, W_LEVEL } } },
+    { "bryce, mesa country", { { "grown:saguaro", 30, .5f, .7f, 1.3f, .4f, W_LEVEL }, { "grown:ocotillo", 24, .4f, .8f, 1.3f, .5f, W_LEVEL }, { "grown:prickly pear", 19, .4f, .7f, 1.5f, .5f, W_LEVEL } } },
+    { "bryce, badlands", { { "grown:tumbleweed", 26, .4f, .8f, 1.5f, 0, W_LEVEL } } },
+    { "bryce, volcanic island", { { "grown:bird of paradise", 12, .5f, .9f, 1.5f, .7f, W_LEVEL }, { "grown:monstera", 8, .4f, .8f, 1.6f, .6f, W_LEVEL } } },
+    { "bryce, glowing mushroom marsh", { { "grown:moonflowers", 12, .5f, .8f, 1.8f, .8f, W_LEVEL } } },
+};
 static GraphP fromSpec(const Spec& s) {
     Mk m;
     bool wet = s.water > NO_WATER;
@@ -311,8 +361,15 @@ static GraphP fromSpec(const Spec& s) {
     }
     int level = -1, low = -1, high = -1, dip = -1;
     auto keepOff = [&](int k) { return road < 0 ? k : m.node(N_MATH, "not on the road", { { 0, 1 } }, k, road); };
-    for (const Grows& w : s.grow) {
+    std::vector<Grows> all(s.grow, s.grow + 4);
+    for (const Flora& f : FLORA)
+        if (!strcmp(f.land, s.name)) all.insert(all.end(), f.grow, f.grow + 4);
+    for (const Grows& w : all) {
         if (!w.what) continue;
+        if (w.where == W_AFLOAT) {
+            m.scatter(strchr(w.what, ':') + 1, w.what, m.node(N_BAND, "where it is not too deep", { { 0, s.water - 5 }, { 1, s.water }, { 2, 1.5f } }, rain), { { 0, w.often }, { 1, w.every }, { 2, w.groups }, { 3, 60 }, { 4, 0 }, { 5, 0 }, { 6, w.least }, { 7, w.most }, { 8, 0 }, { 13, .25f }, { 14, (float)(m.g.n.size() % 90) }, { 16, ON_WATER } });
+            continue;
+        }
         int at = -1;
         if (w.where == W_LEVEL) {
             if (level < 0) level = keepOff(m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, tmin(s.steep - 6, 26.0f) }, { 2, s.steep + 4 } }, rain));
@@ -373,13 +430,105 @@ static int sea(Mk& m, int h, u32 bare, float level, u32 col, float clear, float 
     return w;
 }
 
+// ---- plants, in a line each
+static int plantsAt(Mk& m, const char* what, int mask, float often, float every, float groups, float least, float most, float seed, float clear = 0) {
+    return m.scatter(what, (std::string("grown:") + what).c_str(), mask, { { 0, often }, { 1, every }, { 2, groups }, { 3, 40 }, { 5, clear }, { 6, least }, { 7, most }, { 14, seed } });
+}
+static int afloat(Mk& m, const char* what, int h, float level, float deepest, float often, float every, float groups, float least, float most, float seed) { // on the water, near its edge
+    const int n = plantsAt(m, what, m.node(N_BAND, "where it is not too deep", { { 0, level - deepest }, { 1, level }, { 2, deepest * .3f } }, h), often, every, groups, least, most, seed);
+    m.g.n[n].v[3] = 60, m.g.n[n].v[4] = 0, m.g.n[n].v[8] = 0, m.g.n[n].v[16] = ON_WATER;
+    return n;
+}
+
 // ---- to start from
 struct Start {
     const char* name;
     int sky;
     void (*make)(Mk& m);
 };
-static const Start STARTS[] = {
+static const Start IN_BLOOM[] = {
+    { "a sea of flowers", 31,
+      [](Mk& m) {
+          int river = m.node(N_PATH, "a stream", { { 0, 0 }, { 2, 5 }, { 3, 26 }, { 4, 50 }, { 5, 256 }, { 6, 5 } });
+          int h = m.node(N_BLEND, "the stream cuts in", { { 1, -2.2f } }, m.node(N_NOISE, "long hills", { { 1, 256 }, { 2, 4 }, { 3, .38f }, { 5, 2 }, { 6, 34 }, { 7, 14 } }), -1, river);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 20 }, { 2, 34 } }, h), dry = m.node(N_BAND, "not in the wet", { { 0, .4f }, { 1, 1000 }, { 2, .4f } }, h), open_ = m.node(N_MATH, "meadow", { { 0, 2 } }, l, dry);
+          int red = m.node(N_MATH, "red ones here", { { 0, 2 } }, open_, m.node(N_NOISE, "drift of poppies", { { 1, 100 }, { 2, 2 }, { 5, -1.4f }, { 6, 2.2f }, { 7, 3 } })), blue = m.node(N_MATH, "blue ones here", { { 0, 2 } }, open_, m.node(N_NOISE, "drift of lupins", { { 1, 100 }, { 2, 2 }, { 5, -1.4f }, { 6, 2.2f }, { 7, 8 } })), gold = m.node(N_MATH, "yellow ones here", { { 0, 2 } }, open_, m.node(N_NOISE, "drift of sunflowers", { { 1, 128 }, { 2, 2 }, { 5, -1.9f }, { 6, 2.0f }, { 7, 12 } }));
+          m.world(h, 0x6c8c40, 0, 0x3f88a4);
+          m.paint("meadow", -1, 0x5f8a3a, 0x92a048, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("wet ground", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, .5f }, { 2, .4f } }, h), 0x6a5c40, 0x7c6c4c, 5);
+          m.paint("red from afar", red, 0x8c783c, 0x6e8a3e, 2, .2f);
+          m.paint("blue from afar", blue, 0x687860, 0x608a48, 2, .2f);
+          m.paint("yellow from afar", gold, 0x969a38, 0x809238, 2, .2f);
+          plantsAt(m, "oak", l, .4f, 42, .5f, .7f, 1.2f, 2, 5);
+          plantsAt(m, "birch clump", l, .3f, 38, .7f, .6f, 1.1f, 3, 4);
+          plantsAt(m, "field of poppies", red, 1, 3.2f, 0, .9f, 1.3f, 4);
+          plantsAt(m, "field of lupins", blue, 1, 3.2f, 0, .9f, 1.3f, 5);
+          plantsAt(m, "field of sunflowers", gold, 1, 3.3f, 0, .8f, 1.05f, 6);
+          plantsAt(m, "field of daisies", open_, .7f, 5, .4f, .9f, 1.3f, 7);
+          plantsAt(m, "field of cornflowers", open_, .6f, 6, .8f, .9f, 1.3f, 8);
+          plantsAt(m, "tall grass", open_, .5f, 6, .3f, .6f, 1.1f, 9);
+          plantsAt(m, "coneflowers", open_, .4f, 7, .9f, .8f, 1.3f, 10);
+          plantsAt(m, "broom in bloom", open_, .3f, 26, .8f, .7f, 1.3f, 11);
+          plantsAt(m, "irises", m.node(N_BAND, "banks", { { 0, .15f }, { 1, 1.2f }, { 2, .4f } }, h), .8f, 3, .3f, .8f, 1.2f, 12);
+          plantsAt(m, "cattails", m.node(N_BAND, "at the water's edge", { { 0, .1f }, { 1, .5f }, { 2, .3f } }, h), .6f, 4.5f, .6f, .8f, 1.1f, 13);
+          afloat(m, "water lilies", h, 0, 4, .7f, 7, .5f, .7f, 1.2f, 14);
+      } },
+    { "the lily garden", 10,
+      [](Mk& m) {
+          int pond = m.node(N_WARP, "a crooked edge", { { 0, 12 }, { 1, 60 } }, m.node(N_STAMPS, "ponds", { { 0, 3 }, { 1, 170 }, { 2, .9f }, { 3, 30 }, { 4, 48 }, { 5, .45f }, { 6, 1 }, { 7, .2f }, { 8, 5 } }));
+          int h = m.node(N_MATH, "dug out", { { 0, 1 } }, m.node(N_NOISE, "lawn", { { 1, 200 }, { 2, 3 }, { 3, .36f }, { 5, .8f }, { 6, 7 }, { 7, 4 } }), m.node(N_LEVELS, "how deep", { { 0, .15f }, { 1, .8f }, { 3, 7 } }, pond));
+          int dry = m.node(N_BAND, "dry land", { { 0, .5f }, { 1, 1000 }, { 2, .3f } }, h);
+          int w = m.world(h, 0x5f8f3c, 0, 0x2f7c80);
+          m.paint("lawn", -1, 0x5c9038, 0x6c9c42, 2, 0, m.node(N_CHANGE, "back and forth", { { 0, 6 } }, m.node(N_WAVES, "the mower", { { 0, 17 }, { 1, 2 }, { 2, 0 }, { 3, 0 } })));
+          m.paint("wet ground", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, .4f }, { 2, .3f } }, h), 0x5c5138, 0x6c6044, 5);
+          int paths = m.roads("garden paths", "grown:garden path", dry, { { 0, 8 }, { 1, .5f }, { 2, .5f }, { 3, .5f }, { 4, 3 }, { 5, .1f } });
+          int beside = m.node(N_MATH, "beside the paths", { { 0, 2 } }, m.node(N_NEAR, "near the paths", { { 1, 2 }, { 2, 5 } }, paths), dry), lawn = m.node(N_MATH, "away from the paths", { { 0, 1 } }, dry, beside), bank = m.node(N_MATH, "bank", { { 0, 2 } }, m.node(N_NEAR, "by the water", { { 1, 1 }, { 2, 4 } }, w), m.node(N_BAND, "not where it is wet", { { 0, .15f }, { 1, 1000 }, { 2, .2f } }, h));
+          plantsAt(m, "cherry in bloom", lawn, .5f, 40, .2f, .6f, 1, 2, 5);
+          plantsAt(m, "wisteria", lawn, .5f, 47, 0, .9f, 1.2f, 3, 4);
+          plantsAt(m, "rose arch", beside, .5f, 37, 0, .9f, 1.1f, 4, 2);
+          plantsAt(m, "clipped ball", beside, .5f, 21, 0, .8f, 1.1f, 5, 1.5f);
+          plantsAt(m, "clipped spiral", beside, .5f, 30, 0, .8f, 1.1f, 6, 1.5f);
+          plantsAt(m, "flower bed", beside, .8f, 7, 0, .9f, 1.4f, 7, 1.6f);
+          plantsAt(m, "rose bush", beside, .7f, 6, .3f, .8f, 1.2f, 8, 1);
+          plantsAt(m, "hydrangea", beside, .7f, 7, .4f, .8f, 1.2f, 9, 1);
+          plantsAt(m, "azalea", lawn, .6f, 10, .6f, .8f, 1.4f, 10, 1);
+          plantsAt(m, "field of tulips", lawn, .9f, 3.2f, .93f, .9f, 1.2f, 22);
+          plantsAt(m, "field of daisies", lawn, .5f, 7, .6f, .8f, 1.2f, 23);
+          plantsAt(m, "wheelbarrow of flowers", beside, .4f, 57, 0, 1, 1.1f, 11, 1.5f);
+          plantsAt(m, "bamboo", lawn, .4f, 15, .95f, .7f, 1.2f, 12, 1);
+          plantsAt(m, "alliums", beside, .8f, 3, .5f, .8f, 1.2f, 13);
+          plantsAt(m, "peonies", beside, .8f, 3, .5f, .8f, 1.2f, 14);
+          plantsAt(m, "white lilies", beside, .8f, 3.2f, .5f, .8f, 1.2f, 15);
+          m.g.n[plantsAt(m, "irises", bank, .9f, 1.9f, .3f, .8f, 1.2f, 16)].v[3] = 60;
+          m.g.n[plantsAt(m, "cattails", bank, .6f, 3.4f, .6f, .8f, 1.1f, 17)].v[3] = 60;
+          m.g.n[plantsAt(m, "forest fern", bank, .6f, 3, .5f, .6f, 1.1f, 24)].v[3] = 60;
+          plantsAt(m, "clover", lawn, .4f, 7, .8f, .8f, 1.5f, 18);
+          afloat(m, "water lilies", h, 0, 5, .8f, 5, .4f, .7f, 1.3f, 19);
+          afloat(m, "white water lilies", h, 0, 6, .6f, 7, .5f, .7f, 1.2f, 20);
+          afloat(m, "lotus", h, 0, 3, .7f, 6, .7f, .8f, 1.3f, 21);
+      } },
+    { "what blooms at night", 30,
+      [](Mk& m) {
+          int h = m.node(N_NOISE, "soft hills", { { 1, 170 }, { 2, 5 }, { 3, .42f }, { 5, -9 }, { 6, 22 }, { 7, 23 } }), l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 18 }, { 2, 32 } }, h);
+          int glade = m.node(N_NOISE, "glades", { { 1, 85 }, { 2, 2 }, { 5, -1.2f }, { 6, 2.2f }, { 7, 5 } }), in = m.node(N_MATH, "level, in a glade", { { 0, 2 } }, l, glade), out = m.node(N_MATH, "under the trees", { { 0, 1 } }, l, glade);
+          m.world(h, 0x3a5a52, -1, 0x2090a8, true);
+          m.paint("dark moss", -1, 0x325c50, 0x4c4e78, 2, .2f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 4 } }));
+          m.paint("stone", m.node(N_SLOPE, "steep", { { 1, 30 }, { 2, 46 } }, h), 0x34344c, 0x282a40, 5);
+          int t = plantsAt(m, "tree fern", out, .7f, 11, .4f, .9f, 2.2f, 2, 1);
+          m.g.n[t].v[10] = .6f, m.g.n[t].v[11] = .85f, m.g.n[t].v[12] = 1.15f;
+          t = plantsAt(m, "willow", out, .5f, 24, .3f, .8f, 1.4f, 3, 4);
+          m.g.n[t].v[10] = .6f, m.g.n[t].v[11] = .75f, m.g.n[t].v[12] = 1.2f;
+          plantsAt(m, "moonflowers", in, .9f, 3.5f, .3f, .8f, 2.2f, 4);
+          plantsAt(m, "ember lilies", in, .7f, 4.5f, .8f, .8f, 1.8f, 5);
+          plantsAt(m, "glowing caps", out, .6f, 7, .7f, .6f, 1.4f, 6, 1);
+          plantsAt(m, "pitcher plants", out, .4f, 9, .8f, 1, 3, 7);
+          plantsAt(m, "flytraps", in, .4f, 6, .8f, 1.5f, 5, 8);
+          afloat(m, "water lilies", h, -1, 5, .6f, 7, .5f, .9f, 1.8f, 9);
+          lives(m, "fireflies", LI_GLOW, in, 30, 1.2f, .25f, .8f, 0x90e8ff);
+          lives(m, "sparks", LI_GLOW, out, 14, 1, .4f, .6f, 0xffc070, 2);
+      } },
+};
+static const Start STARTS[] = { // files know them by their number: new ones go to the end
     { "a blank sheet", 21, [](Mk& m) { m.world(m.node(N_VALUE, "flat", { { 0, 0 } }), 0xb9b7ad); } },
     { "rolling hills", 10,
       [](Mk& m) {
@@ -391,6 +540,10 @@ static const Start STARTS[] = {
           m.scatter("trees", "mesh:tree_green", l, { { 0, .7f }, { 1, 11 }, { 2, .8f } });
           m.scatter("bushes", "mesh:bush", l, { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 5, 0 }, { 14, 4 } });
           m.scatter("grass", "mesh:tuft", l, { { 0, .6f }, { 1, 5 }, { 2, .2f }, { 5, 0 }, { 6, .8f }, { 7, 1.8f }, { 14, 5 } });
+          plantsAt(m, "ox-eye daisies", l, .5f, 7, .8f, .8f, 1.3f, 6);
+          plantsAt(m, "poppies", l, .4f, 9, .9f, .8f, 1.3f, 7);
+          plantsAt(m, "cattails", m.node(N_BAND, "at the water's edge", { { 0, .1f }, { 1, .8f }, { 2, .4f } }, h), .7f, 5, .5f, .8f, 1.2f, 8);
+          afloat(m, "water lilies", h, 0, 4, .6f, 9, .7f, .8f, 1.4f, 9);
       } },
     { "the rain decides", 0,
       [](Mk& m) {
@@ -405,6 +558,9 @@ static const Start STARTS[] = {
           m.scatter("forest by the streams", "mesh:tree_green", wet, { { 0, .9f }, { 1, 8 }, { 2, .2f }, { 6, .7f }, { 7, 1.4f } });
           m.scatter("pines on the dry side", "mesh:pine", m.node(N_MATH, "dry", { { 0, 1 } }, l, w), { { 0, .45f }, { 1, 11 }, { 2, .6f }, { 14, 3 } });
           m.scatter("reeds", "mesh:reeds", m.node(N_BAND, "at the water's edge", { { 0, -2.6f }, { 1, -1 }, { 2, .5f } }, h), { { 0, .9f }, { 1, 3 }, { 2, 0 }, { 4, 0 }, { 5, 0 }, { 14, 4 } });
+          plantsAt(m, "forest fern", wet, .7f, 6, .4f, .7f, 1.4f, 6);
+          plantsAt(m, "foxgloves", wet, .5f, 9, .8f, .8f, 1.3f, 7);
+          plantsAt(m, "heather", m.node(N_BAND, "above the woods", { { 0, 34 }, { 1, 64 }, { 2, 6 } }, h), .6f, 6, .6f, .8f, 1.5f, 8);
           m.scatter("boulders under the cliffs", "mesh:boulder", m.node(N_HOLLOWS, "foot of the cliffs", { { 1, 20 }, { 2, 2 } }, h), { { 0, .4f }, { 1, 14 }, { 3, 60 }, { 6, .4f }, { 7, 1.8f }, { 9, .7f }, { 14, 5 } });
       } },
     { "dunes and mesas", 17,
@@ -418,6 +574,10 @@ static const Start STARTS[] = {
           int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 28 } }, h);
           m.scatter("cacti", "mesh:cactus", l, { { 0, .4f }, { 1, 17 }, { 2, .5f } });
           m.scatter("joshua trees", "mesh:joshua", l, { { 0, .4f }, { 1, 26 }, { 2, .5f }, { 14, 3 } });
+          plantsAt(m, "saguaro", l, .4f, 34, .5f, .7f, 1.3f, 5, 2);
+          plantsAt(m, "prickly pear", l, .4f, 20, .6f, .8f, 1.6f, 6, 1);
+          plantsAt(m, "ocotillo", l, .4f, 26, .6f, .8f, 1.3f, 7, 1);
+          plantsAt(m, "tumbleweed", l, .3f, 26, 0, .8f, 1.5f, 8);
           m.scatter("flat rocks", "mesh:slab_rock", m.node(N_HOLLOWS, "foot of the cliffs", { { 1, 24 }, { 2, 2 } }, h), { { 0, .5f }, { 1, 14 }, { 3, 50 }, { 6, .5f }, { 7, 1.8f }, { 9, .7f }, { 10, .95f }, { 11, .66f }, { 12, .5f }, { 14, 4 } });
       } },
     { "archipelago", 18,
@@ -428,7 +588,13 @@ static const Start STARTS[] = {
           m.paint("cliffs", m.node(N_SLOPE, "cliffs", { { 1, 34 }, { 2, 46 } }, h), 0x8a8070, 0x746b5e, 5);
           m.paint("beach", m.node(N_BAND, "beach", { { 0, -300 }, { 1, 2 }, { 2, 1 } }, h), 0xf0dfac, 0xe2cc92, 7, .1f);
           m.scatter("palms", "mesh:palm", m.node(N_BAND, "back of the beach", { { 0, 1.4f }, { 1, 5 }, { 2, 1.5f } }, h), { { 0, .8f }, { 1, 7 }, { 2, .5f } });
-          m.scatter("trees", "mesh:tree_green", m.node(N_BAND, "inland", { { 0, 6 }, { 1, 100 }, { 2, 2 } }, h), { { 0, .8f }, { 1, 9 }, { 2, .5f }, { 14, 3 } });
+          int in = m.node(N_BAND, "inland", { { 0, 6 }, { 1, 100 }, { 2, 2 } }, h);
+          m.scatter("trees", "mesh:tree_green", in, { { 0, .8f }, { 1, 9 }, { 2, .5f }, { 14, 3 } });
+          plantsAt(m, "banana plant", in, .5f, 16, .6f, .8f, 1.3f, 4, 1);
+          plantsAt(m, "hibiscus", in, .5f, 13, .5f, .8f, 1.3f, 5, 1);
+          plantsAt(m, "bird of paradise", in, .5f, 10, .7f, .8f, 1.3f, 6);
+          plantsAt(m, "monstera", in, .5f, 7, .6f, .7f, 1.4f, 7);
+          plantsAt(m, "driftwood", m.node(N_BAND, "washed up", { { 0, .2f }, { 1, 1.2f }, { 2, .3f } }, h), .5f, 13, .2f, .6f, 1.7f, 8);
       } },
     { "canyons", 11,
       [](Mk& m) {
@@ -442,6 +608,11 @@ static const Start STARTS[] = {
           m.paint("green by the river", m.node(N_BAND, "river banks", { { 0, -300 }, { 1, 5 }, { 2, 2 } }, h), 0x7c9448, 0xa3a05a, 7);
           m.scatter("trees by the river", "mesh:tree_green", m.node(N_BAND, "on the banks", { { 0, 2.4f }, { 1, 9 }, { 2, 1 } }, h), { { 0, .7f }, { 1, 8 }, { 2, .5f }, { 6, .7f } });
           m.scatter("dry bushes", "mesh:bush", m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 26 } }, h), { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 10, 1.0f }, { 11, .85f }, { 12, .6f }, { 14, 3 } });
+          int bank = m.node(N_BAND, "by the river", { { 0, 2.1f }, { 1, 5 }, { 2, .5f } }, h), up = m.node(N_MATH, "level, higher up", { { 0, 2 } }, m.node(N_SLOPE, "level", { { 0, 1 }, { 1, 14 }, { 2, 26 } }, h), m.node(N_BAND, "above the river", { { 0, 9 }, { 1, 1000 }, { 2, 2 } }, h));
+          plantsAt(m, "pampas grass", bank, .5f, 9, .5f, .7f, 1.2f, 4);
+          plantsAt(m, "irises", bank, .6f, 5, .7f, .8f, 1.3f, 5);
+          plantsAt(m, "ocotillo", up, .4f, 22, .5f, .8f, 1.3f, 6, 1);
+          plantsAt(m, "golden barrels", up, .4f, 19, .5f, .8f, 1.5f, 7, 1);
       } },
     { "crater moon", 27,
       [](Mk& m) {
@@ -486,9 +657,18 @@ static const Start STARTS[] = {
           m.scatter("spruces on the dry side", "grown:spruce", dry, { { 0, .7f }, { 1, 12 }, { 2, .8f }, { 5, 2 }, { 6, .7f }, { 7, 1.5f }, { 14, 3 } });
           m.scatter("willows by the water", "grown:willow", m.node(N_BAND, "banks", { { 0, .4f }, { 1, 2.6f }, { 2, .6f } }, h), { { 0, .6f }, { 1, 16 }, { 2, .2f }, { 5, 4 }, { 6, .7f }, { 7, 1.1f }, { 14, 4 } });
           m.scatter("mossy boulders", "grown:mossy boulder", m.node(N_HOLLOWS, "in the dips", { { 1, 24 }, { 2, 2 } }, h), { { 0, .5f }, { 1, 17 }, { 2, .3f }, { 3, 50 }, { 5, 2 }, { 6, .3f }, { 7, 1.5f }, { 9, .6f }, { 14, 5 } });
-          m.scatter("ferns", "grown:forest fern", wet, { { 0, .85f }, { 1, 4.5f }, { 2, .3f }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 6 } });
-          m.scatter("bluebells", "grown:bluebells", l, { { 0, .6f }, { 1, 6 }, { 2, .9f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 7 } });
+          m.scatter("ferns", "grown:forest fern", wet, { { 0, .9f }, { 1, 3.4f }, { 2, .3f }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 6 } });
+          m.scatter("bluebells", "grown:bluebells", l, { { 0, .8f }, { 1, 3 }, { 2, .9f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 7 } });
           m.scatter("fly agarics", "grown:fly agaric", dry, { { 0, .4f }, { 1, 10 }, { 2, .7f }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 8 } });
+          plantsAt(m, "fallen log", l, .5f, 32, .2f, .7f, 1.4f, 9, 2);
+          plantsAt(m, "mossy stump", l, .5f, 34, .2f, .7f, 1.3f, 10, 1.5f);
+          plantsAt(m, "fallen leaves", l, .7f, 3.6f, .4f, 1, 2, 11);
+          plantsAt(m, "moss cushions", wet, .7f, 4, .4f, .8f, 1.8f, 12);
+          plantsAt(m, "bracken", dry, .7f, 5, .5f, .7f, 1.3f, 17);
+          plantsAt(m, "foxgloves", l, .5f, 7, .85f, .8f, 1.3f, 13);
+          plantsAt(m, "brambles", dry, .4f, 15, .7f, .8f, 1.3f, 14);
+          plantsAt(m, "pine cones", dry, .4f, 8, .5f, .8f, 1.4f, 15);
+          afloat(m, "white water lilies", h, 0, 4, .6f, 8, .6f, .8f, 1.3f, 16);
       } },
     { "under another sun", 30,
       [](Mk& m) {
@@ -517,6 +697,13 @@ static const Start STARTS[] = {
           m.scatter("oaks", "grown:oak", out, { { 0, .5f }, { 1, 21 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 6 } });
           m.scatter("poplars", "grown:poplar", l, { { 0, .3f }, { 1, 26 }, { 2, .7f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 7 } });
           m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 8 } });
+          plantsAt(m, "flower bed", in, .5f, 17, .2f, .8f, 1.2f, 9, 2);
+          plantsAt(m, "rose bush", in, .5f, 14, .3f, .8f, 1.2f, 10, 1);
+          plantsAt(m, "hydrangea", in, .4f, 16, .3f, .8f, 1.2f, 11, 1);
+          plantsAt(m, "hedge", in, .4f, 19, .5f, .8f, 1.1f, 12, 1.5f);
+          plantsAt(m, "flower pot", in, .4f, 15, .3f, .8f, 1.2f, 13, 1);
+          plantsAt(m, "pumpkins", in, .3f, 30, .5f, .9f, 1.2f, 14, 1.5f);
+          plantsAt(m, "poppies", out, .5f, 8, .9f, .8f, 1.3f, 15);
           m.roads("village streets", "grown:village street", v, { { 0, 6 }, { 1, .5f }, { 2, 0 }, { 3, .4f }, { 4, 3 }, { 5, .15f } });
           m.roads("the road through", "grown:old highway", out, { { 0, 3 }, { 1, .3f }, { 2, 1 }, { 3, .6f }, { 4, 2 }, { 5, .3f } });
           m.roads("paths into the fields", "grown:forest track", out, { { 0, 4 }, { 1, .1f }, { 2, .5f }, { 3, .6f }, { 4, 4 } });
@@ -536,6 +723,10 @@ static const Start STARTS[] = {
           m.scatter("columns", "grown:ruined column", c, { { 0, .5f }, { 1, 19 }, { 2, .6f }, { 5, 3 }, { 6, .6f }, { 7, 1.1f }, { 14, 7 } });
           m.scatter("trees", "grown:oak", l, { { 0, .4f }, { 1, 24 }, { 2, .7f }, { 5, 4 }, { 6, .5f }, { 7, 1.2f }, { 14, 8 } });
           m.scatter("grass", "grown:tall grass", l, { { 0, .7f }, { 1, 6 }, { 2, .4f }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 9 } });
+          plantsAt(m, "ivy on a stone", c, .5f, 19, .3f, .7f, 1.5f, 10, 1.5f);
+          plantsAt(m, "brambles", l, .4f, 12, .6f, .8f, 1.5f, 11);
+          plantsAt(m, "poppies", c, .5f, 7, .8f, .8f, 1.3f, 12);
+          plantsAt(m, "thistles", l, .4f, 11, .6f, .8f, 1.3f, 13);
       } },
     { "over the passes", 10,
       [](Mk& m) {
@@ -553,6 +744,9 @@ static const Start STARTS[] = {
           m.scatter("old pines", "grown:old pine", l, { { 0, .35f }, { 1, 24 }, { 2, .6f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 3 } });
           m.scatter("boulders", "grown:mossy boulder", -1, { { 0, .3f }, { 1, 18 }, { 2, .6f }, { 3, 50 }, { 5, 1.5f }, { 6, .4f }, { 7, 1.3f }, { 14, 4 } });
           m.scatter("grass", "grown:tall grass", l, { { 0, .6f }, { 1, 6 }, { 2, .5f }, { 5, 0 }, { 6, .6f }, { 7, 1.2f }, { 14, 5 } });
+          plantsAt(m, "lupins", l, .5f, 8, .85f, .8f, 1.3f, 6);
+          plantsAt(m, "heather", l, .5f, 9, .8f, .8f, 1.4f, 7);
+          plantsAt(m, "fallen log", l, .4f, 40, .4f, .7f, 1.3f, 8, 2);
       } },
     { "the long wires", 10,
       [](Mk& m) {
@@ -574,6 +768,8 @@ static const Start STARTS[] = {
           m.scatter("oaks", "grown:oak", out, { { 0, .4f }, { 1, 30 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 5 } });
           m.scatter("poplars", "grown:poplar", out, { { 0, .35f }, { 1, 26 }, { 2, .8f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 6 } });
           m.scatter("grass", "grown:tall grass", out, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 7 } });
+          plantsAt(m, "field of sunflowers", out, .9f, 3.6f, .95f, .8f, 1.1f, 8);
+          plantsAt(m, "cornflowers", l, .4f, 9, .7f, .8f, 1.3f, 9);
       } },
     { "the works", 11,
       [](Mk& m) {
@@ -624,6 +820,8 @@ static const Start STARTS[] = {
           m.scatter("farms", "grown:cottage", out, { { 0, .5f }, { 1, 90 }, { 2, .3f }, { 3, 12 }, { 5, 9 }, { 6, 1 }, { 7, 1.2f }, { 8, .1f }, { 13, .15f }, { 14, 9 } });
           m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 10 } });
           m.scatter("grass", "grown:tall grass", out, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 12 } });
+          plantsAt(m, "poppies", out, .5f, 8, .9f, .8f, 1.3f, 14);
+          plantsAt(m, "buttercups", out, .5f, 7, .8f, .8f, 1.3f, 15);
       } },
     { "one leads to another", 31,
       [](Mk& m) { // every kind of generator listens to the others here
@@ -651,6 +849,10 @@ static const Start STARTS[] = {
           int under = m.node(N_NEAR, "under the oaks", { { 1, 2 }, { 2, 9 } }, oaks);
           m.paint("fallen leaves", under, 0x75582f, 0x5c4629, 8, .6f);
           m.scatter("mushrooms", "grown:fly agaric", under, { { 0, .35f }, { 1, 5 }, { 2, .4f }, { 5, 0 }, { 6, .7f }, { 7, 1.5f }, { 14, 10 } });
+          plantsAt(m, "fallen leaves", under, .5f, 5, .2f, .9f, 1.8f, 12);
+          plantsAt(m, "flower bed", m.node(N_MATH, "close to a cottage", { { 0, 2 } }, m.node(N_NEAR, "around the cottages", { { 1, 9 }, { 2, 6 } }, homes), l), .6f, 9, 0, .7f, 1.1f, 13, 1.5f);
+          plantsAt(m, "poppies", woods, .4f, 9, .9f, .8f, 1.3f, 14);
+          afloat(m, "water lilies", h, 0, 4, .6f, 8, .6f, .8f, 1.4f, 15);
           m.paint("moss out of the sun", m.node(N_SUN, "out of the sun", { { 0, 1 }, { 1, 40 }, { 2, 1.4f } }, h), 0x44652a, 0x5c7a34, 7, .4f);
           m.g.n[m.scatter("reeds", "mesh:reeds", m.node(N_MATH, "at the edge", { { 0, 2 } }, m.node(N_NEAR, "along the water", { { 1, 1 }, { 2, 4 } }, w), m.node(N_BAND, "not where it is deep", { { 0, -.7f }, { 1, 1000 }, { 2, .4f } }, h)), { { 0, .8f }, { 1, 3 }, { 2, .3f }, { 5, 0 }, { 14, 11 } })].v[4] = 0;
           int peak = m.node(N_BAND, "high up", { { 0, 36 }, { 1, 1000 }, { 2, 8 } }, h);
@@ -724,6 +926,11 @@ static const Start STARTS[] = {
           m.scatter("columns", "grown:dripstone column", dark_, { { 0, .5f }, { 1, 43 }, { 2, .3f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, 1 }, { 7, 1.8f }, { 8, .15f }, { 14, 9 }, { 16, 2 } });
           m.scatter("stalagmites", "grown:stalagmites", dark_, { { 0, .5f }, { 1, 11 }, { 2, .6f }, { 3, 45 }, { 5, 1 }, { 6, .6f }, { 7, 1.4f }, { 14, 10 } });
           m.scatter("mossy boulders", "grown:mossy boulder", hole, { { 0, .5f }, { 1, 11 }, { 2, .2f }, { 3, 60 }, { 4, 0 }, { 5, 1 }, { 6, .4f }, { 7, 1.4f }, { 9, .6f }, { 14, 11 } });
+          m.g.n[plantsAt(m, "hanging ivy", green, .7f, 7, .2f, .8f, 2.6f, 15)].v[16] = ON_ROOF;
+          m.g.n[plantsAt(m, "morning glories", green, .4f, 13, .4f, .8f, 2, 16)].v[16] = ON_ROOF;
+          plantsAt(m, "monstera", green, .5f, 6, .3f, .7f, 1.4f, 17);
+          plantsAt(m, "orchid", green, .5f, 5, .6f, .9f, 1.6f, 18);
+          plantsAt(m, "moss cushions", green, .6f, 5, .3f, .8f, 2, 19);
           m.scatter("an old god", "grown:stone idol", green, { { 0, .5f }, { 1, 100 }, { 2, 0 }, { 3, 16 }, { 5, 3 }, { 6, 1 }, { 7, 1.6f }, { 14, 12 } });
           m.scatter("arches", "grown:natural arch", dark_, { { 0, .5f }, { 1, 110 }, { 2, 0 }, { 3, 20 }, { 5, 5 }, { 6, .9f }, { 7, 1.3f }, { 8, .15f }, { 14, 13 } });
           m.scatter("glow worms", "grown:glow worms", dark_, { { 0, .5f }, { 1, 14 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 14, 14 }, { 16, 1 } });
@@ -961,6 +1168,9 @@ static const Start STARTS[] = {
           lives(m, "sharks", LI_SHARK, -1, 4, 1.2f, .5f, 1, 0xffffff, 6);
           lives(m, "what drifts in it", LI_SPECKS, -1, 18, 1, .5f, 1, 0xe0f4f0, 7);
       } },
+    IN_BLOOM[0],
+    IN_BLOOM[1],
+    IN_BLOOM[2],
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
 
