@@ -993,7 +993,7 @@ static int placeTower(int type, float x, float y) {
     if (!towerAllowed(type) || !roomLeft() || oneTaken(type)) return -1;
     int c = costOf(baseCost(type), x, y); if (G.cash < c || !canPlace(type, x, y)) return -1;
     Tower t; if (type == T_HERO) { G.hero = heroKind(); if (G.hero == H_AXE) t.tgt = 3; }  // from here on this game has its hero, sold or not
-    if (type == T_MAW) t.tgt = 3; t.type = type; t.x = x; t.y = y; t.spent = c; if (facesYou(type)) t.ang = PI / 2; G.cash -= c; G.tw.push_back(t); refreshStats(); snd(SFX_PLACE, x); return (int)G.tw.size() - 1;
+    if (type == T_MAW) t.tgt = 3; t.type = type; t.x = x; t.y = y; t.spent = c; if (facesYou(type)) t.ang = -PI / 4; G.cash -= c; G.tw.push_back(t); refreshStats(); snd(SFX_PLACE, x); return (int)G.tw.size() - 1;
 }
 // Two of the three paths at most, and only one of them past the second upgrade.
 static bool pathFree(const Tower& t, int p) {  // could this path go on, if the tower knew how?

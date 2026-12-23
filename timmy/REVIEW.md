@@ -440,6 +440,20 @@ A sign showing the next round and a second chance after a loss were built too, a
 **What it cost:** in the main table Hard wins fell from 7 to 5, Damned from 6 to 4, and Oblivion from 1 to 0. With everything
 unlocked, boats and planes still win Oblivion on three maps, so it can be done.
 
+## Simpler models
+
+"It's hard to tell what they do or are" was right. At game size every tower was a ring of spikes and frills.
+
+| Problem | Fix |
+|---|---|
+| The weapon was the smallest part | all towers and heroes redrawn around it |
+| Animals turned with their aim, so faces were often upside down | bodies stay upright, only the weapon turns |
+| Upgrades added tiny extras | they change the weapon or add one clear piece |
+| Beasts were covered in slits, stitches and spines | one body and one big feature each |
+| Balloons had holes and fringes all around | gone; markings are thicker |
+
+Only drawings changed: every bot game ends exactly as before.
+
 ## Still open
 
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.

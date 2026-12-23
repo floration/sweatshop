@@ -474,7 +474,7 @@ A paper lightbox (theme 10 of the ten below, picked in December 2026): stacked s
   Paper doesn't shine: round things are brightest in the middle, because the lamp is inside.
 - The ground is a stack of sheets with holes in them. The road is the hole that goes all the way down to the lamp, so it is the
   palest thing on every map and even black balloons stand out on it. Balloons keep the most saturated colors.
-- Towers stand on scalloped paper doilies, because dark fur on dark ground disappears.
+- Towers stand on a plain round base, because dark fur on dark ground disappears.
 - Menus are lit parchment with a zigzag cut frame. Lights are drawn behind buttons, never over their labels.
 
 ### Not a cartoon
@@ -488,25 +488,33 @@ colors. The rules since then:
 - No drawn outlines. A sheet is set off from the next one by the shadow it throws.
 - Old dyed paper, not candy: nothing on screen is brighter than the lamp. Balloons still have the strongest colors.
 
-### Models: cut out, and lit from inside
+### Models: one look has to be enough
+
+A tower is about 40 pixels tall in a game. The first paper models were rings of fringes, frills and holes, and the part that
+told what they do was the smallest thing on them. The rules since then:
+
+- **One figure, one big thing.** The dart, scythe, hook, cannon or coin is at least as big as the head.
+- **Bodies stay upright and face you.** Only what they hold turns toward the target. Only the cannon, the boat and the plane turn as a whole.
+- **Plain card, one main color per tower.** Nothing thinner than two units, no fringes, no rows of holes.
+- **An upgrade changes the big thing** (size, metal, number) or adds one clear piece. It never adds decoration.
+- **A third path is one sign** at the tower's foot that grows. A fifth or a legend is one star behind the tower.
 
 - **Balloons:** each has its own marking, and the marking says what the balloon is. Blood Red is plain, water runs down Drowned
   Blue, Bile Yellow shows its ribs, Rot Green has a seam sewn shut, black was clawed at, white is cracked bone, Iron is banded,
-  the striped one counts its days and the Plague Doctor has a lit cross. The ones that split have a tear low on one side, in the color of what is inside. Behind each of the plain colors and the black, white, iron and clay ones is a second sheet that
-  gives it its own outline (spikes, streamers, petals, crossed bones, a moon), so shape helps where color doesn't. A row of
-  small holes lights the top, and three paper strips hang from the knot. Color still tells them apart first.
-- **Beasts and bosses:** long paper lanterns, stiff sheets one behind the other, with lit slits along the sides. Medusa is a bell
-  of three paper cups, the Crypt Turtle's shell is six windows with a cross in each, the Glutton's belly is a furnace,
-  the Hollow King wears a ruff of cut paper. The Last Breath stays eyeless on purpose, and the Knot is rope, not a lantern.
-- **Troop:** paper puppets with a fringe for fur and ears on brass pins. Heavy brow, narrow eyes, long
-  muzzle, mouth shut: apes, not mascots. They blink in their own time. Something waits under the Lychgate.
+  the striped one counts its days and the Plague Doctor has a lit cross. The ones that split have a tear low on one side, in the color of what is inside. Most have a second sheet behind them that
+  gives them their own outline (a few big spikes, streamers, petals, a moon), so shape helps where color doesn't. Blood Red and
+  Iron have none. Color still tells them apart first.
+- **Beasts and bosses:** one big sheet with a lighter one along its back, and one large thing each: harpoons in the whale, a
+  skull on the turtle, a lamp in front of Lanternjaw, claws on the Gravedigger, a crown on the Hollow King. The Last Breath
+  stays eyeless on purpose, and the Knot is rope.
+- **Troop:** a round head, a pale mask, two slanted eyes and a shut mouth: apes, not mascots.
 - **Materials:** besides flat sheets there is folded card (one side of the crease lit, the other not), pleated paper for fans,
   skirts and curtains, and holes the lamp shines through. Horns, claws and blades are one tapered cut, never a string of blobs.
 - **Maps:** a pop-up book. Trees, tents, rocks and tunnels are folded and stand up out of the page, the title is a paper town
   at night behind a curtain, and menus are framed by the same curtain.
 - **Effects:** shots are folded darts and card teeth, and a burst throws scraps. When many explosions go off at once they get
   smaller and lose their smoke, so they never hide the balloons.
-- **Horrors:** the hole under them is a mouth ringed with fangs, and one veined eye sits above the tower.
+- **Horrors:** the hole under them is a mouth ringed with fangs. Four long arms reach out of it, and the tower has grown horns.
 - Modifiers (mold, chains, boils, cracks, horns) are drawn over the marking and must stay readable on top of it.
 - Your lives are a skull full of blood that drains as balloons get through.
 - The font, "Rootcarve", is drawn for this game: Roman capitals with cut serifs, small capitals instead of lowercase.

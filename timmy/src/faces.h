@@ -20,24 +20,10 @@ static void cEye(float x, float y, float r, float pup, float tilt, float shut, C
 }
 // The jaws of a beast, bent around its snout: a dark cut with thin teeth of card left standing in it.
 static void cMouth(float x, float y, float w, float h, float curve, int teeth) {
-    auto cy = [&](float t) { return y - curve * t * t; }; auto th = [&](float t) { return h * 1.6f * (1 - 0.75f * t * t); }; const int N = 8, n = teeth + teeth / 2; const Col in0 = mixc(g_cut, rgb(0x5C1C14), 0.45f);
+    auto cy = [&](float t) { return y - curve * t * t; }; auto th = [&](float t) { return h * 1.6f * (1 - 0.75f * t * t); }; const int N = 8, n = tclamp(teeth * 2 / 3, 4, 8); const Col in0 = mixc(g_cut, rgb(0x5C1C14), 0.45f);
     for (int pass = 0; pass < 2; pass++) for (int i = 0; i < N; i++) { const float a = -1 + 2.f * i / N, b = a + 2.f / N, k = pass ? 0.95f : 1.03f; line(x + a * w * k, cy(a), x + b * w * k, cy(b), th((a + b) / 2) * (pass ? 0.82f : 1.08f), pass ? in0 : g_cut); }
-    for (int k = 0; k < n; k++) { const float t = -0.84f + 1.68f * k / (n - 1), H = th(t), tw = 0.42f * w / n; tri(x + t * w, cy(t) - H * 0.12f, tw, H * (k & 1 ? 0.26f : 0.34f), rgb(0xD8C8A4), rgb(0x9C8864), 0, 0, PI); if (k + 1 < n && !(k & 1)) { const float u = t + 0.84f / (n - 1); tri(x + u * w, cy(u) + H * 0.22f, tw * 0.8f, H * 0.18f, rgb(0xC4B08C), rgb(0x8C7858)); } }
+    for (int k = 0; k < n; k++) { const float t = -0.84f + 1.68f * k / (n - 1), H = th(t), tw = 0.62f * w / n; tri(x + t * w, cy(t) - H * 0.04f, tw, H * 0.42f, rgb(0xF0E4C8), rgb(0xC4B08C), 0, 0, PI); }
 }
-
-// A troop's head from above, looking up the page: an ape's skull in layered card. Heavy brow, narrow eyes under it, a long muzzle, and a mouth that stays shut.
-static void head(float r, int f0, int f1, int s0, int s1, float er, int iris = 0xD09030) {
-    const float lx = g_lookX, ly = g_lookY; g_lookX = 0; g_lookY = 0.55f; Push u(at(0, 0, PI, r * 0.94f)); const float o = OW / r, e = tmin(er / r, 0.36f); (void)iris; const Col fur = K(f0), fur1 = K(f1), mask = mixc(K(s0), fur1, 0.24f), mask1 = mixc(K(s1), fur1, 0.42f), keep = g_cut; g_cut = dark(mask1, 0.75f);
-    for (int i = -1; i <= 1; i += 2) { ell(i * 0.92f, 0.02f, e * 0.80f, e * 0.98f, fur, fur1, M_FUR, o * 0.8f); ell(i * 0.95f, 0.05f, e * 0.42f, e * 0.60f, dark(mask1, 0.25f), dark(mask1, 0.5f)); }
-    for (int k = 1; k >= 0; k--) for (int i = -6; i <= 6; i++) { const float an = -PI / 2 + (i + k * 0.5f) * 0.29f; tri(cosf(an) * (0.88f + k * 0.07f), -0.06f + sinf(an) * (0.88f + k * 0.07f), 0.13f, 0.22f, k ? fur1 : mixc(fur, fur1, i & 1 ? 0.45f : 0.15f), fur1, M_FUR, o * 0.4f, an + PI / 2); }  // short fur, two rows
-    ell(0, -0.04f, 0.90f, 0.94f, fur, fur1, M_FUR, o); ell(0, -0.42f, 0.50f, 0.40f, light(fur, 0.07f), fur, M_FUR, o * 0.4f);
-    ell(0, 0.28f, 0.68f, 0.52f, mask, mask1, 0, o * 0.5f); for (int i = -1; i <= 1; i += 2) cEye(i * 0.33f, 0.21f, 0.27f, 0.05f, 0.42f, 0.35f, mask1, g_faceT);
-    ell(0, -0.04f, 0.70f, 0.18f, fur, fur1, M_FUR, o * 0.5f); tri(0, 0.30f, 0.13f, 0.26f, light(mask, 0.05f), mask1, M_FOLD, 0);  // the brow, and the ridge of the nose
-    ell(0, 0.68f, 0.44f, 0.33f, light(mask, 0.10f), mask1, 0, o * 0.5f); for (int i = -1; i <= 1; i += 2) ell(i * 0.085f, 0.55f, 0.05f, 0.032f, g_cut, g_cut, 0, 0, i * 0.5f);
-    for (int i = -1; i <= 1; i += 2) { line(0, 0.775f, i * 0.16f, 0.785f, 0.035f, g_cut); line(i * 0.16f, 0.785f, i * 0.30f, 0.84f, 0.028f, g_cut); } g_lookX = lx; g_lookY = ly; g_cut = keep;
-}
-// Two eyes looking up the page, for heads drawn without head().
-static void glare(float x, float y, float gap, float r, Col skin) { const float lx = g_lookX, ly = g_lookY; g_lookX = 0; g_lookY = 0.55f; Push u(at(x, y, PI)); for (int i = -1; i <= 1; i += 2) cEye(i * gap, 0, r, r * 0.2f, 0.5f, 0.4f, skin, g_faceT); g_lookX = lx; g_lookY = ly; }
 
 // What sticks out behind each balloon's body, in units of its radius. Every color has its own outline, so a crowd can be read
 // by shape as well. Nothing here goes far past the body: the target is still the balloon.
@@ -46,48 +32,43 @@ static void crest(int type, Col c, float time, float wob) {
     auto ears = [&](float x, float y, float w, float h, float an) { for (int i = -1; i <= 1; i += 2) tri(i * x, y, w, h, a, b, M_FOLD, o, i * an); };
     auto rays = [&](int n, float w, float l, Col p, Col q, float from = 0, float to = TAU) { for (int i = 0; i < n; i++) { const float an = from + (to - from) * i / n; tri(cosf(an) * 0.96f, sinf(an) * 1.08f, w, l, i & 1 ? p : q, b, 0, o, an + PI / 2); } };
     switch (type) {
-    case B_RED: for (int i = -2; i <= 2; i++) tri(i * 0.20f, -1.10f + abs(i) * 0.07f, 0.13f, i & 1 ? 0.18f : 0.28f, a, b, 0, o, i * 0.26f); break;  // points along the top
-    case B_BLUE: for (int i = -2; i <= 2; i++) { const float x = i * 0.34f; line(x, 0.7f, x + 0.10f * s, 1.12f, 0.15f, i & 1 ? a : b, 0, o); line(x + 0.10f * s, 1.12f, x - 0.08f * s, 1.42f, 0.09f, i & 1 ? a : b, 0, o); } break;  // wet strips
-    case B_GREEN: for (int i = -2; i <= 2; i++) if (i) ell(i * 0.24f, -1.10f + abs(i) * 0.06f, 0.12f, 0.32f, i & 1 ? a : dark(c, 0.15f), b, M_FOLD, o, i * (0.42f + 0.03f * s)); break;  // leaves
-    case B_YELLOW: rays(7, 0.12f, 0.24f, a, c, 0.35f, PI - 0.05f); break;  // torn along the bottom
-    case B_PINK: for (int i = 0; i < 15; i++) { const float an = i * TAU / 15; ell(cosf(an) * 0.92f, sinf(an) * 1.06f, 0.18f, 0.18f, i & 1 ? a : dark(c, 0.15f), b, 0, o); } break;  // a ruff
+    case B_RED: break;  // the plainest thing in the game
+    case B_BLUE: for (int i = -1; i <= 1; i++) line(i * 0.42f, 0.7f, i * 0.42f + 0.10f * s, 1.32f, 0.20f, a, 0, o); break;  // wet strips
+    case B_GREEN: for (int i = -1; i <= 1; i += 2) ell(i * 0.24f, -1.12f, 0.17f, 0.36f, a, b, M_FOLD, o, i * (0.55f + 0.03f * s)); break;  // two leaves
+    case B_YELLOW: rays(4, 0.20f, 0.30f, a, a, 0.42f, PI + 0.35f); break;  // torn along the bottom
+    case B_PINK: for (int i = 0; i < 8; i++) { const float an = (i + 0.5f) * TAU / 8; ell(cosf(an) * 0.80f, sinf(an) * 0.94f, 0.34f, 0.34f, a, b, 0, o); } break;  // a flower's outline
     case B_BLACK: ears(0.52f, -1.02f, 0.18f, 0.36f, 0.30f); break;
-    case B_WHITE: rays(18, 0.07f, 0.26f, rgb(0xD8C8A4), rgb(0xA8946C)); break;  // splinters of bone
-    case B_METAL: for (int i = -3; i <= 3; i++) line(0, -0.8f, sinf(i * 0.22f + 0.04f * s) * 0.76f, -0.72f - cosf(i * 0.22f) * 0.66f, 0.13f, i & 1 ? rgb(0x7C2C30) : rgb(0x54181E), 0, o); break;  // a plume
+    case B_WHITE: rays(9, 0.15f, 0.30f, rgb(0xE8DCC0), rgb(0xE8DCC0)); break;  // splinters of bone
+    case B_METAL: break;  // the iron says enough
     case B_STRIPED: for (int i = -1; i <= 1; i++) tri(i * 0.34f, 1.02f - abs(i) * 0.10f, 0.16f, 0.24f, a, b, 0, o, PI - i * 0.25f); break;
     case B_CLAY: for (int i = -1; i <= 1; i += 2) for (int k = 0; k < 3; k++) box(i * (0.92f - k * 0.10f), -0.35f + k * 0.42f, 0.16f, 0.14f, 0.02f, k & 1 ? c : a, b, 0, o); for (int i = -1; i <= 1; i++) box(i * 0.34f, -1.04f, 0.12f, 0.15f, 0.02f, a, b, 0, o); break;  // battlements
     case B_TEAL: for (int i = -1; i <= 1; i += 2) for (int k = 0; k < 3; k++) tri(i * (1.00f - k * 0.10f), -0.20f + k * 0.32f, 0.13f, 0.20f, k & 1 ? c : a, b, 0, o, i * (1.35f + k * 0.25f)); break;
     case B_VIOLET: tri(-0.50f, -1.00f, 0.17f, 0.32f, a, b, M_FOLD, o, -0.35f); tri(0.84f, -0.72f, 0.17f, 0.34f, a, b, M_FOLD, o, 1.9f + 0.1f * s); break;  // one point is bent over
-    case B_ORANGE: for (int i = -3; i <= 3; i++) tri(i * 0.25f, -1.10f + i * i * 0.05f, 0.13f, 0.32f + 0.04f * sinf(time * 9 + i * 2 + wob), i & 1 ? rgb(0xD89848) : rgb(0xB85428), rgb(0x6C2418), 0, o, i * 0.22f); break;  // flames
+    case B_ORANGE: for (int i = -1; i <= 1; i++) tri(i * 0.40f, -1.10f + i * i * 0.10f, 0.24f, (i ? 0.34f : 0.46f) + 0.04f * sinf(time * 9 + i * 2 + wob), rgb(0xE8A848), rgb(0xB85428), 0, o, i * 0.30f); break;  // flames
     case B_LIME: for (int i = -1; i <= 1; i += 2) for (int k = 2; k >= 0; k--) tri(i * (0.86f + k * 0.06f), -0.50f + k * 0.30f, 0.20f, 0.36f, k & 1 ? a : c, b, M_FOLD, o, i * (0.75f + k * 0.38f)); break;  // a cobra's hood
     case B_INDIGO: ell(0.16f, -0.16f, 1.14f, 1.18f, rgb(0xD8C894), rgb(0x9C8450), 0, o); break;  // a moon coming up behind it
     case B_CRIMSON: for (int i = -1; i <= 1; i += 2) for (int k = 0; k < 3; k++) tri(i * (1.10f - k * 0.10f), -0.44f + k * 0.34f, 0.16f, 0.42f - k * 0.08f, k & 1 ? c : a, b, 0, o, i * (1.05f + k * 0.35f + 0.08f * s)); break;  // bat wings
     case B_CYAN: for (int i = -2; i <= 2; i++) tri(i * 0.28f + 0.05f * s, 1.02f + (i & 1) * 0.08f, 0.15f, 0.40f, i & 1 ? a : c, b, 0, o, PI - i * 0.14f); break;  // the hem of a sheet
     case B_LEATHER: for (int i = -1; i <= 1; i += 2) box(i * 0.84f, -0.50f, 0.18f, 0.22f, 0.03f, a, b, M_FUR, o, i * 0.5f); break;
-    case B_GLASS: rays(16, 0.09f, 0.22f, rgb(0xC8A058), rgb(0x94642C)); break;  // a rose window's rays
+    case B_GLASS: rays(8, 0.18f, 0.26f, rgb(0xC8A058), rgb(0xC8A058)); break;  // a rose window's rays
     case B_WAX: ell(0, 1.06f, 0.78f, 0.20f, rgb(0xB08C4C), rgb(0x5C4020), M_METAL, o); break;  // the candle's dish
     case B_COFFIN: box(0, -1.22f, 0.06f, 0.30f, 0.01f, rgb(0xB89868), rgb(0x745430), 0, o); box(0, -1.28f, 0.19f, 0.055f, 0.01f, rgb(0xB89868), rgb(0x745430), 0, o); break;
     default: break;
     }
 }
-// Small holes along the top of the sheet, where there is room.
-static void perforate(int type) {
-    static const int skip[] = {B_BLUE, B_PINK, B_COFFIN, B_WAX, B_STONE, B_ZAPPER, B_MEDIC, B_VIOLET, B_INDIGO, B_ORANGE, B_LEATHER, B_DECOY, B_SLICK, B_BUBBLER, B_ROCKET, B_WHITE, B_METAL, B_CLAY, B_GLASS}; for (int t : skip) if (t == type) return;
-    for (int i = -2; i <= 2; i++) { const float an = -PI / 2 + i * 0.36f; slit(cosf(an) * 0.80f, sinf(an) * 0.90f, 0.025f, 0.075f, an + PI / 2); }
-}
 
 // What is cut into every small balloon, in units of its radius. skin() puts mold on what is part of the skin.
 // Small balloons have no eyes and no faces, only a marking. Never put two matching holes side by side: that is a pair of eyes again.
 template <class F> static void balloonFace(int type, Col c, Col lo, float time, float wob, F skin) {
-    auto sewn = [&](float x, float y, float w, float rot) { Push p(at(x, y, rot)); line(-w, 0, w, 0, 0.055f, g_cut); for (int k = -1; k <= 1; k++) line(k * w * 0.6f, -0.08f, k * w * 0.6f + 0.02f, 0.08f, 0.035f, rgb(0xC8B48C)); };
+    auto sewn = [&](float x, float y, float w, float rot) { Push p(at(x, y, rot)); line(-w, 0, w, 0, 0.09f, g_cut); for (int k = -1; k <= 1; k++) line(k * w * 0.6f, -0.15f, k * w * 0.6f + 0.03f, 0.15f, 0.075f, rgb(0xE8D8A8)); };
     switch (type) {
     case B_RED: break;  // the least of them: a plain balloon
     case B_BLUE:  // drowned: water runs down it
-        for (int i = -1; i <= 1; i++) { const float x = i * 0.34f, y = i == 0 ? 0.26f : i < 0 ? 0.02f : -0.12f; slit(x, y, 0.028f, 0.30f, 0, rgb(0xA8D0D8)); const float f = fmodf(time * 0.5f + i * 0.31f + fabsf(wob), 1.f); ell(x, y - 0.24f + f * 0.52f, 0.045f, 0.075f, rgb(0xE4F4F4), rgb(0xA8D0D8)); } break;
-    case B_GREEN: for (int k = 0; k < 3; k++) sewn(-0.26f + k * 0.26f, -0.14f + k * 0.16f, 0.17f, 0.55f); break;  // one long seam, sewn shut
-    case B_YELLOW: for (int k = 0; k < 5; k++) slit(0, -0.24f + k * 0.20f, 0.46f - k * 0.075f, 0.026f); break;  // starving: you can count the ribs
-    case B_PINK: for (int i = -3; i <= 3; i++) { line(i * 0.09f, -0.98f, i * 0.23f, -0.10f, 0.040f, dark(c, 0.38f)); line(i * 0.23f, -0.10f, i * 0.10f, 0.94f, 0.040f, dark(c, 0.38f)); } break;  // no skin on it, only muscle
-    case B_BLACK: for (int i = -1; i <= 1; i++) slit(i * 0.22f, 0.04f + i * 0.08f, 0.030f, i ? 0.32f : 0.42f, 0.45f, rgb(0xF4CC60)); break;  // something clawed at it
+        for (int i = -1; i <= 1; i++) { const float x = i * 0.34f, y = i == 0 ? 0.26f : i < 0 ? 0.02f : -0.12f; slit(x, y, 0.055f, 0.32f, 0, rgb(0xC8ECF4)); } break;
+    case B_GREEN: sewn(0, 0, 0.46f, 0.55f); break;  // one seam, sewn shut
+    case B_YELLOW: for (int k = 0; k < 3; k++) slit(0, -0.14f + k * 0.30f, 0.46f - k * 0.10f, 0.050f); break;  // starving: you can count the ribs
+    case B_PINK: for (int i = -1; i <= 1; i++) { line(i * 0.10f, -0.98f, i * 0.44f, -0.10f, 0.07f, dark(c, 0.38f)); line(i * 0.44f, -0.10f, i * 0.10f, 0.94f, 0.07f, dark(c, 0.38f)); } break;  // no skin on it, only muscle
+    case B_BLACK: for (int i = -1; i <= 1; i++) slit(i * 0.28f, 0.04f + i * 0.08f, 0.055f, i ? 0.34f : 0.44f, 0.45f, rgb(0xF4CC60)); break;  // something clawed at it
     case B_WHITE:  // bone, cracked from the top
         { static const float q[6][4] = {{0.16f, -1.0f, 0.04f, -0.66f}, {0.04f, -0.66f, 0.24f, -0.34f}, {0.24f, -0.34f, 0.06f, 0.02f}, {0.06f, 0.02f, 0.16f, 0.30f}, {0.24f, -0.34f, 0.50f, -0.20f}, {0.06f, 0.02f, -0.24f, 0.18f}}; for (int i = 0; i < 6; i++) line(q[i][0], q[i][1], q[i][2], q[i][3], 0.045f - i * 0.004f, g_cut); } break;
     case B_METAL:  // two iron bands, riveted where they cross
