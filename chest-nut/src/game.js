@@ -863,7 +863,9 @@ function frame(dt) {
       x += Math.round(l.dx); y += Math.round(l.dy);
     }
     if (r >= 4) { cx.fillStyle = col; cx.fillRect(x - 2, y - 2, l.w + 4, h + 4); }
-    cx.fillStyle = g === hot ? '#3b3059' : INK; cx.fillRect(x, y, l.w, h);
+    else if (g === hot) { cx.fillStyle = '#9a7d2d'; cx.fillRect(x - 1, y - 1, l.w + 2, h + 2); }      // under the mouse: a thin gold rim and lit from below, like the buttons
+    cx.fillStyle = INK; cx.fillRect(x, y, l.w, h);
+    if (g === hot) { const lit = cx.createLinearGradient(0, y, 0, y + h); lit.addColorStop(0, '#161314'); lit.addColorStop(1, '#453624'); cx.fillStyle = lit; cx.fillRect(x, y, l.w, h); }
     cx.fillStyle = col; cx.fillText(l.text, x + 8, y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= TX || mobAt(mouse.x, mouse.y) >= 0 ? 'pointer' : 'default';
@@ -1087,13 +1089,13 @@ function tipBody(it, worn, keys) {
   if (worn) out.unshift('<p class="d">Wearing</p>');
   if (it.t === 'g') {
     const b = BASE[it.id];
-    out.push(`<p class="d">${RARITY[r].name} ${it.r >= 3 ? b.name : b.kind}</p>`);
+    out.push(`<p class="d">${RARITY[r].name} ${it.r >= 3 ? b.name : b.kind}</p><hr>`);
     for (const [i, v] of it.a) out.push(`<p>${AFFIX[i].txt.replace('#', AFFIX[i].k === 'cm' ? fmt(v) : v)}</p>`);
     if (it.r >= 5) out.push(`<p class="d">${UNIQUE[b.kind][1]}</p>`);
     if (!it.r) out.push('<p class="d">Does nothing. Looks great.</p>');
-  } else if (it.t !== 'c') out.push(`<p class="d">${(it.t === 'm' ? ITEM : ORB)[it.id].flavor}</p>`);
+  } else if (it.t !== 'c') out.push(`<hr><p class="d">${(it.t === 'm' ? ITEM : ORB)[it.id].flavor}</p>`);
   if (keys) out.push(`<p class="k">${keys}</p>`);
-  return `<div>${out.join('')}</div>`;
+  return `<div style="--rb:${RARITY[r].back}">${out.join('')}</div>`;
 }
 function showTip(it, x, y, keys, compare = true) {
   const t = $('tip'), worn = compare && it.t === 'g' && !Object.values(S.gear).includes(it) && S.gear[slotFor(it)];

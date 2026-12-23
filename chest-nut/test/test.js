@@ -20,13 +20,18 @@ ready.then(async ok => {
   const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
   if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
+  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'phone', 'wide', 'tip', 'hover', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
     const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
     if (scene === 'tip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
+    if (scene === 'hover') {                           // a label, some buttons and a crafting thing under the mouse, points to spend
+      labelAt = () => rows.flat().filter(g => rarOf(g.it) < 4).sort((a, b) => a.lab.y - b.lab.y)[0]; S.pts = 3; dirty = true; step(1);
+      for (const b of [$('gamble'), $('headBtn'), document.querySelector('.attr button')]) { b.style.setProperty('--edge', b.id === 'gamble' ? 'var(--rimhot)' : 'var(--weehot)'); b.style.color = '#ffffff'; }
+      showTip(S.bag.find(i => i.t === 'm'), innerWidth - 330, 560, 'Right click: use');
+    }
   }
   if (scene === 'air') { S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
   if (scene === 'peen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }

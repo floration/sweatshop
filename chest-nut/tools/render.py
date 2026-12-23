@@ -922,11 +922,11 @@ def cracks(n, seed, w=.012, f=2):
 def trims():
     # Frames, drawn as height maps so they run on smoothly: d = pixels from the outer edge, a = how far along the side, everything repeats after P.
     # bands(d) gives the color; the light is the one of the tiles, so a lip is bright at the top and left and its far side dark.
-    def trim(name, N, T, height, bands, dither=.02, worn=.2):
+    def trim(name, N, T, height, bands, dither=.02, worn=.2, solid=None):      # solid(X, Y): what is there at all, if not everything up to T
         K = 3; g = (np.arange(N * K) + .5) / K; X, Y = np.meshgrid(g, g); D = np.stack([X, Y, N - X, N - Y]); d = D.min(0); side = D.argmin(0); a = np.where(side % 2 == 0, Y, X) - T
         P = N - 2 * T; F = fbm(P, 2.7, 71, 3) - .5; f = F[(d.astype(int) + side * 31) % P, np.floor(a).astype(int) % P]       # the same wear on every lap
         L = lit(height(d, a, X, Y) * K + f * worn * K, bands(d, a, X, Y) * (1 + f[..., None] * .5), .5, 0)
-        L = L.reshape(N, K, N, K, 3).mean((1, 3)); e = np.minimum(np.arange(N), np.arange(N)[::-1]); save(name, quantize(L, dither), np.minimum(e[None], e[:, None]) < T)
+        L = L.reshape(N, K, N, K, 3).mean((1, 3)); e = np.minimum(np.arange(N), np.arange(N)[::-1]); save(name, quantize(L, dither), (np.minimum(e[None], e[:, None]) < T) & (solid is None or solid(X, Y).reshape(N, K, N, K).mean((1, 3)) > .5))
     def paint(*stops):                                                     # (up to this d, color) ...
         def f(d, a, X, Y):
             c = np.empty(d.shape + (3,)); c[:] = hexc(stops[-1][1])
@@ -938,16 +938,31 @@ def trims():
         w = 2.6 * np.sin(a * math.pi / 16); v = d - 9.5; strands = np.maximum(np.exp(-((v - w) / .8) ** 2), np.exp(-((v + w) / .8) ** 2)) + .8 * np.clip(1 - (np.abs((a + 8) % 16 - 8) + np.abs(v)) / 1.7, 0, 1)
         return lip(d, 2.6, 2.6, 2.6) + 1.1 * strands * ((d > 5) & (d < 14)) + lip(d, 17, 2, 2.2) - 1.2 * (d > 19.4)
     trim('frame', 556, 22, panel, paint((.8, '#161314'), (5.2, '#746a66'), (14.6, '#5a5250'), (15.2, '#1c181a'), (19, '#8c7a62'), (22, '#0c0a0b')), worn=.35)
-    # slice 8. Slots, bag, portrait and boards: a stone edge and a dark step down to what lies in it. Buttons: a plain rounded bronze edge.
+    # slice 8. Slots, bag and portrait: a stone edge and a dark step down to what lies in it.
     trim('rope', 80, 8, lambda d, a, X, Y: lip(d, 2.8, 2.6, 2.2) - 1.5 * (d > 5.6), paint((.6, '#100d0e'), (5.4, '#6e6260'), (8, '#0c0a0b')))
-    edge_ = lambda d, a, X, Y: lip(d, 3.4, 2.6, 2.4)
-    for name, col in (('rim', '#94683c'), ('rimhot', '#e09a48'), ('rimoff', '#4a4243')): trim(name, 80, 8, edge_, paint((.9, '#0c0a0b'), (6, col), (8, '#0c0a0b')))
+    # Buttons (rim, slice 14) and boards (board, slice 20: item info, messages) are cut from the same cloth as the window frame: its stone molding
+    # and its thin lip, in the old gold of the spines, with a gold stud and two leaves on every corner. s is the size, the edge itself is 8 * s wide.
+    def cornered(name, T, s, stone, gold, long=7, bare=False):      # long: of the leaves, bare: no corner pieces, for the tiny buttons
+        N = 64 + 2 * T
+        def leaf(X, Y, grow=0):                        # height of the corner piece, 0 where there is none
+            if bare: return np.zeros(X.shape)
+            u, v = np.minimum(X, N - X) / s, np.minimum(Y, N - Y) / s; dome = lambda q: np.sqrt(np.clip(1 - q, 0, 1)); h = 3.2 * dome(((u - 4.9) ** 2 + (v - 4.9) ** 2) / (3.3 + grow) ** 2)
+            for p, q in ((u, v), (v, u)): t = (p - 6.5) / (long + grow); w = np.where((t > 0) & (t < 1), 2.7 * np.clip(1 - t, 0, 1) ** .8 + grow, 1e-3); h = np.maximum(h, 2.3 * dome(((q - 5.3 - 1.5 * np.sin(np.clip(t, 0, 1) * math.pi)) / w) ** 2))
+            t = ((u + v) / 2 - 6.5) / (long * .45 + grow); w = np.where((t > 0) & (t < 1), 1.9 * np.clip(1 - t, 0, 1) + grow, 1e-3); return np.maximum(h, 2 * dome(((u - v) / 1.414 / w) ** 2))
+        flat = lambda d, a, X, Y: lip(d / s, 2.5, 1.9, 1.7) + lip(d / s, 5.9, 1.2, 1.5) - 1.2 * (d / s > 7.1)
+        def height(d, a, X, Y): h = leaf(X, Y); return s * np.where(h > 0, 1.2 + h, np.where(leaf(X, Y, .8) > 0, -.6, flat(d, a, X, Y)))
+        def bands(d, a, X, Y): c = paint((.7, '#0c0a0b'), (4.3, stone), (4.8, '#141012'), (7.1, gold), (99, '#0c0a0b'))(d / s, a, X, Y); c[leaf(X, Y, .8) > 0] = hexc('#0c0a0b'); c[leaf(X, Y) > 0] = hexc(gold); return c
+        trim(name, N, T, height, bands, solid=lambda X, Y: (np.minimum(np.minimum(X, N - X), np.minimum(Y, N - Y)) < 8 * s) | (leaf(X, Y, .8) > 0))
+    for name, stone, gold in (('rim', '#6e6460', '#ae8246'), ('rimhot', '#8a7e76', '#f0c478'), ('rimoff', '#484042', '#4e4644')):
+        cornered(name, 14, 1, stone, gold, 5); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
+    cornered('board', 20, 1.4, '#746a66', '#ae8246')
 def tiles():
     # Walls and plates stay calm: wide soft patches, fine grit, a rare crack. Post processing adds a fifth more contrast on top.
     n = 512; grit = fbm(n, 1.0, 3, 12) - .5; big = fbm(n, 2.8, 4, 2); h = big * 16 + grit * .8 - cracks(n, 5, .006) * 1.6
     save('t_slab', quantize(lit(h, mix('#2c292a', '#443f40', big * .5 + fbm(n, 2.4, 6, 2) * .5), .23, .02), .035))                     # dark wall stone
     n = 256; grit = fbm(n, 1.0, 3, 8) - .5; h = fbm(n, 2.8, 4, 2) * 8 + grit * 1.1
-    save('t_plate', quantize(lit(h, mix('#382f2e', '#50443f', fbm(n, 2.4, 16, 2)), .3, .03), .03))            # buttons
+    save('t_plate', quantize(lit(h, mix('#443b3c', '#5e5250', fbm(n, 2.4, 16, 2)), .3, .03), .03))            # buttons
+    save('t_board', quantize(lit(h, mix('#2c2627', '#3e3535', fbm(n, 2.6, 17, 2)), .22, .02), .03))           # item info and messages
     save('t_plateoff', quantize(lit(h, mix('#1c191a', '#2a2526', fbm(n, 2.4, 16, 2)), .3, .03), .03))
     save('t_ember', quantize(lit(h, mix('#5a2622', '#86382c', fbm(n, 2.6, 21, 2)), .2, .03), .05))
     # recessed cells, all shown at double size: t_cell40 in the dev panel, t_bag16 and t_bag20 in the bag.

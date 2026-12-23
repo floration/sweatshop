@@ -25,17 +25,21 @@ aside::after { z-index: -4; }
 button::before, .slot::before, .slot::after, #sheetPaper, #bag::before, #crest, #maw, #maw2, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
 #altar, #logo, #next i, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
 
-/* carved stone in a bronze rim; the rim glows under the mouse */
+/* a rounded piece of the wall's stone in a small version of the window frame, with gold corners that light up under the mouse */
 button {
   --face: var(--t_plate); --edge: var(--rim);
-  position: relative; font: inherit; text-transform: inherit; letter-spacing: inherit; color: #cfcf79; cursor: pointer; white-space: nowrap;
+  position: relative; font: inherit; text-transform: inherit; letter-spacing: inherit; color: #d3b56a; cursor: pointer; white-space: nowrap;
   background: none; border: 8px solid transparent; padding: 0 8px 2px;
   text-shadow: 0 2px 0 #000000, 0 -1px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000;
 }
-button::before { content: ''; position: absolute; inset: -8px; background: var(--face) padding-box; border: 8px solid var(--line); border-image: var(--edge) 8 repeat; }
+button::before { content: ''; position: absolute; inset: -8px; background: linear-gradient(transparent 40%, #000000 180%) padding-box, var(--face) padding-box; border: 8px solid var(--line); border-image: var(--edge) 14 / 14px repeat; box-shadow: 0 2px 4px #000000; }
 button:hover:not(:disabled) { --edge: var(--rimhot); color: #ffffff; }
 button:active:not(:disabled) { padding: 2px 8px 0; --face: var(--t_plateoff); }
 button:disabled { color: #765d5f; --face: var(--t_plateoff); --edge: var(--rimoff); cursor: default; }
+.attr button, #headBtn { --edge: var(--wee); }      /* too small for corner pieces */
+.attr button::before, #headBtn::before { border-image: var(--edge) 8 repeat; }
+.attr button:hover:not(:disabled), #headBtn:hover:not(:disabled) { --edge: var(--weehot); }
+.attr button:disabled { --edge: var(--weeoff); }
 button:focus-visible { outline: 2px solid #c27638; }
 button.go { --face: var(--t_ember); color: #ffffff; text-shadow: 0 2px 0 #000000, 0 -1px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000, 1px 2px 0 #000000, -1px 2px 0 #000000; }
 button.go:disabled { --face: var(--t_plateoff); color: #765d5f; }
@@ -68,13 +72,16 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #count { position: absolute; left: calc(var(--den, 0px) + 14px); top: 8px; pointer-events: none; text-shadow: 2px 2px 0 #000000, -1px 0 0 #000000, 0 -1px 0 #000000; }
 #count b { display: block; font-weight: 400; font-size: calc(64px * var(--k)); line-height: 60px; }
 #acts { position: absolute; right: calc(var(--shaft, 76px) + 22px); top: 12px; }
-#floor { position: absolute; left: calc(var(--den, 0px) + 6px); right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+#floor { position: absolute; left: calc(var(--den, 0px) + 6px); right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
 #floor button { padding-left: 1px; padding-right: 1px; font-size: calc(21px * var(--k)); }
 /* boards that lie on top of labels and items */
-#away, #toasts div, #tip > div { border: 8px solid transparent; }
+#away, #toasts div, #tip > div { border: 11px solid transparent; }
 #toasts div, #tip > div { position: relative; isolation: isolate; }
-#away::before, #toasts div::before, #tip > div::before { content: ''; position: absolute; inset: -8px; z-index: -1; background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
+#away::before, #toasts div::before, #tip > div::before {      /* --rb: a glow in the color of the item's rarity */
+  content: ''; position: absolute; inset: -11px; z-index: -1; background: radial-gradient(75% 90px at 50% 0, var(--rb, transparent), transparent) padding-box, var(--t_board) padding-box;
+  border: 11px solid var(--line); border-image: var(--board) 20 / 20px repeat; box-shadow: 0 4px 14px #000000;
+}
 #away {
   position: absolute; left: calc(50% - var(--shaft, 76px) / 2 + var(--den, 0px) / 2); top: 108px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
   padding: 4px 14px 6px; text-align: center; transition: opacity .25s, transform .25s; width: max-content; max-width: calc((100% - var(--shaft, 76px) - var(--den, 0px)) * .97);
@@ -92,7 +99,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 .slot { position: absolute; display: grid; place-items: center; }
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
-.slot.fits::after { border-image-source: var(--rimhot); }
+.slot.fits::after { border-image: var(--rimhot) 14 / 14px repeat; }
 .slot span { font-size: calc(15px * var(--k)); line-height: 14px; color: #927870; text-align: center; text-shadow: 0 1px 0 #000000; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -113,8 +120,10 @@ body.arm #right { cursor: crosshair; }
 #altar { flex: 1 1 0; min-height: 0; width: 100%; }
 
 #tip { position: fixed; z-index: 9; pointer-events: none; display: flex; gap: 6px; align-items: flex-start; }
-#tip > div { padding: 4px 12px 6px; text-align: center; max-width: 340px; line-height: 26px; text-shadow: 0 1px 0 #000000; }
+#tip > div { padding: 6px 14px 8px; text-align: center; max-width: 350px; line-height: 26px; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; }
 #tip h3 { font-weight: 400; }
+#tip hr { position: relative; height: 2px; margin: 8px 0 7px; border: 0; background: linear-gradient(90deg, transparent, #9a7d2d 30% 70%, transparent); box-shadow: 0 1px 0 #000000; }      /* a gold line with a stud in the middle */
+#tip hr::after { content: ''; position: absolute; left: calc(50% - 4px); top: -3px; width: 8px; height: 8px; transform: rotate(45deg); background: linear-gradient(90deg, #dcd483, #7e652a); box-shadow: 0 0 0 1px #000000; }
 #tip p { color: #7cb6cb; }
 #tip p.d { color: var(--dim); }
 #tip p.k { color: #af9280; font-size: calc(18px * var(--k)); line-height: calc(4px + 16px * var(--z)); margin-top: 6px; }
@@ -124,7 +133,7 @@ body.arm #right { cursor: crosshair; }
 nav { position: relative; display: flex; flex: none; }
 nav button { flex: 1; font-size: calc(20px * var(--k)); --face: var(--t_plateoff); color: #af9280; padding: 0 0 2px; }
 nav button:active:not(:disabled) { padding: 0 0 2px; }
-nav button[aria-selected=true] { --face: var(--t_plate); color: #cfcf79; }
+nav button[aria-selected=true] { --face: var(--t_plate); --edge: var(--rimhot); color: #dcd483; }
 nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 .pane { --cream: #000000; --dim: #382a21; --husk: #0c2e0e; --gold: #672240; color: var(--cream); -webkit-text-stroke: 0.4px; position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 6px 18px; margin: 6px 0 18px; scrollbar-width: thin; scrollbar-color: #6f4b2b transparent; }
 #who { position: relative; display: flex; gap: 12px; align-items: flex-start; }
@@ -232,12 +241,12 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 /* cells of 40 with art of 32 a cell in the middle, like the bag on a big screen */
 #dev .cells button { width: calc(40px * var(--big) * var(--w)); height: calc(40px * var(--big) * var(--h)); padding: calc(4px * var(--big) * var(--h)) calc(4px * var(--big) * var(--w)); background: var(--t_cell40) 0 0 / calc(320px * var(--big)); image-rendering: pixelated; }
 #dev .cells[data-group=bigsword] button { padding: calc(6px * var(--big)) calc(4px * var(--big)); }      /* their art is 72 x 108 */
-#dev .cells button:hover { background: #3b3059; }
+#dev .cells button:hover { background: #453624; }
 #dev .cells button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
 #dev .cells img { display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
 #dev .racks { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(90px * var(--big) + 12px), 1fr)); gap: 4px; }
 #dev .racks button { padding: 6px 6px 3px; background: #2b2223; text-align: center; }
-#dev .racks button:hover { background: #3b3059; }
+#dev .racks button:hover { background: #453624; }
 #dev .racks img { display: block; height: calc(66px * var(--big)); margin: 0 auto 3px; image-rendering: pixelated; pointer-events: none; }
 #dev .racks.mobs button { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 #dev .racks.mobs img { height: auto; }
