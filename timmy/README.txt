@@ -110,6 +110,8 @@ BUILDING
   src\art.h     pictures      src\audio.h  synth and tunes      src\sfx.h  every effect     src\ui.h  screens
   src\render.h  Vulkan        src\font.h   Rootcarve, the font drawn for this game
   src\faces.h   eyes, mouths and every balloon's face      src\foes.h  balloons, beasts and bosses
+  src\troop.h   towers, heroes, legends and horrors        src\shots.h projectiles and effects
+  src\stage.h   the camp, scenery and drapes               src\maps.h  the 18 maps      src\icons.h  relics, vows, powers
   shaders\prim  every shape             shaders\themes  the paper lightbox look (and nine others)
   shaders\post  the finish over the whole picture
   src\test.h    the self-test

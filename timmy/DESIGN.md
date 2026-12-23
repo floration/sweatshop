@@ -417,39 +417,41 @@ The second and third six are open from the start. No tune, balloon or tower was 
 
 ## Sound
 
-Three rules. Things are struck, blown or sung, never beeped: wood, iron, glass, stone, coins and drum skins each ring at their
-own pitches and die at their own pace. Nothing sounds the same twice: every play is a hair higher, lower, louder or softer.
+The game is a paper theater, so it sounds like the table it stands on. Three rules. Everything is made of what is on that
+table: paper that tears, crumples and flaps, card that is knocked, paper drums, a comb with paper over it for horns, and
+music box tines for anything with a note. Nothing sounds the same twice: every play is a hair higher, lower, louder or softer.
 And whatever has a note takes it from the key of the map's music, so pops, chimes and horns fit the tune.
 
-- Pop: a small snap and the hollow inside it. Its note climbs a five-note scale with the layer, so a chain plays a little run.
+- Pop: a paper bag between two hands and one music box tine. The note climbs with the layer, so a chain plays a little run.
 - A crowd asks for up to 200 pops a second. At an even beat that is a buzz, so the busier it gets, the wider apart, looser and
   softer they come.
-- All effects share one stone chamber. When many play at once they are turned down together, never squashed flat.
+- All effects share one small wooden box. When many play at once they are turned down together, never squashed flat.
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
-- Special balloons that act have their own sound: a shock, a puff, a ward closing, a soft heal, a fizzing fuse.
-- So do the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices for a curse.
-- The late game adds a dive into earth, shovels, one long breath, and a bell with a choir when a legend is made.
-- The Knot is rope creaking tighter, then a tug. It gets the boss tune lower and faster.
-- Every beast and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
-- Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
-- The later towers: iron dropping on stone, a thin rising whine for the finger, one long low stroke for the bell (deeper and
-  longer than the end of a round), a wet gulp. Rotten boards crack, a sleeping tower sighs.
-- The end of a round is two strokes of a church bell. A round starts with two drums and a war horn.
+- Special balloons that act have their own sound: foil cracking, a bag let go, two rising tines, a fuse of twisted paper.
+- So do the modifiers: coins, a sodden bag bursting, a growl through a comb, paper chains pulling tight, two low voices a half
+  step apart for a curse.
+- The late game adds a sheet pulled under another, card shoveled aside, and one long breath through paper.
+- A beast going down is a long lantern folding up sheet by sheet, with a voice in it.
+- Losing a life is a hole punched in the page.
+- The later towers: a paper gate dropped into its slot, a dry crease, a bell with card outside and tines inside, a gulp. Damp
+  card gives way, a sleeping tower nods off.
+- Losing the game, the music box runs down and stops on the wrong note. Winning winds it up again, to a major chord.
 
 ## Music
 
-Written for a crypt, synthesized while you play: pipe organ, a choir, low strings, lute, horns, a tolling bell and war
-drums, all in one stone hall. Everything is in a minor key.
+The band of a paper theater, synthesized while you play: a music box, a small reed organ, a comb with paper over it, a zither
+strung on a cardboard box, a rolled paper flute, a few voices behind the screen and drums with paper skins, all inside a wooden
+box. It stays dark: small instruments playing something grim, never a jolly fair.
 
 | Tune | Where | Character |
 |---|---|---|
-| Procession | Bonewood Clearing, Widow's Fork | slow march, carrying something heavy |
-| Half step | Bleeding Canyon, Sunken Crypt | Phrygian: the note above home never lets go |
-| Waltz for the dead | Drowned Lagoon, Hellmouth | in three: slow in the water, fast over the fire |
-| Boss | every boss | a gallop that opens with the shape of the Dies irae, a chant from the Middle Ages |
-| Hymn | title | a great organ, nobody in the pews |
+| 0 | Bonewood Clearing, Widow's Fork | a lullaby for a paper street, wound up by hand |
+| 1 | Bleeding Canyon, Sunken Crypt | figures going round and round on a drum with a lamp in it |
+| 2 | Drowned Lagoon, Hellmouth | a waltz for two cut-out dancers on one pin |
+| 3 | every boss | the box wound far too tight, running up and falling back |
+| 4 | title | the house lights go down and somebody turns the crank |
 
-The tune passes between lute, choir and horns each time round. Between rounds the drums stop and one voice sings alone.
+On the title and between rounds you can hear the crank. A brush across a page does the work of a snare.
 
 ## Look
 
@@ -477,6 +479,12 @@ cut edge, lamplight behind them, a paper pupil and a folded lid. Everything is b
   the Hollow King wears a ruff of cut paper. The Last Breath stays eyeless on purpose, and the Knot is rope, not a lantern.
 - **Troop:** paper puppets with a fringe for fur and ears on brass pins. They scowl, and blink in their own time. Machines have
   eyes too: the cannon glares, the mill's pit is a mouth, the market's awning bites, something waits under the Lychgate.
+- **Materials:** besides flat sheets there is folded card (one side of the crease lit, the other not), pleated paper for fans,
+  skirts and curtains, and holes the lamp shines through. Horns, claws and blades are one tapered cut, never a string of blobs.
+- **Maps:** a pop-up book. Trees, tents, rocks and tunnels are folded and stand up out of the page, the title is a paper town
+  at night behind a curtain, and menus are framed by the same curtain.
+- **Effects:** shots are folded darts and card teeth, and a burst throws scraps. When many explosions go off at once they get
+  smaller and lose their smoke, so they never hide the balloons.
 - **Horrors:** the hole under them is a mouth ringed with fangs, and one veined eye sits above the tower.
 - Modifiers (mold, chains, boils, cracks, horns) are drawn over the face and must stay readable on top of it.
 - Your lives are a skull full of blood that drains as balloons get through.

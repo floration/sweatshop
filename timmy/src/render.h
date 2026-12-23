@@ -32,7 +32,7 @@ static const int PALETTE[] = {
 static const float VW = 1280, VH = 720;
 enum { S_BOX, S_ELL, S_TRI, S_RING, S_STAR, S_HEART, S_BALLOON, S_PIE, S_GLYPH, S_TRAP };
 enum { M_FLAT, M_RUBBER, M_PLASTIC, M_WOOD, M_FUR, M_METAL, M_GLOW, M_STRIPE, M_CLAY, M_WATER, M_GRASS, M_LAVA, M_LEAF, M_SAND,
-       M_PAPER, M_ROCK, M_SNOW, M_FLAGS, M_DIRT, M_SLAB, M_FRAME, M_SMOKE, M_BONE, M_VIGN, M_BUTTON, M_NICHE };
+       M_PAPER, M_ROCK, M_SNOW, M_FLAGS, M_DIRT, M_SLAB, M_FRAME, M_SMOKE, M_BONE, M_VIGN, M_BUTTON, M_NICHE, M_FOLD, M_PLEAT, M_CUT };  // the last three: creased once down the middle, creased like a fan, and a hole with the lamp behind it
 struct Prim { float x, y, hw, hh, c, s, shape, mat, p[4], ow, soft, seed, ex; Col c0, c1, co; };
 static int g_theme = 10;  // 10, the paper lightbox, is the game's look (shaders/themes2.glsl). 0 is the old one, 1 to 9 the others
 static std::vector<Prim> g_pr;

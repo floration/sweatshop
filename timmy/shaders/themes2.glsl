@@ -141,12 +141,24 @@ vec4 paper(int m, int t, float d, vec2 p, vec2 h, vec4 c, vec3 N, float dif, flo
   if (m == 9 || m == 11 || m == 19 || isGround(m) || bigRock(m, h)) {  // a stack of sheets, each with a smaller hole than the one above
     float sc = m == 9 ? 0.020 : m == 19 ? 0.007 : 0.0062, n = m == 19 ? 7.0 : m == 9 ? 7.0 : 10.0; vec2 mv = m == 9 || m == 11 ? vec2(T * 4.0, sin(T * 0.6) * 5.0) : vec2(0.0); float hh = noise((w + mv) * sc + 3.0) * 0.72 + noise((w + mv) * sc * 2.3 + 8.0) * 0.28, h2 = noise((w + mv - vec2(5.0, 7.0)) * sc + 3.0) * 0.72 + noise((w + mv - vec2(5.0, 7.0)) * sc * 2.3 + 8.0) * 0.28;
     float l = floor(hh * n), k = clamp((l - n * 0.2) / (n * 0.6), 0.0, 1.0), sh = clamp((h2 * n - (l + 1.0)) * 2.2, 0.0, 1.0), lip = smoothstep(0.10, 0.0, fract(hh * n)); vec3 b;  /* deeper sheets are nearer the lamp */
-    if (m == 9) b = mix(vec3(0.03, 0.16, 0.42), vec3(0.22, 0.74, 0.90), 1.0 - k); else if (m == 11) b = mix(vec3(0.42, 0.02, 0.04), vec3(1.0, 0.62, 0.18), 1.0 - k); else if (m == 19) b = mix(vec3(0.045, 0.035, 0.110), vec3(0.190, 0.080, 0.210), 1.0 - k); else if (m == 10) { b = mix(vec3(0.045, 0.135, 0.245), vec3(0.030, 0.270, 0.310), smoothstep(1.0, 0.45, k)); b = mix(b, vec3(0.180, 0.480, 0.370), smoothstep(0.45, 0.0, k)); } else if (m == 18) b = mix(vec3(0.115, 0.055, 0.110), vec3(0.470, 0.250, 0.200), 1.0 - k); else b = sat(mix(fC1.rgb, fC0.rgb, 1.0 - k), 1.5) * mix(0.35, 1.0, 1.0 - k);
+    if (m == 9 && c.r > c.b * 1.25) b = mix(vec3(0.17, 0.20, 0.03), vec3(0.80, 0.82, 0.24), 1.0 - k); else if (m == 9) b = mix(vec3(0.03, 0.16, 0.42), vec3(0.22, 0.74, 0.90), 1.0 - k); else if (m == 11) b = mix(vec3(0.42, 0.02, 0.04), vec3(1.0, 0.62, 0.18), 1.0 - k); else if (m == 19) b = mix(vec3(0.045, 0.035, 0.110), vec3(0.190, 0.080, 0.210), 1.0 - k); else if (m == 10) { b = mix(vec3(0.045, 0.135, 0.245), vec3(0.030, 0.270, 0.310), smoothstep(1.0, 0.45, k)); b = mix(b, vec3(0.180, 0.480, 0.370), smoothstep(0.45, 0.0, k)); } else if (m == 18) b = mix(vec3(0.115, 0.055, 0.110), vec3(0.470, 0.250, 0.200), 1.0 - k); else b = sat(mix(fC1.rgb, fC0.rgb, 1.0 - k), 1.5) * mix(0.35, 1.0, 1.0 - k);
     b *= gr * (m == 19 ? 1.0 : lamp); b *= 1.0 - 0.45 * sh; b += b * lip * 0.55; return vec4(b, c.a);
   }
   if (m == 14) { c.rgb = vec3(1.0, 0.89, 0.68) * (1.03 - 0.16 * dot(q * 0.8, q * 0.8)) * gr; c.rgb *= 0.62 + 0.38 * smoothstep(0.0, 7.0, min(v, p.y + h.y + 1.0)); return c; }
   if (m == 20) { float W = fPar.y, u = rim(p, h), saw = abs(fract(u / 12.0) - 0.5) * 2.0; vec3 k = v / W > 0.35 + 0.38 * saw ? vec3(0.98, 0.70, 0.38) : vec3(0.36, 0.07, 0.17); return vec4(k * gr, 1.0); }
   if (m == 24 || m == 25) { vec3 b = sat(fC0.rgb, 1.35); float r = m == 24 ? 4.5 : 6.0, l = min(floor(v / r), 2.0), f = fract(v / r); vec3 k = (b * (0.72 + 0.42 * l) + 0.02 * l + 0.010) * gr; if (l < 2.0 || v < r * 2.6) k *= 0.72 + 0.28 * smoothstep(0.0, 0.55, f + (v < r ? 1.0 : 0.0)); if (m == 25) k *= 1.20 - 0.45 * length(q); return vec4(k, fC0.a); }
+  if (m == 28) {  // a hole cut through the sheet: the cut edge shows along the top left, then the lamp, hottest low down
+    float e = clamp(s * 0.30, 0.8, 2.6); vec2 lo = vec2(fRot.x + fRot.y, fRot.x - fRot.y) * e; float in_ = shape(t, p - lo, h, fPar); vec3 k = sat(mix(c.rgb, fC1.rgb, clamp(length(q) * 0.75, 0.0, 1.0)), 1.25);
+    return vec4(mix(k * (1.05 + 0.10 * sin(T * 5.0 + fFx.z * 40.0)), c.rgb * 0.14 + vec3(0.05, 0.015, 0.03), smoothstep(-0.5, 0.5, in_)), c.a);
+  }
+  if (m == 26 || m == 27) {  // one crease down the middle, or many: a side that faces the light and a side that doesn't
+    float an = atan(p.y, p.x) / TAU, side, cr; bool ringy = t == 1 || t == 4;
+    if (m == 26 && t == 4) { float u = (atan(p.x, -p.y) / TAU) * fPar.x * 2.0; side = mod(floor(u), 2.0); cr = min(fract(u), 1.0 - fract(u)) * length(p) * TAU / (fPar.x * 2.0); }
+    else if (m == 26) { side = step(0.0, p.x); cr = abs(p.x); }
+    else if (ringy) { float n = max(10.0, floor(s * 1.1)), u = an * n * 2.0; side = mod(floor(u + 0.001), 2.0); cr = min(fract(u), 1.0 - fract(u)) * length(p) * TAU / (n * 2.0); }
+    else { float w2 = clamp(h.x * 0.24, 2.2, 7.0), u = p.x / w2 + 0.5; side = mod(floor(u), 2.0); cr = min(fract(u), 1.0 - fract(u)) * w2; }
+    vec3 f = jewel(2, c.rgb); f *= mix(1.04, 0.56, side) * (m == 27 && ringy ? mix(0.80, 1.05, clamp(length(q), 0.0, 1.0)) : 1.0); f += f * smoothstep(1.1, 0.3, cr) * 0.35 + f * smoothstep(1.4, 0.4, v) * 0.30; return vec4(f * gr, c.a);
+  }
   // three sheets, the top ones smaller and shifted toward the light. Only the edges cast shadows, faces stay flat
   vec3 f = jewel(m, c.rgb); if (m == 22) f = vec3(1.0, 0.93, 0.80); if (t == 8 || s < 4.0) return vec4(f * (0.78 + 0.25 * dif) * gr, c.a);
   float a = dif, l = smoothstep(0.0, 0.03, a - 0.52) + smoothstep(0.0, 0.03, a - 0.80), sh = smoothstep(0.14, 0.0, 0.52 - a) * step(a, 0.52) + smoothstep(0.10, 0.0, 0.80 - a) * step(0.52, a) * step(a, 0.80); f *= 0.56 + 0.25 * l; f *= 1.0 - 0.30 * sh; f += f * l * l * 0.03;

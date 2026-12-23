@@ -90,7 +90,7 @@ static bool button(float x, float y, float w, float h, const char* s, int col, f
     if (s && *s) { float tw = textW(s, size, 1.1f), room = w - 20; if (tw > room) size *= room / tw; text(x + w / 2, y + h / 2 - size / 2, s, size, rgb(hv ? 0xEDF5F4 : off ? 0xC8BC94 : 0xF0E8A8), 0, 1.1f, 1.6f); }  // a long label shrinks to fit
     if (hv && IN.click) { IN.click = false; snd(SFX_CLICK); return true; } return false;
 }
-static void coin(float x, float y, float r) { for (int i = 0; i < 4; i++) { static const float q[4][2] = {{-0.55f, 0.35f}, {0.55f, 0.42f}, {-0.1f, 0.05f}, {0.15f, -0.45f}}; ell(x + q[i][0] * r, y + q[i][1] * r, r * 0.72f, r * 0.48f, rgb(0xD3B56A), rgb(0x9A7D2D), M_METAL, 1.2f).seed = i * 0.3f; } }  // a little heap
+static void coin(float x, float y, float r) { for (int i = 0; i < 4; i++) { static const float q[4][2] = {{-0.55f, 0.35f}, {0.55f, 0.42f}, {-0.1f, 0.05f}, {0.15f, -0.45f}}; gold(x + q[i][0] * r, y + q[i][1] * r, r * 0.54f); } }  // a little heap of punched card
 static void say(const std::string& s) { g_msg = s; g_msgT = 2.2f; snd(SFX_NO); }
 static bool slider(float x, float y, float w, const char* name, volatile float& v) {
     text(x, y, name, 12, BROWN, -1, 1.15f); float bx = x + 90, bw = w - 90; box(bx + bw / 2, y + 6, bw / 2 + 2, 5, 4, rgb(0x161314), rgb(0x382A21), 0, 1.5f); if (v > 0.02f) box(bx + bw * v / 2, y + 6, bw * v / 2, 3.4f, 3, rgb(0xBC4042), rgb(0x5B2C2D), M_RUBBER); skull(bx + bw * v, y + 5, 10);
@@ -156,17 +156,24 @@ static void announce(float dt) {
 
 // ---------------------------------------------------------------- title, map picker, handbook
 static void bgJungle() {
-    // a swamp at night: fire somewhere behind the ruins, smoke across the sky, nothing moving but the leaves
-    box(640, 360, 640, 360, 0, rgb(0x0A0A12), rgb(0x4B2A2A)); glow(640, 520, 760, rgb(0x986131, 0.55f)); glow(640, 540, 380, rgb(0xC27638, 0.45f));
-    for (int i = 0; i < 9; i++) { float x = fmodf(i * 211.f + g_t * (4 + i % 3 * 2), 1700) - 200, y = 60 + (i * 97 % 260); Prim& p = put(S_ELL, M_SMOKE, x, y, 260, 90, rgb(i & 1 ? 0x362A30 : 0x4B3B40, 0.55f), 0); p.seed = i * 0.61f; }
-    for (int i = 0; i < 8; i++) { float x = i * 178.f + 10, h = 60.f + (i * 67 % 90); box(x, 500 - h * 0.4f, 34 + i % 3 * 9, h + 40, 3, rgb(0x2B2223), rgb(0x161314), M_ROCK, 2); if (i % 2 == 0) for (int k = -1; k <= 1; k++) box(x + k * 26.f, 500 - h * 1.4f - 44, 8, 12, 1, rgb(0x2B2223), rgb(0x161314), M_ROCK); }  // broken towers
-    for (int i = 0; i < 9; i++) ell(i * 170.f + 10, 612 + (i * 47 % 50), 130, 130, rgb(0x283C3D), rgb(0x161314), M_LEAF);
+    // a paper theater at night: one lamp far behind, and in front of it sheet after sheet of cut-out town and forest, each darker than the last
+    box(640, 360, 640, 360, 0, rgb(0x100820), rgb(0x4C1C34)); glow(640, 520, 900, rgb(0xE07038, 0.55f)); glow(640, 540, 520, rgb(0xFFB058, 0.8f));  // the lamp
+    for (int i = 0; i < 34; i++) { const float x = fmodf(i * 377.7f + 60, 1280), y = 14 + fmodf(i * 91.3f, 230); holeStar(x, y, 1.8f + i % 3 * 1.1f, i & 1 ? 4.f : 5.f, 2.6f, (float)i); }
+    for (int i = 0; i < 7; i++) { const float x = fmodf(i * 263.f + g_t * (5 + i % 3 * 3), 1640) - 180, y = 52.f + (i * 83 % 200), s = 0.7f + i % 3 * 0.2f; const Col c = rgb(i & 1 ? 0x54284C : 0x3C1C44), d = dark(c, 0.3f); line(x, y - 90, x, y, 1, rgb(0x100818, 0.6f)); for (int k = 0; k < 5; k++) ell(x + (k - 2) * 30 * s, y - (k & 1 ? 12.f : k == 2 ? 20.f : 0.f) * s, 27 * s, 23 * s, c, d, 0, 1.6f); box(x, y + 12 * s, 84 * s, 11 * s, 10 * s, c, d); }  // clouds, on threads
+    for (int layer = 0; layer < 2; layer++) for (int i = 0; i < 12; i++) {  // the town: crooked houses with somebody's lamp in half the windows
+        const float x = i * 118.f - 20 + layer * 59, h = 92.f + (i * 67 + layer * 41) % 88 - layer * 30, w = 40.f + (i * 31 + layer * 7) % 18, b = 560.f + layer * 34, tilt = ((i * 5 + layer) % 3 - 1) * 0.035f; const Col c = layer ? rgb(0x34163C) : rgb(0x642C48), d = dark(c, 0.25f); Push t(at(x, b, tilt)); box(0, -h * 0.5f, w, h * 0.5f + 30, 1, c, d, 0, 2);
+        if (i % 4 == 1) { for (int k = -1; k <= 1; k++) box(k * w * 0.75f, -h - 6, w * 0.2f, 9, 0.5f, c, d, 0, 2); } else { tri(0, -h - w * 0.72f, w * 1.16f, w * 0.78f, light(c, 0.08f), c, M_FOLD, 2); if (i % 3 == 0) holeStar(0, -h - w * 0.55f, 6, 4, 2.5f); } for (int k = 0; k < 4; k++) if ((i * 7 + k * 5 + layer * 3) % 3) { const float wx = (k & 1 ? 1 : -1) * w * 0.44f, wy = -h * 0.80f + (k / 2) * 38; holeBox(wx, wy, 6.5f, 9.5f); line(wx, wy - 9, wx, wy + 9, 1.8f, d); line(wx - 6, wy, wx + 6, wy, 1.8f, d); } }
+    for (int layer = 0; layer < 2; layer++) for (int i = 0; i < 15; i++) { const float x = i * 92.f - 6 + layer * 46, y = 596.f + layer * 26 + (i * 47 % 22), r = 40.f + (i * 13 + layer * 5) % 16; const Col c = layer ? rgb(0x123C3C) : rgb(0x1C2C48); if ((i + layer) % 3) { for (int k = 0; k < 3; k++) tri(x, y - 26 - k * r * 0.55f, r * (1 - k * 0.24f), r * 0.72f, light(c, 0.05f * k), dark(c, 0.2f), M_FOLD, 1.8f); } else { hem(x, y - 22, r * 0.62f, r * 0.56f, 9, r * 0.36f, c, dark(c, 0.1f), 1.6f); ell(x, y - 22, r * 0.7f, r * 0.64f, c, dark(c, 0.15f)); } }  // two rows of trees
     ell(640, 900, 1150, 420, K(0x4C6034), K(0x5C6C3C), M_GRASS, 2);
-    for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 7; i++) { Push p(at(640 + sd * 640, i < 4 ? 0.f : 720.f, 0)); float an = i < 4 ? 0.12f + i * 0.42f : -0.2f - (i - 4) * 0.42f; an += sinf(g_t * 0.7f + i) * 0.03f; Push q(at(0, 0, sd > 0 ? PI - an : an)); ell(110, 0, 120, 30, rgb(i & 1 ? 0x445D3E : 0x324B38), rgb(i & 1 ? 0x2B561D : 0x0C2E0E), M_LEAF, 2.2f); line(10, 0, 215, 0, 2.4f, rgb(0x576E44, 0.8f)); }
-    for (int i = 0; i < 26; i++) { float t = fmodf(g_t * (0.05f + i % 4 * 0.012f) + i * 0.137f, 1.f); glow(fmodf(i * 331.3f, 1280) + sinf(t * 9 + i) * 26, 720 - t * 620, 5, rgb(0xCB9551, 0.9f * sinf(t * PI))); }
+    for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 7; i++) {  // big ferns hang in from the wings
+        Push p(at(640 + sd * 640, i < 4 ? 0.f : 720.f, 0)); float an = i < 4 ? 0.12f + i * 0.42f : -0.2f - (i - 4) * 0.42f; an += sinf(g_t * 0.7f + i) * 0.03f; Push q(at(0, 0, sd > 0 ? PI - an : an)); const Col c = i & 1 ? rgb(0x2C8058) : rgb(0x1C5C50); line(0, 0, 226, 0, 4, c, 0, 1.6f); for (int k = 10; k >= 0; k--) for (int e = -1; e <= 1; e += 2) { const float t = 18 + k * 20.f; leafCut(t + 9, e * (25 - k * 1.5f), 8.6f, 26 - k * 1.7f, e > 0 ? PI - 0.5f : 0.5f, c, 1.6f); }
+    }
+    for (int i = 0; i < 26; i++) { float t = fmodf(g_t * (0.05f + i % 4 * 0.012f) + i * 0.137f, 1.f), x = fmodf(i * 331.3f, 1280) + sinf(t * 9 + i) * 26, y = 720 - t * 620; glow(x, y, 9, rgb(0xFFA040, 0.6f * sinf(t * PI))); box(x, y, 2.4f * fabsf(cosf(t * 25 + i)) + 0.4f, 2.4f, 0, rgb(0xFFD880, sinf(t * PI)), rgb(0xFF9838, sinf(t * PI)), 0, 0, t * 9); }  // scraps of burning paper
+    for (int k = 0; k < 2; k++) for (int i = 0; i <= 26; i++) { const Col c = k ? rgb(0x8C1C30) : rgb(0x54122C); ell(i * 50.f - k * 25, k ? -6.f : 2.f, 27, 21, c, dark(c, 0.3f), M_PLEAT, 1.6f); }  // the curtain, drawn up
 }
 static void bgWall() {  // behind the map picker and the handbook
     box(640, 360, 640, 360, 0, rgb(0x4B3B40), rgb(0x362A30), M_SLAB); for (int i = -1; i <= 1; i += 2) { glow(640 + i * 640.f, 360, 460 + sinf(g_t * 7 + i) * 8, rgb(0x986131, 0.40f)); }
+    for (int k = 0; k < 2; k++) for (int i = 0; i <= 26; i++) { const Col c = k ? rgb(0x5C1830) : rgb(0x380F28); ell(i * 50.f - k * 25, k ? -8.f : -1.f, 27, 17, c, dark(c, 0.3f), M_PLEAT, 1.4f); ell(i * 50.f - k * 25, k ? 728.f : 721.f, 27, 14, c, dark(c, 0.3f), M_PLEAT, 1.4f); }
     box(640, 360, 640, 360, 0, rgb(0x05040A, 0.8f), 0, M_VIGN);
 }
 static void focusLost() { if (g_focusPause && g_scr == SC_PLAY && !G.over && (G.active || (g_auto && G.round > 0))) g_pause = true; }  // the window calls this
@@ -175,19 +182,7 @@ static bool relicOpen(int r) { return g_relic[r] < 3 && troopLevel() >= RELIC_LE
 static bool altarCalls() { for (int t = 0; t < T_COUNT; t++) if (BONE_COST[t] && !(g_own >> t & 1) && g_bones >= BONE_COST[t]) return true; for (int r = 0; r < NRELIC; r++) if (relicOpen(r) && g_bones >= RELIC_COST[g_relic[r]]) return true; return false; }  // is there anything to spend on?
 static bool buyTroop(int t) { if (!BONE_COST[t] || (g_own >> t & 1) || g_bones < BONE_COST[t]) return false; g_bones -= BONE_COST[t]; g_own |= 1u << t; snd(SFX_UNLOCK); saveSettings(); return true; }
 static bool buyRelic(int r) { if (!relicOpen(r) || g_bones < RELIC_COST[g_relic[r]]) return false; g_bones -= RELIC_COST[g_relic[r]++]; snd(SFX_FIFTH); saveSettings(); return true; }
-static void relicArt(int r, float time) {  // about 44 across
-    const Col bone = K(0xE8DCC0);
-    switch (r) {
-    case R_PURSE: ell(0, 8, 15, 12, K(0x6C4C30), K(0x2C1C10), M_FUR, 1.4f); ell(0, -5, 9, 3.6f, INK, INK); ring(0, -5, 9, 2, K(0xA8804C)); gold(-3, -9, 4); gold(5, -7, 3.4f); gold(16, 16, 3.4f); break;
-    case R_COFFINS: for (int i = 0; i < 3; i++) { const float y = 14.f - i * 13, x = i == 1 ? 3.f : i == 2 ? -2.f : 0; trap(x, y, 6, 19, 0.6f, K(0x8C6034), K(0x4C301C), M_WOOD, 1.5f, PI / 2); line(x - 6, y, x + 4, y, 1.6f, bone, M_BONE, 0.6f); } break;
-    case R_STONE: box(-2, 9, 19, 7, 2, K(0x8C8478), K(0x4C4640), M_ROCK, 1.5f); { Push p(at(3, -5, 0.35f)); tri(9, 0, 5, 11, K(0xE0E4EC), K(0x7C8698), M_METAL, 1.4f, PI / 2); box(-6, 0, 5, 5, 0, K(0xC8D0DC), K(0x7C8698), M_METAL, 1.4f); box(-15, 0, 6, 3, 1, K(0x6C4828), K(0x38241C), M_WOOD, 1.2f); } break;
-    case R_EYE: ell(0, 0, 20, 13, K(0x2C2A34), K(0x100E14), M_FUR, 1.5f); ell(0, 0, 11, 10.5f, K(0xE8B030), K(0x8C4C10), M_RUBBER, 1.4f); ell(0, 0, 5, 6.5f, INK, INK); ell(-3.4f, -4, 2.2f, 1.8f, K(0xFFFFFF), K(0xFFFFFF)); for (int i = -2; i <= 2; i++) line(i * 7.f, -11.f + fabsf((float)i), i * 9.f, -18.f + abs(i) * 2.f, 3, K(0x24222C), M_FUR, 1); break;
-    case R_PLATE: ell(0, 7, 21, 9, K(0xC8A050), K(0x5C3C18), M_METAL, 1.5f); ell(0, 6, 15, 5.6f, K(0x4C3014), K(0x7C5820)); for (int i = 0; i < 4; i++) gold(-8.f + i * 5.4f, 3.f - (i & 1) * 4, 4); gold(0, -14, 3.6f); break;
-    case R_SCALES: line(0, -16, 0, 14, 3, K(0xB88840), M_METAL, 1.2f); box(0, 17, 10, 3, 1, K(0xB88840), K(0x5C3C18), M_METAL, 1.3f); line(-16, -8, 16, -16, 2.6f, K(0xB88840), M_METAL, 1.2f); for (int i = -1; i <= 1; i += 2) { const float y = i < 0 ? 7.f : -2.f, t0 = i < 0 ? -8.f : -16.f; line(i * 16.f, t0, i * 16.f - 6, y, 1, bone); line(i * 16.f, t0, i * 16.f + 6, y, 1, bone); ell(i * 16.f, y, 8, 3.6f, K(0xC89848), K(0x6C4418), M_METAL, 1.2f); } gold(-16, 3, 3.4f); break;
-    case R_STORIES: { Push p(at(0, 4, 0, 1.05f)); heroPic(H_MARROW, 5, time); } break;
-    default: for (int i = 0; i < 3; i++) { static const int c[] = {0x7C2420, 0x2C4C38, 0x3C3058}; const float y = 14.f - i * 9, x = i == 1 ? 2.f : i == 2 ? -3.f : 0; box(x, y, 18, 4.4f, 1, K(c[i]), dark(K(c[i]), 0.5f), M_FUR, 1.4f); box(x + 12, y, 5, 2.8f, 0, K(0xE0D0A8), K(0xA89468), M_PAPER); } candle(-6, -9, 7, 3, time); break;
-    }
-}
+#include "icons.h"
 static void screenAltar() {
     bgWall(); text(640, 14, "Bone Altar", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 54, "Bones come from winning maps and missions, and from keeping vows. A first win pays best.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
     if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back == SC_MAPS ? SC_MAPS : SC_TITLE; return; } panel(1096, 18, 160, 46); bones(1122, 41, 12, 0); text(1238, 33, money(g_bones).c_str() + 1, 17, BROWN, 1, 1.35f); const int lv = troopLevel();
@@ -227,32 +222,6 @@ static void screenTitle() {
 }
 static const int MEDAL[NDIFF][2] = {{0xD89058, 0xA86030}, {0xD8E0F0, 0x98A4C0}, {0xFFD040, 0xF0A020}, {0xE02828, 0x8C1010}, {0x50D8B8, 0x1C7868}, {0xB868FF, 0x5820A0}};  // a star's two colors for each setting
 // ---------------------------------------------------------------- vows
-static void cross(float r) { line(-r, r, r, -r, 5, K(0xD02018), 0, 1.6f); }
-static void vowArt(int v, float time) {  // about 44 across, on black
-    static const int none[3] = {0, 0, 0}; const Col bone = K(0xE8DCC0), red = K(0xD02018);
-    switch (v) {
-    case V_INFLATE: for (int i = 0; i < 3; i++) for (int k = 0; k <= i; k++) ell(-13.f + i * 13, 15.f - k * 7, 6.5f, 4, K(0xD8B850), K(0x7C5818), M_METAL, 1.2f); line(-15, 2, 8, -15, 3, red, 0, 1.2f); tri(12, -17, 5, 5, red, red, 0, 1.2f, 0.9f); break;
-    case V_TAX: coin(4, 9, 15); line(16, -18, 5, 0, 5, bone, M_BONE, 1.2f); for (int i = -1; i <= 1; i++) line(5.f, 0, 1.f + i * 7, 9, 2.6f, bone, M_BONE, 1); break;
-    case V_NOSELL: gold(0, 0, 14); ring(0, 0, 9, 1.6f, K(0x8C5C10)); cross(16); break;
-    case V_POOR: ell(0, 8, 15, 12, K(0x6C4C30), K(0x2C1C10), M_FUR, 1.4f); ell(0, -5, 9, 3.6f, INK, INK); ring(0, -5, 9, 2, K(0xA8804C)); gold(16, 16, 3.4f); break;
-    case V_RICH: trap(0, 2, 11, 19, 0.25f, K(0x6C4828), K(0x38241C), M_WOOD, 1.6f); box(0, 2, 7, 13, 1, INK, INK); coin(0, 5, 9); break;
-    case V_FLESH: { Push p(at(2, 3, 0, 0.95f)); drawFull(T_RANG, none, -PI / 2, 0, time, 1, 0, true, false, false); } break;
-    case V_IRON: { Push p(at(0, 1, 0, 1.1f)); drawFull(T_CANNON, none, -PI / 2, 0, time, 1, 0, true, false, false); } break;
-    case V_LOTS: for (int i = 0; i < 5; i++) { static const float h[] = {15, 19, 7, 17, 13}; float a = (i - 2) * 0.16f; line(i * 4.f - 8, 14, i * 4.f - 8 + sinf(a) * 30, 14 - h[i] * 1.6f, 3, i == 2 ? red : K(0xD8B868), M_WOOD, 1.1f); } ell(0, 14, 13, 7, K(0x7C5030), K(0x3C2418), M_FUR, 1.4f); break;
-    case V_ONE: { Push p(at(-7, 4, 0, 0.95f)); drawFull(T_DART, none, -PI / 2, 0, time, 1, 0, true, false, false); } text(13, -16, "1", 24, K(0xDCD483), 0, 1.5f, 2); break;
-    case V_STUNT: for (int i = 0; i < 4; i++) ell(-15.f + i * 10, 9.f - i * 5, 5, 5, i < 3 ? K(0xE04040) : K(0x382A21), i < 3 ? K(0x8C1418) : K(0x161314), i < 3 ? M_RUBBER : M_FLAT, 1.3f); { Push p(at(15, -6)); cross(8); } break;
-    case V_ALONE: { Push p(at(0, 4, 0, 1.05f, 0.45f)); heroPic(H_MARROW, 1, time); } cross(16); break;
-    case V_SMALL: { Push p(at(0, 1, 0, 0.42f)); drawCamp(0, 0, 1, time, 0); } break;
-    case V_SHORT: ell(-2, 0, 15, 15, K(0xE8E0C0), K(0x98907C), M_ROCK, 1.2f); ell(5, -4, 13, 13, K(0x0C0810), K(0x0C0810)); for (int i = 0; i < 3; i++) star(10.f + i * 4 - (i & 1) * 12, -10.f + i * 9, 2.4f, 4, 2.4f, bone, bone); break;
-    case V_GLASS: candle(0, 17, 15, 6, time); break;
-    case V_TOLL: skull(0, -1, 14); ring(0, 0, 19, 2.6f, red); break;
-    case V_FAST: for (int i = 0; i < 3; i++) line(-20, -9.f + i * 9, -8.f - (i & 1) * 3, -9.f + i * 9, 2.4f, bone, 0, 1); { Push p(at(5, -2, 0.35f, 1.15f)); drawBalloon(B_RED, 0, BD[B_RED].r, 1, time); } break;
-    case V_HIDE: { Push p(at(2, 0, 0, 0.27f)); drawBalloon(B_WHALE, MOD_ARMOR, BD[B_WHALE].r, 1, time); } break;
-    case V_PLAGUE: { Push p(at(-7, 12, 0, 0.72f)); drawBalloon(B_GREEN, MOD_REGROW, BD[B_GREEN].r, 1, time); } { Push p(at(6, -8, 0, 0.72f)); drawBalloon(B_PINK, MOD_CURSE, BD[B_PINK].r, 2, time); } break;
-    case V_RUSH: trap(0, 0, 14, 13, 0.45f, K(0xC89848), K(0x5C3C18), M_METAL, 1.6f); ell(0, 14, 5, 4, K(0x8C6830), K(0x3C2810), M_METAL, 1.2f); line(3, -13, -3, -4, 2, INK); line(-3, -4, 5, 3, 2, INK); line(5, 3, 0, 12, 2, INK); break;
-    default: { Push p(at(0, -7, 0, 0.95f)); drawBalloon(B_BLUE, 0, BD[B_BLUE].r, 1, time); } line(0, 6, 0, 12, 2, bone); box(0, 15, 9, 5, 1.5f, K(0x8C8C98), K(0x3C3C48), M_METAL, 1.4f); break;
-    }
-}
 static std::string vowNames(uint32_t m) { std::string s; for (int v = 0; v < NVOW; v++) if (m >> v & 1) s += (s.empty() ? "" : ", ") + std::string(VOW[v].name); return s; }
 static std::string vowBones(uint32_t m) { int p = vowPct(m); return p < 0 ? fmt("%d%% less XP", -p) : p ? fmt("%d%% more XP", p) : std::string("the usual XP"); }
 static bool blindTroop(uint32_t vows) {  // could anyone left ever see a shrouded balloon?
@@ -301,20 +270,6 @@ static void screenMaps() {
     fitText(782, 654, vowMercy(g_vows) ? fmt("%s. A mercy pays no bones", DD[g_pickDiff].note).c_str() : fmt("%s. A win pays %d bones", DD[g_pickDiff].note, g_medal[g_pickMap][g_pickDiff] ? againBones(g_pickMap, g_pickDiff) : mapBones(g_pickMap, g_pickDiff)).c_str(), 11, BROWN, 240, 1.1f); int bs = g_best[g_pickMap][g_pickDiff]; text(782, 676, bs ? fmt("%d lives. Best: round %d", DD[g_pickDiff].lives, bs).c_str() : fmt("%d lives. Not played yet", DD[g_pickDiff].lives).c_str(), 11, BROWN, -1, 1.1f);
     if (g_goAsk) text(1110, 620, "This replaces your saved game", 9.5f, K(0xC02020), 0, 1.2f);
     if (button(1030, 636, 160, 54, g_goAsk ? "Sure?" : "Go!", g_goAsk ? C_RED : C_GO, 22) || IN.key[VK_RETURN]) { if (g_hasSave && !g_goAsk) g_goAsk = true; else { g_goAsk = false; g_drawSeed = GetTickCount(); startGame(g_pickMap, g_pickDiff); enterGame(); saveGame(); } }
-}
-// The Lost Causes give nothing, so theirs is a picture of the trouble.
-static void causeArt(int m) {
-    auto bal =[](int t, float x, float y, float r, float tilt = 0) { Push p(at(x, y, tilt, r / BD[t].r)); drawBalloon(t, 0, BD[t].r, x * 0.1f, g_t); };
-    switch (m) {
-    case LC_NAILS: for (int i = 0; i < 3; i++) { Push p(at(-17.f + i * 17, i == 1 ? -3.f : 3.f, (i - 1) * 0.2f)); tri(0, 23, 3.6f, 8, K(0x8C8478), K(0x3C3430), M_METAL, 1.2f, PI); box(0, 0, 3.4f, 19, 1, K(0xA8A094), K(0x4C4038), M_METAL, 1.4f); box(0, -20, 8, 3.4f, 1.5f, K(0xB0A494), K(0x54402C), M_METAL, 1.4f); } break;
-    case LC_CANDLE: { Push p(at(0, 6, 0, 1.55f)); vowArt(V_GLASS, g_t); } break;
-    case LC_BLUNT: { Push p(at(0, 0, 0.7f)); box(0, -10, 6.5f, 17, 1, K(0xA8A8A4), K(0x504C4C), M_METAL, 1.5f); for (int i = 0; i < 3; i++) ell(6.5f - (i & 1) * 13, -20.f + i * 9, 3.2f, 3, INK, INK); tri(3, -27, 7, 5, INK, INK, 0, 0, 0.5f); box(0, 9, 13, 3, 1.5f, K(0xB08C48), K(0x54381C), M_METAL, 1.4f); box(0, 20, 4, 9, 2, K(0x6C4828), K(0x2C1C10), M_WOOD, 1.4f); ell(0, 30, 5, 4, K(0xB08C48), K(0x54381C), M_METAL, 1.3f); } break;
-    case LC_STAMPEDE: for (int i = 0; i < 6; i++) line(-34.f + (i * 7) % 11, -25.f + i * 10, -20.f + (i * 5) % 9, -25.f + i * 10, 2.4f, K(0xE8DCC0), 0, 1); bal(B_GREEN, -8, 15, 11, 0.35f); bal(B_YELLOW, -2, -15, 12, 0.35f); bal(B_RED, 17, 1, 14, 0.35f); break;
-    case LC_TWICE: bal(B_FOGHORN, 10, -11, 21); bal(B_FOGHORN, -9, 11, 23); break;
-    case LC_FAST: { Push p(at(-13, 11, 0, 1.1f)); vowArt(V_POOR, g_t); } { Push p(at(14, -13, 0, 1.0f)); vowArt(V_RUSH, g_t); } break;
-    case LC_COURT: for (int i = 1; i < 7; i++) { const float a = i * TAU / 6 - PI / 2; bal(B_FOGHORN + i, cosf(a) * 25, sinf(a) * 25, 12); } bal(B_FOGHORN, 0, 0, 13); break;
-    default: skull(0, -2, 29); eyes(0, -1, 10.2f, 6); break;
-    }
 }
 // A picture of what a mission gives, about 60 pixels across.
 static void prizeArt(int m) {
@@ -438,23 +393,6 @@ static void sideTower() {
     if (g_sellAsk != g_sel) g_sellAsk = -1;  // the captain's levels and anything expensive need a second press
     if (button(1018, 508, 118, 28, g_sellAsk == g_sel ? "Really sell?" : fmt("Sell %s", money(sellValue(t)).c_str()).c_str(), C_RED, 11) || IN.key[VK_BACK] || IN.key[VK_DELETE]) { if ((t.type == T_HERO || t.spent >= 2000) && g_sellAsk != g_sel) g_sellAsk = g_sel; else { sellTower(g_sel); g_sel = g_sellAsk = -1; return; } }
     if (button(1144, 508, 118, 28, "Done", C_BLUE, 11)) g_sel = g_sellAsk = -1;
-}
-static void abilityIcon(int hk, int key) {  // white, about 30 wide
-    const Col w = K(0xFFFFFF), v = K(0xFFE8C0);
-    switch (hk * 2 + key - 1) {
-    case 0: trap(-3, 0, 9, 11, 0.35f, w, v, 0, 1.6f, PI / 2); for (int i = 0; i < 2; i++) ring(8, 0, 10.f + i * 7, 3, w, 0.7f, 0, 1.2f); break;
-    case 1: line(-8, 16, -8, -16, 3.4f, w, 0, 1.4f); box(4, -9, 11, 7, 1, w, K(0xFFF0C0), 0, 1.6f); star(4, -9, 5, 5, 2.6f, K(C_ORANGE), K(C_ORANGE)); break;
-    case 2: for (int i = 0; i < 3; i++) flame(-9.f + i * 9, -8.f + (i & 1) * 12, 8, g_t + i, 0.3f); break;
-    case 3: for (int i = 0; i < 3; i++) flame(-10.f + i * 10, 0, 10, g_t + i); line(-15, 13, 15, 13, 3, w, 0, 1.2f); break;
-    case 4: candle(0, 15, 18, 4.5f, g_t); break;
-    case 5: for (int i = -1; i <= 1; i++) candle(i * 10.f, 15, i ? 12.f : 18.f, 3.6f, g_t + i); break;
-    case 6: skull(0, -3, 11); gold(8, 9, 6); break;
-    case 7: for (int i = 0; i < 4; i++) ell(0, 10.f - i * 7, 11, 5, K(0xFFE060), K(0xC88818), M_METAL, 1.3f); break;
-    case 8: { Push p(at(0, 7, PI, 1)); Push q(at(0, 12)); axe(19, true, false); } break;
-    case 9: skull(0, -1, 14); ring(0, 0, 18, 2.6f, K(0xE04030)); break;
-    case 10: clockFace(16, 0, true); break;
-    default: clockFace(12, 0, true); ring(0, 0, 17, 3, w, 2.4f, 0.6f, 1.2f); tri(-15, -11, 5, 5, w, w, 0, 1.2f, -0.8f); break;
-    }
 }
 static void abilityBtn(float x, int key) {
     const int need = key == 1 ? 3 : 6, hk = heroKind(); const char* name = HE[hk].ab[key - 1]; const float cd = key == 1 ? G.cdCry : G.cdRally, full = heroCd(key - 1); const int col = key == 1 ? C_RED : C_ORANGE;
