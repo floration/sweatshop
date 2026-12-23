@@ -51,6 +51,11 @@ struct TreeMesh {
         nets(i * B, j * B, k * B, (i + 1) * B, tmin((j + 1) * B, ny - 1), (k + 1) * B, S, mk, m);
     }
 };
+// a lump that came off, still in the tree's coordinates so its rings and bark stay where they were
+static void pieceMesh(const CutTree& t, const Piece& c, IMesh& m) {
+    const int A = c.n[0], B = c.n[1], C = c.n[2]; auto S = [&](int x, int y, int z) -> float { return x < 0 || y < 0 || z < 0 || x >= A || y >= B || z >= C ? 0 : c.g[((size_t)y * C + z) * A + x] / 255.0f; };
+    auto mk = [&](vec3 g, vec3 gr) { vec3 p = V(t.X(g.x + c.lo[0]), t.Y(g.y + c.lo[1]), t.X(g.z + c.lo[2])); float rel = sqrtf(p.x * p.x + p.z * p.z) / tmax(t.Rat(atan2f(p.z, p.x), p.y), 1e-4f); return vt(p, norm(V(-gr.x / t.vx, -gr.y / t.vy, -gr.z / t.vx)), rel, 1, TreeMesh::woodCol(), 1); }; nets(-1, -1, -1, A, B, C, S, mk, m);
+}
 // the rest of the trunk, from the top of the voxels up
 static void upperTrunk(const TreeDef& d, float y0, IMesh& m) {
     const int A = d.D > 0.8f ? 56 : 32, K = 46; for (int j = 0; j <= K; j++) { float t = j / (float)K, y = lerpf(y0, d.H * 0.985f, t * t * 0.5f + t * 0.5f); for (int i = 0; i <= A; i++) { float a = i / (float)A * 2 * PI, r = trunkRadius(d, a, y); m.v.push_back(vt(V(cosf(a) * r, y, sinf(a) * r), V(cosf(a), 0.02f, sinf(a)), 1, 1, TreeMesh::woodCol())); } }
@@ -137,7 +142,7 @@ static void axeHead(Mesh& m) {
         float ty = z < 0.020f ? lerpf(0.0011f, 0.0042f, tmax(z, 0.0f) / 0.020f) : lerpf(0.0042f, 0.0175f, smooth(0.020f, 0.115f, z)); (void)t; float a = fabsf(p.y) - ty, b = fabsf(p.x) - hx, c = tmax(p.z + arc, -p.z - 0.165f); float e = 0.0045f; vec3 q = V(tmax(b + e, 0.0f), tmax(a + (z > 0.05f ? e : 0), 0.0f), tmax(c + (z > 0.1f ? e : 0), 0.0f)); float o = len(q) - (z > 0.05f ? e : 0.0f); return tmax(o, tmax(a, tmax(b, c)) - e) * 0.8f; };
     sculpt(m, V(-0.078f, -0.026f, -0.175f), V(0.082f, 0.026f, 0.006f), 0.0011f, sdf, [](vec3 p) { float z = -p.z - p.x * p.x * 2.6f; float g = z < 0.021f ? 1.0f : 0.0f; return mcol(g > 0.5f ? 0.86f : 0.30f, g > 0.5f ? 0.87f : 0.31f, g > 0.5f ? 0.88f : 0.33f, M_STEEL); });
 }
-static vec3 haftAt(float L, float x) { float t = clampf(x / L, 0, 1); return V(x, 0, -0.125f + 0.018f * sinf(t * PI * 1.1f) - 0.030f * smooth(0.72f, 1.0f, t) + 0.0f); }
+static vec3 haftAt(float L, float x) { return V(x, 0, haftZ(L, x)); }
 static void axeHaft(Mesh& m, float L) {
     const int K = 40, A = 14; auto P = [&](int k, int i) { float x = lerpf(-0.045f, L, k / (float)K), t = clampf(x / L, 0, 1), a = i * 2 * PI / A; float ry = 0.0115f + 0.003f * smooth(0.8f, 1, t), rz = x < 0.05f ? 0.024f : lerpf(0.0185f, 0.0165f, t) + 0.010f * smooth(0.90f, 1.0f, t); if (k == 0 || k == K) { ry *= 0.7f; rz *= 0.7f; } vec3 n = V(0, cosf(a), sinf(a)); return vt(haftAt(L, x) + V(0, n.y * ry, n.z * rz), n, x, 0, mcol(0.72f, 0.55f, 0.36f, M_HAFT)); };
     for (int k = 0; k < K; k++) for (int i = 0; i < A; i++) quad(m, P(k, i), P(k + 1, i), P(k + 1, i + 1), P(k, i + 1)); vec3 c0 = haftAt(L, L); Vtx c = vt(c0, V(1, 0, 0), L, 0, mcol(0.80f, 0.64f, 0.44f, M_HAFT)); for (int i = 0; i < A; i++) { Vtx a = P(K, i), b = P(K, i + 1); a.n = b.n = c.n; tri(m, a, b, c); }

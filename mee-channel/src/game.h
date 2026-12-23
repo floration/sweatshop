@@ -12,6 +12,7 @@ enum Screen { SC_TITLE, SC_PLAY, SC_PAUSE, SC_CARD, SC_END };
 struct Live { // a tree that has been cut into
     CutTree t; TreeMesh whole, log; IMesh up; GBuf vb[3], ib[3]; u32 cnt[3] = {}, ver = 0; int wi = -1, strokes = 0; bool split = false, seen = false, counted = false; float secs = 0; std::vector<int> around; bool hitPlayer = false; float thudCd = 0, brushCd = 0;
 };
+struct Body { Lump b; GBuf vb, ib; u32 cnt = 0; };   // a lump of wood lying about
 struct ChipP { vec3 p, v, size, ax; float ang, om, life; int sp; float heart, bk; bool rest; };
 struct Puff { vec3 p, v; float r, gr, a, life, t; vec3 c; };
 struct LeafP { vec3 p, v; float ph, life, s; vec3 c; };
@@ -27,6 +28,7 @@ struct Game {
     // axe
     Swing sw; bool swing = false; float blend = 0, tilt = 0.7f, lastTilt = 0.7f, fsx = 0, fsy = 0, drive = 0, mvx = 0, mvy = 0, sharp = 1, embed = 0, embedT = 0, hone = 0, honeX = 0, honeDir = 0, honeAcc = 0; vec3 aimP = { 0,0,0 }, aimF = { 0,0,1 }; int aimW = -1; mat3 axR = ident(); vec3 axO = { 0,0,0 }; bool hasAim = false;
     vec3 hoverP = { 0,0,0 }; int hover = -1; float hoverD = 0; std::string note; float noteT = 0; int hintStep = 0; bool hitOnce = false, chipOnce = false;
+    std::vector<Body> lumps; bool axClear = false, hoverBad = false; float axBack = 0, thumpT = 0;
     std::vector<Live*> live; std::future<Live*> pend; int pendW = -1; std::vector<ChipP> chips; size_t chipN = 0; std::vector<Puff> puffs; std::vector<LeafP> leaves; int cardJob = -1; float cardT = 0, cardOff = 0, cardSecs = 0; int cardStrokes = 0, cardStars = 0; bool cardCrushed = false; float rushV = 0;
     vec3 sunD = { 0,1,0 };
 
@@ -43,7 +45,21 @@ struct Game {
     void adopt(Live* l) { w.trees[l->wi].live = (int)live.size(); live.push_back(l); put(l, 2, l->up); sync(l); }
     void put(Live* l, int k, const IMesh& m) { if (!r) return; r->retire(l->vb[k]); r->retire(l->ib[k]); l->cnt[k] = (u32)m.i.size(); if (m.i.empty()) return; l->vb[k] = r->makeBuf(m.v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); l->ib[k] = r->makeBuf(m.i.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT); memcpy(l->vb[k].p, m.v.data(), m.v.size() * sizeof(Vtx)); memcpy(l->ib[k].p, m.i.data(), m.i.size() * 4); }
     void sync(Live* l) { // new surface after a cut, or two of them once it has parted
-        CutTree& t = l->t; if (l->ver == t.version) return; l->ver = t.version; bool sp = !t.breakH.empty(); if (sp && !l->split && l->whole.part == 0) l->log = l->whole; l->whole.build(t, sp ? 1 : 0, t.dirtyLo, t.dirtyHi); put(l, 0, l->whole.all); if (sp) { l->log.build(t, 2, t.dirtyLo, t.dirtyHi); put(l, 1, l->log.all); } l->split = sp; for (int i = 0; i < 3; i++) { t.dirtyLo[i] = 1 << 28; t.dirtyHi[i] = -(1 << 28); }
+        CutTree& t = l->t; if (l->ver == t.version) return; l->ver = t.version; for (const Piece& c : t.pieces) addLump(l, c); t.pieces.clear(); bool sp = !t.breakH.empty(); if (sp && !l->split && l->whole.part == 0) l->log = l->whole; l->whole.build(t, sp ? 1 : 0, t.dirtyLo, t.dirtyHi); put(l, 0, l->whole.all); if (sp) { l->log.build(t, 2, t.dirtyLo, t.dirtyHi); put(l, 1, l->log.all); } l->split = sp; for (int i = 0; i < 3; i++) { t.dirtyLo[i] = 1 << 28; t.dirtyHi[i] = -(1 << 28); }
+    }
+    // ---- lumps: wood that lost its hold, on its way down or lying where it landed
+    void dropLump(size_t i) { if (r) { r->retire(lumps[i].vb); r->retire(lumps[i].ib); } lumps.erase(lumps.begin() + i); }
+    void clearLumps(int wi) { for (size_t i = lumps.size(); i-- > 0;) if (wi < 0 || lumps[i].b.wi == wi) dropLump(i); }
+    void addLump(Live* l, const Piece& c) {
+        if (lumps.size() >= 48) dropLump(0); Body q; q.b.init(l->t, c); q.b.wi = l->wi; IMesh m; pieceMesh(l->t, c, m); q.cnt = (u32)m.i.size(); if (r && q.cnt) { q.vb = r->makeBuf(m.v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); q.ib = r->makeBuf(m.i.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT); memcpy(q.vb.p, m.v.data(), m.v.size() * sizeof(Vtx)); memcpy(q.ib.p, m.i.data(), m.i.size() * 4); }
+        lumps.push_back(std::move(q)); sndAt(S_SNAP2, clampf(0.15f + c.vol * 30, 0, 0.7f), l->t.base + c.com, clampf(1.4f - c.vol * 8, 0.6f, 1.4f));
+    }
+    void updateLumps(float dt) {
+        auto gr = [&](float x, float z) { return w.ground(x, z); }; for (Body& q : lumps) {
+            Lump& b = q.b; vec3 d = b.p - pos; if (hypotf(d.x, d.z) < 0.42f && d.y < 1.0f && len(vel) > 0.5f && dot(vel, V(d.x, 0, d.z)) > 0) { vec3 dv = V(vel.x, 0.3f, vel.z) * (0.5f * tmin(1.0f, 5 / b.m)); if (len(b.v) < len(dv)) b.kick(dv, b.p); } /* feet push small ones aside */
+            if (b.rest) continue; int wt = w.trees[b.wi].live; const CutTree* t = wt >= 0 ? &live[wt]->t : 0; int n = tmax(1, (int)(dt * 300 + 0.5f)); b.hitV = 0; for (int i = 0; i < n; i++) b.step(dt / n, t, gr);
+            if (b.hitV > 0.8f) { float k = clampf(b.hitV * 0.12f * powf(b.m, 0.3f), 0.04f, 0.6f); sndAt(b.m > 6 ? S_BOOM : S_CHIPFALL, b.m > 6 ? k * 0.6f : k, b.p, clampf(1.5f - b.m * 0.02f, 0.7f, 1.5f)); }
+        }
     }
     Live* liveOf(int wi) { if (wi < 0) return 0; WTree& T = w.trees[wi]; if (T.live >= 0) return live[T.live]; if (pendW == wi && pend.valid()) { Live* l = pend.get(); pendW = -1; adopt(l); return l; } TreeDef d = T.d; Live* l = makeLive(d, T.p, wi); adopt(l); return l; }
     void preload() { // the next marked tree gets carved into voxels on another thread while you walk up to it
@@ -67,20 +83,22 @@ struct Game {
         setSens = clampi(s[0], 1, 10); setVol = clampi(s[1], 0, 10); setHand = s[2] & 1; setHud = s[3] & 1; job = clampi(s[4], 0, NJOB); finished = s[5] != 0; bool ok = rd(f, stars, sizeof stars) && rd(f, bestS, sizeof bestS) && rd(f, offB, sizeof offB) && rd(f, &sharp, 4) && rd(f, pp, sizeof pp); int n = 0; ok = ok && !old && rd(f, &n, 4);
         for (int i = 0; ok && i < n; i++) { int h[6]; float q[6]; if (!rd(f, h, sizeof h) || h[0] < 0 || h[0] >= (int)w.trees.size()) { ok = false; break; } Live* l = new Live(); WTree& T = w.trees[h[0]]; l->wi = h[0]; l->t.init(T.d, T.p); CutTree& t = l->t; u32 z = 0; ok = h[5] == (int)t.g.size() && rd(f, q, sizeof q) && rd(f, &t.p, sizeof t.p) && rd(f, &t.R, sizeof t.R) && rd(f, t.snapped.data(), t.snapped.size()) && rd(f, &z, 4) && z < 64000000; if (!ok) { delete l; break; }
             std::vector<u8> o(z); ok = rd(f, o.data(), z); size_t p = 0; for (size_t j = 0; j + 2 < o.size() && ok; j += 3) { size_t c = o[j + 1] | o[j + 2] << 8; for (size_t e = 0; e < c && p < t.g.size(); e++) t.g[p++] = o[j]; }
-            l->strokes = h[1]; l->counted = h[3] != 0; l->secs = q[0]; int st = h[2]; if (st >= CutTree::GOING) { t.tx = q[1]; t.tz = q[2]; t.u = q[3]; t.lb = q[4]; t.cutY = q[5]; t.hs = h[4]; t.makeBreak(); t.state = CutTree::DOWN; } else { t.slLo = 0; t.slHi = t.ny; t.analyze(); } int lo[3] = {}, hi[3] = {}; l->whole.build(t, st >= CutTree::GOING ? 1 : 0, lo, hi); upperTrunk(T.d, t.top - t.vy * 1.6f, l->up); t.dirtyAll(); adopt(l); }
+            l->strokes = h[1]; l->counted = h[3] != 0; l->secs = q[0]; int st = h[2]; t.reloaded(); /* older saves may hold wood that hangs in the air: gone now */ if (st >= CutTree::GOING) { t.tx = q[1]; t.tz = q[2]; t.u = q[3]; t.lb = q[4]; t.cutY = q[5]; t.hs = h[4]; t.makeBreak(); t.pieces.clear(); t.state = CutTree::DOWN; } int lo[3] = {}, hi[3] = {}; l->whole.build(t, st >= CutTree::GOING ? 1 : 0, lo, hi); upperTrunk(T.d, t.top - t.vy * 1.6f, l->up); t.dirtyAll(); adopt(l); }
         int k = 0; if (ok && rd(f, &k, 4)) for (int i = 0; i < k; i++) { int id; float d; if (!rd(f, &id, 4) || !rd(f, &d, 4)) break; if (id >= 0 && id < (int)w.trees.size()) { w.trees[id].st = 2; w.trees[id].dir = d; w.trees[id].ang = 1.5f; } } fclose(f);
         haftI = haftFor(job); home(); if (ok) { pos = V(pp[0], w.ground(pp[0], pp[1]), pp[1]); yaw = pp[2]; pitch = pp[3]; } hitOnce = chipOnce = job > 0; return true;
     }
     static int haftFor(int j) { float h = jobs()[clampi(j, 0, NJOB - 1)].haft; for (int i = 0; i < 4; i++) if (fabsf(Assets::HAFTS[i] - h) < 0.01f) return i; return 0; }
-    void newGame() { for (Live* l : live) { for (int k = 0; k < 3; k++) { if (r) { r->retire(l->vb[k]); r->retire(l->ib[k]); } } delete l; } live.clear(); if (pend.valid()) { delete pend.get(); pendW = -1; } for (WTree& t : w.trees) { t.live = -1; t.st = 0; t.ang = t.om = 0; } job = 0; finished = false; memset(stars, 0, sizeof stars); memset(bestS, 0, sizeof bestS); chips.clear(); chipN = 0; puffs.clear(); sharp = 1; haftI = 0; hitOnce = chipOnce = false; sw = Swing(); home(); }
-    void regrow(int j) { WTree& T = w.trees[w.jobTree[j]]; if (T.live >= 0) { Live* l = live[T.live]; for (int k = 0; k < 3; k++) if (r) { r->retire(l->vb[k]); r->retire(l->ib[k]); } live.erase(live.begin() + T.live); T.live = -1; delete l; for (size_t i = 0; i < live.size(); i++) w.trees[live[i]->wi].live = (int)i; } job = j; haftI = haftFor(j); home(); }
+    void newGame() { clearLumps(-1); for (Live* l : live) { for (int k = 0; k < 3; k++) { if (r) { r->retire(l->vb[k]); r->retire(l->ib[k]); } } delete l; } live.clear(); if (pend.valid()) { delete pend.get(); pendW = -1; } for (WTree& t : w.trees) { t.live = -1; t.st = 0; t.ang = t.om = 0; } job = 0; finished = false; memset(stars, 0, sizeof stars); memset(bestS, 0, sizeof bestS); chips.clear(); chipN = 0; puffs.clear(); sharp = 1; haftI = 0; hitOnce = chipOnce = false; sw = Swing(); home(); }
+    void regrow(int j) { clearLumps(w.jobTree[j]); WTree& T = w.trees[w.jobTree[j]]; if (T.live >= 0) { Live* l = live[T.live]; for (int k = 0; k < 3; k++) if (r) { r->retire(l->vb[k]); r->retire(l->ib[k]); } live.erase(live.begin() + T.live); T.live = -1; delete l; for (size_t i = 0; i < live.size(); i++) w.trees[live[i]->wi].live = (int)i; } job = j; haftI = haftFor(j); home(); }
 
     // ---- one blow lands
     void chipSpawn(const Chip& c, vec3 base, int sp, float heart) { ChipP p; p.p = base + c.p; p.v = c.v; p.size = c.size; p.ax = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); p.ang = rnd(0, 6); p.om = rnd(-16, 16); p.life = 0; p.sp = sp; p.heart = heart; p.bk = rnd() < 0.3f; p.rest = false; if (chips.size() < 900) chips.push_back(p); else chips[chipN++ % 900] = p; }
     void puff(vec3 p, vec3 v, float r0, float gr, float al, float life, vec3 c) { if (puffs.size() < 400) puffs.push_back({ p, v, r0, gr, al, life, 0, c }); }
     void land() {
         float E = sw.energy(), sp0 = sw.speed(); Live* l = liveOf(aimW); vec3 v, e; frameOf(tilt, v, e); if (!l || l->t.state >= CutTree::FREE || l->t.tilt() > 0.14f) { sw.rebound(1.0f); return; }
-        if (sp0 < 1.6f) { sw.rebound(0.4f); snd(S_CHIPFALL, 0.12f); return; } CutTree& t = l->t; const Species& s = SPEC[t.d.sp]; float tired = 1 - smooth(0.0f, 0.5f, sw.wind); vec3 P = aimP - t.base + V(0, rnd(-1, 1) * 0.022f * tired, 0) + e * (rnd(-1, 1) * 0.02f * tired); Strike q = t.strike(P, v, E, sharp); l->strokes++; hitOnce = true; l->seen = true; if (!q.hit) { sw.rebound(0.6f); return; }
+        if (sp0 < 1.6f) { sw.rebound(0.4f); snd(S_CHIPFALL, 0.12f); return; } CutTree& t = l->t; const Species& s = SPEC[t.d.sp]; float tired = 1 - smooth(0.0f, 0.5f, sw.wind); vec3 P = aimP - t.base + V(0, rnd(-1, 1) * 0.022f * tired, 0) + e * (rnd(-1, 1) * 0.02f * tired); Strike q = t.strike(P, v, E, sharp, false, setHand ? -1 : 1, sw.haft); l->strokes++; hitOnce = true; l->seen = true; if (!q.hit) { sw.rebound(0.6f); return; }
+        if (q.haft) { thump(clampf(E / 70, 0.3f, 1)); if (q.depth < 0.004f) { sw.rebound(1.6f); return; } }
+        for (Body& b : lumps) { float dd = len(b.b.p - (t.base + q.p)); if (b.b.wi != l->wi || dd > 2) continue; b.b.rest = false; b.b.still = b.b.age = 0; if (dd < 0.40f && len(b.b.v) < 1) { vec3 out = norm(V(-v.x, 0, -v.z) + e * rnd(-0.6f, 0.6f)); b.b.kick((out * 1.6f + V(0, 1.0f, 0)) * tmin(1.0f, 4 / b.b.m), t.base + q.p); } } // the blow shakes loose what lies in the cut
         aimP = t.base + q.p; embed = q.depth / t.scale; embedT = 0; lastTilt = tilt; float hard = s.cutP / 30, big = smooth(0.35f, 1.6f, t.d.D), g = clampf(0.22f + E / 130, 0.2f, 0.75f), rate = clampf(1.32f - t.d.D * 0.45f, 0.72f, 1.35f) * rnd(0.95f, 1.05f); sharp = tmax(0.12f, sharp - 0.0042f * hard); vec3 wp = t.base + q.p; shake = tmin(1.0f, shake + 0.10f + E * 0.0022f);
         if (q.glance) { snd(S_GLANCE, 0.32f); sw.rebound(2.2f); say("GLANCED OFF. HIT IT SQUARER."); }
         else {
@@ -94,16 +112,32 @@ struct Game {
     // A right-hander's axe comes round from the right, so the bit travels forward and to the left, and the haft points back to hands that are left of the cut
     void frameOf(float tl, vec3& v, vec3& e) const { vec3 rt = cross(aimF, V(0, 1, 0)) * side(), vh = norm(aimF * 0.985f - rt * 0.174f); e = norm(rt * -0.985f - aimF * 0.174f); v = vh * cosf(tl) - V(0, 1, 0) * sinf(tl); }
 
+    // where the axe is in a swing: the whole of it turns about a point behind the hands
+    void axePose(float th, mat3& R1, vec3& O1) const { vec3 v, e; frameOf(tilt, v, e); float Lp = sw.reach(); vec3 P = aimP + v * embed, C = P + e * Lp, k = -cross(v, e); R1.x = rotv(e, k, th); R1.z = rotv(v, k, th); R1.y = cross(R1.z, R1.x); O1 = C - R1.x * Lp + V(0, 0.20f * smooth(0.1f, 2.2f, th), 0); }
+    // Is the axe in wood? Haft against every tree in reach; the head too, except against the tree it is meant for
+    bool axeInWood(const mat3& R1, vec3 O1, int target) const {
+        for (size_t i = 0; i < w.trees.size(); i++) { const WTree& T = w.trees[i]; float dx = T.p.x - O1.x, dz = T.p.z - O1.z, far0 = T.d.D * 0.8f + sw.haft + 0.3f; if (T.st || dx * dx + dz * dz > far0 * far0) continue; const CutTree* c = T.live >= 0 ? &live[T.live]->t : 0; if (c && (c->state >= CutTree::FREE || c->tilt() > 0.14f)) continue;
+            auto in = [&](vec3 q) { q = q - T.p; if (c && q.y < c->top) return q.y > c->y0 && c->solid(q); float a = atan2f(q.z, q.x); return q.y > 0 && q.y < T.d.H && q.x * q.x + q.z * q.z < powf(trunkRadius(T.d, a, q.y), 2); };
+            for (float x = 0.07f; x < sw.haft; x += 0.015f) if (in(O1 + R1.x * x + R1.z * (haftZ(sw.haft, x) + 0.017f))) return true; if ((int)i != target) for (int k = 0; k < 6; k++) if (in(O1 + R1.x * (k & 1 ? 0.035f : -0.035f) + R1.z * (-0.01f - (k / 2) * 0.075f))) return true; }
+        return false;
+    }
+    void thump(float k) { if (thumpT > 0) return; thumpT = 0.25f; snd(S_STUCK, 0.25f + 0.30f * k, 0, rnd(0.62f, 0.72f)); snd(S_GLANCE, 0.10f * k, 0, 0.55f); shake = tmin(1.0f, shake + 0.12f + 0.25f * k); say("THE HANDLE HIT WOOD. STEP ROUND, OR OPEN THE CUT WIDER.", 2.2f); }
     void updateSwing(float dt) {
+        thumpT = tmax(0.0f, thumpT - dt);
         bool press = in.lhit && sc == SC_PLAY && !in.key['R'], hold = in.ldown && sc == SC_PLAY && !in.key['R']; float k = 1 / tmax(dt, 0.002f); mvx += (in.mdx * k - mvx) * tmin(1.0f, dt / 0.022f); mvy += (in.mdy * k - mvy) * tmin(1.0f, dt / 0.022f); sw.haft = Assets::HAFTS[haftI];
-        if (press && !swing) { swing = true; hasAim = hover >= 0; aimW = hover; aimF = V(sinf(yaw), 0, cosf(yaw)); aimP = hasAim ? hoverP : eye + cam.z * 1.2f; if (hasAim) liveOf(hover); if (!sw.stuck) { sw.th = 0.45f; sw.om = 0; } fsx = fsy = 0; tilt = lastTilt; sw.peak = 0; }
+        if (press && !swing) { swing = true; hasAim = hover >= 0; aimW = hover; aimF = V(sinf(yaw), 0, cosf(yaw)); aimP = hasAim ? hoverP : eye + cam.z * 1.2f; if (hasAim) liveOf(hover); if (!sw.stuck) { sw.th = 0.45f; sw.om = 0; } axClear = false; fsx = fsy = 0; tilt = lastTilt; sw.peak = 0; }
         if (!hold && !sw.stuck && swing && (sw.th > 0.9f || sw.om > -2 || !in.ldown)) { if (!(sw.om < -3 && sw.th < 1.6f)) swing = false; }
         float want = 0; if (swing && hold) { // the mouse says how hard the arms pull; the head decides how fast it follows
             float K = 0.00020f * (0.45f + setSens * 0.11f), back = mvx * side(), sp = sqrtf(mvx * mvx + mvy * mvy); want = back > 0 ? clampf(back * K * 2.2f, 0, 1) : -clampf(tmax(-back, sp * 0.8f) * K * 1.8f, 0, 1); if (fabsf(back) < 60 && sp < 90) want = 0;
             if (back < -120) { fsx += -back * dt; fsy += mvy * dt; } else if (back > 120 && sw.th < 1.0f) fsx = fsy = 0;
             if (fsx > 25) { float an = atan2f(fsy, fsx) / DEG, s = an < 0 ? -1.0f : 1.0f, m = fabsf(an), q = m < 10 ? 0 : m < 34 ? (m - 10) / 24 * 45 : tmin(58.0f, 45 + (m - 34) * 0.35f); float tt = s * q * DEG; tt = clampf(tt, -30 * DEG, 58 * DEG); tilt += (tt - tilt) * tmin(1.0f, dt * 26); }
         }
-        drive += (want - drive) * tmin(1.0f, dt / 0.028f); sw.tilt = tilt; bool was = sw.stuck; int n = tmax(1, (int)(dt * 480 + 0.5f)); if (swing || sw.stuck) for (int i = 0; i < n; i++) if (sw.step(dt / n, drive)) { if (hasAim) land(); else if (sw.th < -0.7f) sw.rebound(1.0f); if (hasAim) break; }
+        drive += (want - drive) * tmin(1.0f, dt / 0.028f); sw.tilt = tilt; bool was = sw.stuck; int n = tmax(1, (int)(dt * 480 + 0.5f)); if (swing || sw.stuck) for (int i = 0; i < n; i++) {
+            float th0 = sw.th; bool in0 = sw.step(dt / n, drive); if (in0 && hasAim) { land(); axClear = false; break; } if (in0 && sw.th < -0.7f) sw.rebound(1.0f); if (sw.stuck || embed > 0.001f) continue;
+            mat3 R1; vec3 O1; axePose(sw.th, R1, O1); bool tch = axeInWood(R1, O1, aimW); if (!tch) { axClear = true; continue; } if (!axClear) continue; /* it started out in there: let it come free first */
+            float sp0 = sw.speed(); sw.th = th0; if (sp0 < 1.6f) { sw.om = 0; continue; } /* wood stops the handle dead, and the blow goes into your hands */
+            thump(clampf(sw.energy() / 70, 0.2f, 1)); if (sw.om < 0 && hasAim) if (Live* l = liveOf(aimW)) { l->strokes++; l->seen = true; } sw.om *= -0.22f; sw.wind = tmax(0.0f, sw.wind - 0.02f);
+        }
         if (was && !sw.stuck) { snd(S_FREE, 0.30f, 0, rnd(0.9f, 1.1f)); embed = 0; fsx = fsy = 0; } if (!swing) { sw.wind = tmin(1.0f, sw.wind + dt * 0.12f); } else sw.wind = tmin(1.0f, sw.wind + dt * 0.055f);
         embedT += dt; if (!sw.stuck && embedT > 0.09f) embed = approach(embed, 0, dt * 0.6f); blend = approach(blend, swing || sw.stuck ? 1.0f : 0.0f, dt * 6.0f); if (a) { a->whoosh = swing ? clampf((sw.speed() - 3) / 9, 0, 1) : 0; a->breath = clampf(1.25f - sw.wind * 1.25f, 0, 1); }
         // honing: same motion, other tool
@@ -131,6 +165,7 @@ struct Game {
         // what the eye rests on
         // aimed from where you stand, not from where the last stroke left your shoulders: a quick second blow goes where you point
         if (!swing) { const vec3 eye = base, az = V(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch)); struct { vec3 z; } cam = { az }; hover = -1; float best = 1e9f; for (size_t i = 0; i < w.trees.size(); i++) { WTree& t = w.trees[i]; float dx = t.p.x - eye.x, dz = t.p.z - eye.z, R = t.d.D * 0.75f; if (dx * dx + dz * dz > (4.2f + R) * (4.2f + R) || t.st) continue; float mx = 2.35f + tmin(1.3f, t.d.D * 0.4f), d = -1; if (t.live >= 0) { CutTree& c = live[t.live]->t; if (c.state >= CutTree::FREE || c.tilt() > 0.14f) continue; d = c.raycast(eye - c.base, cam.z, mx + R); } else { float A = cam.z.x * cam.z.x + cam.z.z * cam.z.z, B = -(dx * cam.z.x + dz * cam.z.z), rr = trunkRadius(t.d, 0, 1.0f), C = dx * dx + dz * dz - rr * rr, disc = B * B - A * C; if (disc > 0 && A > 1e-4f) d = (-B - sqrtf(disc)) / A; } if (d > 0 && d < mx && d < best) { vec3 p = eye + cam.z * d; float h = p.y - t.p.y; if (h > 0.02f && h < tmin(2.45f, 1.30f + t.d.D * 0.55f)) { best = d; hover = (int)i; hoverP = p; hoverD = d; } } } }
+        if (!swing) { hoverBad = false; if (hover >= 0 && w.trees[hover].live >= 0) { aimF = V(sinf(yaw), 0, cosf(yaw)); vec3 v, e; frameOf(lastTilt, v, e); hoverBad = live[w.trees[hover].live]->t.haftIn(hoverP - w.trees[hover].p, v, e, sw.haft); } }   // no room for the handle there
     }
 
     // ---- trees that are moving
@@ -182,7 +217,7 @@ struct Game {
         if (sc == SC_PLAY && in.hit[VK_ESCAPE]) { sc = SC_PAUSE; sel = 0; inSet = false; in.hit[VK_ESCAPE] = false; run = false; if (!sw.stuck) swing = false; }
         if (sc == SC_TITLE) { float z = 8 + fmodf(time * 0.9f, 60); z = 14 + 10 * sinf(time * 0.05f); pos = V(World::trailX(z), 0, z); pos.y = w.ground(pos.x, pos.z); yaw = atan2f(World::trailX(z + 14) - pos.x, 14) + 0.12f * sinf(time * 0.11f); pitch = 0.16f + 0.05f * sinf(time * 0.13f); vel = V(0, 0, 0); }
         if (hurtT > 0) { hurtT += dt; if (hurtT > 1.2f) black = tmin(1.0f, (hurtT - 1.2f) * 1.5f); if (hurtT > 5.5f && cardJob >= 0 && cardT > 0) { hurtT = 0; } else if (hurtT > 5.5f) { bool mine = false; for (Live* l : live) if (l->hitPlayer && l->t.state != CutTree::DOWN) mine = true; if (!mine && cardJob < 0) { hurtT = 0; say("THE TREE CAUGHT YOU. KEEP AN EYE ON IT.", 4); } } }
-        if (run) { preload(); updateSwing(dt); updatePlayer(dt); updateTrees(dt); updateBits(dt); for (Live* l : live) sync(l); autosave(dt); }
+        if (run) { preload(); updateSwing(dt); updatePlayer(dt); updateTrees(dt); updateBits(dt); for (Live* l : live) sync(l); updateLumps(dt); autosave(dt); }
         if (cardJob >= 0 && sc == SC_PLAY) { float b = cardT; cardT += dt; if (b <= 0 && cardT > 0) { sc = SC_CARD; cardT = 0.001f; if (!cardCrushed) snd(S_GOOD, 0.34f); hurtT = 0; } } else if (sc == SC_CARD) cardT += dt; if (sc == SC_END) cardT += dt;
         scene(); fi.ui.clear(); fi.blur = approach(fi.blur, bl, dt * 5); fi.black = black * black; fi.tired = clampf(0.5f - sw.wind, 0, 0.5f) * 1.4f * (sc == SC_PLAY); fi.hurt = hurt; fi.time = time; fi.w = iw; fi.h = ih; ui();
     }
@@ -228,15 +263,17 @@ struct Game {
         // ground, cut trees, stakes
         one(1 | 2 | 4, as.ground, 0, mkInst(ident(), V(1, 1, 1), V(0, 0, 0), zero4, unit4));
         for (Live* l : live) { CutTree& t = l->t; if (len(t.base - eye) > 280) continue; int jb = w.trees[l->wi].job; float aa[4] = { (float)t.d.sp, (float)(t.d.seed % 97), jb >= job && jb >= 0 ? 1.0f : 0.0f, 0 }, bb[4] = { t.d.D, 1, t.d.hollowDir, t.d.hollow }; /* local coordinates are meters already */ mat3 lm; vec3 lo; t.logFrame(lm, lo); if (!l->split) { lm = ident(); lo = t.base; } Inst st = mkInst(ident(), V(1, 1, 1), t.base, aa, bb), lg = mkInst(lm, V(1, 1, 1), lo, aa, bb); st.b[0] = lg.b[0] = t.d.D; if (l->vb[0].b) one(7, as.axe, 0, st, l->vb[0].b, l->ib[0].b, l->cnt[0]); if (l->split && l->vb[1].b) one(7, as.axe, 0, lg, l->vb[1].b, l->ib[1].b, l->cnt[1]); if (l->vb[2].b) one(7, as.axe, 0, lg, l->vb[2].b, l->ib[2].b, l->cnt[2]); }
+        for (Body& q : lumps) { if (!q.vb.b || len(q.b.p - eye) > 90) continue; const WTree& T = w.trees[q.b.wi]; float aa[4] = { (float)T.d.sp, (float)(T.d.seed % 97), 0, 0 }, bb[4] = { T.d.D, 1, T.d.hollowDir, T.d.hollow }; one(7, as.axe, 0, mkInst(q.b.R, V(1, 1, 1), q.b.p - q.b.R * q.b.com, aa, bb), q.vb.b, q.ib.b, q.cnt); }
         for (int j = 0; j < NJOB; j++) if (len(w.stakeP[j] - eye) < 90) { float k = clampf(0.9f + jobs()[j].t.D * 0.7f, 1, 2.6f); one(7, as.stake, 0, mkInst(yawM(j * 1.3f), V(k, k, k), w.stakeP[j], zero4, unit4)); }
         hands(); particles();
     }
     void sleeve(vec3 A, vec3 B, float r0, int passes) { vec3 d = B - A; float l = len(d); if (l < 0.01f) return; mat3 m; m.y = d * (1 / l); m.x = norm(cross(m.y, fabsf(m.y.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0))); m.z = cross(m.x, m.y); const float aa[4] = { 0,0,0,0 }, bb[4] = { 1,1,0,0 }; one(passes, as.tube, 0, mkInst(m, V(r0, l, r0), A, aa, bb)); }
     void hands() {
         if (sc == SC_TITLE || hurtT > 0 || sc == SC_END) return; float L = sw.haft, sd = side(); vec3 v, e; frameOf(tilt, v, e); // swing pose: the whole axe turns about the body
-        float th = sw.th, Lp = sw.reach(); vec3 P = aimP + v * embed, C = P + e * Lp, k = -cross(v, e), x1 = rotv(e, k, th), z1 = rotv(v, k, th); mat3 R1; R1.x = x1; R1.z = z1; R1.y = cross(z1, x1); vec3 O1 = C - x1 * Lp + V(0, 0.20f * smooth(0.1f, 2.2f, th), 0); if (sw.stuck) { float wob = drive * 0.05f; O1 += e * 0.0f; R1.x = norm(R1.x - v * wob); R1.z = norm(R1.z - R1.x * dot(R1.z, R1.x)); R1.y = cross(R1.z, R1.x); }
+        float th = sw.th; mat3 R1; vec3 O1; axePose(th, R1, O1); if (sw.stuck) { float wob = drive * 0.05f; O1 += e * 0.0f; R1.x = norm(R1.x - v * wob); R1.z = norm(R1.z - R1.x * dot(R1.z, R1.x)); R1.y = cross(R1.z, R1.x); }
         float ib = bob, ph = (stepD / 0.78f + (stepL ? 1 : 0)) * PI; vec3 rt = cam.x * sd; mat3 R0; R0.x = norm(rt * -0.46f - cam.y * 0.80f - cam.z * 0.30f); R0.z = norm(cam.z * 0.80f - rt * 0.60f); R0.z = norm(R0.z - R0.x * dot(R0.z, R0.x)); R0.y = cross(R0.z, R0.x); vec3 O0 = eye + cam.z * 0.68f + rt * (0.40f + (L - 0.42f) * 0.10f) + cam.y * (-0.10f + (L - 0.42f) * 0.22f - 0.012f * ib * cosf(ph * 2)) + cam.x * (0.012f * ib * sinf(ph));
         if (hone > 0) { mat3 Rh; Rh.x = norm(rt * -0.80f - cam.y * 0.52f + cam.z * 0.05f); Rh.z = norm(cam.y * 0.80f - rt * 0.45f - cam.z * 0.5f); Rh.z = norm(Rh.z - Rh.x * dot(Rh.z, Rh.x)); Rh.y = cross(Rh.z, Rh.x); float q = smooth(0, 1, hone); R0 = mixm(R0, Rh, q); O0 = mixv(O0, eye + cam.z * 0.56f + rt * 0.04f - cam.y * 0.06f, q); }
+        { float wantB = 0; while (wantB < 0.44f && axeInWood(R0, O0 - cam.z * wantB, -1)) wantB += 0.04f; axBack += (wantB - axBack) * 0.25f; O0 = O0 - cam.z * axBack; } // carried close to a trunk, the axe gets pulled in instead of going through it
         float b = smooth(0, 1, blend); mat3 R; R.x = norm(mixv(R0.x, R1.x, b)); R.z = mixv(R0.z, R1.z, b); R.z = norm(R.z - R.x * dot(R.z, R.x)); R.y = cross(R.z, R.x); vec3 O = mixv(O0, O1, b); axR = R; axO = O;
         const float aa[4] = { 0,3,0,0 }, bb[4] = { 1,1,0,0 }; Inst ai = mkInst(R, V(1, 1, 1), O, aa, bb); one(3, as.axe, 0, ai); one(3, as.haft[haftI], 0, ai);
         float slide = lerpf(0.34f, 1 - smooth(0.1f, 1.5f, th), b), s0 = L - 0.055f, s1 = lerpf(0.13f, L - 0.155f, slide); vec3 shB = eye - cam.y * 0.26f - cam.z * 0.06f, bodyTo = swing ? (O - eye) * (0.18f * b) : V(0, 0, 0);
@@ -296,7 +333,7 @@ struct Game {
             // breath and edge, only when they matter
             float y = H - M; if (sw.wind < 0.97f) { float ww = 190 * S; text(W - M - ww, y - 27 * S, 12 * S, "Breath", DIM); kerf(W - M - ww, y - 4 * S, W - M, y - 4 * S, 9 * S, rgba(0, 0, 0, 0.45f)); kerf(W - M - ww, y - 4 * S, W - M - ww + ww * tmax(0.02f, sw.wind), y - 4 * S, 7 * S, sw.wind < 0.3f ? RED : CREAM); y -= 44 * S; } if (sharp < 0.72f || in.key['R']) { float ww = 190 * S; text(W - M - ww, y - 27 * S, 12 * S, "Edge", DIM); kerf(W - M - ww, y - 4 * S, W - M, y - 4 * S, 9 * S, rgba(0, 0, 0, 0.45f)); kerf(W - M - ww, y - 4 * S, W - M - ww + ww * sharp, y - 4 * S, 7 * S, sharp < 0.4f ? RED : CREAM); }
             // where the edge will land
-            if (hover >= 0 && !swing && hone <= 0) { float x0, y0, x1, y1; const TreeDef& d = w.trees[hover].d; float hw = 0.062f * powf(3.4f * powf(d.D, 0.55f), 0.8f); hw = tmin(hw, d.D * 0.42f); vec3 rr = norm(V(cam.x.x, 0, cam.x.z)), n = V(cam.z.x, 0, cam.z.z) * -0.01f; if (project(hoverP - rr * hw + n, x0, y0) && project(hoverP + rr * hw + n, x1, y1)) { line(x0, y0 + 1.5f * S, x1, y1 + 1.5f * S, 3 * S, rgba(0, 0, 0, 0.35f)); line(x0, y0, x1, y1, 2.2f * S, rgba(1, 0.95f, 0.85f, 0.8f)); } } else if (!swing && hone <= 0) rect(W * 0.5f - 2 * S, H * 0.5f - 2 * S, 4 * S, 4 * S, rgba(1, 0.96f, 0.88f, 0.55f), 2);
+            if (hover >= 0 && !swing && hone <= 0) { float x0, y0, x1, y1; const TreeDef& d = w.trees[hover].d; float hw = tmin(0.062f, d.D * 0.42f); vec3 rr = norm(V(cam.x.x, 0, cam.x.z)), n = V(cam.z.x, 0, cam.z.z) * -0.01f; if (project(hoverP - rr * hw + n, x0, y0) && project(hoverP + rr * hw + n, x1, y1)) { line(x0, y0 + 1.5f * S, x1, y1 + 1.5f * S, 3 * S, rgba(0, 0, 0, 0.35f)); line(x0, y0, x1, y1, 2.2f * S, hoverBad ? withA(RED, 0.9f) : rgba(1, 0.95f, 0.85f, 0.8f)); } } else if (!swing && hone <= 0) rect(W * 0.5f - 2 * S, H * 0.5f - 2 * S, 4 * S, 4 * S, rgba(1, 0.96f, 0.88f, 0.55f), 2);
             // the swing drawn at the cut: longer the further back the axe is, orange while the body is wound up. Wait at the top and it fades
             if (swing && hasAim && !sw.stuck) { float x0, y0; if (project(aimP, x0, y0)) { float q = tilt, L = (10 + 62 * clampf(sw.th / 2.4f, 0, 1)) * S, k = sw.th > 1.4f ? clampf((sw.th - sw.rest) / 0.32f, 0, 1) : sw.om < -3 ? 1.0f : 0.0f, al = 0.9f * smooth(0.0f, 0.35f, sw.th), x1 = x0 + side() * L * cosf(q), y1 = y0 - L * sinf(q); kerf(x1, y1 + 1.5f * S, x0, y0 + 1.5f * S, 7 * S, rgba(0, 0, 0, 0.4f * al)); kerf(x1, y1, x0, y0, (4 + 2.5f * k) * S, rgba(lerpf(1.0f, 0.98f, k), lerpf(0.95f, 0.55f, k), lerpf(0.85f, 0.18f, k), al)); } }
             bool begun = job < NJOB && w.trees[w.jobTree[job]].live >= 0 && live[w.trees[w.jobTree[job]].live]->t.state != CutTree::STAND;

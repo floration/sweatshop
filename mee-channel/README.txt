@@ -29,6 +29,8 @@ HOW IT CUTS
 - Wood is a bundle of fibers. Square across them the axe stops early; slanted it goes in deeper. A chip only comes out
   when its fibers are cut at both ends: one slanted cut from above, one flat cut that meets it below.
 - A deep cut that frees nothing pinches the bit. Too flat an angle on the bark glances off. Hitting dirt dulls the edge.
+- The handle is as real as the bit. In a deep narrow hole it hits the sides and the blow is lost, and it knocks against
+  other trees on the way back too. The mark turns red where it won't fit: step round, or open the cut wider.
 - Swinging without a break makes you tired: less force, worse aim.
 
 FELLING
@@ -43,9 +45,13 @@ FELLING
 
 WHAT IS SIMULATED
 The lower trunk is a grid of up to 65 million voxels, about a centimeter each. Every stroke is worked out from the
-head's energy, the angle to the grain, the species' hardness and the edge. After each one the bending stress is computed for every slice of the trunk;
-when the weakest one passes the strength of that species its fibers start to snap, one bundle after another, and the
-tree goes over on what is left. Weight, height and wood strength are real numbers: the redwood is about 339 tons.
+head's energy, the angle to the grain, the species' hardness and the edge.
+After each one the game works out which wood is still joined to which, in three dimensions. Whatever is joined to neither
+the ground nor the crown breaks off as a lump with its own weight and falls, slides and lands. So does a lump on a thread
+too thin to hold it. For the rest it solves how the load runs down the fibers and across them; wood that carries nothing
+doesn't count, and where the sideways force is too much the trunk splits along the grain. When the weakest place passes
+the strength of that species its fibers snap, one bundle after another, and the tree goes over on what is left. A trunk
+cut right through on a slope or in steps falls as well. Weight, height and wood strength are real numbers: the redwood is about 339 tons.
 Nothing is sped up. A stroke takes out the same wood on the redwood as it does on the first birch, so the last trees
 are real work: thousands of strokes, many evenings. The game saves half-cut trees by itself every few minutes.
 
@@ -58,7 +64,8 @@ window is opened without being shown. If one of those fails, so does the build. 
 a set of pictures into shots\ as well. On the three biggest trees the bot only does its first 250 strokes for real and
 then fells a quick copy with oversized strokes; with a file called full.req it cuts all of them down stroke by stroke.
 
-  src\tree.h       the wood: cutting, stress, hinge, fall
+  src\tree.h       the wood: cutting, hinge, fall, loose lumps
+  src\graph.h      what is joined to what, and what carries what
   src\swing.h      the axe as a weight on two arms
   src\levels.h     the eight marked trees
   src\world.h      land, trail, forest
