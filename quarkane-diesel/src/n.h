@@ -2,7 +2,7 @@
 #include "s.h"
 #include <map>
 #include <deque>
-const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=2;
+const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=3;
 enum{kCN=1,kIN,kDC,kIQ,kAC=64,kRJ,kSN,kIR,kKK,kCH};
 struct Ad{U ip=0;H po=0;bool operator==(Ad b)const{return ip==b.ip&&po==b.po;}st s()const{char b[32];snprintf(b,32,"%u.%u.%u.%u:%u",ip>>24,ip>>16&255,ip>>8&255,ip&255,po);return b;}
 static bool ps(st s,Ad&o){int p=PT;size_t c=s.rfind(':');if(c!=st::npos){p=atoi(s.c_str()+c+1);s=s.substr(0,c);if(p<=0||p>65535)return false;}if(s.empty()||s=="localhost")s="127.0.0.1";addrinfo h{},*r=0;h.ai_family=AF_INET;h.ai_socktype=SOCK_DGRAM;if(getaddrinfo(s.c_str(),0,&h,&r)||!r)return false;o.ip=ntohl(((sockaddr_in*)r->ai_addr)->sin_addr.s_addr);o.po=H(p);freeaddrinfo(r);return true;}};
@@ -30,7 +30,7 @@ void addb(int i){static const char*n[]={"ketamine kev","diesel dan","sniff","gut
 void tx(int i,const st&x){Ev e;e.k=eTX;e.e=i;e.p=x.empty()?1:2;e.x=x.empty()?sv->q[i].nm:x;sv->out(e,0,0);}
 void drp(int i,const char*y){Cn&k=c[i];if(!k.on)return;Wr w;w.h(kKK);w.u4(k.no);w.s(y);s.tx(k.a,w.b.data(),(int)w.b.size());k.on=false;k.q.clear();sv->kill(i,0,wN+21);sv->q[i].st=0;Ev e;e.k=eTX;e.e=i;e.p=3;e.x=sv->q[i].nm;sv->out(e,0,0);if(i<17&&nb>=17-i)addb(i);}
 U cky(Ad a){U h=ck^a.ip*2654435761u;h=(h^h>>15^a.po)*2246822519u;h^=h>>13;return h?h:1;}
-void lo(int i,Rd r){Pl_&p=sv->q[i];B l[5];fo(k,5)l[k]=r.u1();int pk=r.u1(),g=r.u1(),mk=r.u1();if(r.bad)return;if(mk<kN)p.mk=B(mk);fo(k,5)if(!l[k]||l[k]>=wN||wd[l[k]].c!=k)return;if(!pk||pk>=pN||!g||g>=gN)return;memcpy(p.wl,l,5);p.pk=B(pk);p.gt=B(g);}
+void lo(int i,Rd r){Pl_&p=sv->q[i];B l[5];fo(k,5)l[k]=r.u1();int pk=r.u1(),g=r.u1(),mk=r.u1(),k_=r.u1();if(r.bad)return;if(mk<kN)p.mk=B(mk);if(k_<cN)p.cl=B(k_);fo(k,5)if(!l[k]||l[k]>=wN||wd[l[k]].c!=k)return;if(!pk||pk>=pN||!g||g>=gN)return;memcpy(p.wl,l,5);p.pk=B(pk);p.gt=B(g);}
 void poll(){B b[2048];Ad a;int n;double t=nw();while((n=s.rx(a,b,sizeof b))>0){if(ls>0&&rand()/32768.f<ls)continue;Rd r{b,n};if(r.u4()!=MG)continue;int k=r.u1();
 if(k==kIQ&&n>=160){Wr w;w.h(kIR);w.s(nm);int c_=0;fr(i,1,17)if(sv->q[i].st)c_++;w.u1(c_);w.u1(16);w.u4(sv->sd);w.u1(sv->md);s.tx(a,w.b.data(),(int)w.b.size());continue;}
 if(k==kCN){U v=r.u4(),no=r.u4(),co=r.u4();st nm_=r.s();if(r.bad)continue;if(v!=PV){Wr w;w.h(kRJ);w.s("version");s.tx(a,w.b.data(),(int)w.b.size());continue;}if(co!=cky(a)){Wr w;w.h(kCH);w.u4(no);w.u4(cky(a));s.tx(a,w.b.data(),(int)w.b.size());continue;}int j=0;fr(i,1,17)if(c[i].on&&c[i].a==a){if(c[i].no==no)j=i;else drp(i,"reconnect");}
@@ -44,11 +44,11 @@ void snap(){static Ws ws;sv->pack(ws);double t=nw();fr(i,1,17)if(c[i].on){Cn&q=c
 void step(){if(!on)return;poll();double t=nw();if(t-nx>.25)nx=t-.05;while(t>=nx){nx+=FT;sv->tick();snap();}}};
 struct Sp_{U tk=0;double t=0;Fs f;};
 struct Rp{bool on=false;V o,v,a;Np n;};struct Re{bool on=false;V o,v,a,n;Ne e;int age=0;};
-struct Cl{Us s;Ad sa;int ph=0;U no=0,ck=0,sd_=0;st er,nm="player",ad;double ls=0,lr=0,cs=0;int id=0;std::deque<Sp_>q;C cm[1024];P pr[1024];U sq=1;P p,pp;V eo;double of=0;bool oi=false;F lat[512]={},jt=.009f,jg=.009f;U ln_=0;double jl=0,rt=0;U le=0;std::map<U,Ev>hd;vc<Ev>ev;std::deque<st>sc;H ss=1;B lo[8]={1,9,7,3,24,1,1,0};st nms[17];double ac=0,lp_=0;H lb=0;Bd bo[16];U lk=0,rk=0;int misp=0,rep=0,*xd=0;F loss=0;
+struct Cl{Us s;Ad sa;int ph=0;U no=0,ck=0,sd_=0;st er,nm="player",ad;double ls=0,lr=0,cs=0;int id=0;std::deque<Sp_>q;C cm[1024];P pr[1024];U sq=1;P p,pp;V eo;double of=0;bool oi=false;F lat[512]={},jt=.009f,jg=.009f;U ln_=0;double jl=0,rt=0;U le=0;std::map<U,Ev>hd;vc<Ev>ev;std::deque<st>sc;H ss=1;B lo[9]={1,9,7,3,24,1,1,0,0};st nms[17];double ac=0,lp_=0;H lb=0;Bd bo[16];U lk=0,rk=0;int misp=0,rep=0,*xd=0;F loss=0;
 struct Fg{U tk=0;int n=0;U m=0;vc<B>b[16];}fg[8];std::function<void(const Ev&)>fx;
 void st_(const st&x){if(sc.size()<16)sc.push_back(x);}
-void sl_(){st x="l";x.append((char*)lo,8);st_(x);}
-bool go(const st&a,const st&n){bye();ad=a;nm=n;if(!Ad::ps(a,sa)){er="bad address";return false;}if(!s.op(0)){er="no socket";return false;}Us z=s;B kl[8];memcpy(kl,lo,8);auto f=fx;F l=loss;*this=Cl();s=z;loss=l;fx=f;memcpy(lo,kl,8);ad=a;nm=n;Ad::ps(a,sa);no=R(U(nw()*1e7)^GetTickCount()).u();ph=1;cs=nw();ls=-1;return true;}
+void sl_(){st x="l";x.append((char*)lo,9);st_(x);}
+bool go(const st&a,const st&n){bye();ad=a;nm=n;if(!Ad::ps(a,sa)){er="bad address";return false;}if(!s.op(0)){er="no socket";return false;}Us z=s;B kl[9];memcpy(kl,lo,9);auto f=fx;F l=loss;*this=Cl();s=z;loss=l;fx=f;memcpy(lo,kl,9);ad=a;nm=n;Ad::ps(a,sa);no=R(U(nw()*1e7)^GetTickCount()).u();ph=1;cs=nw();ls=-1;return true;}
 void bye(){if(ph==2){Wr w;w.h(kDC);w.u4(no);fo(i,3)s.tx(sa,w.b.data(),(int)w.b.size());}s.cs();ph=0;q.clear();}
 void in_(Rd r){U no_=r.u4();if(no_!=no)return;U tk=r.u4();int k=r.u1(),n=r.u1();if(!n||n>16||k>=n||int(tk-lk)<=0)return;Fg&g=fg[tk&7];if(g.tk!=tk){g.tk=tk;g.m=0;g.n=n;}if(k>=g.n)return;g.b[k].assign(r.b+r.p,r.b+r.n);g.m|=1u<<k;if(g.m!=(1u<<g.n)-1)return;vc<B>a;fo(i,g.n)a.insert(a.end(),g.b[i].begin(),g.b[i].end());Rd z{a.data(),(int)a.size()};
 Sp_ x;x.tk=z.u4();x.t=z.u4()*.001;U ak=z.u4(),bs=z.u4();H as=z.u2();static Fs zr;const Fs*b=bs?0:&zr;if(bs)fa(y,q)if(y.tk==bs)b=&y.f;if(!b)return;if(!dr(z,x.f,*b))return;lk=tk;lr=nw();while(!sc.empty()&&Z(as-ss)>=0){sc.pop_front();ss++;}
@@ -58,7 +58,7 @@ id=x.f.s.id;fo(i,16){const Np&n_=x.f.w.p[i];bo[i].on=n_.st==1&&i+1!=id;V S_=pd[n
 int tm(){return q.empty()||!id?0:q.back().f.w.p[id-1].tm;}
 void rcn(const Sp_&x,U ak){const P&sp=x.f.s.p;if(w.sd!=x.f.w.g.sd)return;if(ak&&sq-ak<1000&&!memcmp(&pr[ak&1023],&sp,sizeof(P)))return;misp++;if(xd){const B*a=(B*)&pr[ak&1023],*b=(B*)&sp;fo(i,sizeof(P))if(a[i]!=b[i]){xd[i]++;break;}}V o=p.o;P z=sp;pp=z;auto a=pe;auto b=pu;pe=[](int,Q){};pu=[](int,int,bool){};bd=bo;int n=0;if(sq-ak<200)fr(i,ak+1,sq){pp=z;stp(z,cm[i&1023],id,tm());pr[i&1023]=z;n++;}rep+=n;pe=a;pu=b;V d=o-z.o;p=z;eo+=d;if(ln(eo)>90||!z.on)eo=V();}
 void poll(){if(!ph)return;double t=nw();B b[2048];Ad a;int n;while((n=s.rx(a,b,sizeof b))>0){if(!(a==sa)||(loss>0&&rand()/32768.f<loss))continue;Rd r{b,n};if(r.u4()!=MG)continue;int k=r.u1();if(k==kCH&&ph==1){if(r.u4()==no){ck=r.u4();ls=-1;}}else if(k==kAC){if(r.u4()==no&&ph==1){id=r.u1();sd_=r.u4();ph=2;lr=t;}}else if(k==kRJ&&ph==1){er=r.s();ph=0;}else if(k==kKK){if(r.u4()==no){er=r.s();ph=0;}}else if(k==kSN&&ph==2)in_(r);if(!ph){s.cs();return;}}
-if(ph==1){if(t-cs>10){er="no answer";ph=0;s.cs();return;}if(t-ls>.5||ls<0){ls=t;Wr w;w.h(kCN);w.u4(PV);w.u4(no);w.u4(ck);w.s(nm);w.r(lo,8);s.tx(sa,w.b.data(),(int)w.b.size());}}else if(ph==2&&t-lr>10){er="connection lost";bye();}}
+if(ph==1){if(t-cs>10){er="no answer";ph=0;s.cs();return;}if(t-ls>.5||ls<0){ls=t;Wr w;w.h(kCN);w.u4(PV);w.u4(no);w.u4(ck);w.s(nm);w.r(lo,9);s.tx(sa,w.b.data(),(int)w.b.size());}}else if(ph==2&&t-lr>10){er="connection lost";bye();}}
 F dl(){return 2*FT+mn(.05f,mx(.001f,jt+.001f));}
 void clk(){double t=nw();jt+=(jg-jt)*.02f;rt=t+of-dl();}
 void tick(C c){if(q.empty()||w.sd!=q.back().f.w.g.sd)return;{const Gs&g=q.back().f.w.g;if(g.md==mBO&&g.rs==1)frz(c);}c.s=sq;c.t=U(rt*1000);c.p=c.b&~lb;lb=c.b;c.ms=TK;cm[sq&1023]=c;bd=bo;pp=p;pe=[&](int k,Q x){if(fx){Ev e;e.k=k;e.e=id;e.p=x;e.o=k==eFI?eye(p):p.o;e.a=p.a;fx(e);}};pu=[&](int g,int k,bool){if(fx){Ev e;e.k=eGU;e.e=id;e.p=Q(g)|Q(k)<<8;e.o=eye(p);e.a=p.a;fx(e);}};stp(p,c,id,tm());pr[sq&1023]=p;sq++;eo*=expf(-FT*1000/60);snd();}

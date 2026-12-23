@@ -16,8 +16,46 @@ f11                  fullscreen
 
 GAME
 Up to 16 players, bots fill in. A new city every match. Pick the mode in PLAY.
-27 weapons, 5 gadgets, 6 perks. Pick them in LOADOUT.
+35 weapons (9 of them melee), 5 gadgets, 12 perks. Pick them in LOADOUT.
+10 ready-made classes with a bonus each in CLASSES. A new class starts on your next life. Gladiator ignores classes.
 12 masks. Pick one in MASKS, everyone sees it.
+
+MELEE
+LEECH      heals you a little on every hit
+YOYO       hold it out and steer it
+KNIFE      fast, 95 damage in the back, you run 12% faster holding it
+BAT        sends people flying
+SAWBLADE   hold to grind, slows whoever is in it
+KATANA     every swing dashes forward
+SPEAR      long reach, headshots count
+SCYTHE     hits everyone around you and heals 8 for each
+KNUCKLES   every third hit is an uppercut
+
+PERKS (shift is the ability)
+HOOLIGAN   dash and wall jump
+MIDGET     small, climbs walls
+WHEEL      rolls fast and keeps its speed
+JETPACK    flies
+COURIER    air jump and blink
+BASTION    shield and ground slam
+SPIDER     hold to swing on a web
+GHOST      invisible until you attack or press it again. Hold jump to glide
+VAMPIRE    pounce. A third of the damage you do heals you
+CHRONO     drops a beacon. Press again within 7 seconds to go back to it with your old health
+BERSERK    faster and up to 40% stronger when hurt. Hold to ram people
+BOOMER     blasts you into the air. Explodes when killed
+
+CLASSES
+BRUISER    knuckles, berserk    melee hits 30% harder
+ASSASSIN   knife, ghost         a kill refills stamina and gives 30 health
+SNIPER     spear, spider        headshots hit 30% harder
+MEDIC      yoyo, courier        heals itself and teammates close by
+DEMOMAN    bat, boomer          own explosions barely hurt
+TANK       sawblade, bastion    40 more health
+RUNNER     katana, wheel        reloads 40% faster
+TRAPPER    leech, chrono        traps, glue and leashes last twice as long
+REAPER     scythe, vampire      every kill adds 10 max health, up to 50
+GAMBLER    random every life    hits 15% harder
 
 MODES
 FREE FOR ALL  first to 25 kills
@@ -38,7 +76,7 @@ PLAY hosts on UDP port 27977. JOIN lists games on the LAN or takes an address. F
 BUILD
 build.bat finds Visual Studio Build Tools, or g++, and writes quarkane-diesel.exe and quarkane-diesel_prebuilt.exe.
 The Vulkan SDK is only needed to change shaders/sky.*. Cocaine Diesel's shaders ship as SPIR-V in src/assets.pak.
-Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, m0 to m7) run as self-tests after the build. Pictures land in obj.
+Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, gear, fp, m0 to m7) run as self-tests after the build. Pictures land in obj.
 Settings go to quarkane-diesel.cfg. The baked sky is cached in %LOCALAPPDATA%\quarkane-diesel.
 
 CREDITS
