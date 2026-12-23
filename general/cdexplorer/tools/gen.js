@@ -379,7 +379,7 @@ for (const e of data.e) kindCount[EK[e[2]]] = (kindCount[EK[e[2]]] || 0) + 1;
 data.stats = { files: files.length, lines: files.reduce((s, f) => s + f.count, 0), funcs: symNodes.filter((n) => n.k === 'func').length, types: symNodes.filter((n) => n.k === 'type').length, data: symNodes.filter((n) => n.k === 'data').length, edges: data.e.length };
 const gz = zlib.gzipSync(Buffer.from(JSON.stringify(data)), { level: 9 }).toString('base64');
 const html = read('src/page.html').toString()
-  .replace('/*STYLE*/', () => read('src/style.css').toString().replace('FONTDATA', read('determination.ttf').toString('base64')))
+  .replace('/*STYLE*/', () => read('src/style.css').toString())
   .replace('/*APP*/', () => read('src/app.js').toString())
   .replace('MAPDATA', () => gz);
 fs.writeFileSync(path.join(OUT, 'index.html'), html);

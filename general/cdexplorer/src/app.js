@@ -2,13 +2,13 @@
 (async () => {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const FONT = 'Determination, monospace';
+// Arial for words, the browser's own monospace font for code. Titles are laid out as 32, everything else as 16.
+const font = (px) => (px > 20 ? 'bold 27px' : '15px') + ' Arial, Helvetica, sans-serif';
 
 // ---------- unpack ----------
 const bin = Uint8Array.from(atob($('data').textContent.trim()), (c) => c.charCodeAt(0));
 $('data').remove();
 const D = JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-await document.fonts.load('16px Determination');
 const MOD = 0, SUB = 1, UNIT = 2, FUNC = 3, TYPE = 4, DATA = 5, ASSET = 6;
 const REPO = 'https://github.com/mikejsavage/cocainediesel/blob/' + D.commit + '/';
 const COLORS = { client: '#ffcc26', cgame: '#ff64ff', renderer: '#00ffaa', shaders: '#64ff64', audio: '#b46bff', server: '#ff4b7d', game: '#ff8a2b', shared: '#28ccff', core: '#d6d6d6', platform: '#9a9aa8', tools: '#d3a468', assets: '#f0e2a0', libs: '#86a0b8' };
@@ -22,7 +22,7 @@ for (const n of N) {
 }
 const E = D.e;
 E.forEach((e, i) => { N[e[0]].out.push(i); N[e[1]].in.push(i); });
-// Vec3, Min2 and friends are used everywhere. Their wires would bury the map, so they only show when picked.
+// Vec3, Min2 and friends are used everywhere. Their wires would bury the map, so they only show on the helper itself.
 const hub = N.map((n) => n.k >= FUNC && n.k <= DATA && n.in.length > 45);
 const up = (i, depth) => { while (N[i].depth > depth) i = N[i].p; return i; };
 const inside = (i, a) => { while (i >= 0) { if (i === a) return true; i = N[i].p; } return false; };
@@ -39,18 +39,28 @@ const world = N.filter((n) => n.p < 0).reduce((b, n) => ({ x0: Math.min(b.x0, n.
 
 // ---------- camera ----------
 const cv = $('map'), g = cv.getContext('2d');
+g.font = '100px monospace';
+const CW = g.measureText('0').width / 100; // width of one code letter, for a 1px font
 let W = 0, H = 0, dpr = 1;
 const TOP = 58;
 const cam = { x: 0, y: 0, s: 0.05 };
 let fly = null, dirty = true, sel = -1, hover = -1, tour = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const side = () => (sel >= 0 && innerWidth > 760 ? 400 : 0);
+// The side panel is as wide as its code needs, up to 60% of the window, or as wide as it was dragged.
+let codeCols = 0, dragW = 0;
+const side = () => {
+  if (sel < 0 || innerWidth <= 760) return 0;
+  const want = dragW || (codeCols ? Math.min(Math.ceil((codeCols + 7) * 14 * CW) + 66, innerWidth * 0.6) : 400);
+  return Math.round(Math.max(Math.min(400, innerWidth * 0.6), Math.min(want, innerWidth - 240)));
+};
+const fitSide = () => document.documentElement.style.setProperty('--side', side() + 'px');
 const foot = () => (sel >= 0 && innerWidth <= 760 && !tour ? innerHeight * 0.46 : 0) + (tour ? 170 : 0);
 const minS = () => Math.min((W - 40) / (world.x1 - world.x0), (H - TOP - 60) / (world.y1 - world.y0)) * 0.7;
 const MAXS = 26;
 function resize() {
   dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); dirty = true;
+  fitSide();
 }
 function frameBox(x, y, w, h, fill = 0.86, cap = MAXS, bar = 38) {
   const top = TOP + bar, vw = W - side(), vh = H - top - foot();
@@ -96,7 +106,7 @@ function zoomAt(px, py, f) {
 // ---------- which boxes are open ----------
 const NEED = [42, 30, 24];
 const rep = new Int32Array(N.length), openA = new Float32Array(N.length);
-let openKey = '', wires = [], focusWires = [], focusKey = '';
+let openKey = '', focusWires = [], focusKey = '';
 const kindOn = [true, true, true, true, true, true, true];
 function updateOpen() {
   let key = 0, count = 0;
@@ -108,20 +118,9 @@ function updateOpen() {
     rep[n.i] = po ? n.i : rep[n.p];
   }
   const k = count + ':' + key + ':' + kindOn.map(Number).join('');
-  if (k !== openKey) { openKey = k; buildWires(); focusKey = ''; }
+  if (k !== openKey) { openKey = k; focusKey = ''; }
 }
 const HUBKINDS = (e) => e[2] !== 6 && hub[e[1]];
-function buildWires() {
-  const m = new Map();
-  for (const e of E) {
-    if (!kindOn[e[2]] || HUBKINDS(e)) continue;
-    const a = rep[e[0]], b = rep[e[1]];
-    if (a === b || inside(a, b) || inside(b, a)) continue;
-    const k = a * 65536 + b;
-    m.set(k, (m.get(k) || 0) + 1);
-  }
-  wires = [...m].map(([k, v]) => [Math.floor(k / 65536), k % 65536, v]).sort((a, b) => b[2] - a[2]);
-}
 const linked = new Map();
 function buildFocus(f) {
   const key = f + '|' + openKey;
@@ -150,7 +149,7 @@ function buildFocus(f) {
 
 // ---------- text ----------
 const widths = new Map();
-function tw(s, px) { const k = px + s; let w = widths.get(k); if (w === undefined) { g.font = px + 'px ' + FONT; w = g.measureText(s).width; if (widths.size > 30000) widths.clear(); widths.set(k, w); } return w; }
+function tw(s, px) { const k = px + s; let w = widths.get(k); if (w === undefined) { g.font = font(px); w = g.measureText(s).width; if (widths.size > 30000) widths.clear(); widths.set(k, w); } return w; }
 function cut(s, px, max) {
   if (tw(s, px) <= max) return s;
   if (max < px * 1.6) return '';
@@ -224,9 +223,9 @@ function drawTile(n, x, y, w, h, o, alpha) {
     if (big && tw(n.n, 32) > w - 20) big = false;
     const px = big ? 32 : 16, t = cut(n.n, px, w - 12);
     let ty = y + 8;
-    if (h > px + 8 && t) { g.font = px + 'px ' + FONT; g.fillStyle = byOrigin ? '#fff' : n.c; g.textBaseline = 'top'; g.fillText(t, Math.round(x + (big ? 10 : 7)), Math.round(ty)); ty += px + 6; }
+    if (h > px + 8 && t) { g.font = font(px); g.fillStyle = byOrigin ? '#fff' : n.c; g.textBaseline = 'top'; g.fillText(t, Math.round(x + (big ? 10 : 7)), Math.round(ty)); ty += px + 6; }
     if (n.d && w > 110) {
-      g.font = '16px ' + FONT; g.fillStyle = '#e6e6e6';
+      g.font = font(16); g.fillStyle = '#e6e6e6';
       const L = wrap(n.d, 16, w - 22), room = Math.floor((y + h - ty - (n.e.o ? 28 : 4)) / 18);
       for (let i = 0; i < Math.min(L.length, room); i++) g.fillText(i === room - 1 && L.length > room ? L[i].replace(/.{0,3}$/, '') + '..' : L[i], Math.round(x + (big ? 10 : 7)), Math.round(ty + i * 18));
       ty += Math.min(L.length, Math.max(0, room)) * 18 + 4;
@@ -245,13 +244,14 @@ function drawTile(n, x, y, w, h, o, alpha) {
   }
   g.globalAlpha = 1;
 }
+const untab = (l) => { let o = ''; for (const c of l) o += c === '\t' ? ' '.repeat(4 - o.length % 4) : c; return o; };
+const longest = (L) => L.reduce((m, l) => Math.max(m, l.length), 0);
 function layCode(n) {
   if (n.cl) return n.cl;
-  const L = codeOf(n).split('\n').map((l) => l.replace(/\t/g, '   ').replace(/\s+$/, ''));
+  const L = codeOf(n).split('\n').map((l) => untab(l).trimEnd());
   const Wd = n.w - 12, Hd = n.h - 24;
-  g.font = '32px ' + FONT;
-  const widest = Math.max(12, L.map((l) => Math.min(100, l.length)).sort((a, b) => a - b)[Math.floor(L.length * 0.97)]);
-  const cw = 0.5;
+  const widest = Math.max(12, Math.min(120, longest(L) + 1));
+  const cw = CW * 0.9;
   let best = null;
   for (let c = 1; c < 14; c++) { const per = Math.ceil(L.length / c), lh = Math.min(9, Hd / per, Wd / c / (widest * cw)); if (!best || lh > best.lh * 1.02) best = { c, per, lh, col: Wd / c }; }
   return (n.cl = Object.assign(best, { L }));
@@ -270,11 +270,11 @@ function drawLeaf(n, x, y, w, h, alpha, hot) {
   g.setLineDash([]);
   if (w < 44 || h < 18) return;
   const px = 20 * s > 40 && tw(n.n, 32) < w - 16 ? 32 : 16;
-  g.font = px + 'px ' + FONT; g.textBaseline = 'top';
+  g.font = font(px); g.textBaseline = 'top';
   const t = cut(n.n, px, w - 10);
   if (t) { g.fillStyle = hot ? '#fff' : n.k === FUNC ? '#f2f2f2' : n.c; g.fillText(t, Math.round(x + 6), Math.round(y + Math.min(4 * s, 8))); }
-  if (n.k === ASSET) { if (h > 40) { g.fillStyle = '#a9a9a9'; g.font = '16px ' + FONT; g.fillText(cut(n.e.ext + '  ' + bytes(n.e.size), 16, w - 10), Math.round(x + 6), Math.round(y + 26)); } return; }
-  if (s < 1.2) { if (h > 44 && w > 90) { g.fillStyle = '#a9a9a9'; g.font = '16px ' + FONT; const ln = n.lines + (n.lines === 1 ? ' line' : ' lines'), pc = n.e.o ? share(n.e.o) + '% qfusion' : ln; g.fillText(tw(ln + ', ' + pc, 16) < w - 10 && n.e.o ? ln + ', ' + pc : cut(pc, 16, w - 10) === pc ? pc : cut(ln, 16, w - 10), Math.round(x + 6), Math.round(y + 25)); } return; }
+  if (n.k === ASSET) { if (h > 40) { g.fillStyle = '#a9a9a9'; g.font = font(16); g.fillText(cut(n.e.ext + '  ' + bytes(n.e.size), 16, w - 10), Math.round(x + 6), Math.round(y + 26)); } return; }
+  if (s < 1.2) { if (h > 44 && w > 90) { g.fillStyle = '#a9a9a9'; g.font = font(16); const ln = n.lines + (n.lines === 1 ? ' line' : ' lines'), pc = n.e.o ? share(n.e.o) + '% qfusion' : ln; g.fillText(tw(ln + ', ' + pc, 16) < w - 10 && n.e.o ? ln + ', ' + pc : cut(pc, 16, w - 10) === pc ? pc : cut(ln, 16, w - 10), Math.round(x + 6), Math.round(y + 25)); } return; }
   const c = layCode(n), lh = c.lh * s, y0 = y + 22 * s;
   const fade = Math.max(0, Math.min(1, (s - 1.2) / 0.5));
   g.globalAlpha = alpha * fade;
@@ -283,11 +283,11 @@ function drawLeaf(n, x, y, w, h, alpha, hot) {
     for (let i = 0; i < c.L.length; i += lh < 1.4 ? 2 : 1) {
       const l = c.L[i]; if (!l) continue;
       const ind = l.length - l.trimStart().length;
-      g.fillRect(x + (6 + Math.floor(i / c.per) * c.col + ind * c.lh * 0.5) * s, y0 + (i % c.per) * lh, Math.min(c.col * s * 0.95, (l.length - ind) * lh * 0.5), Math.max(0.6, lh * 0.5));
+      g.fillRect(x + (6 + Math.floor(i / c.per) * c.col + ind * c.lh * CW * 0.9) * s, y0 + (i % c.per) * lh, Math.min(c.col * s * 0.95, (l.length - ind) * lh * CW * 0.9), Math.max(0.6, lh * 0.5));
     }
   } else {
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-    g.font = Math.max(1, lh * 0.98).toFixed(1) + 'px ' + FONT;
+    g.font = (lh * 0.9).toFixed(2) + 'px monospace';
     for (let i = 0; i < c.L.length; i++) {
       const l = c.L[i], ly = y0 + (i % c.per) * lh;
       if (!l || ly < TOP - lh || ly > H) continue;
@@ -295,7 +295,7 @@ function drawLeaf(n, x, y, w, h, alpha, hot) {
       if (lx > W || lx + c.col * s < 0) continue;
       g.fillStyle = /^\s*(\/\/|\*|\/\*|--|#)/.test(l) ? '#8c8c8c' : '#d6d6d6';
       const ind = l.length - l.trimStart().length;
-      g.fillText(l.trimStart(), lx + ind * lh * 0.45, ly, Math.max(1, c.col * s - ind * lh * 0.45 - 4 * s));
+      g.fillText(l.trimStart(), lx + ind * lh * CW * 0.9, ly, Math.max(1, c.col * s - ind * lh * CW * 0.9 - 2 * s));
     }
     g.restore();
   }
@@ -324,30 +324,20 @@ function wire(a, b, arrow) {
   }
   return true;
 }
-const onScreen = (n) => { const s = cam.s, x = (n.x - cam.x) * s, y = (n.y - cam.y) * s; return x < W && y < H && x + n.w * s > 0 && y + n.h * s > 0; };
-let drawnWires = 0, drawn = 0;
+let drawn = 0;
+// Wires belong to the box under the mouse and nothing else. A finger cannot hover, so there it is the tapped box.
+let touch = matchMedia('(hover: none)').matches && innerWidth <= 760, mouse = null;
+const wired = () => (hover >= 0 && !openA[hover] ? hover : touch ? sel : -1);
 function draw(now) {
   drawn++;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.globalAlpha = 1; g.fillStyle = '#161616'; g.fillRect(0, 0, W, H);
   updateOpen();
-  const f = hover >= 0 && !openA[hover] ? hover : sel;
+  const f = wired();
   buildFocus(f);
   labelsUp.length = tiles.length = 0;
   front = false;
   for (const n of N) if (n.p < 0) drawNode(n, 1);
-  // Background wires, strongest first.
-  drawnWires = 0;
-  const cap = innerWidth < 760 ? 60 : 130;
-  for (const [a, b, v] of wires) {
-    if (drawnWires >= cap) break;
-    if (!onScreen(N[a]) && !onScreen(N[b])) continue;
-    if (openA[a] && a !== b && N[a].w * cam.s > W * 2) continue;
-    const q = Math.min(1, Math.log2(v + 1) / 10);
-    g.globalAlpha = f >= 0 ? 0.14 : 0.32 + 0.45 * q;
-    g.strokeStyle = N[a].c; g.lineWidth = 1 + 7 * q * q;
-    if (wire(N[a], N[b], f < 0)) drawnWires++;
-  }
   if (f >= 0) {
     const mv = calm || shot ? 0 : (now / 40) % 18;
     for (let i = focusWires.length - 1; i >= 0; i--) {
@@ -369,9 +359,9 @@ function draw(now) {
     const room = Math.min(x + w, W - side()) - lx - 8;
     const t = cut(n.n, px, room);
     if (!t || stick + px > y + h) continue;
-    g.globalAlpha = a; g.font = px + 'px ' + FONT; g.fillStyle = n.c; g.fillText(t, Math.round(lx), Math.round(stick));
+    g.globalAlpha = a; g.font = font(px); g.fillStyle = n.c; g.fillText(t, Math.round(lx), Math.round(stick));
     const tx = lx + tw(t, px) + 14;
-    if (n.d && x + w - tx > 160) { g.font = '16px ' + FONT; g.fillStyle = '#b5b5b5'; g.fillText(cut(n.d, 16, Math.min(x + w, W - side()) - tx - 8), Math.round(tx), Math.round(stick + (px - 16) / 2)); }
+    if (n.d && x + w - tx > 160) { g.font = font(16); g.fillStyle = '#b5b5b5'; g.fillText(cut(n.d, 16, Math.min(x + w, W - side()) - tx - 8), Math.round(tx), Math.round(stick + (px - 16) / 2)); }
   }
   g.globalAlpha = 1;
   // No need for a small map while the big one is all in view.
@@ -448,29 +438,33 @@ const KEYWORDS = new Set('if else for while do switch case default break continu
 function codeHtml(n) {
   const go = new Map();
   for (const x of n.out) { const t = E[x][1]; if (N[t].k !== UNIT) go.set(N[t].n.split('::').pop(), t); }
-  return codeOf(n).replace(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/|--[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(\d[\w.]*)|([A-Za-z_]\w*)|[&<>]/g, (m, c, s, num, id) => {
-    if (c) return c.startsWith('--') && !D.files[n.f][0].endsWith('.lua') ? esc(m) : '<span class="t-c">' + esc(m) + '</span>';
+  const src = codeOf(n).split('\n').map((l) => untab(l).trimEnd()), all = ownersOf(n.f);
+  codeCols = longest(src);
+  const html = src.join('\n').replace(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/|--[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(\d[\w.]*)|([A-Za-z_]\w*)|[&<>]/g, (m, c, s, num, id) => {
+    if (c) return c.startsWith('--') && !D.files[n.f][0].endsWith('.lua') ? esc(m) : m.split('\n').map((l) => '<span class="t-c">' + esc(l) + '</span>').join('\n');
     if (s) return '<span class="t-s">' + esc(m) + '</span>';
     if (num) return '<span class="t-n">' + m + '</span>';
-    if (id) return go.has(id) ? '<button data-go="' + go.get(id) + '">' + id + '</button>' : KEYWORDS.has(id) ? '<span class="t-k">' + id + '</span>' : id;
+    if (id) return go.has(id) ? '<a href="#' + esc(encodeURI(N[go.get(id)].id)) + '" data-go="' + go.get(id) + '">' + id + '</a>' : KEYWORDS.has(id) ? '<span class="t-k">' + id + '</span>' : id;
     return esc(m);
-  });
+  }).split('\n');
+  // Every line knows its number and who wrote it. Lines too long for the panel wrap to just past their own indent.
+  const at = [[n.a, n.b], ...(n.e.more || [])].flatMap(([a, b], i) => [...(i ? [-1] : []), ...Array.from({ length: b - a + 1 }, (_, k) => a + k)]);
+  return html.map((l, i) => {
+    const o = all[at[i]], ind = src[i].length - src[i].trimStart().length + 4;
+    return '<div class="ln' + (o === 'q' ? ' q' : o === 'c' ? ' c' : '') + '"' + (at[i] >= 0 ? ' data-l="' + (at[i] + 1) + '"' : '') + ' style="--i:' + ind + 'ch">' + (l || '<br>') + '</div>';
+  }).join('');
 }
 const owners = new Map();
 function ownersOf(f) {
   if (!owners.has(f)) owners.set(f, [...(D.files[f][3] || '').matchAll(/([qc])(\d+)/g)].map((m) => m[1].repeat(+m[2])).join(''));
   return owners.get(f);
 }
-// One stripe per line of code, colored by who wrote it.
-function gutter(n) {
-  const all = ownersOf(n.f), s = [[n.a, n.b], ...(n.e.more || [])].map(([a, b]) => all.slice(a, b + 1).padEnd(b - a + 1, ' ')).join(' ');
-  return s.replace(/q+|c+| +/g, (r) => '<i style="height:' + r.length * 20 + 'px;background:' + (r[0] === 'q' ? QC : r[0] === 'c' ? DC : 'none') + '"></i>');
-}
 const srcPath = (f) => (D.files[f][0].endsWith('.lua') ? 'base/' : 'source/') + D.files[f][0];
 function panel() {
   const el = $('panel');
   document.body.classList.toggle('side', sel >= 0);
-  if (sel < 0) { el.hidden = true; return; }
+  codeCols = 0;
+  if (sel < 0) { el.hidden = true; fitSide(); return; }
   const n = N[sel], [out, inn] = relations(n);
   const kindWord = n.k === UNIT ? (n.e.lib ? 'Library' : n.e.asset ? 'Folder' : 'File') : n.k === TYPE && n.e.sub ? n.e.sub[0].toUpperCase() + n.e.sub.slice(1) : KINDWORD[n.k];
   let h = '<button class="close" data-close aria-label="Close">X</button><div class="kind">' + kindWord + (n.p >= 0 ? ' in ' + esc(chain(sel)) : '') + '</div>';
@@ -484,7 +478,7 @@ function panel() {
     h += '<div class="org"><i style="flex:' + q + '"></i><i style="flex:' + c + '"></i></div><p class="orgt"><span>' + p + '% still qfusion</span><span>' + rest(p) + '% by CD devs</span></p><p class="where">' + q.toLocaleString('en-US') + ' and ' + c.toLocaleString('en-US') + ' lines of code</p>';
   } else if (n.e.lib) h += '<p class="where">Not counted as either: this is outside code.</p>';
   if (n.kids.length || n.k >= FUNC) h += '<p><button data-fly="' + n.i + '">Zoom to it</button></p>';
-  if (n.k >= FUNC && n.f >= 0) h += '<h2>Code</h2><div class="code"><div class="gut" title="Blue: qfusion. Yellow: CD devs.">' + gutter(n) + '</div><pre>' + codeHtml(n) + '</pre></div>';
+  if (n.k >= FUNC && n.f >= 0) h += '<h2>Code</h2><pre>' + codeHtml(n) + '</pre>';
   const list = (rows, d) => {
     const li = rows.map(([o, r]) => item(o, n.k >= FUNC && r.label ? r.label : (n.k < FUNC ? r.c + (r.c === 1 ? ' wire' : ' wires') : [...r.kinds].map((k) => VERB[d][k])[0])));
     return '<ul>' + li.slice(0, 14).join('') + '</ul>' + (li.length > 14 ? '<ul hidden>' + li.slice(14).join('') + '</ul><button data-more>Show ' + (li.length - 14) + ' more</button>' : '');
@@ -500,8 +494,14 @@ function panel() {
     const li = n.kids.map((k) => item(k, N[k].k >= FUNC ? (N[k].k === ASSET ? N[k].e.ext : KINDWORD[N[k].k].toLowerCase()) : ''));
     h += '<ul>' + li.slice(0, 30).join('') + '</ul>' + (li.length > 30 ? '<ul hidden>' + li.slice(30).join('') + '</ul><button data-more>Show ' + (li.length - 30) + ' more</button>' : '');
   }
+  fitSide();
   el.innerHTML = h; el.hidden = false; el.scrollTop = 0;
 }
+// Drag the panel's edge to size it, double click the edge to let it size itself again.
+const grip = $('grip');
+grip.addEventListener('pointerdown', (e) => { if (e.isTrusted) grip.setPointerCapture(e.pointerId); e.preventDefault(); });
+grip.addEventListener('pointermove', (e) => { if (e.buttons) { dragW = innerWidth - e.clientX; fitSide(); dirty = true; crumbKey = ''; } });
+grip.addEventListener('dblclick', () => { dragW = 0; fitSide(); dirty = true; crumbKey = ''; });
 function select(i, move, now) {
   sel = i; hover = -1; focusKey = ''; panel(); dirty = true; crumbKey = '';
   if (move && i >= 0) go(viewOf(N[i]), now);
@@ -510,7 +510,7 @@ function select(i, move, now) {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-go],[data-fly],[data-close],[data-more]');
   if (!t) return;
-  if (t.dataset.go !== undefined) select(+t.dataset.go, true);
+  if (t.dataset.go !== undefined) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); select(+t.dataset.go, true); }
   else if (t.dataset.fly !== undefined) go(viewOf(N[+t.dataset.fly], true));
   else if (t.dataset.close !== undefined) select(-1);
   else { t.previousElementSibling.hidden = false; t.remove(); }
@@ -518,10 +518,13 @@ document.addEventListener('click', (e) => {
 
 // ---------- mouse, touch, keys ----------
 const ptr = new Map(); let moved = 0, pinch = 0;
-cv.addEventListener('pointerdown', (e) => { if (e.isTrusted) cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = ptr.size > 1 ? 99 : 0; fly = null; pinch = 0; popups(); });
+// What is under the mouse, also when the map moved and the mouse did not.
+function point() { if (!mouse || fly || ptr.size) return; const h = pick(...mouse); if (h !== hover) { hover = h; dirty = true; cv.classList.toggle('over', h >= 0 && !openA[h]); } }
+cv.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch'; if (e.isTrusted) cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = ptr.size > 1 ? 99 : 0; fly = null; pinch = 0; popups(); });
 cv.addEventListener('pointermove', (e) => {
   const p = ptr.get(e.pointerId);
-  if (!p) { if (e.pointerType === 'mouse') { const h = pick(e.clientX, e.clientY); if (h !== hover) { hover = h; dirty = true; cv.classList.toggle('over', h >= 0 && !openA[h]); } } return; }
+  if (e.pointerType !== 'touch') { mouse = [e.clientX, e.clientY]; touch = false; }
+  if (!p) { point(); return; }
   const dx = e.clientX - p[0], dy = e.clientY - p[1];
   p[0] = e.clientX; p[1] = e.clientY;
   if (ptr.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) { cam.x -= dx / cam.s; cam.y -= dy / cam.s; dirty = true; cv.classList.add('drag'); } }
@@ -543,7 +546,7 @@ const lift = (e) => {
   select(h, false);
 };
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
-cv.addEventListener('pointerleave', () => { if (hover >= 0) { hover = -1; dirty = true; } });
+cv.addEventListener('pointerleave', () => { mouse = null; if (hover >= 0) { hover = -1; dirty = true; } });
 cv.addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaMode ? e.deltaY * 30 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-240, Math.min(240, d)) * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
 const mid = () => [(W - side()) / 2, (H + TOP) / 2];
 $('zin').onclick = () => zoomAt(...mid(), 1.6);
@@ -598,7 +601,7 @@ $('tours').innerHTML = D.tours.map((t, i) => '<button class="row" data-tour="' +
 $('tours').onclick = (e) => { const b = e.target.closest('[data-tour]'); if (b) { popups(); startTour(+b.dataset.tour); } };
 const WIRES = ['Function calls', 'Functions passed around', 'Types used', 'Data used', 'Libraries and includes', 'Assets loaded', 'Network and tables'];
 $('wires').innerHTML = WIRES.map((w, i) => '<label><input type="checkbox" checked data-kind="' + i + '">' + w + '</label>').join('') +
-  '<p><i class="key" style="color:#ffcc26"></i> what the picked box uses</p><p><i class="key" style="color:#28ccff"></i> what uses the picked box</p><p>Zoomed out, one wire stands for many connections and thicker means more. Only the strongest are drawn until you point at something.</p><p>Source: Cocaine Diesel, GPL v2, commit ' + esc(D.commit.slice(0, 7)) + '. ' + D.stats.files + ' files, ' + D.stats.lines.toLocaleString('en-US') + ' lines, ' + D.stats.funcs.toLocaleString('en-US') + ' functions, ' + D.stats.edges.toLocaleString('en-US') + ' connections.</p>';
+  '<p><i class="key" style="color:#ffcc26"></i> what the box uses</p><p><i class="key" style="color:#28ccff"></i> what uses the box</p><p>Point at a box to see its wires, or tap it on a phone. Zoomed out, one wire stands for many connections and thicker means more.</p><p>Source: Cocaine Diesel, GPL v2, commit ' + esc(D.commit.slice(0, 7)) + '. ' + D.stats.files + ' files, ' + D.stats.lines.toLocaleString('en-US') + ' lines, ' + D.stats.funcs.toLocaleString('en-US') + ' functions, ' + D.stats.edges.toLocaleString('en-US') + ' connections.</p>';
 $('wires').onchange = (e) => { kindOn[+e.target.dataset.kind] = e.target.checked; focusKey = ''; dirty = true; };
 function startTour(i) { tour = { i, at: 0 }; document.body.classList.add('touring'); stepTour(); }
 function endTour() { tour = null; $('tour').hidden = true; document.body.classList.remove('touring'); }
@@ -632,7 +635,8 @@ if (h0.startsWith('shot=')) {
   else if (i !== undefined) { if (shot.get('sel')) select(i, true, true); else go(viewOf(N[i]), true); }
   if (shot.get('z')) zoomAt(...mid(), +shot.get('z'));
   if (shot.get('q')) { $('q').value = shot.get('q'); hits = search(shot.get('q')); showHits(); }
-  if (shot.get('org')) $('orgbtn').click();
+  if (shot.get('hov')) { draw(0); hover = ids.get(shot.get('hov')); }
+  if (shot.get('org'))$('orgbtn').click();
   if (shot.get('pop')) popups(shot.get('pop'));
 } else if (ids.has(h0)) select(ids.get(h0), true, true);
 
@@ -649,7 +653,11 @@ if (h0 === 'selftest') {
     for (const v of views) { go(v, true); draw(0); }
     for (const n of N) if (n.k < FUNC || n.i % 29 === 0) { go(viewOf(n), true); draw(0); const c = pick((n.x + 3 - cam.x) * cam.s, (n.y + 3 - cam.y) * cam.s); ok(c === n.i || inside(c, n.i) || (N[c] && inside(n.i, c)), 'pick ' + n.id); select(n.i, false); draw(0); }
     for (let t = 0; t < D.tours.length; t++) { startTour(t); for (let k = 0; k < D.tours[t].steps.length; k++) { tour.at = k; stepTour(true); draw(0); ok(sel === D.tours[t].steps[k][0] && !$('panel').hidden, 'tour ' + t); } endTour(); }
-    go(homeView(), true); select(N.find((n) => n.n === 'Pmove').i, true, true); draw(0); ok(focusWires.length > 5, 'Pmove shows no wires');
+    go(homeView(), true); select(N.find((n) => n.n === 'Pmove').i, true, true); draw(0); ok(focusWires.length === 0, 'wires without pointing');
+    hover = sel; draw(0); ok(focusWires.length > 5, 'Pmove shows no wires');
+    hover = -1; touch = true; draw(0); ok(focusWires.length > 5, 'no wires for a tapped box'); touch = false; draw(0); ok(focusWires.length === 0, 'wires stay');
+    // Code always fits the panel and every line has its number.
+    for (const n of N) if (n.k >= FUNC && n.f >= 0 && n.i % 17 === 0) { select(n.i, false); const p = $('panel').querySelector('pre'); ok(p.scrollWidth <= p.clientWidth && $('panel').scrollWidth <= $('panel').clientWidth, 'code too wide: ' + n.id); ok(p.children.length === codeOf(n).split('\n').length && p.lastChild.dataset.l === String((n.e.more ? n.e.more[n.e.more.length - 1][1] : n.b) + 1), 'lines of ' + n.id); }
     // Work the page the way a person would: click, drag, scroll, search, tour, links in code.
     select(-1); go(homeView(), true); draw(0);
     const srv = N.find((n) => n.n === 'Server'), sx = (srv.x + srv.w / 2 - cam.x) * cam.s, sy = (srv.y + srv.h / 2 - cam.y) * cam.s;
@@ -663,21 +671,21 @@ if (h0 === 'selftest') {
     const link = [...$('panel').querySelectorAll('pre [data-go]')].find((b) => b.textContent === 'G_Killed'); ok(link, 'links in code'); link.click(); ok(N[sel].n === 'G_Killed', 'following a link in code');
     if (fly) { stepFly(fly.t0 + fly.ms / 2); ok(cam.s > 0 && isFinite(cam.x), 'flight'); stepFly(fly.t0 + 1e5); ok(!fly && Math.abs(cam.s - viewOf(N[sel]).s) < 1e-6, 'landing'); }
     for (const n of N) if (n.kids.length && n.k < UNIT) { const s = n.kids.reduce((a, c) => a + (N[c].e.o ? N[c].e.o[0] + N[c].e.o[1] : 0), 0); ok(s === (n.e.o ? n.e.o[0] + n.e.o[1] : 0), 'origin counts of ' + n.n); }
-    ok($('panel').querySelector('.org') && $('panel').querySelector('.gut i'), 'origin in the panel');
-    ok([...$('panel').querySelectorAll('.gut i')].reduce((s, i) => s + i.offsetHeight, 0) === codeOf(N[sel]).split('\n').length * 20 && Math.abs($('panel').querySelector('.gut').offsetHeight - $('panel').querySelector('.code pre').offsetHeight) < 3,'origin stripes line up with the code');
+    ok($('panel').querySelector('.org') && $('panel').querySelector('.ln.q, .ln.c'), 'origin in the panel');
     $('orgbtn').click(); draw(0); ok(byOrigin && !$('orgkey').hidden, 'origin view'); $('orgbtn').click(); ok(!byOrigin, 'origin view off');
     $('tourbtn').click(); ok(!$('tours').hidden, 'tour list'); $('tours').querySelector('[data-tour="2"]').click(); ok(tour && N[sel].n === 'KeyEvent', 'tour start');
     $('tour').querySelector('[data-t="1"]').click(); ok(tour.at === 1, 'tour next'); $('tour').querySelector('[data-t="0"]').click(); ok(!tour, 'leaving a tour');
     $('panel').querySelector('[data-close]').click(); ok(sel < 0 && $('panel').hidden, 'closing the panel');
-    const wn = wires.length; $('wires').querySelector('[data-kind="0"]').click(); draw(0); ok(wires.length < wn || !kindOn[0], 'wire filter'); $('wires').querySelector('[data-kind="0"]').click();
+    go(viewOf(N.find((n) => n.n === 'Pmove')), true); hover = N.find((n) => n.n === 'Pmove').i; draw(0);
+    const wn = focusWires.length; $('wires').querySelector('[data-kind="0"]').click(); draw(0); ok(focusWires.length < wn, 'wire filter'); $('wires').querySelector('[data-kind="0"]').click();
     out.push(N.length + ' boxes, ' + E.length + ' wires, ' + drawn + ' pictures drawn');
   } catch (e) { bad.push(e.stack || String(e)); }
   const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = (bad.length ? 'FAIL ' + bad.slice(0, 12).join(' | ') : 'PASS') + ' ' + out.join(''); document.body.append(pre);
 }
 function loop(now) {
   stepFly(now);
-  const animated = !calm && !shot && (sel >= 0 || hover >= 0) && focusWires.length;
-  if (dirty || animated) { dirty = false; draw(now); crumbs(); }
+  const animated = !calm && !shot && focusWires.length;
+  if (dirty || animated) { dirty = false; draw(now); crumbs(); point(); }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

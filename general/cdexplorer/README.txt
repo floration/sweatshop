@@ -18,7 +18,10 @@ CONTROLS
   Wires                turn kinds of connections on and off
 
 The address changes to match what you picked, so you can share a link to one box.
-Yellow wires go to what the picked box uses. Blue wires come from what uses it.
+Wires only show for the box under the mouse (on a phone, the box you tapped).
+Yellow wires go to what it uses. Blue wires come from what uses it.
+The side panel makes itself wide enough for the code. Drag its left edge to size it yourself,
+double click the edge to go back.
 
 QFUSION OR CD
   Every box with code shows how much of it is still from qfusion, the engine Cocaine Diesel
@@ -44,14 +47,14 @@ BUILDING
   tools\atlas.js   the hand-written part: groups, descriptions, tours, extra connections
   tools\gen.js     finds the connections, lays out the map, writes index.html
   tools\origin.js  works out who wrote each line (origin_check.js double-checks it)
-  tools\check.ps1opens the page in a headless Chrome or Edge, tests it, takes pictures
+  tools\check.ps1  opens the page in a headless Chrome or Edge, tests it, takes pictures
   src\             the page
 
 WHAT TO KNOW
   Connections are found by matching names in the code, not by compiling it, so a few can
   be missing or wrong. Links over the network and through function tables were added by hand.
   Where a function exists per platform, wires go to the Windows and Vulkan one.
-  Helpers used nearly everywhere (Vec3, Min2, Span ...) only show their wires when picked.
+  Helpers used nearly everywhere (Vec3, Min2, Span ...) only show their wires on themselves.
   The two giant noise tables are cut short.
 
 Cocaine Diesel is by its own developers, built on Qfusion, Warsow and Quake 2. Its source is

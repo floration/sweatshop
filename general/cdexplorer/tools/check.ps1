@@ -33,7 +33,8 @@ $shots = @(
   @('group', '1600,1000', 'shot=m_combat'),
   @('file', '1600,1000', 'shot=gameshared/gs_pmove&sel=1'),
   @('func', '1600,1000', 'shot=game/g_combat.cpp:G_Damage&sel=1'),
-  @('picked', '1600,1000', 'shot=server&sel=1&z=0.3'),
+  @('picked', '1600,1000', 'shot=home&hov=server'),
+  @('code', '1600,1000', 'shot=game/g_combat.cpp:G_Damage&z=2'),
   @('tour', '1600,1000', 'shot=x&tour=2&at=4'),
   @('search', '1600,1000', 'shot=home&q=bomb'),
   @('phone', '520,900', 'shot=client/cl_main&sel=1')

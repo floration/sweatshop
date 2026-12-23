@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const [, , CD, QF, OUT] = process.argv;
-if (!fs.existsSync(CD) || !fs.existsSync(QF)) process.exit(0);
+if (![CD, QF].every((d) => fs.existsSync(path.join(d, '.git')) || fs.existsSync(path.join(d, 'HEAD')))) { console.log('no history clones, skipping the double check of origin.json'); process.exit(0); }
 const git = (d, a) => execFileSync('git', ['-C', d, ...a], { encoding: 'utf8', maxBuffer: 1 << 30 });
 const { commit, files } = JSON.parse(fs.readFileSync(path.join(OUT, 'origin.json'), 'utf8'));
 const mine = new Set(git(CD, ['rev-list', commit]).split('\n'));
