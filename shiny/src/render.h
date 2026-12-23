@@ -31,7 +31,8 @@ struct FrameDesc {
  X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
  X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) \
- X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdFillBuffer) X(vkCmdCopyBuffer)
+ X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdFillBuffer) X(vkCmdCopyBuffer) \
+ X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2) X(vkGetQueryPoolResults)
 #define X(n) static PFN_##n n;
 VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 #undef X
@@ -49,7 +50,8 @@ struct Renderer {
     Buf ubo[FIF], vtx[FIF], gemB[FIF], planeB[FIF], readback; Img msc, msd, color, bloom[2], final_, shadow; int W, H, bw, bh;
     VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost[4]; VkPipelineLayout plScene, plPost, plUi; VkSampler samp, sampShadow;
     VkPipeline pWorld, pGem, pFx, pSky, pBloom, pPost, pUi, pShadow, pTrace, pReal; char shotPath[512];
-    Img acc[2]; VkDescriptorSet dsAcc[2]; VkPipelineLayout plTrace; int accK, accN; bool accFresh; u32 accKey, accScene, accSeed; double accRays;   // the traced stone's running average: accK is the newer image, accN the frames it has held still
+    Img acc[2]; VkDescriptorSet dsAcc[2]; VkPipelineLayout plTrace; int accK, accN; VkQueryPool clock[FIF]; bool canTime, timed[FIF]; int timedRays[FIF], gpuRays; u64 clockMask; u32 gpuN; float gpuTrace, gpuScene, gpuAll;   // the card's own stopwatch: milliseconds for tracing, for drawing the scene and for everything, in the newest finished frame, and the rays it had
+    double accFirst; bool accFresh; u32 accKey, accScene, accSeed; double accRays;  // the traced stone's running average: accK is the newer image, accN the frames it has held still
     static const int TROWS = 6, TBINS = 32; static const VkDeviceSize TBYTES = TROWS * TBINS * 4; VkDescriptorSetLayout dslAcc; Img tacc[2], phot; VkFormat photF; Buf tal, talR[FIF]; u32 talGen[FIF], gen; bool canTable; VkPipeline pPhoton, pTable; double tally[TROWS][TBINS];   // the table view: its running average, this frame's photons, and where they ended up, by wavelength (rows as in photon.vert)
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize VBYTES = 48 * 1024 * 1024, GBYTES = 256 * 1024, PBYTES = 512 * 1024;
@@ -94,7 +96,7 @@ struct Renderer {
     }
 
     void init(HWND w, HINSTANCE hi, bool vs) {
-        hwnd = w; vsync = vs; shotPath[0] = 0; fr = 0; sc = 0; dirty = false; memset(&color, 0, sizeof(Img)); msc = msd = final_ = shadow = bloom[0] = bloom[1] = acc[0] = acc[1] = color; accK = accN = 0; accKey = accScene = accSeed = 0; accFresh = true; accRays = 0; memset(&readback, 0, sizeof readback); tacc[0] = tacc[1] = phot = color; talGen[0] = talGen[1] = 0; gen = 1; memset(tally, 0, sizeof tally);
+        hwnd = w; vsync = vs; shotPath[0] = 0; fr = 0; sc = 0; dirty = false; memset(&color, 0, sizeof(Img)); msc = msd = final_ = shadow = bloom[0] = bloom[1] = acc[0] = acc[1] = color; accK = accN = 0; accKey = accScene = accSeed = 0; accFresh = true; accRays = accFirst = 0; canTime = false; gpuN = 0; gpuRays = 0; gpuTrace = gpuScene = gpuAll = 0; clockMask = 0; memset(&readback, 0, sizeof readback); tacc[0] = tacc[1] = phot = color; talGen[0] = talGen[1] = 0; gen = 1; memset(tally, 0, sizeof tally);
         dll = LoadLibraryA("vulkan-1.dll"); if (!dll) fatal("vulkan-1.dll not found.\nInstall a current graphics driver.");
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(dll, "vkGetInstanceProcAddr"); if (!vkGetInstanceProcAddr_) fatal("vulkan-1.dll is broken: no vkGetInstanceProcAddr");
 #define X(n) n = (PFN_##n)vkGetInstanceProcAddr_(0, #n);
@@ -113,7 +115,7 @@ struct Renderer {
             VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; f2.pNext = &f13; vkGetPhysicalDeviceFeatures2(pds[i], &f2); if (!f13.dynamicRendering || !f13.synchronization2) continue;
             u32 k = 0; vkGetPhysicalDeviceQueueFamilyProperties(pds[i], &k, 0); std::vector<VkQueueFamilyProperties> fp(k + 1); vkGetPhysicalDeviceQueueFamilyProperties(pds[i], &k, fp.data());
             for (u32 j = 0; j < k; j++) { VkBool32 ok = 0; vkGetPhysicalDeviceSurfaceSupportKHR(pds[i], j, surf, &ok); if (!ok || !(fp[j].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
-                int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1; if (score > best) { best = score; pd = pds[i]; qf = j; props = p; } break; }
+                int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1; if (score > best) { best = score; pd = pds[i]; qf = j; props = p; const u32 bits = fp[j].timestampValidBits; clockMask = bits >= 64 ? ~0ull : (1ull << bits) - 1; canTime = bits > 0 && p.limits.timestampPeriod > 0; } break; }
         }
         if (!pd) fatal("No graphics card with Vulkan 1.3 found.\nUpdate the graphics driver.");
         LOG("gpu: %s", props.deviceName); vkGetPhysicalDeviceMemoryProperties(pd, &mp);
@@ -127,6 +129,7 @@ struct Renderer {
 #undef X
         vkGetDeviceQueue(dev, qf, 0, &q);
         for (int i = 0; i < FIF; i++) {
+            timed[i] = false; clock[i] = VK_NULL_HANDLE; if (canTime) { VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = 4; VKC(vkCreateQueryPool(dev, &qc, 0, &clock[i])); }
             VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = qf; VKC(vkCreateCommandPool(dev, &pi, 0, &pool[i])); VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ca.commandPool = pool[i]; ca.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(dev, &ca, &cb[i]));
             VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fi.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(dev, &fi, 0, &fence[i])); VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
         }
@@ -192,6 +195,10 @@ struct Renderer {
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12); memcpy(u.sun, &f.sun, 12); u.misc[0] = (float)f.gemRays; u.misc[1] = (float)W; u.misc[2] = (float)H; u.misc[3] = (float)f.light; u.tab[3] = (float)f.nreal; if (f.photons > 0) { memcpy(u.lamp, &f.lamp, 12); u.lamp[3] = f.lampDist; u.tab[0] = 1; u.tab[1] = (float)f.view; u.tab[2] = f.split; } memcpy(dst, &u, sizeof u);
     }
     void readTally(int i) { if (talGen[i] == gen) { const u32* p = (const u32*)talR[i].p; for (auto& row : tally) for (double& x : row) x += *p++; } talGen[i] = 0; }   // once that frame's fence has been waited for
+    void readClock(int i) {   // likewise
+        if (!timed[i]) return; timed[i] = false; u64 t[4]; if (vkGetQueryPoolResults(dev, clock[i], 0, 4, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) return;
+        auto ms = [&](int a, int b) { return (float)(((t[b] - t[a]) & clockMask) * (double)props.limits.timestampPeriod * 1e-6); }; gpuTrace = ms(0, 1); gpuScene = ms(1, 2); gpuAll = ms(0, 3); gpuRays = timedRays[i]; gpuN++;
+    }
     void draw(const FrameDesc& f) {
         if (dirty || vsync != curVsync) if (!makeSwap()) { Sleep(20); return; }
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull)); u32 im = 0; VkResult r = vkAcquireNextImageKHR(dev, sc, ~0ull, semAcq[fr], VK_NULL_HANDLE, &im); if (r == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r);
@@ -204,11 +211,12 @@ struct Renderer {
         const VkPipelineStageFlags2 DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, CO = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, FS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, TR = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
         const VkAccessFlags2 DW = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, CW = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, SR = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         auto drawV = [&](VkPipeline p, int k) { if (!cnt[k]) return; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); vkCmdBindVertexBuffers(c, 0, 1, &vtx[fr].b, &at[k]); vkCmdDraw(c, cnt[k], 1, 0, 0); };
+        readClock(fr); auto stamp = [&](u32 k) { if (canTime) vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, clock[fr], k); }; if (canTime) vkCmdResetQueryPool(c, clock[fr], 0, 4); stamp(0); timed[fr] = canTime; timedRays[fr] = 0;
         readTally(fr); const bool real = f.real > 0 && !f.gems.empty(), table = real && f.photons > 0 && canTable;
         if (real) {   // one more helping of rays for the traced stone: averaged evenly while nothing moves, blended like a slow shutter while it does
             auto fnv = [](u32 h, const void* p, size_t n) { const u8* b = (const u8*)p; for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u; return h; }; const GemInst& g = f.gems[0]; u32 scene = fnv(fnv(fnv(2166136261u, g.ab, sizeof g - sizeof(float) * 12), f.planes.data(), f.planes.size() * 4), &f.light, 4), key = fnv(scene, g.r0, sizeof(float) * 12); if (f.nreal) { const float c[7] = { f.cam.x, f.cam.y, f.cam.z, f.f.x, f.f.y, f.f.z, f.ty }; key = fnv(key, c, sizeof c); for (int i = 1; i < f.nreal; i++) { scene = fnv(scene, f.gems[i].ab, sizeof g - sizeof(float) * 12); key = fnv(key ^ scene, f.gems[i].r0, sizeof(float) * 12); } } if (table) { float t[3] = { 1, (float)f.view, 0 }, l[9] = { f.lamp.x, f.lamp.y, f.lamp.z, f.split, f.ty, f.cam.x, f.cam.y, f.cam.z, f.lampDist }; scene = fnv(scene, t, sizeof t); key = fnv(fnv(key, t, sizeof t), l, sizeof l); }
             if (accFresh || scene != accScene) memset(tally, 0, sizeof tally); else if (key != accKey) for (auto& row : tally) for (double& x : row) x *= .9; if (accFresh || key != accKey) gen++;
-            bool same = !accFresh && key == accKey; float w = same ? 1.f / (accN + 2) : !accFresh && scene == accScene ? .45f : 1.f; if (same) accN++; else { accN = 0; accRays = 0; } accKey = key; accScene = scene;
+            bool same = !accFresh && key == accKey; float w = same ? (float)(f.real / (accRays + accFirst + f.real)) : !accFresh && scene == accScene ? .45f : 1.f; if (same) accN++; else { accN = 0; accRays = 0; accFirst = f.real; } /* every ray counts the same, however many came with it */ accKey = key; accScene = scene;
             if (!same || accN < 4000) {
                 int k = 1 - accK; const VkPipelineStageFlags2 VS = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT; const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; if (accFresh) for (VkImage i : { acc[0].i, acc[1].i, tacc[0].i, tacc[1].i, phot.i }) bar(c, i, UN, RO, FS, 0, FS, SR); accFresh = false;
                 if (table) {   // photons first, then the table they fall on; the stone comes last, because it shows both
@@ -218,8 +226,9 @@ struct Renderer {
                     mem(c, VS, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, TR, VK_ACCESS_2_TRANSFER_READ_BIT); VkBufferCopy bc = { 0, 0, TBYTES }; vkCmdCopyBuffer(c, tal.b, talR[fr].b, 1, &bc); mem(c, TR, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT); talGen[fr] = gen;
                     bar(c, tacc[k].i, UN, CA, FS, 0, CO, CW); begin(c, tacc[k].v, W, H); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTable); float tp[8] = { same || w >= 1 ? w : .2f, (float)f.real, sd }; vkCmdPushConstants(c, plTrace, VF, 0, 32, tp); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); bar(c, tacc[k].i, CA, RO, CO, CW, FS, SR); }
                 bar(c, acc[k].i, UN, CA, FS, 0, CO, CW); begin(c, acc[k].v, W, H); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTrace); VkDescriptorSet s[2] = { dsScene[fr], dsAcc[accK] }; vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plTrace, 0, 2, s, 0, 0);
-                float pc[8] = { w, (float)f.real, (float)(++accSeed & 0xfffff) }; vkCmdPushConstants(c, plTrace, VF, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); bar(c, acc[k].i, CA, RO, CO, CW, FS, SR); accK = k; accRays += f.real; }
+                float pc[8] = { w, (float)f.real, (float)(++accSeed & 0xfffff) }; vkCmdPushConstants(c, plTrace, VF, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); bar(c, acc[k].i, CA, RO, CO, CW, FS, SR); accK = k; accRays += f.real; timedRays[fr] = f.real; }
         }
+        stamp(1);
         bar(c, shadow.i, UN, DA, FS, 0, DS, DW, VK_IMAGE_ASPECT_DEPTH_BIT);
         { VkRenderingAttachmentInfo da = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; da.imageView = shadow.v; da.imageLayout = DA; da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_STORE; da.clearValue.depthStencil.depth = 1;
           VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = ri.renderArea.extent.height = SHADOW; ri.layerCount = 1; ri.pDepthAttachment = &da; vkCmdBeginRendering(c, &ri); view(c, SHADOW, SHADOW); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &dsScene[fr], 0, 0); drawV(pShadow, 0); vkCmdEndRendering(c); }
@@ -229,14 +238,14 @@ struct Renderer {
           vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &dsScene[fr], 0, 0); drawV(pWorld, 0); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0);
           drawV(pGem, 1); if (real) { VkDescriptorSet s[2] = { dsScene[fr], dsAcc[accK] }; vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plTrace, 0, 2, s, 0, 0); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pReal); vkCmdDraw(c, 3, 1, 0, 0); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &dsScene[fr], 0, 0); }
           drawV(pFx, 2); vkCmdEndRendering(c); }
-        bar(c, color.i, CA, RO, CO, CW, FS, SR);
+        stamp(2); bar(c, color.i, CA, RO, CO, CW, FS, SR);
         for (int k = 0; k < 3; k++) { Img& d = bloom[k == 1 ? 1 : 0]; bar(c, d.i, UN, CA, FS, 0, CO, CW); begin(c, d.v, bw, bh); float pc[8] = { k == 0 ? 1.f / W : k == 1 ? 1.f / bw : 0, k == 0 ? 1.f / H : k == 2 ? 1.f / bh : 0, k ? 1.f : 0.f, 0 };
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBloom); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost[k], 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); bar(c, d.i, CA, RO, CO, CW, FS, SR); }
         bar(c, final_.i, UN, CA, TR, 0, CO, CW); begin(c, final_.v, W, H);
         { float pc[8] = { f.fade }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost[3], 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc); vkCmdDraw(c, 3, 1, 0, 0);
           float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); drawV(pUi, 3); } vkCmdEndRendering(c);
         bar(c, final_.i, CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, CO, CW, TR, VK_ACCESS_2_TRANSFER_READ_BIT);
-        bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = W; bc.imageExtent.height = H; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
+        stamp(3); bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = W; bc.imageExtent.height = H; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
         bar(c, scImg[im], UN, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TR, 0, TR, VK_ACCESS_2_TRANSFER_WRITE_BIT); VkImageBlit bl = {}; bl.srcSubresource.aspectMask = bl.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bl.srcSubresource.layerCount = bl.dstSubresource.layerCount = 1; bl.srcOffsets[1].x = bl.dstOffsets[1].x = W; bl.srcOffsets[1].y = bl.dstOffsets[1].y = H; bl.srcOffsets[1].z = bl.dstOffsets[1].z = 1;
         vkCmdBlitImage(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_NEAREST); bar(c, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, TR, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0); VKC(vkEndCommandBuffer(c));
         VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = ws; ws.semaphore = semAcq[fr]; ws.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; ss.semaphore = semDone[im]; ss.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; VkCommandBufferSubmitInfo ci = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; ci.commandBuffer = c;
@@ -258,7 +267,7 @@ struct Renderer {
     }
     void shutdown() {
         vkDeviceWaitIdle(dev); freeImg(msc); freeImg(msd); freeImg(color); freeImg(bloom[0]); freeImg(bloom[1]); freeImg(final_); freeImg(shadow); freeImg(acc[0]); freeImg(acc[1]); freeImg(tacc[0]); freeImg(tacc[1]); freeImg(phot); freeBuf(tal); for (Buf& b : talR) freeBuf(b); vkDestroyDescriptorSetLayout(dev, dslAcc, 0); vkDestroyPipeline(dev, pTable, 0); if (pPhoton) vkDestroyPipeline(dev, pPhoton, 0); freeBuf(readback); vkDestroyPipeline(dev, pTrace, 0); vkDestroyPipeline(dev, pReal, 0); vkDestroyPipelineLayout(dev, plTrace, 0);
-        for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(vtx[i]); freeBuf(gemB[i]); freeBuf(planeB[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
+        for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(vtx[i]); freeBuf(gemB[i]); freeBuf(planeB[i]); if (clock[i]) vkDestroyQueryPool(dev, clock[i], 0); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
         VkPipeline p[] = { pWorld, pGem, pFx, pSky, pBloom, pPost, pUi, pShadow }; for (VkPipeline x : p) vkDestroyPipeline(dev, x, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroySampler(dev, samp, 0); vkDestroySampler(dev, sampShadow, 0); vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dslScene, 0); vkDestroyDescriptorSetLayout(dev, dslPost, 0);
         for (VkSemaphore s : semDone) vkDestroySemaphore(dev, s, 0); for (VkSemaphore s : semOld) vkDestroySemaphore(dev, s, 0); vkDestroySwapchainKHR(dev, sc, 0); vkDestroyDevice(dev, 0); vkDestroySurfaceKHR(inst, surf, 0); vkDestroyInstance(inst, 0);

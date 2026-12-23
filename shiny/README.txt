@@ -133,10 +133,13 @@ The big stone in the cut lab gets the slow, proper version:
   Lights have real kinds of spectra: glowing filaments and flames, sun and blue sky, LEDs, a near-violet black light.
   Aerogel and gummy candy scatter the light around inside.
 Light keeps bouncing until next to nothing is left. Press "Keep turning" to stop the stone and the picture is averaged for as
-long as it sits still, getting cleaner as you watch. The number of rays adjusts to your graphics card; STONE RAYS in the
-settings caps it. The side-by-side walls, the light map and the shop use the quick version (three colors per ray).
+long as it sits still, getting cleaner as you watch. The game times your graphics card's own work on every frame and
+sends as many rays as fit, up to 512 through every pixel: a faster card gets a cleaner picture by itself, a slow one stays
+usable. A stone that holds still gets about twice the time of a turning one. The shop and the small stones step between 1, 2, 4
+and 8 rays a pixel the same way. STONE RAYS in the settings is on Auto; the other choices set a lower limit on the most it
+may use, for a quieter fan. The side-by-side walls, the light map and the shop use the quick version (three colors per ray).
 On the table, light also runs the other way: photons leave the lamp, one wavelength each, go through the stone by the same
-rules, and light whatever they land on, up to a million and a half a frame. They are counted, and at every wavelength the
+rules, and light whatever they land on, up to four million a frame on a fast card. They are counted, and at every wavelength the
 light that came in equals what landed, left and was soaked up. A stone that bends nothing leaves the table looking as if it
 were not there.
 In jewelry, the big stones and any matching side stones are traced this way, and they see the claws, walls and band around
@@ -158,7 +161,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Sixteen hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Seventeen hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs

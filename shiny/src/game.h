@@ -2,6 +2,7 @@
 #pragma once
 #include "piece.h"
 #include "audio.h"
+#include "tune.h"
 
 static Renderer R; static Audio A; static FrameDesc F; static Ui U; static MB M; static FX fx;
 struct Input { float x, y, dx, dy; bool l, lh, lu, r, rh, ru; int wh; bool any; };   // virtual pixels; h = just pressed, u = just released
