@@ -45,15 +45,16 @@ static void envBegin(float t) {
     static const float DISC[][4] = { { -3, 1.0f, 0.28f, 0.16f }, { 1, 1.0f, 0.46f, 0.18f }, { 8, 1.0f, 0.70f, 0.38f }, { 25, 1.0f, 0.93f, 0.78f } }; vec3 disc = keyed(DISC, 4, g_sunEl);
     float swell = 0.62f + 0.25f * sinf(t * 0.11f) + 0.13f * sinf(t * 0.29f + 2), au = (1 - smooth(-15, -8, g_sunEl)) * swell * T_AURORA;
     vec3 auL = mix(V(0.05f, 0.21f, 0.11f), V(0.10f, 0.13f, 0.21f), 0.35f + 0.35f * sinf(t * 0.07f + 1)) * au;
+    { const float dim = 1 - tmin(0.9f, 0.85f * g_storm + 0.45f * g_smokeK); g_keyCol = g_keyCol * dim; disc = disc * dim; amb = mix(amb, V(amb.y, amb.y, amb.y) * 1.12f, g_storm * 0.7f); }   // the sun doesn't get through a whiteout, and smoke dulls it
     auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; }; Env& e = g_env;
-    put(e.sun, g_sunDir, g_sunEl); put(e.sunCol, disc, au); put(e.key, g_sun, 0); put(e.keyCol, g_keyCol, T_CLOUDS); put(e.amb, amb, g_night); put(e.moon, g_moonDir, moonK);
+    put(e.sun, g_sunDir, g_sunEl); put(e.sunCol, disc, au); put(e.key, g_sun, g_storm); put(e.keyCol, g_keyCol, T_CLOUDS); put(e.amb, amb, g_night); put(e.moon, g_moonDir, moonK);
     put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * g_lamps); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
     g_lights.clear();
 }
 // after drawing: the camera, the lights that matter most from here, and where the sun is on screen for its rays
 static void envEnd(const Cam& c) {
     Env& e = g_env; auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; };
-    float ty = tanf(c.fov * PI / 360), tx = ty * SW / SH; put(e.camR, c.r, tx); put(e.camU, c.u, ty); put(e.camF, c.f, 0);
+    float ty = tanf(c.fov * PI / 360), tx = ty * SW / SH; put(e.camR, c.r, tx); put(e.camU, c.u, ty); put(e.camF, c.f, g_smokeK);
     for (auto& l : g_lights) { vec3 d = l.p - c.eye; float n = len(d), side = dot(d, c.f) < -l.r ? 0.0f : 1.0f; l.score = side * (l.c.x + l.c.y + l.c.z) * l.r / (4 + n); }
     int n = (int)tmin(g_lights.size(), (size_t)MAXL); std::partial_sort(g_lights.begin(), g_lights.begin() + n, g_lights.end(), [](const LightReq& a, const LightReq& b) { return a.score > b.score; });
     int k = 0; for (int i = 0; i < n; i++) if (g_lights[i].score > 0) { put(e.lp[k], g_lights[i].p - c.eye, g_lights[i].r); put(e.lc[k], g_lights[i].c, 0); k++; } e.misc[2] = (float)k;

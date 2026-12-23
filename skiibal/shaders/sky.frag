@@ -61,7 +61,8 @@ vec4 ranges(vec3 d, float t, out float glow) {
 void main() {
     vec2 n = uv * 2.0 - 1.0; float t = g.misc.x;
     vec3 d = normalize(g.camF.xyz + g.camR.xyz * (n.x * g.camR.w) - g.camU.xyz * (n.y * g.camU.w));
-    float rg; vec4 mt = ranges(d, t, rg); if (mt.a > 0.996) { o = vec4(clamp(mt.rgb + (hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0, 0.0, 1.0), clamp(rg, 0.0, 1.0)); return; }
+    float air = max(g.key.w, g.camF.w), vk = 1.12 - 0.45 * max(d.y, 0.0), clear = 1.0 - min(1.0, air);
+    float rg; vec4 mt = ranges(d, t, rg); if (mt.a > 0.996) { rg *= clear; o = vec4(clamp(veil(mt.rgb, vk) +(hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0, 0.0, 1.0), clamp(rg, 0.0, 1.0)); return; }
     // the best colours sit in the last few degrees over the horizon, which is where the mountains are: stretch the low sky up over
     // the peaks (daynight.h lifts the sun to match)
     float el = asin(clamp(d.y, -1.0, 1.0)), x = max(el, 0.0) / (PI * 0.5), we = max(el, 0.0) * (0.42 + 0.58 * x);
@@ -119,7 +120,7 @@ void main() {
         }
     }
     c = c + behind * (1.0 - min(c, vec3(1.0)) * 0.6);
-    c = mix(min(c, vec3(1.0)), mt.rgb, mt.a); glow = mix(glow, rg, mt.a);
+    c = mix(min(c, vec3(1.0)), mt.rgb, mt.a); glow = mix(glow, rg, mt.a) * clear; c = veil(c, vk);
     c += (hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0;   // a little grain: no bands across a dark sky
     o = vec4(clamp(c, 0.0, 1.0), clamp(glow, 0.0, 1.0));
 }

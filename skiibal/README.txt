@@ -35,6 +35,7 @@ carve, skate, jump, air drift, flips, landing tolerances, tree smashing, boost, 
 head lean in an air drift, gun weight, shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
 spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer range/heat, burn time, axe
 reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
+EVENTS (how often the rare enemies and the events come, what each of them does to you, or pick one event only),
 GORE+FX (blood, chunks, per-weapon flesh chunk count/size, how much the hit direction aims the gore,
 blood on the snow, launch force, chunk lifetime/limits, explosion size, smoke,
 fire, snow spray, snowfall), SKY (length of a day, starting hour, night, northern lights, lamps, glow), MOUNTAIN (steepness, path bends size/length x3, run width, forest density,
@@ -165,6 +166,28 @@ The rest of the cast:
              the King: CALLS HIS GUARD - two armoured rammers arrive beside him. And ROYAL HAIL: a fast,
                wide sweep of fourteen snowballs.
            ENEMIES tab: when elites start, when they peak, their top share, elite boss health, shockwave damage.
+  RARE ONES  one about every minute, from 42 s in, on top of everybody else. Like the rest they do nothing until you've
+           started a fight, and they give up and leave after a while. The machines take several hits (a small health
+           bar shows once they're damaged) and leave a burning wreck that blows up a moment later: keep clear.
+             WOLF PACK     three of them from both sides, one after another. They crouch, run at you and jump. A bite's small.
+             SNOWMOBILE    two up. The one on the back throws snowballs in fours, then the driver revs up and runs at you.
+             SNOW LEOPARD  comes out of the trees, goes flat, then pounces. One shot is enough if you see it in time.
+             HELICOPTER    hangs over the run ahead, swaying. A red laser, then a burst of ice; or four boulders tipped out.
+                           Rifle 6 (3 to the cockpit or tail rotor). It comes down spinning: CHOPPER DOWN.
+             PISTE BASHER  a big tracked groomer that comes down slower than you, knocking trees over and swinging across to
+                           block you, with somebody on the roof heaving boulders. Shoot it or get past (OVERTOOK THE BASHER).
+
+EVENTS
+The mountain does these whether or not there's a fight on, the first at about a minute and a half, then after every
+minute or two of calm. They get the others as readily as you (no ammo for those). A line top left says how it's going, and
+getting through one pays.
+  AVALANCHE      a wall of snow behind you. Keep moving and you'll outrun it; stop or crash and it buries you for a bit.
+  WILDFIRE       480 m of burning forest. Go round the flames on the run or jump them (FIRE JUMP); burning trees come down
+                 across it. No burns at all is NOT EVEN SINGED. The forest stays black afterwards.
+  METEOR SHOWER  a red ring on the snow shows where each one lands. The inner ring closes as it comes.
+  WHITEOUT       you can hardly see, and neither can they: their aim goes to pieces.
+  EARTHQUAKE     trees fall across the run and boulders roll over it.
+EVENTS tab, "only this event": 1 avalanche, 2 wildfire, 3 meteors, 4 whiteout, 5 earthquake.
 
 DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
   HARD     the game exactly as the sliders have it, but ammo from kills (and what you start with) x0.7.
@@ -239,12 +262,16 @@ turning you or adding speed.
 A file named anim.req runs skiibal.exe --anim: only the poses (you drifting, grabbing, reloading; them carving, throwing,
 in the air; the bosses), a picture of each as shots\anim_*.png.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
+A file named rare.req checks the rare enemies and the events: --feel --rare (a report in feel.log of how hard each one is on an
+autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
 world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
+rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
+events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
 ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights
 shaders\  sky.frag (sky, clouds, northern lights), world.* (light on everything), bloom.frag (glow, sunbeams)

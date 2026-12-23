@@ -96,7 +96,7 @@ void main() {
             if (dist < 45.0) { vec3 q = floor((rel + pc.cam.xyz) * 14.0); float s = hash12(q.xz + floor(dot(dir, vec3(31.0, 17.0, 23.0)))); if (s > 0.9955) { float k = (1.0 - dist / 45.0) * vis * snowy; c += g.keyCol.rgb * k * 1.1 + g.aur.rgb * k; } }
         }
     }
-    vec3 fc = hazeCol(dir) + g.sunCol.rgb * 0.22 * exp(-acos(clamp(dot(dir, g.sun.xyz), -1.0, 1.0)) * 4.5) * smoothstep(-3.0, 0.5, g.sun.w);
+    vec3 fc = hazeCol(dir) + g.sunCol.rgb * 0.22 * exp(-acos(clamp(dot(dir, g.sun.xyz), -1.0, 1.0)) * 4.5) * smoothstep(-3.0, 0.5, g.sun.w); fc = veil(fc, 1.12 - 0.45 * max(dir.y, 0.0));
     float d = dist * pc.fog.w, f = (1.0 - exp(-d * d)) * fogA;
     c = mix(c, fc, f); c += (hash12(gl_FragCoord.xy + fract(g.misc.x) * 61.0) - 0.5) / 220.0;
     o = vec4(clamp(c, 0.0, 1.0), glow * (1.0 - f * 0.5));

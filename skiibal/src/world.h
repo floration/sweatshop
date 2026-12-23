@@ -252,7 +252,7 @@ static bool treeAtC(int cx, int cz, Tree& t) {
     if (s.has) t = s.t; return s.has;
 }
 // trees that have been shot, chopped, blown up or skied through: they topple over and stop being in the way
-struct Felled { float x, z, h; vec3 dir; float t; bool landed; };
+struct Felled { float x, z, h; vec3 dir; float t; bool landed; bool wild = false; };   // wild: the mountain brought it down (a quake, a fire), so it can land on you
 static std::unordered_map<u32, Felled> g_felled;
 static std::unordered_map<u32, float> g_treeDmg;
 // standing trees only, unless withFelled (the drawing wants the fallen ones too)

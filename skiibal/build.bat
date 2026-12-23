@@ -89,6 +89,16 @@ if exist anim.req (
   start "" /wait skiibal.exe --anim
   if exist skiibal.log type skiibal.log
 )
+rem rare.req: the rare enemies and the events - a report without a window, then their poses, then a tour of them in action
+if exist rare.req (
+  del rare.req
+  if not exist shots mkdir shots
+  start "" /wait /low skiibal.exe --feel --rare
+  start "" /wait skiibal.exe --anim --rare
+  if exist skiibal.log type skiibal.log
+  start "" /wait skiibal.exe --sky --rare
+  if exist skiibal.log type skiibal.log
+)
 if exist feel.log type feel.log
 for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0

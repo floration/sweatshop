@@ -73,11 +73,14 @@ static BodyPose playerPose() {
     return q;
 }
 
+#include "rare.h"   // the machines and the animals, who stand on more (or less) than two feet
+
 // ---------------------------------------------------------------- them
 static float bodyYaw(const Enemy& e) { return e.heading + (e.type == E_BOARD ? 1.15f : 0.0f); }
 static float throwSide(const Enemy& e) { return e.type == E_BLOCKER ? -1.0f : 1.0f; }   // (the other hand has the sign)
 static float windK(const Enemy& e) { return e.windT > 0 ? clampf(1 - e.windT / (isBoss(e.type) ? 0.7f : 0.45f), 0, 1) : 0.0f; }
 static void animEnemy(Enemy& e, float dt) {
+    if (isRare(e.type)) { animRare(e, dt); return; }
     EAnim& A = e.an; const bool boss = isBoss(e.type), yeti = e.type == E_YETI, planted = e.type == E_BLOCKER || e.type == E_SNIPER; const float sp = len(flatv(e.vel)), spK = tmin(1.0f, sp / 20);
     // where you are from the way he's facing (straight behind him he picks a shoulder and sticks to it)
     const vec3 to = P.pos - e.pos; float rel = wrapAngle(atan2f(to.x, to.z) - bodyYaw(e)); { const float was = A.tw.x + A.hd.x; if (fabsf(rel) > 2.4f && fabsf(was) > 0.3f) rel = was > 0 ? fabsf(rel) : -fabsf(rel); }
@@ -98,6 +101,7 @@ static void animEnemy(Enemy& e, float dt) {
 // o R U F: his upper body, the way models.h builds one (hips to shoulders). hO hR hU hF: the same for his head. bF bR: the way he's going
 struct EPose { vec3 o, R, U, F, hO, hR, hU, hF, bF, bR, n, hip, head, chest; float c, air; FootRig ft[2], brd; };
 static EPose enemyPose(const Enemy& e) {
+    if (isRare(e.type)) { EPose q = {}; const FootRig g = rareRig(e); Sph s[8]; const int n = rareShapes(e, s); q.o = q.hO = e.pos; q.R = q.hR = q.bR = g.R; q.U = q.hU = q.n = g.U; q.F = q.hF = q.bF = g.F; q.chest = q.head = q.hip = s[0].p; for (int i = 0; i < n; i++) if (s[i].head) { q.head = s[i].p; break; } return q; }   // (just enough to aim at)
     EPose q; const EAnim& A = e.an; const float sc = enScale(e.type), yaw = bodyYaw(e), l = A.ln.x, c = A.cr.x, k = clampf(A.air.x, 0, 1); const bool yeti = e.type == E_YETI, planted = e.type == E_BLOCKER || e.type == E_SNIPER; const vec3 Y = V(0, 1, 0);
     q.c = c; q.air = k; q.bF = V(sinf(yaw), 0, cosf(yaw)); q.bR = V(q.bF.z, 0, -q.bF.x); q.n = groundN(e.pos.x, e.pos.z); const float run = yeti ? tmin(1.0f, len(flatv(e.vel)) / 10) * (1 - k) : 0.0f;
     // hips in over the skis on the inside of the turn, shoulders staying nearer level
@@ -123,6 +127,7 @@ static EPose enemyPose(const Enemy& e) {
 }
 // a ray against the pose he's in right now. Distance or 1e9, and whether it's the head
 static float hitEnemy(const Enemy& e, vec3 eye, vec3 dir, float headR, bool& head) {
+    if (isRare(e.type)) return hitRare(e, eye, dir, head);
     const float sc = enScale(e.type); head = false; if (raySphere(eye, dir, e.pos + V(0, 1.0f * sc, 0), 1.7f * sc) < 0) return 1e9f;   // nowhere near him
     const EPose q = enemyPose(e); float bt = 1e9f; const float th = raySphere(eye, dir, q.head, headR * sc); if (th >= 0) { bt = th; head = true; }
     const vec3 at[3] = { mix(e.pos, q.hip, 0.62f), mix(q.hip, q.chest, 0.15f), q.chest }; static const float BR[3] = { 0.34f, 0.38f, 0.36f };

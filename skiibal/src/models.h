@@ -155,10 +155,12 @@ static void cape(const Rig& g, float c, float t, float spd, vec3 col, vec3 linin
 }
 
 // ---------------------------------------------------------------- everyone who comes after you
+static void drawRare(const Enemy& e);   // models_rare.h
 static void drawEnemy(const Enemy& e0) {
-    Enemy e = e0;
+    Enemy e = e0; if (isMach(e.type)) e.flinch = 0;   // (sheet metal doesn't blush)
     if (e.burnT > 0) { float k = 0.25f + 0.75f * clampf(e.burnT / 1.15f, 0, 1); e.jacket = mix(V(0.06f, 0.05f, 0.04f), e.jacket, k); e.pants = mix(V(0.06f, 0.05f, 0.04f), e.pants, k); e.hat = mix(V(0.06f, 0.05f, 0.04f), e.hat, k); }
     if (e.flinch > 0) e.jacket = mix(e.jacket, V(0.8f, 0.05f, 0.05f), e.flinch * 0.5f);
+    if (isRare(e.type)) { const Body body(e.type == E_HELI ? 1.0f : sunAt(e.pos.x, e.pos.z)); drawRare(e); return; }
     const EPose q = enemyPose(e); const float sc = enScale(e.type), c = q.c; const vec3 F = q.F, R = q.R, U = q.U, Y = V(0, 1, 0);   // (anim.h: the hips up, his head and his feet each go their own way)
     const float dist = len(e.pos - g_deye); const bool fine = dist < 38 * sc; const Rig g = { q.o, R, U, F, sc, dist < 22 * sc ? 10 : dist < 60 * sc ? 7 : 5 }, hg = { q.hO, q.hR, q.hU, q.hF, sc, g.seg };
     const Body body(sunAt(e.pos.x, e.pos.z));

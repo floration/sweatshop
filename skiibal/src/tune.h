@@ -10,9 +10,9 @@ struct TuneReg { TuneReg(const char* tab, const char* name, float* p, float def,
 #define TUNE(var, tab, name, def, lo, hi) static float var = def; static TuneReg var##_reg(tab, name, &var, def, lo, hi, false, false);
 #define TUNEI(var, tab, name, def, lo, hi) static float var = def; static TuneReg var##_reg(tab, name, &var, def, lo, hi, true, false);
 #define TUNEW(var, tab, name, def, lo, hi) static float var = def; static TuneReg var##_reg(tab, name, &var, def, lo, hi, false, true);   // reshapes the mountain
-static const char* TUNE_TABS[] = { "SKIING", "CAMERA", "WEAPONS", "ENEMIES", "GORE+FX", "SKY", "MOUNTAIN", "MUSIC", "SCORING" };
-static const int TUNE_NTABS = 9;
-static const float TUNE_TABW = 66;   // pixels per tab on the settings screen
+static const char* TUNE_TABS[] = { "SKIING", "CAMERA", "WEAPONS", "ENEMIES", "EVENTS", "GORE+FX", "SKY", "MOUNTAIN", "MUSIC", "SCORING" };
+static const int TUNE_NTABS = 10;
+static const float TUNE_TABW = 59;  // pixels per tab on the settings screen
 
 // ---- skiing
 TUNE(T_GRAV, "SKIING", "gravity", 9.8f, 2, 30)
@@ -161,6 +161,25 @@ TUNE(T_BOSSGAP, "ENEMIES", "boss: at least this long after the last one (s)", 30
 TUNE(T_BOSSHP, "ENEMIES", "boss health (minigun rounds ~0.6 each)", 70, 1, 2000)
 TUNE(T_BOSSDMG, "ENEMIES", "boss snowball damage", 18, 0, 100)
 TUNE(T_BOSSRAM, "ENEMIES", "boss charge damage", 35, 0, 100)
+// ---- the rare ones, and the mountain itself turning on you
+TUNE(T_RAREGAP, "EVENTS", "rare enemies every (s, 0 never)", 55, 0, 600)
+TUNE(T_RAREHP, "EVENTS", "machines: health x", 1, 0.1f, 10)
+TUNE(T_WOLFDMG, "EVENTS", "wolf: bite damage", 9, 0, 100)
+TUNEI(T_WOLFN, "EVENTS", "wolves in a pack", 3, 1, 12)
+TUNE(T_CATDMG, "EVENTS", "snow leopard: pounce damage", 20, 0, 100)
+TUNE(T_SLEDDMG, "EVENTS", "snowmobile: run-over damage", 24, 0, 100)
+TUNE(T_HELIDMG, "EVENTS", "helicopter: damage per ice round", 5, 0, 50)
+TUNE(T_GROOMDMG, "EVENTS", "piste basher: damage if you hit it", 18, 0, 100)
+TUNE(T_EVGAP, "EVENTS", "calm between events (s, 0 never)", 75, 0, 900)
+TUNEI(T_EVONLY, "EVENTS", "only this event (1-5, 0 any)", 0, 0, 5)
+TUNE(T_AVALSPD, "EVENTS", "avalanche: speed (m/s)", 24, 5, 60)
+TUNE(T_AVALDMG, "EVENTS", "avalanche: damage when it gets you", 32, 0, 200)
+TUNE(T_FIREDMG, "EVENTS", "wildfire: damage per patch of flames", 9, 0, 100)
+TUNE(T_FIRELEN, "EVENTS", "wildfire: length (m)", 480, 60, 3000)
+TUNE(T_METRATE, "EVENTS", "meteors: seconds between them", 1.0f, 0.05f, 5)
+TUNE(T_METDMG, "EVENTS", "meteors: damage at the centre", 28, 0, 200)
+TUNE(T_STORMFOG, "EVENTS", "whiteout: how thick", 4, 0, 20)
+TUNE(T_QUAKEDMG, "EVENTS", "earthquake: damage from a boulder", 16, 0, 100)
 // ---- gore & effects
 TUNE(T_BLOOD, "GORE+FX", "blood spray amount", 2, 0, 8)
 TUNE(T_GIBS, "GORE+FX", "chunks/bones per body", 2, 0, 8)
@@ -248,6 +267,8 @@ TUNE(T_GATEPTS, "SCORING", "slalom gate points (each one in a row adds this agai
 TUNE(T_GRINDPTS, "SCORING", "grind points per metre", 12, 0, 200)
 TUNE(T_PERFPTS, "SCORING", "perfect landing points", 150, 0, 2000)
 
+// the air right now, 0..1: a whiteout, and smoke from a wildfire (events.h sets them, daynight.h and the shaders use them)
+static float g_storm = 0, g_smokeK = 0;
 static bool g_tuneWorldDirty = false;
 static void saveTunes() {
     FILE* f = fopen("skiibal_tune.cfg", "w"); if (!f) return;

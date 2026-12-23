@@ -9,7 +9,7 @@
 
 enum Snd { S_RIFLE, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_GIB, S_BONES, S_KILL, S_HEAD, S_THROW, S_SNOWHIT, S_HURT, S_WHIZ, S_JUMP, S_LAND,
     S_CRASH, S_TRICK, S_COMBO, S_BANK, S_DROP, S_TREE, S_UI, S_SCOPE, S_STREAK, S_PUFF, S_OVER, S_START, S_SPLAT,
-    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_GRIND, S_COUNT };
+    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_GRIND, S_ENGINE, S_ROTOR, S_GROWL, S_HOWL, S_RUMBLE, S_BLAZE, S_FALLING, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -118,6 +118,20 @@ struct Audio {
         // one grain of ski edge on a steel rail: ringing partials roughed up by noise, re-triggered while you slide
         make(S_GRIND, 0.26f, [&](float t) { float x = n(); a += (x - a) * 0.35f; b += (a - b) * 0.08f; float rough = 1 + 0.6f * a;
             return ((sinf(2 * PI * 1130 * t) * 0.30f + sinf(2 * PI * 1790 * t) * 0.22f + sinf(2 * PI * 2710 * t) * 0.12f) * rough + (a - b) * 0.9f + sinf(2 * PI * 210 * t) * 0.25f) * sinf(PI * t / 0.26f); }); a = b = 0;
+        // grains of machines and mountain, re-triggered for as long as they're about. An engine: fat uneven pulses with a rattle on top
+        make(S_ENGINE, 0.20f, [&](float t) { float x = n(), ph = 45 * t; ph -= floorf(ph); float pulse = (ph < 0.22f ? 1.0f : -0.28f) + 0.4f * sinf(2 * PI * 90 * t) + 0.25f * sinf(2 * PI * 135 * t); a += (pulse - a) * 0.22f; b += (x - b) * 0.3f; return (a * 1.5f + b * 0.35f) * sinf(PI * t / 0.20f); }); a = b = 0;
+        // one beat of a rotor: a slap of air with a low thump in it
+        make(S_ROTOR, 0.16f, [&](float t) { float x = n(); a += (x - a) * 0.12f; b += (x - b) * 0.02f; return (a * expf(-t * 34) * 1.5f + b * expf(-t * 14) * 3.0f + sinf(2 * PI * (62 * t + 3 * (1 - expf(-t * 60)))) * expf(-t * 20) * 1.2f) * tmin(1.0f, t * 300); }); a = b = 0;
+        // a growl: a rough voice low in the throat, opening up and dropping
+        make(S_GROWL, 0.95f, [&](float t) { float x = n(), env = tmin(1.0f, t * 9) * expf(-t * 2.4f), f = 92 - 34 * t + 5 * sinf(t * 47); c += f / RATE; float ph = c - floorf(c), saw = ph * 2 - 1, flut = 0.55f + 0.45f * sinf(2 * PI * 27 * t + 2 * sinf(t * 9)); a += (saw * flut + x * 0.45f * flut - a) * (0.06f + 0.16f * env); b += (a - b) * 0.02f; return tanhf((a - b) * env * 5); }); a = b = c = 0;
+        // a howl: up, held with a waver, and falling away
+        make(S_HOWL, 2.4f, [&](float t) { float f = 310 + 210 * tmin(1.0f, t * 2.4f) - (t > 1.5f ? 170 * (t - 1.5f) : 0) + 7 * sinf(t * 33); c += f / RATE; float w = sinf(2 * PI * c) + 0.35f * sinf(4 * PI * c) + 0.12f * sinf(6 * PI * c), env = tmin(1.0f, t * 5) * tmin(1.0f, (2.4f - t) * 1.6f); a += (n() - a) * 0.1f; return (w + a * 0.25f) * env; }); echo(S_HOWL, 0.42f, 0.35f, 0.12f); a = c = 0;
+        // the ground itself: a second of deep rolling rumble with things knocking about in it
+        make(S_RUMBLE, 1.2f, [&](float t) { float x = n(); a += (x - a) * 0.018f; b += (a - b) * 0.05f; if (rnd01(r) < 0.0006f) c = 0.6f + rnd01(r); c *= 0.9985f; d += (x - d) * 0.05f; float env = sinf(PI * t / 1.2f); return tanhf((b * 9 + d * c * 1.3f + sinf(2 * PI * 34 * t + 3 * a) * 0.35f) * 1.3f) * env; }); a = b = c = d = 0;
+        // a forest on fire: a soft roar full of snapping sap
+        make(S_BLAZE, 0.9f, [&](float t) { float x = n(); a += (x - a) * 0.045f; if (rnd01(r) < 0.0011f) c = 0.5f + rnd01(r); c *= 0.986f; b += (x - b) * 0.55f; return (a * 2.2f + (x - b) * c * 1.8f) * sinf(PI * t / 0.9f); }); a = b = c = 0;
+        // something very hot coming down
+        make(S_FALLING, 2.2f, [&](float t) { float x = n(), f = 0.03f + 0.10f * t; a += f * (x - a - b * 0.2f); b += f * a; c += (520 - 170 * t) / RATE; return (a * 1.3f + sinf(2 * PI * c) * 0.12f) * (t / 2.2f) * (t / 2.2f) * tmin(1.0f, (2.2f - t) * 20); }); a = b = c = 0;
         // a special kill: a huge reversed swell into a sub hit and a bright chord
         make(S_SPECIAL, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.05f; float u = t - 0.35f; float swell = t < 0.35f ? a * (t / 0.35f) * (t / 0.35f) * 3 : 0;
             float hit = u > 0 ? tanhf(sinf(2 * PI * (42 * u + 40 * (1 - expf(-u * 30)))) * 3) * expf(-u * 3) * 1.2f : 0;

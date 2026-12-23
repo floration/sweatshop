@@ -34,6 +34,11 @@ vec3 hazeCol(vec3 d) {
     vec3 snow = g.amb.rgb * 1.05; float s = dot(snow, vec3(0.3, 0.55, 0.15)); c *= min(1.0, (s * 1.25 + 0.03) / max(l, 1e-3));   // never brighter than snow would be
     return mix(c, snow, 0.35) + g.aur.rgb * 0.22;
 }
+// a whiteout (key.w) or the smoke of a wildfire (camF.w) hanging over everything, 0..1 each
+vec3 veil(vec3 c, float k) {
+    vec3 snow = g.amb.rgb * 1.08 + g.keyCol.rgb * 0.5, smoke = vec3(0.46, 0.31, 0.21) * (0.35 + 0.75 * g.amb.r) + vec3(0.14, 0.045, 0.01);
+    c = mix(c, smoke, clamp(g.camF.w * k, 0.0, 0.92)); return mix(c, snow, clamp(g.key.w * k, 0.0, 0.97));
+}
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
