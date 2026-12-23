@@ -58,6 +58,10 @@ the credit, and a green check.
 6 explosives          dynamite, sticky charges (up to eight, r sets them off), rocket launcher
 7 heavy               anvil drop, air strike (six bombs in a row where you point), tank
 
+Every hit stops the weapon for a moment, kicks the view and throws chips of whatever you hit; the thing that finally gives up
+does it in a short slow motion. Nails stay where you shoot them, the revolver turns its cylinder, barrels and saw blades glow
+when they get hot.
+
 THE KATANA
 It cuts in the direction your mouse is moving when you click; hold still and it alternates by itself. The blade really passes
 through things: every square centimeter costs energy by material, so it goes through straw, melon and plastic, gets stuck in
@@ -82,12 +86,14 @@ SOURCE
 src/poly.h     materials, convex pieces, bonds, Voronoi cutting      src/phys.h   rigid bodies, contacts, breaking, load paths
 src/objects.h  the objects, with prices and pay                      src/scene.h  the lot, hands, tools (prices, energy), tank
 src/objects2.h, objects3.h, objects4.h   how the newer ones are built
-src/arms.h     the weapon categories and the newer weapons
+src/forge.h    rounded edges and the shapes the weapons are made of
+src/arms.h     the weapon categories and the models of all weapons
 src/game.h     you, tools, money, shop, HUD                          src/fx.h     dust, sparks, chips, drawing the world
 src/audio.h    sound                                                 src/render.h Vulkan
 src/ui.h       interface and its own hand-drawn letters              src/main.cpp window, input, loop
 src/selftest.h breakit.exe --test start obj0-14 obj14-28 calm0-12 cut0-28 arms10-25 hold swing carry tank plays every object and tool by
                script in hidden windows, four at a time, and leaves a log and screenshots in test_results. The numbers pick
                objects, 0-61, or for arms weapons, 10-25. build.bat runs it when obj\autotest.txt holds the part names.
+               models takes pictures of every weapon, feel0-25 uses each one and measures its kick, stop and slow motion.
 shaders/       GLSL. With the Vulkan SDK installed build.bat recompiles them into src/spv, otherwise it uses what is there.
 vkheaders/     Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT)

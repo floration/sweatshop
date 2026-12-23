@@ -7,6 +7,7 @@ enum MatId {
     M_SHINGLE, M_SIDING, M_FABRIC, M_ALU, M_PCB, M_CRT, M_FLOOR, M_LIGHT, M_ASPHALT, M_GRASS, M_SKIN, M_FOLIAGE, M_BARK, M_CORRUG, M_BLOCK, M_MELON, M_WATER, M_IRON, M_FRUIT, M_COUNT
 };
 enum { SHARP = 1, HARD = 2 };
+static float bevelOf(int m) { switch (m) { case M_GLASS: case M_WATER: case M_PAPER: case M_LEAF: case M_CRT: return 0; case M_PAINT: return .0045f; case M_CERAMIC: return .0050f; case M_PLASTIC: return .0035f; case M_STEEL: case M_ALU: return .0018f; case M_FABRIC: case M_RUBBER: return .0060f; case M_CONCRETE: case M_BLOCK: return .0060f; default: return .0026f; } }   // how round the edges of a new thing are, in meters
 // crack: how far a crack runs per cube root of a joule (0 = does not crack). dent: same for bending. minE: joules it shrugs off.
 // joint: joules per square centimetre to pull a glued/nailed/bolted seam apart. wave: speed of sound along a plate, damp: how dead it rings.
 struct Mat { const char* name; float rho, crack, minE, frag, aniso, dent, fric, rest, joint, wave, damp; int sites; };
@@ -61,7 +62,7 @@ struct Piece {
     std::vector<vec3> v, cn; std::vector<u8> ix; std::vector<Face> f; std::vector<Bond> bonds;
     vec3 lo, hi, com; float vol = 0; mat3 I; int body = -1, item = -1, part = 0, group = 0;
     u8 mat = 0, grain = 0, rnd = 0; bool live = false, anchored = false; float wear = 0; u32 col = 0xffffffff;
-    int vb = -1, vn = 0; float u = 0;
+    int vb = -1, vn = 0; float u = 0, bev = 0;   // bev: how far its outer edges are rounded when drawn
     void clear() { v.clear(); cn.clear(); ix.clear(); f.clear(); bonds.clear(); vb = -1; vn = 0; wear = 0; anchored = false; body = item = -1; u = 0; }
     float ext() const { return maxc(hi - lo); }
 };
@@ -121,7 +122,7 @@ static int clipPiece(const Piece& in, vec3 n, float d, Piece& out) {
         if (g.n >= 3) out.f.push_back(g); else { out.ix.resize(g.s); out.cn.resize(g.s); }
     }
     if (out.f.size() < 4 || out.v.size() < 4) return 0;
-    out.mat = in.mat; out.grain = in.grain; out.rnd = in.rnd; out.col = in.col; out.item = in.item; out.part = in.part; out.group = in.group; out.wear = in.wear;
+    out.mat = in.mat; out.grain = in.grain; out.rnd = in.rnd; out.col = in.col; out.item = in.item; out.part = in.part; out.group = in.group; out.wear = in.wear; out.bev = in.bev;
     refresh(out); return out.vol < 1e-10f ? 0 : 1;
 }
 

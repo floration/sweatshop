@@ -74,12 +74,24 @@ static void buildPot(Build& b) {
         if (s % 2 == 0) { b.next(); b.use(M_LEAF, rgb(.86f, .10f, .16f)); for (int l = 0; l < 5; l++) b.prism(top + V(rnd(-.02f, .02f), rnd(0, .02f), rnd(-.02f, .02f)), .016f, .013f, .004f, 6, rotX(rnd(-.7f, .7f)) * rotZ(rnd(-.7f, .7f))); }
     }
 }
+static void limb(Build& b, vec3 a, vec3 e, float r0, float r1, int n);
+static void sign(Build& b, const char* s, vec3 c, vec3 ux, vec3 uy, float px, float th);
 static u32 pine() { float k = rnd(.80f, 1.05f); return rgb(.80f * k, .62f * k, .41f * k); }
 static void buildCrate(Build& b) {
     const float H = .30f, t = .009f; float w = .112f;
     for (int s = 0; s < 4; s++) { b.T = X(rotY(s * PI / 2), V(0, H, 0)); for (int i = 0; i < 5; i++) { b.next(); b.use(M_WOOD, pine(), s & 1 ? 2 : 0); b.box(V(0, -H + w * .5f + .005f + i * (w + .0075f), H - t), V(H - .001f - (s & 1 ? 2 * t : 0), w * .5f, t)); } }
     for (int s = 0; s < 2; s++) for (int i = 0; i < 5; i++) { b.T = X(V(0, H, 0)); b.next(); b.use(M_WOOD, pine(), 0); b.box(V(0, (s ? 1 : -1) * (H - t + (s ? 2 * t : 0)), -H + .06f + i * .12f), V(H, t, .055f)); }
     for (int i = 0; i < 4; i++) { b.T = X(V(0, H, 0)); b.next(); b.use(M_WOOD, pine(), 1); b.box(V((i & 1 ? 1 : -1) * (H - 2 * t - .02f), 0, (i & 2 ? 1 : -1) * (H - 2 * t - .02f)), V(.02f, H - t - .001f, .02f)); }
+    // battens on the corners, nail heads through every plank and a stencil on two sides
+    for (int s = 0; s < 4; s++) {
+        b.T = X(rotY(s * PI / 2), V(0, H, 0)); float ex = s & 1 ? 0 : .008f;
+        for (int e = -1; e <= 1; e += 2) {
+            b.next(); b.use(M_WOOD, pine(), 1); b.box(V(e * (H - .027f + ex), 0, H + .008f), V(.027f + ex, H - .004f, .0078f));
+            b.next(); b.use(M_STEEL, rgb(.42f, .41f, .40f)); for (int i = 0; i < 5; i++) for (int k = -1; k <= 1; k += 2) b.prism(V(e * (H - .027f) + k * .010f, -H + .061f + i * .1195f + k * .024f, H + .0170f), .0052f, .0044f, .0014f, 8, rotX(PI / 2));
+        }
+        if (!(s & 1)) { b.next(); b.use(M_PLASTIC, rgb(.10f, .085f, .075f)); sign(b, "FRAGILE", V(0, .000f, H + .0004f), V(1, 0, 0), V(0, 1, 0), .0145f, .0004f); }
+    }
+    b.T = X(V(0, H, 0)); for (int e = -1; e <= 1; e += 2) { b.next(); b.use(M_STEEL, rgb(.42f, .41f, .40f)); for (int i = 0; i < 5; i++) for (int k = -1; k <= 1; k += 2) b.prism(V(e * (H - .020f), H + 2 * t + .0012f, -H + .06f + i * .12f + k * .026f), .0052f, .0044f, .0014f, 8); }
     b.T = X(V(0, 0, 0)); int n = 5; b.use(M_GLASS, rgb(.42f, .22f, .05f)); (void)n;   // it is not empty
     for (int i = 0; i < 4; i++) { b.group++; b.next(); b.use(M_GLASS, rgb(.42f, .22f, .05f)); vec3 c = V((i & 1 ? 1 : -1) * .10f, .022f, (i & 2 ? 1 : -1) * .10f); std::vector<V2> o = { { .033f, 0 }, { .034f, .13f }, { .024f, .17f }, { .014f, .20f }, { .014f, .25f } }, in = { { .030f, .006f }, { .031f, .13f }, { .021f, .17f }, { .011f, .20f }, { .011f, .25f } }; b.lathe(c, o, in, 10); b.prism(c + V(0, .003f, 0), .030f, .030f, .003f, 10); }
 }
@@ -154,10 +166,15 @@ static void buildCar(Build& b) {
     const float belt = .90f, rock = .24f, ax[2] = { 1.36f, -1.32f }, ar = .385f; auto hw = [](float x) { float k = fabsf(x) / 2.25f; return .855f - .13f * powf(k, 4.f); };
     auto beltY = [&](float x) { return x > 1.0f ? lerpf(belt, .70f, smooth(1.0f, 2.25f, x)) : x < -1.4f ? belt + .03f * smooth(-1.4f, -1.9f, x) : belt; };
     // sides: fender, two doors, quarter panel
-    float cut[5] = { 2.20f, .98f, -.08f, -1.06f, -2.20f }; int nx[4] = { 11, 6, 6, 11 };
+    float cut[5] = { 2.10f,.98f, -.08f, -1.06f, -2.20f }; int nx[4] = { 11, 6, 6, 11 };
     for (int s = -1; s <= 1; s += 2) for (int p = 0; p < 4; p++) {
         b.next(); b.use(M_PAINT, c); float g = .003f; b.sheet([&](float u, float v) { float x = s > 0 ? lerpf(cut[p + 1] + g, cut[p] - g, u) : lerpf(cut[p] - g, cut[p + 1] + g, u); x = s > 0 ? x : x; float y0 = rock; for (float a : ax) { float d = fabsf(x - a); if (d < ar) y0 = tmax(y0, .31f + sqrtf(ar * ar - d * d)); } float y = lerpf(y0, beltY(x), v), q = (y - .58f) / .36f; float bulge = .985f - .055f * q * q + (y > .60f && y < .64f ? .006f : 0); return V(x, y, s * hw(x) * bulge); }, nx[p], 5, .010f);
         if (p == 1 || p == 2) { b.next(); b.use(M_PLASTIC, rgb(.08f, .08f, .08f)); b.box(V((cut[p] + cut[p + 1]) / 2, .60f, s * .775f), V(.42f, .24f, .012f)); b.next(); b.use(M_STEEL, rgb(.85f, .85f, .86f)); b.box(V(cut[p + 1] + .15f, .78f, s * (hw(cut[p + 1]) * .985f + .010f)), V(.065f, .012f, .010f)); }
+    }
+    auto side = [&](float x, float y) { float q = (y - .58f) / .36f; return hw(x) * (.985f - .055f * q * q); };
+    for (int s = -1; s <= 1; s += 2) {   // lips round the wheels, a rubbing strip along the doors
+        for (float a : ax) { b.next(); b.use(M_PLASTIC, rgb(.075f, .075f, .08f)); for (int k = 0; k < 12; k++) { vec3 q[8]; for (int i = 0; i < 8; i++) { float t = lerpf(-.12f, PI + .12f, (k + (i & 1)) / 12.f), r = i & 2 ? ar + .022f : ar - .012f, x = a + cosf(t) * r, y = .31f + sinf(t) * r; q[i] = V(x, y, s * (side(x, y) + (i & 4 ? .024f : .002f))); } b.hexa(q); } }
+        for (int p = 1; p < 3; p++) { b.next(); b.use(M_PLASTIC, rgb(.075f, .075f, .08f)); for (int k = 0; k < 4; k++) { vec3 q[8]; for (int i = 0; i < 8; i++) { float x = lerpf(cut[p + 1] + .008f + (p == 2 ? .055f : 0), cut[p] - .008f, (k + (i & 1)) / 4.f), y = i & 2 ? .565f : .505f; q[i] = V(x, y, s * (side(x, y) + (i & 4 ? .026f : .004f))); } b.hexa(q); } }
     }
     // hood, roof, boot lid
     auto top = [&](float x0, float x1, float y0, float y1, float w0, float w1, float crown, int nu, int nv) { b.next(); b.use(M_PAINT, c); b.sheet([&](float u, float v) { float x = lerpf(x0, x1, u), z = (1 - 2 * v), w = lerpf(w0, w1, u); return V(x, lerpf(y0, y1, u) + crown * (1 - z * z) + .02f * sinf(u * PI), z * w); }, nu, nv, .010f); };
@@ -174,10 +191,16 @@ static void buildCar(Build& b) {
     // ends
     for (int e = -1; e <= 1; e += 2) {
         b.next(); b.use(M_PLASTIC, c); b.sheet([&](float u, float v) { float z = (1 - 2 * u) * e, y = lerpf(.20f, .53f, v); return V(e * (2.30f - .16f * z * z * z * z - .05f * powf(fabsf(v * 2 - 1), 3.f)), y, z * .80f); }, 8, 3, .008f); b.next(); b.use(M_STEEL, rgb(.4f, .4f, .4f)); b.box(V(e * 2.13f, .40f, 0), V(.03f, .06f, .62f));
-        for (int s = -1; s <= 1; s += 2) { b.next(); b.use(e > 0 ? M_LIGHT : M_LIGHT, e > 0 ? rgb(.90f, .92f, .95f) : rgb(.62f, .03f, .03f)); vec3 q[8]; for (int i = 0; i < 8; i++) { float z = i & 1 ? .74f : .42f, y = i & 2 ? (e > 0 ? .69f : .88f) : .545f, x = 2.235f - (z > .6f ? .07f : 0) - (y > .6f && e > 0 ? .035f : 0); q[i] = V(e * (i & 4 ? x : x - .06f), y, s * z); } b.hexa(q); }
+        if (e > 0) for (int s = -1; s <= 1; s += 2) {   // lamps that follow the corner: two clear lenses with a lit bowl, an amber end, and a bright frame
+            static const float LX[5] = { 2.236f, 2.226f, 2.216f, 2.170f, 2.094f }, LZ[5] = { .420f, .535f, .550f, .668f, .752f };
+            for (int k = 0; k < 4; k++) { bool bar = k == 1; auto seg = [&](int m, u32 col, float y0, float y1, float out) { b.next(); b.use(m, col); vec3 q[8]; for (int i = 0; i < 8; i++) { int j = k + (i & 1); float o = i & 4 ? out : -.050f; q[i] = V(LX[j] + o, i & 2 ? y1 : y0, s * (LZ[j] + (i & 4 ? out * .5f : -.030f))); } b.hexa(q); };
+                if (bar) seg(M_STEEL, rgb(.80f, .80f, .82f), .560f, .675f, .004f); else seg(M_LIGHT, k == 3 ? rgb(.93f, .48f, .08f) : rgb(.86f, .89f, .93f), .560f, .675f, 0);
+                seg(M_STEEL, rgb(.80f, .80f, .82f), .545f, .5595f, .005f); seg(M_PAINT, c, .6755f, .705f, .002f); }
+        } else for (int s = -1; s <= 1; s += 2) { b.next(); b.use(M_LIGHT, rgb(.62f, .03f, .03f)); vec3 q[8]; for (int i = 0; i < 8; i++) { float z = i & 1 ? .74f : .42f, y = i & 2 ? (e > 0 ? .69f : .88f) : .545f, x = 2.235f - (z > .6f ? .07f : 0) - (y > .6f && e > 0 ? .035f : 0); q[i] = V(e * (i & 4 ? x : x - .06f), y, s * z); } b.hexa(q); }
         b.next(); if (e > 0) { b.use(M_PLASTIC, rgb(.05f, .05f, .05f)); b.grid(V(2.19f, .615f, 0), V(.012f, .065f, .41f), 1, 1, 4); for (int k = 0; k < 4; k++) { b.next(); b.use(M_STEEL, rgb(.85f, .85f, .87f)); b.box(V(2.206f, .565f + k * .032f, 0), V(.004f, .005f, .40f)); } } else { b.use(M_PAINT, c); b.grid(V(-2.195f, .72f, 0), V(.006f, .175f, .41f), 1, 2, 4); }
         b.next(); b.use(M_ALU, rgb(.92f, .92f, .88f)); b.box(V(e * 2.302f, e > 0 ? .36f : .40f, 0), V(.003f, .055f, .155f));
     }
+    for (int k = 0; k < 2; k++) { auto P = [&](float up, float z) { float u = z / 1.5f + .5f; return V(1.00f - .58f * up, .910f + .44f * up, z) + V(.604f, .797f, 0) * (.035f * 4 * u * (1 - u) + .011f); }; b.next(); b.use(M_PLASTIC, rgb(.05f, .05f, .05f)); float z = k ? -.56f : .06f; limb(b, P(.03f, z), P(.09f, z + .25f), .006f, .005f, 6); limb(b, P(.09f, z + .25f), P(.13f, z + .50f), .005f, .004f, 6); }
     // floor, cabin and running gear
     b.next(); b.use(M_STEEL, rgb(.25f, .25f, .26f)); b.grid(V(0, .235f, 0), V(2.10f, .010f, .74f), 8, 1, 4); b.next(); b.grid(V(1.00f, .57f, 0), V(.008f, .325f, .74f), 1, 2, 4); b.next(); b.grid(V(-1.42f, .57f, 0), V(.008f, .325f, .74f), 1, 2, 4); for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; k++) { b.next(); b.grid(V(k ? -1.80f : 1.60f, .50f, s * .60f), V(k ? .36f : .58f, .25f, .006f), 3, 2, 1); }
     b.next(); b.use(M_STEEL, rgb(.46f, .46f, .48f)); b.box(V(1.48f, .50f, 0), V(.27f, .16f, .20f)); b.next(); b.use(M_ALU, rgb(.62f, .62f, .62f)); b.box(V(1.48f, .69f, 0), V(.24f, .035f, .12f)); b.next(); b.use(M_ALU, rgb(.3f, .3f, .3f)); b.grid(V(2.03f, .47f, 0), V(.025f, .19f, .33f), 1, 2, 3); b.next(); b.use(M_PLASTIC, rgb(.08f, .08f, .09f)); b.box(V(1.75f, .62f, .44f), V(.12f, .09f, .09f));
@@ -254,7 +277,7 @@ static const ObjDef OBJ[NOBJ] = {
     { "Garden gnome",     32,    18,    buildGnome,   { .12f, .43f, .13f },   .30f, M_CERAMIC, .205f, .235f, "He saw you coming and kept smiling." },
     { "Flower pot",       45,    22,    buildPot,     { .15f, .45f, .15f },   .30f, M_CERAMIC, .220f, .240f, "Terracotta. The geranium has seen things." },
     { "Champagne tower",  65,    29,    buildTower,   { .20f, .49f, .20f },   .15f, M_GLASS,   .225f, .270f, "Ten glasses, poured by a professional." },
-    { "Bottle crate",     90,    36,    buildCrate,   { .30f, .62f, .30f },   .15f, M_WOOD,    .300f, .420f, "Nailed pine with four bottles inside." },
+    { "Bottle crate",     90,    36,    buildCrate,   { .316f, .622f, .316f },   .15f, M_WOOD,    .300f, .420f, "Nailed pine with four bottles inside." },
     { "Acoustic guitar",  130,   48,    buildGuitar,  { .21f, 1.18f, .28f },  .20f, M_WOOD,    .580f, .600f, "Someone was about to play that song again." },
     { "Patio door",       170,   60,    buildDoor,    { .58f, 2.2f, .25f },   .16f, M_WOOD,    1.10f, 1.15f, "Two square meters of glass." },
     { "Fish tank",        240,   80,    buildFish,    { .36f, .97f, .20f },   .12f, M_WOOD,    .480f, .580f, "Thirty liters. The fish moved out last week." },
@@ -334,7 +357,8 @@ static int collBonus(int c) { double s = 0; for (int t : COLL[c].has) s += OBJ[t
 static int spawnItem(int type, vec3 at, float yaw) {
     if (g_freeP.size() < 2500 || g_freeB.size() < 60) return -1;
     int it = -1; for (size_t i = 0; i < IT.size(); i++) if (!IT[i].live) { it = (int)i; break; } if (it < 0) { it = (int)IT.size(); IT.push_back(ItemState()); } IT[it] = ItemState(); IT[it].type = type; IT[it].live = true; IT[it].at = at; IT[it].yaw = yaw;
-    Build b; OBJ[type].build(b); std::vector<int> o = b.ids; std::sort(o.begin(), o.end(), [](int a, int c) { return PC[a].lo.x < PC[c].lo.x; });    for (size_t i = 0; i < o.size(); i++) for (size_t j = i + 1; j < o.size() && PC[o[j]].lo.x <= PC[o[i]].hi.x + .004f; j++) if (PC[o[i]].group == PC[o[j]].group) tryBond(o[i], o[j], true);
+    Build b; OBJ[type].build(b); { std::vector<int> n(b.part + 1, 0); for (int id : b.ids) n[PC[id].part]++; for (int id : b.ids) PC[id].bev = n[PC[id].part] == 1 ? bevelOf(PC[id].mat) : 0; }   // things made of one solid get rounded edges; tiled ones would show grooves
+    std::vector<int> o = b.ids; std::sort(o.begin(), o.end(), [](int a, int c) { return PC[a].lo.x < PC[c].lo.x; });    for (size_t i = 0; i < o.size(); i++) for (size_t j = i + 1; j < o.size() && PC[o[j]].lo.x <= PC[o[i]].hi.x + .004f; j++) if (PC[o[i]].group == PC[o[j]].group) tryBond(o[i], o[j], true);
     {   // anything still floating free of its neighbours gets screwed to the nearest part of the same thing
         int n = (int)o.size(); std::vector<int> cp(MAXP, -1), st; std::vector<std::vector<int>> comp; for (int id : o) { if (cp[id] >= 0) continue; int c = (int)comp.size(); comp.push_back({}); st.assign(1, id); cp[id] = c; while (!st.empty()) { int k = st.back(); st.pop_back(); comp[c].push_back(k); for (Bond& x : PC[k].bonds) if (cp[x.o] < 0) { cp[x.o] = c; st.push_back(x.o); } } } (void)n;
         std::vector<int> ord(comp.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; std::sort(ord.begin(), ord.end(), [&](int a, int c) { return comp[a].size() < comp[c].size(); }); std::vector<int> par(comp.size()); for (size_t i = 0; i < par.size(); i++) par[i] = (int)i; auto root = [&](int a) { while (par[a] != a) a = par[a]; return a; };

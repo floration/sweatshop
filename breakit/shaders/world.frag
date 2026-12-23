@@ -30,6 +30,7 @@ void main() {
   float so = clamp(pow(nv + ao, exp2(-16. * s.rough - 1.)) - 1. + ao, 0., 1.); vec3 aoc = max(vec3(ao), ((ao * (2.0404 * s.alb - .3324) + (-4.7951 * s.alb + .6417)) * ao + (2.7552 * s.alb + .6903)) * ao);
   c += dif * irr * aoc + spe * (f0 * eb.x + eb.y) * so;
   if (s.coat > 0.) { vec3 GN = normalize(vN); if (dot(GN, V) < 0.) GN = -GN; float cn = max(dot(GN, V), 1e-3), fr = (.04 + .96 * pow(1. - cn, 5.)) * s.coat; float cnh = max(dot(GN, H), 0.), cnl = max(dot(GN, L), 0.); c = c * (1. - fr) + envSpec(reflect(-V, GN), .06) * fr * so + D(cnh, .012) * Vis(cnl, cn, .012) * (.04 + .96 * pow(1. - vh, 5.)) * sun * cnl * sh * s.coat; }
+  if ((fl & 4) != 0) { float ht = t.x.w * smoothstep(.02, .42, length(vO)) * (.8 + .4 * vnoise(vO.xz * 60. + vO.y * 40.)); s.emit += vec3(4.2, .62, .05) * ht * ht + vec3(3., 1.9, .5) * pow(ht, 6.); }
   c += s.emit;
   float dist = length(U.cam.xyz - vW); if (U.mode.x < 1.5) c = mix(c, vec3(.55, .66, .80) + vec3(.35, .22, .10) * pow(max(dot(-V, L), 0.), 5.), 1. - exp(-dist * .0011));
   oC = vec4(c, 1.);

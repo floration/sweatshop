@@ -45,7 +45,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 
 struct Renderer {
     static const int FIF = 2, SHADOW = 2048, TEX = 1024, LAYERS = 22, NBLOOM = 6, ICON = 256, NICON = 96, RAW = 512, PRE = 128; static const int MAXI = 24000, MAXC = 60000, MAXQ = 9000, NQ = 10;
-    static const VkDeviceSize VBYTES = 72ull << 20, UBYTES = 6ull << 20;
+    static const VkDeviceSize VBYTES = 144ull << 20, UBYTES = 6ull << 20;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
     struct Ubo { float vp[16], ivp[16], sh[3][16], cam[4], sun[4], res[4], csm[4], mode[4]; };
