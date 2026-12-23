@@ -217,7 +217,7 @@ static void screenTitle() {
     if (g_hasSave) { if (button(500, 274, 280, 52, "Continue", C_GO, 20)) { if (loadGame()) enterGame(); else { dropSave(); say("That save could not be read"); } } }
     else if (button(500, 274, 280, 52, "Play", C_GO, 20)) g_scr = SC_MAPS;
     if (g_hasSave && button(64, 274, 200, 44, "New game", C_BLUE, 15)) g_scr = SC_MAPS;
-    if (button(64, g_hasSave ? 330.f : 274.f, 200, 44, misDone() < NMIS ? fmt("Missions %d/%d", misDone(), (int)NMIS).c_str() : "Missions", C_RED, 15)) g_scr = SC_MISSIONS;
+    if (button(64, g_hasSave ? 330.f : 274.f, 200, 44, doneIn(0, NMIS) < NMIS ? fmt("Missions %d/%d", doneIn(0, NMIS), (int)NMIS).c_str() : "Missions", C_RED, 15)) g_scr = SC_MISSIONS;
     if (button(64, g_hasSave ? 386.f : 330.f, 200, 44, "How to play", C_ORANGE, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 4; }
     if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 386, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
     if (altarCalls()) glow(1116, 352, 130, rgb(0xE8B040, 0.55f)); if (button(1016, 330, 200, 44, "Bone Altar", C_GO, 15)) { g_scr = SC_ALTAR; g_back = SC_TITLE; }
@@ -300,8 +300,23 @@ static void screenMaps() {
     if (g_goAsk) text(1110, 620, "This replaces your saved game", 9.5f, K(0xC02020), 0, 1.2f);
     if (button(1030, 636, 160, 54, g_goAsk ? "Sure?" : "Go!", g_goAsk ? C_RED : C_GO, 22) || IN.key[VK_RETURN]) { if (g_hasSave && !g_goAsk) g_goAsk = true; else { g_goAsk = false; g_drawSeed = GetTickCount(); startGame(g_pickMap, g_pickDiff); enterGame(); saveGame(); } }
 }
+// The Lost Causes give nothing, so theirs is a picture of the trouble.
+static void causeArt(int m) {
+    auto bal =[](int t, float x, float y, float r, float tilt = 0) { Push p(at(x, y, tilt, r / BD[t].r)); drawBalloon(t, 0, BD[t].r, x * 0.1f, g_t); };
+    switch (m) {
+    case LC_NAILS: for (int i = 0; i < 3; i++) { Push p(at(-17.f + i * 17, i == 1 ? -3.f : 3.f, (i - 1) * 0.2f)); tri(0, 23, 3.6f, 8, K(0x8C8478), K(0x3C3430), M_METAL, 1.2f, PI); box(0, 0, 3.4f, 19, 1, K(0xA8A094), K(0x4C4038), M_METAL, 1.4f); box(0, -20, 8, 3.4f, 1.5f, K(0xB0A494), K(0x54402C), M_METAL, 1.4f); } break;
+    case LC_CANDLE: { Push p(at(0, 6, 0, 1.55f)); vowArt(V_GLASS, g_t); } break;
+    case LC_BLUNT: { Push p(at(0, 0, 0.7f)); box(0, -10, 6.5f, 17, 1, K(0xA8A8A4), K(0x504C4C), M_METAL, 1.5f); for (int i = 0; i < 3; i++) ell(6.5f - (i & 1) * 13, -20.f + i * 9, 3.2f, 3, INK, INK); tri(3, -27, 7, 5, INK, INK, 0, 0, 0.5f); box(0, 9, 13, 3, 1.5f, K(0xB08C48), K(0x54381C), M_METAL, 1.4f); box(0, 20, 4, 9, 2, K(0x6C4828), K(0x2C1C10), M_WOOD, 1.4f); ell(0, 30, 5, 4, K(0xB08C48), K(0x54381C), M_METAL, 1.3f); } break;
+    case LC_STAMPEDE: for (int i = 0; i < 6; i++) line(-34.f + (i * 7) % 11, -25.f + i * 10, -20.f + (i * 5) % 9, -25.f + i * 10, 2.4f, K(0xE8DCC0), 0, 1); bal(B_GREEN, -8, 15, 11, 0.35f); bal(B_YELLOW, -2, -15, 12, 0.35f); bal(B_RED, 17, 1, 14, 0.35f); break;
+    case LC_TWICE: bal(B_FOGHORN, 10, -11, 21); bal(B_FOGHORN, -9, 11, 23); break;
+    case LC_FAST: { Push p(at(-13, 11, 0, 1.1f)); vowArt(V_POOR, g_t); } { Push p(at(14, -13, 0, 1.0f)); vowArt(V_RUSH, g_t); } break;
+    case LC_COURT: for (int i = 1; i < 7; i++) { const float a = i * TAU / 6 - PI / 2; bal(B_FOGHORN + i, cosf(a) * 25, sinf(a) * 25, 12); } bal(B_FOGHORN, 0, 0, 13); break;
+    default: skull(0, -2, 29); eyes(0, -1, 10.2f, 6); break;
+    }
+}
 // A picture of what a mission gives, about 60 pixels across.
 static void prizeArt(int m) {
+    if (m >= UNMIS) { causeArt(m); return; }
     static const int ty[NMIS] = {T_HOUND, T_DART, T_JAR, T_MAGE, T_HOOK, T_RANG, T_BOAT, T_TITAN, T_GATE, T_DART, T_BELL, T_SNOW}; static const int up[NMIS][3] = {{0, 0, 0}, {0, 2, 4}, {0, 0, 0}, {0, 2, 4}, {0, 0, 0}, {2, 5, 0}, {5, 2, 0}, {5, 5, 5}, {0, 0, 0}, {4, 2, 0}, {0, 0, 0}, {5, 5, 5}};
     if (m == UN_LEGENDS) { for (int i = 1; i >= 0; i--) { Push p(at(i ? 11.f : -9.f, i ? -14.f : 10.f, 0, 0.88f)); drawFull(ty[m], up[m], -PI / 2, 0, g_t + i, 1, 0, true, true, false); } return; }
     if (m == UN_HORRORS) { for (int i = 1; i >= 0; i--) { Push p(at(i ? 13.f : -10.f, i ? -17.f : 14.f, 0, 0.66f)); drawFull(i ? T_CANNON : T_SNOW, up[m], -PI / 2, 0, g_t + i, 1, 0, true, false, true); } return; }
@@ -309,16 +324,16 @@ static void prizeArt(int m) {
 }
 static int g_misPage = 0;
 static void screenMissions() {
-    bgWall(); music(0, 66, -5, 1); text(640, 24, "Missions", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; return; } if (button(1112, 22, 144, 38, "Pick a map", C_BLUE, 14)) { g_scr = SC_MAPS; return; }
-    const int pages = (NMIS + 7) / 8; for (int k = 0; k < pages; k++) { const int a = k * 8 + 1, b = tmin((int)NMIS, a + 7); bool news = false; for (int i = a - 1; i < b; i++) news |= misOpen(i) && !unlocked(i); if (news && k != g_misPage) glow(207 + k * 122.f, 41, 100, rgb(0xE8B040, 0.55f)); if (button(150 + k * 122.f, 22, 114, 38, fmt("%d to %d", a, b).c_str(), k == g_misPage ? C_GO : C_OFF, 13)) g_misPage = k; }
+    bgWall(); music(0, 66, -5, 1); text(810, 24, g_misPage == 2 ? "Lost Causes" : "Missions", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; return; } if (button(1112, 22, 144, 38, "Pick a map", C_BLUE, 14)) { g_scr = SC_MAPS; return; }
+    static const int first[] = {0, 8, UNMIS, NMIS}; const int pages = 3; for (int k = 0; k < pages; k++) { const int a = first[k] + 1, b = first[k + 1]; bool news = false, tried = false; for (int i = a - 1; i < b; i++) { news |= misOpen(i) && !unlocked(i); tried |= unlocked(i) || g_misBest[i] > 0; } if (k == 2) news &= !tried; /* the Lost Causes only call until the first try */ if (news && k != g_misPage) glow(207 + k * 122.f, 41, 100, rgb(0xE8B040, 0.55f)); if (button(150 + k * 122.f, 22, 114, 38, k == 2 ? "Lost Causes" : fmt("%d to %d", a, b).c_str(), k == g_misPage ? C_GO : C_OFF, k == 2 ? 11.5f : 13.f)) g_misPage = k; }
     if (IN.key[VK_LEFT] && g_misPage > 0) { g_misPage--; snd(SFX_CLICK); } else if (IN.key[VK_RIGHT] && g_misPage < pages - 1) { g_misPage++; snd(SFX_CLICK); }
-    const int from = g_misPage * 8, to = tmin((int)NMIS, from + 8); for (int i = from; i < to; i++) {
+    const int from = first[g_misPage], to = first[g_misPage + 1]; for (int i = from; i < to; i++) {
         const MisDef& m = MI[i]; float x = 30 + (i % 4) * 308.f, y = to - from <= 4 ? 190.f : 80 + (i - from) / 4 * 316.f, w = 296, h = to - from <= 4 ? 344.f : 304.f; bool open = misOpen(i), done = unlocked(i); panel(x, y, w, h, open ? done ? rgb(0xB4A060) : CREAM : rgb(0x9C8878));
         box(x + 56, y + 58, 46, 48, 2, rgb(done ? 0x4C4A22 : 0x382028), rgb(0x614C4F), M_NICHE, 1.6f); { Push p(at(x + 56, y + 60, 0, 1, open ? 1.f : 0.35f)); prizeArt(i); }
         float th = textBox(x + 112, y + 12, w - 124, m.name, 14, BROWN, 1.4f, 1.3f); text(x + 112, y + 16 + th, MD[m.map].name, 10, FAINT, -1, 1.15f); text(x + 112, y + 48 + th, fmt("%s to start, %d bones", money(m.cash).c_str(), done ? MIS_AGAIN : misBones(i)).c_str(), 10, FAINT, -1, 1.15f); text(x + 112, y + 32 + th, fmt("%d rounds, %d %s", m.rounds, m.lives, m.lives == 1 ? "life" : "lives").c_str(), 10, FAINT, -1, 1.15f); if (done) { star(x + 119, y + 74 + th, 9, 5, 2.6f, K(0xFFD040), K(0xF0A020), M_PLASTIC, 1.4f); text(x + 133, y + 69 + th, "Done", 11, K(C_MOSS), -1, 1.25f); } else if (g_misBest[i]) text(x + 112, y + 68 + th, fmt("Best: round %d", g_misBest[i]).c_str(), 10, FAINT, -1, 1.15f);
-        float yy = y + 114; yy += textBox(x + 14, yy, w - 28, m.rule, 11, K(0x7C1010), 1.55f, 1.15f) + 6; if (!done) yy += textBox(x + 14, yy, w - 28, m.story, 10, BROWN, 1.5f) + 6; text(x + 14, yy, m.prize, 12, K(C_MOSS), -1, 1.25f); textBox(x + 14, yy + 18, w - 28, m.gives, 10, K(C_MOSS), 1.5f);
+        float yy = y + 114; yy += textBox(x + 14, yy, w - 28, m.rule, 11, K(0x7C1010), 1.55f, 1.15f) + 6; if (!done) yy += textBox(x + 14, yy, w - 28, m.story, 10, BROWN, 1.5f) + 6; if (i >= UNMIS) { text(x + 14, yy, "Unlocks nothing", 12, FAINT, -1, 1.25f); if (done) textBox(x + 14, yy + 18, w - 28, m.gives, 10, FAINT, 1.5f); } else { text(x + 14, yy, m.prize, 12, K(C_MOSS), -1, 1.25f); textBox(x + 14, yy + 18, w - 28, m.gives, 10, K(C_MOSS), 1.5f); }
         if (open) { if (button(x + 78, y + h - 42, 140, 34, done ? "Play again" : "Go!", done ? C_BLUE : C_GO, 15)) { startGame(0, 0, i); enterGame(); return; } }
-        else text(x + w / 2, y + h - 30, (!missionsOpen() && i < 2 ? fmt("Opens at troop level %d. You are %d.", (int)MISSION_LEVEL, troopLevel()) : fmt("Finish %d more to open this", i - 1 - misDone())).c_str(), 11, K(0x3C1010), 0, 1.2f);
+        else text(x + w / 2, y + h - 30, (!missionsOpen() && (i < 2 || i >= UNMIS) ? fmt("Opens at troop level %d. You are %d.", (int)MISSION_LEVEL, troopLevel()) : fmt("Finish %d more to open this", i - 1 - misDone())).c_str(), 11, K(0x3C1010), 0, 1.2f);
     }
 }
 static std::string lockNote(int t) { return towerMission(t) >= 0 ? fmt("Locked. Finish the mission \"%s\".", MI[towerMission(t)].name) : t == T_HERO ? fmt("Locked. The first one joins at troop level %d.", HE[H_MARROW].level) : fmt("Locked. %d bones at the Bone Altar.", BONE_COST[t]); }
@@ -404,7 +419,7 @@ static void sideTower() {
         const float y1 = y + (slim ? 6 : 9), y2 = y + (slim ? 19 : 30), y3 = y + (slim ? 35 : 51), fs = slim ? 9.5f : 10.5f, ld = slim ? 1.5f : 1.65f; text(x + 10, y1, pathName(t.type, p), slim ? 9 : 10, FAINT, -1, 1.15f); static const char* kc[] = {",", ".", "/"}; box(x + w - 16, y1 + 6, 8.5f, 8, 3, rgb(0xEBBECF), rgb(0xA8996B), M_BONE, 1.3f); text(x + w - 16, y1 - (p == 2 ? 1 : 9), kc[p], p == 2 ? 12 : 16, BROWN, 0, 1.8f);  // a little keycap
         for (int i = 0; i < top; i++) { const bool on = i < t.up[p]; ell(x + (top == 5 ? 140 : 150) + i * 14.f, y1 + 5, 5, 5, rgb(on ? (i == 4 ? 0xFFD040 : 0xE04040) : 0x382A21), rgb(on ? (i == 4 ? 0xB07010 : 0x8C1418) : 0x161314), on ? M_RUBBER : M_FLAT, 1.3f); }
         const Up* u = okp || shut ? &upDef(t.type, p, t.up[p]) : maxed ? &upDef(t.type, p, top - 1) : 0; text(x + 10, y2, u ? u->name : "Closed", slim ? 12 : 13, BROWN, -1, 1.25f);
-        textBox(x + 10, y3, w - 20, shut && sworn ? "You swore to stop at the third." : shut ? fmt("Learned at rank %s: %s more XP with this kind of tower.", ROMAN[t.up[p] + 1], money(xpLeft(t.type, t.up[p] + 1)).c_str() + 1).c_str() : taken ? "There is one on the map already. Only one of each." : okp ? u->desc : maxed ? "Finished. Nothing left to add." : t.up[p] == 0 ? "Only two of the three paths can be used." : "Only one path can go past the second upgrade.", fs, BROWN, ld);
+        textBox(x + 10, y3, w - 20, shut && misFlag(MF_BLUNT) ? "Too blunt. Nothing goes past the second here." : shut && sworn ? "You swore to stop at the third." : shut ? fmt("Learned at rank %s: %s more XP with this kind of tower.", ROMAN[t.up[p] + 1], money(xpLeft(t.type, t.up[p] + 1)).c_str() + 1).c_str() : taken ? "There is one on the map already. Only one of each." : okp ? u->desc : maxed ? "Finished. Nothing left to add." : t.up[p] == 0 ? "Only two of the three paths can be used." : "Only one path can go past the second upgrade.", fs, BROWN, ld);
         if (okp && !taken) text(x + w - 10, slim ? y + h - 17 : y + h - 20, money(c).c_str(), slim ? 12 : 14, rgb(can ? 0x0C3C0C : 0x7C1010), 1, 1.3f);
         const bool key = IN.key[p == 0 ? VK_OEM_COMMA : p == 1 ? VK_OEM_PERIOD : VK_OEM_2]; if ((hv && IN.click) || key) { IN.click = false; if (taken) say("Only one of each fifth upgrade"); else if (okp && !buyUp(g_sel, p)) say("Not enough money yet"); else if (!okp) snd(SFX_NO); } y += h + 4;
     }
@@ -499,7 +514,7 @@ static void screenPlay(float dt) {
             if (G.mission >= 0) { if (button(470, 470, 340, 42, "Give up", C_RED, 15)) { G = Game(); g_scr = SC_MISSIONS; g_pause = false; return; } text(640, 528, "Missions are short and are not saved.", 11, BROWN, 0, 1.1f); text(640, 550, "Your other game is safe.", 11, BROWN, 0, 1.1f); }
             else { if (button(470, 470, 340, 42, "Leave", C_RED, 15)) { if (!G.active) saveGame(); g_hasSave = !g_dir.empty(); G = Game(); g_scr = SC_TITLE; g_pause = false; return; } text(640, 528, G.active ? vow(V_RUSH) ? "Leaving now goes back to the last time the bell rang." : "Leaving now goes back to the start of this round." : "The game is saved.", 11, BROWN, 0, 1.1f); text(640, 550, "You can continue from the title screen.", 11, BROWN, 0, 1.1f); }
         } else if (G.mission >= 0) {
-            const MisDef& m = MI[G.mission]; text(640, 198, m.name, 24, K(C_MOSS), 0, 1.4f); text(640, 234, g_fresh ? "Done. This is yours now, in every game:" : "Done again.", 12, BROWN, 0, 1.15f); glow(640, 302, 150, rgb(0xE8B040, 0.6f)); { Push p(at(640, 306, 0, 1.15f)); prizeArt(G.mission); }
+            const MisDef& m = MI[G.mission]; text(640, 198, m.name, 24, K(C_MOSS), 0, 1.4f); text(640, 234, !g_fresh ? "Done again." : G.mission >= UNMIS ? "Done. It unlocks nothing. You did it anyway." : "Done. This is yours now, in every game:", 12, BROWN, 0, 1.15f); glow(640, 302, 150, rgb(0xE8B040, 0.6f)); { Push p(at(640, 306, 0, 1.15f)); prizeArt(G.mission); }
             text(640, 362, m.prize, 15, K(0x7C1010), 0, 1.3f); { float w = 380; textBox(640 - w / 2, 386, w, m.gives, 10.5f, BROWN, 1.6f); } if (button(446, 436, 190, 46, "Missions", C_GO, 15)) { G = Game(); g_scr = SC_MISSIONS; } if (button(646, 436, 190, 46, "Pick a map", C_BLUE, 15)) { G = Game(); g_scr = SC_MAPS; }
         } else {
             text(640, 200, G.diff == NDIFF - 1 ? "Nothing left to breathe" : "The camp is safe!", 26, K(C_MOSS), 0, 1.4f); { Push p(at(640, 322, 0, 1.25f)); drawCamp(0, 0, (float)G.lives / G.livesMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 72, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, G.vows ? 393.f : 402.f, fmt("%s on %s, %d lives left.", MD[G.map].name, DD[G.diff].name, G.lives).c_str(), 12, BROWN, 0, 1.15f);

@@ -374,9 +374,10 @@ static const RoundDef RD[NROUNDS] = {
     {"T20/1.6 +W#90/.35", 0}, {"L16/2.4 +E20/1.4 +h20/1", 0}, {"P#10/4.5 +S#80/.3", 0}, {"r300/.03 +B110/.09 +t^200/.06 +P#8/5", "Hold your breath."}, {"7 +P#4/14 +L4/12 +k#60/1", "The Knot. Every string ends here."},
 };
 // ---------------------------------------------------------------- missions: short games with one odd rule each. Finishing number i unlocks thing number i for good.
-enum { UN_HOUND, UN_THIRD_A, UN_JAR, UN_THIRD_B, UN_HOOK, UN_FIVE_A, UN_FIVE_B, UN_HORROR, UN_GATE, UN_LEGENDS, UN_BELL, UN_HORRORS, NMIS };
+enum { UN_HOUND, UN_THIRD_A, UN_JAR, UN_THIRD_B, UN_HOOK, UN_FIVE_A, UN_FIVE_B, UN_HORROR, UN_GATE, UN_LEGENDS, UN_BELL, UN_HORRORS, UNMIS,
+    LC_NAILS = UNMIS, LC_CANDLE, LC_BLUNT, LC_STAMPEDE, LC_TWICE, LC_FAST, LC_COURT, LC_WORST, NMIS };  // from UNMIS on: the Lost Causes, which are only hard and unlock nothing
 static const int OLDMIS = 8;  // the first eight, whose records come first in the settings file. New ones only ever go at the end.
-enum { MF_PURSE = 1, MF_DARK = 2, MF_RUSH = 4, MF_TOLL = 8, MF_ROT = 16, MF_ENVY = 32, MF_LOOP = 64 };
+enum { MF_PURSE = 1, MF_DARK = 2, MF_RUSH = 4, MF_TOLL = 8, MF_ROT = 16, MF_ENVY = 32, MF_LOOP = 64, MF_BLUNT = 128, MF_TWICE = 256 };
 static const int ROT_ROUNDS = 5;  // how long the boards hold
 struct MisDef { const char* name; int map, rounds, lives, cash, maxTowers; uint32_t ban; int flags; float speed, hp, bossMin, pay; const char* story; const char* rule; const char* prize; const char* gives; const char* rd[20]; };
 static const MisDef MI[NMIS] = {
@@ -416,7 +417,33 @@ static const MisDef MI[NMIS] = {
     {"The Long Way Round", 5, 16, 150, 17500, 0, 0, MF_LOOP, 1, 1.2f, 6000, 3.1f,
      "There is no camp to save anymore, only a hole they fall into. Listen: they come out at the top again.", "Whatever gets through takes its lives and then walks in again. A boss takes 50.", "Second horror", "From now on two different horrors can stand on the same map.",
      {"p24/.4 +c10/.8", "f12/.7 +t8/1", "k5/1.5 +p40/.2", "k?8/1.1 +s14/.8", "W3/3 +t^24/.5", "k18/.6 +o5/2", "S3/3 +k12/.9", "1 +2/5 +k10/1", "C2/6 +k#16/.7", "J4/4 +k&26/.5", "W10/1.4 +h4/3", "3 +4/8 +k16/1", "C4/4 +S5/2.5", "T3/5 +k!30/.4", "P1 +W10/1.5", "5 +6/20 +C3/8 +k#24/.8"}},
+    // the Lost Causes. Their last two texts are for the one who wins
+    {"Three Nails", 13, 14, 30, 4500, 3, 0, 0, 1, 1.3f, 6000, 3.2f,
+     "Three nails were left in the box. The barrow would like to know what you mean to hold up with three.", "At most three towers on the map at a time, and the hero is one of them.", "Three were enough", "The barrow has nothing to give you. It does nod, though, very slowly.",
+     {"g20/.5 +y8/1", "p16/.5 +y14/.7", "c10/.7 +w10/.7", "f8/1 +g?14/.6", "p40/.25 +x6/2", "t10/.9 +z4/2", "k3/2.5 +f14/.6", "p?30/.3 +t12/.7", "k8/1.2 +u2/4", "W2/5 +t^18/.5", "k14/.8 +o5/2", "S3/3 +k?8/1.2", "C1 +W4/3 +k#10/1", "2 +k18/.9 +W3/7"}},
+    {"The Last Candle", 14, 14, 1, 6000, 0, 0, MF_DARK, 1, 1.3f, 5000, 2.9f,
+     "One candle, and the river is breathing on it. You won't see what blows it out.", "One life. Every balloon is shrouded, and towers reach 15% less.", "Still burning", "Nobody saw what you did, because nobody could see anything.",
+     {"r24/.5 b10/.6", "g22/.45", "y20/.5 +g14/.6", "p18/.5 +y12/.7", "c9/.8 +w9/.8", "f8/1 +p20/.5", "t8/1 +s8/1", "k3/2 +p40/.25", "k8/1.1 +x8/1.4", "W2/5 +t18/.6", "k14/.8 +h3/3", "S3/3 +k10/1", "C1 +W3/4 +o5/2", "1 +k18/.9 +W4/5"}},
+    {"Blunt Knives", 12, 15, 40, 3800, 0, 0, MF_BLUNT, 1, 1.3f, 9000, 2.35f,
+     "The road is long and the whetstone is gone. What you have is as sharp as it will ever be.", "No upgrade past the second, on any tower.", "Sharp enough", "The whetstone turns up a week later, in somebody's boot.",
+     {"g24/.45 +y8/1", "p18/.5 +y14/.6", "c12/.6 +w12/.6", "f10/.8 +p24/.4", "t12/.7 +x6/1.5", "k4/1.6 +t10/.7", "p80/.12 +m4/2.5", "k10/.9 +h2/4", "W3/3 +t^20/.5", "k20/.6 +o5/2", "S3/3 +k?12/.8", "W6/2 +u4/2.5", "C2/8 +k#14/.8", "J4/4 +k&24/.5", "3 +k20/.8 +W6/4"}},
+    {"Stampede", 9, 14, 40, 5500, 0, 0, 0, 1.7f, 1, 2500, 2.9f,
+     "Something behind them is worse than you. They are not coming for the camp, they are just coming through.", "Everything is 70% faster.", "The dust settles", "You never do find out what they were running from.",
+     {"g22/.5 +y6/1", "y20/.5 +g14/.5", "p18/.5 +g?8/1", "c10/.7 +w10/.7", "f8/1 +p24/.4", "t10/.8 +g~20/.4", "p70/.15 +y^20/.4", "k5/1.5 +t12/.7", "k8/1.1 +x10/1", "W3/4 +p~30/.3", "k16/.7 +u4/2.5", "S3/3 +t^24/.4", "W6/2 +k#12/.9", "2 +S3/5 +k18/.9"}},
+    {"Double Burial", 17, 14, 40, 7200, 0, 0, MF_TWICE, 1, 1.2f, 4000, 1.95f,
+     "The pit has an echo. Whatever falls in comes out again with company.", "Everything comes twice, bosses too.", "Buried twice", "And if they climb out a third time, that is somebody else's evening.",
+     {"g18/.5 +y6/1", "p14/.6 +y12/.7", "c9/.8 +w9/.8", "f8/1 +p18/.5", "t8/1 +x4/2", "p40/.25 +m3/3", "k3/2 +t10/.8", "k6/1.4 +h2/4", "W1 +t^16/.6", "k12/.9 +o3/3", "W3/4 +k?8/1.2", "S2/4 +k#10/1", "C1 +k14/.8", "1 +W3/6 +k14/1"}},
+    {"The Long Fast", 11, 14, 30, 31000, 0, 1u << T_FRUIT, MF_PURSE | MF_RUSH, 1, 1.2f, 6000, 1,
+     "Nothing to eat, nobody to pay you, and no evening to rest in. The gullet doesn't close between bites.", "One purse and nothing more, and the rounds never wait.", "Spat out", "It swallows, waits, and thinks better of it.",
+     {"y20/.5 +g14/.7", "p30/.35 +c8/.8", "f12/.8 +w12/.8", "t12/.7 +h2/4", "k5/1.5 +p40/.2", "k?8/1.1 +s14/.8", "W2/4 +t24/.4", "k16/.7 +u4/2.5", "S3/3 +k10/1", "C1 +k^14/.7", "W6/2 +k#14/.7", "J3/5 +o6/1.5", "C2/6 +W4/4", "3 +k20/.8 +W4/5"}},
+    {"The Whole Court", 15, 6, 40, 27000, 0, 0, 0, 1, 1.2f, 1700, 5,
+     "All seven have been to a funeral of yours before. This time they are coming together.", "Six rounds of bosses, two and three at a time. In the last round come all seven.", "Court dismissed", "Seven empty chairs. You could sit down for a moment.",
+     {"1 +1/9 +t20/.8", "2 +3/8 +k16/1", "3 +4/6 +k20/.8", "1 +4/5 +5/5 +W6/4", "2 +5/6 +6/6 +k#20/1", "1 +2/5 +3/8 +4/11 +5/14 +6/17 +7/20"}},
+    {"The Worst Night", 10, 20, 40, 15000, 0, 0, MF_DARK | MF_RUSH | MF_TOLL | MF_ENVY, 1, 1.6f, 20000, 5,
+     "Everything that ever went wrong down here went wrong on the same night. This is that night.", "Shrouded, no pauses, the best tower sleeps, and every second round the cheapest is eaten.", "Morning", "You weren't supposed to see it. Look at it for as long as you like.",
+     {"g24/.4 +y8/1", "p20/.45 +y12/.6", "c12/.6 +w12/.6", "f12/.7 +p24/.4", "t12/.7 +x6/1.5", "k5/1.5 +t12/.6", "p80/.12 +h3/3", "k12/.8 +s10/1", "W3/3 +t^24/.4", "k18/.6 +o5/2", "S4/2.5 +k12/.8", "C2/6 +k#14/.8", "W8/1.6 +u5/2", "J4/4 +k&28/.4", "C4/4 +S4/3", "T3/5 +k!28/.4", "W14/1 +h5/2.5", "P1 +k#24/.6", "C6/3 +L1 +S8/2", "6 +4/15 +P1 +k#30/.7"}},
 };
+static_assert(NMIS <= 31, "one bit for each");
 // ---------------------------------------------------------------- progress: three things that grow, each in its own way
 // Tower XP: every finished round pays some, shared between the kinds on the map by the money in them. A kind's rank is how deep its
 // upgrades go: rank n opens the nth ones, 5 the legend too, 6 the horror. Missions still decide whether third paths, fifths and horrors exist.
@@ -431,7 +458,7 @@ static const char* const TITLE[] = {"Stray", "Digger", "Bone Picker", "Night Wat
 static const int BONE_COST[T_COUNT] = {0, 0, 10, 0, 0, 15, 15, 20, 35, 30, 40, 45, 40, 80, 0, 0, 0, 0, 0, 35, 0, 30};  // zero: a starter, a hero, or out of a mission
 static const int MAP_BONES[] = {10, 20, 35, 60, 90, 150};
 static int gradePct(char g) { return g == 'M' ? 120 : g == 'T' ? 140 : g == 'E' ? 180 : 100; }
-static int misBones(int i) { return 25 + 5 * i; }
+static int misBones(int i) { return i >= UNMIS ? 60 : 25 + 5 * i; }
 static const int STAR_BONES = 3, MIS_AGAIN = 5;  // for each color a vow's star climbs, and for a mission done before
 // Relics: small, for good, three deep. They do nothing on the last difficulty and in missions.
 enum { R_PURSE, R_COFFINS, R_STONE, R_EYE, R_PLATE, R_SCALES, R_STORIES, R_BOOKS, NRELIC };

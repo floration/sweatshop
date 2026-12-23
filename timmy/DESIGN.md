@@ -312,6 +312,28 @@ at troop level 4 and each one you finish opens the next, so there is always a ch
 - Missions pay more per pop than a normal game, because in 14 rounds they ask for what usually takes 40.
 - They never touch the saved game. Mission towers are allowed in later missions, so an early one can help with a late one.
 
+### Lost Causes
+
+Eight missions that are only hard. The others teach a rule and pay with something new, so they can't be too cruel: whoever
+is stuck misses a part of the game. Here nothing waits behind the door, so they can be as hard as they like.
+
+| Lost Cause | Rule | What makes it hard |
+|---|---|---|
+| Three Nails | three towers, the hero included | no room for a specialist: three towers must see, cut iron and kill a boss |
+| The Last Candle | one life, all shrouded, 15% less reach | Blackout without a single mistake allowed |
+| Blunt Knives | no upgrade past the second | nothing grows strong, so the money has to become many towers that cover each other |
+| Stampede | 70% faster | every tower gets little more than half its shots, on two roads |
+| Double Burial | everything comes twice | twice the hits at one spot, and two bosses at once |
+| The Long Fast | one purse, no pauses | the only plan is the one made before round 1 |
+| The Whole Court | six rounds of bosses, all seven in the last | every lesson the bosses teach, asked at the same time |
+| The Worst Night | shrouded, no pauses, envy and the toll, 20 rounds | the rules eat the best and the cheapest tower, so the ones in between must hold |
+
+- **They say so.** Every card reads "Unlocks nothing", so nobody grinds one hoping for a tower. A win pays 60 bones once,
+  because every win pays bones, and leaves a star.
+- **They don't touch the ladder.** Winning one doesn't open an unlocking mission, and all eight are open from the start of missions.
+- Each plays on its own map, and none of those eight had a mission before.
+- **Hard, but proven possible.** Unlocking missions are aimed at about one win in ten made-up plans, these at one or two in a hundred.
+
 ### What they unlock
 
 **Five towers**, each doing something none of the others does:

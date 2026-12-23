@@ -84,13 +84,14 @@ static void grantXp() {
 }
 static bool towerAllowed(int t) { return towerOpen(t) && !(G.mission >= 0 && (MI[G.mission].ban >> t & 1)) && !vowBans(t); }
 static bool misFlag(int f) { return G.mission >= 0 && (MI[G.mission].flags & f); }
-static int misDone() { int n = 0; for (int i = 0; i < NMIS; i++) n += unlocked(i); return n; }
+static int doneIn(int from, int to) { int n = 0; for (int i = from; i < to; i++) n += unlocked(i); return n; }
+static int misDone() { return doneIn(0, UNMIS); }  // only the ones that unlock something open each other
 static bool missionsOpen() { return troopLevel() >= MISSION_LEVEL || g_unl; }
-static bool misOpen(int i) { return missionsOpen() && i < 2 + misDone(); }  // two to choose from at first, and every one you finish opens another
+static bool misOpen(int i) { return missionsOpen() && (i >= UNMIS || i < 2 + misDone()); }  // two to choose from at first, and every one you finish opens another. The Lost Causes are all open: there is nothing behind them
 static int maxTowers() { return G.mission >= 0 ? MI[G.mission].maxTowers : vow(V_SMALL) ? 10 : 0; }  // 0: no limit
 static bool roomLeft() { if (!maxTowers()) return true; int n = 0; for (auto& t : G.tw) n += t.alive; return n < maxTowers(); }
 static bool oneTaken(int type) { if (vow(V_ONE)) for (auto& t : G.tw) if (t.alive && t.type == type) return true; return false; }
-static int tierCap(int t) { return vow(V_STUNT) ? tmin(3, topTier(t)) : topTier(t); }
+static int tierCap(int t) { return misFlag(MF_BLUNT) ? tmin(2, topTier(t)) : vow(V_STUNT) ? tmin(3, topTier(t)) : topTier(t); }
 static float costMul() { return DD[G.diff].cost * (vow(V_INFLATE) ? 1 + 0.02f * G.round : 1) * (1 - relic(R_SCALES) * 0.01f); }
 
 static bool lvl(const Tower& t, int p, int n) { return t.up[p] >= n; }
@@ -325,7 +326,7 @@ static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6F
 // ---------------------------------------------------------------- balloons
 static float hpOf(int type, int mods) {
     const float deep = tmax(0.f, G.round - 90.f);  // past the Last Breath health climbs about twice as fast
-    float h = BD[type].hp; if (G.mission >= 0) { const MisDef& m = MI[G.mission]; if (isBoss(type)) return G.mission == UN_FIVE_B ? m.bossMin * powf((float)tmax(1, G.round), 1.5f) : m.bossMin; if (isBlimp(type)) h *= m.hp; }  // missions are short, so their bosses are measured for them
+    float h = BD[type].hp; if (G.mission >= 0) { const MisDef& m = MI[G.mission]; if (isBoss(type)) return G.mission == UN_FIVE_B ? m.bossMin * powf((float)tmax(1, G.round), 1.5f) : G.mission == LC_COURT ? m.bossMin * powf((float)tmax(1, G.round), 1.35f) : m.bossMin; if (isBlimp(type)) h *= m.hp; }  // missions are short, so their bosses are measured for them
     if (vow(V_HIDE) && isBlimp(type) && !isBoss(type)) h *= 1.4f;
     if (isBoss(type)) return (vow(V_HIDE) ? 1.4f : 1.f) * (G.round > 90 ? tmax(h, 20000.f) : h) * DD[G.diff].bossHp * (G.round > 60 ? 1 + (G.round - 60) * 0.12f + deep * 0.12f : 1);
     if ((mods & MOD_ARMOR) && canArmor(type)) h *= 2;
@@ -1062,7 +1063,7 @@ static void step() {
     if (G.active) { G.cdCry = tmax(0.f, G.cdCry - DT); G.cdRally = tmax(0.f, G.cdRally - DT); G.rallyT = tmax(0.f, G.rallyT - DT); }
     if (G.active) { G.massT = tmax(0.f, G.massT - DT); G.robT = tmax(0.f, G.robT - DT); G.markT = tmax(0.f, G.markT - DT); if (G.vigilT > 0) { G.vigilT -= DT; for (auto& t : G.tw) t.stun = t.curse = 0; if (G.vigilT <= 0) { G.vigilT = 0; refreshStats(); } } }
     if (G.active) {
-        G.rt += DT; while (G.qi < G.q.size() && G.q[G.qi].t <= G.rt) { auto& q = G.q[G.qi++]; int p = G.nPath > 1 ? (G.spawnAlt++ & 1) : 0; G.b.push_back(mkBalloon(q.type, extraMod(q.type, q.mods), p, 0.5f)); announce(q.type); }
+        G.rt += DT; while (G.qi < G.q.size() && G.q[G.qi].t <= G.rt) { auto& q = G.q[G.qi++]; for (int twin = 0; twin < (misFlag(MF_TWICE) ? 2 : 1); twin++) { int p = G.nPath > 1 ? (G.spawnAlt++ & 1) : 0; G.b.push_back(mkBalloon(q.type, extraMod(q.type, q.mods), p, 0.5f)); if (twin) { Balloon& c = G.b.back(); c.s = 0.5f - (isBoss(q.type) ? 200.f : isBlimp(q.type) ? 90.f : 9.f); } } announce(q.type); }
     }
     if (G.active && noPause() && G.qi >= G.q.size() && !G.q.empty() && G.rt > G.q.back().t + 3) {  // no bell: paid on the run, and on it goes
         payRound(); takeToll(); G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.bannerT = 4; snd(SFX_START);

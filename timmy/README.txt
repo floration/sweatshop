@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 21 towers, 6 heroes, 18 maps, 12 missions, 20 vows, 29 balloons,
+A balloon-popping tower defense with 21 towers, 6 heroes, 18 maps, 20 missions, 20 vows, 29 balloons,
 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
@@ -66,6 +66,18 @@ MISSIONS
   Pops and rounds pay more in most missions. A mission does not touch your saved game, and is not saved itself.
   The handbook page "From missions" shows everything they unlock.
 
+LOST CAUSES
+  Eight more missions on a page of their own, and these are only hard. They unlock nothing. Each pays 60 bones the first time
+  and 5 after that, and leaves a star on its card. All eight open together at troop level 4, in any order.
+    Three Nails       three towers at most, the hero included
+    The Last Candle   one life, every balloon is shrouded, towers reach 15% less
+    Blunt Knives      no upgrade past the second
+    Stampede          everything is 70% faster
+    Double Burial     everything comes twice, bosses too
+    The Long Fast     one purse, no income, and the rounds never wait
+    The Whole Court   six rounds of bosses, and in the last one all seven
+    The Worst Night   shrouded, no pauses, the best tower sleeps, every second round the cheapest is eaten. 20 rounds.
+
 CONTROLS
   Left click        place, select, press buttons (you can also drag a tower onto the map)
   Right click       cancel or deselect
@@ -102,8 +114,9 @@ BUILDING
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-9 draw every screen
   without a window (4 also checks XP, bones, relics, the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain
-  balloons), shotsN the newest four towers and missions, rule by rule, shotsM and shotsP the last six maps, vows plays 312 games with them, sound0-6 measure
-  the sounds and tunes, soundR records real rounds into test_results\sounds_demo.wav, balance lets bots play 1467 games and three careers from the very first game on, and tries 200 made-up plans on every mission. Results go to
+  balloons), shotsN the newest four towers, their missions and the Lost Causes, rule by rule, shotsM and shotsP the last six maps, vows plays 312 games with them, sound0-6 measure
+  the sounds and tunes, soundR records real rounds into test_results\sounds_demo.wav, balance lets bots play 1659 games and three careers from the very first game on, and tries 200 made-up plans on every mission,
+  causes plays only the Lost Causes and writes to obj\. All other results go to
   test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

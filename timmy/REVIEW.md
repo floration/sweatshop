@@ -391,6 +391,32 @@ All 79 effects were made again. The self-test records 24 seconds of three real r
 
 - **Open question:** this was measured and read from pictures, not heard. `soundR` writes `test_results\sounds_demo.wav` to judge by ear.
 
+## Lost Causes
+
+Eight missions that unlock nothing. 200 made-up plans each, with nothing unlocked, and twelve bots, once with nothing unlocked and once with everything:
+
+| Lost Cause | Plans that win, of 200 |
+|---|---|
+| Three Nails | 3 |
+| The Last Candle | 2 |
+| Blunt Knives | 2 |
+| Stampede | 4 |
+| Double Burial | 3 |
+| The Long Fast | 2 |
+| The Whole Court | 4 |
+| The Worst Night | 1 |
+
+| Finding | Fix |
+|---|---|
+| The first version was no harder than the other missions: Double Burial and The Last Candle fell to 6 of the first 40 plans, and bots won Blunt Knives without losing a life | less money, tougher beasts and bosses, until every one was at 4 of 200 or below |
+| The Whole Court ended nearly every plan in round 1, so its best round was never seen | its bosses start weaker and grow each round |
+| Could winning one unlock something by accident, or open the next real mission? | the test wins all eight and compares every tower, path and upgrade before and after |
+| Settings from the last version | load with every record, and the new ones start empty |
+| Did the older missions change? | no: every earlier bot game and plan ends exactly as before |
+
+- **Open question:** these numbers are from bots. With third paths, fifths and horrors unlocked a good player has far more to
+  work with than a made-up plan, and one bot with everything wins The Worst Night without losing a life.
+
 ## Still open
 
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
