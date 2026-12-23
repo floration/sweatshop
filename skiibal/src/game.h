@@ -45,6 +45,8 @@ struct Player {
     float mgSpin, mgBarrel, mgSnd; int mgBurstKills;          // minigun: barrel spin 0..1, barrel angle, kills this burst
     float sawRev, sawSnd, sawHitT; bool sawHeld, sawWas;     // chainsaw: revs 0..1
     float res[W_COUNT];                                       // spare ammo: rounds / rockets / seconds of fuel (the rifle never runs out)
+    bool grind; Rail rail; float railU, railV, railLat, railUp, railM, railCd, railSnd;   // sliding a rail: where along it, how fast, easing onto it, metres so far
+    vec3 trk, trkS; bool trkOn; float lastZ, lastX, treeLean; u32 lastBush;                         // ski tracks; last tick's spot (for the gates)
 };
 static Player P;
 // ---- ammo: the rifle is bottomless; everything else runs dry and kills fill it back up
@@ -60,6 +62,7 @@ struct Enemy {
     float hp, burnT, flinch;
     int mode; float modeT, minD, maxHp; int atk; vec3 spot;   // mode 0 normal, 1 winding up (charge / aim), 2 charging, 3 crouching for a ground pound, 4 in the air for one. spot: where blockers and snipers plant
     bool elite; int armor, cur;                                // elites: armour that soaks the first killing blow. cur: the boss move under way
+    vec3 trk, trkS; bool trkOn;                                 // the end of the tracks he's leaving
 };
 // who's who: skiers, boarders and lobbers pace you and throw; rammers charge you down; blockers plant themselves on the run
 // ahead; snipers stand on the treeline with a laser and a fast ice ball; and every kilometre a boss
@@ -203,6 +206,23 @@ static void special(const char* name, int pts, int lvl, vec3 col) {
     popup("REFILLED + HEALTH", C_GREEN);
 }
 
+// ---------------------------------------------------------------- ski tracks: everyone on the snow leaves them
+struct Track { vec3 a, b, sa, sb; vec3 n; float w; };          // from a to b, sa/sb the sideways direction at each end; w > 0 one wide groove, 0 a pair of skis
+static const int TRACKS = 3000; static Track TRK[TRACKS]; static int g_trkN = 0, g_trkAt = 0;
+static void trackStep(vec3 pos, float yaw, bool down, float wide, vec3& last, vec3& lastS, bool& on) {
+    if (!down) { on = false; return; }
+    if (on) { vec3 d = flatv(pos - last); float l = len(d); if (l < 1.5f) return; if (l > 8) on = false; }
+    vec3 n = groundN(pos.x, pos.z), r = V(cosf(yaw), 0, -sinf(yaw)); r = norm(r - n * dot(r, n)); vec3 p = V(pos.x, meshH(pos.x, pos.z) + 0.05f, pos.z);
+    if (on) { Track t = { last, p, lastS, r, n, wide }; TRK[g_trkAt] = t; g_trkAt = (g_trkAt + 1) % TRACKS; g_trkN = tmin(g_trkN + 1, TRACKS); }
+    last = p; lastS = r; on = true;
+}
+static std::vector<vec3> g_terrDirty;   // spots where a shadow has gone: the drawing re-shades the snow there
+
+// ---------------------------------------------------------------- slalom: how the course you're on is going
+static struct Course { int k, chain, hit; u8 st[8]; float t; } g_course = { -1 };   // st: 0 to come, 1 through, 2 missed
+static float g_zoneT = 9;   // since the last change of zone: its name shows at the top for a moment
+static int g_gatesHit = 0, g_gatesMiss = 0, g_grinds = 0, g_perfects = 0; static float g_grindM = 0;
+
 // ---------------------------------------------------------------- particles, decals, gore
 static void decal(vec3 p, float size, vec3 col) {
     if (T_DECALS < 1 && (float)(rand() % 1000) / 1000.0f >= T_DECALS) return;
@@ -285,7 +305,7 @@ static void woodChips(vec3 p, vec3 away, int n) { for (int i = 0; i < n; i++) pa
 static void fellTree(const Tree& t, vec3 push, bool score = true) {
     if (g_felled.count(t.id)) return;
     vec3 d = flatv(push); float l = len(d); d = l > 1e-3f ? d * (1.0f / l) : V(rnd(-1, 1), 0, 1); d = norm(d + V(rnd(-0.2f, 0.2f), 0, rnd(-0.2f, 0.2f)));
-    Felled f = { t.x, t.z, t.h, d, 0, false }; g_felled[t.id] = f; g_treeDmg.erase(t.id);
+    Felled f = { t.x, t.z, t.h, d, 0, false }; g_felled[t.id] = f; g_treeDmg.erase(t.id); g_terrDirty.push_back(V(t.x, 0, t.z));
     vec3 base = V(t.x, t.y + 0.8f, t.z);
     woodChips(base, d, 22); sfxAt(S_TREE, base, 1.0f, 18, 0.55f); sfxAt(S_CHOP, base, 0.6f, 15, 0.5f);
     for (int i = 0; i < 30; i++) part(V(t.x, t.y + t.h * rnd(0.3f, 0.9f), t.z) + rndSphere() * t.h * 0.15f, d * rnd(1, 3) + rndSphere() * 1.5f, rnd(0.8f, 1.6f), rnd(0.15f, 0.35f), V(0.95f, 0.97f, 1.0f), 1);   // snow off the branches
@@ -406,6 +426,7 @@ static void keepView(float d) {
     P.lookYaw = wrapAngle(P.lookYaw + s); P.residYaw = wrapAngle(d - s);
 }
 static const char* spinName(int halfs) { static char b[16]; snprintf(b, sizeof b, "%d", halfs * 180); return b; }
+static bool g_perfect = false;
 static void land() {
     vec3 n = groundN(P.pos.x, P.pos.z); float impact = -dot(P.vel, n);
     vec3 vh = flatv(P.vel); float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : P.heading + P.spin;
@@ -415,6 +436,8 @@ static void land() {
     if (P.stomp) impact = tmin(impact, T_LANDHURT * 0.9f);                     // and the legs take it
     P.vel = P.vel - n * dot(P.vel, n); P.pos.y = groundH(P.pos.x, P.pos.z); P.ground = true;
     float air = P.airT;
+    // a proper trick set down dead square: nothing lost in the landing, and a kick out of it
+    g_perfect = !P.stomp && air > 0.5f && (fabsf(P.spin) > 2 || fabsf(P.flip) > 4) && fabsf(fl) < T_PERFECT && yawErr < T_PERFECT && impact <= T_LANDHURT;
     if (air > 0.3f && !clean) {
         P.heading = velYaw; keepView(body - velYaw); P.spin = 0; P.residPitch = fl; P.flip = 0; P.spinV = P.flipV = 0; P.airT = 0;
         crash("WIPEOUT", 18); return;
@@ -425,7 +448,7 @@ static void land() {
     snowPuff(P.pos, P.vel * 0.4f, (int)clampf(impact * 3, 4, 40), 2.5f, 0.3f);
     if (impact > T_LANDHURT) { P.vel = P.vel * 0.8f; if (!g_god && !g_attract) { P.hp -= (impact - T_LANDHURT) * 2.5f; P.hurtT = 0; g_red = tmax(g_red, 0.4f);
         if (P.hp <= 0) { P.hp = 0; bank(); P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("BROKE EVERYTHING", C_RED, 2); } } g_shake = tmax(g_shake, 0.6f); }
-    else P.vel = P.vel * (1 - tmin(0.15f, impact * 0.008f));
+    else if (!g_perfect) P.vel = P.vel * (1 - tmin(0.15f, impact * 0.008f));
     P.airT = 0;
 }
 // the trick, scored on landing (spin and flip are read before land() clears them)
@@ -453,6 +476,7 @@ static void doLanding() {
     land(); if (P.stomp) g_stompAt = g_playT; P.stomp = false;
     if (P.crashT > 0 && !wasCrash) return;
     scoreTrick(spinTot, flipTot, air, grab, sw);
+    if (g_perfect && !P.dead) { g_perfects++; event("PERFECT LANDING", (int)T_PERFPTS, C_GOLD, 2); snowPuff(P.pos, P.vel * 0.5f, 30, 4, 0.3f); }
     if (stomp && !P.dead) {   // STOMP: a burst of snow off the landing that flattens anyone close
         snowPuff(P.pos, V(0, 2, 0), 70, 9, 0.5f); for (int i = 0; i < 40; i++) { float a = i * (2 * PI / 40); part(P.pos + V(sinf(a), 0.2f, cosf(a)) * 0.8f, V(sinf(a), 0.3f, cosf(a)) * rnd(10, 16) + P.vel * 0.5f, 0.45f, 0.35f, V(0.95f, 0.97f, 1), 1); }
         g_au.ui(S_BOOM, 0.7f, 0.7f); g_shake = tmax(g_shake, 0.9f); g_dip = tmax(g_dip, 0.35f);
@@ -482,8 +506,61 @@ static bool predictLanding(vec3& at, int& kind) {
     }
     return false;
 }
+// ---------------------------------------------------------------- grinding: drop onto a rail (or ski up its ramp) and you lock on
+static float railSlope(const Rail& r, float u) { return (railY(r, u + 0.6f) - railY(r, u - 0.6f)) / 1.2f; }
+static bool tryRail(bool air) {
+    if (P.grind || P.railCd > 0 || P.dead || P.crashT > 0) return false;
+    bool got = false; vec3 vh = flatv(P.vel); float sp = len(vh); if (sp < 5) return false;
+    forFeatures(P.pos.z - 42, P.pos.z + 1, [&](const Feature& f) { for (int i = 0; i < f.nRail && !got; i++) {
+        const Rail& r = f.r[i]; float u, lat; railUV(r, P.pos.x, P.pos.z, u, lat); if (u < 0 || u > r.len - 2 || fabsf(lat) > T_RAILASSIST) continue;
+        float along = vh.x * r.dx + vh.z * r.dz, ry = railY(r, u), sl = railSlope(r, u);
+        if (air) { if (along < sp * 0.8f || P.vel.y - along * sl > 1.0f || P.pos.y > ry + 0.12f || P.pos.y < ry - 0.7f) continue; }   // coming down onto it
+        else if (along < sp * 0.93f || fabsf(lat) > (u < 6 ? T_RAILASSIST * 0.8f : 0.45f)) continue;                                  // up the ramp, or along it
+        got = true; vec3 T = norm(V(r.dx, sl, r.dz)); float yaw = atan2f(r.dx, r.dz), body = P.heading + P.spin;
+        float spin = P.spin, flip = P.flip, airT = P.airT, grab = P.grabT;
+        keepView(body - yaw); P.residPitch = wrapAngle(P.flip); P.heading = yaw; P.spin = P.flip = P.spinV = P.flipV = 0; P.airT = P.grabT = 0;
+        if (P.stomp) { P.stomp = false; g_stompAt = g_playT; } P.rocketJ = false;
+        P.grind = true; P.ground = true; P.rail = r; P.railU = u; P.railLat = lat; P.railUp = P.pos.y - ry; P.railM = 0; P.railSnd = 0; P.railV = tmax(5.0f, dot(P.vel, T)); P.vel = T * P.railV;
+        g_au.ui(S_BOLT, 0.35f, 0.8f); g_dip = tmax(g_dip, 0.1f);
+        if (air) scoreTrick(spin, flip, airT, grab, fabsf(wrapAngle(body - yaw)) > PI / 2);
+    } });
+    return got;
+}
+static void endGrind() {
+    if (!P.grind) return; P.grind = false; P.railCd = 0.35f; if (P.railM < 4) return;
+    g_grinds++; g_grindM += P.railM; char b[40]; snprintf(b, sizeof b, "GRIND +%dm", (int)P.railM); event(b, (int)(P.railM * T_GRINDPTS), V(0.7f, 0.85f, 1.0f), 2);
+}
+static void grindStep(float dt, const Input& in) {
+    const Rail& r = P.rail; float sl = railSlope(r, P.railU), k = sqrtf(1 + sl * sl);
+    P.railV += (-GRAV * sl / k - T_RAILDRAG - T_DRAG * P.railV * P.railV) * dt; P.railV = tmax(4.0f, P.railV);
+    P.railU += P.railV / k * dt; P.railM += P.railV * dt; P.railLat *= expf(-dt * 12); P.railUp *= expf(-dt * 14);
+    vec3 right = V(r.dz, 0, -r.dx), T = norm(V(r.dx, sl, r.dz));
+    P.pos = V(r.x + r.dx * P.railU, railY(r, P.railU) + P.railUp, r.z + r.dz * P.railU) + right * P.railLat; P.vel = T * P.railV;
+    P.roll += (sinf(P.aliveT * 7) * 0.05f - P.roll) * tmin(1.0f, dt * 10);
+    if (rnd() < 0.6f) part(P.pos + right * rnd(-0.2f, 0.2f), P.vel * 0.45f + right * rnd(-3, 3) + V(0, rnd(0.5f, 3), 0), rnd(0.12f, 0.35f), 0.035f, V(1.6f, 1.1f, 0.45f), 3);
+    P.railSnd -= dt; if (P.railSnd <= 0) { P.railSnd = 0.13f; g_au.ui(S_GRIND, 0.22f, 0.8f + P.railV * 0.012f + rnd(-0.03f, 0.03f)); }
+    bool jump = P.jumpBuf > 0;
+    if (jump) { P.jumpBuf = 0; P.vel = P.vel + V(0, T_JUMP * P.jumpPow + 0.6f, 0) + right * (in.steer * 3.0f); g_au.ui(S_JUMP, 0.45f); }   // A / D as you jump picks the side
+    if (jump || P.railU > r.len - 0.1f) { endGrind(); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; if (jump) P.coyote = 0; }
+}
+// ---------------------------------------------------------------- slalom: between the poles counts; each one in a row pays more and shoves you on
+static void gateStep() {
+    float z0 = P.lastZ, x0 = P.lastX, z = P.pos.z; P.lastZ = z; P.lastX = P.pos.x; if (z <= z0 || z - z0 > 3 || P.dead) return;
+    const Feature& f = featureOf((int)floorf(z / FSEG)); if (!f.nGate) return;
+    if (g_course.k != f.k) { g_course = Course(); g_course.k = f.k; }
+    for (int i = 0; i < f.nGate; i++) {
+        const Gate& g = f.g[i]; if (g.z <= z0 || g.z > z || g_course.st[i]) continue;
+        float x = lerpf(x0, P.pos.x, (g.z - z0) / (z - z0)); g_course.t = 0;
+        if (fabsf(x - g.x) > GATEW + 0.2f || P.crashT > 0) {
+            g_course.st[i] = 2; g_gatesMiss++; if (g_course.chain > 0 && !g_attract) popup("GATE MISSED", V(0.7f, 0.7f, 0.75f)); g_course.chain = 0; continue; }
+        g_course.st[i] = 1; g_course.chain++; g_course.hit++; g_gatesHit++;
+        for (int s = -1; s <= 1; s += 2) snowPuff(V(g.x + s * GATEW, groundH(g.x + s * GATEW, g.z) + 0.3f, g.z), P.vel * 0.2f, 8, 2.5f, 0.25f);
+        char b[40]; snprintf(b, sizeof b, "GATE %d", g_course.chain); event(b, (int)(T_GATEPTS * g_course.chain), P.ground ? C_CYAN : C_PINK);
+        if (g_course.hit == f.nGate && !g_attract) { event("CLEAN COURSE", (int)(T_GATEPTS * 20), C_GOLD, 3); g_au.ui(S_STREAK, 0.5f); g_fovKick = tmin(T_FOVKICKMAX, g_fovKick + 5); }
+    }
+}
 static void updatePlayer(float dt, const Input& in) {
-    P.aliveT += dt; P.hurtT += dt;
+    P.aliveT += dt; P.hurtT += dt; P.railCd = tmax(0.0f, P.railCd - dt); P.treeLean = tmax(0.0f, P.treeLean - dt * 0.3f);
     if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
     P.residYaw *= expf(-dt * T_LANDSWING); P.residPitch *= expf(-dt * T_LANDSWING); P.residRoll *= expf(-dt * T_LANDSWING * 0.75f);
     if (!P.dead && P.hurtT > 3.0f && P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + T_REGEN * DF.regen * dt);
@@ -507,6 +584,7 @@ static void updatePlayer(float dt, const Input& in) {
     P.carve = 0;
     if (P.crashT > 0 || P.dead) {
         // tumbling: no control, the body rolls, the snow slows you
+        P.grind = false;
         P.crashT -= dt; if (P.dead) P.deadT += dt;
         P.roll += P.crashSpin * dt; P.crashSpin *= expf(-dt * 3.2f);   // a lurch onto your side, not a barrel roll
         P.flip *= expf(-dt * 5); P.spin *= expf(-dt * 3);                // and whatever flip you went down in eases out instead of hanging there
@@ -543,7 +621,8 @@ static void updatePlayer(float dt, const Input& in) {
     if (!P.ground && P.jumpBuf > 0 && P.coyote > 0) {
         P.vel.y = tmax(P.vel.y, 0.0f) + T_JUMP * P.jumpPow + 0.2f; P.jumpBuf = 0; P.coyote = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f);
     }
-    if (P.ground) {
+    if (P.grind) grindStep(dt, in);
+    else if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
         float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f);
         P.heading += in.steer * turn * dt * (1 - 0.65f * P.stumbleK);   // stumbling: the edges barely bite
@@ -572,7 +651,7 @@ static void updatePlayer(float dt, const Input& in) {
             // one tick, so nothing but a kicker's lip ever threw you - you were glued over every crest.)
             vec3 n2 = groundN(P.pos.x, P.pos.z); float away = dot(P.vel, n2);
             if (P.pos.y > h + 0.03f || away > (GRAV + T_LEGS) * dt) { P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; }
-            else { P.pos.y = h; P.vel = P.vel - n2 * away; }
+            else { P.pos.y = h; P.vel = P.vel - n2 * away; tryRail(false); }
         }
         // spray when carving hard
         if (P.carve > 0.3f && speed > 8 && rnd() < P.carve) { vec3 R0 = V(cosf(P.heading), 0, -sinf(P.heading)); part(P.pos + R0 * (in.steer > 0 ? -0.4f : 0.4f), P.vel * 0.6f + R0 * (in.steer > 0 ? -3.0f : 3.0f) + V(0, rnd(1, 3), 0), rnd(0.3f, 0.7f), rnd(0.1f, 0.25f), V(0.96f, 0.98f, 1), 1); }
@@ -593,7 +672,7 @@ static void updatePlayer(float dt, const Input& in) {
         P.spin += P.spinV * dt; P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
-        if (P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
+        if (!tryRail(true) && P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
     }
 hits:
     // things you can hit. Every one of them is solid all the time: you're pushed back out and lose the speed going into it
@@ -615,7 +694,9 @@ hits:
                 g_shake = tmax(g_shake, 0.9f); g_red = tmax(g_red, 0.2f); g_dip = tmax(g_dip, 0.25f); g_hitstop = tmax(g_hitstop, 0.05f);
                 g_au.ui(S_CRASH, 0.45f, 1.3f); popup("SMASHED THROUGH", V(0.9f, 0.7f, 0.5f));
                 if (!g_god && !g_attract) { P.hp -= T_SMASHDMG * (0.4f + 0.6f * head); P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); } }
-            } else solid(out, rr - d + 0.05f);
+            } else {   // too slow to smash it: keep leaning on it for a moment and over it goes, so a trunk can never pin you
+                solid(out, rr - d + 0.05f); P.treeLean += 0.06f; if (P.treeLean > 0.6f) { P.treeLean = 0; fellTree(t, out * -1.0f, false); }
+            }
         } else if (d < rr + 1.5f && spd > 17 && t.id != P.lastCloseTree && P.pos.y < t.y + t.h * 0.6f) { P.lastCloseTree = t.id; event("CLOSE CALL", (int)T_CLOSEPTS, C_GREEN); }
     });
     forRocks(P.pos.x, P.pos.z, 7, [&](const Rock& r) {   // sized to the whole drawn boulder, corners and all
@@ -645,9 +726,16 @@ hits:
     }
     { int k = (int)floorf(P.pos.z / SMC); for (int kk = k - 1; kk <= k + 1; kk++) { Snowman m; if (!snowmanAt(kk, m) || g_deadSnowmen.count(m.id)) continue;
         float dx = P.pos.x - m.x, dz = P.pos.z - m.z; if (dx * dx + dz * dz < 1.0f && P.pos.y < m.y + 1.8f) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 0.9f, m.z), P.vel * 0.6f, 50, 4, 0.35f); g_au.ui(S_PUFF, 0.6f); event("SNOWMAN SMASH", 60, C_WHITE); } } }
-    { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract) { char b[48]; snprintf(b, sizeof b, "~ %s ~", ZONE_NAMES[zn]); popup(b, V(0.7f, 0.9f, 1.0f), 2); } g_zone = zn; } }   // a new stretch of mountain
+    // chevron boards splinter and saplings shed their snow: soft things, no harm done
+    { int k = (int)floorf(P.pos.z / SIGNS); for (int kk = k - 1; kk <= k + 1; kk++) { Sign s; if (!signAt(kk, s) || g_deadSnowmen.count(s.id)) continue;
+        if (fabsf(P.pos.x - s.x) < 1.1f && fabsf(P.pos.z - s.z) < 0.7f && P.pos.y < s.y + 1.9f) { g_deadSnowmen.insert(s.id); woodChips(V(s.x, s.y + 1.1f, s.z), norm(P.vel + V(0, 0.01f, 0)), 24); sfxAt(S_TREE, P.pos, 0.7f, 10, 1.5f); event("SIGN SMASH", 40, V(1.0f, 0.6f, 0.2f)); } } }
+    if (P.ground && len(P.vel) > 6) forBushes(P.pos.x, P.pos.z, 1.0f, [&](const Bush& b) { float dx = P.pos.x - b.x, dz = P.pos.z - b.z;
+        if (b.id != P.lastBush && dx * dx + dz * dz < 0.7f) { P.lastBush = b.id; snowPuff(V(b.x, b.y + 0.5f, b.z), P.vel * 0.5f, 12, 2, 0.2f); sfxAt(S_PUFF, P.pos, 0.35f, 10, 1.4f); } });
+    gateStep(); g_course.t += dt;
+    trackStep(P.pos, P.heading, P.ground && !P.grind && P.crashT <= 0, 0, P.trk, P.trkS, P.trkOn);
+    { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract) g_zoneT = 0; g_zone = zn; } g_zoneT += dt; }   // a new stretch of mountain
     // combo clock: frozen in the air, as it should be
-    if (S.mult > 0 && P.ground && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
+    if (S.mult > 0 && P.ground && !P.grind && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
     { float s = len(P.vel); if (s > T_MAXSPD) P.vel = P.vel * (T_MAXSPD / s); }   // hard ceiling so nothing can ever run away again
     g_runSpeedMax = tmax(g_runSpeedMax, len(P.vel));
 }
@@ -814,6 +902,7 @@ static void updateEnemies(float dt) {
         e.vel.y = e.air ? e.vy : dhdt;
         if (len(vh) > 2) { float th = atan2f(vh.x, vh.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 6); }
         else if (dP > 0.5f) { float th = atan2f(toP.x, toP.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 4); }   // standing: face you
+        trackStep(e.pos, e.heading, !e.air && len(vh) > 1.5f, e.type == E_BOARD ? 0.15f : e.type == E_YETI ? 0.4f : 0.0f, e.trk, e.trkS, e.trkOn);
         // snow spray off the skis
         if (len(vh) > 15 && !e.air && rnd() < 0.25f && len(e.pos - P.pos) < 80) part(e.pos, e.vel * 0.5f + V(rnd(-1, 1), rnd(0.5f, 2), rnd(-1, 1)), rnd(0.3f, 0.6f), rnd(0.1f, 0.2f), V(0.96f, 0.98f, 1), 1);
         // bodies in the way: ski into a man standing on the run and you either bowl him over or bounce off him
@@ -943,6 +1032,10 @@ static void updateFx(float dt) {
         if (g.bleed > 0 && rnd() < 0.3f) part(g.p, g.v * 0.5f + rndSphere() * 0.6f, rnd(0.5f, 1.0f), rnd(0.04f, 0.08f), bloodCol(), 0);
         g.bleed -= dt * 0.25f;
         if (g.life <= 0 || P.pos.z - g.p.z > 170 || fabsf(P.pos.x - g.p.x) > 250) { GIBS[i] = GIBS.back(); GIBS.pop_back(); } else i++;
+    }
+    if (rnd() < 0.3f * tmin(1.0f, T_SNOWFX)) {   // spindrift: the wind drags loose snow along the ground
+        vec3 a = P.pos + V(rnd(-28, 24), 0, rnd(2, 48)); a.y = groundH(a.x, a.z) + rnd(0.05f, 0.35f); float s = (groundH(a.x + 2, a.z + 0.6f) - groundH(a.x, a.z)) / 2;
+        part(a, V(6, 6 * s + 0.9f, 1.8f), rnd(0.8f, 1.6f), rnd(0.03f, 0.08f), V(0.97f, 0.98f, 1.0f), 1);
     }
     for (size_t i = 0; i < PARTS.size();) {
         Part& p = PARTS[i]; p.life -= dt; bool dead = p.life <= 0;
@@ -1289,6 +1382,7 @@ static void resetRun(bool attract) {
     syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
+    P.lastZ = P.pos.z; P.lastX = P.pos.x; g_course = Course(); g_course.k = -1; g_trkN = g_trkAt = 0; g_terrDirty.clear(); g_gatesHit = g_gatesMiss = g_grinds = g_perfects = 0; g_grindM = 0; g_perfect = false; g_zoneT = 9;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9; g_stompAt = -99;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;

@@ -9,7 +9,7 @@
 
 enum Snd { S_RIFLE, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_GIB, S_BONES, S_KILL, S_HEAD, S_THROW, S_SNOWHIT, S_HURT, S_WHIZ, S_JUMP, S_LAND,
     S_CRASH, S_TRICK, S_COMBO, S_BANK, S_DROP, S_TREE, S_UI, S_SCOPE, S_STREAK, S_PUFF, S_OVER, S_START, S_SPLAT,
-    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_COUNT };
+    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_GRIND, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -115,6 +115,9 @@ struct Audio {
             float v = (x - a) * expf(-t * 320) * 2 + a * expf(-t * 90) * 1.1f + b * expf(-t * 30) * 1.5f + sinf(2 * PI * (85 * t + 6 * (1 - expf(-t * 60)))) * expf(-t * 35) * 2.0f; return v / (1 + fabsf(v) * 0.5f); }); a = b = 0;
         // the barrels spinning: a whining motor grain
         make(S_SPIN, 0.2f, [&](float t) { float x = n(); a += (x - a) * 0.08f; float env = sinf(PI * t / 0.2f); return (sinf(2 * PI * 410 * t) * 0.5f + sinf(2 * PI * 820 * t) * 0.2f + sinf(2 * PI * 205 * t) * 0.4f + a * 0.8f) * env; }); a = 0;
+        // one grain of ski edge on a steel rail: ringing partials roughed up by noise, re-triggered while you slide
+        make(S_GRIND, 0.26f, [&](float t) { float x = n(); a += (x - a) * 0.35f; b += (a - b) * 0.08f; float rough = 1 + 0.6f * a;
+            return ((sinf(2 * PI * 1130 * t) * 0.30f + sinf(2 * PI * 1790 * t) * 0.22f + sinf(2 * PI * 2710 * t) * 0.12f) * rough + (a - b) * 0.9f + sinf(2 * PI * 210 * t) * 0.25f) * sinf(PI * t / 0.26f); }); a = b = 0;
         // a special kill: a huge reversed swell into a sub hit and a bright chord
         make(S_SPECIAL, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.05f; float u = t - 0.35f; float swell = t < 0.35f ? a * (t / 0.35f) * (t / 0.35f) * 3 : 0;
             float hit = u > 0 ? tanhf(sinf(2 * PI * (42 * u + 40 * (1 - expf(-u * 30)))) * 3) * expf(-u * 3) * 1.2f : 0;

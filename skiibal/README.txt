@@ -73,13 +73,36 @@ how far the view tumbles and how fast it rights itself after a landing. Snowmen 
 one fast and you smash straight through it (it topples, you lose a big chunk of speed and a little health,
 no wipeout, combo kept); a rifle round fells one, the minigun chews through one in a second, the chainsaw cuts one in about half a second, and an RPG flattens
 everything round the blast (TIMBERRR). A falling tree crushes anyone it lands on (FLATTENED).
-The mountain changes every ~400 m, with the name popping up as you enter. New kinds open up as you get
+The mountain changes every ~400 m, with the name showing at the top as you enter. New kinds open up as you get
 further down (every 4 km: woods from the start, then the rockfield, the rollers, and the village at 12 km):
   OPEN SLOPES     the classic run.
   THE DEEP WOODS  trees crowd onto the run, and fallen logs lie across it - jump them (LOG HOP) or go round.
   ROCKFIELD       boulders everywhere, on the run too, and broken lumpy ground. Fewer trees.
   THE ROLLERS     long waves across the run that throw you if you're quick, and nearly every kicker gets built.
   VILLAGE         cabins down both sides close to the run, and iron lamp posts along its edges (don't).
+
+SLALOM, RAILS AND PERFECT LANDINGS
+SLALOM   every run opens with a course, and more turn up all the way down: six pairs of red and blue panels
+         swinging across the run. Go between them (on the snow or in the air). Each gate in a row pays more than
+         the last and shoves you on; miss one and the count starts again. All six is a CLEAN COURSE. An arrow
+         bobs over the next gate, and the pips at the top show how you're doing.
+RAILS    a yellow-ended rail between two tall pennants. Ski straight up its ramp, or drop onto it from the air
+         (you lock on if you're close and lined up; any trick you were doing is scored). It carries you to the
+         end, paying by the metre, with the combo clock frozen. Jump off any time; hold A or D as you jump to
+         pick the side.
+PERFECT  come down from a spin or flip dead square and upright: PERFECT LANDING, bonus points, a shove
+         downhill and none of the speed a normal landing costs.
+A tree you're too slow to smash can't pin you: lean on it for a moment and it goes over.
+Sliders: MOUNTAIN (course and rail chance), SKIING (rail catch distance and friction, how square is perfect),
+SCORING (points for each).
+
+SCENERY
+Trees, rocks and cabins throw blue shadows on the snow, and a tree's shadow goes when the tree does. Everyone
+leaves ski tracks, you too. Yellow chevron boards stand outside the sharp bends and point the way round (they
+break: SIGN SMASH). Saplings, bare shrubs, dead grass and stumps along the edges aren't solid. Cabins have smoking
+chimneys, shutters, icicles and woodpiles; the village has strings of coloured lights over the run; people ride
+the lift up; crows wheel over the valley; clouds drift; the wind drags loose snow along the ground.
+MOUNTAIN tab: shadow strength, undergrowth distance.
 
 THEM
 Skiers (bright jackets), snowboarders (green, fast) and big lobbers (purple, throw three at a time) spawn
@@ -189,7 +212,8 @@ to skiibal_prebuilt.exe. If the Vulkan SDK's glslc is installed, shaders\ are co
 from ..\hangtown once and live in src\ after that. If a file named shots.req exists, build.bat also runs
 skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into shots\ and logs to skiibal.log.
 A file named feel.req makes it run skiibal.exe --feel instead (or as well): the autopilot rides six mountains without a
-window and feel.log says how they ride (speed, air, hops, crashes per zone) and that stomp and jump still work.
+window and feel.log says how they ride (speed, air, hops, crashes per zone, gates made and missed, grinds), anywhere the autopilot got stuck,
+whether anything solid stands in a gate or on a rail, and that stomp and jump still work.
 
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)

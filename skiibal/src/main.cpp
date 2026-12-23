@@ -82,6 +82,9 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
     float tz = P.pos.z + look, tx = pathX(tz);
     bool kick = false; int k = (int)floorf((P.pos.z - 30) / KSEG);
     for (int kk = k; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && K.z > P.pos.z - 2 && K.z < P.pos.z + 90) { tx = K.x; tz = K.z + 2; kick = true; break; } }
+    if (!kick) { float bz = 1e9f; forFeatures(P.pos.z, P.pos.z + 80, [&](const Feature& f) {   // through the gates, and onto the rails
+        for (int i = 0; i < f.nGate; i++) { float d = f.g[i].z - P.pos.z; if (d > 1.5f && d < 60 && d < bz) { bz = d; tx = f.g[i].x; tz = f.g[i].z; } }
+        for (int i = 0; i < f.nRail; i++) { const Rail& r = f.r[i]; float d = r.z - P.pos.z; if (d > -2 && d < 75 && d < bz) { bz = d; float back = d > 14 ? 10.0f : -8.0f; tx = r.x - r.dx * back; tz = r.z - r.dz * back; } } }); }
     float want = atan2f(tx - P.pos.x, tz - P.pos.z); float st = wrapAngle(want - P.heading) * 3.0f;
     if (!kick) {   // dodge trees in the way
         vec3 vd = len(flatv(P.vel)) > 1 ? norm(flatv(P.vel)) : V(sinf(P.heading), 0, cosf(P.heading)), vr = V(vd.z, 0, -vd.x);
@@ -123,7 +126,7 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
 // kind of zone open), and the log gets, per zone: speed, time in the air, hops too short to do anything with, proper jumps,
 // landings that hurt, crashes, trees hit, and how hard the snow shakes you up and down
 static void feelReport() {
-    struct Z { double t, v, air, jolt, slow; int hop, jump, hard, crash, tree; float vmax, big; } z[Z_COUNT] = {}; std::unordered_map<std::string, int> why; double ct = 0, cv = 0; float clean = 0;
+    struct Z { double t, v, air, jolt, slow; int hop, jump, hard, crash, tree; float vmax, big; } z[Z_COUNT] = {}; std::unordered_map<std::string, int> why; double ct = 0, cv = 0; float clean = 0; int gh = 0, gm = 0, gr = 0, pf = 0; float grm = 0, dist = 0;
     for (int s = 0; s < 6; s++) {
         startRun(true); g_seed = 1001 + s * 7717; clearCaches();
         P.pos = V(pathX(12000), 0, 12000); P.pos.y = groundH(P.pos.x, P.pos.z); P.heading = atan2f(pathX(12010) - pathX(12000), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 20.0f;
@@ -131,12 +134,22 @@ static void feelReport() {
         for (int i = 0; i < 120 * 100; i++) {
             Z& q = z[zoneAt(P.pos.z)]; vec3 v0 = P.vel; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in);
             float v = len(P.vel); q.t += dt; q.v += v * dt; q.vmax = tmax(q.vmax, v); if (v < 18) q.slow += dt;
+            { static float sl = 0; sl = v < 12 ? sl + dt : 0; if (sl > 3) { sl = -6; const Feature& f = featureOf((int)floorf(P.pos.z / FSEG)); float td = 99; forTrees(P.pos.x, P.pos.z, 6, [&](const Tree& t) { td = tmin(td, hypotf(t.x - P.pos.x, t.z - P.pos.z)); });
+                LOG("ride stuck: mountain %d at %.0f, %.1f off the path, %.1f m/s, heading %.2f (path %.2f), nearest tree %.1f, gates %d rails %d grinding %d steer %.1f", s, P.pos.z, P.pos.x - pathX(P.pos.z), v, wrapAngle(P.heading), atan2f(pathX(P.pos.z + 10) - pathX(P.pos.z), 10), td, f.nGate, f.nRail, (int)P.grind, in.steer); } }
             if (was && P.ground) { float a = (P.vel.y - lastVy) / dt; q.jolt += (double)a * a * dt; } lastVy = P.vel.y;
             if (!P.ground) { q.air += dt; airT += dt; vyMax = tmin(vyMax, P.vel.y); }
             else if (!was) { float imp = -dot(v0, groundN(P.pos.x, P.pos.z)); if (airT < 0.25f) q.hop++; else if (airT > 0.6f) q.jump++; q.big = tmax(q.big, airT); if (imp > T_LANDHURT) q.hard++; airT = 0; }
             if (P.crashT > 0 && !crashed) { q.crash++; why[g_crashWhy]++; clean = -8; } clean += dt; if (clean > 0) { ct += dt; cv += v * dt; } crashed = P.crashT > 0; was = P.ground;
             if (g_felled.size() > felled) q.tree += (int)(g_felled.size() - felled); felled = g_felled.size();
         }
+        gh += g_gatesHit; gm += g_gatesMiss; gr += g_grinds; grm += g_grindM; pf += g_perfects; dist += P.pos.z - 12000;
+    }
+    LOG("ride extras over %.1f km: gates %d through, %d missed | grinds %d, %.0f m each | perfect landings %d", dist / 1000, gh, gm, gr, grm / tmax(1, gr), pf);
+    {   // how much of it there is, and that nothing solid stands on a rail or in a gate
+        int cs = 0, rl = 0, bad = 0; for (int k = 0; k < 400; k++) { const Feature f = featureOf(k); cs += f.nGate > 0; rl += f.nRail;
+            auto chk = [&](float x, float z) { forTrees(x, z, 2, [&](const Tree& t) { if (hypotf(t.x - x, t.z - z) < 1.5f) bad++; }); forRocks(x, z, 4, [&](const Rock& r) { if (hypotf(r.x - x, r.z - z) < r.s + 1) bad++; }); Cabin c; if (cabinNear(x, z, c, 1)) bad++; };
+            for (int i = 0; i < f.nGate; i++) chk(f.g[i].x, f.g[i].z); for (int i = 0; i < f.nRail; i++) for (float u = 0; u < f.r[i].len; u += 2) chk(f.r[i].x + f.r[i].dx * u, f.r[i].z + f.r[i].dz * u); }
+        LOG("ride placed over 120 km: %d courses, %d rails, %d things in the way", cs, rl, bad);
     }
     for (int k = 0; k < Z_COUNT; k++) { Z& q = z[k]; double m = tmax(1.0, q.t) / 60; LOG("ride %-14s %4.0fs  avg %3.0f max %3.0f km/h  slow %2.0f%%  air %2.0f%% longest %.1fs | per min: hops %.1f jumps %.1f hard %.1f crashes %.1f trees %.1f | shake %.0f",
         ZONE_NAMES[k], q.t, q.v / tmax(1.0, q.t) * 3.6, q.vmax * 3.6f, 100 * q.slow / tmax(1.0, q.t), 100 * q.air / tmax(1.0, q.t), q.big, q.hop / m, q.jump / m, q.hard / m, q.crash / m, q.tree / m, sqrt(q.jolt / tmax(1.0, q.t))); }
@@ -284,6 +297,14 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         u32 col = fmodf(t, 0.16f) < 0.08f ? colA(g_bannerCol, a) : colA(V(1, 1, 1), a);
         uiTextC(cx + rnd(-sh, sh), 96 + rnd(-sh, sh), g_banner, col, sc);
     }
+    // the slalom: a pip for every gate on this course, and the run of metres while you're on a rail
+    { const Feature& f = featureOf((int)floorf(P.pos.z / FSEG)); if (f.nGate && g_course.k == f.k && (g_course.hit > 0) && P.pos.z < f.g[f.nGate - 1].z + 45) for (int i = 0; i < f.nGate; i++) {
+        float x = cx - f.nGate * 9 + i * 18; int st = g_course.st[i]; uiFrame(x, 34, 14, 8, st == 1 ? 0x40e070ff : st == 2 ? 0x601818c0 : 0x00000070, st ? 0xffffffc0 : 0xffffff80); } }
+    {   // a marker bobbing over the next gate, so you can line up early
+        const Gate* ng = 0; float nd = 95; forFeatures(P.pos.z, P.pos.z + 95, [&](const Feature& f) { for (int i = 0; i < f.nGate; i++) { float d = f.g[i].z - P.pos.z; if (d > 1 && d < nd) { nd = d; ng = &f.g[i]; } } });
+        float x, y; if (ng && P.crashT <= 0 && P.zoom < 0.5f && projectUI(pc, V(ng->x, groundH(ng->x, ng->z) + 3.4f, ng->z), x, y)) drawArrow(x, y + sinf(realT * 6) * 2, PI / 2, 7, colA(C_CYAN, clampf((95 - nd) / 20, 0, 1) * 0.9f)); }
+    if (g_zoneT < 2.8f && g_zone >= 0) uiTextC(cx, 48, ZONE_NAMES[g_zone], colA(V(0.75f, 0.92f, 1.0f), clampf(g_zoneT * 5, 0, 1) * clampf((2.8f - g_zoneT) * 2, 0, 1)), 2);
+    if (P.grind) { snprintf(b, sizeof b, "GRIND %dm", (int)P.railM); uiTextC(cx, 70, b, 0xb8dcffff, 2); }
     // what you're doing in the air
     if (!P.ground && P.airT > 0.25f && P.crashT <= 0) { char t[64]; trickText(t, sizeof t); if (t[0]) uiTextC(cx, 70, t, colA(C_CYAN, 1), 2); }
     // popups, newest nearest the combo
@@ -304,11 +325,11 @@ static void drawTitle(float t) {
     if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 196, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
     uiFrame(76, 216, 488, 130, 0x0a0e18c0, 0xffffff40);
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
-                        "A D carve   W tuck   S brake   SPACE jump   R reload",
+                        "A D carve   S brake   SPACE jump (hold: higher)   R reload",
                         "IN THE AIR: A D spin   W S flip   SHIFT grab",
                         "ESC pause   TAB settings   [ ] mouse   M music   F11 full",
-                        "", "land straight or wipe out. kills, tricks, collaterals,",
-                        "streaks and close calls build the combo.",
+                        "", "land straight. thread the gates, grind the rails.",
+                        "kills, tricks, streaks and close calls build the combo.",
                         "a snowball to the face or a crash drops it." };
     for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 224 + i * 14.5f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
 }
@@ -327,7 +348,8 @@ static void drawOver(float t) {
     snprintf(b, sizeof b, fmt[3], S.bestStreak); uiText(200, 238, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, fmt[4], acc); uiText(200, 254, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, fmt[5], (int)(g_runSpeedMax * 3.6f)); uiText(200, 270, b, 0xe0e8f0ff);
-    if (t > 1.0f) uiTextC(UIW / 2, 306, "CLICK / ENTER: again      ESC: title (change difficulty)", 0xffffffff);
+    snprintf(b, sizeof b, "gates %d    grinds %d (%d m)    perfect landings %d", g_gatesHit, g_grinds, (int)g_grindM, g_perfects); uiText(200, 286, b, 0xe0e8f0ff);
+    if (t > 1.0f) uiTextC(UIW / 2, 312, "CLICK / ENTER: again      ESC: title (change difficulty)", 0xffffffff);
 }
 static void drawPause() {
     dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
@@ -544,7 +566,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         // ---- audio state
         {
-            float sp = len(P.vel); g_au.speed = clampf(sp / 40, 0, 1); g_au.carve = P.carve; g_au.onGround = P.ground && P.crashT <= 0 ? 1.0f : 0.0f;
+            float sp = len(P.vel); g_au.speed = clampf(sp / 40, 0, 1); g_au.carve = P.carve; g_au.onGround = P.ground && !P.grind && P.crashT <= 0 ? 1.0f : 0.0f;
             int near_n = 0; for (auto& e : EN) near_n += len(e.pos - P.pos) < 70; float distKm = (P.pos.z - P.startZ) / 1000.0f;
             // excitement: the faster you go and the bigger your score and combo, the harder the music goes
             float spdK = smooth(8, tmax(T_MUSSPEEDREF, 9.0f), sp);
@@ -655,7 +677,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                       if (ls == 7 + zi * 2) { P.crashT = 0; P.zoom = 0; }
                       if (ls == 7 + zi * 2 && g_playT - lt > 4.3f + zi * 1.6f) { shot(zn[zi]); LOG("zone shot %s at z %.0f (zone %s)", zn[zi], P.pos.z, ZONE_NAMES[zoneAt(P.pos.z)]); ls++; }
                   }
-                  if (ls >= 6 && ls < 14) { P.lookYaw = 0; P.lookPitch = -0.08f; }
+                  // then a slalom course and a rail, each from its start
+                  for (int q = 0; q < 2; q++) {
+                      if (ls == 14 + q * 2 && g_playT - lt > 10.4f + q * 2.4f) {
+                          for (int s = (int)(P.pos.z / FSEG) + 1; s < 4000; s++) { const Feature& f = featureOf(s); if (q ? f.nRail == 0 : f.nGate == 0) continue;
+                              vec3 at, d; if (q) { d = V(f.r[0].dx, 0, f.r[0].dz); at = V(f.r[0].x, 0, f.r[0].z) - d * 14; } else { float z0 = f.g[0].z - 24; at = V(pathX(z0), 0, z0); d = norm(V(f.g[0].x - at.x, 0, 24)); }
+                              at.y = groundH(at.x, at.z); P.pos = at; P.heading = atan2f(d.x, d.z); P.vel = d * 22; break; }
+                          P.ground = true; P.grind = false; EN.clear(); BALLS.clear(); POPS.clear(); P.crashT = 0; P.zoom = 0; P.spin = P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0; ls++;
+                      }
+                      if (ls == 15 + q * 2) { EN.clear(); static bool early[2] = {}; float a = g_playT - lt - 10.4f - q * 2.4f; if (!early[q] && a > 0.15f) { early[q] = true; shot(q ? "rail_ahead" : "slalom_ahead"); }
+                          if (a > (q ? 1.1f : 1.9f)) { shot(q ? "rail_grind" : "slalom"); LOG("%s: grinding %d %.1f m, gates %d of %d", q ? "rail" : "slalom", (int)P.grind, P.railM, g_course.hit, g_course.hit + g_gatesMiss); ls++; } }
+                  }
+                  if (ls >= 6 && ls < 18) { P.lookYaw = ls == 16 ? PI : 0; P.lookPitch = ls == 16 ? -0.3f : -0.08f; }
+                  { static bool tr = false; if (ls == 16 && !tr && g_playT - lt > 12.55f) { tr = true; shot("tracks_behind"); LOG("tracks: %d", g_trkN); } }
                 }
                 if (shotN == 3 && g_playT > 5) shot("run");
                 { static bool sp = false; if (!sp && g_bannerT > 0.15f && g_bannerT < 0.6f) { sp = true; shot("special"); LOG("special: %s", g_banner); } }
@@ -671,7 +705,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (!shotEnemy) for (auto& e : EN) { float x, y; if (e.windT > 0 && len(e.pos - P.pos) < 30 && projectUI(pc, e.pos + V(0, 1, 0), x, y) && x > 120 && x < UIW - 120 && y > 60 && y < UIH - 60) { shotEnemy = true; shot("enemy"); break; } }
                 if (closeAt < 0 && S.kills > 0 && g_lastKillDist > 0 && g_lastKillDist < 40 && g_hitmark > 0.2f) closeAt = g_playT;
                 if (!shotClose && closeAt > 0 && g_playT - closeAt > 0.15f) { shotClose = true; shot("closekill"); }
-                if (g_playT > 47 && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
+                if (g_playT > 53.5f && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
             }
             if (g_state == ST_OVER && !shotOver && stateT > 1.2f) { shotOver = true; shot("over"); }
             if (realT > 85 || shotOver) {   // last of all, the settings screen

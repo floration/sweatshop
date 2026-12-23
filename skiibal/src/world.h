@@ -51,8 +51,12 @@ static int zoneAt(float z) { int best = 0; float bw = -1; for (int k = 0; k < Z_
 // ---------------------------------------------------------------- kickers: a quadratic ramp that ends in a lip, then falls away
 static const float KSEG = 150;
 struct Kicker { float x, z, w, L, H; };
+// the run is also cut into 300 m slots, and some of those are slalom courses: no kickers in there (never in the rollers).
+// The first slot always is one, so you meet the gates straight away
+static const float FSEG = KSEG * 2;
+static bool slalomSlot(int s) { if (s < 0 || T_GATES <= 0) return false; if (s == 0) return true; return h01(s, 31, 801) < T_GATES && zoneK((s + 0.5f) * FSEG, Z_HILLY) < 0.3f; }
 static bool kickerOf(int k, Kicker& o) {
-    if (k < 1) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
+    if (k < 1 || slalomSlot(k >> 1)) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
     if (a < 1 - T_KICKERS && !(zoneK(k * KSEG + 70, Z_HILLY) > 0.5f && a > 0.15f)) return false;   // the rollers get nearly all of theirs
     o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (15 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
 }
@@ -131,6 +135,49 @@ static bool lampAt(int k, int side, Lamp& l) {
     float z = k * LAMPS + (side > 0 ? 9.5f : 0); if (zoneK(z, Z_VILLAGE) < 0.55f) return false;
     l.x = pathX(z) + side * 12.5f; l.z = z; l.y = groundH(l.x, l.z); return true;
 }
+// ---------------------------------------------------------------- slalom gates and grind rails, worked out once per slot
+struct Gate { float x, z; };                                   // go between the poles, GATEW either side of x
+struct Rail { float x, z, dx, dz, len; u32 id; };              // starts at x,z and runs len metres along the unit direction dx,dz
+struct Feature { bool valid; int k; u32 seed; int nGate, nRail; Gate g[6]; Rail r[2]; };
+static const float GATEW = 2.9f, RAILH = 0.75f; static const int GATES = 6;
+static Feature g_feat[32];
+static const Feature& featureOf(int k) {
+    Feature& f = g_feat[k & 31]; if (f.valid && f.k == k && f.seed == g_seed) return f;
+    f.valid = true; f.k = k; f.seed = g_seed; f.nGate = f.nRail = 0; if (k < 0) return f;
+    if (slalomSlot(k)) {   // six gates, swinging from one side of the run to the other
+        float s = h01(k, 32, 802) < 0.5f ? -1.0f : 1.0f;
+        for (int i = 0; i < GATES; i++) { Gate& g = f.g[f.nGate++]; g.z = k * FSEG + 72 + i * 40; g.x = pathX(g.z) + s * (3.2f + 1.6f * h01(k, 33 + i, 803)); s = -s; }
+        return f;
+    }
+    for (int h = 0; h < 2; h++) {   // a rail in each half, after the kicker if there is one, and only where it fits before the next
+        int kk = k * 2 + h; if (h01(kk, 41, 811) > T_RAILS) continue; Kicker K; bool ramp = kickerOf(kk, K);
+        float L = 26 + 14 * h01(kk, 42, 812), z = ramp ? K.z + 42 : kk * KSEG + 45 + 45 * h01(kk, 43, 813); if (z < 90) continue;
+        Kicker K2; if (kickerOf(kk + 1, K2) && K2.z - K2.L - 12 < z + L) continue;
+        float off = (h01(kk, 44, 814) - 0.5f) * 9; Rail& r = f.r[f.nRail++]; r.x = pathX(z) + off; r.z = z;
+        float ex = pathX(z + L) + off - r.x, l = sqrtf(ex * ex + L * L); r.dx = ex / l; r.dz = L / l; r.len = l; r.id = hash2(kk, 45, 815);
+    }
+    return f;
+}
+// a rail follows the snow under it; its first few metres ramp up from the ground, so you can just ski onto it
+static float railY(const Rail& r, float u) { return groundH(r.x + r.dx * u, r.z + r.dz * u) + 0.06f + RAILH * smooth(0, 5, u); }
+static void railUV(const Rail& r, float x, float z, float& u, float& lat) { float ax = x - r.x, az = z - r.z; u = ax * r.dx + az * r.dz; lat = ax * r.dz - az * r.dx; }
+template<class F> static void forFeatures(float z0, float z1, F f) { for (int k = (int)floorf(z0 / FSEG); k <= (int)floorf(z1 / FSEG); k++) f(featureOf(k)); }
+// kept free of trees, rocks and logs
+static bool featureNear(float x, float z) {
+    bool hit = false;
+    forFeatures(z - 20, z + 20, [&](const Feature& f) {
+        for (int i = 0; i < f.nGate; i++) if (fabsf(z - f.g[i].z) < 13 && fabsf(x - f.g[i].x) < 5) hit = true;
+        for (int i = 0; i < f.nRail; i++) { float u, l; railUV(f.r[i], x, z, u, l); if (u > -18 && u < f.r[i].len + 18 && fabsf(l) < 3.4f) hit = true; }
+    });
+    return hit;
+}
+// chevron boards on the outside of the sharp bends, pointing the way round
+static const float SIGNS = 15;
+struct Sign { float x, y, z, side; u32 id; };                  // side: which edge it stands on; it points the other way
+static bool signAt(int k, Sign& s) {
+    float z = k * SIGNS + 6, c = pathC(z); if (z < 60 || fabsf(c) < 0.0040f) return false; if (zoneK(z, Z_VILLAGE) > 0.4f) return false;
+    s.side = c > 0 ? -1.0f : 1.0f; s.z = z; s.x = pathX(z) + s.side * 15.5f; s.y = groundH(s.x, z); s.id = hash2(k, 77, 820); return true;
+}
 // fallen logs lying across the run in the woods: jump them or go round
 struct Log { float x, y, z, yaw, half, r; u32 id; };
 static const float LOGS = 62;
@@ -139,6 +186,7 @@ static bool logAt(int k, Log& g) {
     float z = k * LOGS + 23 + (h01(k, 3, 951) - 0.5f) * 14; if (zoneK(z, Z_WOODS) < 0.6f || h01(k, 4, 952) > 0.7f) return false;
     for (int b : g_brokenLogs) if (b == k) return false;
     g.z = z; g.x = pathX(z) + (h01(k, 5, 953) - 0.5f) * 14; g.yaw = (h01(k, 6, 954) - 0.5f) * 0.7f; g.half = 3.0f + 2.5f * h01(k, 7, 955); g.r = 0.38f + 0.12f * h01(k, 8, 956);
+    for (int i = -1; i <= 1; i++) if (featureNear(g.x + i * g.half, g.z)) return false;   // not across a gate or a rail
     g.y = groundH(g.x, g.z); g.id = hash2(k, 9, 957); return true;
 }
 
@@ -152,7 +200,7 @@ static bool clearZone(float x, float z) {
     int k = (int)floorf((z - 30) / KSEG);
     for (int kk = k - 1; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && z > K.z - K.L - 14 && z < K.z + 30 && fabsf(x - K.x) < K.w + 6) return true; }
     Cabin c; if (cabinNear(x, z, c, 3.5f)) return true;
-    return false;
+    return featureNear(x, z);
 }
 static bool treeAt(int cx, int cz, Tree& t) {
     u32 s = hash2(cx, cz, 77u ^ g_seed) | 1u;
@@ -181,6 +229,29 @@ template<class F> static void forTrees(float x, float z, float rad, F f, bool wi
     for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) { Tree t; if (treeAtC(cx, cz, t) && (withFelled || !any || !g_felled.count(t.id))) f(t); }
 }
 
+// ---------------------------------------------------------------- undergrowth: saplings, bare shrubs, dead grass, stumps. Nothing solid
+static const float UC = 4.5f;
+struct Bush { float x, y, z, s; int kind; u32 id; };           // kind 0 sapling, 1 shrub, 2 grass, 3 stump
+struct BushSlot { int cx, cz; bool valid, has; Bush b; };
+static BushSlot g_bushCache[64 * 64];
+static bool bushAt(int cx, int cz, Bush& b) {
+    u32 s = hash2(cx, cz, 909u ^ g_seed) | 1u; float f1 = rnd01(s), f2 = rnd01(s), f3 = rnd01(s), f4 = rnd01(s), f5 = rnd01(s);
+    float x = (cx + f1) * UC, z = (cz + f2) * UC, adx = fabsf(x - pathX(z)); if (adx < 11.5f) return false;
+    if (f3 > (adx < 16 ? 0.16f : 0.45f) * (1 - 0.6f * zoneK(z, Z_VILLAGE)) || clearZone(x, z)) return false;
+    float rocky = zoneK(z, Z_ROCKY), woods = zoneK(z, Z_WOODS);
+    b.kind = f4 < 0.40f - 0.3f * rocky ? 0 : f4 < 0.62f ? 1 : f4 < 0.92f - 0.2f * woods ? 2 : 3;
+    b.x = x; b.z = z; b.y = groundH(x, z); b.s = 0.6f + 0.7f * f5; b.id = s; return true;
+}
+static bool bushAtC(int cx, int cz, Bush& b) {
+    BushSlot& s = g_bushCache[((cz & 63) << 6) | (cx & 63)];
+    if (!s.valid || s.cx != cx || s.cz != cz) { s.valid = true; s.cx = cx; s.cz = cz; s.has = bushAt(cx, cz, s.b); }
+    if (s.has) b = s.b; return s.has;
+}
+template<class F> static void forBushes(float x, float z, float rad, F f) {
+    int x0 = (int)floorf((x - rad) / UC), x1 = (int)floorf((x + rad) / UC), z0 = (int)floorf((z - rad) / UC), z1 = (int)floorf((z + rad) / UC);
+    for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) { Bush b; if (bushAtC(cx, cz, b)) f(b); }
+}
+
 // ---------------------------------------------------------------- rocks, snowmen, flags
 static const float RC = 17;
 struct Rock { float x, y, z, s; u32 id; };
@@ -190,7 +261,8 @@ static bool rockAt(int cx, int cz, Rock& r) {
     float rocky = zoneK(z, Z_ROCKY);
     float p = (adx < 12 ? 0.02f + 0.3f * rocky : 0.11f + 0.6f * rocky) * (1 - 0.8f * zoneK(z, Z_VILLAGE)); if (f3 >= p) return false; if (clearZone(x, z) && adx < 26) return false;
     if (fabsf(x - liftX(z)) < 4) return false;
-    r.x = x; r.z = z; r.s = 0.7f + (1.6f + 1.4f * rocky) * f4 * f4; r.y = groundH(x, z); r.id = s; return true;
+    r.x = x; r.z = z; r.s = 0.7f + (1.6f + 1.4f * rocky) * f4 * f4; if (adx < 26 && (featureNear(x - r.s, z) || featureNear(x + r.s, z))) return false;   // big ones keep further off the gates and rails
+    r.y = groundH(x, z); r.id = s; return true;
 }
 template<class F> static void forRocks(float x, float z, float rad, F f) {
     int x0 = (int)floorf((x - rad) / RC), x1 = (int)floorf((x + rad) / RC), z0 = (int)floorf((z - rad) / RC), z1 = (int)floorf((z + rad) / RC);
