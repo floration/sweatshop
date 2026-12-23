@@ -33,14 +33,18 @@ THE CITY SANDBOX
   - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
 
 THE CARS
-  Eight racers, then the working fleet below. The racers' bodies (and the cab's) are goochie's Volvo 142
-  (uploads/Volvo_142.fbx), baked down to ~2700 triangles by tools/fbx_to_car.py
-  (headless Blender: split by material, symmetric decimate, written to src/car142.h). Each car reshapes it:
-  the length is warped so the arches sit on that car's axles, scaled to its width, wheel size and height, then the
-  body style reworks it: fastback roofs on the GTs and the Zephyr (which also keeps a wing), a short tail on the
-  hatches, a cut-down cabin and load bed on the pickup. Upgrades (scoops, stripes, carbon panels, wings, exhausts) sit
-  on a height map of the reshaped body; the wheels are still procedural. To re-bake after editing the FBX:
-    blender -b -P tools/fbx_to_car.py -- uploads/Volvo_142.fbx src/car142.h
+  Eight racers, then the working fleet below. Every racer has a body of its own, about 20,000 triangles up close:
+    PELLA HATCH     an upright eighties box           BRUTUS V8       a long bonnet, coke-bottle hips and a fastback
+    CORVAN SEDAN    goochie's Volvo 142               KESTREL GT      a sixties grand tourer on wire wheels
+    MAKO PICKUP     tall, square, chromed, real bed   VANTOR R        a wide modern coupe with a wing
+    RASCA RALLY     flares, roof scoop, spotlights    ZEPHYR X        a mid-engined wedge
+  - All of them have see-through glass with seats, a dash and a driver inside, real wheel arches, panel gaps, handles,
+    mirrors, wipers, badges, number plates and wheels with brake discs. Each car has its own wheel design.
+  - src/coach.h builds seven of them from curves (width, shoulder, underside, tuck-in, cabin ring), then projects the
+    trim onto the finished surface so it follows the bodywork. src/volvo.h dresses the Volvo for the sedan, the police
+    cars and the cab. To re-bake it after editing uploads/Volvo_142.fbx (headless Blender, writes src/car142.h):
+      blender -b -P tools/fbx_to_car.py -- uploads/Volvo_142.fbx src/car142.h
+  - Each model comes in three levels of detail: up close (your own car always), past 14 m and past 48 m.
 
 THE WORKING FLEET (src/vehicles.h)
   Nine more to meet in traffic, buy in the garage, upgrade, paint, drive and race. They're all built in code.
@@ -96,9 +100,7 @@ THE N64 LOOK (the pipeline from crabfox and carpet)
 JAZZ NOIR
   In RETRO graphics it's always night (the clock runs 9 pm to 3 am). An inky navy sky over a crimson haze, amber and red-orange windows,
   palm trees, teal light catching the stone, and a cool moon throwing long shadows; teal shadows and warm highlights in
-  the grade, with film grain and a heavy vignette. The cars are 1940s-50s coupes, sedans and streamliners: rounded
-  hulls, teardrop fenders with the headlamps in their noses, domed glasshouses, chrome grilles, bumpers and side spears,
-  whitewall tyres and hubcaps; the sporty ones carry tail fins. The music is a little jazz combo (walking upright bass,
+  the grade, with film grain and a heavy vignette. The music is a little jazz combo (walking upright bass,
   brushes and ride, Rhodes comping and a muted horn) playing slow swung minor changes, all synthesised live.
   g_noir (src/game.h) switches the old day/night cycle back on.
 
@@ -270,7 +272,7 @@ UPGRADES YOU CAN SEE
   Every upgrade level changes how the car looks. On the garage's UPGRADES tab, the car on the turntable wears the
   next level of whatever you've highlighted, and the camera swings round to that part.
     ENGINE   bonnet vents and twin exhausts, then a scoop, then a supercharger and quad exhausts
-    TYRES    (stock: whitewalls on painted wheels with hubcaps) wider tyres on alloys, then gold mesh wheels, then
+    TYRES    (stock: that car's own wheels) wider tyres on alloys, then gold mesh wheels, then
              the fattest tyres on black race wheels
     WEIGHT   a carbon bonnet, then a carbon roof, then a carbon boot and wing
     GEARBOX  a front splitter, then a rear diffuser, then a big rear wing
@@ -288,8 +290,8 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs the self test, in thirteen parts, five at a time
-  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, details; plain --shots
+  Developer test: create obj\autotest and build.bat runs the self test, in fourteen parts, five at a time
+  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, cars, details; plain --shots
   does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot, three police chases,
   drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. Name parts in
   obj\autotest (say: details) to run only those: that one is enough after adding plants, props and other small things.

@@ -5,8 +5,10 @@
 
 // where the lamps sit: hx/hy/hz the headlamps (sideways, up, forward of the middle), tx/ty/tz the tail lamps
 struct LampP { float hx, hy, hz, tx, ty, tz; };
+static LampP g_lamps[32]; static bool g_lampsSet[32];   // the cars' own: measured off the finished model (coach.h, volvo.h)
+static void setLamps(int id, const LampP& p) { g_lamps[id] = p; g_lampsSet[id] = true; }
 static LampP lampsOf(int id) {
-    const CarSpec& s = CARS[id]; float hw = s.wid / 2, h = s.len / 2;
+    if (g_lampsSet[id]) return g_lamps[id]; const CarSpec& s = CARS[id]; float hw = s.wid / 2, h = s.len / 2;
     switch (s.style) {
     case BS_BIKE:   return { 0, 0.9f, 0.74f, 0, 0.72f, 1.04f };
     case BS_VAN:    return { hw - 0.34f, 0.92f, h + 0.02f, hw - 0.2f, 1.05f, h + 0.02f };
@@ -81,12 +83,19 @@ struct VB {   // its block letters come from blockGlyph (details.h)
     }
     void textSides(float x, float y, float z, float h, const char* s, C3 col, u8 m) { text(V(x, y, z), V(1, 0, 0), h, s, col, m); text(V(-x, y, z), V(-1, 0, 0), h, s, col, m); }
     // a row of windows down both sides
-    void windows(float x, float z0, float z1, int n, float y0, float y1, float gap, C3 c) { float w = (z1 - z0) / n; for (int s = -1; s <= 1; s += 2) for (int i = 0; i < n; i++) side((float)s, x, z0 + w * i + gap * 0.5f, z0 + w * (i + 1) - gap * 0.5f, y0, y1, c, 11); }
+    void windows(float x, float z0, float z1, int n, float y0, float y1, float gap, C3 c) { float w = (z1 - z0) / n; const C3 seal = col3(0.05f, 0.05f, 0.055f), trim = col3(0.6f, 0.61f, 0.63f); for (int s = -1; s <= 1; s += 2) for (int i = 0; i < n; i++) { float a = z0 + w * i + gap * 0.5f, e = z0 + w * (i + 1) - gap * 0.5f, q = tmin(0.03f, tmax(gap * 0.4f, 0.015f)); side((float)s, x, a - q, e + q, y0 - q, y1 + q, seal, 13); side((float)s, x + 0.004f, a, e, y0, y1, c, 11);   /* in a rubber seal, with a sliding pane's bar and a lit lower edge */
+            box(s * (x + 0.006f), (a + e) * 0.5f, y0 - q - 0.012f, y0 - q + 0.006f, 0.008f, (e - a) * 0.5f + q, trim, 12); if (e - a > 0.6f) box(s * (x + 0.005f), (a + e) * 0.5f, y0, y1, 0.005f, 0.012f, seal, 13); } }
     void mirrors(float hw, float y, float z, C3 c) { for (int s = -1; s <= 1; s += 2) { tube(V(s * (hw - 0.03f), y, z + 0.05f), V(s * (hw + 0.2f), y + 0.04f, z - 0.05f), 0.014f, 0.014f, c, 12, 4, false); box(s * (hw + 0.2f), z - 0.05f, y - 0.16f, y + 0.18f, 0.06f, 0.03f, c, 12); } }
 };
 
 // ------------------------------------------------------------------ wheels
-static void truckWheel(std::vector<Vtx>& out, float r, float tw, int uT) {   // like the car's: centred on the axle, outer face towards +x
+enum WheelKind { WK_STEEL, WK_TRUCK, WK_FIVE, WK_WIRE, WK_TEN, WK_SPLIT, WK_RALLY, WK_MESH, WK_RACE, WK_ALLOY };   // these three are in coach.h
+static void carWheel(std::vector<Vtx>& out, float r, float tw, int kind, C3 paint, bool white, int lod);
+static void puff(MB& b, vec3 c, float rx, float ry, float rz, float pitch, float pw, C3 col, u8 m, int K = 12, int J = 7);
+static void hoop(MB& b, vec3 c, vec3 ax, float R, float r, C3 col, u8 m, int K = 18, int J = 6);
+static void truckWheel(std::vector<Vtx>& out, float r, float tw, int uT, int lod) { carWheel(out, r, tw, uT == 3 ? WK_RACE : WK_TRUCK, uT == 0 ? col3(0.5f, 0.48f, 0.44f) : uT == 1 ? col3(0.62f, 0.63f, 0.65f) : col3(0.62f, 0.42f, 0.12f), false, lod); }
+#if 0
+static void truckWheelOld(std::vector<Vtx>& out, float r, float tw, int uT) {   // like the car's: centred on the axle, outer face towards +x
     MB b; b.v = &out; const int SG = 14; float o = tw / 2, rr = r * 0.62f, in = o - 0.06f; C3 rub = col3(0.06f, 0.06f, 0.062f), wall = col3(0.1f, 0.1f, 0.1f), hole = col3(0.03f, 0.03f, 0.03f), chrome = col3(0.82f, 0.83f, 0.86f);
     C3 rim = uT == 0 ? col3(0.72f, 0.7f, 0.64f) : uT == 1 ? chrome : uT == 2 ? col3(0.86f, 0.62f, 0.2f) : col3(0.03f, 0.03f, 0.035f); u8 rm = uT == 1 ? 12 : 10; vec3 X = V(1, 0, 0);
     for (int i = 0; i < SG; i++) { float a0 = i * 2 * PI / SG, a1 = (i + 1) * 2 * PI / SG; vec3 d0 = V(0, cosf(a0), sinf(a0)), d1 = V(0, cosf(a1), sinf(a1));
@@ -96,6 +105,7 @@ static void truckWheel(std::vector<Vtx>& out, float r, float tw, int uT) {   // 
         b.quadN(X * in + d0 * (rr * 0.34f), X * in + d1 * (rr * 0.34f), X * (o + 0.02f) + d1 * (rr * 0.24f), X * (o + 0.02f) + d0 * (rr * 0.24f), norm(X * 0.4f + d0 + d1), chrome, 12); b.tri(X * (o + 0.02f), X * (o + 0.02f) + d0 * (rr * 0.24f), X * (o + 0.02f) + d1 * (rr * 0.24f), X, chrome, 12); }
     for (int i = 0; i < 8; i++) { float a = i * 2 * PI / 8; vec3 d = V(0, cosf(a), sinf(a)), p = V(0, -sinf(a), cosf(a)) * (rr * 0.09f), at = X * (in + 0.004f); b.quadN(at + d * (rr * 0.5f) - p, at + d * (rr * 0.5f) + p, at + d * (rr * 0.7f) + p, at + d * (rr * 0.7f) - p, X, hole, 13); }
 }
+#endif
 static void bikeWheel(std::vector<Vtx>& out, float r, int uT) {   // open and spoked, the same from both sides
     VB v; v.b.v = &out; MB& b = v.b; const int SG = 16; float o = 0.055f + 0.012f * uT, rr = r * 0.78f, ri = rr * 0.9f; C3 rub = col3(0.06f, 0.06f, 0.062f), chrome = col3(0.82f, 0.83f, 0.86f);
     C3 rim = uT <= 1 ? chrome : uT == 2 ? col3(0.86f, 0.62f, 0.2f) : col3(0.03f, 0.03f, 0.035f); u8 rm = uT <= 1 ? 12 : 10; vec3 X = V(1, 0, 0);
@@ -179,7 +189,7 @@ static void buildVehicle(int id, vec3 paint, const Tune& t, CarModel& m) {
     auto frameRails = [&](float z0, float z1, float y0, float y1) { v.box(0, (z0 + z1) * 0.5f, y0, y1, hw * 0.42f, (z1 - z0) * 0.5f, dark, 13); };
     auto star = [&](vec3 c, vec3 n, float R) { C3 b = col3(0.07f, 0.18f, 0.5f); vec3 up = V(0, 1, 0), q = norm(cross(-n, up)); for (int k = 0; k < 3; k++) { float a = k * PI / 3; vec3 d = up * cosf(a) + q * sinf(a), e = q * cosf(a) - up * sinf(a); v.b.quadN(c - d * R - e * (R * 0.26f), c - d * R + e * (R * 0.26f), c + d * R + e * (R * 0.26f), c + d * R - e * (R * 0.26f), n, b, 13); } };
     if (s.style == BS_BIKE) { buildBike(v, t, pc, stripe, m); bikeWheel(m.wheel, r, uT); m.wheelX = 0.0001f; axle(aF, false, 0, false); axle(aR, false, 2, false); lampR = 0.085f; }
-    else { truckWheel(m.wheel, r, tw, uT); }
+    else truckWheel(m.wheel, r, tw, uT, 0);
     if (s.style == BS_VAN) {   // a walk-in delivery van
         v.hull(zN + 0.55f, zT, 0.45f, H, hw, 0.2f, 0.1f, pc, 10); v.hull(zN, zN + 0.9f, 0.45f, 1.28f, hw * 0.96f, 0.16f, 0.12f, pc, 10);
         screen(zN + 0.55f, hw - 0.18f, 1.34f, 2.12f, true); v.windows(out, zN + 0.8f, zN + 1.65f, 1, 1.3f, 2.05f, 0.04f, glass); for (int k = -1; k <= 1; k += 2) { v.side((float)k, out, zN + 0.7f, zN + 0.73f, 0.5f, 2.2f, dark, 13); v.side((float)k, out, zN + 1.72f, zN + 1.75f, 0.5f, 2.2f, dark, 13); v.side((float)k, out, zN + 0.6f, zT - 0.12f, 1.12f, 1.17f, chrome, 12); }
@@ -248,7 +258,12 @@ static void buildVehicle(int id, vec3 paint, const Tune& t, CarModel& m) {
         q.box(0, f1 - 0.05f, 0.52f, 0.64f, hw * 0.9f, 0.06f, red, 13); for (int k = -1; k <= 1; k += 2) { q.box(k * 0.7f, f1 - 0.05f, 0.6f, 1.0f, 0.04f, 0.05f, dark, 13); q.end(9.4f + r + 0.14f, 1, k > 0 ? hw - 0.62f : -hw + 0.08f, k > 0 ? hw - 0.08f : -hw + 0.62f, 0.28f, 1.0f, dark, 13); } q.end(f1 + 0.01f, 1, -0.17f, 0.17f, 0.84f, 0.93f, col3(0.92f, 0.86f, 0.45f), 13);
         m.trTailA = m.trailer.size(); for (int k = -1; k <= 1; k += 2) { q.disc(V(k * lp.tx, lp.ty, f1 + 0.02f), 0.1f, V(0, 0, 1), col3(0.22f, 0.02f, 0.01f), 14); q.disc(V(k * (lp.tx - 0.26f), lp.ty, f1 + 0.02f), 0.1f, V(0, 0, 1), col3(0.22f, 0.02f, 0.01f), 14); } m.trTailB = m.trailer.size(); axle(8.12f, true, 2, true); axle(9.4f, true, 2, true); lampR = 0.13f;
     }
+    // chrome rims round the lamps, indicators beside them, reflectors and marker lamps along the flanks
+    for (int k = m.bike ? 1 : -1; k <= 1; k += 2) { hoop(v.b, V(k * lp.hx, lp.hy, -lp.hz), V(0, 0, 1), lampR + 0.008f, 0.016f, chrome, 12, 20, 6); if (m.bike) continue; float f = (float)k; puff(v.b, V(f * lp.hx, lp.hy - lampR - 0.065f, -lp.hz + 0.02f), 0.075f, 0.026f, 0.025f, 0, 0.5f, col3(0.6f, 0.27f, 0.03f), 13);
+        if (s.style != BS_SEMI) { hoop(v.b, V(f * lp.tx, lp.ty, lp.tz), V(0, 0, 1), 0.106f, 0.012f, chrome, 12, 18, 5); puff(v.b, V(f * lp.tx, lp.ty - 0.17f, lp.tz), 0.075f, 0.03f, 0.018f, 0, 0.5f, col3(0.6f, 0.27f, 0.03f), 13); }
+        if (s.style != BS_SEMI) for (int i = 0; i < 3; i++) { float z = lerpf(aF + r * 1.5f, aR - r * 1.5f, i * 0.5f); puff(v.b, V(f * (hw + 0.004f), 0.72f, z), 0.014f, 0.022f, 0.05f, 0, 0.5f, i == 2 ? red : col3(0.6f, 0.27f, 0.03f), 13, 10, 5); } }
     // the lamps last, each kind in one run, so the game can light them
-    m.headA = m.body.size(); if (m.bike) v.disc(V(0, lp.hy, -lp.hz), lampR, V(0, 0, -1), col3(1.0f, 0.95f, 0.8f), 14); else for (int k = -1; k <= 1; k += 2) v.disc(V(k * lp.hx, lp.hy, -lp.hz), lampR, V(0, 0, -1), col3(1.0f, 0.95f, 0.8f), 14); m.headB = m.body.size();
+    auto lens = [&](float x) { puff(v.b, V(x, lp.hy, -lp.hz + 0.004f), lampR, lampR, 0.032f, 0, 1, col3(1.0f, 0.95f, 0.8f), 14, 18, 6); };
+    m.headA = m.body.size(); if (m.bike) lens(0); else for (int k = -1; k <= 1; k += 2) lens(k * lp.hx); m.headB = m.body.size();
     m.tailA = m.body.size(); if (m.bike) v.disc(V(0, lp.ty, lp.tz), 0.06f, V(0, 0, 1), col3(0.22f, 0.02f, 0.01f), 14); else if (s.style != BS_SEMI) for (int k = -1; k <= 1; k += 2) v.disc(V(k * lp.tx, lp.ty, lp.tz), 0.1f, V(0, 0, 1), col3(0.22f, 0.02f, 0.01f), 14); m.tailB = m.body.size();
 }

@@ -1,4 +1,4 @@
-// car.h - cars: the line-up, upgrades, procedural low-poly models, and the physics (a raycast-suspension rigid body
+// car.h - cars: the line-up, upgrades, the models (built by coach.h, volvo.h and vehicles.h), and the physics (a raycast-suspension rigid body
 // with slip-angle tyres, an engine with a power curve and gears, aero, and collisions with the world and each other).
 #pragma once
 #include "world.h"
@@ -72,7 +72,8 @@ static const char* piClass(int pi) { return pi < 300 ? "D" : pi < 450 ? "C" : pi
 // ------------------------------------------------------------------ models
 struct Axle { float z; bool dual; int src; bool trailer; };   // src: which of the four physical wheels it copies the spin and bounce of (0 front, 2 back)
 struct CarModel { std::vector<Vtx> body, wheel; size_t tailA, tailB, headA, headB; float len, wid, hgt, wheelR, track, wheelbase; float wheelX = 0;
-    std::vector<Vtx> trailer, rider; size_t trTailA = 0, trTailB = 0; std::vector<Axle> axles; float dualX = 0; bool bike = false; };   // vehicles.h: no axles listed means the usual four wheels
+    std::vector<Vtx> trailer, rider; size_t trTailA = 0, trTailB = 0; std::vector<Axle> axles; float dualX = 0; bool bike = false;
+    std::vector<CarModel> lo; bool tint = false; };   // vehicles.h: no axles listed means the usual four wheels
 // what each upgrade level bolts onto the car, so you can see what you're buying
 static const char* UPG_LOOK[UP_COUNT][3] = {
     { "bonnet vents and twin exhausts", "a bonnet scoop", "a supercharger through the bonnet and quad exhausts" },
@@ -83,6 +84,19 @@ static const char* UPG_LOOK[UP_COUNT][3] = {
 };
 #include "vehicles.h"
 static const char* upgLook(int id, int u, int level) { return CARS[id].style == BS_BIKE ? UPG_LOOK_BIKE[u][level] : isSpecial(id) ? UPG_LOOK_BIG[u][level] : UPG_LOOK[u][level]; }
+#include "coach.h"
+#include "volvo.h"
+// Every car comes in three levels of detail: the full thing, one for across the street, one for far off (m.lo).
+// share: no liveries or stripes, so the model can serve every colour: its painted corners are marked in pad (1 the
+// paint, 2 the dark of a panel gap) and drawCar puts each car's own colour on them.
+static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m, bool share = false) {
+    if (isSpecial(id)) { buildVehicle(id, paint, tn, m); m.lo.clear(); if (m.bike) return; CarModel same = m; for (int lod = 1; lod < 3; lod++) { CarModel o = same; o.wheel.clear(); truckWheel(o.wheel, o.wheelR, o.dualX - 0.03f, tn.up[UP_TIRES], lod); m.lo.push_back(o); } return; }   /* the big ones only have lighter wheels: they have a lot of them */
+    const CarSpec& s = CARS[id]; bool volvo = s.style == BS_SEDAN || s.style == BS_CAB; m.lo.assign(2, CarModel());
+    for (int lod = 0; lod < 3; lod++) { CarModel& o = lod ? m.lo[lod - 1] : m; if (volvo) buildVolvo(id, paint, tn, o, lod); else buildCoach(id, paint, tn, o, lod); o.len = s.len; o.wid = s.wid; o.hgt = s.hgt; o.wheelR = s.wheelR; o.track = s.wid - 0.16f; o.wheelbase = s.len * 0.6f;
+        if (!share) continue; C3 p = colv(paint), g = col3(paint.x * 0.13f, paint.y * 0.13f, paint.z * 0.13f); auto mark = [&](std::vector<Vtx>& vs) { for (Vtx& v : vs) if (v.m == 10 && v.r == p.r && v.g == p.g && v.b == p.b) v.pad = 1; else if (v.m == 13 && v.r == g.r && v.g == g.g && v.b == g.b) v.pad = 2; }; mark(o.body); mark(o.wheel); }
+    m.tint = share;
+}
+#if 0
 static void buildCarModelProc(int id, vec3 paint, const Tune& tn, CarModel& m) {
     const CarSpec& s = CARS[id]; m.body.clear(); m.wheel.clear(); MB mb; mb.v = &m.body;
     int uE = tn.up[UP_ENGINE], uT = tn.up[UP_TIRES], uW = tn.up[UP_WEIGHT], uG = tn.up[UP_GEARBOX], uN = tn.up[UP_NITRO];
@@ -400,6 +414,7 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
     m.len = L; m.wid = W; m.hgt = s.hgt; m.wheelR = r; m.track = W - 0.16f; m.wheelbase = L * 0.6f;
     m.wheelX = C142_WX * kx + 0.02f + 0.0175f * tn.up[UP_TIRES];   /* in the arches, a touch further out on fatter tyres */
 }
+#endif
 
 // ------------------------------------------------------------------ physics: the sphere handling from the "car" prototype
 // The only physics body is a rolling ball (centre = c.p, radius = the car's CG height). A handling layer keeps its

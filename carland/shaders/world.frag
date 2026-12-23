@@ -31,6 +31,9 @@ float grain(vec2 p, int s, float w) { float g = gone(w); return g >= 1.0 ? 0.5 :
 vec3 env(vec3 r) { return skyCol(r, false); }
 
 void main() {
+#ifdef CAR_GLASS
+    gl_SampleMask[0] = -1;   // build.bat compiles this file twice: the cars get this version, everything else the plain one (which keeps the early depth test)
+#endif
     vec3 pw = fwidth(wp); float pm = max(pw.x, max(pw.y, pw.z));   // how much of the world this pixel covers
     vec3 N = normalize(n); vec3 Ng = cross(dFdx(rel), dFdy(rel)); Ng = dot(Ng, Ng) > 1e-20 ? normalize(Ng) : N; if (dot(Ng, rel) > 0.0) Ng = -Ng; if (mat == 26) Ng = N; else if (dot(N, Ng) < 0.0) N = -N;   // grass is lit like the ground it grows from, whichever way a blade faces
     vec3 col = c; float spec = 0.0, shin = 24.0, refl = 0.0; vec3 emis = vec3(0.0); float t = v.cam.w; float night = v.skyTop.w;
@@ -99,7 +102,10 @@ void main() {
     } else if (mat == 10) {  // car paint: base coat under a clear coat
         float fres = 0.04 + 0.96 * fr5;
         refl = 0.12 + 0.75 * fres; spec = 2.5; shin = 220.0;
-    } else if (mat == 11) {  // tinted glass
+    } else if (mat == 11 || mat == 27) {  // tinted glass; 27 is a car's, which you can see through: it only covers half of each pixel's samples
+#ifdef CAR_GLASS
+        if (mat == 27) gl_SampleMask[0] = 0x9;
+#endif
         col = vec3(0.02, 0.025, 0.03); float fres = 0.04 + 0.96 * fr5; refl = 0.35 + 0.6 * fres; spec = 3.0; shin = 300.0;
     } else if (mat == 12) {  // chrome and polished metal
         refl = 0.8; spec = 2.0; shin = 160.0;

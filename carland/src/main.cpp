@@ -371,7 +371,7 @@ static void camFollow(float dt, bool snap) {
         float gy = groundY(pos.x, pos.z, c.p.y + 1) + 0.8f; if (pos.y < gy) pos.y = gy;
         if (!snap) { float ky = 1 - expf(-dt * 8); pos.y = lerpf(g_cam.pos.y, pos.y, ky); if (pos.y < gy) pos.y = gy; }
     } else if (m == 2 && c.st.bike) { quat q = c.vq; pos = c.p - c.up() * c.st.cgH + qrot(q, V(0, 1.48f, -0.16f)); look = pos + qrot(q, V(0, -1.6f, -10)); fov += 0.08f;   /* over the bars, leaning with it */
-    } else { vec3 u = c.up(); if (m == 2 && isSpecial(c.id)) { pos = c.p + f * (noseOf(c.id) + 0.08f) + u * (tmin(CARS[c.id].hgt * 0.7f, 2.1f) - c.st.cgH); look = pos + f * 10 - u * 0.9f; } else if (m == 2) { pos = c.p + u * (CARS[c.id].hgt - c.st.cgH - 0.05f) + f * 0.2f; look = pos + f * 10 - u * 0.6f; } else { pos = c.p + f * (CARS[c.id].len * 0.5f + 0.05f) + u * (0.62f - c.st.cgH); look = pos + f * 10; } fov += 0.08f; }
+    } else { vec3 u = c.up(); if (m == 2 && isSpecial(c.id)) { pos = c.p + f * (noseOf(c.id) + 0.08f) + u * (tmin(CARS[c.id].hgt * 0.7f, 2.1f) - c.st.cgH); look = pos + f * 10 - u * 0.9f; } else if (m == 2) { pos = c.p + u * (CARS[c.id].hgt * 0.86f - c.st.cgH) + f * (CARS[c.id].len * (CARS[c.id].style == BS_SUPER ? 0.3f : 0.24f)); look = pos + f * 10 - u * 0.8f; }   /* over the bonnet, just ahead of the glass */ else { pos = c.p + f * (CARS[c.id].len * 0.5f + 0.05f) + u * (0.62f - c.st.cgH); look = pos + f * 10; } fov += 0.08f; }
     if (cfg.shake) { float s = g_cam.shake + clampf((speed - 40) / 40, 0, 1) * 0.025f; pos += V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (s * 0.12f); }
     g_cam.shake = tmax(0.0f, g_cam.shake - dt * 2.5f); g_cam.pos = pos; g_cam.look = look; g_cam.fov = fov;
 }
@@ -1002,7 +1002,7 @@ static void blowUp(Car& c, int model) {   // bang, fire, smoke, the wheels come 
     for (int i = 0; i < 20; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), c.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.2f, 2.4f), rnd(0.8f, 1.3f), V(0.22f, 0, 0));
     for (int i = 0; i < 24; i++) spawnPart(2, at + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-9, 9), rnd(4, 14), rnd(-9, 9)), rnd(0.5f, 1.2f), 0.1f, V(1, 0.5f, 0.1f));
     for (int w = 0; w < 4; w += c.st.bike ? 2 : 1) { Debris d; d.p = c.p + qrot(c.q, c.wheelLocal(w)); vec3 out = norm(d.p - c.p); d.v = c.v * 0.6f + out * rnd(4, 8) + V(rnd(-2, 2), rnd(6, 11), rnd(-2, 2));
-        d.w = V(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)); d.q = c.q; d.model = model; d.left = (w & 1) == 0; d.life = 0; g_debris.push_back(d); }
+        d.w = V(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)); d.q = c.q; d.paint = c.paint; d.model = model; d.left = (w & 1) == 0; d.life = 0; g_debris.push_back(d); }
     c.v += V(rnd(-3, 3), rnd(10, 14), rnd(-3, 3)); c.w += V(rnd(-4, 4), rnd(-2, 2), rnd(-4, 4));
 }
 static void debugMenu() {
@@ -1065,7 +1065,7 @@ static void driveUpdate(float dt) {
             for (int i = 0; i < 24; i++) spawnPart(2, at + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-9, 9), rnd(4, 14), rnd(-9, 9)), rnd(0.5f, 1.2f), 0.1f, V(1, 0.5f, 0.1f));
             for (int w = 0; w < 4; w += g_pc.st.bike ? 2 : 1) {   // the wheels come off
                 Debris d; d.p = g_pc.p + qrot(g_pc.q, g_pc.wheelLocal(w)); vec3 out = norm(d.p - g_pc.p); d.v = g_pc.v * 0.6f + out * rnd(4, 8) + V(rnd(-2, 2), rnd(6, 11), rnd(-2, 2));
-                d.w = V(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)); d.q = g_pc.q; d.model = g_pmodel; d.left = (w & 1) == 0; d.life = 0; g_debris.push_back(d); }
+                d.w = V(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)); d.q = g_pc.q; d.paint = g_pc.paint; d.model = g_pmodel; d.left = (w & 1) == 0; d.life = 0; g_debris.push_back(d); }
             throwRider(g_pc); g_cam.shake = 1.4f; chainBank(true); toast("WRECKED", "land on your wheels", RED, 1, 1.8f); } }
     for (size_t i = 0; i < g_debris.size();) { Debris& d = g_debris[i]; d.life += dt; if (d.life > 7) { g_debris[i] = g_debris.back(); g_debris.pop_back(); continue; }
         d.v.y -= 22 * dt; d.p += d.v * dt; float wl = len(d.w); if (wl > 1e-4f) d.q = qnorm(qmul(qaxis(d.w * (1 / wl), wl * dt), d.q));
@@ -1608,6 +1608,18 @@ static void runShots() {
           for (int a = 0; a < (c == 0 || c == 5 ? 3 : c >= NRACE ? 2 : 1); a++) { g_showroom.ang = yawOf(g_pc.fwd()) + (c >= NRACE && a ? -0.75f : ang[a]); runFrames(2, 1.0f / 60); char nm[32]; snprintf(nm, sizeof nm, "car_%d_%d", c, a); shot(nm); }
           g_showroom.on = false; }
       SV.car = saveCar; SV.cars[SV.car].t = saveT; setPlayerCar(); }
+    // 6c) every car in daylight and normal graphics, from the front, the back, the side and close up, then across the street
+    // and far off (the lighter models), and one with everything bolted on
+    if (part("cars")) { bool nr = g_noir; g_noir = false; cfg.timeMode = 1; g_tod = 15; settingChange(0, 1); int saveCar = SV.car; Tune none, most; memset(&none, 0, sizeof none); for (int u = 0; u < UP_COUNT; u++) most.up[u] = 3; double ex, ez; float ey; homeSpawn(ex, ez, ey); beginLoad(ex, ez, ey, ST_DRIVE); pumpWorld(ex, ez, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_paused = g_dbgOpen = false;
+      struct Shot { const char* nm; float ang, d, h; int tune; }; static const Shot SH[8] = { { "front", -PI / 2 + 0.62f, 5.6f, 1.25f, 0 }, { "back", PI / 2 + 0.62f, 5.6f, 1.5f, 0 }, { "side", 0, 6.2f, 0.6f, 0 }, { "close", -PI / 2 + 0.95f, 3.3f, 1.0f, 0 }, { "tuned", -PI / 2 + 0.62f, 5.6f, 2.0f, 1 }, { "tunedback", PI / 2 + 0.62f, 5.6f, 1.7f, 1 }, { "street", -PI / 2 + 0.7f, 18, 2, 0 }, { "far", -PI / 2 + 0.7f, 50, 3, 0 } };
+      static const int IDS[11] = { 0, 1, 2, 3, 4, 5, 6, 7, 9, 1, 6 }; const int COLS = 6, TW = R.OW / 4, TH = R.OH / 4, ROWS = 11; std::vector<u8> sheet((size_t)(TW * COLS * 3 + 1) * (TH * ROWS), 0);
+      for (int k = 0; k < 11; k++) { int id = IDS[k]; bool cop = k >= 9; SV.car = id; setPlayerCar(); g_pc.v = V(0, 0, 0); if (cop) g_pc.paint = COP_PAINT; runFrames(30, 1.0f / 60);
+          for (int a = 0; a < (cop ? 2 : 8); a++) { const Shot& s = SH[a]; g_ag.clear(); Tune t = s.tune ? most : none; if (cop) t.up[UP_TIRES] = 1; if (s.tune) t.up[UP_TIRES] = 1 + id % 3; LARGE_INTEGER q0, q1, qf; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0); g_pmodel = modelFor(id, g_pc.paint, t); QueryPerformanceCounter(&q1);
+              const CarModel& m = g_models[g_pmodel]; if (a == 0 || a == 4) { LOG("%s%s: %d, %d and %d triangles, wheels %d, %d and %d, built in %.1f ms", CARS[id].name, cop ? " (police)" : a ? " (tuned)" : "", (int)m.body.size() / 3, (int)m.lo[0].body.size() / 3, (int)m.lo[1].body.size() / 3, (int)m.wheel.size() / 3, (int)m.lo[0].wheel.size() / 3, (int)m.lo[1].wheel.size() / 3, (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart); if (m.headB == m.headA || m.tailB == m.tailA) LOG("%s has no %s lamps PROBLEM", CARS[id].name, m.headB == m.headA ? "head" : "tail"); }
+              g_showroom.on = true; g_showroom.ang = yawOf(g_pc.fwd()) + s.ang; g_showroom.d = s.d; g_showroom.h = s.h; g_stT = 1; runFrames(2, 1.0f / 60); char nm[40]; snprintf(nm, sizeof nm, "cars_%s%d_%s", cop ? "cop" : "", id, s.nm); if (a != 2 && a != 7) shot(nm); else R.draw(F); if (a < COLS) R.pasteThumb(sheet, COLS, a, k); } g_showroom.on = false; }
+      for (int id = 0; id < NCARS; id++) { if (!isSpecial(id)) continue; SV.car = id; setPlayerCar(); g_pc.v = V(0, 0, 0); runFrames(30, 1.0f / 60); g_ag.clear(); g_pmodel = modelFor(id, g_pc.paint, none); float big = tmax(0.6f, (noseOf(id) + tailOf(id)) / 5.2f);   /* and the working fleet, from the front and the back */
+          for (int a = 0; a < 2; a++) { g_showroom.on = true; g_showroom.ang = yawOf(g_pc.fwd()) + SH[a].ang; g_showroom.d = 5.6f * big; g_showroom.h = 1.3f + (big - 1) * 1.4f; g_stT = 1; runFrames(2, 1.0f / 60); char nm[40]; snprintf(nm, sizeof nm, "cars_%d_%s", id, SH[a].nm); shot(nm); } g_showroom.on = false; }
+      { char p[600]; snprintf(p, sizeof p, "%stest_results\\cars_sheet.png", g_dir); R.encodePng(p, TW * COLS, TH * ROWS, sheet); } SV.car = saveCar; setPlayerCar(); settingChange(0, 1); g_noir = nr; cfg.timeMode = 0; }
     // 7a) town hills: how steep the streets get
     if (part("town")) { GraphCache gc; float maxG = 0, hillG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs; std::vector<NodeId> ns; std::vector<GEdge> ed; nodesIn(-1000, -1000, 1000, 1000, ns);
       for (const NodeId& nd : ns) { edgesOf(nd, ed); for (const GEdge& e : ed) { if (e.hwy || e.rev) continue; edgePts(e, pts, false); resampleDP(pts, 10, rs);

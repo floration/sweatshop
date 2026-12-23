@@ -1,82 +1,93 @@
 # fbx_to_car.py - bakes a car body from an FBX into a C header for carland (run in Blender, headless):
 #   blender -b -P tools/fbx_to_car.py -- uploads/Volvo_142.fbx src/car142.h
-# The body is split by material, each part decimated (symmetric) down to an N64-ish budget, triangulated, and written
-# in game axes (x = right, y = up from the ground, z = back; the nose points to -z) in millimetres, with per-corner
-# normals and a material class per triangle. The wheel objects only give the axle positions and wheel size.
-import bpy, sys, bmesh
+# The body is split by material and each part is reduced (symmetric) to three levels of detail: close up, across the
+# street, and far off. Written in game axes (x = right, y = up from the ground, z = back; the nose points to -z) as a
+# list of corners (millimetres, normal * 127) and a list of triangles (three corners and a material class). The wheel
+# objects only give the axle positions and wheel size.
+import bpy, sys
 from mathutils import Vector
 argv = sys.argv[sys.argv.index("--") + 1:]
 src, dst = argv[0], argv[1]
-BUDGET = 2600   # triangles for the whole body
+BUDGETS = (15000, 3600, 900)   # triangles for the whole body at each level
 SCALE = 0.618   # the FBX is in odd units: this makes it a real 4.64 m long 142
-
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.fbx(filepath=src)
-body = bpy.data.objects["body"]
-wheels = {n: bpy.data.objects[n] for n in ("FL", "FR", "RL", "RR") if n in bpy.data.objects}
+CLASS = {"Paint": 0, "Glass": 1, "Black": 2, "Metal": 3, "Front light": 4, "Turn light": 5, "Brake light": 6, "Rear light": 7, "Mirror": 3, "White": 8}
+order = {0: 0, 1: 1, 2: 2, 3: 3, 5: 4, 7: 5, 8: 6, 4: 7, 6: 8}
 
 def wb(o):
     bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
-    mn = Vector((min(v.x for v in bb), min(v.y for v in bb), min(v.z for v in bb))); mx = Vector((max(v.x for v in bb), max(v.y for v in bb), max(v.z for v in bb)))
-    return mn, mx
-ground = min(wb(w)[0].z for w in wheels.values())
-def G(p):   # blender world -> game metres
-    return Vector((-p.x * SCALE, (p.z - ground) * SCALE, p.y * SCALE))
+    return Vector((min(v.x for v in bb), min(v.y for v in bb), min(v.z for v in bb))), Vector((max(v.x for v in bb), max(v.y for v in bb), max(v.z for v in bb)))
 
-# split the body by material, then decimate each part
-bpy.context.view_layer.objects.active = body
-for o in bpy.context.scene.objects: o.select_set(o == body)
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.separate(type='MATERIAL'); bpy.ops.object.mode_set(mode='OBJECT')
-parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.name not in wheels]
-total = sum(len(o.data.polygons) for o in parts)
-CLASS = {"Paint": 0, "Glass": 1, "Black": 2, "Metal": 3, "Front light": 4, "Turn light": 5, "Brake light": 6, "Rear light": 7, "Mirror": 3, "White": 8}
-out = []   # (class, [(pos, nrm) x3])
-for o in parts:
-    mat = o.data.materials[0].name.strip() if o.data.materials else "Paint"
-    cls = CLASS.get(mat, 2); n = len(o.data.polygons)
-    want = max(BUDGET * n / total, 40 if cls in (4, 5, 6, 7) else 16)
-    bpy.context.view_layer.objects.active = o
-    for q in bpy.context.scene.objects: q.select_set(q == o)
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=0.004); bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.object.mode_set(mode='OBJECT')
-    tris = len(o.data.polygons)
-    if tris > want:
-        d = o.modifiers.new("dec", 'DECIMATE'); d.decimate_type = 'COLLAPSE'; d.ratio = want / tris; d.use_symmetry = True; d.symmetry_axis = 'X'
-        bpy.ops.object.modifier_apply(modifier="dec")
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.object.mode_set(mode='OBJECT')
-    me = o.data
-    # smooth by angle (30 degrees) so panels stay crisp at their creases
-    for p in me.polygons: p.use_smooth = True
-    try: bpy.ops.object.shade_smooth_by_angle(angle=0.6)
-    except Exception: pass
-    me = o.data; cn = me.corner_normals
-    for p in me.polygons:
-        if len(p.loop_indices) != 3: continue
-        tri = []
-        for li in p.loop_indices:
-            v = me.vertices[me.loops[li].vertex_index].co; nn = cn[li].vector
-            tri.append((G(o.matrix_world @ v), Vector((-nn.x, nn.z, nn.y)).normalized()))
-        out.append((cls, tri))
-    print("PART", mat, "class", cls, n, "->", len(me.polygons))
+def bake(budget):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.threads_mode = 'FIXED'; bpy.context.scene.render.threads = 8
+    bpy.ops.import_scene.fbx(filepath=src)
+    body = bpy.data.objects["body"]
+    wheels = {n: bpy.data.objects[n] for n in ("FL", "FR", "RL", "RR") if n in bpy.data.objects}
+    ground = min(wb(w)[0].z for w in wheels.values())
+    G = lambda p: Vector((-p.x * SCALE, (p.z - ground) * SCALE, p.y * SCALE))   # blender world -> game metres
+    fl, rl = wb(wheels["FL"]), wb(wheels["RL"])
+    info = (G((fl[0] + fl[1]) * 0.5).z, G((rl[0] + rl[1]) * 0.5).z, abs(G((fl[0] + fl[1]) * 0.5).x), (fl[1].z - fl[0].z) * 0.5 * SCALE)
+    bpy.context.view_layer.objects.active = body
+    for o in bpy.context.scene.objects: o.select_set(o == body)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.separate(type='MATERIAL'); bpy.ops.object.mode_set(mode='OBJECT')
+    parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.name not in wheels]
+    def tris_of(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
+    total = sum(tris_of(o) for o in parts); out = []
+    for o in parts:
+        mat = o.data.materials[0].name.strip() if o.data.materials else "Paint"
+        cls = CLASS.get(mat, 2); n = tris_of(o)
+        share = budget * n / total * (1.25 if cls == 0 else 0.8)
+        want = max(share, 40 if cls in (4, 5, 6, 7) else 16)
+        bpy.context.view_layer.objects.active = o
+        for q in bpy.context.scene.objects: q.select_set(q == o)
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=0.0005 if budget > 9000 else 0.004); bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.object.mode_set(mode='OBJECT')
+        t = len(o.data.polygons)
+        if t > want:
+            d = o.modifiers.new("dec", 'DECIMATE'); d.decimate_type = 'COLLAPSE'; d.ratio = want / t; d.use_symmetry = True; d.symmetry_axis = 'X'
+            bpy.ops.object.modifier_apply(modifier="dec")
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.object.mode_set(mode='OBJECT')
+        for p in o.data.polygons: p.use_smooth = True
+        try: bpy.ops.object.shade_smooth_by_angle(angle=0.6)
+        except Exception as e: print("smooth:", e)
+        # big panels keep their own shading: without this the narrow bevels round the doors bend it
+        w = o.modifiers.new("wn", 'WEIGHTED_NORMAL'); w.mode = 'FACE_AREA_WITH_ANGLE'; w.weight = 50; w.keep_sharp = True
+        bpy.ops.object.modifier_apply(modifier="wn")
+        me = o.data; cn = me.corner_normals
+        for p in me.polygons:
+            if len(p.loop_indices) != 3: continue
+            tri = []
+            for li in p.loop_indices:
+                v = me.vertices[me.loops[li].vertex_index].co; nn = cn[li].vector
+                g = G(o.matrix_world @ v); m = Vector((-nn.x, nn.z, nn.y)).normalized()
+                tri.append((round(g.x * 1000), round(g.y * 1000), round(g.z * 1000), round(m.x * 127), round(m.y * 127), round(m.z * 127)))
+            out.append((cls, tri))
+        print("PART", mat, "class", cls, n, "->", len(me.polygons))
+    out.sort(key=lambda t: order[t[0]])
+    return out, info
 
-fl, fr = wb(wheels["FL"]), wb(wheels["FR"]); rl = wb(wheels["RL"])
-axF = G((fl[0] + fl[1]) * 0.5).z; axR = G((rl[0] + rl[1]) * 0.5).z
-wx = abs(G((fl[0] + fl[1]) * 0.5).x); wr = (fl[1].z - fl[0].z) * 0.5 * SCALE
-xs = [p.x for _, t in out for p, _ in t]; ys = [p.y for _, t in out for p, _ in t]; zs = [p.z for _, t in out for p, _ in t]
-# lights grouped at the end so the game can find them by range: head lamps, then tail (brake) lamps
-order = {0: 0, 1: 1, 2: 2, 3: 3, 5: 4, 7: 5, 8: 6, 4: 7, 6: 8}
-out.sort(key=lambda t: order[t[0]])
 with open(dst, "w") as f:
     f.write("// car142.h - generated by tools/fbx_to_car.py from uploads/Volvo_142.fbx; don't edit by hand.\n")
-    f.write("// %d triangles: x y z in mm (x right, y up from the ground, nose at -z), normal xyz * 127, class.\n" % len(out))
+    f.write("// Corners: x y z in mm (x right, y up from the ground, nose at -z), normal xyz * 127. Triangles: three corners, class.\n")
     f.write("// classes: 0 paint, 1 glass, 2 black, 3 chrome, 4 head lamp, 5 indicator, 6 brake lamp, 7 reversing lamp, 8 white\n#pragma once\n")
-    f.write("static const float C142_MINX = %.4ff, C142_MAXX = %.4ff, C142_MAXY = %.4ff, C142_MINZ = %.4ff, C142_MAXZ = %.4ff;\n" % (min(xs), max(xs), max(ys), min(zs), max(zs)))
-    f.write("static const float C142_AXF = %.4ff, C142_AXR = %.4ff, C142_WX = %.4ff, C142_WR = %.4ff;\n" % (axF, axR, wx, wr))
-    f.write("static const int C142_NTRI = %d;\nstatic const short C142[] = {\n" % len(out))
-    for cls, tri in out:
-        row = []
-        for p, n in tri: row += [round(p.x * 1000), round(p.y * 1000), round(p.z * 1000), round(n.x * 127), round(n.y * 127), round(n.z * 127)]
-        row.append(cls)
-        f.write(",".join(str(v) for v in row) + ",\n")
-    f.write("};\n")
-print("WROTE", dst, len(out), "tris; len", max(zs) - min(zs), "wid", max(xs) - min(xs), "hgt", max(ys), "axles", axF, axR, "wx", wx, "wr", wr)
+    counts = []
+    for lod, b in enumerate(BUDGETS):
+        out, (axF, axR, wx, wr) = bake(b)
+        if lod == 0:
+            c = [k for _, t in out for k in t]
+            f.write("static const float C142_MINX = %.4ff, C142_MAXX = %.4ff, C142_MAXY = %.4ff, C142_MINZ = %.4ff, C142_MAXZ = %.4ff;\n" % (min(k[0] for k in c) / 1000, max(k[0] for k in c) / 1000, max(k[1] for k in c) / 1000, min(k[2] for k in c) / 1000, max(k[2] for k in c) / 1000))
+            f.write("static const float C142_AXF = %.4ff, C142_AXR = %.4ff, C142_WX = %.4ff, C142_WR = %.4ff;\n" % (axF, axR, wx, wr))
+        idx, verts, tris = {}, [], []
+        for cls, t in out:
+            r = []
+            for k in t:
+                if k not in idx: idx[k] = len(verts); verts.append(k)
+                r.append(idx[k])
+            tris.append((*r, cls))
+        assert len(verts) < 65536
+        f.write("static const short C142_V%d[] = {\n" % lod)
+        for i in range(0, len(verts), 8): f.write(",".join(str(x) for v in verts[i:i + 8] for x in v) + ",\n")
+        f.write("};\nstatic const unsigned short C142_T%d[] = {\n" % lod)
+        for i in range(0, len(tris), 12): f.write(",".join(str(x) for v in tris[i:i + 12] for x in v) + ",\n")
+        f.write("};\n"); counts.append(len(tris)); print("LOD", lod, len(tris), "tris", len(verts), "corners")
+    f.write("static const int C142_NTRI[3] = { %d, %d, %d };\n" % tuple(counts))

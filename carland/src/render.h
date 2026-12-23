@@ -64,7 +64,7 @@ struct Renderer {
     Img color, depth, final_, shadow, bloom[NB], rdp, uiL, out; int W, H, scale, targetLines, UW, UH, OW, OH; float uiK;
     VkDescriptorSetLayout dslScene, dslPost, dslOne, dslTwo; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost, dsDown[NB], dsRdp, dsVi;
     VkPipelineLayout plScene, plPost, plUi, plDown, plTwo; VkSampler samp, sampLin, sampShadow;
-    VkPipeline pWorld, pSky, pPost, pUi, pShadow, pGlow, pDown, pRdp, pVi; char shotPath[512];
+    VkPipeline pWorld, pCars, pSky, pPost, pUi, pShadow, pGlow, pDown, pRdp, pVi; char shotPath[512];
     struct Dead { Buf b; u64 at; }; std::vector<Dead> graveyard;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 48 * 1024 * 1024;
@@ -175,7 +175,7 @@ struct Renderer {
         li.pSetLayouts = &dslTwo; VKC(vkCreatePipelineLayout(dev, &li, 0, &plTwo));
         li.setLayoutCount = 0; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
 #define SPV(n) spv_##n, sizeof spv_##n
-        pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, SF, true, true, true, 0, 1, false, msaa);
+        pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, SF, true, true, true, 0, 1, false, msaa); pCars = makePipe(SPV(world_vert), SPV(cars_frag), plScene, SF, true, true, true, 0, 1, false, msaa);
         pGlow = makePipe(SPV(glow_vert), SPV(glow_frag), plScene, SF, true, true, false, 2, 1, false, msaa);
         pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, SF, true, true, false, 0, 0, false, msaa);
         pShadow = makePipe(SPV(shadow_vert), SPV(shadow_frag), plScene, VK_FORMAT_UNDEFINED, true, true, true, 0, 1, true);
@@ -300,7 +300,7 @@ struct Renderer {
             VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &dsScene[fr], 0, 0);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); drawMeshes(c, f, false);
-            pushCam(c, f); if (haveDyn) { vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.dyn.size(), 1, 0, 0); }
+            if (haveDyn) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pCars); pushCam(c, f); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.dyn.size(), 1, 0, 0); }
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0);
             if (haveGlow) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGlow); pushCam(c, f); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &glowAt); vkCmdDraw(c, (u32)f.glow.size(), 1, 0, 0); }
             vkCmdEndRendering(c);
@@ -379,7 +379,7 @@ struct Renderer {
         vkDestroyPipeline(dev, pRdp, 0); vkDestroyPipeline(dev, pVi, 0); vkDestroyPipelineLayout(dev, plTwo, 0); vkDestroyDescriptorSetLayout(dev, dslTwo, 0);
         for (size_t i = 0; i < graveyard.size(); i++) freeBuf(graveyard[i].b); graveyard.clear();
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
-        VkPipeline p[] = { pWorld, pSky, pPost, pUi, pShadow, pGlow, pDown }; for (int i = 0; i < 7; i++) vkDestroyPipeline(dev, p[i], 0);
+        VkPipeline p[] = { pWorld, pCars, pSky, pPost, pUi, pShadow, pGlow, pDown }; for (int i = 0; i < 8; i++) vkDestroyPipeline(dev, p[i], 0);
         vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0); vkDestroyPipelineLayout(dev, plDown, 0);
         vkDestroySampler(dev, samp, 0); vkDestroySampler(dev, sampLin, 0); vkDestroySampler(dev, sampShadow, 0); vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dslScene, 0); vkDestroyDescriptorSetLayout(dev, dslPost, 0); vkDestroyDescriptorSetLayout(dev, dslOne, 0);
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0); for (size_t i = 0; i < semOld.size(); i++) vkDestroySemaphore(dev, semOld[i], 0); vkDestroySwapchainKHR(dev, sc, 0); vkDestroyDevice(dev, 0); vkDestroySurfaceKHR(inst, surf, 0); vkDestroyInstance(inst, 0);

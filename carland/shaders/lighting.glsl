@@ -27,4 +27,4 @@ vec3 fillLight(vec3 p, vec3 N) {
 }
 // the shininess each material's highlight uses (the vertex shader can't see the per-pixel window patterns, so
 // facades get the glass value)
-float shinOf(int m) { return m == 3 ? 18.0 : m == 4 ? 20.0 : (m == 6 || m == 7 || m == 21) ? 120.0 : m == 10 ? 220.0 : m == 11 ? 300.0 : m == 12 ? 160.0 : m == 13 ? 10.0 : m == 23 ? 100.0 : 24.0; }
+float shinOf(int m) { return m == 3 ? 18.0 : m == 4 ? 20.0 : (m == 6 || m == 7 || m == 21) ? 120.0 : m == 10 ? 220.0 : m == 11 || m == 27 ? 300.0 : m == 12 ? 160.0 : m == 13 ? 10.0 : m == 23 ? 100.0 : 24.0; }
