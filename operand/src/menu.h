@@ -368,7 +368,7 @@ inline void App::menus(const Keys& key) {
         } else {
             static const char* T[] = {
                 "You are a drone nobody can shoot. You see what your units see, nothing else.",
-                "Flatten every enemy building to win. Whoever has no Hall left is shown to everybody. After 23 minutes the world comes apart and buildings crumble by themselves; at 29:30 whoever has more left standing wins.",
+                "Flatten every enemy building to win. Whoever has no Hall left is shown to everybody. After 23 minutes the world comes apart and buildings crumble until one shot fells them; at 29:30 whoever has more left standing wins.",
                 "Ore pays for everything. 16 haulers on a field keep it busy, and it does run out: take a second field early. The rich ones lie in the middle or on the far side.",
                 "A farm feeds eight and grows grain. Green soil in the build view grows more. Cut it by hand when it is gold and you get half as much again.",
                 "Refineries stand on vents. Three haulers each.",

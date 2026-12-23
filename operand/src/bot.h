@@ -241,7 +241,7 @@ struct Bot {
             }
         int rate = 2 + n[B_BARRACKS] * 2 + n[B_FACTORY] * 3 + n[B_AIRFIELD] * 3 + n[B_HALL];
         if (halls.empty() && coming[B_HALL] == 0) want(B_HALL, w.ground(home), 0, 0);
-        if (P.cap < SUPPLY_MAX && P.cap + coming[B_FARM] * FARM_FEEDS - P.used < rate + (t > 240 ? 4 : 0) && coming[B_FARM] < (t > 300 ? (skill >= 2 ? 5 : 3) : skill >= 2 && t > 150 ? 2 : 1)) want(B_FARM, base, 12, 30);
+        if (P.cap < SUPPLY_MAX && P.cap + coming[B_FARM] * FARM_FEEDS - P.used < rate + (t > 240 ? 4 : 0) && coming[B_FARM] < (t > 300 ? (skill >= 2 ? 5 : 3) : skill >= 2 && t > 150 ? 2 : 1)) want(B_FARM, base, 12, P.ore > 300 ? 50 : 30); // money but no room: look further away
         if (nCrew >= 13 && total(B_BARRACKS) < 1) want(B_BARRACKS, base, 14, 26);
         if (nCrew >= 14 && total(B_BARRACKS) >= 1 && total(B_REFINERY) < 1) want(B_REFINERY, home, 0, 0);
         if (n[B_BARRACKS] && total(B_FACTORY) < 1 && nCrew >= (skill ? 15 : 14) && t > (skill ? 110 : 300)) want(B_FACTORY, base, 15, 28);
@@ -315,7 +315,7 @@ struct Bot {
             if ((u.kind == U_SHRIKE || u.kind == U_PELICAN) && u.owner < PLAYERS && sim.foe(me, u.owner) && (u.seenBy & tm)) airFoe = true;
         for (Ent* m : makers) {
             if (acts <= 0 || m->nqueue >= 1 + (skill >= 2 && P.ore > 500)) continue;
-            if (skill < 2 && R(0, 1) > (skill ? .30f : .06f)) continue; // slow hands leave a barracks standing idle for a while
+            if (skill < 2 && R(0, 1) > (skill ? .13f : .10f)) continue; // slow hands leave a barracks standing idle for a while
             int k = 0;
             float x = R(0, 1);
             if (m->kind == B_BARRACKS) k = x < (airFoe ? .3f : .5f) ? U_RIFLE : x < .85f || n[U_MENDER] > (int)army.size() / 6 ? U_LANCER : U_MENDER;
@@ -431,7 +431,7 @@ struct Bot {
             regroup = 0;
         }
         if (out) {
-            if (skill >= 1 && his > mine * (skill >= 2 ? 1.5f : 2.0f) && !late) { // this is not going to work
+            if (skill >= 1 && his > field * (skill >= 2 ? 1.5f : 2.0f) && !late) { // this is not going to work
                 out = false;
                 Cmd& c = cmd(C_MOVE);
                 c.p = front, c.ids = foot;
@@ -441,12 +441,16 @@ struct Bot {
                 regroup = sim.tick;
                 goal = foe;
                 // wait for the slow ones
+                std::vector<Ent*> band = gone.empty() ? army : gone;
                 float spread = 0;
-                for (Ent* u : army) spread += len(u->p - mid);
-                spread /= army.size();
+                for (Ent* u : band) spread += len(u->p - mid);
+                spread /= band.size();
+                foot.clear();
+                for (Ent* u : band) foot.push_back(u->id);
                 bool fighting = his > 0;
+                if (!gone.empty() && (skill == 0 || late || mine - field > tmax(8.0f, need * .35f))) band.insert(band.end(), stay.begin(), stay.end()); // enough for a second group
                 std::vector<u32> go;
-                for (Ent* u : army) {
+                for (Ent* u : band) {
                     if (u->nq && u->q[0].type == O_AMOVE && len(u->q[0].p - goal) < 14) continue; // already on it
                     go.push_back(u->id);
                 }
@@ -463,7 +467,7 @@ struct Bot {
                     c.p = goal, c.ids = go;
                 }
             }
-            if (mine < need * .3f && !late) out = false;
+            if (field < need * .3f && !late) out = false;
         } else if (sim.tick - regroup > 5 * TPS) {
             regroup = sim.tick;
             std::vector<u32> go;

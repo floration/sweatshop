@@ -1,0 +1,85 @@
+OPERAND
+A first-person real time strategy game on planets, tori and halos.
+
+You are a hovering command drone. Dig ore, grow grain, refine flux, train
+soldiers, build vehicles and aircraft, and flatten every building the others
+have. Matches take roughly 10 to 30 minutes.
+
+RUN
+  operand_prebuilt.exe, or build.bat and then operand.exe.
+  Needs Windows 10 or 11 and a graphics card with Vulkan 1.3.
+  Settings go to operand.cfg and messages to operand.log, both next to the exe.
+
+WAYS TO PLAY
+  Alone against 1 to 3 bots, 1 v 1, 2 v 2, any teams, free for all.
+  Two people on one PC: split screen, the second one with a gamepad.
+  Online or on a local network, up to 4 people, bots in the empty places.
+  Bots against bots, with you looking on (- and + change the speed).
+  Bots: Easy, Normal, Hard, Brutal, Unfair (Brutal that digs more per load).
+
+ONLINE
+  One person picks "Host for others". On the same network the others see the
+  match under "Join a game" by themselves. Over the internet the host has to
+  open TCP port 47600 in the router ("Ask the router" tries it by UPnP), and the
+  others type the host's public address. UDP port 47601 is used to find matches
+  on the local network. Everybody needs the same version. If somebody leaves, a
+  bot takes over; if the host leaves, everybody else goes on against bots.
+
+WORLDS (made anew from a number every time)
+  Planets: Tillage, Oxide, Hoarfrost
+  Tori:    Cruller, Michaelmas, Clinker
+  Halos:   Long Acre, Selvage, Rind
+
+CONTROLS
+  W A S D           fly                     Mouse wheel   higher, lower
+  Left click        select                  Hold + sweep  select a box
+  Double/Ctrl+click all of that kind        Shift         add, or queue orders
+  Right click       go, attack, dig, repair, set the rally point
+  Ctrl+right click  attack towards there
+  With units:       Q attack towards  E stop  R hold  T patrol  Z deploy
+                    They act at once, where the crosshair points.
+  Training:         Q Rifleman  E Lancer  R Mender  T Whippet  Z Anvil
+                    X Longbow  C Stilt  V Shrike  F Pelican  G Hauler
+                    H cancels the last one. Shift makes five.
+  Building:         B, then Q Hall  E Farm  R Refinery  T Barracks  Z Factory
+                    X Airfield  C Lab  V Turret. The nearest hauler goes.
+                    Shift+click places another one.
+  Alt + Q E R T     Overclock, Mend, Scan, Barrage (paid with charge)
+  F1 idle hauler    F2 army    F3 all that trains    F4 Halls (twice: jump)
+  0 to 9            groups: Ctrl sets, Shift adds, twice jumps there
+  Space             to the last message
+  Tab               free pointer, to click the card and the map
+  M                 big map          Enter   chat (online)
+  Esc               cancel, pause    F11     fullscreen     F12  screenshot
+
+  Gamepad (player 2): sticks fly and look, triggers down and up, A select (hold
+  to sweep), X go/attack/dig, Y attack towards, B cancel, RB build menu, LB +
+  cross + A the card, LB + X Y B R3 the powers, cross army/training/idle/Halls,
+  R3 all of that kind, L3 last message, Start pause.
+
+GOOD TO KNOW
+  Farms feed eight each. Green soil grows more, and ripe wheat cut by hand (click
+  it, or sweep over several farms) gives half as much again.
+  Refineries stand on vents and want three haulers.
+  Lancers beat armor, Riflemen beat Lancers, Whippets beat Riflemen, Anvils beat
+  Whippets. Longbows only fire when deployed.
+  Whoever has no Hall left can be seen by everybody.
+  After 23 minutes the world comes apart: buildings crumble until one shot fells
+  them. At 29:30 whoever has more left wins.
+
+BUILD
+  build.bat finds the Visual Studio Build Tools (or g++), builds operand.exe and
+  copies it to operand_prebuilt.exe. With the Vulkan SDK the shaders are compiled
+  again; without it the ones in src\spv are used. No libraries are needed.
+
+SOURCE
+  src\rules.h    every number in the game     src\world.h   the lands
+  src\sim.h      the match itself             src\bot.h     the bots
+  src\net.h      online play (lockstep)       src\app.h     control and camera
+  src\hud.h, menu.h, ui.h                     what lies on top
+  src\mold.h, models.h, scene.h, render.h     models and drawing
+  src\audio.h    sounds and music, all made at startup
+  src\tests.h    checks without a window (lines in test.req, run by build.bat)
+  ggs\           the ground and plant generators, from ggscapes
+  universebox_src\  UniverseBox, which makes the skies
+  assets\        Warroom and Tactician, from the fonts project

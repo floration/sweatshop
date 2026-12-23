@@ -1244,7 +1244,10 @@ struct Sim {
             if (!collapse) collapse = true, say(E_COLLAPSE, 0, 0, V(0, 0, 0));
             float k = (.10f + .55f * smooth(COLLAPSE_AT, MATCH_END, now())) * .01f * DT;
             for (Ent& u : e)
-                if (isBuilding(u.kind)) u.hp -= DEF[u.kind].hp * k;
+                if (isBuilding(u.kind)) { // down to a sliver: the last blow is for somebody to strike
+                    const float full = DEF[u.kind].hp;
+                    if (u.hp > full * .05f) u.hp = tmax(full * .05f, u.hp - full * k);
+                }
         }
         for (size_t i = 1; i < e.size(); i++) {
             Ent& u = e[i];

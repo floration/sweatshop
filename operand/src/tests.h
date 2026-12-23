@@ -482,7 +482,52 @@ static void soundTest() { // nothing is played, only measured
     }
 }
 static void shotsModels(const char* cmd);
+// the real way onto a screen, with a window that is never shown: swapchain, new sizes, vsync off and on, a screenshot, a rematch
+static void windowTest() {
+    static App a;
+    static Renderer r;
+    HINSTANCE hi = GetModuleHandleA(0);
+    WNDCLASSEXA wc = { sizeof wc };
+    wc.lpfnWndProc = DefWindowProcA, wc.hInstance = hi, wc.lpszClassName = "operand_test";
+    RegisterClassExA(&wc);
+    HWND w = CreateWindowExA(0, "operand_test", "", WS_POPUP, 0, 0, 1280, 720, 0, 0, hi, 0);
+    r.init(w, hi, true, true);
+    a.skyThreads = 3;
+    a.init(&r, 9);
+    a.title();
+    Robot b(a, r);
+    b.step(3, 1 / 30.0f, true); // drawn while nothing is loaded yet
+    b.ready();
+    b.step(60, 1 / 60.0f, true);
+    LOG("title drawn at %dx%d", r.W, r.H);
+    static const int SZ[4][2] = { { 1600, 900 }, { 800, 600 }, { 1920, 1080 }, { 1280, 720 } };
+    for (int k = 0; k < 4; k++) {
+        a.preset(k & 1), a.lob.theme = k * 2 + 1, a.lob.seed = 40 + k;
+        a.play(a.lob);
+        for (int i = 0; i < 20; i++) b.step(1, 1 / 60.0f, true);
+        b.ready();
+        SetWindowPos(w, 0, 0, 0, SZ[k][0], SZ[k][1], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+        r.dirty = true, r.vsync = k & 1;
+        LARGE_INTEGER fq, t0, t1;
+        QueryPerformanceFrequency(&fq);
+        b.step(10, 1 / 60.0f, true);
+        QueryPerformanceCounter(&t0);
+        b.step(120, 1 / 60.0f, true);
+        QueryPerformanceCounter(&t1);
+        LOG("%s at %dx%d, vsync %d: %.2f ms a frame", THEMES[a.lob.theme].name, r.W, r.H, (int)r.vsync, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / 120);
+        if (k == 2) snprintf(r.shotPath, sizeof r.shotPath, "shots\\window.png"), b.step(2, 1 / 60.0f, true);
+    }
+    a.title();
+    b.ready();
+    b.step(10, 1 / 60.0f, true);
+    LOG("window: validation errors %d", g_validationErrors);
+    a.end();
+    r.shutdown();
+    DestroyWindow(w);
+    LOG("WINDOW OK");
+}
 static int runTests(const char* cmd) {
+    if (has(cmd, "window")) windowTest();
     if (has(cmd, "net")) netTest();
     if (has(cmd, "sound")) soundTest();
     if (has(cmd, "menus")) shotsMenus();
