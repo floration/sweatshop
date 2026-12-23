@@ -1,4 +1,4 @@
-// levels.h - the boards, as text. Eight worlds of eight.
+// levels.h - the boards, as text. Eight worlds of eight, then twenty secret boards in three more sections.
 //  #  wall          .  floor         (space) nothing: mercury falls off     S  where the mercury starts
 //  ^  splitter (a wedge that points away from the wall behind it)
 //  0-7  goal, and the color it wants: 1 red + 2 green + 4 blue added up (0 silver, 3 yellow, 5 magenta, 6 cyan, 7 white)
@@ -10,6 +10,7 @@
 //  < > n v  conveyors                                     u U l L  ramps rising north / south / west / east
 //  o q  portals, in pairs      e i  magnets: pull, push (liquid only)
 //  z  crumbling floor          D F  shutters: D is open first, F is open while D is shut
+//  j  spring: throws a blob that is mostly on it straight up; what it does in the air is up to the tilt
 // hgt: one digit per tile, the floor level in steps. A ramp's digit is its low end.
 // bot: how the self test plays the board, so a level that can't be finished never ships.
 //  M x,z go straight   N x0,z0 x,z take the blob nearest x0,z0 straight to x,z   T tx,tz s hold a tilt   H x,z stay there until the end
@@ -18,11 +19,13 @@
 #include "base.h"
 
 struct LevelDef { const char* name; const char* hint; int count; float need; float par; std::vector<const char*> map, hgt; const char* bot; };
-static const int WORLDS = 8, PER = 8, NLV = WORLDS * PER;
-static const char* WORLD_NAME[WORLDS] = { "Cast", "Pigment", "Cryo", "Alloy", "Flux", "Warp", "Brittle", "Pulse" };
+static const int WORLDS = 8, PER = 8, NLV = WORLDS * PER, SECTS = 11, NALL = NLV + 20;   // a section is a world or a group of secrets; board / PER is its section
+static const char* WORLD_NAME[SECTS] = { "Cast", "Pigment", "Cryo", "Alloy", "Flux", "Warp", "Brittle", "Pulse", "Vault", "Crucible", "Zenith" };
+static inline int sectN(int s) { return s == SECTS - 1 ? 4 : PER; }
+static const int MEDAL_AT[8] = { 5, 10, 16, 24, 32, 42, 52, 64 };   // medals that open each Vault board. Crucible: all golds in one world each. Zenith: all 64 golds, and for its last board, gold on every other secret
 
-// Gold times, a little under what the bot needs. One row per world.
-static const float PAR[NLV] = {
+// Gold times, a little under what the bot needs. One row per section.
+static const float PAR[NALL] = {
     5, 9.5f, 7.5f, 10, 9, 6.5f, 9.5f, 23,
     6.5f, 11, 9, 15, 11.5f, 9.5f, 6, 9,
     5.5f, 9, 8, 15, 9, 16, 10.5f, 9,
@@ -30,7 +33,10 @@ static const float PAR[NLV] = {
     10, 7.5f, 5, 7.5f, 7.5f, 8.5f, 7, 15.5f,
     3.5f, 6, 5, 10, 5, 11, 9.5f, 11,
     6.5f, 11, 11.5f, 12, 5.5f, 17.5f, 10.5f, 9,
-    8.5f, 12.5f, 12, 14, 9, 12, 15, 25 };
+    8.5f, 12.5f, 12, 14, 9, 12, 15, 25,
+    5, 6.5f, 7.5f, 5, 9, 10, 13.5f, 18.5f,
+    10.5f, 7.5f, 14.5f, 12.5f, 10.5f, 10.5f, 11, 17.5f,
+    14, 15.5f, 17.5f, 28 };
 
 static std::vector<LevelDef> makeLevels();
 static const std::vector<LevelDef>& levels() { static const std::vector<LevelDef> L = makeLevels(); return L; }
@@ -788,8 +794,257 @@ static std::vector<LevelDef> makeLevels() {
         "                   ",
         "55..zz..xxx.ff..oo#",
         "55..zz..xxx.ff..oo#" }, {}, "T 0,1 1.8 F 3,6 3,9 F 9,6 9,9 T 1,.6 2.5 G 17,10 G 12,14 G 0,14" },
+    // ---- Vault (secret): opens by counting medals
+    { "Springboard", "Springs throw the whole blob. Tilt to steer it in the air.", 180, 0.6f, 10, {
+        "######         ",
+        "#S....jj  .....",
+        "#.....jj  ..00.",
+        "######    ..00.",
+        "          ....." }, {}, "G 6,1 G 11,1 G 12,2" },
+    { "Upstairs", "Get dressed before you go up.", 180, 0.6f, 10, {
+        "################",
+        "#S....jj....11.#",
+        "#.....jj....11.#",
+        "#rr...jj.......#",
+        "#rr...jj.......#",
+        "################" }, {
+        "0000000022222222",
+        "0000000022222222",
+        "0000000022222222",
+        "0000000022222222",
+        "0000000022222222",
+        "0000000022222222" }, "G 1,3 G 6,2 G 9,2 G 12,1" },
+    { "Skipping Stone", "Touch down only to take off again.", 180, 0.6f, 10, {
+        "###                ",
+        "#S.jj  jj  jj  ....",
+        "#..jj  jj  jj  ....",
+        "###            ..00",
+        "               ..00" }, {}, "G 3,1 G 7,1 G 11,1 G 16,1 G 17,3" },
+    { "Leap of Faith", "Only one half has to be brave.", 220, 0.3f, 12, {
+        "#############",
+        "#.....S.....#",
+        "#...........#",
+        "#.....^.....#",
+        "#.....#.....#",
+        "#.....#.....#",
+        "#.....#.....#",
+        "#jjjjj#.....#",
+        "#jjjjj#.....#",
+        "#     #00...#",
+        "#     #00...#",
+        "#.....#######",
+        "#.....#      ",
+        "#..00.#      ",
+        "#..00.#      ",
+        "#######      " }, {}, "T 0,1 1.4 F 3,5 3,7 F 3,8 3,12 F 3,12 3,13 F 9,8 7,9" },
+    { "Cold Front", "Ice flies too. It lands harder.", 180, 0.6f, 10, {
+        "#########       ",
+        "#S..ff.jj  xxxxx",
+        "#...ff.jj  xxxxx",
+        "#########  xxxxx",
+        "              xx",
+        "              xx",
+        "           00...",
+        "           00..." }, {}, "G 4,1 G 7,1 G 12,1 G 11,6" },
+    { "Balcony", "The key is upstairs. The way out isn't.", 180, 0.6f, 12, {
+        "##############",
+        "#S....jj..kk.#",
+        "#.....jj..kk.#",
+        "#.....jj.....#",
+        "#............#",
+        "#............#",
+        "####KK########",
+        "#00..........#",
+        "#00..........#",
+        "##############" }, {
+        "00000000222222",
+        "00000000222222",
+        "00000000222222",
+        "00000000222222" }, "G 6,2 G 10,1 G 1,7" },
+    { "Paint Bomb", "Mix it on the ground. Deliver it by air.", 220, 0.6f, 14, {
+        "###########        ",
+        "#....S....#        ",
+        "#.........#        ",
+        "#....^....#        ",
+        "#rrrr#gggg#        ",
+        "#....#....#        ",
+        "#....#....#        ",
+        "#.........jj  .....",
+        "#.........jj  .....",
+        "###########   ..33.",
+        "              ..33.",
+        "              ....." }, {}, "T 0,1 2.6 T -1,.6 3 G 10,7 G 15,7 G 16,9" },
+    { "Grand Tour", "Sixty four medals got you a ticket.", 180, 0.6f, 25, {
+        "###################",
+        "#S..ff.jj  xxx.hh.#",
+        "#...ff.jj  xxx.hh.#",
+        "#########  ####mm##",
+        "#oo...zzzz........#",
+        "#oo...zzzz........#",
+        "###################",
+        "#00....D....F...oo#",
+        "#00....D....F...oo#",
+        "###################" }, {}, "G 4,1 G 7,1 G 11,1 G 15,1 G 1,4 G 1,7" },
+    // ---- Crucible (secret): one for the golds of each world
+    { "High Wire", "Up, along, and one long way down.", 180, 0.6f, 12, {
+        "#####     ",
+        "#S..LL....",
+        "#...LL....",
+        "####    ..",
+        "        ..",
+        "  jj......",
+        "  jj......",
+        "          ",
+        "          ",
+        "  .....   ",
+        "  .....   ",
+        "  .00..   ",
+        "  .00..   " }, {
+        "0000000000",
+        "0000012222",
+        "0000012222",
+        "0000000022",
+        "0000000022",
+        "0022222222",
+        "0022222222" }, "G 2,5 G 3,10 G 3,11" },
+    { "Mind the Blue", "One wrong drop spoils the lot.", 180, 0.6f, 10, {
+        "##################",
+        "#S....jjbb...R.11#",
+        "#.....jjbb...R.11#",
+        "#rr...jjbb...R.11#",
+        "#rr...jjbb...R.11#",
+        "##################" }, {}, "G 1,3 G 6,2 G 11,2 G 15,2" },
+    { "Glacier", "Slide, jump, slide, thaw.", 180, 0.6f, 18, {
+        "#########    ",
+        "#S..ff..#    ",
+        "#...ff..#    ",
+        "#.......#    ",
+        "###xx####    ",
+        "   xx        ",
+        "   xxxxxxxx  ",
+        "   xxxxxxxx  ",
+        "         xx  ",
+        "         jj  ",
+        "         jj  ",
+        "             ",
+        "             ",
+        "       hh....",
+        "       hh....",
+        "       mm....",
+        "       mm####",
+        "     00..    ",
+        "     00..    " }, {}, "G 4,1 G 9,9 G 10,13 G 7,13 G 5,17" },
+    { "Return Stroke", "The belt winds you up. Come back for the door.", 180, 0.6f, 16, {
+        "#########        ",
+        "#S..>>>jj  ....kk",
+        "#...>>>jj  ....kk",
+        "#########  ......",
+        "#00.K....  jj....",
+        "#00.K....  jj....",
+        "#########        " }, {}, "G 7,1 G 12,1 G 15,1 G 11,4 G 8,4 G 1,4" },
+    { "Slingshot", "The magnets are aiming for the edge.", 180, 0.6f, 14, {
+        "######      e   ",
+        "#S....jj  ......",
+        "#.....jj  ......",
+        "######    .....i",
+        "          ......",
+        "  00....  jj....",
+        "  00....  jj....",
+        "    e           " }, {}, "G 6,1 G 11,1 G 10,5 G 6,5 G 2,5" },
+    { "Blink", "Step through, take off, step through.", 180, 0.6f, 13, {
+        "######          ",
+        "#S..oo          ",
+        "#...oo          ",
+        "######          ",
+        "                ",
+        "oo...jj  ....qq ",
+        "oo...jj  ....qq ",
+        "                ",
+        "###########     ",
+        "#00.zzz..qq#    ",
+        "#00.zzz..qq#    ",
+        "############    " }, {}, "G 4,1 G 5,5 G 10,5 G 13,5 G 1,9" },
+    { "House of Cards", "It holds for one landing. Maybe.", 180, 0.6f, 14, {
+        "#####           ",
+        "#S..zzjj  zzz..#",
+        "#...zzjj  zzz..#",
+        "#####        zz#",
+        "             zz#",
+        " #00zz  jjzzz..#",
+        " #00zz  jjzzz..#" }, {}, "G 6,1 G 13,1 G 13,5 G 8,5 G 4,5 G 2,5" },
+    { "Clockwork", "Everything opens. Nothing waits.", 180, 0.6f, 16, {
+        "########           ",
+        "#S..D..jj  ...F...#",
+        "#...D..jj  ...F...#",
+        "########       ...#",
+        "  00...D..F.......#",
+        "  00...D..F.......#",
+        "           ########" }, {}, "G 7,1 G 12,1 G 16,3 G 2,4" },
+    // ---- Zenith (secret): all sixty four golds, then all the secret ones
+    { "Perpetual Motion", "Four flights, no layovers.", 180, 0.6f, 22, {
+        "###                ",
+        "#S.jj  rrr.jj  ....",
+        "#..jj  rrr.jj  ....",
+        "###            ....",
+        "                jj ",
+        "                jj ",
+        "                   ",
+        "                   ",
+        "  11.R...  jj......",
+        "  11.R...  jj......",
+        "  11.R...  jj......" }, {}, "G 3,1 G 8,1 G 11,1 G 16,1 G 16,4 G 16,9 G 11,9 G 7,9 G 2,9" },
+    { "Alchemist", "White or nothing.", 320, 0.6f, 20, {
+        "#################",
+        "#.......S.......#",
+        "#...............#",
+        "#.......^.......#",
+        "#.......#.......#",
+        "#.......#.......#",
+        "#.......#...^...#",
+        "#rrrrrrr#ggg#bbb#",
+        "#.......#...#...#",
+        "#.......#...#...#",
+        "#...............#",
+        "#...............#",
+        "#...............#",
+        "#WWW#############",
+        "#jjj#            ",
+        "#jjj#            ",
+        "#777#            ",
+        "#777#            ",
+        "#####            " }, {
+        "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000",
+        "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "00000000000000000", "22222000000000000", "22222000000000000", "22222000000000000" }, "T 0,1 1.2 N 10,5 12,3.9 n 12,4 12,3.4 T 0,1 2.6 T 1,.5 3 T -1,.5 3 G 2,14 G 2,16" },
+    { "Absolute Zero", "Stay cold until the very end.", 180, 0.6f, 20, {
+        "#############      ",
+        "#S..ff.xxxxjj  xxxx",
+        "#...ff.xxxxjj  xxxx",
+        "########       xxxx",
+        "               xx  ",
+        "  00.D.hh..xxxxxx  ",
+        "  00.D.hh..xxxxxx  " }, {}, "G 4,1 G 11,1 G 16,1 G 8,5 G 2,5" },
+    { "Quintessence", "You have earned all of it. Here is all of it.", 240, 0.6f, 40, {
+        "############       ",
+        "#.....S....#       ",
+        "#..........#       ",
+        "#.....^....#       ",
+        "#rrrrr#bbbb#       ",
+        "#.....#....#       ",
+        "#.....#....#       ",
+        "#..........#      #",
+        "#..........Pjj  ff#",
+        "#..........Pjj  ff#",
+        "############    xx#",
+        "                xx#",
+        "  oo.hh..xxxxxxxxx#",
+        "  oo.hh..xxxxxxxxx#",
+        "                   ",
+        "#########          ",
+        "#oo.zzz.D.jj  ..55.",
+        "#oo.zzz.D.jj  ..55.",
+        "#########          " }, {}, "T 0,1 2.6 T -1,.6 3 G 12,8 G 16,8 G 6,12 G 2,12 G 10,16 G 14,16 G 16,16" },
     };
-    for (size_t i = 0; i < L.size() && i < (size_t)NLV; i++) L[i].par = PAR[i];
+    for (size_t i = 0; i < L.size() && i < (size_t)NALL; i++) L[i].par = PAR[i];
     return L;
 }
-static int findLevel(const char* name) { for (int i = 0; i < NLV; i++) if (!strcmp(levels()[i].name, name)) return i; return 0; }
+static int findLevel(const char* name) { for (int i = 0; i < NALL; i++) if (!strcmp(levels()[i].name, name)) return i; return 0; }

@@ -1,11 +1,11 @@
 // Shared by every scene shader. Positions are in the board's own space; u.rot turns a direction from there into the room.
 layout(push_constant) uniform PC { vec4 a, b; } pc;
 struct Tile { vec4 h; vec4 s; };   // h: floor height, slope x, slope z, highest mercury   s: type, state, direction or ice, color mask
-layout(std430, set = 0, binding = 0) readonly buffer UB { mat4 vp; mat4 rot; vec4 cam, dim, thA, thB, thC, sun, misc; } u;   // misc: time, quality
+layout(std430, set = 0, binding = 0) readonly buffer UB { mat4 vp; mat4 rot; vec4 cam, dim, thA, thB, thC, sun, misc; } u;   // dim: board size, picture size   misc: time, backdrop, how much of it   rot's last column: the point the board tilts about
 layout(std430, set = 0, binding = 1) readonly buffer TB { Tile t[]; } tb;
 layout(set = 0, binding = 2) uniform sampler2D blobTex;
 
-const int T_VOID = 0, T_FLOOR = 1, T_WALL = 2, T_POST = 3, T_GRATE = 4, T_COMB = 5, T_DYE = 6, T_WASH = 7, T_COLD = 8, T_HEAT = 9, T_PAD = 10, T_DOOR = 11, T_GATE = 12, T_BELT = 13, T_GOAL = 14, T_RAMP = 15, T_PORTAL = 16, T_MAGNET = 17, T_CRUMBLE = 18;
+const int T_VOID = 0, T_FLOOR = 1, T_WALL = 2, T_POST = 3, T_GRATE = 4, T_COMB = 5, T_DYE = 6, T_WASH = 7, T_COLD = 8, T_HEAT = 9, T_PAD = 10, T_DOOR = 11, T_GATE = 12, T_BELT = 13, T_GOAL = 14, T_RAMP = 15, T_PORTAL = 16, T_MAGNET = 17, T_CRUMBLE = 18, T_SPRING = 19;
 vec3 doorColor(float id) { return id < 0.5 ? vec3(1, .55, .05) : id < 1.5 ? vec3(.7, .3, 1) : id < 2.5 ? vec3(.2, 1, .5) : id < 3.5 ? vec3(.25, .65, 1) : vec3(1, .28, .42); }   // 3 and 4 are the shutters
 const float PI = 3.14159265;
 
@@ -93,7 +93,11 @@ Surf tileTop(Tile T, ivec2 c, vec2 f, int same, bool cheap) {
     // distance to the outline of a patch of same tiles: north 1, east 2, south 4, west 8
     float d = 9; if ((same & 1) == 0) d = min(d, f.y); if ((same & 2) == 0) d = min(d, 1 - f.x); if ((same & 4) == 0) d = min(d, 1 - f.y); if ((same & 8) == 0) d = min(d, f.x);
     vec2 w = vec2(c) + f;
-    if (ty == T_WALL) { s.alb = vec3(0.022, 0.024, 0.030); s.gloss = 0.95; float wd = cheap ? 0.02 : max(0.02, fwidth(d) * 1.3), q = smoothstep(wd, 0.0, abs(d - 0.13)); s.emi = u.thC.rgb * q * 0.85 * (0.02 / wd * 0.6 + 0.4); }
+    if (!cheap && (ty == T_FLOOR || ty == T_WALL)) {   // small workmanship: pins in some corners, an engraved ring or a hatch here and there
+        float h = hash(vec2(c) + 3.7), r = length(g), aa = fwidth(f.x) + 1e-4; vec2 pn = abs(g) - 0.41; float pin = smoothstep(0.024 + aa, 0.024 - aa, length(pn)) * step(0.45, h), dot0 = smoothstep(0.010 + aa, 0.010 - aa, length(pn - 0.006)) * step(0.45, h);
+        if (ty == T_FLOOR) { float ring = smoothstep(0.006 + aa, 0.004, abs(r - 0.30)) + smoothstep(0.005 + aa, 0.003, abs(r - 0.25)) * step(0.3, fract(atan(g.y, g.x) / PI * 6)), hatch = smoothstep(0.10, 0.0, abs(fract((f.x + f.y) * 9) - 0.5) - 0.1) * smoothstep(0.17, 0.165, max(abs(g.x + 0.20), abs(g.y - 0.20))); float cut = h > 0.90 ? ring : h < 0.07 ? hatch : 0; s.alb *= 1 - 0.20 * clamp(cut, 0, 1); }
+        s.alb *= 1 - 0.45 * pin; s.alb += 0.25 * dot0 * (ty == T_FLOOR ? 1.0 : 0.3); }
+    if (ty == T_WALL) { s.alb = vec3(0.022, 0.024, 0.030); s.gloss = 0.95; float wd = cheap ? 0.02 : max(0.02, fwidth(d) * 1.3), q = smoothstep(wd, 0.0, abs(d - 0.13)); float run = pow(0.5 + 0.5 * sin((w.x + w.y) * 0.55 - time * 1.1), 10); s.emi = u.thC.rgb * q * (0.75 + 1.3 * run) * (0.02 / wd * 0.6 + 0.4); }   // a pulse of light runs along the trim
     else if (ty == T_DOOR) { s.alb = vec3(0.05); float q = smoothstep(0.1, 0.0, abs(fract((w.x + w.y) * 2.0) - 0.5) - 0.2); vec3 k = doorColor(T.s.z); s.alb = mix(s.alb, k * 0.7, q); s.emi = k * q * 0.25; }
     else if (ty == T_DYE || ty == T_WASH) {
         vec3 k = ty == T_WASH ? vec3(.75, .9, 1) : maskColor(mask); float in1 = smoothstep(0.08, 0.10, d), rim = smoothstep(0.03, 0.0, abs(d - 0.09));
@@ -121,6 +125,9 @@ Surf tileTop(Tile T, ivec2 c, vec2 f, int same, bool cheap) {
     else if (ty == T_CRUMBLE) {   // sandy plates; the cracks open up and glow before it goes
         vec2 q = w * 2.6; q += 0.35 * vec2(noise(q * 1.3), noise(q * 1.3 + 9)); vec2 i0 = floor(q), fr = fract(q); float d1 = 9, d2 = 9; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y); float e = length(o + vec2(hash(i0 + o), hash(i0 + o + 31)) - fr); if (e < d1) { d2 = d1; d1 = e; } else d2 = min(d2, e); }
         float cr = smoothstep(0.05 + 0.14 * st, 0.01, d2 - d1); s.alb = vec3(0.40, 0.30, 0.19) * (0.75 + 0.35 * hash(i0)) * (1 - 0.85 * cr) * (1 - 0.35 * st); s.emi = vec3(1, .35, .06) * cr * st * 1.6; s.gloss = 0.25; s.alb *= 1 - 0.5 * line; }
+    else if (ty == T_SPRING) {   // a plate with chevrons that close in on its middle, and a flash when it fires
+        vec3 k = vec3(1, .78, .12); vec2 v = f - vec2((same & 2) != 0 ? ((same & 8) != 0 ? 0.5 : 1.0) : (same & 8) != 0 ? 0.0 : 0.5, (same & 4) != 0 ? ((same & 1) != 0 ? 0.5 : 1.0) : (same & 1) != 0 ? 0.0 : 0.5); float r = max(abs(v.x), abs(v.y)), in1 = smoothstep(0.05, 0.08, d), q = fract(r * 3.2 + time * 1.1);
+        float a = smoothstep(0.0, 0.10, q) * smoothstep(0.42, 0.32, q); s.alb = mix(s.alb, vec3(0.07, 0.065, 0.05) + k * a * 0.35, in1); s.emi = k * in1 * (a * 0.55 + 2.2 * st) + k * smoothstep(0.03, 0.0, abs(d - 0.07)) * (1.3 + 3.0 * st); s.gloss = 0.7; }
     else if (ty == T_RAMP) { vec2 k = abs(T.h.y) > abs(T.h.z) ? vec2(f.x, sign(T.h.y)) : vec2(f.y, sign(T.h.z)); float q = smoothstep(0.08, 0.02, abs(fract(k.x * 4) - 0.5) - 0.02); s.alb *= 1 - 0.35 * q; }
     return s;
 }
