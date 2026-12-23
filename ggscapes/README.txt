@@ -3,7 +3,7 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          eighteen worlds made of nodes, from a blank sheet to a village,
+  Lands     start here          29 worlds made of nodes, six caves and five seas among them, from a blank sheet to a village,
                                 mountain roads with bridges, farmland full of power lines,
                                 a world where land, sky, roads and things all lead to each other,
                                 a building site with pits, cranes and trains, a balloon festival
@@ -15,11 +15,12 @@ WHAT IS IN IT
                                 "Bryce, its first world" in a Game ground node: east and south go
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
-            and moons, twelve with weather, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   283 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+            and moons, twelve with weather, four for caves and water, thirteen worked out by UniverseBox, and any .hdr of yours
+  Objects   394 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
-            birds, clouds, things for vaporwave, synthwave and barber beats), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
+            and under water), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -106,6 +107,25 @@ VAPORWAVE, SYNTHWAVE AND BARBER BEATS
   Scenery      checkered floors, grid hills, a pool, arches, stairs to nowhere, a light tunnel, a dolphin, a wedge car
   Barber shop  pole, chair, mirror with bulbs, scissors, combs, razor, saxophone, armchair, records, whiskey, blinds, lamp
   Screens, neon and bulbs shine by themselves, so they stay bright at night. They do not light what is around them.
+
+CAVES
+  Six to start from: the dark cavern, the crystal cave, a forest under the holes, the lava tubes, the flooded cave, the old mine.
+  You start inside. Fly around as anywhere else; walls stop you, and where the roof has fallen in you can fly out.
+  Any land becomes a cave with the Cave roof node (purple): plug in how high the roof is and, if you like, where it has holes.
+  Its knobs: how thick, how dark, the lamp you carry, dust in the air, how wet the walls are. Lava, crystals, lanterns, fires
+  and glow worms light what is around them. Seen from outside, or as a set piece, the roof is left off.
+  A scatter has "stands, hangs from the roof, or reaches from the floor to the roof".
+
+UNDER WATER
+  Five to start from: the coral reef, the kelp forest, the bottom of the sea, where the ships lie, the sunken city.
+  Give a World node water and turn up "clear": now you can look into it and dive. Its other knobs are the color and how deep
+  daylight goes; colors fade with depth, and where the day is gone you carry a lamp.
+  A scatter can keep to dry land, to the water, or both.
+  Creatures   the Creatures node lets things live there: shoals, reef fish, tuna, sharks, manta rays, turtles, a whale, jellyfish,
+              squid, bats, fireflies and sparks, bubbles, drips, dust. They look for a place with enough room and move about.
+  101 objects under "caves" and "under water" in Objects: dripstone, crystals, geodes, mine gear, bones, corals, sponges,
+  seaweed, fish, sharks, whales, jellyfish, octopus, crabs, wrecks, a diving bell, a treasure chest and more.
+  Creatures are not in an exported model; objects you place are.
 
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
@@ -243,7 +263,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -267,6 +287,9 @@ SOURCE
   src\growair.h        aircraft, balloons, birds and solid clouds
   src\growstatue.h     statues; src\growwave.h electronics, neon, scenery and the barber shop; src\growwaves.inc the
                        ready-made ones of vaporwave, synthwave and barber beats
+  src\deep.h           light in caves, clear water, and who lives there; shaders\deep.glsl draws both
+  src\growdeep.h       cave things; src\growreef.h corals and plants; src\growsea.h animals and wrecks; src\growdeeps.inc the
+                       ready-made ones
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

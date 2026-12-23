@@ -97,8 +97,11 @@ static void deepRules() {
                 const vec3 p = A.cam.p;
                 const Live* k = A.at(A.cam.tx, A.cam.tz);
                 const TileData& e = k ? *k->see : d;
-                if (!e.hole.empty() && e.hole[(size_t)(clampf(p.z, 0, 511) / GCELL) * GW + (size_t)(clampf(p.x, 0, 511) / GCELL)] > .5f) continue; // open sky
-                in += p.y > e.roofAt(clampf(p.x, 0, 511), clampf(p.z, 0, 511)) + .1f || p.y < e.ground(clampf(p.x, 0, 511), clampf(p.z, 0, 511)) - .1f;
+                const float x = clampf(p.x, 0, 511.999f), z = clampf(p.z, 0, 511.999f);
+                if (!e.hole.empty() && e.hole[(size_t)(z / GCELL) * GW + (size_t)(x / GCELL)] > .5f) continue; // open sky
+                const bool bad = p.y > e.roofAt(x, z) + .1f || p.y < e.ground(x, z) - .1f;
+                if (bad && !in) logf_("  step %d at %.2f %.2f %.2f in tile %d %d: floor %.2f, roof %.2f, airy %d", i, p.x, p.y, p.z, A.cam.tx, A.cam.tz, e.ground(x, z), e.roofAt(x, z), (int)A.airy);
+                in += bad;
             }
             CHECK(!in, "  after %d of 160 steps one stood in the rock", in);
         }

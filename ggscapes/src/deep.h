@@ -348,7 +348,7 @@ static void addDeep(FrameDesc& f, const Scene& s, float reach, int lines, const 
         const float a[3][4] = { { d.water, d.see, tmax(d.deepDark, 1.0f), under ? 2.0f : 1.0f }, { d.waterCol.x, d.waterCol.y, d.waterCol.z, bright }, { cut.x, cut.z, cut.half, !piece ? 0.0f : cut.round ? 2.0f : 1.0f } };
         memcpy(f.sea, a, sizeof a);
         f.cave[1][3] = d.lo;
-        if (under && d.roof.empty()) f.cave[0][2] = 1.3f * smooth(.6f, 2.2f, (d.water - v.cam.y) / tmax(d.deepDark, 1.0f)); // a diver turns the lamp on when the day is gone
+        if (under && d.roof.empty()) f.cave[0][2] = 3.0f * smooth(.6f, 2.2f, (d.water - v.cam.y) / tmax(d.deepDark, 1.0f)); // a diver turns the lamp on when the day is gone
     }
     const int ring = endless || (!bent && !piece) ? 1 : 0;
     for (int z = -ring; z <= ring; z++)

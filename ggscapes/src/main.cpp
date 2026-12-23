@@ -642,7 +642,7 @@ struct App {
     // Walking into solid rock is not possible, only along it
     vec3 airP = {};
     int airX = 0, airZ = 0;
-    bool airy = false;
+    bool airy = false, airSky = false; // in there, and last seen below a hole
     static float roomAt(const TileData& d, float x, float z) {
         x -= TILE * floorf(x / TILE), z -= TILE * floorf(z / TILE);
         return tmin(d.roofAt(x, z), NO_ROOF) - d.ground(x, z);
@@ -664,7 +664,8 @@ struct App {
         if (cam.p.y > d.roofAt(cam.p.x, cam.p.z) + 1 && !airy) return; // above it all
         const vec3 was = V(airP.x + (airX - cam.tx) * TILE, airP.y, airP.z + (airZ - cam.tz) * TILE);
         const float dx = cam.p.x - was.x, dz = cam.p.z - was.z, far_ = sqrtf(dx * dx + dz * dz);
-        if (airy && far_ < 60 && far_ > 1e-4f && was.x > -TILE && was.z > -TILE && was.x < 2 * TILE && was.z < 2 * TILE) {
+        const bool walked = airy && far_ < 60 && was.x > -TILE && was.z > -TILE && was.x < 2 * TILE && was.z < 2 * TILE;
+        if (walked && far_ > 1e-4f) {
             const int n = tmax(1, (int)ceilf(far_ / .5f));
             vec3 p = was;
             for (int i = 0; i < n; i++) {
@@ -681,8 +682,8 @@ struct App {
             if ((ix || iz) && side[1 + iz][1 + ix]) now = side[1 + iz][1 + ix]->see.get();
         }
         const float up = now->roofAt(cam.p.x, cam.p.z), low = now->ground(cam.p.x, cam.p.z);
-        airy = cam.p.y < up + 1 && up - low > 0;
-        const bool sky_ = now->hole[(size_t)(cam.p.z / GCELL) * GW + (size_t)(cam.p.x / GCELL)] > .5f; // out by a hole
+        airy = up - low > 0 && cam.p.y < up + (!walked ? 1.0f : airSky ? 6.0f : 1e4f); // the only way out leads by a hole
+        const bool sky_ = airSky = now->hole[(size_t)(cam.p.z / GCELL) * GW + (size_t)(cam.p.x / GCELL)] > .5f; // out by a hole
         if (airy && sky_) cam.p.y = tmax(cam.p.y, low + .6f);
         else if (airy) cam.p.y = up - low > 1.2f ? clampf(cam.p.y, low + .6f, up - .5f) : (up + low) * .5f;
         airP = cam.p, airX = cam.tx, airZ = cam.tz;

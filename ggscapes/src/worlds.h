@@ -876,7 +876,7 @@ static const Start STARTS[] = {
       [](Mk& m) {
           int h = m.node(N_MATH, "all of it", {}, m.node(N_NOISE, "plain", { { 1, 256 }, { 2, 5 }, { 5, -158 }, { 6, -128 }, { 7, 6 } }), m.node(N_MATH, "rifts", { { 0, 2 }, { 1, 16 } }, m.node(N_NOISE, "ridges", { { 0, 2 }, { 1, 85 }, { 2, 5 }, { 5, -.6f }, { 6, 1.2f }, { 7, 3 } })));
           int hot = m.node(N_STAMPS, "where it is hot below", { { 0, 0 }, { 1, 128 }, { 2, .8f }, { 3, 24 }, { 4, 44 }, { 6, 1 }, { 7, .2f }, { 8, 3 } }), cold = m.node(N_CHANGE, "elsewhere", {}, hot);
-          sea(m, h, 0x4c4a50, 0, 0x0c3058, 44, 26);
+          sea(m, h, 0x4c4a50, 0, 0x0c3058, 80, 26);
           m.paint("ooze", -1, 0x5c5a60, 0x44424c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
           m.paint("rock", m.node(N_SLOPE, "steep", { { 1, 26 }, { 2, 42 } }, h), 0x3a3840, 0x504a50, 5);
           m.paint("what the vents leave", hot, 0x7c5030, 0x9c8038, 6, .5f);

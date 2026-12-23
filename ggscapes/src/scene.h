@@ -1090,7 +1090,7 @@ static Cam camInside(const TileData& d) {
             float lo, hi;
             space(x, z, lo, hi);
             if (hi - lo < 5) continue;
-            const float y = lo + tmin((tmin(hi, lo + 60) - lo) * .45f, sea && !cave ? 9.0f : 7.0f);
+            const float y = lo + tmin((tmin(hi, lo + 60) - lo) * .45f, !sea || cave ? 7.0f : d.water - lo > 2.5f * d.deepDark ? 5.0f : 9.0f); // where it is dark, closer to the bottom
             float far_[24], sum = 0;
             for (int k = 0; k < 24; k++) {
                 const vec3 to = dirFrom(k * PI / 12, 0);

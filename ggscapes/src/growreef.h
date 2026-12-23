@@ -150,7 +150,7 @@ static void coral(const Made& q, Mold& out, bool fine) {
             one.glow = lit;
             Rng own(sd + i, 97);
             const vec3 c = mix(A, C, fans > 1 ? own(0, .8f) : 0);
-            branches(one, V(0, 0, 0), UP, .24f, .024f * T, fine ? (fans > 2 ? 4 : 5) : fans > 2 ? 3 : 4, { fine ? 4 : 3, fine ? 2 : 1, .25f, true, c, B }, own);
+            branches(one, V(0, 0, 0), UP, .24f, .024f * T, fine ? (fans > 2 ? 4 : 5) : fans > 2 || i ? 3 : 4, { fine ? 4 : 3, fine ? 2 : 1, .25f, true, c, B }, own);
             float hi = .3f;
             for (const Vtx& t : one.v) hi = tmax(hi, t.p[1]);
             const size_t grown = one.v.size();
@@ -311,7 +311,7 @@ static void coral(const Made& q, Mold& out, bool fine) {
                 const vec3 b = mix(p, top, t), e = b + round_(k * GOLD) * L + UP * (L * .5f);
                 hose(m, { b, e }, { .016f * T, .010f * T }, fine ? 4 : 3, mix(A, WH, .25f), false);
                 m.glow = lit;
-                for (int j = 0; j < (fine ? 6 : 1); j++) orb(m, e + r.dir() * (fine ? .034f * T : 0), (fine ? .026f : .055f) * T, fine ? 6 : 5, 4, [&](vec3 d) { return mix(B, C, clampf(.5f + .5f * d.y, 0, 1)); });
+                for (int j = 0; j < (fine ? 4 : 1); j++) orb(m, e + r.dir() * (fine ? .034f * T : 0), (fine ? .030f : .055f) * T, fine ? 6 : 5, 4, [&](vec3 d) { return mix(B, C, clampf(.5f + .5f * d.y, 0, 1)); });
                 m.glow = false;
             }
         }
