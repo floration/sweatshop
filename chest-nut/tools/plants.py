@@ -182,7 +182,7 @@ def _():      # the cross is only holding it up. or the other way round
     for i, p in enumerate(spots): Zin(p, lambda: leaf(G[q.randrange(4) if i % 5 == 0 else i % 3], 1), q.uniform(-22, 22), q.uniform(-5, 30), q.uniform(140, 220) if p[1] < 2.2 else q.uniform(-30, 30), q.uniform(.85, 1.2))
     Zb((0, 1.68, .36), (.2, .1, .18), Zdark, .03, op='cut', skin=0); Zteeth([(-.15, 1.76, .33), (0, 1.77, .36), (.15, 1.76, .33)], 5, .1, '#b8a070', r=.03); Zteeth([(-.13, 1.6, .33), (0, 1.58, .36), (.13, 1.6, .33)], 4, .09, '#b8a070', way=1, r=.03); Jglare(.14, 1.9, .36, .05, '#4c5830', 'eye amber')
 
-@Btany('maize', turn=-6, lean=.16, base='dirt')
+@Btany('maize', base='dirt')
 def _():      # count its teeth
     c, h, h1, s0 = '#8c7038', '#8c8c50', '#a89c64', '#7c3c30'
     body = lambda y: .47 * math.sqrt(max(.02, 1 - ((y - 1.5) / 1.12) ** 2)) ** .8; Zb((0, 1.5, .0), (.42, 1.1, .4), '#6c3830', .04, wet=.6)
@@ -194,9 +194,9 @@ def _():      # count its teeth
             if q.random() < .06 or abs(x) < .27 and 1.22 < y < 1.5 or abs(abs(x) - .2) < .125 and 1.66 < y < 1.94 and z > 0: continue
             Zin((x, y, z), lambda: Zx((0, 0, 0), (.062 * (r / .47) ** .5, .062, .06), ('#d8cc9c', '#d0bc84', '#c8b070', '#a07840')[min(3, int(q.random() ** 2 * 4))], .008, rnd=.024, skin=0, wet=.7), math.degrees(a), q.uniform(-8, 8), q.uniform(-7, 7))
     Zb((0, 1.36, .42), (.27, .12, .26), Zdark, .02, op='cut', skin=0); Zteeth([(-.21, 1.47, .43), (0, 1.48, .5), (.21, 1.47, .43)], 6, .13, r=.036); Zteeth([(-.2, 1.26, .43), (0, 1.24, .5), (.2, 1.26, .43)], 5, .12, way=1, r=.036); [Zb((s * .2, 1.8, .42), (.12, .13, .22), Zdark, .02, (0, 0, s * 20), op='cut', skin=0) for s in (-1, 1)]
-    for tl, L, w, n, cu in ((44, 1.5, .32, 4, .05), (-74, 1.15, .3, 8, .05), (16, 2.15, .34, -14, .0), (-36, 1.35, .32, -10, .0), (84, 1.0, .24, 24, .2), (-104, .8, .22, 24, .2)): Btleaf((-.0035 * tl, .52, -.1 if abs(tl) < 40 else .05), L, w, h if n < 10 else h1, tilt=tl, nod=n, curl=cu, vein=h1, fold=.4, n=9)
+    for tl, L, w, n, cu in ((58, 1.25, .3, 6, .05), (-64, 1.2, .3, 8, .05), (22, 2.0, .34, -14, .0), (-31, 1.62, .34, -12, .12), (96, 1.0, .24, 24, .2), (-94, 1.0, .24, 24, .2)): Btleaf((-.0035 * tl, .52, -.1 if abs(tl) < 40 else .05), L, w, h if n < 10 else h1, tilt=tl, nod=n, curl=cu, vein=h1, fold=.4, n=9)
     Btleaf((-.04, .42, .3), .66, .3, h, tilt=9, nod=22, vein=h1, curl=-.1)
-    for i in range(22): a = i * 2.4 if i % 3 else i * .3 - 1; u = .25 + .75 * ((i * 7) % 11) / 11; Zt([(math.cos(a) * .08, 2.5, math.sin(a) * .08), (math.cos(a) * .25 * u, 2.74 + .06 * math.sin(i), .05 + math.sin(a) * .2), (math.cos(a) * .55 * u, 2.6 - .3 * u, .1 + math.sin(a) * .3), (math.cos(a) * .62 * u, 2.32 - .4 * u, .14 + math.sin(a) * .34)], [.024, .02, .016, .006], s0 if i % 3 else '#a0643c', .012, 4, skin=0)
+    for i in range(22): a = i * 2.4; u = .25 + .75 * ((i * 7) % 11) / 11; Zt([(math.cos(a) * .08, 2.5, math.sin(a) * .08), (math.cos(a) * .25 * u, 2.74 + .06 * math.sin(i), .05 + math.sin(a) * .2), (math.cos(a) * .55 * u, 2.6 - .3 * u, .1 + math.sin(a) * .3), (math.cos(a) * .62 * u, 2.32 - .4 * u, .14 + math.sin(a) * .34)], [.024, .02, .016, .006], s0 if i % 3 else '#a0643c', .012, 4, skin=0)
     Zt([(0, .0, .0), (0, .55, .0)], [.2, .26], h, .05); Btroots('#6c5838', .075, .42)
 
 @Btany('sundew', base='mud')
