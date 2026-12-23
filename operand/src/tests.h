@@ -1,0 +1,558 @@
+// tests.h - developer checks without a window: pictures of every model and world, whole matches between bots, and whether two copies of
+// a match stay the same. build.bat runs them when test.req exists.
+#pragma once
+#include "menu.h"
+
+static bool has(const char* s, const char* w) { return strstr(s, w) != 0; }
+static int argOf(const char* s, const char* w, int def) {
+    const char* p = strstr(s, w);
+    return p ? atoi(p + strlen(w)) : def;
+}
+
+// one model, four sides on one picture
+static void shotModel(Renderer& R, FrameDesc& f, const char* name, float size, float mid, void (*put)(Stage&, void*), void* arg) {
+    static const float YAW[4] = { .75f, -2.3f, 1.5708f, .0f }, PIT[4] = { .42f, .35f, .06f, 1.1f };
+    const int w = R.W, h = R.H;
+    for (int pass = 0; pass < 2; pass++) {
+        f.clear();
+        f.nviews = 2, f.shape = 3, f.world = 0, f.time = 1;
+        f.sun = norm(V(.45f, .8f, .55f)), f.sunCol = V(1, .96f, .90f), f.turn = 0;
+        for (int k = 0; k < 2; k++) {
+            View& v = f.view[k];
+            float yaw = YAW[pass * 2 + k], pit = PIT[pass * 2 + k];
+            v.f = -V(sinf(yaw) * cosf(pit), sinf(pit), cosf(yaw) * cosf(pit));
+            v.r = norm(cross(v.f, V(0, 1, 0)));
+            v.u = cross(v.r, v.f);
+            v.ty = .30f, v.tx = v.ty * (w / 2) / h;
+            float d = size / v.ty * 1.22f;
+            v.cam = V(0, mid, 0) - v.f * d;
+            v.zn = .1f, v.zf = d * 4 + 40;
+            v.x = k * w / 2, v.y = 0, v.w = w / 2, v.h = h;
+            Stage s;
+            s.near_ = v.near_, s.far_ = v.far_;
+            s.tint = TEAMCOL[k];
+            put(s, arg);
+            vec3 floor_ = V(.33f, .34f, .36f);
+            Stage g = s;
+            g.paintAll = true;
+            g.put(M_BLOCK, shift(0, -.55f, 0), size * 6, 1, size * 6, &floor_);
+        }
+        snprintf(R.shotPath, sizeof R.shotPath, "shots\\model_%s_%d.png", name, pass);
+        R.draw(f);
+    }
+}
+static Setup botSetup(int theme, u32 seed, int a, int b, bool four = false) {
+    Setup s;
+    memset(&s, 0, sizeof s);
+    s.theme = theme, s.seed = seed;
+    for (int i = 0; i < PLAYERS; i++) {
+        s.in[i] = four || i < 2, s.bot[i] = true;
+        s.team[i] = four ? i & 1 : i;
+        s.skill[i] = i & 1 ? b : a;
+        s.place[i] = four ? i : i * 2; // one against one: far apart
+    }
+    return s;
+}
+// whole matches, as fast as they go: "bots <theme> <skill> <skill> <how many> <first seed>", "four" for two against two
+static void runBots(const char* cmd) {
+    int th = 0, a = 2, b = 2, n = 1, sd = 1;
+    sscanf(strstr(cmd, "bots") + 4, "%d %d %d %d %d", &th, &a, &b, &n, &sd);
+    LARGE_INTEGER fq, t0, t1;
+    QueryPerformanceFrequency(&fq);
+    static Match m;
+    for (int k = 0; k < n; k++) {
+        m.init(botSetup(th, sd + k, a, b, has(cmd, "four")));
+        Sim& s = m.s;
+        double worst = 0, all = 0;
+        int made[PLAYERS][K_COUNT] = {}, fights = 0, first = 0;
+        char at5[PLAYERS][96] = {};
+        while (!s.over && s.now() < MATCH_END + 60) {
+            QueryPerformanceCounter(&t0);
+            m.run({});
+            QueryPerformanceCounter(&t1);
+            double ms = (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;
+            worst = tmax(worst, ms), all += ms;
+            for (const Event& e : s.events) {
+                if ((e.type == E_TRAINED || e.type == E_DONE) && e.player < PLAYERS) made[e.player][e.kind]++;
+                if (e.type == E_DIE && isUnit(e.kind)) fights++, first = first ? first : s.tick;
+            }
+            if (s.tick == 5 * 60 * TPS || s.tick == 10 * 60 * TPS)
+                for (int p = 0; p < PLAYERS; p++)
+                    if (s.pl[p].in) snprintf(at5[p] + strlen(at5[p]), 40, " %d/%d+%d", s.pl[p].used, s.pl[p].cap, s.pl[p].ore);
+        }
+        LOG("%s seed %d skill %d v %d: %d:%02d team %d won, first blood %d:%02d, %d units lost, %.2f ms a tick (worst %.0f), land took %d tries%s", THEMES[th].name, sd + k, a, b, (int)s.now() / 60, (int)s.now() % 60, s.winner, first / TPS / 60, first / TPS % 60, fights, all / tmax(1, s.tick), worst, s.w.tries + 1, s.now() >= MATCH_END ? " TIME RAN OUT" : "");
+        for (int p = 0; p < PLAYERS; p++) {
+            if (!s.pl[p].in) continue;
+            char l[1024];
+            int o = snprintf(l, sizeof l, "   P%d style %d, supply at 5 and 10 min%s, mined %d, killed %d, %.0f a minute, worth:", p, m.bot[p].style, at5[p], s.pl[p].mined, s.pl[p].kills, s.pl[p].cmds / tmax(.1f, s.now() / 60));
+            for (int c = 0; c < s.pl[p].ncurve; c += 2) o += snprintf(l + o, sizeof l - o, " %d", s.pl[p].curve[c]);
+            o += snprintf(l + o, sizeof l - o, " |");
+            for (int c = 1; c < R_ORE; c++)
+                if (made[p][c]) o += snprintf(l + o, sizeof l - o, " %s %d", DEF[c].name, made[p][c]);
+            LOG("%s", l);
+        }
+    }
+}
+static void runLands() { // does every land let everybody through
+    static World w;
+    for (int t = 0; t < NTHEME; t++) {
+        char l[256];
+        int o = snprintf(l, sizeof l, "%-10s tries:", THEMES[t].name);
+        DWORD a = GetTickCount();
+        for (u32 s = 1; s <= 12; s++) w.init(t, s), o += snprintf(l + o, sizeof l - o, " %d%s", w.tries + 1, w.joined() ? "" : "(CUT OFF)");
+        LOG("%s  %u ms each", l, (u32)(GetTickCount() - a) / 12);
+    }
+}
+// what the camera of a commander sees
+static void aimView(View& v, const World& w, vec3 at, vec3 f, float high, float pitch, int W, int H) {
+    vec3 up = w.upAt(at);
+    f = norm(World::flat(f, up));
+    v.cam = w.surface(at) + up * high;
+    v.f = norm(f * cosf(pitch) - up * sinf(pitch));
+    v.r = norm(cross(v.f, up));
+    v.u = cross(v.r, v.f);
+    v.ty = .58f, v.tx = v.ty * W / H, v.zn = .3f, v.zf = 900;
+    v.x = v.y = 0, v.w = W, v.h = H;
+}
+static void shotsWorld(const char* cmd) {
+    int th = argOf(cmd, "world ", 0), mins = argOf(cmd, "min ", 5);
+    static Match m;
+    static Renderer R;
+    static models::Builder mb;
+    static Scene sc;
+    static FrameDesc f;
+    m.init(botSetup(th, 3, 2, 2, true));
+    Sim& s = m.s;
+    LOG("%s: %d tries, %d plants, water %.1f", THEMES[th].name, s.w.tries + 1, (int)s.w.props.size(), s.w.water);
+    mb.build();
+    mb.props(THEMES[th].props);
+    for (int i = 0; i < 5; i++) LOG("  %-16s %u triangles", THEMES[th].props[i], mb.range[M_PROP0 + i].count / 3);
+    if (s.w.shape == W_HALO) {
+        std::vector<Vtx> h;
+        haloHull(h, s.w);
+        mb.add(M_HULL, h.data(), h.size(), 1);
+    }
+    R.W = 1600, R.H = 900;
+    R.init(0, 0, true, false);
+    R.setModels(mb);
+    R.setWorld(s.w);
+    std::vector<float> rgb;
+    UbxLight li;
+    std::atomic<bool> stop(false);
+    ubxBake(THEMES[th].sky, 2048, 1024, 6, stop, rgb, li);
+    R.setSky(rgb, 2048, 1024);
+    while (s.tick < mins * 60 * TPS && !s.over) {
+        m.run({});
+        if (s.tick > mins * 60 * TPS - 48) sc.hear(s), sc.fx.step(DT), sc.time += DT;
+    }
+    static std::vector<u32> fog;
+    fog.assign(s.w.nv, 0xffffffffu);
+    vec3 army = s.pl[0].cam;
+    int most = 0;
+    for (Ent& u : s.e)
+        if (isUnit(u.kind) && u.kind != U_HAULER) {
+            int k = 0;
+            for (Ent& t : s.e)
+                if (isUnit(t.kind) && t.kind != U_HAULER && len(t.p - u.p) < 12) k++;
+            if (k > most) most = k, army = u.p;
+        }
+    for (int k = 0; k < 4; k++) {
+        f.clear();
+        f.shape = s.w.shape, f.world = &s.w, f.time = sc.time;
+        f.turn = k == 3 ? 2.6f : .25f;
+        f.sun = Scene::sunAt(THEMES[th], f.turn), f.sunCol = THEMES[th].sunCol;
+        View& v = f.view[0];
+        vec3 home = s.pl[0].cam, face = s.pl[0].camF, up = s.w.upAt(home);
+        if (k == 0) aimView(v, s.w, home - face * 24, face, 17, .60f, R.W, R.H);
+        if (k == 1) aimView(v, s.w, home - face * 10, rotAxis(face, up, 1.9f), 6, .10f, R.W, R.H);
+        if (k == 2) aimView(v, s.w, army - s.w.east(army) * 13, s.w.east(army), 9, .52f, R.W, R.H);
+        if (k == 3) aimView(v, s.w, home - face * 30, face, 42, .42f, R.W, R.H);
+        v.fog = &fog;
+        sc.look(v, s, .5f, 0, 0);
+        size_t n = 0;
+        for (int q = 0; q < M_COUNT; q++) n += v.near_[q].size() * R.range[q].count / 3 + v.far_[q].size() * R.lo[q].count / 3;
+        LOG("  view %d: %.1f million triangles of models", k, n / 1e6);
+        snprintf(R.shotPath, sizeof R.shotPath, "shots\\world_%d_%c.png", th, 'a' + k);
+        R.draw(f);
+    }
+    LOG("validation errors: %d", g_validationErrors);
+    R.shutdown();
+}
+// ---- the whole program without a window: keys go in, pictures come out
+struct Robot {
+    App& A;
+    Renderer& R;
+    Keys K;
+    Robot(App& a, Renderer& r) : A(a), R(r) { memset(&K, 0, sizeof K), K.cx = r.W * .5f, K.cy = r.H * .5f; }
+    void step(int n = 1, float dt = 1 / 30.0f, bool draw = false) {
+        for (int i = 0; i < n; i++) {
+            A.frame(dt, K, R.W, R.H);
+            memset(K.hit, 0, sizeof K.hit), memset(K.mbHit, 0, sizeof K.mbHit);
+            K.mx = K.my = 0, K.wheel = 0, K.typed[0] = 0, K.moved = false, K.pad.hit = 0;
+            if (draw) R.draw(A.f);
+        }
+    }
+    void shot(const char* n) {
+        for (Seat& s : A.seat) s.mapTick = -99; // the frames in between were not drawn, so their maps never arrived
+        A.frame(1 / 60.0f, K, R.W, R.H);
+        snprintf(R.shotPath, sizeof R.shotPath, "shots\\%s.png", n);
+        R.draw(A.f);
+    }
+    void key(int k, bool ctrl = false, bool shift = false) {
+        K.down[VK_CONTROL] = ctrl, K.down[VK_SHIFT] = shift;
+        K.hit[k] = true;
+        step();
+        K.down[VK_CONTROL] = K.down[VK_SHIFT] = false;
+        step();
+    }
+    void click(int b = 0) {
+        K.mb[b] = K.mbHit[b] = true;
+        step();
+        K.mb[b] = false;
+        step();
+    }
+    void ready() { // until loading is over
+        for (int i = 0; i < 3000 && (A.job.state != 0 || !A.m || A.page == PG_LOAD); i++) step(), Sleep(10);
+        for (int i = 0; i < 6000 && A.late.state == 1; i++) Sleep(10);
+        step(2);
+    }
+    bool press(const char* what, float x, float y) { // a button at 1080-line places
+        K.cx = x * A.S, K.cy = y * A.S;
+        step();
+        click();
+        LOG("  %s -> page %d", what, A.page);
+        return true;
+    }
+};
+static void openApp(App& a, Renderer& r, int w, int h, u32 seed) {
+    r.W = w, r.H = h;
+    r.init(0, 0, true, false);
+    a.skyThreads = 3, a.late.w = 2048;
+    a.init(&r, seed);
+}
+static void shotsMenus() {
+    static App a;
+    static Renderer r;
+    openApp(a, r, 1920, 1080, 77);
+    Robot b(a, r);
+    b.step();
+    b.shot("menu_0_first");
+    a.title();
+    b.ready();
+    b.step(40);
+    b.shot("menu_1_title");
+    a.page = PG_SETUP;
+    b.step(3);
+    b.shot("menu_2_setup");
+    a.page = PG_JOIN;
+    b.step(3);
+    b.shot("menu_3_join");
+    a.page = PG_OPTIONS;
+    b.step(3);
+    b.shot("menu_4_options");
+    a.page = PG_HELP;
+    for (int i = 0; i < 4; i++) {
+        a.helpPage = i;
+        b.step(2);
+        char n[32];
+        snprintf(n, sizeof n, "menu_5_help%d", i);
+        b.shot(n);
+    }
+    a.preset(0), a.lob.theme = 6, a.lob.seed = 5;
+    a.play(a.lob);
+    b.step(1);
+    b.shot("menu_6_load");
+    b.ready();
+    b.step(10);
+    b.key(VK_ESCAPE);
+    b.shot("menu_7_pause");
+    LOG("menus: validation errors %d", g_validationErrors);
+    a.end();
+}
+// a match played by a bot through our own seat's eyes, with hands on the keys now and then
+static void shotsHud(const char* cmd) {
+    static App a;
+    static Renderer r;
+    const bool split = has(cmd, "split");
+    int th = argOf(cmd, "hud ", 0);
+    openApp(a, r, has(cmd, "small") ? 1280 : 1920, has(cmd, "small") ? 720 : 1080, 5);
+    Robot b(a, r);
+    char n[64];
+    auto shot = [&](const char* what) {
+        snprintf(n, sizeof n, "hud_%d%s_%s", th, split ? "s" : "", what);
+        b.shot(n);
+    };
+    a.preset(split ? 1 : 0);
+    if (split) a.lob.kind[1] = SL_HUMAN;
+    a.lob.theme = th, a.lob.seed = 3;
+    a.play(a.lob);
+    b.ready();
+    b.step(70);
+    Seat& s = a.seat[0];
+    Sim& sm = a.m->s;
+    LOG("page %d, %d seats, player %d", a.page, a.seats, s.player);
+    if (split) b.K.pad.on = true;
+    shot("a_start");
+    b.key(VK_F4);
+    LOG("F4: %d selected, card %s", (int)s.sel.size(), s.card[9].name);
+    b.key('G'), b.key('G');
+    b.step(12);
+    int q = 0;
+    for (Ent& e : sm.e)
+        if (e.kind == B_HALL && e.owner == s.player) q = e.nqueue;
+    LOG("G twice: %d in the queue, ore %d", q, sm.pl[s.player].ore);
+    shot("b_hall");
+    b.step(30 * 20);
+    b.key('B');
+    shot("c_build");
+    b.key('E');
+    // look for a place that is free
+    bool ok = false;
+    for (int i = 0; i < 60 && !ok; i++) {
+        b.K.mx = 130, b.K.my = i % 9 == 8 ? 40.0f : 0;
+        b.step();
+        ok = s.hasAt && !sm.canPlace(B_FARM, sm.snap(B_FARM, s.at), s.player);
+    }
+    LOG("farm: place found %d, mode %d", ok, s.mode);
+    shot("d_place");
+    b.click();
+    b.step(20);
+    int sites = 0;
+    for (Ent& e : sm.e)
+        for (int i = 0; e.kind == U_HAULER && e.owner == s.player && i < e.nq; i++) sites += e.q[i].type == O_BUILD || e.q[i].type == O_MAKE;
+    LOG("clicked: %d haulers on their way to build", sites);
+    // now a bot does the work for some minutes, as our player
+    for (int p = 0; p < a.seats; p++) sm.pl[a.seat[p].player].bot = true, sm.pl[a.seat[p].player].skill = 2;
+    a.speed = 16;
+    while (sm.now() < 60 * 7.5f && !sm.over) b.step(1, .05f);
+    a.speed = 1;
+    for (int p = 0; p < a.seats; p++) sm.pl[a.seat[p].player].bot = false;
+    b.step(10);
+    b.key(VK_F2);
+    LOG("F2: %d in the army, card %s", (int)s.sel.size(), s.card[0].name);
+    b.key('1', true);
+    b.step(2);
+    b.key(VK_F2), b.key(VK_F2);
+    b.step(4);
+    shot("e_army");
+    b.key('Q');
+    b.step(8);
+    int go = 0;
+    for (u32 id : s.sel)
+        if (Ent* e = sm.get(id)) go += e->nq && e->q[0].type == O_AMOVE;
+    LOG("Q: %d of %d on the way", go, (int)s.sel.size());
+    b.key(VK_F3), b.key(VK_F3);
+    b.step(4);
+    b.key('Q', false, true);
+    b.step(4);
+    shot("f_makers");
+    b.key(VK_TAB);
+    b.K.cx = r.W - 180 * a.S, b.K.cy = r.H - 200 * a.S;
+    b.step(3);
+    shot("g_pointer");
+    b.key(VK_TAB);
+    b.key('M');
+    b.step(3);
+    shot("h_map");
+    b.key('M');
+    // sweep a box over the base
+    b.key(VK_F4), b.key(VK_F4);
+    b.step(3);
+    b.K.mx = -300, b.K.my = -150;
+    b.step();
+    b.K.mb[0] = b.K.mbHit[0] = true;
+    b.step();
+    b.K.mx = 700, b.K.my = 300;
+    b.step(2);
+    shot("i_box");
+    b.K.mb[0] = false;
+    b.step(2);
+    LOG("box: %d selected, first %s", (int)s.sel.size(), s.sel.empty() ? "-" : DEF[sm.get(s.sel[0])->kind].name);
+    shot("j_boxed");
+    b.K.down[VK_MENU] = true;
+    b.step(3);
+    shot("k_alt");
+    b.K.down[VK_MENU] = false;
+    // and the end
+    if (!split) {
+        for (Ent& e : sm.e)
+            if (isBuilding(e.kind) && e.owner == 1) e.hp = -1;
+        b.step(100);
+        shot("l_won");
+        b.step(200);
+        shot("m_result");
+    }
+    LOG("validation errors: %d", g_validationErrors);
+    a.end();
+}
+// two copies of a match fed the same way have to stay the same, and so do host and guest over a real connection
+static void netTest() {
+    static Match x, y;
+    for (int th = 0; th < NTHEME; th += 4) {
+        Setup u = botSetup(th, 5 + th, 2, 2, true);
+        x.init(u), y.init(u);
+        int bad = 0;
+        for (int i = 0; i < TPS * 60 * 6 && !bad; i++) {
+            x.run({}), y.run({});
+            if ((i & 63) == 0 && x.s.sum() != y.s.sum()) bad = i;
+        }
+        LOG("twin matches on %s: %s", THEMES[th].name, bad ? "DIFFERENT" : "the same");
+    }
+    static Net h, g;
+    const int port = 47690;
+    h.lob.clear();
+    h.lob.kind[0] = SL_HUMAN, h.lob.kind[1] = SL_OPEN, h.lob.kind[2] = SL_BOT, h.lob.kind[3] = SL_BOT;
+    h.lob.team[0] = h.lob.team[2] = 0, h.lob.team[1] = h.lob.team[3] = 1;
+    h.lob.theme = 6, h.lob.seed = 9;
+    LOG("host: %d %s", h.host("Host", true, port), h.why);
+    LOG("join: %d %s", g.join("127.0.0.1:47690", "Guest"), g.why);
+    auto both = [&](int n) {
+        for (int i = 0; i < n; i++) h.poll(), g.poll(), Sleep(1);
+    };
+    both(200);
+    LOG("guest mode %d, slot %d, sees host \"%s\", host sees \"%s\"", g.mode, g.mySlot, g.lob.name[0], h.lob.name[1]);
+    g.say("hello");
+    both(30);
+    LOG("chat arrived: %s", h.chat.empty() ? "NO" : h.chat[0].text);
+    h.start();
+    both(60);
+    LOG("guest was told to start: %d", g.fresh);
+    x.init(h.lob.setup()), y.init(g.lob.setup());
+    g.iAmLoaded();
+    both(60);
+    LOG("host may begin: %d", h.begin());
+    u32 r = 5;
+    int behind = 0, sent = 0;
+    for (int i = 0; i < TPS * 60 * 3; i++) {
+        std::vector<Cmd> a, b;
+        for (int k = 0; k < 2; k++) { // both throw orders at everything they have
+            if (rnd32(r) % 5) continue;
+            Match& M = k ? y : x;
+            Cmd c = mkCmd(k, rnd32(r) % 3 ? C_AMOVE : C_TRAIN);
+            c.k = (u8)(U_HAULER), c.p = M.s.w.ground(M.s.w.spots[rnd32(r) % M.s.w.spots.size()].p);
+            for (Ent& e : M.s.e)
+                if (e.kind && e.owner == k && rnd32(r) % 3) c.ids.push_back(e.id);
+            (k ? b : a).push_back(c);
+            sent++;
+        }
+        h.order(a);
+        if (!b.empty()) g.order(b);
+        h.bundle();
+        h.poll(), g.poll();
+        while (!h.ticks.empty()) {
+            x.run(h.ticks.front()), h.ticks.pop_front();
+            if (x.s.tick % TPS == 0) h.sum(x.s.tick, x.s.sum());
+        }
+        if (rnd32(r) % 4 == 0) continue; // the guest stutters
+        while (!g.ticks.empty()) {
+            y.run(g.ticks.front()), g.ticks.pop_front();
+            if (y.s.tick % TPS == 0) g.sum(y.s.tick, y.s.sum());
+        }
+        behind = tmax(behind, x.s.tick - y.s.tick);
+        if ((i & 31) == 0) Sleep(1);
+    }
+    both(100);
+    while (!g.ticks.empty()) y.run(g.ticks.front()), g.ticks.pop_front();
+    LOG("after %d ticks and %d orders: host %08x, guest %08x at %d, at most %d behind, desync %d %d, ping %d", x.s.tick, sent, x.s.sum(), y.s.sum(), y.s.tick, behind, h.desync, g.desync, h.peers.empty() ? -1 : h.peers[0].ping);
+    LOG(x.s.sum() == y.s.sum() && x.s.tick == y.s.tick ? "NETWORK OK" : "NETWORK FAILED");
+    g.stop();
+    both(50);
+    LOG("after the guest left: %d peers, %d gone", (int)h.peers.size(), (int)h.gone.size());
+    h.stop();
+}
+static void soundTest() { // nothing is played, only measured
+    static Audio a;
+    a.synth();
+    for (int i = 0; i < SN_COUNT; i++) {
+        double q = 0;
+        bool bad = false;
+        for (float x : a.snd[i]) q += x * x, bad |= !(x == x) || fabsf(x) > 1.01f;
+        LOG("%-9s %.2f s, loudness %.3f%s", SNAME[i], a.snd[i].size() / 44100.0f, sqrt(q / a.snd[i].size()), bad ? " BROKEN" : "");
+    }
+    for (int k = 0; k < 2; k++) {
+        a.band.want = (float)k;
+        double q = 0;
+        float pk = 0;
+        for (int i = 0; i < 44100 * 40; i++) {
+            float l, r;
+            a.band.render(l, r);
+            if (i > 44100 * 20) q += l * l, pk = tmax(pk, fabsf(l));
+        }
+        LOG("music at %d: loudness %.3f, peak %.2f, heat %.2f", k, sqrt(q / (44100 * 20)), pk, a.band.heat);
+    }
+}
+static void shotsModels(const char* cmd);
+static int runTests(const char* cmd) {
+    if (has(cmd, "net")) netTest();
+    if (has(cmd, "sound")) soundTest();
+    if (has(cmd, "menus")) shotsMenus();
+    if (has(cmd, "hud")) shotsHud(cmd);
+    if (has(cmd, "bots")) runBots(cmd);
+    if (has(cmd, "lands")) runLands();
+    if (has(cmd, "models")) shotsModels(cmd);
+    if (has(cmd, "world")) shotsWorld(cmd);
+    return 0;
+}
+static void shotsModels(const char* cmd) {
+    static models::Builder mb;
+    mb.build();
+    static const char* PR[5] = { "oak", "poplar", "chipped granite", "tall grass", "daisies" };
+    mb.props(PR);
+    static Renderer R;
+    R.W = 1280, R.H = 720;
+    R.init(0, 0, true, false);
+    R.setModels(mb);
+    LOG("models: %u triangles", mb.fixed / 3);
+    static FrameDesc f;
+    int only = argOf(cmd, "only ", -1);
+    static const char* NAME[K_COUNT] = { "", "hauler", "rifle", "lancer", "mender", "whippet", "anvil", "longbow", "stilt", "shrike", "pelican", "hall", "farm", "refinery", "barracks", "factory", "airfield", "lab", "turret", "ore", "vent" };
+    for (int k = 1; k < K_COUNT; k++) {
+        if (only >= 0 && k != only) continue;
+        u32 n = 0;
+        static std::vector<Inst> l[M_COUNT];
+        for (auto& q : l) q.clear();
+        Stage s;
+        s.near_ = s.far_ = l;
+        Pose p;
+        p.kind = k, p.id = 3, p.time = 1.3f, p.carry = 3, p.moving = isUnit(k) && k != U_LONGBOW ? 1.0f : 0.0f, p.walked = .75f, p.deploy = 1, p.grow = 1;
+        pose(s, p);
+        for (int m = 0; m < M_COUNT; m++) n += (u32)l[m].size() * mb.range[m].count / 3;
+        LOG("%-9s %6u triangles", NAME[k], n);
+        bool fly = k == U_SHRIKE || k == U_PELICAN;
+        float size = k == U_STILT ? 3.4f : isUnit(k) ? DEF[k].radius * 1.55f + .5f : isBuilding(k) ? tmax(DEF[k].radius, TALL_OF[k] * .6f) * 1.05f : DEF[k].radius * 1.4f;
+        float mid = fly ? AIR_HIGH + .3f : TALL_OF[k] * .45f;
+        if (fly) size = DEF[k].radius * 1.7f;
+        shotModel(R, f, NAME[k], size, mid, [](Stage& s, void* a) { pose(s, *(Pose*)a); }, &p);
+    }
+    if (only < 0) {
+        shotModel(R, f, "drone", 1.3f, .2f, [](Stage& s, void*) { s.put(M_DRONE, shift(0, .4f, 0)); }, 0);
+        Letters L;
+        L.load();
+        L.make(1);
+        R.setTex(R.font, Letters::SW, Letters::SH, VK_FORMAT_R8_UNORM, L.pix.data(), 1);
+        Icons I;
+        I.make(mb);
+        R.setTex(R.icons, Icons::S * Icons::COLS, Icons::S * Icons::ROWS, Renderer::CF, I.pix.data(), 4);
+        f.clear();
+        f.shape = 3, f.world = 0;
+        View& v = f.view[0];
+        v.cam = V(0, 0, 0), v.f = V(0, 0, 1), v.r = V(-1, 0, 0), v.u = V(0, 1, 0), v.tx = 1, v.ty = .6f, v.zn = .1f, v.zf = 100, v.x = v.y = 0, v.w = R.W, v.h = R.H;
+        Ui u;
+        u.L = &L;
+        u.begin(&f.ui);
+        u.quad(0, 0, 1280, 720, PANEL);
+        for (int p = 0; p < PLAYERS; p++)
+            for (int k = 1; k < K_COUNT; k++) u.icon(k, p, 10 + (k - 1) * 63.0f, 10 + p * 66.0f, 60);
+        for (int k = 0; k < IC_SYMS; k++) u.sym(k, 10 + k % 14 * 60.0f, 290 + k / 14 * 60.0f, 52);
+        u.text(20, 420, T_HUGE, INK, "OPERAND");
+        u.text(700, 420, T_TITLE, AMB, "Commander 0123");
+        u.text(700, 490, T_HEAD, INK, "Barracks, Factory & Lab");
+        u.text(700, 530, T_BIG, INK, "Rifleman 50 ore  10 grain  (Q) 12:45");
+        u.wrap(700, 565, 500, T_TEXT, INK, "The quick brown fox jumps over the lazy dog, then trains 24 riflemen; 100% of them \xb7 eat grain.");
+        u.text(700, 640, T_SMALL, DIM, "The quick brown fox jumps over the lazy dog 0123456789");
+        snprintf(R.shotPath, sizeof R.shotPath, "shots\\icons.png");
+        R.draw(f);
+    }
+    LOG("validation errors: %d", g_validationErrors);
+    R.shutdown();
+}
