@@ -5,7 +5,8 @@
 layout(location = 0) in vec2 ndc;
 layout(location = 0) out vec4 o;
 
-struct Hit { float t; ivec3 c; int axis; uint b; float wt; float wlen; };
+// wt, wlen: where the ray first meets water and how much of it it crosses. wax: the side it went in by. run: that water is flowing.
+struct Hit { float t; ivec3 c; int axis; uint b; float wt; float wlen; int wax; bool run; };
 ivec3 base;
 
 uint blk(ivec3 c) { return texelFetch(vol, ivec3(c.x, c.y & 255, c.z), 0).r; }
@@ -15,7 +16,7 @@ float layerOf(uint b, int ax, float dir) { uint t = u.info[b].x; return float(ax
 
 bool trace(vec3 ro, vec3 rd, float t, int maxSteps, bool shadow, out Hit h) {
     vec3 inv = 1.0 / rd; vec3 sp = step(0.0, rd); ivec3 st = ivec3(sign(rd));
-    ivec3 c = ivec3(floor(ro + rd * t)); int ax = 1; h.wt = -1.0; h.wlen = 0.0; bool inW = false; h.axis = 1; h.b = 0u; h.t = 1e9; h.c = c;
+    ivec3 c = ivec3(floor(ro + rd * t)); int ax = 1; h.wt = -1.0; h.wlen = 0.0; h.wax = 1; h.run = false; bool inW = false; h.axis = 1; h.b = 0u; h.t = 1e9; h.c = c;
     int lo = int(u.win.x) - base.y, hi = int(u.win.y) - base.y;
     for (int i = 0; i < maxSteps; i++) {
         ivec3 a = c + base;
@@ -28,7 +29,16 @@ bool trace(vec3 ro, vec3 rd, float t, int maxSteps, bool shadow, out Hit h) {
         }
         uint b = blk(a); uint f = b < 2u ? 0u : u.info[b].y;
         if ((f & F_RAY) != 0u) {
-            if ((f & F_LIQ) != 0u && u.info[b].z == 0u) { if (!inW) { inW = true; if (h.wt < 0.0) h.wt = t; h.wlen -= t; } }
+            if ((f & F_LIQ) != 0u && u.info[b].w != 0u) { // running: it only fills the bottom of its block
+                if (inW) { h.wlen += t; inW = false; }
+                vec3 te = (vec3(c) + sp - ro) * inv; float t0 = t, t1 = min(te.x, min(te.y, te.z)), ty = (float(c.y) + float(u.info[b].w) / 16.0 - ro.y) * inv.y; int from = ax;
+                if (rd.y < 0.0) { if (ty > t0) { t0 = ty; from = 1; } } else t1 = min(t1, ty);
+                if (t1 > t0) {
+                    if (u.info[b].z != 0u) { h.t = t0; h.c = c; h.axis = from; h.b = b; return true; }
+                    if (h.wt < 0.0) { h.wt = t0; h.wax = from; h.run = true; } h.wlen += t1 - t0;
+                }
+            }
+            else if ((f & F_LIQ) != 0u && u.info[b].z == 0u) { if (!inW) { inW = true; if (h.wt < 0.0) { h.wt = t; h.wax = ax; } h.wlen -= t; } }
             else {
                 if (inW) { h.wlen += t; inW = false; }
                 bool ok = true;
@@ -76,7 +86,11 @@ void main() {
     }
     if (h.wt >= 0.0) {
         float len = clamp(h.wlen, 0.0, 200.0); vec3 wp = u.cam.xyz + rd * h.wt; vec3 wl = volumeLight(wp + vec3(0, 0.4, 0)) + pointLights(rd * h.wt, vec3(0, 1, 0)) + u.amb.rgb; vec3 wc = vec3(0.10, 0.34, 0.55) * wl;
-        vec2 g = floor(wp.xz * 8.0); float rip = h31(vec3(g, floor(time * 3.0))); col = mix(col, wc, 1.0 - exp(-len * 0.22)); if (u.amb.w < 0.5) col += wl * (0.05 + 0.10 * step(0.94, rip)); col = applyFog(col, h.wt * 0.3);
+        vec2 g = floor(wp.xz * 8.0); float rip = h31(vec3(g, floor(time * 3.0))); float thick = 1.0 - exp(-len * 0.22);
+        if (h.run) { // shallow or falling water would hardly show by thickness alone; streaks run down the sides of a fall
+            thick = max(thick, h.wax == 1 ? 0.5 : 0.62); vec2 s = h.wax == 1 ? floor(vec2(wp.x + wp.z, wp.x - wp.z) * 4.0 + vec2(time * 2.0, 0.0)) : floor(vec2((h.wax == 0 ? wp.z : wp.x) * 8.0, (wp.y + time * 5.0) * 2.0)); wc += wl * 0.34 * step(h.wax == 1 ? 0.88 : 0.68, h31(vec3(s, 7.0)));
+        }
+        col = mix(col, wc, thick); if (u.amb.w < 0.5) col += wl * (0.05 + 0.10 * step(0.94, rip)); col = applyFog(col, h.wt * 0.3);
     }
     o = vec4(col, 1);
     float zn = u.fwd.w, zf = u.win.w; gl_FragDepth = z > zf ? 1.0 : clamp(zf / (zf - zn) * (1.0 - zn / max(z, zn)), 0.0, 1.0);

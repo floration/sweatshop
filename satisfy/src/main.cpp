@@ -30,6 +30,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_CHAR: if (((wp >= 32 && wp < 127) || wp == 8) && g_in.ntyped < 8) g_in.typed[g_in.ntyped++] = (char)wp; return 0;
     case WM_KEYUP: case WM_SYSKEYUP: g_in.key[(int)wp & 255] = false; return 0;
     case WM_LBUTTONDOWN: g_in.lmb = g_in.lmbHit = true; SetCapture(h); return 0; case WM_LBUTTONUP: g_in.lmb = false; if (!g_in.rmb) ReleaseCapture(); return 0; case WM_RBUTTONDOWN: g_in.rmb = g_in.rmbHit = true; SetCapture(h); return 0; case WM_RBUTTONUP: g_in.rmb = false; if (!g_in.lmb) ReleaseCapture(); return 0;
+    case WM_MBUTTONDOWN: g_in.mmbHit = true; return 0;
     case WM_MOUSEWHEEL: { static int acc = 0; acc += GET_WHEEL_DELTA_WPARAM(wp); g_in.wheel += acc / WHEEL_DELTA; acc %= WHEEL_DELTA; return 0; }
     case WM_GETMINMAXINFO: if (!g_quiet) { MINMAXINFO* mi = (MINMAXINFO*)lp; mi->ptMinTrackSize.x = 1060; mi->ptMinTrackSize.y = 700; } return 0;
     case WM_MOUSEMOVE: if (!g_in.captured) { g_in.mx = (float)(short)LOWORD(lp); g_in.my = (float)(short)HIWORD(lp); } return 0;

@@ -26,6 +26,9 @@ CONTROLS
   Q               Grapple
   H               Drink a healing flask (one every 8 seconds)
   T               Open your storage with a Remote Terminal
+  G               Throw one of what you hold (Shift+G: the whole stack)
+  V               Put down a torch from your bag, whatever you are holding
+  Middle mouse    Bring the block you look at to your hand
   C               Call the nearest elevator
   R, F            On an elevator: ride up, ride down (again to stop)
   X               On an elevator: pack it up
@@ -33,10 +36,18 @@ CONTROLS
   F11             Full screen
   F12             Save a screenshot
 
-In the bag: Shift-click moves a stack or puts on armor and gear, right-click
-splits it, clicking outside the window drops it. Sort tidies everything but the
-hotbar. In a chest, Stash matching puts away whatever the chest already holds
-some of.
+In the bag, chests, machines and storage:
+  Shift-click     Move a stack, or put on armor and gear
+  Shift and drag  Move every stack you cross
+  Right-click     Split a stack, or put down one item
+  Right-drag      Put one item in each slot you cross
+  Double-click    Gather everything like it into one stack
+  1 to 0          Swap the slot under the mouse with that hotbar slot
+  Q               Throw out the stack under the mouse
+  Click outside   Throw what you hold (right-click throws one)
+Sort tidies everything but the hotbar. In a chest, Take all empties it and Stash
+matching puts away whatever it already holds some of. When the stack in your hand
+runs out, another one like it moves up from the bag.
 
 
 GETTING STARTED
@@ -178,8 +189,31 @@ MACHINES
                   each other up to 40 apart.
   Elevator        Place it in a 3x3 shaft. It goes as far as the shaft does.
 
+  Collector       Pulls in loose items within 6 blocks and hands them to a belt,
+                  chest or Import Port touching it.
+
+
+WATER AND LAVA
+
 Bucket (3 iron bars). Right click water or lava to scoop it up, right click again
-to pour. Water poured on lava makes basalt, and so does lava poured on water.
+to pour. What you pour is a source. It stays put, and water runs from it: down any
+drop, or up to 7 blocks out, toward the nearest edge. Take the source away and the
+rest dries up. Only the source can be scooped.
+  Two sources     Side by side with a gap, they fill it, so a small pool never
+                  runs out.
+  Lava            Creeps 3 blocks. Where it meets water it sets to basalt.
+  Currents        Running water carries you, and anything lying in it.
+  Crops           Get washed out and drop. Torches, saplings, ladders, doors and
+                  hatches hold.
+  Sponge          Soaks up the water around it, 6 blocks out.
+  Springs         Some come out of the rock on the way down.
+
+
+BUILDING BLOCKS
+
+  Door, Hatch     E or right click opens and closes them. A ladder can run through a hatch.
+  Fence, Tile     For looks, and the fence keeps you from falling in.
+  Metal blocks    9 bars make a block, and a block makes 9 bars.
 
 
 SHARED STORAGE
@@ -203,14 +237,14 @@ FARMING
 
 Till dirt with a hoe and plant seeds, potatoes or glowcaps. Wheat and potatoes
 need open sky or a lamp or torch nearby. Glowcaps grow in the dark. Every crop
-needs water within 4 blocks, about level with the soil: carry some in a bucket.
+needs water within 4 blocks, still or running, about level with the soil.
 Water in the block under an Auto-Farmer reaches the farmer's whole field. Look at
 a plant to see what it is missing.
 
 Saplings fall out of leaves and grow into trees at any depth, in about three
-minutes. Plant one on dirt, grass or glowmoss, with water touching that block, 5
-open blocks above it and a lamp or torch within 5 blocks, then step back: it won't
-grow while you stand right next to it. Bring some dirt down with you.
+minutes. Plant one on dirt, grass or glowmoss, with a water source (not
+running water) touching that block, 5 open blocks above it and a lamp or torch
+within 5 blocks, then step back: it won't grow while you stand right next to it. Bring some dirt down with you.
 
 
 NIGHT

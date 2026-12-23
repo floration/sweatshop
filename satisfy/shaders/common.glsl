@@ -15,7 +15,7 @@ layout(set = 0, binding = 0) uniform U {
     vec4 post;      // width, height, fade, bloom
     vec4 lp[16];    // point lights: position, radius
     vec4 lc[16];
-    uvec4 info[256]; // per block: packed texture layers, flags, emission
+    uvec4 info[256]; // per block: packed texture layers, flags, emission, height of running liquid in 16ths (0 = a whole block)
 } u;
 layout(set = 0, binding = 1) uniform usampler3D vol;
 layout(set = 0, binding = 2) uniform usampler3D coarse;

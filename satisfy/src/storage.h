@@ -55,12 +55,13 @@ void Game::exportTick(Mach& m, float dt) {
 }
 
 // ---------------------------------------------------------------- buckets
-bool Game::liquidAhead(iv3& o) { vec3 e = eye(), f = look(); for (float t = 0; t < 5.4f; t += 0.05f) { iv3 c = ::fl(e + f * t); int k = w.fl(c.x, c.y, c.z); if (k & F_LIQ) { o = c; return true; } if (k & F_SOLID) return false; } return false; }
+// The first liquid you are looking at, or with source set, the first still block of it.
+bool Game::liquidAhead(iv3& o, bool source) { vec3 e = eye(), f = look(); for (float t = 0; t < 5.4f; t += 0.05f) { iv3 c = ::fl(e + f * t); int k = w.fl(c.x, c.y, c.z); if ((k & F_LIQ) && (!source || w.get(c) == liqOf(w.get(c)))) { o = c; return true; } if (k & F_SOLID) return false; } return false; }
 void Game::useBucket() {
     if (!in->rmbHit) return; Stack& s = inv[sel]; iv3 p; bool liq = liquidAhead(p); auto become = [&](int id) { if (s.n <= 1) { s.id = (u16)id; s.n = 1; ever[id] = true; } else { useHeld(); giveOrSpill(id, 1); } swingT = 1; };
-    if (s.id == I_BUCKET) { if (!liq) { toast("Look at water or lava to scoop it up."); return; } bool hot = w.get(p) == LAVA; w.set(p, AIR); become(hot ? I_LAVABUCKET : I_WATERBUCKET); sfx(hot ? S_FIRE : S_SPLASH, ctr(p), 0.5f, hot ? 0.6f : 1.3f); return; }
+    if (s.id == I_BUCKET) { if (!liquidAhead(p, true)) { toast(liq ? "That's running. Scoop it up where it starts." : "Look at water or lava to scoop it up."); return; } bool hot = w.get(p) == LAVA; w.set(p, AIR); become(hot ? I_LAVABUCKET : I_WATERBUCKET); sfx(hot ? S_FIRE : S_SPLASH, ctr(p), 0.5f, hot ? 0.6f : 1.3f); return; }
     u8 b = s.id == I_LAVABUCKET ? LAVA : WATER;
-    if (liq && w.get(p) != b) { if (overlapsPlayer(p)) return; w.set(p, BASALT); become(I_BUCKET); sfx(S_ICE, ctr(p), 0.6f, 0.6f); puff(ctr(p), 0xffd0d0d0, 14, 1.5f, 0.2f, false, -2, 1); return; }
+    if (liq && liqOf(w.get(p)) != b) { if (overlapsPlayer(p)) return; w.set(p, BASALT); become(I_BUCKET); sfx(S_ICE, ctr(p), 0.6f, 0.6f); puff(ctr(p), 0xffd0d0d0, 14, 1.5f, 0.2f, false, -2, 1); return; }
     if (!hasTgt) return; p = tprev; u8 at = w.get(p); if ((BD[at].fl & F_CROSS) && !(BD[at].fl & F_SOLID)) { breakBlock(p.x, p.y, p.z); at = w.get(p); }
-    if (at != AIR || (unsigned)p.x > 255 || (unsigned)p.z > 255 || p.y < 1 || p.y >= WTOP - 2) { toast("No room to pour it there."); return; } w.set(p, b); become(I_BUCKET); sfx(b == LAVA ? S_FIRE : S_SPLASH, ctr(p), 0.6f, b == LAVA ? 0.6f : 1);
+    if (!(at == AIR || (liqOf(at) == b && at != b)) || (unsigned)p.x > 255 || (unsigned)p.z > 255 || p.y < 1 || p.y >= WTOP - 2) { toast("No room to pour it there."); return; } w.set(p, b); become(I_BUCKET); sfx(b == LAVA ? S_FIRE : S_SPLASH, ctr(p), 0.6f, b == LAVA ? 0.6f : 1);
 }

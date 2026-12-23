@@ -6,7 +6,7 @@
 // People use this PC while the tests run: at most 10 processor threads, and only when nothing else wants them. The parts inherit both.
 static void goEasy() { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); DWORD_PTR mine = 0, all = 0, m = 0; if (!GetProcessAffinityMask(GetCurrentProcess(), &mine, &all)) return; int n = 0; for (int i = 0; i < 64 && n < 10; i++) if (mine >> i & 1) { m |= (DWORD_PTR)1 << i; n++; } SetProcessAffinityMask(GetCurrentProcess(), m); }
 static int runParts() {
-    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 18; static const char PT[] = "nefhklmpogqjbdrai"; HANDLE h[NP] = {}; int bad = 0;
+    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 19; static const char PT[] = "nefhklmpogqjbdrsai"; HANDLE h[NP] = {}; int bad = 0;
     // letters written in obj\autotest pick which parts to run; an empty file runs them all
     char only[64] = ""; if (FILE* pf = fopen("obj\\autotest", "r")) { if (!fgets(only, sizeof only, pf)) only[0] = 0; fclose(pf); } only[strcspn(only, "\r\n ")] = 0; if (only[0]) LOG("     ONLY parts %s and c", only);
     // longest first, and never more at once than the processor and the memory have room for
@@ -48,7 +48,7 @@ static int runTests(char part) {
     // elevator
     if (pA) { quietMobs(); g.screen = SC_NONE; g.relics = 0; g.hp = 100; int X = 60, Z = 60, Y = SURF - 40; for (int y = Y - 260; y <= SURF + 30; y++) for (int k = -1; k <= 1; k++) for (int i = -1; i <= 1; i++) w.set(X + i, y, Z + k, AIR); Elev e = { X, Z, (float)Y, 0, 0 }; g.el.push_back(e); g.teleport(V(X + 0.5f, Y + 0.3f, Z + 0.5f)); sim(0.5f); ck(g.ride >= 0, "standing on the elevator"); g_in.pressed['F'] = true; g.update(1 / 60.0f); g_in.endFrame(); sim(3); g.pitch = -0.6f; g.fade = 1; settle(); shot("31_elevator.png"); sim(20); LOG("     rode to %.1f (shaft floor %d), riding %d", g.pos.y, Y - 260, g.ride); ck(fabsf(g.pos.y - (Y - 260)) < 1, "rides to the bottom and stops"); g_in.pressed['R'] = true; g.update(1 / 60.0f); g_in.endFrame(); sim(25); LOG("     back up to %.1f", g.pos.y); ck(g.pos.y > SURF, "rides back up"); }
     // water falls
-    if (pA) { w.set(70, SURF + 30, 70, WATER); for (int i = 0; i < 300; i++) w.flow(2000); ck(w.get(70, SURF + 30, 70) == AIR, "water falls"); }
+    if (pA) { w.plr = -1; w.set(70, SURF + 30, 70, WATER); for (int i = 0; i < 300; i++) w.flow(2000); bool fell = w.get(70, SURF + 30, 70) == WATER && w.get(70, SURF + 28, 70) == WFALL; w.set(70, SURF + 30, 70, AIR); for (int i = 0; i < 300; i++) w.flow(2000); ck(fell && w.get(70, SURF + 28, 70) == AIR, "water falls, and stops when its source is gone"); }
     // saving
     if (pA) { g.pos = V(60.5f, SURF - 100.0f, 80.5f); g.unstick(); w.set(33, 4000, 44, LAMP); g.food = 61; int n = 0; for (auto& m : g.ms) n += m.alive; std::vector<u8> before(w.ensure(World::gi(4, 256, 4))->b, w.ensure(World::gi(4, 256, 4))->b + CV); Stack iv[NINV]; memcpy(iv, g.inv, sizeof iv); ck(g.save(), "save writes"); g.newGame(5); ck(g.load(), "save loads"); int n2 = 0; for (auto& m : g.ms) n2 += m.alive; ck(n == n2 && n > 10, "machines survive a save"); ck(w.get(33, 4000, 44) == LAMP, "edits survive a save"); ck(!memcmp(before.data(), w.ensure(World::gi(4, 256, 4))->b, CV), "terrain is identical after loading"); ck(!memcmp(iv, g.inv, sizeof iv), "bag survives a save"); ck(fabsf(g.food - 61) < 1, "player survives a save"); }
     // death

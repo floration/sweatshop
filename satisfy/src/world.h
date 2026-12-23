@@ -112,6 +112,9 @@ static void genChunk(int cx, int ly, int cz, u8* o) {
             o[ci(x0 + 1 + rn(w), y0 + 1, z0 + 1 + rn(d))] = CHEST; o[ci(x0 + 1 + rn(w), y0 + h, z0 + 1 + rn(d))] = sc >= 5 ? RUINLAMP : LAMP;
             for (int y = 1; y <= 2; y++) { o[ci(x0 + w / 2, y0 + y, z0)] = AIR; o[ci(x0 + w / 2, y0 + y, z0 + d + 1)] = AIR; }
         }
+        // springs: one block of water or lava in a cave wall, which runs once you get near. Its own dice, so older worlds keep everything else where it was.
+        u32 r2 = hash3(cx, ly, cz, g_seed + 901) | 1; if (sc != 2 && depC > 60 && rnd01(r2) < 0.05f) for (int t = 0; t < 60; t++) { int x = 2 + rnd32(r2) % 28, y = 6 + rnd32(r2) % 24, z = 2 + rnd32(r2) % 28, i = ci(x, y, z); if (Y + y < sealTopY(sc) + 46) break; auto rock = [&](int k) { return o[k] >= STONE && o[k] <= O_HEART; }; if (!rock(i) || !rock(i + 32) || !rock(i - 32)) continue;
+            static const int sd[4] = { 1, -1, 1024, -1024 }; int gaps = 0, g = 0; for (int k : sd) if (!rock(i + k)) { gaps++; g = i + k; } if (gaps != 1 || o[g] != AIR || o[g - 32] != AIR || o[g - 64] != AIR) continue; o[i] = sc == 5 || sc == 7 ? LAVA : WATER; break; }
     }
     if (Y + 32 > SURF - 40) {
         for (int z = -3; z < 35; z++) for (int x = -3; x < 35; x++) { int hgt, kind; int wx = X + x, wz = Z + z; if (!treeAt(wx, wz, hgt, kind)) continue; int g = landH(wx, wz); int r = kind == 2 ? 2 : 3;
@@ -141,10 +144,10 @@ struct World {
     // throw everything away and start over (new game / load)
     std::atomic<int> working{ 0 };
     void reset() { { std::lock_guard<std::mutex> l(mx); jobs.clear(); } while (working) Sleep(1); collect(false);
-        for (int i = 0; i < LAYERS * 64; i++) { delete grid[i]; grid[i] = 0; packed[i].clear(); packed[i].shrink_to_fit(); pending[i] = 0; isDirty[i] = 0; } dirty.clear(); liq.clear(); loaded = 0; epoch++; }
+        for (int i = 0; i < LAYERS * 64; i++) { delete grid[i]; grid[i] = 0; packed[i].clear(); packed[i].shrink_to_fit(); pending[i] = 0; isDirty[i] = 0; } dirty.clear(); liq.clear(); later.clear(); washed.clear(); plr = -1; loaded = 0; epoch++; }
     int epoch = 0;
     void mark(int i) { if (!isDirty[i]) { isDirty[i] = 1; dirty.push_back(i); } }
-    Chunk* put(int i, const u8* b) { Chunk* c = new Chunk; memcpy(c->b, b, CV); c->cx = i & 7; c->cz = i >> 3 & 7; c->ly = i >> 6; c->modified = c->modelsOk = false; c->used = now; grid[i] = c; loaded++; mark(i); return c; }
+    Chunk* put(int i, const u8* b) { Chunk* c = new Chunk; memcpy(c->b, b, CV); c->cx = i & 7; c->cz = i >> 3 & 7; c->ly = i >> 6; c->modified = c->modelsOk = false; c->used = now; grid[i] = c; loaded++; mark(i); fresh = true; wakeChunk(c); return c; }
     void collect(bool keep) { std::vector<std::pair<int, u8*>> d; { std::lock_guard<std::mutex> l(mx); d.swap(done); } for (auto& p : d) { if (keep && !grid[p.first] && packed[p.first].empty()) put(p.first, p.second); pending[p.first] = 0; delete[] p.second; } }
     Chunk* ensure(int i) { Chunk* c = grid[i]; if (!c) { u8 b[CV]; if (!packed[i].empty()) { unpackRle(packed[i], b); c = put(i, b); c->modified = true; } else { genChunk(i & 7, i >> 6, i >> 3 & 7, b); c = put(i, b); } } c->used = now; return c; }
     u8 get(int x, int y, int z) { if ((unsigned)x > 255 || (unsigned)z > 255 || y < 0) return BOTTOM; if (y >= WTOP) return AIR; return ensure(gi(x >> 5, y >> 5, z >> 5))->b[ci(x & 31, y & 31, z & 31)]; }
@@ -162,17 +165,42 @@ struct World {
     void set(iv3 p, u8 b) { set(p.x, p.y, p.z, b); }
     void computeTop() { for (int z = 0; z < 256; z++) for (int x = 0; x < 256; x++) { int y = SURF + 47; while (y > 0 && !(fl(x, y, z) & F_OPAQUE)) y--; top[z * 256 + x] = (i16)y; } }
 
-    // Water and lava are whole blocks that move: down first, then diagonally down, and they set each other to rock.
+    // Water and lava. A source stays where it is and feeds what runs from it: straight down any drop, else sideways, a step shallower each
+    // block (7 blocks for water, 3 for lava), toward the nearest drop if one is close. Cut off from its source, it dries up. Two water
+    // sources side by side fill the gap between them, so lakes don't drain. Where water meets lava, the lava sets to basalt.
+    std::vector<iv3> later; std::vector<std::pair<iv3, u8>> washed; int plr = -1; u32 flowTick = 0; bool fresh = false;   // later: too far from the player to run now. washed: plants swept away, for the game to drop
+    static bool runsInto(u8 g) { return g == AIR || ((BD[g].fl & F_CROSS) && !(BD[g].fl & F_SOLID) && g != SAPLING && g != CAMPFIRE); }
+    bool has(int x, int y, int z) const { return (unsigned)x > 255 || (unsigned)z > 255 || y < 0 || y >= WTOP || grid[gi(x >> 5, y >> 5, z >> 5)]; }
+    // Does this liquid run sideways here? Not while it still has somewhere to fall.
+    bool spreads(int x, int y, int z, u8 b, u8 kind) { u8 u = get(x, y - 1, z); return liqOf(u) == kind ? b == kind && u == kind : !runsInto(u); }
+    // Steps to the nearest drop, going out through (x, y, z). 99 when there is none within reach.
+    int dropDist(int x, int y, int z, int fx, int fz, u8 kind, int reach) {
+        static const int d[4][2] = { {1,0},{-1,0},{0,1},{0,-1} }; bool seen[11][11] = {}; int qx[121], qz[121], qd[121], a = 0, n = 0; auto push = [&](int X, int Z, int D) { int i = X - fx + 5, k = Z - fz + 5; if (i < 0 || k < 0 || i > 10 || k > 10 || seen[k][i] || !has(X, y, Z) || !has(X, y - 1, Z)) return; seen[k][i] = true; u8 g = get(X, y, Z); if (!runsInto(g) && (liqOf(g) != kind || g == kind)) return; qx[n] = X; qz[n] = Z; qd[n++] = D; }; seen[5][5] = true; push(x, z, 1);
+        while (a < n) { int X = qx[a], Z = qz[a], D = qd[a++]; u8 u = get(X, y - 1, Z); if (runsInto(u) || liqOf(u) == kind) return D; if (D < reach) for (auto& e : d) push(X + e[0], Z + e[1], D + 1); } return 99;
+    }
+    void pour(int x, int y, int z, int b) { u8 g = get(x, y, z); if (g != AIR && washed.size() < 200) washed.push_back({ { x, y, z }, g }); set(x, y, z, (u8)b); }
     void flow(int budget) {
-        int n = tmin(budget, (int)liq.size());
-        for (int q = 0; q < n; q++) { iv3 p = liq.front(); liq.pop_front(); u8 b = get(p); if (!(BD[b].fl & F_LIQ)) continue;
-            auto open = [&](int x, int y, int z) { u8 g = get(x, y, z); return g == AIR || (BD[g].fl & F_CROSS && !(BD[g].fl & F_SOLID)); }; u8 other = b == WATER ? LAVA : WATER; bool fused = false;
-            static const int d[6][3] = { {1,0,0},{-1,0,0},{0,0,1},{0,0,-1},{0,-1,0},{0,1,0} }; for (auto& k : d) if (get(p.x + k[0], p.y + k[1], p.z + k[2]) == other) { if (b == LAVA) set(p, BASALT); else set(p.x + k[0], p.y + k[1], p.z + k[2], BASALT); fused = true; break; } if (fused) continue;
-            if (open(p.x, p.y - 1, p.z)) { set(p, AIR); set(p.x, p.y - 1, p.z, b); continue; }
-            int s = rndi(4); for (int k = 0; k < 4; k++) { const int* e = d[(s + k) & 3]; if (open(p.x + e[0], p.y, p.z + e[2]) && open(p.x + e[0], p.y - 1, p.z + e[2])) { set(p, AIR); set(p.x + e[0], p.y - 1, p.z + e[2], b); break; } } }
+        static const int d[6][3] = { {1,0,0},{-1,0,0},{0,0,1},{0,0,-1},{0,-1,0},{0,1,0} }; flowTick++; int n = tmin(budget, (int)liq.size());
+        for (int q = 0; q < n; q++) { iv3 p = liq.front(); liq.pop_front(); bool here = plr < 0 || abs((p.y >> 5) - plr) <= 3; if (here && plr >= 0) for (auto& k : d) here = here && has(p.x + k[0], p.y + k[1], p.z + k[2]); if (!here) { if (later.size() < 20000) later.push_back(p); continue; }
+            u8 b = get(p), kind = liqOf(b); if (!kind) continue; if (kind == LAVA && (flowTick & 3)) { liq.push_back(p); continue; }
+            bool fused = false; for (auto& k : d) { u8 o = liqOf(get(p.x + k[0], p.y + k[1], p.z + k[2])); if (!o || o == kind) continue; if (kind == LAVA) set(p, BASALT); else set(p.x + k[0], p.y + k[1], p.z + k[2], BASALT); fused = true; break; } if (fused) continue;
+            const int base = (kind == WATER ? WF1 : LF1) - 1, fall = kind == WATER ? WFALL : LFALL; u8 under = get(p.x, p.y - 1, p.z);
+            if (b != kind) { int want = AIR; if (liqOf(get(p.x, p.y + 1, p.z)) == kind) want = fall; else { int m = 0, src = 0; for (int k = 0; k < 4; k++) { int X = p.x + d[k][0], Z = p.z + d[k][2]; u8 o = get(X, p.y, Z); if (liqOf(o) != kind) continue; if (o == kind) src++; if (spreads(X, p.y, Z, o, kind)) m = tmax(m, liqLvl(o)); } if (kind == WATER && src >= 2 && (under == WATER || (!runsInto(under) && !liqOf(under)))) want = WATER; else if (m > 1) want = base + m - 1; }
+                if (want != b) { set(p, (u8)want); continue; } }
+            if (runsInto(under)) { pour(p.x, p.y - 1, p.z, fall); continue; } int lv = liqLvl(b) - 1; if (lv < 1 || !spreads(p.x, p.y, p.z, b, kind)) continue;
+            int far_[4], best = 100; bool open[4]; for (int k = 0; k < 4; k++) { int X = p.x + d[k][0], Z = p.z + d[k][2]; u8 o = get(X, p.y, Z); open[k] = runsInto(o); far_[k] = open[k] || (liqOf(o) == kind && liqLvl(o) < liqLvl(b)) ? dropDist(X, p.y, Z, p.x, p.z, kind, kind == WATER ? 4 : 2) : 100; best = tmin(best, far_[k]); }
+            if (best < 100) for (int k = 0; k < 4; k++) if (open[k] && far_[k] == best) pour(p.x + d[k][0], p.y, p.z + d[k][2], base + lv); }
+    }
+    // The liquid at a point (WATER, LAVA or 0), knowing that running liquid does not reach the top of its block.
+    u8 wet(vec3 p) { int y = ifloor(p.y); u8 b = get(ifloor(p.x), y, ifloor(p.z)); u8 k = liqOf(b); return k && p.y - y < liqH(b) ? k : (u8)0; }
+    // Which way a liquid carries things: along the slope, or straight down in a fall.
+    vec3 current(iv3 p) { static const int d[4][2] = { {1,0},{-1,0},{0,1},{0,-1} }; u8 b = get(p), kind = liqOf(b); vec3 s = V(0, 0, 0); if (!kind) return s; if (b == WFALL || b == LFALL) { if (!spreads(p.x, p.y, p.z, b, kind)) return V(0, -1, 0); } for (auto& e : d) { u8 o = get(p.x + e[0], p.y, p.z + e[1]); int k = liqOf(o) == kind ? liqLvl(b) - liqLvl(o) : runsInto(o) && b != kind ? 1 : 0; s += V((float)e[0], 0, (float)e[1]) * (float)k; } return len(s) > 0.01f ? norm(s) : s; }
+    // A chunk that has just arrived: set anything in it running that has somewhere to go (springs, or a flow that was cut short).
+    void wakeChunk(const Chunk* c) {
+        for (int i = 0; i < CV; i++) { u8 b = c->b[i]; if (!(BD[b].fl & F_LIQ) || liq.size() >= 20000) continue; int x = i & 31, y = i >> 5 & 31, z = i >> 10; bool go = b != WATER && b != LAVA; if (!go) go = (y > 0 && runsInto(c->b[i - 32])) || (x > 0 && runsInto(c->b[i - 1])) || (x < 31 && runsInto(c->b[i + 1])) || (z > 0 && runsInto(c->b[i - 1024])) || (z < 31 && runsInto(c->b[i + 1024])); if (go) { iv3 p = { c->cx * 32 + x, c->ly * 32 + y, c->cz * 32 + z }; liq.push_back(p); } }
     }
     void stream(int pl) {
-        collect(true); std::vector<int> want; for (int dl = 0; dl <= 4; dl++) for (int sg = 0; sg < 2; sg++) { int l = sg ? pl + dl : pl - dl; if ((sg && !dl) || l < 0 || l >= LAYERS || dl > 4 || (sg && dl > 3)) continue; for (int i = 0; i < 64; i++) { int k = l * 64 + i; if (!grid[k] && !pending[k]) want.push_back(k); } }
+        collect(true); if (pl != plr || fresh) { plr = pl; fresh = false; for (auto& p : later) if (liq.size() < 20000) liq.push_back(p); later.clear(); } std::vector<int> want; for (int dl = 0; dl <= 4; dl++) for (int sg = 0; sg < 2; sg++) { int l = sg ? pl + dl : pl - dl; if ((sg && !dl) || l < 0 || l >= LAYERS || dl > 4 || (sg && dl > 3)) continue; for (int i = 0; i < 64; i++) { int k = l * 64 + i; if (!grid[k] && !pending[k]) want.push_back(k); } }
         int unp = 0; { std::lock_guard<std::mutex> l(mx);
             for (size_t i = 0; i < jobs.size();) { if (abs((jobs[i] >> 6) - pl) > 5) { pending[jobs[i]] = 0; jobs.erase(jobs.begin() + i); } else i++; }
             for (int k : want) { if (!packed[k].empty()) continue; if (jobs.size() > 160) break; jobs.push_back(k); pending[k] = 1; } }
