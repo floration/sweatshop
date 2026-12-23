@@ -828,7 +828,7 @@ struct Game {
                     if (!en[k].dead) {
                         vec3 c = delta(center(en[k]), m.p);
                         float s = clampf(dot(c, d), 0, L);
-                        if (len(c - d * s) < EDEF[en[k].type].rad + .6f || meshHit(en[k], m.p, d, L) >= 0) {
+                        if (len(c - d * s) < EDEF[en[k].type].rad + 1.2f || meshHit(en[k], m.p, d, L) >= 0) {
                             hit = true;
                             at = m.p + d * s;
                             break;
@@ -923,13 +923,16 @@ struct Game {
         if (t > maxT) t = -1;
         return m < 0 ? t : t < 0 ? m : tmin(t, m);
     }
-    // One bullet's worth: the nearest thing along the line gets it. Shotgun pellets lose bite with distance.
-    void hitscan(vec3 d, float range, float amt, int kind) {
-        vec3 o = eye();
-        Hit h;
-        float best = land.cast(o, d, range, h) ? h.t : range;
-        bool wall = best < range;
+    // How far past an enemy's body a shot may go by and still count, in metres. Kinds: 1 rifle, 2 revolver, 3 a shotgun pellet.
+    static float nearMiss(int kind, float L, int type) {
+        float w = kind == 2 ? .75f + .026f * L : kind == 3 ? .30f + .008f * L : .60f + .020f * L;
+        return tmin(w * (type == E_MINE || EDEF[type].boss ? .5f : 1), L * .2f);
+    }
+    // Who a shot along this line hits, or -1. Whatever is dead on the line comes first; if that is nobody, the closest near miss that
+    // you can see. best is the distance to the wall going in and to the hit coming out, at is where it lands.
+    int findHit(vec3 o, vec3 d, int kind, float& best, vec3& at) const {
         int who = -1;
+        float range = best;
         for (size_t i = 0; i < en.size(); i++)
             if (!en[i].dead) {
                 float t = hitRay(en[i], o, d, best);
@@ -938,7 +941,36 @@ struct Game {
                     who = (int)i;
                 }
             }
-        vec3 at = o + d * best;
+        at = o + d * best;
+        if (who >= 0) return who;
+        float least = 1;
+        for (size_t i = 0; i < en.size(); i++) {
+            const Enemy& e = en[i];
+            if (e.dead || e.warp > .35f) continue;
+            float rad = EDEF[e.type].rad;
+            vec3 c = delta(center(e), o);
+            float along = dot(c, d);
+            if (along <= 0 || along > (kind == 3 ? 95 : 230)) continue;
+            vec3 off = d * along - c;
+            float side = len(off), miss = tmax(0.0f, side - rad) / nearMiss(kind, along, e.type);
+            if (miss >= least) continue;
+            vec3 q = c + off * (tmin(side, rad * .7f) / tmax(side, .01f)) - d * (rad * .5f);
+            if (!land.sees(o, o + q)) continue;
+            least = miss;
+            who = (int)i;
+            at = o + q;
+            range = len(q);
+        }
+        best = range;
+        return who;
+    }
+    // One bullet's worth. Shotgun pellets lose bite with distance.
+    void hitscan(vec3 d, float range, float amt, int kind) {
+        vec3 o = eye(), at;
+        Hit h;
+        float best = land.cast(o, d, range, h) ? h.t : range;
+        bool wall = best < range;
+        int who = findHit(o, d, kind, best, at);
         if (kind == 3) amt *= 1 - clampf((best - 12) / 48, 0, .75f);
         vec3 mz = o + right() * .16f - cross(right(), look()) * .13f + look() * .75f;
         Trail t = { mz, at, 0, kind == 3 ? .06f : kind == 2 ? .13f : .09f, kind == 1 ? 0 : kind };
@@ -1383,7 +1415,7 @@ struct Game {
                 if (e.dead || e.warp > 0 || e.ramT > 0) continue;
                 vec3 d = delta(center(e), mid());
                 float L = len(d);
-                if (L > EDEF[e.type].rad + 2.0f + len(p.vel) * dt) continue;
+                if (L > EDEF[e.type].rad + 3.0f + len(p.vel) * dt) continue;
                 d = d * (1 / tmax(L, .01f));
                 if (dot(d, lk) < .15f) continue;
                 vec3 rv = p.vel - e.vel;

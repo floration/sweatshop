@@ -2204,6 +2204,57 @@ static int selfTest(int only) {
             }
             ck(n > 1000 && hit >= n - 2, "every part of every enemy you can see can be hit (%d of %d shots)", hit, n);
         }
+        { // near misses count, but not through walls, and never instead of what you are really aiming at
+            G.start(4242, 0);
+            vec3 o = openAir(12), d = V(0, 0, 1), at;
+            for (int k = 0; k < 4000; k++) {
+                d = norm(V(rnd(-1, 1), rnd(-.4f, .4f), rnd(-1, 1)));
+                Hit h;
+                bool clear = !l.cast(o, d, 95, h);
+                for (int i = 0; i < 12 && clear; i++)
+                    clear = !l.cast(o, norm(d + V(cosf(i * .52f), sinf(i * .52f), sinf(i * 1.7f)) * .09f), 95, h);
+                if (clear) break;
+            }
+            vec3 side = norm(cross(d, V(0, 1, 0)));
+            float wide[4][3] = {}, old[3] = {}, dist[3] = { 20, 40, 80 };
+            for (int r = 0; r < 3; r++) {
+                G.en.clear();
+                G.spawnAt(E_GNAT, o + d * dist[r], V(0, 0, 0), false);
+                for (float x = 0; x < 8; x += .05f) {
+                    vec3 q = norm(d * dist[r] + side * x);
+                    if (G.hitRay(G.en[0], o, q, 95) >= 0) old[r] = x;
+                    for (int kind = 1; kind < 4; kind++) {
+                        float best = 95;
+                        if (G.findHit(o, q, kind, best, at) == 0) wide[kind][r] = x;
+                    }
+                }
+            }
+            ck(wide[1][1] > old[1] * 1.6f && wide[2][1] > wide[1][1] && wide[3][1] > old[1] && wide[2][2] < 5,
+               "shots forgive: a gnat 20, 40, 80 m away is hit within %.1f, %.1f, %.1f m by the rifle, %.1f, %.1f, %.1f by the revolver, "
+               "%.1f, %.1f, %.1f by a pellet (its body alone: %.1f, %.1f, %.1f)",
+               wide[1][0], wide[1][1], wide[1][2], wide[2][0], wide[2][1], wide[2][2], wide[3][0], wide[3][1], wide[3][2], old[0],
+               old[1], old[2]);
+            G.en.clear();
+            G.spawnAt(E_GNAT, o + d * 25 + side * 1.6f, V(0, 0, 0), false);
+            G.spawnAt(E_GNAT, o + d * 40, V(0, 0, 0), false);
+            float best = 95;
+            bool exact = G.findHit(o, d, 2, best, at) == 1;
+            best = 95;
+            bool behind = G.findHit(o, -d, 2, best, at) >= 0;
+            int n = 0, through = 0;
+            for (int k = 0; k < 4000 && n < 200; k++) {
+                vec3 w = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)));
+                Hit h;
+                if (!l.cast(o, w, 90, h)) continue;
+                G.en.clear();
+                G.spawnAt(E_GNAT, o + w * (h.t + 4), V(0, 0, 0), false);
+                best = h.t;
+                n++;
+                through += G.findHit(o, w, 2, best, at) >= 0;
+            }
+            ck(exact && !behind && n > 50 && !through,
+               "a shot goes to what is under the crosshair first, never behind you, never through a wall (%d of %d)", through, n);
+        }
         {
             int n = 0, got = 0, solid = 0;
             for (int lv = 0; lv < 8; lv += 2) {

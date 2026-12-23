@@ -24,6 +24,8 @@ shield    hits as hard as you are going: double the speed, four times the damage
           Fire rate, burst rounds and magazine become harder rams, a shockwave and a tougher guard.
 missiles  lock on to whatever is near the crosshair, chase it and explode. Aim at your feet to launch yourself.
 shotgun   nine pellets, short range, and it throws you backwards. Point it down and fly.
+Aim is forgiving: a shot that passes close to an enemy you can see still hits it, most of all with the revolver.
+What is right under the crosshair always comes first. How close is close enough: nearMiss() in game.h.
 Every upgrade that says damage or attack speed counts for all of them. The revolver stops at six shots a second;
 attack speed past that goes into the damage of each round.
 
