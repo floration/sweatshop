@@ -11,8 +11,10 @@ wasd                move              shift  run        space  jump
 mouse               look
 left mouse          punch, swing, fire. hold it to keep going. throws what you are carrying
 right mouse         pick up / put down (up to 48 kg)
-0-9 or wheel        tools (0 is the tenth)
-r                   turn the saw blade between upright and flat. while placing: turn the object
+1-7                 a weapon category: takes what you used last from it, pressed again the next one you own in it
+wheel               through every weapon you own
+r                   set off the sticky charges. with a saw in hand: turn the blade between upright and flat.
+                    while placing: turn the object
 q                   another one of whatever you ordered last. left mouse puts it down, shift keeps placing
 tab                 shop              c  clear the rubble away
 e                   climb into and out of the tank
@@ -43,8 +45,18 @@ yard & street         garden gnome, flower pot, mailbox, fire hydrant, phone boo
 vehicles              shopping cart, bicycle, moped, sedan, pickup, ice cream truck, school bus
 homes                 doghouse, tent, dollhouse, outhouse, camper, log cabin, house
 
-THINGS TO DO IT WITH  hands, claw hammer, baseball bat, sledgehammer, katana, cut-off saw, shotgun, dynamite,
-                      rocket launcher, tank
+WEAPONS
+25 of them in seven categories, on the right side of the shop (the wheel over that side goes through them). Wreck something
+with every weapon in a category and it pays a bonus, once: a fifth of what the set costs. Whatever did the last damage gets
+the credit, and a green check.
+
+1 blunt               hands, claw hammer, frying pan, baseball bat, crowbar (pulls seams apart), sledgehammer
+2 blades              machete, fire axe, katana
+3 throwing            brick, bowling ball, grenade
+4 power tools         nail gun, chainsaw (wood, not metal), cut-off saw, jackhammer
+5 guns                revolver, shotgun, minigun
+6 explosives          dynamite, sticky charges (up to eight, r sets them off), rocket launcher
+7 heavy               anvil drop, air strike (six bombs in a row where you point), tank
 
 THE KATANA
 It cuts in the direction your mouse is moving when you click; hold still and it alternates by itself. The blade really passes
@@ -70,11 +82,12 @@ SOURCE
 src/poly.h     materials, convex pieces, bonds, Voronoi cutting      src/phys.h   rigid bodies, contacts, breaking, load paths
 src/objects.h  the objects, with prices and pay                      src/scene.h  the lot, hands, tools (prices, energy), tank
 src/objects2.h, objects3.h, objects4.h   how the newer ones are built
+src/arms.h     the weapon categories and the newer weapons
 src/game.h     you, tools, money, shop, HUD                          src/fx.h     dust, sparks, chips, drawing the world
 src/audio.h    sound                                                 src/render.h Vulkan
 src/ui.h       interface and its own hand-drawn letters              src/main.cpp window, input, loop
-src/selftest.h breakit.exe --test start obj0-14 obj14-28 calm0-12 cut0-28 hold swing carry tank plays every object and tool by
+src/selftest.h breakit.exe --test start obj0-14 obj14-28 calm0-12 cut0-28 arms10-25 hold swing carry tank plays every object and tool by
                script in hidden windows, four at a time, and leaves a log and screenshots in test_results. The numbers pick
-               objects, 0-61. build.bat runs it when obj\autotest.txt holds the part names.
+               objects, 0-61, or for arms weapons, 10-25. build.bat runs it when obj\autotest.txt holds the part names.
 shaders/       GLSL. With the Vulkan SDK installed build.bat recompiles them into src/spv, otherwise it uses what is there.
 vkheaders/     Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT)

@@ -44,11 +44,17 @@ static void buildHands() {
 }
 
 // ---------------------------------------------------------------- tools. Handles run along y through the origin where the right hand holds.
-enum { T_HANDS, T_HAMMER, T_BAT, T_SLEDGE, T_KATANA, T_SAW, T_SHOTGUN, T_DYNAMITE, T_LAUNCHER, T_TANK, NTOOL };
+enum { T_HANDS, T_HAMMER, T_BAT, T_SLEDGE, T_KATANA, T_SAW, T_SHOTGUN, T_DYNAMITE, T_LAUNCHER, T_TANK,
+    T_PAN, T_CROWBAR, T_MACHETE, T_AXE, T_BRICK, T_BOWL, T_GRENADE, T_NAILER, T_CHAINSAW, T_JACK, T_REVOLVER, T_MINIGUN, T_CHARGE, T_ANVIL, T_STRIKE, NTOOL };   // saves know tools by these numbers: only ever add at the end
 struct ToolDef { const char* name; int price; float E, J, reach, wind, cycle; const char* note; };
 static const ToolDef TOOL[NTOOL] = {
     { "Hands",           0,     14,   5,   1.7f, .10f, .36f, "They came with you." }, { "Claw hammer", 15, 46, 10, 1.7f, .15f, .46f, "Sixteen ounces of steel." }, { "Baseball bat", 60, 135, 28, 2.1f, .20f, .62f, "White ash, 34 inches." }, { "Sledgehammer", 260, 420, 60, 2.2f, .34f, .95f, "Let the weight do the work." }, { "Katana", 550, 650, 14, 2.3f, .12f, .44f, "Cuts the way your mouse moves. Not for steel or stone." },
     { "Cut-off saw",     1000,  0,    0,   1.5f, 0,    0,    "Hold it on something. It goes through." }, { "Shotgun", 2600, 300, 2.6f, 60, 0, .78f, "Nine pellets a shot." }, { "Dynamite", 6500, 1.1e6f, 0, 0, .25f, .75f, "Lit, thrown, two and a half seconds." }, { "Rocket launcher", 16000, 2.6e6f, 0, 0, 0, 1.25f, "Mind what's behind you." }, { "Tank", 60000, 7e6f, 0, 0, 0, 2.1f, "Forty-two tonnes. Keys are in it." },
+    { "Frying pan", 35, 75, 16, 1.75f, .15f, .46f, "Cast iron. Hits the right note every time." }, { "Crowbar", 130, 150, 34, 1.9f, .18f, .56f, "Takes things apart at the seams." }, { "Machete", 180, 240, 10, 2.0f, .11f, .38f, "Cuts the way your mouse moves. Made for melons." }, { "Fire axe", 420, 330, 45, 2.2f, .30f, .85f, "In case of emergency, or not." },
+    { "Brick", 25, 95, 9, 0, .16f, .50f, "The classic. You have plenty." }, { "Bowling ball", 160, 300, 45, 0, .28f, .95f, "Fourteen pounds. Every one's a strike." }, { "Grenade", 1900, 2.4e5f, 0, 0, .22f, .65f, "Bounces. Count to two." },
+    { "Nail gun", 340, 30, 3, 40, 0, .12f, "Safety tip removed. It was in the way." }, { "Chainsaw", 700, 0, 0, 1.6f, 0, 0, "Loves wood. Hates metal." }, { "Jackhammer", 1400, 230, 24, 1.8f, 0, .075f, "Thirteen arguments a second." },
+    { "Revolver", 1200, 1100, 9, 80, 0, .48f, "Six shots, and then six more." }, { "Minigun", 12000, 380, 3.2f, 90, 0, .05f, "Give it a second to get going." },
+    { "Sticky charges", 9000, 9e5f, 0, 3.2f, 0, .35f, "Stick up to eight anywhere, step back, set them off." }, { "Anvil drop", 4000, 4.5e4f, 900, 60, 0, 1.3f, "Point at something. Look up." }, { "Air strike", 35000, 1.2e6f, 0, 90, 0, 6, "Six bombs in a row, where you point. Stand back." },
 };
 static GMesh g_tool[NTOOL], g_disc, g_rocket, g_stick, g_tankHull, g_tankTur, g_tankGun, g_link, g_wheelM, g_shell, g_forend, g_unit, g_chip[8], g_ground, g_tree[3], g_fence;
 
@@ -74,6 +80,7 @@ static void buildTools() {
     { Build u; u.next(); u.use(M_LIGHT, 0xffffffff); u.box(V(0, 0, 0), V(1, 1, 1)); g_unit = bakeBuild(u); }
     for (int k = 0; k < 8; k++) { Build c; c.next(); c.use(M_CONCRETE, 0xffffffff); if (k == 7) { c.use(M_PAPER, 0xffffffff); c.box(V(0, 0, 0), V(.105f, .0004f, .148f)); } else { Piece p = makeBox(V(-1, -.6f, -.8f), V(1, .6f, .8f)), q; u32 s = 77 + k * 1311; auto rr = [&](float a, float b2) { return a + (b2 - a) * ((rndu(s) >> 8) / 16777216.f); }; for (int i = 0; i < 6; i++) { vec3 n = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))); if (clipPiece(p, n, rr(.15f, .6f), q) == 1) p = q; } for (Face& f : p.f) for (int i = 0; i < f.n; i++) p.cn[f.s + i] = f.nrm; c.add(p); } g_chip[k] = bakeBuild(c); }
 }
+#include "arms.h"
 // Main battle tank, forward is -z, origin at ground level under the middle.
 static const float TKW = 1.42f, TK_AXY = .42f, TK_TOP = 1.02f; static const vec3 TK_TUR = { 0, 1.62f, .15f }, TK_GUN = { 0, .30f, -1.05f };
 static float trackPath(float s, vec3& p, float& ang) {   // position along one track loop (0..1), returns loop length
@@ -113,5 +120,5 @@ static void buildScene() {
     { std::vector<Vtx> v; for (int s = -1; s <= 1; s += 2) { float x = s * 27.7f; vec3 q[4] = { V(0, .05f, -22.8f), V(0, .05f, 20.7f), V(0, 2.08f, 20.7f), V(0, 2.08f, -22.8f) }; for (int j : { 0, 1, 2, 0, 2, 3 }) v.push_back(vtx(q[j] + V(x, 0, 0), V(-(float)s, 0, 0), M_FOLIAGE, 1, 0, 2, 0xffffffff, 0)); } g_fence = uploadMesh(v); }
     { Build w; w.next(); w.use(M_BRICK, rgb(.52f, .27f, .20f)); w.box(V(-46, 2.6f, -4), V(9, 2.6f, 13)); w.use(M_STEEL, rgb(.4f, .4f, .4f)); w.box(V(-46, 5.26f, -4), V(9.1f, .06f, 13.1f)); w.use(M_CRT, rgb(.10f, .13f, .15f)); for (int i = 0; i < 5; i++) w.box(V(-36.98f, 2.0f, -13.5f + i * 4.6f), V(.03f, 1.1f, 1.5f)); w.use(M_FABRIC, rgb(.16f, .30f, .24f)); w.box(V(-36.4f, 3.5f, -4), V(.7f, .05f, 12), rotZ(-.3f)); for (int i = 0; i < 3; i++) { float x = -34.f + i * 27; u32 cl[3] = { rgb(.78f, .76f, .70f), rgb(.62f, .68f, .72f), rgb(.74f, .66f, .54f) }; w.next(); w.use(M_SIDING, cl[i]); w.box(V(x, 2.7f, 48), V(5.5f, 2.7f, 4)); w.next(); w.use(M_SHINGLE, rgb(.30f, .28f, .28f)); vec3 q[8]; for (int k = 0; k < 8; k++) q[k] = V(x + (k & 1 ? 6.f : -6.f), k & 2 ? 8.1f : 5.35f, 48 + (k & 4 ? 1 : -1) * (k & 2 ? .03f : 4.6f)); w.hexa(q); w.next(); w.use(M_CRT, rgb(.08f, .10f, .12f)); for (int k = 0; k < 4; k++) w.box(V(x - 3.6f + k * 2.4f, k & 1 ? 1.6f : 4.1f, 43.98f), V(.55f, .75f, .03f)); } staticBody(w); }
     u32 s = 4242; auto rr = [&](float a, float c) { return a + (c - a) * ((rndu(s) >> 8) / 16777216.f); }; for (int i = 0; i < 9; i++) placeTree(i % 3, V(30.5f + rr(0, 2.2f), -.05f, -21 + i * 5.1f + rr(-1, 1)), rr(.95f, 1.45f), rr(0, 6)); for (int i = 0; i < 7; i++) placeTree((i + 1) % 3, V(-30.2f - rr(0, 1.8f), -.05f, -21 + i * 6.6f + rr(-1, 1)), rr(.8f, 1.2f), rr(0, 6)); for (int i = 0; i < 6; i++) if (i != 4) placeTree(i % 3, V(-22.f + i * 9.f, -.05f, 23.f), rr(.75f, 1.0f), rr(0, 6)); for (int i = 0; i < 30; i++) { float x = -85.f + i * 5.9f + rr(-1.5f, 1.5f); placeTree(i % 3, V(x, -.05f, 38 + rr(0, 7) + (i % 2) * 14), rr(1.4f, 2.4f), rr(0, 6)); } for (int i = 0; i < 22; i++) placeTree(i % 3, V((i % 2 ? 1 : -1) * rr(46, 82), -.05f, -46 + i * 4.f), rr(1.6f, 2.8f), rr(0, 6)); for (int i = 0; i < 12; i++) placeTree(i % 3, V(-60 + i * 11.f, -.05f, -48 + rr(-5, 4)), rr(2.0f, 2.9f), rr(0, 6));
-    buildHands(); buildTools(); buildTank();
+    buildHands(); buildTools(); buildArms(); buildTank();
 }
