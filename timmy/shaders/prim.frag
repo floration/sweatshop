@@ -240,6 +240,11 @@ void main() {
       else if (TH == GLASS) { oc = clamp(0.5 - (d - ow * 1.05) / aa, 0.0, 1.0); ink = lead(d / (ow * 0.55) - 1.0); }
       else if (TH == NIGHT) oc = max(clamp(0.5 - (d - ow * 0.30) / aa, 0.0, 1.0) * 0.85, (1.0 - smoothstep(-ow * 0.8, ow * 1.9, thrown)) * 0.55);
       else if (TH == FELT) { oc = (1.0 - smoothstep(-ow * 0.8, ow * 2.0, thrown)) * 0.62; ink = vec3(0.07, 0.04, 0.06); }
+      else if (TH == MOSAIC) { oc = max(clamp(0.5 - (d - ow * 0.85) / aa, 0.0, 1.0), (1.0 - smoothstep(-ow * 0.8, ow * 1.7, thrown)) * 0.55); ink = vec3(0.030, 0.026, 0.036); }
+      else if (TH == ENAMEL) { oc = max(clamp(0.5 - (d - ow * 0.95) / aa, 0.0, 1.0), (1.0 - smoothstep(-ow * 0.8, ow * 1.9, thrown)) * 0.55); ink = mix(goldc(0.95 - 0.75 * abs(d / ow * 2.0 - 0.7)), vec3(0.02), smoothstep(ow * 0.80, ow * 0.95, d)); }
+      else if (TH == UV) { oc = clamp(0.5 - (d - ow * 0.90) / aa, 0.0, 1.0); ink = vec3(0.008, 0.0, 0.02); }
+      else if (TH == GEMS) { oc = max(clamp(0.5 - (d - ow * 0.55) / aa, 0.0, 1.0), (1.0 - smoothstep(-ow * 0.8, ow * 1.9, thrown)) * 0.62); ink = vec3(0.02, 0.012, 0.035); }
+      else if (TH == PAPER) { oc = max(clamp(0.5 - (d - ow * 0.35) / aa, 0.0, 1.0) * 0.75, (1.0 - smoothstep(-ow * 0.9, ow * 2.1, thrown)) * 0.70); ink = vec3(0.035, 0.020, 0.070); }
       else { oc = max(clamp(0.5 - (d - ow * 0.85) / aa, 0.0, 1.0), clamp(0.5 - (under - ow * 0.95) / aa, 0.0, 1.0)); ink = BLK; }
     }
     oc *= (1.0 - cover) * fCo.a; f += vec4(ink * oc, oc);

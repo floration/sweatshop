@@ -464,16 +464,24 @@ Gritty 90s dark fantasy, like a prerendered model on a CD-ROM, after its neighbo
 - Your lives are a skull full of blood that drains as balloons get through.
 - The font, "Rootcarve", is drawn for this game: Roman capitals with cut serifs, small capitals instead of lowercase.
 
-### Five candidate looks
+### Ten candidate looks
 
-Drawn by `shaders/themes.glsl`, chosen when the pipeline is made (`g_theme` in render.h). The game still uses its own look;
-the tests `theme1` to `theme5` render the same moment in each, so one can be picked. Rules never change with the look.
+Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in render.h). The game still
+uses its own look; the tests `theme1` to `theme10` render the same moment in each, so one can be picked. Rules never change with the look.
 
 1. Woodcut: black engraving lines on aged paper, tinted by hand.
 2. Stained Glass: jewel-colored panes in lead with the sun behind them.
 3. Lantern Night: moonlight, and every balloon is a paper lantern that lights the road under it.
 4. Stitched: a felt and burlap quilt, everything sewn on.
 5. Horror Comic: heavy ink, halftone dots, colors printed slightly off.
+
+Stained Glass was the favorite of those (December 2026), so the next five share its strong color and its real craft:
+
+6. Mosaic: glass and gold tiles laid in fans, some of them catching the light.
+7. Enamel: glossy color poured between gold wires, scrolls in the empty spaces.
+8. Black Velvet: fluorescent paint on black under an ultraviolet lamp.
+9. Gemstone: everything is cut and faceted, the road is polished agate, the ground a split geode.
+10. Paper Lightbox: stacked sheets of cut paper with a lamp behind them.
 
 In all of them black, white, striped and metal balloons must stay easy to tell apart.
 
