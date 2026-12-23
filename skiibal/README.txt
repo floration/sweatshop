@@ -15,7 +15,8 @@ A D          carve left / right
 S            brake / snowplough (there's no tuck: speed comes from the slope and the scoring boosts;
              you skate along on your own if you nearly stop)
 space        jump: tap for a hop, hold and let go for a full jump (charges in 0.3 s)
-in the air:  A D spin (and bend your line a little, to steer a landing), W front flip, S back flip, shift grab
+in the air:  A D drift left / right to pick where you land (they never turn you), W front flip, S back flip,
+             shift grab
              space STOMP: drive straight down, squared up for a clean landing that never hurts, and the
              landing blast flattens anyone close (STOMPED, two or more is a special). Needs 2.5 m of
              air under you, and 2.5 s between stomps
@@ -30,7 +31,7 @@ tab          SETTINGS (anywhere; pauses the run)
 
 SETTINGS
 TAB opens a slider for every number in the game, in tabs: SKIING (gravity, max speed, drag, grip, turn,
-carve, skate, jump, spin, landing tolerances, tree smashing, boost, health), CAMERA (FOV, FOV widening,
+carve, skate, jump, air drift, flips, landing tolerances, tree smashing, boost, health), CAMERA (FOV, FOV widening,
 shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
 spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer range/heat, burn time, axe
 reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
@@ -90,7 +91,7 @@ RAILS    a yellow-ended rail between two tall pennants. Ski straight up its ramp
          (you lock on if you're close and lined up; any trick you were doing is scored). It carries you to the
          end, paying by the metre, with the combo clock frozen. Jump off any time; hold A or D as you jump to
          pick the side.
-PERFECT  come down from a spin or flip dead square and upright: PERFECT LANDING, bonus points, a shove
+PERFECT  come down from a flip dead upright: PERFECT LANDING, bonus points, a shove
          downhill and none of the speed a normal landing costs.
 A tree you're too slow to smash can't pin you: lean on it for a moment and it goes over.
 Sliders: MOUNTAIN (course and rail chance), SKIING (rail catch distance and friction, how square is perfect),
@@ -204,9 +205,9 @@ you're in the air too), AIR STRIKE (rocket direct hit fired while you're airborn
 both airborne), COLLATERAL / MEGA COLLATERAL (one bullet, several men), MULTI BLAST, SHREDDER, MEAT GRINDER.
 
 SCORING
-Everything you do adds points and +1 to the multiplier: kills (headshot, +AIR, +SPIN while rotating, +LONG
+Everything you do adds points and +1 to the multiplier: kills (headshot, +AIR, +FLIP while flipping, +LONG
 over 90 m, +CLOSE, +TUMBLE while crashing), COLLATERAL xN, CHAIN REACTION, SNOWBALL SNIPED, N IN A ROW (shots
-that hit, unbroken), tricks (180s..., front/back flips, doubles, MUTE GRAB, BIG AIR, SWITCH), CLOSE CALL
+that hit, unbroken), tricks (front/back flips, doubles, MUTE GRAB, BIG AIR), CLOSE CALL
 (brushing past a tree fast), SNOWMAN, TIMBER!. Every point lands on your score the moment you earn it, so
 the counter only ever goes up; the combo multiplier is a bonus on top that banks when its bar runs out (the
 bar is frozen while you're in the air). A snowball hit or a wipeout loses only the multiplier bonus, and
@@ -216,8 +217,8 @@ and after a couple of repeats stops raising the multiplier. The popup shows "aga
 Every scoring move also kicks you downhill a bit faster (RUSH: FOV punch, speed lines), so playing well
 means going faster. Jump is buffered and has a little coyote time, so a press just early or just late
 off a lip still fires.
-Land with your skis along your direction of travel and upright, or you wipe out. Forwards and backwards are
-the same thing: land a 180 and you just ride on - the view and crosshair stay exactly where you were looking.
+Land upright or you wipe out. Coming down while drifting sideways is fine, and the view and crosshair stay
+exactly where you were looking.
 SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 100 km/h rising to
 x2 at 190 km/h (the slope alone won't get you there; the speed boosts from scoring do) (POINTS xN shows above the speedo). SCORING tab has the numbers.
 Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
@@ -230,7 +231,8 @@ from ..\hangtown once and live in src\ after that. If a file named shots.req exi
 skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into shots\ and logs to skiibal.log.
 A file named feel.req makes it run skiibal.exe --feel instead (or as well): the autopilot rides six mountains without a
 window and feel.log says how they ride (speed, air, hops, crashes per zone, gates made and missed, grinds), anywhere the autopilot got stuck,
-whether anything solid stands in a gate or on a rail, and that stomp and jump still work.
+whether anything solid stands in a gate or on a rail, that stomp and jump still work, and that A / D in the air move you without
+turning you or adding speed.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
@@ -241,6 +243,7 @@ game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
 ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights
 shaders\  sky.frag (sky, clouds, northern lights), world.* (light on everything), bloom.frag (glow, sunbeams)
-draw.h    terrain grid (cached), forest, decor, people, gibs, blood, viewmodel
+draw.h    terrain grid (cached), forest, decor, gibs, blood
+models.h  everyone on the mountain, your legs and skis, your hands and the guns
 audio.h   synthesised sound effects + mixer;  jungle.h / leads.h  the music
 engine.h  window, input, Vulkan renderer;  main.cpp  loop, HUD, screens, autopilot

@@ -4,6 +4,7 @@
 // Kinds: 0 lit, 1 plain (billboards: the light around it, no direction), 2 glowing (shines by itself, colour / 3),
 //        3 fir boughs (cut out by the texture's alpha; alpha = how much sun gets in), 4 snow (alpha = how much of the sun reaches it).
 //        For 0..2 alpha scales the fog.
+//        5 people and what they carry (alpha = how much of the sun reaches them): the layer says what it's made of.
 // Alpha out is how much a pixel glows (see bloom.frag).
 #include "sky.glsl"
 layout(set = 0, binding = 0) uniform sampler2DArray tex;
@@ -14,7 +15,13 @@ layout(location = 2) in vec4 col;
 layout(location = 3) in vec3 rel;
 layout(location = 4) in vec3 nrm;
 layout(location = 0) out vec4 o;
-const uint CORD = 1u, BARK = 3u, ROCK = 4u, PACKED = 7u;   // texture layers with something extra going on (enum in engine.h)
+const uint CORD = 1u, BARK = 3u, ROCK = 4u, PACKED = 7u, FLAT = 2u, WOOD = 5u, CLOTH = 10u, PUFF = 11u, FUR = 12u, METAL = 13u, GRIP = 14u, PAINT = 15u;   // texture layers with something extra going on (enum in engine.h)
+
+// how things shine. x: highlight, y: how tight it is, z: how much of the sky and snow it mirrors
+vec3 sheen(uint layer) {
+    return layer == METAL ? vec3(0.62, 46.0, 0.40) : layer == FLAT ? vec3(0.55, 80.0, 0.24) : layer == PAINT ? vec3(0.30, 34.0, 0.10) : layer == WOOD ? vec3(0.20, 26.0, 0.05)
+         : layer == GRIP ? vec3(0.13, 14.0, 0.03) : layer == PUFF ? vec3(0.13, 12.0, 0.03) : vec3(0.0, 8.0, 0.0);
+}
 
 // untouched snow is carved by the wind: long low ridges across it, broken up, over gentler dunes. x: height, yz: slope
 vec3 drifts(vec2 w) {
@@ -31,7 +38,7 @@ void main() {
     if (kind == 2u) {
         c *= 3.0; float m = max(c.r, max(c.g, c.b)); glow = clamp(m - 0.55, 0.0, 1.0) * mix(0.35, 0.85, g.amb.w); fogA *= 0.55;   // lights carry through the haze
     } else {
-        vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz; float vis = kind >= 3u ? col.a : 1.0, snowy = kind == 4u ? 1.0 : 0.0;
+        vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz + pc.extra.xz; float vis = kind >= 3u ? col.a : 1.0, snowy = kind == 4u ? 1.0 : 0.0;
         if (kind == 4u) {
             float nearK = 1.0 / (1.0 + dist * dist / 900.0); vec2 slope = vec2(0.0); float tone = 0.0;
             if (layer == CORD) {   // groomed: uv is metres / 6 across and along the run, so the machine's lines follow the bends
@@ -60,7 +67,9 @@ void main() {
         else {
             float wave = 0.75 + 0.25 * sin(g.misc.x * 0.6 + w.x * 0.03 + w.y * 0.021), ndl = dot(n, g.key.xyz);
             if (kind == 3u) ndl = ndl * 0.65 + 0.35;   // light gets in among the needles
+            if (kind == 5u && (layer == CLOTH || layer == PUFF || layer == FUR)) ndl = ndl * 0.80 + 0.20;   // and wraps round soft things
             L = g.amb.rgb * (0.55 + 0.45 * (0.5 + 0.5 * n.y)) * (kind == 3u ? 0.55 + 0.45 * col.a : 1.0) + g.keyCol.rgb * max(ndl, 0.0) * vis * cs + g.aur.rgb * (0.35 + 0.65 * max(n.y, 0.0)) * wave;
+            if (kind == 5u) L += g.keyCol.rgb * (0.20 * max(0.35 - n.y, 0.0) * (0.4 + 0.6 * vis) * cs);   // the snow throws light back up at them
         }
         for (int i = 0; i < int(g.misc.z); i++) {
             vec3 v = g.lp[i].xyz - rel; float r = g.lp[i].w, d2 = dot(v, v); if (d2 > r * r) continue;
@@ -69,7 +78,16 @@ void main() {
         // the lamp on your helmet
         float cone = smoothstep(0.80, 0.975, dot(dir, g.camF.xyz)), reach = 1.0 / (1.0 + dist * dist / 900.0);
         L += vec3(1.0, 0.93, 0.80) * g.aur.w * cone * reach * smoothstep(0.7, 3.0, dist) * (kind == 1u ? 0.5 : 0.45 + 0.55 * abs(dot(n, dir)));
-        c *= L * (1.0 + 0.12 * snowy);
+        vec3 bare = c; c *= L * (1.0 + 0.12 * snowy);
+        if (kind == 5u) {
+            vec3 m = sheen(layer); float rim = pow(1.0 - clamp(dot(n, -dir), 0.0, 1.0), 4.0);
+            if (m.x > 0.0) {
+                float worn = 0.35 + 0.95 * tx.g; vec3 r = reflect(dir, n), hv = normalize(g.key.xyz - dir), snow = g.amb.rgb * 0.80 + g.keyCol.rgb * 0.45 * (0.4 + 0.6 * vis);
+                vec3 e = mix(snow, hazeCol(normalize(vec3(r.x, max(r.y, 0.02), r.z))), smoothstep(-0.12, 0.12, r.y)); if (layer == METAL) e *= 0.35 + 0.65 * bare / max(max(bare.r, max(bare.g, bare.b)), 0.02);   // (gold mirrors gold)
+                c = c * (1.0 - m.z * 0.45) + e * (m.z * worn * (0.32 + 0.68 * rim)) + g.keyCol.rgb * (m.x * worn * pow(max(dot(n, hv), 0.0), m.y) * vis * cs);
+            } else c += (g.amb.rgb * 0.35 + g.keyCol.rgb * 0.20 * vis) * bare * rim;   // light catching the fluff at the edges
+            c = soft(c, 0.70, 0.28);
+        }
         if (kind == 4u) {
             // looking towards a low sun, snow shines
             vec3 hv = normalize(g.key.xyz - dir); c += g.keyCol.rgb * (0.30 * pow(max(dot(n, hv), 0.0), 22.0) * vis * cs * snowy);

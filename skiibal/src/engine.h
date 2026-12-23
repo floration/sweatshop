@@ -105,7 +105,7 @@ static Env g_env = {};
 struct BloomPC { float p[4], sun[4], sunCol[4]; }; static BloomPC g_bloom = {};   // sun: where it is on screen (0..1), z: shafts; p[1]: glow strength
 
 static const int SW = 640, SH = 360, UIW = 640, UIH = 360, FIF = 2, TEXN = 128, TEXMIPS = 7;
-enum { L_POWDER, L_CORD, L_FLAT, L_BARK, L_ROCK, L_WOOD, L_NEEDLE, L_PACKED, L_FIR, L_LOG, LAYERS };   // (world.frag knows CORD, BARK, ROCK and PACKED by number)
+enum { L_POWDER, L_CORD, L_FLAT, L_BARK, L_ROCK, L_WOOD, L_NEEDLE, L_PACKED, L_FIR, L_LOG, L_CLOTH, L_PUFF, L_FUR, L_METAL, L_GRIP, L_PAINT, LAYERS };   // (world.frag knows most of these by number; 16 is all that fits in a vertex)
 static const VkDeviceSize VBYTES = 40 * 1024 * 1024;
 static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT;
 
@@ -211,6 +211,12 @@ static float tfbm(float x, float y, int seed, int base = 4) {
     for (int o = 0, f = base; o < 4; o++, f *= 2) { s += tnoise(x * f / 64.0f, y * f / 64.0f, f, seed + o) * a; t += a; a *= 0.5f; }
     return s / t;
 }
+// noise stretched as you like: nx by ny cells to a tile, seamless both ways
+static float anoise(float x, float y, int nx, int ny, u32 seed) {
+    x *= nx / 64.0f; y *= ny / 64.0f; int xi = (int)floorf(x), yi = (int)floorf(y); float fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    auto h = [&](int a, int b) { return (hash2(((a % nx) + nx) % nx, ((b % ny) + ny) % ny, seed * 7919u) & 0xffffff) / 16777216.0f; };
+    return lerpf(lerpf(h(xi, yi), h(xi + 1, yi), fx), lerpf(h(xi, yi + 1), h(xi + 1, yi + 1), fx), fy);
+}
 static void genTextures(std::vector<u8>& out) {
     out.assign(TEXN * TEXN * 4 * LAYERS, 255); const float S = 64.0f / TEXN;
     for (int L = 0; L < LAYERS; L++) for (int py = 0; py < TEXN; py++) for (int px = 0; px < TEXN; px++) {
@@ -230,6 +236,25 @@ static void genTextures(std::vector<u8>& out) {
             float f = y / 8.0f, fy = f - floorf(f), r = fabsf(fy * 2 - 1); int row = (int)f; float gr = tnoise(x / 8.0f, y * 1.0f, 64, 40 + row % 3);
             if (r > 0.90f) { v = 0.95f; tint = V(0.70f, 0.78f, 0.90f); } else v = (0.42f + 0.50f * sqrtf(1 - r * r) + (fy < 0.5f ? 0.07f : -0.07f)) * (0.78f + 0.30f * gr) * (0.86f + 0.24f * ((hash2(row, 3, 41) & 255) / 255.0f));
             int kx = (int)(hash2(row, 5, 42) % 64); float dk = len(V((float)(xi - kx) * 0.7f, (fy - 0.5f) * 8, 0)); if (r <= 0.9f && dk < 1.6f) v *= 0.55f; } break;   // a knot here and there
+        // what people wear and carry. On a limb x runs along it and y goes round
+        case L_CLOTH: {   // a shell jacket: soft folds across the limb, sharp creases, a fine weave
+            float wb = anoise(x, y, 4, 4, 201) * 9, f = anoise(x + wb, y, 9, 4, 202), f2 = anoise(x + wb * 0.6f, y, 17, 7, 203), cr = 1 - fabsf(f2 * 2 - 1);
+            v = 0.60f + 0.42f * f + 0.10f * f2 - 0.16f * powf(cr, 9) + (((px + py) & 1) ? 0.018f : -0.018f) + (sp - 0.5f) * 0.05f; } break;
+        case L_PUFF: {   // quilted down: four fat baffles, puckered along the stitching
+            float f = x / 16.0f + (anoise(x, y, 4, 8, 211) - 0.5f) * 0.10f, r = fabsf((f - floorf(f)) * 2 - 1), pk = anoise(x, y, 16, 22, 212);
+            v = 0.50f + 0.46f * sqrtf(tmax(0.0f, 1 - r * r * r)) + (pk - 0.5f) * (0.08f + 0.30f * r) + (n - 0.5f) * 0.12f; if (r > 0.93f) v = (py & 3) < 2 ? 0.34f : 0.44f; } break;
+        case L_FUR: {   // hair lying along the limb, in clumps
+            float cl = anoise(x + 5 * anoise(x, y, 5, 5, 221), y, 5, 14, 222), st = anoise(x, y, 7, 58, 223), st2 = anoise(x + 13, y, 14, 64, 224);
+            v = 0.56f + 0.24f * cl + 0.26f * st + 0.14f * st2; if (cl < 0.28f) v *= 0.84f; } break;
+        case L_METAL: {   // blued steel: brushed along its length, worn, scratched
+            float br = anoise(x, y, 3, 64, 231), sc1 = anoise(x, y, 6, 61, 232), sc2 = anoise(x + y, y - x, 4, 64, 233), wr = tfbm(x, y, 234, 4);
+            v = 0.66f + 0.13f * br + (n - 0.5f) * 0.22f; if (sc1 > 0.90f || sc2 > 0.945f) v += 0.24f; if (wr > 0.61f) v += 0.13f; if (wr < 0.36f) v -= 0.12f; } break;
+        case L_GRIP: {   // glove leather, rubber: pebbled and creased
+            float pb = anoise(x, y, 30, 30, 241), cr = 1 - fabsf(anoise(x, y, 7, 11, 242) * 2 - 1);
+            v = 0.76f + 0.16f * pb + 0.12f * (n - 0.3f) - 0.12f * powf(cr, 10); } break;
+        case L_PAINT: {   // painted steel that has seen some use: chips with a bright rim, grime
+            float ch = anoise(x, y, 12, 12, 251) * 0.62f + anoise(x, y, 27, 27, 253) * 0.38f, gr = anoise(x, y, 3, 20, 252); v = 0.90f - 0.20f * gr * gr + (n - 0.5f) * 0.16f + (sp - 0.5f) * 0.04f;
+            if (ch > 0.815f) v = 0.46f + 0.14f * sp; else if (ch > 0.785f) v = 1.0f; } break;
         case L_FIR: {   // four boughs side by side, hanging outwards: v 0 at the trunk, 1 at the tips
             float u = x / 16.0f, fu = u - floorf(u) - 0.5f, w = (y + 0.5f * S) / 64.0f; int bi = (int)u; float ln = 0.80f + 0.19f * ((hash2(bi, 7, 77) & 255) / 255.0f);
             float tw = w * 11.0f - fabsf(fu) * 5.0f + bi * 0.37f; tw = fabsf(tw - floorf(tw) - 0.5f) * 2;   // side twigs sweep back from the spine
@@ -475,15 +500,18 @@ static void endSeg() { g_segs.back().count = (u32)g_wv.size() - g_segs.back().fi
 static vec3 g_sun = { 0.42f, 0.62f, -0.66f };   // towards whatever casts the shadows: the sun, or the moon at night (daynight.h moves it)
 static inline u8 cb8(float v) { v = clampf(v, 0, 1); return (u8)(v * 255 + 0.5f); }
 // what the next vertices are (see world.frag): K_LIT faces its normal to the light, K_PLAIN just takes the light around it, K_GLOW shines
-// by itself, K_FIR a fir bough (alpha = how much sun gets in), K_SNOW the ground (alpha = how much sun reaches it)
-enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW };
+// by itself, K_FIR a fir bough (alpha = how much sun gets in), K_SNOW the ground (alpha = how much sun reaches it),
+// K_BODY people and what they carry: like K_LIT, but what it's made of shows (metal and lenses reflect, cloth doesn't), and alpha is the sun again
+enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW, K_BODY };
+static bool g_body = false; static float g_vis = 1;   // inside a Body everything lit is K_BODY, with this much sun on it
+struct Body { bool was; float wv; Body(float vis) { was = g_body; wv = g_vis; g_body = true; g_vis = vis; } ~Body() { g_body = was; g_vis = wv; } };
 static int g_kind = K_LIT; static vec3 g_nrm = { 0, 1, 0 }; static float g_shine = 0;   // g_shine > 0: everything drawn glows, this bright
 struct Shine { float was; Shine(float k) { was = g_shine; g_shine = k; } ~Shine() { g_shine = was; } };
 static inline WV mkv(vec3 p, float u, float v, int layer, vec3 c, float fogA, vec3 n, int kind) {   // pack one corner; meshes that share corners pack each once and copy it
     if (kind == K_GLOW) c = c * (1 / 3.0f);
     WV x = { p.x, p.y, p.z, u, v, (u8)(layer | kind << 4), (u8)(n.x * 127 + 127.5f), (u8)(n.y * 127 + 127.5f), (u8)(n.z * 127 + 127.5f), cb8(c.x), cb8(c.y), cb8(c.z), cb8(fogA) }; return x;
 }
-static inline void wv(vec3 p, float u, float v, int layer, vec3 c, float fogA = 1) { g_wv.push_back(mkv(p, u, v, layer, c, fogA, g_nrm, g_kind)); }
+static inline void wv(vec3 p, float u, float v, int layer, vec3 c, float fogA = 1) { g_wv.push_back(mkv(p, u, v, layer, c, g_kind == K_BODY ? g_vis : fogA, g_nrm, g_kind)); }
 static inline WV* wvGrow(size_t n) { size_t at = g_wv.size(); g_wv.resize(at + n); return &g_wv[at]; }
 static inline void quadv(const WV& a, const WV& b, const WV& c, const WV& d) { WV* o = wvGrow(6); o[0] = a; o[1] = b; o[2] = c; o[3] = a; o[4] = c; o[5] = d; }   // corners in order round it
 static inline vec3 cmul(vec3 a, vec3 b) { return V(a.x * b.x, a.y * b.y, a.z * b.z); }
@@ -491,7 +519,7 @@ static inline bool hot(vec3 c) { return tmax(c.x, tmax(c.y, c.z)) > 1.12f; }   /
 // the next vertices face n. (The light itself is worked out in world.frag, for the time of day.)
 static inline vec3 lightN(vec3 n, vec3 col) {
     g_nrm = n; if (g_shine > 0) { g_kind = K_GLOW; return col * g_shine; }
-    g_kind = hot(col) ? K_GLOW : K_LIT; return col;
+    g_kind = hot(col) ? K_GLOW : g_body ? K_BODY : K_LIT; return col;
 }
 static inline vec3 plainC(vec3 col) { if (g_shine > 0) { g_kind = K_GLOW; return col * g_shine; } g_kind = hot(col) ? K_GLOW : K_PLAIN; return col; }
 static void planarUV(vec3 p, vec3 n, float ts, float& u, float& v) {
@@ -535,6 +563,20 @@ static void rbox(vec3 c, vec3 X, vec3 Y, vec3 Z, vec3 col, int layer = L_FLAT, f
     vec3 ax[3] = { X, Y, Z }; float l[3] = { len(X), len(Y), len(Z) }; int a = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2, b = (a + 1) % 3, d = (a + 2) % 3; if (l[a] < 1e-5f || l[b] < 1e-5f || l[d] < 1e-5f) return;
     float hx = l[b], hy = l[d], in = tmin(tmin(hx, hy) * bevel, l[a] * 0.5f), kx = (hx - in) / hx, ky = (hy - in) / hy; Ring r[4] = { { -l[a], 0, hx * kx, hy * ky }, { -l[a] + in, 0, hx, hy }, { l[a] - in, 0, hx, hy }, { l[a], 0, hx * kx, hy * ky } };
     loft(c, ax[b] * (1 / hx), ax[d] * (1 / hy), ax[a] * (1 / l[a]), r, 4, col, layer, ts, seg, fabsf(hx - hy) < 0.12f * tmax(hx, hy) ? 1.0f : 0.62f);
+}
+// a limb: a bent tube through a few knots, each with its own width (rx, along `side`) and depth (ry), smooth both ways. Knots
+// drawn in to nothing close the ends. sq as in loft: 1 round, lower is squarer
+struct Knot { vec3 p; float rx, ry; };
+static void limb(const Knot* k, int n, vec3 side, vec3 col, int layer, float ts, int seg, float sq = 1) {
+    if (n < 2) return; if (seg > 14) seg = 14; WV ring[2][15]; float cx[15], cy[15], nx[15], ny[15], big = 0, along = 0;
+    for (int j = 0; j <= seg; j++) { float a = 2 * PI * (j % seg + 0.5f) / seg, c = cosf(a), s = sinf(a); nx[j] = c; ny[j] = s; cx[j] = sq == 1 ? c : (c < 0 ? -1 : 1) * powf(fabsf(c), sq); cy[j] = sq == 1 ? s : (s < 0 ? -1 : 1) * powf(fabsf(s), sq); }
+    for (int i = 0; i < n; i++) big = tmax(big, tmax(k[i].rx, k[i].ry)); const float rep = tmax(1.0f, floorf(2 * PI * big * ts + 0.5f)); vec3 x = side;   // whole tiles round it, so there's no seam
+    for (int i = 0; i < n; i++) {
+        const Knot &a = k[tmax(0, i - 1)], &b = k[tmin(n - 1, i + 1)]; vec3 d = b.p - a.p; const float l = tmax(1e-4f, len(d)); vec3 t = d * (1 / l), q = side - t * dot(side, t); if (len(q) > 0.05f) x = norm(q); else x = norm(x - t * dot(x, t));
+        vec3 y = cross(t, x); const float rx = tmax(k[i].rx, 1e-4f), ry = tmax(k[i].ry, 1e-4f), m = tmin(rx, ry), sl = clampf(((b.rx - a.rx) + (b.ry - a.ry)) * 0.5f / l, -4, 4); if (i) along += len(k[i].p - k[i - 1].p);
+        for (int j = 0; j <= seg; j++) { vec3 nn = norm(x * (nx[j] * m / rx) + y * (ny[j] * m / ry) - t * sl), c = lightN(nn, col); ring[i & 1][j] = mkv(k[i].p + x * (cx[j] * rx) + y * (cy[j] * ry), along * ts, j * rep / seg, layer, c, g_kind == K_BODY ? g_vis : 1, nn, g_kind); }
+        if (i) { const WV *p = ring[(i - 1) & 1], *c = ring[i & 1]; for (int j = 0; j < seg; j++) quadv(p[j], p[j + 1], c[j + 1], c[j]); }
+    }
 }
 // a square-section box from a to b, w = half thickness (thick ones are round)
 static void beam(vec3 a, vec3 b, float w, vec3 col, int layer = L_FLAT) {

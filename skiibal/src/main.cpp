@@ -50,7 +50,9 @@ static void musicReport(int style, float inten, float thr, const char* tag, floa
 }
 
 // ---------------------------------------------------------------- camera from the player
+static bool g_portrait = false; static Cam g_portraitCam;   // --shots only: a camera of its own, the run frozen, no gun or HUD
 static Cam makeCam(float realT) {
+    if (g_portrait) return g_portraitCam;
     vec3 F, R, U; playerBasis(F, R, U);
     float sp = len(P.vel);
     // ski chatter: a fine high-frequency rumble that grows with speed while on the snow
@@ -85,7 +87,7 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
     if (!kick) { float bz = 1e9f; forFeatures(P.pos.z, P.pos.z + 80, [&](const Feature& f) {   // through the gates, and onto the rails
         for (int i = 0; i < f.nGate; i++) { float d = f.g[i].z - P.pos.z; if (d > 1.5f && d < 60 && d < bz) { bz = d; tx = f.g[i].x; tz = f.g[i].z; } }
         for (int i = 0; i < f.nRail; i++) { const Rail& r = f.r[i]; float d = r.z - P.pos.z; if (d > -2 && d < 75 && d < bz) { bz = d; float back = d > 14 ? 10.0f : -8.0f; tx = r.x - r.dx * back; tz = r.z - r.dz * back; } } }); }
-    float want = atan2f(tx - P.pos.x, tz - P.pos.z); float st = wrapAngle(want - P.heading) * 3.0f;
+    float want = atan2f(tx - P.pos.x, tz - P.pos.z); float st = wrapAngle(want - (P.ground ? P.heading : atan2f(P.vel.x, P.vel.z))) * 3.0f;
     if (!kick) {   // dodge trees in the way
         vec3 vd = len(flatv(P.vel)) > 1 ? norm(flatv(P.vel)) : V(sinf(P.heading), 0, cosf(P.heading)), vr = V(vd.z, 0, -vd.x);
         forTrees(P.pos.x, P.pos.z, 12 + sp * 0.4f, [&](const Tree& t) { vec3 d = V(t.x - P.pos.x, 0, t.z - P.pos.z); float ah = dot(d, vd); if (ah < 0 || ah > 8 + sp * 0.5f) return; float lt = dot(d, vr); if (fabsf(lt) < 2.2f) st += (lt > 0 ? -1.0f : 1.0f) * 2.5f; });
@@ -94,14 +96,13 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
     if (P.ground) {   // hop the logs
         int k0 = (int)floorf(P.pos.z / LOGS); for (int kk = k0 - 1; kk <= k0 + 1; kk++) { Log g; if (!logAt(kk, g)) continue; float dz = g.z - P.pos.z, vz = tmax(1.0f, P.vel.z), xAt = P.pos.x + P.vel.x * dz / vz; if (dz > 0 && dz < vz * 0.3f + 1 && fabsf(xAt - g.x) < g.half + 1) in.jump = true; }
     }
-    in.steer = clampf(st, -1, 1);
+    (P.ground ? in.steer : in.airIn) = clampf(st, -1, 1);
     in.tuck = sp < 31;
     if (!P.ground) {
         if (!g_apTrick && P.airT > 0.08f && P.airT < 0.2f && P.pos.y + P.vel.y * 0.95f - 0.45f * airGrav(P.vel) > groundH(P.pos.x + P.vel.x * 0.95f, P.pos.z + P.vel.z * 0.95f)) /* still in the air a second from now: time for a trick */ { g_apTrick = true; g_apKind = (g_apKind + 1) % 3; }
         if (g_apTrick) {
-            if (g_apKind != 1 && fabsf(P.spin) < 2 * PI - 0.45f) in.spinIn = 1;
-            if (g_apKind == 1 && fabsf(P.flip) < 2 * PI - 0.5f) in.flipIn = 1;
-            if (g_apKind == 2) in.grab = true;
+            if (g_apKind != 0 && fabsf(P.flip) < 2 * PI - 0.5f) in.flipIn = g_apKind == 1 ? 1.0f : -1.0f;   // a grab, a backflip, a frontflip with a grab
+            if (g_apKind != 1) in.grab = true;
         }
     } else g_apTrick = false;
     // aim at the nearest skier that can be seen and shoot when on him
@@ -157,7 +158,11 @@ static void feelReport() {
     // the moves themselves: does a stomp stomp, and is a held jump bigger than a tap
     { const float dt = 1.0f / 120; Input in = {}; in.charge = true; startRun(true); P.pos.y += 8; P.ground = false; P.airT = 1; P.coyote = 0; in.jump = true; updatePlayer(dt, in);
       bool st = P.stomp && P.vel.y <= -T_STOMPV * 0.95f; float pw[2]; for (int h = 0; h < 2; h++) { startRun(true); in = Input(); in.charge = true; in.jump = in.jumpHeld = true; int n = h ? 48 : 3; for (int i = 0; i < n; i++) { updatePlayer(dt, in); in.jump = false; } in.jumpHeld = false; updatePlayer(dt, in); pw[h] = P.ground ? 0 : P.jumpPow; }
-      LOG("ride moves: stomp %s, tap jump %.2f, held jump %.2f", st ? "works" : "BROKEN", pw[0], pw[1]); }
+      LOG("ride moves: stomp %s, tap jump %.2f, held jump %.2f", st ? "works" : "BROKEN", pw[0], pw[1]);
+      // A and D in the air: how far apart they land you, and that neither turns you nor speeds you up, in the air or on landing
+      vec3 at[3]; float turned = 0, v0 = 0, vmax = 0, held = 0; for (int s = 0; s < 3; s++) { startRun(true); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 25.0f; P.pos.y += 3; P.ground = false; P.airT = 0; P.coyote = 0; P.vel.y = 3; v0 = len(flatv(P.vel)); in = Input(); in.charge = true; in.airIn = (float)(s - 1);
+          float h0 = P.heading, y0 = P.lookYaw; int i = 0; for (; i < 600 && !P.ground; i++) { updatePlayer(dt, in); if (!P.ground) vmax = tmax(vmax, len(flatv(P.vel))); } held = i * dt; at[s] = P.pos; turned = tmax(turned, fabsf(wrapAngle(P.heading + P.residYaw + P.lookYaw - h0 - y0))); }
+      LOG("ride air control: %.1fs up, A lands %.1f m left, D %.1f m right, turned %.3f rad, speed %.1f -> at most %.1f", held, len(at[0] - at[1]), len(at[2] - at[1]), turned, v0, vmax); }
     PARTS.clear(); POPS.clear();
 }
 
@@ -167,9 +172,8 @@ static void drawArrow(float cx, float cy, float ang, float s, u32 col) {
     float c = cosf(ang), si = sinf(ang); uiTri(cx + c * s, cy + si * s, cx - c * s * 0.6f - si * s * 0.7f, cy - si * s * 0.6f + c * s * 0.7f, cx - c * s * 0.6f + si * s * 0.7f, cy - si * s * 0.6f - c * s * 0.7f, col);
 }
 static void trickText(char* out, size_t n) {
-    out[0] = 0; int halfs = (int)floorf(fabsf(P.spin) / PI + 0.5f), flips = (int)floorf(fabsf(P.flip) / (2 * PI) + 0.5f);
-    char b[64] = ""; if (halfs > 0) snprintf(b, sizeof b, "%d", halfs * 180);
-    if (flips > 0) { strcat(b, b[0] ? " " : ""); static const char* M[5] = { "", "", "DOUBLE ", "TRIPLE ", "QUAD " }; strcat(b, M[tmin(flips, 4)]); strcat(b, P.flip > 0 ? "BACKFLIP" : "FRONTFLIP"); }
+    int flips = (int)floorf(fabsf(P.flip) / (2 * PI) + 0.5f); char b[64] = "";
+    if (flips > 0) { static const char* M[5] = { "", "", "DOUBLE ", "TRIPLE ", "QUAD " }; strcat(b, M[tmin(flips, 4)]); strcat(b, P.flip > 0 ? "BACKFLIP" : "FRONTFLIP"); }
     if (P.grabT > 0.25f) { strcat(b, b[0] ? " + " : ""); strcat(b, "MUTE GRAB"); }
     snprintf(out, n, "%s", b);
 }
@@ -326,7 +330,7 @@ static void drawTitle(float t) {
     uiFrame(76, 216, 488, 130, 0x0a0e18c0, 0xffffff40);
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
                         "A D carve   S brake   SPACE jump (hold: higher)   R reload",
-                        "IN THE AIR: A D spin   W S flip   SHIFT grab",
+                        "IN THE AIR: A D drift   W S flip   SHIFT grab",
                         "ESC pause   TAB settings   [ ] mouse   M music   F11 full",
                         "", "land straight. thread the gates, grind the rails.",
                         "kills, tricks, streaks and close calls build the combo.",
@@ -506,7 +510,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         else if (playing && !g_shots) {
             bool air = !P.ground;
             float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
-            if (air) in.spinIn = steer; else in.steer = steer;
+            if (air) in.airIn = steer; else in.steer = steer;
             if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.brake = g_down['S']; }
             in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
             // the click (or space) that started the run doesn't count: nothing fires or jumps until it has been let go
@@ -539,7 +543,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
         if (g_bullet > 0) { g_bullet -= rdt; scale = tmin(scale, 0.3f + 0.7f * smooth(0, 0.25f, -g_bullet + 0.25f)); }   // special-kill slow-mo, easing back out
         g_bannerT += rdt;
-        bool simulate = g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER;
+        bool simulate = !g_portrait && (g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER);
         if (simulate) {
             dayStep(rdt * scale); acc += rdt * scale; int steps = 0;
             while (acc >= STEP && steps < 12) {
@@ -600,10 +604,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         envBegin(realT); const vec3 noFog = V(0, 0, 0);   // (fog takes its colour from the sky behind it, in the shader)
         WorldPC pc = camPC(cam, noFog, FOGK);
         beginSeg(pc, true); drawWorld(cam, realT, rdt); endSeg();
-        if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; vc.eye = V(0, 0, 0);   // built round the origin: 20 km down the run a float can't place a scope lens to the millimetre
-            beginSeg(camPC(vc, noFog, FOGK), true); drawGun(vc); endSeg(); }
+        if (g_state != ST_TITLE && !g_portrait) { Cam vc = cam; vc.zn = 0.02f; vc.eye = V(0, 0, 0);   // built round the origin: 20 km down the run a float can't place a scope lens to the millimetre
+            WorldPC gp = camPC(vc, noFog, FOGK); gp.extra[0] = cam.eye.x; gp.extra[2] = cam.eye.z;   // (where it really is, for the shadows of the clouds)
+            beginSeg(gp, true); drawGun(vc); endSeg(); }
         envEnd(cam);
-        if (g_state == ST_PLAY || g_state == ST_PAUSE) drawHUD(pc, cam, realT);
+        if ((g_state == ST_PLAY || g_state == ST_PAUSE) && !g_portrait) drawHUD(pc, cam, realT);
         if (g_state == ST_TITLE) drawTitle(realT);
         if (g_state == ST_PAUSE) drawPause();
         if (g_state == ST_OVER) drawOver(stateT);
@@ -634,7 +639,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                         float z0 = P.pos.z + 300; int wh = ST[tour].where;
                         if (wh >= 0) { for (int s = (int)(z0 / T_ZONELEN); s < (int)(z0 / T_ZONELEN) + 90; s++) if (zoneOfSeg(s) == wh) { z0 = (s + 0.35f) * T_ZONELEN; break; } }
                         else for (int s = (int)(P.pos.z / FSEG) + 1; s < 4000; s++) { const Feature& f = featureOf(s); if (wh == -3 ? f.nRail == 0 : f.nGate == 0) continue; z0 = (wh == -3 ? f.r[0].z : f.g[0].z) - 45; break; }
-                        float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 18.0f; P.ground = true; P.grind = false; P.spin = P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0;
+                        float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 18.0f; P.ground = true; P.grind = false; P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0;
                     }
                 }
                 if (!tourDone) {
@@ -685,10 +690,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 }
                 // the new cast in a row, then a boss, then a tour of the zones
                 { static int ls = 0; static float lt = 0;
-                  if (ls == 0 && g_playT > 33.5f) { ls = 1; lt = g_playT; EN.clear(); BALLS.clear(); vec3 f = norm(flatv(P.vel)), r = V(f.z, 0, -f.x); const int ty[4] = { E_RAMMER, E_BLOCKER, E_SNIPER, E_LOBBER };
-                      for (int i = 0; i < 4; i++) { spawnEnemy(ty[i]); Enemy& e = EN.back(); e.pos = P.pos + f * 16 + r * ((i - 1.5f) * 3.2f); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.spot = e.pos + f * 200; e.lat = (i - 1.5f) * 3.2f; e.fwd = 16; e.throwT = 99; e.heading = atan2f(-f.x, -f.z); if (i == 2) { e.mode = 1; e.modeT = 9; } if (i & 1) { e.elite = true; e.armor = 1; } } }
-                  if (ls == 1 && g_playT - lt > 0.2f) { ls = 2; shot("cast"); EN.clear(); g_nextBossT = 0; }
-                  if (ls == 2 && g_playT - lt > 1.6f) { for (auto& e : EN) if (isBoss(e.type)) { vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 22; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; } ls = 3; }
+                  if (ls == 0 && g_playT > 33.5f) { ls = 1; lt = g_playT; BALLS.clear(); }
+                  if (ls == 1) {   // portraits: time stands still, a camera on the snow, and everyone poses three at a time
+                      static int pn = 0; static const struct { int t[3]; bool elite; const char* name; } SET[5] = { { { E_RAMMER, E_BLOCKER, E_SNIPER }, false, "cast" }, { { E_LOBBER, E_BOARD, E_SKIER }, false, "cast2" }, { { E_SKIER, E_RAMMER, E_KING }, true, "elites" }, { { E_YETI, -1, -1 }, false, "yeti" }, { { E_KING, -1, -1 }, false, "king" } };
+                      if (pn) shot(SET[pn - 1].name); EN.clear(); g_portrait = pn < 5;
+                      float z0 = P.pos.z + 45; for (int tries = 0; tries < 30; tries++) { bool flag = false; forFeatures(z0 - 60, z0 + 60, [&](const Feature& ft) { for (int i = 0; i < ft.nGate; i++) if (ft.g[i].z > z0 - 14 && ft.g[i].z < z0 + 5) flag = true; }); if (!flag) break; z0 += 3; }   // not inside a slalom panel
+                      if (pn < 5) { const float yaw = atan2f(pathX(z0 + 10) - pathX(z0), 10) + 2.4f; const vec3 o = V(pathX(z0), 0, z0), f = V(sinf(yaw), 0, cosf(yaw)), r = V(f.z, 0, -f.x); const bool solo = SET[pn].t[1] < 0; const float away = solo ? 9.5f : SET[pn].t[2] == E_KING ? 8.5f : 5.8f; vec3 mid = o + f * away; mid.y = groundH(mid.x, mid.z) + (solo ? 2.6f : 1.25f);
+                          for (int i = 0; i < 3; i++) { if (SET[pn].t[i] < 0) continue; spawnEnemy(SET[pn].t[i]); Enemy& e = EN.back(); e.pos = o + f * away + r * (solo ? 0 : (i - 1) * 1.9f); e.pos.y = groundH(e.pos.x, e.pos.z); e.heading = yaw + PI + (solo ? 0.45f : 0.30f - 0.30f * i); e.lean = 0; if (e.type == E_SNIPER) e.mode = 1; if (SET[pn].elite) { e.elite = true; e.armor = 1; } }
+                          Cam& c = g_portraitCam; c = Cam(); c.eye = o; c.eye.y = groundH(o.x, o.z) + 1.7f; c.f = norm(mid - c.eye); c.r = norm(cross(V(0, 1, 0), c.f)); c.u = cross(c.f, c.r); c.fov = solo ? 58.0f : 62.0f; c.zn = 0.05f; c.zf = 1300; pn++; }
+                      else { ls = 2; g_nextBossT = 0; } }
+                  if (ls == 2 && g_playT - lt > 1.6f) { for (auto& e : EN) if (isBoss(e.type)) { vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 14; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; } ls = 3; }
                   if (ls == 3 && g_playT - lt > 1.9f) { ls = 4; shot("boss"); }
                   if (ls == 4 && g_playT - lt > 3.2f) { ls = 5; EN.clear(); g_nextBossT = 1e9f; g_bossN = 1; spawnEnemy(E_YETI); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 20; e.pos.y = groundH(e.pos.x, e.pos.z) + 0.4f; e.vel = P.vel; e.throwT = 99; e.elite = true; e.air = true; e.vy = 0; e.mode = 4; }   // an elite yeti coming down from a ground pound
                   if (ls == 5 && g_playT - lt > 3.85f) { ls = 6; shot("boss2_pound"); LOG("waves %d t %.1f en %d air %d mode %d dy %.2f", (int)WAVES.size(), g_playT, (int)EN.size(), EN.empty() ? -1 : (int)EN[0].air, EN.empty() ? -1 : EN[0].mode, EN.empty() ? 0.0f : EN[0].pos.y - groundH(EN[0].pos.x, EN[0].pos.z)); EN.clear(); }
@@ -696,7 +707,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                   for (int zi = 0; zi < 4; zi++) {
                       if (ls == 6 + zi * 2 && g_playT - lt > 4.0f + zi * 1.6f) {   // jump to the middle of the next stretch of that kind
                           float z0 = P.pos.z + 300; for (int s = (int)(z0 / T_ZONELEN); s < (int)(z0 / T_ZONELEN) + 60; s++) if (zoneOfSeg(s) == zs[zi]) { z0 = (s + 0.35f) * T_ZONELEN; break; }
-                          float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 25; P.ground = true; P.lookYaw = 0; P.lookPitch = -0.08f; EN.clear(); BALLS.clear(); POPS.clear(); P.crashT = 0; P.zoom = 0; P.spin = P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0; ls++;
+                          float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 25; P.ground = true; P.lookYaw = 0; P.lookPitch = -0.08f; EN.clear(); BALLS.clear(); POPS.clear(); P.crashT = 0; P.zoom = 0; P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0; ls++;
                       }
                       if (ls == 7 + zi * 2) { P.crashT = 0; P.zoom = 0; }
                       if (ls == 7 + zi * 2 && g_playT - lt > 4.3f + zi * 1.6f) { shot(zn[zi]); LOG("zone shot %s at z %.0f (zone %s)", zn[zi], P.pos.z, ZONE_NAMES[zoneAt(P.pos.z)]); ls++; }
@@ -707,7 +718,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                           for (int s = (int)(P.pos.z / FSEG) + 1; s < 4000; s++) { const Feature& f = featureOf(s); if (q ? f.nRail == 0 : f.nGate == 0) continue;
                               vec3 at, d; if (q) { d = V(f.r[0].dx, 0, f.r[0].dz); at = V(f.r[0].x, 0, f.r[0].z) - d * 14; } else { float z0 = f.g[0].z - 24; at = V(pathX(z0), 0, z0); d = norm(V(f.g[0].x - at.x, 0, 24)); }
                               at.y = groundH(at.x, at.z); P.pos = at; P.heading = atan2f(d.x, d.z); P.vel = d * 22; break; }
-                          P.ground = true; P.grind = false; EN.clear(); BALLS.clear(); POPS.clear(); P.crashT = 0; P.zoom = 0; P.spin = P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0; ls++;
+                          P.ground = true; P.grind = false; EN.clear(); BALLS.clear(); POPS.clear(); P.crashT = 0; P.zoom = 0; P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0; ls++;
                       }
                       if (ls == 15 + q * 2) { EN.clear(); static bool early[2] = {}; float a = g_playT - lt - 10.4f - q * 2.4f; if (!early[q] && a > 0.15f) { early[q] = true; shot(q ? "rail_ahead" : "slalom_ahead"); }
                           if (a > (q ? 1.1f : 1.9f)) { shot(q ? "rail_grind" : "slalom"); LOG("%s: grinding %d %.1f m, gates %d of %d", q ? "rail" : "slalom", (int)P.grind, P.railM, g_course.hit, g_course.hit + g_gatesMiss); ls++; } }
@@ -721,9 +732,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (!shotKill && killAt > 0 && g_playT - killAt > 0.12f) { shotKill = true; shot("kill"); }
                 if (!shotGore && killAt > 0 && g_playT - killAt > 1.0f) { shotGore = true; shot("gore"); }
                 { static bool lm = false; static int lmArm = 0; vec3 at; int kd;
-                  if (!lm && !P.ground && P.airT > 0.2f && predictLanding(at, kd) && len(at - P.pos) > 5) { P.spin = P.flip = P.spinV = P.flipV = 0; P.lookPitch = -0.75f; P.lookYaw = 0; if (++lmArm >= 2) {   // (test only: square up to see it)
+                  if (!lm && !P.ground && P.airT > 0.2f && predictLanding(at, kd) && len(at - P.pos) > 5) { P.flip = P.flipV = 0; P.lookPitch = -0.75f; P.lookYaw = 0; if (++lmArm >= 2) {   // (test only: square up to see it)
                   lm = true; shot("landmark"); LOG("landmark kind %d dist %.1f air %.2f", kd, len(at - P.pos), P.airT); } } }
-                if (!shotAir && !P.ground && P.airT > 0.5f && (fabsf(P.spin) > 1.5f || fabsf(P.flip) > 1.5f)) { shotAir = true; shot("trick"); }
+                if (!shotAir && !P.ground && P.airT > 0.5f && fabsf(P.flip) > 1.5f) { shotAir = true; shot("trick"); }
                 if (!shotScope && P.zoom > 0.95f) { shotScope = true; shot("scope"); }
                 static bool shotEnemy = false, shotClose = false; static float closeAt = -1;
                 if (!shotEnemy) for (auto& e : EN) { float x, y; if (e.windT > 0 && len(e.pos - P.pos) < 30 && projectUI(pc, e.pos + V(0, 1, 0), x, y) && x > 120 && x < UIW - 120 && y > 60 && y < UIH - 60) { shotEnemy = true; shot("enemy"); break; } }

@@ -30,10 +30,10 @@ static void syncWeapons() {
 // n things scaled by a slider, rounding the fraction at random so 0.5x of 3 still sometimes gives 2
 static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(rand() % 1000) / 1000.0f < f - i) i++; return i; }
 
-struct Input { float steer, spinIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses
+struct Input { float steer, airIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses
 
 struct Player {
-    vec3 pos, vel; float heading, spin, flip, roll, spinV, flipV;
+    vec3 pos, vel; float heading, flip, roll, flipV;
     float lookYaw, lookPitch, residYaw, residPitch, residRoll;
     bool ground; float airT, grabT, airMaxY;
     float hp, hurtT, crashT, crashSpin; bool dead; float deadT; float stumbleT, stumbleK;
@@ -134,7 +134,8 @@ static void bodyBasis(float yaw, float flip, float roll, vec3& F, vec3& R, vec3&
     vec3 F1 = F0 * cosf(flip) + U0 * sinf(flip), U1 = U0 * cosf(flip) - F0 * sinf(flip);
     R = R0 * cosf(roll) + U1 * sinf(roll); U = U1 * cosf(roll) - R0 * sinf(roll); F = F1;
 }
-static void playerBasis(vec3& F, vec3& R, vec3& U) { bodyBasis(P.heading + P.spin + P.residYaw, P.flip + P.residPitch, P.roll + P.residRoll, F, R, U); }
+static void playerBasis(vec3& F, vec3& R, vec3& U) { bodyBasis(P.heading + P.residYaw, P.flip + P.residPitch, P.roll + P.residRoll, F, R, U); }
+static bool flippingNow() { return fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.flipV) > 3; }
 static vec3 listenerRight() { vec3 F, R, U; playerBasis(F, R, U); return R; }
 static void sfxAt(int id, vec3 p, float gain, float ref, float rate = 1) { g_au.at(id, p - (P.pos + V(0, 1.5f, 0)), listenerRight(), gain, ref, rate); }
 
@@ -418,31 +419,28 @@ static void hurtPlayer(float dmg, const char* why) {
     P.hp -= dmg; P.hurtT = 0;   // enemies hurt you, they never take your speed
     if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
 }
-// the body has just been re-pointed (a switch landing, the skis swapping ends, getting up after a crash). d is how far
+// the body has just been re-pointed (locking onto a rail, a wipeout, getting up after one). d is how far
 // the old facing was from the new heading. Any half-turn in that goes into your look direction, so the view and the
 // crosshair stay exactly where you had them; only the little leftover swings back smoothly.
 static void keepView(float d) {
     d = wrapAngle(d); float s = fabsf(d) > PI / 2 ? (d > 0 ? PI : -PI) : 0.0f;
     P.lookYaw = wrapAngle(P.lookYaw + s); P.residYaw = wrapAngle(d - s);
 }
-static const char* spinName(int halfs) { static char b[16]; snprintf(b, sizeof b, "%d", halfs * 180); return b; }
 static bool g_perfect = false;
 static void land() {
     vec3 n = groundN(P.pos.x, P.pos.z); float impact = -dot(P.vel, n);
-    vec3 vh = flatv(P.vel); float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : P.heading + P.spin;
-    float body = P.heading + P.spin, dy = wrapAngle(body - velYaw), fl = wrapAngle(P.flip); bool sw = fabsf(dy) > PI / 2;
-    float yawErr = sw ? PI - fabsf(dy) : fabsf(dy);
-    bool clean = P.stomp || (fabsf(fl) < T_LANDFLIP && yawErr < T_LANDYAW);   // a stomp always lands on its feet
+    vec3 vh = flatv(P.vel); float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : P.heading, fl = wrapAngle(P.flip);
+    bool clean = P.stomp || fabsf(fl) < T_LANDFLIP;   // a stomp always lands on its feet
     if (P.stomp) impact = tmin(impact, T_LANDHURT * 0.9f);                     // and the legs take it
     P.vel = P.vel - n * dot(P.vel, n); P.pos.y = groundH(P.pos.x, P.pos.z); P.ground = true;
     float air = P.airT;
     // a proper trick set down dead square: nothing lost in the landing, and a kick out of it
-    g_perfect = !P.stomp && air > 0.5f && (fabsf(P.spin) > 2 || fabsf(P.flip) > 4) && fabsf(fl) < T_PERFECT && yawErr < T_PERFECT && impact <= T_LANDHURT;
-    if (air > 0.3f && !clean) {
-        P.heading = velYaw; keepView(body - velYaw); P.spin = 0; P.residPitch = fl; P.flip = 0; P.spinV = P.flipV = 0; P.airT = 0;
-        crash("WIPEOUT", 18); return;
-    }
-    keepView(body - velYaw); P.heading = velYaw; P.residPitch = fl; P.spin = 0; P.flip = 0; P.spinV = P.flipV = 0;
+    g_perfect = !P.stomp && air > 0.5f && fabsf(P.flip) > 4 && fabsf(fl) < T_PERFECT && impact <= T_LANDHURT;
+    // drifting a bit sideways, the skis keep pointing where they were and the edges bring you round: the view doesn't move. Only
+    // when you're going somewhere else entirely (a rocket blew you there) do they turn to follow
+    if (fabsf(wrapAngle(P.heading - velYaw)) > 1.2f) { keepView(P.heading - velYaw); P.heading = velYaw; }
+    P.residPitch = fl; P.flip = P.flipV = 0;
+    if (air > 0.3f && !clean) { P.airT = 0; crash("WIPEOUT", 18); return; }
     g_au.ui(S_LAND, clampf(0.2f + impact * 0.04f, 0.1f, 0.8f), 1.0f);
     g_dip = tmax(g_dip, clampf(impact * 0.028f, 0.04f, 0.45f)); g_shake = tmax(g_shake, clampf(impact * 0.035f, 0, 0.5f));
     snowPuff(P.pos, P.vel * 0.4f, (int)clampf(impact * 3, 4, 40), 2.5f, 0.3f);
@@ -451,31 +449,27 @@ static void land() {
     else if (!g_perfect) P.vel = P.vel * (1 - tmin(0.15f, impact * 0.008f));
     P.airT = 0;
 }
-// the trick, scored on landing (spin and flip are read before land() clears them)
-static void scoreTrick(float spinTot, float flipTot, float air, float grabT, bool sw) {
+// the trick, scored on landing (the flip is read before land() clears it)
+static void scoreTrick(float flipTot, float air, float grabT) {
     if (air < 0.35f) return;
-    int halfs = (int)floorf(fabsf(spinTot) / PI + 0.5f), flips = (int)floorf(fabsf(flipTot) / (2 * PI) + 0.5f);
+    int flips = (int)floorf(fabsf(flipTot) / (2 * PI) + 0.5f);
     char name[64] = ""; int pts = 0, parts = 0;
-    if (halfs > 0) { strcat(name, spinName(halfs)); pts += halfs * halfs * 60 + halfs * 90; parts++; }
     if (flips > 0) {
-        if (name[0]) strcat(name, " ");
         static const char* M[5] = { "", "", "DOUBLE ", "TRIPLE ", "QUAD " }; strcat(name, M[tmin(flips, 4)]); strcat(name, flipTot > 0 ? "BACKFLIP" : "FRONTFLIP");
         pts += 600 * flips + 300 * flips * (flips - 1); parts += flips;
     }
     if (grabT > 0.25f) { if (name[0]) strcat(name, " + "); strcat(name, "MUTE GRAB"); pts += 80 + (int)(grabT * 220); parts++; }
-    if (sw && halfs > 0) { strcat(name, " SWITCH"); pts += 100; }
     if (air > 1.6f) { if (name[0]) strcat(name, " + "); strcat(name, "BIG AIR"); pts += (int)(air * 120); parts++; }
     if (!parts && air > 0.8f) { strcpy(name, "AIR"); pts = (int)(air * 70); parts = 1; }
     if (!parts) return;
     S.tricks++; event(name, (int)(pts * T_TRICKPTS), C_CYAN, parts); g_au.ui(S_TRICK, 0.45f, 1 + tmin(parts, 6) * 0.04f);
 }
 static void doLanding() {
-    float spinTot = P.spin, flipTot = P.flip, air = P.airT, grab = P.grabT; float body = P.heading + P.spin; vec3 vh = flatv(P.vel);
-    float velYaw = len(vh) > 1 ? atan2f(vh.x, vh.z) : body; bool sw = fabsf(wrapAngle(body - velYaw)) > PI / 2;
+    float flipTot = P.flip, air = P.airT, grab = P.grabT;
     bool wasCrash = P.crashT > 0, stomp = P.stomp;
     land(); if (P.stomp) g_stompAt = g_playT; P.stomp = false;
     if (P.crashT > 0 && !wasCrash) return;
-    scoreTrick(spinTot, flipTot, air, grab, sw);
+    scoreTrick(flipTot, air, grab);
     if (g_perfect && !P.dead) { g_perfects++; event("PERFECT LANDING", (int)T_PERFPTS, C_GOLD, 2); snowPuff(P.pos, P.vel * 0.5f, 30, 4, 0.3f); }
     if (stomp && !P.dead) {   // STOMP: a burst of snow off the landing that flattens anyone close
         snowPuff(P.pos, V(0, 2, 0), 70, 9, 0.5f); for (int i = 0; i < 40; i++) { float a = i * (2 * PI / 40); part(P.pos + V(sinf(a), 0.2f, cosf(a)) * 0.8f, V(sinf(a), 0.3f, cosf(a)) * rnd(10, 16) + P.vel * 0.5f, 0.45f, 0.35f, V(0.95f, 0.97f, 1), 1); }
@@ -516,13 +510,12 @@ static bool tryRail(bool air) {
         float along = vh.x * r.dx + vh.z * r.dz, ry = railY(r, u), sl = railSlope(r, u);
         if (air) { if (along < sp * 0.8f || P.vel.y - along * sl > 1.0f || P.pos.y > ry + 0.12f || P.pos.y < ry - 0.7f) continue; }   // coming down onto it
         else if (along < sp * 0.93f || fabsf(lat) > (u < 6 ? T_RAILASSIST * 0.8f : 0.45f)) continue;                                  // up the ramp, or along it
-        got = true; vec3 T = norm(V(r.dx, sl, r.dz)); float yaw = atan2f(r.dx, r.dz), body = P.heading + P.spin;
-        float spin = P.spin, flip = P.flip, airT = P.airT, grab = P.grabT;
-        keepView(body - yaw); P.residPitch = wrapAngle(P.flip); P.heading = yaw; P.spin = P.flip = P.spinV = P.flipV = 0; P.airT = P.grabT = 0;
+        got = true; vec3 T = norm(V(r.dx, sl, r.dz)); float yaw = atan2f(r.dx, r.dz), flip = P.flip, airT = P.airT, grab = P.grabT;
+        keepView(P.heading - yaw); P.residPitch = wrapAngle(P.flip); P.heading = yaw; P.flip = P.flipV = 0; P.airT = P.grabT = 0;
         if (P.stomp) { P.stomp = false; g_stompAt = g_playT; } P.rocketJ = false;
         P.grind = true; P.ground = true; P.rail = r; P.railU = u; P.railLat = lat; P.railUp = P.pos.y - ry; P.railM = 0; P.railSnd = 0; P.railV = tmax(5.0f, dot(P.vel, T)); P.vel = T * P.railV;
         g_au.ui(S_BOLT, 0.35f, 0.8f); g_dip = tmax(g_dip, 0.1f);
-        if (air) scoreTrick(spin, flip, airT, grab, fabsf(wrapAngle(body - yaw)) > PI / 2);
+        if (air) scoreTrick(flip, airT, grab);
     } });
     return got;
 }
@@ -541,7 +534,7 @@ static void grindStep(float dt, const Input& in) {
     P.railSnd -= dt; if (P.railSnd <= 0) { P.railSnd = 0.13f; g_au.ui(S_GRIND, 0.22f, 0.8f + P.railV * 0.012f + rnd(-0.03f, 0.03f)); }
     bool jump = P.jumpBuf > 0;
     if (jump) { P.jumpBuf = 0; P.vel = P.vel + V(0, T_JUMP * P.jumpPow + 0.6f, 0) + right * (in.steer * 3.0f); g_au.ui(S_JUMP, 0.45f); }   // A / D as you jump picks the side
-    if (jump || P.railU > r.len - 0.1f) { endGrind(); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; if (jump) P.coyote = 0; }
+    if (jump || P.railU > r.len - 0.1f) { endGrind(); P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; if (jump) P.coyote = 0; }
 }
 // ---------------------------------------------------------------- slalom: between the poles counts; each one in a row pays more and shoves you on
 static void gateStep() {
@@ -587,13 +580,13 @@ static void updatePlayer(float dt, const Input& in) {
         P.grind = false;
         P.crashT -= dt; if (P.dead) P.deadT += dt;
         P.roll += P.crashSpin * dt; P.crashSpin *= expf(-dt * 3.2f);   // a lurch onto your side, not a barrel roll
-        P.flip *= expf(-dt * 5); P.spin *= expf(-dt * 3);                // and whatever flip you went down in eases out instead of hanging there
+        P.flip *= expf(-dt * 5);   // and whatever flip you went down in eases out instead of hanging there
         P.vel.y -= GRAV * dt; P.pos = P.pos + P.vel * dt; float h = groundH(P.pos.x, P.pos.z);
         if (P.pos.y <= h) { P.pos.y = h; P.vel = P.vel - n * dot(P.vel, n); float s = len(P.vel); if (s > 0) P.vel = P.vel * (tmax(0.0f, s - 9 * dt) / s); P.ground = true; }
         if (speed > 4 && rnd() < 0.5f) snowPuff(P.pos + V(0, 0.3f, 0), P.vel * 0.3f, 1, 1.5f, 0.3f);
         if (P.crashT <= 0 && !P.dead) {
             vec3 vh = flatv(P.vel); float vy = len(vh) > 2 ? atan2f(vh.x, vh.z) : atan2f(pathX(P.pos.z + 20) - P.pos.x, 20.0f);
-            keepView(P.heading + P.spin + P.residYaw - vy); P.heading = vy; P.spin = 0; P.residPitch = wrapAngle(P.flip); P.flip = 0; P.residRoll = wrapAngle(P.roll); P.roll = 0; P.crashT = 0;
+            keepView(P.heading + P.residYaw - vy); P.heading = vy; P.residPitch = wrapAngle(P.flip); P.flip = 0; P.residRoll = wrapAngle(P.roll); P.roll = 0; P.crashT = 0;
         }
         goto hits;   // still solid while you tumble: no sliding into cabins and rocks
     }
@@ -606,7 +599,7 @@ static void updatePlayer(float dt, const Input& in) {
         else if (in.jump && !canJump && P.airT > 0.12f && !P.stomp && P.crashT <= 0 && !P.dead
                  && g_playT - g_stompAt > T_STOMPCD && P.pos.y - groundH(P.pos.x, P.pos.z) > T_STOMPMIN) {
             // no hop-stomp spam: it needs real air, and a rest between
-            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
+            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.flipV = 0; P.charging = false;
             g_au.ui(S_WHIZ, 0.6f, 0.6f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 4);
         }
         // the charge survives the little hops off bumps at speed (it used to restart from zero on every one, so you only ever got the tap);
@@ -643,33 +636,33 @@ static void updatePlayer(float dt, const Input& in) {
         if (!in.brake && vf < T_SKATESPD) vf += T_SKATEACC * dt;   // skate when slow
         P.vel = f * vf + side * vs;
         P.roll += (-in.steer * tmin(1.0f, speed / 18) * 0.3f - P.roll) * tmin(1.0f, dt * 13);
-        if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * (T_JUMP * P.jumpPow) + V(0, 0.8f * P.jumpPow, 0); P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }
+        if (P.jumpBuf > 0) { P.jumpBuf = 0; P.coyote = 0; P.vel = P.vel + n * (T_JUMP * P.jumpPow) + V(0, 0.8f * P.jumpPow, 0); P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f); g_dip = tmax(g_dip, 0.12f); }
         P.pos = P.pos + P.vel * dt;
         float h = groundH(P.pos.x, P.pos.z);
         if (P.ground) {
             // the snow is dropping away faster than gravity and your legs can follow: you're off. (It used to take a 3 cm step in
             // one tick, so nothing but a kicker's lip ever threw you - you were glued over every crest.)
             vec3 n2 = groundN(P.pos.x, P.pos.z); float away = dot(P.vel, n2);
-            if (P.pos.y > h + 0.03f || away > (GRAV + T_LEGS) * dt) { P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; }
+            if (P.pos.y > h + 0.03f || away > (GRAV + T_LEGS) * dt) { P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; }
             else { P.pos.y = h; P.vel = P.vel - n2 * away; tryRail(false); }
         }
         // spray when carving hard
         if (P.carve > 0.3f && speed > 8 && rnd() < P.carve) { vec3 R0 = V(cosf(P.heading), 0, -sinf(P.heading)); part(P.pos + R0 * (in.steer > 0 ? -0.4f : 0.4f), P.vel * 0.6f + R0 * (in.steer > 0 ? -3.0f : 3.0f) + V(0, rnd(1, 3), 0), rnd(0.3f, 0.7f), rnd(0.1f, 0.25f), V(0.96f, 0.98f, 1), 1); }
     } else {
         P.airT += dt; P.vel.y -= (P.rocketJ ? GRAV : airGrav(P.vel)) * dt; float s2 = speed; P.vel = P.vel * (1 - T_AIRDRAG * s2 * dt);
-        float sIn = in.spinIn, fIn = in.flipIn;
-        if (P.stomp) {   // driving down: no new rotation (you can still lean), and the body squares itself up for a clean landing
-            sIn = fIn = 0; P.spinV = P.flipV = 0; float k = tmin(1.0f, dt * 12);
-            P.spin += (roundf(P.spin / PI) * PI - P.spin) * k; P.flip += (roundf(P.flip / (2 * PI)) * 2 * PI - P.flip) * k;
+        if (P.stomp) {   // driving down: no more flipping (you can still drift), and the body squares itself up for a clean landing
+            P.flip += (roundf(P.flip / (2 * PI)) * 2 * PI - P.flip) * tmin(1.0f, dt * 12);
             if (rnd() < 0.5f) part(P.pos + V(rnd(-.3f, .3f), 0.5f, rnd(-.3f, .3f)), P.vel * 0.3f + V(0, 6, 0), 0.3f, 0.2f, V(0.95f, 0.97f, 1), 1);
         }
-        // air steering: A / D also bend your line in the air (a lean, not a free turn), so a fast jump isn't a blind commitment
-        { float fs = len(flatv(P.vel)); if (fs > 1 && in.spinIn != 0 && P.crashT <= 0) {
-            float a = clampf(in.spinIn, -1, 1) * T_AIRSTEER / tmax(fs, 8.0f) * dt, ca = cosf(a), sa = sinf(a);
-            float vx = P.vel.x, vz = P.vel.z; P.vel.x = vx * ca + vz * sa; P.vel.z = vz * ca - vx * sa; P.heading += a; } }
-        P.spinV += (sIn * T_SPIN - P.spinV) * tmin(1.0f, dt * T_AIRRESP); P.flipV += (fIn * T_FLIP - P.flipV) * tmin(1.0f, dt * T_AIRRESP);
-        if (P.stomp) P.spinV = P.flipV = 0;
-        P.spin += P.spinV * dt; P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
+        // A / D slide you sideways, to pick where you come down. They never turn you: you keep facing the way you took off, let go
+        // and you keep the drift you have, and it's only ever a change of direction, never extra speed
+        if (in.airIn != 0) {
+            const vec3 right = V(cosf(P.heading), 0, -sinf(P.heading)); vec3 h = flatv(P.vel); const float s = clampf(in.airIn, -1, 1), fs = len(h), lat = dot(h, right), cap = tmax(3.0f, tmin(T_AIRDRIFT, fs * 0.6f));
+            float to = lat + s * T_AIRSTEER * dt; if (s > 0) to = tmin(to, tmax(lat, cap)); else to = tmax(to, tmin(lat, -cap));
+            h = h + right * (to - lat); h = h * tmin(1.0f, tmax(fs, 4.0f) / tmax(len(h), 0.01f)); P.vel.x = h.x; P.vel.z = h.z;
+        }
+        P.flipV = P.stomp ? 0.0f : P.flipV + (in.flipIn * T_FLIP - P.flipV) * tmin(1.0f, dt * T_AIRRESP);
+        P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
         if (!tryRail(true) && P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
@@ -1101,7 +1094,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     for (size_t i = 0; i < BALLS.size();) { float t = raySphere(eye, dir, BALLS[i].p, 0.55f); if (t >= 0 && t < block) { snowPuff(BALLS[i].p, V(0, 0, 0), 25, 4, 0.3f); sfxAt(S_PUFF, BALLS[i].p, 0.7f, 15); BALLS[i] = BALLS.back(); BALLS.pop_back(); sniped = true; if (!g_attract) event("SNOWBALL SNIPED", 90, C_WHITE); } else i++; }
     { int k = (int)floorf(eye.z / SMC); for (int kk = k - 2; kk <= k + 6; kk++) { Snowman m; if (!snowmanAt(kk, m) || g_deadSnowmen.count(m.id)) continue; float t = raySphere(eye, dir, V(m.x, m.y + 0.9f, m.z), 0.75f);
         if (t >= 0 && t < block) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 1, m.z), dir * 6, 60, 5, 0.4f); for (int i = 0; i < 3; i++) part(V(m.x, m.y + 1.4f, m.z), dir * 5 + rndSphere() * 4 + V(0, 4, 0), 3, 0.1f, V(1, 0.45f, 0.05f), 4); sfxAt(S_PUFF, V(m.x, m.y, m.z), 0.8f, 20); if (!g_attract) event("SNOWMAN", 40, C_WHITE); sniped = true; } } }
-    int n = (int)hits.size(), nBoss = 0, cr0 = g_cracks; bool spinning = fabsf(wrapAngle(P.spin)) > 0.7f || fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.spinV) > 3 || fabsf(P.flipV) > 3;
+    int n = (int)hits.size(), nBoss = 0, cr0 = g_cracks; const bool flipping = flippingNow();
     for (int i = 0; i < n; i++) {
         Enemy& e = *hits[i].e; bool head = hits[i].head; float dist = hits[i].t; bool eAir = e.air;
         if (!killEnemy(e, dir, head, 0, head ? 1.3f : 1.0f)) { nBoss++; continue; }
@@ -1110,7 +1103,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
         char nm[96]; int pts = (int)(head ? T_HEADPTS : T_KILLPTS); strcpy(nm, head ? "HEADSHOT" : "KILL"); if (head) S.heads++;
         if (eAir) { strcat(nm, " +SKY"); pts += 150; }
         if (!P.ground && P.airT > 0.15f) { strcat(nm, " +AIR"); pts += 100; }
-        if (spinning) { strcat(nm, " +SPIN"); pts += 220; }
+        if (flipping) { strcat(nm, " +FLIP"); pts += 220; }
         if (dist > 90) { strcat(nm, " +LONG"); pts += 150; } else if (dist < 7) { strcat(nm, " +CLOSE"); pts += 60; }
         if (P.crashT > 0) { strcat(nm, " +TUMBLE"); pts += 300; }
         event(nm, pts, head ? C_GOLD : C_RED);
@@ -1139,14 +1132,13 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
 }
 
 // ---------------------------------------------------------------- the rest of the arsenal
-static bool spinningNow() { return fabsf(wrapAngle(P.spin)) > 0.7f || fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.spinV) > 3 || fabsf(P.flipV) > 3; }
 static void killScore(const char* base, int pts, bool head, float dist, vec3 col, bool enemyAir = false) {
     if (g_attract) return;
     char nm[80]; snprintf(nm, sizeof nm, "%s", base); if (head) S.heads++;
     if (!P.ground && P.airT > 0.15f) { strcat(nm, " +AIR"); pts += 100; }
     if (enemyAir) { strcat(nm, " +SKY"); pts += 150; }
     if (P.rocketJ && !P.ground) { strcat(nm, " +ROCKET RIDE"); pts += 300; }
-    if (spinningNow()) { strcat(nm, " +SPIN"); pts += 220; }
+    if (flippingNow()) { strcat(nm, " +FLIP"); pts += 220; }
     if (dist > 90) { strcat(nm, " +LONG"); pts += 150; }
     if (P.crashT > 0) { strcat(nm, " +TUMBLE"); pts += 300; }
     event(nm, pts, col);
@@ -1250,7 +1242,7 @@ static void explode(vec3 at, Enemy* direct) {
     float PR = tmax(0.5f, KR * 7 / 7.5f);
     if (pl < PR && !P.dead) {
         float k = 1 - pl / PR; vec3 push = norm(pd + V(0, 1.5f, 0)) * (T_RPGPUSH * k); P.vel = P.vel + push;
-        if (P.ground && push.y > 2) { P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; P.pos.y += 0.05f; }
+        if (P.ground && push.y > 2) { P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; P.pos.y += 0.05f; }
         if (!P.ground && P.crashT <= 0) P.rocketJ = true;
         g_red = tmax(g_red, 0.3f * k); if (!g_god && !g_attract) { P.hp -= T_RPGSELF * k; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("SELF-DESTRUCTED", C_RED, 2); } }
     }
