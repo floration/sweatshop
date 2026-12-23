@@ -73,12 +73,12 @@ Live* App::tileAt(float x, float z, float& lx, float& lz, int& tx, int& tz) { //
         return 0;
     return at(tx, tz);
 }
-bool App::groundAt(float x, float z, float& y) {
+bool App::groundAt(float x, float z, float& y, bool smooth_) {
     float lx, lz;
     int tx, tz;
     Live* l = tileAt(x, z, lx, lz, tx, tz);
     if (!l || l->d->h.empty() || (s.lay.mode == LAY_PIECE && !cutOf(s.lay).has(lx, lz, 0))) return false;
-    y = l->d->ground(lx, lz);
+    y = (smooth_ ? l->d : l->see)->ground(lx, lz);
     return true;
 }
 vec3 App::ray(float mx, float my) const {
@@ -242,7 +242,7 @@ void App::brush(vec3 c, float dt) {
             Dot q = { x, z, 0 };
             if (tool == T_RAISE || tool == T_LOWER) q.add = w * dt * (2 + 60 * pw * pw) * (tool == T_RAISE ? out : -out);
             else if (tool == T_SMOOTH || tool == T_FLATTEN) {
-                if (!groundAt(x * GCELL, z * GCELL, y)) continue;
+                if (!groundAt(x * GCELL, z * GCELL, y, true)) continue;
                 float want = flatY, k = clampf(dt * w * (2 + 14 * pw), 0, 1);
                 if (tool == T_SMOOTH) {
                     float sum = 0;
@@ -250,7 +250,7 @@ void App::brush(vec3 c, float dt) {
                     for (int j = -2; j <= 2; j += 2)
                         for (int i = -2; i <= 2; i += 2) {
                             float h;
-                            if (groundAt((x + i) * GCELL, (z + j) * GCELL, h)) sum += h, n++;
+                            if (groundAt((x + i) * GCELL, (z + j) * GCELL, h, true)) sum += h, n++;
                         }
                     want = n ? sum / n : y;
                 }
@@ -328,7 +328,13 @@ bool App::pickThing(float mx, float my, vec3* where) {
             bool en = s.lay.mode == LAY_ENDLESS;
             Live* l = en ? at(cam.tx + x, cam.tz + z) : at(0, 0);
             if (!l) continue;
-            int k = hitPart(*l->d, cam.p - V(x * TILE, 0, z * TILE), d, best, cut);
+            const vec3 from = cam.p - V(x * TILE, 0, z * TILE);
+            int k = hitPart(*l->see, from, d, best, cut);
+            if (k < 0 && l->see != l->d && !q.on) { // a road in blocks is only paint on the ground: feel for the smooth one
+                float deep = best + s.lay.block;
+                k = hitPart(*l->d, from, d, deep, cut);
+                if (k >= 0 && !(l->see->parts[k].bound <= 0)) k = -1;
+            }
             if (k < 0) continue;
             const Part& p = l->d->parts[k];
             q.on = true;
@@ -512,7 +518,7 @@ bool App::shapeTool(const Input& in, bool inside) {
         float best = 1e5f;
         Cut none = Cut();
         none.on = false;
-        int hit = l ? hitPart(*l->d, cam.p, ray(in.x, in.y), best, none) : -1;
+        int hit = l ? hitPart(*l->see, cam.p, ray(in.x, in.y), best, none) : -1;
         piece = hit >= 0 && hit < (int)l->d->owner.size() ? l->d->owner[hit] : -1;
         return false;
     }
@@ -1614,6 +1620,7 @@ void App::shapeRows(float x, float& y, float w1) {
     ui.toggle("snap", x, y, w1, "in steps of 0.25 m and 15 degrees", snap);
     ui.toggle("hangs", x, y, w1, "show it hanging", s.objHang) ? (changed(), reframe = true) : false;
     ui.toggle("grid", x, y, w1, "grid in meters", grid);
+    blockRows(x, y, w1);
     int n = (int)s.asset->pieces.size();
     if (piece >= n) piece = -1;
     if (piece >= 0) {
@@ -1849,6 +1856,7 @@ void App::keys(const Input& in) {
     }
     if (in.key('P') && !s.kind) setTool(T_ROAD);
     if (in.key('F')) frameIt();
+    if (in.key('V')) setBlocks(s.lay.block > 0 ? 0 : lastBlock);
     if (in.key('H')) panels = !panels;
     if (in.key('N') && !s.kind) nodes = !nodes, fitNext = nodes;
     grow::Made g;

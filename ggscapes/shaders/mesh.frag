@@ -91,6 +91,13 @@ void main() {
             float a = hash(ivec3(floor(lp*misc.z)+4096.0)), b = hash(ivec3(floor(lp*misc.z*0.31)+4096.0));
             q *= 0.82 + 0.22*a + 0.14*b;
         }
+        if (mat == 7) {                // built of blocks: src/voxel.h. misc.z of them to a meter
+            vec3 g = lp*misc.z, m = g - ln*0.5;
+            vec2 f = fract(abs(ln.x) > 0.5 ? g.zy : side ? g.xy : g.xz), e = min(f, 1.0-f);
+            float pb = px*misc.z, det = 1.0 - smoothstep(0.03, 0.18, pb);
+            q *= 0.91 + 0.17*mix(0.5, hash(ivec3(floor(m)) + ivec3(4096 + (sd&63))), 1.0 - smoothstep(0.4, 1.4, pb));
+            q *= 1.0 - 0.15*det*(1.0 - smoothstep(0.03, 0.03 + pb, min(e.x, e.y)));
+        }
         if (mat == 5) {                // rock, turf where it faces up
             float s1 = hash(ivec3(floor(lp*vec3(0.9,1.6,0.9))+512.0)), s2 = vnoise(vec2(lp.y*0.55 + 0.25*sin(lp.x*0.7+lp.z*0.5), 3.0), sd);
             q *= 0.74 + 0.24*s1 + 0.34*s2;

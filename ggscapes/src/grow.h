@@ -1233,7 +1233,7 @@ struct Shop {
     std::vector<Data> data; // one for each number a model can have
     std::deque<std::pair<double, int>> gone;
     u64 clock = 0;
-    size_t held = 0, most = 4000000;
+    size_t held = 0, most = 9000000;
     int first = 0; // the number of the first grown one
     int regrown = 0;
 };

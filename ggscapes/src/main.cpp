@@ -4,6 +4,7 @@
 #include "cubemap.h"
 #include "links.h"
 #include "ui.h"
+#include <future>
 #include <shellapi.h>
 #include <windowsx.h>
 #ifdef HAVE_ORIG
@@ -163,7 +164,7 @@ struct App {
     void step(int d);
     bool canEdit() const;
     Live* tileAt(float x, float z, float& lx, float& lz, int& tx, int& tz);
-    bool groundAt(float x, float z, float& y);
+    bool groundAt(float x, float z, float& y, bool smooth_ = false); // smooth_: the ground itself, even while it is shown in blocks
     vec3 ray(float mx, float my) const;
     bool onScreen(vec3 p, float& x, float& y) const;
     bool pickGround(float mx, float my, vec3& hit);
@@ -389,17 +390,17 @@ struct App {
             Live& l = *live[i];
             if (!l.stale) continue;
             std::shared_ptr<TileData> d = withEdits(s, l.raw, l.tx, l.tz);
-            if (!d->gpu.empty()) {
-                int slot = freeSlot(false);
-                if (slot < 0) return;
-                if (l.slot >= 0) slotAge[l.slot] = tick;
-                l.slot = slot;
-                r.setSlot(slot, d->gpu.data());
-            }
+            int slot = -1;
+            if (!d->gpu.empty() && (slot = freeSlot(false)) < 0) return;
             l.d = d;
             l.serial = ++serials;
-            ready(l);
-            l.stale = false;
+            ready(l, s.lay.block);
+            if (slot >= 0) {
+                if (l.slot >= 0) slotAge[l.slot] = tick;
+                l.slot = slot;
+                r.setSlot(slot, *l.see);
+            }
+            l.stale = l.recast = false;
             plinthKey.clear();
             left--;
             if (grow::secs() - t0 > .06) left = 0; // the rest a frame later
@@ -408,6 +409,58 @@ struct App {
         if (mine_) {
             roadLast = grow::secs();
             roadWait = clampf((float)(roadLast - t0) * 4, .15f, 1.5f);
+        }
+    }
+    // Other blocks for what is there already, made on the side: until they are done the land stays as it was
+    struct Cast {
+        std::future<std::shared_ptr<TileData>> f;
+        std::shared_ptr<TileData> from;
+    };
+    Cast casts[3];
+    void recasts() {
+        const float B = s.lay.block;
+        auto put = [&](Live& l, const std::shared_ptr<TileData>& have) {
+            int slot = -1;
+            if (!l.d->gpu.empty() && (slot = freeSlot(false)) < 0) return;
+            ready(l, B, have);
+            if (slot >= 0) {
+                if (l.slot >= 0) slotAge[l.slot] = tick;
+                l.slot = slot;
+                r.setSlot(slot, *l.see);
+            }
+            l.recast = false;
+            plinthKey.clear();
+        };
+        for (Cast& c : casts) {
+            if (!c.f.valid() || c.f.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+            std::shared_ptr<TileData> t = c.f.get();
+            if (t->block == B)
+                for (auto& l : live)
+                    if (l->recast && !l->stale && l->d == c.from) put(*l, t);
+            c.from.reset();
+        }
+        if (B <= 0) {
+            for (auto& l : live)
+                if (l->recast && !l->stale) put(*l, std::shared_ptr<TileData>());
+            return;
+        }
+        for (Cast& c : casts) {
+            if (c.f.valid()) continue;
+            Live* best = 0;
+            int near_ = 1 << 30;
+            for (auto& l : live) {
+                bool busy = !l->recast || l->stale;
+                for (const Cast& o : casts) busy = busy || (o.f.valid() && o.from == l->d);
+                const int far_ = abs(l->tx - cam.tx) + abs(l->tz - cam.tz);
+                if (!busy && far_ < near_) near_ = far_, best = l.get();
+            }
+            if (!best) break;
+            std::shared_ptr<TileData> d = best->d;
+            c.from = d;
+            c.f = std::async(std::launch::async, [d, B] {
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                return vox::tile(*d, B);
+            });
         }
     }
     float laidKey[6] = {};
@@ -448,7 +501,6 @@ struct App {
             int slot = -1;
             if (!q.out->gpu.empty() && (slot = freeSlot()) < 0) return;
             std::shared_ptr<TileData> d = withEdits(s, q.out, q.tx, q.tz);
-            if (slot >= 0) r.setSlot(slot, d->gpu.data());
             std::unique_ptr<Live> l(new Live);
             l->tx = q.tx;
             l->tz = q.tz;
@@ -458,7 +510,8 @@ struct App {
             l->raw = q.out;
             l->d = d;
             l->serial = ++serials;
-            ready(*l);
+            ready(*l, s.lay.block, d == q.out || d == q.out->laid ? q.blocks : std::shared_ptr<TileData>());
+            if (slot >= 0) r.setSlot(slot, *l->see);
             for (size_t i = live.size(); i-- > 0;)
                 if (live[i]->tx == q.tx && live[i]->tz == q.tz) drop(i);
             live.push_back(std::move(l));
@@ -491,7 +544,7 @@ struct App {
     }
     bool settled() {
         for (auto& l : live)
-            if (l->stale) return false;
+            if (l->stale || l->recast) return false;
         return roadDirty.empty() && late.empty() && w.idle();
     }
     void frameOn(const TileData* d) {
@@ -559,17 +612,17 @@ struct App {
         if (d) {
             l.slot = Renderer::SLOTS - 1;
             l.d = std::make_shared<TileData>(*d);
-            ready(l);
+            ready(l, q.lay.block);
             r.now([](VkCommandBuffer) {});
-            if (!d->gpu.empty()) r.setSlot(l.slot, d->gpu.data());
+            if (!d->gpu.empty()) r.setSlot(l.slot, *l.see);
             Cut cut = q.kind ? Cut() : cutOf(q.lay);
             if (q.kind) cut.on = false;
             if (!q.kind && q.lay.mode == LAY_PIECE) {
                 std::vector<Vtx> pv;
-                plinth(*d, cut, q.lay.thick, pv);
+                plinth(*l.see, cut, q.lay.thick, pv);
                 r.setExtra(pv);
                 plinthKey.clear();
-                addPlinth(t);
+                addPlinth(t, q.lay.block);
             }
             bool around = !q.kind && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE;
             for (int z = around ? -1 : 0; z <= (around ? 1 : 0); z++)
@@ -672,8 +725,14 @@ struct App {
         bool cube = cubeSide >= 0;
         if (!cube) {
             if (land && !s.baked && s.graph && skyUse(s) != grownFor) changed(); // the sky is another one, and the land looks at it
+            if (blockWas != s.lay.block) { // by a button, by undo or by a file
+                blockWas = s.lay.block;
+                if (blockWas > 0) lastBlock = blockWas;
+                for (auto& l : live) l->recast = true;
+            }
             accept();
             reapply();
+            recasts();
             sketches();
         }
         if (land) landCam = cam;
@@ -681,7 +740,7 @@ struct App {
         if (wide_) {
             Live* l = here;
             if (l) {
-                float g = tmax(l->d->ground(cam.p.x, cam.p.z), l->d->water);
+                float g = tmax(l->see->ground(cam.p.x, cam.p.z), l->see->water);
                 cam.p.y = l->d->hang ? tmin(cam.p.y, g - .6f) : tmax(cam.p.y, g + .6f);
             }
         }
@@ -721,17 +780,17 @@ struct App {
                     }
                 if (land && s.lay.mode == LAY_PIECE) {
                     char key[200];
-                    snprintf(key, sizeof key, "%d %d %g %g %g %g", l->version, s.lay.round, s.lay.cx, s.lay.cz, s.lay.size, s.lay.thick);
+                    snprintf(key, sizeof key, "%d %d %g %g %g %g %g", l->version, s.lay.round, s.lay.cx, s.lay.cz, s.lay.size, s.lay.thick, l->see->block);
                     if (plinthKey != key) {
-                        plinth(*l->d, cut, s.lay.thick, plinthV);
+                        plinth(*l->see, cut, s.lay.thick, plinthV);
                         r.setExtra(plinthV);
                         plinthKey = key;
                     }
-                    addPlinth(f);
+                    addPlinth(f, l->see->block);
                 }
                 if (!land && grid) {
                     vec3 lo, hi;
-                    objectBox(*l->d, lo, hi);
+                    objectBox(*l->see, lo, hi);
                     addGrid(f, l->d->base, tmax(hi.x - lo.x, hi.z - lo.z));
                 }
             }
@@ -751,8 +810,8 @@ struct App {
             for (int i = 0; i < 64; i++) {
                 float a = i * 8.0f, b = a + 8;
                 vec3 p = e ? V(0, 0, a) : V(a, 0, 0), q = e ? V(0, 0, b) : V(b, 0, 0);
-                p.y = l.d->ground(p.x, p.z) + up;
-                q.y = l.d->ground(q.x, q.z) + up;
+                p.y = l.see->ground(p.x, p.z) + up;
+                q.y = l.see->ground(q.x, q.z) + up;
                 p = f.surf.point(V(p.x + ox, p.y, p.z + oz)) - f.view.cam;
                 q = f.surf.point(V(q.x + ox, q.y, q.z + oz)) - f.view.cam;
                 float z = tmax(dot(p, f.view.f), dot(q, f.view.f));
@@ -856,7 +915,7 @@ struct App {
         if (out.joinable()) out.join();
         folder("exports");
         std::string n = freeName("exports", title(), ".glb");
-        std::shared_ptr<TileData> d = l->d;
+        std::shared_ptr<TileData> d = l->see;
         Cut cut = s.kind ? Cut() : cutOf(s.lay);
         if (s.kind) cut.on = false;
         Surface sf = s.kind ? Surface::flat() : Surface::of(s.lay, groundLevel(s, d.get()), d->hang);
@@ -876,12 +935,41 @@ struct App {
             outState = 2;
         });
     }
+    void exportVox() { // the same blocks for MagicaVoxel and whatever else reads .vox
+        Live* l = s.lay.mode == LAY_ENDLESS && !s.kind ? at(cam.tx, cam.tz) : at(0, 0);
+        if (outState == 1 || !l || l->version != version || l->stale || l->recast || l->see->block <= 0) {
+            say(outState == 1 ? "still writing the last one" : "still growing, try again in a moment");
+            return;
+        }
+        if (out.joinable()) out.join();
+        folder("exports");
+        std::string n = freeName("exports", title(), ".vox");
+        std::shared_ptr<TileData> d = l->see;
+        Cut cut = s.kind ? Cut() : cutOf(s.lay);
+        if (s.kind) cut.on = false;
+        float th = s.lay.thick;
+        std::string path = g_dir + "exports\\" + n + ".vox";
+        outState = 1;
+        say("writing " + n + ".vox");
+        out = std::thread([=] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            float unit = 1;
+            size_t count = 0;
+            int models = 0;
+            std::vector<u8> b = vox::build(*d, cut, th, &unit, &count, &models);
+            bool ok = save_(path, b.data(), b.size());
+            char t[200];
+            snprintf(t, sizeof t, ".vox, %.1f MB, %d blocks of %g m in %d model%s", b.size() / 1048576.0, (int)count, unit, models, models == 1 ? "" : "s");
+            outNote = ok ? "wrote exports\\" + n + t : "could not write to the exports folder";
+            outState = 2;
+        });
+    }
     void exportMaps() {
         Live* l = s.lay.mode == LAY_ENDLESS ? at(cam.tx, cam.tz) : at(0, 0);
         if (!l || l->d->h.empty()) return;
         folder("exports");
         std::string n = freeName("exports", title(), "_height16.png");
-        say(saveMaps(g_dir + "exports\\" + n, *l->d) ? "wrote exports\\" + n + ", 16 bit heights and masks" : "could not write to the exports folder");
+        say(saveMaps(g_dir + "exports\\" + n, *l->see) ? "wrote exports\\" + n + ", 16 bit heights and masks" : "could not write to the exports folder");
     }
     // The sky by itself, as linear light with a sun that is bright enough to cast shadows.
     void skyPicture(int sw, int sh, std::vector<float>& rgb) {
@@ -942,7 +1030,7 @@ struct App {
             for (int z = -far_; z <= far_; z++)
                 for (int x = -far_; x <= far_; x++) {
                     Live* l = far_ ? at(cam.tx + x, cam.tz + z) : at(0, 0);
-                    if (!l || l->version != version || l->stale) return false;
+                    if (!l || l->version != version || l->stale || l->recast) return false;
                 }
         }
         FrameDesc keep;
@@ -1378,9 +1466,9 @@ struct App {
         else if (l && !s.kind) snprintf(a, sizeof a, "%d buildings   %d roads   %d trees   %d things%s", l->d->nBuild, l->d->nRoad, l->d->nTree, (int)l->d->parts.size(), l->version != version ? "   growing" : "");
         if (l && s.kind) {
             vec3 lo, hi;
-            objectBox(*l->d, lo, hi);
+            objectBox(*l->see, lo, hi);
             u32 n = 0;
-            for (const Part& p : l->d->parts) n += lib().m[p.mesh].count / 3;
+            for (const Part& p : l->see->parts) n += lib().m[p.mesh].count / 3;
             snprintf(a, sizeof a, "%.1f x %.1f x %.1f m   %u triangles   %d parts", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, n, (int)l->d->parts.size());
         }
         if (!s.kind && s.lay.mode == LAY_ENDLESS) snprintf(a + strlen(a), sizeof a - strlen(a), "   tile %d, %d", cam.tx, cam.tz);
@@ -1418,6 +1506,7 @@ struct App {
             }
             (void)was;
             ui.toggle("grid", x, y, w1, "grid in meters", grid);
+            blockRows(x, y, w1);
             y += 6 * K;
             bool apart = ui.button("apart", x, y, w1, 24 * K, "Take it apart and change it");
             y += 29 * K;
@@ -1446,8 +1535,10 @@ struct App {
                 ui.wrap(x, y, w1, "This piece is set: it is drawn from the file, stone for stone, not grown. Growing it again gives you the knobs back.", BODY, SOFT, 17 * K);
                 if (ui.button("regrow", x, y - 6 * K, w1, 26 * K, "Grow it again")) re = true;
                 y += 28 * K;
+                blockRows(x, y, w1);
             } else {
                 seedRow(x, y, w1, s.land.seed, re);
+                blockRows(x, y, w1);
                 layoutRows(x, y, w1);
                 if (s.graph) worldRows(x, y, w1);
                 float def[MAXP];
@@ -1598,6 +1689,27 @@ struct App {
             re = true;
         }
         y += 34 * K;
+    }
+    float blockWas = 0, lastBlock = 2; // what the tiles were put in, and what V switches on
+    void setBlocks(float b) {
+        s.lay.block = b;
+        if (b > 0) lastBlock = b;
+    }
+    void blockRows(float x, float& y, float w1) {
+        const float K = k;
+        static const char* const N[5] = { "Off", "1 m", "2 m", "4 m", "8 m" };
+        static const float M[5] = { 0, 1, 2, 4, 8 };
+        int now = 0;
+        for (int i = 1; i < 5; i++)
+            if (s.lay.block == M[i]) now = i;
+        ui.heading(x, y, w1, "voxels");
+        y += 5 * K;
+        const int q = ui.segments("blocks", x, y, w1, 25 * K, N, 5, now);
+        if (q >= 0) setBlocks(M[q]);
+        y += 31 * K;
+        if (s.lay.block <= 0) return;
+        if (ui.button("evox", x, y, w1, 24 * K, "Export .vox for MagicaVoxel")) exportVox();
+        y += 32 * K;
     }
     static u32 newSeed() {
         LARGE_INTEGER c;
@@ -1957,6 +2069,7 @@ static void checks() {
 #include "orbtest.h"
 #include "airtest.h"
 #include "linktest.h"
+#include "voxtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2252,6 +2365,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("orbs")) orbTest();
     if (has("air")) airTest();
     if (has("links")) linkTest();
+    if (has("voxels")) voxTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

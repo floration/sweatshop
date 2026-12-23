@@ -226,7 +226,7 @@ std::vector<vec3> App::wayTo(vec3 a, vec3 b) { // in the view's meters, without 
         if (!l->d->hang) water = l->d->water;
     if (!roadFinds || grow::isLine(roadStyleQ) || len(V(b.x - a.x, 0, b.z - a.z)) < 14) return o;
     findWay(a, b, roadStyleQ.v[grow::RD_CLIMB] / 100, water, [&](float x, float z, float& y) {
-        if (!groundAt(x, z, y)) return false;
+        if (!groundAt(x, z, y, true)) return false;
         y *= up;
         return true;
     }, std::function<bool(float, float)>(), o);

@@ -30,12 +30,23 @@ WAYS TO LAY A LAND OUT
   Set piece  a square or round piece cut out of a tile; pick the spot on the little map.
              A saved piece is stored stone for stone, so it never changes.
 
+VOXELS (V, or "voxels" in the panel on the right)
+  Turns any land or object into blocks of 1, 2, 4 or 8 m: the ground becomes columns with flat tops, roads are painted
+  onto them, and every tree, house and car is built again out of cubes. Small things get smaller cubes, a half or a
+  quarter and so on, so they can still be told apart. Things turn to the nearest quarter turn to line up with the blocks.
+  Wires, strings and falling water stay smooth.
+  It works with every layout, every tool and undo. The smooth land is kept underneath, so switching it off loses nothing.
+  Export model writes the blocks as .glb, Height maps the steps, and "Export .vox" is for MagicaVoxel and other voxel
+  programs: up to 255 colors, only the blocks that can be seen (a thing's inside is left hollow), big lands in several models.
+  1 m blocks on an endless land are a lot to draw; take 2 m on a slow graphics card.
+
 LOOKING AROUND
   left drag          orbit (with the Look tool)
   right drag + WASD  look and fly (Q/E down and up, Shift faster)
   middle drag        pan
   wheel              closer / further
-  F  frame it    R  new seed    H  hide the panels    N  nodes    F12  picture into exports\
+  F  frame it    R  new seed    H  hide the panels    N  nodes    V  voxels
+  F12  picture into exports\
   sliders            double click to type a number, right click for the default
   drop a .hdr on the window to add it as a set sky
 
@@ -183,6 +194,7 @@ FILES (next to the exe)
   saved\     lands with their nodes and changes     assets\    your objects
   hdri\      set skies                              exports\   everything below
   Export model   .glb with vertex colors; the layout you see (tile, surface or piece)
+  Export .vox    the land or object in blocks, for MagicaVoxel (with voxels on)
   Height maps    16-bit heights plus masks
   Export sky     .hdr panorama plus six cube sides
   Export cubemap six square pictures that close around one point, for skyboxes and reflections.
@@ -204,7 +216,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -227,6 +239,7 @@ SOURCE
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out
+  src\voxel.h          a finished tile once more in blocks, and .vox files; shaders\voxel.vert draws the columns
   src\edits.h          changes made by hand; src\assets.h your own objects
   src\scape.h          what a land is made of: TileData, parts, meshes, layouts
   src\gen_hangtown.h   how hangtown does it; src\hangtown\ is its own generator and models

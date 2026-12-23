@@ -320,9 +320,9 @@ static float sampleGrid(const std::vector<float>& a, float x, float z) {
     return lerpf(lerpf(a[j * GW + i], a[j * GW + i + 1], fx), lerpf(a[(j + 1) * GW + i], a[(j + 1) * GW + i + 1], fx), fz);
 }
 // shaders/terrain.frag without the light
-static std::vector<u8> paintGround(const TileData& t, float x0, float z0, float size, int res) {
+static std::vector<u8> paintGround(const TileData& t, float x0, float z0, float size, int res, bool lines = true) { // lines: no when each point stands for a whole block
     std::vector<u8> o((size_t)res * res * 3);
-    float step = size / res, aa = step * .7f + .01f;
+    float step = size / res, aa = lines ? step * .7f + .01f : .01f;
     for (int j = 0; j < res; j++)
         for (int i = 0; i < res; i++) {
             float x = x0 + (i + .5f) * step, z = z0 + (j + .5f) * step;
@@ -349,13 +349,19 @@ static std::vector<u8> paintGround(const TileData& t, float x0, float z0, float 
             float town = smooth(.35f, .5f, tn);
             c = mix(c, pave * 1.08f, town * (1 - smooth(5.4f - aa, 5.4f + aa, r)));
             c = mix(c, mix(V(.47f, .39f, .31f), V(.17f, .185f, .205f), smooth(.2f, .4f, tn)) * (.92f + .16f * tex), 1 - smooth(3.9f - aa, 3.9f + aa, r));
-            c = mix(c, V(.84f, .78f, .62f), .8f * town * (smooth(3.25f - aa, 3.3f, r) - smooth(3.5f, 3.55f + aa, r)));
+            if (lines) c = mix(c, V(.84f, .78f, .62f), .8f * town * (smooth(3.25f - aa, 3.3f, r) - smooth(3.5f, 3.55f + aa, r)));
             u8* p = &o[((size_t)j * res + i) * 3];
             p[0] = (u8)(clampf(c.x, 0, 1) * 255 + .5f);
             p[1] = (u8)(clampf(c.y, 0, 1) * 255 + .5f);
             p[2] = (u8)(clampf(c.z, 0, 1) * 255 + .5f);
         }
     return o;
+}
+
+static vec3 blockSide(vec3 c, int down) { // the side of a column, so many blocks below its top. shaders/voxel.frag does the same
+    if (down < 1) return c * .92f;
+    const vec3 earth = mix(V(c.x * .74f, c.y * .68f, c.z * .62f), V(.42f, .33f, .25f), .4f);
+    return down < 4 ? earth : mix(earth, V(.40f, .37f, .36f), .55f);
 }
 
 // ---- glb
@@ -574,7 +580,7 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                     }
                     continue;
                 }
-                if (!d.count) continue;
+                if (!d.count || p0.bound <= 0) continue;
                 auto q8 = [](float c) { return (u32)(clampf(c, 0, 1.24f) * 25 + .5f); };
                 u32 key = q8(p.tint.x) | q8(p.tint.y) << 8 | q8(p.tint.z) << 16;
                 auto it = kinds.find({ p.mesh, key });
@@ -594,7 +600,7 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                     if (!a.p.empty()) pr = a.prim(g, p.mat == MAT_WATER ? waterM : plainM);
                     if (!b.p.empty()) pr += (pr.empty() ? "" : ",") + b.prim(g, glowM);
                     if (!g.meshes.empty()) g.meshes += ',';
-                    std::string called = grow::label(d.name);
+                    std::string called = grow::label(t.src.empty() ? d.name : l.m[t.src[&p0 - t.parts.data()]].name);
                     g.meshes += "{\"name\":\"" + called + "\",\"primitives\":[" + pr + "]}";
                     Kind k = { g.nMesh++, called };
                     it = kinds.insert({ { p.mesh, key }, k }).first;
@@ -631,7 +637,57 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
         g.node("buildings", g.nMesh++, 0);
         g.tris += (u32)(solid.p.size() + light.p.size()) / 3;
     }
-    if (!t.h.empty()) {
+    if (!t.col.empty()) { // the ground in blocks: every side that shows, in its own color
+        const float B = t.block, upw = t.hang ? -1.0f : 1.0f, edge = t.hang ? t.hi + B : t.lo - B;
+        const int n = (int)(TILE / B + .5f);
+        auto in = [&](int x, int z) { return x >= 0 && z >= 0 && x < n && z < n && cut.has((x + .5f) * B, (z + .5f) * B, 0); };
+        for (int cz = 0; cz < copies; cz++)
+            for (int cx = 0; cx < copies; cx++) {
+                Geo e, w;
+                auto face = [&](Geo& o, vec3 a, vec3 b, vec3 c, vec3 d, vec3 nn, vec3 col) {
+                    vec3 q[4] = { a, b, c, d };
+                    if (dot(cross(b - a, c - a), nn) < 0) std::swap(q[1], q[3]);
+                    for (vec3& v : q) v.x += cx * TILE, v.z += cz * TILE;
+                    quad(o, q, col);
+                };
+                for (int z = 0; z < n; z++)
+                    for (int x = 0; x < n; x++) {
+                        if (!in(x, z)) continue;
+                        const u32 q = t.col[z * n + x];
+                        const int h = colTop(q);
+                        const float y = h * B, X = x * B, Z = z * B;
+                        const vec3 c = colColor(q);
+                        face(e, V(X, y, Z), V(X, y, Z + B), V(X + B, y, Z + B), V(X + B, y, Z), V(0, upw, 0), c);
+                        if (!t.hang && t.water > y) face(w, V(X, t.water, Z), V(X, t.water, Z + B), V(X + B, t.water, Z + B), V(X + B, t.water, Z), V(0, 1, 0), V(1, 1, 1));
+                        for (int s = 0; s < 4; s++) {
+                            const int dx = s == 0 ? 1 : s == 1 ? -1 : 0, dz = s == 2 ? 1 : s == 3 ? -1 : 0;
+                            const bool there = in(x + dx, z + dz);
+                            if (!there && cut.on) continue; // the plinth has that wall
+                            const float to = there ? colTop(t.col[(z + dz) * n + x + dx]) * B : edge;
+                            if ((y - to) * upw <= 0) continue;
+                            const vec3 a = V(X + (dx > 0) * B, 0, Z + (dz > 0) * B), b = a + (dx ? V(0, 0, B) : V(B, 0, 0));
+                            static const int AT[4] = { 0, 1, 4, 1 << 20 };
+                            const int deep = (int)(fabsf(y - to) / B + .5f);
+                            for (int k = 0; k < 3 && AT[k] < deep; k++) {
+                                const float y0 = y - upw * AT[k] * B, y1 = y - upw * tmin(deep, AT[k + 1]) * B;
+                                face(e, V(a.x, y0, a.z), V(b.x, y0, b.z), V(b.x, y1, b.z), V(a.x, y1, a.z), V((float)dx, 0, (float)dz), blockSide(c, AT[k]));
+                            }
+                        }
+                    }
+                if (!e.p.empty()) {
+                    std::string ep = e.prim(g, plainM);
+                    Glb::add(g.meshes, "{\"name\":\"ground\",\"primitives\":[%s]}", ep.c_str());
+                    g.node("ground", g.nMesh++, 0);
+                    g.tris += (u32)e.p.size() / 3;
+                }
+                if (!w.p.empty()) {
+                    std::string wp = w.prim(g, g.sheet(t.waterCol, t.glow));
+                    Glb::add(g.meshes, "{\"name\":\"water\",\"primitives\":[%s]}", wp.c_str());
+                    g.node("water", g.nMesh++, 0);
+                    g.tris += (u32)w.p.size() / 3;
+                }
+            }
+    } else if (!t.h.empty()) {
         float x0 = cut.on ? tmax(0.0f, cut.x - cut.half) : 0, z0 = cut.on ? tmax(0.0f, cut.z - cut.half) : 0, size = cut.on ? cut.half * 2 : TILE;
         int mat = g.picture(pngBytes(groundRes, groundRes, 3, 8, paintGround(t, x0, z0, size, groundRes).data(), groundRes * 3));
         std::vector<vec3> outline;
@@ -733,7 +789,8 @@ static bool saveMaps(const std::string& stem, const TileData& t) {
     std::vector<u8> a(GW * GW * 2), m(GW * GW * 3);
     float range = tmax(t.hi - t.lo, .01f);
     for (int i = 0; i < GW * GW; i++) {
-        u32 v = (u32)((t.h[i] - t.lo) / range * 65535 + .5f);
+        float h = t.col.empty() ? t.h[i] : t.ground((i % GW) * GCELL, (i / GW) * GCELL);
+        u32 v = (u32)((h - t.lo) / range * 65535 + .5f);
         a[i * 2] = (u8)(v >> 8);
         a[i * 2 + 1] = (u8)v;
         m[i * 3] = (u8)(255 * (1 - smooth(3.4f, 4.4f, t.road[i])));

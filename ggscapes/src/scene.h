@@ -4,6 +4,7 @@
 #include "render.h"
 #include "export.h"
 #include "edits.h"
+#include "voxel.h"
 #include "weather.h"
 #include <condition_variable>
 #include <deque>
@@ -92,7 +93,7 @@ struct Scene {
     bool hang() const { return kind ? objHang : GENS[land.gen].hang; }
 };
 static bool sameLay(const Layout& a, const Layout& b) {
-    return a.mode == b.mode && a.shape == b.shape && a.wraps == b.wraps && a.inside == b.inside && a.round == b.round && a.cx == b.cx && a.cz == b.cz && a.size == b.size && a.thick == b.thick;
+    return a.mode == b.mode && a.shape == b.shape && a.wraps == b.wraps && a.inside == b.inside && a.round == b.round && a.cx == b.cx && a.cz == b.cz && a.size == b.size && a.thick == b.thick && a.block == b.block;
 }
 static bool sameGrowth(const Scene& a, const Scene& b) { // would the same land or object come out, before anything done by hand?
     return a.kind == b.kind && !memcmp(&a.land, &b.land, sizeof a.land) && a.obj == b.obj && a.objSeed == b.objSeed && !memcmp(a.objV, b.objV, sizeof a.objV) && a.objHang == b.objHang && a.baked == b.baked && a.graph == b.graph && a.asset == b.asset &&
@@ -281,9 +282,9 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
     put("seed", s.land.seed);
     for (int i = 0; i < GENS[s.land.gen].nPar; i++) put(std::string("knob.") + GENS[s.land.gen].par[i].name, s.land.v[i]);
     const Layout& l = s.lay;
-    float lv[9] = { (float)l.mode, (float)l.shape, (float)l.wraps, (float)l.inside, (float)l.round, l.cx, l.cz, l.size, l.thick };
-    static const char* const LN[9] = { "mode", "shape", "wraps", "inside", "round", "x", "z", "size", "thick" };
-    for (int i = 0; i < 9; i++) put(std::string("layout.") + LN[i], lv[i]);
+    float lv[10] = { (float)l.mode, (float)l.shape, (float)l.wraps, (float)l.inside, (float)l.round, l.cx, l.cz, l.size, l.thick, l.block };
+    static const char* const LN[10] = { "mode", "shape", "wraps", "inside", "round", "x", "z", "size", "thick", "blocks" };
+    for (int i = 0; i < 10; i++) put(std::string("layout.") + LN[i], lv[i]);
     put("sky", s.sky.id);
     if (s.sky.id >= SKY_PIC && s.sky.id - SKY_PIC < (int)g_pics.size()) o += "picture=" + g_pics[s.sky.id - SKY_PIC].file + "\n";
     for (int i = 0; i < SK_N; i++) put(std::string("sky.") + SKY_KNOB[i], s.sky.v[i]);
@@ -490,6 +491,7 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             if (w == "z") l.cz = clampf(f, 0, TILE);
             if (w == "size") l.size = clampf(f, 16, TILE);
             if (w == "thick") l.thick = clampf(f, 0, 200);
+            if (w == "blocks") l.block = !(f >= .5f) ? 0.0f : f < 1.5f ? 1.0f : f < 3 ? 2.0f : f < 6 ? 4.0f : 8.0f;
         }
     }
     if (!known) return false;
@@ -561,6 +563,7 @@ struct Job {
     int version, tx, tz, slot;
     Scene s;
     std::shared_ptr<TileData> out;
+    std::shared_ptr<TileData> blocks; // the same in blocks, as long as nothing was done to it by hand
     std::vector<u8> px;
     std::vector<vec3> range;
 };
@@ -590,6 +593,7 @@ struct Workers {
                         growScene(j.s, j.tx, j.tz, *j.out);
                         if (j.kind == 1) j.out = withEdits(j.s, j.out, j.tx, j.tz);
                         else layNow(j.s, *j.out, j.tx, j.tz);
+                        if (j.s.lay.block > 0) j.blocks = vox::tile(j.out->laid ? *j.out->laid : *j.out, j.s.lay.block);
                     }
                     k.lock();
                     busy--;
@@ -644,15 +648,18 @@ struct Live { // a grown tile, ready to draw
     int tx, tz, version, slot;
     unsigned long long used;
     std::shared_ptr<TileData> d, raw; // with what was done by hand, and as it was grown
+    std::shared_ptr<TileData> see;    // what is drawn, picked and exported: d itself, or d in blocks
     int serial = 0;     // goes up whenever d is another one
     bool stale = false; // something was done to it by hand since
+    bool recast = false; // the same land, but in other blocks than it is shown in
     std::vector<Inst> in;
     std::vector<vec3> mid; // middle of each part, for culling
     std::vector<float> roof; // the highest things on it, for whoever flies over: see air.h
 };
 static std::vector<float> roofOf(const TileData& d);
-static void ready(Live& l) {
-    const TileData& d = *l.d;
+static void ready(Live& l, float block, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>()) { // have: it was put in blocks already
+    l.see = block <= 0 ? l.d : have && have->block == block ? have : vox::tile(*l.d, block);
+    const TileData& d = *l.see;
     l.in.resize(d.parts.size());
     l.mid.resize(d.parts.size());
     l.roof = roofOf(d);
@@ -815,19 +822,40 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
 // Put one tile (at an offset) into the frame, leaving out what cannot be seen.
 static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& cut, float reach, int lines) {
     const ViewDesc& v = f.view;
-    const TileData& d = *l.d;
+    const TileData& d = *l.see;
     bool bent = f.surf.shape >= 0;
     float px = 2 * v.ty / lines;
-    if (!d.h.empty()) {
+    if (!d.h.empty() && !d.col.empty()) {
+        u64 in = 0;
+        for (int i = 0; i < 64; i++) {
+            const float* r = d.part[i];
+            const vec3 c = V(ox + (i % 8 + .5f) * TILE / 8, (r[0] + r[1]) * .5f, oz + (i / 8 + .5f) * TILE / 8) - v.cam;
+            const float rad = sqrtf(TILE * TILE / 128 + (r[1] - r[0]) * (r[1] - r[0]) * .25f) + d.block + 2;
+            if (bent || (inView(v, c, rad) && len(c) < reach + rad)) in |= 1ull << i;
+        }
+        TileDraw t = { { ox, d.block, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f }, { d.hang ? d.hi + 2 * d.block : d.lo - 2 * d.block, 0, 0, 0 } };
+        if (in) {
+            f.tiles.push_back(t);
+            f.seen.push_back(in);
+        }
+        if (in && d.water > d.lo) {
+            float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : 1.0f };
+            memcpy(t.water, w, sizeof w);
+            f.tiles.push_back(t);
+            f.seen.push_back(in);
+        }
+    } else if (!d.h.empty()) {
         float hi = tmax(d.hi, d.water);
         vec3 c = V(ox + TILE / 2, (d.lo + hi) * .5f, oz + TILE / 2);
         if (!bent && !inView(v, c - v.cam, TILE * .72f + (hi - d.lo) + 60)) return;
         TileDraw t = { { ox, 0, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f }, { 0, 0, 0, 0 } };
         f.tiles.push_back(t);
+        f.seen.push_back(~0ull);
         if (d.water > d.lo) {
             float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : 1.0f };
             memcpy(t.water, w, sizeof w);
             f.tiles.push_back(t);
+            f.seen.push_back(~0ull);
         }
     }
     for (size_t i = 0; i < l.in.size(); i++) {
@@ -843,7 +871,8 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
         n.r[3] += ox;
         n.r[11] += oz;
         const MeshDef& k = lib().m[p.mesh];
-        float turn = k.grown ? tmax(p.bound * .012f, .004f) : .13f; // a grown one can be a daisy or a redwood
+        if (p.bound <= 0) continue;
+        float turn = p.mat == MAT_VOX ? .36f / p.tex : k.grown ? tmax(p.bound * .012f, .004f) : .13f; // a grown one can be a daisy or a redwood. Blocks get bigger once they are smaller than three pixels
         f.add(k.far_ >= 0 && d2 * px * px > turn * turn ? k.far_ : p.mesh, n);
     }
     auto clear = [&](float r) { return expf(-powf(r / f.haze, 2.3f)); };
@@ -957,8 +986,8 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
     f.ledge = 1;
     if (!s.kind) f.surf = Surface::of(s.lay, f.base, hang);
 }
-static void addPlinth(FrameDesc& f) {
-    Inst n = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, { 1, 1, 1, 1 }, { MAT_MODEL, 0, .9f, 5 } };
+static void addPlinth(FrameDesc& f, float block) {
+    Inst n = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, { 1, 1, 1, 1 }, { (float)(block > 0 ? MAT_VOX : MAT_MODEL), 0, block > 0 ? 1 / block : .9f, 5 } };
     f.plinth.push_back(n);
 }
 static void addGrid(FrameDesc& f, float base, float span) { // meters under an object: thin every one or five, stronger every ten

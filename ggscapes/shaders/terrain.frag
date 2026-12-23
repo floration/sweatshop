@@ -18,7 +18,7 @@ float pn(vec2 q, int per, int sd) {
     return mix(mix(hash(ivec3(i&m,sd)), hash(ivec3((i+ivec2(1,0))&m,sd)), f.x), mix(hash(ivec3((i+ivec2(0,1))&m,sd)), hash(ivec3((i+ivec2(1,1))&m,sd)), f.x), f.y);
 }
 void main() {   // src/export.h paints the same ground into a texture
-    if (p.cut.w > 0.5) {
+    if (p.cut.w > 0.5 && p.off.y < 0.5) { // in blocks, whole columns were left out already
         vec2 e = abs(txz - p.cut.xy);
         if (p.cut.w > 1.5 ? dot(e,e) > p.cut.z*p.cut.z : max(e.x,e.y) > p.cut.z) discard;
     }

@@ -720,7 +720,7 @@ static void growEditor() {
     // drag the first slider: find it by looking for a place that changes the recipe
     bool found = false;
     float sx = A.W - 100.0f, sy = 0;
-    for (float y = 320; y < 700 && !found; y += 6) { // below the seed buttons
+    for (float y = 392; y < 700 && !found; y += 6) { // below the seed buttons
         press(sx, y);
         found = A.s.asset->pieces[0].mesh != id0 && A.ui.editing.empty();
         sy = y;

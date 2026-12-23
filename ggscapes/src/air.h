@@ -16,8 +16,8 @@ struct AirLand { // what they have to know about the land below
     float ground(float x, float z) const { // of land or water
         const Live* l = at(x, z);
         if (!l || l->d->h.empty()) return base;
-        float g = l->d->ground(x - TILE * floorf(x / TILE), z - TILE * floorf(z / TILE));
-        return l->d->hang ? g : tmax(g, l->d->water);
+        float g = l->see->ground(x - TILE * floorf(x / TILE), z - TILE * floorf(z / TILE));
+        return l->see->hang ? g : tmax(g, l->see->water);
     }
     float cell(int x, int z) const {
         const float c = TILE / CELLS;
@@ -323,6 +323,11 @@ static void addTraffic(FrameDesc& f, const Scene& s, const AirLand& land, float 
         float d = len(rel);
         if (d > reach + bound || bound < d * px * .8f || !inView(v, rel, bound * (bent ? 1.8f : 1.05f))) return false;
         Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, 1 }, { MAT_MODEL, 1, 0, seed } };
+        if (s.lay.block > 0) {
+            float b = 1;
+            const int in = vox::flying(mesh, bound, s.lay.block, b);
+            if (in >= 0) mesh = in, q.misc[0] = MAT_VOX, q.misc[2] = 1 / b;
+        }
         const MeshDef& g = lib().m[mesh];
         f.add(g.far_ >= 0 && d * px > tmax(bound * .012f, .004f) ? g.far_ : mesh, q);
         return true;

@@ -22,6 +22,12 @@ SHADER(terrain_vert, 0)
 SHADER(terrain_frag, 0)
 #include "spv/terrain.frag.inc"
 ;
+SHADER(voxel_vert, 0)
+#include "spv/voxel.vert.inc"
+;
+SHADER(voxel_frag, 0)
+#include "spv/voxel.frag.inc"
+;
 SHADER(mesh_vert, 0)
 #include "spv/mesh.vert.inc"
 ;
@@ -63,7 +69,7 @@ struct ViewDesc {
     bool round = false; // glows face the eye instead of the picture, so they match where two sides of a cube meet
 };
 struct TileDraw {
-    float off[4]; // x, 0, z, slot
+    float off[4]; // x, 0 or the size of its blocks, z, slot
     float cut[4];
     float water[4]; // level, red and green in one number, blue, and 0 the ground itself / 1 water / 2 lava
 };
@@ -83,6 +89,7 @@ struct FrameDesc {
     std::vector<std::vector<Inst>> inst; // one list per library mesh
     std::vector<Inst> plinth;
     std::vector<TileDraw> tiles;
+    std::vector<u64> seen; // for each of them: which of its 8 x 8 parts are in sight. Only for blocks
     std::vector<FxV> fx;
     void add(int mesh, const Inst& q) {
         if (mesh >= (int)inst.size()) inst.resize(mesh + 1); // grown since this frame began
@@ -93,6 +100,7 @@ struct FrameDesc {
         for (auto& i : inst) i.clear();
         plinth.clear();
         tiles.clear();
+        seen.clear();
         fx.clear();
         equirect = bright = false;
         walkX = walkZ = 0;
@@ -159,7 +167,7 @@ static float fromHalf(u16 h) {
 
 struct Renderer {
     static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 14992;
-    static const u32 MAX_INST = 240000, MAX_EXTRA = 60000;
+    static const u32 MAX_INST = 240000, MAX_EXTRA = 200000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
@@ -212,7 +220,7 @@ struct Renderer {
     VkDescriptorSet dsScene[RES], dsUi;
     VkPipelineLayout plScene, plPost, plUi;
     VkSampler nearest, linear, repeat;
-    VkPipeline pSky, pGround, pMesh, pFx, pPost, pUi;
+    VkPipeline pSky, pGround, pBlocks, pBlockWater, pMesh, pFx, pPost, pUi;
     u32 drawnInst, drawnTris;
     struct Held { // a grown model on the card
         u32 first, count, gen, frame;
@@ -662,6 +670,8 @@ struct Renderer {
 #define SPV(n) spv_##n, sizeof spv_##n
         pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, true, false, false, 0);
         pGround = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, true, true, false, 0);
+        pBlocks = makePipe(SPV(voxel_vert), SPV(voxel_frag), plScene, true, true, false, 0);
+        pBlockWater = makePipe(SPV(voxel_vert), SPV(terrain_frag), plScene, true, true, false, 0);
         pMesh = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, true, true, false, 1);
         pFx = makePipe(SPV(fx_vert), SPV(fx_frag), plScene, true, false, true, 2);
         pPost = makePipe(SPV(post_vert), SPV(post_frag), plPost, false, false, false, 0);
@@ -742,6 +752,10 @@ struct Renderer {
         }
     }
     void setSlot(int s, const GroundV* g) { memcpy(heights.p + (size_t)s * GW * GW * sizeof(GroundV), g, GW * GW * sizeof(GroundV)); }
+    void setSlot(int s, const TileData& d) { // corners of a smooth ground, or columns of blocks
+        if (d.col.empty()) setSlot(s, d.gpu.data());
+        else memcpy(heights.p + (size_t)s * GW * GW * sizeof(GroundV), d.col.data(), d.col.size() * 4); // 1 m blocks still fit
+    }
     void setExtra(const std::vector<Vtx>& v) {
         VKC(vkDeviceWaitIdle(dev));
         extraN = tmin((u32)v.size(), MAX_EXTRA);
@@ -964,8 +978,26 @@ struct Renderer {
         drawnInst = at;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGround);
         vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);
-        for (const TileDraw& d : f.tiles) {
+        VkPipeline on = pGround;
+        for (size_t i = 0; i < f.tiles.size(); i++) {
+            const TileDraw& d = f.tiles[i];
+            VkPipeline want = d.off[1] <= 0 ? pGround : d.water[3] > .5f ? pBlockWater : pBlocks;
+            if (want != on) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, on = want);
             vkCmdPushConstants(c, plScene, PC, 0, sizeof d, &d);
+            if (d.off[1] > 0) {
+                const u32 n = (u32)(TILE / d.off[1] + .5f), per = (n / 8) * (n / 8) * 18;
+                const u64 in = f.seen[i];
+                for (u32 a = 0; a < 64; a++) {
+                    u32 k = 0;
+                    while (a + k < 64 && in >> (a + k) & 1) k++;
+                    if (!k) continue;
+                    vkCmdDraw(c, per * k, 1, per * a, 0);
+                    drawnTris += per * k / 3;
+                    a += k;
+                }
+                if (d.water[3] < .5f && d.cut[3] < .5f) vkCmdDraw(c, n * 12, 1, per * 64, 0);
+                continue;
+            }
             vkCmdDrawIndexed(c, nIndex, 1, 0, 0, 0);
             drawnTris += nIndex / 3;
         }

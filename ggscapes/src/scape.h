@@ -35,7 +35,7 @@ static Library& lib() {
 
 static const int GN = 256, GW = GN + 1; // cells and corners along a tile
 static const float TILE = 512.0f, GCELL = 2.0f;
-enum Mat { MAT_MODEL, MAT_WALL, MAT_SLAB, MAT_NEON, MAT_FLAT, MAT_ROCK, MAT_WATER };
+enum Mat { MAT_MODEL, MAT_WALL, MAT_SLAB, MAT_NEON, MAT_FLAT, MAT_ROCK, MAT_WATER, MAT_VOX }; // the last: built of blocks, see voxel.h
 
 struct Part { // one thing in the world
     u16 mesh;
@@ -82,6 +82,8 @@ struct AirMask { // where a land makes its own weather, one number every 16 m
     int kind;
     std::vector<float> f;
 };
+static int colTop(u32 c) { return (int)(c >> 19) - 4096; }
+static vec3 colColor(u32 c) { return V((c >> 13 & 63) / 63.0f, (c >> 6 & 127) / 127.0f, (c & 63) / 63.0f); }
 struct TileData {
     std::vector<float> h, road, town, wood; // GW x GW. Empty for an object
     std::vector<GroundV> gpu;
@@ -103,6 +105,10 @@ struct TileData {
     std::vector<float> under;                // the ground before the roads drawn by hand
     std::vector<std::shared_ptr<int>> hold;  // models made for this tile alone
     std::vector<AirMask> air;
+    float block;           // more than 0: this is a tile in blocks of that size, made by voxel.h
+    std::vector<u32> col;  // and these are its columns: how many blocks high, and the color
+    float part[64][2];     // the lowest and highest top in each of 8 x 8 parts
+    std::vector<u16> src;  // the model each part was before
     TileData() { reset(); }
     void reset() {
         h.clear();
@@ -128,9 +134,17 @@ struct TileData {
         under.clear();
         hold.clear();
         air.clear();
+        block = 0;
+        col.clear();
+        memset(part, 0, sizeof part);
+        src.clear();
     }
     float ground(float x, float z) const {
         if (h.empty()) return base;
+        if (!col.empty()) {
+            const int n = (int)(TILE / block + .5f);
+            return colTop(col[(size_t)tmax(0, tmin(n - 1, (int)(z / block))) * n + tmax(0, tmin(n - 1, (int)(x / block)))]) * block;
+        }
         float gx = clampf(x / GCELL, 0, GN - .001f), gz = clampf(z / GCELL, 0, GN - .001f);
         int ix = (int)gx, iz = (int)gz;
         float fx = gx - ix, fz = gz - iz, b = h[iz * GW + ix + 1], c = h[(iz + 1) * GW + ix];
@@ -196,6 +210,7 @@ struct Layout {
     int mode, shape, wraps;
     bool inside, round;
     float cx, cz, size, thick;
+    float block = 0; // shown in blocks of so many meters: 1, 2, 4 or 8. 0: smooth
     Layout() {
         mode = LAY_LOOP;
         shape = SURF_SPHERE;
@@ -282,10 +297,69 @@ struct Surface {
     }
 };
 
+// The same as plinth below, for a tile in blocks: whole columns, layers of whole blocks.
+static void plinthBlocks(const TileData& t, const Cut& c, float thick, std::vector<Vtx>& out) {
+    const float B = t.block, dir = t.hang ? 1.0f : -1.0f;
+    const int n = (int)(TILE / B + .5f);
+    auto in = [&](int x, int z) { return x >= 0 && z >= 0 && x < n && z < n && c.has((x + .5f) * B, (z + .5f) * B, 0); };
+    float far_ = 0;
+    bool any = false;
+    std::vector<int> rim;
+    for (int z = 0; z < n; z++)
+        for (int x = 0; x < n; x++) {
+            if (!in(x, z) || (in(x + 1, z) && in(x - 1, z) && in(x, z + 1) && in(x, z - 1))) continue;
+            const float y = colTop(t.col[z * n + x]) * B;
+            far_ = !any ? y : t.hang ? tmax(far_, y) : tmin(far_, y);
+            any = true;
+            rim.push_back(z * n + x);
+        }
+    if (!any) return;
+    far_ += dir * tmax(1.0f, floorf(thick / B + .5f)) * B;
+    static const vec3 LAYER[4] = { { .36f, .30f, .20f }, { .50f, .41f, .32f }, { .42f, .36f, .33f }, { .33f, .30f, .31f } };
+    auto quad = [&](vec3 a, vec3 b, vec3 d, vec3 e, vec3 nn, vec3 col) {
+        const vec3 k[6] = { a, b, d, a, d, e };
+        for (vec3 q : k) {
+            Vtx v = { { q.x, q.y, q.z }, { (int8_t)(nn.x * 127), (int8_t)(nn.y * 127), (int8_t)(nn.z * 127), 0 }, { (u8)(clampf(col.x, 0, 1) * 255), (u8)(clampf(col.y, 0, 1) * 255), (u8)(clampf(col.z, 0, 1) * 255), 0 } };
+            out.push_back(v);
+        }
+    };
+    for (int i : rim) {
+        const int x = i % n, z = i / n, top = colTop(t.col[i]);
+        for (int e = 0; e < 4; e++) {
+            const int dx = e == 0 ? 1 : e == 1 ? -1 : 0, dz = e == 2 ? 1 : e == 3 ? -1 : 0;
+            if (in(x + dx, z + dz)) continue;
+            const vec3 nn = V((float)dx, 0, (float)dz), a = V((x + (dx > 0)) * B, 0, (z + (dz > 0)) * B), b = a + (dx ? V(0, 0, B) : V(B, 0, 0));
+            const float y = top * B;
+            auto wall = [&](float y0, float y1, vec3 col) {
+                if (y0 != y1) quad(V(a.x, y0, a.z), V(b.x, y0, b.z), V(b.x, y1, b.z), V(a.x, y1, a.z), nn, col);
+            };
+            if (!t.hang && t.water > y) wall(y, t.water, t.waterCol * .8f);
+            const int deep = (int)(fabsf(far_ - y) / B + .5f);
+            static const float TO[4] = { .06f, .34f, .72f, 1 };
+            int from = 0;
+            for (int l = 0; l < 4; l++) {
+                const int to = l == 3 ? deep : tmin(deep, tmax(l + 1, (int)(deep * TO[l] + .5f)));
+                if (to > from) wall(y + dir * from * B, y + dir * to * B, LAYER[l]);
+                from = tmax(from, to);
+            }
+        }
+    }
+    for (int z = 0; z < n; z++)
+        for (int x = 0; x < n; x++) { // the underside, a row at a time
+            if (!in(x, z)) continue;
+            const int x0 = x;
+            while (in(x + 1, z)) x++;
+            quad(V(x0 * B, far_, z * B), V((x + 1) * B, far_, z * B), V((x + 1) * B, far_, (z + 1) * B), V(x0 * B, far_, (z + 1) * B), V(0, dir, 0), LAYER[3]);
+        }
+}
 // The earth under a cut-out piece: walls down from the edge in layers, and a lid.
 static void plinth(const TileData& t, const Cut& c, float thick, std::vector<Vtx>& out) {
     out.clear();
     if (!c.on || t.h.empty()) return;
+    if (!t.col.empty()) {
+        plinthBlocks(t, c, thick, out);
+        return;
+    }
     std::vector<vec3> rim;
     int n = c.round ? 256 : 4 * tmax(8, (int)(c.half * 2));
     for (int i = 0; i < n; i++) {
