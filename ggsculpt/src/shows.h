@@ -1,7 +1,7 @@
-// shows.h - the six examples. Each is a list of steps done with the same operations the tools use, so it can be watched being made.
+// shows.h - the seven examples. Each is a list of steps done with the same operations the tools use, so it can be watched being made.
 #pragma once
 #include "ui.h"
-#include "carve.h"
+#include "goddess.h"
 
 struct Maker {
     App& a; Piece& p; std::function<void(const char*, float, bool)> pulse; const char* now = ""; float part = 0; int since = 0; u32 r = 12345; // pulse: what is being done, how far it is, whether it is a good moment to look
@@ -93,6 +93,7 @@ struct Maker {
     }
     // ---- 6 -------------------------------------------------------------------------------------------------------------
 #include "matron.h"
+#include "aphrodite.h"
 #if 0 // the first matron, put together instead of carved: not built any more, can be deleted
     // Folds of cloth. Each is a line drawn on the air around the body: rays carry it onto the surface, and a ridge or a groove follows it there.
     struct Fold { std::vector<std::pair<v3, v3>> ray; float r; bool groove; float fade; };
@@ -150,5 +151,5 @@ struct Maker {
         step("A thin lime wash rubbed in, so it stays matte", .97f); p.tidy({ 0, 130, 0 }, 260, false, 2); p.fallOff(); { Op o = p.all(K_COAT); o.fl[1] = 7; o.fl[2] = 0; o.drag[0] = -9; o.col[0] = .82f; o.col[1] = .79f; o.col[2] = .73f; o.p1[0] = .86f; go(o); } p.weigh(true); step("Done", 1);
     }
 #endif
-    void make(int i) { a.hand.on = false; a.hand.spin = a.hand.mirror = false; a.hand.around = 1; switch (i) { case 0: vase(); break; case 1: shell(); break; case 2: swan(); break; case 3: castle(); break; case 4: gate(); break; default: matron(); } p.modified = false; a.touchAll(); }
+    void make(int i) { a.hand.on = false; a.hand.spin = a.hand.mirror = false; a.hand.around = 1; switch (i) { case 0: vase(); break; case 1: shell(); break; case 2: swan(); break; case 3: castle(); break; case 4: gate(); break; case 5: matron(); break; default: aphrodite(); } p.modified = false; a.touchAll(); }
 };

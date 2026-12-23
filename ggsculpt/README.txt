@@ -9,7 +9,7 @@ There is no undo. Clay can be put back, stone cannot. Save before you do somethi
 Run ggsculpt_prebuilt.exe, or build it yourself. Needs a graphics card with Vulkan 1.3. A dedicated card is a good idea.
 
 QUICK START
-  Examples   six pieces to open, or to watch being made. Esc stops the making, and the piece is yours as it stands.
+  Examples   seven pieces to open, or to watch being made. Esc stops the making, and the piece is yours as it stands.
   New        pick a material, a shape, a size and how fine the detail is.
   Workshop   tools on the left, the settings of the chosen tool on the right.
   Kiln       drying, firing, weather, melting, sand settling.
@@ -92,12 +92,13 @@ EXAMPLES
   Tide Coming In          a sandcastle, with one tower that dried out and slid
   The Old Gate            brickwork and carved sandstone, two hundred years in the rain
   Roman Matron            matte Carrara marble, carved from one block by taking stone away: a veiled lady, half length, rubbed smooth with pumice
+  Aphrodite, Off Duty     matte Carrara marble, carved the same way: full length, taking a selfie, a double cup in her other hand. The slowest one
   They are built step by step in src\shows.h with the same operations the tools use. There are no stored models.
 
 BUILDING
   Run build.bat. It finds the Visual Studio Build Tools by itself, or uses g++. Raw C++17, Win32 and Vulkan, no libraries.
   The compiled shaders are in src\spv, so the Vulkan SDK is only needed to change them.
   The typeface is "Quarry", drawn for this program in src\font.h.
-  Self-test: put words in obj\autotest before building: tools, near, ui, sand, probe, "shots 1 2 3 4 5" (add fine for large
+  Self-test: put words in obj\autotest before building: tools, near, ui, sand, probe, sketch (draws the depths for the Aphrodite without carving), "shots 1 2 3 4 5 6 7" (add fine for large
   pictures, round to see them from two other sides), thumbs (makes src\thumbs.inc for the Examples page, used from the next build on;
   with numbers behind it only those are made again). Results go to test_results\.

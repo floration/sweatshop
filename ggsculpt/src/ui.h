@@ -11,7 +11,7 @@ static const u32 THUMBS[] = {
 };
 #endif
 #endif
-static const int TW = 192, TH = 128, NSHOW = 6;
+static const int TW = 192, TH = 128, NSHOW = 7;
 struct ShowDef { const char* name; const char* made; const char* about; };
 static const ShowDef SHOW[NSHOW] = {
     { "Tenmoku Vase", "Stoneware, thrown and glazed", "Thrown, fluted with a loop, dried and bisque fired, then dipped in tenmoku with ash glaze on the shoulder." },
@@ -19,7 +19,8 @@ static const ShowDef SHOW[NSHOW] = {
     { "Swan", "Clear ice", "Built up feather by feather, then gone over with the heat gun. Lit from behind so the ice does the work." },
     { "Tide Coming In", "Damp sand", "Bucket towers, a wall, stairs, dripped spires, and one tower that dried out too early and slid down to its natural slope." },
     { "The Old Gate", "Brickwork and sandstone", "A brick wall with a carved sandstone arch, painted once, then left out in the rain for two hundred years." },
-    { "Roman Matron", "Carrara marble, matte", "A veiled lady in the manner of ancient Rome, carved out of one block and rubbed smooth with pumice." } };
+    { "Roman Matron", "Carrara marble, matte", "A veiled lady in the manner of ancient Rome, carved out of one block and rubbed smooth with pumice." },
+    { "Aphrodite, Off Duty", "Carrara marble, matte", "The goddess takes a selfie, double cup in the other hand. One block, robe, sandals and all. Takes a while to carve." } };
 
 struct UI {
     App& a; std::vector<UiV> v; float S = 1, user = 1; v2 m = {}; bool down = false, click = false, right = false; const void* act = 0; int W = 1600, H = 900; float scrollL = 0, scrollR = 0, tallL = 0, tallR = 0; float wheel = 0; std::string note; double noteT = 0; int lampSel = 0; bool help = false, focusPick = false; int drawer = D_HANDS; Piece::Kiln kiln; float dryH = 24, foot = 4, years = 50, minutes = 30; bool covered = true; std::string tip; Rect view = {};
@@ -118,7 +119,7 @@ struct UI {
         cy += 8 * S; cy = wrap(cx, cy, cw, "This is the size of one cell. Smaller keeps finer scratches and edges, and works slower.", 0, DIM) + 12 * S; if (!a.fits(f.size, CELL[f.detail])) while (f.detail > 0 && !a.fits(f.size, CELL[f.detail])) f.detail--; if (bigButton("Start", true)) wantNew = true; if (bigButton("Cancel")) a.page = P_WORK;
     }
     void pageShow() {
-        const float w = 290 * S, h = 330 * S, g = 18 * S; const int cols = 3; const float x0 = (W - (cols * (w + g) - g)) / 2; float y0 = 130 * S; clip = { 0, 0, (float)W, (float)H }; box({ 0, 40 * S, (float)W, H - 40 * S }, 0xe6161a1d); text(x0, 96 * S, "Examples", 3); text(x0 + 190 * S, 95 * S, "Each one is made step by step, with the operations behind the tools. Nothing is a stored model.", 1, DIM);
+        const float w = 290 * S, h = 330 * S, g = 18 * S; const int cols = 4; const float x0 = (W - (cols * (w + g) - g)) / 2; float y0 = 130 * S; clip = { 0, 0, (float)W, (float)H }; box({ 0, 40 * S, (float)W, H - 40 * S }, 0xe6161a1d); text(x0, 96 * S, "Examples", 3); text(x0 + 190 * S, 95 * S, "Each one is made step by step, with the operations behind the tools. Nothing is a stored model.", 1, DIM);
         for (int i = 0; i < NSHOW; i++) { Rect r = { x0 + i % cols * (w + g), y0 + i / cols * (h + g), w, h }; box(r, 0xff23292e, 8 * S); const float th = w * TH / TW; if (haveThumbs) quad({ r.x, r.y }, { r.x + w, r.y }, { r.x + w, r.y + th }, { r.x, r.y + th }, { .5f / TW, (i + .004f) / NSHOW }, { 1 - .5f / TW, (i + .004f) / NSHOW }, { 1 - .5f / TW, (i + .996f) / NSHOW }, { .5f / TW, (i + .996f) / NSHOW }, 0xffffffff, 6); text(r.x + 12 * S, r.y + th + 23 * S, SHOW[i].name, 2); text(r.x + 12 * S, r.y + th + 41 * S, SHOW[i].made, 0, CLAY); const float bw = (w - 32 * S) / 2, by = r.y + h - 36 * S; wrap(r.x + 12 * S, r.y + th + 49 * S, w - 24 * S, SHOW[i].about, 0, DIM); if (button({ r.x + 12 * S, by, bw, 26 * S }, "Open", false, 0, true)) wantShow = i; if (button({ r.x + 20 * S + bw, by, bw, 26 * S }, "Watch it made")) wantWatch = i; }
     }
     void pageHelp() {

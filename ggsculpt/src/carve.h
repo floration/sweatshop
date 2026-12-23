@@ -76,7 +76,8 @@ struct Depths {
         d = tmin(d, smin(cone(p, { -.5f, 160, -3 }, hc + hU * -14 + hZ * 1, 13, 11.6f), 1e9f, 1)); if (len(q) < 190) { d = smin(d, face(q) * LIFE, 1.2f); d = tmin(d, tmin(hair(q), veil(q)) * LIFE); } d = tmin(d, hand(p));
         // below and behind, the block stays as it came from the quarry
         const float back = ell(p, { 2, 14, -32 }, { 45, 84, 26 }) - 3 * wob(p.x * .05f + p.y * .03f, 25), foot = p.y - 17; return tmin(d, tmin(back, foot)); }
-    float want(v3 p) const { return woman(p * (1 / S)) * S; }
+    virtual ~Depths() {}
+    virtual float want(v3 p) const { return woman(p * (1 / S)) * S; }
 
     // ---- true distances, worked out once --------------------------------------------------------------------------------
     struct Net { v3 lo; float h; int n[3]; std::vector<float> d; bool has(v3 p, float m = 0) const { const v3 q = (p - lo) * (1 / h); return q.x >= m && q.y >= m && q.z >= m && q.x < n[0] - 1.01f - m && q.y < n[1] - 1.01f - m && q.z < n[2] - 1.01f - m; }
@@ -95,11 +96,12 @@ struct Depths {
     float dist(v3 p) const { for (size_t i = 0; i + 1 < nets.size(); i++) { const Net& n = nets[i]; if (!n.has(p, 1)) continue; const v3 q = p - n.lo; float rim = 1e9f; const float c[3] = { q.x, q.y, q.z }; for (int k = 0; k < 3; k++) rim = tmin(rim, tmin(c[k], (n.n[k] - 1) * n.h - c[k])); const float d = n.at(p); if (d < rim) return d; } return nets.back().at(p); }
     v3 slope(v3 p, float e) const { return norm(v3{ dist(p + v3{ e, 0, 0 }) - dist(p - v3{ e, 0, 0 }), dist(p + v3{ 0, e, 0 }) - dist(p - v3{ 0, e, 0 }), dist(p + v3{ 0, 0, e }) - dist(p - v3{ 0, 0, e }) }, { 0, 0, 1 }); }
     // What has been knocked off already, in cells of 2 mm, so that nobody hits the air
-    static constexpr int GX = 100, GY = 150, GZ = 74; std::vector<u8> gone = std::vector<u8>(GX * GY * GZ, 0);
+    static constexpr int GX = 100, GY = 172, GZ = 74; std::vector<u8> gone = std::vector<u8>(GX * GY * GZ, 0);
     static bool cell(v3 p, int& i) { const int x = (int)floorf(p.x / 2) + GX / 2, y = (int)floorf(p.y / 2), z = (int)floorf(p.z / 2) + GZ / 2; if (x < 0 || y < 0 || z < 0 || x >= GX || y >= GY || z >= GZ) return false; i = x + GX * (y + GY * z); return true; }
     // How long a blow from q outward has to be to hit stone at all; 0 if there is none left
-    float stone(v3 q, v3 out, v3 r, v3 u, float R, v3 half) const { float last = 0; for (float t = -R * .9f; t < 200; t += 1.5f) { const v3 c = q + out * t; if (t > R && (fabsf(c.x) > half.x + R || c.y > half.y + R || fabsf(c.z) > half.z + R)) break; const float k = t < 0 ? sqrtf(tmax(0.0f, R * R - t * t)) * .9f : R * .9f; for (int j = 0; j < 9; j++) { const float g = j * .7854f; const v3 s = j == 8 ? c : c + (r * cosf(g) + u * sinf(g)) * k; int i; if (fabsf(s.x) < half.x && s.y < half.y && s.y > 0 && fabsf(s.z) < half.z && cell(s, i) && !gone[i]) { last = tmax(t, 1.0f); break; } } } return last; }
+    float stone(v3 q, v3 out, v3 r, v3 u, float R, v3 half) const { float last = 0; for (float t = -R * .9f; t < 360; t += 1.5f) { const v3 c = q + out * t; if (t > R && (fabsf(c.x) > half.x + R || c.y > half.y + R || fabsf(c.z) > half.z + R)) break; const float k = t < 0 ? sqrtf(tmax(0.0f, R * R - t * t)) * .9f : R * .9f; for (int j = 0; j < 9; j++) { const float g = j * .7854f; const v3 s = j == 8 ? c : c + (r * cosf(g) + u * sinf(g)) * k; int i; if (fabsf(s.x) < half.x && s.y < half.y && s.y > 0 && fabsf(s.z) < half.z && cell(s, i) && !gone[i]) { last = tmax(t, 1.0f); break; } } } return last; }
     void took(v3 q, v3 out, float L, float R) { if (R < 2) return; const v3 e = q + out * L; const v3 lo = { tmin(q.x, e.x) - R, tmin(q.y, e.y) - R, tmin(q.z, e.z) - R }, hi = { tmax(q.x, e.x) + R, tmax(q.y, e.y) + R, tmax(q.z, e.z) + R }; for (float z = lo.z; z <= hi.z; z += 2) for (float y = lo.y; y <= hi.y; y += 2) for (float x = lo.x; x <= hi.x; x += 2) { int i; if (!cell({ x, y, z }, i)) continue; const v3 m = { (floorf(x / 2) + .5f) * 2, (floorf(y / 2) + .5f) * 2, (floorf(z / 2) + .5f) * 2 }; if (cone(m, q, e, R, R) < -1.2f) gone[i] = 1; } }
-    // How far a round tool of that size gets along a line before it would take too much. Below 0: it never touches.
-    float sink(v3 o, v3 d, float R, float far_) const { float t = 0; for (int i = 0; i < 400 && t < far_; i++) { const float e = dist(o + d * t) - R; if (e < .012f) return t; t += tmax(e * .92f, .012f); } return -1; }
+    // How far a round tool of that size gets along a line before it would take too much. -1: it never touches. -2: it skims along so
+    // closely that the search gave up, which says nothing about what comes after.
+    float sink(v3 o, v3 d, float R, float far_) const { float t = 0; for (int i = 0; i < 400; i++) { if (t >= far_) return -1; const float e = dist(o + d * t) - R; if (e < .012f) return t; t += tmax(e * .92f, .012f); } return -2; }
 };

@@ -4,12 +4,13 @@
     struct Way { v3 d, r, u; };
     static Way way(float az, float el, float roll) { const float g = az * RAD, e = el * RAD; const v3 d = { -sinf(g) * cosf(e), -sinf(e), -cosf(g) * cosf(e) }; v3 r = { cosf(g), 0, -sinf(g) }; r = turn(r, d, roll * RAD); return { d, r, cross(r, d) }; }
     // Straight in from one side, blow beside blow, until only leave is left on it. before: the tool that was here last, so its work is not done twice
+    v3 blk = { 80, 286, 61 }; float off = 130; // half width, height and half depth of the block, and how far away a blow starts
     void hew(Depths& D, Way w, v3 c, float W, float H, float R, float leave, float gap, float rag, float before = 0, float beforeLeave = 0) {
         const int nx = (int)(W / gap), ny = (int)(H / gap);
         for (int j = 0; j <= ny; j++) for (int i = 0; i <= nx; i++) {
-            const v3 o = c + w.r * ((i - nx * .5f + (j & 1) * .5f) * gap) + w.u * ((j - ny * .5f) * gap) - w.d * 130; const float t = D.sink(o, w.d, R + leave, 260); if (t < 30) continue; const v3 q = o + w.d * t; if (q.y < 4) continue;
+            const v3 o = c + w.r * ((i - nx * .5f + (j & 1) * .5f) * gap) + w.u * ((j - ny * .5f) * gap) - w.d * off; float t = D.sink(o, w.d, R + leave, off * 2); if (t == -1 && off > 130) { /* nothing in the way: right through and out the other side */ for (t = off * 2; t > 30; t -= 1.5f) { const v3 e = o + w.d * t; if (fabsf(e.x) < blk.x + 1 && fabsf(e.z) < blk.z + 1 && e.y > 20 && e.y < blk.y + 1) break; } } if (t < 30) continue; const v3 q = o + w.d * t; if (q.y < 4) continue;
             if (before > 0) { const v3 n = D.slope(q, .5f); const float more = before + beforeLeave - R - leave; if (D.dist(q + n * more) > before + beforeLeave - .15f) continue; }
-            const float L = D.stone(q, -w.d, w.r, w.u, R, { 80, 286, 61 }); if (L <= 0) continue; D.took(q, -w.d, L + R, R - rag); cut(S_LIMB, q, -w.d, w.u, { R, R, L / 2 + R }, 0, .04f, rag); }
+            const float L = D.stone(q, -w.d, w.r, w.u, R, blk); if (L <= 0) continue; D.took(q, -w.d, L + R, R - rag); cut(S_LIMB, q, -w.d, w.u, { R, R, L / 2 + R }, 0, .04f, rag); }
     }
     // Along the form, stroke after stroke. A stroke goes on as long as it stays straight and clear of what has to remain.
     std::unordered_map<u64, int> seen; int turnNo = 0;
@@ -22,7 +23,7 @@
                 const v3 d = q[b] - q[a]; cut(S_LIMB, q[a], norm(d), w.d, { R, R, tmax(len(d), .02f) / 2 }, 0, fin, 0, drag); a =b > a && b + 1 < q.size() ? b : b + 1; }
             q.clear(); };
         for (int j = 0; j <= ny; j++) { for (int i = 0; i <= nx; i++) {
-                const v3 o = c + w.r * ((i - nx * .5f) * gap) + w.u * ((j - ny * .5f) * gap) - w.d * 130; const float t = D.sink(o, w.d, R, 260); if (t < 0) { strokes(); continue; }
+                const v3 o = c + w.r * ((i - nx * .5f) * gap) + w.u * ((j - ny * .5f) * gap) - w.d * off; const float t = D.sink(o, w.d, R, off * 2); if (t < 0) { strokes(); continue; }
                 const v3 p_ = o + w.d * t, n = D.slope(p_, tmin(.5f, R * .5f)); const float facing = -dot(n, w.d); if (facing < .1f || p_.y < 14 || (before > 0 && D.dist(p_ + n * (before - R)) > before - .035f)) { strokes(); continue; }
                 { const v3 k = (p_ - n * R + v3{ 100, 0, 100 }) * (.8f / gap); int& who = seen[(u64)k.x | (u64)k.y << 20 | (u64)k.z << 40]; if (who && who != turnNo) { strokes(); continue; } if (facing > .65f) who = turnNo; } // done well from another side already. Strokes that only graze a place do not count
 
@@ -30,7 +31,7 @@
             strokes(); }
     }
     // Pumice over the whole figure: takes the ridges between the strokes down. The base is left alone.
-    void rub(int times) { for (int i = 0; i < times; i++) { Op o = p.make(K_SMOOTH, S_BALL, { 0, 170, 0 }); o.dim[0] = o.dim[1] = 170; o.axis[3] = 146; o.p1[0] = .6f; o.p1[2] = .5f; o.p1[3] = .3f; o.fl[0] = F_CUT | F_GROW; go(o); if (i % 4 == 3) p.tidy({ 0, 146, 0 }, 260); } p.tidy({ 0, 146, 0 }, 260); }
+    void rub(int times, v3 c = { 0, 170, 0 }, float r = 170) { for (int i = 0; i < times; i++) { Op o = p.make(K_SMOOTH, S_BALL, c); o.dim[0] = o.dim[1] = r; o.axis[3] = r - 24; o.p1[0] = .6f; o.p1[2] = .5f; o.p1[3] = .3f; o.fl[0] = F_CUT | F_GROW; go(o); if (i % 4 == 3) p.tidy({ 0, c.y - 24, 0 }, 260); } p.tidy({ 0, c.y - 24, 0 }, 260); }
     void matron() {
         fresh(M_CARRARA, 0, { 160, 286, 122 }, .18f); a.title = SHOW[5].name; Studio& s = stage({ -14, 4, 960, { 0, 141, 0 } }, 0, .105f, .098f, .09f); s.nlamp = 3; s.lamp[0] = lamp(0, -66, 44, 760, 170, 260, 190, 5300); s.lamp[1] = lamp(0, 72, 12, 900, 500, 700, 13, 6200); s.iso = 130; s.lamp[2] = lamp(0, 152, 44, 700, 140, 500, 90, 6000); s.lamp[0].aim = .6f; s.stop = 8; s.focal = 105; s.aspect = 4; s.amb = .035f; s.backDist = 900; s.vignette = .3f;
         step("Marking the block and measuring the depths", 0); Depths D; D.measure({ -86, 0, -66 }, { 86, 292, 66 }, .5f); { const v3 c = D.fromHead({ 0, -20, 40 }); D.measure({ -34, 146, 6 }, { 22, 292, 62 }, .3f); D.measure(c - v3{ 20, 27, 20 }, c + v3{ 20, 27, 20 }, .2f); }
