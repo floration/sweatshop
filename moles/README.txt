@@ -1,6 +1,6 @@
 MOLES
 =====
-You are a mole on top of a deep hill. Dig wherever you like, for as long as you like. The dark patches in the ground
+You are a mole on top of a deep hill. Dig wherever you like, for as long as you like. The black patches in the ground
 are sealed caves: fog hides what is inside until you break in, and whatever lives there wakes up and comes for you.
 Single player, real time. Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
 
@@ -45,9 +45,11 @@ THE LOOK
   shadows, smoke and dimmed menus are all dither. Every soil layer has three flat colors and three patterns of its own:
     topsoil     dashes, crumbs, 8x8 ordered dither       teal        chevrons, zigzag, XOR squares
     loam        diagonals, crosshatch, plus signs        blue        10 PRINT maze, Sierpinski triangles, rings
-    clay        waves, halftone, scanlines               deep slate  basket weave, diamonds, stars
+    clay        waves, halftone, scanlines               the deep    basket weave, diamonds, stars
     sandstone   bricks, 8x8 ordered dither, columns      rock        Floyd-Steinberg error diffusion
     moss        fish scales, checkers, big zigzag        packed dirt bricks
+  Two kinds of fog of war: soil you haven't been near is slanted hatching, and stays uncovered once the mole, a shot or
+  an opened cave has been within a small radius of it (SIGHT in src\terrain.h). Unopened caves are black, dotted murk.
   Patterns are in pattern() and the table that assigns them is LAYER, both in src\terrain.h.
 
 BUILDING

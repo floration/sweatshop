@@ -48,8 +48,13 @@ static int runTests() {
     // sealed: on ten maps no cave opens by itself
     { int bad = 0, few = 99, en = 0; for (int g = 0; g < 10; g++) { newGame(50 + g * 13); bad += openCaves(); few = tmin(few, (int)g_caves.size()); en += (int)g_en.size(); } LOG("ten maps: at least %d caves, %d enemies on average", few, en / 10); expect(!bad, "caves stay fogged until opened"); expect(few >= 18, "enough caves"); }
     newGame(4); t = nowUs(); for (int i = 0; i < 1000; i++) openCaves(); LOG("looking for opened caves: %.0f us", (nowUs() - t) / 1000); t = nowUs(); for (int i = 0; i < 200; i++) buildFlow(); LOG("path field: %.0f us", (nowUs() - t) / 200);
+    // the soil fog: hidden from the start except around the mole, and digging uncovers a small radius and nothing else
+    { newGame(4); int a = count(g_dark), near_ = 0, far_ = 0; Mask* was = new Mask(g_dark); float px = g_me.x, py = g_me.y; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 4, g_me.y + 40); k.dig = true; tickGame(k); }
+      for (int y = 0; y < WH; y++) for (int x = 0; x < WW; x++) { if (dist((float)x, (float)y, g_me.x, g_me.y) < SIGHT - SOFT - 1) near_ += g_dark.get(x, y); if (was->get(x, y) && !g_dark.get(x, y)) { float u = tclamp((y - py) / tmax(1.f, g_me.y - py), 0.f, 1.f); if (dist((float)x, (float)y, lerpf(px, g_me.x, u), lerpf(py, g_me.y, u)) > SIGHT + 24) far_++; } }
+      delete was; LOG("soil fog: %d pixels hidden at the start, %d after digging, %d hidden beside the mole, %d uncovered far off", a, count(g_dark), near_, far_); expect(a > WW * WH / 2 && !near_ && !far_, "soil is hidden except around the mole"); newGame(4); }
+    g_seeAll = true;
     { static u32 big[H * W]; memset(big, 0, sizeof big); for (int ty = 0; ty < 5; ty++) for (int tx = 0; tx < 3; tx++) { drawSky(tx * 640, ty * 360, 0); drawGround(tx * 640, ty * 360, 0); for (int y = 0; y < H; y += 5) for (int x = 0; x < W; x += 5) { int X = (tx * 640 + x) / 5, Y = (ty * 360 + y) / 5; if (Y < H) big[Y * W + X] = FB[y * W + x]; } } memcpy(FB, big, sizeof FB); writePNG("test_results/map.png", 0, 0, 384, 307, 3); }
-    snapCam(g_me.x, g_me.y); shot("01_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
+    g_seeAll = false; snapCam(g_me.x, g_me.y); shot("01_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
 
     // idle: nobody moves on the mole while the caves are shut
     { for (int i = 0; i < 600; i++) tickGame(aimAt(g_me.x + 40, g_me.y)); int up = 0; for (auto& e : g_en) up += e.state != IDLE; expect(!up && g_me.hp == 100 && !g_found, "everything sleeps while the caves are closed"); }
@@ -91,15 +96,17 @@ static int runTests() {
     for (int w = 0; w <= W_TNT; w++) { newGame(4); g_wep = w; int s0 = count(g_solid); for (int i = 0; i < 500; i++) { Input k = aimAt(g_me.x + 60, g_me.y + 30); k.fire = i < 25; k.press = i == 0; tickGame(k); } int gone = s0 - count(g_solid); LOG("%s removed %d pixels", WNAME[w], gone); expect(gone > 30, "weapon opens the ground"); }
     // dying and coming back
     { g_me.hp = 1; g_me.inv = 0; bite(5, 0); expect(g_me.dead, "dies"); for (int i = 0; i < 80; i++) tickGame(Input()); respawn(); for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 9, g_me.y)); expect(!g_me.dead && g_me.hp == 100 && !bodyHit(fl(g_me.x), fl(g_me.y)), "back on the surface"); }
-    newGame(4); g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); offPalette(); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); offPalette(); writePNG("test_results/00_help.png", 0, 0, W, H, 2);
+    newGame(4); g_seeAll = true; g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); offPalette(); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); offPalette(); writePNG("test_results/00_help.png", 0, 0, W, H, 2);
     // every layer up close: its main pattern and both kinds of pocket, then what the mole packs and rock
     rectFill(0, 0, W, H, INK); for (int l = 0; l < 10; l++) for (int p = 0; p < 3; p++) for (int y = 0; y < 66; y++) for (int x = 0; x < 58; x++) pset(4 + (l % 5) * 63 + x, 4 + (l / 5) * 70 * 1 + y, LAYER[l].col[pattern(LAYER[l].pat[y / 22], x + 600, y + 700, x / 57.f)]);
     writePNG("test_results/52_patterns.png", 0, 0, 317, 144, 4);
     // one tall slice of the hill, dug through and blasted, at full size
     { static u32 keep[H * W]; for (int k = 0; k < 4; k++) { for (int i = 0; i < 9; i++) { float x = 830.f + i * 34, y = 330.f + k * 300 + sinf(i * 1.3f + k) * 34; carveCapsule(x, y, x + 34, 330.f + k * 300 + sinf((i + 1) * 1.3f + k) * 34, 11); } burnDisc(1000, 330.f + k * 300, 44); carveDisc(1000, 330.f + k * 300, 38); }
       for (int k = 0; k < 4; k++) { drawSky(800, 150 + k * 300, 0); drawGround(800, 150 + k * 300, 0); offPalette(); memcpy(keep, FB, sizeof keep); writePNG(fmt("test_results/53_hill%d.png", k).c_str(), 0, 0, 400, 300, 3); } }
+    // tunnels in the two deepest layers, whose colors are the closest to the soil fog
+    g_seeAll = false; for (int k = 0; k < 2; k++) { newGame(4); g_me.x = 760; g_me.y = 1080.f + k * 270; carveDisc(g_me.x, g_me.y, 9); for (int i = 0; i < 200; i++) { Input q = aimAt(g_me.x + 40, g_me.y + 8 * sinf(i * .05f)); q.dig = true; tickGame(q); } snapCam(g_me.x - 60, g_me.y); shot(fmt("55_deep%d", k).c_str()); }
     // explosion frames
-    { newGame(4); snapCam(g_me.x, g_me.y); blast(g_me.x + 80, g_me.y + 20, 40, 1, 1); for (int i = 0; i < 24; i++) { tickGame(aimAt(g_me.x + 80, g_me.y)); if (i == 1 || i == 7 || i == 14 || i == 20) shot(fmt("54_boom%02d", i).c_str()); } }
+    g_seeAll = false; { newGame(4); snapCam(g_me.x, g_me.y); blast(g_me.x + 80, g_me.y + 20, 40, 1, 1); for (int i = 0; i < 24; i++) { tickGame(aimAt(g_me.x + 80, g_me.y)); if (i == 1 || i == 7 || i == 14 || i == 20) shot(fmt("54_boom%02d", i).c_str()); } }
     LOG("palette: %d pictures, %d pixels off it, %d of 22 colors used", g_pics, g_off, popc(g_used)); expect(!g_off, "every pixel is one of the 22 colors");
     LOG("%d failures", g_fails); return g_fails;
 }

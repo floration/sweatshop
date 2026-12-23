@@ -62,7 +62,7 @@ static int enemyAt(float x, float y, float r) { for (size_t i = 0; i < g_en.size
 
 static void blast(float x, float y, float r, float dmg, float push) {
     debris(x, y, r, (int)(r * r * 0.12f), 1.5f + r * 0.05f);
-    carveDisc(x, y, r); burnDisc(x, y, r + 4);
+    carveDisc(x, y, r); burnDisc(x, y, r + 4); lightDisc(x, y, r + 24);
     g_booms.push_back({ x, y, r, 0 }); g_shake = tmin(14.f, g_shake + r * 0.2f); sfx(r > 40 ? S_BIGBOOM : S_BOOM, tclamp(r / 32, .35f, 1.f), tclamp(30 / r, .7f, 1.8f));
     float R = r * 1.6f + 8; auto hit = [&](float px, float py, float& dx, float& dy) { float d = dist(px, py, x, y); if (d >= R) return 0.f; dx = d > 0.5f ? (px - x) / d : 0; dy = d > 0.5f ? (py - y) / d : -1; return tmin(1.f, (1 - d / R) * 1.35f); };
     float dx, dy, k; Mole& m = g_me;
@@ -189,7 +189,7 @@ static void pepper() {
         for (float t = 0; t < 230; t += 1) {
             x += c; y += s; if ((int)t % 16 == k) g_bits.push_back({ x, y, c * 0.4f, s * 0.4f, 7, YELLOW, 1 });
             int who = enemyAt(x, y, 6); if (who >= 0) { hurtEnemy(g_en[who], 5, c * 0.7f, s * 0.7f - 0.2f); break; }
-            if (g_solid.get(fl(x), fl(y))) { debris(x, y, 5, 8, 1.6f); carveDisc(x, y, 3.5f); burnDisc(x, y, 5); break; }
+            if (g_solid.get(fl(x), fl(y))) { debris(x, y, 5, 8, 1.6f); carveDisc(x, y, 3.5f); lightDisc(x, y, 22); burnDisc(x, y, 5); break; }
         }
     }
 }
@@ -218,7 +218,7 @@ static void augerTick() {
     if (!g_auger.on) return;
     if (g_tick % 5 == 0) sfx(S_DRILL);
     debris(g_auger.x, g_auger.y, 9, 9, 1.8f); float nx = g_auger.x + g_auger.dx * 4, ny = g_auger.y + g_auger.dy * 4;
-    g_dirt = tmin(DIRT_MAX, g_dirt + carveCapsule(g_auger.x, g_auger.y, nx, ny, 9)); g_auger.x = nx; g_auger.y = ny; g_auger.left -= 4;
+    g_dirt = tmin(DIRT_MAX, g_dirt + carveCapsule(g_auger.x, g_auger.y, nx, ny, 9)); lightDisc(nx, ny, 28); g_auger.x = nx; g_auger.y = ny; g_auger.left -= 4;
     if (g_tick % 3 == 0) { int e = enemyAt(nx, ny, 12); if (e >= 0) hurtEnemy(g_en[e], 14, g_auger.dx * 2, g_auger.dy * 2 - .5f); }
     if (g_hard.get(fl(nx + g_auger.dx * 7), fl(ny + g_auger.dy * 7))) { sparks(nx, ny, 20, YELLOW); sfx(S_BOUNCE, 1, 1.5f); g_auger.on = false; }
     if (g_auger.left <= 0) g_auger.on = false;
@@ -240,7 +240,7 @@ static bool flyProj(Proj& p) {   // true when the shot is finished
         for (int k = 0; k < 2; k++) {
             p.x += p.vx * 1.3f; p.y += p.vy * 1.3f;
             if (g_hard.get(fl(p.x + p.vx * 4), fl(p.y + p.vy * 4)) || enemyAt(p.x, p.y, 9) >= 0) return true;
-            if (k == 0) debris(p.x, p.y, 6, 5, 1.3f); carveDisc(p.x, p.y, 5.5f); if (g_tick % 5 == 0 && !k) sfx(S_DRILL);
+            if (k == 0) debris(p.x, p.y, 6, 5, 1.3f); carveDisc(p.x, p.y, 5.5f); lightDisc(p.x, p.y, 24); if (g_tick % 5 == 0 && !k) sfx(S_DRILL);
         }
         return false;
     }
@@ -349,7 +349,7 @@ static bool caveSpot(uint32_t& s, const Cave& c, bool up, int hw, int hh, float&
     }
     return false;
 }
-static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = 100; m.dig = -1; m.face = 1; g_me = m; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); }
+static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = 100; m.dig = -1; m.face = 1; g_me = m; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
 static void newGame(uint32_t seed) {
     genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
     g_en.clear(); g_proj.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear();
@@ -388,7 +388,7 @@ static void tickGame(Input in) {
         if (!in.dig && !in.mx && fabsf(cosf(g_aim)) > 0.1f && m.ground) m.face = cosf(g_aim) > 0 ? 1 : -1;
         useWeapon(in);
     }
-    tickMole(in); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
+    tickMole(in); lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (g_en[i].state != IDLE || dist(m.x, m.y, g_en[i].x, g_en[i].y) < 700)) tickEnemy(g_en[i]);
     size_t n = 0; for (auto& e : g_en) if (e.hp > 0) g_en[n++] = e; g_en.resize(n);
     n = 0; for (auto& s : g_spits) {
@@ -411,7 +411,7 @@ static void drawWorld(float time) {
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
     if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
     drawGround(sx, sy, time);
-    for (auto& g : g_grubs) if (!g.gone && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) for (int i = 0; i < 13; i++) { float x = g.x - 6 + i - sx, y = g.y + sinf(i * 0.7f + time * 5) * 2 - sy; rectFill(fl(x), fl(y) - 1, 1, 3, i % 4 == 3 ? WHITE : PINK); pset(fl(x), fl(y) + 2, INK); pset(fl(x), fl(y) - 2, INK); }
+    for (auto& g : g_grubs) if (!g.gone && (g.loose || g_seeAll || !g_dark.get(fl(g.x), fl(g.y))) && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) for (int i = 0; i < 13; i++) { float x = g.x - 6 + i - sx, y = g.y + sinf(i * 0.7f + time * 5) * 2 - sy; rectFill(fl(x), fl(y) - 1, 1, 3, i % 4 == 3 ? WHITE : PINK); pset(fl(x), fl(y) + 2, INK); pset(fl(x), fl(y) - 2, INK); }
     for (auto& c : g_crates) if (!fogged(c.x, c.y)) drawCrate(c.x - sx, c.y - sy, c.open, time);
     if (g_rope.on) {
         g_rope.x.push_back(m.x); g_rope.y.push_back(m.y);
@@ -469,7 +469,7 @@ static void drawHud() {
     int mw = WW / 24, mh = WH / 24, mx0 = W - mw - 8, my0 = H - mh - 8; barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
     for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) {
         int n = 0, f = 0; for (int q = 2; q < 24; q += 5) { n += popc(g_solid.get64(i * 24, j * 24 + q) & 0xFFFFFF); f += popc(g_fog.get64(i * 24, j * 24 + q) & 0xFFFFFF); } bool back = g_back.get(i * 24 + 12, j * 24 + 12);
-        int l = g_lay[j * 24 + 12][i * 24 + 12]; const u32* lc = LAYER[l < L_PLANT ? l : 0].col; u32 c = f > 40 ? INK : n > 40 ? lc[n > 84 ? 0 : 1] : back ? WHITE : NAVY; FB[(my0 + j) * W + mx0 + i] = c;
+        int l = g_lay[j * 24 + 12][i * 24 + 12]; const u32* lc = LAYER[l < L_PLANT ? l : 0].col; u32 c = f > 40 ? INK : n > 40 && g_dark.get(i * 24 + 12, j * 24 + 12) ? SLATE : n > 40 ? lc[n > 84 ? 0 : 1] : back ? WHITE : NAVY; FB[(my0 + j) * W + mx0 + i] = c;
     }
     for (auto& e : g_en) if (e.state != IDLE) rectFill(mx0 + fl(e.x) / 24, my0 + tmax(0, fl(e.y) / 24), 2, 2, PINK);
     { int x = mx0 + tclamp(fl(m.x) / 24, 1, mw - 2), y = my0 + tclamp(fl(m.y) / 24, 1, mh - 2); rectFill(x - 1, y - 1, 3, 3, INK); pset(x, y, g_tick / 12 & 1 ? WHITE : HAT); }

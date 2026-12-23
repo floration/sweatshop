@@ -38,7 +38,9 @@ static Mask g_hard;    // ...and it is rock, which nothing removes
 static Mask g_back;    // was ground when the map was made: tunnels show an earth wall behind them, not sky
 static Mask g_burn;    // scorched
 static Mask g_fog;     // cave nobody has broken into yet
-static Mask g_occ;     // scratch: where everybody stands, so packed dirt never buries anyone
+static Mask g_dark;    // soil the mole has not been near yet
+static bool g_seeAll;  // the title screen shows the hill without the soil fog
+static Mask g_occ;    // scratch: where everybody stands, so packed dirt never buries anyone
 static u32 g_col[WH][WW], g_colBack[WH][WW];
 static uint32_t g_mapSeed = 1;
 
@@ -86,6 +88,15 @@ static inline int carveSpan(int y, int x0, int x1) {
 static int carveDisc(float x, float y, float r) { int n = 0; discRows(x, y, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static int carveCapsule(float ax, float ay, float bx, float by, float r) { int n = 0; capsuleRows(ax, ay, bx, by, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static void burnDisc(float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m; }); }); }
+
+// The soil fog is a line screen, not dots: this orders pixels (0..63) so that slanted lines fill in one after another.
+static inline int grain(int x, int y) { static const int REV[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; return REV[(x + 2 * y) & 7] * 8 + (bayer8(x, y) >> 3); }
+static const float SIGHT = 46, SOFT = 16;   // how far the mole feels through the soil, and how much of that is frayed edge
+static void lightDisc(float x, float y, float r) {
+    discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_dark.r[j]; spanWords(a, b, [&](int w, u64 m) {
+        for (u64 v = p[w] & m; v; v &= v - 1) { int k = ctz(v), i = (w - 1) * 64 + k; float dx = i - x, dy = j - y, e = r - grain(i, j) * (SOFT / 64); if (e > 0 && dx * dx + dy * dy < e * e) p[w] ^= 1ull << k; }
+    }); });
+}
 
 // ---- what the ground looks like: every layer is three flat colors and three dither patterns ----
 // A pattern answers 0 (the layer's base color), 1 (its dark one) or 2 (its light one). They hang on world coordinates,
@@ -141,7 +152,7 @@ static const Layer LAYER[10] = {
     { 570,  { GREEN, SEA, MINT },     SLATE, { P_SCALE, P_CHECK, P_BRAID } },
     { 770,  { SEA, NAVY, TEAL },      SLATE, { P_CHEVRON, P_ZIGZAG, P_XOR } },
     { 1000, { NAVY, SLATE, INDIGO },  SLATE, { P_MAZE, P_SIERP, P_RINGS } },
-    { 9999, { SLATE, PLUM, NAVY },    SLATE, { P_WEAVE, P_DIAMOND, P_STAR } },
+    { 9999, { GRAPE, INK, ORCHID },   PLUM, { P_WEAVE, P_DIAMOND, P_STAR } },
     { 0,    { CREAM, PEACH, WHITE },  PLUM,  { P_BRICK, P_BRICK, P_BRICK } },      // packed by the mole
     { 0,    { BLUE, INDIGO, SKY },    SLATE, { P_DIFFUSE, P_DIFFUSE, P_DIFFUSE } },   // rock
 };
@@ -154,7 +165,7 @@ static int fillCapsule(float ax, float ay, float bx, float by, float r, int budg
         spanWords(a, b, [&](int w, u64 m) {
             u64 add = m & ~g_solid.r[y][w] & ~g_occ.r[y][w] & ~g_fog.r[y][w]; int c = popc(add);
             if (!c || n + c > budget) return;
-            n += c; g_solid.r[y][w] |= add; g_burn.r[y][w] &= ~add;
+            n += c; g_solid.r[y][w] |= add; g_burn.r[y][w] &= ~add; g_dark.r[y][w] &= ~add;
             for (u64 v = add; v; v &= v - 1) { int x = (w - 1) * 64 + ctz(v); g_col[y][x] = packedDirt(x, y); }
         });
     });
@@ -200,6 +211,7 @@ static int openCaves() {
 static void dissolveFog() {
     for (size_t i = 0; i < g_caves.size(); i++) {
         Cave& c = g_caves[i]; if (!c.lift || c.lift > LIFT_TICKS) continue; int gone = c.lift++ * 64 / LIFT_TICKS;
+        for (auto& d : c.d) lightDisc(d.x, d.y, d.r + 24.f * gone / 64);   // and the walls around it come into view
         for (int y = c.y0; y <= c.y1; y++) spanWords(c.x0, c.x1, [&](int w, u64 m) { for (u64 v = g_fog.r[y][w] & m; v; v &= v - 1) { int b = ctz(v), x = (w - 1) * 64 + b; if (g_caveId[y][x] == i && bayer8(x, y) < gone) g_fog.r[y][w] ^= 1ull << b; } });
     }
 }
@@ -264,7 +276,7 @@ static void giantMushroom(int x, int y, int h, int cap) {
 
 static void genMap(uint32_t seed) {
     g_mapSeed = seed; uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
-    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_caves.clear();
+    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear();
     // Floyd-Steinberg over the whole map, one row of carried error at a time
     { static float err[2][WW + 2]; memset(err, 0, sizeof err); memset(g_diffuse, 0, sizeof g_diffuse);
       for (int y = 0; y < WH; y++) {
@@ -284,6 +296,7 @@ static void genMap(uint32_t seed) {
         for (int y = tmax(0, top - blade); y < WH; y++) {
             int d = y - top; g_solid.set(x, y);
             if (d >= 0) g_back.set(x, y);
+            if (d > 8 + grain(x, y) / 6) g_dark.set(x, y);   // only the skin of the hill is in plain sight
             float strata = d + (fbm(x / 120.0f, y / 60.0f, seed + 40) - 0.5f) * 90;
             // layers and the pockets inside them run into each other through the 8x8 matrix
             float mix = bayer8(x, y) / 64.f - 0.5f; strata += mix * 12; int layer = 0; while (strata >= LAYER[layer].below) layer++;
