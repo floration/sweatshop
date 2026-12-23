@@ -65,8 +65,10 @@ struct Hairs {
         // held low, the brush works with its side: the footprint stretches out along the lean
         float tl = len(pose.tilt); if (tl > .02f) { v2 d = pose.tilt * (1 / tl); w = w + d * ((w.x * d.x + w.y * d.y) * 1.1f * tl + R * .3f * tl * P); } return at + w; }
     // Moves the brush to c and lets the hairs follow. dry: 0 dripping, 1 empty. Returns how many hairs touch; out holds where.
+    // placed: at and the tips (T) belong together. Not so between strokes, when the brush on screen is drawn around 0, 0.
+    bool placed = false;
     int step(v2 c, float a, float press, float travel, bool land, float dry, HairSeg* out) {
-        at = c; aim(a); P = press; walked += travel; if (land) { lag = {}; for (auto& q : h) q.on = false; } v2 sum = {}; int n = 0; touching = 0;
+        placed = true; at = c; aim(a); P = press; walked += travel; if (land) { lag = {}; for (auto& q : h) q.on = false; } v2 sum = {}; int n = 0; touching = 0;
         for (auto& q : h) {
             v2 r = q.r = rest(q, dry); float th = lift(q), d = (P - th) / (1 - th); if (d <= 0) { q.T = r + (q.T - r) * .5f; q.on = false; continue; }
             float b = len_ * tmin(.8f, .72f * sqrtf(d) * (1.25f - stiff)) * (.82f + .36f * q.r2); if (!q.on) { v2 o = r - at; float l = len(o); q.T = r + lag * (.8f + .4f * q.r2) + (l > .1f ? o * (b * .12f / l) : v2{}); q.on = true;

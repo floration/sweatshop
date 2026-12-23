@@ -5,8 +5,21 @@ int marks(int x0, int y0, int x1, int y1, float um, double* covered = 0) {
     int count = 0; std::vector<int> todo; for (int i = 0; i < W * H; i++) { if (!on[i]) continue; int size_ = 0; todo.assign(1, i); on[i] = 0; while (!todo.empty()) { const int k = todo.back(), x = k % W, y = k / W; todo.pop_back(); size_++; for (int b = -1; b <= 1; b++) for (int a_ = -1; a_ <= 1; a_++) { const int q = x + a_, w = y + b; if (q < 0 || w < 0 || q >= W || w >= H || !on[(size_t)w * W + q]) continue; on[(size_t)w * W + q] = 0; todo.push_back(w * W + q); } } count += size_ >= 6; }
     return count;
 }
+// Clicking fast, in the order of the main loop: a press, the picture of the brush, a frame, a release. How far from the pointer does the
+// drawn brush reach, against one at rest? Its hairs once shot across the window in the first picture after a press.
+void spamClicks() {
+    a.hand = 1; a.follow = true; auto reachOf = [&](v2 at) { ui.v.clear(); ui.brushView(at, 1); float d = 0; for (const UiV& q : ui.v) { const float e = len(v2{ q.x, q.y } - at); d = e < 1e9f ? tmax(d, e) : 1e9f; } ui.v.clear(); return d; };
+    float worst = 0; int bad = 0, shown = 0; const char* who = "none"; for (int kind = 0; kind < 2; kind++) for (int t = 0; t <= T_STIPPLER; t++) {
+        fresh(0, 0); paint(OIL, { 15 }, t, TOOL[t].mm, 1, 0); a.setKind(kind ? K_TAP : K_STROKE); a.reload(true); run(.05); const float rest = reachOf({ 400, 300 });
+        for (int i = 0; i < 12; i++) {
+            const v2 p = { 180 + (i * 137 % 400) * 1.0f, 120 + (i * 89 % 260) * 1.0f }; auto look = [&]() { const float k = reachOf(p) / rest; shown++; bad += k > 1.5f; if (k > worst) { worst = k; who = TOOL[t].name; } };
+            a.strokeBegin(p, .55f, 0); look(); a.frame(1 / 60.0f, {}, false); look(); if (i % 3 == 1) { a.strokeMove(p + v2{ 3, 2 }, .55f, 1 / 60.0f); look(); a.frame(1 / 60.0f, {}, false); look(); } if (i % 3 == 2) { a.dwell(); look(); a.frame(1 / 60.0f, {}, false); look(); }
+            a.strokeEnd(.55f, .02f); if (i & 1) { look(); a.frame(1 / 60.0f, {}, false); look(); }
+        } settle(); }
+    ok(!bad, "clicking fast: the brush on screen stays in one piece (%d of %d pictures wrong, at worst %.1f times its size, %s)", bad, shown, worst, who); for (int t = 0; t <= T_STIPPLER; t++) a.opt[t] = 0;
+}
 void tapping() {
-    LOG("-- tapping"); a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); a.hand = 1; a.body = .45f; const float H = SHAPEH[0]; const int cy = (int)(H / 2); auto click = [&](v2 p, float P) { a.strokeBegin(p, P, 0); run(.05); a.dwell(); run(.05); a.strokeEnd(P, .1f); settle(); run(.2); };
+    spamClicks(); LOG("-- tapping"); a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); a.hand = 1; a.body = .45f; const float H = SHAPEH[0]; const int cy = (int)(H / 2); auto click = [&](v2 p, float P) { a.strokeBegin(p, P, 0); run(.05); a.dwell(); run(.05); a.strokeEnd(P, .1f); settle(); run(.2); };
     // a plain click with the fan
     fresh(0, 0); paint(OIL, { 24, 3 }, T_FAN, 24, 1, 0); double c0; click({ 384, H / 2 }, .55f); read(); const int one = marks(290, cy - 70, 480, cy + 70, 12, &c0); ok(one >= 5 && one <= 26, "a click with the fan leaves %d separate marks (%.0f mm2)", one, c0 / 25);
     fresh(0, 0); paint(OIL, { 24, 3 }, T_FAN, 24, 1, 0); a.setKind(K_TAP); a.reload(true); run(.05); std::vector<std::vector<u8>> seen;
