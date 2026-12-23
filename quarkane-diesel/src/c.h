@@ -10,7 +10,11 @@ inline const char*mbt[]={
 const V4 yl(1,.64f,.0225f),rd_(.8f,0,.05f),dk(.0159f,.0159f,.0159f),wt_(1,1,1);
 struct Cp{F s=0,d=0,l=0;};struct Tg{int n=-1;M3 t;};
 struct Ap{V lv;F yv=0,py=0;int bb[2]={},ec[2]={};double bt[2]={},et[2]={};M3 mz;bool mk=false,jl=false;double sh=0,jp=-9;int tp=-1,ws=0;V o;};
-struct Cs{V o,v;F y;int tm,pk,an;double t;bool g;bool own;int mk;};inline const char*mkf[kN]={"","models/masks/first_mask","models/masks/aku_aku","models/masks/clank","models/masks/cube","models/masks/dad_face","models/masks/fawkes","models/masks/gatto","models/masks/hazmat_eyes","models/masks/headache","models/masks/plate_face","models/masks/tedia","models/masks/tiki"};
+struct Cs{V o,v;F y;int tm,pk,an;double t;bool g;bool own;int mk;};inline const char*mkf[kN]={"","models/masks/first_mask","models/masks/aku_aku","models/masks/clank","models/masks/cube","models/masks/dad_face","models/masks/fawkes","models/masks/gatto","models/masks/hazmat_eyes","models/masks/headache","models/masks/plate_face","models/masks/tedia","models/masks/tiki"
+#define X(a) ,"models/masks/" #a
+X(face)X(venus)X(moon)X(robot)X(paddle)X(fox)X(calf)X(elder)X(troll)X(pumpkin)X(rabbit)X(pony)X(ghoul)X(skull)X(monkey)X(night)X(queen)X(king)X(swans)X(butterfly)X(moth)X(santa)X(plume)X(fin)X(horns)X(bandit)X(bat)X(faceless)X(crest)X(ram)X(flame)X(stag)X(opera)X(snout)
+#undef X
+};
 struct Tp{V p;double t;};struct Tl{vc<Tp>q;F w=0,of=0;V4 c;};
 struct Es{int t=0,id=0;V to;double t0=0;Tl r;bool f=false;};
 struct Pb{V a,b;F w;V4 c;Mt*m;double t;F l,tp,al;};

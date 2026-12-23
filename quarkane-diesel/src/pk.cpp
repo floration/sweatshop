@@ -1,4 +1,5 @@
 #include "ge.h"
+#include "mk.h"
 #include <compressapi.h>
 #include <filesystem>
 #include <set>
@@ -19,7 +20,7 @@ fa(x,{"loadout/bomb/bomb.glb","loadout/bomb/bomb.cdmaterial","loadout/bomb/fuse.
 for(auto&e:fs::directory_iterator(B_+"sounds/vsay")){st n=e.path().generic_string().substr(B_.size());if(n.find("helena")!=st::npos){if(e.is_regular_file())ad(n);else for(auto&g:fs::recursive_directory_iterator(e))if(g.is_regular_file())ad(g.path().generic_string().substr(B_.size()));}}
 fa(x,{"depth_only","depth_only_SKINNED","energy","energy_SHIELD","energy_VORTEX","imgui_IMGUI","outline","outline_SKINNED","particle","plasma_beam","postprocess","postprocess_preui","postprocess_world_gbuffer_MSAA","postprocess_world_gbuffer","scope","skybox","srgb","standard","standard_SHADED","standard_SKINNED","standard_SKINNED_SHADED","standard_TEXTURELESS_SHADED","standard_WORLD_APPLY_FOG_APPLY_DYNAMICS_APPLY_SHADOWS_SHADED","text","vfx","write_silhouette_mask","write_silhouette_mask_SKINNED","postprocess_silhouette_mask"})fa(y,{".vert.spv",".frag.spv"})ad(st("shaders/")+x+y);ad("shaders/tile_culling.comp.spv");
 fa(x,{"blue","rgb"}){bs t=rd(st("../leftovers/cocainediesel/source/client/renderer/")+x+"_noise.cpp"),o;size_t i=t.find('{');while((i=t.find("0x",i))!=st::npos){o.push_back((char)strtol(t.c_str()+i,0,16));i+=4;}m[st("n/")+x+".png"]=o;}
-gen(m);
+gen(m);gmk(m);
 fa(f,m)if(en(f.first,".cdvfx")||en(f.first,".cdmaterial")){st t;fa(c,f.second+" "){if(c>32)t+=c;else{if(t.size())tk.insert(t[0]=='.'?f.first.substr(0,f.first.rfind('/')+1)+t.substr(t[1]=='/'?2:1):t);t.clear();}}}
 vc<st>dl;fa(f,m)if(!f.first.find("textures/vfx/")){st b=f.first.substr(0,f.first.rfind('.'));if(!tk.count(b))dl.push_back(f.first);}fa(x,dl)m.erase(x);
 fa(t,tk)if(t.find("textures/")==0||t.find("loadout/")==0||t.find("vfx/")==0){bool ok=false;fa(e,{".dds",".png",".jpg",".cdvfx",".cdmaterial"})if(m.count(t+e))ok=true;if(!ok)printf("ref? %s\n",t.c_str());}

@@ -2,7 +2,7 @@
 #include "m.h"
 #pragma pack(push,1)
 enum{mFF,mTD,mBO,mGL,mPO,mCR,mGU,mZO,mN};struct Md{const char*n,*h,*u;B t;int l;};inline const Md mdd[mN]={{"FREE FOR ALL","KILL EVERYONE","KILLS",0,25},{"TEAMS","KILL THE OTHER TEAM","KILLS",1,50},{"BOMB","PLANT IT OR DEFUSE IT. ONE LIFE A ROUND","KILLS",1,5},{"GLADIATOR","EVERYONE GETS THE SAME RANDOM GUNS. LAST ONE ALIVE WINS THE ROUND","ROUNDS",0,3},{"POWERMATCH","EACH TEAM SHARES ONE BIG HEALTH POOL","KILLS",1,3},{"CROWN","WEAR THE CROWN FOR 30 SECONDS","SECONDS",0,30},{"GUN RACE","EVERY KILL GIVES YOU THE NEXT GUN","GUNS",0,16},{"ZONE","STAND IN THE ZONE. IT MOVES","KILLS",1,100}};
-inline const char*mkn[]={"NONE","FIRST","AKU AKU","CLANK","CUBE","DAD","FAWKES","GATTO","HAZMAT","HEADACHE","PLATE","TEDIA","TIKI"};const int kN=13;inline const B gr_[16]={wTE,wSP,wEC,wNE,wPI,wHA,wPR,wSE,wBE,wBO,wJA,wME,wOR,wLO,wLC,wHM};
+inline const char*mkn[]={"NONE","FIRST","AKU AKU","CLANK","CUBE","DAD","FAWKES","GATTO","HAZMAT","HEADACHE","PLATE","TEDIA","TIKI","FACE","VENUS","MOON","ROBOT","PADDLE","FOX","CALF","ELDER","TROLL","PUMPKIN","RABBIT","PONY","GHOUL","SKULL","MONKEY","NIGHT","QUEEN","KING","SWANS","BUTTERFLY","MOTH","SANTA","PLUME","FIN","HORNS","BANDIT","BAT","FACELESS","CREST","RAM","FLAME","STAG","OPERA","SNOUT"};const int kN=47;inline const B gr_[16]={wTE,wSP,wEC,wNE,wPI,wHA,wPR,wSE,wBE,wBO,wJA,wME,wOR,wLO,wLC,wHM};
 struct Np{B st,tm,wp,gd,pk,fl,mk,cl;int o[3];Z v[3],g[3];H y,x;B hp,tp;Z sc,dh;H pg;};
 struct Ne{B t,ow,tm,rd;int o[3];H a[3];signed char n[3];B id;};
 struct Gs{U sd;B md,ph;Z tl;B wn,rs,rn,at,os,oh,pr;Z ts[2],hp[2];int op[3],si[2][3];};

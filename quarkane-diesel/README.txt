@@ -18,7 +18,7 @@ GAME
 Up to 16 players, bots fill in. A new city every match. Pick the mode in PLAY.
 35 weapons (9 of them melee), 5 gadgets, 12 perks. Pick them in LOADOUT.
 10 ready-made classes with a bonus each in CLASSES. A new class starts on your next life. Gladiator ignores classes.
-12 masks. Pick one in MASKS, everyone sees it.
+46 masks: 12 from Cocaine Diesel and 34 white paper ones. Pick one in MASKS, everyone sees it.
 
 MELEE
 LEECH      heals you a little on every hit

@@ -2,7 +2,7 @@
 #include "s.h"
 #include <map>
 #include <deque>
-const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=3;
+const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=4;
 enum{kCN=1,kIN,kDC,kIQ,kAC=64,kRJ,kSN,kIR,kKK,kCH};
 struct Ad{U ip=0;H po=0;bool operator==(Ad b)const{return ip==b.ip&&po==b.po;}st s()const{char b[32];snprintf(b,32,"%u.%u.%u.%u:%u",ip>>24,ip>>16&255,ip>>8&255,ip&255,po);return b;}
 static bool ps(st s,Ad&o){int p=PT;size_t c=s.rfind(':');if(c!=st::npos){p=atoi(s.c_str()+c+1);s=s.substr(0,c);if(p<=0||p>65535)return false;}if(s.empty()||s=="localhost")s="127.0.0.1";addrinfo h{},*r=0;h.ai_family=AF_INET;h.ai_socktype=SOCK_DGRAM;if(getaddrinfo(s.c_str(),0,&h,&r)||!r)return false;o.ip=ntohl(((sockaddr_in*)r->ai_addr)->sin_addr.s_addr);o.po=H(p);freeaddrinfo(r);return true;}};
