@@ -25,7 +25,7 @@ void seal(ivec2 p) {
 void dustOff(ivec2 p, float f) { vec4 df = cl(p, L_DF); if (df.w + df.x <= 0.0) return; df.w = 0.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 q = dl(p, i) * f; df.w += sum4(q); ds(p, i, q); } df.x *= f; cs(p, L_DF, df); }
 // Takes d um off the dry paint. Once a coat is gone the one before it shows, and in the end the bare support.
 void erode(ivec2 p, int r, float d) {
-    if (d <= 0.0) return; vec4 V = ql(p, Q_V), E = ql(p, Q_E), M = ql(p, Q_M), base = cl(p, L_BASE), t = ql(p, Q_T), r0 = cl(p, L_R), r1 = cl(p, L_R + 1); float v = min(V.x, d); V.x -= v; d -= v; dustOff(p, exp(-d / 3.0)); E *= exp(-d / 1.5); V.zw *= exp(-d / 1.5); M.z = max(0.0, M.z - d); float bare = bareH(p, r), all_ = d;
+    if (d <= 0.0) return; setUnder(p); vec4 V = ql(p, Q_V), E = ql(p, Q_E), M = ql(p, Q_M), base = cl(p, L_BASE), t = ql(p, Q_T), r0 = cl(p, L_R), r1 = cl(p, L_R + 1); float v = min(V.x, d); V.x -= v; d -= v; dustOff(p, exp(-d / 3.0)); E *= exp(-d / 1.5); V.zw *= exp(-d / 1.5); M.z = max(0.0, M.z - d); float bare = bareH(p, r), all_ = d;
     for (int n = 0; n < 3 && d > 0.0; n++) {
         bool deep = t.x > 0.0; float low = deep ? t.x : bare, rem = base.x - low; vec4 u0 = ql(p, Q_H), u1 = ql(p, Q_H + 1);
         if (!deep) { vec4 s = g.sup[r * 2 + 1]; float k = 1.0 + (vnoise(vec2(p) / Z * 0.45) - 0.5) * (s.x < 0.5 || s.x > 2.5 ? 0.06 : 0.02); u0 = min(g.supR[r * 2] * k, vec4(0.97)); u1 = min(g.supR[r * 2 + 1] * k, vec4(0.97)); }
@@ -107,7 +107,7 @@ void main() {
     if (t == T_CRAYON) {
         if (over || h > 2.0) return; float tooth = smoothstep(-9.0, 9.0, rough(p, r, base.x) + P * 55.0 - 16.0 + 12.0 * (vnoise(vec2(p) / Z * 1.4) - 0.5)), add = min(tooth * min(s * 2.0, 1.0) * (0.3 + P) * k * 5.0, max(14.0 - M.z, 0.0)); if (add < 0.01) return;
         if (opt == 1) { vec4 c[NG], r0 = cl(p, L_R), r1 = cl(p, L_R + 1); float v; for (int i = 0; i < NG; i++) c[i] = pig(i, add * 0.22); layer(c, vec4(0), add * 0.8, add * 0.22, r0, r1, v); cs(p, L_R, r0); cs(p, L_R + 1, r1); }
-        base.x += add; cs(p, L_BASE, base); M.z += add; qs(p, Q_M, M); return;
+        setUnder(p); base.x += add; cs(p, L_BASE, base); M.z += add; qs(p, Q_M, M); return;
     }
     if (t == T_OILSTICK) {
         // pigment in oil and wax, soft as butter: it fills the tooth when pressed, smears, and turns water away
@@ -131,24 +131,24 @@ void main() {
     if (t == T_SAND) { if (h > 2.0) return; float touch = smoothstep(-30.0, 22.0, rough(p, r, base.x) + P * 26.0) * (0.6 + 0.8 * hash3(p, sd)); erode(p, r, touch * min(s * 3.0, 1.0) * (0.15 + P) * k * (opt == 1 ? 9.0 : 2.4)); return; }
     if (t == T_SCRAPER) {
         float y = u.y / (R * 0.22), e = max(1.0 - pow(abs(u.x / R), 14.0), 0.0) * max(1.0 - y * y, 0.0); if (e <= 0.0) return; k = 1.0 - exp(-travel * 2.0 / max(0.44 * R / Z, 1.0)); vec4 A = ql(p, Q_A);
-        if (h > 0.5) { thinTo(p, 1.0 - 0.9 * e * k * min(1.0, 0.4 + P)); return; } erode(p, r, e * k * (0.05 + P * P) * 90.0 * smoothstep(-60.0, 10.0, rough(p, r, base.x) + P * 60.0)); return;
+        if (dig(p, e * min(k * 1.5, 1.0) * min(1.0, 0.4 + P))) h = 1.0; if (h > 0.5) { thinTo(p, 1.0 - 0.9 * e * k * min(1.0, 0.4 + P)); return; } erode(p, r, e * k * (0.05 + P * P) * 90.0 * smoothstep(-60.0, 10.0, rough(p, r, base.x) + P * 60.0)); return;
     }
     if (t == T_SOLVENT) {
         // a swab with strong solvent: swells whatever has dried and carries it off, and smears what it leaves
-        if (h > 0.5) thinTo(p, 1.0 - 0.45 * k * s); float e = s * k * (0.2 + P) * 7.0; erode(p, r, e); ivec2 q = p - ivec2(round(pc.b.xy * 3.0 * Z)); if (region(q) == r && base.x - bareH(p, r) > 1.0) { float m = 0.35 * k * s; cs(p, L_R, mix(cl(p, L_R), cl(q, L_R), m)); cs(p, L_R + 1, mix(cl(p, L_R + 1), cl(q, L_R + 1), m)); } a = cl(p, L_F0); a.y = max(a.y, 3.0 * s); cs(p, L_F0, a); return;
+        if (dig(p, k * s)) h = 1.0; if (h > 0.5) thinTo(p, 1.0 - 0.45 * k * s); float e = s * k * (0.2 + P) * 7.0; erode(p, r, e); ivec2 q = p - ivec2(round(pc.b.xy * 3.0 * Z)); if (region(q) == r && base.x - bareH(p, r) > 1.0) { float m = 0.35 * k * s; cs(p, L_R, mix(cl(p, L_R), cl(q, L_R), m)); cs(p, L_R + 1, mix(cl(p, L_R + 1), cl(q, L_R + 1), m)); } a = cl(p, L_F0); a.y = max(a.y, 3.0 * s); cs(p, L_F0, a); return;
     }
     if (t == T_VARNISH) { if (h > 2.0) return; vec4 V = ql(p, Q_V); float to = 26.0 * min(s * 3.0, 1.0); if (V.x < to) { float n = V.x + (to - V.x) * k; V.y = mix(V.y, 0.5 * float(opt), clamp((n - V.x) / max(n, 0.01) * 1.5, 0.0, 1.0)); V.x = n; } else V.y = mix(V.y, 0.5 * float(opt), k * 0.6); qs(p, Q_V, V); return; }
     if (t == T_LEAF) {
         // Leaf thinner than a wavelength holds only where something sticky waits for it. It wrinkles, and it tears.
         float tack = h > 0.4 ? 1.0 - smoothstep(30.0, 60.0, a.x) : step(0.94, vnoise(vec2(p) / Z * 0.22 + 7.0) + 0.12 * hash2(p)), tear = abs(vnoise(vec2(p) / Z * 0.05) - 0.5) + 0.05 * vnoise(vec2(p) / Z * 0.6); if (l > 0.93 + 0.07 * vnoise(vec2(p) / Z * 0.4) || tack < 0.5 || tear < 0.012 || P < 0.05) return;
-        seal(p); const vec4 M0[3] = vec4[3](vec4(0.37, 0.39, 0.51, 0.74), vec4(0.92, 0.93, 0.94, 0.945), vec4(0.48, 0.52, 0.56, 0.62)), M1[3] = vec4[3](vec4(0.86, 0.93, 0.95, 0.96), vec4(0.95, 0.955, 0.96, 0.96), vec4(0.74, 0.89, 0.94, 0.96)); int m = clamp(opt, 0, 2); vec4 E = ql(p, Q_E), V = ql(p, Q_V); if (E.w > 0.95) return;
+        setUnder(p); seal(p); const vec4 M0[3] = vec4[3](vec4(0.37, 0.39, 0.51, 0.74), vec4(0.92, 0.93, 0.94, 0.945), vec4(0.48, 0.52, 0.56, 0.62)), M1[3] = vec4[3](vec4(0.86, 0.93, 0.95, 0.96), vec4(0.95, 0.955, 0.96, 0.96), vec4(0.74, 0.89, 0.94, 0.96)); int m = clamp(opt, 0, 2); vec4 E = ql(p, Q_E), V = ql(p, Q_V); if (E.w > 0.95) return;
         cs(p, L_R, M0[m]); cs(p, L_R + 1, M1[m]); base = cl(p, L_BASE); base.x += 2.0 + 16.0 * smoothstep(0.03, 0.0, abs(vnoise(vec2(p) / Z * 0.11 + 30.0) - 0.5)); base.w = 0.0; base.y = 1.0; cs(p, L_BASE, base); qs(p, Q_E, vec4(0, 0, 0, 1)); V.xz = vec2(0); qs(p, Q_V, V); return;
     }
     if (t == T_PASTE) {
         // 0: clear gel, tinted a little; 1: modeling paste; 2: the same with sand in it
         float ridge = 0.8 + 0.4 * vnoise(vec2(u.x / Z * 0.9 + 9.0, u.y / Z * 0.08)), dome = min(R / Z * 95.0, 1500.0) * (0.25 + 0.75 * P) * min(1.0, 1.6 * sqrt(s)) * ridge; if (h >= dome) return; float v = (dome - h) * min(1.0, 0.35 * k * 3.0);
         if (opt == 0) film(p, v * 0.004, vec4(v * 0.55, 0, 0, v * 0.446), vec4(0)); else film(p, v * 0.40, vec4(v * 0.27, 0, 0, v * 0.33), vec4(0));
-        if (opt == 2 && !over) { float sz = 2.6 * Z; ivec2 c = ivec2(floor(vec2(p) / sz)); float g_ = 1.0 - length((vec2(p) + 0.5) / sz - vec2(c) - 0.3 - 0.4 * vec2(hash2(c), hash2(c + 91))) / (0.25 + 0.3 * hash2(c + 7)); float top = bareH(p, r) + (g_ > 0.0 ? 260.0 * sqrt(g_) * step(0.35, hash2(c + 33)) : 0.0); if (base.x < top) { base.x = top; cs(p, L_BASE, base); } } return;
+        if (opt == 2 && !over) { float sz = 2.6 * Z; ivec2 c = ivec2(floor(vec2(p) / sz)); float g_ = 1.0 - length((vec2(p) + 0.5) / sz - vec2(c) - 0.3 - 0.4 * vec2(hash2(c), hash2(c + 91))) / (0.25 + 0.3 * hash2(c + 7)); float top = bareH(p, r) + (g_ > 0.0 ? 260.0 * sqrt(g_) * step(0.35, hash2(c + 33)) : 0.0); if (base.x < top) { setUnder(p); base.x = top; cs(p, L_BASE, base); } } return;
     }
     if (t == T_WAX) { if (h > 2.0 && a.x > 0.3 * h) return; vec4 A = ql(p, Q_A); float to = (60.0 + 130.0 * P) * min(1.0, 2.0 * s) * (0.75 + 0.5 * vnoise(vec2(u.x / Z * 0.6, 4.0))); if (h < to) { float v = (to - h) * k * 0.7; film(p, v * 0.16, vec4(0, 0, 0, v * 0.84), vec4(0)); A.w += v * 0.84; } A.z = max(A.z, 0.55 * s + 0.3); qs(p, Q_A, A); return; }
     if (t == T_HEAT) { vec4 A = ql(p, Q_A); if (A.w > 0.0) { A.z = min(1.0, A.z + 0.16 * P * s * max(travel, 0.3)); qs(p, Q_A, A); } float w = exp(-0.12 * P * s * travel); a.xy *= w; df.y *= w; cs(p, L_F0, a); cs(p, L_DF, df); return; }

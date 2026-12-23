@@ -10,8 +10,9 @@
 
 // UW, UH: the full sheet in units of 0.2 mm. Work is handed out in square tiles of TC cells, and the brush patch is BRUSH cells wide.
 // Layers past NLAYER are those of the second image: pigments 16 to 31 (four layers wet, then four dry), then 32 to 39 (two and two).
-// Past those come the ten of the technique image (see common.glsl). USE_TECH marks it in the list of what is in use.
-static const int UW = 2048, UH = 1152, NLAYER = 14, NMORE = 8, NMOST = 12, NTECH = 10, FTECH = NLAYER + NMOST, NALL = FTECH + NTECH, USE_TECH = 1 << 10, BLKX = 32, BLKY = 18, STAT0 = 64; static int TC = 64, TX = 0, TY = 0, NTILE = 0, BRUSH = 512;
+// Past those come the ten of the technique image (see common.glsl). USE_TECH marks it in the list of what is in use. The last sixteen
+// hold paint that was covered while still wet: ten, then six for the pigments from 16 on.
+static const int UW = 2048, UH = 1152, NLAYER = 14, NMORE = 8, NMOST = 12, NTECH = 10, FTECH = NLAYER + NMOST, FUND = FTECH + NTECH, NUND = 16, NALL = FUND + NUND, NUNIT = NALL + 3,USE_TECH = 1 << 10, BLKX = 32, BLKY = 18, STAT0 = 64; static int TC = 64, TX = 0, TY = 0, NTILE = 0, BRUSH = 512;
 struct Glob { // mirrors common.glsl
     float K[80][4], pg[40][4], drier[10][4], dens[10][4], W[6][4], sup[4][4], supR[4][4]; int reg[2][4]; float sim[4], loadP[10][4], loadF0[4], loadF1[4], br0[4], br1[4], br2[4], cv[4], pv[4], light[4], scr[4], grid[4]; int use[4]; float tl[4], ex[4], lt[12][4], rm[4];
 };
@@ -39,7 +40,7 @@ struct Renderer {
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd; VkDeviceSize vram = 0, piece = 1ull << 30;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkColorSpaceKHR scCs; VkExtent2D scExt = {}; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool dirty = true;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0;
-    Buf ubo[FIF], tileB[FIF] = {}, uiB[FIF], statR[FIF] = {}, hairB[FIF], hairMap = {}, stat = {}, stage = {}, tableB[FIF] = {}; static const int HSTEPS = 512, HMAX = 3072, MIPS = 3; Img canvas = {}, brush = {}, surfI = {}, hgt = {}, surfM = {}, hgtM = {}, font = {}, scr = {}, extra = {}, tech = {}, scratch = {}; bool extraOn = false; // surfM, hgtM: the picture at a quarter of the size, always there
+    Buf ubo[FIF], tileB[FIF] = {}, uiB[FIF], statR[FIF] = {}, hairB[FIF], hairMap = {}, stat = {}, stage = {}, tableB[FIF] = {}; static const int HSTEPS = 512, HMAX = 3072, MIPS = 3; Img canvas = {}, brush = {}, surfI = {}, hgt = {}, surfM = {}, hgtM = {}, font = {}, scr = {}, extra = {}, tech = {}, scratch = {}, under = {}; bool extraOn = false, underOn = false; // surfM, hgtM: the picture at a quarter of the size, always there
     // tech: 0 there is no technique image, 1 it only keeps older coats for the sandpaper, 2 the special tools are in play
     int techOn = 0; int moreLayers() const { return extraOn ? xLayers : 0; }
     static const VkImageUsageFlags IU = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -66,8 +67,8 @@ struct Renderer {
     void freeImg(Img& m) { if (m.i) { if (m.v) vkDestroyImageView(dev, m.v, 0); if (m.all) vkDestroyImageView(dev, m.all, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } m = {}; }
     VkShaderModule mod(const u32* c, size_t n) { VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; mi.codeSize = n; mi.pCode = c; VkShaderModule m; VKC(vkCreateShaderModule(dev, &mi, 0, &m)); return m; }
     // groups: how many groups of 4 pigments this version of the pass handles; level: how much of the technique image it knows
-    VkPipeline compute(const u32* c, size_t n, int groups = 4, int level = 0) {
-        int val[2] = { groups, level }; VkSpecializationMapEntry me[2] = { { 0, 0, 4 }, { 1, 4, 4 } }; VkSpecializationInfo sp = { 2, me, 8, val }; VkComputePipelineCreateInfo ci = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO }; ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; ci.stage.module = mod(c, n); ci.stage.pName = "main"; if (groups > 4 || level) ci.stage.pSpecializationInfo = &sp; ci.layout = pl;
+    VkPipeline compute(const u32* c, size_t n, int groups = 4, int level = 0, int below = 0) {
+        int val[3] = { groups, level, below }; VkSpecializationMapEntry me[3] = { { 0, 0, 4 }, { 1, 4, 4 }, { 2, 8, 4 } }; VkSpecializationInfo sp = { 3, me, 12, val }; VkComputePipelineCreateInfo ci = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO }; ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; ci.stage.module = mod(c, n); ci.stage.pName = "main"; if (groups > 4 || level || below) ci.stage.pSpecializationInfo = &sp; ci.layout = pl;
         VkPipeline p; VKC(vkCreateComputePipelines(dev, VK_NULL_HANDLE, 1, &ci, 0, &p)); vkDestroyShaderModule(dev, ci.stage.module, 0); return p;
     }
     VkPipeline raster(const u32* vs, size_t vn, const u32* fs, size_t fn, bool ui, VkFormat cf = CF) {
@@ -139,9 +140,9 @@ struct Renderer {
         { u32 k = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, 0); std::vector<VkSurfaceFormatKHR> f(k + 1); vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, f.data()); scFmt = f[0].format; scCs = f[0].colorSpace; for (u32 i = 0; i < k; i++) if (f[i].format == VK_FORMAT_B8G8R8A8_UNORM || f[i].format == VK_FORMAT_R8G8B8A8_UNORM) { scFmt = f[i].format; scCs = f[i].colorSpace; break; } }
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.magFilter = sm.minFilter = VK_FILTER_LINEAR; sm.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; sm.maxLod = VK_LOD_CLAMP_NONE; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &sm, 0, &sLin));
         const VkDescriptorType* DT = types();
-        VkDescriptorSetLayoutBinding b[NB] = {}; for (int i = 0; i < NB; i++) { b[i].binding = i; b[i].descriptorCount = 1; b[i].descriptorType = DT[i]; b[i].stageFlags = i == 0 ? VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT : (i >= 7 && i < 10) || (i >= 15 && i < 18) || i >= 20 ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_COMPUTE_BIT; }
+        VkDescriptorSetLayoutBinding b[NB] = {}; for (int i = 0; i < NB; i++) { b[i].binding = i; b[i].descriptorCount = 1; b[i].descriptorType = DT[i]; b[i].stageFlags = i == 0 ? VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT : (i >= 7 && i < 10) || (i >= 15 && i < 18) || (i >= 20 && i < 28) ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_COMPUTE_BIT; }
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dl.bindingCount = NB; dl.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dsl));
-        VkDescriptorPoolSize ps[4] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 9 * FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 5 * FIF }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 12 * FIF } }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF; dp.poolSizeCount = 4; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
+        VkDescriptorPoolSize ps[4] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 10 * FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 5 * FIF }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 12 * FIF } }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF; dp.poolSizeCount = 4; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
         for (int i = 0; i < FIF; i++) { VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dpool; da.descriptorSetCount = 1; da.pSetLayouts = &dsl; VKC(vkAllocateDescriptorSets(dev, &da, &ds[i])); }
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push) }; VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &dsl; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pc; VKC(vkCreatePipelineLayout(dev, &li, 0, &pl));
 #define SPV(n) spv_##n, sizeof spv_##n
@@ -151,15 +152,15 @@ struct Renderer {
 
     // The passes that handle pigment come in versions for 16, 32 and 40 of them, and for each level of the technique image. Every
     // version is built when it is first needed. Most passes are the same at levels 0 and 1.
-    VkPipeline kit[3][3][7] = {};
+    VkPipeline kit[2][3][3][7] = {};
     void passes() {
         const int g = !extraOn ? 0 : xLayers > NMORE ? 2 : 1, n = g == 2 ? 10 : g ? 8 : 4; const u32* code[7] = { spv_init_comp, spv_dry_comp, spv_stroke_comp, spv_flow_comp, spv_resolve_comp, spv_brush_comp, spv_craft_comp }; const size_t size[7] = { sizeof spv_init_comp, sizeof spv_dry_comp, sizeof spv_stroke_comp, sizeof spv_flow_comp, sizeof spv_resolve_comp, sizeof spv_brush_comp, sizeof spv_craft_comp };
-        VkPipeline p[7]; for (int i = 0; i < 7; i++) { const int l = i < 2 ? techOn : i == 5 || techOn < 2 ? 0 : 2; p[i] = 0; if (i == 6 && l < 2) continue; VkPipeline& k = kit[g][l][i]; if (!k) k = compute(code[i], size[i], n, l); p[i] = k; }
+        VkPipeline p[7]; for (int i = 0; i < 7; i++) { const int l = i < 2 ? techOn : i == 5 || techOn < 2 ? 0 : 2; p[i] = 0; if (i == 6 && l < 2) continue; const int b = underOn && (i < 3 || i == 6); VkPipeline& k = kit[b][g][l][i]; if (!k) k = compute(code[i], size[i], n, l, b); p[i] = k; }
         pInit = p[0]; pDry = p[1]; pStroke = p[2]; pFlow = p[3]; pResolve = p[4]; pBrush = p[5]; pCraft = p[6];
     }
     void bindImg(int binding, VkImageView v) { for (int i = 0; i < FIF; i++) { VkDescriptorImageInfo ii = { 0, v, GEN }; VkWriteDescriptorSet ws = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; ws.dstSet = ds[i]; ws.dstBinding = binding; ws.descriptorCount = 1; ws.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; ws.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &ws, 0, 0); } }
     static void clear(VkCommandBuffer c, const Img& m) { VkClearColorValue z = {}; VkImageSubresourceRange r = { VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS }; vkCmdClearColorImage(c, m.i, GEN, &z, 1, &r); }
-    double addedMB() const { return moreMB(g_B, moreLayers()) + (techOn ? moreMB(g_B, NTECH) : 0); }
+    double addedMB() const { return moreMB(g_B, moreLayers()) + (techOn ? moreMB(g_B, NTECH) : 0) + (underOn ? moreMB(g_B, NUND) : 0); }
     bool fits(double more) const { return paintMB(g_B) + addedMB() + more <= (double)(vram >> 20) * .85 - 500; }
     // Makes room for pigments 16 to 31 on the canvas and in the brush, or with 12 layers for 32 to 39 too. False when the card has
     // none left; nothing has changed then.
@@ -182,6 +183,15 @@ struct Renderer {
         }
         techOn = level; passes(); return true;
     }
+    // Room to remember wet paint under wet paint. Without it, covered paint counts as set. On sparse images only the chunks that get
+    // heaped paint take memory for it. Ordinary ones take it whole, but leave room for all the colors first.
+    bool noUnder = false; bool addUnder() {
+        if (underOn) return true; if (noUnder) return false; if (!sparse) {
+            if (!fits(moreMB(g_B, NUND + NMOST - moreLayers()))) { noUnder = true; return false; } VKC(vkDeviceWaitIdle(dev)); Img x; if (!tryImg(x, canvas.w, canvas.h, NUND, HF, IU)) { noUnder = true; return false; }
+            now([&](VkCommandBuffer c) { layout(c, x.i, VK_IMAGE_LAYOUT_UNDEFINED, GEN); clear(c, x); }); freeImg(under); under = x; bindImg(28, under.v);
+        }
+        underOn = true; passes(); return true;
+    }
     // Older coats can only be found again if they were kept while painting, so it is done from the start, unless that would leave no
     // room for the rest of the colors
     bool roomy() const { return sparse || allMB(g_B) <= (double)(vram >> 20) * .85 - 500; }
@@ -191,8 +201,8 @@ struct Renderer {
 #include "photo.h"
 
     // ---- the grid ----------------------------------------------------------------------------------------------------
-    static const int NB = 28; // 9 is the font, 20 the reference picture, and from 21 on come those of photo.h: none of them depend on the grid
-    static const VkDescriptorType* types() { static const VkDescriptorType DT[NB] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER }; return DT; }
+    static const int NB = 29; // 9 is the font, 20 the reference picture, and 21 to 27 are those of photo.h: none of them depend on the grid
+    static const VkDescriptorType* types() { static const VkDescriptorType DT[NB] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE }; return DT; }
     // Megabytes of graphics memory: the painting itself, its largest image, and the painting with every color and tool in use
     static double paintMB(int b) { return BLKX * BLKY * (double)b * b * (b >= 192 ? 134 : 128) / 1048576; }
     static double pieceMB(int b) { return BLKX * BLKY * (double)b * b * 8 * NLAYER / 1048576; }
@@ -216,27 +226,27 @@ struct Renderer {
     float sheetS = 1; int blockFor(float z) const { return blockFor(z, sheetS); }
     int blockFor(float z, float s) const { int b = even(64 * z * s); if (!sparse) return tmin(b, blockMax()); while (b > 32 && !fitsLay(layFor(z, b))) b -= b > 192 ? 32 : 2; return b; }
 
-    void freeGrid() { VKC(vkDeviceWaitIdle(dev)); for (Img* m : { &canvas, &brush, &surfI, &hgt, &surfM, &hgtM, &extra, &tech, &scratch }) freeImg(*m); freeChunks(); extraOn = false; xLayers = techOn = 0; freeBuf(stat); freeBuf(hairMap); freeBuf(stage); for (int i = 0; i < FIF; i++) { freeBuf(tileB[i]); freeBuf(statR[i]); freeBuf(tableB[i]); } }
+    void freeGrid() { VKC(vkDeviceWaitIdle(dev)); for (Img* m : { &canvas, &brush, &surfI, &hgt, &surfM, &hgtM, &extra, &tech, &scratch, &under }) freeImg(*m); freeChunks(); extraOn = underOn = noUnder = false; xLayers = techOn = 0; freeBuf(stat); freeBuf(hairMap); freeBuf(stage); for (int i = 0; i < FIF; i++) { freeBuf(tileB[i]); freeBuf(statR[i]); freeBuf(tableB[i]); } }
     // Makes every image that depends on the grid, all of it blank. Too big for the card: a smaller sheet of the same cells.
     void makeGrid(float z, int block) {
         freeGrid(); passes(); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, TD = VK_BUFFER_USAGE_TRANSFER_DST_BIT, TS = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         for (g_Z = z, g_B = block;; g_B -= g_B > 64 ? 32 : 8) {
             // a card that says it can do sparse images but cannot do these goes on with ordinary ones
             if (g_B < 24 && sparse) { sparse = false; g_B = tmin(block, blockMax()); } if (g_B < 24) fatal("Not enough graphics memory for the painting"); g_L = layFor(z, g_B); if (!g_L.B) continue; const int w = g_L.w, h = g_L.h; const bool far_ = tmax(g_B, g_L.P) >= 192; BRUSH = clampv((int)(256 * z / 8 + .5f) * 8, 64, 1024); poolBits = ~0u;
-            const bool main_ = sparse ? trySparse(canvas, w, h, NLAYER) && trySparse(extra, w, h, NMOST) && trySparse(tech, w, h, NTECH) && trySparse(scratch, w, h, 1) && trySparse(surfI, w, h, 1) && trySparse(hgt, w, h, 1) : tryImg(canvas, w, h, NLAYER, HF, IU) && tryImg(surfI, w, h, 1, HF, IU) && tryImg(hgt, w, h, 1, HF, IU);
-            if (main_ && tryImg(surfM, far_ ? w / 4 : 8, far_ ? h / 4 : 8, 1, HF, IU, true, far_ ? MIPS : 1) && tryImg(hgtM, far_ ? w / 4 : 8, far_ ? h / 4 : 8, 1, HF, IU, true, far_ ? MIPS : 1) && tryImg(brush, BRUSH, BRUSH, 24, HF, IU)) break; for (Img* m : { &canvas, &brush, &surfI, &hgt, &surfM, &hgtM, &extra, &tech, &scratch }) freeImg(*m);
+            const bool main_ = sparse ? trySparse(canvas, w, h, NLAYER) && trySparse(extra, w, h, NMOST) && trySparse(tech, w, h, NTECH) && trySparse(under, w, h, NUND) && trySparse(scratch, w, h, 1) && trySparse(surfI, w, h, 1) && trySparse(hgt, w, h, 1) : tryImg(canvas, w, h, NLAYER, HF, IU) && tryImg(surfI, w, h, 1, HF, IU) && tryImg(hgt, w, h, 1, HF, IU);
+            if (main_ && tryImg(surfM, far_ ? w / 4 : 8, far_ ? h / 4 : 8, 1, HF, IU, true, far_ ? MIPS : 1) && tryImg(hgtM, far_ ? w / 4 : 8, far_ ? h / 4 : 8, 1, HF, IU, true, far_ ? MIPS : 1) && tryImg(brush, BRUSH, BRUSH, 24, HF, IU)) break; for (Img* m : { &canvas, &brush, &surfI, &hgt, &surfM, &hgtM, &extra, &tech, &scratch, &under }) freeImg(*m);
         }
         const int w = g_L.w, h = g_L.h; TC = tmax(g_B, g_L.P) >= 192 ? 128 : 64; TX = w / TC; TY = h / TC; NTILE = TX * TY; const VkDeviceSize sb = 4 * (STAT0 + NTILE);
         // on ordinary images, tiny stand-ins take the place of the second pigment image and of the technique image until they are needed
-        if (!sparse) { extra = makeImg(8, 8, NMORE, HF, IU); tech = makeImg(8, 8, NTECH, HF, IU); scratch = makeImg(8, 8, 1, HF, IU); } makeChunks(); LOG("gpu: %s, %d MB, %d x %d cells of %.3g mm, canvas %.0f x %.0f mm, %s", props.deviceName, (int)(vram >> 20), canvas.w, canvas.h, .2 / g_Z, 24 * g_B / g_Z / 5, 18 * g_B / g_Z / 5, sparse ? "memory only where there is paint" : "all of it in memory");
+        if (!sparse) { extra = makeImg(8, 8, NMORE, HF, IU); tech = makeImg(8, 8, NTECH, HF, IU); scratch = makeImg(8, 8, 1, HF, IU); under = makeImg(8, 8, NUND, HF, IU); } makeChunks(); LOG("gpu: %s, %d MB, %d x %d cells of %.3g mm, canvas %.0f x %.0f mm, %s", props.deviceName, (int)(vram >> 20), canvas.w, canvas.h, .2 / g_Z, 24 * g_B / g_Z / 5, 18 * g_B / g_Z / 5, sparse ? "memory only where there is paint" : "all of it in memory");
         stat = makeBuf(sb, SB | TD | TS, false); hairMap = makeBuf(4 * BRUSH * BRUSH, SB | TD, false); for (int i = 0; i < FIF; i++) { tileB[i] = makeBuf(4 * 5 * NTILE, SB, true); tableB[i] = makeBuf(4 * ck.size(), SB, true); statR[i] = makeBuf(sb, TD, true, true); memset(statR[i].p, 0, sb); }
         const VkDescriptorType* DT = types(); for (int i = 0; i < FIF; i++) {
-            VkDescriptorBufferInfo bi[NB] = {}; bi[10] = { hairB[i].b, 0, VK_WHOLE_SIZE }; bi[11] = { hairMap.b, 0, VK_WHOLE_SIZE }; bi[0] = { ubo[i].b, 0, VK_WHOLE_SIZE }; bi[5] = { tileB[i].b, 0, VK_WHOLE_SIZE }; bi[6] = { stat.b, 0, VK_WHOLE_SIZE }; VkDescriptorImageInfo ii[NB] = {}; ii[1] = { 0, canvas.v, GEN }; ii[2] = { 0, brush.v, GEN }; ii[3] = { 0, surfI.v, GEN }; ii[4] = { 0, hgt.v, GEN }; ii[12] = { 0, extra.v, GEN }; ii[13] = { 0, tech.v, GEN }; ii[14] = { 0, scratch.v, GEN }; ii[7] = { sLin, surfI.v, GEN }; ii[8] = { sLin, hgt.v, GEN }; bi[15] = { tableB[i].b, 0, VK_WHOLE_SIZE }; ii[16] = { sLin, surfM.all ? surfM.all : surfM.v, GEN }; ii[17] = { sLin, hgtM.all ? hgtM.all : hgtM.v, GEN }; ii[18] = { 0, surfM.v, GEN }; ii[19] = { 0, hgtM.v, GEN };
-            VkWriteDescriptorSet ws[NB - 1] = {}; int m = 0; for (int k = 0; k < NB; k++) { if (k == 9 || k >= 20) continue; VkWriteDescriptorSet& e = ws[m++]; e.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; e.dstSet = ds[i]; e.dstBinding = k; e.descriptorCount = 1; e.descriptorType = DT[k]; e.pBufferInfo = &bi[k]; e.pImageInfo = &ii[k]; } vkUpdateDescriptorSets(dev, m, ws, 0, 0);
+            VkDescriptorBufferInfo bi[NB] = {}; bi[10] = { hairB[i].b, 0, VK_WHOLE_SIZE }; bi[11] = { hairMap.b, 0, VK_WHOLE_SIZE }; bi[0] = { ubo[i].b, 0, VK_WHOLE_SIZE }; bi[5] = { tileB[i].b, 0, VK_WHOLE_SIZE }; bi[6] = { stat.b, 0, VK_WHOLE_SIZE }; VkDescriptorImageInfo ii[NB] = {}; ii[1] = { 0, canvas.v, GEN }; ii[2] = { 0, brush.v, GEN }; ii[3] = { 0, surfI.v, GEN }; ii[4] = { 0, hgt.v, GEN }; ii[12] = { 0, extra.v, GEN }; ii[13] = { 0, tech.v, GEN }; ii[14] = { 0, scratch.v, GEN }; ii[7] = { sLin, surfI.v, GEN }; ii[8] = { sLin, hgt.v, GEN }; bi[15] = { tableB[i].b, 0, VK_WHOLE_SIZE }; ii[16] = { sLin, surfM.all ? surfM.all : surfM.v, GEN }; ii[17] = { sLin, hgtM.all ? hgtM.all : hgtM.v, GEN }; ii[18] = { 0, surfM.v, GEN }; ii[19] = { 0, hgtM.v, GEN }; ii[28] = { 0, under.v, GEN };
+            VkWriteDescriptorSet ws[NB - 1] = {}; int m = 0; for (int k = 0; k < NB; k++) { if (k == 9 || (k >= 20 && k < 28)) continue; VkWriteDescriptorSet& e = ws[m++]; e.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; e.dstSet = ds[i]; e.dstBinding = k; e.descriptorCount = 1; e.descriptorType = DT[k]; e.pBufferInfo = &bi[k]; e.pImageInfo = &ii[k]; } vkUpdateDescriptorSets(dev, m, ws, 0, 0);
         }
         // a sheet with few cells always has its full size picture in memory
         if (sparse && surfM.mips < 2) { std::vector<int> ks, back; for (int k = 0; k < (int)ck.size(); k++) if (ck[k].region >= 0) ks.push_back(k); if (!needLook(ks, back)) fatal("Not enough graphics memory for the painting"); }
-        now([&](VkCommandBuffer c) { for (Img* m : { &canvas, &brush, &surfI, &hgt, &surfM, &hgtM, &extra, &tech, &scratch }) { layout(c, m->i, VK_IMAGE_LAYOUT_UNDEFINED, GEN); if (!sparse || m == &brush || m == &surfM || m == &hgtM) clear(c, *m); } vkCmdFillBuffer(c, stat.b, 0, VK_WHOLE_SIZE, 0); vkCmdFillBuffer(c, hairMap.b, 0, VK_WHOLE_SIZE, 0); });
+        now([&](VkCommandBuffer c) { for (Img* m : { &canvas, &brush, &surfI, &hgt, &surfM, &hgtM, &extra, &tech, &scratch, &under }) { layout(c, m->i, VK_IMAGE_LAYOUT_UNDEFINED, GEN); if (!sparse || m == &brush || m == &surfM || m == &hgtM) clear(c, *m); } vkCmdFillBuffer(c, stat.b, 0, VK_WHOLE_SIZE, 0); vkCmdFillBuffer(c, hairMap.b, 0, VK_WHOLE_SIZE, 0); });
     }
     void setFont(const std::vector<u8>& bits, int w, int h) {
         VKC(vkDeviceWaitIdle(dev)); freeImg(font); font = makeImg(w, h, 1, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); Buf s = makeBuf(bits.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); memcpy(s.p, bits.data(), bits.size());

@@ -16,6 +16,8 @@ const float PI = 3.14159265;
 layout(constant_id = 0) const int NG = 4;
 // 0: a plain painting. 1: older coats are remembered as they get buried. 2: masks, wax, salt, varnish and so on are in play.
 layout(constant_id = 1) const int TECH = 0;
+// 1: stiff paint that was covered while still wet is remembered for what it is, so that a firm tool can dig it up again.
+layout(constant_id = 2) const int UND = 0;
 const int NPIG = 40, STAT0 = 64; // stat: brush totals first, then a flag word for each tile
 
 layout(std140, binding = 0) uniform Glob {
@@ -69,7 +71,8 @@ layout(std430, binding = 6) buffer ST { uint stat[]; };
 layout(binding = 12, rgba16f) uniform image2DArray X; // pigment groups 4 to 7: wet in layers 0-3, dry in 4-7. Groups 8, 9: wet in 8-9, dry in 10-11
 layout(binding = 13, rgba16f) uniform image2DArray Q; // what the special techniques need, see below
 layout(binding = 14, rgba16f) uniform image2D SCR;    // one layer of room to copy into
-layout(push_constant) uniform PC { vec4 a; vec4 b; ivec4 i; ivec4 j; } pc;
+layout(binding = 28, rgba16f) uniform image2DArray U;   // the wet coat under the surface, see below
+layout(push_constant) uniform PC{ vec4 a; vec4 b; ivec4 i; ivec4 j; } pc;
 
 // Layers of the canvas image
 const int L_P = 0;     // wet pigment, 16 channels
@@ -87,6 +90,9 @@ const int Q_V = 3;     // varnish um, how matte it is, pearl showing, graphite b
 const int Q_T = 4;     // height at which the last coat began, and the one before it (0: none)
 const int Q_H = 5;     // reflectance of the coat under this one (2 layers), and of the one under that (2 more)
 const int Q_O = 9;     // what lies on a mask, 4 broad bands
+// Layers of the image under the surface. The base already counts this paint in its height and color; here is what it is made of, and the
+// ground as it was before. Pigment groups 0 to 3 come first, groups 4 to 9 last.
+const int U_F0 = 4, U_F1 = 5, U_BASE = 6, U_R = 7, U_E = 9; const int NUND = 16;
 
 vec4 cl(ivec2 p, int l) { return imageLoad(C, ivec3(p, l)); }
 // Cards may cut half floats off instead of rounding them, and a thousand cuts drain a painting. So every write is rounded here,
@@ -109,6 +115,9 @@ void ds(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, L_D + k, v); else imageStore(
 int bk(int o, int k) { return k < 4 ? o + k : k < 8 ? 20 + o / 6 * 4 + k : 32 + o / 6 * 2 + k; }
 vec4 ql(ivec2 p, int l) { return imageLoad(Q, ivec3(p, l)); }
 void qs(ivec2 p, int l, vec4 v) { imageStore(Q, ivec3(p, l), half4(v)); }
+int uk(int k) { return k < 4 ? k : k + 6; }
+vec4 ul(ivec2 p, int l) { return imageLoad(U, ivec3(p, l)); }
+void us(ivec2 p, int l, vec4 v) { imageStore(U, ivec3(p, l), half4(v)); }
 vec4 stains(int k) { return vec4(g.pg[k * 4].w, g.pg[k * 4 + 1].w, g.pg[k * 4 + 2].w, g.pg[k * 4 + 3].w); }
 
 // Half floats lose tiny changes, so a change below one step is applied as one whole step, at random, equally often.
@@ -179,8 +188,13 @@ void bare(ivec2 p, int r, out vec4 base, out vec4 r0, out vec4 r1) {
     float kind = g.sup[r * 2 + 1].x, t = 1.0 + (vnoise(vec2(p) / Z * 0.45) - 0.5) * (kind < 0.5 || kind > 2.5 ? 0.06 : 0.02);
     base = vec4(max(bareH(p, r), 1.0), 0, 0, r == 1 ? 0.15 : 0.75); r0 = min(g.supR[r * 2] * t, vec4(0.97)); r1 = min(g.supR[r * 2 + 1] * t, vec4(0.97));
 }
+// The coat under the surface counts as set from now on. It is part of the ground already, so there is only its make-up to forget.
+void setUnder(ivec2 p) {
+    if (UND == 0) return; if (wetH(ul(p, U_F0), ul(p, U_F1)) <= 0.0) return;
+    for (int i = 0; i < NG; i++) imageStore(U, ivec3(p, uk(i)), vec4(0)); for (int l = U_F0; l <= U_E; l++) imageStore(U, ivec3(p, l), vec4(0));
+}
 // Turns a finished film into part of the permanent surface. Its colour is folded into the reflectance underneath.
-void cure(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[NG], vec4 a, float gum, float ps, float crack) {
+void fold(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[NG], vec4 a, float gum, float ps, float crack) {
     float h = sum4(a) + gum + ps; if (h < 1e-4) return;
     if (TECH > 0 && h > 3.0) {
         // a new coat over one of some thickness: remember the old one, for sandpaper
@@ -195,6 +209,25 @@ void cure(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[
     base.z = mix(base.z, clamp(a.z / h, 0.0, 1.0), cover);
     base.w = mix(base.w, max(clamp(voids * 1.6, 0.0, 1.0), 1.0 - film), cover);
     for (int i = 0; i < NG; i++) pg[i] = vec4(0);
+}
+void cure(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[NG], vec4 a, float gum, float ps, float crack) { if (sum4(a) + gum + ps < 1e-4) return; setUnder(p); fold(p, base, r0, r1, pg, a, gum, ps, crack); }
+// A stiff coat disappears under another one while both are wet. It becomes part of the ground, and is remembered as wet paint. A cell
+// has room for one such coat, so when it happens again the two are remembered as one, mixed.
+void bury(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[NG], vec4 a, vec4 b) {
+    if (UND > 0) {
+        vec4 ua = ul(p, U_F0), ub = ul(p, U_F1); if (wetH(ua, ub) <= 0.0) { us(p, U_BASE, base); us(p, U_R, r0); us(p, U_R + 1, r1); if (TECH > 1) us(p, U_E, ql(p, Q_E)); }
+        for (int i = 0; i < NG; i++) if (USED(i) && sum4(pg[i]) > 0.0) us(p, uk(i), ul(p, uk(i)) + pg[i]); us(p, U_F0, ua + a); us(p, U_F1, ub + b);
+    }
+    fold(p, base, r0, r1, pg, a, b.x, b.z, 0.0);
+}
+// The other way round: a share f of that coat is lifted back into the wet film. What stays is laid on the old ground anew.
+bool dig(ivec2 p, float f) {
+    if (UND == 0 || f <= 0.0) return false; vec4 ua = ul(p, U_F0), ub = ul(p, U_F1); float h = wetH(ua, ub); if (h <= 0.0) return false; if (h * (1.0 - f) < 4.0) f = 1.0;
+    vec4 K[NG]; for (int i = 0; i < NG; i++) { K[i] = vec4(0); if (!USED(i)) continue; vec4 v = ul(p, uk(i)), m = v * f; if (sum4(v) <= 0.0) continue; K[i] = v - m; ws(p, i, wl(p, i) + m); us(p, uk(i), K[i]); }
+    cs(p, L_F0, cl(p, L_F0) + ua * f); cs(p, L_F1, cl(p, L_F1) + ub * f); ua *= 1.0 - f; ub *= 1.0 - f; vec4 base = ul(p, U_BASE), r0 = ul(p, U_R), r1 = ul(p, U_R + 1);
+    if (TECH > 0) { vec4 t = ql(p, Q_T); for (int n = 0; n < 2 && t.x > base.x + 2.0; n++) { t.x = t.y; t.y = 0.0; qs(p, Q_H, ql(p, Q_H + 2)); qs(p, Q_H + 1, ql(p, Q_H + 3)); qs(p, Q_T, t); } } if (TECH > 1) qs(p, Q_E, ul(p, U_E));
+    if (f < 1.0) { us(p, U_F0, ua); us(p, U_F1, ub); fold(p, base, r0, r1, K, ua, ub.x, ub.z, 0.0); } else for (int l = U_F0; l <= U_E; l++) imageStore(U, ivec3(p, l), vec4(0));
+    cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); return true;
 }
 bool covered(vec4 m) { return m.x + m.y > 0.0; }
 // Paint that lands on tape, a stencil or masking fluid. Only its look is kept: it leaves together with the mask.

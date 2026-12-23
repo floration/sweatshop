@@ -119,6 +119,11 @@ THICK PAINT
   Knife, Pat         presses flat and pulls up: peaks
   Comb, Handle end   the blunt end of a brush. Draws lines into wet paint and piles what it moves up beside them.
 
+  Wet under wet: a thick color covered by another one while wet stays wet below, and can be reached again. Draw with the handle end
+  lightly and the color below shows; press and it comes up too. Knife (Scrape), Rag and Scraper take both off, a brush pressed hard
+  works them into each other. Coats of a millimeter need months to set. Not on the glass palette, and it takes a third to a half
+  more memory where paint is heaped on. Changing the resolution sets the covered paint.
+
 TAPPING
   Every brush has two buttons under the tools, Stroke and Tap. Tap puts it straight down and lifts it off: click once, or hold and drag
   to keep tapping along the way. No two taps are alike, and the brush does not turn with the stroke.
@@ -255,7 +260,8 @@ HOW FAR TO TRUST IT
   cell is not there. At 0.01 mm a cell is finer than a hair, but the hairs are still drawn as simple strands.
 
   Thick paint is a height for every cell, so a lip can lean but not truly hang over. Ridges and furrows follow rules set by eye
-  against photos of real paintings. Wet paint covered by another color counts as set from then on: a knife cannot dig it up again.
+  against photos of real paintings. Only one wet coat is remembered under the top one: bury two colors and they come up mixed.
+  When the top coat has dried, the one below counts as set too.
 
   Where salt stars and the cells of a pour sit is a random pattern; how strong they get follows from the paint. Sanding remembers
   the top coat and two under it, older ones count as one. Paint on tape and masks is kept only as a color, as it is thrown away
@@ -289,8 +295,8 @@ BUILDING
   src\scene.h       lights, lenses, looks and curves    src\photo.h   the passes that take the picture
   src\ui_scene.h    the scene panel and the capture screen              src\test_scene.h  their tests
   src\record.h      remembers the strokes               src\video.h, mp4.h  paint them again and write the film
-  src\test_video.h, test_impasto.h, test_holds.h, test_taps.h  their tests, those of thick paint, of the
-                    knife holds and of tapping (groups 38 to 41)
+  src\test_video.h, test_impasto.h, test_holds.h, test_taps.h, test_under.h  their tests, those of thick paint, of the
+                    knife holds, of tapping and of wet under wet (groups 38 to 42)
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
   shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
   src\chunks.h      memory for the painted parts only, and moving them off the card

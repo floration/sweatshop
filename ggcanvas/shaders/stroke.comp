@@ -73,9 +73,13 @@ float footAt(ivec2 c, vec2 u, vec2 w, int t, float R, float P) {
 // one cell beside it, never two to the same, so nothing is lost.
 void plough(ivec2 p, int r, float P, float R) {
     ivec2 d = p - ivec2(floor(pc.a.xy)); const bool across = abs(pc.b.y) >= abs(pc.b.x); int w = max(int(R * mix(0.6, 1.0, P)), 1), x = across ? d.x : d.y, y = across ? d.y : d.x; if (x * x + y * y > w * w) return;
+    if (r == 0) dig(p, smoothstep(0.45, 0.75, P));
     vec4 a = cl(p, L_F0), b = cl(p, L_F1); float h = wetH(a, b); if (h < 2.0) return; int side = x > 0 ? 1 : x < 0 ? -1 : (pc.j.z & 1) * 2 - 1, to = side * (2 * w + 1 - abs(x)); ivec2 q = p + (across ? ivec2(to - x, 0) : ivec2(0, to - x)); if (region(q) != r || cl(q, L_BASE).x <= 0.0) return;
     if (TECH > 1 && (covered(ql(p, Q_M)) || covered(ql(q, Q_M)) || ql(p, Q_A).w > 0.0)) return;
-    float m = 0.0; for (int k = 0; k < 8; k++) { float e = float(k) * 0.7854; ivec2 o = p + ivec2(round(vec2(cos(e), sin(e)) * 4.0 * Z)); m += region(o) == r ? cl(o, L_BASE).x : cl(p, L_BASE).x; } float left = clamp(6.0 + (1.0 - P) * 30.0 - 0.6 * (cl(p, L_BASE).x - m / 8.0), 2.0, 80.0), f = clamp(1.0 - left / h, 0.0, 1.0); if (f <= 0.0) return;
+    float m = 0.0; for (int k = 0; k < 8; k++) { float e = float(k) * 0.7854; ivec2 o = p + ivec2(round(vec2(cos(e), sin(e)) * 4.0 * Z)); m += region(o) == r ? cl(o, L_BASE).x : cl(p, L_BASE).x; } float left = clamp(6.0 + (1.0 - P) * 30.0 - 0.6 * (cl(p, L_BASE).x - m / 8.0), 2.0, 80.0);
+    // over a coat it does not sink into, the point glides, and clears off nearly all that lies on it
+    if (UND > 0 && r == 0) if (wetH(ul(p, U_F0), ul(p, U_F1)) > 20.0) left = min(left, 0.3);
+    float f = clamp(1.0 - left / h, 0.0, 1.0); if (f <= 0.0) return;
     for (int i = 0; i < NG; i++) if (USED(i)) { vec4 v = wl(p, i); if (sum4(v) > 0.0) { ws(p, i, v - v * f); ws(q, i, wl(q, i) + v * f); } }
     cs(p, L_F0, a - a * f); cs(p, L_F1, b - b * f); cs(q, L_F0, cl(q, L_F0) + a * f); cs(q, L_F1, cl(q, L_F1) + b * f);
 }
@@ -154,13 +158,21 @@ void main() {
     if (scrape) film = 6.0 + 60.0 * (1.0 - P);
     // Paint clings to the flat blade and is drawn out into peaks, two to four millimeters apart, as it comes off
     if (pat) { vec2 v = vec2(p) / Z / 15.0; ivec2 e = ivec2(floor(v)); float m = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 o = e + ivec2(x, y); m = min(m, distance(v, vec2(o) + 0.15 + 0.7 * vec2(hash2(o + 23), hash2(o + 401))) / (0.7 + 0.6 * hash2(o + 77))); } float up_ = clamp(1.0 - m * 1.5, 0.0, 1.0), web = smoothstep(0.35, 0.65, vnoise(v * 2.6 + 11.0)); film *= mix(1.0, 0.35 + 0.35 * web + 3.2 * up_ * up_, tau / (tau + 15.0)); }
+    // Paint that was covered while wet comes up again under a firm tool. A light one only moves what lies on top of it, so a line drawn
+    // with the comb shows the color below. A brush needs more weight for it than a blade, a soft one more than a stiff one.
+    if (UND > 0 && r == 0 && !(t == T_RAG && pc.j.w > 0)) {
+        float g_ = scrape ? smoothstep(0.35, 0.75, P) : t == T_COMB ? smoothstep(0.5, 0.8, P) : t == T_RAG ? smoothstep(0.25, 0.65, P) : t == T_FINGER ? 0.6 * smoothstep(0.35, 0.85, P) : smoothstep(0.6, 0.95, P) * (hairy ? 0.35 + 0.5 * stiff : blade ? 1.0 : 0.5);
+        g_ *= min(k * 1.5, 1.0); if (g_ > 0.02 && dig(p, g_)) { a = cl(p, L_F0); b = cl(p, L_F1); base = cl(p, L_BASE); h = wetH(a, b); }
+    }
     // Another color laid over a stiff wet coat with a light, loaded hand does not stir it up: it covers it. A cell holds one wet mix, so the
     // coat below is made part of the ground, with its height and color. Pressing hard or a nearly empty brush blends the two as ever.
     float light = 1.0 - smoothstep(0.55, 0.9, P); if (light > 0.0 && ride > 0.05 && h > 40.0 && T > 30.0) {
         vec4 W[NG]; float ws1 = 0.0, ts1 = 0.0, diff = 0.0; for (int i = 0; i < NG; i++) { W[i] = USED(i) ? wl(p, i) : vec4(0); ws1 += sum4(W[i]); if (USED(i)) ts1 += sum4(imageLoad(B, ivec3(c, bk(0, i)))); }
         if (ws1 > 1.0 && ts1 > 1.0) for (int i = 0; i < NG; i++) if (USED(i)) diff += 0.5 * sum4(abs(W[i] / ws1 - imageLoad(B, ivec3(c, bk(0, i))) / ts1));
         float f = light * min(k * 2.0, 1.0) *smoothstep(0.05, 0.35, ride) * smoothstep(0.1, 0.35, diff); if (f > 0.01) {
-            for (int i = 0; i < NG; i++) { if (USED(i)) ws(p, i, W[i] * (1.0 - f)); W[i] *= f; } vec4 r0 = cl(p, L_R), r1 = cl(p, L_R + 1); cure(p, base, r0, r1, W, a * f, b.x * f, b.z * f, 0.0);
+            // what the cell already has of the new color stays on top, only the rest goes under
+            float own = 1.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 n = imageLoad(B, ivec3(c, bk(0, i))) / ts1, o = W[i] / ws1; for (int j = 0; j < 4; j++) if (n[j] > 0.03) own = min(own, o[j] / n[j]); }
+            float rest = 0.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 m = max(W[i] - imageLoad(B, ivec3(c, bk(0, i))) * (own * ws1 / ts1), vec4(0)) * f; ws(p, i, W[i] - m); W[i] = m; rest += sum4(m); } f = min(rest / ws1, 1.0); vec4 r0 = cl(p, L_R), r1 = cl(p, L_R + 1); bury(p, base, r0, r1, W, a * f, b * f);
             cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); a *= 1.0 - f; b *= 1.0 - f; h = wetH(a, b); cs(p, L_F0, a); cs(p, L_F1, b);
         }
     }

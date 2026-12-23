@@ -4,7 +4,7 @@
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 // pc.i.x: 0 blank; 1 slides new paper under paint that is already there (a marbled print); 2 fills in only cells that have no surface yet
-// pc.i.y: which parts to blank: 1 main image, 2 pigments 16 to 31, 4 pigments 32 on, 8 techniques, 16 copying room, 32 the picture; pc.i.z: region; pc.j.xy: first cell
+// pc.i.y: which parts to blank: 1 main image, 2 pigments 16 to 31, 4 pigments 32 on, 8 techniques, 16 copying room, 32 the picture, 64 and 128 the wet coat under the surface; pc.i.z: region; pc.j.xy: first cell
 void main() {
     ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p), m = pc.i.x, w = pc.i.y; seed(p, 5); const vec4 O = vec4(0);
     if (m == 0) {
@@ -15,12 +15,14 @@ void main() {
         if (TECH > 0 && (w & 8) != 0) for (int l = 0; l < 10; l++) imageStore(Q, ivec3(p, l), O);
         if ((w & 16) != 0) imageStore(SCR, p, O);
         if ((w & 32) != 0) { imageStore(SURF, p, O); imageStore(HGT, p, O); }
+        if (UND > 0 && (w & 64) != 0) for (int l = 0; l < 10; l++) imageStore(U, ivec3(p, l), O);
+        if (UND > 0 && (w & 128) != 0) for (int l = 10; l < NUND; l++) imageStore(U, ivec3(p, l), O);
         if ((w & 1) == 0) return;
     }
     if (r < 0 || r != pc.i.z) return;
     if (m == 2 && cl(p, L_BASE).x > 0.0) return;
     if (m == 1) {
-        if (cl(p, L_BASE).x <= 0.0) return;
+        if (cl(p, L_BASE).x <= 0.0) return; setUnder(p);
         for (int l = L_D; l < L_R; l++) cs(p, l, O);
         if (NG > 4) for (int l = 4; l < 8; l++) imageStore(X, ivec3(p, l), O);
         if (NG > 8) for (int l = 10; l < 12; l++) imageStore(X, ivec3(p, l), O);

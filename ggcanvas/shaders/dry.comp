@@ -28,6 +28,14 @@ void main() {
             if (A.w > 0.0 && h > 0.0) { float w = exp(-0.3 * dt); a.x *= w; a.y *= w; cs(p, L_F0, a); return; }
         }
     }
+    if (UND > 0) {
+        // the coat under the surface: air reaches it only through what lies on it. With a skin on it, it no longer comes up.
+        vec4 ua = ul(p, U_F0), ub = ul(p, U_F1); float uh = wetH(ua, ub); if (uh > 0.0) {
+            float n = hash3(p, uint(pc.i.w) + 303u), m = hash3(p, uint(pc.i.w) + 404u), lid = 1.0 / (1.0 + h / 60.0), dr = 0.0; ua.x -= sto(ua.x, 0.05 * dt * lid, n); ua.y -= sto(ua.y, 0.07 * dt * lid, n);
+            if (ua.z > 0.0) { for (int i = 0; i < NG; i++) if (USED(i)) dr += dot(ul(p, uk(i)), g.drier[i]); dr = ub.z > 0.01 ? dr / ub.z : 0.7; float inc = ua.z * dt * dr * lid / (2.2e5 * (1.0 + uh / 110.0)), q = ua.z / 200.0; ub.y += inc < q ? (m * q < inc ? q : 0.0) : inc; }
+            float sol = wetH(ua, ub) - ua.x - ua.y; if (ua.x + ua.y < 0.04 * sol + 0.25 && (ua.z <= 0.08 * sol || ub.y >= 0.5 * ua.z)) setUnder(p); else { us(p, U_F0, ua); us(p, U_F1, ub); atomicOr(stat[STAT0 + tc.y * g.use.y + tc.x], 1u); }
+        }
+    }
     if (h <= 0.0 && df.y <= 0.0) return;
     uint sd = uint(pc.i.w); float n0 = hash3(p, sd), n1 = hash3(p, sd + 101u), n2 = hash3(p, sd + 202u);
     float cap = g.sup[r * 2].x, soak = g.sup[r * 2].y, air = r == 1 ? 0.3 : 1.0;

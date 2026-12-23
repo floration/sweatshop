@@ -99,6 +99,7 @@ struct App {
     }
     // The special tools, metals, glowing paint and the marbling bath need the technique image. If there is no room, they do nothing.
     void special() {
+        if (!vk.underOn && !vk.noUnder && support != BATH && heap() >= .02f) for (const Op& o : ops) if (o.k == Op::STEP && o.s.region == 0) { vk.addUnder(); break; }
         if (vk.techOn > 1) return; bool want = support == BATH || (use | dipping()) >> 8 & 3; for (const Op& o : ops) want = want || ((o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool)); if (!want) return;
         if (vk.addTech(2)) { relight(); return; }
         noRoom = 1; ops.erase(std::remove_if(ops.begin(), ops.end(), [](const Op& o) { return (o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool); }), ops.end()); for (int i = 32; i < NPIG; i++) parts[i] = 0; use &= 255 | USE_TECH; if (!dipping()) parts[10] = 1; if (support == BATH) { support = 0; Op o = {}; o.k = Op::INIT; ops.push_back(o); }
@@ -112,7 +113,7 @@ struct App {
     // Would the painting on the easel still have the same size in millimeters?
     bool sameSheet(float z) { float f = vk.blockFor(z) / z, g = g_B / g_Z; return fabsf(f / g - 1) < .04f; }
     // On the marbling bath one drop moves the film everywhere, so all of it has to be on the card at once
-    bool bathFits(int b, int shape) const { return !vk.sparse || (size_t)(Renderer::up(SHAPEW.cells(shape, b)) / Renderer::CH) * (Renderer::up(18 * b) / Renderer::CH) * (NALL + 3) < vk.capU * 9 / 10; }
+    bool bathFits(int b, int shape) const { return !vk.sparse || (size_t)(Renderer::up(SHAPEW.cells(shape, b)) / Renderer::CH) * (Renderer::up(18 * b) / Renderer::CH) * (FUND + 3) < vk.capU * 9 / 10; }
 
     // A painting outside the graphics card: how it is laid out, and its chunks
     struct Sheet { Lay L = {}; std::vector<Renderer::Held> h; int cx() const { return Renderer::up(L.w) / Renderer::CH; } int cy() const { return Renderer::up(L.h) / Renderer::CH; } };
@@ -140,7 +141,8 @@ struct App {
             const std::vector<Mix> mx = mixes(x0, x1, A.x, B.x, A.w), my = mixes(y0, y1, A.y, B.y, A.h); const int sx0 = mx.front().at, sx1 = mx.back().at + mx.back().n, sy0 = my.front().at, sy1 = my.back().at + my.back().n, w = sx1 - sx0;
             u64 any = 0; for (int j = sy0 / C; j <= (sy1 - 1) / C; j++) for (int i = sx0 / C; i <= (sx1 - 1) / C; i++) { const Renderer::Held& h = s.h[(size_t)j * cx + i]; any |= h.mask; if (h.mask) out.since = tmax(out.since, h.since); } if (!any) continue;
             std::vector<float> row((size_t)w * 4), pres(w);
-            for (int l = 0; l < NALL; l++) {
+            // covered wet paint cannot be averaged with cells that have none, so on another grid it counts as set
+            for (int l = 0; l < FUND; l++) {
                 if (!(any >> l & 1)) continue; const bool ground = l >= 11 && l < 14; std::vector<u8> px(U, 0); bool some = false; // ground: height and color of the surface
                 for (int y = y0; y < y1; y++) {
                     std::fill(row.begin(), row.end(), 0.0f); if (ground) std::fill(pres.begin(), pres.end(), 0.0f); const Mix& v = my[y - y0];
@@ -155,7 +157,7 @@ struct App {
     static bool isBare(const Renderer::Held& e) { if (e.mask & ~(7ull << 11)) return false; const u16* p = (const u16*)e.layer(11); if (p) for (int i = 0; i < Renderer::CH * Renderer::CH; i++) { const float w = halfToFloat(p[i * 4 + 3]); if (p[i * 4 + 1] || p[i * 4 + 2] || (w > 0 && fabsf(w - .75f) > .001f && fabsf(w - .15f) > .001f)) return false; } return true; }
     // Puts a painting on the easel, whatever grid it was made on. What does not fit on the card waits in the computer's memory.
     void adopt(Sheet& s) {
-        globals(); vk.tick++; const bool same = !memcmp(&s.L, &g_L, sizeof(Lay)) && s.h.size() == vk.ck.size(); const int n = (int)vk.ck.size();
+        globals(); vk.tick++; const bool same = !memcmp(&s.L, &g_L, sizeof(Lay)) && s.h.size() == vk.ck.size(); const int n = (int)vk.ck.size(); if (same) for (auto& e : s.h) if (e.mask >> FUND) { vk.addUnder(); break; }
         for (int a = 0, e = 0; a < n; a = e) {
             for (e = tmin(a + 128, n); e < n && vk.ck[e].g != e;) e++; // groups stay whole
             std::vector<Renderer::Held> h(e - a); parFor((int)h.size(), [&](int i) { if (vk.ck[a + i].region < 0) return; if (same) h[i] = std::move(s.h[a + i]); else { recast(s, g_L, shapeId, a + i, h[i]); if (isBare(h[i])) h[i] = {}; } });
@@ -173,7 +175,7 @@ struct App {
         vkDeviceWaitIdle(vk.dev); const int b0 = g_B; const float z0 = g_Z; bool made = true; Sheet old; const bool mod = modified; const double clock = studio; const float easel = tilt;
         if (keep) {
             // both versions are in memory for a moment, and of the new one whatever does not fit on the card stays there
-            double on, beside; weigh(on, beside); const double grown = (on + beside) * (z / z0) * (z / z0), over = vk.sparse ? tmax(0.0, grown - vk.capU / 8.0 * .8) : grown; if (Renderer::freeRamMB() < on + over + 2000 || (support == BATH && !bathFits(block, shapeId))) return false;
+            double on, beside; weigh(on, beside); const double grown = (on + beside) * (z / z0) * (z / z0), over = vk.sparse ? tmax(0.0, grown - vk.capU / 8.0 * .8) : grown; const double left = Renderer::freeRamMB(); if (left < on + over + 2000) LOG("       no room to change the resolution: takes %.0f MB of the computer's memory, %.0f left", on + over + 2000, left); if (left < on + over + 2000 || (support == BATH && !bathFits(block, shapeId))) return false;
             sheetOf(old, true);
         } else use = 0;
         const int more = layersFor(use), lev = keep ? vk.techOn : 0; auto room = [&]() { return (!more || vk.addExtra(more)) && (lev < 2 || vk.addTech(2)); };
@@ -387,6 +389,8 @@ struct App {
     void markPainted(std::vector<int>& ks) { for (int k = 0; k < (int)vk.ck.size(); k++) if (vk.ck[k].region == 0 && vk.painted(k)) mark(k, ks); }
     // What one op reaches; the same sizes as in runOps and what it calls
     void reach(const Op& o, std::vector<int>& ks) {
+        // heaped strokes need room for what they cover
+        struct Deep { App& a; std::vector<int>& ks; size_t n; bool on; ~Deep() { if (on) for (size_t i = n; i < ks.size(); i++) a.vk.ck[ks[i]].deep = true; } } deep_{ *this, ks, 0, vk.underOn && o.k == Op::STEP && o.s.region == 0 && support != BATH && heap() >= .02f };
         const Step& s = o.s; const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; auto disc = [&](float r) { markBox(s.x - r, s.y - r, s.x + r, s.y + r, s.region, ks); };
         if (o.k == Op::STEP) { if (support == BATH && s.region == 0) markBox(0, 0, W, H, 0, ks); else if (s.region >= 0) disc(s.tool == T_STYLUS ? clampv(s.R, 6.0f, 60.0f) * 1.75f + 6 + s.travel : crafty(s.tool) ? s.R + 2 : Hairs::has(s.tool) ? radius() * 1.35f + 10 : handleEnd() ? radius() * 2.2f + 4 : radius() + 2); }
         else if (o.k == Op::LAY) markBox(0, 0, W, H, 0, ks); else if (o.k == Op::INIT) markPainted(ks);
@@ -401,7 +405,7 @@ struct App {
         const size_t room = vk.roomFor(); size_t n = 0; int steps = 0;
         while (n < ops.size() && steps < most) {
             const Op& o = ops[n]; if (o.k == Op::INIT && o.f <= 0) break; const size_t had = ks.size(); reach(o, ks); if (o.k == Op::STEP || o.k == Op::CRAFT) steps++;
-            if (vk.sparse && ks.size() > had && ks.size() > room * 7 / 10) { const bool alone = ks.size() - had > room * 95 / 100; if (alone || had) { while (ks.size() > had) { mk[ks.back()] = 0; ks.pop_back(); } } if (alone) { noRoom = 2; ops.erase(ops.begin() + n); continue; } if (had) break; }
+            if (vk.sparse && ks.size() > had && ks.size() > room * 7 / 10) { const bool alone = ks.size() - had > room * 95 / 100; if (alone || had) { while (ks.size() > had) { mk[ks.back()] = 0; ks.pop_back(); } } if (alone) { if (noRoom != 2) LOG("       a step is too large for the card, which has room for %d chunks", (int)room); noRoom = 2; ops.erase(ops.begin() + n); continue; } if (had) break; }
             n++; if (o.k == Op::LAY) break;
         }
         return n;
@@ -415,7 +419,7 @@ struct App {
     // Brings what this frame works on to the card. Returns how many ops can run.
     size_t gather(bool fast, bool drawn) {
         std::fill(mk.begin(), mk.end(), 0); std::vector<int> ks, more; const size_t n0 = vk.roomFor(); size_t n = plan(ks, mostSteps()); for (auto& c : vk.ck) c.hot = false; for (int i = 0; i < NTILE; i++) if (wet[i] && water[i]) vk.ck[chunkOf(i)].hot = true;
-        if (!vk.need(ks, back)) { noRoom = 2; ops.erase(ops.begin(), ops.begin() + n); n = 0; st.on = false; }
+        if (!vk.need(ks, back)) { LOG("       no room for %d steps on %d chunks: room for %d on the card, %.0f MB free there, %.0f left on the computer", (int)n, (int)ks.size(), (int)vk.roomFor(), vk.freeCardMB(), Renderer::freeRamMB()); noRoom = 2; ops.erase(ops.begin(), ops.begin() + n); n = 0; st.on = false; }
         // wet paint that may move, and its neighbours. What is on the card already comes first.
         auto ring = [&](int i, auto f) { const int x = i % TX, y = i / TX; for (int b = tmax(0, y - 1); b <= tmin(TY - 1, y + 1); b++) for (int a = tmax(0, x - 1); a <= tmin(TX - 1, x + 1); a++) f(chunkOf(b * TX + a)); }; std::vector<int> live; for (int i = 0; i < NTILE; i++) if (wet[i] && (water[i] || wake[i] > t || fast)) live.push_back(i);
         for (int i : live) ring(i, [&](int k) { if (here(k)) mark(k, more); }); auto room = [&]() { return !vk.sparse || ks.size() + more.size() < n0 * 9 / 10; }; for (int i : live) ring(i, [&](int k) { if (!mk[k] && room()) mark(k, more); });
@@ -611,7 +615,7 @@ struct App {
     // hold. told hears how far it is, from 0 to 1, and answers false to break it off.
     std::function<bool(float)> told; bool canPic(int per) const { return per == 1 || (picW() * per <= 65535 && picH() * per <= 65535); }
     int picW() const { return SHAPEW.cells(shapeId, g_B); } int picH() const { return SHAPEH.cells(shapeId, g_B); }
-    bool exportPng(const char* path, int per = 1) { try { return canPic(per) && drawPng(path, per); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
+    bool exportPng(const char* path, int per = 1) { try { return canPic(per) && drawPng(path, per); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting: %.0f MB left on the computer, %.0f on the card", Renderer::freeRamMB(), vk.freeCardMB()); return false; } }
     bool drawPng(const char* path, int per) {
         const int C = Renderer::CH, w = picW() * per, h = picH() * per, rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C * per; PicOut out(path, w, h); if (!out.f) return false;
         // Each strip is drawn in pieces of up to TW x TH pixels, so enlarged pictures take little memory as well. TH is a multiple of 8.
@@ -722,7 +726,7 @@ struct App {
     }
     // Versions 1 to 5: whole layers, with the palette beside the canvas. Chunks that hold nothing but bare support are left out.
     template <class F> bool readLayers(FILE* f, const Head& h, F inUse, Sheet& s) {
-        bool ok = h.w >= BLKX * 16 && h.w <= BLKX * 512 && h.w % BLKX == 0 && h.h == h.w / BLKX * BLKY && h.layers == (h.ver == 5 ? NALL : h.ver == 4 ? NLAYER + NMORE : NLAYER); float fz = ok ? (float)h.w / UW : 1; if (ok && h.ver >= 3) ok = fread(&fz, 4, 1, f) == 1 && fz > .3f && fz < 25; if (ok && h.ver == 5) ok = inUse(); if (!ok) return false;
+        bool ok = h.w >= BLKX * 16 && h.w <= BLKX * 512 && h.w % BLKX == 0 && h.h == h.w / BLKX * BLKY && h.layers == (h.ver == 5 ? FUND : h.ver == 4 ? NLAYER + NMORE : NLAYER); float fz = ok ? (float)h.w / UW : 1; if (ok && h.ver >= 3) ok = fread(&fz, 4, 1, f) == 1 && fz > .3f && fz < 25; if (ok && h.ver == 5) ok = inUse(); if (!ok) return false;
         const int b = h.w / BLKX, C = Renderer::CH, parts_ = h.ver >= 2 ? 8 : 1; s.L = { fz, b, b, 24 * b, 0, h.w, h.h }; const int cx = s.cx(), cy = s.cy(); s.h.resize((size_t)cx * cy); const size_t N = (size_t)h.w * h.h, M = N * 8 / parts_, U = Renderer::UNIT; std::vector<u8> px(N * 8);
         for (int l = 0; l < h.layers; l++) {
             std::vector<u8> z[8]; for (int k = 0; k < parts_; k++) { u32 sz; if (fread(&sz, 4, 1, f) != 1 || sz >= M + M / 8 + 64) return false; z[k].resize(sz); if (fread(z[k].data(), 1, sz, f) != sz) return false; }

@@ -3,26 +3,27 @@
 // canvas costs nothing. When the card is full, chunks nobody is working on wait in the computer's own memory and come back when
 // they are needed. On cards that cannot do this (sparse is false) the images are ordinary ones and everything is always there.
 
-static const int CH = 128, NIMG = 6; static const u32 P_BASE = 1, P_X8 = 2, P_X12 = 4, P_TECH = 8, P_SCR = 16, P_LOOK = 32; static const VkDeviceSize UNIT = CH * CH * 8; // one layer of one chunk
+static const int CH = 128, NIMG = 7; static const u32 P_BASE = 1, P_X8 = 2, P_X12 = 4, P_TECH = 8, P_SCR = 16, P_LOOK = 32, P_UND = 64, P_UNDX = 128; static const VkDeviceSize UNIT = CH * CH * 8; // one layer of one chunk
 // A chunk outside the graphics card: which layers hold anything, and those layers. since: when it was sent away, on the studio clock.
 // Back on the card it keeps that time until the app has made up for the drying it missed; then it is -1.
 struct Held { u64 mask = 0; std::vector<u8> z; double since = -1; const u8* layer(int l) const { if (!(mask >> l & 1)) return 0; size_t n = 0; for (u64 m = mask & ((1ull << l) - 1); m; m &= m - 1) n++; return &z[n * UNIT]; } };
 // g, gn: on sheets of many cells, chunks get their memory in groups of up to grp side by side, all or none. g is the first of the
 // group and gn, kept there, how many it has. Drivers get slower with every separate piece of memory behind an image.
-struct Chunk { int g = 0, gn = 0; u32 pick = 0; u32 have = 0; bool look = false, parked = false, hot = false; int region = -1; u32 seen = 0, lseen = 0; u32 unit[39]; Held held; };
+// deep: stiff paint gets heaped on here, so wet paint may end up under wet paint. Only such chunks have the layers for that.
+struct Chunk { int g = 0, gn = 0; u32 pick = 0; u32 have = 0; bool look = false, parked = false, hot = false, deep = false; int region = -1; u32 seen = 0, lseen = 0; u32 unit[NUNIT]; Held held; };
 bool sparse = false, noSparse = false, logBinds = false; std::vector<Chunk> ck; int grp = 1; u32 stamp = 0; int CX = 0, CY = 0, xLayers = 0; u32 tick = 1; double clock = 0; std::vector<int> gone; int trips = 0; double tripSec = 0, bindSec = 0; size_t binds = 0; // gone: chunks sent away since the app last looked
 // memory comes from the driver in blocks of 64 MB, cut into units
 static const u32 PER = 512; std::vector<VkDeviceMemory> blk; std::vector<u32> freeU; size_t capU = 0; int capMB = 0; u32 poolType = 0, poolBits = ~0u; VkFence bindF = 0; std::vector<VkSparseImageMemoryBind> bq[NIMG];
 int nBlk() const { int n = 0; for (VkDeviceMemory m : blk) n += m != 0; return n; }
 double usedMB() const { return (nBlk() * (double)PER - (double)freeU.size() * grp) / 8; } // freeU: the first unit of every free row of grp
 
-static int partOf(int l) { return l < NLAYER ? P_BASE : l < NLAYER + 8 ? P_X8 : l < FTECH ? P_X12 : l < NALL ? P_TECH : l == NALL ? P_SCR : P_LOOK; }
+static int partOf(int l) { return l < NLAYER ? P_BASE : l < NLAYER + 8 ? P_X8 : l < FTECH ? P_X12 : l < FUND ? P_TECH : l < FUND + 10 ? P_UND : l < NALL ? P_UNDX : l == NALL ? P_SCR : P_LOOK; }
 // layer l counted through all the images: the painting, then the copying room, the picture and its heights
-Img& imgOf(int l, int& layer) { layer = l < NLAYER ? l : l < FTECH ? l - NLAYER : l < NALL ? l - FTECH : 0; return l < NLAYER ? canvas : l < FTECH ? extra : l < NALL ? tech : l == NALL ? scratch : l == NALL + 1 ? surfI : hgt; }
-static int slotOf(int l) { return l < NLAYER ? 0 : l < FTECH ? 1 : l < NALL ? 2 : l - NALL + 3; }
-u32 wanted() const { return P_BASE | (xLayers >= 8 ? P_X8 : 0) | (xLayers >= 12 ? P_X12 : 0) | (techOn ? P_TECH : 0) | (techOn > 1 ? P_SCR : 0); }
+Img& imgOf(int l, int& layer) { layer = l < NLAYER ? l : l < FTECH ? l - NLAYER : l < FUND ? l - FTECH : l < NALL ? l - FUND : 0; return l < NLAYER ? canvas : l < FTECH ? extra : l < FUND ? tech : l < NALL ? under : l == NALL ? scratch : l == NALL + 1 ? surfI : hgt; }
+static int slotOf(int l) { return l < NLAYER ? 0 : l < FTECH ? 1 : l < FUND ? 2 : l < NALL ? 3 : l - NALL + 4; }
+u32 wanted() const { return P_BASE | (xLayers >= 8 ? P_X8 : 0) | (xLayers >= 12 ? P_X12 : 0) | (techOn ? P_TECH : 0) | (techOn > 1 ? P_SCR : 0) | (underOn ? P_UND | (xLayers ? P_UNDX : 0) : 0); }
 u32 haveOf(const Chunk& c) const { return sparse ? c.have : wanted(); }
-static int unitsIn(u32 parts) { int n = 0; for (int l = 0; l < 39; l++) n += (parts & partOf(l)) != 0; return n; }
+static int unitsIn(u32 parts) { int n = 0; for (int l = 0; l < NUNIT; l++) n += (parts & partOf(l)) != 0; return n; }
 int chunkUnits() const { return unitsIn(wanted()) + 2; }
 // how many chunks can be on the card at once
 size_t roomFor() const { if (!sparse) return ck.size(); const size_t fixed = surfM.mips < 2 ? ck.size() * 2 : 0; return capU > fixed ? (capU - fixed) / (fixed ? unitsIn(wanted()) : chunkUnits()) : 0; }
@@ -43,15 +44,15 @@ void trim() {
 void bindBox(int k, int w, int h, int l, VkDeviceMemory m = 0, VkDeviceSize at = 0) { VkSparseImageMemoryBind b = {}; int y; imgOf(l, y); b.subresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (u32)y }; b.offset = { k % CX * CH, k / CX * CH, 0 }; b.extent = { (u32)(w * CH), (u32)(h * CH), 1 }; b.memory = m; b.memoryOffset = at; bq[slotOf(l)].push_back(b); }
 // The groups that hold these chunks, each once
 std::vector<int> groups(const std::vector<int>& ks) { stamp++; std::vector<int> o; for (int k : ks) { Chunk& c = ck[ck[k].g]; if (c.pick != stamp) { c.pick = stamp; o.push_back(ck[k].g); } } return o; }
-void bindGroup(int g, u32 parts) { for (int l = 0; l < 39; l++) if (parts & partOf(l)) { const u32 u = freeU.back(); freeU.pop_back(); ck[g].unit[l] = u; bindBox(g, ck[g].gn, 1, l, blk[u / PER], u % PER * UNIT); } for (int k = g; k < g + ck[g].gn; k++) { if (parts & P_LOOK) ck[k].look = true; ck[k].have |= parts & ~P_LOOK; } }
-void release(int g, u32 parts) { for (int l = 0; l < 39; l++) if (parts & partOf(l)) freeU.push_back(ck[g].unit[l]); for (int k = g; k < g + ck[g].gn; k++) { if (parts & P_LOOK) ck[k].look = false; ck[k].have &= ~parts; } }
+void bindGroup(int g, u32 parts) { for (int l = 0; l < NUNIT; l++) if (parts & partOf(l)) { const u32 u = freeU.back(); freeU.pop_back(); ck[g].unit[l] = u; bindBox(g, ck[g].gn, 1, l, blk[u / PER], u % PER * UNIT); } for (int k = g; k < g + ck[g].gn; k++) { if (parts & P_LOOK) ck[k].look = true; ck[k].have |= parts & ~P_LOOK; } }
+void release(int g, u32 parts) { for (int l = 0; l < NUNIT; l++) if (parts & partOf(l)) freeU.push_back(ck[g].unit[l]); for (int k = g; k < g + ck[g].gn; k++) { if (parts & P_LOOK) ck[k].look = false; ck[k].have &= ~parts; } }
 // All the memory of these groups goes back to the pool. Neighbours in a row go together, which is much faster.
 void unbindGroups(std::vector<int>& gs) {
     auto partsOf = [&](int g) { return ck[g].have | (ck[g].look && surfM.mips > 1 ? P_LOOK : 0); }; std::sort(gs.begin(), gs.end());
-    for (size_t i = 0; i < gs.size();) { const int a = gs[i]; const u32 p = partsOf(a); int e = a; size_t j = i; while (j < gs.size() && gs[j] == e && e / CX == a / CX && partsOf(e) == p) { e += ck[gs[j]].gn; j++; } for (int l = 0; l < 39; l++) if (p & partOf(l)) bindBox(a, e - a, 1, l); for (; i < j; i++) release(gs[i], p); }
+    for (size_t i = 0; i < gs.size();) { const int a = gs[i]; const u32 p = partsOf(a); int e = a; size_t j = i; while (j < gs.size() && gs[j] == e && e / CX == a / CX && partsOf(e) == p) { e += ck[gs[j]].gn; j++; } for (int l = 0; l < NUNIT; l++) if (p & partOf(l)) bindBox(a, e - a, 1, l); for (; i < j; i++) release(gs[i], p); }
 }
 void flushBinds() {
-    VkImage im[NIMG] = { canvas.i, extra.i, tech.i, scratch.i, surfI.i, hgt.i }; VkSparseImageMemoryBindInfo bi[NIMG]; u32 n = 0; for (int i = 0; i < NIMG; i++) if (!bq[i].empty()) bi[n++] = { im[i], (u32)bq[i].size(), bq[i].data() }; if (!n) return;
+    VkImage im[NIMG] = { canvas.i, extra.i, tech.i, under.i, scratch.i, surfI.i, hgt.i }; VkSparseImageMemoryBindInfo bi[NIMG]; u32 n = 0; for (int i = 0; i < NIMG; i++) if (!bq[i].empty()) bi[n++] = { im[i], (u32)bq[i].size(), bq[i].data() }; if (!n) return;
     const double t0 = nowSec(); for (auto& v : bq) binds += v.size(); struct Clock { double t; double& s; ~Clock() { s += nowSec() - t; } } clock_{ t0, bindSec }; if (!bindF) { VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VKC(vkCreateFence(dev, &fi, 0, &bindF)); } VkBindSparseInfo si = { VK_STRUCTURE_TYPE_BIND_SPARSE_INFO }; si.imageBindCount = n; si.pImageBinds = bi; VKC(vkQueueBindSparse(q, 1, &si, bindF)); VKC(vkWaitForFences(dev, 1, &bindF, VK_TRUE, UINT64_MAX)); VKC(vkResetFences(dev, 1, &bindF)); if (logBinds && nowSec() - t0 > .1) { size_t m = 0, off = 0; for (auto& v : bq) for (auto& b : v) m++, off += !b.memory; LOG("       slow binding: %d on, %d off in %.0f ms, with %.0f MB in use, %.0f MB free on the card", (int)(m - off), (int)off, (nowSec() - t0) * 1000, usedMB(), freeCardMB()); } for (auto& v : bq) v.clear();
 }
 void staging(VkDeviceSize n) { if (stage.size >= n) return; VKC(vkDeviceWaitIdle(dev)); freeBuf(stage); stage = makeBuf(n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true); }
@@ -80,14 +81,14 @@ bool evict(size_t n) {
     std::vector<int> c; for (int g = 0; g < (int)ck.size(); g += ck[g].gn) { Chunk& q_ = ck[g]; if (!q_.have && !(q_.look && surfM.mips > 1)) continue; for (int k = g + 1; k < g + q_.gn; k++) { q_.seen = tmax(q_.seen, ck[k].seen); q_.lseen = tmax(q_.lseen, ck[k].lseen); q_.hot |= ck[k].hot; } if (q_.seen < tick && q_.lseen < tick) c.push_back(g); }
     std::sort(c.begin(), c.end(), [&](int p, int q_) { const Chunk &x = ck[p], &y = ck[q_]; if (!x.have != !y.have) return !x.have; if (x.hot != y.hot) return y.hot; const u32 s = tmax(x.seen, x.lseen), t = tmax(y.seen, y.lseen); return s != t ? s < t : p < q_; });
     const size_t goal = tmax(n, capU / 32); size_t got = 0; std::vector<int> go, full; for (int g : c) { if (got >= goal) break; got += (size_t)(unitsIn(ck[g].have) + (ck[g].look && surfM.mips > 1 ? 2 : 0)) * grp; go.push_back(g); if (ck[g].have) for (int k = g; k < g + ck[g].gn; k++) full.push_back(k); } if (got < n || (!full.empty() && freeRamMB() < full.size() * (double)chunkUnits() / 8 + 1500)) return false;
-    const double t0 = nowSec(); std::vector<Held> h; if (!full.empty()) pull(full, h); else VKC(vkDeviceWaitIdle(dev)); for (size_t i = 0; i < full.size(); i++) { ck[full[i]].held = std::move(h[i]); ck[full[i]].parked = true; gone.push_back(full[i]); }
+    const double t0 = nowSec(); std::vector<Held> h; if (!full.empty()) pull(full, h); else VKC(vkDeviceWaitIdle(dev)); for (size_t i = 0; i < full.size(); i++) { ck[full[i]].held = std::move(h[i]); ck[full[i]].parked = true; ck[full[i]].deep = false; gone.push_back(full[i]); }
     unbindGroups(go); flushBinds(); trips++; tripSec += nowSec() - t0; return true;
 }
 bool take(size_t n) { auto free_ = [&]() { return freeU.size() * grp; }; while (free_() < n && grow()) {} return free_() >= n || (evict(n - free_()) && free_() >= n); }
 // Makes sure these chunks are on the card with all their layers. back: those that returned, or are new, and must be drawn again.
 // False when there is no room; nothing has changed then.
 bool need(const std::vector<int>& ks, std::vector<int>& back) {
-    const u32 W = wanted(); size_t n = 0; struct Job { int k; u32 parts; }; std::vector<Job> js, bs; for (int g : groups(ks)) { const Chunk& f = ck[g]; const u32 miss = sparse ? (W & ~f.have) | (f.look ? 0 : P_LOOK) : 0; if (miss) { bs.push_back({ g, miss }); n += (size_t)unitsIn(miss) * grp; } for (int k = g; k < g + f.gn; k++) { ck[k].seen = tick; if (miss || ck[k].parked) js.push_back({ k, miss }); } } if (js.empty()) return true;
+    const u32 W = wanted(); size_t n = 0; struct Job { int k; u32 parts; }; std::vector<Job> js, bs; for (int g : groups(ks)) { const Chunk& f = ck[g]; bool deep = false; for (int k = g; k < g + f.gn; k++) deep |= ck[k].deep || ck[k].held.mask >> FUND; const u32 own = deep ? W : W & ~(P_UND | P_UNDX), miss = sparse ? (own & ~f.have) | (f.look ? 0 : P_LOOK) : 0; if (miss) { bs.push_back({ g, miss }); n += (size_t)unitsIn(miss) * grp; } for (int k = g; k < g + f.gn; k++) { ck[k].seen = tick; if (miss || ck[k].parked) js.push_back({ k, miss }); } } if (js.empty()) return true;
     // the frame still being worked on must not see new memory before it has been blanked
     if (sparse && !take(n)) return false; if (sparse) { VKC(vkDeviceWaitIdle(dev)); for (Job& j : bs) bindGroup(j.k, j.parts); flushBinds(); }
     const size_t batch = 64; for (size_t a = 0; a < js.size(); a += batch) {
@@ -106,11 +107,11 @@ bool needLook(const std::vector<int>& ks, std::vector<int>& back) {
 }
 // Back to bare canvas, or a scraped palette
 void wipe(int region) {
-    std::vector<int> ks; for (int k = 0; k < (int)ck.size(); k++) { Chunk& c = ck[k]; if (c.region != region) continue; c.parked = false; c.held = {}; if (haveOf(c)) ks.push_back(k); } if (ks.empty()) return;
+    std::vector<int> ks; for (int k = 0; k < (int)ck.size(); k++) { Chunk& c = ck[k]; if (c.region != region) continue; c.parked = c.deep = false; c.held = {}; if (haveOf(c)) ks.push_back(k); } if (ks.empty()) return;
     if (sparse) {
         // the whole region at once, one call for each layer
         VKC(vkDeviceWaitIdle(dev)); int x0 = CX, y0 = CY, x1 = 0, y1 = 0; u32 any = 0; for (int k = 0; k < (int)ck.size(); k++) if (ck[k].region == region) { x0 = tmin(x0, k % CX); y0 = tmin(y0, k / CX); x1 = tmax(x1, k % CX + 1); y1 = tmax(y1, k / CX + 1); any |= ck[k].have; }
-        for (int l = 0; l < 39; l++) if (any & partOf(l)) bindBox(y0 * CX + x0, x1 - x0, y1 - y0, l); for (int g : groups(ks)) release(g, ck[g].have); flushBinds(); trim(); return;
+        for (int l = 0; l < NUNIT; l++) if (any & partOf(l)) bindBox(y0 * CX + x0, x1 - x0, y1 - y0, l); for (int g : groups(ks)) release(g, ck[g].have); flushBinds(); trim(); return;
     }
     now([&](VkCommandBuffer c) { bind(c, pInit); for (int k : ks) { Push u = {}; u.i[1] = (int)wanted(); u.i[2] = region; u.j[0] = k % CX * CH; u.j[1] = k / CX * CH; push(c, u); vkCmdDispatch(c, CH / 8, CH / 8, 1); } });
 }
