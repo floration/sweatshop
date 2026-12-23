@@ -195,10 +195,10 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 }
 
 /* dev panel: plain system text, so it stays readable whatever font is being tried */
-#dev { position: fixed; left: 10px; top: 64px; z-index: 11; width: 330px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px;
+#dev { position: fixed; left: 10px; top: 64px; z-index: 11; width: 510px; max-width: calc(100vw - 20px); max-height: calc(100vh - 80px); display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px;
   background: #161314; color: #edf5f4; border: 1px solid #5b6073; font: 13px/18px system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant-caps: normal; }
-#dev .bar { display: flex; align-items: center; gap: 10px; margin: 0 -10px; padding: 6px 10px; background: #2b2b2b; cursor: move; touch-action: none; }
-#dev .bar span { flex: 1; color: #abb0be; }
+#dev .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 -10px; padding: 6px 10px; background: #2b2b2b; cursor: move; touch-action: none; }
+#dev .bar span { flex: 1; color: #abb0be; white-space: nowrap; text-align: center; }
 #dev button { background: #303842; border: 0; border-image: none; text-shadow: none; padding: 5px 9px; color: inherit; }
 #dev button::before { display: none; }
 #dev button:hover:not(:disabled) { background: #4d4f75; }
@@ -221,7 +221,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev [data-page=post] label { grid-template-columns: 96px 1fr 44px; flex: none; padding-right: 6px; }
 #dev [data-page=post] input { min-width: 0; margin: 0; }
 #dev.broad { width: min(680px, calc(100vw - 20px)); }
-#dev.mid { width: 502px; max-height: calc(100vh - 16px); overflow-y: auto; }
+#dev.mid { width: 510px; max-height: calc(100vh - 16px); overflow-y: auto; }
 #dev.mid canvas { flex: none; display: block; width: min(480px, 100%, 100vh - 330px); align-self: center; cursor: crosshair; touch-action: none; }
 #dev .headPick button { flex: 0 0 40px; }
 #dev .headPick select { flex: 1; }
@@ -254,7 +254,16 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev .note b { font-weight: 600; }
 #dev .note textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 5px 7px; font: inherit; color: #edf5f4; background: #161314; border: 1px solid #5b6073; user-select: text; -webkit-user-select: text; }
 #dev .note textarea:focus { outline: 1px solid #6798bd; }
-#dev .racks .note button { padding: 5px 9px; background: #4d4f75; }
+#dev .racks .note button, #dev .cells .note button { width: auto; height: auto; padding: 5px 9px; background: #4d4f75; }
+#dev .cells .note { flex: 0 0 100%; margin: 4px 0; }
+#dev .cells .noted { outline: 2px dashed #6798bd; outline-offset: -3px; }
+#dev .cells .open { background: #314780; }
+/* the UI tab */
+#dev .racks.ui { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); grid-auto-flow: row dense; }
+#dev .racks.ui button { display: flex; flex-direction: column; justify-content: center; align-items: center; white-space: normal; min-height: 34px; }
+#dev .racks.ui img { height: auto; max-width: 100%; max-height: 190px; object-fit: contain; margin: auto; }
+.spot { position: fixed; z-index: 10; pointer-events: none; outline: 3px dashed #d3b56a; outline-offset: -3px; }
+#dev[hidden] ~ .spot { display: none; }
 #dev .racks .off img { opacity: .25; }
 #dev .racks .off small { color: #878ba3; text-decoration: line-through; }
 #dev output { min-height: 18px; }

@@ -78,7 +78,16 @@ ready.then(async ok => {
     devGo('chests'); toggleDev(true);
     if (scene === 'chests2') { rackPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1200px;max-height:none'; }
   }
-  if (scene === 'changes') {                            // before and after of everything that was drawn again. The old pictures are kept in obj/before by tools/render.py
+  if (/^ui/.test(scene)) {                              // the UI tab, ui2: all of it
+    devGo('ui'); toggleDev(true);
+    if (scene === 'ui') { notes = { 'ui:Bag': 'cells a bit darker', 'mob_lich': 'crown bigger' }; openNote('ui:Bag'); } else devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none';
+  }
+  if (scene === 'notes') {                              // a note between the item cells
+    devGo('items'); toggleDev(true); const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+    await Promise.all([...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
+    notes = { [pickable.filter(k => k.startsWith('l_helmet_'))[2]]: 'horns longer', l_helmet_dragon: 'more teeth' }; openNote('l_helmet_dragon');
+  }
+  if (scene === 'changes') {                           // before and after of everything that was drawn again. The old pictures are kept in obj/before by tools/render.py
     const list = `helmet: executioner_hood iron_mask stag_antlers plague_doctor dragon; shoes: mossy_stone vampire_court; smallshield: winged_leather rawhide_drum; largeshield: stained_glass feathered_wing; robe: fire_mage storm_caller; sword: black_rune vampire; dagger: cult_ritual; cube: heart_casket;
       ring: spider bat; amulet: rune_stone bat spider thunderbolt; mat: dragon_scales glass_shards spider_legs claws lead_plates steel_bars flint; ingot: iron_pyramid dark_metal_bars star_metal; craft: basalt_block black_wool window_glass blank_paper; scrap: ripped_rag broken_plate old_boot; body: beard guts_bucket handful_of_teeth; monster: giant_spider_fangs dragon_tongue gargoyle_chip;
       mob: stag fly roach mosquito ladybug firefly antlion spider angler`;
@@ -90,7 +99,7 @@ ready.then(async ok => {
   }
   if (/^mobs/.test(scene)) {                            // the monster viewer, mobs2: all of them at triple size
     devGo('mobs'); toggleDev(true);
-    if (scene === 'mobs') { mobNotes = { _ghoul: 'longer arms', _lich: 'crown a bit bigger, eyes less bright' }; openNote('_lich'); }
+    if (scene === 'mobs') { notes = { mob_ghoul: 'longer arms', mob_lich: 'crown a bit bigger, eyes less bright' }; openNote('mob_lich'); }
     if (scene !== 'mobs') denPage.querySelector(`[data-kind="${{ mobs2: 'Skeletons', mobs4: 'Insects', mobs5: 'Plants' }[scene] || ''}"]`).click();
     if (scene !== 'mobs') { denPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1500px;max-height:none'; }
   }
@@ -259,8 +268,8 @@ ready.then(async ok => {
       check(`the tower mixes them all (${seen.size} seen, ${again} repeats close by)`, seen.size >= CHEST_LOOKS.length - 1 && !again);
       const b = l => rackPage.querySelector(`[data-look="${l}"]`), hit = (l, type) => b(l).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })), plain = () => new Set(stack.filter(c => c.pal !== GOLDEN).map(c => c.pal));
       hit('_coffin', 'click'); let ok = b('_coffin').classList.contains('off') && !plain().has('_coffin') && JSON.parse(localStorage.getItem(RACK_KEY)).off.join() === '_coffin';
-      hit('_mimic', 'contextmenu'); ok &&= [...plain()].join() === '_mimic' && chestOff.size === CHEST_LOOKS.length - 2; hit('_mimic', 'contextmenu'); ok &&= !chestOff.size && plain().size > 5;
-      hit(GOLDEN, 'click'); hit(GOLDEN, 'contextmenu'); check('chests can be switched off, shown alone and back on, golden stays', ok && !chestOff.size);
+      const solo = () => noteBox.querySelector('[data-solo]'); hit('_mimic', 'contextmenu'); solo().click(); ok &&= [...plain()].join() === '_mimic' && chestOff.size === CHEST_LOOKS.length - 2; solo().click(); ok &&= !chestOff.size && plain().size > 5;
+      hit(GOLDEN, 'click'); hit(GOLDEN, 'contextmenu'); ok &&= noteBox.isConnected && solo().hidden; openNote(''); check('chests can be switched off, shown alone and back on, golden stays', ok && !chestOff.size);
       S.gold = 0; stack = []; fill();
     }
     // the monster column: the test window is resized by pretending the yard is wider
@@ -298,12 +307,19 @@ ready.then(async ok => {
       const one = denPage.querySelector('[data-look="_ghoul"]'), rc = el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), solo = () => denPage.querySelector('[data-solo]').click(); one.click(); let ok = mobOff.has('_ghoul') && !dens.some(m => m.pal === '_ghoul'); rc(one); solo(); ok &&= dens.every(m => m.pal === '_ghoul'); solo(); check('monsters can be switched off, shown alone and back on', ok && !mobOff.size);
       {
         const area = denPage.querySelector('textarea'), type = t => { area.value = t; area.dispatchEvent(new Event('input', { bubbles: true })); }, key = k => { const e = new KeyboardEvent('keydown', { key: k, code: k === ' ' ? 'Space' : k, bubbles: true, cancelable: true }); area.dispatchEvent(e); return e.defaultPrevented; }, press = q => denPage.querySelector(q).click(), waiting = S.wait, shut = devEl.hidden;
-        toggleDev(true); openNote('_ghoul'); ok = one.nextSibling.contains(area) && document.activeElement === area && denPage.querySelector('[data-notecopy]').disabled; type('bigger claws\nless red'); ok &&= !key(' ') && S.wait === waiting && rc(area);
+        toggleDev(true); openNote('mob_ghoul'); ok = one.nextSibling.contains(area) && document.activeElement === area && denPage.querySelector('[data-notecopy]').disabled; type('bigger claws\nless red'); ok &&= !key(' ') && S.wait === waiting && rc(area);
         check('right click opens a note under the monster, space types in it', ok); ok = key('Enter') && !area.isConnected && one.classList.contains('noted');
         rc(denPage.querySelector('[data-look="_fly"]')); type('one wing torn off'); rc(denPage.querySelector('[data-look="_fly"]')); ok &&= !area.isConnected; rc(one); ok &&= area.value === 'bigger claws\nless red'; openNote('');
         let text = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); press('[data-notecopy]'); delete navigator.clipboard;
-        check('all notes are copied as one prompt', ok && text === 'Change these 2 Chest Nut monsters, leave the others as they are:\n- Ghoul (mob_ghoul): bigger claws\n  less red\n- Fly (mob_fly): one wing torn off' && Object.keys(JSON.parse(localStorage.getItem(NOTE_KEY))).length === 2);
-        press('[data-noteclear]'); ok = !notesOf().length; press('[data-noteclear]'); ok &&= notesOf().length === 2; press('[data-noteclear]'); check('notes can be cleared and put back', ok && !notesOf().length && !denPage.querySelector('.noted')); toggleDev(!shut);
+        check('all notes are copied as one prompt', ok && text === 'Chest Nut changes (2), leave everything else as it is:\nMonsters\n- Ghoul (mob_ghoul): bigger claws\n  less red\n- Fly (mob_fly): one wing torn off' && Object.keys(JSON.parse(localStorage.getItem(NOTE_KEY))).length === 2);
+        press('[data-noteclear]'); ok = !notesOf().length; press('[data-noteclear]'); ok &&= notesOf().length === 2; press('[data-noteclear]'); check('notes can be cleared and put back', ok && !notesOf().length && !denPage.querySelector('.noted'));
+        devGo('ui'); const names = [...uiPage.querySelectorAll('[data-note]')].map(b => b.textContent), odd = uiArt.filter(k => uiName(k) === k || uiKindOf(k) === 'Other'), gone = UI_PARTS.filter(p => p[1] && !document.querySelector(p[1]));
+        check(`the UI tab has ${names.length} things, all with a name and a place` + (odd.length || gone.length ? ': ' + odd + gone : ''), names.length === uiArt.length + UI_PARTS.length && !odd.length && !gone.length);
+        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee)|small$|^t_bag16$/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
+        openNote('ui:Bag'); type('darker'); ok = !spotBox.hidden && Math.abs(spotBox.getBoundingClientRect().width - $('bag').getBoundingClientRect().width) < 1; openNote('');
+        devGo('items'); openNote('l_helmet_dragon'); type('more teeth'); openNote(''); devGo('chests'); openNote('chest_mimic'); type('bigger tongue'); devEl.querySelector('[data-go=fonts]').click();
+        check('items, chests and UI are in the same prompt, changing tabs closes the box', ok && !noteFor && spotBox.hidden && notePrompt() === 'Chest Nut changes (3), leave everything else as it is:\nItems\n- dragon (l_helmet_dragon): more teeth\nChests\n- Mimic (chest_mimic): bigger tongue\nUI\n- Bag: darker');
+        localStorage.removeItem(NOTE_KEY); localStorage.setItem('chestnut.mobnotes', '{"_fly":"old note"}'); readNotes(); check('notes from before are still there', notePrompt().endsWith('- Fly (mob_fly): old note')); notes = {}; saveNotes(); toggleDev(!shut);
       }
       const chip = denPage.querySelector('[data-kind="Skeletons"]'), flip = denPage.querySelector('[data-flip="Skeletons"]'), only = () => chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), bony = m => looksOf('Skeletons').includes(m.pal);
       chip.click(); ok = [...denPage.querySelectorAll('[data-of]')].filter(s => !s.hidden).map(s => s.dataset.of).join() === 'Skeletons'; only(); ok &&= dens.every(bony); only(); ok &&= !mobOff.size; flip.click(); ok &&= mobOff.size === 21 && !dens.some(bony); flip.click(); denPage.querySelector('[data-kind=""]').click();
@@ -397,7 +413,11 @@ ready.then(async ok => {
       for (const g in slots) drag(g, mid(slotEls[slots[g]])); check('dev gear can be worn', !held && Object.entries(slots).every(([g, s]) => S.gear[s]?.id === card(g).dataset.pick));
       drag('vial', mid(slotEls.head)); check('a vial is not a hat', held && held.t === 'm' && S.gear.head.t === 'g'); held = null;
       devEl.style.left = '-500px'; drag('skull', [cv.getBoundingClientRect().left + FL + FW * 0.9, 300]); devEl.style.left = ''; check('dev items can go on the ground', G.length === 1 && G[0].it.id === card('skull').dataset.pick);
-      const n = S.bag.length; fire(card('robe'), 'contextmenu', [0, 0]); check('right click sends one straight to the bag', S.bag.length === n + 1);
+      const n = S.bag.length; pickStill = false; fire(card('robe'), 'contextmenu', [0, 0]); noteBox.querySelector('[data-solo]').click(); check('the button in the note sends one straight to the bag', S.bag.length === n + 1);
+      {
+        const all = [...card('helmet').parentNode.children], one = all[1]; openNote(one.dataset.note); const next = noteBox.nextElementSibling, last = noteBox.previousElementSibling;
+        check('a note on an item goes under its row', last.offsetTop === one.offsetTop && next.offsetTop > one.offsetTop && noteBox.offsetTop > one.offsetTop && noteBox.offsetWidth > 300); openNote('');
+      }
       down(5.5, 2.5); const lifted = held === sw; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('once in the bag it is yours, Escape puts it back', lifted && !held && S.bag.includes(sw));
       const back = parse(packed()); check('dev items survive a reload', back.bag.length === S.bag.length && Object.keys(back.gear).length === 8 && back.ground.length === 1);
       check('every dev item has a name, size and picture', pickable.every(k => { const it = fromPick(k), g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)); return nameOf(it) && !nameOf(it).includes('undefined') && sizeOf(it).join() === g.slice(2).join() && cleanItem(it) && tipBody(it); }));

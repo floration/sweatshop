@@ -11,8 +11,8 @@ try { const o = JSON.parse(localStorage.getItem(PICKS_KEY)); if (o) { picks = ne
 const pickPage = devEl.querySelector('[data-page=items]');
 pickPage.innerHTML = `<div class="caps"><button data-big="1">Real size</button><button data-big="2">Double</button><button data-big="3">Triple</button></div>
   <div class="kinds"><button data-only="">All</button>${PICK_GROUPS.map(([g, name]) => `<button data-only="${g}">${name}</button>`).join('')}</div>
-  <div class="list">${PICK_GROUPS.map(([g, name, w, h]) => { const of = pickable.filter(k => k.startsWith(`l_${g}_`)); return `<h4 data-group="${g}">${name} (${of.length})</h4><div class="cells" data-group="${g}" style="--w:${w};--h:${h}">${of.map(k => `<button data-pick="${k}" title="${pickName(k)}" aria-label="${pickName(k)}"><img alt=""></button>`).join('')}</div>`; }).join('')}</div>
-  <p></p><div class="caps"><button data-pickcopy>Copy my picks</button><button data-pickclear>Clear picks</button></div>`;
+  <div class="list">${PICK_GROUPS.map(([g, name, w, h]) => { const of = pickable.filter(k => k.startsWith(`l_${g}_`)); return `<h4 data-group="${g}">${name} (${of.length})</h4><div class="cells" data-group="${g}" style="--w:${w};--h:${h}">${of.map(k => `<button data-pick="${k}" data-note="${k}" title="${pickName(k)}" aria-label="${pickName(k)}"><img alt=""></button>`).join('')}</div>`; }).join('')}</div>
+  <p></p><div class="caps"><button data-pickcopy>Copy my picks</button><button data-pickclear>Clear picks</button></div>${NOTE_FOOT}`;
 function loadPicks() { for (const i of pickPage.querySelectorAll('img:not([src])')) i.src = url(i.parentNode.dataset.pick); }     // hundreds of pictures, so not before the tab is opened
 function drawPicks(over) {
   pickPage.style.setProperty('--big', pickBig);
@@ -20,7 +20,7 @@ function drawPicks(over) {
   for (const b of pickPage.querySelectorAll('[data-only]')) b.setAttribute('aria-pressed', b.dataset.only === pickOnly);
   for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = pickOnly !== '' && e.dataset.group !== pickOnly;
   for (const b of pickPage.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', picks.has(b.dataset.pick));
-  pickPage.querySelector('p').textContent = over ? pickName(over) : picks.size ? `${picks.size} of ${pickable.length} picked` : 'Drag one into your bag, or right click it. Click to mark the ones you like.';
+  pickPage.querySelector('p').textContent = over ? pickName(over) : picks.size ? `${picks.size} of ${pickable.length} picked` : 'Right click one to write down a change. Drag one into your bag. Click to mark the ones you like.';
 }
 pickPage.addEventListener('pointerover', e => drawPicks(e.target.closest('[data-pick]')?.dataset.pick));
 pickPage.addEventListener('pointerleave', () => drawPicks());
@@ -37,5 +37,6 @@ pickPage.addEventListener('click', e => {
   }
   try { localStorage.setItem(PICKS_KEY, JSON.stringify({ picks: [...picks], big: pickBig })); } catch {}
   drawPicks(d.pick);
+  if (d.big && noteFor) placeNote();      // the rows are different now
 });
 drawPicks();

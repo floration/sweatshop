@@ -957,14 +957,10 @@ pickPage.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-pick]');
   if (b && !e.button && !held && e.pointerType !== 'touch') pull = { id: b.dataset.pick, x: e.clientX, y: e.clientY };      // a finger scrolls the list, it can press and hold instead
 });
-pickPage.addEventListener('contextmenu', e => {               // straight into the bag
-  const b = e.target.closest('[data-pick]');
-  if (!b) return;
-  e.preventDefault(); pull = null;
-  if (held) return;
-  const it = fromPick(b.dataset.pick);
+function bagPick(id) {                                        // straight into the bag, from the note box (notes.js)
+  const it = fromPick(id);
   if (collect(it)) { toast('+1 ' + nameOf(it), 0, artOf(it).url); save(); } else say('Your bag is full');
-});
+}
 pickPage.addEventListener('click', e => { if (pickStill) e.stopImmediatePropagation(); }, true);     // the end of a drag is not a click
 function pullOut(e) {
   if (!pull) return;

@@ -62,15 +62,19 @@ ART, FONT AND COLORS
   front, and brush away parts of it. Changes stay in that browser. Copy gives one
   line per helmet that goes into the list at the top of src\heads.js as it is.
   Its Chests tab shows all 39 chests the tower is made of. Click one to keep it
-  out of the tower, right click to fill the tower with only that one. The first
+  out of the tower, "Only this one" in its note fills the tower with it. The first
   five are in tools\render.py, 34 more in tools\chests_more.py ("-- chests" draws
   them all, "-- chest_coffin chest_mimic" just those). They only look different.
   Everything molten uses the liquid in tools\molten.py ("-- lava" draws all items
   with lava on them): it is sculpted with real thickness, never drawn as lines.
   Its Monsters tab does the same for the 81 monsters and can hide their column.
-  Right click a monster there to write down what should change about it (Enter is
-  done, Shift+Enter a new line). Copy changes at the bottom copies all notes as one
-  prompt. They stay in that browser until you clear them.
+  Its UI tab has everything else: parts of the screen, frames, ornaments, the world,
+  and what chests drop now. New pictures show up there by themselves, their names
+  and groups are at the top of src\notes.js.
+  Right click any monster, item, chest or piece of the UI to write down what should
+  change about it (Enter is done, Shift+Enter a new line). Copy changes at the
+  bottom copies the notes of all tabs as one prompt. They stay in that browser
+  until you clear them.
   They are in categories (Skeletons, Undead, Beasts, Insects, Plants, Brutes, Horrors,
   Forest, Bosses): click one at the top to see it, right click it to put only that one in
   the column. The lists are MOB_KINDS in src\art.js, a new monster goes in there.
@@ -92,8 +96,8 @@ ART, FONT AND COLORS
   for checking hands and grips: very big, in obj\raw_mobs_close.png, and the
   game's pictures stay as they are.
   Its Items tab shows a selection of things that chests don't drop yet. Drag one
-  into your bag, onto a slot or onto the ground, or right click it to send it
-  straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the
+  into your bag, onto a slot or onto the ground, or right click it for a
+  button that puts one in the bag. Gear can be worn (common, no bonuses, orbs work on it), the
   rest stacks like trinkets, and all of it is saved. Let go over the panel to drop
   the idea. There are gems,
   coins, vials and materials (tools\loot.py, render with "-- loot"),
