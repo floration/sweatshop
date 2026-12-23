@@ -282,6 +282,28 @@ struct Audio {
         });
         make(S_ALARM, .26f, [&](float t) { return ((S(784, t) > 0 ? 1 : -1) * .5f + S(988, t)) * tmin(1.0f, t * 90) * smooth(.26f, .22f, t); });
         make(S_BOING, .70f, [&](float t) { return (S(130 + 150 * t + 34 * S(13 - 6 * t, t), t) + .5f * S(262 + 300 * t + 60 * S(13 - 6 * t, t), t)) * expf(-t * 5) * tmin(1.0f, t * 150); });
+        Z();
+        make(S_HORN, .9f, [&](float t) { // two notes on a dented trumpet
+            float f0 = t < .22f ? 294 : 440, u = t < .22f ? t : t - .22f, w = fmodf(t * f0, 1.0f) * 2 - 1, v = fmodf(t * f0 * 1.007f, 1.0f) * 2 - 1;
+            a += ((w + v) * .5f - a) * (.10f + .22f * expf(-u * 6));
+            return a * tmin(1.0f, u * 70) * (t < .22f ? smooth(.22f, .18f, t) : expf(-u * 3.4f));
+        });
+        Z();
+        make(S_HOOT, 1.5f, [&](float t) { // steam through three pipes
+            float e = tmin(1.0f, t * 14) * smooth(1.5f, 1.15f, t), f = (t < .45f || t > .56f ? 1.0f : .45f), b = 1 - .04f * expf(-t * 9);
+            return ((S(466 * b, t) + S(587 * b, t) * .8f + S(740 * b, t) * .6f) * .5f + (n() - lp(a, .3f)) * .22f) * e * f;
+        });
+        make(S_CHORD, 2.2f, [&](float t) { // forearm on the low end
+            static const float F[7] = { 65.4f, 69.3f, 98, 130.8f, 155.6f, 185, 277.2f };
+            float s = 0;
+            for (int k = 0; k < 7; k++) s += (S(F[k], t) + .5f * S(F[k] * 2.003f, t) * expf(-t * 2) + .3f * S(F[k] * 3.01f, t) * expf(-t * 4)) * expf(-t * (1.1f + k * .25f));
+            return s * .3f * tmin(1.0f, t * 300) + n() * expf(-t * 90) * .3f;
+        });
+        make(S_KEY, .7f, [&](float t) { return (S(392, t) + .45f * S(785, t) * expf(-t * 5) + .22f * S(1181, t) * expf(-t * 9)) * expf(-t * 5) * tmin(1.0f, t * 400) + n() * expf(-t * 160) * .2f; });
+        Z();
+        make(S_SPRAY, 1.7f, [&](float t) { return (n() - lp(a, .35f)) * (.75f + .25f * S(17 + 6 * t, t)) * tmin(1.0f, t * 16) * smooth(1.7f, 1.4f, t); });
+        Z();
+        make(S_POUR, .8f, [&](float t) { return (lp(a, .25f) * .8f + S(420 + 520 * t + 60 * S(23, t), t) * .35f * (S(11, t) > -.2f ? 1 : .3f)) * sinf(PI * t / .8f); });
     }
     static DWORD WINAPI thread(LPVOID p) {
         ((Audio*)p)->run();

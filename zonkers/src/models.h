@@ -367,6 +367,7 @@ struct ModelBuilder {
     void arch(bool top);
     void gnome(bool mad);
     void bosses();
+    void lodgers();
     void gear();
     void arms();
     void yard();
@@ -414,6 +415,7 @@ struct ModelBuilder {
 #include "models_world.h"
 #include "models_zonk.h"
 #include "models_extra.h"
+#include "models_more.h"
 // Built once, then used both to draw and to decide what a shot hits.
 static const ModelBuilder& models() {
     static ModelBuilder b;

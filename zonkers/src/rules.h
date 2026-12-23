@@ -65,6 +65,12 @@ enum Snd {
     S_QUACK,
     S_ALARM,
     S_BOING,
+    S_HORN,  // a wave begins
+    S_HOOT,  // the 8:15
+    S_CHORD, // the piano, all of it at once
+    S_KEY,   // and one key of it
+    S_SPRAY,
+    S_POUR,
     S_COUNT
 };
 
@@ -175,40 +181,63 @@ static const FDef FOES[E_COUNT] = {
     { "STATIC", 60, 3.0f, 18, .60f, 1.5f, 2.5f, 7, 0, "Never on the channel you left it on." },
     { "WASHER", 170, 2.6f, 20, .85f, 1.5f, 8, 12, 0, "Heavy duty. Jump when it lands." },
     { "LAMPER", 130, 3.0f, 9, .60f, 4.6f, 5, 14, 0, "It sees you. That is the part that burns." },
+    { "ODD SOCK", 12, 5.2f, 4, .32f, .5f, .8f, 2, 0, "Clings to your ankles. A dash shakes it off." },
+    { "HOSER", 62, 5.6f, 14, .45f, 1.0f, 2.5f, 8, 0, "Somebody left it running. Now it is running." },
+    { "SLOUCH", 150, 2.9f, 18, .75f, 1.5f, 8, 12, 0, "Soaks up anything from the front. Get behind it." },
+    { "SAUCER", 36, 8.5f, 10, .65f, .8f, 1.2f, 6, 6.2f, "Earl Grey, hot, from above." },
+    { "FIXIT", 55, 5.2f, 8, .48f, .9f, 1.8f, 10, 0, "Puts the others back together while you take them apart." },
+    { "FINDERS KEEPER", 130, 8.2f, 22, .55f, 1.0f, 3, 12, 0, "Looks like a box. Blinks like a box should not." },
+    { "FLATIRON", 48, 13, 15, .42f, .55f, 3, 6, 0, "Only ever goes straight. Whatever was in the way is flat." },
     { "MR. DRIPPY", 1500, 9, 24, 1.9f, 3.0f, 40, 120, 0, "He knows what you did last summer." },
     { "FATHER TIME'S UP", 6500, 4.2f, 24, 1.3f, 5.5f, 60, 220, 0, "Mind the hands." },
     { "THE BIG BITE", 15000, 6.6f, 28, .62f, 1.3f, 60, 320, 0, "Somebody has to be king of the teeth." },
     { "HOME SWEET HOME", 40000, 4.6f, 34, 4.4f, 13, 999, 0, 0, "You did lock the door, did you not?" },
+    { "THE COLD SHOULDER", 3400, 3.8f, 24, 1.25f, 4.6f, 60, 160, 0, "Keeps its distance, and its temperature." },
+    { "THE 8:15", 4000, 11, 24, 1.15f, 2.8f, 60, 160, 0, "On time, for once. Mind the gap." },
+    { "BABY GRAND", 9500, 5.2f, 26, 1.9f, 3.2f, 60, 260, 0, "Takes requests. Never the one you made." },
+    { "HIGH SOCIETY", 9000, 6.5f, 26, 1.7f, 2.4f, 60, 260, 7.5f, "Looks down on you, and then comes down on you." },
 };
 
-// ---- the timetable: what is about in each minute
-struct Shift {
+// ---- the waves. The first night runs down this list, a wave a minute if you keep up; after that they are drawn from its second half
+struct Wave {
+    const char* name;
     int kinds[5];
     int alive;
     float every; // seconds between arrivals
-    int boss;
 };
-static const Shift SHIFTS[16] = {
-    { { E_GNASHER, E_GNASHER, -1 }, 16, .75f, -1 },
-    { { E_GNASHER, E_GNASHER, E_BOOKBAT, -1 }, 34, .42f, -1 },
-    { { E_GNASHER, E_CONE, E_POPPER, -1 }, 44, .40f, -1 },
-    { { E_GNASHER, E_BOOKBAT, E_POPPER, E_GNOME, -1 }, 56, .34f, -1 },
-    { { E_GNASHER, E_CONE, E_CONE, -1 }, 50, .38f, E_VAN },
-    { { E_BOOKBAT, E_BROLLY, E_GNASHER, E_TROLLEY, E_HOOVER }, 70, .30f, -1 },
-    { { E_GNOME, E_POPPER, E_GNASHER, E_RINGER, E_CONE }, 84, .25f, -1 },
-    { { E_BOOMLOON, E_GNASHER, E_TROLLEY, E_TV, E_BOOKBAT }, 96, .22f, -1 },
-    { { E_GNASHER, E_BROLLY, E_BOOKBAT, E_CONE, -1 }, 90, .24f, E_CLOCK },
-    { { E_TV, E_HOOVER, E_WASHER, E_GNASHER, E_GNASHER }, 112, .19f, -1 },
-    { { E_WASHER, E_LAMPER, E_POPPER, E_BOOKBAT, E_GNOME }, 118, .18f, -1 },
-    { { E_GNASHER, E_GNASHER, E_GNASHER, E_RINGER, -1 }, 130, .13f, E_KING },
-    { { E_TROLLEY, E_BROLLY, E_LAMPER, E_GNASHER, E_BOOMLOON }, 145, .14f, -1 },
-    { { E_WASHER, E_GNOME, E_TV, E_BOOKBAT, E_GNASHER }, 170, .11f, -1 },
-    { { E_GNASHER, E_POPPER, E_CONE, E_BOOKBAT, E_TROLLEY }, 130, .16f, E_HOUSE },
-    { { E_LAMPER, E_WASHER, E_TV, E_GNASHER, E_GNOME }, 200, .09f, -1 }, // from the second night on
+static const Wave WAVES[16] = {
+    { "TEETHING TROUBLE", { E_GNASHER, E_GNASHER, -1 }, 16, .75f },
+    { "OVERDUE", { E_GNASHER, E_GNASHER, E_BOOKBAT, -1 }, 34, .42f },
+    { "LAUNDRY DAY", { E_GNASHER, E_SOCK, E_POPPER, -1 }, 44, .40f },
+    { "BURNT TOAST", { E_GNASHER, E_CONE, E_POPPER, E_GNOME, -1 }, 56, .34f },
+    { "ROADWORKS", { E_GNASHER, E_CONE, E_CONE, E_IRON, -1 }, 52, .37f },
+    { "SCATTERED SHOWERS", { E_BOOKBAT, E_BROLLY, E_GNASHER, E_HOSER, E_SOCK }, 70, .30f },
+    { "EVERYTHING MUST GO", { E_TROLLEY, E_HOOVER, E_GNASHER, E_RINGER, E_MIMIC }, 80, .26f },
+    { "BAD RECEPTION", { E_BOOMLOON, E_GNASHER, E_TROLLEY, E_TV, E_BOOKBAT }, 96, .22f },
+    { "TEA TIME", { E_GNASHER, E_SAUCER, E_POPPER, E_GNOME, E_CONE }, 90, .24f },
+    { "SOME ASSEMBLY REQUIRED", { E_FIXIT, E_HOOVER, E_WASHER, E_GNASHER, E_GNASHER }, 112, .19f },
+    { "THE LIVING ROOM", { E_SLOUCH, E_LAMPER, E_TV, E_BOOKBAT, E_GNOME }, 114, .185f },
+    { "EVERYBODY UP", { E_GNASHER, E_GNASHER, E_GNASHER, E_RINGER, -1 }, 130, .13f },
+    { "GARDEN PARTY", { E_HOSER, E_BROLLY, E_GNOME, E_GNASHER, E_BOOMLOON }, 145, .14f },
+    { "SPIN CYCLE", { E_WASHER, E_SOCK, E_IRON, E_SAUCER, E_GNASHER }, 165, .115f },
+    { "MOVING DAY", { E_SLOUCH, E_TROLLEY, E_FIXIT, E_BOOKBAT, E_GNASHER }, 135, .155f },
+    { "OPEN HOUSE", { E_LAMPER, E_WASHER, E_TV, E_GNASHER, E_MIMIC }, 200, .09f }, // from the second night on
 };
-static const Shift DAYSHIFT = { { E_GNASHER, E_CONE, E_TROLLEY, E_BROLLY, E_HOOVER }, 95, .20f, E_VAN }; // the van comes at noon, like vans do
-static const float LATE = 1.07f;                              // from the first sunrise on everything also gets this much tougher every minute
-static const float BOSS_LATE[4] = { 40, 12, 6, 2.7f };         // after the first night a boss has to keep up with what you carry by then
+static const Wave DAYWAVES[3] = {
+    { "YARD SALE", { E_GNASHER, E_CONE, E_TROLLEY, E_MIMIC, E_HOOVER }, 95, .20f },
+    { "PICNIC", { E_GNASHER, E_SAUCER, E_HOSER, E_POPPER, E_SOCK }, 95, .20f },
+    { "SIESTA", { E_GNASHER, E_SLOUCH, E_BROLLY, E_IRON, E_GNOME }, 95, .20f },
+};
+enum Twist { TW_NONE, TW_FAST, TW_BIG, TW_SMALL, TW_PAY, TW_CROWNS, TW_COUNT }; // what is different about a wave
+static const char* const TWISTS[TW_COUNT] = { "", "and they are in a hurry", "extra large", "travel size, twice as many", "payday: everybody has change on them", "three of them have crowns" };
+static const float WAVE_LONG = 78, LULL = 4.5f; // a wave you do not clear ends after this. then a moment to breathe
+
+// bosses go by the clock. First night: minute by minute; -2 is one of the first two newcomers, -3 one of the others
+static const int BOSS_AT[15] = { -1, -1, -1, -1, E_VAN, -1, -2, -1, E_CLOCK, -1, -3, -1, E_KING, -1, E_HOUSE };
+static const int BOSS_TURNS[7] = { E_FRIDGE, E_CLOCK, E_TRAIN, E_KING, E_CHAND, E_VAN, E_PIANO }; // the order from the second night on
+static const int BOSS_NOON[3] = { E_VAN, E_TRAIN, E_FRIDGE };                                     // the van comes at noon, like vans do
+static const float LATE = 1.07f;                                                                 // from the first sunrise on everything also gets this much tougher every minute
+static const float BOSS_LATE[8] = { 40, 12, 6, 2.7f, 18, 16, 8.5f, 9 };                           // after the first night a boss has to keep up with what you carry by then
 // what the cards say when there is nothing left to learn. No end to these
 enum Over { OV_DMG, OV_HP, OV_HAND, OV_REGEN, OV_CRIT, OV_REACH, OV_COUNT };
 struct ODef {
@@ -223,14 +252,15 @@ static const ODef OVERS[OV_COUNT] = {
     { "SORE SPOTS", "critical hits do 25% more", P_HORSESHOE, 1 << 20 },
     { "WIDE LOAD", "reach and size +4%", P_LENS, 12 },
 };
-enum Event { EV_NONE, EV_STAMPEDE, EV_BLACKOUT, EV_GNOMES, EV_BROLLIES, EV_TEETH };
+enum Event { EV_NONE, EV_STAMPEDE, EV_BLACKOUT, EV_GNOMES, EV_BROLLIES, EV_TEETH, EV_SOCKS, EV_BOXES, EV_TEA };
 struct Plan {
     float t;
     int ev;
     const char* say;
 };
-static const Plan PLANS[] = { { 150, EV_STAMPEDE, "ALL TROLLEYS TO CHECKOUT ONE" }, { 330, EV_BLACKOUT, "THE LIGHTS WENT OUT" },    { 420, EV_GNOMES, "WERE THOSE GNOMES ALWAYS THERE?" },
-                              { 570, EV_BROLLIES, "SCATTERED UMBRELLAS" },         { 700, EV_STAMPEDE, "RUSH HOUR" },                  { 765, EV_TEETH, "SOMEBODY WOUND UP ALL OF THEM" } };
+static const Plan PLANS[] = { { 150, EV_STAMPEDE, "ALL TROLLEYS TO CHECKOUT ONE" }, { 215, EV_SOCKS, "THE DRYER EXPLODED" },          { 330, EV_BLACKOUT, "THE LIGHTS WENT OUT" },
+                              { 420, EV_GNOMES, "WERE THOSE GNOMES ALWAYS THERE?" }, { 455, EV_BOXES, "LOST AND FOUND, EVERYTHING FREE" }, { 540, EV_TEA, "TEA IS SERVED" },
+                              { 670, EV_BROLLIES, "SCATTERED UMBRELLAS" },         { 700, EV_STAMPEDE, "RUSH HOUR" },                  { 765, EV_TEETH, "SOMEBODY WOUND UP ALL OF THEM" } };
 
 // ---- THE SHED: bought once, kept for good
 enum Perk { K_DMG, K_HP, K_ARMOR, K_REGEN, K_SPEED, K_CD, K_AREA, K_DUR, K_AMOUNT, K_MAGNET, K_LUCK, K_GREED, K_GROWTH, K_DASH, K_ROPE, K_REROLL, K_SKIP, K_BANISH, K_REVIVE, K_HAND, K_LOAD, K_GUN, K_COUNT }; // the save file goes by number: only ever add at the end
@@ -293,13 +323,13 @@ static const SDef PLACES[STAGES] = {
     { "THE NEIGHBORHOOD", "Lawns, fences, people asleep.", "", 1.0f, 1.0f },
     { "OLD TOWN", "Bricks and alleys. Good roofs.", "survive 8 minutes in the neighborhood", 1.15f, 1.25f },
     { "THE PARK", "Dark, big trees, nowhere to hide.", "beat Father Time's Up", 1.30f, 1.5f },
-    { "THE WORKS", "Chimneys that never go out.", "see the sun come up in old town", 1.55f, 1.8f },
-    { "DOWNTOWN", "Goes up a long way.", "see the sun come up in the park", 1.85f, 2.2f },
-    { "THE TEETH", "Bare rock. Something chewed on it.", "see the sun come up downtown", 2.4f, 2.8f },
+    { "THE WORKS", "Chimneys that never go out.", "see the sun come up in old town", 1.65f, 1.8f },
+    { "DOWNTOWN", "Goes up a long way.", "see the sun come up in the park", 2.0f, 2.2f },
+    { "THE TEETH", "Bare rock. Something chewed on it.", "see the sun come up downtown", 2.65f, 2.8f },
 };
 
 // ---- chores: small goals that pay
-enum Chore { H_KILL100, H_FIVE, H_VAN, H_STOMP, H_EVOLVE, H_GNOME, H_TEN, H_CLOCK, H_WALL, H_BALLOON, H_HOOVER, H_PHONE, H_KILL2K, H_KING, H_NOHIT, H_ROOF, H_FULL, H_DAWN, H_LEVEL50, H_ALLDAWN, H_DUCKS, H_WEAK, H_ZONK, H_ARMED, H_COUNT };
+enum Chore { H_KILL100, H_FIVE, H_VAN, H_STOMP, H_EVOLVE, H_GNOME, H_TEN, H_CLOCK, H_WALL, H_BALLOON, H_HOOVER, H_PHONE, H_KILL2K, H_KING, H_NOHIT, H_ROOF, H_FULL, H_DAWN, H_LEVEL50, H_ALLDAWN, H_DUCKS, H_WEAK, H_ZONK, H_ARMED, H_FRIDGE, H_TRAIN, H_PIANO, H_CHAND, H_WAVES, H_MIMIC, H_COUNT }; // only ever add at the end
 struct HDef {
     const char *name, *what;
     int pay;
@@ -329,4 +359,10 @@ static const HDef CHORES[H_COUNT] = {
     { "RIGHT ON THE NOSE", "hit 60 weak spots in one night", 60 },
     { "TOTALLY ZONKERS", "fill the meter all the way", 80 },
     { "SPECIAL DELIVERY", "get your hands near an MP9", 100 },
+    { "DEFROST", "beat the Cold Shoulder", 120 },
+    { "END OF THE LINE", "beat the 8:15", 120 },
+    { "NO ENCORE", "beat the Baby Grand", 160 },
+    { "SWITCHED OFF", "beat High Society", 160 },
+    { "WAVE THEM GOODBYE", "clear 10 waves in one night out", 100 },
+    { "RETURN TO SENDER", "break 5 boxes that bite", 60 },
 };

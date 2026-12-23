@@ -635,6 +635,7 @@ inline void ModelBuilder::zonkers() {
     egg(V(0, .185f, -.52f), V(.085f, .085f, .085f), 7, 10);
     end(Z_LEG);
     bosses();
+    lodgers();
     gear();
     arms();
     yard();

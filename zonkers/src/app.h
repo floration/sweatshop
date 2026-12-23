@@ -250,6 +250,18 @@ struct App {
         clockText(b, sizeof b);
         u.text(cx, 14, b, g.day() ? MUSTARD : PAPER, 3, 1, 1);
         u.textf(cx, 47, PAPER, 1, 1, 1, "%s %d   %d:%02d", g.day() ? "day" : "night", g.lap() + 1, (int)g.now / 60, (int)g.now % 60);
+        // the wave: its name, and how much of it is left
+        if (g.wave) {
+            const float w = 190;
+            if (g.clearT > 0 || g.lull > 0) {
+                if (g.lull > 0 && g.lull < 1e3f) u.textf(cx, 62, g.clearT > 0 ? LEAF : PAPER, 1, 1, 1, "wave %d in %.0f", g.wave + 1, ceilf(g.lull));
+            } else {
+                u.textf(cx, 62, SKYB, 1, 1, 1, "wave %d  %s", g.wave, g.waveNow().name);
+                bar(cx - w * .5f, 78, w, 5, clampf(g.waveKills / (float)tmax(1, g.waveNeed), 0, 1), SKYB, V(.14f, .16f, .26f));
+                int left = tmax(0, g.waveNeed - g.waveKills);
+                u.textf(cx + w * .5f + 8, 74, PAPER, 1, 0, 1, "%d", left);
+            }
+        }
         // kills and coins
         u.textf(10, 14, PAPER, 2, 0, 1, "%d", p.kills);
         u.icon(I_COIN, 8, 40, 1, 1, true);
@@ -317,7 +329,7 @@ struct App {
         if (g.mode == MD_CARDS || g.mode == MD_BOX) return;
         armory(W, H);
         // the boss
-        float by = 63;
+        float by = 90;
         for (int i : g.bosses) {
             if (i >= (int)g.mobs.size() || g.mobs[i].dead || g.mobs[i].kind < BOSS0) continue;
             const Mob& e = g.mobs[i];
@@ -477,7 +489,8 @@ struct App {
             u.rect(floorf(x + rx - r), floorf(y + ry - r), r * 2, r * 2, col);
         };
         for (const Mob& e : g.mobs)
-            if (!e.dead && e.kind < BOSS0 && !e.elite) dot_(e.p, 1, V(.95f, .42f, .34f), false);
+            if (!e.dead && e.kind == E_MIMIC && e.alt) dot_(e.p, 3, fmodf(t, .4f) < .2f ? WHITE : MUSTARD, true); // the map believes it too
+            else if (!e.dead && e.kind < BOSS0 && !e.elite) dot_(e.p, 1, V(.95f, .42f, .34f), false);
         for (const Spot& q : g.spots) {
             if (q.kind == SP_VEND && q.state) dot_(q.p, 2, V(.95f, .30f, .30f), false), dot_(q.p + V(0, 0, 0), 1, WHITE, false);
             if (q.kind == SP_PHONE && !q.state) dot_(q.p, 2, SKYB, false);
@@ -725,7 +738,7 @@ struct App {
             if (have) {
                 snprintf(b, sizeof b, "danger +%d%%  coins +%d%%", (int)(c.hard * 100 - 99.5f), (int)(c.pay * 100 - 99.5f));
                 u.text(x + 14, yy + 124, i ? b : "a good place to start", FADED);
-                if (best) u.textf(x + cw - 14, yy + 124, m.dawn[i] ? TOMATO : GRAPE, 1, 2, 0, "best %d:%02d", best / 60, best % 60);
+                if (best) u.textf(x + cw - 14, yy + 106, m.dawn[i] ? TOMATO : GRAPE, 1, 2, 0, m.wave[i] ? "best %d:%02d, wave %d" : "best %d:%02d", best / 60, best % 60, m.wave[i]);
             }
             if (!p) continue;
             if (have) {
@@ -809,10 +822,10 @@ struct App {
     void chores() {
         const float W = u.W;
         u.text(W * .5f, 18, "CHORES", MUSTARD, 4, 1, 1, 1, 2);
-        const float cw = 390, ch = 32, x0 = W * .5f - cw - 7;
+        const float cw = tmin(306.0f, (W - 28) / 3), ch = 36, x0 = W * .5f - cw * 1.5f - 6;
         int n = 0;
         for (int i = 0; i < H_COUNT; i++) {
-            float x = x0 + (i % 2) * (cw + 14), y = 60 + (i / 2) * (ch + 4);
+            float x = x0 + (i % 3) * (cw + 6), y = 62 + (i / 3) * (ch + 5);
             bool d = m.chore[i];
             n += d;
             u.sheet(x, y, cw, ch, d ? mix(PAPER, LEAF, .35f) : PAPER, i + 300);
@@ -820,9 +833,8 @@ struct App {
             u.rect(x + 11, y + 10, 11, 11, PAPER);
             if (d) u.text(x + 11, y + 5, "x", TOMATO, 2);
             u.text(x + 34, y + 4, CHORES[i].name, d ? TEAL : INK);
-            u.text(x + 34, y + 17, CHORES[i].what, FADED);
-            u.icon(I_COIN, x + cw - 58, y + 6, 1, d ? .4f : 1, true);
-            u.textf(x + cw - 12, y + 11, d ? FADED : TOMATO, 1, 2, 0, "%d", CHORES[i].pay);
+            u.text(x + 34, y + 19, CHORES[i].what, FADED);
+            u.textf(x + cw - 10, y + 4, d ? FADED : TOMATO, 1, 2, 0, "%d", CHORES[i].pay);
         }
         u.textf(W * .5f, u.H - 34, PAPER, 2, 1, 1, "%d of %d", n, (int)H_COUNT);
         if (backButton()) go(PG_TITLE);
@@ -830,9 +842,9 @@ struct App {
     void studio(int w, int h) {
         f.air = airStudio();
         f.ground = f.grass = false;
-        float tall = FOE_TALL[guide], wide = guide == E_HOUSE ? 14 : guide == E_VAN ? 5.5f : guide == E_CLOCK ? 3 : tall * 1.05f, dist = tmax(tall, wide * .8f) * 1.75f;
+        float tall = FOE_TALL[guide], wide = tmax(foeWide(guide), tall * 1.05f), dist = tmax(tall, wide * .8f) * 1.75f;
         float side = dist * .36f;
-        bool flies = guide == E_BOOKBAT || guide == E_BROLLY || guide == E_BOOMLOON;
+        bool flies = hovers(guide);
         s.look(f, V(100 + side, tall * .5f + dist * .10f, 100 + dist), 0, -.09f, 0, .95f, w, h);
         Puppet p = {};
         p.kind = guide;
@@ -844,6 +856,8 @@ struct App {
         p.act = tmax(0.0f, sinf(t * .8f)) * .8f;
         p.n = 3;
         p.fat = .5f + .5f * sinf(t * .7f);
+        p.alt = guide == E_SLOUCH && p.act > .6f;
+        if (guide == E_MIMIC) p.alt = fmodf(t, 5) < 1.6f;
         if (m.seen[guide]) s.D.creature(f, p, 30);
     }
     void guidePage() {
@@ -922,7 +936,7 @@ struct App {
                "Stop enough of them by hand and a better gun comes down on a balloon: revolver, hunting rifle, MP9. Every one of them has a weak spot, mostly at the top.\n"
                "Street lamps, drums, grills, hydrants and parked cars can be shot too, and it is best done in company.\n"
                "A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that goes with it. Whoever wears a crown has a box.\n"
-               "Red circles are where something lands. Low red waves can be jumped. Heads can be jumped on.\n"
+               "They come in waves. Clear one and there are coins, a moment of quiet, and every fifth time a box. Red circles are where something lands. Low red waves can be jumped.\n"
                "Coins go to the shed, and the shed is forever.",
                INK);
         if (backButton()) go(back);
@@ -993,11 +1007,15 @@ struct App {
         u.sheet(x, y, 236, 278, PAPER, 22);
         char ck[48];
         snprintf(ck, sizeof ck, "%d:%02d, %s %d", (int)g.now / 60, (int)g.now % 60, g.day() ? "day" : "night", g.lap() + 1);
-        const char* L[6] = { "lasted","level", "stopped", "coins", "heads stomped", "damage taken" };
-        for (int i = 0; i < 6; i++) {
-            float yy = y + 14 + i * 24;
+        const char* L[7] = { "lasted", "level", "stopped", "coins", "heads stomped", "damage taken", "waves cleared" };
+        for (int i = 0; i < 7; i++) {
+            float yy = y + 12 + i * 21;
             u.text(x + 14, yy, L[i], INK);
             if (i == 0) u.text(x + 222, yy, ck, TOMATO, 1, 2);
+            if (i == 6) {
+                u.textf(x + 222, yy, TOMATO, 1, 2, 0, "%d of %d", g.clears, g.wave);
+                break;
+            }
             int v = i == 1 ? g.me.level : i == 2 ? g.me.kills : i == 3 ? g.me.coins : i == 4 ? g.stomps : (int)g.dealtMe;
             if (i) u.textf(x + 222, yy, TOMATO, 1, 2, 0, "%d", v);
         }

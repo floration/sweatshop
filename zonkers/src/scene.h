@@ -163,6 +163,129 @@ struct Scene {
     // tint of a gem by worth
     static vec3 gemCol(int v) { return v < 3 ? V(.30f, .75f, 1.25f) : v < 10 ? V(.35f, 1.25f, .45f) : v < 40 ? V(1.35f, .55f, 1.15f) : V(1.5f, .85f, .25f); }
 
+    // What the second batch does, before and while it does it
+    void newcomers(FrameDesc& f, const Game& g, const Mob& e, vec3 rel, vec3 fwd) {
+        const ViewDesc& v = f.view;
+        std::vector<FxV>& o = f.fx;
+        const Land& l = g.land;
+        const vec3 warn = V(1.0f, .30f, .20f), air = f.air.sky + f.air.keyCol * .4f;
+        auto lane = [&](vec3 a, vec3 d, float from, float to, float step, float r, float t) {
+            for (float q = from; q < to; q += step) D.decal(o, v, l, a + d * q, r, 3 + clampf(t * 1.5f - .5f * (q - from) / (to - from), 0, .99f), warn, .35f);
+        };
+        switch (e.kind) {
+        case E_HOSER:
+            if (e.st == 1) { // where the water will start, and which way it goes
+                vec3 d = dirFrom(e.fat, 0);
+                lane(e.p, d, 1.5f, 12.5f, 1.4f, .5f, e.act);
+            }
+            if (e.st == 2) {
+                vec3 a = rel + V(0, .88f * e.size, 0) + fwd * (.72f * e.size);
+                float len_ = 12.3f * smooth(0, .15f, e.st_t);
+                vec3 was = a;
+                for (int k = 1; k <= 9; k++) {
+                    float q = k / 9.0f, wob = .10f * q * sinf(e.t * 31 - k * 1.3f);
+                    vec3 c = a + fwd * (len_ * q) + V(fwd.z * wob, -.9f * q * q + wob * .5f, -fwd.x * wob);
+                    D.line(o, was, c, .07f + .20f * (q - .11f), .07f + .20f * q, V(air.x * .60f, air.y * .78f, air.z * .95f), .55f, 1);
+                    D.line(o, was, c, .03f, .06f, V(.9f, 1.0f, 1.1f) * .7f, .3f, 1);
+                    D.disc(o, v, c, .16f + .34f * q, 5 + fmodf(k * .17f + e.t * 3, .95f), V(air.x * .6f, air.y * .75f, air.z * .9f) * .35f, .25f);
+                    was = c;
+                }
+                D.decal(o, v, l, e.p + fwd * len_, 1.0f, 4.3f, V(.08f, .12f, .18f), .5f);
+            }
+            break;
+        case E_SLOUCH:
+            if (e.st == 1) D.decal(o, v, l, e.p + fwd * (2.0f * e.size), 1.5f * e.size, 3 + clampf(e.act, 0, .99f), warn, .4f);
+            break;
+        case E_SAUCER:
+            if (e.st == 1) lane(V(e.p.x, l.ground(e.p.x, e.p.z), e.p.z), e.aim, 1, 27, 1.9f, .75f, e.act); // on the ground, not up there
+            if (e.st == 2) {
+                vec3 a = rel + fwd * (.32f * e.size) + V(0, .12f * e.size, 0), b = rel - e.aim * 1.1f;
+                b.y = l.ground(e.p.x, e.p.z) - v.cam.y;
+                D.line(o, a, b, .05f, .13f, V(air.x * .55f, air.y * .30f, air.z * .12f), .85f, 1);
+            }
+            break;
+        case E_FIXIT:
+            if (e.act > .1f && e.look >= 0) {
+                vec3 a = rel + V(0, .85f * e.size, 0), b = delta(e.aim, v.cam);
+                if (len(b - a) < 16) {
+                    vec3 was = a, s = norm(cross(b - a, V(0, 1, 0)));
+                    for (int k = 1; k <= 10; k++) {
+                        float q = k / 10.0f, w = sinf(q * PI) * .22f;
+                        vec3 c = a + (b - a) * q + s * (sinf(q * 9 - e.t * 14) * w) + V(0, cosf(q * 9 - e.t * 14) * w + .5f * sinf(q * PI), 0);
+                        D.line(o, was, c, .06f, .06f, V(.25f, 1.1f, .40f) * e.act, 0, 1);
+                        was = c;
+                    }
+                    D.disc(o, v, b, .9f, 6, V(.2f, .9f, .35f) * e.act, 0);
+                    D.light(f, b, 5, V(.3f, 1.0f, .4f) * e.act);
+                }
+            }
+            break;
+        case E_MIMIC:
+            if (e.alt) { // the beam of a real one, or nearly
+                for (int k = 0; k < 2; k++) D.line(o, rel, rel + V(0, 26, 0), .55f - k * .35f, .30f - k * .2f, V(1.1f, .60f, .30f) * (.30f + .3f * k), 0, 1);
+                if (fmodf(e.t, 3.7f) < 2.9f)
+                    for (int s = -1; s <= 1; s += 2) D.disc(o, v, rel + V(s * cosf(e.yaw) * .09f, .565f, s * sinf(e.yaw) * .09f) + fwd * .06f, .045f, 0, V(1.4f, .9f, .3f), 0);
+            }
+            break;
+        case E_IRON:
+            if (e.st == 0) lane(e.p, e.aim, 1.4f, 11, 1.5f, .45f, e.act);
+            D.disc(o, v, rel + V(0, .06f, 0), .7f * e.size, 0, V(.55f, .22f, .05f), 0);
+            break;
+        case E_FRIDGE:
+            if (e.act > .2f) D.light(f, rel + V(0, 1.8f, 0) + fwd * 4.5f, 12, V(.22f, .36f, .58f) * e.act);
+            if (e.st == 1) {
+                bool blow = e.st_t > .8f;
+                for (int s = -1; s <= 1; s += 2) { // the edges of it
+                    vec3 d = dirFrom(e.yaw + s * .51f, 0);
+                    for (int k = 1; k < 9; k++) D.decal(o, v, l, e.p + d * (k * 1.85f), .42f, 3 + clampf(blow ? .99f : e.st_t * 1.2f, 0, .99f), V(.35f, .75f, 1.2f), .3f);
+                }
+                if (blow)
+                    for (int k = 0; k < 46; k++) {
+                        float q = fmodf(e.t * 1.25f + k * .0217f * 7, 1.0f), a = ((hash2(k, 3, 9) & 255) / 255.0f - .5f) * .95f, y = (hash2(k, 4, 9) & 255) / 255.0f;
+                        vec3 d = dirFrom(e.yaw + a, 0), c = rel + d * (1 + 15 * q) + V(0, lerpf(1.7f, .3f + 1.7f * y, q), 0);
+                        float al = .34f * smooth(0, .1f, q) * (1 - q);
+                        D.disc(o, v, c, .35f + 1.5f * q, 5 + fmodf(k * .137f, .95f), V(.75f, .92f, 1.1f) * al, al * .8f);
+                        if (k % 3 == 0) D.disc(o, v, c + V(0, .2f, 0), .05f, 0, V(1.0f, 1.3f, 1.5f) * (1 - q), 0);
+                    }
+            }
+            if (e.st == 4) // it is going to land here
+                for (int k = 0; k < 4; k++)
+                    for (int s = -1; s <= 1; s += 2) D.decal(o, v, l, e.p + fwd * (1.3f + k * 1.45f) + V(-fwd.z, 0, fwd.x) * (s * .85f), .95f, 3 + clampf(e.st_t / .95f, 0, .99f), warn, .4f);
+            break;
+        case E_TRAIN:
+            if (e.st == 1) lane(e.p, e.aim, 3, 38, 2.4f, 1.3f, e.act);
+            {
+                vec3 a = rel + fwd * (2.0f * e.size) + V(0, .82f, 0);
+                D.light(f, a + fwd * 6, 13, V(.75f, .55f, .28f));
+                vec3 rt = V(-fwd.z, 0, fwd.x);
+                for (int s = -1; s <= 1; s += 2) D.disc(o, v, a + rt * (s * .62f), .45f, 0, V(1.3f, .9f, .4f) * tmax(.15f, -dot(norm(a), fwd)), 0);
+            }
+            if (e.st == 2 && e.long_) D.light(f, delta(e.tail[3], v.cam) + V(0, 1, 0), 10, V(1.4f, .5f, .15f));
+            break;
+        case E_PIANO:
+            if (e.act > .2f) D.light(f, rel + V(0, 3, 0), 13, V(1.3f, .8f, .35f) * e.act);
+            break;
+        case E_CHAND: {
+            D.light(f, rel - V(0, 4, 0), 20, V(.80f, .56f, .27f) * (e.st == 6 ? .3f : 1)); // below it: what it lights is the street
+            D.disc(o, v, rel + V(0, .3f, 0), 2.6f, 0, V(.20f, .13f, .05f), 0);
+            if (e.st == 2 || e.st == 5) {
+                D.decal(o, v, l, e.aim, 4.3f, 3 + clampf(e.st == 5 ? .99f : e.st_t / 1.6f, 0, .99f), warn, .5f);
+                D.line(o, rel, delta(e.aim, v.cam), .05f, .3f, V(.6f, .2f, .12f), 0, 1);
+            }
+            if (e.st == 3)
+                for (int k = 0; k < Game::WALTZ; k++) {
+                    vec3 q = Game::waltzAt(e, k), b = delta(q, v.cam);
+                    b.y = l.ground(q.x, q.z) - v.cam.y;
+                    float on = smooth(.2f, .9f, e.st_t) * smooth(6, 5.7f, e.st_t);
+                    D.decal(o, v, l, q, 1.5f, 0, V(1.4f, 1.0f, .45f) * on, 0);
+                    D.decal(o, v, l, q, 1.5f, e.st_t < .9f ? 3 + clampf(e.st_t / .9f, 0, .99f) : 6, e.st_t < .9f ? warn : V(1.4f, .8f, .3f) * on, e.st_t < .9f ? .3f : 0);
+                    D.line(o, rel, b, .10f, 1.3f, V(.42f, .30f, .13f) * on, 0, 1);
+                    if (k < 4) D.light(f, b + V(0, 1.2f, 0), 6, V(1.2f, .85f, .4f) * on);
+                }
+            break;
+        }
+        }
+    }
     void night(FrameDesc& f, Game& g) {
         const ViewDesc& v = f.view;
         std::vector<FxV>& o = f.fx;
@@ -170,7 +293,7 @@ struct Scene {
         const vec3 W = V(1, 1, 1);
         for (const Mob& e : g.mobs) {
             if (e.dead) continue;
-            float rad = FOES[e.kind].tall * e.size * 1.3f + 1.5f;
+            float rad = tmax(FOES[e.kind].tall, foeWide(e.kind)) * e.size * 1.3f + 1.5f;
             Puppet p = Game::pose(e);
             vec3 rel = delta(e.p, v.cam);
             if (len(rel) > 170) continue;
@@ -211,6 +334,7 @@ struct Scene {
                     D.line(o, b, b + d * L, .10f, .22f, V(1.2f, .35f, .2f) * (.4f + .3f * e.act), 0, 1);
                 }
             }
+            newcomers(f, g, e, rel, fwd);
             if (e.stun > 0) // seeing stars
                 for (int k = 0; k < 4; k++) {
                     float a = e.t * 5 + k * PI / 2;
@@ -218,7 +342,8 @@ struct Scene {
                 }
             if (e.haste > 0 && e.kind != E_RINGER) D.disc(o, v, rel + V(0, .5f, 0), .8f * e.size, 0, V(.35f, .10f, .05f), 0);
             if (e.elite) D.light(f, rel + V(0, 1, 0), 5, V(1.0f, .75f, .25f));
-            if (e.kind >= BOSS0) D.light(f, rel + V(0, 3, 0) + fwd * 3, 16, e.kind == E_HOUSE ? V(1.3f, .55f, .22f) : V(.9f, .55f, .35f));
+            if (e.kind >= BOSS0 && e.kind != E_CHAND) // the pale ones need less of it
+                D.light(f, rel + V(0, 3, 0) + fwd * 3, 16, e.kind == E_HOUSE ? V(1.3f, .55f, .22f) : e.kind == E_FRIDGE ? V(.17f, .15f, .13f) : e.kind == E_TRAIN ? V(.22f, .15f, .10f) : V(.9f, .55f, .35f));
         }
         for (const Corpse& c : g.corpses) {
             Puppet p = Game::pose(c.m);
@@ -227,7 +352,7 @@ struct Scene {
             float s = c.m.kind >= BOSS0 ? 1 : 1 - smooth(.35f, .7f, c.age);
             p.size *= tmax(.02f, s);
             p.pitch = c.m.kind >= BOSS0 ? clampf(c.tip * .05f, -.3f, .3f) : c.tip;
-            D.creature(f, p, FOES[c.m.kind].tall * c.m.size + 2);
+            D.creature(f, p, tmax(FOES[c.m.kind].tall, foeWide(c.m.kind)) * c.m.size + 2);
         }
         for (const Shot& s : g.shots) {
             float yaw = yawOf(s.v), pit = pitchOf(s.v);
@@ -386,7 +511,22 @@ struct Scene {
             float a = z.life > 0 ? smooth(z.life, z.life - .5f, z.t) : 1, in = smooth(0, .15f, z.t);
             if (z.kind == ZN_BLAST) D.decal(o, v, l, z.p, z.r, 3 + clampf(z.t / z.delay, 0, .99f), V(1.1f, .25f, .18f), .5f);
             if (z.kind == ZN_PAINT) D.decal(o, v, l, z.p, z.r * in, 4 + z.seed, V(.22f, .62f, .32f) * (a * (.5f + f.air.sky.y)), .92f * a);
-            if (z.kind == ZN_ICE) D.decal(o, v, l, z.p, z.r * in, 4 + z.seed, V(.92f, .60f, .70f) * (a * (.5f + f.air.sky.y)), .92f * a);
+            if (z.kind == ZN_ICE) D.decal(o, v, l, z.p, z.r * in, 4 + z.seed, (z.who == E_FRIDGE ? V(.62f, .84f, .98f) : V(.92f, .60f, .70f)) * (a * (.5f + f.air.sky.y)), (z.who == E_FRIDGE ? .75f : .92f) * a);
+            if (z.kind == ZN_TEA) {
+                D.decal(o, v, l, z.p, z.r * in, 4 + z.seed, V(.60f, .27f, .07f) * (a * (.45f + f.air.sky.y)), .88f * a);
+                D.decal(o, v, l, z.p, z.r * in, 6, V(1.0f, .32f, .12f) * (.5f * a), 0);
+                vec3 c = delta(z.p, v.cam), w = (f.air.sky + f.air.keyCol * .3f) * .8f;
+                for (int k = 0; k < 3; k++) {
+                    float q = fmodf(f.time * .6f + k * .333f + z.seed, 1.0f), b = k * 2.1f + z.seed * 9;
+                    D.disc(o, v, c + V(cosf(b) * z.r * .4f, .1f + q * 1.3f, sinf(b) * z.r * .4f), .2f + q * .5f, 5 + fmodf(k * .3f, .95f), w * (.22f * a * (1 - q)), .22f * a * (1 - q));
+                }
+            }
+            if (z.kind == ZN_STRING && z.t < z.delay) { // pulled tight across the street, and shivering more and more
+                vec3 d = dirFrom(z.seed, 0), c = delta(z.p, v.cam);
+                float k = z.t / z.delay, s = .05f * k * sinf(f.time * 90);
+                D.line(o, c + V(0, .9f + s, 0) - d * z.r, c + V(0, .9f + s, 0) + d * z.r, .015f + .02f * k, .015f + .02f * k, mix(V(.7f, .55f, .3f), V(1.6f, .4f, .2f), k), 0, 1);
+                for (float q = -z.r; q <= z.r; q += 1.5f) D.decal(o, v, l, z.p + d * q, .62f, 3 + clampf(k, 0, .99f), V(1.0f, .30f, .20f), .3f);
+            }
             if (z.kind == ZN_FIRE) {
                 D.decal(o, v, l, z.p, z.r * in, 0, V(1.2f, .45f, .12f) * (.7f * a), 0);
                 D.decal(o, v, l, z.p, z.r * in, 6, V(1.2f, .35f, .10f) * a, 0);
@@ -399,7 +539,7 @@ struct Scene {
             }
         }
         for (const Lob& q : g.lobs) {
-            float s = q.mesh == I_GEM ? 3.0f : q.mesh == Z_TOAST ? 1.6f : q.mesh == I_COIN ? 1.8f : 1.1f;
+            float s = q.mesh == I_GEM ? 3.0f : q.mesh == Z_TOAST ? 1.6f : q.mesh == I_COIN ? 1.8f : q.mesh == Z_CUBE ? 1.7f : q.mesh == Z_CRYSTAL ? 1.6f : 1.1f;
             vec3 tint = q.mesh == I_GEM ? V(1.2f, .75f, .85f) : q.mesh == I_COIN ? V(1.2f, .5f, .2f) : W;
             D.put(f, q.mesh, scaled(turned(q.p, q.spin, q.mesh == Z_BOMB ? 0 : q.spin * .7f), W * s), tint, MAT_TOY, q.mesh == Z_BOMB && sinf(q.t * 40) > 0 ? .5f : 0, 2);
             if (q.mesh == I_COIN) D.disc(o, v, delta(q.p, v.cam), .8f, 0, V(1.4f, .6f, .2f), 0);

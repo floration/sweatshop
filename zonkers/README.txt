@@ -37,11 +37,24 @@ A NIGHT
   Red circles are where something lands. Low red waves can be jumped. Heads can be stomped.
   Trolleys can be lured into walls, boomloons popped over their friends, hydrants kicked open and ridden up,
   crates and bins broken for coins.
-  Four bosses in the first night, at four, eight, eleven and fourteen minutes.
+
+WAVES
+  They come in waves with a name. The bar under the clock shows how many of this one are left. Clear it and there are coins
+  (half as many again if you are quick), a little health, every gem lying about, and a few quiet seconds; every fifth cleared
+  wave leaves a box. From wave 6 on some have a twist: in a hurry, extra large, travel size, payday, three crowns.
+  A wave you cannot clear is followed by the next one anyway.
+
+WHO IS OUT THERE
+  20 kinds and 8 bosses. The field guide has everybody you have met. A few hints:
+  Odd socks cling to your ankles: dash. Hosers sweep a jet of water: jump it or go round. Slouches soak up anything from the
+  front: get behind them. Saucers pour hot tea along a line. Fixits mend the others: get them first. Flatirons only go
+  straight. And not every LOST AND FOUND box is one. Watch if it blinks.
+  First night: a boss at 4, 6, 8, 10, 12 and 14 minutes. The ones at 6 and 10 minutes are not the same every night.
+  THE COLD SHOULDER (a fridge), THE 8:15 (a toy train), BABY GRAND and HIGH SOCIETY (a chandelier) are the newcomers.
 
 IT NEVER ENDS
-  A night takes 15 minutes. At six the sun comes up and pays you (more every time), a short day follows with the ice cream
-  van at noon, and at eight the next night begins: more of everything, tougher every minute, bosses every four minutes and
+  A night takes 15 minutes. At six the sun comes up and pays you (more every time), a short day follows with a boss
+  at noon, and at eight the next night begins: more of everything, tougher every minute, bosses every four minutes and
   from the third night on more than one at a time. Every evening the town is put back together: lamps, vending machines,
   phones, drums, shooting stands and ducks.
   When there is nothing left to learn, the cards turn into overtime cards. Those have no last level.
@@ -50,7 +63,7 @@ IT NEVER ENDS
 
 BETWEEN NIGHTS
   Coins go to THE SHED: 22 upgrades that stay for good. You can take them all back for the full price.
-  7 people, each with a weapon and a habit. 6 places. 24 chores. A field guide of everything you have met.
+  7 people, each with a weapon and a habit. 6 places. 30 chores. A field guide of everything you have met.
   Progress is in zonkers.sav next to the exe.
 
 
@@ -62,7 +75,7 @@ BUILDING
 
   Tests: put lines in test.req and run build.bat. It runs each line without a window and deletes the file.
     shots models | shots world | shots menus | shots font | shots game0 .. game5     pictures in shots/
-    shots guns | shots toys                                                           hand guns; things to shoot
+    shots guns | shots toys | shots acts                                              hand guns; things to shoot; attacks
     bots <place 0-5> <skill 0-1> <shed 0-1> <nights>                                  balance
     sound                                                                             levels of every sound
 

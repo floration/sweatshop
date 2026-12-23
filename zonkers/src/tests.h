@@ -32,20 +32,21 @@ static void shotModels() {
         F.time = 1;
         F.ground = false;
         F.air = airStudio();
-        float tall = FOE_TALL[k], wide = k == E_HOUSE ? 13 : k == E_VAN ? 6 : k == E_CLOCK ? 4 : tall * 1.15f + .3f, dist = tmax(tall, wide * .8f) * 3.2f;
+        float tall = FOE_TALL[k], wide = tmax(foeWide(k), tall * 1.15f + .3f), dist = tmax(tall, wide * .8f) * 3.2f;
         P.s.look(F, V(100, tall * .5f + dist * .22f, 100 + dist), 0, -.22f, 0, .65f, R.W, R.H);
         for (int i = 0; i < 4; i++) {
             Puppet p = {};
             p.kind = k;
             p.size = 1;
             p.pos = V(100 + (i % 2 - .5f) * wide * 1.15f, (i / 2 ? -tall * .62f : tall * .62f), 100);
-            if (k == E_BOOKBAT || k == E_BROLLY || k == E_BOOMLOON) p.pos.y += tall * .4f;
+            if (hovers(k)) p.pos.y += tall * .4f;
             p.yaw = i == 0 ? PI : i == 1 ? PI * .72f : i == 2 ? PI * .5f : .5f;
             p.walk = 1 + i * 1.3f;
             p.t = i * .7f + .3f;
             p.act = i == 1 ? 1.0f : 0;
             p.n = 3;
-            p.alt = i == 2 && (k == E_GNOME || k == E_BROLLY);
+            p.alt = (i == 2 && (k == E_GNOME || k == E_BROLLY || k == E_MIMIC)) || (i == 1 && k == E_SLOUCH);
+            if (k == E_SLOUCH && i == 3) p.yaw = .3f;
             p.aim = V(0, -1, -.4f);
             p.elite = i == 3;
             p.fat = i * .3f;
@@ -346,10 +347,69 @@ static void bots(int st, float skill, float perks, int nights) {
             size_t L = strlen(w);
             snprintf(w + L, sizeof w - L, " %s%d%s:%.0fk", WEAPS[q.id].name, q.lvl, q.evo ? "*" : "", q.dealt / 1000);
         }
+        LOG("wave %d, %d cleared, %d mimics, %d ankles", g.wave, g.clears, g.mimics, g.clings);
         LOG("st%d p%d sk%.1f pk%.1f: %4.0f s %d suns, %d overtime, lvl %d (3m %d 6m %d 9m %d 12m %d) kills %d coins %d most %d by %s hurt %.0f | %.2f ms/step |%s", st, P.person, skill, perks, g.now, g.suns, g.overs(), g.me.level, lv[0], lv[1], lv[2], lv[3], g.me.kills, g.me.coins, most,
             g.killer >= 0 ? FOES[g.killer].name : "-", g.dealtMe, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / tmax(1, guard), w);
     }
     LOG("== stage %d skill %.1f perks %.1f: average %.0f s, %d of %d saw a sunrise", st, skill, perks, total / nights, dawns, nights);
+}
+// Everything the second batch can do, each caught in the middle of it
+static void shotActs() {
+    P.place = 0;
+    float uw = (float)R.W / R.uiScale(), uh = (float)R.H / R.uiScale();
+    struct Act {
+        int kind, st;
+        float dist, wait;
+        const char* name;
+    };
+    static const Act ACTS[] = { { E_SOCK, 0, 3.0f, .5f, "sock" }, { E_HOSER, 1, 6, .6f, "hoser1" }, { E_HOSER, 2, 6, .8f, "hoser2" }, { E_SLOUCH, 1, 2.8f, .45f, "slouch" }, { E_SAUCER, 1, 13, .7f, "saucer1" },
+                                { E_SAUCER, 2, 11, .6f, "saucer2" }, { E_FIXIT, 0, 7, 1.0f, "fixit" }, { E_MIMIC, 0, 4.5f, .3f, "mimic1" }, { E_MIMIC, 9, 4.5f, .3f, "mimic2" }, { E_IRON, 0, 7, .6f, "iron1" }, { E_IRON, 1, 8, .5f, "iron2" },
+                                { E_FRIDGE, 1, 10, 2.0f, "fridge1" }, { E_FRIDGE, 2, 11, 1.6f, "fridge2" }, { E_FRIDGE, 4, 7, .8f, "fridge3" }, { E_FRIDGE, 4, 8, 1.9f, "fridge4" }, { E_TRAIN, 1, 16, .8f, "train1" }, { E_TRAIN, 2, 11, 3.0f, "train2" },
+                                { E_TRAIN, 3, 14, 1.4f, "train3" }, { E_PIANO, 1, 12, 1.4f, "piano1" }, { E_PIANO, 2, 11, 1.4f, "piano2" }, { E_PIANO, 3, 11, .9f, "piano3" }, { E_CHAND, 1, 9, 1.6f, "chand1" }, { E_CHAND, 2, 8, 1.4f, "chand2" },
+                                { E_CHAND, 5, 7, .9f, "chand3" }, { E_CHAND, 3, 9, 2.4f, "chand4" } };
+    for (const Act& a : ACTS) {
+        P.seed = 1000;
+        P.startNight();
+        P.fade = 0;
+        sendLand();
+        Input in = {};
+        in.yaw = P.g.me.yaw;
+        in.pitch = a.kind == E_CHAND ? .22f : a.kind == E_SAUCER ? .12f : a.kind < BOSS0 ? -.12f : -.02f;
+        auto run = [&](float secs) {
+            for (int i = 0; i < (int)(secs * 60); i++) {
+                P.fade = 0;
+                P.g.me.hp = P.g.me.maxHp;
+                P.g.lull = 5, P.g.wave = 0;
+                P.g.sayT = P.g.saySmallT = P.g.meetT = 0;
+                P.g.meet = -1;
+                P.g.guns[0].cd = 9;
+                P.frame(1 / 60.0f, in, R.W, R.H, uw, uh, true);
+                P.g.cues.clear();
+            }
+        };
+        run(.1f);
+        vec3 f = dirFrom(in.yaw, 0), q = P.g.me.pos + f * a.dist;
+        if (FOES[a.kind].fly > 0) q.y = P.g.me.pos.y + FOES[a.kind].fly;
+        Mob& e = P.g.spawn(a.kind, q);
+        e.size = 1;
+        e.st = a.st == 9 ? 0 : a.st;
+        if (a.st == 9) e.alt = false;
+        e.st_t = 0;
+        e.cd = a.st ? .2f : 5;
+        e.n = 1;
+        e.aim = a.kind == E_CHAND ? P.g.me.pos : f * -1.0f;
+        if (a.kind == E_HOSER && a.st == 2) e.act = 1, e.fat = e.yaw += .65f;
+        if (a.kind == E_SAUCER) e.v = V(0, 0, 0);
+        if (a.kind == E_FIXIT) {
+            Mob& w = P.g.spawn(E_WASHER, P.g.me.pos + f * 6 + V(-f.z, 0, f.x) * 3.0f);
+            w.hp *= .2f;
+            w.cd = 9;
+        }
+        run(a.wait);
+        char n[64];
+        snprintf(n, sizeof n, "act_%s", a.name);
+        snap(P.f, n);
+    }
 }
 static int runTests(const char* cmd) {
     char lg[256];
@@ -386,6 +446,7 @@ static int runTests(const char* cmd) {
     R.vsync = false;
     R.init(0, 0, true, false, 540);
     if (strstr(cmd, "models")) shotModels();
+    if (strstr(cmd, "acts")) shotActs();
     if (strstr(cmd, "world")) shotWorld();
     if (strstr(cmd, "guns")) shotGuns();
     if (strstr(cmd, "toys")) shotToys();

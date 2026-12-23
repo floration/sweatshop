@@ -6,7 +6,7 @@ struct Meta { // what stays when the night is over
     int perk[K_COUNT];
     int coins;
     bool chore[H_COUNT], dawn[STAGES], person[CHARS], place[STAGES];
-    int kills, nights, seen[E_COUNT];
+    int kills, nights, seen[E_COUNT], wave[STAGES]; // wave: the furthest one reached
     float best[STAGES];
     void reset() {
         memset(this, 0, sizeof *this);
@@ -26,6 +26,9 @@ struct Mob {
     int st, n, pulse, look;
     bool elite, alt, up, dead;
     vec3 aim;
+    float tip;       // how far it has fallen over
+    bool rich, long_; // rich: payday. long_: it has a tail
+    vec3 tail[TAIL];
 };
 enum ShotKind { SH_NAIL, SH_PLATE, SH_SHARD, SH_BALL, SH_ROCKET, SH_SPARK, SH_PAINT, SH_BEE, SH_PIN, SH_PEBBLE };
 struct Shot {
@@ -35,23 +38,26 @@ struct Shot {
     int pierce, hit[6], nh;
     bool evo;
 };
-enum ZoneKind { ZN_BLAST, ZN_FIRE, ZN_ICE, ZN_PAINT, ZN_LIGHT };
+enum ZoneKind { ZN_BLAST, ZN_FIRE, ZN_ICE, ZN_PAINT, ZN_LIGHT, ZN_TEA, ZN_STRING }; // STRING: a line r to both sides of p, seed is its yaw. It snaps after delay
 struct Zone {
     int kind;
     vec3 p;
     float r, t, delay, life, dmg, tick, seed;
     bool foes, me;
+    int who = -1; // whose it is
 };
 struct Lob { // something in the air on its way to a circle on the ground
     int mesh;
     vec3 a, b, p;
     float t, T, r, dmg, h, spin;
     int then; // ZoneKind it leaves, or -1
+    int who = -1;
 };
 struct Ring { // a shock wave along the ground
     vec3 p;
     float r, maxR, v, dmg;
     bool hit;
+    int who = -1;
 };
 struct Pulse {
     float r, maxR, dmg;
@@ -219,6 +225,10 @@ struct Game {
     std::vector<int> smash; // land.things that can be broken
     int nextId = 1, nextPulse = 1;
     // the night
+    // the wave
+    int wave = 0, waveIx = 0, waveNeed = 1, waveKills = 0, waveSent = 0, twist = 0, clears = 0, crowns = 0, mimics = 0, clings = 0;
+    bool waveDay = false;
+    float waveT = 0, lull = 0, clearT = 0, mimicAt = 0;
     float spawnT = 0, eliteT = 60, event = 0, darkT = 0, sayT = 0, saySmallT = 0, flowT = 0, shake = 0, trailT = 0, nohitT = 0, slowmo = 0, meetT = 0;
     int planAt = 0, bossMin = -1, meet = -1;
     char say[96], saySmall[128];
@@ -311,6 +321,12 @@ struct Game {
         settled = bank = false;
         suns = lapWas = 0;
         boss2Min = -1;
+        wave = waveIx = waveKills = waveSent = twist = clears = crowns = mimics = clings = 0;
+        waveNeed = 1;
+        waveDay = false;
+        waveT = clearT = 0;
+        lull = 4;
+        mimicAt = 0;
         memset(over, 0, sizeof over);
         bestWas = m->best[stage];
         banked = 0;
@@ -571,6 +587,12 @@ struct Game {
         vec3 d = delta(p, e.p);
         float r = rad(e), h = FOES[e.kind].tall * e.size;
         if (FOES[e.kind].fly > 0) return len(d) - r;
+        if (e.kind == E_TRAIN && e.long_ && d.x * d.x + d.z * d.z > 4) { // the wagons count too
+            float g = 1e9f;
+            for (int i = 0; i < 4; i++) g = tmin(g, len(delta(p, e.tail[i]) - V(0, 1.0f, 0)) - 1.15f);
+            d.y -= clampf(d.y, tmin(r, h * .5f), tmax(h - r, h * .5f));
+            return tmin(g, len(d) - r);
+        }
         if (e.kind == E_HOUSE) { // a box on legs
             float y = d.y < 3.4f ? 3.4f - d.y : d.y > 12 ? d.y - 12 : 0, l = tmax(0.0f, sqrtf(d.x * d.x + d.z * d.z) - r);
             return sqrtf(l * l + y * y);
@@ -600,6 +622,7 @@ struct Game {
         nearMobs(p, r, [&](Mob& e, float g) {
             for (int k = 0; k < ns; k++)
                 if (skip[k] == e.id) return;
+            if (e.kind == E_MIMIC && e.alt) return; // nothing to see here
             if (e.kind == E_GNOME && e.alt) g += 8;
             if (g < bd) bd = g, b = &e;
         });
@@ -610,7 +633,7 @@ struct Game {
         Mob* b = 0;
         float bs = 1e9f;
         for (Mob& e : mobs) {
-            if (e.dead) continue;
+            if (e.dead || (e.kind == E_MIMIC && e.alt)) continue;
             vec3 t = delta(mid(e), o);
             float L = len(t);
             if (L > range || L < .1f) continue;
@@ -712,6 +735,9 @@ struct Game {
         e.n = kind == E_CONE ? 3 : RI(6);
         e.cd = R(1, 3);
         e.leapT = R(0, 3);
+        if (kind == E_MIMIC) e.alt = !elite;
+        if (kind == E_IRON || kind == E_TRAIN) e.aim = dirFrom(e.yaw, 0);
+        if (kind == E_FRIDGE || kind == E_TRAIN || kind == E_PIANO || kind == E_CHAND) e.n = 0;
         if (FOES[kind].fly == 0) e.p.y = land.ground(e.p.x, e.p.z);
         mobs.push_back(e);
         if (meta && !meta->seen[kind] && meet < 0) meet = kind, meetT = 6;
@@ -733,13 +759,78 @@ struct Game {
     }
     void arrive(int kind, bool elite = false) {
         vec3 p;
-        if (!spawnSpot(p)) return;
+        if ((kind == E_MIMIC || kind == E_FIXIT) && !elite) { // a few of these are funny
+            int n = 0;
+            for (const Mob& e : mobs) n += !e.dead && e.kind == kind;
+            if (n >= (kind == E_MIMIC ? 3 : 5) || (kind == E_MIMIC && now < mimicAt)) kind = E_GNASHER;
+            if (kind == E_MIMIC) mimicAt = now + R(14, 24);
+        }
+        if (!spawnSpot(p, kind == E_MIMIC ? 18.0f : 26.0f)) return;
         if (FOES[kind].fly > 0) p.y = tmax(p.y, me.pos.y) + FOES[kind].fly;
-        int n = elite ? 1 : kind == E_GNASHER ? 2 + RI(4) : kind == E_BOOKBAT ? 1 + RI(3) : 1;
+        int n = elite ? 1 : kind == E_GNASHER ? 2 + RI(4) : kind == E_BOOKBAT || kind == E_SOCK ? 1 + RI(3) : 1;
+        if (twist == TW_SMALL && !elite) n += 1 + (n > 2);
         for (int i = 0; i < n; i++) {
             vec3 q = p + V(R(-1.6f, 1.6f), 0, R(-1.6f, 1.6f));
-            if (land.walk(q.x, q.z)) spawn(kind, q, elite);
+            if (!land.walk(q.x, q.z)) continue;
+            Mob& e = spawn(kind, q, elite);
+            waveSent++;
+            if (elite) continue;
+            e.rich = twist == TW_PAY;
+            if (twist == TW_BIG) e.size *= 1.38f, e.max *= 2, e.hp = e.max;
+            if (twist == TW_SMALL) e.size *= .66f, e.max *= .5f, e.hp = e.max;
         }
+    }
+    // ---- waves: so many have to be stopped, then there is a moment of quiet and something in it for you
+    const Wave& waveNow() const { return waveDay ? DAYWAVES[waveIx] : WAVES[waveIx]; }
+    static float group(int kind) { return kind == E_GNASHER ? 3.5f : kind == E_BOOKBAT || kind == E_SOCK ? 2.0f : 1.0f; }
+    void startWave() {
+        const int L = lap(), m = (int)(lapT() / 60);
+        wave++;
+        waveDay = day();
+        if (waveDay) waveIx = (wave + L) % 3;
+        else if (L == 0) waveIx = tmin(14, tmax(m - 1, tmin(m, wave - 1))); // never ahead of the clock, and never far behind it
+        else {
+            int was = waveIx;
+            while ((waveIx = 5 + RI(11)) == was) {}
+        }
+        twist = TW_NONE;
+        if (wave >= 6 && (L ? wave % 2 == 0 : wave % 3 == 0)) twist = 1 + RI(TW_COUNT - 1);
+        const Wave& w = waveNow();
+        float g = 0;
+        int n = 0;
+        for (; n < 5 && w.kinds[n] >= 0; n++) g += group(w.kinds[n]);
+        float alive = L && !waveDay ? tmax(w.alive, 150) : (float)w.alive, every = L && !waveDay ? tmin(w.every, .12f) : w.every;
+        waveNeed = (int)tmax(12.0f, tmin(46 / every * (g / n), alive * 3.2f));
+        if (twist == TW_BIG) waveNeed = waveNeed * 2 / 3;
+        if (twist == TW_SMALL) waveNeed = waveNeed * 3 / 2;
+        waveKills = waveSent = 0;
+        waveT = 0;
+        spawnT = 0;
+        char b[96];
+        snprintf(b, sizeof b, "WAVE %d: %s", wave, w.name);
+        tell(b, 4);
+        if (twist) whisper(TWISTS[twist], 4.5f);
+        if (twist == TW_CROWNS) crowns = 3;
+        cueHere(S_HORN, .8f);
+        if (meta) meta->wave[stage] = tmax(meta->wave[stage], wave);
+    }
+    void clearWave() {
+        clears++;
+        lull = LULL;
+        clearT = 3;
+        bool quick = waveT < 42;
+        int pay = (int)((3 + tmin(wave, 30) * .8f) * (quick ? 1.5f : 1) * st.greed);
+        me.coins += pay;
+        heal(me.maxHp * .05f);
+        for (Pick& p : picks)
+            if (p.kind == PK_GEM || p.kind == PK_COIN) p.pull = true, p.age = tmax(p.age, 1.0f);
+        tell(quick ? "WAVE CLEARED, AND QUICKLY" : "WAVE CLEARED", 3);
+        char b[96];
+        snprintf(b, sizeof b, clears % 5 ? "+%d coins in %d seconds" : "+%d coins in %d seconds, and somebody left a box", pay, (int)waveT);
+        whisper(b, 3.5f);
+        if (clears % 5 == 0) drop(PK_BOX, 1, me.pos + dirFrom(me.yaw, 0) * 4 + V(0, 1.5f, 0));
+        if (clears == 10) chore(H_WAVES);
+        cueHere(S_LEVEL, .6f, 1.25f);
     }
     void boss(int kind) {
         vec3 p;
@@ -748,7 +839,7 @@ struct Game {
         spawn(kind, p);
         tell(FOES[kind].name, 5);
         whisper(FOES[kind].about, 5);
-        cueHere(kind == E_VAN ? S_JINGLE : S_GONG, 1);
+        cueHere(kind == E_VAN ? S_JINGLE : kind == E_TRAIN ? S_HOOT : kind == E_PIANO ? S_CHORD : S_GONG, 1);
         shake = 1;
         meet = -1;
     }
@@ -766,25 +857,43 @@ struct Game {
             cueHere(S_GONG, 1);
         }
         if (day() && suns == L) sunrise();
-        Shift s = day() ? DAYSHIFT : L ? SHIFTS[5 + (m * 7 + L * 3) % 11] : SHIFTS[m];
-        if (day()) s.boss = m == 16 ? DAYSHIFT.boss : -1;
-        else if (L) { // from the second night on the bosses take turns, and there is no quiet minute
-            s.alive = tmax(s.alive, 150);
-            s.every = tmin(s.every, .12f);
-            s.boss = m == 14 ? (int)E_HOUSE : m % 4 == 2 ? BOSS0 + (m / 4 + L) % 3 : -1;
-        }
+        int big = -1;
+        if (day()) big = m == 16 ? BOSS_NOON[L % 3] : -1;
+        else if (L == 0) {
+            big = BOSS_AT[m];
+            if (big == -2) big = land.seed % 2 ? E_FRIDGE : E_TRAIN;
+            if (big == -3) big = land.seed / 2 % 2 ? E_PIANO : E_CHAND;
+        } else // from the second night on the bosses take turns
+            big = m == 14 ? (int)E_HOUSE : m % 4 == 2 ? BOSS_TURNS[(m / 4 + (L - 1) * 3) % 7] : -1;
         auto about = [&](int kind) {
             for (const Mob& e : mobs)
                 if (!e.dead && e.kind == kind) return true;
             return false;
         };
-        if (s.boss >= 0 && bossMin != abs_) {
+        // the waves
+        clearT = tmax(0.0f, clearT - dt);
+        if (wave && waveDay != day() && lull <= 0) lull = 5; // the sun does not wait for the end of a wave
+        if (lull > 0) {
+            if ((lull -= dt) <= 0) startWave();
+        } else {
+            waveT += dt;
+            if (waveKills >= waveNeed) clearWave();
+            else if (waveT > WAVE_LONG) lull = 1.0f; // did not work out. the next one comes anyway
+        }
+        Wave s = wave ? waveNow() : WAVES[0];
+        if (L && !waveDay) { // and there is no quiet minute
+            s.alive = tmax(s.alive, 150);
+            s.every = tmin(s.every, .12f);
+        }
+        s.every *= L ? .75f : m >= 9 ? .80f : .87f; // makes up for the breathers
+        if (twist == TW_SMALL) s.alive = s.alive * 3 / 2;
+        if (big >= 0 && bossMin != abs_) {
             bossMin = abs_;
-            if (!about(s.boss)) boss(s.boss);
+            if (!about(big)) boss(big);
         }
         if (L >= 2 && !day() && m % 4 == 0 && boss2Min != abs_) { // third night: they no longer wait for each other
             boss2Min = abs_;
-            int k = BOSS0 + RI(3);
+            int k = BOSS_TURNS[RI(7)];
             if (!about(k)) boss(k);
         }
         int kinds = 0;
@@ -794,9 +903,10 @@ struct Game {
         float want = s.alive * (.85f + .15f * hard);
         spawnT -= dt;
         while (spawnT <= 0) {
-            spawnT += s.every / (.7f + .3f * hard);
-            if (alive < want && mobs.size() < 270) arrive(s.kinds[RI(kinds)]);
+            spawnT += s.every / (.7f + .3f * hard) * (waveSent > waveNeed * 1.2f ? 3 : 1); // all sent: only stragglers now
+            if (lull <= 0 && alive < want && mobs.size() < 270) arrive(s.kinds[RI(kinds)]);
         }
+        if (crowns > 0 && lull <= 0 && waveT > 3 + 5 * (3 - crowns)) crowns--, arrive(s.kinds[RI(kinds)], true);
         eliteT -= dt;
         if (eliteT <= 0) {
             eliteT = tmax(28.0f, 62 - 12.0f * L);
@@ -816,6 +926,19 @@ struct Game {
                 for (int i = 0; i < 9; i++) arrive(E_TROLLEY);
             if (p.ev == EV_BROLLIES)
                 for (int i = 0; i < 16; i++) arrive(E_BROLLY);
+            if (p.ev == EV_SOCKS)
+                for (int i = 0; i < 9 + 5 * L; i++) arrive(E_SOCK);
+            if (p.ev == EV_TEA)
+                for (int i = 0; i < 7 + 3 * L; i++) arrive(E_SAUCER);
+            if (p.ev == EV_BOXES) { // one of them is real
+                for (int i = 0; i < 9; i++) {
+                    vec3 q;
+                    if (!spawnSpot(q, 9, 24)) continue;
+                    if (i) spawn(E_MIMIC, q);
+                    else drop(PK_BOX, 1, q + V(0, 1, 0));
+                }
+                whisper("one of these is real", 5);
+            }
             if (p.ev == EV_GNOMES || p.ev == EV_TEETH) { // a circle, all at once
                 int n = p.ev == EV_GNOMES ? 14 : 44;
                 for (int i = 0; i < n; i++) {
@@ -867,6 +990,14 @@ struct Game {
         if (e.dead) return;
         const FDef& f = FOES[e.kind];
         if (e.kind == E_GNOME && e.alt && !hitWeak) d *= .25f;
+        if (e.kind == E_SLOUCH && e.stun <= 0 && !hitWeak && push.x * push.x + push.z * push.z > .02f) { // the cushions
+            vec3 q = norm(V(push.x, 0, push.z));
+            if (dot(q, dirFrom(e.yaw, 0)) < -.35f) {
+                d *= .3f;
+                if (R() < .3f) puff(e.p + V(0, .9f, 0) + dirFrom(e.yaw, 0) * .6f, V(.95f, .93f, .88f), 1, 1.2f, .12f);
+            }
+        }
+        if (e.kind == E_MIMIC && e.alt) e.alt = false, e.st_t = 0, e.act = 1;
         if ((e.kind == E_BROLLY && e.st == 3) || e.stun > 0) d *= 1.6f;
         bool crit = R() < .04f + .13f * st.luck;
         if (crit) d *= 2 + .25f * over[OV_CRIT];
@@ -898,7 +1029,10 @@ struct Game {
         if (dare == 0) dareHave++;
         vec3 c = mid(e);
         cue(S_KILL, e.p, .5f, R(.85f, 1.2f));
-        static const vec3 COL[E_COUNT] = { { .97f, .93f, .80f }, { .90f, .84f, .70f }, { .80f, .84f, .90f }, { 1, .40f, .08f }, { .60f, .60f, .58f }, { .66f, .10f, .16f }, { .75f, .78f, .84f }, { .90f, .66f, .26f }, { .10f, .50f, .52f }, { .95f, .30f, .32f }, { .46f, .25f, .14f }, { .95f, .95f, .95f }, { .30f, .34f, .36f }, { .96f, .50f, .62f }, { .40f, .17f, .10f }, { .86f, .24f, .30f }, { .86f, .80f, .66f } };
+        static const vec3 COL[E_COUNT] = { { .97f, .93f, .80f }, { .90f, .84f, .70f }, { .80f, .84f, .90f }, { 1, .40f, .08f }, { .60f, .60f, .58f }, { .66f, .10f, .16f }, { .75f, .78f, .84f }, { .90f, .66f, .26f }, { .10f, .50f, .52f }, { .95f, .30f, .32f }, { .46f, .25f, .14f }, { .95f, .95f, .95f }, { .30f, .34f, .36f },
+                                              { .95f, .93f, .90f }, { .16f, .50f, .22f }, { .60f, .30f, .16f }, { .93f, .94f, .96f }, { .86f, .15f, .14f }, { .72f, .52f, .32f }, { .22f, .62f, .62f },
+                                              { .96f, .50f, .62f }, { .40f, .17f, .10f }, { .86f, .24f, .30f }, { .86f, .80f, .66f }, { .50f, .56f, .30f }, { .82f, .16f, .13f }, { .14f, .11f, .12f }, { .90f, .68f, .28f } };
+        if (e.kind < BOSS0) waveKills++;
         bits(c, COL[e.kind], e.kind >= BOSS0 ? 70 : 9, e.kind >= BOSS0 ? 14.0f : 6.0f, e.kind >= BOSS0 ? .22f : .08f);
         puff(c, V(.55f, .52f, .56f), e.kind >= BOSS0 ? 24 : 3, 1.6f, .35f * e.size);
         if (corpses.size() < 40 && e.kind != E_BOOMLOON) corpses.push_back({ e, push * .6f + V(0, 6, 0), 0, R(-9, 9), 0 });
@@ -940,6 +1074,12 @@ struct Game {
             glow(c, V(1.2f, .9f, .6f), 1.6f, .2f);
             if (!e.alt) dropBomb(e, true);
         }
+        if (e.rich && R() < .4f) drop(PK_COIN, 1, c);
+        if (e.kind == E_MIMIC) { // what other people lost
+            for (int i = 0; i < 3; i++) drop(PK_COIN, 1, c);
+            if (R() < .06f) drop(PK_BOX, 1, c);
+            if (++mimics == 5) chore(H_MIMIC);
+        }
         if (e.kind == E_GNOME && ++gnomes == 10) chore(H_GNOME);
         if (e.kind >= BOSS0) {
             drop(PK_BOX, 3, c);
@@ -952,6 +1092,13 @@ struct Game {
             if (e.kind == E_VAN) chore(H_VAN);
             if (e.kind == E_CLOCK) chore(H_CLOCK);
             if (e.kind == E_KING) chore(H_KING);
+            if (e.kind == E_FRIDGE) chore(H_FRIDGE);
+            if (e.kind == E_TRAIN) {
+                chore(H_TRAIN);
+                for (int i = 0; i < 4; i++) glow(e.tail[i] + V(0, 1, 0), V(1.2f, .7f, .3f), 3, .5f), bits(e.tail[i] + V(0, 1, 0), V(.85f, .6f, .3f), 24, 9, .16f);
+            }
+            if (e.kind == E_PIANO) chore(H_PIANO), cueHere(S_CHORD, 1, .5f);
+            if (e.kind == E_CHAND) chore(H_CHAND), cueHere(S_GLASS, 1, .6f);
             if (e.kind == E_HOUSE) houseDown();
         }
         if (me.kills == 100) chore(H_KILL100);
@@ -1377,7 +1524,7 @@ struct Game {
             snprintf(b, sizeof b, SAY[dare], dareNeed);
             tell(b, 4);
             cueHere(S_PICK, .8f, .8f);
-            for (int i = 0; i < tmin(22, 6 + (int)minute()); i++) arrive(SHIFTS[tmin(15, (int)minute())].kinds[0]);
+            for (int i = 0; i < tmin(22, 6 + (int)minute()); i++) arrive(waveNow().kinds[0]);
         }
     }
     void endDare(bool ok) {
@@ -1417,6 +1564,21 @@ struct Game {
         case E_TV: r = .30f * s; return e.p + f * (.30f * s) + V(0, .80f * s, 0);
         case E_WASHER: r = .34f * s; return e.p + f * (.50f * s) + V(0, .70f * s, 0);
         case E_TROLLEY: r = .25f * s; return e.p + V(0, 1.0f * s, 0);
+        case E_SOCK: r = .15f * s + .04f; return e.p + f * (.25f * s) + V(0, .14f * s, 0);
+        case E_HOSER: r = .20f * s; return e.p + f * (.42f * s) + V(0, (.30f + .62f * e.act) * s, 0);
+        case E_SLOUCH: r = .40f * s; return e.p - f * (.50f * s) + V(0, .92f * s, 0); // the springs, in its back
+        case E_SAUCER: r = .33f * s; return e.p + V(0, .08f * s, 0);
+        case E_FIXIT: r = .26f * s; return e.p + f * (.20f * s) + V(0, .46f * s, 0);
+        case E_MIMIC: r = .24f * s; return e.p + V(0, (e.alt ? .3f : .95f) * s, 0);
+        case E_IRON: r = .17f * s; return e.p + f * (.25f * s) + V(0, .27f * s, 0);
+        case E_FRIDGE:
+            if (e.tip > .5f) { r = 1.0f * s; return e.p + f * (2.2f * s) + V(0, 1.6f * s, 0); } // on its face: the back of it
+            if (e.act > .5f) { r = .85f * s; return e.p + f * (.6f * s) + V(0, 1.8f * s, 0); }  // the door is open
+            r = .50f * s;
+            return e.p + f * (.9f * s) + V(0, 3.8f * s, 0);
+        case E_TRAIN: r = .62f * s; return e.p + f * (1.5f * s) + V(0, 1.6f * s, 0);
+        case E_PIANO: r = .75f * s; return e.p + f * (1.2f * s) + V(0, 2.3f * s, 0);
+        case E_CHAND: r = .45f * s; return e.p + f * (.15f * s) - V(0, .35f * s, 0);
         case E_VAN: r = .75f * s; return e.p - f * (.5f * s) + V(0, 3.5f * s, 0);
         case E_CLOCK: r = .70f * s; return e.p + f * (.5f * s) + V(0, 4.2f * s, 0);
         case E_KING: r = .24f * s; return e.p + V(0, 1.12f * s, 0);
@@ -1436,12 +1598,13 @@ struct Game {
             const Mob& e = mobs[i];
             if (e.dead) continue;
             vec3 c = delta(mid(e), o);
-            float al = dot(c, d), B = FOES[e.kind].tall * e.size * .6f + rad(e) + 1.2f;
+            float al = dot(c, d), B = FOES[e.kind].tall * e.size * .6f + rad(e) + (e.kind == E_TRAIN ? 14.0f : 1.2f);
             if (al < -B || al > range + B || len(c - d * al) > B) continue;
             float wr, t = tmax(0.0f, al - B), hit = -1;
             vec3 w = delta(weakAt(e, wr), o);
             float wa = dot(w, d);
             bool weak = wa > 0 && wa < range + wr && len(w - d * wa) < wr + slack * .5f + .003f * wa;
+            if (e.kind == E_SLOUCH && dot(d, dirFrom(e.yaw, 0)) < .1f) weak = false; // not through the cushions
             for (int k = 0; k < 28 && t < tmin(range, al + B); k++) {
                 float g = gap(e, o + d * t) - slack - .006f * t;
                 if (g < .01f) {
@@ -1962,7 +2125,7 @@ struct Game {
             case WP_BOOMBOX: {
                 g.cd = w.cd;
                 g.kick = 1;
-                for (int k = 0; k < 1 + g.evo; k++) pulses.push_back({ -k * 4.0f, 6.0f * w.area, w.dmg, nextPulse++, me.pos });
+                for (int k = 0; k < 1 + g.evo; k++) pulses.push_back({ -k * 4.0f, 6.0f * w.area, w.dmg * (g.evo ? 2.0f : 1.0f), nextPulse++, me.pos });
                 cueHere(S_THUMP, .7f);
                 break;
             }
@@ -2323,9 +2486,9 @@ struct Game {
     }
 
     // ---------------------------------------------------------------- what they do
-    void lob(int mesh, vec3 a, vec3 b, float T, float r, float dmg, int then, float h = 5) {
+    void lob(int mesh, vec3 a, vec3 b, float T, float r, float dmg, int then, float h = 5, int who = -1) {
         b.y = land.ground(b.x, b.z);
-        lobs.push_back({ mesh, a, b, a, 0, T, r, dmg, h, R(0, 6), then });
+        lobs.push_back({ mesh, a, b, a, 0, T, r, dmg, h, R(0, 6), then, who });
     }
     void dropBomb(Mob& e, bool popped) {
         vec3 b = e.p - V(0, 1.6f, 0);
@@ -2357,19 +2520,23 @@ struct Game {
             float L = len(flat), D = len(to);
             vec3 dir = L > .01f ? flat * (1 / L) : V(0, 0, 1);
             bool bigOne = e.kind >= BOSS0;
-            if (e.kind != E_GNOME) e.stuck = D > 20 && !e.up && len(e.v) < .8f && e.st == 0 ? e.stuck + dt : 0;
+            if (e.kind != E_GNOME) e.stuck = D > 20 && !e.up && !(e.kind == E_MIMIC && e.alt) && e.kind != E_CHAND && len(e.v) < .8f && e.st == 0 ? e.stuck + dt : 0;
             if (D > (bigOne ? 58 : 66) || (e.kind != E_GNOME && e.stuck > 4)) { // left behind: come back in from closer by
                 vec3 p;
                 e.stuck = 0;
                 if (spawnSpot(p, bigOne ? 22.0f : 26.0f, 40, bigOne)) {
                     if (f.fly > 0) p.y += f.fly;
                     e.p = p;
-                    e.up = false;
+                    e.up = e.long_ = false;
                     e.v = V(0, 0, 0);
                 }
                 continue;
             }
-            float sp = f.speed * hard2 * (e.haste > 0 ? 1.55f : 1) * (e.slow > 0 ? .5f : 1) * (e.elite ? .92f : 1);
+            if (e.kind == E_SOCK && e.st == 1) { // around my ankle
+                cling(e, i);
+                continue;
+            }
+            float sp = f.speed * hard2 * (e.haste > 0 ? 1.55f : twist == TW_FAST && !bigOne ? 1.25f : 1) * (e.slow > 0 ? .5f : 1) * (e.elite ? .92f : 1);
             if (e.stun > 0) {
                 e.stun -= dt;
                 sp = 0;
@@ -2570,12 +2737,165 @@ struct Game {
                     if (L > 24) e.st = 0;
                 }
                 break;
+            case E_SOCK:
+                want = go * (sp * (.25f + 1.4f * tmax(0.0f, cosf(e.walk)))); // forward only while it stretches
+                e.act = tmax(0.0f, e.act - dt * 2);
+                if (act && L < 3.2f && e.cd <= 0 && !e.up && fabsf(to.y) < 2) {
+                    e.cd = R(1.6f, 3);
+                    e.act = 1;
+                    e.v = dir * 6.5f + V(0, 4.0f, 0);
+                    e.up = true;
+                }
+                break;
+            case E_HOSER: { // comes in a wavy line, stands up, and sweeps the street with it
+                vec3 side = V(-dir.z, 0, dir.x);
+                if (e.st == 0) {
+                    e.act = approach(e.act, 0, dt * 3);
+                    want = go * sp + side * (sinf(e.t * 3.2f) * sp * .55f);
+                    if (L < 6) want = side * (sinf(e.t * .7f + e.id) > 0 ? sp : -sp);
+                    if (act && e.cd <= 0 && L < 12 && L > 2 && fabsf(to.y) < 4 && land.sees(e.p + V(0, .9f, 0), chest())) {
+                        e.st = 1, e.st_t = 0;
+                        e.n = R() < .5f ? -1 : 1;
+                        cue(S_STRETCH, e.p, .7f, .8f);
+                    }
+                } else {
+                    want = V(0, 0, 0);
+                    turn = 0;
+                    if (e.st == 1) {
+                        e.act = tmin(1.0f, e.st_t / .75f);
+                        e.fat = yawOf(dir) + .75f * e.n; // starts beside me and swings across
+                        e.yaw += wrapAngle(e.fat - e.yaw) * tmin(1.0f, 9 * dt);
+                        if (e.st_t > .85f) e.st = 2, e.st_t = 0, e.look = 0, cue(S_SPRAY, e.p, 1);
+                    } else {
+                        e.yaw -= e.n * .85f * dt * hard2;
+                        vec3 j = dirFrom(e.yaw, 0);
+                        float u = to.x * j.x + to.z * j.z, w = fabsf(to.x * j.z - to.z * j.x);
+                        if (act && u > .3f && u < 12.5f && w < .65f && to.y > -1.5f && to.y < 1.4f) {
+                            me.vel += j * (46 * dt) + V(0, me.ground ? 0 : 6 * dt, 0);
+                            if (e.look++ % 26 == 0) hitMe(f.dmg * .7f, e.p, e.kind);
+                        }
+                        if (e.st_t > 1.75f || !act) e.st = 0, e.cd = R(2.8f, 4.2f);
+                    }
+                }
+                e.aim = dirFrom(e.yaw, 0);
+                break;
+            }
+            case E_SLOUCH: // turns slowly, and that is your chance
+                turn = 1.9f;
+                if (e.st == 0) {
+                    e.act = approach(e.act, 0, dt * 2);
+                    e.alt = false;
+                    if (act && e.cd <= 0 && L < 3.3f && fabsf(to.y) < 2.5f && dot(dirFrom(e.yaw, 0), dir) > .6f) e.st = 1, e.st_t = 0, cue(S_STRETCH, e.p, .8f, .6f);
+                } else {
+                    want = V(0, 0, 0);
+                    turn = e.st == 1 ? .8f : 0;
+                    if (e.st == 1) {
+                        e.act = tmin(1.0f, e.st_t / .6f);
+                        if (e.st_t > .65f && act) { // out comes the footrest
+                            e.st = 2, e.st_t = 0;
+                            e.alt = true;
+                            cue(S_BOING, e.p, 1, .8f);
+                            vec3 w = dirFrom(e.yaw, 0);
+                            if (L < 3.6f * e.size && dot(w, dir) > .45f && to.y > -1 && to.y < 2) {
+                                hitMe(f.dmg, e.p, e.kind);
+                                me.vel = w * 15 + V(0, 11, 0);
+                                me.ground = false;
+                            }
+                        }
+                    } else {
+                        e.act = approach(e.act, 0, dt * 3);
+                        if (e.st_t > 1.5f) e.st = 0, e.cd = R(1.2f, 2.2f);
+                    }
+                }
+                break;
+            case E_FIXIT: { // stays out of it, and undoes your work
+                if (L < 11) want = dir * -sp;
+                else if (L < 17) want = V(-dir.z, 0, dir.x) * (sinf(e.t * .5f + e.id) * sp * .7f);
+                Mob* p = 0;
+                if (act && fmodf(e.t, .25f) < dt) { // who looks worst
+                    float worst = .93f;
+                    e.look = -1;
+                    nearMobs(e.p, 12, [&](Mob& o, float) {
+                        if (o.id == e.id || o.kind == E_FIXIT || o.hp / o.max > worst) return;
+                        worst = o.hp / o.max, e.look = o.id;
+                    });
+                }
+                if (act && e.look >= 0)
+                    for (Mob& o : mobs)
+                        if (o.id == e.look && !o.dead) p = &o;
+                e.act = approach(e.act, p ? 1.0f : 0.0f, dt * 4);
+                if (p) {
+                    want = want * .4f;
+                    p->hp = tmin(p->max, p->hp + p->max * (p->kind >= BOSS0 ? .006f : p->elite ? .03f : .22f) * dt * (e.elite ? 2 : 1));
+                    e.aim = mid(*p);
+                    if (fmodf(e.t, .5f) < dt) cue(S_TINK, e.p, .5f, R(.8f, 1.3f)), sparks(e.aim, V(.5f, 1.5f, .6f), 3, 3);
+                }
+                break;
+            }
+            case E_MIMIC:
+                if (e.alt) { // a perfectly normal box
+                    want = V(0, 0, 0);
+                    turn = 0;
+                    e.act = 0;
+                    e.v = V(0, 0, 0);
+                    e.yaw += .6f * dt;
+                    if ((L < 3.4f && fabsf(to.y) < 2.5f) || e.st_t > 70) {
+                        e.alt = false;
+                        e.act = 1;
+                        e.cd = .45f;
+                        e.squash = -.4f;
+                        cue(S_CHOMP, e.p, 1, .8f);
+                        cue(S_BOING, e.p, .6f, 1.3f);
+                    }
+                    break;
+                }
+                e.act = tmax(0.0f, e.act - dt * 2);
+                if (act && L < 5.5f && e.cd <= 0 && !e.up && fabsf(to.y) < 2.5f) {
+                    e.cd = R(1.1f, 1.9f);
+                    e.act = 1;
+                    e.v = dir * 10.5f + V(0, 5.0f, 0);
+                    e.up = true;
+                    cue(S_CHOMP, e.p, .7f, .9f);
+                }
+                break;
+            case E_IRON:
+                if (e.st == 0) { // lines itself up, hissing
+                    want = V(0, 0, 0);
+                    e.act = tmin(1.0f, e.st_t / .7f);
+                    if (e.st_t < .5f) e.aim = L < 24 ? dir : go;
+                    turn = 14;
+                    if (fmodf(e.t, .12f) < dt) puff(e.p + V(0, .2f, 0), V(.9f, .92f, .95f), 1, 1.0f, .14f);
+                    if (e.st_t > .7f && act) e.st = 1, e.st_t = 0, e.cd = 0, cue(S_WHOOSH, e.p, .6f, 1.5f);
+                } else {
+                    e.act = 0;
+                    want = e.aim * sp;
+                    vec3 n = e.p + e.aim * (.9f * e.size);
+                    bool wx = !land.walk(n.x, e.p.z), wz = !land.walk(e.p.x, n.z);
+                    if (!wx && !wz && !land.walk(n.x, n.z)) wx = wz = true;
+                    if (wx || wz) { // off the wall, a little in my direction
+                        if (wx) e.aim.x = -e.aim.x;
+                        if (wz) e.aim.z = -e.aim.z;
+                        vec3 a = norm(e.aim + dir * .5f);
+                        if (land.walk(e.p.x + a.x * 1.4f, e.p.z + a.z * 1.4f)) e.aim = a;
+                        want = e.aim * sp;
+                        e.v = want;
+                        e.squash = .25f;
+                        cue(S_TINK, e.p, .6f, .6f);
+                        sparks(n + V(0, .2f, 0), V(1.5f, .9f, .3f), 6, 5);
+                    }
+                    if (e.cd <= 0 && zones.size() < 150) e.cd = .24f, zones.push_back({ ZN_FIRE, e.p - e.aim * .5f, .75f * e.size, 0, 0, 1.5f, 5, 0, R(0, .9f), false, true, E_IRON });
+                    if (e.st_t > 2.4f) e.st = 0, e.st_t = 0;
+                }
+                break;
+            case E_FRIDGE: fridge(e, to, dir, L, want, turn, act); break;
+            case E_TRAIN: train(e, to, dir, L, want, turn, act); break;
+            case E_PIANO: piano(e, to, dir, L, want, turn, act); break;
             case E_VAN: van(e, to, dir, L, want, turn, act); break;
             case E_CLOCK: clock(e, to, dir, L, want, turn); break;
             case E_KING: king(e, to, dir, L, want, turn); break;
             case E_HOUSE: house(e, to, dir, L, want, turn); break;
             }
-            if (!big && e.kind != E_GNOME && D > 5 && !e.up)
+            if (!big && e.kind != E_GNOME && !(e.kind == E_MIMIC && e.alt) && e.kind != E_IRON && !(e.kind == E_HOSER && e.st) && D > 5 && !e.up)
                 for (const Alarm& a : alarms) { // what is that noise?
                     vec3 d = delta(a.p, e.p);
                     d.y = 0;
@@ -2586,7 +2906,7 @@ struct Game {
                     break;
                 }
             // climbing after someone who is up high
-            if (act && !e.up && to.y > 2.6f && L < 17 && e.leapT <= 0 && (e.kind == E_GNASHER || e.kind == E_GNOME || e.kind == E_CONE || e.kind == E_WASHER || e.kind == E_POPPER) && !e.alt) {
+            if (act && !e.up && to.y > 2.6f && L < 17 && e.leapT <= 0 && (e.kind == E_GNASHER || e.kind == E_GNOME || e.kind == E_CONE || e.kind == E_WASHER || e.kind == E_POPPER || e.kind == E_SOCK || e.kind == E_MIMIC) && !e.alt) {
                 float hgt = tmin(to.y, 26.0f) + 1.6f, vy = sqrtf(2 * 20 * hgt), T = vy / 20 + sqrtf(2 * 1.6f / 20);
                 e.v = flat * (1 / T) + V(0, vy, 0);
                 e.up = true;
@@ -2594,6 +2914,7 @@ struct Game {
                 e.squash = -.4f;
             }
             walk(e, want, act, big);
+            if (e.kind == E_HOSER || e.kind == E_TRAIN) drag(e);
             if (e.kind == E_WASHER && e.st == 2 && !e.up) {
                 e.st = 0;
                 e.cd = R(3, 4.5f);
@@ -2603,7 +2924,7 @@ struct Game {
                 cue(S_STOMP, e.p, 1);
                 shake = tmax(shake, clampf(.5f - L * .03f, 0, .5f));
             }
-            if (turn > 0) face(e, e.kind == E_POPPER || e.kind == E_LAMPER || e.kind == E_TV || e.kind == E_HOOVER || e.kind == E_RINGER || L < 5 ? dir * (e.kind == E_RINGER && L < 13 ? -1.0f : 1.0f) : want, turn);
+            if (turn > 0) face(e, e.kind == E_IRON || e.kind == E_TRAIN ? e.aim : e.kind == E_FRIDGE || e.kind == E_FIXIT || e.kind == E_POPPER || e.kind == E_LAMPER || e.kind == E_TV || e.kind == E_HOOVER || e.kind == E_RINGER || L < 5 ? dir * (e.kind == E_RINGER && L < 13 ? -1.0f : 1.0f) : want, turn);
             touch(e, D);
         }
     }
@@ -2612,7 +2933,68 @@ struct Game {
         vec3 p;
     };
     std::vector<Call> summon;
+    void drag(Mob& e) { // everything behind the head follows whatever is in front of it
+        const bool rail = e.kind == E_TRAIN;
+        const int n = rail ? 4 : TAIL;
+        const float gap0 = (rail ? 3.9f : .38f) * e.size, gap1 = (rail ? 3.2f : .30f) * e.size;
+        vec3 f = dirFrom(e.yaw, 0);
+        if (!e.long_)
+            for (int i = 0; i < TAIL; i++) e.tail[i] = canon(e.p - f * (gap0 + gap1 * i));
+        e.long_ = true;
+        vec3 at = rail ? e.p : e.p - f * (.08f * e.size);
+        for (int i = 0; i < n; i++) {
+            float want = i ? gap1 : rail ? gap0 : .30f * e.size;
+            vec3 d = delta(at, e.tail[i]);
+            d.y = 0;
+            float l = len(d);
+            if (l > want) e.tail[i] = canon(e.tail[i] + d * ((l - want) / l));
+            e.tail[i].y = land.ground(e.tail[i].x, e.tail[i].z);
+            at = e.tail[i];
+        }
+    }
+    void cling(Mob& e, size_t i) {
+        float a = e.id * 2.4f;
+        e.p = canon(me.pos + V(sinf(a) * .42f, .02f, cosf(a) * .42f));
+        e.yaw = yawOf(V(-sinf(a), 0, -cosf(a)));
+        e.walk += dt * 9;
+        e.v = V(0, 0, 0);
+        e.act = 1;
+        me.slowT = tmax(me.slowT, .12f);
+        if (e.touchT <= 0) e.touchT = 1.0f, hitMe(FOES[E_SOCK].dmg * (e.elite ? 2 : 1), e.p, E_SOCK);
+        bool off = me.dashT > 0 || e.stun > 0;
+        if (off || e.st_t > 6) {
+            e.st = 0;
+            e.cd = 2.5f;
+            e.up = true;
+            vec3 d = V(sinf(a), 0, cosf(a));
+            e.v = d * (off ? 9.0f : 4.0f) + V(0, 6, 0);
+            if (off) e.stun = tmax(e.stun, 1.6f), cue(S_TWANG, e.p, .6f, 1.4f);
+        }
+        (void)i;
+    }
     void touch(Mob& e, float D) {
+        if (e.kind == E_MIMIC && e.alt) return;
+        if (e.kind == E_SOCK && e.stun <= 0 && D < 1.25f && me.dashT <= 0 && me.iframe < .2f) { // got one
+            int n = 0;
+            for (const Mob& o : mobs) n += !o.dead && o.kind == E_SOCK && o.st == 1;
+            if (n < 4) {
+                e.st = 1;
+                e.st_t = 0;
+                e.up = false;
+                e.touchT = .5f;
+                cue(S_STRETCH, e.p, .7f, 1.4f);
+                if (clings++ < 2) whisper("a sock has you by the ankle. dash!", 2.5f);
+            }
+            return;
+        }
+        if (e.kind == E_TRAIN && e.touchT <= 0)
+            for (int i = 0; i < 4; i++) {
+                vec3 d = delta(me.pos, e.tail[i]);
+                if (d.x * d.x + d.z * d.z < 1.6f * 1.6f && d.y < 1.7f && d.y > -1.5f) {
+                    hitMe(FOES[E_TRAIN].dmg * .7f, e.tail[i], E_TRAIN);
+                    e.touchT = .5f;
+                }
+            }
         if (e.kind != E_HOUSE && D < 7) { // nobody gets to stand inside my head
             vec3 d = delta(e.p, me.pos);
             float low = FOES[e.kind].fly > 0 ? d.y - rad(e) : d.y, high = d.y + (FOES[e.kind].fly > 0 ? rad(e) : FOES[e.kind].tall * e.size);
@@ -2669,7 +3051,8 @@ struct Game {
                 if (l < m && l > .001f) sep += d * ((m - l) / l);
             }
         }
-        float k = tmin(1.0f, (e.kind == E_TROLLEY && e.st == 2 ? 14 : 7) * dt);
+        if (e.kind == E_MIMIC && e.alt) sep = V(0, 0, 0);
+        float k = tmin(1.0f, ((e.kind == E_TROLLEY && e.st == 2) || e.kind == E_IRON ? 14 : 7) * dt);
         vec3 h = V(e.v.x, 0, e.v.z);
         h = h + (want - h) * k;
         vec3 step = h * dt + sep * tmin(1.0f, 9 * dt);
@@ -2690,7 +3073,7 @@ struct Game {
             e.p.y += q > .2f ? sinf((q - .2f) / .8f * PI) * .35f : 0;
         }
         float sp = len(h);
-        e.walk += dt * (e.kind == E_VAN ? sp / .46f * (dot(h, dirFrom(e.yaw, 0)) < 0 ? -1 : 1) : e.kind == E_HOUSE ? .35f + sp * .38f : e.kind == E_LAMPER ? 1 + sp * 1.7f : e.kind == E_CLOCK ? sp * 1.1f : e.kind == E_KING ? 2 + sp * .9f : sp * 2.6f);
+        e.walk += dt * (e.kind == E_VAN ? sp / .46f * (dot(h, dirFrom(e.yaw, 0)) < 0 ? -1 : 1) : e.kind == E_HOUSE ? .35f + sp * .38f : e.kind == E_LAMPER ? 1 + sp * 1.7f : e.kind == E_CLOCK ? sp * 1.1f : e.kind == E_KING ? 2 + sp * .9f : e.kind == E_SOCK ? 9.0f : e.kind == E_TRAIN ? sp / .45f : e.kind == E_FRIDGE ? sp * 1.5f : e.kind == E_PIANO ? .6f + sp * 1.5f : e.kind == E_HOSER ? 1 + sp * 1.3f : sp * 2.6f);
         e.p = canon(e.p);
     }
     void fly(Mob& e, vec3 to, vec3 dir, float L, float sp, bool act) {
@@ -2738,6 +3121,34 @@ struct Game {
                 return;
             }
             break;
+        case E_CHAND: chand(e, to, dir, L, sp, act); return;
+        case E_SAUCER:
+            if (e.st == 0) { // looks for a run-up
+                e.act = approach(e.act, 0, dt * 2);
+                vec3 o = to - dir * 15 + V(-dir.z, 0, dir.x) * (sinf(e.n * 2.1f) * 5) + V(0, 6.2f + sinf(e.t * 1.3f) * .5f, 0);
+                want = norm(o) * tmin(sp, len(o) * 2);
+                if (act && e.cd <= 0 && L > 9 && L < 21) {
+                    e.st = 1, e.st_t = 0;
+                    e.aim = norm(V(to.x, 0, to.z) + V(me.vel.x, 0, me.vel.z) * .5f);
+                    cue(S_POUR, e.p, .8f, 1.3f);
+                }
+            } else if (e.st == 1) { // and tips the cup
+                e.act = tmin(1.0f, e.st_t / .9f);
+                want = e.aim * -1.5f;
+                if (e.st_t > .9f) e.st = 2, e.st_t = 0, e.leapT = 0;
+            } else {
+                want = e.aim * 17;
+                e.v = e.v + (want - e.v) * tmin(1.0f, 6 * dt);
+                if (e.leapT <= 0 && act) {
+                    e.leapT = .12f;
+                    vec3 q = ground_(e.p + e.aim * .4f);
+                    if (zones.size() < 150) zones.push_back({ ZN_TEA, q, 1.35f * e.size, 0, 0, 3.2f, f_(e), 0, R(0, .9f), false, true, E_SAUCER });
+                    if (len(delta(me.pos + V(0, .5f, 0), q)) < 1.5f) hitMe(f_(e), q, E_SAUCER);
+                    if (fmodf(e.st_t, .4f) < .13f) cue(S_POUR, q, .5f, R(.9f, 1.2f));
+                }
+                if (e.st_t > 1.7f) e.st = 0, e.cd = R(3, 5), e.n = RI(6);
+            }
+            break;
         case E_BOOMLOON:
             if (!e.alt) {
                 vec3 o = to + V(0, 5.4f, 0);
@@ -2765,7 +3176,366 @@ struct Game {
             if (d < .5f) n += m * (.5f - d) + V(0, 2.5f * dt, 0);
         });
         e.p = canon(n);
-        face(e, dir, 6);
+        face(e, e.kind == E_SAUCER && e.st ? e.aim : dir, 6);
+    }
+    static float f_(const Mob& e) { return FOES[e.kind].dmg; }
+
+    // ---- bosses, the second batch
+    static bool inFall(const Mob& e, vec3 p) { // under the fridge when it comes down
+        vec3 d = delta(p, e.p), f = dirFrom(e.yaw, 0);
+        float u = dot(d, f), w = fabsf(d.x * f.z - d.z * f.x);
+        return u > -.5f && u < 6.2f && w < 1.75f && d.y < 1.9f;
+    }
+    void fridge(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn, bool act) {
+        float rage = 1 + .6f * (1 - e.hp / e.max);
+        turn = 3;
+        if (!act && e.st != 5) {
+            want = V(0, 0, 0);
+            turn = 0;
+            return;
+        }
+        if (e.st == 0) {
+            e.act = approach(e.act, 0, dt * 2);
+            e.tip = approach(e.tip, 0, dt * 1.6f);
+            if (L < 7) want = want * .3f;
+            if (e.tip > .1f) want = V(0, 0, 0);
+            if (e.st_t > 2.4f / rage && L < 30) {
+                e.n = (e.n + 1) % 3;
+                e.st = L < 6.5f ? 4 : 1 + (e.n == 0 ? 2 : e.n - 1); // 1 breath, 2 cubes, 3 leftovers, 4 falls on you
+                if (e.st == 1 && L > 17) e.st = 2;
+                e.st_t = 0, e.cd = 0, e.look = 0;
+                e.aim = dir;
+                cue(e.st == 4 ? S_STRETCH : S_WHOOSH, e.p, 1.2f, .5f);
+            }
+        } else if (e.st == 1) { // leaves the door open
+            want = V(0, 0, 0);
+            e.act = approach(e.act, 1, dt * 1.7f);
+            turn = e.st_t < .8f ? 4.0f : 0;
+            if (e.st_t > .8f) {
+                e.yaw += clampf(wrapAngle(yawOf(dir) - e.yaw), -.62f * rage * dt, .62f * rage * dt); // slower than you can run
+                vec3 f = dirFrom(e.yaw, 0);
+                if (e.cd <= 0) {
+                    e.cd = .55f;
+                    cue(S_SUCK, e.p, 1, 1.5f);
+                    float a = e.yaw + R(-.4f, .4f), q = R(5, 15);
+                    zones.push_back({ ZN_ICE, ground_(e.p + V(sinf(a) * q, 0, -cosf(a) * q)), 1.9f, 0, 0, 6, 5, 0, R(0, .9f), false, true, E_FRIDGE });
+                }
+                if (L < 16.5f && dot(dir, f) > .87f && to.y < 5) {
+                    me.slowT = .3f;
+                    if (e.look++ % 30 == 0) hitMe(12, e.p, E_FRIDGE);
+                }
+            }
+            if (e.st_t > 3.4f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 2) { // two trays of ice
+            want = V(0, 0, 0);
+            e.act = approach(e.act, .8f, dt * 3);
+            if (e.st_t > .5f && e.cd <= 0) {
+                e.cd = .9f / rage;
+                int N = 9;
+                float r = 3.4f + 3.4f * (e.look % 3);
+                for (int k = 0; k < N; k++) {
+                    float a = (k + .5f * (e.look & 1)) * 2 * PI / N;
+                    lob(Z_CUBE, e.p + V(0, 3.2f, 0), me.pos + me.vel * .3f + V(sinf(a), 0, cosf(a)) * (e.look % 3 == 0 && k == 0 ? 0.0f : r), 1.25f + k * .03f, 1.8f, 17, ZN_ICE, 5, E_FRIDGE);
+                }
+                e.look++;
+                e.squash = -.1f;
+                cue(S_TOAST, e.p, 1, .6f);
+            }
+            if (e.st_t > 3.1f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 3) { // leftovers. some of them are still good
+            want = V(0, 0, 0);
+            e.act = approach(e.act, 1, dt * 3);
+            if (e.st_t > .5f && e.cd <= 0) {
+                e.cd = .22f;
+                summon.push_back({ -(e.look % 3 ? E_GNASHER : E_SOCK) - 1, e.p + dir * 1.5f });
+                if (e.look++ == 4) drop(PK_BURGER, 0, e.p + dir * 2 + V(0, 2, 0));
+                cue(S_CHOMP, e.p, .7f, .7f);
+            }
+            if (e.st_t > 2.0f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 4) { // leans, and lets go
+            want = V(0, 0, 0);
+            turn = e.st_t < .45f ? 5.0f : 0;
+            e.act = 0;
+            if (e.st_t < .95f)
+                e.tip = -.10f * smooth(0, .6f, e.st_t);
+            else {
+                float u = (e.st_t - .95f) / .30f;
+                e.tip = u * u;
+                if (u >= 1) {
+                    e.tip = 1;
+                    e.st = 5, e.st_t = 0;
+                    if (inFall(e, me.pos)) hitMe(34, e.p, E_FRIDGE);
+                    vec3 c = ground_(e.p + dirFrom(e.yaw, 0) * 3);
+                    rings.push_back({ c, 1.5f, 13, 11, 18, false, E_FRIDGE });
+                    puff(c, V(.7f, .75f, .8f), 18, 6, 1.0f);
+                    breakThings(c, 4);
+                    shake = tmax(shake, 1.1f);
+                    cue(S_STOMP, c, 1.6f, .6f), cue(S_GLASS, c, 1, .7f);
+                    e.stun = 2.6f; // nobody helps it up
+                }
+            }
+        } else {
+            want = V(0, 0, 0);
+            turn = 0;
+            e.tip = 1;
+            if (e.stun <= 0) e.st = 0, e.st_t = 0;
+        }
+    }
+    void train(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn, bool act) {
+        (void)to;
+        float rage = 1 + .5f * (1 - e.hp / e.max);
+        vec3 go = norm(V(want.x, 0, want.z) + dir * .01f);
+        turn = 9;
+        if (!act) {
+            want = V(0, 0, 0);
+            return;
+        }
+        auto steer = [&](vec3 t, float k) { // it is a train: it goes round corners, not on the spot
+            float a = yawOf(e.aim), b = wrapAngle(yawOf(t) - a);
+            e.aim = dirFrom(a + clampf(b, -k * dt, k * dt), 0);
+        };
+        auto wall = [&](float q) {
+            vec3 n = e.p + e.aim * q;
+            return wide(Land::I((int)floorf(n.x / CELL), (int)floorf(n.z / CELL))) != 0;
+        };
+        if (fmodf(e.t, .16f) < dt) puff(e.p + dirFrom(e.yaw, 0) + V(0, 3.2f, 0), V(.75f, .74f, .78f), 1, .8f, .45f, 1.1f);
+        if (e.st == 0) { // rolls past, close
+            e.act = 0;
+            steer(L > 9 ? go : norm(dir + V(-dir.z, 0, dir.x) * 1.2f), wall(4) ? 4.5f : 1.7f);
+            want = e.aim * (FOES[E_TRAIN].speed * .8f * sqrtf(rage));
+            if (e.st_t > 3.0f / rage && L < 30) {
+                e.n = (e.n + 1) % 3;
+                e.st = 1 + e.n; // 1 express, 2 circle line, 3 everybody out
+                e.st_t = 0, e.cd = 0, e.look = 0;
+                cue(S_HOOT, e.p, 1.2f, e.st == 1 ? 1.15f : e.st == 2 ? .9f : 1);
+            }
+        } else if (e.st == 1) {
+            e.act = tmin(1.0f, e.st_t / 1.0f);
+            steer(dir, 5);
+            want = e.aim * 1.5f;
+            if (e.st_t > 1.0f) e.st = 4, e.st_t = 0;
+        } else if (e.st == 4) { // does not stop at this station
+            turn = 0;
+            steer(dir, .45f);
+            e.yaw = yawOf(e.aim);
+            want = e.aim * (23 * sqrtf(rage));
+            vec3 n = e.p + e.aim * 3.0f;
+            if (wall(3.0f) && !land.walk(n.x + e.aim.x, n.z + e.aim.z)) {
+                e.st = 0, e.st_t = 0;
+                e.stun = 2.4f;
+                want = V(0, 0, 0);
+                e.v = e.aim * -5;
+                cue(S_CRASH, e.p, 1.4f, .5f);
+                shake = tmax(shake, .8f);
+                sparks(n + V(0, 1, 0), V(1.4f, 1, .5f), 30, 12, .06f);
+            }
+            if (e.st_t > 1.8f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 2) { // round and round you, dropping coals
+            float R0 = lerpf(13, 6.5f, clampf(e.st_t / 5, 0, 1));
+            vec3 t = V(-dir.z, 0, dir.x) * (dot(V(-dir.z, 0, dir.x), e.aim) < 0 ? -1.0f : 1.0f);
+            steer(norm(t + dir * clampf((L - R0) * .22f, -.9f, 1.2f)), wall(3) ? 6.0f : 2.8f);
+            want = e.aim * (14.5f * sqrtf(rage));
+            if (e.cd <= 0 && zones.size() < 170) e.cd = .13f, zones.push_back({ ZN_FIRE, e.long_ ? e.tail[3] : e.p, 1.3f, 0, 0, 2.6f, 5, 0, R(0, .9f), false, true, E_TRAIN });
+            if (e.st_t > 5.5f) e.st = 0, e.st_t = 0;
+        } else { // all change
+            steer(go, 1.2f);
+            want = e.aim * 3;
+            e.act = .5f + .5f * sinf(e.t * 12);
+            if (e.cd <= 0) {
+                e.cd = .28f / rage;
+                vec3 c = e.long_ ? e.tail[e.look % 4] : e.p;
+                if (e.look % 2 == 0) summon.push_back({ -E_GNASHER - 1, c });
+                lob(Z_TOASTER, c + V(0, 1.5f, 0), me.pos + me.vel * R(0, 1) + V(R(-5, 5), 0, R(-5, 5)), 1.3f, 2.2f, 17, -1, 5, E_TRAIN);
+                e.look++;
+                cue(S_TOAST, c, .7f, .6f);
+            }
+            if (e.st_t > 2.2f) e.st = 0, e.st_t = 0;
+        }
+    }
+    void piano(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn, bool act) {
+        (void)to;
+        float rage = 1 + .6f * (1 - e.hp / e.max);
+        turn = 4;
+        if (!act) {
+            want = V(0, 0, 0);
+            return;
+        }
+        if (e.st == 0) {
+            want = want * rage;
+            e.act = approach(e.act, 0, dt * 2);
+            if (e.st_t > 2.5f / rage && L < 32) {
+                e.n = (e.n + 1) % 3;
+                e.st = 1 + e.n; // 1 scales, 2 strings, 3 gallop
+                e.st_t = 0, e.cd = .5f, e.look = 0;
+                cue(S_CHORD, e.p, 1.2f, e.st == 1 ? 1.2f : e.st == 2 ? .9f : .7f);
+            }
+        } else if (e.st == 1) { // scales: each key runs down the street
+            want = V(0, 0, 0);
+            e.act = approach(e.act, .7f, dt * 3);
+            if (e.cd <= 0 && e.look < 4) {
+                e.cd = 1.05f / rage;
+                float a0 = yawOf(dir) + (e.look & 1 ? .24f : 0);
+                for (int j = -2; j <= 2; j++)
+                    for (int k = 0; k < 8; k++) {
+                        float a = a0 + j * .48f, q = 3.5f + k * 2.7f;
+                        zones.push_back({ ZN_BLAST, ground_(e.p + V(sinf(a) * q, 0, -cosf(a) * q)), 1.35f + k * .10f, 0, .70f + k * .085f, 0, 19, 0, 0, false, true, E_PIANO });
+                    }
+                for (int k = 0; k < 4; k++) cue(S_KEY, e.p, .8f, powf(2, ((e.look * 5 + k * 4) % 12) / 12.0f));
+                e.look++;
+                e.squash = -.08f;
+            }
+            if (e.look >= 4 && e.st_t > 4.6f / rage) e.st = 0, e.st_t = 0;
+        } else if (e.st == 2) { // its strings go across the street, and then they snap
+            want = V(0, 0, 0);
+            e.act = approach(e.act, 1, dt * 3);
+            if (e.cd <= 0 && e.look < 3) {
+                e.cd = 1.45f / rage;
+                float a = R(0, PI);
+                int N = 4 + e.look;
+                for (int k = 0; k < N; k++) {
+                    vec3 s = V(cosf(a), 0, sinf(a)) * ((k - (N - 1) * .5f) * 3.1f + (k ? R(-.5f, .5f) : 0));
+                    zones.push_back({ ZN_STRING, ground_(me.pos + V(me.vel.x, 0, me.vel.z) * .3f + s), 17, 0, 1.05f, .2f, 22, 0, a + (e.look == 2 ? (k & 1 ? .5f : -.5f) : 0), false, true, E_PIANO });
+                }
+                cue(S_STRETCH, me.pos, .8f, 1.3f);
+                e.look++;
+            }
+            if (e.look >= 3 && e.st_t > 5.0f / rage) e.st = 0, e.st_t = 0;
+        } else { // three bars of gallop
+            want = V(0, 0, 0);
+            e.act = .3f + .5f * fabsf(sinf(e.t * 9));
+            if (e.up && e.leapT <= 0) e.up = false, e.p = ground_(e.p); // caught on something
+            if (!e.up) {
+                if (e.look & 1) { // just came down
+                    e.look++;
+                    e.cd = .42f / rage;
+                    e.squash = .3f;
+                    if (L < 4.4f && me.pos.y - e.p.y < 3) hitMe(FOES[E_PIANO].dmg, e.p, E_PIANO);
+                    rings.push_back({ e.p, 1.5f, 11, 11, 18, false, E_PIANO });
+                    puff(e.p, V(.6f, .55f, .5f), 10, 5, .8f);
+                    breakThings(e.p, 4);
+                    shake = tmax(shake, .7f);
+                    cue(S_CHORD, e.p, 1.1f, R(.6f, .8f)), cue(S_STOMP, e.p, 1, .8f);
+                } else if (e.look >= 6)
+                    e.st = 0, e.st_t = 0;
+                else if (e.cd <= 0) {
+                    vec3 d = delta(landing(me.pos + V(me.vel.x, 0, me.vel.z) * .4f), e.p);
+                    float l = sqrtf(d.x * d.x + d.z * d.z), T = .85f;
+                    if (l > 15) d = d * (15 / l), d.y = land.ground(e.p.x + d.x, e.p.z + d.z) - e.p.y;
+                    zones.push_back({ ZN_BLAST, ground_(e.p + d), 4.4f, 0, T, -1, 0, 0, 0, false, false, E_PIANO });
+                    e.v = V(d.x / T, (d.y + .5f * 20 * T * T) / T, d.z / T);
+                    e.up = true;
+                    e.leapT = 1.6f;
+                    e.look++;
+                    e.squash = -.3f;
+                }
+            }
+        }
+    }
+    vec3 landing(vec3 q) { // the nearest spot with room for something big
+        int bx = (int)floorf(q.x / CELL), bz = (int)floorf(q.z / CELL);
+        for (int rr = 0; rr < 14; rr++)
+            for (int k = 0; k < (rr ? rr * 8 : 1); k++) {
+                float a = 2 * PI * k / tmax(1, rr * 8);
+                int c = Land::I(bx + (int)roundf(cosf(a) * rr), bz + (int)roundf(sinf(a) * rr));
+                if (!wide(c)) return rr ? ground_(V((c & 255) * CELL + 1, 0, (c >> 8) * CELL + 1)) : ground_(q);
+            }
+        return ground_(q);
+    }
+    static const int WALTZ = 6;
+    static vec3 waltzAt(const Mob& e, int k) { // six lights that dance around where you stood
+        float q = e.st_t * .9f, a = q * (k & 1 ? 1.0f : -1.0f) + k * PI / 3, r = 2.2f + 8.5f * fabsf(sinf(q * .8f + (k & 1) * .7f));
+        return canon(e.aim + V(sinf(a) * r, 0, cosf(a) * r));
+    }
+    void chand(Mob& e, vec3 to, vec3 dir, float L, float sp, bool act) { // hangs from nothing at all
+        float rage = 1 + .6f * (1 - e.hp / e.max), g = land.ground(e.p.x, e.p.z), sky = tmax(g, me.pos.y) + 7.5f;
+        vec3 want = V(0, 0, 0);
+        if (e.st == 0) {
+            e.act = approach(e.act, 0, dt * 2);
+            vec3 o = to - dir * 6.5f + V(-dir.z, 0, dir.x) * (sinf(e.t * .5f) * 5);
+            o.y = sky - e.p.y;
+            want = norm(o) * tmin(sp, len(o) * 1.6f);
+            if (act && e.st_t > 2.4f / rage && L < 24) {
+                e.n = (e.n + 1) % 4;
+                e.st = e.n == 0 ? 4 : e.n; // 1 crystals, 2 comes down, 3 waltz, 4 guests
+                e.st_t = 0, e.cd = .4f, e.look = 0;
+                e.aim = ground_(me.pos);
+                cue(e.st == 3 ? S_CHORD : S_GLASS, e.p, 1.1f, e.st == 3 ? 1.5f : .8f);
+            }
+        } else if (e.st == 1) {
+            e.act = 1;
+            want = V(0, (sky - e.p.y) * 2, 0);
+            if (e.cd <= 0) {
+                e.cd = .15f / rage;
+                vec3 q = me.pos + me.vel * R(0, 1.2f) + V(R(-6, 6), 0, R(-6, 6));
+                lob(Z_CRYSTAL, e.p + V(R(-1.4f, 1.4f), -.4f, R(-1.4f, 1.4f)), q, 1.15f, 1.8f, 18, -1, 2.5f, E_CHAND);
+                if (e.look++ % 3 == 0) cue(S_GLASS, e.p, .4f, R(1.4f, 1.9f));
+            }
+            if (e.st_t > 3) e.st = 0, e.st_t = 0;
+        } else if (e.st == 2) { // finds the spot above your head
+            e.act = tmin(1.0f, e.st_t / 1.4f);
+            if (e.st_t < 1.15f) e.aim = ground_(me.pos + V(me.vel.x, 0, me.vel.z) * .25f);
+            vec3 o = delta(e.aim + V(0, 9, 0), e.p);
+            want = o * 3.2f;
+            if (len(want) > 24) want = norm(want) * 24;
+            if (e.st_t > 1.6f && act) e.st = 5, e.st_t = 0, cue(S_WHOOSH, e.p, 1.2f, .6f);
+        } else if (e.st == 5) { // and is dropped
+            e.v = V(0, e.v.y - 60 * dt, 0);
+            e.p += e.v * dt;
+            if (e.p.y < g + 1.15f) {
+                e.p.y = g + 1.15f;
+                e.st = 6, e.st_t = 0;
+                e.stun = 2.6f;
+                e.v = V(0, 0, 0);
+                vec3 c = ground_(e.p);
+                if (L < 4.4f && me.pos.y - g < 3) hitMe(34, c, E_CHAND);
+                rings.push_back({ c, 1.5f, 15, 12, 20, false, E_CHAND });
+                for (int k = 0; k < 9; k++) {
+                    float a = k * 2 * PI / 9;
+                    lob(Z_CRYSTAL, c + V(0, 1.5f, 0), c + V(sinf(a), 0, cosf(a)) * 9.5f, .95f, 1.6f, 15, -1, 3.5f, E_CHAND);
+                }
+                breakThings(c, 4.5f);
+                puff(c, V(.7f, .68f, .7f), 16, 6, .9f);
+                sparks(c + V(0, 1, 0), V(1.2f, 1.4f, 1.6f), 34, 12, .05f);
+                shake = tmax(shake, 1.1f);
+                cue(S_GLASS, c, 1.4f, .5f), cue(S_CRASH, c, 1.2f, .6f);
+            }
+            e.p = canon(e.p);
+            return;
+        } else if (e.st == 6) {
+            e.act = 0;
+            if (e.stun <= 0) e.st = 0, e.st_t = 0;
+            return;
+        } else if (e.st == 3) {
+            e.act = tmin(1.0f, e.st_t);
+            vec3 o = delta(e.aim + V(0, sky - e.aim.y, 0), e.p);
+            want = o * 1.5f;
+            if (act && e.st_t > .9f)
+                for (int k = 0; k < WALTZ; k++) {
+                    vec3 d = delta(me.pos, waltzAt(e, k));
+                    if (d.x * d.x + d.z * d.z < 1.5f * 1.5f && fabsf(me.pos.y - e.aim.y) < 5) hitMe(17, e.aim, E_CHAND);
+                }
+            if (fmodf(e.st_t, .62f) < dt) cue(S_KEY, e.aim, .7f, (int)(e.st_t / .62f) % 3 ? 1.5f : 1);
+            if (e.st_t > 6) e.st = 0, e.st_t = 0;
+        } else { // some friends of hers
+            e.act = .6f;
+            if (e.cd <= 0 && e.look < 8) {
+                e.cd = .14f, e.look++;
+                summon.push_back({ e.look % 4 ? E_BOOKBAT : E_BROLLY, e.p + V(R(-2, 2), 0, R(-2, 2)) });
+            }
+            if (e.st_t > 1.8f) e.st = 0, e.st_t = 0;
+        }
+        if (!act) want = V(0, 0, 0);
+        e.v = e.v + (want - e.v) * tmin(1.0f, (e.st == 2 ? 8 : 2.6f) * dt);
+        vec3 n = e.p + e.v * dt;
+        n.y = tmax(n.y, g + 1.8f);
+        const vec3 at = n;
+        land.near_(at, 1.7f, [&](const Shape& s) {
+            vec3 m;
+            float d = Land::dist(s, delta(at, s.c), m);
+            if (d < 1.7f) n += m * ((1.7f - d) * .4f) + V(0, 5 * dt, 0);
+        });
+        e.p = canon(n);
+        face(e, dir, 4);
     }
 
     // ---- bosses
@@ -3043,11 +3813,12 @@ struct Game {
             else if (q.then == -2)
                 zones.push_back({ ZN_BLAST, q.b, q.r, 0, .75f, 0, q.dmg, 0, 1, true, true });
             else {
-                if (len(delta(chest(), q.b + V(0, .6f, 0))) < q.r + .2f) hitMe(q.dmg, q.b, q.mesh == Z_TOAST ? (int)E_POPPER : q.then == ZN_ICE ? (int)E_VAN : (int)E_HOUSE);
+                if (len(delta(chest(), q.b + V(0, .6f, 0))) < q.r + .2f) hitMe(q.dmg, q.b, q.who >= 0 ? q.who : q.mesh == Z_TOAST ? (int)E_POPPER : q.then == ZN_ICE ? (int)E_VAN : (int)E_HOUSE);
                 puff(q.b, V(.5f, .45f, .42f), 4, 2, .4f);
-                bits(q.b + V(0, .2f, 0), q.mesh == Z_TOAST ? V(.6f, .36f, .16f) : q.then == ZN_ICE ? V(.98f, .8f, .86f) : V(.6f, .5f, .4f), 7, 5);
+                if (q.mesh == Z_CRYSTAL || q.mesh == Z_CUBE) sparks(q.b + V(0, .3f, 0), V(1.0f, 1.3f, 1.5f), 6, 6), cue(S_GLASS, q.b, .35f, R(1.2f, 1.7f));
+                bits(q.b + V(0, .2f, 0), q.mesh == Z_CRYSTAL || q.mesh == Z_CUBE ? V(.75f, .88f, 1.0f) : q.mesh == Z_TOAST ? V(.6f, .36f, .16f) : q.then == ZN_ICE ? V(.98f, .8f, .86f) : V(.6f, .5f, .4f), 7, 5);
                 cue(S_SPLAT, q.b, .5f, R(.8f, 1.2f));
-                if (q.then >= 0) zones.push_back({ q.then, q.b, q.r * .85f, 0, 0, q.then == ZN_FIRE ? 2.6f : 6.0f, 5, 0, R(0, .9f), false, true });
+                if (q.then >= 0) zones.push_back({ q.then, q.b, q.r * .85f, 0, 0, q.then == ZN_FIRE ? 2.6f : 6.0f, 5, 0, R(0, .9f), false, true, q.who });
             }
         }
         for (size_t i = 0; i < zones.size(); i++) {
@@ -3063,14 +3834,30 @@ struct Game {
                     if (z.life >= 0) {
                         const Zone q = z; // a blast can add zones, and then z is somewhere else
                         bool balloon = q.seed > .5f, mineToo = q.seed > .1f && !balloon, car = mineToo && q.seed > .25f;
-                        lastBlame = balloon ? (int)E_BOOMLOON : mineToo ? -1 : (int)E_CLOCK;
+                        lastBlame = q.who >= 0 ? q.who : balloon ? (int)E_BOOMLOON : mineToo ? -1 : (int)E_CLOCK;
                         if (q.foes) blast(q.p + V(0, .4f, 0), q.r, (60 + 15 * minute()) * (car ? 2.4f : 1) * (mineToo ? st.dmg : 1), true, false, car ? 17.0f : 12.0f, mineToo ? &handW : 0, balloon);
-                        else blast(q.p + V(0, .4f, 0), q.r, 0, false, false);
+                        else if (q.who == E_PIANO) { // a note, and not a bomb
+                            glow(q.p + V(0, .5f, 0), V(1.4f, .8f, .4f), q.r * .75f, .22f);
+                            sparks(q.p + V(0, .2f, 0), V(1.5f, .9f, .4f), 3, 7);
+                            shake = tmax(shake, .15f);
+                            if (R() < .3f) cue(S_KEY, q.p, .35f, R(.5f, 2));
+                        } else blast(q.p + V(0, .4f, 0), q.r, 0, false, false);
                         if (q.me && len(delta(chest(), q.p + V(0, .4f, 0))) < q.r + .3f) hitMe(q.dmg, q.p, lastBlame);
                     }
                 }
+            } else if (z.kind == ZN_STRING) {
+                if (z.t >= z.delay && z.tick > -900) { // twang. once
+                    z.tick = -1000;
+                    vec3 a = dirFrom(z.seed, 0), h = V(0, .9f, 0);
+                    float u = dot(d, a), w = fabsf(d.x * a.z - d.z * a.x);
+                    if (fabsf(u) < z.r && w < .62f && d.y < 1.3f && d.y > -1.6f) hitMe(z.dmg, z.p, z.who);
+                    bolt(z.p + h - a * z.r, z.p + h + a * z.r, V(1.5f, .95f, .4f), .05f, .22f);
+                    cue(S_TWANG, z.p, .8f, R(.5f, .9f));
+                }
+                gone = z.t > z.delay + z.life;
             } else {
                 gone = z.t > z.life;
+                if (z.kind == ZN_TEA && in) hitMe(6, z.p, z.who);
                 if (z.kind == ZN_PAINT && z.tick <= 0) {
                     z.tick = .32f;
                     WSlot* g = gun(WP_PAINT);
@@ -3080,10 +3867,10 @@ struct Game {
                         hurt(e, z.dmg, V(0, 0, 0), 0, g);
                     });
                 }
-                if (z.kind == ZN_FIRE && in) hitMe(6, z.p, E_POPPER);
+                if (z.kind == ZN_FIRE && in) hitMe(6, z.p, z.who >= 0 ? z.who : E_POPPER);
                 if (z.kind == ZN_ICE && in) {
                     me.slowT = .25f;
-                    if (z.tick <= 0) z.tick = .9f, hitMe(5, z.p, E_VAN);
+                    if (z.tick <= 0) z.tick = .9f, hitMe(5, z.p, z.who >= 0 ? z.who : E_VAN);
                 }
             }
             if (gone) {
@@ -3100,7 +3887,7 @@ struct Game {
                 float l = sqrtf(d.x * d.x + d.z * d.z);
                 if (fabsf(l - r.r) < .55f + r.v * dt && d.y < .75f && d.y > -2.5f && r.r < r.maxR) {
                     r.hit = true;
-                    hitMe(r.dmg, r.p, E_WASHER);
+                    hitMe(r.dmg, r.p, r.who >= 0 ? r.who : E_WASHER);
                 }
             }
             if (r.r > r.maxR) rings[i] = rings.back(), rings.pop_back(), i--;
@@ -3114,7 +3901,7 @@ struct Game {
                 WSlot* g = gun(WP_BOOMBOX);
                 int n = 0;
                 nearMobs(chest(), tmin(p.r, p.maxR), [&](Mob& e, float) {
-                    if (e.pulse == p.id) return;
+                    if (e.pulse >= p.id) return; // each beat once: the later one has the higher number
                     e.pulse = p.id;
                     vec3 d = delta(e.p, me.pos);
                     d.y = .6f;
@@ -3520,6 +4307,8 @@ struct Game {
             vec3 d = delta(e.aim, e.p);
             p.aim = e.st == 2 && len(d) > .1f ? norm(d) : V(.12f, -1, .08f);
         }
+        if (e.kind == E_HOSER || e.kind == E_TRAIN) p.tail = e.long_ ? e.tail : 0;
+        if (e.kind == E_FRIDGE) p.pitch = -PI * .5f * e.tip;
         if (e.kind == E_HOOVER) p.n = 0;
         if (e.stun > 0 && e.kind < BOSS0) p.pos.y += fabsf(sinf(e.t * 25)) * .04f;
         return p;

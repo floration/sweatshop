@@ -41,7 +41,7 @@ template <class F> static void fields(F f) {
     Cfg& c = P.cfg;
     f("volume", &c.volume, 1), f("music", &c.music, 1), f("sens", &c.sens, 1), f("fov", &c.fov, 1), f("fullscreen", &c.fullscreen, 1), f("vsync", &c.vsync, 1);
     f("lines", &c.lines, 1), f("shake", &c.shake, 1), f("numbers", &c.numbers, 1), f("coins", &P.m.coins, 1), f("kills", &P.m.kills, 1), f("nights", &P.m.nights, 1);
-    f("perk", P.m.perk, (int)K_COUNT), f("seen", P.m.seen, (int)E_COUNT);
+    f("perk", P.m.perk, (int)K_COUNT), f("met", P.m.seen, (int)E_COUNT), f("wave", P.m.wave, STAGES);
 }
 template <class F> static void flags(F f) {
     f("chore", P.m.chore, (int)H_COUNT), f("dawn", P.m.dawn, STAGES), f("person", P.m.person, CHARS), f("place", P.m.place, STAGES);
@@ -83,6 +83,7 @@ static void load() {
         flags([&](const char* n, bool* v, int k) {
             if (!strcmp(n, w) && i >= 0 && i < k) v[i] = x != 0;
         });
+        if (!strcmp(w, "seen") && i >= 0 && i < 17) P.m.seen[i < 13 ? i : BOSS0 + i - 13] = x; // from before the second batch moved in
         if (!strcmp(w, "best") && i >= 0 && i < STAGES) P.m.best[i] = (float)x;
     }
     fclose(f);
@@ -222,7 +223,7 @@ static void setFullscreen(bool on) {
 static void hear(float dt) { // what this frame sounded like
     Game& g = P.g;
     vec3 right = P.f.view.r;
-    static const float LOUD[S_COUNT] = { .5f, .5f, .6f, .6f, .8f, .7f, .6f, 1, .5f, .6f, .8f, .7f, .35f, .5f, .6f, .5f, .6f, .8f, .8f, .7f, .5f, .8f, .8f, .5f, .7f, .8f, .5f, 1, .7f, .9f, .9f, .6f, .6f, .8f, 1, .7f, .8f, .9f, .5f, .7f, .5f, .8f, .6f, .8f, .35f, .7f, .85f, 1, .55f, .5f, .6f, .6f, .35f, .4f, .5f, .7f, .7f, .55f, .8f };
+    static const float LOUD[S_COUNT] = { .5f, .5f, .6f, .6f, .8f, .7f, .6f, 1, .5f, .6f, .8f, .7f, .35f, .5f, .6f, .5f, .6f, .8f, .8f, .7f, .5f, .8f, .8f, .5f, .7f, .8f, .5f, 1, .7f, .9f, .9f, .6f, .6f, .8f, 1, .7f, .8f, .9f, .5f, .7f, .5f, .8f, .6f, .8f, .35f, .7f, .85f, 1, .55f, .5f, .6f, .6f, .35f, .4f, .5f, .7f, .7f, .55f, .8f, .5f, .8f, .8f, .6f, .6f, .6f };
     for (const Cue& c : g.cues) {
         if (c.here)
             A.ui(c.snd, c.gain * LOUD[c.snd] * .7f, c.rate);

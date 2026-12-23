@@ -4,6 +4,8 @@ rem If the Vulkan SDK's glslc is installed the shaders are recompiled into src\s
 setlocal
 cd /d "%~dp0"
 if not exist obj mkdir obj
+rem A new round of tests replaces the pictures of the last one: they add up, and disks fill.
+if exist test.req del /q shots\*.png 2>nul
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\hangtown\vkheaders xcopy /e /i /q /y ..\hangtown\vkheaders vkheaders >nul
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"

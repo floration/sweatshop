@@ -32,6 +32,28 @@ struct Bot {
             }
             if (e.kind == E_LAMPER && e.st == 1 && len(delta(p, e.aim)) < 2.5f) c += 6 * skill;
             if (e.kind == E_BROLLY && (e.st == 1 || e.st == 2) && len(delta(p, e.aim)) < 2.0f) c += 7 * skill;
+            if ((e.kind == E_SAUCER && e.st) || (e.kind == E_IRON) || (e.kind == E_HOSER && e.st)) { // whatever comes down a line
+                float u = dot(d, e.aim), s = fabsf(d.x * e.aim.z - d.z * e.aim.x);
+                if (u > 0 && u < 13 && s < 1.5f) c += 5 * skill;
+            }
+            if (e.kind == E_TRAIN) {
+                float u = dot(d, e.aim), s = fabsf(d.x * e.aim.z - d.z * e.aim.x);
+                if (u > -1 && u < (e.st == 1 || e.st == 4 ? 30.0f : 8.0f) && s < 2.6f) c += 14 * skill;
+                if (e.long_)
+                    for (int k = 0; k < 4; k++)
+                        if (len(delta(p, e.tail[k])) < 2.4f) c += 9 * skill;
+            }
+            if (e.kind == E_FRIDGE) {
+                vec3 f = dirFrom(e.yaw, 0);
+                if (e.st == 1 && L < 16 && dot(d, f) > .84f * len(d)) c += 8 * skill;
+                if (e.st == 4 && Game::inFall(e, p)) c += 14 * skill;
+            }
+            if (e.kind == E_CHAND) {
+                if ((e.st == 2 || e.st == 5) && len(delta(p, e.aim)) < 5) c += 14 * skill;
+                if (e.st == 3)
+                    for (int k = 0; k < Game::WALTZ; k++)
+                        if (len(delta(p, Game::waltzAt(e, k))) < 2.2f) c += 8 * skill;
+            }
             if (e.kind == E_TV && e.st == 1 && e.st_t > .7f) {
                 float u = dot(d, e.aim), s = fabsf(d.x * e.aim.z - d.z * e.aim.x);
                 if (u > 0 && s < 1.2f) c += 6 * skill;
@@ -41,6 +63,11 @@ struct Bot {
             if (z.me || (z.kind == ZN_BLAST && z.life < 0)) {
                 vec3 d = delta(p, z.p);
                 d.y = 0;
+                if (z.kind == ZN_STRING) {
+                    vec3 a = dirFrom(z.seed, 0);
+                    if (z.t < z.delay + .05f && fabsf(d.x * a.z - d.z * a.x) < 1.1f) c += 10 * skill;
+                    continue;
+                }
                 if (len(d) < z.r + .7f) c += (z.kind == ZN_BLAST ? 12 : 5) * skill;
             }
         for (const Lob& l : g.lobs)
@@ -107,7 +134,8 @@ struct Bot {
             dash = near_ >= 2 && me.dashes > 0 && rnd01(r) < .5f + .5f * skill;
             for (const Mob& e : g.mobs) {
                 if (e.dead) continue;
-                if ((e.kind == E_TROLLEY || e.kind == E_VAN) && e.st == 2 && len(delta(e.p, me.pos)) < 6 && rnd01(r) < skill) dash = true;
+                if (e.kind == E_SOCK && e.st == 1 && me.dashes > 0 && rnd01(r) < .12f * skill) dash = true;
+                if ((((e.kind == E_TROLLEY || e.kind == E_VAN) && e.st == 2) || (e.kind == E_TRAIN && e.st == 4)) && len(delta(e.p, me.pos)) < 6 && rnd01(r) < skill) dash = true;
             }
         }
         jump = false;
