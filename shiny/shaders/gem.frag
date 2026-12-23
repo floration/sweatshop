@@ -47,8 +47,12 @@ float leg(Gem q, vec3 p, vec3 d, float t, int ch, int b, inout float a) {
 vec3 across(vec3 d, vec3 n, float n1, float n2, vec3 push, out float F) {   // through a grooved facet: Snell's law with a sideways push. F is what stays behind
     float ci = -dot(d, n); vec3 t = ((d + n * ci) * n1 + push) / n2; float k = 1. - dot(t, t); if (k <= 0.) { F = 1.; return d; } float ct = sqrt(k), a = (n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), b = (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct); F = .5 * (a * a + b * b); return t - n * ct;
 }
+float coat(float ci, float n1, float n2, float nm, float l) {   // a facet with a thin film on it, see edge() in optics.glsl
+    n1 = abs(n1); n2 = abs(n2); float nf = max(n1, n2) > 2. ? 1.38 : 2.4; float k = n1 * n1 * (1. - ci * ci), c2 = 1. - k / (n2 * n2); if (c2 <= 0.) return 1.; float ct = sqrt(c2), cf = sqrt(max(1. - k / (nf * nf), 1e-4)); vec2 r = vec2((n1 * ci - nf * cf) / (n1 * ci + nf * cf), (nf * ci - n1 * cf) / (nf * ci + n1 * cf)), s = vec2((nf * cf - n2 * ct) / (nf * cf + n2 * ct), (n2 * cf - nf * ct) / (n2 * cf + nf * ct)), x = 2. * r * s * cos(12.566371 * nf * cf * nm / l), R = (r * r + s * s + x) / (1. + r * r * s * s + x); return .5 * (R.x + R.y);
+}
 float walk(Gem q, vec3 p, vec3 d, vec3 n, float ior, int ch, vec3 eye, vec3 g0, float um) {   // g0: the grooves where the ray goes in. um: this color's wavelength in microns
-    int cnt = int(q.info.x), base = int(q.info.y); bool cd = dot(g0, g0) > 0.; float ci = max(-dot(d, n), 0.), F = fres(ci, 1., ior); vec3 in_ = cd ? across(d, n, 1., ior, g0 * um, F) : vec3(0);
+    const int ck = int(q.c2.w + .5); const float fo = ck == 5 ? .05 : vec3(q.b0.w, q.b1.w, q.b2.w)[ch]; if (ck > 1 && n.z < -.02) return fo * envGem(W(q, reflect(d, n)), eye)[ch];
+    int cnt = int(q.info.x), base = int(q.info.y); bool cd = dot(g0, g0) > 0.; float ci = max(-dot(d, n), 0.), F = fres(ci, 1., ior); vec3 in_ = cd ? across(d, n, 1., ior, g0 * um, F) : vec3(0); if (ck == 1) F = coat(ci, 1., ior, q.gl.w, um * 1000.);
     gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; float L = F * envGem(W(q, reflect(d, n)), eye)[ch], a = 1. - F; if (a < .001) return L; d = cd ? in_ : refract(d, n, 1. / ior);
     const int pk = int(q.fx.w + .5), at = base + cnt; const int most = pk > 0 ? 16 : 9; for (int b = 0; b < most; b++) {
         float t = 1e9; int hit = -1; for (int i = 0; i < cnt; i++) { vec4 P = pl[(base + i) * 2]; float dn = dot(P.xyz, d); if (dn > 1e-5) { float s = max((P.w - dot(P.xyz, p)) / dn, 0.); if (s < t) { t = s; hit = i; } } }
@@ -62,7 +66,8 @@ float walk(Gem q, vec3 p, vec3 d, vec3 n, float ior, int ch, vec3 eye, vec3 g0, 
         }
         L += leg(q, p, d, t, ch, b, a); p += d * t; vec3 m = bump(pl[(base + hit) * 2].xyz, p, pl[(base + hit) * 2 + 1].x);
         float c = dot(d, m); if (c <= 0.) { m = pl[(base + hit) * 2].xyz; c = dot(d, m); }
-        vec3 gv = pl[(base + hit) * 2 + 1].yzw, e; float f; bool gr = dot(gv, gv) > 0.; if (gr) e = across(d, -m, ior, 1., gv * um, f); else f = fres(c, ior, 1.); if (f < 1.) { if (!gr) e = refract(d, -m, ior); L += a * (1. - f) * envGem(W(q, e), eye)[ch]; a *= f; }
+        if (ck > 1 && pl[(base + hit) * 2].z < -.02) { a *= ck == 5 ? fres(c, ior, 1.52) : mix(fo, 1., pow(1. - c, 5.)); d = reflect(d, m); if (a < .012) break; continue; }
+        vec3 gv = pl[(base + hit) * 2 + 1].yzw, e; float f; bool gr = dot(gv, gv) > 0.; if (gr) e = across(d, -m, ior, 1., gv * um, f); else f = ck == 1 ? coat(c, ior, 1., q.gl.w, um * 1000.) : fres(c, ior, 1.); if (f < 1.) { if (!gr) e = refract(d, -m, ior); L += a * (1. - f) * envGem(W(q, e), eye)[ch]; a *= f; }
         d = reflect(d, m); if (a < .012) break;
     }
     return L + a * .10;

@@ -6,7 +6,7 @@
 enum { FAM_PURPLE, FAM_YELLOW, FAM_RED, FAM_WHITE, FAM_GREEN, FAM_BLUE, FAM_PINK, FAM_N };
 static const char* FAM_NAME[FAM_N] = { "purple", "yellow", "red", "colorless", "green", "blue", "pink" };
 struct Species { const char* name; float n, disp; vec3 tint; int price, tier, fam, habit, pav; const char* fact; };   // tint: what is left of white light after crossing one radius
-static const Species GEMS[] = {
+static Species GEMS[] = {
     { "Amethyst",         1.544f, .013f, { .62f, .28f, .86f }, 18,  0, FAM_PURPLE, 0, 43, "Quartz, n 1.544. Six-sided prisms." },
     { "Citrine",          1.544f, .013f, { .98f, .74f, .22f }, 16,  0, FAM_YELLOW, 0, 43, "Quartz, n 1.544. Golden to burnt orange." },
     { "Garnet",           1.790f, .024f, { .80f, .10f, .10f }, 26,  0, FAM_RED,    1, 41, "Almandine, n 1.79. Grows as twelve-faced balls." },
@@ -98,6 +98,7 @@ static const Species GEMS[] = {
     { "Titanium sapphire",1.762f, .018f, { .94f, .34f, .40f }, 0, 9, FAM_PINK,   0, 41, "Makes the shortest laser pulses there are." },
     { "Cobalt spinel",    1.727f, .020f, { .10f, .22f, .92f }, 0, 9, FAM_BLUE,   0, 41, "The blue in old class rings. Hides a red glow." },
     { "Pink lab diamond", 2.417f, .044f, { .97f, .60f, .70f }, 0, 9, FAM_PINK,   0, 41, "Missing atoms make the pink, and an orange glow." },
+    { "Your own invention", 2.000f, .100f, { .80f, .62f, .96f }, 0, 9, FAM_WHITE, 0, 41, "Whatever you mixed on the Mix tab." },   // always last; the lab rewrites it, see Mix
 };
 // what a material does beyond bending and tinting. The numbers match gem.frag; anything from FX_METAL up lets no light in.
 enum { FX_NONE, FX_CHANGE, FX_ZONES, FX_PLEO, FX_OPAL, FX_SHEEN, FX_NEEDLES, FX_HAZE, FX_METAL, FX_SOLID };
@@ -114,12 +115,12 @@ static MatFx matFx(int m) {
     if (is("Neodymium glass")) set(FX_CHANGE, 0, V(.94f, .50f, .66f)); for (auto& s : SP) if (is(s.n)) f.split = s.s;
     for (auto& g : GL2) if (is(g.n)) f.glow = g.g; for (auto& g : GL) if (is(g.n)) f.glow = g.g; return f;
 }
-static const MatFx& fxOf(int m) { static MatFx T[sizeof GEMS / sizeof GEMS[0]]; static bool made = false; if (!made) { for (int i = 0; i < (int)(sizeof GEMS / sizeof GEMS[0]); i++) T[i] = matFx(i); made = true; } return T[m]; }
+static MatFx& fxOf(int m) { static MatFx T[sizeof GEMS / sizeof GEMS[0]]; static bool made = false; if (!made) { for (int i = 0; i < (int)(sizeof GEMS / sizeof GEMS[0]); i++) T[i] = matFx(i); made = true; } return T[m]; }
 static bool opaque(int m) { return fxOf(m).kind >= FX_METAL; }
-static const int NGEM = 13, NMAT = sizeof GEMS / sizeof GEMS[0];   // the shop's stones, and everything the lab can cut
+static const int NGEM = 13, NMAT = sizeof GEMS / sizeof GEMS[0], MIX = NMAT - 1;   // the shop's stones, everything the lab can cut, and the one you invent yourself
 static const float DENSITY[] = { 2.65f, 2.65f, 4.05f, 3.55f, 3.34f, 2.72f, 3.06f, 2.72f, 4.00f, 4.00f, 3.35f, 4.00f, 3.52f, 2.65f, 2.75f, 3.60f, 4.69f, 3.61f, 3.84f, 3.53f, 4.09f, 3.22f, 5.80f, 5.13f, 4.25f, 3.18f, 2.50f, 3.60f, 2.00f, 1.08f, 2.40f, .917f,
     3.73f, 3.06f, 2.65f, 2.61f, 3.15f, 2.10f, 2.10f, 2.56f, 2.69f, 2.65f, 2.60f, 3.06f, 3.65f, 2.80f, 3.18f, 2.35f, 19.3f, 9.78f, 5.00f, 5.26f, 14.2f, 3.90f, 2.75f, 2.70f, 1.00f, 1.42f, 1.04f, 1.35f, 5.32f, .10f, .0012f, 2.50f,
-    4.25f, 4.25f, 6.70f, 4.64f, 7.46f, 6.02f, 7.01f, 6.00f, 4.24f, 4.24f, 4.55f, 4.55f, 7.08f, 5.68f, 5.27f, 4.82f, 4.14f, 7.13f, 3.22f, 5.80f, 2.80f, 3.98f, 3.64f, 3.52f };   // grams per cubic centimeter
+    4.25f, 4.25f, 6.70f, 4.64f, 7.46f, 6.02f, 7.01f, 6.00f, 4.24f, 4.24f, 4.55f, 4.55f, 7.08f, 5.68f, 5.27f, 4.82f, 4.14f, 7.13f, 3.22f, 5.80f, 2.80f, 3.98f, 3.64f, 3.52f, 4.00f };   // grams per cubic centimeter
 static_assert(sizeof DENSITY / sizeof DENSITY[0] == NMAT, "every material needs a density");
 
 static const int MAXPL = 96;
@@ -198,13 +199,14 @@ static Optics opticsOf(int m) {
         { "Cerium YAG", { { 455, 28, 2.2f } } }, { "Tsavorite", { { 430, 30, 1.3f }, { 605, 35, 1.2f } } }, { "Blue zircon", { { 640, 70, .6f }, { 653, 4, .5f } } }, { "Pink lab diamond", { { 550, 45, .35f }, { 637, 3, .4f } } }, { "Aquamarine", { { 750, 110, .55f } } } };
     for (auto& b : B) if (!strcmp(b.n, GEMS[m].name)) memcpy(o.band, b.b, sizeof o.band); return o;
 }
+static bool g_mixed;   // the invented material has changed since it was last drawn
 static void drawStoneP(FrameDesc& F, const Stone& s, const std::vector<Poly>& P, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) {   // with its facets already worked out
     GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species); const MatFx& fx = fxOf(s.species); vec3 c2 = fx.kind >= FX_CHANGE && fx.kind <= FX_PLEO ? absorbOf(fx.c2) : fx.c2;
     if (fx.kind == FX_CHANGE) ab = mix(ab, c2, F.light == 2 ? 1.f : 0.f);   // warm light brings out the second color
     g.fx[0] = (float)fx.kind; g.fx[1] = fx.p; g.fx[2] = fx.split; g.fx[3] = 0; g.c2[0] = c2.x; g.c2[1] = c2.y; g.c2[2] = c2.z; g.c2[3] = 0; g.gl[0] = fx.glow.x; g.gl[1] = fx.glow.y; g.gl[2] = fx.glow.z; g.gl[3] = 0;
     g.r0[0] = x.x.x; g.r0[1] = x.y.x; g.r0[2] = x.z.x; g.r0[3] = x.p.x; g.r1[0] = x.x.y; g.r1[1] = x.y.y; g.r1[2] = x.z.y; g.r1[3] = x.p.y; g.r2[0] = x.x.z; g.r2[1] = x.y.z; g.r2[2] = x.z.z; g.r2[3] = x.p.z;
     g.ab[0] = ab.x; g.ab[1] = ab.y; g.ab[2] = ab.z; g.ab[3] = GEMS[s.species].n; g.info[0] = (float)s.n; g.info[1] = (float)base; g.info[2] = GEMS[s.species].disp; g.info[3] = size; g.ex[0] = (float)hl; g.ex[1] = glow; g.ex[2] = dirt; g.ex[3] = 0;
-    { static Optics T[NMAT]; static bool known[NMAT]; if (!known[s.species]) { T[s.species] = opticsOf(s.species); known[s.species] = true; } const Optics& o = T[s.species]; float reach = 0; for (auto& p : P) for (vec3 v : p.p) reach = tmax(reach, len(v)); g.sell[0] = o.S; g.sell[1] = o.C; g.sell[2] = GEMS[s.species].n < 0 ? -1.f : 1.f; g.sell[3] = reach; for (int i = 0; i < 3; i++) { for (int k = 0; k < 3; k++) g.band[i][k] = o.band[i][k]; g.band[i][3] = 0; } }
+    { static Optics T[NMAT]; static bool known[NMAT]; if (g_mixed && s.species == MIX) { known[MIX] = false; g_mixed = false; } if (!known[s.species]) { T[s.species] = opticsOf(s.species); known[s.species] = true; } const Optics& o = T[s.species]; float reach = 0; for (auto& p : P) for (vec3 v : p.p) reach = tmax(reach, len(v)); g.sell[0] = o.S; g.sell[1] = o.C; g.sell[2] = GEMS[s.species].n < 0 ? -1.f : 1.f; g.sell[3] = reach; for (int i = 0; i < 3; i++) { for (int k = 0; k < 3; k++) g.band[i][k] = o.band[i][k]; g.band[i][3] = 0; } }
     F.gems.push_back(g);
     for (int i = 0; i < s.n; i++) { for (int k = 0; k < 4; k++) F.planes.push_back(s.pl[i][k]); F.planes.push_back(s.rough[i]); F.planes.push_back(0); F.planes.push_back(0); F.planes.push_back(0); }
     for (auto& p : P) { auto Q = [&](vec3 v) { return MB::raw(v, V(0, 0, 1), V(1, 1, 1), 0, 0, 0, 0, (float)gi, (float)p.id); }; for (size_t i = 2; i < p.p.size(); i++) { F.gem.push_back(Q(p.p[0])); F.gem.push_back(Q(p.p[i - 1])); F.gem.push_back(Q(p.p[i])); } }

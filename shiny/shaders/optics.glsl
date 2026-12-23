@@ -6,7 +6,8 @@ layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 const int FX_ZONES = 2, FX_PLEO = 3, FX_OPAL = 4, FX_SHEEN = 5, FX_NEEDLES = 6, FX_HAZE = 7, FX_METAL = 8, FX_SOLID = 9;
 const float PI = 3.14159265;
 Gem q; int mode, cnt, base; float lam; vec3 bw;   // bw: how much of red, green and blue this wavelength belongs to
-void loadStone() { q = g[0]; mode = int(u.misc.w + .5); cnt = int(q.info.x); base = int(q.info.y); }
+void loadStone(int i) { q = g[i]; mode = int(u.misc.w + .5); cnt = int(q.info.x); base = int(q.info.y); }
+void loadStone() { loadStone(0); }
 uint rs; float rnd() { rs = rs * 747796405u + 2891336453u; uint w = ((rs >> ((rs >> 28u) + 4u)) ^ rs) * 277803737u; w = (w >> 22u) ^ w; return float(w >> 8u) / 16777216.; }
 void seed(uint x) { rs = (x ^ 61u) ^ (x >> 16u); rs *= 9u; rs ^= rs >> 4u; rs *= 0x27d4eb2du; rs ^= rs >> 15u; }
 float bell(float x, float m, float s) { x = (x - m) / s; return exp(-.5 * x * x); }
@@ -87,6 +88,17 @@ void inside(vec3 kt, vec3 m, float n, inout vec4 S, inout vec3 X, out vec3 k, ou
     if (rnd() < po) { S = vec4(S.x, S.x, 0., 0.); return; }   // the ordinary ray
     float ne = n + sp, iE = 1. / (ne * ne), gg = 1. / (n * n) - iE, ma = dot(m, ax), ka = dot(kt, ax), A = iE + gg * ma * ma, B = gg * ma * ka, D = B * B - A * (iE * kk + gg * ka * ka - 1.); S = vec4(S.x, -S.x, 0., 0.); if (D < 0.) return;
     k = kt + m * ((-B - sqrt(D)) / A); d = normalize(k * iE + ax * gg * dot(k, ax)); X = normalize(cross(d, ax));   // the extraordinary ray does not even travel along its own wave
+}
+
+// ---- what was put on the outside. c2.w: 1 a clear film (gl.w nanometers thick) on every facet, of index 2.4, or 1.38 on stones past 2, where 2.4 would hardly show; behind the stone 2 silver foil, 3 gold foil, 4 colored foil (b0.w, b1.w, b2.w), 5 black paint
+int coatOf() { return int(q.c2.w + .5); }
+bool backed(vec3 m) { return coatOf() > 1 && m.z < -.02; }
+vec2 edge(float ci, float ct, float n1, float n2) {   // what a facet reflects, for both polarizations. A film adds the light from its two sides wave by wave, so each color gets its own answer
+    vec2 a = amps(ci, ct, n1, n2); if (coatOf() != 1) return a * a; float nf = max(n1, n2) > 2. ? 1.38 : 2.4; float cf = sqrt(max(1. - n1 * n1 * (1. - ci * ci) / (nf * nf), 1e-4)); vec2 r = amps(ci, cf, n1, nf), s = amps(cf, ct, nf, n2), x = 2. * r * s * cos(4. * PI * nf * cf * q.gl.w / lam); return (r * r + s * s + x) / (1. + r * r * s * s + x);
+}
+float foil(float ci) { if (mode == 5) return 1.; int c = coatOf(); return c == 3 ? goldBack(lam, ci) : c == 2 ? .95 : c == 5 ? .05 : mix(rgb(vec3(q.b0.w, q.b1.w, q.b2.w)), 1., pow(1. - ci, 5.)); }
+void behind(float cin, float nk, vec3 kt, inout vec4 S) {   // a ray meets the foil or the paint from inside. Paint is a dark glue of index 1.52: it swallows what gets into it and leaves the rest
+    if (coatOf() != 5) { S *= foil(cin); return; } float kk = dot(kt, kt) / 2.3104; if (kk < 1.) { vec2 a = amps(cin, sqrt(1. - kk), nk, 1.52); S = mueller(S, a.x * a.x, a.y * a.y, a.x * a.y, 0.); }
 }
 
 // ---- a hollow in the stone

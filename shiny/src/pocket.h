@@ -17,6 +17,15 @@ static Pocket pocketOf(int kind) {   // starts where a search over a few cuts in
     Pocket p = { kind, GAS_VACUUM, .92f, -.46f, 35, 45, 0, 0, 360, 8 }; if (kind == PK_FACET) { p.size = .8f; p.z = 0; } if (kind == PK_GAP) { p.size = .96f; p.z = .7f; p.tilt = 7; } if (gridded(kind)) { p.size = 1; p.z = -.28f; p.nm = 188; } if (kind == PK_SHEET) { p.size = .96f; p.z = .5f; p.nm = 1000; } return p;
 }
 
+// what can be put on the outside of a stone. The film goes on every facet; the others go behind it, as in old rhinestones and opal doublets
+enum { SK_NONE, SK_FILM, SK_SILVER, SK_GOLD, SK_COLOR, SK_BLACK, NSK };
+static const char* SK_NAME[NSK] = { "Nothing", "Rainbow film", "Silver foil", "Gold foil", "Colored foil", "Black paint" };
+struct Skin { int kind; float nm, hue; };   // nm: how thick the film is. hue: 0 to 1 round the color wheel, for the colored foil
+static vec3 hueOf(float h) { auto c = [&](float o) { float x = fabsf((h + o - floorf(h + o)) * 6 - 3) - 1; return clampf(x, 0, 1); }; return V(c(0), c(.6667f), c(.3333f)); }
+static vec3 foilColor(const Skin& k) { if (k.kind == SK_GOLD) return V(1, .70f, .34f); if (k.kind != SK_COLOR) return V(.95f, .95f, .95f); vec3 h = hueOf(k.hue); return V(.05f + .9f * h.x, .05f + .9f * h.y, .05f + .9f * h.z); }
+static float backShare(const Skin& k, float ci, float n, float um);
+static bool backed(const Skin* k, vec3 N) { return k && k->kind > SK_FILM && N.z < -.02f; }
+
 static Hole makeHole(const Stone& s, const Pocket& k) {
     Hole h; if (k.kind <= PK_NONE || k.kind >= NPK) return h; h.fill = clampi(k.fill, 0, NGAS - 1); if (!roomy(k.kind)) h.fill = tmin(h.fill, (int)GAS_AIR); h.ng = GAS_N[h.fill]; h.rough = clampf(k.rough, 0, 1); if (h.fill >= IN_WATER && h.fill != IN_GOLD) { const Optics o = opticsOf(IN_MAT[h.fill]); h.S = o.S; h.C = o.C; } h.nm = k.nm; const float tw = k.twist * PI / 180, tl = k.tilt * PI / 180; h.ax = V(sinf(tl) * cosf(tw), sinf(tl) * sinf(tw), cosf(tl)); h.e1 = V(-sinf(tw), cosf(tw), 0);
     float zt = 9, zb = -9; for (int i = 0; i < s.n; i++) { float z = s.pl[i][2]; if (z > 1e-4f) zt = tmin(zt, s.pl[i][3] / z); if (z < -1e-4f) zb = tmax(zb, s.pl[i][3] / z); } h.c = V(0, 0, (zt + zb) * .5f + clampf(k.z, -1, 1) * .9f * (zt - zb) * .5f);
@@ -50,9 +59,17 @@ static float spacing(const Hole& h, vec3 p) { return h.kind == PK_SHIFT ? 1 + .3
 static bool snell(vec3 I, vec3 N, float e, vec3& o) { vec3 t = (I - N * dot(I, N)) * e; float k = 1 - dot(t, t); if (k < 0) return false; o = t - N * sqrtf(k); return true; }   // N faces the ray
 static float stays(float cd, float cg, float n) { cd = fabsf(cd); cg = fabsf(cg); n = fabsf(n); float a = (n * cd - cg) / (n * cd + cg), b = (cd - n * cg) / (cd + n * cg); return .5f * (a * a + b * b); }   // the share a wall reflects. cd, cg: cosines in the stone and in the gas
 
+static float backShare(const Skin& k, float ci, float n, float um) {   // foil() and behind() of optics.glsl: the share that comes back off what is behind the stone
+    ci = fabsf(ci); if (k.kind == SK_SILVER) return .95f; if (k.kind == SK_GOLD) return goldBack(um * 1000, ci); if (k.kind == SK_BLACK) { n = fabsf(n); float kk = n * n * (1 - ci * ci) / (1.52f * 1.52f); return kk >= 1 ? 1 : stays(ci, sqrtf(1 - kk), n / 1.52f); } vec3 c = foilColor(k); float r = um > .583f ? c.x : um > .492f ? c.y : c.z; return r + (1 - r) * powf(1 - ci, 5);
+}
+static float filmShare(float ci, float n1, float n2, float nm, float um) {   // edge() of optics.glsl for light without a polarization
+    ci = fabsf(ci); n1 = fabsf(n1); n2 = fabsf(n2); const float nf = tmax(n1, n2) > 2 ? 1.38f : 2.4f, k = n1 * n1 * (1 - ci * ci), c2 = 1 - k / (n2 * n2); if (c2 <= 0) return 1; const float ct = sqrtf(c2), cf = sqrtf(tmax(1 - k / (nf * nf), 1e-4f)), co = cosf(4 * PI * nf * cf * nm / (um * 1000)); auto R = [&](float r, float s) { float x = 2 * r * s * co; return (r * r + s * s + x) / (1 + r * r * s * s + x); };
+    return .5f * (R((n1 * ci - nf * cf) / (n1 * ci + nf * cf), (nf * cf - n2 * ct) / (nf * cf + n2 * ct)) + R((nf * ci - n1 * cf) / (nf * ci + n1 * cf), (n2 * cf - nf * ct) / (n2 * cf + nf * ct)));
+}
+
 // Follow light that is already inside a hollow stone, both ways at every wall, until less than `least` is left of a branch.
 // next(p, d, t): the facet ahead. face(i): its normal. push(i): its grooves. index(d): for this direction. out(way, share, bounces): a part that gets out
-template <class NX, class FC, class PU, class IX, class OT> static void hollowGo(const Hole& H, vec3 p0, vec3 d0, float a0, float least, float ab, float lam, NX next, FC face, PU push, IX index, OT out) {
+template <class NX, class FC, class PU, class IX, class OT> static void hollowGo(const Hole& H, vec3 p0, vec3 d0, float a0, float least, float ab, float lam, NX next, FC face, PU push, IX index, OT out, const Skin* sk = 0) {
     struct B { vec3 p, d; float a; int b, steps; bool in; }; B st[64]; int k = 0, left = 900; auto add = [&](vec3 p, vec3 d, float a, int b, int steps, bool in) { if (a > least && steps < 60 && k < 64) { B q = { p, d, a, b, steps, in }; st[k++] = q; } }; add(p0, d0, a0, 0, 0, false); const float nm = lam * 1000, ng = holeN(H, lam), soak = holeAbsorb(H, nm); vec3 f;
     while (k && left-- > 0) {
         B q = st[--k]; const float n = index(q.d); float t; vec3 m, o; auto mirror = [&](vec3 N) { return q.d - N * (2 * dot(q.d, N)); };
@@ -63,6 +80,6 @@ template <class NX, class FC, class PU, class IX, class OT> static void hollowGo
             q.p += q.d * x; q.a *= expf(-ab * x); if (H.kind == PK_SHEET) { float w = .42f * (1 - H.rough), rest = 1; for (float way : { 1.f, -1.f }) if (sheetTurn(H, q.d, f, n, lam, way, o)) { add(q.p, o, q.a * w, q.b, q.steps + 1, false); rest -= w; } add(q.p, q.d, q.a * rest, q.b, q.steps + 1, false); continue; }
             m = bumpy(H, q.p, f, q.d); const vec3 back = keepSide(mirror(m), f, -1); if (H.fill == IN_GOLD) { add(q.p, back, q.a * goldBack(nm, dot(q.d, m)), q.b + 1, q.steps + 1, false); continue; } if (H.kind == PK_GAP) { float R = holeFilm(dot(q.d, m), fabsf(n), ng, H.nm, nm); add(q.p, back, q.a * R, q.b + 1, q.steps + 1, false); add(q.p, q.d, q.a * (1 - R), q.b, q.steps + 1, false); continue; }
             if (!snell(q.d, m * -1.f, n / ng, o)) { add(q.p, back, q.a, q.b + 1, q.steps + 1, false); continue; } float R = stays(dot(q.d, m), dot(o, m), n / ng); add(q.p, back, q.a * R, q.b + 1, q.steps + 1, false); add(q.p, keepSide(o, f, 1), q.a * (1 - R), q.b, q.steps + 1, true); continue; }
-        q.p += q.d * t; q.a *= expf(-ab * t); const vec3 N = face(h); vec3 way = (q.d - N * dot(q.d, N)) * n + push(h); float c = 1 - dot(way, way); if (c >= 0) { way = way + N * sqrtf(c); float R = stays(dot(q.d, N), dot(way, N), n); out(way, q.a * (1 - R), q.b); q.a *= R; } add(q.p, mirror(N), q.a, q.b + 1, q.steps + 1, false);
+        q.p += q.d * t; q.a *= expf(-ab * t); const vec3 N = face(h); if (backed(sk, N)) { add(q.p, mirror(N), q.a * backShare(*sk, dot(q.d, N), n, lam), q.b + 1, q.steps + 1, false); continue; } vec3 way = (q.d - N * dot(q.d, N)) * n + push(h); float c = 1 - dot(way, way); if (c >= 0) { way = way + N * sqrtf(c); float R = stays(dot(q.d, N), dot(way, N), n); out(way, q.a * (1 - R), q.b); q.a *= R; } add(q.p, mirror(N), q.a, q.b + 1, q.steps + 1, false);
     }
 }

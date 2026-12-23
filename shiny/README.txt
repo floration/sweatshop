@@ -39,7 +39,7 @@ THE CUT LAB (from the title or the shop; free, and separate from your save)
 A generator and simulator for looking at stones. On the left, start from one of 18 known cuts, or Wildfire, or make your own: nine
 outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
 "Surprise me" invents one. "Find the best angles" searches for the angles that send the most light back in that material.
-On the right, 88 materials on three shelves (see below), and what the simulated light does: how much comes back out of the top, how
+On the right, 89 materials on three shelves (see below), and what the simulated light does: how much comes back out of the top, how
 much you see straight through, how far the colors spread, the critical angle, depth, and weight at 6.5 mm wide.
   Drag          turn the stone        Wheel   zoom        Esc   leave
   Every cut / Every material          compare them all side by side; click one to look closer
@@ -85,6 +85,23 @@ The Inside tab at the top left puts a hollow in the stone, where you choose its 
   little less fire but the most light. The gap adds some fire; the empty bubble and faceted hole take a little away. No
   empty hollow in our search really improved Wildfire. Your hollow stays when you change the cut or the material, and the
   side view draws it in blue.
+The Skin tab coats the outside:
+  Rainbow film  on every facet, 40 to 900 nanometers thick; the thickness picks the colors, as on mystic topaz
+  Silver, gold or colored foil, or black paint   behind the stone, on every facet that faces down
+The Mix tab invents a material: how hard it bends light, its fire, whether it splits every ray in two, its color, whether it
+  glows under black light, and what is inside. It becomes the last one on the Lab grown shelf.
+"In jewelry" sets the stone you are looking at, with its cut, hollow and skin, into a finished piece:
+  Make a        ring, pendant, earrings, bracelet, brooch or tiara, each with its own styles (twisted, braided or vine bands;
+                rope or snake chains; studs, drops or hoops; galaxy, crescent or sunburst brooches and so on)
+  Metal         silver, three golds, platinum, black gold, blue or rainbow titanium, meteorite
+  Hold it with  four, six, eight or double claws, talons, a bezel or half a bezel
+  Around it     nothing, one or two halos, petals, or a ballerina skirt of tapered stones
+  Along with it rows of small stones, side stones, drops, a fringe... it depends on the piece
+  Surface       mirror, satin, hammered, milgrain beads or engraved leaves (only those the piece has room for)
+  Sliders set the size of the stones and the band. Big stone / Small stones at the top right says which one the materials
+  shelf changes. The panel weighs the metal and the stones. Drag turns the piece, the wheel goes in to the claws.
+"Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
+  pushes out the oldest. It is saved in shiny.lab, next to the save.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 
@@ -122,7 +139,11 @@ On the table, light also runs the other way: photons leave the lamp, one wavelen
 rules, and light whatever they land on, up to a million and a half a frame. They are counted, and at every wavelength the
 light that came in equals what landed, left and was soaked up. A stone that bends nothing leaves the table looking as if it
 were not there.
-Still simplified: the room is a made-up studio, not a scan of a real one. On the table, light that lands on the paper does
+In jewelry, the big stones and any matching side stones are traced this way, and they see the claws, walls and band around
+them, so yellow gold warms a white stone from behind.
+Still simplified: in jewelry, the small stones and the metal use the quick view, the traced stones see the setting as plain
+rods and walls, and the metal gets some extra soft light so it does not go black. The rainbow film is a different clear
+material on stones that bend light very hard, because the usual one would not show on them. The room is a made-up studio, not a scan of a real one. On the table, light that lands on the paper does
 not bounce on to other things, the balls and card throw no light on the stone's surroundings beyond one steel reflection,
 glowing gas lights up the stone but not the table, the holes of a tiny grid do not lower the stone's own index, a
 rutile filling does not double what you see, the rainbow sheet sends a fixed 84% of the light into its two first rainbows,
@@ -137,9 +158,10 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirteen hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Sixteen hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
-at most ten threads at idle priority. "only 5 11" in that file runs just those parts. If obj\design exists, build.bat first runs
+at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
+the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
 the search that found Wildfire (src\design.h, about three and a half minutes) and writes what it finds to test_results\design.txt.
 obj\hollow does the same for the search through hollow stones (about two and a half minutes, test_results\hollow.txt).
 
