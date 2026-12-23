@@ -39,7 +39,7 @@ struct Film {
     // ---- the picture -----------------------------------------------------------------------------------------------------
     // Where a spot of the canvas is in the picture: the camera only knows the other way round, so this feels its way there
     v2 seen(v2 c) const {
-        const float cw = SHAPEW[a.shapeId], ch = SHAPEH[a.shapeId]; const Camera k(a.shot, cw, ch); const v2 want = { c.x - cw / 2, c.y - ch / 2 }; float x = 0, y = 0; for (int i = 0; i < 12; i++) {
+        const float cw = SHAPEW[a.shapeId], ch = SHAPEH[a.shapeId]; const Camera k(a.shot, cw, ch); if (k.lens || !k.inside) c = a.cloth.shown(c); const v2 want = { c.x - cw / 2, c.y - ch / 2 }; float x = 0, y = 0; for (int i = 0; i < 12; i++) {
             const float e = .01f; v2 p, q, r; if (!k.toCanvas(x, y, p) || !k.toCanvas(x + e, y, q) || !k.toCanvas(x, y + e, r)) break; const v2 d = want - p, m = (q - p) * (1 / e), n = (r - p) * (1 / e); const float det = m.x * n.y - m.y * n.x; if (fabsf(det) < 1e-6f) break; x = clampv(x + (d.x * n.y - d.y * n.x) / det, -3.0f, 3.0f); y = clampv(y + (m.x * d.y - m.y * d.x) / det, -3.0f, 3.0f); }
         return { (x + 1) / 2 * pw, (y + 1) / 2 * ph };
     }
@@ -54,7 +54,7 @@ struct Film {
     }
     void page(bool brush) {
         u.v.clear(); u.quad({ 0, 0 }, { (float)pw, 0 }, { (float)pw, (float)ph }, { 0, (float)ph }, { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, rgba(255, 255, 255), -4, 0, 0, 0); if (o.bench) beside(); away = a.st.on ? 0 : away + 1; if (!brush || !o.brush || away > 4 || (region && !o.bench)) return;
-        const v2 c = a.st.on && oneShot(a.tool) ? a.st.prev : a.st.last; if (region) { const Rect q = u.filmPal; const float k = q.w / PALW; u.m = { q.x + (c.x - PALX) * k, q.y + (c.y - PALY) * k }; } else { u.m = seen(c); u.zoom = pw / SHAPEW[a.shapeId] * a.shot.zoom; u.pan = u.m - c * u.zoom; }
+        const v2 c = a.st.on && oneShot(a.tool) ? a.st.prev : a.st.last; if (region) { const Rect q = u.filmPal; const float k = q.w / PALW; u.m = { q.x + (c.x - PALX) * k, q.y + (c.y - PALY) * k }; } else { u.m = seen(c); u.zoom = pw / SHAPEW[a.shapeId] * a.shot.zoom; u.pan = u.m - a.cloth.shown(c) * u.zoom; }
         u.cursor();
     }
     // One look at it, while no time passes

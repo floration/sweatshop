@@ -72,8 +72,8 @@ struct Shot {
     // the picture. radius: of the sharpness, in mm on a sheet of the normal size
     float expo = 0, warm = 0, tint = 0, sat = 1, con = 0, fade = 0, sharp = 0, radius = .3f, clear = 0, smooth = 0, glow = 0, grain = 0; Curve c[4];
     // wear and accidents, from 0 to 1 each in the order of WEAR, and which arrangement of them. Only the picture gets them, never the canvas.
-    float wear[NWEAR] = {}; int mess = 1; bool worn() const { for (float w : wear) if (w > 0) return true; return false; }
-    bool plain() const { const Shot d; if (worn()) return false; for (auto& q : c) if (!q.plain()) return false; return !lens && zoom == 1 && atX == 0 && atY == 0 && bend == 0 && fringe == 0 && dark == 0 && edge == 0 && expo == 0 && warm == 0 && tint == 0 && sat == 1 && con == 0 && fade == 0 && sharp == 0 && clear == 0 && smooth == 0 && glow == 0 && grain == 0; }
+    float wear[NWEAR] = {}; int mess = 1; float rim = 0; /* how much of the wall around the canvas is in the picture */ bool worn() const { for (float w : wear) if (w > 0) return true; return false; }
+    bool plain() const { const Shot d; if (worn()) return false; for (auto& q : c) if (!q.plain()) return false; return !lens && rim == 0 && zoom == 1 && atX == 0 && atY == 0 && bend == 0 && fringe == 0 && dark == 0 && edge == 0 && expo == 0 && warm == 0 && tint == 0 && sat == 1 && con == 0 && fade == 0 && sharp == 0 && clear == 0 && smooth == 0 && glow == 0 && grain == 0; }
 };
 static const int NLENS = 9, NLOOK = 6;
 static void setLens(Shot& s, int k) {
@@ -104,7 +104,7 @@ static float tone(const Shot& s, int k, float x) { const float t = x * x * (3 - 
 struct Camera {
     Looker k = {}; bool lens = false, inside = true; float bend = 0, coc = 0, focus = 1, most = 0; float mid[2] = {}, half[2] = {}; float W, H;
     Camera(const Shot& s, float W_, float H_) : W(W_), H(H_) {
-        lens = s.lens > 0; bend = s.bend; half[0] = W / 2 / s.zoom; half[1] = H / 2 / s.zoom; mid[0] = s.atX * (W / 2 - half[0]); mid[1] = s.atY * (H / 2 - half[1]);
+        lens = s.lens > 0; bend = s.bend; half[0] = W / 2 / s.zoom; half[1] = H / 2 / s.zoom; mid[0] = s.atX * (W / 2 - half[0]); mid[1] = s.atY * (H / 2 - half[1]); const float wide = 1 + .16f * s.rim; half[0] *= wide; half[1] *= wide;
         if (lens) {
             // the frame is 36 mm on its long side, and the camera stands where that side just takes in the canvas
             const float U = 5, sensor = 36 * U * tmin(1.0f, W / H), F = s.mm * U, m = sensor / (2 * half[0]), away = F * (1 + 1 / m); k.tx = half[0] / away; k.ty = half[1] / away; k.aim({ mid[0], mid[1], 0 }, s.turn * 3.14159265f / 180, s.lift * 3.14159265f / 180, away);

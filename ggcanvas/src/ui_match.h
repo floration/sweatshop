@@ -8,7 +8,7 @@ Rect refBox() { const Rect c = center(); return { c.x + refX * s, c.y + refY * s
 Rect mixBox() { const Rect c = center(); if (mixX < 0) { mixX = c.w / s - MIXW - 14; mixY = c.h / s - MIXH - 14; } return { c.x + mixX * s, c.y + mixY * s, MIXW * s, MIXH * s }; }
 bool refShown() const { return refOn && ref.w > 0; }
 // Is this point on one of the panels, so that it cannot paint?
-bool over(v2 p) { return p.x < 226 * s || p.x > W - 356 * s || p.y > H - 96 * s || (refShown() && refBox().has(p)) || (mixOn && mixBox().has(p)) || (sceneOn && sceneBox().has(p)); }
+bool over(v2 p) { return p.x < 226 * s || p.x > W - 356 * s || p.y > H - 96 * s || (refShown() && refBox().has(p)) || (mixOn && mixBox().has(p)) || (sceneOn && sceneBox().has(p)) || (frameOn && frameBox().has(p)); }
 void keepIn(float& x, float& y, float w, float h) { const Rect c = center(); x = clampv(x, 0.0f, tmax(0.0f, c.w / s - w)); y = clampv(y, 0.0f, tmax(0.0f, c.h / s - h)); }
 
 static void toHsv(RGB c, float o[3]) { const float r = toGamma(c.r), g = toGamma(c.g), b = toGamma(c.b), hi = tmax(r, tmax(g, b)), lo = tmin(r, tmin(g, b)), d = hi - lo; o[2] = hi; o[1] = hi > 0 ? d / hi : 0; if (d > 1e-4f) { float h = hi == r ? (g - b) / d : hi == g ? 2 + (b - r) / d : 4 + (r - g) / d; o[0] = h < 0 ? h + 6 : h; } }

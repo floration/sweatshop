@@ -5,6 +5,7 @@ layout(std430, binding = 15) readonly buffer TB { uint here[]; }; // for each ch
 layout(binding = 16) uniform sampler2D surfM; // the picture at a quarter of the size and less, always complete
 layout(binding = 17) uniform sampler2D hgtM;
 #define SZ g.grid.zw
+#include "frame.glsl"
 // Seen from far off, a pixel covers many cells of a very fine grid; then smaller copies of the picture are looked at (lod).
 float lod = 0.0, big = 1.0;
 vec4 lim_ = vec4(0); // the region being looked at
@@ -67,6 +68,7 @@ vec3 shade(vec2 c, int r) {
 #ifdef WEAR
     shine_ = 0.0; worn(c, lim, s, sl);
 #endif
+    float held = 1.0; if (r == 0) { sl += fsl; held = focc; }
     vec3 n = normalize(vec3(-sl, 1.0)); const vec3 at = vec3((c - 0.5 * (lim.xy + lim.zw)) / Z, 0.0);
     vec3 V = eyeOn ? normalize(eyeP - at) : normalize(vec3((c - 0.5 * (lim.xy + lim.zw)) * -0.00025 / Z * min(1.0, 1536.0 * Z / (lim.z - lim.x)), 1.0));
     // in a hollow, light bounces from wall to wall, so the darkness there is deep in dark paint and warm with color in a bright one
@@ -88,7 +90,7 @@ vec3 shade(vec2 c, int r) {
         if (metal > 0.0) mir += (0.55 * smoothstep(-0.5, 0.6, dot(R.xy, normalize(L.xy + 1e-3))) + 1.5 * pow(max(dot(R, L), 0.0), 9.0)) * mix(0.6, 1.0, sh) * E;
         if (hh.w > 0.01) { float q = dot(reflect(-V, n), L); vec3 tint = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + q * 1.4 + 0.1)); pearl += tint * (0.06 + 0.34 * pow(max(q, 0.0), 5.0)) * sh * E; }
     }
-    vec3 col = s.rgb * dif; float win = exp(-pow(length(reflect(-V, n).xy - vec2(-0.35, -0.5)) / 0.28, 4.0)) * s.a * s.a;
+    dif *= held; vec3 col = s.rgb * dif; float win = exp(-pow(length(reflect(-V, n).xy - vec2(-0.35, -0.5)) / 0.28, 4.0)) * s.a * s.a;
     if (metal > 0.0) col = mix(col, s.rgb * (0.30 * g.rm.rgb * mix(0.6, 1.0, N > 0 ? open / float(N) : 1.0) + mir) * mix(0.25, 1.0, g.light.w), metal);
     col += hh.w * pearl * g.light.w; col += (spec + win * mix(0.05, 0.11, skin) * g.rm.rgb) * g.light.w * (1.0 - metal);
 #ifdef WEAR

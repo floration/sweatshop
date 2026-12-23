@@ -81,6 +81,21 @@ SCENE
   Eyes adapt         more light than usual does not burn the picture out. Turn it off and it does.
   Reset brings back the usual lamp. The lights are saved with the painting.
 
+FRAME
+  A canvas is cloth pulled over four wooden bars, so its edges are never quite straight. The Frame button opens the settings; five
+  presets (Shop bought, Gallery wrap, By hand, Old and loose, Perfect) and "Another one" (other wood, another hand) set them all.
+  Tension            tight cloth lies flat and bows the bars inward. Slack cloth buckles into wrinkles and gives under the brush.
+  Cloth stiffness    limp cloth wrinkles finely, stiff cloth in a few broad waves. Shows when the cloth is slack.
+  Corner folds       how thick the cloth bunches up at the corners, and how strong the creases running in from them are
+  Staples apart      the edge is pulled out at each staple and slips in between
+  Depth, Bar stiffness, Crooked wood, Edge rounding       the bars themselves
+  Painted sides      the picture goes on around the edge, mirrored. Side staples shows them in the sides instead of on the back.
+  Boards only bend and sheets of paper only curl; both have slightly uneven edges. "Show how it is held" off gives the flat, perfect
+  rectangle. All of it takes the light of the scene and is saved with the painting. The paint itself never moves on the cloth.
+  The capture screen has the same settings under Frame. "Wall around it" steps back until the edges are in the picture, and with a lens
+  the camera can be turned to see the sides, folds and staples. A flat scan without wall keeps every cell in its place, straight edges
+  included, but shows the light on folds and edges. For a picture of nothing but paint, turn "Show how it is held" off.
+
 CAPTURE
   The Capture button (or Ctrl+E) stops time and opens a screen for taking the picture. It starts with the canvas just as you see it, so
   Capture right away saves exactly that. Nothing done here touches the paint. Back to painting (or Esc) lets time go on.
@@ -337,6 +352,8 @@ BUILDING
   src\smooth.h      the smoothing of the hand; src\test_smooth.h tests it (group 46)
   src\test_ground.h      tests every surface and draws a sample sheet of them (group 47)
   src\test_hair.h   tests of the single hair (group 48)
+  src\stretch.h     the cloth on its bars, thread by thread             shaders\frame.glsl  its edges, folds, sides and staples
+  src\test_frame.h  their tests (group 49)
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view

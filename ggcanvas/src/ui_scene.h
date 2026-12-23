@@ -45,6 +45,29 @@ void scenePanel() {
     if (!sceneOn) return; keepIn(sceneX, sceneY, SCENEW, SCENEH); const Rect r = sceneBox(); sheet(r); if (title(r, "Scene", sceneX, sceneY)) { sceneOn = false; return; }
     if (button({ r.x + r.w - 96 * s, r.y + 6 * s, 62 * s, 20 * s }, "Reset")) a.scene = Scene(); lightsUi(r.x + 12 * s, r.y + 34 * s, r.w - 24 * s);
 }
+
+// ---- what the canvas is stretched on (stretch.h) ---------------------------------------------------------------------------
+bool frameOn = false; float frameX = 14, frameY = 14; static const int FRAMEW = 330, FRAMEH = 356;
+Rect frameBox() { const Rect c = center(); return { c.x + frameX * s, c.y + frameY * s, FRAMEW * s, FRAMEH * s }; }
+void askFrame() { frameOn = !frameOn; if (frameOn) { frameX = sceneOn && sceneX < 200 ? center().w / s - FRAMEW - 14 : 14; } }
+float frameUi(float x, float y, float w) {
+    Stretcher& t = a.bars; char b[64]; const float tw = (w - 8 * s) / 3, h = 31 * s, st = 36 * s; const int back = backing(a.support); bool on = t.on != 0; check({ x, y, w, 20 * s }, "Show how it is held", on, "Off: a perfect, flat rectangle with straight edges."); t.on = on; y += 30 * s;
+    if (back == ON_NOTHING) return wrap(x, y + 10 * s, w, "The marbling bath is a tray of water. There is no canvas to stretch.", C_DIM);
+    if (back != ON_BARS) {
+        y = wrap(x, y + 10 * s, w, back == ON_BOARD ? "This one is a stiff board: no bars, no staples, no folds. Its edges are cut a little unevenly, and it can bend." : "This one is a sheet of paper: no bars, no staples, no folds. Its edges are a little uneven, and it can curl.", C_DIM); snprintf(b, 64, "%.0f%%", t.warp * 100); slider({ x, y, w, h }, back == ON_BOARD ? "Bent" : "Curled", b, t.warp, 0, 1, 1, "Low light shows it best."); y += st + 6 * s;
+        if (button({ x, y, w, 24 * s }, "Another one", false, "Just like it, but not the same.")) t.seed = t.seed % 997 + 1; return y + 30 * s; }
+    static const char* TT[NSTRETCH] = { "Thin pine bars, machine stapled.", "Deep, stiff bars and close staples.", "Your own bars and a staple gun: uneven pull, bulky corners.", "Years in a damp attic. The cloth has gone slack and the bars are crooked.", "As straight and flat as it can be." }; const int seed = t.seed;
+    for (int i = 0; i < NSTRETCH + 1; i++) { const Rect r = { x + (i % 3) * (tw + 4 * s), y + (i / 3) * 26 * s, tw, 23 * s }; if (i == NSTRETCH) { if (button(r, "Another one", false, "The same settings, but other wood and another hand.")) t.seed = seed % 997 + 1; } else { Stretcher p = stretcherOf(i, seed); p.on = t.on; p.painted = t.painted; if (button(r, STRETCHNAME[i], p.same(t), TT[i])) t = p; } } y += 64 * s;
+    auto two = [&](const char* n0, float& v0, float a0, float b0, const char* f0, float k0, const char* t0, const char* n1, float& v1, float a1, float b1, const char* f1, float k1, const char* t1) { snprintf(b, 64, f0, v0 * k0); slider(halfOf(x, y, w, 0, h), n0, b, v0, a0, b0, 1, t0); snprintf(b, 64, f1, v1 * k1); slider(halfOf(x, y, w, 1, h), n1, b, v1, a1, b1, 1, t1); y += st; };
+    text(x, y + 4 * s, "The cloth", C_DIM, 1); y += 12 * s;
+    { static const char* TN[5] = { "slack", "loose", "firm", "tight", "drum" }; snprintf(b, 64, "%s", TN[clampv((int)(t.tension * 5), 0, 4)]); slider(halfOf(x, y, w, 0, h), "Tension", b, t.tension, 0, 1, 1, "Slack cloth buckles into wrinkles and gives under the brush. Tight cloth lies flat and pulls the bars inward."); static const char* CN[4] = { "limp", "soft", "firm", "stiff" }; snprintf(b, 64, "%s", CN[clampv((int)(t.cloth * 4), 0, 3)]); slider(halfOf(x, y, w, 1, h), "Cloth stiffness", b, t.cloth, 0, 1, 1, "Limp cloth wrinkles finely, stiff cloth in a few broad waves. You see it when the cloth is slack."); y += st; }
+    two("Corner folds", t.folds, 0, 1, "%.0f%%", 100, "How thick the cloth bunches up where it is folded over, and how far the creases run in.", "Staples apart", t.staple, 12, 100, "%.0f mm", 1, "The edge is pulled out at each staple and slips in between."); y += 10 * s; text(x, y + 4 * s, "The bars", C_DIM, 1); y += 12 * s;
+    two("Depth", t.depth, 8, 50, "%.0f mm", 1, "How far it stands off the wall. Deeper bars bend less.", "Bar stiffness", t.rigid, 0, 1, "%.0f%%", 100, "Weak bars bow inward where the cloth pulls."); two("Crooked wood", t.warp, 0, 1, "%.0f%%", 100, "Bent and twisted bars.", "Edge rounding", t.round, .3f, 6, "%.1f mm", 1, "How softly the cloth turns over the edge."); y += 4 * s;
+    bool p = t.painted != 0, q = t.staples != 0; { const Rect r = halfOf(x, y, w, 0, 20 * s); check(r, "Painted sides", p, "The picture goes on around the edge, mirrored. Otherwise the sides are bare canvas."); } { const Rect r = halfOf(x, y, w, 1, 20 * s); check(r, "Side staples", q, "Staples in the sides. Otherwise they are out of sight on the back."); } t.painted = p; t.staples = q; return y + 28 * s;
+}
+void framePanel() {
+    if (!frameOn) return; keepIn(frameX, frameY, FRAMEW, FRAMEH); const Rect r = frameBox(); sheet(r); if (title(r, "Frame", frameX, frameY)) { frameOn = false; return; } frameUi(r.x + 12 * s, r.y + 38 * s, r.w - 24 * s);
+}
 // The wheel over the room steps closer or back
 bool wheelRoom(float d) { if ((!sceneOn && !cap) || !roomR.has(m)) return false; a.room.dist = clampv(a.room.dist * powf(.9f, d), 1.4f, 7.0f); return true; }
 
@@ -88,7 +111,7 @@ void filmRow(float q, float by, float bh, Rect o) {
     if (button({ o.x + o.w - 14 * s - 98 * s, by, 98 * s, bh }, "Make video", true, "Choose a name, and the painting is painted once more.")) wantExport = true;
 }
 // Everything that can go wrong with a picture (shaders\wear.glsl)
-bool wearTab = false;
+bool wearTab = false, frameTab = false;
 void wearPage(float x, float z, float w) {
     Shot& t = a.shot; char b[32]; const float tw = (w - 8 * s) / 3, h = 30 * s, st = 34 * s; text(x, z, "Start from", C_DIM, 1); z += 8 * s; for (int i = 0; i < NWORN; i++) if (button({ x + (i % 3) * (tw + 4 * s), z + (i / 3) * 25 * s, tw, 22 * s }, WORNNAME[i], !i && !t.worn(), i ? 0 : "Takes all of it off again.")) setWear(t, i); z += 54 * s;
     if (button({ x, z, w, 24 * s }, "Another arrangement", false, "The same amount of everything, in other places.")) t.mess = t.mess % 997 + 1; z += 42 * s;
@@ -104,8 +127,10 @@ void capturePage() {
     box({ 0, 0, PW, (float)H }, C_PANEL); cast({ 0, 0, PW, (float)H }, 1); text(text(x, 32 * s, "Capture", C_TEXT, 2) + 14 * s, 32 * s, "Time stands still", C_DIM); lightsUi(x, 46 * s, w); float y = 46 * s + 450 * s; check({ x, y, w, 20 * s }, "Keep these lights on the easel", keepLights, "Otherwise the easel gets its own lights back when you return."); y += 48 * s;
     text(x, y, "Start from", C_DIM, 1); y += 8 * s; const float hw = (w - 6 * s) / 2; if (button({ x, y, hw, 26 * s }, "As on the easel", t.plain() && easelLights(), "The canvas just as you see it while painting.")) { t = Shot(); const int p = a.scene.pick; a.scene = easel; a.scene.pick = tmin(p, a.scene.n - 1); } if (hasLast && button({ x + hw + 6 * s, y, hw, 26 * s }, "Last capture", false, "The lens, the lights and the look of last time.")) { t = lastShot; a.scene = lastScene; } y += 44 * s;
     // right: lens, look, curves
-    box({ W - PW, 0, PW, (float)H }, C_PANEL); cast({ W - PW, 0, PW, (float)H }, -1); for (int i = 0; i < 2; i++) { const float tw_ = (w - 6 * s) / 2; if (button({ xr + i * (tw_ + 6 * s), 10 * s, tw_, 25 * s }, i ? "Wear and accidents" : "Lens and look", wearTab == (i == 1), i ? "Dust, smears, folds, cracks, bad light: what can go wrong with a picture. The painting stays as it is." : "The camera, and how the picture is developed.")) wearTab = i == 1; }
-    if (wearTab) wearPage(xr, 60 * s, w); else {
+    box({ W - PW, 0, PW, (float)H }, C_PANEL); cast({ W - PW, 0, PW, (float)H }, -1); { const float tw_ = 62 * s; if (button({ xr + w - tw_, 10 * s, tw_, 25 * s }, "Frame", frameTab, "The bars behind the canvas, its folds and wrinkles, and how much of the edge is in the picture.")) frameTab = true; }
+    for (int i = 0; i < 2; i++) { const float tw_ = (w - 74 * s) / 2; if (button({ xr + i * (tw_ + 6 * s), 10 * s, tw_, 25 * s }, i ? "Wear, accidents" : "Lens and look", !frameTab && wearTab == (i == 1), i ? "Dust, smears, folds, cracks, bad light: what can go wrong with a picture. The painting stays as it is." : "The camera, and how the picture is developed.")) { wearTab = i == 1; frameTab = false; } }
+    if (frameTab) { float z = 58 * s; snprintf(b, 160, t.rim < .01f ? "none" : "%.0f%%", t.rim * 100); if (slider({ xr, z, w, 31 * s }, "Wall around it", b, t.rim, 0, 1, 1, "Steps back, so that the edges of the canvas are in the picture. Turn the camera to see its sides.") && t.rim < .02f) t.rim = 0; z += 50 * s; z = frameUi(xr, z, w) + 14 * s; wrap(xr, z, w, "The frame belongs to the canvas: what you change here is still so when you go back to painting.", C_DIM); }
+    else if (wearTab) wearPage(xr, 60 * s, w); else {
     float z = 43 * s; const float tw = (w - 8 * s) / 3, h = 30 * s, st = 34 * s; for (int i = 0; i < NLENS; i++) if (button({ xr + (i % 3) * (tw + 4 * s), z + (i / 3) * 25 * s, tw, 22 * s }, LENSNAME[i], t.lens == i, LENSTIP[i])) setLens(t, i); z += 81 * s;
     snprintf(b, 160, "%.2fx", t.zoom); if (slider(halfOf(xr, z, w, 0, h), "Closer", b, t.zoom, 1, 10, 2, "Takes in less of the canvas. Drag the picture to choose which part.") && t.zoom < 1.03f) { t.zoom = 1; t.atX = t.atY = 0; } snprintf(b, 160, "%.0f%%", t.dark * 100); slider(halfOf(xr, z, w, 1, h), "Dark corners", b, t.dark, 0, 1.5f); z += st;
     if (t.lens) {

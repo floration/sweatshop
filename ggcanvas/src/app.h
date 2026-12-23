@@ -4,6 +4,7 @@
 #include "render.h"
 #include "finish.h"
 #include "scene.h"
+#include "stretch.h"
 #include "record.h"
 #include <functional>
 
@@ -29,6 +30,24 @@ struct App {
     int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[NPIG] = {}; float thin = 0, med = 0, load = .7f, body = .45f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
     float tilt = 0, tiltDir = 90; // tiltDir: which way is down, 90 is toward you, 0 to the right
     Scene scene; float &lightAng = scene.l[0].ang, &lightHt = scene.l[0].ht; // the first light, which the lamp sliders move
+    // The stretcher the canvas is on, and how the cloth lies on it (stretch.h). That takes a moment to work out, so while a setting is
+    // moved it happens on the side and the cloth follows when it is ready. dent: how deep the brush pushes it in, in units.
+    Stretcher bars; Cloth cloth, clothNew; std::thread clothJob; std::atomic<bool> clothReady{ false }; float dent = 0; v2 dentAt = {};
+    ~App() { if (clothJob.joinable()) clothJob.join(); }
+    Cloth::Key clothKey() const { Cloth::Key k; k.s = bars; k.s.tidy(); k.W = SHAPEW[shapeId]; k.H = SHAPEH[shapeId]; k.back = backing(support); return k; }
+    void tendCloth() {
+        const bool down = st.on && !st.region && !still && !cloth.flat() && cloth.key.back == ON_BARS && presses(); if (down) dentAt = st.last; const float want = down ? clampv(st.P, 0.0f, 1.0f) * lerpf(9.0f, 1.6f, bars.tension) * (tool == T_KNIFE || tool == T_ROLLER || tool == T_SQUEEGEE ? 1.4f : 1.0f) : 0; dent += (want - dent) * .3f; if (dent < .02f) dent = 0;
+        const Cloth::Key k = clothKey(); auto take = [&]() { vk.giveCloth(cloth.v); shotDue = true; }; if (clothJob.joinable()) { if (!clothReady && k.W == cloth.key.W && k.H == cloth.key.H && k.back == cloth.key.back) return; clothJob.join(); clothReady = false; cloth = std::move(clothNew); take(); }
+        if (k.same(cloth.key)) return; if (!k.s.on || k.back == ON_NOTHING) { cloth.key = k; cloth.v.clear(); shotDue = true; return; }
+        if (testing || cloth.v.empty() || k.W != cloth.key.W || k.H != cloth.key.H || k.back != cloth.key.back) { cloth.solve(k); take(); return; }
+        clothReady = false; clothJob = std::thread([this, k]() { clothNew.solve(k); clothReady = true; });
+    }
+    // Does this tool lean on the canvas?
+    bool presses() const { switch (tool) { case T_SPRAY: case T_AIRBRUSH: case T_CAN: case T_DRYER: case T_SPATTER: case T_POUR: case T_SALT: case T_HEAT: case T_ALCOHOL: case T_HAIR: return false; default: return true; } }
+    void fillStretcher() {
+        const bool on = !cloth.flat(), wood = cloth.key.back == ON_BARS; const Stretcher& s = cloth.key.s; const float depth = wood ? s.depth : cloth.key.back == ON_BOARD ? 3.0f : .4f, edge = wood ? s.round : cloth.key.back == ON_BOARD ? .5f : .12f;
+        const float v[4][4] = { { on ? 1.0f : 0.0f, (float)cloth.nx, (float)cloth.ny, (float)cloth.key.back }, { edge * 5, depth * 5, wood ? s.folds : 0, wood ? 2 + edge * 2.5f : 1.0f }, { s.staple * 5, wood ? .15f + 1.1f * s.tension * tmin(1.5f, s.staple / 38) : 0, (float)s.seed, (s.painted ? 1.0f : 0.0f) + (s.staples ? 2.0f : 0.0f) }, { dentAt.x, dentAt.y, dent, 120 } }; memcpy(G.fr, v, sizeof v);
+    }
     // The 3D view of the scene, and its size in pixels while something shows it (0: nobody does)
     RoomCam room; int roomW = 0, roomH = 0;
     // The capture screen. still: time stands still. see: the window of the picture it shows, w x h pixels from x0, y0 on, of a picture pw
@@ -274,6 +293,7 @@ struct App {
         for (int i = 0; i < NPIG; i++) { for (int b = 0; b < 8; b++) G.K[i * 2 + b / 4][b & 3] = PIG[i].K[b]; G.pg[i][0] = PIG[i].s; G.pg[i][1] = PIG[i].n; G.pg[i][2] = settleSpeed(PIG[i]); G.pg[i][3] = PIG[i].stain; G.drier[i / 4][i & 3] = PIG[i].drier; G.dens[i / 4][i & 3] = PIG[i].dens; }
     }
     void fillGlob() {
+        fillStretcher();
         for (int j = 0; j < 3; j++) for (int b = 0; b < 8; b++) G.W[j * 2 + b / 4][b & 3] = g_W[j][b];
         for (int r = 0; r < 2; r++) { const Support& s = r ? PALETTE : SUPPORT[support]; float a[4] = { s.cap, s.soak, s.pin, s.relief }, b[4] = { s.kind, s.pitch, s.oilCap, s.wick }; memcpy(G.sup[r * 2], a, 16); memcpy(G.sup[r * 2 + 1], b, 16); memcpy(G.supR[r * 2], s.R, 32); }
         int rg[2][4] = { { 0, 0, SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B) }, { g_L.px, g_L.py, g_L.px + 8 * g_L.P, g_L.py + 10 * g_L.P } }; memcpy(G.reg, rg, sizeof rg); G.scr[3] = g_Z;
@@ -525,6 +545,7 @@ struct App {
 
     // dt: seconds of real time since the last frame. ui may be empty.
     void frame(float dt, const std::vector<UiV>& ui, bool present) {
+        tendCloth();
         if (layersFor(dipping() | use) > vk.moreLayers()) moreColors(layersFor(dipping() | use)); special(); vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++; vk.tick++; vk.clock = studio;
         while (!ops.empty() && ops[0].k == Op::INIT && ops[0].f <= 0) { blankRegion(ops[0].s.region); ops.erase(ops.begin()); }
         if (still) { stillFrame(f, dt, ui, present); return; } if (rec.live() && !rec.depth && (tilt != rec.tilt || tiltDir != rec.dir)) noteSet();
@@ -688,10 +709,11 @@ struct App {
             for (size_t i = 0; i < ks.size(); i++) { if (!hs[i]->mask) continue; const u32 at = (u32)ks[i]; fwrite(&at, 4, 1, f); fwrite(&hs[i]->mask, 8, 1, f); fwrite(&hs[i]->since, 8, 1, f); for (int k = 0; k < 8; k++) { const std::vector<u8>& q = z[i * 8 + k]; u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
         }
         // the lights come after the end, where versions that do not know them stop reading
-        const u32 end = ~0u, lights[2] = { 0x4e454353, sizeof(Scene) }; fwrite(&end, 4, 1, f); fwrite(lights, 4, 2, f); fwrite(&scene, sizeof scene, 1, f); if (rec.on) writeRec(f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
+        const u32 end = ~0u, lights[2] = { 0x4e454353, sizeof(Scene) }; fwrite(&end, 4, 1, f); fwrite(lights, 4, 2, f); fwrite(&scene, sizeof scene, 1, f); if (rec.on) writeRec(f); { const u32 last[2] = { sizeof(Stretcher), BARTAG }; fwrite(&bars, sizeof bars, 1, f); fwrite(last, 4, 2, f); } bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
     }
     // After the lights: how it was painted. The palette it started with, if there was any paint on it, looks like a small file of its own.
-    static const u32 RECTAG = 0x43455247;
+    static const u32 RECTAG = 0x43455247, BARTAG = 0x53524142; // the last thing in the file is the stretcher, found from the end; older files have none
+    void readBars(FILE* f) { u32 last[2] = {}; Stretcher s; const long n = (long)sizeof s; if (!_fseeki64(f, -8, SEEK_END) && fread(last, 4, 2, f) == 2 && last[1] == BARTAG && last[0] == sizeof s && !_fseeki64(f, -8 - n, SEEK_END) && fread(&s, sizeof s, 1, f) == 1) { s.tidy(); bars = s; } }
     void writeRec(FILE* f) {
         const std::vector<u8> all = rec.whole(), z = pack(all.data(), all.size()); const u32 h[7] = { RECTAG, 1, (u32)rec.support, (u32)rec.shape, !recStart.h.empty(), (u32)all.size(), (u32)z.size() }; fwrite(h, 4, 7, f); fwrite(z.data(), 1, z.size(), f); if (recStart.h.empty()) return;
         fwrite(&recStart.L, sizeof(Lay), 1, f); for (u32 k = 0; k < recStart.h.size(); k++) { const Renderer::Held& e = recStart.h[k]; if (!e.mask) continue; fwrite(&k, 4, 1, f); fwrite(&e.mask, 8, 1, f); fwrite(&e.since, 8, 1, f); const size_t n = e.z.size() / 8; std::vector<u8> pl(n); for (int q = 0; q < 8; q++) { for (size_t i = 0; i < n; i++) pl[i] = e.z[i * 8 + q]; const std::vector<u8> p = pack(pl.data(), n); const u32 sz = (u32)p.size(); fwrite(&sz, 4, 1, f); fwrite(p.data(), 1, sz, f); } } const u32 end = ~0u; fwrite(&end, 4, 1, f);
@@ -727,7 +749,7 @@ struct App {
     bool load_(const char* path) {
         FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 7 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
         int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver >= 6 ? !inUse() || !(h.ver == 7 ? readFinished(f, h, s) : readChunks(f, h, s)) : !readLayers(f, h, inUse, s)) return false; Rec was; Sheet start; Rec::Hush hush(rec);
-        if (h.ver == 6) { u32 lights[2] = {}; Scene c; if (fread(lights, 4, 2, f) == 2 && lights[0] == 0x4e454353 && lights[1] == sizeof c && fread(&c, sizeof c, 1, f) == 1) { c.tidy(); scene = c; Rec r; Sheet q; if (readRec(f, h, r, q)) { was = std::move(r); start = std::move(q); } } }
+        if (h.ver == 6) { u32 lights[2] = {}; Scene c; if (fread(lights, 4, 2, f) == 2 && lights[0] == 0x4e454353 && lights[1] == sizeof c && fread(&c, sizeof c, 1, f) == 1) { c.tidy(); scene = c; Rec r; Sheet q; if (readRec(f, h, r, q)) { was = std::move(r); start = std::move(q); } } readBars(f); }
         if (h.ver == 7) { Rec r; Sheet q; if (readRec(f, h, r, q)) { was = std::move(r); start = std::move(q); } }
         const Lay L = s.L; u64 any = 0; for (auto& e : s.h) any |= e.mask;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.

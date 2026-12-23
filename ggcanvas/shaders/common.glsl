@@ -45,6 +45,7 @@ layout(std140, binding = 0) uniform Glob {
     vec4 ex;         // 1 when the canvas is a marbling bath, how much the paint is heaped on (impasto)
     vec4 lt[12];     // up to 4 lights, three each: where it is (or the way to it) and its kind | color, radius | what it points at, cosine of its cone, strength at 1 unit
     vec4 rm;         // light from the room itself, how many lights are on
+    vec4 fr[4];      // the stretcher (frame.glsl), in units: on, knots across, down, what holds it | round edge, depth, folds, corner | staples apart, how much they draw, arrangement, painted sides + 2 staples | the brush pushing in: where, how deep, how wide
 } g;
 
 int region(ivec2 p) {
