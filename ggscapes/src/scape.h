@@ -77,6 +77,11 @@ struct Flow;
 struct Road; // see roads.h
 typedef std::shared_ptr<const Road> RoadP;
 typedef std::shared_ptr<grow::Flow> FlowP;
+struct AirMask { // where a land makes its own weather, one number every 16 m
+    static const int N = 33;
+    int kind;
+    std::vector<float> f;
+};
 struct TileData {
     std::vector<float> h, road, town, wood; // GW x GW. Empty for an object
     std::vector<GroundV> gpu;
@@ -97,6 +102,7 @@ struct TileData {
     std::vector<FlowP> wires;                // and every power or phone line
     std::vector<float> under;                // the ground before the roads drawn by hand
     std::vector<std::shared_ptr<int>> hold;  // models made for this tile alone
+    std::vector<AirMask> air;
     TileData() { reset(); }
     void reset() {
         h.clear();
@@ -121,6 +127,7 @@ struct TileData {
         wires.clear();
         under.clear();
         hold.clear();
+        air.clear();
     }
     float ground(float x, float z) const {
         if (h.empty()) return base;

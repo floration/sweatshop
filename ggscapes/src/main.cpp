@@ -2,6 +2,7 @@
 #include "scene.h"
 #include "air.h"
 #include "cubemap.h"
+#include "links.h"
 #include "ui.h"
 #include <shellapi.h>
 #include <windowsx.h>
@@ -93,7 +94,7 @@ struct PopCol {
 };
 struct Pop {
     bool on = false, fresh = false;
-    float x = 0, y = 0;
+    float x = 0, y = 0, wide = 128;
     std::vector<PopCol> cols;
     std::function<void(int)> pick;
 };
@@ -151,6 +152,7 @@ struct App {
     bool nodes = false, fitNext = true, sketched = false, sketching = false, clipOn = false;
     int node = -1, wireFrom = -1, sketchMode = 0, sketchX = 0, sketchZ = 0;
     u32 sketchSeed = 0;
+    std::vector<float> sketchSky;
     float boardX = 0, boardY = 0, boardZ = 1, boardW = 800, boardH = 300, dragX = 0, dragY = 0;
     GraphP sketchOf;
     std::vector<vec3> ranges;
@@ -189,6 +191,7 @@ struct App {
     void sketches();
     void fitBoard();
     void addNodeMenu(float mx, float my, float gx, float gy, int from);
+    void linkMenu(float mx, float my);
     void mutate();
     void board(float x, float y, float w1, float h1);
     void nodeRows(int i, float x, float& y, float w1);
@@ -336,6 +339,16 @@ struct App {
         asked.clear();
         baked.reset();
         s.baked = false;
+        grownFor = skyUse(s);
+    }
+    std::vector<float> grownFor; // what the land saw of the sky
+    Scene underSky() { // the scene with the weather there is where you stand
+        Scene q = s;
+        q.sky = skyAt(s, cam.p, [&](int x, int z) -> const TileData* {
+            Live* l = s.lay.mode == LAY_ENDLESS ? at(cam.tx + x, cam.tz + z) : at(0, 0);
+            return l ? l->d.get() : 0;
+        });
+        return q;
     }
     void dropAll() {
         for (size_t i = live.size(); i-- > 0;) drop(i);
@@ -528,11 +541,13 @@ struct App {
         thumbOf[j.slot] = key;
         w.add(j);
     }
-    void drawThumbOf(int slot, const Scene& q, const TileData* d) {
+    void drawThumbOf(int slot, const Scene& of, const TileData* d) {
         FrameDesc t;
         int cx = slot % 7 * 292 + 2, cy = slot / 7 * 170 + 2;
-        showPic(q.sky.id);
-        Cam c = camFor(q, d);
+        showPic(of.sky.id);
+        Cam c = camFor(of, d);
+        Scene q = of;
+        q.sky = skyAt(of, c.p, [&](int, int) { return d; });
         if (d && !q.kind && !GENS[q.land.gen].graph && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
         if (!d) c = camAt(V(0, 40, 0), q.sky.n ? .26f : q.sky.v[SK_AZ] * PI / 180 - .28f, q.sky.n ? .2f : .10f, 1);
         setFrame(t, q, c, 288 / 166.0f, 55, 20, d);
@@ -656,6 +671,7 @@ struct App {
         }
         bool cube = cubeSide >= 0;
         if (!cube) {
+            if (land && !s.baked && s.graph && skyUse(s) != grownFor) changed(); // the sky is another one, and the land looks at it
             accept();
             reapply();
             sketches();
@@ -670,7 +686,8 @@ struct App {
             }
         }
         showPic(s.sky.id);
-        setFrame(f, s, cam, aspect, FOV, time, here ? here->d.get() : 0);
+        const Scene seen = underSky();
+        setFrame(f, seen, cam, aspect, FOV, time, here ? here->d.get() : 0);
         if (cube) {
             cubeView(f.view, cubeSide);
             f.sunPower = 4;
@@ -719,7 +736,7 @@ struct App {
                 }
             }
         }
-        addAir(f, s, reach, lines, [&](int x, int z) { return s.lay.mode == LAY_ENDLESS ? at(cam.tx + x, cam.tz + z) : at(0, 0); });
+        addAir(f, seen, reach, lines, [&](int x, int z) { return s.lay.mode == LAY_ENDLESS ? at(cam.tx + x, cam.tz + z) : at(0, 0); });
         if (cube) return;
         marks();
         size_t total = 0; // never more than the card has room for: thin out from the far side of the list
@@ -868,7 +885,7 @@ struct App {
     }
     // The sky by itself, as linear light with a sun that is bright enough to cast shadows.
     void skyPicture(int sw, int sh, std::vector<float>& rgb) {
-        Scene q = s;
+        Scene q = underSky();
         q.kind = 0;
         q.lay.mode = LAY_LOOP;
         Cam c = camAt(V(256, s.hang() ? 30.0f : 12.0f, 256), 0, 0, 1);
@@ -936,7 +953,7 @@ struct App {
                 build(1, n * 2);
                 cubeSide = -1;
             } else {
-                Scene q = s;
+                Scene q = underSky();
                 q.kind = 0;
                 q.lay.mode = LAY_LOOP;
                 showPic(s.sky.id);
@@ -1925,6 +1942,7 @@ static void checks() {
 #include "machtest.h"
 #include "orbtest.h"
 #include "airtest.h"
+#include "linktest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2219,6 +2237,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("machines")) machTest();
     if (has("orbs")) orbTest();
     if (has("air")) airTest();
+    if (has("links")) linkTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

@@ -18,6 +18,7 @@ struct Road {
     std::vector<vec3> dots; // y: 1 when it was not set by hand but found on the way there
     std::vector<Sam> g;     // the ground along it, measured once in an endless world, where no tile can see all of it
     bool borderA = false, borderB = false;
+    int node = -1; // the Roads node that asked for it
     std::shared_ptr<const Road> was; // the last one that was measured, while this one still waits for it
 };
 static const float ROAD_REACH = 46; // how far to the side a road can change the ground

@@ -47,7 +47,7 @@ static void nodeChecks() {
     for (int t = 0; t < N_COUNT; t++) { // each kind of node behind a noise in meters
         worlds::Mk m;
         int a = m.node(N_NOISE, "", { { 1, 120 }, { 5, 0 }, { 6, 40 } }), b = m.node(N_CELLS, "", { { 1, 50 } });
-        bool out = NODES[t].fam == F_OUT, zero = t == N_WARP || t == N_BLEND || t == N_MATH || t == N_SPREAD || t == N_CURVE || t == N_CHANGE;
+        bool out = NODES[t].fam == F_OUT, zero = t == N_WARP || t == N_BLEND || t == N_MATH || t == N_SPREAD || t == N_CURVE || t == N_CHANGE || t == N_NEAR;
         int q = t == N_WORLD ? a : NODES[t].nIn > 1 ? m.node(t, "", {}, out ? b : a, b, b) : NODES[t].nIn ? m.node(t, "", {}, out ? b : zero ? b : a) : m.node(t, "", {});
         if (t == N_LEVELS || t == N_BAND) m.g.n[q].v[0] = 12, m.g.n[q].v[1] = 22;
         m.world(out ? a : q, 0x808080);
@@ -58,7 +58,7 @@ static void nodeChecks() {
     for (int t = 0; t < N_COUNT; t++) {
         const Fit& f = fs[t];
         bool ramp = t == N_RAMP;
-        bool ok = !f.bad && f.step < .01f && f.loop < .001f && (f.hi - f.lo > .01f || t == N_VALUE);
+        bool ok = !f.bad && f.step < .01f && f.loop < .001f && (f.hi - f.lo > .01f || t == N_VALUE || t == N_SKY);
         if (!ok) bad++;
         LOG("  %s %-16s %.0f ms, %.2f to %.2f, loop %.5f, step %.5f, %d colors differ%s", ok ? "ok  " : "BAD ", NODES[t].name, f.ms, f.lo, f.hi, f.loop, f.step, f.colors, ramp ? "" : "");
     }

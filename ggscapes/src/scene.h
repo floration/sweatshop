@@ -115,6 +115,108 @@ static Scene firstScene() {
     setObject(s, 0);
     return s;
 }
+// ---- between the sky and the land
+static SkyIn skyInOf(const SkyR& s) { // what the nodes are told
+    SkyIn o;
+    const float* v = s.v;
+    const int fall = (int)(v[SK_FALL] + .5f);
+    float az = v[SK_AZ] * PI / 180, el = v[SK_EL] * PI / 180;
+    if (s.id >= SKY_PIC) {
+        const size_t i = s.id - SKY_PIC;
+        const bool there = i < g_pics.size() && g_pics[i].ready;
+        az += there ? g_pics[i].yaw : 0;
+        el = there ? g_pics[i].pitch : .5f;
+    }
+    o.v[SR_CLOUDS] = v[SK_CLOUD];
+    o.v[SR_GLOOM] = v[SK_GLOOM];
+    o.v[SR_RAIN] = fall == FALL_RAIN ? v[SK_MUCH] : 0;
+    o.v[SR_SNOW] = fall == FALL_SNOW ? v[SK_MUCH] : 0;
+    o.v[SR_FALLS] = fall ? v[SK_MUCH] : 0;
+    o.v[SR_LIES] = v[SK_LIES];
+    o.v[SR_WET] = v[SK_WET];
+    o.v[SR_FOG] = v[SK_FOG];
+    o.v[SR_WIND] = v[SK_WIND] / 6;
+    o.v[SR_NIGHT] = v[SK_NIGHT];
+    o.v[SR_HIGH] = clampf(el / (PI / 2), 0, 1);
+    o.v[SR_WARM] = v[SK_WARM] * .5f + .5f;
+    o.v[SR_BOLT] = v[SK_BOLT];
+    o.v[SR_AURORA] = v[SK_AURORA];
+    o.az = az;
+    o.el = el;
+    const vec3 w = norm(V(-3, 0, -1.7f)); // the clouds drift the other way
+    o.wx = w.x;
+    o.wz = w.z;
+    return o;
+}
+static std::vector<float> skyUse(const Scene& s) { // only what the land really looks at: when this changes it has to grow again
+    std::vector<float> o;
+    if (s.kind || s.baked || !s.graph) return o;
+    const SkyIn k = skyInOf(s.sky);
+    for (const Node& q : s.graph->n) {
+        if (q.off) continue;
+        if (q.type == N_SKY) o.push_back(k.v[tmax(0, tmin((int)q.v[0], SR_N - 1))]);
+        if (q.type == N_SUN && q.v[0] < 1.5f) o.push_back(k.az), o.push_back(k.el);
+    }
+    return o;
+}
+// The sky with some of another weather in it. Two kinds of clouds, or of what falls, never mix: the one goes before the other comes.
+static void mixWeather(SkyR& s, int kind, float f) {
+    f = clampf(f, 0, 1);
+    if (f <= 0) return;
+    SkyR t = s;
+    setWeather(t, tmax(0, tmin(kind, NWEATHER - 1)));
+    float *a = s.v, *b = t.v;
+    auto one = [&](int what, int much, std::initializer_list<int> with) {
+        const bool has = much == SK_CLOUD ? a[much] > .005f : a[what] > .5f && a[much] > .005f, gets = much == SK_CLOUD ? b[much] > .005f : b[what] > .5f && b[much] > .005f;
+        const float from = has ? a[much] : 0, to = gets ? b[much] : 0;
+        if (has && gets && a[what] == b[what]) {
+            a[much] = lerpf(from, to, f);
+            for (int i : with) a[i] = lerpf(a[i], b[i], f);
+            return;
+        }
+        const bool turn = gets && (!has || f >= .5f);
+        a[much] = has && gets ? (turn ? to * (2 * f - 1) : from * (1 - 2 * f)) : lerpf(from, to, f);
+        if (!turn) return;
+        a[what] = b[what];
+        for (int i : with) a[i] = b[i];
+    };
+    if (s.id < SKY_PIC) one(SK_KIND, SK_CLOUD, { (int)SK_LEVEL, (int)SK_THICK });
+    one(SK_FALL, SK_MUCH, {});
+    if (a[SK_FOG] < .005f) a[SK_FOGH] = b[SK_FOGH];
+    else if (b[SK_FOG] > .005f) a[SK_FOGH] = lerpf(a[SK_FOGH], b[SK_FOGH], f);
+    for (int i : { (int)SK_GLOOM, (int)SK_FOG, (int)SK_BOLT, (int)SK_WET, (int)SK_BOW, (int)SK_AURORA }) a[i] = lerpf(a[i], b[i], f); // the wind blows the same everywhere, and snow lies where the land says
+}
+// The sky over where you are: tile(x, z) is the one so many tiles further, or null.
+template <class F> static SkyR skyAt(const Scene& s, vec3 p, F tile) {
+    SkyR o = s.sky;
+    const TileData* mid = s.kind || !s.graph ? 0 : tile(0, 0);
+    if (!mid) return o;
+    const bool piece = s.lay.mode == LAY_PIECE, all = s.lay.mode == LAY_SURFACE;
+    const float r = piece ? s.lay.size * .3f : 18;
+    if (piece) p = V(s.lay.cx, 0, s.lay.cz);
+    for (size_t i = 0; i < mid->air.size(); i++) {
+        const AirMask& m = mid->air[i];
+        float sum = 0;
+        int n = 0;
+        if (all)
+            for (float x : m.f) sum += x, n++;
+        for (int k = 0; k < 9 && !all; k++) {
+            float x = p.x + (k % 3 - 1) * r, z = p.z + (k / 3 - 1) * r;
+            const int a = (int)floorf(x / TILE), b = (int)floorf(z / TILE);
+            const TileData* d = a || b ? tile(a, b) : mid;
+            if (!d || i >= d->air.size() || d->air[i].kind != m.kind) continue;
+            const int N = AirMask::N;
+            x = clampf((x / TILE - a) * (N - 1), 0, N - 1.001f);
+            z = clampf((z / TILE - b) * (N - 1), 0, N - 1.001f);
+            const int c = (int)x, e = (int)z;
+            const float* q = &d->air[i].f[e * N + c];
+            sum += lerpf(lerpf(q[0], q[1], x - c), lerpf(q[N], q[N + 1], x - c), z - e);
+            n++;
+        }
+        if (n) mixWeather(o, m.kind, sum / n);
+    }
+    return o;
+}
 static void growScene(const Scene& s, int tx, int tz, TileData& o) { // without the edits: those are laid over it when it arrives
     if (s.kind && s.asset)
         makeAsset(*s.asset, s.objHang, o);
@@ -122,7 +224,7 @@ static void growScene(const Scene& s, int tx, int tz, TileData& o) { // without 
         hangtown::makeObject(s.obj, s.objSeed, s.objV, s.objHang, o);
     else if (GENS[s.land.gen].graph) {
         static const Graph none;
-        growGraph(s.graph ? *s.graph : none, s.land.seed, s.lay.mode == LAY_ENDLESS, tx, tz, o);
+        growGraph(s.graph ? *s.graph : none, s.land.seed, s.lay.mode == LAY_ENDLESS, tx, tz, o, skyInOf(s.sky));
     } else
         GENS[s.land.gen].make(s.land, s.lay.mode == LAY_ENDLESS, tx, tz, o);
 }
@@ -216,6 +318,13 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
     if (bake && !bake->h.empty()) {
         for (const RoadP& r : bake->lanes) {
             std::string t = roadText(*r, "lane", &along);
+            b.insert(b.end(), t.begin(), t.end());
+        }
+        for (const AirMask& m : bake->air) {
+            std::string t = "air=" + std::to_string(m.kind);
+            char q[24];
+            for (float x : m.f) snprintf(q, sizeof q, " %.3g", x), t += q;
+            t += "\n";
             b.insert(b.end(), t.begin(), t.end());
         }
         Cut c = cutOf(s.lay);
@@ -314,6 +423,17 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             q.a = V(w[OB_N], w[OB_N + 1], w[OB_N + 2]);
             q.b = V(w[OB_N + 3], w[OB_N + 4], w[OB_N + 5]);
             s.sky.n++;
+        } else if (k == "air") {
+            AirMask m;
+            const char* p = v.c_str();
+            char* to = 0;
+            m.kind = tmax(0, tmin((int)strtol(p, &to, 10), NWEATHER - 1));
+            for (p = to; m.f.size() < (size_t)AirMask::N * AirMask::N; p = to) {
+                const float x = strtof(p, &to);
+                if (to == p || !(x >= 0 && x <= 1)) break;
+                m.f.push_back(x);
+            }
+            if (m.f.size() == (size_t)AirMask::N * AirMask::N) bake.air.push_back(m);
         } else if (k == "water") {
             int g;
             if (sscanf(v.c_str(), "%f %f %f %f %d", &bake.water, &bake.waterCol.x, &bake.waterCol.y, &bake.waterCol.z, &g) != 5) return false;
@@ -464,7 +584,7 @@ struct Workers {
                     if (j.kind == 0 && j.version != latest) continue;
                     busy++;
                     k.unlock();
-                    if (j.kind == 2) sketchGraph(*j.s.graph, j.s.land.seed, j.s.lay.mode == LAY_ENDLESS, j.tx, j.tz, j.px, j.range);
+                    if (j.kind == 2) sketchGraph(*j.s.graph, j.s.land.seed, j.s.lay.mode == LAY_ENDLESS, j.tx, j.tz, j.px, j.range, skyInOf(j.s.sky));
                     else {
                         j.out = std::make_shared<TileData>();
                         growScene(j.s, j.tx, j.tz, *j.out);

@@ -651,6 +651,7 @@ void App::marks() {
 void App::openPop(float x, float y, std::vector<PopCol> cols, std::function<void(int)> f1) {
     pop.on = true;
     pop.fresh = true;
+    pop.wide = 128;
     pop.x = x;
     pop.y = y;
     pop.cols.clear();
@@ -664,7 +665,7 @@ void App::openPop(float x, float y, std::vector<PopCol> cols, std::function<void
         }
 }
 void App::drawPop() {
-    const float K = k, cw = 128 * K, rh = 19 * K;
+    const float K = k, cw = pop.wide * K, rh = 19 * K;
     size_t rows = 1;
     for (const PopCol& c : pop.cols) rows = tmax(rows, c.items.size());
     float w1 = cw * pop.cols.size() + 12 * K, h1 = rh * rows + 32 * K, x = clampf(pop.x, 4 * K, tmax(4 * K, W - w1 - 4 * K)), y = clampf(pop.y, 4 * K, tmax(4 * K, H - h1 - 4 * K));
@@ -748,7 +749,8 @@ void App::sketches() {
     }
     if (s.kind || !s.graph || !nodes || sketching) return;
     int tx = s.lay.mode == LAY_ENDLESS ? cam.tx : 0, tz = s.lay.mode == LAY_ENDLESS ? cam.tz : 0;
-    if (sketchOf == s.graph && sketchSeed == s.land.seed && sketchMode == s.lay.mode && sketchX == tx && sketchZ == tz) return;
+    if (sketchOf == s.graph && sketchSeed == s.land.seed && sketchMode == s.lay.mode && sketchX == tx && sketchZ == tz && sketchSky == skyUse(s)) return;
+    sketchSky = skyUse(s);
     if (!sketchOf || sketchOf->n.size() != s.graph->n.size()) sketched = false;
     sketchOf = s.graph;
     sketchSeed = s.land.seed;
@@ -779,13 +781,14 @@ void App::fitBoard() {
     boardZ = clampf(tmin(boardW / k / (x1 - x0 + 40), (boardH / k - 34) / (y1 - y0 + 24)), .42f, 1);
 }
 void App::addNodeMenu(float mx, float my, float gx, float gy, int from) {
-    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "goes into the world" };
+    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "goes into the world", "land, sky and things" };
+    const bool only = from >= 0 && s.graph && NODES[s.graph->n[from].type].fam == F_OUT; // all you can ask of those is how near they are
     std::vector<PopCol> cols;
     for (int f1 = 0; f1 < F_COUNT; f1++) {
         PopCol c;
         c.name = F[f1];
         for (int i = 0; i < N_COUNT; i++)
-            if (NODES[i].fam == f1 && (from < 0 || NODES[i].nIn) && !(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
+            if (NODES[i].fam == f1 && (from < 0 || NODES[i].nIn) && (!only || i == N_NEAR) &&!(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
         if (!c.items.empty()) cols.push_back(c);
     }
     openPop(mx, my, cols, [this, gx, gy, from](int t) {
@@ -797,6 +800,29 @@ void App::addNodeMenu(float mx, float my, float gx, float gy, int from) {
         node = (int)s.graph->n.size() - 1;
     });
 }
+void App::linkMenu(float mx, float my) { // ready-made ones: see links.h
+    std::vector<PopCol> cols;
+    for (int i = 0; i < links::NLINK; i++) {
+        if (cols.empty() || cols.back().name != links::LINKS[i].from) cols.push_back(PopCol{ links::LINKS[i].from, {} });
+        cols.back().items.push_back(std::make_pair(std::string(links::LINKS[i].name), i));
+    }
+    openPop(mx, my, cols, [this](int i) {
+        if (!s.graph) return;
+        Live* l = s.lay.mode == LAY_ENDLESS ? at(cam.tx, cam.tz) : at(0, 0);
+        Graph t = *s.graph;
+        const size_t had = t.n.size();
+        const std::string no = links::add(t, i, l ? l->raw->lo : 0, l ? l->raw->hi : 30);
+        if (!no.empty()) {
+            say(no);
+            return;
+        }
+        editGraph([&](Graph& g) { g = t; });
+        if (t.n.size() > had) node = (int)had;
+        fitNext = true;
+        say(links::LINKS[i].about);
+    });
+    pop.wide = 190;
+}
 void App::mutate() { // the same nodes, with other numbers in them
     u32 r = newSeed() | 1;
     editGraph([&](Graph& g) {
@@ -807,7 +833,7 @@ void App::mutate() { // the same nodes, with other numbers in them
                 q.v[5] = floorf((rnd01(r) - .5f) * 3000);
                 continue;
             }
-            if (d.fam != F_SOURCE && q.type != N_WARP && q.type != N_SPREAD) continue;
+            if (d.fam != F_SOURCE && q.type != N_PRINT && q.type != N_WARP && q.type != N_SPREAD) continue;
             for (int i = 0; i < d.nPar; i++) {
                 const ParamDef& p = d.p[i];
                 std::string nm = p.name;
@@ -882,7 +908,7 @@ void App::board(float x, float y, float w1, float h1) {
         for (int i = (int)g.n.size() - 1; i >= 0; i--) {
             const Node& q = g.n[i];
             const NodeDef& d = NODES[q.type];
-            if (d.fam != F_OUT && overOut < 0 && over < 0 && fabsf(ui.in.x - SX(q.x + NW)) < pr && fabsf(ui.in.y - outY(q)) < pr) overOut = i;
+            if (feeds(q.type) && overOut < 0 && over < 0 && fabsf(ui.in.x - SX(q.x + NW)) < pr && fabsf(ui.in.y - outY(q)) < pr) overOut = i;
             for (int a = 0; a < d.nIn; a++)
                 if (overIn < 0 && over < 0 && fabsf(ui.in.x - SX(q.x)) < pr && fabsf(ui.in.y - inY(q, a)) < pr) overIn = i, overSlot = a;
             if (over < 0 && ui.over(SX(q.x), SY(q.y), NW * z, NH * z)) over = i;
@@ -935,13 +961,13 @@ void App::board(float x, float y, float w1, float h1) {
                     editGraph([&](Graph& e) { e.plug(a, to, slot); });
                     node = to;
                 } else
-                    say(NODES[g.n[to].type].nIn ? "that would run in a circle" : "nothing can be plugged into that one");
+                    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : NODES[g.n[wireFrom].type].fam == F_OUT && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that would run in a circle: the one has to be there before the other");
             } else if (to < 0 && in)
                 addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y) - 40, wireFrom);
             wireFrom = -1;
         }
     }
-    static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55) };
+    static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55), hex(0x4B4A8C) };
     for (int i = 0; i < (int)g.n.size(); i++) {
         const Node& q = g.n[i];
         const NodeDef& d = NODES[q.type];
@@ -970,7 +996,7 @@ void App::board(float x, float y, float w1, float h1) {
         }
         if (!d.nIn && boardZ > .55f) ui.write(nx + 7 * z, ny + 40 * z, d.names[0] && q.type != N_GROUND ? d.names[0][(int)q.v[0]] : "", SMALL, SOFT, 0, lw);
         if (q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, "off", SMALL, MARK);
-        if (d.fam != F_OUT) {
+        if (feeds(q.type)) {
             float oy = outY(q), rr = 4.5f * tmax(z, .7f * K);
             ui.rect(nx + w2 - rr, oy - rr, rr * 2, rr * 2, overOut == i || wireFrom == i ? MARK : INK);
         }
@@ -988,6 +1014,7 @@ void App::board(float x, float y, float w1, float h1) {
         return q;
     };
     if (b("nadd", "Add a node", 86)) addNodeMenu(bx - 91 * K, by + 24 * K, boardX - NW * .5f, boardY - NH * .5f, -1);
+    if (b("nlink", "Connect", 70)) linkMenu(bx - 75 * K, by + 24 * K);
     if (b("ntidy", "Tidy up", 66)) {
         editGraph([](Graph& e) { e.tidy(); }, false);
         fitNext = true;
@@ -1004,15 +1031,16 @@ void App::nodeRows(int i, float x, float& y, float w1) {
     const NodeDef& d = NODES[q.type];
     bool diff = false;
     std::string id = "n" + std::to_string(i) + "_";
-    if (q.type == N_SCATTER) {
+    for (int two = 0; two < (q.type == N_SCATTER ? 2 : q.type == N_PRINT ? 1 : 0); two++) {
         y += 4 * K;
-        ui.write(x, ui.mid(y, 24 * K, BODY), "what", BODY, INK);
-        if (ui.button(id + "what", x + 60 * K, y, w1 - 60 * K, 24 * K, whatName(q.what)))
-            choosePiece(ui.in.x - 500 * K, y, [this, i](std::string w2) {
+        const float in = (two ? 82 : 60) * K;
+        ui.write(x, ui.mid(y, 24 * K, BODY), two ? "turns into" : "what", BODY, INK);
+        if (ui.button(id + (two ? "into" : "what"), x + in, y, w1 - in, 24 * K, two && q.into.empty() ? "nothing else" : whatName(two ? q.into : q.what)))
+            choosePiece(ui.in.x - 500 * K, y, [this, i, two](std::string w2) {
                 editGraph([&](Graph& g) {
                     if (i >= (int)g.n.size()) return;
-                    if (g.n[i].label == whatName(g.n[i].what)) g.n[i].label = whatName(w2);
-                    g.n[i].what = w2;
+                    if (!two && g.n[i].label == whatName(g.n[i].what)) g.n[i].label = whatName(w2);
+                    (two ? g.n[i].into : g.n[i].what) = w2;
                     if (w2.compare(0, 6, "asset:")) return;
                     for (size_t a = g.own.size(); a-- > 0;)
                         if (g.own[a]->name == w2.substr(6)) g.own.erase(g.own.begin() + a);
@@ -1253,6 +1281,8 @@ void App::worldRows(float x, float& y, float w1) {
         y += h;
     }
     y += 6 * K;
+    if (ui.button("connect", x, y, w1, 24 * K, "Connect land, sky and things")) linkMenu(ui.in.x - 330 * K, y);
+    y += 28 * K;
     if (ui.button("mutate", x, y, w1, 24 * K, "Surprise me")) mutate();
     y += 28 * K;
 }

@@ -3,8 +3,9 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          seventeen worlds made of nodes, from a blank sheet to a village,
+  Lands     start here          eighteen worlds made of nodes, from a blank sheet to a village,
                                 mountain roads with bridges, farmland full of power lines,
+                                a world where land, sky, roads and things all lead to each other,
                                 a building site with pits, cranes and trains, a balloon festival
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
@@ -127,11 +128,31 @@ NODES (N, for "start here" and the other projects' lands)
           hollows, where water runs, spread, change
   Brown   joins two: combine, blend
   Purple  the result: world (height and water), paint (ground color), scatter (any object),
-          roads (power and phone lines too)
+          roads (power and phone lines too), weather
+  Violet  links land, sky and things: sky, sun and wind, near, shape of a thing (see below)
   "Game ground" is the ground of one of the other projects, so they can be mixed with each other.
   Surprise me changes a few things at random; undo brings it back.
   Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate. Wheel zooms the board.
   Whatever you plug together still loops and still joins its neighbors.
+
+ONE THING LEADS TO ANOTHER (Connect, on the board and in the panel on the right)
+  The land, the sky, the roads and the things can listen to each other. "Connect" has 14 ready-made links, a click each:
+    from the roads    flowers along the roads
+    from the things   fallen leaves under trees, mushrooms around trees, streets to the houses, petals where the trees
+                      are, hills shaped like a rock
+    from the sky      moss out of the sun, snowdrifts out of the wind, trees go bare in snow, greener when it is wet
+    from the land     trees smaller higher up, reeds along the water, it snows on the heights, fog over the water
+  Each puts a few ordinary nodes on the board, to change as you like. These are the nodes they are made of:
+    Near              how close something is: plug in Roads, Scatter, or World for its water
+    Sky               a number out of the sky: lying snow, wind, wet ground, night, clouds and nine more
+    Sun and wind      the slopes in the sun, in the shade, in the wind or out of it
+    Shape of a thing  any object as a hill
+    Weather           one of the 15 weathers, only where the mask is 1. It comes up as you get there and goes again
+  Scatter has two more inputs. "Size" sets how big the things get. "Turns into" makes them another object; two grown
+  ones of the same kind pass through everything in between, like an oak that slowly becomes a maple.
+  A land that looks at the sky grows again when you change that part of the sky, and only then.
+  Two things cannot follow each other in a circle: one of them has to be there first.
+  To see it all at work: "one leads to another" under Lands. Give it Snow, or move the sun.
 
 MAKING AN OBJECT
   Objects, New object. Add pieces (shapes or any model in the catalog), move, turn and stretch them
@@ -179,11 +200,12 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
   src\graph.h          the nodes: what each one does, and how a tile grows out of them
+  src\links.h          the ready-made links; src\shapes.h things as hills, and what lies between two things
   src\grounds.h        the other projects' ground formulas
   src\worlds.h         the ready-made node worlds and their skies
   src\grow.h           models grown from knobs: a kind is a list of knobs and a function, a ready-made

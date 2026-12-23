@@ -542,6 +542,39 @@ static const Start STARTS[] = {
           m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 10 } });
           m.scatter("grass", "grown:tall grass", out, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 12 } });
       } },
+    { "one leads to another", 31,
+      [](Mk& m) { // every kind of generator listens to the others here
+          int rock = m.node(N_SMOOTH, "worn", { { 0, 14 } }, m.node(N_PRINT, "a boulder as a mountain", { { 0, 256 }, { 1, .6f }, { 2, 24 }, { 3, 36 }, { 4, .75f }, { 5, .5f }, { 7, 3 } }));
+          int h = m.node(N_MATH, "hills and boulder", {}, m.node(N_NOISE, "hills", { { 1, 230 }, { 2, 5 }, { 3, .4f }, { 5, -9 }, { 6, 34 }, { 7, 4 } }), rock);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 12 }, { 2, 26 } }, h), up = m.node(N_LEVELS, "how high up", { { 0, 8 }, { 1, 42 }, { 2, 0 }, { 3, 1 } }, h);
+          int w = m.world(h, 0x68833e, 0, 0x3a7f98);
+          m.paint("meadow", -1, 0x5c8438, 0x94984a, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("bare rock", m.node(N_SLOPE, "cliffs", { { 1, 36 }, { 2, 50 } }, h), 0x7c776f, 0x615d58, 5);
+          m.paint("shore", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, .8f }, { 2, .6f } }, h), 0xb8a987, 0xc8bb98, 6);
+          int village = m.node(N_MATH, "level, where people settled", { { 0, 2 } }, m.node(N_STAMPS, "where people settled", { { 0, 3 }, { 1, 256 }, { 2, .6f }, { 3, 60 }, { 4, 90 }, { 5, .4f }, { 6, 1 }, { 7, 0 }, { 8, 4 } }), l);
+          int homes = m.scatter("cottages", "grown:cottage", village, { { 0, .7f }, { 1, 24 }, { 2, 0 }, { 3, 14 }, { 5, 8 }, { 6, .95f }, { 7, 1.1f }, { 8, .1f }, { 13, .15f } });
+          int streets = m.roads("streets to the cottages", "grown:village street", m.node(N_NEAR, "around the cottages", { { 1, 14 }, { 2, 16 } }, homes), { { 0, 7 }, { 1, .4f }, { 2, 0 }, { 3, .4f }, { 4, 3 }, { 5, .15f } });
+          int side = m.node(N_NEAR, "beside the streets", { { 1, 2 }, { 2, 6 } }, streets);
+          m.scatter("daisies by the street", "grown:daisies", side, { { 0, .8f }, { 1, 2.5f }, { 2, .1f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 8 } });
+          m.scatter("tulips by the street", "grown:tulips", side, { { 0, .6f }, { 1, 3.5f }, { 2, .7f }, { 5, 0 }, { 6, .7f }, { 7, 1.2f }, { 14, 9 } });
+          int woods = m.node(N_MATH, "away from the cottages", { { 0, 2 } }, l, m.node(N_NEAR, "not too near", { { 0, 1 }, { 1, 14 }, { 2, 16 } }, homes));
+          int oaks = m.scatter("oaks, in autumn higher up", "grown:oak", woods, { { 0, .6f }, { 1, 17 }, { 2, .7f }, { 5, 4 }, { 6, .5f }, { 7, 1.4f }, { 14, 6 } });
+          m.g.n[oaks].in[1] = m.node(N_CHANGE, "smaller higher up", {}, up);
+          m.g.n[oaks].in[2] = up;
+          m.g.n[oaks].into = "grown:maple in autumn";
+          int birches = m.scatter("birches, bare in snow", "grown:birch clump", woods, { { 0, .4f }, { 1, 21 }, { 2, .8f }, { 5, 3 }, { 6, .6f }, { 7, 1.1f }, { 14, 7 } });
+          m.g.n[birches].in[2] = m.node(N_SKY, "how much snow lies", { { 0, SR_LIES }, { 2, 1.4f } });
+          m.g.n[birches].into = "grown:bare in winter";
+          int under = m.node(N_NEAR, "under the oaks", { { 1, 2 }, { 2, 9 } }, oaks);
+          m.paint("fallen leaves", under, 0x75582f, 0x5c4629, 8, .6f);
+          m.scatter("mushrooms", "grown:fly agaric", under, { { 0, .35f }, { 1, 5 }, { 2, .4f }, { 5, 0 }, { 6, .7f }, { 7, 1.5f }, { 14, 10 } });
+          m.paint("moss out of the sun", m.node(N_SUN, "out of the sun", { { 0, 1 }, { 1, 40 }, { 2, 1.4f } }, h), 0x44652a, 0x5c7a34, 7, .4f);
+          m.g.n[m.scatter("reeds", "mesh:reeds", m.node(N_MATH, "at the edge", { { 0, 2 } }, m.node(N_NEAR, "along the water", { { 1, 1 }, { 2, 4 } }, w), m.node(N_BAND, "not where it is deep", { { 0, -.7f }, { 1, 1000 }, { 2, .4f } }, h)), { { 0, .8f }, { 1, 3 }, { 2, .3f }, { 5, 0 }, { 14, 11 } })].v[4] = 0;
+          int peak = m.node(N_BAND, "high up", { { 0, 36 }, { 1, 1000 }, { 2, 8 } }, h);
+          m.node(N_WEATHER, "it snows up there", { { 0, 9 } }, peak);
+          m.paint("snow up there", peak, 0xf0f4f8, 0xffffff, 9, .3f);
+          m.node(N_WEATHER, "fog by the water", { { 0, 5 }, { 1, .8f } }, m.node(N_NEAR, "near the water", { { 1, 8 }, { 2, 28 } }, w));
+      } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
 
