@@ -172,15 +172,6 @@ def body():
         b.ring((s * .134, .128, -.042), .050, .010, TRIM, .008, (80, 0, 0), cloth=.3)
         d = W - E; d /= np.linalg.norm(d); b.disc(W - d * .050, W - d * .018, .0415, TRIM, .004, cloth=.2)
     b.ring((0, 1.518, -.012), .064, .018, TRIM, .012, (78, 0, 0), cloth=.2)      # collar
-    # shoes
-    for s in (-1, 1):
-        b.M = At(s * .134, .125, -.045) @ Ro(20, s * 8, 0); U, SO = '#4b4e55', '#ddd6c8'
-        b.tube([(0, .0, -.008), (0, -.04, .015), (0, -.058, .085), (0, -.064, .135)], [.043, .047, .041, .034], U, .015); b.ball((0, -.05, -.03), (.040, .042, .040), U, .015)
-        b.box((0, -.115, .045), (.09, .022, .2), None, .003, rnd=.003, op='cut'); b.box((0, -.090, .048), (.045, .0135, .128), SO, .004, rnd=.012)
-        b.ball((0, -.07, .15), (.038, .02, .03), SO, .006, op='paint')
-        for i in range(4): t = i / 3; b.tube([(-.026, -.022 - .024 * t, .045 + .045 * t), (0, -.004 - .027 * t, .050 + .047 * t), (.026, -.022 - .024 * t, .045 + .045 * t)], .0052, SO, .003)
-        for q in (-1, 1): b.tube([(q * .042, -.045, -.02), (q * .047, -.06, .03), (q * .043, -.05, .07)], .008, SUIT, .004, op='paint')
-        b.M = Matrix.Identity(4)
     # container: the reserve is still packed (full, on top), the main tray below it is empty and slack
     b.box((0, 1.27, -.115), (.128, .235, .05), RIG, .02, rnd=.035); b.box((0, 1.365, -.172), (.122, .125, .068), RIG, .02, (-6, 0, 0), rnd=.045); b.box((0, 1.135, -.155), (.118, .108, .034), RIG, .015, (7, 0, 0), rnd=.028)
     b.box((0, 1.385, -.238), (.058, .088, .010), RIG2, .005, (-6, 0, 0), rnd=.008); b.box((0, 1.31, -.247), (.030, .022, .008), RIG, .004, (-6, 0, 0), rnd=.007)      # pin cover and its tuck tab
@@ -221,6 +212,31 @@ def body():
         for L in (LINKF, LINKR): x, y, z = sx(L, s); r.ring((x, y + .014, z), .015, .0048, STEEL, .003, (0, 25, 0), sx=.75, wet=.7); r.box((x, y - .015, z), (.022, .014, .009), RIG2, .003, rnd=.006)
         r.ring((s * .213, 2.13, -.072), .011, .0042, STEEL, .002, (90, 0, 0), wet=.7); r.box((s * .205, 2.09, -.062), (.021, .035, .009), YELLOW, .003, (-14, 0, 0), rnd=.007)
     r.mesh('risers', lambda p, n, c: noise(p, 14, 2) * .0009)
+
+# ---------------------------------------------------------------- sneakers, in a finer lump of their own
+def shoes():
+    b = Lump((-.23, -.03, -.17), (.23, .175, .18), .002); U, SO, GUM = '#4b4e55', '#ddd6c8', '#8a6a4a'
+    for s in (-1, 1):                               # own space: ankle at 0, toes toward z, the big toe on the -s side
+        b.M = At(s * .134, .125, -.045) @ Ro(20, s * 8, 0)
+        b.tube([(0, -.004, -.004), (0, -.04, .012), (s * .001, -.060, .080), (-s * .005, -.066, .130)], [.035, .046, .042, .034], U, .015); b.ball((0, -.045, -.032), (.036, .044, .036), U, .015)
+        # the footprint: round heel, narrow arch, wide ball, rounded toe that leans inward
+        foot = curve([(0, 0, -.044), (s * .004, 0, .020), (s * .001, 0, .088), (-s * .007, 0, .131)], 8); R = np.interp(np.linspace(0, 3, len(foot)), range(4), [.0345, .0315, .0445, .0365])
+        spring = lambda z: 3.2 * np.maximum(z - .095, 0) ** 2 + 1.6 * np.maximum(-.045 - z, 0) ** 2                              # toe and heel curl up a little
+        def slab(lo, hi, grow, rnd):
+            def fn(x, y, z): y = y - spring(z); a = polydist(x, y * 0, z, foot, R + grow) + rnd; e = np.abs(y - (lo + hi) / 2) - (hi - lo) / 2 + rnd; return np.hypot(np.maximum(a, 0), np.maximum(e, 0)) + np.minimum(np.maximum(a, e), 0) - rnd
+            return fn
+        L, H = (-.07, -.13, -.10), (.07, -.03, .20)
+        b.ap(lambda x, y, z: y - spring(z) + .092, (-.07, -.15, -.10), (.07, -.05, .20), None, .002, op='cut')
+        b.ap(slab(-.100, -.073, 0, .007), L, H, SO, .003); b.ap(slab(-.106, -.097, -.0025, .003), L, H, GUM, .0015)                 # midsole, and the rubber under it
+        def tread(x, y, z):                         # bent grooves across, none under the arch
+            g = np.abs((z + 7 * x * x + .5) % .0165 - .00825) - .0018; return np.maximum.reduce([g, y - spring(z) + .1022, polydist(x, y * 0, z, foot, R) + .008, .022 - np.abs(z - .022)])
+        b.ap(tread, L, H, None, .001, op='cut')
+        b.ap(lambda x, y, z: np.abs(y - spring(z) + .0865) - .0009 + np.maximum(-polydist(x, y * 0, z, foot, R) - .002, 0), L, H, None, .001, op='cut')      # a line around the midsole
+        b.ap(lambda x, y, z: np.maximum(.128 + 9 * x * x - z, np.maximum(y - spring(z) + .052, -.0965 - y + spring(z))), (-.06, -.10, .10), (.06, -.03, .20), SO, .003, op='paint')        # toe cap
+        b.tube([(0, .008, .030), (0, -.012, .054), (0, -.026, .078)], [.016, .017, .015], '#5c6068', .006)                       # tongue
+        for i in range(4): t = i / 3; b.tube([(-.027, -.020 - .022 * t, .042 + .043 * t), (0, .006 - .029 * t, .053 + .043 * t), (.027, -.020 - .022 * t, .042 + .043 * t)], .0044, SO, .002)
+        for q in (-1, 1): b.tube([(q * .040, -.045, -.030), (q * .046, -.062, .015), (q * .043, -.040, .058)], .007, SUIT, .003, op='paint')
+    b.mesh('shoes', lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002)
 
 # ---------------------------------------------------------------- head: an open helmet, goggles, a grown up face
 def head():
@@ -403,17 +419,18 @@ def save(name, a):
     H, W = a.shape[:2]; im = bpy.data.images.new(name, W, H); b = np.ones((H, W, 4), np.float32); b[..., :3] = np.clip(a, 0, 1); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(b[::-1].ravel()); im.filepath_raw = os.path.join(OUT, name + '.png'); im.file_format = 'PNG'; im.save(); print('SAVED', name, W, H, flush=True)
 def grid(rows): return np.vstack([np.hstack(r) for r in rows])
 
-PARTS = {'body': body, 'head': head, 'hand': lambda: (hand(-1), hand(1)), 'slider': slider, 'pilot': pilot, 'canopy': canopy}
+PARTS = {'body': body, 'shoes': shoes,'head': head, 'hand': lambda: (hand(-1), hand(1)), 'slider': slider, 'pilot': pilot, 'canopy': canopy}
 want = next((a for a in ARGS if a.startswith('sculpt')), '')
 for k, f in PARTS.items():
     if want == 'sculpt' or k in want[7:].split(','): t0 = time.time(); f(); print('SCULPT', k, f'{time.time() - t0:.1f} s', flush=True)
-if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail', 'risers')):
-    LIGHTS, CAM = scene(); load('body'); load('risers'); load('head', At(0, 1.665, .012) @ Ro(4, 0, 0)); load('hand_r', hand_matrix(-1)); load('hand_l', hand_matrix(1)); load('slider'); load('canopy'); end = lines(); flush('lines'); load('pilot', At(*end))
+if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail', 'risers', 'feet')):
+    LIGHTS, CAM = scene(); load('body'); load('shoes');load('risers'); load('head', At(0, 1.665, .012) @ Ro(4, 0, 0)); load('hand_r', hand_matrix(-1)); load('hand_l', hand_matrix(1)); load('slider'); load('canopy'); end = lines(); flush('lines'); load('pilot', At(*end))
     if 'whole' in ARGS: c = (0, 2.98, -.1); P = [shot('whole ' + v, v, c if v != 'top' else (0, 3, -1.0), 6.5 if v != 'top' else 6.5, 1000, 1000) for v in VIEWS]; save('clay_whole', grid([P[:2], P[2:]]))
     if 'diver' in ARGS: P = [shot('diver ' + v, v, (0, 1.255, 0) if v != 'top' else (0, 1.2, -.02), 2.70 if v != 'top' else 1.5, 1000, 1000, () if v != 'top' else ('canopy', 'lines', 'slider', 'pilot')) for v in VIEWS]; save('clay_diver', grid([P[:2], P[2:]]))
     if 'hands' in ARGS:
         N = ('canopy',); P = []
         for s in (-1, 1): m = hand_matrix(s) @ Vector((0, -.01, 0)); P.append([shot('hand', v, m, .34, 640, 640, N) for v in ('front', (0, -s * 60, 0), 'back', (0, s * 90, 0))])
         save('clay_hands', grid(P))
+    if 'feet' in ARGS: P = [shot('feet', v, (x, .075, .0), h, 800, 800) for v, x, h in ((( -20, 35, 0), 0, .50), ((0, -90, 0), 0, .36), ((70, 180, 0), 0, .46), ('back', 0, .46))]; save('clay_feet', grid([P[:2], P[2:]]))
     if 'risers' in ARGS: N = ('canopy',); P = [shot('risers', v, c, h, 1000, 1000, N) for v, c, h in (('front', (0, 1.43, .1), .56), ((-6, -40, 0), (-.15, 1.43, .1), .42), ((0, -90, 0), (0, 1.40, .03), .56), ((-25, 25, 0), (.15, 1.43, .1), .42))]; save('clay_risers', grid([P[:2], P[2:]]))
     if 'detail' in ARGS: N = ('canopy',); P = [shot('face', (-4, 28, 0), (0, 1.60, .02), .62, 1000, 1000, N), shot('harness', (-4, -22, 0), (0, 1.18, .05), .78, 1000, 1000, N), shot('container', (-8, 205, 0), (0, 1.27, -.1), .78, 1000, 1000, N), shot('canopy', (18, 24, 0), (0, 4.9, 0), 3.9, 1000, 1000)]; save('clay_detail', grid([P[:2], P[2:]]))
