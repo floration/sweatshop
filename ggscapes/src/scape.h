@@ -1,0 +1,290 @@
+// scape.h - what the catalog is made of: a mesh library, landscapes (generators with knobs), objects, skies, and the ways to
+// lay a landscape out. A new project is imported by adding its meshes to the library and a GenDef that fills a TileData.
+#pragma once
+#include "base.h"
+#include <algorithm>
+#include <atomic>
+#include <functional>
+#include <initializer_list>
+#include <memory>
+#include <queue>
+#include <string>
+
+struct Vtx {
+    float p[3];
+    int8_t n[4]; // w = 127: glows
+    u8 c[4];     // a = 255: keeps its own color, whatever tint the part gets
+};
+struct MeshDef {
+    std::string name;
+    u32 first, count;
+    float reach;
+    int far_; // a simpler mesh that stands in for it far away, or -1
+};
+struct Library {
+    std::vector<Vtx> v;
+    std::vector<MeshDef> m;
+};
+static Library& lib() {
+    static Library l;
+    return l;
+}
+
+static const int GN = 256, GW = GN + 1; // cells and corners along a tile
+static const float TILE = 512.0f, GCELL = 2.0f;
+enum Mat { MAT_MODEL, MAT_WALL, MAT_SLAB, MAT_NEON, MAT_FLAT, MAT_ROCK, MAT_WATER };
+
+struct Part { // one thing in the world
+    u16 mesh;
+    u8 mat, flip;
+    vec3 p;
+    float yaw, pitch;
+    vec3 s, tint;
+    float bound, seed, tex;
+    float ax, az, ar; // the middle and radius of what it belongs to
+};
+static Xf partXf(const Part& t) {
+    Xf m = xfLook(t.p, t.yaw, t.pitch);
+    if (t.flip) {
+        m.x = -m.x;
+        m.y = -m.y;
+    }
+    m.x = m.x * t.s.x;
+    m.y = m.y * t.s.y;
+    m.z = m.z * t.s.z;
+    return m;
+}
+struct GroundV { // what the terrain shader reads for each corner
+    float h, road;
+    u32 townWood, normal;
+};
+struct TileData {
+    std::vector<float> h, road, town, wood; // GW x GW. Empty for an object
+    std::vector<GroundV> gpu;
+    std::vector<Part> parts;
+    std::vector<vec3> lamps, beacons;
+    bool hang;
+    float base; // the height the ground averages around
+    int nBuild, nRoad, nTree;
+    float lo, hi;
+    TileData() { reset(); }
+    void reset() {
+        h.clear();
+        road.clear();
+        town.clear();
+        wood.clear();
+        gpu.clear();
+        parts.clear();
+        lamps.clear();
+        beacons.clear();
+        hang = false;
+        base = lo = hi = 0;
+        nBuild = nRoad = nTree = 0;
+    }
+    float ground(float x, float z) const {
+        if (h.empty()) return base;
+        float gx = clampf(x / GCELL, 0, GN - .001f), gz = clampf(z / GCELL, 0, GN - .001f);
+        int ix = (int)gx, iz = (int)gz;
+        float fx = gx - ix, fz = gz - iz, b = h[iz * GW + ix + 1], c = h[(iz + 1) * GW + ix];
+        if (fx + fz <= 1) {
+            float q = h[iz * GW + ix];
+            return q + (b - q) * fx + (c - q) * fz;
+        }
+        float d = h[(iz + 1) * GW + ix + 1];
+        return d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+    }
+    u32 hash() const {
+        u32 k = 2166136261u;
+        auto eat = [&](const void* p, size_t n) {
+            const u8* b = (const u8*)p;
+            for (size_t i = 0; i < n; i++) k = (k ^ b[i]) * 16777619u;
+        };
+        if (!gpu.empty()) eat(gpu.data(), gpu.size() * sizeof(GroundV));
+        if (!parts.empty()) eat(parts.data(), parts.size() * sizeof(Part));
+        if (!lamps.empty()) eat(lamps.data(), lamps.size() * sizeof(vec3));
+        return k;
+    }
+};
+static u32 packUn(float a, float b) {
+    return (u32)(clampf(a, 0, 1) * 65535 + .5f) | (u32)(clampf(b, 0, 1) * 65535 + .5f) << 16;
+}
+static u32 packSn(float a, float b) {
+    return (u32)(u16)(int16_t)lrintf(clampf(a, -1, 1) * 32767) | (u32)(u16)(int16_t)lrintf(clampf(b, -1, 1) * 32767) << 16;
+}
+
+// ---- landscapes
+struct ParamDef {
+    const char* name;
+    float lo, hi, step;
+    const char* group; // a heading above it, or 0
+};
+static const int MAXP = 24;
+struct Recipe {
+    int gen, preset;
+    u32 seed;
+    float v[MAXP];
+};
+struct GenDef {
+    const char *id, *name, *project, *about;
+    bool hang;
+    const ParamDef* par;
+    int nPar;
+    const char* const* presets;
+    int nPresets;
+    void (*preset)(int which, float* v);
+    void (*make)(const Recipe& q, bool endless, int tx, int tz, TileData& o);
+};
+
+// ---- ways to lay it out
+enum LayoutMode { LAY_LOOP, LAY_ENDLESS, LAY_SURFACE, LAY_PIECE };
+enum SurfShape { SURF_CYL, SURF_SPHERE, SURF_TORUS };
+struct Layout {
+    int mode, shape, wraps;
+    bool inside, round;
+    float cx, cz, size, thick;
+    Layout() {
+        mode = LAY_LOOP;
+        shape = SURF_SPHERE;
+        wraps = 1;
+        inside = false;
+        round = false;
+        cx = cz = 256;
+        size = 128;
+        thick = 14;
+    }
+};
+struct Cut {
+    bool on, round;
+    float x, z, half;
+    bool has(float px, float pz, float margin) const {
+        if (!on) return true;
+        float dx = px - x, dz = pz - z;
+        float k = half - margin;
+        if (round) return k > 0 && dx * dx + dz * dz <= k * k;
+        return fabsf(dx) <= k && fabsf(dz) <= k;
+    }
+};
+static Cut cutOf(const Layout& l) {
+    Cut c = { l.mode == LAY_PIECE, l.round, l.cx, l.cz, l.size * .5f };
+    return c;
+}
+
+// A flat sheet rolled onto a shape without tearing or shearing: every map here keeps angles, so roads stay roads and houses stay
+// square. The sphere is Mercator, the torus is the one (R = r * sqrt 2) that a square sheet fits exactly. What changes is only scale.
+struct Surface {
+    int shape; // -1: flat
+    float side, rho, base;
+    struct At {
+        vec3 p, x, n, z;
+        float s;
+    };
+    static Surface flat() {
+        Surface s = { -1, 1, 1, 0 };
+        return s;
+    }
+    static Surface of(const Layout& l, float base) {
+        if (l.mode != LAY_SURFACE) return flat();
+        Surface s = { l.shape, l.inside != (base > 0) ? -1.0f : 1.0f, TILE * l.wraps / (2 * PI), base }; // a hanging land grows the other way
+        if (l.shape == SURF_TORUS) s.side = 1;
+        return s;
+    }
+    At at(float x, float z) const {
+        At o = { V(x, 0, z), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 1 };
+        if (shape < 0) return o;
+        float a = x / rho, ca = cosf(a), sa = sinf(a), span = rho * 2 * PI;
+        if (shape == SURF_CYL) {
+            o.n = V(sa * side, ca, 0);
+            o.x = V(ca, -sa * side, 0);
+            o.p = V(rho * sa, rho * ca * side, z - span * .5f);
+            if (side < 0) {
+                o.n = V(-sa, ca, 0);
+                o.x = V(ca, sa, 0);
+            }
+        } else if (shape == SURF_SPHERE) {
+            float m = (z - span * .5f) / rho, ph = 2 * atanf(expf(m)) - PI / 2;
+            if (z <= .001f) ph = -PI / 2;
+            if (z >= span - .001f) ph = PI / 2;
+            float cp = cosf(ph), sp = sinf(ph);
+            o.p = V(cp * sa, cp * ca * side, sp) * rho;
+            o.n = o.p * (side / rho);
+            o.x = V(ca, -sa * side, 0);
+            o.z = V(-sp * sa, -sp * ca * side, cp);
+            o.s = tmax(cp, .02f);
+        } else {
+            float r = rho * .70710678f, e = z / rho, th = -2 * atan2f(sinf(e * .5f) * 2.41421356f, cosf(e * .5f)), ct = cosf(th),
+                  st = sinf(th), w = rho + r * ct;
+            o.p = V(w * sa, r * st, w * ca);
+            o.n = V(ct * sa, st, ct * ca);
+            o.x = V(ca, 0, -sa);
+            o.z = V(st * sa, -ct, st * ca);
+            o.s = w / rho;
+        }
+        return o;
+    }
+    vec3 point(vec3 q) const {
+        if (shape < 0) return q;
+        At a = at(q.x, q.z);
+        return a.p + a.n * ((q.y - base) * a.s);
+    }
+};
+
+// The earth under a cut-out piece: walls down from the edge in layers, and a lid.
+static void plinth(const TileData& t, const Cut& c, float thick, std::vector<Vtx>& out) {
+    out.clear();
+    if (!c.on || t.h.empty()) return;
+    std::vector<vec3> rim;
+    int n = c.round ? 256 : 4 * tmax(8, (int)(c.half * 2));
+    for (int i = 0; i < n; i++) {
+        float x, z;
+        if (c.round) {
+            x = c.x + cosf(2 * PI * i / n) * c.half;
+            z = c.z + sinf(2 * PI * i / n) * c.half;
+        } else {
+            int q = n / 4, s = i / q;
+            float k = -c.half + 2 * c.half * (i % q) / q;
+            x = c.x + (s == 0 ? k : s == 1 ? c.half : s == 2 ? -k : -c.half);
+            z = c.z + (s == 0 ? -c.half : s == 1 ? k : s == 2 ? c.half : -k);
+        }
+        rim.push_back(V(x, t.ground(x, z), z));
+    }
+    float dir = t.hang ? 1.0f : -1.0f, far_ = rim[0].y;
+    for (vec3 p : rim) far_ = t.hang ? tmax(far_, p.y) : tmin(far_, p.y);
+    far_ += dir * thick;
+    static const vec3 LAYER[4] = { { .36f, .30f, .20f }, { .50f, .41f, .32f }, { .42f, .36f, .33f }, { .33f, .30f, .31f } };
+    auto put = [&](vec3 a, vec3 b, vec3 q, vec3 nn, vec3 col) {
+        vec3 k[3] = { a, b, q };
+        for (int i = 0; i < 3; i++) {
+            Vtx v = { { k[i].x, k[i].y, k[i].z },
+                      { (int8_t)(nn.x * 127), (int8_t)(nn.y * 127), (int8_t)(nn.z * 127), 0 },
+                      { (u8)(col.x * 255), (u8)(col.y * 255), (u8)(col.z * 255), 0 } };
+            out.push_back(v);
+        }
+    };
+    for (int i = 0; i < n; i++) {
+        vec3 a = rim[i], b = rim[(i + 1) % n], o = norm(V((a.x + b.x) * .5f - c.x, 0, (a.z + b.z) * .5f - c.z));
+        if (!c.round) o = fabsf(o.x) > fabsf(o.z) ? V(o.x > 0 ? 1.0f : -1.0f, 0, 0) : V(0, 0, o.z > 0 ? 1.0f : -1.0f);
+        float da = 0, db = 0;
+        for (int l = 0; l < 4; l++) {
+            static const float TO[4] = { .06f, .34f, .72f, 1 };
+            float ea = (far_ - a.y) * TO[l], eb = (far_ - b.y) * TO[l];
+            vec3 p0 = a + V(0, da, 0), p1 = b + V(0, db, 0), p2 = b + V(0, eb, 0), p3 = a + V(0, ea, 0);
+            put(p0, p1, p2, o, LAYER[l]);
+            put(p0, p2, p3, o, LAYER[l]);
+            da = ea;
+            db = eb;
+        }
+        put(V(a.x, far_, a.z), V(b.x, far_, b.z), V(c.x, far_, c.z), V(0, dir, 0), LAYER[3]);
+    }
+}
+
+// ---- skies
+enum { SK_AZ, SK_EL, SK_NIGHT, SK_WARM, SK_CLOUD, SK_LEVEL, SK_WIND, SK_WHERE, SK_HAZE, SK_POS, SK_N };
+struct SkyR {
+    int id; // below 100: made from a palette. 100 and up: a picture, hdri file id-100
+    float v[SK_N];
+};
+struct SkyPal {
+    const char *name, *project;
+    vec3 c[10]; // horizon away, horizon at the sun, overhead, below, sun, cloud shade, cloud lit, sunlight, bounce, top light
+    float night;
+};

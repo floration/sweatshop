@@ -1,0 +1,87 @@
+@echo off
+rem Builds ggscapes.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
+setlocal
+cd /d "%~dp0"
+rem With the self-test on, everything runs at the lowest priority on 10 threads at most, so the PC stays usable meanwhile
+if exist obj\autotest if not defined GG_EASY (
+  set GG_EASY=1
+  start "" /b /wait /low /affinity 3FF cmd /c .\build.bat
+  goto :eof
+)
+if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
+if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
+if not exist obj mkdir obj
+set "GLSLC="
+if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
+if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
+if not defined GLSLC goto compiler
+echo Compiling shaders
+if not exist src\spv mkdir src\spv
+set "BAD="
+for %%f in (shaders\*.vert shaders\*.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || set BAD=1
+)
+if defined BAD (echo BUILD FAILED: shader did not compile & exit /b 1)
+:compiler
+if not exist src\spv\ui.frag.inc (echo BUILD FAILED: no compiled shaders and no glslc found & exit /b 1)
+rem For the self-test: the game's own generator as it was committed, to compare with
+set "ORIG="
+if not exist obj\autotest goto findcl
+if not exist obj\orig mkdir obj\orig
+git show 73d143fd:hangtown/src/land.h > obj\orig\land.h 2>nul && git show 73d143fd:hangtown/src/dress.h > obj\orig\dress.h 2>nul && set "ORIG=/DHAVE_ORIG"
+:findcl
+where cl >nul 2>nul && goto msvc
+set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+if not exist "%VSI%\vswhere.exe" goto gcc
+set "VS="
+for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if not defined VS goto gcc
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+where cl >nul 2>nul || goto gcc
+:msvc
+echo Building with Visual C++
+call :unlock ggscapes.exe
+set "CLF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc"
+set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib"
+if not defined ORIG goto ship1
+rem the tester is a build of its own, so nothing of it ends up in the program
+cl %CLF% %ORIG% /Foobj\test.obj /Feobj\ggscapes_test.exe src\main.cpp %LIBS%
+if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+:ship1
+cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp %LIBS%
+goto done
+:gcc
+where g++ >nul 2>nul || goto none
+echo Building with g++
+call :unlock ggscapes.exe
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o ggscapes.exe src/main.cpp -lgdi32 -luser32 -lshell32
+goto done
+:unlock
+rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
+if not exist "%~1" exit /b 0
+2>nul (>>"%~1" call ) && exit /b 0
+set /a "N=%RANDOM%"
+move /y "%~1" "obj\%~n1.running%N%.exe" >nul 2>nul
+exit /b 0
+:none
+echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
+exit /b 1
+:done
+if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+rem Developer self-test: only when obj\autotest exists (obj\ is never committed). It runs without showing a window. The words in
+rem that file say what to do: check lands street layouts objects skies ui files, and "all" for more of each.
+if not exist obj\autotest goto ship
+set "WHAT="
+set /p WHAT=<obj\autotest
+if not defined ORIG copy /y ggscapes.exe obj\ggscapes_test.exe >nul
+if not exist obj\test_results mkdir obj\test_results
+start "" /wait obj\ggscapes_test.exe --test %WHAT%
+if not "%ERRORLEVEL%"=="0" echo THE SELF-TEST REPORTED A FAILURE: %ERRORLEVEL%
+type obj\test_results\ggscapes.log
+:ship
+call :unlock ggscapes_prebuilt.exe
+copy /y ggscapes.exe ggscapes_prebuilt.exe >nul || (echo BUILD FAILED: could not copy ggscapes_prebuilt.exe & exit /b 1)
+for %%s in (ggscapes_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
+echo BUILD OK
+exit /b 0

@@ -1,0 +1,1706 @@
+// main.cpp - ggscapes: a catalog of landscapes, skies and world objects, and the generators that grow them.
+#include "scene.h"
+#include "ui.h"
+#include <shellapi.h>
+#include <windowsx.h>
+#ifdef HAVE_ORIG
+#include <queue>
+namespace orig {
+#include "../obj/orig/land.h"
+#include "../obj/orig/dress.h"
+}
+#endif
+
+static std::string g_dir; // where the exe is, with a backslash
+static FILE* g_log;
+static bool g_test;
+void logf_(const char* fmt, ...) {
+    char b[2048];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(b, sizeof b, fmt, a);
+    va_end(a);
+    if (g_log) {
+        fprintf(g_log, "%s\n", b);
+        fflush(g_log);
+    }
+}
+void fatal(const char* fmt, ...) {
+    char b[2048];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(b, sizeof b, fmt, a);
+    va_end(a);
+    LOG("FATAL: %s", b);
+    if (!g_test) MessageBoxA(0, b, "ggscapes", MB_ICONERROR);
+    ExitProcess(1);
+}
+static double now_() {
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / f.QuadPart;
+}
+static std::string utf8(const wchar_t* w) {
+    char b[2048];
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof b, 0, 0);
+    return b;
+}
+static std::wstring wide(const std::string& s) {
+    wchar_t w[2048];
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w, 2048);
+    return w;
+}
+static void folder(const char* name) { CreateDirectoryW(wide(g_dir + name).c_str(), 0); }
+static bool exists(const std::string& p) { return GetFileAttributesW(wide(p).c_str()) != INVALID_FILE_ATTRIBUTES; }
+static std::vector<std::string> list(const std::string& pattern) {
+    std::vector<std::string> o;
+    WIN32_FIND_DATAW d;
+    HANDLE h = FindFirstFileW(wide(pattern).c_str(), &d);
+    if (h == INVALID_HANDLE_VALUE) return o;
+    do o.push_back(utf8(d.cFileName));
+    while (FindNextFileW(h, &d));
+    FindClose(h);
+    std::sort(o.begin(), o.end());
+    return o;
+}
+static std::string stem(const std::string& f) { return f.substr(0, f.rfind('.')); }
+static std::string freeName(const std::string& dir, const std::string& base, const std::string& ext) {
+    std::string n = base;
+    for (int i = 2; exists(g_dir + dir + "\\" + n + ext); i++) n = base + " " + std::to_string(i);
+    return n;
+}
+
+enum { TAB_LANDS, TAB_SKIES, TAB_OBJECTS, TAB_SAVED };
+enum { LOOK_SMOOTH, LOOK_CRISP, LOOK_PIXELS };
+struct Keep { // a file in saved\.
+    std::string file, name;
+};
+
+struct App {
+    Renderer r;
+    Ui ui;
+    Workers w;
+    Scene s;
+    Cam cam;
+    FrameDesc f;
+    int W, H, tab, look, version, vpX, vpY, vpW, vpH, hdrShown;
+    float k, scroll[4], scrollR, contentL, contentR, time, fps;
+    bool panels, edges, reframe, grid;
+    std::vector<std::unique_ptr<Live>> live;
+    std::shared_ptr<TileData> baked; // the exact geometry a saved piece came with
+    std::vector<std::pair<int, int>> asked;
+    unsigned long long tick;
+    std::string note, sure, savedName;
+    float noteT;
+    std::vector<Keep> saved;
+    std::map<std::string, int> cell; // thumbnail -> place on the sheet
+    std::map<std::string, bool> drawn;
+    std::thread out;
+    std::atomic<int> outState; // 1 busy, 2 done
+    std::string outNote;
+    std::vector<Vtx> plinthV;
+    std::string plinthKey;
+    int extraLive;
+
+    void start() {
+        W = 1600;
+        H = 900;
+        tab = TAB_LANDS;
+        look = LOOK_SMOOTH;
+        version = 1;
+        hdrShown = -1;
+        k = 1;
+        scrollR = contentL = contentR = time = fps = noteT = 0;
+        memset(scroll, 0, sizeof scroll);
+        panels = grid = true;
+        edges = false;
+        reframe = true;
+        tick = 1;
+        outState = 0;
+        extraLive = 0;
+        s = firstScene();
+        cam = camFor(s, 0);
+        memset((void*)&ui.in, 0, sizeof ui.in);
+        ui.captured = false;
+    }
+    void say(const std::string& t) {
+        note = t;
+        noteT = 7;
+    }
+    void scan() {
+        saved.clear();
+        for (const std::string& f1 : list(g_dir + "saved\\*.scape")) {
+            Keep q = { f1, stem(f1) };
+            saved.push_back(q);
+        }
+        for (const std::string& f1 : list(g_dir + "hdri\\*.hdr")) {
+            bool have = false;
+            for (const Picture& p : g_pics) have = have || p.file == f1;
+            if (have) continue;
+            Picture p;
+            p.file = f1;
+            p.name = stem(f1);
+            g_pics.push_back(p);
+        }
+    }
+    bool loadPic(int i) {
+        Picture& p = g_pics[i];
+        if (p.ready) return true;
+        if (p.bad) return false;
+        if (!loadHdr(g_dir + "hdri\\" + p.file, p.w, p.h, p.rgb)) {
+            p.bad = true;
+            say(p.file + " could not be read. It has to be a Radiance .hdr");
+            return false;
+        }
+        while (p.w > 4096 || p.h > 2048) halve(p.w, p.h, p.rgb);
+        readSky(p.w, p.h, p.rgb, p.pal, p.yaw, p.pitch);
+        p.ready = true;
+        return true;
+    }
+    void showPic(int id) { // make sure the picture this sky needs is the one on the graphics card
+        if (id < SKY_PIC || id == hdrShown || id - SKY_PIC >= (int)g_pics.size() || !loadPic(id - SKY_PIC)) return;
+        const Picture& p = g_pics[id - SKY_PIC];
+        r.setHdr(p.w, p.h, p.rgb.data());
+        hdrShown = id;
+    }
+
+    // ---- growing
+    void changed() { // a knob moved: grow it again, and keep showing the old one until the new one is there
+        version++;
+        w.drop();
+        asked.clear();
+        baked.reset();
+        s.baked = false;
+    }
+    void show(const Scene& q) {
+        s = q;
+        changed();
+        cam = camFor(s, 0);
+        reframe = true;
+    }
+    Live* at(int tx, int tz) {
+        Live* b = 0;
+        for (auto& l : live)
+            if (l->tx == tx && l->tz == tz && (!b || l->version > b->version)) b = l.get();
+        return b;
+    }
+    int freeSlot() {
+        const int n = Renderer::SLOTS - 1; // the last one is for thumbnails
+        std::vector<bool> used(n, false);
+        for (auto& l : live)
+            if (l->slot >= 0) used[l->slot] = true;
+        for (int i = 0; i < n; i++)
+            if (!used[i] && slotAge[i] + 4 < tick) return i;
+        int best = -1;
+        for (size_t i = 0; i < live.size(); i++)
+            if (live[i]->slot >= 0 && live[i]->used + 4 < tick && (best < 0 || live[i]->used < live[best]->used)) best = (int)i;
+        if (best < 0) return -1;
+        int q = live[best]->slot;
+        live.erase(live.begin() + best);
+        return q;
+    }
+    unsigned long long slotAge[Renderer::SLOTS] = {};
+    void drop(size_t i) {
+        if (live[i]->slot >= 0) slotAge[live[i]->slot] = tick;
+        live.erase(live.begin() + i);
+    }
+    std::deque<Job> late; // grown, but no place on the card yet
+    void accept() {
+        Job j;
+        while (w.take(j, 0)) late.push_back(std::move(j));
+        while (!late.empty()) {
+            Job& q = late.front();
+            Live* have = at(q.tx, q.tz);
+            bool wanted = q.version == version || (s.kind == q.s.kind && s.lay.mode == q.s.lay.mode && s.land.gen == q.s.land.gen && s.obj == q.s.obj);
+            if (!wanted || (have && have->version >= q.version)) {
+                late.pop_front();
+                continue;
+            }
+            int slot = -1;
+            if (!q.out->gpu.empty()) {
+                slot = freeSlot();
+                if (slot < 0) return;
+                r.setSlot(slot, q.out->gpu.data());
+            }
+            std::unique_ptr<Live> l(new Live);
+            l->tx = q.tx;
+            l->tz = q.tz;
+            l->version = q.version;
+            l->slot = slot;
+            l->used = tick;
+            l->d = q.out;
+            ready(*l);
+            for (size_t i = live.size(); i-- > 0;)
+                if (live[i]->tx == q.tx && live[i]->tz == q.tz) drop(i);
+            live.push_back(std::move(l));
+            if (reframe && q.version == version && s.kind) cam = camFor(s, q.out.get());
+            if (q.version == version) reframe = false;
+            late.pop_front();
+        }
+    }
+    void want(int tx, int tz) {
+        Live* l = at(tx, tz);
+        if (l && l->version == version) return;
+        for (auto& a : asked)
+            if (a.first == tx && a.second == tz) return;
+        if (asked.size() > 400) asked.erase(asked.begin(), asked.begin() + 200);
+        Job j;
+        j.kind = 0;
+        j.version = version;
+        j.tx = tx;
+        j.tz = tz;
+        j.slot = -1;
+        j.s = s;
+        asked.push_back(std::make_pair(tx, tz));
+        if (baked) {
+            j.out = baked;
+            late.push_back(j);
+        } else
+            w.add(j);
+    }
+    bool settled() { return late.empty() && w.idle(); }
+
+    // ---- pictures for the cards
+    int place(const std::string& key) {
+        auto it = cell.find(key);
+        if (it != cell.end()) return it->second;
+        int n = (int)cell.size();
+        if (n >= 7 * 24) return -1;
+        cell[key] = n;
+        return n;
+    }
+    std::vector<std::string> thumbAsked;
+    static std::string landKey(int g, int p) { return "land" + std::to_string(g) + "_" + std::to_string(p); }
+    static std::string skyKey(int id) { return id >= SKY_PIC ? "pic" + g_pics[id - SKY_PIC].file : "sky" + std::to_string(id); }
+    static std::string objKey(int o) { return "obj" + std::to_string(o); }
+    static std::string saveKey(const std::string& file) { return "saved" + file; }
+    bool askThumb(const std::string& key) {
+        for (auto& a : thumbAsked)
+            if (a == key) return false;
+        if (place(key) < 0) return false;
+        thumbAsked.push_back(key);
+        return true;
+    }
+    std::map<int, std::string> thumbOf;
+    void needThumb(const std::string& key, const Scene& q) {
+        if (!askThumb(key)) return;
+        Job j;
+        j.kind = 1;
+        j.version = 0;
+        j.tx = j.tz = 0;
+        j.slot = place(key);
+        j.s = q;
+        thumbOf[j.slot] = key;
+        w.add(j);
+    }
+    void drawThumbOf(int slot, const Scene& q, const TileData* d) {
+        FrameDesc t;
+        int cx = slot % 7 * 292 + 2, cy = slot / 7 * 170 + 2;
+        showPic(q.sky.id);
+        Cam c = camFor(q, d);
+        if (d && !q.kind && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
+        if (!d) c = camAt(V(0, 40, 0), q.sky.v[SK_AZ] * PI / 180 - .28f, .10f, 1);
+        setFrame(t, q, c, 288 / 166.0f, 55, 20);
+        if (!d) {
+            t.above = q.sky.v[SK_CLOUD] > 0;
+            t.below = false;
+        }
+        Live l;
+        if (d) {
+            l.slot = Renderer::SLOTS - 1;
+            l.d = std::make_shared<TileData>(*d);
+            ready(l);
+            r.now([](VkCommandBuffer) {});
+            if (!d->gpu.empty()) r.setSlot(l.slot, d->gpu.data());
+            Cut cut = q.kind ? Cut() : cutOf(q.lay);
+            if (q.kind) cut.on = false;
+            if (!q.kind && q.lay.mode == LAY_PIECE) {
+                std::vector<Vtx> pv;
+                plinth(*d, cut, q.lay.thick, pv);
+                r.setExtra(pv);
+                plinthKey.clear();
+                addPlinth(t);
+            }
+            bool around = !q.kind && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE;
+            for (int z = around ? -1 : 0; z <= (around ? 1 : 0); z++)
+                for (int x = around ? -1 : 0; x <= (around ? 1 : 0); x++) addTile(t, l, x * TILE, z * TILE, cut, 900, 332);
+        }
+        r.drawThumb(t, cx, cy, 288, 166);
+    }
+    void thumbs() { // at most one a frame
+        Job j;
+        if (w.take(j, 1)) {
+            drawThumbOf(j.slot, j.s, j.out.get());
+            drawn[thumbOf[j.slot]] = true;
+            return;
+        }
+        Scene q = firstScene();
+        if (tab == TAB_SKIES)
+            for (int i = 0; i < SKY_COUNT + (int)g_pics.size(); i++) {
+                int id = i < SKY_COUNT ? i : SKY_PIC + i - SKY_COUNT;
+                if (drawn[skyKey(id)] || (id >= SKY_PIC && !loadPic(id - SKY_PIC)) || place(skyKey(id)) < 0) continue;
+                q.sky = skyDefault(id);
+                q.land = recipeOf(1, 0, 1);
+                if (id == SKY_DRIFT) q.sky.v[SK_POS] = 3.8f;
+                drawThumbOf(place(skyKey(id)), q, 0);
+                drawn[skyKey(id)] = true;
+                return;
+            }
+        if (tab == TAB_SAVED)
+            for (const Keep& kp : saved) {
+                std::string key = saveKey(kp.file), nm;
+                TileData b;
+                if (drawn[key] || !askThumb(key)) continue;
+                thumbOf[place(key)] = key;
+                if (!loadScape(g_dir + "saved\\" + kp.file, nm, q, b)) continue;
+                if (q.baked) {
+                    drawThumbOf(place(key), q, &b);
+                    drawn[key] = true;
+                } else {
+                    j.kind = 1;
+                    j.version = j.tx = j.tz = 0;
+                    j.slot = place(key);
+                    j.s = q;
+                    w.add(j);
+                }
+                return;
+            }
+        if (tab == TAB_LANDS)
+            for (int g = 0; g < NGEN; g++)
+                for (int p = 0; p < GENS[g].nPresets; p++) {
+                    q.land = recipeOf(g, p, 4242);
+                    q.sky = skyDefault(p < 9 ? (p == 8 ? 6 : p) : 8);
+                    q.sky.v[SK_HAZE] = 460;
+                    needThumb(landKey(g, p), q);
+                }
+        if (tab == TAB_OBJECTS)
+            for (int o = 0; o < hangtown::O_COUNT; o++) {
+                q.kind = 1;
+                q.objHang = false;
+                q.sky = skyDefault(1);
+                setObject(q, o);
+                needThumb(objKey(o), q);
+            }
+    }
+
+    // ---- a frame
+    float edgeGround(int side) const { return side ? .6f : -.6f; }
+    void build(float aspect, int lines) {
+        const float FOV = 60;
+        bool land = !s.kind, wide_ = land && (s.lay.mode == LAY_LOOP || s.lay.mode == LAY_ENDLESS);
+        if (!wide_) cam.tx = cam.tz = 0;
+        if (wide_) { // stay near the middle of the numbers, however far you walk
+            while (cam.p.x < 0) cam.p.x += TILE, cam.tx--;
+            while (cam.p.x >= TILE) cam.p.x -= TILE, cam.tx++;
+            while (cam.p.z < 0) cam.p.z += TILE, cam.tz--;
+            while (cam.p.z >= TILE) cam.p.z -= TILE, cam.tz++;
+        }
+        accept();
+        if (wide_) {
+            Live* l = s.lay.mode == LAY_LOOP ? at(0, 0) : at(cam.tx, cam.tz);
+            if (l) {
+                float g = l->d->ground(cam.p.x, cam.p.z);
+                cam.p.y = l->d->hang ? tmin(cam.p.y, g - .6f) : tmax(cam.p.y, g + .6f);
+            }
+        }
+        showPic(s.sky.id);
+        setFrame(f, s, cam, aspect, FOV, time);
+        Cut cut = land ? cutOf(s.lay) : Cut();
+        if (!land) cut.on = false;
+        float reach = wide_ ? s.sky.v[SK_HAZE] * 1.7f : 1e5f;
+        if (s.lay.mode == LAY_ENDLESS && land) {
+            for (int ring = 0; ring <= 2; ring++)
+                for (int z = -ring; z <= ring; z++)
+                    for (int x = -ring; x <= ring; x++) {
+                        if (tmax(abs(x), abs(z)) != ring) continue;
+                        want(cam.tx + x, cam.tz + z);
+                        Live* l = at(cam.tx + x, cam.tz + z);
+                        if (!l) continue;
+                        l->used = tick;
+                        addTile(f, *l, x * TILE, z * TILE, cut, reach, lines);
+                        if (edges) border(*l, x * TILE, z * TILE);
+                    }
+        } else {
+            want(0, 0);
+            Live* l = at(0, 0);
+            if (l) {
+                l->used = tick;
+                int n = wide_ ? 2 : 0, wr = land && s.lay.mode == LAY_SURFACE ? s.lay.wraps - 1 : 0;
+                for (int z = -n; z <= n + wr; z++)
+                    for (int x = -n; x <= n + wr; x++) {
+                        addTile(f, *l, x * TILE, z * TILE, cut, reach, lines);
+                        if (edges && !cut.on && land) border(*l, x * TILE, z * TILE);
+                    }
+                if (land && s.lay.mode == LAY_PIECE) {
+                    char key[200];
+                    snprintf(key, sizeof key, "%d %d %g %g %g %g", l->version, s.lay.round, s.lay.cx, s.lay.cz, s.lay.size, s.lay.thick);
+                    if (plinthKey != key) {
+                        plinth(*l->d, cut, s.lay.thick, plinthV);
+                        r.setExtra(plinthV);
+                        plinthKey = key;
+                    }
+                    addPlinth(f);
+                }
+                if (!land && grid) {
+                    vec3 lo, hi;
+                    objectBox(*l->d, lo, hi);
+                    addGrid(f, l->d->base, tmax(hi.x - lo.x, hi.z - lo.z));
+                }
+            }
+        }
+        size_t total = 0; // never more than the card has room for: thin out from the far side of the list
+        for (auto& i : f.inst) total += i.size();
+        if (total > Renderer::MAX_INST) f.haze = tmin(f.haze, 400.0f);
+        tick++;
+    }
+    void border(const Live& l, float ox, float oz) {
+        if (l.d->h.empty()) return;
+        float up = l.d->hang ? -.7f : .7f;
+        for (int e = 0; e < 2; e++)
+            for (int i = 0; i < 64; i++) {
+                float a = i * 8.0f, b = a + 8;
+                vec3 p = e ? V(0, 0, a) : V(a, 0, 0), q = e ? V(0, 0, b) : V(b, 0, 0);
+                p.y = l.d->ground(p.x, p.z) + up;
+                q.y = l.d->ground(q.x, q.z) + up;
+                p = f.surf.point(V(p.x + ox, p.y, p.z + oz)) - f.view.cam;
+                q = f.surf.point(V(q.x + ox, q.y, q.z + oz)) - f.view.cam;
+                float z = tmax(dot(p, f.view.f), dot(q, f.view.f));
+                if (z > .3f) fxLine(f.fx, p, q, tmax(.12f, z * f.view.ty * .0025f), V(MARK.r, MARK.g, MARK.b), 1);
+            }
+    }
+
+    // ---- moving about
+    void move(const Input& in, bool lmb, bool rmb, bool mmb, float dx, float dy, float dt, bool typing) {
+        bool land = !s.kind, wide_ = land && (s.lay.mode == LAY_LOOP || s.lay.mode == LAY_ENDLESS);
+        if (lmb) {
+            vec3 a = cam.aim();
+            cam.yaw += dx * .0055f;
+            cam.pitch = clampf(cam.pitch - dy * .0055f, -1.55f, 1.55f);
+            cam.p = a - dirFrom(cam.yaw, cam.pitch) * cam.dist;
+        }
+        if (rmb) {
+            cam.yaw += dx * .0035f;
+            cam.pitch = clampf(cam.pitch - dy * .0035f, -1.55f, 1.55f);
+        }
+        ViewDesc v = viewOf(cam.p, cam.yaw, cam.pitch, 60, 1);
+        if (mmb) cam.p = cam.p - (v.r * dx - v.u * dy) * (cam.dist * 1.15f / tmax(vpH, 1));
+        if (in.wheel != 0) {
+            vec3 a = cam.aim();
+            cam.dist = clampf(cam.dist * powf(.86f, in.wheel), .6f, wide_ ? 700.0f : 4000.0f);
+            cam.p = a - dirFrom(cam.yaw, cam.pitch) * cam.dist;
+        }
+        if (typing) return;
+        auto key = [](int c) { return (GetAsyncKeyState(c) & 0x8000) != 0; };
+        vec3 g = V(0, 0, 0);
+        if (key('W')) g += v.f;
+        if (key('S')) g += -v.f;
+        if (key('D')) g += v.r;
+        if (key('A')) g += -v.r;
+        if (key('E')) g += V(0, 1, 0);
+        if (key('Q')) g += V(0, -1, 0);
+        if (dot(g, g) > 0 && !key(VK_CONTROL)) cam.p += norm(g) * (clampf(cam.dist * .55f, 3, 260) * (key(VK_SHIFT) ? 4.0f : 1.0f) * dt);
+    }
+
+    // ---- out into files
+    std::string title() const {
+        if (s.kind) return std::string(hangtown::object(s.obj).name) + " " + std::to_string(s.objSeed);
+        return std::string(GENS[s.land.gen].presets[s.land.preset]) + (GENS[s.land.gen].hang ? " hanging " : " standing ") + std::to_string(s.land.seed);
+    }
+    void save() {
+        folder("saved");
+        Live* l = at(0, 0);
+        bool piece = !s.kind && s.lay.mode == LAY_PIECE;
+        if (piece && (!l || l->version != version)) {
+            say("still growing, try again in a moment");
+            return;
+        }
+        std::string n = freeName("saved", title(), ".scape");
+        if (!saveScape(g_dir + "saved\\" + n + ".scape", n, s, piece ? l->d.get() : 0)) {
+            say("could not write to the saved folder");
+            return;
+        }
+        say("saved as " + n);
+        scan();
+    }
+    void open(const std::string& file) {
+        Scene q;
+        TileData b;
+        std::string n;
+        if (!loadScape(g_dir + "saved\\" + file, n, q, b)) {
+            say(file + " could not be read");
+            return;
+        }
+        s = q;
+        changed();
+        if (q.baked) {
+            s.baked = true;
+            baked = std::make_shared<TileData>(b);
+        }
+        savedName = file;
+        cam = camFor(s, 0);
+        reframe = true;
+    }
+    void exportModel() {
+        Live* l = s.lay.mode == LAY_ENDLESS && !s.kind ? at(cam.tx, cam.tz) : at(0, 0);
+        if (outState == 1 || !l || l->version != version) {
+            say(outState == 1 ? "still writing the last one" : "still growing, try again in a moment");
+            return;
+        }
+        if (out.joinable()) out.join();
+        folder("exports");
+        std::string n = freeName("exports", title(), ".glb");
+        std::shared_ptr<TileData> d = l->d;
+        Cut cut = s.kind ? Cut() : cutOf(s.lay);
+        if (s.kind) cut.on = false;
+        Surface sf = s.kind ? Surface::flat() : Surface::of(s.lay, d->base);
+        int wr = s.lay.wraps;
+        float th = s.lay.thick, nt = s.sky.v[SK_NIGHT];
+        std::string path = g_dir + "exports\\" + n + ".glb";
+        outState = 1;
+        say("writing " + n + ".glb");
+        out = std::thread([=] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            u32 tris = 0;
+            std::vector<u8> b = buildGlb(*d, cut, sf, wr, th, nt, 2048, &tris);
+            bool ok = save_(path, b.data(), b.size());
+            char t[200];
+            snprintf(t, sizeof t, ".glb, %.1f MB, %u triangles", b.size() / 1048576.0, tris);
+            outNote = ok ? "wrote exports\\" + n + t : "could not write to the exports folder";
+            outState = 2;
+        });
+    }
+    void exportMaps() {
+        Live* l = s.lay.mode == LAY_ENDLESS ? at(cam.tx, cam.tz) : at(0, 0);
+        if (!l || l->d->h.empty()) return;
+        folder("exports");
+        std::string n = freeName("exports", title(), "_height16.png");
+        say(saveMaps(g_dir + "exports\\" + n, *l->d) ? "wrote exports\\" + n + ", 16 bit heights and masks" : "could not write to the exports folder");
+    }
+    // The sky by itself, as linear light with a sun that is bright enough to cast shadows.
+    void skyPicture(int sw, int sh, std::vector<float>& rgb) {
+        Scene q = s;
+        q.kind = 0;
+        q.lay.mode = LAY_LOOP;
+        Cam c = camAt(V(256, s.hang() ? 30.0f : 12.0f, 256), 0, 0, 1);
+        FrameDesc t;
+        showPic(s.sky.id);
+        setFrame(t, q, c, 2, 60, time);
+        t.equirect = true;
+        t.sunPower = 4;
+        r.drawFloat(t, sw, sh, rgb);
+        if (!t.hdr)
+            for (float& x : rgb) x = powf(tmax(x, 0.0f), 2.2f);
+    }
+    void exportSky(bool keep) {
+        folder(keep ? "hdri" : "exports");
+        std::vector<float> rgb;
+        skyPicture(2048, 1024, rgb);
+        std::string base = s.sky.id >= SKY_PIC ? g_pics[s.sky.id - SKY_PIC].name : skyName(s.sky.id), dir = keep ? "hdri" : "exports", n = freeName(dir, base, ".hdr");
+        bool ok = saveHdr(g_dir + dir + "\\" + n + ".hdr", 2048, 1024, rgb.data());
+        if (ok && !keep) { // and the six sides of a box
+            static const char* const SIDE[6] = { "px", "nx", "py", "ny", "pz", "nz" };
+            const int N = 512;
+            std::vector<u8> px(N * N * 3);
+            for (int f1 = 0; f1 < 6 && ok; f1++) {
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++) {
+                        float a = 2 * (x + .5f) / N - 1, b = 1 - 2 * (y + .5f) / N;
+                        vec3 d = f1 == 0 ? V(1, b, -a) : f1 == 1 ? V(-1, b, a) : f1 == 2 ? V(a, 1, -b) : f1 == 3 ? V(a, -1, b) : f1 == 4 ? V(a, b, 1) : V(-a, b, -1);
+                        d = norm(d);
+                        float u = (atan2f(d.x, -d.z) / (2 * PI) + .5f) * 2048 - .5f, v = acosf(clampf(d.y, -1, 1)) / PI * 1024 - .5f;
+                        int ix = (int)floorf(u), iy = (int)floorf(v);
+                        float fx = u - ix, fy = v - iy;
+                        for (int c = 0; c < 3; c++) {
+                            auto g = [&](int i, int j) { return rgb[((size_t)tmax(0, tmin(j, 1023)) * 2048 + ((i + 2048) & 2047)) * 3 + c]; };
+                            float q = lerpf(lerpf(g(ix, iy), g(ix + 1, iy), fx), lerpf(g(ix, iy + 1), g(ix + 1, iy + 1), fx), fy);
+                            px[(y * N + x) * 3 + c] = (u8)(powf(clampf(q, 0, 1), 1 / 2.2f) * 255 + .5f);
+                        }
+                    }
+                ok = savePng(g_dir + "exports\\" + n + "_" + SIDE[f1] + ".png", N, N, 3, 8, px.data(), N * 3);
+            }
+        }
+        say(!ok ? "could not write the sky" : keep ? "kept as a set sky: " + n : "wrote exports\\" + n + ".hdr and six cube sides");
+        if (ok && keep) {
+            scan();
+            for (size_t i = 0; i < g_pics.size(); i++)
+                if (g_pics[i].file == n + ".hdr") s.sky = skyDefault(SKY_PIC + (int)i);
+        }
+    }
+    static std::string skyName(int id) { return id >= SKY_PIC ? g_pics[id - SKY_PIC].name : id == SKY_DRIFT ? "the long drift" : hangtown::SKIES[id].name; }
+    void dropFile(const std::string& path) {
+        size_t sl = path.find_last_of("\\/");
+        std::string file = path.substr(sl + 1), ext = file.size() > 4 ? file.substr(file.size() - 4) : "";
+        for (char& c : ext) c = (char)tolower(c);
+        if (ext != ".hdr") {
+            say("only .hdr pictures can be dropped in");
+            return;
+        }
+        folder("hdri");
+        std::string n = freeName("hdri", stem(file), ".hdr") + ".hdr";
+        if (!CopyFileW(wide(path).c_str(), wide(g_dir + "hdri\\" + n).c_str(), TRUE)) {
+            say("could not copy " + file);
+            return;
+        }
+        scan();
+        tab = TAB_SKIES;
+        for (size_t i = 0; i < g_pics.size(); i++)
+            if (g_pics[i].file == n && loadPic((int)i)) {
+                s.sky = skyDefault(SKY_PIC + (int)i);
+                say(n + " is in the catalog");
+            }
+    }
+
+    // ---- the interface
+    void draw() {
+        const float K = k, LW = panels ? floorf(300 * K) : 0, RW = panels ? floorf(300 * K) : 0, TH = panels ? floorf(40 * K) : 0, BH = panels ? floorf(26 * K) : 0;
+        vpX = (int)LW;
+        vpY = (int)TH;
+        vpW = tmax(16, W - (int)(LW + RW));
+        vpH = tmax(16, H - (int)(TH + BH));
+        if (panels) {
+            left(LW);
+            right((float)W - RW, RW);
+            top(LW, (float)vpW, TH);
+            status(LW, (float)H - BH, (float)vpW, BH);
+        }
+        if (noteT > 0 && !note.empty()) {
+            float w1 = ui.font.width(note.c_str(), BODY) + 24 * K, x = vpX + (vpW - w1) * .5f, y = vpY + vpH - 48 * K;
+            ui.rect(x, y, w1, 28 * K, INK);
+            ui.write(x + w1 * .5f, ui.mid(y, 28 * K, BODY), note, BODY, WHITE, 1);
+        }
+        bool in = ui.in.x >= vpX && ui.in.y >= vpY && ui.in.x < vpX + vpW && ui.in.y < vpY + vpH;
+        ui.captured = !in || !ui.active.empty();
+    }
+    // One card: a picture, a name, and whether it is the one on show. Returns 1 for a click, 2 for its cross.
+    int card(const std::string& id, float x, float y, float w1, const std::string& key, const std::string& name, bool on, bool cross) {
+        const float K = k, ph = floorf(w1 * 166 / 288), h = ph + 21 * K;
+        bool o = ui.over(x, y, w1, h);
+        int res = 0;
+        auto it = cell.find(key);
+        if (it != cell.end() && drawn[key]) {
+            float cx = it->second % 7 * 292 + 2.0f, cy = it->second / 7 * 170 + 2.0f;
+            ui.quad(x, y, x + w1, y + ph, cx / Renderer::ATLAS_W, cy / Renderer::ATLAS_H, (cx + 288) / Renderer::ATLAS_W, (cy + 166) / Renderer::ATLAS_H, 2, WHITE, 1);
+        } else {
+            ui.rect(x, y, w1, ph, WATER);
+            ui.write(x + w1 * .5f, ui.mid(y, ph, SMALL), cell.size() >= 168 && it == cell.end() ? "no picture" : "growing", SMALL, SOFT, 1);
+        }
+        ui.rect(x, y + ph, w1, h - ph, on ? INK : o ? WHITE : PANEL2);
+        ui.write(x + 6 * K, ui.mid(y + ph, h - ph, BODY), name, BODY, on ? WHITE : INK, 0, w1 - (cross ? 28 : 10) * K);
+        ui.frame(x, y, w1, h, on ? 2 * K : K, on ? INK : o ? SOFT : RULE);
+        if (cross) {
+            float cs = 18 * K, qx = x + w1 - cs - K, qy = y + ph + 2 * K;
+            bool oc = ui.over(qx, qy, cs, cs);
+            Col c = oc ? MARK : on ? WHITE : SOFT;
+            if (qy > ui.cy0 && qy + cs < ui.cy1) {
+                ui.line(qx + 5 * K, qy + 5 * K, qx + cs - 5 * K, qy + cs - 5 * K, 1.3f * K, c);
+                ui.line(qx + cs - 5 * K, qy + 5 * K, qx + 5 * K, qy + cs - 5 * K, 1.3f * K, c);
+            }
+            if (ui.hit(id + "x", qx, qy, cs, cs)) return 2;
+            if (oc) return 0;
+        }
+        if (ui.hit(id, x, y, w1, h)) res = 1;
+        return res;
+    }
+    void scrollBar(float x, float y, float h, float& sc, float content) {
+        float lim = tmax(0.0f, content - h);
+        sc = clampf(sc, 0, lim);
+        if (lim <= 0) return;
+        float bh = tmax(24 * k, h * h / content), by = y + (h - bh) * sc / lim;
+        ui.rect(x, y, 5 * k, h, PANEL2);
+        bool o = ui.over(x - 4 * k, y, 12 * k, h);
+        if (o && ui.in.pressed) ui.active = "bar" + std::to_string((int)x);
+        bool held = ui.active == "bar" + std::to_string((int)x);
+        if (held) sc = clampf((ui.in.y - y - bh * .5f) / (h - bh), 0, 1) * lim;
+        ui.rect(x, by, 5 * k, bh, held ? MARK : o ? SOFT : RULE);
+    }
+    void left(float LW) {
+        const float K = k, M = 14 * K;
+        ui.noClip();
+        ui.rect(0, 0, LW, (float)H, PANEL);
+        ui.write(M, 36 * K, "ggscapes", TITLE, INK);
+        static const char* const T[4] = { "Lands", "Skies", "Objects", "Saved" };
+        int t = ui.segments("tab", M, 52 * K, LW - 2 * M, 26 * K, T, 4, tab);
+        if (t >= 0) {
+            tab = t;
+            sure.clear();
+        }
+        float y0 = floorf(88 * K), h = H - y0, cw = floorf((LW - 2 * M - 14 * K) / 2), ch = floorf(cw * 166 / 288) + 21 * K, y = y0 - floorf(scroll[tab]) + 2 * K, top0 = y;
+        if (ui.over(0, y0, LW, h)) scroll[tab] -= ui.in.wheel * 60 * K;
+        ui.rect(0, y0 - K, LW, K, RULE);
+        ui.clip(0, y0, LW, h);
+        int col = 0;
+        auto pos = [&](float& x) {
+            x = M + col * (cw + 6 * K);
+        };
+        auto next = [&] {
+            if (++col == 2) {
+                col = 0;
+                y += ch + 8 * K;
+            }
+        };
+        auto done = [&] {
+            if (col) {
+                col = 0;
+                y += ch + 8 * K;
+            }
+        };
+        float x;
+        if (tab == TAB_LANDS) {
+            for (int g = 0; g < NGEN; g++) {
+                ui.heading(M, y, LW - 2 * M - 8 * K, GENS[g].name);
+                y += 13 * K;
+                ui.wrap(M, y, LW - 2 * M - 10 * K, GENS[g].about, SMALL, SOFT, 14 * K);
+                y += 0 * K;
+                for (int p = 0; p < GENS[g].nPresets; p++) {
+                    pos(x);
+                    bool on = !s.kind && s.land.gen == g && s.land.preset == p;
+                    if (card(landKey(g, p), x, y, cw, landKey(g, p), GENS[g].presets[p], on, false) == 1) {
+                        Scene q = s;
+                        q.kind = 0;
+                        q.land = recipeOf(g, p, s.land.seed);
+                        bool same = !s.kind && !s.baked && GENS[s.land.gen].hang == GENS[g].hang;
+                        Cam c = cam;
+                        show(q);
+                        if (same) cam = c;
+                    }
+                    next();
+                }
+                done();
+            }
+        } else if (tab == TAB_SKIES) {
+            ui.heading(M, y, LW - 2 * M - 8 * K, "made by numbers");
+            y += 5 * K;
+            for (int i = 0; i < SKY_COUNT; i++) {
+                pos(x);
+                if (card(skyKey(i), x, y, cw, skyKey(i), skyName(i), s.sky.id == i, false) == 1) s.sky = keepSky(i);
+                next();
+            }
+            done();
+            ui.heading(M, y, LW - 2 * M - 8 * K, "set skies");
+            y += 13 * K;
+            ui.wrap(M, y, LW - 2 * M - 10 * K, "Drop any .hdr on the window to add it, or keep one of the skies above as a picture.", SMALL, SOFT, 14 * K);
+            for (int i = 0; i < (int)g_pics.size(); i++) {
+                pos(x);
+                int id = SKY_PIC + i;
+                if (!g_pics[i].bad && card(skyKey(id), x, y, cw, skyKey(id), g_pics[i].name, s.sky.id == id, false) == 1 && loadPic(i)) s.sky = skyDefault(id);
+                if (!g_pics[i].bad) next();
+            }
+            done();
+        } else if (tab == TAB_OBJECTS) {
+            ui.heading(M, y, LW - 2 * M - 8 * K, "hangtown");
+            y += 5 * K;
+            for (int i = 0; i < hangtown::O_COUNT; i++) {
+                pos(x);
+                if (card(objKey(i), x, y, cw, objKey(i), hangtown::object(i).name, s.kind && s.obj == i, false) == 1) {
+                    Scene q = s;
+                    q.kind = 1;
+                    setObject(q, i);
+                    show(q);
+                }
+                next();
+            }
+            done();
+        } else {
+            y += 14 * K;
+            if (saved.empty()) ui.wrap(M, y, LW - 2 * M - 10 * K, "Nothing here yet. Save keeps whatever is on show. A set piece is kept stone for stone, so it stays the same even when its generator changes.", BODY, SOFT, 17 * K);
+            for (const Keep& kp : saved) {
+                pos(x);
+                int c = card(saveKey(kp.file), x, y, cw, saveKey(kp.file), sure == kp.file ? "again to delete" : kp.name, savedName == kp.file, true);
+                if (c == 1) {
+                    sure.clear();
+                    open(kp.file);
+                    break;
+                }
+                if (c == 2) {
+                    if (sure != kp.file) {
+                        sure = kp.file;
+                        next();
+                        continue;
+                    }
+                    DeleteFileW(wide(g_dir + "saved\\" + kp.file).c_str());
+                    drawn[saveKey(kp.file)] = false;
+                    for (size_t i = thumbAsked.size(); i-- > 0;)
+                        if (thumbAsked[i] == saveKey(kp.file)) thumbAsked.erase(thumbAsked.begin() + i);
+                    sure.clear();
+                    scan();
+                    break;
+                }
+                next();
+            }
+            done();
+        }
+        contentL = y - top0 + 12 * K;
+        ui.noClip();
+        scrollBar(LW - 9 * K, y0, h, scroll[tab], contentL);
+        ui.rect(LW - K, 0, K, (float)H, INK);
+    }
+    SkyR keepSky(int id) const { // a new palette under the same sun and clouds
+        SkyR q = skyDefault(id);
+        if (s.sky.id < SKY_PIC)
+            for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE }) q.v[i] = s.sky.v[i];
+        return q;
+    }
+    void top(float x, float w1, float h) {
+        const float K = k;
+        ui.rect(x, 0, w1, h, PANEL);
+        ui.rect(x, h - K, w1, K, INK);
+        float bh = 26 * K, y = (h - bh) * .5f;
+        static const char* const L[4] = { "Loop", "Endless", "Surface", "Set piece" };
+        static const char* const Q[3] = { "Smooth", "Crisp", "Pixels" };
+        bool tight = w1 < 604 * K; // no room for the button: the F key does the same
+        if (!s.kind) {
+            int m = ui.segments("mode", x + 10 * K, y, (tight ? 276 : 290) * K, bh, L, 4, s.lay.mode);
+            if (m >= 0) {
+                if (m == LAY_PIECE && s.lay.mode == LAY_LOOP) { // cut where you are looking
+                    vec3 a = cam.aim();
+                    float half = s.lay.size * .5f;
+                    s.lay.cx = floorf(clampf(a.x - TILE * floorf(a.x / TILE), half, TILE - half));
+                    s.lay.cz = floorf(clampf(a.z - TILE * floorf(a.z / TILE), half, TILE - half));
+                }
+                bool regrow = m == LAY_ENDLESS || s.lay.mode == LAY_ENDLESS || s.baked;
+                s.lay.mode = m;
+                if (regrow) {
+                    changed();
+                    for (size_t i = live.size(); i-- > 0;) drop(i);
+                }
+                cam = camFor(s, 0);
+            }
+        } else
+            ui.write(x + 12 * K, ui.mid(0, h, HEAD), hangtown::object(s.obj).name, HEAD, INK);
+        int q = ui.segments("look", x + w1 - (tight ? 200 : 298) * K, y, 190 * K, bh, Q, 3, look);
+        if (q >= 0) look = q;
+        if (!tight && ui.button("frame", x + w1 - 100 * K, y, 90 * K, bh, "Frame it")) frameIt();
+    }
+    void frameIt() {
+        Live* l = at(0, 0);
+        cam = camFor(s, l ? l->d.get() : 0);
+    }
+    void status(float x, float y, float w1, float h) {
+        ui.rect(x, y, w1, h, PANEL);
+        ui.rect(x, y, w1, k, INK);
+        Live* l = s.kind || s.lay.mode != LAY_ENDLESS ? at(0, 0) : at(cam.tx, cam.tz);
+        char a[300] = "growing", b[200];
+        if (l && !s.kind) snprintf(a, sizeof a, "%d buildings   %d roads   %d trees   %d things%s", l->d->nBuild, l->d->nRoad, l->d->nTree, (int)l->d->parts.size(), l->version != version ? "   growing" : "");
+        if (l && s.kind) {
+            vec3 lo, hi;
+            objectBox(*l->d, lo, hi);
+            u32 n = 0;
+            for (const Part& p : l->d->parts) n += lib().m[p.mesh].count / 3;
+            snprintf(a, sizeof a, "%.1f x %.1f x %.1f m   %u triangles   %d parts", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, n, (int)l->d->parts.size());
+        }
+        if (!s.kind && s.lay.mode == LAY_ENDLESS) snprintf(a + strlen(a), sizeof a - strlen(a), "   tile %d, %d", cam.tx, cam.tz);
+        ui.write(x + 12 * k, ui.mid(y, h, BODY), a, BODY, INK, 0, w1 - 250 * k);
+        snprintf(b, sizeof b, "%u drawn   %.1f M triangles   %.0f fps", r.drawnInst, r.drawnTris / 1e6, fps);
+        ui.write(x + w1 - 12 * k, ui.mid(y, h, BODY), b, BODY, SOFT, 2);
+    }
+    void right(float x0, float RW) {
+        const float K = k, M = 14 * K, w1 = RW - 2 * M - 6 * K;
+        ui.noClip();
+        ui.rect(x0, 0, RW, (float)H, PANEL);
+        float x = x0 + M, foot = 74 * K, h = H - foot, y = -floorf(scrollR), top0 = y;
+        if (ui.over(x0, 0, RW, h)) scrollR -= ui.in.wheel * 60 * K;
+        ui.clip(x0, 0, RW, h);
+        bool re = false;
+        if (s.kind) {
+            const hangtown::ObjDef& d = hangtown::object(s.obj);
+            ui.heading(x, y, w1, d.name);
+            y += 13 * K;
+            ui.wrap(x, y, w1, d.about, SMALL, SOFT, 14 * K);
+            seedRow(x, y, w1, s.objSeed, re);
+            for (int i = 0; i < d.n; i++) re |= ui.slider(std::string("o") + d.p[i].name, x, y, w1, d.p[i].name, s.objV[i], d.p[i].lo, d.p[i].hi, d.p[i].step, d.def[i]);
+            bool was = s.objHang;
+            if (ui.toggle("hangs", x, y, w1, "hangs", s.objHang)) {
+                re = true;
+                reframe = true;
+            }
+            (void)was;
+            ui.toggle("grid", x, y, w1, "grid in meters", grid);
+        } else {
+            const GenDef& g = GENS[s.land.gen];
+            ui.heading(x, y, w1, g.presets[s.land.preset]);
+            if (s.baked) {
+                y += 14 * K;
+                ui.wrap(x, y, w1, "This piece is set: it is drawn from the file, stone for stone, not grown. Growing it again gives you the knobs back.", BODY, SOFT, 17 * K);
+                if (ui.button("regrow", x, y - 6 * K, w1, 26 * K, "Grow it again")) re = true;
+                y += 28 * K;
+            } else {
+                seedRow(x, y, w1, s.land.seed, re);
+                layoutRows(x, y, w1);
+                float def[MAXP];
+                g.preset(s.land.preset, def);
+                for (int i = 0; i < g.nPar; i++) {
+                    if (g.par[i].group) ui.heading(x, y, w1, g.par[i].group);
+                    re |= ui.slider(std::string("k") + g.par[i].name, x, y, w1, g.par[i].name, s.land.v[i], g.par[i].lo, g.par[i].hi, g.par[i].step, def[i]);
+                }
+            }
+        }
+        ui.heading(x, y, w1, "sky");
+        ui.write(x, y + 14 * K, skyName(s.sky.id), BODY, SOFT);
+        y += 22 * K;
+        bool pic = s.sky.id >= SKY_PIC;
+        SkyR sd = skyDefault(s.sky.id);
+        static const char* const WHERE[5] = { "by itself", "below", "above", "both", "none" };
+        for (int i = 0; i < SK_N; i++) {
+            if (i == SK_POS && s.sky.id != SKY_DRIFT) continue;
+            if (pic && i != SK_AZ && i != SK_EL && i != SK_HAZE) continue;
+            float lo = skyLo(i), hi = skyHi(i), st = i == SK_NIGHT || i == SK_WARM || i == SK_CLOUD || i == SK_POS ? .01f : i == SK_WIND ? .1f : i == SK_EL || i == SK_AZ ? .5f : 1;
+            const char* nm = SKY_KNOB[i];
+            if (pic && i == SK_AZ) nm = "turn";
+            if (pic && i == SK_EL) {
+                nm = "exposure";
+                lo = -20;
+                hi = 20;
+            }
+            ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, nm, s.sky.v[i], lo, hi, st, sd.v[i], i == SK_WHERE ? WHERE : 0);
+        }
+        y += 6 * K;
+        if (!pic && ui.button("keep", x, y, w1, 24 * K, "Keep as a set sky")) exportSky(true);
+        if (!pic) y += 34 * K;
+        contentR = y - top0 + 10 * K;
+        ui.noClip();
+        scrollBar(x0 + RW - 9 * K, 0, h, scrollR, contentR);
+        // what to do with it
+        ui.rect(x0, h, RW, foot, PANEL);
+        ui.rect(x0, h, RW, K, RULE);
+        float bw = (RW - 2 * M - 6 * K) / 2, by = h + 9 * K, bh = 26 * K;
+        if (ui.button("save", x, by, bw, bh, "Save", false, true)) save();
+        if (ui.button("glb", x + bw + 6 * K, by, bw, bh, "Export model")) exportModel();
+        by += bh + 5 * K;
+        if (s.kind) {
+            if (ui.button("esky", x, by, bw * 2 + 6 * K, bh, "Export sky")) exportSky(false);
+        } else {
+            if (ui.button("esky", x, by, bw, bh, "Export sky")) exportSky(false);
+            if (ui.button("maps", x + bw + 6 * K, by, bw, bh, "Height maps")) exportMaps();
+        }
+        ui.rect(x0, 0, K, (float)H, INK);
+        if (re) changed();
+    }
+    void seedRow(float x, float& y, float w1, u32& seed, bool& re) {
+        const float K = k;
+        y += 4 * K;
+        bool ed = ui.editing == "seed", o = ui.over(x, y, w1 * .56f, 26 * K);
+        if (ed) {
+            for (int c : ui.in.chars) {
+                if (c == 8 && !ui.text.empty()) ui.text.pop_back();
+                if (c >= '0' && c <= '9' && ui.text.size() < 9) ui.text += (char)c;
+                if (c == 13) {
+                    if (!ui.text.empty()) seed = (u32)strtoul(ui.text.c_str(), 0, 10);
+                    re = true;
+                }
+                if (c == 13 || c == 27) {
+                    ui.editing.clear();
+                    break;
+                }
+            }
+            if (ui.in.pressed && !o) ui.editing.clear();
+        } else if (o && ui.in.pressed) {
+            ui.editing = "seed";
+            ui.text.clear();
+        }
+        ed = ui.editing == "seed";
+        ui.rect(x, y, w1 * .56f, 26 * K, WHITE);
+        ui.frame(x, y, w1 * .56f, 26 * K, K, ed ? MARK : o ? SOFT : RULE);
+        ui.write(x + 8 * K, ui.mid(y, 26 * K, BODY), "seed " + (ed ? ui.text + "_" : std::to_string(seed)), BODY, INK);
+        if (ui.button("newseed", x + w1 * .56f + 6 * K, y, w1 * .44f - 6 * K, 26 * K, "New seed")) {
+            seed = newSeed();
+            re = true;
+        }
+        y += 34 * K;
+    }
+    static u32 newSeed() {
+        LARGE_INTEGER c;
+        QueryPerformanceCounter(&c);
+        return 1 + hash2((int)c.LowPart, (int)c.HighPart, 77) % 999999;
+    }
+    void layoutRows(float x, float& y, float w1) {
+        const float K = k;
+        Layout& l = s.lay;
+        if (l.mode == LAY_SURFACE) {
+            ui.heading(x, y, w1, "surface");
+            y += 5 * K;
+            static const char* const S[3] = { "Cylinder", "Sphere", "Torus" };
+            int q = ui.segments("shape", x, y, w1, 25 * K, S, 3, l.shape);
+            if (q >= 0) {
+                l.shape = q;
+                if (q == SURF_TORUS) l.wraps = tmax(l.wraps, 2); // one tile makes a ring too tight for the houses
+                cam = camFor(s, 0);
+            }
+            y += 31 * K;
+            float wr = (float)l.wraps;
+            if (ui.slider("wraps", x, y, w1, "tiles around", wr, 1, 4, 1, 1)) {
+                l.wraps = (int)wr;
+                cam = camFor(s, 0);
+            }
+            if (l.shape != SURF_TORUS && ui.toggle("inside", x, y, w1, "on the inside", l.inside)) {
+                if (l.inside) l.wraps = tmax(l.wraps, 2);
+                cam = camFor(s, 0);
+            }
+            char b[80];
+            float rho = TILE * l.wraps / (2 * PI);
+            snprintf(b, sizeof b, "radius %.0f m%s", rho, l.shape == SURF_TORUS ? " and 0.7 of that" : "");
+            ui.write(x, y + 14 * K, b, SMALL, SOFT);
+            y += 20 * K;
+        } else if (l.mode == LAY_PIECE) {
+            ui.heading(x, y, w1, "piece");
+            y += 5 * K;
+            static const char* const S[2] = { "Square", "Round" };
+            int q = ui.segments("cut", x, y, w1, 25 * K, S, 2, l.round);
+            if (q >= 0) l.round = q == 1;
+            y += 31 * K;
+            // where on the tile it is cut from
+            float ms = w1, sc = ms / TILE;
+            Live* lv = at(0, 0);
+            ui.rect(x, y, ms, ms, LAND);
+            if (lv && !lv->d->h.empty()) {
+                const TileData& d = *lv->d;
+                const int N = 64;
+                for (int j = 0; j < N; j++)
+                    for (int i = 0; i < N; i++) {
+                        int c = (j * 4 + 2) * GW + i * 4 + 2;
+                        float town = d.town[c], wood = d.wood[c], road = d.road[c];
+                        Col a = road < 4.5f ? INK : town > .5f ? hex(0xD9A98A) : wood > .5f ? hex(0x8FB08A) : LAND;
+                        float xa = floorf(x + i * ms / N), xb = floorf(x + (i + 1) * ms / N), ya = floorf(y + j * ms / N), yb = floorf(y + (j + 1) * ms / N);
+                        if (a.r != LAND.r) ui.quad(xa, ya, xb, yb, 0, 0, 0, 0, 0, a, 1);
+                    }
+            }
+            float hs = l.size * .5f * sc;
+            if (ui.over(x, y, ms, ms) && ui.in.pressed) ui.active = "map";
+            if (ui.active == "map" && ui.in.down) {
+                l.cx = floorf(clampf((ui.in.x - x) / sc, l.size * .5f, TILE - l.size * .5f));
+                l.cz = floorf(clampf((ui.in.y - y) / sc, l.size * .5f, TILE - l.size * .5f));
+                recenter();
+            }
+            ui.frame(x, y, ms, ms, K, SOFT);
+            if (l.round)
+                for (int i = 0; i < 40; i++) {
+                    float a = 2 * PI * i / 40, b = 2 * PI * (i + 1) / 40, px = x + l.cx * sc, py = y + l.cz * sc;
+                    if (py + hs < ui.cy1 && py - hs > ui.cy0) ui.line(px + cosf(a) * hs, py + sinf(a) * hs, px + cosf(b) * hs, py + sinf(b) * hs, 2 * K, MARK);
+                }
+            else
+                ui.frame(x + l.cx * sc - hs, y + l.cz * sc - hs, hs * 2, hs * 2, 2 * K, MARK);
+            y += ms + 8 * K;
+            bool m = ui.slider("psize", x, y, w1, "size, m", l.size, 16, 512, 1, 128);
+            float a = l.size * .5f;
+            m |= ui.slider("px", x, y, w1, "east", l.cx, 0, TILE, 1, 256);
+            m |= ui.slider("pz", x, y, w1, "south", l.cz, 0, TILE, 1, 256);
+            l.cx = clampf(l.cx, a, TILE - a);
+            l.cz = clampf(l.cz, a, TILE - a);
+            if (m) recenter();
+            ui.slider("pthick", x, y, w1, "earth under it, m", l.thick, 0, 200, 1, 14);
+        }
+        if (l.mode != LAY_PIECE) ui.toggle("edges", x, y, w1, "show tile edges", edges);
+    }
+    void recenter() {
+        cam = camAt(V(s.lay.cx, cam.aim().y, s.lay.cz), cam.yaw, cam.pitch, cam.dist);
+    }
+    void size(int w1, int h1, float scale) {
+        W = w1;
+        H = h1;
+        if (scale != k || ui.font.px.empty()) {
+            k = scale;
+            ui.k = k;
+            ui.font.build(k);
+            r.setFont(ui.font.W, ui.font.H, ui.font.px.data());
+        }
+    }
+    void target() {
+        int tw = vpW, th = vpH;
+        if (look == LOOK_SMOOTH) {
+            tw *= 2;
+            th *= 2;
+        } else if (look == LOOK_PIXELS) {
+            int d = tmax(1, (int)(vpH / 360.0f + .5f));
+            tw = (vpW + d - 1) / d;
+            th = (vpH + d - 1) / d;
+        }
+        r.sizeTarget(r.view, tw, th);
+    }
+};
+static App A;
+
+// ---- the self-test: no window, nothing on the desktop. What it finds goes to test_results\.
+static int g_bad;
+#define CHECK(ok, ...)                      \
+    do {                                    \
+        bool ok_ = (ok);                    \
+        char t_[600];                       \
+        snprintf(t_, sizeof t_, __VA_ARGS__); \
+        LOG("%s %s", ok_ ? "ok  " : "FAIL", t_); \
+        if (!ok_) g_bad++;                  \
+    } while (0)
+
+static void settle() {
+    for (int i = 0; i < 4000; i++) {
+        A.build(A.vpW / (float)A.vpH, A.r.view.h ? A.r.view.h : 900);
+        if (A.settled() && i > 6) break;
+        Sleep(10);
+    }
+}
+static void shot(const char* name, bool panels) {
+    A.panels = panels;
+    memset((void*)&A.ui.in, 0, offsetof(Input, chars));
+    A.ui.in.x = A.ui.in.y = -100;
+    A.r.sizeWindow(A.W, A.H);
+    for (int i = 0; i < 2; i++) {
+        A.ui.begin(A.ui.in);
+        A.draw();
+        A.target();
+        settle();
+    }
+    const u8* p = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
+    std::vector<u8> rgb((size_t)A.W * A.H * 3);
+    for (size_t i = 0; i < (size_t)A.W * A.H; i++)
+        for (int c = 0; c < 3; c++) rgb[i * 3 + c] = p[i * 4 + c];
+    savePng(g_dir + "test_results\\" + name + ".png", A.W, A.H, 3, 8, rgb.data(), A.W * 3);
+    LOG("shot %s: %u drawn, %.2f M triangles", name, A.r.drawnInst, A.r.drawnTris / 1e6);
+}
+static void allThumbs(int tab) {
+    A.tab = tab;
+    for (int i = 0; i < 6000; i++) {
+        A.thumbs();
+        if (A.w.idle() && i > 60) break;
+        Sleep(5);
+    }
+}
+static u32 le32(const std::vector<u8>& b, size_t at) { return b[at] | b[at + 1] << 8 | b[at + 2] << 16 | (u32)b[at + 3] << 24; }
+static bool glbOk(const std::vector<u8>& b) {
+    if (b.size() < 20 || le32(b, 0) != 0x46546C67 || le32(b, 8) != b.size()) return false;
+    size_t j = le32(b, 12), bin = 20 + j;
+    if (bin + 8 > b.size() || bin + 8 + le32(b, bin) != b.size()) return false;
+    int depth = 0;
+    bool str = false;
+    for (size_t i = 20; i < bin; i++) {
+        char c = (char)b[i];
+        if (c == '"') str = !str;
+        if (str) continue;
+        if (c == '{' || c == '[') depth++;
+        if (c == '}' || c == ']') depth--;
+        if (depth < 0) return false;
+    }
+    std::string js(b.begin() + 20, b.begin() + bin);
+    return !depth && !str && js.find("nan") == std::string::npos && js.find("inf") == std::string::npos;
+}
+static void checks() {
+    TileData a, b, c;
+    double t0 = now_();
+    for (int p = 0; p < 10; p++) {
+        GENS[0].make(recipeOf(0, p, 4242 + p), false, 0, 0, a);
+        LOG("  %s: %d buildings, %d roads, %d trees, %d things", GENS[0].presets[p], a.nBuild, a.nRoad, a.nTree, (int)a.parts.size());
+    }
+    LOG("  growing a tile takes %.0f ms", (now_() - t0) * 100);
+#ifdef HAVE_ORIG
+    int diff = 0, things = 0;
+    for (int p = 0; p < 10; p++) {
+        std::unique_ptr<orig::Land> o(new orig::Land);
+        o->generate(900 + p, p);
+        std::unique_ptr<hangtown::Land> l(new hangtown::Land);
+        Recipe q = recipeOf(0, p, 900 + p);
+        hangtown::knobs(q.v, p, *l);
+        l->keepClear = o->start;
+        l->generate(900 + p, p);
+        if (l->things.size() != o->things.size()) diff += 1000000;
+        for (size_t i = 0; i < tmin(l->things.size(), o->things.size()); i++) {
+            const hangtown::Thing& x = l->things[i];
+            const orig::Thing& y = o->things[i];
+            things++;
+            if (x.mesh != y.mesh || x.mat != y.mat || memcmp(&x.p, &y.p, 12) || x.yaw != y.yaw || x.pitch != y.pitch || memcmp(&x.s, &y.s, 12) || memcmp(&x.tint, &y.tint, 12) || x.seed != y.seed || x.flip != y.flip) diff++;
+        }
+        for (int z = 0; z < 256; z++)
+            for (int x = 0; x < 256; x++)
+                if (l->h[l->I(x, z)] != o->h[z * 256 + x] || l->road[l->I(x, z)] != o->road[z * 256 + x]) diff++;
+    }
+    CHECK(!diff, "all ten districts are hangtown's own, bit for bit: %d things compared, %d differ", things, diff);
+#else
+    LOG("  (not compared with the game's own generator: its source was not there)");
+#endif
+    // the same recipe twice; and the standing one is the hanging one turned over
+    Recipe q = recipeOf(0, 4, 77), q2 = recipeOf(1, 4, 77);
+    GENS[0].make(q, false, 0, 0, a);
+    GENS[0].make(q, false, 0, 0, b);
+    CHECK(a.hash() == b.hash(), "the same seed grows the same place");
+    GENS[1].make(q2, false, 0, 0, b);
+    float worst = 0;
+    for (int z = 0; z < GW; z++)
+        for (int x = 0; x < GW; x++) worst = tmax(worst, fabsf(b.h[z * GW + x] - (64 - a.h[(GN - z) * GW + x])));
+    CHECK(worst < 1e-4f && a.nBuild == b.nBuild && a.nRoad == b.nRoad, "standing has the same hills and %d buildings as hanging", b.nBuild);
+    int deep = 0, checked = 0;
+    for (const Part& p : b.parts) { // trees and cars stand on the ground, the right way up
+        const std::string& n = lib().m[p.mesh].name;
+        if (n != "car" && n != "lamp" && n != "van" && n != "bench") continue;
+        checked++;
+        if (partXf(p).y.y < .5f || fabsf(p.p.y - b.ground(p.p.x, p.p.z)) > .6f) deep++;
+    }
+    CHECK(checked > 100 && !deep, "%d cars, vans, lamps and benches stand on the ground, %d do not", checked, deep);
+    // a loop closes
+    worst = 0;
+    for (int i = 0; i < GW; i++) worst = tmax(worst, tmax(fabsf(a.h[i * GW] - a.h[i * GW + GN]), fabsf(a.h[i] - a.h[GN * GW + i])));
+    CHECK(worst == 0, "a loop tile meets itself exactly");
+    // endless tiles meet their neighbors
+    for (int g = 0; g < 2; g++) {
+        float gapH = 0, gapR = 0;
+        int over = 0, same = 0, n = 0;
+        for (int p = 0; p < 10; p += 3) {
+            Recipe e = recipeOf(g, p, 31 + p);
+            GENS[g].make(e, true, 5, -3, a);
+            GENS[g].make(e, true, 6, -3, b);
+            GENS[g].make(e, true, 5, -2, c);
+            for (int i = 0; i < GW; i++) {
+                gapH = tmax(gapH, tmax(fabsf(a.h[i * GW + GN] - b.h[i * GW]), fabsf(a.h[GN * GW + i] - c.h[i])));
+                float r0 = a.road[i * GW + GN], r1 = b.road[i * GW], r2 = a.road[GN * GW + i], r3 = c.road[i];
+                if (tmin(r0, r1) < 4) gapR = tmax(gapR, fabsf(r0 - r1));
+                if (tmin(r2, r3) < 4) gapR = tmax(gapR, fabsf(r2 - r3));
+            }
+            if (a.hash() == b.hash()) same++;
+            for (const Part& t : a.parts) {
+                n++;
+                const std::string& nm = lib().m[t.mesh].name;
+                if (nm != "block" && nm != "lanterns" && nm != "wire" && nm != "laundry" && nm != "catwalk_rail") continue;
+                Xf m = partXf(t);
+                const MeshDef& d = lib().m[t.mesh];
+                bool out = false;
+                for (u32 i = 0; i < d.count && !out; i++) {
+                    const Vtx& v = lib().v[d.first + i];
+                    vec3 w = mul(m, V(v.p[0], v.p[1], v.p[2]));
+                    out = w.x < -1 || w.z < -1 || w.x > TILE + 1 || w.z > TILE + 1;
+                }
+                over += out;
+            }
+        }
+        CHECK(gapH < .002f && gapR < .3f && !same, "%s: endless neighbors meet, largest step %.4f m, roads within %.2f m, no two alike", GENS[g].name, gapH, gapR);
+        CHECK(!over, "%s: of %d things none reaches over a border (%d do)", GENS[g].name, n, over);
+    }
+    // saved pieces
+    folder("test_results");
+    std::string path = g_dir + "test_results\\piece.scape", nm;
+    Scene s = firstScene(), s2;
+    s.land = recipeOf(1, 1, 555);
+    s.land.v[3] = 1.37f;
+    s.lay.mode = LAY_PIECE;
+    s.lay.cx = 200;
+    s.lay.cz = 300;
+    s.lay.size = 90;
+    s.lay.round = true;
+    s.sky = skyDefault(5);
+    growScene(s, 0, 0, a);
+    bool ok = saveScape(path, "a piece", s, &a) && loadScape(path, nm, s2, b);
+    Cut cut = cutOf(s.lay);
+    int bad = 0, kept = 0;
+    size_t j = 0;
+    for (const Part& p : a.parts)
+        if (cut.has(p.ax, p.az, p.ar * .8f)) {
+            kept++;
+            if (j >= b.parts.size() || memcmp((const void*)&p, (const void*)&b.parts[j++], sizeof(Part))) bad++;
+        }
+    for (int z = 0; z < GW; z++)
+        for (int x = 0; x < GW; x++)
+            if (cut.has(x * GCELL, z * GCELL, 0) && memcmp(&a.gpu[z * GW + x], &b.gpu[z * GW + x], sizeof(GroundV))) bad++;
+    CHECK(ok && !bad && kept > 20 && j == b.parts.size() && nm == "a piece" && !memcmp(&s.land, &s2.land, sizeof s.land) && s2.sky.id == 5 && s2.baked, "a set piece comes back exactly: %d things, %d wrong", kept, bad);
+    std::vector<u8> file;
+    load_(path, file);
+    file.resize(file.size() * 2 / 3);
+    save_(path, file.data(), file.size());
+    CHECK(!loadScape(path, nm, s2, b), "a damaged file is refused");
+    // models
+    u32 tris = 0;
+    Cut none = cutOf(Layout());
+    GENS[1].make(recipeOf(1, 1, 5), false, 0, 0, a);
+    std::vector<u8> g = buildGlb(a, none, Surface::flat(), 1, 0, 0, 1024, &tris);
+    save_(g_dir + "test_results\\land.glb", g.data(), g.size());
+    CHECK(glbOk(g) && tris > 100000, "a whole tile as .glb: %.1f MB, %u triangles", g.size() / 1048576.0, tris);
+    g = buildGlb(a, cut, Surface::flat(), 1, 14, 0, 512, &tris);
+    save_(g_dir + "test_results\\piece.glb", g.data(), g.size());
+    CHECK(glbOk(g) && tris > 1000, "a round piece as .glb: %.1f MB, %u triangles", g.size() / 1048576.0, tris);
+    Layout ls;
+    ls.mode = LAY_SURFACE;
+    g = buildGlb(a, none, Surface::of(ls, a.base), 1, 0, 0, 1024, &tris);
+    CHECK(glbOk(g), "a sphere as .glb: %.1f MB, %u triangles", g.size() / 1048576.0, tris);
+    int badObj = 0;
+    for (int o = 0; o < hangtown::O_COUNT; o++)
+        for (int h = 0; h < 2; h++) {
+            hangtown::makeObject(o, 7, hangtown::object(o).def, h != 0, a);
+            vec3 lo, hi;
+            objectBox(a, lo, hi);
+            g = buildGlb(a, none, Surface::flat(), 1, 0, 0, 64, &tris);
+            float gap = h ? 64 - hi.y : lo.y;
+            if (a.parts.empty() || !glbOk(g) || !(len(hi - lo) > .1f)) {
+                badObj++;
+                LOG("  bad object: %s", hangtown::object(o).name);
+            }
+            if (!h) LOG("  %-18s %5.1f x %5.1f x %5.1f m, %6u triangles, starts %.2f m off the ground", hangtown::object(o).name, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, tris, gap);
+        }
+    CHECK(!badObj, "%d objects, hanging and standing, all make a model", hangtown::O_COUNT);
+    // pictures of skies there and back
+    std::vector<float> px(64 * 32 * 3), back;
+    for (size_t i = 0; i < px.size(); i++) px[i] = powf(2, (float)(i % 23) - 8) * (1 + (i % 7) * .1f);
+    int w, h;
+    ok = saveHdr(g_dir + "test_results\\t.hdr", 64, 32, px.data()) && loadHdr(g_dir + "test_results\\t.hdr", w, h, back) && w == 64 && h == 32;
+    float err = 0;
+    for (size_t i = 0; ok && i < px.size(); i += 3) {
+        float m = tmax(px[i], tmax(px[i + 1], px[i + 2]));
+        for (int c1 = 0; c1 < 3; c1++) err = tmax(err, fabsf(px[i + c1] - back[i + c1]) / m);
+    }
+    CHECK(ok && err < .01f, "an .hdr comes back within %.2f%%", err * 100);
+}
+static int selfTest(HINSTANCE hi, const std::string& what) {
+    folder("test_results");
+    auto has = [&](const char* w) { return what.find(w) != std::string::npos; };
+    if (has("check")) checks();
+    A.start();
+    A.r.init(0, hi, true);
+    A.size(1600, 900, 1);
+    A.vpX = A.vpY = 0;
+    A.vpW = 1600;
+    A.vpH = 900;
+    A.w.start(4);
+    if (has("lands"))
+        for (int g = 0; g < 2; g++)
+            for (int p = 0; p < 10; p += has("all") ? 1 : 3) {
+                Scene s = firstScene();
+                s.land = recipeOf(g, p, 4242 + p);
+                s.sky = skyDefault(p < 9 ? (p == 8 ? 6 : p) : 8);
+                A.show(s);
+                shot(("land_" + std::string(g ? "stand_" : "hang_") + std::to_string(p)).c_str(), false);
+            }
+    if (has("street"))
+        for (int g = 0; g < 2; g++) {
+            Scene s = firstScene();
+            s.land = recipeOf(g, 1, 4242);
+            A.show(s);
+            settle();
+            const TileData& d = *A.at(0, 0)->d;
+            int n = 0;
+            for (const Part& p : d.parts)
+                if (lib().m[p.mesh].name == "van" && n < 2) {
+                    vec3 f = dirFrom(p.yaw, 0), q = p.p - f * 9 + V(0, g ? 2.2f : -2.2f, 0);
+                    A.cam = camAt(q + f * 8, p.yaw + .12f, 0, 8);
+                    shot(("street_" + std::string(g ? "stand_" : "hang_") + std::to_string(n++)).c_str(), false);
+                }
+        }
+    if (has("layouts")) {
+        Scene s = firstScene();
+        s.land = recipeOf(1, 6, 4242);
+        s.lay.mode = LAY_ENDLESS;
+        A.edges = true;
+        A.show(s);
+        A.cam = camAt(V(512, 10, 512), .7f, -.5f, 420);
+        shot("endless_edges", false);
+        A.edges = false;
+        s.land.gen = 0;
+        A.show(s);
+        shot("endless_hang", false);
+        for (int sh = 0; sh < 3; sh++)
+            for (int q = 0; q < 4; q++) {
+                s = firstScene();
+                s.land = recipeOf(q & 1, 6, 4242);
+                s.lay.mode = LAY_SURFACE;
+                s.lay.shape = sh;
+                s.lay.inside = (q & 2) != 0;
+                s.lay.wraps = (q & 2) || sh == SURF_TORUS ? 2 : 1;
+                s.sky = skyDefault(q & 1 ? 0 : 4);
+                if (sh == SURF_TORUS && (q & 2)) continue;
+                A.show(s);
+                static const char* const SN[3] = { "cylinder", "sphere", "torus" };
+                shot((std::string(SN[sh]) + (q & 2 ? "_in" : "_out") + (q & 1 ? "_stand" : "_hang")).c_str(), false);
+            }
+        for (int q = 0; q < 2; q++) {
+            s = firstScene();
+            s.land = recipeOf(q, q ? 1 : 4, 4242);
+            s.lay.mode = LAY_PIECE;
+            s.lay.round = q != 0;
+            A.show(s);
+            shot(q ? "piece_stand" : "piece_hang", false);
+        }
+    }
+    if (has("objects"))
+        for (int o = 0; o < hangtown::O_COUNT; o++) {
+            if (!has("all") && o > 3 && o != hangtown::O_ISLE && o != hangtown::O_CRANE && o != hangtown::O_LANTERNS) continue;
+            Scene s = firstScene();
+            s.kind = 1;
+            setObject(s, o);
+            A.show(s);
+            settle();
+            shot(("object_" + std::to_string(o)).c_str(), false);
+        }
+    if (has("skies"))
+        for (int i = 0; i < SKY_COUNT; i += has("all") ? 1 : 4) {
+            Scene s = firstScene();
+            s.land = recipeOf(1, 2, 4242);
+            s.sky = skyDefault(i);
+            A.show(s);
+            A.cam = camAt(V(256, 60, 256), .2f, .08f, 60);
+            shot(("sky_" + std::to_string(i)).c_str(), false);
+        }
+    if (has("ui")) {
+        A.scan();
+        Scene s = firstScene();
+        A.show(s);
+        for (int t = 0; t < 4; t++) allThumbs(t);
+        A.tab = TAB_LANDS;
+        shot("ui_lands", true);
+        A.tab = TAB_SKIES;
+        s.land = recipeOf(1, 1, 4242);
+        s.lay.mode = LAY_SURFACE;
+        A.show(s);
+        shot("ui_skies", true);
+        A.tab = TAB_OBJECTS;
+        s.kind = 1;
+        A.show(s);
+        shot("ui_objects", true);
+        A.scroll[TAB_OBJECTS] = 1200;
+        A.scrollR = 0;
+        A.tab = TAB_OBJECTS;
+        s.kind = 0;
+        s.lay.mode = LAY_PIECE;
+        A.show(s);
+        A.size(1920, 1080, 1.25f);
+        shot("ui_piece", true);
+        A.scrollR = 400;
+        A.size(1100, 640, 1);
+        A.look = LOOK_PIXELS;
+        shot("ui_small", true);
+        A.look = LOOK_SMOOTH;
+        A.size(1600, 900, 1);
+    }
+    if (has("files")) {
+        Scene s = firstScene();
+        s.land = recipeOf(1, 1, 4242);
+        A.show(s);
+        settle();
+        std::vector<float> rgb;
+        A.skyPicture(1024, 512, rgb);
+        float top = 0, low = 1e9f;
+        for (float v : rgb) {
+            top = tmax(top, v);
+            low = tmin(low, v);
+        }
+        CHECK(top > 5 && low >= 0, "the sky as light: sun %.1f, darkest %.3f", top, low);
+        saveHdr(g_dir + "test_results\\sky.hdr", 1024, 512, rgb.data());
+        std::vector<u8> px(rgb.size());
+        for (size_t i = 0; i < rgb.size(); i++) px[i] = (u8)(powf(clampf(rgb[i], 0, 1), 1 / 2.2f) * 255);
+        savePng(g_dir + "test_results\\sky.png", 1024, 512, 3, 8, px.data(), 1024 * 3);
+        Picture p;
+        p.file = "test";
+        p.name = "test";
+        p.w = 1024;
+        p.h = 512;
+        p.rgb = rgb;
+        readSky(p.w, p.h, p.rgb, p.pal, p.yaw, p.pitch);
+        CHECK(fabsf(p.yaw * 180 / PI - 25.1f) < 2 && fabsf(p.pitch * 180 / PI - 5.2f) < 2, "a picture's sun is found where it was put: %.1f, %.1f", p.yaw * 180 / PI, p.pitch * 180 / PI);
+        p.ready = true;
+        g_pics.push_back(p);
+        s.sky = skyDefault(SKY_PIC + (int)g_pics.size() - 1);
+        s.sky.v[SK_HAZE] = 560;
+        A.show(s);
+        shot("picture_sky", false);
+    }
+    CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);
+    A.w.stop();
+    LOG("%s", g_bad ? "THERE ARE FAILURES" : "ALL GOOD");
+    return g_bad;
+}
+
+// ---- the window
+static HWND g_wnd;
+static Input g_in;
+static bool g_sized = true, g_focus = true;
+static float g_dx, g_dy;
+static int g_hold; // 0 nothing, 1 left, 2 right, 3 middle
+static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_SIZE: g_sized = true; return 0;
+    case WM_ACTIVATE:
+        g_focus = LOWORD(wp) != WA_INACTIVE;
+        return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_GETMINMAXINFO: {
+        MINMAXINFO* i = (MINMAXINFO*)lp;
+        i->ptMinTrackSize.x = tmin((int)(1116 * A.k), GetSystemMetrics(SM_CXSCREEN));
+        i->ptMinTrackSize.y = tmin((int)(680 * A.k), GetSystemMetrics(SM_CYSCREEN));
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        RECT* r = (RECT*)lp;
+        SetWindowPos(h, 0, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        g_sized = true;
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        float x = (float)GET_X_LPARAM(lp), y = (float)GET_Y_LPARAM(lp);
+        g_dx += x - g_in.x;
+        g_dy += y - g_in.y;
+        g_in.x = x;
+        g_in.y = y;
+        return 0;
+    }
+    case WM_LBUTTONDBLCLK: g_in.dbl = true;
+    case WM_LBUTTONDOWN:
+        g_in.down = g_in.pressed = true;
+        SetCapture(h);
+        return 0;
+    case WM_LBUTTONUP:
+        g_in.down = false;
+        g_in.released = true;
+        if (!g_in.rdown) ReleaseCapture();
+        return 0;
+    case WM_RBUTTONDOWN:
+        g_in.rdown = g_in.rpressed = true;
+        SetCapture(h);
+        return 0;
+    case WM_RBUTTONUP:
+        g_in.rdown = false;
+        if (!g_in.down) ReleaseCapture();
+        return 0;
+    case WM_CAPTURECHANGED:
+        if ((HWND)lp != h) g_hold = 0;
+        return 0;
+    case WM_MOUSEWHEEL: g_in.wheel += GET_WHEEL_DELTA_WPARAM(wp) / 120.0f; return 0;
+    case WM_CHAR: g_in.chars.push_back((int)wp); return 0;
+    case WM_DROPFILES: {
+        HDROP d = (HDROP)wp;
+        wchar_t p[2048];
+        UINT n = DragQueryFileW(d, 0xffffffff, 0, 0);
+        for (UINT i = 0; i < n; i++)
+            if (DragQueryFileW(d, i, p, 2048)) A.dropFile(utf8(p));
+        DragFinish(d);
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (!A.ui.editing.empty() || (lp & 0x40000000)) return 0;
+        if (wp == 'F') A.frameIt();
+        if (wp == 'H') A.panels = !A.panels;
+        if (wp == 'R') {
+            (A.s.kind ? A.s.objSeed : A.s.land.seed) = App::newSeed();
+            A.changed();
+        }
+        if (wp == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) A.save();
+        if (wp == VK_F12) A.note = "shot";
+        return 0;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+static void screenshot() {
+    folder("exports");
+    bool p = A.panels;
+    std::string n = freeName("exports", "picture", ".png");
+    const u8* b = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
+    std::vector<u8> rgb((size_t)A.W * A.H * 3);
+    for (size_t i = 0; i < (size_t)A.W * A.H; i++)
+        for (int c = 0; c < 3; c++) rgb[i * 3 + c] = b[i * 4 + c];
+    (void)p;
+    A.say(savePng(g_dir + "exports\\" + n + ".png", A.W, A.H, 3, 8, rgb.data(), A.W * 3) ? "wrote exports\\" + n + ".png" : "could not write to the exports folder");
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    wchar_t me[MAX_PATH];
+    GetModuleFileNameW(0, me, MAX_PATH);
+    g_dir = utf8(me);
+    g_dir.resize(g_dir.find_last_of('\\') + 1);
+    std::string args = cmd ? cmd : "";
+    hangtown::addMeshes();
+    size_t ta = args.find("--test");
+    if (ta != std::string::npos) {
+        g_test = true;
+        folder("test_results");
+        g_log = open_(g_dir + "test_results\\ggscapes.log", "w");
+        int bad = selfTest(hi, args.substr(ta + 6));
+        if (g_log) fclose(g_log);
+        g_log = 0;
+        ExitProcess(bad ? 1 : 0);
+    }
+    bool validate = args.find("--validate") != std::string::npos;
+    if (validate) g_log = open_(g_dir + "ggscapes.log", "w");
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    WNDCLASSW wc = {};
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = proc;
+    wc.hInstance = hi;
+    wc.hCursor = LoadCursor(0, IDC_ARROW);
+    wc.hIcon = LoadIcon(0, IDI_APPLICATION);
+    wc.lpszClassName = L"ggscapes";
+    RegisterClassW(&wc);
+    A.start();
+    float dpi = GetDpiForSystem() / 96.0f;
+    RECT wa;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int ww = tmin((int)(1600 * dpi), (int)(wa.right - wa.left)), wh = tmin((int)(940 * dpi), (int)(wa.bottom - wa.top));
+    g_wnd = CreateWindowExW(WS_EX_ACCEPTFILES, L"ggscapes", L"ggscapes", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, 0, 0, hi, 0);
+    if (!g_wnd) fatal("Could not open a window");
+    A.r.init(g_wnd, hi, validate);
+    ShowWindow(g_wnd, SW_SHOW);
+    A.scan();
+    A.w.start(tmax(1, tmin(3, (int)std::thread::hardware_concurrency() / 4)));
+    double last = now_(), fpsT = last;
+    int frames = 0;
+    for (;;) {
+        g_in.pressed = g_in.released = g_in.rpressed = g_in.dbl = false;
+        g_in.wheel = 0;
+        g_in.chars.clear();
+        g_dx = g_dy = 0;
+        MSG m;
+        while (PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_QUIT) goto quit;
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+        if (g_sized || A.r.dirty) {
+            RECT rc;
+            GetClientRect(g_wnd, &rc);
+            if (rc.right < 16 || rc.bottom < 16 || !A.r.makeSwap()) {
+                Sleep(60);
+                continue;
+            }
+            g_sized = false;
+            float sc = tmax(1.0f, floorf(GetDpiForWindow(g_wnd) / 96.0f * 4 + .5f) / 4);
+            A.size(A.r.W, A.r.H, sc);
+        }
+        double t = now_();
+        float dt = tmin((float)(t - last), .1f);
+        last = t;
+        A.time += dt;
+        A.noteT -= dt;
+        if (++frames && t - fpsT > .5) {
+            A.fps = (float)(frames / (t - fpsT));
+            frames = 0;
+            fpsT = t;
+        }
+        if (A.outState == 2) {
+            A.outState = 0;
+            A.say(A.outNote);
+        }
+        bool pic = A.note == "shot";
+        if (pic) A.note.clear();
+        A.ui.begin(g_in);
+        A.draw();
+        POINT cp;
+        bool inside = !A.ui.captured && GetCursorPos(&cp) && WindowFromPoint(cp) == g_wnd;
+        if (g_in.pressed && inside) {
+            g_hold = 1;
+            A.ui.editing.clear();
+        }
+        if (g_in.rpressed && inside) g_hold = 2;
+        bool mid = g_focus && (GetAsyncKeyState(VK_MBUTTON) & 0x8000);
+        if (mid && inside && !g_hold) g_hold = 3;
+        if ((g_hold == 1 && !g_in.down) || (g_hold == 2 && !g_in.rdown) || (g_hold == 3 && !mid)) g_hold = 0;
+        Input mv = g_in;
+        if (!inside) mv.wheel = 0;
+        if (g_focus) A.move(mv, g_hold == 1, g_hold == 2, g_hold == 3, g_dx, g_dy, dt, !A.ui.editing.empty());
+        A.thumbs();
+        A.target();
+        A.build(A.vpW / (float)A.vpH, A.r.view.h);
+        if (pic) screenshot();
+        A.r.draw(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
+        if (!g_focus) Sleep(60);
+    }
+quit:
+    A.w.stop();
+    if (A.out.joinable()) A.out.join();
+    vkDeviceWaitIdle(A.r.dev);
+    if (g_log) {
+        LOG("validation errors: %d", g_vkErrors);
+        fclose(g_log);
+        g_log = 0;
+    }
+    ExitProcess(0);
+}

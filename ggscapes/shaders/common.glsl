@@ -1,0 +1,78 @@
+// Shared by every scene shader. The look (air, clouds, daylight) is hangtown's, with the sun, the clouds and the way up set free.
+layout(set=0,binding=0) uniform View {
+    mat4 vp;              // camera-relative
+    vec4 cam;             // xyz eye, w time
+    vec4 right, up, fwd;  // w: tan half fov x, y, 1 = draw the sky as an equirect picture
+    vec4 env;             // haze distance, street level, cloud level below, +1 hanging / -1 standing
+    vec4 pal[10];         // horizon away / toward sun, overhead, below, sun disc, cloud shade / lit, sunlight, bounce, top light. pal[0].w: night
+    vec4 sun;             // direction, w: how bright the disc is
+    vec4 sky;             // clouds below, clouds above, amount, cloud level above
+    vec4 hdr;             // picture on, turned by, exposure, blurriest mip
+    vec4 surf;            // shape (-1 flat), side, radius, street level
+    vec4 misc;            // wind, size of a pixel at one meter, ledge paint, stars everywhere
+    vec4 walk;            // whole tiles walked so far, in meters
+} v;
+layout(set=0,binding=3) uniform sampler2D skyPic;
+const float PI = 3.14159265;
+
+uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }
+float hash(ivec3 p) { return float(hashu(uvec3(p)) >> 8) / 16777216.0; }
+float vnoise(vec2 p, int sd) {
+    ivec2 i = ivec2(floor(p));
+    vec2 f = p - vec2(i);
+    f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(ivec3(i,sd)), hash(ivec3(i+ivec2(1,0),sd)), f.x), mix(hash(ivec3(i+ivec2(0,1),sd)), hash(ivec3(i+ivec2(1,1),sd)), f.x), f.y);
+}
+
+// A picture is linear light; the scene is worked out in display values. Straight up to 0.8, then it bends so highlights keep some shape.
+vec3 developed(vec3 c) {
+    c = pow(max(c*v.hdr.z, vec3(0)), vec3(1.0/2.2));
+    return mix(c, 0.8 + 0.2*(1.0 - exp(-(c - 0.8)/0.2)), step(vec3(0.8), c));
+}
+vec3 picture(vec3 d, float lod) {
+    float yaw = atan(d.x, -d.z) + v.hdr.y;
+    return developed(textureLod(skyPic, vec2(fract(yaw/(2.0*PI) + 0.5), acos(clamp(d.y,-1.0,1.0))/PI), lod).rgb);
+}
+
+vec3 air(vec3 d) {        // sky without clouds or sun disc: also the haze color
+    if (v.hdr.x > 0.5) return picture(normalize(vec3(d.x, d.y*0.6, d.z)), v.hdr.w);
+    float s = max(0.0, dot(d, v.sun.xyz));
+    vec3 hor = mix(v.pal[0].rgb, v.pal[1].rgb, pow(s, 2.5));
+    vec3 c = d.y > 0.0 ? mix(hor, v.pal[2].rgb, smoothstep(0.0, 0.55, d.y)) : mix(hor, v.pal[3].rgb, smoothstep(0.0, 0.35, -d.y));
+    return c + v.pal[1].rgb*vec3(1.0,0.75,0.55)*pow(s, 24.0)*0.24;
+}
+
+// A sheet of cloud at some level, with parallax. hi: seen from below
+vec4 clouds(vec3 d, float level, bool hi) {
+    float t = clamp((level - v.cam.y)/d.y, 1.0, 1.0e5);
+    vec2 p = v.cam.xz + v.walk.xz + d.xz*t + vec2(3.0,1.7)*v.cam.w*v.misc.x;
+    float a = vnoise(p/95.0,1)*0.52 + vnoise(p/41.0,2)*0.26 + vnoise(p/17.0,3)*0.14 + vnoise(p/7.0,4)*0.08*smoothstep(500.0,100.0,t);
+    vec2 q = p - v.sun.xz*16.0;
+    float b = vnoise(q/95.0,1)*0.52 + vnoise(q/41.0,2)*0.26 + vnoise(q/17.0,3)*0.14, l = clamp(0.5 + (b-a+0.04)*-3.4, 0.0, 1.0);
+    vec3 k = mix(v.pal[5].rgb, v.pal[6].rgb, clamp(smoothstep(0.30,0.66,a)*0.62 + l*0.42, 0.0, 1.0));
+    float gap = 1.0 - v.sky.z, cover = v.sky.z >= 0.995 ? 1.0 : smoothstep(gap*0.75, gap*0.75 + 0.16, a);
+    return vec4(k, cover*exp(-t/(hi ? 900.0 : 520.0)));
+}
+vec3 skyCol(vec3 d) {
+    if (v.hdr.x > 0.5) return v.fwd.w > 0.5 ? textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb : picture(d, 0.0);
+    vec3 c = air(d);
+    float s = dot(d, v.sun.xyz);
+    c += v.pal[1].rgb*vec3(1.0,0.8,0.65)*0.18*smoothstep(0.96, 1.0, s);
+    float disc = smoothstep(0.9962, 0.9968, s);
+    c = mix(c, v.pal[4].rgb*v.sun.w, disc);
+    float high = v.misc.w > 0.5 ? 1.0 : smoothstep(0.02,0.2,d.y);
+    if (v.pal[0].w > 0.3 && high > 0.0) {
+        vec3 q = floor(d*210.0);
+        c += vec3(0.8,0.85,1.0)*step(0.9972, hash(ivec3(q)+700))*(v.pal[0].w-0.3)*high;
+    }
+    if (v.sky.x > 0.5 && d.y < -0.004 && v.cam.y > v.env.z) { vec4 k = clouds(d, v.env.z, false); c = mix(c, k.rgb, k.a); }
+    if (v.sky.y > 0.5 && d.y > 0.004 && v.cam.y < v.sky.w) { vec4 k = clouds(d, v.sky.w, true); c = mix(c, k.rgb, k.a*(1.0 - 0.8*disc)); } // the sun shines through thin cloud
+    return c;
+}
+float haze(float d) { return 1.0 - exp(-pow(d/v.env.x, 2.3)); }
+// n: the normal where it stands, t: the same normal before the land was bent. The warm light comes from the cloud side.
+vec3 daylight(vec3 n, vec3 t, float y) {
+    float up = t.y*v.env.w;
+    vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb + (0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w);
+    return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, (v.env.y - y)*v.env.w));
+}

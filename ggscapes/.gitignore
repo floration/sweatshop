@@ -1,0 +1,8 @@
+ggscapes.exe
+test.exe
+obj/
+exports/
+test_results/
+saved/
+hdri/
+*.log
