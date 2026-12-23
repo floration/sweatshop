@@ -395,7 +395,14 @@ The second and third six are open from the start. No tune, balloon or tower was 
 
 ## Sound
 
-- Pop: pitch rises with the layer, so a chain plays a little run. It is the most frequent sound, so it is the shortest.
+Three rules. Things are struck, blown or sung, never beeped: wood, iron, glass, stone, coins and drum skins each ring at their
+own pitches and die at their own pace. Nothing sounds the same twice: every play is a hair higher, lower, louder or softer.
+And whatever has a note takes it from the key of the map's music, so pops, chimes and horns fit the tune.
+
+- Pop: a small snap and the hollow inside it. Its note climbs a five-note scale with the layer, so a chain plays a little run.
+- A crowd asks for up to 200 pops a second. At an even beat that is a buzz, so the busier it gets, the wider apart, looser and
+  softer they come.
+- All effects share one stone chamber. When many play at once they are turned down together, never squashed flat.
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
 - Special balloons that act have their own sound: a shock, a puff, a ward closing, a soft heal, a fizzing fuse.
 - So do the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices for a curse.

@@ -4,124 +4,34 @@
 static void noDenormals() { _mm_setcsr(_mm_getcsr() | 0x8040); }  // an echo fading to nothing would otherwise crawl through denormal floats
 // Music for a crypt, synthesized live: pipe organ, a choir, low strings, lute, horns, a tolling bell and war drums, in a stone hall. Nothing is sampled.
 static const int SR = 44100;
-enum { W_SINE, W_TRI, W_SAW, W_NOISE, W_BELL, W_MARIMBA, W_BRASS, W_BASS, W_RASP, W_SQ, W_FLUTE, W_CONGA, W_ORGAN, W_CHOIR, W_STRING, W_LUTE, W_TOLL };
-struct Vo { int w; float f0, f1, dur, vol, pan, delay, curve; float t = 0, ph = 0, ph2 = 0, lp = 0, bp = 0; uint32_t ns = 0x1357; bool mus = false; float st[6] = {}; };
+enum { W_SINE, W_NOISE, W_BELL, W_BRASS, W_RASP, W_FLUTE, W_CONGA, W_WOOD, W_IRON, W_GLASS, W_STONE, W_COIN, W_DRUM, W_AIR, W_THUD, W_PLOP, W_ORGAN, W_CHOIR, W_STRING, W_LUTE, W_TOLL };
+struct Vo { int w; float f0, f1, dur, vol, pan, delay, curve; float t = 0, ph = 0, ph2 = 0, lp = 0, bp = 0; uint32_t ns = 0x1357; bool mus = false; float st[6] = {}; float wet = 1; int n = 0; float y1[6] = {}, y2[6] = {}, qc[6] = {}, qr[6] = {}, qg[6] = {}; };
+// How things ring when struck: the pitches above the lowest one, how loud each is, and how much sooner the high ones die.
+struct Mat { float ratio[6], amp[6], damp; };
+static const Mat MAT[] = {
+    {{1, 2.57f, 4.65f, 6.80f, 0, 0}, {0.90f, 0.34f, 0.16f, 0.07f, 0, 0}, 1.0f},                 // wood: dull, over at once
+    {{1, 1.51f, 2.34f, 3.17f, 4.41f, 5.86f}, {0.50f, 0.42f, 0.30f, 0.22f, 0.14f, 0.09f}, 0.55f},  // iron: no two pitches agree
+    {{1, 2.32f, 4.25f, 6.63f, 0, 0}, {0.85f, 0.32f, 0.14f, 0.06f, 0, 0}, 0.70f},                // glass
+    {{1, 1.72f, 2.61f, 3.90f, 5.2f, 0}, {0.65f, 0.44f, 0.28f, 0.16f, 0.08f, 0}, 0.60f},         // stone and clay
+    {{1, 1.29f, 2.05f, 2.73f, 3.60f, 0}, {0.50f, 0.48f, 0.30f, 0.20f, 0.10f, 0}, 0.45f},        // a coin: two notes that rub
+    {{1, 1.59f, 2.14f, 2.65f, 2.92f, 0}, {0.95f, 0.40f, 0.22f, 0.12f, 0.08f, 0}, 1.3f},         // a skin, tight for a moment after the blow
+};
 static CRITICAL_SECTION g_acs; static std::vector<Vo> g_pend, a_vo; static bool g_audioOk = false, g_csOk = false;
 static volatile float g_volSfx = 0.8f, g_volMus = 0.5f;
 static float g_pan = 0;
-// wave, start Hz, end Hz, seconds, volume, delay, decay curve (higher = snappier)
-static void vo(int w, float f0, float f1, float dur, float vol, float delay = 0, float curve = 3) {
-    Vo v = {w, f0, f1, dur, vol, g_pan, delay, curve}; v.ns = 0x1357 + (uint32_t)(f0 * 131 + delay * 9999) * 2 + 1; g_pend.push_back(v);
-}
-static float hz(float n) { return 440 * powf(2, (n - 69) / 12); }
-
-static void sfxVoices(int id, float p) {
-    switch (id) {
-    // the pop: a tiny skin snap plus a blip whose pitch climbs with the layer. Kept under 80 ms, it plays thousands of times.
-    case SFX_POP: vo(W_NOISE, 5200, 1200, 0.045f, 0.30f, 0, 4); vo(W_SINE, 420 * p, 900 * p, 0.055f, 0.34f, 0, 2); break;
-    case SFX_TINK: vo(W_BELL, 2900, 2900, 0.11f, 0.26f, 0, 5); vo(W_NOISE, 9000, 9000, 0.014f, 0.2f); break;
-    // a flowerpot: a hollow knock, then the shards
-    case SFX_CLAY: vo(W_MARIMBA, 310, 250, 0.09f, 0.46f); vo(W_NOISE, 2600, 900, 0.10f, 0.40f); for (int i = 0; i < 4; i++) vo(W_BELL, 1500 + (i * 577 % 900), 1400, 0.05f, 0.09f, 0.03f + i * 0.026f, 5); break;
-    // a church window: one bright crack, then splinters falling. And a coffin lid: a dull thump, two nails pulled, wood giving way
-    case SFX_GLASS: vo(W_NOISE, 8200, 3600, 0.07f, 0.30f, 0, 4); for (int i = 0; i < 6; i++) vo(W_BELL, 2300 + (i * 811 % 1900), 2200 + (i * 811 % 1900), 0.09f, 0.10f, 0.012f + i * 0.03f, 5); break;
-    case SFX_COFFIN: vo(W_CONGA, 120, 62, 0.2f, 0.5f, 0, 2); vo(W_NOISE, 900, 260, 0.14f, 0.36f, 0, 2); for (int i = 0; i < 2; i++) vo(W_RASP, 260 + i * 90.f, 180, 0.07f, 0.2f, 0.05f + i * 0.08f, 2); break;
-    // blimps: an engine for the small one, a groan and a long tear for the big ones, a jet for the fast one
-    case SFX_MINNOW: vo(W_SAW, 74, 58, 0.6f, 0.34f, 0, 1.2f); vo(W_RASP, 96, 62, 0.55f, 0.34f, 0, 1.2f); vo(W_NOISE, 1500, 260, 0.45f, 0.34f, 0, 2); break;
-    case SFX_WHALE: vo(W_NOISE, 2600, 220, 0.9f, 0.42f, 0, 1.6f); vo(W_BRASS, 98, 55, 0.9f, 0.42f, 0.03f, 1); vo(W_SINE, 120, 36, 0.5f, 0.62f); break;
-    case SFX_SCREAM: vo(W_NOISE, 1200, 6800, 0.45f, 0.36f, 0, -1); vo(W_NOISE, 6800, 900, 0.5f, 0.36f, 0.44f, 1.5f); vo(W_SAW, 320, 1250, 0.45f, 0.13f, 0, -1); break;
-    case SFX_HORN: for (int i = 0; i < 2; i++) { vo(W_BRASS, 98 * p, 98 * p, 0.42f, 0.44f, i * 0.5f, 0.4f); vo(W_BRASS, 147 * p, 146 * p, 0.42f, 0.32f, i * 0.5f, 0.4f); } break;
-    case SFX_VANISH: vo(W_FLUTE, 880, 390, 0.5f, 0.26f, 0, 1); vo(W_FLUTE, 933, 415, 0.5f, 0.2f, 0.04f, 1); vo(W_NOISE, 5000, 900, 0.5f, 0.12f, 0, 1); break;
-    case SFX_INHALE: vo(W_NOISE, 300, 3800, 0.5f, 0.36f, 0, -1); vo(W_SINE, 90, 260, 0.5f, 0.35f, 0, -1); break;
-    case SFX_SKIN: vo(W_SAW, 110, 440, 0.35f, 0.18f, 0, 1); vo(W_BRASS, hz(57), hz(57), 0.7f, 0.26f, 0.25f, 1); vo(W_BRASS, hz(64), hz(64), 0.7f, 0.24f, 0.25f, 1); break;
-    case SFX_BOSSDIE: vo(W_SINE, 160, 30, 1.2f, 0.85f, 0, 2); vo(W_NOISE, 3500, 200, 1.4f, 0.5f, 0, 2); vo(W_BRASS, 130, 40, 1.4f, 0.34f, 0.15f, 1); for (int i = 0; i < 8; i++) vo(W_MARIMBA, hz(60 + i * 3.f), hz(60 + i * 3.f), 0.5f, 0.2f, 0.5f + i * 0.07f); break;
-    // a life lost: wood breaking and a low drum
-    case SFX_LEAK: vo(W_CONGA, 170, 70, 0.3f, 0.75f, 0, 2); vo(W_NOISE, 1900, 350, 0.12f, 0.36f); vo(W_MARIMBA, 196, 185, 0.12f, 0.3f, 0.05f); break;
-    // the organ steps down into the grave and a bell tolls; a win is the same minor walk that ends on a major chord
-    case SFX_LOSE: { static const float n[] = {62, 60, 58, 57}; for (int i = 0; i < 4; i++) { float e = i == 3 ? 1.7f : 0.42f; vo(W_ORGAN, hz(n[i]), hz(n[i]), e, 0.26f, i * 0.40f); vo(W_ORGAN, hz(n[i] - 12), hz(n[i] - 12), e, 0.24f, i * 0.40f); vo(W_CHOIR, hz(n[i] + 3 + (i == 3)), hz(n[i] + 3 + (i == 3)), e, 0.20f, i * 0.40f); } vo(W_TOLL, hz(45), hz(45), 3.0f, 0.42f, 1.2f); } break;
-    case SFX_WIN: { static const float n[] = {62, 65, 67, 69, 74}; for (int i = 0; i < 5; i++) { float e = i == 4 ? 1.7f : 0.26f; vo(W_BRASS, hz(n[i]), hz(n[i]), e, 0.24f, i * 0.24f, 0.7f); vo(W_ORGAN, hz(n[i] - 12), hz(n[i] - 12), e, 0.16f, i * 0.24f); vo(W_CONGA, 110, 60, 0.3f, 0.34f, i * 0.24f); } static const float c[] = {62, 66, 69, 78}; for (float k : c) vo(W_CHOIR, hz(k), hz(k), 1.9f, 0.14f, 0.96f); vo(W_TOLL, hz(62), hz(62), 2.4f, 0.28f, 0.96f); } break;
-    // shots sit low in the mix, each tower in its own band
-    case SFX_DART: vo(W_NOISE, 3400 * p, 1700 * p, 0.05f, 0.17f, 0, 2); vo(W_TRI, 520 * p, 260 * p, 0.04f, 0.11f); break;
-    case SFX_TACKS: for (int i = 0; i < 4; i++) vo(W_NOISE, 5200 - i * 500.f, 3000, 0.022f, 0.17f, i * 0.02f); vo(W_CONGA, 330, 220, 0.07f, 0.20f); break;
-    case SFX_RANG: for (int i = 0; i < 4; i++) vo(W_NOISE, 900 + i * 260.f, 1500 + i * 200.f, 0.07f, 0.24f - i * 0.03f, i * 0.085f, 1); break;
-    case SFX_CANNON: vo(W_CONGA, 210, 70, 0.14f, 0.55f); vo(W_NOISE, 1800, 400, 0.08f, 0.28f); break;
-    case SFX_BOOM: vo(W_NOISE, 1700 * p, 130, 0.24f, 0.34f); vo(W_SINE, 130 * p, 42, 0.22f, 0.45f); break;
-    case SFX_SNOW: vo(W_NOISE, 2600, 5600, 0.24f, 0.11f, 0, 1); vo(W_BELL, 2093, 2093, 0.2f, 0.04f, 0.04f); break;
-    case SFX_SAP: vo(W_SINE, 480, 130, 0.11f, 0.26f, 0, 1); vo(W_NOISE, 700, 300, 0.10f, 0.16f); break;
-    case SFX_SNIPE: vo(W_NOISE, 4200 * p, 500 * p, 0.09f, 0.32f); vo(W_CONGA, 240 * p, 80 * p, 0.10f, 0.28f); vo(W_NOISE, 1600 * p, 700 * p, 0.22f, 0.07f, 0.07f); break;
-    case SFX_BOAT: for (int i = 0; i < 2; i++) { vo(W_CONGA, 190, 85, 0.08f, 0.24f, i * 0.05f); vo(W_NOISE, 1400, 500, 0.05f, 0.14f, i * 0.05f); } break;
-    case SFX_PLANE: vo(W_NOISE, 4200, 7000, 0.07f, 0.13f, 0, 1); vo(W_SAW, 118, 104, 0.12f, 0.10f, 0, 1); break;
-    case SFX_MAGIC: vo(W_BELL, 1175, 1568, 0.16f, 0.12f); vo(W_FLUTE, 784, 1175, 0.12f, 0.12f, 0, 1); break;
-    case SFX_ZAP: vo(W_SAW, 1900, 240, 0.09f, 0.14f); vo(W_NOISE, 7000, 3000, 0.08f, 0.13f); break;
-    case SFX_FIRE: vo(W_NOISE, 500, 1500, 0.20f, 0.46f, 0, 1.2f); break;
-    case SFX_SPIKES: for (int i = 0; i < 3; i++) vo(W_BELL, 1900 + i * 430.f, 1900 + i * 430.f, 0.05f, 0.08f, i * 0.035f, 5); vo(W_MARIMBA, 420, 380, 0.05f, 0.15f); break;
-    case SFX_LASER: vo(W_SQ, 1500, 500, 0.06f, 0.11f); break;
-    case SFX_STOMP: vo(W_SINE, 95, 30, 0.35f, 0.75f); vo(W_NOISE, 500, 90, 0.25f, 0.35f); break;
-    case SFX_SLING: vo(W_NOISE, 3800, 1800, 0.015f, 0.2f); vo(W_TRI, 420, 1000, 0.05f, 0.18f, 0, 1); break;
-    // Dread Horn: a blown horn that rises, over one big drum hit. Blood Oath: a drum roll, then men's voices and low horns on one bare fifth.
-    case SFX_CRY: vo(W_BRASS, 196, 294, 0.3f, 0.42f, 0, 0.3f); vo(W_BRASS, 294, 294, 0.75f, 0.42f, 0.28f, 0.9f); vo(W_BRASS, 392, 392, 0.75f, 0.30f, 0.28f, 0.9f); vo(W_CONGA, 130, 40, 0.5f, 0.75f, 0.28f); break;
-    case SFX_RALLY: for (int i = 0; i < 7; i++) vo(W_CONGA, 110 + (i & 1) * 40.f, 65, 0.16f, 0.22f + i * 0.05f, i * 0.055f); for (int i = 0; i < 3; i++) { float n = i == 0 ? 50.f : i == 1 ? 57.f : 62.f; vo(W_CHOIR, hz(n), hz(n), 0.9f, 0.26f, 0.38f); vo(W_BRASS, hz(n), hz(n), 0.7f, 0.18f, 0.38f, 0.8f); } break;
-    case SFX_LEVEL: { static const float n[] = {62, 65, 69, 74}; for (int i = 0; i < 4; i++) vo(W_LUTE, hz(n[i]), hz(n[i]), 0.9f, 0.34f, i * 0.08f); vo(W_TOLL, hz(74), hz(74), 1.4f, 0.20f, 0.24f); } break;
-    case SFX_PLACE: vo(W_CONGA, 220, 110, 0.12f, 0.44f); vo(W_NOISE, 1200, 500, 0.05f, 0.18f); vo(W_MARIMBA, 523, 523, 0.16f, 0.2f, 0.04f); break;
-    case SFX_UPGRADE: vo(W_BELL, 1240, 1240, 0.12f, 0.16f, 0, 5); vo(W_NOISE, 2600, 1400, 0.03f, 0.2f); vo(W_LUTE, 294 * p, 294 * p, 0.5f, 0.34f, 0.05f); vo(W_LUTE, 440 * p, 440 * p, 0.6f, 0.34f, 0.12f); break;  // a hammer on iron, then a fifth
-    case SFX_SELL: vo(W_BELL, 1760, 1760, 0.2f, 0.17f); vo(W_BELL, 2349, 2349, 0.3f, 0.17f, 0.07f); break;
-    case SFX_CLICK: vo(W_MARIMBA, 784, 784, 0.06f, 0.24f); break;
-    case SFX_NO: vo(W_MARIMBA, 196, 190, 0.09f, 0.4f); vo(W_MARIMBA, 147, 142, 0.14f, 0.42f, 0.10f); break;
-    case SFX_START: vo(W_CONGA, 95, 45, 0.4f, 0.55f); vo(W_CONGA, 95, 45, 0.5f, 0.6f, 0.22f); for (int i = 0; i < 2; i++) vo(W_BRASS, hz(50 + i * 7.f), hz(50 + i * 7.f), 0.8f, 0.30f, 0.22f, 0.8f); break;  // two drums and a war horn
-    // the specials: a crackle, a soft whump, a wet blip, two rising notes, a hiss that climbs
-    case SFX_SHOCK: for (int i = 0; i < 3; i++) { vo(W_SAW, 2600 - i * 500.f, 300, 0.05f, 0.15f, i * 0.045f); vo(W_NOISE, 8000, 3500, 0.03f, 0.16f, i * 0.045f); } vo(W_SINE, 110, 60, 0.18f, 0.3f); break;
-    case SFX_PUFF: vo(W_NOISE, 900, 260, 0.35f, 0.40f, 0, 1.4f); vo(W_SINE, 150, 70, 0.14f, 0.3f); break;
-    case SFX_BUBBLE: vo(W_SINE, 620 * p, 1500 * p, 0.07f, 0.26f, 0, 1); vo(W_SINE, 900 * p, 2100 * p, 0.05f, 0.16f, 0.05f, 1); break;
-    case SFX_HEAL: vo(W_FLUTE, 659, 659, 0.12f, 0.18f, 0, 1); vo(W_FLUTE, 988, 988, 0.2f, 0.18f, 0.09f, 1); break;
-    case SFX_FUSE: vo(W_NOISE, 1500, 7000, 0.45f, 0.30f, 0, 0.4f); vo(W_SAW, 180, 620, 0.4f, 0.10f, 0, 0.4f); break;
-    // the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices a half step apart
-    case SFX_GOLD: for (int i = 0; i < 4; i++) vo(W_BELL, 2100 + (i * 613 % 900), 2100 + (i * 613 % 900), 0.12f, 0.26f, i * 0.055f, 4); break;
-    case SFX_BURST: vo(W_NOISE, 1300, 180, 0.22f, 0.44f, 0, 2); vo(W_SINE, 260, 60, 0.16f, 0.42f, 0, 1.5f); for (int i = 0; i < 3; i++) vo(W_SINE, 380 - i * 70.f, 160, 0.05f, 0.18f, 0.09f + i * 0.05f, 1); break;
-    case SFX_RAGE: vo(W_RASP, 92, 150, 0.32f, 0.34f, 0, 0.8f); vo(W_SAW, 61, 98, 0.32f, 0.20f, 0, 0.8f); vo(W_NOISE, 500, 1300, 0.25f, 0.14f, 0, 1); break;
-    case SFX_CHAIN: for (int i = 0; i < 5; i++) vo(W_BELL, 640 + (i * 379 % 420), 600 + (i * 379 % 420), 0.07f, 0.28f, i * 0.04f, 4); vo(W_NOISE, 2400, 1100, 0.16f, 0.20f, 0, 1); break;
-    case SFX_CURSE: vo(W_CHOIR, hz(50), hz(47), 0.8f, 0.30f); vo(W_CHOIR, hz(51), hz(46), 0.8f, 0.26f); vo(W_SINE, 90, 50, 0.4f, 0.3f); break;
-    // the late game: earth closing over something, a shovel and a lid, one long breath in and out, a bell and a choir on a bare fifth
-    case SFX_DIVE: vo(W_NOISE, 700 * p, 160 * p, 0.4f, 0.44f, 0, 1.2f); vo(W_SINE, 140 * p, 48 * p, 0.35f, 0.42f, 0, 1.2f); break;
-    case SFX_DIG: for (int i = 0; i < 2; i++) { vo(W_NOISE, 3200, 900, 0.12f, 0.34f, i * 0.3f, 2); vo(W_NOISE, 700, 200, 0.2f, 0.4f, 0.1f + i * 0.3f, 2); } vo(W_MARIMBA, 130, 110, 0.3f, 0.5f, 0.62f); vo(W_CONGA, 100, 45, 0.3f, 0.5f, 0.62f); break;
-    case SFX_BREATH: vo(W_NOISE, 300, 2200, 0.8f, 0.34f, 0, -1); vo(W_NOISE, 1800, 180, 1.0f, 0.42f, 0.8f, 1); vo(W_CHOIR, hz(38), hz(37), 1.6f, 0.34f, 0.2f); vo(W_CHOIR, hz(44), hz(43), 1.6f, 0.26f, 0.2f); break;
-    // rope creaking tight, then a tug
-    case SFX_KNOT: for (int i = 0; i < 5; i++) vo(W_NOISE, (420 + i * 90) * p, (260 + i * 60) * p, 0.09f, 0.34f, i * 0.085f, 2.5f); vo(W_SINE, 70 * p, 118 * p, 0.55f, 0.42f, 0, 1); vo(W_CONGA, 120 * p, 52 * p, 0.4f, 0.55f, 0.5f); vo(W_CHOIR, hz(33), hz(32), 1.2f, 0.24f, 0.45f); break;
-    case SFX_LEGEND: vo(W_TOLL, hz(50), hz(50), 2.6f, 0.40f); vo(W_CONGA, 90, 40, 0.5f, 0.6f); for (int i = 0; i < 3; i++) { float n = i == 0 ? 50.f : i == 1 ? 57.f : 62.f; vo(W_CHOIR, hz(n), hz(n), 1.6f, 0.22f, 0.15f + i * 0.12f); vo(W_ORGAN, hz(n), hz(n), 1.4f, 0.14f, 0.15f + i * 0.12f); } break;
-    // what missions bring: two barks, a sigh of many voices, a rope going out with iron on the end, the biggest upgrade, the thing that should not be, a lock opening, something being eaten
-    case SFX_HOUND: for (int i = 0; i < 2; i++) { vo(W_RASP, 250 * p, 105 * p, 0.09f, 0.28f, i * 0.13f, 1.6f); vo(W_NOISE, 1500 * p, 500 * p, 0.07f, 0.20f, i * 0.13f, 2); } break;
-    case SFX_SOULS: vo(W_CHOIR, hz(62), hz(69), 0.7f, 0.24f, 0, 1); vo(W_CHOIR, hz(65), hz(74), 0.7f, 0.18f, 0.05f, 1); vo(W_NOISE, 900, 3600, 0.5f, 0.12f, 0, 1); break;
-    case SFX_HOOK: vo(W_NOISE, 1400 * p, 4200 * p, 0.16f, 0.20f, 0, 1); for (int i = 0; i < 3; i++) vo(W_BELL, 820 + i * 170.f, 780 + i * 170.f, 0.06f, 0.20f, 0.12f + i * 0.045f, 4); vo(W_CONGA, 180, 90, 0.10f, 0.26f, 0.12f); break;
-    case SFX_FIFTH: vo(W_BELL, 620, 620, 0.3f, 0.26f, 0, 4); vo(W_NOISE, 3200, 900, 0.10f, 0.32f); vo(W_CONGA, 105, 42, 0.5f, 0.6f, 0.06f); for (int i = 0; i < 3; i++) { float n = i == 0 ? 50.f : i == 1 ? 57.f : 65.f; vo(W_BRASS, hz(n), hz(n), 1.1f, 0.22f, 0.12f + i * 0.10f, 0.7f); } vo(W_TOLL, hz(62), hz(62), 2.0f, 0.26f, 0.4f); break;
-    case SFX_HORROR: vo(W_SINE, 70, 26, 1.9f, 0.80f, 0, 1.4f); vo(W_RASP, 48, 88, 1.5f, 0.42f, 0.1f, 0.5f); vo(W_NOISE, 200, 1600, 1.0f, 0.34f, 0, -1); vo(W_NOISE, 2600, 160, 0.9f, 0.40f, 1.0f, 1.4f); for (int i = 0; i < 4; i++) { float n = 38 + i * 6.f + (i & 1); vo(W_CHOIR, hz(n), hz(n - 1), 1.9f, 0.20f, 0.2f + i * 0.09f); } vo(W_TOLL, hz(38), hz(38), 2.6f, 0.44f, 1.0f); break;
-    case SFX_UNLOCK: vo(W_BELL, 1500, 1500, 0.05f, 0.24f, 0, 5); vo(W_CONGA, 260, 150, 0.08f, 0.40f, 0.09f); { static const float n[] = {57, 62, 66, 69, 74}; for (int i = 0; i < 5; i++) vo(W_LUTE, hz(n[i]), hz(n[i]), 1.1f, 0.32f, 0.22f + i * 0.09f); } vo(W_TOLL, hz(74), hz(74), 1.8f, 0.24f, 0.62f); vo(W_CHOIR, hz(62), hz(62), 1.2f, 0.16f, 0.62f); break;
-    case SFX_TOLL: for (int i = 0; i < 3; i++) vo(W_NOISE, 1700 - i * 400.f, 260, 0.11f, 0.42f, i * 0.13f, 2); vo(W_SINE, 90, 34, 0.7f, 0.6f, 0, 1.5f); vo(W_MARIMBA, 150, 110, 0.2f, 0.4f, 0.05f); vo(W_CHOIR, hz(41), hz(38), 1.0f, 0.28f, 0.3f); break;
-    // the other heroes: a coin flicked, iron turning over in the air, one tick, ash coming down with embers in it, a psalm, a purse
-    // dropped on a coffin lid, a blade that falls and stops, a clock whose spring lets go
-    // an iron gate let go: chain running, then the ground. A dry creak and a whisper. One stroke of a big bell with its hum. A gulp from under water.
-    // Boards giving way. And somebody nodding off
-    case SFX_GATE: for (int i = 0; i < 4; i++) vo(W_BELL, (900 + i * 331 % 500) * p, (860 + i * 331 % 500) * p, 0.05f, 0.16f, i * 0.032f, 4); vo(W_CONGA, 130 * p, 48 * p, 0.32f, 0.5f, 0.15f, 2); vo(W_BELL, 330 * p, 318 * p, 0.34f, 0.24f, 0.15f, 3); vo(W_NOISE, 2200 * p, 300 * p, 0.14f, 0.34f, 0.15f, 2); break;
-    case SFX_OMEN: vo(W_RASP, 210 * p, 330 * p, 0.34f, 0.15f, 0, 0.8f); vo(W_NOISE, 3200, 5200, 0.30f, 0.10f, 0.10f, 1); vo(W_CHOIR, hz(56), hz(55), 0.5f, 0.12f, 0.05f, 1); break;
-    case SFX_BELL: vo(W_TOLL, hz(45) * p, hz(45) * p, 3.4f, 0.46f, 0, 2.2f); vo(W_TOLL, hz(57) * p, hz(57) * p, 2.2f, 0.18f); vo(W_SINE, hz(33) * p, hz(33) * p, 2.4f, 0.34f, 0, 1.6f); vo(W_NOISE, 1800, 500, 0.05f, 0.24f); break;
-    case SFX_GULP: vo(W_SINE, 110 * p, 330 * p, 0.09f, 0.42f, 0, 0.8f); vo(W_SINE, 300 * p, 74 * p, 0.17f, 0.46f, 0.08f, 1.2f); vo(W_NOISE, 700 * p, 180 * p, 0.20f, 0.30f, 0.05f, 1.6f); for (int i = 0; i < 2; i++) vo(W_SINE, (420 + i * 130) * p, (820 + i * 150) * p, 0.05f, 0.13f, 0.24f + i * 0.07f, 1); break;
-    case SFX_ROT: for (int i = 0; i < 4; i++) { vo(W_RASP, 300 - i * 40.f, 150, 0.07f, 0.22f, i * 0.08f, 2); vo(W_NOISE, 2300 - i * 380.f, 420, 0.09f, 0.32f, 0.03f + i * 0.09f, 2); } vo(W_MARIMBA, 160, 120, 0.2f, 0.4f, 0.32f); vo(W_NOISE, 480, 110, 0.4f, 0.32f, 0.34f, 1.4f); break;
-    case SFX_SLEEP: vo(W_CHOIR, hz(64), hz(57), 1.0f, 0.20f, 0, 1); vo(W_CHOIR, hz(60), hz(52), 1.1f, 0.16f, 0.15f, 1); vo(W_FLUTE, 660, 330, 0.9f, 0.12f, 0.05f, 1); break;
-    case SFX_COIN: vo(W_BELL, 2637, 2637, 0.09f, 0.16f, 0, 4); vo(W_NOISE, 4200, 2600, 0.02f, 0.14f); break;
-    case SFX_AXE: for (int i = 0; i < 3; i++) vo(W_NOISE, 620 + i * 90.f, 1100 + i * 90.f, 0.08f, 0.30f - i * 0.06f, i * 0.09f, 1); vo(W_CONGA, 150, 80, 0.10f, 0.24f); break;
-    case SFX_TICK: vo(W_MARIMBA, 1319, 1250, 0.03f, 0.30f, 0, 5); vo(W_BELL, 3100, 3100, 0.03f, 0.10f, 0, 6); vo(W_MARIMBA, 880, 840, 0.04f, 0.24f, 0.16f, 5); break;
-    case SFX_ASH: vo(W_NOISE, 2400 * p, 300 * p, 1.1f, 0.34f, 0, 1); for (int i = 0; i < 9; i++) vo(W_NOISE, (1500 + i * 797 % 2600) * p, 900 * p, 0.05f, 0.28f, 0.08f + i * 0.09f, 4); vo(W_CHOIR, hz(45) * p, hz(44) * p, 1.1f, 0.24f, 0.1f); break;
-    case SFX_VIGIL: { static const float n[] = {50, 57, 62, 65}; for (int i = 0; i < 4; i++) vo(W_CHOIR, hz(n[i]) * p, hz(n[i]) * p, 1.6f, 0.20f, i * 0.10f); vo(W_BELL, 1175 * p, 1175 * p, 0.8f, 0.14f, 0.1f, 2); vo(W_ORGAN, hz(38) * p, hz(38) * p, 1.4f, 0.16f); } break;
-    case SFX_DEBT: vo(W_CONGA, 140, 70, 0.22f, 0.5f); for (int i = 0; i < 7; i++) { float f = (1700 + i * 811 % 1300) * p; vo(W_BELL, f, f, 0.14f, 0.20f, 0.04f + i * 0.045f, 4); } break;
-    case SFX_DROP: vo(W_NOISE, 900 * p, 4600 * p, 0.20f, 0.26f, 0, -1); vo(W_SINE, 120 * p, 36 * p, 0.6f, 0.75f, 0.2f, 1.5f); vo(W_BELL, 540 * p, 520 * p, 0.6f, 0.30f, 0.2f, 3); vo(W_NOISE, 2600 * p, 300 * p, 0.18f, 0.44f, 0.2f, 2); break;
-    case SFX_CLOCK: vo(W_TOLL, hz(50) * p, hz(50) * p, 2.0f, 0.42f); for (int i = 0; i < 8; i++) { float d = 0.05f + 0.10f * i * (1 + i * 0.09f); vo(W_MARIMBA, (1319 - i * 70) * p, (1240 - i * 70) * p, 0.03f, 0.26f - i * 0.02f, d, 5); } vo(W_FLUTE, 740 * p, 370 * p, 1.0f, 0.16f, 0.05f, 1); break;
-    case SFX_ROUND: vo(W_TOLL, hz(62), hz(62), 2.2f, 0.34f); vo(W_TOLL, hz(57), hz(57), 2.4f, 0.30f, 0.5f); break;  // the bell says it's over, for now
-    }
-}
+#include "sfx.h"
 static double g_lastSfx[SFX_COUNT];
 static double nowSec() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+static double g_sfxClock = -1;  // the self-test records rounds faster than they play, by its own clock
 static void sfxPlay(int id, float x, float pitch) {
-    if (!g_audioOk) return; double n = nowSec();
-    float gap = id == SFX_POP ? 0.028f : id == SFX_TINK ? 0.09f : id == SFX_LASER || id == SFX_DART ? 0.055f : id >= SFX_DART && id <= SFX_SLING ? 0.045f : id == SFX_LEAK ? 0.12f : id == SFX_CLAY || id == SFX_GLASS ? 0.05f : id == SFX_RAGE || id == SFX_CHAIN ? 0.45f : id == SFX_CURSE ? 0.3f : 0.08f;
+    if (!g_audioOk) return; double n = g_sfxClock >= 0 ? g_sfxClock : nowSec();
+    // A crowd asks for hundreds of pops a second. Played at an even beat that is a buzz, so the busier it gets the wider, looser and softer they come.
+    static float heat[SFX_COUNT]; static double asked[SFX_COUNT]; heat[id] = heat[id] * expf(-(float)tclamp(n - asked[id], 0., 9.) * 5) + 1; asked[id] = n; const float busy = tmin(1.f, (heat[id] - 1) / 24);
+    float gap = id == SFX_POP ? 0.032f + busy * (0.026f + 0.034f * (voRand() & 255) / 255) : id == SFX_TINK ? 0.09f : id == SFX_LASER || id == SFX_DART ? 0.055f : id >= SFX_DART && id <= SFX_SLING ? 0.045f : id == SFX_LEAK ? 0.12f : id == SFX_CLAY || id == SFX_GLASS ? 0.05f : id == SFX_RAGE || id == SFX_CHAIN ? 0.45f : id == SFX_CURSE ? 0.3f : 0.08f;
     if (n - g_lastSfx[id] < gap) return; g_lastSfx[id] = n;
-    EnterCriticalSection(&g_acs); g_pan = tclamp((x - 500) / 900, -0.6f, 0.6f); if (g_pend.size() < 90) sfxVoices(id, pitch); LeaveCriticalSection(&g_acs);
+    auto rnd = []() { return (voRand() & 1023) / 511.5f - 1; }; if (id == SFX_POP && busy > 0.3f) pitch = tmax(1.f, pitch + (int)(voRand() % 3 - 1) * 0.07f);  // in a crowd the run wanders a step up or down
+    EnterCriticalSection(&g_acs); g_pan = tclamp((x - 500) / 900, -0.55f, 0.55f); g_jf = id == SFX_POP ? 1 + 0.008f * rnd() : tonal(id) ? 1 : 1 + 0.045f * rnd(); g_jv = (1 + (tonal(id) ? 0.03f : 0.13f) * rnd()) / (1 + busy * 0.55f);
+    g_wet = id == SFX_CLICK || id == SFX_NO ? 0.35f : id == SFX_POP || (id >= SFX_DART && id <= SFX_SLING) ? 0.7f : 1.2f; if (g_pend.size() < 90) sfxVoices(id, pitch); g_jf = g_jv = g_wet = 1; LeaveCriticalSection(&g_acs);
 }
 
 // ---------------------------------------------------------------- tunes. One token per eighth note: a note, '-' to hold it, '.' for a rest. One line per two bars.
@@ -177,7 +87,8 @@ static void songLoad(Song& g, int tune, float bpm, int key, int lead) {
     for (const char* p = TUNES[tune].mel; *p;) { while (*p == ' ') p++; if (!*p) break; int n = 0; while (*p && *p != ' ' && n < 7) buf[n++] = *p++; buf[n] = 0; if (buf[0] == '-') { g.mel.push_back(-1); int k = (int)g.mel.size() - 2; while (k > 0 && g.mel[k] < 0) k--; if (k >= 0) g.hold[k]++; g.hold.push_back(0); } else { g.mel.push_back(buf[0] == '.' ? -1 : noteNum(buf)); g.hold.push_back(1); } }
     for (const char* p = TUNES[tune].chords; *p;) { while (*p == ' ') p++; if (!*p) break; int n = 0; while (*p && *p != ' ' && n < 7) buf[n++] = *p++; buf[n] = 0; g.minor.push_back(strchr(buf, 'm') != 0); if (char* m = strchr(buf, 'm')) *m = 0; g.root.push_back(noteNum(buf) % 12); }
 }
-static void music(int tune, float bpm, int key, int lead) { if (g_wantTune == tune && g_wantBpm == bpm && g_wantKey == key) return; g_wantTune = tune; g_wantBpm = bpm; g_wantKey = key; g_wantLead = lead; g_songDirty = true; }
+static void music(int tune, float bpm, int key, int lead) { if (g_wantTune == tune && g_wantBpm == bpm && g_wantKey == key) return; g_wantTune = tune; g_wantBpm = bpm; g_wantKey = key; g_wantLead = lead; g_songDirty = true;
+    static const int home[] = {-5, 0, 2, -5, 0}; g_keyShift = home[tune] + key; while (g_keyShift > 5) g_keyShift -= 12; while (g_keyShift < -6) g_keyShift += 12; }  // the tunes are in A, D, E, A and D; the effects follow
 static double a_beat = 0; static int a_step = 0;
 static float a_loud = 1;  // evens out the tunes: the organ ones measured quieter than the rest
 static void mv(int w, float n, float dur, float vol, float pan, float curve = 3) { Vo v = {w, hz(n), hz(n), dur, vol * a_loud, pan, 0, curve}; v.mus = true; v.ns = 77 + (uint32_t)(n * 991) * 2 + 1; a_vo.push_back(v); }
@@ -212,19 +123,32 @@ static void songStep() {
         if (st == (waltz ? 3 : 4) && (boss || bar % 2 == 1)) hit(W_BELL, 1370, 1340, 0.22f, 0.05f, -0.35f);  // a hammer on an anvil, far off
     }
 }
+static float voStruck(Vo& v) {  // a soft blow, then up to six pitches ringing out, each at its own pace
+    const Mat& M = MAT[v.w - W_WOOD];
+    if (v.n % 32 == 0) for (int j = 0; j < 6; j++) {
+        const float k = v.t / v.dur, sag = v.w == W_DRUM ? expf(-k * 9) : 1 - k, f = (v.f1 + (v.f0 - v.f1) * sag) * M.ratio[j]; if (f <= 0 || f > 15000) { v.qg[j] = 0; continue; }
+        if (!v.n) { v.qr[j] = expf(-6.9f * powf(M.ratio[j], M.damp) / (v.dur * SR)); v.qg[j] = M.amp[j]; } const float w = TAU * f / SR; v.qc[j] = 2 * v.qr[j] * cosf(w); v.st[j] = sinf(w);
+    }
+    const float width = tmax(8.f, SR * 0.0018f / (1 + v.curve)); static const float loud[6] = {1, 1.35f, 1.7f, 1, 2.1f, 0.9f}; float x = 0;  // small bright things carry less, so they are struck harder
+    if (v.n < width) x = (1 - cosf(TAU * (v.n + 0.5f) / width)) / width; if (v.n < width * 3) { v.ns ^= v.ns << 13; v.ns ^= v.ns >> 17; v.ns ^= v.ns << 5; x += ((v.ns & 0xFFFF) / 32768.0f - 1) * 0.35f / width; }  // the grain of whatever hit it
+    v.n++; float s = 0; for (int j = 0; j < 6; j++) if (v.qg[j] > 0) { const float y = v.qc[j] * v.y1[j] - v.qr[j] * v.qr[j] * v.y2[j] + x * v.st[j]; v.y2[j] = v.y1[j]; v.y1[j] = y; s += y * v.qg[j]; }
+    return s * tmin(1.f, (v.dur - v.t) * 200) * v.vol * loud[v.w - W_WOOD];
+}
 static float voSample(Vo& v) {
+    if (v.w >= W_WOOD && v.w <= W_DRUM) return voStruck(v);
     float k = v.t / v.dur, f = v.f0 == v.f1 ? v.f0 : v.f0 * powf(v.f1 / v.f0, k), s = 0; float inc = f / SR;
     auto rnd = [&]() { v.ns ^= v.ns << 13; v.ns ^= v.ns >> 17; v.ns ^= v.ns << 5; return (v.ns & 0xFFFF) / 32768.0f - 1; };
     switch (v.w) {
     case W_SINE: v.ph += inc; s = sinf(v.ph * TAU); break;
-    case W_TRI: v.ph += inc; s = 4 * fabsf(v.ph - floorf(v.ph) - 0.5f) - 1; break;
-    case W_SAW: v.ph += inc; s = 2 * (v.ph - floorf(v.ph)) - 1; v.lp += (s - v.lp) * 0.35f; s = v.lp; break;
-    case W_SQ: v.ph += inc; s = v.ph - floorf(v.ph) < 0.4f ? 1.f : -1.f; v.lp += (s - v.lp) * 0.4f; s = v.lp; break;
+    case W_AIR: {  // moving air: noise with the hiss and the rumble both taken off, louder low down so every pitch weighs the same
+        const float g = tmin(0.8f, TAU * f / SR), x = rnd() * 0.42f / sqrtf(tmax(0.004f, f / 22050)); v.st[0] += (x - v.st[0]) * g; v.st[1] += (v.st[0] - v.st[1]) * g; v.st[2] += (v.st[1] - v.st[2]) * g; v.st[3] += (v.st[2] - v.st[3]) * g * 0.30f; s = v.st[2] * 0.75f + v.st[0] * 0.50f - v.st[3] * 1.2f;  // a little of the unfiltered breath on top, or it sounds like it comes through a wall
+        const float env = v.curve < 0 ? sinf(PI * powf(k, 0.75f)) : tmin(1.f, v.t / tmin(0.006f, v.dur * 0.2f)) * expf(-v.curve * 1.4f * k) * tmin(1.f, (1 - k) * 6); return s * env * v.vol;
+    }
+    case W_THUD: { const float q = v.f1 + (v.f0 - v.f1) * expf(-k * 9); v.ph += q / SR; s = sinf(v.ph * TAU) * 1.5f; s = s / (1 + 0.45f * fabsf(s)); return s * expf(-4.6f * k) * tmin(1.f, v.t * 500) * tmin(1.f, (1 - k) * 6) * v.vol; }  // weight: a fall in pitch you feel more than hear
+    case W_PLOP: { const float q = v.f1 + (v.f0 - v.f1) * expf(-v.t * 110); v.ph += q / SR; s = sinf(v.ph * TAU) * 0.88f + sinf(v.ph * TAU * 2) * 0.12f * expf(-k * 6); return s * expf(-5.2f * k) * tmin(1.f, v.t * 900) * tmin(1.f, (1 - k) * 6) * v.vol; }  // a little hollow opening
     case W_NOISE: { float n = rnd(), g = tmin(1.2f, 2 * sinf(PI * tmin(f, 11000.f) / SR)); v.lp += g * v.bp; float hp = n - v.lp - 0.9f * v.bp; v.bp += g * hp; s = (v.lp * 0.4f + v.bp) * 1.1f; } break;
     case W_BELL: v.ph += inc; s = sinf(v.ph * TAU + sinf(v.ph * TAU * 3.51f) * 1.1f * expf(-v.t * 11)) * 0.9f + sinf(v.ph * TAU * 2.756f) * 0.16f * expf(-v.t * 16); break;
-    case W_MARIMBA: v.ph += inc; s = sinf(v.ph * TAU) * 0.92f + sinf(v.ph * TAU * 3.93f) * 0.34f * expf(-v.t * 26) + sinf(v.ph * TAU * 9.8f) * 0.13f * expf(-v.t * 70); break;  // a wooden bar: the 4th partial dies first
     case W_BRASS: { v.ph += inc * (1 + 0.004f * sinf(v.t * 32) * tmin(1.f, v.t * 4)); float x = 2 * (v.ph - floorf(v.ph)) - 1, g = tmin(0.7f, TAU * f * (2.2f + 4.5f * tmin(1.f, v.t * 22) * expf(-v.t * 3)) / SR); v.lp += (x - v.lp) * g; v.bp += (v.lp - v.bp) * g; s = v.bp * 1.5f; } break;  // the tone opens up after the attack
-    case W_BASS: v.ph += inc; s = sinf(v.ph * TAU + sinf(v.ph * TAU) * 1.3f * expf(-v.t * 7)) * 0.85f + sinf(v.ph * TAU * 2) * 0.24f; break;
     case W_FLUTE: { v.ph += inc * (1 + 0.006f * sinf(v.t * 33) * tmin(1.f, v.t * 5)); float n = rnd(), g = tmin(1.f, TAU * f * 2 / SR); v.lp += (n - v.lp) * g; v.bp += (v.lp - v.bp) * g * 0.3f; s = sinf(v.ph * TAU) * 0.9f + sinf(v.ph * TAU * 2) * 0.14f + (v.lp - v.bp) * (0.10f + 0.5f * expf(-v.t * 40)); s *= tmin(1.f, v.t * 45); } break;  // breath first, then the note
     case W_CONGA: v.ph += inc; s = sinf(v.ph * TAU) * 0.95f + sinf(v.ph * TAU * 1.59f) * 0.25f * expf(-v.t * 28) + rnd() * 0.45f * expf(-v.t * 190); break;
     case W_RASP: { v.ph += inc * (1 + 0.55f * v.bp); if (v.ph >= 1) { v.ph -= 1; v.bp = rnd() * 0.5f + 0.1f; } float x = v.ph < 0.35f ? sinf(v.ph / 0.35f * PI) : -0.15f; v.lp += (x - v.lp) * 0.16f; s = v.lp * 1.6f; } break;
@@ -243,7 +167,7 @@ static float voSample(Vo& v) {
         float a = v.w == W_CHOIR ? 0.11f : v.w == W_STRING ? 0.07f : v.w == W_ORGAN ? 0.018f : 0.002f, rel = v.w == W_LUTE || v.w == W_TOLL ? 0.08f : 0.13f; a = tmin(a, v.dur * 0.3f); rel = tmin(rel, v.dur * 0.4f);
         return s * tmin(1.f, v.t / a) * tclamp((v.dur - v.t) / rel, 0.f, 1.f) * v.vol;
     }
-    float env = v.curve >= 0 ? expf(-v.curve * k * 1.4f) : k; env *= tmin(1.f, v.t * 700) * tmin(1.f, (1 - k) * v.dur * 300);
+    float env = expf(-v.curve * k * 1.4f); env *= tmin(1.f, v.t * (v.w == W_BRASS && !v.mus ? 45 : 700)) * tmin(1.f, (1 - k) * v.dur * 300);
     return s * env * v.vol;
 }
 // a small room, so the dry drums don't sound glued to the speaker
@@ -257,6 +181,15 @@ static void hall(float in, float& l, float& r) {
     for (int k = 0; k < 4; k++) { float& x = w[k >> 1]; float o = a_ap[k][a_api[k]], y = o - 0.55f * x; a_ap[k][a_api[k]] = x + 0.55f * y; if (++a_api[k] >= AL[k]) a_api[k] = 0; x = y; }
     l += w[0]; r += w[1];
 }
+// and a stone chamber for the effects: eight echoes of odd lengths that feed each other, so no single one can ring like a pipe
+static float a_ch[8][2600], a_clp[8], a_cd[2][420]; static int a_ci[8], a_cdi[2]; static const int CL[8] = {1103, 1297, 1499, 1693, 1907, 2111, 2309, 2503}, DL[2] = {241, 397}; static float a_lev = 0;
+static void chamber(float in, float& l, float& r) {
+    for (int k = 0; k < 2; k++) { float o = a_cd[k][a_cdi[k]], y = o - 0.6f * in; a_cd[k][a_cdi[k]] = in + 0.6f * y; if (++a_cdi[k] >= DL[k]) a_cdi[k] = 0; in = y; }
+    float o[8], sum = 0; for (int k = 0; k < 8; k++) { a_clp[k] += (a_ch[k][a_ci[k]] - a_clp[k]) * 0.55f; o[k] = a_clp[k]; sum += o[k]; } sum *= 0.25f;
+    for (int k = 0; k < 8; k++) { a_ch[k][a_ci[k]] = in + (o[k] - sum) * 0.80f; if (++a_ci[k] >= CL[k]) a_ci[k] = 0; }
+    l += o[0] - o[2] + o[4] - o[6]; r += o[1] - o[3] + o[5] - o[7];
+}
+static void audioHush() { a_vo.clear(); g_pend.clear(); memset(a_rv, 0, sizeof a_rv); memset(a_hall, 0, sizeof a_hall); memset(a_ap, 0, sizeof a_ap); memset(a_ch, 0, sizeof a_ch); memset(a_clp, 0, sizeof a_clp); memset(a_cd, 0, sizeof a_cd); a_lev = 0; }  // for the self-test: a silent room
 static void audioRender(float* L, float* Rr, int n, bool withMusic = true) {
     if (g_csOk) EnterCriticalSection(&g_acs);
     a_vo.insert(a_vo.end(), g_pend.begin(), g_pend.end()); g_pend.clear();
@@ -265,14 +198,16 @@ static void audioRender(float* L, float* Rr, int n, bool withMusic = true) {
     double stepLen = SR * 60.0 / a_song.bpm / 2;
     for (int i = 0; i < n; i++) {
         if (withMusic) { a_beat -= 1; if (a_beat <= 0) { a_beat += stepLen; songStep(); } }
-        float l = 0, r = 0, send = 0;
+        float l = 0, r = 0, send = 0, sl = 0, sr = 0, wet = 0;
         for (auto& v : a_vo) {
             if (v.delay > 0) { v.delay -= 1.0f / SR; continue; } if (v.t >= v.dur) continue;
-            float s = voSample(v) * (v.mus ? g_volMus * 1.5f : g_volSfx); v.t += 1.0f / SR; if (v.mus || v.w >= W_ORGAN) send += s; l += s * (1 - v.pan) * 0.8f; r += s * (1 + v.pan) * 0.8f;
+            float s = voSample(v) * (v.mus ? g_volMus * 1.5f : 1.f); v.t += 1.0f / SR; if (!v.mus) { sl += s * (1 - v.pan) * 0.8f; sr += s * (1 + v.pan) * 0.8f; wet += s * v.wet; continue; } send += s; l += s * (1 - v.pan) * 0.8f; r += s * (1 + v.pan) * 0.8f;
         }
         float in = (l + r) * 0.09f, o[4];
         for (int k = 0; k < 4; k++) { o[k] = a_rv[k][a_ri[k]]; a_rv[k][a_ri[k]] = in + o[k] * 0.62f; if (++a_ri[k] >= RL[k]) a_ri[k] = 0; }
         l += o[0] + o[2] * 0.8f; r += o[1] + o[3] * 0.8f; hall(send * 0.13f, l, r);
+        // the effects get their chamber, then a hand on the fader: a crowd of them is turned down as one, instead of being squashed flat. The volume setting comes after, so quiet sounds the same.
+        chamber(wet * 0.13f, sl, sr); { const float pk = tmax(fabsf(sl), fabsf(sr)); a_lev += (pk - a_lev) * (pk > a_lev ? 0.012f : 0.00016f); const float g = (a_lev > 0.36f ? powf(0.36f / a_lev, 0.65f) : 1.f) * g_volSfx; l += sl * g; r += sr * g; }
         L[i] = l / (1 + fabsf(l) * 0.55f); Rr[i] = r / (1 + fabsf(r) * 0.55f);
         if ((i & 255) == 0) a_vo.erase(std::remove_if(a_vo.begin(), a_vo.end(), [](const Vo& v) { return v.delay <= 0 && v.t >= v.dur; }), a_vo.end());
     }

@@ -376,6 +376,21 @@ A new player's "bit of everything" build wins Easy on all six and Normal on none
 - **Open question:** The Long Penance is generous. Boats with planes win it up to Torment, from one small pond. It is the map
   to learn on and pays the least, like Bonewood Clearing, where the same build wins Oblivion.
 
+## Nicer sounds
+
+All 79 effects were made again. The self-test records 24 seconds of three real rounds, before and after:
+
+| Finding | Fix |
+|---|---|
+| Every shot and pop was the same recording again, even its noise | each play gets its own pitch, loudness and grain; the test plays four of them twice and compares |
+| In round 53 the game asks for 195 pops a second and played up to 36, evenly spaced: a buzz | uneven gaps that widen when it is busy, softer, and the run of notes wanders |
+| That round pushed 246 samples over 0.6, where the sound is squashed | none: the effects are turned down as one |
+| Beeps and bare hiss | struck materials and filtered air |
+| The echo rang like a pipe | eight echoes that feed each other |
+| First version sounded dull: nearly nothing above 5 kHz, coins and darts at half their loudness | harder strikes, some unfiltered breath, small bright things louder |
+
+- **Open question:** this was measured and read from pictures, not heard. `soundR` writes `test_results\sounds_demo.wav` to judge by ear.
+
 ## Still open
 
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.

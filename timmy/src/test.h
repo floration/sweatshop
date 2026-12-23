@@ -418,7 +418,8 @@ static void testSound(int part) {  // 0 and 1 the effects, 2 to 6 one tune each
         const int F = 1024; for (int x = 0; x < w - 4; x++) { size_t at = (size_t)((s.size() - F) * (double)x / (w - 4)); for (int y = 0; y < h - 4; y++) { float f = 60 * powf(200, 1 - (float)y / (h - 4)), c = 2 * cosf(TAU * f / SR), a = 0, b = 0; for (int i = 0; i < F; i++) { float n = s[at + i] * (0.5f - 0.5f * cosf(TAU * i / F)) + c * a - b; b = a; a = n; } float p = sqrtf(tmax(0.f, a * a + b * b - c * a * b)) / F * 4, v = tclamp((20 * log10f(p + 1e-6f) + 70) / 60, 0.f, 1.f); uint8_t* o = &px[((oy + y) * W + ox + x) * 4]; o[0] = (uint8_t)(255 * tclamp(v * 1.6f, 0.f, 1.f)); o[1] = (uint8_t)(255 * tclamp(v * 1.8f - 0.6f, 0.f, 1.f)); o[2] = (uint8_t)(255 * tclamp(0.25f + v * 0.5f - (v > 0.6f ? (v - 0.6f) : 0), 0.f, 1.f)); } } };
     if (part < 2) LOG("%-9s %6s %6s %7s %8s", "sound", "peak", "rms", "ms", "bright");
     for (int id = 0; id < SFX_COUNT; id++) if (part == id / 40) {
-        a_vo.clear(); g_pend.clear(); memset(a_rv, 0, sizeof a_rv); memset(a_hall, 0, sizeof a_hall); memset(a_ap, 0, sizeof a_ap); g_volSfx = 0.8f; g_pan = 0; sfxVoices(id, 1); int n = SR * 2; std::vector<float> l(n), r(n); audioRender(l.data(), r.data(), n, false);
+        audioHush(); g_volSfx = 0.8f; g_pan = 0; sfxVoices(id, 1); int n = SR * 2; std::vector<float> l(n), r(n); audioRender(l.data(), r.data(), n, false);
+        { float top = 0, lo = 0, start = fabsf(l[0]); double all = 1e-9, hi = 0; bool sane = true; const float g = 1 - expf(-TAU * 5000 / SR); for (float v : l) { sane &= v == v && fabsf(v) < 2; top = tmax(top, fabsf(v)); lo += (v - lo) * g; all += v * v; hi += (v - lo) * (v - lo); } LOG("%-9s %4.1f%% above 5 kHz%s", N[id], 100 * hi / all, !sane || top < 0.03f || top > 0.75f || start > 0.02f || hi > all * 0.25 ? " WRONG" : ""); }
         float pk = 0; double e = 0, zc = 0; int last = 0; for (int i = 0; i < n; i++) { pk = tmax(pk, fabsf(l[i])); if (fabsf(l[i]) > 0.01f) last = i; } for (int i = 1; i <= last; i++) { e += l[i] * l[i]; zc += (l[i] > 0) != (l[i - 1] > 0); } LOG("%-9s %6.2f %6.3f %7.0f %6.0f Hz", N[id], pk, last ? sqrt(e / last) : 0, last * 1000.0 / SR, last ? zc / 2 / (last / (double)SR) : 0); spec(l, 4 + id % 10 * 163, 4 + id / 10 * 160, 160, 156);
     }
     if (part < 2) writePNG(fmt("test_results\\sounds%d.png", part).c_str(), px.data(), W, H);
@@ -429,6 +430,31 @@ static void testSound(int part) {  // 0 and 1 the effects, 2 to 6 one tune each
         writePNG(fmt("test_results\\music%d.png", t).c_str(), px.data(), W, 194);
     }
 }
+static void writeWav(const char* path, const std::vector<float>& l, const std::vector<float>& r) {
+    FILE* f = fopen(path, "wb"); if (!f) return; const uint32_t n = (uint32_t)l.size() * 4; auto u32 = [&](uint32_t v) { fwrite(&v, 4, 1, f); }; auto u16 = [&](uint16_t v) { fwrite(&v, 2, 1, f); };
+    fwrite("RIFF", 1, 4, f); u32(36 + n); fwrite("WAVEfmt ", 1, 8, f); u32(16); u16(1); u16(2); u32(SR); u32(SR * 4); u16(4); u16(16); fwrite("data", 1, 4, f); u32(n);
+    for (size_t i = 0; i < l.size(); i++) { u16((uint16_t)(int16_t)(tclamp(l[i], -1.f, 1.f) * 30000)); u16((uint16_t)(int16_t)(tclamp(r[i], -1.f, 1.f) * 30000)); } fclose(f);
+}
+// Real rounds with their real sounds, recorded: how loud, how sharp, how squashed. Then a walk through the effects one by one, to listen to.
+static void testMix() {
+    noDenormals(); InitializeCriticalSection(&g_acs); g_csOk = g_audioOk = true; g_songDirty = false; g_volSfx = 0.8f; auto B = bots();
+    static int count[SFX_COUNT]; std::vector<float> dl, dr; static const int rd[3][3] = {{0, 0, 17}, {3, 1, 32}, {0, 3, 52}};
+    auto clear = []() { audioHush(); };
+    for (int id : {(int)SFX_POP, (int)SFX_DART, (int)SFX_CANNON, (int)SFX_PLACE}) { std::vector<float> a[2]; for (int k = 0; k < 2; k++) { clear(); g_sfxClock = 5 + k * 5; sfxPlay(id, 500, 1); a[k].resize(SR / 5); std::vector<float> b(SR / 5); audioRender(a[k].data(), b.data(), SR / 5, false); } double d = 0, e = 0; for (size_t i = 0; i < a[0].size(); i++) { d += (a[0][i] - a[1][i]) * (a[0][i] - a[1][i]); e += a[0][i] * a[0][i]; } LOG("effect %d twice: differs by %.0f%% %s", id, 100 * sqrt(d / e), d > e * 0.0005 ? "ok" : "WRONG"); }
+    for (int k = 0; k < 3; k++) {
+        g_sfx = 0; g_headless = true; maxAll(); botPlay(B[rd[k][0]], rd[k][1], 0, rd[k][2]); g_headless = false; G.over = false; G.lives = 9999; if (G.active) { G.b.clear(); G.q.clear(); G.active = false; }
+        clear(); memset(count, 0, sizeof count); memset(g_lastSfx, 0, sizeof g_lastSfx); g_sfxClock = 10; g_sfx = [](int id, float x, float p) { count[id]++; sfxPlay(id, x, p); }; startRound(); std::vector<float> l, r; size_t most = 0;
+        const double t0 = nowSec(); for (int i = 0; i < 60 * 24; i++) { if (G.active) step(); g_sfxClock += 1 / 60.; float a[735], b[735]; audioRender(a, b, 735, false); most = tmax(most, a_vo.size()); l.insert(l.end(), a, a + 735); r.insert(r.end(), b, b + 735); }
+        float pk = 0, lp = 0, hp = 0, prev = 0; double e = 0, hi = 0, ev = 0; int hot = 0; const float g = 1 - expf(-TAU * 5000 / SR); for (float v : l) { pk = tmax(pk, fabsf(v)); hot += fabsf(v) > 0.6f; e += v * v; lp += (v - lp) * g; hp = v - lp; hi += hp * hp; ev += (v - prev) * (v - prev); prev = v; }
+        std::string top; for (int j = 0; j < 6; j++) { int m = 0; for (int i = 1; i < SFX_COUNT; i++) if (count[i] > count[m]) m = i; if (!count[m]) break; top += fmt(" %d x%d", m, count[m]); count[m] = 0; }
+        LOG("round %d on %s: peak %.2f, rms %.3f, above 5 kHz %.1f%% of the energy, %d samples over 0.6, at most %d voices, %.1f s of one core for 24 s. sounds:%s", rd[k][2] + 1, MD[rd[k][1]].name, pk, sqrt(e / l.size()), 100 * hi / e, hot, (int)most, nowSec() - t0, top.c_str());
+        if (k < 2) { const size_t n = SR * 9, at = SR * 5; for (size_t i = 0; i < n; i++) { float f = tmin(1.f, tmin(i, n - i) / (SR * 0.3f)); dl.push_back(l[at + i] * f); dr.push_back(r[at + i] * f); } }
+    }
+    static const int show[] = {SFX_CLICK, SFX_PLACE, SFX_UPGRADE, SFX_START, SFX_DART, SFX_CANNON, SFX_BOOM, SFX_RANG, SFX_MAGIC, SFX_ZAP, SFX_CLAY, SFX_GLASS, SFX_COFFIN, SFX_GOLD, SFX_STOMP, SFX_HEAL, SFX_LEAK, SFX_WHALE, SFX_LEVEL, SFX_SELL, SFX_UNLOCK, SFX_ROUND}; clear();
+    for (int i = 0; i < 8; i++) { sfxVoices(SFX_POP, 1 + i * 0.07f); std::vector<float> a(SR / 8), b(SR / 8); audioRender(a.data(), b.data(), SR / 8, false); dl.insert(dl.end(), a.begin(), a.end()); dr.insert(dr.end(), b.begin(), b.end()); }
+    for (int id : show) { g_pan = 0; sfxVoices(id, 1); const bool big = id == SFX_START || id == SFX_WHALE || id == SFX_LEVEL || id == SFX_UNLOCK || id == SFX_ROUND || id == SFX_UPGRADE; int n = big ? SR * 5 / 4 : SR * 6 / 10; if (id == SFX_ROUND) n = SR * 5 / 2; std::vector<float> a(n), b(n); audioRender(a.data(), b.data(), n, false); dl.insert(dl.end(), a.begin(), a.end()); dr.insert(dr.end(), b.begin(), b.end()); }
+    writeWav("test_results\\sounds_demo.wav", dl, dr); LOG("sounds_demo.wav: %.1f s", dl.size() / (double)SR); g_sfx = 0; g_audioOk = false; g_csOk = false;
+}
 static void runTests(const char* what) {
     // people use this PC while it tests: idle priority and at most half the threads, ten at most. Child processes inherit both.
     { SYSTEM_INFO si; GetSystemInfo(&si); int n = tclamp((int)si.dwNumberOfProcessors / 2, 1, 10); SetProcessAffinityMask(GetCurrentProcess(), ((DWORD_PTR)1 << n) - 1); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
@@ -438,5 +464,5 @@ static void runTests(const char* what) {
         if (!hs.empty()) WaitForMultipleObjects((DWORD)hs.size(), hs.data(), TRUE, 300000); return;
     }
     CreateDirectoryA("test_results", 0); g_log = fopen(fmt("test_results\\log_%s.txt", what).c_str(), "w"); g_dir = "";
-    double t0 = nowSec(); if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) testSound(tclamp(p[5] - '0', 0, 6)); if (strstr(what, "balance")) testBalance(); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
+    double t0 = nowSec(); if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
 }
