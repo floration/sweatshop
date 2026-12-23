@@ -6,7 +6,7 @@
 
 struct Range { u32 first = 0, count = 0; };
 struct Assets {
-    Mesh all; Range trunk[SP_COUNT][3], stump[SP_COUNT], wood[SP_COUNT][2][3], leaf[SP_COUNT][2][3], rock[4], fern[3], grass[2], pwood[P_COUNT][2], pleaf[P_COUNT][2], maul, crack, axe, haft[4], glove, tube, chip, stake, stone, ground, hills, bow, cross, chainB, bar[2], chain[2], wedge, pile, post, rail; std::vector<u32> marks[SP_COUNT][2][3];
+    Mesh all; Range trunk[SP_COUNT][3], stump[SP_COUNT], wood[SP_COUNT][2][3], leaf[SP_COUNT][2][3], rock[4], fern[3], grass[2], pwood[P_COUNT][2], pleaf[P_COUNT][2], maul, crack, axe, haft[4], glove, tube, chip, stake, stone, ground, hills, bow, cross, chainB, bar[2], chain[2], wedge, pile, post, rail, block, hoop, splitter, ram, wing; std::vector<u32> marks[SP_COUNT][2][3];
     // the g-th of G handfuls of limbs
     void limb(int s, int v, int l, int g, int G, Range& w, Range& f) const { const std::vector<u32>& k = marks[s][v][l]; const int M = (int)k.size() / 2 - 1, a = g * M / G, b = (g + 1) * M / G; w = { wood[s][v][l].first + k[a * 2], k[b * 2] - k[a * 2] }; f = { leaf[s][v][l].first + k[a * 2 + 1], k[b * 2 + 1] - k[a * 2 + 1] }; }
     static constexpr float HAFTS[4] = { 0.42f, 0.60f, 0.75f, 0.90f };
@@ -18,6 +18,7 @@ struct Assets {
         { Mesh m; const u32 c = mcol(0.13f, 0.08f, 0.05f, M_PLAIN); auto P = [&](float x, float z) { return vt(V(x, 0, z), V(0, 1, 0), 0, 1, c); }; quad(m, P(0.5f, 0), P(0.25f, 0.42f), P(-0.2f, 0.5f), P(-0.5f, 0)); quad(m, P(-0.25f, -0.5f), P(0.2f, -0.45f), P(0.5f, 0), P(-0.5f, 0)); crack = put(m); } /* a crack in the end of a round, as long and wide as the blows made it */
         { Mesh m; maulHead(m); maul = put(m); } { Mesh m; axeHead(m); axe = put(m); } for (int i = 0; i < 4; i++) { Mesh m; axeHaft(m, HAFTS[i]); haft[i] = put(m); } { Mesh m; ::glove(m); glove = put(m); } { Mesh m; tubeUnit(m, 14, M_PLAID, V(1, 1, 1)); tube = put(m); } { Mesh m; chipMesh(m); chip = put(m); }
         { Mesh m; bowSaw(m); bow = put(m); } { Mesh m; crossSaw(m); cross = put(m); } { Mesh m; chainBody(m); chainB = put(m); } for (int i = 0; i < 2; i++) { Mesh a, b; chainBar(a, b, i ? 1.60f : 0.60f); bar[i] = put(a); chain[i] = put(b); } { Mesh m; wedgeMesh(m); wedge = put(m); } { Mesh m; pileMesh(m); pile = put(m); }
+        { Mesh m; stumpUnit(SP_OAK, m, 0.03f); block = put(m); } { Mesh m; hoopMesh(m); hoop = put(m); } { Mesh m; splitterMesh(m); splitter = put(m); } { Mesh m; ramMesh(m); ram = put(m); } { Mesh m; wingMesh(m); wing = put(m); }
         { Mesh m; const u32 c = mcol(0.46f, 0.41f, 0.35f, M_HAFT); boxMesh(m, V(-0.055f, -0.4f, -0.055f), V(0.055f, 1.18f, 0.055f), c); post = put(m); Mesh q; boxMesh(q, V(0, -0.045f, -0.022f), V(1, 0.045f, 0.022f), c); rail = put(q); }
         { Mesh m; boxMesh(m, V(-0.035f, -0.3f, -0.035f), V(0.035f, 1.35f, 0.035f), mcol(0.88f, 0.42f, 0.12f, M_PAINT)); boxMesh(m, V(-0.037f, 1.05f, -0.037f), V(0.037f, 1.17f, 0.037f), mcol(0.95f, 0.93f, 0.88f, M_PAINT)); stake = put(m); }
         { Mesh m; boxMesh(m, V(-0.035f, -0.012f, -0.09f), V(0.035f, 0.012f, 0.09f), mcol(0.38f, 0.40f, 0.42f, M_ROCK)); stone = put(m); }

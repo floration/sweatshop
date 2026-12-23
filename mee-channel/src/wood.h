@@ -9,7 +9,7 @@
 struct RimPt { float x, z; bool bark; };   // bark: the edge from this corner to the next one is the outside of the tree
 struct Kerf { float s = 0, depth = 0, ax = 1, az = 0; bool axe = false; };   // a cut from the side (ax,az) down into the log. An axe leaves a V
 enum LogKind { LK_LONG, LK_ROUND, LK_FIREWOOD, LK_SAWLOG };
-enum LogMode { LM_NONE, LM_LIMB, LM_BUCK, LM_STAND, LM_SPLIT };
+enum LogMode { LM_NONE, LM_LIMB, LM_BUCK, LM_STAND, LM_SPLIT, LM_RUN };   // LM_RUN: it lies on the splitter
 
 static const float ROUND_L = 0.65f, STICK_L = 1.30f, STICK_A = 0.026f, SAWLOG_D = 0.40f, SAWLOG_L0 = 2.4f, SAWLOG_L1 = 5.2f;   // what is short and thin enough
 static const float NOTCH = 0.45f;                                                   // how wide an axe opens its cut, meters each way per meter of depth
@@ -33,13 +33,16 @@ struct Fell { // one tree that is down and not cleared yet
 };
 
 struct Log {
-    int wi = -1; float s0 = 0, s1 = 1; Lump b; std::vector<RimPt> poly; std::vector<Kerf> cuts; Kerf e0, e1; bool up = false, done = false, stuck = false; u8 kind = LK_LONG; float age = 0;
+    int wi = -1; float s0 = 0, s1 = 1; Lump b; std::vector<RimPt> poly; std::vector<Kerf> cuts; Kerf e0, e1; bool up = false, done = false, stuck = false; u8 kind = LK_LONG, on = 0; float age = 0;   // on: 1 the chopping block, 2 the splitter
     bool crack = false; float cx = 0, cz = 0, cdx = 1, cdz = 0, cp = 0;                 // a split begun: a line through (cx,cz), cp 0..1
     std::shared_ptr<IMesh> butt; float yb = 0; bool buttDirty = false, dirty = true; GBuf vb, ib, vb2, ib2; u32 cnt = 0, cnt2 = 0;   // butt: the end with the notch in it, as it was cut
     float mid() const { return (s0 + s1) * 0.5f; } float length() const { return s1 - s0; }
     vec3 at(vec3 l) const { return b.p + b.R * (l - b.com); } vec3 to(vec3 q) const { return tmul(b.R, q - b.p) + b.com; }
     float area(const TreeDef& d) const { if (poly.empty()) { float r = radY(d, mid()); return PI * r * r; } float a = 0; for (size_t i = 0; i < poly.size(); i++) { const RimPt &p = poly[i], &q = poly[(i + 1) % poly.size()]; a += p.x * q.z - q.x * p.z; } return fabsf(a) * 0.5f; }
 };
+
+// the thing rounds get split on, wherever you set it down last. ram: how far the plate is out. lx: where the log lies along the beam. warm: seconds until the engine dies down
+struct Station { int kind = 0; vec3 p = { 0,0,0 }; float yaw = 0; mat3 R = ident(); float ram = 0, lx = 0, wing = 0.15f, warm = 0; bool run = false, back = false, load = false; };
 
 static inline void rimOf(const TreeDef& d, float y, std::vector<RimPt>& p, int n = 20) { p.clear(); for (int i = 0; i < n; i++) { float a = i * 2 * PI / n, r = trunkRadius(d, a, y); p.push_back({ cosf(a) * r, sinf(a) * r, true }); } }
 // the part of a cross section on one side of a line. s: 1 or -1
@@ -100,7 +103,7 @@ static inline void buttMesh(const IMesh& b, float y1, IMesh& m) { m.v = b.v; m.i
 
 // ---- how hard it is
 static inline float limbJoules(const TreeDef& d, int g, int G) { return limbArea(d, g, G) * SPEC[d.sp].cutP * 1500; }
-static inline float splitJoules(const TreeDef& d, float chord, float L, float y) { return chord * L * SPEC[d.sp].cutQ * 35 * (y > crownLow(d) * d.H ? 1.5f : 1.0f); }   // wood parts easily along the grain. Knots hold it together
+static inline float splitJoules(const TreeDef& d, float chord, float L, float y) { return chord * L * SPEC[d.sp].cutQ * 62 * (y > crownLow(d) * d.H ? 1.5f : 1.0f); }   // wood parts easily along the grain. Knots hold it together
 static inline float splitWith(int tool) { return tool == T_MAUL ? 1.35f : tool == T_AXE ? 0.75f : tool == T_HATCHET ? 0.50f : 0; }
 // one stroke on a lying log frees about as much as on a standing one
 static inline float strokeVolume(const TreeDef& d, float E, float r) { return 0.00020f * (E / 65) * (30 / SPEC[d.sp].cutP) * clampf(r * 2 / 0.3f, 0.45f, 1); }
@@ -113,11 +116,12 @@ static inline float nextCut(const TreeDef& d, float a, float b) {
 }
 // what the worked-up tree brings, as a multiple of treePay
 static inline float processPay(const TreeDef& d) { const float s0 = 0.75f, yT = topY(d, s0); float p = 0; for (float a = s0; a < yT;) { float c = nextCut(d, a, yT), b = c < 0 ? yT : c; p += volY(d, a, b) * (kindFor(d, a, b) == LK_SAWLOG ? PAYK : PAYK * FIREK); a = b; } return p / volY(d, s0, yT); }
+static const float RAMSECS = 5.5f;   // one round on the splitter: fetch it, lift it on, push it through
 // seconds of work to turn a lying tree into wood, for the money test in tour.h. own: what is in the shed
 static inline float processSecs(const bool* own, const TreeDef& d) {
     const float s0 = 0.75f, yT = topY(d, s0), soft = 30 / SPEC[d.sp].cutP; const int G = limbCount(d); const float E = own[I_AXE] ? 62.0f : 45.0f, es = own[I_MAUL] ? 100 * 1.35f : own[I_AXE] ? 62 * 0.75f : 45 * 0.5f; float t = 4;
     auto saw = [&](float A, float D) { float x = 1e9f; if (own[I_CHAIN]) x = tmin(x, A / (0.0145f * soft) + 0.6f); if (own[I_BOW] && D < 0.38f) x = tmin(x, A / (0.00080f * soft) + 1.0f); if (own[I_CROSS]) x = tmin(x, A / (0.0020f * soft) + 1.5f); return x; };
     for (int g = 0; g < G; g++) { if (limbY(d, g, G) > yT && g + 1 < G) continue; float A = limbArea(d, g, G); t += tmin(saw(A, 0.1f), ceilf(limbJoules(d, g, G) / E) * 1.9f) + 1.6f; }
-    for (float a = s0; a < yT;) { float c = nextCut(d, a, yT), b = c < 0 ? yT : c, r = radY(d, b); if (c > 0) t += tmin(saw(PI * r * r, 2 * r), ceilf(PI * r * r * r * 2 * NOTCH / strokeVolume(d, E, r)) * 1.9f + 1) + 2.2f; if (kindFor(d, a, b) == LK_ROUND) { float q = radY(d, (a + b) / 2), n = ceilf(PI * q * q / (STICK_A * 0.75f)); for (int i = 1; i < n; i++) t += ceilf(splitJoules(d, 2 * q * (i < 2 ? 1.0f : 0.7f), b - a, a) / es) * 1.9f + 2.2f; } a = b; }
+    for (float a = s0; a < yT;) { float c = nextCut(d, a, yT), b = c < 0 ? yT : c, r = radY(d, b); if (c > 0) t += tmin(saw(PI * r * r, 2 * r), ceilf(PI * r * r * r * 2 * NOTCH / strokeVolume(d, E, r)) * 1.9f + 1) + 2.2f; if (kindFor(d, a, b) == LK_ROUND) { float q = radY(d, (a + b) / 2), n = ceilf(PI * q * q / (STICK_A * 0.75f)), m = volY(d, a, b) * SPEC[d.sp].dens; int i = 1; const bool ram = own[I_SPLITTER], blk = own[I_BLOCK] || ram; auto blow = [&](bool on) { t += ceilf(splitJoules(d, 2 * q * (i < 2 ? 1.0f : 0.7f), b - a, a) / (es * (on ? 1.0f : DIRT))) * 1.9f + (on ? 1.4f : 2.2f); i++; m *= i > 2 && !(i & 1) ? 0.6f : 0.8f; }; const float kg = ram ? LIFT_KG : HAND_KG; while (i < n && (!blk || m > kg)) blow(false); if (ram && i < n) t += ceilf((n - i) / 3) * RAMSECS; else if (i < n) { t += 2.5f; while (i < n) blow(true); } /* one lift, then the halves stay standing up there */ } a = b; }
     return t * 0.8f;   // measured: the bot in tour.h, which never has to look for anything, needs a bit over half of the plain sum
 }

@@ -7,18 +7,20 @@
 #include "tree.h"
 
 enum Tool { T_HATCHET, T_AXE, T_MAUL, T_BOW, T_CROSS, T_CHAIN, T_COUNT };   // up to the maul they are swung, from the bow saw on they are saws
-enum Item { I_AXE, I_BOOTS, I_MAUL, I_BOW, I_WEDGES, I_CROSS, I_CHAIN, I_LONGBAR, I_CREW, I_COUNT };   // in the order of the catalog
+enum Item { I_AXE, I_BLOCK, I_BOOTS, I_MAUL, I_BOW, I_WEDGES, I_CROSS, I_CHAIN, I_SPLITTER, I_LONGBAR, I_CREW, I_COUNT };   // in the order of the catalog
 struct ItemDef { const char* name; int price; const char* what; int tool; };
 static const ItemDef ITEMS[I_COUNT] = {
     { "FELLING AXE",   35,    "1.6 kg on a 75 cm haft. Twice the blow of the hatchet, and it reaches further.", T_AXE },
-    { "CAULK BOOTS",   90,    "Spikes in the soles. You walk faster and running costs less breath.", -1 },
+    { "CHOPPING BLOCK", 60,   "A big slab of oak with an iron hoop. In the dirt the ground swallows half of every blow.", -1 },
+    { "CAULK BOOTS",  90,    "Spikes in the soles. You walk faster and running costs less breath.", -1 },
     { "SPLITTING MAUL", 120,  "A fat 2.7 kg wedge on a long haft. Useless for felling, bursts rounds apart.", T_MAUL },
     { "BOW SAW",       160,  "76 cm of teeth. Quick through anything up to about 38 cm.", T_BOW },
     { "WEDGES",        280,  "Drive them into the cut behind the blade. They keep it open and tip the tree.", -1 },
     { "TREE SAW",      500,"2.1 meters of steel, two hands. For trunks up to 1.6 meters.", T_CROSS },
     { "CHAINSAW",      2400, "90 cc and a 60 cm bar. Cuts four times as fast as you can. Burns fuel.", T_CHAIN },
-    { "LONG BAR",      25000, "A 160 cm bar and a 120 cc engine, made for redwoods.", T_CHAIN },
-    { "HIRED CREW",    60000, "Trees you leave lying untouched get cleared behind your back. They keep half.", -1 },
+    { "LOG SPLITTER",  9000, "25 tons of push on two wheels, with a lift. Lay a round on, hold the button, get four pieces.", -1 },
+    { "LONG BAR",     25000, "A 160 cm bar and a 120 cc engine, made for redwoods.", T_CHAIN },
+    { "HIRED CREW",    50000, "Trees you leave lying untouched get cleared behind your back. They keep half.", -1 },
 };
 static const char* const TOOLNAME[T_COUNT] = { "HATCHET", "AXE", "MAUL", "BOW SAW", "TREE SAW", "CHAINSAW" };
 static const float FUEL_PRICE = 8, FUEL_SECS = 420;

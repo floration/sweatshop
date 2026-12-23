@@ -2,7 +2,8 @@ HEARTWOOD
 =========
 Cut down the entire forest: 3,007 trees, from saplings to a redwood 3.7 meters through and 92 meters tall. You start with
 a hatchet and no money. A tree pays once you have worked it up: limbs off, trunk cut to length, rounds split into
-firewood. The money buys an axe, a maul, a bow saw, wedges, a tree saw, a chainsaw and, much later, a crew.
+firewood. The money buys an axe, a chopping block, a maul, a bow saw, wedges, a tree saw, a chainsaw, a log splitter and,
+much later, a crew.
 Raw C++17 and Vulkan for Windows, no libraries.
 
 Run mee-channel_prebuilt.exe. It needs a graphics card and driver with Vulkan 1.3.
@@ -24,7 +25,10 @@ CONTROLS
   Hand saws           hold the left button and move the mouse left and right. Long strokes cut best
   Chainsaw            hold the left button. W leans on it, S eases off. Lean too hard and the chain stops
   Q                   slant the saw, for the second cut of a notch
-  Right button        push the tree. With wedges, and a cut open in front of you: hammer one in. Stand a round up
+  Right button        push the tree. With wedges, and a cut open in front of you: hammer one in. Stand a round up,
+                      or lift it onto the block or splitter if that is near
+  F                   set the chopping block or the splitter down where you look
+  Splitter            look at the round on it and hold the left button: the ram pushes it onto the wedge
   Hold R              sharpen (move the mouse too), or fill the chainsaw's tank, which costs money
 Left-handed swing, mouse speed, sound and the wood view are in the settings. The game saves next to the exe, half-cut
 trees and half-split rounds included. Saves from before trees had to be worked up carry over: what was down counts as
@@ -39,8 +43,9 @@ THE JOB
 - Finished wood gets fetched once you look away. Unfinished wood waits for you. Stumps stay.
 - The hired crew clears trees you leave lying untouched, for half the price of plain logs. Touch one and it is yours.
 - Standing under a falling tree costs a doctor's bill.
-- The game's test bot reckons about 29 hours for the whole forest, a bit over three to the chainsaw and nine or ten to
-  the crew, to which it then leaves most of the trees. Splitting all of it by hand would take far longer.
+- The game's test bot reckons about 29 hours for the whole forest: a quarter of an hour to the block, about three and a
+  half to the chainsaw, between four and five to the splitter and a good nine to the crew,
+  to which it then leaves most of the trees. Splitting all of it by hand would take far longer.
 
 WORKING UP A TREE
 - Limbs first. Look along the trunk; the mark jumps to the next place where limbs grow. Axe or saw. The thin top comes off
@@ -52,6 +57,11 @@ WORKING UP A TREE
   hit the same crack again. A short line through the narrow way splits easier than one across. Pieces fall apart, and
   the ones still too thick go up again. Wood from the crown has knots and holds on harder.
 - The maul splits best and does nothing else. The axe and hatchet do it too, but stick in the grain.
+- In the dirt the ground gives way and swallows half of every blow, and an axe that goes right through gets duller.
+- The chopping block gives nothing away, and it is wide enough that halves which are still too thick stay standing on it
+  for the next blow. You can lift up to 120 kg onto it. Heavier rounds have to be split where they stand first.
+- The splitter pushes with 25 tons and doesn't care about knots. Its wedge is a cross, so one push makes up to four pieces.
+  Its lift takes up to 300 kg. Once you own it, it takes the place of the block.
 
 FELLING WITH A SAW
 - Thin ones: straight through.
@@ -100,6 +110,7 @@ bot only does its first 250 strokes for real and then fells a quick copy; a file
   src\saw.h        saws, wedges, prices
   src\wood.h       limbs, logs, rounds and splits: shapes, and how hard they are
   src\logs.h       working a tree up: aiming, chopping, sawing, splitting, pay, the crew
+  src\station.h    the chopping block and the splitter
   src\levels.h     the eight marked trees
   src\world.h      land, trail, forest, undergrowth
   src\geom.h, src\gear.h   every shape and leaf, made in code
