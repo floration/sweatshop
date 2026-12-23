@@ -657,7 +657,8 @@ static Cam camFor(const Scene& s, const TileData* d) {
     if (s.kind) {
         vec3 lo = V(250, base - 5, 250), hi = V(262, base + 5, 262);
         if (d) objectBox(*d, lo, hi);
-        return camAt((lo + hi) * .5f, .62f, hang ? .16f : -.20f, len(hi - lo) * .95f + tmin(3.0f, len(hi - lo) * .3f + .2f));
+        const std::string nm = d && !d->parts.empty() ? lib().m[d->parts[0].mesh].name.substr(0, 9) : ""; // these have a face, and it looks to -z
+        return camAt((lo + hi) * .5f, nm == "grow:vehi" || nm == "grow:mach" || nm == "grew:vehi" || nm == "grew:mach" ? PI + .62f : .62f, hang ? .16f : -.20f, len(hi - lo) * .95f + tmin(3.0f, len(hi - lo) * .3f + .2f));
     }
     const Layout& l = s.lay;
     if (l.mode == LAY_SURFACE) {

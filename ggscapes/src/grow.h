@@ -3,6 +3,7 @@
 // it back exactly. Its triangles are only kept while something needs them and are grown again when they are asked for.
 #pragma once
 #include "plants.h"
+#include <array>
 #include <chrono>
 #include <deque>
 #include <functional>
@@ -17,7 +18,7 @@ struct Knob {
     const char* group;        // a heading above it, or 0
     const char* const* words; // names instead of numbers, or 0
 };
-static const int MAXK = 20;
+static const int MAXK = 23;
 struct Made {
     int kind;
     u32 seed;
@@ -852,6 +853,7 @@ static void column(const Made& q, Mold& m, bool fine) {
 #include "growbuild.h"
 #include "growroad.h"
 #include "growwire.h"
+#include "growmach.h"
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -869,10 +871,12 @@ static const Kind KINDS[] = {
     { "road", "path or road", "From a deer trail to a highway. The Road tool lays one over the land, the Roads node lets them find their own way.", KNOBS(ROAD), { "surface", "second color", "edges, rails" }, road },
     { "mast", "mast or antenna", "Radio masts, cell towers, relay towers and dishes, held up by wires or by themselves.", KNOBS(MAST), { "metal", "stripes", "antennas" }, mast },
     { "line", "power or phone line", "Poles or pylons with wires between them. The Road tool strings one over the land, the Roads node lets them grow by themselves.", KNOBS(LINE), { "poles", "insulators", "wires" }, line },
+    { "vehicle", "vehicle", "A nose, a cab and something behind it, on tires, tracks or rails, with or without trailers. From a farm cart to a freight train.", KNOBS(VEHICLE), { "paint", "load, stripe", "metal" }, vehicle },
+    { "machine", "machine", "Something to stand on, a house, an arm and a tool. Diggers, cranes, pumps, drills, turbines, and what nobody has built yet.", KNOBS(MACHINE), { "paint", "arm, tracks, load", "metal" }, machine },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_LINE + 1, "roads, masts and lines come last, or their numbers have to follow them");
+static_assert(NKIND == K_MACHINE + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1003,6 +1007,66 @@ static const Preset PRESETS[] = {
     { "pylons over a river", 13, { 66, 13, 4, 2, 11, 4, 3.4f, 1, 0, .05f, 5, .7f, 200, 0, 0, 0, 0, 14, 2, 0 }, { 0xb8b4aa, 0x6c8478, 0x3a3e40 } },
     { "slim steel pylons", 13, { 30, 1.5f, 2, 3, 3.6f, 2, 1.8f, 1, 0, .03f, 3.8f, 0, 85, 0, 0, 0, 0, 7, 2, 0 }, { 0xb4babc, 0x84766c, 0x3a3e40 } },
     { "forgotten line", 13, { 8, .3f, 0, 2, .9f, 4, .12f, 0, 1, .035f, 2.4f, 0, 32, 0, 1, .9f, .5f, 0, 4, .15f }, { 0x857a6c, 0x86a89c, 0x2c2a28 } },
+    { "road with traffic", 11, { 7, 4, .3f, .06f, .4f, 0, 0, .05f, .3f, 0, 2, 0, 24, 11, 7, 1, 1, 4, 34, .15f, .6f }, { 0x505156, 0x444549, 0xd8d2c2 } },
+    { "railway with a train", 11, { 3.4f, 7, .3f, .35f, .3f, 0, 0, .1f, .1f, 0, 0, 0, 40, 4, 8, 1, 1, 5, 44, 0, .5f }, { 0x8a837a, 0x5a4636, 0x7c6a60 } },
+    { "haul road", 11, { 8.5f, 1, .3f, .1f, .3f, .6f, 0, .3f, .5f, 0, 0, 0, 24, 11, 8, 1, 2, 4, 30, .3f, 0 }, { 0xa8967c, 0x7c6a52, 0x74573c } },
+    // length, width, height, off the ground, nose, cab, slant, round, load, up to, on, axles, wheel, back, trailers, long, they carry, extras, painted, any, rust, wreck, lights
+    { "small car", 14, { 3.6f, 1.62f, 1.5f, .18f, .23f, .64f, .55f, .75f, 1, .8f, 0, 2, .58f, 1, 0, 4, 0, 0, 0, .85f, .03f, 0, 0 }, { 0xb23a30, 0x2c2c30, 0xa8acb0 } },
+    { "sedan", 14, { 4.6f, 1.8f, 1.44f, .17f, .26f, .54f, .8f, .7f, 1, .8f, 0, 2, .64f, 1, 0, 4, 0, 0, 0, .9f, .03f, 0, 0 }, { 0x2f5c8c, 0x2c2c30, 0xb0b4b8 } },
+    { "station wagon", 14, { 4.7f, 1.8f, 1.5f, .18f, .25f, .72f, .5f, .45f, 1, .8f, 0, 2, .64f, 1, 0, 4, 0, 1, 1, .8f, .08f, 0, 0 }, { 0x4c6b48, 0xa08460, 0xa8acb0 } },
+    { "taxi", 14, { 4.6f, 1.8f, 1.48f, .17f, .26f, .54f, .7f, .6f, 1, .8f, 0, 2, .64f, 1, 0, 4, 0, 6, 3, 0, .03f, 0, 1 }, { 0xe0a81c, 0x1c1c1e, 0xa8acb0 } },
+    { "police car", 14, { 4.8f, 1.85f, 1.46f, .17f, .27f, .53f, .75f, .6f, 1, .8f, 0, 2, .66f, 1, 0, 4, 0, 2, 2, 0, .02f, 0, 1 }, { 0x1e222a, 0xe8e8e4, 0xa8acb0 } },
+    { "pickup", 14, { 5.2f, 1.9f, 1.82f, .28f, .25f, .33f, .5f, .35f, 2, 1, 0, 2, .76f, 1, 0, 4, 0, 0, 0, .8f, .1f, 0, 0 }, { 0x8c3a30, 0x3c3c40, 0xb4b8bc } },
+    { "off-roader", 14, { 4.2f, 1.85f, 1.95f, .36f, .27f, .70f, .15f, .12f, 1, 1, 0, 2, .82f, 1, 0, 4, 0, 4, 0, .5f, .18f, 0, 0 }, { 0x5c6444, 0x3a3c34, 0x8c9094 } },
+    { "van", 14, { 5.4f, 2, 2.35f, .24f, .13f, .24f, .85f, .5f, 3, 2.35f, 0, 2, .68f, 1, 0, 4, 0, 0, 0, 0, .06f, 0, 0 }, { 0xe2e2dc, 0xe2e2dc, 0x6c7074 } },
+    { "camper van", 14, { 4.6f, 1.85f, 2.05f, .24f, .03f, .96f, .3f, .6f, 1, 1, 0, 2, .66f, 1, 0, 4, 0, 1, 2, 0, .05f, 0, 0 }, { 0x4a8c94, 0xece6d6, 0xc0c4c8 } },
+    { "delivery truck", 14, { 7, 2.3f, 2.5f, .34f, .02f, .24f, .25f, .3f, 4, 3.3f, 1, 2, .84f, 1, 0, 6, 4, 0, 0, .5f, .06f, 0, 0 }, { 0x35608c, 0xe0ded6, 0x84888c } },
+    { "semi truck", 14, { 6.4f, 2.45f, 3.1f, .42f, .24f, .30f, .15f, .3f, 0, 3.95f, 1, 3, 1, 1, 1, 12.5f, 4, 3, 0, .7f, .04f, 0, 0 }, { 0x9c2c28, 0xdcdad2, 0xc4c8cc } },
+    { "tank truck", 14, { 6.2f, 2.45f, 2.95f, .42f, 0, .36f, .15f, .3f, 0, 3.5f, 1, 3, 1, 1, 1, 10.5f, 6, 0, 0, .4f, .05f, 0, 0 }, { 0xe0ded8, 0xc8ccd0, 0x8c9094 } },
+    { "logging truck", 14, { 10.5f, 2.45f, 2.9f, .45f, .16f, .19f, .15f, .25f, 8, 3.3f, 1, 3, 1.04f, 1, 0, 8, 8, 3, 0, .3f, .22f, 0, 0 }, { 0x2f6a4c, 0x5c4630, 0x84888c } },
+    { "dump truck", 14, { 7.6f, 2.6f, 3, .5f, .15f, .22f, .1f, .15f, 9, 2.9f, 1, 3, 1.1f, 1, 0, 6, 9, 0, 0, 0, .2f, 0, 0 }, { 0xd89a1c, 0xc88c1a, 0x505458 } },
+    { "city bus", 14, { 11.5f, 2.5f, 3, .32f, 0, 1, .06f, .3f, 0, 3, 1, 2, .96f, 1, 0, 6, 5, 0, 1, 0, .04f, 0, 1 }, { 0x2c6c8c, 0xe8e6de, 0x5c6064 } },
+    { "school bus", 14, { 9.8f, 2.4f, 2.95f, .45f, .13f, .87f, .1f, .25f, 0, 3, 1, 2, .96f, 1, 0, 6, 5, 2, 1, 0, .05f, 0, 0 }, { 0xe2a01a, 0x1c1c1e, 0x3c3e42 } },
+    { "fire truck", 14, { 8.8f, 2.5f, 2.8f, .4f, 0, .34f, .1f, .15f, 3, 2.9f, 1, 2, 1.04f, 1, 0, 6, 4, 7, 1, 0, .02f, 0, 1 }, { 0xb01e1a, 0xc8241e, 0xd0d4d8 } },
+    { "farm tractor", 14, { 3.9f, 2.1f, 2.65f, .5f, .46f, .38f, .12f, .15f, 0, 1, 0, 2, .92f, 1.78f, 0, 4, 9, 3, 0, .3f, .2f, 0, 0 }, { 0x2f6e34, 0xd8b020, 0x54585c } },
+    { "tractor with trailers",14, { 3.9f, 2.1f, 2.65f, .5f, .46f, .38f, .12f, .15f, 1, 2.2f, 0, 2, .92f, 1.78f, 2, 4.4f, 10, 3, 0, 0, .25f, 0, 0 }, { 0xa83224, 0x8c6c40, 0x54585c } },
+    { "farm cart", 14, { 2.9f, 1.7f, 1, .38f, 0, 0, 0, 0, 10, 1.5f, 2, 1, 1.15f, 1, 0, 3, 10, 0, 0, 0, .1f, 0, 0 }, { 0x7c5a38, 0x86623e, 0x5c4028 } },
+    { "water wagon", 14, { 3.6f, 1.7f, 1.2f, .5f, 0, 0, 0, 0, 6, 2.3f, 2, 2, 1, 1.2f, 0, 3, 6, 0, 0, 0, .1f, 0, 0 }, { 0x7c5a38, 0x946a3e, 0x5c4028 } },
+    { "army tank", 14, { 6.8f, 3.4f, 2.5f, .45f, .2f, 0, 0, .1f, 11, 1, 3, 1, .95f, 1, 0, 4, 0, 0, 1, 0, .22f, 0, 0 }, { 0x5a6040, 0xc8c4b0, 0x40443c } },
+    { "snowcat", 14, { 4.6f, 2.6f, 2.6f, .45f, .18f, .72f, .15f, .3f, 0, 1, 3, 1, .8f, 1, 0, 4, 0, 4, 1, 0, .06f, 0, 1 }, { 0xc84a1c, 0xe8e6de, 0x4c5054 } },
+    { "steam engine", 14, { 9.4f, 2.8f, 4, .9f, .62f, .19f, 0, 0, 9, 2.7f, 4, 3, 1.5f, 1, 0, 9, 9, 5, 0, 0, .12f, 0, 1 }, { 0x24382c, 0x7c2820, 0xa88c48 } },
+    { "diesel engine", 14, { 14, 2.9f, 3.9f, 1.05f, .16f, .20f, .1f, .2f, 3, 3.7f, 4, 4, .96f, 1, 0, 11, 4, 3, 1, 0, .1f, 0, 1 }, { 0xb4482a, 0xc8a83c, 0x54585c } },
+    { "goods wagon", 14, { 10.5f, 2.8f, 2, 1, 0, 0, 0, 0, 4, 3.8f, 4, 4, .9f, 1, 0, 10, 4, 0, 0, 0, .35f, 0, 0 }, { 0x6c3c2c, 0x7c4230, 0x54504c } },
+    { "tank wagon", 14, { 10.5f, 2.8f, 2, 1, 0, 0, 0, 0, 6, 3.7f, 4, 4, .9f, 1, 0, 10, 6, 0, 0, 0, .3f, 0, 0 }, { 0x3c3e42, 0x4c5054, 0x7c8084 } },
+    { "coal wagon", 14, { 9, 2.8f, 2, 1, 0, 0, 0, 0, 9, 2.8f, 4, 4, .9f, 1, 0, 9, 9, 0, 0, 0, .45f, 0, 0 }, { 0x4c4844, 0x5c5048, 0x54504c } },
+    { "log wagon", 14, { 10.5f, 2.8f, 2, 1, 0, 0, 0, 0, 8, 3.2f, 4, 4, .9f, 1, 0, 10, 8, 0, 0, 0, .3f, 0, 0 }, { 0x4c4844, 0x5c5048, 0x6c6864 } },
+    { "passenger coach", 14, { 14.5f, 2.9f, 3.9f, 1, 0, 0, 0, 0, 5, 3.9f, 4, 4, .9f, 1, 0, 14, 5, 0, 0, 0, .06f, 0, 1 }, { 0x2c4c3c, 0x2f5c46, 0xd8cca8 } },
+    { "freight train", 14, { 13, 2.9f, 3.9f, 1.05f, .16f, .20f, .1f, .2f, 3, 3.7f, 4, 4, .96f, 1, 3, 10, 4, 3, 1, 0, .19f, 0, 1 }, { 0x2f5078, 0x9c5a34, 0x54585c } },
+    { "tram", 14, { 13, 2.4f, 3.4f, .5f, 0, 1, .12f, .35f, 0, 3, 4, 4, .7f, 1, 1, 9, 5, 0, 2, 0, .04f, 0, 1 }, { 0xb8322a, 0xe8dcc0, 0x6c6860 } },
+    { "wrecked car", 14, { 4.5f, 1.8f, 1.45f, .17f, .26f, .54f, .7f, .6f, 1, .8f, 0, 2, .62f, 1, 0, 4, 0, 0, 0, .6f, .85f, .9f, 0 }, { 0x7c8a8c, 0x2c2c30, 0x7c6a5c } },
+    { "forgotten pickup", 14, { 5, 1.9f, 1.85f, .3f, .26f, .33f, .25f, .75f, 2, 1, 0, 2, .74f, 1, 0, 4, 0, 0, 0, 0, .75f, .5f, 0 }, { 0x6c9a94, 0x3c3c40, 0x8c7a6c } },
+    // on, length, width, height, house, long, high, turned, arm, reach, raised, bent, blades, tool, size, weight, pipes, railings, stripes, rust, wreck, lights
+    { "excavator", 15, { 0, 4.4f, 3, 1.05f, 2, 4.2f, 2, -35, 1, 9.4f, 48, 105, 3, 1, 1.25f, .7f, 1, 1, 1, .12f, 0, 1 }, { 0xe0a01c, 0x34363a, 0x7c8084 } },
+    { "mini digger", 15, { 0, 1.9f, 1.4f, .5f, 4, 1.8f, 1.9f, -30, 1, 4, 50, 110, 3, 1, .55f, .5f, 0, 0, 1, .1f, 0, 0 }, { 0xd8641c, 0x303236, 0x7c8084 } },
+    { "bulldozer", 15, { 0, 4.4f, 3, 1.1f, 4, 4.2f, 2.3f, 0, 4, 3.4f, 0, 0, 3, 3, 3.9f, .3f, 1, 0, 0, .25f, 0, 0 }, { 0xd8981c, 0x3c3c3c, 0x8c8c88 } },
+    { "wheel loader", 15, { 1, 6, 2.7f, 1.15f, 4, 5.8f, 2.4f, 0, 4, 4, 0, 0, 3, 1, 1.25f, 0, 1, 0, 0, .15f, 0, 1 }, { 0xe0a81c, 0x303236, 0x84888c } },
+    { "combine harvester", 15, { 1, 7, 3, 1.4f, 2, 6.6f, 2.5f, 0, 4, 3.8f, 0, 0, 3, 7, 6.4f, 0, 3, 1, 0, .1f, 0, 0 }, { 0x3c7c38, 0xd8b428, 0x8c9094 } },
+    { "forklift", 15, { 1, 2.4f, 1.25f, .55f, 4, 2.2f, 1.75f, 0, 5, 3, 85, 20, 3, 6, 1.1f, .8f, 0, 0, 1, .08f, 0, 0 }, { 0xd89a1c, 0x303236, 0x84888c } },
+    { "demolition hammer", 15, { 0, 4.6f, 3.1f, 1.1f, 2, 4.4f, 2.1f, -20, 1, 10, 55, 95, 3, 5, 1.9f, .8f, 1, 1, 1, .4f, 0, 0 }, { 0xb8481c, 0x34363a, 0x5c6064 } },
+    { "scrap claw", 15, { 0, 4.8f, 3.2f, 1.15f, 2, 4.4f, 2.4f, 40, 1, 12, 58, 100, 3, 4, 2, .9f, 2, 1, 0, .5f, 0, 0 }, { 0x4c7c54, 0x3c3c3c, 0x6c5c50 } },
+    { "crawler crane", 15, { 0, 6.4f, 4.8f, 1.3f, 2, 6, 2.4f, 30, 2, 32, 68, 0, 3, 2, 1.5f, .9f, 1, 1, 1, .1f, 0, 0 }, { 0xb8322a, 0x34363a, 0x8c9094 } },
+    { "magnet crane", 15, { 3, 9, 7, 9, 2, 6, 2.4f, -50, 2, 20, 45, 0, 3, 9, 2.4f, .8f, 1, 1, 0, .45f, 0, 0 }, { 0x3c6480, 0x44484c, 0x7c7468 } },
+    { "tower crane", 15, { 4, 2, 2, 38, 0, 2, 2, -50, 2, 42, 0, 0, 3, 2, 1.7f, .6f, 0, 1, 0, .06f, 0, 1 }, { 0xe0a420, 0x5c6064, 0x9ca0a4 } },
+    { "harbor crane", 15, { 3, 13, 11, 14, 2, 8, 3.2f, 60, 2, 34, 52, 0, 3, 2, 2, .9f, 2, 1, 0, .25f, 0, 1 }, { 0x2f5c7c, 0xc8c4b8, 0x84888c } },
+    { "pumpjack", 15, { 2, 6.5f, 2.4f, .4f, 0, 1, 1, 0, 3, 8, 12, 0, 3, 0, 1, .8f, 0, 0, 0, .3f, 0, 0 }, { 0x3c4c5c, 0xb8482c, 0x7c8084 } },
+    { "drilling rig", 15, { 2, 8, 6, 2.6f, 1, 5, 2.4f, 0, 5, 26, 85, 0, 3, 8, 15, 0, 4, 1, 1, .3f, 0, 1 }, { 0xb8b4a8, 0xb03a28, 0x6c7074 } },
+    { "wind turbine", 15, { 5, 3.6f, 3.6f, 62, 5, 8, 3, 20, 6, 32, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0 }, { 0xe8e8e4, 0xe0dcd4, 0xb8bcc0 } },
+    { "farm windmill", 15, { 4, 2.6f, 2.6f, 10, 0, 1, 1, -30, 6, 1.7f, 0, 0, 16, 0, 1, 0, 0, 1, 0, .4f, 0, 0 }, { 0xa8a8a0, 0xb0402c, 0x8c8c88 } },
+    { "conveyor", 15, { 2, 2, 2.6f, .18f, 0, 1, 1, 0, 7, 18, 22, 0, 3, 0, 1, 0, 0, 0, 0, .3f, 0, 0 }, { 0xc89020, 0x8c7c64, 0x5c6064 } },
+    { "generator", 15, { 2, 4.6f, 1.9f, .4f, 1, 4.4f, 1.9f, 0, 0, 1, 0, 0, 3, 0, 1, 0, 5, 0, 1, .15f, 0, 0 }, { 0x4c6c50, 0x34363a, 0x8c9094 } },
+    { "factory robot", 15, { 2, 1.3f, 1.3f, .6f, 0, .8f, .8f, 20, 1, 4.2f, 72, 112, 3, 4, .55f, 0, 0, 0, 1, 0, 0, 0 }, { 0xd8601c, 0x34363a, 0x5c6064 } },
+    { "boiler house", 15, { 2, 8, 5, .6f, 1, 7.6f, 3.6f, 0, 0, 1, 0, 0, 3, 0, 1, 0, 8, 1, 0, .55f, 0, 0 }, { 0x7c4c38, 0x4c4c4c, 0x8c7c6c } },
+    { "forgotten digger", 15, { 0, 4.4f, 3, 1.05f, 2, 4.2f, 2, -35, 1, 9, 25, 75, 3, 1, 1.25f, .6f, 1, 0, 0, .9f, .7f, 0 }, { 0xa8843c, 0x4c4038, 0x6c5c50 } },
 };
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
@@ -1020,6 +1084,7 @@ static const Preset* preset(const std::string& name) {
     return 0;
 }
 static Made roadPoles() { return madeOf(*preset("telephone poles")); }
+#include "growrides.h"
 static const Preset& firstOf(int kind) {
     for (const Preset& p : PRESETS)
         if (p.kind == kind) return p;

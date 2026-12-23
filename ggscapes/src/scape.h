@@ -88,7 +88,7 @@ struct TileData {
     bool glow; // it is lava
     bool hang;
     float base; // the height the ground averages around
-    int nBuild, nRoad, nTree;
+    int nBuild, nRoad, nTree, nRide; // nRide: vehicles that stand on roads
     float lo, hi;
     std::vector<RoadP> lanes;                // roads the nodes asked for. They are only a plan until roads.h has laid them
     std::shared_ptr<TileData> laid;          // the same tile with those roads on it
@@ -113,7 +113,7 @@ struct TileData {
         glow = false;
         hang = false;
         base = lo = hi = 0;
-        nBuild = nRoad = nTree = 0;
+        nBuild = nRoad = nTree = nRide = 0;
         lanes.clear();
         laid.reset();
         memset(laidFor, 0, sizeof laidFor);

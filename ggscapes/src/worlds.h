@@ -418,8 +418,8 @@ static const Start STARTS[] = {
           m.scatter("oaks", "grown:oak", out, { { 0, .5f }, { 1, 21 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 6 } });
           m.scatter("poplars", "grown:poplar", l, { { 0, .3f }, { 1, 26 }, { 2, .7f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 7 } });
           m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 8 } });
-          m.roads("village streets", "grown:village street", v, { { 0, 6 }, { 1, .5f }, { 2, 0 }, { 3, .4f }, { 4, 3 } });
-          m.roads("the road through", "grown:old highway", out, { { 0, 3 }, { 1, .3f }, { 2, 1 }, { 3, .6f }, { 4, 2 } });
+          m.roads("village streets", "grown:village street", v, { { 0, 6 }, { 1, .5f }, { 2, 0 }, { 3, .4f }, { 4, 3 }, { 5, .15f } });
+          m.roads("the road through", "grown:old highway", out, { { 0, 3 }, { 1, .3f }, { 2, 1 }, { 3, .6f }, { 4, 2 }, { 5, .3f } });
           m.roads("paths into the fields", "grown:forest track", out, { { 0, 4 }, { 1, .1f }, { 2, .5f }, { 3, .6f }, { 4, 4 } });
       } },
     { "what was left", 2,
@@ -448,8 +448,8 @@ static const Start STARTS[] = {
           m.paint("meadows", -1, 0x5c7f38, 0x9a9650, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
           m.paint("cliffs", s, 0x857d72, 0x6b645c, 5);
           m.paint("shore", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, .8f }, { 2, .6f } }, h), 0xb8a987, 0xc8bb98, 6);
-          m.roads("the pass road", "grown:mountain road", l, { { 0, 4 }, { 1, .35f }, { 2, 1 }, { 3, .6f }, { 4, 1 } });
-          m.roads("tracks", "grown:forest track", l, { { 0, 7 }, { 1, .2f }, { 2, 0 }, { 3, .5f }, { 4, 2 } });
+          m.roads("the pass road", "grown:mountain road", l, { { 0, 4 }, { 1, .35f }, { 2, 1 }, { 3, .6f }, { 4, 1 }, { 5, .08f } });
+          m.roads("tracks","grown:forest track", l, { { 0, 7 }, { 1, .2f }, { 2, 0 }, { 3, .5f }, { 4, 2 } });
           m.scatter("firs", "grown:spruce", l, { { 0, .75f }, { 1, 11 }, { 2, .8f }, { 5, 2 }, { 6, .5f }, { 7, 1.1f } });
           m.scatter("old pines", "grown:old pine", l, { { 0, .35f }, { 1, 24 }, { 2, .6f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 3 } });
           m.scatter("boulders", "grown:mossy boulder", -1, { { 0, .3f }, { 1, 18 }, { 2, .6f }, { 3, 50 }, { 5, 1.5f }, { 6, .4f }, { 7, 1.3f }, { 14, 4 } });
@@ -462,8 +462,10 @@ static const Start STARTS[] = {
           m.world(h, 0x7c8a44, -6, 0x3f7a92);
           m.paint("meadow", -1, 0x6c8a3c, 0xa49c4e, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
           m.paint("wheat", w, 0xc0a04a, 0xb0913e, 4, .15f);
-          m.roads("the highway", "grown:old highway", l, { { 0, 3 }, { 1, .2f }, { 2, 1 }, { 3, .6f }, { 4, 1 } });
-          m.roads("tracks between the fields", "grown:forest track", l, { { 0, 4 }, { 1, .1f }, { 2, 0 }, { 3, .4f }, { 4, 2 } });
+          m.roads("the highway", "grown:old highway", l, { { 0, 3 }, { 1, .2f }, { 2, 1 }, { 3, .6f }, { 4, 1 }, { 5, .35f } });
+          m.roads("tracks between the fields", "grown:forest track", l, { { 0, 4 }, { 1, .1f }, { 2, 0 }, { 3, .4f }, { 4, 2 }, { 5, .2f } });
+          m.scatter("harvesters", "grown:combine harvester", w, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 3, 8 }, { 5, 6 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, 0 }, { 14, 11 } });
+          m.scatter("windmills", "grown:farm windmill", out, { { 0, .4f }, { 1, 120 }, { 2, 0 }, { 3, 10 }, { 5, 5 }, { 6, 1 }, { 7, 1.2f }, { 8, 0 }, { 13, 0 }, { 14, 12 } });
           m.roads("high voltage", "grown:high voltage pylons", l, { { 0, 3 }, { 1, 0 }, { 2, 1 }, { 4, 3 } });
           m.roads("power for the farms", "grown:power poles", l, { { 0, 5 }, { 1, 0 }, { 2, 0 }, { 4, 6 } });
           m.scatter("the radio mast", "grown:radio mast", l, { { 0, .5f }, { 1, 256 }, { 2, 0 }, { 3, 12 }, { 5, 9 }, { 6, 1 }, { 7, 1 }, { 13, 0 } });
@@ -473,6 +475,34 @@ static const Start STARTS[] = {
           m.scatter("oaks", "grown:oak", out, { { 0, .4f }, { 1, 30 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 5 } });
           m.scatter("poplars", "grown:poplar", out, { { 0, .35f }, { 1, 26 }, { 2, .8f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 6 } });
           m.scatter("grass", "grown:tall grass", out, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 7 } });
+      } },
+    { "the works", 11,
+      [](Mk& m) {
+          int land = m.node(N_NOISE, "worn down land", { { 1, 256 }, { 2, 4 }, { 3, .38f }, { 5, 2 }, { 6, 20 }, { 7, 21 } }), pit = m.node(N_STAMPS, "the pits", { { 0, 4 }, { 1, 256 }, { 2, .5f }, { 3, 60 }, { 4, 84 }, { 5, .6f }, { 6, 34 }, { 7, .3f }, { 8, 6 } });
+          int cut = m.node(N_TERRACE, "dug in steps", { { 0, 6 }, { 1, .82f }, { 2, 1 } }, pit), h = m.node(N_MATH, "all of it", {}, land, cut);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 7 }, { 2, 14 } }, h), in = m.node(N_BAND, "inside a pit", { { 0, -300 }, { 1, -5 }, { 2, 1 } }, pit), dug = m.node(N_MATH, "level, in a pit", { { 0, 2 } }, l, in), up = m.node(N_MATH, "level, outside", { { 0, 1 } }, l, in);
+          int site = m.node(N_NOISE, "where they build", { { 1, 128 }, { 2, 2 }, { 5, -1.4f }, { 6, 2.6f }, { 7, 8 } }), yard = m.node(N_MATH, "building ground", { { 0, 2 } }, up, site), wild = m.node(N_MATH, "left alone", { { 0, 1 } }, up, site);
+          m.world(h, 0x9a8a6c, -24, 0x5a8478);
+          m.paint("dry grass", -1, 0x7c7c4a, 0x9c8a5c, 2, .1f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("bare ground", site, 0xa08c6c, 0x8c7a60, 3, .2f);
+          m.paint("the pits", in, 0xb49c78, 0xa08464, 4, 0);
+          m.paint("walls of the pits", m.node(N_SLOPE, "steep", { { 1, 22 }, { 2, 34 } }, h), 0x8c6c50, 0xa88460, 5, .1f);
+          m.roads("the railway", "grown:railway", up, { { 0, 2 }, { 1, 0 }, { 2, 1 }, { 3, .8f }, { 4, 5 }, { 5, .7f } });
+          m.roads("haul roads", "grown:haul road", l, { { 0, 5 }, { 1, .3f }, { 2, .5f }, { 3, .4f }, { 4, 1 }, { 5, .5f } });
+          m.roads("power", "grown:concrete poles", up, { { 0, 4 }, { 1, 0 }, { 2, 0 }, { 4, 4 } });
+          m.scatter("half finished blocks", "grown:apartment block", yard, { { 0, .5f }, { 1, 86 }, { 2, 0 }, { 3, 9 }, { 5, 14 }, { 6, .8f }, { 7, 1 }, { 8, .3f }, { 13, .1f }, { 14, 2 } });
+          m.scatter("tower cranes", "grown:tower crane", yard, { { 0, .7f }, { 1, 100 }, { 2, 0 }, { 3, 10 }, { 5, 6 }, { 6, .8f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f }, { 14, 3 } });
+          m.scatter("wind turbines", "grown:wind turbine", wild, { { 0, .4f }, { 1, 170 }, { 2, 0 }, { 3, 14 }, { 5, 7 }, { 6, .9f }, { 7, 1.1f }, { 8, 0 }, { 13, 0 }, { 14, 4 } });
+          m.scatter("pumpjacks", "grown:pumpjack", wild, { { 0, .5f }, { 1, 52 }, { 2, .5f }, { 3, 8 }, { 5, 6 }, { 6, .9f }, { 7, 1.2f }, { 8, 0 }, { 13, .1f }, { 14, 5 } });
+          m.scatter("conveyors", "grown:conveyor", dug, { { 0, .7f }, { 1, 46 }, { 2, 0 }, { 3, 8 }, { 5, 11 }, { 6, .9f }, { 7, 1.4f }, { 8, 0 }, { 13, .1f }, { 14, 6 } });
+          m.scatter("excavators", "grown:excavator", dug, { { 0, .7f }, { 1, 30 }, { 2, 0 }, { 3, 10 }, { 5, 7 }, { 6, 1 }, { 7, 1.5f }, { 8, 0 }, { 9, 1 }, { 13, 0 }, { 14, 7 } });
+          m.scatter("loaders", "grown:wheel loader", dug, { { 0, .5f }, { 1, 34 }, { 2, 0 }, { 3, 10 }, { 5, 5 }, { 6, 1 }, { 7, 1.2f }, { 8, 0 }, { 9, 1 }, { 13, 0 }, { 14, 8 } });
+          m.scatter("bulldozers", "grown:bulldozer", yard, { { 0, .5f }, { 1, 48 }, { 2, 0 }, { 3, 10 }, { 5, 5 }, { 6, 1 }, { 7, 1.1f }, { 8, 0 }, { 9, 1 }, { 13, 0 }, { 14, 9 } });
+          m.scatter("crawler cranes", "grown:crawler crane", yard, { { 0, .5f }, { 1, 110 }, { 2, 0 }, { 3, 8 }, { 5, 7 }, { 6, .9f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f }, { 14, 10 } });
+          m.scatter("generators", "grown:generator", yard, { { 0, .5f }, { 1, 40 }, { 2, .3f }, { 3, 8 }, { 5, 4 }, { 6, .9f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f }, { 14, 11 } });
+          m.scatter("scrap", "grown:wrecked car", wild, { { 0, .5f }, { 1, 15 }, { 2, .95f }, { 3, 14 }, { 5, 2.6f }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, .2f }, { 14, 12 } });
+          m.scatter("crates", "mesh:crates", yard, { { 0, .5f }, { 1, 17 }, { 2, .6f }, { 3, 10 }, { 5, 2 }, { 6, 1 }, { 7, 1.4f }, { 8, 0 }, { 13, .3f }, { 14, 13 } });
+          m.scatter("dry bushes", "mesh:bush", wild, { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 5, .5f }, { 6, .6f }, { 7, 1.2f }, { 10, 1 }, { 11, .85f }, { 12, .6f }, { 14, 14 } });
       } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];

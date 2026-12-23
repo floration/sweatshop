@@ -96,8 +96,8 @@ static const NodeDef NODES[N_COUNT] = {
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "above water", 0, 1, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
         { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED },
       { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1 }, { 0, 0, 0, 0, YESNO } },
-    { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 5,
-      { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED }, { 5, .3f, .8f, .5f, 1 }, {} },
+    { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 6,
+      { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED, { "more traffic", 0, 1, .01f, 0 } }, { 5, .3f, .8f, .5f, 1, 0 }, {} },
 };
 static int nodeType(const std::string& id) {
     for (int i = 0; i < N_COUNT; i++)
@@ -897,6 +897,7 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
         if (nd.type != N_ROADS || nd.off || !roadStyle(nd.what, style)) continue;
         const bool wires = grow::isLine(style);
         if (wires != (turn >= g.n.size())) continue;
+        if (!wires) style.v[grow::RD_TRAFFIC] = tmin(1.0f, style.v[grow::RD_TRAFFIC] + nd.v[5]);
         std::shared_ptr<Field> m = e.get((int)gi);
         const u32 ss = seed * 6151u + (u32)nd.v[4] * 3571u + 9173u;
         u32 r = hash2(endless ? tx : 0, endless ? tz : 0, ss) | 1;

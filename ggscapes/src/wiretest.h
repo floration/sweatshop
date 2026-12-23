@@ -40,7 +40,7 @@ static WireFacts wiresOf(const TileData& d, float wrap) {
         }
         for (size_t i = 0; i < d.parts.size(); i++) {
             const Part& p = d.parts[i];
-            if (d.owner[i] < -1 || p.ar < 1.3f || bulky(p)) continue;
+            if (d.owner[i] < -1 || p.ar < 1.3f || bulky(p) || !lib().m[p.mesh].name.compare(0, 9, "grow:vehi")) continue; // cars may pass under a line
             float al = 0, of = 0;
             r.trees += flowNear(*f, p.ax, p.az, 1, wrap) && f->nearest(p.ax, p.az, wrap, 1, al, of) < 1;
         }

@@ -1856,6 +1856,7 @@ static void checks() {
 #include "edittest.h"
 #include "roadtest.h"
 #include "wiretest.h"
+#include "machtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2147,6 +2148,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     }
     if (has("roads")) roadTest();
     if (has("wires")) wireTest();
+    if (has("machines")) machTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

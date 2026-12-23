@@ -161,13 +161,16 @@ static void layWires(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                 lz = p.az;
                 out = false;
                 const bool house = bulky(p);
-                for (size_t k = 0; k < spans.size() && !out && p.ar > (house ? 0 : 1.2f); k++) {
+                bool drives = false; // wires go over the road, and so over whoever is on it
+                if (!lib().m[p.mesh].name.compare(0, 9, "grow:vehi"))
+                    for (const FlowP& f : o.flows) drives = drives || onRoad(*f, lx, lz, 0, wrap);
+                for (size_t k = 0; k < spans.size() && !out && !drives && p.ar > (house ? 0 : 1.2f); k++) {
                     const Span& s = spans[k];
                     float dx = wrapped(lx - s.x), dz = wrapped(lz - s.z), reach = house ? p.ar * (s.tall < 16 ? .5f : 0) : s.r + p.ar * .35f;
                     float al = fabsf(dx * s.ex + dz * s.ez), ac = fabsf(dx * s.ez - dz * s.ex);
                     out = ac < reach && al < s.l * .5f + reach;
                 }
-                for (size_t k = 0; k < runs.size() && !out; k++)
+                for (size_t k = 0; k < runs.size() && !out && !drives; k++)
                     for (const Post& a : runs[k].p) {
                         float dx = wrapped(lx - a.p.x), dz = wrapped(lz - a.p.z), reach = runs[k].q.v[LN_W] * .6f + p.ar * (house ? .72f : .16f);
                         out = out || dx * dx + dz * dz < reach * reach;

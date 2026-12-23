@@ -509,6 +509,8 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                 lx = p.ax;
                 lz = p.az;
                 float r = p.ar * (bulky(p) ? .72f : .16f);
+                const std::string& nm = lib().m[p.mesh].name;
+                if (!nm.compare(0, 9, "grow:mach") || !nm.compare(0, 9, "grow:vehi")) r = tmin(p.ar * .6f, 4.5f); // a crane may reach over a road, but not stand on it
                 out = false;
                 for (size_t k = old; k < o.flows.size() && !out; k++) {
                     const Flow& f = *o.flows[k];
@@ -545,6 +547,35 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
         stamp(*q.a, standAt(q.at, q.yaw, o.hang), 1, V(1, 1, 1), q.seed, o);
         if (q.r > 3) o.nBuild++;
         else o.nTree++;
+    }
+    for (size_t i = old; i < o.flows.size(); i++) { // and who is on it
+        const Flow& f = *o.flows[i];
+        std::vector<grow::Ride> rides = grow::ridesOn(f);
+        if (rides.empty()) continue;
+        Mold none;
+        Bed bed(f, none, false);
+        bed.up = up;
+        for (const grow::Ride& q : rides) {
+            vec3 at, to, over;
+            grow::rideAt(bed, q, at, to, over);
+            float wx = at.x, wz = at.z;
+            if (!inTile(wx, wz) || goneAt(wx, wz) || !L.cut.has(wx, wz, 0)) continue;
+            bool ok = true; // not in the middle of a crossing
+            for (int k = -1; k <= 1 && ok; k++)
+                for (size_t j = 0; j < o.flows.size() && ok; j++) {
+                    vec3 e = at + to * (k * q.len * .45f);
+                    ok = j == i || !onDeck(*o.flows[j], e.x, e.z, e.y * up, 1.3f, wrap);
+                }
+            AssetP a = ok ? assetFor(std::string("grown:") + q.what, 0, q.which) : AssetP();
+            if (!a) continue;
+            Xf m;
+            m.t = V(wx, at.y, wz);
+            m.y = over;
+            m.z = -to;
+            m.x = cross(m.y, m.z);
+            stamp(*a, m, 1, V(1, 1, 1), 1, o);
+            o.nRide++;
+        }
     }
     o.owner.resize(o.parts.size(), -1);
 

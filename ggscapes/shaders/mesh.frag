@@ -4,7 +4,7 @@
 layout(location=0) in vec3 rel;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 lp;
-layout(location=3) flat in vec4 c;
+layout(location=3) in vec4 c;
 layout(location=4) flat in vec4 misc;
 layout(location=5) flat in vec4 fl;
 layout(location=6) flat in vec3 ln;

@@ -3,15 +3,16 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          fifteen worlds made of nodes, from a blank sheet to a village,
-                                mountain roads with bridges and farmland full of power lines
+  Lands     start here          sixteen worlds made of nodes, from a blank sheet to a village,
+                                mountain roads with bridges, farmland full of power lines and
+                                a building site with pits, cranes and trains
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
   Skies     hangtown's, more in the spirit of the other projects, and any .hdr of yours
-  Objects   107 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+  Objects   165 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
-            dishes, telephone poles, pylons), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            dishes, telephone poles, pylons, vehicles, trains, machines), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -51,7 +52,7 @@ PATHS AND ROADS (P, or Road in the strip)
   a bridge is built. Start or end one on another road and the two join.
   Click a road to choose it, drag its dots, click on it for one more, Del takes away the dot or the road.
   Shift+click starts a new one on top of another. Raise or lower the ground under a road and it follows.
-  17 kinds, from a deer trail to a highway and a railway, all made of the same knobs: width, what it is made
+  20 kinds, from a deer trail to a highway and a railway, all made of the same knobs: width, what it is made
   of, ruts, grass, wear, edges, painted lines, lamps, houses or telephone poles beside it, how steep it may climb, bridges.
   The Roads node grows a whole net of them by itself: how many places it joins (they lie where the mask
   is 1), ways round, whether it goes on into the next tile. Several of them join up into one net.
@@ -65,6 +66,17 @@ POWER AND PHONE LINES
   drawn by hand in an endless land).
   In a Roads node a line grows by itself, straight from place to place and on into the next tile.
   Masts, cell towers and dishes are objects: place them or scatter them. Their warning lights blink.
+
+VEHICLES AND MACHINES
+  34 vehicles, from a small car to a freight train, and 21 machines, from a mini digger to a harbor crane.
+  They are grown from knobs like the trees, so a car can become a van or a truck on the way.
+  Vehicle   wheels, tracks or rails, nose, cab, what is behind it (bed, box, tank, logs, seats), trailers,
+            what is on the roof, lights
+  Machine   what it stands on, its house, its arm and the tool on the end of it: any of them together
+  Both have "rust and dirt" and "wrecked", for the ones somebody left behind. Place them or scatter them.
+  Traffic   the "traffic" knob of a road puts vehicles on it that fit: cars and trucks on a highway, tractors on
+            a farm track, trains on rails. They keep right and follow bridges and slopes. "More traffic" on the
+            Roads node does it for a whole net. They are parked there: nothing drives.
 
 NODES (N, for "start here" and the other projects' lands)
   Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
@@ -126,7 +138,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -139,6 +151,7 @@ SOURCE
   src\growroad.h       what a path or road is built of; src\roads.h lays it over the land (heights, digging,
                        bridges, finding a way); src\roadtool.h draws it by hand
   src\growwire.h       masts, poles, pylons and their wires; src\wires.h strings them over the land
+  src\growmach.h       vehicles and machines; src\growrides.h decides who is on a road, and where
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

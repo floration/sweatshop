@@ -13,7 +13,7 @@ static const char* const BRIDGES[] = { "planks", "stone arches", "concrete" };
 enum { OF_DIRT, OF_GRAVEL, OF_COBBLES, OF_PAVING, OF_ASPHALT, OF_PLANKS, OF_STEPS, OF_RAILS };
 enum { EDGE_NONE, EDGE_CURB, EDGE_STONES, EDGE_WALL, EDGE_FENCE, EDGE_WALK, EDGE_RAIL };
 enum { BY_NONE, BY_LAMPS, BY_POSTS, BY_TREES, BY_HOUSES, BY_WIRES };
-enum { RD_WIDE, RD_OF, RD_STONE, RD_HIGH, RD_DOME, RD_RUTS, RD_GRASS, RD_RAGGED, RD_WORN, RD_EDGE, RD_LINES, RD_BESIDE, RD_EVERY, RD_CLIMB, RD_BANKS, RD_LEVEL, RD_BRIDGE, RD_SPAN, RD_LEN, RD_BEND };
+enum { RD_WIDE, RD_OF, RD_STONE, RD_HIGH, RD_DOME, RD_RUTS, RD_GRASS, RD_RAGGED, RD_WORN, RD_EDGE, RD_LINES, RD_BESIDE, RD_EVERY, RD_CLIMB, RD_BANKS, RD_LEVEL, RD_BRIDGE, RD_SPAN, RD_LEN, RD_BEND, RD_TRAFFIC };
 static const Knob ROAD[] = {
     { "width, m", .4f, 24, .1f, 0, 0 },
     { "made of", 0, 7, 1, 0, MADE_OF },
@@ -35,6 +35,7 @@ static const Knob ROAD[] = {
     { "bridge when higher than, m", 1, 20, .5f, 0, 0 },
     { "length, m", 4, 60, .5f, "as an object", 0 },
     { "bends", 0, 1, .01f, 0, 0 },
+    { "traffic", 0, 1, .01f, "who is on it", 0 },
 };
 static bool isLine(const Made& q);                 // wires on poles are laid out like a road, but touch the ground only here and there
 static bool isLaid(const Made& q);                 // one or the other
@@ -682,6 +683,7 @@ struct Bed {
     }
 };
 static void roadside(const Flow& f, Mold& m, bool fine);
+static void traffic(const Flow& f, const Bed& b, Mold& m, bool fine);
 static void road(const Made& q, Mold& m, bool fine) { // a piece by itself, on level ground
     Flow f;
     dress(f, q);
@@ -704,4 +706,5 @@ static void road(const Made& q, Mold& m, bool fine) { // a piece by itself, on l
     b.deep = .28f;
     b.build();
     if ((int)(q.v[RD_BESIDE] + .5f) == BY_WIRES) roadside(f, m, fine);
+    traffic(f, b, m, fine);
 }
