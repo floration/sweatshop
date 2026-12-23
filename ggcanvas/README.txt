@@ -336,6 +336,8 @@ BUILDING
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
+  shaders\stone.glsl  marble, grain and the little palaces of the interface and the sky behind the easel; shaders\ui.frag puts
+                    them on panels, buttons and sliders. The colors are at the top of src\ui.h
   shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
   src\chunks.h      memory for the painted parts only, and moving them off the card
   shaders\flow.comp paint moving     shaders\dry.comp    drying, soaking, settling, cracking

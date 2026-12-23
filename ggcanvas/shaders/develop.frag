@@ -14,7 +14,7 @@ vec3 at(vec2 q, float l) { return sqrt(max(textureLod(src, q / S, l).rgb, vec3(0
 vec3 soft(vec2 p, float r, int n) { vec3 a = vec3(0); float w = 0.0; const float l = copyFor(r, n); for (int i = 0; i < n; i++) { const vec2 q = spiral(i, n); const float k = exp(-2.0 * dot(q, q)); a += k * at(p + q * r, l); w += k; } return a / w; }
 void main() {
     const vec2 whole = gl_FragCoord.xy + pc.win.xy + pc.b.x, p = gl_FragCoord.xy + pc.b.x, f = whole / pc.win.zw * 2.0 - 1.0; const float W = pc.win.z; S = vec2(textureSize(src, 0));
-    if (any(greaterThan(abs(f), vec2(1)))) { o = vec4(vec3(40, 39, 38) / 255.0, 1); return; } // beside the picture
+    if (any(greaterThan(abs(f), vec2(1)))) { const float k = smoothstep(-1.2, 1.2, f.y), n = (hash2(ivec2(gl_FragCoord.xy)) - 0.5) * 0.024; o = vec4(mix(vec3(0.80, 0.79, 0.87), vec3(0.94, 0.86, 0.83), k) + n, 1); return; } // beside the picture
     const vec3 g0 = sqrt(max(texelFetch(src, ivec2(p), 0).rgb, vec3(0))); vec3 g = g0;
     // smoothing averages only what looks alike, so edges stay
     if (ph.dev.w > 0.0) { const float r = ph.rad.z * W, l = copyFor(r, 64) * 0.7, k = 0.5 / pow(0.02 + 0.09 * ph.dev.w, 2.0); vec3 a = g0; float w = 1.0; if (r > 0.4) for (int i = 0; i < 64; i++) { const vec2 q = spiral(i, 64); const vec3 c = at(p + q * r, l), d = c - g0; const float v = exp(-dot(q, q) * 1.2 - dot(d, d) * k); a += v * c; w += v; } g = mix(g0, a / w, min(ph.dev.w * 1.6, 1.0)); }

@@ -44,6 +44,7 @@ struct Renderer {
     // tech: 0 there is no technique image, 1 it only keeps older coats for the sandpaper, 2 the special tools are in play
     int techOn = 0; int moreLayers() const { return extraOn ? xLayers : 0; }
     static const VkImageUsageFlags IU = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    float uiS = 1; // size of the interface, for the grain of its stone
     VkPipelineLayout pl; VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkSampler sLin; VkPipeline pInit, pStroke, pHair, pBrush, pFlow, pDry, pResolve, pCraft = 0, pWarp, pView, pUi;
     static const VkFormat HF = VK_FORMAT_R16G16B16A16_SFLOAT, CF = VK_FORMAT_R8G8B8A8_UNORM; static const VkImageLayout GEN = VK_IMAGE_LAYOUT_GENERAL;
     bool check = false; int complaints = 0; float want = 0; // want: cells per unit to start with; 0 picks a grid to suit the card
@@ -308,7 +309,7 @@ struct Renderer {
     void draw(VkCommandBuffer c, const Img& to, const std::vector<UiV>& ui, bool plain, int x0 = 0, int y0 = 0, int per = 1) {
         tellHere(); VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = to.v; ca.imageLayout = GEN; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE; VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent = { (u32)to.w, (u32)to.h }; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
         VkViewport vp = { 0, 0, (float)to.w, (float)to.h, 0, 1 }; VkRect2D sr = { { 0, 0 }, ri.renderArea.extent }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); Push p = {}; p.a[0] = plain ? 1.0f : 0.0f; p.a[1] = (float)x0; p.a[2] = (float)y0; p.a[3] = (float)per; bind(c, pView, true); push(c, p); vkCmdDraw(c, 3, 1, 0, 0);
-        size_t n = tmin(ui.size(), (size_t)(UI_BYTES / sizeof(UiV))); if (n && !plain) { memcpy(uiB[fr].p, ui.data(), n * sizeof(UiV)); p.a[0] = (float)to.w; p.a[1] = (float)to.h; bind(c, pUi, true); push(c, p); VkDeviceSize z = 0; vkCmdBindVertexBuffers(c, 0, 1, &uiB[fr].b, &z); vkCmdDraw(c, (u32)n, 1, 0, 0); }
+        size_t n = tmin(ui.size(), (size_t)(UI_BYTES / sizeof(UiV))); if (n && !plain) { memcpy(uiB[fr].p, ui.data(), n * sizeof(UiV)); p.a[0] = (float)to.w; p.a[1] = (float)to.h; p.a[2] = uiS; bind(c, pUi, true); push(c, p); VkDeviceSize z = 0; vkCmdBindVertexBuffers(c, 0, 1, &uiB[fr].b, &z); vkCmdDraw(c, (u32)n, 1, 0, 0); }
         vkCmdEndRendering(c);
     }
     bool boxed = false;

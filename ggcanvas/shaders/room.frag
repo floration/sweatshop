@@ -32,8 +32,8 @@ vec3 look(vec3 p, vec3 d) {
         else { if (rod(p, d, a.xyz - ax * 0.09 * S, a.xyz, 0.028 * S, t, n)) what = 6; if (ball(p, d, a.xyz, 0.025 * S, t, n)) { what = 5; glow = hue; } }
     }
     const vec3 at = p + d * t;
-    if (what == 1) { vec2 q = at.xz / (0.16 * S); float w = t / S * 0.01; q = abs(fract(q) - 0.5); col = lit(at, n, vec3(0.20, 0.165, 0.13) * (1.0 - 0.35 * smoothstep(0.485 - w, 0.5, q.x))); col *= mix(1.0, 0.25, smoothstep(2.0, 5.0, length(at.xz) / S)); }
-    else if (what == 2) { col = lit(at, n, vec3(0.23)); col *= mix(1.0, 0.25, smoothstep(2.0, 5.0, length(at.xy) / S)); } else if (what == 3) col = lit(at, n, vec3(0.38, 0.24, 0.13)); else if (what == 5) col = glow * 1.15; else if (what == 6) col = lit(at, n, vec3(0.04)) + 0.01;
+    if (what == 1) { vec2 q = at.xz / (0.16 * S); float w = t / S * 0.01; q = abs(fract(q) - 0.5); col = lit(at, n, vec3(0.66, 0.50, 0.45) * (1.0 - 0.14 * smoothstep(0.485 - w, 0.5, max(q.x, q.y)))); col *= mix(1.0, 0.6,smoothstep(2.0, 5.0, length(at.xz) / S)); }
+    else if (what == 2) { col = lit(at, n, mix(vec3(0.52, 0.50, 0.66), vec3(0.72, 0.55, 0.52), clamp(at.y / S + 0.5, 0.0, 1.0))); col *= mix(1.0, 0.6,smoothstep(2.0, 5.0, length(at.xy) / S)); } else if (what == 3) col = lit(at, n, vec3(0.38, 0.24, 0.13)); else if (what == 5) col = glow * 1.15; else if (what == 6) col = lit(at, n, vec3(0.04)) + 0.01;
     else if (what == 4) { if (n.z > 0.5) col = area((at.xy + E) * Z + vec2(g.reg[0].xy), 0, t * 2.0 * pc.ay.w / pc.az.w * Z * 0.6); else col = lit(at, n, vec3(0.7, 0.66, 0.58)); }
     // the cone of a spot shows faintly in the air
     for (int i = 0; i < int(g.rm.w); i++) if (g.lt[i * 3].w > 2.5) { float l = min(t, 5.0 * S); vec3 s = vec3(0); for (int j = 0; j < 14; j++) { vec3 L; float a; s += min(fromLight(i, p + d * l * (float(j) + 0.5) / 14.0, L, a), vec3(5)); } col += s * l / S / 14.0 * 0.018; }
