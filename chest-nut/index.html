@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=1280">
 <title>chest nut</title>
 <link rel="icon" id="icon" href="data:,">
 <style>
@@ -14,8 +14,12 @@
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
+/* The windows never rearrange: a browser window under 1280 wide scrolls sideways instead. */
 html, body { height: 100%; }
+/* no background on html: the frames lie at negative z-index and would vanish under the body's */
+html { overflow: auto hidden; scrollbar-color: #6f4b2b #161314; }
 body {
+  min-width: 1280px;
   font: calc(24px * var(--k))/calc(4px + 24px * var(--z)) Game, Georgia, serif; letter-spacing: var(--ls);
   background: #161314 var(--t_slab); color: var(--cream);
   display: flex; flex-direction: column; overflow: hidden;
@@ -203,7 +207,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 @media (min-height: 1050px) { #altar { background-image: var(--gargoyle); } }
 /* Narrow and low windows, down to a browser on a 720p screen (1280 x 720, about 1280 x 600 with its bars). Nothing here is
    scaled except the pictures in the bag cells of low windows; panels, gaps and text get smaller. The columns follow in resize(). */
-@media (min-width: 1181px) and (max-width: 1439px) {
+@media (max-width: 1439px) {
   :root { --right: calc(var(--c) * 12 + 52px); }
   #left { width: 340px; }
   #shelf { padding-left: 4px; padding-right: 4px; }
@@ -224,7 +228,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #toasts { left: calc(var(--den, 0px) + 6px); }
   #toasts div { max-width: 290px; }
 }
-@media (min-width: 1181px) and (max-height: 799px) {
+@media (max-height: 799px) {
   header { min-height: 64px; }
   .pane { padding-top: 12px; margin: 4px 0 14px; }
   .attr { padding: 3px 0; }
@@ -235,7 +239,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #tools { margin-top: 12px; }
   #hint { margin-top: 2px; }
 }
-@media (min-width: 1181px) and (max-height: 699px) {
+@media (max-height: 719px) {
   .pane { padding-top: 8px; }
   .attr { padding: 0; line-height: 25px; }
   #toasts { bottom: 66px; }
@@ -248,18 +252,6 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #hint { font-size: calc(16px * var(--k)); line-height: 20px; }
   #levers { gap: 4px; }
   #levers button { font-size: calc(18px * var(--k)); }
-}
-@media (max-width: 1180px) {
-  html, body { height: auto; }
-  body { overflow: auto; }
-  main { flex-direction: column; }
-  #yard { flex: none; height: 74vh; order: 0; }
-  #right, #left { width: 100%; order: 1; }
-  #left { order: 2; }
-  #crest { display: none; }
-  #peen { height: 720px; }
-  header { gap: 6px 20px; padding-bottom: 22px; }
-  #levers { display: contents; }
 }
 
 /* dev panel: plain system text, so it stays readable whatever font is being tried */
@@ -357,7 +349,6 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #fx-vig { background: radial-gradient(farthest-corner, transparent var(--from), #000000); }
 #fx-tube { border-radius: var(--r); box-shadow: 0 0 0 200px #000000, inset 0 0 calc(var(--r) / 2) #000000; }
 
-@media (max-width: 560px) { #floor button { font-size: calc(16px * var(--k)); } #count b { font-size: calc(50px * var(--k)); line-height: 50px; } #acts { top: 8px; } #open { display: none; } #next, #mute, #devBtn { order: 1; } }
 @media (prefers-reduced-motion: reduce) { #toasts div { animation: none; } #fx-roll { display: none; } #away { transition: none; } }
 
 </style>
@@ -4046,7 +4037,7 @@ const TOP = 112, FLOOR_BAR = 64;
 // A skull on a canvas of its own: it rises out of the yard and over the top bar. The left one looks the other way.
 const flipped = im => { const c = blank(im.width, im.height), g = c.getContext('2d'); g.scale(-1, 1); g.drawImage(im, -im.width, 0); return c; };
 function crown(mc, m, mid) {
-  const lift = Math.round(m.height * (innerWidth > 1180 ? 0.3 : 0.21)), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');      // on a phone there are buttons right above it
+  const lift = Math.round(m.height * 0.3), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');
   mc.width = m.width + 5; mc.height = m.height;
   g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, lift);      // its shadow on the bar, the one on the ground is in drawBack
   g.clearRect(0, lift, mc.width, m.height);
@@ -4062,7 +4053,7 @@ function crown(mc, m, mid) {
 const ROOM = { small: 290, big: 390 };                 // what the ground keeps next to two small or two big columns
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
-  const size = innerWidth >= 1700 && innerHeight >= 900 ? 40 : innerWidth > 1180 && innerHeight < 700 ? 24 : 32;
+  const size = innerWidth >= 1700 && innerHeight >= 900 ? 40 : innerHeight < 720 ? 24 : 32;
   if (size !== cell) { cell = size; document.documentElement.style.setProperty('--c', cell + 'px'); bagDirty = true; }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
@@ -4070,8 +4061,8 @@ function resize() {
   const first = !W;
   W = w; H = h; dpr = d;
   cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
-  // Both columns always have the same size: two big ones, two small ones, or on a phone only the chests.
-  const two = MOBS_ON.on && w >= 102 * 2 + ROOM.small;
+  // Both columns always have the same size: two big ones or two small ones. The page is never under 1280 wide, so two always fit.
+  const two = MOBS_ON.on;
   box = w - 152 * (two ? 2 : 1) >= ROOM.big ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
   [SPINE, FOOT] = box === 'chest' ? [30, 94] : [20, 62];
   TX = W - CW - SPINE * 2 - 2;
@@ -4080,7 +4071,7 @@ function resize() {
   $('yard').style.setProperty('--shaft', W - TX + 'px'); $('yard').style.setProperty('--den', FL + 'px');
   [LIFT, mouth] = crown($('maw'), big('maw'), MID());
   $('maw2').hidden = !den; if (den) [den.lift, den.mouth] = crown($('maw2'), den.big('maw'), den.mid);
-  document.documentElement.style.setProperty('--levers', innerWidth - $('yard').offsetLeft - Math.round(MID() - big('maw').width / 2) + 'px');      // the top bar's text stays left of it
+  document.documentElement.style.setProperty('--levers', document.body.offsetWidth - $('yard').offsetLeft - Math.round(MID() - big('maw').width / 2) + 'px');      // the top bar's text stays left of it
   drawBack();
   stack = []; dens = []; denCount = denShake = 0;
   fill(); fillDen();

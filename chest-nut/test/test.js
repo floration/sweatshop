@@ -20,14 +20,14 @@ ready.then(async ok => {
   const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
   if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'phone', 'wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'thin','wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
-    const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
+    const n = { many: 160, huge: 560, few: 22, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
     if (scene === 'tip' || scene === 'hdtip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
-    if (scene === 'hover') {                           // a label, some buttons and a crafting thing under the mouse, points to spend
+    if (scene === 'hover') {                          // a label, some buttons and a crafting thing under the mouse, points to spend
       labelAt = () => rows.flat().filter(g => rarOf(g.it) < 4).sort((a, b) => a.lab.y - b.lab.y)[0]; S.pts = 3; dirty = true; step(1);
       for (const b of [$('gamble'), $('headBtn'), document.querySelector('.attr button')]) { b.style.setProperty('--edge', b.id === 'gamble' ? 'var(--rimhot)' : 'var(--weehot)'); b.style.color = '#ffffff'; }
       showTip(S.bag.find(i => i.t === 'm'), innerWidth - 330, 560, 'Right click: use');
@@ -261,7 +261,7 @@ ready.then(async ok => {
       const skull = $('maw').getBoundingClientRect(), bar = document.querySelector('header').getBoundingClientRect(), hit = [...document.querySelectorAll('h1, #nextText, #open, header button, #popAll')].filter(e => { const a = e.getBoundingClientRect(); return e.offsetWidth && a.right > skull.left && a.left < skull.right && a.bottom > skull.top + 8 && a.top < skull.bottom; }).map(e => e.id || e.tagName);
       check(`the skull rises ${Math.round(bar.bottom - skull.top)} px over the top bar and covers no text` + (hit.length ? ': ' + hit : ''), skull.top >= 0 && bar.bottom - skull.top > 20 && !hit.length);
       const r = [...document.querySelectorAll('header > :not(#levers), #levers > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
-      check('header fits', r.every((a, i) => a.right <= innerWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
+      check(`header fits (${r.map(a => [a.left, a.right, a.top, a.bottom].map(Math.round).join()).join(' ')})`, r.every((a, i) => a.right <= document.body.offsetWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
     {
       const strip = (y, h) => ux.getImageData(Math.round(TX * dpr), Math.round(y * dpr), Math.floor((W - TX) * dpr), Math.floor(h * dpr)).data.join();
@@ -302,7 +302,12 @@ ready.then(async ok => {
       };
       check('mirror, shape/with shading in %: ' + MOB_LOOKS.map(l => [l, ...mirror(l)]).sort((a, b) => b[1] + b[2] - a[1] - a[2]).map(([l, a, b]) => `${l.slice(1)} ${a}/${b}`).join(', '), true);
       const y = $('yard').style, real = [W, FL, FW], seen = [];
-      y.flex = 'none'; y.width = '460px'; resize(); check('too little room on a phone, no monsters', !den && !FL && $('maw2').hidden && box === 'small');
+      { const tops =() => ['left', 'yard', 'right'].map(i => { const r = $(i).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' ');
+        { const h = getComputedStyle(document.documentElement); check('html has no background, it would bury the frames', h.backgroundColor === 'rgba(0, 0, 0, 0)' && h.backgroundImage === 'none'); }
+        const full = tops();document.documentElement.style.width = '700px'; const thin = tops(); document.documentElement.style.width = '';
+        check(`a 700 px wide page keeps every window where it is (${thin})`, full === thin && document.body.offsetWidth >= 1280 && !!den && FW >= ROOM.small);
+        const see = document.documentElement.clientWidth; scrollTo(9999, 0); const end = $('right').getBoundingClientRect().right, by = scrollX; scrollTo(0, 0);
+        check(`a ${see} px window scrolls ${by} px sideways, up to the edge of the inventory (${end})`, see < 1280 && by === 1280 - see && Math.round(end) === see); }
       for (const w of [500, 560, 620, 700, 940]) {
         y.flex = 'none'; y.width = w + 'px'; resize(); for (let i = 0; i < 150; i++) frame(0.02); seen.push(`${w}: ${den ? den.kind : 'none'}`);
         let edge = den ? H - den.foot : 0; const stands = !den || dens.every(m => { const ok = Math.abs(edge - tallOf(m) - m.y) < 1; edge = m.y; return ok; });

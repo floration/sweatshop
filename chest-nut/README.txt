@@ -11,7 +11,7 @@ THE SCREEN
   Monsters  a second column, left of the ground. On trial, only there to look at:
             hit one and it bursts, but it drops nothing. Always the same size as
             the chest tower: both are big from about 1520 wide, small below that.
-            Under about 500 wide (phones) there is no room for them.
+            Nothing rearranges: a window under 1280 wide scrolls sideways.
             The Colossus, twice as tall, is the third one and then every twelfth:
             it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels
