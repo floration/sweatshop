@@ -63,6 +63,7 @@ struct App {
     // Impasto: 0 lays a thin even film, 1 heaps the paint on. Only paint that is stiff enough to stand can be heaped; firm() says how
     // much of that the paint on the bench is, by the same yield stress as rheo() in shaders\common.glsl.
     static bool heaps(int t) { return t <= T_KNIFE || t == T_SQUEEGEE || t == T_SPONGE; }
+    static bool flies(int t) { return t == T_AIRBRUSH || t == T_SPATTER; } // paint through the air, which lands on wet paint and covers it
     float firm() { float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); const float phi = F1[2], q = F0[3] / .35f, tau = 900 * phi * phi * phi / tmax(1 - phi / .62f, .06f) + 70 * q * q * q; return tau / (tau + 15); }
     float heap() { return body > 0 && heaps(tool) && !holds(K_SCRAPE) ? body * firm() : 0; }
     // How several tubes go on the tool. 0: stirred together, 1: side by side, 2: hardly stirred, in streaks
@@ -99,7 +100,7 @@ struct App {
     }
     // The special tools, metals, glowing paint and the marbling bath need the technique image. If there is no room, they do nothing.
     void special() {
-        if (!vk.underOn && !vk.noUnder && support != BATH && heap() >= .02f) for (const Op& o : ops) if (o.k == Op::STEP && o.s.region == 0) { vk.addUnder(); break; }
+        if (!vk.underOn && !vk.noUnder && support != BATH) { const bool heaped = heap() >= .02f; for (const Op& o : ops) if (o.k == Op::STEP && o.s.region == 0 && (heaped || flies(o.s.tool))) { vk.addUnder(); break; } }
         if (vk.techOn > 1) return; bool want = support == BATH || (use | dipping()) >> 8 & 3; for (const Op& o : ops) want = want || ((o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool)); if (!want) return;
         if (vk.addTech(2)) { relight(); return; }
         noRoom = 1; ops.erase(std::remove_if(ops.begin(), ops.end(), [](const Op& o) { return (o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool); }), ops.end()); for (int i = 32; i < NPIG; i++) parts[i] = 0; use &= 255 | USE_TECH; if (!dipping()) parts[10] = 1; if (support == BATH) { support = 0; Op o = {}; o.k = Op::INIT; ops.push_back(o); }
@@ -392,7 +393,7 @@ struct App {
     // What one op reaches; the same sizes as in runOps and what it calls
     void reach(const Op& o, std::vector<int>& ks) {
         // heaped strokes need room for what they cover
-        struct Deep { App& a; std::vector<int>& ks; size_t n; bool on; ~Deep() { if (on) for (size_t i = n; i < ks.size(); i++) a.vk.ck[ks[i]].deep = true; } } deep_{ *this, ks, 0, vk.underOn && o.k == Op::STEP && o.s.region == 0 && support != BATH && heap() >= .02f };
+        struct Deep { App& a; std::vector<int>& ks; size_t n; bool on; ~Deep() { if (on) for (size_t i = n; i < ks.size(); i++) a.vk.ck[ks[i]].deep = true; } } deep_{ *this, ks, 0, vk.underOn && o.k == Op::STEP && o.s.region == 0 && support != BATH && (heap() >= .02f || flies(o.s.tool)) };
         const Step& s = o.s; const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; auto disc = [&](float r) { markBox(s.x - r, s.y - r, s.x + r, s.y + r, s.region, ks); };
         if (o.k == Op::STEP) { if (support == BATH && s.region == 0) markBox(0, 0, W, H, 0, ks); else if (s.region >= 0) disc(s.tool == T_STYLUS ? clampv(s.R, 6.0f, 60.0f) * 1.75f + 6 + s.travel : crafty(s.tool) ? s.R + 2 : Hairs::has(s.tool) ? radius() * 1.35f + 10 : handleEnd() ? radius() * 2.2f + 4 : radius() + 2); }
         else if (o.k == Op::LAY) markBox(0, 0, W, H, 0, ks); else if (o.k == Op::INIT) markPainted(ks);

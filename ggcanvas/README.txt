@@ -213,7 +213,8 @@ TOOLS
              Finger     smudges wet paint and pastel. Stays dirty until you rinse it with Water or Turps.
              Pastel     a dry stick of the chosen color. It catches on the tooth of the surface, is dry at once, smudges, dusts off
                         with the rag, and turns into paint when you go over it with a wet brush.
-             Airbrush   a soft cone of mist
+             Airbrush   a soft cone of mist. It lands on top of wet paint without stirring it; only thin washes take it in. The same
+                        goes for Spatter.
              Spatter    specks and drops flicked off a toothbrush
   Pastel, Tube, Airbrush and Spatter use the tubes you picked and never run out.
 

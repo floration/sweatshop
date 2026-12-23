@@ -1,8 +1,24 @@
 // test_under.h - part of struct Test: wet paint under wet paint, and what brings it back up.
 double redUp(int x0, int y0, int x1, int y1) { double r = 0, all = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { r += at(x, y, 1, 1); all += at(x, y, 5, 2); } return all > 0 ? r / all : 0; }
 double mean(int l, int c, int x0, int y0, int x1, int y1) { return sum(l, c, x0, y0, x1, y1) / ((x1 - x0) * (y1 - y0)); }
+// Mist and drops from the air land on top of what is there, wet or dry, thick or thin
+void sprayedOver() {
+    LOG("-- sprayed over paint"); a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); a.hand = 1; a.follow = true; const int cy = (int)(SHAPEH[0] / 2);
+    auto far_ = [](RGB p, RGB q) { return sqrtf((p.r - q.r) * (p.r - q.r) + (p.g - q.g) * (p.g - q.g) + (p.b - q.b) * (p.b - q.b)); };
+    auto spray = [&](int type, int tool, float body, bool dry, const char* pic) {
+        // how much of the way to the look of the same spray on white paint the red coat goes: 1 is all of it
+        auto one = [&](int under) { a.body = body; fresh(0, 0); for (int i = 0; i < 3; i++) { paint(type, { under }, T_FLAT, 14, 1.2f); stroke({ { 180, cy - 40 + i * 40.0f }, { 560, cy - 40 + i * 40.0f } }, .5f); } if (dry) wait(86400 * 200.0); const RGB was = col(300, cy - 8, 420, cy + 8); paint(type, { 17 }, tool, 18, 1); for (int i = 0; i < 2; i++) stroke({ { 180, cy * 1.0f }, { 560, cy * 1.0f } }, .6f); run(.1); struct R { RGB was, now; }; return R{ was, col(300, cy - 8, 420, cy + 8) }; };
+        const auto r = one(5); if (pic) png(pic); const float all = far_(r.was, one(17).now); return 1 - far_(r.now, one(17).now) / all; };
+    for (int tool : { T_AIRBRUSH, T_SPATTER }) for (int type : { OIL, ACRYLIC, GOUACHE }) for (float body : { 0.0f, .9f }) for (int dry = 0; dry < 2; dry++) { const float k = spray(type, tool, body, dry, 0); if (tool == T_AIRBRUSH) ok(k > .6f, "airbrush, %s, impasto %.1f, %s: covers %.0f%%", TYPE[type].name, body, dry ? "dry" : "wet", k * 100); else LOG("       spatter, %s, impasto %.1f, %s: covers %.0f%%", TYPE[type].name, body, dry ? "dry" : "wet", k * 100); }
+    // one picture to look at: white and blue mist and black drops on wet red, and nothing of the red is lost by it
+    a.body = .5f; fresh(0, 0); for (int i = 0; i < 6; i++) { paint(OIL, { 5 }, T_FLAT, 14, 1.2f); stroke({ { 100, cy - 100 + i * 40.0f }, { 660, cy - 100 + i * 40.0f } }, .5f); } settle(); const double r0 = total(1, 1) + total(FUND + 1, 1);
+    paint(OIL, { 0 }, T_AIRBRUSH, 12, 1); stroke({ { 140, cy - 70.0f }, { 380, cy + 60.0f }, { 620, cy - 70.0f } }, .6f); settle(); const double r1 = total(1, 1) + total(FUND + 1, 1); paint(OIL, { 17 }, T_AIRBRUSH, 12, 1); stroke({ { 140, cy + 70.0f }, { 380, cy - 60.0f }, { 620, cy + 70.0f } }, .6f); paint(OIL, { 31 }, T_SPATTER, 20, 1); stroke({ { 560, cy - 20.0f }, { 640, cy + 20.0f } }, .7f); run(.1); png("145_airbrush_on_wet"); ok(r0 > 0 && fabs(r1 / r0 - 1) < .01, "the red under the mist is all still there (%.4f)", r1 / r0);
+    // a wet wash is too runny to carry it
+    a.body = 0; fresh(4, 0); paint(WATERCOLOR, { 5 }, T_HAKE, 30, 1, .9f); stroke({ { 180, cy * 1.0f }, { 560, cy * 1.0f } }, .6f); settle(); read(); const double u0 = sum(FUND + 5, 2); paint(WATERCOLOR, { 17 }, T_AIRBRUSH, 18, 1, .9f); stroke({ { 180, cy * 1.0f }, { 560, cy * 1.0f } }, .6f); settle(); read(); const double u1 = sum(FUND + 5, 2); ok(u0 + u1 < 1, "in a wet wash the mist blends in as before (%.1f buried)", u1);
+    a.hand = 0; a.body = 0; a.setTool(T_FLAT); a.vk.sheetS = 1; a.setGrid(g_Z, a.vk.blockFor(g_Z), false);
+}
 void underneath() {
-    LOG("-- wet under wet"); a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); a.hand = 0; const float H = SHAPEH[0]; const int cy = (int)(H / 2), X0 = 280, X1 = 420, RED = 5; a.follow = true; const int U0 = FUND + 4, U1 = FUND + 5, UR = FUND + 1;
+    sprayedOver(); LOG("-- wet under wet"); a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); a.hand = 0; const float H = SHAPEH[0]; const int cy = (int)(H / 2), X0 = 280, X1 = 420, RED = 5; a.follow = true; const int U0 = FUND + 4, U1 = FUND + 5, UR = FUND + 1;
     // a thick red coat, and a white one laid over it with a light hand, both wet
     auto coats = [&]() { a.body = .9f; fresh(0, 0); for (int i = 0; i < 3; i++) { paint(OIL, { RED }, T_FLAT, 14, 1.2f); stroke({ { 180, cy - 40 + i * 40.0f }, { 560, cy - 40 + i * 40.0f } }, .5f); } for (int i = 0; i < 3; i++) { paint(OIL, { 0 }, T_FLAT, 14, 1.3f); stroke({ { 180, cy - 40 + i * 40.0f }, { 560, cy - 40 + i * 40.0f } }, .35f); } };
     auto allRed = [&]() { return total(1, 1) + total(UR, 1); };
