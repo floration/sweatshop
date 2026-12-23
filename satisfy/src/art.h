@@ -3,7 +3,7 @@
 #pragma once
 #include "data.h"
 
-static const int TX = 16, NLAYER = 512;
+static const int TX = 16, NLAYER = 576;
 enum { L_WHITE = 0, L_NOISE, L_FUR, L_SCALE, L_METAL, L_GLOW, L_SOFTDOT, L_BONE, L_EYE, L_BELT, L_RING, L_HEARTI, L_FOODI, L_SHIELD, L_DIAMOND, L_TOOTH, L_FONT = 16, L_THERMO = 112, L_BLOCK = 128, L_TOP = 256, L_ITEM = 384 };
 static u32 g_tex[NLAYER][256]; static int g_glyphW[128];
 
@@ -93,6 +93,9 @@ static void paintBlock(int b) {
     else if (b == TURRET) { s.rect(5, 9, 6, 7, a); s.rect(3, 4, 9, 6, shade(a, 1.2f)); s.rect(9, 6, 7, 2, hexc(0x40444a)); s.rect(5, 6, 2, 2, z); }
     else if (b == CONDENSER) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), shade(a, 0.55f)); memcpy(t.p, s.p, 1024); s.rect(3, 3, 10, 10, K); s.disc(8, 9, 3.2f, z); s.line(8, 3, 8, 6, z); s.px(7, 5, z); s.px(9, 5, z); s.px(7, 8, W); for (int i = 3; i < 13; i += 3) t.rect(3, i, 10, 1, K); t.disc(8, 8, 2.4f, z); top = true; }
     else if (b == CLIMATE) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.2f), shade(a, 0.55f)); memcpy(t.p, s.p, 1024); s.rect(2, 3, 6, 10, hexc(0x3a90e0)); s.rect(8, 3, 6, 10, z); for (int y = 4; y < 13; y += 2) s.rect(2, y, 12, 1, K); t.disc(8, 8, 5.4f, K); t.line(4, 8, 12, 8, a); t.line(8, 4, 8, 12, a); t.disc(8, 8, 1.6f, a); top = true; }
+    else if (b == STORECORE) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.4f), shade(a, 0.5f)); memcpy(t.p, s.p, 1024); s.rect(3, 3, 10, 10, K); for (int y = 4; y < 12; y += 3) { s.rect(4, y, 8, 2, shade(a, 1.3f)); s.px(5, y, z); s.px(7, y, z); s.px(10, y + 1, y == 7 ? hexc(0xffc040) : z); } t.disc(8, 8, 5.4f, K); t.disc(8, 8, 3.6f, z); t.disc(8, 8, 1.6f, W); top = true; }
+    else if (b == TERMINAL) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), shade(a, 0.55f)); memcpy(t.p, s.p, 1024); s.rect(2, 2, 12, 9, K); s.rect(3, 3, 10, 7, hexc(0x10382a)); for (int i = 0; i < 3; i++) { s.rect(4, 4 + i * 2, 2, 1, z); s.rect(7, 4 + i * 2, 5 - i, 1, shade(z, 0.7f)); } for (int i = 0; i < 5; i++) s.rect(3 + i * 2, 13, 1, 1, shade(a, 1.7f)); t.rect(3, 7, 10, 2, shade(a, 0.7f)); top = true; }
+    else if (b == IMPORTER || b == EXPORTER) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), shade(a, 0.55f)); s.disc(8, 8, 5.6f, K); bool out = b == EXPORTER; for (int i = 0; i < 4; i++) { int w = out ? i : 3 - i; s.rect(7 - w, (out ? 4 : 8) + i, 2 + w * 2, 1, z); } s.rect(7, out ? 8 : 4, 2, 4, z); }
     else s.grain(a, z, seed);
     if (!top) memcpy(t.p, s.p, 1024);
 }
@@ -123,6 +126,8 @@ static void paintItem(int id) {
     else if (d.kind == K_GUN) { c.rect(2, 7, 10, 3, dk); c.rect(9, 5, 5, 6, a); c.rect(3, 6, 6, 2, a); c.rect(3, 10, 3, 4, wood); c.rect(13, 6, 2, 4, mixc(a, W, 0.6f)); if (id == I_RIMESTAFF || id == I_BONERANG) { memset(c.p, 0, 1024); if (id == I_RIMESTAFF) { handle(3, 14, 9, 7); c.disc(11, 4, 3, a); c.px(10, 3, W); } else { c.line(3, 12, 4, 4, a); c.line(4, 4, 12, 3, a); c.line(4, 12, 5, 5, a); c.line(5, 5, 12, 4, a); c.disc(4, 12, 1.6f, a); c.disc(12, 4, 1.6f, a); } } }
     else if (id == I_ELEVATOR) { c.rect(1, 10, 14, 3, a); c.rect(1, 12, 14, 1, dk); c.rect(2, 3, 1, 7, a); c.rect(13, 3, 1, 7, a); c.line(8, 2, 6, 4, hexc(0x60ff90)); c.line(8, 2, 10, 4, hexc(0x60ff90)); c.line(8, 8, 6, 6, hexc(0xff7050)); c.line(8, 8, 10, 6, hexc(0xff7050)); }
     else if (id >= I_CANTEEN && id <= I_CANTEEN_FULL) { int k = id - I_CANTEEN; c.disc(8, 9, 6, a); c.rect(6, 1, 4, 3, hexc(0xb0aca4)); c.line(2, 5, 5, 2, wood); c.line(13, 5, 10, 2, wood); c.rect(6, 5, 4, 8, K); if (k) c.rect(6, 13 - (k * 8 + 4) / 5, 4, (k * 8 + 4) / 5, hexc(0x4a9cf0)); }
+    else if (id == I_REMOTE) { c.rect(4, 2, 8, 13, hexc(0x5a6478)); c.rect(5, 4, 6, 5, hexc(0x10382a)); c.rect(6, 5, 3, 1, a); c.rect(6, 7, 4, 1, a); c.px(6, 11, hexc(0xe04838)); c.px(9, 11, hexc(0xffc040)); c.px(6, 13, W); c.px(9, 13, W); c.line(11, 2, 13, 0, hexc(0xb0aca4)); }
+    else if (id >= I_BUCKET && id <= I_LAVABUCKET) { u32 st = hexc(0xb0aca4); c.line(3, 6, 5, 2, st); c.line(12, 6, 10, 2, st); c.line(5, 2, 10, 2, st); for (int y = 6; y < 15; y++) c.rect(2 + (y - 6) / 4, y, 12 - (y - 6) / 4 * 2, 1, st); c.rect(3, 6, 10, 2, id == I_BUCKET ? hexc(0x4a4850) : a); if (id != I_BUCKET) { c.rect(5, 6, 3, 1, W); c.rect(5, 10, 6, 2, a); } }
     else if (id == I_PACK) { c.rect(3, 3, 10, 11, a); c.rect(4, 1, 8, 2, dk); c.rect(5, 6, 6, 5, hexc(0xa8d8ff)); c.line(12, 4, 14, 10, W); c.line(14, 10, 12, 13, W); } else if (id == I_MASK) { c.rect(2, 4, 12, 7, a); c.disc(5, 7, 2, hexc(0x80d0f0)); c.disc(11, 7, 2, hexc(0x80d0f0)); c.disc(8, 11, 3, hexc(0x606870)); c.px(7, 11, W); c.px(9, 11, W); }
     else if (id == I_LUNCHBOX) { c.rect(2, 5, 12, 9, a); c.rect(2, 8, 12, 1, dk); c.rect(6, 2, 4, 1, hexc(0xb0aca4)); c.px(5, 3, hexc(0xb0aca4)); c.px(10, 3, hexc(0xb0aca4)); c.px(5, 4, hexc(0xb0aca4)); c.px(10, 4, hexc(0xb0aca4)); c.rect(7, 7, 2, 3, hexc(0xf0d060)); } else if (id == I_THERMOS) { c.rect(5, 4, 6, 11, a); c.rect(5, 1, 6, 3, hexc(0xc03830)); c.rect(5, 7, 6, 4, hexc(0xc03830)); c.line(12, 6, 13, 7, dk); c.line(13, 7, 13, 10, dk); c.line(13, 10, 12, 11, dk); }
     else if (id == I_SUIT) { c.rect(4, 3, 8, 12, a); c.rect(1, 3, 3, 8, a); c.rect(12, 3, 3, 8, a); c.rect(5, 1, 6, 3, hexc(0x90e0ff)); c.rect(7, 8, 2, 7, dk); c.rect(5, 6, 3, 2, hexc(0x3a90e0)); c.rect(8, 6, 3, 2, hexc(0xf04030)); } else if (id == I_FROZEN) { c.disc(6.2f, 9, 4.2f, a); c.disc(9.8f, 9, 4.2f, a); c.line(8, 5, 9, 2, hexc(0x6b4a2c)); c.line(5, 8, 8, 11, W); c.line(8, 8, 5, 11, W); c.px(11, 7, W); }

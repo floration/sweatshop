@@ -5,7 +5,7 @@
 #include "audio.h"
 #include <map>
 
-struct Input { bool key[256], pressed[256]; bool lmb, rmb, lmbHit, rmbHit, captured; int wheel; float mdx, mdy, mx, my; void endFrame() { memset(pressed, 0, sizeof pressed); lmbHit = rmbHit = false; wheel = 0; mdx = mdy = 0; } };
+struct Input { bool key[256], pressed[256]; bool lmb, rmb, lmbHit, rmbHit, captured; int wheel; float mdx, mdy, mx, my; char typed[8]; int ntyped; void endFrame() { ntyped = 0; memset(pressed, 0, sizeof pressed); lmbHit = rmbHit = false; wheel = 0; mdx = mdy = 0; } };
 struct Settings { float sens = 1, fov = 78, vol = 0.7f, music = 0.6f; int pixel = 1, vsync = 1, full = 0, bob = 1; };
 
 struct Mach { u8 type, dir; int x, y, z; Stack s[30]; float t, t2, pow; u16 recipe; int net, boreY, boreI, state; bool alive; };
@@ -43,6 +43,11 @@ struct Game {
     Haz& haz(int kind, int style, vec3 p, float r, float warn, float life, float dmg); void updateHaz(float dt);
     float volleyT = 0;   // monsters take turns: no two may start an attack within this time of each other
     float healT = 0, burnT = 0, bless = 0; vec3 safePos; int crId = 0, crN = 0, crDay = -1, fedN = 0;
+    // Shared storage (storage.h). netOn: networks with a working core. stock: what the open terminal or port can see. charge: the remote's battery in seconds.
+    bool netOn[64] = {}; std::vector<int> netChest[64]; int stock[I_COUNT] = {}, netSlots = 0, netUsed = 0, netChests = 0; bool stockOn = false, viaRemote = false, termSt[256] = {}; float charge = 100, termT = 0; iv3 linkPos = { -1, -1, -1 };
+    int storeNet(const Mach& m) const { return m.net >= 0 && m.net < 64 && netOn[m.net] ? m.net : -1; } int haveOf(int id) const { return countOf(id) + stock[id]; } bool stNear(int b) const { return nearSt[b] || (stockOn && termSt[b]); }
+    void storageNets(); int openNet() const; int netCount(int net, int id); int netAdd(int net, int id, int n); int netTake(int net, int id, int n); void tally(); int netPut(int id, int n); int netStash(bool all); const char* whyOff(const Mach& m);
+    void openRemote(); void storageTick(float dt); void exportTick(Mach& m, float dt); bool liquidAhead(iv3& o); void useBucket();
     static u32 key(int x, int y, int z) { return (u32)x | (u32)z << 8 | (u32)y << 16; }
     Mach* machAt(int x, int y, int z) { if ((unsigned)x > 255 || (unsigned)z > 255 || y < 0) return 0; auto i = mmap.find(key(x, y, z)); return i == mmap.end() ? 0 : &ms[i->second]; }
     int depth() const { return SURF - ifloor(pos.y); }
@@ -81,9 +86,10 @@ struct Game {
         sui(S_LIFE, 0.7f, 0.6f); sui(S_ROAR, 0.35f, 0.6f); shake = tmax(shake, 0.5f); puff(eye() + look() * 1.5f, 0xff4030c0, 24, 2.5f, 0.1f, true);
     }
     // A campfire does for cooking what a furnace does, but melts no metal.
-    bool atStation(const Recipe& r) const { return !r.station || nearSt[r.station] || (r.station == FURNACE && nearSt[CAMPFIRE] && (ID[r.out].kind == K_FOOD || ID[r.out].kind == K_POTION)); }
-    bool canCraft(const Recipe& r, int times = 1) const { if (!atStation(r)) return false; for (auto& s : r.in) if (s.id && countOf(s.id) < s.n * times) return false; return true; }
-    bool craft(const Recipe& r) { if (!canCraft(r)) { sui(S_DENY); return false; } for (auto& s : r.in) if (s.id) take(s.id, s.n); int left = give(r.out, r.n); if (left) spill(eye(), r.out, left); sui(S_CRAFT, 0.45f, rnd(0.95f, 1.05f)); return true; }
+    bool atStation(const Recipe& r) const { return !r.station || stNear(r.station) || (r.station == FURNACE && stNear(CAMPFIRE) && (ID[r.out].kind == K_FOOD || ID[r.out].kind == K_POTION)); }
+    bool canCraft(const Recipe& r, int times = 1) const { if (!atStation(r)) return false; for (auto& s : r.in) if (s.id && haveOf(s.id) < s.n * times) return false; return true; }
+    // Uses what is in the bag first, then the storage of the open terminal.
+    bool craft(const Recipe& r) { tally(); if (!canCraft(r)) { sui(S_DENY); return false; } int net = openNet(); for (auto& s : r.in) if (s.id) { int k = tmin(countOf(s.id), (int)s.n); take(s.id, k); if (k < s.n) netTake(net, s.id, s.n - k); } int left = give(r.out, r.n); if (left && net >= 0) left = netAdd(net, r.out, left); tally(); if (left) spill(eye(), r.out, left); sui(S_CRAFT, 0.45f, rnd(0.95f, 1.05f)); return true; }
 
     // ------------------------------------------------------------ blocks
     void burst(vec3 p, int block, int n, float sp = 2.6f) { for (int i = 0; i < n; i++) { if (parts.size() > 3000) return; float l = rnd(0.4f, 0.9f); Part q = { p + rndv() * 0.4f, rndv() * sp + V(0, 1.5f, 0), l, l, rnd(0.05f, 0.13f), 16, 0xffffffff, (u16)(L_BLOCK + block), false, true }; parts.push_back(q); } }
@@ -151,12 +157,13 @@ struct Game {
         case SMELTER: if (id < I_ORE || id > I_ORE_END) return m.s[6].n + m.s[7].n < 20 && addTo(m.s + 6, 2, id, 1) == 0; if (!m.s[0].n || (m.s[0].id == id && m.s[0].n < 60)) { m.s[0].id = (u16)id; m.s[0].n++; return true; } return addTo(m.s + 2, 4, id, 1) == 0;
         case GENERATOR: if (id != I_COAL || m.s[0].n >= 99 || (m.s[0].n && m.s[0].id != I_COAL)) return false; m.s[0].id = I_COAL; m.s[0].n++; return true;
         case ASSEMBLER: { if (!m.recipe) return false; const Recipe& r = RC[m.recipe - 1]; for (int i = 0; i < 4; i++) if (r.in[i].id == id && (!m.s[i].n || m.s[i].id == id) && m.s[i].n < r.in[i].n * 4 + 4) { m.s[i].id = (u16)id; m.s[i].n++; return true; } return false; }
+        case IMPORTER: { int n = storeNet(m); return n >= 0 && netAdd(n, id, 1) == 0; }
         case CONDENSER: return id == I_FLASK && addTo(m.s, 1, id, 1) == 0;
         case FARMER: if (ID[id].kind != K_SEED) return false; return addTo(m.s, 12, id, 1) == 0;
         } return false;
     }
-    bool pushOut(Mach& m, Stack& s) { if (!s.n) return false; for (int pass = 0; pass < 2; pass++) for (int d = 0; d < 6; d++) { int x, y, z; dirv(d, x, y, z); Mach* t = machAt(m.x + x, m.y + y, m.z + z); if (!t || (pass == 0) != (t->type == BELT)) continue; if (pass && t->type != CHEST) continue; if (t->type == BELT) { int bx, by, bz; dirv(t->dir, bx, by, bz); if (bx == -x && by == -y && bz == -z) continue; } if (accept(*t, s.id, -1)) { if (!--s.n) s.id = 0; return true; } } return false; }
-    static float demandOf(int t) { switch (t) { case DRILL1: return 4; case DRILL2: return 8; case DRILL3: return 16; case CLIMATE: return 4; case SMELTER: case ASSEMBLER: case CONDENSER: return 3; case FARMER: case TURRET: return 2; } return 0; }
+    bool pushOut(Mach& m, Stack& s) { if (!s.n) return false; for (int pass = 0; pass < 2; pass++) for (int d = 0; d < 6; d++) { int x, y, z; dirv(d, x, y, z); Mach* t = machAt(m.x + x, m.y + y, m.z + z); if (!t || (pass == 0) != (t->type == BELT)) continue; if (pass && t->type != CHEST && t->type != IMPORTER) continue; if (t->type == BELT) { int bx, by, bz; dirv(t->dir, bx, by, bz); if (bx == -x && by == -y && bz == -z) continue; } if (accept(*t, s.id, -1)) { if (!--s.n) s.id = 0; return true; } } return false; }
+    static float demandOf(int t) { switch (t) { case DRILL1: return 4; case DRILL2: return 8; case DRILL3: return 16; case CLIMATE: return 4; case SMELTER: case ASSEMBLER: case CONDENSER: return 3; case FARMER: case TURRET: return 2; case STORECORE: return 6; case TERMINAL: case IMPORTER: case EXPORTER: return 1; } return 0; }
     float dayLight() const { return smooth(-0.08f, 0.22f, sinf(dayT * 2 * PI)); }
     void powerNets() {
         wires.clear(); struct Node { vec3 p; float r, link; int id; bool py; }; std::vector<Node> nd; for (auto& m : ms) { if (!m.alive) continue; m.net = -1; if (m.type == PYLON) nd.push_back({ V(m.x + 0.5f, m.y + 0.5f, m.z + 0.5f), 8.9f, 40, 0, true }); else if (m.type == GENERATOR || m.type == SOLAR || m.type == GEOTHERM) nd.push_back({ V(m.x + 0.5f, m.y + 0.5f, m.z + 0.5f), 5, 8.9f, 0, false }); }
@@ -165,6 +172,7 @@ struct Game {
         std::unordered_map<int, int> ids; for (int i = 0; i < n; i++) { int r = find(i); if (!ids.count(r)) { int k = (int)ids.size(); ids[r] = tmin(k, 63); } nd[i].id = ids[r]; } memset(netSup, 0, sizeof netSup); memset(netDem, 0, sizeof netDem);
         for (auto& m : ms) if (m.alive) { vec3 p = V(m.x + 0.5f, m.y + 0.5f, m.z + 0.5f); float bd = 1e9f; for (auto& k : nd) { float d = len(k.p - p); if (d < k.r && d < bd) { bd = d; m.net = k.id; } } if (m.net < 0) continue; netDem[m.net] += demandOf(m.type) * (m.type == ASSEMBLER && !m.recipe ? 0 : 1);
             if (m.type == GENERATOR && (m.t > 0 || (m.s[0].n && m.s[0].id == I_COAL))) netSup[m.net] += 12; else if (m.type == SOLAR && w.top[m.z * 256 + m.x] <= m.y) netSup[m.net] += 4 * dayLight(); else if (m.type == GEOTHERM && SURF - m.y >= 4000) netSup[m.net] += 30; }
+        storageNets();
     }
     void updateMachines(float dt) {
         powT -= dt; if (powT <= 0) { powT = 0.5f; powerNets(); } float mul = relic(6) ? 2.0f : 1.0f; vec3 e = eye();
@@ -176,6 +184,7 @@ struct Game {
             case SMELTER: for (int k = 1; k < 8; k == 1 ? k = 6 : k++) if (m.s[k].n) pushOut(m, m.s[k]); if (m.s[0].n && (m.s[0].id < I_ORE || m.s[0].id > I_ORE_END)) { if (!m.s[6].n) std::swap(m.s[0], m.s[6]); break; } if (!m.s[0].n) for (int k = 2; k < 6; k++) if (m.s[k].n) { std::swap(m.s[0], m.s[k]); break; }
                 if (m.s[0].n && p > 0 && (!m.s[1].n || (m.s[1].id == m.s[0].id - I_ORE + I_BAR && m.s[1].n < 200))) { m.t += dt * p * mul / 3.0f; if (near_ && rnd() < dt * 4) puff(c + V(0, 0.6f, 0), 0xff30a0ff, 1, 0.6f, 0.06f, true, -3, 0.7f); if (m.t >= 1) { m.t = 0; m.s[1].id = (u16)(m.s[0].id - I_ORE + I_BAR); m.s[1].n++; ever[m.s[1].id] = true; if (!--m.s[0].n) m.s[0].id = 0; } } break;
             case ASSEMBLER: if (m.s[4].n) pushOut(m, m.s[4]); if (m.recipe && p > 0) { const Recipe& r = RC[m.recipe - 1]; bool ok = !m.s[4].n || (m.s[4].id == r.out && m.s[4].n + r.n <= ID[r.out].stack); for (int k = 0; k < 4; k++) if (r.in[k].id && (m.s[k].id != r.in[k].id || m.s[k].n < r.in[k].n)) ok = false; if (ok) { m.t += dt * p * mul / 2.5f; if (m.t >= 1) { m.t = 0; for (int k = 0; k < 4; k++) if (r.in[k].id) { m.s[k].n -= r.in[k].n; if (!m.s[k].n) m.s[k].id = 0; } m.s[4].id = r.out; m.s[4].n += r.n; if (near_) sfx(S_CRAFT, c, 0.3f); } } } break;
+            case EXPORTER: exportTick(m, dt * p * mul); break;
             case CONDENSER: if (m.s[1].n) pushOut(m, m.s[1]); if (p > 0 && m.s[0].n && m.s[0].id == I_FLASK && m.s[1].n < 99) { m.t += dt * p * mul / 6; if (near_ && rnd() < dt * 3) puff(c + V(rnd(-0.4f, 0.4f), 0.6f, rnd(-0.4f, 0.4f)), 0xffffd090, 1, 0.3f, 0.05f, false, 3, 0.6f); if (m.t >= 1) { m.t = 0; m.s[1].id = I_WATER; m.s[1].n++; ever[I_WATER] = true; if (!--m.s[0].n) m.s[0].id = 0; } } break;
             case FARMER: for (int k = 0; k < 12; k++) if (m.s[k].n && (ID[m.s[k].id].kind != K_SEED || m.s[k].n > 24)) { if (pushOut(m, m.s[k])) break; } m.t += dt * p * mul; if (m.t > 1.5f) { m.t = 0; bool did = false; for (int k = -4; k <= 4 && !did; k++) for (int j = -2; j <= 1 && !did; j++) for (int q = -4; q <= 4 && !did; q++) { int x = m.x + q, y = m.y + j, z = m.z + k; u8 b = w.get(x, y, z);
                     if (b == WHEAT3 || b == POT3 || b == GCAP3) { int o = b == WHEAT3 ? I_WHEAT : b == POT3 ? I_POTATO : I_MUSHROOM; if (addTo(m.s, 12, o, 2)) continue; if (b == WHEAT3) addTo(m.s, 12, I_SEEDS, 1); w.set(x, y, z, (u8)(b - 3)); burst(V(x + 0.5f, y + 0.4f, z + 0.5f), b, 6, 1.5f); did = true; }
@@ -221,7 +230,7 @@ struct Game {
     void newGame(u32 seed) {
         w.reset(); g_seed = seed; ms.clear(); mmap.clear(); el.clear(); drops.clear(); mobs.clear(); pr.clear(); parts.clear(); nums.clear(); bombs.clear(); toasts.clear(); crops.clear(); glows.clear(); boss = -1; memset(inv, 0, sizeof inv); memset(armor, 0, sizeof armor); memset(gear, 0, sizeof gear); memset(&held, 0, sizeof held); memset(ever, 0, sizeof ever);
         water = 100; body = 37; air = 14; nut[0] = nut[1] = nut[2] = 45; warmT = coolT = ailT = 0; hp = 100; food = 100; invuln = hurtFlash = digT = swingT = cd = stepD = bobT = bobA = airT = eatT = regenT = drownT = shake = digPot = stonePot = deadT = recoil = 0; dayT = 0.07f; ground = fly = wide = inWater = inLava = climb = hasRecall = hookOn = hasTgt = false; sel = life = bossDead = relics = deaths = days = 0; played = 0; digKey = -1; maxDepth = 0; ride = openM = -1; curStrata = -1; vel = V(0, 0, 0); hookT = 0; dead = false; callE = -1; lens.clear(); wires.clear(); pend.clear(); powT = spawnT = saveT = flowT = cropT = lensT = stT = spaceT = 0; memset(nearSt, 0, sizeof nearSt);
-        healT = burnT = bless = 0; crId = crN = fedN = 0; crDay = -1;
+        healT = burnT = bless = 0; crId = crN = fedN = 0; crDay = -1; charge = 100; linkPos = { -1, -1, -1 }; viaRemote = stockOn = false; memset(stock, 0, sizeof stock); memset(netOn, 0, sizeof netOn); for (auto& c : netChest) c.clear();
         w.computeTop(); spawn = V(128.5f, 0, 137.5f); int y = SURF + 20; while (!w.solid(128, y - 1, 137)) y--; spawn.y = (float)y; pos = spawn; recallPos = safePos = pos; yaw = 0; pitch = -0.25f; give(I_MEAT, 0); memset(ever, 0, sizeof ever); started = true; screen = SC_NONE; bannerT = 0; bannerFor("SATISFY", "Dig a hole.");
     }
     void bannerFor(const std::string& s, const std::string& t) { banner = s; banner2 = t; bannerT = 5; }
@@ -234,7 +243,7 @@ struct Game {
         for (int y = ifloor(pos.y); y <= ifloor(pos.y + 1.75f); y++) for (int z = ifloor(pos.z - 0.3f); z <= ifloor(pos.z + 0.3f); z++) for (int x = ifloor(pos.x - 0.3f); x <= ifloor(pos.x + 0.3f); x++) if (w.get(x, y, z) == BASALT) breakBlock(x, y, z); }
     void preload() { int l = clampi(ifloor(pos.y) >> 5, 0, LAYERS - 1); for (int k = l - 1; k <= l + 1; k++) if (k >= 0 && k < LAYERS) for (int i = 0; i < 64; i++) w.ensure(k * 64 + i); }
     void teleport(vec3 p) { pos = p; vel = V(0, 0, 0); ride = -1; hookOn = false; preload(); unstick(); fade = 0; }
-    void openMach(int x, int y, int z) { if (!machAt(x, y, z)) { int i = addMach(x, y, z, w.get(x, y, z), 0); if (ms[i].type == CHEST) lootInto(ms[i]); } openM = mmap[key(x, y, z)]; screen = SC_MACH; sui(S_UI); }
+    void openMach(int x, int y, int z) { if (!machAt(x, y, z)) { int i = addMach(x, y, z, w.get(x, y, z), 0); if (ms[i].type == CHEST) lootInto(ms[i]); } openM = mmap[key(x, y, z)]; screen = SC_MACH; viaRemote = false; termT = 0; sui(S_UI); }
     bool interact() {
         if (!hasTgt) return false; u8 b = w.get(tgt); if (b == ALTAR) { int s = strataBase(tgt.y); if (boss < 0) summon(s); return true; } if (b == OFFERING) { feed(); return true; }
         if (b == BENCH || b == FURNACE || b == ANVIL || b == CAMPFIRE) { screen = SC_INV; sui(S_UI); return true; } if (b == BED) { spawn = pos; toast("You'll wake up here now.", 0xffffffff, BED); if (depth() < 30 && dayLight() < 0.5f) { if (dayT > 0.25f) days++; dayT = 0.02f; fade = 0; toast("Good morning."); } return true; }
@@ -252,6 +261,7 @@ struct Game {
         Stack& s = inv[sel]; const ItemDef& d = ID[s.n ? s.id : 0]; bool sneak = in->key[VK_CONTROL];
         if (hasTgt && !sneak && in->rmbHit && usable(w.get(tgt)) && !(s.n && s.id == BELT) && interact()) { cd = 0.25f; rmbSpent = true; return; } if (!s.n) return;
         if (d.kind == K_FOOD || d.kind == K_POTION) { return; }
+        if (s.id >= I_BUCKET && s.id <= I_LAVABUCKET) { useBucket(); return; } if (s.id == I_REMOTE) { if (in->rmbHit) openRemote(); return; }
         if (d.kind == K_HOE && hasTgt) { u8 b = w.get(tgt); if ((b == DIRT || b == GRASS) && !(w.fl(tgt.x, tgt.y + 1, tgt.z) & F_SOLID)) { if (w.get(tgt.x, tgt.y + 1, tgt.z) != AIR) breakBlock(tgt.x, tgt.y + 1, tgt.z); w.set(tgt, TILLED); sfx(S_PLACE, ctr(tgt)); swingT = 1; cd = 0.15f; } return; }
         if (d.kind == K_SEED) { if (hasTgt) { iv3 p = tgt; if (w.get(p) >= WHEAT0 && w.get(p) <= GCAP3) return; if (w.get(p) == TILLED && w.get(p.x, p.y + 1, p.z) == AIR) { plant(p.x, p.y + 1, p.z, d.val); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.12f; } else if (in->rmbHit) toast("Plant it on tilled soil. Use a hoe on dirt."); } return; }
         if (d.kind >= K_HELM && d.kind <= K_LEGS) { if (in->rmbHit) { toast("Wearing: " + d.name); std::swap(s, armor[d.kind - K_HELM]); sui(S_PICKUP, 0.5f); cd = 0.25f; } return; }
@@ -337,6 +347,7 @@ struct Game {
         if (in->pressed['C'] && ride < 0) { int b = -1; float bd = 7; for (size_t i = 0; i < el.size(); i++) { float d = tmax(fabsf(el[i].x + 0.5f - pos.x), fabsf(el[i].z + 0.5f - pos.z)); if (d < bd) { bd = d; b = (int)i; } } if (b < 0) toast("No elevator shaft nearby."); else { Elev& e = el[b]; callE = b; callY = floorf(pos.y + 0.1f); e.dir = e.y > pos.y ? -1 : 1; e.v = 0; toast("Elevator called."); sui(S_CLINK, 0.4f, 0.7f); } }
         if (callE >= 0) { if (callE >= (int)el.size()) callE = -1; else { Elev& e = el[callE]; if (e.dir == 0 || (e.dir > 0 && e.y >= callY - 0.2f) || (e.dir < 0 && e.y <= callY - 0.2f)) { if (e.dir) e.y = callY - 0.2f; e.dir = 0; e.v = 0; callE = -1; } } }
         if (in->pressed['Q']) { if (hookOn) hookOn = false; else if (hasItem(I_GRAPPLE)) { iv3 h, p; float t; if (w.ray(eye(), look(), 42, h, p, t, false)) { hookOn = true; hookP = eye() + look() * tmax(0.0f, t - 0.3f); ride = -1; sfx(S_HOOK, eye(), 0.6f); } else sui(S_DENY, 0.2f); } else toast("You need a Grapple for that."); }
+        if (in->pressed['T']) { if (hasItem(I_REMOTE)) openRemote(); else toast("You need a Remote Terminal for that."); }
         if (in->pressed['H']) for (int i = 0; i < NINV; i++) if (inv[i].id == I_HEAL && inv[i].n) { drinkOrEat(i); break; }
         float t; hasTgt = w.ray(eye(), look(), 5.4f, tgt, tprev, t, true); if (hasTgt && w.get(tgt) == BOTTOM && ((unsigned)tgt.x > 255 || (unsigned)tgt.z > 255)) hasTgt = false; cd -= dt; swingT = tmax(0.0f, swingT - dt * 4.2f); recoil = tmax(0.0f, recoil - dt * 7);
         updateDig(dt); if (in->rmb && cd <= 0) { Stack& s = inv[sel]; int k = s.n ? ID[s.id].kind : 0; if (in->rmbHit && s.n && s.id >= I_CANTEEN && s.id < I_CANTEEN_FULL && waterAhead()) { s.id = I_CANTEEN_FULL; ever[s.id] = true; sfx(S_SPLASH, eye(), 0.4f, 1.2f); cd = 0.4f; swingT = 1; eatT = 0; } else if ((k == K_FOOD || k == K_POTION) && !(hasTgt && in->rmbHit && usable(w.get(tgt)))) { eatT += dt; if (eatT > 0.55f) { drinkOrEat(sel); eatT = 0; cd = 0.3f; } } else { useRight(); } } else if (!in->rmb) eatT = 0;
@@ -362,7 +373,7 @@ struct Game {
         time += dt; w.now = time; w.stream(clampi(ifloor(pos.y) >> 5, 0, LAYERS + 3)); if (!started) return; if (screen != SC_NONE) lmbSpent = rmbSpent = true; if (screen == SC_PAUSE || screen == SC_TITLE) return; played += dt; dayT += dt / 780; if (dayT >= 1) { dayT -= 1; days++; } if (crDay != days) rollCrave();
         glows.clear(); stT -= dt; if (stT <= 0) { stT = 0.25f; stations(); }
         if (screen == SC_NONE) playerInput(dt); else if (screen != SC_DEAD) { Input z = {}; Input* k = in; in = &z; updatePlayer(dt); in = k; } else deadT += dt;
-        updateElev(dt); updateMachines(dt); updateCrops(dt); updateDrops(dt); spawnTick(dt); updateMobs(dt); updateProj(dt); updateHaz(dt); updateFx(dt); flowT += dt; if (flowT > 0.07f) { flowT = 0; w.flow(700); }
+        updateElev(dt); updateMachines(dt); storageTick(dt); updateCrops(dt); updateDrops(dt); spawnTick(dt); updateMobs(dt); updateProj(dt); updateHaz(dt); updateFx(dt); flowT += dt; if (flowT > 0.07f) { flowT = 0; w.flow(700); }
         lensT -= dt; if (relic(4) && lensT <= 0) { lensT = 0.6f; lens.clear(); iv3 c = ::fl(eye()); for (int k = -11; k <= 11; k++) for (int j = -11; j <= 11; j++) for (int i = -11; i <= 11; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if ((b > O_COAL && b <= O_HEART) || b == LIFE || b == CHEST) { iv3 p = { c.x + i, c.y + j, c.z + k }; if (lens.size() < 160) lens.push_back(p); } } }
         if (dead) { hp = 0; screen = SC_DEAD; hookOn = false; }
         saveT += dt; if (saveT > 90 && boss < 0 && hp > 0 && !quiet) { saveT = 0; save(); }
@@ -383,7 +394,8 @@ struct Game {
     std::string savePath() const { return dir + "satisfy.sav"; }
     bool hasSave() const { return GetFileAttributesA(savePath().c_str()) != INVALID_FILE_ATTRIBUTES || GetFileAttributesA(bakPath().c_str()) != INVALID_FILE_ATTRIBUTES; }
     // Version 2 saves come from before thirst, temperature and nutrients, when there were fewer kinds of item, and version 3 from before gear slots. From 4 on the file says how many kinds it knew.
-    template<class F> void fields(F io, int ver) { io(&pos, sizeof pos); io(&spawn, sizeof spawn); io(&recallPos, sizeof recallPos); io(&hasRecall, 1); io(&yaw, 4); io(&pitch, 4); io(&hp, 4); io(&food, 4); io(&dayT, 4); io(&sel, 4); io(&life, 4); io(&bossDead, 4); io(&relics, 4); io(&deaths, 4); io(&days, 4); io(&played, 8); io(inv, sizeof inv); io(armor, sizeof armor); int kinds = ver < 3 ? I_RELIC_END + 1 : ver < 4 ? I_VEST + 1 : I_COUNT; if (ver >= 4) { io(&kinds, 4); kinds = clampi(kinds, 0, I_COUNT); } io(ever, kinds); io(&maxDepth, 4); io(&wide, 1); io(&digPot, 4); io(&stonePot, 4); if (ver >= 3) { io(&water, 4); io(&body, 4); io(nut, sizeof nut); io(&warmT, 4); io(&coolT, 4); } if (ver >= 4) io(gear, sizeof gear); if (ver >= 5) { io(&crId, 4); io(&crN, 4); io(&crDay, 4); io(&fedN, 4); io(&bless, 4); } io(w.top, sizeof w.top); }
+    template<class F> void fields(F io, int ver) { io(&pos, sizeof pos); io(&spawn, sizeof spawn); io(&recallPos, sizeof recallPos); io(&hasRecall, 1); io(&yaw, 4); io(&pitch, 4); io(&hp, 4); io(&food, 4); io(&dayT, 4); io(&sel, 4); io(&life, 4); io(&bossDead, 4); io(&relics, 4); io(&deaths, 4); io(&days, 4); io(&played, 8); io(inv, sizeof inv); io(armor, sizeof armor); int kinds = ver < 3 ? I_RELIC_END + 1 : ver < 4 ? I_VEST + 1 : I_COUNT; if (ver >= 4) { io(&kinds, 4); kinds = clampi(kinds, 0, I_COUNT); } io(ever, kinds); io(&maxDepth, 4); io(&wide, 1); io(&digPot, 4); io(&stonePot, 4); if (ver >= 3) { io(&water, 4); io(&body, 4); io(nut, sizeof nut); io(&warmT, 4); io(&coolT, 4); } if (ver >= 4) io(gear, sizeof gear); if (ver >= 5) { io(&crId, 4); io(&crN, 4); io(&crDay, 4); io(&fedN, 4); io(&bless, 4); } if (ver >= 6) { io(&charge, 4); io(&linkPos, sizeof linkPos); } io(w.top, sizeof w.top); }
     std::string loadMsg; std::string bakPath() const { return savePath() + ".bak"; } bool save(); bool load(); bool loadFrom(const std::string& path); void repair();
 };
+#include "storage.h"
 #include "save.h"

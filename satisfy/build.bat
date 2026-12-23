@@ -57,7 +57,10 @@ rem Developer self-test: only runs when obj\autotest exists (obj\ is never commi
 rem rules, and leaves screenshots and a log in test_results\.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
+  echo Graphics card in use by other programs, before and after the tests:
+  nvidia-smi --query-gpu=utilization.gpu,clocks.gr,memory.used --format=csv,noheader 2>nul
   start "" /wait satisfy.exe --test
+  nvidia-smi --query-gpu=utilization.gpu,clocks.gr,memory.used --format=csv,noheader 2>nul
   type test_results\satisfy.log
 )
 call :unlock satisfy_prebuilt.exe

@@ -17,7 +17,7 @@ enum Block : u8 {
     WHEAT0, WHEAT1, WHEAT2, WHEAT3, POT0, POT1, POT2, POT3, GCAP0, GCAP1, GCAP2, GCAP3,
     TALLGRASS, FLOWER, GLOWCAP, SHARD, BONEPILE, LIFE,
     TORCH, LAMP, LADDER, CHEST, BENCH, FURNACE, ANVIL, BED, ALTAR,
-    BELT, DRILL1, DRILL2, DRILL3, SMELTER, GENERATOR, SOLAR, GEOTHERM, PYLON, TURRET, ASSEMBLER, FARMER, SCAFFOLD, CONDENSER, CLIMATE, CAMPFIRE, FROSTLAMP, OFFERING, SAPLING,   // saves store these numbers: only ever add at the end
+    BELT, DRILL1, DRILL2, DRILL3, SMELTER, GENERATOR, SOLAR, GEOTHERM, PYLON, TURRET, ASSEMBLER, FARMER, SCAFFOLD, CONDENSER, CLIMATE, CAMPFIRE, FROSTLAMP, OFFERING, SAPLING, STORECORE, TERMINAL, IMPORTER, EXPORTER,   // saves store these numbers: only ever add at the end
     B_COUNT
 };
 
@@ -34,8 +34,10 @@ enum Item : u16 {
     I_RELIC, I_RELIC_END = I_RELIC + 7,
     I_FLASK, I_WATER, I_TEA, I_ICEWATER, I_APPLE, I_COAT, I_VEST,
     I_CANTEEN, I_CANTEEN_FULL = I_CANTEEN + 5, I_PACK, I_MASK, I_LUNCHBOX, I_THERMOS, I_SUIT, I_JUICE, I_BROTH, I_FROZEN, I_SALAD, I_RATION,
+    I_REMOTE, I_BUCKET, I_WATERBUCKET, I_LAVABUCKET,
     I_COUNT
 };
+static_assert(B_COUNT <= 128 && I_COUNT <= 320, "block and item pictures share one texture array (art.h)");
 
 struct BlockDef { const char* name; float hard; u8 tier; u16 fl; u16 drop; u32 col, col2, emit; };
 static BlockDef BD[256];
@@ -187,12 +189,14 @@ static void initData() {
     bd(SMELTER, "Auto-Smelter", 0.6f, 0, M, -1, 0x9a5a48, 0xffa040, 0x803808); bd(GENERATOR, "Coal Generator", 0.6f, 0, M, -1, 0x5a6a5a, 0xf0b030, 0x402c08); bd(SOLAR, "Solar Panel", 0.4f, 0, F_SOLID | F_MODEL | F_MACH, -1, 0x24489a, 0xa8c8f0); bd(GEOTHERM, "Geothermal Tap", 0.6f, 0, M, -1, 0x7a3a24, 0xffc040, 0x803808);
     bd(PYLON, "Power Pylon", 0.3f, 0, F_SOLID | F_MODEL | F_MACH, -1, 0x9aa0a6, 0x60d0ff, 0x103848); bd(TURRET, "Turret", 0.6f, 0, F_SOLID | F_MODEL | F_MACH, -1, 0x707880, 0xff5040); bd(ASSEMBLER, "Assembler", 0.6f, 0, M, -1, 0x4a6a9a, 0xd0e0f0); bd(FARMER, "Auto-Farmer", 0.6f, 0, M, -1, 0x5a9a4a, 0xe8d8a0); bd(SCAFFOLD, "Scaffold", 0.1f, 0, F_SOLID | F_RAY | F_CUT, -1, 0xc8a060, 0x8a6236); bd(CONDENSER, "Condenser", 0.6f, 0, M, -1, 0x4a7a8a, 0x60c8ff, 0x0c2c40); bd(CLIMATE, "Climate Unit", 0.6f, 0, M, -1, 0xb8bcc0, 0xff7040, 0x203038);
     bd(CAMPFIRE, "Campfire", 0.2f, 0, PLANT, -1, 0xff8a28, 0x6b4a2c, 0xffa050); bd(FROSTLAMP, "Frost Lantern", 0.4f, 0, FULL, -1, 0x6ab4dc, 0x2c5a84, 0x1c4460); bd(OFFERING, "Offering Bowl", 0.6f, 0, FULL, -1, 0x6c6470, 0xa82840, 0x200408); bd(SAPLING, "Sapling", 0.05f, 0, PLANT, -1, 0x5fa83c, 0x6b4a2c);
+    bd(STORECORE, "Storage Core", 0.6f, 0, M, -1, 0x3a4664, 0x70e0ff, 0x1c5070); bd(TERMINAL, "Terminal", 0.6f, 0, M, -1, 0x5a6478, 0x70ffb0, 0x184830); bd(IMPORTER, "Import Port", 0.4f, 0, M, -1, 0x4c5668, 0x60a8ff); bd(EXPORTER, "Export Port", 0.4f, 0, M, -1, 0x4c5668, 0xffa848);
 
     for (int i = 2; i < B_COUNT; i++) it(i, BD[i].name, 999, K_BLOCK, i, BD[i].col, "");
     ID[TORCH].desc = "Light. Monsters won't spawn near it."; ID[LADDER].desc = "Climb with W or Space. Placing one on a ladder extends it downward."; ID[CHEST].desc = "30 slots. Belts leading away from it take items out."; ID[BENCH].desc = "Stand near it to craft tools and furniture."; ID[FURNACE].desc = "Stand near it to smelt bars and cook."; ID[ANVIL].desc = "Stand near it to work metal and build machines."; ID[BED].desc = "Use it to set your respawn point. Skips the night on the surface.";
     ID[BELT].desc = "Moves items the way you face when placing it. Look steeply up or down to place a vertical lift."; ID[DRILL1].desc = "Bores a 3x3 shaft straight down and sifts ore out of the rock. Digs down through the Bone Beds. 4 power."; ID[DRILL2].desc = "Bores a 5x5 shaft. Digs down through the Furnace. 8 power."; ID[DRILL3].desc = "Bores a 7x7 shaft through anything but a seal. 16 power.";
     ID[SMELTER].desc = "1 ore becomes 1 bar, no coal. 3 power."; ID[GENERATOR].desc = "Burns coal for 12 power. Feed it by hand or belt."; ID[SOLAR].desc = "4 power in daylight. Needs open sky."; ID[GEOTHERM].desc = "30 power, forever. Only works deeper than 4000."; ID[PYLON].desc = "Powers machines within 8 blocks. Links to pylons within 40."; ID[TURRET].desc = "Shoots monsters within 18 blocks. 2 power."; ID[ASSEMBLER].desc = "Crafts one recipe over and over from what you feed it. 3 power."; ID[FARMER].desc = "Harvests and replants crops within 4 blocks. 2 power."; ID[SCAFFOLD].desc = "Cheap, light, breaks instantly.";
-    ID[SAPLING].desc = "Grows into a tree at any depth. Plant it on dirt, grass or glowmoss with 5 open blocks above and sky, a lamp or a torch for light. Falls out of leaves."; ID[OFFERING].desc ="The hole craves something new every day. Feed it here for bars, supplies and a blessing: faster digging and richer ore for 8 minutes.";
+    ID[STORECORE].desc = "Joins every chest on its power network into one storage. 6 power."; ID[TERMINAL].desc = "See, search, take, store and craft from the whole storage. Needs a Storage Core on the network. 1 power."; ID[IMPORTER].desc = "Belts, drills, farmers and smelters touching it feed the storage. 1 power."; ID[EXPORTER].desc = "Feeds one item you pick from storage into the belts and machines touching it. 1 power.";
+    ID[SAPLING].desc ="Grows into a tree at any depth. Plant it on dirt, grass or glowmoss with 5 open blocks above and sky, a lamp or a torch for light. Falls out of leaves."; ID[OFFERING].desc ="The hole craves something new every day. Feed it here for bars, supplies and a blessing: faster digging and richer ore for 8 minutes.";
     ID[CAMPFIRE].desc ="Warms the air by 30 C within 4 blocks, and cooks food and drinks. Monsters won't spawn near it."; ID[FROSTLAMP].desc = "Cools the air by 22 C within 4 blocks. No power needed.";
     ID[CONDENSER].desc ="Fills empty flasks with water out of the air, at any depth. 3 power."; ID[CLIMATE].desc = "Keeps the air within 10 blocks at a comfortable 20 C, in ice or fire. 4 power."; ID[ICE].desc = "Melt it at a furnace for water, or drop it in a flask to keep cool."; ID[LAMP].desc = "Bright. Crops grow under it."; ID[GLASS].desc = "Lets light through.";
     it(I_GEL, "Gel", 999, K_MISC, 0, 0x8fd06a, "Sticky and flammable."); it(I_COAL, "Coal", 999, K_MISC, 0, 0x2c2c32, "Fuel for furnaces and generators.");
@@ -219,6 +223,7 @@ static void initData() {
     it(I_THERMOS, "Thermos", 1, K_GEAR, 5, 0xb8c4cc, "Gear. Warming and cooling drinks last twice as long."); it(I_SUIT, "Climate Suit", 1, K_GEAR, 6, 0xf08030, "Gear. Coat and vest in one: good from -20 C to 57 C.");
     it(I_JUICE, "Apple Juice", 99, K_POTION, 8, 0xe8a030, "+50 water and plenty of greens."); it(I_BROTH, "Hot Broth", 99, K_POTION, 9, 0xb05a28, "+45 water, +25 food and protein. Keeps the cold off for 4 min.");
     it(I_FROZEN, "Frozen Apple", 999, K_FOOD, 12, 0x90c8f0, "+12 food, +20 water. Keeps the heat off for 2 min."); it(I_SALAD, "Glowcap Salad", 999, K_FOOD, 25, 0x58c878, "+25 food, mostly greens. No fire needed."); it(I_RATION, "Ration Bar", 999, K_FOOD, 50, 0xb88848, "+50 food and a bit of everything. Made for long digs.");
+    it(I_REMOTE, "Remote Terminal", 1, K_TOOL, 6, 0x70ffb0, "Press T to open your storage from any depth. Works from the bag. A full charge lasts 100 seconds. Refills near a powered terminal."); it(I_BUCKET, "Bucket", 16, K_TOOL, 7, 0xb0aca4, "Right click water or lava to scoop it up."); it(I_WATERBUCKET, "Water Bucket", 16, K_TOOL, 8, 0x4a9cf0, "Right click to pour. Turns lava to basalt."); it(I_LAVABUCKET, "Lava Bucket", 16, K_TOOL, 9, 0xff7a20, "Right click to pour. Mind your feet.");
     // stations: 0 by hand, then the block id of the bench you must stand near
     rc(PLANK, 4, 0, LOG_, 1); rc(BENCH, 1, 0, PLANK, 8); rc(TORCH, 4, 0, PLANK, 1, I_COAL, 1); rc(TORCH, 3, 0, PLANK, 1, I_GEL, 1); rc(LADDER, 6, 0, PLANK, 2); rc(SCAFFOLD, 8, 0, PLANK, 2);
     rc(I_PICK, 1, BENCH, PLANK, 6); rc(I_SWORD, 1, BENCH, PLANK, 5); rc(FURNACE, 1, BENCH, STONE, 20, PLANK, 4); rc(CHEST, 1, BENCH, PLANK, 10); rc(I_HOE, 1, BENCH, PLANK, 5, STONE, 2); rc(I_BOW, 1, BENCH, PLANK, 8, I_FANG, 2); rc(I_ARROW, 20, BENCH, PLANK, 2, STONE, 2); rc(BED, 1, BENCH, PLANK, 12, LEAVES, 12); rc(BRICK, 8, BENCH, STONE, 8);
@@ -238,6 +243,7 @@ static void initData() {
     rc(CONDENSER, 1, ANVIL, I_BAR + 1, 5, GLASS, 4, I_GEAR, 2, I_CIRCUIT, 2); rc(CLIMATE, 1, ANVIL, I_BAR + 2, 8, ICE, 8, I_GEAR, 4, I_CIRCUIT, 3);
     rc(CAMPFIRE, 1, 0, LOG_, 3, STONE, 4); rc(FROSTLAMP, 1, BENCH, ICE, 6, GLASS, 2, I_CRYSTAL, 2); rc(I_CANTEEN, 1, ANVIL, I_BAR + 1, 4, I_GEL, 2); rc(I_PACK, 1, ANVIL, I_FLASK, 2, I_BAR + 1, 6, I_GEAR, 2, I_GEL, 4); rc(I_MASK, 1, ANVIL, I_BAR + 3, 6, GLASS, 2, I_CIRCUIT, 2); rc(I_LUNCHBOX, 1, ANVIL, I_BAR, 8, I_GEAR, 2, PLANK, 4);
     rc(I_THERMOS, 1, ANVIL, I_BAR + 2, 5, GLASS, 2, I_FLASK, 1); rc(I_SUIT, 1, ANVIL, I_COAT, 1, I_VEST, 1, I_BAR + 5, 10, I_CIRCUIT, 6); rc(I_JUICE, 1, 0, I_WATER, 1, I_APPLE, 3); rc(I_BROTH, 1, FURNACE, I_WATER, 1, I_MEAT, 2, I_POTATO, 1); rc(I_FROZEN, 2, 0, I_APPLE, 2, ICE, 1); rc(I_SALAD, 1, 0, I_MUSHROOM, 2, I_APPLE, 1); rc(I_RATION, 3, BENCH, I_STEAK, 2, I_WHEAT, 4, I_APPLE, 3); rc(OFFERING, 1, BENCH, STONE, 12, I_GEL, 3);
+    rc(STORECORE, 1, ANVIL, I_BAR + 2, 10, I_CIRCUIT, 8, I_GEAR, 4, I_CRYSTAL, 4); rc(TERMINAL, 1, ANVIL, I_BAR + 2, 4, I_CIRCUIT, 4, GLASS, 2); rc(IMPORTER, 2, ANVIL, I_BAR + 1, 4, I_GEAR, 2, I_CIRCUIT, 1); rc(EXPORTER, 2, ANVIL, I_BAR + 1, 4, I_GEAR, 2, I_CIRCUIT, 2); rc(I_REMOTE, 1, ANVIL, TERMINAL, 1, I_BAR + 4, 6, I_CIRCUIT, 10, I_CRYSTAL, 8); rc(I_BUCKET, 1, ANVIL, I_BAR + 1, 3);
 }
 // What a food does for you: protein, grain, greens, and water.
 struct Meal { float n[3], water; };

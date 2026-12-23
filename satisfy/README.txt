@@ -25,6 +25,7 @@ CONTROLS
   F               3x3 digging (needs a Silver Pick)
   Q               Grapple
   H               Drink a healing flask (one every 8 seconds)
+  T               Open your storage with a Remote Terminal
   C               Call the nearest elevator
   R, F            On an elevator: ride up, ride down (again to stop)
   X               On an elevator: pack it up
@@ -176,6 +177,26 @@ MACHINES
                   4000. Pylons power machines within 8 blocks and link to
                   each other up to 40 apart.
   Elevator        Place it in a 3x3 shaft. It goes as far as the shaft does.
+
+Bucket (3 iron bars). Right click water or lava to scoop it up, right click again
+to pour. Water poured on lava makes basalt, and so does lava poured on water.
+
+
+SHARED STORAGE
+
+  Storage Core    Joins every chest on its power network into one storage. A
+                  chest counts if it is within 8 blocks of a pylon. 6 power.
+  Terminal        One window for all of it: search, take, store, and craft from
+                  storage with any workbench, furnace or anvil within 4 blocks.
+  Import Port     Whatever a belt, drill, farmer, smelter or assembler touching
+                  it puts out goes into storage.
+  Export Port     Pick one item, and it feeds the belts and machines touching it.
+                  Machines get up to 20 at a time.
+  Remote Terminal Press T to open the last terminal you used from any depth. A
+                  charge lasts 100 seconds and refills in 20 near a terminal.
+
+Items stay in the chests, so nothing is lost if the power fails. Pylons reach 40
+blocks, so a line of them down your shaft joins two bases into one storage.
 
 
 FARMING

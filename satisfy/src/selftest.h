@@ -3,12 +3,16 @@
 // then c measures frame time once they are done, so nothing else is using the graphics card.
 #pragma once
 #include <psapi.h>
+// People use this PC while the tests run: at most 10 processor threads, and only when nothing else wants them. The parts inherit both.
+static void goEasy() { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); DWORD_PTR mine = 0, all = 0, m = 0; if (!GetProcessAffinityMask(GetCurrentProcess(), &mine, &all)) return; int n = 0; for (int i = 0; i < 64 && n < 10; i++) if (mine >> i & 1) { m |= (DWORD_PTR)1 << i; n++; } SetProcessAffinityMask(GetCurrentProcess(), m); }
 static int runParts() {
-    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 17; static const char PT[] = "nefhklmpogqjbdai"; HANDLE h[NP] = {}; int bad = 0;
+    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 18; static const char PT[] = "nefhklmpogqjbdrai"; HANDLE h[NP] = {}; int bad = 0;
+    // letters written in obj\autotest pick which parts to run; an empty file runs them all
+    char only[64] = ""; if (FILE* pf = fopen("obj\\autotest", "r")) { if (!fgets(only, sizeof only, pf)) only[0] = 0; fclose(pf); } only[strcspn(only, "\r\n ")] = 0; if (only[0]) LOG("     ONLY parts %s and c", only);
     // longest first, and never more at once than the processor and the memory have room for
     auto freeMB = []() { MEMORYSTATUSEX q = { sizeof q }; GlobalMemoryStatusEx(&q); return (int)(tmin(q.ullAvailPageFile, q.ullAvailPhys + (4ull << 30)) >> 20); }; const int mem0 = freeMB(); LOG("     %d MB of memory free", mem0);
-    const int room = clampi(tmin((int)std::thread::hardware_concurrency() - 2, (mem0 - 3000) / 1500), 2, 13); auto running = [&]() { int n = 0; for (HANDLE q : h) if (q && WaitForSingleObject(q, 0) == WAIT_TIMEOUT) n++; return n; }; LOG("     up to %d test parts at once", room);
-    for (int i = 0; PT[i]; i++) { while (running() >= room || (running() && freeMB() < 3000)) Sleep(20); snprintf(cl, sizeof cl, "\"%s\" --test=%c", exe, PT[i]); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (CreateProcessA(0, cl, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { h[i] = pi.hProcess; CloseHandle(pi.hThread); } else { LOG("FAIL could not start part %c", PT[i]); bad++; } }
+    const int room = clampi(tmin((int)std::thread::hardware_concurrency() - 2, (mem0 - 3000) / 1500), 2, 10); auto running = [&]() { int n = 0; for (HANDLE q : h) if (q && WaitForSingleObject(q, 0) == WAIT_TIMEOUT) n++; return n; }; LOG("     up to %d test parts at once", room);
+    for (int i = 0; PT[i]; i++) { if (only[0] && !strchr(only, PT[i])) continue; while (running() >= room || (running() && freeMB() < 3000)) Sleep(20); snprintf(cl, sizeof cl, "\"%s\" --test=%c", exe, PT[i]); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (CreateProcessA(0, cl, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { h[i] = pi.hProcess; CloseHandle(pi.hThread); } else { LOG("FAIL could not start part %c", PT[i]); bad++; } }
     for (int i = 0; i < NP; i++) if (h[i]) { DWORD ec = 99; WaitForSingleObject(h[i], INFINITE); GetExitCodeProcess(h[i], &ec); PROCESS_MEMORY_COUNTERS mc = { sizeof mc }; K32GetProcessMemoryInfo(h[i], &mc, sizeof mc); LOG("     part %c used %d MB at most", PT[i], (int)(mc.PeakPagefileUsage >> 20)); CloseHandle(h[i]); if (ec) { LOG("FAIL part %c ended with %d", PT[i], (int)ec); bad++; } char p[MAX_PATH], b[4096]; snprintf(p, sizeof p, "%ssatisfy_%c.log", g_dir, PT[i]); FILE* f = fopen(p, "r"); if (f) { while (fgets(b, sizeof b, f)) { b[strcspn(b, "\r\n")] = 0; LOG("%s", b); } fclose(f); } }
     return bad;
 }
