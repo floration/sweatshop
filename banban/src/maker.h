@@ -6,33 +6,42 @@
 // The board being made is kept as level text (see levels.h), so what you see is always something that can be saved, copied and played.
 struct Grid {
     std::string g; int n = 5;
-    static char join(int tile, char item) { static const char* K = ".#xE><m_w"; if (item == 'c') return tile == T_GOAL ? 'C' : tile == T_PAD ? 'q' : 'c'; if (item == 'o') return tile == T_GOAL ? '*' : tile == T_PAD ? 'e' : 'o'; if (item == 'b') return tile == T_GOAL ? 'B' : tile == T_PAD ? 'f' : 'b'; if (item == 'P') return tile == T_GOAL ? 'Q' : tile == T_PAD ? 'A' : 'P'; if (item == 'S') return tile == T_GOAL ? 'Z' : tile == T_PAD ? 'z' : 'S'; return K[tile]; }
-    static int tileOf(char c) { switch (c) { case '#': return T_WALL; case 'x': case '*': case 'B': case 'Q': case 'Z': case 'C': return T_GOAL; case 'E': case 'e': case 'f': case 'A': case 'z': case 'q': return T_PAD; case '>': return T_CW; case '<': return T_CCW; case 'm': return T_MIRROR; case '_': return T_BUTTON; case 'w': return T_BED; } return T_FLOOR; }
-    static char itemOf(char c) { switch (c) { case 'o': case '*': case 'e': return 'o'; case 'b': case 'B': case 'f': return 'b'; case 'P': case 'Q': case 'A': return 'P'; case 'S': case 'Z': case 'z': return 'S'; case 'c': case 'C': case 'q': return 'c'; } return 0; }
-    char& at(int x, int y) { return g[(size_t)(y + 1) * (n + 3) + x + 1]; }
+    static char join(int tile, char item) { static const char* K = ".#xE><m_w", * I = "ocbPSl", * F = "ocbPSl", * G = "*CBQZL", * E = "eqfAzy"; const char* p = item ? strchr(I, item) : 0; return p ? (tile == T_GOAL ? G : tile == T_PAD ? E : F)[p - I] : K[tile]; }
+    static int tileOf(char c) { switch (c) { case '#': return T_WALL; case 'x': case '*': case 'B': case 'Q': case 'Z': case 'C': case 'L': return T_GOAL; case 'E': case 'e': case 'f': case 'A': case 'z': case 'q': case 'y': return T_PAD; case '>': return T_CW; case '<': return T_CCW; case 'm': return T_MIRROR; case '_': return T_BUTTON; case 'w': return T_BED; } return T_FLOOR; }
+    static char itemOf(char c) { switch (c) { case 'o': case '*': case 'e': return 'o'; case 'b': case 'B': case 'f': return 'b'; case 'P': case 'Q': case 'A': return 'P'; case 'S': case 'Z': case 'z': return 'S'; case 'c': case 'C': case 'q': return 'c'; case 'l': case 'L': case 'y': return 'l'; } return 0; }
+    bool two() const { return g.find('|') != std::string::npos; }
+    char& at(int x, int y, int f = 0) { const int w = n + 2; return g[(size_t)(f * (w * w + w) + (y + 1) * (w + 1) + x + 1)]; }
+    int cell(int x, int y, int f) const { return f * n * n + y * n + x; }
+    bool high(int c) const { const size_t p = g.find('^'); if (p != std::string::npos) for (size_t i = p + 1; i + 1 < g.size(); i += 2) if ((g[i] - '0') * 10 + g[i + 1] - '0' == c) return true; return false; }
+    void raise(int c, bool on) { if (high(c) == on) return; if (on) { if (g.find('^') == std::string::npos) g += '^'; g += (char)('0' + c / 10); g += (char)('0' + c % 10); return; } for (size_t i = g.find('^') + 1; i + 1 < g.size(); i += 2) if ((g[i] - '0') * 10 + g[i + 1] - '0' == c) { g.erase(i, 2); return; } }
     int pieces() { int k = 0; for (char c : g) { char i = itemOf(c); k += i && i != 'P'; } return k; }
-    void blank(int size) { n = size; g.clear(); for (int y = -1; y <= n; y++) { if (y >= 0) g += '/'; for (int x = -1; x <= n; x++) g += x < 0 || y < 0 || x >= n || y >= n ? '#' : '.'; } }
+    void blank(int size, bool back = false) { n = size; g.clear(); for (int f = 0; f < 1 + back; f++) { if (f) g += '|'; for (int y = -1; y <= n; y++) { if (y >= 0) g += '/'; for (int x = -1; x <= n; x++) g += x < 0 || y < 0 || x >= n || y >= n ? '#' : '.'; } } }
     void keepYou() { for (char c : g) if (itemOf(c) == 'P') return; for (int k = 0; k < 2; k++) for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (k || at(x, y) == '.') { at(x, y) = 'P'; return; } }
     void drop(char item) { for (char& c : g) if (itemOf(c) == item) c = join(tileOf(c), 0); }
+    void mend() { Level L; State s; if (!parseLevel(g.c_str(), L, s)) return; cleanLevel(L); g = levelText(L, s); }
     // text from outside: reject what can't be a board, quietly mend the rest
-    bool set(const std::string& in) {
-        std::string t = in; int w = (int)t.find('/'); if (w < 5 || w > MAXN + 2 || (int)t.size() != w * w + w - 1) return false; for (int i = 0; i < (int)t.size(); i++) { if ((i % (w + 1) == w) != (t[i] == '/')) return false; if (t[i] != '/' && !strchr(".#xE><mo*ebBfPQASZzcCq_w:", t[i])) return false; const int X = i % (w + 1), Y = i / (w + 1); if (t[i] == ':' && X && Y && X < w - 1 && Y < w - 1) return false; }
-        Grid q; q.g = t; q.n = w - 2; for (int y = -1; y <= q.n; y++) for (int x = -1; x <= q.n; x++) { bool ex = x < 0 || x >= q.n, ey = y < 0 || y >= q.n; if ((ex || ey) && q.at(x, y) != '#') { if (ex && ey) { q.at(x, y) = '#'; continue; } if (q.at(x, y) != ':') q.at(x, y) = '.'; char& in_ = q.at(tmax(0, tmin(q.n - 1, x)), tmax(0, tmin(q.n - 1, y))); if (in_ == '#') q.at(x, y) = '#'; } }
-        Level L; State s; if (!parseLevel(q.g.c_str(), L, s)) return false; g = levelText(L, s); n = q.n; return true;
+    bool set(const std::string& in) { if (in.size() > 400) return false; for (char c : in) if (!strchr(".#xE><mo*ebBfPQASZzcCq_wlLy:~/|^0123456789", c)) return false; Level L; State s; if (!parseLevel(in.c_str(), L, s)) return false; cleanLevel(L); g = levelText(L, s); n = L.n; return true; }
+    void rebuild(int size, bool back) {   // another size, or with or without a second side
+        if (back) size = tmin(size, MAXN2); if (size < 3 || size > MAXN) return; Grid o = *this; const bool had = two(); blank(size, back); const int m = tmin(n, o.n);
+        for (int f = 0; f < 1 + (back && had); f++) { for (int y = 0; y < m; y++) for (int x = 0; x < m; x++) { at(x, y, f) = o.at(x, y, f); if (o.high(o.cell(x, y, f))) raise(cell(x, y, f), true); } for (int k = 0; k < m; k++) { at(k, -1, f) = o.at(k, -1, f); at(k, n, f) = o.at(k, o.n, f); at(-1, k, f) = o.at(-1, k, f); at(n, k, f) = o.at(o.n, k, f); } }
+        keepYou(); if (back && !had) { at(n, n / 2) = '~'; if (at(n - 1, n / 2) == '#') at(n - 1, n / 2) = '.'; } mend();
     }
-    void resize(int size) { if (size < 3 || size > MAXN) return; Grid o = *this; blank(size); for (int y = 0; y < tmin(n, o.n); y++) for (int x = 0; x < tmin(n, o.n); x++) at(x, y) = o.at(x, y); for (int k = 0; k < tmin(n, o.n); k++) { if (at(k, 0) != '#') at(k, -1) = o.at(k, -1); if (at(k, n - 1) != '#') at(k, n) = o.at(k, o.n); if (at(0, k) != '#') at(-1, k) = o.at(-1, k); if (at(n - 1, k) != '#') at(n, k) = o.at(o.n, k); } keepYou(); }
-    // b: a character of the level format. Returns 0 if nothing changed, 1 if it did, 2 if there are too many pieces
-    int paint(int x, int y, char b) {
-        const bool ex = x < 0 || x >= n, ey = y < 0 || y >= n; if (ex && ey) return 0; const std::string old = g;
-        if (ex || ey) { const char was = at(x, y); if (b == '#' && was == '#') return 0; for (int k = 0; k < n; k++) at(ex ? x : k, ex ? k : y) = '#'; if (was != ':' && b != '#') { at(x, y) = was == '.' ? ':' : '.'; char& in = at(tmax(0, tmin(n - 1, x)), tmax(0, tmin(n - 1, y))); if (in == '#') in = '.'; } return g != old; }   // the rim: wall, door, shutter, wall
-        char& c = at(x, y); const char it = itemOf(c); int tl = tileOf(c);
-        if (b == '.') c = it == 'P' ? 'P' : '.';
-        else if (b == '#') { if (it == 'P') return 0; c = '#'; if (!y) at(x, -1) = '#'; if (y == n - 1) at(x, n) = '#'; if (!x) at(-1, y) = '#'; if (x == n - 1) at(n, y) = '#'; }
+    // b: a character of the level format, or ^ for raised floor. Returns 0 if nothing changed, 1 if it did, 2 if there are too many pieces
+    int paint(int x, int y, int f, char b) {
+        const bool ex = x < 0 || x >= n, ey = y < 0 || y >= n, back = two(); if (ex && ey) return 0; const std::string old = g;
+        if (ex || ey) { // the rim: wall, door, shutter, rolled edge if there is a side to roll to, wall
+            const char was = at(x, y, f); const char to = b == '#' ? '#' : was == '#' ? '.' : was == '.' ? ':' : was == ':' && ex && back ? '~' : '#'; if (to == '.' || to == ':') for (int k = 0; k < n; k++) { char& c = at(ex ? x : k, ex ? k : y, f); if (c != '~') c = '#'; }
+            at(x, y, f) = to; if (ex && back) at(x < 0 ? n : -1, y, 1 - f) = to == '~' ? '~' : at(x < 0 ? n : -1, y, 1 - f) == '~' ? '#' : at(x < 0 ? n : -1, y, 1 - f);
+            if (to != '#') { const int ix = tmax(0, tmin(n - 1, x)), iy = tmax(0, tmin(n - 1, y)); if (at(ix, iy, f) == '#') at(ix, iy, f) = '.'; if (to != '~') raise(cell(ix, iy, f), false); else if (at(n - 1 - ix, iy, 1 - f) == '#') at(n - 1 - ix, iy, 1 - f) = '.'; } mend(); return g != old; }
+        const int cl = cell(x, y, f); char& c = at(x, y, f); const char it = itemOf(c); int tl = tileOf(c);
+        if (b == '^') { if (tl == T_WALL) return 0; raise(cl, !high(cl)); }
+        else if (b == '.') { c = it == 'P' ? 'P' : '.'; raise(cl, false); }
+        else if (b == '#') { if (it == 'P') return 0; c = '#'; }
         else if (b == 'x') c = join(T_GOAL, it);
         else if (b == 'E') { for (char& q : g) if (tileOf(q) == T_PAD) q = join(T_FLOOR, itemOf(q)); c = join(T_PAD, it); }
         else if (strchr("><m_w", b)) { if (it == 'P') return 0; c = b; }
         else { if (it == 'P') return 0; if (tl != T_GOAL && tl != T_PAD) tl = T_FLOOR; if (b == 'P' || b == 'S') { drop(b); } else if (!it && pieces() >= MAXO) return 2; if (b == 'S' && !it && pieces() >= MAXO) { g = old; return 2; } c = join(tl, b); }
-        return g != old;
+        mend(); return g != old;
     }
 };
 
@@ -45,7 +54,7 @@ struct Checker {
 };
 
 // ---- thinks up fresh boards, one ahead of you
-static Spec freshSpec(int ch, int size) { Spec P = SPECS[ch]; static const int LO[3] = { 8, 21, 41 }, HI[3] = { 20, 40, 110 }; P.lo = LO[size]; P.hi = HI[size]; if (size) { P.n0 = tmax(P.n0, 5); P.n1 = tmax(P.n1, 6); P.c1 = tmax(P.c1, ch == 0 ? 3 : 2); } else { P.minSw = tmin(P.minSw, 1); P.b1 = tmin(P.b1, 2); P.bt1 = tmin(P.bt1, 1); } if (size == 2) P.c0 = tmax(P.c0, 1); return P; }
+static Spec freshSpec(int ch, int size) { Spec P = SPECS[setOf(ch, false)]; static const int LO[3] = { 8, 21, 41 }, HI[3] = { 20, 40, 120 }; P.lo = LO[size]; P.hi = HI[size]; if (size) { if (!P.two) { P.n0 = tmax(P.n0, 5); P.n1 = tmax(P.n1, 6); } P.c1 = tmax(P.c1, ch == 0 ? 3 : 2); } else { P.minSw = tmin(P.minSw, 1); P.b1 = tmin(P.b1, 2); P.bt1 = tmin(P.bt1, 1); } if (size == 2) P.c0 = tmax(P.c0, 1); return P; }
 struct Fresh {
     static const int NT = 3; HANDLE th[NT] = {}; volatile bool stop = false; volatile bool have = false; int mask = 0, size = 0; Cand got; int gotCh = 0; CRITICAL_SECTION cs; bool made = false; u32 seed = 0; struct Arg { Fresh* f; int id; } arg[NT];
     static DWORD WINAPI run(LPVOID p) {

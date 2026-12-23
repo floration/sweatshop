@@ -23,7 +23,7 @@ float sun(vec3 p, vec3 l, uint k, int skip) {
 float contact(vec3 p, uint k, int skip) {
     float ao = 1.0, half_ = float(lev[k].info.x + 2u) * 0.5; vec2 g = p.xz + half_, f = fract(g); ivec2 cl = ivec2(floor(g)); float h = clamp(1.0 - p.y / WH, 0.0, 1.0);
     if (wallAt(k, cl + ivec2(1, 0))) ao *= 1.0 - 0.38 * h * exp((f.x - 1.0) * 7.0); if (wallAt(k, cl - ivec2(1, 0))) ao *= 1.0 - 0.38 * h * exp(-f.x * 7.0); if (wallAt(k, cl + ivec2(0, 1))) ao *= 1.0 - 0.38 * h * exp((f.y - 1.0) * 7.0); if (wallAt(k, cl - ivec2(0, 1))) ao *= 1.0 - 0.38 * h * exp(-f.y * 7.0);
-    uint a = lev[k].info.y, n = lev[k].info.z; for (uint i = 0u; i < n; i++) { if (int(i) == skip) continue; vec3 bc = box[(a + i) * 2u].xyz, bh = box[(a + i) * 2u + 1u].xyz; vec3 d = max(abs(p - bc) - bh, 0.0); ao *= 1.0 - 0.45 * exp(-length(d) * 9.0 / max(bh.x * 2.2, 0.1)); }
+    uint a = lev[k].info.y, n = lev[k].info.z; for (uint i = 0u; i < n; i++) { if (int(i) == skip) continue; vec3 bc = box[(a + i) * 2u].xyz, bh = box[(a + i) * 2u + 1u].xyz; if (box[(a + i) * 2u].w > 0.5 && p.y > 0.03) continue; /* a raised floor only darkens the floor beside it */ vec3 d = max(abs(p - bc) - bh, 0.0); ao *= 1.0 - 0.45 * exp(-length(d) * 9.0 / max(bh.x * 2.2, 0.1)); }
     return ao;
 }
 float sq(vec2 p, float r) { vec2 d = abs(p); return max(d.x, d.y) - r; }
@@ -51,6 +51,8 @@ void main() {
     if (kd == 10) { // bed, pillow to the north, with a moon on the blanket
         float ed = sq(q, 0.45); if (ed > 0.0) discard; alb = mix(vec3(0.17, 0.22, 0.66), vec3(0.24, 0.31, 0.80), step(0.5, fract((q.x + q.y) * 6.0))); float fold = fil(-q.y - 0.10) ; vec2 pl = abs(q - vec2(0.0, -0.27)) - vec2(0.27, 0.075); float pd = length(max(pl, 0.0)) + min(max(pl.x, pl.y), 0.0) - 0.05; alb = mix(alb, vec3(0.80, 0.84, 0.95), 1.0 - fold); alb = mix(alb, vec3(0.62, 0.66, 0.84), fil(abs(q.y + 0.10) - 0.018)); alb = mix(alb, vec3(1.0), fil(pd)); alb = mix(alb, vec3(0.60, 0.64, 0.80), ln_(pd, 0.010));
         vec2 m = q - vec2(0.0, 0.16); float mo = fil(length(m) - 0.165) * (1.0 - fil(length(m - vec2(0.075, -0.045)) - 0.140)); vec3 e = vec3(1.0, 0.88, 0.35); alb = mix(alb, e, mo); glow = e * mo * (0.35 + 0.25 * sin(time * 2.0)); alb = mix(alb, vec3(0.42, 0.24, 0.13), fil(-(ed + 0.035))); }
+    if (kd == 11 || kd == 12) { // the edge you can walk over: arrows that run off the side
+        vec2 f = kd == 11 ? uv.xy : uv.yx; float s = kd == 11 ? fract(f.x * 2.0 + abs(f.y - 0.5) * 1.1 - time * 0.9) : fract(f.x * 2.0) - 0.05; float a = fil(abs(s - 0.45) - 0.20) * fil(abs(f.y - 0.5) - (kd == 11 ? 0.40 : 0.30)); float rail = fil(abs(abs(f.y - 0.5) - 0.455) - 0.022); vec3 e = vec3(0.20, 1.0, 0.72); alb = mix(vec3(0.05, 0.16, 0.20), e, max(a * 0.85, rail)); glow = e * max(a * 0.42, rail * 0.35); gloss = 0.25; }
     float haze = L.haze.a; vec3 P = lp + n * 0.012; float nl = max(dot(n, l), 0.0), sh = nl > 0.0 ? sun(P, l, k, own) : 0.0; float ao = lp.y > -0.05 ? contact(P, k, own) : 1.0;
     if (L.info.w > 0u && sh > 0.0) { uint pk = (L.info.w & 0xffffu) - 1u; vec4 h = vec4(P, 1.0); vec3 pp = vec3(dot(L.par[0], h), dot(L.par[1], h), dot(L.par[2], h)); vec3 pl = normalize(vec3(dot(L.par[0].xyz, l), dot(L.par[1].xyz, l), dot(L.par[2].xyz, l))); sh *= sun(pp, pl, pk, int(L.info.w >> 16)); }
     // lit in gamma space with a hemisphere and one sun, like the hardware

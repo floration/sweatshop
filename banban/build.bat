@@ -13,7 +13,9 @@ if not exist src\spv mkdir src\spv
 if not exist assets mkdir assets
 rem The art, fonts and sounds are the Dreamcast set of thesetthatcontainsallsets, copied here once
 set "DC=..\thesetthatcontainsallsets\dreamcast"
-set "SHEETS=01_turquoise-coast 02_graffiti-district 06_harbor-town-1986 12_music-planet 11_snow-resort 10_cosmic-station 13_casino-strip 15_zombie-estate 09_lost-pyramid 05_midnight-freeway"
+set "SHEETS=01_turquoise-coast 02_graffiti-district 06_harbor-town-1986 12_music-planet 11_snow-resort 10_cosmic-station 13_casino-strip 15_zombie-estate 09_lost-pyramid 05_midnight-freeway 14_jungle-relic 07_ocean-trench 08_rocket-base"
+rem A sheet that isn't here yet means the packed tiles are out of date
+for %%f in (%SHEETS%) do if not exist assets\%%f.png if exist assets\tiles.bin del assets\tiles.bin
 for %%f in (%SHEETS%) do if not exist assets\%%f.png copy /y "%DC%\tilesets\%%f.png" assets\ >nul
 for %%f in (04_crazy-meter 15_rocket-skate 11_net-lobby) do if not exist assets\%%f.ttf copy /y "%DC%\fonts\%%f.ttf" assets\ >nul
 for %%f in (02_ring-pickup 04_dash-release 05_homing-hit 07_can-shake 09_fare-bonus 10_heavy-kick 14_menu-whip 15_menu-decide 03_spin-charge) do if not exist assets\%%f.wav copy /y "%DC%\sfx\%%f.wav" assets\ >nul

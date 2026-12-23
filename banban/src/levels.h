@@ -1,10 +1,11 @@
-// levels.h - 160 boards: 8 a chapter, then 8 remixes a chapter. The outer ring is part of the text; a gap in it is a door, a : is a shutter.
+// levels.h - 208 boards: 8 for each of ten chapters, their remixes, then chapters 11 to 13 and theirs. The outer ring is part of the text; a gap in it is a door, a : is a shutter.
+// l ladder (L on a goal, y on your place)  ~ rolled edge  | the other side comes after this  ^ then the raised cells, two digits each
 // c clingy one (C on a goal, q on your place)  _ button  w bed  Z the spare on a goal  z the spare on your place
 // P you  S the spare you  E your place  o crate  b barrel  x goal  * crate on a goal  > < turntables  m mirror  # wall  Q you on a goal  e crate on your place
 // par is the fewest moves possible. The self test solves every board again and fails if a number here is wrong.
 #pragma once
 struct LevelDef { const char* name; int par; const char* map; const char* tip; };
-static const int NLEVELS = 160, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
+static const int NLEVELS = 208, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
 static const LevelDef LEVELS[NLEVELS] = {
     // Turquoise Coast: crates, and what happens to a stuck one
     { "Hello, me", 5, "######/#....#/#Po.x#/#....#/#...E#/######", "You are the little box. The board you are standing on is on your own head. Get the crate onto the yellow square, then stand on your own face." },
@@ -188,4 +189,59 @@ static const LevelDef LEVELS[NLEVELS] = {
     { "Red-eye", 72, "######.#/#x..w.E#/###....#/.o.m...#/#..#.#../#.#.##.#/#.SP...#/##.#####", "" },
     { "Lucid", 87, "#####.#/#E#.#.#/#x.wmo#/#.#S.../#.....#/....P.#/#####.#", "" },
     { "Which one woke up", 108, "#.######/.E..##w#/#.#.m.../##...#x#/#....#.#/##SP.m.#/#.o..#.#/########", "" },
+
+    // The third dimension. Jungle Relic: raised floor and ladders. Opens after the first chapter
+    { "Step up", 5, "#######/#.....#/#P.l..#/#.....#/#....E#/#.....#/#######^0409141924", "Part of you is higher than the rest. Push the ladder up against it and keep walking: you go over it in one move." },
+    { "Let it fall", 12, "#######/#.....#/#.x.o.#/#.....#/#Pl...#/#E#####/#######^0304080913141819", "Anything can fall off high ground. Nothing gets back up by itself." },
+    { "Treehouse", 16, "##.####/#e..#.#/#..lP.#/#....##/##....#/....x##/####.##^000508111213", "" },
+    { "Switchback", 30, "##.####/#....o#/#.Pl..#/#..##E#/#....##/#...x##/####.##^0409111516", "" },
+    { "Canopy", 43, "#######/##.x..#/#.l..E#/#Po.o.#/#..#..#/#.x..../####.##^080913", "" },
+    { "Temple stairs", 62, "#######/#P.#.##/.o....#/#l....#/#E..x.#/#.....#/####.##^0809121517", "" },
+    { "Overgrown", 77, "#####.#/#..#.P#/#.o#.o./##.xx##/#...#.#/...lE.#/##.####^010623", "" },
+    { "Lost city", 109, "###.###/#.Px.o#/#.....#/#lx#..#/#E.o.../#..#..#/#######^081517", "" },
+    // Ocean Trench: the other side. Opens after the first chapter
+    { "Flip side", 8, "######/#....#/#P...~/#....#/#....#/######|######/#....#/~....#/#....#/#..E.#/######", "The green edge leads round to your other side. Walk over it and all of you rolls over. Hold V to look underneath." },
+    { "Overboard", 12, "######/#....#/#P.o.~/#....#/#E...#/######|######/#....#/~..x.#/#....#/#....#/######", "Crates go round the edge too. The small map shows the side you can't see." },
+    { "Twilight zone", 20, "######/#.E..~/#..P.~/#....#/#....#/######|######/~.x#.#/~.#..#/..#..#/#o...#/###.##", "The doors in your side belong to the side they are on. Only the ones on the side you stand on work." },
+    { "Undersea cable", 32, "###.##/#...A~/.....#/~....#/#....#/######|##.###/~....#/##x.../#....~/#.o..#/###.##", "" },
+    { "Pressure", 47, "#.####/~....#/~o...#/#..oP#/#.E#.#/######|##.###/#.x..~/#..#.~/#..x.#/#.##.#/######", "" },
+    { "Shipwreck", 64, "######/~.x#x#/#....#/...#.~/#...../##.###|####.#/#.#.o~/#..o.#/~A#.##/#....#/######", "" },
+    { "Sunken treasure", 79, "###.##/#.xoP#/..#..~/#e.#x#/#....~/##.###|######/#....#/~....#/#....#/~....#/###.##", "" },
+    { "The bottom of me", 107, "######/#E..x~/#....#/..x#.#/~o.#.#/######|##.###/~.P..#/#.#o.#/...###/#....~/######", "" },
+    // Rocket Base: both at once. Opens after 5 boards of Jungle Relic and 5 of Ocean Trench
+    { "Gantry", 8, "######/#....#/#P.l.~/#....#/#....#/######|######/#....#/~....#/#....#/#...E#/######^1819222326273031", "Ladders go round the edge like everything else." },
+    { "Both sides up", 16, "######/~....#/..#..#/#....~/#..#P#/######|######/##...~/#..#.#/~l..E#/##xo##/##.###^08092327", "" },
+    { "Countdown", 28, "######/~...x./~...##/~l...#/~.#.##/######|######/#....~/#.E#.~/#...o~/#...P~/##.###^000102061017182126", "" },
+    { "Fuel line", 42, "######/~P.E.#/#x...#/~.#..~/.....~/######|####.#/#..o.~/#..l.#/~.#..~/~...../######^02071011141620242930", "" },
+    { "Second stage", 53, "###.##/~....#/..#x../#o#..#/~l.#.#/######|######/##E..~/#.P..#/#....#/#....~/######^13172125262731", "" },
+    { "Service tower", 70, "##.###/#....~/#Po..~/#E.x../.....#/######|###.##/~....#/~..#.#/##..../#..l.#/######^02081314", "" },
+    { "Far side", 93, "######/##...#/~..l##/##...~/##..../######|######/#xA.o#/#....~/~.#.../#....#/######^111724", "" },
+    { "Liftoff", 120, "#######/#.#...#/#.l#..~/#.....#/#....../##.#..#/##.####|#######/#.x#..#/~.o#.../#P....#/#...#.#/#.#E..#/#######^1728294748", "" },
+    // Jungle Relic with clingy ones
+    { "Monkey on my back", 31, "#######/..#.P.#/#.#l#.#/#.c...#/#...#x./#E....#/###.###^15161720", "" },
+    { "Vine swing", 45, "###.###/#....../......#/#...#.#/#.x#.P#/#c..lE#/#######^030810121924", "" },
+    { "Leech", 53, "#######/#..##c#/#..##E#/#..P.../.x..l.#/#..#..#/#.#####^0409101123", "" },
+    { "Rope bridge", 61, "#######/....#E#/#c..l.#/#.P..../#...x.#/#..##.#/#####.#^040510121517", "" },
+    { "Swarm", 78, "###.###/#..x.##/...l..#/#.x#o##/#c.P..#/#.E##.#/#######^1015171820", "" },
+    { "Quicksand", 93, "#.#####/#.#..o#/#..#..#/#lx.Pc#/...#..#/#x...E#/#######^2324", "" },
+    { "Tribe", 107, "#####.#/#xc.#.#/#E.P..#/##l...#/#..o..#/#x...../####.##^0508161721", "" },
+    { "Heart of the jungle", 115, "#######/#.....#/#..#.E#/#P.c.l#/#x...x./.o#...#/#####.#^0001020405091722", "" },
+    // Ocean Trench with barrels
+    { "Depth charge", 33, "######/~....~/....../#....#/#....#/######|##.###/~E.x.~/#P#..#/#...../#.b.##/######", "" },
+    { "Bubble", 47, "######/#....#/#.#..#/~...##/~E..P~/##.###|######/#..#x#/.b..../#.#..~/~....~/#.####", "" },
+    { "Ballast tank", 59, "##.###/~P..E#/##...#/#o#.##/~.#..~/######|######/#..b.~/#..xx#/....../~....~/##.###", "" },
+    { "Undersea mine", 69, "######/~...b~/#...x#/~E..##/....../######|####.#/~...P~/...#.#/#..x.~/#o...#/####.#", "" },
+    { "Rip current", 79, "######/~.#..#/....../#....#/~.x..#/######|######/#..Pb~/#....#/#...o#/.Ex..~/######", "" },
+    { "Whirlpool", 90, "######/~...##/.e...~/#.x.../~..#.#/######|#.####/#....~/~.b#.#/#.Px##/#....~/#.####", "" },
+    { "Giant squid", 106, "##.###/~..xb#/##...#/...x../#.#..#/######|###.##/#E...~/#.P.../#..#.#/#..o##/##.###", "" },
+    { "Crush depth", 120, "##.###/~b...#/.x..##/##..o./#....#/######|####.#/#x#..~/#..P.#/#...../#.#E.#/####.#", "" },
+    // Rocket Base with shutters
+    { "Ignition", 30, "######/#....#/#....#/#.l..#/#.E_.~/######|######/#.P..#/#.o..#/#....#/~.#x.#/###:##^010206122226", "" },
+    { "Blast door", 36, "######/##P..~/#....#/#....#/:x...#/######|######/~o..E#/#.#.##/#_l..#/#....#/######^010509192728", "" },
+    { "Fail-safe", 46, "######/#P_E.#/~l.o.#/#....#/~....#/######|####.#/#.#.x#/:....~/#....#/#.#..~/######^020609102627", "" },
+    { "Airtight", 56, "###:##/~.._.~/#....#/#l##.#/#P..E#/###:##|###.##/~.o..~/##.#x./#...##/#...##/###:##^121315172526", "" },
+    { "Abort", 73, "######/#....#/#....#/#.#..~/~_...~/###:##|######/#...##/##P..#/~.El.#/~x#.o~/######^0203171825", "" },
+    { "Zero gravity", 85, "######/~...E#/#..Pl~/#..#.~/#...##/######|######/#._#.~/~....#/~...x:/#.o..#/######^00030812131928", "" },
+    { "Reentry", 98, "######/#.#..#/#.o._:/#....~/~..#.~/######|##.###/#....#/#....#/~.lPE#/~...x~/######^0420212730", "" },
+    { "Splashdown", 118, "#######/#.##x.#/#....../###l..~/#...#.#/#.....#/####.##|#######/#..#..#/:.P...#/~_..#.#/#.....#/#o..E##/#######^202131324348", "" },
 };

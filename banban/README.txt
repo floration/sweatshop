@@ -33,11 +33,22 @@ RULES
 - Lie down on a bed and the spare wakes up. From then on that one is you: things
   come out of it, and your old body is the spare. Each body keeps its own turn.
 - The spare turns on turntables and mirrors too, when it is pushed onto them.
+- Some of you is higher than the rest. Nothing gets up onto raised floor by
+  itself, but anything can fall off it. Push a ladder against it and keep
+  walking: you go over the ladder in one move. Ladders are pushed like crates.
+- Some boards have another side, underneath. A green edge leads round to it, for
+  you, crates, ladders and barrels. The side you stand on is always up: walk over
+  the edge and all of you rolls over, inside and out. Only the doors on the side
+  that is up work. A small map shows the side you can't see, and holding V turns
+  you over for a look.
 
-160 boards in 10 chapters: 8 of its own in each, and 8 remixes. A chapter opens
-when 5 boards of the one before it are solved, except the last four. Casino Strip (the spare), Zombie Estate (clingy
-ones) and Lost Pyramid (shutters) open after 5 boards of the first chapter, and
-Midnight Freeway (beds, and everything else mixed in) after 5 of Casino Strip.
+208 boards in 13 chapters: 8 of its own in each, and 8 remixes. The first six
+chapters open in order, each after 5 boards of the one before. These open after 5
+boards of the first chapter: Casino Strip (the spare), Zombie Estate (clingy
+ones), Lost Pyramid (shutters), Jungle Relic (ladders) and Ocean Trench (the
+other side). Midnight Freeway (beds, and everything else mixed in) opens after 5
+of Casino Strip, and Rocket Base (ladders and the other side at once) after 5 of
+Jungle Relic and 5 of Ocean Trench.
 A remix mixes in the rule of another chapter, and can't be solved without both.
 It opens after 5 boards of its own chapter and 5 of the other one.
 On the board list a check means solved, and a diamond means solved in the fewest
@@ -60,7 +71,9 @@ how few moves.
 
   Left click or drag    put down the chosen piece
   Right click or drag   erase
-  Click the rim         door, then shutter, then wall again
+  Click the rim         door, then shutter, then wall again. With two sides the
+                        left and right rim also have the green rolled edge
+  V                     turn it over, if it has another side (up to 7 squares wide)
   Mouse wheel or H      next piece
   Arrows, Enter         the same without a mouse
   Z                     undo
@@ -81,11 +94,13 @@ CONTROLS
   Mouse wheel           fall into yourself, or climb out
   Right mouse drag      look around
   C                     reset the view
+  V or Tab              hold to see your other side
   Esc                   pause menu
   F11 or Alt+Enter      fullscreen
   F12                   screenshot
 
-  Gamepad: stick or d-pad moves, A confirms, B undo, X hint, Y restart.
+  Gamepad: stick or d-pad moves, A confirms, B undo, X hint, Y restart,
+  left shoulder shows the other side.
 
 Options: music, sound, picture (480 lines or sharp), the world outside you on or
 off, fullscreen. Progress is saved in banban.sav next to the exe.
@@ -97,19 +112,20 @@ Run build.bat. It uses Visual Studio or its Build Tools, or else g++. With the
 Vulkan SDK installed it recompiles the shaders; without it, it uses the ones in
 src\spv. No other libraries are needed.
 
-After compiling, the game tests itself: a solver goes through all 160 boards and
+After compiling, the game tests itself: a solver goes through all 208 boards and
 the build fails if one can't be solved or its fewest-moves number is wrong. It
 also makes random moves on made boards and solves one fresh board of each kind.
-The boards of the last three chapters must be impossible without their new rule,
-and the remixes without either of their two.
+From chapter 8 on the boards must be impossible without their new rule, and the
+remixes without either of their two.
 
 The tile sheets are packed into assets\tiles.bin, without loss. Delete that file
 and build.bat makes it again from the PNGs.
 
   gen.req     put a number of seconds in this file and build.bat searches for
               new boards instead, and writes them to obj\gen.txt. Chapter
-              numbers after the seconds search for those chapters only, and 11
-              to 20 are the remixes of 1 to 10
+              numbers after the seconds search for those chapters only: 1 to
+              10, 11 to 20 for their remixes, 21 to 23 for chapters 11 to 13
+              and 24 to 26 for theirs
   shots.req   build.bat also renders screenshots into shots\, without a window
 
 

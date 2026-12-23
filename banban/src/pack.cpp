@@ -1,5 +1,5 @@
-// pack.cpp - packs the ten tile sheets into assets\tiles.bin. Not part of the game. build.bat runs it only when that file is missing.
-// File: 10 sizes of 4 bytes, then the packed sheets.
+// pack.cpp - packs the tile sheets, one a chapter, into assets\tiles.bin. Not part of the game. build.bat runs it only when that file is missing.
+// File: THEMES sizes of 4 bytes, then the packed sheets.
 #include "assets.h"
 void logf_(const char*, ...) {}
 void fatal(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); exit(1); }
