@@ -97,10 +97,30 @@ def _():      # nine drawers, one of them is never empty
         x, y = (i % 3 - 1) * .345, (i // 3 - 1) * .345; o = .2 if i == 4 else .0
         Qon('front', lambda: (box(x, y, .3, .3, 'oak', .08 + o * 2, .02, .02), ball(x, y, .045, 'brass', .09 + o), o and box(x, y + .13, .24, .04, 'black', .3, .05, 0)), 1.16, 1.16, .96)
     [ball(q.uniform(-.09, .09), .13, .05, 'witch', .6 + q.uniform(-.06, .07)) for _ in range(9)]; [sub(At(x, .6, z), lambda: (lathe([(.13, 0), (.14, .16), (.05, .24), (.05, .34)], m, 18), lathe([(.055, .32), (.05, .42)], 'cream', 12))) for x, z, m in ((-.32, .12, 'green'), (.02, .05, 'red'), (.34, .1, 'purple'))]; Qon('right', lambda: Lmotif('mushroom', 'oak', 0, 0, .3, 0, .01), 1.16, 1.16, .96)
+SPEC['oxblood'] = ('#7c1a20', '#280608', 0, .22, 3, .25, .02); STONES['heartblood'] = ('#30040a', '#7c0a18', '#c4142a', '#f03c40')
+for _i, _h in enumerate(STONES['heartblood']): SPEC[f'heartblood#{_i}'] = (_h, _h, 0, .25, 1, 0, (.02, .05, .12, .2)[_i])
 @Qcube('heart_casket')
 def _():
-    h = lambda s: heart2(28, s); sub(Rot(30, 'Y'), lambda: (Qflat(-.3, lambda: slab(h(.8), 'velvet', .56, 0, .04)), Qflat(-.56, lambda: slab(h(.86), 'gold', .1, 0, .03)), Qflat(.0, lambda: slab(h(.88), 'gold', .1, 0, .03)), Qflat(.12, lambda: slab(h(.82), 'velvet', .18, 0, .08)), Qflat(.22, lambda: (slab(h(.52), 'gold', .05, 0, .02), sub(At(0, .06, 0), lambda: cutgem('ruby', 0, 0, .36, .02, heart2(14))))),
-        [ball(x * 1.0, -.28, .05, 'gold', -y * 1.0) for x, y in heart2(14, .83)]))
+    # x and y along the lid, z up. The lid is a puffed pillow, the sides bulge, the straps run over both
+    N = 64; S = .86; H = heart2(N, S)[::-1]
+    lid = lambda k: .06 + .3 * (1 - k ** 2.6) ** .6
+    wall = [(.84, -.6), (.9, -.5), (.95, -.34), (.95, -.18), (.91, -.04)]
+    def skin(rings, mat):
+        v = [(x * k, y * k, z) for k, z in rings for x, y in H]; m = len(rings)
+        mesh(v, [(i * N + j, i * N + (j + 1) % N, (i + 1) * N + (j + 1) % N, (i + 1) * N + j) for i in range(m - 1) for j in range(N)] + [tuple(range((m - 1) * N, m * N))], mat)
+    def rim(k, z, r, mat): path([(x * k, y * k, z) for x, y in H + H[:1]], r, mat)
+    def strap(j, r=.05):
+        x, y = H[j % N]; path([(x * k, y * k, lid(k) + .01) for k in np.linspace(.34, 1, 10)], r, 'old gold'); path([(x * k * 1.01, y * k * 1.01, z) for k, z in wall[::-1]], r, 'old gold')
+    def build():
+        skin(wall, 'oxblood'); skin([(.93, -.06), (.93, .06)], 'black'); skin([(k, lid(k)) for k in (1, .985, .95, .9, .82, .72, .6, .46, .3)], 'oxblood')
+        rim(.87, -.58, .075, 'old gold'); rim(.97, -.07, .045, 'old gold'); rim(1.0, .055, .065, 'gold')
+        [strap(j) for j in (10, 22, 42, 54)]
+        [ball(H[j][0] * .84, H[j][1] * .84, .11, 'old gold', -.68) for j in (10, 22, 42, 54, 32)]
+        sub(At(0, -.09, lid(.45)) @ Matrix.Scale(.94, 4), lambda: (slab(heart2(40, .47), 'old gold', .12, .0, .03), slab(heart2(40, .39), 'black', .04, .06, 0), path([(x, y, .07) for x, y in heart2(40, .45) + heart2(40, .45)[:1]], .04, 'gold'), cutgem('heartblood', 0, 0, .47, .06, heart2(14))))
+        # the lock hangs over the tip
+        sub(At(0, -.97 * S - .03, -.12) @ Rot(90, 'X'), lambda: (slab([(-.17, .2), (.17, .2), (.19, -.04), (0, -.3), (-.19, -.04)], 'gold', .1, .02, .03), ball(0, .04, .055, 'black', .08, (1, 1, .4)), box(0, -.06, .045, .15, 'black', .04, .07, 0)))
+    sub(Rot(-90, 'X'), build)
+WEAR['l_cube_heart_casket'] = (64, 64, lambda f=_: sub(At(0, .06, 0) @ Rot(50, 'X') @ Rot(-16, 'Y'), f))      # seen from higher up than the others, or it doesn't look like a heart
 @Qcube('porcelain_box')
 def _():
     box(0, -.14, 1.14, .86, 'porcelain', 1.14, 0, .07); box(0, .36, 1.24, .2, 'porcelain', 1.24, 0, .09); box(0, .26, 1.2, .045, 'gold', 1.2, 0, .01); box(0, -.55, 1.2, .07, 'gold', 1.2, 0, .02); lathe([(.05, .44), (.05, .52)], 'gold', 16); ball(0, .58, .12, 'cobalt')

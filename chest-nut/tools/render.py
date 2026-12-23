@@ -1009,6 +1009,8 @@ LAVA = dict(globals()); LAVA['HOME'] = globals()      # molten.py sculpts with t
 _f = os.path.join(ROOT, 'tools', 'mobs.py'); exec(compile(open(_f, encoding='utf-8').read().split('# ---------------------------------------------------------------- the monsters')[0], _f, 'exec'), LAVA)
 _f = os.path.join(ROOT, 'tools', 'molten.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'), LAVA); globals().update({k: v for k, v in LAVA.items() if k[0] == 'V' and k != 'Vector'})
 if 'lava' in WANT: sheet({k: WEAR[k] for k in VHOT if len(WANT) < 3 or not any(w in VHOT for w in WANT) or k in WANT}, 'wear_lava', .045, lambda k: .5 if WEAR[k][0] == WEAR[k][1] == 32 else 1, 400)      # "-- lava", or "-- lava l_metal_hellforged" for some of them
+_some = {k: v for k, v in WEAR.items() if k in WANT and 'lava' not in WANT}      # "-- l_cube_heart_casket": just those, obj/raw_wear_some.png is three times the size
+if _some: sheet(_some, 'wear_some', .045, lambda k: .5 if WEAR[k][0] == WEAR[k][1] == 32 else 1, 400)
 for _g in CELLS:                  # one group at a time, "wear" for all
     if not WANT or 'wear' in WANT or 'wear_' + _g in WANT:
         for _p in os.listdir(ART):                                        # pictures of things that are no longer made
