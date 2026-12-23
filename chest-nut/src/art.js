@@ -117,6 +117,7 @@ const MOB_KINDS = Object.entries({
   Skeletons: 'skeleton bruiser pikeman legionary halberdier crossbowman archer bannerman assassin samurai berserker executioner corsair gladiator crusader headless wizard pyromancer cryomancer necromancer king',
   Undead: 'ghoul lich mummy wraith',
   Beasts: 'hellhound rat spider werewolf worm',
+  Insects: 'mantis stag scarab moth wasp fly locust centipede roach termite caterpillar mosquito cicada phasmid dragonfly ladybug firefly antlion corpsebug cordyceps',
   Brutes: 'butcher golem minotaur troll',
   Horrors: 'angler beholder demon slime',
   Forest: 'mushroom treant',
