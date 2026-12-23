@@ -206,6 +206,14 @@ struct Game {
     }
     void plant(int x, int y, int z, int crop) { w.set(x, y, z, (u8)crop); iv3 p = { x, y, z }; for (auto& c : crops) if (c.x == x && c.y == y && c.z == z) return; crops.push_back(p); }
     bool litForCrop(iv3 p) { if (w.top[p.z * 256 + p.x] < p.y) return true; for (int k = -5; k <= 5; k++) for (int j = -3; j <= 5; j++) for (int i = -5; i <= 5; i++) { u8 b = w.get(p.x + i, p.y + j, p.z + k); if (b == LAMP || b == TORCH || b == RUINLAMP || b == CAMPFIRE) return true; } return false; }
+    // Water: crops need some within 4 blocks, level with the soil or one block above or below it. A sapling needs it touching the block it is planted in.
+    bool wetCrop(iv3 p) { for (int j = -2; j <= 0; j++) for (int k = -4; k <= 4; k++) for (int i = -4; i <= 4; i++) if (w.get(p.x + i, p.y + j, p.z + k) == WATER) return true; return false; }
+    bool wetRoots(iv3 p) { for (int d = 0; d < 6; d++) { int x, y, z; dirv(d, x, y, z); if (w.get(p.x + x, p.y - 1 + y, p.z + z) == WATER) return true; } return false; }
+    // What a plant is still missing, or null when it is growing or grown.
+    const char* plantNeeds(iv3 p) {
+        u8 b = w.get(p); if (b == SAPLING) return treeRoom(p) < 5 ? "It needs 5 open blocks above it to grow." : !wetRoots(p) ? "It needs water touching its dirt to grow." : !litForCrop(p) ? "It needs light to grow. Put a torch or lamp close by." : 0;
+        if (b < WHEAT0 || b > GCAP3 || (b - WHEAT0) % 4 == 3) return 0; return !wetCrop(p) ? "It needs water within 4 blocks to grow." : b < GCAP0 && !litForCrop(p) ? "It needs light to grow. Put a torch or lamp close by." : 0;
+    }
     // Saplings: where they take root, how much open space is above, and the tree itself (same shape as the ones the world starts with).
     static bool rootsIn(u8 b) { return b == DIRT || b == GRASS || b == TILLED || b == MYCEL; }
     int treeRoom(iv3 p) { int n = 1; while (n < 8) { u8 b = w.get(p.x, p.y + n, p.z); if (b != AIR && b != LEAVES) break; n++; } return n; }
@@ -216,7 +224,7 @@ struct Game {
         for (int j = -3; j <= 2; j++) for (int k = -r; k <= r; k++) for (int i = -r; i <= r; i++) { float e = kind == 1 ? (float)(r - (j + 3) * 0.55f) : sqrtf(tmax(0.0f, r * r - (j + 0.5f) * (j + 0.5f) * 1.1f)); int y = p.y - 1 + hgt + j; if (i * i + k * k <= e * e + 0.6f && rnd() > 0.10f && w.get(p.x + i, y, p.z + k) == AIR) w.set(p.x + i, y, p.z + k, LEAVES); }
         sfx(S_PLACE, c, 0.8f, 0.7f); return true;
     }
-    void updateCrops(float dt) { cropT += dt; if (cropT < 1) return; cropT -= 1; for (size_t i = 0; i < crops.size();) { iv3 p = crops[i]; u8 b = w.get(p); if (b == SAPLING) { if (rnd() < 1 / 180.0f && litForCrop(p)) growTree(p); i++; continue; } if (b < WHEAT0 || b > GCAP3) { crops[i] = crops.back(); crops.pop_back(); continue; } int st = (b - WHEAT0) % 4; if (st < 3 && rnd() < 1 / 38.0f && (b >= GCAP0 || litForCrop(p))) w.set(p, (u8)(b + 1)); i++; } }
+    void updateCrops(float dt) { cropT += dt; if (cropT < 1) return; cropT -= 1; for (size_t i = 0; i < crops.size();) { iv3 p = crops[i]; u8 b = w.get(p); if (b == SAPLING) { if (rnd() < 1 / 180.0f && wetRoots(p) && litForCrop(p)) growTree(p); i++; continue; } if (b < WHEAT0 || b > GCAP3) { crops[i] = crops.back(); crops.pop_back(); continue; } int st = (b - WHEAT0) % 4; if (st < 3 && rnd() < 1 / 38.0f && wetCrop(p) && (b >= GCAP0 || litForCrop(p))) w.set(p, (u8)(b + 1)); i++; } }
 
     // ------------------------------------------------------------ elevators
     bool layerFree(const Elev& e, int y) { for (int k = -1; k <= 1; k++) for (int i = -1; i <= 1; i++) if (w.solid(e.x + i, y, e.z + k)) return false; return true; }
@@ -263,7 +271,7 @@ struct Game {
         if (d.kind == K_FOOD || d.kind == K_POTION) { return; }
         if (s.id >= I_BUCKET && s.id <= I_LAVABUCKET) { useBucket(); return; } if (s.id == I_REMOTE) { if (in->rmbHit) openRemote(); return; }
         if (d.kind == K_HOE && hasTgt) { u8 b = w.get(tgt); if ((b == DIRT || b == GRASS) && !(w.fl(tgt.x, tgt.y + 1, tgt.z) & F_SOLID)) { if (w.get(tgt.x, tgt.y + 1, tgt.z) != AIR) breakBlock(tgt.x, tgt.y + 1, tgt.z); w.set(tgt, TILLED); sfx(S_PLACE, ctr(tgt)); swingT = 1; cd = 0.15f; } return; }
-        if (d.kind == K_SEED) { if (hasTgt) { iv3 p = tgt; if (w.get(p) >= WHEAT0 && w.get(p) <= GCAP3) return; if (w.get(p) == TILLED && w.get(p.x, p.y + 1, p.z) == AIR) { plant(p.x, p.y + 1, p.z, d.val); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.12f; } else if (in->rmbHit) toast("Plant it on tilled soil. Use a hoe on dirt."); } return; }
+        if (d.kind == K_SEED) { if (hasTgt) { iv3 p = tgt; if (w.get(p) >= WHEAT0 && w.get(p) <= GCAP3) return; if (w.get(p) == TILLED && w.get(p.x, p.y + 1, p.z) == AIR) { plant(p.x, p.y + 1, p.z, d.val); if (const char* need = plantNeeds({ p.x, p.y + 1, p.z })) toast(need, 0xffffffff, s.id); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.12f; } else if (in->rmbHit) toast("Plant it on tilled soil. Use a hoe on dirt."); } return; }
         if (d.kind >= K_HELM && d.kind <= K_LEGS) { if (in->rmbHit) { toast("Wearing: " + d.name); std::swap(s, armor[d.kind - K_HELM]); sui(S_PICKUP, 0.5f); cd = 0.25f; } return; }
         if (d.kind == K_GEAR) { if (in->rmbHit) { std::string n = d.name; if (wear(s)) { toast("Wearing: " + n); sui(S_PICKUP, 0.5f); } else toast("All three gear slots are full. Swap one in the bag."); } return; } if (s.id == I_CANTEEN) { if (in->rmbHit) toast("Look at water to fill it."); return; }
         if (s.id == I_FLASK) { if (waterAhead()) { useHeld(); int l = give(I_WATER, 1); if (l) spill(eye(), I_WATER, l); sfx(S_SPLASH, eye(), 0.4f, 1.4f); cd = 0.25f; swingT = 1; } else if (in->rmbHit) toast("Look at water to fill it."); return; }
@@ -271,7 +279,7 @@ struct Game {
         if (d.kind == K_ELEV) { iv3 p = tprev; if (p.y > SURF + 38) { toast("Too high up for an elevator."); sui(S_DENY); cd = 0.3f; return; } Elev e = { p.x, p.z, (float)p.y, 0, 0 }; if (!layerFree(e, p.y)) { iv3 q = p; bool ok = false; for (int k = -1; k <= 1 && !ok; k++) for (int i = -1; i <= 1 && !ok; i++) { e.x = q.x + i; e.z = q.z + k; if (layerFree(e, p.y)) ok = true; } if (!ok) { toast("Needs a 3x3 shaft."); sui(S_DENY); cd = 0.3f; return; } } for (auto& o : el) if (abs(o.x - e.x) < 3 && abs(o.z - e.z) < 3) { toast("There's already an elevator in this shaft. Press C to call it."); cd = 0.4f; return; } el.push_back(e); useHeld(); sfx(S_CLINK, ctr(p), 1, 0.6f); cd = 0.3f; return; }
         if (d.kind != K_BLOCK) return; iv3 p = tprev; u8 b = (u8)s.id;
         if (b == SAPLING) { if (w.get(tgt) == SAPLING) return; if (w.get(tgt) == TALLGRASS || w.get(tgt) == FLOWER) p = tgt; u8 a = w.get(p); if (!rootsIn(w.get(p.x, p.y - 1, p.z)) || !(a == AIR || a == TALLGRASS || a == FLOWER)) { if (in->rmbHit) toast("Plant it on dirt, grass or glowmoss.", 0xffffffff, SAPLING); return; }
-            plant(p.x, p.y, p.z, SAPLING); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.17f; if (treeRoom(p) < 5) toast("It needs 5 open blocks above it to grow.", 0xffffffff, SAPLING); else if (!litForCrop(p)) toast("It needs light to grow. Put a torch or lamp close by.", 0xffffffff, SAPLING); return; }
+            plant(p.x, p.y, p.z, SAPLING); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.17f; if (const char* need = plantNeeds(p)) toast(need, 0xffffffff, SAPLING); return; }
         if (b == LADDER && w.get(tgt) == LADDER) { p = tgt; while (w.get(p) == LADDER) p.y--; } u8 at = w.get(p); if (!(at == AIR || at == WATER || at == LAVA || ((BD[at].fl & F_CROSS) && !(BD[at].fl & F_SOLID)))) return; if ((unsigned)p.x > 255 || (unsigned)p.z > 255 || p.y >= WTOP - 2) return; if ((BD[b].fl & F_SOLID) && overlapsPlayer(p)) return;
         w.set(p, b); if (BD[b].fl & F_MACH) { int q = ((int)floorf(yaw / (PI / 2) + 0.5f) % 4 + 4) % 4; if (b == BELT && pitch > 0.95f) q = 4; if (b == BELT && pitch < -1.2f) q = 5; addMach(p.x, p.y, p.z, b, (u8)q); } useHeld(); sfx(S_PLACE, ctr(p), 0.8f); swingT = 1; cd = 0.17f;
     }

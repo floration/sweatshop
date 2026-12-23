@@ -202,12 +202,15 @@ blocks, so a line of them down your shaft joins two bases into one storage.
 FARMING
 
 Till dirt with a hoe and plant seeds, potatoes or glowcaps. Wheat and potatoes
-need open sky or a lamp or torch nearby. Glowcaps grow in the dark.
+need open sky or a lamp or torch nearby. Glowcaps grow in the dark. Every crop
+needs water within 4 blocks, about level with the soil: carry some in a bucket.
+Water in the block under an Auto-Farmer reaches the farmer's whole field. Look at
+a plant to see what it is missing.
 
 Saplings fall out of leaves and grow into trees at any depth, in about three
-minutes. Plant one on dirt, grass or glowmoss, with 5 open blocks above it and a
-lamp or torch within 5 blocks, then step back: it won't grow while you stand
-right next to it. Bring some dirt down with you.
+minutes. Plant one on dirt, grass or glowmoss, with water touching that block, 5
+open blocks above it and a lamp or torch within 5 blocks, then step back: it won't
+grow while you stand right next to it. Bring some dirt down with you.
 
 
 NIGHT
