@@ -82,6 +82,13 @@ if exist sky.req (
   start "" /wait skiibal.exe --sky
   if exist skiibal.log type skiibal.log
 )
+rem anim.req: only the poses - you in the air, on an edge, grabbing, reloading, and everyone else mid-move
+if exist anim.req (
+  del anim.req
+  if not exist shots mkdir shots
+  start "" /wait skiibal.exe --anim
+  if exist skiibal.log type skiibal.log
+)
 if exist feel.log type feel.log
 for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0

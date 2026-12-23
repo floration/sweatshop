@@ -32,7 +32,7 @@ tab          SETTINGS (anywhere; pauses the run)
 SETTINGS
 TAB opens a slider for every number in the game, in tabs: SKIING (gravity, max speed, drag, grip, turn,
 carve, skate, jump, air drift, flips, landing tolerances, tree smashing, boost, health), CAMERA (FOV, FOV widening,
-shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
+head lean in an air drift, gun weight, shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
 spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer range/heat, burn time, axe
 reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
 GORE+FX (blood, chunks, per-weapon flesh chunk count/size, how much the hit direction aims the gore,
@@ -233,6 +233,8 @@ A file named feel.req makes it run skiibal.exe --feel instead (or as well): the 
 window and feel.log says how they ride (speed, air, hops, crashes per zone, gates made and missed, grinds), anywhere the autopilot got stuck,
 whether anything solid stands in a gate or on a rail, that stomp and jump still work, and that A / D in the air move you without
 turning you or adding speed.
+A file named anim.req runs skiibal.exe --anim: only the poses (you drifting, grabbing, reloading; them carving, throwing,
+in the air; the bosses), a picture of each as shots\anim_*.png.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
@@ -244,6 +246,7 @@ daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky
 ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights
 shaders\  sky.frag (sky, clouds, northern lights), world.* (light on everything), bloom.frag (glow, sunbeams)
 draw.h    terrain grid (cached), forest, decor, gibs, blood
+anim.h    how everyone moves: springs pushed about by what's really happening, no keyframes; bullets hit the pose that's drawn
 models.h  everyone on the mountain, your legs and skis, your hands and the guns
 audio.h   synthesised sound effects + mixer;  jungle.h / leads.h  the music
 engine.h  window, input, Vulkan renderer;  main.cpp  loop, HUD, screens, autopilot

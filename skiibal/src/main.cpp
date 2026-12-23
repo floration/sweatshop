@@ -63,7 +63,8 @@ static Cam makeCam(float realT) {
     vec3 d = F * (cosf(lp) * cosf(ly)) + R * (cosf(lp) * sinf(ly)) + U * sinf(lp);
     vec3 up = U * cosf(lp) - (F * cosf(ly) + R * sinf(ly)) * sinf(lp);
     Cam c; c.f = norm(d); c.u = norm(up); c.r = norm(cross(c.u, c.f)); c.u = cross(c.f, c.r);
-    float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : T_EYE - P.tuckK * 0.42f * (T_EYE / 1.62f);
+    { const float a = PA.lean.x * T_DRIFTLEAN * cosf(P.lookYaw) * (1 - 0.7f * P.zoom); const vec3 r0 = c.r; c.r = r0 * cosf(a) - c.u * sinf(a); c.u = c.u * cosf(a) + r0 * sinf(a); }   // lean into a drift: round the crosshair, so it never moves your aim
+    float eyeH = (P.crashT > 0 || P.dead) ? 0.55f : T_EYE - P.tuckK * 0.42f * (T_EYE / 1.62f) - PA.duck.x;
     c.eye = P.pos + V(0, 0.9f, 0) + U * (eyeH - 0.9f) - V(0, g_dip * T_VIEWKICK, 0);
     float h = groundH(c.eye.x, c.eye.z); if (c.eye.y < h + 0.25f) c.eye.y = h + 0.25f;
     // the lens never ends up inside a cabin or a boulder, whatever the body is doing
@@ -111,7 +112,7 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
         for (auto& e : EN) { if (!e.alive) continue; float d = len(e.pos - P.pos); if (d < 110 && d < bd) { bd = d; best = &e; } }
         vec3 F, R, U; playerBasis(F, R, U);
         if (best) {
-            vec3 tgt = best->pos + V(0, (best->id & 1) ? 1.62f : 1.0f, 0) + best->vel * 0.02f; vec3 dir = norm(tgt - cam.eye);
+            const EPose bp = enemyPose(*best); vec3 tgt = ((best->id & 1) ? bp.head : bp.chest) + best->vel * 0.02f; vec3 dir = norm(tgt - cam.eye);
             float lx = dot(dir, R), ly = dot(dir, U), lz = dot(dir, F); float wy = atan2f(lx, lz), wp = asinf(clampf(ly, -1, 1));
             float ey = wrapAngle(wy - P.lookYaw), ep = wp - P.lookPitch; float k2 = tmin(1.0f, dt * 9);
             P.lookYaw += ey * k2; P.lookPitch += ep * k2;
@@ -446,7 +447,8 @@ static void drawTune() {
 
 // ---------------------------------------------------------------- main
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    const bool skyOnly = strstr(cmd, "--sky") != 0; g_shots = strstr(cmd, "--shots") != 0 || skyOnly;   // --sky: just the tour of the times of day
+    const bool animOnly = strstr(cmd, "--anim") != 0;                                                                // --anim: just the poses, each caught mid-move
+    const bool skyOnly = strstr(cmd, "--sky") != 0 || animOnly; g_shots = strstr(cmd, "--shots") != 0 || skyOnly;   // --sky: just the tour of the times of day
     g_log = fopen(strstr(cmd, "--feel") ? "feel.log" : "skiibal.log", "w");
     LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
     if (strstr(cmd, "--feel")) { feelReport(); fclose(g_log); return 0; }
@@ -468,6 +470,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     int shotN = 0; float shotT = 0; bool shotKill = false, shotAir = false, shotGore = false, shotScope = false, shotOver = false; int lastKills = 0; float killAt = -1;
     float fpsAcc = 0; int fpsN = 0; float logT = 0;
     auto shot = [&](const char* name) { char p[128]; snprintf(p, sizeof p, "shots\\%02d_%s.png", ++shotN, name); saveScreenshot(p); LOG("shot %s", p); };
+    // --anim: the scenes. up: how high off the snow it starts; flags: 1 grab, 2 brake, 4 stomp, 8 look down, 16 fire the rifle just before, 32 hold the trigger, 64 charge a jump, 128 slowly
+    struct Pose { const char* name; float up, vy, airIn, steer; int flags; float flip; int weapon; float reload, t; };
+    static const Pose POSES[] = { { "drift_left", 6, 5, -1, 0, 0, 0, W_RIFLE, 0, 0.7f }, { "drift_right", 6, 5, 1, 0, 0, 0, W_MINI, 0, 0.7f }, { "drift_right_down", 6, 5, 1, 0, 8, 0, W_RIFLE, 0, 0.7f }, { "air_down", 6, 5, 0, 0, 8, 0, W_RIFLE, 0, 0.7f }, { "grab", 6, 5, 0, 0, 1, 0, W_RIFLE, 0, 0.7f },
+        { "grab_down", 6, 5, 0, 0, 9, 0, W_RPG, 0, 0.7f }, { "flip", 7, 5, 0, 0, 8, 1, W_RIFLE, 0, 0.45f }, { "stomp_down", 9, 2, 0, 0, 12, 0, W_RIFLE, 0, 0.3f }, { "reach_down", 2.2f, 0, 0, 0, 8, 0, W_RIFLE, 0, 0.52f }, { "landed", 1.2f, -9, 0, 0, 8, 0, W_RIFLE, 0, 0.30f }, { "ground_down", 0, 0, 0, 0, 8, 0, W_RIFLE, 0, 0.6f }, { "carve_down", 0, 0, 0, -1, 136, 0, W_RIFLE, 0, 0.5f },
+        { "brake_down", 0, 0, 0, 0, 10, 0, W_RIFLE, 0, 0.5f }, { "bolt", 0, 0, 0, 0, 16, 0, W_RIFLE, 0, 0.6f }, { "reload_rifle_a", 0, 0, 0, 0, 0, 0, W_RIFLE, 0.24f, 0.6f }, { "reload_rifle_b", 0, 0, 0, 0, 0, 0, W_RIFLE, 0.62f, 0.6f }, { "reload_rpg_a", 0, 0, 0, 0, 0, 0, W_RPG, 0.56f, 0.6f }, { "reload_rpg_b", 0, 0, 0, 0, 0, 0, W_RPG, 0.70f, 0.6f }, { "reload_mini", 0, 0, 0, 0, 0, 0, W_MINI, 0.60f, 0.6f }, { "saw", 0, 0, 0, 0, 32, 0, W_SAW, 0, 0.75f }, { "switch", 0, 0, 0, 0, 0, 0, W_FLAME, 0, 0.07f } };
+    struct Them { int type, id, mode; float lean, air, wind, fol, slam, speed; }; struct Cast { const char* name; Them m[3]; float away; };
+    static const Cast CAST[] = { { "them_carve", { { E_SKIER, 1, 0, 0.42f, 0, 0, 0, 0, 25 }, { E_BOARD, 2, 0, -0.42f, 0, 0, 0, 0, 25 }, { E_LOBBER, 3, 0, 0, 0, 0, 0, 0, 25 } }, 6 }, { "them_throw", { { E_SKIER, 1, 0, 0, 0, 0.04f, 0, 0, 20 }, { E_SKIER, 5, 0, 0, 0, 0, 0.24f, 0, 20 }, { E_SKIER, 2, 0, 0, 0, 0, 0.10f, 0, 20 } }, 5.5f },
+        { "them_air", { { E_SKIER, 1, 0, 0.1f, 1, 0, 0, 0, 25 }, { E_LOBBER, 2, 0, 0, 1.2f, 0, 0, 0, 25 }, { E_BOARD, 3, 0, 0.2f, 1, 0, 0, 0, 25 } }, 6.5f }, { "them_charge", { { E_RAMMER, 1, 1, 0, 0, 0, 0, 0, 25 }, { E_RAMMER, 2, 2, 0, 0, 0, 0, 0, 30 }, { E_BLOCKER, 3, 0, 0, 0, 0, 0.12f, 0, 0 } }, 6 },
+        { "them_sniper", { { E_SNIPER, 1, 1, 0, 0, 0, 0, 0, 0 }, { E_SNIPER, 2, 0, 0, 0, 0, 0, 0, 0 }, { E_BLOCKER, 3, 0, 0, 0, 0, 0, 0, 0 } }, 6 }, { "yeti_run", { { E_YETI, 1, 0, 0, 0, 0, 0, 0, 28 }, { -1 }, { -1 } }, 10 }, { "yeti_charge", { { E_YETI, 1, 2, 0, 0, 0, 0, 0, 30 }, { -1 }, { -1 } }, 11 }, { "yeti_leap", { { E_YETI, 1, 4, 0, 2.5f, 0, 0, 0, 20 }, { -1 }, { -1 } }, 13 },
+        { "yeti_slam", { { E_YETI, 1, 0, 0, 0, 0, 0, 0.55f, 10 }, { -1 }, { -1 } }, 10 }, { "yeti_throw", { { E_YETI, 1, 0, 0, 0, 0.10f, 0, 0, 20 }, { -1 }, { -1 } }, 11 }, { "king_ride", { { E_KING, 1, 0, -0.3f, 0, 0, 0, 0, 30 }, { -1 }, { -1 } }, 9 }, { "king_throw", { { E_KING, 1, 0, 0, 0, 0, 0.35f, 0, 25 }, { -1 }, { -1 } }, 9 } };
+    const int NPOSE = sizeof POSES / sizeof POSES[0], NCAST = sizeof CAST / sizeof CAST[0]; int ai = -1; float aT = 0; Input animIn = {};
+    auto poseShot = [&](const char* name) { char p[128]; snprintf(p, sizeof p, "shots\\anim_%s.png", name); saveScreenshot(p); LOG("shot %s", p); };
     while (!g_quit) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
         QueryPerformanceCounter(&t1); float rdt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; if (rdt > 0.05f) rdt = 0.05f;
@@ -531,7 +545,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             }
         } else if (g_state == ST_TITLE || (playing && g_shots)) {
             in = autopilot(rdt, !(g_shots && playing && g_playT < 2.5f), cam);
-            if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 32.2f && pt < 33.4f) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
+            if (animOnly && playing) { in = animIn; if (ai >= 0 && ai < NPOSE) { const Pose& p = POSES[ai]; const float a = g_playT - aT; in.fire = (p.flags & 32) != 0; if ((p.flags & 16) && a > p.t - 0.20f && P.boltT <= 0) in.fire = true; if (in.fire) pendFire = true; } }
+            else if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 32.2f && pt < 33.4f) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
             else if (in.fire) pendFire = true;
             fireHeld = in.fire;
             if (g_state == ST_TITLE) in.scope = false;
@@ -553,7 +568,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (g_state == ST_TITLE) { g_god = true; } else g_god = g_shots;
                 Cam c2 = makeCam(realT);
                 weaponStep(c2, pendFire, fireHeld, STEP);
-                updatePlayer(STEP, s);
+                updatePlayer(STEP, s); animPlayer(STEP, s);
                 if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
                 updateBalls(STEP); updateRockets(STEP); updateFelled(STEP); updateFx(STEP);
                 if (g_state == ST_PLAY) g_playT += STEP;
@@ -628,7 +643,27 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; }
             // the tour of the day: the same mountain at eleven times, with the clock held still for each
             static int tour = -1; static float tourT = 0; static bool tourSnap = false, tourDone = false;
-            if (g_state == ST_PLAY && !tourDone && (tour >= 0 || g_playT > (skyOnly ? 1.0f : 50.5f))) {
+            if (animOnly && g_state == ST_PLAY) {
+                EN.erase(std::remove_if(EN.begin(), EN.end(), [&](const Enemy&) { return !g_portrait; }), EN.end()); BALLS.clear(); g_bannerT = 9; g_zoneT = 9; P.crashT = 0; const bool first = ai < 0;
+                if (!first && ai < NPOSE) { const Pose& p = POSES[ai]; if (p.flip != 0) { P.flip = p.flip * 6.5f * (g_playT - aT); } P.lookYaw = 0; P.lookPitch = (p.flags & 8) ? -1.0f : -0.12f; if (g_playT - aT < p.t) goto animDone; poseShot(p.name); LOG("  pose: drift %.2f lift %.2f yaw %.2f crouch %.2f, ground %d", PA.drift.x, PA.lift.x, PA.yaw.x, PA.crouch.x, (int)P.ground); }
+                else if (!first) poseShot(CAST[ai - NPOSE].name);
+                ai++; aT = g_playT; if (ai >= NPOSE + NCAST) { LOG("shots done"); break; }
+                float z0 = 700; for (int s = 2; s < 400; s++) { const Feature& f = featureOf(s); if (!f.nGate && !f.nRail && zoneAt((s + 0.5f) * FSEG) == Z_OPEN) { z0 = (s + 0.3f) * FSEG; break; } }
+                const float x0 = pathX(z0), hd = atan2f(pathX(z0 + 20) - x0, 20.0f); EN.clear(); POPS.clear();
+                if (ai < NPOSE) {
+                    const Pose& p = POSES[ai]; P.pos = V(x0, groundH(x0, z0) + p.up, z0); P.heading = hd; P.vel = V(sinf(hd), 0, cosf(hd)) * ((p.flags & 130) ? 14.0f : 27.0f); P.ground = p.up <= 0; P.grind = false; P.flip = P.flipV = P.roll = P.residYaw = P.residPitch = P.residRoll = 0; P.airT = 0; P.grabT = 0; P.stomp = (p.flags & 4) != 0;
+                    if (p.up > 0) P.vel.y = p.vy - 5; P.boltT = P.reloadT = 0; if (p.weapon != P.weapon) selectWeapon(p.weapon); P.mag[p.weapon] = WD[p.weapon].mag; if (p.reload > 0) { P.mag[p.weapon] = 0; P.switchT = 0; P.reloadT = (p.weapon == W_RIFLE ? RELOAD_T : WD[p.weapon].reload) * (1 - p.reload) + p.t; }
+                    animIn = Input(); animIn.airIn = p.airIn; animIn.steer = p.steer; animIn.grab = (p.flags & 1) != 0; animIn.brake = (p.flags & 2) != 0; PA.lastVy = P.vel.y; PA.was = P.ground;
+                } else {
+                    const Cast& cs = CAST[ai - NPOSE]; g_portrait = true; g_atWar = true; const float yaw = hd + 2.4f; const vec3 o = V(x0, 0, z0), f = V(sinf(yaw), 0, cosf(yaw)), r = V(f.z, 0, -f.x); const bool solo = cs.m[1].type < 0; vec3 mid = o + f * cs.away; mid.y = groundH(mid.x, mid.z) + (solo ? 2.6f : 1.2f);
+                    P.pos = V(o.x, groundH(o.x, o.z), o.z);
+                    for (int i = 0; i < 3; i++) { const Them& w = cs.m[i]; if (w.type < 0 || (i && solo)) break; spawnEnemy(w.type); Enemy& e = EN.back(); e.id = w.id; e.pos = mid + r * (solo ? 0 : (i - 1) * 2.2f); e.pos.y = groundH(e.pos.x, e.pos.z) + w.air; e.heading = yaw + PI + 0.7f; e.vel = V(sinf(e.heading), 0, cosf(e.heading)) * w.speed; e.vel.y = 0; e.lean = w.lean; e.air = w.air > 0; e.mode = w.mode; e.windT = w.wind; e.anim = 1;
+                        for (int k = 0; k < 200; k++) { e.an.fol = w.fol + 1.0f / 120; e.an.slam = w.slam > 0 ? w.slam + 1.0f / 120 : 0; animEnemy(e, 1.0f / 120); } }
+                    Cam& c = g_portraitCam; c = Cam(); c.eye = o; c.eye.y = groundH(o.x, o.z) + 1.7f; c.f = norm(mid - c.eye); c.r = norm(cross(V(0, 1, 0), c.f)); c.u = cross(c.f, c.r); c.fov = 62; c.zn = 0.05f; c.zf = 1300;
+                }
+            animDone:;
+            }
+            if (!animOnly && g_state == ST_PLAY && !tourDone && (tour >= 0 || g_playT > (skyOnly ? 1.0f : 50.5f))) {
                 struct Stop { float hour, az, pitch; int where; const char* name; };   // az: which way to look (0 = down the mountain); where: a zone, or -1 stay, -2 gates, -3 a rail, -4 a fight
                 static const Stop ST[] = { { 13.0f, 0, -0.05f, -1, "sky_day" }, { 16.6f, 10, 0.08f, -1, "sky_golden" }, { 17.45f, 10, 0.06f, Z_HILLY, "sky_sunset" }, { 18.7f, 8, 0.08f, -1, "sky_dusk" }, { 20.2f, 0, 0.02f, Z_VILLAGE, "sky_village" },
                     { 22.5f, 0, 0.42f, -1, "sky_aurora" }, { 23.5f, 0, -0.03f, -2, "sky_gates" }, { 0.5f, 0, -0.03f, -3, "sky_rail" }, { 1.5f, 0, -0.02f, -4, "sky_fight" }, { 2.5f, 0, 0.12f, Z_WOODS, "sky_woods" }, { 5.0f, -10, 0.08f, -1, "sky_dawn" }, { 6.7f, -8, 0.05f, Z_OPEN, "sky_sunrise" } };

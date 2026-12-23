@@ -32,6 +32,9 @@ static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(
 
 struct Input { float steer, airIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses
 
+// a spring chasing a target: w how fast, z how much it's damped (under 1 it overshoots a little, which is what makes things look alive)
+struct Spr { float x, v; void to(float target, float w, float z, float dt) { v += (w * w * (target - x) - 2 * z * w * v) * dt; x += v * dt; } };
+struct EAnim { Spr cr, ln, tw, pt, hd, air; float fol, slam, gait, lastVy; bool was; };   // crouch, lean, twist, pitch, head, in the air; following a throw through, a slam. See anim.h
 struct Player {
     vec3 pos, vel; float heading, flip, roll, flipV;
     float lookYaw, lookPitch, residYaw, residPitch, residRoll;
@@ -63,6 +66,7 @@ struct Enemy {
     int mode; float modeT, minD, maxHp; int atk; vec3 spot;   // mode 0 normal, 1 winding up (charge / aim), 2 charging, 3 crouching for a ground pound, 4 in the air for one. spot: where blockers and snipers plant
     bool elite; int armor, cur;                                // elites: armour that soaks the first killing blow. cur: the boss move under way
     vec3 trk, trkS; bool trkOn;                                 // the end of the tracks he's leaving
+    EAnim an;
 };
 // who's who: skiers, boarders and lobbers pace you and throw; rammers charge you down; blockers plant themselves on the run
 // ahead; snipers stand on the treeline with a laser and a fast ice ball; and every kilometre a boss
@@ -136,6 +140,7 @@ static void bodyBasis(float yaw, float flip, float roll, vec3& F, vec3& R, vec3&
 }
 static void playerBasis(vec3& F, vec3& R, vec3& U) { bodyBasis(P.heading + P.residYaw, P.flip + P.residPitch, P.roll + P.residRoll, F, R, U); }
 static bool flippingNow() { return fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.flipV) > 3; }
+#include "anim.h"
 static vec3 listenerRight() { vec3 F, R, U; playerBasis(F, R, U); return R; }
 static void sfxAt(int id, vec3 p, float gain, float ref, float rate = 1) { g_au.at(id, p - (P.pos + V(0, 1.5f, 0)), listenerRight(), gain, ref, rate); }
 
@@ -737,6 +742,7 @@ hits:
 // side: metres to one side of where he'd aim (a boss fans a volley out). kind 0 snowball, 1 sniper's ice ball, 2 boss boulder
 static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
     vec3 F0 = V(sinf(e.heading), 0, cosf(e.heading)), R0 = V(F0.z, 0, -F0.x); float sc = enScale(e.type);
+    e.an.fol = isBoss(e.type) ? 0.5f : 0.35f;
     vec3 from = e.pos + V(0, 1.9f * sc, 0) + R0 * 0.3f * sc; vec3 tgt = P.pos + V(0, 1.0f, 0);
     float spd = kind == 1 ? T_SNIPSPD : kind == 2 ? 24.0f : 30.0f;
     float d = len(tgt - from), t = kind == 1 ? clampf(d / spd, 0.08f, 3.0f) : clampf(d / spd, 0.35f, 2.4f);
@@ -887,7 +893,7 @@ static void updateEnemies(float dt) {
         if (e.air) { e.vy -= GRAV * dt; e.pos.y += e.vy * dt; if (e.pos.y <= h) { e.pos.y = h; e.air = false; e.dhdt = dhdt; if (len(e.pos - P.pos) < 60) snowPuff(e.pos, e.vel * 0.3f, 8, 1.5f); } }
         if (e.mode == 4 && !e.air) {   // the ground pound lands: a ring of snow rolls out from him
             Wave w; w.c = e.pos; w.r = 1.5f * sc; w.maxR = 70; w.hit = w.passed = false; WAVES.push_back(w); LOG("ground pound at %.1f", g_playT);
-            e.mode = 0; e.throwT = rnd(1.6f, 2.4f);
+            e.mode = 0; e.throwT = rnd(1.6f, 2.4f); e.an.slam = 0.7f;
             snowPuff(e.pos, V(0, 0, 0), 80, 9, 0.6f); sfxAt(S_BOOM, e.pos, 1.3f, 120, 0.45f); sfxAt(S_TREE, e.pos, 1.0f, 80, 0.5f);
             if (!g_attract) { g_au.ui(S_BOOM, 0.9f, 0.35f); popup("JUMP!", C_CYAN, 2); }   // the slam you can't miss: a deep boom and a call
             if (len(e.pos - P.pos) < 90) g_shake = tmax(g_shake, 1.2f);
@@ -896,6 +902,7 @@ static void updateEnemies(float dt) {
         if (len(vh) > 2) { float th = atan2f(vh.x, vh.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 6); }
         else if (dP > 0.5f) { float th = atan2f(toP.x, toP.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 4); }   // standing: face you
         trackStep(e.pos, e.heading, !e.air && len(vh) > 1.5f, e.type == E_BOARD ? 0.15f : e.type == E_YETI ? 0.4f : 0.0f, e.trk, e.trkS, e.trkOn);
+        animEnemy(e, dt);
         // snow spray off the skis
         if (len(vh) > 15 && !e.air && rnd() < 0.25f && len(e.pos - P.pos) < 80) part(e.pos, e.vel * 0.5f + V(rnd(-1, 1), rnd(0.5f, 2), rnd(-1, 1)), rnd(0.3f, 0.6f), rnd(0.1f, 0.2f), V(0.96f, 0.98f, 1), 1);
         // bodies in the way: ski into a man standing on the run and you either bowl him over or bounce off him
@@ -1082,10 +1089,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     // what it went through
     struct Hit { float t; Enemy* e; bool head; }; std::vector<Hit> hits;
     for (auto& e : EN) {
-        if (!e.alive) continue; float sc = enScale(e.type); float bt = 1e9f; bool head = false;
-        float th = raySphere(eye, dir, e.pos + V(0, 1.62f * sc, 0), 0.27f * sc); if (th >= 0) { bt = th; head = true; }
-        static const float BY[3] = { 0.55f, 0.95f, 1.25f }, BR[3] = { 0.34f, 0.38f, 0.36f };
-        for (int k = 0; k < 3; k++) { float t = raySphere(eye, dir, e.pos + V(0, BY[k] * sc, 0), BR[k] * sc); if (t >= 0 && t < bt - 0.15f) { bt = t; head = false; } }
+        if (!e.alive) continue; bool head = false; float bt = hitEnemy(e, eye, dir, 0.27f, head);
         if (bt < block) { Hit h = { bt, &e, head }; hits.push_back(h); }
     }
     std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.t < b.t; });
@@ -1168,10 +1172,7 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
     float tT = 400, tTr = 400; Tree htree; bool hT = rayTerrain(eye, dir, 400, tT); float lim = hT ? tT : 400; bool hTr = rayTrees(eye, dir, lim, tTr, &htree); float block = hTr ? tTr : lim;
     struct Hit { float t; Enemy* e; bool head; }; Hit hits[16]; int nh = 0;
     for (auto& e : EN) {
-        if (!e.alive || nh >= 16) continue; float sc = enScale(e.type); float bt = 1e9f; bool head = false;
-        float th = raySphere(eye, dir, e.pos + V(0, 1.62f * sc, 0), 0.26f * sc); if (th >= 0) { bt = th; head = true; }
-        static const float BY[3] = { 0.55f, 0.95f, 1.25f }, BR[3] = { 0.34f, 0.38f, 0.36f };
-        for (int k = 0; k < 3; k++) { float t = raySphere(eye, dir, e.pos + V(0, BY[k] * sc, 0), BR[k] * sc); if (t >= 0 && t < bt - 0.15f) { bt = t; head = false; } }
+        if (!e.alive || nh >= 16) continue; bool head = false; float bt = hitEnemy(e, eye, dir, 0.26f, head);
         if (bt < block) hits[nh++] = { bt, &e, head };
     }
     std::sort(hits, hits + nh, [](const Hit& a, const Hit& b) { return a.t < b.t; }); if (T_MGPIERCE < 0.5f && nh > 1) nh = 1;
@@ -1373,7 +1374,7 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 static void resetRun(bool attract) {
     syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
-    P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
+    PA = PlayerAnim(); P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.lastZ = P.pos.z; P.lastX = P.pos.x; g_course = Course(); g_course.k = -1; g_trkN = g_trkAt = 0; g_terrDirty.clear(); g_gatesHit = g_gatesMiss = g_grinds = g_perfects = 0; g_grindM = 0; g_perfect = false; g_zoneT = 9;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
     S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9; g_stompAt = -99;

@@ -78,6 +78,8 @@ TUNE(T_SMEAR, "CAMERA", "speed blur", 1, 0, 4)
 TUNE(T_FLASH, "CAMERA", "white/red flashes", 1, 0, 4)
 TUNE(T_VIGNETTE, "CAMERA", "vignette", 1, 0, 3)
 TUNE(T_VIEWKICK, "CAMERA", "landing camera dip", 1, 0, 5)
+TUNE(T_DRIFTLEAN, "CAMERA", "head lean when drifting in the air", 1, 0, 4)
+TUNE(T_GUNSWAY, "CAMERA", "gun weight (sway, bounce, kick)", 1, 0, 3)
 // ---- weapons
 TUNEI(T_RIFLEMAG, "WEAPONS", "rifle: rounds", 5, 1, 100)
 TUNE(T_RIFLEBOLT, "WEAPONS", "rifle: bolt time (s)", 0.36f, 0.02f, 3)
