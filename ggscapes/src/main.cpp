@@ -76,7 +76,7 @@ static std::string cleanName(const std::string& n);
 static AssetP loadAssetFile(const std::string& path);
 static std::string whatName(const std::string& w);
 
-enum { T_LOOK, T_PICK, T_PLACE, T_RAISE, T_LOWER, T_SMOOTH, T_FLATTEN, T_PAINT, T_CLEAR, T_RESTORE, T_COUNT };
+enum { T_LOOK, T_PICK, T_PLACE, T_RAISE, T_LOWER, T_SMOOTH, T_FLATTEN, T_PAINT, T_CLEAR, T_RESTORE, T_ROAD, T_COUNT };
 struct Snap { // one step to go back to
     Scene s;
     std::shared_ptr<TileData> baked;
@@ -204,6 +204,37 @@ struct App {
     void copyChosen();
     std::vector<int> drafts; // grown models that came up since the button went down
     bool placeAlike = false;
+    // paths and roads: roadtool.h
+    int road = -1, roadDot = -1; // the chosen one, and which of its dots
+    bool drawing = false, roadFinds = true, roadMoved = false;
+    grow::Made roadStyleQ = grow::madeOf(*grow::preset("country road"));
+    std::vector<RoadP> roadDirty; // changed, and the tiles do not know yet
+    std::vector<u64> roadKeys;
+    double roadLast = 0, roadWait = .2;
+    vec3 fromRoad(const Road& r, vec3 d) const;
+    vec3 toRoad(const Road& r, vec3 p) const;
+    const Road* theRoad() const;
+    void roadStale(const Road& r);
+    void setRoad(int i, RoadP r);
+    template <class F> void editRoad(F f1);
+    void settleRoads();
+    static bool isLane(const TileData& d, const void* from);
+    bool snapToRoad(vec3& p, int except);
+    int roadUnder(vec3 p);
+    std::vector<vec3> wayTo(vec3 a, vec3 b);
+    void refind(int k);
+    void endRoad();
+    void newRoad();
+    void dropRoad();
+    void addDot(vec3 p);
+    bool roadTool(const Input& in, bool inside);
+    void roadMarks();
+    void roadDots();
+    void chooseRoad(float x, float y, std::function<void(std::string)> f1);
+    void useStyle(const grow::Made& q);
+    void roadRows(float x, float& y, float w1);
+    bool knobRows(float x, float& y, float w1, grow::Made& g, bool land);
+    void setTool(int t);
     void saveAsset();
     void shapeRows(float x, float& y, float w1);
     void copyPiece();
@@ -300,6 +331,8 @@ struct App {
         s = q;
         changed();
         sel.on = false;
+        road = roadDot = -1;
+        drawing = false;
         node = piece = -1;
         fitNext = true;
         cam = camFor(s, 0);
@@ -313,6 +346,19 @@ struct App {
     }
     void reapply() { // lay what was done by hand over the tiles again
         int left = 6;
+        double t0 = grow::secs();
+        bool mine_ = !roadDirty.empty() && (!ui.in.down || t0 - roadLast > roadWait); // not at every move of the mouse
+        if (mine_) {
+            for (const RoadP& q : roadDirty) roadStale(*q);
+            roadDirty.clear();
+        }
+        float lk[6];
+        layingKey(s, lk);
+        if (!s.kind && memcmp(lk, laidKey, sizeof lk) && t0 - roadLast > roadWait) { // a road ends where a set piece ends
+            memcpy(laidKey, lk, sizeof lk);
+            for (auto& l : live)
+                if (!l->raw->lanes.empty() || (s.edits && !s.edits->roads.empty())) l->stale = true, mine_ = true;
+        }
         for (size_t i = 0; i < live.size() && left; i++) {
             Live& l = *live[i];
             if (!l.stale) continue;
@@ -325,12 +371,21 @@ struct App {
                 r.setSlot(slot, d->gpu.data());
             }
             l.d = d;
+            l.serial = ++serials;
             ready(l);
             l.stale = false;
             plinthKey.clear();
             left--;
+            if (grow::secs() - t0 > .06) left = 0; // the rest a frame later
+        }
+        settleRoads();
+        if (mine_) {
+            roadLast = grow::secs();
+            roadWait = clampf((float)(roadLast - t0) * 4, .15f, 1.5f);
         }
     }
+    float laidKey[6] = {};
+    int serials = 0;
     int freeSlot(bool evict = true) {
         const int n = Renderer::SLOTS - 1; // the last one is for thumbnails
         std::vector<bool> used(n, false);
@@ -376,6 +431,7 @@ struct App {
             l->used = tick;
             l->raw = q.out;
             l->d = d;
+            l->serial = ++serials;
             ready(*l);
             for (size_t i = live.size(); i-- > 0;)
                 if (live[i]->tx == q.tx && live[i]->tz == q.tz) drop(i);
@@ -410,7 +466,7 @@ struct App {
     bool settled() {
         for (auto& l : live)
             if (l->stale) return false;
-        return late.empty() && w.idle();
+        return roadDirty.empty() && late.empty() && w.idle();
     }
     void frameOn(const TileData* d) {
         int tx = cam.tx, tz = cam.tz;
@@ -1139,6 +1195,7 @@ struct App {
                 std::string key = std::string("grown") + p.name, what = std::string("grown:") + p.name;
                 if (card(key, x, y, cw, key, p.name, put ? item == what : s.kind && s.asset && s.asset->from == what && assetFile.empty(), false) == 1) {
                     if (put) item = what;
+                    else if (!s.kind && tool == T_ROAD && p.kind == grow::K_ROAD) useStyle(grow::madeOf(p, roadStyleQ.seed)), endTouch();
                     else openGrown(p.name);
                 }
                 next();
@@ -1351,11 +1408,13 @@ struct App {
                 for (auto& t : s.edits->t) put += (int)t.second->put.size(), gone += (int)t.second->gone.size();
                 ui.heading(x, y, w1, "done by hand");
                 char b[120];
-                snprintf(b, sizeof b, "%d put down, %d taken away, ground on %d tiles", put, gone, (int)s.edits->t.size());
+                int nr = (int)s.edits->roads.size();
+                snprintf(b, sizeof b, "%d put down, %d taken away, %d road%s, ground on %d tiles", put, gone, nr, nr == 1 ? "" : "s", (int)s.edits->t.size());
                 ui.write(x, y + 13 * K, b, SMALL, SOFT);
                 y += 20 * K;
                 if (ui.button("noedits", x, y, w1, 24 * K, "Undo everything done by hand") && !we) {
                     s.edits.reset();
+                    road = roadDot = -1;
                     sel.on = false;
                     for (auto& l : live) l->stale = true;
                 }
@@ -1568,6 +1627,7 @@ struct App {
     }
 };
 #include "editor.h"
+#include "roadtool.h"
 static App A;
 
 // ---- the self-test: no window, nothing on the desktop. What it finds goes to test_results\.
@@ -1794,6 +1854,7 @@ static void checks() {
     CHECK(ok && err < .01f, "an .hdr comes back within %.2f%%", err * 100);
 }
 #include "edittest.h"
+#include "roadtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2083,6 +2144,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         growSheets();
         growEditor();
     }
+    if (has("roads")) roadTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

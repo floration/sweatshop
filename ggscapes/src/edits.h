@@ -1,7 +1,7 @@
-// edits.h - what was done to a land by hand: ground pushed up or down, color brushed on, things taken away and things put down. It is kept
-// apart from what the generator makes and laid over it afterwards, so the generator can still be changed underneath.
+// edits.h - what was done to a land by hand: ground pushed up or down, color brushed on, things taken away, things put down and roads
+// drawn. It is kept apart from what the generator makes and laid over it afterwards, so the generator can still be changed underneath.
 #pragma once
-#include "assets.h"
+#include "roads.h"
 
 struct Placed {
     AssetP a;
@@ -21,6 +21,8 @@ struct TileEdit {
 typedef std::shared_ptr<const TileEdit> TileEditP;
 struct Edits {
     std::map<std::pair<int, int>, TileEditP> t;
+    std::vector<RoadP> roads; // in the order they were built: a later one meets the earlier ones
+    bool empty() const { return t.empty() && roads.empty(); }
     const TileEdit* at(int x, int z) const {
         auto i = t.find(std::make_pair(x, z));
         return i == t.end() ? 0 : i->second.get();
@@ -50,13 +52,15 @@ struct EditView { // corners by number, over the border too
     }
 };
 static bool sameSpot(float x, float z, const Gone& g) { return fabsf(x - g.x) < .02f && fabsf(z - g.z) < .02f; }
-static u32 coat(u32 under, u32 over) { // one color with a strength over another
-    float a = (over >> 24) / 255.0f, b = (under >> 24) / 255.0f, t = a + b * (1 - a);
-    if (t <= 0) return 0;
-    return packCol((unCol(over) * a + unCol(under) * (b * (1 - a))) * (1 / t), t);
+static bool changesGround(const Edits& e, bool endless, int tx, int tz) { // is there anything for reshape to do on this tile?
+    for (int z = -1; z <= 1; z++)
+        for (int x = -1; x <= 1; x++) {
+            const TileEdit* k = endless ? e.at(tx + x, tz + z) : e.at(tx, tz);
+            if (k && (!k->dh.empty() || !k->paint.empty() || (!x && !z && !k->gone.empty()))) return true;
+        }
+    return false;
 }
-static void applyEdits(const Edits& e, bool endless, int tx, int tz, TileData& o) {
-    if (o.h.empty() || e.t.empty()) return;
+static void reshape(const Edits& e, bool endless, int tx, int tz, TileData& o) { // taken away, dug and painted
     EditView v = { e, endless, tx, tz };
     const TileEdit* own = e.at(tx, tz);
     bool any = false, col = false;
@@ -102,8 +106,33 @@ static void applyEdits(const Edits& e, bool endless, int tx, int tz, TileData& o
                 u32 c = v.get(&TileEdit::paint, x, z);
                 if (c >> 24) o.gpu[z * GW + x].color = coat(o.gpu[z * GW + x].color, c);
             }
+}
+static void layLanes(TileData& o, const Laying& L, const Edits* e) { // the roads the nodes asked for
+    const TileEdit* own = e ? e->at(L.tx, L.tz) : 0;
+    std::vector<RoadP> lanes = o.lanes;
+    layRoads(o, lanes, false, L, [&](float x, float z) {
+        bool gone = false;
+        if (own)
+            for (const Gone& g : own->gone) gone = gone || sameSpot(x, z, g);
+        return gone;
+    });
+}
+// Everything, one after the other. laid: the ground and the nodes' roads are as they should be already.
+static void applyEdits(const Edits& e, const Laying& L, TileData& o, bool laid = false) {
+    if (o.h.empty()) return;
+    const TileEdit* own = e.at(L.tx, L.tz);
+    if (!laid) {
+        reshape(e, L.endless, L.tx, L.tz, o);
+        if (!o.lanes.empty()) layLanes(o, L, &e);
+    }
+    layRoads(o, e.roads, true, L, [&](float x, float z) {
+        bool gone = false;
+        if (own)
+            for (const Gone& g : own->gone) gone = gone || sameSpot(x, z, g);
+        return gone;
+    });
     if (own && !own->put.empty()) {
-        o.owner.assign(o.parts.size(), -1);
+        o.owner.resize(o.parts.size(), -1);
         for (size_t i = 0; i < own->put.size(); i++) {
             const Placed& p = own->put[i];
             float up = o.hang ? -1.0f : 1.0f;
@@ -112,10 +141,25 @@ static void applyEdits(const Edits& e, bool endless, int tx, int tz, TileData& o
         }
     }
 }
+static void applyEdits(const Edits& e, bool endless, int tx, int tz, TileData& o) {
+    Laying L;
+    L.tx = tx;
+    L.tz = tz;
+    L.endless = endless;
+    applyEdits(e, L, o);
+}
 
 // ---- in a file: lines of text, with raw numbers after the ones that say so
-static void saveEdits(const Edits& e, std::vector<u8>& b) {
+typedef std::map<const void*, std::vector<Sam>> Measured; // the ground along each road, for a file that does not carry all of the ground
+static std::string roadText(const Road& r, const char* key, const Measured* g) {
+    if (!g || !g->count(&r)) return roadText(r, key);
+    Road q = r;
+    q.g = g->at(&r);
+    return roadText(q, key);
+}
+static void saveEdits(const Edits& e, std::vector<u8>& b, const Measured* g = 0) {
     auto text = [&](const std::string& s) { b.insert(b.end(), s.begin(), s.end()); };
+    for (const RoadP& r : e.roads) text(roadText(*r, "road", g));
     std::map<const Asset*, int> id;
     for (auto& t : e.t)
         for (const Placed& p : t.second->put)
@@ -129,8 +173,8 @@ static void saveEdits(const Edits& e, std::vector<u8>& b) {
         if (t.second->empty()) continue;
         snprintf(s, sizeof s, "tile=%d %d\n", t.first.first, t.first.second);
         text(s);
-        for (const Gone& g : t.second->gone) {
-            snprintf(s, sizeof s, "gone=%.9g %.9g\n", g.x, g.z);
+        for (const Gone& g1 : t.second->gone) {
+            snprintf(s, sizeof s, "gone=%.9g %.9g\n", g1.x, g1.z);
             text(s);
         }
         for (const Placed& p : t.second->put) {
@@ -152,8 +196,18 @@ struct EditReader {
     std::vector<std::shared_ptr<Asset>> models;
     std::map<std::pair<int, int>, std::shared_ptr<TileEdit>> t;
     std::shared_ptr<TileEdit> cur;
+    std::vector<std::shared_ptr<Road>> roads, lanes;
+    std::shared_ptr<Road> road;
     // 1: it was one of these lines, 0: it was not, -1: it is broken. at: where in the file the raw numbers start
     int line(const std::string& k, const std::string& v, const std::vector<u8>& d, size_t& at) {
+        if (k == "road" || k == "lane") {
+            road = std::make_shared<Road>();
+            if (!grow::parse(v, road->q) || road->q.kind != grow::K_ROAD) return -1;
+            (k == "road" ? roads : lanes).push_back(road);
+            return 1;
+        }
+        if (road)
+            if (int r = roadLine(*road, k, v)) return r;
         if (k == "model") {
             if (atoi(v.c_str()) != (int)models.size()) return -1;
             models.push_back(std::make_shared<Asset>());
@@ -200,9 +254,10 @@ struct EditReader {
         return 0;
     }
     EditsP done() const {
-        if (t.empty()) return EditsP();
+        if (t.empty() && roads.empty()) return EditsP();
         auto e = std::make_shared<Edits>();
         for (auto& q : t) e->t[q.first] = q.second;
+        for (auto& r : roads) e->roads.push_back(r);
         return e;
     }
 };

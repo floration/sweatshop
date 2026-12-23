@@ -5,7 +5,7 @@
 // value for the corners they share. Nodes that look around themselves (smooth, erosion, ...) get a margin as wide as they can see.
 // In a loop every lattice wraps round after 512 m instead.
 #pragma once
-#include "assets.h"
+#include "roads.h"
 #include "grounds.h"
 
 enum { F_SOURCE, F_CHANGE, F_MIX, F_OUT, F_COUNT };
@@ -14,7 +14,7 @@ enum {
     N_NOISE, N_CELLS, N_WAVES, N_STAMPS, N_PATH, N_RAMP, N_VALUE, N_GROUND,
     N_WARP, N_LEVELS, N_CURVE, N_TERRACE, N_SMOOTH, N_EROSION, N_CRUMBLE, N_SLOPE, N_BAND, N_HOLLOWS, N_FLOW, N_SPREAD, N_CHANGE,
     N_MATH, N_BLEND,
-    N_WORLD, N_PAINT, N_SCATTER, N_COUNT
+    N_WORLD, N_PAINT, N_SCATTER, N_ROADS, N_COUNT
 };
 static const int NP = 16;
 struct NodeDef {
@@ -96,6 +96,8 @@ static const NodeDef NODES[N_COUNT] = {
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "above water", 0, 1, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
         { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED },
       { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1 }, { 0, 0, 0, 0, YESNO } },
+    { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 5,
+      { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED }, { 5, .3f, .8f, .5f, 1 }, {} },
 };
 static int nodeType(const std::string& id) {
     for (int i = 0; i < N_COUNT; i++)
@@ -122,6 +124,7 @@ static Node newNode(int type, float x = 0, float y = 0) {
     n.y = y;
     n.off = false;
     if (type == N_SCATTER) n.what = "mesh:pine";
+    if (type == N_ROADS) n.what = "grown:country road";
     return n;
 }
 struct Graph {
@@ -642,6 +645,7 @@ struct Eval {
             break;
         case N_PAINT:
         case N_SCATTER:
+        case N_ROADS:
             for (size_t i = 0; i < N; i++) o[i] = in[0] ? clampf((*in[0])[i], 0, 1) : 1;
             break;
         default: around(q, in[0].get(), o, sd);
@@ -842,6 +846,255 @@ struct Eval {
     }
 };
 
+// ---- roads that find their own way
+static bool roadStyle(const std::string& what, grow::Made& q) { // "grown:country road", or "mesh:" and a whole recipe
+    size_t c = what.find(':');
+    if (c == std::string::npos) return false;
+    std::string n = what.substr(c + 1);
+    if (const grow::Preset* p = grow::preset(n)) q = grow::madeOf(*p);
+    else if (!grow::parse(n, q)) return false;
+    return q.kind == grow::K_ROAD;
+}
+// Plans them: which places are joined, and by which way. What they do to the ground comes later, in layRoads.
+static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Eval& e, TileData& o) {
+    const float wrap = endless ? 0 : TILE, B = 30; // so far in from the border a road runs straight
+    std::vector<FlowP> flows;
+    auto H = [&](float x, float z, float& y) {
+        if (!endless) x -= TILE * floorf(x / TILE), z -= TILE * floorf(z / TILE);
+        else if (x < B - .1f || z < B - .1f || x > TILE - B + .1f || z > TILE - B + .1f) return false;
+        y = o.ground(x, z);
+        return true;
+    };
+    for (size_t gi = 0; gi < g.n.size(); gi++) {
+        const Node& nd = g.n[gi];
+        grow::Made style;
+        if (nd.type != N_ROADS || nd.off || !roadStyle(nd.what, style)) continue;
+        std::shared_ptr<Field> m = e.get((int)gi);
+        const u32 ss = seed * 6151u + (u32)nd.v[4] * 3571u + 9173u;
+        u32 r = hash2(endless ? tx : 0, endless ? tz : 0, ss) | 1;
+        const int want = (int)(nd.v[0] + .5f);
+        const float climb = style.v[grow::RD_CLIMB] / 100 * lerpf(1.3f, .3f, nd.v[3]);
+        struct Stop {
+            float x, z, bx, bz; // bx, bz: where on the border it leads out, if it does
+            bool out, used;
+        };
+        std::vector<Stop> st;
+        auto dist = [&](const Stop& a, const Stop& b) {
+            float dx = b.x - a.x, dz = b.z - a.z;
+            if (!endless) dx -= TILE * floorf(dx / TILE + .5f), dz -= TILE * floorf(dz / TILE + .5f);
+            return sqrtf(dx * dx + dz * dz);
+        };
+        if (endless) // the ways out: both tiles look at the same border, and choose the same spot
+            for (int s = 0; s < 4; s++) {
+                bool ew = s < 2, high = s & 1;
+                u32 q = hash2(tx + (ew && high), tz + (!ew && high), ss + (ew ? 11 : 29)) | 1;
+                if (rnd01(q) >= nd.v[2]) continue;
+                float best = 1e9f;
+                int at = -1, edge = high ? GN : 0;
+                for (int c = 0; c < 9; c++) {
+                    int i = 36 + (int)(rnd01(q) * (GN - 72));
+                    auto h = [&](int k) { return ew ? o.h[k * GW + edge] : o.h[edge * GW + k]; };
+                    float bad = fabsf(h(i + 4) - h(i - 4)) + (h(i) < o.water + .8f ? 40 : 0) + c * .05f;
+                    if (bad < best) best = bad, at = i;
+                }
+                float p = at * GCELL, in = high ? TILE - B : B, out = high ? TILE : 0;
+                Stop k = { ew ? in : p, ew ? p : in, ew ? out : p, ew ? p : out, true, false };
+                st.push_back(k);
+            }
+        struct Try {
+            float score, x, z;
+        };
+        std::vector<Try> tr;
+        for (int i = 0; i < 260; i++) {
+            float x = endless ? lerpf(56, TILE - 56, rnd01(r)) : rnd01(r) * TILE, z = endless ? lerpf(56, TILE - 56, rnd01(r)) : rnd01(r) * TILE, luck = rnd01(r);
+            int c = tmin(GN, (int)(x / GCELL)), d = tmin(GN, (int)(z / GCELL));
+            float k = clampf((*m)[e.at(c, d)], 0, 1), y = o.ground(x, z);
+            int c0 = tmax(2, tmin(GN - 2, c)), d0 = tmax(2, tmin(GN - 2, d));
+            float rough = fabsf(o.h[d0 * GW + c0 + 2] - o.h[d0 * GW + c0 - 2]) + fabsf(o.h[(d0 + 2) * GW + c0] - o.h[(d0 - 2) * GW + c0]);
+            if (k < .3f || y < o.water + .6f) continue;
+            Try t = { k * (1 / (1 + rough * .35f)) + luck * .5f, x, z };
+            tr.push_back(t);
+        }
+        std::stable_sort(tr.begin(), tr.end(), [](const Try& a, const Try& b) { return a.score > b.score; });
+        const float apart = tmax(22.0f, TILE * sqrtf(tr.size() / 260.0f / (want + 1)) * .72f); // closer together where there is less room
+        int have = 0;
+        for (const Try& t : tr) {
+            Stop k = { t.x, t.z, 0, 0, false, false };
+            bool ok = have < want;
+            for (const Stop& q : st) ok = ok && dist(k, q) > apart;
+            if (ok) st.push_back(k), have++;
+        }
+        if (st.size() < 2) continue;
+        // join every place to its nearest, until all hang together; then a few more, so that there are ways round
+        struct Link {
+            float d;
+            int a, b;
+        };
+        std::vector<Link> all, take;
+        for (int a = 0; a < (int)st.size(); a++)
+            for (int b = a + 1; b < (int)st.size(); b++) {
+                Link l = { dist(st[a], st[b]), a, b };
+                all.push_back(l);
+            }
+        std::stable_sort(all.begin(), all.end(), [](const Link& a, const Link& b) { return a.d < b.d; });
+        std::vector<int> grp(st.size());
+        for (size_t i = 0; i < grp.size(); i++) grp[i] = (int)i;
+        for (const Link& l : all) {
+            int ga = grp[l.a], gb = grp[l.b];
+            if (ga != gb) {
+                for (int& q : grp)
+                    if (q == gb) q = ga;
+                take.push_back(l);
+            } else if (rnd01(r) < nd.v[1] * .5f && l.d < apart * 2.2f)
+                take.push_back(l);
+        }
+        std::stable_sort(take.begin(), take.end(), [](const Link& a, const Link& b) { return a.d > b.d; });
+        const float half = grow::roadHalf(style);
+        auto near_ = [&](float x, float z, vec3& mid) { // is there a road already? mid: its middle there
+            float best = 1e9f;
+            for (const FlowP& f : flows) {
+                float s = 0, of = 0, reach = f->half + half + 3;
+                if (!flowNear(*f, x, z, reach, wrap)) continue;
+                float d = f->nearest(x, z, wrap, reach, s, of);
+                if (d >= reach || d >= best) continue;
+                best = d;
+                auto k = f->at(s);
+                mid = V(x + k.dz * of, 1, z - k.dx * of);
+            }
+            return best < 1e8f;
+        };
+        const size_t first = flows.size();
+        auto put = [&](std::vector<vec3> dots, bool a, bool b) {
+            for (int e = 0; e < 2; e++) { // where just two of them end at the same spot it is one road that bends, not a corner
+                if (e ? b : a) continue;
+                vec3 p = e ? dots.back() : dots.front();
+                int hit = -1, ends = 0;
+                bool far_ = false;
+                for (size_t i = 0; i < flows.size(); i++)
+                    for (int c = 0; c < 2; c++) {
+                        const auto& q = c ? flows[i]->s.back() : flows[i]->s.front();
+                        float dx = q.x - p.x, dz = q.z - p.z;
+                        if (!endless) dx -= TILE * floorf(dx / TILE + .5f), dz -= TILE * floorf(dz / TILE + .5f);
+                        float d = sqrtf(dx * dx + dz * dz);
+                        if (d < 24) ends++;
+                        if (d < 2.5f && i >= first && !(c ? flows[i]->borderB : flows[i]->borderA)) hit = (int)i, far_ = c != 0;
+                    }
+                if (hit < 0 || ends != 1) continue;
+                std::vector<vec3> o1 = o.lanes[hit]->dots, d1 = dots;
+                bool oa = o.lanes[hit]->borderA, ob = o.lanes[hit]->borderB;
+                if (!far_) std::reverse(o1.begin(), o1.end()), std::swap(oa, ob);
+                bool na = a, nb = b;
+                if (e) std::reverse(d1.begin(), d1.end()), std::swap(na, nb);
+                vec3 off = o1.back() - d1.front(), u = norm(o1.back() - o1[o1.size() - 2]), w = norm(d1[1] - d1[0]);
+                if (dot(u, w) < -.5f) continue;
+                off.y = 0;
+                for (size_t i = 1; i < d1.size(); i++) o1.push_back(d1[i] + off);
+                dots = o1;
+                a = oa;
+                b = nb;
+                o.lanes.erase(o.lanes.begin() + hit);
+                flows.erase(flows.begin() + hit);
+                e = -1; // and the other end may meet one as well
+            }
+            auto rd = std::make_shared<Road>();
+            rd->q = style;
+            rd->q.seed = style.seed + (u32)o.lanes.size() * 13;
+            rd->tx = tx;
+            rd->tz = tz;
+            rd->dots = dots;
+            rd->borderA = a;
+            rd->borderB = b;
+            FlowP f = flowOf(*rd);
+            if (f->len < 8) return;
+            o.lanes.push_back(rd);
+            flows.push_back(f);
+        };
+        auto stub = [&](const Stop& s) { // from the border in
+            std::vector<vec3> d;
+            for (int i = 0; i < 3; i++) d.push_back(mix(V(s.bx, 1, s.bz), V(s.x, 1, s.z), i / 3.0f));
+            return d;
+        };
+        for (const Link& l : take) {
+            Stop &A = st[l.a], &Z = st[l.b];
+            vec3 a = V(A.x, 0, A.z), b = V(Z.x, 0, Z.z), mid = a;
+            if (!endless) b.x -= TILE * floorf((b.x - a.x) / TILE + .5f), b.z -= TILE * floorf((b.z - a.z) / TILE + .5f);
+            std::vector<vec3> way;
+            if (!findWay(a, b, climb, o.water, H, [&](float x, float z) {
+                    vec3 q;
+                    return near_(x, z, q);
+                }, way)) continue;
+            way.insert(way.begin(), a);
+            way.push_back(b);
+            grow::Flow f;
+            grow::trace(way, f);
+            if (f.s.size() < 2) continue;
+            const int n = (int)f.s.size(), gap = tmax(1, (int)(16 / f.step));
+            std::vector<char> on(n);
+            for (int i = 0; i < n; i++) on[i] = near_(f.s[i].x, f.s[i].z, mid);
+            for (int i = 0; i < n;) { // only what is not a road yet, from one to the next
+                if (on[i]) {
+                    i++;
+                    continue;
+                }
+                int j = i;
+                while (j + 1 < n && !on[j + 1]) j++;
+                if ((j - i) * f.step > 14 || i == 0 || j == n - 1) {
+                    std::vector<vec3> d;
+                    bool ba = false, bb = false;
+                    if (i > 0 && near_(f.s[i - 1].x, f.s[i - 1].z, mid)) d.push_back(mid);
+                    else if (i == 0 && A.out && !A.used) d = stub(A), ba = A.used = true;
+                    int last = (j - i) / gap;
+                    for (int k = i > 0 ? 1 : 0; k <= last; k++)
+                        if (k < last || j == n - 1) d.push_back(V(f.s[tmin(i + k * gap, j)].x, 1, f.s[tmin(i + k * gap, j)].z));
+                    if (j < n - 1 && near_(f.s[j + 1].x, f.s[j + 1].z, mid)) d.push_back(mid);
+                    else if (j == n - 1) {
+                        d.push_back(V(f.s[j].x, 1, f.s[j].z));
+                        if (Z.out && !Z.used) {
+                            std::vector<vec3> q = stub(Z);
+                            for (float ox = f.s[j].x - Z.x, oz = f.s[j].z - Z.z; !q.empty(); q.pop_back()) d.push_back(q.back() + V(ox, 0, oz));
+                            bb = Z.used = true;
+                        }
+                    }
+                    if (d.size() > 1) put(d, ba, bb);
+                }
+                i = j + 1;
+            }
+        }
+        for (Stop& s : st) { // a way out that ended up on another road before it got there
+            vec3 mid;
+            if (!s.out || s.used) continue;
+            std::vector<vec3> d = stub(s);
+            d.push_back(near_(s.x, s.z, mid) ? mid : V(s.x, 1, s.z));
+            put(d, true, false);
+        }
+        if (!first || flows.size() == first) continue;
+        // a net of its own is joined to what was there before, where the two are closest
+        bool joined = false;
+        float best = 1e9f;
+        vec3 from = V(0, 0, 0), to = from;
+        for (size_t i = first; i < flows.size(); i++)
+            for (size_t j = 0; j < first; j++) {
+                const grow::Flow &a = *flows[i], &b = *flows[j];
+                for (size_t p = 0; p < a.s.size(); p += 6)
+                    for (size_t q = 0; q < b.s.size(); q += 6) {
+                        float dx = b.s[q].x - a.s[p].x, dz = b.s[q].z - a.s[p].z, y;
+                        if (!endless) dx -= TILE * floorf(dx / TILE + .5f), dz -= TILE * floorf(dz / TILE + .5f);
+                        float d = sqrtf(dx * dx + dz * dz);
+                        if (d < a.half + b.half + 6) joined = true;
+                        if (d >= best || !H(a.s[p].x, a.s[p].z, y) || !H(a.s[p].x + dx, a.s[p].z + dz, y)) continue;
+                        best = d;
+                        from = V(a.s[p].x, 0, a.s[p].z);
+                        to = from + V(dx, 0, dz);
+                    }
+            }
+        std::vector<vec3> way;
+        if (joined || best > TILE || !findWay(from, to, climb, o.water, H, std::function<bool(float, float)>(), way)) continue;
+        way.insert(way.begin(), from);
+        way.push_back(to);
+        put(way, false, false);
+    }
+}
+
 // ---- a whole tile
 static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, TileData& o) {
     o.reset();
@@ -894,6 +1147,7 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
         GroundV v = { o.h[k], 14, 0, packSn(nor[k].x, nor[k].z), packCol(col[k]) };
         o.gpu[k] = v;
     }
+    growLanes(g, seed, endless, tx, tz, e, o);
     // things, one patch of ground at a time: a patch belongs to one tile, so no two tiles ever argue over it
     std::vector<u8> taken(GN * GN, 0);
     for (size_t i = 0; i < g.n.size(); i++) {
@@ -972,7 +1226,11 @@ static void sketchGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, 
                     float l = clampf(.62f + ((*f)[p + 1] - (*f)[p - 1] + (*f)[p + e.n] - (*f)[p - e.n]) / (4 * (float)e.step) * -1.1f, .12f, 1);
                     c = q.v[5] > .5f && a < q.v[6] ? V(q.v[7], q.v[8], q.v[9]) : V(q.v[2], q.v[3], q.v[4]) * (l * 1.7f);
                 } else if (q.type == N_PAINT) c = mix(V(.80f, .84f, .83f), mix(V(q.v[0], q.v[1], q.v[2]), V(q.v[3], q.v[4], q.v[5]), t ? clampf((*t)[p], 0, 1) : .3f + .4f * e.layered(0, e.base.x[p], e.base.z[p], 32, 32, 2, .6f, 4243)), clampf(a * q.v[6], 0, 1));
-                else if (q.type == N_SCATTER) c = mix(V(.80f, .84f, .83f), V(.20f, .36f, .24f), (hash2(x, z, 5) & 255) / 255.0f < a * (.25f + q.v[0] * .6f) ? 1.0f : a * .25f);
+                else if (q.type == N_ROADS) { // where they lead, with a bend of road over it
+                    float bend = 32 + 11 * sinf(z * .13f), way = tmin(fabsf(x - bend), fabsf(z - 20 - .3f * x) + (x < bend ? 0 : 40));
+                    c = mix(V(.80f, .84f, .83f), V(.62f, .72f, .52f), clampf(a, 0, 1));
+                    if (way < 3.2f) c = way < .6f ? V(.95f, .93f, .86f) : V(.36f, .36f, .38f);
+                } else if (q.type == N_SCATTER) c = mix(V(.80f, .84f, .83f), V(.20f, .36f, .24f), (hash2(x, z, 5) & 255) / 255.0f < a * (.25f + q.v[0] * .6f) ? 1.0f : a * .25f);
                 u8* o = &out[(i * SK * SK + z * SK + x) * 4];
                 o[0] = (u8)(clampf(c.x, 0, 1) * 255);
                 o[1] = (u8)(clampf(c.y, 0, 1) * 255);

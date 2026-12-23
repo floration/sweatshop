@@ -84,6 +84,11 @@ struct Mk {
         g.n[n].what = what;
         return n;
     }
+    int roads(const char* label, const char* what, int mask, std::initializer_list<std::pair<int, float>> set) {
+        int n = node(N_ROADS, label, set, mask);
+        g.n[n].what = what;
+        return n;
+    }
     GraphP done() {
         g.tidy();
         return std::make_shared<Graph>(g);
@@ -413,6 +418,9 @@ static const Start STARTS[] = {
           m.scatter("oaks", "grown:oak", out, { { 0, .5f }, { 1, 21 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 6 } });
           m.scatter("poplars", "grown:poplar", l, { { 0, .3f }, { 1, 26 }, { 2, .7f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 7 } });
           m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 8 } });
+          m.roads("village streets", "grown:village street", v, { { 0, 6 }, { 1, .5f }, { 2, 0 }, { 3, .4f }, { 4, 3 } });
+          m.roads("the road through", "grown:country road", out, { { 0, 3 }, { 1, .3f }, { 2, 1 }, { 3, .6f }, { 4, 2 } });
+          m.roads("paths into the fields", "grown:forest track", out, { { 0, 4 }, { 1, .1f }, { 2, .5f }, { 3, .6f }, { 4, 4 } });
       } },
     { "what was left", 2,
       [](Mk& m) {
@@ -429,6 +437,23 @@ static const Start STARTS[] = {
           m.scatter("columns", "grown:ruined column", c, { { 0, .5f }, { 1, 19 }, { 2, .6f }, { 5, 3 }, { 6, .6f }, { 7, 1.1f }, { 14, 7 } });
           m.scatter("trees", "grown:oak", l, { { 0, .4f }, { 1, 24 }, { 2, .7f }, { 5, 4 }, { 6, .5f }, { 7, 1.2f }, { 14, 8 } });
           m.scatter("grass", "grown:tall grass", l, { { 0, .7f }, { 1, 6 }, { 2, .4f }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 9 } });
+      } },
+    { "over the passes", 10,
+      [](Mk& m) {
+          int hills = m.node(N_EROSION, "rain", { { 0, 24 }, { 1, 1 }, { 2, .4f } }, m.node(N_NOISE, "ridges", { { 0, 2 }, { 1, 256 }, { 2, 5 }, { 3, .42f }, { 5, 2 }, { 6, 74 }, { 7, 5 } }));
+          int river = m.node(N_PATH, "a river", { { 0, 0 }, { 2, 14 }, { 3, 46 }, { 4, 60 }, { 5, 256 }, { 6, 3 } });
+          int h = m.node(N_BLEND, "the river cuts in", { { 1, -5 } }, hills, -1, river);
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 16 }, { 2, 32 } }, h), s = m.node(N_SLOPE, "cliffs", { { 1, 34 }, { 2, 48 } }, h);
+          m.world(h, 0x6f8246, 0, 0x3a7f98);
+          m.paint("meadows", -1, 0x5c7f38, 0x9a9650, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("cliffs", s, 0x857d72, 0x6b645c, 5);
+          m.paint("shore", m.node(N_BAND, "near the water", { { 0, -300 }, { 1, .8f }, { 2, .6f } }, h), 0xb8a987, 0xc8bb98, 6);
+          m.roads("the pass road", "grown:mountain road", l, { { 0, 4 }, { 1, .35f }, { 2, 1 }, { 3, .6f }, { 4, 1 } });
+          m.roads("tracks", "grown:forest track", l, { { 0, 7 }, { 1, .2f }, { 2, 0 }, { 3, .5f }, { 4, 2 } });
+          m.scatter("firs", "grown:spruce", l, { { 0, .75f }, { 1, 11 }, { 2, .8f }, { 5, 2 }, { 6, .5f }, { 7, 1.1f } });
+          m.scatter("old pines", "grown:old pine", l, { { 0, .35f }, { 1, 24 }, { 2, .6f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 3 } });
+          m.scatter("boulders", "grown:mossy boulder", -1, { { 0, .3f }, { 1, 18 }, { 2, .6f }, { 3, 50 }, { 5, 1.5f }, { 6, .4f }, { 7, 1.3f }, { 14, 4 } });
+          m.scatter("grass", "grown:tall grass", l, { { 0, .6f }, { 1, 6 }, { 2, .5f }, { 5, 0 }, { 6, .6f }, { 7, 1.2f }, { 14, 5 } });
       } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];

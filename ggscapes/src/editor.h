@@ -2,12 +2,20 @@
 // and taking it all back. The rest of App is in main.cpp.
 #pragma once
 
-static const char* const TOOLS[T_COUNT] = { "Look", "Pick", "Place", "Raise", "Lower", "Smooth", "Flatten", "Paint", "Clear", "Restore" };
+static const char* const TOOLS[T_COUNT] = { "Look", "Pick", "Place", "Raise", "Lower", "Smooth", "Flatten", "Paint", "Clear", "Restore", "Road" };
 static const char* const TOOL_ABOUT[T_COUNT] = {
     "", "Click a thing to choose it. Drag it to put it somewhere else, Del takes it away.", "Click the ground to put one down. Cards under Objects choose what.",
     "Hold to push the ground up.", "Hold to press the ground down.", "Hold to take the edges off.", "Hold to bring everything to the height where you started.",
     "Hold to color the ground.", "Hold to take away whatever stands there.", "Hold to bring back what the land was like before you touched it.",
+    "Click from place to place, double click at the end. Click a road to choose it, drag its dots, click on it for one more. Shift starts a new one on it.",
 };
+void App::setTool(int t) {
+    if (t != tool) endRoad();
+    if (t == T_ROAD && tool != T_ROAD) road = roadDot = -1, drawing = true;
+    if (t != T_ROAD) road = roadDot = -1;
+    tool = t;
+    sel.on = false;
+}
 static int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 static float wrapF(float a) { return a - TILE * floorf(a / TILE); }
 
@@ -194,7 +202,7 @@ void App::brush(vec3 c, float dt) {
                 float px = -1, pz = -1;
                 for (size_t i = 0; i < d.parts.size(); i++) {
                     const Part& p = d.parts[i];
-                    if ((p.ax == px && p.az == pz) || !in(p.ax, p.az) || (i < d.owner.size() && d.owner[i] >= 0)) continue;
+                    if ((p.ax == px && p.az == pz) || !in(p.ax, p.az) || (i < d.owner.size() && d.owner[i] != -1)) continue;
                     px = p.ax;
                     pz = p.az;
                     Gone g = { px, pz };
@@ -332,6 +340,16 @@ bool App::pickThing(float mx, float my, vec3* where) {
             q.put = k < (int)l->d->owner.size() ? l->d->owner[k] : -1;
         }
     if (where) *where = cam.p + d * best;
+    if (q.on && q.put < -1) { // it is a road
+        q.on = false;
+        int n = -2 - q.put;
+        if (s.edits && n < (int)s.edits->roads.size()) {
+            setTool(T_ROAD);
+            drawing = false;
+            road = n;
+            roadStyleQ = s.edits->roads[n]->q;
+        } else say("the Roads node made this one. Open Nodes to change it");
+    }
     sel = q;
     return q.on;
 }
@@ -343,7 +361,7 @@ void App::makeMovable() { // something the generator put there becomes something
     for (size_t i = 0; i < l->d->parts.size(); i++) {
         const Part& p = l->d->parts[i];
         Gone g = { sel.x, sel.z };
-        if (sameSpot(p.ax, p.az, g) && (i >= l->d->owner.size() || l->d->owner[i] < 0)) only.parts.push_back(p);
+        if (sameSpot(p.ax, p.az, g) && (i >= l->d->owner.size() || l->d->owner[i] == -1)) only.parts.push_back(p);
     }
     if (only.parts.empty()) return;
     for (vec3 q : l->d->lamps)
@@ -424,6 +442,7 @@ bool App::useTool(const Input& in, bool inside, float dt) {
     if (s.kind) return s.asset ? shapeTool(in, inside) : false;
     if (tool == T_LOOK || !canEdit()) return false;
     hover = (inside || holding) && pickGround(in.x, in.y, hoverP);
+    if (tool == T_ROAD) return roadTool(in, inside);
     if (in.pressed && inside) {
         pressX = in.x;
         pressY = in.y;
@@ -605,8 +624,9 @@ void App::marks() {
         groundAt(sel.x + ox, sel.z + oz, y);
         ring(V(sel.x + ox, y, sel.z + oz), clampf(sel.r * .7f, .6f, 40), mk);
     }
+    if (tool == T_ROAD) roadMarks();
     if (!hover) return;
-    if (tool >= T_RAISE) {
+    if (tool >= T_RAISE && tool <= T_RESTORE) {
         ring(hoverP, brushR, mk);
         if (brushSoft > .05f && brushSoft < .98f) ring(hoverP, brushR * (1 - brushSoft), mk * .6f);
     }
@@ -1000,6 +1020,19 @@ void App::nodeRows(int i, float x, float& y, float w1) {
             });
         y += 30 * K;
     }
+    if (q.type == N_ROADS) {
+        y += 4 * K;
+        ui.write(x, ui.mid(y, 24 * K, BODY), "what", BODY, INK);
+        if (ui.button(id + "what", x + 60 * K, y, w1 - 60 * K, 24 * K, whatName(q.what)))
+            chooseRoad(ui.in.x - 260 * K, y, [this, i](std::string n) {
+                editGraph([&](Graph& g) {
+                    if (i >= (int)g.n.size()) return;
+                    if (g.n[i].label == whatName(g.n[i].what)) g.n[i].label = n;
+                    g.n[i].what = "grown:" + n;
+                });
+            });
+        y += 30 * K;
+    }
     if (q.type == N_CURVE) { // five points to drag
         float h1 = 110 * K;
         y += 6 * K;
@@ -1060,6 +1093,14 @@ void App::nodeRows(int i, float x, float& y, float w1) {
         }
         diff |= ui.slider(pid, x, y, w1, a.name, q.v[p], a.lo, a.hi, a.step, d.def[p]);
     }
+    grow::Made rs;
+    if (q.type == N_ROADS && roadStyle(q.what, rs)) {
+        ui.heading(x, y, w1, "how they are built");
+        if (knobRows(x, y, w1, rs, true)) {
+            std::string w2 = "mesh:" + grow::nameOf(rs);
+            editGraph([&](Graph& g) { g.n[i].what = w2; });
+        }
+    }
     if (diff) editGraph([&](Graph& g) { memcpy(g.n[i].v, q.v, sizeof q.v); });
 }
 void App::nodePanel(float x, float& y, float w1) {
@@ -1114,7 +1155,9 @@ void App::toolRows(float x, float& y, float w1) {
     y += 13 * K;
     ui.wrap(x, y, w1, canEdit() ? TOOL_ABOUT[tool] : "This works on a land that lies flat. Choose Loop, Endless or Set piece at the top first.", SMALL, SOFT, 14 * K);
     y -= 8 * K;
-    if (tool >= T_RAISE) {
+    if (tool == T_ROAD) {
+        if (canEdit()) roadRows(x, y, w1);
+    } else if (tool >= T_RAISE) {
         ui.slider("bsize", x, y, w1, "radius, m", brushR, 2, 120, .5f, 20);
         if (tool != T_CLEAR) {
             ui.slider("bpow", x, y, w1, "strength", brushPow, 0, 1, .01f, .4f);
@@ -1265,25 +1308,32 @@ bool App::growRows(float x, float& y, float w1, Piece& q) {
     y += 13 * K;
     ui.wrap(x, y, w1, kd.about, SMALL, SOFT, 14 * K);
     y -= 6 * K;
-    bool d = false;
-    seedRow(x, y, w1, g.seed, d);
-    if (ui.button("gsur", x, y, w1, 24 * K, "Surprise me")) grow::surprise(g, newSeed()), d = true;
-    y += 30 * K;
-    for (int i = 0; i < kd.n; i++) {
-        const grow::Knob& a = kd.k[i];
-        if (a.group) ui.heading(x, y, w1, a.group);
-        d |= ui.slider(std::string("g") + kd.id + std::to_string(i), x, y, w1, a.name, g.v[i], a.lo, a.hi, a.step, first.v[i], a.words);
-    }
-    ui.heading(x, y, w1, "colors");
-    grow::Made was = grow::madeOf(first);
-    for (int i = 0; i < 3; i++) d |= ui.color(std::string("gc") + std::to_string(i), x, y, w1, kd.colors[i], &g.c[i].x, &was.c[i].x);
-    if (!d) return false;
+    if (!knobRows(x, y, w1, g, false)) return false;
     bool fresh;
     int id = grow::meshOf(g, &fresh);
     if (fresh) drafts.push_back(id);
     if (id == q.mesh) return false;
     q.mesh = id;
     return true;
+}
+bool App::knobRows(float x, float& y, float w1, grow::Made& g, bool land) { // land: a road that lies in one, where the knobs of the sample mean nothing
+    const float K = k;
+    const grow::Kind& kd = grow::KINDS[g.kind];
+    const grow::Preset& first = grow::firstOf(g.kind);
+    bool d = false;
+    seedRow(x, y, w1, g.seed, d);
+    if (ui.button("gsur", x, y, w1, 24 * K, "Surprise me")) grow::surprise(g, newSeed()), d = true;
+    y += 30 * K;
+    for (int i = 0; i < kd.n; i++) {
+        const grow::Knob& a = kd.k[i];
+        if (land && (i == grow::RD_LEN || i == grow::RD_BEND)) continue;
+        if (a.group) ui.heading(x, y, w1, a.group);
+        d |= ui.slider(std::string("g") + kd.id + std::to_string(i), x, y, w1, a.name, g.v[i], a.lo, a.hi, a.step, first.v[i], a.words);
+    }
+    ui.heading(x, y, w1, "colors");
+    grow::Made was = grow::madeOf(first);
+    for (int i = 0; i < 3; i++) d |= ui.color(std::string("gc") + std::to_string(i), x, y, w1, kd.colors[i], &g.c[i].x, &was.c[i].x);
+    return d;
 }
 static std::string cleanName(const std::string& n) {
     std::string o;
@@ -1507,7 +1557,10 @@ bool App::overlay() { // true: the mouse is on one of the buttons
     bool on = false;
     std::vector<int> row = { -1, -2 };
     if (!s.kind) {
-        for (int i = 0; i < T_COUNT; i++) row.push_back(i);
+        for (int i = 0; i <= T_RESTORE; i++) {
+            row.push_back(i);
+            if (i == T_PLACE) row.push_back(T_ROAD);
+        }
         row.push_back(-3);
     }
     int fit = tmax(1, (int)((vpH - 16 * K) / (25 * K)));
@@ -1518,8 +1571,7 @@ bool App::overlay() { // true: the mouse is on one of the buttons
         int t = row[i];
         if (t >= 0) {
             if (ui.button("tool" + std::to_string(t), x, y, bw, bh, TOOLS[t], tool == t)) {
-                tool = t;
-                sel.on = false;
+                setTool(t);
                 node = -1;
             }
         } else if (t == -3) {
@@ -1533,6 +1585,7 @@ bool App::overlay() { // true: the mouse is on one of the buttons
             if (!can) ui.rect(x, y, bw, bh, PANEL, .55f);
         }
     }
+    roadDots();
     if (s.kind && s.asset && piece >= 0 && piece < (int)s.asset->pieces.size()) {
         static const Col AX[3] = { hex(0xC23B2E), hex(0x3F8F3F), hex(0x2F6FC0) };
         Xf m = pieceFrame();
@@ -1583,12 +1636,17 @@ void App::keys(const Input& in) {
         if (s.kind) deletePiece();
         else if (nodes && node >= 0) deleteNode();
         else if (tool == T_PICK) removeChosen();
+        else if (tool == T_ROAD) dropRoad();
     }
+    if (in.key(VK_RETURN) && tool == T_ROAD) endRoad();
     if (in.key(VK_ESCAPE)) {
         if (s.kind) piece = -1;
+        else if (tool == T_ROAD && drawing && theRoad()) endRoad();
+        else if (tool == T_ROAD && theRoad()) road = roadDot = -1;
         else if (sel.on || node >= 0) sel.on = false, node = -1;
-        else tool = T_LOOK;
+        else setTool(T_LOOK);
     }
+    if (in.key('P') && !s.kind) setTool(T_ROAD);
     if (in.key('F')) frameIt();
     if (in.key('H')) panels = !panels;
     if (in.key('N') && !s.kind) nodes = !nodes, fitNext = nodes;
@@ -1600,8 +1658,8 @@ void App::keys(const Input& in) {
         (s.kind ? s.objSeed : s.land.seed) = newSeed();
         changed();
     }
-    for (int i = 0; i < T_COUNT; i++)
-        if (!s.kind && in.key(i == 9 ? '0' : '1' + i)) tool = i, sel.on = false;
+    for (int i = 0; i <= T_RESTORE; i++)
+        if (!s.kind && in.key(i == 9 ? '0' : '1' + i)) setTool(i);
     if (in.key(VK_OEM_4)) brushR = tmax(2.0f, brushR * .8f);
     if (in.key(VK_OEM_6)) brushR = tmin(120.0f, brushR * 1.25f);
 }

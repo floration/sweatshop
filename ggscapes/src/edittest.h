@@ -716,7 +716,7 @@ static void growEditor() {
     allThumbs(TAB_OBJECTS);
     rest(-50, -50);
     picture("grow_editor");
-    int id0 = A.s.asset->pieces[0].mesh, n0 = lib().n;
+    int id0 = A.s.asset->pieces[0].mesh;
     // drag the first slider: find it by looking for a place that changes the recipe
     bool found = false;
     float sx = A.W - 100.0f, sy = 0;
@@ -731,9 +731,13 @@ static void growEditor() {
             rest(-50, -50);
         }
     }
-    dragTo(sx + 70, sy, 25);
-    dragTo(sx - 50, sy, 25);
-    int during = lib().n - n0;
+    std::vector<int> seen; // by their numbers: those of roads that are gone are used again, so the list need not get longer
+    for (int i = 1; i <= 50; i++) {
+        dragTo(i <= 25 ? sx + 70 * i / 25.0f : sx + 70 - 120 * (i - 25) / 25.0f, sy, 1);
+        int id = A.s.asset->pieces[0].mesh;
+        if (std::find(seen.begin(), seen.end(), id) == seen.end()) seen.push_back(id);
+    }
+    int during = (int)seen.size();
     letGo();
     rest(-50, -50);
     int id1 = A.s.asset->pieces[0].mesh;

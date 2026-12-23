@@ -71,6 +71,12 @@ struct GroundV { // what the terrain shader reads for each corner
     u32 color; // r g b, and how much of it covers hangtown's grass and streets
 };
 static const float NO_WATER = -1e9f;
+namespace grow {
+struct Flow;
+}
+struct Road; // see roads.h
+typedef std::shared_ptr<const Road> RoadP;
+typedef std::shared_ptr<grow::Flow> FlowP;
 struct TileData {
     std::vector<float> h, road, town, wood; // GW x GW. Empty for an object
     std::vector<GroundV> gpu;
@@ -84,6 +90,12 @@ struct TileData {
     float base; // the height the ground averages around
     int nBuild, nRoad, nTree;
     float lo, hi;
+    std::vector<RoadP> lanes;                // roads the nodes asked for. They are only a plan until roads.h has laid them
+    std::shared_ptr<TileData> laid;          // the same tile with those roads on it
+    float laidFor[6];                        // and the layout that was for
+    std::vector<FlowP> flows;                // every road on it, where it runs
+    std::vector<float> under;                // the ground before the roads drawn by hand
+    std::vector<std::shared_ptr<int>> hold;  // models made for this tile alone
     TileData() { reset(); }
     void reset() {
         h.clear();
@@ -101,6 +113,12 @@ struct TileData {
         hang = false;
         base = lo = hi = 0;
         nBuild = nRoad = nTree = 0;
+        lanes.clear();
+        laid.reset();
+        memset(laidFor, 0, sizeof laidFor);
+        flows.clear();
+        under.clear();
+        hold.clear();
     }
     float ground(float x, float z) const {
         if (h.empty()) return base;

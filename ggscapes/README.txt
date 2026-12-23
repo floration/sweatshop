@@ -3,13 +3,14 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          thirteen worlds made of nodes, from a blank sheet to a village
+  Lands     start here          fourteen worlds made of nodes, from a blank sheet to a village
+                                and mountain roads with bridges
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
   Skies     hangtown's, more in the spirit of the other projects, and any .hdr of yours
-  Objects   71 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
-            columns, houses, towers, walls, bridges, ruins), shapes, plants and stones, 46 things from hangtown, and the ones you make
+  Objects   87 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+            columns, houses, towers, walls, bridges, ruins, paths and roads), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -41,6 +42,19 @@ CHANGING A LAND BY HAND (the strip on the left of the view, keys 1 to 9 and 0)
   Ctrl+Z    undo             Ctrl+Y or Ctrl+Shift+Z  redo           Ctrl+S  save
   Works on every land, hangtown too, and hand-made changes are saved with it.
 
+PATHS AND ROADS (P, or Road in the strip)
+  Click from place to place on the ground. Enter or a double click ends the road, a click on its first dot
+  closes it into a ring, Backspace takes the last dot back. It finds its own way round hills between your
+  clicks; switch that off for straight lines.
+  The ground is dug and filled to fit, trees and houses in the way go, and where it is too far down or wet
+  a bridge is built. Start or end one on another road and the two join.
+  Click a road to choose it, drag its dots, click on it for one more, Del takes away the dot or the road.
+  Shift+click starts a new one on top of another. Raise or lower the ground under a road and it follows.
+  16 kinds, from a deer trail to a highway and a railway, all made of the same knobs: width, what it is made
+  of, ruts, grass, wear, edges, painted lines, lamps or houses beside it, how steep it may climb, bridges.
+  The Roads node grows a whole net of them by itself: how many places it joins (they lie where the mask
+  is 1), ways round, whether it goes on into the next tile. Several of them join up into one net.
+
 NODES (N, for "start here" and the other projects' lands)
   Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
   click the board, to add a node there. Every node shows a small picture of what it gives.
@@ -48,7 +62,8 @@ NODES (N, for "start here" and the other projects' lands)
   Green   changes it: warp, levels, curve, terraces, smooth, rain, crumble, steepness, between,
           hollows, where water runs, spread, change
   Brown   joins two: combine, blend
-  Purple  the result: world (height and water), paint (ground color), scatter (any object)
+  Purple  the result: world (height and water), paint (ground color), scatter (any object),
+          roads
   "Game ground" is the ground of one of the other projects, so they can be mixed with each other.
   Surprise me changes a few things at random; undo brings it back.
   Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate. Wheel zooms the board.
@@ -100,7 +115,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -110,6 +125,8 @@ SOURCE
   src\grow.h           models grown from knobs: a kind is a list of knobs and a function, a ready-made
                        one is a line in PRESETS
   src\growbuild.h      the houses, towers and walls among them
+  src\growroad.h       what a path or road is built of; src\roads.h lays it over the land (heights, digging,
+                       bridges, finding a way); src\roadtool.h draws it by hand
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

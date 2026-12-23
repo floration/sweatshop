@@ -101,10 +101,42 @@ static void growScene(const Scene& s, int tx, int tz, TileData& o) { // without 
     } else
         GENS[s.land.gen].make(s.land, s.lay.mode == LAY_ENDLESS, tx, tz, o);
 }
+static Laying layingOf(const Scene& s, int tx, int tz) {
+    Laying L;
+    L.tx = tx;
+    L.tz = tz;
+    L.endless = s.lay.mode == LAY_ENDLESS;
+    L.bent = s.lay.mode == LAY_SURFACE;
+    L.baked = s.baked;
+    L.cut = cutOf(s.lay);
+    return L;
+}
+static void layingKey(const Scene& s, float* k) { // roads are built again when this changes: they end where a set piece ends
+    bool p = s.lay.mode == LAY_PIECE;
+    float v[6] = { (float)s.lay.mode + 1, p ? s.lay.cx : 0, p ? s.lay.cz : 0, p ? s.lay.size : 0, p && s.lay.round ? 1.0f : 0, s.baked ? 1.0f : 0 };
+    memcpy(k, v, sizeof v);
+}
+static void layNow(const Scene& s, TileData& raw, int tx, int tz) { // the roads the nodes asked for, before anything done by hand
+    if (raw.lanes.empty() || s.kind) return;
+    raw.laid.reset();
+    auto d = std::make_shared<TileData>(raw);
+    layLanes(*d, layingOf(s, tx, tz), 0);
+    layingKey(s, raw.laidFor);
+    raw.laid = d;
+}
 static std::shared_ptr<TileData> withEdits(const Scene& s, const std::shared_ptr<TileData>& raw, int tx, int tz) {
-    if (s.kind || !s.edits || s.edits->t.empty()) return raw;
-    auto d = std::make_shared<TileData>(*raw);
-    applyEdits(*s.edits, s.lay.mode == LAY_ENDLESS, tx, tz, *d);
+    if (s.kind) return raw;
+    const bool none = !s.edits || s.edits->empty(), lanes = !raw->lanes.empty(), shaped = !none && changesGround(*s.edits, s.lay.mode == LAY_ENDLESS, tx, tz);
+    if (none && !lanes) return raw;
+    if (lanes && !shaped) {
+        float k[6];
+        layingKey(s, k);
+        if (!raw->laid || memcmp(k, raw->laidFor, sizeof k)) layNow(s, *raw, tx, tz);
+    }
+    if (none) return raw->laid;
+    auto d = std::make_shared<TileData>(lanes && !shaped ? *raw->laid : *raw);
+    d->laid.reset();
+    applyEdits(*s.edits, layingOf(s, tx, tz), *d, lanes && !shaped);
     return d;
 }
 
@@ -141,8 +173,17 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
     if (s.asset) o += "mine=1\n" + assetText(*s.asset);
     if (s.graph) o += "nodes=1\n" + graphText(*s.graph);
     std::vector<u8> b(o.begin(), o.end());
-    if (s.edits) saveEdits(*s.edits, b);
+    Measured along;
+    if (bake && !bake->h.empty() && (!bake->lanes.empty() || (s.edits && !s.edits->roads.empty()))) {
+        auto whole = withEdits(s, std::make_shared<TileData>(*bake), 0, 0); // only the ground inside is kept: remember what the roads need of the rest
+        for (const FlowP& f : whole->flows) along[f->from] = f->ground;
+    }
+    if (s.edits) saveEdits(*s.edits, b, &along);
     if (bake && !bake->h.empty()) {
+        for (const RoadP& r : bake->lanes) {
+            std::string t = roadText(*r, "lane", &along);
+            b.insert(b.end(), t.begin(), t.end());
+        }
         Cut c = cutOf(s.lay);
         int x0 = tmax(0, (int)((c.x - c.half) / GCELL) - 2), z0 = tmax(0, (int)((c.z - c.half) / GCELL) - 2), x1 = tmin(GN, (int)((c.x + c.half) / GCELL) + 3),
             z1 = tmin(GN, (int)((c.z + c.half) / GCELL) + 3);
@@ -286,6 +327,7 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         s.graph = graph.n.empty() ? worlds::graphOf(s.land.gen, s.land.preset) : std::make_shared<Graph>(graph);
     }
     s.edits = er.done();
+    for (auto& r : er.lanes) bake.lanes.push_back(r);
     s.asset = mine;
     if (meshes.empty()) return true;
     const size_t GB = old ? OLD_GROUND : sizeof(GroundV), PB = old ? OLD_PART : sizeof(Part);
@@ -376,6 +418,7 @@ struct Workers {
                         j.out = std::make_shared<TileData>();
                         growScene(j.s, j.tx, j.tz, *j.out);
                         if (j.kind == 1) j.out = withEdits(j.s, j.out, j.tx, j.tz);
+                        else layNow(j.s, *j.out, j.tx, j.tz);
                     }
                     k.lock();
                     busy--;
@@ -430,6 +473,7 @@ struct Live { // a grown tile, ready to draw
     int tx, tz, version, slot;
     unsigned long long used;
     std::shared_ptr<TileData> d, raw; // with what was done by hand, and as it was grown
+    int serial = 0;     // goes up whenever d is another one
     bool stale = false; // something was done to it by hand since
     std::vector<Inst> in;
     std::vector<vec3> mid; // middle of each part, for culling

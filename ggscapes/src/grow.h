@@ -850,6 +850,7 @@ static void column(const Made& q, Mold& m, bool fine) {
 }
 
 #include "growbuild.h"
+#include "growroad.h"
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -864,9 +865,11 @@ static const Kind KINDS[] = {
     { "house", "building", "Floors of windows under a roof, from a hut to a tower block. Broken makes a ruin of it.", KNOBS(HOUSE), { "walls", "roof", "wood and frames" }, house },
     { "tower", "tower", "Rings of stone with windows, and something on top.", KNOBS(TOWER), { "stone", "roof", "stripes, trim" }, tower },
     { "wall", "wall or bridge", "A strip of wall with openings. Bend it round for an arena, arch its back for a bridge.", KNOBS(WALL), { "stone", "other stones", "not used" }, wall },
+    { "road", "path or road", "From a deer trail to a highway. The Road tool lays one over the land, the Roads node lets them find their own way.", KNOBS(ROAD), { "surface", "second color", "edges, rails" }, road },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
+static_assert(NKIND == K_ROAD + 1, "roads come last, or K_ROAD has to follow them");
 
 // ---- to start from
 struct Preset {
@@ -958,6 +961,23 @@ static const Preset PRESETS[] = {
     { "ruined arena", 10, { 120, 16, 3, 3, 1, 0, 28, .58f, .74f, 1, 3, .2f, 1.2f, .7f, .6f, 40, .35f }, { 0xc8b08a, 0xa08660, 0 } },
     { "abbey in ruins", 10, { 28, 13, 1.2f, 1, 0, 0, 5, .52f, .72f, 2, 0, .6f, .6f, .7f, .3f, 24, .5f }, { 0xa8a294, 0x868072, 0 } },
     { "crumbling wall", 10, { 14, 3, .8f, 1, .08f, 0, 0, .5f, .8f, 0, 0, 0, .5f, .9f, .75f, 22, .5f }, { 0x968e80, 0x766e62, 0 } },
+    // width, made of, stone, higher, domed, ruts, grass, ragged, worn, edge, painted, beside, every, climb, banks, level, bridge, from, length, bends
+    { "deer trail", 11, { .8f, 0, .3f, .02f, 0, 0, .1f, .8f, .5f, 0, 0, 0, 12, 45, 1.5f, .3f, 0, 2, 12, .6f }, { 0x8a7050, 0x6c5438, 0x86807a } },
+    { "forest track", 11, { 2.8f, 0, .3f, .05f, .2f, .8f, .55f, .6f, .4f, 0, 0, 0, 12, 24, 4, .75f, 0, 3, 14, .4f }, { 0x8c7452, 0x5e4a34, 0x86807a } },
+    { "garden path", 11, { 1.6f, 1, .3f, .04f, .2f, 0, 0, .1f, .2f, 2, 0, 0, 12, 25, 2, .85f, 0, 2, 12, .7f }, { 0xc8b896, 0xa08c6c, 0x9a948a } },
+    { "stepping stones", 11, { .9f, 6, .55f, .03f, 0, 0, 0, .5f, .1f, 0, 0, 0, 12, 45, 1.5f, .3f, 0, 2, 10, .6f }, { 0x98948a, 0x7a766c, 0x86807a } },
+    { "gravel drive", 11, { 3.6f, 1, .3f, .06f, .4f, .4f, .2f, .25f, .3f, 4, 0, 0, 12, 15, 5, .95f, 0, 3, 16, .3f }, { 0xb0a48c, 0x847860, 0x74573c } },
+    { "cobbled street", 11, { 5, 2, .3f, .08f, .5f, 0, 0, 0, .15f, 1, 0, 1, 18, 14, 5, 1, 1, 3, 14, .25f }, { 0x8c8880, 0x6c665e, 0xa09a8e } },
+    { "brick lane", 11, { 3, 3, .22f, .07f, .3f, 0, 0, 0, .25f, 2, 0, 0, 12, 16, 4, 1, 1, 3, 12, .4f }, { 0xa45c44, 0x7e4434, 0x9a9184 } },
+    { "roman road", 11, { 4.4f, 3, .8f, .22f, .6f, .35f, 0, .1f, .5f, 2, 0, 3, 14, 12, 5, 1, 1, 3, 16, 0 }, { 0xa49c8c, 0x827a6a, 0xb4ac9a } },
+    { "country road", 11, { 5.6f, 4, .3f, .06f, .4f, 0, 0, .12f, .5f, 0, 2, 2, 24, 11, 7, 1, 1, 4, 20, .4f }, { 0x55565a, 0x46474a, 0xd8d2c2 } },
+    { "city street", 11, { 8, 4, .3f, .06f, .4f, 0, 0, 0, .2f, 5, 2, 1, 24, 9, 6, 1, 2, 5, 20, .1f }, { 0x3e4046, 0x35373c, 0xb0aca2 } },
+    { "highway", 11, { 21, 4, .3f, .2f, .3f, 0, 0, 0, .15f, 6, 3, 0, 40, 5, 14, 1, 2, 6, 40, .1f }, { 0x46484e, 0x3a3c40, 0xb8bcc0 } },
+    { "mountain road", 11, { 5, 4, .3f, .06f, .2f, 0, 0, .15f, .55f, 3, 1, 0, 40, 9, 6, 1, 1, 4, 20, .7f }, { 0x5a5856, 0x4a4846, 0x9a9184 } },
+    { "village street", 11, { 4, 0, .3f, .05f, .3f, .5f, .1f, .45f, .3f, 0, 0, 4, 17, 14, 5, .9f, 0, 3, 14, .3f }, { 0x9c8460, 0x6e583c, 0x86807a } },
+    { "boardwalk", 11, { 2, 5, .24f, .4f, 0, 0, 0, .3f, .25f, 0, 0, 0, 12, 20, 2, .8f, 0, 2, 12, .3f }, { 0x9a7c58, 0x7c6244, 0x74573c } },
+    { "railway", 11, { 3.4f, 7, .3f, .35f, .3f, 0, 0, .1f, .1f, 0, 0, 0, 40, 4, 8, 1, 1, 5, 20, .15f }, { 0x8a837a, 0x5a4636, 0x7c6a60 } },
+    { "forgotten railway", 11, { 3.2f, 7, .3f, .15f, .2f, 0, 0, .6f, .8f, 0, 0, 0, 40, 6, 6, .8f, 1, 4, 18, .3f }, { 0x7c7a62, 0x5c4c3a, 0x8a5236 } },
 };
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
@@ -1062,7 +1082,10 @@ struct Shop {
     struct Data {
         VtxP v;
         u64 used = 0;
+        bool loose = false; // made for one spot: it cannot be grown again from its name, so it stays until it is handed back
     };
+    std::deque<std::pair<double, int>> goneLoose;
+    std::map<u64, std::weak_ptr<int>> loose; // by what they are made of
     std::vector<Data> data; // one for each number a model can have
     std::deque<std::pair<double, int>> gone;
     u64 clock = 0;
@@ -1096,7 +1119,7 @@ static void trim() { // with the lock held: let go of what nobody asked for late
     while (s.held > s.most) {
         int old = -1;
         for (int i = s.first; i < lib().n; i++)
-            if (s.data[i].v && s.data[i].used != s.clock && (old < 0 || s.data[i].used < s.data[old].used)) old = i;
+            if (s.data[i].v && !s.data[i].loose && s.data[i].used != s.clock && (old < 0 || s.data[i].used < s.data[old].used)) old = i;
         if (old < 0) return;
         s.held -= s.data[old].v->size();
         s.data[old].v.reset();
@@ -1108,6 +1131,9 @@ static int list(const std::string& name, const VtxP& v) { // with the lock held
     if (!s.gone.empty() && s.gone.front().first + 30 < secs()) {
         id = s.gone.front().second;
         s.gone.pop_front();
+    } else if (!s.goneLoose.empty() && s.goneLoose.front().first + 5 < secs()) {
+        id = s.goneLoose.front().second;
+        s.goneLoose.pop_front();
     } else if (lib().n < (int)lib().m.size())
         id = lib().n;
     if (id < 0) return -1;
@@ -1122,6 +1148,7 @@ static int list(const std::string& name, const VtxP& v) { // with the lock held
     d.gen++;
     if (s.data[id].v) s.held -= s.data[id].v->size();
     s.data[id].v = v;
+    s.data[id].loose = false;
     s.data[id].used = ++s.clock;
     s.held += v->size();
     s.ids[name] = id;
@@ -1161,6 +1188,52 @@ static void retire(int id) { // it was only passed through while a knob was bein
             s.ids.erase(lib().m[i].name);
             s.gone.push_back(std::make_pair(secs(), i));
         }
+}
+// A model for one spot only. key says what it is made of: whoever asks for the same gets the same one. Its number is free again once
+// nobody holds on to what this returns. Null when there is nothing in it.
+static std::shared_ptr<int> looseMesh(u64 key, const std::function<void(Mold&, bool)>& make) {
+    Shop& s = shop();
+    {
+        std::lock_guard<std::mutex> k(s.m);
+        auto it = s.loose.find(key);
+        if (it != s.loose.end())
+            if (auto h = it->second.lock()) return h;
+    }
+    VtxP v[2];
+    for (int i = 0; i < 2; i++) {
+        Mold m;
+        m.keep = false;
+        make(m, i == 0);
+        v[i] = std::make_shared<std::vector<Vtx>>(m.v);
+    }
+    if (v[0]->empty()) return std::shared_ptr<int>();
+    std::lock_guard<std::mutex> k(s.m);
+    char nm[40];
+    snprintf(nm, sizeof nm, "laid:%016llx", (unsigned long long)key);
+    int a = list(nm, v[0]);
+    if (a < 0) return std::shared_ptr<int>();
+    s.data[a].loose = true;
+    nm[0] = 'L';
+    int b = list(nm, v[1]);
+    if (b >= 0) s.data[b].loose = true;
+    lib().m[a].far_ = b;
+    std::shared_ptr<int> h(new int(a), [key, a, b](int* p) {
+        delete p;
+        Shop& q = shop();
+        std::lock_guard<std::mutex> g(q.m);
+        auto it = q.loose.find(key);
+        if (it != q.loose.end() && it->second.expired()) q.loose.erase(it);
+        int two[2] = { a, b };
+        for (int i : two)
+            if (i >= 0) {
+                q.data[i].loose = false;
+                auto n = q.ids.find(lib().m[i].name);
+                if (n != q.ids.end() && n->second == i) q.ids.erase(n);
+                q.goneLoose.push_back(std::make_pair(secs(), i));
+            }
+    });
+    s.loose[key] = h;
+    return h;
 }
 static Verts vertsOf(int mesh) {
     const MeshDef& d = lib().m[mesh];
