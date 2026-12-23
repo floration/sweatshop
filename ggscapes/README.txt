@@ -63,6 +63,17 @@ FILES (next to the exe)
   Export model   .glb with vertex colors; the layout you see (tile, surface or piece)
   Height maps    16-bit heights plus masks
   Export sky     .hdr panorama plus six cube sides
+  Export cubemap six square pictures that close around one point, for skyboxes and reflections.
+                 Size and kind of file are under "cubemap", at the end of the panel on the right:
+                   Six sides   _px _nx _py _ny _pz _nz .png, 256 to 2048 wide
+                   Cross       one .png, unfolded: up on top, then -x +z +x -z, down at the bottom
+                   .dds, HDR   one file, 16-bit float, linear light, all six sides and mipmaps
+                 "With the land" takes it from where the camera is, so fly to the spot first.
+                 Without it you get the sky by itself.
+                 Sides follow the usual order and turn of Direct3D, Vulkan and OpenGL: look up a direction
+                 of the exported land (y is up) and you get what lies there. Signs read backwards on them.
+                 "Flipped" swaps east and west, for Unity and three.js, which turn x round themselves.
+                 With the land and a set sky, the sun in the .dds is no brighter than on screen.
   Keep as a set sky   the sky becomes a fixed .hdr in hdri\
 
 BUILDING
@@ -70,7 +81,7 @@ BUILDING
   ggscapes_prebuilt.exe. Shaders are embedded; with the Vulkan SDK's glslc around they are recompiled.
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
-  Self-test: put words in obj\autotest (check lands street layouts objects skies ui files graphs
+  Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube graphs
   editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
@@ -80,6 +91,7 @@ SOURCE
   src\worlds.h         the ready-made node worlds and their skies
   src\plants.h         plants, stones and shapes
   src\editor.h         tools, node board, object editor
+  src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out
   src\edits.h          changes made by hand; src\assets.h your own objects
   src\scape.h          what a land is made of: TileData, parts, meshes, layouts
   src\gen_hangtown.h   how hangtown does it; src\hangtown\ is its own generator and models

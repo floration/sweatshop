@@ -459,6 +459,11 @@ static void fxQuad(std::vector<FxV>& o, vec3 a, vec3 b, vec3 c, vec3 d, float sh
 }
 static void fxDisc(std::vector<FxV>& o, const ViewDesc& v, vec3 rel, float r, vec3 col) {
     vec3 x = v.r * r, y = v.u * r;
+    if (v.round) {
+        vec3 z = norm(rel), a = norm(cross(fabsf(z.y) < .9f ? V(0, 1, 0) : V(1, 0, 0), z));
+        x = a * r;
+        y = cross(z, a) * r;
+    }
     fxQuad(o, rel - x - y, rel + x - y, rel + x + y, rel - x + y, 0, col, 0);
 }
 static void fxLine(std::vector<FxV>& o, vec3 a, vec3 b, float w, vec3 col, float al) {

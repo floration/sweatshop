@@ -1,5 +1,6 @@
 // main.cpp - ggscapes: a catalog of landscapes, skies and world objects, and the generators that grow them.
 #include "scene.h"
+#include "cubemap.h"
 #include "ui.h"
 #include <shellapi.h>
 #include <windowsx.h>
@@ -126,6 +127,8 @@ struct App {
     std::vector<Vtx> plinthV;
     std::string plinthKey, fileName;
     bool autoSky = true; // the sky still follows the land
+    int cubeSide = -1, cubeSize = 2, cubeAs = CUBE_SIDES; // the side being drawn right now; 256 << cubeSize points wide; what kind of file
+    bool cubeLand = true, cubeFlipped = false;
 
     // ---- editing: all of this is in editor.h
     int tool = T_LOOK, histAt = 0, axis = -1, placeN = 0;
@@ -567,9 +570,12 @@ struct App {
             while (cam.p.z < 0) cam.p.z += TILE, cam.tz--;
             while (cam.p.z >= TILE) cam.p.z -= TILE, cam.tz++;
         }
-        accept();
-        reapply();
-        sketches();
+        bool cube = cubeSide >= 0;
+        if (!cube) {
+            accept();
+            reapply();
+            sketches();
+        }
         if (land) landCam = cam;
         Live* here = land && s.lay.mode == LAY_ENDLESS ? at(cam.tx, cam.tz) : at(0, 0);
         if (wide_) {
@@ -581,6 +587,11 @@ struct App {
         }
         showPic(s.sky.id);
         setFrame(f, s, cam, aspect, FOV, time, here ? here->d.get() : 0);
+        if (cube) {
+            cubeView(f.view, cubeSide);
+            f.sunPower = 4;
+        }
+        bool lines_ = edges && !cube;
         Cut cut = land ? cutOf(s.lay) : Cut();
         if (!land) cut.on = false;
         float reach = wide_ ? s.sky.v[SK_HAZE] * 1.7f : 1e5f;
@@ -594,7 +605,7 @@ struct App {
                         if (!l) continue;
                         l->used = tick;
                         addTile(f, *l, x * TILE, z * TILE, cut, reach, lines);
-                        if (edges) border(*l, x * TILE, z * TILE);
+                        if (lines_) border(*l, x * TILE, z * TILE);
                     }
         } else {
             want(0, 0);
@@ -605,7 +616,7 @@ struct App {
                 for (int z = -n; z <= n + wr; z++)
                     for (int x = -n; x <= n + wr; x++) {
                         addTile(f, *l, x * TILE, z * TILE, cut, reach, lines);
-                        if (edges && !cut.on && land) border(*l, x * TILE, z * TILE);
+                        if (lines_ && !cut.on && land) border(*l, x * TILE, z * TILE);
                     }
                 if (land && s.lay.mode == LAY_PIECE) {
                     char key[200];
@@ -624,6 +635,7 @@ struct App {
                 }
             }
         }
+        if (cube) return;
         marks();
         size_t total = 0; // never more than the card has room for: thin out from the far side of the list
         for (auto& i : f.inst) total += i.size();
@@ -818,6 +830,73 @@ struct App {
             for (size_t i = 0; i < g_pics.size(); i++)
                 if (g_pics[i].file == n + ".hdr") s.sky = skyDefault(SKY_PIC + (int)i);
         }
+    }
+    // All six sides, from where the camera is with the land in them, or the sky by itself.
+    bool drawCube(int n, bool withLand, Cube& c) {
+        c.n = n;
+        if (withLand) {
+            if (s.kind || reframe) return false;
+            int far_ = s.lay.mode == LAY_ENDLESS ? 2 : 0;
+            for (int z = -far_; z <= far_; z++)
+                for (int x = -far_; x <= far_; x++) {
+                    Live* l = far_ ? at(cam.tx + x, cam.tz + z) : at(0, 0);
+                    if (!l || l->version != version || l->stale) return false;
+                }
+        }
+        FrameDesc keep;
+        std::swap(keep, f);
+        for (int i = 0; i < 6; i++) {
+            if (withLand) {
+                cubeSide = i;
+                build(1, n * 2);
+                cubeSide = -1;
+            } else {
+                Scene q = s;
+                q.kind = 0;
+                q.lay.mode = LAY_LOOP;
+                showPic(s.sky.id);
+                setFrame(f, q, camAt(V(256, s.hang() ? 30.0f : 12.0f, 256), 0, 0, 1), 1, 90, time);
+                cubeView(f.view, i);
+                f.bright = true;
+                f.sunPower = 4;
+            }
+            bool bent = f.hdr && f.bright;
+            r.drawHalf(f, n * 2, n * 2, [&](const u16* p) { cubeTake(c, i, p, bent); });
+        }
+        std::swap(keep, f);
+        return true;
+    }
+    void exportCube() {
+        if (outState == 1) {
+            say("still writing the last one");
+            return;
+        }
+        bool withLand = cubeLand && !s.kind;
+        auto c = std::make_shared<Cube>();
+        if (!drawCube(256 << cubeSize, withLand, *c)) {
+            say("still growing, try again in a moment");
+            return;
+        }
+        if (cubeFlipped) cubeFlip(*c);
+        if (out.joinable()) out.join();
+        folder("exports");
+        static const char* const END[3] = { "_px.png", "_cross.png", ".dds" };
+        int as = cubeAs;
+        std::string n = freeName("exports", (withLand ? title() : skyName(s.sky.id)) + " cube", END[as]), path = g_dir + "exports\\" + n;
+        outState = 1;
+        say("writing " + n);
+        out = std::thread([=] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            bool ok;
+            if (as == CUBE_SIDES) ok = saveCubeSides(path, *c);
+            else if (as == CUBE_CROSS) ok = savePng(path + "_cross.png", c->n * 4, c->n * 3, 3, 8, cubeCross(*c).data(), c->n * 12);
+            else {
+                std::vector<u8> b = cubeDds(*c);
+                ok = save_(path + ".dds", b.data(), b.size());
+            }
+            outNote = !ok ? "could not write to the exports folder" : "wrote exports\\" + n + (as == CUBE_SIDES ? ", six sides" : as == CUBE_CROSS ? "_cross.png" : ".dds");
+            outState = 2;
+        });
     }
     static std::string skyName(int id) { return id >= SKY_PIC ? g_pics[id - SKY_PIC].name : id == SKY_DRIFT ? "the long drift" : skyPal(id).name; }
     void dropFile(const std::string& path) {
@@ -1175,7 +1254,7 @@ struct App {
         ui.noClip();
         ui.rect(x0, 0, RW, (float)H, PANEL);
         bool own = s.kind && s.asset;
-        float x = x0 + M, foot = (own ? 74 : 105) * K, h = H - foot, y = -floorf(scrollR), top0 = y;
+        float x = x0 + M, foot = (own ? 105 : 136) * K, h = H - foot, y = -floorf(scrollR), top0 = y;
         if (ui.over(x0, 0, RW, h)) scrollR -= ui.in.wheel * 60 * K;
         ui.clip(x0, 0, RW, h);
         bool re = false;
@@ -1278,6 +1357,19 @@ struct App {
         y += 6 * K;
         if (!pic && ui.button("keep", x, y, w1, 24 * K, "Keep as a set sky")) exportSky(true);
         if (!pic) y += 34 * K;
+        ui.heading(x, y, w1, "cubemap");
+        y += 14 * K;
+        static const char* const SIZES[4] = { "256", "512", "1024", "2048" };
+        static const char* const KINDS[3] = { "Six sides", "Cross", ".dds, HDR" };
+        int pick = ui.segments("cubesize", x, y, w1, 24 * K, SIZES, 4, cubeSize);
+        if (pick >= 0) cubeSize = pick;
+        y += 30 * K;
+        pick = ui.segments("cubeas", x, y, w1, 24 * K, KINDS, 3, cubeAs);
+        if (pick >= 0) cubeAs = pick;
+        y += 28 * K;
+        if (!s.kind) ui.toggle("cubeland", x, y, w1, "with the land, from where you are", cubeLand);
+        ui.toggle("cubeflip", x, y, w1, "flipped, for Unity and three.js", cubeFlipped);
+        y += 6 * K;
         contentR = y - top0 + 10 * K;
         ui.noClip();
         scrollBar(x0 + RW - 9 * K, 0, h, scrollR, contentR);
@@ -1299,6 +1391,8 @@ struct App {
             if (ui.button("esky", x, by, bw, bh, "Export sky")) exportSky(false);
             if (ui.button("maps", x + bw + 6 * K, by, bw, bh, "Height maps")) exportMaps();
         }
+        by += bh + 5 * K;
+        if (ui.button("cube", x, by, bw * 2 + 6 * K, bh, "Export cubemap")) exportCube();
         ui.rect(x0, 0, K, (float)H, INK);
         if (re) changed();
     }
@@ -1672,6 +1766,128 @@ static void checks() {
     CHECK(ok && err < .01f, "an .hdr comes back within %.2f%%", err * 100);
 }
 #include "edittest.h"
+// Do the six sides close, and does looking up a direction give what lies there?
+static void cubeTest() {
+    A.look = LOOK_SMOOTH;
+    int pics = (int)g_pics.size();
+    for (int t = 0; t < 5; t++) { // the sky, a set sky, the city from below, a node world, an endless one
+        Scene q = firstScene();
+        if (t == 1) {
+            if (!pics) continue;
+            q.sky = skyDefault(SKY_PIC + pics - 1);
+        }
+        if (t == 2) q.land = recipeOf(0, 4, 4242);
+        if (t >= 3) {
+            setLand(q, 2, t == 3 ? 4 : 2, 0);
+            q.sky = skyDefault(worlds::skyOf(2, t == 3 ? 4 : 2));
+        }
+        if (t == 4) q.lay.mode = LAY_ENDLESS;
+        static const char* const NAME[5] = { "sky", "picture", "city", "island", "endless" };
+        A.show(q);
+        A.dropAll();
+        settle();
+        settle();
+        if (t >= 2) A.cam.p = t == 2 ? V(256, 30, 256) : A.cam.aim() + V(0, 25, 0);
+        settle();
+        u32 before = (u32)A.f.tiles.size();
+        double t0 = now_();
+        Cube c;
+        bool ok = A.drawCube(512, t >= 2, c);
+        CHECK(ok && A.f.tiles.size() == before && A.cubeSide < 0, "cubemap, %s: six sides in %.2f s", NAME[t], now_() - t0);
+        if (!ok) continue;
+        const int n = c.n;
+        double over = 0, along = 0;
+        int cnt = 0;
+        for (int s = 0; s < 6; s++)
+            for (int e = 0; e < 4; e++)
+                for (int i = 4; i < n - 4; i++) {
+                    float w = (i + .5f) * 2 / n - 1, out = 1 + 1.0f / n, in = 1 - 1.0f / n, in2 = 1 - 3.0f / n;
+                    auto px = [&](float o1) {
+                        int s2;
+                        float a, b;
+                        cubeAt(cubeDir(s, e < 2 ? (e ? o1 : -o1) : w, e < 2 ? w : (e == 3 ? o1 : -o1)), s2, a, b);
+                        int x = tmax(0, tmin(n - 1, (int)((a + 1) * .5f * n))), y = tmax(0, tmin(n - 1, (int)((1 - b) * .5f * n)));
+                        return &c.px[s2][((size_t)y * n + x) * 3];
+                    };
+                    const u8 *p0 = px(out), *p1 = px(in), *p2 = px(in2);
+                    for (int k = 0; k < 3; k++) over += abs(p0[k] - p1[k]), along += abs(p1[k] - p2[k]), cnt++;
+                }
+        over /= cnt;
+        along /= cnt;
+        CHECK(over < along * 1.35 + .6, "  the sides meet: %.2f of 255 over an edge, %.2f from one point to the next beside it", over, along);
+        if (t < 2) { // the same sky as the panorama, direction for direction
+            std::vector<float> rgb;
+            A.skyPicture(2048, 1024, rgb);
+            double err = 0, wrong = 0;
+            u32 r = 77;
+            const int M = 20000;
+            for (int i = 0; i < M; i++) {
+                vec3 d = norm(V(rnd01(r) * 2 - 1, rnd01(r) * 2 - 1, rnd01(r) * 2 - 1));
+                auto diff = [&](vec3 g) {
+                    int s;
+                    float a, b;
+                    cubeAt(g, s, a, b);
+                    const float* p = &c.light[s][((size_t)tmin(n - 1, (int)((1 - b) * .5f * n)) * n + tmin(n - 1, (int)((a + 1) * .5f * n))) * 3];
+                    int x = (int)((atan2f(d.x, -d.z) / (2 * PI) + .5f) * 2048) & 2047, y = tmin(1023, (int)(acosf(clampf(d.y, -1, 1)) / PI * 1024));
+                    const float* h = &rgb[((size_t)y * 2048 + x) * 3];
+                    float e = 0;
+                    for (int k = 0; k < 3; k++) e += fabsf(powf(clampf(p[k], 0, 1), .4545f) - powf(clampf(h[k], 0, 1), .4545f)) / 3;
+                    return e;
+                };
+                err += diff(d) / M;
+                wrong += diff(V(-d.x, d.y, d.z)) / M;
+            }
+            float top = 0;
+            for (auto& l : c.light)
+                for (float v : l) top = tmax(top, v);
+            CHECK(err < .02 && wrong > err * 3 && top > 5, "  and show what the panorama shows: off by %.4f, %.4f if it were mirrored, sun %.1f", err, wrong, top);
+        }
+        Cube m = c;
+        cubeFlip(m);
+        u32 rf = 5;
+        int bad = 0;
+        for (int i = 0; i < 5000; i++) { // a flipped one holds at (-x y z) what the other has at (x y z)
+            vec3 d = V(rnd01(rf) * 2 - 1, rnd01(rf) * 2 - 1, rnd01(rf) * 2 - 1);
+            const u8* p[2];
+            for (int j = 0; j < 2; j++) {
+                int s;
+                float a, b;
+                cubeAt(V(j ? -d.x : d.x, d.y, d.z), s, a, b);
+                p[j] = &(j ? m : c).px[s][((size_t)tmin(n - 1, (int)((1 - b) * .5f * n)) * n + tmin(n - 1, (int)((a + 1) * .5f * n))) * 3];
+            }
+            bad += abs(p[0][0] - p[1][0]) + abs(p[0][1] - p[1][1]) + abs(p[0][2] - p[1][2]) > 0;
+        }
+        CHECK(bad < 25, "  flipped, east is west: %d of 5000 differ", bad); // right on the line between two points it may land on either
+        if (t == 2) {
+            c = m; // to look at with signs that can be read
+            Cube big;
+            double t1 = now_();
+            bool fine = A.drawCube(2048, true, big);
+            CHECK(fine && big.px[5].size() == (size_t)2048 * 2048 * 3, "  2048 wide in %.2f s", now_() - t1);
+        }
+        std::vector<u8> x = cubeCross(c);
+        savePng(g_dir + "test_results\\cube_" + NAME[t] + ".png", n * 4, n * 3, 3, 8, x.data(), n * 12);
+        if (t) continue;
+        std::vector<u8> d = cubeDds(c);
+        size_t want = 148;
+        for (int m = n; m; m /= 2) want += (size_t)m * m * 8 * 6;
+        u16 h0 = (u16)(d[148] | d[149] << 8);
+        CHECK(d.size() == want && le32(d, 4) == 124 && le32(d, 28) == 10 && le32(d, 84) == 0x30315844 && le32(d, 112) == 0xFE00 && le32(d, 128) == 10 && fabsf(fromHalf(h0) - c.light[0][0]) < .01f, "  .dds: %.1f MB, every size down to one point", d.size() / 1048576.0);
+        for (int as = 0; as < 3; as++) { // through the button's own path
+            A.cubeAs = as;
+            A.cubeSize = 0;
+            A.cubeLand = false;
+            A.exportCube();
+            if (A.out.joinable()) A.out.join();
+            CHECK(A.outState == 2 && !A.outNote.compare(0, 5, "wrote"), "  %s", A.outNote.c_str());
+            A.outState = 0;
+        }
+        A.cubeAs = CUBE_SIDES;
+        A.cubeSize = 2;
+        A.cubeLand = true;
+        for (const std::string& f1 : list(g_dir + "exports\\" + App::skyName(q.sky.id) + " cube*")) DeleteFileW(wide(g_dir + "exports\\" + f1).c_str());
+    }
+}
 static int selfTest(HINSTANCE hi, const std::string& what) {
     folder("test_results");
     auto has = [&](const char* w) { return what.find(w) != std::string::npos; };
@@ -1773,6 +1989,9 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         for (int t = 0; t < 4; t++) allThumbs(t);
         A.tab = TAB_LANDS;
         shot("ui_lands", true);
+        A.scrollR = 1e6f;
+        shot("ui_cubemap", true);
+        A.scrollR = 0;
         A.tab = TAB_SKIES;
         s.land = recipeOf(1, 1, 4242);
         s.lay.mode = LAY_SURFACE;
@@ -1828,7 +2047,9 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         s.sky.v[SK_HAZE] = 560;
         A.show(s);
         shot("picture_sky", false);
+        cubeTest();
     }
+    if (has("cube") && !has("files")) cubeTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

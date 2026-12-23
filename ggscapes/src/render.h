@@ -60,6 +60,7 @@ struct UiV {
 struct ViewDesc {
     vec3 cam, r, u, f;
     float tx, ty;
+    bool round = false; // glows face the eye instead of the picture, so they match where two sides of a cube meet
 };
 struct TileDraw {
     float off[4]; // x, 0, z, slot
@@ -72,7 +73,7 @@ struct FrameDesc {
     vec3 pal[10], sun;
     float night, sunPower, haze, side, base, wind, ledge;
     float cloudLow, cloudHigh; // levels
-    bool below, above, stars, equirect, hdr;
+    bool below, above, stars, equirect, hdr, bright;
     float cloudAmount, hdrTurn, hdrExposure;
     float walkX, walkZ; // meters walked over whole tiles, so the clouds do not jump at a border
     Surface surf;
@@ -84,7 +85,7 @@ struct FrameDesc {
         for (auto& i : inst) i.clear();
         tiles.clear();
         fx.clear();
-        equirect = false;
+        equirect = bright = false;
         walkX = walkZ = 0;
         sunPower = 1;
         surf = Surface::flat();
@@ -803,7 +804,7 @@ struct Renderer {
         put(u.cam, d.cam, f.time);
         put(u.right, d.r, d.tx);
         put(u.up, d.u, d.ty);
-        put(u.fwd, d.f, f.equirect ? 1.0f : 0.0f);
+        put(u.fwd, d.f, f.equirect ? 1.0f : f.bright ? 2.0f : 0.0f);
         put(u.env, V(f.haze, f.base, f.cloudLow), f.side);
         for (int i = 0; i < 10; i++) put(u.pal[i], f.pal[i], i ? 0 : f.night);
         put(u.sun, f.sun, f.sunPower);
@@ -1001,6 +1002,13 @@ struct Renderer {
     }
     // The scene at any size as floats, r g b, before it is squeezed into a screen's range.
     void drawFloat(const FrameDesc& f, int w, int h, std::vector<float>& rgb) {
+        rgb.resize((size_t)w * h * 3);
+        drawHalf(f, w, h, [&](const u16* p) {
+            for (size_t i = 0; i < (size_t)w * h; i++)
+                for (int k = 0; k < 3; k++) rgb[i * 3 + k] = fromHalf(p[i * 4 + k]);
+        });
+    }
+    template <class F> void drawHalf(const FrameDesc& f, int w, int h, F got) { // got: rgba, half floats
         Target t;
         memset(&t, 0, sizeof t);
         sizeTarget(t, w, h);
@@ -1011,10 +1019,7 @@ struct Renderer {
             VkBufferImageCopy r = region(0, 0, w, h);
             vkCmdCopyImageToBuffer(c, t.color.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b.b, 1, &r);
         });
-        rgb.resize((size_t)w * h * 3);
-        const u16* p = (const u16*)b.p;
-        for (size_t i = 0; i < (size_t)w * h; i++)
-            for (int k = 0; k < 3; k++) rgb[i * 3 + k] = fromHalf(p[i * 4 + k]);
+        got((const u16*)b.p);
         freeBuf(b);
         freeImg(t.color);
         freeImg(t.depth);

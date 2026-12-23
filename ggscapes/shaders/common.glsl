@@ -2,7 +2,7 @@
 layout(set=0,binding=0) uniform View {
     mat4 vp;              // camera-relative
     vec4 cam;             // xyz eye, w time
-    vec4 right, up, fwd;  // w: tan half fov x, y, 1 = draw the sky as an equirect picture
+    vec4 right, up, fwd;  // w: tan half fov x, y, 1 = draw the sky as an equirect picture, 2 = as it is but with all its brightness
     vec4 env;             // haze distance, street level, cloud level below, +1 hanging / -1 standing
     vec4 pal[10];         // horizon away / toward sun, overhead, below, sun disc, cloud shade / lit, sunlight, bounce, top light. pal[0].w: night
     vec4 sun;             // direction, w: how bright the disc is
@@ -54,6 +54,7 @@ vec4 clouds(vec3 d, float level, bool hi) {
     return vec4(k, cover*exp(-t/(hi ? 900.0 : 520.0)));
 }
 vec3 skyCol(vec3 d) {
+    if (v.hdr.x > 0.5 && v.fwd.w > 1.5) return pow(max(textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb*v.hdr.z, vec3(0)), vec3(1.0/2.2)); // for a cubemap: nothing bent, however bright
     if (v.hdr.x > 0.5) return v.fwd.w > 0.5 ? textureLod(skyPic, vec2(fract((atan(d.x,-d.z)+v.hdr.y)/(2.0*PI)+0.5), acos(clamp(d.y,-1.0,1.0))/PI), 0.0).rgb : picture(d, 0.0);
     vec3 c = air(d);
     float s = dot(d, v.sun.xyz);
