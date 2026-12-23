@@ -1,0 +1,2758 @@
+// game.h - one night. No windows, no drawing: the test bots run exactly this.
+#pragma once
+#include "rules.h"
+
+struct Meta { // what stays when the night is over
+    int perk[K_COUNT];
+    int coins;
+    bool chore[H_COUNT], dawn[STAGES], person[CHARS], place[STAGES];
+    int kills, nights, seen[E_COUNT];
+    float best[STAGES];
+    void reset() {
+        memset(this, 0, sizeof *this);
+        person[0] = place[0] = true;
+    }
+};
+struct Input {
+    float mx, my, yaw, pitch;
+    bool jump, dash, slide, hook, use; // jump, dash and use: pressed just now. slide and hook: held
+};
+struct Mob {
+    int id, kind;
+    vec3 p, v;
+    float hp, max, yaw, t, st_t, cd, act, walk, size, flash, squash, stun, slow, haste, fat, recT, touchT, leapT, stuck;
+    int st, n, pulse, look;
+    bool elite, alt, up, dead;
+    vec3 aim;
+};
+enum ShotKind { SH_NAIL, SH_PLATE, SH_SHARD, SH_BALL, SH_ROCKET, SH_SPARK, SH_PAINT, SH_BEE, SH_PIN };
+struct Shot {
+    int kind;
+    vec3 p, v;
+    float dmg, r, life, age, spin, cd;
+    int pierce, hit[6], nh;
+    bool evo;
+};
+enum ZoneKind { ZN_BLAST, ZN_FIRE, ZN_ICE, ZN_PAINT, ZN_LIGHT };
+struct Zone {
+    int kind;
+    vec3 p;
+    float r, t, delay, life, dmg, tick, seed;
+    bool foes, me;
+};
+struct Lob { // something in the air on its way to a circle on the ground
+    int mesh;
+    vec3 a, b, p;
+    float t, T, r, dmg, h, spin;
+    int then; // ZoneKind it leaves, or -1
+};
+struct Ring { // a shock wave along the ground
+    vec3 p;
+    float r, maxR, v, dmg;
+    bool hit;
+};
+struct Pulse {
+    float r, maxR, dmg;
+    int id;
+    vec3 p;
+};
+struct Bird {
+    vec3 p, v;
+    float life, cd, peck, yaw, dmg, r;
+    bool evo;
+};
+enum PickKind { PK_GEM, PK_COIN, PK_BURGER, PK_BOX, PK_MAGNET };
+struct Pick {
+    int kind, val;
+    vec3 p, v;
+    float age;
+    bool pull, down;
+};
+struct Part {
+    vec3 p, v, col;
+    float age, life, size, grow, a, grav;
+    int shape; // fx shape; -1: a streak along its way
+};
+struct Glow {
+    vec3 p, col;
+    float age, life, size;
+};
+struct Trail {
+    vec3 a, b, col;
+    float age, life, w;
+    bool zig;
+};
+struct Num {
+    vec3 p;
+    float v, age;
+    int kind; // 0 damage, 1 critical, 2 on me, 3 healed
+};
+struct Corpse {
+    Mob m;
+    vec3 v;
+    float age, spin, tip;
+};
+enum SpotKind { SP_VEND, SP_PHONE, SP_HYDRANT };
+struct Spot {
+    int kind;
+    vec3 p;
+    float yaw, t;
+    int state, thing; // vend: what is left. phone: 0 ringing, 1 busy, 2 done
+};
+struct Cue {
+    int snd;
+    vec3 p;
+    float gain, rate;
+    bool here;
+};
+struct WSlot {
+    int id, lvl;
+    bool evo;
+    float cd, kick, active, spin, dealt;
+};
+struct WS {
+    float dmg, cd, area, dur, speed;
+    int n, pierce;
+};
+struct Card {
+    int type, id; // 0 weapon, 1 junk, 2 coins, 3 burger
+};
+enum Mode { MD_PLAY, MD_CARDS, MD_BOX, MD_DEAD, MD_DAWN };
+struct BoxItem {
+    int type, id;
+    bool evo;
+};
+
+struct Game {
+    Land land;
+    Meta* meta = 0;
+    u32 rs = 1;
+    int stage = 0, person = 0;
+    Mode mode = MD_PLAY;
+    float now = 0, dt = 0;
+    bool endless = false, won = false;
+    float hard = 1;
+    // me
+    struct Player {
+        vec3 pos, vel;
+        float yaw, pitch, hp, maxHp, iframe, coyote, dashT, dashCd, hookCd, hookT, bob, land, slowT, hurt, regenT, lastHit;
+        int jumps, dashes, level, xp, need, coins, kills;
+        bool ground, slide, slam, hooked, revived;
+        vec3 dashDir, anchor;
+    } me;
+    struct Stats {
+        float dmg, cd, area, dur, speed, jump, magnet, luck, greed, growth, regen, armor, hook;
+        int amount, dashes;
+    } st;
+    std::vector<WSlot> guns;
+    int pass[PS_COUNT];
+    int rerolls, skips, banishes, owed, revives;
+    bool banW[WP_COUNT], banP[PS_COUNT];
+    std::vector<Card> cards;
+    std::vector<BoxItem> box;
+    int boxCoins = 0;
+    // them
+    std::vector<Mob> mobs;
+    std::vector<Shot> shots;
+    std::vector<Zone> zones;
+    std::vector<Lob> lobs;
+    std::vector<Ring> rings;
+    std::vector<Pulse> pulses;
+    std::vector<Bird> birds;
+    std::vector<Pick> picks;
+    std::vector<Part> parts;
+    std::vector<Glow> glows;
+    std::vector<Trail> trails;
+    std::vector<Num> nums;
+    std::vector<Corpse> corpses;
+    std::vector<Spot> spots;
+    std::vector<Cue> cues;
+    std::vector<int> smash; // land.things that can be broken
+    int nextId = 1, nextPulse = 1;
+    // the night
+    float spawnT = 0, eliteT = 60, event = 0, darkT = 0, sayT = 0, saySmallT = 0, flowT = 0, shake = 0, trailT = 0, nohitT = 0, slowmo = 0, meetT = 0;
+    int planAt = 0, bossMin = -1, meet = -1;
+    char say[96], saySmall[128];
+    int dare = -1, dareNeed = 0, dareHave = 0; // a phone booth's dare
+    float dareT = 0;
+    vec3 dareP;
+    int stomps = 0, gnomes = 0, walls = 0, pops = 0, dares = 0, evolved = 0;
+    float dealtMe = 0;
+    int killer = -1;
+    bool newChore[H_COUNT];
+    bool roll = false; // rain tonight?
+    float rain = 0;
+
+    float R() { return rnd01(rs); }
+    float R(float a, float b) { return a + (b - a) * R(); }
+    int RI(int n) { return (int)(R() * n) % tmax(1, n); }
+    void cue(int s, vec3 p, float g = 1, float rate = 1) {
+        if (cues.size() < 64) cues.push_back({ s, p, g, rate, false });
+    }
+    void cueHere(int s, float g = 1, float rate = 1) {
+        if (cues.size() < 64) cues.push_back({ s, me.pos, g, rate, true });
+    }
+    void tell(const char* s, float T = 3.5f) {
+        snprintf(say, sizeof say, "%s", s);
+        sayT = T;
+    }
+    void whisper(const char* s, float T = 3) {
+        snprintf(saySmall, sizeof saySmall, "%s", s);
+        saySmallT = T;
+    }
+    vec3 eye() const { return me.pos + V(0, me.slide ? 1.05f : 1.62f, 0); }
+    vec3 chest() const { return me.pos + V(0, 1.0f, 0); }
+    float minute() const { return now / 60; }
+    float nightT() const { return endless ? lerpf(1, .5f, smooth(NIGHT, NIGHT + 40, now)) : tmin(1.0f, now / NIGHT) * .985f + (won ? .015f : 0); }
+
+    // ---------------------------------------------------------------- setting out
+    void begin(Meta* m, int stage_, int person_, u32 seed) {
+        meta = m;
+        stage = stage_;
+        person = person_;
+        rs = seed * 2654435761u + 12345;
+        if (!rs) rs = 1;
+        hard = PLACES[stage].hard;
+        if (land.things.empty() || land.theme != stage || land.seed != seed) land.generate(seed, stage);
+        for (Thing& t : land.things) t.gone = false;
+        mobs.clear(), shots.clear(), zones.clear(), lobs.clear(), rings.clear(), pulses.clear(), birds.clear(), picks.clear();
+        parts.clear(), glows.clear(), trails.clear(), nums.clear(), corpses.clear(), spots.clear(), cues.clear(), smash.clear();
+        guns.clear(), cards.clear(), box.clear();
+        memset(pass, 0, sizeof pass);
+        memset(banW, 0, sizeof banW);
+        memset(banP, 0, sizeof banP);
+        memset(newChore, 0, sizeof newChore);
+        memset(flow, 255, sizeof flow);
+        memset(flowBig, 255, sizeof flowBig);
+        me = {};
+        me.pos = land.start;
+        me.level = 1;
+        me.need = 5;
+        me.yaw = 0;
+        now = spawnT = event = darkT = sayT = saySmallT = flowT = shake = trailT = nohitT = slowmo = meetT = 0;
+        eliteT = 75;
+        planAt = 0;
+        bossMin = meet = dare = killer = -1;
+        endless = won = settled = false;
+        banked = 0;
+        xpFrac = gemRun = dawnT = 0;
+        extra.clear();
+        summon.clear();
+        stomps = gnomes = walls = pops = dares = evolved = 0;
+        dealtMe = 0;
+        mode = MD_PLAY;
+        owed = 0;
+        rerolls = 1 + m->perk[K_REROLL];
+        skips = 1 + m->perk[K_SKIP];
+        banishes = 1 + m->perk[K_BANISH];
+        revives = m->perk[K_REVIVE];
+        roll = R() < .3f;
+        rain = 0;
+        addWeapon(PEOPLE[person].weapon);
+        recalc();
+        me.hp = me.maxHp;
+        me.jumps = 1;
+        me.dashes = st.dashes;
+        for (size_t i = 0; i < land.things.size(); i++) {
+            int k = land.things[i].mesh;
+            if (k == M_CRATE || k == M_BIN || k == M_DRUMS || k == M_BENCH || k == M_POST) smash.push_back((int)i);
+        }
+        placeSpots();
+        // face down the road
+        float best = 0;
+        for (int k = 0; k < 16; k++) {
+            float a = k * PI / 8;
+            Hit h;
+            float d = land.cast(eye(), dirFrom(a, .02f), 80, h) ? h.t : 80;
+            if (d > best) best = d, me.yaw = a;
+        }
+        tell("EIGHT O'CLOCK", 4);
+        whisper("everything is about to go zonkers", 4);
+    }
+    void placeSpots() {
+        std::vector<vec3> road;
+        for (const std::vector<vec3>& r : land.roads)
+            for (size_t i = 2; i + 2 < r.size(); i += 3) {
+                vec3 t = norm(r[i + 1] - r[i - 1]), n = V(-t.z, 0, t.x) * (i & 1 ? 1.0f : -1.0f);
+                vec3 p = canon(r[i] + n * 5.0f);
+                if (land.samp(land.road, p.x, p.z) < 4.4f || !land.walk(p.x, p.z)) continue;
+                p.y = land.ground(p.x, p.z);
+                bool ok = true;
+                land.near_(p + V(0, 1, 0), 1.2f, [&](const Shape& s) {
+                    vec3 q;
+                    if (Land::dist(s, delta(p + V(0, 1, 0), s.c), q) < .9f) ok = false;
+                });
+                if (ok) road.push_back(p);
+            }
+        auto far_ = [&](vec3 p, float d) {
+            for (const Spot& s : spots)
+                if (len(delta(p, s.p)) < d) return false;
+            return len(delta(p, land.start)) > 14;
+        };
+        const int want[2] = { 9, 7 };
+        for (int k = 0; k < 2; k++)
+            for (int tries = 0, n = 0; tries < 900 && n < want[k] && !road.empty(); tries++) {
+                vec3 p = road[RI((int)road.size())];
+                if (!far_(p, 46 - tries * .03f)) continue;
+                // its back to the nearest wall: look toward the road
+                float a = 0, best = -1;
+                for (int q = 0; q < 16; q++) {
+                    vec3 d = dirFrom(q * PI / 8, 0);
+                    float s = -land.samp(land.road, p.x + d.x * 3, p.z + d.z * 3);
+                    if (best == -1 || s > best) best = s, a = q * PI / 8;
+                }
+                Spot s = { k, p, a, R(0, 9), k == SP_VEND ? 3 : 0, -1 };
+                spots.push_back(s);
+                Shape b = {};
+                b.c = p + V(0, 1.1f, 0);
+                b.h = V(.5f, 1.1f, .45f);
+                b.yaw = a;
+                b.rad = .7f;
+                b.up = true;
+                land.addShape(b);
+                n++;
+            }
+        for (size_t i = 0; i < land.things.size(); i++)
+            if (land.things[i].mesh == M_HYDRANT) spots.push_back({ SP_HYDRANT, land.things[i].p, 0, R(0, 6), 0, (int)i });
+    }
+
+    // ---------------------------------------------------------------- what I carry
+    WSlot* gun(int id) {
+        for (WSlot& g : guns)
+            if (g.id == id) return &g;
+        return 0;
+    }
+    void addWeapon(int id) {
+        if (WSlot* g = gun(id))
+            g->lvl = tmin(WMAX, g->lvl + 1);
+        else if (guns.size() < (size_t)SLOTS)
+            guns.push_back({ id, 1, false, .3f, 0, 0, 0, 0 });
+    }
+    int nPass() const {
+        int n = 0;
+        for (int k : pass) n += k > 0;
+        return n;
+    }
+    void recalc() {
+        const int* k = meta->perk;
+        const CDef& c = PEOPLE[person];
+        st.dmg = (1 + .05f * k[K_DMG]) * (1 + c.dmg) * (1 + PASSES[PS_SAUCE].per * pass[PS_SAUCE]);
+        st.cd = (1 - .03f * k[K_CD]) * (1 - c.cd) * powf(1 - PASSES[PS_COFFEE].per, (float)pass[PS_COFFEE]);
+        st.area = (1 + .05f * k[K_AREA]) * (1 + c.area) * (1 + .12f * pass[PS_LENS]);
+        st.dur = (1 + .08f * k[K_DUR]) * (1 + .15f * pass[PS_BATTERY]);
+        st.speed = (1 + .04f * k[K_SPEED]) * (1 + c.speed) * (1 + .08f * pass[PS_SHOES]);
+        st.jump = 1 + .10f * pass[PS_SPRING];
+        st.magnet = (1 + .2f * k[K_MAGNET]) * (1 + c.magnet) * (1 + .35f * pass[PS_MAGNET]);
+        st.luck = .08f * k[K_LUCK] + c.luck + .12f * pass[PS_HORSESHOE];
+        st.greed = (1 + .12f * k[K_GREED]) * PLACES[stage].pay;
+        st.growth = (1 + .04f * k[K_GROWTH]) * (1 + c.growth);
+        st.regen = .15f * k[K_REGEN] + .35f * pass[PS_BANDAID];
+        st.armor = 1.0f * k[K_ARMOR] + 1.2f * pass[PS_TINHAT];
+        st.hook = (float)k[K_ROPE];
+        st.amount = k[K_AMOUNT] + c.amount + (pass[PS_BAG] >= 2) + (pass[PS_BAG] >= 5);
+        st.dashes = 2 + k[K_DASH];
+        float old = me.maxHp;
+        me.maxHp = floorf(100 * (1 + .10f * k[K_HP]) * (1 + c.hp) * (1 + .18f * pass[PS_SODA]));
+        if (old > 0 && me.maxHp > old) me.hp += me.maxHp - old;
+    }
+    WS stat(const WSlot& g) const {
+        const WDef& w = WEAPS[g.id];
+        float d = 1, c = 1, r = 1, t = 1, v = 1;
+        int n = w.n, p = w.pierce;
+        for (int i = 0; i < g.lvl - 1; i++)
+            for (int k = 0; k < 2; k++) {
+                char a = k ? w.up[i].b : w.up[i].a;
+                float x = k ? w.up[i].y : w.up[i].x;
+                if (a == 'd') d += x;
+                if (a == 'c') c *= 1 - x;
+                if (a == 'r') r += x;
+                if (a == 't') t += x;
+                if (a == 'v') v += x;
+                if (a == 'n') n += (int)x;
+                if (a == 'p') p += (int)x;
+            }
+        if (g.evo) {
+            d *= 1.5f;
+            c *= g.id == WP_NAILER ? .45f : .75f;
+            r *= 1.2f;
+            n += g.id == WP_BEES ? 6 : g.id == WP_FLAMINGO ? 2 : g.id == WP_ZAPPER ? 10 : g.id == WP_PLATES ? 4 : 1;
+            if (g.id == WP_NAILER) p = 99;
+        }
+        WS s = { w.dmg * d * st.dmg, w.cd * c * st.cd, w.area * r * st.area, w.dur * t * st.dur, w.speed * v, n + st.amount, p };
+        if (g.id == WP_BOOMBOX) s.n = 1;
+        return s;
+    }
+    bool canEvolve(const WSlot& g) const { return !g.evo && g.lvl >= WMAX && pass[WEAPS[g.id].pair] > 0; }
+
+    // ---------------------------------------------------------------- finding each other
+    int gh[128 * 128];
+    std::vector<int> gn;
+    std::vector<int> bosses;
+    static int cellOf(vec3 p) { return ((int)(wrapPos(p.z) / 4) & 127) * 128 + ((int)(wrapPos(p.x) / 4) & 127); }
+    void hash() {
+        memset(gh, 255, sizeof gh);
+        gn.assign(mobs.size(), -1);
+        bosses.clear();
+        for (size_t i = 0; i < mobs.size(); i++) {
+            if (mobs[i].dead) continue;
+            if (mobs[i].kind >= BOSS0) {
+                bosses.push_back((int)i);
+                continue;
+            }
+            int c = cellOf(mobs[i].p);
+            gn[i] = gh[c];
+            gh[c] = (int)i;
+        }
+    }
+    static vec3 mid(const Mob& e) { return FOES[e.kind].fly > 0 ? e.p : e.p + V(0, FOES[e.kind].tall * e.size * (e.kind == E_HOUSE ? .55f : .5f), 0); }
+    static float rad(const Mob& e) { return FOES[e.kind].rad * e.size; }
+    static float gap(const Mob& e, vec3 p) { // from a point to its skin
+        vec3 d = delta(p, e.p);
+        float r = rad(e), h = FOES[e.kind].tall * e.size;
+        if (FOES[e.kind].fly > 0) return len(d) - r;
+        if (e.kind == E_HOUSE) { // a box on legs
+            float y = d.y < 3.4f ? 3.4f - d.y : d.y > 12 ? d.y - 12 : 0, l = tmax(0.0f, sqrtf(d.x * d.x + d.z * d.z) - r);
+            return sqrtf(l * l + y * y);
+        }
+        d.y -= clampf(d.y, tmin(r, h * .5f), tmax(h - r, h * .5f));
+        return len(d) - r;
+    }
+    template <class F> void nearMobs(vec3 p, float r, F f) { // f(mob, gap); only the living
+        float m = r + 1.3f;
+        int x0 = (int)floorf((p.x - m) / 4), x1 = (int)floorf((p.x + m) / 4), z0 = (int)floorf((p.z - m) / 4), z1 = (int)floorf((p.z + m) / 4);
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+                for (int i = gh[(z & 127) * 128 + (x & 127)]; i >= 0; i = i < (int)gn.size() ? gn[i] : -1)
+                    if (!mobs[i].dead) {
+                        float g = gap(mobs[i], p);
+                        if (g < r) f(mobs[i], g);
+                    }
+        for (int i : bosses)
+            if (!mobs[i].dead) {
+                float g = gap(mobs[i], p);
+                if (g < r) f(mobs[i], g);
+            }
+    }
+    Mob* nearest(vec3 p, float r, const int* skip = 0, int ns = 0) {
+        Mob* b = 0;
+        float bd = r;
+        nearMobs(p, r, [&](Mob& e, float g) {
+            for (int k = 0; k < ns; k++)
+                if (skip[k] == e.id) return;
+            if (e.kind == E_GNOME && e.alt) g += 8;
+            if (g < bd) bd = g, b = &e;
+        });
+        return b;
+    }
+    Mob* aimed(float range, float cone) { // whoever is closest to where I look
+        vec3 o = eye(), d = dirFrom(me.yaw, me.pitch);
+        Mob* b = 0;
+        float bs = 1e9f;
+        for (Mob& e : mobs) {
+            if (e.dead) continue;
+            vec3 t = delta(mid(e), o);
+            float L = len(t);
+            if (L > range || L < .1f) continue;
+            float c = dot(t, d) / L;
+            if (c < cone) continue;
+            float s = (1 - c) * 60 + L * .05f + (e.kind == E_GNOME && e.alt ? 4 : 0);
+            if (s < bs && land.sees(o, o + t)) bs = s, b = &e;
+        }
+        return b;
+    }
+
+    u16 flow[HN * HN], flowBig[HN * HN];
+    static u8& wide(int i) { // cells with room for something as big as a van
+        static u8 w[HN * HN];
+        return w[i];
+    }
+    const Land* wideOf = 0;
+    u32 wideSeed = 0;
+    void makeFlow() {
+        bool big = false;
+        for (int i : bosses) big |= i < (int)mobs.size() && mobs[i].kind >= BOSS0;
+        if (wideOf != &land || wideSeed != land.seed * 8 + land.theme) {
+            wideOf = &land;
+            wideSeed = land.seed * 8 + land.theme;
+            for (int z = 0; z < HN; z++)
+                for (int x = 0; x < HN; x++) {
+                    u8 b = 0;
+                    for (int q = -2; q <= 2 && !b; q++)
+                        for (int p = -2; p <= 2; p++)
+                            if (abs(p) + abs(q) < 4) b |= land.nav[Land::I(x + p, z + q)];
+                    wide(Land::I(x, z)) = b;
+                }
+        }
+        for (int pass_ = 0; pass_ < 1 + big; pass_++) {
+            u16* f = pass_ ? flowBig : flow;
+            const u8* block = pass_ ? &wide(0) : land.nav;
+            memset(f, 255, sizeof flow);
+            int cx = (int)floorf(me.pos.x / CELL), cz = (int)floorf(me.pos.z / CELL);
+            for (int rr = 0; rr < 8 && block[Land::I(cx, cz)]; rr++) { // I may be on a roof: start beside the building
+                bool got = false;
+                for (int z = -rr; z <= rr && !got; z++)
+                    for (int x = -rr; x <= rr && !got; x++)
+                        if (!block[Land::I(cx + x, cz + z)]) cx += x, cz += z, got = true;
+            }
+            static std::vector<int> q;
+            q.clear();
+            q.push_back(Land::I(cx, cz));
+            f[q[0]] = 0;
+            for (size_t i = 0; i < q.size(); i++) {
+                int c = q[i], x = c & (HN - 1), z = c >> 8;
+                if (f[c] > 62) break;
+                static const int DX[4] = { 1, -1, 0, 0 }, DZ[4] = { 0, 0, 1, -1 };
+                for (int k = 0; k < 4; k++) {
+                    int n = Land::I(x + DX[k], z + DZ[k]);
+                    if (block[n] || f[n] != 65535) continue;
+                    f[n] = f[c] + 1;
+                    q.push_back(n);
+                }
+            }
+        }
+    }
+    vec3 walkDir(vec3 p, bool big, bool& lost) {
+        const u16* f = big ? flowBig : flow;
+        const u8* block = big ? &wide(0) : land.nav;
+        int x = (int)floorf(p.x / CELL), z = (int)floorf(p.z / CELL), x0 = x, z0 = z;
+        lost = f[Land::I(x, z)] == 65535;
+        for (int s = 0; s < (big ? 4 : 3); s++) {
+            int bx = x, bz = z, b = f[Land::I(x, z)];
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++) {
+                    int v = f[Land::I(x + dx, z + dz)];
+                    if (v >= b) continue;
+                    if (dx && dz && (block[Land::I(x + dx, z)] || block[Land::I(x, z + dz)])) continue;
+                    b = v, bx = x + dx, bz = z + dz;
+                }
+            if (bx == x && bz == z) break;
+            x = bx, z = bz;
+        }
+        vec3 d = x == x0 && z == z0 ? delta(me.pos, p) : V(x * CELL + 1 - p.x, 0, z * CELL + 1 - p.z);
+        d.y = 0;
+        return norm(d);
+    }
+
+    // ---------------------------------------------------------------- arrivals
+    Mob& spawn(int kind, vec3 p, bool elite = false) {
+        Mob e = {};
+        e.id = nextId++;
+        e.kind = kind;
+        e.p = canon(p);
+        float m = minute(), grow = (1 + .22f * m + .075f * m * m) * hard;
+        if (endless) grow *= powf(1.35f, m - 15);
+        if (kind >= BOSS0) grow = hard * (endless ? powf(1.35f, m - 15) : 1);
+        e.size = kind >= BOSS0 ? (kind == E_KING ? 3.6f : kind == E_HOUSE ? .8f : 1.0f) : R(.92f, 1.12f);
+        if (kind == E_TROLLEY || kind == E_POPPER) e.size *= 1.2f;
+        if (elite) e.size *= kind == E_LAMPER ? 1.2f : 1.55f;
+        e.max = e.hp = FOES[kind].hp * grow * (elite ? 14 : 1);
+        e.elite = elite;
+        e.t = R(0, 10);
+        e.yaw = yawOf(delta(me.pos, e.p));
+        e.n = kind == E_CONE ? 3 : RI(6);
+        e.cd = R(1, 3);
+        e.leapT = R(0, 3);
+        if (FOES[kind].fly == 0) e.p.y = land.ground(e.p.x, e.p.z);
+        mobs.push_back(e);
+        if (meta && !meta->seen[kind] && meet < 0) meet = kind, meetT = 6;
+        if (meta) meta->seen[kind]++;
+        return mobs.back();
+    }
+    bool spawnSpot(vec3& out, float r0 = 26, float r1 = 40, bool big = false) {
+        for (int i = 0; i < 24; i++) {
+            float a = R(0, 2 * PI), r = R(r0, r1);
+            if (i < 12 && cosf(a - me.yaw) > .3f) a += PI; // rather behind my back
+            vec3 p = canon(me.pos + V(sinf(a) * r, 0, -cosf(a) * r));
+            int c = Land::I((int)(p.x / CELL), (int)(p.z / CELL));
+            if ((big ? wide(c) : land.nav[c]) || (flow[c] == 65535 && i < 20)) continue;
+            p.y = land.ground(p.x, p.z);
+            out = p;
+            return true;
+        }
+        return false;
+    }
+    void arrive(int kind, bool elite = false) {
+        vec3 p;
+        if (!spawnSpot(p)) return;
+        if (FOES[kind].fly > 0) p.y = tmax(p.y, me.pos.y) + FOES[kind].fly;
+        int n = elite ? 1 : kind == E_GNASHER ? 2 + RI(4) : kind == E_BOOKBAT ? 1 + RI(3) : 1;
+        for (int i = 0; i < n; i++) {
+            vec3 q = p + V(R(-1.6f, 1.6f), 0, R(-1.6f, 1.6f));
+            if (land.walk(q.x, q.z)) spawn(kind, q, elite);
+        }
+    }
+    void boss(int kind) {
+        vec3 p;
+        makeFlow();
+        if (!spawnSpot(p, 26, 44, true) && !spawnSpot(p, 16, 50)) p = me.pos + V(20, 0, 0);
+        spawn(kind, p);
+        bossMin = (int)minute();
+        tell(FOES[kind].name, 5);
+        whisper(FOES[kind].about, 5);
+        cueHere(kind == E_VAN ? S_JINGLE : S_GONG, 1);
+        shake = 1;
+        meet = -1;
+    }
+    void director() {
+        int m = tmin(15, (int)minute());
+        if (endless && m >= 15) m = 15;
+        const Shift& s = SHIFTS[m];
+        if (s.boss >= 0 && bossMin != (int)minute() && !endless) boss(s.boss);
+        if (endless && (int)minute() % 3 == 0 && bossMin != (int)minute()) boss(BOSS0 + RI(3));
+        int kinds = 0;
+        while (kinds < 5 && s.kinds[kinds] >= 0) kinds++;
+        int alive = 0;
+        for (const Mob& e : mobs) alive += !e.dead;
+        float want = s.alive * (.85f + .15f * hard);
+        spawnT -= dt;
+        while (spawnT <= 0) {
+            spawnT += s.every / (.7f + .3f * hard);
+            if (alive < want && mobs.size() < 270) arrive(s.kinds[RI(kinds)]);
+        }
+        eliteT -= dt;
+        if (eliteT <= 0) {
+            eliteT = 62;
+            int k = s.kinds[RI(kinds)];
+            arrive(k, true);
+            whisper("something with a crown is about", 3);
+        }
+        const int NP = sizeof PLANS / sizeof PLANS[0];
+        if (planAt < NP && now > PLANS[planAt].t) {
+            const Plan& p = PLANS[planAt++];
+            tell(p.say, 4);
+            if (p.ev == EV_BLACKOUT) {
+                darkT = 38;
+                for (int i = 0; i < 12; i++) arrive(E_BOOKBAT);
+            }
+            if (p.ev == EV_STAMPEDE)
+                for (int i = 0; i < 9; i++) arrive(E_TROLLEY);
+            if (p.ev == EV_BROLLIES)
+                for (int i = 0; i < 16; i++) arrive(E_BROLLY);
+            if (p.ev == EV_GNOMES || p.ev == EV_TEETH) { // a circle, all at once
+                int n = p.ev == EV_GNOMES ? 14 : 44;
+                for (int i = 0; i < n; i++) {
+                    float a = 2 * PI * i / n;
+                    for (float r = 17; r < 34; r += 2) {
+                        vec3 q = me.pos + V(sinf(a) * r, 0, cosf(a) * r);
+                        if (!land.walk(q.x, q.z)) continue;
+                        spawn(p.ev == EV_GNOMES ? E_GNOME : E_GNASHER, q);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- hits
+    void puff(vec3 p, vec3 col, int n, float v, float size, float life = .5f) {
+        for (int i = 0; i < n && parts.size() < 900; i++) {
+            Part q = { p, V(R(-1, 1), R(-.2f, 1.2f), R(-1, 1)) * v, col, 0, life * R(.6f, 1.3f), size * R(.6f, 1.3f), size * 1.5f, .5f, 0, 5 };
+            parts.push_back(q);
+        }
+    }
+    void sparks(vec3 p, vec3 col, int n, float v, float size = .03f) {
+        for (int i = 0; i < n && parts.size() < 900; i++) {
+            Part q = { p, norm(V(R(-1, 1), R(-.4f, 1), R(-1, 1))) * (v * R(.4f, 1.2f)), col, 0, R(.25f, .6f), size, 0, 0, 14, -1 };
+            parts.push_back(q);
+        }
+    }
+    void bits(vec3 p, vec3 col, int n, float v, float size = .07f) {
+        for (int i = 0; i < n && parts.size() < 900; i++) {
+            Part q = { p, norm(V(R(-1, 1), R(.1f, 1.2f), R(-1, 1))) * (v * R(.4f, 1.2f)), col * R(.7f, 1.1f), 0, R(.5f, 1), size * R(.5f, 1.2f), 0, 1, 18, 2 };
+            parts.push_back(q);
+        }
+    }
+    void glow(vec3 p, vec3 col, float size, float life) { glows.push_back({ p, col, 0, life, size }); }
+    void drop(int kind, int val, vec3 p) {
+        if (kind == PK_GEM && picks.size() > 330) { // pour it into one that lies about already
+            for (int i = 0; i < 40; i++) {
+                Pick& q = picks[RI((int)picks.size())];
+                if (q.kind == PK_GEM && !q.pull) {
+                    q.val += val;
+                    return;
+                }
+            }
+        }
+        picks.push_back({ kind, val, canon(p), V(R(-1.5f, 1.5f), R(3, 5), R(-1.5f, 1.5f)), 0, false, false });
+    }
+    void hurt(Mob& e, float d, vec3 push, float k, WSlot* by = 0) {
+        if (e.dead) return;
+        const FDef& f = FOES[e.kind];
+        if (e.kind == E_GNOME && e.alt) d *= .25f;
+        if ((e.kind == E_BROLLY && e.st == 3) || e.stun > 0) d *= 1.6f;
+        bool crit = R() < .04f + .13f * st.luck;
+        if (crit) d *= 2;
+        d *= R(.92f, 1.08f);
+        if (by) by->dealt += tmin(d, e.hp);
+        e.hp -= d;
+        e.flash = 1;
+        e.squash = tmax(e.squash, .25f);
+        if (nums.size() < 70) nums.push_back({ mid(e) + V(R(-.3f, .3f), f.tall * e.size * .5f, R(-.3f, .3f)), d, 0, crit });
+        if (e.kind < BOSS0) {
+            float q = k / (f.mass * (e.elite ? 3 : 1));
+            e.v += push * q;
+        }
+        cue(S_HIT, e.p, .35f, R(.9f, 1.2f));
+        if (e.hp <= 0) kill(e, push * k);
+    }
+    void kill(Mob& e, vec3 push) {
+        const FDef& f = FOES[e.kind];
+        e.dead = true;
+        me.kills++;
+        if (meta) meta->kills++;
+        if (dare == 0) dareHave++;
+        vec3 c = mid(e);
+        cue(S_KILL, e.p, .5f, R(.85f, 1.2f));
+        static const vec3 COL[E_COUNT] = { { .97f, .93f, .80f }, { .90f, .84f, .70f }, { .80f, .84f, .90f }, { 1, .40f, .08f }, { .60f, .60f, .58f }, { .66f, .10f, .16f }, { .75f, .78f, .84f }, { .90f, .66f, .26f }, { .10f, .50f, .52f }, { .95f, .30f, .32f }, { .46f, .25f, .14f }, { .95f, .95f, .95f }, { .30f, .34f, .36f }, { .96f, .50f, .62f }, { .40f, .17f, .10f }, { .86f, .24f, .30f }, { .86f, .80f, .66f } };
+        bits(c, COL[e.kind], e.kind >= BOSS0 ? 70 : 9, e.kind >= BOSS0 ? 14.0f : 6.0f, e.kind >= BOSS0 ? .22f : .08f);
+        puff(c, V(.55f, .52f, .56f), e.kind >= BOSS0 ? 24 : 3, 1.6f, .35f * e.size);
+        if (corpses.size() < 40 && e.kind != E_BOOMLOON) corpses.push_back({ e, push * .6f + V(0, 6, 0), 0, R(-9, 9), 0 });
+        int xp = f.xp * (e.elite ? 12 : 1);
+        if (e.kind == E_HOOVER) {
+            for (int i = 0; i < tmin(12, e.n); i++) drop(PK_GEM, tmax(1, (int)e.fat / tmax(1, e.n)) + 1, c);
+            if (e.n >= 25) chore(H_HOOVER);
+        }
+        if (xp) {
+            if (e.kind >= BOSS0)
+                for (int i = 0; i < 10; i++) drop(PK_GEM, xp / 10, c);
+            else
+                drop(PK_GEM, xp, c);
+        }
+        float lucky = 1 + st.luck;
+        if (R() < .030f * lucky) drop(PK_COIN, 1, c);
+        if (R() < .0035f * lucky) drop(PK_BURGER, 0, c);
+        if (R() < .0016f * lucky) drop(PK_MAGNET, 0, c);
+        if (e.elite) {
+            drop(PK_BOX, 1, c);
+            for (int i = 0; i < 4; i++) drop(PK_COIN, 1, c);
+        }
+        if (e.kind == E_CONE && e.n > 1)
+            for (int i = 0; i < e.n; i++) {
+                Mob q = {};
+                q = e;
+                q.dead = false;
+                q.elite = false;
+                q.n = 1;
+                q.id = nextId++;
+                q.size = e.size * (e.elite ? .65f : .92f);
+                q.max = q.hp = e.max * (e.elite ? .10f : .4f);
+                q.v = V(R(-5, 5), 5, R(-5, 5));
+                q.up = true;
+                q.flash = 0;
+                extra.push_back(q);
+            }
+        if (e.kind == E_BOOMLOON) {
+            glow(c, V(1.2f, .9f, .6f), 1.6f, .2f);
+            if (!e.alt) dropBomb(e, true);
+        }
+        if (e.kind == E_GNOME && ++gnomes == 10) chore(H_GNOME);
+        if (e.kind >= BOSS0) {
+            drop(PK_BOX, 3, c);
+            for (int i = 0; i < 25; i++) drop(PK_COIN, 1, c);
+            drop(PK_BURGER, 0, c);
+            glow(c, V(1.0f, .7f, .4f), 7, .7f);
+            cueHere(S_BOOM, 1, .7f);
+            shake = 1.6f;
+            slowmo = 1.2f;
+            if (e.kind == E_VAN) chore(H_VAN);
+            if (e.kind == E_CLOCK) chore(H_CLOCK);
+            if (e.kind == E_KING) chore(H_KING);
+            if (e.kind == E_HOUSE) dawnBreaks();
+        }
+        if (me.kills == 100) chore(H_KILL100);
+        if (me.kills == 2000) chore(H_KILL2K);
+    }
+    std::vector<Mob> extra;
+    void dawnBreaks() {
+        won = true;
+        now = tmax(now, NIGHT);
+        for (Mob& m : mobs)
+            if (!m.dead && m.kind < BOSS0) {
+                m.dead = true;
+                puff(mid(m), V(1, .9f, .7f), 3, 1.5f, .4f);
+                bits(mid(m), V(.9f, .85f, .7f), 4, 5);
+            }
+        chore(H_DAWN);
+        me.coins += (int)(250 * st.greed);
+        tell("GOOD MORNING", 6);
+        dawnT = 5;
+    }
+    float dawnT = 0;
+    void chore(int id) {
+        if (!meta || meta->chore[id]) return;
+        meta->chore[id] = true;
+        newChore[id] = true;
+        meta->coins += CHORES[id].pay;
+        char b[120];
+        snprintf(b, sizeof b, "chore done: %s  +%d", CHORES[id].name, CHORES[id].pay);
+        whisper(b, 5);
+        cueHere(S_LEVEL, .7f, 1.3f);
+    }
+    void hitMe(float d, vec3 from, int who) {
+        if (me.iframe > 0 || me.dashT > 0 || mode != MD_PLAY || won) return;
+        d = d * hard * (1 + .075f * minute()) - st.armor;
+        d = tmax(1.0f, d);
+        me.hp -= d;
+        dealtMe += d;
+        me.iframe = .38f;
+        me.hurt = 1;
+        me.lastHit = now;
+        nohitT = 0;
+        shake = tmax(shake, .45f);
+        vec3 k = delta(me.pos, from);
+        k.y = 0;
+        me.vel += norm(k) * 5;
+        cueHere(S_HURT, .9f, R(.9f, 1.1f));
+        if (dare == 1) endDare(false);
+        if (me.hp <= 0) {
+            killer = who;
+            if (revives > 0) {
+                revives--;
+                me.hp = me.maxHp * .6f;
+                me.iframe = 3;
+                tell("GET BACK UP", 3);
+                cueHere(S_EVOLVE);
+                blast(me.pos, 14, 200 * st.dmg, true, false, 14);
+                return;
+            }
+            me.hp = 0;
+            mode = MD_DEAD;
+            cueHere(S_DEAD);
+        }
+    }
+    void heal(float x) {
+        float h = tmin(x, me.maxHp - me.hp);
+        me.hp += h;
+        if (h >= 1) nums.push_back({ eye() + dirFrom(me.yaw, 0) * 1.5f, h, 0, 3 });
+    }
+    void breakThings(vec3 p, float r) {
+        for (int i : smash) {
+            Thing& t = land.things[i];
+            if (t.gone) continue;
+            vec3 d = delta(t.p, p);
+            if (fabsf(d.y) > r + 2 || d.x * d.x + d.z * d.z > (r + .6f) * (r + .6f)) continue;
+            t.gone = true;
+            bits(t.p + V(0, .5f, 0), t.mesh == M_CRATE || t.mesh == M_BENCH ? V(.55f, .38f, .22f) : t.tint, 14, 6, .10f);
+            puff(t.p + V(0, .4f, 0), V(.5f, .46f, .42f), 3, 1, .5f);
+            cue(S_CRASH, t.p, .5f, R(1.1f, 1.4f));
+            float q = R();
+            if (q < .45f)
+                for (int k = 0; k < 2 + RI(3); k++) drop(PK_COIN, 1, t.p + V(0, .6f, 0));
+            else if (q < .58f)
+                drop(PK_BURGER, 0, t.p + V(0, .6f, 0));
+            else if (q < .63f)
+                drop(PK_MAGNET, 0, t.p + V(0, .6f, 0));
+            else
+                for (int k = 0; k < 3; k++) drop(PK_GEM, 1 + (int)minute() / 2, t.p + V(0, .6f, 0));
+        }
+    }
+    void blast(vec3 p, float r, float dmg, bool foes, bool mine, float push = 8, WSlot* by = 0, bool balloon = false) {
+        glow(p, V(1.5f, .85f, .35f), r * 1.1f, .28f);
+        puff(p, V(.40f, .36f, .38f), 5, r * .6f, r * .34f, .8f);
+        sparks(p, V(1.6f, .9f, .3f), 12, r * 4.5f, .05f);
+        cue(S_BOOM, p, .8f, clampf(1.5f - r * .1f, .6f, 1.4f));
+        shake = tmax(shake, clampf(r * .22f - len(delta(p, me.pos)) * .03f, 0, .9f));
+        if (foes) {
+            int was = me.kills;
+            nearMobs(p, r, [&](Mob& e, float) {
+                vec3 d = delta(mid(e), p);
+                d.y = tmax(d.y, .4f);
+                hurt(e, dmg, norm(d), push, by);
+            });
+            if (balloon && (pops += me.kills - was) >= 40) chore(H_BALLOON);
+        }
+        if (mine) {
+            vec3 d = delta(chest(), p);
+            if (len(d) < r + .4f) hitMe(dmg, p, lastBlame);
+        }
+        breakThings(p, r);
+    }
+    int lastBlame = -1;
+
+    // ---------------------------------------------------------------- moving me
+    void movePlayer(const Input& in) {
+        me.yaw = in.yaw;
+        me.pitch = in.pitch;
+        vec3 f = V(sinf(me.yaw), 0, -cosf(me.yaw)), r = V(cosf(me.yaw), 0, sinf(me.yaw)), wish = f * in.my + r * in.mx;
+        if (len(wish) > 1) wish = norm(wish);
+        float slow = me.slowT > 0 ? .55f : 1, top = 7.6f * st.speed * slow;
+        me.slowT -= dt;
+        me.iframe -= dt;
+        me.hurt = tmax(0.0f, me.hurt - dt * 2.4f);
+        me.land = tmax(0.0f, me.land - dt * 5);
+        me.coyote = me.ground ? .13f : me.coyote - dt;
+        me.dashCd -= dt;
+        if (me.dashes < st.dashes && me.dashCd <= 0) {
+            me.dashes++;
+            me.dashCd = 1.5f;
+        }
+        me.hookCd -= dt;
+        if (in.dash && me.dashes > 0 && me.dashT <= 0) {
+            if (me.dashes == st.dashes) me.dashCd = 1.5f;
+            me.dashes--;
+            me.dashT = .17f;
+            me.dashDir = len(wish) > .1f ? norm(wish) : f;
+            me.hooked = false;
+            me.slam = false;
+            cueHere(S_DASH, .7f);
+        }
+        if (in.jump && !me.slam) {
+            if (me.hooked) {
+                me.hooked = false;
+                me.vel.y = tmax(me.vel.y, 0.0f) + 6;
+                cueHere(S_JUMP, .5f);
+            } else if (me.coyote > 0 && me.vel.y < 4) {
+                me.vel.y = 9.4f * sqrtf(st.jump);
+                if (me.slide) me.vel += norm(V(me.vel.x, 0, me.vel.z)) * 3;
+                me.ground = false;
+                me.coyote = 0;
+                cueHere(S_JUMP, .5f);
+            } else if (me.jumps > 0) {
+                me.jumps--;
+                me.vel.y = 8.8f * sqrtf(st.jump);
+                vec3 h = V(me.vel.x, 0, me.vel.z);
+                if (len(wish) > .1f) h = wish * tmax(len(h), top);
+                me.vel = V(h.x, me.vel.y, h.z);
+                puff(me.pos, V(.8f, .8f, .85f), 4, 1, .3f, .3f);
+                cueHere(S_JUMP, .6f, 1.25f);
+            }
+        }
+        // the hook
+        if (in.hook && !me.hooked && me.hookCd <= 0 && me.dashT <= 0) {
+            Hit h;
+            vec3 o = eye(), d = dirFrom(me.yaw, me.pitch);
+            float reach = 40 * (1 + .2f * st.hook);
+            if (land.cast(o, d, reach, h, true) && h.t > 2) {
+                me.hooked = true;
+                me.anchor = canon(o + d * h.t);
+                me.hookT = 0;
+                me.hookCd = 2.4f * (1 - .15f * st.hook);
+                me.ground = false;
+                me.vel.y = tmax(me.vel.y, 3.0f);
+                cueHere(S_HOOK, .8f);
+                sparks(me.anchor, V(1.3f, 1, .6f), 8, 5);
+            }
+        }
+        vec3 h = V(me.vel.x, 0, me.vel.z);
+        bool wasSlide = me.slide;
+        me.slide = false;
+        if (me.dashT > 0) {
+            me.dashT -= dt;
+            me.vel = me.dashDir * (25 * (.7f + .3f * st.speed));
+            if (me.dashT <= 0) me.vel = me.dashDir * (top * 1.25f);
+            nearMobs(chest(), 1.0f, [&](Mob& e, float) {
+                if (e.touchT <= 0) {
+                    e.touchT = .4f;
+                    hurt(e, 8 * st.dmg, me.dashDir + V(0, .4f, 0), 13);
+                }
+            });
+            breakThings(me.pos, .9f);
+        } else if (me.hooked) {
+            me.hookT += dt;
+            vec3 d = delta(me.anchor, eye());
+            float L = len(d);
+            if (!in.hook || L < 2.4f || me.hookT > 2.2f) {
+                me.hooked = false;
+                me.vel.y = tmax(me.vel.y, 5.0f); // enough to get over the edge
+            } else {
+                vec3 u = d * (1 / L);
+                me.vel += u * (85 * dt) + wish * (14 * dt);
+                float along = dot(me.vel, u), max_ = 27;
+                me.vel = u * tmin(along, max_) + (me.vel - u * along) * expf(-2.5f * dt);
+            }
+        } else if (me.ground) {
+            if (in.slide && (len(h) > 5 || wasSlide)) { // slide: hills do the work
+                me.slide = true;
+                vec3 n = land.groundN(me.pos.x, me.pos.z);
+                if (!wasSlide) h = h * 1.25f, cueHere(S_WHOOSH, .4f);
+                h += V(n.x, 0, n.z) * (26 * dt);
+                h = h * expf(-.55f * dt) + wish * (5 * dt);
+                if (len(h) > 21) h = norm(h) * 21;
+                if (len(h) < 3) me.slide = false;
+            } else {
+                vec3 w = wish * top;
+                float k = len(w) > len(h) || dot(w, h) < 0 ? 11.0f : 9.0f;
+                h = h + (w - h) * (1 - expf(-k * dt));
+            }
+            me.vel.x = h.x;
+            me.vel.z = h.z;
+        } else {
+            float sp = tmax(len(h), top);
+            h += wish * (34 * dt);
+            if (len(h) > sp) h = norm(h) * sp;
+            me.vel.x = h.x;
+            me.vel.z = h.z;
+            if (in.slide && !me.slam && me.pos.y - land.floorAt(me.pos) > 1.6f) {
+                me.slam = true;
+                me.vel = V(me.vel.x * .3f, -30, me.vel.z * .3f);
+                cueHere(S_WHOOSH, .7f, .8f);
+            }
+        }
+        if (!me.hooked && me.dashT <= 0) me.vel.y -= (me.slam ? 60 : 23) * dt;
+        me.vel.y = tmax(me.vel.y, -45.0f);
+        // heads are for stepping on
+        if (me.vel.y < -2 && !me.ground) {
+            Mob* on = 0;
+            nearMobs(me.pos, .5f, [&](Mob& e, float) {
+                float topY = FOES[e.kind].fly > 0 ? e.p.y + rad(e) * .5f : e.p.y + FOES[e.kind].tall * e.size * .55f;
+                if (e.kind < BOSS0 && me.pos.y > topY - .25f) on = &e;
+            });
+            if (on && !me.slam) {
+                Mob& e = *on;
+                e.squash = .6f;
+                hurt(e, 24 * st.dmg * (1 + .4f * pass[PS_SPRING]), V(0, -1, 0), 0);
+                me.vel.y = 10.5f * sqrtf(st.jump);
+                me.jumps = 1;
+                me.iframe = tmax(me.iframe, .25f);
+                if (me.dashes < st.dashes) me.dashes++;
+                cueHere(S_STOMP, .8f, 1.3f);
+                if (++stomps == 25) chore(H_STOMP);
+            }
+        }
+        bool was = me.ground;
+        float vy = me.vel.y;
+        me.ground = false;
+        int n = tmax(1, (int)ceilf(len(me.vel) * dt / .28f));
+        for (int i = 0; i < n; i++) {
+            me.pos += me.vel * (dt / n);
+            for (int b = 0; b < 2; b++) {
+                vec3 c = me.pos + V(0, b ? 1.35f : .42f, 0);
+                vec3 o = c;
+                land.push(c, .42f, [&](vec3 m) {
+                    float into = dot(me.vel, m);
+                    if (into < 0) me.vel = me.vel - m * into;
+                    if (m.y > .55f && !b) me.ground = true;
+                });
+                me.pos += c - o;
+            }
+        }
+        if (was && !me.ground && vy <= .1f && me.dashT <= 0 && !me.hooked) { // stay on the way down a hill
+            float g = land.floorAt(me.pos);
+            if (me.pos.y - g < .55f) me.pos.y = g, me.ground = true, me.vel.y = 0;
+        }
+        float g = land.ground(me.pos.x, me.pos.z);
+        if (me.pos.y < g) me.pos.y = g, me.ground = true;
+        me.pos = canon(me.pos);
+        if (me.ground) {
+            me.jumps = 1;
+            if (!was) {
+                me.land = clampf(-vy / 20, 0, 1);
+                if (vy < -6) cueHere(S_LAND, clampf(-vy / 25, .2f, .8f));
+                if (me.slam) {
+                    float p = 1 + .4f * pass[PS_SPRING];
+                    nearMobs(me.pos, 5.0f * sqrtf(p), [&](Mob& e, float) {
+                        vec3 d = delta(e.p, me.pos);
+                        d.y = 1;
+                        hurt(e, 30 * st.dmg * p, norm(d), 12);
+                    });
+                    breakThings(me.pos, 4);
+                    rings.push_back({ me.pos, .5f, 5.0f * sqrtf(p), 26, 0, true });
+                    puff(me.pos, V(.6f, .56f, .5f), 9, 3, .5f);
+                    cueHere(S_SLAM, 1);
+                    shake = tmax(shake, .5f);
+                    me.vel.y = 0;
+                }
+            }
+            me.slam = false;
+        }
+        float hs = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z);
+        if (me.ground && !me.slide) {
+            float o = me.bob;
+            me.bob += hs * dt * 1.15f;
+            if ((int)(o / PI) != (int)(me.bob / PI) && hs > 2) cueHere(S_STEP, .22f, R(.85f, 1.15f));
+        }
+        if (me.pos.y - g > 20 && me.ground) chore(H_ROOF);
+        // healing
+        me.regenT += dt * st.regen;
+        if (me.regenT >= 1 && me.hp < me.maxHp) me.hp = tmin(me.maxHp, me.hp + 1);
+        if (me.regenT >= 1) me.regenT -= 1;
+        // doors that want something: machines, phones, hydrants
+        nearSpot = -1;
+        for (size_t i = 0; i < spots.size(); i++) {
+            Spot& s = spots[i];
+            s.t += dt;
+            vec3 d = delta(s.p, me.pos);
+            float L = sqrtf(d.x * d.x + d.z * d.z);
+            if (s.kind == SP_HYDRANT) {
+                if (s.state == 0 && L < 1.1f && fabsf(d.y) < 1.5f && (me.dashT > 0 || me.slide || me.slam)) burst(s);
+                if (s.state == 1) {
+                    if (L < 1.0f && me.pos.y - s.p.y < 3 && me.pos.y - s.p.y > -1) {
+                        me.vel.y = 17.5f;
+                        me.ground = false;
+                        me.jumps = 1;
+                        cueHere(S_GEYSER, .6f, 1.2f);
+                    }
+                    if (s.t > 14) s.state = 2;
+                }
+                continue;
+            }
+            if (L < 2.1f && fabsf(d.y) < 2 && ((s.kind == SP_VEND && s.state > 0) || (s.kind == SP_PHONE && s.state == 0 && dare < 0))) nearSpot = (int)i;
+        }
+        if (in.use && nearSpot >= 0) useSpot(spots[nearSpot]);
+    }
+    int nearSpot = -1;
+    void burst(Spot& s) {
+        s.state = 1;
+        s.t = 0;
+        land.things[s.thing].gone = true;
+        bits(s.p + V(0, .5f, 0), V(.8f, .3f, .24f), 10, 6);
+        cue(S_GEYSER, s.p, 1);
+        nearMobs(s.p, 3, [&](Mob& e, float) { hurt(e, 15 * st.dmg, V(0, 1, 0), 14); });
+    }
+    int vendPrice() const { return 25 + 5 * (int)minute(); }
+    void useSpot(Spot& s) {
+        if (s.kind == SP_VEND) {
+            int p = vendPrice();
+            if (me.coins < p) {
+                whisper("not enough coins");
+                cueHere(S_NO, .6f);
+                return;
+            }
+            me.coins -= p;
+            s.state--;
+            cueHere(S_BUY, .8f);
+            float q = R();
+            vec3 o = s.p + dirFrom(s.yaw, 0) * .9f + V(0, .6f, 0);
+            if (q < .40f || me.hp < me.maxHp * .4f)
+                drop(PK_BURGER, 0, o);
+            else if (q < .70f)
+                drop(PK_BOX, 1, o);
+            else if (q < .85f)
+                drop(PK_MAGNET, 0, o);
+            else {
+                rerolls += 2;
+                whisper("two rerolls fell out");
+            }
+        } else {
+            s.state = 1;
+            dare = RI(3);
+            dareHave = 0;
+            dareNeed = dare == 0 ? 25 + 4 * (int)minute() : dare == 1 ? 1 : 20 + 3 * (int)minute();
+            dareT = dare == 1 ? 25.0f : 30.0f;
+            dareP = s.p;
+            static const char* SAY[3] = { "\"STOP %d OF THEM. THIRTY SECONDS.\"", "\"DO NOT LET THEM TOUCH YOU. TWENTY-FIVE SECONDS.\"", "\"PICK UP %d GEMS. THIRTY SECONDS.\"" };
+            char b[96];
+            snprintf(b, sizeof b, SAY[dare], dareNeed);
+            tell(b, 4);
+            cueHere(S_PICK, .8f, .8f);
+            for (int i = 0; i < 6 + (int)minute(); i++) arrive(SHIFTS[tmin(15, (int)minute())].kinds[0]);
+        }
+    }
+    void endDare(bool ok) {
+        if (dare < 0) return;
+        dare = -1;
+        for (Spot& s : spots)
+            if (s.kind == SP_PHONE && s.state == 1) s.state = 2;
+        if (ok) {
+            tell("\"NOT BAD.\"", 3);
+            drop(PK_BOX, 1, me.pos + dirFrom(me.yaw, 0) * 2 + V(0, 1, 0));
+            cueHere(S_LEVEL, .8f);
+            if (++dares == 3) chore(H_PHONE);
+        } else {
+            tell("\"CLICK.\"", 2.5f);
+            cueHere(S_NO, .8f);
+        }
+    }
+
+    // ---------------------------------------------------------------- weapons
+    vec3 muzzle(int slot) const { // where in the world it hovers. scene.h draws it in the same place
+        vec3 f = dirFrom(me.yaw, me.pitch), r = V(cosf(me.yaw), 0, sinf(me.yaw)), u = cross(r, f);
+        vec3 o = slotAt(slot);
+        return eye() + r * o.x + u * o.y - f * o.z;
+    }
+    static vec3 slotAt(int i) {
+        static const vec3 S[SLOTS] = { { .34f, -.30f, -.72f }, { -.34f, -.30f, -.72f }, { .60f, -.22f, -.88f }, { -.60f, -.22f, -.88f }, { .84f, -.10f, -1.0f }, { -.84f, -.10f, -1.0f } };
+        return S[i];
+    }
+    Shot& shoot(int kind, vec3 p, vec3 v, float dmg, float r, float life, int pierce, bool evo) {
+        Shot s = {};
+        s.kind = kind;
+        s.p = p;
+        s.v = v;
+        s.dmg = dmg;
+        s.r = r;
+        s.life = life;
+        s.pierce = pierce;
+        s.evo = evo;
+        s.spin = R(0, 6);
+        shots.push_back(s);
+        return shots.back();
+    }
+    vec3 lookPoint(float d) {
+        Hit h;
+        vec3 o = eye(), f = dirFrom(me.yaw, me.pitch);
+        return o + f * (land.cast(o, f, d, h) ? h.t : d);
+    }
+    void bolt(vec3 a, vec3 b, vec3 col, float w, float life) {
+        if (trails.size() < 120) trails.push_back({ a, b, col, 0, life, w, true });
+    }
+    void fireAll() {
+        for (size_t i = 0; i < guns.size(); i++) {
+            WSlot& g = guns[i];
+            WS w = stat(g);
+            g.kick = tmax(0.0f, g.kick - dt * 5);
+            g.spin += dt * 3.4f * w.speed;
+            g.cd -= dt;
+            if (g.id == WP_RECORD) {
+                g.active -= dt;
+                if (g.cd <= 0 && g.active <= 0) {
+                    g.active = w.dur;
+                    g.cd = w.dur + w.cd * .5f;
+                    g.kick = 1;
+                    cueHere(S_RECORD, .5f);
+                }
+                if (g.active > 0 || g.evo) {
+                    for (int ring = 0; ring < 1 + g.evo; ring++)
+                        for (int k = 0; k < w.n; k++) {
+                            vec3 c = recordAt(g, w, k, ring);
+                            nearMobs(c, .75f * w.area, [&](Mob& e, float) {
+                                if (e.recT > 0) return;
+                                e.recT = .33f;
+                                vec3 d = delta(e.p, me.pos);
+                                d.y = .3f;
+                                hurt(e, w.dmg, norm(d), 7, &g);
+                                sparks(c, V(1.2f, .8f, .4f), 2, 4);
+                            });
+                        }
+                }
+                continue;
+            }
+            if (g.cd > 0) continue;
+            vec3 m = muzzle((int)i), look = dirFrom(me.yaw, me.pitch);
+            bool any = !mobs.empty();
+            switch (g.id) {
+            case WP_NAILER: {
+                Mob* t = aimed(55, .972f);
+                if (!t) t = nearest(chest(), 13);
+                vec3 to = t ? eye() + delta(mid(*t), eye()) + t->v * (len(delta(t->p, me.pos)) / w.speed * .7f) : lookPoint(60);
+                g.cd = w.cd;
+                for (int k = 0; k < w.n; k++) {
+                    vec3 d = norm(norm(to - m) + V(R(-1, 1), R(-.6f, .6f), R(-1, 1)) * (w.n > 1 ? .035f : .004f));
+                    shoot(SH_NAIL, m, d * w.speed, w.dmg, .16f, w.dur, w.pierce, g.evo);
+                }
+                g.kick = 1;
+                glow(m + look * .3f, V(1, .8f, .4f), .3f, .06f);
+                cueHere(S_NAIL, .32f, R(.92f, 1.1f));
+                break;
+            }
+            case WP_PLATES: {
+                if (!any) break;
+                g.cd = w.cd;
+                Mob* t = aimed(30, .5f);
+                float yaw = t ? yawOf(delta(mid(*t), m)) : me.yaw, p = t ? pitchOf(delta(mid(*t), m)) : me.pitch * .5f, fan = tmin(2.4f, .20f * w.n);
+                for (int k = 0; k < w.n; k++) {
+                    float a = yaw + (w.n > 1 ? (k / (w.n - 1.0f) - .5f) * fan : 0);
+                    shoot(SH_PLATE, m, dirFrom(a, p) * w.speed, w.dmg, .32f * w.area, w.dur, w.pierce, g.evo);
+                }
+                g.kick = 1;
+                cueHere(S_PLATE, .6f);
+                break;
+            }
+            case WP_ZAPPER: {
+                Mob* t = aimed(26 * w.area, .8f);
+                if (!t) t = nearest(chest(), 17 * w.area);
+                if (!t) {
+                    g.cd = .2f;
+                    break;
+                }
+                g.cd = w.cd;
+                g.kick = 1;
+                vec3 from = m;
+                int seen[48], ns = 0;
+                for (int k = 0; k < w.n && t && ns < 47; k++) {
+                    vec3 to = mid(*t);
+                    bolt(from, from + delta(to, from), V(.75f, .55f, 1.4f), .07f, .22f);
+                    glow(to, V(.6f, .4f, 1.2f), .9f, .15f);
+                    seen[ns++] = t->id;
+                    if (g.evo && t->kind < BOSS0) t->stun = tmax(t->stun, .8f);
+                    hurt(*t, w.dmg * (g.evo ? 1 : powf(.92f, (float)k)), norm(delta(to, from)), 2, &g);
+                    from = to;
+                    t = nearest(from, 9 * w.area, seen, ns);
+                }
+                cueHere(S_ZAP, .6f, R(.9f, 1.1f));
+                break;
+            }
+            case WP_BOWL: {
+                if (!any) break;
+                g.cd = w.cd;
+                g.kick = 1;
+                for (int k = 0; k < w.n; k++) {
+                    float a = me.yaw + (k ? ((k & 1) ? 1 : -1) * .30f * ((k + 1) / 2) : 0);
+                    shoot(SH_BALL, me.pos + V(sinf(a), .8f, -cosf(a)) * 1.2f, V(sinf(a), 0, -cosf(a)) * w.speed, w.dmg, tmin(1.05f, .5f * w.area), w.dur, 999, g.evo);
+                }
+                cueHere(S_BOWL, .8f);
+                break;
+            }
+            case WP_ROCKET: {
+                if (!any) break;
+                g.cd = w.cd;
+                g.kick = 1;
+                for (int k = 0; k < w.n; k++) shoot(SH_ROCKET, m, V(R(-5, 5), 15 + R(0, 4), R(-5, 5)) + look * 6, w.dmg, 3.1f * w.area, 3, 0, g.evo).cd = R(.28f, .5f) + k * .06f;
+                cueHere(S_ROCKET, .7f, R(.9f, 1.1f));
+                break;
+            }
+            case WP_FLAMINGO: {
+                if (!any) break;
+                g.cd = w.cd;
+                g.kick = 1;
+                for (int k = 0; k < w.n; k++) {
+                    float a = me.yaw + k * 2.4f, q = 2.2f + k * .4f;
+                    Bird b = { canon(me.pos + V(sinf(a) * q, 1, -cosf(a) * q)), V(0, 4, 0), w.dur, R(0, .4f), 0, a, w.dmg, 1.7f * w.area, g.evo };
+                    birds.push_back(b);
+                }
+                cueHere(S_PECK, .5f, .7f);
+                break;
+            }
+            case WP_BOOMBOX: {
+                g.cd = w.cd;
+                g.kick = 1;
+                for (int k = 0; k < 1 + g.evo; k++) pulses.push_back({ -k * 4.0f, 6.0f * w.area, w.dmg, nextPulse++, me.pos });
+                cueHere(S_THUMP, .7f);
+                break;
+            }
+            case WP_PAINT: {
+                if (!any) break;
+                g.cd = w.cd;
+                g.kick = 1;
+                for (int k = 0; k < w.n; k++) {
+                    Mob* t = 0;
+                    if (k == 0) t = aimed(24, .85f);
+                    for (int q = 0; q < 6 && !t; q++) {
+                        Mob& e = mobs[RI((int)mobs.size())];
+                        if (!e.dead && len(delta(e.p, me.pos)) < 18) t = &e;
+                    }
+                    vec3 to = t ? me.pos + delta(t->p, me.pos) : me.pos + dirFrom(me.yaw + R(-1, 1), 0) * R(5, 11);
+                    to.y = land.ground(to.x, to.z);
+                    float T = clampf(len(delta(to, m)) / w.speed, .4f, 1.4f);
+                    vec3 v = (m + delta(to, m) - m) * (1 / T);
+                    v.y += .5f * 18 * T;
+                    shoot(SH_PAINT, m, v, w.dmg, 2.4f * w.area, 4, 0, g.evo).cd = w.dur;
+                }
+                cueHere(S_WHOOSH, .5f);
+                break;
+            }
+            case WP_BEES: {
+                g.cd = w.cd;
+                int have = 0;
+                for (const Shot& s : shots) have += s.kind == SH_BEE;
+                if (have > 44 || !any) break;
+                g.kick = 1;
+                for (int k = 0; k < w.n; k++) shoot(SH_BEE, m, V(R(-1, 1), R(.2f, 1), R(-1, 1)) * 7 + look * 5, w.dmg, w.speed, g.evo ? 14.0f : w.dur, 999, g.evo);
+                cueHere(S_BEES, .5f);
+                break;
+            }
+            }
+            if (g.cd <= 0) g.cd = .15f;
+        }
+        // WET PAINT runs behind me
+        WSlot* p = gun(WP_PAINT);
+        if (p && p->evo && me.ground && len(me.vel) > 3 && (trailT -= dt) <= 0) {
+            trailT = .24f;
+            WS w = stat(*p);
+            zones.push_back({ ZN_PAINT, me.pos, 1.7f * w.area, 0, 0, w.dur * .7f, w.dmg, 0, R(0, .9f), true, false });
+        }
+    }
+    vec3 recordAt(const WSlot& g, const WS& w, int k, int ring) const {
+        float in = g.evo ? 1 : smooth(0, .3f, g.active) * smooth(0, .3f, w.dur - g.active);
+        float a = g.spin * (ring ? -1.25f : 1) + 2 * PI * k / w.n, r = (ring ? 7.6f : 4.8f) * sqrtf(w.area) * (.25f + .75f * in) * (1 + .42f * sinf(g.spin * .45f + ring * 2)); // the ring breathes, so it sweeps
+        return me.pos + V(cosf(a) * r, .95f, sinf(a) * r);
+    }
+    bool hitOnce(Shot& s, Mob& e) { // true if this shot had not touched it yet
+        for (int k = 0; k < tmin(s.nh, 6); k++)
+            if (s.hit[k] == e.id) return false;
+        s.hit[s.nh % 6] = e.id;
+        s.nh++;
+        return true;
+    }
+    WSlot* owner(const Shot& s) {
+        static const int W[] = { WP_NAILER, WP_PLATES, WP_PLATES, WP_BOWL, WP_ROCKET, WP_ROCKET, WP_PAINT, WP_BEES, WP_BOWL };
+        return gun(W[s.kind]);
+    }
+    void moveShots() {
+        std::vector<Shot> born;
+        for (size_t i = 0; i < shots.size(); i++) {
+            Shot& s = shots[i];
+            s.age += dt;
+            s.life -= dt;
+            WSlot* g = owner(s);
+            vec3 was = s.p;
+            bool gone = s.life <= 0;
+            switch (s.kind) {
+            case SH_NAIL:
+            case SH_PLATE:
+            case SH_SHARD: {
+                if (s.kind == SH_SHARD) {
+                    s.v.y -= (s.evo ? 3 : 12) * dt;
+                    if (s.evo)
+                        if (Mob* t = nearest(s.p, 9)) s.v = s.v + (norm(delta(mid(*t), s.p)) * 18 - s.v) * tmin(1.0f, 9 * dt);
+                }
+                float L = len(s.v) * dt;
+                vec3 d = norm(s.v);
+                Hit h;
+                bool wall = land.cast(s.p, d, L + .05f, h);
+                float go = wall ? h.t : L;
+                int n = tmax(1, (int)ceilf(go / .7f));
+                for (int k = 0; k < n && !gone; k++) {
+                    s.p += d * (go / n);
+                    nearMobs(s.p, s.r, [&](Mob& e, float) {
+                        if (gone || !hitOnce(s, e)) return;
+                        hurt(e, s.dmg, d + V(0, .15f, 0), s.kind == SH_NAIL ? 4.0f : 5.0f, g);
+                        sparks(s.p, V(1.2f, 1, .6f), 2, 4);
+                        if (s.kind == SH_PLATE) shards(born, s, 2);
+                        if (s.pierce-- <= 0) gone = true;
+                    });
+                }
+                if (wall && !gone) {
+                    if (s.kind == SH_NAIL && s.evo && s.nh < 90) {
+                        s.v = s.v - h.n * (2 * dot(s.v, h.n));
+                        s.p += h.n * .05f;
+                        s.life -= .25f;
+                        sparks(s.p, V(1.2f, 1, .6f), 3, 5);
+                    } else {
+                        gone = true;
+                        if (s.kind == SH_PLATE)
+                            shards(born, s, 4);
+                        else
+                            sparks(s.p, V(1.1f, .9f, .6f), 3, 4, .02f);
+                    }
+                }
+                if (gone && s.kind == SH_PLATE) cue(S_SMASH, s.p, .35f, R(.9f, 1.3f));
+                break;
+            }
+            case SH_BALL: {
+                float gy = land.ground(s.p.x, s.p.z);
+                vec3 n = land.groundN(s.p.x, s.p.z);
+                s.v += V(n.x, 0, n.z) * (12 * dt);
+                float hs = sqrtf(s.v.x * s.v.x + s.v.z * s.v.z);
+                if (s.p.y > gy + s.r + .1f)
+                    s.v.y -= 22 * dt;
+                else {
+                    s.p.y = gy + s.r;
+                    if (s.v.y < -4) cue(S_BOWL, s.p, .5f);
+                    s.v.y = 0;
+                }
+                s.p += s.v * dt;
+                s.spin += hs * dt / s.r;
+                vec3 c = s.p + V(0, .1f, 0), o = c;
+                land.near_(c, s.r, [&](const Shape& b) {
+                    vec3 q;
+                    float d = Land::dist(b, delta(c, b.c), q);
+                    if (d < s.r && fabsf(q.y) < .7f) {
+                        c += q * (s.r - d);
+                        float into = dot(s.v, q);
+                        if (into < 0) {
+                            s.v = s.v - q * (1.8f * into);
+                            cue(S_CRASH, s.p, .3f, 1.4f);
+                        }
+                    }
+                });
+                s.p += c - o;
+                nearMobs(s.p, s.r * .9f, [&](Mob& e, float) {
+                    if (e.touchT > 0) return;
+                    e.touchT = .45f;
+                    float before = e.hp;
+                    vec3 d = norm(s.v) + V(0, .5f, 0);
+                    hurt(e, s.dmg, d, 16, g);
+                    cue(S_PINS, e.p, .5f, R(.9f, 1.2f));
+                    if (s.evo && before > 0 && e.dead)
+                        for (int k = 0; k < 3; k++) {
+                            Shot q = {};
+                            q.kind = SH_PIN;
+                            q.p = e.p + V(R(-.8f, .8f), .1f, R(-.8f, .8f));
+                            q.v = V(R(-4, 4), 7, R(-4, 4));
+                            q.dmg = s.dmg * .7f;
+                            q.r = 2.6f;
+                            q.life = 1.1f + R(0, .3f);
+                            q.evo = true;
+                            q.spin = R(0, 6);
+                            born.push_back(q);
+                        }
+                });
+                breakThings(s.p, s.r);
+                break;
+            }
+            case SH_PIN:
+                s.v.y -= 20 * dt;
+                s.p += s.v * dt;
+                s.spin += dt * 9;
+                if (s.p.y < land.ground(s.p.x, s.p.z)) s.p.y = land.ground(s.p.x, s.p.z), s.v = V(0, 0, 0);
+                if (gone) blast(s.p, s.r, s.dmg, true, false, 9, g);
+                break;
+            case SH_ROCKET:
+            case SH_SPARK: {
+                if (s.kind == SH_ROCKET && s.age < s.cd) {
+                    s.v.y -= 4 * dt;
+                } else {
+                    Mob* t = 0;
+                    if (s.nh == 0) { // pick a crowd
+                        float bs = 0;
+                        for (int k = 0; k < 14 && !mobs.empty(); k++) {
+                            Mob& e = mobs[RI((int)mobs.size())];
+                            if (e.dead || len(delta(e.p, s.p)) > 38) continue;
+                            float n = 1 + (e.kind >= BOSS0 ? 6 : 0);
+                            nearMobs(e.p, s.r, [&](Mob&, float) { n++; });
+                            if (n > bs) bs = n, s.hit[0] = e.id;
+                        }
+                        s.nh = 1;
+                    }
+                    for (Mob& e : mobs)
+                        if (e.id == s.hit[0] && !e.dead) t = &e;
+                    if (t) {
+                        vec3 want = norm(delta(mid(*t), s.p)) * 26;
+                        s.v = s.v + (want - s.v) * tmin(1.0f, 6 * dt);
+                    } else
+                        s.nh = 0, s.v.y -= 14 * dt;
+                }
+                s.p += s.v * dt;
+                if (parts.size() < 700) parts.push_back({ s.p, V(R(-1, 1), R(-1, 1), R(-1, 1)) * .5f, V(1.3f, .7f, .3f), 0, .3f, .10f, .2f, 0, 0, 0 });
+                bool boom = gone || s.p.y < land.ground(s.p.x, s.p.z) + .1f;
+                if (s.age > .3f) nearMobs(s.p, .4f, [&](Mob&, float) { boom = true; });
+                if (boom) {
+                    gone = true;
+                    blast(s.p, s.r, s.dmg, true, false, 9, g);
+                    static const vec3 FC[5] = { { 1.4f, .4f, .4f }, { .4f, 1.0f, 1.4f }, { 1.4f, 1.1f, .3f }, { 1.2f, .5f, 1.4f }, { .5f, 1.4f, .5f } };
+                    sparks(s.p, FC[RI(5)], 26, 13, .06f);
+                    if (s.evo && s.kind == SH_ROCKET)
+                        for (int k = 0; k < 5; k++) {
+                            Shot q = {};
+                            q.kind = SH_SPARK;
+                            q.p = s.p + V(0, .5f, 0);
+                            q.v = V(R(-8, 8), R(9, 14), R(-8, 8));
+                            q.dmg = s.dmg * .35f;
+                            q.r = s.r * .6f;
+                            q.life = 2;
+                            born.push_back(q);
+                        }
+                }
+                break;
+            }
+            case SH_PAINT:
+                s.v.y -= 18 * dt;
+                s.p += s.v * dt;
+                s.spin += dt * 8;
+                if (s.p.y < land.ground(s.p.x, s.p.z) + .15f || s.life < 2) {
+                    gone = true;
+                    vec3 q = s.p;
+                    q.y = land.ground(q.x, q.z);
+                    zones.push_back({ ZN_PAINT, q, s.r, 0, 0, s.cd, s.dmg, 0, R(0, .9f), true, false });
+                    bits(s.p + V(0, .3f, 0), V(.30f, .78f, .42f), 16, 6, .09f);
+                    cue(S_SPLAT, s.p, .7f, R(.85f, 1.15f));
+                }
+                break;
+            case SH_BEE: {
+                s.cd -= dt;
+                Mob* t = s.cd <= 0 ? nearest(s.p, 16) : 0;
+                vec3 want = t ? norm(delta(mid(*t), s.p)) * s.r : norm(delta(eye() + V(sinf(now * 3 + i) * 1.8f, .6f, cosf(now * 3 + i) * 1.8f), s.p)) * (s.r * .8f);
+                s.v = s.v + (want - s.v) * tmin(1.0f, 7 * dt) + V(R(-1, 1), R(-1, 1), R(-1, 1)) * (30 * dt);
+                s.p += s.v * dt;
+                float gy = land.ground(s.p.x, s.p.z) + .3f;
+                if (s.p.y < gy) s.p.y = gy;
+                if (t && gap(*t, s.p) < .35f) {
+                    hurt(*t, s.dmg, norm(s.v), 1, g);
+                    s.cd = .38f;
+                    s.v = V(R(-1, 1), R(.3f, 1), R(-1, 1)) * 8;
+                }
+                break;
+            }
+            }
+            s.p = canon(s.p);
+            (void)was;
+            if (gone) {
+                shots[i] = shots.back();
+                shots.pop_back();
+                i--;
+            }
+        }
+        for (Shot& s : born)
+            if (shots.size() < 420) shots.push_back(s);
+    }
+    void shards(std::vector<Shot>& born, const Shot& s, int n) {
+        if (s.evo) n *= 2;
+        for (int k = 0; k < n; k++) {
+            Shot q = {};
+            q.kind = SH_SHARD;
+            q.p = s.p;
+            q.v = norm(V(R(-1, 1), R(.1f, .8f), R(-1, 1))) * 11;
+            q.dmg = s.dmg * .4f;
+            q.r = .22f;
+            q.life = s.evo ? 1.2f : .5f;
+            q.evo = s.evo;
+            q.spin = R(0, 6);
+            q.nh = 1;
+            q.hit[0] = s.nh ? s.hit[(s.nh - 1) % 6] : -1;
+            born.push_back(q);
+        }
+    }
+    void moveBirds() {
+        WSlot* g = gun(WP_FLAMINGO);
+        for (size_t i = 0; i < birds.size(); i++) {
+            Bird& b = birds[i];
+            b.life -= dt;
+            b.cd -= dt;
+            b.peck = tmax(0.0f, b.peck - dt * 4);
+            Mob* t = nearest(b.p + V(0, .6f, 0), 13);
+            float fl = land.ground(b.p.x, b.p.z);
+            bool on = b.p.y <= fl + .02f;
+            if (t) b.yaw = yawOf(delta(t->p, b.p));
+            if (on) {
+                b.p.y = fl;
+                b.v = V(0, 0, 0);
+                if (t && gap(*t, b.p + V(0, .6f, 0)) > b.r * .7f && b.cd < .25f) { // hop closer: the wires do not bend
+                    vec3 d = delta(t->p, b.p);
+                    d.y = 0;
+                    b.v = norm(d) * tmin(9.0f, len(d) * 2.2f) + V(0, 4.6f, 0);
+                }
+            } else
+                b.v.y -= 18 * dt;
+            vec3 n = b.p + b.v * dt;
+            if (!land.walk(n.x, n.z)) n.x = b.p.x, n.z = b.p.z;
+            b.p = canon(n);
+            if (b.cd <= 0 && t && gap(*t, b.p + V(0, .6f, 0)) < b.r) {
+                b.cd = .55f;
+                b.peck = 1;
+                nearMobs(b.p + V(0, .6f, 0), b.r, [&](Mob& e, float) {
+                    vec3 d = delta(e.p, b.p);
+                    d.y = .5f;
+                    hurt(e, b.dmg, norm(d), 5, g);
+                });
+                cue(S_PECK, b.p, .5f, R(.9f, 1.2f));
+            }
+            if (b.life <= 0) {
+                puff(b.p + V(0, .6f, 0), V(1, .55f, .66f), 5, 1.2f, .3f);
+                birds[i] = birds.back();
+                birds.pop_back();
+                i--;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- what they do
+    void lob(int mesh, vec3 a, vec3 b, float T, float r, float dmg, int then, float h = 5) {
+        b.y = land.ground(b.x, b.z);
+        lobs.push_back({ mesh, a, b, a, 0, T, r, dmg, h, R(0, 6), then });
+    }
+    void dropBomb(Mob& e, bool popped) {
+        vec3 b = e.p - V(0, 1.6f, 0);
+        float g = land.ground(b.x, b.z), T = sqrtf(2 * tmax(.2f, b.y - g) / 18);
+        lobs.push_back({ Z_BOMB, b, V(b.x, g, b.z), b, 0, T + .05f, 4.2f, popped ? 70 * st.dmg + 20 : 26.0f, -1, 0, popped ? -3 : -2 });
+        e.alt = true;
+    }
+    void face(Mob& e, vec3 d, float k) {
+        if (d.x * d.x + d.z * d.z < 1e-4f) return;
+        e.yaw += wrapAngle(yawOf(d) - e.yaw) * tmin(1.0f, k * dt);
+    }
+    void think() {
+        const float hard2 = 1 + .012f * minute();
+        for (size_t i = 0; i < mobs.size(); i++) {
+            Mob& e = mobs[i];
+            if (e.dead) continue;
+            const FDef& f = FOES[e.kind];
+            e.t += dt;
+            e.st_t += dt;
+            e.cd -= dt;
+            e.leapT -= dt;
+            e.recT -= dt;
+            e.touchT -= dt;
+            e.flash = tmax(0.0f, e.flash - dt * 7);
+            e.squash *= expf(-9 * dt);
+            e.haste -= dt;
+            e.slow -= dt;
+            vec3 to = delta(me.pos, e.p), flat = V(to.x, 0, to.z);
+            float L = len(flat), D = len(to);
+            vec3 dir = L > .01f ? flat * (1 / L) : V(0, 0, 1);
+            bool bigOne = e.kind >= BOSS0;
+            if (e.kind != E_GNOME) e.stuck = D > 20 && !e.up && len(e.v) < .8f && e.st == 0 ? e.stuck + dt : 0;
+            if (D > (bigOne ? 58 : 66) || (e.kind != E_GNOME && e.stuck > 4)) { // left behind: come back in from closer by
+                vec3 p;
+                e.stuck = 0;
+                if (spawnSpot(p, bigOne ? 22.0f : 26.0f, 40, bigOne)) {
+                    if (f.fly > 0) p.y += f.fly;
+                    e.p = p;
+                    e.up = false;
+                    e.v = V(0, 0, 0);
+                }
+                continue;
+            }
+            float sp = f.speed * hard2 * (e.haste > 0 ? 1.55f : 1) * (e.slow > 0 ? .5f : 1) * (e.elite ? .92f : 1);
+            if (e.stun > 0) {
+                e.stun -= dt;
+                sp = 0;
+            }
+            bool act = e.stun <= 0, big = e.kind >= BOSS0, lost = false;
+            vec3 want = V(0, 0, 0);
+            if (f.fly > 0) {
+                fly(e, to, dir, L, sp, act);
+                touch(e, D);
+                continue;
+            }
+            bool direct = L < 6 && fabsf(to.y) < 3 && !big;
+            vec3 go = direct ? dir : walkDir(e.p, big && e.kind != E_KING, lost);
+            want = go * sp;
+            float turn = 9;
+            switch (e.kind) {
+            case E_GNASHER:
+                e.act = tmax(0.0f, e.act - dt * 3);
+                if (act && L < 3.4f && e.cd <= 0 && !e.up && fabsf(to.y) < 2.5f) { // a hop and a bite
+                    e.cd = R(1.2f, 2.2f);
+                    e.act = 1;
+                    e.v = dir * 8.5f + V(0, 4.2f, 0);
+                    e.up = true;
+                    cue(S_CHOMP, e.p, .35f, R(1.2f, 1.6f));
+                }
+                break;
+            case E_CONE: {
+                float h = fmodf(e.t * 1.7f, 1.0f); // hops: moves only while off the ground
+                e.squash = h < .15f ? .3f : 0;
+                want = go * (h > .2f ? sp * 1.35f : 0);
+                break;
+            }
+            case E_GNOME: {
+                vec3 o = delta(mid(e), eye()), v = dirFrom(me.yaw, me.pitch);
+                float d = len(o);
+                bool seen = false;
+                if (d < 60 && dot(o, v) > d * .52f && (e.look = (e.look + 1) % 4) == 0) e.stuck = land.sees(eye(), eye() + o) ? 1.0f : 0.0f;
+                if (d < 60 && dot(o, v) > d * .52f) seen = e.stuck > 0;
+                if (seen && !e.alt) cue(S_STEP, e.p, .8f, .6f);
+                e.alt = seen;
+                if (seen) want = V(0, 0, 0), turn = 0;
+                break;
+            }
+            case E_POPPER:
+                if (L < 15 && L > 8 && fabsf(to.y) < 14)
+                    want = V(-dir.z, 0, dir.x) * (sinf(e.t * .6f) * sp * .6f);
+                else if (L <= 8)
+                    want = dir * -sp;
+                e.act = e.st == 1 ? tmin(1.0f, e.st_t / .8f) : 0;
+                if (e.st == 1) want = V(0, 0, 0);
+                if (act && e.st == 0 && e.cd <= 0 && L < 19) e.st = 1, e.st_t = 0;
+                if (act && e.st == 1 && e.st_t > .8f) {
+                    e.st = 0;
+                    e.cd = R(3.4f, 5);
+                    e.squash = -.5f;
+                    for (int k = 0; k < (e.elite ? 5 : 2); k++) lob(Z_TOAST, e.p + V(0, 1, 0), me.pos + me.vel * (.8f * (k & 1)) + V(R(-1.5f, 1.5f) * k, 0, R(-1.5f, 1.5f) * k), 1.25f + k * .1f, 1.9f, f.dmg, ZN_FIRE);
+                    cue(S_TOAST, e.p, .8f, R(.9f, 1.1f));
+                }
+                break;
+            case E_TROLLEY:
+                if (e.st == 0) {
+                    e.act = 0;
+                    if (act && L < 19 && L > 4 && e.cd <= 0 && fabsf(to.y) < 3 && land.sees(e.p + V(0, .8f, 0), chest())) e.st = 1, e.st_t = 0, cue(S_WHOOSH, e.p, .8f, .7f);
+                } else if (e.st == 1) {
+                    e.act = e.st_t / .75f;
+                    want = dir * -1.4f;
+                    turn = 14;
+                    e.aim = dir;
+                    if (e.st_t > .75f) e.st = 2, e.st_t = 0;
+                } else if (e.st == 2) {
+                    turn = 0;
+                    want = e.aim * 17.5f;
+                    vec3 n = e.p + e.aim * 1.3f;
+                    if (!land.walk(n.x, n.z)) {
+                        e.st = 0;
+                        e.cd = R(2.5f, 4);
+                        e.stun = 2.0f;
+                        e.v = e.aim * -5.0f;
+                        want = V(0, 0, 0);
+                        hurt(e, e.max * .2f, V(0, 0, 0), 0);
+                        sparks(n + V(0, .7f, 0), V(1.4f, 1, .5f), 14, 8);
+                        cue(S_CRASH, e.p, 1, R(.8f, 1));
+                        if (++walls == 10) chore(H_WALL);
+                    }
+                    if (e.st_t > 1.7f) e.st = 0, e.cd = R(2.5f, 4);
+                }
+                break;
+            case E_RINGER:
+                if (L < 13) want = dir * -sp;
+                e.act = tmax(0.0f, e.act - dt * .7f);
+                if (act && e.cd <= 0 && L < 40) {
+                    e.cd = 6;
+                    e.act = 1;
+                    cue(S_RING, e.p, 1);
+                    rings.push_back({ e.p, .5f, 18, 24, 0, true });
+                    nearMobs(e.p, 18, [&](Mob& o, float) {
+                        if (o.kind != E_RINGER) o.haste = 3.2f;
+                    });
+                    for (int k = 0; k < 3; k++) {
+                        vec3 q = e.p + V(R(-3, 3), 0, R(-3, 3));
+                        if (land.walk(q.x, q.z)) summon.push_back({ E_GNASHER, q });
+                    }
+                }
+                break;
+            case E_HOOVER: {
+                bool on = act && L < 12 && fabsf(to.y) < 4 && dot(dirFrom(e.yaw, 0), dir) > .7f;
+                e.act = approach(e.act, on ? 1.0f : 0.0f, dt * 3);
+                if (on && !won) {
+                    me.vel += dir * (-(13 - L) * 2.6f * dt * (me.ground ? 2.2f : 1.3f));
+                    if (fmodf(e.t, 1.2f) < dt) cue(S_SUCK, e.p, .8f);
+                }
+                for (Pick& q : picks)
+                    if (q.kind == PK_GEM && !q.pull) {
+                        vec3 d = delta(e.p, q.p);
+                        float l = len(d);
+                        if (l < 7) q.p += d * (tmin(1.0f, 9 * dt / tmax(l, .3f)));
+                        if (l < .9f) {
+                            e.fat += q.val;
+                            e.n++;
+                            q.val = -1;
+                            e.max += 3;
+                            e.hp += 3;
+                        }
+                    }
+                turn = 4;
+                break;
+            }
+            case E_TV:
+                e.alt = e.st == 2;
+                if (e.st == 0) {
+                    e.act = 0;
+                    if (act && e.cd <= 0 && L < 24) {
+                        if (L < 19 && land.sees(e.p + V(0, .8f, 0), chest()))
+                            e.st = 1, e.st_t = 0, cue(S_STATIC, e.p, .8f);
+                        else
+                            e.st = 2, e.st_t = 0;
+                    }
+                    if (L < 6) want = dir * -sp;
+                } else if (e.st == 1) { // lights up, draws its line, zaps along it
+                    want = V(0, 0, 0);
+                    e.act = e.st_t / 1.05f;
+                    if (e.st_t < .75f)
+                        e.aim = norm(delta(chest(), e.p + V(0, .8f, 0)));
+                    else
+                        turn = 0;
+                    if (e.st_t > 1.05f) {
+                        vec3 a = e.p + V(0, .75f * e.size, 0), b = a + e.aim * 24;
+                        for (int k = 0; k < 3; k++) bolt(a, b, V(.5f, 1.0f, 1.4f), .10f, .25f);
+                        vec3 q = delta(chest(), a);
+                        float u = clampf(dot(q, e.aim), 0, 24);
+                        if (len(q - e.aim * u) < .85f) hitMe(f.dmg, e.p, e.kind);
+                        cue(S_ZAP, e.p, 1, .7f);
+                        e.st = 2;
+                        e.st_t = 0;
+                    }
+                } else if (e.st_t > .35f) { // gone, and somewhere else
+                    vec3 p;
+                    glow(mid(e), V(.5f, .9f, 1.2f), 1.5f, .3f);
+                    if (spawnSpot(p, 7, 15)) e.p = p;
+                    glow(mid(e), V(.5f, .9f, 1.2f), 1.5f, .3f);
+                    e.st = 0;
+                    e.cd = R(1.6f, 2.8f);
+                    e.act = 0;
+                    cue(S_STATIC, e.p, .6f, 1.5f);
+                }
+                break;
+            case E_WASHER:
+                if (e.st == 0) {
+                    e.act = 0;
+                    if (act && e.cd <= 0 && L < 13 && fabsf(to.y) < 4) e.st = 1, e.st_t = 0;
+                } else {
+                    want = V(0, 0, 0);
+                    e.act = tmin(1.0f, e.st_t / .8f);
+                    e.squash = .35f * e.act;
+                    if (e.st_t > .8f && !e.up) {
+                        e.st = 2;
+                        e.up = true;
+                        e.squash = -.4f;
+                        e.v = dir * tmin(L * 1.0f, 8.0f) + V(0, 9, 0);
+                        cue(S_WHOOSH, e.p, .7f, .7f);
+                    }
+                }
+                break;
+            case E_LAMPER:
+                if (e.st == 0) {
+                    e.aim = e.p + dirFrom(e.yaw, 0) * 3;
+                    e.act = 0;
+                    if (act && L < 17) e.st = 1, e.st_t = 0;
+                } else { // the light walks after me
+                    want = L < 9 ? V(0, 0, 0) : want * .5f;
+                    vec3 d = delta(me.pos, e.aim);
+                    d.y = 0;
+                    float l = len(d);
+                    e.aim = canon(e.aim + d * (tmin(1.0f, (4.4f + .05f * minute()) * dt / tmax(l, .01f))));
+                    e.aim.y = land.ground(e.aim.x, e.aim.z);
+                    e.act = tmin(1.0f, e.st_t * 2);
+                    if (l < 1.7f && fabsf(me.pos.y - e.aim.y) < 5 && e.st_t > .6f && act) hitMe(f.dmg, e.aim, e.kind);
+                    if (L > 24) e.st = 0;
+                }
+                break;
+            case E_VAN: van(e, to, dir, L, want, turn, act); break;
+            case E_CLOCK: clock(e, to, dir, L, want, turn); break;
+            case E_KING: king(e, to, dir, L, want, turn); break;
+            case E_HOUSE: house(e, to, dir, L, want, turn); break;
+            }
+            // climbing after someone who is up high
+            if (act && !e.up && to.y > 2.6f && L < 17 && e.leapT <= 0 && (e.kind == E_GNASHER || e.kind == E_GNOME || e.kind == E_CONE || e.kind == E_WASHER || e.kind == E_POPPER) && !e.alt) {
+                float hgt = tmin(to.y, 26.0f) + 1.6f, vy = sqrtf(2 * 20 * hgt), T = vy / 20 + sqrtf(2 * 1.6f / 20);
+                e.v = flat * (1 / T) + V(0, vy, 0);
+                e.up = true;
+                e.leapT = R(2.5f, 5);
+                e.squash = -.4f;
+            }
+            walk(e, want, act, big);
+            if (e.kind == E_WASHER && e.st == 2 && !e.up) {
+                e.st = 0;
+                e.cd = R(3, 4.5f);
+                e.squash = .5f;
+                rings.push_back({ e.p, .8f, 10.0f, 10.5f, f.dmg, false });
+                puff(e.p, V(.6f, .56f, .52f), 8, 3, .5f);
+                cue(S_STOMP, e.p, 1);
+                shake = tmax(shake, clampf(.5f - L * .03f, 0, .5f));
+            }
+            if (turn > 0) face(e, e.kind == E_POPPER || e.kind == E_LAMPER || e.kind == E_TV || e.kind == E_HOOVER || e.kind == E_RINGER || L < 5 ? dir * (e.kind == E_RINGER && L < 13 ? -1.0f : 1.0f) : want, turn);
+            touch(e, D);
+        }
+    }
+    struct Call {
+        int kind;
+        vec3 p;
+    };
+    std::vector<Call> summon;
+    void touch(Mob& e, float D) {
+        if (e.kind != E_HOUSE && D < 7) { // nobody gets to stand inside my head
+            vec3 d = delta(e.p, me.pos);
+            float low = FOES[e.kind].fly > 0 ? d.y - rad(e) : d.y, high = d.y + (FOES[e.kind].fly > 0 ? rad(e) : FOES[e.kind].tall * e.size);
+            d.y = 0;
+            float l = len(d), m = rad(e) * (e.elite ? 1.25f : 1.05f) + .62f;
+            if (l < m && l > .01f && low < 2.0f && high > .2f) {
+                vec3 q = e.p + d * ((m - l) / l);
+                if (land.walk(q.x, q.z)) e.p = canon(q);
+            }
+        }
+        if (D > 7 || e.stun > 0 || e.touchT > .0f || (e.kind == E_BROLLY && e.st == 3)) return;
+        float g = tmin(gap(e, me.pos + V(0, .5f, 0)), gap(e, me.pos + V(0, 1.3f, 0)));
+        if (e.kind == E_HOUSE) return;
+        float reach = e.kind == E_TROLLEY && e.st == 2 ? .85f : .66f + (e.elite ? .22f * rad(e) : 0);
+        if (g < reach) {
+            hitMe(FOES[e.kind].dmg * (e.elite ? 1.35f : 1) * (e.kind == E_KING && !e.up ? .5f : 1), e.p, e.kind);
+            e.touchT = .5f;
+            if (e.kind == E_GNASHER || e.kind == E_KING) e.act = 1, cue(S_CHOMP, e.p, .6f, e.kind == E_KING ? .6f : 1.2f);
+        }
+    }
+    void walk(Mob& e, vec3 want, bool act, bool big) {
+        const FDef& f = FOES[e.kind];
+        if (e.up) { // in the air, or standing on something that is not the ground
+            e.v.y -= 20 * dt;
+            e.p += e.v * dt;
+            float fl = land.floorAt(e.p + V(0, .4f, 0));
+            if (e.p.y <= fl && e.v.y <= 0) {
+                e.p.y = fl;
+                float g = land.ground(e.p.x, e.p.z);
+                if (fl - g < .1f) {
+                    e.up = false;
+                    e.v = V(0, 0, 0);
+                } else { // up on a roof with me
+                    vec3 d = delta(me.pos, e.p);
+                    d.y = 0;
+                    e.v = act && len(d) > .3f ? norm(d) * (f.speed * .9f) : V(0, 0, 0);
+                    if (e.leapT <= 0 && len(d) > 3 && e.kind != E_WASHER) e.leapT = R(1.5f, 3), e.v = e.v * 1.6f + V(0, 7, 0);
+                }
+            }
+            e.walk += dt * 9;
+            e.p = canon(e.p);
+            return;
+        }
+        // keep out of each other's way
+        vec3 sep = V(0, 0, 0);
+        if (!big) {
+            int c = cellOf(e.p), n = 0;
+            for (int i = gh[c]; i >= 0 && n < 14; i = i < (int)gn.size() ? gn[i] : -1, n++) {
+                const Mob& o = mobs[i];
+                if (o.id == e.id || o.dead) continue;
+                vec3 d = delta(e.p, o.p);
+                d.y = 0;
+                float l = len(d), m = rad(e) + rad(o) + .12f;
+                if (l < m && l > .001f) sep += d * ((m - l) / l);
+            }
+        }
+        float k = tmin(1.0f, (e.kind == E_TROLLEY && e.st == 2 ? 14 : 7) * dt);
+        vec3 h = V(e.v.x, 0, e.v.z);
+        h = h + (want - h) * k;
+        vec3 step = h * dt + sep * tmin(1.0f, 9 * dt);
+        const u8* block = big ? &wide(0) : land.nav;
+        auto open = [&](float x, float z) { return !block[Land::I((int)floorf(x / CELL), (int)floorf(z / CELL))]; };
+        if (!open(e.p.x, e.p.z) || open(e.p.x + step.x, e.p.z + step.z))
+            e.p.x += step.x, e.p.z += step.z;
+        else if (open(e.p.x + step.x, e.p.z))
+            e.p.x += step.x, h.z = 0;
+        else if (open(e.p.x, e.p.z + step.z))
+            e.p.z += step.z, h.x = 0;
+        else
+            h = V(0, 0, 0);
+        e.v = V(h.x, 0, h.z);
+        e.p.y = land.ground(e.p.x, e.p.z);
+        if (e.kind == E_CONE) {
+            float q = fmodf(e.t * 1.7f, 1.0f);
+            e.p.y += q > .2f ? sinf((q - .2f) / .8f * PI) * .35f : 0;
+        }
+        float sp = len(h);
+        e.walk += dt * (e.kind == E_VAN ? sp / .46f * (dot(h, dirFrom(e.yaw, 0)) < 0 ? -1 : 1) : e.kind == E_HOUSE ? .35f + sp * .38f : e.kind == E_LAMPER ? 1 + sp * 1.7f : e.kind == E_CLOCK ? sp * 1.1f : e.kind == E_KING ? 2 + sp * .9f : sp * 2.6f);
+        e.p = canon(e.p);
+    }
+    void fly(Mob& e, vec3 to, vec3 dir, float L, float sp, bool act) {
+        vec3 want = V(0, 0, 0);
+        float g = land.ground(e.p.x, e.p.z);
+        switch (e.kind) {
+        case E_BOOKBAT:
+            want = norm(to + V(0, 1.3f + sinf(e.t * 2.3f) * .8f + tmin(L * .25f, 3.0f), 0)) * sp + V(-dir.z, 0, dir.x) * (sinf(e.t * 1.9f + e.n) * 2.6f);
+            e.walk += dt * 13;
+            break;
+        case E_BROLLY:
+            if (e.st == 0) { // drift over me
+                vec3 o = V(sinf(e.t * .9f + e.n) * 4, 8.5f, cosf(e.t * .8f + e.n) * 4);
+                want = norm(to + o) * tmin(sp, len(to + o) * 2);
+                e.act = 0;
+                if (act && e.cd <= 0 && L < 9 && e.p.y > me.pos.y + 5) {
+                    e.st = 1;
+                    e.st_t = 0;
+                    vec3 q = me.pos + V(me.vel.x, 0, me.vel.z) * .55f;
+                    q.y = land.floorAt(q + V(0, .5f, 0));
+                    e.aim = canon(q);
+                    cue(S_WHOOSH, e.p, .5f, 1.4f);
+                }
+            } else if (e.st == 1) {
+                e.act = tmin(1.0f, e.st_t / .75f);
+                if (e.st_t > .75f) e.st = 2, e.st_t = 0;
+            } else if (e.st == 2) {
+                vec3 d = delta(e.aim, e.p);
+                float l = len(d);
+                e.v = d * (31 / tmax(l, .1f));
+                e.p += e.v * tmin(dt, l / 31);
+                if (l < .8f || e.st_t > 1) {
+                    e.p = e.aim + V(0, .42f * e.size, 0);
+                    e.st = 3;
+                    e.st_t = 0;
+                    e.v = V(0, 0, 0);
+                    if (len(delta(me.pos, e.aim)) < 1.5f) hitMe(FOES[e.kind].dmg, e.p, e.kind);
+                    puff(e.aim, V(.55f, .5f, .45f), 5, 2, .3f);
+                    cue(S_PECK, e.p, 1, .5f);
+                }
+                e.p = canon(e.p);
+                return;
+            } else {
+                if (e.st_t > 2.6f) e.st = 0, e.cd = R(2.5f, 4), e.v = V(0, 7, 0);
+                return;
+            }
+            break;
+        case E_BOOMLOON:
+            if (!e.alt) {
+                vec3 o = to + V(0, 5.4f, 0);
+                want = norm(o) * tmin(sp, len(o) * 1.5f);
+                e.act = clampf(1 - L / 6, 0, 1);
+                if (act && L < 2.2f && e.cd <= 0) {
+                    lastBlame = e.kind;
+                    dropBomb(e, false);
+                    e.cd = 4;
+                }
+            } else {
+                want = dir * -sp + V(0, 3, 0);
+                if (e.cd <= 0) e.alt = false;
+            }
+            break;
+        }
+        e.v = e.v + (want - e.v) * tmin(1.0f, 3.2f * dt);
+        vec3 n = e.p + e.v * dt;
+        if (n.y < g + .7f) n.y = g + .7f;
+        // bump along walls rather than through them
+        vec3 q = n;
+        land.near_(q, .5f, [&](const Shape& s) {
+            vec3 m;
+            float d = Land::dist(s, delta(q, s.c), m);
+            if (d < .5f) n += m * (.5f - d) + V(0, 2.5f * dt, 0);
+        });
+        e.p = canon(n);
+        face(e, dir, 6);
+    }
+
+    // ---- bosses
+    void van(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn, bool act) {
+        (void)to;
+        if (!act) {
+            want = V(0, 0, 0);
+            return;
+        }
+        float rage = 1 + .5f * (1 - e.hp / e.max);
+        if (e.st == 0) {
+            e.act = 0;
+            if (e.st_t > 2.8f / rage && L < 34) e.st = (e.n = (e.n + 1) % 3) == 2 ? 3 : 1, e.st_t = 0, cue(S_JINGLE, e.p, .9f, e.st == 1 ? 1.2f : .9f);
+        } else if (e.st == 1) {
+            want = dir * -2.0f;
+            turn = 12;
+            e.act = tmin(1.0f, e.st_t / .8f);
+            e.aim = dir;
+            if (e.st_t > .8f) e.st = 2, e.st_t = 0, e.cd = 0;
+        } else if (e.st == 2) {
+            turn = 0;
+            e.aim = norm(e.aim + dir * (.7f * dt));
+            e.yaw = yawOf(e.aim);
+            want = e.aim * (21 * sqrtf(rage));
+            if (e.cd <= 0) e.cd = .11f, zones.push_back({ ZN_ICE, e.p - e.aim * 2, 1.9f, 0, 0, 7, 5, 0, R(0, .9f), false, true });
+            vec3 n = e.p + e.aim * 2.6f;
+            bool wall = wide(Land::I((int)floorf(n.x / CELL), (int)floorf(n.z / CELL))) && !land.walk(n.x + e.aim.x, n.z + e.aim.z);
+            if (wall) {
+                e.st = 0;
+                e.st_t = 0;
+                e.stun = 2.6f;
+                e.v = e.aim * -6;
+                want = V(0, 0, 0);
+                cue(S_CRASH, e.p, 1.4f, .6f);
+                shake = tmax(shake, .7f);
+                sparks(n + V(0, 1, 0), V(1.4f, 1, .5f), 30, 12, .06f);
+            }
+            if (e.st_t > 1.7f) e.st = 0, e.st_t = 0;
+        } else {
+            want = V(0, 0, 0);
+            if (e.cd <= 0) {
+                e.cd = .16f / rage;
+                e.squash = -.12f;
+                vec3 q = me.pos + me.vel * R(0, 1) + V(R(-6, 6), 0, R(-6, 6));
+                lob(I_GEM, e.p + V(0, 4.4f, 0), q, 1.35f, 2.3f, 17, ZN_ICE, 7);
+                cue(S_TOAST, e.p, .6f, .7f);
+            }
+            if (e.st_t > 1.8f) e.st = 0, e.st_t = 0;
+        }
+    }
+    void clock(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn) {
+        (void)to;
+        float rage = 1 + .6f * (1 - e.hp / e.max);
+        turn = 4;
+        if (e.st == 0) {
+            e.act = 0;
+            if (e.st_t > 3.0f / rage && L < 26) {
+                e.n = (e.n + 1) % 3;
+                e.st = 1 + e.n;
+                e.st_t = 0;
+                e.cd = 0;
+                if (e.st == 1) e.aim.x = yawOf(dir) + PI * .5f, cue(S_GONG, e.p, 1);
+            }
+        } else if (e.st == 1) { // the hands come round. they lie knee-high: jump
+            want = V(0, 0, 0);
+            float w = .95f * rage;
+            if (e.st_t > .9f) e.aim.x += w * dt;
+            e.act = tmin(1.0f, e.st_t / .9f);
+            if (e.st_t > .9f && me.pos.y - e.p.y < 1.15f)
+                for (int k = 0; k < 2; k++) {
+                    vec3 h = dirFrom(k ? -e.aim.x * .6f + 1 : e.aim.x, 0), d = delta(me.pos, e.p);
+                    float u = dot(d, h), len_ = k ? 11.0f : 17.0f;
+                    if (u > 0 && u < len_ && fabsf(d.x * h.z - d.z * h.x) < .6f) hitMe(FOES[E_CLOCK].dmg, e.p, E_CLOCK);
+                }
+            if (e.st_t > 7.5f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 2) { // strikes: three waves
+            want = V(0, 0, 0);
+            if (e.cd <= 0) {
+                e.cd = .95f / rage;
+                e.squash = .22f;
+                rings.push_back({ e.p, 1, 19, 11.5f, 22, false });
+                cue(S_GONG, e.p, 1.2f, .8f);
+                cue(S_STOMP, e.p, 1);
+                shake = tmax(shake, .4f);
+            }
+            if (e.st_t > 3.2f) e.st = 0, e.st_t = 0;
+        } else {
+            want = V(0, 0, 0);
+            if (e.cd <= 0) {
+                e.cd = 9;
+                cue(S_RING, e.p, 1.2f, .7f);
+                for (int k = 0; k < 3; k++) summon.push_back({ E_RINGER, e.p + dirFrom(k * 2.1f, 0) * 3 });
+                for (int k = 0; k < 12; k++) {
+                    float a = k * PI / 6;
+                    zones.push_back({ ZN_BLAST, ground_(me.pos + V(sinf(a), 0, cosf(a)) * (k % 3 == 0 ? 2.5f : 6.5f)), 2.4f, 0, 1.0f + k * .11f, 0, 22, 0, 0, false, true });
+                }
+            }
+            if (e.st_t > 1.6f) e.st = 0, e.st_t = 0;
+        }
+    }
+    vec3 ground_(vec3 p) {
+        p.y = land.ground(p.x, p.z);
+        return canon(p);
+    }
+    void king(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn) {
+        float rage = 1 + .7f * (1 - e.hp / e.max);
+        turn = 5;
+        e.act = tmax(0.0f, e.act - dt * 1.5f);
+        if (e.st == 0) {
+            want = want * rage;
+            if (e.st_t > 2.2f / rage) {
+                e.n = (e.n + 1) % 4;
+                e.st = e.n == 3 ? 3 : 1;
+                e.st_t = 0;
+                e.cd = 0;
+                e.aim = ground_(me.pos + V(me.vel.x, 0, me.vel.z) * .8f);
+                if (e.st == 1) zones.push_back({ ZN_BLAST, e.aim, 5.2f, 0, 1.45f, -1, 0, 0, 0, false, false });
+            }
+        } else if (e.st == 1) { // up it goes; the circle shows where it comes down
+            want = V(0, 0, 0);
+            e.squash = .4f;
+            if (e.st_t > .55f) {
+                vec3 d = delta(e.aim, e.p);
+                float T = .9f;
+                e.v = V(d.x / T, (d.y + .5f * 20 * T * T) / T, d.z / T);
+                e.up = true;
+                e.st = 2;
+                e.st_t = 0;
+                e.squash = -.4f;
+                cue(S_WHOOSH, e.p, 1.2f, .5f);
+            }
+        } else if (e.st == 2) {
+            e.act = 1;
+            if (!e.up || e.st_t > 2.5f) {
+                e.up = false;
+                e.p.y = land.ground(e.p.x, e.p.z);
+                e.st = 0;
+                e.st_t = 0;
+                e.squash = .5f;
+                if (L < 6 && me.pos.y - e.p.y < 3) hitMe(FOES[E_KING].dmg, e.p, E_KING);
+                rings.push_back({ e.p, 2, 15, 12.5f, 20, false });
+                puff(e.p, V(.6f, .55f, .5f), 16, 6, 1.0f);
+                breakThings(e.p, 6);
+                shake = tmax(shake, 1.0f);
+                cue(S_STOMP, e.p, 1.5f, .7f);
+                cue(S_CHOMP, e.p, 1.2f, .5f);
+            }
+        } else { // spits out the children
+            want = V(0, 0, 0);
+            e.act = .7f + .3f * sinf(e.t * 20);
+            if (e.cd <= 0) {
+                e.cd = .16f;
+                summon.push_back({ -E_GNASHER - 1, e.p });
+                cue(S_CHOMP, e.p, .7f, 1.4f);
+            }
+            if (e.st_t > 1.7f) e.st = 0, e.st_t = 0;
+        }
+        (void)to;
+        (void)dir;
+    }
+    void house(Mob& e, vec3 to, vec3 dir, float L, vec3& want, float& turn) {
+        (void)to;
+        float rage = 1 + .8f * (1 - e.hp / e.max);
+        turn = 2.2f;
+        bool lost;
+        vec3 w = walkDir(e.p, true, lost);
+        want = L > 9 ? w * (FOES[E_HOUSE].speed * rage) : V(0, 0, 0);
+        int step = (int)(e.walk / PI);
+        if (step != e.look) { // every step shakes the street
+            e.look = step;
+            cue(S_STOMP, e.p, 1.2f, .55f);
+            shake = tmax(shake, clampf(.7f - L * .015f, 0, .6f));
+            if (e.st == 0 && L < 24) rings.push_back({ e.p + V(-dir.z, 0, dir.x) * (step & 1 ? 3.5f : -3.5f), .8f, 11, 10, 20, false });
+        }
+        if (e.st == 0) {
+            e.act = approach(e.act, 0, dt * 2);
+            if (lost && e.st_t > 4) e.st = 4, e.st_t = 0;
+            if (e.st_t > 2.6f / rage && L < 40) {
+                e.n = (e.n + 1) % 4;
+                e.st = e.n == 3 ? 4 : 1 + e.n;
+                e.st_t = 0;
+                e.cd = 0;
+            }
+        } else if (e.st == 1) { // breathes in
+            want = V(0, 0, 0);
+            e.act = approach(e.act, 1, dt * 2);
+            if (e.st_t > .5f && L < 30) {
+                me.vel += dir * (-24.0f * dt * (me.ground ? 1.7f : 1.0f));
+                if (e.cd <= 0) e.cd = 1.1f, cue(S_SUCK, e.p, 1.3f, .6f);
+                if (L < 6.5f && fabsf(me.pos.y - e.p.y) < 7) {
+                    hitMe(38, e.p, E_HOUSE);
+                    me.vel = dir * 24 + V(0, 8, 0);
+                    e.st = 0, e.st_t = 0;
+                    cue(S_CHOMP, e.p, 1.4f, .4f);
+                }
+            }
+            if (e.st_t > 4.2f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 2) { // throws out the furniture
+            want = V(0, 0, 0);
+            e.act = 1;
+            if (e.cd <= 0) {
+                e.cd = .17f / rage;
+                static const int M[4] = { Z_TOASTER, Z_TV, Z_CONE, I_BOX };
+                vec3 q = me.pos + me.vel * R(0, 1.2f) + V(R(-8, 8), 0, R(-8, 8));
+                lob(M[RI(4)], e.p + dirFrom(e.yaw, 0) * 3 + V(0, 5, 0), q, 1.4f, 2.9f, 22, -1, 6);
+                cue(S_TOAST, e.p, .8f, .5f);
+            }
+            if (e.st_t > 2.6f) e.st = 0, e.st_t = 0;
+        } else if (e.st == 3) { // the chimney
+            want = want * .5f;
+            if (e.cd <= 0) {
+                e.cd = .26f / rage;
+                vec3 q = me.pos + V(R(-13, 13), 0, R(-13, 13));
+                if (R() < .35f) q = me.pos;
+                lob(I_COIN, e.p + V(2, 12, 0), q, 2.0f, 2.3f, 18, ZN_FIRE, 12);
+                puff(e.p + V(2, 12.5f, 1), V(.2f, .17f, .18f), 2, 2, .9f, 1.2f);
+            }
+            if (e.st_t > 4) e.st = 0, e.st_t = 0;
+        } else if (e.st == 4) { // jumps the block
+            want = V(0, 0, 0);
+            e.squash = tmin(.5f, e.st_t);
+            if (e.st_t > .9f) {
+                vec3 q = me.pos;
+                int bx = (int)floorf(q.x / CELL), bz = (int)floorf(q.z / CELL), got = -1;
+                for (int rr = 0; rr < 14 && got < 0; rr++)
+                    for (int k = 0; k < (rr ? rr * 8 : 1) && got < 0; k++) {
+                        float a = 2 * PI * k / tmax(1, rr * 8);
+                        int c = Land::I(bx + (int)roundf(cosf(a) * rr), bz + (int)roundf(sinf(a) * rr));
+                        if (!wide(c)) got = c;
+                    }
+                if (got >= 0) q = V((got & 255) * CELL + 1, 0, (got >> 8) * CELL + 1);
+                e.aim = ground_(q);
+                vec3 d = delta(e.aim, e.p);
+                float T = 1.7f;
+                e.v = V(d.x / T, (d.y + 10 * T * T) / T, d.z / T);
+                e.up = true;
+                e.st = 5;
+                e.st_t = 0;
+                zones.push_back({ ZN_BLAST, e.aim, 8.5f, 0, T, -1, 0, 0, 0, false, false });
+                cue(S_WHOOSH, e.p, 1.4f, .4f);
+            }
+        } else if (e.st == 5) {
+            if (!e.up || e.st_t > 3) {
+                e.up = false;
+                e.p = e.aim;
+                e.st = 0;
+                e.st_t = 0;
+                e.squash = .5f;
+                if (L < 8.5f && me.pos.y - e.p.y < 6) hitMe(42, e.p, E_HOUSE);
+                for (int k = 0; k < 2; k++) rings.push_back({ e.p, 4.0f - k * 5, 24, 13, 24, false });
+                puff(e.p, V(.6f, .55f, .5f), 24, 9, 1.6f);
+                breakThings(e.p, 9);
+                shake = 1.5f;
+                cue(S_STOMP, e.p, 2, .4f);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- things on the ground and in the air
+    void hazards() {
+        for (size_t i = 0; i < lobs.size(); i++) {
+            Lob& l = lobs[i];
+            l.t += dt;
+            l.spin += dt * 7;
+            float u = clampf(l.t / l.T, 0, 1);
+            vec3 d = delta(l.b, l.a);
+            l.p = canon(l.a + (l.h < 0 ? V(d.x * u, d.y * u * u, d.z * u) : V(d.x * u, d.y * u + 4 * l.h * u * (1 - u), d.z * u)));
+            if (l.t < l.T) continue;
+            Lob q = l;
+            lobs[i] = lobs.back();
+            lobs.pop_back();
+            i--;
+            if (q.then == -3) // popped by me: hurts only them
+                blast(q.b + V(0, .5f, 0), q.r, q.dmg, true, false, 12, 0, true);
+            else if (q.then == -2)
+                zones.push_back({ ZN_BLAST, q.b, q.r, 0, .75f, 0, q.dmg, 0, 1, true, true });
+            else {
+                if (len(delta(chest(), q.b + V(0, .6f, 0))) < q.r + .2f) hitMe(q.dmg, q.b, q.mesh == Z_TOAST ? (int)E_POPPER : q.then == ZN_ICE ? (int)E_VAN : (int)E_HOUSE);
+                puff(q.b, V(.5f, .45f, .42f), 4, 2, .4f);
+                bits(q.b + V(0, .2f, 0), q.mesh == Z_TOAST ? V(.6f, .36f, .16f) : q.then == ZN_ICE ? V(.98f, .8f, .86f) : V(.6f, .5f, .4f), 7, 5);
+                cue(S_SPLAT, q.b, .5f, R(.8f, 1.2f));
+                if (q.then >= 0) zones.push_back({ q.then, q.b, q.r * .85f, 0, 0, q.then == ZN_FIRE ? 2.6f : 6.0f, 5, 0, R(0, .9f), false, true });
+            }
+        }
+        for (size_t i = 0; i < zones.size(); i++) {
+            Zone& z = zones[i];
+            z.t += dt;
+            z.tick -= dt;
+            bool gone = false;
+            vec3 d = delta(me.pos, z.p);
+            bool in = d.x * d.x + d.z * d.z < z.r * z.r && d.y < 1.2f && d.y > -1;
+            if (z.kind == ZN_BLAST) {
+                if (z.t >= z.delay) {
+                    gone = true;
+                    if (z.life >= 0) {
+                        lastBlame = z.seed > .5f ? (int)E_BOOMLOON : (int)E_CLOCK;
+                        float mine = z.dmg;
+                        if (z.foes) blast(z.p + V(0, .4f, 0), z.r, 60 + 15 * minute(), true, false, 12, 0, true);
+                        else blast(z.p + V(0, .4f, 0), z.r, 0, false, false);
+                        if (z.me && len(delta(chest(), z.p + V(0, .4f, 0))) < z.r + .3f) hitMe(mine, z.p, lastBlame);
+                    }
+                }
+            } else {
+                gone = z.t > z.life;
+                if (z.kind == ZN_PAINT && z.tick <= 0) {
+                    z.tick = .32f;
+                    WSlot* g = gun(WP_PAINT);
+                    nearMobs(z.p + V(0, .4f, 0), z.r, [&](Mob& e, float) {
+                        if (FOES[e.kind].fly > 0 && e.p.y - z.p.y > 1.4f) return;
+                        e.slow = .5f;
+                        hurt(e, z.dmg, V(0, 0, 0), 0, g);
+                    });
+                }
+                if (z.kind == ZN_FIRE && in) hitMe(6, z.p, E_POPPER);
+                if (z.kind == ZN_ICE && in) {
+                    me.slowT = .25f;
+                    if (z.tick <= 0) z.tick = .9f, hitMe(5, z.p, E_VAN);
+                }
+            }
+            if (gone) {
+                zones[i] = zones.back();
+                zones.pop_back();
+                i--;
+            }
+        }
+        for (size_t i = 0; i < rings.size(); i++) {
+            Ring& r = rings[i];
+            r.r += r.v * dt;
+            if (!r.hit && r.dmg > 0) {
+                vec3 d = delta(me.pos, r.p);
+                float l = sqrtf(d.x * d.x + d.z * d.z);
+                if (fabsf(l - r.r) < .55f + r.v * dt && d.y < .75f && d.y > -2.5f && r.r < r.maxR) {
+                    r.hit = true;
+                    hitMe(r.dmg, r.p, E_WASHER);
+                }
+            }
+            if (r.r > r.maxR) rings[i] = rings.back(), rings.pop_back(), i--;
+        }
+        for (size_t i = 0; i < pulses.size(); i++) {
+            Pulse& p = pulses[i];
+            float was = p.r;
+            p.r += 21 * dt;
+            p.p = me.pos;
+            if (p.r > 0) {
+                WSlot* g = gun(WP_BOOMBOX);
+                int n = 0;
+                nearMobs(chest(), tmin(p.r, p.maxR), [&](Mob& e, float) {
+                    if (e.pulse == p.id) return;
+                    e.pulse = p.id;
+                    vec3 d = delta(e.p, me.pos);
+                    d.y = .6f;
+                    hurt(e, p.dmg, norm(d), 9, g);
+                    n++;
+                });
+                if (g && g->evo && n) me.hp = tmin(me.maxHp, me.hp + .25f * n);
+            }
+            (void)was;
+            if (p.r > p.maxR) pulses[i] = pulses.back(), pulses.pop_back(), i--;
+        }
+    }
+    void addXp(int v) {
+        me.xp += v;
+        while (me.xp >= me.need) {
+            me.xp -= me.need;
+            me.level++;
+            me.need += me.level < 10 ? 6 : me.level < 20 ? 10 : me.level < 40 ? 20 : 34;
+            owed++;
+            if (me.level == 50) chore(H_LEVEL50);
+        }
+    }
+    float gemRun = 0;
+    void pickUp() {
+        float R0 = 3.6f * st.magnet;
+        gemRun = tmax(0.0f, gemRun - dt * 2);
+        for (size_t i = 0; i < picks.size(); i++) {
+            Pick& q = picks[i];
+            q.age += dt;
+            bool gone = q.val < 0;
+            vec3 d = delta(chest() - V(0, .3f, 0), q.p);
+            float l = len(d);
+            if (!q.pull && q.age > .35f && l < (q.kind == PK_BOX ? 1.6f : R0)) q.pull = true;
+            if (q.pull) {
+                q.v = q.v + (norm(d) * (13 + q.age * 3 + len(me.vel)) - q.v) * tmin(1.0f, 10 * dt);
+                q.p += q.v * dt;
+                if (l < .75f) {
+                    gone = true;
+                    take(q);
+                }
+            } else if (!q.down) {
+                q.v.y -= 16 * dt;
+                q.p += q.v * dt;
+                float g = land.floorAt(q.p + V(0, .5f, 0)) + .30f;
+                if (q.p.y < g) q.p.y = g, q.down = true;
+            }
+            q.p = canon(q.p);
+            if (gone) {
+                picks[i] = picks.back();
+                picks.pop_back();
+                i--;
+                if (mode != MD_PLAY) break;
+            }
+        }
+    }
+    float xpFrac = 0;
+    void take(const Pick& q) {
+        switch (q.kind) {
+        case PK_GEM: {
+            xpFrac += q.val * st.growth;
+            int v = (int)xpFrac;
+            xpFrac -= v;
+            addXp(v);
+            gemRun = tmin(gemRun + 1, 14.0f);
+            if (dare == 2) dareHave++;
+            cueHere(S_GEM, .22f, .9f + gemRun * .05f);
+            break;
+        }
+        case PK_COIN: {
+            float c = q.val * st.greed;
+            int n = (int)c;
+            if (R() < c - n) n++;
+            me.coins += n;
+            cueHere(S_COIN, .4f, R(.95f, 1.1f));
+            break;
+        }
+        case PK_BURGER:
+            heal(me.maxHp * .3f);
+            cueHere(S_EAT, .7f);
+            break;
+        case PK_MAGNET:
+            for (Pick& p : picks)
+                if (p.kind == PK_GEM || p.kind == PK_COIN) p.pull = true, p.age = 2;
+            whisper("everything comes to you", 2);
+            cueHere(S_EVOLVE, .5f, 1.4f);
+            break;
+        case PK_BOX: openBox(q.val); break;
+        }
+    }
+    void openBox(int size) {
+        box.clear();
+        int n = size;
+        if (size == 1 && R() < .12f + .2f * st.luck) n = 3;
+        for (WSlot& g : guns)
+            if ((int)box.size() < n && canEvolve(g)) {
+                g.evo = true;
+                box.push_back({ 0, g.id, true });
+                evolved++;
+                chore(H_EVOLVE);
+            }
+        for (int tries = 0; tries < 60 && (int)box.size() < n; tries++) {
+            std::vector<BoxItem> o;
+            for (const WSlot& g : guns)
+                if (g.lvl < WMAX) o.push_back({ 0, g.id, false });
+            for (int k = 0; k < PS_COUNT; k++)
+                if (pass[k] && pass[k] < PMAX) o.push_back({ 1, k, false });
+            if (o.empty()) break;
+            BoxItem b = o[RI((int)o.size())];
+            if (b.type)
+                pass[b.id]++;
+            else
+                addWeapon(b.id);
+            box.push_back(b);
+        }
+        boxCoins = (int)((8 + RI(12) + (box.empty() ? 25 : 0)) * size * st.greed);
+        me.coins += boxCoins;
+        recalc();
+        mode = MD_BOX;
+        cueHere(S_CHEST, .9f);
+    }
+    void closeBox() { mode = MD_PLAY; }
+
+    // ---------------------------------------------------------------- level up
+    void deal() {
+        std::vector<Card> o;
+        std::vector<float> w;
+        auto add = [&](int t, int id, float x) {
+            o.push_back({ t, id });
+            w.push_back(x);
+        };
+        for (int k = 0; k < WP_COUNT; k++) {
+            if (banW[k]) continue;
+            WSlot* g = gun(k);
+            if (g ? g->lvl < WMAX : guns.size() < (size_t)SLOTS) add(0, k, g ? 1.5f : 1.0f);
+        }
+        for (int k = 0; k < PS_COUNT; k++) {
+            if (banP[k]) continue;
+            bool pair = false;
+            for (const WSlot& g : guns) pair |= WEAPS[g.id].pair == k;
+            if (pass[k] ? pass[k] < PMAX : nPass() < SLOTS) add(1, k, (pass[k] ? 1.1f : .8f) * (pair ? 1.35f : 1));
+        }
+        cards.clear();
+        int n = 3 + (R() < .15f + .5f * st.luck);
+        while ((int)cards.size() < n && !o.empty()) {
+            float s = 0;
+            for (float x : w) s += x;
+            float r = R() * s;
+            size_t k = 0;
+            while (k + 1 < o.size() && (r -= w[k]) > 0) k++;
+            cards.push_back(o[k]);
+            o.erase(o.begin() + k);
+            w.erase(w.begin() + k);
+        }
+        if (cards.empty()) {
+            cards.push_back({ 2, 0 });
+            cards.push_back({ 3, 0 });
+        }
+    }
+    void choose(int i) {
+        if (i < 0 || i >= (int)cards.size()) return;
+        Card c = cards[i];
+        if (c.type == 0) addWeapon(c.id);
+        if (c.type == 1) pass[c.id]++;
+        if (c.type == 2) me.coins += (int)(25 * st.greed);
+        if (c.type == 3) heal(me.maxHp * .3f);
+        recalc();
+        if (guns.size() == (size_t)SLOTS && nPass() == SLOTS) chore(H_FULL);
+        next();
+    }
+    void next() {
+        owed--;
+        if (owed > 0)
+            deal();
+        else {
+            mode = MD_PLAY;
+            me.iframe = tmax(me.iframe, .5f);
+        }
+    }
+    bool reroll() {
+        if (rerolls <= 0) return false;
+        rerolls--;
+        deal();
+        return true;
+    }
+    bool skip() {
+        if (skips <= 0) return false;
+        skips--;
+        addXp(me.need / 4);
+        next();
+        return true;
+    }
+    bool banish(int i) {
+        if (banishes <= 0 || i < 0 || i >= (int)cards.size() || cards[i].type > 1) return false;
+        banishes--;
+        (cards[i].type ? banP : banW)[cards[i].id] = true;
+        deal();
+        return true;
+    }
+
+    // ---------------------------------------------------------------- one step
+    void update(float dt_, const Input& in) {
+        if (mode != MD_PLAY) return;
+        dt = dt_;
+        if (slowmo > 0) slowmo -= dt, dt *= .35f;
+        if (!won) now += dt;
+        if (now > NIGHT && !won) now = NIGHT; // the sun waits for the house
+        if (endless) now += dt;
+        sayT -= dt;
+        saySmallT -= dt;
+        darkT -= dt;
+        nohitT += dt;
+        if (nohitT > 180) chore(H_NOHIT);
+        if (meetT > 0 && (meetT -= dt) <= 0) meet = -1;
+        rain = approach(rain, roll && now > 240 && now < 640 ? 1.0f : 0.0f, dt * .03f);
+        shake = tmax(0.0f, shake - dt * 2.2f);
+        if (now > 300) chore(H_FIVE);
+        if (now > 600) chore(H_TEN);
+        hash();
+        if ((flowT -= dt) <= 0) flowT = .3f, makeFlow();
+        if (!won || endless) director();
+        hash();
+        movePlayer(in);
+        fireAll();
+        moveShots();
+        moveBirds();
+        think();
+        hazards();
+        for (Mob& q : extra) mobs.push_back(q);
+        extra.clear();
+        for (const Call& c : summon) {
+            if (mobs.size() > 280) break;
+            if (c.kind < 0) { // spat out in an arc
+                Mob& m = spawn(-c.kind - 1, c.p);
+                float a = R(0, 2 * PI);
+                m.p.y += 2;
+                m.v = V(sinf(a) * R(4, 9), R(6, 10), cosf(a) * R(4, 9));
+                m.up = true;
+            } else
+                spawn(c.kind, c.p);
+        }
+        summon.clear();
+        pickUp();
+        if (dare >= 0) {
+            dareT -= dt;
+            if (dare != 1 && dareHave >= dareNeed)
+                endDare(true);
+            else if (dareT <= 0)
+                endDare(dare == 1);
+        }
+        for (size_t i = 0; i < mobs.size(); i++)
+            if (mobs[i].dead) mobs[i] = mobs.back(), mobs.pop_back(), i--;
+        effects(dt);
+        if (won && !endless && (dawnT -= dt) <= 0) mode = MD_DAWN;
+        if (owed > 0 && mode == MD_PLAY && (!won || endless)) {
+            deal();
+            mode = MD_CARDS;
+            cueHere(S_LEVEL, .8f);
+        }
+    }
+    void effects(float d) {
+        for (size_t i = 0; i < parts.size(); i++) {
+            Part& p = parts[i];
+            p.age += d;
+            p.v.y -= p.grav * d;
+            p.p += p.v * d;
+            if (p.grav > 0 && p.p.y < land.ground(p.p.x, p.p.z) + .03f) p.v = V(p.v.x * .5f, fabsf(p.v.y) * .35f, p.v.z * .5f), p.p.y += .03f;
+            if (p.shape == 5) p.v = p.v * expf(-2.5f * d);
+            if (p.age > p.life) parts[i] = parts.back(), parts.pop_back(), i--;
+        }
+        for (size_t i = 0; i < glows.size(); i++)
+            if ((glows[i].age += d) > glows[i].life) glows[i] = glows.back(), glows.pop_back(), i--;
+        for (size_t i = 0; i < trails.size(); i++)
+            if ((trails[i].age += d) > trails[i].life) trails[i] = trails.back(), trails.pop_back(), i--;
+        for (size_t i = 0; i < nums.size(); i++)
+            if ((nums[i].age += d) > .7f) nums[i] = nums.back(), nums.pop_back(), i--;
+        for (size_t i = 0; i < corpses.size(); i++) {
+            Corpse& c = corpses[i];
+            c.age += d;
+            c.v.y -= 20 * d;
+            c.m.p += c.v * d;
+            c.tip += c.spin * d;
+            float g = land.ground(c.m.p.x, c.m.p.z);
+            if (c.m.p.y < g) c.m.p.y = g, c.v = V(c.v.x * .6f, -c.v.y * .4f, c.v.z * .6f);
+            float T = c.m.kind >= BOSS0 ? 1.6f : .7f;
+            if (c.age > T) {
+                puff(mid(c.m), V(.6f, .57f, .6f), c.m.kind >= BOSS0 ? 20 : 3, 1.5f, .35f * c.m.size * (c.m.kind >= BOSS0 ? 3 : 1));
+                corpses[i] = corpses.back();
+                corpses.pop_back();
+                i--;
+            }
+        }
+    }
+    // how the night went
+    int banked = 0;
+    bool settled = false;
+    void settle() {
+        if (!meta) return;
+        if (me.coins > banked) meta->coins += me.coins - banked; // staying up after sunrise comes through here twice
+        if (!settled) meta->nights++;
+        banked = me.coins;
+        settled = true;
+        meta->best[stage] = tmax(meta->best[stage], now);
+        if (won) {
+            meta->dawn[stage] = true;
+            bool all = true;
+            for (bool b : meta->dawn) all &= b;
+            if (all) chore(H_ALLDAWN);
+        }
+        unlock();
+    }
+    void unlock() {
+        Meta& m = *meta;
+        if (m.best[0] >= 480) m.place[1] = true;
+        if (m.chore[H_CLOCK]) m.place[2] = true;
+        if (m.dawn[1]) m.place[3] = true;
+        if (m.dawn[2]) m.place[4] = true;
+        if (m.dawn[4]) m.place[5] = true;
+        if (m.chore[H_VAN]) m.person[3] = true;
+        if (m.chore[H_TEN]) m.person[4] = true;
+        if (m.chore[H_KILL2K]) m.person[5] = true;
+        if (m.chore[H_DAWN]) m.person[6] = true;
+    }
+
+    static Puppet pose(const Mob& e) {
+        Puppet p = {};
+        p.kind = e.kind;
+        p.pos = e.p;
+        p.yaw = e.yaw;
+        p.size = e.size;
+        p.walk = e.walk;
+        p.act = clampf(e.act, 0, 1);
+        p.fat = clampf(e.fat / 60, 0, 1.4f);
+        p.flash = e.flash * (e.kind >= BOSS0 ? .14f : e.elite ? .35f : .75f);
+        p.t = e.t + (e.kind == E_TV ? 0 : e.id * .37f);
+        p.squash = e.squash;
+        p.n = e.n;
+        p.alt = e.alt;
+        p.elite = e.elite;
+        if (e.kind == E_BROLLY) {
+            p.alt = e.st >= 2;
+            vec3 d = delta(e.aim, e.p);
+            p.aim = e.st == 2 && len(d) > .1f ? norm(d) : V(.12f, -1, .08f);
+        }
+        if (e.kind == E_HOOVER) p.n = 0;
+        if (e.stun > 0 && e.kind < BOSS0) p.pos.y += fabsf(sinf(e.t * 25)) * .04f;
+        return p;
+    }
+};

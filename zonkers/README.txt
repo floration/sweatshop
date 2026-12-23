@@ -1,0 +1,55 @@
+ZONKERS
+=======
+A first-person survivors game. It is eight in the evening and everything in town goes zonkers: the teeth, the gnomes,
+the shopping carts, the ice cream van, in the end a house. Live until six in the morning. The world is hangtown's city,
+turned the right way up and put on the ground. It wraps, so there is no edge.
+
+Run zonkers_prebuilt.exe. Windows 10 or 11 and a graphics card with Vulkan 1.3. Nothing to install.
+
+
+CONTROLS
+  W A S D            run
+  mouse              look
+  Space              jump, and once more in the air
+  Shift              dash, straight through anything (you start with two)
+  right mouse or Q   hook onto walls, roofs, trees; hold to reel in, jump to let go
+  Ctrl or C          slide on the ground (downhill is fast), slam from the air
+  E                  vending machines, ringing phone booths
+  1 2 3 4, mouse     take a card
+  R / F              reroll / skip
+  Esc                pause
+  F3                 frame time    F11 or Alt+Enter  full screen    F12  screenshot
+
+
+A NIGHT
+  Your weapons float beside you and fire by themselves. Up to six weapons and six bits of junk.
+  Gems are experience. Every level you choose one card.
+  A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that belongs
+  to it. Whoever wears a crown drops a box; so do bosses and phone booths.
+  Red circles are where something lands. Low red waves can be jumped. Heads can be stomped.
+  Trolleys can be lured into walls, boomloons popped over their friends, hydrants kicked open and ridden up,
+  crates and bins broken for coins.
+  Four bosses: at four, eight and eleven minutes, and one at fourteen that you have to beat to see the sun come up.
+
+BETWEEN NIGHTS
+  Coins go to THE SHED: 19 upgrades that stay for good. You can take them all back for the full price.
+  7 people, each with a weapon and a habit. 6 places. 20 chores. A field guide of everything you have met.
+  Progress is in zonkers.sav next to the exe.
+
+
+BUILDING
+  build.bat finds the Visual Studio Build Tools (or g++ on the path), and if the Vulkan SDK's glslc is around it also
+  compiles shaders/ again; otherwise the embedded SPIR-V in src/spv is used. It makes zonkers.exe and copies it to
+  zonkers_prebuilt.exe. No libraries: Win32, vulkan-1.dll loaded at runtime, headers in vkheaders/. Every model, sound,
+  letter and note of the music is made in code.
+
+  Tests: put lines in test.req and run build.bat. It runs each line without a window and deletes the file.
+    shots models | shots world | shots menus | shots font | shots game0 .. game5     pictures in shots/
+    bots <place 0-5> <skill 0-1> <shed 0-1> <nights>                                  balance
+    sound                                                                             levels of every sound
+
+  src/rules.h   every number and name          src/game.h    one night, without any drawing
+  src/land.h    the town                       src/dress.h   what stands around in it
+  src/puppets.h how the creatures move         src/models*.h what everything is made of
+  src/scene.h   the night into pictures        src/app.h     pages, HUD, shed
+  src/ui.h      the Rattlebox font             src/audio.h   sounds and the band

@@ -1,0 +1,8 @@
+*.log
+*.cfg
+*.sav
+*.req
+*.bmp
+zonkers.exe
+obj/
+shots/

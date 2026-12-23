@@ -1,0 +1,2 @@
+float pn(vec2 p, int per, int sd) { ivec2 i = ivec2(floor(p)); vec2 f = p - vec2(i); f = f*f*(3.0-2.0*f); int m = per-1; return mix(mix(hash(ivec3(i&m,sd)), hash(ivec3((i+ivec2(1,0))&m,sd)), f.x), mix(hash(ivec3((i+ivec2(0,1))&m,sd)), hash(ivec3((i+ivec2(1,1))&m,sd)), f.x), f.y); }
+vec3 turf(float big, float med, float forest) { return mix(mix(vec3(0.25,0.38,0.14), vec3(0.43,0.44,0.18), big), vec3(0.17,0.26,0.13), smoothstep(0.40,0.62,forest+0.2*(med-0.5))); }
