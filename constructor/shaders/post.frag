@@ -10,7 +10,7 @@ void main() {
     vec4 s = texelFetch(img, px, 0); vec3 col = s.rgb;
     float w = wAt(px), wl = wAt(px + ivec2(-1, 0)), wr = wAt(px + ivec2(1, 0)), wu = wAt(px + ivec2(0, -1)), wd = wAt(px + ivec2(0, 1));
     float e = (max(0.0, -(wl + wr - 2.0 * w)) + max(0.0, -(wu + wd - 2.0 * w))) / w;
-    float edge = smoothstep(0.12, 0.35, e) * p.b.x;
+    float edge = smoothstep(0.12, 0.35, e) * p.b.x * smoothstep(1.0 / 700.0, 1.0 / 250.0, w);   // no ink on the horizon
     col *= 1.0 - 0.5 * edge;
     float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(vec3(l), col, p.b.w);
     col = col / (1.0 + max(col - 0.85, 0.0) * 0.8);

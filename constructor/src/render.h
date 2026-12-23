@@ -46,7 +46,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
-    static const int FIF = 2, SHADOW = 2048;
+    static const int FIF = 2, SHADOW = 4096;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
     struct ViewUbo { float vp[16], shadow[16], cam[4], camR[4], camU[4], camF[4], fogCol[4], skyTop[4], sun[4], sunCol[4], ground[4], misc[4], lp[16][4], lc[16][4]; };
@@ -194,6 +194,7 @@ struct Renderer {
         VkImageMemoryBarrier2 m = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 }; m.srcStageMask = ss; m.srcAccessMask = sa; m.dstStageMask = ds; m.dstAccessMask = da; m.oldLayout = a; m.newLayout = b; m.srcQueueFamilyIndex = m.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; m.image = i; m.subresourceRange.aspectMask = asp; m.subresourceRange.levelCount = m.subresourceRange.layerCount = 1;
         VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; d.imageMemoryBarrierCount = 1; d.pImageMemoryBarriers = &m; vkCmdPipelineBarrier2(c, &d);
     }
+    int uiScale() const { return tmax(1, H / 360); }   // the HUD is laid out for about 360 rows and keeps that size however fine the picture is
     float zn = 0.04f, zf = 1500.0f;
     void fillUbo(u8* dst, const FrameDesc& f) {
         ViewUbo u; memset(&u, 0, sizeof u); float ix = 1 / f.tx, iy = -1 / f.ty, A = zf / (zf - zn), B = -zn * zf / (zf - zn); const float* r = &f.r.x; const float* up = &f.u.x; const float* fw = &f.f.x;
@@ -257,7 +258,7 @@ struct Renderer {
             VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             float pc[16] = { (float)W, (float)H, f.time, f.fade, f.outline, f.dither ? 1.0f : 0.0f, f.vignette, f.sat, f.flashCol.x, f.flashCol.y, f.flashCol.z, f.flash, f.irisX, f.irisY, f.irisR, 0 };
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, pc); vkCmdDraw(c, 3, 1, 0, 0);
-            if (haveUi) { float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &uiAt); vkCmdDraw(c, uiCount, 1, 0, 0); }
+            if (haveUi) { float res[4] = { (float)W / uiScale(), (float)H / uiScale(), 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &uiAt); vkCmdDraw(c, uiCount, 1, 0, 0); }
             vkCmdEndRendering(c);
         }
         bar(c, final_.i, CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);

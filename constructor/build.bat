@@ -61,7 +61,7 @@ set "TESTS="
 if exist obj\selftest set "TESTS=1"
 if exist obj\takeshots set "TESTS=1"
 if defined TESTS (
-  start "" /wait constructor.exe --runtests
+  start "" /low /wait constructor.exe --runtests
   echo Test results are in obj\tests.txt
 )
 echo BUILD OK

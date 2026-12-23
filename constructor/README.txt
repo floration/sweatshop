@@ -5,52 +5,50 @@ A construction sandbox. Build real structures out of real materials at their rea
 down with hammers, saws, fire, explosives and heavy machines.
 
 Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
-It opens on the demo yard: a stud-framed shed with OSB, drywall, a window and a 2x10 roof; a 20' block wall
-on a footing; a deck on piers; a reinforced concrete portal; and a small steel frame with block on top.
+It opens on the construction yard: a shed, a block wall, a deck, a concrete portal and a steel frame to
+practice on, with a tower crane, scaffolding and a half-built house around them.
 
-Esc > CHOOSE A SITE has thirty-four sites to wreck:
-  DEMO YARD                the above
-  TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
-  STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
-  GRANITE TOWER            720 granite blocks in running bond, an oak floor and battlements
-  POLE BARN                oak posts on piers, glulam beams, corrugated steel roof and siding, straw
-  PARKING DECK             two levels of reinforced concrete on spread footings, jersey barriers
-  FACTORY AND SMOKESTACK   tilt-up concrete walls, a steel and corrugated roof, a 45' grouted block stack
-  SHANTY TOWN              an adobe hut, a sandbag ring, a straw bale shed, a glass block wall, a foam shack
-  STEEL HIGH-RISE          ten stories, 72' x 72', W14x90 columns and W24x84 girders with moment connections,
-                           W12 infill beams, hollow-core plank floors, an aluminum and glass curtain wall
-  LIMESTONE COURTHOUSE     72' x 48', two stories of 4' limestone ashlar, a clay tile partition, concrete floors,
-                           copper roof, and a portico of six marble drum columns on limestone steps
-  TIMBER TOWER             six stories of cross-laminated timber panels and glulam, plus a pine log cabin
-  BRICK ROW HOUSES         three two-story brick houses sharing party walls, concrete floors, chimneys, stoops
-  WATER TOWER              a welded steel plate tank 45' up on four braced HSS legs
-  GIRDER BRIDGE            three 40' spans of W24 girders on concrete piers, precast deck, jersey barriers
-  BRICK LIGHTHOUSE         50' of brick, a steel gallery, a glass lantern, and a keeper's cottage
-  CONCRETE SILOS           four 50' cast silos, a corrugated head house on top, a steel stair tower
-  BRICK CHURCH             brick nave with tall windows, glulam roof, pews, a bell tower and a stepped spire
-  GAS STATION              a steel canopy over pump islands, a block kiosk, a price sign
-  SUBURBAN STREET          three framed ranch houses, a detached garage, a picket fence
-  CASTLE GATE              two hollow granite towers, a curtain wall, an oak gate and walkway, battlements
-  AIRCRAFT HANGAR          80' steel portal frames, corrugated skin, an aluminum light plane on cribbing
-  STEP PYRAMID             728 dry-laid limestone blocks
-  GIANT BLOCK TOWERS       three towers of loose glulam blocks, some already pulled out
-  GRANITE DOMINOES         ninety granite slabs on end in a snaking run, a giant one, and a brick wall
-  STADIUM BLEACHERS        precast concrete treads on HSS columns, benches, a press box, light towers
-  CELL TOWER               an 80' bolted steel lattice with antennas, and a block equipment shelter
-  MARBLE TEMPLE            28 marble drum columns, a concrete entablature, a limestone cella, pediments
-  WAREHOUSE RACKS          bolted steel pallet racks loaded with block, sandbags and straw
-  STRIP MALL               block walls, a concrete bond beam, storefront glass, a steel and corrugated roof
-  TIMBER TRESTLE           oak bents 24' high, glulam stringers, rails, and a flatcar of pine logs
-  CONCRETE APARTMENTS      five stories of concrete frame with brick infill and windows
-  MIDRISE APARTMENTS      seven furnished stories, 8,271 pieces and 3,470 tonnes: concrete frame and slabs,
+Esc > CHOOSE A SITE has thirty-four sites to wreck, nearly all of them furnished inside:
+  CONSTRUCTION YARD        the above
+  TWO-STORY HOUSE          44' x 30' of stud framing with a porch, a garage, a chimney and a shed
+  STEEL OFFICE BUILDING    five stories of steel frame behind brick, full of desks
+  GRANITE KEEP             48' square, four oak floors, two round towers
+  DAIRY BARN               110' long: oak posts, a glulam roof, a loft of straw, two silos
+  PARKING DECK             five levels of reinforced concrete, mostly full of cars
+  FACTORY AND SMOKESTACK   a 120' tilt-up hall full of machines and a 110' brick stack
+  SHANTY TOWN              adobe, sandbags, straw, and a crowd of tin shacks
+  STEEL HIGH-RISE          sixteen stories of W14 and W24 steel behind a glass curtain wall
+  LIMESTONE COURTHOUSE     limestone ashlar, a marble portico, courtrooms under a copper dome
+  TIMBER TOWER             eight stories of cross-laminated timber, and a pine log lodge
+  BRICK ROW HOUSES         six three-story brick houses sharing party walls, on a street
+  WATER TOWER              a welded steel tank 105' up on four braced legs
+  TRUSS BRIDGE             three 100' steel truss spans over a river, with traffic on them
+  BRICK LIGHTHOUSE         95' of round brick, a glass lantern and the keeper's house
+  GRAIN TERMINAL           eight 95' concrete silos, a 130' elevator tower and a freight train
+  BRICK CHURCH             an 80' brick nave, stained glass, a slate roof, a tall steeple, a graveyard
+  TRUCK STOP               a steel canopy, eight pumps, a stocked shop, a car wash, trucks
+  SUBURBAN STREET          six houses with garages, cars and picket fences
+  CASTLE                   four round towers, 24' granite walls, a gatehouse, a great hall
+  AIRCRAFT HANGAR          120' steel portal frames over an airliner, and a control tower
+  STEP PYRAMID             over 3,000 dry-laid stone blocks, a temple and obelisks
+  GIANT BLOCK TOWERS       eight towers of glulam blocks, the tallest 108', some already pulled out
+  GRANITE DOMINOES         over 200 granite slabs on end
+  STADIUM                  two grandstands, a press box, a scoreboard and light towers
+  BROADCAST TOWER          a 200' steel lattice with dishes, two shelters and a fence
+  MARBLE TEMPLE            42 marble drum columns under a tiled roof, a statue inside
+  WAREHOUSE                fourteen loaded steel racks under one roof, forklifts, trucks
+  STRIP MALL               six stocked shops behind storefront glass, and their parking lot
+  TIMBER TRESTLE           oak bents 40' high and 196' long with a steam train on top
+  PANEL BLOCK APARTMENTS   nine stories of precast panels, 54 furnished apartments
+  MIDRISE APARTMENTS      seven furnished stories, 8,567 pieces: concrete frame and slabs,
                           brick outside, stud partitions, oak floors, balconies, stairs, an elevator shaft, a
                           lobby, and apartments with kitchens, bathrooms, beds, sofas and TVs
-  32-STORY SKYSCRAPER     460' to the tip: 6,200 pieces of W14 columns spliced floor by floor,
+  32-STORY SKYSCRAPER     460' to the tip, 12,830 pieces: steel columns spliced floor by floor,
                           W24 girders, composite slabs, steel spandrels carrying a glass
                           curtain wall, and antenna masts. Blowing the ground-floor columns
                           brings the whole thing down (frames get heavy while it falls)
   102-STORY TOWER         a full-size 1930s-style art deco office tower, 1,450' to the tip and 420' wide at the
-                          foot: 15,009 pieces and 135,000 tonnes of built-up steel columns, W24 girders,
+                          foot: 16,602 pieces and 135,000 tonnes of built-up steel columns, W24 girders,
                           concrete floors, limestone piers and strip windows, four setbacks, a mast and a
                           spire. It stands with a street column gone; take out half the base and it falls.
                           The biggest thing here by far: expect slow motion while it comes down
@@ -107,13 +105,14 @@ first), further out they push. Press V for the stress view to see how hard every
 Speed: the contact search and the contact solver run on all CPU cores (the solver splits the contacts into
 colors that share no moving body), box manifolds are trimmed to their 4 best points, and every box is drawn
 as one GPU instance instead of 36 rebuilt vertices. Bringing down the high-rise (about 5,000 pieces of
-debris) averages 6-9 ms a frame of simulation. The midrise and the skyscraper leave about 11,000 loose
-pieces and average 12-30 ms while they come down, with the odd frame at 35-45. The frame solver eliminates
+debris early on, 13,000 at the end) averages 21-26 ms a frame of simulation. The midrise (17,500 loose
+pieces) averages 22-34 ms and the skyscraper (20,000) 29-53 ms while they come down. The solver takes four
+small steps for each big one, so stacks stand still, heaps settle and nothing passes through a floor. The frame solver eliminates
 most pieces exactly and iterates only on a small core, so a failure runs through a whole building at once
 instead of creeping. A site holds at most about 24,000 pieces. Rubble stops breaking smaller at 12,000,
 or at 1.6 times what was standing on bigger sites, up to the full 24,000. The 102-story tower gets there:
-standing, it costs under 1 ms a frame; coming down, it averages 32-44 ms of simulation (so it falls in slow
-motion) with the odd frame at 60-90, on a fast desktop CPU.
+standing, it costs under 1 ms a frame; coming down, it averages 42-67 ms of simulation (so it falls in slow
+motion), on a fast desktop CPU.
 
 
 CONTROLS
@@ -153,6 +152,7 @@ Machines wheel picks one, LMB delivers it where you look, RMB sends it away, E g
 
 V stress view    M slow motion    P pause physics    F5 save    F9 load    F11 fullscreen    F12 screenshot
 
+The picture is drawn 720 lines high by default; PIXEL SIZE in the settings makes it chunkier or finer.
 Settings (pixel size, ink outlines, field of view, vsync, mouse, volume) are kept in constructor.cfg and
 the saved site in constructor_site.txt next to the exe.
 
@@ -167,7 +167,10 @@ Raw C++17, Win32 and Vulkan (vulkan-1.dll is loaded at runtime; the Khronos head
 No other libraries. All sound is synthesized. The HUD font, "Plate", is drawn by hand in src\font_plate.h.
 
 src\sim.h       materials, the catalogue, joints, the frame solver, rigid bodies, fire, blasts
-src\main.cpp    the sites, player, tools, machines, particles, HUD, menus, save/load
+src\kit.h       the parts the sites are made of: walls, roofs, stairs, houses, furniture, cars, trees, streets
+src\sites5.h    most of the sites; the skyscraper is in sites2.h, the midrise in sites3.h, the big tower in sites4.h
+src\main.cpp    player, tools, machines, particles, HUD, menus, save/load
+src\phystest.h  physics measurements for the developer checks
 src\render.h    the Vulkan renderer (shadows, low-res HDR scene, ink outlines, blended smoke and fire)
 src\audio.h     the synthesizer and mixer
 

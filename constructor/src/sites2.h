@@ -450,7 +450,8 @@ static void buildSkyscraper(vec3 o) {
         float yt = yb + H + 24.1f, yg = yb + H;
         // the columns run up through the floor and splice column to column; the bottom ones are cast into their caps
         g_jointOverride = s == 0 ? J_WELD : J_MOMENT;
-        for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) putIn(IT_W14, i * B - 7.25f, yb, j * B - 7, i * B + 7.25f, yt + 6, j * B + 7, FM_NAILS);
+        // (the inner four carry three times the floor of the corner ones: built-up plate sections in the lower three quarters)
+        for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) putIn(s < 25 && i % N && j % N ? IT_BUILTUP : IT_W14, i * B - 7.25f, yb, j * B - 7, i * B + 7.25f, yt + 6, j * B + 7, FM_NAILS);
         g_jointOverride = J_MOMENT;
         for (int j = 0; j <= N; j++) for (int i = 0; i < N; i++) putIn(IT_W24, i * B + 7.25f, yg, j * B - 4.5f, (i + 1) * B - 7.25f, yt, j * B + 4.5f, FM_NAILS);
         for (int i = 0; i <= N; i++) for (int j = 0; j < N; j++) putIn(IT_W24, i * B - 4.5f, yg, j * B + 7, i * B + 4.5f, yt, (j + 1) * B - 7, FM_NAILS);

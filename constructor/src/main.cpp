@@ -17,19 +17,21 @@ void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 
 // ------------------------------------------------------------------ settings
 struct Config { int volume, fullscreen, vsync, lines, outlines, fov; float sens; };
-static Config cfg = { 80, 1, 1, 360, 1, 70, 1.0f };
+static Config cfg = { 80, 1, 1, 720, 1, 70, 1.0f };   // lines: how many rows of pixels the picture aims for, 0 for as many as the window has
+static const int PIXELS[5] = { 270, 360, 540, 720, 0 }; static const char* PIXEL_NAME[5] = { "CHUNKY", "MEDIUM", "FINE", "SMALL", "FULL RESOLUTION" };
+static int pixelIdx() { for (int k = 0; k < 5; k++) if (PIXELS[k] == cfg.lines) return k; return 3; }
 static int linesFor(int l) { return l > 0 ? l : 4320; }   // 0: the full window resolution
 static void cfgPath(char* o) { snprintf(o, MAX_PATH, "%sconstructor.cfg", g_dir); }
 static void loadCfg() {
     char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64], v[128];
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %127[^\r\n]", k, v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = atoi(v);
-        I(volume) I(fullscreen) I(vsync) I(lines) I(outlines) I(fov) if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
+        I(volume) I(fullscreen) I(vsync) I(outlines) I(fov) if (!strcmp(k, "pixels")) cfg.lines = atoi(v);   /* older files say "lines": left behind when the default got finer */ if (!strcmp(k, "sens")) cfg.sens = (float)atof(v);
 #undef I
     }
-    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.sens = clampf(cfg.sens, .2f, 3); if (cfg.lines != 270 && cfg.lines != 540) cfg.lines = 360; cfg.fullscreen &= 1; cfg.vsync &= 1; cfg.outlines &= 1; cfg.fov = (int)clampf((float)cfg.fov, 50, 110);
+    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.sens = clampf(cfg.sens, .2f, 3); cfg.lines = PIXELS[pixelIdx()]; cfg.fullscreen &= 1; cfg.vsync &= 1; cfg.outlines &= 1; cfg.fov = (int)clampf((float)cfg.fov, 50, 110);
 }
-static void saveCfg() { if (g_quiet) return; char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "volume %d\nfullscreen %d\nvsync %d\nlines %d\noutlines %d\nfov %d\nsens %.2f\n", cfg.volume, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.outlines, cfg.fov, cfg.sens); fclose(f); }
+static void saveCfg() { if (g_quiet) return; char p[MAX_PATH]; cfgPath(p); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "volume %d\nfullscreen %d\nvsync %d\npixels %d\noutlines %d\nfov %d\nsens %.2f\n", cfg.volume, cfg.fullscreen, cfg.vsync, cfg.lines, cfg.outlines, cfg.fov, cfg.sens); fclose(f); }
 
 // ------------------------------------------------------------------ input
 static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_mbUp[2], g_focus = true, g_captured, g_quit, g_resized; static float g_mx, g_my; static int g_wheel; static POINT g_cursor;
@@ -139,8 +141,11 @@ static int putBox(int item, vec3 mn, vec3 mx, int mode, bool rebar = false) {
     return placePiece(item, h, (mn + mx) * 0.5f, q, rebar, mode, true);
 }
 static vec3 g_org;   // inches -> meters around an origin, for the demo builders
+static int g_rot;     // quarter turns about that origin: 0 leaves the front of a building facing +z, 1 turns it to +x, 2 to -z, 3 to -x
+static vec3 turnIn(float x, float y, float z) { switch (g_rot & 3) { case 1: return V(z, y, -x); case 2: return V(-x, y, -z); case 3: return V(-z, y, x); default: return V(x, y, z); } }
+static vec3 atIn(float x, float y, float z) { return g_org + turnIn(x, y, z) * INCH; }
 static int putIn(int item, float x0, float y0, float z0, float x1, float y1, float z1, int mode, bool rebar = false) {
-    return putBox(item, g_org + V(x0, y0, z0) * INCH, g_org + V(x1, y1, z1) * INCH, mode, rebar);
+    vec3 a = atIn(x0, y0, z0), b = atIn(x1, y1, z1); return putBox(item, vmin(a, b), vmax(a, b), mode, rebar);
 }
 // a sheet over a rectangle with an optional hole: the sheet is cut around it
 static void sheetRect(int item, int ax, float a0, float a1, float y0, float y1, float t0, float t1, int mode, bool hole = false, float h0 = 0, float h1 = 0, float hy0 = 0, float hy1 = 0) {
@@ -214,16 +219,15 @@ struct Open { float u0, u1, y0, y1; bool glass; };   // a hole in a wall: along 
 static void studWall(int ax, float a0, float a1, float t0, float yb, float H, const Open* op, int nop) {
     auto box = [&](int it, float u0, float y0, float u1, float y1, float th0, float th1, int mode) { if (ax == 0) putIn(it, u0, y0, th0, u1, y1, th1, mode); else putIn(it, th0, y0, u0, th1, y1, u1, mode); };
     float t1 = t0 + 3.5f, yp = yb + 1.5f, ys = yb + H - 3.0f;
-    box(IT_2X4, a0, yb, a1, yp, t0, t1, FM_NAILS);
+    // plates longer than a board are spliced. The pieces don't flex, so one 40' plate would carry a whole wall by itself and snap
+    auto plate = [&](float y, float off) { const float len = a1 - a0; if (len <= 192) { box(IT_2X4, a0, y, a1, y + 1.5f, t0, t1, FM_NAILS); return; }
+        float u = a0; for (float cut = a0 + off + 0.75f; ; cut += 80) { const bool end = cut > a1 - 40; box(IT_2X4, u, y, end ? a1 : cut, y + 1.5f, t0, t1, FM_NAILS); if (end) break; u = cut; } };
+    plate(yb, 80);
     std::vector<float> st; for (float u = a0; u < a1 - 1.5f - 0.01f; u += 16) st.push_back(u); st.push_back(a1 - 1.5f);
     for (int i = 0; i < nop; i++) { std::vector<float> keep; for (float u : st) if (!(u + 1.5f > op[i].u0 - 1.5f && u < op[i].u1 + 1.5f)) keep.push_back(u); keep.push_back(op[i].u0 - 1.5f); keep.push_back(op[i].u1); st = keep; }
     std::sort(st.begin(), st.end());
     for (float u : st) box(IT_2X4, u, yp, u + 1.5f, ys, t0, t1, FM_NAILS);
-    if (a1 - a0 > 192) {   // long walls get their top plates spliced over studs, staggered between the two layers
-        float m1 = a0 + 16 * roundf((a1 - a0) / 32) + 0.75f, m2 = m1 + 32 < a1 - 16 ? m1 + 32 : m1 - 32;
-        box(IT_2X4, a0, ys, m1, ys + 1.5f, t0, t1, FM_NAILS); box(IT_2X4, m1, ys, a1, ys + 1.5f, t0, t1, FM_NAILS);
-        box(IT_2X4, a0, ys + 1.5f, m2, ys + 3.0f, t0, t1, FM_NAILS); box(IT_2X4, m2, ys + 1.5f, a1, ys + 3.0f, t0, t1, FM_NAILS);
-    } else { box(IT_2X4, a0, ys, a1, ys + 1.5f, t0, t1, FM_NAILS); box(IT_2X4, a0, ys + 1.5f, a1, ys + 3.0f, t0, t1, FM_NAILS); }
+    plate(ys, 96); plate(ys + 1.5f, 64);   // the splices of the two top layers staggered
     for (int i = 0; i < nop; i++) { const Open& o = op[i]; float y1 = yb + o.y1, y0 = yb + o.y0;
         if (y1 + 5.5f <= ys) { box(IT_2X6, o.u0, y1, o.u1, y1 + 5.5f, t0, t1, FM_NAILS);   // header, with cripple studs up to the plate
             if (ys - (y1 + 5.5f) > 1.0f) for (float u = o.u0; u < o.u1 - 0.1f; u += 12) { float uu = tmin(u, o.u1 - 1.5f); box(IT_2X4, uu, y1 + 5.5f, uu + 1.5f, ys, t0, t1, FM_NAILS); if (uu >= o.u1 - 1.5f) break; } }
@@ -471,40 +475,36 @@ static void buildLogCabin(vec3 o) {   // 20' x 14' of 10" pine logs, notched at 
 #include "sites2.h"
 #include "sites3.h"
 #include "sites4.h"
-static const char* SITE_NAME[] = { "DEMO YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE TOWER", "POLE BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER",
-    "BRICK ROW HOUSES", "WATER TOWER", "GIRDER BRIDGE", "BRICK LIGHTHOUSE", "CONCRETE SILOS", "BRICK CHURCH", "GAS STATION", "SUBURBAN STREET", "CASTLE GATE", "AIRCRAFT HANGAR",
-    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM BLEACHERS", "CELL TOWER", "MARBLE TEMPLE", "WAREHOUSE RACKS", "STRIP MALL", "TIMBER TRESTLE", "CONCRETE APARTMENTS", "32-STORY SKYSCRAPER", "MIDRISE APARTMENTS", "102-STORY TOWER", "EMPTY LOT" };
-static const char* SITE_DESC[] = { "A SHED, A BLOCK WALL, A DECK, A CONCRETE PORTAL AND A STEEL FRAME", "24' X 20', TWO FLOORS OF 2X4 FRAMING, A BEARING WALL, A BLOCK CHIMNEY", "THREE STORIES OF BOLTED STEEL AND CONCRETE FLOORS WITH A GLASS FRONT",
-    "720 GRANITE BLOCKS, A TIMBER FLOOR AND BATTLEMENTS", "OAK POSTS, GLULAM BEAMS, CORRUGATED STEEL, A LOT OF STRAW", "TWO LEVELS OF REINFORCED CONCRETE", "TILT-UP CONCRETE WALLS, A STEEL ROOF AND A 45' BLOCK STACK",
-    "ADOBE, SANDBAGS, STRAW BALES, GLASS BLOCK AND FOAM", "TEN STORIES, 155' OF W14 / W24 STEEL, CONCRETE FLOORS AND A GLASS CURTAIN WALL",
-    "TWO TALL STORIES OF LIMESTONE ASHLAR, A MARBLE PORTICO, A COPPER ROOF", "SIX STORIES OF CROSS-LAMINATED TIMBER, AND A PINE LOG CABIN",
-    "THREE TWO-STORY BRICK HOUSES SHARING PARTY WALLS, CONCRETE FLOORS", "A WELDED STEEL TANK 45' UP ON FOUR BRACED LEGS", "THREE 40' SPANS OF W24 GIRDERS ON CONCRETE PIERS, 22' UP",
-    "50' OF BRICK, A GLASS LANTERN AND A KEEPER'S COTTAGE", "FOUR 50' CONCRETE SILOS WITH A HEAD HOUSE AND A STAIR TOWER", "BRICK NAVE, GLULAM ROOF, PEWS, A BELL TOWER AND A TIMBER SPIRE",
-    "A STEEL CANOPY, PUMPS, A BLOCK KIOSK AND A PRICE SIGN", "THREE FRAMED HOUSES, A GARAGE AND A PICKET FENCE", "TWO GRANITE TOWERS, A CURTAIN WALL, AN OAK GATE",
-    "80' STEEL PORTAL FRAMES, CORRUGATED SKIN, A LIGHT PLANE INSIDE", "728 DRY-LAID LIMESTONE BLOCKS", "THREE TOWERS OF GLULAM BLOCKS, SOME ALREADY PULLED",
-    "NINETY GRANITE SLABS ON END. KNOCK OVER THE FIRST ONE", "TEN ROWS OF PRECAST TREADS, A PRESS BOX AND LIGHT TOWERS", "AN 80' STEEL LATTICE AND A BLOCK SHELTER",
-    "28 MARBLE DRUM COLUMNS, A LIMESTONE CELLA, PEDIMENTS", "STEEL RACKS LOADED WITH BLOCK, SANDBAGS AND STRAW", "BLOCK, STEEL AND STOREFRONT GLASS, FOUR SHOPS",
-    "OAK BENTS 24' HIGH, A FLATCAR OF LOGS ON THE TRACK", "FIVE STORIES OF CONCRETE FRAME WITH BRICK INFILL", "460' OF STEEL AND GLASS. BRING A LOT OF TNT", "SEVEN FULL-SIZE STORIES, SIXTY-TWO FURNISHED APARTMENTS, STAIRS, AN ELEVATOR", "FULL SIZE: 1,450' OF STEEL AND LIMESTONE, A CITY BLOCK WIDE", "NOTHING BUT DIRT" };
+#include "kit.h"
+#include "sites5.h"
+static const char* SITE_NAME[] = { "CONSTRUCTION YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE KEEP", "DAIRY BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER",
+    "BRICK ROW HOUSES", "WATER TOWER", "TRUSS BRIDGE", "BRICK LIGHTHOUSE", "GRAIN TERMINAL", "BRICK CHURCH", "TRUCK STOP", "SUBURBAN STREET", "CASTLE", "AIRCRAFT HANGAR",
+    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM", "BROADCAST TOWER", "MARBLE TEMPLE", "WAREHOUSE", "STRIP MALL", "TIMBER TRESTLE", "PANEL BLOCK APARTMENTS", "32-STORY SKYSCRAPER", "MIDRISE APARTMENTS", "102-STORY TOWER", "EMPTY LOT" };
+static const char* SITE_DESC[] = { "FIVE SMALL STRUCTURES TO PRACTICE ON, A TOWER CRANE, SCAFFOLDING, A HALF-BUILT HOUSE", "44' X 30' WITH A PORCH, A GARAGE, A CHIMNEY AND A SHED, FURNISHED", "FIVE STORIES OF STEEL FRAME BEHIND BRICK, FULL OF DESKS",
+    "48' SQUARE, FOUR OAK FLOORS, TWO ROUND TOWERS", "110' LONG: OAK POSTS, A GLULAM ROOF, A LOFT OF STRAW, TWO SILOS", "FIVE LEVELS OF REINFORCED CONCRETE, MOSTLY FULL OF CARS", "A 120' TILT-UP HALL FULL OF MACHINES AND A 110' BRICK STACK",
+    "ADOBE, SANDBAGS, STRAW, AND A CROWD OF TIN SHACKS", "SIXTEEN STORIES OF W14 / W24 STEEL BEHIND A GLASS CURTAIN WALL, FURNISHED",
+    "LIMESTONE ASHLAR, A MARBLE PORTICO, COURTROOMS UNDER A COPPER DOME", "EIGHT FURNISHED STORIES OF CROSS-LAMINATED TIMBER, AND A PINE LOG LODGE",
+    "SIX THREE-STORY BRICK HOUSES SHARING PARTY WALLS", "A WELDED STEEL TANK 105' UP ON FOUR BRACED LEGS", "THREE 100' STEEL TRUSS SPANS OVER A RIVER, WITH TRAFFIC ON THEM",
+    "95' OF ROUND BRICK, A GLASS LANTERN AND THE KEEPER'S HOUSE", "EIGHT 95' CONCRETE SILOS, A 130' ELEVATOR TOWER AND A FREIGHT TRAIN", "AN 80' BRICK NAVE, STAINED GLASS, A SLATE ROOF, A TALL STEEPLE",
+    "A STEEL CANOPY, EIGHT PUMPS, A STOCKED SHOP, A CAR WASH, TRUCKS", "SIX FURNISHED HOUSES, GARAGES, CARS AND PICKET FENCES", "FOUR ROUND TOWERS, 24' GRANITE WALLS, A GATEHOUSE, A GREAT HALL",
+    "120' STEEL PORTAL FRAMES OVER AN AIRLINER, AND A CONTROL TOWER", "OVER 3,000 DRY-LAID STONE BLOCKS, A TEMPLE AND OBELISKS", "EIGHT TOWERS OF GLULAM BLOCKS, THE TALLEST 108', SOME ALREADY PULLED",
+    "OVER 200 GRANITE SLABS ON END. KNOCK OVER THE FIRST ONE", "TWO GRANDSTANDS, A PRESS BOX, A SCOREBOARD AND LIGHT TOWERS", "A 200' STEEL LATTICE WITH DISHES, TWO SHELTERS AND A FENCE",
+    "42 MARBLE DRUM COLUMNS UNDER A TILED ROOF, A STATUE INSIDE", "FOURTEEN LOADED STEEL RACKS UNDER ONE ROOF, FORKLIFTS, TRUCKS", "SIX STOCKED SHOPS BEHIND STOREFRONT GLASS, AND THEIR PARKING LOT",
+    "OAK BENTS 40' HIGH AND 196' LONG WITH A STEAM TRAIN ON TOP", "NINE STORIES OF PRECAST PANELS, 54 FURNISHED APARTMENTS", "460' OF STEEL AND GLASS ON A CITY STREET. BRING A LOT OF TNT", "SEVEN FULL-SIZE STORIES, SIXTY-TWO FURNISHED APARTMENTS, STAIRS, AN ELEVATOR", "FULL SIZE: 1,450' OF STEEL AND LIMESTONE, A CITY BLOCK WIDE", "NOTHING BUT DIRT" };
 static const int NSITES = 35;
 static_assert(sizeof(SITE_NAME) / sizeof(SITE_NAME[0]) == NSITES && sizeof(SITE_DESC) / sizeof(SITE_DESC[0]) == NSITES, "every site needs a name and a description"); static int g_site = 0;
 static void buildSite(int k) {
     clearSite(); g_site = k;
-    switch (k) { case 0: buildHouse(V(-15, 0, -20)); buildBlockWall(V(-6.5f, 0, -18)); buildDeck(V(2, 0, -20)); buildPortal(V(9, 0, -17)); buildSteel(V(10, 0, -9)); break;
-    case 1: buildTwoStory(V(-3.66f, 0, -18)); break; case 2: buildOffice(V(-9.1f, 0, -22)); break; case 3: buildTower(V(-2.44f, 0, -16)); break; case 4: buildBarn(V(-6.1f, 0, -22)); break;
-    case 5: buildGarage(V(-8.2f, 0, -20)); break; case 6: buildFactory(V(-9, 0, -20)); break; case 7: buildShanty(V(-6, 0, -18)); break;
-    case 8: buildHighRise(V(-11, 0, -38)); break; case 9: buildCourthouse(V(-11, 0, -32)); break; case 10: buildTimberTower(V(-14, 0, -30)); buildLogCabin(V(4, 0, -26)); break;
-    case 11: buildRowHouses(V(-9.1f, 0, -24)); break; case 12: buildWaterTower(V(-1.8f, 0, -22)); break; case 13: buildBridge(V(-18.3f, 0, -26)); break;
-    case 14: buildLighthouse(V(-6.4f, 0, -22)); break; case 15: buildSilos(V(-2.5f, 0, -26)); break; case 16: buildChurch(V(-4.6f, 0, -34)); break;
-    case 17: buildGasStation(V(-8, 0, -18)); break; case 18: buildSuburb(V(-14.8f, 0, -20)); break; case 19: buildCastle(V(-11, 0, -24)); break;
-    case 20: buildHangar(V(-12.2f, 0, -40)); break; case 21: buildPyramid(V(-7.3f, 0, -30)); break; case 22: buildJenga(V(-4, 0, -14)); break;
-    case 23: buildDominoes(); break; case 24: buildBleachers(V(-9.1f, 0, -14)); break; case 25: buildCellTower(V(-3, 0, -22)); break;
-    case 26: buildTemple(V(-6.7f, 0, -38)); break; case 27: buildRacks(V(-7.3f, 0, -30)); break; case 28: buildStripMall(V(-14.6f, 0, -30)); break;
-    case 29: buildTrestle(V(-21.3f, 0, -24)); break; case 30: buildApartments(V(-9.1f, 0, -30)); break; case 31: buildSkyscraper(V(-11, 0, -46)); break; case 32: buildMidrise(V(-15.24f, 0, -24)); break; case 33: setGridCell(2.0f); buildTower102(TW_ORG); break; default: break; }
-    g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
+    static void (*const BUILD[])() = { siteYard, siteHouse, siteOffices, siteKeep, siteBarn, siteDeck, siteFactory, siteShanty, siteHighRise, siteCourthouse, siteTimber, siteRows, siteWaterTower, siteBridge, siteLighthouse, siteSilos, siteChurch,
+        siteGas, siteSuburb, siteCastle, siteHangar, sitePyramid, siteBlocks, siteDominoes, siteStadium, siteCell, siteTemple, siteWarehouse, siteMall, siteTrestle, siteFlats, siteSkyscraper, siteMidrise, siteTower };
+    static_assert(sizeof(BUILD) / sizeof(BUILD[0]) == NSITES - 1, "one builder for each site but the empty lot"); if (k < NSITES - 1) BUILD[k]();
+    { bool green = false; for (const Pave& p : g_pave) if (p.kind == GK_GRASS || p.kind == GK_YELLOW || p.kind == GK_ASPHALT) green = true;   // a finished place with lawns, a street or a car park stands on grass, not on a building lot
+        if (green) { Pave p = { -g_pad, -g_pad, g_pad, g_pad, GK_GRASS }; g_pave.insert(g_pave.begin(), p); g_groundQ.clear(); } }
+    g_rot = 0; g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
 }
-static void resetPlayer() { g_pl.p = V(0, 0, 8); g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = -0.08f; g_pl.fly = false; if (hugeSite()) { g_pl.p.z = 90; g_pl.pitch = 0.62f; } }
+static void resetPlayer() { g_pl.p = g_spawn; g_pl.v = V(0, 0, 0); g_pl.yaw = 0; g_pl.pitch = g_spawnPitch; g_pl.fly = false; }
 static void clearParts();
-static void clearSite() { clearWorld(); clearParts(); g_undo.clear(); g_charges.clear(); g_throws.clear(); g_tracers.clear(); g_pools.clear(); g_mach.clear(); g_inMach = -1; g_simTime = 0; g_sgrid.clear(); }
+static void clearSite() { clearWorld(); resetGround(); g_rot = 0; g_sr = 77; clearParts(); g_undo.clear(); g_charges.clear(); g_throws.clear(); g_tracers.clear(); g_pools.clear(); g_mach.clear(); g_inMach = -1; g_simTime = 0; g_sgrid.clear(); }
 static void buildDemo() { buildSite(0); }
 
 // ------------------------------------------------------------------ machines
@@ -641,16 +641,15 @@ static void emitSphere(vec3 c, float r, vec3 col, int m) {
         quadV(w, norm(n[0] + n[1] + n[2] + n[3]), col, m, 0, l, 0, V(r, r, r), 0.5f); }
 }
 static void emitGround() {
-    vec3 h = V(400, 0.01f, 400);
-    auto q = [&](float x0, float z0, float x1, float z1, vec3 col, int m) { vec3 w[4] = { V(x0, 0, z0), V(x1, 0, z0), V(x1, 0, z1), V(x0, 0, z1) }; vec3 l[4]; for (int k = 0; k < 4; k++) l[k] = V(w[k].x, w[k].z, 0); quadV(w, V(0, 1, 0), col, m, 0, l, 2, h, 0.1f); };
-    const bool huge = hugeSite(); const float P = huge ? 100.0f : 45.0f, G = huge ? 1800.0f : 700.0f; vec3 dirt = V(.52f, .42f, .31f), grass = V(.33f, .47f, .2f);
-    q(-P, -P, P, P, dirt, 1); q(-G, -G, G, -P, grass, 14); q(-G, P, G, G, grass, 14); q(-G, -P, -P, P, grass, 14); q(P, -P, G, P, grass, 14);
+    vec3 h = V(4000, 0.01f, 4000);
+    auto q = [&](float x0, float z0, float x1, float z1, float y, vec3 col, int m) { vec3 w[4] = { V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1) }; vec3 l[4]; for (int k = 0; k < 4; k++) l[k] = V(w[k].x, w[k].z, 0); quadV(w, V(0, 1, 0), col, m, 0, l, 2, h, 0.1f); };
+    const float P = g_pad; if (g_groundQ.empty()) layGround();
+    q(-1800, -1800, 1800, 1800, -6, V(.33f, .47f, .2f), 14);   // under everything, so no crack shows the sky
+    for (const GroundQ& g : g_groundQ) q(g.x0, g.z0, g.x1, g.z1, 0, GK_COL[g.kind], GK_MAT[g.kind]);
     // trees around the lot
-    for (int i = 0; i < 46; i++) { float a = i * 2.399f, r = (huge ? 145 : 52) + hashf(i, 1, 5) * 60; vec3 b = V(cosf(a) * r, 0, sinf(a) * r); float ht = 5 + hashf(i, 2, 5) * 6, tr = 0.18f + hashf(i, 3, 5) * 0.12f;
+    for (int i = 0; i < 60; i++) { float a = i * 2.399f, r = P * 1.42f + 4 + hashf(i, 1, 5) * 60; vec3 b = V(cosf(a) * r, 0, sinf(a) * r); float ht = 5 + hashf(i, 2, 5) * 6, tr = 0.18f + hashf(i, 3, 5) * 0.12f; if (groundKindAt(b.x, b.z) != GK_GRASS) continue;
         emitBox(b + V(0, ht * 0.35f, 0), mident(), V(tr, ht * 0.35f, tr), V(.36f, .27f, .19f), 21, 0, 0.2f);
         for (int k = 0; k < 3; k++) { float s = (1.8f + hashf(i, 4, 5) * 1.4f) * (1 - k * 0.25f); quat qq = qaxis(V(0, 1, 0), hashf(i, 10 + k, 5) * 3); emitBox(b + V(0, ht * 0.62f + k * s * 0.8f, 0), qmat(qq), V(s, s * 0.75f, s), V(.24f, .42f, .17f) * (0.85f + 0.3f * hashf(i, 20 + k, 5)), 20, 0, 0.1f * k); } }
-    // a site trailer and a pile of gravel for scale
-    emitBox(V(-30, 1.4f, 14), mident(), V(5, 1.2f, 1.25f), V(.85f, .85f, .8f), 13, 0, 0.4f); emitBox(V(-30, 0.15f, 14), mident(), V(4.6f, 0.15f, 1.1f), V(.2f, .2f, .2f), 18, 0, 0.4f);
 }
 
 static vec3 utilCol(float u) { if (u < 0.5f) return mix(V(.2f, .55f, 1.0f), V(.3f, .9f, .35f), u * 2); if (u < 0.85f) return mix(V(.3f, .9f, .35f), V(1.0f, .85f, .15f), (u - 0.5f) / 0.35f); return mix(V(1.0f, .85f, .15f), V(1.0f, .15f, .1f), clampf((u - 0.85f) / 0.3f, 0, 1)); }
@@ -662,7 +661,8 @@ static void emitPieces() {
         if (p.item == IT_MACHINE) { int m = 13; vec3 col = V(.95f, .68f, .1f); u8 a = 0;
             if (p.look == 2) { m = 18; col = V(.16f, .16f, .17f); } else if (p.look == 3) { m = 9; col = V(.25f, .32f, .36f); a = 170; } else if (p.look == 4) { m = 8; col = V(.3f, .3f, .32f); } else if (p.look == 5) { m = 16; col = V(.08f, .08f, .08f); }
             emitBox(p.pos, p.R, p.h, col, m, a, seed); continue; }
-        const MatInfo& M = MATS[p.mat]; int m = M.shader; vec3 col = p.look > 0 && p.look < TINT_COUNT ? TINTS[p.look] : M.col; u8 a = 0;
+        const MatInfo& M = MATS[p.mat]; int m = M.shader; const int tn = p.look & 31; vec3 col = tn > 0 && tn < TINT_COUNT ? TINTS[tn] : M.col; u8 a = 0;
+        if (p.look >= 32) m = 40 + ((p.look >> 7) & 3) * 3 + ((p.look >> 5) & 3) - 1; else if (tn == TN_LEAF) m = 20;   // see dress() in sites5.h
         float v = (p.seed >> 10 & 255) / 255.0f; col = col * (0.92f + 0.14f * v);
         if (p.mat == MT_GLASS) a = 95;
         if (p.mat == MT_CONCRETE && p.wet > 0) a = cb(p.wet / WET_TIME);
@@ -1059,6 +1059,7 @@ static void saveSite() {
         fprintf(f, "P %d %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d %g %d\n", q.item, q.mat, q.rebar ? 1 : 0, q.h.x, q.h.y, q.h.z, q.pos.x, q.pos.y, q.pos.z, q.q.w, q.q.x, q.q.y, q.q.z, q.hp, q.hpMax, q.temp, q.wet, q.burning ? 1 : 0, q.charr, q.look); }
     for (size_t k = 0; k < g_J.size(); k++) { const Joint& j = g_J[k]; if (!j.alive || id[j.a] < 0 || (j.b >= 0 && id[j.b] < 0)) continue; vec3 jp, jn, t1, t2; jointWorld(j, jp, jn, t1, t2);
         fprintf(f, "J %d %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g\n", id[j.a], j.b >= 0 ? id[j.b] : -1, j.type, jp.x, jp.y, jp.z, jn.x, jn.y, jn.z, t1.x, t1.y, t1.z, t2.x, t2.y, t2.z, j.e1, j.e2); }
+    fprintf(f, "Y %g\n", g_pad); for (const Pave& q : g_pave) fprintf(f, "G %g %g %g %g %d\n", q.x0, q.z0, q.x1, q.z1, q.kind);
     fclose(f); toast("SITE SAVED: %d PIECES", n);
 }
 static void loadSite() {
@@ -1071,6 +1072,8 @@ static void loadSite() {
         else if (l[0] == 'J') { int a, b, t; float v[14]; if (sscanf(l, "J %d %d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &a, &b, &t, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12], &v[13]) != 17) continue;
             if (a < 0 || a >= (int)map.size() || b >= (int)map.size() || map[a] < 0 || (b >= 0 && map[b] < 0) || t < 0 || t >= J_COUNT) continue;
             makeJoint(map[a], b >= 0 ? map[b] : -1, V(v[0], v[1], v[2]), V(v[3], v[4], v[5]), V(v[6], v[7], v[8]), V(v[9], v[10], v[11]), v[12], v[13], t); }
+        else if (l[0] == 'Y') { float v; if (sscanf(l, "Y %f", &v) == 1 && v > 1 && v < 1000) { g_pad = v; g_groundQ.clear(); } }
+        else if (l[0] == 'G') { Pave q; if (sscanf(l, "G %f %f %f %f %d", &q.x0, &q.z0, &q.x1, &q.z1, &q.kind) == 5 && q.kind >= 0 && q.kind < GK_COUNT) { g_pave.push_back(q); g_groundQ.clear(); } }
     }
     fclose(f); for (const Piece& q : g_P) if (q.pos.y > 200) { setGridCell(2.0f); break; }
     recomputeTopology(); toast("SITE LOADED: %d PIECES", (int)map.size());
@@ -1081,12 +1084,12 @@ static const char* MENU_MAIN[] = { "BACK TO WORK", "CHOOSE A SITE", "RESTART THI
 static const int NMAIN = 8;
 static const char* MENU_SET[] = { "VOLUME", "MOUSE SPEED", "PIXEL SIZE", "INK OUTLINES", "FIELD OF VIEW", "VSYNC", "FULLSCREEN", "BACK" };
 static void settingText(int i, char* b, int n) {
-    switch (i) { case 0: snprintf(b, n, "%d%%", cfg.volume); break; case 1: snprintf(b, n, "%.1f", cfg.sens); break; case 2: snprintf(b, n, "%s", cfg.lines == 270 ? "CHUNKY" : cfg.lines == 360 ? "MEDIUM" : "FINE"); break;
+    switch (i) { case 0: snprintf(b, n, "%d%%", cfg.volume); break; case 1: snprintf(b, n, "%.1f", cfg.sens); break; case 2: snprintf(b, n, "%s", PIXEL_NAME[pixelIdx()]); break;
     case 3: snprintf(b, n, "%s", cfg.outlines ? "ON" : "OFF"); break; case 4: snprintf(b, n, "%d", cfg.fov); break; case 5: snprintf(b, n, "%s", cfg.vsync ? "ON" : "OFF"); break; case 6: snprintf(b, n, "%s", cfg.fullscreen ? "ON" : "OFF"); break; default: b[0] = 0; }
 }
 static void changeSetting(int i, int d) {
     switch (i) { case 0: cfg.volume = (int)clampf((float)(cfg.volume + d * 10), 0, 100); g_au.volume = cfg.volume / 100.0f; break; case 1: cfg.sens = clampf(cfg.sens + d * 0.1f, 0.2f, 3); break;
-    case 2: { int L[3] = { 270, 360, 540 }; int k = cfg.lines == 270 ? 0 : cfg.lines == 360 ? 1 : 2; k = (k + d + 3) % 3; cfg.lines = L[k]; g_r.targetLines = linesFor(cfg.lines); g_r.dirty = true; break; }
+    case 2: { cfg.lines = PIXELS[(pixelIdx() + d + 5) % 5]; g_r.targetLines = linesFor(cfg.lines); g_r.dirty = true; break; }
     case 3: cfg.outlines ^= 1; break; case 4: cfg.fov = cfg.fov + d * 5 > 110 ? 50 : cfg.fov + d * 5 < 50 ? 110 : cfg.fov + d * 5; break; case 5: cfg.vsync ^= 1; g_r.vsync = cfg.vsync != 0; break; case 6: cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); break; }
     saveCfg(); g_au.ui(S_CLICK, 0.3f);
 }
@@ -1172,7 +1175,7 @@ static void frame(float rdt) {
     F.clear(); F.time = g_time; F.cam = g_eye; F.f = g_fw; F.r = g_rt; F.u = g_up;
     float fovy = cfg.fov * PI / 180; F.ty = tanf(fovy * .5f); F.tx = F.ty * (float)g_r.W / (float)tmax(g_r.H, 1);
     F.fogCol = V(.80f, .87f, .95f); F.skyTop = V(.32f, .55f, .9f); F.fogD = hugeSite() ? 750.0f : 260.0f; F.night = 0; F.sun = norm(V(.5f, .78f, .35f)); F.amb = .6f; F.sunCol = V(1.05f, 1.0f, .9f); F.shadowK = .75f; F.ground = V(.42f, .38f, .3f); F.clouds = 1;
-    F.shadowC = g_eye + V(g_fw.x, 0, g_fw.z) * 14; F.shadowR = 36;
+    F.shadowR = clampf(48 + g_eye.y * 0.9f, 48, 150); F.shadowC = g_eye + V(g_fw.x, 0, g_fw.z) * (F.shadowR * 0.45f); if (g_eye.y > 10) F.shadowC.y *= 0.5f;   // from higher up you see farther, so shadows have to reach farther
     F.outline = cfg.outlines ? 1.0f : 0.0f; F.dither = 0; F.vignette = 0.3f; F.sat = 1.05f; F.irisR = 9; F.irisX = .5f; F.irisY = .5f; F.fade = 0;
     F.flash = g_flash; F.flashCol = g_flashCol; g_flash = tmax(0.0f, g_flash - rdt * 2.5f);
     g_dv = &F.dyn; g_di = &F.inst; F.dyn.reserve(400000); g_tv.clear();
@@ -1194,10 +1197,10 @@ static void frame(float rdt) {
 
 // ------------------------------------------------------------------ the HUD
 static void drawHud() {
-    Ui u; u.v = &F.ui; u.W = g_r.W; u.H = g_r.H; int W = g_r.W, H = g_r.H; char b[256], c2[64], c3[64];
+    Ui u; u.v = &F.ui; const int us = g_r.uiScale(); u.W = g_r.W / us; u.H = g_r.H / us; int W = u.W, H = u.H; char b[256], c2[64], c3[64];
     if (g_paused) {
         u.rect(0, 0, (float)W, (float)H, C(0.03f, 0.03f, 0.04f, 0.55f));
-        float mx = g_cursor.x / (float)tmax(g_r.scale, 1), my = g_cursor.y / (float)tmax(g_r.scale, 1);
+        float mx = g_cursor.x / (float)tmax(g_r.scale * us, 1), my = g_cursor.y / (float)tmax(g_r.scale * us, 1);
         u.stripes(0, 18, (float)W, 6, HAZARD, INK); u.textf(W * 0.5f, 34, HAZARD, 3, 1, "CONSTRUCTOR"); u.textf(W * 0.5f, 64, PAPER, 1, 1, "BUILD IT RIGHT. THEN TEAR IT DOWN.");
         if (g_page == 2) { float y = 86; u.panel(6, y - 6, W - 12.0f, 16 * 11 + 26); for (int i = 0; i < 16; i++) { u.text(14, y, HELP[i], i < 12 ? PAPER : C(.75f, .75f, .72f)); y += 11; } u.textf(W * 0.5f, y + 6, HAZARD, 1, 1, "ESC / CLICK: BACK"); if (g_mbHit[0] || g_hit[VK_RETURN]) menuAction(0); return; }
         int n = g_page == 1 ? 8 : g_page == 3 ? NSITES + 1 : NMAIN; float y0 = 92, lh = g_page == 3 ? 16.0f : 18.0f, w = 220;
@@ -1272,10 +1275,15 @@ static void drawHud() {
 }
 
 // ------------------------------------------------------------------ headless self-test (run by build.bat when obj\selftest exists)
+#include "phystest.h"
 static bool testFlag(const char* file, char c) {   // the flag files in obj\ may hold letters that pick which tests to run
     FILE* f = fopen((std::string(g_dir) + "obj\\" + file).c_str(), "r"); if (!f) return false; int k; bool hit = c == '*'; while ((k = fgetc(f)) != EOF && k != '\n') if (k == c) hit = true; fclose(f); return hit; }
+static bool siteWanted(int k) {   // numbers in obj\selftest limit the site tests and pictures to those sites
+    FILE* f = fopen((std::string(g_dir) + "obj\\selftest").c_str(), "r"); if (!f) return true; char b[400]; size_t n = fread(b, 1, sizeof b - 1, f); b[n] = 0; fclose(f);
+    bool any = false; for (const char* p = b; *p;) { if (*p >= '0' && *p <= '9') { char* e; if ((int)strtol(p, &e, 10) == k) return true; p = e; any = true; } else p++; } return !any; }
 static void selfTest(const std::string& part) {   // part: which tests this process runs (see runTests)
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); initItemState(); g_sgrid.clear(); const bool demo = part == "demo";
+    if (part == "phys") { physTest(); return; }
     if (demo) { // what each fastener gives on a 3.5" x 3.5" patch between pairs of materials
       int pairs[5][2] = { { IT_2X4, IT_2X4 }, { IT_W8, IT_W8 }, { IT_2X4, IT_W8 }, { IT_2X4, IT_CMU }, { IT_2X4, IT_GLASS } };
       for (int pr = 0; pr < 5; pr++) { int a = addPiece(pairs[pr][0], ITEMS[pairs[pr][0]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false), b = addPiece(pairs[pr][1], ITEMS[pairs[pr][1]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false);
@@ -1295,14 +1303,14 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
     int nlog = 0;
     auto run = [&](float secs, const char* tag) { QueryPerformanceCounter(&t0); if (tag[0] == 's') nlog = 0; else nlog = 99; int frames = 0; double worst = 0;
         for (float t = 0; t < secs; t += 1.0f / 60) { LARGE_INTEGER a, bq; QueryPerformanceCounter(&a); simFrame(1.0f / 60, 2, 1.0f / 120); QueryPerformanceCounter(&bq); worst = tmax(worst, (bq.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart);
-            for (const SimEvent& e : g_ev) { evc[e.type]++; if ((e.type == EV_SNAP || e.type == EV_JOINT) && nlog < 6) { nlog++; LOG("     %s %s at (%.2f %.2f %.2f)", e.type == EV_SNAP ? "snap" : "joint", e.a >= 0 && e.a < MT_COUNT ? MATS[e.a].name : "?", e.p.x, e.p.y, e.p.z); } } g_ev.clear(); frames++; }
+            for (const SimEvent& e : g_ev) { evc[e.type]++; if ((e.type == EV_SNAP || e.type == EV_JOINT) && nlog < 6) { nlog++; LOG("     %s %s at (%.2f %.2f %.2f)", e.type == EV_SNAP ? "snap" : "joint", e.type == EV_JOINT ? (e.a >= 0 && e.a < J_COUNT ? JT_NAME[e.a] : "?") : e.a >= 0 && e.a < MT_COUNT ? MATS[e.a].name : "?", e.p.x, e.p.y, e.p.z); } } g_ev.clear(); frames++; }
         LOG("   frame solver: %d steps, %d answers; %.0f factorings, %.2f ms each, biggest core %.0f", g_solveIts, g_solveRounds, g_tm[8], g_tm[7] / tmax(g_tm[8], 1.0), g_tm[9]); g_solveIts = g_solveRounds = 0;
         { std::vector<float> sp; for (const Body& b : g_B) if (b.alive && !b.sleeping) sp.push_back(len(b.v)); std::sort(sp.begin(), sp.end()); size_t n = sp.size();
           LOG("   fell asleep %d, woken by contact %d, by losing support %d, by a neighbor going %d; %d awake, speed median %.3f, 90%% under %.3f; %d contacts, at most %d solved serially", g_wakes[3], g_wakes[0], g_wakes[1], g_wakes[2], (int)n, n ? sp[n / 2] : 0, n ? sp[n * 9 / 10] : 0, (int)g_ct.size(), g_serialCt); g_serialCt = 0; memset(g_wakes, 0, sizeof g_wakes); }
         LOG("   per frame ms: topo %.2f contacts %.2f solve %.2f integ %.2f damage %.2f fire %.2f struct %.2f", g_tm[0] / frames, g_tm[1] / frames, g_tm[2] / frames, g_tm[3] / frames, g_tm[4] / frames, g_tm[5] / frames, g_tm[6] / frames); memset(g_tm, 0, sizeof g_tm);
         QueryPerformanceCounter(&t1); LOG("[%s] %d frames, %.2f ms avg, %.1f ms worst; events impact %d joint %d snap %d shatter %d crumble %d ignite %d", tag, frames, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / frames, worst, evc[EV_IMPACT], evc[EV_JOINT], evc[EV_SNAP], evc[EV_SHATTER], evc[EV_CRUMBLE], evc[EV_IGNITE]); memset(evc, 0, sizeof evc); };
     static int nbl;   // name the first few joints that let go on each site
-    void (*namer)(int) = [](int ji) { if (nbl++ >= 10) return; const Joint& q = g_J[ji]; vec3 p, n, t1v, t2v; jointWorld(q, p, n, t1v, t2v);
+    void (*namer)(int) = [](int ji) { const Joint& q = g_J[ji]; if (q.type == J_FRICTION || nbl++ >= 14) return; vec3 p, n, t1v, t2v; jointWorld(q, p, n, t1v, t2v);
         LOG("     BREAK %s util %.2f at (%.2f %.2f %.2f) %s - %s", JT_NAME[q.type], q.util, p.x, p.y, p.z, q.a >= 0 && g_P[q.a].item < NITEMS ? ITEMS[g_P[q.a].item].name : "?", q.b >= 0 && g_P[q.b].item < NITEMS ? ITEMS[g_P[q.b].item].name : "GROUND"); };
     auto worstOf = [&]() {
         std::vector<std::pair<float, int>> js; for (size_t q = 0; q < g_J.size(); q++) if (g_J[q].alive) js.push_back(std::make_pair(-g_J[q].util, (int)q)); std::sort(js.begin(), js.end());
@@ -1337,7 +1345,9 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
     if (part == "high") { buildSite(8); run(2, "settle 2s"); for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) blast(V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f), 15);
         g_ev.clear(); run(2, "highrise collapse 0-2s"); run(4, "highrise collapse 2-6s"); census("highrise collapse"); return; }
     if (part.compare(0, 5, "sites") == 0) { const int sh = atoi(part.c_str() + 5);   // every premade site has to stand up on its own
-        g_breakLog = namer; for (int k = 0; k < NSITES - 1; k++) { if (k % 4 != sh) continue; nbl = 0; buildSite(k); census(SITE_NAME[k]); run(1, "settle 1s"); run(7, "settle 8s"); census(SITE_NAME[k]); worstOf(); } g_breakLog = nullptr; return; }
+        g_breakLog = namer; for (int k = 0; k < NSITES - 1; k++) { if (k % 4 != sh || !siteWanted(k)) continue; nbl = 0; { double t = qnow(); buildSite(k); LOG("---- site %d %s built in %.0f ms", k, SITE_NAME[k], qnow() - t); } census(SITE_NAME[k]);
+            auto loose = [&](const char* what) { int n = 0; std::vector<int> per(NITEMS + 1, 0); for (const Piece& p : g_P) if (p.alive && p.body >= 0) { int it = tmin(p.item, NITEMS); if (per[it]++ < 3 && n++ < 24) LOG("   %s: %s at (%.2f %.2f %.2f), half size %.2f %.2f %.2f, %d joints", what, it < NITEMS ? ITEMS[it].name : "?", p.pos.x, p.pos.y, p.pos.z, p.h.x, p.h.y, p.h.z, (int)p.joints.size()); } for (int it = 0; it < NITEMS; it++) if (per[it] > 3) LOG("   %s: %s, %d of them", what, ITEMS[it].name, per[it]); };
+            loose("not connected"); g_snapLog = 0; run(1, "settle 1s"); run(5, "settle 6s"); census(SITE_NAME[k]); loose("came loose"); worstOf(); } g_breakLog = nullptr; return; }
     if (demo) { census("built"); run(1, "settle 1s"); census("after 1s"); run(9, "settle 10s"); census("after 10s");
     // the most loaded joints
     { std::vector<std::pair<float, int>> js; for (size_t k = 0; k < g_J.size(); k++) if (g_J[k].alive) js.push_back(std::make_pair(-g_J[k].util, (int)k)); std::sort(js.begin(), js.end());
@@ -1370,7 +1380,7 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
         LOG("[excavator] bucket at (%.2f %.2f %.2f) target (%.2f %.2f %.2f); events joint %d snap %d shatter %d", g_B[m.ball].x.x, g_B[m.ball].x.y, g_B[m.ball].x.z, m.tip.x, m.tip.y, m.tip.z, evc[EV_JOINT], evc[EV_SNAP], evc[EV_SHATTER]); memset(evc, 0, sizeof evc); g_inMach = -1; } }
     { int tr = -1; for (size_t i = 0; i < g_mach.size(); i++) if (g_mach[i].kind == MK_TRUCK) tr = (int)i; if (tr >= 0) { g_inMach = tr; for (int f = 0; f < 240; f++) { g_key['W'] = true; updateMachines(1.0f / 60); simFrame(1.0f / 60, 2, 1.0f / 120); g_ev.clear(); } g_key['W'] = false;
         const Piece& h = g_P[g_mach[tr].pcs[0]]; LOG("[truck] drove to (%.2f %.2f %.2f) speed %.2f", h.pos.x, h.pos.y, h.pos.z, h.body >= 0 ? len(g_B[h.body].v) : -1.0f); g_inMach = -1; } }
-    { int col = -1; for (size_t i = 0; i < g_P.size(); i++) if (g_P[i].alive && g_P[i].mat == MT_HSS6 && g_P[i].pos.y < 2) { col = (int)i; break; }
+    { int col = -1; for (size_t i = 0; i < g_P.size(); i++) if (g_P[i].alive && g_P[i].item == IT_W14 && g_P[i].pos.y < 3) { col = (int)i; break; }
       if (col >= 0) { Charge c; c.type = 2; c.piece = col; c.serial = g_P[col].serial; c.pos = g_P[col].pos + V(0, 0, 0.08f); c.lp = mtmul(g_P[col].R, c.pos - g_P[col].pos); c.lit = true; c.fuse = 0; c.burn = 0; c.cut = false; c.kg = 1; g_charges.push_back(c);
           int before = 0; for (const Piece& p : g_P) if (p.alive && p.body < 0) before++;
           for (int f = 0; f < 600; f++) { updateCharges(1.0f / 60); simFrame(1.0f / 60, 2, 1.0f / 120); g_ev.clear(); }
@@ -1382,18 +1392,28 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
     // sanity: nothing has gone to NaN
     int bad = 0; for (const Piece& p : g_P) if (p.alive && !(p.pos.x == p.pos.x && p.pos.y == p.pos.y && p.pos.z == p.pos.z)) bad++; LOG("NaN pieces: %d", bad);
 }
-// The test runner: each part is its own process. Checks that only need the right answer run side by side on two cores each;
-// the benchmarks run one at a time, because their times are only worth reading with the machine to themselves.
+// The test runner: each part is its own process. Checks that only need the right answer run side by side, the benchmarks one
+// at a time. People use this computer while it runs: everything together keeps to half its CPU threads (ten at most, one per
+// core) and to idle priority, and the processes it starts inherit both.
 static void runTests() {
+    { int n = tmin((int)std::thread::hardware_concurrency(), 20); DWORD_PTR m = 0; for (int k = 0; k < n; k += 2) m |= (DWORD_PTR)1 << k; if (m) SetProcessAffinityMask(GetCurrentProcess(), m); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
     struct Part { std::string name; HANDLE h; }; std::vector<Part> ps; const double t0 = qnow(); const std::string obj = std::string(g_dir) + "obj\\";
     auto launch = [&](const char* mode, const std::string& name, int threads) { char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH);
         std::string c = std::string("\"") + exe + "\" --" + mode + " --part=" + name + " --threads=" + std::to_string(threads) + " "; std::vector<char> cb(c.begin(), c.end()); cb.push_back(0);
         FILE* f = fopen((obj + "test_" + name + ".txt").c_str(), "w"); if (f) fclose(f);   // so an old result can't pass for a new one
         STARTUPINFOA si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi = {}; Part p; p.name = name; p.h = 0;
-        if (CreateProcessA(0, cb.data(), 0, 0, FALSE, threads ? BELOW_NORMAL_PRIORITY_CLASS : 0, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); p.h = pi.hProcess; } ps.push_back(p); };
+        if (CreateProcessA(0, cb.data(), 0, 0, FALSE, IDLE_PRIORITY_CLASS, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); p.h = pi.hProcess; } ps.push_back(p); };
     auto collect = [&]() { for (Part& p : ps) { DWORD code = 999; if (p.h) { WaitForSingleObject(p.h, INFINITE); GetExitCodeProcess(p.h, &code); CloseHandle(p.h); }
         LOG("======== %s (exit code %u, %.0f s in)", p.name.c_str(), (unsigned)code, (qnow() - t0) / 1000);
         FILE* f = fopen((obj + "test_" + p.name + ".txt").c_str(), "r"); if (f) { char b[2000]; while (fgets(b, sizeof b, f)) { size_t n = strlen(b); while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0; LOG("%s", b); } fclose(f); } } ps.clear(); };
+    if (testFlag("selftest", 'p')) { launch("selftest", "phys", 8); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
+    if (testFlag("selftest", 'c')) {   // just the big collapses, one at a time, with how busy the rest of the computer is
+        const char* big[4] = { "all", "sky", "high", "tower" }; for (int k = 0; k < 4; k++) { FILETIME i0, k0, u0, i1, k1, u1; GetSystemTimes(&i0, &k0, &u0); Sleep(1000); GetSystemTimes(&i1, &k1, &u1);
+            auto d = [](FILETIME a, FILETIME b) { return (double)(((unsigned long long)b.dwHighDateTime << 32 | b.dwLowDateTime) - ((unsigned long long)a.dwHighDateTime << 32 | a.dwLowDateTime)); };
+            LOG("the rest of this computer is %.0f%% busy", 100 * (1 - d(i0, i1) / tmax(d(k0, k1) + d(u0, u1), 1.0))); launch("selftest", big[k], 0); collect(); }
+        LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
+    if (testFlag("selftest", 'b')) {   // just the buildings: does each site stand, and what does it look like
+        for (int k = 0; k < 4; k++) launch("selftest", "sites" + std::to_string(k), 2); if (testFlag("takeshots", 'b')) { launch("shots", "sets0", 1); launch("shots", "sets1", 1); } collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
     const bool self = testFlag("selftest", '*') && !testFlag("selftest", '-'), quick = testFlag("selftest", 'q'), shots = testFlag("takeshots", '*') && !testFlag("takeshots", '-');
     if (self && !quick) { for (int k = 0; k < 4; k++) launch("selftest", "sites" + std::to_string(k), 2); launch("selftest", "demo", 2); launch("selftest", "office", 2); }
     if (testFlag("selftest", 's')) { launch("selftest", "sync", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
@@ -1439,14 +1459,14 @@ static void towerShots() {
     int f = 0; const int fr[6] = { 60, 150, 270, 420, 660, 1000 }; for (int k = 0; k < 6; k++) { double t0 = qnow(); shotRun(fr[k] - f - 1); LOG("tower film: frames to %d took %.1f ms each (sim and drawing)", fr[k], (qnow() - t0) / (fr[k] - f - 1)); char nm[48]; snprintf(nm, sizeof nm, "76_tower_%04d", fr[k]); shot(nm, 1); f = fr[k]; }
 }
 static void playTest(int half);
-static void siteShots(int half) {   // every second one of the newer sites, each framed from its own bounding box
-    for (int k = 11 + half; k < NSITES - 1; k += 2) { buildSite(k); g_pl.fly = true; vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn;
+static void siteShots(int half) {   // every second site, each framed from its own bounding box
+    for (int k = half; k < NSITES - 1; k += 2) { if (!siteWanted(k)) continue; buildSite(k); g_pl.fly = true; vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn;
         for (const Piece& p : g_P) if (p.alive) { vec3 h = aabbHalf(p); for (int a = 0; a < 3; a++) { mn[a] = tmin(mn[a], p.pos[a] - h[a]); mx[a] = tmax(mx[a], p.pos[a] + h[a]); } }
-        vec3 c = (mn + mx) * 0.5f, e = mx - mn; float s = tmax(e.x, tmax(e.y, e.z)); lookAt(c + V(0.55f * s + 4, 0.35f * s + 3, 0.75f * s + 6), c);
-        char nm2[32]; snprintf(nm2, sizeof nm2, "s%02d", k); shot(nm2, 90); }
+        vec3 c = (mn + mx) * 0.5f, e = mx - mn; float s = tmax(e.x, tmax(e.y, e.z)); lookAt(c + V(0.38f * s + 4, 0.26f * s + 3, 0.55f * s + 6), c);
+        char nm2[32]; snprintf(nm2, sizeof nm2, "s%02d", k); shot(nm2, 40); resetPlayer(); snprintf(nm2, sizeof nm2, "s%02d_start", k); shot(nm2, 3); }
 }
 static void runShots(const std::string& part) {
-    CreateDirectoryA((std::string(g_dir) + "obj\\shots").c_str(), 0); g_r.shotK = 2;
+    CreateDirectoryA((std::string(g_dir) + "obj\\shots").c_str(), 0); g_r.shotK = 1;
     if (part.compare(0, 4, "play") == 0) { initItemState(); playTest(atoi(part.c_str() + 4) & 1); return; }
     if (part == "tour" || part == "cornershots" || part == "allshots") { initItemState(); g_time = 20; midriseShots(part); return; }
     if (part == "towershots") { initItemState(); g_time = 20; towerShots(); return; }
@@ -1464,9 +1484,6 @@ static void runShots(const std::string& part) {
     spawnMachine(0, V(12, 0.03f, 2), 0.0f); shotRun(30); g_inMach = (int)g_mach.size() - 1; g_pl.yaw = 2.6f; g_pl.pitch = -0.35f; g_key['W'] = true; shotRun(150); g_key['W'] = false; shot("09_dozer", 2);
     g_inMach = -1; spawnMachine(1, V(-4, 0.03f, -4), 0.0f); g_inMach = (int)g_mach.size() - 1; g_pl.yaw = 0.8f; g_pl.pitch = -0.25f; g_key['A'] = true; shotRun(160); g_key['A'] = false; shot("10_crane", 30);
     g_inMach = -1; g_paused = true; shot("11_menu", 3); g_page = 2; shot("12_help", 3); g_page = 3; g_sel = 2; shot("13_sites", 3); g_page = 0; g_paused = false;
-    const char* nm[8] = { 0, "14_twostory", "15_office", "16_tower", "17_barn", "18_garage", "19_factory", "20_shanty" };
-    vec3 eyes[8] = { V(0, 0, 0), V(9, 6, 2), V(14, 10, 6), V(8, 5, -2), V(12, 7, 4), V(12, 6, 2), V(16, 12, 8), V(10, 8, 6) };
-    for (int k = 1; k < 8; k++) { buildSite(k); g_pl.fly = true; lookAt(eyes[k], V(0, 2, -16)); shot(nm[k], 60); }
     buildSite(2); g_pl.fly = true;
     spawnMachine(MK_EXCAVATOR, V(0, 0.03f, -4), PI); spawnMachine(MK_TRUCK, V(8, 0.03f, 0), 0.6f); shotRun(30);
     { int ex = (int)g_mach.size() - 2; g_inMach = ex; g_pl.yaw = -0.7f; g_pl.pitch = -0.3f; g_mach[ex].tipL = V(7, 3.5f, 0); shotRun(120); shot("21_excavator", 2); g_inMach = -1; }
@@ -1482,9 +1499,7 @@ static void runShots(const std::string& part) {
       g_weapK = WK_RPG; lookAt(V(0, 1.7f, 6), V(0, 4, -16)); shotRun(2); double t0 = qnow(); fireWeapon(); shotRun(16); shot("43_rpg_hit", 2); shotRun(60); shot("44_rpg_after", 2);
       LOG("rpg: %.0f (timer units) for 80 frames, %d pieces, %d throws left", (qnow() - t0) * 1000, (int)g_P.size(), (int)g_throws.size()); g_tool = T_BOMB; }
     // the big ones
-    buildSite(9); g_pl.fly = true; lookAt(V(14, 9, -52), V(0, 4, -28)); shot("26_courthouse", 60);
-    buildSite(10); g_pl.fly = true; lookAt(V(16, 12, -4), V(-4, 7, -26)); shot("27_timber", 60);
-    buildSite(8); g_pl.fly = true; lookAt(V(34, 24, 12), V(0, 18, -27)); shot("25_highrise", 60);
+    buildSite(8); g_pl.fly = true; lookAt(V(48, 34, 22), V(0, 26, -27)); shot("25_highrise", 60);
     for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) { Charge c; c.kg = 15; c.lit = true; c.fuse = 0.05f; c.piece = -1; c.serial = 0; c.pos = V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f); g_charges.push_back(c); }
     lookAt(V(40, 20, 20), V(0, 12, -27));
     { LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&a); shotRun(120); QueryPerformanceCounter(&b); LOG("high-rise collapse, 120 rendered frames: %.2f ms per frame (sim + draw)", (b.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart / 120); }
@@ -1539,7 +1554,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (!shots) { RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid); }
     if (cfg.fullscreen) setFullscreen(true);
     timeBeginPeriod(1); loadPixFont();
-    g_r.init(g_wnd, hi, shots ? false : cfg.vsync != 0, shots ? 360 : linesFor(cfg.lines));
+    g_r.init(g_wnd, hi, shots ? false : cfg.vsync != 0, shots ? 720 : linesFor(cfg.lines));
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     if (shots) { runShots(part); g_r.shutdown(); if (g_log) fclose(g_log); return 0; }
     g_au.init(cfg.volume / 100.0f);

@@ -11,7 +11,7 @@ layout(location=0) out vec4 o;
 float shadowAt() {
     vec3 s = sp.xyz / sp.w; vec2 uv = s.xy * 0.5 + 0.5;
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 || s.z > 1.0 || s.z < 0.0) return 1.0;
-    float t = 1.0 / 2048.0, a = 0.0;
+    float t = 1.0 / 4096.0, a = 0.0;
     a += texture(shadowMap, vec3(uv + vec2(-0.7, -0.7) * t, s.z));
     a += texture(shadowMap, vec3(uv + vec2( 0.7, -0.7) * t, s.z));
     a += texture(shadowMap, vec3(uv + vec2(-0.7,  0.7) * t, s.z));
@@ -23,7 +23,10 @@ vec3 pointLights(vec3 N) {
     for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l / v.lp[i].w); s += v.lc[i].rgb * a * a * (0.3 + 0.7 * max(0.0, dot(N, d / max(l, 1e-3)))); }
     return s;
 }
-float h1(vec2 p, int s) { return hash(ivec3(ivec2(floor(p)), s)); }
+// How many meters one pixel covers here, and the surface position the grain is made from (h1 is always handed a multiple of it,
+// which tells how fine the grain is). Grain finer than a pixel would only sparkle, so it fades to its average.
+float g_px = 0.0; vec2 g_b = vec2(1.0);
+float h1(vec2 p, int s) { float fr = length(p) / max(length(g_b), 1e-5); return mix(hash(ivec3(ivec2(floor(p)), s)), 0.5, smoothstep(0.35, 1.2, fr * g_px)); }
 float bayer() { const float b[16] = float[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); ivec2 q = ivec2(gl_FragCoord.xy) & 3; return (b[q.y * 4 + q.x] + 0.5) / 16.0; }
 
 void main() {
@@ -35,6 +38,8 @@ void main() {
     int ia = fa == 0 ? 1 : 0, ib = fa == 2 ? 1 : 2;
     vec2 uv = vec2(L[ia], L[ib]); float edge = min(H[ia] - abs(L[ia]), H[ib] - abs(L[ib]));
     float pr1 = hash(ivec3(sd, 1, 0)), pr2 = hash(ivec3(sd, 2, 0)), pr3 = hash(ivec3(sd, 3, 0));
+    g_px = length(rel) * 2.0 * v.camU.w / v.misc.w / max(abs(dot(Vd, N)), 0.2); g_b = mat == 1 || mat == 14 ? wp.xz : uv;
+    float jk = clamp(0.012 / max(g_px, 1e-5), 0.0, 1.0);   // joints and edges thinner than a pixel get paler, not dotted
     bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 39);
     float alpha = 1.0; bool additive = false; bool blended = mat == 9 || mat == 11 || mat == 12 || mat == 15;
     if (mat == 1) {          // the dirt pad: packed earth, tire ruts, gravel
@@ -71,15 +76,15 @@ void main() {
     } else if (mat == 5) {   // concrete block: rough grey face, mortar joints, two cores through the bed faces
         col *= 0.82 + 0.26 * h1(uv * 260.0, 45) + 0.1 * vnoise(uv * 18.0, 46);
         if (fa == 1) { float cx = abs(abs(L.x) - H.x * 0.5); if (cx < H.x * 0.3 && abs(L.z) < H.z * 0.62) col *= 0.32; }
-        if (edge < 0.0095) col = mix(col, vec3(0.7, 0.68, 0.63) * (0.85 + 0.2 * h1(uv * 400.0, 47)), 0.85);
+        if (edge < 0.0095) col = mix(col, vec3(0.7, 0.68, 0.63) * (0.85 + 0.2 * h1(uv * 400.0, 47)), 0.85 * jk);
     } else if (mat == 6) {   // brick (a big piece is a panel of laid brick: courses from the world height, running bond)
         col *= 0.85 + 0.25 * h1(uv * 240.0, 48) + 0.08 * vnoise(uv * 30.0, 49);
         if (max(H.x, max(H.y, H.z)) > 0.25 && abs(N.y) < 0.7) {
             float cy = wp.y / 0.0677, row = floor(cy); vec3 tg = normalize(cross(vec3(0.0, 1.0, 0.0), N)); float al = dot(wp, tg) / 0.2032 + 0.5 * mod(row, 2.0);
-            col *= 0.8 + 0.35 * hash(ivec3(int(floor(al)), int(row), 77));
-            if (fract(cy) < 0.13 || fract(al) < 0.045) col = vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50));
+            col *= 0.8 + 0.35 * mix(hash(ivec3(int(floor(al)), int(row), 77)), 0.5, smoothstep(0.03, 0.09, g_px));
+            if (fract(cy) < 0.13 || fract(al) < 0.045) col = mix(col, vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50)), mix(jk * jk, 1.0, step(0.999, jk)));
         } else col *= 0.8 + 0.3 * pr1;
-        if (edge < 0.0095) col = mix(col, vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50)), 0.9);
+        if (edge < 0.0095) col = mix(col, vec3(0.72, 0.7, 0.66) * (0.85 + 0.2 * h1(uv * 400.0, 50)), 0.9 * jk);
     } else if (mat == 7) {   // concrete: aggregate speckle, little bug holes; wet concrete is dark and shiny
         col *= 0.86 + 0.16 * h1(uv * 320.0, 51) + 0.08 * vnoise(uv * 6.0, 52);
         if (h1(uv * 60.0, 53) > 0.985) col *= 0.55;
@@ -107,13 +112,13 @@ void main() {
         alpha = 0.42;
         if (edge < 0.012) { col = vec3(1.0); alpha = 0.9; } emis = 1.0; col *= 1.1;
     } else if (mat == 22) {  // corrugated steel: ribs along the length, galvanised spangle
-        float rib = sin(L.y * 2.0 * 3.14159 / 0.0675);
+        float rib = sin(L.y * 2.0 * 3.14159 / 0.0675) * (1.0 - smoothstep(0.012, 0.034, g_px));
         col *= 0.82 + 0.22 * rib * (fa == 2 ? 1.0 : 0.3) + 0.08 * vnoise(uv * 50.0, 60); spec = 0.8; shin = 30.0;
         if (ab > 0.01) glow = vec3(1.0, 0.25, 0.05) * ab * ab * 2.0;
     } else if (mat == 23) {  // granite: salt and pepper, chiselled faces
         float g = h1(uv * 300.0, 61); col *= 0.78 + 0.3 * vnoise(uv * 9.0, 62); if (g > 0.86) col = mix(col, vec3(0.92, 0.9, 0.86), 0.6); else if (g < 0.1) col *= 0.45;
         col *= 0.9 + 0.12 * vnoise(uv * 60.0, 63);
-        if (edge < 0.012) col = mix(col, vec3(0.66, 0.64, 0.6) * (0.85 + 0.2 * h1(uv * 400.0, 64)), 0.8);
+        if (edge < 0.012) col = mix(col, vec3(0.66, 0.64, 0.6) * (0.85 + 0.2 * h1(uv * 400.0, 64)), 0.8 * jk);
     } else if (mat == 24) {  // glass block: a thick clear pane with a waffle pattern and a mortar rim
         vec2 f = abs(fract(uv / 0.05) - 0.5); float wv = smoothstep(0.3, 0.5, max(f.x, f.y));
         float fres = pow(1.0 - max(dot(Vd, N), 0.0), 2.0);
@@ -143,7 +148,7 @@ void main() {
         if (edge < 0.004) col *= 0.85;
     } else if (mat == 31) {  // limestone: cream, fine pores, the odd fossil fleck
         col *= 0.88 + 0.12 * vnoise(uv * 12.0, 83) + 0.06 * h1(uv * 280.0, 84); if (h1(uv * 90.0, 85) > 0.99) col *= 0.7;
-        if (edge < 0.008) col = mix(col, vec3(0.78, 0.75, 0.68) * (0.85 + 0.2 * h1(uv * 400.0, 86)), 0.85);
+        if (edge < 0.008) col = mix(col, vec3(0.78, 0.75, 0.68) * (0.85 + 0.2 * h1(uv * 400.0, 86)), 0.85 * jk);
     } else if (mat == 32) {  // hollow clay tile: scored orange face, cells through the ends
         col *= 0.85 + 0.2 * pr1 + 0.1 * h1(uv * 200.0, 87); if (fa != 0 && fract(uv.y / 0.025) < 0.12) col *= 0.82;
         if (fa == 0) { vec2 cq = fract(vec2(L.y, L.z) / 0.05); if (cq.x > 0.2 && cq.x < 0.8 && cq.y > 0.2 && cq.y < 0.8) col *= 0.3; }
@@ -175,6 +180,14 @@ void main() {
         if (ab > 0.01) { float cr = vnoise(uv * 34.0 + t * 0.6, 101); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
     } else if (mat == 39) {  // enamel, porcelain, screens: smooth and shiny
         col *= 0.97 + 0.03 * vnoise(uv * 6.0, 102); spec = 0.9; shin = 80.0; if (edge > 0.012 && edge < 0.016) col *= 0.85;
+    } else if (mat >= 40 && mat <= 48) {   // cladding on a board or sheet: lap siding, shingles, board and batten. up = the piece's own axis that points up the wall or roof
+        int up = (mat - 40) % 3, kind = (mat - 40) / 3; col *= 0.93 + 0.1 * vnoise(uv * 5.0 + vec2(pr1 * 9.0), 103);
+        if (fa != up) { int sx = ia == up ? ib : ia; float hy = L[up] + H[up], x = L[sx] + H[sx];
+            if (kind == 0) { float w = 2.0 * H[up] / max(1.0, floor(2.0 * H[up] / 0.127 + 0.5)), f = fract(hy / w), k = 1.0 - smoothstep(0.03, 0.09, g_px); col *= 1.0 - k * (0.42 * smoothstep(0.14, 0.0, min(f, 1.0 - f)) + 0.06 * f); }
+            else if (kind == 1) { float r = floor(hy / 0.14), f = fract(hy / 0.14), al = x / 0.3 + 0.5 * mod(r, 2.0), k = 1.0 - smoothstep(0.04, 0.12, g_px);
+                col *= mix(1.0, 0.74 + 0.44 * hash(ivec3(int(floor(al)), int(r), sd)), k); if (f < 0.1 || f > 0.9 || fract(al) < 0.04) col *= mix(1.0, 0.6, k); }
+            else { float f = fract(x / 0.3), k = 1.0 - smoothstep(0.04, 0.12, g_px); col *= mix(1.0, 0.86 + 0.2 * hash(ivec3(int(floor(x / 0.3)), sd, 104)), k); if (f < 0.13) col *= 1.0 + 0.12 * k; else if (f < 0.17 || f > 0.97) col *= mix(1.0, 0.55, k); } }
+        if (ab > 0.01) { float cr = vnoise(uv * 38.0 + t * 0.6, 105); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
     } else if (mat == 18) {  // rubber, tracks
         col *= 0.8 + 0.3 * step(0.5, fract(L.x * 7.0)); spec = 0.1;
     } else if (mat == 19) {  // wire rope
@@ -185,7 +198,7 @@ void main() {
         col *= 0.75 + 0.35 * vnoise(vec2(uv.x * 30.0, uv.y * 3.0), 59);
     }
     // a little bevel darkening on the edges of every building piece, so stacked parts read
-    if (solid && mat != 9) col *= mix(0.72, 1.0, smoothstep(0.0, 0.007, edge));
+    if (solid && mat != 9) col *= mix(mix(1.0, 0.72, jk), 1.0, smoothstep(0.0, 0.007, edge));
     vec3 res;
     if (emis > 1.5) res = col;
     else if (emis > 0.5) res = col;

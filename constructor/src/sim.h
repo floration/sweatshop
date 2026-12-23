@@ -216,6 +216,7 @@ struct Piece {
     float mass, hp, hpMax, temp, strength, lastStrength, wet; bool burning, rebar;
     vec3 Fst, Tst, Fl, Tl, Fh, Th;   // contact loads: this step, low-passed (soft impacts), held for the frame solver
     float Fhit;                      // the part of this step's load that came from things actually striking it
+    float Fsq, sq;                   // how hard it is squeezed between its neighbors: this step, low-passed
     double x[6]; float util; int comp, slot; u32 seed;
     float kickT; vec3 kick; float creakT; int look; float charr;
     std::vector<int> joints;
@@ -230,7 +231,9 @@ struct Body {
     bool alive, sleeping, machine, sphere, massDirty, judged; vec3 x, v, w; quat q; float m, invM, sleepT, radius; mat3 Il, invIl, invIw;
     std::vector<int> pcs; std::vector<RestLoad> rest; std::vector<RestOn> sup; vec3 mn, mx; float hitT; u32 ser;
     vec3 pv, pw;   // the velocity this step moves with: v, w plus whatever pushes overlapping things apart
-    vec3 anX; quat anQ; float anT;  // where it was, and for how long it has stayed within a couple of centimeters of there
+    vec3 dv, dw;   // the velocity averaged over the last moments: buzzing against the neighbors cancels out, starting to tip over doesn't
+    vec3 farX; float farT;          // the same, for staying within 8 cm: whatever only rattles in place for seconds is called settled
+    vec3 anX; quat anQ; float anT; // where it was, and for how long it has stayed within a couple of centimeters of there
 };
 struct Cand { float u; int kind, id, axis; float at; };   // something overloaded: joint id (kind 0) or piece id (kind 1) cut across axis at `at`
 struct Comp { std::vector<int> pcs, jts; bool grounded, machine, dirty, converged, solving; int body, its; unsigned long long sig; std::vector<double> lastF, cgP; float maxUtil, res; vec3 acc, alp; std::vector<float> gf; };   // acc, alp, gf: the motion or the shock that lastF was made with
@@ -280,7 +283,7 @@ static u32 newStamp() { if ((int)g_stamp.size() < (int)g_P.size()) g_stamp.resiz
 
 // ------------------------------------------------------------------ piece helpers
 static inline vec3 aabbHalf(const Piece& p) { vec3 r; for (int i = 0; i < 3; i++) r[i] = fabsf(p.R.m[i][0]) * p.h.x + fabsf(p.R.m[i][1]) * p.h.y + fabsf(p.R.m[i][2]) * p.h.z; return r; }
-static inline vec3 collHalf(const Piece& p) { return V(tmax(p.h.x, 0.02f), tmax(p.h.y, 0.02f), tmax(p.h.z, 0.02f)); }
+static inline vec3 collHalf(const Piece& p) { return V(tmax(p.h.x, 0.005f), tmax(p.h.y, 0.005f), tmax(p.h.z, 0.005f)); }
 static inline float pieceVol(const Piece& p) { return 8 * p.h.x * p.h.y * p.h.z; }
 static inline float pieceArea(const Piece& p) { return 8 * (p.h.x * p.h.y + p.h.y * p.h.z + p.h.x * p.h.z); }
 static inline bool isStatic(const Piece& p) { return p.body < 0; }
@@ -322,6 +325,7 @@ static int jointTypeFor(int ma, int mb, int mode) {   // mb < 0: the ground
     { int g = glueType(mode); if (g >= 0) return g; }
     if (ma == MT_GLASS || mb == MT_GLASS) return J_FRICTION;
     bool sa = isSteel(ma) || ma == MT_ALUM, sb = isSteel(mb) || mb == MT_ALUM;
+    if (mode == FM_WELD && (sa || ma == MT_ENAMEL) && (sb || mb == MT_ENAMEL)) return J_FILLET;   // car bodies and machine housings are sheet steel
     if (sa && sb) return mode == FM_WELD ? J_FILLET : mode == FM_BRADS || mode == FM_STAPLES ? J_ANCHOR : J_BOLT;
     if (sa || sb) return anchorType(mode);
     switch (mode) { case FM_BRADS: return J_BRADS; case FM_STAPLES: return J_STAPLES; case FM_SPIKES: return J_SPIKES; case FM_SCREWS: return J_SCREWS; case FM_LAGS: return J_LAGS;
@@ -383,7 +387,7 @@ static void unlinkJoint(int ji) {
     Joint& j = g_J[ji]; auto rm = [&](int pi) { if (pi < 0) return; std::vector<int>& v = g_P[pi].joints; for (size_t k = 0; k < v.size(); k++) if (v[k] == ji) { v[k] = v.back(); v.pop_back(); break; } };
     rm(j.a); rm(j.b); j.alive = false; g_freeJ.push_back(ji); g_topoDirty = true;
 }
-static void (*g_breakLog)(int ji) = nullptr;
+static void (*g_breakLog)(int ji) = nullptr; static int g_snapLog;
 static void breakJoint(int ji, bool loud) {
     if (g_breakLog && g_J[ji].alive) g_breakLog(ji);
     Joint& j = g_J[ji]; if (!j.alive) return;
@@ -411,14 +415,16 @@ static int newBody(const std::vector<int>& pcs, vec3 v, vec3 w, bool machine) {
     int bi = allocBody(); Body& b = g_B[bi]; b.pcs = pcs; b.machine = machine;
     float M = 0; vec3 com = V(0, 0, 0); for (int pi : pcs) { M += g_P[pi].mass; com += g_P[pi].pos * g_P[pi].mass; } com = com / tmax(M, 1e-6f);
     mat3 I = mzero();
-    for (int pi : pcs) { Piece& p = g_P[pi]; vec3 d = boxInertiaDiag(p.h, p.mass); mat3 D = M3(V(d.x, 0, 0), V(0, d.y, 0), V(0, 0, d.z)); mat3 Iw = p.R * D * mtrans(p.R); vec3 r = p.pos - com;
+    for (int pi : pcs) { Piece& p = g_P[pi]; vec3 d = boxInertiaDiag(p.h, p.mass);
+        if (pcs.size() == 1) { const float lo = 0.06f * tmax(d.x, tmax(d.y, d.z)); for (int k = 0; k < 3; k++) d[k] = tmax(d[k], lo); }   // a lone board resists rolling about its length a bit more than a real one: jammed in a heap it would rattle forever
+        mat3 D = M3(V(d.x, 0, 0), V(0, d.y, 0), V(0, 0, d.z)); mat3 Iw = p.R * D * mtrans(p.R); vec3 r = p.pos - com;
         Iw = Iw + mscale(mident(), p.mass * dot(r, r)) + mscale(outer(r, r), -p.mass); I = I + Iw; p.body = bi; p.lpos = r; p.lq = p.q; }
     b.m = M; b.invM = 1 / tmax(M, 1e-6f); b.x = com; b.q = Q(1, 0, 0, 0); b.Il = I; b.invIl = minv(I); b.v = v; b.w = w; b.sleeping = false; b.sleepT = 0; b.massDirty = false;
     updateBodyPieces(b); return bi;
 }
 // Only the body itself: whatever sleeps on top of it wakes by its own check, once this one has really moved. Waking all
 // the neighbors (and theirs) meant one chip landing anywhere set a whole heap of rubble going again.
-static void wakeBody(int bi) { if (bi < 0 || !g_B[bi].alive || !g_B[bi].sleeping) return; Body& b = g_B[bi]; b.sleeping = false; b.judged = false; b.sleepT = b.anT = 0; b.rest.clear(); b.sup.clear(); }
+static void wakeBody(int bi) { if (bi < 0 || !g_B[bi].alive || !g_B[bi].sleeping) return; Body& b = g_B[bi]; b.sleeping = false; b.judged = false; b.sleepT = b.anT = b.farT = 0; b.rest.clear(); b.sup.clear(); }
 static void wakeNear(vec3 mn, vec3 mx) {   // sleepers don't move, so the grid of the last step still has them where they are
     static std::vector<int> hit; hit.clear(); g_dgrid.query(mn, mx, [&](int pi) { if (pi < (int)g_P.size() && g_P[pi].alive && g_P[pi].body >= 0) hit.push_back(g_P[pi].body); });
     for (int i : hit) { Body& o = g_B[i]; if (!o.alive || !o.sleeping) continue; if (o.mn.x > mx.x || o.mx.x < mn.x || o.mn.y > mx.y || o.mx.y < mn.y || o.mn.z > mx.z || o.mx.z < mn.z) continue; g_wakes[2]++; wakeBody((int)i); }
@@ -437,16 +443,17 @@ struct OBB { vec3 c; vec3 u[3]; vec3 e; };
 struct CPt { vec3 p; float d; };
 static OBB obbOf(const Piece& p, float grow = 0) { OBB o; o.c = p.pos; for (int i = 0; i < 3; i++) o.u[i] = mcol(p.R, i); o.e = collHalf(p) + V(grow, grow, grow); return o; }
 // separating axis test with a clipped manifold. n points from A to B. Returns the number of points (0 = apart).
-static int boxBox(const OBB& A, const OBB& B, vec3& nOut, CPt* out, float& depthOut) {
+// Boxes up to `gap` apart also count, with negative depths: things about to meet are stopped at the surface, not behind it.
+static int boxBox(const OBB& A, const OBB& B, vec3& nOut, CPt* out, float& depthOut, float gap = 0) {
     vec3 d = B.c - A.c; float Rm[3][3], AR[3][3];
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { Rm[i][j] = dot(A.u[i], B.u[j]); AR[i][j] = fabsf(Rm[i][j]) + 1e-6f; }
     float best = 1e9f; int axis = -1; vec3 bn = V(0, 1, 0);
-    for (int i = 0; i < 3; i++) { float ra = A.e[i], rb = B.e[0] * AR[i][0] + B.e[1] * AR[i][1] + B.e[2] * AR[i][2], dist = dot(d, A.u[i]), pen = ra + rb - fabsf(dist); if (pen < 0) return 0; if (pen < best) { best = pen; axis = i; bn = dist < 0 ? -A.u[i] : A.u[i]; } }
-    for (int j = 0; j < 3; j++) { float ra = A.e[0] * AR[0][j] + A.e[1] * AR[1][j] + A.e[2] * AR[2][j], rb = B.e[j], dist = dot(d, B.u[j]), pen = ra + rb - fabsf(dist); if (pen < 0) return 0; if (pen < best * 0.98f) { best = pen; axis = 3 + j; bn = dist < 0 ? -B.u[j] : B.u[j]; } }
+    for (int i = 0; i < 3; i++) { float ra = A.e[i], rb = B.e[0] * AR[i][0] + B.e[1] * AR[i][1] + B.e[2] * AR[i][2], dist = dot(d, A.u[i]), pen = ra + rb - fabsf(dist); if (pen < -gap) return 0; if (pen < best) { best = pen; axis = i; bn = dist < 0 ? -A.u[i] : A.u[i]; } }
+    for (int j = 0; j < 3; j++) { float ra = A.e[0] * AR[0][j] + A.e[1] * AR[1][j] + A.e[2] * AR[2][j], rb = B.e[j], dist = dot(d, B.u[j]), pen = ra + rb - fabsf(dist); if (pen < -gap) return 0; if (pen < best - 0.02f * fabsf(best) - 0.0002f) { best = pen; axis = 3 + j; bn = dist < 0 ? -B.u[j] : B.u[j]; } }
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
         vec3 L = cross(A.u[i], B.u[j]); float l = len(L); if (l < 1e-3f) continue; L = L / l;
         float ra = A.e[0] * fabsf(dot(A.u[0], L)) + A.e[1] * fabsf(dot(A.u[1], L)) + A.e[2] * fabsf(dot(A.u[2], L)), rb = B.e[0] * fabsf(dot(B.u[0], L)) + B.e[1] * fabsf(dot(B.u[1], L)) + B.e[2] * fabsf(dot(B.u[2], L));
-        float dist = dot(d, L), pen = ra + rb - fabsf(dist); if (pen < 0) return 0; if (pen * 1.05f + 0.002f < best) { best = pen; axis = 6 + i * 3 + j; bn = dist < 0 ? -L : L; } }
+        float dist = dot(d, L), pen = ra + rb - fabsf(dist); if (pen < -gap) return 0; if (pen + fabsf(pen) * 0.05f + 0.002f < best) { best = pen; axis = 6 + i * 3 + j; bn = dist < 0 ? -L : L; } }
     nOut = bn; depthOut = best;
     if (axis < 6) {
         const OBB& Rf = axis < 3 ? A : B; const OBB& In = axis < 3 ? B : A; vec3 rn = axis < 3 ? bn : -bn; int rf = axis % 3;
@@ -462,7 +469,8 @@ static int boxBox(const OBB& A, const OBB& B, vec3& nOut, CPt* out, float& depth
                 if (da <= 0) tmp[nt++] = a; if ((da <= 0) != (db <= 0) && nt < 15) { float t = da / (da - db); tmp[nt++] = a + (b - a) * t; } }
             np = tmin(nt, 12); for (int i = 0; i < np; i++) poly[i] = tmp[i]; if (!np) break;
         }
-        int no = 0; for (int i = 0; i < np && no < 8; i++) { float dp = dot(rn, rc - poly[i]); if (dp < -0.004f) continue; out[no].p = poly[i] + rn * (dp * 0.5f); out[no].d = dp; no++; }
+        int no = 0; for (int i = 0; i < np && no < 8; i++) { float dp = dot(rn, rc - poly[i]); if (dp < -tmax(gap, 0.004f)) continue; out[no].p = poly[i] + rn * (dp * 0.5f); out[no].d = dp; no++; }
+        if (!no && best < 0) return 0;   // near, but not over each other
         if (!no) { out[0].p = (A.c + B.c) * 0.5f; out[0].d = best; no = 1; }
         return no;
     }
@@ -485,10 +493,11 @@ static bool aabbPatch(const Piece& A, const Piece& B, vec3& p, vec3& n, vec3& t1
 }
 static bool obbPatch(const Piece& A, const Piece& B, vec3& p, vec3& n, vec3& t1, vec3& t2, float& e1, float& e2) {
     OBB a = obbOf(A, 0.004f), b = obbOf(B, 0.004f); a.e = A.h + V(0.004f, 0.004f, 0.004f); b.e = B.h + V(0.004f, 0.004f, 0.004f);
-    CPt pts[8]; float dep; int np = boxBox(a, b, n, pts, dep); if (!np || dep > 0.04f) return false;
+    CPt pts[8]; float dep; int np = boxBox(a, b, n, pts, dep); if (!np || dep > 0.1f) return false;   // (the staves of a round wall run into each other a few inches at their corners)
     basis(n, t1, t2); vec3 c = V(0, 0, 0); for (int i = 0; i < np; i++) c += pts[i].p; c = c / (float)np;
     float mn1 = 1e9f, mx1 = -1e9f, mn2 = 1e9f, mx2 = -1e9f; for (int i = 0; i < np; i++) { float u = dot(pts[i].p - c, t1), w = dot(pts[i].p - c, t2); mn1 = tmin(mn1, u); mx1 = tmax(mx1, u); mn2 = tmin(mn2, w); mx2 = tmax(mx2, w); }
-    e1 = mx1 - mn1; e2 = mx2 - mn2; if (e1 < 0.004f || e2 < 0.004f) return false; p = c; return true;
+    e1 = mx1 - mn1; e2 = mx2 - mn2; if (tmin(e1, e2) < 0.004f && tmax(e1, e2) < 0.05f) return false; e1 = tmax(e1, 0.012f); e2 = tmax(e2, 0.012f);   // two staves of a ring meet along a mitered edge: a long thin seam still holds
+    p = c; return true;
 }
 static bool overlapsAny(vec3 pos, vec3 hh, int ignore = -1) {   // for placement: does an axis-aligned box dig into anything?
     bool hit = false; u32 st = newStamp();
@@ -556,6 +565,8 @@ static void shatterPiece(int pi, vec3 vel, float spread, int depth = 0) {
     int alive = (int)g_P.size() - (int)g_freeP.size(); if (alive > g_rubbleMax - 2000) maxDepth = 1;   // coarser rubble when there is a lot of it
     if (mx < 0.1f || depth >= maxDepth || alive > g_rubbleMax) {
         if (mx < 0.14f || (alive > g_rubbleMax && pieceVol(P) < 0.004f) || P.mat == MT_GLASS || (P.mat == MT_DRYWALL && depth >= 1)) { emit(EV_CRUMBLE, P.pos, pieceVol(P), P.mat, (int)(P.seed & 255)); killPiece(pi); return; }
+        // cabinets, partitions and appliances are mostly air: what is left of them lies flat
+        if (P.mat == MT_PARTITION || P.mat == MT_CASEWORK || P.mat == MT_ENAMEL) { int k = 0; for (int a = 1; a < 3; a++) if (P.h[a] < P.h[k]) k = a; if (P.h[k] > 0.03f) { P.h[k] = tmax(0.015f, P.h[k] * 0.35f); P.mass = matMass(P); } }
         P.kick = vel + rndDir() * spread - bodyVelAt(P.body, P.pos); P.kickT = 0.4f; if (P.body >= 0) { g_B[P.body].massDirty = true; wakeBody(P.body); } g_topoDirty = true; return;
     }
     int ax = 0; for (int k = 1; k < 3; k++) if (P.h[k] > P.h[ax]) ax = k;
@@ -814,7 +825,7 @@ static float sectionUtil(const Piece& P, const std::vector<SecLoad>& L, vec3 bod
     return best;
 }
 static void snapPiece(int pi, int axis, float at) {
-    Piece& P = g_P[pi]; vec3 ax = mcol(P.R, axis); vec3 p = P.pos + ax * at; if (g_breakLog) { static int n; if (n++ < 40) LOG("     SNAP %s util %.2f at (%.2f %.2f %.2f), %.2f along %.2f", ITEMS[P.item].name, P.util, p.x, p.y, p.z, at, P.h[axis]); } emit(EV_SNAP, p, P.mass, P.mat, 0); g_breaksThisFrame++;
+    Piece& P = g_P[pi]; vec3 ax = mcol(P.R, axis); vec3 p = P.pos + ax * at; if (g_breakLog) { if (g_snapLog++ < 14) LOG("     SNAP %s util %.2f at (%.2f %.2f %.2f), %.2f along %.2f", ITEMS[P.item].name, P.util, p.x, p.y, p.z, at, P.h[axis]); } emit(EV_SNAP, p, P.mass, P.mat, 0); g_breaksThisFrame++;
     int a, b; splitPiece(pi, axis, at, &a, &b);
     // the two halves don't stay glued: the cut is clean
 }
@@ -947,15 +958,20 @@ static int reduceManifold(CPt* pts, int np, vec3 n) {
     for (int i = 0; i < np; i++) { float a = dot(cross(e, pts[i].p - o[0].p), n); if (a > bp) { bp = a; k2 = i; } if (a < bm) { bm = a; k3 = i; } }
     int no = 2; if (k2 >= 0) o[no++] = pts[k2]; if (k3 >= 0) o[no++] = pts[k3]; for (int i = 0; i < no; i++) pts[i] = o[i]; return no;
 }
-static void rebuildDynGrid() {
+static const float NEAR_GAP = 0.01f;   // things this close count as touching (with room to spare, so a contact doesn't blink on and off)
+// where a piece can be during the next dt: its box, stretched along its motion
+static inline void sweptBox(const Body& b, const Piece& p, float dt, vec3& mn, vec3& mx) {
+    vec3 hh = aabbHalf(p), m = (b.v + cross(b.w, p.pos - b.x)) * dt; float g = NEAR_GAP + tmin(len(b.w) * dt, 0.5f) * tmin(tmax(hh.x, tmax(hh.y, hh.z)), 0.5f); hh += V(g, g, g);
+    for (int k = 0; k < 3; k++) m[k] = clampf(m[k], -0.6f, 0.6f); mn = p.pos - hh + vmin(m, V(0, 0, 0)); mx = p.pos + hh + vmax(m, V(0, 0, 0)); }
+static void rebuildDynGrid(float dt = 0) {
     g_dgrid.clear();
-    for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || b.sphere) continue; for (int pi : b.pcs) { const Piece& p = g_P[pi]; vec3 hh = aabbHalf(p) + V(0.02f, 0.02f, 0.02f); g_dgrid.insert(pi, p.pos - hh, p.pos + hh); } }
+    for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || b.sphere) continue; for (int pi : b.pcs) { vec3 mn, mx; sweptBox(b, g_P[pi], b.sleeping ? 0 : dt, mn, mx); g_dgrid.insert(pi, mn, mx); } }
     g_dgrid.pack();
 }
 // contact search runs on every worker: each takes runs of bodies, with its own visit stamps, and the runs are joined in order
 struct CtWork { std::vector<Contact> ct; std::vector<int> wake; };
 static void genContacts(float dt) {
-    (void)dt; g_ct.clear(); const int NB = (int)g_B.size();
+    g_ct.clear(); const int NB = (int)g_B.size();
     // shared out by pieces, not by bodies: half a tower falling in one lump is one body with thousands of them
     struct CtItem { int bi, a, b; }; static std::vector<CtItem> items; static std::vector<int> starts; items.clear(); starts.assign(1, 0); int load = 0;
     for (int bi = 0; bi < NB; bi++) { const Body& b = g_B[bi]; if (!b.alive || b.sleeping) continue; int n = b.sphere ? 1 : (int)b.pcs.size();
@@ -971,26 +987,30 @@ static void genContacts(float dt) {
     for (int wi = starts[ri]; wi < starts[ri + 1]; wi++) {
         const CtItem& I = items[wi]; const int bi = I.bi; Body& b = g_B[bi];
         if (b.sphere) {
-            float r = b.radius; if (b.x.y < r) addContact(out, (int)bi, -1, -1, -1, V(b.x.x, b.x.y - r, b.x.z), V(0, -1, 0), r - b.x.y, 0.6f);
-            vec3 mn = b.x - V(r, r, r) - V(0.05f, 0.05f, 0.05f), mx = b.x + V(r, r, r) + V(0.05f, 0.05f, 0.05f); u32 st = ++sn;
+            float r = b.radius, gap = NEAR_GAP + tmin(len(b.v) * dt, 0.6f); if (b.x.y < r + gap) addContact(out, (int)bi, -1, -1, -1, V(b.x.x, b.x.y - r, b.x.z), V(0, -1, 0), r - b.x.y, 0.6f);
+            vec3 mn = b.x - V(r, r, r) - V(gap, gap, gap), mx = b.x + V(r, r, r) + V(gap, gap, gap); u32 st = ++sn;
             auto test = [&](int qi) { if (stv[qi] == st) return; stv[qi] = st; const Piece& q = g_P[qi]; if (!q.alive) return; vec3 ch = collHalf(q); vec3 l = mtmul(q.R, b.x - q.pos); vec3 cl = V(clampf(l.x, -ch.x, ch.x), clampf(l.y, -ch.y, ch.y), clampf(l.z, -ch.z, ch.z));
-                vec3 d = l - cl; float dist = len(d); vec3 nl; float depth; if (dist > 1e-5f) { if (dist > r) return; nl = d / dist; depth = r - dist; } else { int k = 0; float m = 1e9f; for (int a = 0; a < 3; a++) { float g = ch[a] - fabsf(l[a]); if (g < m) { m = g; k = a; } } nl = V(0, 0, 0); nl[k] = l[k] > 0 ? 1.0f : -1.0f; depth = r + m; }
+                vec3 d = l - cl; float dist = len(d); vec3 nl; float depth; if (dist > 1e-5f) { if (dist > r + gap) return; nl = d / dist; depth = r - dist; } else { int k = 0; float m = 1e9f; for (int a = 0; a < 3; a++) { float g = ch[a] - fabsf(l[a]); if (g < m) { m = g; k = a; } } nl = V(0, 0, 0); nl[k] = l[k] > 0 ? 1.0f : -1.0f; depth = r + m; }
                 vec3 nw = q.R * nl; vec3 cp = q.pos + q.R * cl; int ob = q.body; if (ob >= 0 && g_B[ob].sleeping) { wake.push_back(ob); ob = -1; }
                 addContact(out, (int)bi, ob, -1, qi, cp, -nw, depth, 0.5f); };
             g_sgrid.query(mn, mx, test); g_dgrid.query(mn, mx, test); continue;
         }
         for (int k0 = I.a; k0 < I.b; k0++) {
             const int pi = b.pcs[k0]; const Piece& P = g_P[pi]; OBB A = obbOf(P); vec3 ch = collHalf(P);
-            // the ground
-            for (int c = 0; c < 8; c++) { vec3 lc = V(c & 1 ? ch.x : -ch.x, c & 2 ? ch.y : -ch.y, c & 4 ? ch.z : -ch.z); vec3 w = P.pos + P.R * lc; if (w.y < 0.003f) addContact(out, (int)bi, -1, pi, -1, V(w.x, w.y * 0.5f, w.z), V(0, -1, 0), -w.y, MATS[P.mat].mu * 1.1f); }
-            vec3 hh = aabbHalf(P) + V(0.02f, 0.02f, 0.02f); u32 st = ++sn;
+            vec3 hh = aabbHalf(P), vp = b.v + cross(b.w, P.pos - b.x); const float turn = tmin(len(b.w) * dt, 0.5f) * tmin(tmax(hh.x, tmax(hh.y, hh.z)), 0.5f);
+            // the ground: its four lowest corners at most
+            { const float gap = NEAR_GAP + turn + tmin(tmax(-vp.y * dt, 0.0f), 0.6f); if (P.pos.y - hh.y < gap) { vec3 cw[8]; int nc = 0;
+                for (int c = 0; c < 8; c++) { vec3 w = P.pos + P.R * V(c & 1 ? ch.x : -ch.x, c & 2 ? ch.y : -ch.y, c & 4 ? ch.z : -ch.z); if (w.y < gap) { int k = nc++; while (k && cw[k - 1].y > w.y) { cw[k] = cw[k - 1]; k--; } cw[k] = w; } }
+                for (int c = 0; c < nc && c < 4; c++) addContact(out, (int)bi, -1, pi, -1, V(cw[c].x, cw[c].y * 0.5f, cw[c].z), V(0, -1, 0), -cw[c].y, MATS[P.mat].mu * 1.1f); } }
+            u32 st = ++sn; vec3 qmn, qmx; sweptBox(b, P, dt, qmn, qmx);
             auto test = [&](int qi) { if (stv[qi] == st) return; stv[qi] = st; const Piece& Q = g_P[qi]; if (!Q.alive || Q.body == (int)bi) return;
                 int ob = Q.body; bool otherAwake = ob >= 0 && !g_B[ob].sleeping; if (otherAwake && ob < (int)bi) return;   // each awake pair once
-                vec3 qh = aabbHalf(Q) + V(0.02f, 0.02f, 0.02f), dd = Q.pos - P.pos; if (fabsf(dd.x) > hh.x + qh.x || fabsf(dd.y) > hh.y + qh.y || fabsf(dd.z) > hh.z + qh.z) return;   // boxes apart: skip the full test
-                OBB B2 = obbOf(Q); vec3 n; CPt pts[8]; float dep; int np = boxBox(A, B2, n, pts, dep); if (!np) return; if (g_reduceMan) np = reduceManifold(pts, np, n);
-                if (ob >= 0 && g_B[ob].sleeping) { float sp = len(b.v) + len(b.w) * 0.5f; if (sp > (g_heap ? 2.5f : 1.0f) && b.m * sp > (g_heap ? 1.0f : 0.3f) * g_B[ob].m) wake.push_back(ob); ob = -1; }   // a chip doesn't stir a slab
+                vec3 qh = aabbHalf(Q), dd = Q.pos - P.pos, rel = vp; float gap = NEAR_GAP + turn; if (otherAwake) { const Body& o = g_B[ob]; rel -= o.v + cross(o.w, Q.pos - o.x); gap += tmin(len(o.w) * dt, 0.5f) * tmin(tmax(qh.x, tmax(qh.y, qh.z)), 0.5f); }
+                gap += tmin(len(rel) * dt, 0.6f); if (fabsf(dd.x) > hh.x + qh.x + gap || fabsf(dd.y) > hh.y + qh.y + gap || fabsf(dd.z) > hh.z + qh.z + gap) return;   // boxes apart: skip the full test
+                OBB B2 = obbOf(Q); vec3 n; CPt pts[8]; float dep; int np = boxBox(A, B2, n, pts, dep, gap); if (!np) return; if (g_reduceMan) np = reduceManifold(pts, np, n);
+                if (ob >= 0 && g_B[ob].sleeping) { float sp = 0; for (int k = 0; k < np; k++) sp = tmax(sp, dot(b.v + cross(b.w, pts[k].p - b.x), n)); if (dep > -0.02f && sp > (g_heap ? 2.0f : 0.7f) && b.m * sp > (g_heap ? 1.0f : 0.3f) * g_B[ob].m) wake.push_back(ob); ob = -1; }   // a chip doesn't stir a slab
                 float mu = sqrtf(MATS[P.mat].mu * MATS[Q.mat].mu); for (int k = 0; k < np; k++) addContact(out, (int)bi, ob, pi, qi, pts[k].p, n, pts[k].d, mu); };
-            g_sgrid.query(P.pos - hh, P.pos + hh, test); g_dgrid.query(P.pos - hh, P.pos + hh, test);
+            g_sgrid.query(qmn, qmx, test); g_dgrid.query(qmn, qmx, test);
         }
     } } });
     static std::vector<size_t> at; at.assign(nRuns + 1, 0); for (int r = 0; r < nRuns; r++) at[r + 1] = at[r] + runs[r].ct.size(); g_ct.resize(at[nRuns]); g_ctPair.resize(at[nRuns]);
@@ -999,15 +1019,28 @@ static void genContacts(float dt) {
     for (int r = 0; r < nRuns; r++) for (int w : runs[r].wake) { g_wakes[0]++; wakeBody(w); }
 }
 // v: velocity and 1 / mass; w: spin
-struct SBody { __m128 v, w; };
+struct SBody { __m128 v, w, dp, dr; };   // dp, dr: how far it has moved and turned since the contacts were found; dp's fourth lane is 1 for what gravity pulls on
 // rows: ra, rb, n, t1, t2, then what a unit push along n, t1, t2 does to A's spin and to B's. The spare fourth lanes hold
-// friction, bias, the three effective masses, the three impulses so far, the bounce speed and the two bodies
-union SCon { __m128 q[11]; float f[44]; int i[44]; void set(int k, vec3 a) { f[k * 4] = a.x; f[k * 4 + 1] = a.y; f[k * 4 + 2] = a.z; } };
+// friction, the gap, the three effective masses, the three impulses, the bounce speed and the two bodies. The last row adds up
+// the impulses of all the small steps.
+// Contacts of the last step, found again by their pieces, so each one starts from the push it needed then. This is what lets
+// a stack stand and a heap come to rest instead of being worked out from nothing 120 times a second.
+struct OldCt { int pa, pb; u32 sa, sb; vec3 lp, n; float ln, l1, l2; };
+static std::vector<OldCt> g_old; static std::vector<int> g_oldH; static float g_oldDt = 1.0f / 480;
+static inline u32 oldHash(int a, int b) { u32 h = (u32)(a + 2) * 73856093u ^ (u32)(b + 2) * 19349663u; return h ^ (h >> 15); }
+union SCon { __m128 q[12]; float f[48]; int i[48]; void set(int k, vec3 a) { f[k * 4] = a.x; f[k * 4 + 1] = a.y; f[k * 4 + 2] = a.z; } };
 static inline __m128 cross4(__m128 a, __m128 b) { __m128 c = _mm_sub_ps(_mm_mul_ps(a, _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1))), _mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1)), b)); return _mm_shuffle_ps(c, c, _MM_SHUFFLE(3, 0, 2, 1)); }
 static inline float dot4(__m128 a, __m128 b) { __m128 m = _mm_mul_ps(a, b); return _mm_cvtss_f32(_mm_add_ss(_mm_add_ss(m, _mm_shuffle_ps(m, m, 1)), _mm_shuffle_ps(m, m, 2))); }   // the first three lanes
+static inline float sqr(float a) { return a * a; }
+// about what a piece can take lying anyhow in a heap: crushing on its smallest face, or breaking its back over an uneven bed
+static float crushLoad(const Piece& p) {
+    const MatInfo& M = MATS[p.mat]; if (p.item == IT_MACHINE || isSteel(p.mat)) return 1e15f;
+    float a = 2 * p.h.x, b = 2 * p.h.y, c = 2 * p.h.z; if (a < b) { float t = a; a = b; b = t; } if (b < c) { float t = b; b = c; c = t; } if (a < b) { float t = a; a = b; b = t; }
+    const float s = tmax(p.strength, 0.05f) * (p.mat == MT_CONCRETE && p.rebar ? 4.0f : 1.0f); return tmax(200.0f, s * tmin(M.comp * b * c, 16 * M.MOR * b * c * c / 6 / a)); }
+static inline bool calmBody(const Body& b) { const float R = tmax(0.1f, 0.5f * len(b.mx - b.mn)); return len2(b.dv) < sqr(0.03f) && len2(b.dw) * R * R < sqr(0.03f); }
 static void physicsStep(float dt) {
     // forces
-    for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v += GRAV * dt; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); }
+    for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); }   // gravity comes in the small steps below
     if (g_drive.on && g_drive.body >= 0 && g_B[g_drive.body].alive) {   // the bulldozer: tracks drive along its nose and won't slide sideways
         Body& b = g_B[g_drive.body]; b.sleeping = false; b.sleepT = 0; vec3 f = mcol(g_P[g_drive.piece].R, 0); f.y = 0; f = norm(f); vec3 side = cross(V(0, 1, 0), f);
         float spd = g_drive.speed > 0 ? g_drive.speed : 2.8f, ac = g_drive.accel > 0 ? g_drive.accel : 4.0f, tr = g_drive.turn > 0 ? g_drive.turn : 0.75f;
@@ -1018,7 +1051,7 @@ static void physicsStep(float dt) {
         vec3 a = (g_grip.target - b.x) * (w0 * w0) + (g_grip.targetV - b.v) * (2 * w0) - GRAV; float am = len(a), lim = g_grip.fmax * b.invM; if (am > lim) a = a * (lim / am);
         b.v += a * dt; b.w *= 1.0f / (1 + 6 * dt);
     }
-    double tq0 = qnow(); rebuildDynGrid(); genContacts(dt); double tq1 = qnow(); g_tm[1] += tq1 - tq0;
+    double tq0 = qnow(); rebuildDynGrid(dt); genContacts(dt); double tq1 = qnow(); g_tm[1] += tq1 - tq0;
     if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && c.bb < 0 && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
     // sequential impulses. A big pile is solved by all workers at once: the contacts are split into colours where no two
     // touch the same moving body, so each colour can be done in parallel; whatever won't colour goes in a last serial batch.
@@ -1026,28 +1059,45 @@ static void physicsStep(float dt) {
     // the solver works on its own compact copies: 32 bytes a body, 176 a contact, contacts laid out in the order they are visited
     static std::vector<SBody> sb; static std::vector<SCon> sc; static std::vector<int> ord; if ((int)sb.size() < NB) sb.resize(NB); if ((int)sc.size() < NC) sc.resize(NC); ord.resize(NC);
     const bool rope = g_rope.on && g_rope.body >= 0 && g_rope.body < NB && g_B[g_rope.body].alive; g_rope.lam = 0;
-    auto ropeStep = [&]() { Body& b = g_B[g_rope.body]; float* bv = (float*)&sb[g_rope.body].v; vec3 d = b.x - g_rope.tip; float L = len(d);
-        if (L > g_rope.len) { vec3 n = d / L; float vn = dot(V(bv[0], bv[1], bv[2]) - g_rope.tipV, n); float bias = 0.2f / dt * (L - g_rope.len); float dl = -(vn + bias) * b.m; float l0 = g_rope.lam; g_rope.lam = tmin(l0 + dl, 0.0f); dl = g_rope.lam - l0; n = n * (dl * b.invM); bv[0] += n.x; bv[1] += n.y; bv[2] += n.z; b.sleeping = false; } };
+    // Each step is cut into small ones: gravity, the pushes of the last one again, a round that also eases overlaps apart, move,
+    // and a round that takes that easing back out of the velocities. Many small steps with a round each beat one step with many.
+    const int SUB = NC > 60000 ? 3 : 4; const float h = dt / SUB, invh = 1 / h;
+    struct Soft { float bias, m, i; }; auto softness = [&](float hz) { const float z = 10, w = 2 * PI * hz, a1 = 2 * z + h * w, a2 = h * w * a1, a3 = 1 / (1 + a2); Soft s = { tmin(w / a1, 12.0f), a2 * a3, a3 }; return s; };
+    const float hz = tmin(60.0f, 0.25f * invh); const Soft sLoose = softness(hz), sFixed = softness(2 * hz);
+    auto ropeStep = [&]() { Body& b = g_B[g_rope.body]; float* bv = (float*)&sb[g_rope.body].v; const float* bp = (const float*)&sb[g_rope.body].dp; vec3 d = b.x + V(bp[0], bp[1], bp[2]) - g_rope.tip; float L = len(d);
+        if (L > g_rope.len) { vec3 n = d / L; float vn = dot(V(bv[0], bv[1], bv[2]) - g_rope.tipV, n); float bias = tmin(0.1f * invh * (L - g_rope.len), 6.0f); float dl = tmin(-(vn + bias) * b.m, 0.0f); g_rope.lam += dl; n = n * (dl * b.invM); bv[0] += n.x; bv[1] += n.y; bv[2] += n.z; b.sleeping = false; } };
     auto prep = [&](Contact& c, SCon& s) {
         Body* A = &g_B[c.ba]; Body* B = c.bb >= 0 ? &g_B[c.bb] : 0; c.ra = c.p - A->x; c.rb = B ? c.p - B->x : V(0, 0, 0); basis(c.n, c.t1, c.t2);
         auto km = [&](vec3 d, int q) { float k = A->invM + (B ? B->invM : 0); vec3 a = A->invIw * cross(c.ra, d), b = V(0, 0, 0); k += dot(d, cross(a, c.ra)); if (B) { b = B->invIw * cross(c.rb, d); k += dot(d, cross(b, c.rb)); }
             s.set(5 + q, a); s.set(8 + q, b); return k > 1e-12f ? 1 / k : 0; };
         c.mn = km(c.n, 0); c.mt1 = km(c.t1, 1); c.mt2 = km(c.t2, 2);
         vec3 vr = (B ? B->v + cross(B->w, c.rb) : V(0, 0, 0)) - (A->v + cross(A->w, c.ra)); float vn = dot(vr, c.n);
-        c.bias = tmin(2.5f, 0.25f / dt * tmax(c.depth - 0.004f, 0.0f)); c.vt = vn < -1.5f ? -0.08f * vn : 0; c.ln = c.lt1 = c.lt2 = 0;
-        s.set(0, c.ra); s.set(1, c.rb); s.set(2, c.n); s.set(3, c.t1); s.set(4, c.t2); s.f[3] = c.mu; s.f[7] = c.bias; s.f[11] = c.mn; s.f[15] = c.mt1; s.f[19] = c.mt2; s.f[23] = s.f[27] = s.f[31] = 0; s.f[35] = c.vt; s.i[39] = c.ba; s.i[43] = c.bb; };
-    // The first rounds also push overlapping things apart, and the bodies are moved with that velocity; the last rounds take
-    // the push back out of the velocity they keep. Otherwise a deep heap feeds on its own overlaps and boils forever.
-    auto relax = [&](SCon& c, bool push) {
-        SBody& A = sb[c.i[39]]; const int bb = c.i[43]; __m128 vr = _mm_add_ps(A.v, cross4(A.w, c.q[0])); vr = bb >= 0 ? _mm_sub_ps(_mm_add_ps(sb[bb].v, cross4(sb[bb].w, c.q[1])), vr) : _mm_sub_ps(_mm_setzero_ps(), vr);
-        float vn = dot4(vr, c.q[2]), l0 = c.f[23], dl = ((push ? tmax(c.f[7], c.f[35]) : c.f[35]) - vn) * c.f[11]; c.f[23] = tmax(l0 + dl, 0.0f); dl = c.f[23] - l0;   // B separates from A along +n
-        // friction
-        float lim = c.f[3] * c.f[23], o1 = c.f[27], o2 = c.f[31]; c.f[27] = clampf(o1 - dot4(vr, c.q[3]) * c.f[15], -lim, lim); c.f[31] = clampf(o2 - dot4(vr, c.q[4]) * c.f[19], -lim, lim);
-        const __m128 a = _mm_set1_ps(dl), b = _mm_set1_ps(c.f[27] - o1), d = _mm_set1_ps(c.f[31] - o2); auto mix3 = [&](int k) { return _mm_add_ps(_mm_mul_ps(c.q[k], a), _mm_add_ps(_mm_mul_ps(c.q[k + 1], b), _mm_mul_ps(c.q[k + 2], d))); };
-        const __m128 P = _mm_and_ps(mix3(2), _mm_castsi128_ps(_mm_set_epi32(0, -1, -1, -1)));   // the fourth lane of v holds 1 / mass: leave it be
-        A.v = _mm_sub_ps(A.v, _mm_mul_ps(P, _mm_shuffle_ps(A.v, A.v, 0xff))); A.w = _mm_sub_ps(A.w, mix3(5));
+        c.vt = vn < -1.5f ? -0.08f * vn : 0; c.ln = c.lt1 = c.lt2 = 0; s.f[23] = s.f[27] = s.f[31] = 0;
+        if (!g_old.empty()) { const u32 mask = (u32)g_oldH.size() - 1; const vec3 lp = c.pa >= 0 ? mtmul(g_P[c.pa].R, c.p - g_P[c.pa].pos) : c.p - A->x;
+            for (u32 u = oldHash(c.pa, c.pb) & mask;; u = (u + 1) & mask) { int o = g_oldH[u]; if (!o) break; const OldCt* q = &g_old[o - 1]; if (q->pa != c.pa || q->pb != c.pb) continue;
+                if ((c.pa >= 0 && q->sa != g_P[c.pa].serial) || (c.pb >= 0 && q->sb != g_P[c.pb].serial)) break;
+                const OldCt* best = 0; float bd = 1.6e-3f; const OldCt* end = g_old.data() + g_old.size(); for (; q < end && q->pa == c.pa && q->pb == c.pb; q++) { float d = len2(q->lp - lp); if (d < bd && dot(q->n, c.n) > 0.9f) { bd = d; best = q; } }
+                if (best) { const float r = h / g_oldDt; s.f[23] = best->ln * r; s.f[27] = best->l1 * r; s.f[31] = best->l2 * r; } break; } }
+        s.set(0, c.ra); s.set(1, c.rb); s.set(2, c.n); s.set(3, c.t1); s.set(4, c.t2); s.f[3] = c.mu; s.f[7] = -c.depth; s.f[11] = c.mn; s.f[15] = c.mt1; s.f[19] = c.mt2; s.f[35] = c.vt; s.i[39] = c.ba; s.i[43] = c.bb; s.q[11] = _mm_setzero_ps(); };
+    const __m128 xyz = _mm_castsi128_ps(_mm_set_epi32(0, -1, -1, -1));   // the fourth lane of v holds 1 / mass: leave it be
+    auto apply = [&](SCon& c, float dn, float d1, float d2) { SBody& A = sb[c.i[39]]; const int bb = c.i[43];
+        const __m128 a = _mm_set1_ps(dn), b = _mm_set1_ps(d1), d = _mm_set1_ps(d2); auto mix3 = [&](int k) { return _mm_add_ps(_mm_mul_ps(c.q[k], a), _mm_add_ps(_mm_mul_ps(c.q[k + 1], b), _mm_mul_ps(c.q[k + 2], d))); };
+        const __m128 P = _mm_and_ps(mix3(2), xyz); A.v = _mm_sub_ps(A.v, _mm_mul_ps(P, _mm_shuffle_ps(A.v, A.v, 0xff))); A.w = _mm_sub_ps(A.w, mix3(5));
         if (bb >= 0) { SBody& B = sb[bb]; B.v = _mm_add_ps(B.v, _mm_mul_ps(P, _mm_shuffle_ps(B.v, B.v, 0xff))); B.w = _mm_add_ps(B.w, mix3(8)); } };
-    const int ITS = NC > 60000 ? 8 : 12, PUSH = NC > 60000 ? 5 : 8; const bool par = NC >= 1500 && g_pool.threads() > 1 && g_colorSolve; const int nt = par ? tmin(g_pool.threads(), 8) : 1;
+    enum { WARM, PUSH, CALM, KEEP, LAST };
+    auto relax = [&](SCon& c, int mode) {
+        if (mode == WARM) { if (c.f[23] > 0) apply(c, c.f[23], c.f[27], c.f[31]); return; }
+        const SBody& A = sb[c.i[39]]; const int bb = c.i[43]; __m128 vr = _mm_add_ps(A.v, cross4(A.w, c.q[0])), mv = _mm_add_ps(A.dp, cross4(A.dr, c.q[0]));
+        if (bb >= 0) { const SBody& B = sb[bb]; vr = _mm_sub_ps(_mm_add_ps(B.v, cross4(B.w, c.q[1])), vr); mv = _mm_sub_ps(_mm_add_ps(B.dp, cross4(B.dr, c.q[1])), mv); } else { vr = _mm_sub_ps(_mm_setzero_ps(), vr); mv = _mm_sub_ps(_mm_setzero_ps(), mv); }
+        const float sep = c.f[7] + dot4(mv, c.q[2]), vn = dot4(vr, c.q[2]), l0 = c.f[23]; float dl;   // B separates from A along +n
+        if (sep > 0) dl = -(vn + sep * invh) * c.f[11];   // still apart: it may close the gap, no more
+        else if (mode == PUSH) { const Soft& s = bb < 0 ? sFixed : sLoose; dl = -(vn + tmax(s.bias * tmin(sep + 0.001f, 0.0f), -0.8f)) * c.f[11] * s.m - l0 * s.i; }
+        else dl = -(vn - (mode == LAST && c.f[44] > 0 ? c.f[35] : 0)) * c.f[11];
+        const float ln = tmax(l0 + dl, 0.0f), lim = c.f[3] * ln, o1 = c.f[27], o2 = c.f[31];
+        float l1 = o1 - dot4(vr, c.q[3]) * c.f[15], l2 = o2 - dot4(vr, c.q[4]) * c.f[19]; const float m2 = l1 * l1 + l2 * l2; if (m2 > lim * lim) { const float k = lim / sqrtf(m2); l1 *= k; l2 *= k; }   // friction
+        c.f[23] = ln; c.f[27] = l1; c.f[31] = l2; if (ln == 0 && l0 == 0) return; apply(c, ln - l0, l1 - o1, l2 - o2);
+        if (mode >= KEEP) { c.f[44] += ln; c.f[45] += l1; c.f[46] += l2; } };
+    const bool par = NC >= 2500 && g_pool.threads() > 1 && g_colorSolve; const int nt = par ? tmin(g_pool.threads(), 8) : 1;
     auto fromS = [](const __m128& m) { const float* f = (const float*)&m; return V(f[0], f[1], f[2]); };
     {
         // all the points where the same two bodies touch share one color and stay on one worker
@@ -1068,21 +1118,32 @@ static void physicsStep(float dt) {
         struct FlushTiny { unsigned old; FlushTiny() { old = _mm_getcsr(); _mm_setcsr(old | 0x8040); } ~FlushTiny() { _mm_setcsr(old); } };
         auto job = [&](int tid) { if (tid >= nt) return; FlushTiny flush; int s, e;
             auto span = [&](int a, int b) { int n = b - a; s = a + (int)((long long)n * tid / nt); e = a + (int)((long long)n * (tid + 1) / nt); }; auto sync = [&]() { if (nt > 1) bar.wait(); };
-            span(0, NB); for (int k = s; k < e; k++) { const Body& o = g_B[k]; sb[k].v = _mm_set_ps(o.invM, o.v.z, o.v.y, o.v.x); sb[k].w = _mm_set_ps(0, o.w.z, o.w.y, o.w.x); }
+            span(0, NB); for (int k = s; k < e; k++) { const Body& o = g_B[k]; sb[k].v = _mm_set_ps(o.invM, o.v.z, o.v.y, o.v.x); sb[k].w = _mm_set_ps(0, o.w.z, o.w.y, o.w.x); sb[k].dp = _mm_set_ps(o.alive && !o.sleeping ? 1.0f : 0.0f, 0, 0, 0); sb[k].dr = _mm_setzero_ps(); }
             span(0, NC); for (int k = s; k < e; k++) prep(g_ct[ord[k]], sc[k]); sync();
-            for (int it = 0; it < ITS; it++) { const bool push = it < PUSH; if (it == PUSH) { span(0, NB); for (int k = s; k < e; k++) { g_B[k].pv = fromS(sb[k].v); g_B[k].pw = fromS(sb[k].w); } sync(); }
-                for (int q = 0; q < NCOL; q++) { if (cstart[q + 1] == cstart[q]) continue; span(cstart[q], cstart[q + 1]); s = whole(s, cstart[q], cstart[q + 1]); e = whole(e, cstart[q], cstart[q + 1]); for (int k = s; k < e; k++) relax(sc[k], push); sync(); }
-                if (tid == 0) { for (int k = cstart[NCOL]; k < cstart[NCOL + 1]; k++) relax(sc[k], push); if (rope) ropeStep(); }
-                sync(); }
-            span(0, NB); for (int k = s; k < e; k++) { g_B[k].v = fromS(sb[k].v); g_B[k].w = fromS(sb[k].w); }
-            span(0, NC); for (int k = s; k < e; k++) { Contact& c = g_ct[ord[k]]; c.ln = sc[k].f[23]; c.lt1 = sc[k].f[27]; c.lt2 = sc[k].f[31]; } };
+            auto round = [&](int mode) { for (int q = 0; q < NCOL; q++) { if (cstart[q + 1] == cstart[q]) continue; span(cstart[q], cstart[q + 1]); s = whole(s, cstart[q], cstart[q + 1]); e = whole(e, cstart[q], cstart[q + 1]); for (int k = s; k < e; k++) relax(sc[k], mode); sync(); }
+                if (tid == 0) { for (int k = cstart[NCOL]; k < cstart[NCOL + 1]; k++) relax(sc[k], mode); if (rope && mode != WARM) ropeStep(); } sync(); };
+            const __m128 g = _mm_set_ps(0, 0, GRAV.y * h, 0), hh = _mm_set_ps(0, h, h, h);
+            for (int sub = 0; sub < SUB; sub++) {
+                span(0, NB); for (int k = s; k < e; k++) sb[k].v = _mm_add_ps(sb[k].v, _mm_mul_ps(g, _mm_shuffle_ps(sb[k].dp, sb[k].dp, 0xff))); sync();
+                round(WARM); round(PUSH);
+                span(0, NB); for (int k = s; k < e; k++) { sb[k].dp = _mm_add_ps(sb[k].dp, _mm_mul_ps(sb[k].v, hh)); sb[k].dr = _mm_add_ps(sb[k].dr, _mm_mul_ps(sb[k].w, hh)); } sync();
+                if (sub == SUB - 1) { round(CALM); round(LAST); } else round(KEEP); }
+            span(0, NB); for (int k = s; k < e; k++) { g_B[k].v = fromS(sb[k].v); g_B[k].w = fromS(sb[k].w); g_B[k].pv = fromS(sb[k].dp) / dt; g_B[k].pw = fromS(sb[k].dr) / dt; }
+            if (tid == 0) g_old.resize(NC); sync();
+            span(0, NC); for (int k = s; k < e; k++) { Contact& c = g_ct[ord[k]]; const SCon& q = sc[k]; c.ln = q.f[44]; c.lt1 = q.f[45]; c.lt2 = q.f[46];
+                OldCt& o = g_old[ord[k]]; o.pa = c.pa; o.pb = c.pb; o.sa = c.pa >= 0 ? g_P[c.pa].serial : 0; o.sb = c.pb >= 0 ? g_P[c.pb].serial : 0; o.n = c.n; o.lp = c.pa >= 0 ? mtmul(g_P[c.pa].R, c.p - g_P[c.pa].pos) : c.p - g_B[c.ba].x; o.ln = q.f[23]; o.l1 = q.f[27]; o.l2 = q.f[31]; } };
         if (nt > 1) g_pool.run(job); else job(0);
+        g_oldDt = h; { size_t n = 1024; while (n < g_old.size()) n *= 2; g_oldH.assign(n, 0); for (int k = 0; k < NC; k++) { if (k && g_old[k].pa == g_old[k - 1].pa && g_old[k].pb == g_old[k - 1].pb) continue; u32 u = oldHash(g_old[k].pa, g_old[k].pb) & (u32)(n - 1); while (g_oldH[u]) u = (u + 1) & (u32)(n - 1); g_oldH[u] = k + 1; } }
+        // something awake shoving a sleeper sideways, or lifting it, wakes it: a heap in front of a slow blade is not a wall
+        static std::vector<int> shoved; shoved.clear(); for (const Contact& c : g_ct) if (c.bb < 0 && c.pb >= 0 && c.ln > 0) { const int o = g_P[c.pb].body; if (o < 0 || !g_B[o].sleeping || len2(g_B[c.ba].v) < (g_B[c.ba].machine ? 0.0025f : 0.25f)) continue; vec3 P = (c.n * c.ln + c.t1 * c.lt1 + c.t2 * c.lt2) / dt; const float w = g_B[o].m * 9.81f; if (P.y > 0.5f * w || P.x * P.x + P.z * P.z > sqr(0.4f * (w + tmax(-P.y, 0.0f)))) shoved.push_back(o); }
+        for (int o : shoved) if (g_B[o].sleeping) { g_wakes[0]++; wakeBody(o); }
     }
     // loads on pieces from the contact impulses (impulse on B is +P)
     for (Contact& c : g_ct) {
         vec3 P = c.n * c.ln + c.t1 * c.lt1 + c.t2 * c.lt2; vec3 F = P / dt; if (c.vt > 0) { float f = len(F); if (c.pb >= 0) g_P[c.pb].Fhit += f; if (c.pa >= 0) g_P[c.pa].Fhit += f; }
-        if (c.pb >= 0) { Piece& q = g_P[c.pb]; q.Fst += F; q.Tst += cross(c.p - q.pos, F); }
-        if (c.pa >= 0) { Piece& q = g_P[c.pa]; q.Fst -= F; q.Tst -= cross(c.p - q.pos, F); }
+        const float sq = 0.5f * c.ln / dt;
+        if (c.pb >= 0) { Piece& q = g_P[c.pb]; q.Fst += F; q.Tst += cross(c.p - q.pos, F); q.Fsq += sq; }
+        if (c.pa >= 0) { Piece& q = g_P[c.pa]; q.Fst -= F; q.Tst -= cross(c.p - q.pos, F); q.Fsq += sq; }
     }
     double tq2 = qnow(); g_tm[2] += tq2 - tq1;
     // impact sounds: the hardest contact per body this step
@@ -1094,8 +1155,12 @@ static void physicsStep(float dt) {
     static std::vector<char> any;
     { static std::vector<char> touch; touch.assign(g_B.size(), 0); for (const Contact& c : g_ct) if (c.bb < 0 && c.ln > 0) touch[c.ba] = 1;   // scraping along the ground eats spin
       any.assign(g_B.size(), 0); for (const Contact& c : g_ct) if (c.ln > 0) { any[c.ba] = 1; if (c.bb >= 0) any[c.bb] = 1; }
-      for (size_t bi = 0; bi < g_B.size(); bi++) if (any[bi] && !g_B[bi].machine && !g_B[bi].sphere && len2(g_B[bi].v) < 0.16f) { float k = 1.0f / (1 + 8.0f * dt); g_B[bi].v *= k; g_B[bi].w *= k; }   // rubble grinds to a halt
-      for (size_t bi = 0; bi < g_B.size(); bi++) if (touch[bi] && !g_B[bi].machine) { g_B[bi].w *= 1.0f / (1 + 4.0f * dt); g_B[bi].v.x *= 1.0f / (1 + 0.6f * dt); g_B[bi].v.z *= 1.0f / (1 + 0.6f * dt); } }
+      // rubble grinds to a halt, but only what is not on its way somewhere: a column that has just begun to lean is slow as well
+      for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || b.sleeping) continue; const float kl = tmin(1.0f, dt / 0.15f); b.dv += (b.v - b.dv) * kl; b.dw += (b.w - b.dw) * kl;
+          if (any[bi] && !b.machine && !b.sphere && len2(b.v) < 0.16f && (g_heap || calmBody(b))) { float k = 1.0f / (1 + (g_heap ? 8.0f : 4.0f) * dt); b.v *= k; b.w *= k; }
+          // jammed between others, a thing can rattle to and fro on the spot; that is the solver's doing, not nature's
+          else if (any[bi] && !b.machine && !b.sphere && len2(b.v) < 0.25f && len2(b.w) < 9) { const float k = 1.0f / (1 + 14.0f * dt); if (len2(b.dw) < 0.25f * len2(b.w)) b.w *= k; if (len2(b.dv) < 0.25f * len2(b.v)) b.v *= k; }
+          if (touch[bi] && !b.machine) b.w *= 1.0f / (1 + 0.4f * dt); } }
     bool slept = false; static std::vector<char> was; was.assign(g_B.size(), 0); for (size_t bi = 0; bi < g_B.size(); bi++) was[bi] = g_B[bi].alive && !g_B[bi].sleeping;
     for (size_t bi = 0; bi < g_B.size(); bi++) {
         Body& b = g_B[bi]; if (!b.alive || b.sleeping) continue;
@@ -1107,10 +1172,11 @@ static void physicsStep(float dt) {
         b.x += b.pv * dt; b.q = qintegrate(b.q, b.pw, dt); updateBodyPieces(b);
         if (b.x.y < -50 || fabsf(b.x.x) > 250 || fabsf(b.x.z) > 250) { if (b.sphere) { b.x = V(0, 3, 0); b.v = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
         bool machine = b.machine || (g_rope.on && g_rope.body == (int)bi) || (g_drive.on && g_drive.body == (int)bi) || (g_grip.on && g_grip.body == (int)bi);
-        if (!machine && len2(b.v) < 0.02f && len2(b.w) < 0.05f) b.sleepT += dt; else b.sleepT = 0;
+        const bool calm = g_heap || calmBody(b); if (!machine && calm && len2(b.v) < 0.02f && len2(b.w) < 0.05f) b.sleepT += dt; else b.sleepT = 0;
         // inside a deep heap things buzz against each other without going anywhere: judge those by where they have got to, not by speed
-        { float qd = b.q.w * b.anQ.w + b.q.x * b.anQ.x + b.q.y * b.anQ.y + b.q.z * b.anQ.z; if (machine || !any[bi] || len2(b.x - b.anX) > (g_heap ? 6.4e-3f : 9e-4f) || fabsf(qd) < (g_heap ? 0.998f : 0.9996f)) { b.anX = b.x; b.anQ = b.q; b.anT = 0; b.judged = false; } else b.anT += dt; }
-        if ((b.sleepT > 0.45f || b.anT > 0.5f) && (b.judged || (int)b.pcs.size() <= BIG_BLOCK)) { slept = true; g_wakes[3]++;   // fall asleep, remembering what this body leans on so the structure under it still feels the weight
+        { float qd = b.q.w * b.anQ.w + b.q.x * b.anQ.x + b.q.y * b.anQ.y + b.q.z * b.anQ.z; if (machine || !calm || !any[bi] || len2(b.x - b.anX) > (g_heap ? 6.4e-3f : 9e-4f) || fabsf(qd) < (g_heap ? 0.998f : 0.9996f)) { b.anX = b.x; b.anQ = b.q; b.anT = 0; b.judged = false; } else b.anT += dt; }
+        if (machine || !any[bi] || len2(b.x - b.farX) > 6.4e-3f) { b.farX = b.x; b.farT = 0; } else b.farT += dt;
+        if ((b.sleepT > 0.45f || b.anT > 0.5f || b.farT > (g_heap ? 1.2f : 2.5f)) && (b.judged || (int)b.pcs.size() <= BIG_BLOCK)) { slept = true; g_wakes[3]++;   // fall asleep, remembering what this body leans on so the structure under it still feels the weight
             b.sleeping = true; b.v = b.w = V(0, 0, 0); b.rest.clear(); b.sup.clear();
             auto lo = std::lower_bound(g_ct.begin(), g_ct.end(), (int)bi, [](const Contact& c, int v) { return c.ba < v; });   // contacts come out sorted by body
             for (auto ci = lo; ci != g_ct.end() && ci->ba == (int)bi; ++ci) { const Contact& c = *ci; if (c.pb >= 0 && c.bb < 0 && g_P[c.pb].body < 0) { RestLoad r; r.piece = c.pb; r.serial = g_P[c.pb].serial; r.p = c.p; r.f = (c.n * c.ln + c.t1 * c.lt1 + c.t2 * c.lt2) / dt; b.rest.push_back(r); } }
@@ -1123,11 +1189,15 @@ static void physicsStep(float dt) {
     // sleeping bodies keep pressing on what holds them; wake if that is gone
     for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || !b.sleeping) continue; bool lost = false;
         for (const RestLoad& r : b.rest) { if (r.piece >= (int)g_P.size()) { lost = true; break; } Piece& q = g_P[r.piece]; if (!q.alive || q.serial != r.serial || q.body >= 0) { lost = true; break; } q.Fst += r.f; q.Tst += cross(r.p - q.pos, r.f); }
-        for (const RestOn& r : b.sup) { const Body& o = g_B[r.body]; if (!o.alive || o.ser != r.ser || len2(o.x - r.x) > (g_heap ? 0.04f : 2.5e-3f)) { lost = true; break; } }
+        for (const RestOn& r : b.sup) { const Body& o = g_B[r.body]; if (!o.alive || o.ser != r.ser || len2(o.x - r.x) > (g_heap ? 0.04f : 2e-4f)) { lost = true; break; } }
         if (lost) { g_wakes[1]++; wakeBody((int)bi); } }
     // filter the loads: a low-pass softens impacts (contact lasts ~20 ms, not one step), a hold keeps peaks for the frame solver
     float kl = tmin(1.0f, dt / 0.02f), kh = tmin(1.0f, dt / 0.08f);
-    for (Piece& p : g_P) { if (!p.alive) continue; if (len2(p.Fst) + len2(p.Tst) + len2(p.Fl) + len2(p.Fh) + len2(p.Th) < 1e-6f) continue;
+    const float ks = tmin(1.0f, dt / 0.1f);
+    for (Piece& p : g_P) { if (!p.alive) continue;
+        // rubble gets crushed: a loose cabinet or wall panel with a floor slab lying on it gives way
+        if (p.Fsq > 0 || p.sq > 1) { p.sq += (p.Fsq - p.sq) * ks; p.Fsq = 0; if (p.sq > 2e3f && p.body >= 0 && p.hp > 0) { const float r = p.sq / crushLoad(p); if (r > 1) p.hp -= p.hpMax * tmin(r - 1, 2.0f) * 3 * dt; } }
+        if (len2(p.Fst) + len2(p.Tst) + len2(p.Fl) + len2(p.Fh) + len2(p.Th) < 1e-6f) continue;
         p.Fl += (p.Fst - p.Fl) * kl; p.Tl += (p.Tst - p.Tl) * kl; p.Fst = p.Tst = V(0, 0, 0);
         if (len2(p.Fl) > len2(p.Fh)) { p.Fh = p.Fl; p.Th = p.Tl; } else { p.Fh += (p.Fl - p.Fh) * kh; p.Th += (p.Tl - p.Th) * kh; }
         if (len2(p.Fh) < 1e-4f && len2(p.Th) < 1e-4f) { p.Fh = p.Th = V(0, 0, 0); }
@@ -1141,7 +1211,7 @@ static void physicsStep(float dt) {
 }
 static void dealDamage() {   // pieces knocked to pieces by impacts
     std::vector<int> brk; for (size_t i = 0; i < g_P.size(); i++) { Piece& p = g_P[i]; if (p.alive && p.hp <= 0 && !p.burning && p.item != IT_MACHINE) brk.push_back((int)i); }
-    for (int pi : brk) { Piece& p = g_P[pi]; if (!p.alive) continue; vec3 v = bodyVelAt(p.body, p.pos); emit(EV_SHATTER, p.pos, p.mass, p.mat, 0); p.hp = p.hpMax * 0.5f; shatterPiece(pi, v, 1.5f); }
+    for (int pi : brk) { Piece& p = g_P[pi]; if (!p.alive) continue; vec3 v = bodyVelAt(p.body, p.pos); emit(EV_SHATTER, p.pos, p.mass, p.mat, 0); p.hp = p.hpMax * 0.5f; shatterPiece(pi, v, tmin(1.2f, 0.15f + 0.12f * len(v))); }   // how far the bits scatter depends on how fast it was going
 }
 
 // ------------------------------------------------------------------ fire, curing, strength
@@ -1197,7 +1267,7 @@ static void blast(vec3 c, float kg) {
         A = tmin(A, 2 * PI * tmax(r, 0.05f) * tmax(r, 0.05f));   // pressure falls off across a big face: only the part near the charge sees the peak
         // a short pulse does less than a steady push of the same pressure: scale by how long the positive phase lasts
         float td = 0.0025f * W3 * (1 + 0.25f * Z), dlf = clampf(td / 0.06f, 0.05f, 1.0f);
-        vec3 F = dir * (P * A * 0.5f * dlf); float I = P * A * 0.5f * 0.0025f * W3; vec3 kick = dir * tmin(22.0f, I / tmax(p.mass, 0.2f)) + V(0, 1.5f, 0);
+        vec3 F = dir * (P * A * 0.5f * dlf); float I = P * A * 0.5f * 0.0025f * W3, kv = tmin(22.0f, I / tmax(p.mass, 0.2f)); vec3 kick = dir * kv + V(0, tmin(1.5f, 0.3f * kv), 0);
         p.Fh += F; p.Th += cross(cw - p.pos, F); if (p.body < 0) { p.kick = kick; p.kickT = 0.3f; }
         if (p.body >= 0) { Body& b = g_B[p.body]; b.v += kick * (p.mass * b.invM); b.w += b.invIw * cross(cw - b.x, kick * p.mass) * 0.5f; wakeBody(p.body); }
         if (MATS[p.mat].flammable && Z < 1.4f) p.temp += 450;
@@ -1248,4 +1318,4 @@ static void simFrame(float dt, int steps, float stepDt) {
 }
 static void setGridCell(float c) { g_sgrid.cell = g_dgrid.cell = c; g_sgrid.clear(); g_dgrid.clear(); }   // a tower of 40' slabs wants bigger cells than a shed
 static bool hugeSite() { return g_sgrid.cell > 1.5f; }
-static void clearWorld() { g_rubbleMax = 12000; g_sgrid.cell = g_dgrid.cell = 1.0f; g_P.clear(); g_J.clear(); g_B.clear(); g_C.clear(); g_freeP.clear(); g_freeJ.clear(); g_freeB.clear(); g_ct.clear(); g_ev.clear(); g_topoDirty = true; g_staticDirty = true; g_rope.on = false; g_drive.on = false; g_grip.on = false; g_shock.clear(); g_calm = 3; g_blastT = 0; for (SolveScratch& s : g_sBig) s.sig = 0; rebuildStaticGrid(); g_dgrid.clear(); }
+static void clearWorld() { g_rubbleMax = 12000; g_sgrid.cell = g_dgrid.cell = 1.0f; g_P.clear(); g_J.clear(); g_B.clear(); g_C.clear(); g_freeP.clear(); g_freeJ.clear(); g_freeB.clear(); g_ct.clear(); g_old.clear(); g_ev.clear(); g_topoDirty = true; g_staticDirty = true; g_rope.on = false; g_drive.on = false; g_grip.on = false; g_shock.clear(); g_calm = 3; g_blastT = 0; for (SolveScratch& s : g_sBig) s.sig = 0; rebuildStaticGrid(); g_dgrid.clear(); }

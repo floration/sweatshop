@@ -3,9 +3,12 @@
 #pragma once
 
 // colors for painted and upholstered things, by a piece's `look`
-enum { TN_NONE, TN_WHITE, TN_CREAM, TN_SAGE, TN_NAVY, TN_RUST, TN_CHAR, TN_WALNUT, TN_BIRCH, TN_STAINLESS, TN_SCREEN, TN_TILE, TN_STONE, TN_MUSTARD, TN_TEAL, TN_DOOR, TINT_COUNT };
+enum { TN_NONE, TN_WHITE, TN_CREAM, TN_SAGE, TN_NAVY, TN_RUST, TN_CHAR, TN_WALNUT, TN_BIRCH, TN_STAINLESS, TN_SCREEN, TN_TILE, TN_STONE, TN_MUSTARD, TN_TEAL, TN_DOOR,
+    TN_BLUE, TN_YELLOW, TN_BARN, TN_GREEN, TN_SLATE, TN_BROWN, TN_CLAY, TN_RED, TN_BLACK, TN_GRAY, TN_ORANGE, TN_LEAF, TN_SKY, TN_PLUM, TINT_COUNT };   // 32 at most
 static const vec3 TINTS[TINT_COUNT] = { { 0, 0, 0 }, { .93f, .92f, .9f }, { .87f, .8f, .68f }, { .53f, .6f, .47f }, { .2f, .27f, .42f }, { .66f, .33f, .2f }, { .27f, .28f, .3f }, { .36f, .23f, .15f },
-    { .8f, .66f, .46f }, { .62f, .64f, .66f }, { .05f, .055f, .07f }, { .74f, .79f, .8f }, { .4f, .39f, .38f }, { .8f, .6f, .2f }, { .2f, .46f, .47f }, { .85f, .84f, .8f } };
+    { .8f, .66f, .46f }, { .62f, .64f, .66f }, { .05f, .055f, .07f }, { .74f, .79f, .8f }, { .4f, .39f, .38f }, { .8f, .6f, .2f }, { .2f, .46f, .47f }, { .85f, .84f, .8f },
+    { .42f, .55f, .66f }, { .9f, .78f, .48f }, { .56f, .14f, .1f }, { .19f, .35f, .24f }, { .29f, .32f, .37f }, { .42f, .3f, .21f }, { .74f, .37f, .22f }, { .76f, .12f, .1f }, { .09f, .09f, .1f }, { .6f, .6f, .58f },
+    { .92f, .45f, .08f }, { .25f, .43f, .17f }, { .3f, .55f, .8f }, { .45f, .22f, .42f } };
 
 static const float MR_BX = 240, MR_D = 624, MR_CH = 94, MR_BD = 20, MR_SL = 6, MR_FH = 120;   // bay, depth, column, beam, slab, floor to floor
 // one apartment's own frame: X is its left party wall, z runs from the street facade line at 624 back to the corridor at 360;
