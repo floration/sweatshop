@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 17 towers, 6 heroes, 12 maps, 8 missions, 20 vows, 29 balloons,
+A balloon-popping tower defense with 21 towers, 6 heroes, 12 maps, 12 missions, 20 vows, 29 balloons,
 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
@@ -11,7 +11,8 @@ HOW TO PLAY
   Balloons follow the path. Every layer that reaches the camp costs a life, at most 20 for a balloon and 50 for a beast.
   Popping pays $1 a layer up to round 45, then less. Each finished round pays a bonus.
   Each tower has two upgrade paths of four. Both can go to 2, only one can go past it.
-  A tower with a finished path can become a legend, for a lot of money. There is only one legend of each kind.
+  A tower with a finished path can become a legend, for a lot of money. There is only one legend of each kind
+  until a mission allows a second.
   Easy is 30 rounds, Normal 45, Hard 60, Damned 90, Torment 105. Oblivion is the final mode: 150 rounds, 10 lives, and no
   life ever comes back. On Torment and Oblivion many balloons bring an extra modifier. You can keep playing after a win.
   A boss comes every 15 rounds and ends the game if it reaches the camp.
@@ -36,7 +37,7 @@ XP, LEVELS AND BONES
   Troop level: the same rounds, for the whole troop. Levels bring heroes, missions, vows and deeper relics.
   Bones: only for winning. The first win on each map and difficulty pays most, a repeat a fifth. Missions pay too, and so do
   vows kept on a harder setting than before. Spend them at the Bone Altar, on the title and map screens:
-    ten more towers, in any order, for 10 to 80 bones
+    twelve more towers, in any order, for 10 to 80 bones
     eight relics, three deep: small upgrades for good, such as more starting money. They do nothing on Oblivion and in missions.
   Progress from older versions carries over by itself.
 
@@ -51,14 +52,17 @@ VOWS
   Every vow you win with gets a star in the color of the difficulty. In a game, point at the map's name to see your vows.
 
 MISSIONS
-  Eight short games with one odd rule each. The first two open at troop level 4, and every one you finish opens the next.
+  Twelve short games with one odd rule each, on two pages. The first two open at troop level 4, and every one you finish opens the next.
   A mission lends you every tower, hero and rank you don't have yet.
   Finishing one unlocks something for every game after that:
-    three new towers (Kennel Howler, Soul Jar, Hook Colobus)
+    five new towers (Kennel Howler, Soul Jar, Hook Colobus, Lychgate, Passing Bell)
     a third upgrade path for every tower. Two of the three can be used, and one of them past the second upgrade.
     a fifth upgrade at the end of every path, one of each on the map
     horrors: two of a kind with different fifth upgrades can become one thing with every upgrade there is. It eats all
     the others of its kind, and there is only one horror on the whole map.
+    a second legend of every kind, and a second horror of a different kind
+  The last four: Rotten Boards (towers fall apart after five rounds), Low Water (only towers that swim), The Envious Dead
+  (your best tower sleeps through the next round), The Long Way Round (what gets through walks in again).
   Pops and rounds pay more in most missions. A mission does not touch your saved game, and is not saved itself.
   The handbook page "From missions" shows everything they unlock.
 
@@ -67,7 +71,8 @@ CONTROLS
   Right click       cancel or deselect
   Shift + click     place several of the same tower
   Space             start the round, then change speed (1x, 2x, 3x)
-  Q W E R A S D F Z X C V G B T   pick a tower (T is your hero, Y H N the three from missions)
+  Q W E R A S D F Z X C V G B T Y H N U I O P   pick a tower, in the order of the sidebar (T is your hero)
+  Left and Right    turn the page in the handbook and on the mission screen
   , . /             buy the next upgrade on the first, second or third path
   L                 make the selected tower a legend, once one of its paths is finished
   K                 make the selected tower a horror
@@ -97,8 +102,8 @@ BUILDING
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-9 draw every screen
   without a window (4 also checks XP, bones, relics, the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain
-  balloons), vows plays 312 games with them, sound0-6 measure the sounds and tunes, balance lets bots play 1147 games
-  and three careers from the very first game on, and tries 200 made-up plans on every mission. Results go to
+  balloons), shotsN the newest four towers and missions, rule by rule, vows plays 312 games with them, sound0-6 measure
+  the sounds and tunes, balance lets bots play 1251 games and three careers from the very first game on, and tries 200 made-up plans on every mission. Results go to
   test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

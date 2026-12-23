@@ -90,8 +90,9 @@ static const char* SPECIAL_TIP[] = {  // what to do about it, for the handbook
     "Many small hits beat one big one. Rot ignores wards.", "Pop it first: set a tower to Strong.", "Bring damage per hit: javelins, marksmen, bombs.", "Things that don't aim are never fooled: nails, stakes, blasts."};
 
 // ---------------------------------------------------------------- towers
-enum { T_DART, T_TACK, T_RANG, T_CANNON, T_SNOW, T_SAP, T_SNIPER, T_BOAT, T_PLANE, T_MAGE, T_MILL, T_DRUMS, T_FRUIT, T_TITAN, T_HERO, T_HOUND, T_JAR, T_HOOK, T_COUNT };  // the last three come out of missions. Save files know towers by these numbers: only ever add at the end.
-static bool facesYou(int t) { return t == T_HOUND || t == T_HOOK ||t == T_DART || t == T_RANG || t == T_SNOW || t == T_SAP || t == T_SNIPER || t == T_MAGE || t == T_TITAN || t == T_HERO; }
+enum { T_DART, T_TACK, T_RANG, T_CANNON, T_SNOW, T_SAP, T_SNIPER, T_BOAT, T_PLANE, T_MAGE, T_MILL, T_DRUMS, T_FRUIT, T_TITAN, T_HERO, T_HOUND, T_JAR, T_HOOK, T_GATE, T_OMEN, T_BELL, T_MAW, T_COUNT };  // Save files know towers by these numbers: only ever add at the end.
+static bool swims(int t) { return t == T_BOAT || t == T_MAW; }  // can only stand in water
+static bool facesYou(int t) { return t == T_HOUND || t == T_HOOK || t == T_OMEN || t == T_DART || t == T_RANG || t == T_SNOW || t == T_SAP || t == T_SNIPER || t == T_MAGE || t == T_TITAN || t == T_HERO; }
 struct Up { const char* name; int cost; const char* desc; };
 struct TowerDef { const char* name; int cost; float r; char key; const char* desc; const char* tip; const char* path[2]; Up up[2][4]; };
 static const TowerDef TD[T_COUNT] = {
@@ -148,6 +149,18 @@ static const TowerDef TD[T_COUNT] = {
     {"Hook Colobus", 600, 15, 'N', "Throws a hook and drags one balloon back down the path. 3 damage, any kind.", "It buys time, not pops. The same balloon can't be dragged again right away.", {"Haul", "Barbs"},
      {{{"Longer Rope", 220, "+40 range, drags farther."}, {"Strong Arms", 380, "Farther still, and 25% faster."}, {"Anchor Hook", 1800, "Drags beasts too, a little way."}, {"The Long Way Back", 6000, "Small ones go very far, beasts twice as far, bosses a bit."}},
       {{"Barbed Hook", 240, "8 damage."}, {"Gutting Hook", 420, "15 damage, and it bleeds for 8 a second."}, {"Meat Hook", 1900, "50 damage, +60 to beasts."}, {"The Butcher", 6800, "150 damage, +350 to beasts."}}}},
+    {"Lychgate", 550, 17, 'U', "Drops an iron gate across the path. Small balloons are stuck behind it until they have pushed it down.", "The more of them push, the sooner it falls. Beasts just knock it over. Put fire next to it.", {"Iron", "Spikes"},
+     {{{"Thicker Bars", 240, "Holds twice as much."}, {"Second Gate", 420, "Two gates at a time."}, {"Cathedral Gate", 1900, "Holds nearly three times as much again, and stops beasts too."}, {"The Gates of Hell", 6800, "Three gates, three times as strong. Even bosses have to wait a moment."}},
+      {{"Rusty Spikes", 260, "1 damage, twice a second, to everything leaning on it."}, {"Sharper Spikes", 440, "2 damage, and a fallen gate is back 30% sooner."}, {"Impaling Bars", 2000, "8 damage, +25 to beasts. Breaking through costs them four times that."}, {"The Grinder", 7000, "30 damage, +140 to beasts."}}}},
+    {"Omen Aye-Aye", 600, 15, 'I', "Points one long finger at a balloon. The longer it points, the more it hurts: up to six times as much.", "Give it something big and leave it alone with it. Small ones pop before it gets angry.", {"Finger", "Eyes"},
+     {{{"Long Nail", 240, "+30 range, 2 damage."}, {"It Remembers", 520, "Keeps half its anger when it moves on to the next one."}, {"Death Omen", 2700, "4 damage, +4 to beasts."}, {"You Are Next", 9500, "11 damage, +16 to beasts, and up to eight times as much."}},
+      {{"Unblinking", 230, "True sight."}, {"Two Fingers", 580, "Points at two at once."}, {"A Full Hand", 2800, "Points at five at once, 3 damage."}, {"The Accused", 9200,"Points at ten at once, 6 damage."}}}},
+    {"Passing Bell", 800, 18, 'O', "Tolls every 9 seconds. Everything on the map takes 1 damage and shows itself for 4 seconds.", "Shrouds fall off for all your towers, wherever they are. Next to no damage early on.", {"Bronze", "Voice"},
+     {{{"Heavier Clapper", 380, "2 damage."}, {"Cracked Bronze", 620, "3 damage. Bursts wards, and stuns small balloons for a moment."}, {"The Great Bell", 2900, "5 damage, every 7 seconds."}, {"Doomsday", 10500, "15 damage, +120 to beasts."}},
+      {{"Long Echo", 340, "Shrouds stay off for 7 seconds."}, {"Unbinding", 560, "Hearts, chains, rage and curses fall off for good."}, {"Silence", 2600, "After every toll, everything moves at half speed for 3 seconds. Beasts slow down less."}, {"Exorcism", 9000, "5 seconds, and they take 3 more damage from every hit. Shrouds never come back."}}}},
+    {"Marsh Maw", 600, 17, 'P', "Water only. Swallows one small balloon whole, with everything inside it. Then it has to chew.", "The more layers, the longer it chews. It can only bite beasts, for 10.", {"Gut", "Teeth"},
+     {{{"Strong Jaws", 320, "Chews 30% faster."}, {"Second Throat", 520, "Swallows two at once."}, {"Bottomless", 2600, "Four at once, 30% faster again."}, {"The Drain", 9500, "Eight at once, twice as fast."}},
+      {{"More Teeth", 300, "Bites beasts for 25."}, {"Rows of Teeth", 520, "Bites beasts for 60."}, {"The Big Bite", 2500, "Bites for 250, and goes for beasts first. True sight, +30 range."}, {"Death Roll", 9000, "Bites beasts for 700."}}}},
 };
 // What missions add to every tower: a third path, and a fifth upgrade at the end of each of the three.
 struct Third { const char* path; Up up[4]; Up five[3]; };
@@ -187,16 +200,25 @@ static const Third X3[T_COUNT] = {
      {{"The Door Stays Open", 36000, "Thirty ghosts, 30 damage."}, {"Every Name Remembered", 38000, "150 damage, +600 to beasts."}, {"Grief of the World", 36000, "Eighteen ghosts, 2% of a beast each, 15 more damage from every hit."}}},
     {"Lines", {{"Second Line", 260, "Two hooks at once."}, {"Quick Reel", 420, "Throws 30% faster."}, {"Net of Hooks", 2000, "Five hooks, 5 damage."}, {"The Web", 6600, "Nine hooks, 15 damage, and small balloons stay stunned for a second."}},
      {{"Back Where You Began", 30000, "Small ones start over. Beasts go very far, bosses too."}, {"The Red Room", 34000, "700 damage, +2,500 to beasts."}, {"Nobody Leaves", 32000, "Sixteen hooks, 60 damage."}}},
+    {"Welcome", {{"Cold Hinges", 220, "Whatever it held walks off at half speed for 2 seconds."}, {"Creaking", 400, "While held, they take 2 more damage from every hit."}, {"Slam", 1900, "10 damage and throws small ones back, when it drops and when it breaks."}, {"No Way Home", 6600, "Slams for 40, +150 to beasts. Held ones take 4 more."}},
+     {{"Nobody Passes", 32000, "Five gates, four times as strong."}, {"Teeth of the World", 34000, "180 damage, +900 to beasts."}, {"The Way Is Shut", 32000, "Slams for 250, +1,500 to beasts, twice as often. Held ones take 12 more."}}},
+    {"Bad Luck", {{"Black Cat", 220, "What it points at takes 1 more damage from every hit."}, {"Broken Mirror", 400, "And moves 30% slower."}, {"Thirteen", 2000, "When one dies, all around it take 15 damage."}, {"The Whole Family", 7000, "60 damage, and farther around. 4 more from every hit."}},
+     {{"By Name", 36000, "60 damage, +80 to beasts, up to ten times as much."}, {"Everyone Is Guilty", 34000, "Points at thirty at once, 25 damage."}, {"Bloodline", 33000, "400 damage to all around. 15 more from every hit."}}},
+    {"Wake", {{"Sleepless", 420, "Towers close to it can't be stunned, silenced or cursed."}, {"Call to Arms", 700, "After every toll they fire 30% faster for 2 seconds."}, {"Funeral March", 3000, "40% faster, for 3 seconds. +30 reach."}, {"The Dead Stand Up", 9800, "50% faster, for 4.5 seconds. +20 reach."}},
+     {{"The Last Hour", 46000, "90 damage, +900 to beasts, every 5 seconds."}, {"The Hour of Nothing", 42000, "10 more from every hit, and small ones stand still for 1.5 seconds."}, {"Nobody Rests", 44000, "Twice as fast, for 7 seconds. +30 reach."}}},
+    {"Lure", {{"Long Tongue", 260, "+45 range."}, {"Drowned Lantern", 440, "True sight. Small ones in reach slow down by 30%."}, {"Hungry Water", 2400, "Half speed, and 3 damage a second to everything in reach."}, {"The Undertow", 8800, "12 damage a second. Beasts slow down too."}},
+     {{"Low Tide", 40000, "Twenty at once, and faster still."}, {"Nothing Too Big", 42000, "Bites for 3,500, and swallows beasts below 30% health. Not bosses."}, {"The Lake Wants Them", 38000, "100 damage a second."}}},
 };
 static const Up& upDef(int type, int p, int tier) { return tier >= 4 ? X3[type].five[p] : p == 2 ? X3[type].up[tier] : TD[type].up[p][tier]; }
 static const char* pathName(int type, int p) { return p == 2 ? X3[type].path : TD[type].path[p]; }
-// Horrors: two of a kind, each with a different fifth upgrade, and one eats all the others. One on the whole map, ever.
+// Horrors: two of a kind, each with a different fifth upgrade, and one eats all the others. One on the whole map, or two of different kinds after The Long Way Round.
 struct HorrorDef { const char* name; int cost; const char* line; };
 static const HorrorDef HR[T_COUNT] = {
     {"He Who Cuts", 70000, "He had friends once. Now he has their hands."}, {"The Flayed Wheel", 75000, "It turns by itself now. Nobody dares to stop it."}, {"Moonless", 80000, "It swallowed the moon, then looked for another."}, {"The Mouth of Ash", 90000, "Feed it anything. It all comes out burning."},
     {"The White Nothing", 75000, "Snow falls where it looks. Nothing gets up again."}, {"That Which Drips", 75000, "Don't ask what it's made of. You know their names."}, {"The Eye That Stays", 85000, "It hasn't blinked since the first round."}, {"What the Lake Kept", 85000, "Every ferry it ever sank came back as one."},
     {"The Sky's Carcass", 95000, "Something that big should not be up there."}, {"The Unspoken", 95000, "It says one word at a time, and things stop being."}, {"The Root of Thorns", 90000, "The stakes grow on their own now."}, {"The Pulse", 110000, "You feel it in your teeth before you hear it."},
-    {"The Hoard", 120000, "It doesn't sell anymore. It only keeps."}, {"The First Beast", 160000, "Before the balloons, there was this."}, {"", 0, ""}, {"The Thousand Teeth", 80000, "It used to be a kennel. The door is still in there."}, {"Everyone You Popped", 85000, "They came back, all of them, together."}, {"The Many Hands", 80000, "Whatever tries to leave, one of them is holding it."}};
+    {"The Hoard", 120000, "It doesn't sell anymore. It only keeps."}, {"The First Beast", 160000, "Before the balloons, there was this."}, {"", 0, ""}, {"The Thousand Teeth", 80000, "It used to be a kennel. The door is still in there."}, {"Everyone You Popped", 85000, "They came back, all of them, together."}, {"The Many Hands", 80000, "Whatever tries to leave, one of them is holding it."},
+    {"What the Gate Was For", 82000, "It was never there to keep them out."}, {"It Points at You", 85000, "Don't look up. It wants you to look up."}, {"One Stroke Too Many", 95000, "You counted along. It knew you would."}, {"The Bottom of the Lake", 88000, "It was never water."}};
 // Legends: the last thing to buy. Any tower with a finished path can become one, but there is only ever one of each kind.
 struct LegendDef { const char* name; int cost; const char* desc; };
 static const LegendDef LG[T_COUNT] = {
@@ -207,7 +229,8 @@ static const LegendDef LG[T_COUNT] = {
     {"The Carrion God", 22000, "Four times the damage, bombs and rockets too. Pops anything."}, {"The Voice Below", 24000, "Around three times the damage. Nothing resists it."},
     {"Field of the Dead", 22000, "Four times the damage, piles twice as deep. Pops anything."}, {"The Heart of Hell", 20000, "Towers in range fire a third faster still and do 4 more damage."},
     {"The Devil's Ledger", 25000, "$5,000 more every round."}, {"The Old God", 45000, "Four times the damage. Its pounds do 1,600 if it has them."}, {"", 0, ""},
-    {"Master of the Hunt", 18000, "Four times the damage, and the hounds run half again as far. Bites anything."}, {"The Vessel", 20000, "Four times the damage, half again the range. Every soul counts double."}, {"The Hand Below", 17000, "Four times the damage, and beasts are dragged twice as far."}};
+    {"Master of the Hunt", 18000, "Four times the damage, and the hounds run half again as far. Bites anything."}, {"The Vessel", 20000, "Four times the damage, half again the range. Every soul counts double."}, {"The Hand Below", 17000, "Four times the damage, and beasts are dragged twice as far."},
+    {"The Black Gate", 18000, "Holds four times as much for four times the damage, and beasts have to stop as well."}, {"The Hand of Fate", 19000, "Four times the damage, and it never forgets: its anger stays when it moves on."}, {"The Bell Below", 22000, "Four times the damage, and shrouds never come back."}, {"Old Mother Marsh", 19000, "Four times the bite, twice as many at once, from half again as far."}};
 // Heroes: one per game, chosen when the first one is placed and never changed after that. All of them are the tower T_HERO; which one
 // is in Game::hero. Save files know them by these numbers, so new ones only go at the end. level: the troop level at which this one joins.
 enum { H_MARROW, H_CINDER, H_TALLOW, H_PENNY, H_AXE, H_NANA, NHERO };
@@ -330,11 +353,13 @@ static const RoundDef RD[NROUNDS] = {
     {"T20/1.6 +W#90/.35", 0}, {"L16/2.4 +E20/1.4 +h20/1", 0}, {"P#10/4.5 +S#80/.3", 0}, {"r300/.03 +B110/.09 +t^200/.06 +P#8/5", "Hold your breath."}, {"7 +P#4/14 +L4/12 +k#60/1", "The Knot. Every string ends here."},
 };
 // ---------------------------------------------------------------- missions: short games with one odd rule each. Finishing number i unlocks thing number i for good.
-enum { UN_HOUND, UN_THIRD_A, UN_JAR, UN_THIRD_B, UN_HOOK, UN_FIVE_A, UN_FIVE_B, UN_HORROR, NMIS };
-enum { MF_PURSE = 1, MF_DARK = 2, MF_RUSH = 4, MF_TOLL = 8 };
+enum { UN_HOUND, UN_THIRD_A, UN_JAR, UN_THIRD_B, UN_HOOK, UN_FIVE_A, UN_FIVE_B, UN_HORROR, UN_GATE, UN_LEGENDS, UN_BELL, UN_HORRORS, NMIS };
+static const int OLDMIS = 8;  // the first eight, whose records come first in the settings file. New ones only ever go at the end.
+enum { MF_PURSE = 1, MF_DARK = 2, MF_RUSH = 4, MF_TOLL = 8, MF_ROT = 16, MF_ENVY = 32, MF_LOOP = 64 };
+static const int ROT_ROUNDS = 5;  // how long the boards hold
 struct MisDef { const char* name; int map, rounds, lives, cash, maxTowers; uint32_t ban; int flags; float speed, hp, bossMin, pay; const char* story; const char* rule; const char* prize; const char* gives; const char* rd[20]; };
 static const MisDef MI[NMIS] = {
-    {"The Empty Kennel", 0, 12, 40, 1100, 0, 1u << T_CANNON | 1u << T_PLANE | 1u << T_MAGE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_TITAN | 1u << T_HERO | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, 0, 1.1f, 1, 400, 1.7f,
+    {"The Empty Kennel", 0, 12, 40, 1100, 0, 1u << T_CANNON | 1u << T_PLANE | 1u << T_MAGE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_TITAN | 1u << T_HERO | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK | 1u << T_GATE | 1u << T_OMEN | 1u << T_BELL | 1u << T_MAW, 0, 1.1f, 1, 400, 1.7f,
      "The dogs ran off when the first horn blew. Hold the clearing with whoever is left, and they may come home.", "No tower that costs more than $400, and no hero.", "New tower: Kennel Howler", "Hounds that run up the path and bite.",
      {"r20/.5 b10/.7", "b25/.4 g6/.9", "g20/.5 +y4/3", "y16/.6 g20/.4", "p14/.6 +y12/.8", "c8/.8 w8/.8", "p30/.3 y~14/.5", "f6/1.2 +g$2/5 w14/.5", "c16/.5 +w12/.6 +s6/1", "t6/1.2 +p20/.4", "f10/.8 +t8/.9 +x6/1.5", "1 +t12/1 +p30/.4"}},
     {"Six Graves", 1, 14, 40, 3000, 6, 0, 0, 1, 1, 1500, 2.4f,
@@ -358,6 +383,18 @@ static const MisDef MI[NMIS] = {
     {"The Offering", 0, 20, 40, 12500, 0, 0, MF_TOLL, 1.05f, 1.2f, 6000, 3.1f,
      "Something under the clearing is hungry, and it has learned your towers' names. Give it what it wants and it may come up.", "After every second round, the dark eats your cheapest tower.", "Horrors", "Two of a kind with fifth upgrades can become one thing that should not be.",
      {"p24/.4 +c10/.8", "f12/.7 +t8/1", "k4/1.8 +p40/.2", "k?8/1.1 +s14/.8", "W2/4 +t^24/.5", "k16/.7 +o4/2.5", "S3/3 +k10/1", "W6/1.8 +h4/3", "C2/6 +k#14/.8", "J4/4 +k&24/.5", "C3/5 +S4/3", "T2/6 +k!24/.5", "W12/1 +u6/2", "C5/3 +x%30/.4", "P1 +k#20/.6", "E3/4 +W10/1.2", "S12/1 +k~40/.3", "P1 +T3/5", "C7/2.5 +L1", "5 +7/25 +k#30/.8"}},
+    {"Rotten Boards", 6, 14, 40, 4200, 0, 0, MF_ROT, 1, 1, 1500, 2.6f,
+     "Nothing you nail into this hill holds for long. The dead underneath keep turning over.", "Every tower falls apart after five rounds and leaves half its price. Selling pays no more. Heroes stay.", "New tower: Lychgate", "An iron gate across the path. They have to push it down first.",
+     {"g20/.5 +y8/1", "p16/.5 +y14/.6", "c9/.8 +w9/.8", "f8/1 +g?12/.7", "t6/1.2 +p24/.4", "p60/.16 +m3/3", "k3/2 +t8/.9", "t14/.7 +h2/4", "W1 +k4/1.5", "k10/1 +o4/2", "W3/3 +t^18/.5", "k16/.7 +u4/2.5", "C1 +k#8/1", "2 +k16/.9 +W2/8"}},
+    {"Low Water", 7, 14, 40, 2600, 0, ~(1u << T_BOAT | 1u << T_MAW) & ((1u << T_COUNT) - 1), 0, 1, 1, 1500, 2.2f,
+     "The banks have gone soft and nothing stands on them anymore. Only what swims can help you here.", "Only towers that live in water: Ferryman and Marsh Maw. No hero.", "Second legends", "From now on there can be two legends of every kind of tower.",
+     {"g18/.5 +y6/1", "p14/.6 +y12/.7", "c9/.8 +w9/.8", "p?14/.6 +g20/.4", "t5/1.3 +p20/.4", "f8/.9 +s6/1.2", "k3/2 +t8/.9", "p60/.15 +x6/1.5", "k8/1.1 +u2/4", "W2/5 +t14/.6", "k14/.8 +f14/.6", "S2/4 +k?10/1", "C1 +W3/4", "1 +k18/.9 +W4/5"}},
+    {"The Envious Dead", 8, 15, 40, 6000, 0, 0, MF_ENVY, 1, 1, 2000, 3.2f,
+     "They watch from the windows, and they can't stand to see anyone shine. Whoever does best is put to sleep.", "The tower that popped most in a round sleeps through the next one.", "New tower: Passing Bell", "Every toll hurts all there is and pulls the shrouds off.",
+     {"g20/.5 +y6/1", "p14/.6 +y12/.7", "c8/.8 +w8/.8", "f8/1 +p18/.5","t8/1 +g?20/.4", "p70/.15 +x6/1.5", "k5/1.6 +t10/.8", "k?6/1.4 +s14/.8", "W2/4 +t^20/.5", "k14/.8 +o5/2", "S2/4 +k10/1", "W5/2 +h3/3", "C1 +k#14/.8", "J3/5 +k&20/.6", "3 +k18/1 +W3/6"}},
+    {"The Long Way Round", 5, 16, 150, 17500, 0, 0, MF_LOOP, 1, 1.2f, 6000, 3.1f,
+     "There is no camp to save anymore, only a hole they fall into. Listen: they come out at the top again.", "Whatever gets through takes its lives and then walks in again. A boss takes 50.", "Second horror", "From now on two different horrors can stand on the same map.",
+     {"p24/.4 +c10/.8", "f12/.7 +t8/1", "k5/1.5 +p40/.2", "k?8/1.1 +s14/.8", "W3/3 +t^24/.5", "k18/.6 +o5/2", "S3/3 +k12/.9", "1 +2/5 +k10/1", "C2/6 +k#16/.7", "J4/4 +k&26/.5", "W10/1.4 +h4/3", "3 +4/8 +k16/1", "C4/4 +S5/2.5", "T3/5 +k!30/.4", "P1 +W10/1.5", "5 +6/20 +C3/8 +k#24/.8"}},
 };
 // ---------------------------------------------------------------- progress: three things that grow, each in its own way
 // Tower XP: every finished round pays some, shared between the kinds on the map by the money in them. A kind's rank is how deep its
@@ -370,7 +407,7 @@ static const int MAXLEVEL = 50, MISSION_LEVEL = 4;
 static int troopNeed(int level) { return 50 * level * (level - 1); }  // all the XP it takes to be this level
 static const char* const TITLE[] = {"Stray", "Digger", "Bone Picker", "Night Watch", "Grave Keeper", "Pallbearer", "Crypt Warden", "Friend of Crows", "Death's Clerk", "Old as Dirt", "The Last One Up"};  // a new one every five levels
 // Bones: only for winning. They are spent at the Bone Altar.
-static const int BONE_COST[T_COUNT] = {0, 0, 10, 0, 0, 15, 15, 20, 35, 30, 40, 45, 40, 80, 0, 0, 0, 0};  // zero: a starter, a hero, or out of a mission
+static const int BONE_COST[T_COUNT] = {0, 0, 10, 0, 0, 15, 15, 20, 35, 30, 40, 45, 40, 80, 0, 0, 0, 0, 0, 35, 0, 30};  // zero: a starter, a hero, or out of a mission
 static const int MAP_BONES[] = {10, 20, 35, 60, 90, 150};
 static int gradePct(char g) { return g == 'M' ? 120 : g == 'T' ? 140 : g == 'E' ? 180 : 100; }
 static int misBones(int i) { return 25 + 5 * i; }
@@ -420,7 +457,7 @@ static const VowDef VOW[NVOW] = {
     {"Plague", 10, "From round 5 on, every second balloon brings an extra modifier."},
     {"Broken Bell", 15, "Rounds run into each other. A pause, and a saved game, only after every tenth."},
     {"Heavy Air", -40, "A mercy: everything on the path is 15% slower.", V_FAST}};
-static const uint32_t MACHINES = 1u << T_TACK | 1u << T_CANNON | 1u << T_BOAT | 1u << T_PLANE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_JAR;
+static const uint32_t MACHINES = 1u << T_TACK | 1u << T_CANNON | 1u << T_BOAT | 1u << T_PLANE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_JAR | 1u << T_GATE | 1u << T_BELL;
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
     static const char* L = "rbgypcwftksxzmuhodevlaqnOMiRBWJCTSPEL1234567"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;

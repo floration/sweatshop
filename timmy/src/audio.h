@@ -96,6 +96,14 @@ static void sfxVoices(int id, float p) {
     case SFX_TOLL: for (int i = 0; i < 3; i++) vo(W_NOISE, 1700 - i * 400.f, 260, 0.11f, 0.42f, i * 0.13f, 2); vo(W_SINE, 90, 34, 0.7f, 0.6f, 0, 1.5f); vo(W_MARIMBA, 150, 110, 0.2f, 0.4f, 0.05f); vo(W_CHOIR, hz(41), hz(38), 1.0f, 0.28f, 0.3f); break;
     // the other heroes: a coin flicked, iron turning over in the air, one tick, ash coming down with embers in it, a psalm, a purse
     // dropped on a coffin lid, a blade that falls and stops, a clock whose spring lets go
+    // an iron gate let go: chain running, then the ground. A dry creak and a whisper. One stroke of a big bell with its hum. A gulp from under water.
+    // Boards giving way. And somebody nodding off
+    case SFX_GATE: for (int i = 0; i < 4; i++) vo(W_BELL, (900 + i * 331 % 500) * p, (860 + i * 331 % 500) * p, 0.05f, 0.16f, i * 0.032f, 4); vo(W_CONGA, 130 * p, 48 * p, 0.32f, 0.5f, 0.15f, 2); vo(W_BELL, 330 * p, 318 * p, 0.34f, 0.24f, 0.15f, 3); vo(W_NOISE, 2200 * p, 300 * p, 0.14f, 0.34f, 0.15f, 2); break;
+    case SFX_OMEN: vo(W_RASP, 210 * p, 330 * p, 0.34f, 0.15f, 0, 0.8f); vo(W_NOISE, 3200, 5200, 0.30f, 0.10f, 0.10f, 1); vo(W_CHOIR, hz(56), hz(55), 0.5f, 0.12f, 0.05f, 1); break;
+    case SFX_BELL: vo(W_TOLL, hz(45) * p, hz(45) * p, 3.4f, 0.46f, 0, 2.2f); vo(W_TOLL, hz(57) * p, hz(57) * p, 2.2f, 0.18f); vo(W_SINE, hz(33) * p, hz(33) * p, 2.4f, 0.34f, 0, 1.6f); vo(W_NOISE, 1800, 500, 0.05f, 0.24f); break;
+    case SFX_GULP: vo(W_SINE, 110 * p, 330 * p, 0.09f, 0.42f, 0, 0.8f); vo(W_SINE, 300 * p, 74 * p, 0.17f, 0.46f, 0.08f, 1.2f); vo(W_NOISE, 700 * p, 180 * p, 0.20f, 0.30f, 0.05f, 1.6f); for (int i = 0; i < 2; i++) vo(W_SINE, (420 + i * 130) * p, (820 + i * 150) * p, 0.05f, 0.13f, 0.24f + i * 0.07f, 1); break;
+    case SFX_ROT: for (int i = 0; i < 4; i++) { vo(W_RASP, 300 - i * 40.f, 150, 0.07f, 0.22f, i * 0.08f, 2); vo(W_NOISE, 2300 - i * 380.f, 420, 0.09f, 0.32f, 0.03f + i * 0.09f, 2); } vo(W_MARIMBA, 160, 120, 0.2f, 0.4f, 0.32f); vo(W_NOISE, 480, 110, 0.4f, 0.32f, 0.34f, 1.4f); break;
+    case SFX_SLEEP: vo(W_CHOIR, hz(64), hz(57), 1.0f, 0.20f, 0, 1); vo(W_CHOIR, hz(60), hz(52), 1.1f, 0.16f, 0.15f, 1); vo(W_FLUTE, 660, 330, 0.9f, 0.12f, 0.05f, 1); break;
     case SFX_COIN: vo(W_BELL, 2637, 2637, 0.09f, 0.16f, 0, 4); vo(W_NOISE, 4200, 2600, 0.02f, 0.14f); break;
     case SFX_AXE: for (int i = 0; i < 3; i++) vo(W_NOISE, 620 + i * 90.f, 1100 + i * 90.f, 0.08f, 0.30f - i * 0.06f, i * 0.09f, 1); vo(W_CONGA, 150, 80, 0.10f, 0.24f); break;
     case SFX_TICK: vo(W_MARIMBA, 1319, 1250, 0.03f, 0.30f, 0, 5); vo(W_BELL, 3100, 3100, 0.03f, 0.10f, 0, 6); vo(W_MARIMBA, 880, 840, 0.04f, 0.24f, 0.16f, 5); break;

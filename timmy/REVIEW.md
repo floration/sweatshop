@@ -320,6 +320,35 @@ rank V comes after 6 games, the first VI after 13. After 19 games it is level 33
   did. If Hard feels too easy with them, the purse and the plate are the first to cut.
 - The bots buy towers from the cheapest up and never save, so a person will choose better.
 
+## Four more towers, four more missions
+
+| Attack | Answer |
+|---|---|
+| Did the old game move? | no: every bot game and mission plan without the new towers ends exactly as before. Only one career and Drawn Lots differ, because there is more to buy and to draw |
+| The Omen Aye-Aye won Normal all by itself, without losing a life | its price and upgrades cost more and hit less. Alone it now dies in rounds 27 to 39 |
+| The Marsh Maw died in round 5 | cheaper, chews faster, reaches farther. Alone it gets to rounds 7 to 10, as a helper should |
+| A gate could hold the path shut forever | it falls faster the more push, whatever got past one can't be held for three seconds, and beasts run it over until the third upgrade |
+| A gate with nowhere to fall is a wasted tower | tried 873 spots next to the road on all maps: 843 get one. The rest are above a tunnel, mostly in The Blind Mine |
+| On Rotten Boards you could sell just before the fall and get more back | selling pays the same half there |
+| Whoever does best sleeps, so build only one tower | then nobody is awake in the next round, and that ends it quickly |
+| A balloon nobody can pop walks around forever | every lap takes lives, so it ends |
+| Two legends or two horrors might break Normal games | they come from missions 10 and 12, long after Normal is won. Two horrors are never of one kind |
+| 22 squares don't fit the sidebar, 12 missions don't fit the screen | four columns, and pages for missions, towers and legends |
+
+Wins out of 200 made-up plans, and out of eight fixed builds that know nothing about the rule:
+
+| Mission | Made-up plans | Fixed builds |
+|---|---|---|
+| Rotten Boards | 6 | 3 |
+| Low Water | 20 | 0 |
+| The Envious Dead | 7 | 1 |
+| The Long Way Round | 4 | 2 |
+
+- **Open question:** three of the four are harder than the goal of one in ten. Both fixed builds that win The Long Way Round
+  are Ferrymen with planes, and they don't lose a single life, so it may be too hard for everyone else and too easy for them.
+- Two mixed builds around the new towers win 7 of 12 on Normal and 4 of 12 on Hard. The five old ones, with nothing from
+  missions, win 20 of 30 and 7 of 30.
+
 ## Still open
 
 - **The Blind Mine** is the hardest map: no bot wins it on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.

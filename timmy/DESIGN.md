@@ -171,9 +171,9 @@ By round 60 a good defense has more money than things to buy. A legend is where 
 become the one legend of its kind, for $14,000 to $45,000.
 
 - **Job:** a goal worth saving for, and a reason to care which tower stands in the best spot.
-- **Hole:** only one of each kind, so a legend can't be stacked, and the Last Breath goes for the most expensive tower.
+- **Hole:** only one of each kind, two after the mission Low Water, and the Last Breath goes for the most expensive tower.
 - **Look:** a slow wheel of gilded blades with three flames going around it, readable from across the map.
-- Selling a legend frees the title. The handbook lists all seventeen. Heroes have none: they level up instead.
+- Selling a legend frees the title. The handbook lists all twenty-one. Heroes have none: they level up instead.
 
 ## Heroes: one per game
 
@@ -239,11 +239,11 @@ tower on the map share it by the money in them. Each kind keeps its own and clim
 |---|---|
 | A map for the first time, Easy to Oblivion | 10, 20, 35, 60, 90, 150. Medium maps pay 20% more, tricky ones 40%, expert ones 80% |
 | The same map and setting again | a fifth of that |
-| A mission | 25 for the first, up to 60 for the last. 5 when repeated |
+| A mission | 25 for the first, up to 80 for the last. 5 when repeated |
 | A vow kept on a harder setting than before | 3 for each color its star climbs |
 | Anything with a mercy | nothing |
 
-**The Bone Altar** sells the other ten towers, from 10 bones (Reaper Lemur) to 80 (Dread Gorilla), in any order. It also sells
+**The Bone Altar** sells twelve more towers, from 10 bones (Reaper Lemur) to 80 (Dread Gorilla), in any order. It also sells
 eight relics, each three deep for 10, 25 and 50 bones:
 
 | Relic | Each depth adds | Relic | Each depth adds |
@@ -257,7 +257,7 @@ eight relics, each three deep for 10, 25 and 50 bones:
 - **Losing still counts:** XP comes round by round, so whoever is stuck gets deeper upgrades and heroes, only no bones.
 - **Repeats pay little,** so the way to more bones is a new map, a harder setting or a vow, not the easiest map again.
 - **You always see what is missing:** on every locked tower and upgrade, on the title screen and after a game.
-- **Missions lend the whole troop,** every rank and hero included. Their rules were balanced around all fourteen towers.
+- **Missions lend the whole troop,** every rank and hero included. Their rules were balanced around a full troop.
 - **Old progress carries over.** Everything the old bones had opened stays open, and past wins are paid out in new bones.
 
 ## Vows: rules you add yourself
@@ -299,18 +299,29 @@ at troop level 4 and each one you finish opens the next, so there is always a ch
 | No Dawn | rounds never wait | buy while you fight | fifth upgrades for the first seven |
 | Seven Funerals | seven rounds, seven bosses | damage on one big target | fifth upgrades for all the others |
 | The Offering | every second round the dark eats the cheapest tower | keep something cheap around to feed it | horrors |
+| Rotten Boards | towers fall apart after five rounds and leave half their price | what is worth upgrading if it won't last, and when to rebuild | Lychgate |
+| Low Water | only the Ferryman and the Marsh Maw | which pond, and how to split money between shells and teeth | a second legend of every kind |
+| The Envious Dead | the tower that popped most sleeps through the next round | spread the work, never lean on one tower | Passing Bell |
+| The Long Way Round | what gets through walks in again | leaks don't end it, they pile up | a second horror, of another kind |
 
 - The doomed tower in The Offering is marked with a skull a whole round ahead. A punishment you can't see coming teaches nothing.
+- For the same reason a rotting tower shows one nail for every round it has left and leans over before its last, and the
+  sleeping tower goes dark before the round starts, while there is still time to buy something else.
+- Selling on Rotten Boards pays no more than letting a tower fall. Otherwise the best play would be a chore every five rounds.
+- In The Long Way Round a boss takes 50 of 150 lives instead of ending the game, or its rule would never apply to one.
 - Missions pay more per pop than a normal game, because in 14 rounds they ask for what usually takes 40.
 - They never touch the saved game. Mission towers are allowed in later missions, so an early one can help with a late one.
 
 ### What they unlock
 
-**Three towers**, each doing something none of the fourteen does:
+**Five towers**, each doing something none of the others does:
 
 - Kennel Howler: hounds run up the path from the camp, so they meet the balloons that got the farthest first.
 - Soul Jar: charges on pops made by others and lets out ghosts. Useless alone, and that is its hole.
 - Hook Colobus: drags balloons back, which buys time and no pops. The same one can't be dragged again right away.
+- Lychgate: a gate across the path. Small balloons pile up behind it until they have pushed it down, beasts just knock it over.
+  It pops nothing by itself, so it asks for a cannon or fire next to the pile.
+- Passing Bell: tolls over the whole map and pulls every shroud off for a few seconds, for all towers. Hardly any damage early on.
 
 **A third path** for every tower. Two of the three can be used, and one of them past the second upgrade. The third one never
 does "the same but more": venom for the Cutthroat, executions for the Reaper, a mortar with no range limit for the
@@ -321,7 +332,7 @@ Cannon, pay for the Blight Tamarin, a price cut for the Black Market.
 **Horrors.** Two of a kind with different fifth upgrades can become one thing with every upgrade of all three paths. It eats
 every other tower of its kind, and the money that went into them makes it stronger, up to a limit.
 
-- **Hole:** one horror on the whole map, $70,000 to $160,000 on top of what it eats, and it leaves empty spots behind.
+- **Hole:** one horror on the whole map (two of different kinds after The Long Way Round), $70,000 to $160,000 on top of what it eats, and it leaves empty spots behind.
 - **Look:** the tower itself, still recognizable, with bone arms growing out of it and its victims' skulls riding on top.
 
 ## Towers
@@ -342,10 +353,15 @@ every other tower of its kind, and the money that went into them makes it strong
 | War Drums | DRUMS | multiplies neighbors, gives true sight | does nothing alone |
 | Black Market | FRUIT | money later for danger now | never pays back late |
 | Dread Gorilla | TITAN | the thing you save for | the price |
+| Omen Aye-Aye | OMEN | one target at a time, hurts more the longer it points, up to six times | crowds: small ones pop before it gets angry |
+| Marsh Maw | MAW | swallows a small balloon whole, however many layers it has, and nothing inside gets out | chews between bites, only bites beasts, water only |
+| Lychgate | GATE | holds a crowd in one place, from a mission | pops nothing alone |
+| Passing Bell | BELL | lifts shrouds everywhere, from a mission | slow, weak early |
 | A hero | HERO | one per game out of six, levels up without cash, two abilities | cannot be upgraded with cash |
 
 Each animal is picked for the job: tamarins really do feed on tree sap, Japanese macaques live in snow, mandrills already
 have a warlock's face, a ring-tailed lemur is easy to spot, and marmosets are tiny, so the captain makes up for it with a big hat.
+An aye-aye really has one finger much longer and thinner than the others.
 
 Upgrades: two paths of four. Both can reach tier 2; only one can go past it. Tier 1-2 fix a weakness, tier 3 changes
 how the tower behaves, tier 4 is the late-game version. Every tier adds something you can see on the tower.
@@ -381,6 +397,8 @@ The second six are open from the start. No tune, balloon or tower was added for 
 - The Knot is rope creaking tighter, then a tug. It gets the boss tune lower and faster.
 - Every beast and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
 - Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
+- The later towers: iron dropping on stone, a thin rising whine for the finger, one long low stroke for the bell (deeper and
+  longer than the end of a round), a wet gulp. Rotten boards crack, a sleeping tower sighs.
 - The end of a round is two strokes of a church bell. A round starts with two drums and a war horn.
 
 ## Music
@@ -420,7 +438,8 @@ maps. The bots buy from a fixed list and never react, so they are a floor for wh
 - Damned, Torment, Oblivion: a fixed list should nearly always lose, but at least one must win, or nobody knows it is
   possible. The same builds also play Easy on to round 150.
 - No single tower wins Normal.
-- Missions: 200 made-up build plans play each one. Somewhere around one in ten should win, with different towers.
+- Missions: 200 made-up build plans play each one. Somewhere around one in ten should win, with different towers. The last three
+  may be harder than that, since whoever gets there has done the others.
 - In a very first game, a sensible build of the first four wins Easy on nearly every map, and cheap towers alone do not.
 - Every relic together should help on the middle settings and must change nothing on Oblivion.
 - With everything unlocked, the same five builds should do better in the late game, but not walk through it.
