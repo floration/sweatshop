@@ -155,7 +155,7 @@ static float fromHalf(u16 h) {
 }
 
 struct Renderer {
-    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 8192;
+    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 11592;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 60000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;

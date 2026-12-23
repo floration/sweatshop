@@ -3,13 +3,13 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          eleven worlds made of nodes, from a blank sheet to an old wood
+  Lands     start here          thirteen worlds made of nodes, from a blank sheet to a village
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
   Skies     hangtown's, more in the spirit of the other projects, and any .hdr of yours
-  Objects   44 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
-            columns), shapes, plants and stones, 46 things from hangtown, and the ones you make
+  Objects   71 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+            columns, houses, towers, walls, bridges, ruins), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -67,6 +67,11 @@ GROWN FROM KNOBS
   Surprise me       changes a handful of knobs and colors at once; undo brings it back
   Save              puts yours into the catalog. Place it by hand or give it to a scatter node, which
                     uses three differently grown ones of it.
+  Buildings         from a hut on stilts to a skyscraper: floors, roof, side wing, windows, balconies
+  Towers            castle, lighthouse, onion dome, chimney: sides, lean, twist, what sits on top
+  Walls             "bends round" closes one into an arena, "arched back" makes it a bridge, openings
+                    and stories make an aqueduct
+  "Broken" turns any of these three into a ruin and "overgrown" lets the ivy in.
   Grown pieces mix with shapes and other models in one object. Each has a simpler version that is
   drawn from afar. Export model writes the full one.
 
@@ -104,6 +109,7 @@ SOURCE
   src\worlds.h         the ready-made node worlds and their skies
   src\grow.h           models grown from knobs: a kind is a list of knobs and a function, a ready-made
                        one is a line in PRESETS
+  src\growbuild.h      the houses, towers and walls among them
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

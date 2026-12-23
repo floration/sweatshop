@@ -5,6 +5,7 @@
 #include "plants.h"
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <map>
 #include <mutex>
 
@@ -848,6 +849,8 @@ static void column(const Made& q, Mold& m, bool fine) {
     }
 }
 
+#include "growbuild.h"
+
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
     { "tree", "tree", "Branches grow toward light that fills the crown, and take it from each other.", KNOBS(TREE), { "bark", "leaves", "more leaves" }, tree },
@@ -858,6 +861,9 @@ static const Kind KINDS[] = {
     { "crystal", "crystals", "A cluster, the longest in the middle.", KNOBS(CRYSTAL), { "crystal", "points", "stone" }, crystal },
     { "shroom", "mushrooms", "One, or a whole troop of them.", KNOBS(SHROOM), { "cap", "stem and gills", "spots" }, shroom },
     { "column", "column", "Stacked drums, whole or in ruins.", KNOBS(COLUMN), { "stone", "stains", "moss" }, column },
+    { "house", "building", "Floors of windows under a roof, from a hut to a tower block. Broken makes a ruin of it.", KNOBS(HOUSE), { "walls", "roof", "wood and frames" }, house },
+    { "tower", "tower", "Rings of stone with windows, and something on top.", KNOBS(TOWER), { "stone", "roof", "stripes, trim" }, tower },
+    { "wall", "wall or bridge", "A strip of wall with openings. Bend it round for an arena, arch its back for a bridge.", KNOBS(WALL), { "stone", "other stones", "not used" }, wall },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
@@ -917,11 +923,41 @@ static const Preset PRESETS[] = {
     { "fly agaric", 6, { .35f, 4, .6f, 1.6f, .14f, .7f, .12f, .85f, .5f, 0, .1f, 18, 1, 0 }, { 0xc0281c, 0xeee6d4, 0xfaf4e6 } },
     { "giant toadstool", 6, { 7, 3, .6f, 1.1f, .16f, .5f, .3f, 1.15f, .55f, -.25f, .3f, 14, 1, 0 }, { 0xb06a3c, 0xe0d2b4, 0xe8c890 } },
     { "glowing caps", 6, { 1.4f, 11, .75f, 1.5f, .08f, .2f, .4f, .6f, .75f, -.35f, .15f, 0, 0, 1 }, { 0x58d8c0, 0x88a8b0, 0xffffff } },
-    { "chanterelles", 6, { .22f, 8, .6f, 2.2f, .26f, 0, .35f, .95f, .6f, 1, .5f, 0, 0, 0 }, { 0xe0a030, 0xd8942c, 0xffffff } },
+    { "chanterelles", 6, { .22f, 9, .7f, 3.6f, .26f, 0, .3f, .8f, .6f, 1, .5f, 0, 0, 0 }, { 0xe0a030, 0xd8942c, 0xffffff } },
     // height, width, sides, narrow, grooves, drums, head, broken, slipped, lean, worn, fallen, moss
     { "temple column", 7, { 8, 1.2f, 16, .16f, .8f, 6, 1, 0, 0, 0, .05f, 0, 0 }, { 0xd8ccb4, 0xb09c7c, 0x74843c } },
     { "ruined column", 7, { 8, 1.2f, 14, .14f, .7f, 7, 1, .55f, .5f, .06f, .5f, 6, .45f }, { 0xc4b89e, 0x8c7c62, 0x6c7c38 } },
     { "leaning pillar", 7, { 6, 1.3f, 5, .3f, 0, 4, 0, 0, .7f, .4f, .4f, 4, .3f }, { 0x8a8680, 0x605c58, 0x66763a } },
+    // width, depth, floors, floor height, narrower, wing, stilts, crooked, roof, steep, overhang, swing, chimneys, every, size, shape, lit, walls, broken, overgrown
+    { "cottage", 8, { 8, 6, 1, 2.8f, 0, 0, 0, .12f, 1, 1.05f, .6f, .1f, 1, 2.2f, .35f, 0, .3f, 0, 0, .12f }, { 0xd8ccb4, 0x8a5a3c, 0x5a4434 } },
+    { "timbered house", 8, { 9, 7.5f, 3, 2.7f, 0, 0, 0, .1f, 1, 1.35f, .5f, .1f, 1, 1.8f, .4f, 0, .25f, 1, 0, 0 }, { 0xe4d8bc, 0x7a3f30, 0x4a3428 } },
+    { "crooked house", 8, { 5.5f, 5, 4, 2.6f, 0, 0, 0, .95f, 1, 1.9f, .6f, .35f, 2, 1.9f, .4f, 0, .5f, 1, 0, 0 }, { 0xb8a88c, 0x4a4a5c, 0x3c2c26 } },
+    { "manor", 8, { 20, 10, 2, 3.6f, 0, .6f, 0, 0, 2, .8f, .5f, 0, 4, 2.6f, .5f, 0, .35f, 2, 0, .15f }, { 0xc8b898, 0x5c6470, 0xf0ead8 } },
+    { "town house", 8, { 9, 11, 4, 3.2f, 0, 0, 0, 0, 2, .7f, .4f, 0, 2, 2.1f, .5f, 1, .3f, 2, 0, 0 }, { 0xb06a50, 0x4c4a50, 0xe8dcc4 } },
+    { "apartment block", 8, { 24, 12, 8, 2.9f, 0, 0, 0, 0, 0, .8f, 0, 0, 0, 3, .6f, 0, .35f, 3, 0, 0 }, { 0xc4c0b4, 0x6a6a6a, 0x70828c } },
+    { "stepped skyscraper", 8, { 24, 24, 22, 3.5f, .035f, 0, 0, 0, 0, 1, 0, 0, 0, 3, .85f, 0, .4f, 0, 0, 0 }, { 0x9a8c7c, 0x5c5854, 0xb8a888 } },
+    { "pagoda", 8, { 11, 11, 5, 3.2f, .13f, 0, 0, 0, 3, .75f, 1.5f, .85f, 0, 2.2f, .45f, 0, .5f, 1, 0, 0 }, { 0xb84a34, 0x3c5a50, 0x5a2a22 } },
+    { "hut on stilts", 8, { 5, 4.4f, 1, 2.4f, 0, 0, 2.4f, .2f, 1, 1.4f, .8f, .3f, 0, 1.8f, .35f, 0, .4f, 0, 0, 0 }, { 0x9a7a52, 0xb89a5c, 0x6a4c34 } },
+    { "ruined house", 8, { 11, 8, 2, 3.2f, 0, .4f, 0, 0, 1, 1, .5f, 0, 0, 2.4f, .45f, 0, 0, 0, .6f, .45f }, { 0xa89c86, 0x6a4a3c, 0x5a4a3c } },
+    { "bombed-out block", 8, { 20, 11, 6, 3, 0, 0, 0, 0, 0, .8f, 0, 0, 0, 2.6f, .65f, 0, 0, 0, .68f, .2f }, { 0x9c968c, 0x6a6a6a, 0x60605c } },
+    // height, width, sides, narrow, foot, lean, twist, on top, sticks out, roof, rows, each, size, shape, lit, stripes, rough, broken, overgrown
+    { "castle tower", 9, { 18, 8, 16, .1f, .25f, 0, 0, 1, .4f, 1, 4, 5, .22f, 1, .2f, 0, .75f, 0, .15f }, { 0x9a9488, 0x5c5044, 0x4a3c30 } },
+    { "wizard's tower", 9, { 26, 5.5f, 8, .35f, .5f, .05f, .7f, 2, .75f, 1.7f, 6, 3, .4f, 2, .6f, 0, .6f, 0, .25f }, { 0x8a8494, 0x4a3a7a, 0xd8b050 } },
+    { "lighthouse", 9, { 24, 7, 20, .42f, .25f, 0, 0, 5, .4f, .9f, 5, 2, .3f, 1, .3f, 1, .1f, 0, 0 }, { 0xf0ece0, 0x3a3c44, 0xc43c30 } },
+    { "bell tower", 9, { 24, 5.5f, 4, .08f, .05f, 0, 0, 2, .25f, 1.1f, 4, 4, .75f, 1, 0, 0, .35f, 0, 0 }, { 0xc89a70, 0x8a4834, 0xe8dcc4 } },
+    { "onion tower", 9, { 17, 5, 12, .1f, .1f, 0, 0, 4, .1f, 1.7f, 3, 6, .5f, 1, .4f, 2, .1f, 0, 0 }, { 0xf0e8d8, 0x2f7a6a, 0xd06a4a } },
+    { "factory chimney", 9, { 34, 4, 16, .4f, .3f, 0, 0, 0, .2f, 1, 0, 1, .1f, 0, 0, 0, .5f, 0, 0 }, { 0xa05a44, 0x5c5044, 0xe8dcc4 } },
+    { "broken watchtower", 9, { 16, 7, 14, .12f, .3f, 0, 0, 1, .2f, 1, 4, 4, .28f, 1, 0, 0, .8f, .75f, .5f }, { 0x968e80, 0x5c5044, 0x4a3c30 } },
+    // length, height, thick, stories, bends, back, openings, wide, tall, shape, top, pillars, stone, differ, broken, fallen, overgrown
+    { "garden wall", 10, { 9, 1.6f, .45f, 1, 0, 0, 0, .5f, .8f, 0, 3, .35f, .4f, .8f, 0, 0, .3f }, { 0x9c9284, 0x7c7468, 0 } },
+    { "castle wall", 10, { 26, 8, 2.4f, 1, 0, 0, 0, .5f, .5f, 1, 1, .5f, .8f, .7f, 0, 0, .12f }, { 0x9a9488, 0x7e786e, 0 } },
+    { "castle gate", 10, { 12, 9, 3, 1, 0, 0, 1, .36f, .6f, 2, 1, .9f, .8f, .7f, 0, 0, .1f }, { 0x9a9488, 0x7e786e, 0 } },
+    { "aqueduct", 10, { 60, 20, 2.6f, 2, 0, 0, 8, .74f, .86f, 1, 2, .35f, .9f, .6f, 0, 0, 0 }, { 0xc8b08a, 0xa88c68, 0 } },
+    { "stone bridge", 10, { 24, 3.2f, 4, 1, 0, 2.6f, 3, .74f, .8f, 1, 2, .4f, .6f, .7f, 0, 0, .2f }, { 0x9c948a, 0x7c746a, 0 } },
+    { "arena", 10, { 126, 17, 3, 3, 1, 0, 22, .58f, .74f, 1, 3, .3f, 1.2f, .5f, 0, 0, 0 }, { 0xd0b890, 0xb09468, 0 } },
+    { "ruined arena", 10, { 120, 16, 3, 3, 1, 0, 28, .58f, .74f, 1, 3, .2f, 1.2f, .7f, .6f, 40, .35f }, { 0xc8b08a, 0xa08660, 0 } },
+    { "abbey in ruins", 10, { 28, 13, 1.2f, 1, 0, 0, 5, .52f, .72f, 2, 0, .6f, .6f, .7f, .3f, 24, .5f }, { 0xa8a294, 0x868072, 0 } },
+    { "crumbling wall", 10, { 14, 3, .8f, 1, .08f, 0, 0, .5f, .8f, 0, 0, 0, .5f, .9f, .75f, 22, .5f }, { 0x968e80, 0x766e62, 0 } },
 };
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {

@@ -155,7 +155,7 @@ struct App {
     std::vector<vec3> ranges;
     Node clip = {};
     Pop pop;
-    static const int SKETCH_Y = 6800, CARDS = 280;
+    static const int SKETCH_Y = 10200, CARDS = 420; // 60 rows of 7 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;

@@ -399,6 +399,37 @@ static const Start STARTS[] = {
           m.scatter("shards", "grown:glowing shards", m.node(N_HOLLOWS, "foot of the plates", { { 1, 24 }, { 2, 2 } }, h), { { 0, .5f }, { 1, 21 }, { 2, .5f }, { 3, 50 }, { 5, 2 }, { 6, .5f }, { 7, 1.8f }, { 9, .5f }, { 14, 4 } });
           m.scatter("tree ferns", "grown:tree fern", l, { { 0, .5f }, { 1, 13 }, { 2, .6f }, { 5, 1 }, { 6, .8f }, { 7, 2 }, { 10, .7f }, { 11, .8f }, { 12, 1.24f }, { 14, 5 } });
       } },
+    { "a village", 10,
+      [](Mk& m) {
+          int h = m.node(N_NOISE, "gentle hills", { { 1, 256 }, { 2, 4 }, { 3, .38f }, { 5, -7 }, { 6, 17 } }), l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 8 }, { 2, 16 } }, h);
+          int v = m.node(N_STAMPS, "where people settled", { { 0, 3 }, { 1, 512 }, { 2, 1 }, { 3, 110 }, { 4, 150 }, { 5, .1f }, { 6, 1 }, { 7, 0 }, { 8, 4 } }), in = m.node(N_MATH, "level, in the village", { { 0, 2 } }, v, l), out = m.node(N_MATH, "outside it", { { 0, 1 } }, l, v);
+          m.world(h, 0x6c8a40, -1.5f, 0x3f8098);
+          m.paint("meadow", -1, 0x5f8a3c, 0x9aa04e, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("trodden ground", v, 0x9c8a62, 0x86904e, 4, .4f);
+          m.scatter("cottages", "grown:cottage", in, { { 0, .75f }, { 1, 19 }, { 2, .2f }, { 3, 14 }, { 5, 6.5f }, { 6, .95f }, { 7, 1.1f }, { 8, .1f }, { 13, .15f } });
+          m.scatter("timbered houses", "grown:timbered house", in, { { 0, .6f }, { 1, 27 }, { 2, .2f }, { 3, 12 }, { 5, 7.5f }, { 6, .9f }, { 7, 1.05f }, { 8, .1f }, { 13, .15f }, { 14, 3 } });
+          m.scatter("a tower", "grown:bell tower", in, { { 0, .5f }, { 1, 110 }, { 2, 0 }, { 3, 12 }, { 5, 6 }, { 6, 1 }, { 7, 1.1f }, { 13, 0 }, { 14, 4 } });
+          m.scatter("garden walls", "grown:garden wall", in, { { 0, .4f }, { 1, 17 }, { 2, .4f }, { 3, 14 }, { 5, 5 }, { 6, .7f }, { 7, 1 }, { 9, .7f }, { 14, 5 } });
+          m.scatter("oaks", "grown:oak", out, { { 0, .5f }, { 1, 21 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 6 } });
+          m.scatter("poplars", "grown:poplar", l, { { 0, .3f }, { 1, 26 }, { 2, .7f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 7 } });
+          m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 8 } });
+      } },
+    { "what was left", 2,
+      [](Mk& m) {
+          int h = m.node(N_EROSION, "rain", { { 0, 22 }, { 1, 1.1f }, { 2, .4f } }, m.node(N_NOISE, "hills", { { 1, 230 }, { 2, 5 }, { 3, .42f }, { 5, -8 }, { 6, 24 } }));
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 26 } }, h), n = m.node(N_NOISE, "where the city was", { { 1, 150 }, { 2, 2 }, { 5, -1.2f }, { 6, 2.2f }, { 7, 6 } }), c = m.node(N_MATH, "level city ground", { { 0, 2 } }, l, n);
+          m.world(h, 0x6a7244, -1, 0x4a7468);
+          m.paint("moss and dry grass", -1, 0x5c6e38, 0x8e8850, 2, .2f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 50 }, { 7, 3 } }));
+          m.paint("old streets", c, 0x8a8474, 0x6e7050, 3, .5f);
+          m.scatter("arenas", "grown:ruined arena", l, { { 0, .6f }, { 1, 220 }, { 2, 0 }, { 3, 16 }, { 5, 26 }, { 6, .8f }, { 7, 1.1f }, { 8, .4f }, { 13, .1f } });
+          m.scatter("abbeys", "grown:abbey in ruins", c, { { 0, .5f }, { 1, 62 }, { 2, .2f }, { 3, 18 }, { 5, 13 }, { 6, .8f }, { 7, 1.2f }, { 8, .3f }, { 13, .15f }, { 14, 3 } });
+          m.scatter("houses", "grown:ruined house", c, { { 0, .75f }, { 1, 24 }, { 2, .3f }, { 3, 18 }, { 5, 8 }, { 6, .8f }, { 7, 1.2f }, { 8, .2f }, { 13, .2f }, { 14, 4 } });
+          m.scatter("watchtowers", "grown:broken watchtower", l, { { 0, .4f }, { 1, 80 }, { 2, .1f }, { 3, 22 }, { 5, 7 }, { 6, .8f }, { 7, 1.4f }, { 8, .2f }, { 13, .15f }, { 14, 5 } });
+          m.scatter("bits of wall", "grown:crumbling wall", c, { { 0, .5f }, { 1, 18 }, { 2, .3f }, { 3, 22 }, { 5, 6 }, { 6, .6f }, { 7, 1.2f }, { 8, .15f }, { 9, .8f }, { 14, 6 } });
+          m.scatter("columns", "grown:ruined column", c, { { 0, .5f }, { 1, 19 }, { 2, .6f }, { 5, 3 }, { 6, .6f }, { 7, 1.1f }, { 14, 7 } });
+          m.scatter("trees", "grown:oak", l, { { 0, .4f }, { 1, 24 }, { 2, .7f }, { 5, 4 }, { 6, .5f }, { 7, 1.2f }, { 14, 8 } });
+          m.scatter("grass", "grown:tall grass", l, { { 0, .7f }, { 1, 6 }, { 2, .4f }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 9 } });
+      } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
 
