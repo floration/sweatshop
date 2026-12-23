@@ -393,6 +393,4 @@ def p_prison_straw():
 @on('prison', 100, 56)
 def p_prison_bones(): sub(At(-.4, .3, .1) @ Rot(-40, 'Y') @ Rot(14, 'Z'), lambda: skull('oldbone', 0, 0, .33)); bonerod((.0, .08, .4), (.9, .08, .2)); bonerod((.2, .08, -.3), (.8, .1, .35)); bonerod((-.8, .08, .6), (-.1, .08, .8), .045); [path([(.3 + .15 * i, .04, -.5), (.35 + .15 * i, .22, -.35), (.3 + .15 * i, .05, -.1)], .025, 'oldbone') for i in range(3)]
 
-for _k, _all2 in SCENERY.items():
-    _t = _all2 if 'scenery' in WANT or 'map_' + _k in WANT else {k: v for k, v in _all2.items() if k in WANT}
-    if _t: keep_old(_t); sheet(_t, 'map_' + _k, .055, lambda k: 1, 900)
+# Six more maps are in scenery2.py, which also draws whatever was asked for.

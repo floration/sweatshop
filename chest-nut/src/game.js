@@ -538,6 +538,40 @@ function gradeWorld() {
   g.putImageData(im, 0, 0); g.drawImage(bones, 0, 0);
 }
 fxWorldChanged = gradeWorld;
+// Fog on the maps that have it: two banks of soft noise that wrap around and drift past each other. They cover the ground and
+// what stands on it, never the loot, its labels or the spines. Made again only when the world sliders change its color.
+let fogs = null, fogKey = '';
+function fogBank(cells, seed, thick) {
+  const w = 768, h = 384, c = blank(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), sum = new Float32Array(w * h), smooth = t => t * t * (3 - 2 * t);
+  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let n = cells, amp = 0.5; n <= cells * 8; n *= 2, amp /= 2) {
+    const grid = Array.from({ length: n * n }, rand);
+    for (let y = 0; y < h; y++) {
+      const v = y / h * n, y0 = Math.floor(v), ty = smooth(v - y0), a = y0 * n, b = (y0 + 1) % n * n;
+      for (let x = 0; x < w; x++) {
+        const u = x / w * n, x0 = Math.floor(u), x1 = (x0 + 1) % n, tx = smooth(u - x0), p = grid[a + x0], q = grid[b + x0];
+        sum[y * w + x] += amp * ((p + (grid[a + x1] - p) * tx) * (1 - ty) + (q + (grid[b + x1] - q) * tx) * ty);
+      }
+    }
+  }
+  const color = RGB[nearest(168, 176, 184)], [r, gr, b] = FX.on ? fxWorldColor(color) : color, STEPS = 14;
+  for (let i = 0; i < sum.length; i++) {
+    const t = smooth(clamp((sum[i] - 0.33) / 0.34, 0, 1)), s = Math.floor(t * STEPS + BAYER[((i / w | 0) & 3) * 4 + (i & 3)] / 16) / STEPS;
+    im.data.set([r, gr, b, Math.min(1, s) * thick * 255], i * 4);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+function drawFog() {
+  if (!MAP.now.fog) return;
+  if (!fogs || fogKey !== graded) { fogs = [fogBank(3, 77, 0.5), fogBank(5, 1234, 0.42)]; fogKey = graded; }
+  const t = calm ? 0 : performance.now() / 1000;
+  fogs.forEach((f, i) => {
+    const dx = Math.floor(i ? -t * 7 : t * 12) % f.width, dy = Math.floor(Math.sin(t / 17 + i * 2) * 14) - 20;
+    for (let y = dy; y < H; y += f.height) for (let x = dx > 0 ? dx - f.width : dx; x < W; x += f.width) ux.drawImage(f, x, y);
+  });
+  ux.drawImage(bones, 0, 0);
+}
 const MID = () => TX + SPINE + CW / 2;                 // the middle of the chest tower
 let rush = 0;                                          // chests popped per second lately, sets how fast the tower falls
 let mouth = 0;                                       // where the chests come out, set by resize
@@ -757,6 +791,7 @@ function frame(dt) {
   for (const g of [ux, cx]) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false; }
   cx.clearRect(0, 0, W, H);
   ux.drawImage(back, 0, 0);
+  drawFog();
 
   // things lying on the ground, then the ones in the air
   for (const g of [...G]) {

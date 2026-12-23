@@ -132,7 +132,7 @@ function newMob(near) {
   const kinds = MOB_KINDS.map(k => k.looks.filter(l => from.includes(l))).filter(k => k.length), kind = kinds[Math.floor(Math.random() * kinds.length)];
   return kind[Math.floor(Math.random() * kind.length)];
 }
-// Maps: the ground (tools/maps.py), what stands around on it (tools/scenery.py) and the light, red green blue: brighter where the ground is dark, so all maps are about as bright as the dungeon. The Maps tab picks (maps.js).
+// Maps: the ground (tools/maps.py), what stands around on it (tools/scenery.py, scenery2.py), fog drifting over it (drawFog in game.js) and the light, red green blue: brighter where the ground is dark, so all maps are about as bright as the dungeon. The Maps tab picks (maps.js).
 // A prop: name of its picture without p_ and the map's own prefix, how often, solid (loot lands beside it and it keeps to the sides).
 // Where the part that stands on the ground is much narrower than the picture, like under a tree: how wide that is (1 = all of it) and where its middle is (.5 = the middle).
 const MAPS = [
@@ -144,6 +144,12 @@ const MAPS = [
   { id: 'lava', name: 'Lava dungeon', light: [1.3, 1.15, 1.04], props: [['basalt', 3, 1], ['pool', 2, 1], ['vent', 2, 1], ['glass', 2, 1], ['rock', 2, 1], ['pillar', 2, 1], ['brazier', 1, 1, 0.8], ['demon', 1, 1, 0.88, 0.55], ['ash', 3, 0], ['stones', 5, 0], ['bones', 2, 0]] },
   { id: 'desert', name: 'Desert', light: [1.06, 0.99, 0.88], props: [['cactus', 3, 1, 0.8, 0.53], ['cacti', 3, 1], ['rocks', 3, 1], ['obelisk', 1, 1], ['ruin', 2, 1], ['skull', 1, 1, 0.92, 0.46], ['ribs', 1, 1], ['pots', 2, 1], ['tree', 2, 1, 0.82, 0.45], ['dune', 3, 0], ['bush', 5, 0]] },
   { id: 'prison', name: 'Prison', light: [1.45, 1.39, 1.33], props: [['cage', 2, 1], ['stocks', 2, 1], ['guillotine', 1, 1], ['maiden', 1, 1], ['rack', 1, 1], ['wall', 2, 1], ['block', 1, 1], ['bucket', 2, 1], ['straw', 3, 0], ['bones', 3, 0], ['ball', 3, 0]] },
+  { id: 'spider', name: 'Spider\'s lair', light: [1.62, 1.56, 1.5], props: [['web', 3, 1], ['stalagmites', 3, 1], ['cocoon', 3, 1], ['mother', 2, 1, 0.9], ['eggs', 3, 1], ['burrow', 2, 1], ['shrooms', 2, 1], ['rocks', 3, 1], ['silk', 4, 0], ['bones', 3, 0], ['babies', 4, 0]] },
+  { id: 'blood', name: 'Blood river', light: [1.66, 1.55, 1.44], props: [['tree', 4, 1], ['stakes', 2, 1], ['eyes', 2, 1, 0.7, 0.53], ['font', 1, 1, 0.9], ['heart', 1, 1], ['ferry', 2, 1], ['fangs', 2, 1], ['rocks', 3, 1], ['pool', 3, 0], ['skulls', 4, 0], ['guts', 3, 0]] },
+  { id: 'pyramid', name: 'Pyramid', light: [1.12, 1.04, 0.92], props: [['pillar', 3, 1], ['sarcophagus', 2, 1], ['jackal', 2, 1], ['brazier', 2, 1], ['stele', 2, 1], ['jars', 2, 1], ['treasure', 2, 1], ['scarab', 1, 1], ['blocks', 3, 1], ['sand', 3, 0], ['coins', 4, 0]] },
+  { id: 'temple', name: 'Temple', light: [1.02, 0.97, 0.92], props: [['column', 4, 1], ['fallen', 3, 1], ['arch', 2, 1], ['statue', 2, 1], ['gong', 1, 1], ['altar', 1, 1], ['candles', 2, 1, 0.45], ['basin', 2, 1, 0.62], ['wax', 4, 0], ['rubble', 4, 0], ['offerings', 2, 0]] },
+  { id: 'oasis', name: 'Oasis', light: [1.36, 1.3, 1.16], props: [['palm', 5, 1, 0.72, 0.41], ['palms', 4, 1, 0.56, 0.54], ['tent', 1, 1, 0.8], ['well', 1, 1], ['camp', 1, 1], ['reeds', 3, 1], ['agave', 2, 1, 0.8], ['rocks', 3, 1], ['flowers', 4, 0], ['grass', 5, 0], ['melons', 2, 0]] },
+  { id: 'mist', name: 'Misty graveyard', fog: 1, light: [1.5, 1.5, 1.48], props: [['tree', 5, 1, 0.5, 0.37], ['graves', 4, 1], ['cross', 3, 1], ['angel', 1, 1, 0.6, 0.54], ['crypt', 1, 1], ['fence', 2, 1], ['lamp', 2, 1], ['coffin', 1, 1], ['raven', 2, 1], ['mound', 3, 0], ['grass', 5, 0]] },
 ].map(m => ({ ...m, floor: m.floor || 't_floor_' + m.id, props: m.props.map(([name, often, solid, foot = 1, mid = 0.5]) => ({ name: (m.id === 'dungeon' ? 'p_' : `p_${m.id}_`) + name, often, solid, foot, mid })) }));
 const MAP = { now: MAPS[0] }, propOff = new Set();      // where we are, and the props that are switched off
 const mapOf = k => MAPS.find(m => m.floor === k || m.props.some(p => p.name === k));

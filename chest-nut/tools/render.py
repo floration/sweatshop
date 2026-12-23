@@ -1047,6 +1047,6 @@ if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvi
 if 'garg' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
-for _n in ('maps.py', 'scenery.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))      # the other maps
+for _n in ('maps.py', 'scenery.py', 'scenery2.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))      # the other maps
 if not WANT or 'tiles' in WANT: tiles()
 if not WANT or 'tiles' in WANT or 'floor' in WANT: floor()

@@ -350,6 +350,11 @@ ready.then(async ok => {
       }
       G = keep; check(`${MAPS.length} maps with ${propCount} props, loot lands beside them` + (bad.length ? ': ' + bad : ''), !bad.length && seen.size === MAPS.length);
       const lost = Object.keys(FILES).filter(k => /^(p_|t_floor)/.test(k) && !mapOf(k)); check('every ground and prop is on a map' + (lost.length ? ': ' + lost : ''), !lost.length);
+      {                                                // fog: only on its map, thick in places, clear in others
+        fogs = null; goMap('forest'); drawFog(); const none = !fogs; goMap('mist'); drawFog();
+        const part = fogs.map(f => { const d = f.getContext('2d').getImageData(0, 0, f.width, f.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 60; return n / (d.length / 4); });
+        check(`fog drifts over the graveyard only (${part.map(p => Math.round(p * 100) + '%')})`, none && part.every(p => p > 0.2 && p < 0.85));
+      }
       goMap('snow'); const tap = q => mapPage.querySelector(q).click(), has = n => props.some(p => p.name === n); let fine = has('p_snow_pine'); tap('[data-prop="p_snow_pine"]'); fine &&= !has('p_snow_pine') && JSON.parse(localStorage.getItem(MAP_KEY)).off.join() === 'p_snow_pine'; tap('[data-prop="p_snow_pine"]'); fine &&= has('p_snow_pine');
       openNote('p_desert_ribs'); tap('[data-solo]'); fine &&= MAP.now.id === 'desert' && props.length > 0 && props.every(p => p.name === 'p_desert_ribs'); tap('[data-solo]'); fine &&= !propOff.size;
       noteText.value = 'longer'; noteText.dispatchEvent(new Event('input', { bubbles: true })); openNote('t_floor_desert'); noteText.value = 'redder'; noteText.dispatchEvent(new Event('input', { bubbles: true })); openNote('');
