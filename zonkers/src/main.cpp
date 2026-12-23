@@ -246,8 +246,8 @@ static void hear(float dt) { // what this frame sounded like
     A.speed = night ? P.s.fovK : 0;
     A.rain = night ? g.rain : 0;
     A.night = night ? P.f.air.night : .6f;
-    A.band.boss = night && !g.bosses.empty() && !g.won;
-    A.band.want = !night ? .22f : g.won ? .1f : clampf(.18f + g.mobs.size() / 170.0f + g.now / NIGHT * .35f, 0, 1);
+    A.band.boss = night && !g.bosses.empty();
+    A.band.want = !night ? .22f : clampf(.18f + g.mobs.size() / 170.0f + g.now / NIGHT * .35f, 0, 1);
     if (night && g.hand.frenzy > 0 && g.mode == MD_PLAY) A.band.want = 1;
     A.band.muffle = night && g.mode == MD_PLAY ? 0 : P.page == PG_TITLE ? .15f : .75f;
     if (g.mode == MD_DEAD) A.band.muffle = 1;

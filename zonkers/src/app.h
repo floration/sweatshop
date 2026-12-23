@@ -84,8 +84,8 @@ struct App {
                     overT += dt;
                     g.effects(dt);
                     if (overT > 2.0f) finish();
-                } else if (g.mode == MD_DAWN)
-                    finish();
+                }
+                if (g.bank) g.bank = false, wantSave = true;
                 s.live(g.land, g.me.pos, len(g.me.vel), dt, g.bang);
                 g.bang = 0;
             }
@@ -119,7 +119,7 @@ struct App {
             f.hurt = g.me.hurt;
             f.low = g.mode == MD_DEAD ? 0 : smooth(.38f, .1f, g.me.hp / tmax(1.0f, g.me.maxHp));
             f.speed = clampf(s.fovK, 0, 1) * .7f;
-            if (g.won && g.dawnT > 0) f.flash = V(.16f, .11f, .05f) * smooth(4, 5, g.dawnT);
+            if (g.dawnT > 0) f.flash = V(.16f, .11f, .05f) * smooth(4, 5, g.dawnT);
             if (page == PG_OVER) g.effects(dt); // let the smoke clear
             bool over = page != PG_PLAY || g.mode == MD_CARDS || g.mode == MD_BOX;
             if (over) f.blur = .85f;
@@ -211,7 +211,7 @@ struct App {
         u.rect(x, y + h - 2, q, 2, mix(c, INK, .3f), 1);
     }
     void clockText(char* b, size_t n) {
-        float h = 20 + g.now / NIGHT * 10;
+        float h = g.day() ? 30 + (g.lapT() - NIGHT) / DAY * 14 : 20 + g.lapT() / NIGHT * 10;
         int mm = (int)(h * 60), hh = (mm / 60) % 24;
         snprintf(b, n, "%d:%02d", (hh + 11) % 12 + 1, mm % 60);
     }
@@ -248,7 +248,8 @@ struct App {
         // the hour
         char b[128];
         clockText(b, sizeof b);
-        u.text(cx, 14, b, g.now >= NIGHT && !g.won ? TOMATO : PAPER, 3, 1, 1);
+        u.text(cx, 14, b, g.day() ? MUSTARD : PAPER, 3, 1, 1);
+        u.textf(cx, 47, PAPER, 1, 1, 1, "%s %d   %d:%02d", g.day() ? "day" : "night", g.lap() + 1, (int)g.now / 60, (int)g.now % 60);
         // kills and coins
         u.textf(10, 14, PAPER, 2, 0, 1, "%d", p.kills);
         u.icon(I_COIN, 8, 40, 1, 1, true);
@@ -316,7 +317,7 @@ struct App {
         if (g.mode == MD_CARDS || g.mode == MD_BOX) return;
         armory(W, H);
         // the boss
-        float by = 48;
+        float by = 63;
         for (int i : g.bosses) {
             if (i >= (int)g.mobs.size() || g.mobs[i].dead || g.mobs[i].kind < BOSS0) continue;
             const Mob& e = g.mobs[i];
@@ -548,6 +549,9 @@ struct App {
                     snprintf(lv, sizeof lv, "LEVEL %d", g.pass[c.id] + 1);
                 else
                     snprintf(lv, sizeof lv, "NEW JUNK");
+            } else if (c.type == 4) {
+                name = OVERS[c.id].name, mesh = OVERS[c.id].mesh, what = OVERS[c.id].what;
+                snprintf(lv, sizeof lv, "OVERTIME %d", g.over[c.id] + 1);
             } else if (c.type == 2)
                 name = "POCKET CHANGE", what = "A few more coins.";
             else
@@ -648,7 +652,7 @@ struct App {
     void title() {
         const float H = u.H;
         logo(46, H * .10f, 8);
-        u.text(52, H * .10f + 92, "a long night in the suburbs", PAPER, 2, 0, 1);
+        u.text(52, H * .10f + 92, "an endless night in the suburbs", PAPER, 2, 0, 1);
         static const char* N[7] = { "GO OUT", "THE SHED", "CHORES", "FIELD GUIDE", "HOW TO", "OPTIONS", "QUIT" };
         static const int P[7] = { PG_PEOPLE, PG_SHED, PG_CHORES, PG_GUIDE, PG_HELP, PG_OPTIONS, -1 };
         float y = H * .10f + 138;
@@ -721,10 +725,7 @@ struct App {
             if (have) {
                 snprintf(b, sizeof b, "danger +%d%%  coins +%d%%", (int)(c.hard * 100 - 99.5f), (int)(c.pay * 100 - 99.5f));
                 u.text(x + 14, yy + 124, i ? b : "a good place to start", FADED);
-                if (m.dawn[i])
-                    u.text(x + cw - 14, yy + 124, "SUNRISE", TOMATO, 1, 2);
-                else if (best)
-                    u.textf(x + cw - 14, yy + 124, FADED, 1, 2, 0, "%d:%02d", best / 60, best % 60);
+                if (best) u.textf(x + cw - 14, yy + 124, m.dawn[i] ? TOMATO : GRAPE, 1, 2, 0, "best %d:%02d", best / 60, best % 60);
             }
             if (!p) continue;
             if (have) {
@@ -917,7 +918,7 @@ struct App {
             u.text(x + 180, y + 14 + i * 17, K[i][1], INK);
         }
         u.para(x + 24, y + 228, 572,
-               "You aim one gun yourself; the rest of what you carry fires by itself. Pick up gems, choose something, live until six.\n"
+               "You aim one gun yourself; the rest of what you carry fires by itself. Pick up gems, choose something, last as long as you can. It never ends: every sunrise pays, and every night is worse than the one before.\n"
                "Stop enough of them by hand and a better gun comes down on a balloon: revolver, hunting rifle, MP9. Every one of them has a weak spot, mostly at the top.\n"
                "Street lamps, drums, grills, hydrants and parked cars can be shot too, and it is best done in company.\n"
                "A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that goes with it. Whoever wears a crown has a box.\n"
@@ -961,6 +962,7 @@ struct App {
             u.text(x + 386, yy + 5, b, GRAPE, 1, 2);
         }
         u.text(x + 386, y + 200, "damage done", FADED, 1, 2);
+        if (g.overs()) u.textf(x + 14, y + 200, TEAL, 1, 0, 0, "overtime cards: %d", g.overs());
         int n = 0, all = 0;
         for (int i = 0; i < PS_COUNT; i++) all += g.pass[i] > 0;
         float gap = all > 1 ? tmin(62.0f, floorf(344.0f / (all - 1))) : 62;
@@ -973,21 +975,25 @@ struct App {
     }
     void over() {
         const float W = u.W, H = u.H;
-        bool dawn = g.won;
-        u.text(W * .5f, 22, dawn ? "GOOD MORNING" : g.mode == MD_DEAD ? "YOU WENT ZONKERS" : "HOME AGAIN", dawn ? MUSTARD : TOMATO, u.W > 900 ? 6 : 4, 1, 1, 1, 3);
-        char b[128];
-        if (!dawn && g.mode == MD_DEAD && g.killer >= 0)
+        u.text(W * .5f, 22, g.mode == MD_DEAD ? "YOU WENT ZONKERS" : "HOME AGAIN", g.mode == MD_DEAD ? TOMATO : MUSTARD, u.W > 900 ? 6 : 4, 1, 1, 1, 3);
+        char b[128], c[200];
+        if (g.mode == MD_DEAD && g.killer >= 0)
             snprintf(b, sizeof b, "%s got you", FOES[g.killer].name);
-        else if (!dawn && g.mode == MD_DEAD)
+        else if (g.mode == MD_DEAD)
             snprintf(b, sizeof b, "That was a car. You stood next to it.");
         else
-            snprintf(b, sizeof b, dawn ? "The kettle is on. Nobody will believe any of this." : "Locked the door. Twice.");
-        u.text(W * .5f, 86, b, PAPER, 1, 1, 1);
+            snprintf(b, sizeof b, "Locked the door. Twice.");
+        bool record = g.now > g.bestWas;
+        if (record)
+            snprintf(c, sizeof c, "%s   LONGEST YET", b);
+        else
+            snprintf(c, sizeof c, "%s   longest here: %d:%02d", b, (int)g.bestWas / 60, (int)g.bestWas % 60);
+        u.text(W * .5f, 86, c, record ? MUSTARD : PAPER, 1, 1, 1);
         float x = W * .5f - 330, y = 112;
         u.sheet(x, y, 236, 278, PAPER, 22);
-        char ck[16];
-        clockText(ck, sizeof ck);
-        const char* L[6] = { "made it to", "level", "stopped", "coins", "heads stomped", "damage taken" };
+        char ck[48];
+        snprintf(ck, sizeof ck, "%d:%02d, %s %d", (int)g.now / 60, (int)g.now % 60, g.day() ? "day" : "night", g.lap() + 1);
+        const char* L[6] = { "lasted","level", "stopped", "coins", "heads stomped", "damage taken" };
         for (int i = 0; i < 6; i++) {
             float yy = y + 14 + i * 24;
             u.text(x + 14, yy, L[i], INK);
@@ -1001,13 +1007,6 @@ struct App {
         if (!n) u.text(x + 14, y + 166, "no new chores done", FADED);
         gearList(x + 260, y);
         float by = H - 100;
-        if (dawn && g.mode == MD_DAWN && u.button(W * .5f - 330, by, 200, "STAY UP", MUSTARD)) {
-            g.endless = true;
-            g.mode = MD_PLAY;
-            g.now = NIGHT + 1;
-            go(PG_PLAY);
-            return;
-        }
         if (u.button(W * .5f - 100, by, 200, "ONCE MORE", LEAF)) {
             play(S_GONG);
             startNight();

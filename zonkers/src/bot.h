@@ -160,6 +160,7 @@ struct Bot {
                 for (const WSlot& w : g.guns) pair |= WEAPS[w.id].pair == c.id;
                 s += (pair && !g.pass[c.id] ? 3.6f : 1.4f) + (c.id == PS_SAUCE || c.id == PS_COFFEE || c.id == PS_BAG ? 1.2f : 0);
             }
+            if (c.type == 4) s += c.id == OV_DMG ? 1.3f : c.id == OV_HP ? .8f : .3f;
             if (s > bs) bs = s, b = (int)i;
         }
         g.choose(b);

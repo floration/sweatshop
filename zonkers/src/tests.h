@@ -120,7 +120,7 @@ static void playFor(Bot& b, float until, bool godly) {
     const float dt = 1 / 60.0f;
     float uw = (float)R.W / R.uiScale(), uh = (float)R.H / R.uiScale();
     (void)uw, (void)uh;
-    while (P.g.now < until && P.g.mode != MD_DEAD && P.g.mode != MD_DAWN) {
+    while (P.g.now < until && P.g.mode != MD_DEAD) {
         if (P.g.mode == MD_CARDS) b.pick(P.g);
         if (P.g.mode == MD_BOX) P.g.closeBox();
         if (godly) P.g.me.hp = tmax(P.g.me.hp, P.g.me.maxHp * .5f);
@@ -138,8 +138,8 @@ static void shotGame(int st) {
     sendLand();
     Bot b;
     float uw = (float)R.W / R.uiScale(), uh = (float)R.H / R.uiScale();
-    static const float AT[9] = { 20, 100, 215, 262, 400, 505, 640, 700, 872 };
-    for (int i = 0; i < 9; i++) {
+    static const float AT[13] = { 20, 100, 215, 262, 400, 505, 640, 700, 872, 902, 990, 1083, 1500 };
+    for (int i = 0; i < 13; i++) {
         playFor(b, AT[i], true);
         if (P.g.mode != MD_PLAY && P.g.mode != MD_CARDS && P.g.mode != MD_BOX) break;
         // look at the crowd
@@ -156,7 +156,11 @@ static void shotGame(int st) {
         u32 a = 0, c = 0;
         for (int m = 0; m < M_COUNT; m++) a += (u32)(P.f.inst[0][m].size() + P.f.inst[3][m].size()), c += (u32)P.f.inst[2][m].size();
         LOG("%s: t %.0f mobs %u inst %u shadow %u fx %u ui %u lvl %d", n, P.g.now, (u32)P.g.mobs.size(), a, c, (u32)P.f.fx.size(), (u32)P.f.ui.size(), P.g.me.level);
-        if (i == 1 || i == 4) {
+        if (i == 1 || i == 4 || i == 12) {
+            if (i == 12) { // nothing left to learn
+                for (WSlot& w : P.g.guns) w.lvl = WMAX;
+                for (int& k : P.g.pass) k = k ? PMAX : 0;
+            }
             P.g.owed = 1;
             P.g.deal();
             P.g.mode = MD_CARDS;
@@ -319,7 +323,7 @@ static void bots(int st, float skill, float perks, int nights) {
         LARGE_INTEGER fq, t0, t1;
         QueryPerformanceFrequency(&fq);
         QueryPerformanceCounter(&t0);
-        while (P.g.mode != MD_DEAD && P.g.mode != MD_DAWN && guard++ < 60 * 60 * 22) {
+        while (P.g.mode != MD_DEAD && guard++ < 60 * 60 * 90) {
             if (P.g.mode == MD_CARDS) b.pick(P.g);
             if (P.g.mode == MD_BOX) P.g.closeBox();
             P.g.update(dt, b.play(P.g, dt));
@@ -335,17 +339,17 @@ static void bots(int st, float skill, float perks, int nights) {
         (void)hurtBy;
         const Game& g = P.g;
         total += g.now;
-        dawns += g.won;
+        dawns += g.suns > 0;
         char w[400];
         snprintf(w, sizeof w, " HAND %d/%d/%d s, %d kills, %d weak, %d frenzies, %d ducks:%.0fk", got[1], got[2], got[3], g.hand.kills, g.hand.weak, frenzies, g.ducks, g.handW.dealt / 1000);
         for (const WSlot& q : g.guns) {
             size_t L = strlen(w);
             snprintf(w + L, sizeof w - L, " %s%d%s:%.0fk", WEAPS[q.id].name, q.lvl, q.evo ? "*" : "", q.dealt / 1000);
         }
-        LOG("st%d p%d sk%.1f pk%.1f: %4.0f s %s lvl %d (3m %d 6m %d 9m %d 12m %d) kills %d coins %d most %d by %s hurt %.0f | %.2f ms/step |%s", st, P.person, skill, perks, g.now, g.won ? "DAWN" : "dead", g.me.level, lv[0], lv[1], lv[2], lv[3], g.me.kills, g.me.coins, most,
+        LOG("st%d p%d sk%.1f pk%.1f: %4.0f s %d suns, %d overtime, lvl %d (3m %d 6m %d 9m %d 12m %d) kills %d coins %d most %d by %s hurt %.0f | %.2f ms/step |%s", st, P.person, skill, perks, g.now, g.suns, g.overs(), g.me.level, lv[0], lv[1], lv[2], lv[3], g.me.kills, g.me.coins, most,
             g.killer >= 0 ? FOES[g.killer].name : "-", g.dealtMe, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / tmax(1, guard), w);
     }
-    LOG("== stage %d skill %.1f perks %.1f: average %.0f s, %d of %d dawns", st, skill, perks, total / nights, dawns, nights);
+    LOG("== stage %d skill %.1f perks %.1f: average %.0f s, %d of %d saw a sunrise", st, skill, perks, total / nights, dawns, nights);
 }
 static int runTests(const char* cmd) {
     char lg[256];

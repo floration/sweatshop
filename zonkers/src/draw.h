@@ -19,13 +19,17 @@ static const Hour HOURS[] = {
     { 1.0f, { 1.45f, .92f, .56f }, { .56f, .54f, .68f }, { .38f, .30f, .26f }, { 1.05f, .70f, .50f }, { 1.60f, .95f, .45f }, { .30f, .46f, .78f }, { .60f, .44f, .54f }, { 1.50f, .98f, .70f }, .00f, .1f, 260, 0 },
 };
 
-static Air airAt(float t, float rain = 0, float danger = 0) { // t: 0 eight in the evening, 1 six in the morning
-    t = clampf(t, 0, 1);
+static const Hour NOON = { .5f, { 1.42f, 1.24f, .98f }, { .50f, .60f, .78f }, { .36f, .35f, .29f }, { .62f, .76f, .90f }, { 1.05f, .98f, .84f }, { .15f, .36f, .76f }, { .62f, .68f, .80f }, { 1.25f, 1.22f, 1.16f }, .00f, .0f, 290, 0 };
+
+static Air airAt(float t, float rain = 0, float danger = 0) { // t: 0 eight in the evening, 1 six in the morning, 2 eight again
+    t = clampf(t, 0, 2);
     const int N = sizeof HOURS / sizeof HOURS[0];
+    const float up = t - 1; // how far the day is
+    t = tmin(t, 1.0f);
     int i = 0;
     while (i < N - 2 && t > HOURS[i + 1].t) i++;
-    const Hour &a = HOURS[i], &b = HOURS[i + 1];
-    float k = smooth(a.t, b.t, t);
+    const Hour &a = up <= 0 ? HOURS[i] : up < .5f ? HOURS[N - 1] : NOON, &b = up <= 0 ? HOURS[i + 1] : up < .5f ? NOON : HOURS[0];
+    float k = up <= 0 ? smooth(a.t, b.t, t) : up < .5f ? smooth(0, .35f, up) : smooth(.65f, 1, up);
     Air o = {};
     o.keyCol = mix(a.key, b.key, k);
     o.sky = mix(a.sky, b.sky, k);
@@ -42,6 +46,7 @@ static Air airAt(float t, float rain = 0, float danger = 0) { // t: 0 eight in t
     float se = morning ? lerpf(-.28f, .30f, (t - .85f) / .15f) : lerpf(.26f, -.26f, t / .16f); // how high the sun is
     se = clampf(se, -.5f, .5f);
     o.sun = morning ? norm(V(.92f, se, -.38f)) : norm(V(-.90f, se, .42f));
+    if (up > 0) se = lerpf(.30f, .26f, up) + 1.1f * sinf(up * PI), o.sun = norm(V(lerpf(.92f, -.90f, up), se, lerpf(-.38f, .42f, up))); // over the roofs to the other side
     o.sunV = smooth(-.26f, .02f, se);
     float mt = (t - .10f) / .82f, ma = lerpf(.12f, PI - .12f, clampf(mt, 0, 1));
     o.moon = norm(V(cosf(ma) * .85f, sinf(ma) * .95f + .03f, .46f));

@@ -1,7 +1,7 @@
 ZONKERS
 =======
 A first-person survivors game. It is eight in the evening and everything in town goes zonkers: the teeth, the gnomes,
-the shopping carts, the ice cream van, in the end a house. Live until six in the morning. The world is hangtown's city,
+the shopping carts, the ice cream van, in the end a house. It never ends: last as long as you can. The world is hangtown's city,
 turned the right way up and put on the ground. It wraps, so there is no edge.
 
 Run zonkers_prebuilt.exe. Windows 10 or 11 and a graphics card with Vulkan 1.3. Nothing to install.
@@ -37,7 +37,16 @@ A NIGHT
   Red circles are where something lands. Low red waves can be jumped. Heads can be stomped.
   Trolleys can be lured into walls, boomloons popped over their friends, hydrants kicked open and ridden up,
   crates and bins broken for coins.
-  Four bosses: at four, eight and eleven minutes, and one at fourteen that you have to beat to see the sun come up.
+  Four bosses in the first night, at four, eight, eleven and fourteen minutes.
+
+IT NEVER ENDS
+  A night takes 15 minutes. At six the sun comes up and pays you (more every time), a short day follows with the ice cream
+  van at noon, and at eight the next night begins: more of everything, tougher every minute, bosses every four minutes and
+  from the third night on more than one at a time. Every evening the town is put back together: lamps, vending machines,
+  phones, drums, shooting stands and ducks.
+  When there is nothing left to learn, the cards turn into overtime cards. Those have no last level.
+  The clock under the hour counts how long you have lasted, and every place remembers your longest run. Coins are saved at
+  every sunrise, when you die and when you go home.
 
 BETWEEN NIGHTS
   Coins go to THE SHED: 22 upgrades that stay for good. You can take them all back for the full price.

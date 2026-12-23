@@ -2,7 +2,7 @@
 #pragma once
 #include "puppets.h"
 
-static const float NIGHT = 15 * 60; // seconds from eight in the evening to six in the morning
+static const float NIGHT = 15 * 60, DAY = 3 * 60, LAP = NIGHT + DAY; // seconds from eight in the evening to six in the morning, and back to eight. It never stops
 
 enum Snd {
     S_NAIL,
@@ -92,7 +92,7 @@ static const int RANKS = 4;
 static const float RANK_AT[RANKS] = { 7, 18, 36, 62 };
 static const char* const RANK_SAY[RANKS + 1] = { "", "NICE", "WILD", "BANANAS", "TOTALLY ZONKERS" };
 static const char* const SHOUT_LOUD[] = { "KEEP IT DOWN OUT THERE!", "SOME OF US WORK TOMORROW!", "NOT THE BEGONIAS!", "NICE SHOT, KID!", "IT IS A SCHOOL NIGHT!", "GET THE GNOME! THE GNOME!", "I AM WRITING A LETTER ABOUT THIS!", "THAT WAS MY GOOD WINDOW!", "DO THE LEAF BLOWER GUY NEXT!", "AIM FOR THE HEAD!" };
-static const char* const SHOUT_IDLE[] = { "HAS ANYBODY SEEN MY TOASTER?", "HONEY, THE WASHER IS LOOSE!", "DID YOU ORDER TEETH?", "WHO LEFT THE GNOMES OUT?", "THE HOUSE NEXT DOOR JUST BLINKED!", "MY LAWN IS HISSING!", "IS IT SIX YET?", "SHOPPING CARTS! AGAIN!", "IF THAT IS THE ICE CREAM VAN, DO NOT OPEN!", "THERE IS A DUCK ON THE LAMP!" };
+static const char* const SHOUT_IDLE[] = { "HAS ANYBODY SEEN MY TOASTER?", "HONEY, THE WASHER IS LOOSE!", "DID YOU ORDER TEETH?", "WHO LEFT THE GNOMES OUT?", "THE HOUSE NEXT DOOR JUST BLINKED!", "MY LAWN IS HISSING!", "DOES THIS EVER STOP?", "SHOPPING CARTS! AGAIN!", "IF THAT IS THE ICE CREAM VAN, DO NOT OPEN!", "THERE IS A DUCK ON THE LAMP!" };
 
 // ---- weapons
 enum Weap { WP_NAILER, WP_PLATES, WP_ZAPPER, WP_BOWL, WP_ROCKET, WP_RECORD, WP_FLAMINGO, WP_BOOMBOX, WP_PAINT, WP_BEES, WP_COUNT };
@@ -204,7 +204,24 @@ static const Shift SHIFTS[16] = {
     { { E_TROLLEY, E_BROLLY, E_LAMPER, E_GNASHER, E_BOOMLOON }, 145, .14f, -1 },
     { { E_WASHER, E_GNOME, E_TV, E_BOOKBAT, E_GNASHER }, 170, .11f, -1 },
     { { E_GNASHER, E_POPPER, E_CONE, E_BOOKBAT, E_TROLLEY }, 130, .16f, E_HOUSE },
-    { { E_LAMPER, E_WASHER, E_TV, E_GNASHER, E_GNOME }, 200, .09f, -1 }, // only for those who stay up
+    { { E_LAMPER, E_WASHER, E_TV, E_GNASHER, E_GNOME }, 200, .09f, -1 }, // from the second night on
+};
+static const Shift DAYSHIFT = { { E_GNASHER, E_CONE, E_TROLLEY, E_BROLLY, E_HOOVER }, 95, .20f, E_VAN }; // the van comes at noon, like vans do
+static const float LATE = 1.07f;                              // from the first sunrise on everything also gets this much tougher every minute
+static const float BOSS_LATE[4] = { 40, 12, 6, 2.7f };         // after the first night a boss has to keep up with what you carry by then
+// what the cards say when there is nothing left to learn. No end to these
+enum Over { OV_DMG, OV_HP, OV_HAND, OV_REGEN, OV_CRIT, OV_REACH, OV_COUNT };
+struct ODef {
+    const char *name, *what;
+    int mesh, max;
+};
+static const ODef OVERS[OV_COUNT] = {
+    { "MORE OF THE SAME", "damage +10%. There is always more of this.", W_NAIL, 1 << 20 },
+    { "LATE DINNER", "health +12%, and it heals you some", I_BURGER, 1 << 20 },
+    { "ITCHY FINGER", "the gun you fire yourself: damage +15%", W_REVOLVER, 1 << 20 },
+    { "SECOND WIND", "heals 0.4 a second more", P_BANDAID, 1 << 20 },
+    { "SORE SPOTS", "critical hits do 25% more", P_HORSESHOE, 1 << 20 },
+    { "WIDE LOAD", "reach and size +4%", P_LENS, 12 },
 };
 enum Event { EV_NONE, EV_STAMPEDE, EV_BLACKOUT, EV_GNOMES, EV_BROLLIES, EV_TEETH };
 struct Plan {
@@ -278,7 +295,7 @@ static const SDef PLACES[STAGES] = {
     { "THE PARK", "Dark, big trees, nowhere to hide.", "beat Father Time's Up", 1.30f, 1.5f },
     { "THE WORKS", "Chimneys that never go out.", "see the sun come up in old town", 1.55f, 1.8f },
     { "DOWNTOWN", "Goes up a long way.", "see the sun come up in the park", 1.85f, 2.2f },
-    { "THE TEETH", "Bare rock. Something chewed on it.", "see the sun come up downtown", 2.7f, 2.8f },
+    { "THE TEETH", "Bare rock. Something chewed on it.", "see the sun come up downtown", 2.4f, 2.8f },
 };
 
 // ---- chores: small goals that pay

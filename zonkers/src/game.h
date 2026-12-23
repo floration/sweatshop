@@ -150,9 +150,9 @@ struct WS {
     int n, pierce;
 };
 struct Card {
-    int type, id; // 0 weapon, 1 junk, 2 coins, 3 burger
+    int type, id; // 0 weapon, 1 junk, 2 coins, 3 burger, 4 overtime
 };
-enum Mode { MD_PLAY, MD_CARDS, MD_BOX, MD_DEAD, MD_DAWN };
+enum Mode { MD_PLAY, MD_CARDS, MD_BOX, MD_DEAD };
 struct BoxItem {
     int type, id;
     bool evo;
@@ -165,7 +165,10 @@ struct Game {
     int stage = 0, person = 0;
     Mode mode = MD_PLAY;
     float now = 0, dt = 0;
-    bool endless = false, won = false;
+    int suns = 0, lapWas = 0, boss2Min = -1; // suns: how many times it came up
+    int over[OV_COUNT] = {};
+    bool bank = false; // coins are safe, write it down
+    float bestWas = 0;
     float hard = 1;
     // me
     struct Player {
@@ -249,7 +252,16 @@ struct Game {
     vec3 eye() const { return me.pos + V(0, me.slide ? 1.05f : 1.62f, 0); }
     vec3 chest() const { return me.pos + V(0, 1.0f, 0); }
     float minute() const { return now / 60; }
-    float nightT() const { return endless ? lerpf(1, .5f, smooth(NIGHT, NIGHT + 40, now)) : tmin(1.0f, now / NIGHT) * .985f + (won ? .015f : 0); }
+    int lap() const { return (int)(now / LAP); }         // 0 is the first night
+    float lapT() const { return now - lap() * LAP; }     // seconds since eight
+    bool day() const { return lapT() >= NIGHT; }
+    float nightT() const { return day() ? 1 + (lapT() - NIGHT) / DAY : lapT() / NIGHT; } // 0 eight, 1 six, 2 eight again
+    float late() const { return now > NIGHT ? powf(LATE, (now - NIGHT) / 60) : 1; }
+    int overs() const {
+        int n = 0;
+        for (int k : over) n += k;
+        return n;
+    }
 
     // ---------------------------------------------------------------- setting out
     void begin(Meta* m, int stage_, int person_, u32 seed) {
@@ -296,7 +308,11 @@ struct Game {
         eliteT = 75;
         planAt = 0;
         bossMin = meet = dare = killer = -1;
-        endless = won = settled = false;
+        settled = bank = false;
+        suns = lapWas = 0;
+        boss2Min = -1;
+        memset(over, 0, sizeof over);
+        bestWas = m->best[stage];
         banked = 0;
         xpFrac = gemRun = dawnT = 0;
         extra.clear();
@@ -405,9 +421,8 @@ struct Game {
                 float s = -land.samp(land.road, p.x + d.x * 3, p.z + d.z * 3);
                 if (s > best) best = s, a = q * PI / 8;
             }
-            vec3 rt = V(cosf(a), 0, sinf(a));
-            for (int k = 0; k < 5; k++) toys.push_back({ k == 2 || R() < .25f ? (int)TY_BOTTLE : (int)TY_CAN, n, canon(p + rt * (-.68f + k * .34f + R(-.04f, .04f)) + V(0, .92f, 0)), V(0, 0, 0), R(0, 6), 0, 0, false });
-            stands[n++] = { p, a, 5 };
+            stands[n] = { p, a, 0 };
+            stock(n++);
             Shape b = {};
             b.c = p + V(0, .46f, 0);
             b.h = V(.90f, .45f, .22f);
@@ -416,7 +431,32 @@ struct Game {
             b.up = true;
             land.addShape(b);
         }
-        // rubber ducks, up on the lamps
+        placeDucks();
+    }
+    void stock(int n) { // five things on a plank
+        vec3 rt = V(cosf(stands[n].yaw), 0, sinf(stands[n].yaw));
+        for (int k = 0; k < 5; k++) toys.push_back({ k == 2 || R() < .25f ? (int)TY_BOTTLE : (int)TY_CAN, n, canon(stands[n].p + rt * (-.68f + k * .34f + R(-.04f, .04f)) + V(0, .92f, 0)), V(0, 0, 0), R(0, 6), 0, 0, false });
+        stands[n].left = 5;
+    }
+    void mend() { // every evening somebody has put the town back together, except for what you are standing next to
+        for (size_t i = sooty.size(); i-- > 0;) land.things[sooty[i].first].tint = sooty[i].second;
+        sooty.clear();
+        if (lampsWere.size() == land.lamps.size()) land.lamps = lampsWere;
+        for (int i : smash)
+            if (len(delta(land.things[i].p, me.pos)) > 12) land.things[i].gone = false;
+        for (Spot& s : spots) {
+            if (s.kind == SP_VEND) s.state = 3;
+            if (s.kind == SP_PHONE && s.state == 2) s.state = 0;
+            if (s.kind == SP_HYDRANT && s.state == 2) s.state = 0, land.things[s.thing].gone = false;
+        }
+        for (int n = 0; n < 12; n++)
+            if (stands[n].yaw + stands[n].p.x + stands[n].p.z != 0 && stands[n].left <= 0) stock(n);
+        for (size_t i = 0; i < toys.size(); i++)
+            if (toys[i].kind == TY_DUCK) toys.erase(toys.begin() + i), i--;
+        ducks = ducksAll = 0;
+        placeDucks();
+    }
+    void placeDucks() { // rubber ducks, up on the lamps
         for (int tries = 0; ducksAll < 20 && tries < 900 && !land.lamps.empty(); tries++) {
             vec3 p = land.lamps[RI((int)land.lamps.size())] + V(0, .28f, 0);
             float up = p.y - land.ground(p.x, p.z);
@@ -469,8 +509,11 @@ struct Game {
         st.hook = (float)k[K_ROPE];
         st.amount = k[K_AMOUNT] + c.amount + (pass[PS_BAG] >= 2) + (pass[PS_BAG] >= 5);
         st.dashes = 2 + k[K_DASH];
+        st.dmg *= 1 + .10f * over[OV_DMG];
+        st.area *= 1 + .04f * over[OV_REACH];
+        st.regen += .4f * over[OV_REGEN];
         float old = me.maxHp;
-        me.maxHp = floorf(100 * (1 + .10f * k[K_HP]) * (1 + c.hp) * (1 + .18f * pass[PS_SODA]));
+        me.maxHp = floorf(100 * (1 + .10f * k[K_HP]) * (1 + c.hp) * (1 + .18f * pass[PS_SODA]) * (1 + .12f * over[OV_HP]));
         if (old > 0 && me.maxHp > old) me.hp += me.maxHp - old;
     }
     WS stat(const WSlot& g) const {
@@ -657,9 +700,8 @@ struct Game {
         e.id = nextId++;
         e.kind = kind;
         e.p = canon(p);
-        float m = minute(), grow = (1 + .29f * m + .118f * m * m) * hard;
-        if (endless) grow *= powf(1.35f, m - 15);
-        if (kind >= BOSS0) grow = 1.25f * hard * (endless ? powf(1.35f, m - 15) : 1);
+        float m = minute(), grow = (1 + .29f * m + .118f * m * m) * hard * late();
+        if (kind >= BOSS0) grow = 1.25f * (now < NIGHT ? hard : BOSS_LATE[kind - BOSS0] * grow / 32);
         e.size = kind >= BOSS0 ? (kind == E_KING ? 3.6f : kind == E_HOUSE ? .8f : 1.0f) : R(.92f, 1.12f);
         if (kind == E_TROLLEY || kind == E_POPPER) e.size *= 1.2f;
         if (elite) e.size *= kind == E_LAMPER ? 1.2f : 1.55f;
@@ -704,7 +746,6 @@ struct Game {
         makeFlow();
         if (!spawnSpot(p, 26, 44, true) && !spawnSpot(p, 16, 50)) p = me.pos + V(20, 0, 0);
         spawn(kind, p);
-        bossMin = (int)minute();
         tell(FOES[kind].name, 5);
         whisper(FOES[kind].about, 5);
         cueHere(kind == E_VAN ? S_JINGLE : S_GONG, 1);
@@ -712,11 +753,40 @@ struct Game {
         meet = -1;
     }
     void director() {
-        int m = tmin(15, (int)minute());
-        if (endless && m >= 15) m = 15;
-        const Shift& s = SHIFTS[m];
-        if (s.boss >= 0 && bossMin != (int)minute() && !endless) boss(s.boss);
-        if (endless && (int)minute() % 3 == 0 && bossMin != (int)minute()) boss(BOSS0 + RI(3));
+        const int L = lap(), m = (int)(lapT() / 60), abs_ = (int)minute();
+        if (L != lapWas) { // eight o'clock, again
+            lapWas = L;
+            planAt = 0;
+            roll = R() < .4f;
+            mend();
+            tell("EIGHT O'CLOCK. AGAIN.", 5);
+            char b[96];
+            snprintf(b, sizeof b, "night %d. everything has been put back, and it is angrier", L + 1);
+            whisper(b, 5);
+            cueHere(S_GONG, 1);
+        }
+        if (day() && suns == L) sunrise();
+        Shift s = day() ? DAYSHIFT : L ? SHIFTS[5 + (m * 7 + L * 3) % 11] : SHIFTS[m];
+        if (day()) s.boss = m == 16 ? DAYSHIFT.boss : -1;
+        else if (L) { // from the second night on the bosses take turns, and there is no quiet minute
+            s.alive = tmax(s.alive, 150);
+            s.every = tmin(s.every, .12f);
+            s.boss = m == 14 ? (int)E_HOUSE : m % 4 == 2 ? BOSS0 + (m / 4 + L) % 3 : -1;
+        }
+        auto about = [&](int kind) {
+            for (const Mob& e : mobs)
+                if (!e.dead && e.kind == kind) return true;
+            return false;
+        };
+        if (s.boss >= 0 && bossMin != abs_) {
+            bossMin = abs_;
+            if (!about(s.boss)) boss(s.boss);
+        }
+        if (L >= 2 && !day() && m % 4 == 0 && boss2Min != abs_) { // third night: they no longer wait for each other
+            boss2Min = abs_;
+            int k = BOSS0 + RI(3);
+            if (!about(k)) boss(k);
+        }
         int kinds = 0;
         while (kinds < 5 && s.kinds[kinds] >= 0) kinds++;
         int alive = 0;
@@ -729,13 +799,13 @@ struct Game {
         }
         eliteT -= dt;
         if (eliteT <= 0) {
-            eliteT = 62;
+            eliteT = tmax(28.0f, 62 - 12.0f * L);
             int k = s.kinds[RI(kinds)];
             arrive(k, true);
             whisper("something with a crown is about", 3);
         }
         const int NP = sizeof PLANS / sizeof PLANS[0];
-        if (planAt < NP && now > PLANS[planAt].t) {
+        if (planAt < NP && !day() && lapT() > PLANS[planAt].t) {
             const Plan& p = PLANS[planAt++];
             tell(p.say, 4);
             if (p.ev == EV_BLACKOUT) {
@@ -799,7 +869,7 @@ struct Game {
         if (e.kind == E_GNOME && e.alt && !hitWeak) d *= .25f;
         if ((e.kind == E_BROLLY && e.st == 3) || e.stun > 0) d *= 1.6f;
         bool crit = R() < .04f + .13f * st.luck;
-        if (crit) d *= 2;
+        if (crit) d *= 2 + .25f * over[OV_CRIT];
         d *= R(.92f, 1.08f);
         if (by) by->dealt += tmin(d, e.hp);
         e.hp -= d;
@@ -882,25 +952,35 @@ struct Game {
             if (e.kind == E_VAN) chore(H_VAN);
             if (e.kind == E_CLOCK) chore(H_CLOCK);
             if (e.kind == E_KING) chore(H_KING);
-            if (e.kind == E_HOUSE) dawnBreaks();
+            if (e.kind == E_HOUSE) houseDown();
         }
         if (me.kills == 100) chore(H_KILL100);
         if (me.kills == 2000) chore(H_KILL2K);
     }
     std::vector<Mob> extra;
-    void dawnBreaks() {
-        won = true;
-        now = tmax(now, NIGHT);
+    void houseDown() { // takes everybody small with it
         for (Mob& m : mobs)
             if (!m.dead && m.kind < BOSS0) {
                 m.dead = true;
                 puff(mid(m), V(1, .9f, .7f), 3, 1.5f, .4f);
                 bits(mid(m), V(.9f, .85f, .7f), 4, 5);
             }
+        tell("HOUSE FOR SALE", 5);
+        whisper("a moment of quiet. do not get used to it", 5);
+    }
+    void sunrise() { // worth something, but nobody goes home
+        int pay = (int)(250 * (1 + .5f * suns) * st.greed);
+        suns++;
+        me.coins += pay;
+        char b[96];
+        snprintf(b, sizeof b, "GOOD MORNING  +%d", pay);
+        tell(b, 6);
+        whisper("nobody told them it is over", 6);
         chore(H_DAWN);
-        me.coins += (int)(250 * st.greed);
-        tell("GOOD MORNING", 6);
         dawnT = 5;
+        cueHere(S_LEVEL, 1, .8f);
+        settle();
+        bank = true;
     }
     float dawnT = 0;
     void chore(int id) {
@@ -914,8 +994,8 @@ struct Game {
         cueHere(S_LEVEL, .7f, 1.3f);
     }
     void hitMe(float d, vec3 from, int who) {
-        if (me.iframe > 0 || me.dashT > 0 || mode != MD_PLAY || won) return;
-        d = d * hard * (1 + .075f * minute()) - st.armor;
+        if (me.iframe > 0 || me.dashT > 0 || mode != MD_PLAY) return;
+        d = d * hard * (1 + .075f * minute()) * sqrtf(late()) - st.armor;
         d = tmax(1.0f, d);
         me.hp -= d;
         dealtMe += d;
@@ -1288,7 +1368,8 @@ struct Game {
             s.state = 1;
             dare = RI(3);
             dareHave = 0;
-            dareNeed = dare == 0 ? 25 + 4 * (int)minute() : dare == 1 ? 1 : 20 + 3 * (int)minute();
+            const int dm = tmin(20, (int)minute());
+            dareNeed = dare == 0 ? 25 + 4 * dm : dare == 1 ? 1 : 20 + 3 * dm;
             dareT = dare == 1 ? 25.0f : 30.0f;
             dareP = s.p;
             static const char* SAY[3] = { "\"STOP %d OF THEM. THIRTY SECONDS.\"", "\"DO NOT LET THEM TOUCH YOU. TWENTY-FIVE SECONDS.\"", "\"PICK UP %d GEMS. THIRTY SECONDS.\"" };
@@ -1296,7 +1377,7 @@ struct Game {
             snprintf(b, sizeof b, SAY[dare], dareNeed);
             tell(b, 4);
             cueHere(S_PICK, .8f, .8f);
-            for (int i = 0; i < 6 + (int)minute(); i++) arrive(SHIFTS[tmin(15, (int)minute())].kinds[0]);
+            for (int i = 0; i < tmin(22, 6 + (int)minute()); i++) arrive(SHIFTS[tmin(15, (int)minute())].kinds[0]);
         }
     }
     void endDare(bool ok) {
@@ -1322,7 +1403,7 @@ struct Game {
         float z = 1 - hand.zoom;
         return eye() + r * (.20f * z) - u * (.05f + .10f * z) + f * .85f;
     }
-    float handDmg() const { return ARMS[hand.at].dmg * st.dmg * (1 + .08f * meta->perk[K_HAND]) * (1 + .03f * (me.level - 1)) * (1 + .0015f * hand.kills) * (hand.good > 0 ? 1.25f : 1); }
+    float handDmg() const { return ARMS[hand.at].dmg * st.dmg * (1 + .08f * meta->perk[K_HAND]) * (1 + .15f * over[OV_HAND]) * (1 + .03f * (me.level - 1)) * (1 + .0015f * hand.kills) * (hand.good > 0 ? 1.25f : 1); }
     // The part of each of them that does not like being shot, and how big it is.
     static vec3 weakAt(const Mob& e, float& r) {
         const float s = e.size;
@@ -2396,7 +2477,7 @@ struct Game {
             case E_HOOVER: {
                 bool on = act && L < 12 && fabsf(to.y) < 4 && dot(dirFrom(e.yaw, 0), dir) > .7f;
                 e.act = approach(e.act, on ? 1.0f : 0.0f, dt * 3);
-                if (on && !won) {
+                if (on) {
                     me.vel += dir * (-(13 - L) * 2.6f * dt * (me.ground ? 2.2f : 1.3f));
                     if (fmodf(e.t, 1.2f) < dt) cue(S_SUCK, e.p, .8f);
                 }
@@ -3206,9 +3287,11 @@ struct Game {
             o.erase(o.begin() + k);
             w.erase(w.begin() + k);
         }
-        if (cards.empty()) {
-            cards.push_back({ 2, 0 });
-            cards.push_back({ 3, 0 });
+        for (int tries = 0; tries < 80 && (int)cards.size() < 3; tries++) { // learned everything? then it goes on like this
+            int k = RI(OV_COUNT);
+            bool there = over[k] >= OVERS[k].max;
+            for (const Card& c : cards) there |= c.type == 4 && c.id == k;
+            if (!there) cards.push_back({ 4, k });
         }
     }
     void choose(int i) {
@@ -3217,7 +3300,8 @@ struct Game {
         if (c.type == 0) addWeapon(c.id);
         if (c.type == 1) pass[c.id]++;
         if (c.type == 2) me.coins += (int)(25 * st.greed);
-        if (c.type == 3) heal(me.maxHp * .3f);
+        if (c.type == 3 || (c.type == 4 && c.id == OV_HP)) heal(me.maxHp * .3f);
+        if (c.type == 4) over[c.id]++;
         recalc();
         if (guns.size() == (size_t)SLOTS && nPass() == SLOTS) chore(H_FULL);
         next();
@@ -3257,22 +3341,21 @@ struct Game {
         if (mode != MD_PLAY) return;
         dt = dt_;
         if (slowmo > 0) slowmo -= dt, dt *= .35f;
-        if (!won) now += dt;
-        if (now > NIGHT && !won) now = NIGHT; // the sun waits for the house
-        if (endless) now += dt;
+        now += dt;
+        dawnT = tmax(0.0f, dawnT - dt);
         sayT -= dt;
         saySmallT -= dt;
         darkT -= dt;
         nohitT += dt;
         if (nohitT > 180) chore(H_NOHIT);
         if (meetT > 0 && (meetT -= dt) <= 0) meet = -1;
-        rain = approach(rain, roll && now > 240 && now < 640 ? 1.0f : 0.0f, dt * .03f);
+        rain = approach(rain, roll && lapT() > 240 && lapT() < 640 ? 1.0f : 0.0f, dt * .03f);
         shake = tmax(0.0f, shake - dt * 2.2f);
         if (now > 300) chore(H_FIVE);
         if (now > 600) chore(H_TEN);
         hash();
         if ((flowT -= dt) <= 0) flowT = .3f, makeFlow();
-        if (!won || endless) director();
+        director();
         hash();
         movePlayer(in);
         handGun(in);
@@ -3307,8 +3390,7 @@ struct Game {
         for (size_t i = 0; i < mobs.size(); i++)
             if (mobs[i].dead) mobs[i] = mobs.back(), mobs.pop_back(), i--;
         effects(dt);
-        if (won && !endless && (dawnT -= dt) <= 0) mode = MD_DAWN;
-        if (owed > 0 && mode == MD_PLAY && (!won || endless)) {
+        if (owed > 0 && mode == MD_PLAY) {
             deal();
             mode = MD_CARDS;
             cueHere(S_LEVEL, .8f);
@@ -3392,12 +3474,12 @@ struct Game {
     bool settled = false;
     void settle() {
         if (!meta) return;
-        if (me.coins > banked) meta->coins += me.coins - banked; // staying up after sunrise comes through here twice
+        if (me.coins > banked) meta->coins += me.coins - banked; // every sunrise comes through here, and the end
         if (!settled) meta->nights++;
         banked = me.coins;
         settled = true;
         meta->best[stage] = tmax(meta->best[stage], now);
-        if (won) {
+        if (suns) {
             meta->dawn[stage] = true;
             bool all = true;
             for (bool b : meta->dawn) all &= b;
