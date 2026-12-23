@@ -11,8 +11,8 @@ static Renderer R; static Audio A; static World WLD; static FrameDesc F; static 
 static bool g_quiet;
 
 // ------------------------------------------------------------------ settings
-struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode, cops, peds, palette, light, gfx; };
-static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0 };   /* light: 0 per vertex (N64), 1 per pixel. gfx: 0 the retro look, 1 normal graphics (overrides res, palette and light) */
+struct Config { int volume, music, fullscreen, vsync, res, units, blur, shake, traffic, timeMode, cops, peds, palette, light, gfx, weather; };
+static Config cfg = { 80, 45, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0 };   /* weather: 0 changing, 1 always clear. light: 0 per vertex (N64), 1 per pixel. gfx: 0 the retro look, 1 normal graphics (overrides res, palette and light) */
 static const char* PALETTE_NAME[3] = { "FULL", "SOFT", "OFF" };
 static const float PALETTE_K[3] = { 1.0f, 0.55f, 0.0f };
 static bool g_cruise;   // CRUISE: free roam with no events, no career, just the city
@@ -32,35 +32,50 @@ static void loadCfg() {
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = fopen(p, "r"); if (!f) return; char l[200], k[64]; int v;
     while (fgets(l, sizeof l, f)) if (sscanf(l, "%63s %d", k, &v) == 2) {
 #define I(x) if (!strcmp(k, #x)) cfg.x = v;
-        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode) I(cops) I(peds) I(palette) I(light) I(gfx)
+        I(volume) I(music) I(fullscreen) I(vsync) I(res) I(units) I(blur) I(shake) I(traffic) I(timeMode) I(cops) I(peds) I(palette) I(light) I(gfx) I(weather)
 #undef I
     }
-    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3); cfg.traffic = (int)clampf((float)cfg.traffic, 0, 2); cfg.palette = (int)clampf((float)cfg.palette, 0, 2); cfg.gfx = cfg.gfx != 0;
+    fclose(f); cfg.volume = (int)clampf((float)cfg.volume, 0, 100); cfg.music = (int)clampf((float)cfg.music, 0, 100); cfg.res = (int)clampf((float)cfg.res, 0, 3); cfg.timeMode = (int)clampf((float)cfg.timeMode, 0, 3); cfg.traffic = (int)clampf((float)cfg.traffic, 0, 2); cfg.palette = (int)clampf((float)cfg.palette, 0, 2); cfg.gfx = cfg.gfx != 0; cfg.weather = cfg.weather != 0;
 }
 static void saveCfg() { if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; snprintf(p, MAX_PATH, "%scarland.cfg", g_data); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\ncops %d\npeds %d\npalette %d\nlight %d\ngfx %d\n",cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode, cfg.cops, cfg.peds, cfg.palette, cfg.light, cfg.gfx); closeSafe(f, p, tp); }
+    fprintf(f, "volume %d\nmusic %d\nfullscreen %d\nvsync %d\nres %d\nunits %d\nblur %d\nshake %d\ntraffic %d\ntimeMode %d\ncops %d\npeds %d\npalette %d\nlight %d\ngfx %d\nweather %d\n",cfg.volume, cfg.music, cfg.fullscreen, cfg.vsync, cfg.res, cfg.units, cfg.blur, cfg.shake, cfg.traffic, cfg.timeMode, cfg.cops, cfg.peds, cfg.palette, cfg.light, cfg.gfx, cfg.weather); closeSafe(f, p, tp); }
 
 // ------------------------------------------------------------------ the save
-struct Owned { bool own; Tune t; int paint; };
+struct Cond { float part[PT_COUNT], hp, pull; double km; bool salv; int nd; vec3 dentP[8]; float dentK[8];   // how a car you own is holding up
+    void fresh() { for (int i = 0; i < PT_COUNT; i++) part[i] = 1; hp = 100; pull = 0; km = 0; salv = false; nd = 0; }
+    float shape() const { float k = 0; for (int i = 0; i < PT_COUNT; i++) k += part[i]; return k / PT_COUNT * 0.8f + hp * 0.002f; } };
+struct Owned { bool own; Tune t; int paint; Cond c; };
+struct Biz { int level; double from; };   // a place of yours: how built up it is, and the hour its till was last emptied
+enum JobKind { JK_DELIVERY, JK_TRUCK, JK_TOW, JK_AMBO, JK_FIRE, NJOB };
 struct RaceRec { int place; float time; };
 struct Save {
     u32 seed; long long money; int car; Owned cars[NCARS]; double px, pz; float py, yaw, tod;   // py: height, so a car left up on a motorway is still up there
     std::unordered_set<u64> found; std::unordered_map<u64, RaceRec> races; std::unordered_map<u64, int> traps; std::unordered_set<u64> vistas;
     bool hasWp; double wpx, wpz; char wpName[64]; double driven; int wins, events;
     int rep, winK[3], escapes, busts, smashed, bestStars; u32 chal;   // the career
+    std::unordered_map<u64, Biz> biz; std::unordered_set<u64> bought; double hours; int jobs[NJOB], restored;   // bought: wrecks already taken from the junkyards. hours: of the world's clock, since the start
 };
+static bool g_condLive;   // g_pc is a car out of this save, so its wear belongs in it
+static void storeCond();
+static bool g_guest; static void guestSave();   // net.h: in somebody else's world, so only the garage and the wallet are ours to save
 static Save SV; static bool g_haveSave, g_rehome;   // g_rehome: start over from the home garage
 static void newSave(u32 seed) {
+    g_condLive = false; for (int i = 0; i < NCARS; i++) SV.cars[i].c.fresh(); SV.biz.clear(); SV.bought.clear(); SV.hours = 0; for (int& j : SV.jobs) j = 0; SV.restored = 0;
     SV.seed = seed; SV.money = 2500; SV.car = 0; for (int i = 0; i < NCARS; i++) { SV.cars[i].own = i == 0; memset(&SV.cars[i].t, 0, sizeof(Tune)); SV.cars[i].paint = -1; }
     SV.px = SV.pz = 0; SV.py = NOY; SV.yaw = 0; SV.tod = 9.5f; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); SV.hasWp = false; SV.wpName[0] = 0; SV.driven = 0; SV.wins = 0; SV.events = 0;
     SV.rep = 0; SV.winK[0] = SV.winK[1] = SV.winK[2] = 0; SV.escapes = SV.busts = SV.smashed = SV.bestStars = 0; SV.chal = 0;
 }
 static void savPath(char* o) { snprintf(o, MAX_PATH, "%scarland.sav", g_data); }
 static void writeSave() {
-    if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return;
+    if (g_quiet) return; if (g_guest) { guestSave(); return; } storeCond(); char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return;
     fprintf(f, "carland 5\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f %.2f\ntod %.3f\ndriven %.3f\nwins %d %d\ncareer %d %d %d %d %d %d %d %d %u\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.py, SV.tod, SV.driven, SV.wins, SV.events,
         SV.rep, SV.winK[0], SV.winK[1], SV.winK[2], SV.escapes, SV.busts, SV.smashed, SV.bestStars, SV.chal);
     for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) fprintf(f, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
+    fprintf(f, "life %.3f %d %d %d %d %d %d\n", SV.hours, SV.jobs[0], SV.jobs[1], SV.jobs[2], SV.jobs[3], SV.jobs[4], SV.restored);
+    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) { const Cond& c = SV.cars[i].c; fprintf(f, "setup %d", i); for (int k = 0; k < ST_COUNT; k++) fprintf(f, " %d", setOf(SV.cars[i].t, k)); fprintf(f, "\ncond %d %.1f %.0f %.2f %d", i, c.hp, c.pull, c.km, c.salv ? 1 : 0); for (int k = 0; k < PT_COUNT; k++) fprintf(f, " %.3f", c.part[k]); fprintf(f, "\n");
+        for (int k = 0; k < c.nd; k++) fprintf(f, "dent %d %.2f %.2f %.2f %.3f\n", i, c.dentP[k].x, c.dentP[k].y, c.dentP[k].z, c.dentK[k]); }
+    for (auto& kv : SV.biz) fprintf(f, "biz %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.level, kv.second.from);
+    for (u64 k : SV.bought) fprintf(f, "bought %llu\n", (unsigned long long)k);
     for (u64 k : SV.found) fprintf(f, "found %d %d\n", ckx(k), ckz(k));
     for (auto& kv : SV.races) fprintf(f, "race %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.place, kv.second.time);
     for (auto& kv : SV.traps) fprintf(f, "trap %d %d %d\n", ckx(kv.first), ckz(kv.first), kv.second);
@@ -83,6 +98,13 @@ static bool loadSave() {
         else if (!strcmp(k, "wins")) sscanf(r, "%d %d", &SV.wins, &SV.events);
         else if (!strcmp(k, "career")) sscanf(r, "%d %d %d %d %d %d %d %d %u", &SV.rep, &SV.winK[0], &SV.winK[1], &SV.winK[2], &SV.escapes, &SV.busts, &SV.smashed, &SV.bestStars, &SV.chal);
         else if (!strcmp(k, "own") && sscanf(r, "%d %d %d %d %d %d %d", &a, &b, &c, &d, &e, &g, &h) == 7 && a >= 0 && a < NCARS) { SV.cars[a].own = true; int u[5] = { b, c, d, e, g }; for (int i = 0; i < 5; i++) SV.cars[a].t.up[i] = (int)clampf((float)u[i], 0, 3); SV.cars[a].paint = (int)clampf((float)h, -1, NPAINTS - 1); }
+        else if (!strcmp(k, "life")) sscanf(r, "%lf %d %d %d %d %d %d", &SV.hours, &SV.jobs[0], &SV.jobs[1], &SV.jobs[2], &SV.jobs[3], &SV.jobs[4], &SV.restored);
+        else if (!strcmp(k, "setup") || !strcmp(k, "cond") || !strcmp(k, "dent")) { char* en = 0; long i = strtol(r, &en, 10); if (i < 0 || i >= NCARS) continue; Cond& cd = SV.cars[i].c; auto num = [&]() { char* e0 = en; float v = strtof(en, &en); return en == e0 || !(v > -1e7f && v < 1e7f) ? 0.0f : v; };
+            if (k[0] == 's') for (int q = 0; q < ST_COUNT; q++) SV.cars[i].t.set[q] = (int)clampf(num(), 0, (float)SETUP_N[q] - 1);
+            else if (k[0] == 'c') { cd.hp = clampf(num(), 1, 100); cd.pull = clampf(num(), -1, 1); cd.km = tmax(0.0f, num()); cd.salv = num() > 0; for (int q = 0; q < PT_COUNT; q++) cd.part[q] = clampf(num(), 0, 1); }
+            else if (cd.nd < 8) { float dx = num(), dy = num(), dz = num(); cd.dentP[cd.nd] = V(dx, dy, dz); cd.dentK[cd.nd++] = clampf(num(), 0, 0.38f); } }
+        else if (!strcmp(k, "biz") && sscanf(r, "%d %d %d %lf", &a, &b, &c, &x) == 4) { Biz bz = { (int)clampf((float)c, 1, 3), x }; SV.biz[ckey(a, b)] = bz; }
+        else if (!strcmp(k, "bought")) { unsigned long long q; if (sscanf(r, "%llu", &q) == 1) SV.bought.insert((u64)q); }
         else if (!strcmp(k, "found") && sscanf(r, "%d %d", &a, &b) == 2) SV.found.insert(ckey(a, b));
         else if (!strcmp(k, "race") && sscanf(r, "%d %d %d %f", &a, &b, &c, &t) == 4) { RaceRec rr = { c, t }; SV.races[ckey(a, b)] = rr; }
         else if (!strcmp(k, "trap") && sscanf(r, "%d %d %d", &a, &b, &c) == 3) SV.traps[ckey(a, b)] = c;
@@ -91,7 +113,7 @@ static bool loadSave() {
         else if (!strcmp(k, "wp") && sscanf(r, "%lf %lf", &x, &z) == 2) { SV.hasWp = true; SV.wpx = x; SV.wpz = z; const char* nm = r; int sp = 0; while (*nm && sp < 3) { if (*nm == ' ') { while (*nm == ' ') nm++; sp++; if (sp == 3) break; } else nm++; } snprintf(SV.wpName, sizeof SV.wpName, "%s", nm); size_t L = strlen(SV.wpName); while (L && (SV.wpName[L - 1] == '\n' || SV.wpName[L - 1] == '\r')) SV.wpName[--L] = 0; }
     }
     // a save from before the world was remapped: the cars, money and career carry over, but its places aren't there any more
-    if (ver < 5) { g_rehome = true; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); WLD.explored.clear(); SV.hasWp = false; }
+    if (ver < 5) { g_rehome = true; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); SV.biz.clear(); WLD.explored.clear(); SV.hasWp = false; }
     fclose(f); SV.cars[0].own = true; if (!SV.cars[SV.car].own) SV.car = 0; return ok;
 }
 
@@ -124,7 +146,7 @@ static int modelFor(int id, vec3 paint, const Tune& t) {
 static vec3 paintOf(int id) { int p = SV.cars[id].paint; return p < 0 ? CARS[id].paint : PAINTS[p]; }
 
 // ------------------------------------------------------------------ the cars on the road
-enum Role { ROLE_RACER, ROLE_TRAFFIC, ROLE_COP };
+enum Role { ROLE_RACER, ROLE_TRAFFIC, ROLE_COP, ROLE_PARKED, ROLE_NET };   // PARKED: broken down, crashed or waiting for a tow. NET: another player
 struct Agent {
     Car car; int model; Driver drv; Path path; std::vector<float> lim; int role; char name[24];
     int cpN; bool chasing; float routeT; bool routed;   // free-route checkpoints passed; police: chasing, route refresh
@@ -133,9 +155,13 @@ struct Agent {
     bool finished; float finishT, prog, lastS; int lap, idx; NodeId node; GEdge edge; bool hasEdge; float nearT; bool nearMissed;
     std::vector<GEdge> edges; float stuckT, life; NodeId prevNode; float baseSkill;
     bool siren;    // an ambulance or fire engine on a call: lights, siren, and it doesn't stop for reds
+    bool towed, respond, netRace; float dodgeT; int tag;   // on your hook; an emergency crew on its way to an accident; in your race; going round something; which job or player it belongs to
     float burnT;   // blown up from the debug menu: burning wreck, wheels off
 };
 static Car g_pc; static int g_pmodel; static std::vector<Agent> g_ag;
+static bool g_noCond; static int g_hire = -1;   // g_noCond: the self test's cars stay new. g_hire: driving a company's vehicle, not one of yours
+static void storeCond() { if (!g_condLive || g_noCond || g_hire >= 0 || !SV.cars[g_pc.id].own) return; Cond& c = SV.cars[g_pc.id].c; for (int i = 0; i < PT_COUNT; i++) c.part[i] = g_pc.part[i]; c.hp = tmax(g_pc.hp, 1.0f); c.pull = g_pc.pullDir; c.nd = g_pc.nd; for (int i = 0; i < c.nd; i++) { c.dentP[i] = g_pc.dentP[i]; c.dentK[i] = g_pc.dentK[i]; } }
+static void loadCond(Car& k, const Cond& c) { for (int i = 0; i < PT_COUNT; i++) k.part[i] = c.part[i]; k.hp = c.hp; k.pullDir = c.pull; k.nd = c.nd; for (int i = 0; i < c.nd; i++) { k.dentP[i] = c.dentP[i]; k.dentK[i] = c.dentK[i]; } }
 static float g_t, g_tod, g_dtGame; static bool g_noir = true;   // the jazz noir look: permanent night
 static bool noirOn() { return g_noir && !cfg.gfx; }   // normal graphics get a real day and night
 
@@ -389,7 +415,12 @@ static void refreshPois(double px, double pz) {
 }
 static std::vector<Poi> g_known;   // every discovered point, for the map
 static void rebuildKnown() { GraphCache gc; g_known.clear(); for (u64 k : SV.found) { Poi p; if (poiAt(ckx(k), ckz(k), p)) g_known.push_back(p); } }
-static const char* poiName(const Poi& p) { static const char* N[5] = { "", "RACE", "GARAGE", "SPEED TRAP", "VISTA" }; return N[p.type]; }
+// what kind of place a garage marker is. The one in the middle of the first town does everything; the rest have a trade
+enum GarKind { GK_GARAGE, GK_DEALER, GK_REPAIR, GK_JUNK };
+static int garKind(const Poi& p) { if (!p.ci && !p.cj) return GK_GARAGE; int h = (int)(hash2(p.ci, p.cj, g_seed + 9001) % 10); return h < 3 ? GK_GARAGE : h < 6 ? GK_DEALER : h < 8 ? GK_REPAIR : GK_JUNK; }
+static const char* GAR_NAME[4] = { "GARAGE", "DEALERSHIP", "REPAIR SHOP", "JUNKYARD" };
+static const char* GAR_SUB[4] = { "upgrades and repairs", "buy and sell cars", "cheap repairs, setup", "wrecks, used parts" };
+static const char* poiName(const Poi& p) { if (p.type == POI_GARAGE) return GAR_NAME[garKind(p)]; static const char* N[5] = { "", "RACE", "GARAGE", "SPEED TRAP", "VISTA" }; return N[p.type]; }
 static Col poiCol(int t) { return t == POI_RACE ? ORANGE : t == POI_GARAGE ? CYAN : t == POI_TRAP ? RED : LIME; }
 
 // ------------------------------------------------------------------ effects
@@ -504,8 +535,10 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
     const vec3 bx = qrot(c.vq, V(1, 0, 0)), by = qrot(c.vq, V(0, 1, 0)), bz = qrot(c.vq, V(0, 0, 1)); size_t dynAt = F.dyn.size(); F.dyn.resize(dynAt + m.body.size()); Vtx* dst = F.dyn.data() + dynAt; const float lift = m.bike ? c.heave * 0.5f : c.heave - cg;
     for (size_t i = 0; i < m.body.size(); i++) {
         Vtx v = m.body[i]; vec3 mp = V(v.x, v.y, v.z); tint(v);
-        for (int k = 0; k < c.nd; k++) { vec3 e = mp - c.dentP[k]; float d2 = dot(e, e); if (d2 > 1.3f) continue; float f = 1 - d2 / 1.3f; vec3 in = V(c.dentP[k].x, 0, c.dentP[k].z); float il = len(in); if (il > 0.01f) mp = mp - in * (c.dentK[k] * f * f / il); mp.y -= c.dentK[k] * 0.35f * f * f; }
-        vec3 p = base + bx * mp.x + by * (mp.y + lift) + bz * mp.z, n = bx * v.nx + by * v.ny + bz * v.nz;
+        vec3 bent = V(0, 0, 0); if (c.nd) { const vec3 o = mp; const float crease = sinf(o.x * 13 + o.y * 9) * sinf(o.z * 11 - o.y * 7 + o.x * 5);   /* metal folds, it doesn't just move over: ridges in the dent, and the light catches them */
+            for (int k = 0; k < c.nd; k++) { vec3 e = mp - c.dentP[k]; float d2 = dot(e, e); if (d2 > 1.3f) continue; float f = 1 - d2 / 1.3f, g = c.dentK[k] * f * f; vec3 in = V(c.dentP[k].x, 0, c.dentP[k].z); float il = len(in); if (il > 0.01f) mp = mp - in * (g * (1 + 0.45f * crease) / il); mp.y -= g * (0.35f + 0.25f * crease); bent += V(crease, -0.5f * crease, cosf(o.x * 11 + o.z * 9)) * (g * 230); }
+            if (v.pad == 1 && c.hp < 60 && burnt <= 0) { float r = clampf((60 - c.hp) / 45, 0, 1) * smooth(0.05f, 0.75f, 0.5f + 0.5f * sinf(o.x * 5.3f + 2 * sinf(o.z * 2.9f)) * sinf(o.z * 4.1f + o.y * 6.7f)) * 0.85f; v.r = (u8)lerpf(v.r, 58, r); v.g = (u8)lerpf(v.g, 30, r); v.b = (u8)lerpf(v.b, 16, r); } }   /* and the paint is gone in patches */
+        vec3 p = base + bx * mp.x + by * (mp.y + lift) + bz * mp.z, n = bx * (v.nx + bent.x) + by * (v.ny + bent.y) + bz * (v.nz + bent.z);
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)clampf(n.x, -127, 127); v.ny = (i8)clampf(n.y, -127, 127); v.nz = (i8)clampf(n.z, -127, 127);
         if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 120 : 75; v.g = brake ? 12 : 5; v.b = brake ? 7 : 3; }
         if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14 || v.m == 27) v.m = 13; }
@@ -518,7 +551,9 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
     auto wheel = [&](vec3 o, quat q, vec3 ctr, bool left, int w, float st) {
         float ca = cosf(-c.wheelRot[w]), sa = sinf(-c.wheelRot[w]), cs = cosf(-st), ss = sinf(-st), f = left ? -1.0f : 1.0f; vec3 O = o + qrot(q, ctr);   /* rolled, then steered, then set on the car */
         vec3 X = qrot(q, V(cs, 0, -ss)) * f, Y = qrot(q, V(sa * ss, ca, sa * cs)), Z = qrot(q, V(ca * ss, -sa, ca * cs)); size_t at = F.dyn.size(); F.dyn.resize(at + m.wheel.size()); Vtx* d = F.dyn.data() + at;
-        for (const Vtx& v0 : m.wheel) { vec3 p = O + X * v0.x + Y * v0.y + Z * v0.z, n = X * v0.nx + Y * v0.ny + Z * v0.nz; Vtx v = v0; tint(v); v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)clampf(n.x, -127, 127); v.ny = (i8)clampf(n.y, -127, 127); v.nz = (i8)clampf(n.z, -127, 127); *d++ = v; }
+        // the tyre gives where it stands: whatever would be under the flat of the contact patch is pushed up to it and out to the sides
+        float sq = m.bike ? 0.0f : c.squash[w], low = -(m.wheelR - sq); vec3 U = qrot(q, V(0, 1, 0)), W = qrot(q, V(1, 0, 0)); O = O - U * sq;
+        for (const Vtx& v0 : m.wheel) { vec3 r = X * v0.x + Y * v0.y + Z * v0.z; if (sq > 0) { float h = dot(r, U); if (h < low) { float d = low - h; r += U * d + W * ((v0.x * f < 0 ? -0.7f : 0.7f) * d); } } vec3 p = O + r, n = X * v0.nx + Y * v0.ny + Z * v0.nz; Vtx v = v0; tint(v); v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)clampf(n.x, -127, 127); v.ny = (i8)clampf(n.y, -127, 127); v.nz = (i8)clampf(n.z, -127, 127); *d++ = v; }
     };
     if (!noWheels && m.axles.empty()) for (int w = 0; w < 4; w++) { vec3 wl = c.wheelLocal(w); float cy = wl.y - (c.st.Ls - c.comp[w]); wheel(base, c.q, V(m.wheelX > 0 ? (wl.x < 0 ? -m.wheelX : m.wheelX) : wl.x, cy, wl.z), (w & 1) == 0, w, w < 2 ? c.steer : 0); }
     if (!noWheels) for (const Axle& a : m.axles) {   // the odd ones: two wheels in line, or a row of axles with pairs of tyres

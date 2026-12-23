@@ -54,7 +54,12 @@ static void dentCar(Car& c, vec3 at, float impact) {
 }
 static void damageCar(Car& c, vec3 at, float impact, bool invuln) {
     if (isHeavy(c.id)) impact *= 0.7f; if (impact < 3.5f) return; dentCar(c, at, impact); if (invuln) return;   /* trucks take some stopping */
-    c.hp = tmax(0.0f, c.hp - (impact - 3.5f) * 1.5f); c.st.kw = statsFor(c.id, c.tune).kw * (0.55f + 0.45f * clampf(c.hp / 60, 0, 1));
+    c.hp = tmax(0.0f, c.hp - (impact - 3.5f) * 1.5f);
+    // and whatever is behind the metal where it hit: a nose takes the radiator and engine, a corner bends its wheel, a tail the gearbox
+    vec3 l = qrot(qconj(c.q), at - c.p); float hl = CARS[c.id].len * 0.5f, hw = CARS[c.id].wid * 0.5f, s = (impact - 3.5f) * 0.016f; bool front = l.z < -hl * 0.45f, rear = l.z > hl * 0.45f, corner = fabsf(l.x) > hw * 0.4f;
+    auto hurt = [&](int p, float a) { c.part[p] = tmax(0.0f, c.part[p] - a * rnd(0.6f, 1.4f)); };
+    if (front) { hurt(PT_RADIATOR, s * 1.3f); hurt(PT_ENGINE, s * 0.7f); hurt(PT_BRAKES, s * 0.3f); } else if (rear) { hurt(PT_GEARBOX, s * 0.9f); hurt(PT_SUSP, s * 0.3f); } else hurt(PT_SUSP, s * 0.8f);
+    if (corner) { int w = (l.z > 0 ? 2 : 0) + (l.x > 0 ? 1 : 0); hurt(PT_SUSP, s * 0.5f); if (w < 2) { hurt(PT_STEER, s); c.pullDir = l.x > 0 ? -1.0f : 1.0f; } if (impact > 9 && rnd() < (impact - 9) * 0.05f) c.part[PT_TYRE + w] = 0; }
 }
 static vec3 bonnet(const Car& c) { return c.p + c.fwd() * (CARS[c.id].len * 0.36f) + c.up() * 0.55f; }
 static void damageSmoke(const Car& c, float dt) {

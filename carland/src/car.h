@@ -45,8 +45,31 @@ static const vec3 PAINTS[] = { {0.85f,0.82f,0.74f}, {0.92f,0.92f,0.92f}, {0.08f,
 static const int NPAINTS = sizeof PAINTS / sizeof PAINTS[0];
 
 static const vec3 COP_PAINT = { 0.035f, 0.04f, 0.055f };   // nobody else can buy this black: a car in it gets the police's white doors and lettering
-struct Tune { int up[UP_COUNT]; };
-struct CarStats { float mass, kw, redline, peak, gears[6], fin, drag, down, grip, cgH, wheelbase, track, wheelR, Ls, k, c, steerMax, brake, nitroCap; int drive, ng; vec3 I; float shift, brakeK, trL; bool bike; };   // brakeK: trucks stop slower. trL: hitch to trailer axles, 0 for no trailer
+// the setup: choices, not upgrades. 0 is always how it left the factory
+enum Setup { ST_TYRE, ST_DIFF, ST_TRAIN, ST_FINAL, ST_ECU, ST_SPRING, ST_HEIGHT, ST_BRAKE, ST_COUNT };
+static const char* SETUP_NAME[ST_COUNT] = { "TYRE COMPOUND", "DIFFERENTIAL", "DRIVETRAIN", "FINAL DRIVE", "ENGINE MAP", "SPRINGS", "RIDE HEIGHT", "BRAKE BIAS" };
+static const int SETUP_N[ST_COUNT] = { 4, 4, 4, 3, 3, 4, 3, 3 };
+static const char* SETUP_OPT[ST_COUNT][4] = { { "STREET", "SPORT", "ALL-TERRAIN", "WINTER" }, { "FACTORY", "OPEN", "LIMITED SLIP", "LOCKED" }, { "FACTORY", "FRONT WHEEL", "REAR WHEEL", "ALL WHEEL" }, { "FACTORY", "SHORT", "LONG", "" },
+    { "FACTORY", "TORQUE", "TOP END", "" }, { "FACTORY", "SOFT", "SPORT", "RACE" }, { "FACTORY", "LOWERED", "RAISED", "" }, { "FACTORY", "FORWARD", "REARWARD", "" } };
+static const char* SETUP_DESC[ST_COUNT] = { "sport for dry roads, all-terrain for dirt, winter for snow", "open spins the light wheel, locked drives both but resists turning", "which wheels the engine turns", "short pulls harder, long goes faster",
+    "pull low down, or power near the redline", "soft soaks up bumps, race keeps it flat", "low corners flatter, high clears rough ground", "forward is stable, rearward turns in under braking" };
+static const float SETUP_COST[ST_COUNT] = { 0.03f, 0.05f, 0.18f, 0.04f, 0.04f, 0.05f, 0.02f, 0.01f };
+struct Tune { int up[UP_COUNT] = {}; int set[ST_COUNT] = {}; };
+static inline int setOf(const Tune& t, int k) { return t.set[k] < 0 || t.set[k] >= SETUP_N[k] ? 0 : t.set[k]; }
+static int setupCost(int car, int k) { return tmax(50, (int)(tmax(6000, CARS[car].price) * SETUP_COST[k]) / 50 * 50); }
+// the parts that wear and break, each 1 (new) down to 0 (finished). The tyres are in the wheels' order
+enum Part_ { PT_ENGINE, PT_RADIATOR, PT_GEARBOX, PT_STEER, PT_SUSP, PT_BRAKES, PT_TYRE, PT_COUNT = PT_TYRE + 4 };
+static const char* PART_NAME[PT_COUNT] = { "ENGINE", "RADIATOR", "GEARBOX", "STEERING", "SUSPENSION", "BRAKES", "TYRE FRONT LEFT", "TYRE FRONT RIGHT", "TYRE REAR LEFT", "TYRE REAR RIGHT" };
+static const float PART_COST[PT_COUNT] = { 0.10f, 0.03f, 0.06f, 0.03f, 0.05f, 0.03f, 0.01f, 0.01f, 0.01f, 0.01f };   // of the car's price, for a whole new one
+// what the weather has done to the ground: all 0..1 (weather.h moves these)
+struct Ground { float wet, snow, flood; };
+static Ground g_gnd;
+static float puddleN(double X, double Z) {   // surface.glsl has the same sum, so the water you see is the water you hit
+    double x = X - floor(X / 8192.0) * 8192.0, z = Z - floor(Z / 8192.0) * 8192.0;
+    return (float)(0.5 + 0.4 * sin(x * 0.11 + 1.3 * sin(z * 0.07)) * sin(z * 0.13 + 1.7 * sin(x * 0.05)) + 0.1 * sin(x * 0.31 + z * 0.23));
+}
+static float puddleAt(double X, double Z, float flat) { if (g_gnd.flood <= 0.01f || flat < 0.985f) return 0; float e = 1.02f - 0.62f * g_gnd.flood; return clampf((puddleN(X, Z) - e) / 0.2f, 0, 1); }
+struct CarStats { float lsd, spring, damp, arb, bias, lowEnd; int tyre; float mass, kw, redline, peak, gears[6], fin, drag, down, grip, cgH, wheelbase, track, wheelR, Ls, k, c, steerMax, brake, nitroCap; int drive, ng; vec3 I; float shift, brakeK, trL; bool bike; };   // brakeK: trucks stop slower. trL: hitch to trailer axles, 0 for no trailer
 static CarStats statsFor(int id, const Tune& t) {
     const CarSpec& s = CARS[id]; CarStats o; memset(&o, 0, sizeof o);
     o.mass = s.mass * (1 - 0.05f * t.up[UP_WEIGHT]); o.kw = s.kw * (1 + 0.15f * t.up[UP_ENGINE]); o.redline = s.redline; o.peak = s.redline * 0.86f;
@@ -58,6 +81,12 @@ static CarStats statsFor(int id, const Tune& t) {
     static const float G6[6] = { 3.4f, 2.15f, 1.55f, 1.2f, 0.98f, 0.82f }; o.ng = 6; for (int i = 0; i < 6; i++) o.gears[i] = G6[i];
     o.fin = (o.redline * 2 * PI / 60 * o.wheelR) / (top * 1.06f * o.gears[5]);
     float x0 = o.Ls * 0.38f; o.k = o.mass * 9.81f / 4 / x0; o.c = 2 * 0.42f * sqrtf(o.k * o.mass / 4);
+    {   // the setup
+        static const float LSD[4] = { 1.6f, 1, 4, 99 }, SPR[4] = { 1, 0.65f, 1.5f, 2.4f }, FIN[3] = { 1, 1.16f, 0.9f }, BIAS[3] = { 0, 0.09f, -0.12f }; int h = setOf(t, ST_HEIGHT), dr = setOf(t, ST_TRAIN), ec = setOf(t, ST_ECU);
+        o.lsd = LSD[setOf(t, ST_DIFF)]; o.spring = SPR[setOf(t, ST_SPRING)]; o.damp = setOf(t, ST_SPRING) == 1 ? 0.8f : 1.0f; o.arb = o.spring * (h == 1 ? 1.25f : h == 2 ? 0.75f : 1.0f); o.bias = BIAS[setOf(t, ST_BRAKE)]; o.tyre = setOf(t, ST_TYRE);
+        if (dr && !o.bike) o.drive = dr - 1; o.fin *= FIN[setOf(t, ST_FINAL)]; o.peak *= ec == 1 ? 0.82f : ec == 2 ? 1.07f : 1.0f; o.kw *= ec == 1 ? 0.97f : ec == 2 ? 1.03f : 1.0f; o.lowEnd = ec == 1 ? 0.12f : ec == 2 ? -0.08f : 0.0f;
+        if (h == 1) { o.cgH -= 0.04f; o.grip *= 1.015f; } if (h == 2) { o.cgH += 0.08f; o.grip *= 0.985f; }
+    }
     o.I = V(o.mass / 12 * (s.hgt * s.hgt + s.len * s.len), o.mass / 12 * (s.wid * s.wid + s.len * s.len), o.mass / 12 * (s.wid * s.wid + s.hgt * s.hgt)) * 1.25f;
     o.steerMax = 0.62f; o.brake = o.mass * 9.81f * 1.15f; o.nitroCap = 2.5f + 3.5f * t.up[UP_NITRO]; o.shift = 0.22f - 0.04f * t.up[UP_GEARBOX];   // everyone has a little nitro; drifting, air and stunts refill it
     return o;
@@ -473,12 +502,21 @@ struct Car {
     float hp; int nd; vec3 dentP[8]; float dentK[8];   // damage: health, and dents pressed into the body (car-local)
     float driftT, boostT, boostEvt, landEvt, heave, heaveV; vec3 skidLast[4]; bool skidOn[4];
     float trYaw, trRate, trSlope; vec3 trUp;   // the trailer: its own heading, swinging from the hitch
+    // each wheel's own state: the load on it (m/s^2, its share of the car's weight), the grip under it, how high the ground is
+    // against the car's level, how fast its tread is moving, how far the tyre is squashed
+    float load[4], mu[4], bump[4], om[4], squash[4], latF, latR, puddle;
+    float part[PT_COUNT], temp, pullDir, towM;   // the mechanical side. towM: what it's dragging behind it, kg
+    bool flat(int w) const { return part[PT_TYRE + w] <= 0.02f; }
+    float worst() const { float k = 1; for (int i = 0; i < PT_COUNT; i++) k = tmin(k, part[i]); return k; }
+    float shape() const { float k = 0; for (int i = 0; i < PT_COUNT; i++) k += part[i]; return k / PT_COUNT * 0.8f + hp * 0.002f; }   // 0..1, all of it together
+    float engineK() const { return (0.3f + 0.7f * smooth(0, 0.8f, part[PT_ENGINE])) * (0.85f + 0.15f * part[PT_GEARBOX]) * (1 - 0.5f * clampf((temp - 112) / 25, 0, 1)); }
     vec3 hitch() const { return p + qrot(q, V(0, HITCH_Y - st.cgH, HITCH_Z)); }
     quat trailerQ() const { vec3 f = norm(fwdOfYaw(trYaw) + V(0, trSlope, 0)); return basisQ(f, trUp - f * dot(trUp, f)); }
-    void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; repair(); }
-    void repair() { hp = 100; nd = 0; st.kw = statsFor(id, tune).kw; }
+    void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; towM = 0; repair(); }
+    void repair() { hp = 100; nd = 0; for (int i = 0; i < PT_COUNT; i++) part[i] = 1; temp = 84; pullDir = 0; }
     void reset(vec3 pos, float yawR) {
         p = pos; v = w = V(0, 0, 0); q = vq = qyaw(yawR); steer = 0; rpm = 900; shiftT = 0; gear = 1; for (int i = 0; i < 4; i++) { wheelRot[i] = 0; comp[i] = 0; slip[i] = 0; contact[i] = false; } skid = 0; onRoad = true; revLimit = false; nitroOn = false; braking = false; airT = 0; upsideT = 0; lastHit = 0; wheelsDown = 0;
+        for (int i = 0; i < 4; i++) { load[i] = 9.81f * 0.5f * (i < 2 ? 0.52f : 0.48f); mu[i] = 1; bump[i] = om[i] = 0; squash[i] = 0; } latF = latR = puddle = 0;
         trYaw = -yawR; trRate = trSlope = 0; trUp = V(0, 1, 0);
         yaw = -yawR; yawRate = 0; driftDir = 1; assistRamp = 1; hbTimer = 0; tumbleTime = 0; flipAngle = 0; axPrev = 0; beta = 0; pitchA = pitchV = rollA = rollV = 0; landSpeed = 0;
         grounded = true; inAir = tumbling = drifting = reverseGear = wrecked = false; flipsLanded = 0; groundN = prevN = V(0, 1, 0); surfW = V(0, 0, 0);
@@ -489,9 +527,17 @@ struct Car {
     vec3 wheelLocal(int i) const { float x = (i & 1) ? st.track / 2 : -st.track / 2, z = (i < 2) ? -st.wheelbase / 2 : st.wheelbase / 2; float ya = st.wheelR - st.cgH + st.Ls - st.Ls * 0.38f; return V(x, ya, z); }
 };
 static float powerAt(const CarStats& s, float rpm) {   // kW across the rev range
-    float x = rpm / s.peak; float p = x <= 1 ? 1 - (1 - x) * (1 - x) * 0.9f : 1 - (x - 1) * 1.6f; return s.kw * clampf(p, 0.18f, 1.0f);
+    float x = rpm / s.peak; float p = x <= 1 ? 1 - (1 - x) * (1 - x) * 0.9f : 1 - (x - 1) * 1.6f; return s.kw * clampf(p + (x < 0.8f ? s.lowEnd : 0.0f), 0.18f, 1.0f);
 }
 static const float SURF_GRIP[] = { 1.0f, 0.78f, 0.72f, 0.66f, 0.55f, 0.85f, 0.95f };
+// what one tyre can hold on to: the surface, the compound, rain, snow lying on it, and standing water taken too fast
+static float tyreMu(int surf, int tyre, float puddle, float speed) {
+    static const float PAVED[4] = { 1, 1.08f, 0.93f, 0.92f }, LOOSE[4] = { 1, 0.9f, 1.17f, 1.05f }, SNOWY[4] = { 1, 0.8f, 1.2f, 1.5f }, WETL[4] = { 0.26f, 0.38f, 0.24f, 0.2f };
+    surf = surf < 0 ? 0 : surf > 6 ? 6 : surf; bool paved = surf == SF_ROAD || surf == SF_CONCRETE || surf == SF_ROCK;
+    float m = SURF_GRIP[surf] * (surf == SF_SNOW ? SNOWY[tyre] : paved ? PAVED[tyre] : LOOSE[tyre]); if (surf != SF_SNOW) m *= 1 - WETL[tyre] * g_gnd.wet * (paved ? 1.0f : 0.8f);
+    if (g_gnd.snow > 0 && surf != SF_SNOW) m = lerpf(m, tmin(m, 0.52f * SNOWY[tyre]), clampf(g_gnd.snow * 1.3f, 0, 1));
+    return m * (1 - 0.6f * puddle * smooth(13, 30, speed));
+}
 static const float G = 9.81f;
 
 // the ball: gravity, ground contact (the terrain under its centre), steep ground acts as a wall, crest snapping
@@ -528,7 +574,11 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     // bumps since the last step (walls, other cars) changed c.w: on the wheels that becomes a yaw kick
     if (!c.inAir && !c.tumbling) c.yawRate = clampf(dot(c.w, c.groundN), -6, 6);
     GroundHit gs; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gs, c.p.y); c.onRoad = gs.road;
-    float gripK = S.grip * SURF_GRIP[(int)clampf((float)gs.surf, 0, 6)]; if (S.drive == 2 && !gs.road) gripK *= 1.12f;   // all-wheel drive keeps its feet off the tarmac
+    // ---- the four contact patches: load times the grip under that wheel. A heavily loaded tyre gives a little less for each kilo
+    const float N0[2] = { g * P.weightFront * 0.5f, g * (1 - P.weightFront) * 0.5f }; float patch[4], sumN = 0, sumP = 0, lean = S.bike ? 1.0f : 1 - 1.8f * tmin(tmax(0.0f, fabsf(c.rollA) - 0.015f), 0.08f);   /* a body that leans tips its tyres off their flat */
+    for (int i = 0; i < 4; i++) { patch[i] = c.load[i] * c.mu[i] * clampf(1.08f - 0.08f * c.load[i] / N0[i >> 1], 0.7f, 1.08f) * lean; sumN += c.load[i]; sumP += patch[i]; }
+    float awd = S.drive == 2 && !gs.road ? 1.12f : 1.0f;   // all-wheel drive keeps its feet off the tarmac
+    float gripK = S.grip * awd * (sumN > g * 0.2f ? sumP / sumN : 0.5f);
     // ---- touchdown: on the wheels if the body is upright enough, otherwise a crash landing
     if (c.grounded && c.inAir) {
         c.inAir = false; vec3 n = c.groundN; c.dbgLandDot = dot(c.up(), n);
@@ -536,7 +586,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
             vec3 fb = c.fwd(), fp = fb - n * dot(fb, n); if (len(fp) < 0.05f) fp = c.up() * -1.0f;
             c.yaw = atan2f(-fp.x, -fp.z); c.yawRate = clampf(dot(c.w, n), -4, 4);
             int fl = (int)floorf((c.flipAngle + 1.2f) / (2 * PI)); if (fl > 0) c.flipsLanded = fl;
-            if (c.landSpeed > 2.0f) { float k = tmin(c.landSpeed, 14.0f); c.heaveV -= k * 0.22f; c.pitchV -= k * 0.04f; }   // landings squash the springs
+            if (c.landSpeed > 2.0f) { float k = tmin(c.landSpeed, 14.0f); c.heaveV -= k * 0.2f; c.pitchV -= k * 0.04f; if (k > 9) c.part[PT_SUSP] = tmax(0.0f, c.part[PT_SUSP] - (k - 9) * 0.004f); }   // landings squash the springs, and the hardest ones bend something
         } else {
             c.tumbling = true; c.tumbleTime = 0; c.drifting = false; c.wrecked = true;
             vec3 vt = c.v - n * dot(c.v, n); c.w = c.w * 0.5f + cross(n, vt) * P.tumbleSpin;
@@ -549,10 +599,11 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     // ---- steering (the input is already ramped by the caller; + = left in here)
     float steerIn = clampf(-in.steer, -1, 1);
     float beta = speed > 1.0f ? atan2f(vy, fabsf(vx)) : 0;   // + = velocity points left of the nose
-    float lock = P.maxSteer * DEGR, lockAtSpeed = lock / (1 + fabsf(vx) * P.steerFalloff);
+    float lock = P.maxSteer * DEGR * (0.6f + 0.4f * c.part[PT_STEER]), lockAtSpeed = lock / (1 + fabsf(vx) * P.steerFalloff);
     float intoSlide = steerIn * beta > 0 ? smooth(5 * DEGR, 15 * DEGR, fabsf(beta)) : 0;
     float delta = steerIn * lerpf(lockAtSpeed, lock, P.counterLock * intoSlide);
     if (c.grounded && vx > 2 && P.countersteerAssist > 0) delta += clampf(beta, -lock, lock) * P.countersteerAssist * smooth(3 * DEGR, 12 * DEGR, fabsf(beta));
+    if (vx > 2) delta += (c.pullDir * (1 - c.part[PT_STEER]) * 0.035f + 0.02f * ((c.flat(0) ? 1 : 0) - (c.flat(1) ? 1 : 0))) * smooth(2, 12, vx);   // bent steering or a flat at the front drags it to one side
     delta = clampf(delta, -lock * 1.1f, lock * 1.1f);
     // ---- pedals: brake held from a standstill = reverse, throttle while rolling back = brake
     float throttle = clampf(in.throttle, 0, 1), brake = clampf(in.brake, 0, 1);
@@ -569,24 +620,28 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     if (!onWheels) engRpm = lerpf(c.rpm, 1000 + thrE * S.redline * 0.95f, clampf(dt * 4, 0, 1));
     c.rpm = clampf(engRpm, 850, S.redline * 1.02f);
     if (c.shiftT > 0) c.shiftT -= dt;
+    float gbx = c.part[PT_GEARBOX], shiftFor = S.shift * (1 + 4 * (1 - gbx)); int topGear = S.ng - (gbx < 0.5f) - (gbx < 0.25f);   // a worn gearbox is slow to shift, then loses its top gears
+    if (c.gear > topGear) c.gear = topGear;
     if (!reversing && c.shiftT <= 0 && onWheels) {
-        if (c.rpm > S.redline * 0.94f && c.gear < S.ng) { c.gear++; c.shiftT = S.shift; }
-        else if (c.gear > 1) { float lower = wheelV / S.wheelR * S.gears[c.gear - 2] * S.fin * 60 / (2 * PI); if (lower < S.redline * 0.72f && c.rpm < S.peak * 0.6f) { c.gear--; c.shiftT = S.shift * 0.6f; } }
+        if (c.rpm > tmin(S.redline * 0.94f, S.peak * 1.1f) && c.gear < topGear) { c.gear++; c.shiftT = shiftFor; }
+        else if (c.gear > 1) { float lower = wheelV / S.wheelR * S.gears[c.gear - 2] * S.fin * 60 / (2 * PI); if (lower < S.redline * 0.72f && c.rpm < S.peak * 0.6f) { c.gear--; c.shiftT = shiftFor * 0.6f; } }
     }
-    c.revLimit = c.rpm >= S.redline; float kw = powerAt(S, c.rpm);
+    c.revLimit = c.rpm >= S.redline; float kw = powerAt(S, c.rpm) * c.engineK();
+    { float rad = 1 - c.part[PT_RADIATOR]; c.temp = lerpf(c.temp, 84 + 8 * thrE + rad * (30 + 45 * thrE * c.rpm / S.redline), expo(0.06f, dt)); if (c.temp > 122) c.part[PT_ENGINE] = tmax(0.0f, c.part[PT_ENGINE] - dt * 0.0012f * (c.temp - 122)); }   // a leaking radiator cooks the engine
     c.nitroOn = in.nitro && c.nitro > 0 && throttle > 0.3f && !reversing;
     if (c.nitroOn) { kw *= 1.45f; c.nitro = tmax(0.0f, c.nitro - dt); }
     float drive = 0;
     if (reversing) { float rv = tmax(0.0f, -vx); drive = -brake * P.reverseAccel * clampf(1 - rv / P.reverseSpeed, 0, 1); brake = 0; }
     else if (c.shiftT <= 0 && !c.revLimit) drive = tmin(throttle * kw * 1000 / (S.mass * tmax(wheelV, 4.0f)), throttle * g * 1.6f);
+    float haul = S.mass / (S.mass + c.towM); drive *= haul;
     c.braking = brake > 0.1f || in.hand > 0.5f;
     float aero = S.drag / S.mass;   // decel = aero * v^2, set so each car tops out at its listed speed
-    float brakeTotal = brake * P.brakeDecel * S.brakeK * clampf(gripK, 0.55f, 1.3f), brakeF = brakeTotal * P.brakeBias, brakeR = brakeTotal * (1 - P.brakeBias);
-    // ---- loads (per unit mass) with longitudinal load transfer
+    float bBias = clampf(P.brakeBias + S.bias, 0.4f, 0.9f), brakeTotal = brake * P.brakeDecel * S.brakeK * (1 + S.bias * (S.bias > 0 ? 0.5f : 0.8f)) * clampf(gripK, 0.3f, 1.3f) * (0.35f + 0.65f * c.part[PT_BRAKES]) * (0.4f + 0.6f * haul), brakeF = brakeTotal * bBias, brakeR = brakeTotal * (1 - bBias);
+    bool locked[4]; for (int i = 0; i < 4; i++) locked[i] = brake > 0.85f && speed > 3 && c.mu[i] < 0.62f && c.load[i] > 0.1f;   // stamp on the pedal on something slippery and the wheels stop turning
+    // ---- what each axle can hold: its two wheels' patches (the springs further down shift the load about)
     float L = S.wheelbase, a = L * (1 - P.weightFront), b = L * P.weightFront;
-    float Nf = tmax(g * P.weightFront - c.axPrev * P.loadTransfer, g * 0.08f), Nr = tmax(g * (1 - P.weightFront) + c.axPrev * P.loadTransfer, g * 0.08f);
-    float capF = P.frontGrip * gripK * Nf, capR = P.rearGrip * gripK * Nr;
-    float hb = clampf(in.hand, 0, 1); capR *= lerpf(1.0f, P.handbrakeGrip, hb);
+    float capF = P.frontGrip * S.grip * awd * tmax(patch[0] + patch[1], g * 0.04f), capR = P.rearGrip * S.grip * awd * tmax(patch[2] + patch[3], g * 0.04f);
+    float hb = clampf(in.hand, 0, 1), hbK = lerpf(1.0f, P.handbrakeGrip, hb); capR *= hbK;
     // ---- drift state: once the tail is out, steering and throttle set the drift ANGLE and the ARC directly
     c.hbTimer = hb > 0.3f ? 0.8f : tmax(0.0f, c.hbTimer - dt);
     float sIn = steerIn * c.driftDir;   // + = steering into the drift, - = countersteer
@@ -609,9 +664,16 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     if (c.inAir && !c.tumbling) c.nitro = tmin(S.nitroCap, c.nitro + dt * 0.3f);
     float boostA = 0; if (c.boostT > 0) { c.boostT -= dt; boostA = 7.0f * clampf(c.boostT * 3, 0, 1); }
     // ---- driven axle: drive limited by traction, wheelspin when demand exceeds it
-    float tracLim = P.tractionLimit * (S.drive == 2 ? 1.3f : 1.0f), pov = P.powerOversteer * (S.drive == 0 ? 0.0f : S.drive == 2 ? 0.5f : 1.0f);
-    float tracCap = (S.drive == 0 ? capF : capR) * tracLim, rearLong = drive, wheelspin = 0;
-    if (fabsf(rearLong) > tracCap) { wheelspin = clampf((fabsf(rearLong) - tracCap) / tmax(tracCap, 0.1f), 0, 1); rearLong = sgnf(rearLong) * tracCap; }
+    // Each side takes what it can; the differential decides how much more the wheel that grips may have than the one that doesn't
+    float tracLim = P.tractionLimit * (S.drive == 2 ? 0.85f : 1.0f), pov = P.powerOversteer * (S.drive == 0 ? 0.0f : S.drive == 2 ? 0.5f : 1.0f);
+    float rearLong = 0, wheelspin = 0, spin[4] = { 0, 0, 0, 0 }, twist = 0;
+    for (int ax = 0; ax < 2; ax++) {
+        float share = S.drive == 2 ? (ax ? 0.6f : 0.4f) : (S.drive == 0) == (ax == 0) ? 1.0f : 0.0f; if (share <= 0) continue; float want = fabsf(drive) * share, sg = sgnf(drive);
+        float k = (ax ? P.rearGrip * hbK : P.frontGrip) * S.grip * awd * tracLim, cl = tmax(patch[ax * 2] * k, 0.05f), cr = tmax(patch[ax * 2 + 1] * k, 0.05f), lo = tmin(cl, cr), hi = tmax(cl, cr); if (S.bike) lo = hi = (cl + cr) * 0.5f;
+        float most = lo + tmin(hi, lo * S.lsd), put = tmin(want, most), each = put * 0.5f, fl = each, fr = each; if (each > lo) { (cl < cr ? fl : fr) = lo; (cl < cr ? fr : fl) = put - lo; }
+        rearLong += sg * put; twist += sg * (fr - fl) * S.track * 0.5f; float over = clampf((want - most) / tmax(most, 0.1f), 0, 1); wheelspin = tmax(wheelspin, over);
+        spin[ax * 2] = spin[ax * 2 + 1] = over; if (S.lsd < 1.5f) spin[ax * 2 + (cl < cr ? 1 : 0)] = 0;   // an open differential spins only the light one
+    }
     float usedR = (fabsf(rearLong) / tmax(tracLim, 0.01f)) * pov + brakeR * 0.8f + hb * P.handbrakeDecel * 0.5f;
     float latCapR = sqrtf(tmax(capR * capR - usedR * usedR, capR * capR * 0.04f));
     float latCapF = sqrtf(tmax(capF * capF - brakeF * brakeF * 0.6f, capF * capF * 0.1f));
@@ -620,6 +682,11 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     float alphaF = atan2f(vy + a * c.yawRate, vxs) - delta * (vx >= 0 ? 1.0f : -1.0f), alphaR = atan2f(vy - b * c.yawRate, vxs);
     float fyF = -latCapF * tyreCurve(alphaF / (P.frontPeakSlip * DEGR), P.frontSlide, P.slideFalloff);
     float fyR = -latCapR * tyreCurve(alphaR / (P.rearPeakSlip * DEGR), P.rearSlide, P.slideFalloff);
+    if (locked[0] && locked[1]) fyF *= 0.45f; if (locked[2] && locked[3]) fyR *= 0.6f;   // a locked wheel slides, it doesn't steer
+    // the sidewalls flex before they push: a sideways force takes about a third of a metre of rolling to build, more on a flat
+    { float v = tmax(speed, 4.0f), sf = 0.35f + 0.4f * (c.flat(0) + c.flat(1)), sr = 0.35f + 0.4f * (c.flat(2) + c.flat(3)); c.latF = lerpf(c.latF, fyF, expo(v / sf, dt)); c.latR = lerpf(c.latR, fyR, expo(v / sr, dt)); fyF = c.latF; fyR = c.latR; }
+    // what holds the car back: flat tyres, snow and standing water
+    float slog = 0; for (int i = 0; i < 4; i++) slog += c.flat(i) ? 0.5f : 0.0f; slog += (g_gnd.snow * 0.9f + c.puddle * 5.0f * clampf(speed / 20, 0, 1)) * (speed > 1 ? 1.0f : 0.0f);
     float tax = 0, tay = 0; bool assistPush = false, groundedAtStart = c.grounded;
     auto spinBody = [&](float h) { float wl = len(c.w); if (wl > 1e-5f) c.q = qnorm(qmul(qaxis(c.w * (1 / wl), wl * h), c.q)); };
     if (c.tumbling) {
@@ -650,7 +717,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
         float curve = P.driftCurve * gripK * clampf(1 + sIn * P.driftSteerCurve, 0.15f, 2.0f) * (1 + hb * 0.35f);
         vec3 F = vleft * (d * curve);
         float push = tmin(throttle * kw * 1000 / (S.mass * tmax(speed, 4.0f)), throttle * g * 1.6f) * P.driftThrottle;
-        float scrub = P.driftDrag * fabsf(sinf(beta)) + P.rollResist + aero * speed * speed + brake * P.brakeDecel + hb * P.handbrakeDecel;
+        float scrub = P.driftDrag * fabsf(sinf(beta)) + P.rollResist + slog + aero * speed * speed + brake * P.brakeDecel + hb * P.handbrakeDecel;
         F += vdir * (push - tmin(scrub, speed / dt) + boostA * 0.5f);
         float velYawRate = d * curve / tmax(speed, 1.0f), err = wrapAngle(beta + d * driftTarget);
         c.yawRate = lerpf(c.yawRate, velYawRate + clampf(err * P.driftYawResponse, -4.0f, 4.0f), expo(10, dt));
@@ -659,27 +726,27 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
         sphereStep(c, world, orgX, orgZ, F, dt);
     } else if (c.grounded) {
         float sv = sgnf(vx);
-        float resist = (brakeF + brakeR + hb * P.handbrakeDecel) + P.rollResist + (throttle < 0.05f && !reversing ? P.engineBrake : 0) + aero * vx * vx;
+        float resist = (brakeF + brakeR + hb * P.handbrakeDecel) + P.rollResist + slog + (throttle < 0.05f && !reversing ? P.engineBrake : 0) + aero * vx * vx;
         float longAcc = rearLong - sv * tmin(resist, fabsf(vx) / dt);
         float ax = longAcc - fyF * sinf(delta), ay = fyF * cosf(delta) + fyR;
         vec3 F = fwd * (ax + (vx > 0 ? boostA : 0)) + left * ay;
         float slideAmt = smooth(4 * DEGR, 25 * DEGR, fabsf(beta));   // drift momentum: a slide keeps part of its speed
         if (speed > 1 && slideAmt > 0) { vec3 vdir = norm(fwd * vx + left * vy); float along = dot(F, vdir) - longAcc * dot(fwd, vdir); if (along < 0) F -= vdir * (along * P.driftMomentum * slideAmt); }
-        float yawAcc = (a * fyF * cosf(delta) - b * fyR) / P.yawInertia - c.yawRate * P.yawDamping;
+        float yawAcc = (a * fyF * cosf(delta) - b * fyR) / P.yawInertia - c.yawRate * (P.yawDamping + (S.lsd > 50 ? 1.6f : 0.0f)) + twist * 0.5f / P.yawInertia;
         yawAcc += steerIn * hb * P.handbrakeKick * smooth(4, 12, speed);   // handbrake + steer throws the tail out
         float over = fabsf(beta) - P.maxDriftAngle * DEGR; if (over > 0 && speed > 3) yawAcc += sgnf(beta) * over * P.spinGuard * 30.0f;
         c.yawRate += yawAcc * dt;
         // grip assist: the nose follows the steering up to a corner-g limit (past it you push wide), velocity follows the nose
         float assist = P.gripAssist * c.assistRamp * (1 - hb);
         if (assist > 0 && speed > 2 && vx > 0) {
-            float rGeo = vx * tanf(delta) / L, rMax = P.cornerAccel * gripK / tmax(speed, 1.0f);
+            float rGeo = vx * tanf(delta) / L, rMax = P.cornerAccel * gripK / tmax(speed, 1.0f) * (1 - 1.6f * S.bias * brake);   /* brakes biased to the back leave the front tyres more to turn with */
             assistPush = fabsf(rGeo) > rMax * 1.05f;
             c.yawRate = lerpf(c.yawRate, clampf(rGeo, -rMax, rMax), expo(assist * 18, dt));
             F -= left * (vy * P.sideGrip * assist);
         }
         float kin = P.lowSpeedBlend > 0 ? 1 - smooth(P.lowSpeedBlend * 0.5f, P.lowSpeedBlend, speed) : 0;   // walking pace: follow the wheels
         if (kin > 0) { c.yawRate = lerpf(c.yawRate, vx * tanf(delta) / L, kin); F -= left * (vy * 8.0f * kin); }
-        if (speed < 0.3f && throttle < 0.05f && !reversing && brake < 0.05f) F -= (fwd * vx + left * vy) * 6.0f;
+        if (speed < 0.3f && throttle < 0.05f && !reversing && c.towM <= 0) { vec3 vt = c.v - up * dot(c.v, up), gt = V(0, -P.gravity, 0); gt -= up * dot(gt, up); F = vt * (-12.0f) - gt; }   /* stopped is stopped: the tyres hold it on a slope */
         c.axPrev = lerpf(c.axPrev, dot(F, fwd), expo(10, dt)); tax = dot(F, fwd); tay = dot(F, left);
         sphereStep(c, world, orgX, orgZ, F, dt);
     } else {
@@ -731,28 +798,49 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     }
     c.beta = beta; c.steer = -delta;
     // ---- the visual side: wheels on the ground, spinning; body pitch and roll on springs
-    bool wheelsOn = c.grounded && !c.tumbling && !c.inAir; int down = 0; float skid = 0;
-    float rearSpd = hb > 0.5f ? 0 : vx + (wheelsOn ? wheelspin * 25.0f * sgnf(drive) : throttle * 20.0f);
+    bool wheelsOn = c.grounded && !c.tumbling && !c.inAir; int down = 0; float skid = 0, dBump[4];
+    c.puddle = wheelsOn ? puddleAt(orgX + c.p.x, orgZ + c.p.z, c.groundN.y) : 0;
     float side = smooth(6 * DEGR, 22 * DEGR, fabsf(beta)) * smooth(3, 8, speed);
     for (int i = 0; i < 4; i++) {
         bool front = i < 2; vec3 wa = c.p + qrot(c.q, c.wheelLocal(i)); GroundHit gw; groundAt(world, orgX + wa.x, orgZ + wa.z, gw, c.p.y);
         float x = S.Ls + S.wheelR - (wa.y - gw.h) * gw.n.y; bool on = wheelsOn && x > -0.15f;
         c.contact[i] = on; if (on) down++;
         c.comp[i] = lerpf(c.comp[i], on ? clampf(x, 0, S.Ls) : 0.0f, expo(on ? 30.0f : 6.0f, dt));
-        c.wheelRot[i] += (front ? vx : rearSpd) / S.wheelR * dt;
-        bool drv = S.drive == 2 || (S.drive == 0 ? front : !front);
+        bool drv = S.drive == 2 || (S.drive == 0 ? front : !front); float want = locked[i] || (!front && hb > 0.5f) ? 0.0f : wheelsOn ? vx + spin[i] * 25.0f * sgnf(drive) : drv ? vx + throttle * 20.0f : c.om[i];
+        c.om[i] = lerpf(c.om[i], want, expo(on ? 26.0f : 5.0f, dt)); c.wheelRot[i] += c.om[i] / S.wheelR * dt;
+        // the grip under this one wheel, and the ground's height there against the level the car stands at
+        float health = c.part[PT_TYRE + i], pud = on ? puddleAt(orgX + wa.x, orgZ + wa.z, gw.n.y) : 0;
+        c.mu[i] = tyreMu(gw.surf, S.tyre, pud, speed) * (c.flat(i) ? 0.5f : 0.8f + 0.2f * smooth(0, 0.5f, health)) * (0.92f + 0.08f * c.part[PT_SUSP]);
+        float was = c.bump[i]; c.bump[i] = lerpf(was, on ? clampf(x - S.Ls * 0.38f, -0.3f, 0.3f) : 0.0f, expo(28, dt)); dBump[i] = clampf((c.bump[i] - was) / dt, -4, 4);
         float sl = front ? side * 0.6f + (assistPush ? 0.22f : 0) : side + (hb > 0.5f && speed > 3 ? 0.6f : 0);   // pushing wide squeals, but doesn't smoke
         if (drv) sl = tmax(sl, clampf((wheelspin - 0.25f) * 1.6f, 0, 1));
+        if (locked[i]) sl = tmax(sl, 0.7f);
         c.slip[i] = on ? clampf(sl, 0, 1) : 0; skid += c.slip[i];
+        if (!c.flat(i)) c.part[PT_TYRE + i] = tmax(0.03f, health - (c.slip[i] * 0.0011f + speed * 4e-7f) * (S.tyre == 1 ? 1.6f : 1.0f) * dt);   // they wear with every slide, but only damage bursts one
     }
     c.wheelsDown = down; c.skid = skid / 4;
     float tp = wheelsOn ? clampf(tax * 0.004f, -0.07f, 0.07f) : 0, tr = wheelsOn ? clampf(-tay * 0.0045f, -0.085f, 0.085f) : 0;
     if (S.bike) tr = wheelsOn ? clampf(atanf(tay / g) * 0.9f, -0.9f, 0.9f) * smooth(1.5f, 7.0f, speed) : 0;   // a bike leans INTO the corner, as far as the corner asks
     else if (S.wheelbase > 4) { tp *= 0.5f; tr *= 0.7f; }
     if (S.trL > 0) trailerStep(c, world, orgX, orgZ, dt);
-    c.pitchV += ((tp - c.pitchA) * 110 - c.pitchV * 13) * dt; c.pitchA += c.pitchV * dt;
-    c.rollV += ((tr - c.rollA) * 110 - c.rollV * 13) * dt; c.rollA += c.rollV * dt;
-    c.heaveV += (-c.heave * 170 - c.heaveV * 11) * dt; c.heave = clampf(c.heave + c.heaveV * dt, -0.28f, 0.2f);
+    if (S.bike || !wheelsOn) {   // in the air there's nothing to push against; a bike balances instead
+        c.pitchV += ((tp - c.pitchA) * 110 - c.pitchV * 13) * dt; c.pitchA += c.pitchV * dt;
+        c.rollV += ((tr - c.rollA) * 110 - c.rollV * 13) * dt; c.rollA += c.rollV * dt;
+        c.heaveV += (-c.heave * 170 - c.heaveV * 11) * dt; c.heave = clampf(c.heave + c.heaveV * dt, -0.28f, 0.2f);
+        for (int i = 0; i < 4; i++) c.load[i] = wheelsOn ? tmax(N0[i >> 1] + (i < 2 ? -0.5f : 0.5f) * c.axPrev * P.loadTransfer, g * 0.04f) : 0;
+        if (!wheelsOn && !c.inAir) for (int i = 0; i < 4; i++) c.load[i] = N0[i >> 1];
+    } else {   // the body rides on four springs: it squats, dives, leans and bounces, and what each spring pushes back with is that wheel's load
+        float sus = c.part[PT_SUSP], K = 90 * S.spring * (0.7f + 0.3f * sus), D = sqrtf(K) * S.damp * (0.2f + 0.8f * sus), ht = S.track * 0.5f, hp_ = 0.57f, hr = 0.34f, arb = 30 * S.arb * (S.wheelbase > 4 ? 2.0f : 1.0f), sF = 0, sP = 0, sR = 0;
+        for (int i = 0; i < 4; i++) {
+            float x = (i & 1) ? ht : -ht, z = i < 2 ? -a : b, sh = N0[i >> 1] / g, y = c.heave - z * c.pitchA + x * c.rollA, dy = c.heaveV - z * c.pitchV + x * c.rollV;
+            float f = sh * (K * (c.bump[i] - y) + D * (dBump[i] - dy)) - sgnf(x) * arb * c.rollA * sh / ht; float N = c.contact[i] ? clampf(N0[i >> 1] + f, 0, N0[i >> 1] * 2.5f) : 0;
+            c.load[i] = N; f = N - N0[i >> 1]; sF += f; sP -= f * z; sR += f * x;
+        }
+        c.heaveV += sF * dt; c.pitchV += (sP + tax * hp_) / (a * b) * dt; c.rollV += (sR - tay * hr) / (ht * ht) * dt;
+        c.heave = clampf(c.heave + c.heaveV * dt, -0.28f, 0.2f); c.pitchA = clampf(c.pitchA + c.pitchV * dt, -0.12f, 0.12f); c.rollA = clampf(c.rollA + c.rollV * dt, -0.14f, 0.14f);
+        if (fabsf(c.heave) >= 0.2f && c.heave * c.heaveV > 0) c.heaveV *= 0.5f; if (fabsf(c.pitchA) >= 0.12f) c.pitchV = 0; if (fabsf(c.rollA) >= 0.14f) c.rollV = 0;
+    }
+    for (int i = 0; i < 4; i++) { float s = S.wheelR * (c.flat(i) ? 0.17f : 0.035f) * clampf(c.load[i] / N0[i >> 1], 0, 2.2f); c.squash[i] = lerpf(c.squash[i], tmin(s, S.wheelR * 0.24f), expo(40, dt)); }
     c.vq = qnorm(qmul(c.q, qmul(qaxis(V(1, 0, 0), c.pitchA), qaxis(V(0, 0, 1), c.rollA))));
     if (c.up().y < 0.2f) c.upsideT += dt; else c.upsideT = 0;
     c.lastHit += dt;

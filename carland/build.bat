@@ -42,7 +42,7 @@ where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
 call :unlock carland.exe
-g++ -std=c++17 -O2 -static -mwindows -pthread -Ivkheaders -o carland.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
+g++ -std=c++17 -O2 -static -mwindows -pthread -Ivkheaders -o carland.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32 -lws2_32
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
@@ -68,7 +68,7 @@ if exist obj\autotest (
   if not exist test_results mkdir test_results
   rem The parts don't depend on each other, so they run side by side (five at a time, at low priority), each with its own log.
   if exist test_results\log*.txt del /q test_results\log*.txt
-  powershell -NoProfile -Command "$all = 'roads','race','motorway','fleet','police','checkpoints','town','map','lands','worlds','stunts','garage','cars','details'; $want = (Get-Content obj\autotest -Raw) -split '\W+'; $parts = @($all | Where-Object { $want -contains $_ }); if (-not $parts.Count) { $parts = $all }; Write-Host ('SELF TEST: ' + ($parts -join ', ')); $run = @(); foreach ($n in $parts) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 5) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\carland.exe -ArgumentList ('--shots=' + $n) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } }"
+  powershell -NoProfile -Command "$all = 'roads','race','motorway','fleet','police','checkpoints','town','map','lands','worlds','stunts','garage','cars','details','life'; $want = (Get-Content obj\autotest -Raw) -split '\W+'; $parts = @($all | Where-Object { $want -contains $_ }); if (-not $parts.Count) { $parts = $all }; Write-Host ('SELF TEST: ' + ($parts -join ', ')); $run = @(); foreach ($n in $parts) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 5) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\carland.exe -ArgumentList ('--shots=' + $n) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } }"
   type test_results\log_*.txt
 )
 echo BUILD OK

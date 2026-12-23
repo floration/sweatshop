@@ -22,8 +22,8 @@ THE CITY SANDBOX
     where they lost you; stay out of sight for 12 s and you ESCAPE (cash and rep). Ducking into a garage also ends it.
   - Traffic stops at red lights. The busier town junctions have signals on a 22 s cycle.
   - Damage. Crashes dent the bodywork where they hit, and the car loses power as it gets battered. A little smoke
-    under 30% health, fire near the end, and at zero it's totalled and towed back to the road. Garages repair for free.
-    Rivals only dent in a race.
+    under 30% health, fire near the end, and at zero it's totalled: towed back to the road, patched up just enough to
+    drive, and billed. The parts behind the metal break too, and repairs cost money (see LIVING WITH A CAR).
   - Pedestrians (flat billboard sprites in coats, hats and dresses) walk the pavements and dive out of your way.
   - Trees and palms are flat camera-facing billboards in a poster style, and they sway in the wind.
   - Career. Wins, escapes and challenges earn REP. The ranks are ROOKIE, STREET RACER, PRO, ACE and LEGEND.
@@ -31,6 +31,39 @@ THE CITY SANDBOX
     (win one of each race type, escape the police, a 3-star escape, smash 100 props, drive 50 km, win 10). See
     them under CAREER in the pause menu.
   - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
+
+LIVING WITH A CAR (src/car.h, src/trade.h, src/life.h)
+  Wheels      Each of the four has its own spring, load, grip, wear and slip. Load moves about as you brake, turn and hit
+              bumps, tyres squash under it, and the grip depends on the ground under that one wheel. The panel by the
+              speedo shows the load on each wheel and turns orange, then red, as the tyre goes.
+  Damage      Engine (power), radiator (it overheats, then cooks the engine), gearbox (slow shifts, then no top gears),
+              steering (pulls to one side), suspension, brakes, and each tyre. Where you hit decides what breaks.
+              With a flat, stop and hold T to fit the spare.
+  Setup       Tyre compound, differential, drivetrain, final drive, engine map, springs, ride height and brake bias. They
+              are trade-offs, not upgrades. Going back to factory is free.
+  Places      GARAGE (cars, upgrades, paint, setup, repairs), DEALERSHIP (cars 10% off, buys yours), REPAIR SHOP (cheap
+              repairs, setup) and JUNKYARD (three wrecks a day, used parts good for 75%).
+  Ownership   Every car keeps its own dents, worn parts, setup, distance and paint between sessions. Bring a wreck from the
+              junkyard back to 100% and it counts as RESTORED.
+  Business    THIS PLACE buys the place you're standing in. It earns by the game day (16 minutes), the till holds two days,
+              it can be built up twice, and repairs there are half price.
+  Work        J: DELIVERY, TRUCKING, TOWING, AMBULANCE and FIRE CREW. No truck of your own? You get one on hire for 70% of
+              the pay. Each kind pays 6% more per job done, up to 20 jobs.
+
+WEATHER AND TRAFFIC (src/weather.h, src/life.h)
+  Clear, cloudy, rain, storm, snow and fog follow on from each other every few minutes (SETTINGS > WEATHER turns it off).
+  Rain wets the road, a storm floods the dips (hit one fast and you aquaplane), and snow settles and has to melt. The
+  puddles and snow you see are the ones the tyres feel. Traffic slows down for it.
+  Roads are busiest around 8 am and 5 pm (with GRAPHICS on NORMAL; RETRO is always night). Drivers have accidents, more
+  on bad roads: they block the lane, others go round, and an ambulance or fire engine drives there and clears it up.
+  From three stars the police also lay spike strips ahead of you.
+
+MULTIPLAYER (src/net.h)
+  Up to 8 cars in one world: MULTIPLAYER on the title screen or in the pause menu. HOST, or FIND ONE ON THIS NETWORK, or
+  type an address. Over the internet the host has to forward UDP port 27964. Guests grow the host's world from its seed
+  and keep their own cars and money. Cars, clock, weather and waypoints are shared. When somebody starts an event the
+  others get an offer: ENTER to line up with them.
+  Traffic and police aren't shared: everybody has their own. Tested between two connections on one PC only.
 
 THE CARS
   Eight racers, then the working fleet below. Every racer has a body of its own, about 20,000 triangles up close:
@@ -131,6 +164,8 @@ CONTROLS
                     launch forward, max upgrades, unlock all cars, skip time. On the map, T teleports to the
                     cursor at any time.
   H                 horn (the siren in an ambulance or fire engine)
+  J                 work: pick a job, or end your shift
+  T (hold)          fit the spare when you're stopped with a flat
   Esc               pause / settings
   F11 / Alt+Enter   fullscreen
   Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A handbrake, B nitro, X enter, RB reset,
@@ -299,8 +334,8 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs the self test, in fourteen parts, five at a time
-  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, cars, details; plain --shots
+  Developer test: create obj\autotest and build.bat runs the self test, in fifteen parts, five at a time
+  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, cars, details, life; plain --shots
   does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot, three police chases,
   drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. Name parts in
   obj\autotest (say: details) to run only those: that one is enough after adding plants, props and other small things.

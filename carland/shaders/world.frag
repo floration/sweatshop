@@ -138,6 +138,24 @@ void main() {
         col = vec3(0.04, 0.05, 0.06); refl = 0.35; spec = 1.0; shin = 100.0;
         emis = vec3(1.0, 0.72, 0.38) * step(id, 0.55) * smoothstep(0.15, 0.7, night) * 1.4;
     }
+    // what the weather has left on things: camF.w wet, hld[0].w snow lying, hld[1].w standing water
+    float wetK = v.camF.w, snowK = v.hld[0].w, floodK = v.hld[1].w, gloss = 0.0;
+    bool paved = mat == 3 || mat == 4 || mat == 24 || mat == 5, outdoors = paved || mat == 1 || mat == 26 || mat == 8 || mat == 9 || mat == 15 || mat == 16 || mat == 17 || mat == 6 || mat == 7 || mat == 21;
+    if (outdoors && wetK + snowK + floodK > 0.004) {
+        float fw = pow(1.0 - clamp(dot(Vd, N), 0.0, 1.0), 5.0);
+        if (wetK > 0.0 && N.y > 0.3) { col *= 1.0 - wetK * (paved ? 0.42 : 0.25); if (paved) { gloss = wetK * 0.55; spec = max(spec, 0.8 * wetK); shin = 70.0; refl = max(refl, wetK * (0.05 + 0.5 * fw)); } }
+        if (floodK > 0.01 && N.y > 0.96 && (paved || mat == 1)) {
+            float pud = 0.5 + 0.4 * sin(wp.x * 0.11 + 1.3 * sin(wp.z * 0.07)) * sin(wp.z * 0.13 + 1.7 * sin(wp.x * 0.05)) + 0.1 * sin(wp.x * 0.31 + wp.z * 0.23);   // car.h's puddleN
+            float d = clamp((pud - (1.02 - 0.62 * floodK)) / 0.2, 0.0, 1.0); d = smoothstep(0.0, 0.35, d);
+            col = mix(col, vec3(0.022, 0.026, 0.028), d * 0.8); gloss = max(gloss, d); refl = mix(refl, 0.12 + 0.8 * fw, d); spec = mix(spec, 1.6, d); shin = mix(shin, 160.0, d);
+        }
+        if (snowK > 0.0) {
+            float n = fbm3(wp.xz * 0.35, 120) * 0.7 + 0.3 * vnoise(wp.xz * 2.7, 124), lie = smoothstep(0.35, 0.8, N.y);
+            if (mat == 3) { float u = fract(kind * 2.0), dt = min(abs(u - 0.26), abs(u - 0.74)); lie *= 1.0 - 0.85 * (1.0 - smoothstep(0.04, 0.15, dt + 0.06 * (n - 0.5))) * (1.0 - smoothstep(0.8, 1.0, snowK) * 0.5); }   // traffic keeps two ruts open in each lane
+            float a = smoothstep(1.0 - snowK * 1.25, 1.25 - snowK * 1.2, n) * lie; if (mat == 26 || mat == 15) a = snowK * 0.75 * smoothstep(-0.2, 0.7, N.y);
+            col = mix(col, vec3(0.70, 0.74, 0.80) * (0.92 + 0.12 * n), a); refl *= 1.0 - a; spec *= 1.0 - 0.7 * a; gloss *= 1.0 - a;
+        }
+    }
     vec3 res;
     if (unlit) res = col;
     else {
@@ -147,6 +165,9 @@ void main() {
         res = col * L;
         if (spec > 0.0) { float hl = vtx ? vSpec.x : pow(max(dot(N, normalize(v.sun.xyz + Vd)), 0.0), shin) * (shin + 8.0) / 80.0; res += v.sunCol.rgb * spec * hl * shade; }
         if (refl > 0.0) { vec3 r = vtx ? normalize(vRefl) : reflect(-Vd, N); vec3 e = env(r); if (r.y < 0.0) e = mix(e, v.ground.rgb * v.sun.w * 2.0, smoothstep(0.0, -0.2, r.y)); res = mix(res, e * mix(0.55, 1.0, shade), refl); }
+        if (gloss > 0.05) {   // the lamps, smeared down a wet road
+            vec3 R = reflect(-Vd, N); for (int i = 0; i < 16; i++) { if (v.lp[i].w <= 0.0) break; vec3 L = v.lp[i].xyz - rel; float d = length(L), k = max(dot(R, L / d), 0.0); if (k > 0.9) res += v.lc[i].rgb * pow(k, 90.0) * gloss * 0.9 / (1.0 + d * d * 0.004); }
+        }
         res += emis;
     }
     res = applyFog(res, rel);

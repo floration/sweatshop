@@ -26,6 +26,7 @@ struct FrameDesc {
     vec3 fogCol, skyTop; float fogD, night; vec3 sun; float amb; vec3 sunCol; float shadowK; vec3 ground; float clouds;
     vec3 shadowC; float shadowR; float drawDist;
     float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash; float palette = 1; float vertexLit = 1; float normal = 0;   /* normal: 1 = none of the N64 passes */
+    float wet = 0, snow = 0, flood = 0;   // what the weather has left on the ground
     vec3 hlPos[2], hlDir[2]; float hlOn;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui; std::vector<MeshDraw> meshes;
     size_t dynShadowN;   // only the first this many dynamic vertices cast shadows (billboard sprites don't)
@@ -251,7 +252,7 @@ struct Renderer {
         memcpy(u.cam, &f.camTex, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12);
         memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.skyTop[3] = f.night; vec3 sn = norm(f.sun); memcpy(u.sun, &sn, 12); u.sun[3] = f.amb;
         memcpy(u.sunCol, &f.sunCol, 12); u.sunCol[3] = f.shadowK; memcpy(u.ground, &f.ground, 12); u.ground[3] = tmax(f.drawDist, 50.0f); u.misc[0] = f.clouds; u.misc[1] = R; u.misc[2] = (float)W; u.misc[3] = (float)H;
-        for (int i = 0; i < 2; i++) { memcpy(u.hlp[i], &f.hlPos[i], 12); u.hlp[i][3] = f.hlOn; memcpy(u.hld[i], &f.hlDir[i], 12); }
+        for (int i = 0; i < 2; i++) { memcpy(u.hlp[i], &f.hlPos[i], 12); u.hlp[i][3] = f.hlOn; memcpy(u.hld[i], &f.hlDir[i], 12); } u.camF[3] = f.wet; u.hld[0][3] = f.snow; u.hld[1][3] = f.flood;
         std::vector<std::pair<float, int>> order; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos) - f.lights[i].radius; if (dd < 250) order.push_back(std::make_pair(dd, (int)i)); }
         std::sort(order.begin(), order.end()); for (size_t k = 0; k < order.size() && k < 16; k++) { const Light& L = f.lights[order[k].second]; memcpy(u.lp[k], &L.pos, 12); u.lp[k][3] = L.radius; memcpy(u.lc[k], &L.col, 12); }
         memcpy(dst, &u, sizeof u);
