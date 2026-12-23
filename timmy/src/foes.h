@@ -27,6 +27,7 @@ static void drawBalloon(int type, int mods, float r, float wob, float time, floa
         Push base(at(0, 0, sw)); bool bloat = (mods & MOD_BLOAT) != 0; Push fat(at(0, 0, 0, bloat ? 1.14f + 0.03f * sinf(time * 3 + wob) : 1)); modsBehind(mods, r, wob, time); bool heart = (mods & MOD_REGROW) != 0; int m = type == B_METAL ? M_METAL : type == B_STRIPED ? M_STRIPE : type == B_CLAY ? M_CLAY : type == B_STONE ? (camo ? M_CLAY : M_ROCK) : type == B_LEATHER || type == B_WAX ? M_CLAY : type == B_COFFIN ? M_WOOD : type == B_GLASS ? M_METAL : M_RUBBER; Col a = c, b = lo;
         if (type == B_ROCKET) for (int i = -1; i <= 1; i += 2) tri(i * r * 0.78f, r * 0.72f, r * 0.36f, r * 0.55f, K(0xF4F4F8), K(0xB4BCCC), M_PLASTIC, 1.4f, i * 0.35f);  // fins
         if (type == B_GLASS) { a = K(0x4C4858); b = K(0x201C28); } if (type == B_WAX) { b = K(0xA08048); line(0, -r * 1.0f, r * 0.08f, -r * 1.4f, r * 0.14f, K(0x3C3028), M_CLAY, 1); } if (type == B_COFFIN) { a = K(0x7C5430); b = K(0x3C2616); }
+        g_hpf = hpf; g_seg = seg; if (type == B_BRICK) { a = K(0x4C342C); b = K(0x2C1C1A); m = M_CLAY; } if (type == B_BROOD) b = K(0x5C4454);
         if (type == B_METAL) { a = K(0xC0C8D8); b = K(0x707C94); } if (type == B_STRIPED) { a = K(0xF8F8FC); b = K(0x34323C); } if (type == B_WHITE) b = K(0xC4CCDC); if (type == B_BLACK) { a = K(0x4A4856); b = K(0x1E1C26); }
         Col kc = type == B_STRIPED ? K(0x34323C) : b; tri(0, r * (heart ? 1.06f : 1.14f), r * 0.24f, r * 0.17f, kc, dark(kc, 0.3f), M_CLAY, 1.3f); box(0, r * (heart ? 0.98f : 1.04f), r * 0.15f, r * 0.07f, r * 0.06f, K(0xC8A878), K(0x7C5830), M_CLAY, 0.8f);
         { Push u(at(0, 0, 0, r)); crest(type, type == B_METAL ? a : c, time, wob); for (int i = -1; i <= 1; i++) line(i * 0.06f, 1.12f, i * 0.16f + 0.05f * sinf(time * 3.4f + wob + i), 1.44f, 0.09f, i ? dark(kc, 0.15f) : light(kc, 0.18f), 0, 0.05f); }  // its own outline, and a paper tassel
@@ -37,7 +38,13 @@ static void drawBalloon(int type, int mods, float r, float wob, float time, floa
         if (camo && (type == B_GLASS || type == B_COFFIN)) { static const float q[5][5] = {{-0.56f, -0.52f, 0.32f, 0.20f, 0.6f}, {0.62f, -0.40f, 0.28f, 0.22f, -0.7f}, {-0.60f, 0.36f, 0.26f, 0.2f, -0.6f}, {0.2f, -0.84f, 0.3f, 0.13f, 0.2f}, {0.44f, 0.60f, 0.26f, 0.16f, -0.6f}}; for (int i = 0; i < 5; i++) { auto& e = q[i]; Col g = K(i % 3 == 0 ? 0x34481C : i % 3 == 1 ? 0x7C6830 : 0x1C2814); ell(e[0] * r, e[1] * r, e[2] * r, e[3] * r, g, dark(g, 0.25f), M_FUR, 0, e[4]); } }  // mold won't take on iron and oak by itself, so it grows around the face
         if (type == B_CLAY || type == B_STONE || type == B_COFFIN) for (int k = 0; k < 3; k++) if (hpf < 0.76f - k * 0.25f) { float x = (k - 1) * r * 0.62f, y = (k == 1 ? -0.95f : -0.35f) * r; for (int i = 0; i < 3; i++) { float nx = x + (i & 1 ? -0.17f : 0.2f) * r, ny = y + r * 0.27f; line(x, y, nx, ny, type == B_COFFIN ? 3.f : 1.9f, K(type == B_COFFIN ? 0x080404 : 0x4C2810)); x = nx; y = ny; } }
         if (mods & MOD_ARMOR && (type == B_METAL || type == B_CLAY || type == B_COFFIN)) for (int i = 0; i < 2; i++) { Push p(at(0, 0, i ? 0.7f : -0.7f)); box(0, 0, r * 0.92f, r * 0.17f, 1, K(0x7C8698), K(0x4C5464), M_METAL, 1.2f); for (int k = -1; k <= 1; k += 2) ell(k * r * 0.62f, 0, r * 0.07f, r * 0.07f, K(0xF4F8FF), K(0xF4F8FF)); }
-        modsFront(mods, r, wob, time); return;
+        modsFront(mods, r, wob, time);
+        if (type == B_HEX && seg > 0) {  // the shield: six straight sides, so nobody takes it for a Warden's round ward
+            const float R = r * 1.62f, al = 0.40f + 0.15f * tmin(seg, 4), spin = time * 0.5f + wob; const Col g = rgb(0xF4CC70, al); ell(0, 0, R * 0.88f, R * 0.88f, rgb(0xF4CC70, 0.08f * al), rgb(0xF4CC70, 0.20f * al));
+            for (int i = 0; i < 6; i++) { const float p = spin + i * TAU / 6, q = p + TAU / 6; line(cosf(p) * R, sinf(p) * R, cosf(q) * R, sinf(q) * R, r * 0.27f, rgb(0x4C2C10, al)); }
+            for (int i = 0; i < 6; i++) { const float p = spin + i * TAU / 6, q = p + TAU / 6; line(cosf(p) * R, sinf(p) * R, cosf(q) * R, sinf(q) * R, r * 0.15f, g); ell(cosf(p) * R, sinf(p) * R, r * 0.16f, r * 0.16f, rgb(0xFFF0C0, al), g); }
+        }
+        return;
     }
     g_lookX = 0.25f * sinf(time * 0.8f + wob); g_lookY = 0.7f;
     if (type == B_KING) {  // the king stays upright so his crown does too

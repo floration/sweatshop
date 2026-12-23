@@ -5,6 +5,7 @@
 // tongues: as soon as something pulls a face it turns into a cartoon.
 static const Col CWHITE = rgb(0xEBD9AE), CRED = rgb(0xA83228), LAMP = rgb(0xF6C06A), LAMP2 = rgb(0xD98238);
 static float g_lookX = 0, g_lookY = 0.4f, g_blink = 0, g_faceT = 1;  // where they look (-1 to 1), when this one blinks, and the troop's own clock
+static float g_hpf = 1; static int g_seg = 4;  // how much of this balloon is left, and what state it is in
 static Col g_cut = rgb(0x24141C);  // the cut edge of the sheet the next hole goes through
 
 // A small hole with the lamp behind it: the thickness of the sheet shows along the top left.
@@ -41,7 +42,11 @@ static void crest(int type, Col c, float time, float wob) {
     case B_WHITE: rays(9, 0.15f, 0.30f, rgb(0xE8DCC0), rgb(0xE8DCC0)); break;  // splinters of bone
     case B_METAL: break;  // the iron says enough
     case B_STRIPED: for (int i = -1; i <= 1; i++) tri(i * 0.34f, 1.02f - abs(i) * 0.10f, 0.16f, 0.24f, a, b, 0, o, PI - i * 0.25f); break;
-    case B_CLAY: for (int i = -1; i <= 1; i += 2) for (int k = 0; k < 3; k++) box(i * (0.92f - k * 0.10f), -0.35f + k * 0.42f, 0.16f, 0.14f, 0.02f, k & 1 ? c : a, b, 0, o); for (int i = -1; i <= 1; i++) box(i * 0.34f, -1.04f, 0.12f, 0.15f, 0.02f, a, b, 0, o); break;  // battlements
+    case B_CLAY: for (int i = -1; i <= 1; i += 2) { ring(i * 0.90f, -0.22f, 0.34f, 0.25f, b); ring(i * 0.90f, -0.22f, 0.34f, 0.15f, a); } break;  // the handles of a jar
+    case B_HEX: tri(0, -1.12f, 0.20f, 0.34f, a, b, M_FOLD, o); break;
+    case B_FLEA: for (int i = -1; i <= 1; i += 2) { const bool up = g_seg == 0; const float kx = i * (up ? 0.95f : 1.42f), ky = up ? 0.95f : -0.50f, fx = i * (up ? 0.80f : 1.20f), fy = up ? 1.85f : 1.12f; for (int k = 0; k < 2; k++) { const float w = k ? 0 : 0.09f; const Col l = k ? a : g_cut; line(i * 0.55f, 0.45f, kx, ky, 0.27f + w, l); line(kx, ky, fx, fy, 0.16f + w, l); line(fx, fy, fx + i * 0.26f, fy + 0.04f, 0.13f + w, l); } } break;  // folded to jump, stretched out in the air
+    case B_WISP: tri(0.05f * s, -1.16f, 0.52f, 0.62f, a, c, M_FOLD, o, 0.10f * s); break;  // it burns upward
+    case B_BROOD: for (int i = -1; i <= 1; i++) line(i * 0.30f, -0.80f, i * 0.72f, -1.52f, 0.08f, rgb(0xD8CCC0)); break;  // threads it hangs from
     case B_TEAL: for (int i = -1; i <= 1; i += 2) for (int k = 0; k < 3; k++) tri(i * (1.00f - k * 0.10f), -0.20f + k * 0.32f, 0.13f, 0.20f, k & 1 ? c : a, b, 0, o, i * (1.35f + k * 0.25f)); break;
     case B_VIOLET: tri(-0.50f, -1.00f, 0.17f, 0.32f, a, b, M_FOLD, o, -0.35f); tri(0.84f, -0.72f, 0.17f, 0.34f, a, b, M_FOLD, o, 1.9f + 0.1f * s); break;  // one point is bent over
     case B_ORANGE: for (int i = -1; i <= 1; i++) tri(i * 0.40f, -1.10f + i * i * 0.10f, 0.24f, (i ? 0.34f : 0.46f) + 0.04f * sinf(time * 9 + i * 2 + wob), rgb(0xE8A848), rgb(0xB85428), 0, o, i * 0.30f); break;  // flames
@@ -74,8 +79,18 @@ template <class F> static void balloonFace(int type, Col c, Col lo, float time, 
     case B_METAL:  // two iron bands, riveted where they cross
         box(0, 0, 0.10f, 0.92f, 0.03f, K(0x8C98A8), K(0x505C6C), M_METAL, 0.05f); box(0, -0.06f, 0.80f, 0.10f, 0.03f, K(0x8C98A8), K(0x505C6C), M_METAL, 0.05f); ell(0, -0.06f, 0.15f, 0.15f, K(0xC0C8D4), K(0x5C6878), M_METAL, 0.05f); break;
     case B_STRIPED: for (int k = 0; k < 4; k++) line(-0.27f + k * 0.18f, -0.26f, -0.29f + k * 0.18f, 0.26f, 0.055f, K(0x883C40)); line(-0.42f, 0.18f, 0.42f, -0.16f, 0.055f, K(0x883C40)); break;  // it has been counting the days
-    case B_CLAY:  // courses of brick
-        for (int k = 0; k < 4; k++) { const float y = -0.60f + k * 0.38f, w = k == 0 ? 0.62f : k == 3 ? 0.50f : 0.76f; line(-w, y, w, y, 0.040f, dark(c, 0.45f)); if (k < 3) for (int i = -1; i <= 1; i++) { const float x = i * 0.46f + (k & 1 ? 0.23f : 0); if (fabsf(x) < 0.6f) line(x, y, x, y + 0.38f, 0.040f, dark(c, 0.45f)); } } break;
+    case B_CLAY:  // a jar somebody was buried in: a thick rim and two turned grooves
+        box(0, -0.96f, 0.56f, 0.15f, 0.06f, light(c, 0.12f), dark(c, 0.22f), M_CLAY, 0.05f); line(-0.80f, -0.34f, 0.80f, -0.34f, 0.075f, dark(c, 0.42f)); line(-0.82f, 0.30f, 0.82f, 0.30f, 0.075f, dark(c, 0.42f)); break;
+    case B_HEX: for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) { const float an = -PI / 2 + i * TAU / 3, bn = an + TAU / 3; line(cosf(an) * 0.60f, sinf(an) * 0.60f, cosf(bn) * 0.60f, sinf(bn) * 0.60f, k ? 0.09f : 0.19f, k ? rgb(0xF4CC70) : g_cut); } break;  // one rune
+    case B_BRICK: {  // twelve of them, and each hit takes one away
+        static const float q[12][3] = {{-0.31f, -0.80f, 0.28f}, {0.31f, -0.80f, 0.28f}, {-0.58f, -0.40f, 0.26f}, {0, -0.40f, 0.26f}, {0.58f, -0.40f, 0.26f}, {-0.44f, 0, 0.41f}, {0.44f, 0, 0.41f}, {-0.58f, 0.40f, 0.26f}, {0, 0.40f, 0.26f}, {0.58f, 0.40f, 0.26f}, {-0.31f, 0.80f, 0.28f}, {0.31f, 0.80f, 0.28f}}; static const int goes[12] = {4, 9, 1, 7, 11, 3, 6, 0, 10, 2, 8, 5};
+        const int left = (int)ceilf(g_hpf * 12 - 0.01f); for (int i = 0; i < 12; i++) if (goes[i] < left) box(q[i][0], q[i][1], q[i][2], 0.165f, 0.02f, light(c, i % 3 == 0 ? 0.16f : 0.02f), dark(c, i % 3 == 1 ? 0.30f : 0.14f), M_CLAY, 0.035f); break; }
+    case B_PIPER:  // pan pipes, as big as itself
+        for (int i = 0; i < 5; i++) { const float x = -0.60f + i * 0.30f, h = 0.74f - i * 0.11f; box(x, -0.62f + h, 0.135f, h, 0.05f, K(0xE4D4A8), K(0xA08858), M_BONE, 0.05f); ell(x, -0.58f, 0.085f, 0.055f, g_cut, g_cut); } line(-0.80f, -0.20f, 0.80f, -0.20f, 0.13f, K(0x7C3024)); break;
+    case B_FLEA: for (int k = 0; k < 3; k++) { const float y = -0.34f + k * 0.36f, w = 0.72f - k * 0.10f; line(-w, y, 0, y + 0.13f, 0.08f, dark(c, 0.42f)); line(0, y + 0.13f, w, y, 0.08f, dark(c, 0.42f)); } break;  // plates
+    case B_WISP: { const float w = 0.05f * sinf(time * 5 + wob); for (int k = 0; k < 2; k++) { const float e = k ? 0 : 0.08f; const Col q = k ? rgb(0xE4E0A8) : rgb(0x34406C); ell(0, 0.30f, 0.38f + e, 0.40f + e, q, q); tri(w, -0.26f, 0.32f + e, 0.52f + e * 1.6f, q, q); } } break;  // a light with nobody carrying it
+    case B_BROOD:  // what is waiting in there shows through
+        for (int i = 0; i < 6; i++) { static const float q[6][2] = {{-0.38f, -0.24f}, {0.22f, -0.46f}, {0.48f, 0.10f}, {-0.04f, 0.10f}, {-0.46f, 0.38f}, {0.18f, 0.62f}}; const float w = 0.26f + 0.02f * sinf(time * 4 + i * 1.7f); ell(q[i][0], q[i][1], w, w * 1.08f, K(BCOL[B_BLUE]), dark(K(BCOL[B_BLUE]), 0.4f), M_RUBBER, 0.05f); } break;
     case B_SLICK:  // it can't keep its own shape
         for (int i = 0; i < 3; i++) { const float d = 0.16f * sinf(time * 1.6f + wob + i * 2); ell((i - 1) * 0.46f, 0.82f + (i == 1) * 0.2f + d, 0.12f, 0.25f, c, lo, M_RUBBER, 0.05f); } ring(0, -0.08f, 0.80f, 0.06f, K(0x58A8A0, 0.6f), 0.6f, -2.2f); ring(0, -0.08f, 0.68f, 0.05f, K(0xA86898, 0.55f), 0.5f, -2.2f); ring(0, -0.08f, 0.56f, 0.05f, K(0xB8A458, 0.5f), 0.4f, -2.2f); break;
     case B_ROCKET:  // a porthole, and a lamp inside

@@ -454,6 +454,27 @@ unlocked, boats and planes still win Oblivion on three maps, so it can be done.
 
 Only drawings changed: every bot game ends exactly as before.
 
+## Six more special balloons
+
+Hexguard (the magic shield), Brickwork, Grave Piper, Grave Flea, Wisp and Brood Sac. They take room from other balloons in
+27 rounds, and one of them joins every round after 150. Missions keep their old rounds.
+
+| Attack | Answer |
+|---|---|
+| Grave Clay already looked like a brick wall | it is a clay jar now, so bricks mean Brickwork |
+| The shield looks like a Warden's ward | six straight golden sides instead of a round pale bubble |
+| With only 1 health behind the shield, it would never get to grow back | 4 health behind it |
+| Sap could make a jump only a little shorter | sap stops the jump, so there is an answer to it |
+| A Wisp that is gone could be lost from sight | a faint shape stays on the road |
+| A Brood Sac held in one place would pay forever | six eggs, then it is empty |
+
+| Wins out of 30, first six maps | Normal | Hard | Damned | Torment | Oblivion |
+|---|---|---|---|---|---|
+| before | 19 | 5 | 4 | 1 | 0 |
+| after | 19 | 5 | 4 | 0 | 0 |
+
+The one Torment win that went missing was a boats, market and planes game on Bonewood Clearing. Each rule is checked by itself in shots0.
+
 ## Still open
 
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
@@ -462,6 +483,7 @@ Only drawings changed: every bot game ends exactly as before.
 - **"Next now"** was only tried by bots. Whether the pay feels worth the risk is for people to say.
 - **On Widow's Fork, Drowned Lagoon and Hellmouth** no bot gets past Hard's first 45 rounds, so nothing shows yet that the three
   hardest settings can be won there.
+- **Torment**: since the six newest specials none of the five mixed builds wins it on the first six maps without mission unlocks. One did before.
 - **Round 30 is a wall.** Many lost games end at The Phantom. Bring true sight.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.

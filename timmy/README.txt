@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 21 towers, 6 heroes, 18 maps, 20 missions, 20 vows, 29 balloons,
+A balloon-popping tower defense with 21 towers, 6 heroes, 18 maps, 20 missions, 20 vows, 35 balloons,
 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.

@@ -61,12 +61,15 @@ static void drawWorld(float time, int sel, bool ranges) {
     for (int i : ord) {
         Balloon& b = G.b[i];
         if (!b.dead && b.type == B_EEL && b.shut && !inTun(MD[G.map], b.s, G.path[b.path].len)) for (int k = 5; k >= 0; k--) { float x, y; pathAt(b.path, tmax(0.f, b.s - k * 13), x, y); float w = (k ? 13.f - k * 1.2f : 15.f) + sinf(time * 14 + k * 2) * 1.2f; star(x, y, w, 9, 3.2f, K(k & 1 ? 0xB08450 : 0x9C7040), K(0x5C3C20), M_FOLD, 1.5f, k * 0.7f); }  // a mound of earth on the move
-        if (b.dead || b.hidden) continue; bool big = isBlimp(b.type); float r = BD[b.type].r, x2, y2, bx, by, ah = big ? r * 0.6f : 8; pathAt(b.path, tmin(b.s + ah, G.path[b.path].len), x2, y2); pathAt(b.path, big ? tmax(0.f, b.s - ah) : b.s, bx, by); Push p(at(b.x, b.y));
+        const bool ghost = b.type == B_WISP && b.shut && !inTun(MD[G.map], b.s, G.path[b.path].len);  // gone, but you can still see where it is
+        if (b.dead || (b.hidden && !ghost)) continue; bool big = isBlimp(b.type); float r = BD[b.type].r, x2, y2, bx, by, ah = big ? r * 0.6f : 8; pathAt(b.path, tmin(b.s + ah, G.path[b.path].len), x2, y2); pathAt(b.path, big ? tmax(0.f, b.s - ah) : b.s, bx, by); Push p(at(b.x, b.y, 0, 1, ghost ? 0.30f : 1));
         shadow(big ? 9.f : 3.f, r * 0.9f + (big ? 12 : 4), r * (big ? 1.0f : 0.8f), r * 0.42f, 0.24f); if (b.dashT > 0) { glow(0, r * 1.6f, r * 1.5f, K(0xFF8020, 0.8f)); flame(0, r * 1.5f, r * 0.8f, time, PI); }
         if (b.type == B_LANTERN) { ell(0, 0, 140, 140, rgb(0x50C8B8, 0.10f), rgb(0x50C8B8, 0.10f)); ring(0, 0, 140, 2, rgb(0x90F0E0, 0.45f)); }
         if (b.shade) { glow(0, 0, r * 1.9f, rgb(0x60E0D0, 0.7f)); ring(0, 0, r * 1.3f, 1.6f, rgb(0xA0FFF0, 0.6f)); }
         if (b.rageT > 0) { glow(0, 0, r * 2.4f, rgb(0xFF4010, 0.8f)); for (int k = 0; k < 2; k++) flame((k - 0.5f) * r, r * 0.9f, r * 0.6f, time + k, PI); }
-        drawBalloon(b.type, b.bareT > 0 ? b.mods & ~MOD_CAMO : b.mods, r, b.wob, time, b.hp / b.maxHp, b.seg, atan2f(y2 - by, x2 - bx));
+        if (b.type == B_PIPER && b.stunT <= 0) for (int k = 0; k < 2; k++) { const float f = fmodf(time * 0.5f + k * 0.5f + b.wob, 1.f); ring(0, 0, r + (PIPE_R - r) * f, 1.8f, rgb(0xC8D890, 0.55f * (1 - f))); }  // as far as you can hear it
+        if (b.hurry) { const float an = atan2f(y2 - by, x2 - bx); for (int k = -1; k <= 1; k++) { const float ox = -sinf(an) * k * r * 0.6f, oy = cosf(an) * k * r * 0.6f, d0 = r * 1.1f, d1 = r * (k ? 1.7f : 2.1f); line(ox - cosf(an) * d0, oy - sinf(an) * d0, ox - cosf(an) * d1, oy - sinf(an) * d1, 2.2f, rgb(0xD8E4A0, 0.8f)); } }
+        { Push hop(at(0, b.hopT > 0 ? -26 * sinf(PI * tclamp(b.hopT / 0.45f, 0.f, 1.f)) : 0)); drawBalloon(b.type, b.bareT > 0 ? b.mods & ~MOD_CAMO : b.mods, r, b.wob, time, b.hp / b.maxHp, b.type == B_HEX ? (int)ceilf(b.ward * 4 / HEX_WARD) : b.type == B_FLEA && b.hopT > 0 ? 0 : b.seg, atan2f(y2 - by, x2 - bx)); }
         if (G.markT > 0 && big) { float y = -r - 26 + sinf(time * 5) * 2; glow(0, y, 26, rgb(0xC01010, 0.9f)); skull(0, y, 9); }
         if (b.linked) { float lx = b.lx - b.x, ly = b.ly - b.y; if (len2(lx, ly) > 14 * 14) chainTo(lx, ly); }  // over this one, under the one in front
         if (b.glueT > 0) { Col c = K(b.dotT > 0 ? 0xA8E068 : 0xFFC850, 0.92f); for (int k = 0; k < 3; k++) ell((k - 1) * r * 0.45f, r * (0.62f + 0.12f * (k % 2)), r * 0.22f, r * 0.34f, c, c, 0, 0.9f); }

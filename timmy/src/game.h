@@ -6,7 +6,7 @@ enum { SFX_POP, SFX_TINK, SFX_CLAY, SFX_MINNOW, SFX_WHALE, SFX_SCREAM, SFX_HORN,
        SFX_DART, SFX_TACKS, SFX_RANG, SFX_CANNON, SFX_BOOM, SFX_SNOW, SFX_SAP, SFX_SNIPE, SFX_BOAT, SFX_PLANE, SFX_MAGIC, SFX_ZAP, SFX_FIRE, SFX_SPIKES, SFX_LASER, SFX_STOMP, SFX_SLING,
        SFX_CRY, SFX_RALLY, SFX_LEVEL, SFX_PLACE, SFX_UPGRADE, SFX_SELL, SFX_CLICK, SFX_NO, SFX_START, SFX_ROUND,
        SFX_SHOCK, SFX_PUFF, SFX_BUBBLE, SFX_HEAL, SFX_FUSE, SFX_GOLD, SFX_BURST, SFX_RAGE, SFX_CHAIN, SFX_CURSE, SFX_DIVE, SFX_DIG, SFX_BREATH, SFX_LEGEND, SFX_KNOT, SFX_HOUND, SFX_SOULS, SFX_HOOK, SFX_FIFTH, SFX_HORROR, SFX_UNLOCK, SFX_TOLL,
-       SFX_COIN, SFX_AXE, SFX_TICK, SFX_ASH, SFX_VIGIL, SFX_DEBT, SFX_DROP, SFX_CLOCK, SFX_GLASS, SFX_COFFIN, SFX_GATE, SFX_OMEN, SFX_BELL, SFX_GULP, SFX_ROT, SFX_SLEEP, SFX_COUNT };
+       SFX_COIN, SFX_AXE, SFX_TICK, SFX_ASH, SFX_VIGIL, SFX_DEBT, SFX_DROP, SFX_CLOCK, SFX_GLASS, SFX_COFFIN, SFX_GATE, SFX_OMEN, SFX_BELL, SFX_GULP, SFX_ROT, SFX_SLEEP, SFX_PIPE, SFX_HOP, SFX_BRICK, SFX_WARD, SFX_COUNT };
 static void (*g_sfx)(int id, float x, float pitch) = 0;
 static void snd(int id, float x = 500, float pitch = 1) { if (g_sfx) g_sfx(id, x, pitch); }
 static bool g_headless = false;
@@ -26,6 +26,7 @@ struct Tower { int type = 0, up[3] = {0, 0, 0}, tgt = 0, lv = 1; float heat = 0,
     std::vector<Lock> locks; float pace = DT, wakeT = 0, wakeBy = 1; bool awake = false, asleep = false; int age = 0; long long mark = 0; };  // pace: time that passes for it in one step. wake: called to arms by a bell. awake: a bell keeps it up. age: rounds stood. mark: pops when the round began
 struct Balloon { int type, mods, maxType, grown; float hp, maxHp, s, x, y, spd; int path; float stunT, slowT, slow, glueT, glue, dot, dotT, dotCd, vuln, vulnT, regT, wob, t; uint32_t id; bool dead, hidden; float hidT; int seg; float bcd; int dotSrc; float jit; float stunCd;
     float cloakT, dashT; bool bub, lit, shut; int cnt;  // in smoke, fuse burning, in a bubble, fuse already lit, in the shell, balloons dropped so far
+    float ward, hopT; bool hurry;  // Hexguard: what its shield still soaks up. Grave Flea: time left in the air. Near a Grave Piper
     float rageT, mv, pull, lx, ly; bool linked, dragged, shade; float drag, hookCd, pay; float bareT, gateCd, gateS; };  // bareT: no shroud hides it. gateCd: no gate stops it. gateS: where the gate it leans on stands, 0 if none. drag: still being pulled back this far; pay: extra money while it is sticky. enraged; speed it really moved at, speed of the chained one in front and where that is
 static bool isCamo(const Balloon& b) { return b.bareT <= 0 && ((b.mods & MOD_CAMO) || b.cloakT > 0); }
 enum { PK_DART, PK_TACK, PK_BLADE, PK_RANG, PK_ORBIT, PK_SHELL, PK_BOMBLET, PK_SAP, PK_PELLET, PK_TORPEDO, PK_PIN, PK_ROCKET, PK_BOLT, PK_FIREBALL, PK_FLAME, PK_SPIKES, PK_WALL, PK_BULLET, PK_LASER, PK_NUT, PK_DROP, PK_HOUND, PK_GHOST, PK_COIN, PK_AXE, PK_GATE };
@@ -322,7 +323,7 @@ static void addFx(int k, float x, float y, Col c, float life, float a = 0, float
     Fx f = {k, x, y, vx, vy, 0, life, a, c, {0}}; G.fx.push_back(f);
 }
 static void addText(float x, float y, const char* s, Col c) { if (g_headless) return; addFx(FX_TEXT, x, y, c, 1.1f, 0, 0, -30); if (!G.fx.empty()) snprintf(G.fx.back().txt, 16, "%s", s); }
-static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x1FA398, 0x6C38A0, 0x9A6A3A, 0xD8B048, 0xE4CC94, 0x5C3C22, 0xF08018, 0x90CC34, 0x3440B8, 0x5E0A14, 0x58C4D8, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
+static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x5C4C9C, 0xB0543C, 0x3C5C44, 0x6C9494, 0x8CA0E4, 0xA08494, 0x1FA398, 0x6C38A0, 0x9A6A3A, 0xD8B048, 0xE4CC94, 0x5C3C22, 0xF08018, 0x90CC34, 0x3440B8, 0x5E0A14, 0x58C4D8, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
 
 // ---------------------------------------------------------------- balloons
 static float hpOf(int type, int mods) {
@@ -355,7 +356,7 @@ static bool canGrow(const Balloon& b) { return rung(b.type) >= 0 && rung(b.type)
 static int leakCost(int type, float hp) { return isBoss(type) ? (misFlag(MF_LOOP) ? 50 : 9999) : tmin(layersLeft(type, hp), isBlimp(type) ? 50 : 20); }
 static Balloon mkBalloon(int type, int mods, int path, float s) {
     if (misFlag(MF_DARK)) mods |= MOD_CAMO;
-    Balloon b = {}; b.type = b.maxType = type; b.mods = mods; b.path = path; b.s = s; b.hp = b.maxHp = hpOf(type, mods); b.slow = b.glue = 1; b.id = G.ids++; b.wob = G.rng.r(0, TAU); b.seg = 4; b.bcd = type == B_BUBBLER || type == B_MEDIC ? 1.2f : 5;
+    Balloon b = {}; b.type = b.maxType = type; b.mods = mods; b.path = path; b.s = s; b.hp = b.maxHp = hpOf(type, mods); b.slow = b.glue = 1; b.id = G.ids++; b.wob = G.rng.r(0, TAU); b.seg = 4; b.bcd = type == B_BUBBLER || type == B_MEDIC ? 1.2f : type == B_HEX || type == B_PIPER ? 0 : type == B_FLEA || type == B_WISP || type == B_BROOD ? G.rng.r(1.4f, 2.4f) : 5; if (type == B_HEX) b.ward = HEX_WARD;
     b.jit = isBlimp(type) ? 0 : G.rng.r(-7, 7); pathAt(path, s, b.x, b.y); return b;
 }
 static int skinOf(const Balloon& b) {  // King Helium's current immunity
@@ -369,7 +370,7 @@ static double payOf(double v) { return misFlag(MF_PURSE) ? 0 : G.mission >= 0 ? 
 static void earn(double v) { v = payOf(v); G.cash += v; G.earned += v; }
 static bool hitB(int i, const St& s, int src);
 static void popFx(const Balloon& b, int type) {
-    snd(type == B_MINNOW || type == B_JELLY ? SFX_MINNOW : type == B_WHALE || type == B_LEVIATHAN || type == B_TURTLE || type == B_EEL || type == B_LANTERN ? SFX_WHALE : type == B_CLAY || type == B_STONE ? SFX_CLAY : type == B_GLASS ? SFX_GLASS : type == B_COFFIN ? SFX_COFFIN : isBoss(type) ? SFX_BOSSDIE : SFX_POP, b.x, isBlimp(type) ? 1.8f : isSpecial(type) ? 1.4f : 1 + (rung(type) >= 0 ? rung(type) : rankOf(type)) * 0.07f);
+    snd(type == B_MINNOW || type == B_JELLY ? SFX_MINNOW : type == B_WHALE || type == B_LEVIATHAN || type == B_TURTLE || type == B_EEL || type == B_LANTERN ? SFX_WHALE : type == B_CLAY || type == B_STONE || type == B_BRICK ? SFX_CLAY : type == B_GLASS ? SFX_GLASS : type == B_COFFIN ? SFX_COFFIN : isBoss(type) ? SFX_BOSSDIE : SFX_POP, b.x, isBlimp(type) ? 1.8f : isSpecial(type) ? 1.4f : 1 + (rung(type) >= 0 ? rung(type) : rankOf(type)) * 0.07f);
     if (g_headless) return;
     Col c = rgb(BCOL[type]); bool big = isBlimp(type);
     addFx(FX_POP, b.x, b.y, c, big ? 0.35f : 0.14f, BD[type].r * (big ? 1.9f : 1.35f));
@@ -382,7 +383,7 @@ static void countPop(int src, int type, const Balloon& b, bool cash) {
     if (G.jars && (src < 0 || G.tw[src].type != T_JAR)) for (auto& t : G.tw) if (t.alive && t.type == T_JAR && len2(t.x - b.x, t.y - b.y) < t.s.range * t.s.range) t.heat = tmin(t.heat + (t.legend ? 2 : 1), 60.f);  // a soul for the jar, but never for its own work
     popFx(b, type);
 }
-static void hurt(int i, float dmg, int src);
+static void hurt(int i, float dmg, int src, int bricks = 1);  // bricks: how many a hit knocks out of a Brickwork
 // What the modifiers do when a layer goes. Never adds or removes balloons, so it is safe in the middle of a hit: a burst waits its turn in G.bursts.
 static float goldLeft(const Balloon& b) { return (50 + 3.f * tmin(G.round, 60)) * tclamp(1 - b.s / G.path[b.path].len, 0.f, 1.f); }
 static void modPop(Balloon& b, int src) {
@@ -409,6 +410,11 @@ static void lanternLight() {  // who is standing in a Lanternjaw's light. A Lant
     for (auto& b : G.b) b.shade = false;
     for (auto& l : G.b) if (l.type == B_LANTERN && !l.dead && !l.hidden) for (auto& b : G.b) if (b.type != B_LANTERN && !isBoss(b.type) && len2(b.x - l.x, b.y - l.y) < 140 * 140) b.shade = true;
 }
+static const float PIPE_R = 105;
+static void pipers() {  // who can hear a Grave Piper. A stunned one can't play, and they don't play for each other
+    for (auto& b : G.b) b.hurry = false;
+    for (auto& p : G.b) if (p.type == B_PIPER && !p.dead && !p.hidden && p.stunT <= 0) for (auto& b : G.b) if (b.type != B_PIPER && !isBlimp(b.type) && len2(b.x - p.x, b.y - p.y) < PIPE_R * PIPE_R) b.hurry = true;
+}
 static void lastWish(const Balloon& b) {  // Zapper and Smoke do their thing as they pop
     if (b.type == B_ZAPPER) {  // a shocked tower is safe from the next few, so a row of Zappers can't switch it off for good
         for (auto& t : G.tw) if (t.alive && t.type != T_FRUIT && t.shockCd <= 0 && len2(t.x - b.x, t.y - b.y) < 95 * 95) { t.stun = tmax(t.stun, 1.5f); t.shockCd = 5; addFx(FX_BOLT, b.x, b.y, rgb(0xFFE850), 0.25f, 0, t.x, t.y); }
@@ -434,8 +440,12 @@ static void popAt(int i, float over, int src) {
     }
     lastWish(b);
 }
-static void hurt(int i, float dmg, int src) {
-    Balloon& b = G.b[i]; if (b.dead) return; if (b.shade) dmg *= 0.5f; if (G.markT > 0 && isBlimp(b.type)) dmg *= 1.5f;
+static void hurt(int i, float dmg, int src, int bricks) {
+    Balloon& b = G.b[i]; if (b.dead) return; if (b.shade) dmg *= 0.5f; if (G.markT > 0 && isBlimp(b.type)) dmg *= 1.5f; if (dmg <= 0) return;
+    if (b.type == B_BRICK) { dmg = tmin(dmg, (float)bricks); snd(SFX_BRICK, b.x); for (int k = 0; k < bricks; k++) addFx(FX_BIT, b.x, b.y, rgb(k & 1 ? 0x8C3C2C : 0xB0543C), 0.5f, g_fxr.r(0, TAU), g_fxr.r(-90, 90), g_fxr.r(-120, -30)); }
+    if (b.type == B_HEX) {  // the hit that breaks the shield goes no further
+        b.bcd = 2.5f; if (b.ward > 0) { if (src >= 0) G.dmgBy[G.tw[src].type] += tmin(dmg, b.ward); b.ward -= dmg; if (b.ward <= 0) { b.ward = 0; addFx(FX_RING, b.x, b.y, rgb(0xF0C468), 0.3f, 40); snd(SFX_GLASS, b.x, 1.4f); } return; }
+    }
     if (src >= 0) G.dmgBy[G.tw[src].type] += tmin(dmg, b.hp + 4);
     if (rung(b.type) < 0) {
         if (b.type == B_STONE) dmg = tmax(dmg - 1, tmin(dmg, 0.5f));
@@ -479,7 +489,8 @@ static bool hitB(int i, const St& s, int src) {
     if (s.vuln > 0) { b.vuln = b.vulnT > 0 ? tmax(b.vuln, s.vuln) : s.vuln; b.vulnT = tmax(b.vulnT, s.slowT > 0 ? s.slowT : 2.f); }
     float d = s.dmg; if (big) { d = d * s.bmul + s.badd; if (s.pct > 0) d += s.pct * b.maxHp * (boss ? 0.1f : 1.f); } if (b.shut && s.dt != DT_BLAST && s.blast <= 0) d *= 0.25f;
     if (b.type == B_WAX && s.dt == DT_HEAT && d > 0) { d = d * 3 <= b.hp ? d * 3 : d + b.hp * (2 / 3.f); addFx(FX_PUFF, b.x, b.y, rgb(0xF0D8A0), 0.3f, 22); }  // only the wax itself melts faster, not what is inside
-    if (d > 0) hurt(i, d + bonus, src);
+    if (b.type == B_HEX && b.ward > 0 && s.dt == DT_ZAP) d *= 0.5f;
+    if (d > 0) hurt(i, d + bonus, src, s.dt == DT_BLAST || s.blast > 0 ? 3 : 1);
     if (s.exec > 0 && big && !boss) { Balloon& e = G.b[i]; if (!e.dead && e.hp < e.maxHp * s.exec) { addFx(FX_RING, e.x, e.y, rgb(0xE8E0D0), 0.4f, 80); hurt(i, e.hp * (e.shade ? 2 : 1) + 0.01f, src); } }
     return true;
 }
@@ -538,7 +549,7 @@ static void collectGates() {
     for (int i = 0; i < (int)G.pr.size(); i++) if (G.pr[i].kind == PK_GATE && !G.pr[i].dead && G.pr[i].pierce) g_gates.push_back({i, 0, 0});
 }
 static void leanOn(int i) {  // stops one balloon at the first gate in its way
-    Balloon& b = G.b[i]; b.gateS = 0; if (b.gateCd > 0) { b.gateCd -= DT; return; } if (b.hidden || b.drag > 0) return;
+    Balloon& b = G.b[i]; b.gateS = 0; if (b.gateCd > 0) { b.gateCd -= DT; return; } if (b.hidden || b.drag > 0 || b.hopT > 0) return;
     const bool big = isBlimp(b.type), boss = isBoss(b.type); const float r = BD[b.type].r, next = b.s + b.mv * DT;
     for (int k = 0; k < (int)g_gates.size(); k++) {
         Gate& g = g_gates[k]; const Proj& p = G.pr[g.pi]; const St& s = G.tw[p.src].s; if ((int)p.ox != b.path || b.s >= p.b) continue;
@@ -831,7 +842,7 @@ static void stepProj(size_t pi) {
         if (!p.sight && isCamo(b)) return true;
         if (p.kind == PK_ROCKET && !isBlimp(b.type)) return true;
         if (wasHit(p, b.id)) return true;
-        if (p.kind == PK_SPIKES && immune(b, p.s.dt)) return true;
+        if (p.kind == PK_SPIKES && (immune(b, p.s.dt) || b.hopT > 0)) return true;
         if (p.s.blast > 0) {
             p.dead = burst = true;
             if (p.kind == PK_SAP) { blastAt(p.x, p.y, p.s, p.src, p.sight); addFx(FX_SPLAT, p.x, p.y, rgb(0xF0B848), 0.4f, p.s.blast); } else boom(p.x, p.y, p.s, p.src, p.sight, p.kind == PK_FIREBALL ? 0xFF7020 : 0xFFB040);
@@ -917,6 +928,12 @@ static void specialStep(int i) {
             n++; addFx(FX_BOLT, b.x, b.y, rgb(0x70F0A0), 0.2f, 0, o.x, o.y);
         }
         if (n) snd(SFX_HEAL, b.x);
+    } else if (b.type == B_HEX) { if (b.ward < HEX_WARD) { b.ward = HEX_WARD; addFx(FX_RING, b.x, b.y, rgb(0xF0C468), 0.35f, 30); snd(SFX_WARD, b.x); }
+    } else if (b.type == B_PIPER) { b.bcd = 3.2f; if (!b.hidden) snd(SFX_PIPE, b.x);
+    } else if (b.type == B_FLEA) { if (b.glueT > 0 || b.drag > 0) { b.bcd = 0.3f; return; } b.bcd = 3; b.hopT = 0.45f; addFx(FX_PUFF, b.x, b.y + 10, rgb(0x8C7C68), 0.4f, 24); snd(SFX_HOP, b.x);
+    } else if (b.type == B_WISP) { b.shut = !b.shut; b.bcd = b.shut ? 1.1f : 1.8f;
+    } else if (b.type == B_BROOD) {
+        if (b.cnt < 6 && b.s > 0) { b.bcd = 2.6f; b.cnt++; const int path = b.path; const float s = b.s; snd(SFX_SAP, b.x, 1.3f); G.born.push_back(mkBalloon(B_BLUE, b.mods & MOD_CAMO, path, tmax(1.f, s - 22))); }
     } else if (b.type == B_JELLY && b.cnt < 12) {
         b.bcd = 3; b.cnt += 2; int path = b.path; float s = b.s; for (int k = 0; k < 2; k++) G.born.push_back(mkBalloon(B_PINK, 0, path, tmax(1.f, s - 34 - k * 14)));
     } else if (b.type == B_TURTLE) { b.shut = !b.shut; b.seg = b.shut ? 0 : 4; b.bcd = b.shut ? 2.5f : 4; }
@@ -1083,7 +1100,7 @@ static void step() {
         rollOn();
     }
     // balloons drift on
-    const MapDef& m = MD[G.map]; linkChains(); lanternLight(); collectGates();
+    const MapDef& m = MD[G.map]; linkChains(); lanternLight(); pipers(); collectGates();
     for (int i = 0; i < (int)G.b.size(); i++) {
         if (G.b[i].dead) continue;
         if (G.b[i].dotT > 0) {
@@ -1095,7 +1112,7 @@ static void step() {
         if (isBoss(b.type)) v *= tclamp(G.path[b.path].len / 2300, 0.45f, 1.f);  // bosses take about as long on a short road as on a long one
         if (b.slowT > 0) b.slowT -= DT; if (b.glueT > 0) b.glueT -= DT; if (b.vulnT > 0) b.vulnT -= DT;
         v *= tmin(b.slowT > 0 ? b.slow : 1.f, b.glueT > 0 ? b.glue : 1.f); if (b.dashT > 0) { b.dashT -= DT; v *= 2.8f; } if (b.cloakT > 0) b.cloakT -= DT;
-        if (b.rageT > 0) { b.rageT -= DT; v *= 1.7f; } if (b.mods & MOD_GILD) v *= 1.25f; b.spd = v;
+        if (b.rageT > 0) { b.rageT -= DT; v *= 1.7f; } if (b.mods & MOD_GILD) v *= 1.25f; if (b.hurry) v *= 1.35f; if (b.hopT > 0) { b.hopT -= DT; v += 270; } b.spd = v;
         if (b.stunCd > 0) b.stunCd -= DT;
         b.mv = v; if (b.stunT > 0) { b.stunT -= DT; b.mv = 0; }
         if (b.linked && b.pull > b.mv) { bool held = b.stunT > 0 || b.slowT > 0 || b.glueT > 0; if (held && !b.dragged) snd(SFX_CHAIN, b.x); b.dragged = held; b.mv = b.pull; } else b.dragged = false;
@@ -1105,7 +1122,7 @@ static void step() {
         b.s += b.mv * DT;
         float L = G.path[b.path].len; pathAt(b.path, b.s, b.x, b.y);
         if (b.jit != 0) { float x2, y2; pathAt(b.path, b.s + 6, x2, y2); float dx = x2 - b.x, dy = y2 - b.y, d = sqrtf(len2(dx, dy)); if (d > 0.01f) { b.x -= dy / d * b.jit; b.y += dx / d * b.jit; } }
-        b.hidden = inTun(m, b.s, L) ||(b.type == B_EEL && b.shut);
+        b.hidden = inTun(m, b.s, L) || ((b.type == B_EEL || b.type == B_WISP) && b.shut);
         if ((b.mods & MOD_REGROW) && canGrow(b)) { b.regT += DT; if (b.regT > 2.2f) { b.regT = 0; b.type = LADDER[rung(b.type) + 1]; b.grown++; } }
         if (isBoss(b.type)) { bossStep(i); if (G.b[i].dead) continue; } else if (b.type > B_CLAY) specialStep(i);
         if (G.b[i].s >= L - 2) {

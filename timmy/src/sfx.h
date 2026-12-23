@@ -110,6 +110,11 @@ static void sfxVoices(int id, float p) {
     case SFX_GULP: vo(W_PLOP, 110 * p, 340 * p, 0.12f, 0.40f); vo(W_PLOP, 380 * p, 78 * p, 0.22f, 0.42f, 0.09f); crush(700 * p, 300 * p, 0.26f, 0.32f, 0.05f); break;
     case SFX_ROT: for (int i = 0; i < 5; i++) knock(380 - i * 45.f, 0.08f, 0.32f, i * 0.055f + (i & 1) * 0.02f, 4); crush(900, 300, 0.45f, 0.34f, 0.05f); knock(120, 0.35f, 0.46f, 0.36f); vo(W_THUD, 110, 48, 0.4f, 0.32f, 0.36f); break;
     case SFX_SLEEP: { vo(W_CHOIR, kn(65), kn(57), 1.1f, 0.15f); static const float zn[] = {77, 74, 69}; for (int i = 0; i < 3; i++) tine(zn[i], 1.2f, 0.11f, 0.1f + i * (0.20f + i * 0.06f)); flap(11, 5, 0.9f, 0.10f); } break;
+    // the later specials: a crooked little tune on a reed, a card spring let go, a brick of card falling out, a tine pulled tight
+    case SFX_PIPE: { static const float n[] = {74, 77, 76, 69}; for (int i = 0; i < 4; i++) reed(n[i], i == 3 ? 0.5f : 0.2f, 0.10f, i * 0.16f); vo(W_AIR, 1500, 1200, 0.8f, 0.05f); } break;
+    case SFX_HOP: vo(W_PLOP, 150 * p, 520 * p, 0.16f, 0.30f); flap(40, 18, 0.22f, 0.16f); break;
+    case SFX_BRICK: knock(420 * p, 0.06f, 0.30f); knock(300 * p, 0.07f, 0.20f, 0.05f); break;
+    case SFX_WARD: tine(74, 0.9f, 0.12f); tine(81, 1.0f, 0.10f, 0.07f); break;
     // the other heroes: a coin flicked, card turning over in the air, one tick, ash coming down with embers in it, a psalm on the reeds, a purse
     // dropped on a cardboard lid, a guillotine for paper, a music box whose spring lets go
     case SFX_COIN: hitv(W_COIN, 1850, 0.25f, 0.15f, 0, 5); flap(60, 50, 0.05f, 0.08f); break;
@@ -123,4 +128,4 @@ static void sfxVoices(int id, float p) {
     case SFX_ROUND: { static const float n[] = {81, 77, 74, 69}; for (int i = 0; i < 4; i++) tine(n[i], 1.8f, 0.22f, i * 0.20f + i * i * 0.02f); reed(50, 1.1f, 0.13f, 0.7f); reed(57, 1.1f, 0.10f, 0.7f); } break;  // the box winds down: over, for now
     }
 }
-static bool tonal(int id) { return id == SFX_HORN || id == SFX_LOSE || id == SFX_WIN || id == SFX_CRY || id == SFX_RALLY || id == SFX_LEVEL || id == SFX_UPGRADE || id == SFX_START || id == SFX_ROUND || id == SFX_LEGEND || id == SFX_FIFTH || id == SFX_UNLOCK || id == SFX_VIGIL || id == SFX_BELL || id == SFX_HEAL || id == SFX_MAGIC || id == SFX_SKIN || id == SFX_BOSSDIE || id == SFX_CLOCK || id == SFX_SLEEP; }  // these stay exactly in tune
+static bool tonal(int id) { return id == SFX_HORN || id == SFX_LOSE || id == SFX_WIN || id == SFX_CRY || id == SFX_RALLY || id == SFX_LEVEL || id == SFX_UPGRADE || id == SFX_START || id == SFX_ROUND || id == SFX_LEGEND || id == SFX_FIFTH || id == SFX_UNLOCK || id == SFX_VIGIL || id == SFX_BELL || id == SFX_HEAL || id == SFX_MAGIC || id == SFX_SKIN || id == SFX_BOSSDIE || id == SFX_CLOCK || id == SFX_SLEEP || id == SFX_PIPE || id == SFX_WARD; }  // these stay exactly in tune

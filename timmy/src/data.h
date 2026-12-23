@@ -9,6 +9,7 @@ static const char* DT_NAME[] = {"Sharp", "Blast", "Fire", "Cold", "Pops anything
 // ---------------------------------------------------------------- balloons
 enum { B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_BLACK, B_WHITE, B_METAL, B_STRIPED, B_CLAY,
        B_SLICK, B_ROCKET, B_ZAPPER, B_SMOKE, B_BUBBLER, B_MEDIC, B_STONE, B_DECOY,  // the specials: each one breaks a habit
+       B_HEX, B_BRICK, B_PIPER, B_FLEA, B_WISP, B_BROOD,  // and six more of them
        B_TEAL, B_VIOLET, B_LEATHER, B_GLASS, B_WAX, B_COFFIN,  // plain ones again, added later. rankOf below says where they stand among the first ten
        B_ORANGE, B_LIME, B_INDIGO, B_CRIMSON, B_CYAN,  // the ladder goes on after violet, see rung below
        B_MINNOW, B_JELLY, B_WHALE, B_TURTLE, B_STINGRAY, B_LEVIATHAN, B_EEL, B_LANTERN,
@@ -45,6 +46,12 @@ static const BalloonDef BD[B_COUNT] = {
     {"Plague Doctor", 1, 84, 17, B_PINK, 2, -1, 0, 0, "Stitches up everything near it: a lost layer, a cracked clay, even a beast."},
     {"Gravestone", 20, 56, 20, B_METAL, 2, -1, 0, 0, "Every hit does 1 less damage. Hits of 1 only do half."},
     {"Scapegoat", 20, 52, 19, B_BLUE, 3, -1, 0, 0, "Towers can't help aiming at it, while the others walk past."},
+    {"Hexguard", 4, 88, 18, B_PINK, 2, -1, 0, 0, "A magic shield soaks up 8 damage, and magic only does half to it. Leave it alone for 2.5 seconds and the shield is whole again."},
+    {"Brickwork", 12, 74, 20, B_PINK, 2, -1, 0, 0, "Twelve bricks. Every hit knocks out one, no matter how big. A blast knocks out three."},
+    {"Grave Piper", 3, 80, 18, B_PINK, 2, -1, 0, 0, "Plays for the others: everything small near it walks a third faster."},
+    {"Grave Flea", 2, 76, 17, B_PINK, 2, -1, 0, 0, "Jumps far ahead every few seconds, right over stakes and gates."},
+    {"Wisp", 3, 96, 17, B_PINK, 2, -1, 0, 0, "Fades away for a second at a time. While it's gone, nothing can hit it."},
+    {"Brood Sac", 8, 58, 20, B_GREEN, 2, -1, 0, 0, "Hatches a blue balloon every few seconds, up to six of them."},
     {"Mold Teal", 1, 84, 17, B_BLUE, 2, -1, 0, 0, "Two blue ones, side by side in one skin. The first that splits."},
     {"Bruise Violet", 1, 134, 17, B_PINK, 1, -1, 0, 0, "Somebody hit it before you did. A pink one inside, six hits in all."},
     {"Old Leather", 1, 98, 18, B_BLACK, 1, B_WHITE, 1, 1 << DT_BLAST | 1 << DT_HEAT, "Tanned and stitched: blasts and fire do nothing. Sharp things go right in. One black, one white inside."},
@@ -74,7 +81,9 @@ static const BalloonDef BD[B_COUNT] = {
 };
 static bool isBlimp(int t) { return t >= B_MINNOW; }
 static bool isBoss(int t) { return t >= B_FOGHORN; }
-static bool isSpecial(int t) { return t >= B_SLICK && t <= B_DECOY; }
+static bool isSpecial(int t) { return t >= B_SLICK && t <= B_BROOD; }
+static const int NSPECIAL = B_BROOD - B_SLICK + 1;
+static const float HEX_WARD = 8;  // what a Hexguard's shield soaks up
 static bool canArmor(int t) { return t == B_METAL || t == B_CLAY || t == B_COFFIN || isBlimp(t); }
 // The ladder: one color inside the next, from red up to cyan. One hit takes a layer off, and the undying climb back up.
 static const int NRUNG = 11, LADDER[NRUNG] = {B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_VIOLET, B_ORANGE, B_LIME, B_INDIGO, B_CRIMSON, B_CYAN};
@@ -87,7 +96,9 @@ static const int NPLAIN = 21, PLAIN[NPLAIN] = {B_RED, B_BLUE, B_GREEN, B_YELLOW,
 static const int NGLASS = 5, GLASS[NGLASS] = {B_PINK, B_YELLOW, B_GREEN, B_BLUE, B_RED};  // who is inside Church Glass, the fastest in front
 static const char* SPECIAL_TIP[] = {  // what to do about it, for the handbook
     "Just pop it. Don't lean on slowing alone.", "Hit it hard, once, or wait until many towers can reach it.", "Pop it from far away. Don't crowd the path.", "Have true sight where you do most of your popping.",
-    "Many small hits beat one big one. Rot ignores wards.", "Pop it first: set a tower to Strong.", "Bring damage per hit: javelins, marksmen, bombs.", "Things that don't aim are never fooled: nails, stakes, blasts."};
+    "Many small hits beat one big one. Rot ignores wards.", "Pop it first: set a tower to Strong.", "Bring damage per hit: javelins, marksmen, bombs.", "Things that don't aim are never fooled: nails, stakes, blasts.",
+    "Don't let up: several towers on one stretch of path.", "Blasts, and lots of quick little hits.", "Pop it first: set a tower to Strong.", "Sap holds it on the ground.", "Fast towers, at more than one spot. Rot keeps working on it.", "Kill it early, far from the camp."};
+static_assert(sizeof SPECIAL_TIP / sizeof *SPECIAL_TIP == NSPECIAL, "every special needs a tip");
 
 // ---------------------------------------------------------------- towers
 enum { T_DART, T_TACK, T_RANG, T_CANNON, T_SNOW, T_SAP, T_SNIPER, T_BOAT, T_PLANE, T_MAGE, T_MILL, T_DRUMS, T_FRUIT, T_TITAN, T_HERO, T_HOUND, T_JAR, T_HOOK, T_GATE, T_OMEN, T_BELL, T_MAW, T_COUNT };  // Save files know towers by these numbers: only ever add at the end.
@@ -335,7 +346,7 @@ static const DiffDef DD[NDIFF] = {
 // ---------------------------------------------------------------- rounds
 // token: [+][type][mods]count/seconds between. '+' starts together with the group before it instead of after it.
 // types r b g y p by color, c black, w white, f Iron, t Convict, k Grave Clay, e teal, v violet, l Old Leather, a Church Glass, q Grave Wax, n Coffin Oak, O orange, M lime, i indigo, R crimson, B cyan, W Gravefin, J Medusa, C Dirge Whale, T Crypt Turtle, S Night Ray,
-// P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, E Grave Eel, L Lanternjaw, 1-7 bosses.
+// P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, H Hexguard, j Brickwork, D Grave Piper, F Grave Flea, G Wisp, K Brood Sac, E Grave Eel, L Lanternjaw, 1-7 bosses.
 // mods: ? shrouded, ~ undying, # ironclad, $ gilded, % bloated, ^ wrathful, & shackled, ! cursed
 struct RoundDef { const char* s; const char* hint; };
 static const int NROUNDS = 150;
@@ -343,34 +354,34 @@ static const RoundDef RD[NROUNDS] = {
     {"r14/.9", "Red ones. One hit each."}, {"r26/.55", 0}, {"r14/.6 b6/.8", "Blue ones have a red one inside."}, {"r16/.5 +b12/.9", 0}, {"b26/.5", 0},
     {"g5/1 b20/.55", "Green next: three layers."}, {"g10/.65 +e6/1.6 +b8/1", "Mold Teal: two blue ones come out, side by side."}, {"r36/.2 g16/.55", "A rush, then something tougher."}, {"g30/.5 +g$3/4", "Gilded: its gold leaks away as it goes. Pop it early."}, {"b70/.2 +g%6/2.2", "Bloated: it bursts, and takes its neighbors with it."},
     {"y6/1 g20/.5", "Yellow ones are fast."}, {"y14/.7 +g14/.8 +d2/5", "Scapegoats: every tower aims at them first."}, {"g?5/1.2 y12/.6 g25/.4", "Shrouded balloons are coming. You need a tower with true sight."}, {"y26/.45 p4/1", "Pink ones are faster still."}, {"1 +g24/.9", "The Doomhorn! Don't put every tower in one spot."},
-    {"c4/1.2 y22/.5", "Black balloons: blasts don't work."}, {"y~12/.7 g~16/.5", "The undying: hearts that grow back. Finish them off."}, {"f3/1.8 p14/.6", "Iron: sharp things bounce off."}, {"w6/1 v15/.5", "White is fireproof. Violet has a pink one inside."}, {"c7/.9 +w7/.9 +s5/1.3", "Ichor: cold and sap slide right off."},
+    {"c4/1.2 y22/.5", "Black balloons: blasts don't work."}, {"y~12/.7 g~16/.5", "The undying: hearts that grow back. Finish them off."}, {"f3/1.8 p11/.7 +j2/4", "Iron: sharp things bounce off. Brickwork: one hit, one brick."}, {"w6/1 v15/.5", "White is fireproof. Violet has a pink one inside."}, {"c7/.9 +w7/.9 +s5/1.3", "Ichor: cold and sap slide right off."},
     {"O18/.55 p14/.45 y^12/.35", "Orange: seven layers. Wrathful: pop one and the others rage."}, {"g?22/.5 p?6/.8 +y&14/.42", "Shackled: slow one, and the rest drag it along."}, {"f11/.8 q3/1.6 x6/1.4", "Hellfuses: the first hit lights the fuse. Grave Wax: burn it."}, {"t3/2 l6/1.1", "Convicts hold four. Old Leather: blasts and fire do nothing."}, {"M16/.57 +m4/2.4 c~7/.6", "Lime: eight layers. Censers: their smoke shrouds the others."},
-    {"t7/1.1 +z5/1.8 f9/.8", "Stormhearts shock towers close to them. Pop them from afar."}, {"r60/.06 b60/.06 g60/.06 y50/.07 p24/.12 +a6/1.2", "Every color at once. Church Glass has all five inside."}, {"k2/3 t9/1", "Grave Clay takes ten hits."}, {"c?14/.5 i17/.42 +c!8/1.6", "Indigo: nine layers. Cursed: whatever pops it slows down."}, {"2 +y?16/1.2", "The Phantom! It vanishes. Bring true sight."},
+    {"t7/1.1 +z5/1.8 f9/.8", "Stormhearts shock towers close to them. Pop them from afar."}, {"r60/.06 b60/.06 g60/.06 y50/.07 p24/.12 +a6/1.2", "Every color at once. Church Glass has all five inside."}, {"k2/3 t8/1.1 +H4/2.2", "Grave Clay takes ten hits. Hexguards: let up, and the shield grows back."}, {"c?14/.5 i17/.42 +c!8/1.6", "Indigo: nine layers. Cursed: whatever pops it slows down."}, {"2 +y?16/1.2", "The Phantom! It vanishes. Bring true sight."},
     {"k7/1.4 +u3/3.2 t8/.8", "Wardens: a ward soaks up one hit, big or small."}, {"f#13/.6 l13/.7", "Ironclad ones take two hits."}, {"W1 k4/1.2", "The first beast: a Gravefin. 200 hits."}, {"t~14/.7 +R~9/1 +h4/2.6", "Plague Doctors stitch up the others. Crimson has ten layers."}, {"v30/.15 R22/.2 o4/2.2", "Gravestones shrug off small hits. Bring big ones."},
-    {"J2/8 f14/.5 +l6/1.3", "Medusas shed balloons until you pop them."}, {"k?4/1 t?8/.7 +n2/5", "Coffin Oak: thirty hits, and two Grave Clays inside."}, {"k12/.9 +q11/1 +s12/1 +x6/2 +k$3/4", 0}, {"W3/3 +t&15/.6 +B&20/.4 +d3/4", "Ghost Cyan: eleven layers, every color there is."}, {"C1", "A Dirge Whale, with four Gravefins inside."},
-    {"k#10/.9 +l^17/.6 +u5/2.4", 0}, {"T1 W2/3", "A Crypt Turtle. In its shell, use blasts or rot."}, {"t30/.45 +l15/.9 +B31/.43 +z!8/1.7", 0}, {"S2/3 k14/.7", "Night Rays: fast, shrouded, and sharp or blast won't help."}, {"3 +k12/2.5", "The Glutton! It eats its escort to heal."},
-    {"W5/1.5 k!11/.9 +n3/3.5 +o6/1.6", 0}, {"C2/6 +h5/2.4 +k%6/2.4", 0}, {"S6/1.5", "Six Night Rays."}, {"k~28/.5 +q~28/.5 +B~44/.32 +m8/1.8", 0}, {"C2/5 +J4/3 +k$3/4", 0},
-    {"W#9/1.2", 0}, {"k#&26/.5 +n&5/2.5 +d5/2.5 +u5/2.5", 0}, {"C3/5 +T2/7 +t^!16/.8", 0}, {"S10/1 +x%40/.3", 0}, {"P1", "The Leviathan. Four Dirge Whales inside."},
-    {"W16/.8 +h7/1.8", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +T4/5", 0}, {"k#^44/.24 +n#6/1.8 +o!20/.6 +J8/1.6", 0}, {"4 +W8/5", "The Hollow King. He keeps changing skin, so mix your damage."},
+    {"J2/8 f14/.5 +l6/1.3", "Medusas shed balloons until you pop them."}, {"k?4/1 t?8/.7 +n2/5", "Coffin Oak: thirty hits, and two Grave Clays inside."}, {"k12/.9 +q9/1.2 +s10/1.2 +F8/1.5 +k$3/4", "Grave Fleas jump ahead, over stakes and gates. Sap holds them down."}, {"W3/3 +t&15/.6 +B&20/.4 +d3/4", "Ghost Cyan: eleven layers, every color there is."}, {"C1", "A Dirge Whale, with four Gravefins inside."},
+    {"k#10/.9 +l^14/.7 +u4/3 +D3/3", "Grave Pipers: whoever hears one walks faster. Pop it first."}, {"T1 W2/3", "A Crypt Turtle. In its shell, use blasts or rot."}, {"t28/.48 +l14/1 +B28/.48 +z!6/2.2 +G8/1.6", "Wisps fade away, and nothing can hit them until they're back."}, {"S2/3 k14/.7", "Night Rays: fast, shrouded, and sharp or blast won't help."}, {"3 +k12/2.5", "The Glutton! It eats its escort to heal."},
+    {"W5/1.5 k!10/1 +n3/3.5 +o4/2.4 +K4/2.5", "Brood Sacs keep hatching blue ones. Kill them early."}, {"C2/6 +h5/2.4 +k%6/2.4", 0}, {"S6/1.5", "Six Night Rays."}, {"k~27/.5 +q~25/.55 +B~41/.34 +m7/2 +H10/1.4", 0}, {"C2/5 +J4/3 +k$3/4", 0},
+    {"W#9/1.2", 0}, {"k#&24/.55 +n&5/2.5 +d5/2.5 +u4/3 +j10/1.2", 0}, {"C3/5 +T2/7 +t^!15/.85 +D4/3", 0}, {"S10/1 +x%34/.35 +G10/1", 0}, {"P1", "The Leviathan. Four Dirge Whales inside."},
+    {"W16/.8 +h6/2 +F12/1", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +T4/5 +K6/2.5", 0}, {"k#^43/.25 +n#6/1.8 +o!16/.7 +j!10/1.1 +J8/1.6", 0}, {"4 +W8/5", "The Hollow King. He keeps changing skin, so mix your damage."},
     // past the king: everything from before, in worse company
-    {"E2/6 +k#30/.3", "Grave Eels dive under the path. Don't rely on one spot."}, {"W16/.8 +t^20/.6 +l^40/.3 +h6/2", 0}, {"L1 +k#40/.3", "Lanternjaw: everything in its light takes half damage. Kill it first."}, {"C5/3 +S10/1", 0}, {"k!&34/.45 +n!&7/2.1 +o20/.7", "Cursed and in chains. Slow all of them, with more than one tower."},
-    {"E5/3 +T3/5 +k$4/3", 0}, {"P2/12 +u8/2", "Two Leviathans."}, {"S24/.5 +x%50/.2", "Two dozen Night Rays. Is your true sight still up to it?"}, {"L2/9 +W#14/1", 0}, {"k~^56/.22 +n~10/1.2 +m12/1.5", 0},
-    {"C#7/3 +J8/2.5", 0}, {"E8/2 +S14/1", 0}, {"P2/10 +L2/10 +h8/2", "Leviathans, by lantern light."}, {"k#!60/.22 +n#!13/1 +W20/1", 0}, {"5 +C4/8 +k30/1", "The Gravedigger! It digs up clay far ahead. Guard the end of the path."},
-    {"k$8/2 +C6/3 +E4/5", "One last cartload of gold."}, {"T8/2.5 +L2/8", 0}, {"S#40/.5", 0}, {"P#2/12 +E8/2.5", 0}, {"r~200/.04 +B^55/.18 +a^60/.2 +k%20/.6", "Everyone who ever drifted down this path."},
-    {"C#10/2.5 +u12/1.5 +h10/1.5", 0}, {"L4/5 +J16/1.5", 0}, {"k#&!80/.18 +n#&18/.8 +E6/3", 0}, {"P4/8", "Four Leviathans."}, {"W#40/.5 +T6/4", 0},
-    {"S#40/.4 +x%80/.15", 0}, {"C#12/2 +L4/6 +o60/.3", 0}, {"P#4/8 +E10/2", 0}, {"k#~^140/.11 +n#~26/.6 +C#8/3 +k$6/3", "Something is breathing behind them."}, {"6 +P2/15 +L2/12 +k40/1", "The Last Breath. It silences your best tower, so have several."},
+    {"E2/6 +k#30/.3", "Grave Eels dive under the path. Don't rely on one spot."}, {"W16/.8 +t^20/.6 +l^34/.35 +h5/2.4 +D5/2.4", 0}, {"L1 +k#40/.3", "Lanternjaw: everything in its light takes half damage. Kill it first."}, {"C5/3 +S9/1.1 +H16/.7", 0}, {"k!&34/.45 +n!&7/2.1 +o20/.7", "Cursed and in chains. Slow all of them, with more than one tower."},
+    {"E5/3 +T3/5 +G20/.6 +k$4/3", 0}, {"P2/12 +u8/2", "Two Leviathans."}, {"S24/.5 +x%50/.2", "Two dozen Night Rays. Is your true sight still up to it?"}, {"L2/9 +W#13/1.1 +F20/.7", 0}, {"k~^56/.22 +n~10/1.2 +m12/1.5", 0},
+    {"C#7/3 +J8/2.5", 0}, {"E8/2 +S13/1.1 +K12/1.3", 0}, {"P2/10 +L2/10 +h8/2", "Leviathans, by lantern light."}, {"k#!60/.22 +n#!13/1 +W20/1", 0}, {"5 +C4/8 +k30/1", "The Gravedigger! It digs up clay far ahead. Guard the end of the path."},
+    {"k$8/2 +C6/3 +E4/5", "One last cartload of gold."}, {"T8/2.5 +L2/8", 0}, {"S#38/.52 +D8/2.4", 0}, {"P#2/12 +E8/2.5 +H20/.8", 0}, {"r~200/.04 +B^55/.18 +a^60/.2 +k%20/.6", "Everyone who ever drifted down this path."},
+    {"C#10/2.5 +u12/1.5 +h10/1.5", 0}, {"L4/5 +J15/1.6 +G30/.6", 0}, {"k#&!80/.18 +n#&18/.8 +E6/3", 0}, {"P4/8", "Four Leviathans."}, {"W#40/.5 +T6/4", 0},
+    {"S#39/.4 +x%60/.2 +F30/.4", 0}, {"C#12/2 +L4/6 +o60/.3", 0}, {"P#4/8 +E10/2", 0}, {"k#~^140/.11 +n#~26/.6 +C#8/3 +k$6/3", "Something is breathing behind them."}, {"6 +P2/15 +L2/12 +k40/1", "The Last Breath. It silences your best tower, so have several."},
     // past the last breath: only Oblivion goes all the way. The old bosses come back in pairs.
-    {"k$12/1.5 +t~40/.4 +C5/3", "It stopped breathing. They did not stop coming."}, {"S#50/.35 +J10/2", 0}, {"L5/5 +W#30/.7", 0}, {"E12/1.6 +T6/4", 0}, {"P4/7 +h10/1.6 +u16/1.2", "Leviathans and their doctors. Pop the small ones first."},
+    {"k$12/1.5 +t~40/.4 +C5/3", "It stopped breathing. They did not stop coming."}, {"S#50/.35 +J10/2", 0}, {"L5/5 +W#29/.72 +j50/.42", 0}, {"E12/1.6 +T6/4", 0}, {"P4/7 +h10/1.6 +u16/1.2", "Leviathans and their doctors. Pop the small ones first."},
     {"k#^!96/.17 +n#^19/.8 +C#8/3", 0}, {"o80/.25 +W#30/.8", "Eighty Gravestones. Small hits won't do."}, {"x%120/.1 +E10/2", 0}, {"C#16/1.6 +L4/7", 0}, {"r100/.05 +b100/.05 +g100/.05 +y100/.05 +p60/.08 +v60/.08 +O60/.08 +M60/.08 +i60/.08 +R60/.08 +B60/.08 +P#5/6", "Round one hundred. Everyone came."},
     {"T10/2.5 +S#40/.6", 0}, {"k#&!110/.14 +n#&22/.7 +J16/1.5", 0}, {"P#4/7 +L5/6", 0}, {"E16/1.3 +k$8/3 +C#8/3", 0}, {"1 +2/6 +k#40/.8 +W#20/2", "The Doomhorn and the Phantom, back together, and far stronger."},
-    {"k$14/1.5 +W30/.9", "A moment to spend. Use it."}, {"S#60/.35 +z60/.4", 0}, {"C#18/1.6 +h12/1.5", 0}, {"t~^!110/.14 +l~^!180/.08 +T8/4", 0}, {"L8/4 +P#3/9", "Eight lanterns."},
+    {"k$14/1.5 +W30/.9", "A moment to spend. Use it."}, {"S#60/.35 +z40/.6 +H40/.6", 0}, {"C#18/1.6 +h12/1.5", 0}, {"t~^!110/.14 +l~^!180/.08 +T8/4", 0}, {"L8/4 +P#3/9", "Eight lanterns."},
     {"k#&^150/.12 +E14/1.6", 0}, {"W#60/.4 +J16/1.5", 0}, {"P#6/6", 0}, {"m40/.4 +S#60/.4 +k!80/.2", "Smoke, and something fast inside it."}, {"C#20/1.5 +L6/5", 0},
     {"E20/1.2 +o80/.3", 0}, {"T14/2 +u30/.8 +k#80/.25", 0}, {"P#5/6 +E12/2", 0}, {"k#~!160/.12 +n#~35/.5 +C#10/3", 0}, {"3 +4/8 +k60/.7 +C#6/5", "The Glutton and the Hollow King. One eats, the other changes skin."},
     {"k$16/1.4 +S#40/.6", "The last gold anyone will bring you."}, {"L10/3.5 +W#50/.6", 0}, {"P#7/6 +h16/1.5", 0}, {"x%200/.07 +T14/2.2", 0}, {"C#26/1.2", 0},
     {"E24/1.1 +k#^&120/.15", 0}, {"S#90/.25", "Ninety Night Rays."}, {"P#6/6 +L8/5", 0}, {"k#%!260/.07 +J20/1.2", 0}, {"W#90/.3 +C#12/2.5", 0},
-    {"T18/1.8 +E16/1.8", 0}, {"P#9/5", 0}, {"o120/.18 +k#~200/.1 +h20/1", 0}, {"L12/3 +C#16/2", 0}, {"5 +6/10 +P#3/12 +k#50/.9", "The Gravedigger and the Last Breath. Guard both ends."},
+    {"T18/1.8 +E16/1.8 +K30/1 +G60/.5", 0}, {"P#9/5", 0}, {"o80/.25 +j80/.25 +k#~195/.1 +h16/1.2", 0}, {"L12/3 +C#16/2", 0}, {"5 +6/10 +P#3/12 +k#50/.9", "The Gravedigger and the Last Breath. Guard both ends."},
     {"C#20/1.6 +k#100/.2", "Fifteen more, counting this one."}, {"S#100/.22 +E14/2", 0}, {"P#8/5 +u30/1", 0}, {"k#^!&200/.09 +n#^&44/.4 +T12/3", 0}, {"L14/2.6 +W#60/.6", 0},
-    {"P#10/4.5 +J20/1.6", 0}, {"E30/1 +S#60/.4", 0}, {"C#36/1", 0}, {"k#~^%!240/.08 +n#~^44/.4 +L8/4", "All of it at once."}, {"P#12/4", "Twelve Leviathans."},
+    {"P#10/4.5 +J20/1.6", 0}, {"E30/1 +S#58/.42 +F80/.35 +D16/1.6", 0}, {"C#36/1", 0}, {"k#~^%!240/.08 +n#~^44/.4 +L8/4", "All of it at once."}, {"P#12/4", "Twelve Leviathans."},
     {"T20/1.6 +W#90/.35", 0}, {"L16/2.4 +E20/1.4 +h20/1", 0}, {"P#10/4.5 +S#80/.3", 0}, {"r300/.03 +B110/.09 +t^200/.06 +P#8/5", "Hold your breath."}, {"7 +P#4/14 +L4/12 +k#60/1", "The Knot. Every string ends here."},
 };
 // ---------------------------------------------------------------- missions: short games with one odd rule each. Finishing number i unlocks thing number i for good.
@@ -508,7 +519,7 @@ static const VowDef VOW[NVOW] = {
 static const uint32_t MACHINES = 1u << T_TACK | 1u << T_CANNON | 1u << T_BOAT | 1u << T_PLANE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_JAR | 1u << T_GATE | 1u << T_BELL;
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
-    static const char* L = "rbgypcwftksxzmuhodevlaqnOMiRBWJCTSPEL1234567"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
+    static const char* L = "rbgypcwftksxzmuhodHjDFGKevlaqnOMiRBWJCTSPEL1234567"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
 }
 static std::vector<Spawn> buildRound(int n, int mis = -1) {  // n from 1
     std::string s; std::vector<Spawn> out;
@@ -522,6 +533,7 @@ static std::vector<Spawn> buildRound(int n, int mis = -1) {  // n from 1
         s += k % 3 == 0 ? fmt(" +k&!%d/.5", 10 + k * 2) : k % 3 == 1 ? fmt(" +t^%d/.3", 20 + k * 3) : fmt(" +k%%%d/1 +k$4/3", 8 + k);
         if (k % 3 == 0 || k > 12) s += fmt(" +P%d/8", 1 + k / 5);
         s += n % 2 ? fmt(" +E%d/3", k / 5) : fmt(" +L%d/5", k / 10);
+        { static const char late[] = "HjDFGK"; s += fmt(" +%c%d/1", late[n % 6], 8 + k / 4); }
         if (n % 4 == 0) s += fmt(" +n#%d/.7", 6 + k / 3);
         if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15 - 1) % 7);
     }

@@ -52,7 +52,7 @@ The code still uses the older, plainer names; they are in the tables below.
 | Bone White | WHITE | pale hide | breaks fire-only builds |
 | Iron | METAL | pitted iron, four rivets | breaks sharp-only builds |
 | Convict | STRIPED | black and white bands | holds two black and two white balloons, so it tests mixed damage, and it says so |
-| Grave Clay | CLAY | fired clay, cracks at each quarter, 10 health | first sponge: tests damage per hit, not number of hits |
+| Grave Clay | CLAY | a clay jar with two handles, cracks at each quarter, 10 health | first sponge: tests damage per hit, not number of hits |
 
 Six more plain ones fill the gaps between those ten. Each shows what it is on its skin, so none differs by color alone:
 
@@ -94,8 +94,14 @@ Special balloons each break one habit. They arrive one at a time from round 12, 
 | Warden | BUBBLER | 31 | light blue, wards floating on it | few big hits: a ward soaks up one hit of any size | many small hits, rot |
 | Plague Doctor | MEDIC | 34 | pale with a green cross | slow chip damage: heals and regrows its neighbors | aim at Strong and pop it first |
 | Gravestone | STONE | 35 | rock with moss, 20 health | many weak hits: each does 1 less, hits of 1 do half | damage per hit |
+| Brickwork | BRICK | 18 | a wall of twelve bricks, and you see each one go | one big hit: every hit takes one brick, a blast takes three | fast little hits, blasts |
+| Hexguard | HEX | 28 | purple with a rune, in a six-sided golden shield | stopping halfway: the shield soaks up 8 and is whole again after 2.5 s without a hit. Magic does half to it | several towers on one stretch |
+| Grave Flea | FLEA | 38 | gray-green on two long legs | stakes and gates, and one strong spot: it jumps about 120 ahead every 3 s | sap holds it on the ground |
+| Grave Piper | PIPER | 41 | dark green with pan pipes, and rings as far as it is heard | leaving the harmless one for last: everything small near it is 35% faster | aim at Strong, or stun it |
+| Wisp | WISP | 43 | pale blue with a flame, nearly invisible when gone | slow, heavy shots: it can't be hit for 1.1 s out of every 2.9 | fast towers in more than one spot, rot |
+| Brood Sac | BROOD | 46 | blue eggs showing through | letting something slow walk: it hatches a blue one every 2.6 s, six at most | kill it early |
 
-Warden and Gravestone ask for opposite things on purpose. A shocked tower can't be shocked again for 5 seconds.
+Brickwork and Gravestone are opposites, and so are Warden and Gravestone, on purpose. A shocked tower can't be shocked again for 5 seconds.
 
 ### Modifiers
 
@@ -440,7 +446,8 @@ And whatever has a note takes it from the key of the map's music, so pops, chime
   softer they come.
 - All effects share one small wooden box. When many play at once they are turned down together, never squashed flat.
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
-- Special balloons that act have their own sound: foil cracking, a bag let go, two rising tines, a fuse of twisted paper.
+- Special balloons that act have their own sound: foil cracking, a bag let go, two rising tines, a fuse of twisted paper,
+  a crooked tune on a reed, a card spring let go, a brick of card falling out, a shield ringing shut.
 - So do the modifiers: coins, a sodden bag bursting, a growl through a comb, paper chains pulling tight, two low voices a half
   step apart for a curse.
 - The late game adds a sheet pulled under another, card shoveled aside, and one long breath through paper.
