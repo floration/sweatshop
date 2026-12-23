@@ -22,12 +22,61 @@ static int beside(const Cave& c) {
 
 // can a 13x13 box slide from the middle of a cave to right beside the mole?
 static bool wayOut(const Cave& c) {
-    static u8 seen[WH][WW]; memset(seen, 0, sizeof seen); std::vector<int> q; int x = fl(c.d[0].x), y = fl(c.d[0].y); if (boxHit(x, y, 6, 6)) return false; q.push_back(y * WW + x); seen[y][x] = 1;
+    static u8 seen[WHMAX][WW]; memset(seen, 0, sizeof seen); std::vector<int> q; int x = fl(c.d[0].x), y = fl(c.d[0].y); if (boxHit(x, y, 6, 6)) return false; q.push_back(y * WW + x); seen[y][x] = 1;
     for (size_t i = 0; i < q.size(); i++) {
         x = q[i] % WW; y = q[i] / WW; if (dist((float)x, (float)y, g_me.x, g_me.y) < 4) return true;
         for (int s = 0; s < 4; s++) { int u = x + (s == 0) - (s == 1), v = y + (s == 2) - (s == 3); if (u < 8 || v < 8 || u >= WW - 8 || v >= WH - 8 || seen[v][u] || boxHit(u, v, 6, 6)) continue; seen[v][u] = 1; q.push_back(v * WW + u); }
     }
     return false;
+}
+
+// ---- theme 1 ----
+static int g_offB; static bool g_strict = true;
+// strict: every pixel must come from the palette of the layer it lies in, or from the HUD's, or be the spider's white
+static void shotB(const char* name, bool hud = true, int scale = 2) {
+    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if ((PAL8[z][i] & 0xFFFFFF) == c) return true; return c == PURE; };
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) g_offB++; }
+    if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
+}
+static void spiderTests() {
+    LOG("---- theme: skull spider ----"); g_theme = 1; g_seeAll = false; double t = nowUs(); newGame(4); double gen = (nowUs() - t) / 1000;
+    LOG("map of %d x %d made in %.0f ms: %d caves, %d enemies, %d coffins, %d souls", WW, WH, gen, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
+    { int per[ZONES] = {}, soil[ZONES] = {}; for (auto& c : g_caves) per[zoneHere(c.d[0].x, c.d[0].y)]++; for (int y = 400; y < WH; y += 7) for (int x = 0; x < WW; x += 7) if (g_lay[y][x] >= L_DEEP && g_lay[y][x] < L_DEEP + ZONES) { if (g_lay[y][x] - L_DEEP != zoneAt(x, y)) soil[0] = -999999; soil[g_lay[y][x] - L_DEEP]++; }
+      std::string s; bool ok = true; for (int z = 0; z < ZONES; z++) { s += fmt(" %d", per[z]); ok &= per[z] >= 8 && soil[z] > 0; } LOG("caves per layer:%s", s.c_str()); expect(ok, "ten layers in order, each with caves"); }
+    expect(!openCaves() && WH == 8192, "all of them sealed");
+    snapCam(g_me.x, g_me.y); shotB("70_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); paintRest(hudZone()); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
+    // walk, then dig all the way from the surface to the bottom, taking a picture in every layer
+    for (int i = 0; i < 50; i++) { Input k = aimAt(g_me.x + 60, g_me.y); k.mx = 1; tickGame(k); } snapCam(g_me.x, g_me.y); shotB("71_walk");
+    // the way: distances to the last layer over a grid of 4 pixels, only where the body fits between the rocks
+    const int GW = WW / 4, GH = WH / 4; std::vector<int> way(GW * GH, -1), q; for (int x = 8; x < GW - 8; x++) { int c = 7700 / 4 * GW + x; if (!bodyHit(x * 4, 7700, g_hard)) { way[c] = 0; q.push_back(c); } }
+    for (size_t h = 0; h < q.size(); h++) { static const int DX[4] = { 1, -1, 0, 0 }, DY[4] = { 0, 0, 1, -1 }; int x = q[h] % GW, y = q[h] / GW; for (int d = 0; d < 4; d++) { int a = x + DX[d], b = y + DY[d]; if (a < 8 || a >= GW - 8 || b < 8 || b >= GH - 8 || way[b * GW + a] >= 0 || bodyHit(a * 4, b * 4, g_hard)) continue; way[b * GW + a] = way[q[h]] + 1; q.push_back(b * GW + a); } }
+    { int top = 0, open = 0; for (int x = 100; x < WW - 100; x += 20) { int y = (g_surf[x] - 12) / 4; top++; open += way[y * GW + x / 4] >= 0; } LOG("rock leaves a way to the last layer from %d of %d places on the surface", open, top); expect(open > top * 9 / 10, "no layer is shut off by rock"); }
+    { int hops = 0, best = 1 << 30, since = 0, i = 0; double worst = 0, sum = 0; for (; i < 14000 && g_deepest < ZONES - 1; i++) {
+          int cx = tclamp(fl(g_me.x + 2) / 4, 9, GW - 10), cy = tclamp(fl(g_me.y + 2) / 4, 9, GH - 10), bx = cx, by = cy; for (int j = -2; j <= 2; j++) for (int l = -2; l <= 2; l++) { int v = way[(cy + j) * GW + cx + l], w = way[by * GW + bx]; if (v >= 0 && (w < 0 || (abs(j) + abs(l) < abs(by - cy) + abs(bx - cx)))) { bx = cx + l; by = cy + j; } }
+          for (int n = 0; n < 5; n++) { int v = way[by * GW + bx]; if (v <= 0) break; if (way[(by + 1) * GW + bx] == v - 1) by++; else if (way[by * GW + bx + 1] == v - 1) bx++; else if (way[by * GW + bx - 1] == v - 1) bx--; else by--; }
+          g_me.hp = 100; Input k = aimAt(bx * 4.f, by * 4.f + 1); k.dig = true; int v0 = way[cy * GW + cx]; if (v0 >= 0 && v0 < best) { best = v0; since = i; }
+          if (i - since > 60 && (i - since) % 120 < 70) { k.dig = false; k.mx = bx * 4 < g_me.x ? -1 : 1; k.jump = g_me.ground; hops += k.jump; } double a = nowUs(); tickGame(k); a = nowUs() - a; worst = tmax(worst, a); sum += a; }
+      if (g_deepest < ZONES - 1) { snapCam(g_me.x, g_me.y); shotB("78_stuck"); g_seeAll = true; shotB("78_stuck_all"); g_seeAll = false; int fx = fl(g_me.x), fy = fl(g_me.y); LOG("stuck at %d %d, aim %.2f, way %d, ground %d, knock %d, dead %d, rope %d, earth near %d, rock near %d", fx, fy, g_aim, way[fy / 4 * GW + fx / 4], (int)g_me.ground, (int)g_me.knock, (int)g_me.dead, (int)g_rope.on, g_solid.countBox(fx - 10, fy - 10, 21, 21), g_hard.countBox(fx - 10, fy - 10, 21, 21)); }
+      LOG("dug to %s, %d of %d pixels down, in %.0f s; a tick takes %.2f ms, at worst %.1f", ZONE_NAME[g_deepest], fl(g_me.y), WH, i / 60.f, sum / i / 1000, worst / 1000); expect(g_deepest == ZONES - 1, "can be dug to the last layer"); LOG("%d hops on the way", hops); }
+    for (int z = 0; z < ZONES; z++) {   // a cave broken into in every layer
+        newGame(4); int c = -1, dir = 0; for (size_t i = 0; i < g_caves.size() && !dir; i++) { float y = g_caves[i].d[0].y; if (fabsf(y - (ZONE_TOP + z * ZONE_H + ZONE_H * .5f)) > ZONE_H * .35f) continue; c = (int)i; dir = beside(g_caves[i]); }
+        if (!dir) { LOG("  no cave to dig into in layer %d", z); continue; } g_deepest = zoneHere(g_me.x, g_me.y); g_me.x -= dir * 0; int open = -1; for (int i = 0; i < 400 && (open < 0 || i < open + 40); i++) { Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = open < 0; tickGame(k); if (open < 0 && g_caves[c].found) open = i; }
+        expect(open >= 0 && wayOut(g_caves[c]), "a cave opens in this layer"); g_msgT = 0; snapCam(g_me.x + dir * 60, g_me.y); shotB(fmt("72_layer%d", z).c_str());
+    }
+    // the seam between two layers
+    newGame(4); g_me.x = 960; g_me.y = (float)(ZONE_TOP + 4 * ZONE_H - 60); carveDisc(g_me.x, g_me.y, 9); for (int i = 0; i < 80; i++) { Input k = aimAt(g_me.x + 30, g_me.y + 50); k.dig = true; tickGame(k); } snapCam(g_me.x, g_me.y); shotB("73_seam");
+    // the whole map at a fifth of its size, in three strips
+    g_seeAll = true; { static u32 big[H * W]; memset(big, 0, sizeof big); const int S = 8; for (int cy = 0; cy + H <= WH; cy += H) for (int cx = 0; cx + W <= WW; cx += W) { if (cy < 400) drawSky(cx, cy, 0); drawGround(cx, cy, 0); paintWorld(cx, cy); for (int y = 0; y < H; y += S) for (int x = 0; x < W; x += S) { int gy = (cy + y) / S, col = gy / 344, X = col * 214 + (cx + x) / S * 200 / 240, Y = gy % 344 + 8; if (X < W && Y < H) big[Y * W + X] = FB[y * W + x]; } } memcpy(FB, big, sizeof FB); writePNG("test_results/74_map.png", 0, 0, W, H, 2); }
+    for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); g_me.dead = true; shotB(fmt("75_surface%d", k).c_str(), false); g_me.dead = false; }
+    // creatures, items and the spider up close
+    for (int i = 0; i < W * H; i++) FB[i] = TK(1 + (i / W / 60) % 2);
+    for (int k = 0; k < ENEMIES; k++) for (int f = 0; f < 5; f++) drawCritter(k, 22.f + f * 40, 18.f + k * 30, f > 2 ? -1 : 1, f == 4 && k != E_BAT ? .8f : 0, f * 1.3f, f == 0, false);
+    for (int f = 0; f < 5; f++) { float ft[16]; spiderPose(ft, f * 1.1f); drawSpider(22.f + f * 46, 146, f > 2 ? -1 : 1, f == 4 ? 0.6f : 0, ft, f == 3 ? 0.2f : -1, 2.4f, f == 1, false); }
+    for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); for (int k = 0; k < 3; k++) drawWorm(256, 80.f + k * 28, 1, k * 0.7f, k == 2 ? 1.35f : k ? 1.f : 0.8f); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
+    for (int k = 0; k < 4; k++) { g_mode = k == 3 ? M_HELP : M_TITLE; g_curX = 320; g_curY = 190; if (k == 3) drawWorld(0); drawMenu(k == 3 ? 0 : k * 23.f); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; writePNG(fmt("test_results/77_title%d.png", k).c_str(), 0, 0, W, H, 2); }
+    LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
+    // and back
+    g_theme = 0; g_seeAll = false; newGame(4); expect(WH == 1536 && g_caves.size() == 34 && !openCaves(), "switching back gives the mole its hill again");
 }
 
 static int runTests() {
@@ -155,5 +204,5 @@ static int runTests() {
     // explosion frames
     g_seeAll = false; { newGame(4); snapCam(g_me.x, g_me.y); blast(g_me.x + 80, g_me.y + 20, 40, 1, 1); for (int i = 0; i < 24; i++) { tickGame(aimAt(g_me.x + 80, g_me.y)); if (i == 1 || i == 7 || i == 14 || i == 20) shot(fmt("54_boom%02d", i).c_str()); } }
     LOG("palette: %d pictures, %d pixels off it, %d of 22 colors used", g_pics, g_off, popc(g_used)); expect(!g_off, "every pixel is one of the 22 colors");
-    LOG("%d failures", g_fails); return g_fails;
+    spiderTests(); LOG("%d failures", g_fails); return g_fails;
 }

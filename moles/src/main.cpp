@@ -1,7 +1,9 @@
 // MOLES: a mole, a deep hill made of 1-bit masks, and what lives in its caves. Window, input, menus and the main loop.
 #include "base.h"
+#include "theme.h"
 #include "terrain.h"
 #include "draw.h"
+#include "skull.h"
 #include "audio.h"
 #include "game.h"
 #include "vk.h"
@@ -43,12 +45,14 @@ static bool button(int y, const char* s) {
 }
 static void drawMenu(float time) {
     if (g_mode == M_TITLE) {
-        g_camX = WW / 2 - W / 2 + sinf(time * 0.12f) * 560; g_camY = 110; g_shake = 0; drawWorld(time);
-        titleBars(W / 2, 48, "MOLES", 6, time);
+        // the spider's title drifts down through all ten layers and back up
+        g_camX = WW / 2 - W / 2 + sinf(time * 0.12f) * 560; g_camY = g_theme ? 90 + (0.5f - 0.5f * cosf(time * 0.045f)) * (WH - H - 110) : 110; g_shake = 0; drawWorld(time);
+        titleBars(W / 2, 48, g_theme ? "SPIDER" : "MOLES", 6, time);
         if (button(150, "Start digging")) startGame();
-        if (button(176, "New map")) { nextSeed(); newGame(g_seed); }
-        if (button(202, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
-        if (button(228, "Quit")) g_quit = true;
+        if (button(176, g_theme ? "Theme: Skull spider" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
+        if (button(202, "New map")) { nextSeed(); newGame(g_seed); }
+        if (button(228, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
+        if (button(254, "Quit")) g_quit = true;
     } else if (g_mode == M_PAUSE) {
         rectBlend(0, 0, W, H, INK, 0.5f); titleBars(W / 2, 80, "Paused", 3, time);
         if (button(150, "Resume")) g_mode = M_PLAY;
@@ -60,7 +64,8 @@ static void drawMenu(float time) {
         static const char* const L[][2] = { { "A D", "Walk" }, { "Space", "Jump, or let go of the rope" }, { "Mouse", "Aim and look around" }, { "Right mouse", "Dig with your claws, any direction. Climbs earth walls too" }, { "Left mouse", "Use the weapon or tool. Hold to throw harder" }, { "1 - 9, wheel", "Pick a weapon or tool" }, { "W S", "Climb or lower yourself on the rope" }, { "F11", "Full screen" } };
         int y = 56; for (auto& r : L) { text(196 - textW(r[0]), y, r[0], YELLOW); text(212, y, r[1], WHITE); y += 17; }
         y += 8; static const char* const T[] = { "Get close to a cave and it shows up as a black patch. Dig in to see what is inside.", "What lives there sleeps until then, and comes after you right away.", "Crates hold ammo. Eat worms for health. Claws work on enemies too.", "Dug earth fills your bag. The Dirt Packer walls things off with it.", "Bright blue rock can't be dug or blown up." };
-        for (auto t : T) { textC(W / 2, y, t, SKY); y += 15; }
+        static const char* const TB[] = { "Ten layers down to The Furnace. Caves show as black patches up close.", "What lives there sleeps until you dig in, and comes after you right away.", "Coffins hold ammo. Lost souls give health. Claws work on enemies too.", "Dug earth fills your bag. The Bone Packer walls things off with it.", "The palest rock can't be dug or blown up." };
+        for (auto t : g_theme ? TB : T) { textC(W / 2, y, t, SKY); y += 15; }
         if (button(y + 8, "Back")) g_mode = g_back2;
     }
 }
@@ -68,7 +73,7 @@ static void drawMenu(float time) {
 #include "tests.h"
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    initFont();
+    initFont(); initTheme();
     if (strstr(cmd, "--test")) return runTests();
     SetProcessDPIAware(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "moles"; wc.hIcon = LoadIconA(0, (LPCSTR)IDI_APPLICATION); RegisterClassA(&wc);
@@ -93,13 +98,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             while (acc >= 1 / 60.0) { acc -= 1 / 60.0; in.tx = g_curX + g_camX; in.ty = g_curY + g_camY; tickGame(in); in.press = in.jump = in.release = false; in.sel = -1; }
             g_seeAll = false; drawWorld((float)time); drawHud();
             if (g_me.dead && g_deadT > 50) {
-                textO(W / 2, 100, "The hill got you", PINK, 3);
+                textO(W / 2, 100, g_theme ? "Dust to dust" : "The hill got you", PINK, 3);
                 if (button(160, "Back to the surface")) { respawn(); fromMenu = true; in = Input(); }
                 if (button(186, "New map")) { nextSeed(); startGame(); fromMenu = true; in = Input(); }
                 if (button(212, "Main menu")) g_mode = M_TITLE;
             }
         } else { acc = 0; in = Input(); g_seeAll = g_mode == M_TITLE || (g_mode == M_HELP && g_back2 == M_TITLE); if (g_mode != M_TITLE) drawWorld((float)time); drawMenu((float)time); fromMenu = true; }
-        drawCursor(g_curX, g_curY);
+        drawCursor(g_curX, g_curY); paintRest(hudZone());
         memset(g_hit, 0, sizeof g_hit); g_lmbHit = g_lmbUp = false; g_wheel = 0;
         vkPresentFrame();
     }

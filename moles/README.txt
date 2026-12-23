@@ -5,6 +5,21 @@ soil: get close and the whole cave shows up as a black patch, but fog hides what
 whatever lives there wakes up and comes for you.
 Single player, real time. Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
 
+THEMES
+  The Theme button in the main menu switches between two sets of art (and starts a new map). Same controls, weapons and
+  rules in both; only the names, the look and the size of the map differ.
+    Mole hill      the original: 1920x1536 pixels, 22 colors, 34 caves.
+    Skull spider   you are a white mechanical spider with a human skull for a body, in a graveyard over 1920x8192 pixels
+                   of ground with about 180 caves. Ten layers, each with its own soil, buried things and 8 colors:
+                   The Graveyard, The Catacombs, The Rot, The Ossuary, The Drowned Vault, The Crystal Nerve,
+                   The Ironworks, The Sulfur Pits, The Marrow, The Furnace. The deeper, the more dangerous.
+                   The bar beside the small map shows how far down you are.
+  Names in the spider theme, in the order used below: Nail Gun, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
+  Coffin Charge, Grave Screw, Web Line, Bone Packer; Gear Scarab, Eye Moth, Bone Scorpion, Iron Centipede; coffins for
+  crates and lost souls for worms.
+  The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. Everything in a layer, menus and HUD
+  included, is drawn in shades 0-7 and gets that layer's colors last. The spider's white is the one color outside them.
+
 CONTROLS
   A D               walk
   Space             jump / let go of the rope
@@ -64,5 +79,6 @@ BUILDING
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD
   src\draw.h     font, sprites, sky, ground, fog    src\main.cpp window, input, menus
-  src\plants.h   the giant carrots and mushrooms
+  src\plants.h   the giant carrots and mushrooms    src\theme.h  the ten palettes and layer names
+  src\skull.h    spider theme: player, enemies, items, sky     src\bones.h  spider theme: graves, trees, fossils
   src\audio.h    synthesized sounds                 src\vk.h     Vulkan presenter

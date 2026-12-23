@@ -271,7 +271,7 @@ static void tickProjs() {
 }
 
 // ---- finding the mole: distances spread out from it over 8x8 cells of open, seen ground ----
-static const int CX = WW / 8, CY = WH / 8, FAR_ = 9999;
+static const int CX = WW / 8, CY = WHMAX / 8, FAR_ = 9999;
 static short g_flow[CY][CX];
 static void buildFlow() {
     for (auto& r : g_flow) for (auto& c : r) c = FAR_;
@@ -341,6 +341,28 @@ static void tickEnemy(Enemy& e) {
     e.step += dist(ox, oy, e.x, e.y) * .35f;
 }
 
+// ---- the spider's feet: each holds on to a spot in the world until the body has moved too far, then takes a step ----
+struct Foot { float x, y, sx, sy, tx, ty, u; }; static Foot g_foot[8]; static int g_deepest;
+static bool foothold(int i, float& ox, float& oy) {
+    Mole& m = g_me; int side = i < 4 ? -1 : 1; float dx = side * LEG_X[i & 3] + tclamp(m.vx * 3, -5.f, 5.f), dy = 7, l = dist(0, 0, dx, dy), t = rayGround(m.x, m.y, dx / l, dy / l, l * 1.15f);
+    if (t >= 0) { ox = m.x + dx / l * t; oy = m.y + dy / l * t; return true; }
+    t = rayGround(m.x + dx, m.y + dy, 0, 1, 11); if (t >= 0) { ox = m.x + dx; oy = m.y + dy + t; return true; }
+    t = rayGround(m.x, m.y, side * 0.95f, -0.3f - (i & 1) * 0.3f, 17); if (t >= 0) { ox = m.x + side * 0.95f * t; oy = m.y - (0.3f + (i & 1) * 0.3f) * t; return true; }
+    ox = m.x + dx * 0.8f; oy = m.y + 9 - (i & 3) * 1.5f + sinf(g_tick * 0.2f + i * 2) * 1.5f; return false;   // nothing in reach: dangle
+}
+static void footTick() {
+    for (int i = 0; i < 8; i++) {
+        Foot& f = g_foot[i]; float x, y; bool hold = foothold(i, x, y);
+        if (dist(f.x, f.y, g_me.x, g_me.y) > 34) { f = { x, y, x, y, x, y, 1 }; continue; }
+        if (!hold) { f.x += (x - f.x) * 0.3f; f.y += (y - f.y) * 0.3f; f.tx = f.x; f.ty = f.y; f.u = 1; continue; }
+        const Foot& n = g_foot[i ^ 1]; float off = dist(f.tx, f.ty, x, y); bool gone = !g_solid.countBox(fl(f.tx) - 1, fl(f.ty) - 1, 3, 3);
+        if (f.u >= 1 && (gone || off > 11 || (off > 6 && n.u >= 1))) { f.sx = f.x; f.sy = f.y; f.tx = x; f.ty = y; f.u = 0; }
+        if (f.u < 1) { f.u = tmin(1.f, f.u + 0.17f); if (off > 9) { f.tx = x; f.ty = y; } f.x = lerpf(f.sx, f.tx, f.u); f.y = lerpf(f.sy, f.ty, f.u) - sinf(f.u * PI) * 4; }
+    }
+}
+static int hudZone() { return zoneHere(g_camX + W / 2, g_camY + H / 2); }
+static void zoneTick() { int z = zoneHere(g_me.x, g_me.y); if (z > g_deepest) { g_deepest = z; say(ZONE_NAME[z]); sfx(S_REVEAL, .5f, 1.4f); } }
+
 static bool caveSpot(uint32_t& s, const Cave& c, bool up, int hw, int hh, float& ox, float& oy) {
     for (int t = 0; t < 60; t++) {
         const Disc& d = c.d[xrand(s) % c.d.size()]; int x = fl(d.x + frange(s, -.7f, .7f) * d.r), y = fl(d.y); if (boxHit(x, y, hw, hh)) continue;
@@ -355,7 +377,7 @@ static void newGame(uint32_t seed) {
     g_en.clear(); g_proj.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear();
     int x = WW / 2; while (g_solid.get(x, g_surf[x] - 6) || !g_solid.get(x, g_surf[x] + 1)) x += 9; int y = g_surf[x] - 40; while (!bodyHit(x, y + 1)) y++; g_homeX = x; g_homeY = y; respawn();
     for (size_t c = 0; c < g_caves.size(); c++) {
-        Cave& cv = g_caves[c]; float deep = tclamp((cv.d[0].y - g_surf[tclamp(fl(cv.d[0].x), 0, WW - 1)] - 80) / 1000.f, 0.f, 1.f); int n = 2 + (int)(deep * 3.4f + frand(s) * 1.3f); bool boss = deep > .3f && frand(s) < .25f + deep * .5f;
+        Cave& cv = g_caves[c]; float deep = tclamp((cv.d[0].y - g_surf[tclamp(fl(cv.d[0].x), 0, WW - 1)] - 80) / (g_theme ? WH * .7f : 1000.f), 0.f, 1.f); int n = 2 + (int)(deep * 3.4f + frand(s) * 1.3f); bool boss = deep > .3f && frand(s) < .25f + deep * .5f;
         for (int i = 0; i < n; i++) {
             float r = frand(s); Enemy e = {}; e.kind = boss && !i ? E_WEASEL : r < .45f ? E_BEETLE : r < .45f + .3f || deep < .1f ? E_BAT : E_SPIDER; const Kind& K = EK[e.kind]; e.cave = (int)c; e.hp = K.hp; e.face = xrand(s) & 1 ? 1 : -1; e.t = xrand(s) % 300;
             bool up = e.kind == E_BAT || (e.kind == E_SPIDER && (xrand(s) & 1)); if (!caveSpot(s, cv, up, K.hw, K.hh, e.x, e.y)) continue;
@@ -364,8 +386,8 @@ static void newGame(uint32_t seed) {
         }
         Crate k = {}; if (caveSpot(s, cv, false, 7, 5, k.x, k.y)) g_crates.push_back(k);
     }
-    for (int i = 0; i < 1500 && g_grubs.size() < 34; i++) { int x = 60 + (int)(frand(s) * (WW - 120)), y = g_surf[x] + 40 + (int)(frand(s) * (WH - 420)); if (y < WH - 60 && g_solid.countBox(x - 7, y - 5, 15, 11) == 165 && !g_hard.countBox(x - 9, y - 9, 19, 19)) g_grubs.push_back({ (float)x, (float)y, 0, false, false, 20 }); }
-    memcpy(g_ammo, WAMMO, sizeof WAMMO); memset(g_cool, 0, sizeof g_cool); g_dirt = 1500; g_wep = W_PEPPER; g_found = g_cleared = g_kills = g_msgT = g_dugTotal = 0; g_lastReveal = -999; g_shake = 0; g_spent = false; g_aim = 0; buildFlow();
+    for (int i = 0; i < 8000 && (i < 1500 || g_theme) && g_grubs.size() < (g_theme ? 180u : 34u); i++) { int x = 60 + (int)(frand(s) * (WW - 120)), y = g_surf[x] + 40 + (int)(frand(s) * (WH - 420)); if (y < WH - 60 && g_solid.countBox(x - 7, y - 5, 15, 11) == 165 && !g_hard.countBox(x - 9, y - 9, 19, 19)) g_grubs.push_back({ (float)x, (float)y, 0, false, false, 20 }); }
+    memcpy(g_ammo, WAMMO, sizeof WAMMO); memset(g_cool, 0, sizeof g_cool); g_dirt = 1500; g_wep = W_PEPPER; g_found = g_cleared = g_kills = g_msgT = g_dugTotal = 0; g_lastReveal = -999; g_shake = 0; g_spent = false; g_aim = 0; g_deepest = 0; buildFlow(); footTick();
     g_camX = tclamp(g_me.x - W / 2, 0.f, (float)WW - W); g_camY = tclamp(g_me.y - H / 2, -200.f, (float)WH - H);
 }
 
@@ -380,7 +402,7 @@ static void liftFog() {
     for (auto& c : g_caves) if (!c.found) { c.found = c.lift > 0; if (c.found) { g_found++; if (c.left) say("Something lives in here..."); else { g_cleared++; say("An empty cave"); } } }
 }
 static void openCrate(Crate& c) {
-    c.open = true; sfx(S_WIN, .4f, 1.5f); int w = W_DRILL + xrand(g_rng) % 4, n = w == W_DRILL ? 3 : w == W_AUGER ? 3 : w == W_SEED ? 2 : 1; g_ammo[w] += n; pop(c.x, c.y - 16, YELLOW,fmt("+%d %s", n, WNAME[w]).c_str());
+    c.open = true; sfx(S_WIN, .4f, 1.5f); int w = W_DRILL + xrand(g_rng) % 4, n = w == W_DRILL ? 3 : w == W_AUGER ? 3 : w == W_SEED ? 2 : 1; g_ammo[w] += n; pop(c.x, c.y - 16, YELLOW,fmt("+%d %s", n, (g_theme ? WNAME_B : WNAME)[w]).c_str());
     g_dirt = tmin(DIRT_MAX, g_dirt + 800); sparks(c.x, c.y - 4, 14, YELLOW);
 }
 static void tickGame(Input in) {
@@ -393,7 +415,7 @@ static void tickGame(Input in) {
         if (!in.dig && !in.mx && fabsf(cosf(g_aim)) > 0.1f && m.ground) m.face = cosf(g_aim) > 0 ? 1 : -1;
         useWeapon(in);
     }
-    tickMole(in); lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
+    tickMole(in); if (g_theme) { footTick(); zoneTick(); } lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (g_en[i].state != IDLE || dist(m.x, m.y, g_en[i].x, g_en[i].y) < 700)) tickEnemy(g_en[i]);
     size_t n = 0; for (auto& e : g_en) if (e.hp > 0) g_en[n++] = e; g_en.resize(n);
     n = 0; for (auto& s : g_spits) {
@@ -434,7 +456,9 @@ static void drawWorld(float time) {
     for (auto& c : g_caves) if (c.lift && c.lift <= LIFT_TICKS) drawFog(sx, sy, time, &c);
     for (auto& s : g_spits) { circleFill(s.x - sx, s.y - sy, 3.2f, INK); circleFill(s.x - sx, s.y - sy, 2.3f, CYAN); }
     if (!m.dead && !(m.inv && (m.inv / 4 & 1))) {
-        float x = floorf(m.x) - sx, y = floorf(m.y) - sy; drawMole(x, y, m.face, m.ang, m.step, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4);
+        float x = floorf(m.x) - sx, y = floorf(m.y) - sy;
+        if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4); }
+        else drawMole(x, y, m.face, m.ang, m.step, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4);
         if (m.dig < 0 && !(g_wep == W_ROPE && g_rope.on)) drawItem(g_wep, x + cosf(g_aim) * 10, y + 1 + sinf(g_aim) * 10, g_aim, (float)g_tick);
     }
     if (g_auger.on) drawItem(W_AUGER, g_auger.x - sx, g_auger.y - sy, atan2f(g_auger.dy, g_auger.dx), (float)g_tick);
@@ -454,6 +478,7 @@ static void drawWorld(float time) {
         if (t < 0.5f) ring(x, y, b.r * (1 + t), 2, b.t & 2 ? YELLOW : WHITE, 1 - t);
     }
     for (auto& p : g_pops) textO(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
+    if (g_theme) paintWorld(sx, sy);
 }
 static int slotX(int i) { return W / 2 - WEAPONS * 15 + i * 30; }
 static void drawHud() {
@@ -468,16 +493,21 @@ static void drawHud() {
         text(x + 3, y0 + 3, fmt("%d", i + 1).c_str(), sel ? YELLOW : BLUE);
         if (g_ammo[i] > 0) { s = fmt("%d", g_ammo[i]); text(x + 27 - textW(s.c_str()), y0 + 18, s.c_str(), WHITE); }
     }
-    textO(W / 2, y0 - 13, WNAME[g_wep], WHITE);
+    textO(W / 2, y0 - 13, (g_theme ? WNAME_B : WNAME)[g_wep], WHITE);
     barBox(8, H - 16, 150, 11); int dw = g_dirt * 148 / DIRT_MAX; for (int j = 0; j < 9; j++) for (int i = 0; i < dw; i++) pset(9 + i, H - 15 + j, LAYER[L_PACKED].col[pattern(P_BRICK, i, j, 0)]); textO(8 + textW("Dirt") / 2, H - 28, "Dirt", CREAM);
     // small map: a dot is a 24x24 block, brightness from its popcount
-    int mw = WW / 24, mh = WH / 24, mx0 = W - mw - 8, my0 = H - mh - 8; barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
-    for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) {
-        int n = 0, f = 0; for (int q = 2; q < 24; q += 5) { u64 hide = g_hide.get64(i * 24, j * 24 + q); n += popc((g_solid.get64(i * 24, j * 24 + q) | hide) & 0xFFFFFF); f += popc(g_fog.get64(i * 24, j * 24 + q) & ~hide & 0xFFFFFF); } bool back = g_back.get(i * 24 + 12, j * 24 + 12);
-        int l = g_lay[j * 24 + 12][i * 24 + 12]; const u32* lc = LAYER[l < L_PLANT ? l : 0].col; u32 c = f > 40 ? INK : n > 40 && (g_dark.get(i * 24 + 12, j * 24 + 12) || g_hide.get(i * 24 + 12, j * 24 + 12)) ? SLATE : n > 40 ? lc[n > 84 ? 0 : 1] : back ? WHITE : NAVY; FB[(my0 + j) * W + mx0 + i] = c;
+    // (the tall map shows only the part around the spider, with a gauge of all ten layers beside it)
+    int mw = WW / 24, mh = 1536 / 24, mx0 = W - mw - 8, my0 = H - mh - 8, j0 = tclamp(fl(m.y) / 24 - mh / 2, 0, WH / 24 - mh); barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
+    if (g_theme) {
+        int gx = mx0 - 11; barBox(gx - 1, my0 - 2, 7, mh + 4); for (int k = 0; k < mh; k++) { int z = k * ZONES / mh; rectFill(gx, my0 + k, 5, 1, TK(z == g_deepest ? 5 : z < g_deepest ? 3 + (z & 1) : 1 + (z & 1))); }
+        int y = my0 + tclamp(fl(m.y) * mh / WH, 0, mh - 1); rectFill(gx - 2, y - 1, 9, 3, TK(0)); rectFill(gx - 1, y, 7, 1, TK(7));
     }
-    for (auto& e : g_en) if (e.state != IDLE) rectFill(mx0 + fl(e.x) / 24, my0 + tmax(0, fl(e.y) / 24), 2, 2, PINK);
-    { int x = mx0 + tclamp(fl(m.x) / 24, 1, mw - 2), y = my0 + tclamp(fl(m.y) / 24, 1, mh - 2); rectFill(x - 1, y - 1, 3, 3, INK); pset(x, y, g_tick / 12 & 1 ? WHITE : HAT); }
+    for (int row = 0; row < mh; row++) for (int i = 0; i < mw; i++) {
+        int j = row + j0, n = 0, f = 0; for (int q = 2; q < 24; q += 5) { u64 hide = g_hide.get64(i * 24, j * 24 + q); n += popc((g_solid.get64(i * 24, j * 24 + q) | hide) & 0xFFFFFF); f += popc(g_fog.get64(i * 24, j * 24 + q) & ~hide & 0xFFFFFF); } bool back = g_back.get(i * 24 + 12, j * 24 + 12);
+        int l = g_lay[j * 24 + 12][i * 24 + 12]; const u32* lc = LAYER[l < L_PLANT ? l : 0].col; u32 c = f > 40 ? INK : n > 40 && (g_dark.get(i * 24 + 12, j * 24 + 12) || g_hide.get(i * 24 + 12, j * 24 + 12)) ? SLATE : n > 40 ? lc[n > 84 ? 0 : 1] : back ? WHITE : NAVY; FB[(my0 + row) * W + mx0 + i] = c;
+    }
+    for (auto& e : g_en) if (e.state != IDLE && fl(e.y) / 24 - j0 < mh - 1) rectFill(mx0 + fl(e.x) / 24, my0 + tmax(0, fl(e.y) / 24 - j0), 2, 2, PINK);
+    { int x = mx0 + tclamp(fl(m.x) / 24, 1, mw - 2), y = my0 + tclamp(fl(m.y) / 24 - j0, 1, mh - 2); rectFill(x - 1, y - 1, 3, 3, INK); pset(x, y, g_tick / 12 & 1 ? WHITE : HAT); }
     if (m.dead) return;
     float x = m.x - g_scrX, y = m.y - g_scrY, c = cosf(g_aim), sn = sinf(g_aim), mx = g_mx - g_scrX, my = g_my - g_scrY;
     static const u32 PW[5] = { WHITE, YELLOW, PEACH, PINK, ROSE };

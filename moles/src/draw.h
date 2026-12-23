@@ -143,6 +143,9 @@ static const char* const WEASEL_ART[10] = {
     "....kkkkkkkkkkkkkkkkk.......",
     "............................",
 };
+// the same things in the other theme (skull.h)
+static void drawCritterB(int kind, float x, float y, int face, float ang, float t, bool idle, bool flash); static void drawSoul(float x, float y, float t, float size); static void drawCoffin(float x, float y, bool open, float t);
+static void drawItemB(int w, float x, float y, float a, float t); static void drawSkyB(int camx, int camy, float time);
 static u32 critterColor(char ch) {
     switch (ch) {
     case 'k': return INK; case 'g': return GREEN; case 'G': return MINT; case 'd': return SEA; case 'o': return PEACH; case 'O': return CREAM;
@@ -159,6 +162,7 @@ static void drawArt(const char* const* art, int w, int h, float x, float y, int 
 }
 // ang turns the whole animal (its belly faces the surface it is on); t runs its legs and wings
 static void drawCritter(int kind, float x, float y, int face, float ang, float t, bool idle, bool flash) {
+    if (g_theme) { drawCritterB(kind, x, y, face, ang, t, idle, flash); return; }
     float ca = cosf(ang), sa = sinf(ang); u32 W1 = WHITE;
     auto P = [&](float a, float b, float& ox, float& oy) { a *= face; ox = x + a * ca - b * sa; oy = y + a * sa + b * ca; };
     auto L = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; P(a0, b0, px, py); P(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, flash ? W1 : c); };
@@ -192,6 +196,7 @@ static void drawCritter(int kind, float x, float y, int face, float ang, float t
 }
 // an earthworm about 22 pixels long: ringed, shiny along the back, bunching up and stretching as it goes
 static void drawWorm(float x, float y, int face, float t, float size) {
+    if (g_theme) { drawSoul(x, y, t, size); return; }
     static const u32 SKIN[4] = { ORCHID, ROSE, PINK, CREAM }; const int N = 23; float px[N], py[N];
     for (int i = 0; i < N; i++) { float u = i / (N - 1.f) - 0.5f; px[i] = x + face * u * (19 + sinf(t * 3) * 2.5f) * size; py[i] = y + sinf(u * 8.5f - t * 3) * 2.4f * size * (i > 15 ? 1 - (i - 15) * 0.09f : 1); }
     auto R = [&](int i) { return (i < 4 ? 0.9f + i * 0.3f : i > 19 ? 2.7f : i > 11 && i < 16 ? 2.4f : 2.0f) * size; };
@@ -203,6 +208,7 @@ static void drawWorm(float x, float y, int face, float t, float size) {
     int hx = fl0(px[N - 1]), hy = fl0(py[N - 1]); rectFill(hx + face, hy - 1, 1, 2, INK); rectFill(hx - face, hy - 1, 1, 2, INK);
 }
 static void drawCrate(float x, float y, bool open, float t) {
+    if (g_theme) { drawCoffin(x, y, open, t); return; }
     int ix = fl0(x), iy = fl0(y); rectFill(ix - 7, iy - 5, 15, 11, INK); rectFill(ix - 6, iy - 4, 13, 9, PEACH); rectFill(ix - 6, iy - 4, 13, 1, CREAM); rectFill(ix - 6, iy + 1, 13, 1, PURPLE); for (int i = 0; i < 13; i += 2) { pset(ix - 6 + i, iy + 2, ROSE); pset(ix - 6 + i, iy + 4, ROSE); if (i < 12) pset(ix - 5 + i, iy + 3, ROSE); }
     if (open) { rectFill(ix - 5, iy - 5, 11, 4, INK); return; }
     glow(ix + .5f, iy - 2.5f, 15 + sinf(t * 4) * 2, YELLOW, 0.5f); rectFill(ix - 7, iy - 5, 15, 11, INK); rectFill(ix - 6, iy - 1, 13, 6, PEACH); for (int j = 0; j < 4; j++) for (int i = j & 1; i < 13; i += 2) pset(ix - 6 + i, iy + 1 + j, ROSE);
@@ -216,6 +222,7 @@ static const int WAMMO[WEAPONS] = { -1, -1, -1, 5, 3, 2, 5, -1, -1 }, WCOOL[WEAP
 
 // about 14 pixels long, pointing along a
 static void drawItem(int w, float x, float y, float a, float t) {
+    if (g_theme) { drawItemB(w, x, y, a, t); return; }
     float c = cosf(a), s = sinf(a);
     auto L = [&](float a0, float b0, float a1, float b1, float th, u32 col) { lineThick(x + a0 * c - b0 * s, y + a0 * s + b0 * c, x + a1 * c - b1 * s, y + a1 * s + b1 * c, th, col); };
     auto O = [&](float a0, float b0, float r, u32 col) { circleFill(x + a0 * c - b0 * s, y + a0 * s + b0 * c, r, col); };
@@ -265,6 +272,8 @@ static void makeCloud(int id) {
     }
 }
 static void drawSky(int camx, int camy, float time) {
+    static bool made = false; if (!made) { made = true; for (int i = 0; i < CLOUDS; i++) makeCloud(i); }
+    if (g_theme) { drawSkyB(camx, camy, time); return; }
     static const u32 B[8] = { NAVY, INDIGO, BLUE, AZURE, SKY, CREAM, PEACH, ROSE };
     int up = (int)(camy * 0.35f) + 70 + 1024;
     for (int y = 0; y < H; y++) {
@@ -273,7 +282,6 @@ static void drawSky(int camx, int camy, float time) {
         for (int x = 0; x < W; x++) FB[y * W + x] = B[k + ((k & 1 ? row + ((x + yy) & 1) * 9 : bayer8(x, yy)) < f)];
     }
     // clouds: small ones far off and slow, big ones closer
-    static bool made = false; if (!made) { made = true; for (int i = 0; i < CLOUDS; i++) makeCloud(i); }
     for (int i = 0; i < CLOUDS; i++) {
         uint32_t h = hash2(i, 31); const Cloud& c = g_clouds[i]; float near_ = 0.4f + 0.6f * i / (CLOUDS - 1);
         int cx = fl0(fmodf(i * 397 % 1060 + h % 60 + time * 5 * near_ - camx * 0.12f * near_ + 10600, 1060.f)) - 250, cy = fl0((h >> 10) % 70 + 8 + (1 - near_) * 70 - camy * 0.2f - c.h * 0.4f);
@@ -292,6 +300,7 @@ static void drawSky(int camx, int camy, float time) {
 // paints only what is left of its fog, over the animals and crates in it, so they come through with the dissolve.
 static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
     auto murk = [](int x, int y) { u64 f = g_fog.get64(x, y); return g_seeAll ? f : f & ~g_hide.get64(x, y); };   // caves the mole hasn't noticed are drawn as soil
+    const u32 hi = g_theme ? TK(1) : PURPLE, mid = g_theme ? TK(1) : GRAPE, lo = g_theme ? TK(0) : INK;
     static float wave[W + 64], wave2[1024];
     for (int x = 0; x < W; x++) wave[x] = sinf((x + camx) * 0.037f + time * 0.5f) * 4;
     for (int i = 0; i < 1024; i++) wave2[i] = sinf((i + camx) * (TAU * 5 / 1024) - time * 0.8f) * 4;
@@ -301,7 +310,7 @@ static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
             int wx = x + camx; if (only && (wx > only->x1 || wx + 63 < only->x0)) continue; u64 f = murk(wx, wy);
             for (u64 v = f; v; v &= v - 1) {
                 int i = ctz(v); if (x + i >= W) break; float w = wave[x + i] + wave2[(x + i + wy * 2 + 4096) & 1023] + sinf(wy * 0.09f + time * 0.6f) * 3;
-                int k = (int)((5 + w) * 4) - bayer8(wx + i, wy); out[x + i] = k > 22 ? PURPLE : k > 0 ? GRAPE : INK;
+                int k = (int)((5 + w) * 4) - bayer8(wx + i, wy); out[x + i] = k > 22 ? hi : k > 0 ? mid : lo;
             }
             if (only) continue;
             u64 n1 = murk(wx - 2, wy) | murk(wx + 2, wy) | murk(wx, wy - 2) | murk(wx, wy + 2), n2 = murk(wx - 5, wy) | murk(wx + 5, wy) | murk(wx, wy - 5) | murk(wx, wy + 5);
@@ -314,6 +323,7 @@ static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
 // The ground, 64 pixels at a time. Edges and shadows are the masks shifted by a pixel or a few and combined.
 // Soil the mole hasn't been near is a hatching of slanted lines that slowly thickens and thins.
 static void drawGround(int camx, int camy, float time) {
+    const u32 thin = g_theme ? NAVY : SLATE;
     static float haze[W], slant[W + H]; for (int x = 0; x < W; x++) haze[x] = sinf((x + camx) * 0.021f + time * 0.25f) * 11; for (int i = 0; i < W + H; i++) slant[i] = sinf((i + camx + camy) * 0.017f - time * 0.3f) * 10;
     for (int y = 0; y < H; y++) {
         int wy = y + camy; if (wy >= WH + 400) break; u32* out = &FB[y * W];
@@ -326,7 +336,7 @@ static void drawGround(int camx, int camy, float time) {
             // scorched earth is a mask too: ink wherever this row of the char pattern has a bit
             static const u64 CHAR[4] = { 0x7777777777777777ull, 0x5555555555555555ull, 0xDDDDDDDDDDDDDDDDull, 0x5555555555555555ull }; int rot = wx & 3; u64 ch = CHAR[wy & 3]; if (rot) ch = ch >> rot | ch << (64 - rot); u64 ink = burn & ch, edge = dn | side;
             u64 hide = g_seeAll ? 0 : g_hide.get64(wx, wy), dark = g_seeAll ? 0 : (s & g_dark.get64(wx, wy)) | hide; b &= ~hide; float row = 30 + sinf(wy * 0.033f - time * 0.2f) * 9;
-            for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? SLATE : PLUM; }
+            for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? thin : PLUM; }
             for (u64 v = s & ~dark; v; v &= v - 1) {
                 int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = col[i];
                 if ((cave | edge) & bit) { int l = lay[i]; c = l >= L_PLANT ? (l == L_GRASS ? c : INK) : LAYER[l].col[cave & ~burn & bit ? 2 : 1]; }

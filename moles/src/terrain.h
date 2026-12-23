@@ -12,11 +12,11 @@ static inline int popc(u64 v) { return __builtin_popcountll(v); }
 static inline int ctz(u64 v) { return __builtin_ctzll(v); }
 #endif
 
-static const int WW = 1920, WH = 1536;
+static const int WW = 1920, WHMAX = 8192; static int WH = 1536;   // the height depends on the theme
 static const int RW = WW / 64 + 2;   // one always-empty word on either side, so unaligned reads never need a check
 
 struct Mask {
-    u64 r[WH][RW];
+    u64 r[WHMAX][RW];
     void clear() { memset(r, 0, sizeof r); }
     bool get(int x, int y) const { return (unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH && (r[y][(x >> 6) + 1] >> (x & 63) & 1); }
     void set(int x, int y) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) r[y][(x >> 6) + 1] |= 1ull << (x & 63); }
@@ -42,7 +42,7 @@ static Mask g_dark;    // soil the mole has not been near yet
 static Mask g_hide;    // fogged cave the mole hasn't felt yet: looks just like the dark soil around it
 static bool g_seeAll;  // the title screen shows the hill without the soil fog
 static Mask g_occ;    // scratch: where everybody stands, so packed dirt never buries anyone
-static u32 g_col[WH][WW], g_colBack[WH][WW];
+static u32 g_col[WHMAX][WW], g_colBack[WHMAX][WW];
 static uint32_t g_mapSeed = 1;
 
 // Calls f(word index, mask) for the words covering pixels x0..x1 of a row.
@@ -107,7 +107,7 @@ static const Tile T_BRICK = { 16, 8, "################" "#oooooooooooooo." "#...
 static const Tile T_SCALE = { 8, 8, "#..oo..#" "#......#" ".#....#." "..####.." "o..##..o" "...##..." "..#..#.." "##....##" };
 static const Tile T_PLUS = { 8, 8, "........" "..#....." ".###...." "..#....." "........" "......o." ".....ooo" "......o." };
 static const Tile T_STAR = { 16, 16, "................" "...o............" "................" "...........#...." "...........#...." ".........##o##.." "...........#...." "...........#...." "................" "................" "...#............" "..#o#..........." "...#............" "................" ".............o.." "................" };
-static u64 g_diffuse[WH][RW];   // smooth noise turned into dots by Floyd-Steinberg error diffusion
+static u64 g_diffuse[WHMAX][RW];   // smooth noise turned into dots by Floyd-Steinberg error diffusion
 static inline int tileAt(const Tile& t, int x, int y) { char c = t.s[y % t.h * t.w + x % t.w]; return c == '#' ? 1 : c == 'o' ? 2 : 0; }
 static int pattern(int p, int x, int y, float tone) {   // tone 0..1: for the patterns that show a gradient
     switch (p) {
@@ -139,8 +139,8 @@ static int pattern(int p, int x, int y, float tone) {   // tone 0..1: for the pa
     return 0;
 }
 struct Layer { int below; u32 col[3], back; u8 pat[3]; };   // below: how deep it reaches; pat: the main pattern, then the two kinds of pocket in it
-static const int LAYERS = 8, L_PACKED = 8, L_ROCK = 9, L_PLANT = 10, L_GRASS = 11;
-static const Layer LAYER[10] = {
+static const int LAYERS = 8, L_PACKED = 8, L_ROCK = 9, L_DEEP = 10, L_PACKED_B = 20, L_ROCK_B = 21, L_PLANT = 22, L_GRASS = 23;
+static const Layer LAYER[22] = {
     { 28,   { GRAPE, PLUM, PURPLE },  PLUM,  { P_DASH, P_CRUMB, P_BAYER } },
     { 120,  { PURPLE, GRAPE, ORCHID }, PLUM, { P_DIAG, P_CROSS, P_PLUS } },
     { 240,  { ORCHID, PURPLE, ROSE }, PLUM,  { P_WAVE, P_HALF, P_SCAN } },
@@ -151,9 +151,36 @@ static const Layer LAYER[10] = {
     { 9999, { GRAPE, INK, ORCHID },   PLUM, { P_WEAVE, P_DIAMOND, P_STAR } },
     { 0,    { CREAM, PEACH, WHITE },  PLUM,  { P_BRICK, P_BRICK, P_BRICK } },      // packed by the mole
     { 0,    { BLUE, INDIGO, SKY },    SLATE, { P_DIFFUSE, P_DIFFUSE, P_DIFFUSE } },   // rock
+    // theme 1, from the surface down, in shades of the layer's own palette (theme.h)
+    { 0, { TK(3), TK(2), TK(4) }, TK(1), { P_CRUMB, P_DASH, P_PLUS } },        // the graveyard
+    { 0, { TK(4), TK(2), TK(5) }, TK(1), { P_BRICK, P_HALF, P_DIAG } },        // the catacombs
+    { 0, { TK(3), TK(2), TK(5) }, TK(1), { P_RINGS, P_SCALE, P_WAVE } },       // the rot
+    { 0, { TK(4), TK(3), TK(5) }, TK(1), { P_SCAN, P_BAYER, P_STAR } },        // the ossuary
+    { 0, { TK(3), TK(2), TK(4) }, TK(1), { P_WAVE, P_SCALE, P_BRAID } },       // the drowned vault
+    { 0, { TK(4), TK(3), TK(6) }, TK(1), { P_DIAMOND, P_SIERP, P_ZIGZAG } },   // the crystal nerve
+    { 0, { TK(4), TK(2), TK(5) }, TK(1), { P_WEAVE, P_CHECK, P_XOR } },        // the ironworks
+    { 0, { TK(4), TK(3), TK(5) }, TK(1), { P_HALF, P_BAYER, P_COLUMN } },      // the sulfur pits
+    { 0, { TK(3), TK(2), TK(5) }, TK(1), { P_CHEVRON, P_MAZE, P_CROSS } },     // the marrow
+    { 0, { TK(3), TK(2), TK(4) }, TK(1), { P_ZIGZAG, P_BRAID, P_CHEVRON } },   // the furnace
+    { 0, { TK(5), TK(2), TK(6) }, TK(1), { P_BRICK, P_BRICK, P_BRICK } },      // packed
+    { 0, { TK(6), TK(5), TK(7) }, TK(1), { P_DIFFUSE, P_DIFFUSE, P_DIFFUSE } },   // rock
 };
-static u8 g_lay[WH][WW];   // which of these a pixel belongs to
-static u32 packedDirt(int x, int y) { g_lay[y][x] = L_PACKED; return LAYER[L_PACKED].col[pattern(P_BRICK, x, y, 0)]; }
+static u8 g_lay[WHMAX][WW];   // which of these a pixel belongs to
+static u32 packedDirt(int x, int y) { int l = g_theme ? L_PACKED_B : L_PACKED; g_lay[y][x] = (u8)l; return LAYER[l].col[pattern(P_BRICK, x, y, 0)]; }
+
+// ---- theme 1: which of the ten layers a pixel is in. The seams wander a little and are dithered ----
+static const int ZONE_TOP = 240, ZONE_H = 795; static short g_wob[WW];
+static inline int zoneAt(int x, int y) { int v = y - ZONE_TOP + g_wob[x] + (bayer8(x, y) - 32) * 3 / 4; return v < 0 ? 0 : tmin(v / ZONE_H, ZONES - 1); }
+static int zoneHere(float x, float y) { return tclamp(((int)y - ZONE_TOP + g_wob[tclamp((int)x, 0, WW - 1)]) / ZONE_H, 0, ZONES - 1); }
+// Turns the shades of the finished world picture into colors, each pixel with the palette of the layer it lies in.
+static void paintWorld(int camx, int camy) {
+    for (int y = 0; y < H; y++) {
+        int wy = y + camy, a = tclamp((wy - ZONE_TOP - 130) / ZONE_H, 0, ZONES - 1), b = tclamp((wy - ZONE_TOP + 130) / ZONE_H, 0, ZONES - 1); u32* p = &FB[y * W];
+        if (a == b) for (int x = 0; x < W; x++) p[x] = toPal(p[x], PAL8[a]); else for (int x = 0; x < W; x++) p[x] = toPal(p[x], PAL8[zoneAt(x + camx, wy)]);
+    }
+}
+// ...and whatever was drawn on top of it since: the HUD, menus and the cursor
+static void paintRest(int zone) { if (g_theme) for (u32& c : FB) c = toPal(c, PAL8[zone]); }
 // Adds packed earth wherever there is room, never spending more than budget pixels. Returns how many were used.
 static int fillCapsule(float ax, float ay, float bx, float by, float r, int budget) {
     int n = 0;
@@ -184,7 +211,7 @@ static bool boxHit(int x, int y, int hw, int hh) { u64 m = (1ull << (2 * hw + 1)
 struct Disc { float x, y, r; };
 struct Cave { std::vector<Disc> d; bool found = false; int left = 0, lift = 0, felt = 0, x0 = WW, y0 = WH, x1 = 0, y1 = 0; };   // left: enemies still alive in it; lift, felt: ticks since it was opened, since it was noticed; the box around its pixels
 static std::vector<Cave> g_caves;
-static u8 g_caveId[WH][WW];   // which cave a fogged pixel belongs to
+static u8 g_caveId[WHMAX][WW];   // which cave a fogged pixel belongs to
 static const int LIFT_TICKS = 18;
 
 // Uncovers the soil in a disc. If it touches a hidden cave anywhere, that whole cave starts to show.
@@ -281,33 +308,36 @@ static float fbm(float x, float y, uint32_t s) { return vnoise(x, y, s) * 0.57f 
 
 static int g_surf[WW];
 #include "plants.h"
+#include "bones.h"
 
 static void genMap(uint32_t seed) {
+    WH = g_theme ? WHMAX : 1536; const int rock = g_theme ? L_ROCK_B : L_ROCK;
     g_mapSeed = seed; uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
     g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear(); g_plants.clear();
-    // Floyd-Steinberg over the whole map, one row of carried error at a time
-    { static float err[2][WW + 2]; memset(err, 0, sizeof err); memset(g_diffuse, 0, sizeof g_diffuse);
-      for (int y = 0; y < WH; y++) {
+    // Floyd-Steinberg over the whole map in bands of 1536 rows, one row of carried error at a time
+    memset(g_diffuse, 0, sizeof g_diffuse);
+    par((WH + 1535) / 1536, [&](int band) { float err[2][WW + 2]; memset(err, 0, sizeof err);
+      for (int y = band * 1536; y < tmin(WH, band * 1536 + 1536); y++) {
           float *e = err[y & 1] + 1, *n = err[~y & 1] + 1; memset(err[~y & 1], 0, sizeof err[0]);
           for (int x = 0; x < WW; x++) {
               float v = vnoise(x / 19.0f, y / 13.0f, seed + 60) * 1.3f - 0.25f + e[x]; bool on = v > 0.5f; if (on) { g_diffuse[y][(x >> 6) + 1] |= 1ull << (x & 63); v -= 1; } v = tclamp(v, -0.8f, 0.8f);
               e[x + 1] += v * 0.4375f; n[x - 1] += v * 0.1875f; n[x] += v * 0.3125f; n[x + 1] += v * 0.0625f;
           }
-      } }
+      } });
     for (int x = 0; x < WW; x++) {
         float e = tmin(x, WW - 1 - x) / 210.0f, rim = e >= 1 ? 0 : (1 - e) * (1 - e);   // the map ends in cliffs
         float h = 270 + (fbm(x / 230.0f, 3.3f, seed) - 0.5f) * 270 + (vnoise(x / 34.0f, 9.1f, seed) - 0.5f) * 16 - rim * 190;
-        g_surf[x] = (int)tmax(h, 90.f);
+        g_surf[x] = (int)tmax(h, 90.f); g_wob[x] = (short)((fbm(x / 150.0f, 6.7f, seed + 90) - 0.5f) * 130 + (vnoise(x / 13.0f, 2.2f, seed + 91) - 0.5f) * 12);
     }
-    for (int x = 0; x < WW; x++) {
+    // every thread gets columns 64 pixels wide, so no two of them write to the same word of a mask
+    par(WW / 64, [&](int part) { for (int x = part * 64; x < part * 64 + 64; x++) {
         int top = g_surf[x], green = 4 + (hash2(x / 2, 77) & 3), blade = (hash2(x, 5) & 7) < 3 ? 1 + (hash2(x, 6) & 1) : 0;
         for (int y = tmax(0, top - blade); y < WH; y++) {
             int d = y - top; g_solid.set(x, y);
             if (d >= 0) g_back.set(x, y);
             if (d > 8 + grain(x, y) / 6) g_dark.set(x, y);   // only the skin of the hill is in plain sight
-            float strata = d + (fbm(x / 120.0f, y / 60.0f, seed + 40) - 0.5f) * 90;
             // layers and the pockets inside them run into each other through the 8x8 matrix
-            float mix = bayer8(x, y) / 64.f - 0.5f; strata += mix * 12; int layer = 0; while (strata >= LAYER[layer].below) layer++;
+            float mix = bayer8(x, y) / 64.f - 0.5f; int layer = 0; if (g_theme) layer = L_DEEP + zoneAt(x, y); else { float strata = d + (fbm(x / 120.0f, y / 60.0f, seed + 40) - 0.5f) * 90 + mix * 12; while (strata >= LAYER[layer].below) layer++; }
             const Layer& L = LAYER[layer]; float g = vnoise(x / 58.0f, y / 27.0f, seed + 50), tone = vnoise(x / 24.0f, y / 15.0f, seed + 51), z = g + mix * 0.05f;
             int k = pattern(L.pat[z > 0.66f ? 1 : z < 0.3f ? 2 : 0], x, y, tone); u32 c = L.col[k]; g_lay[y][x] = (u8)layer;
             // pebbles
@@ -318,32 +348,34 @@ static void genMap(uint32_t seed) {
             if (d < green) c = d < 1 ? YELLOW : d < green - 2 || ((x + y) & 1) ? MINT : GREEN; else if (d < green + 2 && ((x + d) & 1)) c = SEA;
             if (d > 36) {
                 float rk = fbm(x / 62.0f, y / 44.0f, seed + 20); int edge = tmin(tmin(x, WW - 1 - x), WH - 1 - y); if (edge < 12 + (int)(vnoise(x / 17.0f, y / 17.0f, seed + 70) * 16)) rk = 1;
-                if (rk > 0.695f) { g_hard.set(x, y); g_lay[y][x] = L_ROCK; c = LAYER[L_ROCK].col[pattern(P_DIFFUSE, x, y, 0)]; }
+                if (rk > 0.695f) { g_hard.set(x, y); g_lay[y][x] = (u8)rock; c = LAYER[rock].col[pattern(P_DIFFUSE, x, y, 0)]; }
             }
             g_col[y][x] = c;
         }
-    }
+    } });
     // a light edge on top of every rock and a dark one below
     for (int y = 2; y < WH - 2; y++) for (int x = 0; x < WW; x++) if (g_hard.get(x, y)) {
-        if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = SKY;
+        if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = LAYER[rock].col[2];
         else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = INK;
     }
     uint32_t caveSeed = s; s ^= 0x5bd1e995; if (!s) s = 1;   // the plants roll their own dice, so changing them leaves the caves alone
-    for (int i = 0; i < 6; i++) { int x = 230 + i * 270 + xrand(s) % 130; if (g_solid.get(x, g_surf[x] + 8)) giantCarrot(x, g_surf[x] - 9, 58 + xrand(s) % 46, 11 + xrand(s) % 6, s); }
-    for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; for (int k = 0; k < 40 && g_solid.countBox(x - 32, g_surf[x] - 22, 64, 8) > 0; k++) x += 6; if (g_solid.get(x, g_surf[x] + 8)) {
+    if (g_theme) { buryBones(s); graveyard(s); }
+    else for (int i = 0; i < 6; i++) { int x = 230 + i * 270 + xrand(s) % 130; if (g_solid.get(x, g_surf[x] + 8)) giantCarrot(x, g_surf[x] - 9, 58 + xrand(s) % 46, 11 + xrand(s) % 6, s); }
+    if (!g_theme) for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; for (int k = 0; k < 40 && g_solid.countBox(x - 32, g_surf[x] - 22, 64, 8) > 0; k++) x += 6; if (g_solid.get(x, g_surf[x] + 8)) {
         int kind = i % 3, h = 26 + xrand(s) % 20, cap = kind == 1 ? 15 + xrand(s) % 5 : 21 + xrand(s) % 8, side = xrand(s) & 1 ? 1 : -1; g_plants.push_back(x);
         for (int n = 0; n < 2; n++) { int q = tclamp(x + (n ? -side * 20 : side * 17), 0, WW - 1), k = n ? 11 : 15; if (abs(g_surf[q] - g_surf[x]) < 16) giantMushroom(q, g_surf[q] + 1, k - 2 + xrand(s) % 4, k / 2 + 1, kind, frange(s, 0, 4) * (n ? -side : side), s); }   // small ones at its foot
         giantMushroom(x, g_surf[x] + 1, h, cap, kind, frange(s, -5, 5), s);
     } }
     s = caveSeed;
     // sealed caves: chains of discs that keep their distance from each other and from the surface, all of it fogged
-    for (int t = 0; t < 3000 && g_caves.size() < 34; t++) {
+    const int want = g_theme ? 180 : 34, tries = g_theme ? 20000 : 3000;
+    for (int t = 0; t < tries && (int)g_caves.size() < want; t++) {
         Cave c; bool low = g_caves.size() >= 6; float x = frange(s, 90, WW - 90.f), y = g_surf[(int)x] + (low ? frange(s, 130, WH - 300.f) : frange(s, 95, 190)), a = frand(s) < 0.5f ? 0 : PI; int n = 3 + xrand(s) % 6; bool ok = true;
         for (int i = 0; i < n && ok; i++) {
             float r = i == 0 ? frange(s, 26, 40) : frange(s, 17, 34); c.d.push_back({ x, y, r });
             if (x - r < 50 || x + r > WW - 50 || y + r > WH - 50) ok = false;
             for (int q = (int)(x - r - 20); ok && q < x + r + 20; q += 8) if (y - r - g_surf[tclamp(q, 0, WW - 1)] < 48) ok = false;
-            for (auto& o : g_caves) for (auto& e : o.d) if (sqrtf((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y)) < e.r + r + 30) ok = false;
+            if (ok) for (auto& o : g_caves) if (fabsf(o.d[0].y - y) < 320) for (auto& e : o.d) if (sqrtf((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y)) < e.r + r + 30) ok = false;
             a += frange(s, -0.6f, 0.6f); x += cosf(a) * r * 1.15f; y += sinf(a) * r * 0.7f;
         }
         if (!ok) continue;
