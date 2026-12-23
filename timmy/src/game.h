@@ -42,7 +42,7 @@ struct Game {
     double dmgBy[T_COUNT] = {}; int mission = -1; bool jars = false, gates = false; float bulk = 1, back = 0.7f;
     uint32_t vows = 0, draw = 0;  // what was sworn before this game, and which towers the lots gave
     double xpGain = 0;  // what the troop has earned in this game, for the last screen
-    int took[B_COUNT] = {}, debtRound = -1; bool ran = false, second = false;  // lives lost this round, by what took them. The round Penny last collected in. A round was called early since the last bell. The second chance is used up
+    int took[B_COUNT] = {}, debtRound = -1;  // lives lost this round, by what took them. The round Penny last collected in
     int hero = -1; float vigilT = 0, massT = 0, robT = 0, markT = 0;  // which hero this game has, -1 until one is placed, and how long the abilities of the others still last
 };
 static Game G;
@@ -943,7 +943,7 @@ static void startGame(int map, int diff, int mission = -1) {
 static int finalRound() { return G.mission >= 0 ? MI[G.mission].rounds : DD[G.diff].rounds; }
 static bool startRound() {
     if (G.active || G.over || (G.mission >= 0 && G.round >= finalRound())) return false;
-    G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.active = true; G.ran = false; G.bannerT = 4; memset(G.took, 0, sizeof G.took); snd(SFX_START); return true;
+    G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.active = true; G.bannerT = 4; memset(G.took, 0, sizeof G.took); snd(SFX_START); return true;
 }
 static int levelNeed(int lv) { static const int n[] = {0, 2, 5, 9, 13, 18, 23, 29, 35, 41}; return lv < 10 ? n[lv] : 9999; }  // rounds of company needed
 // The Offering: who the dark comes for next. The cheapest on the map, the oldest of those if there are several, never the captain.
@@ -983,18 +983,11 @@ static void endRound() {
     G.pr.erase(std::remove_if(G.pr.begin(), G.pr.end(), [](const Proj& p) { return p.dead || (p.kind != PK_SPIKES && p.kind != PK_GATE); }), G.pr.end()); for (auto& p : G.pr) if (p.kind == PK_GATE) p.oy = p.life0;  // mended for the next one
     if (G.round == finalRound() && !G.won) { G.won = true; snd(SFX_WIN); } else snd(SFX_ROUND);
 }
-// The next round begins while this one still walks: for the brave, and for whoever is tired of waiting for one slow beast.
+// The next round begins while this one still walks. Only missions let you ask for it.
 static void rollOn() { payRound(); takeToll(); G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.bannerT = 4; memset(G.took, 0, sizeof G.took); snd(SFX_START); }
-static bool canCall() { return G.active && !G.over && G.mission < 0 && G.round != finalRound() && !noPause() && !G.q.empty() && G.qi >= G.q.size() && !G.b.empty(); }
-static int callPay() { int n = 0; for (auto& b : G.b) if (!b.dead) n += layersLeft(b.type, tmin(b.hp, 100.f)); return tmin(n, 30 + 2 * G.round) / 5 * 5; }  // $1 for every layer still out there, up to a point
-static bool callEarly() { if (!canCall()) return false; const int v = callPay(); if (v > 0) { earn(v); addText(MD[G.map].baseX, MD[G.map].baseY - 50, fmt("+$%d", v).c_str(), rgb(0xFFE060)); } G.ran = true; rollOn(); return true; }
-// What is coming that nothing on the map could deal with. 1: nothing sees through shrouds. 2: nothing pops iron. 0: all is well, as far as anyone can tell.
-static int blindSpot(const std::vector<Spawn>& q) {
-    int bad = 0; for (size_t i = 0; i < q.size(); i++) {
-        if (i && q[i].type == q[i - 1].type && q[i].mods == q[i - 1].mods) continue; const bool hid = (q[i].mods & MOD_CAMO) || q[i].type == B_PHANTOM, iron = q[i].type == B_METAL || (q[i].mods & MOD_ARMOR); if (!hid && !iron) continue; bool sees = false, pops = false;
-        for (auto& t : G.tw) if (t.alive && t.type != T_DRUMS && t.type != T_FRUIT) { const int a = t.up[0], b = t.up[1]; const St& s = t.s; sees |= s.sight || t.type == T_MILL || t.type == T_BELL || (t.type == T_TITAN && b >= 3); pops |= s.any || ((s.dmg > 0 || s.dot > 0) && !(BD[B_METAL].immune >> s.dt & 1)) || t.type == T_BELL || t.type == T_MAW || (t.type == T_MAGE && a >= 1) || (t.type == T_BOAT && a >= 3) || (t.type == T_PLANE && b >= 1) || (t.type == T_TITAN && b >= 3); }
-        if (hid && !sees) return 1; if (iron && !pops) bad = 2; } return bad;
-}
+static bool canCall() { return G.active && !G.over && G.mission >= 0 && G.round != finalRound() && !noPause() && !G.q.empty() && G.qi >= G.q.size() && !G.b.empty(); }
+static int callPay() { if (misFlag(MF_PURSE)) return 0; int n = 0; for (auto& b : G.b) if (!b.dead) n += layersLeft(b.type, tmin(b.hp, 100.f)); return tmin(n, 30 + 2 * G.round) / 5 * 5; }  // $1 for every layer still out there, up to a point
+static bool callEarly() { if (!canCall()) return false; const int v = callPay(); if (v > 0) { G.cash += v; G.earned += v; addText(MD[G.map].baseX, MD[G.map].baseY - 50, fmt("+$%d", v).c_str(), rgb(0xFFE060)); } rollOn(); return true; }
 static int placeTower(int type, float x, float y) {
     if (type == T_HERO) for (auto& t : G.tw) if (t.alive && t.type == T_HERO) return -1;
     if (!towerAllowed(type) || !roomLeft() || oneTaken(type)) return -1;

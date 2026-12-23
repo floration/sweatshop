@@ -431,11 +431,11 @@ This time the goal was to cheat. `src/attack.h` keeps every attempt as a test. B
 
 | What was dull or unfair | Fix |
 |---|---|
-| You learned about shrouds or iron by losing to them | a sign shows the next round and warns if you have no answer. Checked against 630 towers: never wrong |
-| Good players waited for the last balloon to crawl home | the next round can be sent early for a little money. The first version paid 17% more for no risk, so the pay was halved. A bot that always does it wins 12 of 15 games, the same as one that waits |
-| One mistake in round 58 threw away the whole game | one way back per game, remembered in the saved game |
+| Good players waited for the last balloon to crawl home | "Next now" sends the next round early for a little money, only in missions and Lost Causes. Bots that always do it win 12 of 100, bots that wait 13 |
 | The loss screen didn't say what got through | it does now |
 | The maps were bare between the road and the edges | 144 props, bushes, roadside stones, things in the air |
+
+A sign showing the next round and a second chance after a loss were built too, and taken out again: they were not wanted.
 
 **What it cost:** in the main table Hard wins fell from 7 to 5, Damned from 6 to 4, and Oblivion from 1 to 0. With everything
 unlocked, boats and planes still win Oblivion on three maps, so it can be done.
@@ -445,10 +445,10 @@ unlocked, boats and planes still win Oblivion on three maps, so it can be done.
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
 - **Boats with planes are still the best build** where there is water: four of the five Hard wins and every win above that. A Ferryman
   alone is no longer enough, but the pair may still be too good.
-- **"Next now" and the way back** were only tried by bots. Whether the pay feels worth the risk is for people to say.
+- **"Next now"** was only tried by bots. Whether the pay feels worth the risk is for people to say.
 - **On Widow's Fork, Drowned Lagoon and Hellmouth** no bot gets past Hard's first 45 rounds, so nothing shows yet that the three
   hardest settings can be won there.
-- **Round 30 is a wall.** Many lost games end at The Phantom. Bring true sight; the sign now warns about it.
+- **Round 30 is a wall.** Many lost games end at The Phantom. Bring true sight.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.
 

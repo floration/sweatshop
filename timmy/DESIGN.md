@@ -392,14 +392,12 @@ A stun is followed by about a second in which the balloon can't be stunned again
 Being dragged or thrown back works the same way. Every tower that pulls shares one timer per balloon: 2.5 seconds for a small
 one, 5 for a beast, 9 for a boss.
 
-## Between rounds
+## What the normal game leaves out
 
-- **The sign.** It shows which balloons come next, how many and with which modifiers. A red line warns if no tower on the map can
-  see shrouds or pop iron and the round has them. Losing to something you could not have known about teaches nothing.
-- **Next now.** Once a whole round is on the road, the next can be sent early for $1 per layer still alive, up to $30 plus $2
-  per round. It is there for impatient good players: it saves more time than it pays money, and two rounds at once are a real risk.
-- **One way back.** Once per game a loss can be taken back to the start of that round. A game takes too long to end on a single
-  mistake, but a second loss counts. Last Candle and the missions don't have it, because one life is the point there.
+- **No sign that shows the next round.** Finding out is part of the game.
+- **No second chance.** A lost camp is lost.
+- **"Next now" only in missions and Lost Causes.** There a round that is wholly on the road can be followed by the next at once,
+  for $1 per layer still alive, up to $30 plus $2 per round, and nothing in missions without income. Normal games keep their pace.
 
 ## Maps: one idea each
 

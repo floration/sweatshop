@@ -16,10 +16,6 @@ HOW TO PLAY
   Easy is 30 rounds, Normal 45, Hard 60, Damned 90, Torment 105. Oblivion is the final mode: 150 rounds, 10 lives, and no
   life ever comes back. On Torment and Oblivion many balloons bring an extra modifier. You can keep playing after a win.
   A boss comes every 15 rounds and ends the game if it reaches the camp.
-  Between rounds a small sign shows what comes next, with a red warning if none of your towers can see or pop it.
-  Once a whole round is on the road you can send the next one early ("Next now"). It pays $1 for each layer still out there,
-  up to a limit. Not on the last round and not in missions.
-  Lost? Once per game you can go back to the start of the round that beat you. Not in missions and not with Last Candle.
   Each Black Market after the first pays less: 75%, 50%, then 25%.
 
   Sharp bounces off iron. Blasts do nothing to black. Fire does nothing to white.
@@ -68,6 +64,8 @@ MISSIONS
     a second legend of every kind, and a second horror of a different kind
   The last four: Rotten Boards (towers fall apart after five rounds), Low Water (only towers that swim), The Envious Dead
   (your best tower sleeps through the next round), The Long Way Round (what gets through walks in again).
+  Only in missions and Lost Causes: once a whole round is on the road, "Next now" sends the next one early. It pays $1 for
+  each layer still out there, up to a limit, and nothing where nothing pays. Not on the last round.
   Pops and rounds pay more in most missions. A mission does not touch your saved game, and is not saved itself.
   The handbook page "From missions" shows everything they unlock.
 
@@ -88,7 +86,7 @@ CONTROLS
   Right click       cancel or deselect
   Shift + click     place several of the same tower
   Space             start the round, then change speed (1x, 2x, 3x)
-  Enter             start the round, or send the next one early
+  Enter             start the round; in missions also send the next one early
   Q W E R A S D F Z X C V G B T Y H N U I O P   pick a tower, in the order of the sidebar (T is your hero)
   Left and Right    turn the page in the handbook and on the mission screen
   , . /             buy the next upgrade on the first, second or third path
@@ -127,8 +125,8 @@ BUILDING
   without a window (4 also checks XP, bones, relics, the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain
   balloons), shotsN the newest four towers, their missions and the Lost Causes, rule by rule, shotsM and shotsP the last six maps, vows plays 312 games with them, sound0-6 measure
   the sounds and tunes, soundR records real rounds into test_results\sounds_demo.wav, balance lets bots play 1659 games and three careers from the very first game on, and tries 200 made-up plans on every mission,
-  attack tries to hold balloons forever, to get rich for nothing and to cheat with early rounds, shotsA draws the new signs and
-  checks the way back after a loss,
+  attack tries to hold balloons forever, to get rich for nothing and to cheat with early rounds, shotsA draws every map
+  bare and checks "Next now" and losing,
   causes plays only the Lost Causes and writes to obj\. All other results go to
   test_results\.
 
