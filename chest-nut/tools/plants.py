@@ -42,7 +42,7 @@ def _():      # three heads, one of them is eating
     for x, tl, L, n in ((-.3, 74, 1.0, 20), (.3, -76, 1.0, 20), (-.1, 34, .75, 50), (.15, -30, .75, 52)): Btleaf((x, .14, .1), L, .2, d, tilt=tl, nod=n, vein=c, curl=.1)
     Zb((0, .1, .05), (.4, .22, .3), d, .08)
 
-@Btany('pitcher', turn=-12, lean=.13, base='mud')
+@Btany('pitcher', turn=-4, lean=.13, base='mud')
 def _():      # soup
     c, r, d, a = '#8c8448', '#84383a', '#5c6438', '#a8a83c'
     Zt([(0, .1, -.05), (0, .5, .02), (0, 1.0, .04), (0, 1.5, -.02), (0, 1.86, -.04)], [.24, .54, .64, .52, .5], c, .05, 6, wet=.5)
@@ -67,12 +67,12 @@ def _():      # smells like it looks
                 Zb((0, .04, 0), (.54 + .05 * (i % 2), .52, .17), c, .05, wet=.5, skin=1.6); Zb((q.uniform(-.12, .12), .6, .0), (.16, .12, .4), None, .12, op='cut'); Zt([(0, -.2, .17), (0, .1, .19), (.03, .45, .1)], [.07, .04, .02], r, .06, op='paint'); [Zb((u, v, .16 - .25 * (u * u + v * v)), (e * 1.5, e * .7, .035), w, .05, (0, 0, q.uniform(-60, 60)), skin=1, wet=.4) for u, v, e in [(q.uniform(-.4, .4), q.uniform(-.25, .38), q.uniform(.03, .1)) for _ in range(9)]]
             e = (1, .72, 1.06, .95, 1.1)[i]; Zin((x * e, y * e, -.1 + .04 * (i % 2)), petal, tilt=math.degrees(a) - 90 + (0, 9, -6, 5, -8)[i], nod=(0, 34, -6, 0, 12)[i], s=e)      # one is wilting, none like the other
         Zr((0, 0, .06), .47, .17, c, .05, wet=.6, skin=.8); [Zt([(math.cos(a) * .4, math.sin(a) * .4, .2), (math.cos(a) * .6, math.sin(a) * .6, .16)], [.02, .035], r, .03, op='paint') for a in np.arange(17) * .3696]; Btmaw(.4, .42, 13, .42, r, r1=.05); [Zt([(math.cos(a) * .27, math.sin(a) * .27, -.12), (math.cos(a) * .12, math.sin(a) * .12, -.02)], [.035, .005], JBONE, .01, skin=0, wet=.5) for a in np.arange(8) * .785]
-    Zin((-.08, 1.36, .06), bloom, nod=-8, turn=28, tilt=17)
+    Zin((-.08, 1.36, .06), bloom, nod=-8, turn=7, tilt=17)
     Btstem([(0, .0, -.2), (0, .4, -.28), (0, .8, -.36)], [.34, .26, .24], d); Btroots(d, .1, .42)
     for x, y, z, r1 in ((-.92, .22, .4, .2), (.98, .18, .36, .17), (.72, .12, .55, .11)):      # buds like cabbages
         Zb((x, y, z), (r1, r1 * 1.05, r1), '#7c4038', .02, wet=.4); [Zt([(x + r1 * 1.0 * math.sin(a), y - r1 * .5, z + r1 * .6 * math.cos(a)), (x + r1 * 1.0 * math.sin(a), y + r1 * .3, z + r1 * .85 * math.cos(a)), (x, y + r1 * 1.05, z + r1 * .1)], [.02, .022, .012], d, .015, 4, skin=0) for a in (-1.1, -.4, .4, 1.1)]
 
-@Btany('mandrake', turn=-14, lean=-.13, base='dirt', skin=Zbark)
+@Btany('mandrake', turn=-5, lean=-.13, base='dirt', skin=Zbark)
 def _():      # don't pull it out
     c, d, l, v = '#a07c58', '#7c5c40', '#5c7440', '#94a060'
     Zt([(0, .82, .0), (.02, 1.2, .04), (0, 1.62, .04), (0, 1.94, .08)], [.27, .36, .36, .42], c, .08, 6, skin=.5)
@@ -157,7 +157,7 @@ def _():      # a snake that thinks it's a flower
     Btleaf((.52, 1.2, -.2), .62, .22, g, tilt=-66, nod=12, vein='#8c9458', jag=.15, n=11, curl=.2); Btleaf((-.46, .74, -.16), .66, .23, g, tilt=52, nod=10, vein='#8c9458', jag=.15, n=11, curl=.2)
     for x, z in ((-.55, .62), (.2, .66), (.75, .55)): Btleaf((x, .03, z), .2, .1, r2, nod=78, tilt=x * 90, curl=.2, n=6)      # it is shedding
 
-@Btany('belladonna', turn=22, lean=.1, base='stone')
+@Btany('belladonna', turn=6, lean=.1, base='stone')
 def _():      # wears its own flower
     c, d, g, b = '#54404c', '#3c2c38', '#5c6844', '#2c2430'
     Zcloth([(1.7, .28, .24), (1.2, .46, .36), (.6, .74, .5), (.08, 1.0, .62)], c, folds=5, amp=.16, jag=.4, seed=2, skin=.5, wet=.35); [Jline([(x * .3, 1.5, .3), (x * .62, .9, .45), (x * .95, .4, .55)], d, .024) for x in (-.9, -.45, 0, .45, .9)]
@@ -165,7 +165,7 @@ def _():      # wears its own flower
         Zcloth([(2.52, .12, .12), (2.36, .36, .34), (2.0, .47, .46), (1.5, .68, .52)], c, folds=5, amp=.14, jag=.26, seed=4.4, skin=.4, wet=.35); Zb((0, 1.94, .46), (.27, .34, .34), Zdark, .05, op='cut', skin=0); Zb((0, 1.93, .22), (.2, .25, .14), b, .04, skin=.2); Jglare(.1, 1.98, .37, .04, b, 'eye violet')
         Btstem([(-.06, 2.4, .0), (-.2, 2.64, -.05), (-.52, 2.72, -.04), (-.72, 2.54, .0), (-.62, 2.42, .03)], [.09, .065, .05, .035, .015], g, 5, None, .09, -1); Btstem([(.06, 2.42, .0), (.16, 2.62, -.05), (.34, 2.7, -.04)], [.08, .06, .045], g, 3, None, .09, 1); Zb((.35, 2.7, -.04), (.03, .055, .045), '#a8a07c', .01, skin=0)      # one horn is snapped off
         [Btleaf((0, 2.46, .02), l, .13, g, tilt=a, nod=n, curl=.3, vein='#8c9464') for a, n, l in ((112, 30, .62), (-124, 26, .46), (34, 74, .55), (-38, 74, .5))]
-    Btabout((0, 1.6, 0), hood, turn=6, nod=6, tilt=-9)
+    Btabout((0, 1.6, 0), hood, turn=-3, nod=6, tilt=-9)
     for s in (-1, 1):      # its arms are twigs full of berries, one hangs down with its load, the other one is offering some
         if s < 0: Btstem([(-.38, 1.56, .1), (-.72, 1.36, .24), (-.96, .98, .34), (-.94, .6, .44)], [.08, .07, .06, .045], g); Btleaf((-.74, 1.36, .22), .42, .15, g, tilt=66, nod=6, vein='#8c9464', curl=.25)
         else: Btstem([(.4, 1.62, .1), (.74, 1.5, .3), (.98, 1.62, .5), (1.04, 1.46, .6)], [.08, .07, .06, .045], g); Btleaf((.74, 1.5, .28), .5, .17, g, tilt=-128, nod=6, vein='#8c9464', curl=.25); Btleaf((.98, 1.62, .48), .36, .13, g, tilt=-24, nod=6, vein='#8c9464', curl=.25)
@@ -182,7 +182,7 @@ def _():      # the cross is only holding it up. or the other way round
     for i, p in enumerate(spots): Zin(p, lambda: leaf(G[q.randrange(4) if i % 5 == 0 else i % 3], 1), q.uniform(-22, 22), q.uniform(-5, 30), q.uniform(140, 220) if p[1] < 2.2 else q.uniform(-30, 30), q.uniform(.85, 1.2))
     Zb((0, 1.68, .36), (.2, .1, .18), Zdark, .03, op='cut', skin=0); Zteeth([(-.15, 1.76, .33), (0, 1.77, .36), (.15, 1.76, .33)], 5, .1, '#b8a070', r=.03); Zteeth([(-.13, 1.6, .33), (0, 1.58, .36), (.13, 1.6, .33)], 4, .09, '#b8a070', way=1, r=.03); Jglare(.14, 1.9, .36, .05, '#4c5830', 'eye amber')
 
-@Btany('maize', turn=-24, lean=.16, base='dirt')
+@Btany('maize', turn=-6, lean=.16, base='dirt')
 def _():      # count its teeth
     c, h, h1, s0 = '#8c7038', '#8c8c50', '#a89c64', '#7c3c30'
     body = lambda y: .47 * math.sqrt(max(.02, 1 - ((y - 1.5) / 1.12) ** 2)) ** .8; Zb((0, 1.5, .0), (.42, 1.1, .4), '#6c3830', .04, wet=.6)
@@ -217,7 +217,7 @@ def _():      # sticky
     for x, y, R, t, b in ((-.84, 1.22, .3, 10, .3), (.86, 1.36, .3, -8, .35), (-.52, .6, .21, 14, .1), (.62, .64, .22, -10, .15)): Btstem([(x * .1, .16, .0), (x * .6, .2 + b, -.1), (x, y - .2, .0)], [.09, .07, .07], g); Zin((x, y, .22), lambda: pad(R, 13, int(y * 100)), turn=x * 18, tilt=t, nod=2)
     Zb((0, .1, .0), (.36, .2, .28), g, .06)
 
-@Btany('lotus', turn=-30, lean=-.16, base='mud')
+@Btany('lotus', turn=-8, lean=-.16, base='mud')
 def _():      # every hole is taken
     p0, p1, g, d, w = '#a88c84', '#84585c', '#74804c', '#4c5c40', '#38504c'
     Zb((0, .03, .1), (1.3, .07, .6), w, .02, skin=0, wet=1)
@@ -238,7 +238,7 @@ def _():      # every hole is taken
             else: Zb((x, y, .09), e * .6, '#4c3828', .008, skin=0, wet=.8)
     Zin((0, 1.4, .24), pod, nod=-10, s=.84)
 
-@Btany('snapdragon', turn=16, lean=.2, base='stone')
+@Btany('snapdragon', turn=5, lean=.2, base='stone')
 def _():      # look up what its seed pods look like
     g, d, b = '#7c7448', '#5c5838', '#8c6c48'
     Btstem([(.0, .0, .0), (-.06, .9, -.1), (.05, 1.8, -.12), (0, 2.5, -.08), (.05, 2.86, -.04)], [.13, .11, .09, .06, .02], g)
@@ -249,7 +249,7 @@ def _():      # look up what its seed pods look like
     for x, tl, l, n in ((-.1, 66, 1.15, 16), (.1, -68, 1.15, 16), (-.05, 40, .95, 40), (.05, -42, .95, 40), (-.05, 84, .8, 40), (.05, -86, .8, 40)): Btleaf((x, .12, .05), l, .12, d if n > 20 else g, tilt=tl, nod=n, vein=g, curl=.12)
     Btroots(d, .07, .22, (-.7, -.25, .3, .75))
 
-@Btany('bloodroot', turn=-20, lean=-.17, base='gore')
+@Btany('bloodroot', turn=-6, lean=-.17, base='gore')
 def _():      # it still beats
     c, d, v, g, r = '#6c2c30', '#4c2026', '#94584c', '#5c6c44', '#641820'
     def on(x, y): R = np.interp(y, (.2, .55, .95, 1.45), (.1, .2, .42, .62)); return .1 + max([math.sqrt(max(0, R * R - (x - np.interp(y, (.2, .55, .95, 1.45), (.05, .12, .06, 0))) ** 2 - max(0, y - 1.45) ** 2))] + [e * math.sqrt(max(0, 1 - ((x - a) / b) ** 2 - ((y - h) / l) ** 2)) for a, h, b, l, e in ((-.34, 1.62, .52, .54, .44), (.32, 1.54, .5, .56, .46))])
@@ -261,7 +261,7 @@ def _():      # it still beats
     for x, y, tl, L in ((-.62, 2.12, 74, .62), (.62, 2.1, -40, .85), (-.24, 2.3, 28, .42), (.3, 2.3, -84, .5)): Btleaf((x * .8, y - .1, -.12), L, .23, g, tilt=tl, nod=4, vein='#a04848', curl=.25, jag=.08, hole=(.08, .55, .045))
     for P in ([(-.5, 1.2, .0), (-.98, 1.12, .12), (-1.12, .7, .34), (-.98, .34, .52)], [(.55, 1.15, .0), (.9, .85, .05), (.86, .4, .25), (1.18, .0, .3)], [(.1, .5, .0), (-.3, .3, .2), (-.6, .0, .45)], [(.12, .45, .0), (.45, .26, .15), (.66, .0, .5)]): Zt(P, [.12, .085, .06, .025][:len(P)] if len(P) == 4 else [.1, .07, .025], d, .05, 7, wet=.6, skin=.4)
 
-@Btany('thistle', turn=24, lean=.08, base='stone')
+@Btany('thistle', turn=6, lean=.08, base='stone')
 def _():      # a mace with a temper
     g, d, p, t = '#74845c', '#54644c', '#7c5488', '#c8b888'
     Zb((0, 1.42, .0), (.7, .66, .6), d, .05); n = 150
@@ -290,7 +290,7 @@ def _():      # a rack of swords
     Jskull((.32, .4, .5), .4, 'bone', 16, -4, -10, 10); [Zt([(x, y, z), (x + dx, y + dy, z + .06)], .045, JBONE, .012, skin=.1) for x, y, z, dx, dy in ((-.62, .12, .5, .42, .06),)]; [Zb((x, y, z), .066, JBONE, .015, skin=.1) for x, y, z in ((-.65, .09, .5), (-.63, .17, .5), (-.19, .15, .56), (-.17, .22, .56))]
     for x, y, z, l in ((-.76, 1.68, .02, .3), (-.72, 1.5, .02, .22)): Zt([(x, y, z), (x + .06, y - l, z + .03)], [.05, .02], Zblood, .03, op='paint', skin=0, wet=.9)
 
-@Btany('fern', turn=-20, lean=-.1, base='moss')
+@Btany('fern', turn=-6, lean=-.1, base='moss')
 def _():      # the forest put it back together
     b, b1, g, d = '#c0b08c', '#8c7c60', '#6c7c44', '#4c5c38'
     def frond(p, L, w, c, tl, nod, curl): Btleaf(p, L, w, c, tilt=tl, nod=nod, vein='#7c6040', jag=.62, n=17, curl=curl, fold=.1)
