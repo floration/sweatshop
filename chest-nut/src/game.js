@@ -9,7 +9,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
 const COLS = 12, ROWS = 8, FLOOR_MAX = 600, POINTS = 3;
-const ATTRS = [['girth', 'Girth', '1% e-peen each'], ['luck', 'Luck', '1% better drops each'], ['grip', 'Grip', '2% faster popping each'], ['greed', 'Greed', '2% more gold each']];
+const ATTRS = [['girth', 'Girth', '1% e-peen'], ['luck', 'Luck', '1% better drops'], ['grip', 'Grip', '2% faster popping'], ['greed', 'Greed', '2% more gold']];
 
 function tall(cm) {
   if (cm < 100) return `${Math.round(cm)} cm`;
@@ -1209,9 +1209,8 @@ function showHero() {
   drawBody($('body').getContext('2d'), seen); wearOn($('worn').getContext('2d'), seen);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
-  put($('size'), 'textContent', `${tall(peen())} e-peen`);
   $('xpBlood').style.clipPath = `inset(${(97 - 95 * S.xp / need).toFixed(1)}px 0 0)`;    // blood rises up the skull
-  put($('xp'), 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''} to spend` : `${fmt(S.xp)} / ${fmt(need)} XP`);
+  put($('xp'), 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''}` : `${fmt(S.xp)} / ${fmt(need)} XP`);
   $('xp').style.color = S.pts ? 'var(--husk)' : '';
   ATTRS.forEach(([k], i) => {
     const b = attrEls[i].querySelector('button'), num = attrEls[i].querySelector('b');

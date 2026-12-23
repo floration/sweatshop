@@ -47,7 +47,7 @@ ready.then(async ok => {
     for (const f of fontList.filter(f => !f.bad)) {
       await useFont(f); step(2);
       const bad = new Set();
-      for (const t of ['hero', 'peen', 'brags']) {
+      for (const t of document.querySelector('nav').hidden ? ['hero'] : ['hero', 'peen', 'brags']) {
         click(t); bagDirty = dirty = true; showUI(1e9);
         for (const e of document.querySelectorAll('button, .attr, #sheet, #stats, .pane, #shelf, #right h2, header, #who, .slot span')) {
           if (e.closest('#dev') || !e.offsetParent) continue;

@@ -7,10 +7,12 @@ counts them: (101) chest nut, (102) chest nut... Forget about it, keep browsing,
 notice it says (539), go pop them all.
 
 THE SCREEN
-  Left      you, in a hood: level, attributes, e-peen monument, brags
+  Left      you, in a hood: level, attributes, bonuses. The tabs with the e-peen
+            monument and the brags are hidden for now (nav in src\page.html;
+            they need a wider #left, and their shots back in tools\build.ps1)
   Monsters  a second column, left of the ground. On trial, only there to look at:
             hit one and it bursts, but it drops nothing. Always the same size as
-            the chest tower: both are big from about 1520 wide, small below that.
+            the chest tower: both are big from about 1400 wide, small below that.
             Nothing rearranges: a window under 1280 wide scrolls sideways.
             The Colossus, twice as tall, is the third one and then every twelfth:
             it takes 12 hits and cracks open halfway
@@ -147,7 +149,7 @@ RULES
 
 NOTES
   Plain HTML, CSS and JS, no libraries, no network. Saves to localStorage in
-  that browser; use Copy save code on the Brags tab to move it. Saves from the
+  that browser; Copy save code on the Brags tab (hidden for now) moves it. Saves from the
   first version carry over.
   Edit the files in src\, then run build.bat: it folds them into index.html,
   runs test\test.js in headless Chrome or Edge, and puts screenshots in
