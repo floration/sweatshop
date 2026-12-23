@@ -7,8 +7,8 @@
 
 enum Region { R_DESERT, R_FOREST, R_MOUNTAIN, R_COAST, R_CANYON, R_CITY, R_LAVA, R_SWAMP, NREGION };   // the shaders know these by number
 static const char* RNAME[NREGION] = { "DRY LAKES", "REDWOOD NATIONAL", "MOUNT SORREL", "PALOMA COAST", "RUST CANYON", "SAN VERANO", "CINDER FIELDS", "BLACKWATER" };
-enum Tod { T_DAWN, T_NOON, T_SUNSET, T_NIGHT, T_STORM, NTOD };
-static const char* TNAME[NTOD] = { "DAWN", "MIDDAY", "SUNSET", "NIGHT", "STORM" };
+enum Tod { T_DAWN, T_NOON, T_SUNSET, T_DUSK, T_NIGHT, T_STORM, NTOD };     // the first five are UniverseBox's skies, in skybake.h's order
+static const char* TNAME[NTOD] = { "DAWN", "MIDDAY", "SUNSET", "DUSK", "MIDNIGHT", "STORM" };
 
 static const float DS = 4.0f, HW = 7.4f, WALL = 9.9f, BHW = 3.7f, BWALL = 5.0f;    // sample spacing, half road, where the barrier stands; same for shortcuts
 struct PS { vec3 p; float yaw, curv, tun, brg; };
@@ -250,15 +250,26 @@ struct Track {
 #include "details.h"
 
 // ------------------------------------------------------------------ light and weather
-static void setEnv(FrameDesc& f, int region, int tod, bool snowing) {
+static void setEnv(FrameDesc& f, int region, int tod, bool snowing, bool painted = false) {
+    f.skyLayer = -1; f.skyTint = V(1, 1, 1); f.glow = V(0, 0, 0); f.stars = 0; f.disc = 1; bool ub = tod < T_STORM && gLut.ready && !painted;     // ub: UniverseBox's sky, and the light that goes with it
     f.region = (float)region; f.studio = 0; f.wet = 0; f.rain = 0; f.snow = snowing ? 1.0f : 0.0f; f.night = 0; f.tunnel = 0; f.shadowK = 0.92f; f.vignette = 0.42f; f.sat = 1.10f; f.contrast = 1.06f; f.bloom = 0.55f; f.shafts = 0.55f; f.tint = V(1, 1, 1);
     static const vec3 GR[NREGION] = { { .34f, .23f, .14f }, { .085f, .085f, .040f }, { .15f, .15f, .13f }, { .20f, .17f, .10f }, { .33f, .165f, .09f }, { .17f, .165f, .16f }, { .10f, .065f, .050f }, { .085f, .095f, .045f } }; f.ground = GR[region]; float az = region == R_COAST ? 0.9f : 0.75f;
     switch (tod) {
     case T_DAWN: f.sun = dirFrom(-0.62f, 0.20f); f.sunCol = V(4.6f, 2.9f, 1.75f); f.skyTop = V(.13f, .21f, .43f); f.horizon = V(.92f, .60f, .44f); f.amb = 0.95f; f.clouds = 0.35f; f.fogD = .00105f; f.exposure = .92f; f.ground = f.ground * .8f; f.tint = V(1.03f, 1.0f, .98f); break;
     case T_NOON: f.sun = dirFrom(az, 0.88f); f.sunCol = V(5.2f, 4.7f, 3.9f); f.skyTop = V(.095f, .235f, .60f); f.horizon = V(.52f, .66f, .84f); f.amb = 1.0f; f.clouds = 0.42f; f.fogD = .00055f; f.exposure = .82f; break;
     case T_SUNSET: f.sun = dirFrom(0.42f, 0.135f); f.sunCol = V(5.4f, 2.45f, .95f); f.skyTop = V(.13f, .145f, .36f); f.horizon = V(1.05f, .46f, .20f); f.amb = 0.85f; f.clouds = 0.50f; f.fogD = .00085f; f.exposure = .95f; f.shafts = .8f; f.ground = f.ground * .7f; f.tint = V(1.04f, .99f, .95f); break;
-    case T_NIGHT: f.sun = dirFrom(-0.5f, 0.62f); f.sunCol = V(.17f, .23f, .38f); f.skyTop = V(.008f, .014f, .036f); f.horizon = V(.038f, .052f, .092f); f.amb = 1.0f; f.clouds = 0.22f; f.fogD = .00095f; f.exposure = 1.75f; f.night = 1; f.bloom = .8f; f.shafts = .1f; f.shadowK = .8f; f.ground = f.ground * .07f; f.contrast = 1.03f; f.sat = 1.02f; break;
-    default: f.sun = dirFrom(0.3f, 0.70f); f.sunCol = V(.42f, .45f, .50f); f.skyTop = V(.115f, .135f, .165f); f.horizon = V(.235f, .265f, .305f); f.amb = 1.05f; f.clouds = 1; f.fogD = .0019f; f.exposure = 1.30f; f.night = .45f; f.wet = snowing ? .25f : 1; f.rain = 1; f.shafts = 0; f.bloom = .7f; f.shadowK = .5f; f.ground = f.ground * .32f; f.sat = .95f; break; }
+    case T_DUSK: f.sun = dirFrom(0.42f, 0.24f); f.sunCol = V(.42f, .24f, .20f); f.skyTop = V(.05f, .07f, .17f); f.horizon = V(.42f, .22f, .20f); f.amb = 1.15f; f.clouds = 0.46f; f.fogD = .00095f; f.exposure = 1.45f; f.night = .62f; f.bloom = .75f; f.shafts = 0; f.shadowK = .45f; f.ground = f.ground * .22f; f.disc = 0; f.stars = .10f; break;
+    case T_NIGHT: f.disc = 2; f.stars = 1.0f; f.sun = dirFrom(-0.30f, 0.62f); f.sunCol = V(.17f, .23f, .38f); f.skyTop = V(.008f, .014f, .036f); f.horizon = V(.038f, .052f, .092f); f.amb = 1.0f; f.clouds = 0.22f; f.fogD = .00095f; f.exposure = 1.75f; f.night = 1; f.bloom = .8f; f.shafts = .1f; f.shadowK = .8f; f.ground = f.ground * .07f; f.contrast = 1.03f; f.sat = 1.02f; break;
+    default: f.disc = 0; f.sun = dirFrom(0.3f, 0.70f); f.sunCol = V(.42f, .45f, .50f); f.skyTop = V(.115f, .135f, .165f); f.horizon = V(.235f, .265f, .305f); f.amb = 1.05f; f.clouds = 1; f.fogD = .0019f; f.exposure = 1.30f; f.night = .45f; f.wet = snowing ? .25f : 1; f.rain = 1; f.shafts = 0; f.bloom = .7f; f.shadowK = .5f; f.ground = f.ground * .32f; f.sat = .95f; break; }
+    if (ub) {     // the sky as UniverseBox works it out, and the ground lit by what's in it: sunlight reddened by the air it came through, and shade the color of the sky above
+        auto c3 = [](const float* c) { return V(c[0], c[1], c[2]); }; vec3 T = c3(gLut.sunT[tod]), W = c3(gLut.west[tod]); float yaw = yawOf(f.sun); f.skyLayer = (float)tod; if (tod != T_DUSK) f.sun = dirFrom(yaw, SKY_EL[tod] * PI / 180);
+        if (tod == T_DAWN) f.skyTint = V(1.03f, .79f, 1.06f); if (tod == T_DUSK) f.skyTint = V(.84f, .98f, 1.10f); if (tod == T_SUNSET) f.skyTint = V(1.14f, .76f, .80f);
+        if (tod == T_NIGHT) { f.skyTint = V(.55f, .78f, 1.30f); f.amb = 1.3f; } else if (tod == T_DUSK) f.sunCol = W * (.34f / tmax(W.x, .01f)); else { float k = tod == T_NOON ? 4.7f : tod == T_DAWN ? 4.2f : 5.4f; T = T * (1 / tmax(T.x, .001f)); f.sunCol = V(1, powf(T.y, .72f), powf(T.z, tod == T_DAWN ? .42f : .62f)) * k; }
+        if (region == R_LAVA) { f.skyTint = f.skyTint * V(.86f, .62f, .54f); if (f.night > .3f) f.glow = V(.050f, .015f, .007f) * (tod == T_NIGHT ? 1.0f : 1.4f); } if (region == R_SWAMP) f.skyTint = f.skyTint * V(.92f, 1.0f, .84f); if (region == R_CANYON || region == R_DESERT) f.skyTint = f.skyTint * V(1.05f, 1.0f, .94f); if (region == R_CITY && f.night > .3f) f.glow = V(.085f, .050f, .040f) * (tod == T_NIGHT ? 1.0f : 1.3f);
+        f.horizon = c3(gLut.hor[tod]) * f.skyTint + f.glow * .6f; f.skyTop = c3(gLut.top[tod]) * f.skyTint; if (tod == T_DUSK) f.horizon = mix(f.horizon, V(.105f, .100f, .185f) * f.skyTint, .72f);     // the fire is a thin strip in the west: most of the light is the blue above it
+        if (region == R_FOREST) f.fogD *= 1.5f; if (region == R_CITY) f.fogD *= 1.25f; if (region == R_LAVA) { f.fogD *= 1.3f; f.clouds = tmax(f.clouds, .62f); f.sunCol = f.sunCol * V(.66f, .56f, .50f); f.shafts *= .7f; f.stars *= .5f; } if (region == R_SWAMP) { f.fogD *= tod == T_DAWN ? 1.4f : 2.0f; f.shafts *= 1.25f; } if (region == R_CITY) f.stars *= .55f;
+        if (snowing) { f.ground = mix(f.ground, f.horizon * .8f, .6f); f.fogD *= 1.4f; } return;
+    }
     if (region == R_FOREST) f.fogD *= 1.5f; if (region == R_MOUNTAIN && tod == T_NOON) f.horizon = V(.60f, .70f, .84f); if (region == R_CANYON && tod == T_NOON) { f.horizon = V(.66f, .66f, .70f); } if (region == R_DESERT && tod == T_NOON) f.horizon = V(.70f, .68f, .66f);
     if (region == R_CITY) { f.fogD *= 1.25f; if (tod == T_NIGHT) { f.horizon = V(.105f, .070f, .075f); f.amb = 1.15f; } }   // the glow of the place
     if (region == R_LAVA) { f.fogD *= 1.3f; f.horizon = f.horizon * V(.80f, .56f, .47f); f.skyTop = f.skyTop * V(1.05f, .74f, .66f); f.clouds = tmax(f.clouds, .62f); f.sunCol = f.sunCol * V(.66f, .56f, .50f); f.shafts *= .7f; if (tod == T_NIGHT) f.horizon = V(.15f, .052f, .028f); }

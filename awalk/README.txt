@@ -84,9 +84,18 @@ A number on the map is the level that opens that event.
 
 Regions: Dry Lakes (desert), Redwood National (forest), Mount Sorrel
 (mountains, with snow), Paloma Coast, Rust Canyon, San Verano (the city),
-Cinder Fields (a live volcano) and Blackwater (swamp), at dawn, midday,
-sunset, night and in storms. QUICK RACE lets you mix any event, region,
-weather and car class on 80 different roads.
+Cinder Fields (a live volcano) and Blackwater (swamp). QUICK RACE lets you mix
+any event, region, time, weather and car class on 80 different roads.
+
+Times of day:
+
+  Dawn        The sun just up on the left, long shadows, clean pink light.
+  Midday      High sun, blue sky.
+  Sunset      Low sun on the right through a day's dust.
+  Dusk        The sun is down. Afterglow in the west, headlights and street
+              lamps on, the first stars.
+  Midnight    Moonlight, stars and the Milky Way over the road.
+  Storm       Rain, or a blizzard in the mountains.
 
 
 GARAGE
@@ -122,7 +131,8 @@ still load), cars0-2, hood0-3, spots0-7, world0-8, bot0-7, ace00-27 (a clean
 driver; first digit is the difficulty, second is which eighth of the events),
 cuts0-7 (what the shortcuts are worth), detail0-7 (each region's landmarks,
 signs, crowds and clutter up close), crash0-1 (eight kinds of accident as strips
-of pictures), crashes (600 wrecks, checked for landing and stopping), fps.
+of pictures), crashes (600 wrecks, checked for landing and stopping), sky0-7
+(each region at every time of day), fps.
 
   src/main.cpp    window, input, main loop, self tests
   src/game.h      menus, garage, HUD
@@ -137,6 +147,7 @@ of pictures), crashes (600 wrecks, checked for landing and stopping), fps.
   src/career.h    levels, money, saves
   src/audio.h     synthesized engines, effects and music
   src/render.h    Vulkan renderer
+  src/skybake.cpp the skies, stars and Milky Way, worked out by UniverseBox
   src/ui.h        2D drawing and the hand-drawn "Slipstream" font
 
 The look is flat-faced, low-poly shapes under detailed textures. There are no
@@ -145,4 +156,10 @@ walls, building fronts, whole trees on cards) on the graphics card at startup,
 which adds a second or two to startup. --test=tex saves them as
 test_results/tex_mat.png and tex_card.png.
 
-C++17, Win32 and Vulkan. No libraries. All cars, makers and places are made up.
+The skies come from UniverseBox (universebox_src/), a physical model of the air
+and the galaxy. At startup it works out how sunlight scatters at each time of
+day, and those colors also light the ground, the haze and the reflections. The
+storm sky is painted. The stars are finished in the background a moment later.
+
+C++17, Win32 and Vulkan. No libraries besides UniverseBox's source, which is
+built in. All cars, makers and places are made up.

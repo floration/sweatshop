@@ -6,6 +6,8 @@ cd /d "%~dp0"
 rem Khronos' Vulkan headers are vendored in vkheaders\ (the first build copies them from a sibling game when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist src\base.h if exist ..\carland\src\base.h copy /y ..\carland\src\base.h src\base.h >nul
+rem UniverseBox, which computes the skies, is vendored in universebox_src\ (the first build copies it from a sibling project when missing)
+if not exist universebox_src\include\ubx\core\sky.h if exist ..\skiibal\universebox_src xcopy /e /i /q /y ..\skiibal\universebox_src universebox_src >nul
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -27,14 +29,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 if not exist obj mkdir obj
 call :unlock awalk.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feawalk.exe src\main.cpp /link /SUBSYSTEM:WINDOWS /MAP:obj\awalk.map user32.lib gdi32.lib winmm.lib advapi32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /MP2 /Ivkheaders /Iuniversebox_src\include /Foobj\ /Feawalk.exe src\main.cpp src\skybake.cpp /link /SUBSYSTEM:WINDOWS /MAP:obj\awalk.map user32.lib gdi32.lib winmm.lib advapi32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
 call :unlock awalk.exe
-g++ -std=c++17 -O2 -static -mwindows -pthread -Ivkheaders -o awalk.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
+g++ -std=c++17 -O2 -static -mwindows -pthread -DNOMINMAX -Ivkheaders -Iuniversebox_src/include -o awalk.exe src/main.cpp src/skybake.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

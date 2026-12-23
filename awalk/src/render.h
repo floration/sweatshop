@@ -16,6 +16,9 @@
 #include <thread>
 #include "base.h"
 #include "shaders_spv.h"
+#include "skybake.h"
+
+static SkyLut gLut;     // UniverseBox's skies. Not baked in the tests that never draw
 
 struct Vtx { float x, y, z; i8 nx, ny, nz, ao; u8 r, g, b, m; float u, v; };
 struct Inst { float x, y, z, yaw, s, sy, wind, seed; u8 r, g, b, a; };
@@ -33,6 +36,7 @@ struct CarDraw { const GpuMesh* m; CarPush pc; bool shadow; };
 struct FrameDesc {
     float time; vec3 cam, r, u, f; float tx, ty;
     vec3 sun, sunCol, skyTop, horizon, ground; float amb, shadowK, night, fogD, tunnel; float region, clouds, wet, studio, snow, rain;
+    vec3 skyTint, glow; float skyLayer, stars, disc;      // which of UniverseBox's skies (-1: a painted one, for storms), town or lava light on the horizon, 0 nothing 1 sun 2 moon
     vec3 hlPos, hlDir, hlCol; float hlOn; vec3 shadowC;
     float fade, exposure, bloom, vignette, sat, blur, glitch, shafts, contrast, dim; vec3 flashCol; float flash; vec3 tint;
     std::vector<Light> lights; std::vector<MeshDraw> world, shadow[2]; std::vector<CarDraw> cars; std::vector<FxV> fx; std::vector<UiV> ui;
@@ -74,12 +78,12 @@ static bool writePngFile(const char* path, int w, int h, const u8* rgba, int str
 struct Renderer {
     static const int FIF = 2, SHADOW = 2048, NB = 5; typedef GpuBuf Buf;
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; int w, h; };
-    struct ViewUbo { float vp[16], sh[2][16], cam[4], camR[4], camU[4], camF[4], sun[4], sunCol[4], skyTop[4], horizon[4], ground[4], misc[4], misc2[4], hlp[4], hld[4], hlc[4], lp[24][4], lc[24][4]; };
+    struct ViewUbo { float vp[16], sh[2][16], cam[4], camR[4], camU[4], camF[4], sun[4], sunCol[4], skyTop[4], horizon[4], ground[4], misc[4], misc2[4], hlp[4], hld[4], hlc[4], sky[4], glow[4], sky2[4], lp[24][4], lc[24][4]; };
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone, semOld; bool vsync, dirty, curVsync; HWND hwnd;
     VkCommandPool pool[FIF], upPool; VkCommandBuffer cb[FIF], upCb; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr; u64 frameNo; float renderScale, curScale; int msaa, curMsaa;
     Buf ubo[FIF], dyn[FIF], readback, identity;
-    Img msC, msD, color, bloom[NB], uiMs, uiL, out, shadow, texNoise, texCard, texMat, texFont; int W, H, OW, OH;
+    Img msC, msD, color, bloom[NB], uiMs, uiL, out, shadow, texNoise, texCard, texMat, texFont, texSky, texStar; StarMap* star; bool starUp; int W, H, OW, OH;
     VkDescriptorSetLayout dslScene, dslPost, dslOne; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost, dsDown[NB], dsUi; VkPipelineLayout plScene, plPost, plOne; VkSampler samp, sampRep, sampShadow;
     VkPipeline pWorld, pCar, pSky, pFx, pShadow, pCarShadow, pDown, pPost, pUi; char shotPath[512]; bool sceneReady;
     enum { NMAT = 24, NCARD = 14 }; VkPipeline pBake[NMAT + NCARD];
@@ -155,6 +159,16 @@ struct Renderer {
             vkCmdCopyBufferToImage(c, st.b, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mips, rg.data()); bar(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mips); });
         freeBuf(st); return im;
     }
+    void fillTex(Img& im, const void* p, size_t n, int layers) {   // plain pixels, no mips, into an image made with makeImg
+        Buf st = makeBuf(n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); memcpy(st.p, p, n); VkBufferImageCopy k = {}; k.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; k.imageSubresource.layerCount = layers; k.imageExtent.width = im.w; k.imageExtent.height = im.h; k.imageExtent.depth = 1;
+        once([&](VkCommandBuffer c) { bar(c, im.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT); vkCmdCopyBufferToImage(c, st.b, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &k); bar(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); });
+        freeBuf(st);
+    }
+    // the stars take a second longer than the rest, so they're worked out behind the title screen. The self test waits for them when a picture needs them
+    void stars(float want) {
+        if (starUp) return; if (!star) { if (want <= 0) return; star = new StarMap; starMapStart(star); } if (!hwnd && want > 0) while (!star->done) Sleep(5); if (!star->done) return;
+        VKC(vkDeviceWaitIdle(dev)); fillTex(texStar, star->px.data(), star->px.size(), 1); LOG("stars: baked in %.2f s, %.2f of it the Milky Way", star->seconds, star->band); std::vector<uint8_t>().swap(star->px); starUp = true;
+    }
     void writeTex(VkDescriptorSet s, int bind, VkSampler sm, VkImageView v) { VkDescriptorImageInfo ii = { sm, v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet x = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; x.dstSet = s; x.dstBinding = bind; x.descriptorCount = 1; x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &x, 0, 0); }
 
     enum { VL_NONE, VL_WORLD, VL_CAR, VL_FX, VL_UI };
@@ -191,7 +205,7 @@ struct Renderer {
     void freeScenePipes() { vkDestroyPipeline(dev, pWorld, 0); vkDestroyPipeline(dev, pCar, 0); vkDestroyPipeline(dev, pSky, 0); vkDestroyPipeline(dev, pFx, 0); }
 
     void init(HWND w, HINSTANCE hi, bool vs, int hw, int hh, const std::vector<u8>& noise, const std::vector<u8>& font, int fw, int fh) {
-        hwnd = w; vsync = vs; shotPath[0] = 0; fr = 0; frameNo = 0; sc = 0; surf = 0; dirty = false; sceneReady = false; renderScale = 1; msaa = curMsaa = 4; OW = hw; OH = hh; Img z = {}; msC = msD = color = uiMs = uiL = out = shadow = z; for (int i = 0; i < NB; i++) bloom[i] = z; memset(&readback, 0, sizeof readback);
+        hwnd = w; vsync = vs; shotPath[0] = 0; fr = 0; frameNo = 0; sc = 0; surf = 0; dirty = false; sceneReady = false; renderScale = 1; msaa = curMsaa = 4; OW = hw; OH = hh; Img z = {}; msC = msD = color = uiMs = uiL = out = shadow = z; for (int i = 0; i < NB; i++) bloom[i] = z; memset(&readback, 0, sizeof readback); star = 0; starUp = false; std::thread skies([=] { if (w || hw != 64) skyLutBake(gLut); });
         dll = LoadLibraryA("vulkan-1.dll"); if (!dll) fatal("vulkan-1.dll not found.\nInstall a current graphics driver.");
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(dll, "vkGetInstanceProcAddr"); if (!vkGetInstanceProcAddr_) fatal("vulkan-1.dll is broken: no vkGetInstanceProcAddr");
 #define X(n) n = (PFN_##n)vkGetInstanceProcAddr_(0, #n);
@@ -230,8 +244,8 @@ struct Renderer {
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; sm.magFilter = sm.minFilter = VK_FILTER_LINEAR; sm.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; sm.maxLod = 16; VKC(vkCreateSampler(dev, &sm, 0, &samp));
         VkSamplerCreateInfo sr = sm; sr.addressModeU = sr.addressModeV = sr.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT; if (en.samplerAnisotropy) { sr.anisotropyEnable = VK_TRUE; sr.maxAnisotropy = tmin(8.0f, props.limits.maxSamplerAnisotropy); } VKC(vkCreateSampler(dev, &sr, 0, &sampRep));
         VkSamplerCreateInfo ss = sm; ss.maxLod = 0; ss.compareEnable = VK_TRUE; ss.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL; VKC(vkCreateSampler(dev, &ss, 0, &sampShadow));
-        const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; VkDescriptorSetLayoutBinding b[5]; for (u32 i = 0; i < 5; i++) { VkDescriptorSetLayoutBinding x = { i, i ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 }; b[i] = x; }
-        VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dl.bindingCount = 5; dl.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
+        const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; VkDescriptorSetLayoutBinding b[7]; for (u32 i = 0; i < 7; i++) { VkDescriptorSetLayoutBinding x = { i, i ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 }; b[i] = x; }
+        VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dl.bindingCount = 7; dl.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         VkDescriptorSetLayoutBinding pb[NB + 2]; for (u32 i = 0; i < NB + 2; i++) { VkDescriptorSetLayoutBinding x = { i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; pb[i] = x; }
         dl.pBindings = pb; dl.bindingCount = NB + 2; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslPost)); dl.bindingCount = 1; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslOne));
         VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64 } }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = 32; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
@@ -243,9 +257,12 @@ struct Renderer {
         pShadow = makePipe(SPV(shadow_vert), SPV(shadow_frag), plScene, VK_FORMAT_UNDEFINED, true, true, true, false, VL_WORLD, 1, false, true); pCarShadow = makePipe(SPV(carshadow_vert), SPV(shadow_frag), plScene, VK_FORMAT_UNDEFINED, true, true, true, false, VL_CAR, 1, false, true);
         pDown = makePipe(SPV(sky_vert), SPV(down_frag), plOne, SF, false, false, false, false, VL_NONE, 1); pPost = makePipe(SPV(sky_vert), SPV(post_frag), plPost, CF, false, false, false, false, VL_NONE, 1); pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plOne, CF, false, false, false, true, VL_UI, 4);
         texNoise = makeTex(512, 512, 4, noise, false); texFont = makeTex(fw, fh, 1, font, false); { int N = !w && hw == 64 ? 16 : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 1024 : 512; ULONGLONG t0 = GetTickCount64(); if (N >= 64) makeBakers(); int t1 = (int)(GetTickCount64() - t0); texMat = bakeArray(false, N); texCard = bakeArray(true, N); if (N >= 64) for (VkPipeline p : pBake) vkDestroyPipeline(dev, p, 0); LOG("textures: %d px, painted in %d ms, %d of it compiling", N, (int)(GetTickCount64() - t0), t1); }
+        { ULONGLONG t0 = GetTickCount64(); skies.join(); const VkImageUsageFlags SU = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT; texSky = makeImg(LUT_AZ, LUT_EL, SF, SU, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, LUT_N); texStar = makeImg(STAR_W, STAR_H, CF, SU, VK_IMAGE_ASPECT_COLOR_BIT);
+          once([&](VkCommandBuffer c) { bar(c, texSky.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); bar(c, texStar.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); });
+          if (gLut.ready) { fillTex(texSky, gLut.px.data(), gLut.px.size() * 2, LUT_N); LOG("skies: baked in %.2f s, waited %d ms for them", gLut.seconds, (int)(GetTickCount64() - t0)); } if (w) { star = new StarMap; starMapStart(star); } }
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
             VkDescriptorBufferInfo bi = { ubo[i].b, 0, sizeof(ViewUbo) }; VkWriteDescriptorSet wd = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; wd.dstSet = dsScene[i]; wd.descriptorCount = 1; wd.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd.pBufferInfo = &bi; vkUpdateDescriptorSets(dev, 1, &wd, 0, 0);
-            writeTex(dsScene[i], 1, sampShadow, shadow.v); writeTex(dsScene[i], 2, sampRep, texNoise.v); writeTex(dsScene[i], 3, samp, texCard.v); writeTex(dsScene[i], 4, sampRep, texMat.v); }
+            writeTex(dsScene[i], 1, sampShadow, shadow.v); writeTex(dsScene[i], 2, sampRep, texNoise.v); writeTex(dsScene[i], 3, samp, texCard.v); writeTex(dsScene[i], 4, sampRep, texMat.v); writeTex(dsScene[i], 5, samp, texSky.v); writeTex(dsScene[i], 6, sampRep, texStar.v); }
         writeTex(dsUi, 0, samp, texFont.v); Inst id = {}; id.s = id.sy = 1; id.r = id.g = id.b = id.a = 255; identity = uploadBuf(&id, sizeof id);
         if (w) makeSwap(); else makeTargets();
     }
@@ -284,7 +301,7 @@ struct Renderer {
         set4(u.cam, f.cam, f.time); set4(u.camR, f.r, f.tx); set4(u.camU, f.u, f.ty); set4(u.camF, f.f, 0); set4(u.sun, sd, f.amb); set4(u.sunCol, f.sunCol, f.shadowK); set4(u.skyTop, f.skyTop, f.night); set4(u.horizon, f.horizon, f.fogD); set4(u.ground, f.ground, f.tunnel);
         std::vector<std::pair<float, int>> ord; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos - f.cam) - f.lights[i].radius; if (dd < 400) ord.push_back(std::make_pair(dd, (int)i)); } std::sort(ord.begin(), ord.end()); int nl = (int)tmin((size_t)24, ord.size());
         for (int k = 0; k < nl; k++) { const Light& L = f.lights[ord[k].second]; set4(u.lp[k], L.pos - f.cam, L.radius); set4(u.lc[k], L.col, 0); }
-        u.misc[0] = f.region; u.misc[1] = f.clouds; u.misc[2] = f.wet; u.misc[3] = (float)nl; u.misc2[0] = f.studio; u.misc2[1] = f.snow; u.misc2[2] = f.rain; set4(u.hlp, f.hlPos - f.cam, f.hlOn); set4(u.hld, norm(f.hlDir), 0); set4(u.hlc, f.hlCol, 0); memcpy(dst, &u, sizeof u);
+        u.misc[0] = f.region; u.misc[1] = f.clouds; u.misc[2] = f.wet; u.misc[3] = (float)nl; u.misc2[0] = f.studio; u.misc2[1] = f.snow; u.misc2[2] = f.rain; set4(u.hlp, f.hlPos - f.cam, f.hlOn); set4(u.hld, norm(f.hlDir), 0); set4(u.hlc, f.hlCol, 0); set4(u.sky, f.skyTint, gLut.ready ? f.skyLayer : -1); set4(u.glow, f.glow, f.disc); u.sky2[0] = starUp ? f.stars : 0; memcpy(dst, &u, sizeof u);
     }
     void view(VkCommandBuffer c, int x, int y, int w, int h) { VkViewport vp = { (float)x, (float)y, (float)w, (float)h, 0, 1 }; VkRect2D sr = { { x, y }, { (u32)w, (u32)h } }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); }
     void begin(VkCommandBuffer c, VkImageView col, VkImageView res, VkImageView dep, int w, int h, bool clear) {
@@ -298,7 +315,7 @@ struct Renderer {
     void draw(const FrameDesc& f) {
         const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; const VkPipelineBindPoint GP = VK_PIPELINE_BIND_POINT_GRAPHICS;
         if (hwnd) { if (dirty || vsync != curVsync) if (!makeSwap()) { Sleep(20); return; } } if (renderScale != curScale || msaa != curMsaa) { VKC(vkDeviceWaitIdle(dev)); makeTargets(); }
-        VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull)); frameNo++; bury(); u32 im = 0;
+        stars(f.stars); VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull)); frameNo++; bury(); u32 im = 0;
         if (hwnd) { VkResult r = vkAcquireNextImageKHR(dev, sc, ~0ull, semAcq[fr], VK_NULL_HANDLE, &im); if (r == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r); }
         VKC(vkResetFences(dev, 1, &fence[fr])); VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
         fillUbo(ubo[fr].p, f); VkDeviceSize fxAt = 0, uiAt = DYN_BYTES / 2; size_t nf = tmin(f.fx.size() * sizeof(FxV), (size_t)DYN_BYTES / 2), nu = tmin(f.ui.size() * sizeof(UiV), (size_t)DYN_BYTES / 2); if (nf) memcpy(dyn[fr].p + fxAt, f.fx.data(), nf); if (nu) memcpy(dyn[fr].p + uiAt, f.ui.data(), nu);

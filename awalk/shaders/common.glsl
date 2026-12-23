@@ -15,12 +15,17 @@ layout(set = 0, binding = 0) uniform U {
     vec4 hlp;      // headlights: pos, w on
     vec4 hld;
     vec4 hlc;
+    vec4 sky;      // the tint on UniverseBox's sky, w which of them (below 0: a painted one)
+    vec4 glow;     // town or lava light low down, w what hangs in the sky: 0 nothing, 1 the sun, 2 the moon
+    vec4 sky2;     // how strong the stars are, -, -, -
     vec4 lp[24]; vec4 lc[24];
 } u;
 layout(set = 0, binding = 1) uniform sampler2DShadow shTex;
 layout(set = 0, binding = 2) uniform sampler2D noiseTex;   // r smooth fbm, g grain, b cells, a fbm 2
 layout(set = 0, binding = 3) uniform sampler2DArray cardTex;   // whole plants, cut out (bake.frag)
 layout(set = 0, binding = 4) uniform sampler2DArray matTex;    // seamless surfaces, colour and height (bake.frag)
+layout(set = 0, binding = 5) uniform sampler2DArray skyTex;    // UniverseBox: the light of the sky by angle from the sun and height, one layer per time of day (skybake.cpp)
+layout(set = 0, binding = 6) uniform sampler2D starTex;        // UniverseBox: the Milky Way and the stars, all round
 // the ones marked * are painted around mid grey and get their colour from whatever they are on
 const float M_ASPH = 0.0, M_WEAR = 1.0, M_FLAG = 2.0, M_GRASS = 3.0, M_DRY = 4.0, M_SAND = 5.0, M_DIRT = 6.0, M_ROCK = 7.0, M_STRATA = 8.0, M_SNOW = 9.0, M_BARK = 10.0, M_PLANK = 11.0, M_SHINGLE = 12.0, M_CONC = 13.0, M_BRICK = 14.0, M_FIELD = 15.0, M_ASH = 16.0, M_LITTER = 17.0, M_FRONT = 18.0, M_STEEL = 22.0, M_CLOUD = 23.0;   // *: asph wear dirt rock strata bark plank shingle conc brick field ash steel
 
@@ -40,12 +45,22 @@ vec3 crumple(vec3 p, float k) {
     float t = T * smoothstep(0.92, 1.15, p.y); o.y -= t * (0.06 + 0.17 * b + 0.06 * c); o.x += t * 0.07 * (a - 0.4); return o; }
 
 vec3 skyBase(vec3 d) {
-    float h = max(d.y, 0.0);
-    vec3 c = mix(u.horizon.rgb, u.skyTop.rgb, 1.0 - exp(-h * 3.4));
-    float s = max(dot(d, u.sun.xyz), 0.0);
-    c += u.sunCol.rgb * (pow(s, 6.0) * 0.035 + pow(s, 48.0) * 0.10) * (1.0 - 0.6 * u.misc.y);
+    float h = max(d.y, 0.0); vec3 c;
+    if (u.sky.w > -0.5) {
+        vec2 a = d.xz + vec2(1e-5, 0.0), b = u.sun.xz; float az = atan(abs(a.x * b.y - a.y * b.x), dot(a, b)); const vec2 N = vec2(128.0, 96.0);     // LUT_AZ, LUT_EL
+        c = textureLod(skyTex, vec3((sqrt(vec2(az / PI, asin(min(h, 1.0)) / (PI * 0.5))) * (N - 1.0) + 0.5) / N, u.sky.w), 0.0).rgb * u.sky.rgb + u.glow.rgb * exp(-h * 6.0);
+    } else {
+        c = mix(u.horizon.rgb, u.skyTop.rgb, 1.0 - exp(-h * 3.4)); float s = max(dot(d, u.sun.xyz), 0.0);
+        c += u.sunCol.rgb * (pow(s, 6.0) * 0.035 + pow(s, 48.0) * 0.10) * (1.0 - 0.6 * u.misc.y);
+    }
     if (d.y < 0.0) c = mix(c, u.ground.rgb, smoothstep(0.0, -0.22, d.y));
     return c;
+}
+
+// the color far things fade to. With the sun down only the lowest strip of sky burns, and a mile of air doesn't: it takes the color from higher up
+vec3 hazeAt(vec3 d) {
+    float dusk = u.sky.w > -0.5 && u.glow.w < 0.5 ? 1.0 : 0.0; vec3 f = skyBase(vec3(d.x, max(d.y, 0.0) * 0.5 + mix(0.01, 0.11, dusk), d.z));
+    return dusk > 0.5 ? mix(f, u.horizon.rgb, 0.45) : f;
 }
 
 // the showroom: black room, long soft lamps overhead, a warm glow at the horizon
@@ -66,7 +81,7 @@ vec3 studio(vec3 d) {
 vec3 fogged(vec3 c, vec3 rel) {
     if (u.misc2.x > 0.5) return c;
     float dist = length(rel); vec3 d = rel / max(dist, 1e-3);
-    vec3 f = skyBase(vec3(d.x, max(d.y, 0.0) * 0.5 + 0.01, d.z));
+    vec3 f = hazeAt(d);
     float hy = u.cam.y + rel.y; float k = u.horizon.w * mix(1.35, 0.7, sat(hy / 160.0));
     return mix(c, f, 1.0 - exp(-pow(dist * k, 1.35)));
 }
