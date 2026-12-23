@@ -132,7 +132,9 @@ enum { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_ANGLED, T_HAKE, T_S
     // these are handled by craft.comp and warp.comp
     T_PENCIL, T_CHARCOAL, T_CRAYON, T_OILSTICK, T_NIB, T_MASK, T_TAPE, T_STENCIL, T_PEEL, T_SALT, T_ALCOHOL, T_POUR, T_SAND, T_SCRAPER, T_SOLVENT, T_VARNISH, T_LEAF, T_PASTE, T_WAX, T_HEAT, T_STAMP, T_PRESS, T_PRINT, T_FOLD, T_STYLUS,
     // back to stroke.comp. New ones go at the end, because saved paintings know the tools by number.
-    T_CAN, NTOOL };
+    T_CAN,
+    // a brush of one hair. The shaders take it for a rigger.
+    T_HAIR, NTOOL };
 static const Tool TOOL[NTOOL] = {
     { "Round", 1, .25f, 2.0f, .30f, 220, 4000, 85, .45f, .35f, 6, "Sable, soft and pointed. Line width follows pressure." },
     { "Flat", .28f, .85f, 2.6f, .85f, 300, 3600, 135, .8f, .6f, 16, "Stiff hog bristles that leave furrows and drag wet paint." },
@@ -182,15 +184,19 @@ static const Tool TOOL[NTOOL] = {
     CRAFT("Print glass", 1, 49, "Paint on the glass palette, then click here: the glass is printed on the sheet, mirrored."),
     CRAFT("Fold", 1, 49, "Folds the sheet in the middle while the paint is wet. Click anywhere on it."),
     CRAFT("Needle", 1, 5, "Drags floating or poured paint into swirls. The Comb does it with many teeth."),
-    CRAFT("Spray can", 1, 20, "Enamel from a can, in the picked color. Hold still or go slowly and it piles up, sags and drips. Smaller size: closer to the canvas.") };
+    CRAFT("Spray can", 1, 20, "Enamel from a can, in the picked color. Hold still or go slowly and it piles up, sags and drips. Smaller size: closer to the canvas."),
+    { "Single hair", 1, .3f, 1.6f, .15f, 250, 12000, 70, .4f, .3f, .2f, "A brush with one bristle. For eyelashes, whiskers, threads and fine cracks. Size is how thick the hair is." } };
 // The caps of the spray can: width of the cone in mm, and um of paint a second in its middle at that width. The shapes are in stroke.comp.
 struct Cap { float mm, rate; const char* note; };
 enum { CAP_SKINNY, CAP_STANDARD, CAP_FAT, CAP_NEEDLE, CAP_SLIT, CAP_DIRTY, NCAP };
 static const Cap CAP[NCAP] = {
     { 8, 720, "Thin, clean lines with a crisp edge." }, { 20, 330, "The one that comes on the can: a soft, even line." }, { 42, 260, "A flood of paint for wide fills. Drips the moment you linger." },
     { 2.5f, 2100, "A hair-thin jet that spits a little. For details and outlines." }, { 32, 760, "A flat slit: thick one way, thin the other. Angle turns it." }, { 30, 330, "Half clogged. It spits blobs and specks." } };
-static bool dips(int t) { return t < T_RAG && t != T_COMB && t != T_FINGER; }
-static bool crafty(int t) { return t >= T_PENCIL && t != T_CAN; }
+static bool holdsPaint(int t) { return t < T_RAG || t == T_HAIR; }
+static bool dips(int t) { return holdsPaint(t) && t != T_COMB && t != T_FINGER; }
+static bool crafty(int t) { return t >= T_PENCIL && t < T_CAN; }
+// the number the shaders know a tool by
+static int kin(int t) { return t == T_HAIR ? T_RIGGER : t; }
 // pressed on once, when the button is let go
 static bool oneShot(int t) { return t == T_TAPE || t == T_STENCIL || (t >= T_STAMP && t <= T_FOLD); }
 // tools that do nothing while they are held still
@@ -200,12 +206,12 @@ struct Kinds { int tool, n; const char* name[6]; };
 enum { K_SPREAD, K_EDGE, K_SCRAPE, K_PAT }; // how the knife is held
 enum { K_STROKE, K_TAP }; // how a brush is used
 #define BRUSHED(t) { t, 2, { "Stroke", "Tap" } }
-static const Kinds KIND[] = { BRUSHED(T_ROUND), BRUSHED(T_FLAT), BRUSHED(T_FILBERT), BRUSHED(T_FAN), BRUSHED(T_RIGGER), BRUSHED(T_MOP), BRUSHED(T_ANGLED), BRUSHED(T_HAKE), BRUSHED(T_STIPPLER),{ T_KNIFE, 4, { "Spread", "Edge", "Scrape", "Pat" } }, { T_COMB, 2, { "Comb", "Handle end" } }, { T_RAG, 3, { "Rag", "Eraser", "Kneaded" } }, { T_PENCIL, 4, { "HB", "2B", "6B", "Colored" } }, { T_CHARCOAL, 3, { "Willow", "Pressed", "White" } }, { T_CRAYON, 2, { "Clear wax", "Colored" } }, { T_STENCIL, 4, { "Dots", "Star", "Leaf", "Lattice" } }, { T_SALT, 2, { "Fine", "Coarse" } }, { T_ALCOHOL, 2, { "Drops", "Spray" } }, { T_POUR, 2, { "In layers", "Mixed" } }, { T_SAND, 2, { "Fine", "Coarse" } }, { T_VARNISH, 3, { "Gloss", "Satin", "Matte" } }, { T_LEAF, 3, { "Gold", "Silver", "Copper" } }, { T_PASTE, 3, { "Gel", "Paste", "Sand" } }, { T_STAMP, 4, { "Leaf", "Fern", "Star", "Ring" } }, { T_PRESS, 4, { "Plastic wrap", "Bubble wrap", "Crumpled", "Cloth" } }, { T_FOLD, 2, { "Left on right", "Top on bottom" } }, { T_CAN, NCAP, { "Skinny cap", "Standard cap", "Fat cap", "Needle cap", "Calligraphy", "Splatter cap" } } };
+static const Kinds KIND[] = { BRUSHED(T_ROUND), BRUSHED(T_FLAT), BRUSHED(T_FILBERT), BRUSHED(T_FAN), BRUSHED(T_RIGGER), BRUSHED(T_MOP), BRUSHED(T_ANGLED), BRUSHED(T_HAKE), BRUSHED(T_STIPPLER), BRUSHED(T_HAIR), { T_KNIFE, 4, { "Spread", "Edge", "Scrape", "Pat" } }, { T_COMB, 2, { "Comb", "Handle end" } }, { T_RAG, 3, { "Rag", "Eraser", "Kneaded" } }, { T_PENCIL, 4, { "HB", "2B", "6B", "Colored" } }, { T_CHARCOAL, 3, { "Willow", "Pressed", "White" } }, { T_CRAYON, 2, { "Clear wax", "Colored" } }, { T_STENCIL, 4, { "Dots", "Star", "Leaf", "Lattice" } }, { T_SALT, 2, { "Fine", "Coarse" } }, { T_ALCOHOL, 2, { "Drops", "Spray" } }, { T_POUR, 2, { "In layers", "Mixed" } }, { T_SAND, 2, { "Fine", "Coarse" } }, { T_VARNISH, 3, { "Gloss", "Satin", "Matte" } }, { T_LEAF, 3, { "Gold", "Silver", "Copper" } }, { T_PASTE, 3, { "Gel", "Paste", "Sand" } }, { T_STAMP, 4, { "Leaf", "Fern", "Star", "Ring" } }, { T_PRESS, 4, { "Plastic wrap", "Bubble wrap", "Crumpled", "Cloth" } }, { T_FOLD, 2, { "Left on right", "Top on bottom" } }, { T_CAN, NCAP, { "Skinny cap", "Standard cap", "Fat cap", "Needle cap", "Calligraphy", "Splatter cap" } } };
 static const Kinds* kinds(int t) { for (const Kinds& k : KIND) if (k.tool == t) return &k; return 0; }
 // How the tools are sorted on the bench
 struct Drawer { const char* name; int n; int t[20]; };
 static const int NDRAWER = 6;
-static const Drawer DRAWER[NDRAWER] = { { "Paint", 19, { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_ANGLED, T_HAKE, T_STIPPLER, T_KNIFE, T_COMB, T_SQUEEGEE, T_ROLLER, T_SPONGE, T_FINGER, T_TUBE, T_AIRBRUSH, T_CAN, T_SPATTER } },
+static const Drawer DRAWER[NDRAWER] = { { "Paint", 20, { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_HAIR, T_MOP, T_ANGLED, T_HAKE, T_STIPPLER, T_KNIFE, T_COMB, T_SQUEEGEE, T_ROLLER, T_SPONGE, T_FINGER, T_TUBE, T_AIRBRUSH, T_CAN, T_SPATTER } },
     { "Draw", 7, { T_PENCIL, T_CHARCOAL, T_PASTEL, T_OILSTICK, T_CRAYON, T_NIB, T_RAG } }, { "Mask", 4, { T_TAPE, T_MASK, T_STENCIL, T_PEEL } }, { "Wet", 6, { T_POUR, T_STYLUS, T_SALT, T_ALCOHOL, T_SPRAY, T_DRYER } }, { "Surface", 8, { T_SAND, T_SCRAPER, T_SOLVENT, T_VARNISH, T_LEAF, T_PASTE, T_WAX, T_HEAT } }, { "Press", 4, { T_STAMP, T_PRESS, T_PRINT, T_FOLD } } };
 static int drawerOf(int t) { for (int d = 0; d < NDRAWER; d++) for (int i = 0; i < DRAWER[d].n; i++) if (DRAWER[d].t[i] == t) return d; return 0; }
 

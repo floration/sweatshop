@@ -1,21 +1,21 @@
 // test_taps.h - part of struct Test: brushes put straight down and lifted off again, and trees made of nothing else.
 // The separate marks in a box, and how many units they cover together
-int marks(int x0, int y0, int x1, int y1, float um, double* covered = 0) {
+int marks(int x0, int y0, int x1, int y1, float um, double* covered = 0, int least = 6) {
     const int W = x1 - x0, H = y1 - y0; std::vector<u8> on((size_t)W * H); double c = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { on[(size_t)y * W + x] = tall(x0 + x, y0 + y) > um; c += on[(size_t)y * W + x]; } if (covered) *covered = c;
-    int count = 0; std::vector<int> todo; for (int i = 0; i < W * H; i++) { if (!on[i]) continue; int size_ = 0; todo.assign(1, i); on[i] = 0; while (!todo.empty()) { const int k = todo.back(), x = k % W, y = k / W; todo.pop_back(); size_++; for (int b = -1; b <= 1; b++) for (int a_ = -1; a_ <= 1; a_++) { const int q = x + a_, w = y + b; if (q < 0 || w < 0 || q >= W || w >= H || !on[(size_t)w * W + q]) continue; on[(size_t)w * W + q] = 0; todo.push_back(w * W + q); } } count += size_ >= 6; }
+    int count = 0; std::vector<int> todo; for (int i = 0; i < W * H; i++) { if (!on[i]) continue; int size_ = 0; todo.assign(1, i); on[i] = 0; while (!todo.empty()) { const int k = todo.back(), x = k % W, y = k / W; todo.pop_back(); size_++; for (int b = -1; b <= 1; b++) for (int a_ = -1; a_ <= 1; a_++) { const int q = x + a_, w = y + b; if (q < 0 || w < 0 || q >= W || w >= H || !on[(size_t)w * W + q]) continue; on[(size_t)w * W + q] = 0; todo.push_back(w * W + q); } } count += size_ >= least; }
     return count;
 }
 // Clicking fast, in the order of the main loop: a press, the picture of the brush, a frame, a release. How far from the pointer does the
 // drawn brush reach, against one at rest? Its hairs once shot across the window in the first picture after a press.
 void spamClicks() {
     a.hand = 1; a.follow = true; auto reachOf = [&](v2 at) { ui.v.clear(); ui.brushView(at, 1); float d = 0; for (const UiV& q : ui.v) { const float e = len(v2{ q.x, q.y } - at); d = e < 1e9f ? tmax(d, e) : 1e9f; } ui.v.clear(); return d; };
-    float worst = 0; int bad = 0, shown = 0; const char* who = "none"; for (int kind = 0; kind < 2; kind++) for (int t = 0; t <= T_STIPPLER; t++) {
-        fresh(0, 0); paint(OIL, { 15 }, t, TOOL[t].mm, 1, 0); a.setKind(kind ? K_TAP : K_STROKE); a.reload(true); run(.05); const float rest = reachOf({ 400, 300 });
+    float worst = 0; int bad = 0, shown = 0; const char* who = "none"; for (int kind = 0; kind < 2; kind++) for (int j = 0; j <= T_STIPPLER + 1; j++) {
+        const int t = j > T_STIPPLER ? T_HAIR : j; const auto seed0 = a.seed; fresh(0, 0); paint(OIL, { 15 }, t, TOOL[t].mm, 1, 0); a.setKind(kind ? K_TAP : K_STROKE); a.reload(true); run(.05); const float rest = reachOf({ 400, 300 });
         for (int i = 0; i < 12; i++) {
             const v2 p = { 180 + (i * 137 % 400) * 1.0f, 120 + (i * 89 % 260) * 1.0f }; auto look = [&]() { const float k = reachOf(p) / rest; shown++; bad += k > 1.5f; if (k > worst) { worst = k; who = TOOL[t].name; } };
             a.strokeBegin(p, .55f, 0); look(); a.frame(1 / 60.0f, {}, false); look(); if (i % 3 == 1) { a.strokeMove(p + v2{ 3, 2 }, .55f, 1 / 60.0f); look(); a.frame(1 / 60.0f, {}, false); look(); } if (i % 3 == 2) { a.dwell(); look(); a.frame(1 / 60.0f, {}, false); look(); }
             a.strokeEnd(.55f, .02f); if (i & 1) { look(); a.frame(1 / 60.0f, {}, false); look(); }
-        } settle(); }
+        } settle(); if (t == T_HAIR) { a.seed = seed0; a.opt[t] = 0; } }
     ok(!bad, "clicking fast: the brush on screen stays in one piece (%d of %d pictures wrong, at worst %.1f times its size, %s)", bad, shown, worst, who); for (int t = 0; t <= T_STIPPLER; t++) a.opt[t] = 0;
 }
 void tapping() {
@@ -25,6 +25,8 @@ void tapping() {
     fresh(0, 0); paint(OIL, { 24, 3 }, T_FAN, 24, 1, 0); a.setKind(K_TAP); a.reload(true); run(.05); std::vector<std::vector<u8>> seen;
     for (int i = 0; i < 3; i++) { a.redip = !i; click({ 200 + i * 180.0f, H / 2 }, .55f); } a.redip = true; read(); int n3[3]; for (int i = 0; i < 3; i++) { const int x0 = 200 + i * 180 - 85; n3[i] = marks(x0, cy - 70, x0 + 170, cy + 70, 12); std::vector<u8> m; for (int y = cy - 70; y < cy + 70; y++) for (int x = x0; x < x0 + 170; x++) m.push_back(tall(x, y) > 12); seen.push_back(m); }
     double both = 0, any = 0; for (size_t i = 0; i < seen[0].size(); i++) { both += seen[0][i] && seen[1][i]; any += seen[0][i] || seen[1][i]; } ok(tmin(n3[0], tmin(n3[1], n3[2])) >= 5, "tapped three times: %d, %d and %d marks", n3[0], n3[1], n3[2]); ok(both < .6 * any, "and no two taps are alike (%.0f%% the same)", both / tmax(any, 1.0) * 100); png("133_fan_taps");
+    // three taps are few to judge by: a dozen, each with a full brush
+    { const auto seed0 = a.seed; int sum_ = 0, lo = 99, hi = 0; for (int k = 0; k < 4; k++) { fresh(0, 0); for (int i = 0; i < 3; i++) click({ 200 + i * 180.0f, H / 2 }, .55f); read(); for (int i = 0; i < 3; i++) { const int x0 = 200 + i * 180 - 85, m = marks(x0, cy - 70, x0 + 170, cy + 70, 12); sum_ += m; lo = tmin(lo, m); hi = tmax(hi, m); } } ok(sum_ >= 72 && lo >= 3, "twelve taps: %d to %d marks, %.1f on average", lo, hi, sum_ / 12.0f); a.seed = seed0; }
     // the paint on the canvas is the paint gone from the brush
     fresh(0, 0); paint(OIL, { 5 }, T_FAN, 24, 1, 0); a.setKind(K_TAP); a.reload(true); run(.1); a.redip = false; const double q0 = brushPig(5); for (int i = 0; i < 4; i++) click({ 200 + i * 110.0f, H / 2 }, .6f); const double q1 = brushPig(5); read(); const double got = held(5); a.redip = true; ok(q0 > q1 && fabs((q0 - q1) / got - 1) < .02, "the brush lost %.0f, the canvas gained %.0f", q0 - q1, got);
     // held and dragged it keeps on tapping, and the way is not filled in as by a stroke

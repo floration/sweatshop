@@ -1,0 +1,24 @@
+// test_hair.h - part of struct Test: the brush with a single bristle.
+void singleHair() {
+    LOG("-- a single hair"); const float um = 1.5f; a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); a.hand = 0; ok(drawerOf(T_HAIR) == 0 && Hairs::natural(T_HAIR, 9) == 1 && T_HAIR < 64, "it is among the brushes, and has one bristle");
+    // width of a line, in mm, and how much of its length is really there
+    auto line_ = [&](int x0, int x1, int y, float& whole) { int c = 0, on = 0; for (int x = x0; x < x1; x++) { int n1 = 0; for (int v = y - 8; v <= y + 8; v++) n1 += tall(x, v) > um; c += n1; on += n1 > 0; } whole = (float)on / (x1 - x0); return on ? .2f * c / on : 0.0f; };
+    fresh(19, 0); const float least = App::mmMin(T_HAIR); float wide[3], whole[3]; const float mm[3] = { least, .4f, 1 }; for (int i = 0; i < 3; i++) { paint(INK, { 15 }, T_HAIR, tmax(least, mm[i]), 1); stroke({ { 100, 100 + i * 50.0f }, { 600, 100 + i * 50.0f } }, .5f); } read();
+    for (int i = 0; i < 3; i++) wide[i] = line_(130, 560, 100 + i * 50, whole[i]); ok(whole[0] > .9f && whole[1] > .9f && whole[2] > .9f, "ink lines without gaps, 10 cm long (%.0f, %.0f and %.0f%% there)", whole[0] * 100, whole[1] * 100, whole[2] * 100);
+    ok(wide[0] <= wide[1] + .05f && wide[1] < wide[2] && wide[0] < tmax(.75f, 2.2f * least), "hairs of %.2f, %.2f and 1 mm draw lines %.2f, %.2f and %.2f mm wide", least, tmax(least, .4f), wide[0], wide[1], wide[2]);
+    // the hand lifts it off at the end: no dot may be left standing after the line, straight or curved
+    fresh(19, 0); a.hand = 1; paint(INK, { 15 }, T_HAIR, tmax(least, .3f), 1); for (int i = 0; i < 6; i++) stroke({ { 100, 100 + i * 50.0f }, { 180, 80 + i * 50.0f }, { 260, 110 + i * 50.0f } }, .5f, 60 + i * 60.0f); read(); int most = 0; for (int i = 0; i < 6; i++) most = tmax(most, marks(80, 72 + i * 50, 320, 118 + i * 50, um, nullptr, 1)); ok(most == 1, "each line is one mark, nothing left behind where it ends (%d)", most); a.hand = 0;
+    // a rigger, the thinnest brush there was, against it
+    fresh(19, 0);    paint(INK, { 15 }, T_RIGGER, App::mmMin(), 1); stroke({ { 100, 260 }, { 600, 260 } }, .5f); read(); float w2; const float rig = line_(130, 560, 260, w2); LOG("       the smallest rigger: %.2f mm", rig); if (g_Z >= 2) ok(wide[0] < rig, "finer than the smallest rigger");
+    // what the canvas gains is what the hair loses
+    fresh(19, 0); paint(OIL, { 5 }, T_HAIR, tmax(least, .3f), 1, .3f); a.redip = false; const double q0 = brushPig(5); stroke({ { 100, 150 }, { 600, 150 } }, .6f); const double q1 = brushPig(5); read(); const double got = held(5); a.redip = true; ok(q0 > q1 && fabs((q0 - q1) / tmax(got, 1e-6) - 1) < .02, "the hair lost %.1f, the canvas gained %.1f", q0 - q1, got);
+    // a tap is a dot
+    fresh(19, 0); paint(INK, { 15 }, T_HAIR, tmax(least, .3f), 1); a.setKind(K_TAP); a.reload(true); a.strokeBegin({ 300, 200 }, .5f, 0); run(.05); a.strokeEnd(.5f, .1f); settle(); read(); int dot = 0; for (int y = 170; y < 230; y++) for (int x = 270; x < 330; x++) dot += tall(x, y) > um; ok(dot > 0 && dot < 90, "a tap leaves a speck of %.1f mm2", dot * .04f); a.setKind(K_STROKE);
+    // the brush on the screen has to stay in one piece too, and what it is for: lashes, whiskers, grass, writing
+    fresh(0, 0); ui.fit(); a.hand = 1; unsigned rs = 5; auto rnd = [&](float lo, float hi) { rs = rs * 1664525u + 1013904223u; return lo + (hi - lo) * ((rs >> 8) & 0xffff) / 65535.0f; };
+    paint(OIL, { 24, 3 }, T_FLAT, 30, 1, .3f); for (int i = 0; i < 4; i++) stroke({ { 60, 430 + i * 38.0f }, { 700, 430 + i * 38.0f } }, .5f, 300); settle(); wait(86400 * 14); paint(OIL, { 15 }, T_HAIR, tmax(least, .25f), 1, .4f);
+    for (int i = 0; i < 26; i++) { const float t = i / 25.0f, x = 140 + 180 * t, y = 190 - 60 * sinf(t * 3.1416f), k = (t - .5f) * 60; stroke({ { x, y }, { x + k * .5f, y - 22 }, { x + k * 1.3f, y - 34 - 10 * sinf(t * 3.1416f) } }, .5f, 160); } for (int i = 0; i < 9; i++) stroke({ { 420, 150 + i * 4.0f }, { 520, 130 + i * 10.0f }, { 650, 100 + i * 24.0f } }, .45f, 250);
+    paint(OIL, { 0, 3 }, T_HAIR, tmax(least, .35f), 1.2f, .3f); for (int i = 0; i < 70; i++) { const float x = rnd(70, 700), y = rnd(500, 550), h = rnd(50, 110), b = rnd(-26, 26); stroke({ { x, y }, { x + b * .3f, y - h * .6f }, { x + b, y - h } }, .6f, 260); }
+    a.reload(true); settle(); a.strokeBegin({ 420, 260 }, .55f, 0); for (int i = 1; i <= 40; i++) { a.strokeMove({ 420 + i * 6.0f, 270 + 22 * sinf(i * .45f) }, .55f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } ui.m = ui.toScreen({ 660, 270 + 22 * sinf(18) }); screen("180_single_hair"); ui.zoom = 5; ui.pan = v2{ 780, 420 } - v2{ 640, 268 } * 5; ui.m = ui.toScreen({ 660, 270 + 22 * sinf(18) }); screen("181_single_hair_close"); a.strokeEnd(.55f); settle();
+    png("182_single_hair"); a.hand = 0; a.vk.sheetS = 1; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); ui.fit();
+}

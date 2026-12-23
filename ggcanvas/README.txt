@@ -201,10 +201,13 @@ COLORS
   and given back when you start a new canvas at another resolution. If the card has no room, the program says so.
 
 TOOLS
-  48 of them, in six drawers: Paint, Draw, Mask, Wet, Surface, Press. Some come in kinds, picked with the buttons under the drawer.
+  49 of them, in six drawers: Paint, Draw, Mask, Wet, Surface, Press. Some come in kinds, picked with the buttons under the drawer.
 
   PAINT
   Brushes   Round, Flat, Filbert, Fan, Rigger, Mop
+             Single hair  one bristle, for eyelashes, whiskers, threads and fine cracks. Its slider is the thickness of the
+                        hair, from one cell of the grid to 1 mm. Lines come out a little wider than the hair, as paint is.
+                        Over wet paint it mostly scratches and gets dirty: let the layer below dry first
              Angled     a light touch draws a thin line with the long corner, a firm one paints the full width
              Hake       wide and very soft, for skies and big washes
              Stippler   short, dense and cut flat, for dabbing foliage and broken color
@@ -270,7 +273,7 @@ WHAT IT SIMULATES
              the weave, stiff ones cut furrows and push wet paint away. Bristle size is the thickness of one hair in mm: fine
              ones draw thin lines, coarse ones broad streaks. It goes from one cell of the grid up to what still fits in the
              ferrule, so the more bristles, the finer they are. Every brush keeps its own, and the sliders snap to what is usual for it. The usual number grows with the size of the brush, a number you set stays.
-  Hairs      All nine brushes are made of separate hairs, usually up to 1600. Pressing brings more of them
+  Hairs      All brushes but the single hair are made of separate hairs, usually up to 1600. Pressing brings more of them
              down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
              paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.
   Strokes    The head changes shape as it moves: a curve throws weight on its outer side, speed draws it narrow, and it is
@@ -333,6 +336,7 @@ BUILDING
   shaders\wear.glsl the 26 kinds of wear                src\test_wear.h  their tests and those of pencil and charcoal (group 43)
   src\smooth.h      the smoothing of the hand; src\test_smooth.h tests it (group 46)
   src\test_ground.h      tests every surface and draws a sample sheet of them (group 47)
+  src\test_hair.h   tests of the single hair (group 48)
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
