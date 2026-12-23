@@ -2,6 +2,7 @@
 struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl, sell, b0, b1, b2; };   // see gem.frag; sell: Sellmeier strength and resonance, sign of the index, reach. b0..b2: absorption bands (center, width, strength)
 layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
+#include "pocket.glsl"
 const int FX_ZONES = 2, FX_PLEO = 3, FX_OPAL = 4, FX_SHEEN = 5, FX_NEEDLES = 6, FX_HAZE = 7, FX_METAL = 8, FX_SOLID = 9;
 const float PI = 3.14159265;
 Gem q; int mode, cnt, base; float lam; vec3 bw;   // bw: how much of red, green and blue this wavelength belongs to
@@ -86,4 +87,26 @@ void inside(vec3 kt, vec3 m, float n, inout vec4 S, inout vec3 X, out vec3 k, ou
     if (rnd() < po) { S = vec4(S.x, S.x, 0., 0.); return; }   // the ordinary ray
     float ne = n + sp, iE = 1. / (ne * ne), gg = 1. / (n * n) - iE, ma = dot(m, ax), ka = dot(kt, ax), A = iE + gg * ma * ma, B = gg * ma * ka, D = B * B - A * (iE * kk + gg * ka * ka - 1.); S = vec4(S.x, -S.x, 0., 0.); if (D < 0.) return;
     k = kt + m * ((-B - sqrt(D)) / A); d = normalize(k * iE + ax * gg * dot(k, ax)); X = normalize(cross(d, ax));   // the extraordinary ray does not even travel along its own wave
+}
+
+// ---- a hollow in the stone
+int pocketHit(vec3 p, vec3 d, vec3 k, inout float t, out vec3 m) {   // does the ray meet the pocket before the facet at t? If so t and m become the pocket's
+    m = d; int pk = int(q.fx.w + .5), at = base + cnt; if (pk == 0) return 0; float x;
+    if (pk == PK_GRID) { vec4 c = pl[at * 2]; vec3 v = p - c.xyz, h; float b = dot(v, d), D = b * b - dot(v, v) + c.w * c.w; if (D <= 0.) return 0; D = sqrt(D); float t0 = max(-b - D, 0.), t1 = min(-b + D, t); if (t1 <= t0) return 0; float mu = grid(at, k, lam, rnd(), .022, h); if (mu < 1e-3) return 0; x = t0 - log(max(1. - rnd(), 1e-7)) / mu; if (x >= t1) return 0; t = x; m = dot(d, h) > 0. ? h : -h; return pk; }
+    vec3 w; if (!wall(at, pk, p, d, false, x, w) || x >= t) return 0; t = x; m = w; return pk;
+}
+float gasGlow(int f) {   // a gas with current through it shines in its own lines
+    if (mode == 5 || f < 2) return 0.; if (f == 2) return 5. * (bell(lam, 640., 5.) + .8 * bell(lam, 614., 5.) + .55 * bell(lam, 588., 4.) + .5 * bell(lam, 703., 6.)); if (f == 3) return 4. * (bell(lam, 420., 6.) + .55 * bell(lam, 434., 5.) + .45 * bell(lam, 697., 6.) + .12 * bell(lam, 480., 9.)); return 1.6 * bell(lam, 467., 7.) + .9 * bell(lam, 485., 9.) + .5 * bell(lam, 540., 70.);
+}
+bool stayed(vec2 R, inout vec4 S, float c) {   // reflect or go on, by chance, with the odds this polarization has. The light carried stays the same either way
+    float P = clamp(.5 * (R.x + R.y) + .5 * (R.x - R.y) * S.y / max(S.x, 1e-9), 0., 1.); if (rnd() < P) { S = mueller(S, R.x, R.y, c, 0.) / max(P, 1e-6); return true; } vec2 T = 1. - R; S = mueller(S, T.x, T.y, sqrt(max(T.x * T.y, 0.)), 0.) / max(1. - P, 1e-6); return false;
+}
+void across_(vec3 dir, vec3 m, inout vec4 S, inout vec3 X) { vec3 s = cross(dir, m); float l = length(s); if (l > 1e-4) turn(S, X, normalize(dir), s / l); }
+void through(int pk, vec3 m, float n, inout vec3 p, inout vec3 k, inout vec3 d, inout vec4 S, inout vec3 X, inout float glow) {   // the ray is at a wall of the pocket: follow it until it is back in the stone
+    int at = base + cnt; vec4 f = pl[at * 2 + 1]; float ng = f.w, km = dot(k, m), nk = length(k), cin = max(abs(km) / nk, 1e-5); vec3 kt = k - m * km; if (pk == PK_GRID) { inside(kt, m, n, S, X, k, d); return; } across_(d, m, S, X);
+    if (pk == PK_GAP) { vec2 R = film(cin, nk, ng, f.y, lam); if (stayed(R, S, sqrt(R.x * R.y))) inside(kt, m, n, S, X, k, d); else inside(kt, -m, n, S, X, k, d); return; }
+    float kk = dot(kt, kt) / (ng * ng); if (kk >= 1.) { float w = sqrt(max(dot(kt, kt) - ng * ng, 0.)) / nk, nn = ng * ng / (nk * nk), ph = 2. * (atan(w, cin) - atan(w, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); inside(kt, m, n, S, X, k, d); return; }
+    float ct = sqrt(1. - kk); vec2 a = amps(cin, ct, nk, ng); if (stayed(a * a, S, a.x * a.y)) { inside(kt, m, n, S, X, k, d); return; } d = normalize(kt / ng + m * ct); float g = gasGlow(int(f.z + .5));
+    for (int i = 0; i < 60; i++) { float t; wall(at, pk, p, d, true, t, m); p += d * t; glow += S.x * g * t; float ci = max(dot(d, m), 1e-5); kt = (d - m * ci) * ng; float c2 = 1. - dot(kt, kt) / (n * n); across_(d, m, S, X); if (c2 > 0.) { a = amps(ci, sqrt(c2), ng, n); if (!stayed(a * a, S, a.x * a.y)) { inside(kt, -m, n, S, X, k, d); return; } } d = normalize(d - m * (2. * ci)); }
+    inside(kt, -m, n, S, X, k, d);
 }

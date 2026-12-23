@@ -29,12 +29,12 @@ void main() {
             vec4 S = mueller(vec4(1, 0, 0, 0), 1. - r.x, 1. - r.y, sqrt((1. - r.x) * (1. - r.y)), 0.); S /= S.x; vec3 X = s, k; gZone = kind == FX_ZONES ? zone(p, q.fx.y) : 0.; inside(kt, N, n, S, X, k, d); bool out_ = false;
             float cloud = kind == FX_OPAL ? .6 * q.fx.y : kind == FX_SHEEN ? .5 : fog(), glow = mode == 4 ? 1.1 * max(q.gl.x, max(q.gl.y, q.gl.z)) : 0.;
             for (int b = 0; b < 150; b++) {
-                int hit = leave(p, d, t); if (hit < 0) break; float ab = absorb(p, d, t), all3 = ab + cloud + glow;
+                int hit = leave(p, d, t); if (hit < 0) break; vec3 m; int pk = pocketHit(p, d, k, t, m); float ab = absorb(p, d, t), all3 = ab + cloud + glow;
                 if (all3 > 0.) { float go = -log(max(1. - rnd(), 1e-7)) / all3; if (go < t) {   // something in there got it first
                     float who = rnd() * all3; if (who < ab) break; p += d * go; d = ball3(); S = vec4(1, 0, 0, 0); X = perp(d);
                     if (who >= ab + cloud) { float sum = q.gl.x + q.gl.y + q.gl.z, c = rnd() * sum; setLam((c < q.gl.x ? 618. : c < q.gl.x + q.gl.y ? 532. : 458.) + 24. * (rnd() + rnd() - 1.)); uint l = w1 / 2u; add(3, bin0, w1 - l); w1 = l; power *= .5; glow = 0.; n = index(); if (w1 == 0u) return; }   // black light in, ordinary color out: half the energy stays behind as heat
                     k = q.sell.z * d * n; continue; } }
-                p += d * t; vec3 m = pl[(base + hit) * 2].xyz; float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
+                p += d * t; if (pk > 0) { float shine = 0.; through(pk, m, n, p, k, d, S, X, shine); continue; } m = pl[(base + hit) * 2].xyz; float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
                 if (kk < 1.) { float ct = sqrt(1. - kk); am = amps(cin, ct, nk, 1.); r = am * am; float T = 1. - .5 * (r.x + r.y) - S.y * .5 * (r.x - r.y); if (rnd() < T) { d = ko + m * ct; out_ = true; break; } S = mueller(S, r.x, r.y, am.x * am.y, 0.); S /= max(S.x, 1e-9); }
                 else { float ww = sqrt(max(dot(kt, kt) - 1., 0.)) / nk, nn = 1. / (nk * nk), ph = 2. * (atan(ww, cin) - atan(ww, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); }
                 inside(kt, m, n, S, X, k, d);

@@ -9,6 +9,7 @@ layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 layout(location = 0) in vec3 vO; layout(location = 1) flat in int vG; layout(location = 2) flat in int vF;
 layout(location = 0) out vec4 o;
+#include "pocket.glsl"
 const int FX_ZONES = 2, FX_PLEO = 3, FX_OPAL = 4, FX_SHEEN = 5, FX_NEEDLES = 6, FX_HAZE = 7, FX_METAL = 8, FX_SOLID = 9;
 vec3 W(Gem q, vec3 d) { return vec3(dot(q.r0.xyz, d), dot(q.r1.xyz, d), dot(q.r2.xyz, d)); }
 vec3 toLocal(Gem q, vec3 d) { return q.r0.xyz * d.x + q.r1.xyz * d.y + q.r2.xyz * d.z; }
@@ -49,9 +50,15 @@ vec3 across(vec3 d, vec3 n, float n1, float n2, vec3 push, out float F) {   // t
 float walk(Gem q, vec3 p, vec3 d, vec3 n, float ior, int ch, vec3 eye, vec3 g0, float um) {   // g0: the grooves where the ray goes in. um: this color's wavelength in microns
     int cnt = int(q.info.x), base = int(q.info.y); bool cd = dot(g0, g0) > 0.; float ci = max(-dot(d, n), 0.), F = fres(ci, 1., ior); vec3 in_ = cd ? across(d, n, 1., ior, g0 * um, F) : vec3(0);
     gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; float L = F * envGem(W(q, reflect(d, n)), eye)[ch], a = 1. - F; if (a < .001) return L; d = cd ? in_ : refract(d, n, 1. / ior);
-    for (int b = 0; b < 9; b++) {
+    const int pk = int(q.fx.w + .5), at = base + cnt; const int most = pk > 0 ? 16 : 9; for (int b = 0; b < most; b++) {
         float t = 1e9; int hit = -1; for (int i = 0; i < cnt; i++) { vec4 P = pl[(base + i) * 2]; float dn = dot(P.xyz, d); if (dn > 1e-5) { float s = max((P.w - dot(P.xyz, p)) / dn, 0.); if (s < t) { t = s; hit = i; } } }
-        if (hit < 0) break; L += leg(q, p, d, t, ch, b, a); p += d * t; vec3 m = bump(pl[(base + hit) * 2].xyz, p, pl[(base + hit) * 2 + 1].x);
+        if (hit < 0) break;
+        if (pk > 0) {   // a hollow: this quick view follows only the stronger of the two ways at each of its walls
+            float x, sn = abs(ior), ng = pl[at * 2 + 1].w; vec3 w, h; if (pk == PK_GRID) { vec4 cr = pl[at * 2]; vec3 v = p - cr.xyz; float bb = dot(v, d), D = bb * bb - dot(v, v) + cr.w * cr.w; if (D > 0.) { D = sqrt(D); float t0 = max(-bb - D, 0.), t1 = min(-bb + D, t), mu = grid(at, d * sn, um * 1000., .5, .05, h); if (t1 > t0 && mu * (t1 - t0) > .7) { x = t0 + min(.7 / mu, t1 - t0); L += leg(q, p, d, x, ch, b, a); p += d * x; d = reflect(d, h); continue; } } }
+            else if (wall(at, pk, p, d, false, x, w) && x < t) { L += leg(q, p, d, x, ch, b, a); p += d * x; float cw = dot(d, w), R = 0.; if (pk == PK_GAP) { vec2 r = film(cw, sn, ng, pl[at * 2 + 1].y, um * 1000.); R = .5 * (r.x + r.y); } else R = fres(cw, ior, ng); if (R > .5) { d = reflect(d, w); continue; } if (pk == PK_GAP) { p += d * 2e-4; continue; }
+                d = normalize(refract(d, -w, ior / ng)); wall(at, pk, p, d, true, x, w); p += d * x; int gas = int(pl[at * 2 + 1].z + .5); if (gas > 1) L += a * x * (gas == 2 ? vec3(2.4, .5, .08) : gas == 3 ? vec3(.7, .3, 1.8) : vec3(.6, .9, 1.7))[ch]; vec3 e = refract(d, -w, ng / ior); d = dot(e, e) < .5 ? reflect(d, w) : normalize(e); if (dot(e, e) < .5) break; continue; }
+        }
+        L += leg(q, p, d, t, ch, b, a); p += d * t; vec3 m = bump(pl[(base + hit) * 2].xyz, p, pl[(base + hit) * 2 + 1].x);
         float c = dot(d, m); if (c <= 0.) { m = pl[(base + hit) * 2].xyz; c = dot(d, m); }
         vec3 gv = pl[(base + hit) * 2 + 1].yzw, e; float f; bool gr = dot(gv, gv) > 0.; if (gr) e = across(d, -m, ior, 1., gv * um, f); else f = fres(c, ior, 1.); if (f < 1.) { if (!gr) e = refract(d, -m, ior); L += a * (1. - f) * envGem(W(q, e), eye)[ch]; a *= f; }
         d = reflect(d, m); if (a < .012) break;

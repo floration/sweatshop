@@ -70,6 +70,14 @@ Wildfire is a cut made for synthetic rutile and nothing else, one step left of t
   daylight. It cannot really be cut: its 64 facets carry grooves about 0.7 microns apart, which spread colors like the back
   of a CD, and here every bit of light obeys them, where real grooves lose some to other directions. The two angle sliders
   bend it; changing anything else turns it into an ordinary cut.
+The Inside tab at the top left puts a hollow in the stone, where you choose its size and height:
+  Bubble        a round one. From inside the stone its wall mirrors any light that arrives at a slant
+  Faceted hole  flat walls, like a second stone made of nothing; pick its sides and slopes
+  Thin gap      two walls 10 to 1500 nanometers apart, which pass some colors and send others back, like a soap film
+  Tiny grid     rows of holes 80 to 320 nanometers apart, as in opal. Each set of rows mirrors one pure color
+  Fill it with vacuum, air, or neon, argon or xenon with a current through it. Vacuum and air look the same: no gas bends light
+  enough to see. In a round brilliant diamond the grid more than doubles the fire of the finished picture and makes it
+  brighter; the gap adds some fire; the bubble and the faceted hole take a little away. No hollow really improves Wildfire. Your hollow stays when you change the cut or the material, and the side view draws it in blue.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 
@@ -94,6 +102,8 @@ The big stone in the cut lab gets the slow, proper version:
   Grooved facets follow the grating law: they push each wave sideways in proportion to its wavelength, going in and out.
   Twenty-one colored stones absorb in bands (ruby, emerald, sapphire, neodymium glass...). Alexandrite is not told to change
   color: the same bands pass blue-green out of daylight and dark red out of candlelight.
+  At a hollow each ray reflects or crosses by the same Fresnel rules, and total reflection happens there too. The thin gap uses
+  the exact thin-film formula, including light that leaks across a gap too thin to stop it. The grid follows Bragg's law.
   Lights have real kinds of spectra: glowing filaments and flames, sun and blue sky, LEDs, a near-violet black light.
   Aerogel and gummy candy scatter the light around inside.
 Light keeps bouncing until next to nothing is left. Press "Keep turning" to stop the stone and the picture is averaged for as
@@ -105,7 +115,8 @@ light that came in equals what landed, left and was soaked up. A stone that bend
 were not there.
 Still simplified: the room is a made-up studio, not a scan of a real one. On the table, light that lands on the paper does
 not bounce on to other things, the balls and card throw no light on the stone's surroundings beyond one steel reflection,
-opal, moonstone and needles only scatter or tint what passes, and the lamp's own glare in the stone is dimmed. Band
+glowing gas lights up the stone but not the table, the tiny grid is treated as perfectly regular and its holes do not lower
+the stone's own index, the quick views follow only the strongest way past a hollow, opal, moonstone and needles only scatter or tint what passes, and the lamp's own glare in the stone is dimmed. Band
 strengths are set by eye, other stones are tinted by plain color, and opal, moonstone, labradorite, needles, fluorescence
 and the metals are approximations.
 
@@ -120,5 +131,6 @@ Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirteen hi
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts. If obj\design exists, build.bat first runs
 the search that found Wildfire (src\design.h, about three and a half minutes) and writes what it finds to test_results\design.txt.
+obj\hollow does the same for the search through hollow stones (about two and a half minutes, test_results\hollow.txt).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

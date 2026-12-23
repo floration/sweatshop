@@ -49,10 +49,11 @@ float trace(vec3 p, vec3 d, int first) {
     vec2 a = amps(ci, sqrt(c2), 1., n), R = a * a; vec4 S = mueller(vec4(1, 0, 0, 0), 1. - R.x, 1. - R.y, sqrt((1. - R.x) * (1. - R.y)), 0.); vec3 X = s, k; float L = .5 * (R.x + R.y) * seen(p, reflect(d, N), eye);
     gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; inside(kt, N, n, S, X, k, d); float scat = fog();
     for (int b = 0; b < 400; b++) {
-        float t; int hit = leave(p, d, t); if (hit < 0) break;
+        float t; int hit = leave(p, d, t); if (hit < 0) break; vec3 m; int pk = pocketHit(p, d, k, t, m);
         if (scat > 0.) { float x = -log(max(1. - rnd(), 1e-7)) / scat; if (x < t) { S = vec4(S.x * exp(-absorb(p, d, x) * x), 0, 0, 0); p += d * x; float z = 1. - 2. * rnd(), f = 2. * PI * rnd(); d = vec3(sqrt(max(1. - z * z, 0.)) * vec2(cos(f), sin(f)), z); k = d * n; X = perp(d); if (S.x < .15) { float live = S.x / .15; if (rnd() > live) break; S /= live; } continue; } }
         float keep; float e = leg(p, d, t, b, keep); L += S.x * e; S *= keep; p += d * t;
-        vec3 m = pl[(base + hit) * 2].xyz; float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
+        if (pk > 0) { through(pk, m, n, p, k, d, S, X, L); if (S.x < 1e-4) break; if (b > 20 && S.x < 4.) { if (rnd() > .8) break; S /= .8; } if (S.x < .15) { float live = S.x / .15; if (rnd() > live) break; S /= live; } continue; }
+        m = pl[(base + hit) * 2].xyz; float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
         if (kk < 1.) { float ct = sqrt(1. - kk); a = amps(cin, ct, nk, 1.); R = a * a; float outp = S.x * (1. - .5 * (R.x + R.y)) - S.y * .5 * (R.x - R.y); if (outp > 1e-5) L += outp * seen(p, ko + m * ct, eye); S = mueller(S, R.x, R.y, a.x * a.y, 0.); }
         else { float w = sqrt(max(dot(kt, kt) - 1., 0.)) / nk, nn = 1. / (nk * nk), ph = 2. * (atan(w, cin) - atan(w, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); }   // total reflection loses nothing, but twists the polarization
         inside(kt, m, n, S, X, k, d); if (S.x < 1e-4) break; if (b > 20 && S.x < 4.) { if (rnd() > .8) break; S /= .8; }   // light caught going round and round: follow a quarter of it and count that four times

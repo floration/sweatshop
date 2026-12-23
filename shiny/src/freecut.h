@@ -1,6 +1,6 @@
 // freecut.h - cuts nobody drew: a list of rings of facets, each with its own slope, height and twist, found by search (see design.h).
 #pragma once
-#include "gem.h"
+#include "pocket.h"
 
 struct Ring { float th, z, az; int mir; };   // th: how far the facet leans away from straight up, in degrees. z: where its plane meets the rim (radius 1); for the table, its height. az: twist, as a share of one sector. mir: also its mirror image
 // g: grooves ruled into the facets, crown then pavilion: lines per micron, and which way they run (0: they push light straight up or down the facet)

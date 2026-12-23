@@ -60,6 +60,12 @@ if exist obj\design (
   del obj\design
   type test_results\design.txt
 )
+rem Developer only: do hollows help, and can a hollow stone beat Wildfire? When obj\hollow exists. Also runs once.
+if exist obj\hollow (
+  .\shiny.exe --hollow
+  del obj\hollow
+  type test_results\hollow.txt
+)
 rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed). In a hidden window, a bot works every
 rem tool through the real input path, plays whole commissions, and renders screenshots into test_results\.
 if exist obj\autotest (
