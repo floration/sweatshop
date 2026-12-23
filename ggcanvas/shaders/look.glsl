@@ -49,6 +49,12 @@ vec3 fromLight(int i, vec3 p, out vec3 L, out float ang) {
     vec3 d = a.xyz - p; float q = max(dot(d, d), 1.0), l = sqrt(q); L = d / l; ang = b.w / l; float k = c.w / (q + b.w * b.w), s = dot(L, normalize(a.xyz - vec3(c.xy, 0.0)));
     if (a.w > 2.5) k *= smoothstep(c.z, mix(c.z, 1.0, 0.45), s); else if (a.w > 1.5) k *= max(s, 0.0); return b.rgb * k;
 }
+// How much of the room the spot at c still sees between the ridges around it. Looks 0.4 mm away along the grid and 1.2 mm away
+// between; a slope like that of bare weave does not count.
+float sky(vec2 c, float h0, vec4 lim) {
+    float s = 0.0; for (int i = 0; i < 8; i++) { const float a = float(i) * 0.7854 + 0.2, l = max((i & 1) == 0 ? 2.0 * Z : 6.0 * Z, 1.5 * big), m = max((H(c + vec2(cos(a), sin(a)) * l, lim) - h0) / (l * CELL_UM) - 0.12, 0.0); s += m * m / (1.0 + m * m); }
+    return 1.0 - s / 8.0;
+}
 vec3 shade(vec2 c, int r) {
     vec4 lim = vec4(g.reg[r]); lim_ = lim; c = clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big);
     vec4 s = S_(c), hh = H_(c), s2, h2; vec2 sl2; const bool fine = near > 0.0 && wide(c); if (fine) { between(c, s2, h2, sl2); s = mix(s, s2, near); hh = mix(hh, h2, near); } float metal = clamp(s.a - 1.0, 0.0, 1.0); s.a = min(s.a, 1.0);
@@ -57,15 +63,17 @@ vec3 shade(vec2 c, int r) {
     vec2 sl = vec2(H(c + vec2(e, 0), lim) - H(c - vec2(e, 0), lim), H(c + vec2(0, e), lim) - H(c - vec2(0, e), lim)) / (2.0 * e * CELL_UM); if (fine) sl = mix(sl, sl2 / CELL_UM, near);
     vec3 n = normalize(vec3(-sl, 1.0)); const vec3 at = vec3((c - 0.5 * (lim.xy + lim.zw)) / Z, 0.0);
     vec3 V = eyeOn ? normalize(eyeP - at) : normalize(vec3((c - 0.5 * (lim.xy + lim.zw)) * -0.00025 / Z * min(1.0, 1536.0 * Z / (lim.z - lim.x)), 1.0));
-    float amb = 0.42 + 0.08 * n.z; vec3 dif = amb * g.rm.rgb, spec = vec3(0), mir = vec3(0), pearl = vec3(0), m = vec3(0, 0, 1), R = m; float open = 0.0; const int N = int(g.rm.w);
+    // in a hollow, light bounces from wall to wall, so the darkness there is deep in dark paint and warm with color in a bright one
+    const float ao = sky(c, hh.x, lim); const vec3 deep = ao / (1.0 - clamp(s.rgb, vec3(0), vec3(0.95)) * (1.0 - ao));
+    float amb = 0.42 + 0.08 * n.z; vec3 dif = amb * g.rm.rgb * deep, spec = vec3(0), mir = vec3(0), pearl = vec3(0), m = vec3(0, 0, 1), R = m; float open = 0.0; const int N = int(g.rm.w);
     if (metal > 0.0) { vec2 j = flake(c) - 0.5; m = normalize(vec3(-sl * 0.8 + j * 0.22, 1.0)); R = reflect(-V, m); }
     for (int i = 0; i < N; i++) {
         // the glass palette stands to the side, and is lit like the spot each light points at
         vec3 L; float ang; const bool away = g.lt[i * 3].w < 0.5; vec3 E = fromLight(i, r == 0 ? at : vec3(g.lt[i * 3 + 2].xy, 0.0), L, ang); if (L.z < 0.01) { open += 1.0; continue; } if (!away) E *= L.z;
         float lit = max(dot(n, L), 0.0) / L.z, sh = 1.0, lx = length(L.xy);
         // ridges throw shadows; the edge of a shadow is as soft as the light is wide
-        if (lx > 0.05) { vec2 d = L.xy / lx; float rise = L.z / lx * CELL_UM; for (int i = 1; i <= 12; i++) { float t = Z * 11.0 * pow(float(i) / 12.0, 1.3), soft = max(60.0, 1.6 * t * CELL_UM * ang); sh = min(sh, 1.0 - clamp((H(c + d * t, lim) - hh.x - t * rise) / soft + 0.5 * (1.0 - 60.0 / soft), 0.0, 1.0)); } }
-        open += sh; dif += (1.0 - amb) * min(lit, 1.8) * mix(0.35, 1.0, sh) * E;
+        if (lx > 0.05) { vec2 d = L.xy / lx; float rise = L.z / lx * CELL_UM, far_ = clamp(0.9 * lx / L.z, 1.0, 3.5); const int M = 12 + int(4.0 * (far_ - 1.0)); for (int i = 1; i <= M; i++) { float t = Z * 11.0 * far_ * pow(float(i) / float(M), 1.3), soft = max(60.0, 1.6 * t * CELL_UM * ang); sh = min(sh, 1.0 - clamp((H(c + d * t, lim) - hh.x - t * rise) / soft + 0.5 * (1.0 - 60.0 / soft), 0.0, 1.0)); } }
+        open += sh; dif += (1.0 - amb) * min(lit, 1.8) * mix(0.35 * deep, vec3(1), sh) * E;
         // highlight: a big soft window for glossy films, a broad dull sheen for matte ones
         vec3 h = normalize(L + V); float a = min(mix(0.62, 0.24, s.a) + 0.5 * ang, 1.0); a *= a; float nh = max(dot(n, h), 0.0), dn = nh * nh * (a * a - 1.0) + 1.0, D = a * a / (PI * dn * dn); spec += min(D * 0.04 * 0.25, 0.4) * sh * E;
         // flakes and leaf are small mirrors: they show the lamps and the bright and dark of the room, tinted by the metal
@@ -82,5 +90,14 @@ vec3 area(vec2 c, int r, float px) {
     lod = 0.0; big = 1.0; near = g.cv.w > 0.5 ? 0.0 : clamp((0.85 - px) / 0.35, 0.0, 1.0); if (px < 1.15) return shade(c, r);
     // enough samples that no cell under the pixel is skipped
     int n = clamp(int(ceil(px / 1.7)), 2, 4); if (g.use.z > 0 && px > 4.5) { n = 2; lod = clamp(log2(px / 2.0), 2.0, 4.0); big = exp2(ceil(lod)); } vec3 s = vec3(0); for (int i = 0; i < n * n; i++) s += shade(c + ((vec2(i % n, i / n) + 0.5) / float(n) - 0.5) * px, r); return s / float(n * n);
+}
+// Seen from the side, ridges stand in front of what lies behind them. The ray d reaches the plane of the canvas at c (in units from its
+// middle); this follows it down through the relief to the paint it meets first. px: cells to a pixel.
+vec2 relief(vec2 c, vec3 d, float px, int r, out float up) {
+    const float TOP = 14.0, LOW = -1.5; const vec2 tn = d.xy / -d.z; up = 0.0; if (length(tn) * 4.0 * Z < px) return c;
+    lod = 0.0; big = 1.0; if (px > 4.5 && g.use.z > 0) { lod = clamp(log2(px / 2.0), 2.0, 4.0); big = exp2(ceil(lod)); } const vec4 lim = vec4(g.reg[r]); lim_ = lim; const vec2 mid = 0.5 * (lim.xy + lim.zw);
+    const int N = int(clamp(length(tn) * (TOP - LOW) * Z / max(px, 1.0) / 1.2, 10.0, 90.0)); const float dz = (TOP - LOW) / float(N); float was = 1.0, z = TOP;
+    for (int i = 0; i <= N; i++) { z = TOP - dz * float(i); const float over = z - (H(mid + (c - tn * z) * Z, lim) - 400.0) / 200.0; if (over <= 0.0) { z += i > 0 ? dz * over / (over - was) : 0.0; break; } was = over; }
+    up = z; return c - tn * z;
 }
 vec3 encode(vec3 col) { col = clamp(col, 0.0, 1.0); return mix(col * 12.92, 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col)); }

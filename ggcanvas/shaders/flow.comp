@@ -83,6 +83,8 @@ void main() {
             float mu, tau; rheo(D0, D1, mu, tau); if (wax) { float hot = max(QA.z, QB.z); mu = 0.02 / hot; tau = 1.5 * (1.0 - hot); }
             // the long strides leave a faint mesh in a thick smooth pour, too fine for it to level by itself
             if (D1.w > 0.0 && sd == 1 && Z > 1.2) tau = 0.0;
+            // The pull of the skin rounds off what is small. A thick heap of stiff paint does not feel it, so ridges and peaks stay up.
+            if (tau > 25.0 && hd > 300.0) { G -= tension * (1.0 - 300.0 / hd) * smoothstep(25.0, 60.0, tau); G = ab ? max(G, 0.0) : min(G, 0.0); }
             float pin = 0.0;
             if (hr < 1.0) {
                 // the edge of a puddle is pinned until enough liquid stacks up behind it; damp fibres let it go

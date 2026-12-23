@@ -15,10 +15,18 @@ void main() {
         vec2 e = pc.i.w <= T_STIPPLER ? u / 1.12 : u; if (flatHead(pc.i.w)) e.y *= 0.64;
         float s = shape(pc.i.w, e / (g.br0.x + Z), 1.0); if (s <= 0.0) return;
         float n = 0.65 + 0.7 * bristle(pc.i.w, u / Z);
+        // Colors that were not stirred: every spot takes a single one of them, in bands across the head as wide as their share (1), or in
+        // streaks that run with the hairs (2)
+        // Streaks are half stirred: each leans to its color, some more than others, and the rest of it is the mix
+        float pure_ = pc.i.y == 1 ? 1.0 : 0.15 + 0.85 * smoothstep(0.25, 0.75, vnoise(vec2(u.x / Z * 0.23 + 71.0, u.y / Z * 0.05)));
+        int one = -1; if (pc.i.y > 0 && g.loadF1.z > 0.0) {
+            float x = pc.i.y == 1 ? 0.5 + 0.5 * u.x / g.br0.x + 0.08 * (vnoise(u / Z * 0.4 + 31.0) - 0.5) : (vnoise(vec2(u.x / Z * 0.42 + 8.0, u.y / Z * 0.06)) - 0.5) * 1.7 + 0.5, sum_ = 0.0; x = clamp(x, 0.0, 0.9999) * g.loadF1.z;
+            for (int i = 0; i < NG * 4; i++) { float q = g.loadP[i >> 2][i & 3]; if (q <= 0.0) continue; one = i; sum_ += q; if (x < sum_) break; }
+        }
         for (int k = 0; k < 2; k++) {
             int o = k * 6; vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));
             float want = (k == 0 ? g.br1.y : g.br1.z) * g.br2.x * n, add = max(0.0, want - wetH(a, b)); if (add <= 0.0) continue;
-            for (int i = 0; i < NG; i++) if (USED(i)) bs(c, bk(o, i), imageLoad(B, ivec3(c, bk(o, i))) + g.loadP[i] * add);
+            for (int i = 0; i < NG; i++) if (USED(i)) { vec4 q = g.loadP[i]; if (one >= 0) { q *= 1.0 - pure_; if (one >> 2 == i) q[one & 3] += g.loadF1.z * pure_; } bs(c, bk(o, i), imageLoad(B, ivec3(c, bk(o, i))) + q * add); }
             bs(c, o + 4, a + g.loadF0 * add); bs(c, o + 5, b + g.loadF1 * add);
         }
         return;
@@ -28,8 +36,9 @@ void main() {
         for (int o = 0; o < 12; o += 6) {
             vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5)); float h = wetH(a, b); if (h <= 0.0) continue;
             float oily = clamp((a.z + a.y * 0.5) / h * 2.5, 0.0, 1.0), keep = pc.a.y < 0.5 ? mix(0.03, 0.9, oily) : mix(0.8, 0.03, oily);
+            const bool rag = pc.a.y > 1.5; if (rag) keep = o == 0 ? 0.2 : 0.08;
             for (int i = 0; i < NG; i++) imageStore(B, ivec3(c, bk(o, i)), imageLoad(B, ivec3(c, bk(o, i))) * keep);
-            a *= keep; b *= keep; float damp = o == 0 ? 25.0 : 60.0; if (pc.a.y < 0.5) a.x = max(a.x, damp); else a.y = max(a.y, damp);
+            a *= keep; b *= keep; float damp = o == 0 ? 25.0 : 60.0; if (rag) {} else if (pc.a.y < 0.5) a.x = max(a.x, damp); else a.y = max(a.y, damp);
             imageStore(B, ivec3(c, o + 4), a); imageStore(B, ivec3(c, o + 5), b);
         }
         return;

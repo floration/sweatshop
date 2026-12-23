@@ -62,11 +62,30 @@ void special(ivec2 p, vec2 u, int t, float P, float R) {
     a.x -= sto(a.x, a.x * (1.0 - k) + 0.4 * P * (1.0 - r), n); a.y -= sto(a.y, a.y * (1.0 - k) + 0.4 * P * (1.0 - r), n); d.y -= sto(d.y, d.y * (1.0 - k), n);
     cs(p, L_F0, a); cs(p, L_DF, d);
 }
+// Is there more of the tool that way, 0.4 to 1.3 mm further on? 0: this is where its footprint ends.
+float footAt(ivec2 c, vec2 u, vec2 w, int t, float R, float P) {
+    float m = 0.0; const float ca = cos(pc.a.z), sa = sin(pc.a.z);
+    for (int i = 0; i < 4; i++) {
+        vec2 o = w * (2.0 + 1.5 * float(i)) * Z; if (t <= T_STIPPLER) { ivec2 q = c + ivec2(round(o)); m = max(m, max(hairAt(q), hairAt(q + ivec2(round(vec2(-w.y, w.x) * Z))))); } else if (i < 2) m = max(m, shape(t, (u + vec2(ca * o.x + sa * o.y, -sa * o.x + ca * o.y)) / R, P)); }
+    return clamp(m * 5.0, 0.0, 1.0);
+}
+// The blunt end of a handle. What stands in its way goes to the side and is left there as a ridge: each cell under it hands its paint to
+// one cell beside it, never two to the same, so nothing is lost.
+void plough(ivec2 p, int r, float P, float R) {
+    ivec2 d = p - ivec2(floor(pc.a.xy)); const bool across = abs(pc.b.y) >= abs(pc.b.x); int w = max(int(R * mix(0.6, 1.0, P)), 1), x = across ? d.x : d.y, y = across ? d.y : d.x; if (x * x + y * y > w * w) return;
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1); float h = wetH(a, b); if (h < 2.0) return; int side = x > 0 ? 1 : x < 0 ? -1 : (pc.j.z & 1) * 2 - 1, to = side * (2 * w + 1 - abs(x)); ivec2 q = p + (across ? ivec2(to - x, 0) : ivec2(0, to - x)); if (region(q) != r || cl(q, L_BASE).x <= 0.0) return;
+    if (TECH > 1 && (covered(ql(p, Q_M)) || covered(ql(q, Q_M)) || ql(p, Q_A).w > 0.0)) return;
+    float m = 0.0; for (int k = 0; k < 8; k++) { float e = float(k) * 0.7854; ivec2 o = p + ivec2(round(vec2(cos(e), sin(e)) * 4.0 * Z)); m += region(o) == r ? cl(o, L_BASE).x : cl(p, L_BASE).x; } float left = clamp(6.0 + (1.0 - P) * 30.0 - 0.6 * (cl(p, L_BASE).x - m / 8.0), 2.0, 80.0), f = clamp(1.0 - left / h, 0.0, 1.0); if (f <= 0.0) return;
+    for (int i = 0; i < NG; i++) if (USED(i)) { vec4 v = wl(p, i); if (sum4(v) > 0.0) { ws(p, i, v - v * f); ws(q, i, wl(q, i) + v * f); } }
+    cs(p, L_F0, a - a * f); cs(p, L_F1, b - b * f); cs(q, L_F0, cl(q, L_F0) + a * f); cs(q, L_F1, cl(q, L_F1) + b * f);
+}
 void main() {
     ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p); if (r != pc.i.z) return; seed(p, pc.j.z);
-    int t = pc.i.w; vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = g.br0.x, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z;
+    int t = pc.i.w & 63; const bool lift = (pc.i.w & 64) != 0, land = (pc.i.w & 128) != 0; vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = g.br0.x, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z;
     vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
     if (t >= T_SPRAY) { special(p, u, t, P, R); return; }
+    // the knife: 1 stands on its edge, 2 scrapes, 3 pats and is pulled straight off
+    const int hold = pc.i.w >> 8 & 7; if (t == T_COMB && hold == 1) { plough(p, r, P, R); return; } const bool edge_ = t == T_KNIFE && hold == 1, scrape = t == T_KNIFE && hold == 2, pat = t == T_KNIFE && hold == 3;
     ivec2 c = p - pc.i.xy + BH; if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(BS)))) return;
     float s, near = 0.0; const bool hairy = t <= T_STIPPLER, blade = t == T_KNIFE || t == T_COMB || t == T_SQUEEGEE;
     if (hairy) {
@@ -74,7 +93,7 @@ void main() {
         s = hairAt(c); int rings = max(1, int(round(log2(Z))) + 2); for (int k = 0; k < rings * 4; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : k < 8 ? 2.3 : 4.4 * float(1 << ((k >> 2) - 2))))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
     } else {
         // a blade held a little askew bites on one side; the other side lifts when the hand is light
-        s = shape(t, u / R, P); if (t == T_KNIFE) s *= smoothstep(0.0, 0.45, 0.42 + (P - 0.45) * 0.9 + 1.1 * intBitsToFloat(pc.j.w) * u.x / R); if (s <= 0.0) return; s = min(s, 1.0); }
+        s = shape(t, u / R, P); if (t == T_KNIFE && hold == 0) s *= smoothstep(0.0, 0.45, 0.42 + (P - 0.45) * 0.9 + 1.1 * intBitsToFloat(pc.j.w) * u.x / R); if (s <= 0.0) return; s = min(s, 1.0); }
 
     float waxc = 0.0; if (TECH > 1) {
         vec4 M = ql(p, Q_M); if (covered(M)) {
@@ -120,8 +139,32 @@ void main() {
     float touch = smoothstep(-8.0, 22.0, rough + reach - clearance); if (touch <= 0.0) return;
 
     float foot = max(2.0 * R / Z * g.br0.y * mix(0.5, 1.0, P), 3.0), k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * travel * 4.0 / foot);
-    float film = mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen) * (hairy ? mix(0.8, 1.1, runny) : 1.0);
-    float gap = max(film - rough * (blade ? 1.0 : 0.35 * (1.0 - runny)), 1.0);
+    // Impasto: stiff paint in quantity. bd: how much of it stands up; ride: a stiff wet coat carries the tool, so new paint goes on top
+    // of it instead of pressing it flat, the more so the lighter the hand. What gets squeezed out from under the tool stands as a ridge
+    // along the sides, where the footprint ends, and all round where it first comes down. Pulled off, the tool leaves a torn lip in front.
+    float bd = 0.0, ride = 0.0, heap = 1.0, front = 0.0; if (g.ex.y > 0.0 && r == 0 && t != T_COMB && t != T_FINGER && t != T_RAG) {
+        bd = g.ex.y * tau / (tau + 15.0); ride = h > 1.0 ? bd * ctau / (ctau + 15.0) * mix(0.9, 0.25, P) * smoothstep(0.1, 0.6, amount) : 0.0; vec2 w = dot(pc.b.xy, pc.b.xy) > 0.01 ? normalize(pc.b.xy) : vec2(0, 1), n = vec2(-w.y, w.x);
+        float side = 1.0 - min(footAt(c, u, n, t, R, P), footAt(c, u, -n, t, R, P)); front = 1.0 - footAt(c, u, w, t, R, P); float edge = land || lift ? max(max(side, front), land ? 1.0 - footAt(c, u, -w, t, R, P) : 0.0) : side;
+        float tear = smoothstep(0.25, 0.8, vnoise(vec2(p) / Z * 0.33) * 0.65 + vnoise(vec2(p) / Z * 0.9 + 40.0) * 0.35);
+        // Clumps of hair plough furrows about half a millimetre wide along the stroke; a blade leaves only faint drag lines
+        float fur = 1.0; if (t != T_ROLLER && t != T_SPONGE) { vec2 q = vec2(dot(d, n) * 0.38, dot(vec2(p), w) * 0.022) / Z; fur = smoothstep(0.2, 0.8, vnoise(q + 90.0) * 0.7 + vnoise(q * vec2(2.1, 1.5) + 17.0) * 0.3); fur = blade ? 0.8 + 0.4 * fur : 0.5 + 1.0 * fur; }
+        heap = 1.0 + bd * (blade ? 1.3 : 3.2) * (0.85 + 0.3 * tear) * fur +bd * edge * (blade ? 1.0 : 2.2) * (0.35 + 1.5 * tear); if (lift) { heap += bd * front * (blade ? 1.6 : 4.0) * tear * tear; k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * mix(1.2, 3.0, front)); }
+    }
+    float film = heap * mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen) * (hairy ? mix(0.8, 1.1, runny) : 1.0);
+    if (scrape) film = 6.0 + 60.0 * (1.0 - P);
+    // Paint clings to the flat blade and is drawn out into peaks, two to four millimeters apart, as it comes off
+    if (pat) { vec2 v = vec2(p) / Z / 15.0; ivec2 e = ivec2(floor(v)); float m = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 o = e + ivec2(x, y); m = min(m, distance(v, vec2(o) + 0.15 + 0.7 * vec2(hash2(o + 23), hash2(o + 401))) / (0.7 + 0.6 * hash2(o + 77))); } float up_ = clamp(1.0 - m * 1.5, 0.0, 1.0), web = smoothstep(0.35, 0.65, vnoise(v * 2.6 + 11.0)); film *= mix(1.0, 0.35 + 0.35 * web + 3.2 * up_ * up_, tau / (tau + 15.0)); }
+    // Another color laid over a stiff wet coat with a light, loaded hand does not stir it up: it covers it. A cell holds one wet mix, so the
+    // coat below is made part of the ground, with its height and color. Pressing hard or a nearly empty brush blends the two as ever.
+    float light = 1.0 - smoothstep(0.55, 0.9, P); if (light > 0.0 && ride > 0.05 && h > 40.0 && T > 30.0) {
+        vec4 W[NG]; float ws1 = 0.0, ts1 = 0.0, diff = 0.0; for (int i = 0; i < NG; i++) { W[i] = USED(i) ? wl(p, i) : vec4(0); ws1 += sum4(W[i]); if (USED(i)) ts1 += sum4(imageLoad(B, ivec3(c, bk(0, i)))); }
+        if (ws1 > 1.0 && ts1 > 1.0) for (int i = 0; i < NG; i++) if (USED(i)) diff += 0.5 * sum4(abs(W[i] / ws1 - imageLoad(B, ivec3(c, bk(0, i))) / ts1));
+        float f = light * min(k * 2.0, 1.0) *smoothstep(0.05, 0.35, ride) * smoothstep(0.1, 0.35, diff); if (f > 0.01) {
+            for (int i = 0; i < NG; i++) { if (USED(i)) ws(p, i, W[i] * (1.0 - f)); W[i] *= f; } vec4 r0 = cl(p, L_R), r1 = cl(p, L_R + 1); cure(p, base, r0, r1, W, a * f, b.x * f, b.z * f, 0.0);
+            cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); a *= 1.0 - f; b *= 1.0 - f; h = wetH(a, b); cs(p, L_F0, a); cs(p, L_F1, b);
+        }
+    }
+    float gap = max(film - rough * (blade ? 1.0 : 0.35 * (1.0 - runny)), 1.0) + ride * h;
     float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, soft = (1.0 - ox) * (1.0 - ox);
 
     // oil and water refuse each other
@@ -140,11 +183,11 @@ void main() {
         }
         df.y *= 1.0 - k * 0.5; cs(p, L_DF, df); return;
     }
-    float down = min(k * max(gap - h, 0.0), 0.5 * T) * max(1.0 - 0.85 * refuse, 0.03) * (1.0 - 0.5 * base.z * wT * (1.0 - step(2.0, h)));
-    float up = min(k * max(h - gap, 0.0) * mix(g.br2.y, 1.0, runnyC) * soft, max(tipCap * 1.6 - T, 0.0));
+    float down = min(k * max(gap - h, 0.0), (lift && bd > 0.0 ? 0.85 : 0.5) * T) * max(1.0 - 0.85 * refuse, 0.03) * (1.0 - 0.5 * base.z * wT * (1.0 - step(2.0, h)));
+    float up = min(k * max(h - gap, 0.0) * mix(g.br2.y, 1.0, runnyC) * soft, max(tipCap * 1.6 - T, 0.0)); if (lift && bd > 0.0) up *= 0.3;
     // a comb only takes paint away; the ridges between its teeth are left standing
-    if (t == T_COMB) down = 0.0;
-    float swap = k * g.br2.z * min(h, T) * max(1.0 - 0.92 * refuse, 0.0) * soft; down += swap; up += swap;
+    if (t == T_COMB || scrape) down = 0.0;
+    float swap = scrape ? 0.0 : k * g.br2.z * (1.0 - 0.8 * ride) * min(h, T) * max(1.0 - 0.92 * refuse, 0.0) * soft; down += swap; up += swap;
     float fu = up / max(h, 1e-3), fd = down / max(T, 1e-3); if (fu < 0.0008) fu = 0.0; if (fd < 0.0008) fd = 0.0;
 
     // scrubbing a wetted, soluble layer loosens it; staining pigments stay in the fibres

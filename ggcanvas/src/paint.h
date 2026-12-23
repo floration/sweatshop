@@ -91,14 +91,14 @@ static const Tool TOOL[NTOOL] = {
     { "Round", 1, .25f, 2.0f, .30f, 220, 4000, 85, .45f, .35f, 6, "Sable, soft and pointed. Line width follows pressure." },
     { "Flat", .28f, .85f, 2.6f, .85f, 300, 3600, 135, .8f, .6f, 16, "Stiff hog bristles that leave furrows and drag wet paint." },
     { "Filbert", .36f, .6f, 2.2f, .55f, 280, 3200, 110, .65f, .5f, 14, "Rounded flat. Soft ends to each stroke." },
-    { "Fan", .2f, .5f, 2.4f, .8f, 90, 250, 34, .6f, .55f, 24, "Splayed thin hairs for blending and grass." },
+    { "Fan", .2f, .5f, 2.4f, .8f, 90, 250, 34, .6f, .55f, 24, "Splayed thin hairs for blending and grass. Click to tap with it: every tuft leaves a leaf." },
     { "Rigger", 1, .2f, 1.6f, .15f, 250, 12000, 70, .4f, .3f, 2, "Long and thin, holds enough for one long line." },
     { "Mop", 1, .08f, 3.0f, .15f, 260, 4200, 150, .35f, .22f, 22, "Very soft squirrel, a flood of water in one go." },
     { "Angled", .26f, .6f, 2.2f, .5f, 260, 3000, 105, .6f, .45f, 12, "Hairs cut on a slant. Light: a fine line from the long corner. Hard: the full width." },
     { "Hake", .15f, .1f, 2.4f, .45f, 220, 2600, 110, .35f, .2f, 38, "Wide, soft goat hair for skies, big washes and blending." },
     { "Stippler", 1, .92f, 3.2f, .9f, 170, 800, 70, .5f, .4f, 16, "Short, dense and cut flat. Dab with it for foliage and broken color." },
-    { "Knife", .16f, 1, 3.0f, 0, 1400, 2600, 420, .95f, .18f, 18, "Steel palette knife. Lays thick flat slabs and scrapes back." },
-    { "Comb", .10f, 1, 1.0f, 0, 30000, 0, 24, 1, .02f, 20, "Teeth that scratch lines through wet paint, down to what is under it. Carries no paint." },
+    { "Knife", .16f, 1, 3.0f, 0, 1400, 2600, 420, .95f, .18f, 18, "Palette knife. Spread slabs, press lines with the edge, scrape back, or pat and pull up peaks." },
+    { "Comb", .10f, 1, 1.0f, 0, 30000, 0, 24, 1, .02f, 20, "Scratches through wet paint to what is under it. The handle end draws one line and piles the paint up beside it." },
     { "Squeegee", .10f, 1, 3.0f, 0, 900, 1800, 95, .9f, .3f, 42, "A long rubber blade. Drags wet paint into wide, streaked veils." },
     { "Roller", .34f, .35f, 4.0f, .55f, 130, 900, 48, .3f, .15f, 34, "Foam roller: an even coat with a fine orange-peel stipple." },
     { "Sponge", 1, .4f, 7.0f, 1.0f, 260, 1500, 70, .5f, .3f, 24, "Blotchy, broken texture." },
@@ -144,7 +144,10 @@ static bool oneShot(int t) { return t == T_TAPE || t == T_STENCIL || (t >= T_STA
 static bool idleHeld(int t) { return t == T_FLAT || t == T_ANGLED || t == T_HAKE || (t >= T_KNIFE && t <= T_ROLLER) || t == T_PASTEL || (crafty(t) && t != T_POUR && t != T_HEAT); }
 // The kinds some tools come in
 struct Kinds { int tool, n; const char* name[4]; };
-static const Kinds KIND[] = { { T_RAG, 2, { "Rag", "Eraser" } }, { T_PENCIL, 4, { "HB", "2B", "6B", "Colored" } }, { T_CHARCOAL, 3, { "Willow", "Pressed", "White" } }, { T_CRAYON, 2, { "Clear wax", "Colored" } }, { T_STENCIL, 4, { "Dots", "Star", "Leaf", "Lattice" } }, { T_SALT, 2, { "Fine", "Coarse" } }, { T_ALCOHOL, 2, { "Drops", "Spray" } }, { T_POUR, 2, { "In layers", "Mixed" } }, { T_SAND, 2, { "Fine", "Coarse" } }, { T_VARNISH, 3, { "Gloss", "Satin", "Matte" } }, { T_LEAF, 3, { "Gold", "Silver", "Copper" } }, { T_PASTE, 3, { "Gel", "Paste", "Sand" } }, { T_STAMP, 4, { "Leaf", "Fern", "Star", "Ring" } }, { T_PRESS, 4, { "Plastic wrap", "Bubble wrap", "Crumpled", "Cloth" } }, { T_FOLD, 2, { "Left on right", "Top on bottom" } } };
+enum { K_SPREAD, K_EDGE, K_SCRAPE, K_PAT }; // how the knife is held
+enum { K_STROKE, K_TAP }; // how a brush is used
+#define BRUSHED(t) { t, 2, { "Stroke", "Tap" } }
+static const Kinds KIND[] = { BRUSHED(T_ROUND), BRUSHED(T_FLAT), BRUSHED(T_FILBERT), BRUSHED(T_FAN), BRUSHED(T_RIGGER), BRUSHED(T_MOP), BRUSHED(T_ANGLED), BRUSHED(T_HAKE), BRUSHED(T_STIPPLER),{ T_KNIFE, 4, { "Spread", "Edge", "Scrape", "Pat" } }, { T_COMB, 2, { "Comb", "Handle end" } }, { T_RAG, 2, { "Rag", "Eraser" } }, { T_PENCIL, 4, { "HB", "2B", "6B", "Colored" } }, { T_CHARCOAL, 3, { "Willow", "Pressed", "White" } }, { T_CRAYON, 2, { "Clear wax", "Colored" } }, { T_STENCIL, 4, { "Dots", "Star", "Leaf", "Lattice" } }, { T_SALT, 2, { "Fine", "Coarse" } }, { T_ALCOHOL, 2, { "Drops", "Spray" } }, { T_POUR, 2, { "In layers", "Mixed" } }, { T_SAND, 2, { "Fine", "Coarse" } }, { T_VARNISH, 3, { "Gloss", "Satin", "Matte" } }, { T_LEAF, 3, { "Gold", "Silver", "Copper" } }, { T_PASTE, 3, { "Gel", "Paste", "Sand" } }, { T_STAMP, 4, { "Leaf", "Fern", "Star", "Ring" } }, { T_PRESS, 4, { "Plastic wrap", "Bubble wrap", "Crumpled", "Cloth" } }, { T_FOLD, 2, { "Left on right", "Top on bottom" } } };
 static const Kinds* kinds(int t) { for (const Kinds& k : KIND) if (k.tool == t) return &k; return 0; }
 // How the tools are sorted on the bench
 struct Drawer { const char* name; int n; int t[18]; };

@@ -14,6 +14,7 @@ void main() {
     vec2 p = gl_FragCoord.xy + pc.win.xy, c, cx, cy, f = p / pc.win.zw * 2.0 - 1.0; float z, q; const vec2 E = 0.5 * vec2(g.reg[0].zw - g.reg[0].xy) / Z; if (!toCanvas(p, c, z)) { o = vec4(0.02, 0.02, 0.02, 0.0); return; }
     toCanvas(p + vec2(1, 0), cx, q); toCanvas(p + vec2(0, 1), cy, q); const float px = clamp(max(length(cx - c), length(cy - c)) * Z, 0.01, 64.0); eyeOn = ph.eye.w > 0.5; eyeP = ph.eye.xyz;
     const vec2 out_ = abs(c) - E; float cover = ph.rad.w > 0.5 ? 1.0 : clamp(0.5 - max(out_.x, out_.y) * Z / px, 0.0, 1.0); vec3 col = vec3(0);
+    if (cover > 0.0 && eyeOn) { float up; const vec3 d = vec3(c, 0.0) - eyeP; c = clamp(relief(c, d, px, 0, up), -E, E); z *= 1.0 - up / eyeP.z; }
     if (cover > 0.0) col = area((c + E) * Z + vec2(g.reg[0].xy), 0, px);
     if (cover < 1.0) { vec3 e = 0.5 * g.rm.rgb; for (int i = 0; i < int(g.rm.w); i++) { vec3 L; float a; const bool away = g.lt[i * 3].w < 0.5; vec3 k = fromLight(i, vec3(c, 0), L, a); e += 0.5 * k * (away ? 1.0 : max(L.z, 0.0)); } const vec2 d = max(out_ - 12.0, vec2(0)); col = mix(vec3(0.165, 0.163, 0.16) * e * (1.0 - 0.5 * exp(-length(d) / 30.0)), col, cover); }
     // a real lens: what is not at the distance in focus spreads over a disc, and the corners are softer than the middle

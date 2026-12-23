@@ -94,6 +94,45 @@ CAPTURE
                      side can pass 65535 pixels, so very fine grids stop at 2x or 4x. The largest take minutes and gigabytes, and some
                      programs cannot open them. The title bar shows how far it is, and Esc stops it.
 
+  A tilted camera sees real relief: thick paint covers what is behind it.
+
+VIDEO OF THE PAINTING BEING MADE
+  Every painting started from now on remembers how it was made: each stroke in order, its tool, paint and settings. It is kept inside
+  the .ggcanvas file, so it goes on after saving and opening. Paintings from before, and those in the gallery, have no such record.
+  On the capture screen choose Video, then
+  720p, 1080p, 4K    the size            15 s to 3 min, or Real time    how long it may get. Waits are cut short in all of them.
+  Brush              shows the tool at work
+  Tools              beside the picture: the tool, its paint, the palette and the stroke count
+  Make video         writes an MP4 (H.264, made by Windows). The strokes are painted again for it, which can take minutes. Esc stops it.
+  It ends on your real painting, with the lights and look chosen on the capture screen.
+
+THICK PAINT
+  The Impasto slider sets how heaped the paint goes on, for the hairy brushes, Knife, Squeegee and Sponge. 0 lays flat films.
+  Higher, a loaded brush leaves furrows, pushes ridges out at the sides of the stroke and pulls up a torn lip where it lifts off.
+  Peaks of a few millimeters stand by themselves. It takes stiff paint: turpentine or water makes it slump, and the slider says "too runny".
+  With a light hand, a new color goes on top of a wet one and both stay clean. Press hard, or use a nearly empty brush, to blend them.
+  Hollows are darker, ridges throw shadows. A low lamp (Lamp height) shows it best, and so does a turned camera in Capture.
+
+  Knife, Spread      lays slabs and smears
+  Knife, Edge        presses the edge of the blade down: a click leaves a thin raised line, square to the angle of the blade
+  Knife, Scrape      takes wet paint back off, down to the weave
+  Knife, Pat         presses flat and pulls up: peaks
+  Comb, Handle end   the blunt end of a brush. Draws lines into wet paint and piles what it moves up beside them.
+
+TAPPING
+  Every brush has two buttons under the tools, Stroke and Tap. Tap puts it straight down and lifts it off: click once, or hold and drag
+  to keep tapping along the way. No two taps are alike, and the brush does not turn with the stroke.
+  Fan                each tuft leaves a leaf of its own. A plain click with the fan taps too, with less paint. Small sizes and changing
+                     angles for the crown of a tree, held level and wider toward the bottom for a fir, dark colors first.
+  Stippler           clusters of small dabs, for bushes and moss       Round, Filbert   single leaves and petals
+
+MORE THAN ONE COLOR ON THE BRUSH
+  With several tubes picked, the button under "On the brush now" goes through three ways of loading them:
+  mixed              stirred to one color
+  side by side       one color at each edge, for a lit and a shaded side in one stroke
+  in streaks         half stirred, so the stroke comes out in strands
+  Wipe rubs the brush on a rag. A little paint stays in it, for dry brush and scumbling. It also turns off "Dip again for every stroke".
+
 REFERENCE PICTURE
   The Reference button in the bottom bar loads a picture to paint from (PNG, JPG, BMP, GIF, TIFF). You can also drop the file on the
   window; a dropped .ggcanvas painting is opened. The picture floats beside the canvas: drag its title to move it, its corner to size it.
@@ -147,8 +186,8 @@ TOOLS
              Angled     a light touch draws a thin line with the long corner, a firm one paints the full width
              Hake       wide and very soft, for skies and big washes
              Stippler   short, dense and cut flat, for dabbing foliage and broken color
-  Blades     Knife
-             Comb       scratches lines through wet paint down to what is under it
+  Blades     Knife      Spread, Edge, Scrape or Pat (see THICK PAINT)
+             Comb       scratches lines through wet paint down to what is under it. Its other kind is the handle end of a brush.
              Squeegee   drags wet paint into wide veils
   Others     Sponge, Rag, Mist, Dryer, Tube
              Roller     an even coat
@@ -210,9 +249,12 @@ HOW FAR TO TRUST IT
   The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Each hair
   bends by a simple rule, not a full elastic rod, hairs do not push each other aside, and a big brush has fewer of them than
   a real one. Paint sits in the brush as a whole, not on each hair. All other tools
-  are fixed shapes, and paint the comb scratches out sticks to it instead of piling up beside the groove. Where beads and runs start is seeded at random spots. The
+  are fixed shapes, and paint the comb's teeth scratch out sticks to it instead of piling up (the handle end does pile it up). Where beads and runs start is seeded at random spots. The
   drying times are typical ones for normal room air. Your picture is one size of grid, so detail smaller than a
   cell is not there. At 0.01 mm a cell is finer than a hair, but the hairs are still drawn as simple strands.
+
+  Thick paint is a height for every cell, so a lip can lean but not truly hang over. Ridges and furrows follow rules set by eye
+  against photos of real paintings. Wet paint covered by another color counts as set from then on: a knife cannot dig it up again.
 
   Where salt stars and the cells of a pour sit is a random pattern; how strong they get follows from the paint. Sanding remembers
   the top coat and two under it, older ones count as one. Paint on tape and masks is kept only as a color, as it is thrown away
@@ -245,6 +287,9 @@ BUILDING
   src\rescue.h      the copy kept against crashes                       src\test_match.h  tests of all three
   src\scene.h       lights, lenses, looks and curves    src\photo.h   the passes that take the picture
   src\ui_scene.h    the scene panel and the capture screen              src\test_scene.h  their tests
+  src\record.h      remembers the strokes               src\video.h, mp4.h  paint them again and write the film
+  src\test_video.h, test_impasto.h, test_holds.h, test_taps.h  their tests, those of thick paint, of the
+                    knife holds and of tapping (groups 38 to 41)
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
   shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
   src\chunks.h      memory for the painted parts only, and moving them off the card

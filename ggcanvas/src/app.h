@@ -4,10 +4,11 @@
 #include "render.h"
 #include "finish.h"
 #include "scene.h"
+#include "record.h"
 #include <functional>
 
 // opt: which kind of the tool; one: the only pigment it lays down, or -1 for the mix; R: its radius in units; full: ink left on a nib
-struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; Pose pose; int opt, one; float R, full; };
+struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; Pose pose; int opt, one; float R, full; bool lift; }; // lift: the tool is pulled off the paint here
 struct Op { enum K { WIPE, DIP, RINSE, INIT, STEP, TURN, CRAFT, LAY } k; Step s; float f; };
 // Canvas and palette in units: a number of blocks, whose size depends on the grid (see base.h)
 struct Blocks { float k[3]; float units(int i, float z, int b) const { return k[i] * b / z; } int cells(int i, int b) const { return (int)(k[i] * b + .5f); } float operator[](int i) const { return units(i, g_Z, g_B); } };
@@ -25,7 +26,7 @@ static const float CELLMM[] = { .5f, .4f, .3f, .2f, .15f, .1f, .075f, .05f, .04f
 struct App {
     typedef Renderer::Chunk Chunk_; Renderer vk; Glob G = {};
     // materials in hand
-    int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[NPIG] = {}; float thin = 0, med = 0, load = .7f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
+    int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[NPIG] = {}; float thin = 0, med = 0, load = .7f, body = .45f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
     float tilt = 0, tiltDir = 90; // tiltDir: which way is down, 90 is toward you, 0 to the right
     Scene scene; float &lightAng = scene.l[0].ang, &lightHt = scene.l[0].ht; // the first light, which the lamp sliders move
     // The 3D view of the scene, and its size in pixels while something shows it (0: nobody does)
@@ -59,10 +60,26 @@ struct App {
     int hand = 0;
     // The make of each brush: how many bristles (0: the usual number for its kind and size) and how stiff they are, 0 to 1
     int bristles[NTOOL] = {}; float stiff[NTOOL], thick[NTOOL] = {}; // thick: mm across one bristle, 0 for the usual
+    // Impasto: 0 lays a thin even film, 1 heaps the paint on. Only paint that is stiff enough to stand can be heaped; firm() says how
+    // much of that the paint on the bench is, by the same yield stress as rheo() in shaders\common.glsl.
+    static bool heaps(int t) { return t <= T_KNIFE || t == T_SQUEEGEE || t == T_SPONGE; }
+    float firm() { float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); const float phi = F1[2], q = F0[3] / .35f, tau = 900 * phi * phi * phi / tmax(1 - phi / .62f, .06f) + 70 * q * q * q; return tau / (tau + 15); }
+    float heap() { return body > 0 && heaps(tool) && !holds(K_SCRAPE) ? body * firm() : 0; }
+    // How several tubes go on the tool. 0: stirred together, 1: side by side, 2: hardly stirred, in streaks
+    int mixHow = 0;
+    // How the knife is held, and the comb turned round to the blunt end of its handle
+    bool holds(int k) const { return tool == T_KNIFE && opt[tool] == k; } bool handleEnd() const { return tool == T_COMB && opt[tool] == 1; }
+    // Tapping: straight down and up again, over and over along the way. The tufts are loaded thicker for it, as they must leave whole dabs.
+    bool taps() const { return Hairs::has(tool) && opt[tool] == K_TAP; }
+    void setKind(int k) { if (opt[tool] == k) return; opt[tool] = k; if (tool == T_COMB) size[tool] = clampv(k ? 2.5f : TOOL[tool].mm, mmMin(), mmMax()); if (tool == T_KNIFE) reload(true); if (Hairs::has(tool) && redip) reload(false); }
+    // Length across the stroke against length along it. The edge of a knife is about 0.7 mm thick, or what the grid can show.
+    float aspect() { return holds(K_EDGE) ? tmin(TOOL[tool].aspect, tmax(1.75f, 1.3f / g_Z) / radius()) : handleEnd() ? 1.0f : TOOL[tool].aspect; }
+    bool dipsNow() const { return dips(tool) && !holds(K_SCRAPE); }
+    float tip() { return holds(K_SCRAPE) ? 30000.0f : (taps() ? tmax(TOOL[tool].tip, 260.0f) : TOOL[tool].tip) * (1 + 3 * heap()); }
     // Paint is held between the hairs, so a sparse head holds less of it and a dense one more
-    float belly() { const float b = TOOL[tool].belly; return !Hairs::has(tool) || !bristles[tool] ? b : b * clampv(powf((float)bristles[tool] / Hairs::natural(tool, radius()), .4f), .35f, 1.4f); }
+    float belly() { if (holds(K_SCRAPE)) return 0; const float k = heap(), own = taps() ? tmax(TOOL[tool].belly, 1600.0f) : TOOL[tool].belly, b = k > 0 ? tmax(own, tmin(own * (1 + 2.5f * k), 20000.0f)) : own; return !Hairs::has(tool) || !bristles[tool] ? b : b * clampv(powf((float)bristles[tool] / Hairs::natural(tool, radius()), .4f), .35f, 1.4f); }
     // 0: dripping full, 1: nothing on the hairs
-    float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + belly()) * .55f + 1), 0.0f, 1.0f); }
+    float dryness() { float tot = 0; for (float q : brushSum) tot += q; const float as = aspect(); float area = 3.14159f * radius() * radius() * (as < 1 ? as * 1.8f : 1.2f); return clampv(1 - tot / (area * (tip() + belly()) * .55f + 1), 0.0f, 1.0f); }
     bool testing = false;
 
     int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= PALY && c.x < PALX + PALW && c.y < PALY + PALH) return 1; return -1; }
@@ -143,7 +160,7 @@ struct App {
             for (e = tmin(a + 128, n); e < n && vk.ck[e].g != e;) e++; // groups stay whole
             std::vector<Renderer::Held> h(e - a); parFor((int)h.size(), [&](int i) { if (vk.ck[a + i].region < 0) return; if (same) h[i] = std::move(s.h[a + i]); else { recast(s, g_L, shapeId, a + i, h[i]); if (isBare(h[i])) h[i] = {}; } });
             std::vector<int> ks; for (int i = 0; i < (int)h.size(); i++) if (h[i].mask) { vk.ck[a + i].held = std::move(h[i]); vk.ck[a + i].parked = true; ks.push_back(a + i); } if (ks.empty()) continue; if (!vk.sparse || vk.usedMB() * 8 + (double)vk.groups(ks).size() * vk.grp * vk.chunkUnits() <= vk.capU * .8) vk.need(ks, back);
-            for (int k : ks) tilesOf(k, [&](int i) { wet[i] = water[i] = 1; wake[i] = t + 4; });
+            for (int k : ks) tilesOf(k, [&](int i) { wet[i] = water[i] = 1; wake[i] = t + 1.3; }); // no longer: readStats believes a tile that says it is dry only then
         }
         relight();
     }
@@ -160,19 +177,65 @@ struct App {
             sheetOf(old, true);
         } else use = 0;
         const int more = layersFor(use), lev = keep ? vk.techOn : 0; auto room = [&]() { return (!more || vk.addExtra(more)) && (lev < 2 || vk.addTech(2)); };
+        // a painting that only changes its grid goes on being the same one; a blank canvas starts a new recording
+        struct Calm { Rec* r; ~Calm() { if (r) r->off--; } } calm{ keep ? &rec : 0 }; if (keep) rec.off++;
         vk.makeGrid(z, block); if (g_B != block || !room()) { made = false; if (keep) { block = b0; vk.makeGrid(z0, b0); if (g_B != b0 || !room()) fatal("The graphics card ran out of memory"); } } if (g_B < 64 * g_Z * vk.sheetS * .94f) vk.sheetS = g_B / g_Z / 64; // as large as it came out
         // the memory of older coats is a luxury, and the first thing to go
         if (vk.techOn < 2 && (!vk.roomy() || !vk.addTech(1))) use &= ~USE_TECH; const int techIs = vk.techOn; hairs.tool = -1; memset(brushSum, 0, sizeof brushSum); tilesReset(); for (float& s : size) s = clampv(s, mmMin(), mmMax()); ops.clear(); newCanvas(support, shapeId);
         if (!keep) { Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true); return made; }
-        vk.techOn = techIs; vk.passes(); ops.clear(); modified = mod; studio = clock; tilt = easel; adopt(old); reload(true); return made;
+        vk.techOn = techIs; vk.passes(); ops.clear(); modified = mod; studio = clock; tilt = easel; adopt(old); rec.off--; calm.r = 0; reload(true); return made;
     }
+
+    // ---- the recording (record.h) ------------------------------------------------------------------------------------
+    // Every way the hand can change the painting goes through one of the functions below that open a Note. The outermost one is written
+    // down, with whatever setting is different from the last time, and what it does in turn is not.
+    Rec rec; Sheet recStart; // recStart: what lay on the glass palette when the canvas was new
+    static const int LOUD = 55, TOOLSET = 7; // settings below LOUD are read while paint already on its way lands; 1 to TOOLSET belong to the tool
+    template <class F> void eachSet(F f) {
+        f(tool); f(opt[tool]); f(size[tool]); f(stiff[tool]); f(thick[tool]); f(bristles[tool]); f(turn[tool]); f(type); f(thin); f(med); f(load); f(body); f(mixHow); for (float& p : parts) f(p); f(tilt); f(tiltDir);
+        f(press); f(redip); f(follow); f(angle); f(contentAng); f(hand); f(penTilt.x); f(penTilt.y); f(penTwist); f(ruler); f(rulA.x); f(rulA.y); f(rulB.x); f(rulB.y); f(ink); f(poured); f(seed);
+    }
+    std::vector<u32> settings() { std::vector<u32> w; eachSet([&](auto& v) { u32 k = 0; memcpy(&k, &v, sizeof v); w.push_back(k); }); return w; }
+    void giveSettings(const std::vector<std::pair<int, u32>>& s) {
+        int i = 0; size_t at = 0; eachSet([&](auto& v) {
+            typedef typename std::remove_reference<decltype(v)>::type T; if (at < s.size() && s[at].first == i) { const u32 k = s[at++].second; if constexpr (std::is_same<T, bool>::value) v = k != 0; else { memcpy(&v, &k, 4); if constexpr (std::is_same<T, float>::value) if (!(fabsf(v) < 1e9f)) v = 0; } }
+            // the first one says which tool the next few belong to, so it has to be a real one before they are looked at
+            if (!i) tool = clampv(tool, 0, (int)NTOOL - 1); i++; }); type = clampv(type, 0, (int)NTYPE - 1); opt[tool] = clampv(opt[tool], 0, 7); hand = clampv(hand, 0, 2); size[tool] = clampv(size[tool], .1f, 60.0f); bristles[tool] = clampv(bristles[tool], 0, (int)Hairs::MAXN); body = clampv(body, 0.0f, 1.0f); mixHow = clampv(mixHow, 0, 2);
+    }
+    void noteSet() { rec.set(settings(), 1, TOOLSET); rec.tilt = tilt; rec.dir = tiltDir; }
+    struct Note { App& a; bool top; Note(App& x) : a(x), top(x.rec.live() && x.rec.depth == 0) { a.rec.depth++; if (top) a.noteSet(); } ~Note() { a.rec.depth--; if (top) a.rec.last = a.settings(); } Note(const Note&) = delete; };
+    // Places are kept in steps of 1/128 unit on a sheet of the normal size, canvas and palette each from its own corner, and strokes
+    // only ever use such places. So the replay on the same grid gets exactly what the hand did.
+    float fine(int r) const { return r ? 65536 / PALW : 8192 * g_Z / g_B; } int snapX(float x, int r) const { return (int)lroundf((x - (r ? PALX : 0)) * fine(r)); } int snapY(float y, int r) const { return (int)lroundf((y - (r ? PALY : 0)) * fine(r)); } static int snapP(float p) { return clampv((int)lroundf(p * 4096), 0, 8192); }
+    v2 snapped(int X, int Y, int r) const { return { X / fine(r) + (r ? PALX : 0), Y / fine(r) + (r ? PALY : 0) }; }
+    // The palette is not cleaned when a new canvas is stretched, so it goes into the recording as it was, on cells of 0.4 mm
+    void keepPalette() {
+        recStart = {}; std::vector<int> all; for (int k = 0; k < (int)vk.ck.size(); k++) if (vk.ck[k].region == 1 && vk.painted(k)) all.push_back(k); if (all.empty()) return; const Lay to = vk.layFor(.5f, vk.blockFor(.5f)); if (!to.B) return; const int C = Renderer::CH;
+        globals(); Sheet s, o; s.L = g_L; s.h.resize(vk.ck.size()); o.L = to; o.h.resize((size_t)o.cx() * o.cy()); const Cells A = place(g_L, 1, shapeId), B = place(to, 1, shapeId); const float q = (float)A.w / B.w; bool some = false;
+        // only so much at a time as goes into one chunk of the copy
+        for (int j = B.y / C; j <= (B.y + B.h - 1) / C; j++) for (int i = B.x / C; i <= (B.x + B.w - 1) / C; i++) {
+            const float x0 = A.x + (i * C - B.x) * q - 2, y0 = A.y + (j * C - B.y) * q - 2, x1 = x0 + C * q + 4, y1 = y0 + C * q + 4; std::vector<int> ks, card; for (int k : all) { const float x = (float)(k % vk.CX * C), y = (float)(k / vk.CX * C); if (x < x1 && y < y1 && x + C > x0 && y + C > y0) { ks.push_back(k); if (!vk.ck[k].parked) card.push_back(k); } } if (ks.empty()) continue;
+            if (Renderer::freeRamMB() < ks.size() * (double)vk.chunkUnits() / 8 + 1000) { recStart = {}; return; } std::vector<Renderer::Held> h; vk.pull(card, h); for (size_t n = 0; n < card.size(); n++) s.h[card[n]] = std::move(h[n]); for (int k : ks) if (vk.ck[k].parked) s.h[k] = vk.ck[k].held;
+            Renderer::Held& e = o.h[(size_t)j * o.cx() + i]; recast(s, to, shapeId, j * o.cx() + i, e); if (isBare(e)) e = {}; else { e.since = 0; some = true; } for (int k : ks) s.h[k] = {};
+        }
+        if (some) recStart = std::move(o);
+    }
+    // Which groups of pigments are in there
+    static int usedIn(const Sheet& s) { u64 any = 0; for (auto& e : s.h) any |= e.mask; int u = 0; for (int l = 0; l < NALL; l++) if (any >> l & 1) for (int k = 0; k < 10; k++) if (Renderer::idle(l, ~(1 << k))) u |= 1 << k; return u; }
+    // Everything on the bench, as bytes, to put it back after the program has painted something by itself
+    template <class F> void bench(F f) {
+        f(type); f(tool); f(support); f(shapeId); f(parts); f(thin); f(med); f(load); f(body); f(mixHow); f(press); f(size); f(redip); f(follow); f(tilt); f(tiltDir); f(opt); f(ink); f(poured); f(ruler); f(rulA); f(rulB); f(rulD); f(rulO); f(ruled); f(penTilt); f(penTwist); f(studio); f(timeScale); f(skip); f(skipDone); f(dtAcc); f(sims);
+        f(budget); f(turns); f(use); f(modified); f(angle); f(contentAng); f(seed); f(st); f(hand); f(bristles); f(stiff); f(thick); f(turn); f(testing); f(noRoom); f(dropAt); f(still); f(shotOn); f(see); f(roomW); f(roomH);
+    }
+    std::vector<u8> takeBench() { std::vector<u8> o; bench([&](auto& v) { o.insert(o.end(), (const u8*)&v, (const u8*)&v + sizeof v); }); return o; }
+    void giveBench(const std::vector<u8>& b) { size_t at = 0; bench([&](auto& v) { memcpy((void*)&v, &b[at], sizeof v); at += sizeof v; }); }
 
     void start() {
         tilesReset(); for (int i = 0; i < NTOOL; i++) stiff[i] = TOOL[i].stiff; for (int i = 0; i < NTOOL; i++) size[i] = clampv((float)TOOL[i].mm, mmMin(), mmMax()); memset(parts, 0, sizeof parts); parts[10] = 1; setLamp(0); memcpy(g_WD65, g_W, sizeof g_W);
         opt[T_PENCIL] = opt[T_PASTE] = 1; if (vk.roomy()) vk.addTech(1); fillStatic(); for (int i = 0; i < 2; i++) vk.waitFrame(); newCanvas(0, 0); Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true);
     }
     void setType(int n) { type = n; thin = TYPE[n].thin; med = 0; reload(true); }
-    void newCanvas(int s, int sh) { if (s == BATH && !bathFits(g_B, sh)) { s = 0; noRoom = 3; } if (vk.techOn > 1) { vk.techOn = 1; vk.passes(); } slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); studio = 0; skip = 0; relight(); modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
+    void newCanvas(int s, int sh) { if (s == BATH && !bathFits(g_B, sh)) { s = 0; noRoom = 3; } if (!rec.off) { try { keepPalette(); } catch (const std::bad_alloc&) { recStart = {}; } rec.start(s, sh); } if (vk.techOn > 1) { vk.techOn = 1; vk.passes(); } slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); studio = 0; skip = 0; relight(); modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
 
     // One micrometre of the paint being dipped into: tube, then medium, then thinner
     void recipe(float P[NPIG], float F0[4], float F1[4]) {
@@ -182,8 +245,11 @@ struct App {
         F0[0] = (T.tube.water * rest + T.medium.water * m + (T.turps ? 0 : th)) * k; F0[1] = (T.tube.solv * rest + T.medium.solv * m + (T.turps ? th : 0)) * k; F0[2] = (T.tube.oil * rest + T.medium.oil * m) * k; F0[3] = (T.tube.poly * rest + T.medium.poly * m) * k;
         F1[0] = (T.tube.gum * rest + T.medium.gum * m) * k; F1[1] = 0; F1[2] = 0; for (int i = 0; i < NPIG; i++) F1[2] += P[i]; F1[3] = 0;
     }
-    void reload(bool wipe) { ink = 1; Op o = {}; if (wipe) { o.k = Op::WIPE; ops.push_back(o); } if (dips(tool)) { o.k = Op::DIP; o.f = contentAng; ops.push_back(o); } } // a dip keeps the angle of its moment: by the time it runs, a stroke may have turned the brush
-    void wash(bool turps) { Op o = {}; o.k = Op::RINSE; o.f = turps ? 1.0f : 0.0f; ops.push_back(o); }
+    void reload(bool wipe) { Note n(*this); if (n.top) rec.one(Rec::RELOAD, wipe); ink = 1; Op o = {}; if (wipe) { o.k = Op::WIPE; ops.push_back(o); } if (dipsNow()) { o.k = Op::DIP; o.f = contentAng; ops.push_back(o); } } // a dip keeps the angle of its moment: by the time it runs, a stroke may have turned the brush
+    // Clears the glass
+    void scrape() { Note n(*this); if (n.top) rec.ev(Rec::SCRAPE); Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); }
+    // 0: in water, 1: in turpentine, 2: only wiped on a rag, which leaves the tool nearly empty but not clean
+    void wash(int how) { Note n(*this); if (n.top) rec.one(Rec::WASH, how); Op o = {}; o.k = Op::RINSE; o.f = (float)how; ops.push_back(o); }
 
     void fillStatic() {
         for (int i = 0; i < NPIG; i++) { for (int b = 0; b < 8; b++) G.K[i * 2 + b / 4][b & 3] = PIG[i].K[b]; G.pg[i][0] = PIG[i].s; G.pg[i][1] = PIG[i].n; G.pg[i][2] = settleSpeed(PIG[i]); G.pg[i][3] = PIG[i].stain; G.drier[i / 4][i & 3] = PIG[i].drier; G.dens[i / 4][i & 3] = PIG[i].dens; }
@@ -193,11 +259,11 @@ struct App {
         for (int r = 0; r < 2; r++) { const Support& s = r ? PALETTE : SUPPORT[support]; float a[4] = { s.cap, s.soak, s.pin, s.relief }, b[4] = { s.kind, s.pitch, s.oilCap, s.wick }; memcpy(G.sup[r * 2], a, 16); memcpy(G.sup[r * 2 + 1], b, 16); memcpy(G.supR[r * 2], s.R, 32); }
         int rg[2][4] = { { 0, 0, SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B) }, { g_L.px, g_L.py, g_L.px + 8 * g_L.P, g_L.py + 10 * g_L.P } }; memcpy(G.reg, rg, sizeof rg); G.scr[3] = g_Z;
         float gr[4] = { (float)BRUSH, (float)TC, (float)vk.canvas.w, (float)vk.canvas.h }; memcpy(G.grid, gr, 16); use |= dipping() | (vk.techOn ? USE_TECH : 0); G.use[0] = use; G.use[1] = TX; G.use[2] = vk.surfM.mips > 1; G.use[3] = vk.CX;
-        float ta = tilt * 3.14159265f / 180; auto tidy = [](float v) { return fabsf(v) < 1e-5f ? 0.0f : v; }; float tl[4] = { tidy(sinf(ta) * cosf(tiltDir * 3.14159265f / 180)), tidy(sinf(ta) * sinf(tiltDir * 3.14159265f / 180)), cosf(ta), LAMPUV[lamp] }; memcpy(G.tl, tl, 16); G.ex[0] = support == BATH ? 1.0f : 0.0f; G.sim[0] = sinf(ta); G.sim[1] = cosf(ta); G.sim[2] = (float)studio; G.sim[3] = (float)(frameNo & 0xffff);
+        float ta = tilt * 3.14159265f / 180; auto tidy = [](float v) { return fabsf(v) < 1e-5f ? 0.0f : v; }; float tl[4] = { tidy(sinf(ta) * cosf(tiltDir * 3.14159265f / 180)), tidy(sinf(ta) * sinf(tiltDir * 3.14159265f / 180)), cosf(ta), LAMPUV[lamp] }; memcpy(G.tl, tl, 16); G.ex[0] = support == BATH ? 1.0f : 0.0f; G.ex[1] = heaps(tool) && !holds(K_SCRAPE) ? body : 0; G.sim[0] = sinf(ta); G.sim[1] = cosf(ta); G.sim[2] = (float)studio; G.sim[3] = (float)(frameNo & 0xffff);
         float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); memcpy(G.loadP, P, sizeof G.loadP); memcpy(G.loadF0, F0, 16); memcpy(G.loadF1, F1, 16);
         // bristles stiffer than usual also cut deeper furrows and push more wet paint off, softer ones glide over it
         const Tool& T = TOOL[tool]; const float ds = stiff[tool] - T.stiff, furrow = ds == 0 ? T.contrast : clampv(T.contrast + .6f * ds, .05f, 1.0f), scoop = ds == 0 ? T.scoop : clampv(T.scoop + .35f * ds, .1f, 1.0f);
-        float b0[4] = { radius() * g_Z, T.aspect, stiff[tool], T.hair }, b1[4] = { furrow, T.tip, belly(), T.film }, b2[4] = { load, scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
+        float b0[4] = { radius() * g_Z, aspect(), stiff[tool], T.hair }, b1[4] = { furrow, tip(), belly(), taps() ? tmax(T.film, 80.0f) : T.film * (holds(K_EDGE) ? 1.5f : 1.0f) }, b2[4] = { load, scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
         float a = lightAng * 3.14159265f / 180, e = lightHt * 3.14159265f / 180; G.light[0] = cosf(a) * cosf(e); G.light[1] = sinf(a) * cosf(e); G.light[2] = sinf(e); G.light[3] = lamp == BLACKLIGHT ? .12f : 1.0f; G.scr[2] = dampView && !still ? 1.0f : 0.0f;
         int n = 0; const float S = sheetW(); for (int i = 0; i < scene.n; i++) {
             const Light& l = scene.l[i]; if (!l.on) continue; float (*q)[4] = &G.lt[n++ * 3]; const RGB c = colorOf(l); const v3 p = l.kind ? placeOf(l, S) : toward(l); const bool aims = l.kind == SPOT; const float B = l.beam * 3.14159265f / 180;
@@ -224,7 +290,7 @@ struct App {
     void turnBy(float d) { float& t = turn[tool]; t += d; if (t > 3.1417f) t -= 6.2831853f; if (t < -3.1417f) t += 6.2831853f; angle += d; }
     void setFollow(bool on) { follow = on; if (!on && !st.on) angle = turn[tool]; }
     // The shortest way from the angle now to one square to the stroke. Hair tools look the same from both sides, so no wrist turns them right round.
-    float toSquare(v2 dir) const { float d = atan2f(-dir.x, dir.y) + turn[tool] - angle; while (d > 1.5708f) d -= 3.14159265f; while (d < -1.5708f) d += 3.14159265f; return d; }
+    float toSquare(v2 dir) const { float d = atan2f(-dir.x, dir.y) + turn[tool] + (holds(K_EDGE) ? 1.5708f : 0.0f) - angle; while (d > 1.5708f) d -= 3.14159265f; while (d < -1.5708f) d += 3.14159265f; return d; }
     // What this bit of the stroke does to the head: a curve throws weight on the outer side, drag gathers it, no wrist is level
     Pose pose(v2 dir, float travel, float speed) {
         const float R = radius(); float ca = cosf(angle), sa = sinf(angle); Pose q;
@@ -236,9 +302,19 @@ struct App {
         q.bow = (sa * dir.x - ca * dir.y) * gone * (.08f + .10f * quick); q.gather = clampv(gone * (.18f + .55f * quick) + .14f * Hairs::wave(w * .55f + st.phase * 2.3f), 0.0f, 1.0f); return q;
     }
     void addStep(v2 p, float P, float travel, v2 dir, float speed) {
-        if (hand == 2 && penTwist >= 0) angle = penTwist + turn[tool]; else if (follow && st.moved && TOOL[tool].aspect < 1) { angle += toSquare(dir) * tmin(1.0f, travel / (radius() * (hand ? 1.5f : .5f))); }
+        if (hand == 2 && penTwist >= 0) angle = penTwist + turn[tool]; else if (follow && st.moved && aspect() < 1 && !taps()) { angle += toSquare(dir) * tmin(1.0f, travel / (radius() * (hand ? 1.5f : .5f))); }
         if (tool < T_RAG && fabsf(angle - contentAng) > .06f) { Op o = {}; o.k = Op::TURN; o.f = angle - contentAng; contentAng = angle; ops.push_back(o); }
         Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++, st.land, pose(dir, travel, speed) }; outfit(o.s); st.land = false; ops.push_back(o); modified = true;
+    }
+    // One tap of a brush: down, a moment of contact, straight off. No two are alike: the wrist turns a little, the weight shifts.
+    void tapAt(v2 p, float P) {
+        const u32 k = (u32)seed * 2654435761u; auto r = [&](int s) { return (k >> s & 0xff) / 255.0f; }; const float keep = angle, way = tmin(1.0f, radius() * .05f); Pose q; q.tap = .01f + .99f * r(3); q.lean = (r(11) - .5f) * .7f; if (hand == 2) q.tilt = penTilt; if (taps()) angle = turn[tool]; angle += (r(19) - .5f) * .5f; P *= .8f + .35f * r(23);
+        static const float press_[4] = { .7f, 1, 1, .8f }; const v2 d = { -sinf(angle), cosf(angle) }; st.land = true; auto pose_ = [&]() { ops.back().s.pose = q; }; const bool moved = st.moved; st.moved = false;
+        for (int i = 0; i < 4; i++) { addStep(p + d * (way * i / 4), P * press_[i], 3, d, 30); pose_(); } if (heap() >= .02f) { liftOff(p + d * way, P * .9f, d); pose_(); } st.moved = moved; angle = keep;
+    }
+    // Along the way of the pointer, a tap every now and then, not quite in line
+    void tapAlong(v2 c, float P) {
+        for (int i = 0; i < 400; i++) { const float R = radius(), as = aspect(); const u32 k = (u32)seed * 2246822519u; auto r = [&](int s) { return (k >> s & 0xff) / 255.0f; }; const v2 e = c - st.last; const float L = len(e), gap = tmax(R * (as < 1 ? 1.1f : 1.3f) * (.7f + .6f * r(5)), spacing()); if (L < gap) break; st.last = st.last + e * (gap / L); st.dist += gap; const float a = r(13) * 6.2832f, m = R * .28f * r(21); tapAt(st.last + v2{ cosf(a) * m, sinf(a) * m }, P); }
     }
     // Fills in what only the special tools need
     void outfit(Step& s) {
@@ -250,48 +326,54 @@ struct App {
         if (s.one >= 0) use |= 1 << (s.one >> 2);
     }
     void craftOp(v2 at, v2 to, float ang, int region, bool whole = false) { Op o = {}; o.k = Op::CRAFT; o.s.x = at.x; o.s.y = at.y; o.s.dx = to.x; o.s.dy = to.y; o.s.ang = ang; o.s.P = press; o.s.travel = whole ? 1.0f : 0.0f; o.s.region = region; o.s.tool = tool; o.s.seed = seed++; outfit(o.s); ops.push_back(o); modified = true; }
-    void peelAll() { int t = tool; tool = T_PEEL; craftOp({}, {}, 0, 0, true); tool = t; }
+    void peelAll() { Note n(*this); if (n.top) rec.ev(Rec::PEEL); int t = tool; tool = T_PEEL; craftOp({}, {}, 0, 0, true); tool = t; }
     // Takes the marbled paint off the bath with a sheet of paper, which becomes the canvas
-    void layPaper(int s) { if (support != BATH) return; Op o = {}; o.k = Op::LAY; o.s.opt = s; ops.push_back(o); modified = true; }
+    void layPaper(int s) { if (support != BATH) return; Note n(*this); if (n.top) rec.one(Rec::PAPER, s); Op o = {}; o.k = Op::LAY; o.s.opt = s; ops.push_back(o); modified = true; }
     // A stroke may start a little off the edge of the canvas, as real ones do
     void strokeBegin(v2 c, float P, int r) {
-        ruled = false; if (ruler && r == 0 && !oneShot(tool)) { v2 d = rulB - rulA; float l = len(d); if (l > 5) { d = d * (1 / l); v2 e = c - rulA; float along = e.x * d.x + e.y * d.y, off = fabsf(e.x * d.y - e.y * d.x); if (off < 100 && along > -60 && along < l + 60) { ruled = true; rulD = d; rulO = c; } } }
+        const int X = snapX(c.x, r), Y = snapY(c.y, r), Q = snapP(P); c = snapped(X, Y, r); P = Q / 4096.0f; Note n(*this); if (n.top) rec.begin(r, X, Y, Q); ruled = false; if (ruler && r == 0 && !oneShot(tool)) { v2 d = rulB - rulA; float l = len(d); if (l > 5) { d = d * (1 / l); v2 e = c - rulA; float along = e.x * d.x + e.y * d.y, off = fabsf(e.x * d.y - e.y * d.x); if (off < 100 && along > -60 && along < l + 60) { ruled = true; rulD = d; rulO = c; } } }
         st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (crafty(tool) ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
-        if (!follow || TOOL[tool].aspect >= 1) angle = turn[tool];
-        if (oneShot(tool)) return; if (tool == T_NIB && redip) ink = 1; if (tool == T_COMB) reload(true); if (redip && r == 0 && dips(tool)) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
+        if (!follow || aspect() >= 1) angle = turn[tool];
+        if (oneShot(tool)) return; if (tool == T_NIB && redip) ink = 1; if (tool == T_COMB || holds(K_SCRAPE)) reload(true); if (redip && r == 0 && dipsNow()) reload(false); if (taps()) { angle = turn[tool]; tapAt(c, P); return; } if (aspect() >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
-    float spacing() { float R = radius(); return clampv(R * TOOL[tool].aspect * .22f, tmin(1.0f, R * .5f), 3.5f); }
+    float spacing() { float R = radius(); return clampv(R * aspect() * .22f, tmin(1.0f, R * .5f), 3.5f); }
     void walk(v2 a, v2 b, float P, float dt) {
         float L = len(b - a); if (L < 1e-3f) return; v2 d = (b - a) * (1 / L); float R = radius(), sp = spacing(), speed = L * .2f / tmax(dt, .001f);
         while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; float want = hand == 1 ? P * (1.15f - .60f * clampv(st.spd / 450, 0.0f, 1.0f) + .16f * Hairs::wave(st.dist / R * .7f + st.phase * 1.7f)) : P; st.P += (want - st.P) * tmin(1.0f, sp / (hand == 1 ? tmax(18.0f, R * (1.0f + .5f * sinf(st.phase))) : 18.0f)); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, d, speed); } st.left += L;
     }
     void strokeMove(v2 c, float P, float dt) {
-        c = guide(c); if (!st.on || len(c - st.prev) < .75f * nudge()) return; if (oneShot(tool)) { st.prev = c; st.moved = st.moved || len(c - st.last) > 8; return; } st.hold = 0; if (!st.moved) { v2 d = c - st.last; if (len(d) < 2 * nudge()) return; st.moved = true; if (follow && TOOL[tool].aspect < 1) { angle += toSquare(d); float e = angle - contentAng; if (tool < T_RAG) { Op o = {}; o.k = Op::TURN; o.f = e; ops.push_back(o); } contentAng = angle; } }
+        if (!st.on) return; const int r = st.region, X = snapX(c.x, r), Y = snapY(c.y, r), Q = snapP(P), D = clampv((int)lroundf(dt * 1e4f), 0, 100000); c = guide(snapped(X, Y, r)); P = Q / 4096.0f; dt = D * 1e-4f; if (len(c - st.prev) < .75f * nudge()) return; Note note(*this); if (note.top) rec.move(X, Y, Q, D); if (oneShot(tool)) { st.prev = c; st.moved = st.moved || len(c - st.last) > 8; return; } if (taps()) { st.prev = c; st.moved = true; tapAlong(c, P); return; } st.hold = 0; if (!st.moved) { v2 d = c - st.last; if (len(d) < 2 * nudge()) return; st.moved = true; if (follow && aspect() < 1) { angle += toSquare(d); float e = angle - contentAng; if (tool < T_RAG) { Op o = {}; o.k = Op::TURN; o.f = e; ops.push_back(o); } contentAng = angle; } }
         // quadratic smoothing through the midpoints of the pointer samples
         v2 m = (st.prev + c) * .5f, p0 = st.mid; int n = clampv((int)(len(m - p0) / 6), 1, 24); for (int i = 1; i <= n; i++) { float t2 = (float)i / n, u = 1 - t2; v2 q = p0 * (u * u) + st.prev * (2 * u * t2) + m * (t2 * t2); walk(st.last, q, P, dt / n); st.last = q; } st.mid = m; st.prev = c;
     }
     // Stamps, stencils and sheets: as turned, or pointing the way they are dragged
     float pressAngle() const { if (tool == T_TAPE || tool == T_PRINT || tool == T_FOLD) return 0; v2 d = st.prev - st.last; return st.on && st.moved ? atan2f(d.x, -d.y) : turn[tool]; }
     // idle: seconds since the pointer last moved. A quick stroke leaves the canvas while still moving, so it thins out.
+    // Stiff paint sticks to the tool as it comes off, and is left standing as a lip at the end of the stroke
+    void liftOff(v2 p, float P, v2 d) { if (heap() < .02f) return; if (len(d) < .5f) d = { 0, 1 }; addStep(p, tmax(P, .12f), 2, d, 60); ops.back().s.lift = true; }
     void strokeEnd(float P, float idle = 0) {
-        if (!st.on) return; ruled = false;
+        if (!st.on) return; const int Q = snapP(P), D = clampv((int)lroundf(idle * 1e4f), 0, 100000); P = Q / 4096.0f; idle = D * 1e-4f; Note note(*this); if (note.top) rec.end(Q, D); ruled = false;
         if (oneShot(tool)) {
             // dragging lays tape from end to end, and turns everything else
             const float ang = pressAngle(); st.on = false; v2 d = st.prev - st.last; if (tool == T_TAPE && !st.moved) d = { 0, 0 }; if (tool == T_TAPE && len(d) < 20) return; if ((tool == T_PRINT || tool == T_FOLD) && st.region) return;
             craftOp(st.last, st.prev, ang, st.region); return;
         }
+        if (taps() || (tool == T_FAN && !st.moved)) { if (!taps()) tapAt(st.last, P); st.on = false; return; } // a click with the fan is a tap
         if (hand == 1) {
             const float R = radius(), sp = spacing(); float keep = angle;
             if (st.moved) {
-                walk(st.last, st.prev, P, .05f + idle); v2 p = st.prev, d = st.dir; float away = st.spd * expf(-idle * 14), L = tmin(R * (.15f + 1.9f * clampv(away / 350, 0.0f, 1.0f)), 110.0f), P0 = st.P; int n = tmax(3, (int)(L / sp));
-                for (int i = 1; i <= n; i++) { float g = (float)i / n; p = p + d * (L / n); st.dist += L / n; addStep(p, P0 * powf(1 - g, .8f), L / n, d, st.spd); }
+                walk(st.last, st.prev, P, .05f + idle); v2 p = st.prev, d = st.dir; float away = st.spd * expf(-idle * 14), L = tmin(R * (.15f + 1.9f * clampv(away / 350, 0.0f, 1.0f)), 110.0f) * (1 - .55f * heap()), P0 = st.P; int n = tmax(3, (int)(L / sp));
+                for (int i = 1; i <= n; i++) { float g = (float)i / n; p = p + d * (L / n); st.dist += L / n; addStep(p, P0 * powf(1 - g, .8f), L / n, d, st.spd); } liftOff(p, P0 * .6f, d);
             } else {
                 // a dab: down, a short pull, up
-                bool flat = TOOL[tool].aspect < 1; if (flat && follow) angle += st.roll * .8f; v2 d = { -sinf(angle), cosf(angle) }; if (d.y < 0) d = d * -1.0f; float L = R * (flat ? .55f : .4f) * (1 + .5f * sinf(st.phase * 3)); int n = clampv((int)(L / sp), 6, 24);
-                for (int i = 0; i <= n; i++) { float g = (float)i / n; addStep(st.last + d * (L * g), P * 1.1f * powf(sinf(3.14159f * (.12f + .86f * g)), .7f), L / n, d, 60); st.dist += L / n; } angle = keep;
+                bool flat = aspect() < 1; const bool still_ = holds(K_EDGE) || holds(K_PAT); if (flat && follow && !still_) angle += st.roll * .8f; v2 d = { -sinf(angle), cosf(angle) }; if (d.y < 0) d = d * -1.0f; float L = still_ ? 1.0f : R * (flat ? .55f : .4f) * (1 + .5f * sinf(st.phase * 3)); int n = clampv((int)(L / sp), 6, 24);
+                for (int i = 0; i <= n; i++) { float g = (float)i / n; addStep(st.last + d * (L * g), P * 1.1f * powf(sinf(3.14159f * (.12f + .86f * g)), .7f), L / n, d, 60); st.dist += L / n; } liftOff(st.last + d * L, P * .7f, d); angle = keep;
             }
             st.on = false; return;
-        } if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); } else walk(st.last, st.prev, st.P, .05f); st.on = false; }
+        } if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); liftOff(st.last, P, { 0, 1 }); } else { walk(st.last, st.prev, st.P, .05f); liftOff(st.prev, st.P, st.dir); } st.on = false; }
+
+    // The tool rests on the canvas while the button is held
+    void dwell() { if (!st.on || taps() || (tool == T_FAN && !st.moved)) return; Note n(*this); if (n.top) rec.ev(Rec::DWELL); addStep(st.last, st.P, .3f, { 0, 1 }, 0); }
 
     // ---- one frame -------------------------------------------------------------------------------------------------
     void touchRect(float x0, float y0, float x1, float y1) { auto T = [](float q) { return (int)floorf(q * g_Z / TC); }; for (int j = tmax(0, T(y0)); j <= tmin(TY - 1, T(y1)); j++) for (int i = tmax(0, T(x0)); i <= tmin(TX - 1, T(x1)); i++) { int k = j * TX + i; if (!here(chunkOf(k))) continue; touch[k] = true; wet[k] = true; wake[k] = t + 1.5; } }
@@ -306,7 +388,7 @@ struct App {
     // What one op reaches; the same sizes as in runOps and what it calls
     void reach(const Op& o, std::vector<int>& ks) {
         const Step& s = o.s; const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; auto disc = [&](float r) { markBox(s.x - r, s.y - r, s.x + r, s.y + r, s.region, ks); };
-        if (o.k == Op::STEP) { if (support == BATH && s.region == 0) markBox(0, 0, W, H, 0, ks); else if (s.region >= 0) disc(s.tool == T_STYLUS ? clampv(s.R, 6.0f, 60.0f) * 1.75f + 6 + s.travel : crafty(s.tool) ? s.R + 2 : Hairs::has(s.tool) ? radius() * 1.35f + 10 : radius() + 2); }
+        if (o.k == Op::STEP) { if (support == BATH && s.region == 0) markBox(0, 0, W, H, 0, ks); else if (s.region >= 0) disc(s.tool == T_STYLUS ? clampv(s.R, 6.0f, 60.0f) * 1.75f + 6 + s.travel : crafty(s.tool) ? s.R + 2 : Hairs::has(s.tool) ? radius() * 1.35f + 10 : handleEnd() ? radius() * 2.2f + 4 : radius() + 2); }
         else if (o.k == Op::LAY) markBox(0, 0, W, H, 0, ks); else if (o.k == Op::INIT) markPainted(ks);
         else if (o.k == Op::CRAFT) switch (s.tool) {
         case T_TAPE: markBox(tmin(s.x, s.dx) - s.R, tmin(s.y, s.dy) - s.R, tmax(s.x, s.dx) + s.R, tmax(s.y, s.dy) + s.R, s.region, ks); break;
@@ -389,19 +471,19 @@ struct App {
                 u.i[0] = 2; warp(c, u, 0, 0, SHAPEW[shapeId], SHAPEH[shapeId], 0, false); support = o.s.opt; Op n = {}; n.k = Op::INIT; n.f = 1; ops.erase(ops.begin(), ops.begin() + k + 1); ops.insert(ops.begin(), n); return steps;
             }
             if (o.k == Op::STEP) {
-                Step& s = o.s; float r = R + 2; bool hairy = Hairs::has(s.tool); if (hairy) r = tmin(R * 1.35f + 10, BRUSH / 2 / g_Z - 1);
+                Step& s = o.s; float r = handleEnd() ? R * 2.2f + 4 : R + 2; bool hairy = Hairs::has(s.tool); if (hairy) r = tmin(R * 1.35f + 10, BRUSH / 2 / g_Z - 1);
                 if (hairy) {
                     hairs.make(s.tool, R, bristles[s.tool], stiff[s.tool], thick[s.tool]); hairs.pose = s.pose; int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
                     if (++stamp > 65535) { stamp = 1; Renderer::sync(c); vkCmdFillBuffer(c, vk.hairMap.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); } Push q = {}; q.i[0] = base; q.i[1] = n; q.i[2] = stamp; vk.bind(c, vk.pHair); vk.push(c, q); vkCmdDispatch(c, (n + 31) / 32, 1, 1); Renderer::syncCS(c); u.j[3] = stamp;
                 }
                 // from here on in cells
-                const float cx = s.x * g_Z, cy = s.y * g_Z, rc = r * g_Z; int x0 = (int)floorf(cx - rc), y0 = (int)floorf(cy - rc), n = ((int)(rc * 2) + 2) / 8 + 1; float a[4] = { cx, cy, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(cx); u.i[1] = (int)floorf(cy); u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed; if (s.tool == T_RAG) u.j[3] = s.opt; else if (!hairy) memcpy(&u.j[3], &s.pose.lean, 4);
+                const float cx = s.x * g_Z, cy = s.y * g_Z, rc = r * g_Z; int x0 = (int)floorf(cx - rc), y0 = (int)floorf(cy - rc), n = ((int)(rc * 2) + 2) / 8 + 1; float a[4] = { cx, cy, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(cx); u.i[1] = (int)floorf(cy); u.i[2] = s.region; u.i[3] = s.tool | (s.lift ? 64 : 0) | (s.land ? 128 : 0) | (s.tool == T_KNIFE || s.tool == T_COMB ? s.opt << 8 : 0); u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed; if (s.tool == T_RAG) u.j[3] = s.opt; else if (!hairy) memcpy(&u.j[3], &s.pose.lean, 4);
                 vk.bind(c, vk.pStroke); vk.push(c, u); vkCmdDispatch(c, n, n, 1); Renderer::syncCS(c); touchBox(s.x, s.y, r); if (++steps % 6 == 0 && s.tool < T_RAG) capillary(c); continue;
             }
-            if (o.k == Op::DIP && !dips(tool)) continue; Renderer::sync(c);
+            if (o.k == Op::DIP && !dipsNow()) continue; Renderer::sync(c);
             switch (o.k) {
             case Op::WIPE: case Op::DIP: case Op::RINSE: case Op::TURN: {
-                u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
+                u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = u.a[1] = o.f; if (o.k == Op::DIP) u.i[1] = mixHow; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
                 if (o.k == Op::TURN) { Renderer::syncCS(c); u.i[0] = 4; vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } break; }
             case Op::INIT: { // new paper under the paint of a marbled print; blank canvases are made in frame()
                 touchRect(0, 0, SHAPEW[shapeId], SHAPEH[shapeId]); u.i[0] = 1; vk.bind(c, vk.pInit); const int C = Renderer::CH; for (int i = 0; i < (int)vk.ck.size(); i++) if (vk.ck[i].region == 0 && here(i)) { u.j[0] = i % vk.CX * C; u.j[1] = i / vk.CX * C; vk.push(c, u); vkCmdDispatch(c, C / 8, C / 8, 1); } relight(); break; }
@@ -416,9 +498,10 @@ struct App {
     void frame(float dt, const std::vector<UiV>& ui, bool present) {
         if (layersFor(dipping() | use) > vk.moreLayers()) moreColors(layersFor(dipping() | use)); special(); vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++; vk.tick++; vk.clock = studio;
         while (!ops.empty() && ops[0].k == Op::INIT && ops[0].f <= 0) { blankRegion(ops[0].s.region); ops.erase(ops.begin()); }
-        if (still) { stillFrame(f, dt, ui, present); return; }
-        const double before = studio; double sim = dt * timeScale; if (skip > 0) { double s = tmin(skip, tmax(1.0, skipDone * .22)); skip -= s; skipDone += s; sim = s; if (skip < 1e-6) { skip = 0; for (int i = 0; i < NTILE; i++) if (wet[i] && vk.ck[chunkOf(i)].parked) due[chunkOf(i)] = 1; } } else skipDone = 0; studio += sim; dtAcc += (float)sim;
-        bool fast = timeScale > 1.5 || skip > 0, slowTurn = frameNo % 16 == 0 || fast; u32* L = (u32*)vk.tileB[f].p; std::vector<int> flow, dryW, dryO, res, ret; std::vector<u8> act(NTILE, 0); const size_t nOps = gather(fast, present || !ui.empty());
+        if (still) { stillFrame(f, dt, ui, present); return; } if (rec.live() && !rec.depth && (tilt != rec.tilt || tiltDir != rec.dir)) noteSet();
+        const double before = studio; double sim = dt * timeScale; const bool skips = skip > 0; if (skips) { double s = tmin(skip, tmax(1.0, skipDone * .22)); skip -= s; skipDone += s; sim = s; if (skip < 1e-6) { skip = 0; for (int i = 0; i < NTILE; i++) if (wet[i] && vk.ck[chunkOf(i)].parked) due[chunkOf(i)] = 1; } } else skipDone = 0; studio += sim; dtAcc += (float)sim; if (rec.live()) rec.gap += sim;
+        // The last step of a wait is a long one too: were tiles to take turns in it, a wait that follows at once would swallow what is owed to the others
+        bool fast = timeScale > 1.5 || skips, slowTurn = frameNo % 16 == 0 || fast; u32* L = (u32*)vk.tileB[f].p; std::vector<int> flow, dryW, dryO, res, ret; std::vector<u8> act(NTILE, 0); const size_t nOps = gather(fast, present || !ui.empty());
         auto put = [&](const std::vector<int>& v, int off) { for (size_t i = 0; i < v.size(); i++) L[off + i] = (u32)(v[i] % TX) | (u32)(v[i] / TX) << 16; };
         // Chunks that came back missed some drying; owed says how much, for tiles a to a + n of ret
         struct Owed { int a, n; double s; }; std::vector<Owed> owed; std::sort(back.begin(), back.end(), [&](int p, int q) { const double x = vk.ck[p].held.since, y = vk.ck[q].held.since; return x != y ? x < y : p < q; }); back.erase(std::unique(back.begin(), back.end()), back.end());
@@ -532,19 +615,26 @@ struct App {
     bool drawPng(const char* path, int per) {
         const int C = Renderer::CH, w = picW() * per, h = picH() * per, rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C * per; PicOut out(path, w, h); if (!out.f) return false;
         // Each strip is drawn in pieces of up to TW x TH pixels, so enlarged pictures take little memory as well. TH is a multiple of 8.
-        const int TW = per > 1 ? tmin(w, 4096) : w, TH = tmin(per > 1 ? clampv((96 << 20) / (w * 3), 64, 1024) & ~7 : S, h); std::vector<u8> rgb((size_t)w * TH * 3), px; bool ok = true;
+        // When the card cannot hold the whole painting, a strip may have to be drawn part by part, and then all of its height at once,
+        // or the same chunks would come and go for every piece. part: how many chunks wide.
+        size_t all = 0; for (int k = 0; k < (int)vk.ck.size(); k++) all += vk.ck[k].region == 0 && vk.painted(k); const bool tight = all * 10 > vk.roomFor() * 8; const int wide = (w + C * per - 1) / (C * per); int part = wide;
+        const int TW = per > 1 ? tmin(w, 4096) : w, TH = tmin(per > 1 && !tight ? clampv((96 << 20) / (w * 3), 64, 1024) & ~7 : S, h); std::vector<u8> rgb((size_t)w * TH * 3), px; bool ok = true;
         Renderer::Img m = vk.makeImg(TW, TH, 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); });
         for (int y0 = 0; y0 < h && ok; y0 += S) {
-            globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); vk.tick++; std::vector<int> there, look; const int r0 = y0 / per / C; auto each = [&](int more, auto f) { for (int j = tmax(0, r0 - more); j < tmin(vk.CY, r0 + rows + more); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0) f(k); } };
-            // filling in between cells also looks at the chunks above and below; when there is no room for those, the seam is just softer
-            int more = per > 1 ? 1 : 0; for (;; more = 0) { there.clear(); each(more, [&](int k) { if (vk.painted(k)) there.push_back(k); }); if (vk.need(there, back) || !more) break; }
-            each(more, [&](int k) { if (!vk.ck[k].parked) look.push_back(k); }); vk.needLook(look, back);
-            u32* L = (u32*)vk.tileB[vk.fr].p; int n = 0; for (int k : look) tilesOf(k, [&](int i) { L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; });
-            vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); });
+            globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); const int r0 = y0 / per / C; int ca = 0, cb = 0; // chunks ca to cb across are ready
+            // Brings the chunks of columns a to b. The slope of the paint, shadows and filling in between cells also look at the chunks
+            // around them. Only when there is no room for even one with its neighbours, the rough copy has to do, which leaves a faint line.
+            auto load = [&](int a) {
+                std::vector<int> there, look; int b, more = 1; auto each = [&](auto f) { for (int j = tmax(0, r0 - more); j < tmin(vk.CY, r0 + rows + more); j++) for (int i = tmax(0, a - more); i < tmin(vk.CX, b + more); i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0) f(k); } };
+                for (;;) { vk.tick++; b = tmin(wide, a + part); there.clear(); each([&](int k) { if (vk.painted(k)) there.push_back(k); }); if (vk.need(there, back) || !more) break; if (part > 1) part = (part + 1) / 2; else more = 0; }
+                each([&](int k) { if (!vk.ck[k].parked) look.push_back(k); }); vk.needLook(look, back); u32* L = (u32*)vk.tileB[vk.fr].p; int n = 0; for (int k : look) tilesOf(k, [&](int i) { L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; });
+                vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); }); ca = a; cb = b;
+            };
             for (int y1 = y0; y1 < tmin(h, y0 + S) && ok; y1 += TH) {
-                const int n1 = tmin(TH, tmin(h, y0 + S) - y1); for (int x0 = 0; x0 < w; x0 += TW) {
+                const int n1 = tmin(TH, tmin(h, y0 + S) - y1); for (int x0 = 0, w1 = 0; x0 < w; x0 += w1) {
+                    const int at = x0 / (C * per); if (at < ca || at >= cb) load(at); w1 = tmin(tmin(TW, w - x0), cb * C * per - x0);
                     vk.now([&](VkCommandBuffer c) { vk.draw(c, m, {}, true, x0, y1, per); Renderer::sync(c); }); vk.layerIO(m, 0, px, false, 4);
-                    const int w1 = tmin(TW, w - x0); parFor(n1, [&](int y) { u8* o = &rgb[((size_t)y * w + x0) * 3]; const u8* p = &px[(size_t)y * TW * 4]; for (int x = 0; x < w1; x++, o += 3, p += 4) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; } });
+                    parFor(n1, [&](int y) { u8* o = &rgb[((size_t)y * w + x0) * 3]; const u8* p = &px[(size_t)y * TW * 4]; for (int x = 0; x < w1; x++, o += 3, p += 4) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; } });
                 }
                 ok = out.rows(rgb.data(), n1) && (!told || told((float)(y1 + n1) / h));
             }
@@ -568,7 +658,18 @@ struct App {
             for (size_t i = 0; i < ks.size(); i++) { if (!hs[i]->mask) continue; const u32 at = (u32)ks[i]; fwrite(&at, 4, 1, f); fwrite(&hs[i]->mask, 8, 1, f); fwrite(&hs[i]->since, 8, 1, f); for (int k = 0; k < 8; k++) { const std::vector<u8>& q = z[i * 8 + k]; u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
         }
         // the lights come after the end, where versions that do not know them stop reading
-        const u32 end = ~0u, lights[2] = { 0x4e454353, sizeof(Scene) }; fwrite(&end, 4, 1, f); fwrite(lights, 4, 2, f); fwrite(&scene, sizeof scene, 1, f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
+        const u32 end = ~0u, lights[2] = { 0x4e454353, sizeof(Scene) }; fwrite(&end, 4, 1, f); fwrite(lights, 4, 2, f); fwrite(&scene, sizeof scene, 1, f); if (rec.on) writeRec(f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
+    }
+    // After the lights: how it was painted. The palette it started with, if there was any paint on it, looks like a small file of its own.
+    static const u32 RECTAG = 0x43455247;
+    void writeRec(FILE* f) {
+        const std::vector<u8> all = rec.whole(), z = pack(all.data(), all.size()); const u32 h[7] = { RECTAG, 1, (u32)rec.support, (u32)rec.shape, !recStart.h.empty(), (u32)all.size(), (u32)z.size() }; fwrite(h, 4, 7, f); fwrite(z.data(), 1, z.size(), f); if (recStart.h.empty()) return;
+        fwrite(&recStart.L, sizeof(Lay), 1, f); for (u32 k = 0; k < recStart.h.size(); k++) { const Renderer::Held& e = recStart.h[k]; if (!e.mask) continue; fwrite(&k, 4, 1, f); fwrite(&e.mask, 8, 1, f); fwrite(&e.since, 8, 1, f); const size_t n = e.z.size() / 8; std::vector<u8> pl(n); for (int q = 0; q < 8; q++) { for (size_t i = 0; i < n; i++) pl[i] = e.z[i * 8 + q]; const std::vector<u8> p = pack(pl.data(), n); const u32 sz = (u32)p.size(); fwrite(&sz, 4, 1, f); fwrite(p.data(), 1, sz, f); } } const u32 end = ~0u; fwrite(&end, 4, 1, f);
+    }
+    // A painting without a recording, or with a damaged one, opens all the same
+    bool readRec(FILE* f, const Head& h, Rec& r, Sheet& s) {
+        u32 t[7]; if (fread(t, 4, 7, f) != 7 || t[0] != RECTAG || t[1] != 1 || t[2] >= (u32)NSUPPORT || t[3] >= 3 || (int)t[3] != h.shape || t[5] > 1u << 30 || t[6] > t[5] + t[5] / 8 + 64) return false; std::vector<u8> z(t[6]); if (fread(z.data(), 1, z.size(), f) != z.size()) return false;
+        r.start((int)t[2], (int)t[3]); r.log.resize(t[5]); if (!unpack(z, r.log.data(), r.log.size()) || !r.check()) return false; if (t[4]) { Head q = h; q.studio = 0; if (!readChunks(f, q, s)) return false; } return true;
     }
     // Version 7, for a painting that has dried through and will not be worked into: only its surface, on cells of mm (see finish.h).
     // It opens like any other and can be painted over, but the coats under the surface are gone.
@@ -595,14 +696,16 @@ struct App {
     // Everything is read and checked before the painting on the easel is touched.
     bool load_(const char* path) {
         FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 7 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
-        int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver >= 6 ? !inUse() || !(h.ver == 7 ? readFinished(f, h, s) : readChunks(f, h, s)) : !readLayers(f, h, inUse, s)) return false;
-        if (h.ver == 6) { u32 lights[2] = {}; Scene c; if (fread(lights, 4, 2, f) == 2 && lights[0] == 0x4e454353 && lights[1] == sizeof c && fread(&c, sizeof c, 1, f) == 1) { c.tidy(); scene = c; } }
+        int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver >= 6 ? !inUse() || !(h.ver == 7 ? readFinished(f, h, s) : readChunks(f, h, s)) : !readLayers(f, h, inUse, s)) return false; Rec was; Sheet start; Rec::Hush hush(rec);
+        if (h.ver == 6) { u32 lights[2] = {}; Scene c; if (fread(lights, 4, 2, f) == 2 && lights[0] == 0x4e454353 && lights[1] == sizeof c && fread(&c, sizeof c, 1, f) == 1) { c.tidy(); scene = c; Rec r; Sheet q; if (readRec(f, h, r, q)) { was = std::move(r); start = std::move(q); } } }
         const Lay L = s.L; u64 any = 0; for (auto& e : s.h) any |= e.mask;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
         const float sheet = L.B / L.z; float size_ = sheet / 64; for (float q : SHEETS) if (fabsf(size_ / q - 1) < .05f) size_ = q; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { vk.sheetS = size_; const int b = tmin(L.B, vk.blockFor(L.z)); setGrid(L.z * b / L.B, b, false); }
         const int more = layersFor(had[0]); if (more || had[1] > 1) while ((more && !vk.addExtra(more)) || (had[1] > 1 && !vk.addTech(2))) { int b = g_B - (g_B > 64 ? 32 : 8); if (b < 24) fatal("Not enough graphics memory for this painting"); setGrid(L.z * b / L.B, b, false); }
         if (had[1] == 1 && !vk.techOn && vk.roomy()) vk.addTech(1); st.on = false; ops.clear(); newCanvas(h.support, h.shape); if (had[1] > 1) vk.addTech(2); ops.clear(); blankRegion(0); blankRegion(1); use = h.ver >= 5 ? had[0] & 1023 : 0; for (int l = 0; l < NALL; l++) if (any >> l & 1) for (int k = 0; k < 10; k++) if (Renderer::idle(l, ~(1 << k))) use |= 1 << k;
-        type = h.type; thin = TYPE[type].thin; med = 0; tilt = h.tilt; studio = h.studio; adopt(s); reload(true); return true;
+        type = h.type; thin = TYPE[type].thin; med = 0; tilt = h.tilt; studio = h.studio; adopt(s);
+        // from here on it is recorded further, if it was from the start
+        was.off = rec.off; rec = std::move(was); recStart = std::move(start); if (!rec.on) rec.log.clear(); struct Loud { Rec& r; ~Loud() { r.off++; } } loud{ rec }; rec.off--; reload(true); return true;
     }
     // Version 6: chunk by chunk
     bool readChunks(FILE* f, const Head& h, Sheet& s) {
