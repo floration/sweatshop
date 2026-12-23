@@ -92,21 +92,28 @@ void inside(vec3 kt, vec3 m, float n, inout vec4 S, inout vec3 X, out vec3 k, ou
 // ---- a hollow in the stone
 int pocketHit(vec3 p, vec3 d, vec3 k, inout float t, out vec3 m) {   // does the ray meet the pocket before the facet at t? If so t and m become the pocket's
     m = d; int pk = int(q.fx.w + .5), at = base + cnt; if (pk == 0) return 0; float x;
-    if (pk == PK_GRID) { vec4 c = pl[at * 2]; vec3 v = p - c.xyz, h; float b = dot(v, d), D = b * b - dot(v, v) + c.w * c.w; if (D <= 0.) return 0; D = sqrt(D); float t0 = max(-b - D, 0.), t1 = min(-b + D, t); if (t1 <= t0) return 0; float mu = grid(at, k, lam, rnd(), .022, h); if (mu < 1e-3) return 0; x = t0 - log(max(1. - rnd(), 1e-7)) / mu; if (x >= t1) return 0; t = x; m = dot(d, h) > 0. ? h : -h; return pk; }
+    if (pk == PK_GRID || pk == PK_SHIFT) {
+        vec4 c = pl[at * 2]; vec3 v = p - c.xyz, h; float b = dot(v, d), D = b * b - dot(v, v) + c.w * c.w; if (D <= 0.) return 0; D = sqrt(D); float t0 = max(-b - D, 0.), t1 = min(-b + D, t); if (t1 <= t0) return 0; int n = pk == PK_SHIFT ? 10 : 1; float L = (t1 - t0) / float(n);
+        for (int i = 0; i < n; i++) { float a = t0 + float(i) * L, mu = grid(at, k, lam, rnd(), .022, spacing(at, pk, p + d * (a + .5 * L)), h); if (mu < 1e-3) continue; x = -log(max(1. - rnd(), 1e-7)) / mu; if (x < L) { t = a + x; m = dot(d, h) > 0. ? h : -h; return pk; } } return 0; }
     vec3 w; if (!wall(at, pk, p, d, false, x, w) || x >= t) return 0; t = x; m = w; return pk;
 }
 float gasGlow(int f) {   // a gas with current through it shines in its own lines
-    if (mode == 5 || f < 2) return 0.; if (f == 2) return 5. * (bell(lam, 640., 5.) + .8 * bell(lam, 614., 5.) + .55 * bell(lam, 588., 4.) + .5 * bell(lam, 703., 6.)); if (f == 3) return 4. * (bell(lam, 420., 6.) + .55 * bell(lam, 434., 5.) + .45 * bell(lam, 697., 6.) + .12 * bell(lam, 480., 9.)); return 1.6 * bell(lam, 467., 7.) + .9 * bell(lam, 485., 9.) + .5 * bell(lam, 540., 70.);
+    if (mode == 5 || f < 2 || f > 4) return 0.; if (f == 2) return 5. * (bell(lam, 640., 5.) + .8 * bell(lam, 614., 5.) + .55 * bell(lam, 588., 4.) + .5 * bell(lam, 703., 6.)); if (f == 3) return 4. * (bell(lam, 420., 6.) + .55 * bell(lam, 434., 5.) + .45 * bell(lam, 697., 6.) + .12 * bell(lam, 480., 9.)); return 1.6 * bell(lam, 467., 7.) + .9 * bell(lam, 485., 9.) + .5 * bell(lam, 540., 70.);
 }
 bool stayed(vec2 R, inout vec4 S, float c) {   // reflect or go on, by chance, with the odds this polarization has. The light carried stays the same either way
     float P = clamp(.5 * (R.x + R.y) + .5 * (R.x - R.y) * S.y / max(S.x, 1e-9), 0., 1.); if (rnd() < P) { S = mueller(S, R.x, R.y, c, 0.) / max(P, 1e-6); return true; } vec2 T = 1. - R; S = mueller(S, T.x, T.y, sqrt(max(T.x * T.y, 0.)), 0.) / max(1. - P, 1e-6); return false;
 }
 void across_(vec3 dir, vec3 m, inout vec4 S, inout vec3 X) { vec3 s = cross(dir, m); float l = length(s); if (l > 1e-4) turn(S, X, normalize(dir), s / l); }
+vec3 bumpy(vec3 m, vec3 d, float r) { if (r <= 0.) return m; vec3 b = normalize(m + r * .55 * (vec3(rnd(), rnd(), rnd()) + vec3(rnd(), rnd(), rnd()) - 1.)); return dot(b, d) > .02 ? b : m; }   // a wall the laser left rough: every ray meets its own little slope
+void keepSide(vec3 m, float want, inout vec3 k, inout vec3 d) { if (dot(d, m) * want < 0.) { d -= m * (2. * dot(d, m)); k -= m * (2. * dot(k, m)); } }   // but no slope may send it through the wall it bounced off
 void through(int pk, vec3 m, float n, inout vec3 p, inout vec3 k, inout vec3 d, inout vec4 S, inout vec3 X, inout float glow) {   // the ray is at a wall of the pocket: follow it until it is back in the stone
-    int at = base + cnt; vec4 f = pl[at * 2 + 1]; float ng = f.w, km = dot(k, m), nk = length(k), cin = max(abs(km) / nk, 1e-5); vec3 kt = k - m * km; if (pk == PK_GRID) { inside(kt, m, n, S, X, k, d); return; } across_(d, m, S, X);
-    if (pk == PK_GAP) { vec2 R = film(cin, nk, ng, f.y, lam); if (stayed(R, S, sqrt(R.x * R.y))) inside(kt, m, n, S, X, k, d); else inside(kt, -m, n, S, X, k, d); return; }
-    float kk = dot(kt, kt) / (ng * ng); if (kk >= 1.) { float w = sqrt(max(dot(kt, kt) - ng * ng, 0.)) / nk, nn = ng * ng / (nk * nk), ph = 2. * (atan(w, cin) - atan(w, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); inside(kt, m, n, S, X, k, d); return; }
-    float ct = sqrt(1. - kk); vec2 a = amps(cin, ct, nk, ng); if (stayed(a * a, S, a.x * a.y)) { inside(kt, m, n, S, X, k, d); return; } d = normalize(kt / ng + m * ct); float g = gasGlow(int(f.z + .5));
-    for (int i = 0; i < 60; i++) { float t; wall(at, pk, p, d, true, t, m); p += d * t; glow += S.x * g * t; float ci = max(dot(d, m), 1e-5); kt = (d - m * ci) * ng; float c2 = 1. - dot(kt, kt) / (n * n); across_(d, m, S, X); if (c2 > 0.) { a = amps(ci, sqrt(c2), ng, n); if (!stayed(a * a, S, a.x * a.y)) { inside(kt, -m, n, S, X, k, d); return; } } d = normalize(d - m * (2. * ci)); }
-    inside(kt, -m, n, S, X, k, d);
+    int at = base + cnt; vec4 f = pl[at * 2 + 1]; const int fill = int(f.z + .5); const float rough = pl[at * 2 + 4].z; const bool gridded = pk == PK_GRID || pk == PK_SHIFT; vec3 flat_ = m; if (!gridded && pk != PK_SHEET) m = bumpy(m, d, rough);
+    float ng = fillN(at, lam), km = dot(k, m), nk = length(k), cin = max(abs(km) / nk, 1e-5); vec3 kt = k - m * km; if (gridded) { inside(kt, m, n, S, X, k, d); return; }
+    if (pk == PK_SHEET) { float u = rnd(), w = .42 * (1. - rough); if (u < 2. * w) { vec3 x = kt + pl[at * 2 + 3].xyz * ((u < w ? 1. : -1.) * lam / f.y); if (dot(x, x) < .998 * n * n) kt = x; } inside(kt, -m, n, S, X, k, d); return; }   // fine lines written in a flat sheet: most light leaves in the two first orders, violet the least turned and red the most
+    across_(d, m, S, X); if (fill == IN_GOLD) { if (mode != 5) S *= goldBack(lam, cin); inside(kt, m, n, S, X, k, d); keepSide(flat_, -1., k, d); return; }
+    if (pk == PK_GAP) { vec2 R = film(cin, nk, ng, f.y, lam); if (stayed(R, S, sqrt(R.x * R.y))) { inside(kt, m, n, S, X, k, d); keepSide(flat_, -1., k, d); } else { inside(kt, -m, n, S, X, k, d); keepSide(flat_, 1., k, d); } return; }
+    float kk = dot(kt, kt) / (ng * ng); if (kk >= 1.) { float w = sqrt(max(dot(kt, kt) - ng * ng, 0.)) / nk, nn = ng * ng / (nk * nk), ph = 2. * (atan(w, cin) - atan(w, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); inside(kt, m, n, S, X, k, d); keepSide(flat_, -1., k, d); return; }
+    float ct = sqrt(1. - kk); vec2 a = amps(cin, ct, nk, ng); if (stayed(a * a, S, a.x * a.y)) { inside(kt, m, n, S, X, k, d); keepSide(flat_, -1., k, d); return; } d = normalize(kt / ng + m * ct); keepSide(flat_, 1., k, d); float g = gasGlow(fill), ab = mode == 5 ? 0. : fillAbsorb(fill, lam);
+    for (int i = 0; i < 60; i++) { float t; wall(at, pk, p, d, true, t, flat_); p += d * t; glow += S.x * g * t; S *= exp(-ab * t); m = bumpy(flat_, d, rough); float ci = max(dot(d, m), 1e-5); kt = (d - m * ci) * ng; float c2 = 1. - dot(kt, kt) / (n * n); across_(d, m, S, X); if (c2 > 0.) { a = amps(ci, sqrt(c2), ng, n); if (!stayed(a * a, S, a.x * a.y)) { inside(kt, -m, n, S, X, k, d); keepSide(flat_, 1., k, d); return; } } d = normalize(d - m * (2. * ci)); keepSide(flat_, -1., k, d); }
+    kt *= min(1., .99 * abs(n) / max(length(kt), 1e-6)); inside(kt, -m, n, S, X, k, d); keepSide(flat_, 1., k, d);   // sixty times round a hard heart: let it out
 }

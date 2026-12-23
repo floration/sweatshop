@@ -75,9 +75,16 @@ The Inside tab at the top left puts a hollow in the stone, where you choose its 
   Faceted hole  flat walls, like a second stone made of nothing; pick its sides and slopes
   Thin gap      two walls 10 to 1500 nanometers apart, which pass some colors and send others back, like a soap film
   Tiny grid     rows of holes 80 to 320 nanometers apart, as in opal. Each set of rows mirrors one pure color
-  Fill it with vacuum, air, or neon, argon or xenon with a current through it. Vacuum and air look the same: no gas bends light
-  enough to see. In a round brilliant diamond the grid more than doubles the fire of the finished picture and makes it
-  brighter; the gap adds some fire; the bubble and the faceted hole take a little away. No hollow really improves Wildfire. Your hollow stays when you change the cut or the material, and the side view draws it in blue.
+  Rainbow grid  a grid packed tight at the bottom and loose at the top, so each height mirrors its own color
+  Rainbow sheet a flat sheet of fine lines, 300 to 4000 nanometers apart, that fans light into spectra like a CD
+  Fill the bubble or the faceted hole with vacuum, air, glowing neon, argon or xenon, water, ruby, rutile or solid gold; the gap
+  and the tiny grids hold vacuum or air. Vacuum and air look the same: no gas bends light enough to see.
+  Laser roughness is how sloppily the hollow was made: frosted walls, or holes that miss their rows.
+  In the finished pictures of a round brilliant diamond, both grids more than double the fire and make it brighter, and 10%
+  roughness makes the tiny grid slightly better still, because more colors find rows that fit. The rainbow sheet gives a
+  little less fire but the most light. The gap adds some fire; the empty bubble and faceted hole take a little away. No
+  empty hollow in our search really improved Wildfire. Your hollow stays when you change the cut or the material, and the
+  side view draws it in blue.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 
@@ -103,7 +110,9 @@ The big stone in the cut lab gets the slow, proper version:
   Twenty-one colored stones absorb in bands (ruby, emerald, sapphire, neodymium glass...). Alexandrite is not told to change
   color: the same bands pass blue-green out of daylight and dark red out of candlelight.
   At a hollow each ray reflects or crosses by the same Fresnel rules, and total reflection happens there too. The thin gap uses
-  the exact thin-film formula, including light that leaks across a gap too thin to stop it. The grid follows Bragg's law.
+  the exact thin-film formula, including light that leaks across a gap too thin to stop it. The grids follow Bragg's law
+  and the rainbow sheet the grating law. Water, ruby and rutile fillings bend each color by their own Sellmeier curve, and
+  ruby and rutile absorb by wavelength.
   Lights have real kinds of spectra: glowing filaments and flames, sun and blue sky, LEDs, a near-violet black light.
   Aerogel and gummy candy scatter the light around inside.
 Light keeps bouncing until next to nothing is left. Press "Keep turning" to stop the stone and the picture is averaged for as
@@ -115,8 +124,9 @@ light that came in equals what landed, left and was soaked up. A stone that bend
 were not there.
 Still simplified: the room is a made-up studio, not a scan of a real one. On the table, light that lands on the paper does
 not bounce on to other things, the balls and card throw no light on the stone's surroundings beyond one steel reflection,
-glowing gas lights up the stone but not the table, the tiny grid is treated as perfectly regular and its holes do not lower
-the stone's own index, the quick views follow only the strongest way past a hollow, opal, moonstone and needles only scatter or tint what passes, and the lamp's own glare in the stone is dimmed. Band
+glowing gas lights up the stone but not the table, the holes of a tiny grid do not lower the stone's own index, a
+rutile filling does not double what you see, the rainbow sheet sends a fixed 84% of the light into its two first rainbows,
+roughness and the color of the gold are set by eye, "Colors spread by" ignores frosted walls, the quick views follow only the strongest way past a hollow, opal, moonstone and needles only scatter or tint what passes, and the lamp's own glare in the stone is dimmed. Band
 strengths are set by eye, other stones are tinted by plain color, and opal, moonstone, labradorite, needles, fluorescence
 and the metals are approximations.
 
