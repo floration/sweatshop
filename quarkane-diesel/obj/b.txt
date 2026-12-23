@@ -1,0 +1,149 @@
+main.cpp
+C:\Users\user\Desktop\Goochie\sweatshop\quarkane-diesel\src\r.h(109): warning C4805: '!=': unsafe mix of type 'int' and type 'const bool' in operation
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceec8db0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceec8db0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceec8db0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceec8db0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceecc330
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceecc330
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceecc330
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceecc330
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceec8db0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+(Warning - This VUID has now been reported 10 times, which is the duplicate_message_limit value, this will be the last time reporting it).
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x220ceec8db0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b4f220
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b53bc0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b4f220
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b53bc0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b4f220
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b53bc0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b4f220
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b53bc0
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b4f220
+    [1] VkPipeline 0x1720000000172
+
+Validation Warning: [ Undefined-Value-ShaderOutputNotConsumed-DynamicRendering ] | MessageID = 0x46877e3e
+(Warning - This VUID has now been reported 10 times, which is the duplicate_message_limit value, this will be the last time reporting it).
+vkCmdDrawIndexed(): Inside [VK_SHADER_STAGE_FRAGMENT_BIT] it writes to [Output variable, Location 1, "out.var.SV_Target1"] but there is no VkRenderingInfo::pColorAttachments[1] and this write is unused.
+Spec information at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-fragmentoutput
+Objects: 2
+    [0] VkCommandBuffer 0x229a8b53bc0
+    [1] VkPipeline 0x1720000000172
+
+ph 2 er  frames 7115 avg 5.12ms p50 4.03 p99 29.11 max 226.38 alive 0.93 | snd voices 56 blk 0.209ms peak 0.95 rms 0.1603 | part 10406 beams 18 lights 218 ui 1236 | misp 87 rep 0 cmds 4623 kf 6 score 3
+ok
+ph 2 er  frames 1690 avg 15.60ms p50 5.18 p99 103.78 max 171.33 alive 0.82 | snd voices 56 blk 0.159ms peak 0.95 rms 0.1844 | part 50956 beams 51 lights 200 ui 1266 | misp 98 rep 0 cmds 3149 kf 6 score 1
+ok
+BUILD OK

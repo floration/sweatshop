@@ -1,0 +1,116 @@
+#pragma once
+#include "a.h"
+enum{wNO,wLE,wYO,wSW,wMA,wEC,wHA,wPI,wGL,wPR,wBO,wME,wSE,wSP,wBA,wTE,wLO,wOR,wVO,wLS,wMO,wFR,wBE,wJA,wNE,wAN,wCY,wLC,wHM,wN};
+enum{gNO,gAX,gMR,gFL,gRO,gSH,gN};
+enum{pNO,pHO,pMI,pWH,pJE,pCO,pBA,pN};
+enum{dVO=100,dCR,dTE,dSU};
+enum{b1=1,b2=2,bJ=4,bK=8,bR=16,bG=32};
+enum{eJU,eDA,eWJ,eAJ,eBL,eCJ,eJP,eSL,eFA,eFI,eRE,eNA,eWA,eWD,eZI,eZO,eSN,eMX,eGU,eDI,ePN,eBO,eDM,eHT,eBM,eFX,eOB,eRS,eTX,eSD,eXP,eN};
+enum{sDI,sDQ,sIN,sOU,sID,sFI,sSA,sRL,sST,sCK,sTH};
+const F GV=850,VH=30;const int ZT=60,TK=8;const V b0(-16,-16,-24),b9(16,16,40);
+struct D{const char*n;B c;int cl,rl,si,rf,rg;B sa;F dm,ss,kb,sr,nd,nk,sp,g,rs,sd,r0,r1,ry;int rc;B st;};
+inline const D wd[wN]={{""},
+{"leech",0,0,0,150,260,95,0,14,1,10,0,0,0,0,0,0,.17f,0,0,0,1500},
+{"yoyo",0,0,0,150,550,400,1,20,1,35,0,0,0,1500,0,0,0,0,0,0,1500},
+{"swapper",3,2,1800,350,700,2500,1,15,1,0,0,0,0,1900,0,0,0,165,135,10,1500},
+{"magnet",3,2,2200,350,900,1000,1,15,1,0,0,0,0,0,0,0,0,110,90,10,1500},
+{"echo",2,8,1700,350,280,5000,0,14,1,15,0,0,0,3200,0,0,0,143,117,15,1500},
+{"haunt",2,4,2000,350,750,1900,0,36,1,30,0,0,0,1150,0,0,0,187,153,15,1500},
+{"pinball",2,4,1900,350,600,7000,1,16,.5f,60,0,0,0,1000,.35f,1,0,198,162,15,1500},
+{"glue",2,5,2000,350,550,5000,0,16,1,0,0,0,0,1200,1,0,0,176,144,15,1500},
+{"prism",1,6,2000,350,700,5000,0,92,1,50,0,28,0,0,0,0,0,165,135,20,1500},
+{"boomerang",3,1,2500,150,400,4000,1,30,1,40,0,0,0,1500,0,0,0,99,81,20,1500},
+{"meteor",2,2,2300,750,850,4000,1,65,.7f,130,170,10,50,0,0,0,0,132,108,10,1500},
+{"serpent",1,4,650,750,900,6000,0,48,.7f,100,125,10,50,1050,0,0,0,220,180,10,1500,1},
+{"splitter",1,10,1900,350,330,1600,0,17,1,20,0,0,0,1900,0,0,0,132,108,20,1500},
+{"balloon",3,2,2300,150,500,1500,1,8,1,0,0,0,0,1700,.15f,0,0,88,72,10,1500},
+{"tesla",1,45,2200,350,100,800,0,5,1,4,0,3,0,0,0,0,0,13.2f,10.8f,14,1500},
+{"longshot",1,3,2200,750,1000,9001,0,100,1,80,0,18,0,0,0,0,0,286,234,5,1500},
+{"orbit",1,6,1300,350,150,2000,0,22,1,30,0,12,0,2400,0,0,0,22,18,5,1500},
+{"voodoo",3,1,2600,150,600,2000,1,10,1,5,0,0,0,2800,0,0,0,110,90,10,1500},
+{"leash",2,2,2200,350,700,1500,1,18,1,0,0,0,0,2400,0,0,0,187,153,10,1500},
+{"mousetrap",3,3,2600,150,450,30000,1,40,1,0,0,0,0,900,1,0,0,66,54,10,1500},
+{"frog",3,2,2600,150,500,7000,1,42,.5f,110,130,10,50,700,1,0,0,77,63,10,1500},
+{"bees",2,3,2300,350,800,4500,1,6,1,6,0,0,0,650,0,.8f,.25f,121,99,15,1500},
+{"jackpot",1,12,1800,350,300,5000,0,22,.5f,25,125,8,20,2800,0,0,0,143,117,25,1500},
+{"needle",4,24,1500,350,85,2200,0,5,0,4,0,0,0,1300,0,0,.035f,40,20,30,1000},
+{"anvil",4,1,1500,750,300,6000,1,50,.3f,110,210,10,50,1050,1,0,0,110,90,20,500},
+{"cyclone",4,1,3200,350,400,650,1,40,.5f,130,170,10,60,850,0,0,0,80,70,10,500},
+{"lance",4,3,2000,750,350,9001,0,85,1,120,0,15,20,0,0,0,0,120,100,15,500},
+{"hammer",4,0,0,350,800,170,0,40,1,110,0,15,0,0,0,0,0,0,0,0,500}};
+struct GD{const char*n;int us,si,ut,ck,so;F dm,kb,nd,nk,sr;int to;F sp,ns,g,rs;};
+inline const GD gd[gN]={{""},{"axe",2,150,50,700,450,60,100,30,0,0,5000,2500,2000,1,1},{"martyr",1},{"flash",2,150,50,1200,450,10,80,0,120,300,1500,1500,1000,1,.5f},{"rocket",2,0,200,0,100,10,100,10,50,120,10000,1400,1400,.25f,0},{"shuriken",4,0,150,0,250,25,60,0,0,0,5000,4000,4000,0,0}};
+struct PD{const char*n;F h;V s;F w,mx,ss,ga,aa,fr;};
+inline const PD pd[pN]={{""},{"hooligan",100,V(1),1,400,400,24,.5f,16},{"midget",70,V(.8f,.8f,.75f),.6f,420,420,18,.5f,16},{"wheel",90,V(.9f),.9f,1000,1000,1.9f,.1f,2.5f},{"jetpack",80,V(1),1,300,300,6,.5f,4.5f},{"courier",75,V(1),.8f,440,440,26,.8f,14},{"bastion",140,V(1),1.8f,320,300,15,.35f,16}};
+struct C{U s=0,t=0;signed char f=0,r=0;H b=0,p=0;B ms=TK,w=0;F x=0,y=0;H e()const{return H(s*40503u>>4);}};
+struct P{V o,v,a;F sn,ss,jb;Z nf,ns,zt,wt;B gr,h1,h2,sm;B w[5],am[5];B wp,pw,lw,gt,ga,ug,pg,ws,pk,on;Z fz,zz;};
+struct Bd{V o,mn,mx;B on=0,tm=0,e=0;};
+struct Ev{int k=0,e=0;Q p=0;V o,a;st x;};
+inline Bd*bd=0;inline std::function<void(int,Q)>pe;inline std::function<void(int,int,bool)>pu;
+T wt(V a,V l,V h,V b,int k);
+inline F cap(V a,V b,V p,F h0,F h1,F r,V&n){V d=b-a;F be=2;auto sp=[&](V c){V m=a-c;F A=l2(d),B_=dt(m,d),C_=l2(m)-r*r;if(C_<=0){be=0;n=nz(m);return;}F q=B_*B_-A*C_;if(q<0||A<=0)return;F t=(-B_-sqrtf(q))/A;if(t>=0&&t<=1&&t<be){be=t;n=nz(a+d*t-c);}};
+V m=a-p;F A=d.x*d.x+d.y*d.y,B_=m.x*d.x+m.y*d.y,C_=m.x*m.x+m.y*m.y-r*r;if(A>1e-9f){F q=B_*B_-A*C_;if(q>=0){F t=(-B_-sqrtf(q))/A,z=m.z+d.z*t;if(t>=0&&t<=1&&z>=h0&&z<=h1){be=t;n=nz(fl(m+d*t));}}}if(C_<=0&&m.z>=h0&&m.z<=h1){n=nz(-d);return 0;}sp(p+up(h0));sp(p+up(h1));return be;}
+inline F bx(V a,V d,V l,V h,V&n){F t0=-1,t1=1;int k=-1;bool in=true;fo(i,3){if(a[i]<=l[i]||a[i]>=h[i])in=false;if(fabsf(d[i])<1e-9f){if(a[i]<=l[i]||a[i]>=h[i])return 2;continue;}F u=(l[i]-a[i])/d[i],w=(h[i]-a[i])/d[i];if(u>w)std::swap(u,w);if(u>t0){t0=u;k=i;}t1=mn(t1,w);}if(in)return -1;if(t0>=t1||k<0||t0<-.0001f)return 2;n=V();n[k]=d[k]>0?-1.f:1.f;return mx(0,t0);}
+inline T tr(V a,V l,V h,V b,int ig,int k,int tm=0,Bd*q=bd){T t;if(k&5)t=wt(a,l,h,b,k);else t.e=b;if((k&2)&&q){V d=b-a;bool pt=l==h;fo(i,16)if(q[i].on&&i+1!=ig&&(!tm||q[i].tm!=tm)){V n;F f;Bd&y=q[i];if(pt){F r=y.mx.x;f=cap(a,b,y.o,y.mn.z+r,y.mx.z-r,r,n);}else{f=bx(a,d,y.o+y.mn-h,y.o+y.mx-l,n);if(f<0)continue;}if(f<t.f){t.f=f;F L=ln(d);if(!pt&&L>0)t.f=mx(0,f-.03125f/L);t.n=n;t.i=i+1;t.a=0;t.e=a+d*t.f;}}}return t;}
+inline T tp(V a,V b,int ig,int k,Bd*q=bd){return tr(a,V(),V(),b,ig,k,0,q);}
+inline V cv(V v,V n){F d=dt(v,n);return v-n*(d<0?d*1.0001f:d/1.0001f);}
+struct L{P*p;C c;V o,v,po,f,r,u,gp,l,h;F d,fp,sp,ms,ga,aa,fr;int ge,tm,id,la;F stp;};
+inline L m;
+inline T mt_(V a,V b){return tr(a,m.l,m.h,b,m.id,7,m.tm);}
+inline F n2(V&v){F l=lh(v);if(l>0)v.x/=l,v.y/=l;return l;}
+inline int sl(){V q[5];F rt=m.d;int bk=0,n=0;V lv=m.o;if(m.ge>=0&&m.gp.z==1&&m.v.z<0)m.v.z=0;fo(mv,4){T t=mt_(m.o,m.o+m.v*rt);if(t.a){m.o=lv;return 2;}if(t.f>0)m.o=lv=t.e;if(!t.h())break;bk|=1;if(t.n.z<.05f)bk|=4;rt-=t.f*rt;bool s=false;fo(i,n)if(dt(t.n,q[i])>.95f){m.v+=t.n;s=true;break;}if(s)continue;if(n>=5){m.v=V();return 2;}q[n++]=t.n;fo(i,n){if(dt(m.v,q[i])>=.05f)continue;m.v=cv(m.v,q[i]);fo(j,n){if(j==i||dt(m.v,q[j])>=.05f)continue;m.v=cv(m.v,q[j]);if(dt(m.v,q[i])>=.05f)continue;V d=nz(cx(q[i],q[j]));m.v=d*dt(d,m.v);fo(k,n){if(k==j||k==i||dt(m.v,q[k])>=.05f)continue;m.v=V();break;}}}}return bk;}
+inline void ssl(){V io=m.o,iv_=m.v;int bk=sl();if(!bk)return;struct{V e,v,n;}q[5]={{m.o,m.v,V()}};int n=1;fo(i,4){F s=(i+1)/4.f*18;T u=mt_(io,io+up(s));if(!i&&u.f==0)break;m.o=u.e;m.v=iv_;sl();T d=mt_(m.o,m.o-up(s));if(!d.h()||d.n.z>=.7f)q[n++]={d.e,m.v,d.n};if(u.h())break;}int b=0;F bs=l2(q[0].e-io);fr(i,1,n){F d=l2(q[i].e-io);if(d>bs)bs=d,b=i;}m.o=q[b].e;m.v=q[b].v;if(!b)return;V N=q[b].n;if(bk&4)m.stp=m.o.z-m.po.z;F hs_=lh(iv_);if(hs_>0&&N.z>=.7f){if(N.z>=.95f)m.v=iv_;else{n2(m.v);m.v.x*=hs_;m.v.y*=hs_;}}m.v.z=q[0].v.z;}
+inline void ac(V d,F w,F a){if(m.p->nf>0)return;F s=w-dt(m.v,d);if(s<=0)return;m.v+=d*mn(a*m.d*w,s);}
+inline bool sA(F n){return m.p->sn>=n*m.d;}
+inline void sU(F n){m.p->sn=mx(0,m.p->sn-n*m.d);}
+inline void sR(F n){m.p->sn=mn(1,m.p->sn+n*m.d);}
+inline void jmp(F s){if(m.la)return;m.ge=-1;if(m.gp.z>0&&m.v.z>0&&m.gp.x*m.v.x+m.gp.y*m.v.y>0)m.v=cv(m.v,m.gp);pe(eJU,0);m.v.z=mx(0,m.v.z)+s;}
+inline void dsh(V d,F s,F us){m.ge=-1;if(m.gp.z>0&&m.v.z<0&&m.gp.x*m.v.x+m.gp.y*m.v.y>0)m.v=cv(m.v,m.gp);d.z=0;if(ln(d)==0){jmp(us);return;}d=nz(d);F uz=mx(0,m.v.z)+us,a=n2(m.v);m.v=d*mx(a,s);m.v.z=uz;pe(eDA,fabsf(m.sp)>=fabsf(m.fp)?(m.sp<0?1:2):(m.fp<0?3:0));}
+inline bool wal(bool z,V&n){V l=fl(m.l),h=fl(m.h);F bf=1;bool ok=false;fo(i,12){F t=2*pi*i/12.f;V d(m.h.x*cosf(t)+m.v.x*.015f,m.h.y*sinf(t)+m.v.y*.015f,z?m.h.z*cosf(t)+m.v.z*.015f:0);T q=tr(m.o,l,h,m.o+d,m.id,5);if(!q.h())continue;if(q.n==V())break;if(q.f<bf&&fabsf(q.n.z)<.3f){bf=q.f;n=q.n;ok=true;}}return ok;}
+inline bool wjp(F ds,F us,F bn){T t=mt_(m.o,m.o-up(8.1f));F hs_=lh(m.v);if((hs_>ds&&m.v.z>8)||!t.h()||t.n.z<.7f){V n;if(!wal(false,n))return false;F oz=m.v.z;m.v.z=0;hs_=n2(m.v);m.v=cv(m.v,n)+n*bn;hs_=mx(hs_,m.ms);m.v=nz(m.v)*hs_;m.v.z=mx(oz,us);pe(eWJ,H(int((atan2f(n.y,n.x)/pi*.5f+.5f)*65535)));return true;}return false;}
+inline bool shu(const P&p){return p.pk==pBA&&p.on&&p.sm==1&&p.sn>0;}
+inline void ab1(bool k){P&p=*m.p;bool g=m.ge>=0||m.la;switch(p.pk){
+case pHO:if(p.sm==0)sR(1.5f);if(!g)return;p.sm=0;if(k)jmp(260);break;
+case pMI:p.jb=mx(0,p.jb-m.d);if(m.ge>=0)p.sm=0;if(!k){p.h1=0;return;}if(m.ge<0){if(!p.h1&&sA(.15f)){if(wjp(550,371.875f,.4f)){p.jb=.05f;p.sm=1;p.sn=0;}p.h1=1;}}else{jmp(280);p.h1=1;}break;
+case pWH:{if(k){if(p.ss>0&&!p.h1){jmp(500);p.ss=0;}p.h1=1;}else p.h1=0;p.ss=mx(0,p.ss-m.d);T t=mt_(m.o,m.o-up(18));if(m.ge<0&&p.sm==2&&t.n.z<.7f&&!m.la&&t.f>0){V n;if(!wal(true,n))return;V w=m.v;w.z=mx(0,w.z);F s=ln(w);m.v=cv(m.v,n);if(s>250)m.v+=n*(s*.4f);}}break;
+case pJE:if(k){p.jb=mx(0,p.jb-m.d);if(!p.h1)p.jb=.06f;if(m.ge>=0&&p.jb!=0)jmp(230);p.h1=1;if(sA(.1f)&&!m.la&&p.sm!=3&&!p.h2){p.sm=1;sU(.1f);if(m.v.z<=82)m.v.z=mn(m.v.z+1550*m.d,82);else m.v.z+=GV*.7f*m.d;m.ge=-1;pe(eJP,0);}}else p.h1=0;if(p.sn<.01f)p.sm=2;if(m.ge>=0||m.la){if(p.sm==2)p.sm=3;else if(p.sm==1)p.sm=0;}break;
+case pCO:{if(g)p.ss=1;if(!k){p.h1=0;return;}bool j=!p.h1;p.h1=1;if(g)jmp(260);else if(j&&p.ss>0){p.ss=0;V w=fl(m.f*m.fp+m.r*m.sp);if(ln(w)>.01f)m.v=nz(w)*mx(lh(m.v),m.ms*.8f);m.v.z=300;pe(eAJ,0);}}break;
+case pBA:{if(p.ss>0){if(g){p.ss=0;pe(eSL,0);}else{m.v=up(-1300);m.fp=m.sp=0;}}if(!k){p.h1=0;return;}bool j=!p.h1;p.h1=1;if(g)jmp(250);else if(j&&p.ss==0&&p.sn>=.35f&&!mt_(m.o,m.o-up(20)).h()){p.sn-=.35f;p.ss=1;}}break;}}
+inline void ab2(bool k){P&p=*m.p;bool g=m.ge>=0||m.la;switch(p.pk){
+case pHO:if(!k)p.h2=0;if(p.nf>0||!k)return;if(m.ge<0){if(p.sn>=.5f&&!p.h2&&wjp(625,371.875f,.4f)){p.sn-=.5f;p.h2=1;p.sm=2;}}else{V d=m.f*m.fp+m.r*m.sp;if(ln(d)<.01f){d=m.f;m.fp=625;}p.h2=1;dsh(d,625,150);}break;
+case pMI:{if(p.sm==0&&!p.h2)sR(1);if(p.nf>0||m.la)return;bool q=false;if(k&&p.jb==0&&sA(.15f))fo(i,2){T t=mt_(m.o,m.o+m.f+m.r*(i?2.f:-2.f));if(t.h()&&t.n.z<.7f&&!t.a)q=true;}if(q){m.la=2;m.fr=5;V w=fl(m.f*m.fp+m.r*m.sp);p.sm=1;p.h2=1;if(w==V())sU(.15f);else{w=nz(w);sU(.3f);}if(m.fp>0)w.z=lp(-1,ul(15,p.a.x,-15),1);m.v=w*300;m.v.z-=30;m.ge=-1;}else p.h2=0;}break;
+case pWH:if(g){p.sm=0;p.ss=.1f;}sR(p.sm==0?.65f:.2f);if(k){if(p.sn==1&&!p.h2){F s=350+ln(m.v)*.55f;p.sm=2;m.v=fw(p.a)*s;p.sn=0;pe(eJU,1);}p.h2=1;}else p.h2=0;break;
+case pJE:if((p.sm==0||p.sm==3)&&!p.h2){sR(.8f);if(p.sn>=.1f)p.sm=0;}if(k&&sA(.4f)&&p.sm!=3){V f,r;av(p.a,&f,&r);V d=f*m.fp+r*m.sp;if(ln(d)<.01f){d=f;m.fp=558;}m.v+=nz(d)*(558*m.d);m.v.z+=930*m.d;m.ge=-1;p.h2=1;p.sm=1;sU(.4f);pe(eJP,1);}else p.h2=0;break;
+case pCO:{p.sm=0;sR(.22f);if(!k){p.h2=0;return;}bool j=!p.h2;p.h2=1;if(!j||p.sn<.5f)return;V d=fl(m.f*m.fp+m.r*m.sp);d=ln(d)<.01f?m.f:nz(d);V s=m.o;T a=mt_(s,s+up(18)),b=mt_(a.e,a.e+d*320),c=mt_(b.e,b.e-up(a.e.z-s.z));F q=ln(c.e-s);if(q<16)return;p.sn-=.5f;m.o=c.e;m.v=d*mx(440,lh(m.v));m.ge=-1;pe(eBL,Q((atan2f(d.y,d.x)/pi*.5f+.5f)*65535)|Q(q)<<16);}break;
+case pBA:{bool w=p.sm==1;if(!k)p.h2=0;bool cr=!p.h2&&p.sn>=.15f,u=k&&p.sn>0&&(w||cr);if(k)p.h2=1;if(u){p.sm=1;sU(.2f);p.ns=Z(ix(p.ns,100));m.ms*=.55f;m.fp*=.55f;m.sp*=.55f;}else{p.sm=0;sR(.25f);}}break;}}
+inline void cat(){if(m.v.z>180){m.p->gr=0;m.ge=-1;return;}auto gt_=[&]{return mt_(m.o,m.o-up(.25f));};T t=gt_();if(t.a){bool ok=false;fo(j,8){V o=m.o+V(j&1?-1.f:1.f,j&2?-1.f:1.f,j&4?-1.f:1.f);if(!mt_(o,o).a){m.o=o;t=gt_();ok=true;break;}}if(!ok)m.o=m.po;}m.gp=t.n;if(!t.h()||t.n.z<.7f){m.ge=-1;m.p->gr=0;}else{m.ge=t.i;m.p->gr=1;}}
+inline void pmv(P&p,const C&c,int id,int tm){m=L();m.p=&p;m.c=c;m.id=id;m.tm=tm;m.ge=-1;m.o=m.po=p.o;m.v=p.v;m.d=c.ms*.001f;m.fp=c.f/127.f;m.sp=c.r/127.f;F fv=mx(0,-m.v.z);const PD&d=pd[p.pk?p.pk:1];m.ms=d.mx;m.fp*=d.mx;m.sp*=d.ss;m.ga=d.ga;m.aa=d.aa;m.fr=d.fr;if(!p.on)return;p.a=V(cl(-90,c.x,90),c.y,0);
+p.ns=Z(ix(0,p.ns-c.ms));p.nf=Z(ix(0,p.nf-c.ms));m.l=b0*d.s;m.h=b9*d.s;av(p.a,&m.f,&m.r,&m.u);m.f=nz(fl(m.f));if(m.f==V())m.f=fw(V(0,p.a.y,0));cat();int og=m.ge;ab1(c.b&bJ);ab2(c.b&bK);
+F s=l2(m.v);if(s<1)m.v.x=m.v.y=0;else{s=sqrtf(s);F dr=0;if((m.ge>=0||m.la)&&p.nf<=0)dr=mx(16,s)*m.fr*m.d;m.v*=mx(0,s-dr)/s;}
+V a=p.a;a.x=n8(a.x)/3;av(a,&m.f,&m.r,&m.u);m.f=nz(fl(m.f));V w=fl(m.f*m.fp+m.r*m.sp);F ws=ln(w);w=nz(w);F zs=p.wp==wLO?.5f:1,ms=lp(m.ms,p.zt/F(ZT),m.ms*zs);ws=mn(ws,ms);
+if(m.la){ac(w,ws,m.ga);F q=GV*m.d;m.v.z=m.v.z>0?mx(0,m.v.z-q):mn(0,m.v.z+q);ssl();}else if(m.ge>=0){if(m.v.z>0)m.v.z=0;ac(w,ws,m.ga);m.v.z=mn(0,m.v.z);if(m.v.x||m.v.y)ssl();}else{F w2=ws,A=dt(m.v,w)<0&&p.nf<=0?1:m.aa;if(m.sp!=0&&m.fp==0&&p.nf<=0){ws=mn(ws,30);A=60;}ac(w,ws,A);if(p.nf<=0&&m.sp==0&&w2!=0){F z=m.v.z;m.v.z=0;F sp=ln(m.v);m.v=nz(m.v);F q=dt(m.v,w),k=4440*q*q*m.d;if(q>0)m.v=nz(m.v*sp+w*k);m.v*=sp;m.v.z=z;}m.v.z-=GV*m.d;ssl();}
+cat();p.o=m.o;p.v=m.v;if(og<0&&m.ge>=0){F q=ul(200,fv-mx(0,-m.v.z),800);if(q>0)pe(eFA,Q(q*255));}}
+inline int si(const P&p,int w){fo(i,5)if(w&&p.w[i]==w)return i;return -1;}
+inline F lsd(F d){return lp(18,c1(d/2200),100);}
+inline V spr(H e,F s){R r(e);return r.d2()*s;}
+inline V fsp(int i,F s){F x=i*2.4f;return V(cosf(x),sinf(x),0)*(s*sqrtf(x));}
+struct Ps{V s,d;T t;};
+inline int prs(V s,V d,int ig,Ps*q,Bd*k=bd){int n=0;while(n<5){Ps&a=q[n++];a.s=s;a.d=d;a.t=tp(s,s+d*5000,ig,7,k);if(a.t.i||l2(a.t.n)<.5f)break;d=nz(d-a.t.n*(2*dt(d,a.t.n)));s=a.t.e+a.t.n*.5f;}return n;}
+inline int jpt(H e){R r(e*777u+5);int k=r.n(100);return k<48?0:k<73?1:k<86?2:k<92?3:k<97?4:5;}
+inline bool asw(P&p){if((p.pw&&p.pw!=p.wp)||(p.pg&&p.ga>0&&!p.ug)){pe(eWD,0);return true;}p.pw=0;p.pg=0;return false;}
+inline void uw(P&p,C c){if(!p.on)return;p.wt=Z(im(32000,p.wt+c.ms));if(c.w&&si(p,c.w)>=0)p.pw=c.w;if(p.ns>0)c.b&=~(b1|b2|bG);if((c.b&bG)&&(c.p&bG))p.pg=1;
+{int i=si(p,p.wp);bool a=i>=0&&(!wd[p.wp].cl||p.am[i]),z=p.wp==wLO&&!p.ug&&(p.ws==sID||(p.ws==sFI&&a));Z l=p.zt;if(z&&(c.b&b2)){p.zt=Z(im(p.zt+c.ms,ZT));if(!l)pe(eZI,p.wp);}else{p.zt=Z(ix(0,p.zt-c.ms));if(!p.zt&&l)pe(eZO,p.wp);}}
+fo(gu,24){int o=p.ws,n=o,k=0;const D&d=wd[p.wp];const GD&g=gd[p.gt];int i=si(p,p.wp);B dm=0;B&am=i>=0?p.am[i]:dm;bool ha=!d.cl||am>0;
+if(!p.wp&&!p.ug){if(o!=sDI&&o!=sDQ)n=sDI;else if(p.pw||p.pg){if(p.pg&&p.ga>0)p.ug=1;else p.wp=p.pw;if(p.pw||p.ug){if(o!=sDQ)pe(eWA,p.ug?1|p.gt<<1:p.wp<<1);n=sIN;}p.pw=0;p.pg=0;}}
+else if(p.ug&&p.gt==gMR){if(o!=sFI)n=sFI;else{auto sg=[&](int s,int t){if(p.ga>=s||p.wt<t)return false;p.ga=B(s);return true;};if(sg(2,0))pe(eSN,1);int bi=768,b=bi;fr(q,3,23){if(sg(q,b))pe(eSN,2);bi=ix(64,int(bi/1.5f));b+=bi;}if(sg(100,2500))pe(eMX,0);}}
+else if(p.ug)switch(o){case sIN:n=asw(p)?sOU:p.wt>=g.si?sCK:o;break;case sCK:if(!(c.b&bG)||!g.ck){pu(p.gt,p.wt,false);p.ga--;n=sTH;}else{p.wt=Z(im(g.ck,p.wt));if(asw(p))n=sOU;}break;case sTH:if(p.wt>=g.ut){p.ug=0;p.pw=p.lw;n=sDI;}break;case sOU:if(p.wt>=g.so){p.ug=0;n=sDI;}break;default:n=sIN;}
+else{auto fi=[&](Q x){pe(eFI,Q(p.wp)|Q(c.e())<<16|Q(p.zt)<<32|x<<48);if(d.cl)am--;};switch(o){case sIN:n=asw(p)?sOU:p.wt>=d.si?sID:o;break;case sOU:if(p.wt>=50){p.lw=p.wp;p.wp=0;n=sDI;}break;case sFI:if(p.wt>=d.rf)n=asw(p)?sOU:sID;break;
+case sID:if(p.wp==wLC){if(ha&&(c.b&b1)){pe(eSN,3);n=sCK;}else if(!ha||((c.b&bR)&&am<d.cl))n=sRL;else if(asw(p))n=sOU;break;}if(c.b&b1){if(ha){fi(0);n=d.sa?sSA:sFI;break;}pe(eNA,p.wt);}if(!ha||((c.b&bR)&&d.cl&&am<d.cl))n=sRL;else if(asw(p))n=sOU;break;
+case sCK:p.wt=Z(im(900,p.wt));if(!(c.b&b1)){fi(Q(p.wt)*255/900);n=sFI;}else if(asw(p))n=sOU;break;
+case sSA:if(c.b&b1){p.wt=Z(im(d.rf,p.wt));if(p.wt>=d.rf&&asw(p))n=sOU;}else{n=sFI;k=1;}break;
+case sRL:if(!p.wt)pe(eRE,p.wp);if(c.p&b1)pe(eNA,p.wt);if(p.wt<d.rl){if(!d.st)am=0;if(asw(p))n=sOU;break;}if(d.st){p.wt=Z(d.rl);n=sST;k=1;}else{am=B(d.cl);n=sID;}break;
+case sST:if(!p.wt)pe(eRE,p.wp);if(p.wt<d.rl){if(asw(p))n=sOU;break;}am++;if((c.b&b1)||am>=d.cl)n=sID;else k=2;break;
+default:n=sIN;}}
+if(n==o&&k!=2)return;p.ws=B(n);if(k!=1)p.wt=0;}}
+inline V eye(const P&p){return p.o+up(VH*pd[p.pk?p.pk:1].s.z);}
+inline void lod(P&p,const B*w,int pk,int gt){memset(p.w,0,5);fo(i,5){p.w[i]=w[i];p.am[i]=B(wd[w[i]].cl);}p.pk=B(pk);p.gt=B(gt);p.ga=B(gd[gt].us);p.sn=1;p.ss=0;p.sm=2;p.wp=0;p.pw=w[1]?w[1]:w[0];p.lw=w[0];p.ws=sDQ;p.wt=0;p.zt=0;p.ug=p.pg=0;}
