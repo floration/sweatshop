@@ -585,6 +585,7 @@ static void growChecks() {
     int bad = 0;
     double slow = 0;
     for (const grow::Preset& p : grow::PRESETS) {
+        if (p.kind == grow::K_EARTH) continue; // there is only one, whatever the seed: earthtest.h
         grow::Made q = grow::madeOf(p);
         double t0 = now_();
         grow::VtxP a = grow::growNow(q, true);

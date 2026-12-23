@@ -55,20 +55,34 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock ggscapes.exe
 set "CLF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc /Iuniversebox_src\include"
-set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib"
+set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib"
+rem tools\pack.cpp squeezes the shaders together. With obj\repack it also makes src\earthdata.inc again, out of the maps in obj\earthsrc
+if not exist obj\pack mkdir obj\pack
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4267 /wd4996 /DNOMINMAX /D_WIN32_WINNT=0x0A00 /Foobj\pack\ /Feobj\pack.exe tools\pack.cpp /link ole32.lib oleaut32.lib windowscodecs.lib
+if errorlevel 1 (echo BUILD FAILED: tools\pack.cpp & exit /b 1)
+call :pack || exit /b 1
 if not defined ORIG goto ship1
 rem the tester is a build of its own, so nothing of it ends up in the program
-cl %CLF% %ORIG% /Foobj\test\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp %LIBS%
+cl %CLF% %ORIG% /Foobj\test\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 :ship1
-cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp %LIBS%
+cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock ggscapes.exe
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iuniversebox_src/include -o ggscapes.exe src/main.cpp src/ubxsky.cpp -lgdi32 -luser32 -lshell32
+g++ -std=c++17 -O2 -static -DNOMINMAX -D_WIN32_WINNT=0x0A00 -o obj/pack.exe tools/pack.cpp -lole32 -loleaut32 -lwindowscodecs -luuid || (echo BUILD FAILED: tools\pack.cpp & exit /b 1)
+call :pack || exit /b 1
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iuniversebox_src/include -o ggscapes.exe src/main.cpp src/ubxsky.cpp src/earth.cpp -lgdi32 -luser32 -lshell32 -lole32 -lwindowscodecs -luuid
 goto done
+:pack
+if exist obj\repack (
+  obj\pack.exe earth obj\earthsrc src\earthdata.inc || (echo BUILD FAILED: the maps of the Earth & exit /b 1)
+  del /q obj\repack
+)
+obj\pack.exe shaders src\spv\packed.inc || (echo BUILD FAILED: the shaders were not packed & exit /b 1)
+exit /b 0
 :unlock
 rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
 if not exist "%~1" exit /b 0

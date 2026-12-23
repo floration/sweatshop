@@ -2,6 +2,10 @@
 // colors, water and growth as ordinary nodes around it, so any of them can be taken apart and changed. And a few to start from.
 #pragma once
 #include "graph.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // recipes: small rather than fast, until the end of the file
+#pragma optimize("gs", on)
+#endif
 
 enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_FIRST_SPACE = 47, SKY_COUNT = 54, SKY_DRIFT = 9, SKY_PIC = 100 };
 namespace worlds {
@@ -1253,3 +1257,6 @@ static GraphP graphOf(int gen, int preset) { // built once
 }
 static int skyOf(int gen, int preset) { return isStart(gen) ? STARTS[preset].sky : SPECS[groups()[gen - 2]->first + preset].sky; }
 } // namespace worlds
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif

@@ -20,12 +20,12 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   748 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   755 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
             and under water, spaceships, moon bases, asteroids and alien life, industry, energy,
-            factories, homes, geometry and Fort Worth), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            factories, homes, geometry, Fort Worth and the Earth), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -192,6 +192,24 @@ FORT WORTH, TEXAS (Lands, under "start here")
   39 objects under "Fort Worth" in Objects are its landmarks, houses and storefronts, to place anywhere.
   Vehicles and trains stand still. It is a lot to draw: on a slow graphics card take a set piece or less traffic.
 
+THE EARTH, 1 TO 100,000 (Objects, under "the Earth")
+  A globe 127.42 m across, a little flat at the poles like the real one: 1 cm on it is 1 km. Place it on any land to see
+  how big that is. At this scale Everest is 9 cm high, the air you can breathe ends around there too, and the Moon would
+  be a ball of 35 m, 3.8 km away. The coasts, rivers, colors, heights, sea floor, clouds and lights are measured ones.
+  Seven to start from: as it is, under its clouds, mountains 15 times as high, without its water, cut open, with map
+  lines, and a desk globe on a stand.
+  Knobs     as it is / without its water / cut open; how big; how high the mountains are; clouds; lights on the night
+            side; map lines (every 15 degrees, the equator, Greenwich, tropics and polar circles); the tilt; a stand
+  Cut open shows the layers at their true depth: crust, upper mantle, lower mantle, liquid core, solid core.
+  It opens in space, with the sun and the Moon as big as they look from here. Turn the sun to move the night around.
+  How exact it is: a point of the map is 10 km wide for colors and coasts, 20 km for heights and 37 km for the sea floor.
+  Narrow peaks come out lower than they are, Everest at about 5.5 km. The slopes are shaded stronger than they really are,
+  or nothing would be seen of them at true height.
+  Exported models and voxels have a color for each corner instead of the maps, so they are coarser than on screen.
+  Another seed changes nothing: there is only one Earth.
+  Maps: Natural Earth and NASA, prepared by thematicmapping.org (github.com/turban/webgl-earth); ETOPO by NOAA and city
+  lights by NASA, from github.com/matplotlib/basemap.
+
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
   the panel on the right, below the knobs of the sky; "Surprise me with a sky full" puts up a handful.
@@ -326,10 +344,12 @@ FILES (next to the exe)
 BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds ggscapes.exe and copies it to
   ggscapes_prebuilt.exe. Shaders are embedded; with the Vulkan SDK's glslc around they are recompiled.
+  tools\pack.cpp runs first and squeezes the shaders together. It also made src\earthdata.inc; to make that again, put the
+  two repositories named under "the Earth" into obj\earthsrc\ (webgl-earth, basemap) and an empty file obj\repack.
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -363,6 +383,7 @@ SOURCE
   src\growworks.h      industry and energy; src\growmake.h factories and homes; src\growsolid.h geometry; src\growworks.inc
                        the ready-made ones; src\worldworks.h their five worlds
   src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
+  src\growearth.h      the Earth; src\earth.cpp unpacks its maps and the shaders; shaders\globe.glsl draws its surface
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

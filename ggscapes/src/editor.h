@@ -1478,6 +1478,13 @@ void App::orbRows(float x, float& y, float w1) {
 
 // ---- objects of your own
 void App::openAsset(AssetP a, const std::string& file) {
+    grow::Made m;
+    const bool globe = !a->pieces.empty() && grow::parse(lib().m[a->pieces[0].mesh].name, m) && m.kind == grow::K_EARTH && m.v[grow::EA_STAND] < .5f;
+    if (autoSky && globe != inSpace) { // the Earth is looked at from space, and what comes after it is not
+        if (globe) skyBefore = s.sky, s.sky = earthSky();
+        else s.sky = skyBefore;
+        inSpace = globe;
+    }
     s.kind = 1;
     s.asset = a;
     assetFile = file;
@@ -1752,6 +1759,8 @@ void App::deletePiece() {
 }
 void App::backToLand() {
     s.kind = 0;
+    if (inSpace && autoSky) s.sky = skyBefore;
+    inSpace = false;
     changed();
     cam = landCam;
     reframe = false;

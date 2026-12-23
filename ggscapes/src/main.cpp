@@ -16,6 +16,10 @@ namespace orig {
 }
 #endif
 
+#ifdef _MSC_VER
+#pragma optimize("st", off) // buttons and menus from here on: small rather than fast
+#pragma optimize("gs", on)
+#endif
 static std::string g_dir; // where the exe is, with a backslash
 static FILE* g_log;
 static bool g_test;
@@ -131,6 +135,8 @@ struct App {
     std::vector<Vtx> plinthV;
     std::string plinthKey, fileName;
     bool autoSky = true; // the sky still follows the land
+    bool inSpace = false; // the Earth is on show, and brought its own sky
+    SkyR skyBefore = {};  // the one from before that
     int cubeSide = -1, cubeSize = 2, cubeAs = CUBE_SIDES; // the side being drawn right now; 256 << cubeSize points wide; what kind of file
     bool cubeLand = true, cubeFlipped = false;
 
@@ -858,6 +864,7 @@ struct App {
                     for (auto& a : thumbAsked) asked1 = asked1 || a == std::string("grown") + p.name;
                     if (asked1) continue;
                     q.asset = assetFor(std::string("grown:") + p.name, 0, 0);
+                    if (p.kind == grow::K_EARTH && p.v[grow::EA_STAND] < .5f) q.sky = earthSky();
                     if (q.asset) needThumb(std::string("grown") + p.name, q);
                     return;
                 }
@@ -2309,6 +2316,7 @@ static void checks() {
 #include "spacetest.h"
 #include "workstest.h"
 #include "cowtowntest.h"
+#include "earthtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2615,6 +2623,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
+    if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

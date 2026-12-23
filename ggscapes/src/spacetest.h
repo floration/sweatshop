@@ -4,7 +4,7 @@
 static const char* const OUT_WORLDS[] = { "the moon base", "the red planet", "the asteroid belt", "the skin of a great ship", "the ice moon", "behind the star gate" };
 static void spaceRules() {
     for (const grow::Preset& p : grow::PRESETS) {
-        if (p.kind < grow::K_CRAFT) continue;
+        if (p.kind < grow::K_CRAFT || p.kind == grow::K_EARTH) continue;
         const grow::Made q = grow::madeOf(p);
         const grow::VtxP a = grow::growNow(q, true), b = grow::growNow(q, false);
         LOG("  %-24s %6d triangles, %4d from afar", p.name, (int)a->size() / 3, (int)b->size() / 3);

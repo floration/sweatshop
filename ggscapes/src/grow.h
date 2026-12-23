@@ -3,6 +3,7 @@
 // it back exactly. Its triangles are only kept while something needs them and are grown again when they are asked for.
 #pragma once
 #include "plants.h"
+#include "earth.h"
 #include <array>
 #include <chrono>
 #include <deque>
@@ -850,6 +851,10 @@ static void column(const Made& q, Mold& m, bool fine) {
     }
 }
 
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast: there is a great deal of this, and each of it runs once for a model
+#pragma optimize("gs", on)
+#endif
 #include "growbuild.h"
 #include "growroad.h"
 #include "growwire.h"
@@ -858,6 +863,9 @@ static void column(const Made& q, Mold& m, bool fine) {
 #include "growstatue.h"
 #include "growwave.h"
 #include "growdeep.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -905,10 +913,11 @@ static const Kind KINDS[] = {
     { "home", "home", "Houses and flats, what stands in the yard, and the rooms inside.", KNOBS(HOME), { "walls, cloth", "roof, second color", "doors, third color" }, home },
     { "solid", "geometry", "Solids, stars, knots, bands with one side, sponges, fractals and curves. Whole, open or as a frame, one inside the other.", KNOBS(SOLID), { "color", "second color", "third color, edges" }, solid },
     { "cowtown", "Fort Worth", "The landmarks of Fort Worth at their true height, and the garages, storefronts, ranch houses and longhorns between them.", KNOBS(COWTOWN), { "walls", "roof, glass, second color", "trim, third color" }, cowtown },
+    { "earth", "Earth", "The Earth from measured maps: 127.42 m across, 1 to 100,000. Everest is 9 cm high on it, the deepest sea 11 cm deep. Raise the mountains to see more of them.", KNOBS(EARTH), { "wood of the stand", "brass of the stand", "not used" }, earth },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_COWTOWN + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_EARTH + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1159,11 +1168,12 @@ static const Preset PRESETS[] = {
 #include "growspace.inc"
 #include "growworks.inc"
 #include "growcowtown.inc"
+#include "growearth.inc"
 };
-static const char* const WAVES[20][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+static const char* const WAVES[21][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
                                                   { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
                                                   { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" },
-                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" } }; // where each begins, its heading
+                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;
@@ -1333,6 +1343,13 @@ static int list(const std::string& name, const VtxP& v) { // with the lock held
     d.far_ = -1;
     d.grown = true;
     d.tiny = 0;
+    d.earth = 0;
+    Made q;
+    if (!name.compare(4, 7, ":earth/") && parse(name, q)) {
+        const EarthIs e = earthIs(q);
+        d.earth = e.code;
+        d.mid = e.mid;
+    }
     d.gen++;
     if (s.data[id].v) s.held -= s.data[id].v->size();
     s.data[id].v = v;

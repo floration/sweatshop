@@ -23,6 +23,8 @@ struct MeshDef {
     int far_; // a simpler mesh that stands in for it far away, or -1
     bool grown = false; // from knobs, see grow.h: its triangles come from grow::vertsOf, not from here
     float tiny = 0;     // flowers: how big a blossom is, in meters. The patch is left out where they are too small to see
+    int earth = 0;      // it is a globe that the shader draws from the maps in earth.h: which one, see growearth.h
+    float mid = 0;      // and how high its middle is
     u32 gen = 0;        // counts up when the number gets a new model
 };
 struct Library {

@@ -706,3 +706,4 @@ static void caveGear(const Made& q, Mold& out, bool fine) {
 #include "growmake.h"
 #include "growsolid.h"
 #include "growcowtown.h"
+#include "growearth.h"

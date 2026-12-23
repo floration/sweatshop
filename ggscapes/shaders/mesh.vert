@@ -18,6 +18,7 @@ layout(location=6) flat out vec3 ln;
 layout(location=7) out vec3 tn;        // normal before bending
 layout(location=8) out vec3 wp;        // where it is before bending
 layout(location=9) flat out float upright;
+layout(location=10) flat out int which;
 vec3 moved(vec3 q, float code, float L, float seed, float s, vec2 at) { // what is alive moves. L: how big the model is. It looks toward +z
     float ph = fract(seed*0.137)*6.283 + seed, w = 9.0/sqrt(max(L*s, 0.05)), t = v.cam.w;
     if (code < 2.5) {                  // weeds sway, more toward their tips
@@ -52,9 +53,11 @@ void main() {
     Inst k = I[gl_InstanceIndex];
     vec3 s = vec3(length(vec3(k.r0.x,k.r1.x,k.r2.x)), length(vec3(k.r0.y,k.r1.y,k.r2.y)), length(vec3(k.r0.z,k.r1.z,k.r2.z)));
     vec3 pos = pos0;
-    if (k.misc.y > 1500.0) pos = moved(pos, floor(k.misc.y/1000.0 + 1e-3), mod(k.misc.y, 1000.0), mod(k.misc.w, 977.0), s.y, vec2(k.r0.w, k.r2.w));
+    bool globe = k.misc.y > 7999.5;    // the Earth: globe.glsl
+    if (k.misc.y > 1500.0 && !globe) pos = moved(pos, floor(k.misc.y/1000.0 + 1e-3), mod(k.misc.y, 1000.0), mod(k.misc.w, 977.0), s.y, vec2(k.r0.w, k.r2.w));
     vec3 w = vec3(dot(k.r0,vec4(pos,1)), dot(k.r1,vec4(pos,1)), dot(k.r2,vec4(pos,1)));
-    vec3 q = nrm.xyz/(s*s);
+    globe = globe && col.a < 0.995;
+    vec3 q = (globe ? normalize(pos - vec3(0, k.misc.z, 0)) : nrm.xyz)/(s*s);
     tn = vec3(dot(k.r0.xyz,q), dot(k.r1.xyz,q), dot(k.r2.xyz,q));
     n = tn;
     wp = w;
@@ -64,7 +67,9 @@ void main() {
     lp = pos*s;
     ln = nrm.xyz;
     c = vec4(col.rgb*mix(k.tint.rgb, vec3(1), step(0.5, col.a)), col.a);
+    if (globe) c.rgb = k.tint.rgb;     // the shader knows the color better
     misc = k.misc;
+    which = gl_InstanceIndex;
     fl = vec4(nrm.w, s*0.5);
     upright = k.r1.y < 0.0 ? -1.0 : 1.0;
     gl_Position = v.vp*vec4(rel,1);

@@ -8,51 +8,6 @@
 #include "vulkan/vulkan_win32.h"
 #include "grow.h"
 
-#define SHADER(n, f) \
-    static const uint32_t spv_##n[] =
-SHADER(sky_vert, 0)
-#include "spv/sky.vert.inc"
-;
-SHADER(sky_frag, 0)
-#include "spv/sky.frag.inc"
-;
-SHADER(terrain_vert, 0)
-#include "spv/terrain.vert.inc"
-;
-SHADER(terrain_frag, 0)
-#include "spv/terrain.frag.inc"
-;
-SHADER(voxel_vert, 0)
-#include "spv/voxel.vert.inc"
-;
-SHADER(voxel_frag, 0)
-#include "spv/voxel.frag.inc"
-;
-SHADER(mesh_vert, 0)
-#include "spv/mesh.vert.inc"
-;
-SHADER(mesh_frag, 0)
-#include "spv/mesh.frag.inc"
-;
-SHADER(fx_vert, 0)
-#include "spv/fx.vert.inc"
-;
-SHADER(fx_frag, 0)
-#include "spv/fx.frag.inc"
-;
-SHADER(post_vert, 0)
-#include "spv/post.vert.inc"
-;
-SHADER(post_frag, 0)
-#include "spv/post.frag.inc"
-;
-SHADER(ui_vert, 0)
-#include "spv/ui.vert.inc"
-;
-SHADER(ui_frag, 0)
-#include "spv/ui.frag.inc"
-;
-
 struct Inst {
     float r[12], tint[4], misc[4];
 };
@@ -251,7 +206,8 @@ struct Renderer {
     int fr;
     Buf ubo[RES], instb[RES], dyn[RES], verts, extra, index, heights, caves, readback;
     u32 extraN, nIndex;
-    Img final_, atlas, font, hdr;
+    Img final_, atlas, font, hdr, earth[2]; // the last: the maps in earth.h, once somebody looks at the Earth
+    bool earthOn;
     float hdrMips;
     Target view, thumb;
     VkDescriptorSetLayout dslScene, dslTex;
@@ -284,6 +240,7 @@ struct Renderer {
             if (f.inst[m].empty()) continue;
             Held& h = held[m];
             h.frame = frameNo;
+            if (lib().m[m].earth && !earthOn) setEarth();
             if (h.on && h.gen == lib().m[m].gen) continue;
             New n = { (int)m, grow::vertsOf((int)m) };
             if (!n.v.n || n.v.n > POOL) continue;
@@ -681,20 +638,22 @@ struct Renderer {
             VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
         }
         const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        VkDescriptorSetLayoutBinding b[5] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
+        VkDescriptorSetLayoutBinding b[7] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
                                               { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
-                                              { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 } };
+                                              { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
+                                              { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
+                                              { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dl.bindingCount = 5;
+        dl.bindingCount = 7;
         dl.pBindings = b;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         VkDescriptorSetLayoutBinding tb[2] = { { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 }, { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
         dl.bindingCount = 2;
         dl.pBindings = tb;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTex));
-        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 3 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES + 6 } };
+        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 3 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES * 3 + 6 } };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         dp.maxSets = RES + 3;
         dp.poolSizeCount = 3;
@@ -716,17 +675,17 @@ struct Renderer {
         sm.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         sm.maxLod = 16;
         VKC(vkCreateSampler(dev, &sm, 0, &repeat));
-#define SPV(n) spv_##n, sizeof spv_##n
-        pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, true, false, false, 0);
-        pGround = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, true, true, false, 0);
-        pBlocks = makePipe(SPV(voxel_vert), SPV(voxel_frag), plScene, true, true, false, 0);
-        pBlockWater = makePipe(SPV(voxel_vert), SPV(terrain_frag), plScene, true, true, false, 0);
-        pClear = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, true, false, true, 0);
-        pBlockClear = makePipe(SPV(voxel_vert), SPV(terrain_frag), plScene, true, false, true, 0);
-        pMesh = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, true, true, false, 1);
-        pFx = makePipe(SPV(fx_vert), SPV(fx_frag), plScene, true, false, true, 2);
-        pPost = makePipe(SPV(post_vert), SPV(post_frag), plPost, false, false, false, 0);
-        pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, false, false, true, 3);
+#define SPV(n) shaderCode(n).p, shaderCode(n).bytes
+        pSky = makePipe(SPV(SH_SKY_V), SPV(SH_SKY_F), plScene, true, false, false, 0);
+        pGround = makePipe(SPV(SH_TERRAIN_V), SPV(SH_TERRAIN_F), plScene, true, true, false, 0);
+        pBlocks = makePipe(SPV(SH_VOXEL_V), SPV(SH_VOXEL_F), plScene, true, true, false, 0);
+        pBlockWater = makePipe(SPV(SH_VOXEL_V), SPV(SH_TERRAIN_F), plScene, true, true, false, 0);
+        pClear = makePipe(SPV(SH_TERRAIN_V), SPV(SH_TERRAIN_F), plScene, true, false, true, 0);
+        pBlockClear = makePipe(SPV(SH_VOXEL_V), SPV(SH_TERRAIN_F), plScene, true, false, true, 0);
+        pMesh = makePipe(SPV(SH_MESH_V), SPV(SH_MESH_F), plScene, true, true, false, 1);
+        pFx = makePipe(SPV(SH_FX_V), SPV(SH_FX_F), plScene, true, false, true, 2);
+        pPost = makePipe(SPV(SH_POST_V), SPV(SH_POST_F), plPost, false, false, false, 0);
+        pUi = makePipe(SPV(SH_UI_V), SPV(SH_UI_F), plUi, false, false, true, 3);
 #undef SPV
         for (int i = 0; i < RES; i++) {
             ubo[i] = makeBuf(sizeof(Ubo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true);
@@ -756,7 +715,46 @@ struct Renderer {
             bar(c, atlas.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         });
         float grey[12] = { .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f };
+        const std::vector<u8> dot(4, 100);
+        for (Img& e : earth) e = makeMap(dot, 1, 1);
         setHdr(2, 2, grey);
+    }
+    template <class P> Img makeMap(const std::vector<P>& rgba, int w, int h) { // with ever smaller ones for further away
+        std::vector<P> px = rgba;
+        std::vector<VkBufferImageCopy> regs;
+        px.reserve(px.size() * 4 / 3 + 64);
+        size_t at = 0;
+        int mw = w, mh = h;
+        for (;;) {
+            regs.push_back(region(at * sizeof(P), (int)regs.size(), mw, mh));
+            if (mw == 1 && mh == 1) break;
+            const int nw = tmax(1, mw / 2), nh = tmax(1, mh / 2);
+            const size_t to = px.size();
+            px.resize(to + (size_t)nw * nh * 4);
+            for (int y = 0; y < nh; y++) {
+                const P *a = &px[at + (size_t)tmin(y * 2, mh - 1) * mw * 4], *b = &px[at + (size_t)tmin(y * 2 + 1, mh - 1) * mw * 4];
+                P* o = &px[to + (size_t)y * nw * 4];
+                for (int x = 0; x < nw; x++) {
+                    const int i = tmin(x * 2, mw - 1) * 4, j = tmin(x * 2 + 1, mw - 1) * 4;
+                    for (int k = 0; k < 4; k++) o[x * 4 + k] = (P)((a[i + k] + a[j + k] + b[i + k] + b[j + k] + 2) / 4);
+                }
+            }
+            at = to, mw = nw, mh = nh;
+        }
+        if (sizeof(P) == 2)
+            for (P& x : px) x = (P)toHalf(x / (256.0f * 255));
+        Img m = makeImg(w, h, sizeof(P) == 2 ? SF : CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, (int)regs.size());
+        fillImg(m, px.data(), px.size() * sizeof(P), regs);
+        return m;
+    }
+    void setEarth() {
+        const EarthMaps& e = earthMaps();
+        VKC(vkDeviceWaitIdle(dev));
+        for (Img& m : earth) freeImg(m);
+        earth[0] = makeMap(e.look, e.w, e.h);
+        earth[1] = makeMap(e.lay, e.w2, e.h2);
+        earthOn = true;
+        sceneSets();
     }
     VkDescriptorSet newSet(VkDescriptorSetLayout l) {
         VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
@@ -801,6 +799,7 @@ struct Renderer {
                 vkUpdateDescriptorSets(dev, 1, &w, 0, 0);
             }
             setTex(dsScene[i], 3, hdr.v, repeat);
+            for (int k = 0; k < 2; k++) setTex(dsScene[i], 5 + k, earth[k].v, repeat);
         }
     }
     void setSlot(int s, const GroundV* g) { memcpy(heights.p + (size_t)s * GW * GW * sizeof(GroundV), g, GW * GW * sizeof(GroundV)); }

@@ -123,6 +123,21 @@ static SkyR citySky() { // a clear Texas afternoon, and far to see
     s.v[SK_LEVEL] = 480; // the towers stay well below them
     return s;
 }
+static SkyR earthSky() { // out in space: the sun half a degree wide, and so is the Moon
+    int id = SKY_FIRST_OWN;
+    for (int i = SKY_FIRST_OWN; i < SKY_COUNT; i++)
+        if (!strcmp(skyPal(i).name, "deep space")) id = i;
+    SkyR s = skyDefault(id);
+    s.v[SK_AZ] = 110;
+    s.v[SK_EL] = 18;
+    s.v[SK_SIZE] = .53f;
+    s.v[SK_GALAXY] = .35f;
+    memset((void*)s.orb, 0, sizeof s.orb);
+    s.orb[0] = newOrb(ORB_MOON, -140, 6, .52f, 5); // it stands behind the Earth, to the left
+    s.orb[0].v[OB_AIR] = 0;
+    s.n = 1;
+    return s;
+}
 static void setWeather(SkyR& s, int i) { // one of the buttons. The sun, the colors and who flies about stay
     SkyR d = skyDefault(s.id < SKY_PIC ? 0 : s.id);
     for (int k = SK_KIND; k <= SK_AURORA; k++) s.v[k] = d.v[k]; // the stars and what is behind them stay too
@@ -814,6 +829,7 @@ static void ready(Live& l, float block, const std::shared_ptr<TileData>& have = 
         const Part& p = d.parts[i];
         Xf m = partXf(p);
         Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, motionOf(i < d.src.size() && p.mat == MAT_VOX ? d.src[i] : p.mesh, 1), p.tex, p.seed } };
+        if (lib().m[p.mesh].earth && p.mat == MAT_MODEL) q.misc[1] = lib().m[p.mesh].earth * 1000.0f, q.misc[2] = lib().m[p.mesh].mid;
         l.in[i] = q;
         vec3 c = p.p;
         if (p.mat == MAT_ROCK) c += m.y * -.5f;

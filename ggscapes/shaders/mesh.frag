@@ -11,7 +11,9 @@ layout(location=6) flat in vec3 ln;
 layout(location=7) in vec3 tn;
 layout(location=8) in vec3 wp;
 layout(location=9) flat in float upright;
+layout(location=10) flat in int which;
 layout(location=0) out vec4 o;
+#include "globe.glsl"
 void main() {
     float d = length(rel), px = d*v.misc.y;
     vec3 N = normalize(n), T = normalize(tn), V = rel/max(d,1e-4);
@@ -19,6 +21,10 @@ void main() {
     g_sun = sunlit(rel);
     float flies = misc.y;              // 1: it is in the air, and nothing settles on it
     wetOrDark(wp, rel, T, V);
+    if (misc.y > 7999.5 && c.a < 0.995) {
+        o = vec4(throughAir(globe(lp/(2.0*fl.yzw), V, N, T, wp.y), V, d, haze(d)), 1);
+        return;
+    }
     vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = c.rgb, glow = vec3(0);
     bool side = abs(ln.y) < 0.5;
     float u = abs(ln.x) > 0.5 ? lp.z : lp.x, hu = abs(ln.x) > 0.5 ? hs.z : hs.x;
@@ -88,7 +94,7 @@ void main() {
             glow += q*(0.18 + on*0.95)*fli*step(0.4,hu);
             q *= 0.25;
         }
-        if (mat == 0 && misc.z > 0.0) {
+        if (mat == 0 && misc.z > 0.0 && misc.y < 7999.5) {
             float a = hash(ivec3(floor(lp*misc.z)+4096.0)), b = hash(ivec3(floor(lp*misc.z*0.31)+4096.0));
             q *= 0.82 + 0.22*a + 0.14*b;
         }
