@@ -129,6 +129,9 @@ body.arm #right { cursor: crosshair; }
 
 #tip { position: fixed; z-index: 9; pointer-events: none; display: flex; gap: 6px; align-items: flex-start; }
 #tip > div { padding: 6px 14px 8px; text-align: center; max-width: 350px; line-height: 26px; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; }
+/* the stone of item info lets the game through, its frame and text don't */
+#tip > div::before { background: none; }
+#tip > div::after { content: ''; position: absolute; inset: 0; z-index: -2; opacity: .8; background: radial-gradient(75% 90px at 50% 0, var(--rb), transparent), var(--t_board); }
 #tip h3 { font-weight: 400; }
 #tip hr { position: relative; height: 2px; margin: 8px 0 7px; border: 0; background: linear-gradient(90deg, transparent, #9a7d2d 30% 70%, transparent); box-shadow: 0 1px 0 #000000; }      /* a gold line with a stud in the middle */
 #tip hr::after { content: ''; position: absolute; left: calc(50% - 4px); top: -3px; width: 8px; height: 8px; transform: rotate(45deg); background: linear-gradient(90deg, #dcd483, #7e652a); box-shadow: 0 0 0 1px #000000; }
