@@ -3,4 +3,6 @@ breakdance/*_log.txt
 renders/*_frames/
 # Upstream Cocaine Diesel, local reference only (hundreds of MB)
 /cocainediesel/
+/cdhistory/
+/qfusion/
 /cdexplorer/obj/

@@ -27,6 +27,8 @@ if ($t -notlike 'PASS*') { exit 1 }
 
 $shots = @(
   @('home', '1600,1000', 'shot=home'),
+  @('origin', '1600,1000', 'shot=home&org=1'),
+  @('origin2', '1600,1000', 'shot=shared&org=1'),
   @('module', '1600,1000', 'shot=game'),
   @('group', '1600,1000', 'shot=m_combat'),
   @('file', '1600,1000', 'shot=gameshared/gs_pmove&sel=1'),

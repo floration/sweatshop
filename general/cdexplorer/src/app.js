@@ -62,7 +62,7 @@ function viewOf(n, close) {
   if (n.k >= FUNC) return frameBox(n.x, n.y, n.w, n.h, close ? 0.97 : 0.62, close ? 12 : 7);
   const v = frameBox(n.x, n.y, n.w, n.h, 0.92);
   // On small screens, go in far enough that the box is properly open.
-  const need = n.kids.length ? NEED[n.k] * 1.36 / n.head : 0;
+  const need = n.kids.length ? NEED[n.k] * 1.13 / n.head : 0;
   return v.s < need ? frameBox(n.x, n.y, n.w, n.h, 0.92 * need / v.s) : v;
 }
 function go(v, now) {
@@ -103,7 +103,7 @@ function updateOpen() {
   for (const n of N) {
     const po = n.p < 0 || openA[n.p] > 0;
     const px = n.head * cam.s;
-    openA[n.i] = po && n.kids.length ? Math.max(0, Math.min(1, (px - NEED[n.k]) / (NEED[n.k] * 0.35))) : 0;
+    openA[n.i] = po && n.kids.length ? Math.max(0, Math.min(1, (px - NEED[n.k]) / (NEED[n.k] * 0.12))) : 0;
     if (openA[n.i] > 0) { count++; key = (key * 31 + n.i + 1) >>> 0; }
     rep[n.i] = po ? n.i : rep[n.p];
   }
@@ -175,6 +175,15 @@ for (const n of N) if (n.p < 0) n.sh = { tile: shade(n.c, 0.2), open: shade(n.c,
   else n.sh = N[n.p].sh;
 
 // ---------- drawing ----------
+// Who wrote it: still qfusion's code, or written by the CD devs since.
+const QC = '#8fb4e8', DC = '#ffcc26';
+let byOrigin = false;
+const share = (o) => { const p = 100 * o[0] / (o[0] + o[1]); return o[0] === 0 ? 0 : o[1] === 0 ? 100 : p < 1 || p > 99 ? Math.max(0.1, Math.min(99.9, Math.round(p * 10) / 10)) : Math.round(p); };
+const rest = (p) => Math.round((100 - p) * 10) / 10;
+const originText = (o) => { const p = share(o); return p === 0 ? '100% CD' : p === 100 ? '100% qfusion' : p + '% qfusion, ' + rest(p) + '% CD'; };
+// Most of the map is under a quarter qfusion, so the color scale is stretched at that end.
+const originFill = (o, a) => { const t = o ? Math.sqrt(o[0] / (o[0] + o[1])) : 0, m = (x, y) => Math.round(((x * t + y * (1 - t)) * a) + 26 * (1 - a)); return o ? 'rgb(' + m(80, 255) + ',' + m(140, 204) + ',' + m(255, 38) + ')' : '#242424'; };
+function originBar(o, x, y, w, h) { const q = w * o[0] / (o[0] + o[1]); g.fillStyle = QC; g.fillRect(x, y, q, h); g.fillStyle = DC; g.fillRect(x + q, y, w - q, h); }
 const labelsUp = [];
 const KINDWORD = ['Module', 'Group', 'File', 'Function', 'Type', 'Data', 'Asset'];
 const subtitle = (n) => n.k === UNIT ? (n.e.lib ? 'library' : n.e.asset ? n.kids.length + ' assets' : n.e.lines.toLocaleString('en-US') + ' lines') : '';
@@ -189,8 +198,9 @@ function drawNode(n, alpha) {
   }
   if (n.k >= FUNC) return drawLeaf(n, x, y, w, h, alpha, hot);
   if (front && o > 0) { drawTile(n, x, y, w, h, o, alpha); return; }
-  g.fillStyle = o > 0 ? (n.k === MOD ? n.sh.open : n.k === SUB ? n.sh.sub : n.sh.unit) : n.sh.tile;
+  g.fillStyle = o > 0 ? (n.k === MOD ? n.sh.open : n.k === SUB ? n.sh.sub : n.sh.unit) : byOrigin ? originFill(n.e.o, 0.42) : n.sh.tile;
   g.fillRect(x, y, w, h);
+  if (o === 0 && n.e.o && w > 30 && h > 24) originBar(n.e.o, x, y + h - 5, w, 5);
   if (n.k === MOD || (o === 0 && w > 30)) { g.fillStyle = n.c; g.fillRect(x, y, w, n.k === MOD ? Math.max(3, Math.min(6, w / 40)) : 2); }
   g.strokeStyle = hot || linked.has(n.i) ? (hot ? '#ffffff' : linked.get(n.i) ? '#28ccff' : '#ffcc26') : n.sh.line;
   g.lineWidth = hot ? 3 : linked.has(n.i) ? 2 : 1;
@@ -214,20 +224,21 @@ function drawTile(n, x, y, w, h, o, alpha) {
     if (big && tw(n.n, 32) > w - 20) big = false;
     const px = big ? 32 : 16, t = cut(n.n, px, w - 12);
     let ty = y + 8;
-    if (h > px + 8 && t) { g.font = px + 'px ' + FONT; g.fillStyle = n.c; g.textBaseline = 'top'; g.fillText(t, Math.round(x + (big ? 10 : 7)), Math.round(ty)); ty += px + 6; }
+    if (h > px + 8 && t) { g.font = px + 'px ' + FONT; g.fillStyle = byOrigin ? '#fff' : n.c; g.textBaseline = 'top'; g.fillText(t, Math.round(x + (big ? 10 : 7)), Math.round(ty)); ty += px + 6; }
     if (n.d && w > 110) {
       g.font = '16px ' + FONT; g.fillStyle = '#e6e6e6';
-      const L = wrap(n.d, 16, w - 22), room = Math.floor((y + h - ty - 4) / 18);
+      const L = wrap(n.d, 16, w - 22), room = Math.floor((y + h - ty - (n.e.o ? 28 : 4)) / 18);
       for (let i = 0; i < Math.min(L.length, room); i++) g.fillText(i === room - 1 && L.length > room ? L[i].replace(/.{0,3}$/, '') + '..' : L[i], Math.round(x + (big ? 10 : 7)), Math.round(ty + i * 18));
-      ty += L.length * 18 + 4;
-      const st = subtitle(n);
-      const base = y + h - (st ? 26 : 6);
-      if (st && ty + 18 < y + h) { g.fillStyle = '#a9a9a9'; g.fillText(st, Math.round(x + (big ? 10 : 7)), Math.round(y + h - 22)); }
+      ty += Math.min(L.length, Math.max(0, room)) * 18 + 4;
+      const lines = subtitle(n), org = n.e.o ? originText(n.e.o) : '', both = lines && org ? lines + ', ' + org : lines || org;
+      const st = tw(both, 16) < w - 20 ? both : cut(org || lines, 16, w - 14);
+      const base = y + h - (st ? 32 : 6);
+      if (st && ty + 18 < y + h) { g.fillStyle = byOrigin ? '#fff' : '#c4c4c4'; g.fillText(st, Math.round(x + (big ? 10 : 7)), Math.round(y + h - 26)); }
       // What is in the box, as far as there is room.
       if (n.kids.length && base - ty > 24) {
         if (!n.peek) n.peek = n.kids.map((c) => N[c].n).join(', ');
         const P = wrap(n.peek, 16, w - 22), fit = Math.floor((base - ty - 4) / 18);
-        g.fillStyle = n.sh.peek;
+        g.fillStyle = byOrigin ? '#d8d8d8' : n.sh.peek;
         for (let i = 0; i < Math.min(P.length, fit); i++) g.fillText(i === fit - 1 && P.length > fit ? P[i].replace(/,?$/, '') + ' ..' : P[i], Math.round(x + (big ? 10 : 7)), Math.round(ty + 4 + i * 18));
       }
     }
@@ -247,9 +258,10 @@ function layCode(n) {
 }
 function drawLeaf(n, x, y, w, h, alpha, hot) {
   const s = cam.s;
-  g.fillStyle = n.k === FUNC ? n.sh.leaf : '#1a1a1a';
+  g.fillStyle = byOrigin ? originFill(n.e.o, 0.3) : n.k === FUNC ? n.sh.leaf : '#1a1a1a';
   g.fillRect(x, y, w, h);
   if (w < 14) return;
+  if (n.e.o && h > 14) originBar(n.e.o, x, y + h - 3, w, 3);
   const lk = linked.has(n.i);
   g.strokeStyle = hot ? '#fff' : lk ? (linked.get(n.i) ? '#28ccff' : '#ffcc26') : n.sh.dim;
   g.lineWidth = hot || lk ? 2 : 1;
@@ -262,7 +274,7 @@ function drawLeaf(n, x, y, w, h, alpha, hot) {
   const t = cut(n.n, px, w - 10);
   if (t) { g.fillStyle = hot ? '#fff' : n.k === FUNC ? '#f2f2f2' : n.c; g.fillText(t, Math.round(x + 6), Math.round(y + Math.min(4 * s, 8))); }
   if (n.k === ASSET) { if (h > 40) { g.fillStyle = '#a9a9a9'; g.font = '16px ' + FONT; g.fillText(cut(n.e.ext + '  ' + bytes(n.e.size), 16, w - 10), Math.round(x + 6), Math.round(y + 26)); } return; }
-  if (s < 1.2) { if (h > 44 && w > 90) { g.fillStyle = '#a9a9a9'; g.font = '16px ' + FONT; g.fillText(cut(n.lines + (n.lines === 1 ? ' line' : ' lines'), 16, w - 10), Math.round(x + 6), Math.round(y + 25)); } return; }
+  if (s < 1.2) { if (h > 44 && w > 90) { g.fillStyle = '#a9a9a9'; g.font = '16px ' + FONT; const ln = n.lines + (n.lines === 1 ? ' line' : ' lines'), pc = n.e.o ? share(n.e.o) + '% qfusion' : ln; g.fillText(tw(ln + ', ' + pc, 16) < w - 10 && n.e.o ? ln + ', ' + pc : cut(pc, 16, w - 10) === pc ? pc : cut(ln, 16, w - 10), Math.round(x + 6), Math.round(y + 25)); } return; }
   const c = layCode(n), lh = c.lh * s, y0 = y + 22 * s;
   const fade = Math.max(0, Math.min(1, (s - 1.2) / 0.5));
   g.globalAlpha = alpha * fade;
@@ -444,6 +456,16 @@ function codeHtml(n) {
     return esc(m);
   });
 }
+const owners = new Map();
+function ownersOf(f) {
+  if (!owners.has(f)) owners.set(f, [...(D.files[f][3] || '').matchAll(/([qc])(\d+)/g)].map((m) => m[1].repeat(+m[2])).join(''));
+  return owners.get(f);
+}
+// One stripe per line of code, colored by who wrote it.
+function gutter(n) {
+  const all = ownersOf(n.f), s = [[n.a, n.b], ...(n.e.more || [])].map(([a, b]) => all.slice(a, b + 1).padEnd(b - a + 1, ' ')).join(' ');
+  return s.replace(/q+|c+| +/g, (r) => '<i style="height:' + r.length * 20 + 'px;background:' + (r[0] === 'q' ? QC : r[0] === 'c' ? DC : 'none') + '"></i>');
+}
 const srcPath = (f) => (D.files[f][0].endsWith('.lua') ? 'base/' : 'source/') + D.files[f][0];
 function panel() {
   const el = $('panel');
@@ -457,8 +479,12 @@ function panel() {
   if (n.f >= 0) h += '<p class="where"><a target="_blank" rel="noopener" href="' + REPO + srcPath(n.f) + '#L' + (n.a + 1) + '-L' + (n.b + 1) + '">' + esc(D.files[n.f][0]) + ', line ' + (n.a + 1) + '</a></p>';
   if (n.e.files) h += '<p class="where">' + n.e.files.map((f) => '<a target="_blank" rel="noopener" href="' + REPO + srcPath(f) + '">' + esc(D.files[f][0]) + '</a> ' + D.files[f][1].toLocaleString('en-US') + ' lines').join('<br>') + '</p>';
   if (n.k === ASSET) h += '<p class="where">' + n.e.paths.map((p) => 'base/' + esc(p)).join('<br>') + '<br>' + bytes(n.e.size) + '</p>';
+  if (n.e.o) {
+    const [q, c] = n.e.o, p = share(n.e.o);
+    h += '<div class="org"><i style="flex:' + q + '"></i><i style="flex:' + c + '"></i></div><p class="orgt"><span>' + p + '% still qfusion</span><span>' + rest(p) + '% by CD devs</span></p><p class="where">' + q.toLocaleString('en-US') + ' and ' + c.toLocaleString('en-US') + ' lines of code</p>';
+  } else if (n.e.lib) h += '<p class="where">Not counted as either: this is outside code.</p>';
   if (n.kids.length || n.k >= FUNC) h += '<p><button data-fly="' + n.i + '">Zoom to it</button></p>';
-  if (n.k >= FUNC && n.f >= 0) h += '<h2>Code</h2><pre>' + codeHtml(n) + '</pre>';
+  if (n.k >= FUNC && n.f >= 0) h += '<h2>Code</h2><div class="code"><div class="gut" title="Blue: qfusion. Yellow: CD devs.">' + gutter(n) + '</div><pre>' + codeHtml(n) + '</pre></div>';
   const list = (rows, d) => {
     const li = rows.map(([o, r]) => item(o, n.k >= FUNC && r.label ? r.label : (n.k < FUNC ? r.c + (r.c === 1 ? ' wire' : ' wires') : [...r.kinds].map((k) => VERB[d][k])[0])));
     return '<ul>' + li.slice(0, 14).join('') + '</ul>' + (li.length > 14 ? '<ul hidden>' + li.slice(14).join('') + '</ul><button data-more>Show ' + (li.length - 14) + ' more</button>' : '');
@@ -564,6 +590,8 @@ $('q').addEventListener('blur', () => { $('hits').hidden = true; });
 function popups(open) {
   for (const [b, p] of [['tourbtn', 'tours'], ['wirebtn', 'wires']]) { const on = p === open && $(p).hidden; $(p).hidden = !on; $(b).setAttribute('aria-expanded', on); }
 }
+$('orgall').textContent = 'Whole game: ' + (() => { const o = N.filter((n) => n.p < 0 && n.e.o).reduce((s, n) => [s[0] + n.e.o[0], s[1] + n.e.o[1]], [0, 0]), p = Math.round(1000 * o[0] / (o[0] + o[1])) / 10; return p + '% qfusion, ' + rest(p) + '% CD'; })();
+$('orgbtn').onclick = () => { byOrigin = !byOrigin; $('orgbtn').setAttribute('aria-pressed', byOrigin); $('orgkey').hidden = !byOrigin; dirty = true; };
 $('tourbtn').onclick = () => popups('tours');
 $('wirebtn').onclick = () => popups('wires');
 $('tours').innerHTML = D.tours.map((t, i) => '<button class="row" data-tour="' + i + '">' + esc(t.title) + '<span>' + esc(t.text) + '</span></button>').join('');
@@ -604,6 +632,7 @@ if (h0.startsWith('shot=')) {
   else if (i !== undefined) { if (shot.get('sel')) select(i, true, true); else go(viewOf(N[i]), true); }
   if (shot.get('z')) zoomAt(...mid(), +shot.get('z'));
   if (shot.get('q')) { $('q').value = shot.get('q'); hits = search(shot.get('q')); showHits(); }
+  if (shot.get('org')) $('orgbtn').click();
   if (shot.get('pop')) popups(shot.get('pop'));
 } else if (ids.has(h0)) select(ids.get(h0), true, true);
 
@@ -633,6 +662,10 @@ if (h0 === 'selftest') {
     ok(N[sel].n === 'G_Damage', 'search and enter');
     const link = [...$('panel').querySelectorAll('pre [data-go]')].find((b) => b.textContent === 'G_Killed'); ok(link, 'links in code'); link.click(); ok(N[sel].n === 'G_Killed', 'following a link in code');
     if (fly) { stepFly(fly.t0 + fly.ms / 2); ok(cam.s > 0 && isFinite(cam.x), 'flight'); stepFly(fly.t0 + 1e5); ok(!fly && Math.abs(cam.s - viewOf(N[sel]).s) < 1e-6, 'landing'); }
+    for (const n of N) if (n.kids.length && n.k < UNIT) { const s = n.kids.reduce((a, c) => a + (N[c].e.o ? N[c].e.o[0] + N[c].e.o[1] : 0), 0); ok(s === (n.e.o ? n.e.o[0] + n.e.o[1] : 0), 'origin counts of ' + n.n); }
+    ok($('panel').querySelector('.org') && $('panel').querySelector('.gut i'), 'origin in the panel');
+    ok([...$('panel').querySelectorAll('.gut i')].reduce((s, i) => s + i.offsetHeight, 0) === codeOf(N[sel]).split('\n').length * 20 && Math.abs($('panel').querySelector('.gut').offsetHeight - $('panel').querySelector('.code pre').offsetHeight) < 3,'origin stripes line up with the code');
+    $('orgbtn').click(); draw(0); ok(byOrigin && !$('orgkey').hidden, 'origin view'); $('orgbtn').click(); ok(!byOrigin, 'origin view off');
     $('tourbtn').click(); ok(!$('tours').hidden, 'tour list'); $('tours').querySelector('[data-tour="2"]').click(); ok(tour && N[sel].n === 'KeyEvent', 'tour start');
     $('tour').querySelector('[data-t="1"]').click(); ok(tour.at === 1, 'tour next'); $('tour').querySelector('[data-t="0"]').click(); ok(!tour, 'leaving a tour');
     $('panel').querySelector('[data-close]').click(); ok(sel < 0 && $('panel').hidden, 'closing the panel');

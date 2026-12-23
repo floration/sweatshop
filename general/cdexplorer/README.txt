@@ -20,6 +20,18 @@ CONTROLS
 The address changes to match what you picked, so you can share a link to one box.
 Yellow wires go to what the picked box uses. Blue wires come from what uses it.
 
+QFUSION OR CD
+  Every box with code shows how much of it is still from qfusion, the engine Cocaine Diesel
+  was forked from, and how much the CD devs wrote. The "Qfusion or CD" button colors the map
+  by it. In the side panel, the stripe next to the code shows it line by line.
+  It comes from git blame over the full history of both projects, following moved code and
+  ignoring spacing. A line counts as qfusion if a qfusion commit last changed it, so a
+  qfusion line the CD devs edited counts as CD. Comments, blank lines and lone braces are
+  not counted, and neither are assets and libraries. A line that is only text, such as the
+  obituary words, is not counted either.
+  The result is saved in origin.json. It only has to be worked out again when commit.txt
+  changes, and the build then says which two histories to clone.
+
 BUILDING
   Needs Node.js, nothing else. From the folder above, with a checkout of
   https://github.com/mikejsavage/cocainediesel in cocainediesel\ :
@@ -31,7 +43,8 @@ BUILDING
   tools\parse.js   finds the functions, types and data in the source
   tools\atlas.js   the hand-written part: groups, descriptions, tours, extra connections
   tools\gen.js     finds the connections, lays out the map, writes index.html
-  tools\check.ps1  opens the page in a headless Chrome or Edge, tests it, takes pictures
+  tools\origin.js  works out who wrote each line (origin_check.js double-checks it)
+  tools\check.ps1opens the page in a headless Chrome or Edge, tests it, takes pictures
   src\             the page
 
 WHAT TO KNOW

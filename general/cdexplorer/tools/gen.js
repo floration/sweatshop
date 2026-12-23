@@ -330,6 +330,27 @@ for (const n of nodes) {
 }
 if (problems.length) { console.log([...new Set(problems)].slice(0, 40).join('\n')); process.exit(1); }
 
+// ---------- who wrote it ----------
+// Counts lines with actual code on them: no blank lines, comments, lone braces or bare string lists.
+const origin = JSON.parse(fs.readFileSync(path.join(OUT, 'origin.json'), 'utf8')).files;
+for (const f of files) {
+  const runs = origin[f.rel];
+  if (!runs) { if (!/_noise\.cpp$/.test(f.rel)) problem('origin.json has nothing on ' + f.rel); continue; }
+  f.own = [];
+  for (const m of runs.matchAll(/([qc])(\d+)/g)) for (let k = 0; k < +m[2]; k++) f.own.push(m[1]);
+  const n = f.text.replace(/\n$/, '').split('\n').length;
+  if (Math.abs(f.own.length - n) > 1) problem('origin.json does not line up with ' + f.rel + ': ' + f.own.length + ' against ' + n);
+}
+const tally = (f, ranges) => { const o = [0, 0]; if (f.own) for (const [a, b] of ranges) for (let k = a; k <= b; k++) if (/\w/.test(f.lines[k] || '') && f.own[k]) o[f.own[k] === 'q' ? 0 : 1]++; return o; };
+for (const n of nodes) {
+  if (n.f != null) n.o = tally(files[n.f], [[n.a, n.b], ...(n.more || [])]);
+  else if (n.files) n.o = n.files.map((i) => tally(files[i], [[0, files[i].lines.length - 1]])).reduce((s, o) => [s[0] + o[0], s[1] + o[1]], [0, 0]);
+}
+for (const k of ['sub', 'mod']) for (const n of nodes) if (n.k === k) n.o = kidsOf(n).reduce((s, c) => c.o ? [s[0] + c.o[0], s[1] + c.o[1]] : s, [0, 0]);
+if (problems.length) { console.log(problems.slice(0, 40).join('\n')); process.exit(1); }
+const pct = (o) => (100 * o[0] / Math.max(1, o[0] + o[1])).toFixed(1) + '%';
+console.log('still qfusion:', pct(mods.reduce((s, m) => [s[0] + m.o[0], s[1] + m.o[1]], [0, 0])), mods.filter((m) => m.o[0] + m.o[1]).map((m) => m.id + ' ' + pct(m.o)).join(', '));
+
 // ---------- output ----------
 const KK = ['mod', 'sub', 'unit', 'func', 'type', 'data', 'file'];
 const EK = ['call', 'ref', 'type', 'data', 'include', 'asset', 'link'];
@@ -346,11 +367,12 @@ const data = {
     if (n.k === 'unit') { x.id = n.id; if (n.files) x.files = n.files; if (n.lines) x.lines = n.lines; if (n.lib) x.lib = 1; if (n.asset) x.asset = 1; }
     if (n.k === 'file') { x.ext = n.x; x.size = n.size; x.paths = n.paths; }
     if (n.s && n.s.sub) x.sub = n.s.sub;
+    if (n.o && n.o[0] + n.o[1]) x.o = n.o;
     return [KK.indexOf(n.k), n.p == null ? -1 : n.p, n.n, R(n.X), R(n.Y), R(n.w), R(n.h), R(n.head || 0), n.d || '', n.f == null ? -1 : n.f, n.a || 0, n.b || 0, Object.keys(x).length ? x : 0];
   }),
   e: [...edges.values()].map((e) => [e[0], e[1], EK.indexOf(e[2]), e[3], lab(e[4])]),
   labels, cvars, cmds, tours,
-  files: files.map((f) => [f.rel, f.count, f.text]),
+  files: files.map((f) => [f.rel, f.count, f.text, origin[f.rel] || '']),
 };
 const kindCount = {};
 for (const e of data.e) kindCount[EK[e[2]]] = (kindCount[EK[e[2]]] || 0) + 1;

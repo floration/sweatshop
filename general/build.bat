@@ -7,6 +7,8 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist "%~dp0cdexplorer\obj" mkdir "%~dp0cdexplorer\obj"
+node "%~dp0cdexplorer\tools\origin.js" "%~dp0cdhistory" "%~dp0qfusion" "%~dp0cdexplorer" || goto bad
+node "%~dp0cdexplorer\tools\origin_check.js" "%~dp0cdhistory" "%~dp0qfusion" "%~dp0cdexplorer" || goto bad
 node --check "%~dp0cdexplorer\src\app.js" || goto bad
 node "%~dp0cdexplorer\tools\gen.js" "%~dp0cocainediesel" "%~dp0cdexplorer" || goto bad
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0cdexplorer\tools\check.ps1" || goto bad
