@@ -1,0 +1,68 @@
+SOKOBANBAN
+==========
+
+A crate-pushing puzzle that contains itself. You are the puzzle: a cube with a
+face, sneakers and gloves, and the board you are solving is on top of your head.
+You also stand on that board, as one of its pieces, with the board on your head,
+and so on inward and outward for ever.
+
+Run banban_prebuilt.exe. It needs Windows and a graphics card with Vulkan.
+
+
+RULES
+
+- Cover every goal square, then stand on the square with your own face on it,
+  the right way round.
+- You push one crate at a time. A crate that can move, moves.
+- A gap in the wall of the board is a door in your side. It is the same door.
+- Whatever leaves through a gap comes out of you, on the side that door is
+  facing.
+- A crate that can't move goes into you instead, if you have a door on that
+  side. It turns up at that gap on the board.
+- Barrels roll until something stops them, through you as well.
+- Turntables turn you a quarter. Ice mirrors swap your left and right. Both
+  move your doors.
+
+48 boards in 6 chapters. A chapter opens when 5 boards of the one before it are
+solved. On the board list a check means solved, and a diamond means solved in
+the fewest moves possible.
+
+
+CONTROLS
+
+  Arrows / WASD         move
+  Z or Backspace        undo (hold for more)
+  R                     restart the board
+  H                     hint: the next move of a shortest solution
+  Mouse wheel           fall into yourself, or climb out
+  Right mouse drag      look around
+  C                     reset the view
+  Esc                   pause menu
+  F11 or Alt+Enter      fullscreen
+  F12                   screenshot
+
+  Gamepad: stick or d-pad moves, A confirms, B undo, X hint, Y restart.
+
+Options: music, sound, picture (480 lines or sharp), the world outside you on or
+off, fullscreen. Progress is saved in banban.sav next to the exe.
+
+
+BUILDING
+
+Run build.bat. It uses Visual Studio or its Build Tools, or else g++. With the
+Vulkan SDK installed it recompiles the shaders; without it, it uses the ones in
+src\spv. No other libraries are needed.
+
+After compiling, the game tests itself: a solver goes through all 48 boards and
+the build fails if one can't be solved or its fewest-moves number is wrong.
+
+  gen.req     put a number of seconds in this file and build.bat searches for
+              new boards instead, and writes them to obj\gen.txt
+  shots.req   build.bat also renders screenshots into shots\, without a window
+
+
+CREDITS
+
+The tiles, fonts, sound effects and instruments are the Dreamcast set from
+..\thesetthatcontainsallsets. The songs are written in src\audio.h and played on
+those instruments.
