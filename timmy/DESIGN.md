@@ -464,21 +464,28 @@ A paper lightbox (theme 10 of the ten below, picked in December 2026): stacked s
 - Towers stand on scalloped paper doilies, because dark fur on dark ground disappears.
 - Menus are lit parchment with a zigzag cut frame. Lights are drawn behind buttons, never over their labels.
 
+### Not a cartoon
+
+The first paper version was too cartoony: round white eyeballs, grins, tongues, eyes on the cannon, black outlines, candy
+colors. The rules since then:
+
+- No eyeballs, grins or tongues. An eye is a narrow lit slit, and small balloons have no mouth at all.
+- Machines have no faces. Only animals, beasts and balloons look back at you.
+- No drawn outlines. A sheet is set off from the next one by the shadow it throws.
+- Old dyed paper, not candy: nothing on screen is brighter than the lamp. Balloons still have the strongest colors.
+
 ### Models: cut out, and lit from inside
 
-A face here is not painted on, it is cut out. `src/faces.h` holds one kind of eye and one kind of mouth: holes with a dark
-cut edge, lamplight behind them, a paper pupil and a folded lid. Everything is built from them.
-
-- **Balloons:** each has its own face, and it says what the balloon is. Drowned Blue cries water, Bile Yellow is starving,
-  Raw Pink can't close its eyes, Pitch Black shows only eyes and a grin, Iron is a helmet with somebody in it, the
-  Plague Doctor wears the beak. Behind each of the plain colors and the black, white, iron and clay ones is a second sheet that
+- **Balloons:** each is cut differently, and the cut says what the balloon is. Drowned Blue has two channels worn down from its
+  eyes, Bile Yellow shows its ribs, Rot Green has one eye sewn shut, Iron is a helmet with somebody in it, the Plague Doctor
+  wears the beak. The ones that split have a tear low on one side, in the color of what is inside. Behind each of the plain colors and the black, white, iron and clay ones is a second sheet that
   gives it its own outline (spikes, streamers, petals, crossed bones, a moon), so shape helps where color doesn't. A row of
   small holes lights the top, and three paper strips hang from the knot. Color still tells them apart first.
 - **Beasts and bosses:** long paper lanterns, stiff sheets one behind the other, with lit slits along the sides. Medusa is a bell
   of three paper cups, the Crypt Turtle's shell is six windows with a cross in each, the Glutton's belly is a furnace,
   the Hollow King wears a ruff of cut paper. The Last Breath stays eyeless on purpose, and the Knot is rope, not a lantern.
-- **Troop:** paper puppets with a fringe for fur and ears on brass pins. They scowl, and blink in their own time. Machines have
-  eyes too: the cannon glares, the mill's pit is a mouth, the market's awning bites, something waits under the Lychgate.
+- **Troop:** paper puppets with a fringe for fur and ears on brass pins. Heavy brow, narrow eyes, long
+  muzzle, mouth shut: apes, not mascots. They blink in their own time. Something waits under the Lychgate.
 - **Materials:** besides flat sheets there is folded card (one side of the crease lit, the other not), pleated paper for fans,
   skirts and curtains, and holes the lamp shines through. Horns, claws and blades are one tapered cut, never a string of blobs.
 - **Maps:** a pop-up book. Trees, tents, rocks and tunnels are folded and stand up out of the page, the title is a paper town

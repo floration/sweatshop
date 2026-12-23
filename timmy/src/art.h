@@ -4,12 +4,12 @@
 // Pictures. Everything is a paper theater: cut card, folds, pleats, brass fasteners, and lamps behind the holes.
 // Towers are drawn from above with "forward" pointing up, then turned toward their target. Every upgrade on every path leaves something you can see.
 //   faces.h balloon faces   troop.h towers, heroes, horrors, planes   foes.h balloons, beasts, bosses   stage.h the camp and scenery   maps.h the maps   shots.h projectiles and effects
-static const float OW = 1.8f;  // outline width at normal size
+static const float OW = 1.5f;  // outline width at normal size
 // All card is dyed a little unevenly: every color is faded on its way in. Balloons fade least, they have to be told apart.
 static float g_vivid = 0.45f;
 struct Vivid { float old; Vivid(float v) { old = g_vivid; g_vivid = v; } ~Vivid() { g_vivid = old; } };
 static Col K(int h, float a = 1) {
-    float r = (float)(h >> 16 & 255), g = (float)(h >> 8 & 255), b = (float)(h & 255), l = r * 0.3f + g * 0.59f + b * 0.11f, s = lerpf(0.66f, 0.98f, g_vivid), v = lerpf(0.72f, 0.98f, g_vivid);
+    float r = (float)(h >> 16 & 255), g = (float)(h >> 8 & 255), b = (float)(h & 255), l = r * 0.3f + g * 0.59f + b * 0.11f, s = lerpf(0.52f, 0.92f, g_vivid), v = lerpf(0.70f, 0.94f, g_vivid);
     r = lerpf(l, r, s) * v; g = lerpf(l, g, s) * v * lerpf(0.94f, 1, g_vivid); b = lerpf(l, b, s) * v * lerpf(0.88f, 1, g_vivid); auto c = [](float x) { return (int)tclamp(x, 0.f, 255.f); }; return rgb(c(r) << 16 | c(g) << 8 | c(b), a);
 }
 #include "faces.h"
@@ -19,9 +19,9 @@ static void ember(float x, float y, float r, int col = 0xF08020) {  // an eye: c
 static void eyes(float x, float y, float gap, float r) { for (int i = -1; i <= 1; i += 2) ember(x + i * gap, y, r); }
 // A skull cut from one sheet, with a lamp behind the sockets. fill 0..1 soaks it in blood from the chin up.
 static void skull(float x, float y, float r, float fill = 0) {
-    Push o(at(x, y)); const Col a = rgb(0xFFEED0), b = rgb(0xD0AC84); const float lvl = X.y + (0.95f - fill * 1.85f) * r * X.k; auto bone = [&](Prim& p) { if (fill > 0) { p.ex = 1; p.seed = lvl; } };
+    Push o(at(x, y)); const Col a = rgb(0xDCCCA8), b = rgb(0xA08C6C); const float lvl = X.y + (0.95f - fill * 1.85f) * r * X.k; auto bone = [&](Prim& p) { if (fill > 0) { p.ex = 1; p.seed = lvl; } };
     bone(trap(0, r * 0.58f, r * 0.50f, r * 0.34f, 0.85f, a, b, M_BONE, 1.5f)); bone(ell(0, -r * 0.18f, r * 0.84f, r * 0.76f, a, b, M_BONE, 1.5f)); if (r > 6) for (int i = -1; i <= 1; i += 2) line(i * r * 0.60f, -r * 0.62f, i * r * 0.74f, r * 0.10f, r * 0.07f, light(a, 0.5f));
-    for (int i = -1; i <= 1; i += 2) ell(i * r * 0.35f, r * 0.03f, r * 0.26f, r * 0.28f, rgb(0xFFB040), rgb(0xC03818), M_CUT, 0, i * 0.25f); tri(0, r * 0.37f, r * 0.11f, r * 0.15f, INK, INK);
+    for (int i = -1; i <= 1; i += 2) { ell(i * r * 0.34f, r * 0.05f, r * 0.24f, r * 0.21f, rgb(0x20141A), rgb(0x120C10), 0, 0, i * 0.35f); if (r > 6) ell(i * r * 0.33f, r * 0.08f, r * 0.07f, r * 0.07f, rgb(0xE89850), rgb(0xB85028)); } tri(0, r * 0.37f, r * 0.11f, r * 0.15f, INK, INK);
     for (int i = -1; i <= 1; i++) box(i * r * 0.24f, r * 0.72f, r * 0.055f, r * 0.15f, 0, INK, INK);
 }
 static void bones(float x, float y, float s, float rot) { Push o(at(x, y, rot)); for (int k = 0; k < 2; k++) { Push q(at(0, 0, k ? 0.9f : -0.4f)); for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) ell(i * s * 1.05f, j * s * 0.17f, s * 0.22f, s * 0.22f, rgb(0xFFEED0), rgb(0xD0AC84), 0, 0.9f); box(0, 0, s, s * 0.15f, 0.5f, rgb(0xFFEED0), rgb(0xC8A47C), M_FOLD, 0.9f); } }
@@ -53,7 +53,7 @@ static void drawWorld(float time, int sel, bool ranges) {
         const int left = misFlag(MF_ROT) && t.type != T_HERO ? ROT_ROUNDS - t.age : 0; const bool last = left == 1 && G.round < finalRound() - (G.active ? 0 : 1); if (last) shadow(0, 4, TD[t.type].r * 1.5f, TD[t.type].r * 1.3f, 0.5f);
         { Push w(at(0, 0, last ? 0.27f + sinf(time * 5 + i) * 0.04f : 0)); drawFull(t.type, t.up, t.ang, t.kick, time, t.lv, t.type == T_MAW ? (float)t.locks.size() / tmax(1, t.s.shots) : (float)i, false, t.legend, t.horror); }
         if (left > 0) for (int k = 0; k < left; k++) { const float x = (k - (left - 1) * 0.5f) * 5.5f, y = -TD[t.type].r - 13; line(x, y - 3, x, y + 4, 2, last ? rgb(0xE04028) : K(0xB8A078), M_METAL, 1.1f); ell(x, y - 3.4f, 2.5f, 1.4f, last ? rgb(0xE04028) : K(0xD8C8A0), K(0x7C6840), M_METAL, 1.1f); }  // a nail for every round it still stands
-        if (t.asleep) { ell(0, 0, TD[t.type].r + 6, TD[t.type].r + 5, rgb(0x141028, 0.62f), rgb(0x141028, 0.62f)); for (int k = 0; k < 3; k++) { const float f = fmodf(time * 0.4f + k / 3.f, 1.f); text(8 + f * 14 + sinf(f * 6) * 3, -14 - f * 26, "z", 11 + f * 9, rgb(0xB0B8F0, sinf(f * PI)), 0, 1.4f); } } if (i == toll) { float y = -TD[t.type].r - 20 + sinf(time * 4) * 2; glow(0, y, 24, rgb(0xC01010, 0.9f)); skull(0, y, 8); } if (t.curse > 0) for (int k = -1; k <= 1; k += 2) curl(k * 4.f, -TD[t.type].r - 13, 8, 5, rgb(0xFFEED0), 0.95f, k * 2.2f, -k, 1.2f); if (t.stun > 0) for (int k = 0; k < 3; k++) { float a = time * 5 + k * TAU / 3; star(cosf(a) * 15, -16 + sinf(a) * 5, 5, 5, 2.6f, K(0xFFE060), K(0xF7C531), 0, 1); } }
+        if (t.asleep) { ell(0, 0, TD[t.type].r + 6, TD[t.type].r + 5, rgb(0x141028, 0.62f), rgb(0x141028, 0.62f)); for (int k = 0; k < 3; k++) { const float f = fmodf(time * 0.4f + k / 3.f, 1.f); moonCut(8 + f * 14 + sinf(f * 6) * 3, -14 - f * 26, 3.5f + f * 3, -0.6f, rgb(0xB0B8D8, sinf(f * PI))); } } if (i == toll) { float y = -TD[t.type].r - 20 + sinf(time * 4) * 2; glow(0, y, 24, rgb(0xC01010, 0.9f)); skull(0, y, 8); } if (t.curse > 0) for (int k = -1; k <= 1; k += 2) curl(k * 4.f, -TD[t.type].r - 13, 8, 5, rgb(0xFFEED0), 0.95f, k * 2.2f, -k, 1.2f); if (t.stun > 0) for (int k = 0; k < 3; k++) { float a = time * 5 + k * TAU / 3; star(cosf(a) * 15, -16 + sinf(a) * 5, 3.4f, 4, 2.2f, rgb(0xF0DCA0), rgb(0xC09848), M_FOLD, 0.5f); } }
     // back of the queue first, so the leaders draw on top; blimps above the small ones
     ord.resize(G.b.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; std::sort(ord.begin(), ord.end(), [](int a, int b) { bool x = isBlimp(G.b[a].type), y = isBlimp(G.b[b].type); return x != y ? !x : G.b[a].s < G.b[b].s; });
     if (g_theme == 3) for (auto& b : G.b) if (!b.dead && !b.hidden) { Vivid v(1); const float r = BD[b.type].r; const bool dim = b.type == B_BLACK || b.type == B_METAL || b.type == B_STONE; glow(b.x, b.y + r * 0.3f, r * (isBlimp(b.type) ? 3.2f : 5.5f), mixc(K(BCOL[b.type], 1), rgb(0xFFB060), dim ? 0.6f : 0.25f)); }  // lanterns light the road under them

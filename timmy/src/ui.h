@@ -209,7 +209,7 @@ static void screenTitle() {
     { Push p(at(640, 500, 0, 2.4f)); drawCamp(0, 0, 1, g_t, 0); }
     static const int row[9][3] = {{T_SAP, 455, 478}, {T_SNOW, 825, 478}, {T_MAGE, 318, 482}, {T_RANG, 950, 505}, {T_DART, 435, 602}, {T_SNIPER, 845, 602}, {T_CANNON, 318, 628}, {T_TITAN, 975, 628}, {T_HERO, 640, 642}};  // back row first
     for (int i = 0; i < 9; i++) { Push p(at((float)row[i][1], (float)row[i][2], 0, row[i][0] == T_TITAN ? 1.8f : 2.15f)); drawTower(row[i][0], i % 3, (i + 1) % 3, -PI / 2 + sinf(g_t * 0.8f + i) * 0.22f, 0, g_t, 5, (float)i, true); }
-    glow(640, 130, 520, rgb(0x05040A, 0.75f)); text(646, 86, "GRIM TROOP", 100, INK, 0, 2.0f, 9); text(640, 76, "GRIM TROOP", 100, rgb(0xDCD483), 0, 2.0f, 5, rgb(0x986131), 0, M_METAL); text(640, 226, "Something breathed into them. Let it out.", 18, rgb(0xCBAD91), 0, 1.15f, 2.4f);
+    glow(640, 130, 520, rgb(0x05040A, 0.75f)); text(643, 82, "GRIM TROOP", 100, rgb(0x0C080C), 0, 1.0f, 2.5f); text(640, 76, "GRIM TROOP", 100, rgb(0xDCD483), 0, 1.0f, 1.2f, rgb(0x986131), 0, M_METAL); text(640, 226, "Something breathed into them. Let it out.", 18, rgb(0xCBAD91), 0, 1.15f, 2.4f);
     for (int sd = -1; sd <= 1; sd += 2) skull(640 + sd * 560.f, 128, 38);
     if (g_hasSave) { if (button(500, 274, 280, 52, "Continue", C_GO, 20)) { if (loadGame()) enterGame(); else { dropSave(); say("That save could not be read"); } } }
     else if (button(500, 274, 280, 52, "Play", C_GO, 20)) g_scr = SC_MAPS;
