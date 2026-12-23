@@ -3,17 +3,18 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          sixteen worlds made of nodes, from a blank sheet to a village,
-                                mountain roads with bridges, farmland full of power lines and
-                                a building site with pits, cranes and trains
+  Lands     start here          seventeen worlds made of nodes, from a blank sheet to a village,
+                                mountain roads with bridges, farmland full of power lines,
+                                a building site with pits, cranes and trains, a balloon festival
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
-            and moons, and any .hdr of yours
-  Objects   165 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
+            and moons, twelve with weather, and any .hdr of yours
+  Objects   209 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
-            dishes, telephone poles, pylons, vehicles, trains, machines), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
+            birds, clouds), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -94,6 +95,30 @@ SUNS, PLANETS AND MOONS
   Suns and planets are in everything that is exported. "Keep as a set sky" bakes them into the picture; after that
   only the brightest sun in it lights the land.
 
+CLOUDS AND WEATHER
+  Under "weather" in the panel on the right are 15 buttons: Clear, Fair, Wisps, Cloudy, Overcast, Fog, Rain, Storm,
+  Hail, Snow, Blizzard, Sandstorm, Ash, Petals, Leaves. They change the weather and leave the sun and colors alone.
+  Below them the same thing in single knobs, for any mixture you like:
+    gloom, what falls (rain, snow, hail, sand, ash, embers, petals, leaves, fireflies) and how much of it, fog and how
+    high it stands, lightning, wet ground with puddles, lying snow, rainbow (opposite the sun), aurora (needs a dark sky)
+  Clouds come in 6 kinds: flat sheet, puffs, towers, wisps, small ripples, gray blanket. Puffs and towers are solid,
+  you can fly through them. They move with the wind, and their shadows go over the land.
+  Ready-made skies: fair weather, thunderstorm, steady rain, after the rain, first snow, blizzard, morning fog, sandstorm,
+  mackerel evening, northern lights, ash and embers, balloon morning. Their weather goes when you pick another sky,
+  but weather you changed yourself stays.
+  On a set piece it snows and rains on the piece only. On a cylinder, sphere or torus nothing falls.
+  An exported sky has the clouds, fog, rainbow and aurora in it, but not what falls or flies. A cubemap "with the
+  land" has all of it.
+
+IN THE AIR
+  Below the weather: how many airplanes, balloons and flocks of birds there are, and how high they fly. Airplanes and
+  helicopters fly across or in circles with their propellers and lights going, balloons drift with the wind and glow at
+  night, geese pass in a V, gulls and crows circle. They keep clear of hills and houses, and fly under hangtown.
+  No airplanes over a set piece.
+  44 models of things in the air are in Objects: 20 aircraft (airliner to camera drone), 15 balloons, airships, kites,
+  parachutes and lanterns, 4 kinds of birds, 5 solid clouds. Place them with "off the ground, m", up to 300 m, or
+  let a scatter node do it with "floats up to, m". Those stay where you put them.
+
 NODES (N, for "start here" and the other projects' lands)
   Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
   click the board, to add a node there. Every node shows a small picture of what it gives.
@@ -154,7 +179,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air editor worlds, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -169,6 +194,9 @@ SOURCE
   src\growwire.h       masts, poles, pylons and their wires; src\wires.h strings them over the land
   src\growmach.h       vehicles and machines; src\growrides.h decides who is on a road, and where
   src\orbs.h           suns, planets and moons; shaders\orbs.glsl draws them
+  src\weather.h        kinds of weather and the skies that come with it; shaders\weather.glsl draws clouds, fog,
+                       snow and puddles, src\air.h what falls and who flies
+  src\growair.h        aircraft, balloons, birds and solid clouds
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

@@ -854,6 +854,7 @@ static void column(const Made& q, Mold& m, bool fine) {
 #include "growroad.h"
 #include "growwire.h"
 #include "growmach.h"
+#include "growair.h"
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -873,10 +874,14 @@ static const Kind KINDS[] = {
     { "line", "power or phone line", "Poles or pylons with wires between them. The Road tool strings one over the land, the Roads node lets them grow by themselves.", KNOBS(LINE), { "poles", "insulators", "wires" }, line },
     { "vehicle", "vehicle", "A nose, a cab and something behind it, on tires, tracks or rails, with or without trailers. From a farm cart to a freight train.", KNOBS(VEHICLE), { "paint", "load, stripe", "metal" }, vehicle },
     { "machine", "machine", "Something to stand on, a house, an arm and a tool. Diggers, cranes, pumps, drills, turbines, and what nobody has built yet.", KNOBS(MACHINE), { "paint", "arm, tracks, load", "metal" }, machine },
+    { "aircraft", "aircraft", "A body, wings, a tail, engines and rotors. Airliners, biplanes, helicopters, drones, and what nobody has flown yet.", KNOBS(AIRCRAFT), { "body", "stripe, tail", "wings, metal" }, aircraft },
+    { "balloon", "balloon or airship", "Hot air balloons, blimps, kites, parachutes and lanterns: cloth in strips, and what hangs from it.", KNOBS(BALLOON), { "cloth", "second color", "basket, cabin" }, balloon },
+    { "birds", "birds", "One bird, or a flock in a V, a line, a cloud or a circle.", KNOBS(BIRDS), { "body", "wing tips", "beak" }, birds },
+    { "cloud", "cloud", "A solid cloud to put where you want one, from a puff to a thunderhead. The ones that fill the sky are under Look, weather.", KNOBS(CLOUD), { "bright side", "dark side", "underneath" }, cloudHeap },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_MACHINE + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_CLOUD + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1067,6 +1072,54 @@ static const Preset PRESETS[] = {
     { "factory robot", 15, { 2, 1.3f, 1.3f, .6f, 0, .8f, .8f, 20, 1, 4.2f, 72, 112, 3, 4, .55f, 0, 0, 0, 1, 0, 0, 0 }, { 0xd8601c, 0x34363a, 0x5c6064 } },
     { "boiler house", 15, { 2, 8, 5, .6f, 1, 7.6f, 3.6f, 0, 0, 1, 0, 0, 3, 0, 1, 0, 8, 1, 0, .55f, 0, 0 }, { 0x7c4c38, 0x4c4c4c, 0x8c7c6c } },
     { "forgotten digger", 15, { 0, 4.4f, 3, 1.05f, 2, 4.2f, 2, -35, 1, 9, 25, 75, 3, 1, 1.25f, .6f, 1, 0, 0, .9f, .7f, 0 }, { 0xa8843c, 0x4c4038, 0x6c5c50 } },
+    // length, width, height, pointed, tail up, cockpit, rows, span, depth, taper, swept, sit, tips up, tail, fin, engines, many, engine, rotors, propeller, on, painted, left out
+    { "airliner", 16, { 38, 3.9f, 4.1f, .45f, .5f, 1, 1, 36, 6.6f, .72f, 26, 0, 5, 0, 6, 1, 2, 2.1f, 0, 1, 1, 3, 0 }, { 0xeceae4, 0x2a5c94, 0xb8bcc0 } },
+    { "jumbo jet", 16, { 70, 6.4f, 7.8f, .4f, .5f, 1, 2, 64, 13, .7f, 36, 0, 6, 0, 10, 1, 4, 2.9f, 0, 1, 1, 1, 0 }, { 0xf0eee8, 0xb0322a, 0xb4b8bc } },
+    { "propeller airliner", 16, { 27, 2.8f, 2.9f, .5f, .6f, 1, 1, 27, 2.6f, .45f, 3, 2, 2, 1, 4.2f, 5, 2, 1, 0, 3.9f, 1, 1, 0 }, { 0xf0ece0, 0x2c7c70, 0xc4c8ca } },
+    { "business jet", 16, { 15, 1.8f, 1.9f, .6f, .4f, 1, 1, 15, 2.6f, .65f, 24, 0, 4, 1, 2.6f, 2, 2, 1, 0, 1, 1, 1, 0 }, { 0xf2f0ea, 0x8c6c3c, 0xc0c4c8 } },
+    { "small plane", 16, { 8.2f, 1.15f, 1.2f, .3f, .5f, 5, 0, 11, 1.5f, .25f, 0, 2, 2, 0, 1.4f, 4, 1, .5f, 0, 1.9f, 1, 1, 0 }, { 0xf0ece2, 0xb8382c, 0xece8dc } },
+    { "seaplane", 16, { 8.8f, 1.2f, 1.25f, .3f, .5f, 5, 0, 12.5f, 1.6f, .2f, 0, 2, 1.5f, 0, 1.5f, 4, 1, .5f, 0, 2.4f, 3, 1, 0 }, { 0xe0a628, 0x26364c, 0xe8e4d8 } },
+    { "glider", 16, { 6.8f, .62f, .78f, .6f, .2f, 2, 0, 15, .9f, .6f, 0, 1, 3, 1, 1.2f, 0, 1, .1f, 0, 1, 0, 3, 0 }, { 0xf4f2ec, 0xc03c30, 0xf0eee8 } },
+    { "biplane", 16, { 7.2f, .95f, 1.15f, .25f, .5f, 3, 0, 9, 1.4f, .1f, 5, 3, 2, 0, 1.2f, 4, 1, .5f, 0, 2.3f, 2, 3, 0 }, { 0x2c4c74, 0xe0b030, 0xe0b030 } },
+    { "triplane", 16, { 5.8f, .9f, 1.05f, .2f, .5f, 3, 0, 7.2f, 1, .05f, 0, 4, 0, 0, 1, 4, 1, .5f, 0, 2.3f, 2, 3, 0 }, { 0xa82c24, 0xe8e4d8, 0xb03028 } },
+    { "crop duster", 16, { 8.4f, 1.1f, 1.4f, .35f, .4f, 2, 0, 13.5f, 2, .1f, 0, 0, 4, 0, 1.5f, 4, 1, .5f, 0, 2.6f, 2, 1, 0 }, { 0xe8b820, 0x2c5c3c, 0xe8b820 } },
+    { "old bomber", 16, { 22, 2.3f, 2.5f, .35f, .3f, 4, 0, 31, 4.2f, .6f, 6, 0, 5, 0, 4.2f, 5, 4, 1.2f, 0, 3.4f, 2, 4, 0 }, { 0x6a6e4c, 0x54563c, 0x66694a } },
+    { "cargo plane", 16, { 30, 4.2f, 4.3f, .3f, .9f, 1, 0, 40, 4.8f, .55f, 3, 2, 0, 0, 8, 5, 4, 1.3f, 0, 4.1f, 1, 0, 0 }, { 0x8a9296, 0x5c6468, 0x868e92 } },
+    { "fighter jet", 16, { 15.5f, 1.7f, 1.7f, .95f, .1f, 2, 0, 10, 5, .8f, 42, 1, -2, 2, 2.4f, 3, 2, 1, 0, 1, 1, 4, 0 }, { 0x8c969c, 0x6c767e, 0x848e94 } },
+    { "flying wing", 16, { 15, 4.4f, 2.4f, .75f, .1f, 1, 0, 46, 11, .75f, 33, 1, 0, 4, 1, 0, 1, 1, 0, 1, 1, 0, 0 }, { 0x34373c, 0x34373c, 0x303338 } },
+    { "survey drone", 16, { 8, .95f, 1, .2f, .1f, 0, 0, 15, 1.2f, .5f, 2, 1, 2, 3, 1.6f, 6, 1, .4f, 0, 1.7f, 1, 0, 0 }, { 0xb0b6ba, 0x5c6468, 0xacb2b6 } },
+    { "helicopter", 16, { 9.5f, 1.5f, 1.55f, .2f, .4f, 4, 0, 0, 1, 0, 0, 0, 0, 5, 1.1f, 0, 1, .5f, 1, 8.5f, 4, 1, 0 }, { 0x26466c, 0xe8e4d8, 0x8c9094 } },
+    { "rescue helicopter", 16, { 13, 2.2f, 2.2f, .3f, .5f, 1, 1, 0, 1, 0, 0, 0, 0, 5, 1.6f, 0, 1, .5f, 1, 12.5f, 1, 2, 0 }, { 0xc8341e, 0xf0ece4, 0x9ca0a4 } },
+    { "transport helicopter", 16, { 16, 2.5f, 2.6f, .35f, .2f, 1, 1, 0, 1, 0, 0, 0, 0, 4, 1, 0, 1, .5f, 2, 15, 1, 4, 0 }, { 0x565c40, 0x44482f, 0x5c604c } },
+    { "camera drone", 16, { .24f, .11f, .06f, .2f, 0, 0, 0, 0, .05f, 0, 0, 0, 0, 4, .05f, 0, 1, .05f, 3, .22f, 4, 0, 0 }, { 0xb8bcc0, 0x5c6064, 0x8c9094 } },
+    { "delivery drone", 16, { .72f, .42f, .19f, .2f, 0, 0, 0, 0, .05f, 0, 0, 0, 0, 4, .05f, 0, 1, .05f, 4, .52f, 4, 2, 0 }, { 0xe4e2dc, 0xe07c24, 0x8c9094 } },
+    // kind, size, tall, strips, bulge, pattern, times, ropes, basket, many, people, lit, any, fins, wind
+    { "hot air balloon", 17, { 0, 16, 1.12f, 18, .6f, 1, 9, 3, 1.5f, 1, 3, 0, .85f, 0, 0 }, { 0xc83c30, 0xf0c040, 0x9c7444 } },
+    { "rainbow balloon", 17, { 0, 18, 1.1f, 21, .6f, 6, 7, 3.2f, 1.6f, 1, 4, 0, 0, 0, 0 }, { 0xc83c30, 0x4c3c8c, 0x9c7444 } },
+    { "zigzag balloon", 17, { 0, 15, 1.2f, 20, .7f, 3, 5, 3, 1.4f, 1, 2, 0, .6f, 0, 0 }, { 0x2f6cae, 0xf2ead8, 0x8c643c } },
+    { "spiral balloon", 17, { 0, 17, 1.06f, 24, .5f, 5, 2, 3, 1.6f, 1, 3, 0, .6f, 0, 0 }, { 0xe8a428, 0x6c2c48, 0x9c7444 } },
+    { "glowing balloon", 17, { 0, 17, 1.12f, 18, .6f, 2, 3, 3, 1.5f, 1, 3, 1, .8f, 0, 0 }, { 0xe06c2c, 0xf0d060, 0x9c7444 } },
+    { "gas balloon", 17, { 2, 12, 1, 16, .15f, 0, 1, 7, 1.5f, 12, 2, 0, 0, 0, 0 }, { 0xd8b878, 0xb04c34, 0x8c643c } },
+    { "blimp", 17, { 1, 55, 3.8f, 16, .1f, 1, 2, 0, 9, 2, 0, 1, 0, 1, 0 }, { 0xdcdfe2, 0x2c5c9c, 0x54606c } },
+    { "great airship", 17, { 1, 200, 7, 24, .05f, 0, 1, 0, 24, 6, 0, 1, 0, 1.1f, 0 }, { 0xb4b8b8, 0x8c3028, 0x8c9094 } },
+    { "weather balloon", 17, { 3, 2, 1.1f, 12, 0, 0, 1, 7, 0, 1, 0, 0, 0, 0, 0 }, { 0xf0ece4, 0xf0ece4, 0xa0a4a8 } },
+    { "bunch of balloons", 17, { 3, .34f, 1.15f, 12, 0, 1, 1, 1.5f, 0, 9, 0, 0, 1, 0, .15f }, { 0xd03a34, 0xf0c038, 0xa0a4a8 } },
+    { "kite", 17, { 4, 1.3f, 1, 6, 0, 1, 1, 5, 0, 8, 0, 0, 0, 0, 0 }, { 0xd84c30, 0xf0c040, 0xa0a4a8 } },
+    { "parachute", 17, { 5, 8.5f, .55f, 20, .7f, 1, 10, 6, 0, 1, 1, 0, 0, 0, .2f }, { 0xf0ece0, 0xe07028, 0x7c6c4c } },
+    { "supply drop", 17, { 5, 11, .55f, 24, .7f, 0, 1, 8, 0, 1, 0, 0, 0, 0, .1f }, { 0x9c9468, 0xe07028, 0x8c6c44 } },
+    { "sky lantern", 17, { 6, .8f, .8f, 8, .1f, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0 }, { 0xf0b468, 0xe07028, 0x7c6c4c } },
+    { "flying saucer", 17, { 7, 14, .5f, 12, 0, 0, 1, 0, 0, 24, 0, 1, 0, 0, 0 }, { 0xa8b0b4, 0x7c868c, 0x8c9094 } },
+    // how many, span, in a, apart, disorder, up and down, wings, own beat, neck, tail, wide
+    { "geese in a V", 18, { 17, 1.6f, 0, 1.6f, .15f, 1.5f, .1f, .8f, 1, .25f, 1 }, { 0x7c6c58, 0x2c2826, 0x26221e } },
+    { "gulls", 18, { 11, 1.2f, 2, 2.4f, .6f, 5, .2f, .45f, .25f, .3f, .8f }, { 0xecebe6, 0x4c5054, 0xe0a83c } },
+    { "crows circling", 18, { 22, .95f, 3, 2, .7f, 6, .1f, .8f, .25f, .5f, 1.2f }, { 0x222226, 0x161618, 0x2c2c2e } },
+    { "eagle", 18, { 1, 2.1f, 2, 1, 0, 0, .16f, 0, .2f, .55f, 1.5f }, { 0x5c4430, 0x2c2018, 0xe0b040 } },
+    // width, depth, height, heaps, flat, bumps, towering, spreads, drawn out, rain
+    { "puff of cloud", 19, { 30, .7f, .4f, 9, .8f, .7f, .3f, 0, 0, 0 }, { 0xffffff, 0xb4bfcc, 0x94a0b0 } },
+    { "heaped cloud", 19, { 70, .8f, .6f, 24, .9f, .8f, .6f, 0, 0, 0 }, { 0xffffff, 0xa8b4c4, 0x8490a0 } },
+    { "thunderhead", 19, { 160, .9f, 1, 30, .9f, .8f, .95f, .8f, 0, .5f }, { 0xf4f2f0, 0x7c8698, 0x4c5464 } },
+    { "long flat cloud", 19, { 90, .35f, .1f, 14, .4f, .4f, 0, 0, .8f, 0 }, { 0xfcfaf6, 0xb8c2ce, 0xa0aab8 } },
+    { "rain cloud", 19, { 80, .8f, .3f, 20, .8f, .7f, .2f, 0, 0, .8f }, { 0x9ca4ae, 0x666e7a, 0x4a515c } },
 };
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {

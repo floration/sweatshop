@@ -1,5 +1,6 @@
 // main.cpp - ggscapes: a catalog of landscapes, skies and world objects, and the generators that grow them.
 #include "scene.h"
+#include "air.h"
 #include "cubemap.h"
 #include "ui.h"
 #include <shellapi.h>
@@ -155,7 +156,7 @@ struct App {
     std::vector<vec3> ranges;
     Node clip = {};
     Pop pop;
-    static const int SKETCH_Y = 10200, CARDS = 420; // 60 rows of 7 pictures, then the nodes' own
+    static const int SKETCH_Y = 13600, CARDS = 560; // 80 rows of 7 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -559,6 +560,7 @@ struct App {
             for (int z = around ? -1 : 0; z <= (around ? 1 : 0); z++)
                 for (int x = around ? -1 : 0; x <= (around ? 1 : 0); x++) addTile(t, l, x * TILE, z * TILE, cut, 900, 332);
         }
+        addAir(t, q, d ? 900.0f : 2000.0f, 332, [&](int, int) { return d ? &l : (const Live*)0; });
         r.drawThumb(t, cx, cy, 288, 166);
     }
     void thumbs() { // at most one a frame
@@ -676,7 +678,7 @@ struct App {
         bool lines_ = edges && !cube;
         Cut cut = land ? cutOf(s.lay) : Cut();
         if (!land) cut.on = false;
-        float reach = wide_ ? s.sky.v[SK_HAZE] * 1.7f : 1e5f;
+        float reach = wide_ ? f.haze * 1.7f : 1e5f;
         if (s.lay.mode == LAY_ENDLESS && land) {
             for (int ring = 0; ring <= 2; ring++)
                 for (int z = -ring; z <= ring; z++)
@@ -717,6 +719,7 @@ struct App {
                 }
             }
         }
+        addAir(f, s, reach, lines, [&](int x, int z) { return s.lay.mode == LAY_ENDLESS ? at(cam.tx + x, cam.tz + z) : at(0, 0); });
         if (cube) return;
         marks();
         size_t total = 0; // never more than the card has room for: thin out from the far side of the list
@@ -1142,9 +1145,9 @@ struct App {
             }
         } else if (tab == TAB_SKIES) {
             for (int i = 0; i < SKY_COUNT; i++) {
-                if (i == 0 || i == SKY_FIRST_OWN || i == SKY_FIRST_ORBS) {
+                if (i == 0 || i == SKY_FIRST_OWN || i == SKY_FIRST_ORBS || i == SKY_FIRST_WEATHER) {
                     done();
-                    ui.heading(M, y, LW - 2 * M - 8 * K, i == SKY_FIRST_ORBS ? "more suns and planets" : i ? "from the other projects" : "hangtown");
+                    ui.heading(M, y, LW - 2 * M - 8 * K, i == SKY_FIRST_WEATHER ? "weather" : i == SKY_FIRST_ORBS ? "more suns and planets" : i ? "from the other projects" : "hangtown");
                     y += 5 * K;
                 }
                 pos(x);
@@ -1284,6 +1287,19 @@ struct App {
     }
     SkyR keepSky(int id) const { // a new palette under the same sun and clouds
         SkyR q = skyDefault(id), had = skyDefault(s.sky.id);
+        const bool comes = id >= SKY_FIRST_WEATHER && id < SKY_COUNT, left = s.sky.id >= SKY_FIRST_WEATHER && s.sky.id < SKY_COUNT; // these come with weather, and it goes when they go
+        bool tuned_ = false;
+        for (int i = 0; i < SK_N; i++) {
+            if (isWeatherKnob(i) && s.sky.v[i] != had.v[i]) tuned_ = true;
+            if (isAirKnob(i) && s.sky.v[i] != had.v[i]) q.v[i] = s.sky.v[i];
+        }
+        if (tuned_ && !comes) { // weather somebody made stays
+            for (int i = 0; i < SK_N; i++)
+                if (isWeatherKnob(i)) q.v[i] = s.sky.v[i];
+            if (id < SKY_PIC && s.sky.id < SKY_PIC)
+                for (int i : { (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE }) q.v[i] = s.sky.v[i];
+            else q.v[SK_WIND] = s.sky.v[SK_WIND];
+        }
         if (q.n) return q; // it comes with its own
         bool mine_ = s.sky.n && (s.sky.n != had.n || memcmp((const void*)s.sky.orb, (const void*)had.orb, sizeof had.orb)); // planets somebody put there stay
         if (mine_) {
@@ -1292,7 +1308,7 @@ struct App {
             if (s.sky.id < SKY_PIC && id < SKY_PIC)
                 for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_SIZE, (int)SK_POWER }) q.v[i] = s.sky.v[i];
         }
-        if (had.n && !mine_) return q;
+        if ((had.n && !mine_) || comes || left) return q;
         if (id < SKY_PIC && s.sky.id < SKY_PIC && (s.sky.id < SKY_FIRST_OWN) == (id < SKY_FIRST_OWN) && s.sky.v[SK_CLOUD] > 0 && q.v[SK_CLOUD] > 0)
             for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE, (int)SK_SIZE, (int)SK_POWER }) q.v[i] = s.sky.v[i];
         return q;
@@ -1448,7 +1464,8 @@ struct App {
         bool pic = s.sky.id >= SKY_PIC;
         SkyR sd = skyDefault(s.sky.id);
         static const char* const WHERE[5] = { "by itself", "below", "above", "both", "none" };
-        for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_SIZE, (int)SK_POWER, (int)SK_NIGHT, (int)SK_WARM, (int)SK_CLOUD, (int)SK_LEVEL, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE, (int)SK_POS }) {
+        for (int i : { (int)SK_AZ, (int)SK_EL, (int)SK_SIZE, (int)SK_POWER, (int)SK_NIGHT, (int)SK_WARM, (int)SK_CLOUD, (int)SK_KIND, (int)SK_LEVEL, (int)SK_THICK, (int)SK_WIND, (int)SK_WHERE, (int)SK_HAZE, (int)SK_POS }) {
+            if (i == SK_THICK && s.sky.v[SK_KIND] != CLOUD_PUFFS && s.sky.v[SK_KIND] != CLOUD_TOWERS) continue;
             if (i == SK_POS && s.sky.id != SKY_DRIFT) continue;
             if (pic && i != SK_AZ && i != SK_EL && i != SK_HAZE && i != SK_POWER) continue;
             float lo = skyLo(i), hi = skyHi(i), st = i == SK_SIZE ? .1f : i == SK_POWER || i == SK_NIGHT || i == SK_WARM || i == SK_CLOUD || i == SK_POS ? .01f : i == SK_WIND ? .1f : i == SK_EL || i == SK_AZ ? .5f : 1;
@@ -1459,8 +1476,9 @@ struct App {
                 lo = -20;
                 hi = 20;
             }
-            ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, nm, s.sky.v[i], lo, hi, st, sd.v[i], i == SK_WHERE ? WHERE : 0);
+            ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, nm, s.sky.v[i], lo, hi, st, sd.v[i], i == SK_WHERE ? WHERE : i == SK_KIND ? CLOUDS_ : 0);
         }
+        weatherRows(x, y, w1, sd);
         skyRows(x, y, w1);
         orbRows(x, y, w1);
         y += 6 * K;
@@ -1504,6 +1522,32 @@ struct App {
         if (ui.button("cube", x, by, bw * 2 + 6 * K, bh, "Export cubemap")) exportCube();
         ui.rect(x0, 0, K, (float)H, INK);
         if (re) changed();
+    }
+    void weatherRows(float x, float& y, float w1, const SkyR& sd) {
+        const float K = k;
+        const int across = 3;
+        const float gap = 5 * K, bw = (w1 - gap * (across - 1)) / across, bh = 23 * K;
+        const SkyR was = s.sky;
+        ui.heading(x, y, w1, "weather");
+        y += 13 * K;
+        for (int i = 0; i < NWEATHER; i++) {
+            SkyR q = s.sky;
+            setWeather(q, i);
+            const bool on = !memcmp(q.v, s.sky.v, sizeof q.v);
+            if (ui.button(std::string("w") + WEATHERS[i].name, x + i % across * (bw + gap), y + i / across * (bh + gap), bw, bh, WEATHERS[i].name, on)) s.sky = q;
+        }
+        y += (NWEATHER + across - 1) / across * (bh + gap) + 4 * K;
+        for (int i : { (int)SK_GLOOM, (int)SK_FALL, (int)SK_MUCH, (int)SK_FOG, (int)SK_FOGH, (int)SK_BOLT, (int)SK_WET, (int)SK_LIES, (int)SK_BOW, (int)SK_AURORA }) {
+            if (i == SK_MUCH && s.sky.v[SK_FALL] < .5f) continue; // nothing to have much of
+            if (i == SK_FOGH && s.sky.v[SK_FOG] < .005f) continue;
+            ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, SKY_KNOB[i], s.sky.v[i], skyLo(i), skyHi(i), i == SK_FALL || i == SK_FOGH ? 1 : .01f, sd.v[i], i == SK_FALL ? FALLS : 0);
+        }
+        if (!s.kind) {
+            ui.heading(x, y, w1, "in the air");
+            y += 8 * K;
+            for (int i : { (int)SK_PLANES, (int)SK_BALLOONS, (int)SK_BIRDS, (int)SK_FLYH }) ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, SKY_KNOB[i], s.sky.v[i], skyLo(i), skyHi(i), 1, sd.v[i]);
+        }
+        if (memcmp(was.v, s.sky.v, sizeof was.v)) autoSky = false;
     }
     void seedRow(float x, float& y, float w1, u32& seed, bool& re) {
         const float K = k;
@@ -1880,6 +1924,7 @@ static void checks() {
 #include "wiretest.h"
 #include "machtest.h"
 #include "orbtest.h"
+#include "airtest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2173,6 +2218,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("wires")) wireTest();
     if (has("machines")) machTest();
     if (has("orbs")) orbTest();
+    if (has("air")) airTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

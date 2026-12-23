@@ -4,21 +4,23 @@
 #include "render.h"
 #include "export.h"
 #include "edits.h"
-#include "worlds.h"
+#include "weather.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <thread>
 
-static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength" };
+static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength",
+                                             "kind of clouds", "cloud thickness", "gloom", "falling", "how much", "fog", "fog height", "lightning", "wet ground", "lying snow", "rainbow", "aurora",
+                                             "airplanes", "balloons", "flocks of birds", "how high they fly" };
 static const char* const SKY_COLOR[10] = { "far horizon", "horizon at the sun", "overhead", "below", "the sun", "clouds, dark side", "clouds, bright side", "sunlight", "light off the ground", "light from above" };
 enum { WHERE_AUTO, WHERE_BELOW, WHERE_ABOVE, WHERE_BOTH, WHERE_NONE };
 static float skyLo(int i) {
-    static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0, 0, 0 };
+    static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0, 0, 0, 0, 20, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 20 };
     return A[i];
 }
 static float skyHi(int i) {
-    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8, 60, 2 };
+    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250 };
     return A[i];
 }
 struct Picture { // a set sky: an .hdr file in hdri\.
@@ -36,6 +38,10 @@ static SkyR skyDefault(int id) {
     memset((void*)&s, 0, sizeof s);
     s.id = id;
     float v[SK_N] = { 25.1f, 5.2f, id != SKY_DRIFT && id < SKY_COUNT ? skyPal(id).night : 0, 0, 1, 179, 1, WHERE_AUTO, 560, 0, SUN_SIZE, 1 };
+    v[SK_THICK] = 110;
+    v[SK_MUCH] = .5f;
+    v[SK_FOGH] = 20;
+    v[SK_FLYH] = 90;
     if (id >= SKY_FIRST_OWN && id < SKY_PIC) { // these come from places with a higher sun and fewer clouds
         v[SK_EL] = 34;
         v[SK_CLOUD] = .45f;
@@ -51,6 +57,8 @@ static SkyR skyDefault(int id) {
             v[SK_POWER] = own[3];
             v[SK_CLOUD] = tmin(v[SK_CLOUD], .3f); // so that there is something to see of them
         }
+        if (id >= SKY_FIRST_WEATHER && id < SKY_COUNT)
+            for (auto& q : SKY_WEATHER[id - SKY_FIRST_WEATHER]) v[q.first] = q.second;
     }
     if (id >= SKY_PIC) {
         v[SK_AZ] = 0;
@@ -61,6 +69,14 @@ static SkyR skyDefault(int id) {
     return s;
 }
 
+static void setWeather(SkyR& s, int i) { // one of the buttons. The sun, the colors and who flies about stay
+    SkyR d = skyDefault(s.id < SKY_PIC ? 0 : s.id);
+    for (int k = SK_KIND; k <= SK_AURORA; k++) s.v[k] = d.v[k];
+    s.v[SK_WIND] = 1;
+    s.v[SK_WHERE] = WHERE_AUTO;
+    for (auto& q : WEATHERS[i].set)
+        if (s.id < SKY_PIC || q.first != SK_CLOUD) s.v[q.first] = q.second;
+}
 struct Scene {
     int kind = 0; // 0 landscape, 1 object
     Recipe land = {};
@@ -512,11 +528,14 @@ struct Live { // a grown tile, ready to draw
     bool stale = false; // something was done to it by hand since
     std::vector<Inst> in;
     std::vector<vec3> mid; // middle of each part, for culling
+    std::vector<float> roof; // the highest things on it, for whoever flies over: see air.h
 };
+static std::vector<float> roofOf(const TileData& d);
 static void ready(Live& l) {
     const TileData& d = *l.d;
     l.in.resize(d.parts.size());
     l.mid.resize(d.parts.size());
+    l.roof = roofOf(d);
     for (size_t i = 0; i < d.parts.size(); i++) {
         const Part& p = d.parts[i];
         Xf m = partXf(p);
@@ -643,6 +662,34 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
             if (i != 4 && i != 7) f.pal[i] = f.pal[i] * (1 - (i < 4 ? .78f : .6f) * f.eclipse);
         f.night = tmax(f.night, .85f * f.eclipse);
     }
+    // ---- weather
+    const int kind = pic || (!f.below && !f.above) ? 0 : (int)(s.v[SK_KIND] + .5f), fall = (int)(s.v[SK_FALL] + .5f);
+    const float g = s.v[SK_GLOOM], much = fall ? s.v[SK_MUCH] : 0;
+    auto lum = [](vec3 c) { return c.x * .3f + c.y * .59f + c.z * .11f; };
+    if (g > 0) {
+        if (!pic)
+            for (int i = 0; i < 10; i++) {
+                if (i == 4 || i == 7) continue;
+                f.pal[i] = mix(f.pal[i], V(.94f, .99f, 1.05f) * lum(f.pal[i]), .8f * g) * (1 - (i == 5 ? .62f : i == 6 ? .42f : .40f) * g);
+            }
+        f.pal[7] = f.pal[7] * (1 - .85f * g);
+        for (int i = 0; i < f.nOrb; i++) f.orb[i][2][3] *= 1 - .85f * g;
+    }
+    if ((fall == FALL_SAND || fall == FALL_ASH) && !pic) { // it is in the air everywhere
+        const vec3 in = fall == FALL_SAND ? V(1.18f, .90f, .58f) : V(1.0f, .95f, .92f);
+        for (int i = 0; i < 10; i++)
+            if (i != 4 && i != 7) f.pal[i] = mix(f.pal[i], in * lum(f.pal[i]), (fall == FALL_SAND ? .75f : .45f) * much);
+        f.pal[7] = f.pal[7] * (1 - .55f * much);
+    }
+    static const float LESS[FALL_N] = { 1, .60f, .42f, .7f, .30f, .62f, .8f, 1, 1, 1 }; // how far you still see
+    f.haze *= lerpf(1, LESS[fall], much);
+    const float flash = strikeAt(f.time, s.v[SK_BOLT]).light;
+    if (flash > 0 && !pic)
+        for (int i = 0; i < 10; i++)
+            if (i != 4 && i != 7) f.pal[i] += V(.30f, .33f, .42f) * (flash * (i == 2 || i == 5 ? 1.2f : i > 7 ? 1.4f : .8f));
+    static const float SHADE[CLOUD_N] = { 0, .62f, .72f, .15f, .30f, 0 };
+    const float wx[4][4] = { { (float)kind, s.v[SK_THICK], open || pic ? 0 : SHADE[kind] * (1 - g), s.v[SK_LIES] }, { open ? 0 : s.v[SK_FOG], s.v[SK_FOGH], s.v[SK_WET], fall == FALL_RAIN ? much : 0 }, { s.v[SK_BOW], s.v[SK_AURORA], flash, g }, { 0, 0, 0, 0 } };
+    memcpy(f.wx, wx, sizeof wx);
 }
 
 // Put one tile (at an offset) into the frame, leaving out what cannot be seen.
@@ -727,8 +774,8 @@ static Cam camFor(const Scene& s, const TileData* d) {
     if (s.kind) {
         vec3 lo = V(250, base - 5, 250), hi = V(262, base + 5, 262);
         if (d) objectBox(*d, lo, hi);
-        const std::string nm = d && !d->parts.empty() ? lib().m[d->parts[0].mesh].name.substr(0, 9) : ""; // these have a face, and it looks to -z
-        return camAt((lo + hi) * .5f, nm == "grow:vehi" || nm == "grow:mach" || nm == "grew:vehi" || nm == "grew:mach" ? PI + .62f : .62f, hang ? .16f : -.20f, len(hi - lo) * .95f + tmin(3.0f, len(hi - lo) * .3f + .2f));
+        const std::string nm = d && !d->parts.empty() ? lib().m[d->parts[0].mesh].name.substr(0, 9) : "", what = nm.size() == 9 ? nm.substr(5) : ""; // these have a face, and it looks to -z
+        return camAt((lo + hi) * .5f, what == "vehi" || what == "mach" || what == "airc" || what == "ball" || what == "bird" ? PI + .62f : .62f, hang ? .16f : -.20f, len(hi - lo) * .95f + tmin(3.0f, len(hi - lo) * .3f + .2f));
     }
     const Layout& l = s.lay;
     if (l.mode == LAY_SURFACE) {
@@ -782,6 +829,9 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
     }
     applySky(f, sky, hang, bent);
     if (bent || piece || s.kind) f.haze = 1e6f;
+    if (piece) f.wx[0][2] = 0;
+    if (s.kind) f.wx[0][2] = f.wx[0][3] = f.wx[1][0] = f.wx[1][2] = f.wx[1][3] = 0; // a model is shown as it is
+    if (piece) f.wx[1][0] *= .35f; // it is looked at from far off
     f.side = hang ? 1.0f : -1.0f;
     f.base = groundLevel(s, d);
     f.ledge = 1;

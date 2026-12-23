@@ -13,6 +13,7 @@ layout(set=0,binding=0) uniform View {
     vec4 walk;            // whole tiles walked so far, in meters. w: how far the sun is eclipsed
     vec4 bodies;          // how many more suns and planets, size of the sun squared (1 = hangtown's), its strength, how many of the others give light
     vec4 orb[48];         // six for each: orbs.glsl
+    vec4 wx[4];           // weather: weather.glsl
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
 const float PI = 3.14159265;
@@ -51,6 +52,7 @@ vec3 air(vec3 d) {        // sky without clouds or sun disc: also the haze color
     return c;
 }
 #include "orbs.glsl"
+#include "weather.glsl"
 
 // A sheet of cloud at some level, with parallax. hi: seen from below
 vec4 clouds(vec3 d, float level, bool hi) {
@@ -71,10 +73,11 @@ vec3 skyCol(vec3 d) {
     float shine = 0.0;
     if (v.hdr.x > 0.5) {
         vec3 p = pictureSky(d);
-        if (v.bodies.x < 0.5) return p;
+        if (v.bodies.x < 0.5 && v.wx[1].x + v.wx[2].x + v.wx[2].y <= 0.0) return p;
         bool light = v.fwd.w > 0.5 && v.fwd.w < 1.5;    // then the picture goes out as linear light
         if (light) p = pow(max(p, vec3(0)), vec3(1.0/2.2));
-        p = orbsOver(p, d, true, shine);
+        p = orbsOver(p, d, true, shine) + aurora(d) + rainbow(d);
+        if (v.wx[1].x > 0.0) p = mix(p, fogColor(d), fogAt(d, 6000.0));
         return light ? pow(max(p, vec3(0)), vec3(2.2)) : p;
     }
     vec3 c = air(d);
@@ -94,15 +97,24 @@ vec3 skyCol(vec3 d) {
         c = orbsOver(c, d, true, shine);
         disc = max(disc, shine);
     }
+    c += aurora(d);
+    if (v.wx[0].x > 0.5) {
+        vec4 k = overcast(d, 1.0e6);
+        c = mix(c, k.rgb, k.a*(1.0 - 0.6*disc*(1.0 - v.wx[2].w)*step(2.5, v.wx[0].x)));
+    } else {
     if (v.sky.x > 0.5 && d.y < -0.004 && v.cam.y > v.env.z) { vec4 k = clouds(d, v.env.z, false); c = mix(c, k.rgb, k.a); }
     if (v.sky.y > 0.5 && d.y > 0.004 && v.cam.y < v.sky.w) { vec4 k = clouds(d, v.sky.w, true); c = mix(c, k.rgb, k.a*(1.0 - 0.8*disc)); } // the sun shines through thin cloud
+    }
+    c += rainbow(d);
+    if (v.wx[1].x > 0.0) c = mix(c, fogColor(d), fogAt(d, 6000.0));
     return c;
 }
 float haze(float d) { return 1.0 - exp(-pow(d/v.env.x, 2.3)); }
 // n: the normal where it stands, t: the same normal before the land was bent. The warm light comes from the cloud side.
+float g_sun = 1.0; // how much of the sun gets here: less under a cloud
 vec3 daylight(vec3 n, vec3 t, float y) {
     float up = t.y*v.env.w;
-    vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb + (0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w);
+    vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb*g_sun + (0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w);
     if (v.bodies.w > 0.5)
         for (int i = 0; i < int(v.bodies.x + 0.5); i++) a += max(dot(n, v.orb[i*6].xyz), 0.0)*v.orb[i*6+1].rgb*v.orb[i*6+2].w;
     return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, (v.env.y - y)*v.env.w));

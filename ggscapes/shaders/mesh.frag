@@ -16,6 +16,8 @@ void main() {
     float d = length(rel), px = d*v.misc.y;
     vec3 N = normalize(n), T = normalize(tn), V = rel/max(d,1e-4);
     int mat = int(misc.x + 0.5), sd = int(misc.w);
+    g_sun = sunlit(rel);
+    float flies = misc.y;              // 1: it is in the air, and nothing settles on it
     vec3 hs = fl.yzw, L = daylight(N, T, ty), q = c.rgb, glow = vec3(0);
     bool side = abs(ln.y) < 0.5;
     float u = abs(ln.x) > 0.5 ? lp.z : lp.x, hu = abs(ln.x) > 0.5 ? hs.z : hs.x;
@@ -104,11 +106,16 @@ void main() {
             float fade = smoothstep(-hs.y, -hs.y*0.1, lp.y);
             ivec2 p2 = ivec2(gl_FragCoord.xy);
             if (f*0.75 + 0.35*fade < 0.40 + 0.32*hash(ivec3(p2&3, 1))) discard;
-            o = vec4(mix(mix(vec3(0.62,0.74,0.78), vec3(1.0,0.93,0.85), f), air(V), haze(d)), 1);
+            o = vec4(throughAir(mix(vec3(0.62,0.74,0.78), vec3(1.0,0.93,0.85), f), V, d, haze(d)), 1);
             return;
         }
-        if (fl.x > 0.5) { o = vec4(mix(c.rgb*1.15, air(V), haze(d)*0.6), 1); return; }
+        if (fl.x > 0.5) { o = vec4(throughAir(c.rgb*1.15, V, d, haze(d)*0.6), 1); return; }
+        if (mat != 4 && mat != 3 && v.wx[0].w + v.wx[1].z > 0.0 && flies < 0.5) {
+            float white = settled(T.y, rel.xz + v.cam.xz + v.walk.xz), wet = v.wx[1].z*(1.0 - white)*smoothstep(-0.2, 0.7, T.y);
+            q = mix(q, SNOW, white)*(1.0 - 0.30*wet);
+            glow = mix(glow, vec3(0), white) + air(reflect(V, N))*wet*(0.05 + 0.45*pow(1.0 - max(dot(-V, N), 0.0), 4.0))*0.6;
+        }
         q = mat == 4 ? c.rgb : q*L;
     }
-    o = vec4(mix(q + glow, air(V), haze(d)), 1);
+    o = vec4(throughAir(q + glow, V, d, haze(d)), 1);
 }

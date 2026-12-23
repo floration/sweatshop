@@ -194,13 +194,13 @@ static void orbTest() {
         A.dropAll();
         shot(("orb_world_" + std::to_string(p)).c_str(), false);
     }
-    for (int i = SKY_FIRST_ORBS; i <= SKY_COUNT; i++) {
+    for (int i = SKY_FIRST_ORBS; i <= SKY_FIRST_WEATHER; i++) { // the last time round it is hangtown
         s = firstScene();
-        if (i < SKY_COUNT) setLand(s, 2, isle, 0);
-        s.sky = skyDefault(i < SKY_COUNT ? i : 25);
+        if (i < SKY_FIRST_WEATHER) setLand(s, 2, isle, 0);
+        s.sky = skyDefault(i < SKY_FIRST_WEATHER ? i : 25);
         A.show(s);
         settle();
-        A.cam = i < SKY_COUNT ? camAt(V(256, 40, 200), .26f, .06f, 200) : camAt(V(256, 20, 256), .2f, .1f, 90);
+        A.cam = i < SKY_FIRST_WEATHER ? camAt(V(256, 40, 200), .26f, .06f, 200) : camAt(V(256, 20, 256), .2f, .1f, 90);
         A.reframe = false;
         shot(("orb_sky_" + std::to_string(i)).c_str(), false);
     }

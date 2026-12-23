@@ -1180,7 +1180,7 @@ void App::toolRows(float x, float& y, float w1) {
         if (!placeSpin) ui.slider("pturn", x, y, w1, "turn, degrees", placeTurn, 0, 360, 1, 0);
         ui.slider("psz", x, y, w1, "size", placeSize, .1f, 10, .01f, 1);
         ui.slider("pvary", x, y, w1, "sizes differ by", placeVary, 0, .9f, .01f, .2f);
-        ui.slider("pup", x, y, w1, "off the ground, m", placeUp, -20, 60, .1f, 0);
+        ui.slider("pup", x, y, w1, "off the ground, m", placeUp, -20, 300, .1f, 0);
         ui.toggle("pdrag", x, y, w1, "one after the other while dragging", placeDrag);
         if (placeDrag) ui.slider("pgap", x, y, w1, "apart, m", placeGap, .5f, 60, .5f, 6);
         static const float one[3] = { 1, 1, 1 };
@@ -1197,7 +1197,7 @@ void App::toolRows(float x, float& y, float w1) {
             y += 18 * K;
             if (ui.slider("cturn", x, y, w1, "turn, degrees", turn, 0, 360, 1, 0)) q.yaw = turn * PI / 180, diff = true;
             diff |= ui.slider("csize", x, y, w1, "size", q.size, .1f, 10, .01f, 1);
-            diff |= ui.slider("cup", x, y, w1, "off the ground, m", q.up, -20, 60, .1f, 0);
+            diff |= ui.slider("cup", x, y, w1, "off the ground, m", q.up, -20, 300, .1f, 0);
             float t[3] = { q.tint.x, q.tint.y, q.tint.z };
             static const float one[3] = { 1, 1, 1 };
             if (ui.color("ccol", x, y, w1, "tint", t, one)) q.tint = V(t[0], t[1], t[2]), diff = true;

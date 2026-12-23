@@ -23,6 +23,7 @@ void main() {   // src/export.h paints the same ground into a texture
         if (p.cut.w > 1.5 ? dot(e,e) > p.cut.z*p.cut.z : max(e.x,e.y) > p.cut.z) discard;
     }
     vec3 n = normalize(nrm), t = normalize(tn);
+    g_sun = sunlit(rel);
     float d = length(rel), px = d*v.misc.y, aa = px*0.9 + 0.01, det = 1.0 - smoothstep(0.3, 1.2, px*4.0), up = abs(t.y);
     float big = pn(txz/8.0,64,1), med = pn(txz,512,2);
     float tex = mix(0.5, hash(ivec3(ivec2(floor(txz*4.0))&2047,3)), det), tx2 = mix(0.5, hash(ivec3(ivec2(floor(txz))&511,5)), 1.0 - smoothstep(0.3,1.2,px));
@@ -40,12 +41,12 @@ void main() {   // src/export.h paints the same ground into a texture
             float a = pn(txz/8.0 + tm*0.02, 64, 21), b = pn(txz/2.0 - tm*0.03, 256, 22), e = pn(txz*2.0, 1024, 23), k = smoothstep(0.42, 0.62, a*0.6 + b*0.3 + e*0.1 + 0.10*sin(tm*0.6 + a*9.0));
             vec3 hot = mix(wc*0.42, min(wc*1.15 + vec3(0.12,0.10,0.04), vec3(1.0)), k);
             hot = mix(hot, vec3(1.0,0.93,0.70)*max(wc + 0.25, vec3(0.6)), smoothstep(0.75, 1.0, k)*smoothstep(1.2, 0.0, dd)*0.7);
-            o = vec4(mix(hot, air(V), haze(d)*0.8), 1);
+            o = vec4(throughAir(hot, V, d, haze(d)*0.8), 1);
             return;
         }
         float w1 = pn(txz/4.0 + vec2(tm*0.10, tm*0.06), 128, 31) - 0.5, w2 = pn(txz/4.0 + vec2(-tm*0.07, tm*0.11) + 17.0, 128, 32) - 0.5, w3 = pn(txz*2.0 + vec2(tm*0.6, -tm*0.5), 1024, 33) - 0.5, w4 = pn(txz*2.0 + vec2(-tm*0.5, -tm*0.6) + 9.0, 1024, 34) - 0.5;
         float calm = 1.0 - smoothstep(0.02, 0.5, px);
-        vec3 R = reflect(V, normalize(N + vec3(w1*0.10 + w3*0.09*calm, 0.0, w2*0.10 + w4*0.09*calm)));
+        vec3 R = reflect(V, normalize(N + vec3(w1*0.10 + w3*0.09*calm, 0.0, w2*0.10 + w4*0.09*calm) + dropsOn(txz, px)));
         if (v.surf.x < 0.0) R.y = abs(R.y);
         float fr = 0.06 + 0.80*pow(1.0 - max(dot(-V, N), 0.0), 4.0), gl = max(dot(R, v.sun.xyz), 0.0);
         vec3 body = mix(c*mix(vec3(1.0), wc, 0.35), wc*(0.92 + 0.10*tex), 1.0 - exp(-dd*0.55));
@@ -62,7 +63,7 @@ void main() {   // src/export.h paints the same ground into a texture
             }
         }
         body = mix(body, above, fr) + glint;
-        o = vec4(mix(body, air(V), haze(d)), 1);
+        o = vec4(throughAir(body, V, d, haze(d)), 1);
         return;
     }
     float r = land.x, town = smoothstep(0.35,0.5,land.y);
@@ -79,6 +80,19 @@ void main() {   // src/export.h paints the same ground into a texture
     vec3 spot = mix(vec3(0.90,0.80,0.52), vec3(0.62,0.36,0.22), smoothstep(0.40,0.62,land.z));                                 // petals in the open, dead leaves in the woods
     c = mix(c, spot, near_*wild*(1.0-cliff)*(1.0-own.a)*step(0.986, hash(ivec3(ivec2(floor(txz*5.0))&4095, 12)))*0.7);
     c = mix(c, vec3(0.84,0.78,0.62), 0.8*town*(smoothstep(3.25-aa,3.3,r)-smoothstep(3.5,3.55+aa,r)));
+    vec3 V = rel/max(d,1e-4);
+    vec2 wp = v.surf.x < 0.0 ? rel.xz + v.cam.xz + v.walk.xz : txz; // so that it does not end at the edge of a tile
+    float white = settled(t.y, wp)*(1.0 - 0.45*(1.0-smoothstep(3.0-aa,3.6+aa,r))*step(v.wx[0].w, 0.85)), wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0);
+    c = mix(c, SNOW*(0.95 + 0.05*tex + 0.03*med), white);
+    c *= 1.0 - 0.38*wet;
     c *= daylight(n, t, v.env.y - 26.0*v.env.w)*1.05;
-    o = vec4(mix(c, air(rel/max(d,1e-4)), haze(d)), 1);
+    if (wet > 0.0) {                   // it shines, and stands in the hollows
+        float pool = smoothstep(0.76 - 0.14*wet, 0.80 - 0.11*wet, vnoise(wp/11.0, 71)*0.62 + vnoise(wp/3.1, 72)*0.38)*smoothstep(0.93, 0.985, t.y)*wet;
+        vec3 R = reflect(V, normalize(mix(n, vec3(0,1,0), pool) + dropsOn(txz, px)*pool));
+        R.y = v.surf.x < 0.0 ? abs(R.y) : R.y;
+        float fr = 0.05 + 0.95*pow(1.0 - max(dot(-V, n), 0.0), 4.0);
+        c = mix(c, air(R), clamp(pool*(0.30 + 0.65*fr) + 0.30*wet*fr*(1.0-pool), 0.0, 0.9));
+        c += v.pal[4].rgb*pow(max(dot(R, v.sun.xyz), 0.0), 160.0)*pool*0.8*(1.0 - v.wx[2].w)*(1.0 - v.pal[0].w)*g_sun;
+    }
+    o = vec4(throughAir(c, V, d, haze(d)), 1);
 }

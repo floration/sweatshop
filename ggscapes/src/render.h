@@ -74,6 +74,7 @@ struct FrameDesc {
     float night, sunPower, haze, side, base, wind, ledge;
     int nOrb = 0, nLight = 0;  // more suns and planets
     float orb[MAXORB][6][4], sunSize = 1, sunStrength = 1, eclipse = 0;
+    float wx[4][4] = {}; // weather: see common.glsl
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
     float cloudAmount, hdrTurn, hdrExposure;
@@ -157,7 +158,7 @@ static float fromHalf(u16 h) {
 }
 
 struct Renderer {
-    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 11592;
+    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 14992;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 60000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;
@@ -179,7 +180,7 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4];
     };
     VkInstance inst;
     VkDebugUtilsMessengerEXT dbg;
@@ -897,6 +898,7 @@ struct Renderer {
         put(u.walk, V(f.walkX, 0, f.walkZ), f.eclipse);
         put(u.bodies, V((float)f.nOrb, f.sunSize, f.sunStrength), (float)f.nLight);
         memcpy(u.orb, f.orb, sizeof u.orb[0] * f.nOrb);
+        memcpy(u.wx, f.wx, sizeof u.wx);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {

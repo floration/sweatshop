@@ -3,7 +3,7 @@
 #pragma once
 #include "graph.h"
 
-enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_COUNT = 31, SKY_DRIFT = 9, SKY_PIC = 100 };
+enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_COUNT = 43, SKY_DRIFT = 9, SKY_PIC = 100 };
 namespace worlds {
 static vec3 rgb(u32 c) { return V((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
 
@@ -26,6 +26,13 @@ static const SkyMade SKIES[SKY_COUNT - SKY_FIRST_OWN] = {
     { "red giant", "ggscapes", 0x2a1218, 0xb0583c, 0xffc090, .2f }, { "earthrise", "ggscapes", 0x020308, 0x0a0d18, 0xffffff, 1 },
     { "crowded sky", "ggscapes", 0x141c44, 0x7c6a94, 0xffe0c0, .6f }, { "eclipse", "ggscapes", 0x3f74b8, 0xd8c4a8, 0xfff0d8, 0 },
     { "another sun", "ggscapes", 0x0a0820, 0x4a2468, 0xff9ae0, .8f },
+    // with weather: SKY_WEATHER in weather.h says which, in this order
+    { "fair weather", "ggscapes", 0x3a7fd6, 0xcfe6f6, 0xfff4d8, 0 }, { "thunderstorm", "ggscapes", 0x44505e, 0x8a959c, 0xdfe2de, .1f },
+    { "steady rain", "ggscapes", 0x6a7884, 0xa8b2b6, 0xe6e8e4, 0 }, { "after the rain", "ggscapes", 0x4f86c4, 0xe6d8c0, 0xffe2b0, 0 },
+    { "first snow", "ggscapes", 0x8fa2b8, 0xdce4ea, 0xfff4e4, 0 }, { "blizzard", "ggscapes", 0xa4b0bc, 0xd4dce2, 0xf4f4f0, 0 },
+    { "morning fog", "ggscapes", 0x7c9cc4, 0xf0dac0, 0xffe0b4, 0 }, { "sandstorm", "ggscapes", 0x94703f, 0xd0a062, 0xffd890, 0 },
+    { "mackerel evening", "ggscapes", 0x3a5a9c, 0xf4a878, 0xffc488, 0 }, { "northern lights", "ggscapes", 0x050b1c, 0x17304a, 0xa8c8e4, 1 },
+    { "ash and embers", "ggscapes", 0x3a2824, 0x9c4c34, 0xff9050, .3f }, { "balloon morning", "ggscapes", 0x5a94d8, 0xfbe2c0, 0xffe4b0, 0 },
 };
 static SkyPal makePal(const SkyMade& m) { // ten colors out of three
     vec3 t = rgb(m.top), h = rgb(m.hor), s = rgb(m.sun);
@@ -40,6 +47,10 @@ static const SkyPal& skyPal(int i) { // 0-8 hangtown's, 9 drifts through those, 
     static std::vector<SkyPal> own;
     static bool built = [] {
         for (const worlds::SkyMade& m : worlds::SKIES) own.push_back(worlds::makePal(m));
+        for (int i = SKY_FIRST_WEATHER; i < SKY_COUNT; i++) { // the light around these suns is bright: so is the sun
+            vec3& c = own[i - SKY_FIRST_OWN].c[4];
+            c = mix(c, V(1, 1, 1), .5f) * 1.08f;
+        }
         return true;
     }();
     (void)built;
@@ -508,6 +519,28 @@ static const Start STARTS[] = {
           m.scatter("scrap", "grown:wrecked car", wild, { { 0, .5f }, { 1, 15 }, { 2, .95f }, { 3, 14 }, { 5, 2.6f }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, .2f }, { 14, 12 } });
           m.scatter("crates", "mesh:crates", yard, { { 0, .5f }, { 1, 17 }, { 2, .6f }, { 3, 10 }, { 5, 2 }, { 6, 1 }, { 7, 1.4f }, { 8, 0 }, { 13, .3f }, { 14, 13 } });
           m.scatter("dry bushes", "mesh:bush", wild, { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 5, .5f }, { 6, .6f }, { 7, 1.2f }, { 10, 1 }, { 11, .85f }, { 12, .6f }, { 14, 14 } });
+      } },
+    { "balloon festival", 42,
+      [](Mk& m) {
+          int h = m.node(N_NOISE, "long low hills", { { 1, 256 }, { 2, 4 }, { 3, .36f }, { 5, 0 }, { 6, 34 }, { 7, 5 } }), l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 9 }, { 2, 18 } }, h);
+          int f = m.node(N_NOISE, "the big field", { { 1, 256 }, { 2, 1 }, { 5, -1.0f }, { 6, 2.8f }, { 7, 8 } }), field = m.node(N_MATH, "level, on the field", { { 0, 2 } }, l, f), out = m.node(N_MATH, "around it", { { 0, 1 } }, l, f);
+          m.world(h, 0x6f8a42, -4, 0x4a86a0);
+          m.paint("meadow", -1, 0x5f8638, 0x9c9a4e, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("mown in stripes", field, 0x86a84c, 0x739a42, 4, .1f, m.node(N_CHANGE, "back and forth", { { 0, 6 } }, m.node(N_WAVES, "the mower", { { 0, 17 }, { 1, 2 }, { 2, 0 }, { 3, 0 } })));
+          m.scatter("about to go up", "grown:hot air balloon", field, { { 0, .5f }, { 1, 85 }, { 2, .5f }, { 3, 9 }, { 5, 12 }, { 6, .8f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f } });
+          m.scatter("more of them", "grown:zigzag balloon", field, { { 0, .5f }, { 1, 102 }, { 2, .5f }, { 3, 9 }, { 5, 12 }, { 6, .8f }, { 7, 1.1f }, { 8, 0 }, { 13, .1f }, { 14, 2 } });
+          m.scatter("and more", "grown:spiral balloon", field, { { 0, .5f }, { 1, 128 }, { 2, .4f }, { 3, 9 }, { 5, 12 }, { 6, .8f }, { 7, 1 }, { 8, 0 }, { 13, .1f }, { 14, 13 } });
+          m.scatter("already on their way", "grown:hot air balloon", -1, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.1f }, { 13, 0 }, { 14, 21 }, { 15, 110 } });
+          m.scatter("the pretty one", "grown:rainbow balloon", field, { { 0, .45f }, { 1, 170 }, { 2, 0 }, { 3, 9 }, { 5, 12 }, { 6, .9f }, { 7, 1.2f }, { 8, 0 }, { 13, 0 }, { 14, 3 } });
+          m.scatter("kites", "grown:kite", field, { { 0, .6f }, { 1, 74 }, { 2, 0 }, { 5, 0 }, { 6, 1 }, { 7, 1.5f }, { 13, .1f }, { 14, 4 } });
+          m.scatter("bunches of balloons", "grown:bunch of balloons", field, { { 0, .5f }, { 1, 42 }, { 2, .2f }, { 5, 2 }, { 6, .9f }, { 7, 1.2f }, { 13, 0 }, { 14, 5 } });
+          m.scatter("escaped ones", "grown:bunch of balloons", -1, { { 0, .5f }, { 1, 110 }, { 2, 0 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.1f }, { 13, 0 }, { 14, 11 }, { 15, 90 } });
+          m.scatter("the crews' trucks", "grown:pickup", field, { { 0, .7f }, { 1, 44 }, { 2, .2f }, { 3, 9 }, { 5, 5 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, .1f }, { 14, 6 } });
+          m.scatter("oaks", "grown:oak", out, { { 0, .5f }, { 1, 24 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 7 } });
+          m.scatter("poplars", "grown:poplar", out, { { 0, .4f }, { 1, 26 }, { 2, .9f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 8 } });
+          m.scatter("farms", "grown:cottage", out, { { 0, .5f }, { 1, 90 }, { 2, .3f }, { 3, 12 }, { 5, 9 }, { 6, 1 }, { 7, 1.2f }, { 8, .1f }, { 13, .15f }, { 14, 9 } });
+          m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 10 } });
+          m.scatter("grass", "grown:tall grass", out, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 12 } });
       } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];

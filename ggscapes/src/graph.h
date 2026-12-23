@@ -92,10 +92,10 @@ static const NodeDef NODES[N_COUNT] = {
     { "paint", "Paint", "Colors the ground wherever the mask is 1. The second input goes from the one color to the other.", F_OUT, 2, { "mask", "one to other" }, 9,
       { { "#one color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#other color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "covers", 0, 1, .01f, 0 }, { "patchy", 0, 1, .01f, 0 }, { "layer", 0, 20, 1, 0 } },
       { .40f, .47f, .24f, .58f, .53f, .28f, 1, .3f, 5 }, {} },
-    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own.", F_OUT, 1, { "mask" }, 15,
+    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own.", F_OUT, 1, { "mask" }, 16,
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "above water", 0, 1, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
-        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED },
-      { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1 }, { 0, 0, 0, 0, YESNO } },
+        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" } },
+      { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1, 0 }, { 0, 0, 0, 0, YESNO } },
     { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 6,
       { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED, { "more traffic", 0, 1, .01f, 0 } }, { 5, .3f, .8f, .5f, 1, 0 }, {} },
 };
@@ -1230,7 +1230,8 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                         for (int a = tmax(0, c0 - rad); a <= tmin(GN - 1, c0 + rad); a++)
                             if ((a - c0) * (a - c0) + (b - c1) * (b - c1) <= rad * rad + 1) taken[b * GN + a] = 1;
                 }
-                Xf at = turnXf(V(x, y - v[8] * size, z), yaw, 0, 0);
+                const float lift = v[15] > 0 ? v[15] * (.25f + .75f * (hash2((int)(which & 0xffff), 5, 77) % 1000) / 1000.0f) : 0; // each at a height of its own
+                Xf at = turnXf(V(x, y - v[8] * size + lift, z), yaw, 0, 0);
                 if (v[9] > 0) {
                     vec3 up = norm(mix(V(0, 1, 0), nor[k], v[9])), f = norm(cross(up, at.x));
                     at.z = f * -1.0f;
