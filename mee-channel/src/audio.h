@@ -4,11 +4,13 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_CHOP, S_CHOP2, S_CHOPBIG, S_CHIP, S_STUCK, S_FREE, S_GLANCE, S_SNAP, S_SNAP2, S_CRACK, S_STEP, S_STEP2, S_BOOM, S_BRUSH, S_HONE, S_CHIPFALL, S_BIRD, S_BIRD2, S_BIRD3, S_TICK, S_GOOD, S_COUNT };
+enum Snd { S_CHOP, S_CHOP2, S_CHOPBIG, S_CHIP, S_STUCK, S_FREE, S_GLANCE, S_SNAP, S_SNAP2, S_CRACK, S_STEP, S_STEP2, S_BOOM, S_BRUSH, S_HONE, S_CHIPFALL, S_BIRD, S_BIRD2, S_BIRD3, S_TICK, S_GOOD, S_CASH, S_WEDGE, S_POUR, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev = 0, th = 0; volatile bool quit = false; bool ok = false; u32 r = 4242;
+    volatile float sawV = 0, sawBig = 0, sawBite = 0, eng = 0, engOn = 0, engLoad = 0;   // blade speed 0..1, bow saw or tree saw, teeth in wood; engine speed, running, working
+    float sv = 0, sb = 0, s1 = 0, s2 = 0, s3 = 0, eg = 0, eo = 0, el = 0, e1 = 0, e2 = 0, e3 = 0; double ep = 0, cp = 0, tp = 0;
     volatile float vol = 0.8f, wind = 0.3f, whoosh = 0, groan = 0, rush = 0, breath = 0, groanPitch = 1;
     float w1 = 0, w2 = 0, w3 = 0, ws = 0, wl = 0, gs = 0, gp = 0, gv = 0, rs = 0, r1 = 0, r2 = 0, bs = 0, b1 = 0, b2 = 0; double bph = 0, t = 0; float birdIn = 2; std::vector<float> dl, dr; size_t dp = 0;
 
@@ -33,6 +35,9 @@ struct Audio {
         make(S_BIRD2, 1.1f, [&](float t) { float s = 0; for (int i = 0; i < 9; i++) { float q = t - i * 0.105f; if (q > 0 && q < 0.07f) s += sinf(T * (4700 * q - 9000 * q * q)) * sinf(PI * q / 0.07f) * (0.5f + 0.06f * i); } return s; });
         make(S_BIRD3, 1.6f, [&](float t) { float s = 0; for (int i = 0; i < 2; i++) { float q = t - i * 0.62f; if (q > 0 && q < 0.5f) s += (sinf(T * 1180 * (i ? 0.84f : 1) * q + 1.2f * sinf(T * 27 * q)) + 0.2f * sinf(T * 2360 * q)) * sinf(PI * q / 0.5f); } return s; });
         make(S_TICK, 0.07f, [&](float t) { return sinf(T * 520 * t) * expf(-t * 80) + sinf(T * 1310 * t) * expf(-t * 120) * 0.5f; });
+        make(S_CASH, 0.55f, [&](float t) { float s = 0; static const float at[4] = { 0, 0.055f, 0.10f, 0.17f }, f[4] = { 2650, 3340, 2980, 3960 }; for (int i = 0; i < 4; i++) { float q = t - at[i]; if (q > 0) s += (sinf(T * f[i] * q) + 0.55f * sinf(T * f[i] * 1.52f * q) + 0.3f * sinf(T * f[i] * 2.37f * q)) * expf(-q * (17 - i * 2.5f)); } return s; });   // coins in a palm
+        make(S_WEDGE, 0.4f, [&](float t) { return (sinf(T * 1240 * t) + 0.6f * sinf(T * 1985 * t) + 0.3f * sinf(T * 3320 * t)) * expf(-t * 26) * 0.6f + sinf(T * 170 * t) * expf(-t * 30) + n() * 0.5f * expf(-t * 190); });
+        a = b = 0; make(S_POUR, 2.2f, [&](float t) { float x = n(); a += (x - a) * 0.25f; b += (a - b) * 0.06f; float g = 0.5f + 0.5f * sinf(T * (7 + 2 * t) * t); return ((a - b) * 0.5f + sinf(T * (240 + 260 * t + 60 * g) * t) * 0.5f * g) * tmin(1.0f, t * 6) * tmin(1.0f, (2.2f - t) * 4); });
         // the one bit of music: a few plucked notes when a tree is down
         make(S_GOOD, 4.2f, [&](float t) { float s = 0; static const float f[5] = { 146.8f, 220, 293.7f, 370, 440 }; for (int i = 0; i < 5; i++) { float q = t - i * 0.16f; if (q > 0) for (int h = 1; h < 7; h++) s += sinf(T * f[i] * h * q) * expf(-q * (1.1f + h * 0.9f)) / (h * h * 0.6f + 0.4f) * tmin(1.0f, q * 400); } return s; });
     }
@@ -52,7 +57,11 @@ struct Audio {
             r1 += (x - r1) * (0.03f + 0.22f * rs); r2 += (r1 - r2) * 0.02f; float ru = (r1 - r2) * rs * 0.95f;
             // breath
             bph += (0.35 + 0.55 * bs) / RATE; if (bph > 1) bph -= 1; float bp = (float)bph, be = bp < 0.38f ? sinf(PI * bp / 0.38f) * 0.6f : bp < 0.88f ? sinf(PI * (bp - 0.38f) / 0.5f) : 0; b1 += (y - b1) * (bp < 0.38f ? 0.30f : 0.16f); b2 += (b1 - b2) * 0.05f; float br = (b1 - b2) * be * bs * bs * 0.22f;
-            float s = wh + gr + ru + br; m[i * 2] = s + amb + hiss; m[i * 2 + 1] = s + amb * 0.8f + hiss * 1.2f;
+            // a hand saw: teeth ticking through fibers, and the long blade singing a little
+            sv += (sawV - sv) * 0.003f; sb += (sawBite - sb) * 0.002f; tp += (90 + (sawBig > 0.5f ? 50 : 130) * sv) * sv / RATE * 1.6; if (tp > 1) tp -= 1; float tk = expf(-(float)tp * 5); s1 += (x - s1) * (sawBig > 0.5f ? 0.22f + 0.10f * sv : 0.42f + 0.15f * sv); s2 += (s1 - s2) * (sawBig > 0.5f ? 0.045f : 0.10f); float sw = (s1 - s2) * (0.45f + 0.75f * tk) * sv * (0.10f + 0.55f * sb) * 0.60f; if (sawBig > 0.5f) sw += sinf((float)(t * 6.2832 * 412)) * sinf((float)(t * 6.2832 * 1.9)) * sv * sv * 0.012f;
+            // a two-stroke: one bang a turn through a small muffler, the chain hissing over it, wood adding grit
+            float en = 0; eo += (engOn - eo) * 0.0004f; if (eo > 0.002f) { eg += (eng - eg) * 0.0012f; el += (engLoad - el) * 0.001f; ep += (46 + 158 * eg) * (1 + 0.025f * y * (1 - eg)) / RATE; if (ep > 1) ep -= 1; float q = (float)ep, bang = expf(-q * 7) * sinf(6.2832f * q * 3.1f) + 0.55f * expf(-q * 4) * sinf(6.2832f * q * 6.7f + 1) + 0.30f * expf(-q * 16) * x; e1 += (bang - e1) * (0.16f + 0.30f * eg); e2 += (x - e2) * 0.50f; e3 += (e2 - e3) * 0.16f; cp += (310 + 900 * eg) / RATE; if (cp > 1) cp -= 1; en = (e1 * (0.34f + 0.26f * eg + 0.20f * el) + (e2 - e3) * eg * (0.05f + 0.20f * el) * (0.7f + 0.3f * sinf(6.2832f * (float)cp))) * eo * 0.62f; }
+            float s = wh + gr + ru + br + sw + en; m[i * 2] = s + amb + hiss; m[i * 2 + 1] = s + amb * 0.8f + hiss * 1.2f;
         }
         EnterCriticalSection(&cs); for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false; for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), x = s[p] + (s[p + 1] - s[p]) * fr; m[i * 2] += x * v.l; m[i * 2 + 1] += x * v.r; v.pos += v.rate; } if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; } LeaveCriticalSection(&cs);
         // the woods answer: a long, dull echo off the trees

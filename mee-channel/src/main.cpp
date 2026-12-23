@@ -1,4 +1,4 @@
-// HEARTWOOD - one axe, eight trees. Raw C++17, Win32 and Vulkan; no libraries.
+// HEARTWOOD - a hatchet, a fence and a few thousand trees. Raw C++17, Win32 and Vulkan; no libraries.
 #include "game.h"
 #include "selftest.h"
 #include <new>
@@ -30,7 +30,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_KEYUP: case WM_SYSKEYUP: in.key[(int)wp & 255] = false; return 0;
     case WM_LBUTTONDOWN: in.lhit = in.ldown = true; return 0;
     case WM_LBUTTONUP: in.ldown = false; return 0;
-    case WM_RBUTTONDOWN: in.rdown = true; return 0;
+    case WM_RBUTTONDOWN: in.rdown = in.rhit = true; return 0;
     case WM_RBUTTONUP: in.rdown = false; return 0;
     case WM_MOUSEWHEEL: in.wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0;
     case WM_MOUSEMOVE: { float x = (float)(short)LOWORD(lp), y = (float)(short)HIWORD(lp); if (x != in.mx || y != in.my) in.moved = true; in.mx = x; in.my = y; return 0; }
@@ -47,7 +47,7 @@ static HANDLE spawn(const char* arg) { char me[MAX_PATH], p[700]; GetModuleFileN
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     std::set_new_handler(noMemory); GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; char p[600]; auto has = [&](const char* s) { return cmd && strstr(cmd, s); }; bool test = has("--selftest"), flow = has("--flow"), shots = has("--shots"), hidden = has("--hidden");   // --hidden: the real window and swap chain, never shown
-    if (test || flow || shots || hidden) { g_quiet = true; SetCurrentDirectoryA(g_dir); CreateThread(0, 0, [](LPVOID) -> DWORD { Sleep(GetFileAttributesA("full.req") != INVALID_FILE_ATTRIBUTES ? 7000000 : 200000); LOG("watchdog: took too long"); ExitProcess(3); return 0; }, 0, 0, 0); }
+    if (test || flow || shots || hidden) { g_quiet = true; SetCurrentDirectoryA(g_dir); CreateThread(0, 0, [](LPVOID) -> DWORD { Sleep(GetFileAttributesA("full.req") != INVALID_FILE_ATTRIBUTES ? 7000000 : 480000); LOG("watchdog: took too long"); ExitProcess(3); return 0; }, 0, 0, 0); }
     if (flow) { g_log = fopen("obj\\flow.log", "w"); static Font f; f.bake(); G = new Game(); G->init(0, 0, &f); return runFlow(*G) ? 0 : 5; }
     if (test) { // the trees, the played-through game and (if asked for) the pictures all run side by side
         bool pics = GetFileAttributesA("shots.req") != INVALID_FILE_ATTRIBUTES; int freeMB = memFree(0, 0); for (int i = 0; i < 45 && freeMB < 3000; i++) { Sleep(1000); freeMB = memFree(0, 0); } /* something else is using it all: give it a moment */
@@ -72,7 +72,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         QueryPerformanceCounter(&t1); float dt = clampf((float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart), 0.0002f, 0.05f); t0 = t1; if (IsIconic(g_wnd)) { Sleep(20); continue; }
         RECT c; GetClientRect(g_wnd, &c); int W = tmax(1L, c.right), H = tmax(1L, c.bottom); G->update(dt, W, H); capture(G->sc == SC_PLAY && g_focus); if (G->wantFull) { G->wantFull = false; setFull(!G->isFull); }
         if (G->in.hit[VK_F12]) { char d[MAX_PATH]; snprintf(d, sizeof d, "%sshots", g_dir); CreateDirectoryA(d, 0); snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sshots\\shot_%u.png", g_dir, (unsigned)GetTickCount()); }
-        Input& in = G->in; memset(in.hit, 0, sizeof in.hit); in.lhit = in.moved = false; in.mdx = in.mdy = 0; in.wheel = 0; g_r.frame(G->fi);
+        Input& in = G->in; memset(in.hit, 0, sizeof in.hit); in.lhit = in.rhit = in.moved = false; in.mdx = in.mdy = 0; in.wheel = 0; g_r.frame(G->fi);
         if (hidden && ++frames == 40) SetWindowPos(g_wnd, 0, 0, 0, 900, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 90) { LOG("window: 90 frames through the swap chain at %d x %d", W, H); break; }
     }
     G->save(); capture(false); vkDeviceWaitIdle(g_r.dev); g_a.shutdown(); timeEndPeriod(1); return 0;

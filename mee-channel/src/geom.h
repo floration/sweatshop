@@ -122,8 +122,9 @@ static void crown(int sp, u32 seed, int lod, Mesh& wood, Mesh& leaf) {
     }
 }
 static void trunkUnit(int sp, int lod, Mesh& m) { // diameter 1, height 1
-    int A = lod == 0 ? 18 : lod == 1 ? 9 : 5; static const float ys[] = { -0.01f, 0, 0.004f, 0.01f, 0.02f, 0.05f, 0.12f, 0.25f, 0.45f, 0.65f, 0.82f, 0.93f, 0.985f }; int K = 13; const float f = SPEC[sp].flare; auto P = [&](int j, int i) { float a = i * 2 * PI / A, y = ys[j], r = 0.5f * powf(clampf(1 - y, 0, 1), 0.75f) * (1 + f * 2 * (0.55f + 0.3f * sinf(a * 4)) * expf(-tmax(y, 0.0f) * 110)); return vt(V(cosf(a) * r, y, sinf(a) * r), V(cosf(a), 0.02f, sinf(a)), 1, 0, TreeMesh::woodCol(), y < 0.004f ? 0.55f : 1); };
+    int A = lod == 0 ? 28 : lod == 1 ? 10 : 5; static const float ys[] = { -0.01f, 0, 0.004f, 0.01f, 0.02f, 0.05f, 0.12f, 0.25f, 0.45f, 0.65f, 0.82f, 0.93f, 0.985f }; int K = 13; const float f = SPEC[sp].flare; auto P = [&](int j, int i) { float a = i * 2 * PI / A, y = ys[j], r = 0.5f * powf(clampf(1 - y, 0, 1), 0.75f) * (1 + f * 2 * (0.55f + 0.32f * sinf(a * 4) + 0.18f * sinf(a * 7 + 2)) * expf(-tmax(y, 0.0f) * 110)) * (1 + 0.012f * sinf(a * 5 + y * 60) + 0.010f * sinf(a * 3 - y * 37)); return vt(V(cosf(a) * r, y, sinf(a) * r), V(cosf(a), 0.02f, sinf(a)), 1, 0, TreeMesh::woodCol(), y < 0.004f ? 0.55f : 1); };
     for (int j = 0; j + 1 < K; j++) { if (lod == 2 && j < 2) continue; for (int i = 0; i < A; i++) quad(m, P(j, i), P(j + 1, i), P(j + 1, i + 1), P(j, i + 1)); }
+    if (lod < 2) { Vtx c = vt(V(0, -0.006f, 0), V(0, -1, 0), 0, 0, TreeMesh::woodCol()); for (int i = 0; i < A; i++) { Vtx a = P(0, i), b = P(0, i + 1); a.n = b.n = c.n; tri(m, c, a, b); } }   // torn off at the foot, for trees that get knocked over
 }
 
 // ---- sculpting with distance functions

@@ -1,4 +1,4 @@
-// levels.h - the eight marked trees, in the order you meet them along the trail.
+// levels.h - the eight marked trees, in the order you meet them along the trail. Landing one on its stake pays double.
 #pragma once
 #include "tree.h"
 

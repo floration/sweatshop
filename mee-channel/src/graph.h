@@ -114,9 +114,10 @@ inline bool CutTree::solveLoad() {
 
 // ---- the slice that comes closest to giving way becomes the hinge. Only wood that carries counts
 inline int CutTree::analyze(std::vector<int>* rel) {
-    int crumbs = settleGraph(rel); if (state >= FREE) return crumbs;
+    const int bx0 = cLo[0], bx1 = cHi[0], bz0 = cLo[2], bz1 = cHi[2]; int crumbs = settleGraph(rel); if (state >= FREE) return crumbs;
     if (state == GOING) { // too late for sums: whatever got cut out of the hinge is gone
-        const float q = half / CN * 0.6f; for (Bundle& b : bun) if (!b.dead) { bool any = solid(V(b.x, cutY, b.z)); for (int i = 0; i < 4 && !any; i++) any = solid(V(b.x + (i & 1 ? q : -q), cutY, b.z + (i & 2 ? q : -q))); if (!any) b.dead = true; } return crumbs; }
+        /* where this cut went, a fiber only counts if it is whole a hand's width up and down */ const float q = half / CN * 0.6f; auto whole = [&](float x, float z, float r) { for (float y = -r; y <= r; y += vy * 0.8f) if (!solid(V(x, cutY + y, z))) return false; return true; };
+        for (Bundle& b : bun) if (!b.dead && b.gap == 0) { const int ci = clampi((int)((b.x + half) / vx) * CN / nx, 0, CN - 1), ck = clampi((int)((b.z + half) / vx) * CN / nz, 0, CN - 1); const float r = ci >= bx0 && ci <= bx1 && ck >= bz0 && ck <= bz1 ? 0.09f : 0.0f; bool any = whole(b.x, b.z, r); for (int i = 0; i < 4 && !any; i++) any = whole(b.x + (i & 1 ? q : -q), b.z + (i & 2 ? q : -q), r); if (!any) b.dead = true; } return crumbs; }
     for (int i = 0; i < 12 && solveLoad(); i++) crumbs += settleGraph(rel);
     const Species& sp = SPEC[d.sp]; float W = mass * GRAV; int best = -1; float br = 0; int j0 = clampi((int)((0.05f - y0) / vy), 1, ny - 2); std::vector<float> A(ny, 0.0f); const double c2 = vx * vx; const float half1 = 0.5f * nx * vx / CN;
     if (!joined) { float least = 1e18f; for (int j = j0; j < ny - 2; j++) { float s = 0; const int cy = j / LH; for (int c = cy * CN * CN; c < (cy + 1) * CN * CN; c++) for (const Node& n : cells[c].n) s += n.lv[j % LH].n; if (s < least) { least = s; best = j; } } br = 1e9f; }
@@ -145,6 +146,7 @@ inline void CutTree::setHinge(int j) {
         else if (gapNear(i, k, j, g0, g1)) { q.va += a; q.vx += x * a; q.vz += z * a; q.gap += (g1 - g0 + 1) * vy * a; }
     }
     bun.clear(); for (const Bin& q : b) { if (q.a > 0) { Bundle o = { q.x / q.a, q.z / q.a, q.a, 0, q.dead * 2 > q.cnt, 0 }; bun.push_back(o); } if (q.va > 0) { Bundle o = { q.vx / q.va, q.vz / q.va, q.va, q.gap / q.va, true, 0 }; bun.push_back(o); } }
+    for (const Wedge& w : wedges) if (fabsf(w.y - cutY) < 0.10f && !solid(V(w.x, w.y, w.z))) { Bundle o = { w.x, w.z, 0.0060f, -w.lift, true, 0 }; bun.push_back(o); }   // a wedge is something hard in the kerf that is thicker than it
     /* how much height shares the bending: a tall notch makes a long, supple hinge */ Lh = 0.035f + 0.14f * d.D; double I = 0; for (auto& q : bun) if (q.gap == 0) I += q.a * (q.x * q.x + q.z * q.z); damp = 2 * 0.07f * sqrtf((float)(SPEC[d.sp].E * 1e9 * tmax(I, 1e-9) * 0.5 / Lh) * J);
 }
 
@@ -161,3 +163,22 @@ inline void CutTree::makeBreak() {
     }
     int lo[3] = { 0, tmax(0, jlo - 2), 0 }, hi[3] = { nx, tmin(ny, jhi + 3), nz }; touch(lo, hi); version++; settleGraph(nullptr);   // wood that belongs to neither half drops out here
 }
+
+// ---- saws
+// Wood along the blade: a straight line through the plane of the cut, s deep. Returns meters of wood on it, lo and hi: where it starts and ends
+inline float CutTree::chordAt(vec3 P, vec3 dr, vec3 e, float s, float a0, float a1, float* lo, float* hi) const {
+    vec3 o = P + dr * s; if (o.y >= top || o.y <= y0) return 0; float st = vx * 0.8f, l = 1e9f, h = -1e9f; int n = 0; for (float a = a0; a <= a1; a += st) if (solid(o + e * a)) { n++; l = tmin(l, a); h = tmax(h, a); } if (lo) *lo = l; if (hi) *hi = h; return n * st;
+}
+// Take out the slit the teeth went through, one voxel high, and see what still holds. Returns cubic meters that came loose
+inline float CutTree::kerfCut(vec3 P, vec3 dr, vec3 e, float s0, float s1, float a0, float a1, std::vector<int>* rel) {
+    const float th = vy * (fabsf(dr.y) < 0.01f ? 0.45f : 0.55f); vec3 n = cross(e, dr), mn = V(1e9f, 1e9f, 1e9f), mx = -mn;
+    for (int c = 0; c < 4; c++) { vec3 q = P + dr * (c & 1 ? s1 : s0) + e * (c & 2 ? a1 : a0); mn = V(tmin(mn.x, q.x), tmin(mn.y, q.y), tmin(mn.z, q.z)); mx = V(tmax(mx.x, q.x), tmax(mx.y, q.y), tmax(mx.z, q.z)); }
+    int lo[3] = { clampi(ifloor((mn.x + half) / vx) - 1, 0, nx - 1), clampi(ifloor((mn.y - y0) / vy) - 1, 0, ny - 1), clampi(ifloor((mn.z + half) / vx) - 1, 0, nz - 1) }, hi[3] = { clampi(ifloor((mx.x + half) / vx) + 2, 1, nx), clampi(ifloor((mx.y - y0) / vy) + 2, 1, ny), clampi(ifloor((mx.z + half) / vx) + 2, 1, nz) };
+    for (int j = lo[1]; j < hi[1]; j++) for (int k = lo[2]; k < hi[2]; k++) for (int i = lo[0]; i < hi[0]; i++) {
+        vec3 q = V(X((float)i), Y((float)j), X((float)k)) - P; if (fabsf(dot(q, n)) > th) continue; float s = dot(q, dr), a = dot(q, e); if (s > s1 + vx * 0.2f || s < s0 - vx || a < a0 - vx || a > a1 + vx) continue; g[id(i, j, k)] = 0;
+    }
+    for (int a = 0; a < 3; a++) { int m = a == 1 ? ny : nx; dirtyLo[a] = tmin(dirtyLo[a], tmax(0, lo[a] - 2)); dirtyHi[a] = tmax(dirtyHi[a], tmin(m, hi[a] + 2)); } version++; touch(lo, hi);
+    size_t was = pieces.size(); float vol = analyze(rel) * vx * vx * vy; for (size_t i = was; i < pieces.size(); i++) vol += pieces[i].vol; return vol;
+}
+// How hard the wood on both sides of a cut presses together, newtons: that is what grabs a blade
+inline float CutTree::pinch() const { float f = 0; for (const Bundle& b : bun) if (b.gap > 0 && b.s < 0) f -= b.s * SPEC[d.sp].comp * 1e6f * b.a; return f; }

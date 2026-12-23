@@ -5,3 +5,4 @@ shots.req
 *.log
 *.sav
 *.sav.new
+*.sav.old

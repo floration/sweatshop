@@ -88,6 +88,11 @@ struct CutTree {
     vec3 p = { 0,0,0 }, v = { 0,0,0 }, w = { 0,0,0 }; mat3 R = ident(); float lb = 0, still = 0, freeT = 0; int hung = -1; float thud = 0, brush = 0;
     std::vector<float> breakH;              // per column: height where the wood finally tore
     float cutY = 0;
+    // ---- tools and hands
+    float bitW = 0.062f;                    // half the width of the axe's edge
+    float pushN = 0, pushDir = 0, pushH = 1.55f;   // someone leaning on the trunk: newtons, which way, how high up
+    struct Wedge { float x, z, y, lift; }; std::vector<Wedge> wedges; std::vector<float> kerfs;   // wedges driven into a kerf, heights of level saw cuts
+    float chordAt(vec3 P, vec3 dr, vec3 e, float s, float a0, float a1, float* lo = 0, float* hi = 0) const; float kerfCut(vec3 P, vec3 dr, vec3 e, float s0, float s1, float a0, float a1, std::vector<int>* rel); float pinch() const;
 
     size_t id(int x, int y, int z) const { return ((size_t)y * nz + z) * nx + x; }
     float X(float i) const { return (i + 0.5f) * vx - half; } float Y(float j) const { return y0 + (j + 0.5f) * vy; }
@@ -139,7 +144,7 @@ struct CutTree {
     // One blow. aim: a point on the wood, dir: which way the bit travels, E: energy in the head, sharp: 0..1. dry: only report.
     // hand: 1 or -1 for the side the haft points to, 0 for a bit without one; hl: how long the haft is
     Strike strike(vec3 aim, vec3 dir, float E, float sharp, bool dry = false, int hand = 0, float hl = 0) {
-        Strike r; r.energy = E; const Species& sp = SPEC[d.sp]; vec3 vh = norm(V(dir.x, 0, dir.z)), e = V(-vh.z, 0, vh.x), n = norm(cross(e, dir)); if (n.y < 0) n = -n; const float hw = 0.062f * wscale, bitArc = 0.012f * scale; const int NS = 9;
+        Strike r; r.energy = E; const Species& sp = SPEC[d.sp]; vec3 vh = norm(V(dir.x, 0, dir.z)), e = V(-vh.z, 0, vh.x), n = norm(cross(e, dir)); if (n.y < 0) n = -n; const float hw = bitW * wscale, bitArc = 0.012f * scale; const int NS = 9;
         // the head comes in from outside: whatever it meets first is what it hits
         // (only the last bit of its way: before that it comes round in an arc, not down this line)
         float back = quickT ? d.D + 0.6f : 0.45f, st = vx * 0.5f, t0 = -1; if (!quickT) while (back > 0.05f && (aim - dir * back).y < top && solid(aim - dir * back)) back -= 0.02f; vec3 o = aim - dir * back;
@@ -151,7 +156,7 @@ struct CutTree {
         while (left > 0 && dep < maxDep) {
             if (hand && !quickT && haftIn(P + dir * dep, dir, he, hl)) { r.haft = true; break; }
             int c = 0; for (int k = 0; k < NS; k++) { float a = (k + 0.5f) / NS * 2 - 1; vec3 q = P + dir * (dep - a * a * bitArc) + e * (a * hw); if (solid(q)) c++; }
-            float f = c / (float)NS; float dphys = dep / scale; left -= res * 0.55f * f * 0.124f * (ds / scale) * (1 + dphys / 0.055f); if (f < 0.01f) left -= 0.3f; dep += ds;
+            float f = c / (float)NS; float dphys = dep / scale; left -= res * 0.55f * f * 2 * bitW * (ds / scale) * (1 + dphys / 0.055f); if (f < 0.01f) left -= 0.3f; dep += ds;
         }
         r.depth = dep; if (dry && r.glance) return r; if (r.haft && dep < 0.004f) return r;
         // ---- the kerf
@@ -199,16 +204,16 @@ struct CutTree {
     bool severed() const { for (const Bundle& b : bun) if (!b.dead) return false; return true; }
 
     void stepHinge(float dt, float time) {
-        if (state == STAND && severed()) sevT += dt;
+        if (state <= GOING && severed()) sevT += dt;
         const Species& sp = SPEC[d.sp]; const float E = sp.E * 1e9f, W = mass * GRAV, bs = 0.016f, sq = seat(); float lo = -1.5f * d.D - 0.3f, hi = 0.4f * d.D + 0.1f, uu = clampf(u, lo, hi), mx, mz, k;
         for (int it = 0; it < 26; it++) { float F = hingeForce(uu, &mx, &mz, &k) + W; if (fabsf(F) < W * 1e-4f + 0.01f) break; if (F > 0) hi = uu; else lo = uu; float nu = k > 1 ? uu - F / k : 1e9f; if (!(nu > lo && nu < hi)) nu = 0.5f * (lo + hi); uu = nu; } u = uu; hingeForce(u, &mx, &mz, &k);
         float a = sqrtf(tx * tx + tz * tz), sa = a > 1e-6f ? sinf(a) / a : 1, h = comH - cutY; float gust = 0.35f + 0.35f * sinf(time * 0.7f) + 0.3f * sinf(time * 1.9f + 1); float area = d.H * d.H * sp.crownR * 0.9f, wf = 0.5f * 1.2f * 0.25f * area * wind * wind * gust;
-        float ax = W * (comX + h * sa * tx) + mx + wf * h * cosf(windDir), az = W * (comZ + h * sa * tz) + mz + wf * h * sinf(windDir); float sp0 = sqrtf(wx * wx + wz * wz), drag = 0.5f * 1.2f * 0.30f * area * powf(comH * 1.2f, 3) * sp0; float dm = a < 0.05f ? damp : damp * 0.03f;
+        float ax = W * (comX + h * sa * tx) + mx + wf * h * cosf(windDir), az = W * (comZ + h * sa * tz) + mz + wf * h * sinf(windDir); if (pushN > 0) { ax += pushN * (pushH - cutY) * cosf(pushDir); az += pushN * (pushH - cutY) * sinf(pushDir); } float sp0 = sqrtf(wx * wx + wz * wz), drag = 0.5f * 1.2f * 0.30f * area * powf(comH * 1.2f, 3) * sp0; float dm = a < 0.05f ? damp : damp * 0.03f;
         ax -= (dm + drag) * wx; az -= (dm + drag) * wz; wx += ax / J * dt; wz += az / J * dt; tx += wx * dt; tz += wz * dt;
         // fibers past their limit let go
         float torn = 0, total = 0, act = 0; for (Bundle& b : bun) { float st = (u - tx * b.x * sq - tz * b.z * sq + b.gap) / Lh; b.s = b.dead ? (st < 0 ? tmax(E * 0.5f * st / (sp.comp * 1e6f), -1.0f) : 0) : clampf(st > 0 ? E * st / (sp.tens * 1e6f) : E * st / (sp.comp * 1e6f), -1, 1); if (b.gap > 0) continue; total += b.a; if (!b.dead && st > bs) { b.dead = true; torn += b.a; markSnap(b); } act = tmax(act, fabsf(b.s)); }
         if (torn > 0) snapEv += torn / tmax(area0, 1e-6f); groan = act > 0.7f ? clampf((act - 0.7f) * 1.5f + sp0 * 4, 0, 1) : 0;
-        if (state == STAND && a > 0.025f) { state = GOING; goT = 0; makeBreak(); } if (state == GOING) goT += dt;
+        /* sitting back until a saw cut closes is not falling yet: a wedge or a push can still turn it round */ if (state == STAND && a > tmax(0.025f, tmin(0.10f, 2.2f * vy / d.D))) { state = GOING; goT = 0; makeBreak(); } if (state == GOING) goT += dt;
     }
     void markSnap(const Bundle& b) { int bi = clampi((int)((b.x + half) / vx) * CN / nx, 0, CN - 1), bk = clampi((int)((b.z + half) / vx) * CN / nz, 0, CN - 1); snapCol[bk * CN + bi] = 1; for (int k = 0; k < nz; k++) if (k * CN / nz == bk) for (int i = 0; i < nx; i++) if (i * CN / nx == bi) snapped[(size_t)k * nx + i] = 1; }
 

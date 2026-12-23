@@ -5,6 +5,7 @@
 #include <atomic>
 #include "levels.h"
 #include "swing.h"
+#include "saw.h"
 
 // A steady swing: full backswing, turn round at once, pull all the way through. pause: seconds waited at the top.
 static float botSwing(Swing& s, float tilt, float pause, float arc, float* secs) {
@@ -28,10 +29,10 @@ struct Feller { // the way a careful person cuts: a notch past the middle on the
     float hl = 0.6f; Strike hit(vec3 aim, vec3 dr, bool dry, int hand = 0) { if (!hand) { hand = 1; Strike a = t.strike(aim, dr, E, 1, true, 1, hl); if (a.haft) { Strike b = t.strike(aim, dr, E, 1, true, -1, hl); if (b.vol > a.vol || (b.vol == a.vol && b.depth > a.depth)) { hand = -1; a = b; } } if (dry) return a; } Strike s = t.strike(aim, dr, E, 1, dry, hand, hl); haftN += s.haft; return s; } int haftN = 0, stuckAt = 0, same = 0; vec3 lastA = { 0,0,0 }, lastB = { 0,0,0 };
     struct Cand { float d, v; int a; bool old; }; std::vector<Cand> cs; float kA = 1e9f, kL = 0, kY = 0; int nl = 0, nh = 0;
     static vec3 slope(vec3 o, int a) { float al = (a == 0 ? 45 : a == 1 ? 0 : 30) * DEG; return V(-o.x * cosf(al), -sinf(al), -o.z * cosf(al)); }
-    void changed(float lat, float y) { float hw = 0.062f * t.wscale, rl = hw * 3, ry = 0.38f * t.scale; for (int l = -nl; l <= nl; l++) if (fabsf(l * hw * 0.9f - lat) < rl) for (int h = 0; h < nh; h++) if (fabsf(rowY(h) - y) < ry) cs[(size_t)(l + nl) * nh + h].old = true; }
+    void changed(float lat, float y) { float hw = t.bitW * t.wscale, rl = hw * 3, ry = 0.38f * t.scale; for (int l = -nl; l <= nl; l++) if (fabsf(l * hw * 0.9f - lat) < rl) for (int h = 0; h < nh; h++) if (fabsf(rowY(h) - y) < ry) cs[(size_t)(l + nl) * nh + h].old = true; }
     float kV = 0; float rowY(int h) const { return kY + kV * h / (nh - 1.0f); }
     bool blow(float ang, float limit, float y0, float vtop) { // the best single stroke on this face, tried dry first
-        vec3 o = V(cosf(ang), 0, sinf(ang)), e = V(-o.z, 0, o.x); float hw = 0.062f * t.wscale, R = t.d.D * 0.5f;
+        vec3 o = V(cosf(ang), 0, sinf(ang)), e = V(-o.z, 0, o.x); float hw = t.bitW * t.wscale, R = t.d.D * 0.5f;
         if (kA != ang || kL != limit || kY != y0 || kV != vtop) { kA = ang; kL = limit; kY = y0; kV = vtop; nl = tmax(1, (int)ceilf(R * 0.95f / hw / 0.9f)); nh = clampi((int)(vtop / (0.045f * t.scale)) + 1, 12, 64); cs.assign((size_t)(2 * nl + 1) * nh, Cand{ 0, 0, 0, true }); }
         auto look = [&](int l, int h) { Cand& c = cs[(size_t)(l + nl) * nh + h]; float lat = l * hw * 0.9f, y = rowY(h); c.old = false; c.v = 0; c.d = depthAt(ang, lat, y); if (c.d > 1e8f || c.d < limit) return; for (int a = 0; a < 3; a++) { vec3 dr = slope(o, a); Strike s = hit(o * c.d + e * lat + V(0, y, 0), dr, true); if (!s.hit || s.glance || s.p.y + s.depth * dr.y < y0 - 0.05f * t.scale) continue; if (s.vol > c.v) { c.v = s.vol; c.a = a; } } };
         for (int l = -nl; l <= nl; l++) for (int h = 0; h < nh; h++) if (cs[(size_t)(l + nl) * nh + h].old) look(l, h);
@@ -121,8 +122,46 @@ static void testTree(int j, Out& f) {
     float aim = J.stake * DEG, err = wrapPi(t.bearing() - J.stake * DEG), best = off; int n = b.strokes, tries = 1; for (; tries < 6 && best > 10; tries++) { aim -= err * 0.7f; CutTree u; u.init(J.t, V(0, 0, 0), quick); Feller c(u, aim); c.hl = J.haft; c.E = b.E; if (!c.fell()) break; err = wrapPi(u.bearing() - J.stake * DEG); if (fabsf(err) / DEG < best) { best = fabsf(err) / DEG; n = c.strokes; } }
     want(f, best <= 10, "can be put on the stake: %.1f deg off on try %d, %d strokes", best, tries, n);   // the bot has no eye for fibers or for the hinge; people are asked to do better
 }
+// ---- the saws, and the hatchet, the way somebody works who knows how: a notch a third of the way in on one side, then the back
+struct SawBot {
+    CutTree& t; float dir; int tool; bool big, wedges; float clock = 0, wind = 1, sharp = 0.9f, ms = 0, msMax = 0; int driven = 0, pinched = 0, cuts = 0, slow = 0; bool notch = true; SawDrive drv; vec3 at = { 0,0,0 };
+    void sway(float dt) { if (t.ratio > 0.22f || t.pushN > 0 || t.state == CutTree::GOING || !t.wedges.empty()) for (int i = 0; i < 8 && t.state < CutTree::FREE; i++) { t.stepHinge(dt / 8, clock); if (t.tilt() > 0.75f || (t.tilt() > 0.45f && t.severed())) t.release(); } clock += dt; }
+    SawCut::Why cut(float ang, float y, float slope, float depth, int hand) {
+        vec3 o = V(cosf(ang), 0, sinf(ang)); SawCut c; c.start(t, o * t.Rat(ang, y) + V(0, y, 0), -o, slope, tool, big, hand); drv = SawDrive(); float w = 1, dt = 1 / 60.0f; clock += 5; cuts++; LARGE_INTEGER q, a, b; QueryPerformanceFrequency(&q);
+        for (int i = 0; i < 60 * 900 && upright(); i++) {
+            float grab = c.squeeze(t), can; if (tool == T_CHAIN) { can = drv.chain(dt, true, false, false, c.chord, grab, big); wind = 1; } else { float S = clampf(c.k.len - c.chord - 0.06f, 0, c.k.arm) * 0.5f; if (drv.x * w > S - 0.004f) w = -w; can = drv.hand(dt, w, c.k, c.chord, sharp, wind, grab); wind = clampf(wind + (0.055f - fabsf(drv.v) * (tool == T_CROSS ? 0.062f : 0.046f)) * dt, 0, 1); }
+            QueryPerformanceCounter(&a); u32 ver = t.version; std::vector<int> rel; SawCut::Why r = c.advance(t, can * 30 / SPEC[t.d.sp].cutP, dt, grab, &rel, 0); QueryPerformanceCounter(&b); if (t.version != ver) { float m = (b.QuadPart - a.QuadPart) * 1000.0f / q.QuadPart; ms += m; msMax = tmax(msMax, m); slow++; } sway(dt); if (r != SawCut::FINE) return r; if (c.s >= depth) return SawCut::FINE; }
+        return SawCut::FINE;
+    }
+    bool upright() const { return t.state < CutTree::FREE && t.tilt() < 0.12f; }
+    void hammer(int blows) { if (!wedges) return; for (int k = 0; k < blows && upright(); k++) { driven += driveWedge(t, dir + PI + (k & 1 ? 0.45f : -0.45f)); for (int i = 0; i < 48; i++) sway(1 / 60.0f); } }
+    void back(float ang, float y, float depth, int hand) { t.pushDir = dir; for (int i = 0; i < 12 && upright(); i++) { SawCut::Why r = cut(ang, y, 0, depth, hand); if (r != SawCut::PINCHED) return; pinched++; if (wedges) for (int k = 0; k < 4; k++) { driven += driveWedge(t, dir + PI + (k & 1 ? 0.45f : -0.45f)); clock += 0.8f; } else t.pushN = 380; for (int k = 0; k < 30; k++) sway(1 / 60.0f); if (!wedges && i > 3) return; } }
+    bool fell() {
+        const float D = t.d.D, y = D < 0.25f ? 0.7f : 0.8f; const bool two = tool == T_CHAIN && D > (big ? 1.4f : 0.55f); if (D < 0.25f) { t.pushN = 120; t.pushDir = dir; back(dir + PI, y, 1e9f, 1); }
+        else { const float R = D * 0.5f, reach = two ? tmin(R * 0.98f, (big ? 1.5f : 0.6f) * 0.96f) : R, f = tmin(0.30f * D, R - sqrtf(tmax(0.0f, R * R - reach * reach))); /* no deeper than a bar can reach from both sides */ size_t was = t.pieces.size(); for (int h = 1; h >= (two ? -1 : 1); h -= 2) cut(dir, y, 0, f, h); for (int h = 1; h >= (two ? -1 : 1); h -= 2) cut(dir, y + f * 0.86f, 40 * DEG, 1e9f, h); notch = t.pieces.size() > was;
+            for (int h = 1; h >= (two ? -1 : 1); h -= 2) back(dir + PI, y + 0.05f, D * 0.38f, h); hammer(8); /* wedges go in before the weight can close the cut */ for (int h = 1; h >= (two ? -1 : 1); h -= 2) back(dir + PI, y + 0.05f, D - f - 0.09f * D, h); hammer(36); for (float off : { 0.5f, -0.5f, 1.0f, -1.0f, 1.5f, -1.5f, 0.75f, -0.75f, 1.25f, -1.25f, 1.9f, -1.9f }) for (int h = 1; h >= -1; h -= 2) back(dir + PI + off, y + 0.05f, D * 0.62f, h); for (int h = 1; h >= -1; h -= 2) back(dir + PI, y + 0.05f, D * 0.98f, h); }
+        t.pushN = 380; t.pushDir = dir; for (int i = 0; i < 60 * 25 && t.state != CutTree::FREE; i++) { if (wedges && upright() && i % 40 == 0) driven += driveWedge(t, dir + PI + (i % 80 ? 0.45f : -0.45f)); sway(1 / 60.0f); } t.pushN = 0; return t.state == CutTree::FREE;
+    }
+};
+// how long a tree takes with a tool, in seconds: what the economy test in tour.h reckons with, checked against the bots here
+static float secsFor(int tool, bool big, const TreeDef& d) {
+    const float D = d.D, A = PI * 0.25f * D * D, soft = 30 / SPEC[d.sp].cutP; if (tool <= T_AXE) { float n = 4 + 1500 * powf(D, 2.3f) * (0.4f + 0.6f / soft) * (tool == T_HATCHET ? 2.1f : 1.0f); return 6 + n * 1.9f; }
+    const bool thin = D < 0.25f; float rate = tool == T_BOW ? 0.00080f : tool == T_CROSS ? 0.00200f : big ? 0.0250f : 0.0145f; if (tool == T_BOW && D > 0.42f) return 1e9f; if (tool == T_CROSS && D > 1.62f) return 1e9f; if (tool == T_CHAIN && D > (big ? 9.0f : 1.65f)) return 1e9f; return (thin ? 9 : 28 + 25 * D) + A * (thin ? 1.0f : 1.35f) / (rate * soft);
+}
+struct SawJob { int tool; bool big, wedges; TreeDef d; float stake; }; static const int NSAW = 12;
+static const SawJob* sawJobs() { static const SawJob S[NSAW] = {
+    { T_HATCHET, false, false, { SP_BIRCH, 0.07f, 6, 0.02f, 0.01f, 31, 0, 0 }, 40 }, { T_HATCHET, false, false, { SP_ASPEN, 0.15f, 11, -0.01f, -0.02f, 32, 0, 0 }, 200 }, { T_AXE, false, false, { SP_PINE, 0.25f, 15, 0.02f, 0.01f, 33, 0, 0 }, 90 },
+    { T_BOW, false, false, { SP_BIRCH, 0.14f, 10, 0.05f, 0.02f, 34, 0, 0 }, 10 }, { T_BOW, false, false, { SP_PINE, 0.34f, 20, -0.06f, 0.05f, 35, 0, 0 }, 100 }, { T_BOW, false, true, { SP_HICKORY, 0.30f, 17, 0.08f, 0.08f, 36, 0, 0 }, 250 },
+    { T_CROSS, false, true, { SP_OAK, 0.60f, 21, -0.15f, 0.12f, 37, 0, 0 }, 70 }, { T_CROSS, false, true, { SP_SPRUCE, 1.40f, 55, 0.2f, -0.35f, 38, 0, 0 }, 180 }, { T_CHAIN, false, false, { SP_FIR, 0.20f, 14, 0.02f, 0.06f, 39, 0, 0 }, 30 },
+    { T_CHAIN, false, true, { SP_FIR, 0.50f, 28, -0.10f, 0.10f, 40, 0, 0 }, 300 }, { T_CHAIN, false, true, { SP_SPRUCE, 1.10f, 48, 0.25f, 0.10f, 41, 0, 0 }, 120 }, { T_CHAIN, true, true, jobs()[7].t, 115 } }; return S; }
+static void testTool(int j, Out& f) {
+    const SawJob& J = sawJobs()[j]; CutTree t; t.init(J.d, V(0, 0, 0)); float secs = 0; bool down = false; const char* nm = J.big ? "LONG BAR" : TOOLNAME[J.tool]; say(f, "     %s on %s, %.0f cm: ", nm, SPEC[J.d.sp].name, J.d.D * 100);
+    if (J.tool <= T_AXE) { Swing s; s.haft = J.tool == T_AXE ? 0.75f : 0.42f; s.head = J.tool == T_AXE ? 1.6f : 0.9f; t.bitW = J.tool == T_AXE ? 0.062f : 0.045f; Feller b(t, J.stake * DEG); b.hl = s.haft; float one = 0; b.E = botSwing(s, 0.5f, 0, 2.2f, &one) * 0.9f; down = b.fell(); secs = b.strokes * (one + 0.5f) + 6; say(f, "%.0f J, %d strokes, ", b.E, b.strokes); }
+    else { SawBot b = { t, J.stake * DEG, J.tool, J.big, J.wedges }; down = b.fell(); secs = b.clock; say(f, "%d cuts, pinched %d times, %d wedge blows, %.1f ms a step (worst %.0f), ", b.cuts, b.pinched, b.driven, b.ms / tmax(1, b.slow), b.msMax); want(f, b.notch, "the two cuts of the notch meet and a wedge of wood comes out"); }
+    float off = fabsf(wrapPi(t.bearing() - J.stake * DEG)) / DEG; say(f, "     %s: %.0f s (reckoned %.0f), hinge left %.1f%%, %.0f degrees off, state %d, tilt %.1f, load %.0f%%\n", nm, secs, secsFor(J.tool, J.big, J.d), t.areaLeft * 100, off, (int)t.state, t.tilt() / DEG, t.ratio * 100); want(f, down, "%s brings down a %.0f cm %s", nm, J.d.D * 100, SPEC[J.d.sp].name); want(f, off < 40, "it falls about where it should"); want(f, floating(t) == 0, "nothing left hanging in the air");
+}
 static bool runSelftest(const char* path, int threads) { // every tree is its own test; the threads share them, biggest first
-    g_fail = false; static Out out[NJOB + 1]; std::atomic<int> next(NJOB); std::vector<std::thread> th; SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-    for (int i = 0; i < threads; i++) th.emplace_back([&]() { for (int k; (k = next--) >= 0;) if (k == 0) testBasics(out[0]); else testTree(k - 1, out[k]); }); for (auto& t : th) t.join();
+    g_fail = false; static Out out[NJOB + 1 + NSAW]; std::atomic<int> next(NJOB + NSAW); std::vector<std::thread> th; SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    for (int i = 0; i < threads; i++) th.emplace_back([&]() { for (int k; (k = next--) >= 0;) if (k == 0) testBasics(out[0]); else if (k > NJOB) testTool(k - NJOB - 1, out[k]); else testTree(k - 1, out[k]); }); for (auto& t : th) t.join();
     FILE* f = fopen(path, "w"); if (!f) return false; for (auto& o : out) fputs(o.c_str(), f); fputs(g_fail ? "SELFTEST FAILED\n" : "SELFTEST PASSED\n", f); fclose(f); return !g_fail;
 }
