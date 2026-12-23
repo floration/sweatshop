@@ -13,8 +13,11 @@ if not exist src\vk.h copy /y ..\nooper\src\vk.h src\vk.h >nul
 if not exist src\base.h copy /y ..\nooper\src\base.h src\base.h >nul
 if not exist shaders\blit.vert copy /y ..\nooper\shaders\blit.* shaders\ >nul
 if not exist src\spv\blit.vert.inc copy /y ..\nooper\src\spv\blit.* src\spv\ >nul
-if not exist assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\ >nul
-if not exist src\font_determination.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_determination.inc', ([IO.File]::ReadAllBytes('assets\determination.ttf') -join ','))"
+rem The font is Unbalanced (from goochie), baked into the exe
+if not exist assets\unbalanced.ttf copy /y uploads\Unbalanced.ttf assets\unbalanced.ttf >nul
+if not exist src\font_unbalanced.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_unbalanced.inc', ([IO.File]::ReadAllBytes('assets\unbalanced.ttf') -join ','))"
+if exist assets\determination.ttf del assets\determination.ttf
+if exist src\font_determination.inc del src\font_determination.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

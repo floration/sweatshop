@@ -20,6 +20,11 @@ static int beside(const Cave& c) {
 
 static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
+    // the font: which characters it has, and every one of them big enough to read
+    { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
+      LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());
+      expect(miss.empty() && g_pf.base - g_pf.top == 7, "font loaded, complete, capitals 8 pixels tall");
+      for (int i = 0; i < W * H; i++) FB[i] = C(40, 28, 40); const char* L[] = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789 .,:;!?'\"()+-/%&", "Something lives in here...", "Dark patches in the ground are caves." }; for (int i = 0; i < 5; i++) text(8, 12 + i * 24, L[i], C(255, 244, 220)); writePNG("test_results/51_font.png", 0, 0, 320, 132, 4); }
     double t = nowUs(); newGame(4); LOG("map made in %.0f ms: %d caves, %d enemies, %d crates, %d worms", (nowUs() - t) / 1000, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
     // the bitmap operations against one-pixel-at-a-time versions
     static Mask ref; uint32_t s = 99; bool okDisc = true, okCap = true, okRead = true, okBody = true;
