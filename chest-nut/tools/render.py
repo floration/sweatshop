@@ -1020,7 +1020,7 @@ _f = os.path.join(ROOT, 'tools', 'chests_more.py'); exec(compile(open(_f, encodi
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 _some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
 if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
-for _n in ('mobs.py', 'mobs2.py', 'boss.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _n in ('mobs.py', 'mobs2.py', 'boss.py', 'molten.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 if not WANT or 'mobs' in WANT: sheet(MOBS, 'mobs', .05, lambda k: 1, 1000)
 _some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT}                  # "-- mob_ghoul mob_troll": just those
 if _some: sheet(_some, 'mobs_some', .05, lambda k: 1, 640)
