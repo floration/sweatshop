@@ -85,7 +85,7 @@ struct App {
     static bool flies(int t) { return t == T_AIRBRUSH || t == T_SPATTER || t == T_CAN; } // paint through the air, which lands on wet paint and covers it
     float firm() { float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); const float phi = F1[2], q = F0[3] / .35f, tau = 900 * phi * phi * phi / tmax(1 - phi / .62f, .06f) + 70 * q * q * q; return tau / (tau + 15); }
     float heap() { return body > 0 && heaps(tool) && !holds(K_SCRAPE) ? body * firm() : 0; }
-    // How several tubes go on the tool. 0: stirred together, 1: side by side, 2: hardly stirred, in streaks
+    // How several tubes go on the tool. 0: stirred together, 1: side by side, 2: hardly stirred, in streaks, 3: nearly stirred, a little of each still shows
     int mixHow = 0;
     // How the knife is held, and the comb turned round to the blunt end of its handle
     bool holds(int k) const { return tool == T_KNIFE && opt[tool] == k; } bool handleEnd() const { return tool == T_COMB && opt[tool] == 1; }
@@ -236,7 +236,7 @@ struct App {
         int i = 0; size_t at = 0; eachSet([&](auto& v) {
             typedef typename std::remove_reference<decltype(v)>::type T; if (at < s.size() && s[at].first == i) { const u32 k = s[at++].second; if constexpr (std::is_same<T, bool>::value) v = k != 0; else { memcpy(&v, &k, 4); if constexpr (std::is_same<T, float>::value) if (!(fabsf(v) < 1e9f)) v = 0; } }
             // the first one says which tool the next few belong to, so it has to be a real one before they are looked at
-            if (!i) tool = clampv(tool, 0, (int)NTOOL - 1); i++; }); type = clampv(type, 0, (int)NTYPE - 1); opt[tool] = clampv(opt[tool], 0, 7); hand = clampv(hand, 0, 2); size[tool] = clampv(size[tool], .05f, 60.0f); bristles[tool] = clampv(bristles[tool], 0, (int)Hairs::MAXN); body = clampv(body, 0.0f, 1.0f); mixHow = clampv(mixHow, 0, 2);
+            if (!i) tool = clampv(tool, 0, (int)NTOOL - 1); i++; }); type = clampv(type, 0, (int)NTYPE - 1); opt[tool] = clampv(opt[tool], 0, 7); hand = clampv(hand, 0, 2); size[tool] = clampv(size[tool], .05f, 60.0f); bristles[tool] = clampv(bristles[tool], 0, (int)Hairs::MAXN); body = clampv(body, 0.0f, 1.0f); mixHow = clampv(mixHow, 0, 3);
     }
     void noteSet() { rec.set(settings(), 1, TOOLSET); rec.tilt = tilt; rec.dir = tiltDir; }
     struct Note { App& a; bool top; Note(App& x) : a(x), top(x.rec.live() && x.rec.depth == 0) { a.rec.depth++; if (top) a.noteSet(); } ~Note() { a.rec.depth--; if (top) a.rec.last = a.settings(); } Note(const Note&) = delete; };

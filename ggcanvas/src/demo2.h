@@ -8,6 +8,7 @@
 struct Hand {
     typedef std::vector<v2> Path; App& a; UI& ui; unsigned rs = 9001; float fit = 1; double time = 0; int strokes = 0, clicks = 0; long long events = 0;
     std::vector<v2> track; std::vector<size_t> starts; // every sample, in canvas units, for the picture of the mouse's path
+    float taper = 0; // how far the hand lifts toward the end of a stroke, so that it runs out in a point. 0: not at all
     Hand(App& x, UI& u) : a(x), ui(u) {}
     float rnd(float lo, float hi) { rs = rs * 1664525u + 1013904223u; return lo + (hi - lo) * ((rs >> 8) & 0xffff) / 65535.0f; }
     float gauss() { return rnd(-1, 1) + rnd(-1, 1) + rnd(-1, 1); }
@@ -42,7 +43,7 @@ struct Hand {
         while (t < T) {
             t += rnd(.0065f, .0095f) + (rnd(0, 1) < .06f ? .008f : 0); float tt = tmin(t, T); while (i + 1 < at.size() && at[i + 1] < tt) i++; size_t j = tmin(i + 1, at.size() - 1); float g = at[j] > at[i] ? clampv((tt - at[i]) / (at[j] - at[i]), 0.0f, 1.0f) : 1; v2 p = q[i] + (q[j] - q[i]) * g;
             float in_ = tmin(1.0f, t * 8); p = p + v2{ shake * sinf(6.283f * f1 * t + h1) + sway * sinf(6.283f * f2 * t + h2), shake * sinf(6.283f * f1 * 1.13f * t + h3) + sway * sinf(6.283f * f2 * .87f * t + h4) } * in_;
-            p = { clampv(floorf(p.x + .5f), 0.0f, 1599.0f), clampv(floorf(p.y + .5f), 0.0f, 899.0f) }; if (p.x == last.x && p.y == last.y) continue; last = p; ui.m = p; v2 u = ui.toCellLocked(p, 0); a.strokeMove(u, a.press, clampv(t - sent, .001f, .1f)); sent = t; track.push_back(u); events++;
+            p = { clampv(floorf(p.x + .5f), 0.0f, 1599.0f), clampv(floorf(p.y + .5f), 0.0f, 899.0f) }; if (p.x == last.x && p.y == last.y) continue; last = p; ui.m = p; v2 u = ui.toCellLocked(p, 0); if (taper > 0) { const float f = (s[i] + (s[j] - s[i]) * g) / L; a.press = P * (1 - taper * f * f); } a.strokeMove(u, a.press, clampv(t - sent, .001f, .1f)); sent = t; track.push_back(u); events++;
         }
         a.strokeEnd(a.press, flick > .15f ? rnd(.002f, .012f) : rnd(.03f, .10f)); time += T + rnd(.15f, .4f);
     }

@@ -163,10 +163,11 @@ TAPPING
   Stippler           clusters of small dabs, for bushes and moss       Round, Filbert   single leaves and petals
 
 MORE THAN ONE COLOR ON THE BRUSH
-  With several tubes picked, the button under "On the brush now" goes through three ways of loading them:
+  With several tubes picked, the button under "On the brush now" goes through four ways of loading them:
   mixed              stirred to one color
   side by side       one color at each edge, for a lit and a shaded side in one stroke
   in streaks         half stirred, so the stroke comes out in strands
+  nearly mixed       almost one color, but a little of each still shows, as with paint off a real palette
   Wipe rubs the brush on a rag. A little paint stays in it, for dry brush and scumbling. It also turns off "Dip again for every stroke".
 
 REFERENCE PICTURE

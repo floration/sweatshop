@@ -18,7 +18,7 @@ void main() {
         // Colors that were not stirred: every spot takes a single one of them, in bands across the head as wide as their share (1), or in
         // streaks that run with the hairs (2)
         // Streaks are half stirred: each leans to its color, some more than others, and the rest of it is the mix
-        float pure_ = pc.i.y == 1 ? 1.0 : 0.15 + 0.85 * smoothstep(0.25, 0.75, vnoise(vec2(u.x / Z * 0.23 + 71.0, u.y / Z * 0.05)));
+        float pure_ = pc.i.y == 1 ? 1.0 : 0.15 + 0.85 * smoothstep(0.25, 0.75, vnoise(vec2(u.x / Z * 0.23 + 71.0, u.y / Z * 0.05))); if (pc.i.y == 3) pure_ *= 0.4;
         int one = -1; if (pc.i.y > 0 && g.loadF1.z > 0.0) {
             float x = pc.i.y == 1 ? 0.5 + 0.5 * u.x / g.br0.x + 0.08 * (vnoise(u / Z * 0.4 + 31.0) - 0.5) : (vnoise(vec2(u.x / Z * 0.42 + 8.0, u.y / Z * 0.06)) - 0.5) * 1.7 + 0.5, sum_ = 0.0; x = clamp(x, 0.0, 0.9999) * g.loadF1.z;
             for (int i = 0; i < NG * 4; i++) { float q = g.loadP[i >> 2][i & 3]; if (q <= 0.0) continue; one = i; sum_ += q; if (x < sum_) break; }

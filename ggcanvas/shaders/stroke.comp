@@ -176,6 +176,15 @@ void main() {
     // a full brush carries paint between the hairs, a starved one touches only where hairs are
     float clearance = br * con * 85.0 * (1.0 - 0.6 * pen) * (1.0 - 0.8 * runny) * (1.0 - 0.75 * min(amount, 1.0)) + 8.0;
     if (blade) { reach = (t == T_KNIFE ? 40.0 : 60.0) + P * 60.0 + h; clearance = 0.0; }
+    // A thick load of stiff paint is a cushion under the tool. It is pushed down into hollows and levels old ridges instead of catching on
+    // their tops. fill: how much of that there is; rough is then measured across the tool, not only next to the spot.
+    float fill = 0.0; if (g.ex.y > 0.0 && r == 0 && !scrape && !edge_ && t != T_COMB && t != T_FINGER && t != T_RAG) {
+        fill = g.ex.y * tau / (tau + 15.0); fill = smoothstep(0.05, 0.4, fill) * smoothstep(0.15, 0.7, amount);
+        if (fill > 0.0) { float m = base.x; for (int k = 0; k < 16; k++) { float w = float(k) * 0.3927 + 0.2; ivec2 q = p + ivec2(round(vec2(cos(w), sin(w)) * min(R, 24.0 * Z) * (k % 2 == 0 ? 0.8 : 0.4))); float e = region(q) == r ? cl(q, L_BASE).x : 0.0; m += e > 0.0 ? e : base.x; } 
+            // and it is drawn out lengthwise: what stands across the stroke is levelled, what runs along it stays
+            vec2 w = dot(pc.b.xy, pc.b.xy) > 0.01 ? normalize(pc.b.xy) : vec2(0, 1); float l = base.x; for (int k = 1; k <= 7; k++) for (int j = -1; j < 2; j += 2) { ivec2 q = p + ivec2(round(w * float(j * k) * min(R * 0.25, 2.2 * Z))); float e = region(q) == r ? cl(q, L_BASE).x : 0.0; l += e > 0.0 ? e : base.x; }
+            rough = mix(rough, base.x - mix(m / 17.0, l / 15.0, 0.55), fill); br = mix(br, 0.5, fill); }
+        reach += fill * (250.0 + 900.0 * min(amount, 1.0)); }
     float touch = smoothstep(-8.0, 22.0, rough + reach - clearance); if (touch <= 0.0) return;
 
     float foot = max(2.0 * R / Z * g.br0.y * mix(0.5, 1.0, P), 3.0), k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * travel * 4.0 / foot);
@@ -187,8 +196,10 @@ void main() {
         float side = 1.0 - min(footAt(c, u, n, t, R, P), footAt(c, u, -n, t, R, P)); front = 1.0 - footAt(c, u, w, t, R, P); float edge = land || lift ? max(max(side, front), land ? 1.0 - footAt(c, u, -w, t, R, P) : 0.0) : side;
         float tear = smoothstep(0.25, 0.8, vnoise(vec2(p) / Z * 0.33) * 0.65 + vnoise(vec2(p) / Z * 0.9 + 40.0) * 0.35);
         // Clumps of hair plough furrows about half a millimetre wide along the stroke; a blade leaves only faint drag lines
-        float fur = 1.0; if (t != T_ROLLER && t != T_SPONGE) { vec2 q = vec2(dot(d, n) * 0.38, dot(vec2(p), w) * 0.022) / Z; fur = smoothstep(0.2, 0.8, vnoise(q + 90.0) * 0.7 + vnoise(q * vec2(2.1, 1.5) + 17.0) * 0.3); fur = blade ? 0.8 + 0.4 * fur : 0.5 + 1.0 * fur; }
-        heap = 1.0 + bd * (blade ? 1.3 : 3.2) * (0.85 + 0.3 * tear) * fur +bd * edge * (blade ? 1.0 : 2.2) * (0.35 + 1.5 * tear); if (lift) { heap += bd * front * (blade ? 1.6 : 4.0) * tear * tear; k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * mix(1.2, 3.0, front)); }
+        float fur = 1.0; if (t != T_ROLLER && t != T_SPONGE) { /* they belong to the hairs, so they run on through every wobble of the hand and only wander slowly */ vec2 q = vec2(dot(d, n) * 0.38 / Z + 1.6 * vnoise(vec2(p) / Z * 0.018 + 5.0), vnoise(vec2(p) / Z * 0.012 + 61.0) * 2.0); fur = smoothstep(0.2, 0.8, vnoise(q + 90.0) * 0.7 + vnoise(q * vec2(2.1, 1.5) + 17.0) * 0.3); fur = blade ? 0.8 + 0.4 * fur : 0.3 + 1.4 * fur; }
+        // Along the sides the ridge swells and thins over a few millimeters. It is torn only where the tool comes down or leaves.
+        float swell = smoothstep(0.2, 0.8, vnoise(vec2(p) / Z * 0.075 + 23.0)), rag = land || lift ? tear : swell;
+        heap = 1.0 + bd * (blade ? 1.3 : 3.2) * (0.9 + 0.2 * swell) * fur + bd * edge * (blade ? 1.0 : 2.2) * (0.45 + 0.9 * rag); if (lift) { heap += bd * front * (blade ? 1.6 : 4.0) * tear * tear; k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * mix(1.2, 3.0, front)); }
     }
     float film = heap * mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen) * (hairy ? mix(0.8, 1.1, runny) : 1.0);
     if (scrape) film = 6.0 + 60.0 * (1.0 - P);
@@ -212,7 +223,8 @@ void main() {
             cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); a *= 1.0 - f; b *= 1.0 - f; h = wetH(a, b); cs(p, L_F0, a); cs(p, L_F1, b);
         }
     }
-    float gap = max(film - rough * (blade ? 1.0 : 0.35 * (1.0 - runny)), 1.0) + ride * h;
+    // in a hollow the paint goes in deeper, on a ridge it is wiped thin but still covers
+    float gap = max(film - rough * (blade ? 1.0 : 0.35 * (1.0 - runny)), 1.0) + ride * h; if (fill > 0.0) gap = mix(gap, clamp(film - 0.96 * rough, min(film, 70.0), film * 3.0 + 80.0) + ride * h, fill);
     float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, soft = (1.0 - ox) * (1.0 - ox);
 
     // oil and water refuse each other
