@@ -10,6 +10,10 @@ WHAT IS IN IT
             hangtown, hanging   the upside-down city as the game grows it, ten districts
             hangtown, standing  the same city the right way up: same seed, same streets
             the other projects  47 grounds by the games' own formulas, each one a node world to change
+            bryce               Bryce's whole world generator with the settings it ships with, at 24
+                                places in its first world, from where you wake up to its snowy peaks.
+                                "Bryce, its first world" in a Game ground node: east and south go
+                                up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, and any .hdr of yours
   Objects   209 models grown from knobs (trees, conifers, palms, flowers, rocks, crystals, mushrooms,
@@ -207,6 +211,7 @@ SOURCE
   src\graph.h          the nodes: what each one does, and how a tile grows out of them
   src\links.h          the ready-made links; src\shapes.h things as hills, and what lies between two things
   src\grounds.h        the other projects' ground formulas
+  src\brycegen.h       Bryce's generator (the height of its land) and its default settings, as they are in the game
   src\worlds.h         the ready-made node worlds and their skies
   src\grow.h           models grown from knobs: a kind is a list of knobs and a function, a ready-made
                        one is a line in PRESETS

@@ -5,6 +5,8 @@
 // value for the corners they share. Nodes that look around themselves (smooth, erosion, ...) get a margin as wide as they can see.
 // In a loop every lattice wraps round after 512 m instead.
 #pragma once
+#include <deque>
+#include <mutex>
 #include "roads.h"
 #include "grounds.h"
 #include "shapes.h"
@@ -260,6 +262,45 @@ typedef std::vector<float> Field;
 struct Spots {
     std::vector<double> x, z;
 };
+// The big grounds take a while to work out, so the last ones are kept: changing a color or a tree does not dig the land again.
+struct GroundMemo {
+    struct Kept {
+        unsigned long long key;
+        std::shared_ptr<const std::vector<float>> h;
+    };
+    std::mutex m;
+    std::deque<Kept> kept; // the ones used last come first
+    static unsigned long long stir(unsigned long long h, const void* p, size_t bytes) {
+        for (size_t i = 0; i + 4 <= bytes; i += 4) {
+            u32 w;
+            memcpy(&w, (const char*)p + i, 4);
+            h = (h ^ w) * 1099511628211ull;
+            h ^= h >> 29;
+        }
+        return h;
+    }
+    std::shared_ptr<const std::vector<float>> find(unsigned long long key) {
+        std::lock_guard<std::mutex> l(m);
+        for (size_t i = 0; i < kept.size(); i++)
+            if (kept[i].key == key) {
+                Kept k = kept[i];
+                kept.erase(kept.begin() + i);
+                kept.push_front(k);
+                return k.h;
+            }
+        return nullptr;
+    }
+    void keep(unsigned long long key, const float* h, size_t n) {
+        auto c = std::make_shared<const std::vector<float>>(h, h + n);
+        std::lock_guard<std::mutex> l(m);
+        kept.push_front({ key, c });
+        if (kept.size() > 96) kept.pop_back();
+    }
+};
+static GroundMemo& groundMemo() {
+    static GroundMemo g;
+    return g;
+}
 struct Eval {
     const Graph& g;
     u32 seed;
@@ -580,6 +621,15 @@ struct Eval {
             u32 ss = gr.seed + seed;
             bool seamless = !loop || (fits > .5 && fabs(fits - floor(fits + .5)) < 1e-3);
             auto f = [&](double x, double z) { return gr.f((x - c - v[4]) * k, (z - c - v[5]) * k, ss); };
+            unsigned long long key = 0;
+            if (gr.f == grounds::bryce && N > 256) {
+                double what[4] = { v[1], v[4], v[5], loop ? 1.0 : 0.0 };
+                key = GroundMemo::stir(GroundMemo::stir(GroundMemo::stir(14695981039346656037ull ^ ss, what, sizeof what), s.x.data(), N * 8), s.z.data(), N * 8);
+                if (auto h = groundMemo().find(key)) {
+                    for (size_t i = 0; i < N; i++) o[i] = (*h)[i] * v[2] + v[3];
+                    break;
+                }
+            }
             const double B = 144; // near the far edges it turns into what lies before the near ones
             for (size_t i = 0; i < N; i++) {
                 double x = s.x[i], z = s.z[i];
@@ -597,8 +647,10 @@ struct Eval {
                         h = lerpf(h, h2, tz);
                     }
                 }
-                o[i] = h * v[2] + v[3];
+                o[i] = h;
             }
+            if (key) groundMemo().keep(key, o.data(), N);
+            for (size_t i = 0; i < N; i++) o[i] = o[i] * v[2] + v[3];
             break;
         }
         case N_WARP: {

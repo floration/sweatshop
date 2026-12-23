@@ -232,6 +232,55 @@ static const Spec SPECS[] = {
       { { "mesh:crystal", 20, .7f, .8f, 2.4f, .4f, W_LEVEL }, { "mesh:boulder", 18, .5f, .6f, 2.2f, .2f, W_ANY } } },
     { "muskism, the hills", "muskism", "Its painted hills, one row behind the other.", 1, 1, 0, 0, 0, DRY, 0x7f8a3e, 0xc6aa5c, 0x8a7a58, 34, NOSAND, NOSNOW, 0, 15,
       { { "mesh:tuft", 6, .5f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:turbine", 100, .7f, .8f, 1.1f, .3f, W_HIGH }, { "mesh:bush", 14, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+    // Bryce: real places in its first world, at their real size (the peaks at half of it, and lower). East and south are how far each lies from where the game starts you
+    { "bryce, where you wake up", "bryce", "Its generator with the settings it ships with, at 24 places in its first world. East and south go anywhere else.", 1, 1, -88, 0, 0, 0, 0x3f7f96, false, 0x5f8a3c, 0x9a7a3c, 0x7d7870, 34, 0xb9a57c, 1, NOSNOW, 0, 15,
+      { { "grown:maple in autumn", 17, .6f, .6f, 1.1f, .6f, W_LEVEL }, { "mesh:tree_gold", 12, .5f, .8f, 1.4f, .8f, W_LEVEL }, { "mesh:tuft", 5, .5f, .8f, 1.5f, .3f, W_LEVEL }, { "mesh:stone", 20, .4f, .8f, 2, .2f, W_ANY } } },
+    { "bryce, meadow", "bryce", "", 1, 1, -65, 17152, -9216, 0, 0x3f86a8, false, 0x7eb04c, 0xb0ac58, 0x86817a, 40, 0xc9b98c, 1, NOSNOW, 0, 10,
+      { { "grown:daisies", 6, .6f, .8f, 1.4f, .7f, W_LEVEL }, { "mesh:tuft", 5, .6f, .8f, 1.5f, .3f, W_LEVEL }, { "mesh:tree_green", 34, .5f, .8f, 1.4f, .7f, W_LEVEL }, { "mesh:flower", 7, .5f, .8f, 1.4f, .7f, W_LEVEL } } },
+    { "bryce, giant tree grove", "bryce", "", 1, 1, -110, 5632, 6656, DRY, 0x47632e, 0x5f7a38, 0x5e5c54, 34, NOSAND, NOSNOW, 0, 37,
+      { { "mesh:redwood", 17, .7f, 1.3f, 2.4f, .4f, W_LEVEL }, { "mesh:fern", 5, .6f, 1, 1.8f, .4f, W_LEVEL }, { "grown:mossy boulder", 26, .4f, .4f, 1.3f, .3f, W_ANY } } },
+    { "bryce, taiga lakes", "bryce", "", 1, 1, -87, -1664, -6272, 0, 0x2f5f78, false, 0x56703e, 0x7a7a4a, 0x6e6e6a, 34, 0x8a8468, .8f, NOSNOW, 0, 6,
+      { { "mesh:pine", 9, .75f, .7f, 1.6f, .6f, W_LEVEL }, { "mesh:reeds", 4, .6f, .8f, 1.3f, .6f, W_LOW }, { "mesh:boulder", 28, .4f, .5f, 1.6f, .3f, W_ANY } } },
+    { "bryce, heath", "bryce", "", 1, 1, -150, 128, 1920, DRY, 0x7c6f6c, 0x8f8a56, 0x827c76, 42, NOSAND, NOSNOW, 0, 34,
+      { { "grown:lavender", 6, .7f, .6f, 1.1f, .6f, W_LEVEL }, { "mesh:bush", 11, .5f, .6f, 1.2f, .5f, W_LEVEL }, { "grown:chipped granite", 32, .5f, .4f, 1.4f, .3f, W_ANY } } },
+    { "bryce, lavender fields", "bryce", "", 1, 1, -230, 8064, -14080, DRY, 0x9a955a, 0x8272a0, 0x9a8f80, 48, NOSAND, NOSNOW, 0, 16,
+      { { "grown:lavender", 5, .85f, .9f, 1.5f, .2f, W_LEVEL }, { "mesh:cypress", 30, .5f, .8f, 1.4f, .5f, W_LEVEL }, { "mesh:tuft", 7, .4f, .8f, 1.4f, .4f, W_LEVEL } } },
+    { "bryce, bamboo and pools", "bryce", "", 1, 1, -74, -5888, -1280, 0, 0x3a8a88, false, 0x4f8a3e, 0x7a9a48, 0x6e6a5e, 34, 0x8f8a5e, .7f, NOSNOW, 0, 37,
+      { { "mesh:palm", 12, .5f, .7f, 1.3f, .6f, W_LEVEL }, { "grown:big leaves", 6, .6f, .7f, 1.4f, .5f, W_LEVEL }, { "mesh:reeds", 4, .8f, 1.4f, 2.6f, .5f, W_LOW }, { "mesh:fern", 6, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+    { "bryce, karst towers", "bryce", "", 1, 1, -78, -2560, -2432, 0, 0x3f8f88, false, 0x4f8240, 0x7f9048, 0x8f8a7c, 36, 0xa8a078, .8f, NOSNOW, 0, 37,
+      { { "mesh:tree_green", 12, .6f, .7f, 1.3f, .6f, W_LEVEL }, { "grown:tree fern", 16, .5f, .8f, 1.6f, .6f, W_LEVEL }, { "mesh:tuft", 6, .5f, .8f, 1.5f, .3f, W_LEVEL } } },
+    { "bryce, tepui", "bryce", "", 1, 1, -125, -2432, 8064, DRY, 0x5c7f3e, 0x8a8a4e, 0xb08a62, 30, NOSAND, NOSNOW, 0, 10,
+      { { "mesh:tree_green", 11, .7f, .8f, 1.5f, .6f, W_LEVEL }, { "grown:big leaves", 6, .5f, .7f, 1.4f, .5f, W_LEVEL }, { "mesh:slab_rock", 24, .4f, .5f, 1.6f, .2f, W_ANY } } },
+    { "bryce, cypress swamp", "bryce", "", 1, 1, 0, -1664, 15616, 0, 0x3c4a36, false, 0x54502f, 0x5f6a38, 0x5a5648, 36, 0x443e2c, 1, NOSNOW, 0, 33,
+      { { "mesh:swamp_tree", 11, .8f, .8f, 1.6f, .3f, W_LEVEL }, { "mesh:reeds", 4, .7f, .8f, 1.5f, .5f, W_LOW }, { "mesh:fern", 6, .5f, .8f, 1.4f, .5f, W_LEVEL } } },
+    { "bryce, warm coast", "bryce", "", 1, 1, 0, 4864, -12672, 0, 0x259fb4, false, 0x5f9a44, 0x8fae52, 0x8c8272, 36, 0xecd9a2, 3, NOSNOW, 0, 18,
+      { { "grown:coconut palm", 13, .6f, .7f, 1.3f, .5f, W_LOW }, { "mesh:tree_green", 11, .6f, .8f, 1.4f, .6f, W_LEVEL }, { "mesh:tuft", 7, .5f, .8f, 1.4f, .3f, W_LEVEL } } },
+    { "bryce, baobab savanna", "bryce", "", 1, 1, -45, 12288, -3968, 0, 0x6a8068, false, 0xb89c50, 0xa0803e, 0x96745a, 32, 0xc2a468, .8f, NOSNOW, 0, 42,
+      { { "grown:baobab", 44, .6f, .7f, 1.2f, .3f, W_LEVEL }, { "grown:acacia", 38, .5f, .6f, 1.1f, .5f, W_LEVEL }, { "grown:tall grass", 6, .6f, .7f, 1.3f, .4f, W_LEVEL } } },
+    { "bryce, dune sea", "bryce", "", 1, 1, -100, -4352, -896, DRY, 0xe0be7c, 0xd0a45e, 0xb08a62, 36, NOSAND, NOSNOW, 0, 11,
+      { { "mesh:slab_rock", 44, .5f, .6f, 1.8f, .4f, W_ANY }, { "mesh:dead_tree", 70, .4f, .7f, 1.2f, .3f, W_LEVEL } } },
+    { "bryce, white sands", "bryce", "", 1, 1, -54, 16768, -7936, 0, 0x58a8b0, false, 0xf0ece0, 0xdcd4c4, 0xb8a890, 34, 0xf4f0e6, .6f, NOSNOW, 0, 19,
+      { { "grown:agave", 15, .4f, .6f, 1.1f, .5f, W_LEVEL }, { "mesh:joshua", 40, .5f, .7f, 1.2f, .3f, W_LEVEL } } },
+    { "bryce, mesa country", "bryce", "", 1, 1, -90, 9472, 1408, DRY, 0xb86a42, 0xc98a58, 0x9c4e32, 26, NOSAND, NOSNOW, 0, 17,
+      { { "mesh:cactus", 22, .5f, .7f, 1.4f, .3f, W_LEVEL }, { "grown:layered tower", 80, .5f, .5f, 1.2f, .3f, W_LEVEL }, { "mesh:slab_rock", 24, .5f, .5f, 1.8f, .2f, W_ANY }, { "mesh:bush", 13, .4f, .5f, 1, .4f, W_LEVEL } } },
+    { "bryce, badlands", "bryce", "", 1, 1, -95, -3712, 2560, DRY, 0xc8a07a, 0xb08464, 0xa06a50, 26, NOSAND, NOSNOW, 0, 11,
+      { { "mesh:tuft", 6, .5f, .8f, 1.5f, .5f, W_LEVEL }, { "mesh:slab_rock", 26, .5f, .5f, 1.6f, .2f, W_ANY }, { "mesh:dead_tree", 50, .4f, .7f, 1.2f, .4f, W_LEVEL } } },
+    { "bryce, rainbow hills", "bryce", "", 1, 1, -36, -3072, 5760, 0, 0x4a9a98, false, 0xb0583c, 0xd8b060, 0x8a5a70, 22, 0xb8a070, .8f, NOSNOW, 0, 34,
+      { { "mesh:tuft", 7, .4f, .7f, 1.3f, .5f, W_LOW }, { "mesh:boulder", 32, .4f, .4f, 1.4f, .3f, W_ANY } } },
+    { "bryce, weird rock spikes", "bryce", "", 1, 1, -40, 1920, -4480, DRY, 0xa88a68, 0x7a7068, 0x5a5452, 28, NOSAND, NOSNOW, 0, 25,
+      { { "mesh:rock_a", 34, .5f, .7f, 2, .4f, W_ANY }, { "grown:balancing rock", 60, .5f, .7f, 1.6f, .3f, W_LEVEL }, { "mesh:dead_tree", 36, .4f, .7f, 1.3f, .4f, W_LEVEL } } },
+    { "bryce, ice spikes", "bryce", "", 1, 1, -115, -2688, -5760, DRY, 0xe4eef6, 0xffffff, 0x8fb0cc, 36, NOSAND, NOSNOW, 0, 19,
+      { { "mesh:ice", 28, .6f, 1, 3.6f, .4f, W_LEVEL }, { "grown:salt spikes", 24, .7f, 3, 9, .3f, W_LEVEL }, { "mesh:pine_snow", 30, .4f, .7f, 1.4f, .7f, W_LEVEL } } },
+    { "bryce, snowy peaks", "bryce", "", .5f, .27f, -190, 6592, -7808, DRY, 0x9aa0a0, 0x7f8480, 0x6c7078, 44, NOSAND, 0xf0f4fa, 20, 0, 19,
+      { { "mesh:pine_snow", 11, .6f, .7f, 1.5f, .7f, W_LOW }, { "mesh:boulder", 28, .5f, .5f, 2, .2f, W_ANY } } },
+    { "bryce, lava field", "bryce", "", 1, 1, -110, 5632, -15488, -5, 0xff5a1a, true, 0x3a3534, 0x4c4542, 0x282424, 28, 0x241f1d, 1, NOSNOW, 0, 41,
+      { { "mesh:boulder", 18, .5f, .5f, 2, .3f, W_ANY }, { "mesh:burnt_tree", 28, .5f, .7f, 1.3f, .6f, W_LEVEL } } },
+    { "bryce, volcanic island", "bryce", "", 1, 1, 0, 6528, 1280, 0, 0x1f86a4, false, 0x4a8a3c, 0x7a9a44, 0x4c4644, 32, 0x3c3836, 2.4f, NOSNOW, 0, 18,
+      { { "grown:coconut palm", 14, .6f, .7f, 1.3f, .4f, W_LEVEL }, { "mesh:fern", 6, .5f, 1, 1.8f, .4f, W_LEVEL }, { "mesh:boulder", 20, .5f, .5f, 1.8f, .2f, W_ANY } } },
+    { "bryce, glowing mushroom marsh", "bryce", "", 1, 1, -21, -4480, -10880, 0, 0x2a9a90, true, 0x5c4a68, 0x7a5a80, 0x4c4454, 34, 0x4a4050, .8f, NOSNOW, 0, 30,
+      { { "grown:giant toadstool", 24, .6f, .7f, 2.4f, .5f, W_LEVEL }, { "grown:glowing caps", 11, .6f, .6f, 1.8f, .7f, W_LEVEL }, { "mesh:reeds", 5, .6f, .8f, 1.4f, .5f, W_LOW } } },
+    { "bryce, crystal flats", "bryce", "", 1, 1, -95, 13824, -16768, DRY, 0xe2d8d4, 0xc8bcd0, 0xa898b4, 38, NOSAND, NOSNOW, 0, 24,
+      { { "grown:crystal cluster", 13, .7f, .8f, 3.6f, .4f, W_LEVEL }, { "mesh:crystal", 34, .7f, 2, 5.5f, .3f, W_LEVEL }, { "grown:salt spikes", 26, .5f, .8f, 2, .6f, W_LEVEL } } },
 };
 static const int NSPEC = sizeof SPECS / sizeof SPECS[0];
 static GraphP fromSpec(const Spec& s) {
@@ -239,7 +288,9 @@ static GraphP fromSpec(const Spec& s) {
     bool wet = s.water > NO_WATER;
     int ground = m.node(N_GROUND, "", { { 0, (float)grounds::find(s.ground) }, { 1, s.size }, { 2, s.height }, { 3, s.raise }, { 4, s.east }, { 5, s.south } });
     m.g.n[ground].label = std::string("ground of ") + grounds::ALL[grounds::find(s.ground)].project;
-    int rain = m.node(N_EROSION, "rain, switched off", { { 0, 24 } }, ground);
+    int land = ground;
+    if (!strcmp(s.ground, "bryce")) land = m.node(N_SMOOTH, "sharp edges, softened", { { 0, 2 } }, ground); // its cliffs are steeper than two points 2 m apart can show
+    int rain = m.node(N_EROSION, "rain, switched off", { { 0, 24 } }, land);
     m.g.n[rain].off = true;
     m.world(rain, s.a, s.water, s.waterCol, s.glows);
     int soft = m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 90 }, { 2, 4 }, { 7, 5 } });

@@ -2,6 +2,7 @@
 // constants. Each one is a plain function of a place and a seed, so it can be plugged into a node world like any other noise.
 #pragma once
 #include "base.h"
+#include "brycegen.h"
 #include <string>
 
 namespace grounds {
@@ -488,6 +489,14 @@ static float muskism(double dx, double dz, u32 s) {
     return lerpf(layer(row), layer(row + 1), f * f * (3 - 2 * f));
 }
 
+// ---- Bryce: a whole world, 40 km of it to go round in with east and south. The middle is where its first world starts you
+static const int BRYCE_X = -43379, BRYCE_Z = 2028;
+static float bryce(double x, double z, u32 s) {
+    static thread_local brycegen::Gen g;
+    g.seed = s;
+    return g.height((float)(x + BRYCE_X), (float)(z + BRYCE_Z));
+}
+
 struct Ground {
     const char *id, *name, *project;
     float loops;  // meters after which it repeats by itself, or 0
@@ -543,6 +552,7 @@ static const Ground ALL[] = {
     { "crabfox-cloud", "crabfox, cloud island", "crabfox", 0, true, 1, crabfox<CF_CLOUD> },
     { "crabfox-space", "crabfox, space island", "crabfox", 0, true, 1, crabfox<CF_SPACE> },
     { "muskism", "muskism, near hills", "muskism", 0, false, 1, muskism },
+    { "bryce", "bryce, its first world", "bryce", 0, true, 1, bryce }, // new ones go last: files remember the number
 };
 static const int N = sizeof ALL / sizeof ALL[0];
 static int find(const std::string& id) {

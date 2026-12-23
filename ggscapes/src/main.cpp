@@ -1808,6 +1808,20 @@ static void checks() {
 #else
     LOG("  (not compared with the game's own generator: its source was not there)");
 #endif
+    if (FILE* f = fopen("obj\\bryce_ref.txt", "r")) { // heights the game itself gave, kept from when its generator was brought over
+        int ox = 0, oz = 0, n = 0, off = 0;
+        float x, z, h, far_ = 0;
+        const grounds::Ground& gr = grounds::ALL[grounds::find("bryce")];
+        if (fscanf(f, "%d %d", &ox, &oz) != 2) off++;
+        while (fscanf(f, "%f %f %f", &x, &z, &h) == 3) {
+            float d = fabsf(gr.f(x, z, gr.seed) - h);
+            far_ = tmax(far_, d);
+            off += d > 0;
+            n++;
+        }
+        fclose(f);
+        CHECK(n > 5000 && !off && ox == grounds::BRYCE_X && oz == grounds::BRYCE_Z, "Bryce's ground is the game's own: %d heights compared, %d differ, %.4f m at most", n, off, far_);
+    }
     // the same recipe twice; and the standing one is the hanging one turned over
     Recipe q = recipeOf(0, 4, 77), q2 = recipeOf(1, 4, 77);
     GENS[0].make(q, false, 0, 0, a);
