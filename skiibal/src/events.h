@@ -66,9 +66,9 @@ static void startEvent(int k) {
 static void endEvent(const char* name, int pts) {   // name 0: no prize
     if (HV.kind == EV_FIRE) { Burnt b = { HV.z, HV.z1 }; BURNTS.push_back(b); if (BURNTS.size() > 6) BURNTS.erase(BURNTS.begin()); }
     if (name && !P.dead) { event(name, pts, C_GOLD, 2); g_au.ui(S_BANK, 0.4f, 0.9f); }
-    LOG("event over: %s, %s", EV_NAME[HV.kind], name ? name : "no prize"); HV = Happening(); HV.kind = -1; g_evT = T_EVGAP * rnd(0.7f, 1.3f);
+    LOG("event over: %s, %s", EV_NAME[HV.kind], name ? name : "no prize"); HV = Happening(); HV.kind = -1; g_evT = T_EVGAP * MT.evGap * rnd(0.7f, 1.3f);
 }
-static void resetEvents() { HV = Happening(); HV.kind = -1; g_evT = 95; g_evN = 0; g_rareT = 42; g_rareN = 0; g_rareLast = -1; g_storm = g_smokeK = 0; METEORS.clear(); EMBERS.clear(); ROLLERS.clear(); BURNTS.clear(); WRECKS.clear(); }
+static void resetEvents() { HV = Happening(); HV.kind = -1; g_evT = 95 * MT.evGap; g_evN = 0; g_rareT = 42; g_rareN = 0; g_rareLast = -1; g_storm = g_smokeK = 0; METEORS.clear(); EMBERS.clear(); ROLLERS.clear(); BURNTS.clear(); WRECKS.clear(); }
 
 // a tree near the run, down across it
 static void wildFell(float z0, float z1, bool burning) {
@@ -81,7 +81,7 @@ static void updateEvents(float dt) {
     if (g_attract) return; updateWrecks(dt); float storm = 0, smoke = 0; const float vz = tmax(P.vel.z, 0.0f), prog = runProg(); const bool live = !P.dead && g_state == ST_PLAY;
     if (HV.kind < 0) {
         bool boss = false; for (auto& e : EN) boss |= e.alive && isBoss(e.type);
-        if (live && !boss && T_EVGAP > 0) { g_evT -= dt; if (g_evT <= 0) { static int last = -1; int k = (int)((g_seed >> 4) + g_evN * 2) % EV_COUNT; if (g_evN >= EV_COUNT) do k = rand() % EV_COUNT; while (k == last); if (T_EVONLY > 0) k = (int)T_EVONLY - 1; last = k; startEvent(k); } }
+        if (live && !boss && T_EVGAP > 0) { g_evT -= dt; if (g_evT <= 0) { static int last = -1; int k = (int)((g_seed >> 4) + g_evN * 2) % EV_COUNT; if (g_evN >= EV_COUNT) do k = rand() % EV_COUNT; while (k == last); if (g_mtn && last != MT.ev && (!g_evN || rnd() < 0.6f)) k = MT.ev;   /* what this mountain is known for */ if (T_EVONLY > 0) k = (int)T_EVONLY - 1; last = k; startEvent(k); } }
     }
     HV.t += dt; HV.cd -= dt; HV.snd -= dt; HV.hurtCd -= dt;
     if (HV.kind == EV_AVAL) {   // it gains on you when you're well ahead, so you always hear it; from close in it's a fair race

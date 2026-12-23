@@ -38,7 +38,7 @@ void main() {
     if (kind == 2u) {
         c *= 3.0; float m = max(c.r, max(c.g, c.b)); glow = clamp(m - 0.55, 0.0, 1.0) * mix(0.35, 0.85, g.amb.w); fogA *= 0.55;   // lights carry through the haze
     } else {
-        vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz + pc.extra.xz; float vis = kind >= 3u ? col.a : 1.0, snowy = kind == 4u ? 1.0 : 0.0;
+        vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz + pc.extra.xz; float vis = kind >= 3u ? col.a : 1.0, ice = 0.0, snowy = kind == 4u ? 1.0 : 0.0;
         if (kind == 4u) {
             float nearK = 1.0 / (1.0 + dist * dist / 900.0); vec2 slope = vec2(0.0); float tone = 0.0;
             if (layer == CORD) {   // groomed: uv is metres / 6 across and along the run, so the machine's lines follow the bends
@@ -49,12 +49,16 @@ void main() {
                     float k = float(i), at = 5.5 * sin(v / (6.5 + 2.3 * k) + k * 2.1) * (0.55 + 0.45 * sin(v / 71.0 + k)) + (k - 1.5) * 3.4, x = abs(abs(u - at) - 0.17);
                     float on = smoothstep(0.42, 0.60, vnoise(vec2(v / 60.0 + k * 13.0, k))) * smoothstep(90.0, 30.0, dist), wd = 0.055 + dist * 0.0016; tone -= 0.17 * on * smoothstep(wd * 1.7, wd * 0.6, x) * min(1.0, 0.055 / wd * 1.6);
                 }
+            } else if (layer == FLAT) {   // a frozen lake: dark clear ice, white cracks through it, snow blown over it in patches
+                snowy = 0.0; float a = abs(vnoise(w * 0.16) - 0.5), b = abs(vnoise(w * 0.42 + 31.0) - 0.5), wd = 0.006 + dist * 0.00035, crack = max(smoothstep(wd * 2.0, wd * 0.5, a), 0.7 * smoothstep(wd * 3.4, wd, b) * nearK) * min(1.0, 0.02 / wd);
+                float dust = smoothstep(0.60, 0.82, vnoise(w * vec2(0.05, 0.11) + 7.0) * 0.75 + vnoise(w * 0.5) * 0.25); ice = 1.0 - dust;
+                c = mix(mix(vec3(0.16, 0.33, 0.42), vec3(0.30, 0.52, 0.60), vnoise(w * 0.09 + 3.0)), vec3(0.80, 0.92, 0.98), crack * 0.8); c = mix(c, vec3(0.93, 0.96, 1.0), dust); slope = (vec2(vnoise(w * 1.3), vnoise(w * 1.3 + 17.0)) - 0.5) * 0.10 * nearK;
             } else if (layer != PACKED) { vec3 dr = drifts(w); slope = dr.yz * 0.36 * (0.25 + 0.75 * nearK) * smoothstep(420.0, 60.0, dist); tone = (dr.x - 1.05) * 0.10; }
             n = normalize(n - vec3(slope.x, 0.0, slope.y));
             c *= vec3(0.885, 0.90, 0.925) * (1.0 + tone);
             // where it's too steep to hold snow the rock comes through, in ragged bands
             float bare = smoothstep(0.20, 0.27, 1.0 - nrm.y + (vnoise(w * 0.42) - 0.5) * 0.16 + (vnoise(w * 1.9) - 0.5) * 0.07);
-            if (bare > 0.0) { float y = rel.y + pc.cam.y; c = mix(c, mix(vec3(0.23, 0.22, 0.25), vec3(0.44, 0.41, 0.41), vnoise(vec2(y * 1.3, (w.x + w.y) * 0.22)) * 0.7 + 0.3 * vnoise(w * 3.1)), bare); snowy = 1.0 - bare; }
+            if (bare > 0.0) { float y = rel.y + pc.cam.y; c = mix(c, mix(vec3(0.23, 0.22, 0.25), vec3(0.44, 0.41, 0.41), vnoise(vec2(y * 1.3, (w.x + w.y) * 0.22)) * 0.7 + 0.3 * vnoise(w * 3.1)) * vec3(pc.extra.y, 1.0, pc.extra.w), bare); snowy = 1.0 - bare; }
             if (dist > 200.0) c *= mix(1.0, 0.45 + 1.1 * vnoise(w * 0.21), clamp(1.0 - col.g, 0.0, 1.0));   // far woods are ragged, not a flat tint
         } else if (kind == 0u && (layer == ROCK || layer == BARK)) {   // snow settles on whatever faces up
             float s = smoothstep(0.52, 0.64, n.y + (vnoise((w + rel.y + pc.cam.y) * 2.3) - 0.5) * 0.42); c = mix(c, vec3(0.90, 0.92, 0.96), s); snowy = s;
@@ -91,6 +95,7 @@ void main() {
         if (kind == 4u) {
             // looking towards a low sun, snow shines
             vec3 hv = normalize(g.key.xyz - dir); c += g.keyCol.rgb * (0.30 * pow(max(dot(n, hv), 0.0), 22.0) * vis * cs * snowy);
+            if (ice > 0.0) { vec3 r = reflect(dir, n); float fr = 0.10 + 0.75 * pow(1.0 - clamp(dot(n, -dir), 0.0, 1.0), 4.0); c = mix(c, hazeCol(normalize(vec3(r.x, max(r.y, 0.03), r.z))), fr * ice) + g.keyCol.rgb * (1.4 * pow(max(dot(n, hv), 0.0), 160.0) * vis * cs * ice); }   // it mirrors the sky
             c = soft(c, 0.66, 0.33);
             // and it glitters where the light catches it
             if (dist < 45.0) { vec3 q = floor((rel + pc.cam.xyz) * 14.0); float s = hash12(q.xz + floor(dot(dir, vec3(31.0, 17.0, 23.0)))); if (s > 0.9955) { float k = (1.0 - dist / 45.0) * vis * snowy; c += g.keyCol.rgb * k * 1.1 + g.aur.rgb * k; } }

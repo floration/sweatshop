@@ -9,7 +9,7 @@
 
 enum Snd { S_RIFLE, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_GIB, S_BONES, S_KILL, S_HEAD, S_THROW, S_SNOWHIT, S_HURT, S_WHIZ, S_JUMP, S_LAND,
     S_CRASH, S_TRICK, S_COMBO, S_BANK, S_DROP, S_TREE, S_UI, S_SCOPE, S_STREAK, S_PUFF, S_OVER, S_START, S_SPLAT,
-    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_GRIND, S_ENGINE, S_ROTOR, S_GROWL, S_HOWL, S_RUMBLE, S_BLAZE, S_FALLING, S_COUNT };
+    S_AK, S_RPG, S_BOOM, S_FLAME, S_SWING, S_CHOP, S_SWITCH, S_FLESH, S_IGNITE, S_SAW, S_SAWCUT, S_MINI, S_SPIN, S_SPECIAL, S_GRIND, S_ENGINE, S_ROTOR, S_GROWL, S_HOWL, S_RUMBLE, S_BLAZE, S_FALLING, S_HORN, S_BELL, S_ICE, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -132,6 +132,12 @@ struct Audio {
         make(S_BLAZE, 0.9f, [&](float t) { float x = n(); a += (x - a) * 0.045f; if (rnd01(r) < 0.0011f) c = 0.5f + rnd01(r); c *= 0.986f; b += (x - b) * 0.55f; return (a * 2.2f + (x - b) * c * 1.8f) * sinf(PI * t / 0.9f); }); a = b = c = 0;
         // something very hot coming down
         make(S_FALLING, 2.2f, [&](float t) { float x = n(), f = 0.03f + 0.10f * t; a += f * (x - a - b * 0.2f); b += f * a; c += (520 - 170 * t) / RATE; return (a * 1.3f + sinf(2 * PI * c) * 0.12f) * (t / 2.2f) * (t / 2.2f) * tmin(1.0f, (2.2f - t) * 20); }); a = b = c = 0;
+        // a locomotive's horn: five pipes that don't quite agree, and the valley giving it back
+        make(S_HORN, 2.6f, [&](float t) { static const float F[5] = { 311, 370, 415, 494, 622 }; float env = tmin(1.0f, t * 14) * (t < 1.3f ? 1.0f : expf(-(t - 1.3f) * 9)), v = 0; for (int i = 0; i < 5; i++) { float ph = F[i] * t * (1 + 0.0015f * i); ph -= floorf(ph); v += (ph * 2 - 1) * 0.3f + sinf(2 * PI * F[i] * t) * 0.5f; } a += (v + n() * 0.5f - a) * 0.28f; return a * env; }); echo(S_HORN, 0.55f, 0.35f, 0.12f); a = 0;
+        // a crossing bell
+        make(S_BELL, 0.6f, [&](float t) { return (sinf(2 * PI * 988 * t) + 0.6f * sinf(2 * PI * 2670 * t) * expf(-t * 9) + 0.35f * sinf(2 * PI * 5310 * t) * expf(-t * 25)) * expf(-t * 6) + click(t, 0, 3000, 200) * 0.6f; });
+        // lake ice letting go: a crack, then the twang of it running away under the snow, falling in pitch
+        make(S_ICE, 1.3f, [&](float t) { float x = n(); b += (x - b) * 0.5f; c += (380 + 2100 * expf(-t * 11)) / RATE; float tw = sinf(2 * PI * c) * expf(-t * 7) * 0.7f; if (rnd01(r) < 0.0012f) d = rnd01(r); d *= 0.985f; return (x - b) * expf(-t * 70) * 2.2f + tw + (x - b) * d * 0.7f * expf(-t * 3); }); b = c = d = 0;
         // a special kill: a huge reversed swell into a sub hit and a bright chord
         make(S_SPECIAL, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.05f; float u = t - 0.35f; float swell = t < 0.35f ? a * (t / 0.35f) * (t / 0.35f) * 3 : 0;
             float hit = u > 0 ? tanhf(sinf(2 * PI * (42 * u + 40 * (1 - expf(-u * 30)))) * 3) * expf(-u * 3) * 1.2f : 0;

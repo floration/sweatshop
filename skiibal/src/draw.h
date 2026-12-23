@@ -37,7 +37,7 @@ struct FarCell { int gx, gz; bool valid, dens; float h, wood; vec3 n; }; static 
 static std::vector<TerrCell> g_terr(256 * 256);
 // shadows follow the sun: every few degrees it moves, the snow is re-shaded a few hundred spots per frame
 static vec3 g_shadeSun = { 0, 1, 0 }; static int g_shadeVer = 0, g_shadeBudget = 0;
-static void clearCaches() { for (auto& t : g_terr) t.valid = false; for (auto& l : g_far) { l.resize(256 * 256); for (auto& c : l) c.valid = false; } for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; for (auto& o : g_over) o.valid = false; g_trkN = g_trkAt = 0; }
+static void clearCaches() { for (auto& t : g_terr) t.valid = false; for (auto& l : g_far) { l.resize(256 * 256); for (auto& c : l) c.valid = false; } for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; for (auto& o : g_over) o.valid = false; clearSites(); g_trkN = g_trkAt = 0; }
 // how much of the sun something is blocking here, 0..1: trees and cabins throw a long soft shadow away from it, rocks a small one
 static float shadeAt(float x, float z) {
     float open = 1, fl = tmax(0.05f, len(V(g_shadeSun.x, 0, g_shadeSun.z))); vec3 sd = V(-g_shadeSun.x / fl, 0, -g_shadeSun.z / fl); float tanE = tmax(0.12f, g_shadeSun.y / fl), LM = tanE < 0.45f ? 21.0f : 14.0f;   // long shadows when it's low
@@ -52,12 +52,12 @@ static float shadeAt(float x, float z) {
 static const TerrCell& terr(int gx, int gz) {
     TerrCell& t = g_terr[((gz & 255) << 8) | (gx & 255)];
     if (!t.valid || t.gx != gx || t.gz != gz) {
-        float x = gx * GC, z = gz * GC; t.valid = true; t.gx = gx; t.gz = gz; t.h = groundH(x, z);
-        t.px = pathX(z); vec3 n = groundN(x, z); float adx = fabsf(x - t.px), ka = kickerAdd(x, z);
+        float x = gx * GC, z = gz * GC; t.valid = true; t.gx = gx; t.gz = gz; t.h = rawH(x, z);
+        t.px = pathX(z); vec3 n = rawN(x, z); float adx = fabsf(x - t.px), ka = kickerAdd(x, z);
         vec3 base = adx < 16 ? V(1.0f, 1.0f, 1.0f) : mix(V(0.97f, 0.98f, 1.0f), V(0.84f, 0.89f, 0.98f), smooth(22, 40, adx));
         if (ka > 0.05f) base = V(0.90f, 0.94f, 1.0f);
-        t.c = base;   // (world.frag carves the drifts and grooves, and shows rock where it's steep)
- t.n = n; t.ver = g_shadeVer - 1; t.k = ka > 0.05f ? 2 : adx < 15 ? 1 : 0; g_shadeBudget++;
+        t.c = cmul(base, MT.snow);   // (world.frag carves the drifts and grooves, and shows rock where it's steep)
+ t.n = n; t.ver = g_shadeVer - 1; t.k = iceAt(x, z) ? 3 : ka > 0.05f ? 2 : adx < 15 ? 1 : 0; g_shadeBudget++;
     }
     if (t.ver != g_shadeVer && g_shadeBudget > 0) { g_shadeBudget--; t.ver = g_shadeVer; t.vis = T_SHADOWS > 0 ? 1 - tmin(1.0f, shadeAt(gx * GC, gz * GC) * T_SHADOWS * 1.5f) : 1; }   // (in shadow only the blue of the sky is left)
     return t;
@@ -65,7 +65,7 @@ static const TerrCell& terr(int gx, int gz) {
 static float g_cullCos = 0.3f;
 static FarCell& farCell(int lv, float cs, int gx, int gz) {
     FarCell& c = g_far[lv][((gz & 255) << 8) | (gx & 255)];
-    if (!c.valid || c.gx != gx || c.gz != gz) { c.valid = true; c.dens = false; c.gx = gx; c.gz = gz; c.h = groundH(gx * cs, gz * cs); }
+    if (!c.valid || c.gx != gx || c.gz != gz) { c.valid = true; c.dens = false; c.gx = gx; c.gz = gz; c.h = rawH(gx * cs, gz * cs); }
     return c;
 }
 static const FarCell& farFull(int lv, float cs, int gx, int gz) {   // with its slope and how wooded it is
@@ -82,7 +82,7 @@ static void drawFarSlope(const Cam& cam, vec3 fh, bool cull) {
             float d = sqrtf(d2); if (cull && (rx * fh.x + rz * fh.z) / d < g_cullCos - cs * 1.5f / d) continue;
             int gx = cx + i, gz = cz + j; const FarCell &A = farFull(lv, cs, gx, gz), &B = farFull(lv, cs, gx + 1, gz), &C = farFull(lv, cs, gx, gz + 1), &D = farFull(lv, cs, gx + 1, gz + 1);
             const float sink = d < in + 26 ? (lv ? 1.6f : 0.5f) : 0.0f, woods = smooth(T_FARR - 90, T_FARR - 5, d);   // tucked under the finer ground where they meet; past the last tree the ground itself turns to forest
-            auto mk = [&](const FarCell& c, int x, int z) { vec3 p = V(x * cs, c.h - sink, z * cs); return mkv(p, p.x * ts, p.z * ts, L_POWDER, mix(V(0.96f, 0.975f, 1.0f), V(0.13f, 0.20f, 0.19f), c.wood * woods * 0.92f), 1 - 0.55f * c.wood * T_SHADOWS / 0.6f, c.n, K_SNOW); };
+            auto mk = [&](const FarCell& c, int x, int z) { vec3 p = V(x * cs, c.h - sink, z * cs); return mkv(p, p.x * ts, p.z * ts, L_POWDER, mix(cmul(V(0.96f, 0.975f, 1.0f), MT.snow), cmul(V(0.13f, 0.20f, 0.19f), MT.fir), c.wood * woods * 0.92f), 1 - 0.55f * c.wood * T_SHADOWS / 0.6f, c.n, K_SNOW); };
             quadv(mk(A, gx, gz), mk(B, gx + 1, gz), mk(D, gx + 1, gz + 1), mk(C, gx, gz + 1));
         }
     }
@@ -101,7 +101,7 @@ static void drawTerrain(const Cam& cam) {
         if (d2 > R2) continue;
         if (cull && d2 > 900) { float d = sqrtf(d2); if ((rx * fh.x + rz * fh.z) / d < g_cullCos - 4.0f / d) continue; }
         const TerrCell &A = terr(gx0 + i, gz0 + j), &B = terr(gx0 + i + 1, gz0 + j), &Cc = terr(gx0 + i, gz0 + j + 1), &D = terr(gx0 + i + 1, gz0 + j + 1);
-        int k = tmax(tmax(A.k, B.k), tmax(Cc.k, D.k)); int layer = k == 2 ? L_PACKED : k == 1 ? L_CORD : L_POWDER;
+        int k = tmax(tmax(A.k, B.k), tmax(Cc.k, D.k)); int layer = k == 3 ? L_FLAT : k == 2 ? L_PACKED : k == 1 ? L_CORD : L_POWDER;
         vec3 pa = V(x0, A.h, z0), pb = V(x0 + GC, B.h, z0), pc = V(x0, Cc.h, z0 + GC), pd = V(x0 + GC, D.h, z0 + GC);
         auto mk = [&](vec3 p, const TerrCell& t) { return mkv(p, (k == 1 ? p.x - t.px : p.x) * ts, p.z * ts, layer, t.c, t.vis, t.n, K_SNOW); };   // (the groomer follows the run)
         quadv(mk(pa, A), mk(pb, B), mk(pd, D), mk(pc, Cc));
@@ -132,7 +132,7 @@ static void drawTree(const Tree& t, float dist) {
     if (dist < 130) { vec3 top = b + V(0, h * 0.55f, 0); for (int i = 0; i < 5; i++) { float a0 = rot + 2 * PI * i / 5, a1 = rot + 2 * PI * (i + 1) / 5; vec3 o0 = V(cosf(a0), 0, sinf(a0)) * t.r, o1 = V(cosf(a1), 0, sinf(a1)) * t.r;
         litTri(b + o0, b + o1, top + o1 * 0.45f, bark, L_BARK, 0.6f); litTri(b + o0, top + o1 * 0.45f, top + o0 * 0.45f, bark, L_BARK, 0.6f); } }
     const int tiers = dist < 42 ? 8 : dist < 100 ? 6 : dist < VIEWR ? 4 : 3; sides = dist < 42 ? 7 : dist < 100 ? 6 : dist < VIEWR ? 5 : 4;
-    const float shade = 0.82f + 0.30f * rnd01(s), warm = rnd01(s) * 0.10f, slim = 0.88f + 0.24f * rnd01(s); const vec3 tint = g_char ? V(0.30f, 0.17f, 0.10f) : V(shade * (0.95f + warm), shade, shade * (1.0f - warm)), deep = tint * 0.62f;
+    const float shade = 0.82f + 0.30f * rnd01(s), warm = rnd01(s) * 0.10f, slim = 0.88f + 0.24f * rnd01(s); const vec3 tint = g_char ? V(0.30f, 0.17f, 0.10f) : cmul(V(shade * (0.95f + warm), shade, shade * (1.0f - warm)), mix(V(1, 1, 1), MT.fir, 0.55f + 0.45f * rnd01(s))), deep = tint * 0.62f;
     float cs[9], sn[9]; for (int i = 0; i <= sides; i++) { float a = rot + 2 * PI * i / sides; cs[i] = cosf(a); sn[i] = sinf(a); }
     for (int k = 0; k < tiers; k++) {
         const float f = (float)k / tiers, tw = k * 2.4f + rot, ct = cosf(tw), st = sinf(tw), y0 = h * (0.11f + 0.81f * f), y1 = k == tiers - 1 ? h * 1.03f : y0 + h * (1.55f / tiers) * (1 - 0.30f * f), r = h * slim * (0.26f * powf(1 - f, 0.80f) + 0.030f), ri = r * 0.10f;
@@ -158,7 +158,7 @@ static void boulder(vec3 c, float R, float squash, u32 s, bool fine, vec3 col) {
     for (int j = 1; j < rings; j++) for (int i = 0; i < seg; i++) { litTri(p[j][i], p[j][i + 1], p[j + 1][i + 1], col, L_ROCK, 0.45f); if (j < rings - 1) litTri(p[j][i], p[j + 1][i + 1], p[j + 1][i], col, L_ROCK, 0.45f); }
 }
 static void drawRock(const Rock& r, float dist) {
-    u32 s = r.id; float a = rnd01(s) * 6.28f, g = 0.50f + 0.14f * rnd01(s); vec3 col = V(g * 1.02f, g * 0.99f, g);
+    u32 s = r.id; float a = rnd01(s) * 6.28f, g = 0.50f + 0.14f * rnd01(s); vec3 col = cmul(V(g * 1.02f, g * 0.99f, g), MT.rock);
     boulder(V(r.x, r.y + r.s * 0.18f, r.z), r.s * 1.02f, 0.86f, s, dist < 45, col);
     if (r.s > 1.1f || rnd01(s) < 0.4f) { vec3 o = V(r.x + cosf(a) * r.s * 0.85f, 0, r.z + sinf(a) * r.s * 0.85f); o.y = groundH(o.x, o.z) + r.s * 0.05f; boulder(o, r.s * 0.42f, 0.8f, s ^ 0x5bd1u, false, col * 0.94f); }   // a piece that came off it
 }
@@ -374,7 +374,7 @@ static void drawOver(const Over& o, vec3 eye, float t) {
 }
 static void drawFlags(float z0, float z1) {
     const float FS = 22; for (float z = floorf(z0 / FS) * FS; z < z1; z += FS) {
-        int k = (int)floorf(z / FS + 0.5f); if (slalomSlot((int)floorf(z / FSEG)) || zoneK(z, Z_VILLAGE) > 0.5f) continue;   // the piste edge (inside a course, only gates look like gates)
+        int k = (int)floorf(z / FS + 0.5f); if (siteBusy(z, 1) || slalomSlot((int)floorf(z / FSEG)) || zoneK(z, Z_VILLAGE) > 0.5f) continue;   // the piste edge (inside a course, only gates look like gates)
         Shine sh(g_lamps > 0.05f ? 0.25f + 0.65f * g_lamps : 0.0f);   // reflective tape: the edge of the run stays easy to see at night
         float side = (k & 1) ? 1.0f : -1.0f, x = pathX(z) + side * 13.0f, y = groundH(x, z); vec3 col = (k & 1) ? V(0.15f, 0.3f, 0.95f) : V(0.95f, 0.12f, 0.1f);
         beam(V(x, y - 0.2f, z), V(x, y + 1.9f, z), 0.03f, V(0.95f, 0.95f, 0.95f));
@@ -407,6 +407,7 @@ static void drawDecal(const Decal& d) {
 
 #include "models_rare.h"   // snowmobile, helicopter, piste basher, leopard, wolves
 #include "drawevents.h"    // avalanche, fire, meteors, boulders, wrecks
+#include "drawhaz.h"       // bridges, holes in the ice, the railway
 
 // ---------------------------------------------------------------- the whole world
 static vec3 g_flakes[2000]; static bool g_flakesInit = false;
@@ -433,7 +434,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         for (size_t i = v0; i < g_wv.size(); i++) { WV& v = g_wv[i]; vec3 p = rotAxis(V(v.x, v.y, v.z) - piv, ax, ang) + piv; v.x = p.x; v.y = p.y; v.z = p.z; }
         if (g_char == 1 && d < 90) for (int i = 0; i < 5; i++) { const vec3 a = rotAxis(V(0, t.h * (0.15f + 0.17f * i), 0), ax, ang) + piv; flame(a, 0.6f, 1.9f, time + i, cam, 1); }
     }, true);
-    g_char = 0; drawEvents(cam, time);
+    g_char = 0; drawEvents(cam, time); drawHazards(cam, time);
     forRocks(eye.x, eye.z, VIEWR, [&](const Rock& r) { float d; if (visible(r.x, r.z, 3, d)) drawRock(r, d); });
     { int k0 = (int)floorf((eye.z - VIEWR) / SMC), k1 = (int)floorf((eye.z + VIEWR) / SMC); for (int k = k0; k <= k1; k++) { Snowman m; float d; if (snowmanAt(k, m) && !g_deadSnowmen.count(m.id) && visible(m.x, m.z, 2, d)) drawSnowman(m); } }
     { int k0 = (int)floorf((eye.z - VIEWR) / 70), k1 = (int)floorf((eye.z + VIEWR) / 70); for (int k = k0; k <= k1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; float d; if (cabinAt(cx, k, c) && visible(c.x, c.z, 8, d)) { drawCabin(c); drawChimneySmoke(c, time, cam); } } }
@@ -476,7 +477,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         }
         if (kind == 2) for (int s = -1; s <= 1; s += 2) { vec3 a = V(at.x - 0.7f, 0, at.z - 0.7f * s), b = V(at.x + 0.7f, 0, at.z + 0.7f * s); a.y = meshH(a.x, a.z) + 0.1f; b.y = meshH(b.x, b.z) + 0.1f; beam(a, b, 0.07f, col); }   // and an X
     } }
-    for (auto& e : EN) { float d; if (!visible(e.pos.x, e.pos.z, isMach(e.type) ? 8.0f : 3.0f, d)) { if (e.type != E_HELI || d > 260) continue; } drawEnemy(e); shadowBlob(e.pos.x, e.pos.z, e.type == E_SLED ? 1.2f : e.type == E_HELI ? 2.6f : e.type == E_GROOM ? 2.6f : isBeast(e.type) ? 0.7f : 0.55f, clampf(1 - (e.pos.y - meshH(e.pos.x, e.pos.z)) * 0.08f, 0.2f, 0.7f)); }
+    for (auto& e : EN) { float d; if (!visible(e.pos.x, e.pos.z, isMach(e.type) ? 8.0f : 3.0f, d)) { if (e.type != E_HELI || d > 260) continue; } if (e.type == E_RIVAL) drawRival(e); else drawEnemy(e); shadowBlob(e.pos.x, e.pos.z, e.type == E_SLED ? 1.2f : e.type == E_HELI ? 2.6f : e.type == E_GROOM ? 2.6f : isBeast(e.type) ? 0.7f : 0.55f, clampf(1 - (e.pos.y - meshH(e.pos.x, e.pos.z)) * 0.08f, 0.2f, 0.7f)); }
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();
     for (auto& b : BALLS) sphere(b.p, 0.17f + b.rad, b.kind == 1 ? V(0.55f, 0.85f, 1.4f) : b.kind == 2 ? V(0.9f, 0.92f, 0.96f) : V(0.98f, 0.99f, 1.0f), b.kind == 2 ? 7 : 5);

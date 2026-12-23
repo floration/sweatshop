@@ -8,23 +8,26 @@ void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fm
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false;
-static void saveCfg() { g_bests[g_diff] = g_best; FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
-    fprintf(f, "best0 %lld\nbest1 %lld\nbest2 %lld\ndiff %d\nsens %.2f\nmusic %d\n", g_bests[0], g_bests[1], g_bests[2], g_diff, g_sens, g_music ? 1 : 0); fclose(f); }
+static bool g_gearOpen = false; static int g_gearSel = 0;
+static void saveCfg() { g_bests[g_diff] = g_best; if (g_shots) return; FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
+    for (int i = 0; i < NMTN * 3; i++) fprintf(f, "best%d %lld\n", i, g_bestM[i / 3][i % 3]);   // (the first three are the home mountain's)
+    for (int i = 0; i < GSLOTS; i++) fprintf(f, "gear%d %d\n", i, g_gear[i]);
+    fprintf(f, "mountain %d\ndiff %d\nsens %.2f\nmusic %d\n", g_mtn, g_diff, g_sens, g_music ? 1 : 0); fclose(f); }
 static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) {
-        if (!strcmp(k, "best")) g_bests[2] = (long long)v;   // from before difficulties: that was hard mode
-        for (int i = 0; i < 3; i++) { char n[8]; snprintf(n, sizeof n, "best%d", i); if (!strcmp(k, n)) g_bests[i] = (long long)v; }
+        if (!strcmp(k, "best")) g_bestM[0][2] = (long long)v;   // from before difficulties: that was hard mode
+        int q; if (sscanf(k, "best%d", &q) == 1 && q >= 0 && q < NMTN * 3) g_bestM[q / 3][q % 3] = (long long)v;
+        if (sscanf(k, "gear%d", &q) == 1 && q >= 0 && q < GSLOTS) setGear(q, (int)v);
+        if (!strcmp(k, "mountain")) g_mtn = (int)clampf((float)v, 0, NMTN - 1);
         if (!strcmp(k, "diff")) g_diff = (int)clampf((float)v, 0, 2);
         if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; }
     fclose(f); g_best = g_bests[g_diff]; }
 static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_bests[g_diff] = g_best; g_diff = d; g_best = g_bests[d]; saveCfg(); }
-static void drawDiff(float y) {   // < NORMAL >, with what it means underneath
-    static const char* what[3] = { "enemies hit soft, throw less, miss more. you heal fast.", "a bit kinder than the real thing.", "the game as tuned. no mercy." };
-    static const u32 col[3] = { 0x70e090ff, 0x80c0ffff, 0xff6050ff };
-    char b[48]; snprintf(b, sizeof b, "<  %s  >", DF.name); uiTextC(UIW / 2, y, b, col[g_diff], 2);
-    uiTextC(UIW / 2, y + 22, what[g_diff], 0xc0d0e0ff); uiTextC(UIW / 2, y + 36, "A / D or LEFT / RIGHT: difficulty", 0x90a0b0ff);
-}
+static const u32 DIFFCOL[3] = { 0x70e090ff, 0x80c0ffff, 0xff6050ff };
 
-static void startRun(bool attract) { resetRun(attract); clearCaches(); setHour(attract ? 17.0f : T_DAYSTART); }   // (the title demo skis into the sunset)
+static void startRun(bool attract) { resetRun(attract); clearCaches(); setHour(MT.hour > 0 ? MT.hour : attract ? 17.0f : T_DAYSTART); }   // (the home mountain's title demo skis into the sunset)
+// the title's own run is the preview of the mountain you've picked: it starts just above the first thing that mountain is known for
+static void titleRun() { startRun(true); if (!g_mtn) return; const float z = siteOf(2).kind ? siteOf(2).z - 190 : 560; P.pos = V(pathX(z), 0, z); P.pos.y = groundH(P.pos.x, z); P.startZ = P.lastZ = z; P.heading = atan2f(pathX(z + 10) - pathX(z), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 24.0f; }
+static void setMtn(int m) { g_bests[g_diff] = g_best; g_mtn = (m + NMTN) % NMTN; g_best = g_bests[g_diff]; saveCfg(); titleRun(); }
 
 // --shots: render the music offline and log how its energy splits across the spectrum (and keep a WAV of it)
 static void musicReport(int style, float inten, float thr, const char* tag, float secs) {
@@ -88,12 +91,16 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
     if (!kick) { float bz = 1e9f; forFeatures(P.pos.z, P.pos.z + 80, [&](const Feature& f) {   // through the gates, and onto the rails
         for (int i = 0; i < f.nGate; i++) { float d = f.g[i].z - P.pos.z; if (d > 1.5f && d < 60 && d < bz) { bz = d; tx = f.g[i].x; tz = f.g[i].z; } }
         for (int i = 0; i < f.nRail; i++) { const Rail& r = f.r[i]; float d = r.z - P.pos.z; if (d > -2 && d < 75 && d < bz) { bz = d; float back = d > 14 ? 10.0f : -8.0f; tx = r.x - r.dx * back; tz = r.z - r.dz * back; } } }); }
+    { const Site& s = siteAt(P.pos.z + 45); const float d = s.z - P.pos.z;   // onto the bridge, and not under a train
+      if (s.kind == H_BRIDGE && d > -GORGEW && d < 100) { tz = tmax(P.pos.z + 9, s.z - GORGEW - 2); tx = deckX(s, tz); kick = d < GORGEW + 25; }
+      if (s.kind == H_RAIL && TRN.k == s.k && d > 3 && d < 75) { const float eta = d / tmax(P.vel.z, 6.0f); if (eta > -TRN.x / TRN.v - 0.5f && eta < (trainLen() - TRN.x) / TRN.v + 0.4f) in.brake = true; } }
     float want = atan2f(tx - P.pos.x, tz - P.pos.z); float st = wrapAngle(want - (P.ground ? P.heading : atan2f(P.vel.x, P.vel.z))) * 3.0f;
     if (!kick) {   // dodge trees in the way
         vec3 vd = len(flatv(P.vel)) > 1 ? norm(flatv(P.vel)) : V(sinf(P.heading), 0, cosf(P.heading)), vr = V(vd.z, 0, -vd.x);
         forTrees(P.pos.x, P.pos.z, 12 + sp * 0.4f, [&](const Tree& t) { vec3 d = V(t.x - P.pos.x, 0, t.z - P.pos.z); float ah = dot(d, vd); if (ah < 0 || ah > 8 + sp * 0.5f) return; float lt = dot(d, vr); if (fabsf(lt) < 2.2f) st += (lt > 0 ? -1.0f : 1.0f) * 2.5f; });
         forRocks(P.pos.x, P.pos.z, 14 + sp * 0.8f, [&](const Rock& r) { vec3 d = V(r.x - P.pos.x, 0, r.z - P.pos.z); float ah = dot(d, vd); if (ah < 0 || ah > 8 + sp * 0.8f) return; float lt = dot(d, vr); if (fabsf(lt) < r.s * 1.05f + 1.6f) st += (lt > 0 ? -1.0f : 1.0f) * 2.5f; });
     }
+    { const Site& s = siteAt(P.pos.z + 20); if (s.kind == H_LAKE) for (int i = 0; i < LHOLES; i++) { const Hole h = lakeHole(s, i); const float dz = h.z - P.pos.z, dx = h.x - (P.pos.x + P.vel.x * clampf(dz / tmax(P.vel.z, 5.0f), 0, 1.5f)); if (dz > 0 && dz < 45 && fabsf(dx) < h.r + 1.5f) st += (dx > 0 ? -1.0f : 1.0f) * 2; } }
     if (P.ground) {   // hop the logs
         int k0 = (int)floorf(P.pos.z / LOGS); for (int kk = k0 - 1; kk <= k0 + 1; kk++) { Log g; if (!logAt(kk, g)) continue; float dz = g.z - P.pos.z, vz = tmax(1.0f, P.vel.z), xAt = P.pos.x + P.vel.x * dz / vz; if (dz > 0 && dz < vz * 0.3f + 1 && fabsf(xAt - g.x) < g.half + 1) in.jump = true; }
     }
@@ -180,7 +187,7 @@ static void rareReport() {
     float dmg = 0; int hits = 0, bad = 0; const char* where = "";
     auto tick = [&](bool war, bool brake) { P.hp = MAXHP; if (war) { g_atWar = true; g_warT = 0; } Input in = autopilot(dt, false, Cam()); if (brake) { in.brake = true; in.tuck = false; }
         auto chk = [&](const char* w) { const float d = MAXHP - P.hp; if (d > 0.01f) { hits++; dmg += d; P.hp = MAXHP; } if (!(len(P.pos) < 1e7f)) { bad++; where = w; } };
-        updatePlayer(dt, in); P.hp = MAXHP; animPlayer(dt, in); updateEnemies(dt); chk("enemies"); updateBalls(dt); chk("balls"); updateRockets(dt); updateEvents(dt); chk("events"); updateFelled(dt); chk("trees"); updateFx(dt); g_playT += dt; for (auto& e : EN) if (!(len(e.pos) < 1e7f) || !(len(e.vel) < 500)) { bad++; where = "enemy"; } };
+        updatePlayer(dt, in); P.hp = MAXHP; animPlayer(dt, in); updateEnemies(dt); chk("enemies"); updateBalls(dt); chk("balls"); updateRockets(dt); updateEvents(dt); chk("events"); updateHazards(dt); chk("hazards"); updateFelled(dt); chk("trees"); updateFx(dt); g_playT += dt; for (auto& e : EN) if (!(len(e.pos) < 1e7f) || !(len(e.vel) < 500)) { bad++; where = "enemy"; } };
     for (int t = E_SLED; t <= E_WOLF; t++) for (int s = 0; s < 3; s++) {
         begin(s); tick(true, false); spawnRare(t); dmg = 0; hits = 0; float nearest = 1e9f, up = 0; int n0 = (int)EN.size(), shot = 0; size_t was = 0;
         for (int i = 0; i < 120 * 40; i++) { tick(true, false); if (EN.empty()) break; up += dt; for (auto& e : EN) nearest = tmin(nearest, len(e.pos - P.pos)); if (BALLS.size() > was) shot += (int)(BALLS.size() - was); was = BALLS.size(); }
@@ -192,6 +199,33 @@ static void rareReport() {
         LOG("event %-13s%s: %3.0fs, %2d hits for %3.0f, nearest %.0f, %lld points, %d enemies left, storm %.2f, %d down, at war %d | bad %d %s", EV_NAME[kind], k == EV_COUNT ? " (stopped)" : "", t, hits, dmg, near_, S.total - s0, (int)EN.size(), g_storm, (int)g_felled.size(), (int)g_atWar, bad, where); }
     begin(4); g_spawnT = 2; g_rareT = 42; g_evT = 95; int kinds = 0, rares = 0, evs = 0, most = 0; dmg = 0; hits = 0; for (int i = 0; i < 120 * 480; i++) { const int r0 = g_rareN, e0 = g_evN; tick(true, false); rares += g_rareN - r0; evs += g_evN - e0; most = tmax(most, (int)EN.size()); for (auto& e : EN) kinds |= 1 << e.type; }
     LOG("rare all on, 8 min: %d rares, %d events, most enemies at once %d, kinds %x, %d hits for %.0f, bad %d %s", rares, evs, most, kinds, hits, dmg, bad, where);
+}
+
+// --feel --haz: every mountain ridden by the autopilot with its bridges, lakes, trains and rivals all running; then what a shot does to you
+static void hazReport() {
+    const float dt = 1.0f / 120; g_diff = 1; g_state = ST_PLAY; for (int& g : g_gear) g = 0;
+    for (g_mtn = 0; g_mtn < NMTN; g_mtn++) {
+        int n[4] = {}; float t = 0, air = 0, ice = 0, slow = 0, vmax = 0, dmg = 0, km = 0, drop = 0; int crash_ = 0, bad = 0, gf = 0, inf = 0, th = 0, gj = 0, br = 0, tp = 0, riv = 0, stuck = 0; double v = 0; g_rivTricks = g_rivBails = g_rivDeaths = 0; std::unordered_map<std::string, int> why; float worst = 0;
+        for (int s = 0; s < 2; s++) {
+            startRun(false); g_seed = 9001 + s * 7717; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = 1e9f; for (int k = 0; k < 100; k++) n[siteOf(k).kind]++; bool was = false; float still = 0; const float y0 = P.pos.y;
+            for (int k = 0; k < 400; k++) for (float z = k * SSEG; z < (k + 1) * SSEG; z += 50) worst = tmax(worst, fabsf(landH(pathX(z - 0.01f), z - 0.01f) - landH(pathX(z + 0.01f), z + 0.01f)));   // (no step where one slot meets the next)
+            for (int i = 0; i < 120 * 240; i++) {
+                P.hp = MAXHP; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in); animPlayer(dt, in); updateEnemies(dt); updateEvents(dt); updateHazards(dt); updateFelled(dt); updateFx(dt); POPS.clear(); g_playT += dt; dmg += MAXHP - P.hp;
+                const float sp = len(P.vel); t += dt; v += sp * dt; vmax = tmax(vmax, sp); if (!P.ground) air += dt; if (iceAt(P.pos.x, P.pos.z)) ice += dt; if (sp < 12) slow += dt; still = sp < 3 ? still + dt : 0; if (still > 5) { stuck++; still = -20; LOG("haz stuck: %s z %.0f x %.1f (path %.1f) kind %d", MT.name, P.pos.z, P.pos.x, pathX(P.pos.z), siteAt(P.pos.z).kind);
+                    { const Site& q = siteAt(P.pos.z); auto G = [&](float x, float z) { return groundH(P.pos.x + x, P.pos.z + z) - P.pos.y; }; float td = 99, rd = 99; forTrees(P.pos.x, P.pos.z, 8, [&](const Tree& tr) { td = tmin(td, hypotf(tr.x - P.pos.x, tr.z - P.pos.z)); }); forRocks(P.pos.x, P.pos.z, 10, [&](const Rock& r) { rd = tmin(rd, hypotf(r.x - P.pos.x, r.z - P.pos.z) - r.s); });
+                      LOG("    site z %+.0f x %+.0f hw %.0f, heading %.0f deg, ground +z %.1f %.1f %.1f, -z %.1f, to the path %.1f %.1f, brake %d, tree %.1f rock %.1f, train x %.0f", q.z - P.pos.z, q.x - P.pos.x, q.hw, P.heading * 57.3f, G(0, 2), G(0, 6), G(0, 14), G(0, -5), G(-4, 0), G(-12, 0), in.brake, td, rd, TRN.k >= 0 ? TRN.x : -999.0f); } }
+                if (P.crashT > 0 && !was) { crash_++; why[g_crashWhy]++; } was = P.crashT > 0; if (!(len(P.pos) < 1e7f)) bad++; for (auto& e : EN) if (!(len(e.pos) < 1e7f)) bad++; }
+            km += P.pos.z / 1000; drop += y0 - P.pos.y; gf += g_gorgeFalls; inf += g_iceFalls; th += g_trainHits; gj += g_gorgeJumps; br += g_bridges; tp += g_trainPast; riv += g_rivalN; }
+        LOG("haz %-14s %.1f km, avg %3.0f max %3.0f km/h, drop %.0f m/km, slow %.0f%%, air %.0f%%, ice %.0f s | per 30 km: %d gorges %d lakes %d railways", MT.name, km, v / t * 3.6, vmax * 3.6f, drop / km, 100 * slow / t, 100 * air / t, ice, n[1] / 2, n[2] / 2, n[3] / 2);
+        LOG("    %d crashes, %.0f damage | bridges %d, gorge jumps %d, falls %d | through the ice %d | trains passed %d, hit by %d | rivals %d: %d tricks, %d wipeouts, %d killed | stuck %d, bad %d, worst step %.3f", crash_, dmg, br, gj, gf, inf, tp, th, riv, g_rivTricks, g_rivBails, g_rivDeaths, stuck, bad, worst);
+        for (auto& w : why) LOG("    crash %s x%d", w.first.c_str(), w.second);
+    }
+    g_mtn = 0; static const char* DN[4] = { "ahead", "behind", "right", "down" }; static const char* WN[3] = { "rifle", "minigun 1 s", "RPG" };
+    for (int up = 0; up < 2; up++) for (int w = 0; w < 3; w++) for (int d = 0; d < 4; d++) {
+        vec3 end[2], vel[2]; float hop = 0; for (int k = 0; k < 2; k++) { startRun(true); g_seed = 77; clearCaches(); const float z = 60; P.pos = V(pathX(z), 0, z); P.pos.y = groundH(P.pos.x, z) + (up ? 4 : 0); P.ground = !up; P.heading = atan2f(pathX(z + 10) - pathX(z), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 25.0f; const vec3 f = V(sinf(P.heading), 0, cosf(P.heading)), r = V(f.z, 0, -f.x), dir = d == 0 ? f : d == 1 ? f * -1.0f : d == 2 ? r : norm(f * 0.3f - V(0, 1, 0)); hop = 0;
+            for (int i = 0; i < 120; i++) { if (k) { if (w == 0 && i == 0) airKick(dir, 2.5f); if (w == 1 && i % 4 == 0) airKick(dir, 0.32f); if (w == 2 && i == 0) airKick(dir, 9); } updatePlayer(dt, Input()); hop = tmax(hop, P.pos.y - groundH(P.pos.x, P.pos.z)); } end[k] = P.pos; vel[k] = P.vel; }
+        LOG("recoil %s %-11s fired %-6s: speed %+5.1f m/s, moved %.1f m, up %.1f m", up ? "air " : "snow", WN[w], DN[d], len(vel[1]) - len(vel[0]), len(end[1] - end[0]), hop); }
+    for (int s = 0; s < 6; s++) { int c; gearList(s, c); for (int i = 0; i < c; i++) { for (int& g : g_gear) g = 0; setGear(s, i); startRun(false); g_seed = 9001; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = g_rivalT = 1e9f; float v = 0; int cr = 0; bool was = false; for (int k = 0; k < 120 * 60; k++) { P.hp = MAXHP; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in); updateFelled(dt); updateFx(dt); v += len(P.vel); if (P.crashT > 0 && !was) cr++; was = P.crashT > 0; } if (s < 5) LOG("gear %-9s %-16s avg %3.0f km/h, %d crashes, mags %d %d %d", GSLOT[s], gearOf(s).name, v / (120 * 60) * 3.6f, cr, WD[0].mag, WD[1].mag, WD[2].mag); } }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -227,6 +261,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     for (auto& e : EN) {
         if (!e.alive) continue; float sc = enScale(e.type); vec3 rel = e.pos + V(0, 2.2f * sc, 0) - cam.eye; float d = len(rel); if (d > (e.type == E_SNIPER || isBoss(e.type) ? 220 : 150)) continue;
         float x, y; bool on = projectUI(pc, e.pos + V(0, 2.25f * sc, 0), x, y) && x > 10 && x < UIW - 10 && y > 10 && y < UIH - 10;
+        if (e.type == E_RIVAL) { if (on) { char t[48]; if (g_con.on && g_con.id == e.id) snprintf(t, sizeof t, "%s %lld", RIVALD[e.who].name, g_con.theirs); else snprintf(t, sizeof t, "%s", RIVALD[e.who].name); uiTextC(x, y - 12, t, colA(C_RIVAL, clampf((150 - d) / 40, 0, 1))); } continue; }   // a name, not a target
         bool tell = e.windT > 0 || e.mode >= 1; vec3 mc = !g_atWar ? V(0.55f, 0.8f, 1.0f) : e.mode >= 1 ? V(1, 0.15f, 0.1f) : V(1, 0.25f, 0.2f);
         if (on) {
             if (e.mode == 1) uiTextC(x, y - 14, e.type == E_SNIPER ? "+" : "!!", fmodf(realT, 0.16f) < 0.08f ? 0xff2020ff : 0xffffffff, 2);
@@ -284,6 +319,10 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     { float bar; bool alarm; if (eventLine(b, sizeof b, bar, alarm)) {   // what the mountain is up to
         const vec3 ec = HV.kind == EV_FIRE ? V(1.0f, 0.55f, 0.15f) : HV.kind == EV_METEOR ? V(1.0f, 0.45f, 0.3f) : V(0.80f, 0.92f, 1.0f); if (alarm) uiTextC(cx, 82, b, fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff, 2);
         uiText(14, 62, b, colA(alarm ? C_RED : ec, 1)); if (bar >= 0) { uiRect(14, 74, 110, 4, 0x00000080); uiRect(14, 74, 110 * bar, 4, colA(alarm ? C_RED : ec, 0.95f)); } } }
+    { bool alarm; if (!P.dead && hazardLine(b, sizeof b, alarm)) uiTextC(cx, 16, b, alarm ? (fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff) : 0xffd890ff, alarm ? 2 : 1); }
+    if (g_con.on) {   // you against them
+        const long long mine = g_style - g_con.mine0; const bool lead = mine > g_con.theirs; snprintf(b, sizeof b, "TRICK CONTEST %ds", (int)ceilf(tmax(0.0f, g_con.t))); uiTextR(UIW - 14, 42, b, g_con.t < 6 && fmodf(realT, 0.4f) < 0.2f ? 0xffffffff : colA(C_RIVAL, 1));
+        snprintf(b, sizeof b, "%s %lld", RIVALD[g_con.who].name, g_con.theirs); uiTextR(UIW - 14, 55, b, lead ? 0xb0b8c0ff : 0xffffffff); snprintf(b, sizeof b, "YOU %lld", mine); uiTextR(UIW - 14, 68, b, lead ? colA(C_GOLD, 1) : 0xb0b8c0ff); }
     for (auto& e : EN) if (e.alive && isMach(e.type) && e.hp < e.maxHp) {   // a dented machine wears its health over it
         float x, y; if (len(e.pos - P.pos) > 150 || !projectUI(pc, e.pos + V(0, e.type == E_SLED ? 2.7f : 4.6f, 0), x, y)) continue; const float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1); uiRect(x - 21, y - 1, 42, 5, 0x000000a0); uiRect(x - 20, y, 40 * k, 3, e.burnT > 0 ? 0xff8020ff : 0xff5040ff); }
     for (auto& e : EN) if (e.alive && isBoss(e.type)) {   // boss health
@@ -354,26 +393,29 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
 static void dim(float a) { uiRect(0, 0, UIW, UIH, colA(V(0.02f, 0.03f, 0.06f), a)); }
 static void drawTitle(float t) {
     dim(0.35f);
-    float bob = sinf(t * 2) * 2;
-    uiTextC(UIW / 2 + 3, 42 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(UIW / 2, 42 + bob, "SKIIBAL", 0xffffffff, 6);
-    uiTextC(UIW / 2, 114, "endless mountain. they throw snowballs. you brought an arsenal.", 0xd0e0f0ff);
-    char b[64]; if (g_best > 0) { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 130, b, colA(C_GOLD, 1)); }
-    drawDiff(142);
-    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 196, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
+    float bob = sinf(t * 2) * 2; const float cx = UIW / 2; char b[160];
+    uiTextC(cx + 3, 18 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(cx, 18 + bob, "SKIIBAL", 0xffffffff, 6);
+    uiFrame(76, 78, 488, 92, 0x0a0e18a0, 0xffffff40);
+    uiTextC(cx, 84, MT.name, colA(V(1.0f, 0.93f, 0.78f), 1), 2); drawArrow(100, 92, -PI / 2, 6, 0xffffffc0); drawArrow(114, 92, PI / 2, 6, 0xffffffc0); snprintf(b, sizeof b, "%d of %d", g_mtn + 1, NMTN); uiTextR(552, 87, b, 0x90a0b0ff);
+    uiTextC(cx, 105, MT.blurb, 0xe0e8f0ff); uiTextC(cx, 118, MT.blurb2, 0xa0b8d0ff);
+    snprintf(b, sizeof b, "< %s >", DF.name); if (g_best > 0) { char q[40]; snprintf(q, sizeof q, "     BEST %lld", g_best); strcat(b, q); } uiTextC(cx, 135, b, DIFFCOL[g_diff]);
+    uiTextC(cx, 153, "W S  mountain     A D  difficulty     G  gear", 0xffd890ff);
+    b[0] = 0; for (int i = 0; i < GSLOTS; i++) if (g_gear[i]) { if (b[0]) strcat(b, ", "); if (strlen(b) + strlen(gearOf(i).name) < 58) strcat(b, gearOf(i).name); else { strcat(b, "..."); break; } } uiTextC(cx, 176, b[0] ? b : "plain gear", 0xb8c8d8ff);
+    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 193, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
     uiFrame(76, 216, 488, 130, 0x0a0e18c0, 0xffffff40);
     const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
                         "A D carve   S brake   SPACE jump (hold: higher)   R reload",
                         "IN THE AIR: A D drift   W S flip   SHIFT grab",
                         "ESC pause   TAB settings   [ ] mouse   M music   F11 full",
                         "", "land straight. thread the gates, grind the rails.",
-                        "kills, tricks, streaks and close calls build the combo.",
-                        "a snowball to the face or a crash drops it." };
+                        "every gun kicks: shoot behind you to speed up,",
+                        "to the side to slide, at your feet to hop." };
     for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 224 + i * 14.5f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
 }
 static void drawOver(float t) {
     dim(tmin(0.6f, t * 0.8f));
     uiTextC(UIW / 2, 50, "WIPED OUT", 0xff4030ff, 4);
-    char b[80]; snprintf(b, sizeof b, "%s MODE", DF.name); uiTextC(UIW / 2, 86, b, 0xa0b8d0ff);
+    char b[80]; snprintf(b, sizeof b, "%s, %s", MT.name, DF.name); uiTextC(UIW / 2, 86, b, 0xa0b8d0ff);
     snprintf(b, sizeof b, "%lld", S.total); uiTextC(UIW / 2, 106, b, 0xffffffff, 4);
     if (S.total >= g_best && S.total > 0 && fmodf(t, 0.6f) < 0.4f) uiTextC(UIW / 2, 156, "NEW BEST", colA(C_GOLD, 1), 2);
     else { snprintf(b, sizeof b, "BEST %lld", g_best); uiTextC(UIW / 2, 160, b, 0xc0d0e0ff); }
@@ -386,7 +428,7 @@ static void drawOver(float t) {
     snprintf(b, sizeof b, fmt[4], acc); uiText(200, 254, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, fmt[5], (int)(g_runSpeedMax * 3.6f)); uiText(200, 270, b, 0xe0e8f0ff);
     snprintf(b, sizeof b, "gates %d    grinds %d (%d m)    perfect landings %d", g_gatesHit, g_grinds, (int)g_grindM, g_perfects); uiText(200, 286, b, 0xe0e8f0ff);
-    if (t > 1.0f) uiTextC(UIW / 2, 312, "CLICK / ENTER: again      ESC: title (change difficulty)", 0xffffffff);
+    if (t > 1.0f) uiTextC(UIW / 2, 312, "CLICK / ENTER: again     G: gear     ESC: title", 0xffffffff);
 }
 static void drawPause() {
     dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
@@ -477,6 +519,28 @@ static void drawTune() {
     for (auto& bt : B) { bool hov = my >= fy && my < fy + 16 && mx >= bt.x && mx < bt.x + bt.w; uiFrame(bt.x, fy, bt.w, 16, hov ? 0x3a5a90ff : 0x1a2436ff, 0xffffff50); uiTextC(bt.x + bt.w / 2, fy + 2, bt.s, 0xffffffff); }
 }
 
+// ---------------------------------------------------------------- the gear screen: six slots, what each thing is good and bad for, and what it all comes to
+static const float GR_Y = 40, GR_H = 38;
+static void gearInput() {
+    float mx, my; tuneMouse(mx, my); int step = 0; if (pressed(VK_ESCAPE) || pressed('G') || pressed(VK_RETURN)) { g_gearOpen = false; saveCfg(); return; }
+    if (pressed('W') || pressed(VK_UP)) g_gearSel = (g_gearSel + GSLOTS - 1) % GSLOTS; if (pressed('S') || pressed(VK_DOWN)) g_gearSel = (g_gearSel + 1) % GSLOTS;
+    if (pressed('A') || pressed(VK_LEFT)) step = -1; if (pressed('D') || pressed(VK_RIGHT)) step = 1;
+    if (pressed(VK_LBUTTON)) { const int r = (int)floorf((my - GR_Y) / GR_H); if (r >= 0 && r < GSLOTS) { g_gearSel = r; step = mx < 150 ? -1 : 1; } else if (my > 334) { g_gearOpen = false; saveCfg(); return; } }
+    if (g_wheel) step = g_wheel > 0 ? -1 : 1;
+    if (step) { const int was = g_gear[g_gearSel]; setGear(g_gearSel, was + step); if (g_gearSel >= 4 && g_gear[4] == g_gear[5] && g_gear[4]) setGear(g_gearSel, was + 2 * step); g_au.ui(S_SWITCH, 0.4f, 1.0f + 0.08f * step); }
+}
+static void drawGear() {
+    dim(0.55f); uiFrame(12, 6, 616, 348, 0x0a0e18e8, 0xffffff50); uiText(24, 13, "GEAR", 0xffffffff, 2); uiTextR(616, 17, "W S slot    A D change    G done", 0xffd890ff);
+    for (int i = 0; i < GSLOTS; i++) {
+        const float y = GR_Y + i * GR_H; const GearItem& g = gearOf(i); int n; gearList(i, n); if (i == g_gearSel) uiFrame(16, y - 2, 608, GR_H - 1, 0x2a3c5cc0, 0xffffff60); else uiRect(16, y - 2, 608, GR_H - 1, i & 1 ? 0xffffff08 : 0xffffff10);
+        uiText(24, y + 2, GSLOT[i], 0x90a8c0ff); char b[64]; snprintf(b, sizeof b, "%d/%d", g_gear[i] + 1, n); uiTextR(616, y + 2, b, 0x708090ff);
+        if (i == g_gearSel) { drawArrow(140, y + 6, PI, 5, 0xffffffff); drawArrow(152, y + 6, 0, 5, 0xffffffff); } uiText(164, y + 2, g.name, 0xffffffff); uiText(164, y + 13, g.good, 0x80e890ff); if (g.bad[0]) uiText(164, y + 24, g.bad, !strncmp(g.bad, "nothing", 7) ? 0x708090ff : 0xff8070ff); }
+    // against plain gear: the notch in the middle is ordinary
+    const Mods m = modsOf(); const struct { const char* n; float k; } B[6] = { { "SPEED", 1 / m.drag }, { "TURNING", m.turn * sqrtf(m.grip) }, { "JUMP", m.jump }, { "LANDING", m.landHurt * m.landFlip }, { "RECOIL", m.recoilG }, { "TRICKS", m.flip * m.trick } };
+    for (int i = 0; i < 6; i++) { const float x = 24 + (i % 3) * 200.0f, y = 278 + (i / 3) * 22.0f, k = clampf(0.5f + 0.42f * log2f(tmax(0.05f, B[i].k)), 0.04f, 1.0f); uiText(x, y, B[i].n, 0xd0dce8ff); uiRect(x + 72, y + 1, 104, 8, 0x00000090); uiRect(x + 73, y + 2, 102 * k, 6, B[i].k > 1.02f ? 0x60d880ff : B[i].k < 0.98f ? 0xe06050ff : 0x90a8c0ff); uiRect(x + 73 + 51, y - 1, 1, 12, 0xffffffa0); }
+    uiTextC(UIW / 2, 334, "it's all yours from the start. nothing to unlock.", 0x90a8c0ff);
+}
+
 // ---------------------------------------------------------------- main
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     const bool animOnly = strstr(cmd, "--anim") != 0;                                                                // --anim: just the poses, each caught mid-move
@@ -484,18 +548,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_log = fopen(strstr(cmd, "--feel") ? "feel.log" : "skiibal.log", "w");
     LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
     const bool rareOnly = strstr(cmd, "--rare") != 0;   // with --feel, --anim or --sky: just the rare enemies and the events
-    if (strstr(cmd, "--feel")) { if (rareOnly) rareReport(); else feelReport(); fclose(g_log); return 0; }
+    const bool hazOnly = strstr(cmd, "--haz") != 0;     // with --feel or --sky: the mountains, their hazards, the rivals and the gear
+    if (strstr(cmd, "--feel")) { if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
     WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_hwnd = CreateWindowA("skiibal", "SKIIBAL", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     initVulkan(hi);
-    loadCfg(); if (!g_shots) loadTunes();
+    if (!g_shots) { loadCfg(); loadTunes(); }
     if (g_shots) CreateDirectoryA("shots", 0);
     if (g_shots && !skyOnly) { musicReport(4, 0.85f, 0.6f, "hot", 46); musicReport(3, 0.2f, 0.1f, "calm", 30); }
     g_au.init(g_shots ? 0.0f : T_MASTER);
-    startRun(true); g_state = ST_TITLE;
+    titleRun(); g_state = ST_TITLE;
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     float acc = 0, realT = 0, stateT = 0, simT = 0; const float STEP = 1.0f / 120;
     Input pend = {}; bool pendFire = false, pendJump = false, pendReload = false, fireLock = false, jumpLock = false;
@@ -529,10 +594,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (pressed(VK_OEM_4)) { g_sens = tmax(0.1f, g_sens - 0.1f); saveCfg(); } if (pressed(VK_OEM_6)) { g_sens = tmin(5.0f, g_sens + 0.1f); saveCfg(); }
         bool go = pressed(VK_RETURN) || pressed(VK_LBUTTON) || pressed(VK_SPACE);
         bool tuneFrame = g_tuneOpen;
-        if (!g_tuneOpen && !g_shots && pressed(VK_TAB) && (g_state != ST_PLAY || !P.dead)) { g_tuneOpen = true; tuneFrame = true; g_tuneDrag = -1; }
+        bool gearFrame = g_gearOpen; if (g_gearOpen && !g_shots) gearInput();
+        else if (!g_tuneOpen && !g_shots && pressed('G') && (g_state == ST_TITLE || (g_state == ST_OVER && stateT > 0.5f))) { if (g_state == ST_OVER) { titleRun(); g_state = ST_TITLE; stateT = 0; } g_gearOpen = gearFrame = true; g_au.ui(S_SWITCH, 0.4f, 0.8f); }
+        if (gearFrame) {}
+        else if (!g_tuneOpen && !g_shots && pressed(VK_TAB) && (g_state != ST_PLAY || !P.dead)) { g_tuneOpen = true; tuneFrame = true; g_tuneDrag = -1; }
         else if (g_tuneOpen) tuneInput();
-        if (tuneFrame) {
+        if (tuneFrame || gearFrame) {
         } else if (g_state == ST_TITLE) {
+            if (pressed('W') || pressed(VK_UP)) { setMtn(g_mtn - 1); g_au.ui(S_TRICK, 0.35f, 0.8f); }
+            if (pressed('S') || pressed(VK_DOWN)) { setMtn(g_mtn + 1); g_au.ui(S_TRICK, 0.35f, 1.2f); }
             if (pressed('A') || pressed(VK_LEFT)) { setDiff(g_diff - 1); g_au.ui(S_TRICK, 0.3f, 0.9f); }
             if (pressed('D') || pressed(VK_RIGHT)) { setDiff(g_diff + 1); g_au.ui(S_TRICK, 0.3f, 1.1f); }
             if (go && stateT > 0.3f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); pendFire = false; }
@@ -542,10 +612,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         } else if (g_state == ST_PAUSE) {
             if (pressed(VK_ESCAPE)) { g_state = ST_PLAY; stateT = 0; }
             if (pressed('R')) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
-            if (pressed('Q')) { startRun(true); g_state = ST_TITLE; stateT = 0; }
+            if (pressed('Q')) { titleRun(); g_state = ST_TITLE; stateT = 0; }
         } else if (g_state == ST_OVER) {
             if (go && stateT > 1.0f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
-            if (pressed(VK_ESCAPE)) { startRun(true); g_state = ST_TITLE; stateT = 0; }
+            if (pressed(VK_ESCAPE)) { titleRun(); g_state = ST_TITLE; stateT = 0; }
         }
         bool playing = g_state == ST_PLAY;
         if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; }   // a run just started (or restarted)
@@ -579,7 +649,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (pressed('Q')) selectWeapon(P.lastWeapon);
             }
         } else if (g_state == ST_TITLE || (playing && g_shots)) {
-            in = autopilot(rdt, !(g_shots && playing && (g_playT < 2.5f || rareOnly)), cam);
+            in = autopilot(rdt, !(g_shots && playing && (g_playT < 2.5f || rareOnly || hazOnly)), cam);
             if (animOnly && playing) { in = animIn; if (ai >= 0 && ai < NPOSE) { const Pose& p = POSES[ai]; const float a = g_playT - aT; in.fire = (p.flags & 32) != 0; if ((p.flags & 16) && a > p.t - 0.20f && P.boltT <= 0) in.fire = true; if (in.fire) pendFire = true; } }
             else if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 32.2f && pt < 33.4f) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
             else if (in.fire) pendFire = true;
@@ -605,7 +675,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 weaponStep(c2, pendFire, fireHeld, STEP);
                 updatePlayer(STEP, s); animPlayer(STEP, s);
                 if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
-                updateBalls(STEP); updateRockets(STEP); updateEvents(STEP); updateFelled(STEP); updateFx(STEP);
+                updateBalls(STEP); updateRockets(STEP); updateEvents(STEP); updateHazards(STEP); updateFelled(STEP); updateFx(STEP);
                 if (g_state == ST_PLAY) g_playT += STEP;
             }
             if (pendFire && (P.boltT > 0.2f || P.reloadT > 0)) pendFire = false;
@@ -652,14 +722,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         cam = makeCam(realT);
         { float hf = atanf(tanf(cam.fov * PI / 360) * (float)SW / SH); g_cullCos = cosf(tmin(1.5f, hf + 0.25f)); }
         envBegin(realT); const vec3 noFog = V(0, 0, 0);   // (fog takes its colour from the sky behind it, in the shader)
-        WorldPC pc = camPC(cam, noFog, FOGK);
+        WorldPC pc = camPC(cam, noFog, FOGK); pc.extra[1] = MT.rock.x; pc.extra[3] = MT.rock.z;   // (what colour the bare rock is)
         beginSeg(pc, true); drawWorld(cam, realT, rdt); endSeg();
         if (g_state != ST_TITLE && !g_portrait) { Cam vc = cam; vc.zn = 0.02f; vc.eye = V(0, 0, 0);   // built round the origin: 20 km down the run a float can't place a scope lens to the millimetre
             WorldPC gp = camPC(vc, noFog, FOGK); gp.extra[0] = cam.eye.x; gp.extra[2] = cam.eye.z;   // (where it really is, for the shadows of the clouds)
             beginSeg(gp, true); drawGun(vc); endSeg(); }
         envEnd(cam);
         if ((g_state == ST_PLAY || g_state == ST_PAUSE) && !g_portrait) drawHUD(pc, cam, realT);
-        if (g_state == ST_TITLE) drawTitle(realT);
+        if (g_state == ST_TITLE) { if (g_gearOpen) drawGear(); else drawTitle(realT); }
         if (g_state == ST_PAUSE) drawPause();
         if (g_state == ST_OVER) drawOver(stateT);
         if (g_tuneOpen) drawTune();
@@ -675,7 +745,23 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             logT += rdt;
             if (logT > 3) { logT = 0; LOG("t %.1f state %d pos %.0f %.0f %.0f speed %.1f ground %d enemies %d balls %d gibs %d parts %d kills %d score %lld hp %.0f verts %d fps %.0f", realT, g_state, P.pos.x, P.pos.y, P.pos.z, sp, P.ground, (int)EN.size(), (int)BALLS.size(), (int)GIBS.size(), (int)PARTS.size(), S.kills, S.total, P.hp, (int)g_wv.size(), fpsN / tmax(fpsAcc, 1e-3f)); fpsAcc = 0; fpsN = 0; }
             shotT += rdt;
-            if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; g_evT = g_rareT = 1e9f; }   // (events and rare ones have a tour of their own)
+            if (hazOnly) {   // the tour of the mountains: go to a hazard, let it happen, take the picture
+                struct HStop { int mtn, kind; float back, yaw, pitch, at, hour, speed; int what; const char* name; };   // back: metres above the middle of it. what: 1 bridge already down, 2 a train now, 3 rivals posing, 4 a contest, 5 an avalanche, 6 the title, 7 the gear screen
+                static const HStop HS[] = { { 1, H_BRIDGE, 52, 0, -0.10f, 0.2f, 0, 26, 0, "haz_bridge" }, { 1, H_BRIDGE, 24, 180, -0.12f, 1.45f, 0, 25, 0, "haz_bridge_falling" }, { 1, H_BRIDGE, 32, 0, -0.16f, 0.1f, 0, 8, 1, "haz_bridge_gone" }, { 2, H_LAKE, 82, 0, -0.12f, 0.2f, 0, 26, 0, "haz_lake" }, { 2, H_LAKE, 40, 180, -0.25f, 2.6f, 0, 26, 0, "haz_lake_behind" },
+                    { 3, H_RAIL, 34, 0, -0.04f, 0.5f, 0, 9, 2, "haz_train" }, { 3, H_RAIL, 60, 0, -0.04f, 0.4f, 21.5f, 9, 2, "haz_train_night" }, { 3, H_RAIL, 14, 50, 0.0f, 0.3f, 0, 3, 2, "haz_train_close" }, { 0, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_whitepine" }, { 1, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_brokenback" }, { 2, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_glasswater" }, { 3, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_ironpass" }, { 4, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_widowmaker" },
+                    { 4, 0, 0, 180, 0.05f, 0.9f, 0, 28, 5, "mtn_avalanche" }, { 0, 0, 0, 0, 0, 0.1f, 13, 0, 3, "rival_poses" }, { 0, 0, 0, 0, -0.05f, 5.0f, 13, 28, 4, "rival_run" }, { 0, 0, 0, 0, -0.05f, 8.0f, 13, 28, 4, "rival_run2" }, { 2, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_glasswater" }, { 3, 0, 0, 0, 0, 5.5f, 0, 0, 6, "title_ironpass" }, { 1, 0, 0, 0, 0, 0.5f, 0, 0, 7, "gear" } };
+                static int hi_ = -1; static float ht = 0; ht += rdt; const int NH = sizeof HS / sizeof HS[0];
+                if (hi_ >= 0 && ht > HS[hi_].at) { shot(HS[hi_].name); LOG("  %s z %.0f, %d rivals, bridge front %.0f, train %.0f, holes %d", MT.name, P.pos.z, g_rivalN, g_brFront, TRN.x, (int)HOLES.size()); ht = 1e9f; }
+                if (hi_ < 0 || ht > 1e8f) {
+                    if (++hi_ >= NH) { LOG("shots done"); break; } ht = 0; const HStop& h = HS[hi_]; g_portrait = false; g_mtn = h.mtn; g_gearOpen = h.what == 7; if (h.what >= 6) { if (h.what == 7) { const int G[6] = { 2, 1, 3, 3, 2, 7 }; for (int i = 0; i < 6; i++) g_gear[i] = G[i]; g_gearSel = 2; } titleRun(); g_state = ST_TITLE; continue; }
+                    startRun(false); g_state = ST_PLAY; stateT = 1; g_seed = 4021; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = g_rivalT = 1e9f; if (h.hour > 0) setHour(h.hour);
+                    float z = 1330; int k = 2; if (h.kind) { for (k = 2; k < 400 && siteOf(k).kind != h.kind; k++) {} z = siteOf(k).z - h.back; } P.pos = V(pathX(z), 0, z); P.pos.y = groundH(P.pos.x, z); P.lastZ = z; P.startZ = 0; P.heading = atan2f(pathX(z + 10) - pathX(z), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * h.speed;
+                    P.lookYaw = P.lookPitch = 0; if (h.what == 1) g_brGone.push_back(k); if (h.what == 2) { startTrain(siteOf(k), 0); TRN.dir = 1; TRN.x = siteOf(k).hw * 0.45f; } if (h.what == 5) { startEvent(EV_AVAL); HV.z = P.pos.z - 55; } if (h.what == 4) g_rivalT = 0;
+                    if (h.what == 3) { g_portrait = true; const float yaw = P.heading + 2.4f; const vec3 o = P.pos, f = V(sinf(yaw), 0, cosf(yaw)), r = V(f.z, 0, -f.x); vec3 mid = o + f * 6.5f; mid.y = groundH(mid.x, mid.z) + 2.0f; static const float FL[3] = { 2.3f, 0, -0.9f }, SPN[3] = { 0, 2.2f, 0.6f }; for (int i = 0; i < 3; i++) { g_rivalN = i; spawnRival(); Enemy& e = EN.back(); e.pos = mid + r * ((i - 1) * 2.5f) - V(0, i == 1 ? 1.9f : 0.9f, 0); e.heading = yaw + PI + 0.7f; e.vel = V(sinf(e.heading), 0, cosf(e.heading)) * 25.0f; e.air = true; e.grab = i == 2; for (int q = 0; q < 200; q++) { e.pos.y += 0; animEnemy(e, 1.0f / 120); } e.an.cr.x = i == 1 ? 0.12f : 0.36f; e.flip = FL[i]; e.spin = SPN[i]; } Cam& c = g_portraitCam; c = Cam(); c.eye = o + V(0, 1.5f, 0); c.f = norm(mid - c.eye); c.r = norm(cross(V(0, 1, 0), c.f)); c.u = cross(c.f, c.r); c.fov = 62; c.zn = 0.05f; c.zf = 1300; g_con.on = false; } }
+                if (g_state == ST_PLAY) { const HStop& h = HS[hi_]; P.zoom = 0; g_bannerT = h.what == 4 ? g_bannerT : 9; g_zoneT = 9; if (h.what == 4 && g_con.on) { Enemy* rv = 0; for (auto& e : EN) if (e.type == E_RIVAL) rv = &e; if (rv) { const vec3 dd = rv->pos + V(0, 1, 0) - (P.pos + V(0, 1.6f, 0)); P.lookYaw = wrapAngle(atan2f(dd.x, dd.z) - P.heading); P.lookPitch = P.ground ? asinf(clampf(dd.y / tmax(1.0f, len(dd)), -1, 1)) : -0.05f; } } else { P.lookYaw = wrapAngle(h.yaw * PI / 180 - (h.yaw > 90 ? P.heading : 0)); P.lookPitch = h.pitch; } }
+                g_keys.clear(); continue;
+            }
+            if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; g_evT = g_rareT = g_rivalT = 1e9f; }   // (events and rare ones have a tour of their own)
             // the tour of the day: the same mountain at eleven times, with the clock held still for each
             static int tour = -1; static float tourT = 0; static bool tourSnap = false, tourDone = false;
             if (animOnly && g_state == ST_PLAY) {

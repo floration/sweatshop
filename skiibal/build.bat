@@ -99,6 +99,14 @@ if exist rare.req (
   start "" /wait skiibal.exe --sky --rare
   if exist skiibal.log type skiibal.log
 )
+rem haz.req: the five mountains with their bridges, lakes, trains and rivals, recoil and gear - a report without a window, then pictures
+if exist haz.req (
+  del haz.req
+  if not exist shots mkdir shots
+  start "" /wait /low skiibal.exe --feel --haz
+  start "" /wait skiibal.exe --sky --haz
+  if exist skiibal.log type skiibal.log
+)
 if exist feel.log type feel.log
 for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0

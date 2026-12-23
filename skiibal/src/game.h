@@ -3,6 +3,7 @@
 #pragma once
 #include "world.h"
 #include "audio.h"
+#include "gear.h"
 #include <unordered_set>
 
 static Audio g_au;
@@ -49,7 +50,8 @@ struct Player {
     float sawRev, sawSnd, sawHitT; bool sawHeld, sawWas;     // chainsaw: revs 0..1
     float res[W_COUNT];                                       // spare ammo: rounds / rockets / seconds of fuel (the rifle never runs out)
     bool grind; Rail rail; float railU, railV, railLat, railUp, railM, railCd, railSnd;   // sliding a rail: where along it, how fast, easing onto it, metres so far
-    vec3 trk, trkS; bool trkOn; float lastZ, lastX, treeLean; u32 lastBush;                         // ski tracks; last tick's spot (for the gates)
+    float slideT, iceK;                                       // edges knocked loose by a gun going off sideways; on lake ice 0..1
+    vec3 trk, trkS; bool trkOn; float lastZ, lastX, treeLean; u32 lastBush;                        // ski tracks; last tick's spot (for the gates)
 };
 static Player P;
 // ---- ammo: the rifle is bottomless; everything else runs dry and kills fill it back up
@@ -68,10 +70,11 @@ struct Enemy {
     vec3 trk, trkS; bool trkOn;                                 // the end of the tracks he's leaving
     EAnim an;
     vec3 up; float pit, rol, spin, sndT; bool wild;             // the rare ones: how they sit on the slope, a rotor or a track going round, their noise. wild: the mountain set him alight, not you
+    int who, nFlip, nSpin, tricks; long long score; float popT, fallT, airLen, airNow, flip, flipV, spinV; bool grab, bail;   // a rival (rival.h): which one, and the trick they're in the middle of (spin is theirs too)
 };
 // who's who: skiers, boarders and lobbers pace you and throw; rammers charge you down; blockers plant themselves on the run
 // ahead; snipers stand on the treeline with a laser and a fast ice ball; and every kilometre a boss
-enum { E_SKIER, E_BOARD, E_LOBBER, E_RAMMER, E_BLOCKER, E_SNIPER, E_YETI, E_KING, E_SLED, E_HELI, E_GROOM, E_CAT, E_WOLF };
+enum { E_SKIER, E_BOARD, E_LOBBER, E_RAMMER, E_BLOCKER, E_SNIPER, E_YETI, E_KING, E_RIVAL, E_SLED, E_HELI, E_GROOM, E_CAT, E_WOLF };
 static inline bool isBoss(int t) { return t == E_YETI || t == E_KING; }
 static inline bool isRare(int t) { return t >= E_SLED; }            // rare.h: snowmobile, helicopter, piste basher, snow leopard, wolves
 static inline bool isMach(int t) { return t >= E_SLED && t <= E_GROOM; }
@@ -120,7 +123,9 @@ static const Diff DIFFS[3] = {
     { "EASY",   0.45f, 0.55f, 1.6f,  0.6f, 0.4f, 2.0f, 0.6f, 1.6f, 1.5f, 1.6f },
     { "NORMAL", 0.7f,  0.78f, 1.25f, 0.8f, 0.7f, 1.4f, 0.8f, 1.25f, 1.25f, 1.1f },
     { "HARD",   1.0f,  1.0f,  1.0f,  1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.7f } };   // last column: ammo from kills (and what you start with)
-static int g_diff = 1; static long long g_bests[3] = { 0, 0, 0 };
+static int g_diff = 1; static long long g_bestM[NMTN][3] = {};   // one for every mountain and difficulty
+#define g_bests g_bestM[g_mtn]
+static long long g_style = 0;   // your points from tricks, rails and gates alone: what a rival is measured against
 #define DF DIFFS[g_diff]
 // a kill tops up the OTHER weapons a little (a boss, a lot): the gun that got it gets nothing back, so rifle kills feed the
 // big guns and the big guns burn it. Harder difficulties give less.
@@ -141,8 +146,19 @@ static float raySphere(vec3 o, vec3 d, vec3 c, float r) { vec3 m = o - c; float 
 static vec3 flatv(vec3 v) { return V(v.x, 0, v.z); }
 // gravity in the air gets heavier the faster you're going, so a jump at speed doesn't sail for ever
 static float airGrav(vec3 v) { float k = clampf((len(flatv(v)) - T_AIRGRAV0) / tmax(1.0f, T_AIRGRAV1 - T_AIRGRAV0), 0, 1); return GRAV * (1 + (T_AIRGRAVX - 1) * k); }
-// recoil in the air: every shot shoves you the other way (minigun = thruster, RPG = a kick, rifle = a nudge)
-static void airKick(vec3 dir, float k) { if (!P.ground && !P.dead && P.crashT <= 0) P.vel = P.vel - dir * (k * T_RECOILAIR); }
+// recoil: every shot shoves you the other way (minigun = thruster, RPG = a kick, rifle = a nudge). In the air that's all there is to
+// it. On the snow the push runs along the slope: fired sideways it breaks your edges loose and slides you, fired behind you it drives you
+// on, and fired ahead it brakes you a little, but never to a stop. A rocket fired at your feet lifts you right off them
+static void airKick(vec3 dir, float k) {
+    if (P.dead || P.crashT > 0) return;
+    if (!P.ground) { P.vel = P.vel - dir * (k * T_RECOILAIR); return; }
+    const float g = k * T_RECOILGND, sp = len(P.vel); if (g <= 0) return;
+    const float ahead = sp <= 0 ? 0 : clampf((sp - 14) / 14, 0, 1) * 0.22f, behind = clampf((T_RUSHCAP - sp) / 18, 0, 1) * 0.6f;
+    if (P.grind) { const float a = -(dir.x * P.rail.dx + dir.z * P.rail.dz) * g; P.railV = tmax(4.0f, P.railV + a * (a < 0 ? ahead : behind)); return; }
+    vec3 push = dir * -g; push.y = tmin(push.y, 9.0f); if (k >= 6 && push.y > 3) { P.vel = P.vel + push; P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; P.pos.y += 0.04f; P.airMaxY = P.pos.y; return; }
+    const vec3 n = groundN(P.pos.x, P.pos.z); push = push - n * dot(push, n); const vec3 f0 = V(sinf(P.heading), 0, cosf(P.heading)), f = norm(f0 - n * dot(f0, n)); const float a = dot(push, f); const vec3 side = push - f * a;
+    P.vel = P.vel + f * (a * (a < 0 ? ahead : behind)) + side; P.slideT = tmin(0.45f, P.slideT + len(side) * 0.16f);
+}
 static void bodyBasis(float yaw, float flip, float roll, vec3& F, vec3& R, vec3& U) {
     vec3 F0 = V(sinf(yaw), 0, cosf(yaw)), R0 = V(cosf(yaw), 0, -sinf(yaw)), U0 = V(0, 1, 0);
     vec3 F1 = F0 * cosf(flip) + U0 * sinf(flip), U1 = U0 * cosf(flip) - F0 * sinf(flip);
@@ -168,7 +184,7 @@ static void rush(float dv) {
 // going fast pays: every point is worth more the faster you're moving when you earn it
 static float speedMul() {
     float kmh = len(P.vel) * 3.6f; if (P.crashT > 0 || P.dead) return 1;
-    return 1 + clampf((kmh - T_SPDPTS0) / tmax(1.0f, T_SPDPTS1 - T_SPDPTS0), 0, 1) * (T_SPDPTSX - 1);
+    return (1 + clampf((kmh - T_SPDPTS0) / tmax(1.0f, T_SPDPTS1 - T_SPDPTS0), 0, 1) * (T_SPDPTSX - 1)) * (P.hp < MAXHP * 0.3f ? GM.lowHp : 1.0f);
 }
 static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     if (g_attract) return;
@@ -188,6 +204,7 @@ static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     popup(b, col);
     g_au.ui(S_COMBO, 0.32f, 1 + tmin(S.mult, 24) * 0.045f);
 }
+static void styleEvent(const char* name, int pts, vec3 col, int multAdd = 1) { const long long was = S.total; event(name, pts, col, multAdd); g_style += S.total - was; }   // (what counts against a rival)
 static void bank() {
     if (S.pending > 0 && S.mult > 0) {
         long long v = S.pending * S.mult; S.total += v - S.pending; if (v > S.bestCombo) S.bestCombo = v;
@@ -314,6 +331,7 @@ static void gore(const Enemy& e, vec3 dir, bool head, float power) {
 }
 
 static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power = 1);   // false: a boss took the hit and is still standing
+static bool gorgeRescue();   // hazards.h
 static void hurtPlayer(float dmg, const char* why); static void stumble(float k, vec3 from);
 
 // ---------------------------------------------------------------- trees coming down
@@ -342,7 +360,7 @@ static void updateFelled(float dt) {
             if (len(b - P.pos) < 40) g_shake = tmax(g_shake, 0.5f);
             for (int i = 0; i < 8; i++) { vec3 p = b + f.dir * (f.h * (0.2f + i * 0.1f)); p.y = groundH(p.x, p.z) + 0.5f; snowPuff(p, V(0, 2, 0), 8, 3, 0.35f); }
             int n = 0;
-            for (auto& e : EN) { if (!e.alive) continue; vec3 r = flatv(e.pos - b); float a = dot(r, f.dir); if (a < 0.5f || a > f.h) continue; if (len(r - f.dir * a) < 1.6f * enScale(e.type)) { if (killEnemy(e, V(0, -1, 0) + f.dir * 0.3f, false, 6, 1.1f)) { n++; if (!g_attract) event("FLATTENED", 260, V(0.75f, 0.55f, 0.3f)); } } }
+            for (auto& e : EN) { if (!e.alive || (e.type == E_RIVAL && e.fallT > 0)) continue; /* (the tree a rival just skied into has done enough) */ vec3 r = flatv(e.pos - b); float a = dot(r, f.dir); if (a < 0.5f || a > f.h) continue; if (len(r - f.dir * a) < 1.6f * enScale(e.type)) { if (killEnemy(e, V(0, -1, 0) + f.dir * 0.3f, false, 6, 1.1f)) { n++; if (!g_attract) event("FLATTENED", 260, V(0.75f, 0.55f, 0.3f)); } } }
             if (n > 0) { g_hitmark = 0.25f; g_au.ui(S_KILL, 0.8f); }
             if (f.wild && !P.dead) { vec3 r = flatv(P.pos - b); const float a = dot(r, f.dir); if (a > 0.5f && a < f.h && len(r - f.dir * a) < 1.2f && P.pos.y < groundH(P.pos.x, P.pos.z) + 2.0f) { popup("A TREE CAME DOWN ON YOU", C_RED, 1); hurtPlayer(14, "COMBO FLATTENED"); stumble(0.8f, f.dir); } }
         }
@@ -411,6 +429,9 @@ static void spawnEnemy(int force = -1) {
 }
 
 // ---------------------------------------------------------------- the player
+static bool spared() {   // SECOND WIND: the first thing that would have killed you doesn't
+    if (g_windLeft <= 0) return false; g_windLeft--; P.hp = 35; P.hurtT = 0; snprintf(g_banner, sizeof g_banner, "SECOND WIND"); g_bannerT = 0; g_bannerCol = C_GREEN; g_bullet = tmax(g_bullet, 0.8f); g_white = tmax(g_white, 0.5f); g_au.ui(S_SPECIAL, 0.8f, 1.2f); return true;
+}
 static const char* g_crashWhy = "";   // the last thing you hit (the ride test reads it)
 static void crash(const char* why, float dmg) {
     if (P.stomp) g_stompAt = g_playT; P.stomp = false; P.charging = false;
@@ -418,7 +439,7 @@ static void crash(const char* why, float dmg) {
     g_crashWhy = why;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
-    if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
+    if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0 && !spared()) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
 }
 // a stumble: the little brother of a wipeout. The view lurches, your steering goes loose for a moment and you
 // lose a sliver of speed, but you stay on your feet and keep your line
@@ -439,7 +460,7 @@ static void hurtPlayer(float dmg, const char* why) {
     if (P.hp - dmg <= 0) bank();   // going out on a combo still pays it
     else if (S.pending > 0) dropCombo(why);
     P.hp -= dmg; P.hurtT = 0;   // enemies hurt you, they never take your speed
-    if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
+    if (P.hp <= 0 && !spared()) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("WIPED OUT", C_RED, 2); }
 }
 // the body has just been re-pointed (locking onto a rail, a wipeout, getting up after one). d is how far
 // the old facing was from the new heading. Any half-turn in that goes into your look direction, so the view and the
@@ -467,7 +488,7 @@ static void land() {
     g_dip = tmax(g_dip, clampf(impact * 0.028f, 0.04f, 0.45f)); g_shake = tmax(g_shake, clampf(impact * 0.035f, 0, 0.5f));
     snowPuff(P.pos, P.vel * 0.4f, (int)clampf(impact * 3, 4, 40), 2.5f, 0.3f);
     if (impact > T_LANDHURT) { P.vel = P.vel * 0.8f; if (!g_god && !g_attract) { P.hp -= (impact - T_LANDHURT) * 2.5f; P.hurtT = 0; g_red = tmax(g_red, 0.4f);
-        if (P.hp <= 0) { P.hp = 0; bank(); P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("BROKE EVERYTHING", C_RED, 2); } } g_shake = tmax(g_shake, 0.6f); }
+        if (P.hp <= 0 && !spared()) { P.hp = 0; bank(); P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("BROKE EVERYTHING", C_RED, 2); } } g_shake = tmax(g_shake, 0.6f); }
     else if (!g_perfect) P.vel = P.vel * (1 - tmin(0.15f, impact * 0.008f));
     P.airT = 0;
 }
@@ -484,15 +505,16 @@ static void scoreTrick(float flipTot, float air, float grabT) {
     if (air > 1.6f) { if (name[0]) strcat(name, " + "); strcat(name, "BIG AIR"); pts += (int)(air * 120); parts++; }
     if (!parts && air > 0.8f) { strcpy(name, "AIR"); pts = (int)(air * 70); parts = 1; }
     if (!parts) return;
-    S.tricks++; event(name, (int)(pts * T_TRICKPTS), C_CYAN, parts); g_au.ui(S_TRICK, 0.45f, 1 + tmin(parts, 6) * 0.04f);
+    S.tricks++; styleEvent(name, (int)(pts * T_TRICKPTS), C_CYAN, parts); if (GM.trickAmmo > 0 && !g_attract && (flips > 0 || grabT > 0.25f)) ammoFromKill(GM.trickAmmo * parts); g_au.ui(S_TRICK, 0.45f, 1 + tmin(parts, 6) * 0.04f);
 }
 static void doLanding() {
     float flipTot = P.flip, air = P.airT, grab = P.grabT;
     bool wasCrash = P.crashT > 0, stomp = P.stomp;
+    if ((stomp || P.vel.y < -15) && iceAt(P.pos.x, P.pos.z)) { Hole h = { P.pos.x, P.pos.z, stomp ? 3.0f : 2.2f, 0.45f, 0 }; HOLES.push_back(h); }   // come down that hard and the ice goes, just after you've left
     land(); if (P.stomp) g_stompAt = g_playT; P.stomp = false;
     if (P.crashT > 0 && !wasCrash) return;
     scoreTrick(flipTot, air, grab);
-    if (g_perfect && !P.dead) { g_perfects++; event("PERFECT LANDING", (int)T_PERFPTS, C_GOLD, 2); snowPuff(P.pos, P.vel * 0.5f, 30, 4, 0.3f); }
+    if (g_perfect && !P.dead) { g_perfects++; styleEvent("PERFECT LANDING", (int)T_PERFPTS, C_GOLD, 2); snowPuff(P.pos, P.vel * 0.5f, 30, 4, 0.3f); }
     if (stomp && !P.dead) {   // STOMP: a burst of snow off the landing that flattens anyone close
         snowPuff(P.pos, V(0, 2, 0), 70, 9, 0.5f); for (int i = 0; i < 40; i++) { float a = i * (2 * PI / 40); part(P.pos + V(sinf(a), 0.2f, cosf(a)) * 0.8f, V(sinf(a), 0.3f, cosf(a)) * rnd(10, 16) + P.vel * 0.5f, 0.45f, 0.35f, V(0.95f, 0.97f, 1), 1); }
         g_au.ui(S_BOOM, 0.7f, 0.7f); g_shake = tmax(g_shake, 0.9f); g_dip = tmax(g_dip, 0.35f);
@@ -511,6 +533,7 @@ static bool predictLanding(vec3& at, int& kind) {
     vec3 p = P.pos, v = P.vel; const float dt = 1.0f / 40;
     for (int i = 0; i < 320; i++) {
         v.y -= (P.rocketJ ? GRAV : airGrav(v)) * dt; v = v * (1 - T_AIRDRAG * len(v) * dt); p = p + v * dt;
+        if (inGorge(p.x, p.y, p.z)) { kind = 2; const Site& s = siteAt(p.z); at = V(p.x, s.yb, s.z + GORGEW + 2); return true; }   // short of the far side
         float h = groundH(p.x, p.z); if (p.y > h) continue;
         at = V(p.x, h, p.z); vec3 n = groundN(p.x, p.z); kind = (P.stomp ? 0 : -dot(v, n) > T_LANDHURT ? 1 : 0);
         bool solid = false;
@@ -543,7 +566,7 @@ static bool tryRail(bool air) {
 }
 static void endGrind() {
     if (!P.grind) return; P.grind = false; P.railCd = 0.35f; if (P.railM < 4) return;
-    g_grinds++; g_grindM += P.railM; char b[40]; snprintf(b, sizeof b, "GRIND +%dm", (int)P.railM); event(b, (int)(P.railM * T_GRINDPTS), V(0.7f, 0.85f, 1.0f), 2);
+    g_grinds++; g_grindM += P.railM; char b[40]; snprintf(b, sizeof b, "GRIND +%dm", (int)P.railM); styleEvent(b, (int)(P.railM * T_GRINDPTS), V(0.7f, 0.85f, 1.0f), 2);
 }
 static void grindStep(float dt, const Input& in) {
     const Rail& r = P.rail; float sl = railSlope(r, P.railU), k = sqrtf(1 + sl * sl);
@@ -570,8 +593,8 @@ static void gateStep() {
             g_course.st[i] = 2; g_gatesMiss++; if (g_course.chain > 0 && !g_attract) popup("GATE MISSED", V(0.7f, 0.7f, 0.75f)); g_course.chain = 0; continue; }
         g_course.st[i] = 1; g_course.chain++; g_course.hit++; g_gatesHit++;
         for (int s = -1; s <= 1; s += 2) snowPuff(V(g.x + s * GATEW, groundH(g.x + s * GATEW, g.z) + 0.3f, g.z), P.vel * 0.2f, 8, 2.5f, 0.25f);
-        char b[40]; snprintf(b, sizeof b, "GATE %d", g_course.chain); event(b, (int)(T_GATEPTS * g_course.chain), P.ground ? C_CYAN : C_PINK);
-        if (g_course.hit == f.nGate && !g_attract) { event("CLEAN COURSE", (int)(T_GATEPTS * 20), C_GOLD, 3); g_au.ui(S_STREAK, 0.5f); g_fovKick = tmin(T_FOVKICKMAX, g_fovKick + 5); }
+        char b[40]; snprintf(b, sizeof b, "GATE %d", g_course.chain); styleEvent(b, (int)(T_GATEPTS * g_course.chain), P.ground ? C_CYAN : C_PINK);
+        if (g_course.hit == f.nGate && !g_attract) { styleEvent("CLEAN COURSE", (int)(T_GATEPTS * 20), C_GOLD, 3); g_au.ui(S_STREAK, 0.5f); g_fovKick = tmin(T_FOVKICKMAX, g_fovKick + 5); }
     }
 }
 static void updatePlayer(float dt, const Input& in) {
@@ -639,6 +662,9 @@ static void updatePlayer(float dt, const Input& in) {
     if (P.grind) grindStep(dt, in);
     else if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
+        // on lake ice the skis still turn but hardly anything holds: you keep going where you were going. A gun fired sideways does the same for a moment
+        const bool ice = iceAt(P.pos.x, P.pos.z); P.iceK += ((ice ? 1.0f : 0.0f) - P.iceK) * tmin(1.0f, dt * 8); P.slideT = tmax(0.0f, P.slideT - dt);
+        const float bite = lerpf(1.0f, tmin(1.0f, 0.15f * GM.ice), P.iceK) * (P.slideT > 0 ? 0.35f : 1.0f);
         float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f);
         P.heading += in.steer * turn * dt * (1 - 0.65f * P.stumbleK);   // stumbling: the edges barely bite
         if (P.stumbleT > 0) P.heading += sinf(P.aliveT * 23) * 0.9f * P.stumbleK * dt;    // and the skis wobble
@@ -647,13 +673,14 @@ static void updatePlayer(float dt, const Input& in) {
         float vf = dot(P.vel, f), vs = dot(P.vel, side);
         // backwards is just forwards the other way round: if you're sliding tail-first the skis swap ends (the body turns round smoothly)
         if (vf < -2.5f) { P.heading = wrapAngle(P.heading + PI); P.lookYaw = wrapAngle(P.lookYaw - PI); /* the view stays put */ f = f * -1.0f; side = side * -1.0f; vf = -vf; vs = -vs; }
-        float grip = in.brake ? T_GRIP * 1.4f : T_GRIP; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
+        float grip = (in.brake ? T_GRIP * 1.4f : T_GRIP) * bite; float nvs = vs * expf(-grip * dt); float lost = fabsf(vs - nvs);
         // the sideways speed the edges bite off is redirected along the skis, but only ever as energy, never more:
         // carving can keep your speed through a turn, it can't add to it (the old linear version pumped speed out of thin air)
         { float k = in.brake ? 0.1f : T_CARVEKEEP, e = vf * vf + (vs * vs - nvs * nvs) * k; vf = (vf >= 0 ? 1 : -1) * sqrtf(tmax(0.0f, e)); }
         vs = nvs; P.carve = tmin(1.0f, lost * 12);
         // no tuck: holding forward doesn't make you faster - the mountain does. (You still skate on your own when nearly stopped, so a flat never strands you.)
-        float c = T_DRAG + (in.brake ? 0.012f * T_BRAKE / 6.5f : 0), fr = T_FRICT + (in.brake ? T_BRAKE : 0);
+        const float bk = lerpf(1.0f, tmin(1.0f, 0.3f * GM.ice), P.iceK);
+        float c = T_DRAG * (1 - 0.5f * P.iceK) + (in.brake ? 0.012f * T_BRAKE / 6.5f * bk : 0), fr = T_FRICT * (1 - 0.8f * P.iceK) + (in.brake ? T_BRAKE * bk : 0);
         float drag = (c * speed * speed + fr) * dt; vf = vf >= 0 ? tmax(0.0f, vf - drag) : tmin(0.0f, vf + drag);
         if (!in.brake && vf < T_SKATESPD) vf += T_SKATEACC * dt;   // skate when slow
         P.vel = f * vf + side * vs;
@@ -687,9 +714,16 @@ static void updatePlayer(float dt, const Input& in) {
         P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
-        if (!tryRail(true) && P.pos.y <= groundH(P.pos.x, P.pos.z)) doLanding();
+        if (!tryRail(true) && P.pos.y <= groundH(P.pos.x, P.pos.z)) {
+            if (!inGorge(P.pos.x, P.pos.y, P.pos.z)) doLanding();
+            else {   // into the wall of a gorge. If it was the far one and only just short, your skis catch the edge and you scramble over
+                const Site& s = siteAt(P.pos.z); const float lip = s.z + GORGEW + 3, hl = landH(P.pos.x, lip);
+                if (P.pos.z > s.z && hl - P.pos.y < 2.2f) { P.pos.z = lip; P.pos.y = hl + 0.05f; P.vel.y = tmax(P.vel.y, 0.0f); P.vel = P.vel * 0.8f; g_shake = tmax(g_shake, 0.8f); snowPuff(P.pos, P.vel * 0.3f, 30, 3, 0.3f); g_au.ui(S_LAND, 0.8f, 0.8f); }
+            }
+        }
     }
 hits:
+    gorgeRescue();
     // things you can hit. Every one of them is solid all the time: you're pushed back out and lose the speed going into it
     // (only the first hit while upright is a crash)
     { bool tumbling = P.crashT > 0 || P.dead;
@@ -708,7 +742,7 @@ hits:
                 P.vel = P.vel * tmax(0.0f, T_SMASHKEEP - 0.2f * head); g_rush = 0; g_fovKick = 0;
                 g_shake = tmax(g_shake, 0.9f); g_red = tmax(g_red, 0.2f); g_dip = tmax(g_dip, 0.25f); g_hitstop = tmax(g_hitstop, 0.05f);
                 g_au.ui(S_CRASH, 0.45f, 1.3f); popup("SMASHED THROUGH", V(0.9f, 0.7f, 0.5f));
-                if (!g_god && !g_attract) { P.hp -= T_SMASHDMG * (0.4f + 0.6f * head); P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); } }
+                if (!g_god && !g_attract) { P.hp -= T_SMASHDMG * (0.4f + 0.6f * head); P.hurtT = 0; if (P.hp <= 0 && !spared()) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); } }
             } else {   // too slow to smash it: keep leaning on it for a moment and over it goes, so a trunk can never pin you
                 solid(out, rr - d + 0.05f); P.treeLean += 0.06f; if (P.treeLean > 0.6f) { P.treeLean = 0; fellTree(t, out * -1.0f, false); }
             }
@@ -783,8 +817,10 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
 static inline bool envKill(int cause) { return cause == 2 || cause == 6 || cause == 9; }
 #include "rareai.h"   // what the machines and animals do, and what becomes of them
 static int g_cracks = 0;   // elite armour broken, ever (the rifle counts how many one shot cracked)
+static char g_rivEnd[48] = "";   // how the last rival went (for the log)
 static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!e.alive) return false;
+    if (e.type == E_RIVAL) snprintf(g_rivEnd, sizeof g_rivEnd, "cause %d, power %.1f", cause, power);
     if (!g_attract && !envKill(cause)) provoke();
     g_goreCause = cause;
     if (isMach(e.type)) return hitMachine(e, dir, head, cause, power);
@@ -825,10 +861,10 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
     for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.wild = envKill(cause); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
-    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
-    (void)cause;
+    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4 + (envKill(cause) ? 0.0f : GM.killHp)); if (e.type == E_RIVAL && !envKill(cause)) event("SORE LOSER", 150, V(1.0f, 0.62f, 0.90f)); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
     return true;
 }
+#include "rival.h"   // the ones who are only here to ski
 static void updateEnemies(float dt) {
     vec3 pf = flatv(P.vel); if (len(pf) < 3) pf = V(sinf(P.heading), 0, cosf(P.heading)); pf = norm(pf); vec3 pr = V(pf.z, 0, -pf.x);
     float prog = runProg(), mins = g_playT / 60.0f, rateMul = 1 + 1.6f * prog, pspeed = len(flatv(P.vel));
@@ -875,6 +911,12 @@ static void updateEnemies(float dt) {
             for (auto& o : EN) if (o.alive && &o != &e && o.burnT <= 0 && len(o.pos - e.pos) < T_BURNSPREAD) { o.burnT = T_BURN * 1.13f; o.wild = e.wild; sfxAt(S_IGNITE, o.pos, 0.6f, 15); }
             if (e.burnT <= 0) { g_goreBurnt = true; bool k = killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, e.wild ? 9 : 4, 0.8f); g_goreBurnt = false; if (k && !g_attract) event("TORCHED", 160, V(1, 0.55f, 0.1f)); if (k) continue; }
         }
+        if (e.type != E_HELI && inGorge(e.pos.x, e.pos.y, e.pos.z) && e.pos.y < landH(e.pos.x, e.pos.z) - 7) {   // down a gorge
+            if (isBoss(e.type)) { e.air = true; e.vy = 19; }   // it would take more than that
+            else if (rivalFromGorge(e)) continue;
+            else { e.armor = 0; e.hitT = 0; e.hp = 0; const bool near_ = len(e.pos - P.pos) < 120; if (killEnemy(e, V(0, 1, 0), false, 9, 0.7f) && near_ && !g_attract) event("INTO THE GORGE", 150, C_CYAN); continue; } }
+        if (e.type == E_RIVAL) { rivalStep(e, dt); continue; }
+        if (e.type == E_GROOM) { const Site& s = siteAt(e.pos.z + 30); if (s.kind == H_BRIDGE) e.lat = clampf(e.lat, -1.5f, 1.5f); }   // (it knows where the bridges are)
         const bool rare = isRare(e.type); if (rare) { rareNoise(e, dt); if (e.type == E_HELI) { heliStep(e, dt, war, pf, pr); continue; } if (e.type == E_GROOM) { groomStep(e, dt, war); continue; } }
         bool boss = isBoss(e.type), planted = e.type == E_BLOCKER || e.type == E_SNIPER; float sc = enScale(e.type);
         float maxS = (e.type == 1 ? 56.0f : e.type == 2 ? 46.0f : e.type == E_RAMMER ? 60.0f : e.type == E_SLED ? 68.0f : e.type == E_CAT ? 62.0f : e.type == E_WOLF ? 58.0f : boss ? 74.0f : 51.0f) * T_ENSPEED;
@@ -914,10 +956,11 @@ static void updateEnemies(float dt) {
         vh = vh + dv; e.lean += ((-dot(dv, vr) / tmax(dt, 1e-4f)) * 0.02f - e.lean) * tmin(1.0f, dt * 5); e.lean = clampf(e.lean, -0.5f, 0.5f);
         if (e.burnT > 0) e.lean = sinf(e.anim * 19) * 0.45f; else if (e.flinch > 0) e.lean += sinf(e.anim * 40) * e.flinch * 0.5f;
         float oldH = groundH(e.pos.x, e.pos.z);
+        if (!e.air) { const Site& s = siteAt(e.pos.z); if (s.kind == H_BRIDGE && e.pos.z > s.z - GORGEW - 5 && e.pos.z < s.z - GORGEW - 2.5f && len(vh) > 17 && gorgeCut(s, e.pos.x, s.z) > 5) { float y; if (!deckAt(e.pos.x, s.z - GORGEW + 2, y) || brGone(s.k)) { e.air = true; e.vy = e.dhdt + 7.5f; e.pos.y = oldH + 0.03f; } } }   // no bridge under him: he jumps it, if he's quick enough
         e.pos.x += vh.x * dt; e.pos.z += vh.z * dt; e.vel.x = vh.x; e.vel.z = vh.z;
         float h = groundH(e.pos.x, e.pos.z), dhdt = (h - oldH) / dt;
-        if (!e.air) { if (dhdt < e.dhdt - GRAV * dt * 2.5f && len(vh) > 12) { e.air = true; e.vy = e.dhdt; e.pos.y = oldH + e.vy * dt; } else { e.pos.y = h; e.vy = dhdt; } e.dhdt = dhdt; }
-        if (e.air) { e.vy -= GRAV * dt; e.pos.y += e.vy * dt; if (e.pos.y <= h) { e.pos.y = h; e.air = false; e.dhdt = dhdt; if (len(e.pos - P.pos) < 60) snowPuff(e.pos, e.vel * 0.3f, 8, 1.5f); } }
+        if (!e.air) { if (dhdt < e.dhdt - GRAV * dt * 2.5f && len(vh) > 12) { e.air = true; e.vy = e.dhdt; e.pos.y = oldH + e.vy * dt; } else { e.pos.y = h; e.vy = dhdt; } e.dhdt = tmin(dhdt, 7.0f); }   // (the side of a kicker is a step, not a launch pad)
+        if (e.air) { e.vy -= GRAV * dt; e.pos.y += e.vy * dt; if (e.pos.y <= h && !inGorge(e.pos.x, e.pos.y, e.pos.z)) { e.pos.y = h; e.air = false; e.dhdt = tmin(dhdt, 7.0f); if (len(e.pos - P.pos) < 60) snowPuff(e.pos, e.vel * 0.3f, 8, 1.5f); } }
         if (e.mode == 4 && !e.air) {   // the ground pound lands: a ring of snow rolls out from him
             Wave w; w.c = e.pos; w.r = 1.5f * sc; w.maxR = 70; w.hit = w.passed = false; WAVES.push_back(w); LOG("ground pound at %.1f", g_playT);
             e.mode = 0; e.throwT = rnd(1.6f, 2.4f); e.an.slam = 0.7f;
@@ -1029,11 +1072,11 @@ static void updateEnemies(float dt) {
         if (w.r > w.maxR) { WAVES[i] = WAVES.back(); WAVES.pop_back(); } else i++;
     }
     // the ones that fell behind or wandered off go home (bosses only if you really lose them)
-    for (auto& e : EN) if (e.alive) { vec3 d = e.pos - P.pos; float lim = isBoss(e.type) ? 500.0f : 140.0f; if (dot(flatv(d), pf) < -lim || len(d) > lim + (e.type == E_HELI ? 220.0f : 100.0f)) { e.alive = false; if (isRare(e.type) && !g_attract) LOG("rare gone: %s after %.0f s, %.0f m away (%.0f %.0f %.0f), hp %.0f", rareName(e.type), e.anim, len(d), d.x, d.y, d.z, e.hp); } }
+    for (auto& e : EN) if (e.alive && !inContest(e)) { vec3 d = e.pos - P.pos; float lim = isBoss(e.type) ? 500.0f : 140.0f; if (dot(flatv(d), pf) < -lim || len(d) > lim + (e.type == E_HELI ? 220.0f : 100.0f)) { e.alive = false; if (isRare(e.type) && !g_attract) LOG("rare gone: %s after %.0f s, %.0f m away (%.0f %.0f %.0f), hp %.0f", rareName(e.type), e.anim, len(d), d.x, d.y, d.z, e.hp); } }
     EN.erase(std::remove_if(EN.begin(), EN.end(), [](const Enemy& e) { return !e.alive; }), EN.end());
     // more of them the further down you get
-    rareSpawns(dt, bossUp);
-    int alive = 0; for (auto& e : EN) alive += !isRare(e.type); int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + mins * T_ENPERMIN) * DF.count));
+    rareSpawns(dt, bossUp); rivalsUpdate(dt, bossUp);
+    int alive = 0; for (auto& e : EN) alive += !isRare(e.type) && e.type != E_RIVAL; int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + mins * T_ENPERMIN) * DF.count));
     g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead) { spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN * (1 - 0.6f * prog)) * rnd(0.7f, 1.3f); }
 }
 
@@ -1252,6 +1295,7 @@ static void boomFx(vec3 at, float X) {   // the bang itself, X times the size of
     if (at.y - groundH(at.x, at.z) < 2) for (int i = 0; i < 6; i++) decal(at + V(rnd(-1.5f, 1.5f), 0, rnd(-1.5f, 1.5f)) * XS, rnd(0.8f, 1.6f) * XS, V(0.07f, 0.065f, 0.06f));
 }
 static void explode(vec3 at, Enemy* direct) {
+    if (iceAt(at.x, at.z) && at.y < groundH(at.x, at.z) + 2) { Hole h = { at.x, at.z, 3.6f, 0.02f, 0 }; HOLES.push_back(h); }   // a hole in the lake
     boomFx(at, T_EXPLFX); const float KR = T_RPGRAD;   // the kill radius
     int n = 0, cr0 = g_cracks; bool any = false;
     for (auto& e : EN) {
@@ -1281,7 +1325,7 @@ static void explode(vec3 at, Enemy* direct) {
         float k = 1 - pl / PR; vec3 push = norm(pd + V(0, 1.5f, 0)) * (T_RPGPUSH * k); P.vel = P.vel + push;
         if (P.ground && push.y > 2) { P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; P.pos.y += 0.05f; }
         if (!P.ground && P.crashT <= 0) P.rocketJ = true;
-        g_red = tmax(g_red, 0.3f * k); if (!g_god && !g_attract) { P.hp -= T_RPGSELF * k; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("SELF-DESTRUCTED", C_RED, 2); } }
+        g_red = tmax(g_red, 0.3f * k); if (!g_god && !g_attract) { P.hp -= T_RPGSELF * k; P.hurtT = 0; if (P.hp <= 0 && !spared()) { P.hp = 0; P.dead = true; P.deadT = 0; P.crashT = 3; P.crashSpin = T_CRASHROLL * (PI / 180) * 4.5f; g_au.ui(S_OVER, 0.7f); popup("SELF-DESTRUCTED", C_RED, 2); } }
     }
 }
 static void updateRockets(float dt) {
@@ -1298,6 +1342,7 @@ static void updateRockets(float dt) {
 }
 
 #include "events.h"   // the mountain itself turning on you, and what's left of the machines
+#include "hazards.h"  // bridges, lake ice and trains
 
 // flamethrower: hold it down. Anyone in the stream catches; burning men set off their neighbours and then go up.
 static void fireFlame(vec3 eye, vec3 dir, vec3 muzzle, float dt) {
@@ -1410,7 +1455,7 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 
 // ---------------------------------------------------------------- run lifecycle
 static void resetRun(bool attract) {
-    syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents();
+    GM = attract ? Mods() : modsOf(); g_windLeft = GM.second ? 1 : 0; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetHazards(); resetRivals();
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     PA = PlayerAnim(); P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.lastZ = P.pos.z; P.lastX = P.pos.x; g_course = Course(); g_course.k = -1; g_trkN = g_trkAt = 0; g_terrDirty.clear(); g_gatesHit = g_gatesMiss = g_grinds = g_perfects = 0; g_grindM = 0; g_perfect = false; g_zoneT = 9;

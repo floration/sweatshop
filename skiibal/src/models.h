@@ -194,7 +194,7 @@ static void drawEnemy(const Enemy& e0) {
           head(g, c, HAT_NONE, steel, dark(e.jacket, 0.5f), skin, lens, fine);
           g.limb({ { 0, 1.690f - c, 0.073f, 0.108f, 0.122f }, { 0, 1.685f - c, 0.070f, 0.136f, 0.152f }, { 0, 1.70f - c, 0.070f, 0.132f, 0.148f }, { 0, 1.78f - c, 0.064f, 0.116f, 0.132f }, { 0, 1.845f - c, 0.060f, 0.066f, 0.078f }, { 0, 1.866f - c, 0.058f, 0.008f, 0.008f } }, R, steel, L_METAL, 2.2f);
           g.limb({ { 0, 1.73f - c, 0.205f, 0.010f, 0.010f }, { 0, 1.85f - c, 0.160f, 0.014f, 0.034f }, { 0, 1.915f - c, 0.060f, 0.014f, 0.046f }, { 0, 1.86f - c, -0.060f, 0.014f, 0.040f }, { 0, 1.74f - c, -0.105f, 0.010f, 0.016f } }, R, gold, L_METAL, 3, 1, 6);
-      } else head(g, c, e.type == E_BOARD ? HAT_HELMET : e.type == E_RAMMER ? HAT_FULL : e.type == E_SNIPER ? HAT_HOOD : e.type == E_BLOCKER ? HAT_HELMET : HAT_BEANIE, e.hat, e.type == E_SNIPER ? white : mix(e.jacket, black, 0.55f), skin, lens, fine); }
+      } else head(g, c, e.type == E_BOARD ? HAT_HELMET : e.type == E_RAMMER ? HAT_FULL : e.type == E_SNIPER ? HAT_HOOD : e.type == E_BLOCKER || e.type == E_RIVAL ? HAT_HELMET : HAT_BEANIE, e.hat, e.type == E_SNIPER ? white : mix(e.jacket, black, 0.55f), skin, lens, fine); }
     // what makes each of them who he is
     const float signY = 0.07f * sinf(e.anim * 5) * (g_atWar ? 1.0f : 0.3f);   // the blocker shakes his sign at you
     if (e.type == E_LOBBER) {   // a rucksack full of snowballs
@@ -274,7 +274,8 @@ static const vec3 MY_JACKET = { 0.25f, 0.29f, 0.35f }, MY_TRIM = { 0.72f, 0.17f,
 static void fist(vec3 c, vec3 A, vec3 B, float dir, float r, float s, vec3 col); static void sleeve(vec3 h, vec3 e, vec3 side, float s);
 static void drawPlayerBody() {
     const Body body(sunAt(P.pos.x, P.pos.z)); const BodyPose q = playerPose(); const Rig g = { q.o, q.R, q.U, q.F, 1, 12 };
-    for (int i = 0; i < 2; i++) { const Rig ft = footRig(q.ft[i], 1, 12); const float s = i ? 1.0f : -1.0f; ski(ft, 0, V(0.14f, 0.14f, 0.17f), MY_TRIM, V(0.80f, 0.17f, 0.09f), true); boot(ft, 0, V(0.22f, 0.22f, 0.25f), MY_TRIM, true);
+    static const vec3 SKI[5] = { { 0.14f, 0.14f, 0.17f }, { 0.82f, 0.10f, 0.09f }, { 0.52f, 0.18f, 0.70f }, { 0.10f, 0.48f, 0.78f }, { 0.82f, 0.90f, 0.95f } }; const vec3 top = SKI[g_attract ? 0 : g_gear[0] % 5];   // (the skis you picked)
+    for (int i = 0; i < 2; i++) { const Rig ft = footRig(q.ft[i], 1, 12); const float s = i ? 1.0f : -1.0f; ski(ft, 0, top, MY_TRIM, V(0.80f, 0.17f, 0.09f), true); boot(ft, 0, V(0.22f, 0.22f, 0.25f), MY_TRIM, true);
         if (P.crashT <= 0 && !P.dead) leg(q.hip + q.R * (0.095f * s), q.U, ft, q.F * 0.5f + ft.F * 0.6f + q.U * 0.35f + q.R * (0.12f * s + PA.drift.x * 0.12f + PA.edge.x * 0.15f), V(0.17f, 0.18f, 0.22f)); }
     // a grab is a real one: your left hand comes off the gun, down to the edge of the ski, and hauls on it
     const float k = PA.grab.x; if (k > 0.12f && P.crashT <= 0 && !P.dead) { const Rig ft = footRig(q.ft[0], 1, 12); const vec3 at = mix(g.P(-0.26f, 1.02f, 0.40f), ft.P(-0.045f, 0.05f, 0.24f), smooth(0.12f, 0.9f, k)), sh = g.P(-0.25f, 1.24f, 0.00f), el = elbowAt(sh, at, 0.34f, 0.34f, q.R * -1.0f + q.U * 0.1f);

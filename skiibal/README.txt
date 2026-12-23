@@ -8,6 +8,8 @@ Raw Win32 + Vulkan 1.3 in C++, no libraries. Every sound is synthesised; the mus
 Run skiibal_prebuilt.exe, or build.bat to compile skiibal.exe.
 
 KEYS
+title        W S (or up/down) pick a mountain    A D (or left/right) difficulty    G  gear    click  start
+             G opens the gear screen after a run as well
 mouse        look / aim (your head turns on your body; carving turns your body)
 left click   fire (hold for minigun/flamer/saw)    right click  scope / aim down sights (rifle: wheel zooms)
 1-5, wheel   pick a weapon (1 rifle, 2 minigun, 3 RPG, 4 flamer, 5 saw)    Q  last weapon    R  reload
@@ -62,6 +64,39 @@ Until you start a fight it's calm - pads, a quiet lead and a soft groove (hats, 
 Your first shot crashes it into the drop; when things calm down again, a closing fill and the drums go.
 Mix: the music ducks under the sound effects and the whole lot goes through one limiter, so a gunshot
 over the drop is loud, not distorted. MUSIC tab: duck amount, volumes, how it reacts.
+
+FIVE MOUNTAINS (each keeps its own BEST for every difficulty)
+  WHITEPINE       the home mountain: a bit of everything.
+  BROKENBACK      red rock, tight walls, a gorge every few hundred metres.
+  GLASSWATER      wide, gentle and open, with long frozen lakes. Starts at dawn.
+  IRON PASS       villages, larch woods and a working railway.
+  THE WIDOWMAKER  steep, starts at dusk, avalanches far more often than anywhere else, and all the hazards below.
+What's coming up shows at the top of the screen with its distance.
+  GORGE + BRIDGE  the planks start falling in behind you the moment you're on them: don't slow down. A bridge only works
+                  once. You can also clear the whole gorge in the air (GORGE JUMP). Falling in hurts and puts you on
+                  the far side.
+  FROZEN LAKE     hardly any grip or brakes. The ice opens up wherever you've just been, so keep moving; the marked holes
+                  are open already. Stomps, hard landings and rockets break it too.
+  RAILWAY         bells and red lights mean a train. Beat it, brake, or jump it: there's always a low flat car, and a high
+                  enough jump comes down on the roof (OFF THE ROOF). Being hit costs a lot of health.
+They're as dangerous for everybody else as for you. EVENTS tab: how often, damage, how fast bridges fall and trains run.
+
+RIVALS
+Now and then somebody turns up who only wants to out-ski you: INGRID, THE DUKE, MOTOKO, BIG SVEN, ZARA or OLD PAVEL. For 45
+seconds you're scored against each other on tricks, rails, gates and stunts (scoreboard top right; kills don't count).
+They throw flips, spins and grabs off the same kickers, jump trains, and wipe out sometimes. Win for points, health and
+ammo. They never attack you. You can shoot them, but that ends the contest and starts a fight.
+
+GEAR (G) - everything is there from the start; each piece gives something and most take something
+SKIS all-mountain, downhill racers, twin tips, powder fats, ice blades.   BOOTS soft shells, spring heels, race shells, shock boots.
+BINDINGS standard, bolted down (hardly any recoil), quick release, loose screws (every gun is an engine).
+WEAPON KIT standard issue, marksman, gunner, demolition, lumberjack.
+PERKS (two) second wind, showoff, vampire, hot streak, magpie, bulldozer, daredevil, light feet.
+The bars at the bottom show what the whole build does to you. It's kept in skiibal.cfg.
+
+RECOIL
+Every shot pushes you, on the snow as well as in the air. Fire behind you to speed up, ahead to lose a little, to the side to
+slide across the run, and an RPG at your feet to hop. The minigun is the strongest over time. SKIING tab: snow and air recoil.
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
@@ -264,6 +299,8 @@ in the air; the bosses), a picture of each as shots\anim_*.png.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 A file named rare.req checks the rare enemies and the events: --feel --rare (a report in feel.log of how hard each one is on an
 autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
+A file named haz.req checks the five mountains: --feel --haz (bridges, lakes, trains, rivals, recoil and gear in numbers, in
+feel.log), then --sky --haz (pictures of them all).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
 SOURCE
@@ -272,6 +309,8 @@ world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift pla
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
 rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
+mountains.h  the five mountains and where their gorges, lakes and railways go;  hazards.h / drawhaz.h  what those do, looks
+rival.h   the rival skiers and the contest;  gear.h  every piece of gear and what it changes
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
 ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights
 shaders\  sky.frag (sky, clouds, northern lights), world.* (light on everything), bloom.frag (glow, sunbeams)
