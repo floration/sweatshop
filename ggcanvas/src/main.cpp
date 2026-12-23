@@ -77,7 +77,7 @@ static void press(v2 p, bool pen) {
     U->m = p; U->overPanel = U->over(p); if (U->live || U->cap) { U->down = U->click = true; return; } if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; v2 c; int r = U->modal() ? -1 : U->pick(p, c);
     // the eyedropper: once after its button was pressed, or any time with Alt held
     if (r >= 0 && (U->drop || GetKeyState(VK_MENU) < 0)) { if (A->regionAt(c) == r) { U->sampleC = c; U->wantSample = true; U->drop = false; } return; }
-    if (r >= 0) { A->hand = pen ? 2 : 1; A->strokeBegin(c, pressure(), r); g_last = nowSec(); g_wasPainting = true; } else U->click = true;
+    if (r >= 0) { A->hand = pen ? 2 : 1; if (const int up = A->stand(r)) U->say(up > 0 ? "The easel stands up, so the spray paint can run" : "The canvas lies flat again"); A->strokeBegin(c, pressure(), r); g_last = nowSec(); g_wasPainting = true; } else U->click = true;
 }
 static void moved(v2 p) {
     if (g_pan) { U->pan = U->pan + p - g_panFrom; g_panFrom = p; } U->m = p; if (A->st.on && !U->live) { double n = nowSec(); A->strokeMove(U->toCellLocked(p, A->st.region), pressure(), (float)clampv(n - g_last, .001, .1)); g_last = n; }
@@ -134,7 +134,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     char pd[MAX_PATH + 64]; folder(pd, "paintings"); R_ = new Rescue(*a); const bool left = R_->start(pd, nowSec()); for (int i = 0; i < 2; i++) { u->build(); a->vk.setScreen(u->W, u->H); a->frame(.001f, u->v, true); } if (left) comeBack(); double last = nowSec();
     while (g_run) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }
-        double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && !idleHeld(a->tool)) a->dwell();
+        double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && !idleHeld(a->tool)) {
+            // the can goes by the clock, on screens of any speed
+            static double owed = 0; if (a->tool != T_CAN) a->dwell(); else for (owed = tmin(owed + dt, .06); owed >= 1 / 60.0; owed -= 1 / 60.0) a->dwell(); }
         // a new grid takes a moment to make, so the message about it is shown first
         if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantExport) { u->wantExport = false; if (u->expType == 3) filmIt(); else exportIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); } if (u->wantShow >= 0) { const int i = u->wantShow; u->wantShow = -1; showIt(i); last = nowSec(); } if (u->wantWatch >= 0) { const int i = u->wantWatch; u->wantWatch = -1; watch(i); last = nowSec(); }
         if (u->wantRef) { u->wantRef = false; refIt(); last = nowSec(); } if (!g_dropped.empty()) { takeDropped(); last = nowSec(); } if (g_run && !u->down && R_->tick(nowSec())) last = nowSec();

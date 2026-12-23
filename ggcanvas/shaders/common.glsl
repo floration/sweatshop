@@ -137,7 +137,9 @@ void rheo(vec4 a, vec4 b, out float mu, out float tau) {
     float crowd = max(1.0 - phi / 0.62, 0.06);
     float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, pf = a.w / h;
     mu = exp(l) * pow(crowd, -1.55) * exp(ox * 8.0);
-    tau = 900.0 * phi * phi * phi / crowd + 70.0 * pow(pf / 0.35, 3.0) + ox * ox * 400.0;
+    // Beads of polymer in water crowd each other and hold still. Dissolved in solvent, as in spray enamel, the same polymer just runs.
+    float solved = a.y / (a.x + a.y + 1e-4) * min(a.y / (h * 0.15), 1.0);
+    tau = 900.0 * phi * phi * phi / crowd * (1.0 - 0.7 * solved * min(pf * 8.0, 1.0)) + 70.0 * pow(pf / 0.35, 3.0) * (1.0 - solved) + ox * ox * 400.0;
     // pouring medium is there to make paint level: it takes away the yield stress
     if (b.w > 0.0) { float sil = min(b.w / h, 0.02) / 0.02; tau *= exp(-7.0 * sil); mu = mix(mu, min(mu, 0.12), sil); }
 }

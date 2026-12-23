@@ -18,6 +18,12 @@ float runSite(vec2 p) {
     for (int x = -1; x <= 1; x++) { ivec2 k = ivec2(c + x, 7); float d = u - float(k.x) - 0.15 - 0.7 * hash2(k), s = hash2(k + 31); m = min(m, 0.25 + 1.1 * s * s + 26.0 * d * d); }
     return m;
 }
+// The same for spray enamel, which has a tight skin: it gathers at the lower edge and lets go in drips 2 to 3 mm wide, some sooner than others.
+float dripSite(vec2 p) {
+    p.x += (vnoise(vec2(p.x * 0.01, p.y * 0.013) + 5.0) - 0.5) * 7.0; float u = p.x / 34.0, m = 60.0; int c = int(floor(u));
+    for (int x = -1; x <= 1; x++) { ivec2 k = ivec2(c + x, 11); float s = hash2(k + 31), d = (u - float(k.x) - 0.2 - 0.6 * hash2(k)) * 34.0 / mix(6.5, 4.0, s); m = min(m, 0.3 + 2.2 * s * s + 1.2 * d * d + 1.5 * d * d * d * d); }
+    return m;
+}
 // Cells in a poured puddle, 3 to 9 mm wide: high in the middle of each, falling off to the seams.
 float cellSite(vec2 p) {
     vec2 u = p / 26.0; ivec2 c = ivec2(floor(u)); float m = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 k = c + ivec2(x, y); float s = hash2(k + 71); vec2 d = u - vec2(k) - 0.15 - 0.7 * vec2(hash2(k + 5), hash2(k + 339)); m = min(m, length(d) * (1.5 - s)); } return -m;
@@ -75,15 +81,19 @@ void main() {
         float slope = (ea - eb) / (200.0 * dr);
         const float RHO_G = 1100.0 * 9.81, CAPIL = 0.05 / (9e-4 * 9e-4);
         // silicone takes most of the skin off poured paint, so a tipped puddle slides instead of hanging together
-        float slick = min(max(A1.w / (ha + 1e-3), B1.w / (hb + 1e-3)) / 0.02, 1.0), tension = CAPIL * slope * (1.0 - 0.93 * slick * min(st * 3.0, 1.0)), body = RHO_G * ga;
+        float slick = min(max(A1.w / (ha + 1e-3), B1.w / (hb + 1e-3)) / 0.02, 1.0), tension = CAPIL * slope * (1.0 - 0.93 * slick * min(st * 3.0, 1.0));
+        const float body = RHO_G * ga;
+        // Moving a thick run pair by pair leaves it ribbed. The tight skin of enamel pulls such ripples flat: what flows goes by how the
+        // bend of the surface changes, so an even slope or a round belly is left as it is.
+        float rib = 0.0; if (min(ha, hb) > 60.0 && A0.w > 0.1 * ha && B0.w > 0.1 * hb && A0.x + B0.x < 0.02 * hm) {
+            ivec2 o1 = a * 2 - b, o2 = b * 2 - a; if (region(o1) == r && region(o2) == r) { float h1 = wetH(cl(o1, L_F0), cl(o1, L_F1)), h2 = wetH(cl(o2, L_F0), cl(o2, L_F1)); if (min(h1, h2) > 60.0) rib = clamp(0.09 * (3.0 * (ha - hb) - h1 + h2), -0.2 * hb, 0.2 * ha); } }
         float G = RHO_G * ct * slope + tension + body;
         bool ab = G > 0.0; float hd = ab ? ha : hb, hr = ab ? hb : ha; vec4 D0 = ab ? A0 : B0, D1 = ab ? A1 : B1;
-        float vol = 0.0;
+        float vol = 0.0; const bool enamel = D0.w > 0.1 * hd && D0.x < 0.02 * hd;
         if (hd > 0.05) {
             float mu, tau; rheo(D0, D1, mu, tau); if (wax) { float hot = max(QA.z, QB.z); mu = 0.02 / hot; tau = 1.5 * (1.0 - hot); }
             // the long strides leave a faint mesh in a thick smooth pour, too fine for it to level by itself
-            if (D1.w > 0.0 && sd == 1 && Z > 1.2) tau = 0.0;
-            // The pull of the skin rounds off what is small. A thick heap of stiff paint does not feel it, so ridges and peaks stay up.
+            if (D1.w > 0.0 && sd == 1 && Z > 1.2) tau = 0.0;            // The pull of the skin rounds off what is small. A thick heap of stiff paint does not feel it, so ridges and peaks stay up.
             if (tau > 25.0 && hd > 300.0) { G -= tension * (1.0 - 300.0 / hd) * smoothstep(25.0, 60.0, tau); G = ab ? max(G, 0.0) : min(G, 0.0); }
             float pin = 0.0;
             if (hr < 1.0) {
@@ -91,7 +101,7 @@ void main() {
                 float damp = cap > 1.0 ? clamp((ab ? DB.y : DA.y) / cap * 1.4, 0.0, 1.0) : 0.0;
                 ivec2 to = ab ? b : a, step_ = ab ? b - a : a - b; vec2 q2 = vec2(to) / Z;
                 float vary = 0.6 + 0.25 * vnoise(q2 * 0.4) + 0.5 * vnoise(q2 * 0.05 + 9.0);
-                if (st > 0.05) vary = mix(vary, runSite(ALONG(q2)), min(st * 2.0, 1.0) * (D1.w > 0.0 ? 0.12 : 1.0)); // poured paint creeps on as one sheet
+                if (st > 0.05) vary = mix(vary, enamel ? dripSite(ALONG(q2)) : runSite(ALONG(q2)), min(st * 2.0, 1.0) * (D1.w > 0.0 ? 0.12 : 1.0)); // poured paint creeps on as one sheet
                 pin = g.sup[r * 2].z * vary * (1.0 - 0.94 * damp) * (1.0 + 1.5 * clamp(fat * 2.0, 0.0, 1.0)) ;
                 // gravity helps the edge forward downhill only, so runs stay narrow
                 pin *= mix(1.0 + 1.2 * st, ab == (ga >= 0.0) ? 1.0 / (1.0 + 2.5 * st) : 1.0 + 3.0 * st, c2); pin += waxc * 260.0 * smoothstep(0.4, 0.7, w); if (D1.w > 0.0) pin *= 0.6;
@@ -104,9 +114,10 @@ void main() {
                 float lim = 0.24 * abs(ea - eb) + 0.4 * pc.a.y * hd * min(1.0, k * abs(body)) + 0.15 * bead * hd;
                 vol = min(min(k * abs(G) * hd, lim), 0.45 * hd);
                 // the front of a run drags over dry ground: quick along the easy middle line, slow at its sides, so tips are round and lengths differ
-                if (hr < 60.0 && (ab ? body : -body) > 0.0 && c2 > 0.04) { float e = runSite(ALONG(vec2(ab ? b : a) / Z)); vol *= mix(1.0, min(1.0, 0.1 / (e * e)), min(st * 2.0, 1.0) * (D1.w > 0.0 ? 0.2 : 1.0)); }
+                if (hr < 60.0 && (ab ? body : -body) > 0.0 && c2 > 0.04) { vec2 q3 = ALONG(vec2(ab ? b : a) / Z); float e = enamel ? 0.316 * (1.0 + 0.7 * max(dripSite(q3) - 0.3, 0.0)) : runSite(q3); vol *= mix(1.0, min(1.0, 0.1 / (e * e)), min(st * 2.0, 1.0) * (D1.w > 0.0 ? 0.2 : 1.0)); }
             }
         }
+        if (rib != 0.0) { float s = (ab ? vol : -vol) + rib; ab = s > 0.0; vol = abs(s); hd = ab ? ha : hb; }
         vol *= leak; float f = vol / max(hd, 1e-3); if (f < 0.004) f = rnd * 0.004 < f ? 0.004 : 0.0;
         // pigment wandering between two wet, watery cells: currents stir a deep puddle, a thin film hardly mixes on its own
         float mix_ = 0.0, deep = 0.012 + smoothstep(110.0, 340.0, min(ha, hb)); if (hr > 4.0 && min(wa, wb) > 0.55) mix_ = min(0.2, dt * 0.15 * deep / (0.04 * dr * dr)) * pow(min(wa, wb), 4.0);

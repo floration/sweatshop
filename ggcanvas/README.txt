@@ -198,7 +198,7 @@ COLORS
   and given back when you start a new canvas at another resolution. If the card has no room, the program says so.
 
 TOOLS
-  47 of them, in six drawers: Paint, Draw, Mask, Wet, Surface, Press. Some come in kinds, picked with the buttons under the drawer.
+  48 of them, in six drawers: Paint, Draw, Mask, Wet, Surface, Press. Some come in kinds, picked with the buttons under the drawer.
 
   PAINT
   Brushes   Round, Flat, Filbert, Fan, Rigger, Mop
@@ -216,7 +216,16 @@ TOOLS
              Airbrush   a soft cone of mist. It lands on top of wet paint without stirring it; only thin washes take it in. The same
                         goes for Spatter.
              Spatter    specks and drops flicked off a toothbrush
-  Pastel, Tube, Airbrush and Spatter use the tubes you picked and never run out.
+             Spray can  quick-drying enamel in the color of the tubes, whatever paint is picked. It sprays by the clock: a quick pass
+                        lies thin, going slowly or holding still piles the paint up until it sags and runs down in drips. A smaller
+                        size is a can held closer, which lies thicker. It goes over wet and dry paint. Six caps:
+                          Skinny       thin, clean lines           Standard     a soft, even line
+                          Fat          wide fills, drips soonest   Needle       a hair-thin jet that spits a little
+                          Calligraphy  a flat slit, thick one way and thin the other. The Angle slider turns it.
+                          Splatter     half clogged: blobs and specks
+                        Paint only drips on a canvas that stands. If yours lies flat, the easel stands up when you start to spray
+                        and lies down again when you paint with another tool. Set the Easel slider yourself and it stays there.
+  Pastel, Tube, Airbrush, Spatter and Spray can use the tubes you picked and never run out.
 
   DRAW       Pencil (HB, 2B, 6B, colored), Charcoal, Crayon (wax: washes draw back from it), Oil pastel, Dip pen (opens with pressure,
              runs dry). Pencil and charcoal catch on the tooth of the paper and build up tone pass by pass, up to what each can
@@ -314,6 +323,7 @@ BUILDING
   src\test_video.h, test_impasto.h, test_holds.h, test_taps.h, test_under.h  their tests, those of thick paint, of the
                     knife holds, of tapping and of wet under wet (groups 38 to 42)
   shaders\wear.glsl the 26 kinds of wear                src\test_wear.h  their tests and those of pencil and charcoal (group 43)
+  src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
   shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
