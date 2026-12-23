@@ -25,13 +25,13 @@ static RoadFacts factsOf(const TileData& d) { // how well the roads on a tile li
             grow::Verts v = grow::vertsOf(d.parts[i].mesh);
             r.bad += !v.n;
             for (u32 k = 0; k < v.n; k++) { // nothing far off to the side
-                float x = v.p[k].p[0] + d.parts[i].p.x, z = v.p[k].p[2] + d.parts[i].p.z, off = 1e9f;
+                float x = v.p[k].p[0] + d.parts[i].p.x, z = v.p[k].p[2] + d.parts[i].p.z, off = v.p[k].n[3] < 0 ? 0 : 1e9f; // wires beside it cut corners
                 r.bad += !(fabsf(v.p[k].p[1]) < 400);
                 for (const FlowP& f : d.flows) {
                     float a = 0, o = 0;
-                    if (flowNear(*f, x, z, f->all + 2.5f, TILE)) off = tmin(off, f->nearest(x, z, TILE, f->all + 2.5f, a, o) - f->all);
+                    if (off > 0 && flowNear(*f, x, z, f->all + 4.5f, TILE)) off = tmin(off, f->nearest(x, z, TILE, f->all + 4.5f, a, o) - f->all);
                 }
-                r.bad += off > 2.4f;
+                r.bad += off > 4.4f;
             }
         }
     return r;

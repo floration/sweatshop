@@ -419,7 +419,7 @@ static const Start STARTS[] = {
           m.scatter("poplars", "grown:poplar", l, { { 0, .3f }, { 1, 26 }, { 2, .7f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 7 } });
           m.scatter("daisies", "grown:daisies", out, { { 0, .6f }, { 1, 7 }, { 2, .8f }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 8 } });
           m.roads("village streets", "grown:village street", v, { { 0, 6 }, { 1, .5f }, { 2, 0 }, { 3, .4f }, { 4, 3 } });
-          m.roads("the road through", "grown:country road", out, { { 0, 3 }, { 1, .3f }, { 2, 1 }, { 3, .6f }, { 4, 2 } });
+          m.roads("the road through", "grown:old highway", out, { { 0, 3 }, { 1, .3f }, { 2, 1 }, { 3, .6f }, { 4, 2 } });
           m.roads("paths into the fields", "grown:forest track", out, { { 0, 4 }, { 1, .1f }, { 2, .5f }, { 3, .6f }, { 4, 4 } });
       } },
     { "what was left", 2,
@@ -454,6 +454,25 @@ static const Start STARTS[] = {
           m.scatter("old pines", "grown:old pine", l, { { 0, .35f }, { 1, 24 }, { 2, .6f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 3 } });
           m.scatter("boulders", "grown:mossy boulder", -1, { { 0, .3f }, { 1, 18 }, { 2, .6f }, { 3, 50 }, { 5, 1.5f }, { 6, .4f }, { 7, 1.3f }, { 14, 4 } });
           m.scatter("grass", "grown:tall grass", l, { { 0, .6f }, { 1, 6 }, { 2, .5f }, { 5, 0 }, { 6, .6f }, { 7, 1.2f }, { 14, 5 } });
+      } },
+    { "the long wires", 10,
+      [](Mk& m) {
+          int h = m.node(N_NOISE, "wide open land", { { 1, 256 }, { 2, 4 }, { 3, .36f }, { 5, -2 }, { 6, 26 }, { 7, 12 } }), l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 10 }, { 2, 20 } }, h);
+          int f = m.node(N_NOISE, "fields", { { 1, 128 }, { 2, 2 }, { 5, -1.6f }, { 6, 3.4f }, { 7, 4 } }), w = m.node(N_MATH, "level fields", { { 0, 2 } }, l, f), out = m.node(N_MATH, "between the fields", { { 0, 1 } }, l, f);
+          m.world(h, 0x7c8a44, -6, 0x3f7a92);
+          m.paint("meadow", -1, 0x6c8a3c, 0xa49c4e, 2, 0, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 60 }, { 7, 9 } }));
+          m.paint("wheat", w, 0xc0a04a, 0xb0913e, 4, .15f);
+          m.roads("the highway", "grown:old highway", l, { { 0, 3 }, { 1, .2f }, { 2, 1 }, { 3, .6f }, { 4, 1 } });
+          m.roads("tracks between the fields", "grown:forest track", l, { { 0, 4 }, { 1, .1f }, { 2, 0 }, { 3, .4f }, { 4, 2 } });
+          m.roads("high voltage", "grown:high voltage pylons", l, { { 0, 3 }, { 1, 0 }, { 2, 1 }, { 4, 3 } });
+          m.roads("power for the farms", "grown:power poles", l, { { 0, 5 }, { 1, 0 }, { 2, 0 }, { 4, 6 } });
+          m.scatter("the radio mast", "grown:radio mast", l, { { 0, .5f }, { 1, 256 }, { 2, 0 }, { 3, 12 }, { 5, 9 }, { 6, 1 }, { 7, 1 }, { 13, 0 } });
+          m.scatter("cell towers", "grown:lattice cell tower", l, { { 0, .5f }, { 1, 170 }, { 2, 0 }, { 3, 12 }, { 5, 8 }, { 6, .8f }, { 7, 1.1f }, { 13, 0 }, { 14, 2 } });
+          m.scatter("farms", "grown:cottage", out, { { 0, .5f }, { 1, 70 }, { 2, .3f }, { 3, 12 }, { 5, 9 }, { 6, 1 }, { 7, 1.2f }, { 8, .1f }, { 13, .15f }, { 14, 3 } });
+          m.scatter("wheat", "grown:wheat field", w, { { 0, .9f }, { 1, 4.5f }, { 2, 0 }, { 5, 0 }, { 6, .9f }, { 7, 1.3f }, { 14, 4 } });
+          m.scatter("oaks", "grown:oak", out, { { 0, .4f }, { 1, 30 }, { 2, .8f }, { 5, 4 }, { 6, .6f }, { 7, 1.1f }, { 14, 5 } });
+          m.scatter("poplars", "grown:poplar", out, { { 0, .35f }, { 1, 26 }, { 2, .8f }, { 5, 3 }, { 6, .6f }, { 7, 1 }, { 14, 6 } });
+          m.scatter("grass", "grown:tall grass", out, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 14, 7 } });
       } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];

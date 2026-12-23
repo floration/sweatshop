@@ -91,6 +91,7 @@ void App::settleRoads() {
         std::vector<FlowP> earlier, lanes;
         for (size_t j = 0; j < i; j++) {
             const Road& e = *roads[j];
+            if (grow::isLine(e.q) || grow::isLine(r.q)) continue; // a line changes nothing, and stands on what the roads left
             FlowP q = flowOf(e, (e.tx - r.tx) * TILE, (e.tz - r.tz) * TILE);
             if (e.g.size() != q->s.size()) continue;
             Live* l = at(r.tx, r.tz);
@@ -107,7 +108,7 @@ void App::settleRoads() {
             if (!was || was->d->h.empty()) return false;
             float lx = x - (tx - r.tx) * TILE, lz = z - (tz - r.tz) * TILE;
             const TileData& t = *was->d;
-            if (t.under.empty()) y = t.ground(lx, lz);
+            if (t.under.empty() || grow::isLine(r.q)) y = t.ground(lx, lz);
             else { // before any of the roads drawn by hand
                 float gx = clampf(lx / GCELL, 0, GN - .001f), gz = clampf(lz / GCELL, 0, GN - .001f);
                 int a = (int)gx, b = (int)gz;
@@ -125,7 +126,7 @@ void App::settleRoads() {
         if (!all && r.g.size() == f->s.size()) continue; // part of it is out of sight: what was measured before still holds
         if (!all) continue;
         // the nodes' roads are there first as well: meet them at their height
-        for (size_t k = 0; k < g.size(); k++) {
+        for (size_t k = 0; k < g.size() && !grow::isLine(r.q); k++) {
             const auto& p = f->s[k];
             Live* l = at(r.tx + (int)floorf(p.x / TILE), r.tz + (int)floorf(p.z / TILE));
             if (!l) continue;
@@ -135,6 +136,7 @@ void App::settleRoads() {
         }
         for (const vec3 e : { V(f->s[0].x, 0, f->s[0].z), V(f->s.back().x, 0, f->s.back().z) }) {
             int tx = (int)floorf(e.x / TILE), tz = (int)floorf(e.z / TILE);
+            if (grow::isLine(r.q)) break;
             if (Live* l = at(r.tx + tx, r.tz + tz))
                 for (const FlowP& q : l->d->flows)
                     if (isLane(*l->d, q->from)) meet(*f, *q, 0, g, tx * TILE, tz * TILE);
@@ -177,6 +179,18 @@ bool App::snapToRoad(vec3& p, int except) { // onto the middle of a road that is
     if (!l) return false;
     const void* not_ = s.edits && except >= 0 && except < (int)s.edits->roads.size() ? s.edits->roads[except].get() : 0;
     float wrap = s.lay.mode == LAY_ENDLESS ? 0 : TILE;
+    if (grow::isLine(roadStyleQ)) { // a line only takes hold of the poles of another
+        best = 4;
+        for (const FlowP& f : l->d->wires)
+            for (const grow::Post& q : f->posts) {
+                float dx = q.p.x - lx, dz = q.p.z - lz;
+                if (wrap > 0) dx -= wrap * floorf(dx / wrap + .5f), dz -= wrap * floorf(dz / wrap + .5f);
+                float d = sqrtf(dx * dx + dz * dz);
+                if (f->from != not_ && d < best) best = d, to = V(p.x + dx, p.y, p.z + dz);
+            }
+        p = to;
+        return best < 4;
+    }
     for (const FlowP& f : l->d->flows) {
         if ((not_ && f->from == not_) || f->s.size() < 2) continue;
         float a = 0, o = 0, reach = f->half + 1.5f, d = f->nearest(lx, lz, wrap, reach, a, o);
@@ -194,9 +208,11 @@ int App::roadUnder(vec3 p) { // the number of the hand-drawn road at a spot, or 
     Live* l = tileAt(p.x, p.z, lx, lz, tx, tz);
     if (!l || !s.edits) return -1;
     float wrap = s.lay.mode == LAY_ENDLESS ? 0 : TILE;
-    for (const FlowP& f : l->d->flows) {
+    std::vector<FlowP> all = l->d->flows;
+    all.insert(all.end(), l->d->wires.begin(), l->d->wires.end());
+    for (const FlowP& f : all) {
         if (f->s.size() < 2) continue;
-        float a = 0, o = 0, reach = f->half + 1, d = f->nearest(lx, lz, wrap, reach, a, o);
+        float a = 0, o = 0, reach = f->half + (grow::isLine(f->q) ? 2 : 1), d = f->nearest(lx, lz, wrap, reach, a, o);
         if (d >= reach || d >= best) continue;
         for (size_t i = 0; i < s.edits->roads.size(); i++)
             if (s.edits->roads[i].get() == f->from) best = d, got = (int)i;
@@ -208,7 +224,7 @@ std::vector<vec3> App::wayTo(vec3 a, vec3 b) { // in the view's meters, without 
     float up = s.hang() ? -1.0f : 1.0f, water = NO_WATER;
     if (Live* l = at(s.lay.mode == LAY_ENDLESS ? cam.tx : 0, s.lay.mode == LAY_ENDLESS ? cam.tz : 0))
         if (!l->d->hang) water = l->d->water;
-    if (!roadFinds || len(V(b.x - a.x, 0, b.z - a.z)) < 14) return o;
+    if (!roadFinds || grow::isLine(roadStyleQ) || len(V(b.x - a.x, 0, b.z - a.z)) < 14) return o;
     findWay(a, b, roadStyleQ.v[grow::RD_CLIMB] / 100, water, [&](float x, float z, float& y) {
         if (!groundAt(x, z, y)) return false;
         y *= up;
@@ -356,7 +372,7 @@ bool App::roadTool(const Input& in, bool inside) {
         if (on >= 0) { // one more dot, where it was clicked
             const Road& q = *r;
             grow::Flow f;
-            grow::trace(q.dots, f);
+            grow::follow(q.dots, q.q, f);
             vec3 p = toRoad(q, hoverP);
             float al = 0, of = 0;
             f.nearest(p.x, p.z, s.lay.mode == LAY_LOOP ? TILE : 0, 1e4f, al, of);
@@ -425,7 +441,7 @@ void App::roadMarks() { // the line it follows, and where the next stretch would
     };
     if (r && r->dots.size() > 1) {
         grow::Flow f1;
-        grow::trace(r->dots, f1);
+        grow::follow(r->dots, r->q, f1);
         int st = tmax(3, (int)f1.s.size() / 300);
         for (int i = 0; i + 1 < (int)f1.s.size(); i += st) {
             const auto &a = f1.s[i], &b = f1.s[tmin(i + st, (int)f1.s.size() - 1)];
@@ -440,7 +456,7 @@ void App::roadMarks() { // the line it follows, and where the next stretch would
             if (s.lay.mode == LAY_LOOP) p.x += TILE * floorf((l.x - p.x) / TILE + .5f), p.z += TILE * floorf((l.z - p.z) / TILE + .5f);
             line(l, p, .5f);
         }
-        float w1 = tmax(.4f, roadStyleQ.v[grow::RD_WIDE] * .5f);
+        float w1 = tmax(.4f, grow::roadHalf(roadStyleQ));
         vec3 last = V(0, 0, 0);
         for (int i = 0; i <= 32; i++) {
             vec3 c = V(p.x + cosf(2 * PI * i / 32) * w1, p.y, p.z + sinf(2 * PI * i / 32) * w1);
@@ -468,15 +484,16 @@ void App::roadDots() { // small squares over the view
 
 // ---- in the panel
 void App::chooseRoad(float x, float y, std::function<void(std::string)> f1) {
-    PopCol c;
+    PopCol c, w1;
     c.name = "paths and roads";
+    w1.name = "power and phone";
     std::vector<std::string> what;
     for (const grow::Preset& p : grow::PRESETS)
-        if (p.kind == grow::K_ROAD) {
-            c.items.push_back(std::make_pair(std::string(p.name), (int)what.size()));
+        if (p.kind == grow::K_ROAD || p.kind == grow::K_LINE) {
+            (p.kind == grow::K_ROAD ? c : w1).items.push_back(std::make_pair(std::string(p.name), (int)what.size()));
             what.push_back(p.name);
         }
-    openPop(x, y, { c }, [what, f1](int i) { f1(what[i]); });
+    openPop(x, y, { c, w1 }, [what, f1](int i) { f1(what[i]); });
 }
 void App::useStyle(const grow::Made& q) {
     roadStyleQ = q;
@@ -507,6 +524,7 @@ void App::roadRows(float x, float& y, float w1) {
                 }
         char b[160];
         snprintf(b, sizeof b, over > 1 ? "%.0f m long, climbs up to %.0f %%, %.0f m of bridge" : "%.0f m long, climbs up to %.0f %%", f1->len, steep * 100, over);
+        if (grow::isLine(r->q)) snprintf(b, sizeof b, "%.0f m long, %d poles", f1->len, (int)f1->posts.size());
         ui.write(x, y + 10 * K, b, SMALL, SOFT);
         y += 18 * K;
     }
@@ -516,14 +534,14 @@ void App::roadRows(float x, float& y, float w1) {
             if (const grow::Preset* p = grow::preset(n)) useStyle(grow::madeOf(*p, roadStyleQ.seed)), endTouch();
         });
     y += 30 * K;
-    ui.toggle("rfind", x, y, w1, "finds its own way round hills", roadFinds);
+    if (!grow::isLine(roadStyleQ)) ui.toggle("rfind", x, y, w1, "finds its own way round hills", roadFinds);
     grow::Made g = roadStyleQ;
     if (knobRows(x, y, w1, g, true)) useStyle(g);
     y += 6 * K;
     if (theRoad() && !drawing) {
         bool dot = roadDot >= 0;
         if (dot && ui.button("rdot", x, y, bw, 24 * K, "Remove the dot")) dropRoad();
-        if (ui.button("rdel", x + (dot ? bw + 6 * K : 0), y, dot ? bw : w1, 24 * K, "Take the road away")) {
+        if (ui.button("rdel", x + (dot ? bw + 6 * K : 0), y, dot ? bw : w1, 24 * K, grow::isLine(theRoad()->q) ? "Take the line away" : "Take the road away")) {
             roadDot = -1;
             dropRoad();
         }

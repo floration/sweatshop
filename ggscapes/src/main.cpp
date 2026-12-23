@@ -1195,7 +1195,7 @@ struct App {
                 std::string key = std::string("grown") + p.name, what = std::string("grown:") + p.name;
                 if (card(key, x, y, cw, key, p.name, put ? item == what : s.kind && s.asset && s.asset->from == what && assetFile.empty(), false) == 1) {
                     if (put) item = what;
-                    else if (!s.kind && tool == T_ROAD && p.kind == grow::K_ROAD) useStyle(grow::madeOf(p, roadStyleQ.seed)), endTouch();
+                    else if (!s.kind && tool == T_ROAD && (p.kind == grow::K_ROAD || p.kind == grow::K_LINE)) useStyle(grow::madeOf(p, roadStyleQ.seed)), endTouch();
                     else openGrown(p.name);
                 }
                 next();
@@ -1855,6 +1855,7 @@ static void checks() {
 }
 #include "edittest.h"
 #include "roadtest.h"
+#include "wiretest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2145,6 +2146,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         growEditor();
     }
     if (has("roads")) roadTest();
+    if (has("wires")) wireTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

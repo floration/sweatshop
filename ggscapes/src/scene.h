@@ -177,6 +177,7 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
     if (bake && !bake->h.empty() && (!bake->lanes.empty() || (s.edits && !s.edits->roads.empty()))) {
         auto whole = withEdits(s, std::make_shared<TileData>(*bake), 0, 0); // only the ground inside is kept: remember what the roads need of the rest
         for (const FlowP& f : whole->flows) along[f->from] = f->ground;
+        for (const FlowP& f : whole->wires) along[f->from] = f->ground;
     }
     if (s.edits) saveEdits(*s.edits, b, &along);
     if (bake && !bake->h.empty()) {

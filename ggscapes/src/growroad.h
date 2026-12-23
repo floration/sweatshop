@@ -8,11 +8,11 @@ enum { K_ROAD = 11 }; // its place among the kinds
 static const char* const MADE_OF[] = { "dirt", "gravel", "cobbles", "paving", "asphalt", "planks", "stepping stones", "rails" };
 static const char* const EDGES[] = { "nothing", "curb", "row of stones", "low wall", "wooden fence", "sidewalk", "guard rail" };
 static const char* const LINES[] = { "nothing", "line in the middle", "dashes", "lanes" };
-static const char* const BESIDE[] = { "nothing", "lamp posts", "stone posts", "poplars", "cottages" };
+static const char* const BESIDE[] = { "nothing", "lamp posts", "stone posts", "poplars", "cottages", "telephone poles" };
 static const char* const BRIDGES[] = { "planks", "stone arches", "concrete" };
 enum { OF_DIRT, OF_GRAVEL, OF_COBBLES, OF_PAVING, OF_ASPHALT, OF_PLANKS, OF_STEPS, OF_RAILS };
 enum { EDGE_NONE, EDGE_CURB, EDGE_STONES, EDGE_WALL, EDGE_FENCE, EDGE_WALK, EDGE_RAIL };
-enum { BY_NONE, BY_LAMPS, BY_POSTS, BY_TREES, BY_HOUSES };
+enum { BY_NONE, BY_LAMPS, BY_POSTS, BY_TREES, BY_HOUSES, BY_WIRES };
 enum { RD_WIDE, RD_OF, RD_STONE, RD_HIGH, RD_DOME, RD_RUTS, RD_GRASS, RD_RAGGED, RD_WORN, RD_EDGE, RD_LINES, RD_BESIDE, RD_EVERY, RD_CLIMB, RD_BANKS, RD_LEVEL, RD_BRIDGE, RD_SPAN, RD_LEN, RD_BEND };
 static const Knob ROAD[] = {
     { "width, m", .4f, 24, .1f, 0, 0 },
@@ -26,7 +26,7 @@ static const Knob ROAD[] = {
     { "worn", 0, 1, .01f, 0, 0 },
     { "along the edge", 0, 6, 1, "sides", EDGES },
     { "painted", 0, 3, 1, 0, LINES },
-    { "beside it", 0, 4, 1, 0, BESIDE },
+    { "beside it", 0, 5, 1, 0, BESIDE },
     { "one every, m", 3, 80, .5f, 0, 0 },
     { "steepest climb, %", 3, 60, 1, "over the land", 0 },
     { "banks, m", 1, 24, .5f, 0, 0 },
@@ -36,8 +36,11 @@ static const Knob ROAD[] = {
     { "length, m", 4, 60, .5f, "as an object", 0 },
     { "bends", 0, 1, .01f, 0, 0 },
 };
-static float roadHalf(const Made& q) { return q.v[RD_WIDE] * .5f; } // what you walk or drive on
-static float roadAll(const Made& q) {                              // with its edges
+static bool isLine(const Made& q);                 // wires on poles are laid out like a road, but touch the ground only here and there
+static bool isLaid(const Made& q);                 // one or the other
+static float roadHalf(const Made& q) { return isLine(q) ? 1 : q.v[RD_WIDE] * .5f; } // what you walk or drive on
+static float roadAll(const Made& q) {              // with its edges
+    if (isLine(q)) return 1.2f;
     static const float E[] = { .1f, .25f, .45f, .5f, .35f, 2.0f, .45f };
     return roadHalf(q) + E[(int)(q.v[RD_EDGE] + .5f)];
 }
@@ -45,7 +48,16 @@ static float roadAll(const Made& q) {                              // with its e
 struct Sam { // the ground under one step of a road: left, middle, right. pin: it has to be exactly there
     float l, m, r, pin;
 };
+struct Post { // where a pole of a line stands
+    vec3 p;         // its foot
+    float dx, dz;   // which way the line goes there
+    u32 id;         // every pole is a little different. 0: this one is not, because two tiles have to agree about it
+    bool own, keep; // own: this line put it there. keep: it was put exactly there, and stays
+    float s = 0;    // how far along the line
+};
+static Made roadPoles(); // the ones beside a road
 struct Flow {
+    std::vector<Post> posts; // only of a line
     std::vector<Sam> ground; // what was measured
     const void* from = 0;    // the Road it was made of
     struct S {
@@ -153,6 +165,59 @@ static void trace(const std::vector<vec3>& in, Flow& f) {
         f.z1 = tmax(f.z1, f.s[i].z);
     }
 }
+// A line goes straight from dot to dot, with a pole at each and as many between them as it takes.
+static void traceLine(const std::vector<vec3>& in, float every, Flow& f) {
+    std::vector<vec3> p;
+    for (int pass = 0; pass < 2 && p.size() < 2; pass++) { // dots that a road had found for itself mean nothing to it
+        p.clear();
+        for (vec3 a : in) {
+            if (!pass && a.y > .5f) continue;
+            a.y = 0;
+            if (p.empty() || len(a - p.back()) > .5f) p.push_back(a);
+        }
+    }
+    f.s.clear();
+    f.posts.clear();
+    f.len = 0;
+    const int n = (int)p.size();
+    if (n < 2) return;
+    f.closed = false;
+    std::vector<float> at(1, 0.0f);
+    for (int i = 1; i < n; i++) at.push_back(at.back() + len(p[i] - p[i - 1]));
+    f.len = at.back();
+    const int m = tmax(2, (int)(tmin(f.len, 6000.0f) + .5f));
+    f.step = f.len / m;
+    f.x0 = f.z0 = 1e9f;
+    f.x1 = f.z1 = -1e9f;
+    for (int i = 0, k = 0; i <= m; i++) {
+        float d = i * f.step;
+        while (k + 2 < n && at[k + 1] < d) k++;
+        vec3 w = norm(p[k + 1] - p[k]), q = mix(p[k], p[k + 1], clampf((d - at[k]) / tmax(at[k + 1] - at[k], .01f), 0, 1));
+        Flow::S o = { q.x, q.z, 0, 0, w.x, w.z, 0, 0 };
+        f.s.push_back(o);
+        f.x0 = tmin(f.x0, q.x);
+        f.x1 = tmax(f.x1, q.x);
+        f.z0 = tmin(f.z0, q.z);
+        f.z1 = tmax(f.z1, q.z);
+    }
+    for (int k = 0; k + 1 < n; k++) {
+        vec3 w = norm(p[k + 1] - p[k]), b = k ? norm(p[k] - p[k - 1]) : w, d = b + w;
+        int c = tmin(400, tmax(1, (int)((at[k + 1] - at[k]) / every + .5f)));
+        for (int i = 0; i < c; i++) {
+            vec3 e = i || len(d) < .1f ? w : norm(d), q = mix(p[k], p[k + 1], i / (float)c);
+            Post o = { q, e.x, e.z, (u32)f.posts.size() + 1, true, i == 0, lerpf(at[k], at[k + 1], i / (float)c) };
+            f.posts.push_back(o);
+        }
+    }
+    vec3 e = norm(p[n - 1] - p[n - 2]);
+    Post o = { p[n - 1], e.x, e.z, (u32)f.posts.size() + 1, true, true, f.len };
+    f.posts.push_back(o);
+}
+static float lineEvery(const Made& q);
+static void follow(const std::vector<vec3>& dots, const Made& q, Flow& f) { // whichever way it goes
+    if (isLine(q)) traceLine(dots, lineEvery(q), f);
+    else trace(dots, f);
+}
 static void dress(Flow& f, const Made& q) {
     f.q = q;
     f.half = roadHalf(q);
@@ -163,7 +228,7 @@ static bool besideAt(const Flow& f, int i, float& s, float& off) {
     float every = f.q.v[RD_EVERY];
     int by = (int)(f.q.v[RD_BESIDE] + .5f), row = by == BY_LAMPS ? i : i / 2;
     s = (row + .5f) * every;
-    if (by == BY_NONE || s > f.len) return false;
+    if (by == BY_NONE || by == BY_WIRES || s > f.len) return false; // wires have poles of their own
     bool walk = (int)(f.q.v[RD_EDGE] + .5f) == EDGE_WALK;
     off = by == BY_LAMPS ? f.half + (walk ? .55f : .75f) : by == BY_POSTS ? f.half + (walk ? .5f : .6f) : by == BY_TREES ? f.all + 2.2f : f.all + 6.5f;
     if (i & 1) off = -off;
@@ -616,6 +681,7 @@ struct Bed {
         bridge();
     }
 };
+static void roadside(const Flow& f, Mold& m, bool fine);
 static void road(const Made& q, Mold& m, bool fine) { // a piece by itself, on level ground
     Flow f;
     dress(f, q);
@@ -637,4 +703,5 @@ static void road(const Made& q, Mold& m, bool fine) { // a piece by itself, on l
     Bed b(f, m, fine);
     b.deep = .28f;
     b.build();
+    if ((int)(q.v[RD_BESIDE] + .5f) == BY_WIRES) roadside(f, m, fine);
 }

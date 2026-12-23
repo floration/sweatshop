@@ -90,6 +90,13 @@ static void stamp(const Asset& a, const Xf& at, float k, vec3 tint, float seed, 
                 p.ax = at.t.x;
                 p.az = at.t.z;
                 p.ar = r;
+                const std::string& nm = lib().m[q.mesh].name;
+                grow::Made mast;
+                if (!nm.compare(0, 9, "grow:mast") && grow::parse(nm, mast)) // its warning lights
+                    for (int b = 0; b < (int)mast.v[grow::MA_LIGHTS]; b++) {
+                        vec3 l = grow::mastLight(mast, b);
+                        o.beacons.push_back(mul(m, V(l.x * p.s.x, l.y * p.s.y, l.z * p.s.z)));
+                    }
                 o.parts.push_back(p);
                 if (owners) o.owner.push_back((int)i);
             }

@@ -12,7 +12,7 @@
 
 struct Vtx {
     float p[3];
-    int8_t n[4]; // w = 127: glows
+    int8_t n[4]; // w = 127: glows. w < 0: part of something round and thin, -w / 254 m thick, that never gets narrower than a pixel
     u8 c[4];     // a = 255: keeps its own color, whatever tint the part gets
 };
 struct MeshDef {
@@ -94,6 +94,7 @@ struct TileData {
     std::shared_ptr<TileData> laid;          // the same tile with those roads on it
     float laidFor[6];                        // and the layout that was for
     std::vector<FlowP> flows;                // every road on it, where it runs
+    std::vector<FlowP> wires;                // and every power or phone line
     std::vector<float> under;                // the ground before the roads drawn by hand
     std::vector<std::shared_ptr<int>> hold;  // models made for this tile alone
     TileData() { reset(); }
@@ -117,6 +118,7 @@ struct TileData {
         laid.reset();
         memset(laidFor, 0, sizeof laidFor);
         flows.clear();
+        wires.clear();
         under.clear();
         hold.clear();
     }

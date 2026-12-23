@@ -26,6 +26,8 @@ void main() {
     n = tn;
     ty = w.y;
     rel = bend(w, n) - v.cam.xyz;
+    if (nrm.w < 0.0) // wires and thin bars: never narrower than a pixel, or they would fall apart into dots
+        rel += normalize(n)*max(0.0, length(rel)*v.misc.y*0.67 + nrm.w*0.5*s.y);
     lp = pos*s;
     ln = nrm.xyz;
     c = vec4(col.rgb*mix(k.tint.rgb, vec3(1), step(0.5, col.a)), col.a);

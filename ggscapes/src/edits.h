@@ -202,7 +202,7 @@ struct EditReader {
     int line(const std::string& k, const std::string& v, const std::vector<u8>& d, size_t& at) {
         if (k == "road" || k == "lane") {
             road = std::make_shared<Road>();
-            if (!grow::parse(v, road->q) || road->q.kind != grow::K_ROAD) return -1;
+            if (!grow::parse(v, road->q) || !grow::isLaid(road->q)) return -1;
             (k == "road" ? roads : lanes).push_back(road);
             return 1;
         }

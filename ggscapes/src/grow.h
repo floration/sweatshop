@@ -851,6 +851,7 @@ static void column(const Made& q, Mold& m, bool fine) {
 
 #include "growbuild.h"
 #include "growroad.h"
+#include "growwire.h"
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -866,10 +867,12 @@ static const Kind KINDS[] = {
     { "tower", "tower", "Rings of stone with windows, and something on top.", KNOBS(TOWER), { "stone", "roof", "stripes, trim" }, tower },
     { "wall", "wall or bridge", "A strip of wall with openings. Bend it round for an arena, arch its back for a bridge.", KNOBS(WALL), { "stone", "other stones", "not used" }, wall },
     { "road", "path or road", "From a deer trail to a highway. The Road tool lays one over the land, the Roads node lets them find their own way.", KNOBS(ROAD), { "surface", "second color", "edges, rails" }, road },
+    { "mast", "mast or antenna", "Radio masts, cell towers, relay towers and dishes, held up by wires or by themselves.", KNOBS(MAST), { "metal", "stripes", "antennas" }, mast },
+    { "line", "power or phone line", "Poles or pylons with wires between them. The Road tool strings one over the land, the Roads node lets them grow by themselves.", KNOBS(LINE), { "poles", "insulators", "wires" }, line },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_ROAD + 1, "roads come last, or K_ROAD has to follow them");
+static_assert(NKIND == K_LINE + 1, "roads, masts and lines come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -978,6 +981,28 @@ static const Preset PRESETS[] = {
     { "boardwalk", 11, { 2, 5, .24f, .4f, 0, 0, 0, .3f, .25f, 0, 0, 0, 12, 20, 2, .8f, 0, 2, 12, .3f }, { 0x9a7c58, 0x7c6244, 0x74573c } },
     { "railway", 11, { 3.4f, 7, .3f, .35f, .3f, 0, 0, .1f, .1f, 0, 0, 0, 40, 4, 8, 1, 1, 5, 20, .15f }, { 0x8a837a, 0x5a4636, 0x7c6a60 } },
     { "forgotten railway", 11, { 3.2f, 7, .3f, .15f, .2f, 0, 0, .6f, .8f, 0, 0, 0, 40, 6, 6, .8f, 1, 4, 18, .3f }, { 0x7c7a62, 0x5c4c3a, 0x8a5236 } },
+    { "old highway", 11, { 6.4f, 4, .3f, .06f, .4f, 0, 0, .15f, .75f, 0, 2, 5, 32, 10, 8, 1, 2, 4, 40, .15f }, { 0x5c5a58, 0x4a4846, 0xc8c0ae } },
+    // height, width, built as, narrow, sections, lean, wires, reach, platforms, foot, tip, rings, each, dishes, dish, rods, big dish, stripes, lights, pine
+    { "radio mast", 12, { 90, 1.3f, 0, 0, 40, 0, 4, .55f, 0, 2, 7, 0, 3, 0, 1, 0, 0, 7, 4, 0 }, { 0xd8d4cc, 0xc03a2a, 0xe8e6e0 } },
+    { "broadcast tower", 12, { 74, 14, 1, .9f, 16, 0, 0, .5f, 2, 3, 14, 0, 3, 3, 2.4f, 0, 0, 7, 3, 0 }, { 0xdcd8d0, 0xc03a2a, 0xe8e6e0 } },
+    { "cell tower", 12, { 30, 1.3f, 2, .55f, 6, 0, 0, .5f, 0, 3, 1.6f, 2, 9, 1, .9f, 0, 0, 0, 1, 0 }, { 0xa8adb0, 0xc03a2a, 0xe6e8e6 } },
+    { "lattice cell tower", 12, { 42, 4.4f, 0, .72f, 14, 0, 0, .5f, 0, 3, 2, 3, 6, 3, 1.5f, 2, 0, 0, 1, 0 }, { 0xa4a9ac, 0xc03a2a, 0xe6e8e6 } },
+    { "cell tower in disguise", 12, { 24, 1, 2, .5f, 6, 0, 0, .5f, 0, 1, 0, 1, 9, 0, 1, 0, 0, 0, 0, 1 }, { 0x5c4636, 0xc03a2a, 0x4c5e40 } },
+    { "relay tower", 12, { 48, 7, 1, .62f, 12, 0, 0, .5f, 3, 3, 4, 0, 3, 9, 3.2f, 0, 0, 0, 2, 0 }, { 0xb0b0a8, 0xc03a2a, 0xeceae2 } },
+    { "ham radio mast", 12, { 16, .45f, 0, 0, 14, 0, 2, .45f, 0, 1, 1.5f, 0, 3, 0, 1, 7, 0, 0, 0, 0 }, { 0xb4b6b4, 0xc03a2a, 0xe8e6e0 } },
+    { "rooftop antenna", 12, { 3.4f, .1f, 2, 0, 3, 0, 0, .4f, 0, 0, 0, 0, 3, 1, .8f, 5, 0, 0, 0, 0 }, { 0xa8a8a4, 0xc03a2a, 0xd8d6d0 } },
+    { "satellite dish", 12, { 3, 1.1f, 2, .2f, 3, 0, 0, .5f, 0, 1, 0, 0, 3, 0, 1, 0, 6, 0, 0, 0 }, { 0x9ca0a2, 0xc03a2a, 0xf0efea } },
+    { "radio telescope", 12, { 13, 11, 1, .4f, 5, 0, 0, .5f, 1, 2, 0, 0, 3, 0, 1, 0, 28, 0, 0, 0 }, { 0xc4c6c4, 0xc03a2a, 0xf4f3ee } },
+    { "forgotten radio mast", 12, { 38, 1.1f, 0, .1f, 18, .5f, 1, .5f, 0, 2, 3, 0, 3, 1, 2, 2, 0, 6, 0, 0 }, { 0x8a6a52, 0x9a4a36, 0xa89a86 } },
+    // height, thick, on, arms, arm, wires, insulators, top wire, cables, sag, thick, balls, every, cans, crooked, torn, birds, clears, poles, bends
+    { "telephone poles", 13, { 8.5f, .3f, 0, 1, 1.1f, 4, .12f, 0, 1, .018f, 2.4f, 0, 34, 0, .25f, 0, .4f, 2, 3, .1f }, { 0x6e5844, 0x7fa39a, 0x26282a } },
+    { "power poles", 13, { 11, .36f, 0, 1, 1.3f, 3, .2f, 0, 3, .02f, 2.6f, 0, 38, .5f, .12f, 0, .25f, 3, 3, 0 }, { 0x77624c, 0xa8a49a, 0x26282a } },
+    { "concrete poles", 13, { 13, .5f, 1, 2, 1.1f, 2, .3f, 0, 1, .02f, 2.6f, 0, 44, 0, 0, 0, .1f, 3, 3, 0 }, { 0xb4b0a6, 0x7c5a48, 0x2a2c2e } },
+    { "two-pole line", 13, { 19, .5f, 3, 1, 5, 3, 1.4f, 0, 0, .028f, 3.2f, 0, 80, 0, .05f, 0, 0, 7, 3, 0 }, { 0x6a523e, 0x8a9a9c, 0x34383a } },
+    { "high voltage pylons", 13, { 44, 8, 4, 3, 8, 2, 2.6f, 1, 0, .035f, 4.4f, 0, 110, 0, 0, 0, 0, 9, 2, 0 }, { 0x9aa0a2, 0x6c8478, 0x3a3e40 } },
+    { "pylons over a river", 13, { 66, 13, 4, 2, 11, 4, 3.4f, 1, 0, .05f, 5, .7f, 200, 0, 0, 0, 0, 14, 2, 0 }, { 0xb8b4aa, 0x6c8478, 0x3a3e40 } },
+    { "slim steel pylons", 13, { 30, 1.5f, 2, 3, 3.6f, 2, 1.8f, 1, 0, .03f, 3.8f, 0, 85, 0, 0, 0, 0, 7, 2, 0 }, { 0xb4babc, 0x84766c, 0x3a3e40 } },
+    { "forgotten line", 13, { 8, .3f, 0, 2, .9f, 4, .12f, 0, 1, .035f, 2.4f, 0, 32, 0, 1, .9f, .5f, 0, 4, .15f }, { 0x857a6c, 0x86a89c, 0x2c2a28 } },
 };
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
@@ -994,6 +1019,7 @@ static const Preset* preset(const std::string& name) {
         if (name == p.name) return &p;
     return 0;
 }
+static Made roadPoles() { return madeOf(*preset("telephone poles")); }
 static const Preset& firstOf(int kind) {
     for (const Preset& p : PRESETS)
         if (p.kind == kind) return p;

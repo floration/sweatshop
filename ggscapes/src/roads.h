@@ -24,13 +24,14 @@ static const float ROAD_REACH = 46; // how far to the side a road can change the
 
 static FlowP flowOf(const Road& r, float ox = 0, float oz = 0) { // moved by so much
     auto f = std::make_shared<grow::Flow>();
-    grow::trace(r.dots, *f);
+    grow::follow(r.dots, r.q, *f);
     grow::dress(*f, r.q);
     f->borderA = r.borderA;
     f->borderB = r.borderB;
     f->freeA = !r.borderA;
     f->freeB = !r.borderB;
     for (auto& s : f->s) s.x += ox, s.z += oz;
+    for (auto& p : f->posts) p.p.x += ox, p.p.z += oz;
     f->x0 += ox;
     f->x1 += ox;
     f->z0 += oz;
@@ -308,12 +309,29 @@ struct Laying { // how a tile is looked at
         x -= TILE * floorf((x - cut.x) / TILE + .5f);
         z -= TILE * floorf((z - cut.z) / TILE + .5f);
     }
+    // Does something at x, z that is so big reach into the piece? walls: what has to be cut off it, counted from x, z.
+    bool reaches(float& x, float& z, float reach, std::vector<vec3>& walls) const {
+        nearCut(x, z);
+        float dx = x - cut.x, dz = z - cut.z, R = cut.half;
+        if (!(cut.round ? dx * dx + dz * dz < (R + reach) * (R + reach) : fabsf(dx) < R + reach && fabsf(dz) < R + reach)) return false;
+        if (cut.has(x, z, reach + 6)) return true;
+        int k = cut.round ? 96 : 4;
+        for (int e = 0; e < k; e++) {
+            float w = 2 * PI * e / k, cx = k == 4 ? (e == 0 ? 1.0f : e == 2 ? -1.0f : 0.0f) : cosf(w), cz = k == 4 ? (e == 1 ? 1.0f : e == 3 ? -1.0f : 0.0f) : sinf(w), rr = cut.round ? R * cosf(PI / k) : R;
+            float far_ = dx * cx + dz * cz;
+            if (far_ + reach + 6 < rr) continue;
+            walls.push_back(V(cx, rr - far_, cz));
+        }
+        return true;
+    }
 };
 static bool bulky(const Part& p) { // a building: it has to stand clear with its walls, not only with its middle
     if (p.mat == MAT_WALL || p.mat == MAT_SLAB || p.mat == MAT_NEON) return true;
     const std::string& n = lib().m[p.mesh].name;
     return !n.compare(0, 9, "grow:hous") || !n.compare(0, 9, "grow:towe") || !n.compare(0, 9, "grow:wall");
 }
+
+#include "wires.h"
 
 // Lay these roads over a tile. first: the number of the first one, for whoever clicks on it (below 0: they came from the nodes).
 // goneAt says whether something beside the road was taken away by hand.
@@ -332,6 +350,7 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
     bool dug = false;
     for (size_t ri = 0; ri < roads.size(); ri++) {
         const Road& rd = *roads[ri];
+        if (isLine(rd.q)) continue; // those come last, see wires.h
         FlowP fp = flowOf(rd, L.endless ? (rd.tx - L.tx) * TILE : 0, L.endless ? (rd.tz - L.tz) * TILE : 0);
         Flow& f = *fp;
         if (f.s.size() < 2) continue;
@@ -413,7 +432,10 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
             o.road[k] = tmin(o.road[k], tmax(0.0f, sd[k] - f.half + 3.4f));
         }
     }
-    if (o.flows.size() == old) return;
+    if (o.flows.size() == old) {
+        layWires(o, roads, byHand, L, old);
+        return;
+    }
     if (dug) {
         o.lo = 1e9f;
         o.hi = -1e9f;
@@ -548,18 +570,7 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
             if (L.cut.on) {
                 px = mid.x;
                 pz = mid.z;
-                L.nearCut(px, pz);
-                float dx = px - L.cut.x, dz = pz - L.cut.z, R = L.cut.half;
-                own = L.cut.round ? dx * dx + dz * dz < (R + reach) * (R + reach) : fabsf(dx) < R + reach && fabsf(dz) < R + reach;
-                if (own && !L.cut.has(px, pz, reach + 6)) {
-                    int k = L.cut.round ? 96 : 4;
-                    for (int e = 0; e < k; e++) {
-                        float w = 2 * PI * e / k, cx = k == 4 ? (e == 0 ? 1.0f : e == 2 ? -1.0f : 0.0f) : cosf(w), cz = k == 4 ? (e == 1 ? 1.0f : e == 3 ? -1.0f : 0.0f) : sinf(w), rr = L.cut.round ? R * cosf(PI / k) : R;
-                        float far_ = dx * cx + dz * cz;
-                        if (far_ + reach + 6 < rr) continue;
-                        walls.push_back(V(cx, rr - far_, cz));
-                    }
-                }
+                own = L.reaches(px, pz, reach, walls);
             }
             if (!own) continue;
             Digest key;
@@ -644,6 +655,7 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
             }
         }
     }
+    layWires(o, roads, byHand, L, old);
 }
 
 // ---- finding a way

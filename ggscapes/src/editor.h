@@ -7,7 +7,7 @@ static const char* const TOOL_ABOUT[T_COUNT] = {
     "", "Click a thing to choose it. Drag it to put it somewhere else, Del takes it away.", "Click the ground to put one down. Cards under Objects choose what.",
     "Hold to push the ground up.", "Hold to press the ground down.", "Hold to take the edges off.", "Hold to bring everything to the height where you started.",
     "Hold to color the ground.", "Hold to take away whatever stands there.", "Hold to bring back what the land was like before you touched it.",
-    "Click from place to place, double click at the end. Click a road to choose it, drag its dots, click on it for one more. Shift starts a new one on it.",
+    "Roads and power lines. Click from place to place, double click at the end. Click one to choose it, drag its dots, click on it for one more. Shift starts a new one on it.",
 };
 void App::setTool(int t) {
     if (t != tool) endRoad();

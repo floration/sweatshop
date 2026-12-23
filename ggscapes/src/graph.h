@@ -96,7 +96,7 @@ static const NodeDef NODES[N_COUNT] = {
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "above water", 0, 1, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
         { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED },
       { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1 }, { 0, 0, 0, 0, YESNO } },
-    { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 5,
+    { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 5,
       { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED }, { 5, .3f, .8f, .5f, 1 }, {} },
 };
 static int nodeType(const std::string& id) {
@@ -853,7 +853,7 @@ static bool roadStyle(const std::string& what, grow::Made& q) { // "grown:countr
     std::string n = what.substr(c + 1);
     if (const grow::Preset* p = grow::preset(n)) q = grow::madeOf(*p);
     else if (!grow::parse(n, q)) return false;
-    return q.kind == grow::K_ROAD;
+    return grow::isLaid(q);
 }
 // Plans them: which places are joined, and by which way. What they do to the ground comes later, in layRoads.
 static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Eval& e, TileData& o) {
@@ -865,10 +865,38 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
         y = o.ground(x, z);
         return true;
     };
-    for (size_t gi = 0; gi < g.n.size(); gi++) {
+    std::vector<int> over[4]; // where something crosses each border already
+    for (size_t turn = 0; turn < 2 * g.n.size(); turn++) { // roads first, then the power lines: those keep off them
+        const size_t gi = turn % g.n.size();
+        for (size_t i = 0; turn == g.n.size() && i < flows.size(); i++) // no road stops a few steps before another
+            for (int c = 0; c < 2; c++) {
+                const Road& me = *o.lanes[i];
+                if (c ? me.borderB : me.borderA) continue;
+                const vec3 p = c ? me.dots.back() : me.dots.front();
+                vec3 to = p;
+                float best = 11, y;
+                bool joined = false;
+                for (size_t j = 0; j < flows.size(); j++) {
+                    float s = 0, of = 0, d = j == i ? 11 : flows[j]->nearest(p.x, p.z, wrap, 11, s, of);
+                    joined = joined || d < flows[j]->half + 1;
+                    if (d >= best) continue;
+                    best = d;
+                    auto k = flows[j]->at(s);
+                    float dx = k.x - p.x, dz = k.z - p.z;
+                    if (!endless) dx -= TILE * floorf(dx / TILE + .5f), dz -= TILE * floorf(dz / TILE + .5f);
+                    to = V(p.x + dx, 1, p.z + dz);
+                }
+                if (joined || best >= 11 || !H(to.x, to.z, y)) continue;
+                auto rd = std::make_shared<Road>(me);
+                rd->dots.insert(c ? rd->dots.end() : rd->dots.begin(), to);
+                flows[i] = flowOf(*rd);
+                o.lanes[i] = rd;
+            }
         const Node& nd = g.n[gi];
         grow::Made style;
         if (nd.type != N_ROADS || nd.off || !roadStyle(nd.what, style)) continue;
+        const bool wires = grow::isLine(style);
+        if (wires != (turn >= g.n.size())) continue;
         std::shared_ptr<Field> m = e.get((int)gi);
         const u32 ss = seed * 6151u + (u32)nd.v[4] * 3571u + 9173u;
         u32 r = hash2(endless ? tx : 0, endless ? tz : 0, ss) | 1;
@@ -895,8 +923,11 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
                     int i = 36 + (int)(rnd01(q) * (GN - 72));
                     auto h = [&](int k) { return ew ? o.h[k * GW + edge] : o.h[edge * GW + k]; };
                     float bad = fabsf(h(i + 4) - h(i - 4)) + (h(i) < o.water + .8f ? 40 : 0) + c * .05f;
+                    for (int w : over[s])
+                        if (wires && abs(w - i) * GCELL < 20) bad += 100; // a road goes out there, and the neighbor knows that too
                     if (bad < best) best = bad, at = i;
                 }
+                over[s].push_back(at);
                 float p = at * GCELL, in = high ? TILE - B : B, out = high ? TILE : 0;
                 Stop k = { ew ? in : p, ew ? p : in, ew ? out : p, ew ? p : out, true, false };
                 st.push_back(k);
@@ -922,6 +953,10 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
             Stop k = { t.x, t.z, 0, 0, false, false };
             bool ok = have < want;
             for (const Stop& q : st) ok = ok && dist(k, q) > apart;
+            for (size_t f = 0; wires && ok && f < flows.size(); f++) { // no pole on a road
+                float s = 0, of = 0, reach = flows[f]->all + style.v[grow::LN_W] * .5f + 2;
+                ok = grow::isLine(flows[f]->q) || !flowNear(*flows[f], t.x, t.z, reach, wrap) || flows[f]->nearest(t.x, t.z, wrap, reach, s, of) >= reach;
+            }
             if (ok) st.push_back(k), have++;
         }
         if (st.size() < 2) continue;
@@ -960,6 +995,11 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
                 best = d;
                 auto k = f->at(s);
                 mid = V(x + k.dz * of, 1, z - k.dx * of);
+                if (!f->closed && (s < .01f || s > f->len - .01f)) { // beyond its end: that is where to go on from, not next to it
+                    float dx = k.x - x, dz = k.z - z;
+                    if (!endless) dx -= TILE * floorf(dx / TILE + .5f), dz -= TILE * floorf(dz / TILE + .5f);
+                    mid = V(x + dx, 1, z + dz);
+                }
             }
             return best < 1e8f;
         };
@@ -971,7 +1011,7 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
                 int hit = -1, ends = 0;
                 bool far_ = false;
                 for (size_t i = 0; i < flows.size(); i++)
-                    for (int c = 0; c < 2; c++) {
+                    for (int c = 0; c < 2 && grow::isLine(flows[i]->q) == wires; c++) {
                         const auto& q = c ? flows[i]->s.back() : flows[i]->s.front();
                         float dx = q.x - p.x, dz = q.z - p.z;
                         if (!endless) dx -= TILE * floorf(dx / TILE + .5f), dz -= TILE * floorf(dz / TILE + .5f);
@@ -998,7 +1038,7 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
             }
             auto rd = std::make_shared<Road>();
             rd->q = style;
-            rd->q.seed = style.seed + (u32)o.lanes.size() * 13;
+            if (!wires) rd->q.seed = style.seed + (u32)o.lanes.size() * 13;
             rd->tx = tx;
             rd->tz = tz;
             rd->dots = dots;
@@ -1014,6 +1054,15 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
             for (int i = 0; i < 3; i++) d.push_back(mix(V(s.bx, 1, s.bz), V(s.x, 1, s.z), i / 3.0f));
             return d;
         };
+        if (wires) { // straight from place to place
+            for (const Link& l : take) {
+                const Stop &A = st[l.a], &Z = st[l.b];
+                vec3 a = A.out ? V(A.bx, 0, A.bz) : V(A.x, 0, A.z), b = Z.out ? V(Z.bx, 0, Z.bz) : V(Z.x, 0, Z.z);
+                if (!endless) b.x -= TILE * floorf((b.x - a.x) / TILE + .5f), b.z -= TILE * floorf((b.z - a.z) / TILE + .5f);
+                put({ a, b }, A.out, Z.out);
+            }
+            continue;
+        }
         for (const Link& l : take) {
             Stop &A = st[l.a], &Z = st[l.b];
             vec3 a = V(A.x, 0, A.z), b = V(Z.x, 0, Z.z), mid = a;
