@@ -45,9 +45,9 @@ vec4 stone(int mat) {
         const float m = min(h.x, h.y), in_ = -rect(vu - vec2(0.8, 1.4) * S * min(1.0, m / (5.0 * S)), h, vb.z); vec3 c = m > 6.0 * S ? mix(vc.rgb, granite(px / S, vc.rgb), 0.45) : vc.rgb; c *= mix(vec3(0.80, 0.74, 0.82), vec3(1), smoothstep(-1.0 * S, min(6.0 * S, m), in_)); c += 0.05 * smoothstep(-1.5, 0.0, d) * step(0.0, vu.y);
         return over(vec4(1, 0.985, 0.97, 0.7 * clamp(1.0 - abs(d - 0.5), 0.0, 1.0) * step(0.0, vu.y)), c, clamp(0.5 - d, 0.0, 1.0));
     }
-    // 7: a cube to take hold of; 8: the little palace. Four looks at each pixel keep their edges smooth.
-    vec4 sum = vec4(0); for (int i = 0; i < 4; i++) { const vec2 p = vu + (vec2(i & 1, i >> 1) - 0.5) * 0.5; vec4 q = vec4(0); if (mat == 7) block(p, vec2(0, -0.48 * h.x), h.x * 0.92, h.x * 0.95, vc.rgb, q); else q = palace((p - vec2(0, h.y)) * 156.0 / (2.0 * h.y) + vec2(0, 25), vec3(0.985, 0.925, 0.895), vc.rgb); sum += vec4(q.rgb * q.a, q.a); }
-    if (mat == 7) r.a = 0.30 * exp(-max(length(vu - vec2(1.5, 3.0) * S) - h.x * 0.7, 0.0) / (2.0 * S)); return sum.a > 0.0 ? over(r, sum.rgb / sum.a, sum.a / 4.0) : r;
+    // 7: a cube to take hold of. Four looks at each pixel keep their edges smooth.
+    vec4 sum = vec4(0); for (int i = 0; i < 4; i++) { const vec2 p = vu + (vec2(i & 1, i >> 1) - 0.5) * 0.5; vec4 q = vec4(0); block(p, vec2(0, -0.48 * h.x), h.x * 0.92, h.x * 0.95, vc.rgb, q); sum += vec4(q.rgb * q.a, q.a); }
+    r.a = 0.30 * exp(-max(length(vu - vec2(1.5, 3.0) * S) - h.x * 0.7, 0.0) / (2.0 * S)); return sum.a > 0.0 ? over(r, sum.rgb / sum.a, sum.a / 4.0) : r;
 }
 void main() {
     if (vb.x < -3.5) { o = vec4(textureLod(shot, vu, 0.0).rgb, vc.a); return; }

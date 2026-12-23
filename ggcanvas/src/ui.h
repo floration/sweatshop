@@ -10,8 +10,8 @@ static u32 rgba(int r, int g, int b, int a = 255) { return (u32)r | (u32)g << 8 
 static u32 fade(u32 c, float k) { return (c & 0xffffff) | (u32)((c >> 24) * k) << 24; }
 // Pastel stone. Coral marks what is chosen, and C_NOTE is the same for writing, dark enough to read on marble.
 static const u32 C_PANEL = rgba(246, 235, 229), C_BASE = rgba(238, 226, 228), C_WELL = rgba(219, 207, 217), C_BTN = rgba(250, 242, 234), C_HOT = rgba(255, 226, 209), C_TEXT = rgba(70, 54, 82), C_DIM = rgba(106, 89, 116), C_PICK = rgba(242, 163, 142), C_INK = rgba(66, 40, 58), C_LINE = rgba(204, 188, 204), C_NOTE = rgba(172, 66, 58), C_FILL = rgba(143, 186, 188), C_VEIL = rgba(214, 200, 216, 176);
-// What a box is made of (ui.frag): marble wall, slab with a shadow, block, block pushed in, hollow, granite, cube, palace
-enum { M_MARBLE = 1, M_SLAB, M_BLOCK, M_PRESSED, M_HOLLOW, M_GRANITE, M_CUBE, M_PALACE };
+// What a box is made of (ui.frag): marble wall, slab with a shadow, block, block pushed in, hollow, granite, cube
+enum { M_MARBLE = 1, M_SLAB, M_BLOCK, M_PRESSED, M_HOLLOW, M_GRANITE, M_CUBE };
 
 struct UI {
     App& a; Font font; std::vector<UiV> v; float s = 1, user = 1, built = 0; int W = 1600, H = 900;
@@ -102,7 +102,7 @@ struct UI {
         if (way > 0) shaded({ r.x + r.w, r.y, w, r.h }, d, n, n, d); else if (way < 0) shaded({ r.x - w, r.y, w, r.h }, n, d, d, n); else shaded({ r.x, r.y - w, r.w, w }, n, n, d, d);
     }
     void left() {
-        Rect p = { 0, 0, 226 * s, (float)H }; box(p, C_PANEL); edge({ 221 * s, 0, 5 * s, (float)H }, C_SIDE, C_SIDE2, 1); slab({ 168 * s, 4 * s, 42 * s, 52 * s }, C_PICK, 0, -M_PALACE, 0); float x = 12 * s, w = 202 * s, y = 32 * s; text(x, y, "ggcanvas", C_TEXT, 2); y += 24 * s; text(x, y, "Paint", C_DIM, 1); y += 8 * s; float hw = (w - 6 * s) / 2, bh = 26 * s;
+        Rect p = { 0, 0, 226 * s, (float)H }; box(p, C_PANEL); edge({ 221 * s, 0, 5 * s, (float)H }, C_SIDE, C_SIDE2, 1); float x = 12 * s, w = 202 * s, y = 32 * s; text(x, y, "ggcanvas", C_TEXT, 2); y += 24 * s; text(x, y, "Paint", C_DIM, 1); y += 8 * s; float hw = (w - 6 * s) / 2, bh = 26 * s;
         for (int i = 0; i < NTYPE; i++) { Rect r = { x + (i & 1) * (hw + 6 * s), y + (i / 2) * (bh + 5 * s), hw, bh }; if (button(r, TYPE[i].name, a.type == i, TYPE[i].note)) a.setType(i); } y += 3 * (bh + 5 * s) + 15 * s; text(x, y, "Tool", C_DIM, 1); y += 8 * s;
         // six drawers of tools. The drawer follows when a tool is picked some other way.
         if (drawTool != a.tool) { bool in = false; for (int i = 0; i < DRAWER[drawer].n; i++) in = in || DRAWER[drawer].t[i] == a.tool; if (!in) drawer = drawerOf(a.tool); drawTool = a.tool; }
@@ -272,7 +272,6 @@ struct UI {
             const Rack& K = RACK[c]; const float cx = x + tmin(c, 3) * (cw + 8 * s), cy = y + (c == 4 ? (RACK[3].n + 1.2f) * rh : 0) + 8 * s; text(cx, cy, K.name, C_DIM);
             for (int j = 0; j < K.n; j++) { const int i = K.s[j]; const Rect q = { cx, cy + 9 * s + j * rh, cw, rh - 3 * s }; const int k = ++id; if (hit(q, k)) newSup = seen = i; const bool on = newSup == i; if (hot == k) seen = i; box(q, on ? C_PICK : hot == k ? C_HOT : C_BTN, 4 * s); float R3[3] = {}; for (int d = 0; d < 3; d++) for (int b = 0; b < 8; b++) R3[d] += g_W[d][b] * SUPPORT[i].R[b]; chip({ q.x + 5 * s, q.y + 4 * s, 28 * s, q.h - 10.5f * s }, packRGB({ R3[0], R3[1], R3[2] })); text(q.x + 42 * s, q.y + q.h / 2 + font.px[0] * .48f, SUPPORT[i].name, on ? C_INK : C_TEXT); }
         }
-        slab({ x + 3 * (cw + 8 * s) + 66 * s, y + 10.2f * rh, 84 * s, 84 * s }, C_PICK, 0, -M_PALACE, 0);
         // the one under the mouse, or else the one picked: what it is like to paint on
         y += 13 * rh + 36 * s; { const Support& S = SUPPORT[seen]; box({ x, y - 9 * s, w, 1 }, C_LINE); y += 12 * s; float tx = text(x, y, S.name, C_TEXT, 1); if (seen != BATH) { char b[120]; snprintf(b, 120, "%s, %s", S.relief < 12 ? "smooth" : S.relief < 30 ? "fine tooth" : S.relief < 60 ? "medium tooth" : S.relief < 110 ? "coarse" : "very coarse", S.soak < .1f ? "sealed" : S.soak < .5f ? "soaks slowly" : S.soak < 1 ? "absorbent" : "very absorbent"); text(tx + 14 * s, y, b, C_PICK); } y += 19 * s; text(x, y, S.note, C_DIM); y += 16 * s; } const float z = cellZ(); const int blk = a.vk.blockFor(z, SHEETS[newSize]); { char b[160], q[24]; snprintf(q, 24, "%.3g mm", .2f / z); slider({ x, y, 440 * s, 32 * s }, "Resolution", q, cell, 0, NCELLMM - 1, 1);
             // what a fully painted sheet takes, and whether the card can hold all of that at once
