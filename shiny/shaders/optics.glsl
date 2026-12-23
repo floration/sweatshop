@@ -3,6 +3,12 @@ struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl, sell, b0, b1, b2; };   /
 layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 #include "pocket.glsl"
+#ifndef SPLITS   // trace.frag may say that this stone has none of these, and then the compiler drops them
+#define SPLITS true
+#define POCKETS true
+#define COATS true
+#define GROOVES true
+#endif
 const int FX_ZONES = 2, FX_PLEO = 3, FX_OPAL = 4, FX_SHEEN = 5, FX_NEEDLES = 6, FX_HAZE = 7, FX_METAL = 8, FX_SOLID = 9;
 const float PI = 3.14159265;
 Gem q; int mode, cnt, base; float lam; vec3 bw;   // bw: how much of red, green and blue this wavelength belongs to
@@ -63,7 +69,7 @@ float absorb(vec3 p, vec3 d, float t) {
     if (k == FX_PLEO) a = mix(a, rgb(q.c2.xyz), smoothstep(.15, .75, d.x * d.x)); return a;
 }
 float fog() { return int(q.fx.x + .5) == FX_HAZE && mode != 5 ? (q.fx.y > 1. ? 4.5 : .16 * pow(550. / lam, 4.)) : 0.; }   // gummy: thick fog. aerogel: the same scattering that makes the sky blue
-vec3 grooves(int f) { return pl[(base + f) * 2 + 1].yzw * (lam * 1e-3); }   // what fine grooves on a facet add to the sideways part of every wave that crosses it, either way: the grating law, with all the light in one order
+vec3 grooves(int f) { if (!GROOVES) return vec3(0); return pl[(base + f) * 2 + 1].yzw * (lam * 1e-3); }   // what fine grooves on a facet add to the sideways part of every wave that crosses it, either way: the grating law, with all the light in one order
 vec2 amps(float ci, float ct, float n1, float n2) { return vec2((n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct)); }
 float metal(vec3 p, vec3 n, float ci) {   // how much of this wavelength a metal sends back
     float r = rgb(q.c2.xyz); if (q.c2.x > .99) r = mix(.36, .97, smoothstep(470., 590., lam));   // gold: its electrons swallow blue
@@ -83,7 +89,7 @@ void turn(inout vec4 S, inout vec3 X, vec3 dir, vec3 to) { float c = dot(X, to),
 vec4 mueller(vec4 S, float s, float p, float c, float v) { float A = .5 * (s + p), B = .5 * (s - p); return vec4(S.x * A + S.y * B, S.x * B + S.y * A, S.z * c - S.w * v, S.z * v + S.w * c); }
 // the wave inside after a facet. kt: the part of the wave vector along the facet, which never changes. m: outward normal
 void inside(vec3 kt, vec3 m, float n, inout vec4 S, inout vec3 X, out vec3 k, out vec3 d) {
-    float sg = q.sell.z, kk = dot(kt, kt), qo = sqrt(max(n * n - kk, 0.)); k = kt - m * sg * qo; d = sg * k / n; float sp = q.fx.z; if (sp == 0.) return;
+    float sg = q.sell.z, kk = dot(kt, kt), qo = sqrt(max(n * n - kk, 0.)); k = kt - m * sg * qo; d = sg * k / n; float sp = q.fx.z; if (!SPLITS || sp == 0.) return;
     const vec3 ax = normalize(vec3(1., .25, .35)); vec3 eo = cross(d, ax); float le = length(eo); if (le < 1e-3) return; eo /= le; turn(S, X, d, eo); float po = clamp(.5 * (1. + S.y / max(S.x, 1e-6)), 0., 1.);
     if (rnd() < po) { S = vec4(S.x, S.x, 0., 0.); return; }   // the ordinary ray
     float ne = n + sp, iE = 1. / (ne * ne), gg = 1. / (n * n) - iE, ma = dot(m, ax), ka = dot(kt, ax), A = iE + gg * ma * ma, B = gg * ma * ka, D = B * B - A * (iE * kk + gg * ka * ka - 1.); S = vec4(S.x, -S.x, 0., 0.); if (D < 0.) return;
@@ -91,7 +97,7 @@ void inside(vec3 kt, vec3 m, float n, inout vec4 S, inout vec3 X, out vec3 k, ou
 }
 
 // ---- what was put on the outside. c2.w: 1 a clear film (gl.w nanometers thick) on every facet, of index 2.4, or 1.38 on stones past 2, where 2.4 would hardly show; behind the stone 2 silver foil, 3 gold foil, 4 colored foil (b0.w, b1.w, b2.w), 5 black paint
-int coatOf() { return int(q.c2.w + .5); }
+int coatOf() { return COATS ? int(q.c2.w + .5) : 0; }
 bool backed(vec3 m) { return coatOf() > 1 && m.z < -.02; }
 vec2 edge(float ci, float ct, float n1, float n2) {   // what a facet reflects, for both polarizations. A film adds the light from its two sides wave by wave, so each color gets its own answer
     vec2 a = amps(ci, ct, n1, n2); if (coatOf() != 1) return a * a; float nf = max(n1, n2) > 2. ? 1.38 : 2.4; float cf = sqrt(max(1. - n1 * n1 * (1. - ci * ci) / (nf * nf), 1e-4)); vec2 r = amps(ci, cf, n1, nf), s = amps(cf, ct, nf, n2), x = 2. * r * s * cos(4. * PI * nf * cf * q.gl.w / lam); return (r * r + s * s + x) / (1. + r * r * s * s + x);
