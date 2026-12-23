@@ -378,8 +378,21 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
             t += "\n";
             b.insert(b.end(), t.begin(), t.end());
         }
+        for (const Life& m : bake->life) {
+            char q[200];
+            snprintf(q, sizeof q, "life=%d %d %.6g %.6g %.6g %.6g %.6g %.6g %.6g", m.kind, m.seed, m.many, m.size, m.high, m.speed, m.c.x, m.c.y, m.c.z);
+            std::string t = q;
+            for (float x : m.f) snprintf(q, sizeof q, " %.3g", x), t += q;
+            t += "\n";
+            b.insert(b.end(), t.begin(), t.end());
+        }
+        if (bake->see > 0 || !bake->roof.empty()) {
+            char q[200];
+            const int k = snprintf(q, sizeof q, "cave=%d %.6g %.6g %.6g %.6g %.6g %.6g\n", (int)!bake->roof.empty(), bake->dark, bake->lamp, bake->mist, bake->damp, bake->see, bake->deepDark);
+            b.insert(b.end(), q, q + k);
+        }
         Cut c = cutOf(s.lay);
-        int x0 = tmax(0, (int)((c.x - c.half) / GCELL) - 2), z0 = tmax(0, (int)((c.z - c.half) / GCELL) - 2), x1 = tmin(GN, (int)((c.x + c.half) / GCELL) + 3),
+        int x0 =tmax(0, (int)((c.x - c.half) / GCELL) - 2), z0 = tmax(0, (int)((c.z - c.half) / GCELL) - 2), x1 = tmin(GN, (int)((c.x + c.half) / GCELL) + 3),
             z1 = tmin(GN, (int)((c.z + c.half) / GCELL) + 3);
         std::vector<Part> ps;
         for (const Part& p : bake->parts)
@@ -414,6 +427,13 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
         raw(ps.data(), ps.size() * sizeof(Part));
         raw(lamps.data(), lamps.size() * 12);
         raw(beacons.data(), beacons.size() * 12);
+        for (int z = z0; z <= z1 && !bake->roof.empty(); z++)
+            for (int x = x0; x <= x1; x++) {
+                const int i = z * GW + x;
+                const float q[3] = { bake->roof[i], bake->hole[i], bake->open[i] };
+                raw(q, 12);
+                raw(&bake->roofGpu[i], sizeof(GroundV));
+            }
     }
     return save_(path, b.data(), b.size());
 }
@@ -425,7 +445,7 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     size_t at = 0;
     bool first = true, known = true;
     std::vector<std::string> meshes;
-    int e[4] = {}, hang = 0, nb = 0;
+    int e[4] = {}, hang = 0, nb = 0, roofed = 0;
     size_t np = 0, nl = 0, nc = 0;
     float base = 0;
     bool old = false; // from before the ground had a color of its own
@@ -485,6 +505,22 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
                 m.f.push_back(x);
             }
             if (m.f.size() == (size_t)AirMask::N * AirMask::N) bake.air.push_back(m);
+        } else if (k == "life") {
+            Life m;
+            int used = 0;
+            if (sscanf(v.c_str(), "%d %d %f %f %f %f %f %f %f%n", &m.kind, &m.seed, &m.many, &m.size, &m.high, &m.speed, &m.c.x, &m.c.y, &m.c.z, &used) != 9) return false;
+            m.kind = tmax(0, tmin(m.kind, LI_N - 1));
+            if (!(m.many >= 0 && m.many <= 200 && m.size > .01f && m.size < 50 && m.high >= 0 && m.high <= 1 && m.speed >= 0 && m.speed < 50)) return false;
+            char* to = 0;
+            for (const char* p = v.c_str() + used; m.f.size() < (size_t)AirMask::N * AirMask::N; p = to) {
+                const float x = strtof(p, &to);
+                if (to == p || !(x >= 0 && x <= 1)) break;
+                m.f.push_back(x);
+            }
+            if (m.f.size() == (size_t)AirMask::N * AirMask::N) bake.life.push_back(m);
+        } else if (k == "cave") {
+            if (sscanf(v.c_str(), "%d %f %f %f %f %f %f", &roofed, &bake.dark, &bake.lamp, &bake.mist, &bake.damp, &bake.see, &bake.deepDark) != 7) return false;
+            bake.deepDark = tmax(1.0f, bake.deepDark);
         } else if (k == "water") {
             int g;
             if (sscanf(v.c_str(), "%f %f %f %f %d", &bake.water, &bake.waterCol.x, &bake.waterCol.y, &bake.waterCol.z, &g) != 5) return false;
@@ -563,7 +599,7 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     if (meshes.empty()) return true;
     const size_t GB = old ? OLD_GROUND : sizeof(GroundV), PB = old ? OLD_PART : sizeof(Part);
     if (e[0] < 0 || e[1] < 0 || e[2] > GN || e[3] > GN || e[2] < e[0] || e[3] < e[1] || np > 1000000 || nl > 1000000 || nc > 1000000) return false;
-    size_t cells = (size_t)(e[2] - e[0] + 1) * (e[3] - e[1] + 1), need = cells * (GB + 8) + np * PB + (nl + nc) * 12;
+    size_t cells = (size_t)(e[2] - e[0] + 1) * (e[3] - e[1] + 1), need = cells * (GB + 8 + (roofed ? 12 + sizeof(GroundV) : 0)) + np * PB + (nl + nc) * 12;
     if (at + need > d.size()) return false;
     bake.hang = hang != 0;
     bake.base = base;
@@ -602,6 +638,21 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     raw((void*)bake.lamps.data(), nl * 12);
     bake.beacons.resize(nc);
     raw((void*)bake.beacons.data(), nc * 12);
+    if (roofed) {
+        bake.roof.assign(GW * GW, NO_ROOF);
+        bake.hole.assign(GW * GW, 1);
+        bake.open.assign(GW * GW, 1);
+        GroundV up = { base, 1, 0, packSn(0, 0), 0 };
+        bake.roofGpu.assign(GW * GW, up);
+        for (int z = e[1]; z <= e[3]; z++)
+            for (int x = e[0]; x <= e[2]; x++) {
+                const int i = z * GW + x;
+                float q[3];
+                raw(q, 12);
+                bake.roof[i] = q[0], bake.hole[i] = q[1], bake.open[i] = q[2];
+                raw(&bake.roofGpu[i], sizeof(GroundV));
+            }
+    }
     std::vector<int> now(meshes.size(), -2);
     for (Part& p : ps) { // meshes are remembered by name: their numbers move when a new project is imported
         if (p.mesh >= meshes.size()) return false;
@@ -702,6 +753,14 @@ struct Workers {
     }
 };
 
+struct Glim { // something that lights up what is around it
+    vec3 p, c;
+    float r;
+};
+struct Home { // where one group goes round and round, between lo and hi
+    int life, n;
+    float x, z, R, lo, hi, ph;
+};
 struct Live { // a grown tile, ready to draw
     int tx, tz, version, slot;
     unsigned long long used;
@@ -713,8 +772,16 @@ struct Live { // a grown tile, ready to draw
     std::vector<Inst> in;
     std::vector<vec3> mid; // middle of each part, for culling
     std::vector<float> roof; // the highest things on it, for whoever flies over: see air.h
+    // caves and clear water: deep.h
+    std::vector<Glim> glims; // what gives light on it
+    std::vector<Home> homes; // who lives there, and where
+    std::vector<u32> info;   // light, roof and holes for the shaders. Empty: there is nothing of the kind
+    long long lit = -1;      // the neighbors whose light is in it
+    float roofHi = -1e9f;    // the highest place of the roof
 };
 static std::vector<float> roofOf(const TileData& d);
+static void deepReady(Live& l);
+static float motionOf(int mesh, float scale);
 static void ready(Live& l, float block, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>()) { // have: it was put in blocks already
     l.see = block <= 0 ? l.d : have && have->block == block ? have : vox::tile(*l.d, block);
     const TileData& d = *l.see;
@@ -724,13 +791,14 @@ static void ready(Live& l, float block, const std::shared_ptr<TileData>& have = 
     for (size_t i = 0; i < d.parts.size(); i++) {
         const Part& p = d.parts[i];
         Xf m = partXf(p);
-        Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, 0, p.tex, p.seed } };
+        Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, motionOf(i < d.src.size() && p.mat == MAT_VOX ? d.src[i] : p.mesh, 1), p.tex, p.seed } };
         l.in[i] = q;
         vec3 c = p.p;
         if (p.mat == MAT_ROCK) c += m.y * -.5f;
         if (p.mat == MAT_WATER) c += m.y * .5f;
         l.mid[i] = c;
     }
+    deepReady(l);
 }
 
 static bool inView(const ViewDesc& v, vec3 rel, float rad) {
@@ -882,11 +950,16 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
     const ViewDesc& v = f.view;
     const TileData& d = *l.see;
     bool bent = f.surf.shape >= 0;
-    float px = 2 * v.ty / lines;
+    float px = 2 * v.ty / lines, dim = 1e9f; // from here on the water hides how rough something is
+    if (!bent && !cut.on && !d.h.empty()) { // nobody sees further than this
+        const float x = v.cam.x - TILE * floorf(v.cam.x / TILE), z = v.cam.z - TILE * floorf(v.cam.z / TILE);
+        if (d.see > 0 && v.cam.y < d.water) reach = tmin(reach, d.see * 2.4f), dim = d.see * .75f;
+        else if (!d.roof.empty() && v.cam.y < d.roofAt(x, z)) reach = tmin(reach, 300.0f);
+    }
     if (!d.h.empty() && !d.col.empty()) {
         u64 in = 0;
         for (int i = 0; i < 64; i++) {
-            const float* r = d.part[i];
+            const float r[2] = { d.part[i][0], tmax(d.part[i][1], l.roofHi) };
             const vec3 c = V(ox + (i % 8 + .5f) * TILE / 8, (r[0] + r[1]) * .5f, oz + (i / 8 + .5f) * TILE / 8) - v.cam;
             const float rad = sqrtf(TILE * TILE / 128 + (r[1] - r[0]) * (r[1] - r[0]) * .25f) + d.block + 2;
             if (bent || (inView(v, c, rad) && len(c) < reach + rad)) in |= 1ull << i;
@@ -896,26 +969,42 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
             f.tiles.push_back(t);
             f.seen.push_back(in);
         }
+        if (in && !d.roofCol.empty()) {
+            TileDraw u = t;
+            u.off[3] += Renderer::SLOTS;
+            u.water[0] = l.roofHi + 3 * d.block;
+            u.water[3] = 3;
+            f.tiles.push_back(u);
+            f.seen.push_back(in);
+        }
         if (in && d.water > d.lo) {
-            float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : 1.0f };
+            float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : d.see > 0 ? 4.0f : 1.0f };
             memcpy(t.water, w, sizeof w);
             f.tiles.push_back(t);
             f.seen.push_back(in);
         }
     } else if (!d.h.empty()) {
-        float hi = tmax(d.hi, d.water);
+        float hi = tmax(tmax(d.hi, d.water), l.roofHi);
         vec3 c = V(ox + TILE / 2, (d.lo + hi) * .5f, oz + TILE / 2);
         if (!bent && !inView(v, c - v.cam, TILE * .72f + (hi - d.lo) + 60)) return;
         TileDraw t = { { ox, 0, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f }, { 0, 0, 0, 0 } };
         f.tiles.push_back(t);
         f.seen.push_back(~0ull);
+        if (!d.roofGpu.empty()) {
+            TileDraw u = t;
+            u.off[3] += Renderer::SLOTS;
+            u.water[3] = 3;
+            f.tiles.push_back(u);
+            f.seen.push_back(~0ull);
+        }
         if (d.water > d.lo) {
-            float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : 1.0f };
+            float w[4] = { d.water, d.waterCol.x + floorf(d.waterCol.y * 255) * 2, d.waterCol.z, d.glow ? 2.0f : d.see > 0 ? 4.0f : 1.0f };
             memcpy(t.water, w, sizeof w);
             f.tiles.push_back(t);
             f.seen.push_back(~0ull);
         }
     }
+    const bool over = !bent && !cut.on && d.see > 0 && v.cam.y > d.water;
     for (size_t i = 0; i < l.in.size(); i++) {
         const Part& p = d.parts[i];
         if (cut.on && !cut.has(p.ax, p.az, p.ar * .8f)) continue;
@@ -925,13 +1014,16 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
         vec3 rel = f.surf.point(q) - v.cam;
         float d2 = dot(rel, rel), far_ = tmin(reach + p.bound, p.bound / (px * (p.bound < 3.2f ? 2.4f : 1.0f)));
         if (d2 > far_ * far_ || !inView(v, rel, p.bound * (bent ? 1.8f : 1.05f))) continue;
+        float murk = 0; // looking down into clear water: how much of it lies in between
+        if (over && q.y + p.bound < d.water) murk = sqrtf(d2) * (d.water - q.y - p.bound) / (v.cam.y - q.y);
+        if (murk > d.see * 2.2f) continue;
         Inst n = l.in[i];
         n.r[3] += ox;
         n.r[11] += oz;
         const MeshDef& k = lib().m[p.mesh];
         if (p.bound <= 0) continue;
         float turn = p.mat == MAT_VOX ? .36f / p.tex : k.grown ? tmax(p.bound * .012f, .004f) : .13f; // a grown one can be a daisy or a redwood. Blocks get bigger once they are smaller than three pixels
-        f.add(k.far_ >= 0 && d2 * px * px > turn * turn ? k.far_ : p.mesh, n);
+        f.add(k.far_ >= 0 && (d2 * px * px > turn * turn || d2 > dim * dim || murk > d.see * .6f) ? k.far_ : p.mesh, n);
     }
     auto clear = [&](float r) { return expf(-powf(r / f.haze, 2.3f)); };
     for (vec3 q : d.lamps) {
@@ -974,6 +1066,59 @@ static void objectBox(const TileData& d, vec3& lo, vec3& hi) {
     }
     if (d.parts.empty()) lo = hi = V(0, 0, 0);
 }
+// Somewhere inside a cave, or down in clear water, with room around it and a long way to look. at.dist 0: there is no such place
+static Cam camInside(const TileData& d) {
+    Cam best = {};
+    float most = -1e9f;
+    const bool cave = !d.roof.empty(), sea = d.see > 0 && d.water > NO_WATER * .5f;
+    auto wrap = [](float x) { return x - TILE * floorf(x / TILE); };
+    auto space = [&](float x, float z, float& lo, float& hi) { // what one can be in there
+        x = wrap(x), z = wrap(z);
+        lo = d.ground(x, z);
+        hi = tmin(cave ? d.roofAt(x, z) : NO_ROOF, 1e4f);
+        if (!sea) return;
+        if (cave && (hi - tmax(lo, d.water) > 4 || d.water - lo < 5)) lo = tmax(lo, d.water); // over the water, if there is room
+        else hi = tmin(hi, d.water);
+    };
+    float much[32][32] = {}; // how much there is to see in each 16 m
+    for (const Part& p : d.parts)
+        if (p.bound > .8f) much[(int)(wrap(p.p.z) / 16) & 31][(int)(wrap(p.p.x) / 16) & 31] += tmin(p.bound * p.bound, 9.0f);
+    auto there = [&](vec3 p) { return tmin(much[(int)(wrap(p.z) / 16) & 31][(int)(wrap(p.x) / 16) & 31], 50.0f); };
+    for (int j = 0; j < 25; j++)
+        for (int i = 0; i < 25; i++) {
+            const float x = (i + .5f) * TILE / 25, z = (j + .5f) * TILE / 25;
+            float lo, hi;
+            space(x, z, lo, hi);
+            if (hi - lo < 5) continue;
+            const float y = lo + tmin((tmin(hi, lo + 60) - lo) * .45f, sea && !cave ? 9.0f : 7.0f);
+            float far_[24], sum = 0;
+            for (int k = 0; k < 24; k++) {
+                const vec3 to = dirFrom(k * PI / 12, 0);
+                float t = 4;
+                for (; t < 130; t += 4) {
+                    space(x + to.x * t, z + to.z * t, lo, hi);
+                    if (lo > y - 1 || hi < y + 1) break;
+                }
+                far_[k] = t;
+                sum += t;
+            }
+            for (int k = 0; k < 24; k++) {
+                const float wide = tmin(far_[k], tmin(far_[(k + 1) % 24], far_[(k + 23) % 24]));
+                space(x, z, lo, hi);
+                float score = tmin(wide, cave ? 80.0f : 50.0f) + far_[k] * (cave ? .3f : .1f) + sum / 24 * (cave ? .4f : .1f) + tmin(hi - lo, 30.0f) - there(V(x, 0, z)) * .5f;
+                for (int s = 1; s <= 3; s++) score += there(V(x, 0, z) + dirFrom(k * PI / 12, 0) * (s * 13.0f + 4)) * (cave ? .3f : .9f);
+                for (int s = 1; s <= 3; s++) { // rather toward the light
+                    const vec3 p = V(x, 0, z) + dirFrom(k * PI / 12, 0) * (s * 24.0f);
+                    if (cave && s * 24 < far_[k]) score += d.open[(size_t)(wrap(p.z) / GCELL) * GW + (size_t)(wrap(p.x) / GCELL)] * 60;
+                }
+                if (score <= most) continue;
+                most = score;
+                Cam c = { V(x, y, z), k * PI / 12, cave ? .02f : -.09f, 24, 0, 0 };
+                best = c;
+            }
+        }
+    return best;
+}
 // A good first look at a scene.
 static Cam camFor(const Scene& s, const TileData* d) {
     bool hang = s.hang();
@@ -1002,6 +1147,15 @@ static Cam camFor(const Scene& s, const TileData* d) {
             relief = d->hi - tmax(d->lo, d->water);
         }
         if (l.mode == LAY_PIECE) return camAt(V(l.cx, y, l.cz), .62f, -.46f, l.size * 1.35f + 50 + relief * .3f);
+        if (d && !d->h.empty() && !d->hang) {
+            float deep = 0; // how much water there is over the ground
+            if (d->see > 0)
+                for (int i = 0; i < 400; i++) deep += tmax(0.0f, d->water - d->ground((i % 20 + .5f) * TILE / 20, (i / 20 + .5f) * TILE / 20)) / 400;
+            if (!d->roof.empty() || deep > 9) {
+                const Cam c = camInside(*d);
+                if (c.dist > 0) return c;
+            }
+        }
         Cam c = camAt(V(256, y + 4, 256), .55f, s.sky.n ? -.20f : -.36f, 210 + clampf(relief, 0, 300) * .55f);
         for (int k = 0; k < 11 && d && !d->h.empty(); k++) { // steeper, until no hill stands in between
             bool clear = true;

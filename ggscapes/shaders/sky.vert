@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
+#define NO_DEEP
 #include "common.glsl"
 layout(location=0) out vec3 dir;
 layout(location=1) out vec2 uv;

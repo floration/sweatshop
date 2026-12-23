@@ -71,7 +71,7 @@ struct ViewDesc {
 struct TileDraw {
     float off[4]; // x, 0 or the size of its blocks, z, slot
     float cut[4];
-    float water[4]; // level, red and green in one number, blue, and 0 the ground itself / 1 water / 2 lava
+    float water[4]; // level, red and green in one number, blue, and 0 the ground itself / 1 water / 2 lava / 3 the roof of a cave / 4 clear water
 };
 struct FrameDesc {
     float time;
@@ -81,6 +81,7 @@ struct FrameDesc {
     int nOrb = 0, nLight = 0;  // more suns and planets
     float orb[MAXORB][6][4], sunSize = 1, sunStrength = 1, eclipse = 0;
     float wx[4][4] = {}; // weather: see common.glsl
+    float cave[2][4] = {}, sea[3][4] = {}, slots[28] = {}; // under a roof and under water: deep.glsl
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
     float cloudAmount, hdrTurn, hdrExposure;
@@ -103,6 +104,8 @@ struct FrameDesc {
         seen.clear();
         fx.clear();
         equirect = bright = false;
+        memset(cave, 0, sizeof cave);
+        memset(sea, 0, sizeof sea);
         walkX = walkZ = 0;
         sunPower = 1;
         surf = Surface::flat();
@@ -200,7 +203,7 @@ struct HdrChain { // a picture in linear light with ever smaller ones for haze, 
     }
 };
 struct Renderer {
-    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2048, ATLAS_H = 16352;
+    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2640, ATLAS_H = 16352;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 200000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;
@@ -222,8 +225,9 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28];
     };
+    static const size_t INFO = (size_t)GW * GW * 12; // bytes for each tile in caves: see deep.glsl
     VkInstance inst;
     VkDebugUtilsMessengerEXT dbg;
     VkPhysicalDevice pd;
@@ -244,7 +248,7 @@ struct Renderer {
     VkFence fence[FIF];
     VkSemaphore semAcq[FIF];
     int fr;
-    Buf ubo[RES], instb[RES], dyn[RES], verts, extra, index, heights, readback;
+    Buf ubo[RES], instb[RES], dyn[RES], verts, extra, index, heights, caves, readback;
     u32 extraN, nIndex;
     Img final_, atlas, font, hdr;
     float hdrMips;
@@ -254,7 +258,7 @@ struct Renderer {
     VkDescriptorSet dsScene[RES], dsUi;
     VkPipelineLayout plScene, plPost, plUi;
     VkSampler nearest, linear, repeat;
-    VkPipeline pSky, pGround, pBlocks, pBlockWater, pMesh, pFx, pPost, pUi;
+    VkPipeline pSky, pGround, pBlocks, pBlockWater, pClear, pBlockClear, pMesh, pFx, pPost, pUi;
     u32 drawnInst, drawnTris;
     struct Held { // a grown model on the card
         u32 first, count, gen, frame;
@@ -335,7 +339,7 @@ struct Renderer {
         fatal("No suitable GPU memory type");
         return 0;
     }
-    Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool host, bool cached = false) {
+    Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool host, bool cached = false, bool onCard = false) {
         Buf b = {};
         b.size = size;
         VkBufferCreateInfo ci = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
@@ -354,7 +358,16 @@ struct Renderer {
                     break;
                 }
         ai.memoryTypeIndex = memType(r.memoryTypeBits, f);
-        VKC(vkAllocateMemory(dev, &ai, 0, &b.m));
+        bool got = false;
+        if (onCard) // read many times for each pixel: on the card itself, if the processor can write there
+            for (u32 i = 0; i < mp.memoryTypeCount && !got; i++) {
+                const VkMemoryPropertyFlags all = f | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+                if (!(r.memoryTypeBits >> i & 1) || (mp.memoryTypes[i].propertyFlags & all) != all || (mp.memoryTypes[i].propertyFlags & ~(all | VK_MEMORY_PROPERTY_HOST_CACHED_BIT))) continue;
+                VkMemoryAllocateInfo a2 = ai;
+                a2.memoryTypeIndex = i;
+                got = vkAllocateMemory(dev, &a2, 0, &b.m) == VK_SUCCESS;
+            }
+        if (!got) VKC(vkAllocateMemory(dev, &ai, 0, &b.m));
         VKC(vkBindBufferMemory(dev, b.b, b.m, 0));
         if (host) VKC(vkMapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, (void**)&b.p));
         return b;
@@ -667,19 +680,20 @@ struct Renderer {
             VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
         }
         const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        VkDescriptorSetLayoutBinding b[4] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
+        VkDescriptorSetLayoutBinding b[5] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
                                               { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
-                                              { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
+                                              { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
+                                              { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dl.bindingCount = 4;
+        dl.bindingCount = 5;
         dl.pBindings = b;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         VkDescriptorSetLayoutBinding tb[2] = { { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 }, { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
         dl.bindingCount = 2;
         dl.pBindings = tb;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTex));
-        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES + 6 } };
+        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 3 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES + 6 } };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         dp.maxSets = RES + 3;
         dp.poolSizeCount = 3;
@@ -706,6 +720,8 @@ struct Renderer {
         pGround = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, true, true, false, 0);
         pBlocks = makePipe(SPV(voxel_vert), SPV(voxel_frag), plScene, true, true, false, 0);
         pBlockWater = makePipe(SPV(voxel_vert), SPV(terrain_frag), plScene, true, true, false, 0);
+        pClear = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, true, false, true, 0);
+        pBlockClear = makePipe(SPV(voxel_vert), SPV(terrain_frag), plScene, true, false, true, 0);
         pMesh = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, true, true, false, 1);
         pFx = makePipe(SPV(fx_vert), SPV(fx_frag), plScene, true, false, true, 2);
         pPost = makePipe(SPV(post_vert), SPV(post_frag), plPost, false, false, false, 0);
@@ -728,7 +744,8 @@ struct Renderer {
             }
         nIndex = (u32)ix.size();
         upload(index, ix.data(), ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        heights = makeBuf((VkDeviceSize)SLOTS * GW * GW * sizeof(GroundV), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+        heights = makeBuf((VkDeviceSize)SLOTS * 2 * GW * GW * sizeof(GroundV), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); // the second half: roofs of caves
+        caves = makeBuf((VkDeviceSize)SLOTS * INFO, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, false, true);
         atlas = makeImg(ATLAS_W, ATLAS_H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         now([&](VkCommandBuffer c) {
             VkClearColorValue k = { { .16f, .20f, .22f, 1 } };
@@ -772,11 +789,11 @@ struct Renderer {
     }
     void sceneSets() {
         for (int i = 0; i < RES; i++) {
-            VkDescriptorBufferInfo bi[3] = { { ubo[i].b, 0, VK_WHOLE_SIZE }, { instb[i].b, 0, VK_WHOLE_SIZE }, { heights.b, 0, VK_WHOLE_SIZE } };
-            for (int k = 0; k < 3; k++) {
+            VkDescriptorBufferInfo bi[4] = { { ubo[i].b, 0, VK_WHOLE_SIZE }, { instb[i].b, 0, VK_WHOLE_SIZE }, { heights.b, 0, VK_WHOLE_SIZE }, { caves.b, 0, VK_WHOLE_SIZE } };
+            for (int k = 0; k < 4; k++) {
                 VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
                 w.dstSet = dsScene[i];
-                w.dstBinding = k;
+                w.dstBinding = k < 3 ? k : 4;
                 w.descriptorCount = 1;
                 w.descriptorType = k ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
                 w.pBufferInfo = &bi[k];
@@ -789,7 +806,11 @@ struct Renderer {
     void setSlot(int s, const TileData& d) { // corners of a smooth ground, or columns of blocks
         if (d.col.empty()) setSlot(s, d.gpu.data());
         else memcpy(heights.p + (size_t)s * GW * GW * sizeof(GroundV), d.col.data(), d.col.size() * 4); // 1 m blocks still fit
+        if (d.roof.empty()) return;
+        if (d.roofCol.empty()) setSlot(SLOTS + s, d.roofGpu.data());
+        else memcpy(heights.p + (size_t)(SLOTS + s) * GW * GW * sizeof(GroundV), d.roofCol.data(), d.roofCol.size() * 4);
     }
+    void setCave(int s, const std::vector<u32>& k) { memcpy(caves.p + (size_t)s * INFO, k.data(), INFO); }
     void setExtra(const std::vector<Vtx>& v) {
         VKC(vkDeviceWaitIdle(dev));
         extraN = tmin((u32)v.size(), MAX_EXTRA);
@@ -930,6 +951,9 @@ struct Renderer {
         put(u.bodies, V((float)f.nOrb, f.sunSize, f.sunStrength), (float)f.nLight);
         memcpy(u.orb, f.orb, sizeof u.orb[0] * f.nOrb);
         memcpy(u.wx, f.wx, sizeof u.wx);
+        memcpy(u.cave, f.cave, sizeof u.cave);
+        memcpy(u.sea, f.sea, sizeof u.sea);
+        memcpy(u.slots, f.slots, sizeof u.slots);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {
@@ -993,12 +1017,14 @@ struct Renderer {
             drawnTris += count / 3 * n;
         }
         drawnInst = at;
-        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGround);
         vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);
-        VkPipeline on = pGround;
+        for (int pass = 0; pass < 2; pass++) { // clear water comes after everything it lies over
+        VkPipeline on = VK_NULL_HANDLE;
         for (size_t i = 0; i < f.tiles.size(); i++) {
             const TileDraw& d = f.tiles[i];
-            VkPipeline want = d.off[1] <= 0 ? pGround : d.water[3] > .5f ? pBlockWater : pBlocks;
+            const bool clear = d.water[3] > 3.5f, sheet = d.water[3] > .5f && d.water[3] < 2.5f;
+            if (clear != (pass == 1)) continue;
+            VkPipeline want = clear ? (d.off[1] <= 0 ? pClear : pBlockClear) : d.off[1] <= 0 ? pGround : sheet ? pBlockWater : pBlocks;
             if (want != on) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, on = want);
             vkCmdPushConstants(c, plScene, PC, 0, sizeof d, &d);
             if (d.off[1] > 0) {
@@ -1012,14 +1038,16 @@ struct Renderer {
                     drawnTris += per * k / 3;
                     a += k;
                 }
-                if (d.water[3] < .5f && d.cut[3] < .5f) vkCmdDraw(c, n * 12, 1, per * 64, 0);
+                if (!clear && !sheet && d.cut[3] < .5f) vkCmdDraw(c, n * 12, 1, per * 64, 0);
                 continue;
             }
             vkCmdDrawIndexed(c, nIndex, 1, 0, 0, 0);
             drawnTris += nIndex / 3;
         }
+        if (pass) break;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky);
         vkCmdDraw(c, 3, 1, 0, 0);
+        }
         VkDeviceSize nb = f.fx.size() * sizeof(FxV);
         if (nb > DYN / 2) nb = 0;
         if (nb) {

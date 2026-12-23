@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
+#define NO_DEEP
 #include "common.glsl"
 #include "surface.glsl"
 struct GroundV { float h, road; uint townWood, normal, color; };
@@ -12,6 +13,7 @@ layout(location=3) out vec3 land;
 layout(location=4) out vec3 tn;
 layout(location=5) out vec4 own;    // a color of its own, and how much of it
 layout(location=6) out float deep;  // for water: how far down the ground is
+layout(location=7) out float wy;
 const int GW = 257;
 void main() {
     GroundV g = G[int(p.off.w)*GW*GW + gl_VertexIndex];
@@ -23,10 +25,14 @@ void main() {
     deep = p.water.x - g.h;
     land = vec3(g.road, unpackUnorm2x16(g.townWood));
     float h = g.h;
-    if (p.water.w > 0.5) {
+    if (p.water.w > 2.5 && p.water.w < 3.5) { // the roof of a cave
+        tn.y = -tn.y;
+        nrm = tn;
+    } else if (p.water.w > 0.5) {
         h = p.water.x;
         nrm = vec3(0.0, -v.env.w, 0.0);
     }
+    wy = h;
     rel = bend(vec3(txz.x + p.off.x, h, txz.y + p.off.z), nrm) - v.cam.xyz;
     gl_Position = v.vp*vec4(rel,1);
 }

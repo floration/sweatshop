@@ -155,7 +155,13 @@ vec3 dropsOn(vec2 p, float px) { // rings where drops fall into water: how the s
     return vec3(n.x, 0.0, n.y)*0.30*keep;
 }
 // The last step for everything solid: haze, whatever clouds and fog are in between, and the rainbow in front of it
+#ifndef NO_DEEP
 vec3 throughAir(vec3 c, vec3 V, float d, float hz) {
+    if (v.sea.w > 0.5) {
+        c = inSea(c, V, d);
+        if (v.sea.w > 1.5) return c;
+    }
+    if (v.cave2.x > 0.5) return inCaveAir(mix(c, air(V)*v.cave.y*0.35, hz), V, d);
     c = mix(c, air(V), hz);
     if (v.surf.x < 0.0 && v.wx[0].x > 0.5 && v.hdr.x < 0.5) {
         float y0 = v.cam.y, y1 = y0 + V.y*d;
@@ -166,3 +172,4 @@ vec3 throughAir(vec3 c, vec3 V, float d, float hz) {
     if (v.wx[2].x > 0.0) c += rainbow(V)*smoothstep(80.0, 420.0, d)*0.7;
     return c;
 }
+#endif

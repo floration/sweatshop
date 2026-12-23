@@ -14,6 +14,8 @@ layout(set=0,binding=0) uniform View {
     vec4 bodies;          // how many more suns and planets, size of the sun squared (1 = hangtown's), its strength, how many of the others give light
     vec4 orb[48];         // six for each: orbs.glsl
     vec4 wx[4];           // weather: weather.glsl
+    vec4 cave, cave2, sea, seaCol, seaCut; // deep.glsl
+    vec4 slots[7];        // where the 5 x 5 tiles around the eye are kept
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
 const float PI = 3.14159265;
@@ -51,7 +53,11 @@ vec3 air(vec3 d) {        // sky without clouds or sun disc: also the haze color
             }
     return c;
 }
+float g_sun = 1.0; // how much of the sun gets here: less under a cloud
 #include "orbs.glsl"
+#ifndef NO_DEEP
+#include "deep.glsl"
+#endif
 #include "weather.glsl"
 
 // A sheet of cloud at some level, with parallax. hi: seen from below
@@ -111,11 +117,12 @@ vec3 skyCol(vec3 d) {
 }
 float haze(float d) { return 1.0 - exp(-pow(d/v.env.x, 2.3)); }
 // n: the normal where it stands, t: the same normal before the land was bent. The warm light comes from the cloud side.
-float g_sun = 1.0; // how much of the sun gets here: less under a cloud
+#ifndef NO_DEEP
 vec3 daylight(vec3 n, vec3 t, float y) {
     float up = t.y*v.env.w;
-    vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb*g_sun + (0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w);
+    vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb*g_sun*g_sunC + ((0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w))*g_open;
     if (v.bodies.w > 0.5)
-        for (int i = 0; i < int(v.bodies.x + 0.5); i++) a += max(dot(n, v.orb[i*6].xyz), 0.0)*v.orb[i*6+1].rgb*v.orb[i*6+2].w;
-    return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, (v.env.y - y)*v.env.w));
+        for (int i = 0; i < int(v.bodies.x + 0.5); i++) a += max(dot(n, v.orb[i*6].xyz), 0.0)*v.orb[i*6+1].rgb*v.orb[i*6+2].w*g_sunC*(v.cave.x > 0.5 ? g_open : 1.0);
+    return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, (v.env.y - y)*v.env.w)) + g_glow;
 }
+#endif

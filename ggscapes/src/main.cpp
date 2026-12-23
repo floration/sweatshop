@@ -1,6 +1,7 @@
 // main.cpp - ggscapes: a catalog of landscapes, skies and world objects, and the generators that grow them.
 #include "scene.h"
 #include "air.h"
+#include "deep.h"
 #include "cubemap.h"
 #include "links.h"
 #include "ui.h"
@@ -159,7 +160,7 @@ struct App {
     std::vector<vec3> ranges;
     Node clip = {};
     Pop pop;
-    static const int SKETCH_Y = 14960, CARDS = 616; // 88 rows of 7 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, ACROSS = 9, CARDS = 88 * ACROSS; // 88 rows of 9 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -426,6 +427,7 @@ struct App {
         drawing = false;
         node = piece = -1;
         fitNext = true;
+        airy = false;
         cam = camFor(s, 0);
         reframe = true;
     }
@@ -609,10 +611,85 @@ struct App {
     bool settled() {
         for (auto& l : live)
             if (l->stale || l->recast) return false;
-        return roadDirty.empty() && late.empty() && w.idle() && ubxDone();
+        return roadDirty.empty() && late.empty() && w.idle() && ubxDone() && !dim;
+    }
+    bool dim = false; // the light of some cave or sea is not up to date yet
+    const Live* beside(const Live& l, int x, int z) { // for the light: what stands next to a tile
+        if (!x && !z) return &l;
+        if (s.kind || s.lay.mode == LAY_PIECE) return 0;
+        return s.lay.mode == LAY_ENDLESS ? at(l.tx + x, l.tz + z) : &l;
+    }
+    void lights() { // of caves, and under water: two tiles a frame, the nearest first
+        dim = false;
+        for (int go = 0; go < 3; go++) {
+            Live* best = 0;
+            int near_ = 1 << 30;
+            for (auto& l : live) {
+                if (l->info.empty() || l->slot < 0 || at(l->tx, l->tz) != l.get()) continue;
+                const int far_ = abs(l->tx - cam.tx) + abs(l->tz - cam.tz);
+                if (far_ >= near_ || !stale_(*l)) continue;
+                near_ = far_, best = l.get();
+            }
+            if (!best) return;
+            if (go == 2) break;
+            if (relight(*best, [&](int x, int z) { return beside(*best, x, z); })) r.setCave(best->slot, best->info);
+        }
+        dim = true;
+    }
+    bool stale_(const Live& l) {
+        return litKey([&](int x, int z) { return beside(l, x, z); }) != l.lit;
+    }
+    // Walking into solid rock is not possible, only along it
+    vec3 airP = {};
+    int airX = 0, airZ = 0;
+    bool airy = false;
+    static float roomAt(const TileData& d, float x, float z) {
+        x -= TILE * floorf(x / TILE), z -= TILE * floorf(z / TILE);
+        return tmin(d.roofAt(x, z), NO_ROOF) - d.ground(x, z);
+    }
+    void keepOut(const Live& l) {
+        const TileData &d = *l.see, *now = &d;
+        const float NEED = 1.5f;
+        const Live* side[3][3];
+        for (int z = 0; z < 3; z++)
+            for (int x = 0; x < 3; x++) side[z][x] = beside(l, x - 1, z - 1);
+        auto room = [&](float x, float z) {
+            const Live* o = side[1 + (int)floorf(z / TILE)][1 + (int)floorf(x / TILE)];
+            return !o || o->see->roof.empty() ? NO_ROOF : roomAt(*o->see, x, z);
+        };
+        if (d.roof.empty()) {
+            airy = false;
+            return;
+        }
+        if (cam.p.y > d.roofAt(cam.p.x, cam.p.z) + 1 && !airy) return; // above it all
+        const vec3 was = V(airP.x + (airX - cam.tx) * TILE, airP.y, airP.z + (airZ - cam.tz) * TILE);
+        const float dx = cam.p.x - was.x, dz = cam.p.z - was.z, far_ = sqrtf(dx * dx + dz * dz);
+        if (airy && far_ < 60 && far_ > 1e-4f && was.x > -TILE && was.z > -TILE && was.x < 2 * TILE && was.z < 2 * TILE) {
+            const int n = tmax(1, (int)ceilf(far_ / .5f));
+            vec3 p = was;
+            for (int i = 0; i < n; i++) {
+                const vec3 q = V(p.x + dx / n, 0, p.z + dz / n);
+                auto ok = [&](float x, float z) { return x > -TILE && z > -TILE && x < 2 * TILE && z < 2 * TILE && room(x, z) > NEED; };
+                if (ok(q.x, q.z)) p.x = q.x, p.z = q.z;
+                else if (ok(q.x, p.z)) p.x = q.x;
+                else if (ok(p.x, q.z)) p.z = q.z;
+                else break;
+            }
+            const int ix = tmax(-1, tmin(1, (int)floorf(p.x / TILE))), iz = tmax(-1, tmin(1, (int)floorf(p.z / TILE))); // stopped by a wall in the tile it came from
+            cam.p.x = clampf(p.x - ix * TILE, 0, TILE - .001f), cam.p.z = clampf(p.z - iz * TILE, 0, TILE - .001f);
+            cam.tx += ix, cam.tz += iz;
+            if ((ix || iz) && side[1 + iz][1 + ix]) now = side[1 + iz][1 + ix]->see.get();
+        }
+        const float up = now->roofAt(cam.p.x, cam.p.z), low = now->ground(cam.p.x, cam.p.z);
+        airy = cam.p.y < up + 1 && up - low > 0;
+        const bool sky_ = now->hole[(size_t)(cam.p.z / GCELL) * GW + (size_t)(cam.p.x / GCELL)] > .5f; // out by a hole
+        if (airy && sky_) cam.p.y = tmax(cam.p.y, low + .6f);
+        else if (airy) cam.p.y = up - low > 1.2f ? clampf(cam.p.y, low + .6f, up - .5f) : (up + low) * .5f;
+        airP = cam.p, airX = cam.tx, airZ = cam.tz;
     }
     void frameOn(const TileData* d) {
         int tx = cam.tx, tz = cam.tz;
+        airy = false;
         cam = camFor(s, d);
         cam.tx = tx;
         cam.tz = tz;
@@ -660,7 +737,7 @@ struct App {
     }
     void drawThumbOf(int slot, const Scene& of, const TileData* d) {
         FrameDesc t;
-        int cx = slot % 7 * 292 + 2, cy = slot / 7 * 170 + 2;
+        int cx = slot % ACROSS * 292 + 2, cy = slot / ACROSS * 170 + 2;
         Picture mine_; // the one in the window makes room for a moment
         const bool uni = isUbx(of.sky.id);
         if (uni) {
@@ -691,6 +768,8 @@ struct App {
             ready(l, q.lay.block);
             r.now([](VkCommandBuffer) {});
             if (!d->gpu.empty()) r.setSlot(l.slot, *l.see);
+            const bool alone = q.kind || q.lay.mode == LAY_PIECE;
+            if (relight(l, [&](int x, int z) { return !alone || (!x && !z) ? &l : (const Live*)0; })) r.setCave(l.slot, l.info);
             Cut cut = q.kind ? Cut() : cutOf(q.lay);
             if (q.kind) cut.on = false;
             if (!q.kind && q.lay.mode == LAY_PIECE) {
@@ -704,7 +783,9 @@ struct App {
             for (int z = around ? -1 : 0; z <= (around ? 1 : 0); z++)
                 for (int x = around ? -1 : 0; x <= (around ? 1 : 0); x++) addTile(t, l, x * TILE, z * TILE, cut, 900, 332);
         }
-        addAir(t, q, d ? 900.0f : 2000.0f, 332, [&](int, int) { return d ? &l : (const Live*)0; });
+        auto same = [&](int, int) { return d ? &l : (const Live*)0; };
+        addDeep(t, q, 900, 332, same);
+        addAir(t, q, d ? 900.0f : 2000.0f, 332, same);
         r.drawThumb(t, cx, cy, 288, 166);
         if (uni) {
             g_pics[of.sky.id - SKY_PIC] = std::move(mine_);
@@ -815,14 +896,22 @@ struct App {
             reapply();
             recasts();
             sketches();
+            lights();
         }
         if (land) landCam = cam;
         Live* here = land && s.lay.mode == LAY_ENDLESS ? at(cam.tx, cam.tz) : at(0, 0);
         if (wide_) {
             Live* l = here;
             if (l) {
-                float g = tmax(l->see->ground(cam.p.x, cam.p.z), l->see->water);
-                cam.p.y = l->d->hang ? tmin(cam.p.y, g - .6f) : tmax(cam.p.y, g + .6f);
+                if (!cube) keepOut(*l); // this can put you back into the tile you came from
+                if (s.lay.mode == LAY_ENDLESS)
+                    if (Live* o = at(cam.tx, cam.tz)) l = here = o;
+                float g = l->see->ground(cam.p.x, cam.p.z);
+                if (l->see->see <= 0) g = tmax(g, l->see->water); // in clear water one may dive
+                if (!airy || cube) cam.p.y = l->d->hang ? tmin(cam.p.y, g - .6f) : tmax(cam.p.y, g + .6f); // in a cave keepOut() has seen to it
+                else if (g + 1.2f < l->see->roofAt(cam.p.x, cam.p.z)) cam.p.y = tmax(cam.p.y, g + .6f); // but not to its lava
+                if (l->see->see > 0 && fabsf(cam.p.y - l->see->water) < .12f) cam.p.y = l->see->water + (cam.p.y < l->see->water ? -.12f : .12f); // half in and half out does not work
+                airP.y = cam.p.y;
             }
         }
         showPic(s.sky.id);
@@ -876,7 +965,9 @@ struct App {
                 }
             }
         }
-        addAir(f, seen, reach, lines, [&](int x, int z) { return s.lay.mode == LAY_ENDLESS ? at(cam.tx + x, cam.tz + z) : at(0, 0); });
+        auto next = [&](int x, int z) -> const Live* { return s.lay.mode == LAY_ENDLESS ? at(cam.tx + x, cam.tz + z) : at(0, 0); };
+        addDeep(f, seen, reach, lines, next);
+        addAir(f, seen, reach, lines, next);
         if (cube) return;
         marks();
         size_t total = 0; // never more than the card has room for: thin out from the far side of the list
@@ -1237,7 +1328,7 @@ struct App {
         int res = 0;
         auto it = cell.find(key);
         if (it != cell.end() && drawn[key]) {
-            float cx = it->second % 7 * 292 + 2.0f, cy = it->second / 7 * 170 + 2.0f;
+            float cx = it->second % ACROSS * 292 + 2.0f, cy = it->second / ACROSS * 170 + 2.0f;
             ui.quad(x, y, x + w1, y + ph, cx / Renderer::ATLAS_W, cy / Renderer::ATLAS_H, (cx + 288) / Renderer::ATLAS_W, (cy + 166) / Renderer::ATLAS_H, 2, WHITE, 1);
         } else {
             ui.rect(x, y, w1, ph, WATER);
@@ -1890,7 +1981,7 @@ struct App {
                         int c = (j * 4 + 2) * GW + i * 4 + 2;
                         float town = d.town[c], wood = d.wood[c], road = d.road[c];
                         Col a = road < 4.5f ? INK : town > .5f ? hex(0xD9A98A) : wood > .5f ? hex(0x8FB08A) : LAND;
-                        if (GENS[s.land.gen].graph) a = d.h[c] < d.water ? WATER : Ui::col(unCol(d.gpu[c].color));
+                        if (GENS[s.land.gen].graph) a = !d.roof.empty() && d.roof[c] < d.h[c] + 1 ? INK : d.h[c] < d.water && d.see <= 0 ? WATER : Ui::col(unCol(d.gpu[c].color));
                         float xa = floorf(x + i * ms / N), xb = floorf(x + (i + 1) * ms / N), ya = floorf(y + j * ms / N), yb = floorf(y + (j + 1) * ms / N);
                         if (a.r != LAND.r) ui.quad(xa, ya, xb, yb, 0, 0, 0, 0, 0, a, 1);
                     }
@@ -2199,6 +2290,7 @@ static void checks() {
 #include "voxtest.h"
 #include "ubxtest.h"
 #include "wavetest.h"
+#include "deeptest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2497,6 +2589,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("voxels")) voxTest();
     if (has("universe")) ubxTest();
     if (has("waves")) waveTest();
+    if (has("deep")) deepTest(has("models"), has("scenes"), has("rules"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

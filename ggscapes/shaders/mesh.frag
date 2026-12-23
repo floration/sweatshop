@@ -9,7 +9,7 @@ layout(location=4) flat in vec4 misc;
 layout(location=5) flat in vec4 fl;
 layout(location=6) flat in vec3 ln;
 layout(location=7) in vec3 tn;
-layout(location=8) in float ty;
+layout(location=8) in vec3 wp;
 layout(location=9) flat in float upright;
 layout(location=0) out vec4 o;
 void main() {
@@ -18,7 +18,8 @@ void main() {
     int mat = int(misc.x + 0.5), sd = int(misc.w);
     g_sun = sunlit(rel);
     float flies = misc.y;              // 1: it is in the air, and nothing settles on it
-    vec3 hs = fl.yzw, L = daylight(N, T, ty), q = c.rgb, glow = vec3(0);
+    wetOrDark(wp, rel, T, V);
+    vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = c.rgb, glow = vec3(0);
     bool side = abs(ln.y) < 0.5;
     float u = abs(ln.x) > 0.5 ? lp.z : lp.x, hu = abs(ln.x) > 0.5 ? hs.z : hs.x;
     if (mat == 1 && side) {            // facade: windows, floor bands, corner piers. src/export.h builds the same windows for models
@@ -118,11 +119,11 @@ void main() {
         }
         if (fl.x > 0.5) { o = vec4(throughAir(c.rgb*1.15, V, d, haze(d)*0.6), 1); return; }
         if (mat != 4 && mat != 3 && v.wx[0].w + v.wx[1].z > 0.0 && flies < 0.5) {
-            float white = settled(T.y, rel.xz + v.cam.xz + v.walk.xz), wet = v.wx[1].z*(1.0 - white)*smoothstep(-0.2, 0.7, T.y);
+            float white = settled(T.y, rel.xz + v.cam.xz + v.walk.xz)*g_out, wet = v.wx[1].z*(1.0 - white)*smoothstep(-0.2, 0.7, T.y)*g_out;
             q = mix(q, SNOW, white)*(1.0 - 0.30*wet);
             glow = mix(glow, vec3(0), white) + air(reflect(V, N))*wet*(0.05 + 0.45*pow(1.0 - max(dot(-V, N), 0.0), 4.0))*0.6;
         }
-        q = mat == 4 ? c.rgb : q*L;
+        q = mat == 4 ? c.rgb : q*L + g_shine;
     }
     o = vec4(throughAir(q + glow, V, d, haze(d)), 1);
 }

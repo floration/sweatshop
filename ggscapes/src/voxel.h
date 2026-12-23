@@ -309,6 +309,8 @@ static std::shared_ptr<TileData> tile(const TileData& d, float B) {
         }
         if (!land) continue;
         g.dy = level(p.ax, p.az) - d.ground(p.ax, p.az);
+        const float over = d.roofAt(p.ax, p.az);
+        if (over < NO_ROOF * .5f && fabsf(p.p.y - over) < fabsf(p.p.y - d.ground(p.ax, p.az))) g.dy = floorf(over / B + .5f) * B - over; // it hangs
         if (!def.name.compare(0, 9, "grow:vehi") && fabsf(p.p.y - d.ground(p.p.x, p.p.z)) > tmax(B * .75f, 1.2f)) g.dy = floorf(p.p.y / B + .5f) * B - p.p.y; // on a bridge
     }
     std::vector<vec3> road;
@@ -435,6 +437,17 @@ static std::shared_ptr<TileData> tile(const TileData& d, float B) {
         r[0] = tmin(r[0], y), r[1] = tmax(r[1], y);
         o.lo = tmin(o.lo, y), o.hi = tmax(o.hi, y);
     }
+    if (!d.roof.empty()) { // and the roof, column for column
+        o.roofCol.resize(top.size());
+        auto q = [](float v, int most) { return (u32)(clampf(v, 0, 1) * most + .5f); };
+        for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++) {
+                const float X = (x + .5f) * B, Z = (z + .5f) * B, y = d.roofAt(X, Z);
+                const vec3 c = unCol(d.roofGpu[(size_t)(Z / GCELL) * GW + (size_t)(X / GCELL)].color) * (.95f + .10f * hash3(x, z, 10));
+                const u32 at = y >= NO_ROOF * .5f ? 8191u : (u32)(tmax(-4000, tmin(4000, (int)floorf(y / B + .5f))) + 4096);
+                o.roofCol[(size_t)z * n + x] = at << 19 | q(c.x, 63) << 13 | q(c.y, 127) << 6 | q(c.z, 63);
+            }
+    }
     return out;
 }
 // A model that flies about by itself. Kept for good: there are only a few of them.
@@ -491,6 +504,19 @@ static void collect(const TileData& t, const Cut& cut, float thick, Cells& o) {
                         }
                         if (!t.hang && h <= wet) o.set(X, wet, Z, t.waterCol);
                     }
+            }
+        for (int z = 0; z < n && !t.roofCol.empty(); z++) // the roof: two blocks thick, more where it goes up beside
+            for (int x = 0; x < n; x++) {
+                const u32 q = t.roofCol[z * n + x];
+                if (!in(x, z) || q >> 19 == 8191 || colTop(q) < colTop(t.col[z * n + x])) continue;
+                int to = colTop(q) + 1;
+                for (int e = 0; e < 4; e++) {
+                    const int a = x + (e == 0) - (e == 1), b = z + (e == 2) - (e == 3);
+                    if (in(a, b) && t.roofCol[b * n + a] >> 19 != 8191) to = tmax(to, colTop(t.roofCol[b * n + a]) - 1);
+                }
+                for (int y = colTop(q) * r; y < (to + 1) * r; y++)
+                    for (int j = 0; j < r; j++)
+                        for (int i = 0; i < r; i++) o.set(x * r + i, y, z * r + j, colColor(q));
             }
     }
     for (const Part& p : t.parts) {

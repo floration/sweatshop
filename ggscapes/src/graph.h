@@ -13,19 +13,22 @@
 
 enum { F_SOURCE, F_CHANGE, F_MIX, F_OUT, F_LINK, F_COUNT }; // links: between the land, the sky and the things
 enum { RAIN_SOFT = 2 }; // soft passes after the rain
+enum { OPEN_FAR = 9 };  // how many corners daylight spreads out below a hole, twice
 enum {
     N_NOISE, N_CELLS, N_WAVES, N_STAMPS, N_PATH, N_RAMP, N_VALUE, N_GROUND,
     N_WARP, N_LEVELS, N_CURVE, N_TERRACE, N_SMOOTH, N_EROSION, N_CRUMBLE, N_SLOPE, N_BAND, N_HOLLOWS, N_FLOW, N_SPREAD, N_CHANGE,
     N_MATH, N_BLEND,
     N_WORLD, N_PAINT, N_SCATTER, N_ROADS,
-    N_SKY, N_SUN, N_NEAR, N_PRINT, N_WEATHER, N_COUNT // new ones only at the end: the number of a node is in its noise
+    N_SKY, N_SUN, N_NEAR, N_PRINT, N_WEATHER, N_ROOF, N_LIFE, N_COUNT // new ones only at the end: the number of a node is in its noise
 };
 enum { SR_CLOUDS, SR_GLOOM, SR_RAIN, SR_SNOW, SR_FALLS, SR_LIES, SR_WET, SR_FOG, SR_WIND, SR_NIGHT, SR_HIGH, SR_WARM, SR_BOLT, SR_AURORA, SR_N };
 struct SkyIn { // what the nodes are told about the sky, 0 to 1 each
     float v[SR_N] = {};
     float az = .44f, el = .5f, wx = -.87f, wz = -.49f; // where the sun is, and where the wind comes from
 };
-static const int NP = 16;
+static const int NP = 20;
+enum { ON_GROUND, ON_ROOF, ON_BOTH }; // where a scattered thing is fixed: it hangs from a roof, or reaches from the floor up to it
+enum { LI_SHOAL, LI_REEF, LI_TUNA, LI_SHARK, LI_MANTA, LI_TURTLE, LI_WHALE, LI_JELLY, LI_SQUID, LI_BATS, LI_GLOW, LI_BUBBLES, LI_SPECKS, LI_DRIPS, LI_N };
 struct NodeDef {
     const char *id, *name, *about;
     int fam, nIn;
@@ -49,6 +52,9 @@ static const char* const SUN_KINDS[] = { "slopes in the sun", "in the shade", "s
 static const char* const NEAR_KINDS[] = { "close to it", "away from it" };
 static const char* const WEATHER_KINDS[] = { "Clear", "Fair", "Wisps", "Cloudy", "Overcast", "Fog", "Rain", "Storm", "Hail", "Snow", "Blizzard", "Sandstorm", "Ash", "Petals", "Leaves" }; // the same as WEATHERS in weather.h
 static const char* const YESNO[] ={ "no", "yes" };
+static const char* const WATERS[] = { "above and below", "only above", "only below" };
+static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof" };
+static const char* const LIVES[LI_N] = { "silver fish, in shoals", "reef fish", "tuna", "sharks", "manta rays", "sea turtles", "whales", "jellyfish", "squid", "bats", "glowing specks", "bubbles", "drifting specks", "dripping water" };
 static const char* const* groundNames() {
     static std::vector<const char*> v;
     if (v.empty())
@@ -99,16 +105,16 @@ static const NodeDef NODES[N_COUNT] = {
     { "math", "Combine", "Two inputs into one. With nothing plugged into b, the number below is used.", F_MIX, 2, { "a", "b" }, 3, { { "gives", 0, 7, 1, 0 }, { "b", -300, 300, .01f, 0 }, { "soft edge", 0, 40, .1f, 0 } }, { 0, 0, 0 }, { MATH_KINDS } },
     { "blend", "Blend", "a where the mask is 0, b where it is 1.", F_MIX, 3, { "a", "b", "mask" }, 3, { { "a", -300, 300, .01f, 0 }, { "b", -300, 300, .01f, 0 }, { "mask", 0, 1, .01f, 0 } }, { 0, 1, .5f }, {} },
 
-    { "world", "World", "The land itself. Height in meters goes in here.", F_OUT, 1, { "height" }, 11,
-      { { "times", 0, 200, .01f, "ground" }, { "raise, m", -500, 500, .1f, 0 }, { "#bare ground", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "water", 0, 1, 1, "water" }, { "level, m", -200, 500, .1f, 0 }, { "#water color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "glows", 0, 1, 1, 0 } },
-      { 1, 0, .42f, .48f, .27f, 0, 0, .16f, .36f, .44f, 0 }, { 0, 0, 0, 0, 0, YESNO, 0, 0, 0, 0, YESNO } },
+    { "world", "World", "The land itself. Height in meters goes in here. Clear water is something to dive into: say how far you see in it.", F_OUT, 1, { "height" }, 13,
+      { { "times", 0, 200, .01f, "ground" }, { "raise, m", -500, 500, .1f, 0 }, { "#bare ground", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "water", 0, 1, 1, "water" }, { "level, m", -200, 500, .1f, 0 }, { "#water color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "glows", 0, 1, 1, 0 }, { "clear, one sees so far, m", 0, 200, 1, 0 }, { "dark from this deep, m", 5, 500, 1, 0 } },
+      { 1, 0, .42f, .48f, .27f, 0, 0, .16f, .36f, .44f, 0, 0, 60 },{ 0, 0, 0, 0, 0, YESNO, 0, 0, 0, 0, YESNO } },
     { "paint", "Paint", "Colors the ground wherever the mask is 1. The second input goes from the one color to the other.", F_OUT, 2, { "mask", "one to other" }, 9,
       { { "#one color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#other color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "covers", 0, 1, .01f, 0 }, { "patchy", 0, 1, .01f, 0 }, { "layer", 0, 20, 1, 0 } },
       { .40f, .47f, .24f, .58f, .53f, .28f, 1, .3f, 5 }, {} },
-    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own. Size goes from the smallest at 0 to the largest at 1. Turns into: at 1 they are another object, and in between something of both.", F_OUT, 3, { "mask", "size", "turns into" }, 16,
-      { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "above water", 0, 1, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
-        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" } },
-      { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1, 0 }, { 0, 0, 0, 0, YESNO } },
+    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own. Size goes from the smallest at 0 to the largest at 1. Turns into: at 1 they are another object, and in between something of both.", F_OUT, 3, { "mask", "size", "turns into" }, 17,
+      { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "water", 0, 2, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
+        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "in a cave", 0, 2, 1, 0 } },
+      { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1, 0, 0 }, { 0, 0, 0, 0, WATERS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, HOLDS } },
     { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 6,
       { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED, { "more traffic", 0, 1, .01f, 0 } }, { 5, .3f, .8f, .5f, 1, 0 }, {} },
 
@@ -123,6 +129,13 @@ static const NodeDef NODES[N_COUNT] = {
       { 256, 1, 20, 40, 1, .7f, 1, 1 }, { 0, 0, 0, 0, 0, 0, YESNO } },
     { "weather", "Weather", "The weather where the mask is 1. It comes up as you get there and goes when you leave; elsewhere it is the sky you chose.", F_OUT, 1, { "where" }, 2,
       { { "kind", 0, 14, 1, 0 }, { "how much", 0, 1, .01f, 0 } }, { 9, 1 }, { WEATHER_KINDS } },
+    { "roof", "Cave roof", "Puts a roof over the land, so that it is a cave. Height in meters, like World. Where the ground is higher than the roof there is solid rock. Holes: 1 where the sky looks in.", F_OUT, 2, { "height", "holes" }, 13,
+      { { "times", 0, 200, .01f, "roof" }, { "raise, m", -500, 500, .1f, 0 }, { "#rock", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#rock in patches", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "thickness at the holes, m", 0, 60, .5f, 0 },
+        { "how dark", 0, 1, .01f, "light" }, { "your lamp", 0, 2, .01f, 0 }, { "dust in the air", 0, 1, .01f, 0 }, { "damp", 0, 1, .01f, 0 } },
+      { 1, 0, .40f, .36f, .32f, .30f, .27f, .25f, 8, .8f, .6f, .3f, .3f }, {} },
+    { "life", "Creatures", "Who swims or flies about where the mask is 1. Fish need clear water in World.", F_OUT, 1, { "where" }, 9,
+      { { "who", 0, LI_N - 1, 1, 0 }, { "how many", 0, 60, 1, 0 }, { "size", .2f, 6, .01f, 0 }, { "how high up", 0, 1, .01f, 0 }, { "speed", 0, 4, .01f, 0 }, { "#color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, P_SEED },
+      { LI_SHOAL, 5, 1, .5f, 1, 1, 1, 1, 1 }, { LIVES } },
 };
 static bool feeds(int type) { return NODES[type].fam != F_OUT || type == N_WORLD || type == N_SCATTER || type == N_ROADS; } // can a wire start there?
 static int nodeType(const std::string& id) {
@@ -332,6 +345,7 @@ struct Eval {
             case N_FLOW: m += (int)q.v[0] + 1; break;
             case N_SPREAD: m += (int)q.v[1] + 1; break;
             case N_SUN: m += (int)ceil(q.v[1] / st) + 2; break;
+            case N_ROOF: m += st < 3 ? OPEN_FAR * 2 + 1 : 1; break; // the daylight spreads out below a hole
             case N_NEAR:
                 if (q.in[0] >= 0 && g.n[q.in[0]].type == N_SCATTER && g.find(N_WORLD) >= 0) m = tmax(m, reach(g.find(N_WORLD), st, known) + 2);
                 m += (int)ceil((q.v[1] + q.v[2]) / st) + 2;
@@ -746,12 +760,14 @@ struct Eval {
             for (size_t i = 0; i < N; i++) o[i] = lerpf(slot(q, 0, in[0].get(), i), slot(q, 1, in[1].get(), i), clampf(slot(q, 2, in[2].get(), i), 0, 1));
             break;
         case N_WORLD:
+        case N_ROOF:
             for (size_t i = 0; i < N; i++) o[i] = (in[0] ? (*in[0])[i] : 0) * v[0] + v[1];
             break;
         case N_PAINT:
         case N_SCATTER:
         case N_ROADS:
         case N_WEATHER:
+        case N_LIFE:
             for (size_t i = 0; i < N; i++) o[i] = in[0] ? clampf((*in[0])[i], 0, 1) : 1;
             break;
         case N_SKY: std::fill(o.begin(), o.end(), v[1] + (v[2] - v[1]) * sky.v[tmax(0, tmin((int)v[0], SR_N - 1))]); break;
@@ -1418,12 +1434,69 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
     const Node& w = wi < 0 ? plain : g.n[wi];
     Field flat((size_t)e.n * e.n, 0);
     std::shared_ptr<Field> hf = wi < 0 ? std::make_shared<Field>(flat) : e.get(wi);
-    const Field& H = *hf;
     if (w.v[5] > .5f) {
         o.water = w.v[6];
         o.waterCol = V(w.v[7], w.v[8], w.v[9]);
         o.glow = w.v[10] > .5f;
+        o.see = o.glow ? 0 : w.v[11];
+        o.deepDark = w.v[12];
     }
+    // the roof of a cave, and the walls: where the ground goes up into it
+    int ri = -1;
+    for (size_t i = 0; i < g.n.size() && ri < 0; i++)
+        if (g.n[i].type == N_ROOF && !g.n[i].off) ri = (int)i;
+    std::shared_ptr<Field> rf;
+    const std::shared_ptr<Field> whole = hf; // before the roof cuts it off: the light falls on this one, or every wall would have a dark foot
+    if (ri >= 0) {
+        const Node& q = g.n[ri];
+        rf = e.get(ri);
+        const Field& R = *rf;
+        const int n = e.n;
+        Field M((size_t)n * n, 0), S;
+        if (q.in[1] >= 0) M = *e.get(q.in[1]);
+        for (float& x : M) x = clampf(x, 0, 1);
+        auto cut = std::make_shared<Field>(*hf);
+        for (size_t i = 0; i < cut->size(); i++) (*cut)[i] = tmin((*cut)[i], R[i] + 3 + (M[i] > 0 ? 500 * smooth(0, .5f, M[i]) : 0));
+        hf = cut;
+        S = M;
+        for (int pass = 0; pass < 4; pass++) { // spread out, twice each way
+            const Field T = S;
+            const int st = pass & 1 ? n : 1;
+            for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++) {
+                    float a = 0;
+                    const int at = pass & 1 ? z : x;
+                    for (int k = -OPEN_FAR; k <= OPEN_FAR; k++) {
+                        int c = at + k;
+                        if (!endless && e.mg < OPEN_FAR * 2 + 1) c = Eval::mod(c - e.mg, GN) + e.mg;
+                        a += T[(size_t)z * n + x + (tmax(0, tmin(n - 1, c)) - at) * st];
+                    }
+                    S[(size_t)z * n + x] = a / (2 * OPEN_FAR + 1);
+                }
+        }
+        o.roof.resize(GW * GW);
+        o.hole.resize(GW * GW);
+        o.open.resize(GW * GW);
+        o.roofGpu.resize(GW * GW);
+        o.dark = q.v[9];
+        o.lamp = q.v[10];
+        o.mist = q.v[11];
+        o.damp = q.v[12];
+        const vec3 a = V(q.v[2], q.v[3], q.v[4]), b = V(q.v[5], q.v[6], q.v[7]);
+        auto up = [&](int p) { return R[p] + q.v[8] * smooth(0, .5f, M[p]); };
+        for (int z = 0; z < GW; z++)
+            for (int x = 0; x < GW; x++) {
+                const int k = z * GW + x, p = e.at(x, z);
+                o.roof[k] = R[p];
+                o.hole[k] = M[p];
+                o.open[k] = clampf(S[p] * 1.7f, 0, 1);
+                const vec3 nn = norm(V(up(p + 1) - up(p - 1), -2 * GCELL, up(p + n) - up(p - n)));
+                const float s = smooth(.35f, .65f, e.layered(0, e.base.x[p], e.base.z[p], 40, 40, 4, .6f, 5151));
+                GroundV v = { up(p), M[p], 0, packSn(nn.x, nn.z), packCol(mix(a, b, s)) };
+                o.roofGpu[k] = v;
+            }
+    }
+    const Field& H = *hf;
     o.h.resize(GW * GW);
     o.road.assign(GW * GW, 14);
     o.town.assign(GW * GW, 0);
@@ -1438,12 +1511,13 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
             o.h[k] = H[p];
             o.lo = tmin(o.lo, H[p]);
             o.hi = tmax(o.hi, H[p]);
-            nor[k] = norm(V(H[p - 1] - H[p + 1], 2 * GCELL, H[p - e.n] - H[p + e.n]));
+            const Field& W = *whole;
+            nor[k] = norm(V(W[p - 1] - W[p + 1], 2 * GCELL, W[p - e.n] - W[p + e.n]));
         }
     // things, one patch of ground at a time: a patch belongs to one tile, so no two tiles ever argue over it
     std::vector<u8> taken(GN * GN, 0);
     struct Sprout {
-        float x, z, size, yaw, shade, hue, y;
+        float x, z, size, yaw, shade, hue, y, room = 1e4f; // room: how far up the roof is
         u32 which;
         int k, p; // the corner it stands at, here and among the numbers
     };
@@ -1485,10 +1559,24 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
         if (sizes) t.size = lerpf(v[6], v[7], clampf((*sizes)[t.p] * .8f + luck * .2f, 0, 1));
         float chance = v[0] * thin * m[t.p];
         if (v[2] > 0) chance *= lerpf(1, 2.4f * smooth(.46f, .62f, e.layered(0, (endless ? (tx + dx) * TILE : 0) + t.x, (endless ? (tz + dz) * TILE : 0) + t.z, 56, 56, 3, .6f, ss + 9)), v[2]);
-        if (roll >= chance || norm(V(H[t.p - 1] - H[t.p + 1], 2 * GCELL, H[t.p - e.n] - H[t.p + e.n])).y < steep) return false;
+        const Field& U = rf && v[16] > .5f && v[16] < 1.5f ? *rf : H; // how steep it is where it holds on
+        if (roll >= chance || norm(V(U[t.p - 1] - U[t.p + 1], 2 * GCELL, U[t.p - e.n] - U[t.p + e.n])).y < steep) return false;
         const float gx = clampf(t.x / GCELL, 0, GN - .001f), gz = clampf(t.z / GCELL, 0, GN - .001f), fx = gx - (int)gx, fz = gz - (int)gz; // the way TileData::ground does it
         const float* c = &H[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
         t.y = fx + fz <= 1 ? c[0] + (c[1] - c[0]) * fx + (c[e.n] - c[0]) * fz : c[e.n + 1] + (c[e.n] - c[e.n + 1]) * (1 - fx) + (c[1] - c[e.n + 1]) * (1 - fz);
+        if (rf) {
+            const float* r1 = &(*rf)[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
+            const float top = lerpf(lerpf(r1[0], r1[1], fx), lerpf(r1[e.n], r1[e.n + 1], fx), fz);
+            const std::shared_ptr<Field> mk = g.n[ri].in[1] >= 0 ? e.get(g.n[ri].in[1]) : std::shared_ptr<Field>();
+            const bool sky_ = mk && (*mk)[t.p] > .1f;
+            t.room = sky_ && (*mk)[t.p] > .45f ? 1e4f : top - t.y;
+            if (t.room < 1.2f) return false; // solid rock
+            if (v[16] > .5f) {
+                if (sky_) return false;
+                if (v[16] < 1.5f) t.y = top;
+            }
+        } else if (v[16] > .5f) return false;
+        if (v[4] > 1.5f) return t.y < o.water - .3f && (v[16] < .5f || o.water > NO_WATER * .5f);
         return !(v[4] > .5f && t.y < o.water + .15f);
     };
     std::vector<char> state(g.n.size(), 0); // 1: at it, 2: done
@@ -1508,12 +1596,31 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
         bool tried[5][3] = {};
         const int per = tmax(1, (int)(TILE / v[1] + .5f));
         const float away = v[5];
+        const int holds = (int)v[16];
+        float tall[3] = { 0, 0, 0 }; // how high each of them is, where there is a roof to hit
+        bool down[3] = { false, false, false }; // made hanging already: a lamp, a stalactite. Anything else is turned over
+        for (int k = 0; k < 3 && rf; k++) {
+            if (!kinds[k]) continue;
+            grow::Made how;
+            down[k] = kinds[k]->pieces.size() == 1 && grow::parse(lib().m[kinds[k]->pieces[0].mesh].name, how) && grow::hangs(how);
+            for (const Piece& p : kinds[k]->pieces) {
+                const grow::Verts mv = grow::vertsOf(p.mesh);
+                float top = 0;
+                for (u32 j = 0; j < mv.n; j++) top = tmax(top, mv.p[j].p[1]);
+                tall[k] = tmax(tall[k], p.p.y + top * p.s.y);
+            }
+        }
         for (int cz = 0; cz < per; cz++)
             for (int cx = 0; cx < per && o.parts.size() < 90000; cx++) {
                 Sprout t;
                 if (!sprout(q, *m, sizes.get(), kd.thin, 0, 0, cx, cz, t)) continue;
-                const float x = t.x, z = t.z, size = t.size;
                 const u32 which = t.which;
+                const float x = t.x, z = t.z, high = rf ? tall[kinds[which % 3] ? which % 3 : 0] : 0;
+                if (high > 0 && holds != ON_BOTH && high * t.size > t.room * .92f) { // it has to fit in
+                    t.size = t.room * .92f / high;
+                    if (t.size < v[6] * .45f) continue;
+                }
+                const float size = t.size;
                 const int c0 = tmin(GN - 1, (int)(x / GCELL)), c1 = tmin(GN - 1, (int)(z / GCELL)), rad = (int)(away * size / GCELL + .5f);
                 if (away > 0) {
                     if (taken[c1 * GN + c0]) continue;
@@ -1521,9 +1628,14 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                         for (int a = tmax(0, c0 - rad); a <= tmin(GN - 1, c0 + rad); a++)
                             if ((a - c0) * (a - c0) + (b - c1) * (b - c1) <= rad * rad + 1) taken[b * GN + a] = 1;
                 }
-                const float lift = v[15] > 0 ? v[15] * (.25f + .75f * (hash2((int)(which & 0xffff), 5, 77) % 1000) / 1000.0f) : 0; // each at a height of its own
-                Xf at = turnXf(V(x, t.y - v[8] * size + lift, z), t.yaw, 0, 0);
-                if (v[9] > 0) {
+                const float hold = holds == ON_ROOF ? -1.0f : 1.0f;
+                float lift = v[15] > 0 ? v[15] * (.25f + .75f * (hash2((int)(which & 0xffff), 5, 77) % 1000) / 1000.0f) : 0; // each at a height of its own
+                if (lift > 0 && v[4] > 1.5f) lift = tmin(lift, tmax(0.0f, o.water - t.y - 1.5f * size)); // it stays in the water
+                if (lift > 0) lift = tmin(lift, t.room * .8f);
+                Xf at = turnXf(V(x, t.y + (lift - v[8] * size) * hold, z), t.yaw, 0, 0);
+                if (holds == ON_ROOF && down[kinds[which % 3] ? which % 3 : 0]) at.t.y -= high * size;
+                else if (holds == ON_ROOF) at.x = -at.x, at.y = -at.y;
+                else if (v[9] > 0) {
                     vec3 up = norm(mix(V(0, 1, 0), nor[t.k], v[9])), f = norm(cross(up, at.x));
                     at.z = f * -1.0f;
                     if (dot(at.z, turnXf(V(0, 0, 0), t.yaw, 0, 0).z) < 0) at.z = -at.z;
@@ -1546,7 +1658,17 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                         if (AssetP b = assetFor(q.into, &g.own, w)) a = b;
                 }
                 if (a->pieces.empty()) continue;
+                const size_t first = o.parts.size();
                 stamp(*a, at, size, tint, (float)(which % 997), o);
+                if (holds == ON_BOTH && high > 0) { // drawn out until it reaches the roof
+                    const float f = (t.room + v[8] * size + 1) / (high * size);
+                    for (size_t k = first; k < o.parts.size(); k++) {
+                        Part& p = o.parts[k];
+                        p.p.y = at.t.y + (p.p.y - at.t.y) * f;
+                        p.s.y *= f;
+                        p.bound *= tmax(1.0f, f);
+                    }
+                }
                 stand[i].push_back(std::make_pair(x, z));
                 if (!q.what.compare(0, 6, "object") && a->pieces.size() > 6) o.nBuild++;
                 else if ((lib().m[a->pieces[0].mesh].grown && lib().m[a->pieces[0].mesh].name.find("grow:tree") == 0) || q.what.find("tree") != std::string::npos || q.what.find("pine") != std::string::npos || q.what.find("palm") != std::string::npos || q.what.find("wood") != std::string::npos || q.what.find("birch") != std::string::npos) o.nTree++;
@@ -1618,6 +1740,24 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
             for (int x = 0; x < N; x++) a.f[z * N + x] = (*m)[e.at(x * each, z * each)] * q.v[1];
         o.air.push_back(a);
     }
+    for (size_t i = 0; i < g.n.size(); i++) {
+        const Node& q = g.n[i];
+        if (q.type != N_LIFE || q.off || q.v[1] < .5f) continue;
+        std::shared_ptr<Field> m = e.get((int)i);
+        Life a;
+        a.kind = tmax(0, tmin((int)q.v[0], LI_N - 1));
+        a.many = q.v[1];
+        a.size = q.v[2];
+        a.high = q.v[3];
+        a.speed = q.v[4];
+        a.c = V(q.v[5], q.v[6], q.v[7]);
+        a.seed = (int)hash2((int)q.v[8] + (int)i * 1000, endless ? tx * 7919 + tz : 0, seed + 55) & 0xfffff;
+        const int N = AirMask::N, each = GN / (N - 1);
+        a.f.resize(N * N);
+        for (int z = 0; z < N; z++)
+            for (int x = 0; x < N; x++) a.f[z * N + x] = (*m)[e.at(x * each, z * each)];
+        o.life.push_back(a);
+    }
     if (small_)
         for (size_t i = 0; i < g.n.size(); i++) {
             std::shared_ptr<Field> f = e.get((int)i);
@@ -1669,7 +1809,9 @@ static void sketchGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, 
                     float bend = 32 + 11 * sinf(z * .13f), way = tmin(fabsf(x - bend), fabsf(z - 20 - .3f * x) + (x < bend ? 0 : 40));
                     c = mix(V(.80f, .84f, .83f), V(.62f, .72f, .52f), clampf(a, 0, 1));
                     if (way < 3.2f) c = way < .6f ? V(.95f, .93f, .86f) : V(.36f, .36f, .38f);
-                } else if (q.type == N_WEATHER) c = mix(V(.55f, .72f, .88f), V(.36f, .40f, .47f), clampf(a * q.v[1], 0, 1));
+                } else if (q.type == N_ROOF) c = mix(V(q.v[5], q.v[6], q.v[7]), V(q.v[2], q.v[3], q.v[4]) * 1.3f, clampf(((*f)[p] - lo) / (hi - lo), 0, 1));
+                else if (q.type == N_LIFE) c = mix(V(.55f, .70f, .76f), V(.10f, .30f, .42f), clampf(a, 0, 1));
+                else if (q.type == N_WEATHER) c = mix(V(.55f, .72f, .88f), V(.36f, .40f, .47f), clampf(a * q.v[1], 0, 1));
                 else if (q.type == N_SCATTER) c = mix(V(.80f, .84f, .83f), V(.20f, .36f, .24f), (hash2(x, z, 5) & 255) / 255.0f < a * (.25f + q.v[0] * .6f) ? 1.0f : a * .25f);
                 u8* o = &out[(i * SK * SK + z * SK + x) * 4];
                 o[0] = (u8)(clampf(c.x, 0, 1) * 255);

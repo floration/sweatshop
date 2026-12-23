@@ -83,6 +83,13 @@ struct AirMask { // where a land makes its own weather, one number every 16 m
     int kind;
     std::vector<float> f;
 };
+struct Life { // who swims or flies about on a tile: deep.h moves them, by the clock alone
+    int kind = 0, seed = 1;
+    float many = 0, size = 1, high = .5f, speed = 1;
+    vec3 c = { 1, 1, 1 };
+    std::vector<float> f; // where they like it, AirMask::N x AirMask::N
+};
+static const float NO_ROOF = 1e5f;
 static int colTop(u32 c) { return (int)(c >> 19) - 4096; }
 static vec3 colColor(u32 c) { return V((c >> 13 & 63) / 63.0f, (c >> 6 & 127) / 127.0f, (c & 63) / 63.0f); }
 struct TileData {
@@ -110,6 +117,21 @@ struct TileData {
     std::vector<u32> col;  // and these are its columns: how many blocks high, and the color
     float part[64][2];     // the lowest and highest top in each of 8 x 8 parts
     std::vector<u16> src;  // the model each part was before
+    // a cave: a second sheet of heights over the first. Where the ground reaches it there is a wall, where hole is over a half the sky looks in
+    std::vector<float> roof, hole, open; // GW x GW. open: how much daylight comes from above, spread out around the holes
+    std::vector<GroundV> roofGpu;        // the same for the card, with the edges of the holes pulled up
+    std::vector<u32> roofCol;            // and in blocks
+    float dark, lamp, mist, damp;        // how dark it is without a light, how strong the one you carry is, dust in the air, how wet the rock
+    float see, deepDark;                 // water one can look into: how far, and how deep down the daylight ends. see 0: a painted sheet
+    std::vector<Life> life;
+    float roofAt(float x, float z) const {
+        if (roof.empty()) return NO_ROOF;
+        float gx = clampf(x / GCELL, 0, GN - .001f), gz = clampf(z / GCELL, 0, GN - .001f);
+        int i = (int)gz * GW + (int)gx;
+        gx -= (int)gx, gz -= (int)gz;
+        if (hole[i] > .5f) return NO_ROOF;
+        return lerpf(lerpf(roof[i], roof[i + 1], gx), lerpf(roof[i + GW], roof[i + GW + 1], gx), gz);
+    }
     TileData() { reset(); }
     void reset() {
         h.clear();
@@ -139,6 +161,14 @@ struct TileData {
         col.clear();
         memset(part, 0, sizeof part);
         src.clear();
+        roof.clear();
+        hole.clear();
+        open.clear();
+        roofGpu.clear();
+        roofCol.clear();
+        life.clear();
+        dark = lamp = mist = damp = see = 0;
+        deepDark = 60;
     }
     float ground(float x, float z) const {
         if (h.empty()) return base;
@@ -334,7 +364,7 @@ static void plinthBlocks(const TileData& t, const Cut& c, float thick, std::vect
             auto wall = [&](float y0, float y1, vec3 col) {
                 if (y0 != y1) quad(V(a.x, y0, a.z), V(b.x, y0, b.z), V(b.x, y1, b.z), V(a.x, y1, a.z), nn, col);
             };
-            if (!t.hang && t.water > y) wall(y, t.water, t.waterCol * .8f);
+            if (!t.hang && t.water > y && t.see <= 0) wall(y, t.water, t.waterCol * .8f);
             const int deep = (int)(fabsf(far_ - y) / B + .5f);
             static const float TO[4] = { .06f, .34f, .72f, 1 };
             int from = 0;
@@ -391,7 +421,7 @@ static void plinth(const TileData& t, const Cut& c, float thick, std::vector<Vtx
     };
     for (int i = 0; i < n; i++) {
         vec3 a = rim[i], b = rim[(i + 1) % n], o0 = V((a.x + b.x) * .5f - c.x, 0, (a.z + b.z) * .5f - c.z);
-        if (t.water <= tmin(a.y, b.y)) continue; // the side of the water, as if behind glass
+        if (t.water <= tmin(a.y, b.y) || t.see > 0) continue; // the side of the water, as if behind glass. Clear water is drawn by the shaders
         vec3 up0 = V(a.x, tmax(a.y, t.water), a.z), up1 = V(b.x, tmax(b.y, t.water), b.z);
         put(a, b, up1, norm(o0), t.waterCol * .8f);
         put(a, up1, up0, norm(o0), t.waterCol * .8f);

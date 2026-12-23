@@ -9,7 +9,9 @@ layout(location=3) in vec3 land;   // meters to the road, town, wood
 layout(location=4) in vec3 tn;
 layout(location=5) in vec4 own;
 layout(location=6) in float deep;
+layout(location=7) in float wy;    // how high it is before the land was bent
 layout(location=0) out vec4 o;
+const vec3 BARE = vec3(0.155,0.140,0.135); // rock that is cut open
 float pn(vec2 q, int per, int sd) {
     ivec2 i = ivec2(floor(q));
     vec2 f = q - vec2(i);
@@ -17,13 +19,79 @@ float pn(vec2 q, int per, int sd) {
     int m = per-1;
     return mix(mix(hash(ivec3(i&m,sd)), hash(ivec3((i+ivec2(1,0))&m,sd)), f.x), mix(hash(ivec3((i+ivec2(0,1))&m,sd)), hash(ivec3((i+ivec2(1,1))&m,sd)), f.x), f.y);
 }
+void roofOf(vec3 P, vec3 V, float d, float px) { // the underside of a cave's roof
+    vec3 n = normalize(nrm), t = normalize(tn), g = cross(dFdx(rel), dFdy(rel));
+    if (dot(g, n) < 0.0) g = -g;
+    if (dot(g, rel) > 0.0 || land.x > 0.5) discard; // from above one looks through it, and where there is a hole
+    vec3 q = P*vec3(1.0, 0.8, 1.0);
+    float a = noise3(q/6.3), b = noise3(q/1.9 + 5.0), e = noise3(q*2.1 + 9.0), k = 1.0 - smoothstep(0.02, 0.12, px), s = 0.35;
+    vec3 gr = vec3(noise3((q + vec3(s,0,0))/1.9 + 5.0), noise3((q + vec3(0,s,0))/1.9 + 5.0), noise3((q + vec3(0,0,s))/1.9 + 5.0)) - b;
+    vec3 fine = vec3(noise3((q + vec3(0.12,0,0))*2.1 + 9.0), noise3((q + vec3(0,0.12,0))*2.1 + 9.0), noise3((q + vec3(0,0,0.12))*2.1 + 9.0)) - e;
+    vec3 bump = gr*1.5*(1.0 - smoothstep(0.1, 0.6, px)) + fine*1.3*k;
+    n = normalize(n - (bump - n*dot(bump, n)));
+    t = normalize(t - (bump - t*dot(bump, t)));
+    vec3 c = own.rgb*(0.62 + 0.40*a + 0.30*b + 0.16*mix(0.5, e, k));
+    c *= 0.91 + 0.18*mix(0.5, hash(ivec3(floor(P*4.0)) + ivec3(4096)), 1.0 - smoothstep(0.3, 1.2, px*4.0)); // the same grain the ground has
+    c *= 1.0 - 0.35*v.cave2.y*smoothstep(0.45, 0.75, a);           // where water runs down it is darker
+    wetOrDark(P, rel, t, V);
+    c = c*daylight(n, t, v.env.y - 26.0*v.env.w)*1.05 + g_shine;
+    o = vec4(throughAir(c, V, d, haze(d)), 1);
+}
+void clearWater(vec3 V, float d, float px) { // only what the surface adds: what lies in it has the color of the water already
+    if (p.cut.w > 0.5) {
+        vec2 e = abs(txz - p.cut.xy);
+        if (p.cut.w > 1.5 ? dot(e,e) > p.cut.z*p.cut.z : max(e.x,e.y) > p.cut.z) discard;
+    }
+    float tm = v.cam.w, calm = 1.0 - smoothstep(0.02, 0.5, px);
+    vec2 w = v.surf.x < 0.0 ? txz : txz;
+    float w1 = pn(w/4.0 + vec2(tm*0.10, tm*0.06), 128, 31) - 0.5, w2 = pn(w/4.0 + vec2(-tm*0.07, tm*0.11) + 17.0, 128, 32) - 0.5, w3 = pn(w*2.0 + vec2(tm*0.6, -tm*0.5), 1024, 33) - 0.5, w4 = pn(w*2.0 + vec2(-tm*0.5, -tm*0.6) + 9.0, 1024, 34) - 0.5;
+    vec3 lean = vec3(w1*0.10 + w3*0.09*calm, 0.0, w2*0.10 + w4*0.09*calm);
+    vec2 at = txz + p.off.xz;
+    float in_ = indoors(at);
+    g_sun = sunlit(rel);
+    if (v.cave.x > 0.5) g_sun *= through(vec3(at.x, p.water.x, at.y));
+    if (v.sea.w > 1.5) {               // from below: the whole sky in a round window, and around it a mirror
+        vec3 N = normalize(vec3(0,-1,0) + lean*3.2), R = refract(V, N, 1.33);
+        vec3 back = reflect(V, N), deepc = seaAt(normalize(vec3(back.x, -abs(back.y), back.z)), 0.0, v.sea.y)*1.15, c = deepc;
+        if (dot(R,R) > 0.1) {
+            float fr = 0.03 + 0.97*pow(1.0 - clamp(dot(R, -N), 0.0, 1.0), 5.0);
+            R.y = max(R.y, 0.02);
+            vec3 up = skyCol(normalize(R))*in_*0.95 + v.pal[4].rgb*pow(max(dot(normalize(R), v.sun.xyz), 0.0), 60.0)*g_sun*0.8;
+            c = mix(up, deepc, fr);
+        }
+        o = vec4(throughAir(c, V, d, 0.0), 1);
+        return;
+    }
+    if (deep < 0.0) discard;
+    vec3 N = normalize(normalize(nrm) + lean + dropsOn(txz, px)*g_out), R = reflect(V, N);
+    if (v.surf.x < 0.0) R.y = abs(R.y);
+    float fr = 0.03 + 0.85*pow(1.0 - max(dot(-V, N), 0.0), 4.5), gl = max(dot(R, v.sun.xyz), 0.0);
+    vec3 above = air(R)*in_, glint = v.pal[4].rgb*(pow(gl, 220.0)*0.9 + pow(gl, 30.0)*0.10)*(1.0 - v.pal[0].w)*v.bodies.z*g_sun*in_;
+    if (v.bodies.x > 0.5) {
+        float none;
+        above = orbsOver(above, R, false, none);
+        for (int i = 0; i < int(v.bodies.x + 0.5); i++) glint += v.orb[i*6+1].rgb*v.orb[i*6+2].w*(pow(max(dot(R, v.orb[i*6].xyz), 0.0), 220.0)*0.9)*in_;
+    }
+    if (v.cave.x > 0.5) above += spotAt(at + R.xz*5.0).light*0.35;                                        // lights on the walls lie in it
+    if (v.cave.z > 0.0 && v.cave2.x > 0.5) glint += vec3(1.0,0.94,0.84)*v.cave.z*0.5*pow(max(dot(R, -V), 0.0), 60.0);
+    float edge = (1.0 - smoothstep(0.0, 0.20, abs(deep - 0.08 - 0.08*sin(tm*0.9 + w1*14.0))))*smoothstep(1.4, 0.2, px)*0.30;
+    vec3 c = above*fr + glint + v.pal[6].rgb*in_*edge;
+    float a = clamp(fr + edge, 0.0, 1.0), hz = v.cave2.x > 0.5 ? 0.0 : haze(d);
+    o = vec4(mix(c, air(V)*a, hz), a);
+}
 void main() {   // src/export.h paints the same ground into a texture
     if (p.cut.w > 0.5 && p.off.y < 0.5) { // in blocks, whole columns were left out already
         vec2 e = abs(txz - p.cut.xy);
         if (p.cut.w > 1.5 ? dot(e,e) > p.cut.z*p.cut.z : max(e.x,e.y) > p.cut.z) discard;
     }
-    vec3 n = normalize(nrm), t = normalize(tn);
+    vec3 n = normalize(nrm), t = normalize(tn), P = vec3(txz.x + p.off.x, wy, txz.y + p.off.z);
     g_sun = sunlit(rel);
+    if (p.water.w > 2.5) {
+        float dd = length(rel);
+        if (p.water.w > 3.5) clearWater(rel/max(dd,1e-4), dd, dd*v.misc.y);
+        else roofOf(P, rel/max(dd,1e-4), dd, dd*v.misc.y);
+        return;
+    }
     float d = length(rel), px = d*v.misc.y, aa = px*0.9 + 0.01, det = 1.0 - smoothstep(0.3, 1.2, px*4.0), up = abs(t.y);
     float big = pn(txz/8.0,64,1), med = pn(txz,512,2);
     float tex = mix(0.5, hash(ivec3(ivec2(floor(txz*4.0))&2047,3)), det), tx2 = mix(0.5, hash(ivec3(ivec2(floor(txz))&511,5)), 1.0 - smoothstep(0.3,1.2,px));
@@ -50,6 +118,7 @@ void main() {   // src/export.h paints the same ground into a texture
         if (v.surf.x < 0.0) R.y = abs(R.y);
         float fr = 0.06 + 0.80*pow(1.0 - max(dot(-V, N), 0.0), 4.0), gl = max(dot(R, v.sun.xyz), 0.0);
         vec3 body = mix(c*mix(vec3(1.0), wc, 0.35), wc*(0.92 + 0.10*tex), 1.0 - exp(-dd*0.55));
+        wetOrDark(P, rel, vec3(0,1,0), V);
         body *= daylight(N, tn, v.env.y - 40.0*v.env.w)*1.05;
         float edge = (1.0 - smoothstep(0.0, 0.28, abs(dd - 0.12 - 0.12*sin(tm*0.9 + w1*14.0))))*smoothstep(1.4, 0.2, px);
         body = mix(body, v.pal[6].rgb*0.95, edge*0.45);
@@ -61,6 +130,11 @@ void main() {   // src/export.h paints the same ground into a texture
                 float g = max(dot(R, v.orb[i*6].xyz), 0.0);
                 glint += v.orb[i*6+1].rgb*v.orb[i*6+2].w*(pow(g, 220.0)*0.9 + pow(g, 30.0)*0.10);
             }
+        }
+        if (v.cave.x > 0.5) {
+            float in_ = indoors(P.xz);
+            above = above*in_ + spotAt(P.xz + R.xz*5.0).light*0.35;
+            glint *= in_*g_sun;
         }
         body = mix(body, above, fr) + glint;
         o = vec4(throughAir(body, V, d, haze(d)), 1);
@@ -81,8 +155,13 @@ void main() {   // src/export.h paints the same ground into a texture
     c = mix(c, spot, near_*wild*(1.0-cliff)*(1.0-own.a)*step(0.986, hash(ivec3(ivec2(floor(txz*5.0))&4095, 12)))*0.7);
     c = mix(c, vec3(0.84,0.78,0.62), 0.8*town*(smoothstep(3.25-aa,3.3,r)-smoothstep(3.5,3.55+aa,r)));
     vec3 V = rel/max(d,1e-4);
+    wetOrDark(P, rel, t, V);
+    if (g_rock) {                      // the roof is off: this is what the walls are made of
+        o = vec4(throughAir(BARE*(0.85 + 0.2*tex + 0.15*med)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), 1);
+        return;
+    }
     vec2 wp = v.surf.x < 0.0 ? rel.xz + v.cam.xz + v.walk.xz : txz; // so that it does not end at the edge of a tile
-    float white = settled(t.y, wp)*(1.0 - 0.45*(1.0-smoothstep(3.0-aa,3.6+aa,r))*step(v.wx[0].w, 0.85)), wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0);
+    float white = settled(t.y, wp)*(1.0 - 0.45*(1.0-smoothstep(3.0-aa,3.6+aa,r))*step(v.wx[0].w, 0.85))*g_out, wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0)*g_out;
     c = mix(c, SNOW*(0.95 + 0.05*tex + 0.03*med), white);
     c *= 1.0 - 0.38*wet;
     c *= daylight(n, t, v.env.y - 26.0*v.env.w)*1.05;
@@ -94,5 +173,5 @@ void main() {   // src/export.h paints the same ground into a texture
         c = mix(c, air(R), clamp(pool*(0.30 + 0.65*fr) + 0.30*wet*fr*(1.0-pool), 0.0, 0.9));
         c += v.pal[4].rgb*pow(max(dot(R, v.sun.xyz), 0.0), 160.0)*pool*0.8*(1.0 - v.wx[2].w)*(1.0 - v.pal[0].w)*g_sun;
     }
-    o = vec4(throughAir(c, V, d, haze(d)), 1);
+    o = vec4(throughAir(c + g_shine, V, d, haze(d)), 1);
 }

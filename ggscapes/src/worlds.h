@@ -3,7 +3,7 @@
 #pragma once
 #include "graph.h"
 
-enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_COUNT = 43, SKY_DRIFT = 9, SKY_PIC = 100 };
+enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_COUNT = 47, SKY_DRIFT = 9, SKY_PIC = 100 };
 namespace worlds {
 static vec3 rgb(u32 c) { return V((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
 
@@ -33,7 +33,10 @@ static const SkyMade SKIES[SKY_COUNT - SKY_FIRST_OWN] = {
     { "morning fog", "ggscapes", 0x7c9cc4, 0xf0dac0, 0xffe0b4, 0 }, { "sandstorm", "ggscapes", 0x94703f, 0xd0a062, 0xffd890, 0 },
     { "mackerel evening", "ggscapes", 0x3a5a9c, 0xf4a878, 0xffc488, 0 }, { "northern lights", "ggscapes", 0x050b1c, 0x17304a, 0xa8c8e4, 1 },
     { "ash and embers", "ggscapes", 0x3a2824, 0x9c4c34, 0xff9050, .3f }, { "balloon morning", "ggscapes", 0x5a94d8, 0xfbe2c0, 0xffe4b0, 0 },
+    { "noon over the reef", "ggscapes", 0x2a80dc, 0xbfe6f4, 0xfff8e0, 0 }, { "light down a shaft", "ggscapes", 0x4a88cc, 0xd4e8e8, 0xfff4d4, 0 },
+    { "moon on the water", "ggscapes", 0x050a1a, 0x1c3450, 0xb8d0ec, .95f }, { "no sky at all", "ggscapes", 0x010102, 0x040406, 0x8c94a4, .6f },
 };
+enum { SKY_REEF = 43, SKY_SHAFT, SKY_MOON, SKY_NONE };
 static SkyPal makePal(const SkyMade& m) { // ten colors out of three
     vec3 t = rgb(m.top), h = rgb(m.hor), s = rgb(m.sun);
     float l = clampf(h.x * .3f + h.y * .59f + h.z * .11f, 0, 1), bright = lerpf(.45f, .80f, smooth(.1f, .7f, l)), dim = lerpf(1, .72f, smooth(.4f, .9f, l)), dark = 1 - smooth(0, .3f, l);
@@ -341,6 +344,35 @@ static GraphP fromSpec(const Spec& s) {
     return m.done();
 }
 
+// ---- caves and water, piece by piece
+static int caveWall(Mk& m, float chance, float size, float seed) { // 1 in the rock, 0 in the open
+    return m.node(N_SMOOTH, "worn by water", { { 0, 7 } }, m.node(N_SPREAD, "rock closes in", { { 0, chance }, { 1, 6 }, { 3, seed } }, m.node(N_NOISE, "where it is likely", { { 1, size }, { 2, 3 }, { 5, .2f }, { 6, .84f }, { 7, seed } })));
+}
+static int caveFloor(Mk& m, int wall, float lo, float hi, float up) {
+    return m.node(N_MATH, "floor and walls", {}, m.node(N_LEVELS, "walls", { { 0, .2f }, { 1, .75f }, { 3, up } }, wall), m.node(N_NOISE, "floor", { { 1, 64 }, { 2, 4 }, { 5, lo }, { 6, hi }, { 7, 3 } }));
+}
+struct RoofLook {
+    float dark, lamp, dust, damp, thick;
+};
+static int caveRoof(Mk& m, int wall, float lo, float hi, float down, int holes, u32 a, u32 b, RoofLook k) {
+    const int h = m.node(N_MATH, "comes down at the walls", { { 0, 1 } }, m.node(N_NOISE, "vault", { { 1, 85 }, { 2, 5 }, { 3, .5f }, { 5, lo }, { 6, hi }, { 7, 11 } }), m.node(N_LEVELS, "how far down", { { 0, .15f }, { 1, .7f }, { 3, down } }, wall));
+    const int n = m.node(N_ROOF, "the roof", { { 8, k.thick }, { 9, k.dark }, { 10, k.lamp }, { 11, k.dust }, { 12, k.damp } }, h, holes);
+    m.color(n, 2, a);
+    m.color(n, 5, b);
+    return n;
+}
+static int lives(Mk& m, const char* label, int who, int where, float many, float size, float high, float speed, u32 col, float seed = 1) {
+    const int n = m.node(N_LIFE, label, { { 0, (float)who }, { 1, many }, { 2, size }, { 3, high }, { 4, speed }, { 8, seed } }, where);
+    m.color(n, 5, col);
+    return n;
+}
+static int sea(Mk& m, int h, u32 bare, float level, u32 col, float clear, float dark) { // water to dive into
+    const int w = m.world(h, bare, level, col);
+    m.g.n[w].v[11] = clear;
+    m.g.n[w].v[12] = dark;
+    return w;
+}
+
 // ---- to start from
 struct Start {
     const char* name;
@@ -625,6 +657,309 @@ static const Start STARTS[] = {
           m.node(N_WEATHER, "it snows up there", { { 0, 9 } }, peak);
           m.paint("snow up there", peak, 0xf0f4f8, 0xffffff, 9, .3f);
           m.node(N_WEATHER, "fog by the water", { { 0, 5 }, { 1, .8f } }, m.node(N_NEAR, "near the water", { { 1, 8 }, { 2, 28 } }, w));
+      } },
+    // ---- under a roof. In a scatter, 16 is 1 for what hangs and 2 for what reaches from the floor to the roof
+    { "the dark cavern", SKY_NONE,
+      [](Mk& m) {
+          int wall = caveWall(m, .47f, 85, 1), h = caveFloor(m, wall, -6, 5, 12), open_ = m.node(N_CHANGE, "open floor", {}, wall), edge = m.node(N_BAND, "along the walls", { { 0, .06f }, { 1, .35f }, { 2, .06f } }, wall);
+          sea(m, h, 0x7c6c58, -2.6f, 0x1c5c60, 26, 60);
+          m.paint("floor", -1, 0x86745c, 0x6a5c4c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 32 }, { 2, 48 } }, h), 0x75644f, 0x94806a, 5);
+          m.paint("wet clay", m.node(N_BAND, "by the water", { { 0, -300 }, { 1, -2 }, { 2, .6f } }, h), 0x5c4c3c, 0x6c5a44, 6);
+          caveRoof(m, wall, 13, 31, 34, -1, 0x7c6b56, 0x9c876c, { .93f, 1, .35f, .55f, 8 });
+          m.scatter("columns", "grown:dripstone column", open_, { { 0, .6f }, { 1, 32 }, { 2, .4f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, .8f }, { 7, 1.5f }, { 8, .15f }, { 14, 2 }, { 16, 2 } });
+          m.scatter("great stalagmites", "grown:great stalagmite", open_, { { 0, .5f }, { 1, 24 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, .5f }, { 7, 1.2f }, { 14, 3 } });
+          m.scatter("great stalactites", "grown:great stalactite", open_, { { 0, .6f }, { 1, 20 }, { 2, .4f }, { 3, 38 }, { 4, 0 }, { 5, 2 }, { 6, .5f }, { 7, 1.3f }, { 14, 4 }, { 16, 1 } });
+          m.scatter("stalactites", "grown:stalactites", -1, { { 0, .6f }, { 1, 8.5f }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .5f }, { 7, 1.5f }, { 14, 5 }, { 16, 1 } });
+          m.scatter("soda straws", "grown:soda straws", -1, { { 0, .5f }, { 1, 8 }, { 2, .8f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 6 }, { 16, 1 } });
+          m.scatter("stone curtains", "grown:stone curtain", edge, { { 0, .6f }, { 1, 14 }, { 2, .2f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 7 }, { 16, 1 } });
+          m.scatter("stalagmites", "grown:stalagmites", open_, { { 0, .6f }, { 1, 9 }, { 2, .6f }, { 3, 45 }, { 5, 1 }, { 6, .5f }, { 7, 1.3f }, { 14, 8 } });
+          m.scatter("flowstone", "grown:flowstone", edge, { { 0, .5f }, { 1, 19 }, { 2, 0 }, { 3, 40 }, { 5, 2 }, { 6, .7f }, { 7, 1.4f }, { 14, 9 } });
+          m.scatter("rimstone pools", "grown:rimstone pools", open_, { { 0, .4f }, { 1, 36 }, { 2, 0 }, { 3, 14 }, { 5, 3 }, { 6, .8f }, { 7, 1.4f }, { 9, 1 }, { 14, 10 } });
+          m.scatter("rubble", "grown:chipped granite", edge, { { 0, .4f }, { 1, 13 }, { 2, .4f }, { 3, 60 }, { 4, 0 }, { 6, .2f }, { 7, .8f }, { 9, .7f }, { 10, .9f }, { 11, .8f }, { 12, .7f }, { 14, 11 } });
+          m.scatter("sleeping bats", "grown:sleeping bats", open_, { { 0, .5f }, { 1, 21 }, { 2, .8f }, { 3, 60 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 14, 12 }, { 16, 1 } });
+          m.scatter("somebody was here", "grown:campfire", open_, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 3, 14 }, { 5, 3 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 13, 0 }, { 14, 13 } });
+          m.scatter("lanterns", "grown:cave lantern", open_, { { 0, .5f }, { 1, 57 }, { 2, 0 }, { 3, 20 }, { 5, 1 }, { 6, 1 }, { 7, 1.2f }, { 8, 0 }, { 13, 0 }, { 14, 14 } });
+          m.scatter("old bones", "grown:old bones", open_, { { 0, .4f }, { 1, 100 }, { 2, 0 }, { 3, 16 }, { 5, 2 }, { 6, .8f }, { 7, 1.1f }, { 9, 1 }, { 14, 15 } });
+          lives(m, "bats", LI_BATS, open_, 7, 1, .7f, 1, 0xffffff);
+          lives(m, "it drips", LI_DRIPS, open_, 40, 1, .5f, 1, 0xffffff);
+          lives(m, "dust", LI_SPECKS, -1, 12, 1, .5f, 1, 0xd8ccb8);
+      } },
+    { "the crystal cave", SKY_NONE,
+      [](Mk& m) {
+          int wall = caveWall(m, .48f, 64, 4), h = caveFloor(m, wall, -5, 5, 11), open_ = m.node(N_CHANGE, "open floor", {}, wall), edge = m.node(N_BAND, "along the walls", { { 0, .06f }, { 1, .4f }, { 2, .06f } }, wall);
+          sea(m, h, 0x4c4660, -2.4f, 0x3078c0, 34, 60);
+          m.paint("floor", -1, 0x4f4a66, 0x6a5c7c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 32 }, { 2, 48 } }, h), 0x3c3850, 0x564a6c, 5);
+          caveRoof(m, wall, 12, 27, 32, -1, 0x453f5a, 0x5c4c74, { .85f, .6f, .3f, .4f, 8 });
+          m.scatter("giant crystals", "grown:giant selenite", open_, { { 0, .6f }, { 1, 37 }, { 2, .2f }, { 3, 40 }, { 4, 0 }, { 5, 4 }, { 6, .6f }, { 7, 1.5f }, { 9, .5f }, { 14, 2 } });
+          m.scatter("giant crystals above", "grown:giant selenite", open_, { { 0, .5f }, { 1, 43 }, { 2, .2f }, { 3, 60 }, { 4, 0 }, { 5, 3 }, { 6, .5f }, { 7, 1.1f }, { 14, 3 }, { 16, 1 } });
+          m.scatter("blue crystals", "grown:cave crystals", edge, { { 0, .7f }, { 1, 11 }, { 2, .4f }, { 3, 60 }, { 4, 0 }, { 5, 1 }, { 6, .5f }, { 7, 1.6f }, { 9, .8f }, { 14, 4 } });
+          m.scatter("pink crystals", "grown:cave crystals", -1, { { 0, .4f }, { 1, 14 }, { 2, .7f }, { 3, 60 }, { 4, 0 }, { 5, 1 }, { 6, .4f }, { 7, 1.3f }, { 9, .8f }, { 10, 1 }, { 11, .45f }, { 12, .85f }, { 14, 5 } });
+          m.scatter("crystals above", "grown:cave crystals", -1, { { 0, .5f }, { 1, 13 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .4f }, { 7, 1.2f }, { 14, 6 }, { 16, 1 } });
+          m.scatter("geodes", "grown:open geode", open_, { { 0, .5f }, { 1, 26 }, { 2, .3f }, { 3, 30 }, { 5, 2 }, { 6, .7f }, { 7, 2 }, { 9, .5f }, { 14, 7 } });
+          m.scatter("blue geodes", "grown:blue geode", open_, { { 0, .4f }, { 1, 30 }, { 2, .3f }, { 3, 30 }, { 5, 2 }, { 6, .7f }, { 7, 1.8f }, { 9, .5f }, { 14, 8 } });
+          m.scatter("soda straws", "grown:soda straws", -1, { { 0, .5f }, { 1, 9 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .7f }, { 7, 1.5f }, { 10, .85f }, { 11, .85f }, { 12, 1 }, { 14, 9 }, { 16, 1 } });
+          lives(m, "sparks", LI_GLOW, open_, 16, 1, .5f, .6f, 0x90c8ff);
+          lives(m, "it drips", LI_DRIPS, open_, 20, 1, .5f, 1, 0xffffff);
+          lives(m, "dust", LI_SPECKS, -1, 10, 1, .5f, 1, 0xb8b8e0);
+      } },
+    { "a forest under the holes", SKY_SHAFT,
+      [](Mk& m) {
+          int wall = caveWall(m, .42f, 128, 7), h = caveFloor(m, wall, -5, 7, 14), open_ = m.node(N_CHANGE, "open floor", {}, wall);
+          int fell = m.node(N_WARP, "ragged", { { 0, 10 }, { 1, 32 } }, m.node(N_STAMPS, "where the roof fell in", { { 0, 3 }, { 1, 170 }, { 2, .85f }, { 3, 19 }, { 4, 34 }, { 5, .6f }, { 6, 1 }, { 7, 0 }, { 8, 3 } }));
+          int hole = m.node(N_MATH, "not in the rock", { { 0, 2 } }, fell, open_), lit = m.node(N_SMOOTH, "where light gets to", { { 0, 22 } }, hole), green = m.node(N_LEVELS, "green", { { 0, .08f }, { 1, .45f } }, lit), dark_ = m.node(N_MATH, "dark floor", { { 0, 1 } }, open_, green);
+          sea(m, h, 0x6c6450, -2.2f, 0x2c8878, 34, 60);
+          m.paint("floor", -1, 0x776c58, 0x5c5546, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 34 }, { 2, 50 } }, h), 0x75695a, 0x5c5a48, 5);
+          m.paint("moss", green, 0x44702c, 0x6c8c3a, 6, .35f);
+          caveRoof(m, wall, 25, 42, 44, hole, 0x7c705e, 0x5c6248, { .60f, .85f, .75f, .5f, 9 });
+          m.scatter("trees under the holes", "grown:oak", hole, { { 0, .7f }, { 1, 14 }, { 2, 0 }, { 3, 40 }, { 5, 3 }, { 6, .5f }, { 7, 1 }, { 14, 2 } });
+          m.scatter("tree ferns", "grown:tree fern", green, { { 0, .7f }, { 1, 9 }, { 2, .3f }, { 3, 45 }, { 5, 1 }, { 6, .7f }, { 7, 1.5f }, { 14, 3 } });
+          m.scatter("big leaves", "grown:big leaves", green, { { 0, .7f }, { 1, 4.5f }, { 2, .3f }, { 3, 45 }, { 5, 0 }, { 6, .6f }, { 7, 1.4f }, { 14, 4 } });
+          m.scatter("ferns", "grown:forest fern", green, { { 0, .8f }, { 1, 3 }, { 2, .2f }, { 3, 50 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 5 } });
+          m.scatter("roots", "grown:hanging roots", green, { { 0, .8f }, { 1, 6.5f }, { 2, .2f }, { 3, 50 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 2.4f }, { 14, 6 }, { 16, 1 } });
+          m.scatter("stalactites", "grown:great stalactite", dark_, { { 0, .6f }, { 1, 19 }, { 2, .4f }, { 3, 40 }, { 4, 0 }, { 5, 2 }, { 6, .6f }, { 7, 1.4f }, { 14, 7 }, { 16, 1 } });
+          m.scatter("small stalactites", "grown:stalactites", dark_, { { 0, .5f }, { 1, 9 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .6f }, { 7, 1.6f }, { 14, 8 }, { 16, 1 } });
+          m.scatter("columns", "grown:dripstone column", dark_, { { 0, .5f }, { 1, 43 }, { 2, .3f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, 1 }, { 7, 1.8f }, { 8, .15f }, { 14, 9 }, { 16, 2 } });
+          m.scatter("stalagmites", "grown:stalagmites", dark_, { { 0, .5f }, { 1, 11 }, { 2, .6f }, { 3, 45 }, { 5, 1 }, { 6, .6f }, { 7, 1.4f }, { 14, 10 } });
+          m.scatter("mossy boulders", "grown:mossy boulder", hole, { { 0, .5f }, { 1, 11 }, { 2, .2f }, { 3, 60 }, { 4, 0 }, { 5, 1 }, { 6, .4f }, { 7, 1.4f }, { 9, .6f }, { 14, 11 } });
+          m.scatter("an old god", "grown:stone idol", green, { { 0, .5f }, { 1, 100 }, { 2, 0 }, { 3, 16 }, { 5, 3 }, { 6, 1 }, { 7, 1.6f }, { 14, 12 } });
+          m.scatter("arches", "grown:natural arch", dark_, { { 0, .5f }, { 1, 110 }, { 2, 0 }, { 3, 20 }, { 5, 5 }, { 6, .9f }, { 7, 1.3f }, { 8, .15f }, { 14, 13 } });
+          m.scatter("glow worms", "grown:glow worms", dark_, { { 0, .5f }, { 1, 14 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 14, 14 }, { 16, 1 } });
+          lives(m, "bats", LI_BATS, open_, 6, 1, .75f, 1, 0xffffff);
+          lives(m, "fireflies", LI_GLOW, green, 16, 1, .2f, 1, 0xd8f080);
+          lives(m, "it drips", LI_DRIPS, open_, 20, 1, .5f, 1, 0xffffff);
+          lives(m, "dust in the light", LI_SPECKS, -1, 24, 1, .5f, 1, 0xfff4d8);
+      } },
+    { "the lava tubes", SKY_NONE,
+      [](Mk& m) {
+          int a = m.node(N_PATH, "a tube", { { 0, 0 }, { 2, 30 }, { 3, 26 }, { 4, 70 }, { 5, 256 }, { 6, 3 } }), b = m.node(N_PATH, "one across", { { 0, 1 }, { 2, 24 }, { 3, 24 }, { 4, 60 }, { 5, 256 }, { 6, 8 } }), room = m.node(N_STAMPS, "halls", { { 0, 0 }, { 1, 170 }, { 2, .8f }, { 3, 34 }, { 4, 58 }, { 6, 1.2f }, { 7, .2f }, { 8, 5 } });
+          int open_ = m.node(N_WARP, "rough walls", { { 0, 7 }, { 1, 32 } }, m.node(N_MATH, "all that is open", { { 0, 4 } }, m.node(N_MATH, "both tubes", { { 0, 4 } }, a, b), room)), wall = m.node(N_LEVELS, "rock", { { 0, .1f }, { 1, .8f }, { 2, 1 }, { 3, 0 } }, open_);
+          int stream = m.node(N_LEVELS, "the bed of the lava", { { 0, .55f }, { 1, 1 }, { 2, 0 }, { 3, 6 } }, m.node(N_PATH, "a stream", { { 0, 0 }, { 2, 8 }, { 3, 18 }, { 4, 70 }, { 5, 256 }, { 6, 3 } }));
+          int h = m.node(N_MATH, "dug by the lava", { { 0, 1 } }, caveFloor(m, wall, -2, 3, 14), stream), floor_ = m.node(N_CHANGE, "open floor", {}, wall);
+          m.world(h, 0x342e2c, -1.8f, 0xff5414, true);
+          int crack = m.node(N_CELLS, "cooling", { { 0, 1 }, { 1, 13 } });
+          m.paint("crust", -1, 0x2c2726, 0x4a413e, 2, 0, crack);
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 32 }, { 2, 48 } }, h), 0x3c3230, 0x54403a, 5);
+          m.paint("hot by the lava", m.node(N_BAND, "near the lava", { { 0, -300 }, { 1, -1.2f }, { 2, 1 } }, h), 0xd84c18, 0x5c2818, 8, .3f);
+          caveRoof(m, wall, 13, 22, 30, -1, 0x3a302e, 0x50403a, { .9f, .5f, .5f, .1f, 8 });
+          m.scatter("lava drips", "grown:lava drips", floor_, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .6f }, { 7, 1.6f }, { 14, 2 }, { 16, 1 } });
+          m.scatter("burnt stalactites", "grown:great stalactite", floor_, { { 0, .5f }, { 1, 17 }, { 2, .3f }, { 3, 40 }, { 4, 0 }, { 5, 2 }, { 6, .3f }, { 7, .8f }, { 10, .42f }, { 11, .36f }, { 12, .36f }, { 14, 3 }, { 16, 1 } });
+          m.scatter("columns", "grown:dripstone column", floor_, { { 0, .5f }, { 1, 37 }, { 2, .3f }, { 3, 40 }, { 5, 3 }, { 6, .9f }, { 7, 1.6f }, { 8, .15f }, { 10, .42f }, { 11, .36f }, { 12, .36f }, { 14, 4 }, { 16, 2 } });
+          m.scatter("boulders", "grown:chipped granite", floor_, { { 0, .5f }, { 1, 11 }, { 2, .4f }, { 3, 50 }, { 5, 1 }, { 6, .2f }, { 7, .9f }, { 9, .6f }, { 10, .4f }, { 11, .36f }, { 12, .36f }, { 14, 5 } });
+          m.scatter("somebody big died here", "grown:giant skull", floor_, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 3, 18 }, { 5, 3 }, { 6, .8f }, { 7, 1.3f }, { 8, .15f }, { 14, 6 } });
+          m.scatter("bones", "grown:old bones", floor_, { { 0, .5f }, { 1, 74 }, { 2, 0 }, { 3, 18 }, { 5, 2 }, { 6, .8f }, { 7, 1.2f }, { 9, 1 }, { 14, 7 } });
+          lives(m, "embers", LI_GLOW, floor_, 24, 1, .3f, 1.6f, 0xff7c28);
+          lives(m, "ash", LI_SPECKS, -1, 20, 1, .5f, 1, 0xc88c70);
+      } },
+    { "the flooded cave", SKY_SHAFT,
+      [](Mk& m) {
+          int wall = caveWall(m, .43f, 102, 9), h = caveFloor(m, wall, -21, -5, 26), open_ = m.node(N_CHANGE, "open", {}, wall);
+          int hole = m.node(N_MATH, "not in the rock", { { 0, 2 } }, m.node(N_WARP, "ragged", { { 0, 8 }, { 1, 32 } }, m.node(N_STAMPS, "where the roof fell in", { { 0, 3 }, { 1, 170 }, { 2, .9f }, { 3, 15 }, { 4, 28 }, { 5, .6f }, { 6, 1 }, { 7, 0 }, { 8, 2 } })), open_), lit = m.node(N_LEVELS, "where light gets to", { { 0, .08f }, { 1, .5f } }, m.node(N_SMOOTH, "spread out", { { 0, 24 } }, hole));
+          sea(m, h, 0x8c8468, 0, 0x1c98a8, 58, 70);
+          m.paint("silt", -1, 0xa89c7c, 0x7c745c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 34 }, { 2, 50 } }, h), 0x9c907c, 0x746c5c, 5);
+          m.paint("green where it is light", lit, 0x5c7c48, 0x7c8c54, 6, .5f);
+          caveRoof(m, wall, 3, 15, 40, hole, 0x9c907c, 0x6c6c58, { .7f, .9f, .4f, .8f, 10 });
+          m.scatter("columns", "grown:dripstone column", open_, { { 0, .6f }, { 1, 26 }, { 2, .4f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, 1 }, { 7, 1.8f }, { 8, .15f }, { 14, 2 }, { 16, 2 } });
+          m.scatter("great stalactites", "grown:great stalactite", open_, { { 0, .6f }, { 1, 17 }, { 2, .3f }, { 3, 40 }, { 4, 0 }, { 5, 2 }, { 6, .7f }, { 7, 1.7f }, { 14, 3 }, { 16, 1 } });
+          m.scatter("stalactites", "grown:stalactites", -1, { { 0, .6f }, { 1, 9 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .7f }, { 7, 1.8f }, { 14, 4 }, { 16, 1 } });
+          m.scatter("roots", "grown:hanging roots", lit, { { 0, .8f }, { 1, 7 }, { 2, .2f }, { 3, 50 }, { 4, 0 }, { 5, 0 }, { 6, 1 }, { 7, 3 }, { 14, 5 }, { 16, 1 } });
+          m.scatter("stalagmites", "grown:great stalagmite", open_, { { 0, .5f }, { 1, 17 }, { 2, .4f }, { 3, 40 }, { 4, 0 }, { 5, 2 }, { 6, .5f }, { 7, 1.2f }, { 14, 6 } });
+          m.scatter("weed in the light", "grown:seagrass", lit, { { 0, .7f }, { 1, 3 }, { 2, .5f }, { 3, 40 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 2 }, { 14, 7 } });
+          m.scatter("what they threw in", "grown:amphoras", hole, { { 0, .5f }, { 1, 30 }, { 2, 0 }, { 3, 30 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1.2f }, { 9, 1 }, { 14, 8 } });
+          m.scatter("whom they threw in", "grown:old bones", open_, { { 0, .4f }, { 1, 74 }, { 2, 0 }, { 3, 30 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1 }, { 9, 1 }, { 14, 9 } });
+          m.scatter("olms", "grown:olm", open_, { { 0, .5f }, { 1, 17 }, { 2, .5f }, { 3, 25 }, { 4, 2 }, { 5, 0 }, { 6, .9f }, { 7, 1.4f }, { 8, -.1f }, { 14, 10 } });
+          m.scatter("glow worms", "grown:glow worms", m.node(N_CHANGE, "where no light gets to", {}, lit), { { 0, .5f }, { 1, 16 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 14, 11 }, { 16, 1 } });
+          lives(m, "small fish", LI_SHOAL, open_, 14, 1, .6f, .7f, 0xffffff);
+          lives(m, "bubbles", LI_BUBBLES, open_, 8, 1, .5f, 1, 0xffffff);
+          lives(m, "what drifts in it", LI_SPECKS, -1, 20, 1, .5f, .6f, 0xd8f0ec);
+          lives(m, "it drips", LI_DRIPS, open_, 14, 1, .5f, 1, 0xffffff);
+      } },
+    { "the old mine", SKY_NONE,
+      [](Mk& m) {
+          int a = m.node(N_PATH, "the main gallery", { { 0, 0 }, { 2, 7 }, { 3, 6 }, { 4, 22 }, { 5, 256 }, { 6, 2 } }), b = m.node(N_PATH, "side galleries", { { 0, 1 }, { 1, 3 }, { 2, 6 }, { 3, 6 }, { 4, 20 }, { 5, 256 }, { 6, 5 } }), more = m.node(N_PATH, "more of them", { { 0, 0 }, { 1, 2 }, { 2, 6 }, { 3, 6 }, { 4, 26 }, { 5, 256 }, { 6, 7 } });
+          int ways = m.node(N_MATH, "all galleries", { { 0, 4 } }, m.node(N_MATH, "two of them", { { 0, 4 } }, a, b), more), hall = m.node(N_LEVELS, "worked out", { { 0, .1f }, { 1, .6f } }, m.node(N_WARP, "ragged", { { 0, 6 }, { 1, 24 } }, m.node(N_STAMPS, "halls", { { 0, 0 }, { 1, 128 }, { 2, .8f }, { 3, 18 }, { 4, 34 }, { 6, 1.3f }, { 7, .2f }, { 8, 4 } })));
+          int open_ = m.node(N_MATH, "all that is dug out", { { 0, 4 } }, ways, hall), wall = m.node(N_LEVELS, "rock", { { 0, .1f }, { 1, .85f }, { 2, 1 }, { 3, 0 } }, open_), floor_ = m.node(N_LEVELS, "open floor", { { 0, .75f }, { 1, .95f } }, open_), inHall = m.node(N_MATH, "floor of the halls", { { 0, 2 } }, floor_, hall), track = m.node(N_MATH, "only the galleries", { { 0, 1 } }, floor_, hall);
+          int h = caveFloor(m, wall, -.8f, .8f, 6);
+          m.world(h, 0x6c5a48);
+          m.paint("trodden floor", -1, 0x75624c, 0x5c4e40, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 32 }, { 7, 5 } }));
+          m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 30 }, { 2, 46 } }, h), 0x6a5a4c, 0x84705a, 5);
+          int vault = m.node(N_MATH, "higher in the halls", {}, m.node(N_NOISE, "low roof", { { 1, 43 }, { 2, 4 }, { 5, 4.2f }, { 6, 5.6f }, { 7, 11 } }), m.node(N_LEVELS, "halls", { { 0, 0 }, { 1, 1 }, { 3, 10 } }, hall));
+          int rf = m.node(N_ROOF, "the roof", { { 9, .92f }, { 10, 1 }, { 11, .5f }, { 12, .25f } }, m.node(N_MATH, "comes down at the walls", { { 0, 1 } }, vault, m.node(N_LEVELS, "how far down", { { 0, .15f }, { 1, .8f }, { 3, 16 } }, wall)));
+          m.color(rf, 2, 0x6a5a4a);
+          m.color(rf, 5, 0x84705a);
+          m.roads("rails", "grown:railway", track, { { 0, 6 }, { 1, .4f }, { 2, 1 }, { 3, 1 }, { 4, 3 } });
+          m.g.n.back().off = true; // the look of a real railway is too wide in here: the short track lies about instead
+          m.scatter("props", "grown:mine support", track, { { 0, .9f }, { 1, 8 }, { 2, 0 }, { 3, 20 }, { 5, 3 }, { 6, 1 }, { 7, 1.1f }, { 8, 0 }, { 13, .2f }, { 14, 2 } });
+          m.scatter("track", "grown:mine track", floor_, { { 0, .7f }, { 1, 9 }, { 2, .2f }, { 3, 14 }, { 5, 2 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, .1f }, { 14, 3 } });
+          m.scatter("carts", "grown:minecart", floor_, { { 0, .6f }, { 1, 24 }, { 2, 0 }, { 3, 14 }, { 5, 1.5f }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, .1f }, { 14, 4 } });
+          m.scatter("carts of gold", "grown:minecart of gold", inHall, { { 0, .6f }, { 1, 26 }, { 2, 0 }, { 3, 14 }, { 5, 1.5f }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 9, 1 }, { 13, .1f }, { 14, 5 } });
+          m.scatter("gold", "grown:gold vein", m.node(N_BAND, "along the walls", { { 0, .05f }, { 1, .6f }, { 2, .06f } }, wall), { { 0, .7f }, { 1, 14 }, { 2, .4f }, { 3, 70 }, { 5, 1 }, { 6, .6f }, { 7, 1.5f }, { 8, .2f }, { 9, .7f }, { 14, 6 } });
+          m.scatter("hanging lamps", "grown:hanging lamp", floor_, { { 0, .8f }, { 1, 17 }, { 2, 0 }, { 3, 40 }, { 5, 0 }, { 6, .8f }, { 7, 1.2f }, { 8, 0 }, { 13, 0 }, { 14, 7 }, { 16, 1 } });
+          m.scatter("lanterns", "grown:cave lantern", floor_, { { 0, .6f }, { 1, 24 }, { 2, 0 }, { 3, 16 }, { 5, .5f }, { 6, 1 }, { 7, 1.1f }, { 8, 0 }, { 13, 0 }, { 14, 8 } });
+          m.scatter("tools", "grown:pickaxe and shovel", floor_, { { 0, .5f }, { 1, 19 }, { 2, 0 }, { 3, 16 }, { 5, .5f }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 14, 9 } });
+          m.scatter("dynamite", "grown:dynamite", inHall, { { 0, .6f }, { 1, 17 }, { 2, 0 }, { 3, 16 }, { 5, .5f }, { 6, 1 }, { 7, 1.3f }, { 8, 0 }, { 14, 10 } });
+          m.scatter("crates", "mesh:crates", inHall, { { 0, .5f }, { 1, 15 }, { 2, .5f }, { 3, 12 }, { 5, 1.5f }, { 6, .8f }, { 7, 1.1f }, { 8, 0 }, { 14, 11 } });
+          m.scatter("cobwebs", "grown:cobweb", floor_, { { 0, .5f }, { 1, 9 }, { 2, .4f }, { 3, 50 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 12 }, { 16, 1 } });
+          m.scatter("spiders", "grown:cave spider", floor_, { { 0, .5f }, { 1, 21 }, { 2, .4f }, { 3, 30 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 8, 0 }, { 9, 1 }, { 14, 13 } });
+          m.scatter("ladders", "grown:wooden ladder", inHall, { { 0, .4f }, { 1, 26 }, { 2, 0 }, { 3, 14 }, { 5, 1 }, { 6, 1 }, { 7, 1.4f }, { 8, 0 }, { 14, 14 } });
+          lives(m, "bats", LI_BATS, inHall, 3, 1, .7f, 1, 0xffffff);
+          lives(m, "it drips", LI_DRIPS, floor_, 10, 1, .5f, 1, 0xffffff);
+          lives(m, "dust", LI_SPECKS, -1, 24, 1, .5f, 1, 0xf0d8b0);
+      } },
+    // ---- under water
+    { "the coral reef", SKY_REEF,
+      [](Mk& m) {
+          int base = m.node(N_NOISE, "sand", { { 1, 170 }, { 2, 4 }, { 3, .4f }, { 5, -24 }, { 6, -6 }, { 7, 4 } }), heads = m.node(N_WARP, "ragged", { { 0, 12 }, { 1, 40 } }, m.node(N_STAMPS, "the reef", { { 0, 3 }, { 1, 85 }, { 2, .8f }, { 3, 16 }, { 4, 34 }, { 6, 8 }, { 7, .5f }, { 8, 2 } }));
+          int h = m.node(N_MATH, "never out of the water", { { 0, 3 }, { 1, -1.5f }, { 2, 3 } }, m.node(N_MATH, "reef on sand", {}, base, m.node(N_MATH, "bumpy", {}, heads, m.node(N_NOISE, "bumps", { { 0, 3 }, { 1, 32 }, { 2, 4 }, { 5, 0 }, { 6, 3 }, { 7, 6 } }))));
+          int reef = m.node(N_LEVELS, "on the reef", { { 0, .8f }, { 1, 4 } }, heads), sand = m.node(N_CHANGE, "on the sand", {}, reef);
+          sea(m, h, 0xd8c8a0, 0, 0x1890b8, 62, 90);
+          m.paint("sand", -1, 0xe4d6b0, 0xcdbd94, 2, .1f, m.node(N_WAVES, "ripples", { { 0, 6 }, { 1, 40 }, { 2, .3f }, { 3, .6f } }));
+          m.paint("reef rock", reef, 0x9c8c74, 0x8c6c78, 5, .4f);
+          m.scatter("coral heads", "grown:coral heads", reef, { { 0, .85f }, { 1, 5.5f }, { 2, 0 }, { 3, 85 }, { 4, 2 }, { 5, .7f }, { 6, .6f }, { 7, 1.6f }, { 9, .5f }, { 13, .5f }, { 14, 2 } });
+          m.scatter("staghorn", "grown:staghorn coral", reef, { { 0, .8f }, { 1, 3 }, { 2, .5f }, { 3, 75 }, { 4, 2 }, { 5, .5f }, { 6, .6f }, { 7, 1.5f }, { 9, .5f }, { 13, .5f }, { 14, 3 } });
+          m.scatter("tables", "grown:table coral", reef, { { 0, .6f }, { 1, 5 }, { 2, .4f }, { 3, 60 }, { 4, 2 }, { 5, 1 }, { 6, .7f }, { 7, 1.8f }, { 13, .5f }, { 14, 4 } });
+          m.scatter("brain coral", "grown:brain coral", reef, { { 0, .6f }, { 1, 5 }, { 2, .3f }, { 3, 85 }, { 4, 2 }, { 5, 1 }, { 6, .5f }, { 7, 1.6f }, { 9, .6f }, { 13, .5f }, { 14, 5 } });
+          m.scatter("leaf coral", "grown:leaf coral", reef, { { 0, .6f }, { 1, 5 }, { 2, .5f }, { 3, 85 }, { 4, 2 }, { 5, 1 }, { 6, .6f }, { 7, 1.5f }, { 13, .5f }, { 14, 6 } });
+          m.scatter("sea fans", "grown:sea fan", reef, { { 0, .6f }, { 1, 4.5f }, { 2, .5f }, { 3, 89 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.7f }, { 13, .6f }, { 14, 7 } });
+          m.scatter("yellow sea fans", "grown:yellow sea fan", reef, { { 0, .4f }, { 1, 9 }, { 2, .5f }, { 3, 70 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.7f }, { 14, 8 } });
+          m.scatter("sponges", "grown:tube sponges", reef, { { 0, .6f }, { 1, 5 }, { 2, .5f }, { 3, 85 }, { 4, 2 }, { 5, 0 }, { 6, .6f }, { 7, 1.5f }, { 13, .6f }, { 14, 9 } });
+          m.scatter("barrel sponges", "grown:barrel sponge", reef, { { 0, .5f }, { 1, 15 }, { 2, .2f }, { 3, 40 }, { 4, 2 }, { 5, 1 }, { 6, .7f }, { 7, 1.4f }, { 14, 10 } });
+          m.scatter("anemones", "grown:anemone", reef, { { 0, .6f }, { 1, 5 }, { 2, .4f }, { 3, 85 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 9, .6f }, { 13, .5f }, { 14, 11 } });
+          m.scatter("soft coral", "grown:soft coral", reef, { { 0, .6f }, { 1, 4 }, { 2, .5f }, { 3, 89 }, { 4, 2 }, { 5, 0 }, { 6, .6f }, { 7, 1.4f }, { 13, .5f }, { 14, 12 } });
+          m.scatter("giant clams", "grown:giant clam", -1, { { 0, .4f }, { 1, 19 }, { 2, 0 }, { 3, 30 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 9, 1 }, { 14, 13 } });
+          m.scatter("starfish", "grown:handful of starfish", sand, { { 0, .4f }, { 1, 11 }, { 2, .4f }, { 3, 30 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.4f }, { 8, 0 }, { 9, 1 }, { 14, 14 } });
+          m.scatter("urchins", "grown:sea urchins", -1, { { 0, .4f }, { 1, 10 }, { 2, .5f }, { 3, 50 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.4f }, { 9, 1 }, { 14, 15 } });
+          m.scatter("shells", "grown:sea shells", sand, { { 0, .4f }, { 1, 9 }, { 2, .3f }, { 3, 30 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 8, 0 }, { 9, 1 }, { 14, 16 } });
+          m.scatter("seagrass", "grown:seagrass", sand, { { 0, .8f }, { 1, 3 }, { 2, .95f }, { 3, 24 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 17 } });
+          m.scatter("a parrotfish", "grown:parrotfish", reef, { { 0, .5f }, { 1, 15 }, { 2, 0 }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 8, 0 }, { 14, 18 }, { 15, 3 } });
+          m.scatter("angelfish", "grown:angelfish", reef, { { 0, .5f }, { 1, 14 }, { 2, .2f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.2f }, { 8, 0 }, { 14, 19 }, { 15, 3 } });
+          m.scatter("a lionfish", "grown:lionfish", reef, { { 0, .5f }, { 1, 26 }, { 2, 0 }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .9f }, { 7, 1.2f }, { 8, 0 }, { 14, 20 }, { 15, 2 } });
+          m.scatter("treasure", "grown:treasure chest", sand, { { 0, .5f }, { 1, 256 }, { 2, 0 }, { 3, 16 }, { 4, 2 }, { 5, 1 }, { 6, 1 }, { 7, 1 }, { 8, .15f }, { 9, 1 }, { 14, 21 } });
+          lives(m, "reef fish", LI_REEF, reef, 56, 1.6f, .3f, 1, 0xffffff);
+          lives(m, "silver fish", LI_SHOAL, -1, 26, 1.6f, .6f, 1, 0xffffff, 2);
+          lives(m, "sharks", LI_SHARK, -1, 7, 1, .6f, 1, 0xffffff, 3);
+          lives(m, "turtles", LI_TURTLE, -1, 7, 1, .6f, 1, 0xffffff, 4);
+          lives(m, "manta rays", LI_MANTA, sand, 4, 1, .6f, 1, 0xffffff, 5);
+          lives(m, "bubbles", LI_BUBBLES, reef, 8, 1, .5f, 1, 0xffffff, 6);
+          lives(m, "what drifts in it", LI_SPECKS, -1, 16, 1, .5f, 1, 0xe0f4f0, 7);
+      } },
+    { "the kelp forest", SKY_REEF,
+      [](Mk& m) {
+          int h = m.node(N_MATH, "never out of the water", { { 0, 3 }, { 1, -4 }, { 2, 3 } }, m.node(N_MATH, "rocks on the ground", {}, m.node(N_NOISE, "ground", { { 1, 170 }, { 2, 5 }, { 5, -29 }, { 6, -11 }, { 7, 6 } }), m.node(N_NOISE, "rocks", { { 0, 2 }, { 1, 43 }, { 2, 4 }, { 5, -3 }, { 6, 7 }, { 7, 2 } })));
+          int rock = m.node(N_SLOPE, "steep", { { 1, 22 }, { 2, 36 } }, h);
+          sea(m, h, 0x8c8464, 0, 0x3c8c74, 46, 75);
+          m.paint("sand", -1, 0xa89c74, 0x7c7850, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
+          m.paint("rock", rock, 0x6c6454, 0x7c5058, 5, .4f);
+          m.scatter("kelp", "grown:giant kelp", -1, { { 0, .75f }, { 1, 7 }, { 2, .6f }, { 3, 50 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 2 } });
+          m.scatter("young kelp", "grown:young kelp", -1, { { 0, .5f }, { 1, 7 }, { 2, .6f }, { 3, 50 }, { 4, 2 }, { 5, 0 }, { 6, .5f }, { 7, 1.3f }, { 14, 3 } });
+          m.scatter("bladder weed", "grown:bladder weed", rock, { { 0, .6f }, { 1, 5 }, { 2, .4f }, { 3, 70 }, { 4, 2 }, { 5, 0 }, { 6, .6f }, { 7, 1.4f }, { 14, 4 } });
+          m.scatter("red seaweed", "grown:red seaweed", -1, { { 0, .6f }, { 1, 3.5f }, { 2, .6f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 13, .5f }, { 14, 5 } });
+          m.scatter("sea lettuce", "grown:sea lettuce", -1, { { 0, .5f }, { 1, 4 }, { 2, .7f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.5f }, { 14, 6 } });
+          m.scatter("boulders", "grown:mossy boulder", -1, { { 0, .5f }, { 1, 17 }, { 2, .4f }, { 3, 60 }, { 4, 2 }, { 5, 1 }, { 6, .4f }, { 7, 1.6f }, { 9, .6f }, { 14, 7 } });
+          m.scatter("urchins", "grown:sea urchins", rock, { { 0, .7f }, { 1, 5 }, { 2, .4f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.3f }, { 9, 1 }, { 14, 8 } });
+          m.scatter("starfish", "grown:starfish", -1, { { 0, .5f }, { 1, 7 }, { 2, .4f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 8, 0 }, { 9, 1 }, { 13, .6f }, { 14, 9 } });
+          m.scatter("crabs", "grown:crab", -1, { { 0, .4f }, { 1, 13 }, { 2, .3f }, { 3, 25 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.4f }, { 8, 0 }, { 9, 1 }, { 14, 10 } });
+          m.scatter("lobsters", "grown:lobster", -1, { { 0, .4f }, { 1, 19 }, { 2, .2f }, { 3, 25 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 8, 0 }, { 9, 1 }, { 14, 11 } });
+          m.scatter("octopuses", "grown:octopus", -1, { { 0, .5f }, { 1, 43 }, { 2, 0 }, { 3, 25 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 8, 0 }, { 9, 1 }, { 14, 12 } });
+          m.scatter("seahorses", "grown:seahorse", -1, { { 0, .5f }, { 1, 12 }, { 2, .5f }, { 3, 40 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.5f }, { 8, 0 }, { 14, 13 }, { 15, 1.5f } });
+          m.scatter("a rowing boat", "grown:sunken rowing boat", -1, { { 0, .5f }, { 1, 170 }, { 2, 0 }, { 3, 18 }, { 4, 2 }, { 5, 3 }, { 6, 1 }, { 7, 1.2f }, { 9, 1 }, { 14, 14 } });
+          lives(m, "silver fish", LI_SHOAL, -1, 36, 1.6f, .5f, 1, 0xf4e4c0);
+          lives(m, "sharks", LI_SHARK, -1, 4, 1, .4f, .8f, 0xffffff, 2);
+          lives(m, "jellyfish", LI_JELLY, -1, 6, 1, .7f, 1, 0xffffff, 3);
+          lives(m, "squid", LI_SQUID, -1, 4, 1, .6f, 1, 0xffffff, 4);
+          lives(m, "what drifts in it", LI_SPECKS, -1, 30, 1, .5f, 1, 0xd8e8b8, 5);
+      } },
+    { "the bottom of the sea", SKY_NONE,
+      [](Mk& m) {
+          int h = m.node(N_MATH, "all of it", {}, m.node(N_NOISE, "plain", { { 1, 256 }, { 2, 5 }, { 5, -158 }, { 6, -128 }, { 7, 6 } }), m.node(N_MATH, "rifts", { { 0, 2 }, { 1, 16 } }, m.node(N_NOISE, "ridges", { { 0, 2 }, { 1, 85 }, { 2, 5 }, { 5, -.6f }, { 6, 1.2f }, { 7, 3 } })));
+          int hot = m.node(N_STAMPS, "where it is hot below", { { 0, 0 }, { 1, 128 }, { 2, .8f }, { 3, 24 }, { 4, 44 }, { 6, 1 }, { 7, .2f }, { 8, 3 } }), cold = m.node(N_CHANGE, "elsewhere", {}, hot);
+          sea(m, h, 0x4c4a50, 0, 0x0c3058, 44, 26);
+          m.paint("ooze", -1, 0x5c5a60, 0x44424c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
+          m.paint("rock", m.node(N_SLOPE, "steep", { { 1, 26 }, { 2, 42 } }, h), 0x3a3840, 0x504a50, 5);
+          m.paint("what the vents leave", hot, 0x7c5030, 0x9c8038, 6, .5f);
+          m.scatter("black smokers", "grown:black smoker", hot, { { 0, .8f }, { 1, 15 }, { 2, 0 }, { 3, 40 }, { 4, 2 }, { 5, 3 }, { 6, .6f }, { 7, 1.7f }, { 14, 2 } });
+          m.scatter("glowing coral", "grown:glowing coral", cold, { { 0, .5f }, { 1, 9 }, { 2, .7f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .5f }, { 7, 1.6f }, { 9, .5f }, { 14, 3 } });
+          m.scatter("glowing sea pens", "grown:glowing sea pens", cold, { { 0, .5f }, { 1, 9 }, { 2, .7f }, { 3, 30 }, { 4, 2 }, { 5, 0 }, { 6, .6f }, { 7, 1.6f }, { 14, 4 } });
+          m.scatter("glowing sponges", "grown:tube sponges", cold, { { 0, .4f }, { 1, 14 }, { 2, .5f }, { 3, 50 }, { 4, 2 }, { 5, 0 }, { 6, .6f }, { 7, 1.4f }, { 14, 5 } });
+          m.scatter("anglerfish", "grown:anglerfish", -1, { { 0, .5f }, { 1, 30 }, { 2, 0 }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 8, 0 }, { 14, 6 }, { 15, 7 } });
+          m.scatter("jellyfish that glow", "grown:deep sea jellyfish", -1, { { 0, .6f }, { 1, 17 }, { 2, .3f }, { 3, 90 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 2 }, { 8, 0 }, { 13, .7f }, { 14, 7 }, { 15, 22 } });
+          m.scatter("bones of a whale", "grown:old bones", cold, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 3, 18 }, { 4, 2 }, { 5, 5 }, { 6, 3 }, { 7, 4 }, { 9, 1 }, { 14, 8 } });
+          m.scatter("someone looking", "grown:little submarine", -1, { { 0, .6f }, { 1, 170 }, { 2, 0 }, { 3, 40 }, { 4, 2 }, { 5, 3 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 13, 0 }, { 14, 9 }, { 15, 9 } });
+          m.scatter("a submarine that never came up", "grown:sunken submarine", cold, { { 0, .6f }, { 1, 256 }, { 2, 0 }, { 3, 14 }, { 4, 2 }, { 5, 14 }, { 6, 1 }, { 7, 1 }, { 8, 1 }, { 9, 1 }, { 13, 0 }, { 14, 10 } });
+          lives(m, "sparks", LI_GLOW, -1, 34, 1, .2f, .5f, 0x60d0ff);
+          lives(m, "squid", LI_SQUID, -1, 6, 1.6f, .15f, 1, 0xf0b0b0, 2);
+          lives(m, "bubbles from the vents", LI_BUBBLES, hot, 14, 1.3f, .5f, 1, 0xffffff, 3);
+          lives(m, "a whale, diving", LI_WHALE, -1, 1, 1, .3f, 1, 0xffffff, 4);
+          lives(m, "it snows down here", LI_SPECKS, -1, 40, 1, .5f, 1, 0xc8d4e0, 5);
+          m.g.n[m.scatter("lamps", "grown:diving bell", cold, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 3, 14 }, { 4, 2 }, { 5, 3 }, { 6, 1 }, { 7, 1.2f }, { 8, 0 }, { 13, 0 }, { 14, 11 } })].label = "diving bells";
+      } },
+    { "where the ships lie", SKY_REEF,
+      [](Mk& m) {
+          int h = m.node(N_MATH, "never out of the water", { { 0, 3 }, { 1, -9 }, { 2, 4 } }, m.node(N_MATH, "dunes on the ground", {}, m.node(N_NOISE, "ground", { { 1, 256 }, { 2, 5 }, { 5, -40 }, { 6, -21 }, { 7, 9 } }), m.node(N_WAVES, "dunes", { { 0, 43 }, { 1, 30 }, { 2, .3f }, { 3, .7f }, { 5, 1.6f } })));
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 12 }, { 2, 24 } }, h);
+          sea(m, h, 0xa89c7c, 0, 0x2478a0, 74, 85);
+          m.paint("sand", -1, 0xb4a884, 0x908870, 2, .2f, m.node(N_WAVES, "ripples", { { 0, 5 }, { 1, 60 }, { 2, .3f }, { 3, .7f } }));
+          m.paint("rock", m.node(N_SLOPE, "steep", { { 1, 24 }, { 2, 38 } }, h), 0x6c6860, 0x7c6464, 5);
+          int ships = m.scatter("ships", "grown:shipwreck", l, { { 0, .7f }, { 1, 102 }, { 2, 0 }, { 3, 16 }, { 4, 2 }, { 5, 18 }, { 6, .7f }, { 7, 1.2f }, { 8, .8f }, { 9, .7f }, { 13, .2f }, { 14, 2 } });
+          m.scatter("submarines", "grown:sunken submarine", l, { { 0, .6f }, { 1, 256 }, { 2, 0 }, { 3, 16 }, { 4, 2 }, { 5, 20 }, { 6, .9f }, { 7, 1.1f }, { 8, 1.2f }, { 9, .8f }, { 13, .1f }, { 14, 3 } });
+          m.scatter("airplanes", "grown:sunken airplane", l, { { 0, .6f }, { 1, 128 }, { 2, 0 }, { 3, 16 }, { 4, 2 }, { 5, 9 }, { 6, .9f }, { 7, 1.1f }, { 8, .4f }, { 9, .8f }, { 13, .2f }, { 14, 4 } });
+          m.scatter("containers", "grown:sunken container", l, { { 0, .5f }, { 1, 85 }, { 2, .3f }, { 3, 18 }, { 4, 2 }, { 5, 8 }, { 6, .9f }, { 7, 1.1f }, { 8, .3f }, { 9, .8f }, { 13, .3f }, { 14, 5 } });
+          int by = m.node(N_NEAR, "around the ships", { { 1, 12 }, { 2, 16 } }, ships);
+          m.scatter("cannons", "grown:naval cannon", by, { { 0, .6f }, { 1, 12 }, { 2, 0 }, { 3, 30 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1.1f }, { 9, 1 }, { 14, 6 } });
+          m.scatter("treasure", "grown:treasure chest", by, { { 0, .5f }, { 1, 19 }, { 2, 0 }, { 3, 30 }, { 4, 2 }, { 5, 1 }, { 6, .9f }, { 7, 1.2f }, { 9, 1 }, { 14, 7 } });
+          m.scatter("amphoras", "grown:amphoras", by, { { 0, .6f }, { 1, 12 }, { 2, .3f }, { 3, 30 }, { 4, 2 }, { 5, 1 }, { 6, .8f }, { 7, 1.2f }, { 9, 1 }, { 14, 8 } });
+          m.scatter("anchors", "grown:anchor", l, { { 0, .5f }, { 1, 37 }, { 2, 0 }, { 3, 20 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1.4f }, { 9, 1 }, { 14, 9 } });
+          m.scatter("mines", "grown:sea mine", l, { { 0, .5f }, { 1, 47 }, { 2, .4f }, { 3, 20 }, { 4, 2 }, { 5, 1 }, { 6, .9f }, { 7, 1.4f }, { 8, 0 }, { 14, 10 } });
+          m.scatter("oil drums", "grown:oil drums", l, { { 0, .5f }, { 1, 32 }, { 2, .4f }, { 3, 20 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1.2f }, { 9, 1 }, { 14, 11 } });
+          m.scatter("propellers", "grown:lost propeller", l, { { 0, .5f }, { 1, 74 }, { 2, 0 }, { 3, 20 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1.4f }, { 8, .2f }, { 14, 12 } });
+          m.scatter("helmets", "grown:diving helmet", by, { { 0, .5f }, { 1, 26 }, { 2, 0 }, { 3, 20 }, { 4, 2 }, { 5, 0 }, { 6, 1 }, { 7, 1.2f }, { 9, 1 }, { 14, 13 } });
+          m.scatter("coral on the rocks", "grown:coral heads", -1, { { 0, .4f }, { 1, 14 }, { 2, .7f }, { 3, 60 }, { 4, 2 }, { 5, 2 }, { 6, .4f }, { 7, 1.1f }, { 9, .5f }, { 13, .5f }, { 14, 14 } });
+          m.scatter("sea fans", "grown:sea fan", by, { { 0, .5f }, { 1, 7 }, { 2, .5f }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 13, .5f }, { 14, 15 } });
+          m.scatter("seagrass", "grown:seagrass", l, { { 0, .7f }, { 1, 4 }, { 2, .9f }, { 3, 24 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.4f }, { 14, 16 } });
+          m.scatter("morays", "grown:moray eel", by, { { 0, .5f }, { 1, 17 }, { 2, 0 }, { 3, 60 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.3f }, { 8, 0 }, { 14, 17 }, { 15, 2.5f } });
+          m.scatter("the great white", "grown:great white shark", -1, { { 0, .6f }, { 1, 256 }, { 2, 0 }, { 3, 90 }, { 4, 2 }, { 5, 0 }, { 6, 1 }, { 7, 1.2f }, { 8, 0 }, { 14, 18 }, { 15, 14 } });
+          m.scatter("the divers' submarine", "grown:little submarine", -1, { { 0, .6f }, { 1, 256 }, { 2, 0 }, { 3, 90 }, { 4, 2 }, { 5, 0 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 13, 0 }, { 14, 19 }, { 15, 10 } });
+          lives(m, "silver fish", LI_SHOAL, -1, 30, 1.8f, .35f, 1, 0xffffff);
+          lives(m, "sharks", LI_SHARK, -1, 9, 1.3f, .4f, 1, 0xffffff, 2);
+          lives(m, "tuna", LI_TUNA, -1, 5, 1, .65f, 1, 0xffffff, 3);
+          lives(m, "whales", LI_WHALE, -1, 2, 1, .7f, 1, 0xffffff, 4);
+          lives(m, "jellyfish", LI_JELLY, -1, 6, 1.2f, .7f, 1, 0xffffff, 5);
+          lives(m, "bubbles", LI_BUBBLES, by, 8, 1, .5f, 1, 0xffffff, 6);
+          lives(m, "what drifts in it", LI_SPECKS, -1, 24, 1, .5f, 1, 0xd8ecf0, 7);
+      } },
+    { "the sunken city", SKY_REEF,
+      [](Mk& m) {
+          int h = m.node(N_MATH, "terraces in the hills", {}, m.node(N_TERRACE, "terraces", { { 0, 5 }, { 1, .9f }, { 2, .7f } }, m.node(N_NOISE, "hills", { { 1, 256 }, { 2, 4 }, { 3, .4f }, { 5, -40 }, { 6, -14 }, { 7, 12 } })), m.node(N_NOISE, "sand on it", { { 1, 43 }, { 2, 3 }, { 5, -.6f }, { 6, .6f }, { 7, 2 } }));
+          int l = m.node(N_SLOPE, "level ground", { { 0, 1 }, { 1, 14 }, { 2, 26 } }, h), town = m.node(N_MATH, "level, in the city", { { 0, 2 } }, l, m.node(N_NOISE, "where the city was", { { 1, 170 }, { 2, 2 }, { 5, -1 }, { 6, 2.4f }, { 7, 6 } })), out = m.node(N_MATH, "outside it", { { 0, 1 } }, l, town);
+          sea(m, h, 0xa89c80, 0, 0x208c98, 66, 75);
+          m.paint("sand", -1, 0xc0b490, 0xa09878, 2, .2f, m.node(N_WAVES, "ripples", { { 0, 6 }, { 1, 60 }, { 2, .3f }, { 3, .7f } }));
+          m.paint("old paving", town, 0xa8a494, 0x7c8c78, 4, .5f);
+          m.paint("steps", m.node(N_SLOPE, "steep", { { 1, 26 }, { 2, 42 } }, h), 0x8c8878, 0x6c7c6c, 5);
+          m.scatter("the arena", "grown:ruined arena", town, { { 0, .6f }, { 1, 256 }, { 2, 0 }, { 3, 16 }, { 4, 2 }, { 5, 26 }, { 6, .8f }, { 7, 1 }, { 8, .4f }, { 10, .8f }, { 11, .95f }, { 12, .9f }, { 13, .1f }, { 14, 2 } });
+          m.scatter("temples", "grown:abbey in ruins", town, { { 0, .5f }, { 1, 74 }, { 2, 0 }, { 3, 18 }, { 4, 2 }, { 5, 13 }, { 6, .8f }, { 7, 1.2f }, { 8, .3f }, { 10, .8f }, { 11, .95f }, { 12, .9f }, { 14, 3 } });
+          m.scatter("columns", "grown:ruined column", town, { { 0, .7f }, { 1, 13 }, { 2, .5f }, { 3, 24 }, { 4, 2 }, { 5, 2 }, { 6, .7f }, { 7, 1.4f }, { 10, .85f }, { 11, .96f }, { 12, .92f }, { 14, 4 } });
+          m.scatter("statues", "grown:robed statue", town, { { 0, .5f }, { 1, 26 }, { 2, 0 }, { 3, 20 }, { 4, 2 }, { 5, 2 }, { 6, 1 }, { 7, 2.4f }, { 8, .05f }, { 10, .75f }, { 11, .88f }, { 12, .84f }, { 14, 5 } });
+          m.scatter("fallen heads", "grown:fallen head", town, { { 0, .5f }, { 1, 47 }, { 2, 0 }, { 3, 24 }, { 4, 2 }, { 5, 3 }, { 6, 1.5f }, { 7, 4 }, { 8, .15f }, { 9, .6f }, { 10, .75f }, { 11, .88f }, { 12, .84f }, { 14, 6 } });
+          m.scatter("their gods", "grown:stone idol", town, { { 0, .5f }, { 1, 37 }, { 2, 0 }, { 3, 20 }, { 4, 2 }, { 5, 2 }, { 6, 1 }, { 7, 2.6f }, { 8, .05f }, { 14, 7 } });
+          m.scatter("amphoras", "grown:amphoras", town, { { 0, .6f }, { 1, 13 }, { 2, .3f }, { 3, 24 }, { 4, 2 }, { 5, 1 }, { 6, .8f }, { 7, 1.3f }, { 9, 1 }, { 14, 8 } });
+          m.scatter("treasure", "grown:treasure chest", town, { { 0, .5f }, { 1, 64 }, { 2, 0 }, { 3, 20 }, { 4, 2 }, { 5, 1 }, { 6, 1 }, { 7, 1.2f }, { 9, 1 }, { 14, 9 } });
+          m.scatter("coral on everything", "grown:coral heads", -1, { { 0, .5f }, { 1, 13 }, { 2, .5f }, { 3, 60 }, { 4, 2 }, { 5, 2 }, { 6, .4f }, { 7, 1.2f }, { 9, .5f }, { 13, .5f }, { 14, 10 } });
+          m.scatter("sea fans", "grown:sea fan", -1, { { 0, .4f }, { 1, 8 }, { 2, .6f }, { 3, 70 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.7f }, { 13, .5f }, { 14, 11 } });
+          m.scatter("staghorn", "grown:staghorn coral", -1, { { 0, .4f }, { 1, 8 }, { 2, .6f }, { 3, 50 }, { 4, 2 }, { 5, .5f }, { 6, .6f }, { 7, 1.5f }, { 13, .5f }, { 14, 12 } });
+          m.scatter("kelp outside", "grown:giant kelp", out, { { 0, .5f }, { 1, 10 }, { 2, .8f }, { 3, 40 }, { 4, 2 }, { 5, 0 }, { 6, .6f }, { 7, 1.4f }, { 14, 13 } });
+          m.scatter("seagrass", "grown:seagrass", l, { { 0, .7f }, { 1, 3.5f }, { 2, .8f }, { 3, 24 }, { 4, 2 }, { 5, 0 }, { 6, .7f }, { 7, 1.5f }, { 14, 14 } });
+          m.scatter("octopuses", "grown:octopus", town, { { 0, .5f }, { 1, 37 }, { 2, 0 }, { 3, 24 }, { 4, 2 }, { 5, 0 }, { 6, .9f }, { 7, 1.6f }, { 8, 0 }, { 9, 1 }, { 14, 15 } });
+          m.scatter("nautiluses", "grown:nautilus", -1, { { 0, .5f }, { 1, 26 }, { 2, 0 }, { 3, 90 }, { 4, 2 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 8, 0 }, { 14, 16 }, { 15, 8 } });
+          lives(m, "reef fish", LI_REEF, town, 44, 1.7f, .25f, 1, 0xffffff);
+          lives(m, "silver fish", LI_SHOAL, -1, 28, 1.6f, .5f, 1, 0xffffff, 2);
+          lives(m, "manta rays", LI_MANTA, -1, 6, 1, .6f, 1, 0xffffff, 3);
+          lives(m, "turtles", LI_TURTLE, -1, 6, 1.2f, .6f, 1, 0xffffff, 4);
+          lives(m, "jellyfish", LI_JELLY, out, 6, 1, .7f, 1, 0xffffff, 5);
+          lives(m, "sharks", LI_SHARK, -1, 4, 1.2f, .5f, 1, 0xffffff, 6);
+          lives(m, "what drifts in it", LI_SPECKS, -1, 18, 1, .5f, 1, 0xe0f4f0, 7);
       } },
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];

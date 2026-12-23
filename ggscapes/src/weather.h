@@ -46,6 +46,10 @@ static const SkySet SKY_WEATHER[SKY_COUNT - SKY_FIRST_WEATHER] = {
     { { SK_AZ, -120 }, { SK_EL, 32 }, { SK_SIZE, 3 }, { SK_POWER, .45f }, { SK_CLOUD, 0 }, { SK_AURORA, .9f }, { SK_LIES, .6f } },
     { { SK_EL, 20 }, { SK_CLOUD, .9f }, { SK_KIND, CLOUD_BLANKET }, { SK_LEVEL, 220 }, { SK_GLOOM, .3f }, { SK_FALL, FALL_EMBERS }, { SK_MUCH, .7f }, { SK_FOG, .12f }, { SK_FOGH, 40 }, { SK_WIND, 1 } },
     { { SK_EL, 17 }, { SK_SIZE, 6 }, { SK_CLOUD, .4f }, { SK_KIND, CLOUD_WISPS }, { SK_LEVEL, 420 }, { SK_FOG, .22f }, { SK_FOGH, 14 }, { SK_WIND, .6f }, { SK_BALLOONS, 24 }, { SK_BIRDS, 2 }, { SK_FLYH, 60 } },
+    { { SK_EL, 64 }, { SK_CLOUD, .3f }, { SK_KIND, CLOUD_PUFFS }, { SK_LEVEL, 230 }, { SK_THICK, 110 }, { SK_BIRDS, 2 } },
+    { { SK_EL, 70 }, { SK_CLOUD, .25f }, { SK_KIND, CLOUD_PUFFS }, { SK_LEVEL, 260 }, { SK_THICK, 100 } },
+    { { SK_EL, 38 }, { SK_SIZE, 4 }, { SK_POWER, .5f }, { SK_CLOUD, .3f }, { SK_KIND, CLOUD_WISPS }, { SK_LEVEL, 420 } },
+    { { SK_EL, 50 }, { SK_POWER, .15f }, { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS } },
 };
 static bool isWeatherKnob(int i) { return i >= SK_KIND && i <= SK_AURORA; }
 static bool isAirKnob(int i) { return i >= SK_PLANES && i <= SK_FLYH; }

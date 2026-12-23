@@ -30,8 +30,9 @@ if not defined GLSLC goto compiler
 echo Compiling shaders
 if not exist src\spv mkdir src\spv
 set "BAD="
+rem No -O: it copies every function to wherever it is called, which made the ground shader alone 4 MB. The driver does that itself.
 for %%f in (shaders\*.vert shaders\*.frag) do (
-  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || set BAD=1
+  "%GLSLC%" --target-env=vulkan1.3 -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || set BAD=1
 )
 if defined BAD (echo BUILD FAILED: shader did not compile & exit /b 1)
 :compiler

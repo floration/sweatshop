@@ -11,4 +11,17 @@ void main() {
         d = vec3(sin(yaw)*cos(pit), sin(pit), -cos(yaw)*cos(pit));
     }
     o = vec4(skyCol(d), 1);
+    if (v.cave2.x > 0.5) {                // out of a cave one only sees it through a hole
+        float h = roofAt(v.cam.xz), see = 1.0;
+        if (h < 9e4) {
+            float t = (h - v.cam.y)/max(d.y, 1e-3);
+            see = d.y > 0.0 && t < 500.0 ? smoothstep(0.02, 0.2, holeAt(v.cam.xz + d.xz*t)) : 0.0;
+        }
+        o.rgb = inCaveAir(o.rgb*see, d, 400.0);
+    }
+    if (v.sea.w > 0.5) {
+        float from, path = seaPath(d, 1.0e5, from);
+        o.rgb = inSea(o.rgb, d, 1.0e5);
+        if (path > 0.0 && v.sea.w < 1.5 && v.seaCut.w < 0.5) o.rgb = mix(o.rgb, air(d), haze(from));
+    }
 }

@@ -475,6 +475,6 @@ static void addAir(FrameDesc& f, const Scene& s, float reach, int lines, const s
             for (int i = -2; i <= 2; i++) land.t[j + AirLand::R][i + AirLand::R] = at(i, j);
     } else
         land.one = at(0, 0);
-    addWeather(f, k, land, s.lay.mode == LAY_PIECE ? &s.lay : 0);
+    if (f.cave[1][0] < .5f && f.sea[0][3] < 1.5f) addWeather(f, k, land, s.lay.mode == LAY_PIECE ? &s.lay : 0); // neither in a cave nor under water: see addDeep, which comes first
     addTraffic(f, s, land, reach, lines);
 }

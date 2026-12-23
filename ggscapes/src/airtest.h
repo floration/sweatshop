@@ -14,7 +14,8 @@ static void airSheet(int from, int to, const char* called = "air_models_") { // 
     };
     for (const grow::Preset& p : grow::PRESETS) {
         const bool wave = &p >= grow::preset(grow::WAVES[0][0]);
-        if (from < 0 ? !wave : wave || p.kind < from || p.kind > to) continue; // from -1: the ones off the record sleeves
+        const bool deep = &p >= grow::preset(grow::WAVES[3][0]);
+        if (from == -2 ? !deep || p.kind < to : from < 0 ? !wave || deep : wave || p.kind < from || p.kind > to) continue; // from -1: the ones off the record sleeves, -2: caves and water, from this kind on
         auto a = std::make_shared<Asset>();
         a->name = p.name;
         Piece pc = newPiece(grow::meshOf(grow::madeOf(p)));

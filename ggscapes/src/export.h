@@ -637,6 +637,52 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
         g.node("buildings", g.nMesh++, 0);
         g.tris += (u32)(solid.p.size() + light.p.size()) / 3;
     }
+    if (!t.roof.empty()) { // of a cave, seen from inside. What lies in the rock is left out
+        Geo e;
+        const bool blocks = !t.roofCol.empty();
+        const float B = blocks ? t.block : GCELL;
+        const int n = (int)(TILE / B + .5f);
+        for (int cz = 0; cz < copies; cz++)
+            for (int cx = 0; cx < copies; cx++) {
+                const vec3 by = V(cx * TILE, 0, cz * TILE);
+                for (int z = 0; z < n; z++)
+                    for (int x = 0; x < n; x++) {
+                        const float X = x * B, Z = z * B;
+                        if (!cut.has(X + B * .5f, Z + B * .5f, 0)) continue;
+                        if (!blocks) {
+                            const int k = z * GW + x, c[4] = { k, k + 1, k + GW + 1, k + GW };
+                            bool any = false, hole = false;
+                            for (int i : c) any = any || t.roofGpu[i].h > t.h[i], hole = hole || t.hole[i] > .5f;
+                            if (!any || hole) continue;
+                            const vec3 q[4] = { V(X, t.roofGpu[c[0]].h, Z) + by, V(X + B, t.roofGpu[c[1]].h, Z) + by, V(X + B, t.roofGpu[c[2]].h, Z + B) + by, V(X, t.roofGpu[c[3]].h, Z + B) + by };
+                            quad(e, q, unCol(t.roofGpu[k].color));
+                            continue;
+                        }
+                        const u32 q = t.roofCol[z * n + x];
+                        if (q >> 19 == 8191 || colTop(q) < colTop(t.col[z * n + x])) continue;
+                        const float y = colTop(q) * B;
+                        const vec3 f[4] = { V(X, y, Z) + by, V(X + B, y, Z) + by, V(X + B, y, Z + B) + by, V(X, y, Z + B) + by };
+                        quad(e, f, colColor(q));
+                        for (int s = 0; s < 4; s++) {
+                            const int dx = (s == 0) - (s == 1), dz = (s == 2) - (s == 3), a = x + dx, b = z + dz;
+                            if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                            const u32 o = t.roofCol[b * n + a];
+                            const float to = o >> 19 == 8191 ? y + 2 * B : colTop(o) * B;
+                            if (to <= y) continue;
+                            const vec3 p = V(X + (dx > 0) * B, y, Z + (dz > 0) * B) + by, w = dx ? V(0, 0, B) : V(B, 0, 0), h = V(0, to - y, 0);
+                            vec3 g4[4] = { p, p + w, p + w + h, p + h };
+                            if (dot(cross(g4[1] - g4[0], g4[2] - g4[0]), V((float)dx, 0, (float)dz)) < 0) std::swap(g4[1], g4[3]);
+                            quad(e, g4, colColor(q) * .85f);
+                        }
+                    }
+            }
+        if (!e.p.empty()) {
+            std::string ep = e.prim(g, plainM);
+            Glb::add(g.meshes, "{\"name\":\"cave roof\",\"primitives\":[%s]}", ep.c_str());
+            g.node("cave roof", g.nMesh++, 0);
+            g.tris += (u32)e.p.size() / 3;
+        }
+    }
     if (!t.col.empty()) { // the ground in blocks: every side that shows, in its own color
         const float B = t.block, upw = t.hang ? -1.0f : 1.0f, edge = t.hang ? t.hi + B : t.lo - B;
         const int n = (int)(TILE / B + .5f);

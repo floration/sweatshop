@@ -857,6 +857,7 @@ static void column(const Made& q, Mold& m, bool fine) {
 #include "growair.h"
 #include "growstatue.h"
 #include "growwave.h"
+#include "growdeep.h"
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -885,10 +886,16 @@ static const Kind KINDS[] = {
     { "dream", "dream scenery", "Pools, checkered floors, arches, grid hills, light tunnels, chrome, and a dolphin.", KNOBS(DREAM), { "color", "second color", "third color" }, dream },
     { "neon", "neon sign", "Glass tube bent into a picture or a word, one behind the other if you like.", KNOBS(NEON), { "tube", "second tube", "behind it" }, neon },
     { "parlor", "barber shop", "What stands in a barber shop, and in the lounge behind it.", KNOBS(PARLOR), { "color", "second color", "third color" }, parlor },
+    { "speleo", "dripstone and crystals", "What water builds in a cave drop by drop, from soda straws to columns. Crystals, geodes, glow worms and roots too.", KNOBS(SPELEO), { "stone", "second stone", "drops, crystals" }, speleo },
+    { "cavegear", "left in a cave", "What miners, painters and animals left behind: props, rails, carts, lamps, bones.", KNOBS(CAVEGEAR), { "wood, stone, bone", "second color", "light, gold, paint" }, caveGear },
+    { "coral", "coral and shells", "What sits on a reef: corals, sponges, anemones, starfish, urchins, clams and shells.", KNOBS(CORAL), { "color", "tips, second color", "third color" }, coral },
+    { "seaplant", "seaweed", "Kelp as tall as a house, seagrass, and weeds that sway with the water.", KNOBS(SEAPLANT), { "leaves", "tips", "stems, third color" }, seaPlant },
+    { "sealife", "sea and cave animals", "Fish, sharks, whales, jellyfish, crabs, bats and more. They move, unless you tell them to stay still.", KNOBS(SEALIFE), { "body", "second color", "third color" }, seaLife },
+    { "wreck", "wrecks and divers", "Ships, submarines and airplanes that sank, what was on board, and what went down to look for it.", KNOBS(WRECK), { "color", "second color", "third color" }, wreck },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_PARLOR + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_WRECK + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1128,8 +1135,9 @@ static const Preset PRESETS[] = {
     { "long flat cloud", 19, { 90, .35f, .1f, 14, .4f, .4f, 0, 0, .8f, 0 }, { 0xfcfaf6, 0xb8c2ce, 0xa0aab8 } },
     { "rain cloud", 19, { 80, .8f, .3f, 20, .8f, .7f, .2f, 0, 0, .8f }, { 0x9ca4ae, 0x666e7a, 0x4a515c } },
 #include "growwaves.inc"
+#include "growdeeps.inc"
 };
-static const char* const WAVES[3][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" } }; // where each begins, its heading
+static const char* const WAVES[5][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;

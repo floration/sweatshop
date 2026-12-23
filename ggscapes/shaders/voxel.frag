@@ -16,13 +16,21 @@ float higher(int x, int z) {       // does the column over there stand in the li
     int n = int(512.0/p.off.y + 0.5);
     ivec2 c = cell + ivec2(x,z);
     if (c.x < 0 || c.y < 0 || c.x >= n || c.y >= n) return 0.0;
-    return step(0.01, (float(int(C[uint(p.off.w)*257u*257u*5u + uint(c.y*n + c.x)] >> 19) - 4096)*p.off.y - span.x)*-v.env.w);
+    return step(0.01, (float(int(C[uint(p.off.w)*257u*257u*5u + uint(c.y*n + c.x)] >> 19) - 4096)*p.off.y - span.x)*(p.water.w > 2.5 ? v.env.w : -v.env.w));
 }
 void main() {   // src/voxel.h has the same colors for exports
-    float B = p.off.y, up = -v.env.w, d = length(rel), px = d*v.misc.y;
+    bool roof = p.water.w > 2.5;       // of a cave: the same thing upside down
+    float B = p.off.y, up = roof ? v.env.w : -v.env.w, d = length(rel), px = d*v.misc.y;
     vec3 n = normalize(nrm), t = normalize(tn), c = own.rgb, P = vec3(txz.x, wy, txz.y), V = rel/max(d,1e-4);
+    if (roof && dot(n, V) > 0.0) discard;
+    g_slack = 0.6 + B*1.5;
+    wetOrDark(P+ vec3(p.off.x, 0, p.off.z), rel, t, V);
+    if (g_rock && !roof) {
+        o = vec4(throughAir(vec3(0.155,0.140,0.135)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), 1);
+        return;
+    }
     bool side = abs(t.y) < 0.5;
-    g_sun = sunlit(rel);
+    g_sun *= sunlit(rel);
     ivec3 id = ivec3(floor((P - t*0.5*B)/B));
     vec2 f = fract((side ? (abs(t.x) > 0.5 ? P.zy : P.xy) : P.xz)/B);
     float down = (span.x - P.y)*up/B, lip = 0.0;
@@ -49,7 +57,7 @@ void main() {   // src/voxel.h has the same colors for exports
     c *= 1.0 - 0.16*det*(1.0 - smoothstep(0.02*B, 0.02*B + px, min(e.x,e.y)));
     vec2 wp = v.surf.x < 0.0 ? rel.xz + v.cam.xz + v.walk.xz : txz;
     vec2 mid = wp - txz + (vec2(cell) + 0.5)*B;                             // a block has snow on it or it does not
-    float white = side ? settled(1.0, mid)*lip : settled(t.y, mid), wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0);
+    float white = (side ? settled(1.0, mid)*lip : settled(t.y, mid))*(roof ? 0.0 : g_out), wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0)*g_out;
     c = mix(c, SNOW*(0.95 + 0.05*fine), white);
     c *= 1.0 - 0.38*wet;
     c *= daylight(n, t, v.env.y - 26.0*v.env.w)*1.05;
@@ -61,5 +69,5 @@ void main() {   // src/voxel.h has the same colors for exports
         c = mix(c, air(R), clamp(pool*(0.22 + 0.60*fr) + 0.25*wet*fr*(1.0-pool), 0.0, 0.9));
         c += v.pal[4].rgb*pow(max(dot(R, v.sun.xyz), 0.0), 160.0)*pool*0.8*(1.0 - v.wx[2].w)*(1.0 - v.pal[0].w)*g_sun;
     }
-    o = vec4(throughAir(c, V, d, haze(d)), 1);
+    o = vec4(throughAir(c + g_shine, V, d, haze(d)), 1);
 }
