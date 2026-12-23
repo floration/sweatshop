@@ -36,8 +36,8 @@ CAVES
 THE GROUND
   1920x1536 pixels, held as 1-bit masks with 64 pixels to a word (src\terrain.h): solid, rock, earth behind, scorched,
   fogged. Craters and tunnels are one span per row, removed with AND-NOT on whole words; popcount says how much came out.
-  The fog lifts by a bitmap flood: every step, a fogged pixel beside an open, seen one clears (shifts and ORs, whole
-  map in about 50 microseconds). Caves are sealed, so breaking a wall is what starts it.
+  Caves are sealed; a fogged pixel beside an open, seen one means a wall was broken (shifts and ORs over the whole map,
+  about 50 microseconds). That cave's fog then dissolves everywhere at once in 0.3 s, in the order of the 8x8 dither.
   The picture is 640x360, drawn on the CPU, uploaded to a Vulkan texture and scaled up by whole numbers.
 
 THE LOOK

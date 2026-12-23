@@ -370,9 +370,9 @@ static void newGame(uint32_t seed) {
 }
 
 static void liftFog() {
-    int n = 0; for (int i = 0; i < 3; i++) { int k = fogStep(); if (!k) break; n += k; } if (!n) return;
+    int n = openCaves(); dissolveFog(); if (!n) return;
     if (g_tick - g_lastReveal > 45) { sfx(S_REVEAL, .8f); g_shake = tmax(g_shake, 2.f); } g_lastReveal = g_tick;
-    for (auto& c : g_caves) if (!c.found) { for (auto& d : c.d) if (!g_fog.get(fl(d.x), fl(d.y))) c.found = true; if (c.found) { g_found++; if (c.left) say("Something lives in here..."); else { g_cleared++; say("An empty cave"); } } }
+    for (auto& c : g_caves) if (!c.found) { c.found = c.lift > 0; if (c.found) { g_found++; if (c.left) say("Something lives in here..."); else { g_cleared++; say("An empty cave"); } } }
 }
 static void openCrate(Crate& c) {
     c.open = true; sfx(S_WIN, .4f, 1.5f); int w = W_DRILL + xrand(g_rng) % 4, n = w == W_DRILL ? 3 : w == W_AUGER ? 3 : w == W_SEED ? 2 : 1; g_ammo[w] += n; pop(c.x, c.y - 16, YELLOW,fmt("+%d %s", n, WNAME[w]).c_str());
@@ -412,20 +412,21 @@ static void drawWorld(float time) {
     if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
     drawGround(sx, sy, time);
     for (auto& g : g_grubs) if (!g.gone && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) for (int i = 0; i < 13; i++) { float x = g.x - 6 + i - sx, y = g.y + sinf(i * 0.7f + time * 5) * 2 - sy; rectFill(fl(x), fl(y) - 1, 1, 3, i % 4 == 3 ? WHITE : PINK); pset(fl(x), fl(y) + 2, INK); pset(fl(x), fl(y) - 2, INK); }
-    for (auto& c : g_crates) if (!g_fog.get(fl(c.x), fl(c.y))) drawCrate(c.x - sx, c.y - sy, c.open, time);
+    for (auto& c : g_crates) if (!fogged(c.x, c.y)) drawCrate(c.x - sx, c.y - sy, c.open, time);
     if (g_rope.on) {
         g_rope.x.push_back(m.x); g_rope.y.push_back(m.y);
         for (size_t i = 1; i < g_rope.x.size(); i++) { float ax = g_rope.x[i - 1] - sx, ay = g_rope.y[i - 1] - sy, bx = g_rope.x[i] - sx, by = g_rope.y[i] - sy; lineThick(ax, ay, bx, by, 3, INK); lineThick(ax, ay, bx, by, 1.4f, CREAM); }
         g_rope.x.pop_back(); g_rope.y.pop_back(); circleFill(g_rope.x[0] - sx, g_rope.y[0] - sy, 2.6f, MINT);
     }
     for (auto& e : g_en) {
-        if (e.hp <= 0 || g_fog.get(fl(e.x), fl(e.y))) continue; float x = floorf(e.x) - sx, y = floorf(e.y) - sy; if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+        if (e.hp <= 0 || fogged(e.x, e.y)) continue; float x = floorf(e.x) - sx, y = floorf(e.y) - sy; if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
         if (e.hang && e.kind == E_SPIDER) rectFill(fl(x) - 1, fl(y - e.thread), 1, (int)e.thread, WHITE);
         drawCritter(e.kind, x, y + (e.hang && e.kind == E_SPIDER ? sinf(time * 2 + e.hx) : 0), e.face, e.ang, e.kind == E_BAT && e.state == IDLE ? time * 30 : e.step * 2, e.state == IDLE || e.hang, e.flash > 2);
         if (e.state == ALERT) textO(fl(x), fl(y) - 22, "!", g_tick & 4 ? PINK : YELLOW);
         if (e.state == IDLE && e.kind == E_WEASEL) textO(fl(x) + 12 + (int)(sinf(time * 2) * 2), fl(y) - 18, "z", SKY);
         if (e.hp < EK[e.kind].hp) { int w = 18, f = tmax(1, e.hp * (w - 2) / EK[e.kind].hp); rectFill(fl(x) - w / 2, fl(y) - 14, w, 4, INK); rectFill(fl(x) - w / 2 + 1, fl(y) - 13, f, 2, PINK); }
     }
+    for (auto& c : g_caves) if (c.lift && c.lift <= LIFT_TICKS) drawFog(sx, sy, time, &c);
     for (auto& s : g_spits) { circleFill(s.x - sx, s.y - sy, 3.2f, INK); circleFill(s.x - sx, s.y - sy, 2.3f, CYAN); }
     if (!m.dead && !(m.inv && (m.inv / 4 & 1))) {
         float x = floorf(m.x) - sx, y = floorf(m.y) - sy; drawMole(x, y, m.face, m.ang, m.step, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4);

@@ -174,21 +174,37 @@ static void bodyStamp(Mask& m, int x, int y, bool on) {
 }
 static bool boxHit(int x, int y, int hw, int hh) { u64 m = (1ull << (2 * hw + 1)) - 1; for (int j = -hh; j <= hh; j++) if (g_solid.get64(x - hw, y + j) & m) return true; return false; }
 
-// One step of the fog lifting: a fogged pixel clears when a pixel beside it is open and already seen. Caves are sealed,
-// so nothing happens until a wall is broken, and then the view floods in from the hole. Returns how much cleared.
-static int fogStep() {
+struct Disc { float x, y, r; };
+struct Cave { std::vector<Disc> d; bool found = false; int left = 0, lift = 0, x0 = WW, y0 = WH, x1 = 0, y1 = 0; };   // left: enemies still alive in it; lift: ticks since it was opened; the box around its pixels
+static std::vector<Cave> g_caves;
+static u8 g_caveId[WH][WW];   // which cave a fogged pixel belongs to
+static const int LIFT_TICKS = 18;
+
+// Looks for caves that were just broken into: a fogged pixel beside an open, already seen one. Caves are sealed, so there
+// is none until a wall goes. Starts those caves dissolving and returns how many.
+static int openCaves() {
     int n = 0; static u64 above[RW], here[RW]; memset(above, 0, sizeof above);
     for (int y = 1; y < WH - 1; y++) {
-        const u64 *s = g_solid.r[y], *s1 = g_solid.r[y + 1], *f1 = g_fog.r[y + 1]; u64* f = g_fog.r[y];
+        const u64 *s = g_solid.r[y], *s1 = g_solid.r[y + 1], *f1 = g_fog.r[y + 1], *f = g_fog.r[y];
         for (int w = 0; w < RW; w++) here[w] = ~s[w] & ~f[w];
         for (int w = 1; w < RW - 1; w++) {
             if (!f[w]) continue;
-            u64 seen = above[w] | (~s1[w] & ~f1[w]) | here[w] << 1 | here[w - 1] >> 63 | here[w] >> 1 | here[w + 1] << 63, out = f[w] & seen; f[w] ^= out; n += popc(out);
+            u64 seen = above[w] | (~s1[w] & ~f1[w]) | here[w] << 1 | here[w - 1] >> 63 | here[w] >> 1 | here[w + 1] << 63, out = f[w] & seen;
+            if (out) { Cave& c = g_caves[g_caveId[y][(w - 1) * 64 + ctz(out)]]; if (!c.lift) { c.lift = 1; n++; } }
         }
         memcpy(above, here, sizeof above);
     }
     return n;
 }
+// The fog of an opened cave goes all at once, dot by dot in the order of the 8x8 dither matrix.
+static void dissolveFog() {
+    for (size_t i = 0; i < g_caves.size(); i++) {
+        Cave& c = g_caves[i]; if (!c.lift || c.lift > LIFT_TICKS) continue; int gone = c.lift++ * 64 / LIFT_TICKS;
+        for (int y = c.y0; y <= c.y1; y++) spanWords(c.x0, c.x1, [&](int w, u64 m) { for (u64 v = g_fog.r[y][w] & m; v; v &= v - 1) { int b = ctz(v), x = (w - 1) * 64 + b; if (g_caveId[y][x] == i && bayer8(x, y) < gone) g_fog.r[y][w] ^= 1ull << b; } });
+    }
+}
+// hidden from view: in the fog of a cave that isn't dissolving yet
+static bool fogged(float x, float y) { int ix = (int)floorf(x), iy = (int)floorf(y); return g_fog.get(ix, iy) && !g_caves[g_caveId[iy][ix]].lift; }
 
 // which way is out of the ground here: compares how full the four sides are
 static void groundNormal(int x, int y, float& nx, float& ny) {
@@ -213,9 +229,6 @@ static float vnoise(float x, float y, uint32_t seed) {
 static float fbm(float x, float y, uint32_t s) { return vnoise(x, y, s) * 0.57f + vnoise(x * 2.03f, y * 2.03f, s + 1) * 0.29f + vnoise(x * 4.1f, y * 4.1f, s + 2) * 0.14f; }
 
 static int g_surf[WW];
-struct Disc { float x, y, r; };
-struct Cave { std::vector<Disc> d; bool found = false; int left = 0; };   // left: enemies still alive in it
-static std::vector<Cave> g_caves;
 static void putGround(int x, int y, u32 c) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) { g_solid.set(x, y); g_col[y][x] = c; g_lay[y][x] = L_PLANT; } }
 
 static void giantCarrot(int x, int y, int len, int w, uint32_t& s) {
@@ -307,7 +320,7 @@ static void genMap(uint32_t seed) {
             a += frange(s, -0.6f, 0.6f); x += cosf(a) * r * 1.15f; y += sinf(a) * r * 0.7f;
         }
         if (!ok) continue;
-        auto dig = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int p, int q) { spanWords(p, q, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] |= m; }); }); };
+        auto dig = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int p, int q) { spanWords(p, q, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] |= m; }); p = tmax(p, 0); q = tmin(q, WW - 1); if (p > q) return; memset(&g_caveId[j][p], (int)g_caves.size(), q - p + 1); c.x0 = tmin(c.x0, p); c.x1 = tmax(c.x1, q); c.y0 = tmin(c.y0, j); c.y1 = tmax(c.y1, j); }); };
         for (size_t i = 0; i < c.d.size(); i++) {
             Disc& e = c.d[i]; dig(e.x, e.y, e.r);
             for (int k = 0; k < 9; k++) { float b = frange(s, 0, TAU); dig(e.x + cosf(b) * e.r * 0.93f, e.y + sinf(b) * e.r * 0.93f, frange(s, 4, 9)); }

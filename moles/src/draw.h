@@ -254,11 +254,30 @@ static void drawSky(int camx, int camy, float time) {
     }
 }
 
-// The ground, 64 pixels at a time. Edges and shadows are the masks shifted by a pixel or a few and combined.
-static void drawGround(int camx, int camy, float time) {
+// Fog of war: caves nobody has opened are drifting murk, and it seeps a little into the earth around them. Given a cave,
+// paints only what is left of its fog, over the animals and crates in it, so they come through with the dissolve.
+static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
     static float wave[W + 64], wave2[1024];
     for (int x = 0; x < W; x++) wave[x] = sinf((x + camx) * 0.037f + time * 0.5f) * 4;
     for (int i = 0; i < 1024; i++) wave2[i] = sinf((i + camx) * (TAU * 5 / 1024) - time * 0.8f) * 4;
+    for (int y = 0; y < H; y++) {
+        int wy = y + camy; if (wy < 0 || wy >= WH || (only && (wy < only->y0 || wy > only->y1))) continue; u32* out = &FB[y * W];
+        for (int x = 0; x < W; x += 64) {
+            int wx = x + camx; if (only && (wx > only->x1 || wx + 63 < only->x0)) continue; u64 f = g_fog.get64(wx, wy);
+            for (u64 v = f; v; v &= v - 1) {
+                int i = ctz(v); if (x + i >= W) break; float w = wave[x + i] + wave2[(x + i + wy * 2 + 4096) & 1023] + sinf(wy * 0.09f + time * 0.6f) * 3;
+                int k = (int)((5 + w) * 4) - bayer8(wx + i, wy); out[x + i] = k > 22 ? PURPLE : k > 0 ? GRAPE : INK;
+            }
+            if (only) continue;
+            u64 n1 = g_fog.get64(wx - 2, wy) | g_fog.get64(wx + 2, wy) | g_fog.get64(wx, wy - 2) | g_fog.get64(wx, wy + 2), n2 = g_fog.get64(wx - 5, wy) | g_fog.get64(wx + 5, wy) | g_fog.get64(wx, wy - 5) | g_fog.get64(wx, wy + 5);
+            u64 even = (wy + wx) & 1 ? 0xAAAAAAAAAAAAAAAAull : 0x5555555555555555ull; n1 &= ~f; n2 &= ~f & ~n1 & even;
+            for (u64 v = (n1 | n2) & g_solid.get64(wx, wy); v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = INK; }
+        }
+    }
+}
+
+// The ground, 64 pixels at a time. Edges and shadows are the masks shifted by a pixel or a few and combined.
+static void drawGround(int camx, int camy, float time) {
     for (int y = 0; y < H; y++) {
         int wy = y + camy; if (wy >= WH + 400) break; u32* out = &FB[y * W];
         if (wy >= 0 && wy < WH) for (int x = 0; x < W; x += 64) {
@@ -277,16 +296,6 @@ static void drawGround(int camx, int camy, float time) {
             }
             for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = (sh | burn) >> i & 1 ? INK : bk[i]; }
         }
-        // fog of war: caves nobody has opened are drifting murk, and it seeps a little into the earth around them
-        if (wy >= 0 && wy < WH) for (int x = 0; x < W; x += 64) {
-            int wx = x + camx; u64 f = g_fog.get64(wx, wy), n1 = g_fog.get64(wx - 2, wy) | g_fog.get64(wx + 2, wy) | g_fog.get64(wx, wy - 2) | g_fog.get64(wx, wy + 2);
-            u64 n2 = g_fog.get64(wx - 5, wy) | g_fog.get64(wx + 5, wy) | g_fog.get64(wx, wy - 5) | g_fog.get64(wx, wy + 5);
-            for (u64 v = f; v; v &= v - 1) {
-                int i = ctz(v); if (x + i >= W) break; float w = wave[x + i] + wave2[(x + i + wy * 2 + 4096) & 1023] + sinf(wy * 0.09f + time * 0.6f) * 3;
-                int k = (int)((5 + w) * 4) - bayer8(wx + i, wy); out[x + i] = k > 22 ? PURPLE : k > 0 ? GRAPE : INK;
-            }
-            u64 even = (wy + wx) & 1 ? 0xAAAAAAAAAAAAAAAAull : 0x5555555555555555ull; n1 &= ~f; n2 &= ~f & ~n1 & even;
-            for (u64 v = (n1 | n2) & g_solid.get64(wx, wy); v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = INK; }
-        }
     }
+    drawFog(camx, camy, time);
 }

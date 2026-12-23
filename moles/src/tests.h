@@ -46,8 +46,8 @@ static int runTests() {
     expect(okDisc, "disc carve matches per-pixel"); expect(okCap, "capsule carve matches per-pixel"); expect(okRead, "unaligned 64-pixel reads"); expect(okBody, "13x13 body collision");
 
     // sealed: on ten maps no cave opens by itself
-    { int bad = 0, few = 99, en = 0; for (int g = 0; g < 10; g++) { newGame(50 + g * 13); int a = count(g_fog); for (int i = 0; i < 400; i++) fogStep(); if (count(g_fog) != a) bad++; few = tmin(few, (int)g_caves.size()); en += (int)g_en.size(); } LOG("ten maps: at least %d caves, %d enemies on average", few, en / 10); expect(!bad, "caves stay fogged until opened"); expect(few >= 18, "enough caves"); }
-    newGame(4); t = nowUs(); for (int i = 0; i < 1000; i++) fogStep(); LOG("fog step: %.0f us", (nowUs() - t) / 1000); t = nowUs(); for (int i = 0; i < 200; i++) buildFlow(); LOG("path field: %.0f us", (nowUs() - t) / 200);
+    { int bad = 0, few = 99, en = 0; for (int g = 0; g < 10; g++) { newGame(50 + g * 13); bad += openCaves(); few = tmin(few, (int)g_caves.size()); en += (int)g_en.size(); } LOG("ten maps: at least %d caves, %d enemies on average", few, en / 10); expect(!bad, "caves stay fogged until opened"); expect(few >= 18, "enough caves"); }
+    newGame(4); t = nowUs(); for (int i = 0; i < 1000; i++) openCaves(); LOG("looking for opened caves: %.0f us", (nowUs() - t) / 1000); t = nowUs(); for (int i = 0; i < 200; i++) buildFlow(); LOG("path field: %.0f us", (nowUs() - t) / 200);
     { static u32 big[H * W]; memset(big, 0, sizeof big); for (int ty = 0; ty < 5; ty++) for (int tx = 0; tx < 3; tx++) { drawSky(tx * 640, ty * 360, 0); drawGround(tx * 640, ty * 360, 0); for (int y = 0; y < H; y += 5) for (int x = 0; x < W; x += 5) { int X = (tx * 640 + x) / 5, Y = (ty * 360 + y) / 5; if (Y < H) big[Y * W + X] = FB[y * W + x]; } } memcpy(FB, big, sizeof FB); writePNG("test_results/map.png", 0, 0, 384, 307, 3); }
     snapCam(g_me.x, g_me.y); shot("01_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
 
@@ -58,21 +58,22 @@ static int runTests() {
 
     // break into every cave: fog lifts, whoever is in there wakes and comes
     {
-        int tried = 0, lifted = 0, woke = 0, hurtBy = 0, had = 0, buried = 0, pics = 0; int bites[ENEMIES] = {}, met[ENEMIES] = {}; double worst = 0; newGame(4); int nc = (int)g_caves.size();
+        int late = 0, tried = 0, lifted = 0, woke = 0, hurtBy = 0, had = 0, buried = 0, pics = 0; int bites[ENEMIES] = {}, met[ENEMIES] = {}; double worst = 0; newGame(4); int nc = (int)g_caves.size();
         for (int c = 0; c < nc; c++) {
             newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; tried++; had += g_caves[c].left > 0; bool wide = false, up = false; int hp = 100, foe[ENEMIES] = {}; for (auto& e : g_en) if (e.cave == c) foe[e.kind]++;
             shot("tmp"); if (pics < 5) shot(fmt("3%d_before", c).c_str()); int openAt = -1;
             for (int i = 0; i < 900 && !g_me.dead; i++) {
-                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i;
+                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0 || i < openAt + 20; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i;
                 for (auto& e : g_en) { if (e.cave == c && e.state != IDLE) up = true; if (e.state == HUNT && boxHit(fl(e.x), fl(e.y), EK[e.kind].hw, EK[e.kind].hh)) buried++; }
-                if (openAt >= 0 && (i == openAt + 14 || i == openAt + 70) && pics < 10) { pics++; snapCam(g_me.x + dir * 60, g_me.y); shot(fmt("3%d_open%d", c, i - openAt).c_str()); }
+                if (openAt >= 0 && i == openAt + LIFT_TICKS) { int left = 0; for (int y = g_caves[c].y0; y <= g_caves[c].y1; y++) for (int x = g_caves[c].x0; x <= g_caves[c].x1; x++) left += g_fog.get(x, y) && g_caveId[y][x] == c; if (left) late++; }
+                if (openAt >= 0 && (i == openAt + 4 || i == openAt + 9 || i == openAt + 14 || i == openAt + 70) && pics < 12) { pics++; snapCam(g_me.x + dir * 60, g_me.y); shot(fmt("3%d_open%d", c, i - openAt).c_str()); }
             }
             int fog = 0; for (auto& d : g_caves[c].d) fog += g_fog.get(fl(d.x), fl(d.y)); wide = openAt >= 0 && !fog; hp = g_me.hp; lifted += wide; woke += up; hurtBy += hp < 100;
             for (int e = 0; e < ENEMIES; e++) if (foe[e]) { met[e]++; if (hp < 100) bites[e]++; }
             if (!wide || (g_caves[c].left && !up)) LOG("  cave %d: opened at %d, fogged %d, woke %d, hp %d", c, openAt, fog, up, hp);
         }
         LOG("%d caves dug into: fog lifted in %d, woke %d of %d lived-in, hurt a mole that just stands there in %d; buried ticks %d; slowest tick %.1f ms", tried, lifted, woke, had, hurtBy, buried, worst / 1000);
-        for (int e = 0; e < ENEMIES; e++) LOG("  caves with a %s: %d, hurt in %d", EK[e].name, met[e], bites[e]); expect(tried > 10 && lifted == tried, "the fog lifts off the whole cave"); expect(woke == had, "breaking in wakes them"); expect(hurtBy * 10 >= had * 8, "they really attack");
+        for (int e = 0; e < ENEMIES; e++) LOG("  caves with a %s: %d, hurt in %d", EK[e].name, met[e], bites[e]); expect(tried > 10 && lifted == tried, "the fog lifts off the whole cave"); expect(!late, "all of it is gone in 18 ticks"); expect(woke == had, "breaking in wakes them"); expect(hurtBy * 10 >= had * 8, "they really attack");
     }
     // each kind alone against a standing mole, in a hollow of its own, then against one that shoots back
     for (int kind = 0; kind < ENEMIES; kind++) for (int fight = 0; fight < 2; fight++) {
