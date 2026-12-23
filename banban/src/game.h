@@ -7,7 +7,8 @@
 static const int NALL = NLEVELS + 2;   // two places for fresh and homemade boards: one to play, one to be the next
 static Level g_lv[NALL]; static State g_start[NALL]; static Mesh g_board[NALL], g_body[NALL];
 struct Custom { std::string name, map, label; int theme = 0; LevelDef d = { "", 0, "", "" }; }; static Custom g_cus[2];
-static int themeOf(int lv) { return lv < NLEVELS ? lv / 8 : g_cus[lv - NLEVELS].theme; }
+static const int NMAIN = THEMES * 8;   // boards from here on are the remixes, 8 for each chapter in the same order
+static int themeOf(int lv) { return lv < NLEVELS ? lv / 8 % THEMES :g_cus[lv - NLEVELS].theme; }
 static const LevelDef& defOf(int lv) { return lv < NLEVELS ? LEVELS[lv] : g_cus[lv - NLEVELS].d; }
 static const vec3 HAZE[THEMES] = { { 0.55f, 0.83f, 0.96f }, { 0.74f, 0.80f, 0.90f }, { 0.97f, 0.76f, 0.58f }, { 0.76f, 0.58f, 0.97f }, { 0.80f, 0.90f, 1.0f }, { 0.50f, 0.44f, 0.86f }, { 0.98f, 0.72f, 0.50f }, { 0.60f, 0.70f, 0.62f }, { 0.98f, 0.84f, 0.60f }, { 0.44f, 0.46f, 0.82f } };
 static const char* CHNAME[THEMES] = { "Turquoise Coast", "Graffiti District", "Harbor Town", "Music Planet", "Snow Resort", "Cosmic Station", "Casino Strip", "Zombie Estate", "Lost Pyramid", "Midnight Freeway" };

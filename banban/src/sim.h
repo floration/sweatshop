@@ -10,7 +10,7 @@
 enum { DN, DE, DS, DW };
 static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
 enum Tile : u8 { T_FLOOR, T_WALL, T_GOAL, T_PAD, T_CW, T_CCW, T_MIRROR, T_BUTTON, T_BED };
-enum { OFF_SWALLOW = 1, OFF_SPIT = 2, OFF_TURN = 4, OFF_MIRROR = 8, OFF_SPARE = 16, OFF_CLING = 32, OFF_SHUT = 64, OFF_BED = 128 };
+enum { OFF_SWALLOW = 1, OFF_SPIT = 2, OFF_TURN = 4, OFF_MIRROR = 8, OFF_SPARE = 16, OFF_CLING = 32, OFF_SHUT = 64, OFF_BED = 128, OFF_ROLL = 256 };
 static const int MAXN = 9, MAXO = 7;
 
 struct Level { int n = 0; u8 t[MAXN * MAXN] = {}; int door[4] = { -1, -1, -1, -1 }; u8 shut = 0; };   // door: position along each side, or -1. shut: one bit for each side whose door is a shutter
@@ -60,7 +60,7 @@ struct Sim {
         s.at[i] = (u8)c; carry(i, up, down); mv[nm] = i; md[nm++] = d; int b = bits(via); sub += b; swallow += down - b; spit += up; if (rec) { Seg g = { i, from, c, up, down, 0, 1, d, via }; rec->seg.push_back(g); } return true;
     }
     void roll() {   // barrels keep going until something stops them, straight through you if there is a way
-        float t = 1; for (int k = 0; k < nm; k++) { int i = mv[k]; if (i < s.no - s.nb) continue; int d = md[k]; u32 seen[12] = {}; float u = t;
+        if (off & OFF_ROLL) return; float t = 1; for (int k = 0; k < nm; k++) { int i = mv[k]; if (i < s.no - s.nb) continue; int d = md[k]; u32 seen[12] = {}; float u = t;
             for (;;) { int c = s.at[i], from = c, up, down; int key = c * 4 + d; if (seen[key >> 5] >> (key & 31) & 1) break; seen[key >> 5] |= 1u << (key & 31); if (!target(c, d, up, down) || objAt(c) >= 0) break; s.at[i] = c; swallow += down; spit += up; if (rec) { Seg g = { i, from, c, up, down, u, u + 0.5f, d, 0 }; rec->seg.push_back(g); } u += 0.5f; } }
     }
     int cling(int c, int d) {   // you left cell c in direction d. A clingy one right behind you comes along, and one behind that holds on to it

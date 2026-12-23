@@ -1,5 +1,5 @@
 // gen.cpp - runs the board search for a while and lists the best finds. Not part of the game. build.bat builds and runs it only when gen.req exists.
-// Arguments: seconds, then the chapters to search (all of them if there are none)
+// Arguments: seconds, then the chapters to search (all of them if there are none). 11 to 20 are the remixes of 1 to 10
 #include "search.h"
 #include <windows.h>
 #include <thread>
@@ -8,13 +8,13 @@
 void logf_(const char*, ...) {}
 void fatal(const char* f, ...) { puts(f); exit(1); }
 
-static std::vector<int> g_ch; static std::mutex mu; static std::map<std::string, Cand> found[KINDS]; static volatile bool g_stop = false;
+static std::vector<int> g_ch; static std::mutex mu; static std::map<std::string, Cand> found[NSPECS]; static volatile bool g_stop = false;
 static void worker(int id) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE); Hunter h; h.r = GetTickCount() ^ (777 + id * 9176 + 13); h.stop = &g_stop; for (int i = 0; i < 9; i++) rnd32(h.r); int at = id;
     while (!g_stop) { const int ch = g_ch[at++ % g_ch.size()]; Spec P = SPECS[ch]; P.goal = h.ri(0, 2) == 0; Cand c; if (h.climb(P, 45, c)) { std::lock_guard<std::mutex> g(mu); found[ch][c.text] = c; } }
 }
 int main(int argc, char** argv) {
-    int secs = argc > 1 ? atoi(argv[1]) : 60; for (int i = 2; i < argc; i++) g_ch.push_back(tmax(0, tmin(KINDS - 1, atoi(argv[i]) - 1))); if (g_ch.empty()) for (int i = 0; i < KINDS; i++) g_ch.push_back(i); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); std::vector<std::thread> th; for (int i = 0; i < 10; i++) th.emplace_back(worker, i); Sleep(secs * 1000); g_stop = true; for (auto& t : th) t.join();
+    int secs = argc > 1 ? atoi(argv[1]) : 60; for (int i = 2; i < argc; i++) g_ch.push_back(tmax(0, tmin(NSPECS - 1, atoi(argv[i]) - 1))); if (g_ch.empty()) for (int i = 0; i < NSPECS; i++) g_ch.push_back(i); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); std::vector<std::thread> th; for (int i = 0; i < 10; i++) th.emplace_back(worker, i); Sleep(secs * 1000); g_stop = true; for (auto& t : th) t.join();
     FILE* f = fopen("obj/gen.txt", "w"); for (int ch : g_ch) {
         std::vector<Cand> v; for (auto& k : found[ch]) v.push_back(k.second); std::sort(v.begin(), v.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; }); fprintf(f, "== chapter %d: %d boards\n", ch + 1, (int)v.size());
         // the best of each length band, so a chapter can get harder as it goes

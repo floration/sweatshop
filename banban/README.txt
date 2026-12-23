@@ -34,10 +34,12 @@ RULES
   come out of it, and your old body is the spare. Each body keeps its own turn.
 - The spare turns on turntables and mirrors too, when it is pushed onto them.
 
-80 boards in 10 chapters. A chapter opens when 5 boards of the one before it are
-solved, except the last four. Casino Strip (the spare), Zombie Estate (clingy
+160 boards in 10 chapters: 8 of its own in each, and 8 remixes. A chapter opens
+when 5 boards of the one before it are solved, except the last four. Casino Strip (the spare), Zombie Estate (clingy
 ones) and Lost Pyramid (shutters) open after 5 boards of the first chapter, and
 Midnight Freeway (beds, and everything else mixed in) after 5 of Casino Strip.
+A remix mixes in the rule of another chapter, and can't be solved without both.
+It opens after 5 boards of its own chapter and 5 of the other one.
 On the board list a check means solved, and a diamond means solved in the fewest
 moves possible.
 
@@ -95,17 +97,19 @@ Run build.bat. It uses Visual Studio or its Build Tools, or else g++. With the
 Vulkan SDK installed it recompiles the shaders; without it, it uses the ones in
 src\spv. No other libraries are needed.
 
-After compiling, the game tests itself: a solver goes through all 80 boards and
+After compiling, the game tests itself: a solver goes through all 160 boards and
 the build fails if one can't be solved or its fewest-moves number is wrong. It
 also makes random moves on made boards and solves one fresh board of each kind.
-The boards of the last three chapters must be impossible without their new rule.
+The boards of the last three chapters must be impossible without their new rule,
+and the remixes without either of their two.
 
 The tile sheets are packed into assets\tiles.bin, without loss. Delete that file
 and build.bat makes it again from the PNGs.
 
   gen.req     put a number of seconds in this file and build.bat searches for
               new boards instead, and writes them to obj\gen.txt. Chapter
-              numbers after the seconds search for those chapters only
+              numbers after the seconds search for those chapters only, and 11
+              to 20 are the remixes of 1 to 10
   shots.req   build.bat also renders screenshots into shots\, without a window
 
 

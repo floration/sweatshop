@@ -1,10 +1,10 @@
-// levels.h - 80 boards, 8 a chapter. The outer ring is part of the text; a gap in it is a door, a : is a shutter.
+// levels.h - 160 boards: 8 a chapter, then 8 remixes a chapter. The outer ring is part of the text; a gap in it is a door, a : is a shutter.
 // c clingy one (C on a goal, q on your place)  _ button  w bed  Z the spare on a goal  z the spare on your place
 // P you  S the spare you  E your place  o crate  b barrel  x goal  * crate on a goal  > < turntables  m mirror  # wall  Q you on a goal  e crate on your place
 // par is the fewest moves possible. The self test solves every board again and fails if a number here is wrong.
 #pragma once
 struct LevelDef { const char* name; int par; const char* map; const char* tip; };
-static const int NLEVELS = 80, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
+static const int NLEVELS = 160, LASTMAIN = 47;   // LASTMAIN: solving this one ends the game
 static const LevelDef LEVELS[NLEVELS] = {
     // Turquoise Coast: crates, and what happens to a stuck one
     { "Hello, me", 5, "######/#....#/#Po.x#/#....#/#...E#/######", "You are the little box. The board you are standing on is on your own head. Get the crate onto the yellow square, then stand on your own face." },
@@ -96,4 +96,96 @@ static const LevelDef LEVELS[NLEVELS] = {
     { "Insomnia", 51, "#######/..#.###/#oo.w##/###...#/#zPxxw./#..#.##/####.##", "" },
     { "Tag team", 74, "#######/#S#.#E#/#.....#/.c.#.x:/#..._w#/#.w..P#/#:#####", "" },
     { "Neither of us", 82, "#######/#...o##/##..wE#/#x..x##/#.#S.P:/.o_.#m#/#######", "" },
+
+    // The remixes: 8 more for every chapter, in the same order. Each needs two rules, and can't be solved without either
+    // Turquoise Coast with a spare you
+    { "Plus one", 34, "####.##/#...S.#/#....P#/.E#..##/#.x..##/#...o.#/#####.#", "A remix mixes in a rule from another chapter. You need both to get through." },
+    { "Tide pool twins", 44, "#######/#..##.#/.E#...#/#xo.o.#/#..P.##/##.Sx../##.####", "" },
+    { "Room for two", 52, "###.###/#.S.###/#..x###/#.#A.../.....##/#o.#x.#/#####.#", "" },
+    { "Copy that", 58, "##.####/##.E..#/#Sx#..#/#...###/....ox#/#.o.P../#####.#", "" },
+    { "Undertow", 66, "#######/....#.#/#x#oSE./#...x##/#...o.#/#..#.P#/##.####", "" },
+    { "Packed lunch", 78, "#######/#..P..#/#....o./.x.#..#/#ox#S.#/#.E.#.#/#####.#", "" },
+    { "Shell game", 85, "#######/##Poo##/#..xE../.....##/##Sxx.#/#..##.#/##.####", "" },
+    { "High water mark", 97, "#.#####/....#.#/#..#xo#/##..P../#E.xo.#/##..#S#/##.####", "" },
+    // Graffiti District with clingy ones
+    { "Tagalong", 28, "#.#####/#.o..##/...xx.#/#..#.../#.#.Ac#/#.....#/####.##", "" },
+    { "Street team", 45, "#######/#x#.#c#/#..P.c#/#....../#x.#..#/##ox.E#/#####.#", "" },
+    { "Lookout", 49, "###.###/#x#.#o#/#.P...#/#.E..c./#.##..#/#x....#/#######", "" },
+    { "Wet paint", 59, "###.###/##....#/#.Ex#o#/#..x#../#.##.c#/#.#.P.#/####.##", "" },
+    { "Double parked", 65, "#######/##...##/#..P#.#/##o#..#/#xqx.##/..xo.../###.###", "" },
+    { "Crosstown", 73, "#.#####/#E*x###/#..#..#/.xc.c.#/#.x##P#/#.#..o#/#.#####", "" },
+    { "Mural by committee", 89, "##.####/....oQ#/#Ecxx##/#.###o#/#x.#..#/#..c..#/####.##", "" },
+    { "The whole crew", 104, "#####.#/#o.##o#/#.xxE.#/##.P.c./#.##x.#/#....##/#######", "" },
+    // Harbor Town with shutters
+    { "Lock and dock", 21, "##:####/#_...E#/#P....#/#.#b.##/#x.#..#/#.....#/#.#####", "" },
+    { "Porthole", 34, "#####.#/..#x._#/#bP#..:/#..#.E#/#.....#/#.....#/###.###", "" },
+    { "Ballast", 37, "#######/##....#/#x#.#.#/.Pb..##/#_.x.../#..#f##/##:####", "" },
+    { "Bonded warehouse", 46, "#:#####/#Pb..##/.b._#.#/#.#E..#/##xx..#/###...#/###.###", "" },
+    { "Sluice gate", 54, "#######/##.#.E#/#.._.x#/....#.:/#..#o.#/#...bQ#/#.#####", "" },
+    { "Customs", 64, "#####.#/#....P#/#..x..#/#....b#/#..xE.:/..#o_.#/#####.#", "" },
+    { "Dry dock", 78, "###.###/#.#E_.#/#.bx..#/#x..###/:.P...#/#....o#/###.###", "" },
+    { "Smuggler's knot", 100, "#######/##b..x#/#..Po.#/##.x###/#x..#.#/..._f../##:####", "" },
+    // Music Planet with clingy ones
+    { "Slow dance", 30, "#####.#/#.#.x.#/#E....#/.>..#o#/#>.cx.#/#.P#..#/#######", "" },
+    { "Backing vocals", 40, "#######/#x.#.##/#E....#/#x.#o<./#.#>.c#/#..#P##/#######", "" },
+    { "Earworm", 46, "#####.#/#.#...#/#.c#o.#/#P.x<.#/#..##.#/..xE###/#######", "" },
+    { "Duet", 52, "###.###/#..>xe./#.##.##/...####/#.P..x#/#.c...#/#.#####", "" },
+    { "Needle drop", 60, "#####.#/#.##cP#/#..>Ex#/##.x#.#/..>#.##/#...o.#/##.####", "" },
+    { "Groupie", 71, "#######/#Px.o.#/#E.xc##/#.#.#.#/....<.#/#>##.../####.##", "" },
+    { "Broken record", 84, "#####.#/#.c.Po./#<x#.x#/###.#x#/#.#..E#/....c##/###.###", "" },
+    { "Second encore", 91, "####.##/##.#o##/#..>x../#x.#c##/#P.#.<#/#Exc#.#/#######", "" },
+    // Snow Resort with a spare you
+    { "Snowman", 29, "#######/..#..A#/#.....#/#.##S../#x#.mo#/#..m..#/#######", "" },
+    { "Thin ice", 42, "####.##/#x##.S#/.m.xoP#/#..#.m./##..#.#/#..#E.#/####.##", "" },
+    { "Matching sweaters", 48, "#####.#/###xES#/...#..#/#.....#/#..P.m#/#..o..#/####.##", "" },
+    { "Cabin fever", 55, "########/###..#E./#.....Q#/#......#/#.#..o.#/.m..xS##/#.#....#/########", "" },
+    { "Mirror twin", 64, "##.####/##.SP##/..om#x#/##E...#/#.x##.#/#.#..../#######", "" },
+    { "Off-piste", 71, "######.#/#..##.E./#.#..m##/#.x.##.#/...x...#/#.P..#.#/#o.S#m.#/#.######", "" },
+    { "Avalanche", 82, "#.#####/.E..S.#/#....P#/###..x#/##m.#.#/#o.m#.#/###.###", "" },
+    { "No two alike", 97, "###.###/#.#mE.#/#S...##/#x..#.#/##P...#/..xm.o#/#####.#", "" },
+    // Cosmic Station with shutters
+    { "Pressure door", 28, "#######/#....../#.._..#/##.<..#/:x.#..#/#EoP..#/####.##", "" },
+    { "Docking procedure", 38, "###.###/#..x#.#/:.#.P_#/#..#.<#/#>#.#o#/#E..#.#/#######", "" },
+    { "Launch window", 48, "#####.#/#.>b_.#/#.#.P.#/##.omE#/#.x...#/#x##..#/#:#####", "" },
+    { "Hull breach", 52, "##:####/#...m.#/#._E<.:/#o..#.#/#B.>#x#/#.P...#/###:###", "" },
+    { "Attitude control", 65, "###.###/#eQ.#.#/#.<..>:/:..#..#/#..#..#/#._o#x#/#:#####", "" },
+    { "Dark side", 78, "#.#####/#.#.<e./#.P.#.#/#m.#x##/##_...#/##>ox.#/###:###", "" },
+    { "Orbital decay", 88, "##.####/#..#..#/##.<bo#/#x.#x##/#E.P#<#/#.._..#/##:####", "" },
+    { "Heat death", 104, "####.##/#.><A.#/#..#..#/#.#m.##/##.x._#/#obx#.#/#####:#", "" },
+    // Casino Strip with shutters
+    { "Buy-in", 28, "#######/#..Px.#/##S.#.#/.._...#/##...E:/#..o..#/###:###", "" },
+    { "Inside man", 41, "#######/#...#.#/...#xE:/#._P.##/#...o.#/#.S#..#/#:#####", "" },
+    { "Hold", 51, "##.####/##S.#x#/#..P#x#/#E_...#/.....o:/#....##/#######", "" },
+    { "Marked cards", 55, "##:####/#..#..#/.P.o.../#.x_..#/#o#..x#/#.S.#E#/#####.#", "" },
+    { "Safe cracker", 64, "#######/#P..x.#/#e....#/#....../:_...S#/#...x##/#######", "" },
+    { "Vault job", 74, "##:####/#.P#x##/#.o#xo#/......#/#E._..#/#S.#._#/#####:#", "" },
+    { "Double down", 83, "#######/#x.oS##/#...o.:/##...P#/#E_.x.#/..#.#x#/###.###", "" },
+    { "All in", 99, "###:###/..x.###/#....../#o._.x#/#..PxE#/#..oS.#/#.#####", "" },
+    // Zombie Estate with barrels
+    { "Dead roll", 38, "#######/#E.C..#/#x#...#/#x....#/....P.#/##b.c.#/###.###", "" },
+    { "Wine cellar", 47, "###.###/#..xc.#/#....##/....Q.#/#.b#c.#/#.#Ex.#/#####.#", "" },
+    { "Cold hands", 52, "#######/#..#..#/#q#.x##/#cP#.x#/....b../#.##x.#/#####.#", "" },
+    { "Pallbearers", 62, "#####.#/#..#..#/#.#b#.#/#xx.#P#/#o..qx#/#..#..#/####.##", "" },
+    { "Family crypt", 67, "#######/#.xPb##/#E#.xc#/###x..#/#.#c#.#/......./#######", "" },
+    { "Dragging feet", 77, "#######/#.x.c.#/##E.#.#/##Q#.##/.bc.x../##...##/###.###", "" },
+    { "Rolling in the grave", 88, "#####.#/.....P./##..b##/#xoxc##/#.#.x##/##.E###/###.###", "" },
+    { "Till death", 99, "###.###/##.x.x#/#Pf...#/###.#.#/#..x.##/#.c.c.#/###.###", "" },
+    // Lost Pyramid with clingy ones
+    { "Mummy's boy", 28, "#######/:x#Pc.#/#....c#/##....#/#....../#._._E#/#######", "" },
+    { "Dust to dust", 35, "#######/#P.c_o#/##....:/#.....#/.x...E#/#x....#/#######", "" },
+    { "Burial party", 45, "##:####/#..#.q#/....#_#/#xc#P.#/##...##/#..x..#/#.#####", "" },
+    { "Hieroglyph", 59, "####:##/:..Pc.#/#x..c.#/#x#._.#/#x.E..#/#.#..o#/#:#####", "" },
+    { "Sealed chamber", 66, "#######/##..#E#/#..#oc#/#.#.cx./:x._P.#/#x....#/####:##", "" },
+    { "Servants of the tomb", 80, "#######/#.xx..#/####..#/#.x_.c./:o...P#/##E#_c#/##:####", "" },
+    { "Canopic jar", 90, "##:####/##x#..#/##....#/.c._###/#ox_A.#/##.cx##/####:##", "" },
+    { "Eternal company", 103, "####.##/##..x##/:Pcc#../###.#E#/#o._.x#/##.x..#/####.##", "" },
+    // Midnight Freeway with mirrors
+    { "Rearview", 34, "#####.#/##x..o#/#S##w##/.EmP.../#...w.#/#.....#/#######", "" },
+    { "Lane change", 41, "#######/##.Pmo./...m.##/##...E#/#.##..#/#x.w.S#/#####.#", "" },
+    { "Blind spot", 48, "#.#####/#E.#..#/#.#...#/..P.w##/##.S#../#oxw.m#/#####.#", "" },
+    { "Motel mirror", 55, "##.####/##.SQE#/#..m###/#....../#.w.o##/##.#..#/#######", "" },
+    { "Wrong way", 60, "########/#SP.o..#/##.#w#../#.#E#.m#/#.wx.#.#/.......#/#.#...##/#####.##", "" },
+    { "Red-eye", 72, "######.#/#x..w.E#/###....#/.o.m...#/#..#.#../#.#.##.#/#.SP...#/##.#####", "" },
+    { "Lucid", 87, "#####.#/#E#.#.#/#x.wmo#/#.#S.../#.....#/....P.#/#####.#", "" },
+    { "Which one woke up", 108, "#.######/.E..##w#/#.#.m.../##...#x#/#....#.#/##SP.m.#/#.o..#.#/########", "" },
 };

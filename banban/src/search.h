@@ -6,9 +6,10 @@
 #include <set>
 
 // need, need2: what a board must not be solvable without. goal: the spare has to end up on a goal too
-struct Spec { int n0, n1, c0, c1, b0, b1, turn0, turn1, mir0, mir1, lo, hi, need, need2; int minSw, minSp, spare; bool goal; int k0, k1, bt0, bt1, bed0, bed1; };   // k: clingy ones, bt: buttons, bed: beds
-static const int KINDS = 10;
-static const Spec SPECS[KINDS] = {
+struct Spec { int n0, n1, c0, c1, b0, b1, turn0, turn1, mir0, mir1, lo, hi, need, need2; int minSw, minSp, spare; bool goal; int k0, k1, bt0, bt1, bed0, bed1; int need3; };   // k: clingy ones, bt: buttons, bed: beds
+// The first ten are the chapters, the second ten their remixes: two rules on one board, and it can't be done without either.
+static const int KINDS = 10, NSPECS = 20;
+static const Spec SPECS[NSPECS] = {
     { 4, 5, 1, 2, 0, 0, 0, 0, 0, 0, 8, 30, OFF_SWALLOW, 0, 1, 0, 0, false },
     { 5, 6, 2, 3, 0, 0, 0, 0, 0, 0, 20, 75, OFF_SWALLOW, 0, 2, 0, 0, false },
     { 5, 6, 0, 2, 1, 2, 0, 0, 0, 0, 14, 70, OFF_SWALLOW, 0, 1, 0, 0, false },
@@ -18,7 +19,17 @@ static const Spec SPECS[KINDS] = {
     { 5, 6, 1, 2, 0, 0, 0, 0, 0, 0, 9, 90, OFF_SPARE, 0, 0, 0, 1, false },
     { 5, 6, 0, 2, 0, 1, 0, 1, 0, 0, 8, 90, OFF_CLING, OFF_SWALLOW | OFF_SPIT, 0, 0, 0, false, 1, 2, 0, 0, 0, 0 },
     { 5, 6, 1, 2, 0, 1, 0, 1, 0, 0, 8, 95, OFF_SHUT, 0, 0, 0, 0, false, 0, 1, 1, 2, 0, 0 },
-    { 5, 6, 0, 2, 0, 0, 0, 1, 0, 1, 8, 100, OFF_BED, OFF_SWALLOW | OFF_SPIT | OFF_SPARE, 0, 0, 1, false, 0, 1, 0, 1, 1, 2 } };
+    { 5, 6, 0, 2, 0, 0, 0, 1, 0, 1, 8, 100, OFF_BED, OFF_SWALLOW | OFF_SPIT | OFF_SPARE, 0, 0, 1, false, 0, 1, 0, 1, 1, 2 },
+    { 5, 6, 1, 2, 0, 0, 0, 0, 0, 0, 14, 100, OFF_SPARE, OFF_SWALLOW, 1, 0, 1, false, 0, 0, 0, 0, 0, 0 },
+    { 5, 6, 1, 2, 0, 0, 0, 0, 0, 0, 16, 110, OFF_CLING, OFF_SWALLOW, 1, 0, 0, false, 1, 2, 0, 0, 0, 0 },
+    { 5, 6, 0, 1, 1, 2, 0, 0, 0, 0, 12, 100, OFF_SHUT, OFF_ROLL, 0, 0, 0, false, 0, 0, 1, 1, 0, 0 },
+    { 5, 6, 0, 1, 0, 0, 1, 2, 0, 0, 14, 100, OFF_CLING, OFF_TURN, 0, 0, 0, false, 1, 2, 0, 0, 0, 0, OFF_SWALLOW | OFF_SPIT },
+    { 5, 6, 0, 1, 0, 0, 0, 0, 1, 2, 12, 100, OFF_SPARE, OFF_MIRROR, 0, 0, 1, false, 0, 0, 0, 0, 0, 0 },
+    { 5, 6, 1, 2, 0, 1, 1, 2, 0, 1, 18, 110, OFF_SHUT, OFF_TURN, 0, 0, 0, false, 0, 0, 1, 1, 0, 0 },
+    { 5, 6, 1, 2, 0, 0, 0, 0, 0, 0, 14, 100, OFF_SHUT, OFF_SPARE, 0, 0, 1, false, 0, 0, 1, 2, 0, 0 },
+    { 5, 6, 0, 1, 1, 1, 0, 0, 0, 0, 14, 100, OFF_CLING, OFF_ROLL, 0, 0, 0, false, 1, 2, 0, 0, 0, 0, OFF_SWALLOW | OFF_SPIT },
+    { 5, 6, 0, 1, 0, 0, 0, 0, 0, 0, 14, 110, OFF_SHUT, OFF_CLING, 0, 0, 0, false, 1, 2, 1, 2, 0, 0 },
+    { 5, 6, 0, 1, 0, 0, 0, 0, 1, 2, 14, 110, OFF_BED, OFF_MIRROR, 0, 0, 1, false, 0, 0, 0, 0, 1, 2, OFF_SWALLOW | OFF_SPIT | OFF_SPARE } };
 struct Cand { float score = 0; int moves = 0; Tally t; std::string text, path; Level L; State s; };
 
 struct Hunter {
@@ -43,7 +54,7 @@ struct Hunter {
             if (loose) { int q = S2.run(L, s0, 0, 200000, false, stop); if (q < 0) continue; p = S2.path(q); t = replay(L, s0, p); if ((int)p.size() < P.lo || (P.need == OFF_SPARE && !t.into)) continue; }
             int already = 0; for (int j = 0; j < s0.no; j++) already += L.t[s0.at[j]] == T_GOAL; int walls = 0, dc = 0; for (int i = 0; i < L.n * L.n; i++) walls += L.t[i] == T_WALL; for (int i = 0; i < 4; i++) dc += L.door[i] >= 0; int trick = tmin(t.swallow, 5) * 3 + tmin(t.spit, 5) * 4 + tmin(t.turns, 6) + tmin(t.flips, 6) * 2 + tmin(t.into, 4) * 5 + tmin(t.sub, 4) * 4 + tmin(t.pulls, 8) + tmin(t.swaps, 5) * 5 + tmin(t.gates, 6) * 3;
             float sc = t.runs * 2.2f + trick + t.pushes * 0.25f - (float)p.size() * 0.12f - already * 4 - walls * 0.35f - (L.n - 5) * 3.0f - dc * 0.8f; if (sc <= best.score) continue;
-            if (S2.run(L, s0, P.need, 200000, false, stop) >= 0 || S2.full || halt()) continue; if (P.need2 && (S2.run(L, s0, P.need2, 200000, false, stop) >= 0 || S2.full || halt())) continue;
+            if (S2.run(L, s0, P.need, 200000, false, stop) >= 0 || S2.full || halt()) continue; if (P.need2 && (S2.run(L, s0, P.need2, 200000, false, stop) >= 0 || S2.full || halt())) continue; if (P.need3 && (S2.run(L, s0, P.need3, 200000, false, stop) >= 0 || S2.full || halt())) continue;
             best.score = sc; best.moves = (int)p.size(); best.t = t; best.text = levelText(L, s0); best.path = p; best.L = L0; best.s = s0;
         }
         return best.score > 0;
