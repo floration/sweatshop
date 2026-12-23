@@ -240,14 +240,14 @@ ready.then(async ok => {
     }
     {
       const odd = CHEST_LOOKS.filter(l => [['chest', 'chest0'], ['small', 'small0']].some(([k, o]) => { const p = pic(k + l), q = pic(o); return p.width > q.width || p.width < q.width * 0.9 || Math.abs(p.height - q.height) > 1; }));
-      check(`${CHEST_LOOKS.length} chests, all fit the tower at both sizes${odd.length ? ': ' + odd.map(l => `${l} ${pic('chest' + l).width}x${pic('chest' + l).height} ${pic('small' + l).width}x${pic('small' + l).height}`).join(', ') : ''}`, CHEST_LOOKS.length === 35 && new Set(CHEST_LOOKS.map(l => FILES['chest' + l])).size === 35 && !odd.length);
+      check(`${CHEST_LOOKS.length} chests, all fit the tower at both sizes${odd.length ? ': ' + odd.map(l => `${l} ${pic('chest' + l).width}x${pic('chest' + l).height} ${pic('small' + l).width}x${pic('small' + l).height}`).join(', ') : ''}`, CHEST_LOOKS.length === 39 && new Set(CHEST_LOOKS.map(l => FILES['chest' + l])).size === 39 && !odd.length);
       check('every chest has bits to throw', CHEST_LOOKS.every(l => bitsOf(l).length > 8));
       S.wait = 539; S.gold = 3; stack = []; const seen = new Set(); let again = 0;
       for (let i = 0; i < 40; i++) { stack = []; fill(); stack.forEach((c, k) => { seen.add(c.pal); if (k && c.pal !== GOLDEN && stack.slice(Math.max(0, k - 6), k).some(d => d.pal === c.pal)) again++; }); }
-      check(`the tower mixes them all (${seen.size} seen, ${again} repeats close by)`, seen.size >= 34 && !again);
+      check(`the tower mixes them all (${seen.size} seen, ${again} repeats close by)`, seen.size >= CHEST_LOOKS.length - 1 && !again);
       const b = l => rackPage.querySelector(`[data-look="${l}"]`), hit = (l, type) => b(l).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })), plain = () => new Set(stack.filter(c => c.pal !== GOLDEN).map(c => c.pal));
       hit('_coffin', 'click'); let ok = b('_coffin').classList.contains('off') && !plain().has('_coffin') && JSON.parse(localStorage.getItem(RACK_KEY)).off.join() === '_coffin';
-      hit('_mimic', 'contextmenu'); ok &&= [...plain()].join() === '_mimic' && chestOff.size === 33; hit('_mimic', 'contextmenu'); ok &&= !chestOff.size && plain().size > 5;
+      hit('_mimic', 'contextmenu'); ok &&= [...plain()].join() === '_mimic' && chestOff.size === CHEST_LOOKS.length - 2; hit('_mimic', 'contextmenu'); ok &&= !chestOff.size && plain().size > 5;
       hit(GOLDEN, 'click'); hit(GOLDEN, 'contextmenu'); check('chests can be switched off, shown alone and back on, golden stays', ok && !chestOff.size);
       S.gold = 0; stack = []; fill();
     }

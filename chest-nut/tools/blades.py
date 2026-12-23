@@ -101,7 +101,7 @@ def _():
     rod((0, -1.36), (0, -.94), .055, 'gunmetal'); [ball(0, y, .1, 'oldbone', 0, (1, .42, 1)) for y in (-1.0, -1.09, -1.18, -1.27)]; lathe([(.02, -1.49), (.13, -1.38), (.08, -1.31)], 'gunmetal', 8, smooth=False)
 @wear('sword', 'ember')
 def _():
-    c = lambda t: .34 * math.sin(t * 15) + .2 * math.sin(t * 37); edge(-.7, 1.47, prof(0, .15, .1, .17, .8, .125, 1, 0), lambda t, u: 'fire' if abs(u - c(t)) < .27 - .12 * t and t < .9 else 'black', groove=None, n=110, glints=())
+    edge(-.7, 1.47, prof(0, .15, .1, .17, .8, .125, 1, 0), 'oldsteel', groove=None); Vsword()
     quill(-.77, [(0, 0), (.22, -.03), (.38, .05), (.42, .24)], .09, 'gunmetal', .012); cutgem('topaz', 0, -.77, .12, .11); Bgrip(-1.25, -.84, 'gray leather', 'gunmetal'); lathe([(.03, -1.49), (.14, -1.36), (.08, -1.24)], 'gunmetal', 8, smooth=False)
 @wear('sword', 'glacier')
 def _(): edge(-.68, 1.48, (prof(0, .15, .25, .18, .28, .13, .58, .15, .61, .1, .85, .085, 1, 0), prof(0, .15, .38, .165, .41, .12, .72, .125, .75, .08, 1, 0)), 'frost', groove=None, n=80, glints=((.1, .2), (.42, .5), (.7, .78))); quill(-.76, [(0, 0), (.22, .02), (.36, .1), (.42, .26)], .08, 'steel', .015); cutgem('sapphire', 0, -.76, .13, .1); Bgrip(-1.25, -.84, 'blue cloth', 'steel'); ball(0, -1.35, .14, 'steel'); cutgem('sapphire', 0, -1.35, .1, .13)

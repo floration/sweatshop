@@ -26,7 +26,6 @@ def stitch(z, x0, y0, x1, y1, n=5, mat='paper'):                            # a 
     lace(z, [(x0, y0), (x1, y1)], .018, 'black', .05); d = np.array([x1 - x0, y1 - y0]); m = np.array([-d[1], d[0]]) / np.hypot(*d) * .07
     for t in np.linspace(.1, .9, n): p = np.array([x0, y0]) + d * t; lace(z, [tuple(p - m), tuple(p + m)], .02, mat, .06)
 def satchel(x, y, s=.24, z=.5): box(x, y, s, s * 1.1, 'tan', .18, z, .05); box(x, y + s * .3, s * 1.08, s * .5, 'leather', .2, z, .04); ball(x, y + s * .1, .035, 'bronze', z + .11)
-def lava(z, pts, w=.03): lace(z, [tuple(np.array(a) + (np.array(b) - a) * t) for a, b in zip(pts, pts[1:]) for t in (0, .25, .5, .75)] + pts[-1:], w, 'lava', .13)
 
 # ------------------------------------------------------------------ leather
 @wear('leather', 'scout')
@@ -123,8 +122,8 @@ def _():
     skin(torso(1.3), 'chain'); skin(torso(0, -.5, .14, extra=keel), 'blue plate', None, .06, .02); fauld(torso(0, -1.2, .08, flare=.12), 'blue plate', edge='steel'); pads('blue plate', .33, .67, .8, 2, 'steel'); furs('white fur', 7, (.52, .42), 36); [crystal('aqua', s * x, y, .08, h, -s * a, .5) for s in (-1, 1) for x, y, h, a in ((.6, .9, .4, 12), (.78, .86, .3, 34), (.9, .74, .22, 56))]; cutgem('sapphire', 0, .3, .17, .68)
 @wear('metal', 'hellforged')
 def _():
-    z = torso(0, -.5, .14, extra=keel); skin(torso(1.3), 'blackiron'); skin(z, 'black plate', None, .06, .05); fauld(torso(0, -1.2, .08, flare=.12), 'black plate'); pads('black plate', .35, .67, .8, 2); [lava(z, p) for p in ([(-.5, .5), (-.3, .3), (-.34, .1), (-.1, -.1)], [(.5, .6), (.25, .45), (.3, .2), (.05, .05)], [(-.1, -.1), (.05, .05), (.1, -.3), (.3, -.42)])]
-    both(lambda s: (path(bend([(s * .7, 1.0, .45), (s * .95, 1.1, .45), (s * .88, 1.44, .4)]), .11, 'blackiron', .012), path([(s * .52, .88, .55), (s * .68, .8, .58), (s * .84, .86, .52)], .025, 'lava'))); [ball(x, y, .06, 'lava', .52, (1.8, .6, .5)) for x, y in ((-.3, -.7), (.2, -.9), (-.1, -1.1), (.4, -.68))]
+    z = torso(0, -.5, .14, extra=keel); skin(torso(1.3), 'blackiron'); skin(z, 'black plate', None, .06, .05); fauld(torso(0, -1.2, .08, flare=.12), 'black plate'); pads('black plate', .35, .67, .8, 2); Varmor(z, lambda X, Y: torso(0, -1.2, .08, flare=.12)(X, Y) + .08)
+    both(lambda s: path(bend([(s * .7, 1.0, .45), (s * .95, 1.1, .45), (s * .88, 1.44, .4)]), .11, 'blackiron', .012))
 @wear('metal', 'juggernaut')
 def _():
     skin(torso(1.5, waist=0), 'iron'); skin(torso(0, -.6, 0, extra=lambda X, Y: .08 * np.exp(-(X / .5) ** 4)), 'old plate', None, .1, .03); [skin(torso(0, -.6, 0), 'iron', lambda X, Y, y=y: np.abs(Y - y) < .07, .2, .02) for y in (.55, -.35)]; studs(torso(0, -.6, 0), [(x, y) for x in (-.5, -.25, 0, .25, .5) for y in (.55, -.35)], .055, 'steel', .2); fauld(torso(0, -1.25, 0, flare=.16), 'old plate', y=-.55, n=3, step=.23, edge='iron'); pads('old plate', .4, .64, .8, 3, 'iron', .2); gorget('old plate', 'iron')

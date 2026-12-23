@@ -36,7 +36,7 @@ def _(): sub(LEAN(30, -32), lambda: (box(0, -.1, 1.45, .42, 'white', 1.05, 0, .0
 @wear('mat', 'flint')
 def _(): chunk(-.25, -.05, .66, 'obsidian', 9, 0, (.8, 1.1, .6), 12); chunk(.45, -.45, .4, 'rock', 4, .2); sub(At(.5, .42, .5), lambda: (slab(star(4, .4, .08), 'flame', .04, 0, 0), slab(star(4, .24, .06), 'flame2', .04, .05, 0)))
 @wear('mat', 'meteorite')
-def _(): ball(0, -.05, .78, 'coal', 0, (1, .9, .8), .5); q = random.Random(4); [ball(.6 * math.sqrt(i / 9) * math.cos(i * 2.4), -.05 + .55 * math.sqrt(i / 9) * math.sin(i * 2.4), q.uniform(.08, .15), 'lava', .62 - .35 * i / 9, (1.2, .8, .4)) for i in range(9)]
+def _(): Vmeteor()
 @wear('mat', 'stardust')
 def _(): pile('night', 7, 60, .8, .65, .12); [sub(At(x, y, .8) @ Matrix.Scale(s, 4), lambda: slab(star(4, 1, .25), 'staryellow', .1, 0, 0)) for x, y, s in ((-.4, -.45, .2), (.3, -.55, .16), (0, -.1, .22), (.5, .3, .18), (-.35, .45, .15), (.1, .7, .12))]
 @wear('mat', 'ice_block')
@@ -163,7 +163,7 @@ def _(): band('steel', .09); relief(moonz, 'pearl', at=(0, .42), s=.48, z=.05); 
 @wear('ring', 'frost')
 def _(): band('ice'); [crystal('aqua', x, y, .11, h, a, .1) for x, y, h, a in ((0, .55, .4, 0), (-.24, .45, .3, 32), (.24, .45, .3, -32), (-.4, .28, .2, 62), (.4, .28, .2, -62))]
 @wear('ring', 'burning')
-def _(): ring(0, -.12, .54, .15, 'coal'); [ball(.54 * math.cos(a), -.12 + .54 * math.sin(a), .07, 'lava', .13, (1.3, 1, .5)) for a in np.linspace(0, 6.283, 9)[:-1]]; relief(flamez(.55), 'flame', z=.05, at=(0, .48), s=.8); relief(flamez(.34), 'flame2', z=.2, at=(0, .4), s=.8)
+def _(): ring(0, -.12, .54, .15, 'coal'); Vring();relief(flamez(.55), 'flame', z=.05, at=(0, .48), s=.8); relief(flamez(.34), 'flame2', z=.2, at=(0, .4), s=.8)
 @wear('ring', 'armored')
 def _(): ring(0, -.05, .56, .12, 'iron'); [sub(At(0, -.05, 0) @ Rot(a, 'Z'), lambda: slab([(-.2, .5), (.2, .5), (.26, .82), (0, .9), (-.26, .82)], 'plate', .2, .08, .03)) for a in range(0, 360, 45)]
 @wear('ring', 'poison_locket')
@@ -282,7 +282,7 @@ def _(): z = boot('black cloth', .45, None); [shaft(z, y, y + .06, 'redcloth', .
 @shoes('ice', 0, .02)
 def _(): boot('ice', .45, 'aqua#1'); [crystal('aqua', x, y, .08, h, a, .3) for x, y, h, a in ((-.44, .42, .2, 25), (-.22, .5, .24, 0), (.0, .42, .2, -25), (.35, -.38, .16, -20), (.55, -.45, .14, -35))]
 @shoes('burning')
-def _(): z = boot('coal', .5, 'lava'); shaft(z, -.05, .02, 'lava', .02); [path(bend(p), .03, 'lava') for p in ([(-.35, .35, .28), (-.2, .15, .36), (-.3, -.1, .3)], [(.0, -.3, .36), (.2, -.45, .36), (.45, -.5, .3)])]; [relief(flamez(.3), 'flame' if i % 2 else 'flame2', z=.1 + .05 * i, at=(-.4 + i * .18, .62), s=.7) for i in range(3)]
+def _(): z = boot('coal', .5, 'blackiron'); Vboot(z);[relief(flamez(.3), 'flame' if i % 2 else 'flame2', z=.1 + .05 * i, at=(-.4 + i * .18, .62), s=.7) for i in range(3)]
 @shoes('gold_plate')
 def _(): z = boot('blackiron', .6, 'gold'); [shaft(z, .5 - i * .28, .72 - i * .28, 'gold plate', .06 - .01 * i) for i in range(3)]; [relief(lambda X, Y, i=i: np.where(np.abs(X - .02 - i * .19) < .085, z(X, Y) + .06 - .012 * i, -9), 'gold plate', -.2, .8, -.8, -.2, 80) for i in range(4)]; cutgem('sapphire', -.14, -.05, .13, .38)
 @shoes('hobo')
@@ -473,7 +473,7 @@ def _():                                                                    # no
         for x, y, w, h, a, m, zz in ((.36, .1, .27, 1.12, 6, 'crystal pale' if s < 0 else 'crystal deep', .26), (.62, .28, .21, .86, 10, 'crystal mid', .12), (.8, .5, .14, .55, 15, 'crystal pale' if s > 0 else 'crystal deep', .02), (.24, -.42, .16, .56, 9, 'crystal mid' if s < 0 else 'crystal pale', .62), (.47, -.3, .11, .36, 17, 'crystal pale' if s < 0 else 'crystal mid', .5)): ice_column(s * x, y + .04 * s, w, h * (1 + .05 * s), -s * a, m, zz, turn=.35 + .3 * (s > 0))
     ice_column(-.02, -.62, .17, .52, 2, 'crystal pale', .84)
 @large('lava', TOWER, 'blackiron', 'coal')
-def _(z): field(z, 'lava', lambda X, Y: (np.abs(np.sin(X * 4 + 1.6 * np.sin(Y * 2.3)) - .35 * np.sin(Y * 5 + X * 3)) < .13), .1, .07); ball(0, 0, .28, 'blackiron', .5, (1, 1, .6)); cutgem('topaz', 0, 0, .2, .64)
+def _(z): Vshield(z); ball(0, 0, .28, 'blackiron', .5, (1, 1, .6)); cutgem('topaz', 0, 0, .2, .64)
 @large('iron_gate', ROUNDTOP, 'iron', 'black')
 def _(z): [rod((x, -1.3, .42), (x, 1.32 - .9 * abs(x) ** 2.4, .42), .055, 'iron') for x in (-.6, -.3, 0, .3, .6)]; [box(0, y, 1.55, .13, 'iron', .1, .46, .02) for y in (-.8, 0, .75)]; [ball(x, y, .05, 'steel', .53) for x in (-.6, -.3, 0, .3, .6) for y in (-.8, 0, .75)]; box(0, 0, .42, .5, 'bronze', .12, .52, .05); ball(0, .06, .08, 'black', .58, (1, 1, .3)); slab([(-.03, .03), (.03, .03), (.07, -.15), (-.07, -.15)], 'black', .02, .59, 0)
 @large('beetle', OVAL, 'dark plate', 'green plate', .06)

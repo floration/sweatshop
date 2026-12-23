@@ -18,12 +18,14 @@ def _tint(p, n, col, sk):
 Zstone.tint = _tint
 def Zfront(x, y):                                      # how far the clay reaches toward the viewer there
     i, j = [int(round((v - Zlo[a]) / Zstep)) for a, v in ((0, x), (1, y))]; k = np.nonzero(ZD[i, j] < 0)[0]; return Zlo[2] + Zstep * k[-1] if len(k) else -1
-SPEC.setdefault('magma', ('#ff7a18', '#d83c08', 0, .5, 1, 0, 1.15)); SPEC.setdefault('hot', ('#ffc040', '#ff8c18', 0, .5, 1, 0, 1.6))
-def Zvein(P, w=.035, mat='magma', deep=.05):      # a crack along the surface with fire in it
-    Q = Zcurve([(x, y, 0) for x, y in P], 1); q = [np.array(a) * (1 - t) + np.array(b) * t for a, b in zip(Q[:-1], Q[1:]) for t in (0, .33, .67)] + [np.array(Q[-1])]; S = [(x, y, Zfront(x, y)) for x, y, _ in q]; n = len(S)
-    R = [w * (1 - .75 * abs(i / (n - 1) - .4)) for i in range(n)]
-    for a, b, r in zip(S[:-1], S[1:], R):
-        if abs(a[2] - b[2]) < .16: Zt([a, b], r * 1.7, '#2a1410', .015, 1, op='cut', skin=0); Zput(lambda a=a, b=b, r=r: rod((a[0], a[1], a[2] - deep * .7), (b[0], b[1], b[2] - deep * .7), r * 1.05, mat))
+def Zlava(name, runs, pools=(), more=None, size=.8):   # real lava over whatever is there by now: runs go down and end in a drop, pools lie across. Both ([(x, y), ...], radius)
+    if ZD is None: return
+    def lay(P, r, drop):
+        Q = Zcurve([(x, y, 0) for x, y in P], 4); t = np.linspace(0, 1, len(Q)); Z = np.array([max(Zfront(x + d, y) for d in (-r * .5, r * .5)) for x, y, _ in Q])
+        for i in range(1, len(Z)): Z[i] = max(Z[i], Z[i - 1] - .1)      # over a ledge it hangs free
+        for i in range(len(Z) - 1)[::-1]: Z[i] = max(Z[i], Z[i + 1] - .16)
+        R = r * (np.interp(t, [0, .55, .88, 1], [1.2, .8, 1, 1.35]) if drop else 1 + .15 * np.sin(t * 9)); return [(x, y, z + .3 * r) for (x, y, _), z in zip(Q, Z)], R
+    L = [lay(P, r, 1) for P, r in runs] + [lay(P, r, 0) for P, r in pools]; Zput(lambda: Vsculpt(name, lambda: ([Vt(S, R, 1, .1, n=1) for S, R in L], more and more()), 'lava', Vscabs(1.35, .7, .8), size))
 def Zstonefist(thumb, s, seed, c0, c1):                # a clenched fist of hewn blocks, seen from the front: back of the hand, four fingers bent down, their ends tucked under, the thumb across
     Zrock((0, .15 * s, -.08 * s), (.42 * s, .27 * s, .33 * s), seed, c0, chip=.12); Zx((0, -.05 * s, .06 * s), (.35 * s, .17 * s, .2 * s), '#66625e', .02, rnd=.08 * s, skin=.2)
     for i in range(4):      # one stone for each finger, all cut the same
@@ -61,9 +63,6 @@ def Zcolossus(cracked):
     # the heart: a hollow in the chest with fire inside
     Zb((0, 2.86, .62), (.27, .3, .34), '#2a1410', .03, op='cut', skin=0)
     for i in range(7): t = i / 7 * 2 * math.pi + .3; Zrock((math.cos(t) * .34, 2.86 + math.sin(t) * .37, .55), (.14, .13 + .03 * (i % 3), .15), 120 + i, dk if i % 2 else c, (0, 0, math.degrees(t)))
-    # embers in there, not a lamp: lumps of slag with the hottest one in the middle
-    for x, y, z, r, m in ((0, 0, .34, .2, 'magma'), (-.12, .1, .38, .11, 'magma'), (.12, -.1, .4, .11, 'magma'), (.03, .03, .47, .1, 'hot')): Zglow((x, 2.86 + y, z), r * (1.15 if cracked else 1), m)
-    for P in ([(-.24, 2.98), (-.08, 2.9), (.02, 2.74), (.14, 2.64)], [(.2, 3.0), (.1, 2.86), (.16, 2.76)]): Zt([(x, y, .6) for x, y in P], .026, '#2a1a18', .01, 3, skin=0)      # crust across it
     # head: a boulder sunk between the shoulders, a heavy brow over burning eyes, a jaw like a drawer
     def head():
         Zrock((0, .1, -.04), (.38, .4, .34), 131, a, chip=.14); Zrock((0, -.3, .1), (.34, .17, .3), 132, c, chip=.12); Zx((0, -.13, .2), (.27, .045, .2), '#1a1010', .012, op='cut', skin=0)
@@ -78,10 +77,15 @@ def Zcolossus(cracked):
     Zt([(-1.0, 3.9, -.1), (-1.02, 4.22, -.08), (-.94, 4.5, -.1), (-1.0, 4.8, -.12)], [.07, .05, .038, .01], '#5e4a38', .02, skin=.1); [Zt(P, [.034, .022, .006], '#5e4a38', .015, skin=.1) for P in ([(-1.01, 4.25, -.08), (-1.2, 4.42, -.04), (-1.26, 4.64, -.04)], [(-.95, 4.45, -.1), (-.8, 4.58, -.06), (-.78, 4.76, -.06)], [(-1.2, 4.42, -.04), (-1.32, 4.46, -.02), (-1.36, 4.52, -.02)])]      # a dead tree
     # the ones before you
     for x, z, s, t in ((-.02, .56, .17, 14), (1.2, .52, .15, -20)): Zin((x, .1, z), lambda s=s, t=t: Zput(lambda: skull('oldbone', 0, 0, s, turn=t)))
-    for P in ([(-.12, 2.5), (-.22, 2.34), (-.14, 2.2)], [(.3, 3.02), (.42, 3.12), (.5, 3.06), (.62, 3.14)]): Zvein(P, .02)
-    if cracked:
-        Zin((0, 3.82, .36), lambda: Zput(lambda: ball(0, -.13, .1, 'magma', .12, (2.2, .6, 1))), turn=-5, nod=7, s=1.08)      # fire behind its teeth
-        for P in ([(-.1, 2.1), (-.24, 1.92), (-.1, 1.72)], [(.2, 2.55), (.34, 2.3), (.26, 2.08), (.4, 1.9)], [(.56, 3.2), (.74, 3.36), (.92, 3.3), (1.1, 3.52)], [(-.52, 3.24), (-.7, 3.42), (-.88, 3.4), (-1.06, 3.62)], [(-.3, 2.74), (-.5, 2.86), (-.7, 2.8)], [(.3, 2.76), (.5, 2.9), (.68, 2.84)],
-                  [(-1.1, 2.24), (-.96, 2.0), (-1.08, 1.8)],[(-.52, 1.6), (-.4, 1.36), (-.5, 1.12), (-.42, .8), (-.52, .56)], [(.36, 1.62), (.5, 1.36), (.4, 1.1), (.5, .76)], [(.1, 4.2), (.02, 4.06), (.12, 3.98)]): Zvein(P, .028)
+    # its heart is a pool of lava, brim-full. Whole it only spills over a little, cracked open it pours out of every joint
+    heart = lambda: (Vb((0, 2.86, .32), (.34, .37, .22)), Vb((.0, 2.7, .5), (.2, .1, .14)))
+    if not cracked: Zlava('golem lava', [([(-.07, 2.66), (-.08, 2.36)], .065), ([(.1, 2.64), (.1, 2.5)], .05)], (), heart)
+    else:
+        Zlava('golem lava hurt', [([(-.16, 2.7), (-.24, 2.3), (-.25, 1.9)], .085), ([(.02, 2.66), (.03, 2.2), (.0, 1.62)], .13), ([(.18, 2.7), (.27, 2.36), (.31, 2.12)], .075),
+            ([(-.92, 3.42), (-.98, 3.1), (-.98, 2.7)], .085), ([(-1.14, 3.4), (-1.16, 3.16)], .065), ([(.94, 3.42), (.98, 3.14), (1.0, 2.86)], .085), ([(1.16, 3.4), (1.16, 3.2)], .06),
+            ([(-.42, 1.34), (-.44, 1.0), (-.42, .62)], .08), ([(.36, 1.34), (.36, 1.0), (.38, .8)], .075)],
+            [([(-1.2, 3.42), (-1.0, 3.42), (-.78, 3.4)], .075), ([(.78, 3.4), (1.0, 3.42), (1.2, 3.42)], .075)], heart)
+        def drool(): Vb((0, -.14, .26), (.25, .05, .15)); [Vt([(x, -.14, .4), (x, -.2, .45), (x, y, .45)], [r, r * .85, r * 1.3]) for x, y, r in ((-.13, -.38, .038), (.04, -.52, .05), (.18, -.3, .034))]
+        Zin((0, 3.82, .36), lambda: Zput(lambda: Vsculpt('golem drool', drool, 'lava', None, .6)), turn=-5, nod=7, s=1.08)      # and out between its teeth
 for _n, _c in (('colossus', False), ('colossushurt', True)): Zmob(_n, skin=Zstone, base='moss', wash=.75, brush=.75, mottle=.35, high=5.6, px=192)(lambda c=_c: Zcolossus(c))
 for _k in ('mob', 'wee'): MOBS[_k + 'hurt_colossus'] = MOBS.pop(_k + '_colossushurt')

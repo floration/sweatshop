@@ -61,10 +61,12 @@ ART, FONT AND COLORS
   on the skull: move either one, put the skull behind, in the openings or in
   front, and brush away parts of it. Changes stay in that browser. Copy gives one
   line per helmet that goes into the list at the top of src\heads.js as it is.
-  Its Chests tab shows all 35 chests the tower is made of. Click one to keep it
+  Its Chests tab shows all 39 chests the tower is made of. Click one to keep it
   out of the tower, right click to fill the tower with only that one. The first
-  five are in tools\render.py, 30 more in tools\chests_more.py ("-- chests" draws
+  five are in tools\render.py, 34 more in tools\chests_more.py ("-- chests" draws
   them all, "-- chest_coffin chest_mimic" just those). They only look different.
+  Everything molten uses the liquid in tools\molten.py ("-- lava" draws all items
+  with lava on them): it is sculpted with real thickness, never drawn as lines.
   Its Monsters tab does the same for the 21 monsters and can hide their column.
   They are sculpted in tools\mobs.py and tools\mobs2.py: balls, tubes and plates
   pressed into one lump of clay, then given fur, bark, bandages or warts ("-- mobs"

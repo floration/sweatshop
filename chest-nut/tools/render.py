@@ -901,6 +901,7 @@ def sheet(things, name, dither, scale, WID=1280):
         ks = [k for k in things if k.startswith('mob')]; hh = max(things[k][1] for k in ks); t = np.full((-(-len(ks) // 5) * (hh + 4), 5 * 100), HEX.index('#2b2223'), np.uint8)
         for i, k in enumerate(ks): px, py = at[k]; h = things[k][1]; y, x = i // 5 * (hh + 4) + 2 + hh - h, i % 5 * 100 + 2; c = look[py:py + h, px:px + 96]; t[y:y + h, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + h, x:x + 96], c)
         save('big_' + name, t.repeat(3, 0).repeat(3, 1))
+    if name in ('wear_lava', 'chests_some'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
     globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
 
@@ -1004,6 +1005,10 @@ _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(c
 for _g in ('gem', 'coin', 'vial', 'mat'):     # one group at a time, "loot" for all; they can be rendered side by side
     if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
 for _n in ('wear.py', 'arms.py', 'blades.py', 'more.py', 'pantry.py', 'junk.py', 'guts.py', 'armory.py', 'library.py', 'shields.py', 'cubes.py', 'cubes2.py', 'dolls.py', 'skulls_more.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+LAVA = dict(globals()); LAVA['HOME'] = globals()      # molten.py sculpts with the first part of mobs.py. Names there clash with dolls.py, so both run in a set of names of their own
+_f = os.path.join(ROOT, 'tools', 'mobs.py'); exec(compile(open(_f, encoding='utf-8').read().split('# ---------------------------------------------------------------- the monsters')[0], _f, 'exec'), LAVA)
+_f = os.path.join(ROOT, 'tools', 'molten.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'), LAVA); globals().update({k: v for k, v in LAVA.items() if k[0] == 'V' and k != 'Vector'})
+if 'lava' in WANT: sheet({k: WEAR[k] for k in VHOT if len(WANT) < 3 or not any(w in VHOT for w in WANT) or k in WANT}, 'wear_lava', .045, lambda k: .5 if WEAR[k][0] == WEAR[k][1] == 32 else 1, 400)      # "-- lava", or "-- lava l_metal_hellforged" for some of them
 for _g in CELLS:                  # one group at a time, "wear" for all
     if not WANT or 'wear' in WANT or 'wear_' + _g in WANT:
         for _p in os.listdir(ART):                                        # pictures of things that are no longer made
@@ -1020,7 +1025,7 @@ _f = os.path.join(ROOT, 'tools', 'chests_more.py'); exec(compile(open(_f, encodi
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 _some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
 if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
-for _n in ('mobs.py', 'mobs2.py', 'boss.py', 'molten.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _n in ('mobs.py', 'mobs2.py', 'boss.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 if not WANT or 'mobs' in WANT: sheet(MOBS, 'mobs', .05, lambda k: 1, 1000)
 _some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT}                  # "-- mob_ghoul mob_troll": just those
 if _some: sheet(_some, 'mobs_some', .05, lambda k: 1, 640)

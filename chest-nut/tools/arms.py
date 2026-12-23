@@ -187,8 +187,7 @@ def _():
     box(0, -.58, .62, .2, 'rust', .24, 0, .03); [ball(x, -.58, .05, 'steel', .13) for x in (-.2, .2)]; twohand(-1.48, -.68, 'hide', 'chain', .11); ring(0, -1.58, .12, .045, 'rust')
 @big('lava_cracked')
 def _():
-    def crack(t, u): return 'fire' if abs(u - .5 * math.sin(t * 17) - .2 * math.sin(t * 41)) < .16 else 'black'
-    blade(-.55, 1.68, prof(0, .24, .1, .31, .82, .24, 1, 0), crack, groove=None, n=90, gw=.2, bev=.45, glints=()); quill(-.62, [(0, 0), (.3, -.04), (.6, .06), (.66, .32)], .12, 'blackiron', .015); twohand(-1.48, -.68, 'darkleather', 'blackiron'); ball(0, -1.56, .16, 'blackiron'); cutgem('topaz', 0, -1.56, .11, .13); cutgem('ruby', 0, -.62, .18, .12)
+    Vgreatsword(); quill(-.62, [(0, 0), (.3, -.04), (.6, .06), (.66, .32)], .12, 'blackiron', .015); twohand(-1.48, -.68, 'darkleather', 'blackiron'); ball(0, -1.56, .16, 'blackiron'); cutgem('topaz', 0, -1.56, .11, .13); cutgem('ruby', 0, -.62, .18, .12)
 @big('great_katana')
 def _(): blade(-.5, 1.68, prof(0, .15, .9, .12, .95, .11, 1, 0), mid=lambda t: -.14 + .34 * t * t, one=1, n=80, glints=((.2, .25), (.48, .6), (.82, .86))); disc(.2, 'gold', .1).matrix_basis = At(-.09, -.55, 0) @ Matrix.Diagonal((1.5, .4, 1, 1)); lathe([(.11, -1.6), (.115, -.6)], 'white cloth', 18, x=-.06); [box(-.06, -1.5 + i * .105, .27, .055, 'redcloth', .1, .1, .01, s * 38) for i in range(9) for s in (-1, 1)]; ball(-.06, -1.61, .12, 'gold', 0, (1, .5, 1)); path(bend([(.02, -.7, .15), (.24, -.86, .15), (.2, -1.1, .15), (.32, -1.3, .15)]), .035, 'redcloth')
 @big('twin_moon')
