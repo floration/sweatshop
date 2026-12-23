@@ -78,7 +78,9 @@ ART, FONT AND COLORS
   pressed into one lump of clay, then given fur, bark, bandages or warts ("-- mobs"
   draws them all, "-- draft mob_ghoul mob_troll" just those and quicker, in obj\
   there is a big_mobs picture at triple size). The boss is in tools\boss.py, whole
-  and cracked ("-- mob_colossus").
+  and cracked ("-- mob_colossus"). "-- draft close mob_wizard mob_king" is only
+  for checking hands and grips: very big, in obj\raw_mobs_close.png, and the
+  game's pictures stay as they are.
   Its Items tab shows a selection of things that chests don't drop yet. Drag one
   into your bag, onto a slot or onto the ground, or right click it to send it
   straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the
