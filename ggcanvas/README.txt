@@ -64,7 +64,7 @@ CONTROLS
   Ctrl+E                 the capture screen (see CAPTURE)
   L                      the scene: the room with its lights (see SCENE)
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
-  Ctrl+N                 new canvas: 8 surfaces and the marbling bath, six sizes, three shapes
+  Ctrl+N                 new canvas: 42 surfaces and the marbling bath, six sizes, three shapes
   Ctrl + / Ctrl -        interface size
   F1                     help
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
@@ -277,7 +277,12 @@ WHAT IT SIMULATES
              never held perfectly level. A mouse has no pressure, so the arm is made up for it: the brush settles down,
              eases off when quick and lifts away at the end, a little past where you let go. A click is a short dab. The
              Pressure slider sets how hard on the whole. A pen uses its own pressure instead.
-  Surfaces   Cotton duck, portrait linen, raw linen, chalk gesso panel, cold press, rough, hot press, xuan rice paper.
+  Surfaces   Each has its own relief, color, thirst and sizing. Point at one in the new canvas screen to read about it.
+             Canvas   fine cotton, cotton duck, heavy duck, canvas board, portrait linen, raw linen, raw cotton, clear primed
+                      linen, burlap, and canvas primed light gray, mid gray, umber or black
+             Paper    bristol, hot press, cartridge, cream, cold press, rough, extra rough, etching, ivory laid, xuan, mulberry
+             Toned    recycled, light, warm and dark gray, gray laid, tan, black, sanded buff and gray, newsprint, kraft
+             Board    chalk gesso panel, mat board, chipboard, corrugated and white cardboard, hardboard, birch plywood
 
 HOW FAR TO TRUST IT
   The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Each hair
@@ -327,6 +332,7 @@ BUILDING
                     knife holds, of tapping and of wet under wet (groups 38 to 42)
   shaders\wear.glsl the 26 kinds of wear                src\test_wear.h  their tests and those of pencil and charcoal (group 43)
   src\smooth.h      the smoothing of the hand; src\test_smooth.h tests it (group 46)
+  src\test_ground.h      tests every surface and draws a sample sheet of them (group 47)
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view

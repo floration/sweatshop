@@ -68,6 +68,8 @@ static const PaintType TYPE[NTYPE] = {
     { "India Ink", { .06f, .90f, 0, 0, .04f, 0 }, { 0, .8f, 0, 0, .2f, 0 }, false, 0, "Water", "Shellac", "Thin as water, feathers in paper, waterproof once dry." },
     { "Egg Tempera", { .34f, .54f, 0, .0f, .12f, 0 }, { 0, .65f, 0, 0, .35f, 0 }, false, .35f, "Water", "Egg yolk", "Dries in moments, thin and satin. Built up in hatching." } };
 
+// cap: how many um of water it can hold. kind: see supportH in common.glsl, and behind the point how flecked it is (up to .45).
+// R: how much light it returns in 8 bands, violet to red. Paintings know their surface by its number, so new ones go at the end.
 struct Support { const char* name; float cap, soak, pin, relief, kind, pitch, oilCap, wick; float R[8]; const char* note; };
 static const Support SUPPORT[] = {
     { "Cotton duck, primed", 14, .05f, 230, 62, 0, 4.6f, 3, .02f, { .82f, .90f, .91f, .92f, .92f, .92f, .92f, .92f }, "Chunky weave, acrylic primer. Dry brush catches the threads." },
@@ -78,8 +80,50 @@ static const Support SUPPORT[] = {
     { "Rough paper", 100, .2f, 220, 120, 1, 14, 30, .22f, { .80f, .87f, .90f, .91f, .92f, .93f, .93f, .93f }, "Deep pits. Granulating pigment pools in them." },
     { "Hot press paper", 70, .15f, 220, 9, 1, 6, 25, .15f, { .80f, .87f, .90f, .91f, .92f, .93f, .93f, .93f }, "Ironed flat. Hard edges and backruns." },
     { "Xuan rice paper", 60, 2.0f, 45, 14, 3, 6, 40, 3.0f, { .76f, .83f, .87f, .89f, .90f, .91f, .91f, .91f }, "No sizing at all. Ink feathers along the fibers." },
-    { "Marbling bath", 0, 0, 200, 0, 2, 9, 0, 0, { .50f, .58f, .63f, .65f, .64f, .62f, .60f, .58f }, "Thickened water. Drop paint, swirl it, then lay paper on it." } };
-static const int NSUPPORT = 9, BATH = 8;
+    { "Marbling bath", 0, 0, 200, 0, 2, 9, 0, 0, { .50f, .58f, .63f, .65f, .64f, .62f, .60f, .58f }, "Thickened water. Drop paint, swirl it, then lay paper on it." },
+    // canvas
+    { "Fine cotton, primed", 12, .04f, 230, 34, 0, 3.5f, 3, .02f, { .84f, .91f, .92f, .93f, .93f, .93f, .93f, .93f }, "Light, even weave in bright white. Between the duck and the linen." },
+    { "Heavy duck, primed", 18, .06f, 225, 98, 0, 6.8f, 4, .03f, { .74f, .84f, .87f, .89f, .90f, .91f, .91f, .91f }, "Thick threads, warm white. Made for big stiff brushes." },
+    { "Canvas board", 16, .06f, 225, 42, 0, 4.1f, 4, .02f, { .78f, .84f, .85f, .85f, .85f, .85f, .85f, .85f }, "Cotton glued on card, a flat and slightly gray white. For studies." },
+    { "Raw cotton duck", 80, 1.3f, 100, 66, .14f, 4.8f, 32, .45f, { .47f, .57f, .64f, .69f, .73f, .76f, .77f, .78f }, "Unprimed, cream, with bits of seed in it. Thin paint stains it and spreads." },
+    { "Clear primed linen", 10, .04f, 225, 34, .08f, 3.6f, 3, .02f, { .25f, .31f, .38f, .44f, .50f, .54f, .57f, .59f }, "The color of flax, under a clear size. Paint stays on top." },
+    { "Burlap", 95, 1.0f, 130, 175, .16f, 10.5f, 36, .35f, { .13f, .17f, .23f, .30f, .37f, .42f, .45f, .48f }, "Jute sacking, about the coarsest there is. Takes a lot of paint to fill." },
+    { "Light gray canvas", 14, .05f, 230, 56, 0, 4.4f, 3, .02f, { .52f, .57f, .58f, .58f, .57f, .57f, .57f, .57f }, "Primed in a light cool gray. Easier to judge lights on than white." },
+    { "Mid gray canvas", 14, .05f, 230, 56, 0, 4.4f, 3, .02f, { .20f, .21f, .21f, .21f, .21f, .21f, .21f, .21f }, "Neutral middle gray: lights and darks both show from the first stroke." },
+    { "Umber toned canvas", 14, .05f, 230, 40, 0, 3.8f, 3, .02f, { .08f, .10f, .13f, .18f, .24f, .28f, .31f, .33f }, "A warm brown ground, as the old masters liked it. Build up the lights." },
+    { "Black canvas", 14, .05f, 230, 56, 0, 4.4f, 3, .02f, { .032f, .032f, .031f, .031f, .031f, .031f, .031f, .032f }, "Primed black. Only opaque paint shows up." },
+    // paper, white and cream
+    { "Bristol, plate finish", 40, .08f, 225, 3, 1, 4, 18, .08f, { .86f, .92f, .93f, .93f, .93f, .93f, .93f, .93f }, "Bright white and polished smooth. For pen, ink and fine pencil." },
+    { "Cartridge paper", 65, .45f, 170, 17, 1, 3.8f, 28, .35f, { .73f, .82f, .86f, .88f, .89f, .90f, .90f, .90f }, "Everyday drawing paper: fine tooth, a little off white. Buckles under washes." },
+    { "Cream drawing paper", 70, .35f, 180, 28, 1, 5, 28, .3f, { .58f, .69f, .76f, .81f, .84f, .86f, .87f, .87f }, "Warm cream with a medium tooth, for charcoal and chalk." },
+    { "Extra rough paper", 115, .22f, 220, 165, 1, 20, 34, .24f, { .75f, .83f, .87f, .89f, .90f, .91f, .91f, .91f }, "Handmade, natural white, with craters. A dry brush barely touches it." },
+    { "Etching paper", 120, 1.3f, 95, 24, 1, 7, 36, 1.1f, { .72f, .80f, .84f, .87f, .88f, .89f, .89f, .89f }, "Thick soft cotton, hardly sized. Drinks washes and softens every edge." },
+    { "Laid paper, ivory", 65, .4f, 175, 22, 4, 5.4f, 28, .3f, { .64f, .74f, .80f, .84f, .86f, .87f, .88f, .88f }, "The fine lines of the paper mould show through charcoal and chalk." },
+    { "Mulberry paper", 60, 1.6f, 60, 24, 3.18f, 6, 38, 2.2f, { .60f, .70f, .76f, .80f, .83f, .85f, .85f, .85f }, "Long strands of bark in a soft cream sheet. Ink runs along them." },
+    // paper, toned and special
+    { "Recycled paper", 70, .7f, 140, 20, 1.26f, 4.5f, 30, .6f, { .50f, .56f, .59f, .61f, .62f, .62f, .62f, .62f }, "Grayish white, full of flecks." },
+    { "Light gray paper", 70, .3f, 190, 24, 1.04f, 5, 28, .28f, { .47f, .51f, .52f, .52f, .52f, .51f, .51f, .51f }, "Cool pale gray, medium tooth." },
+    { "Warm gray paper", 70, .3f, 190, 34, 1.08f, 6, 28, .28f, { .25f, .29f, .31f, .33f, .35f, .36f, .37f, .37f }, "Stone gray, a coarser tooth. White chalk and black charcoal both sing on it." },
+    { "Dark gray paper", 70, .3f, 190, 30, 1.05f, 5.5f, 28, .28f, { .085f, .09f, .09f, .09f, .09f, .09f, .09f, .09f }, "Slate gray, for pastel and light pencils." },
+    { "Laid paper, gray", 65, .4f, 175, 26, 4.10f, 5.4f, 28, .3f, { .33f, .37f, .39f, .40f, .40f, .40f, .39f, .39f }, "Ribbed pastel paper with a few fibers in it." },
+    { "Toned tan paper", 70, .35f, 185, 20, 1.12f, 4.5f, 28, .3f, { .24f, .31f, .38f, .45f, .51f, .55f, .57f, .58f }, "Sketchbook tan with small fibers. Draw the darks, then add the lights." },
+    { "Black paper", 65, .3f, 190, 22, 1.03f, 5, 26, .28f, { .030f, .030f, .029f, .029f, .029f, .030f, .030f, .031f }, "For gouache, chalk, metallics and glowing colors." },
+    { "Sanded paper, buff", 22, .25f, 200, 26, 6, 3, 12, .06f, { .40f, .50f, .58f, .64f, .69f, .72f, .73f, .74f }, "Fine grit that files pastel off the stick and holds many layers." },
+    { "Sanded paper, gray", 22, .25f, 200, 44, 6, 3, 12, .06f, { .19f, .20f, .20f, .20f, .20f, .20f, .20f, .20f }, "Coarser grit. It eats soft pastel and wears brushes out." },
+    { "Newsprint", 45, 1.5f, 80, 9, 1.18f, 4, 30, 1.2f, { .36f, .46f, .53f, .58f, .61f, .63f, .64f, .65f }, "Thin, cheap, gray and thirsty. For warm-ups in charcoal." },
+    { "Kraft paper", 45, .4f, 160, 9, 4.16f, 2.8f, 24, .3f, { .12f, .17f, .24f, .32f, .39f, .44f, .47f, .49f }, "Brown wrapping paper with faint ribs. White gouache glows on it." },
+    // board
+    { "Corrugated cardboard", 60, .8f, 130, 55, 5.22f, 32, 34, .6f, { .15f, .20f, .27f, .35f, .42f, .47f, .50f, .52f }, "A shipping box, flutes and all. Wet paint sinks in and dries matte." },
+    { "White cardboard", 50, .6f, 150, 28, 5.05f, 24, 30, .4f, { .68f, .75f, .77f, .78f, .78f, .78f, .78f, .78f }, "A bleached face over fine flutes, slightly gray." },
+    { "Gray chipboard", 80, 1.1f, 105, 14, 1.36f, 5, 36, .8f, { .22f, .25f, .27f, .28f, .29f, .30f, .30f, .30f }, "The back of a sketch pad: pressed waste paper, dull and very thirsty." },
+    { "Mat board, off white", 70, .5f, 160, 12, 1, 5, 30, .35f, { .66f, .74f, .78f, .80f, .82f, .83f, .83f, .83f }, "Thick, stiff and finely textured, in a soft bone white." },
+    { "Raw hardboard", 26, .25f, 190, 5, 2.20f, 7, 18, .12f, { .055f, .075f, .10f, .15f, .21f, .26f, .29f, .32f }, "Smooth dark brown pressed wood. Unprimed, so oil sinks in." },
+    { "Birch plywood", 40, .45f, 170, 22, 7, 9, 26, .2f, { .34f, .43f, .52f, .60f, .66f, .70f, .72f, .74f }, "Bare pale wood. The grain shows through anything thin." } };
+static const int NSUPPORT = sizeof SUPPORT / sizeof *SUPPORT, BATH = 8;
+// the order in which they are offered
+struct Rack { const char* name; int n, s[13]; };
+static const Rack RACK[] = { { "Canvas", 13, { 9, 0, 10, 11, 1, 2, 12, 13, 14, 15, 16, 17, 18 } }, { "Paper, white and cream", 11, { 19, 6, 20, 21, 4, 5, 22, 23, 24, 7, 25 } },
+    { "Paper, toned and special", 11, { 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 } }, { "Board", 7, { 3, 40, 39, 37, 38, 41, 42 } }, { "Bath", 1, { BATH } } };
 static const Support PALETTE = { "Glass", 0, 0, 260, 0, 2, 9, 0, 0, { .56f, .58f, .59f, .60f, .60f, .60f, .60f, .60f }, "" };
 
 struct Tool { const char* name; float aspect, stiff, hair, contrast, tip, belly, film, scoop, mix, mm; const char* note; };

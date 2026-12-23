@@ -183,11 +183,12 @@ void glow(vec4 p[NG], inout vec4 e, inout float pearl) {
     e.rgb = max(e.rgb, f.x * vec3(1.0, 0.10, 0.32) + f.y * vec3(0.55, 1.0, 0.06) + f.z * vec3(0.07, 0.30, 1.0) + f.w * vec3(0.12, 1.0, 0.40));
 }
 float supportH(vec2 p, float kind, float pitch, float relief);
+float supTone(vec2 p, float kind, float pitch);
 float bareH(ivec2 p, int r) { return 400.0 + supportH((vec2(p - g.reg[r].xy) + 0.5) / Z, g.sup[r * 2 + 1].x, g.sup[r * 2 + 1].y, g.sup[r * 2].w); }
 // The untouched support. Most of a big canvas has no memory behind it: reads there give 0, and as a real surface always stands
 // about 400 um high, a height of 0 means bare canvas that looks like this.
 void bare(ivec2 p, int r, out vec4 base, out vec4 r0, out vec4 r1) {
-    float kind = g.sup[r * 2 + 1].x, t = 1.0 + (vnoise(vec2(p) / Z * 0.45) - 0.5) * (kind < 0.5 || kind > 2.5 ? 0.06 : 0.02);
+    float t = supTone(vec2(p) / Z, g.sup[r * 2 + 1].x, g.sup[r * 2 + 1].y);
     base = vec4(max(bareH(p, r), 1.0), 0, 0, r == 1 ? 0.15 : 0.75); r0 = min(g.supR[r * 2] * t, vec4(0.97)); r1 = min(g.supR[r * 2 + 1] * t, vec4(0.97));
 }
 // The coat under the surface counts as set from now on. It is part of the ground already, so there is only its make-up to forget.
@@ -241,12 +242,35 @@ float fibres(vec2 p) {
     float m = 0.0; for (int i = 0; i < 3; i++) { float t = 0.5 + float(i) * 1.1, bend = vnoise(p * 0.12 + float(i) * 9.0) * 2.0; vec2 q = vec2(cos(t) * p.x + sin(t) * p.y, cos(t) * p.y - sin(t) * p.x); m = max(m, 1.0 - 2.6 * abs(vnoise(vec2(q.x * 0.16, q.y * 2.3 + bend) + float(i) * 17.0) * 2.0 - 1.0)); }
     return m - 0.45;
 }
-// Relief of a bare support in um at p (in units), mean about zero. kind: 0 plain weave, 1 paper, 2 smooth, 3 long-fibre paper
+// Bits of fibre and bark in paper pulp and raw cloth, short ones and long ones. Below 0 dark, above 0 light.
+float flecks(vec2 p) {
+    const float w = max(0.24, 0.5 / Z); float m = 0.0;
+    for (int n = 0; n < 18; n++) {
+        const float size = n < 9 ? 4.5 : 12.0; const int i = n % 3 - 1, j = n / 3 % 3 - 1; const ivec2 c = ivec2(floor(p / size)) + (n < 9 ? 0 : 5000);
+        const ivec2 q = c + ivec2(i, j); const float way = hash2(q + 311) * 2.0 * PI, l = size * (0.08 + 0.38 * hash2(q + 523)); const vec2 d = p - (vec2(q - (n < 9 ? 0 : 5000)) + vec2(hash2(q), hash2(q + 157))) * size;
+        const float u = cos(way) * d.x + sin(way) * d.y, v = cos(way) * d.y - sin(way) * d.x + 0.25 * u * u / size, a = (1.0 - smoothstep(l * 0.7, l + 0.3, abs(u))) * (1.0 - smoothstep(w * 0.5, w * 1.5, abs(v))) * min(1.0, 0.24 / w + 0.2);
+        m += a * (hash2(q + 777) < 0.6 ? -1.0 : 0.6);
+    }
+    return clamp(m, -1.0, 1.0);
+}
+// How much lighter or darker than its average color a bare support is at p (in units). The part of kind behind the point is how flecked it is.
+float supTone(vec2 p, float kind, float pitch) {
+    const float k = floor(kind + 0.01), f = kind - k; float t = 1.0 + (vnoise(p * 0.45) - 0.5) * (k == 0.0 || k == 3.0 ? 0.06 : 0.02);
+    if (f > 0.02) t *= 1.0 + f * (1.25 * flecks(p) + 0.7 * (vnoise(p * 0.07 + 7.0) - 0.5));
+    if (k == 5.0) t *= 1.0 + 0.055 * cos(2.0 * PI * p.x / pitch);
+    if (k == 6.0) t *= 1.0 + 0.22 * (vnoise(p * 1.9 + 3.0) - 0.5);
+    if (k == 7.0) { const float ring = vnoise(vec2(p.x * 0.0035, p.y * 0.05) + 11.0) * 16.0 + p.y * 0.05; t *= 1.03 - 0.16 * pow(0.5 + 0.5 * sin(ring), 3.0) - 0.16 * smoothstep(0.66, 0.86, vnoise(vec2(p.x * 0.05, p.y * 1.5) + 60.0)); }
+    return t;
+}
+// Relief of a bare support in um at p (in units), mean about zero. kind: 0 plain weave, 1 paper, 2 smooth, 3 long-fibre paper, 4 laid paper
+// with the lines of its mould, 5 corrugated cardboard, 6 fine grit glued on, 7 wood
 float supportH(vec2 p, float kind, float pitch, float relief) {
     if (kind < 0.5) {
         vec2 u = p / pitch; u.x += (fbm(vec2(u.x * 0.6, u.y * 0.07)) - 0.5) * 0.9; u.y += (fbm(vec2(u.x * 0.07, u.y * 0.6) + 31.0) - 0.5) * 0.9;
         vec2 f = fract(u) * 2.0 - 1.0; ivec2 c = ivec2(floor(u)); float s = ((c.x + c.y) & 1) == 0 ? 1.0 : -1.0;
-        float warp = sqrt(1.0 - f.x * f.x * 0.9) + 0.5 * s * cos(f.y * PI * 0.5), weft = sqrt(1.0 - f.y * f.y * 0.9) - 0.5 * s * cos(f.x * PI * 0.5);
+        // threads of a coarse cloth lie apart, with holes between them
+        const float open = pitch > 6.0 ? 1.0 + 0.05 * pitch : 0.9; float warp = sqrt(max(1.0 - f.x * f.x * open, 0.0)) + 0.5 * s * cos(f.y * PI * 0.5), weft = sqrt(max(1.0 - f.y * f.y * open, 0.0)) - 0.5 * s * cos(f.x * PI * 0.5);
+        if (pitch > 6.0) { if (f.x * f.x * open > 1.0) warp = 0.1; if (f.y * f.y * open > 1.0) weft = 0.1; }
         float th = 0.8 + 0.4 * hash2(ivec2(warp > weft ? c.x : c.y + 977, warp > weft ? 3 : 5));
         // the fine grid can show the twisted strands each thread is spun from
         float strand = 0.0; if (Z > 1.5) { vec2 g2 = warp > weft ? f : f.yx; float k = hash2(ivec2(warp > weft ? c.x : c.y + 977, 9)); strand = 0.09 * sin((g2.x * 1.1 + g2.y) * PI * 1.5 + k * 6.28) * (1.0 - g2.x * g2.x);
@@ -255,6 +279,17 @@ float supportH(vec2 p, float kind, float pitch, float relief) {
     }
     if (kind < 1.5) { float n = fbm(p / pitch), m = fbm(p / pitch * 0.45 + 50.0), fuzz = Z > 1.5 ? (vnoise(p * vec2(1.7, 1.3) + 21.0) - 0.5) * 0.03 : 0.0; if (Z > 3.5) fuzz += 0.035 * fibres(p); return ((1.0 - abs(n * 2.0 - 0.95) * 1.6) * 0.7 + m * 0.6 - 0.72 + fuzz) * relief * 2.0; }
     if (kind < 2.5) return (fbm(p / pitch) - 0.45) * relief * 2.0;
+    if (kind > 3.5) {
+        // the noise is asked for in one place only, as this ends up in every shader
+        const float n = vnoise(kind < 4.5 ? p * vec2(0.012, 0.03) : kind < 5.5 ? p * 0.02 : kind < 6.5 ? p * 1.1 + 5.0 : vec2(p.x * 0.05, p.y * 1.5) + 60.0), felt = fbm(kind > 5.5 && kind < 6.5 ? p * 0.9 + 40.0 : p / 5.0) - 0.47;
+        if (kind < 4.5) {
+            const float line = cos(2.0 * PI * (p.y + (n - 0.5) * 1.4) / pitch) * smoothstep(1.6, 3.2, pitch * Z), d = abs(mod(p.x, 125.0) - 62.5);
+            return (0.30 * line - (pitch > 4.0 ? 0.35 * exp(-d * d / 1.8) : 0.0) + 0.7 * felt) * relief * 2.0;
+        }
+        if (kind < 5.5) return (0.5 * cos(2.0 * PI * p.x / pitch + (n - 0.5) * 0.8) + 0.55 * felt) * relief;
+        if (kind < 6.5) return (0.6 * (n - 0.5) + 0.6 * felt) * relief * 2.4;
+        return (0.35 * felt - 0.8 * smoothstep(0.66, 0.86, n) + 0.08) * relief;
+    }
     float a = vnoise(vec2(p.x * 0.05 + p.y * 0.4, p.y * 0.05 - p.x * 0.02)), b = vnoise(vec2(p.x * 0.35 - p.y * 0.2, p.y * 0.06 + p.x * 0.05) + 40.0);
     return (max(a, b) - 0.6 + (Z > 3.5 ? 0.08 * fibres(p) : 0.0)) * relief * 2.0;
 }
