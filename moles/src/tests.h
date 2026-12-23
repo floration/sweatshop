@@ -20,6 +20,16 @@ static int beside(const Cave& c) {
     return 0;
 }
 
+// can a 13x13 box slide from the middle of a cave to right beside the mole?
+static bool wayOut(const Cave& c) {
+    static u8 seen[WH][WW]; memset(seen, 0, sizeof seen); std::vector<int> q; int x = fl(c.d[0].x), y = fl(c.d[0].y); if (boxHit(x, y, 6, 6)) return false; q.push_back(y * WW + x); seen[y][x] = 1;
+    for (size_t i = 0; i < q.size(); i++) {
+        x = q[i] % WW; y = q[i] / WW; if (dist((float)x, (float)y, g_me.x, g_me.y) < 4) return true;
+        for (int s = 0; s < 4; s++) { int u = x + (s == 0) - (s == 1), v = y + (s == 2) - (s == 3); if (u < 8 || v < 8 || u >= WW - 8 || v >= WH - 8 || seen[v][u] || boxHit(u, v, 6, 6)) continue; seen[v][u] = 1; q.push_back(v * WW + u); }
+    }
+    return false;
+}
+
 static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     // the font: which characters it has, and every one of them big enough to read
@@ -68,7 +78,7 @@ static int runTests() {
             newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; tried++; had += g_caves[c].left > 0; bool wide = false, up = false; int hp = 100, foe[ENEMIES] = {}; for (auto& e : g_en) if (e.cave == c) foe[e.kind]++;
             shot("tmp"); if (pics < 5) shot(fmt("3%d_before", c).c_str()); int openAt = -1;
             for (int i = 0; i < 900 && !g_me.dead; i++) {
-                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0 || i < openAt + 20; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i;
+                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i;
                 for (auto& e : g_en) { if (e.cave == c && e.state != IDLE) up = true; if (e.state == HUNT && boxHit(fl(e.x), fl(e.y), EK[e.kind].hw, EK[e.kind].hh)) buried++; }
                 if (openAt >= 0 && i == openAt + LIFT_TICKS) { int left = 0; for (int y = g_caves[c].y0; y <= g_caves[c].y1; y++) for (int x = g_caves[c].x0; x <= g_caves[c].x1; x++) left += g_fog.get(x, y) && g_caveId[y][x] == c; if (left) late++; }
                 if (openAt >= 0 && (i == openAt + 4 || i == openAt + 9 || i == openAt + 14 || i == openAt + 70) && pics < 12) { pics++; snapCam(g_me.x + dir * 60, g_me.y); shot(fmt("3%d_open%d", c, i - openAt).c_str()); }
@@ -79,6 +89,21 @@ static int runTests() {
         }
         LOG("%d caves dug into: fog lifted in %d, woke %d of %d lived-in, hurt a mole that just stands there in %d; buried ticks %d; slowest tick %.1f ms", tried, lifted, woke, had, hurtBy, buried, worst / 1000);
         for (int e = 0; e < ENEMIES; e++) LOG("  caves with a %s: %d, hurt in %d", EK[e].name, met[e], bites[e]); expect(tried > 10 && lifted == tried, "the fog lifts off the whole cave"); expect(!late, "all of it is gone in 18 ticks"); expect(woke == had, "breaking in wakes them"); expect(hurtBy * 10 >= had * 8, "they really attack");
+    }
+    // a hole one pixel wide into every cave, in plain earth and with rock all around it, and then the same with shots
+    for (int kind = 0; kind < 4; kind++) {
+        int tried = 0, was = 0, now = 0; double worst = 0; newGame(4); int nc = (int)g_caves.size();
+        for (int c = 0; c < nc; c++) {
+            newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; int x = fl(g_me.x), y = fl(g_me.y); if (kind > 1) { g_wep = kind == 2 ? W_PEPPER : W_DRILL; }
+            if (kind == 1) for (int j = -30; j <= 30; j++) for (int i = 0; i < 60; i++) if (g_solid.get(x + dir * i, y + j)) g_hard.set(x + dir * i, y + j);
+            if (kind < 2) for (int i = 0; i < 70 && !g_fog.get(x, y); i++, x += dir) { g_solid.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); g_hard.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); }
+            g_en.clear(); if (kind < 2) { was += wayOut(g_caves[c]); if (c == 0) shot(fmt("56_hole%d_before", kind).c_str()); }
+            for (int i = 0; i < 400 && !g_caves[c].found; i++) { Input k = aimAt(g_me.x + dir * 60, g_me.y); k.fire = kind > 1 && i % 60 < 30; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); }
+            if (!g_caves[c].found) continue; tried++; bool ok = wayOut(g_caves[c]); now += ok; if (!ok) LOG("  cave %d: still no way through", c);
+            if (c == 0) { for (int i = 0; i < 24; i++) tickGame(aimAt(g_me.x + dir * 60, g_me.y)); shot(fmt("56_hole%d_after", kind).c_str()); }
+        }
+        static const char* const N[4] = { "one pixel hole", "one pixel hole in rock", "pepper gun", "drill rocket" }; LOG("%s: %d caves opened, passable before %d, after %d; slowest tick %.1f ms", N[kind], tried, was, now, worst / 1000);
+        expect(tried > 10 && !was && now == tried, "every opening is wide enough");
     }
     // each kind alone against a standing mole, in a hollow of its own, then against one that shoots back
     for (int kind = 0; kind < ENEMIES; kind++) for (int fight = 0; fight < 2; fight++) {

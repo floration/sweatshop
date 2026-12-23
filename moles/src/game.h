@@ -370,7 +370,12 @@ static void newGame(uint32_t seed) {
 }
 
 static void liftFog() {
-    int n = openCaves(); dissolveFog(); if (!n) return;
+    int n = openCaves();
+    if (n) for (size_t i = 0; i < g_caves.size(); i++) if (g_caves[i].lift == 1) {   // just broken into: the rest of the wall caves in
+        float x = 0, y = 0; int k = openPassage((int)i, g_me.x, g_me.y, &x, &y); if (!k) continue;
+        g_dirt = tmin(DIRT_MAX, g_dirt + k); lightDisc(x, y, 28); debris(x, y, 16, 30, 1.6f); sfx(S_DIG);
+    }
+    dissolveFog(); if (!n) return;
     if (g_tick - g_lastReveal > 45) { sfx(S_REVEAL, .8f); g_shake = tmax(g_shake, 2.f); } g_lastReveal = g_tick;
     for (auto& c : g_caves) if (!c.found) { c.found = c.lift > 0; if (c.found) { g_found++; if (c.left) say("Something lives in here..."); else { g_cleared++; say("An empty cave"); } } }
 }

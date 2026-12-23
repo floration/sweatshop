@@ -207,6 +207,35 @@ static int openCaves() {
     }
     return n;
 }
+// However small the hole into a cave was, this turns it into a way through for a 13x13 box, which the mole and everything
+// in the caves fits in. It finds the route over open pixels from the middle of the cave to the mole that is too tight in
+// the fewest places and widens those, through rock if there is no other way. When the mole is walled off from the hole,
+// the route goes to the nearest place outside with enough room. Returns the pixels taken out.
+static const int PASS = 6, WIN = 800;
+static int openPassage(int cave, float mx, float my, float* atX, float* atY) {
+    static int cost[WIN * WIN], from[WIN * WIN]; static u8 done[WIN * WIN]; memset(done, 0, sizeof done); for (int& v : cost) v = 1 << 30;
+    const Cave& c = g_caves[cave]; const Disc* d = &c.d[0]; auto far2 = [&](const Disc& e) { return (e.x - mx) * (e.x - mx) + (e.y - my) * (e.y - my); }; for (auto& e : c.d) if (far2(e) < far2(*d)) d = &e;
+    int ox = (int)d->x - WIN / 2, oy = (int)d->y - WIN / 2, goal = -1, spare = -1, start = WIN / 2 * WIN + WIN / 2, tx = (int)floorf(mx) - ox, ty = (int)floorf(my) - oy;
+    std::vector<std::vector<int>> q(1); q[0].push_back(start); cost[start] = 0; from[start] = -1;
+    for (size_t k = 0; k < q.size() && goal < 0; k++) for (size_t i = 0; i < q[k].size() && goal < 0; i++) {
+        int p = q[k][i], px = p % WIN, py = p / WIN; if (done[p]) continue; done[p] = 1;
+        if (px == tx && py == ty) { goal = p; break; }
+        if (spare < 0 && !g_fog.get(px + ox, py + oy) && !boxHit(px + ox, py + oy, PASS, PASS)) spare = p;
+        static const int DX[4] = { 1, -1, 0, 0 }, DY[4] = { 0, 0, 1, -1 };
+        for (int s = 0; s < 4; s++) {
+            int u = px + DX[s], v = py + DY[s], x = u + ox, y = v + oy, n = v * WIN + u; if (u < 0 || v < 0 || u >= WIN || v >= WIN || x < 12 || x > WW - 12 || y < 0 || y >= WH - 8 || done[n]) continue;
+            if (g_solid.get(x, y) || (g_fog.get(x, y) && g_caveId[y][x] != cave)) continue;
+            int w = !boxHit(x, y, PASS, PASS) ? 0 : g_hard.countBox(x - PASS, y - PASS, 13, 13) ? 4 : 1; if ((int)k + w >= cost[n]) continue;
+            cost[n] = (int)k + w; from[n] = p; if (q.size() <= k + w) q.resize(k + w + 1); q[k + w].push_back(n);
+        }
+    }
+    int out = 0; std::vector<int> tight; for (int p = goal >= 0 ? goal : spare; p >= 0; p = from[p]) if (boxHit(p % WIN + ox, p / WIN + oy, PASS, PASS)) tight.push_back(p);
+    for (int p : tight) {
+        float x = (float)(p % WIN + ox), y = (float)(p / WIN + oy); *atX = x; *atY = y;
+        discRows(x, y, 9, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { u64 t = g_solid.r[j][w] & m; g_solid.r[j][w] ^= t; g_hard.r[j][w] &= ~m; out += popc(t); }); });
+    }
+    return out;
+}
 // The fog of an opened cave goes all at once, dot by dot in the order of the 8x8 dither matrix.
 static void dissolveFog() {
     for (size_t i = 0; i < g_caves.size(); i++) {

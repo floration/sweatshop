@@ -32,6 +32,8 @@ CAVES
   Weasel       deep caves only: tough, fast, pounces, and digs through if you wall it off
   Worms in the soil and some dead enemies give health. If you die you start again on the surface; the hill stays as
   you left it. Bright blue rock can't be removed.
+  Breaking into a cave always leaves a way through as wide as the mole, even from a hole one pixel wide: the rest of the
+  wall caves in, rock included if it is in the way. You can still pack it shut afterwards.
 
 THE GROUND
   1920x1536 pixels, held as 1-bit masks with 64 pixels to a word (src\terrain.h): solid, rock, earth behind, scorched,
