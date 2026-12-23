@@ -105,6 +105,17 @@ class Lump:
         a, b = np.array(a, float), np.array(b, float); l = np.linalg.norm(b - a); u = (b - a) / l; c = (a + b) / 2
         def fn(x, y, z): h = (x - c[0]) * u[0] + (y - c[1]) * u[1] + (z - c[2]) * u[2]; q = np.sqrt(np.maximum((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2 - h * h, 0)) - r + rnd; e = np.abs(h) - l / 2 + rnd; return np.hypot(np.maximum(q, 0), np.maximum(e, 0)) + np.minimum(np.maximum(q, e), 0) - rnd
         s.ap(fn, np.minimum(a, b) - r, np.maximum(a, b) + r, col, k, **o)
+    def ribbon(s, P, N, w, t, col, k=.006, **o):               # a free strip of webbing: points, which way its flat side faces at each, half width, half thickness at each
+        P, N, t = np.array(P, float), np.array(N, float), np.array(t, float); n = 8 * (len(P) - 1) + 1; f = np.linspace(0, len(P) - 1, n); Q = curve(P, 8); N = np.stack([np.interp(f, range(len(P)), N[:, i]) for i in range(3)], 1); t = np.interp(f, range(len(P)), t)
+        def fn(x, y, z):
+            best = np.full(x.shape, 9., np.float32); near = best.copy(); r = .004
+            for i in range(n - 1):
+                u = Q[i + 1] - Q[i]; l = np.linalg.norm(u); u = u / l; h = (x - Q[i][0]) * u[0] + (y - Q[i][1]) * u[1] + (z - Q[i][2]) * u[2]; c = np.clip(h / l, 0, 1); m = N[i] - u * (N[i] @ u); m /= np.linalg.norm(m); m2 = N[i + 1] - u * (N[i + 1] @ u); m2 /= np.linalg.norm(m2)
+                nx, ny, nz = [m[j] * (1 - c) + m2[j] * c for j in range(3)]; dx, dy, dz = [v - Q[i][j] - u[j] * l * c for j, v in enumerate((x, y, z))]; far_ = dx * dx + dy * dy + dz * dz
+                b = np.abs(dx * nx + dy * ny + dz * nz); a = np.abs(dx * (u[1] * nz - u[2] * ny) + dy * (u[2] * nx - u[0] * nz) + dz * (u[0] * ny - u[1] * nx)); e = np.abs(h - l * c)
+                a, b = a - w + r, b - (t[i] * (1 - c) + t[i + 1] * c) + r; d = np.sqrt(np.maximum(a, 0) ** 2 + np.maximum(b, 0) ** 2 + e ** 2) + np.minimum(np.maximum(a, b), 0) - r; take = far_ < near; best = np.where(take, d, best); near = np.where(take, far_, near)
+            return best
+        s.ap(fn, Q.min(0) - w, Q.max(0) + w, col, k, **o)
     def mesh(s, name, skin=None):
         t0 = time.time(); D = s.D; I = D < 0; n = np.array(D.shape) - 1; cnt = np.zeros(n, np.int8)
         for q in range(8): a, b, c = q & 1, q >> 1 & 1, q >> 2 & 1; cnt += I[a:n[0] + a, b:n[1] + b, c:n[2] + c]
@@ -129,6 +140,7 @@ class Lump:
 # ---------------------------------------------------------------- where things are
 SH, EL, WR = (.185, 1.45, -.01), (.418, 1.580, .125), (.322, 1.842, .055)
 RING3, LINKF, LINKR = (.150, 1.43, .100), (.205, 2.23, .045), (.215, 2.23, -.075)
+RINGY, RINGZ = 1.420, .0825                               # the big ring on each shoulder
 GROM = {1: (.25, 2.45, .13), -1: (.255, 2.45, -.15)}      # slider corners, front and rear
 def sx(p, s): return (p[0] * s, p[1], p[2])
 HS = 1.12; HW = Vector((0, -.088, -.012))                 # hand size, wrist in the hand's own space
@@ -183,8 +195,9 @@ def body():
         q = lambda *P: [(s * x, y, z) for x, y, z in P]
         b.strap(q((.100, .885, .115), (.052, .848, .075), (.036, .835, -.01), (.062, .855, -.13), (.13, .90, -.12), (.198, .965, -.03), (.175, .985, .06), (.150, 1.0, .09)), .024, .013, WEB)      # leg strap, all around the thigh
         b.strap(q((.150, 1.0, .09), (.130, .94, .115), (.100, .885, .115)), .028, .021, RIG)                        # its pad
-        b.strap(q((.150, 1.45, .08), (.150, 1.36, .115), (.142, 1.22, .115), (.140, 1.10, .10), (.150, 1.0, .09)), .022, .014, WEB)   # main lift web
-        b.strap(q((.150, 1.43, .09), (.145, 1.51, .03), (.120, 1.52, -.05), (.10, 1.47, -.13)), .026, .015, RIG)      # over the shoulder into the container
+        Q = b.strap(q((.146, 1.28, .115), (.142, 1.22, .115), (.140, 1.10, .10), (.150, 1.0, .09)), .022, .014, WEB)   # main lift web. Further up it leaves the chest and turns to face forward, straight into the big ring
+        at = [b.on(p, u) for p, u in ((Q[6], .004), (Q[2], .0065), ((Q[0][0] * 1.015, 1.325, Q[0][2]), .008))]; b.ribbon([*[m.translation for m in at], (s * .147, 1.368, (at[2].translation.z + RINGZ) / 2 + .002), (s * .150, RINGY - .017, RINGZ)], [*[m.col[2][:3] for m in at], at[2].col[2].xyz * .4 + Vector((0, 0, .6)), (0, 0, 1)], .0215, [.0075, .0075, .0080, .0095, .0112], WEB)
+        b.strap(q((.150, 1.39, .09), (.150, 1.43, .09), (.145, 1.51, .03), (.120, 1.52, -.05), (.10, 1.47, -.13)), .026, .015, RIG)      # over the shoulder into the container
         b.strap(q((.148, 1.03, .09), (.172, 1.05, .02), (.155, 1.06, -.07), (.125, 1.07, -.13)), .018, .011, WEB)     # lateral
         b.M = b.on((s * .150, 1.015, .10), .019); b.ring((0, 0, 0), .021, .0055, STEEL, .003, wet=.7)
         b.M = b.on((s * .117, .912, .115), .023); b.box((0, 0, 0), (.029, .015, .006), STEEL, .003, (0, 0, -s * 32), rnd=.005, wet=.7); b.M = Matrix.Identity(4)
@@ -196,13 +209,12 @@ def body():
     r = Lump((-.32, 1.28, -.20), (.32, 2.30, .22), .003)          # risers
     for s in (-1, 1):
         # how they hold on: the harness webbing loops through the big ring from below, the riser from above, the two small rings lie on the riser
-        lo = b.on((s * .148, 1.335, .10), .012).translation; mi = b.on((s * .149, 1.385, .10), .020).translation; Y, Z = 1.420, mi.z + .004; print('RING', s, tuple(lo), tuple(mi), flush=True)
+        Y, Z = RINGY, RINGZ
         r.ring((s * .150, Y, Z), .027, .0062, STEEL, .002, wet=.7)
         def web(P, w, t, col):
             Q = curve([sx(p, s) for p in P], 8)
             def fn(x, y, z): cx, cz = np.interp(y, Q[:, 1], Q[:, 0]), np.interp(y, Q[:, 1], Q[:, 2]); return rbox(x - cx, y - (Q[0, 1] + Q[-1, 1]) / 2, z - cz, (w, (Q[-1, 1] - Q[0, 1]) / 2, t), .0045)
             r.ap(fn, Q.min(0) - w, Q.max(0) + w, col, .003)
-        web([(abs(lo.x) - .002, 1.285, lo.z - .010), (abs(lo.x), 1.335, lo.z - .006), (.144, 1.375, (lo.z + Z) / 2), (.150, Y - .017, Z)], .0205, .0110, WEB)
         web([(.150, Y + .017, Z), (.151, Y + .05, Z - .001), (.160, 1.62, .110), (.185, 1.95, .070), LINKF], .020, .0068, WEB); web([(.150, Y + .017, Z - .005), (.151, Y + .05, Z - .009), (.163, 1.62, .082), (.192, 1.95, -.015), LINKR], .020, .0068, WEB)
         r.box((s * .150, Y + .030, Z), (.020, .014, .0115), WEB, .003, rnd=.005)
         r.ring((s * .1505, Y + .052, Z + .0095), .017, .0050, STEEL, .002, (4, 0, 0), wet=.7); r.ring((s * .152, Y + .079, Z + .009), .0105, .0042, STEEL, .002, (6, 0, 0), wet=.7); r.tube([(s * .152, Y + .086, Z + .006), (s * .1522, Y + .092, Z + .015), (s * .1525, Y + .102, Z + .005)], .0032, CREAM, .002)
