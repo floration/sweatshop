@@ -31,7 +31,7 @@ CAVES
   Bone Spider  keeps its distance and spits
   Weasel       deep caves only: tough, fast, pounces, and digs through if you wall it off
   Worms in the soil and some dead enemies give health. If you die you start again on the surface; the hill stays as
-  you left it. Gray rock can't be removed.
+  you left it. Bright blue rock can't be removed.
 
 THE GROUND
   1920x1536 pixels, held as 1-bit masks with 64 pixels to a word (src\terrain.h): solid, rock, earth behind, scorched,
@@ -39,6 +39,16 @@ THE GROUND
   The fog lifts by a bitmap flood: every step, a fogged pixel beside an open, seen one clears (shifts and ORs, whole
   map in about 50 microseconds). Caves are sealed, so breaking a wall is what starts it.
   The picture is 640x360, drawn on the CPU, uploaded to a Vulkan texture and scaled up by whole numbers.
+
+THE LOOK
+  Atari style without the hardware limits: 22 colors (src\base.h) and nothing in between, no blending anywhere. Shading,
+  shadows, smoke and dimmed menus are all dither. Every soil layer has three flat colors and three patterns of its own:
+    topsoil     dashes, crumbs, 8x8 ordered dither       teal        chevrons, zigzag, XOR squares
+    loam        diagonals, crosshatch, plus signs        blue        10 PRINT maze, Sierpinski triangles, rings
+    clay        waves, halftone, scanlines               deep slate  basket weave, diamonds, stars
+    sandstone   bricks, 8x8 ordered dither, columns      rock        Floyd-Steinberg error diffusion
+    moss        fish scales, checkers, big zigzag        packed dirt bricks
+  Patterns are in pattern() and the table that assigns them is LAYER, both in src\terrain.h.
 
 BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds moles.exe and copies it to moles_prebuilt.exe.

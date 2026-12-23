@@ -50,26 +50,25 @@ static inline uint32_t hash2(int x, int y) {
 }
 
 // ---- colors (R8G8B8A8 in memory: R is the low byte) ----
-static inline uint32_t C(int r, int g, int b) {
-    return (uint32_t)tclamp(r, 0, 255) | ((uint32_t)tclamp(g, 0, 255) << 8) | ((uint32_t)tclamp(b, 0, 255) << 16) | 0xFF000000u;
-}
+// The whole game is drawn with these 22 and nothing in between: there is no function here that makes any other color.
+static constexpr uint32_t HX(uint32_t h) { return 0xFF000000u | (h >> 16 & 255) | (h & 0xFF00) | (h & 255) << 16; }
+static constexpr uint32_t SKY = HX(0x85daeb), AZURE = HX(0x5fc9e7), BLUE = HX(0x5fa1e7), INDIGO = HX(0x5f6ee7), NAVY = HX(0x4c60aa), SLATE = HX(0x444774), INK = HX(0x32313b), PLUM = HX(0x463c5e),
+    GRAPE = HX(0x5d4776), PURPLE = HX(0x855395), ORCHID = HX(0xab58a8), ROSE = HX(0xca60ae), PEACH = HX(0xf3a787), CREAM = HX(0xf5daa7), MINT = HX(0x8dd894), GREEN = HX(0x5dc190), TEAL = HX(0x4ab9a3),
+    SEA = HX(0x4593a5), CYAN = HX(0x5efdf7), PINK = HX(0xff5dcc), YELLOW = HX(0xfdfe89), WHITE = HX(0xffffff);
+static const uint32_t PALETTE[22] = { SKY, AZURE, BLUE, INDIGO, NAVY, SLATE, INK, PLUM, GRAPE, PURPLE, ORCHID, ROSE, PEACH, CREAM, MINT, GREEN, TEAL, SEA, CYAN, PINK, YELLOW, WHITE };
 static inline int CR(uint32_t c) { return c & 255; }
 static inline int CG(uint32_t c) { return (c >> 8) & 255; }
 static inline int CB(uint32_t c) { return (c >> 16) & 255; }
-static inline uint32_t mixc(uint32_t a, uint32_t b, float t) {
-    return C((int)lerpf((float)CR(a), (float)CR(b), t), (int)lerpf((float)CG(a), (float)CG(b), t), (int)lerpf((float)CB(a), (float)CB(b), t));
+// 8x8 ordered dither matrix, 0..63: the bits of x^y and y, interleaved and reversed
+static inline int bayer8(int x, int y) {
+    int q = x ^ y; return (q & 1) << 5 | (y & 1) << 4 | (q & 2) << 2 | (y & 2) << 1 | (q & 4) >> 1 | (y & 4) >> 2;
 }
-static inline uint32_t shade(uint32_t c, float k) { return C((int)(CR(c) * k), (int)(CG(c) * k), (int)(CB(c) * k)); }
 
 static inline void pset(int x, int y, uint32_t c) { if ((unsigned)x < (unsigned)W && (unsigned)y < (unsigned)H) FB[y * W + x] = c; }
+// see-through means dithered: a is the share of pixels that get painted
 static inline void pblend(int x, int y, uint32_t c, float a) {
-    if ((unsigned)x >= (unsigned)W || (unsigned)y >= (unsigned)H || a <= 0) return;
-    uint32_t& d = FB[y * W + x]; d = a >= 1 ? c : mixc(d, c, a);
-}
-static inline void padd(int x, int y, uint32_t c, float k) {
-    if ((unsigned)x >= (unsigned)W || (unsigned)y >= (unsigned)H || k <= 0) return;
-    uint32_t& d = FB[y * W + x];
-    d = C(CR(d) + (int)(CR(c) * k), CG(d) + (int)(CG(c) * k), CB(d) + (int)(CB(c) * k));
+    if ((unsigned)x >= (unsigned)W || (unsigned)y >= (unsigned)H) return;
+    if (a >= 1 || bayer8(x, y) < a * 64) FB[y * W + x] = c;
 }
 
 static void rectFill(int x, int y, int w, int h, uint32_t c) {
@@ -148,13 +147,13 @@ static void ring(float cx, float cy, float r, float t, uint32_t c, float a = 1) 
         if (d2 <= r * r && d2 >= ri * ri) pblend(x, y, c, a);
     }
 }
-// additive soft dot: falls off to nothing at r
+// dithered dot: thins out to nothing at r
 static void glow(float cx, float cy, float r, uint32_t c, float k) {
     if (r < 0.5f) return;
     int x0 = (int)floorf(cx - r), x1 = (int)ceilf(cx + r), y0 = (int)floorf(cy - r), y1 = (int)ceilf(cy + r);
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy) / r;
-        if (d < 1) { float f = (1 - d) * (1 - d); padd(x, y, c, f * k); }
+        if (d < 1) pblend(x, y, c, (1 - d) * k);
     }
 }
 

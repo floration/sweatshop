@@ -2,8 +2,10 @@
 // Developer self-test (moles.exe --test): no window, no sound. Returns the number of failures.
 static int g_fails;
 static void expect(bool ok, const char* what) { LOG("%s  %s", ok ? "ok  " : "FAIL", what); if (!ok) g_fails++; }
+static int g_off, g_pics; static u32 g_used;   // pixels that are none of the 22 colors, pictures looked at, colors seen
+static void offPalette() { g_pics++; for (u32 c : FB) { int k = 0; while (k < 22 && PALETTE[k] != c) k++; if (k == 22) g_off++; else g_used |= 1u << k; } }
 static void snapCam(float x, float y) { g_camX = tclamp(x - W / 2, 0.f, (float)WW - W); g_camY = tclamp(y - H / 2, -200.f, (float)WH - H); }
-static void shot(const char* name) { g_shake = 0; drawWorld(g_tick / 60.f); drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, 2); }
+static void shot(const char* name) { g_shake = 0; drawWorld(g_tick / 60.f); drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); offPalette(); writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, 2); }
 static double nowUs() { LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return t.QuadPart * 1e6 / f.QuadPart; }
 static Input aimAt(float x, float y) { Input in; in.tx = x; in.ty = y; return in; }
 static int count(const Mask& m) { int n = 0; for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) n += popc(m.r[y][w]); return n; }
@@ -24,7 +26,7 @@ static int runTests() {
     { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());
       expect(miss.empty() && g_pf.base - g_pf.top == 7, "font loaded, complete, capitals 8 pixels tall");
-      for (int i = 0; i < W * H; i++) FB[i] = C(40, 28, 40); const char* L[] = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789 .,:;!?'\"()+-/%&", "Something lives in here...", "Dark patches in the ground are caves." }; for (int i = 0; i < 5; i++) text(8, 12 + i * 24, L[i], C(255, 244, 220)); writePNG("test_results/51_font.png", 0, 0, 320, 132, 4); }
+      for (int i = 0; i < W * H; i++) FB[i] = INK; const char* L[] = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789 .,:;!?'\"()+-/%&", "Something lives in here...", "Dark patches in the ground are caves." }; for (int i = 0; i < 5; i++) text(8, 12 + i * 24, L[i], WHITE); writePNG("test_results/51_font.png", 0, 0, 320, 132, 4); }
     double t = nowUs(); newGame(4); LOG("map made in %.0f ms: %d caves, %d enemies, %d crates, %d worms", (nowUs() - t) / 1000, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
     // the bitmap operations against one-pixel-at-a-time versions
     static Mask ref; uint32_t s = 99; bool okDisc = true, okCap = true, okRead = true, okBody = true;
@@ -81,13 +83,22 @@ static int runTests() {
         if (fight) expect(g_en.empty() && !g_me.dead, "a mole that shoots back wins"); else expect(g_me.dead, "a mole that stands there dies");
     }
     // every animal up close: asleep, then awake in four frames
-    for (int i = 0; i < W * H; i++) FB[i] = C(40, 28, 40);
+    for (int i = 0; i < W * H; i++) FB[i] = INK;
     for (int k = 0; k < ENEMIES; k++) for (int f = 0; f < 5; f++) drawCritter(k, 20.f + f * 34, 16.f + k * 26, f > 2 ? -1 : 1, f == 4 && k != E_BAT ? .8f : 0, f * 1.3f, f == 0, false);
     drawCrate(190, 20, false, 0); drawCrate(190, 46, true, 0); drawMole(190, 80, 1, 0, 0, -1, 0, false, false); writePNG("test_results/50_animals.png", 0, 0, 210, 110, 5);
     // weapons still open the ground
     for (int w = 0; w <= W_TNT; w++) { newGame(4); g_wep = w; int s0 = count(g_solid); for (int i = 0; i < 500; i++) { Input k = aimAt(g_me.x + 60, g_me.y + 30); k.fire = i < 25; k.press = i == 0; tickGame(k); } int gone = s0 - count(g_solid); LOG("%s removed %d pixels", WNAME[w], gone); expect(gone > 30, "weapon opens the ground"); }
     // dying and coming back
     { g_me.hp = 1; g_me.inv = 0; bite(5, 0); expect(g_me.dead, "dies"); for (int i = 0; i < 80; i++) tickGame(Input()); respawn(); for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 9, g_me.y)); expect(!g_me.dead && g_me.hp == 100 && !bodyHit(fl(g_me.x), fl(g_me.y)), "back on the surface"); }
-    newGame(4); g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); writePNG("test_results/00_help.png", 0, 0, W, H, 2);
+    newGame(4); g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); offPalette(); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); offPalette(); writePNG("test_results/00_help.png", 0, 0, W, H, 2);
+    // every layer up close: its main pattern and both kinds of pocket, then what the mole packs and rock
+    rectFill(0, 0, W, H, INK); for (int l = 0; l < 10; l++) for (int p = 0; p < 3; p++) for (int y = 0; y < 66; y++) for (int x = 0; x < 58; x++) pset(4 + (l % 5) * 63 + x, 4 + (l / 5) * 70 * 1 + y, LAYER[l].col[pattern(LAYER[l].pat[y / 22], x + 600, y + 700, x / 57.f)]);
+    writePNG("test_results/52_patterns.png", 0, 0, 317, 144, 4);
+    // one tall slice of the hill, dug through and blasted, at full size
+    { static u32 keep[H * W]; for (int k = 0; k < 4; k++) { for (int i = 0; i < 9; i++) { float x = 830.f + i * 34, y = 330.f + k * 300 + sinf(i * 1.3f + k) * 34; carveCapsule(x, y, x + 34, 330.f + k * 300 + sinf((i + 1) * 1.3f + k) * 34, 11); } burnDisc(1000, 330.f + k * 300, 44); carveDisc(1000, 330.f + k * 300, 38); }
+      for (int k = 0; k < 4; k++) { drawSky(800, 150 + k * 300, 0); drawGround(800, 150 + k * 300, 0); offPalette(); memcpy(keep, FB, sizeof keep); writePNG(fmt("test_results/53_hill%d.png", k).c_str(), 0, 0, 400, 300, 3); } }
+    // explosion frames
+    { newGame(4); snapCam(g_me.x, g_me.y); blast(g_me.x + 80, g_me.y + 20, 40, 1, 1); for (int i = 0; i < 24; i++) { tickGame(aimAt(g_me.x + 80, g_me.y)); if (i == 1 || i == 7 || i == 14 || i == 20) shot(fmt("54_boom%02d", i).c_str()); } }
+    LOG("palette: %d pictures, %d pixels off it, %d of 22 colors used", g_pics, g_off, popc(g_used)); expect(!g_off, "every pixel is one of the 22 colors");
     LOG("%d failures", g_fails); return g_fails;
 }

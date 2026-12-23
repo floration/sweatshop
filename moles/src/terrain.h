@@ -87,7 +87,66 @@ static int carveDisc(float x, float y, float r) { int n = 0; discRows(x, y, r, [
 static int carveCapsule(float ax, float ay, float bx, float by, float r) { int n = 0; capsuleRows(ax, ay, bx, by, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static void burnDisc(float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m; }); }); }
 
-static u32 packedDirt(int x, int y) { u32 h = hash2(x, y) & 15; return h < 3 ? C(120, 74, 48) : h < 5 ? C(178, 122, 78) : C(150, 97, 62); }
+// ---- what the ground looks like: every layer is three flat colors and three dither patterns ----
+// A pattern answers 0 (the layer's base color), 1 (its dark one) or 2 (its light one). They hang on world coordinates,
+// so nothing swims when the picture scrolls.
+enum { P_DASH, P_CRUMB, P_DIAG, P_CROSS, P_WAVE, P_HALF, P_BRICK, P_BAYER, P_SCALE, P_CHECK, P_CHEVRON, P_ZIGZAG, P_MAZE, P_SIERP, P_WEAVE, P_DIAMOND, P_DIFFUSE, P_SCAN, P_COLUMN, P_XOR, P_RINGS, P_PLUS, P_BRAID, P_STAR, PATTERNS };
+struct Tile { int w, h; const char* s; };   // # dark, o light
+static const Tile T_DASH = { 8, 6, "##......" "o......." "........" "....###." "....o..." "........" };
+static const Tile T_CROSS = { 8, 8, "#...o..." ".#.....#" "..#...#." "...#.#.." "o...#..." "...#.#.." "..#...#." ".#.....#" };
+static const Tile T_WAVE = { 16, 6, ".....######....." "...##oooooo##..." "###ooo....ooo###" "ooo..........ooo" "................" "................" };
+static const Tile T_HALF = { 8, 8, ".##....." "###o...." "##oo...." ".oo....." ".....##." "....###o" "....##oo" ".....oo." };
+static const Tile T_BRICK = { 16, 8, "################" "#oooooooooooooo." "#..............." "#..............." "################" "ooooooo.#ooooooo" "........#......." "........#......." };
+static const Tile T_SCALE = { 8, 8, "#..oo..#" "#......#" ".#....#." "..####.." "o..##..o" "...##..." "..#..#.." "##....##" };
+static const Tile T_PLUS = { 8, 8, "........" "..#....." ".###...." "..#....." "........" "......o." ".....ooo" "......o." };
+static const Tile T_STAR = { 16, 16, "................" "...o............" "................" "...........#...." "...........#...." ".........##o##.." "...........#...." "...........#...." "................" "................" "...#............" "..#o#..........." "...#............" "................" ".............o.." "................" };
+static u64 g_diffuse[WH][RW];   // smooth noise turned into dots by Floyd-Steinberg error diffusion
+static inline int tileAt(const Tile& t, int x, int y) { char c = t.s[y % t.h * t.w + x % t.w]; return c == '#' ? 1 : c == 'o' ? 2 : 0; }
+static int pattern(int p, int x, int y, float tone) {   // tone 0..1: for the patterns that show a gradient
+    switch (p) {
+    case P_DASH: return tileAt(T_DASH, x + (y / 6 & 1) * 2, y);
+    case P_CRUMB: { u32 h = hash2(x >> 1, y >> 1) & 15; return h < 4 ? 1 : h == 4 ? 2 : 0; }
+    case P_DIAG: { int v = (x + y) & 3; return v == 0 ? 1 : v == 1 && !(y & 4) ? 2 : 0; }
+    case P_CROSS: return tileAt(T_CROSS, x, y);
+    case P_WAVE: return tileAt(T_WAVE, x, y);
+    case P_HALF: return tileAt(T_HALF, x, y);
+    case P_BRICK: return tileAt(T_BRICK, x, y);
+    case P_BAYER: { int b = bayer8(x, y); return b < (0.55f - tone) * 150 ? 1 : b < (tone - 0.45f) * 150 ? 2 : 0; }
+    case P_SCALE: return tileAt(T_SCALE, x, y);
+    case P_CHECK: return ((x >> 2) + (y >> 2)) & 1 ? ((x + y) & 1) : (x & 3) == 1 && (y & 3) == 1 ? 2 : 0;
+    case P_CHEVRON: { int v = (x & 8 ? x + y : y - x + 4096) & 7; return v < 2 ? 1 : v == 2 ? 2 : 0; }
+    case P_ZIGZAG: { int t = x & 7; if (t > 3) t = 7 - t; int v = (y + t) % 6; return v == 0 ? 1 : v == 1 ? 2 : 0; }
+    case P_MAZE: { int u = x & 7, v = y & 7; if (hash2(x >> 3, y >> 3) & 1) u = 7 - u; return u == v || u == v + 1 ? 1 : u == v + 2 ? 2 : 0; }   // 10 PRINT
+    case P_SIERP: return !(x & y & 31) ? 1 : !((x + 1) & y & 31) ? 2 : 0;
+    case P_WEAVE: { int v = (((x >> 3) ^ (y >> 3)) & 1 ? x : y) & 3; return v == 0 ? 1 : v == 1 ? 2 : 0; }
+    case P_DIAMOND: { int v = (abs((x & 15) - 8) + abs((y & 15) - 8)) & 7; return v < 2 ? 1 : v == 4 ? 2 : 0; }
+    case P_DIFFUSE: return (int)(g_diffuse[y][(x >> 6) + 1] >> (x & 63) & 1);
+    case P_SCAN: return (y & 3) == 0 ? 1 : (y & 3) == 2 && (x & 1) ? 2 : 0;
+    case P_COLUMN: return (x & 3) == 0 ? 1 : (x & 3) == 1 && (y & 3) == 0 ? 2 : 0;
+    case P_XOR: { int v = (x ^ y) & 15; return v < 4 ? 1 : v == 9 ? 2 : 0; }
+    case P_RINGS: { int dx = (x & 31) - 16, dy = (y & 31) - 16, v = (dx * dx + dy * dy) >> 5 & 3; return v == 0 ? 1 : v == 2 && ((x + y) & 1) ? 2 : 0; }
+    case P_PLUS: return tileAt(T_PLUS, x, y);
+    case P_BRAID: { int t = x & 15; if (t > 7) t = 15 - t; int a = abs((y & 15) - t - 4), b = abs((y & 15) - 11 + t); return a < 2 ? 1 : b < 2 ? 2 : 0; }
+    case P_STAR: return tileAt(T_STAR, x, y);
+    }
+    return 0;
+}
+struct Layer { int below; u32 col[3], back; u8 pat[3]; };   // below: how deep it reaches; pat: the main pattern, then the two kinds of pocket in it
+static const int LAYERS = 8, L_PACKED = 8, L_ROCK = 9, L_PLANT = 10, L_GRASS = 11;
+static const Layer LAYER[10] = {
+    { 28,   { GRAPE, PLUM, PURPLE },  PLUM,  { P_DASH, P_CRUMB, P_BAYER } },
+    { 120,  { PURPLE, GRAPE, ORCHID }, PLUM, { P_DIAG, P_CROSS, P_PLUS } },
+    { 240,  { ORCHID, PURPLE, ROSE }, PLUM,  { P_WAVE, P_HALF, P_SCAN } },
+    { 390,  { PEACH, ROSE, CREAM },   PLUM,  { P_BRICK, P_BAYER, P_COLUMN } },
+    { 570,  { GREEN, SEA, MINT },     SLATE, { P_SCALE, P_CHECK, P_BRAID } },
+    { 770,  { SEA, NAVY, TEAL },      SLATE, { P_CHEVRON, P_ZIGZAG, P_XOR } },
+    { 1000, { NAVY, SLATE, INDIGO },  SLATE, { P_MAZE, P_SIERP, P_RINGS } },
+    { 9999, { SLATE, PLUM, NAVY },    SLATE, { P_WEAVE, P_DIAMOND, P_STAR } },
+    { 0,    { CREAM, PEACH, WHITE },  PLUM,  { P_BRICK, P_BRICK, P_BRICK } },      // packed by the mole
+    { 0,    { BLUE, INDIGO, SKY },    SLATE, { P_DIFFUSE, P_DIFFUSE, P_DIFFUSE } },   // rock
+};
+static u8 g_lay[WH][WW];   // which of these a pixel belongs to
+static u32 packedDirt(int x, int y) { g_lay[y][x] = L_PACKED; return LAYER[L_PACKED].col[pattern(P_BRICK, x, y, 0)]; }
 // Adds packed earth wherever there is room, never spending more than budget pixels. Returns how many were used.
 static int fillCapsule(float ax, float ay, float bx, float by, float r, int budget) {
     int n = 0;
@@ -157,34 +216,34 @@ static int g_surf[WW];
 struct Disc { float x, y, r; };
 struct Cave { std::vector<Disc> d; bool found = false; int left = 0; };   // left: enemies still alive in it
 static std::vector<Cave> g_caves;
-static void putGround(int x, int y, u32 c) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) { g_solid.set(x, y); g_col[y][x] = c; } }
+static void putGround(int x, int y, u32 c) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) { g_solid.set(x, y); g_col[y][x] = c; g_lay[y][x] = L_PLANT; } }
 
 static void giantCarrot(int x, int y, int len, int w, uint32_t& s) {
     for (int k = 0; k < 5; k++) {   // the leaves
         float a = -PI / 2 + (k - 2) * 0.27f, l = 20 + frand(s) * 12, px = (float)x, py = (float)y;
         for (float t = 0; t < l; t += 0.5f) {
             px += cosf(a) * 0.5f; py += sinf(a) * 0.5f; a += (k - 2) * 0.006f; int th = t < l * 0.35f ? 1 : 2;
-            for (int o = -th; o <= th; o++) if (th == 1 || ((int)t + abs(o)) % 3) putGround((int)px + o, (int)py, o < 0 ? C(126, 178, 74) : C(74, 130, 62));
+            for (int o = -th; o <= th; o++) if (th == 1 || ((int)t + abs(o)) % 3) putGround((int)px + o, (int)py, o < 0 ? MINT : GREEN);
         }
     }
     for (int j = 0; j < len; j++) {
         float t = j / (float)len, h = w * sqrtf(tmin(1.f, j / 5.f + 0.3f)) * (1 - t * t * 0.95f), sway = sinf(t * 2.4f) * 5;
         for (int i = (int)-h; i <= (int)h; i++) {
-            float u = i / tmax(h, 1.f); u32 c = u < -0.45f ? C(255, 176, 86) : u > 0.5f ? C(196, 84, 40) : C(238, 126, 48);
-            if ((j * 7 + (int)(hash2(x, j / 6) & 7)) % 13 == 0 && fabsf(u) > 0.2f) c = C(178, 74, 38);
+            float u = i / tmax(h, 1.f); int b = bayer8(x + i, y + j); u32 c = b < (-u - 0.3f) * 110 ? YELLOW : b < (u - 0.1f) * 90 ? ROSE : PEACH;
+            if ((j * 7 + (int)(hash2(x, j / 6) & 7)) % 13 == 0 && fabsf(u) > 0.2f) c = PURPLE;
             int px = x + i + (int)sway, py = y + j; putGround(px, py, c);
             if ((unsigned)px < (unsigned)WW && (unsigned)py < (unsigned)WH) g_hard.r[py][(px >> 6) + 1] &= ~(1ull << (px & 63));
         }
     }
 }
 static void giantMushroom(int x, int y, int h, int cap) {
-    for (int j = -6; j < h; j++) { int hw = 4 + (j < 3 ? 2 : 0); for (int i = -hw; i <= hw; i++) putGround(x + i, y - j, i < -1 ? C(246, 232, 204) : i > 2 ? C(178, 154, 132) : C(222, 202, 172)); }
+    for (int j = -6; j < h; j++) { int hw = 4 + (j < 3 ? 2 : 0); for (int i = -hw; i <= hw; i++) putGround(x + i, y - j, i < -2 ? WHITE : i > 2 || (i > 0 && ((x + i + y - j) & 1)) ? PEACH : CREAM); }
     int cy = y - h;
     for (int j = 0; j <= cap * 3 / 4; j++) {
         float t = j / (cap * 0.75f); int hw = (int)(cap * sqrtf(1 - t * t));
         for (int i = -hw; i <= hw; i++) {
-            u32 c = j < 3 ? C(150, 60, 62) : i + j * 0.6f < -cap * 0.3f ? C(236, 106, 84) : C(206, 74, 70);
-            int sx = (i + 200) % 13 - 6, sy = (j + (((i + 200) / 13) & 1) * 5) % 11 - 5; if (sx * sx + sy * sy < 7 && j > 3 && j < cap * 0.68f) c = C(250, 230, 206);
+            u32 c = j < 3 ? PURPLE : bayer8(x + i, cy - j) < (i / (float)cap - j / (float)cap * 0.5f + 0.55f) * 64 ? ROSE : PINK;
+            int sx = (i + 200) % 13 - 6, sy = (j + (((i + 200) / 13) & 1) * 5) % 11 - 5; if (sx * sx + sy * sy < 7 && j > 3 && j < cap * 0.68f) c = WHITE;
             putGround(x + i, cy - j, c);
         }
     }
@@ -193,14 +252,15 @@ static void giantMushroom(int x, int y, int h, int cap) {
 static void genMap(uint32_t seed) {
     g_mapSeed = seed; uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
     g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_caves.clear();
-    static const int PAL[6][3][3] = {
-        { { 74, 46, 38 }, { 92, 58, 44 }, { 58, 37, 35 } },        // topsoil
-        { { 122, 74, 47 }, { 142, 90, 56 }, { 102, 60, 42 } },     // loam
-        { { 158, 88, 52 }, { 180, 108, 62 }, { 134, 72, 48 } },    // red clay
-        { { 98, 66, 72 }, { 116, 80, 82 }, { 80, 54, 64 } },       // cold marl
-        { { 70, 82, 84 }, { 86, 100, 98 }, { 56, 66, 74 } },       // green slate
-        { { 84, 58, 86 }, { 106, 72, 100 }, { 64, 44, 72 } },      // violet deep
-    };
+    // Floyd-Steinberg over the whole map, one row of carried error at a time
+    { static float err[2][WW + 2]; memset(err, 0, sizeof err); memset(g_diffuse, 0, sizeof g_diffuse);
+      for (int y = 0; y < WH; y++) {
+          float *e = err[y & 1] + 1, *n = err[~y & 1] + 1; memset(err[~y & 1], 0, sizeof err[0]);
+          for (int x = 0; x < WW; x++) {
+              float v = vnoise(x / 19.0f, y / 13.0f, seed + 60) * 1.3f - 0.25f + e[x]; bool on = v > 0.5f; if (on) { g_diffuse[y][(x >> 6) + 1] |= 1ull << (x & 63); v -= 1; } v = tclamp(v, -0.8f, 0.8f);
+              e[x + 1] += v * 0.4375f; n[x - 1] += v * 0.1875f; n[x] += v * 0.3125f; n[x + 1] += v * 0.0625f;
+          }
+      } }
     for (int x = 0; x < WW; x++) {
         float e = tmin(x, WW - 1 - x) / 210.0f, rim = e >= 1 ? 0 : (1 - e) * (1 - e);   // the map ends in cliffs
         float h = 270 + (fbm(x / 230.0f, 3.3f, seed) - 0.5f) * 270 + (vnoise(x / 34.0f, 9.1f, seed) - 0.5f) * 16 - rim * 190;
@@ -212,26 +272,27 @@ static void genMap(uint32_t seed) {
             int d = y - top; g_solid.set(x, y);
             if (d >= 0) g_back.set(x, y);
             float strata = d + (fbm(x / 120.0f, y / 60.0f, seed + 40) - 0.5f) * 90;
-            int layer = strata < 30 ? 0 : strata < 150 ? 1 : strata < 340 ? 2 : strata < 610 ? 3 : strata < 900 ? 4 : 5;
-            float g = vnoise(x / 5.0f, y / 2.6f, seed + 50); uint32_t hh = hash2(x, y);
-            int k = g > 0.68f ? 1 : g < 0.3f ? 2 : 0; if ((hh & 31) == 0) k = 1; else if ((hh & 31) == 1) k = 2;
-            const int* p = PAL[layer][k]; u32 c = C(p[0], p[1], p[2]);
+            // layers and the pockets inside them run into each other through the 8x8 matrix
+            float mix = bayer8(x, y) / 64.f - 0.5f; strata += mix * 12; int layer = 0; while (strata >= LAYER[layer].below) layer++;
+            const Layer& L = LAYER[layer]; float g = vnoise(x / 58.0f, y / 27.0f, seed + 50), tone = vnoise(x / 24.0f, y / 15.0f, seed + 51), z = g + mix * 0.05f;
+            int k = pattern(L.pat[z > 0.66f ? 1 : z < 0.3f ? 2 : 0], x, y, tone); u32 c = L.col[k]; g_lay[y][x] = (u8)layer;
             // pebbles
             int cx = x / 14, cy = y / 14; uint32_t ph = hash2(cx + 900, cy + (int)seed);
-            if ((ph & 7) == 0 && d > 14) { float qx = x - (cx * 14 + 4 + (ph >> 4 & 5)), qy = (y - (cy * 14 + 4 + (ph >> 8 & 5))) * 1.35f, rr = 2.f + (ph >> 12 & 3) * 0.8f, q = qx * qx + qy * qy; if (q < rr * rr) c = qx + qy < -rr * 0.4f ? C(214, 186, 150) : C(168, 138, 112); }
-            g_colBack[y][x] = mixc(shade(C(PAL[layer][k == 1 ? 0 : k][0], PAL[layer][k == 1 ? 0 : k][1], PAL[layer][k == 1 ? 0 : k][2]), 0.46f), C(30, 20, 44), 0.35f);
-            if (d < green) c = d < 1 ? C(164, 198, 88) : d < green - 2 ? C(112, 164, 72) : C(66, 116, 62);
+            if ((ph & 15) == 0 && d > 14) { float qx = x - (cx * 14 + 5 + (ph >> 4 & 5)), qy = (y - (cy * 14 + 5 + (ph >> 8 & 5))) * 1.35f, rr = 2.4f + (ph >> 12 & 3) * 0.7f, q = qx * qx + qy * qy; if (q < rr * rr) c = qx + qy < -rr * 0.2f ? WHITE : L.col[2]; else if (q < (rr + 1.4f) * (rr + 1.4f)) c = L.col[1]; }
+            g_colBack[y][x] = pattern(L.pat[0], x, y, tone) == 1 ? L.back : INK;
+            if (d < green) g_lay[y][x] = L_GRASS;
+            if (d < green) c = d < 1 ? YELLOW : d < green - 2 || ((x + y) & 1) ? MINT : GREEN; else if (d < green + 2 && ((x + d) & 1)) c = SEA;
             if (d > 36) {
                 float rk = fbm(x / 62.0f, y / 44.0f, seed + 20); int edge = tmin(tmin(x, WW - 1 - x), WH - 1 - y); if (edge < 12 + (int)(vnoise(x / 17.0f, y / 17.0f, seed + 70) * 16)) rk = 1;
-                if (rk > 0.695f) { g_hard.set(x, y); float v = vnoise(x / 9.0f, y / 6.0f, seed + 60); c = v > 0.6f ? C(120, 126, 146) : v < 0.35f ? C(80, 84, 108) : C(98, 104, 128); }
+                if (rk > 0.695f) { g_hard.set(x, y); g_lay[y][x] = L_ROCK; c = LAYER[L_ROCK].col[pattern(P_DIFFUSE, x, y, 0)]; }
             }
             g_col[y][x] = c;
         }
     }
     // a light edge on top of every rock and a dark one below
     for (int y = 2; y < WH - 2; y++) for (int x = 0; x < WW; x++) if (g_hard.get(x, y)) {
-        if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = C(158, 164, 180);
-        else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = C(56, 56, 80);
+        if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = SKY;
+        else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = INK;
     }
     for (int i = 0; i < 6; i++) { int x = 230 + i * 270 + xrand(s) % 130; if (g_solid.get(x, g_surf[x] + 8)) giantCarrot(x, g_surf[x] - 3, 44 + xrand(s) % 46, 8 + xrand(s) % 6, s); }
     for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; for (int k = 0; k < 40 && g_solid.countBox(x - 32, g_surf[x] - 22, 64, 8) > 0; k++) x += 6; if (g_solid.get(x, g_surf[x] + 8)) giantMushroom(x, g_surf[x], 22 + xrand(s) % 22, 17 + xrand(s) % 10); }

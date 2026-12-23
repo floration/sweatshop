@@ -38,29 +38,29 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static void startGame() { newGame(g_seed); g_mode = M_PLAY; }
 static void nextSeed() { g_seed = g_seed * 1103515245u + 12345u + GetTickCount(); }
 static bool button(int y, const char* s) {
-    int w = 190, x = W / 2 - w / 2; bool h = g_curX >= x && g_curX < x + w && g_curY >= y && g_curY < y + 22; barBox(x, y, w, 22); if (h) { rectFill(x + 1, y + 1, w - 2, 20, C(116, 78, 72)); rectLine(x, y, w, 22, C(255, 226, 150)); }
-    textC(W / 2, y + 7, s, h ? C(255, 240, 190) : C(236, 214, 196)); if (h && g_lmbHit) { g_lmbHit = false; sfx(S_CLICK); return true; } return false;
+    int w = 190, x = W / 2 - w / 2; bool h = g_curX >= x && g_curX < x + w && g_curY >= y && g_curY < y + 22; barBox(x, y, w, 22); if (h) { rectFill(x + 1, y + 1, w - 2, 20, PURPLE); rectBlend(x + 1, y + 1, w - 2, 20, GRAPE, 0.5f); rectLine(x, y, w, 22, YELLOW); }
+    textO(W / 2, y + 7, s, h ? YELLOW : WHITE); if (h && g_lmbHit) { g_lmbHit = false; sfx(S_CLICK); return true; } return false;
 }
 static void drawMenu(float time) {
     if (g_mode == M_TITLE) {
         g_camX = WW / 2 - W / 2 + sinf(time * 0.12f) * 560; g_camY = 110; g_shake = 0; drawWorld(time);
-        textO(W / 2, 48, "MOLES", C(255, 226, 150), 6);
+        titleBars(W / 2, 48, "MOLES", 6, time);
         if (button(150, "Start digging")) startGame();
         if (button(176, "New map")) { nextSeed(); newGame(g_seed); }
         if (button(202, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
         if (button(228, "Quit")) g_quit = true;
     } else if (g_mode == M_PAUSE) {
-        rectBlend(0, 0, W, H, C(30, 20, 40), 0.55f); textO(W / 2, 80, "Paused", C(255, 226, 150), 3);
+        rectBlend(0, 0, W, H, INK, 0.5f); titleBars(W / 2, 80, "Paused", 3, time);
         if (button(150, "Resume")) g_mode = M_PLAY;
         if (button(176, "Restart this map")) startGame();
         if (button(202, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
         if (button(228, "Main menu")) g_mode = M_TITLE;
     } else if (g_mode == M_HELP) {
-        rectBlend(0, 0, W, H, C(30, 20, 40), 0.72f); textO(W / 2, 22, "How to play", C(255, 226, 150), 2);
+        rectBlend(0, 0, W, H, INK, 0.5f); rectFill(60, 12, W - 120, 332, INK); rectLine(60, 12, W - 120, 332, PURPLE); textO(W / 2, 22, "How to play", YELLOW, 2);
         static const char* const L[][2] = { { "A D", "Walk" }, { "Space", "Jump, or let go of the rope" }, { "Mouse", "Aim and look around" }, { "Right mouse", "Dig with your claws, any direction. Climbs earth walls too" }, { "Left mouse", "Use the weapon or tool. Hold to throw harder" }, { "1 - 9, wheel", "Pick a weapon or tool" }, { "W S", "Climb or lower yourself on the rope" }, { "F11", "Full screen" } };
-        int y = 56; for (auto& r : L) { text(196 - textW(r[0]), y, r[0], C(255, 226, 150)); text(212, y, r[1], C(246, 236, 220)); y += 17; }
-        y += 8; static const char* const T[] = { "Dark patches in the ground are caves. Nobody knows what is inside until you dig in.", "What lives there sleeps until then, and comes after you right away.", "Crates hold ammo. Eat worms for health. Claws work on enemies too.", "Dug earth fills your bag. The Dirt Packer walls things off with it.", "Gray rock can't be dug or blown up." };
-        for (auto t : T) { textC(W / 2, y, t, C(226, 204, 190)); y += 15; }
+        int y = 56; for (auto& r : L) { text(196 - textW(r[0]), y, r[0], YELLOW); text(212, y, r[1], WHITE); y += 17; }
+        y += 8; static const char* const T[] = { "Dark patches in the ground are caves. Nobody knows what is inside until you dig in.", "What lives there sleeps until then, and comes after you right away.", "Crates hold ammo. Eat worms for health. Claws work on enemies too.", "Dug earth fills your bag. The Dirt Packer walls things off with it.", "Bright blue rock can't be dug or blown up." };
+        for (auto t : T) { textC(W / 2, y, t, SKY); y += 15; }
         if (button(y + 8, "Back")) g_mode = g_back2;
     }
 }
@@ -93,7 +93,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             while (acc >= 1 / 60.0) { acc -= 1 / 60.0; in.tx = g_curX + g_camX; in.ty = g_curY + g_camY; tickGame(in); in.press = in.jump = in.release = false; in.sel = -1; }
             drawWorld((float)time); drawHud();
             if (g_me.dead && g_deadT > 50) {
-                textO(W / 2, 100, "The hill got you", C(255, 140, 120), 3);
+                textO(W / 2, 100, "The hill got you", PINK, 3);
                 if (button(160, "Back to the surface")) { respawn(); fromMenu = true; in = Input(); }
                 if (button(186, "New map")) { nextSeed(); startGame(); fromMenu = true; in = Input(); }
                 if (button(212, "Main menu")) g_mode = M_TITLE;
