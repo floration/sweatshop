@@ -109,7 +109,9 @@ BUILDING
   src\game.h    the simulation, no drawing
   src\art.h     pictures      src\audio.h  synth and tunes      src\sfx.h  every effect     src\ui.h  screens
   src\render.h  Vulkan        src\font.h   Rootcarve, the font drawn for this game
-  shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
+  src\faces.h   eyes, mouths and every balloon's face      src\foes.h  balloons, beasts and bosses
+  shaders\prim  every shape             shaders\themes  the horror comic look (and nine others)
+  shaders\post  paper and slightly misprinted colors
   src\test.h    the self-test
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-9 draw every screen

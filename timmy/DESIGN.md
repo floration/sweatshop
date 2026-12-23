@@ -453,21 +453,37 @@ The tune passes between lute, choir and horns each time round. Between rounds th
 
 ## Look
 
-Gritty 90s dark fantasy, like a prerendered model on a CD-ROM, after its neighbor Chest-nut.
+A horror comic from a wire rack (theme 5 of the ten below, picked in December 2026): heavy ink, flat loud color, halftone
+dots for every shadow and every light, and colors printed slightly off.
 
-- Every shape is a signed distance field inflated into a lump of clay, iron, wood, bone or stone. One warm lamp at the top
-  left lights all of it, so everything belongs to the same room.
-- A second pass dithers the picture onto a fixed 128-color palette with faint scanlines. That is what ties it together.
-- Balloons keep the most saturated colors and grounds are nearly black: what you must react to is what you see first.
+- Every shape is a signed distance field. The comic shader turns its light into three steps: color, dots, ink.
+- Balloons keep the most saturated colors, and the road is the palest thing on every map, so even black balloons stand out on it.
   Towers stand in a little lamplight, because dark fur on dark ground disappears.
-- Menus are burnt parchment in braided stone frames with a gilt edge, buttons are stained stone in rusty bronze.
+- Menus are cheap yellowed paper in red and black frames. Lights are drawn behind buttons, never over their labels.
+
+### Models: everything looks back
+
+The style lives on faces, so `src/faces.h` holds one kind of eye and one kind of mouth and everything is built from them:
+big whites, tiny pupils, heavy lids, too many teeth.
+
+- **Balloons:** each has its own face, and it says what the balloon is. Drowned Blue cries water, Bile Yellow is starving,
+  Raw Pink can't close its eyes, Pitch Black shows only eyes and a grin, Iron is a helmet with somebody in it, the
+  Plague Doctor wears the beak. Color still tells them apart first; the face comes second.
+- **Beasts:** each is dead in its own way. Gravefin's tail is picked to the bone, the Dirge Whale is stitched and full of
+  harpoons, Medusa has snakes for arms, the Crypt Turtle carries a graveyard.
+- **Bosses:** one idea each, large enough to read while it moves. The Last Breath stays eyeless on purpose. The Knot
+  has a single eye in the middle of the rope.
+- **Troop:** they scowl, and blink in their own time. Machines have eyes too: the cannon glares, the mill's pit is a
+  mouth, the market's awning bites, something waits under the Lychgate.
+- **Horrors:** the hole under them is a mouth ringed with fangs, and one veined eye sits above the tower.
+- Modifiers (mold, chains, boils, cracks, horns) are drawn over the face and must stay readable on top of it.
 - Your lives are a skull full of blood that drains as balloons get through.
 - The font, "Rootcarve", is drawn for this game: Roman capitals with cut serifs, small capitals instead of lowercase.
 
-### Ten candidate looks
+### The ten candidate looks
 
-Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in render.h). The game still
-uses its own look; the tests `theme1` to `theme10` render the same moment in each, so one can be picked. Rules never change with the look.
+Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in render.h, now 5). The tests
+`theme1` to `theme10` still render the same moment in each, and `theme0` the old clay and iron one. Rules never change with the look.
 
 1. Woodcut: black engraving lines on aged paper, tinted by hand.
 2. Stained Glass: jewel-colored panes in lead with the sun behind them.

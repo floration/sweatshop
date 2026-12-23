@@ -173,9 +173,10 @@ vec4 comic(int m, int t, float d, vec2 p, vec2 h, vec2 g, vec4 c, vec3 N, float 
   if (m == 21) { float r = length(q) + (fbm(p * 0.075 + T * 0.2) - 0.5) * 0.8; vec3 f = r > 0.66 ? BLK : mix(vec3(0.95), pop(fC0.rgb), dots(w, 4.6, 0.4 + 0.4 * q.y)); return vec4(f, fC0.a * step(r, 0.76)); }
   if (m == 9) { float a = noise(w * vec2(0.022, 0.075) + vec2(T * 0.2, 0.0)); vec3 f = vec3(0.05, 0.42, 0.72); f = mix(f, vec3(0.03, 0.16, 0.42), dots(w, 5.0, smoothstep(0.35, 0.8, fbm(w * 0.02 + 5.0)))); f = mix(f, BLK, smoothstep(0.022, 0.008, abs(a - 0.40))); f = mix(f, vec3(0.80, 0.97, 1.0), smoothstep(0.75, 0.77, a)); return vec4(f, c.a); }
   if (m == 11) { float n = noise(w * 0.05 + T * 0.1); return vec4(n > 0.62 ? vec3(1.0, 0.90, 0.20) : n > 0.42 ? vec3(0.98, 0.42, 0.05) : vec3(0.72, 0.06, 0.05), c.a); }
-  if (m == 18) { if (L < 0.30) return vec4(BLK, c.a); float n = fbm(w * 0.022 + 9.0); vec3 f = mix(vec3(0.97, 0.89, 0.70), vec3(0.80, 0.56, 0.45), dots(w, 5.0, smoothstep(0.42, 0.85, n) * 0.8)); vec2 id = floor(w / 21.0), k = w - (id + 0.5) * 21.0 - (vec2(hash(id + 7.0), hash(id + 19.0)) - 0.5) * 12.0; if (hash(id) > 0.62) f = mix(f, BLK, clamp(0.5 - (abs(length(k * vec2(0.7, 1.2)) - 2.0) - 0.4 - step(k.y, 0.0) * -0.4) / pc.misc.x, 0.0, 1.0)); return vec4(f, c.a); }
-  if (isGround(m) || (m == 15 && h.x > 300.0)) {
-    float n = fbm(w * 0.011 + 2.0); vec3 a = m == 10 ? vec3(0.53, 0.62, 0.27) : pop(c.rgb), b = m == 10 ? vec3(0.23, 0.17, 0.37) : a * vec3(0.45, 0.4, 0.6); vec3 f = mix(a, b, dots(w, 6.2, smoothstep(0.30, 0.72, n) * 0.95));
+  bool field = t == 0 && h.x > 120.0 && h.y > 80.0;  // a whole map's ground, or its small picture
+  if (m == 18 && !field) { if (L < 0.30) return vec4(BLK, c.a); float n = fbm(w * 0.022 + 9.0); vec3 f = mix(vec3(0.97, 0.89, 0.70), vec3(0.80, 0.56, 0.45), dots(w, 5.0, smoothstep(0.42, 0.85, n) * 0.8)); vec2 id = floor(w / 21.0), k = w - (id + 0.5) * 21.0 - (vec2(hash(id + 7.0), hash(id + 19.0)) - 0.5) * 12.0; if (hash(id) > 0.62) f = mix(f, BLK, clamp(0.5 - (abs(length(k * vec2(0.7, 1.2)) - 2.0) - 0.4 - step(k.y, 0.0) * -0.4) / pc.misc.x, 0.0, 1.0)); return vec4(f, c.a); }
+  if (isGround(m) || (m == 15 && field)) {
+    float n = fbm(w * 0.011 + 2.0); vec3 a = m == 10 ? vec3(0.53, 0.62, 0.27) : m == 18 ? pop(c.rgb) * 1.35 + 0.05 : m == 17 ? mix(pop(c.rgb), vec3(0.90, 0.87, 0.80), 0.62) : pop(c.rgb), b = m == 10 ? vec3(0.23, 0.17, 0.37) : a * (m == 17 ? vec3(0.74, 0.70, 0.80) : vec3(0.45, 0.4, 0.6)); vec3 f = mix(a, b, dots(w, 6.2, smoothstep(0.30, 0.72, n) * 0.95));
     vec2 k = tufts(w, 34.0, 0.38); f = mix(f, BLK, k.x); return vec4(f, c.a);
   }
   if (m == 19) { vec3 f = mix(vec3(0.36, 0.13, 0.42), vec3(0.17, 0.06, 0.25), dots(w, 7.0, clamp(w.y / 720.0, 0.05, 0.95))); return vec4(f, 1.0); }

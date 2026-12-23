@@ -87,7 +87,7 @@ static void panel(float x, float y, float w, float h, Col a = CREAM, float out =
 static bool button(float x, float y, float w, float h, const char* s, int col, float size = 14, bool on = true) {
     bool hv = on && over(x, y, w, h), off = !on || col == C_OFF; Col c = rgb(on ? col : C_OFF); if (hv) c = mixc(c, rgb(0xC27638), 0.30f);
     box(x + w / 2, y + h / 2, w / 2, h / 2, 1, c, rgb(off && !hv ? 0x5A402F : hv ? 0xD1A36D : 0x986131), M_BUTTON, 2);
-    if (s && *s) { float tw = textW(s, size, 1.1f), room = w - 20; if (tw > room) size *= room / tw; text(x + w / 2, y + h / 2 - size / 2, s, size, rgb(hv ? 0xEDF5F4 : off ? 0xA8996B : 0xDCD483), 0, 1.1f, 1.6f); }  // a long label shrinks to fit
+    if (s && *s) { float tw = textW(s, size, 1.1f), room = w - 20; if (tw > room) size *= room / tw; text(x + w / 2, y + h / 2 - size / 2, s, size, rgb(hv ? 0xEDF5F4 : off ? 0xC8BC94 : 0xF0E8A8), 0, 1.1f, 1.6f); }  // a long label shrinks to fit
     if (hv && IN.click) { IN.click = false; snd(SFX_CLICK); return true; } return false;
 }
 static void coin(float x, float y, float r) { for (int i = 0; i < 4; i++) { static const float q[4][2] = {{-0.55f, 0.35f}, {0.55f, 0.42f}, {-0.1f, 0.05f}, {0.15f, -0.45f}}; ell(x + q[i][0] * r, y + q[i][1] * r, r * 0.72f, r * 0.48f, rgb(0xD3B56A), rgb(0x9A7D2D), M_METAL, 1.2f).seed = i * 0.3f; } }  // a little heap
@@ -132,7 +132,9 @@ static std::string levelBrings(int lv) {
     if (lv == MISSION_LEVEL) return "missions and vows"; for (auto& h : HE) if (h.level == lv) return h.name; for (int i = 1; i < 3; i++) if (RELIC_LEVEL[i] == lv) return i == 1 ? "relics two deep" : "relics three deep"; return "";
 }
 static void troopPanel(float x, float y, float w, bool gain) {  // 80 high
-    panel(x, y, w, 80); const int lv = troopLevel(); text(x + 14, y + 12, fmt("Level %d", lv).c_str(), 14, BROWN, -1, 1.3f); fitText(x + 24 + textW(fmt("Level %d", lv).c_str(), 14, 1.3f), y + 14, gain && G.xpGain >= 1 ? fmt("+%s XP", money(G.xpGain).c_str() + 1).c_str() : TITLE[lv / 5], 11, K(0x7C1010), w - 80 - textW(fmt("Level %d", lv).c_str(), 14, 1.3f) - textW(gain && g_wonBones && G.won ? fmt("+%d", g_wonBones).c_str() : money(g_bones).c_str() + 1, 14, 1.3f));
+    panel(x, y, w, 80); const int lv = troopLevel(); text(x + 14, y + 12, fmt("Level %d", lv).c_str(), 14, BROWN, -1, 1.3f);
+    const std::string side = gain && G.xpGain >= 1 ? fmt("+%s XP", money(G.xpGain).c_str() + 1) : std::string(TITLE[lv / 5]); const float room = w - 80 - textW(fmt("Level %d", lv).c_str(), 14, 1.3f) - textW(gain && g_wonBones && G.won ? fmt("+%d", g_wonBones).c_str() : money(g_bones).c_str() + 1, 14, 1.3f);
+    if (textW(side.c_str(), 11, 1.15f) < room * 1.5f) fitText(x + 24 + textW(fmt("Level %d", lv).c_str(), 14, 1.3f), y + 14, side.c_str(), 11, K(0x7C1010), room);  // left out when it would shrink to a speck
     const std::string b = gain && g_wonBones && G.won ? fmt("+%d", g_wonBones) : money(g_bones).substr(1); text(x + w - 14, y + 12, b.c_str(), 14, gain && g_wonBones && G.won ? K(C_MOSS) : BROWN, 1, 1.3f); bones(x + w - 30 - textW(b.c_str(), 14, 1.3f), y + 19, 9, 0);
     if (lv >= MAXLEVEL) { text(x + 14, y + 40, "Nobody has buried more.", 11, K(C_MOSS), -1, 1.15f); xpBar(x + 14, y + 63, w - 28, 1); return; }
     int nx = lv + 1; while (nx < MAXLEVEL && levelBrings(nx).empty()) nx++; const std::string s = levelBrings(nx).empty() ? fmt("%d XP to level %d", (int)ceil(troopNeed(lv + 1) - g_troop), lv + 1) : fmt("Level %d: %s", nx, levelBrings(nx).c_str());
@@ -219,8 +221,8 @@ static void screenTitle() {
     if (g_hasSave && button(64, 274, 200, 44, "New game", C_BLUE, 15)) g_scr = SC_MAPS;
     if (button(64, g_hasSave ? 330.f : 274.f, 200, 44, doneIn(0, NMIS) < NMIS ? fmt("Missions %d/%d", doneIn(0, NMIS), (int)NMIS).c_str() : "Missions", C_RED, 15)) g_scr = SC_MISSIONS;
     if (button(64, g_hasSave ? 386.f : 330.f, 200, 44, "How to play", C_ORANGE, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 4; }
-    if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 386, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
-    if (altarCalls()) glow(1116, 352, 130, rgb(0xE8B040, 0.55f)); if (button(1016, 330, 200, 44, "Bone Altar", C_GO, 15)) { g_scr = SC_ALTAR; g_back = SC_TITLE; }
+    if (altarCalls()) glow(1116, 352, 130, rgb(0xE8B040, 0.55f)); if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 386, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
+    if (button(1016, 330, 200, 44, "Bone Altar", C_GO, 15)) { g_scr = SC_ALTAR; g_back = SC_TITLE; }
     troopPanel(1016, 624, 244, false); panel(20, 580, 244, 124); focusButton(34, 592, 216, 30); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
 }
 static const int MEDAL[NDIFF][2] = {{0xD89058, 0xA86030}, {0xD8E0F0, 0x98A4C0}, {0xFFD040, 0xF0A020}, {0xE02828, 0x8C1010}, {0x50D8B8, 0x1C7868}, {0xB868FF, 0x5820A0}};  // a star's two colors for each setting
@@ -275,16 +277,16 @@ static void screenVows() {
     if (button(790, 640, 130, 44, "Forget all", C_RED, 13, n > 0)) { g_vows = 0; g_goAsk = false; } if (button(930, 640, 150, 44, "Three at random", C_BLUE, 13)) surpriseVows(); if (button(1090, 640, 146, 44, "Done", C_GO, 17) || IN.key[VK_RETURN]) { g_scr = SC_MAPS; saveSettings(); IN.key[VK_RETURN] = false; }
 }
 static void screenMaps() {
-    bgWall(); text(640, 24, "Pick a map", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
+    bgWall(); glow(252 + g_pickMap % 3 * 388.f, 207 + g_pickMap % 6 / 3 * 262.f, 300, rgb(0xD3B56A, 0.6f)); if (altarCalls()) glow(838, 41, 120, rgb(0xE8B040, 0.55f)); if (missionsOpen() && vowCount(g_vows)) glow(1010, 41, 150, rgb(0xC01818, 0.6f)); /* lights go behind every button */ text(640, 24, "Pick a map", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
     if (button(1112, 22, 144, 38, "Missions", C_RED, 14)) { g_scr = SC_MISSIONS; g_goAsk = false; return; }
-    if (altarCalls()) glow(838, 41, 120, rgb(0xE8B040, 0.55f)); if (button(768, 22, 140, 38, "Bone Altar", C_GO, 13)) { g_scr = SC_ALTAR; g_back = SC_MAPS; g_goAsk = false; return; }
+    if (button(768, 22, 140, 38, "Bone Altar", C_GO, 13)) { g_scr = SC_ALTAR; g_back = SC_MAPS; g_goAsk = false; return; }
     if (!missionsOpen()) { if (button(918, 22, 184, 38, fmt("Vows: level %d", (int)MISSION_LEVEL).c_str(), C_OFF, 13)) say(fmt("Vows open at troop level %d", (int)MISSION_LEVEL)); g_vows = 0; }
-    else { const int n = vowCount(g_vows); if (n) glow(1010, 41, 150, rgb(0xC01818, 0.6f)); if (button(918, 22, 184, 38, n ? fmt("%d %s, %+d%% XP", n, n == 1 ? "vow" : "vows", vowPct(g_vows)).c_str() : "Vows", n ? C_ORANGE : C_BLUE, 14)) { g_scr = SC_VOWS; g_goAsk = false; return; } }
+    else { const int n = vowCount(g_vows); if (button(918, 22, 184, 38, n ? fmt("%d %s, %+d%% XP", n, n == 1 ? "vow" : "vows", vowPct(g_vows)).c_str() : "Vows", n ? C_ORANGE : C_BLUE, 14)) { g_scr = SC_VOWS; g_goAsk = false; return; } }
     int page = g_pickMap / 6; for (int k = 0; k < NMAPS / 6; k++) if (button(150 + k * 122.f, 22, 114, 38, fmt("Maps %d-%d", k * 6 + 1, k * 6 + 6).c_str(), k == page ? C_GO : C_OFF, 13) && k != page) { g_pickMap = k * 6 + g_pickMap % 6; g_goAsk = false; }
     if ((IN.key[VK_LEFT] && page > 0) || (IN.key[VK_RIGHT] && page < NMAPS / 6 - 1)) { g_pickMap += IN.key[VK_LEFT] ? -6 : 6; g_goAsk = false; snd(SFX_CLICK); } page = g_pickMap / 6;
     Game keep; std::swap(keep, G);
     for (int i = page * 6; i < page * 6 + 6; i++) {
-        float x = 70 + (i % 3) * 388.f, y = 82 + (i % 6 / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; Col pc = on ? rgb(0xD8B868) : hv ? rgb(0xD0B080) : rgb(0xA88C60); if (on) glow(x + w / 2, y + h / 2, 300, rgb(0xD3B56A, 0.6f)); panel(x, y, w, h, pc);
+        float x = 70 + (i % 3) * 388.f, y = 82 + (i % 6 / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; Col pc = on ? rgb(0xD8B868) : hv ? rgb(0xD0B080) : rgb(0xA88C60); panel(x, y, w, h, pc);
         G.map = i; G.lives = G.livesMax = 100; buildPaths(); { Push p(at(x + 44, y + 10, 0, 0.276f)); g_thumb = true; drawMapGround(g_t); g_thumb = false; drawCamp(MD[i].baseX, MD[i].baseY, 1, g_t, 0); drawMapOver(); }
         { box(x + 26.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); box(x + 337.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); }  // the path starts outside the picture: tuck the ends away
         for (int k = -1; k <= 1; k += 2) { box(x + 182 + k * 139.5f, y + 109.4f, 2, 101, 0, INK, INK); box(x + 182, y + 109.4f + k * 100.5f, 141, 2, 0, INK, INK); }
@@ -325,7 +327,7 @@ static void prizeArt(int m) {
 static int g_misPage = 0;
 static void screenMissions() {
     bgWall(); music(0, 66, -5, 1); text(810, 24, g_misPage == 2 ? "Lost Causes" : "Missions", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; return; } if (button(1112, 22, 144, 38, "Pick a map", C_BLUE, 14)) { g_scr = SC_MAPS; return; }
-    static const int first[] = {0, 8, UNMIS, NMIS}; const int pages = 3; for (int k = 0; k < pages; k++) { const int a = first[k] + 1, b = first[k + 1]; bool news = false, tried = false; for (int i = a - 1; i < b; i++) { news |= misOpen(i) && !unlocked(i); tried |= unlocked(i) || g_misBest[i] > 0; } if (k == 2) news &= !tried; /* the Lost Causes only call until the first try */ if (news && k != g_misPage) glow(207 + k * 122.f, 41, 100, rgb(0xE8B040, 0.55f)); if (button(150 + k * 122.f, 22, 114, 38, k == 2 ? "Lost Causes" : fmt("%d to %d", a, b).c_str(), k == g_misPage ? C_GO : C_OFF, k == 2 ? 11.5f : 13.f)) g_misPage = k; }
+    static const int first[] = {0, 8, UNMIS, NMIS}; const int pages = 3; for (int k = 0; k < pages; k++) { const int a = first[k] + 1, b = first[k + 1]; bool news = false, tried = false; for (int i = a - 1; i < b; i++) { news |= misOpen(i) && !unlocked(i); tried |= unlocked(i) || g_misBest[i] > 0; } if (k == 2) news &= !tried; /* the Lost Causes only call until the first try */ if (news && k != g_misPage) glow(207 + k * 122.f, 41, 62, rgb(0xE8B040, 0.55f)); if (button(150 + k * 122.f, 22, 114, 38, k == 2 ? "Lost Causes" : fmt("%d to %d", a, b).c_str(), k == g_misPage ? C_GO : C_OFF, k == 2 ? 11.5f : 13.f)) g_misPage = k; }
     if (IN.key[VK_LEFT] && g_misPage > 0) { g_misPage--; snd(SFX_CLICK); } else if (IN.key[VK_RIGHT] && g_misPage < pages - 1) { g_misPage++; snd(SFX_CLICK); }
     const int from = first[g_misPage], to = first[g_misPage + 1]; for (int i = from; i < to; i++) {
         const MisDef& m = MI[i]; float x = 30 + (i % 4) * 308.f, y = to - from <= 4 ? 190.f : 80 + (i - from) / 4 * 316.f, w = 296, h = to - from <= 4 ? 344.f : 304.f; bool open = misOpen(i), done = unlocked(i); panel(x, y, w, h, open ? done ? rgb(0xB4A060) : CREAM : rgb(0x9C8878));
@@ -397,7 +399,7 @@ static void sideShop() {
         static const int cloth[] = {0x6D3E70, 0x497D2D, 0x314780, 0x8C3638, 0x7E652A}; box(x + w / 2, y + h / 2, w / 2, h / 2, 1, g_place == i ? rgb(0xD3B56A) : can ? rgb(cloth[i % 5]) : rgb(0x30282C), rgb(hv || g_place == i ? 0xCB9551 : 0x614C4F), M_NICHE, 1.6f);
         { Push p(at(x + w / 2, y + 31, 0, i == T_TITAN ? 0.74f : i >= T_GATE && i != T_OMEN ? 0.9f : 0.98f, locked || banned ? 0.2f : can ? 1 : 0.45f)); drawTower(i, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
         if (locked) { ring(x + w / 2, y + 23, 6.5f, 3, rgb(0xA8996B), PI / 2, 0, 1.3f, M_METAL); box(x + w / 2, y + 33, 10, 8, 2, rgb(0xA8996B), rgb(0x5C4A30), M_METAL, 1.5f); ell(x + w / 2, y + 32, 2, 2.4f, INK, INK); }  // a padlock
-        { const std::string lb = locked ? towerMission(i) >= 0 ? "mission" : i == T_HERO ? fmt("level %d", HE[H_MARROW].level) : fmt("%d bones", BONE_COST[i]) : banned ? G.mission >= 0 ? "not here" : kindBanned(G.vows, i) ? "forsworn" : "not drawn" : gone ? "placed" : wet ? "no water" : open ? "pick one" : money(c); const float tw = textW(lb.c_str(), 11, 1.2f), sz = tw > w - 8 ? 11 * (w - 8) / tw : 11; text(x + w / 2, y + 67 - sz, lb.c_str(), sz, rgb(can ? 0xDCD483 : 0x8B6D4C), 0, 1.2f, 1.8f); } text(x + 7, y + 7, std::string(1, TD[i].key).c_str(), 9, rgb(can ? 0xAF9280 : 0x765D5F), -1, 1.1f, 1.4f);
+        { const std::string lb = locked ? towerMission(i) >= 0 ? "mission" : i == T_HERO ? fmt("level %d", HE[H_MARROW].level) : fmt("%d bones", BONE_COST[i]) : banned ? G.mission >= 0 ? "not here" : kindBanned(G.vows, i) ? "forsworn" : "not drawn" : gone ? "placed" : wet ? "no water" : open ? "pick one" : money(c); const float tw = textW(lb.c_str(), 11, 1.2f), sz = tw > w - 8 ? 11 * (w - 8) / tw : 11; text(x + w / 2, y + 67 - sz, lb.c_str(), sz, rgb(can ? 0xDCD483 : 0x8B6D4C), 0, 1.2f, 1.8f); } text(x + 7, y + 7, std::string(1, TD[i].key).c_str(), 10, rgb(can ? 0xFFF4D0 : 0x9C8890), -1, 1.2f, 1.8f);
         if (hv) { tip = i; if (IN.click) { IN.click = false; if (why) say(why); else if (open) openChooser(); else if (!can) say("Not enough money yet"); else { g_place = i; g_dragging = true; snd(SFX_CLICK); } } }
     }
     if (tip >= 0) tooltip(tip);
