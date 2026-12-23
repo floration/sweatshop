@@ -27,27 +27,32 @@ HEROES
     Captain Marrow   good at everything       Old Penny       finds money
     Sister Cinder    burns crowds             The Headsman    kills beasts
     Brother Tallow   makes others faster      Nana Midnight   throws balloons back in time
-  Captain Marrow joins at 35 bones, the last one at 480.
+  Captain Marrow joins at troop level 2, the last one at 18.
 
-BONES
-  You start with four towers: Cutthroat Chimp, Torment Wheel, Grave Cannon and Rime Macaque. Their upgrades stop at the third.
-  Every finished round earns bones: 2 on Easy, 3 on Normal, up to 7 on Oblivion. You keep them when you lose.
-  Bones open the other towers and heroes one by one, the fourth upgrades, and the missions. Nothing is spent, only the total counts.
-  520 bones open all of it. The title screen shows what comes next.
+XP, LEVELS AND BONES
+  You start with four towers: Cutthroat Chimp, Torment Wheel, Grave Cannon and Rime Macaque, with their first upgrades.
+  Tower XP: every finished round pays some, won or lost. The towers on the map share it by the money in them, and each kind
+  keeps its own. Six ranks open the second, third and fourth upgrades, then the legend and fifths, then the horror.
+  Troop level: the same rounds, for the whole troop. Levels bring heroes, missions, vows and deeper relics.
+  Bones: only for winning. The first win on each map and difficulty pays most, a repeat a fifth. Missions pay too, and so do
+  vows kept on a harder setting than before. Spend them at the Bone Altar, on the title and map screens:
+    ten more towers, in any order, for 10 to 80 bones
+    eight relics, three deep: small upgrades for good, such as more starting money. They do nothing on Oblivion and in missions.
+  Progress from older versions carries over by itself.
 
 VOWS
-  Extra rules for a normal game, on top of the difficulty. "Vows" on the map screen, open from 72 bones on.
+  Extra rules for a normal game, on top of the difficulty. "Vows" on the map screen, open from troop level 4 on.
   Swear as many of the twenty as you like, or let the game pick three. Some of them:
     Rotten Coin: inflation, everything gets 2% more expensive every round
     Flesh Only and Iron Only: only the animals, or only the machines
     Drawn Lots: six random towers, different every game
     Forsaken: no hero      Last Candle: one life      Broken Bell: a pause only after every tenth round
-  Hard vows earn more bones per round. Two are mercies that make it easier: fewer bones, and no medal for winning.
+  Hard vows earn more XP per round. Two are mercies that make it easier: less XP, and no medal or bones for winning.
   Every vow you win with gets a star in the color of the difficulty. In a game, point at the map's name to see your vows.
 
 MISSIONS
-  Eight short games with one odd rule each. The first two open at 72 bones, and every one you finish opens the next.
-  A mission lends you every tower and fourth upgrade that bones would open.
+  Eight short games with one odd rule each. The first two open at troop level 4, and every one you finish opens the next.
+  A mission lends you every tower, hero and rank you don't have yet.
   Finishing one unlocks something for every game after that:
     three new towers (Kennel Howler, Soul Jar, Hook Colobus)
     a third upgrade path for every tower. Two of the three can be used, and one of them past the second upgrade.
@@ -73,7 +78,7 @@ CONTROLS
   F11 or Alt+Enter  fullscreen
 
 SAVES
-  The game saves between rounds to grimtroop.sav. Settings, medals, bones and unlocks go to grimtroop.cfg, both next to the exe.
+  The game saves between rounds to grimtroop.sav. Settings, medals, XP, bones and unlocks go to grimtroop.cfg, both next to the exe.
   This game used to be called Pop Troop, and Timmy before that. Saves and medals from both are picked up if they are in
   the same folder. Close the old version first.
 
@@ -90,8 +95,9 @@ BUILDING
   src\test.h    the self-test
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-9 draw every screen
-  without a window (4 also checks the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain balloons), vows plays 312 games with them, sound0-6 measure the sounds and tunes, balance lets bots
-  play 997 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
+  without a window (4 also checks XP, bones, relics, the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain
+  balloons), vows plays 312 games with them, sound0-6 measure the sounds and tunes, balance lets bots play 1147 games
+  and three careers from the very first game on, and tries 200 made-up plans on every mission. Results go to
   test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

@@ -187,59 +187,83 @@ both come back twice as fast. Every level that changes how a hero fights also ch
 
 | Hero | Cost | Joins at | Reason to pick | Abilities | Hole |
 |---|---|---|---|---|---|
-| Captain Marrow | $500 | 35 bones | a bit of everything | Dread Horn hurts and stuns all; Blood Oath makes every tower faster | never the best at anything |
-| Sister Cinder | $600 | 110 | crowds | Rain of Ash burns the whole map; Path of Coals burns the last stretch | white balloons until level 5; beasts |
-| Brother Tallow | $650 | 174 | makes a cluster of good towers better | Vigil gives sight and lifts stuns and curses; Candle Mass doubles speed in the light | barely fights, and the light is small |
-| Old Penny | $700 | 300 | money | Rob the Dead doubles pay for pops; Old Debts pays for every round so far | worst fighter, worthless if hired late |
-| The Headsman | $650 | 350 | beasts and bosses | The Drop cuts the strongest one; Death Sentence makes all of them take more | one axe at a time, crowds walk past |
-| Nana Midnight | $600 | 480 | time | Stopped Clock freezes; Yesterday throws everything back | hardly pops anything |
+| Captain Marrow | $500 | level 2 | a bit of everything | Dread Horn hurts and stuns all; Blood Oath makes every tower faster | never the best at anything |
+| Sister Cinder | $600 | 6 | crowds | Rain of Ash burns the whole map; Path of Coals burns the last stretch | white balloons until level 5; beasts |
+| Brother Tallow | $650 | 8 | makes a cluster of good towers better | Vigil gives sight and lifts stuns and curses; Candle Mass doubles speed in the light | barely fights, and the light is small |
+| Old Penny | $700 | 11 | money | Rob the Dead doubles pay for pops; Old Debts pays for every round so far | worst fighter, worthless if hired late |
+| The Headsman | $650 | 14 | beasts and bosses | The Drop cuts the strongest one; Death Sentence makes all of them take more | one axe at a time, crowds walk past |
+| Nana Midnight | $600 | 18 | time | Stopped Clock freezes; Yesterday throws everything back | hardly pops anything |
 
 - **Looks tell them apart by outline:** a big hat, a ring of fire, a candelabrum, a sack and spade, a wide axe, a pocket watch.
 - **Tallow's light has a visible edge,** because who stands in it is a rule. It stacks with War Drums, so the two are a pair.
 - **The clock never ticks faster than balloons recover** from being thrown back, so it can't hold a crowd in place forever.
 - The last pick is remembered, but the choice is always shown. The game is paused while you read.
 
-## Bones: the troop grows as you play
+## Progress: three things that grow
 
-A new player gets four towers and three upgrades per path. Every finished round earns bones (2 on Easy, one more for each
-harder setting), won or lost. Bones are never spent: the total opens the next step.
+One number used to open everything in a fixed order. Now each part of the game has its own, and each rewards something else:
+**using** a tower, **playing** at all, and **winning**.
 
-The first four each teach one thing: the Cutthroat is cheap, the Wheel wants a bend, the Cannon handles iron, the Rime
-Macaque helps the others. Together they can win Easy on every map.
+A new player gets four towers with their first upgrades. Each teaches one thing: the Cutthroat is cheap, the Wheel wants a
+bend, the Cannon handles iron, the Rime Macaque helps the others.
 
-| Bones | Opens |
+**Tower XP.** Every finished round pays XP, 10 plus 2 for each round number, times 1 on Easy up to 2 on Oblivion. The kinds of
+tower on the map share it by the money in them. Each kind keeps its own and climbs six ranks:
+
+| Rank | XP | Opens for that kind |
+|---|---|---|
+| I | 0 | first upgrades |
+| II | 30 | second upgrades |
+| III | 120 | third upgrades |
+| IV | 1,000 | fourth upgrades |
+| V | 4,000 | its legend, and fifth upgrades once their mission is done |
+| VI | 12,000 | its horror, once that mission is done |
+
+- **By money, not by pops,** so slowers, drums and markets learn as well as killers do.
+- **The first two ranks come within a few rounds,** so the first game already teaches how it works.
+- **Ranks count at once,** in the middle of a game.
+
+**Troop level.** The troop gets the same XP, all of it. Levels go to 50 and never stop anyone from playing a map.
+
+| Level | Brings |
 |---|---|
-| 0 | Cutthroat Chimp, Torment Wheel, Grave Cannon, Rime Macaque |
-| 8 | Reaper Lemur |
-| 20 | Deadeye Baboon |
-| 35 | Captain Marrow |
-| 52 | Blight Tamarin |
-| 72 | fourth upgrades for the first four, and the missions |
-| 96 | Ferryman |
-| 110 | Sister Cinder |
-| 124 | Mandrill Warlock |
-| 156 | Carrion Flyer |
-| 174 | Brother Tallow |
-| 192 | fourth upgrades for Reaper, Deadeye and Blight |
-| 232 | Stake Mill |
-| 276 | Black Market |
-| 300 | Old Penny |
-| 324 | War Drums |
-| 350 | The Headsman |
-| 378 | fourth upgrades for Ferryman, Warlock and Flyer |
-| 440 | Dread Gorilla |
-| 480 | Nana Midnight |
-| 520 | fourth upgrades for everyone else |
+| 2 | Captain Marrow |
+| 4 | missions and vows |
+| 6, 8, 11, 14, 18 | Cinder, Tallow, Penny, the Headsman, Nana |
+| 8 and 16 | the second and third depth of relics |
+| every one | 1% more tower XP. Every fifth has a new title |
 
-- **Losing still counts.** Whoever is stuck gets new tools instead of the same wall again.
-- **New towers join mid-game,** so the reward can be used right away. The first comes after four rounds on Easy.
-- **You always see what is next:** on the title screen, after a game, and on every locked tower and upgrade.
-- **Missions lend the whole troop.** Their rules were balanced around all fourteen towers.
+**Bones** are money now, and only winning pays them.
+
+| Win | Bones |
+|---|---|
+| A map for the first time, Easy to Oblivion | 10, 20, 35, 60, 90, 150. Medium maps pay 20% more, tricky ones 40%, expert ones 80% |
+| The same map and setting again | a fifth of that |
+| A mission | 25 for the first, up to 60 for the last. 5 when repeated |
+| A vow kept on a harder setting than before | 3 for each color its star climbs |
+| Anything with a mercy | nothing |
+
+**The Bone Altar** sells the other ten towers, from 10 bones (Reaper Lemur) to 80 (Dread Gorilla), in any order. It also sells
+eight relics, each three deep for 10, 25 and 50 bones:
+
+| Relic | Each depth adds | Relic | Each depth adds |
+|---|---|---|---|
+| Dead Man's Purse | $50 at the start | Collection Plate | $10 a round |
+| Stacked Coffins | 5% lives | Crooked Scales | 1% off every price |
+| Whetstone | 2% speed | War Stories | 10% hero XP |
+| Crow's Eye | 2% reach | Old Books | 5% XP |
+
+- **Relics do nothing on Oblivion,** so the last setting is the same for everyone. They do nothing in missions either.
+- **Losing still counts:** XP comes round by round, so whoever is stuck gets deeper upgrades and heroes, only no bones.
+- **Repeats pay little,** so the way to more bones is a new map, a harder setting or a vow, not the easiest map again.
+- **You always see what is missing:** on every locked tower and upgrade, on the title screen and after a game.
+- **Missions lend the whole troop,** every rank and hero included. Their rules were balanced around all fourteen towers.
+- **Old progress carries over.** Everything the old bones had opened stays open, and past wins are paid out in new bones.
 
 ## Vows: rules you add yourself
 
 The difficulty decides how hard a game is. Vows decide in what way. Before a game you swear to any number of twenty, on a
-screen next to the map picker, and they hold until that game is over. They open together with the missions, at 72 bones.
+screen next to the map picker, and they hold until that game is over. They open together with the missions, at troop level 4.
 
 | Money | | Troop | | Camp | | Balloons | |
 |---|---|---|---|---|---|---|---|
@@ -251,9 +275,9 @@ screen next to the map picker, and they hold until that game is over. They open 
 
 - **Each one breaks a habit.** Inflation punishes saving up, the tax punishes hoarding, the lots punish always building the
   same thing. A vow that only made numbers bigger would be another difficulty.
-- **The percentage is extra bones per round,** so a harder game also opens the troop sooner. It follows what the vow costs the bots.
-- **Mercies** go the other way. They earn fewer bones, and a win gives no medal, no record and no star.
-- **Every vow you win with gets a star** in the color of the setting, so there is something to come back for.
+- **The percentage is extra XP per round,** so a harder game also teaches the troop faster. It follows what the vow costs the bots.
+- **Mercies** go the other way. They earn less XP, and a win gives no medal, no record, no star and no bones.
+- **Every vow you win with gets a star** in the color of the setting, and 3 bones for every color it climbs.
 - **Drawn Lots is random, not cruel:** each draw has a cheap fighter, something that can learn to pop iron, and something that
   can learn true sight, if the player has any.
 - Pairs that cancel out replace each other: flesh and iron, haste and heavy air, empty purse and full coffin.
@@ -263,7 +287,7 @@ screen next to the map picker, and they hold until that game is over. They open 
 ## Missions
 
 Short games, 7 to 20 rounds, each with one odd rule. Finishing one unlocks something for every game from then on. Two open
-at 72 bones and each one you finish opens the next, so there is always a choice when one won't budge.
+at troop level 4 and each one you finish opens the next, so there is always a choice when one won't budge.
 
 | Mission | Rule | What the rule asks | Unlocks |
 |---|---|---|---|
@@ -397,7 +421,8 @@ maps. The bots buy from a fixed list and never react, so they are a floor for wh
   possible. The same builds also play Easy on to round 150.
 - No single tower wins Normal.
 - Missions: 200 made-up build plans play each one. Somewhere around one in ten should win, with different towers.
-- From zero bones, a sensible mix of the first four wins Easy on every map, and one kind of cheap tower does not.
+- In a very first game, a sensible build of the first four wins Easy on nearly every map, and cheap towers alone do not.
+- Every relic together should help on the middle settings and must change nothing on Oblivion.
 - With everything unlocked, the same five builds should do better in the late game, but not walk through it.
 
 The current numbers are in `REVIEW.md`; a self-test build writes fresh ones to `test_results\balance.txt`.

@@ -38,6 +38,7 @@ struct Game {
     float cdCry = 0, cdRally = 0, rallyT = 0; long long pops = 0; double earned = 0; int lastLeak = 0; float time = 0, bannerT = 0, shake = 0, leakT = 0; int spawnAlt = 0; double lastIncome = 0;
     double dmgBy[T_COUNT] = {}; int mission = -1; bool jars = false; float bulk = 1, back = 0.7f;
     uint32_t vows = 0, draw = 0;  // what was sworn before this game, and which towers the lots gave
+    double xpGain = 0;  // what the troop has earned in this game, for the last screen
     int hero = -1; float vigilT = 0, massT = 0, robT = 0, markT = 0;  // which hero this game has, -1 until one is placed, and how long the abilities of the others still last
 };
 static Game G;
@@ -46,19 +47,21 @@ static Game G;
 static uint32_t g_unl = 0;  // one bit per finished mission. The tests play with it empty and with it full.
 static bool unlocked(int u) { return g_unl >> u & 1; }
 static bool thirdOpen(int t) { return t != T_HERO && unlocked(t <= T_SNIPER ? UN_THIRD_A : UN_THIRD_B); }
-static int g_bones = 0;  // what all the rounds ever finished have earned. The older tests play with plenty.
-static int bonesFor(int t, bool fourth) { if (!fourth && STARTERS >> t & 1) return 0; for (auto& s : STEP) if ((fourth ? s.fourths : s.towers) >> t & 1) return s.bones; return 0; }
-static int stepNow() { int n = 0; while (n < NSTEP && g_bones >= STEP[n].bones) n++; return n; }  // how many steps are done
+static int g_bones = 0, g_relic[NRELIC] = {}; static uint32_t g_own = STARTERS; static double g_txp[T_COUNT] = {}, g_troop = 0;  // bones to spend, relics bought, towers bought, XP of each kind, XP of the whole troop
 static bool lent() { return G.mission >= 0; }  // a mission lends the whole troop, so it plays the same for everyone
-static bool fourthOpen(int t) { return lent() || g_bones >= bonesFor(t, true); }
-static int topTier(int t) { return !fourthOpen(t) ? 3 : unlocked(t <= T_SNIPER ? UN_FIVE_A : UN_FIVE_B) ? 5 : 4; }
+static int troopLevel() { int n = 1; while (n < MAXLEVEL && g_troop >= troopNeed(n + 1)) n++; return n; }
+static int towerRank(int t) { int n = 1; while (n < NRANK && g_txp[t] >= RANK_XP[n]) n++; return n; }
+static bool rankAtLeast(int t, int n) { return lent() || towerRank(t) >= n; }
+static int fullTier(int t) { return unlocked(t <= T_SNIPER ? UN_FIVE_A : UN_FIVE_B) ? 5 : 4; }  // as deep as this kind could ever go so far
+static int topTier(int t) { return lent() ? fullTier(t) : tmin(towerRank(t), fullTier(t)); }
 static int towerMission(int t) { return t == T_HOUND ? UN_HOUND : t == T_JAR ? UN_JAR : t == T_HOOK ? UN_HOOK : -1; }
-static bool towerOpen(int t) { return towerMission(t) >= 0 ? unlocked(towerMission(t)) : lent() || g_bones >= bonesFor(t, false); }
 static int g_heroPick = H_MARROW;  // the one picked last. It counts until the game has a hero of its own.
-static bool heroOpen(int k) { return lent() || g_bones >= HE[k].bones; }
+static bool heroOpen(int k) { return lent() || troopLevel() >= HE[k].level; }
+static bool towerOpen(int t) { return towerMission(t) >= 0 ? unlocked(towerMission(t)) : t == T_HERO ? heroOpen(H_MARROW) : lent() || (g_own >> t & 1); }
+static bool relicsWork() { return G.mission < 0 && G.diff < NDIFF - 1; }  // never on the last difficulty
+static int relic(int r) { return relicsWork() ? g_relic[r] * RELIC[r].by : 0; }
 static int heroKind() { return G.hero >= 0 ? G.hero : heroOpen(g_heroPick) ? g_heroPick : H_MARROW; }
 static int baseCost(int t) { return t == T_HERO ? HE[heroKind()].cost : TD[t].cost; }
-static int bonesPerRound() { return lent() ? 3 : 2 + G.diff; }
 // Vows. g_vows is what the player has picked for the next game, G.vows what this one is played with.
 static uint32_t g_vows = 0, g_drawSeed = 1;
 static bool vow(int v) { return G.vows >> v & 1; }
@@ -67,17 +70,25 @@ static int vowCount(uint32_t m) { int n = 0; for (int v = 0; v < NVOW; v++) n +=
 static bool vowMercy(uint32_t m) { for (int v = 0; v < NVOW; v++) if ((m >> v & 1) && VOW[v].pct < 0) return true; return false; }
 static bool kindBanned(uint32_t vows, int t) { if (t == T_HERO) return vows >> V_ALONE & 1; const bool mach = MACHINES >> t & 1; return mach ? vows >> V_FLESH & 1 : vows >> V_IRON & 1; }
 static bool vowBans(int t) { return kindBanned(G.vows, t) || (vow(V_LOTS) && t != T_HERO && !(G.draw >> t & 1)); }
-static int bonesGain(int round) { const int b = bonesPerRound() * (100 + vowPct(G.vows)); return b * round / 100 - b * (round - 1) / 100; }  // the odd halves add up over the rounds
+static double roundXp(int round) { return (10 + 2. * round) * (lent() ? 2.f : DIFF_XP[G.diff]) * (100 + vowPct(G.vows)) / 100 * (100 + relic(R_BOOKS)) / 100; }  // missions are short, so their rounds count double
+struct News { int tower, n; };  // a tower kind that reached rank n, or with tower -1 the troop that reached level n
+static std::vector<News> g_news;
+static void grantXp() {
+    const double x = roundXp(G.round); double in[T_COUNT] = {}, all = 0; const int lv = troopLevel(); G.xpGain += x;
+    for (auto& t : G.tw) if (t.alive && t.type != T_HERO) { in[t.type] += t.spent; all += t.spent; }
+    if (all > 0) for (int t = 0; t < T_COUNT; t++) if (in[t] > 0) { const int r = towerRank(t); g_txp[t] = tmin(g_txp[t] + x * (100 + lv) / 100 * in[t] / all, 1e9); if (!g_headless) for (int n = r + 1; n <= towerRank(t); n++) if (n < NRANK || unlocked(UN_HORROR)) g_news.push_back({t, n}); }
+    g_troop = tmin(g_troop + x, 1e9); if (!g_headless) for (int n = lv + 1; n <= troopLevel(); n++) g_news.push_back({-1, n});
+}
 static bool towerAllowed(int t) { return towerOpen(t) && !(G.mission >= 0 && (MI[G.mission].ban >> t & 1)) && !vowBans(t); }
 static bool misFlag(int f) { return G.mission >= 0 && (MI[G.mission].flags & f); }
 static int misDone() { int n = 0; for (int i = 0; i < NMIS; i++) n += unlocked(i); return n; }
-static bool missionsOpen() { return g_bones >= MISSION_BONES || g_unl; }
+static bool missionsOpen() { return troopLevel() >= MISSION_LEVEL || g_unl; }
 static bool misOpen(int i) { return missionsOpen() && i < 2 + misDone(); }  // two to choose from at first, and every one you finish opens another
 static int maxTowers() { return G.mission >= 0 ? MI[G.mission].maxTowers : vow(V_SMALL) ? 10 : 0; }  // 0: no limit
 static bool roomLeft() { if (!maxTowers()) return true; int n = 0; for (auto& t : G.tw) n += t.alive; return n < maxTowers(); }
 static bool oneTaken(int type) { if (vow(V_ONE)) for (auto& t : G.tw) if (t.alive && t.type == type) return true; return false; }
 static int tierCap(int t) { return vow(V_STUNT) ? tmin(3, topTier(t)) : topTier(t); }
-static float costMul() { return DD[G.diff].cost * (vow(V_INFLATE) ? 1 + 0.02f * G.round : 1); }
+static float costMul() { return DD[G.diff].cost * (vow(V_INFLATE) ? 1 + 0.02f * G.round : 1) * (1 - relic(R_SCALES) * 0.01f); }
 
 static bool lvl(const Tower& t, int p, int n) { return t.up[p] >= n; }
 
@@ -271,19 +282,19 @@ static St baseStats(const Tower& t) {
     }
     return s;
 }
-static float reachMul() { return misFlag(MF_DARK) ? 0.85f : vow(V_SHORT) ? 0.75f : 1; }
+static float reachMul() { return (misFlag(MF_DARK) ? 0.85f : vow(V_SHORT) ? 0.75f : 1) * (1 + relic(R_EYE) * 0.01f); }
 static void refreshStats() {
     G.jars = false; G.bulk = 1; G.back = 0.7f;
     for (auto& t : G.tw) if (t.alive) { t.s = baseStats(t); t.buffed = false; if (t.type == T_JAR) G.jars = true; if (t.type == T_FRUIT) { G.bulk = tmin(G.bulk, t.s.bulk); G.back = tmax(G.back, t.s.back); } if (t.s.range < 1000) t.s.range *= reachMul(); }
     const Tower* candle = 0; if (G.hero == H_TALLOW) for (auto& t : G.tw) if (t.alive && t.type == T_HERO) candle = &t;
     for (auto& t : G.tw) if (t.alive && t.type != T_DRUMS && t.type != T_FRUIT) {
-        float br = 1, bg = 1, be = 0, bp = 1; int bd = 0; bool si = false, any = false;
+        float br = 1, bg = 1, be = 0, bp = 1; const float edge = 1 / (1 + relic(R_STONE) * 0.01f); int bd = 0; bool si = false, any = false;
         for (auto& u : G.tw) if (u.alive && u.type == T_DRUMS && len2(u.x - t.x, u.y - t.y) < u.s.range * u.s.range) { br = tmin(br, u.s.auraRate); bg = tmax(bg, u.s.auraRange); bd = tmax(bd, u.s.auraDmg); be = tmax(be, u.s.auraBeast); bp = tmax(bp, u.s.auraPierce); si |= u.s.auraSight; any |= u.s.auraAny; t.buffed = true; }
         if (t.type == T_DART) { float pack = 1; for (auto& u : G.tw) if (u.alive && u.type == T_DART && lvl(u, 1, 4) && len2(u.x - t.x, u.y - t.y) < 160 * 160) pack = tmin(pack, lvl(u, 1, 5) ? 0.5f : 0.83f); br *= pack; }
         if (be > 0 && t.s.dmg > 0) t.s.badd += be; if (bp > 1) t.s.pierce = (int)ceilf(t.s.pierce * bp);
         if (candle && candle != &t && len2(candle->x - t.x, candle->y - t.y) < candle->s.range * candle->s.range) { br *= candle->s.auraRate; bd += candle->s.auraDmg; si |= candle->s.auraSight; }  // on top of the drums
         if (G.vigilT > 0) si = true; if (candle == &t) bg = 1;  // the light is as wide as it is, drums or not
-        t.s.rate *= br; if (t.s.range < 1000) t.s.range *= bg; if (si) t.s.sight = true; if (any) t.s.dt = DT_ZAP;
+        br *= edge; t.s.rate *= br; if (t.s.range < 1000) t.s.range *= bg; if (si) t.s.sight = true; if (any) t.s.dt = DT_ZAP;
         t.s.quick = br; t.s.plus += (float)bd; t.s.any |= any;
         if (t.s.dmg > 0) t.s.dmg += bd;
     }
@@ -792,7 +803,9 @@ static uint32_t drawLots(uint32_t vows, int map, uint32_t seed) {
 static void startGame(int map, int diff, int mission = -1) {
     G = Game(); if (mission >= 0) { map = MI[mission].map; diff = 1; G.mission = mission; }
     G.map = map; G.diff = diff; G.cash = 700; G.lives = G.livesMax = DD[diff].lives; G.rng.s = 1234567 + map * 77; if (mission >= 0) { G.cash = MI[mission].cash * (double)g_help; G.lives = G.livesMax = MI[mission].lives; } buildPaths();
+    G.lives = G.livesMax += G.livesMax * relic(R_COFFINS) / 100;
     if (mission < 0 && g_vows) { G.vows = g_vows; if (vow(V_POOR)) G.cash = 350; if (vow(V_RICH)) G.cash = 3000; if (vow(V_GLASS)) G.lives = G.livesMax = 1; if (vow(V_LOTS)) G.draw = drawLots(G.vows, map, g_drawSeed); }
+    G.cash += relic(R_PURSE);
 }
 static int finalRound() { return G.mission >= 0 ? MI[G.mission].rounds : DD[G.diff].rounds; }
 static bool startRound() {
@@ -804,11 +817,11 @@ static int levelNeed(int lv) { static const int n[] = {0, 2, 5, 9, 13, 18, 23, 2
 static int tollVictim() { int v = -1; for (int i = 0; i < (int)G.tw.size(); i++) if (G.tw[i].alive && G.tw[i].type != T_HERO && (v < 0 || G.tw[i].spent < G.tw[v].spent)) v = i; return v; }
 static void removeTower(int ti) { G.tw[ti].alive = false; for (auto& p : G.pr) if (p.src == ti) p.dead = true; for (auto& b : G.b) if (b.dotSrc == ti) b.dotSrc = -1; for (auto& u : G.bursts) if (u.src == ti) u.src = -1; }
 static void payRound() {
-    double inc = (130 + G.round * 2) * (vow(V_POOR) ? 0.5 : 1); const double tax = vow(V_TAX) ? floor(tmax(0., G.cash) * 0.1) : 0; float intr = 0, cap = 0; int heal = 0; double side = 0;
+    double inc = (130 + G.round * 2) * (vow(V_POOR) ? 0.5 : 1) + relic(R_PLATE); const double tax = vow(V_TAX) ? floor(tmax(0., G.cash) * 0.1) : 0; float intr = 0, cap = 0; int heal = 0; double side = 0;
     for (auto& t : G.tw) if (t.alive) { side += t.s.income; intr = tmax(intr, t.s.interest); cap = tmax(cap, t.s.cap); heal += t.s.lives; }
-    side += tmin((double)cap, G.cash * intr); inc += side; G.cash -= tax; earn(inc); G.lastIncome = payOf(inc) - tax; g_bones = tmin(g_bones + bonesGain(G.round), 9999999);
+    side += tmin((double)cap, G.cash * intr); inc += side; G.cash -= tax; earn(inc); G.lastIncome = payOf(inc) - tax; grantXp();
     if (heal && DD[G.diff].heal) G.lives = tmin(G.livesMax, G.lives + heal);
-    for (auto& t : G.tw) if (t.alive && t.type == T_HERO) { t.xp += 1; while (t.lv < 10 && t.xp >= levelNeed(t.lv)) { t.lv++; refreshStats(); snd(SFX_LEVEL, t.x); addText(t.x, t.y - 26, fmt("Level %d", t.lv).c_str(), rgb(0xFFE060)); } }
+    for (auto& t : G.tw) if (t.alive && t.type == T_HERO) { t.xp += 1 + relic(R_STORIES) * 0.01f; while (t.lv < 10 && t.xp >= levelNeed(t.lv)) { t.lv++; refreshStats(); snd(SFX_LEVEL, t.x); addText(t.x, t.y - 26, fmt("Level %d", t.lv).c_str(), rgb(0xFFE060)); } }
 }
 static int tollEvery() { return misFlag(MF_TOLL) ? 2 : vow(V_TOLL) ? 5 : 0; }
 static bool tollAfter(int round) { return tollEvery() && round % tollEvery() == 0 && round < finalRound(); }
@@ -829,10 +842,11 @@ static int placeTower(int type, float x, float y) {
     t.type = type; t.x = x; t.y = y; t.spent = c; if (facesYou(type)) t.ang = PI / 2; G.cash -= c; G.tw.push_back(t); refreshStats(); snd(SFX_PLACE, x); return (int)G.tw.size() - 1;
 }
 // Two of the three paths at most, and only one of them past the second upgrade.
-static bool upAllowed(const Tower& t, int p) {
-    if (t.type == T_HERO || t.horror || (p == 2 && !thirdOpen(t.type)) || t.up[p] >= tierCap(t.type)) return false; int o1 = t.up[(p + 1) % 3], o2 = t.up[(p + 2) % 3];
+static bool pathFree(const Tower& t, int p) {  // could this path go on, if the tower knew how?
+    if (t.type == T_HERO || t.horror || (p == 2 && !thirdOpen(t.type))) return false; int o1 = t.up[(p + 1) % 3], o2 = t.up[(p + 2) % 3];
     return !(t.up[p] == 0 && o1 > 0 && o2 > 0) && !(t.up[p] >= 2 && tmax(o1, o2) > 2);
 }
+static bool upAllowed(const Tower& t, int p) { return pathFree(t, p) && t.up[p] < tierCap(t.type); }
 static bool fifthTaken(int type, int p) { for (auto& t : G.tw) if (t.alive && t.type == type && t.up[p] >= 5) return true; return false; }  // one of each on the map
 static int upCost(const Tower& t, int p) { return costOf(upDef(t.type, p, t.up[p]).cost, t.x, t.y); }
 static bool buyUp(int ti, int p) {
@@ -842,7 +856,7 @@ static bool buyUp(int ti, int p) {
 static int fifthPath(const Tower& t) { for (int p = 0; p < 3; p++) if (t.up[p] >= 5) return p; return -1; }
 static bool horrorOut() { for (auto& t : G.tw) if (t.alive && t.horror) return true; return false; }
 static bool canHorror(const Tower& t) {  // needs a second one of its kind that finished a different path
-    int p = fifthPath(t); if (!unlocked(UN_HORROR) || t.horror || p < 0) return false;
+    int p = fifthPath(t); if (!unlocked(UN_HORROR) || !rankAtLeast(t.type, 6) || t.horror || p < 0) return false;
     for (auto& u : G.tw) if (u.alive && &u != &t && u.type == t.type && fifthPath(u) >= 0 && fifthPath(u) != p) return true; return false;
 }
 static int horrorCost(const Tower& t) { return costOf(HR[t.type].cost, t.x, t.y); }
@@ -852,7 +866,8 @@ static bool buyHorror(int ti) {
     for (int i = 0; i < (int)G.tw.size(); i++) if (i != ti && G.tw[i].alive && G.tw[i].type == t.type) { Tower& u = G.tw[i]; pops += u.pops; addFx(FX_BOLT, u.x, u.y, rgb(0xFF3010), 0.7f, 0, t.x, t.y); addFx(FX_PUFF, u.x, u.y, rgb(0x301018), 1.0f, 40); removeTower(i); }
     G.cash -= c; t.fed = fed; t.spent = fed + c; t.pops += pops; t.up[0] = t.up[1] = t.up[2] = 5; t.legend = t.horror = true; refreshStats(); G.shake = 1; for (int k = 0; k < 3; k++) addFx(FX_RING, t.x, t.y, rgb(k == 1 ? 0x200808 : 0xD02010), 0.7f + k * 0.4f, 160.f + k * 160); snd(SFX_HORROR, t.x); return true;
 }
-static bool canLegend(const Tower& t) { return t.type != T_HERO && !t.legend && (t.up[0] >= 4 || t.up[1] >= 4 || t.up[2] >= 4); }
+static bool finished(const Tower& t) { return t.type != T_HERO && !t.legend && (t.up[0] >= 4 || t.up[1] >= 4 || t.up[2] >= 4); }
+static bool canLegend(const Tower& t) { return finished(t) && rankAtLeast(t.type, 5); }
 static bool legendTaken(int type) { for (auto& t : G.tw) if (t.alive && t.legend && t.type == type) return true; return false; }
 static int legendCost(const Tower& t) { return costOf(LG[t.type].cost, t.x, t.y); }
 static bool buyLegend(int ti) {

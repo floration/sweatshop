@@ -209,26 +209,26 @@ static const LegendDef LG[T_COUNT] = {
     {"The Devil's Ledger", 25000, "$5,000 more every round."}, {"The Old God", 45000, "Four times the damage. Its pounds do 1,600 if it has them."}, {"", 0, ""},
     {"Master of the Hunt", 18000, "Four times the damage, and the hounds run half again as far. Bites anything."}, {"The Vessel", 20000, "Four times the damage, half again the range. Every soul counts double."}, {"The Hand Below", 17000, "Four times the damage, and beasts are dragged twice as far."}};
 // Heroes: one per game, chosen when the first one is placed and never changed after that. All of them are the tower T_HERO; which one
-// is in Game::hero. Save files know them by these numbers, so new ones only go at the end. bones has to match STEP below.
+// is in Game::hero. Save files know them by these numbers, so new ones only go at the end. level: the troop level at which this one joins.
 enum { H_MARROW, H_CINDER, H_TALLOW, H_PENNY, H_AXE, H_NANA, NHERO };
-struct HeroDef { const char* name; int cost, bones; const char* job; const char* desc; const char* tip; const char* ab[2]; float cd[2]; const char* lv[11]; };
+struct HeroDef { const char* name; int cost, level; const char* job; const char* desc; const char* tip; const char* ab[2]; float cd[2]; const char* lv[11]; };
 static const HeroDef HE[NHERO] = {
-    {"Captain Marrow", 500, 35, "Good at everything", "Leads the troop with a slingshot.", "Never wrong, never the best.", {"Dread Horn", "Blood Oath"}, {60, 70},
+    {"Captain Marrow", 500, 2, "Good at everything", "Leads the troop with a slingshot.", "Never wrong, never the best.", {"Dread Horn", "Blood Oath"}, {60, 70},
      {"", "Slingshot.", "Shoots faster.", "Dread Horn: hurts every balloon, stuns all but bosses (key 1).", "True sight.", "2 damage, pops anything.",
       "Blood Oath: every tower 50% faster for 8 s (key 2).", "Shoots two stones at once.", "5 damage.", "Three stones, and faster.", "14 damage. Abilities come back twice as fast."}},
-    {"Sister Cinder", 600, 110, "Burns crowds", "Throws coals that burst over a crowd.", "Fire does nothing to white balloons until level 5. Beasts barely notice.", {"Rain of Ash", "Path of Coals"}, {50, 60},
+    {"Sister Cinder", 600, 6, "Burns crowds", "Throws coals that burst over a crowd.", "Fire does nothing to white balloons until level 5. Beasts barely notice.", {"Rain of Ash", "Path of Coals"}, {50, 60},
      {"", "Coals that burst over 8 balloons.", "Throws faster.", "Rain of Ash: everything on the map burns for 5 s (key 1).", "True sight.", "2 damage, pops white too.",
       "Path of Coals: the last stretch of the path burns for 8 s (key 2).", "Two coals at once.", "5 damage, wider bursts.", "Faster, and what it hits keeps burning.", "14 damage. Abilities come back twice as fast."}},
-    {"Brother Tallow", 650, 174, "Helps the others", "Holds up a candle. Towers in its light fire faster, on top of any drums.", "Barely fights. Put your best towers around it.", {"Vigil", "Candle Mass"}, {60, 70},
+    {"Brother Tallow", 650, 8, "Helps the others", "Holds up a candle. Towers in its light fire faster, on top of any drums.", "Barely fights. Put your best towers around it.", {"Vigil", "Candle Mass"}, {60, 70},
      {"", "Towers in the light fire 10% faster.", "The light reaches farther.", "Vigil: for 10 s all towers have true sight and can't be stunned or cursed (key 1).", "True sight for all in the light.", "They do 1 more damage.",
       "Candle Mass: towers in the light fire twice as fast for 6 s (key 2).", "Wider light, 16% faster.", "Hot wax: 4 damage, slows to half.", "2 more damage for all in the light.", "25% faster, 3 more damage. Abilities come back twice as fast."}},
-    {"Old Penny", 700, 300, "Finds money", "Digs up $50 after every round, and throws some of it.", "Poor in a fight. Hire early or not at all.", {"Rob the Dead", "Old Debts"}, {70, 90},
+    {"Old Penny", 700, 11, "Finds money", "Digs up $50 after every round, and throws some of it.", "Poor in a fight. Hire early or not at all.", {"Rob the Dead", "Old Debts"}, {70, 90},
      {"", "$50 a round.", "$90 a round.", "Rob the Dead: pops pay double for 8 s (key 1).", "True sight.", "2 damage, pops anything.",
       "Old Debts: $12 at once for every round so far (key 2).", "$250 a round.", "Two coins, 5 damage.", "$500 a round.", "$1,000 a round, 12 damage. Abilities come back twice as fast."}},
-    {"The Headsman", 650, 350, "Kills beasts", "Throws one heavy axe at the strongest thing in reach.", "Slow. Crowds walk right past.", {"The Drop", "Death Sentence"}, {45, 70},
+    {"The Headsman", 650, 14, "Kills beasts", "Throws one heavy axe at the strongest thing in reach.", "Slow. Crowds walk right past.", {"The Drop", "Death Sentence"}, {45, 70},
      {"", "3 damage, +5 to beasts.", "Throws farther.", "The Drop: takes 15% of the strongest beast's health, 2% of a boss (key 1).", "True sight.", "5 damage, +18 to beasts, iron too.",
       "Death Sentence: beasts and bosses take half again the damage for 8 s (key 2).", "Two axes.", "14 damage, +60 to beasts.", "Finishes any beast below 10% health, but not bosses.", "45 damage, +260 to beasts. Abilities come back twice as fast."}},
-    {"Nana Midnight", 600, 480, "Buys time", "With every tick of the clock, small balloons near it slip back.", "Hardly pops a thing. Needs others close by.", {"Stopped Clock", "Yesterday"}, {60, 80},
+    {"Nana Midnight", 600, 18, "Buys time", "With every tick of the clock, small balloons near it slip back.", "Hardly pops a thing. Needs others close by.", {"Stopped Clock", "Yesterday"}, {60, 80},
      {"", "A tick every 2.6 s. No damage.", "Reaches farther.", "Stopped Clock: all but bosses stand still for 5 s (key 1).", "True sight.", "Slows to half for 2 s, 1 damage.",
       "Yesterday: throws everything on the map back (key 2).", "Twice as far back, and beasts a little.", "4 damage. What it hits takes 2 more from every hit.", "Slows beasts too, reaches farther.", "20 damage, 6 more from every hit. Abilities come back twice as fast."}}};
 
@@ -359,7 +359,31 @@ static const MisDef MI[NMIS] = {
      "Something under the clearing is hungry, and it has learned your towers' names. Give it what it wants and it may come up.", "After every second round, the dark eats your cheapest tower.", "Horrors", "Two of a kind with fifth upgrades can become one thing that should not be.",
      {"p24/.4 +c10/.8", "f12/.7 +t8/1", "k4/1.8 +p40/.2", "k?8/1.1 +s14/.8", "W2/4 +t^24/.5", "k16/.7 +o4/2.5", "S3/3 +k10/1", "W6/1.8 +h4/3", "C2/6 +k#14/.8", "J4/4 +k&24/.5", "C3/5 +S4/3", "T2/6 +k!24/.5", "W12/1 +u6/2", "C5/3 +x%30/.4", "P1 +k#20/.6", "E3/4 +W10/1.2", "S12/1 +k~40/.3", "P1 +T3/5", "C7/2.5 +L1", "5 +7/25 +k#30/.8"}},
 };
-// ---------------------------------------------------------------- bones: every finished round earns some, and they open the troop one step at a time
+// ---------------------------------------------------------------- progress: three things that grow, each in its own way
+// Tower XP: every finished round pays some, shared between the kinds on the map by the money in them. A kind's rank is how deep its
+// upgrades go: rank n opens the nth ones, 5 the legend too, 6 the horror. Missions still decide whether third paths, fifths and horrors exist.
+static const int NRANK = 6, RANK_XP[NRANK] = {0, 30, 120, 1000, 4000, 12000};
+static const char* const ROMAN[] = {"0", "I", "II", "III", "IV", "V", "VI"};
+static const float DIFF_XP[] = {1, 1.15f, 1.3f, 1.5f, 1.7f, 2};
+// Troop XP: the same rounds, but all of it. Levels bring heroes, missions, vows and deeper relics, and 1% more tower XP each.
+static const int MAXLEVEL = 50, MISSION_LEVEL = 4;
+static int troopNeed(int level) { return 50 * level * (level - 1); }  // all the XP it takes to be this level
+static const char* const TITLE[] = {"Stray", "Digger", "Bone Picker", "Night Watch", "Grave Keeper", "Pallbearer", "Crypt Warden", "Friend of Crows", "Death's Clerk", "Old as Dirt", "The Last One Up"};  // a new one every five levels
+// Bones: only for winning. They are spent at the Bone Altar.
+static const int BONE_COST[T_COUNT] = {0, 0, 10, 0, 0, 15, 15, 20, 35, 30, 40, 45, 40, 80, 0, 0, 0, 0};  // zero: a starter, a hero, or out of a mission
+static const int MAP_BONES[] = {10, 20, 35, 60, 90, 150};
+static int gradePct(char g) { return g == 'M' ? 120 : g == 'T' ? 140 : g == 'E' ? 180 : 100; }
+static int misBones(int i) { return 25 + 5 * i; }
+static const int STAR_BONES = 3, MIS_AGAIN = 5;  // for each color a vow's star climbs, and for a mission done before
+// Relics: small, for good, three deep. They do nothing on the last difficulty and in missions.
+enum { R_PURSE, R_COFFINS, R_STONE, R_EYE, R_PLATE, R_SCALES, R_STORIES, R_BOOKS, NRELIC };
+static const int RELIC_COST[3] = {10, 25, 50}, RELIC_LEVEL[3] = {1, 8, 16};
+struct RelicDef { const char* name; const char* desc; int by; const char* unit; };  // by: what each of the three adds
+static const RelicDef RELIC[NRELIC] = {
+    {"Dead Man's Purse", "More money at the start of a game.", 50, "$%d"}, {"Stacked Coffins", "The camp has more lives.", 5, "%d%%"}, {"Whetstone", "Towers and heroes attack faster.", 2, "%d%%"}, {"Crow's Eye", "Towers and heroes reach farther.", 2, "%d%%"},
+    {"Collection Plate", "More money after every round.", 10, "$%d"}, {"Crooked Scales", "Towers and upgrades cost less.", 1, "%d%%"}, {"War Stories", "Your hero levels up faster.", 10, "%d%%"}, {"Old Books", "All XP goes further.", 5, "%d%%"}};
+
+// How it used to be: bones added up and opened one thing after another. Only here so that settings from back then keep all they had.
 struct StepDef { int bones; uint32_t towers, fourths; const char* name; int hero = 0; };  // hero: which one joins, for the steps that bring neither towers nor upgrades
 static const uint32_t STARTERS = 1u << T_DART | 1u << T_TACK | 1u << T_CANNON | 1u << T_SNOW;  // one thrower, one for bends, one against iron, one that slows
 static const StepDef STEP[] = {
@@ -370,11 +394,11 @@ static const StepDef STEP[] = {
     {232, 1u << T_MILL, 0, "Stake Mill"}, {276, 1u << T_FRUIT, 0, "Black Market"}, {300, 0, 0, "Old Penny", H_PENNY}, {324, 1u << T_DRUMS, 0, "War Drums"}, {350, 0, 0, "The Headsman", H_AXE},
     {378, 0, 1u << T_BOAT | 1u << T_MAGE | 1u << T_PLANE, "Fourth upgrades: third troop"},
     {440, 1u << T_TITAN, 0, "Dread Gorilla"}, {480, 0, 0, "Nana Midnight", H_NANA}, {520, 0, 1u << T_MILL | 1u << T_FRUIT | 1u << T_DRUMS | 1u << T_TITAN | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, "Fourth upgrades: everyone"}};
-static const int NSTEP = sizeof STEP / sizeof *STEP, MISSION_BONES = 72;
+static const int OLD_MISSION_BONES = 72;
 // ---------------------------------------------------------------- vows: rules a player adds to a game of their own free will
 // Settings and saves know vows by these numbers, and the screen shows five to a column: money, troop, camp, balloons.
 enum { V_INFLATE, V_TAX, V_NOSELL, V_POOR, V_RICH, V_FLESH, V_IRON, V_LOTS, V_ONE, V_STUNT, V_ALONE, V_SMALL, V_SHORT, V_GLASS, V_TOLL, V_FAST, V_HIDE, V_PLAGUE, V_RUSH, V_SLOW, NVOW };
-struct VowDef { const char* name; int pct; const char* desc; int clash = -1; };  // pct: how many more bones a round earns. Below zero it is a mercy. clash: the one it can't be sworn with
+struct VowDef { const char* name; int pct; const char* desc; int clash = -1; };  // pct: how much more XP a round earns. Below zero it is a mercy. clash: the one it can't be sworn with
 static const VowDef VOW[NVOW] = {
     {"Rotten Coin", 35, "Inflation: every round makes everything 2% more expensive."},
     {"Grave Tax", 10, "After every round, a tenth of the money you saved is gone."},

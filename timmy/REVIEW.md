@@ -145,6 +145,8 @@ won at round 150, so their strength is hardly tested.
 
 ## Starting with four towers
 
+This is how it was while bones opened everything. "XP, levels and spending bones" below has the current numbers.
+
 Three more bots begin every game with zero bones and get new towers as they earn them. Wins out of six maps:
 
 | Build | Easy | Normal | Hard |
@@ -278,6 +280,45 @@ and every mission plan ends as before.
 | Does each open into the right one? | checked one hit at a time: 7, 8, 9, 10 and 11 hits |
 
 - **Heroes on Hard,** wins of 15: The Headsman and Nana Midnight 9 each, so Nana has her lead back. The others 3 to 7, nobody 0. Tallow is now the weakest, with 3.
+
+## XP, levels and spending bones
+
+One total used to open everything. Now towers learn by being used, the troop levels up, and bones are won and spent.
+
+| Attack | Answer |
+|---|---|
+| Did the balance move? | no: every bot game and mission plan that owns everything ends exactly as before |
+| Relics could make the last setting easier | they do nothing there: all 30 Oblivion games with every relic end like those without, and a check compares the numbers on every setting and mission |
+| Winning the easiest map over and over for bones | a repeat pays a fifth: 2 bones on Easy |
+| A mercy makes a win cheap | it pays no bones |
+| Bones paid twice for one win, by playing on or loading | paid once, checked for playing on. A saved win loads as already paid |
+| Someone who can't win earns nothing | no bones, but XP: a bot that lost 20 games in a row still reached level 17 and rank V with both its towers |
+| Old players lose what they had | twelve old settings files, from 0 to 600 bones, load with everything still open, and past wins are paid out |
+| Bones had to be fetched from the title screen | the altar is on the map screen too, and glows when something is affordable |
+
+**The very first game,** four towers and nothing learned, wins out of twelve maps:
+
+| Build | Easy | Normal |
+|---|---|---|
+| A bit of everything | 10 | 0 |
+| Cannons | 12 | 0 |
+| Darts and wheels only | 0 | 0 |
+
+Before, the mix won Normal on nine of twelve in its first game. The locks were too gentle, and now they matter.
+
+**A career:** the mix wins Easy three times, then Normal on its fourth game with 7 towers and three kinds at rank IV. The first
+rank V comes after 6 games, the first VI after 13. After 19 games it is level 33, has 12 of 17 towers and no relic yet.
+
+**Every relic,** 680 bones' worth, the five mixed builds, wins out of 30:
+
+| | Normal | Hard | Damned | Torment | Oblivion |
+|---|---|---|---|---|---|
+| none | 20 | 7 | 6 | 1 | 1 |
+| all | 28 | 16 | 6 | 3 | 1 |
+
+- **Open question:** all of them together are not that small on Hard. It takes a lot of wins to get there, and the bots never
+  did. If Hard feels too easy with them, the purse and the plate are the first to cut.
+- The bots buy towers from the cheapest up and never save, so a person will choose better.
 
 ## Still open
 

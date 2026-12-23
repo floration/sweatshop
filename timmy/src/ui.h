@@ -4,7 +4,9 @@
 // Screens, sidebar, input and the save file.
 struct Input { float mx = 0, my = 0; bool click = false, up = false, rclick = false, shift = false, key[256] = {}; };
 static Input IN;
-enum { SC_TITLE, SC_MAPS, SC_PLAY, SC_BOOK, SC_MISSIONS, SC_VOWS };
+enum { SC_TITLE, SC_MAPS, SC_PLAY, SC_BOOK, SC_MISSIONS, SC_VOWS, SC_ALTAR };
+static int g_wonBones = 0;  // what the game that just ended paid
+static float g_popIn = 0;   // an announcement on its way in
 static int g_kept[NVOW] = {};  // the hardest setting each vow was ever kept on, plus one. 0: never
 static int g_misBest[NMIS] = {}, g_bookTower = 0; static bool g_fresh = false;  // fresh: the mission just won unlocked something new
 static int g_scr = SC_TITLE, g_back = SC_TITLE; static bool g_pause = false, g_quitReq = false, g_fsReq = false; static float g_t = 0;
@@ -17,16 +19,32 @@ static const int GILT = 0xE8D070, BLOOD = 0x9C1414;
 // ---------------------------------------------------------------- saving
 static void saveSettings() {
     if (g_dir.empty()) return; FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "w"); if (!f) return;
-    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < OLDMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int d = 3; d < NDIFF; d++) for (int m = 0; m < OLDMAPS; m++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%u ", g_unl); for (int m = 0; m < NMIS; m++) fprintf(f, "%d ", g_misBest[m]); fprintf(f, "%d ", g_bones); for (int m = OLDMAPS; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%d ", g_heroPick); fprintf(f, "%u ", g_vows); for (int v = 0; v < NVOW; v++) fprintf(f, "%d ", g_kept[v]); fclose(f);  // whatever comes later goes last, in the order it came, so older files still load
+    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < OLDMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int d = 3; d < NDIFF; d++) for (int m = 0; m < OLDMAPS; m++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%u ", g_unl); for (int m = 0; m < NMIS; m++) fprintf(f, "%d ", g_misBest[m]); fprintf(f, "%d ", g_bones); for (int m = OLDMAPS; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%d ", g_heroPick); fprintf(f, "%u ", g_vows); for (int v = 0; v < NVOW; v++) fprintf(f, "%d ", g_kept[v]);
+    fprintf(f, "xp %u %.2f %d ", g_own, g_troop, (int)T_COUNT); for (double x : g_txp) fprintf(f, "%.2f ", x); fprintf(f, "%d ", (int)NRELIC); for (int r : g_relic) fprintf(f, "%d ", r); fclose(f);  // whatever comes later goes last, in the order it came, so older files still load
+}
+static int mapBones(int map, int diff) { return (MAP_BONES[diff] * gradePct(MD[map].grade[0]) + 50) / 100; }
+static int againBones(int map, int diff) { return tmax(1, mapBones(map, diff) / 5); }
+// Settings from when bones only added up. Whoever had something keeps it, and gets the bones their wins would have paid.
+static void carryOver(int old) {
+    g_own = STARTERS; g_troop = 0; memset(g_txp, 0, sizeof g_txp); memset(g_relic, 0, sizeof g_relic); int lv = old >= OLD_MISSION_BONES || g_unl ? MISSION_LEVEL : 1;
+    if (old > 0 || g_unl) for (int t = 0; t < T_COUNT; t++) if (t != T_HERO) g_txp[t] = RANK_XP[2];  // third upgrades were free
+    for (auto& s : STEP) if (old >= s.bones) {
+        if (s.hero || s.towers == 1u << T_HERO) lv = tmax(lv, HE[s.hero].level); else g_own |= s.towers;
+        for (int t = 0; t < T_COUNT; t++) if (s.fourths >> t & 1) g_txp[t] = RANK_XP[unlocked(UN_HORROR) ? 5 : 4];
+    }
+    g_troop = troopNeed(lv); g_bones = 0; for (int m = 0; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) if (g_medal[m][d]) g_bones += mapBones(m, d);
+    for (int i = 0; i < NMIS; i++) if (unlocked(i)) g_bones += misBones(i); for (int v = 0; v < NVOW; v++) g_bones += STAR_BONES * g_kept[v];
 }
 static void loadSettings() {
     FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "r"); if (!f) return; float a, b; int c;
     if (fscanf(f, "v1 %f %f %d", &a, &b, &c) == 3) { g_volSfx = tclamp(a, 0.f, 1.f); g_volMus = tclamp(b, 0.f, 1.f); g_auto = c != 0; for (int m = 0; m < OLDMAPS; m++) for (int d = 0; d < 3; d++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
         for (int d = 3; d < NDIFF; d++) for (int m = 0; m < OLDMAPS; m++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
-        unsigned u; if (fscanf(f, "%u", &u) == 1) g_unl = u & ((1u << NMIS) - 1); for (int m = 0; m < NMIS; m++) { int x; if (fscanf(f, "%d", &x) == 1) g_misBest[m] = x; } int x; if (fscanf(f, "%d", &x) == 1) g_bones = tmax(0, x);
+        unsigned u; if (fscanf(f, "%u", &u) == 1) g_unl = u & ((1u << NMIS) - 1); for (int m = 0; m < NMIS; m++) { int x; if (fscanf(f, "%d", &x) == 1) g_misBest[m] = x; } int x; if (fscanf(f, "%d", &x) == 1) g_bones = tmax(0, x); else g_bones = 0;
         for (int m = OLDMAPS; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) { int p, q; if (fscanf(f, "%d %d", &p, &q) == 2) { g_best[m][d] = p; g_medal[m][d] = q != 0; } }
         if (fscanf(f, "%d", &x) == 1) g_heroPick = tclamp(x, 0, NHERO - 1);
-        if (fscanf(f, "%u", &u) == 1) g_vows = u & ((1u << NVOW) - 1); for (int v = 0; v < NVOW; v++) if (fscanf(f, "%d", &x) == 1) g_kept[v] = tclamp(x, 0, NDIFF); }
+        if (fscanf(f, "%u", &u) == 1) g_vows = u & ((1u << NVOW) - 1); for (int v = 0; v < NVOW; v++) if (fscanf(f, "%d", &x) == 1) g_kept[v] = tclamp(x, 0, NDIFF);
+        double tx; int n = 0; if (fscanf(f, " xp %u %lf %d", &u, &tx, &n) != 3) carryOver(g_bones);
+        else { g_own = STARTERS | u; g_troop = tclamp(tx, 0., 1e9); for (int t = 0; t < n; t++) if (fscanf(f, "%lf", &tx) == 1 && t < T_COUNT) g_txp[t] = tclamp(tx, 0., 1e9); if (fscanf(f, "%d", &n) == 1) for (int r = 0; r < n; r++) if (fscanf(f, "%d", &x) == 1 && r < NRELIC) g_relic[r] = tclamp(x, 0, 3); } }
     fclose(f);
 }
 static void saveGame() {  // only ever called between rounds
@@ -50,8 +68,10 @@ static bool loadGame() {
 static void dropSave() { if (!g_dir.empty()) { DeleteFileA((g_dir + "grimtroop.sav").c_str()); DeleteFileA((g_dir + "poptroop.sav").c_str()); DeleteFileA((g_dir + "timmy.sav").c_str()); }  // the last two are from before the renames: they must not come back to life
  g_hasSave = false; }
 static void noteBest() {
-    if (G.mission >= 0) { g_misBest[G.mission] = tmax(g_misBest[G.mission], G.round); if (G.won) { g_fresh = !unlocked(G.mission); g_unl |= 1u << G.mission; if (g_fresh) snd(SFX_UNLOCK); } saveSettings(); return; }
-    if (vowMercy(G.vows)) { saveSettings(); return; }  // made easier: bones still count, records and medals don't
+    const bool now = G.won && !G.wonShown; g_wonBones = 0;  // bones are paid once, at the moment of winning
+    if (G.mission >= 0) { g_misBest[G.mission] = tmax(g_misBest[G.mission], G.round); if (G.won) { g_fresh = !unlocked(G.mission); g_unl |= 1u << G.mission; if (g_fresh) snd(SFX_UNLOCK); if (now) g_bones += g_wonBones = g_fresh ? misBones(G.mission) : MIS_AGAIN; } saveSettings(); return; }
+    if (vowMercy(G.vows)) { saveSettings(); return; }  // made easier: XP still counts, records, medals and bones don't
+    if (now) { g_wonBones = g_medal[G.map][G.diff] ? againBones(G.map, G.diff) : mapBones(G.map, G.diff); for (int v = 0; v < NVOW; v++) if (vow(v)) g_wonBones += STAR_BONES * tmax(0, G.diff + 1 - g_kept[v]); g_bones += g_wonBones; }
     if (G.won) for (int v = 0; v < NVOW; v++) if (vow(v)) g_kept[v] = tmax(g_kept[v], G.diff + 1);
     g_best[G.map][G.diff] = tmax(g_best[G.map][G.diff], G.round); if (G.won) g_medal[G.map][G.diff] = true; saveSettings(); }
 
@@ -86,10 +106,10 @@ static bool heroCard(int k, float x, float y, float w, float h, bool pick) {
     panel(x, y, w, h, open ? hv ? rgb(0xD8B868) : CREAM : rgb(0x8C7C68)); box(x + 50, y + 58, 42, 48, 2, rgb(0x382028), rgb(0x614C4F), M_NICHE, 1.6f); { Push p(at(x + 50, y + 66, 0, 1.45f, open ? 1.f : 0.35f)); heroPic(k, hv ? 10 : 1, hv || !pick ? g_t : 0.4f); }
     text(x + 104, y + 12, d.name, 15, BROWN, -1, 1.35f); text(x + w - 14, y + 14, money(pick ? costOf(d.cost, -999, -999) : d.cost).c_str(), 12, rich ? K(0x945C08) : K(0x9C1414), 1, 1.25f); text(x + 104, y + 34, d.job, 11, K(0x7C1010), -1, 1.25f);
     float q = y + 54; q += textBox(x + 104, q, w - 118, d.desc, 10.5f, BROWN, 1.5f) + 3; q += textBox(x + 104, q, w - 118, d.tip, 10.5f, K(C_MOSS), 1.5f); q = tmax(q + 8, y + 118);
-    if (!open) { textBox(x + 14, q, w - 28, fmt("Joins at %d bones, you have %d.", d.bones, g_bones).c_str(), 12, K(0x7C1010), 1.5f, 1.2f); q += 24; }
+    if (!open) { textBox(x + 14, q, w - 28, fmt("Joins at troop level %d. You are level %d.", d.level, troopLevel()).c_str(), 12, K(0x7C1010), 1.5f, 1.2f); q += 24; }
     for (int i = 0; i < 2; i++) { const char* s = d.lv[i ? 6 : 3]; const char* c = strchr(s, ':'); std::string t = c ? c + 2 : s; size_t e = t.rfind(" (key"); if (e != std::string::npos) t = t.substr(0, e) + "."; if (!t.empty() && t[0] >= 'a') t[0] -= 32; text(x + 14, q, fmt("Level %d: %s", i ? 6 : 3, d.ab[i]).c_str(), 11.5f, BROWN, -1, 1.25f); q += 17; q += textBox(x + 14, q, w - 28, t.c_str(), 10.5f, BROWN, 1.5f) + 6; }
     { std::string t = std::string("Level 10: ") + d.lv[10]; size_t e = t.find(" Abilities"); if (e != std::string::npos) t = t.substr(0, e); textBox(x + 14, q, w - 28, t.c_str(), 10.5f, K(C_MOSS), 1.5f); }
-    if (hv && IN.click) { IN.click = false; if (!open) say(fmt("%d more bones for this one", d.bones - g_bones)); else if (!rich) say("Not enough money yet"); else { snd(SFX_CLICK); return true; } } return false;
+    if (hv && IN.click) { IN.click = false; if (!open) say(fmt("Joins at troop level %d", d.level)); else if (!rich) say("Not enough money yet"); else { snd(SFX_CLICK); return true; } } return false;
 }
 static void openChooser() { g_choose = true; g_place = g_sel = -1; IN.key[(int)TD[T_HERO].key] = false; IN.key[VK_ESCAPE] = false; snd(SFX_CLICK); }
 static void screenChoose() {
@@ -98,21 +118,33 @@ static void screenChoose() {
     if (button(1112, 16, 124, 38, "Not yet", C_RED, 13) || IN.rclick || IN.key[VK_ESCAPE] || IN.key[(int)TD[T_HERO].key]) { g_choose = false; IN.rclick = false; }
 }
 
-// ---------------------------------------------------------------- what the bones open next
-static void stepArt(int i) {  // the tower a step brings, or the first of the troop that gets its fourth upgrades
-    if (STEP[i].hero || STEP[i].towers == 1u << T_HERO) { Push p(at(0, 4, 0, 1.15f)); heroPic(STEP[i].hero, 1, g_t); return; }
-    const StepDef& s = STEP[i]; uint32_t m = s.towers ? s.towers : s.fourths; int t = 0; while (!(m >> t & 1)) t++; static const int four[3] = {4, 2, 0}, none[3] = {0, 0, 0}; Push p(at(0, 0, 0, t == T_TITAN ? 0.9f : 1.2f)); drawFull(t, s.towers ? none : four, -PI / 2, 0, g_t, 1, 0, true, false, false); if (t == T_PLANE) drawPlane(0, 0, -PI / 2, g_t);
+// ---------------------------------------------------------------- progress: troop level, bones, and what was just learned
+static void fitText(float x, float y, const char* s, float size, Col c, float w, float wt = 1.15f) { float tw = textW(s, size, wt); text(x, y, s, tw > w ? size * w / tw : size, c, -1, wt); }
+static void xpBar(float x, float y, float w, float f, float h = 5) { box(x + w / 2, y, w / 2, h, h - 1, rgb(0x161314), rgb(0x382A21), 0, 1.5f); if (f > 0.03f) box(x + w * f / 2, y, w * f / 2, h - 1.4f, h - 2, rgb(0xEBDCB0), rgb(0xA8996B), M_BONE); }
+static float rankPart(int t) { const int r = towerRank(t); return r >= NRANK ? 1.f : (float)tclamp((g_txp[t] - RANK_XP[r - 1]) / (RANK_XP[r] - RANK_XP[r - 1]), 0., 1.); }  // how far to the next rank
+static int xpLeft(int t, int rank) { return (int)ceil(tmax(0., RANK_XP[rank - 1] - g_txp[t])); }
+static std::string levelBrings(int lv) {
+    if (lv == MISSION_LEVEL) return "missions and vows"; for (auto& h : HE) if (h.level == lv) return h.name; for (int i = 1; i < 3; i++) if (RELIC_LEVEL[i] == lv) return i == 1 ? "relics two deep" : "relics three deep"; return "";
 }
-static void bonesPanel(float x, float y, float w) {  // 80 high
-    panel(x, y, w, 80); int n = stepNow(); bones(x + 24, y + 20, 11, 0); text(x + 42, y + 13, fmt("%s bones", money(g_bones).c_str() + 1).c_str(), 13, BROWN, -1, 1.25f); if (n >= NSTEP) { textBox(x + 14, y + 38, w - 28, "The whole troop is here.", 11, K(C_MOSS)); return; }
-    const int lo = n ? STEP[n - 1].bones : 0; float f = tclamp((g_bones - lo) / (float)(STEP[n].bones - lo), 0.f, 1.f), bw = w - 28; std::string s = fmt("%d more: %s", STEP[n].bones - g_bones, STEP[n].name); float tw = textW(s.c_str(), 11, 1.15f); text(x + 14, y + 38, s.c_str(), tw > bw ? 11 * bw / tw : 11, K(C_MOSS), -1, 1.15f);
-    box(x + w / 2, y + 63, bw / 2, 5, 4, rgb(0x161314), rgb(0x382A21), 0, 1.5f); if (f > 0.03f) box(x + 14 + bw * f / 2, y + 63, bw * f / 2, 3.6f, 3, rgb(0xEBDCB0), rgb(0xA8996B), M_BONE);
+static void troopPanel(float x, float y, float w, bool gain) {  // 80 high
+    panel(x, y, w, 80); const int lv = troopLevel(); text(x + 14, y + 12, fmt("Level %d", lv).c_str(), 14, BROWN, -1, 1.3f); fitText(x + 24 + textW(fmt("Level %d", lv).c_str(), 14, 1.3f), y + 14, gain && G.xpGain >= 1 ? fmt("+%s XP", money(G.xpGain).c_str() + 1).c_str() : TITLE[lv / 5], 11, K(0x7C1010), w - 184);
+    const std::string b = gain && g_wonBones && G.won ? fmt("+%d", g_wonBones) : money(g_bones).substr(1); text(x + w - 14, y + 12, b.c_str(), 14, gain && g_wonBones && G.won ? K(C_MOSS) : BROWN, 1, 1.3f); bones(x + w - 30 - textW(b.c_str(), 14, 1.3f), y + 19, 9, 0);
+    if (lv >= MAXLEVEL) { text(x + 14, y + 40, "Nobody has buried more.", 11, K(C_MOSS), -1, 1.15f); xpBar(x + 14, y + 63, w - 28, 1); return; }
+    int nx = lv + 1; while (nx < MAXLEVEL && levelBrings(nx).empty()) nx++; const std::string s = levelBrings(nx).empty() ? fmt("%d XP to level %d", (int)ceil(troopNeed(lv + 1) - g_troop), lv + 1) : fmt("Level %d: %s", nx, levelBrings(nx).c_str());
+    fitText(x + 14, y + 38, s.c_str(), 11, K(C_MOSS), w - 28); xpBar(x + 14, y + 63, w - 28, (float)tclamp((g_troop - troopNeed(lv)) / (troopNeed(lv + 1) - troopNeed(lv)), 0., 1.));
 }
-static int g_seen = -1; static float g_newT = 0;  // the last step that was announced, and how much longer it stays up
+static float g_newT = 0; static News g_new = {-1, 0};  // what is being announced, and how much longer it stays up
+static const char* rankGives(int t, int n) {
+    static const char* const g[] = {"", "", "Knows its second upgrades now.", "Knows its third upgrades now.", "Fourth upgrades: the big ones.", "It can become a legend.", "Two of these can become a horror."}; return n == 5 && fullTier(t) == 5 ? "Fifth upgrades, and its legend." : g[n];
+}
 static void announce(float dt) {
-    int n = stepNow(); if (g_seen < 0 || g_seen > n) g_seen = n; if (g_newT > 0) g_newT -= dt; if (g_newT <= 0 && g_seen < n) { g_seen++; g_newT = 6; snd(SFX_UNLOCK); } if (g_newT <= 0 || g_seen < 1) return;
-    const StepDef& s = STEP[g_seen - 1]; float x = 340, y = 62 - 150 * tmax(0.f, g_newT - 5.7f) / 0.3f; panel(x, y, 320, 78, rgb(0xD8B868)); glow(x + 46, y + 40, 60, rgb(0xE8B040, 0.7f)); { Push p(at(x + 46, y + 42)); stepArt(g_seen - 1); }
-    text(x + 92, y + 14, s.hero || s.towers == 1u << T_HERO ? "A hero joins you" : s.towers ? "A new face in the troop" : "The troop learns more", 11, K(0x7C1010), -1, 1.2f); { float tw = textW(s.name, 16, 1.3f); text(x + 92, y + 32, s.name, tw > 216 ? 16 * 216 / tw : 16, BROWN, -1, 1.3f); } if (s.bones == MISSION_BONES) text(x + 92, y + 56, "Missions and vows open too.", 10.5f, K(C_MOSS), -1, 1.15f);
+    if (g_newT > 0) g_newT -= dt; if (g_newT <= 0 && !g_news.empty()) { g_new = g_news.front(); g_news.erase(g_news.begin()); g_newT = g_news.size() > 2 ? 2.5f : 4; g_popIn = 0.3f; snd(g_new.tower < 0 || g_new.n >= 4 ? SFX_UNLOCK : SFX_LEVEL); } if (g_newT <= 0) return;
+    g_popIn = tmax(0.f, g_popIn - dt); const int t = g_new.tower, n = g_new.n; const float x = 340, y = 62 - 150 * g_popIn / 0.3f; int hk = -1; if (t < 0) for (int k = 0; k < NHERO; k++) if (HE[k].level == n) hk = k;
+    panel(x, y, 320, 78, rgb(0xD8B868)); glow(x + 46, y + 40, 60, rgb(0xE8B040, 0.7f));
+    if (t >= 0) { const int up[3] = {tmin(n, 5), tmin(n, 2), 0}; Push p(at(x + 46, y + 42, 0, t == T_TITAN ? 0.9f : 1.2f)); drawFull(t, up, -PI / 2, 0, g_t, 1, 0, true, false, false); if (t == T_PLANE) drawPlane(up[0], up[1], -PI / 2, g_t); }
+    else if (hk >= 0) { Push p(at(x + 46, y + 46, 0, 1.15f)); heroPic(hk, 1, g_t); } else skull(x + 46, y + 38, 22);
+    text(x + 92, y + 13, t >= 0 ? fmt("Rank %s", ROMAN[n]).c_str() : fmt("Troop level %d", n).c_str(), 11, K(0x7C1010), -1, 1.2f); fitText(x + 92, y + 31, t >= 0 ? TD[t].name : hk >= 0 ? fmt("%s joins you", HE[hk].name).c_str() : TITLE[n / 5], 16, BROWN, 216, 1.3f);
+    const std::string s = t >= 0 ? rankGives(t, n) : n == MISSION_LEVEL ? "Missions and vows are open." : hk >= 0 ? "Press T to pick a hero." : n == RELIC_LEVEL[1] || n == RELIC_LEVEL[2] ? "Relics go deeper now." : "Towers learn a little faster."; fitText(x + 92, y + 56, s.c_str(), 10.5f, K(C_MOSS), 216);
 }
 
 // ---------------------------------------------------------------- title, map picker, handbook
@@ -130,6 +162,43 @@ static void bgWall() {  // behind the map picker and the handbook
     box(640, 360, 640, 360, 0, rgb(0x4B3B40), rgb(0x362A30), M_SLAB); for (int i = -1; i <= 1; i += 2) { glow(640 + i * 640.f, 360, 460 + sinf(g_t * 7 + i) * 8, rgb(0x986131, 0.40f)); }
     box(640, 360, 640, 360, 0, rgb(0x05040A, 0.8f), 0, M_VIGN);
 }
+static bool relicOpen(int r) { return g_relic[r] < 3 && troopLevel() >= RELIC_LEVEL[g_relic[r]]; }
+static bool altarCalls() { for (int t = 0; t < T_COUNT; t++) if (BONE_COST[t] && !(g_own >> t & 1) && g_bones >= BONE_COST[t]) return true; for (int r = 0; r < NRELIC; r++) if (relicOpen(r) && g_bones >= RELIC_COST[g_relic[r]]) return true; return false; }  // is there anything to spend on?
+static bool buyTroop(int t) { if (!BONE_COST[t] || (g_own >> t & 1) || g_bones < BONE_COST[t]) return false; g_bones -= BONE_COST[t]; g_own |= 1u << t; snd(SFX_UNLOCK); saveSettings(); return true; }
+static bool buyRelic(int r) { if (!relicOpen(r) || g_bones < RELIC_COST[g_relic[r]]) return false; g_bones -= RELIC_COST[g_relic[r]++]; snd(SFX_FIFTH); saveSettings(); return true; }
+static void relicArt(int r, float time) {  // about 44 across
+    const Col bone = K(0xE8DCC0);
+    switch (r) {
+    case R_PURSE: ell(0, 8, 15, 12, K(0x6C4C30), K(0x2C1C10), M_FUR, 1.4f); ell(0, -5, 9, 3.6f, INK, INK); ring(0, -5, 9, 2, K(0xA8804C)); gold(-3, -9, 4); gold(5, -7, 3.4f); gold(16, 16, 3.4f); break;
+    case R_COFFINS: for (int i = 0; i < 3; i++) { const float y = 14.f - i * 13, x = i == 1 ? 3.f : i == 2 ? -2.f : 0; trap(x, y, 6, 19, 0.6f, K(0x8C6034), K(0x4C301C), M_WOOD, 1.5f, PI / 2); line(x - 6, y, x + 4, y, 1.6f, bone, M_BONE, 0.6f); } break;
+    case R_STONE: box(-2, 9, 19, 7, 2, K(0x8C8478), K(0x4C4640), M_ROCK, 1.5f); { Push p(at(3, -5, 0.35f)); tri(9, 0, 5, 11, K(0xE0E4EC), K(0x7C8698), M_METAL, 1.4f, PI / 2); box(-6, 0, 5, 5, 0, K(0xC8D0DC), K(0x7C8698), M_METAL, 1.4f); box(-15, 0, 6, 3, 1, K(0x6C4828), K(0x38241C), M_WOOD, 1.2f); } break;
+    case R_EYE: ell(0, 0, 20, 13, K(0x2C2A34), K(0x100E14), M_FUR, 1.5f); ell(0, 0, 11, 10.5f, K(0xE8B030), K(0x8C4C10), M_RUBBER, 1.4f); ell(0, 0, 5, 6.5f, INK, INK); ell(-3.4f, -4, 2.2f, 1.8f, K(0xFFFFFF), K(0xFFFFFF)); for (int i = -2; i <= 2; i++) line(i * 7.f, -11.f + fabsf((float)i), i * 9.f, -18.f + abs(i) * 2.f, 3, K(0x24222C), M_FUR, 1); break;
+    case R_PLATE: ell(0, 7, 21, 9, K(0xC8A050), K(0x5C3C18), M_METAL, 1.5f); ell(0, 6, 15, 5.6f, K(0x4C3014), K(0x7C5820)); for (int i = 0; i < 4; i++) gold(-8.f + i * 5.4f, 3.f - (i & 1) * 4, 4); gold(0, -14, 3.6f); break;
+    case R_SCALES: line(0, -16, 0, 14, 3, K(0xB88840), M_METAL, 1.2f); box(0, 17, 10, 3, 1, K(0xB88840), K(0x5C3C18), M_METAL, 1.3f); line(-16, -8, 16, -16, 2.6f, K(0xB88840), M_METAL, 1.2f); for (int i = -1; i <= 1; i += 2) { const float y = i < 0 ? 7.f : -2.f, t0 = i < 0 ? -8.f : -16.f; line(i * 16.f, t0, i * 16.f - 6, y, 1, bone); line(i * 16.f, t0, i * 16.f + 6, y, 1, bone); ell(i * 16.f, y, 8, 3.6f, K(0xC89848), K(0x6C4418), M_METAL, 1.2f); } gold(-16, 3, 3.4f); break;
+    case R_STORIES: { Push p(at(0, 4, 0, 1.05f)); heroPic(H_MARROW, 5, time); } break;
+    default: for (int i = 0; i < 3; i++) { static const int c[] = {0x7C2420, 0x2C4C38, 0x3C3058}; const float y = 14.f - i * 9, x = i == 1 ? 2.f : i == 2 ? -3.f : 0; box(x, y, 18, 4.4f, 1, K(c[i]), dark(K(c[i]), 0.5f), M_FUR, 1.4f); box(x + 12, y, 5, 2.8f, 0, K(0xE0D0A8), K(0xA89468), M_PAPER); } candle(-6, -9, 7, 3, time); break;
+    }
+}
+static void screenAltar() {
+    bgWall(); text(640, 14, "Bone Altar", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 54, "Bones come from winning maps and missions, and from keeping vows. A first win pays best.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
+    if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back == SC_MAPS ? SC_MAPS : SC_TITLE; return; } panel(1096, 18, 160, 46); bones(1122, 41, 12, 0); text(1238, 33, money(g_bones).c_str() + 1, 17, BROWN, 1, 1.35f); const int lv = troopLevel();
+    text(24, 80, "New faces", 15, rgb(0xDCD483), -1, 1.35f, 2); text(1256, 82, "They come with their first upgrades and learn the rest by being used.", 11, rgb(0xCBAD91), 1, 1.15f, 1.6f);
+    static const int order[] = {T_RANG, T_SAP, T_SNIPER, T_BOAT, T_MAGE, T_PLANE, T_MILL, T_FRUIT, T_DRUMS, T_TITAN}; int k = 0; for (int t : order) {  // by price
+        const float x = 24 + (k % 5) * 248.f, y = 106 + (k / 5) * 126.f, w = 240, h = 118; k++; const bool have = g_own >> t & 1, can = g_bones >= BONE_COST[t], hv = over(x, y, w, h); panel(x, y, w, h, have ? rgb(0xB4A060) : hv ? rgb(0xD0B080) : rgb(0xB0946C));
+        box(x + 40, y + 44, 29, 33, 2, rgb(have ? 0x4C4A22 : 0x382028), rgb(0x614C4F), M_NICHE, 1.6f); { Push p(at(x + 40, y + 46, 0, t == T_TITAN ? 0.95f : 1.2f)); drawTower(t, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); if (t == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
+        fitText(x + 78, y + 12, TD[t].name, 13.5f, BROWN, w - 90, 1.3f); textBox(x + 78, y + 32, w - 90, TD[t].desc, 9.5f, BROWN, 1.45f);
+        if (have) text(x + w / 2, y + 93, "In the troop", 12, K(C_MOSS), 0, 1.25f); else if (button(x + 12, y + 84, w - 24, 26, fmt("%d bones", BONE_COST[t]).c_str(), can ? C_GO : C_OFF, 12)) { if (!buyTroop(t)) say(fmt("%d bones short", BONE_COST[t] - g_bones)); }
+    }
+    text(24, 370, "Relics", 15, rgb(0xDCD483), -1, 1.35f, 2); text(1256, 372, "Small, but for good. They do nothing on Oblivion and in missions.", 11, rgb(0xCBAD91), 1, 1.15f, 1.6f);
+    for (int r = 0; r < NRELIC; r++) {
+        const float x = 24 + (r % 4) * 310.f, y = 396 + (r / 4) * 156.f, w = 302, h = 146; const int n = g_relic[r]; const bool hv = over(x, y, w, h), max = n >= 3, open = relicOpen(r); if (n) glow(x + 40, y + 50, 60, rgb(0xE8B040, 0.2f * n)); panel(x, y, w, h, max ? rgb(0xB4A060) : hv ? rgb(0xD0B080) : rgb(0xB0946C));
+        box(x + 44, y + 50, 32, 37, 2, rgb(n ? 0x4C4A22 : 0x382028), rgb(0x614C4F), M_NICHE, 1.6f); glow(x + 44, y + 50, 40, rgb(0xE8A860, 0.55f)); { Push p(at(x + 44, y + 50, 0, 1.4f)); relicArt(r, hv ? g_t : 0.4f); }
+        text(x + 88, y + 13, RELIC[r].name, 14, BROWN, -1, 1.35f); textBox(x + 88, y + 34, w - 100, RELIC[r].desc, 10.5f, BROWN, 1.45f);
+        for (int i = 0; i < 3; i++) { const float px = x + 96 + i * 66.f; ell(px, y + 85, 6, 6, i < n ? K(0xE8DCC0) : rgb(0x382A21), i < n ? K(0x98805C) : rgb(0x161314), i < n ? M_BONE : M_FLAT, 1.4f); text(px + 11, y + 80, ("+" + fmt(RELIC[r].unit, RELIC[r].by * (i + 1))).c_str(), 10.5f, i < n ? K(C_MOSS) : FAINT, -1, 1.2f); }
+        if (max) text(x + w / 2, y + 118, "Whole", 13, K(C_MOSS), 0, 1.3f); else if (!open) { if (button(x + 12, y + 107, w - 24, 30, fmt("At troop level %d", RELIC_LEVEL[n]).c_str(), C_OFF, 12)) say(fmt("You are level %d", lv)); }
+        else if (button(x + 12, y + 107, w - 24, 30, fmt("%d bones", RELIC_COST[n]).c_str(), g_bones >= RELIC_COST[n] ? C_GO : C_OFF, 12)) { if (!buyRelic(r)) say(fmt("%d bones short", RELIC_COST[n] - g_bones)); }
+    }
+}
 static void screenTitle() {
     bgJungle(); music(4, 72, 0, 1);
     for (int i = 0; i < 22; i++) { float sp = 14 + (i * 7 % 11) * 3.f, y = 800 - fmodf(g_t * sp + i * 137.f, 940), x = fmodf(i * 211.7f + 60, 640) + sinf(g_t * 0.6f + i) * 16; if (x > 320) x += 640; Push p(at(x, y, 0, 1.3f + (i % 3) * 0.35f)); int bt = i * 5 % B_MINNOW; drawBalloon(bt, i % 9 == 7 ? MOD_REGROW : i % 9 == 4 ? MOD_CAMO : 0, BD[bt].r, (float)i, g_t); }
@@ -143,8 +212,9 @@ static void screenTitle() {
     if (g_hasSave && button(64, 274, 200, 44, "New game", C_BLUE, 15)) g_scr = SC_MAPS;
     if (button(64, g_hasSave ? 330.f : 274.f, 200, 44, misDone() < NMIS ? fmt("Missions %d/%d", misDone(), (int)NMIS).c_str() : "Missions", C_RED, 15)) g_scr = SC_MISSIONS;
     if (button(64, g_hasSave ? 386.f : 330.f, 200, 44, "How to play", C_ORANGE, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 4; }
-    if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 330, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
-    bonesPanel(1016, 624, 244); panel(20, 624, 244, 80); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
+    if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 386, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
+    if (altarCalls()) glow(1116, 352, 130, rgb(0xE8B040, 0.55f)); if (button(1016, 330, 200, 44, "Bone Altar", C_GO, 15)) { g_scr = SC_ALTAR; g_back = SC_TITLE; }
+    troopPanel(1016, 624, 244, false); panel(20, 624, 244, 80); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
 }
 static const int MEDAL[NDIFF][2] = {{0xD89058, 0xA86030}, {0xD8E0F0, 0x98A4C0}, {0xFFD040, 0xF0A020}, {0xE02828, 0x8C1010}, {0x50D8B8, 0x1C7868}, {0xB868FF, 0x5820A0}};  // a star's two colors for each setting
 // ---------------------------------------------------------------- vows
@@ -175,14 +245,14 @@ static void vowArt(int v, float time) {  // about 44 across, on black
     }
 }
 static std::string vowNames(uint32_t m) { std::string s; for (int v = 0; v < NVOW; v++) if (m >> v & 1) s += (s.empty() ? "" : ", ") + std::string(VOW[v].name); return s; }
-static std::string vowBones(uint32_t m) { int p = vowPct(m); return p < 0 ? fmt("%d%% fewer bones", -p) : p ? fmt("%d%% more bones", p) : std::string("the usual bones"); }
+static std::string vowBones(uint32_t m) { int p = vowPct(m); return p < 0 ? fmt("%d%% less XP", -p) : p ? fmt("%d%% more XP", p) : std::string("the usual XP"); }
 static bool blindTroop(uint32_t vows) {  // could anyone left ever see a shrouded balloon?
     static const int eyes[] = {T_DART, T_SNIPER, T_BOAT, T_PLANE, T_MAGE, T_DRUMS, T_JAR, T_HERO}; for (int t : eyes) if (towerOpen(t) && !kindBanned(vows, t) && !(t == T_BOAT && MD[g_pickMap].water.empty())) return false; return true;
 }
 static void swearVow(int v) { g_vows ^= 1u << v; if (g_vows >> v & 1) { if (VOW[v].clash >= 0) g_vows &= ~(1u << VOW[v].clash); snd(SFX_CURSE); } else snd(SFX_CLICK); g_goAsk = false; }
 static void surpriseVows() { static Rng r = {}; if (!r.s) r.s = GetTickCount() | 1; g_vows = 0; for (int guard = 0; vowCount(g_vows) < 3 && guard < 99; guard++) { int v = (int)((r.u() >> 8) % NVOW); if (VOW[v].pct < 0 || (g_vows >> v & 1) || (VOW[v].clash >= 0 && (g_vows >> VOW[v].clash & 1))) continue; g_vows |= 1u << v; if (blindTroop(g_vows)) g_vows &= ~(1u << v); } g_goAsk = false; snd(SFX_CURSE); }
 static void screenVows() {
-    bgWall(); text(640, 16, "Vows", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 56, "Swear as many as you like before a game. Hard ones earn more bones, a mercy costs some.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
+    bgWall(); text(640, 16, "Vows", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 56, "Swear as many as you like before a game. Hard ones earn more XP, a mercy costs some.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
     if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_MAPS; saveSettings(); return; }
     static const char* head[] = {"Money", "Troop", "Camp", "Balloons"}; for (int c = 0; c < 4; c++) text(24 + c * 310.f + 151, 82, head[c], 15, rgb(0xDCD483), 0, 1.35f, 2);
     for (int v = 0; v < NVOW; v++) {
@@ -194,14 +264,15 @@ static void screenVows() {
         if (hv && IN.click) { IN.click = false; swearVow(v); }
     }
     panel(24, 620, 1232, 84); const int n = vowCount(g_vows); text(44, 636, n ? fmt("%d %s: %s a round", n, n == 1 ? "vow" : "vows", vowBones(g_vows).c_str()).c_str() : "Nothing sworn", 15, BROWN, -1, 1.3f);
-    const bool blind = blindTroop(g_vows); textBox(44, 662, 720, blind ? "Careful: nobody left to you has true sight, and shrouded balloons are coming." : vowMercy(g_vows) ? "With a mercy, a win gives no medal and no record." : n ? "Win and each of them gets a star in the color of the setting you played." : "The stars show the hardest setting you kept a vow on.", 11.5f, blind ? K(0xA01010) : K(C_MOSS), 1.5f);
+    const bool blind = blindTroop(g_vows); textBox(44, 662, 720, blind ? "Careful: nobody left to you has true sight, and shrouded balloons are coming." : vowMercy(g_vows) ? "With a mercy, a win gives no medal, no record and no bones." : n ? "Win and each of them gets a star in the color of the setting: 3 bones for every color it climbs." : "The stars show the hardest setting you kept a vow on.", 11.5f, blind ? K(0xA01010) : K(C_MOSS), 1.5f);
     if (button(790, 640, 130, 44, "Forget all", C_RED, 13, n > 0)) { g_vows = 0; g_goAsk = false; } if (button(930, 640, 150, 44, "Three at random", C_BLUE, 13)) surpriseVows(); if (button(1090, 640, 146, 44, "Done", C_GO, 17) || IN.key[VK_RETURN]) { g_scr = SC_MAPS; saveSettings(); IN.key[VK_RETURN] = false; }
 }
 static void screenMaps() {
     bgWall(); text(640, 24, "Pick a map", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
     if (button(1112, 22, 144, 38, "Missions", C_RED, 14)) { g_scr = SC_MISSIONS; g_goAsk = false; return; }
-    if (!missionsOpen()) { if (button(918, 22, 184, 38, fmt("Vows: %d bones", (int)MISSION_BONES).c_str(), C_OFF, 13)) say(fmt("%d more bones for vows", MISSION_BONES - g_bones)); g_vows = 0; }
-    else { const int n = vowCount(g_vows); if (n) glow(1010, 41, 150, rgb(0xC01818, 0.6f)); if (button(918, 22, 184, 38, n ? fmt("%d %s, %+d%% bones", n, n == 1 ? "vow" : "vows", vowPct(g_vows)).c_str() : "Vows", n ? C_ORANGE : C_BLUE, 14)) { g_scr = SC_VOWS; g_goAsk = false; return; } }
+    if (altarCalls()) glow(838, 41, 120, rgb(0xE8B040, 0.55f)); if (button(768, 22, 140, 38, "Bone Altar", C_GO, 13)) { g_scr = SC_ALTAR; g_back = SC_MAPS; g_goAsk = false; return; }
+    if (!missionsOpen()) { if (button(918, 22, 184, 38, fmt("Vows: level %d", (int)MISSION_LEVEL).c_str(), C_OFF, 13)) say(fmt("Vows open at troop level %d", (int)MISSION_LEVEL)); g_vows = 0; }
+    else { const int n = vowCount(g_vows); if (n) glow(1010, 41, 150, rgb(0xC01818, 0.6f)); if (button(918, 22, 184, 38, n ? fmt("%d %s, %+d%% XP", n, n == 1 ? "vow" : "vows", vowPct(g_vows)).c_str() : "Vows", n ? C_ORANGE : C_BLUE, 14)) { g_scr = SC_VOWS; g_goAsk = false; return; } }
     int page = g_pickMap / 6; for (int k = 0; k < NMAPS / 6; k++) if (button(150 + k * 122.f, 22, 114, 38, fmt("Maps %d-%d", k * 6 + 1, k * 6 + 6).c_str(), k == page ? C_GO : C_OFF, 13) && k != page) { g_pickMap = k * 6 + g_pickMap % 6; g_goAsk = false; }
     if ((IN.key[VK_LEFT] && page > 0) || (IN.key[VK_RIGHT] && page < NMAPS / 6 - 1)) { g_pickMap += IN.key[VK_LEFT] ? -6 : 6; g_goAsk = false; snd(SFX_CLICK); } page = g_pickMap / 6;
     Game keep; std::swap(keep, G);
@@ -218,7 +289,7 @@ static void screenMaps() {
     panel(70, 614, 1140, 92); text(92, 630, MD[g_pickMap].idea, 13, BROWN, -1, 1.15f);
     for (int d = 0; d < NDIFF; d++) { float x = 92 + d * 114.f; bool on = g_pickDiff == d; if (button(x, 656, 108, 38, DD[d].name, on ? (d >= 3 ? C_RED : C_ORANGE) : C_OFF, 14)) g_pickDiff = d; }
     if (DD[g_pickDiff].rule) text(782, 632, DD[g_pickDiff].rule, 10.5f, K(0x7C1010), -1, 1.1f);
-    text(782, 654, DD[g_pickDiff].note, 11, BROWN, -1, 1.1f); int bs = g_best[g_pickMap][g_pickDiff]; text(782, 676, bs ? fmt("%d lives. Best: round %d", DD[g_pickDiff].lives, bs).c_str() : fmt("%d lives. Not played yet", DD[g_pickDiff].lives).c_str(), 11, BROWN, -1, 1.1f);
+    fitText(782, 654, vowMercy(g_vows) ? fmt("%s. A mercy pays no bones", DD[g_pickDiff].note).c_str() : fmt("%s. A win pays %d bones", DD[g_pickDiff].note, g_medal[g_pickMap][g_pickDiff] ? againBones(g_pickMap, g_pickDiff) : mapBones(g_pickMap, g_pickDiff)).c_str(), 11, BROWN, 240, 1.1f); int bs = g_best[g_pickMap][g_pickDiff]; text(782, 676, bs ? fmt("%d lives. Best: round %d", DD[g_pickDiff].lives, bs).c_str() : fmt("%d lives. Not played yet", DD[g_pickDiff].lives).c_str(), 11, BROWN, -1, 1.1f);
     if (g_goAsk) text(1110, 620, "This replaces your saved game", 9.5f, K(0xC02020), 0, 1.2f);
     if (button(1030, 636, 160, 54, g_goAsk ? "Sure?" : "Go!", g_goAsk ? C_RED : C_GO, 22) || IN.key[VK_RETURN]) { if (g_hasSave && !g_goAsk) g_goAsk = true; else { g_goAsk = false; g_drawSeed = GetTickCount(); startGame(g_pickMap, g_pickDiff); enterGame(); saveGame(); } }
 }
@@ -232,13 +303,13 @@ static void screenMissions() {
     for (int i = 0; i < NMIS; i++) {
         const MisDef& m = MI[i]; float x = 30 + (i % 4) * 308.f, y = 80 + (i / 4) * 316.f, w = 296, h = 304; bool open = misOpen(i), done = unlocked(i); panel(x, y, w, h, open ? done ? rgb(0xB4A060) : CREAM : rgb(0x9C8878));
         box(x + 56, y + 58, 46, 48, 2, rgb(done ? 0x4C4A22 : 0x382028), rgb(0x614C4F), M_NICHE, 1.6f); { Push p(at(x + 56, y + 60, 0, 1, open ? 1.f : 0.35f)); prizeArt(i); }
-        float th = textBox(x + 112, y + 12, w - 124, m.name, 14, BROWN, 1.4f, 1.3f); text(x + 112, y + 16 + th, MD[m.map].name, 10, FAINT, -1, 1.15f); text(x + 112, y + 48 + th, fmt("Start with %s", money(m.cash).c_str()).c_str(), 10, FAINT, -1, 1.15f); text(x + 112, y + 32 + th, fmt("%d rounds, %d %s", m.rounds, m.lives, m.lives == 1 ? "life" : "lives").c_str(), 10, FAINT, -1, 1.15f); if (done) { star(x + 119, y + 74 + th, 9, 5, 2.6f, K(0xFFD040), K(0xF0A020), M_PLASTIC, 1.4f); text(x + 133, y + 69 + th, "Done", 11, K(C_MOSS), -1, 1.25f); } else if (g_misBest[i]) text(x + 112, y + 68 + th, fmt("Best: round %d", g_misBest[i]).c_str(), 10, FAINT, -1, 1.15f);
+        float th = textBox(x + 112, y + 12, w - 124, m.name, 14, BROWN, 1.4f, 1.3f); text(x + 112, y + 16 + th, MD[m.map].name, 10, FAINT, -1, 1.15f); text(x + 112, y + 48 + th, fmt("%s to start, %d bones", money(m.cash).c_str(), done ? MIS_AGAIN : misBones(i)).c_str(), 10, FAINT, -1, 1.15f); text(x + 112, y + 32 + th, fmt("%d rounds, %d %s", m.rounds, m.lives, m.lives == 1 ? "life" : "lives").c_str(), 10, FAINT, -1, 1.15f); if (done) { star(x + 119, y + 74 + th, 9, 5, 2.6f, K(0xFFD040), K(0xF0A020), M_PLASTIC, 1.4f); text(x + 133, y + 69 + th, "Done", 11, K(C_MOSS), -1, 1.25f); } else if (g_misBest[i]) text(x + 112, y + 68 + th, fmt("Best: round %d", g_misBest[i]).c_str(), 10, FAINT, -1, 1.15f);
         float yy = y + 114; yy += textBox(x + 14, yy, w - 28, m.rule, 11, K(0x7C1010), 1.55f, 1.15f) + 6; if (!done) yy += textBox(x + 14, yy, w - 28, m.story, 10, BROWN, 1.5f) + 6; text(x + 14, yy, m.prize, 12, K(C_MOSS), -1, 1.25f); textBox(x + 14, yy + 18, w - 28, m.gives, 10, K(C_MOSS), 1.5f);
         if (open) { if (button(x + 78, y + h - 42, 140, 34, done ? "Play again" : "Go!", done ? C_BLUE : C_GO, 15)) { startGame(0, 0, i); enterGame(); return; } }
-        else text(x + w / 2, y + h - 30, (!missionsOpen() && i < 2 ? fmt("Opens at %d bones. You have %d.", MISSION_BONES, g_bones) : fmt("Finish %d more to open this", i - 1 - misDone())).c_str(), 11, K(0x3C1010), 0, 1.2f);
+        else text(x + w / 2, y + h - 30, (!missionsOpen() && i < 2 ? fmt("Opens at troop level %d. You are %d.", (int)MISSION_LEVEL, troopLevel()) : fmt("Finish %d more to open this", i - 1 - misDone())).c_str(), 11, K(0x3C1010), 0, 1.2f);
     }
 }
-static std::string lockNote(int t) { return towerMission(t) >= 0 ? fmt("Locked. Finish the mission \"%s\".", MI[towerMission(t)].name) : fmt("Locked. Joins at %d bones, you have %d.", bonesFor(t, false), g_bones); }
+static std::string lockNote(int t) { return towerMission(t) >= 0 ? fmt("Locked. Finish the mission \"%s\".", MI[towerMission(t)].name) : t == T_HERO ? fmt("Locked. The first one joins at troop level %d.", HE[H_MARROW].level) : fmt("Locked. %d bones at the Bone Altar.", BONE_COST[t]); }
 static void screenBook() {
     bgWall(); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back; return; }
     static const char* tabs[] = {"Balloons", "Specials", "Beasts, bosses", "Towers", "How to play", "Legends", "From missions", "Heroes", "Modifiers"}; static const int ord[] = {0, 8, 1, 2, 3, 4, 5, 6, 7}; for (int k = 0; k < 9; k++) { const int i = ord[k]; if (button(142 + k * 123.f, 22, 119, 38, tabs[i], g_bookTab == i ? C_GO : C_OFF, 11)) g_bookTab = i; }
@@ -256,7 +327,7 @@ static void screenBook() {
         for (int i = 0; i < 15; i++) { int t = B_MINNOW + i; float x = 66 + (i % 2) * 590.f, y = 91 + (i / 2) * 75.f; { Push p(at(x + 66, y + (t == B_KING ? 43 : 36), 0, t == B_STINGRAY ? 1.0f : t == B_KING ? 0.37f : 30.0f / BD[t].r)); drawBalloon(t, t == B_STINGRAY ? MOD_CAMO : 0, BD[t].r, (float)i, g_t, 1, t == B_KING ? 4 - ((int)(g_t * 0.7f) & 3) : t == B_TURTLE && fmodf(g_t, 6.5f) > 4 ? 0 : 4); } text(x + 138, y + 1, BD[t].name, 14, BROWN, -1, 1.3f); float h = textBox(x + 138, y + 20, 412, BD[t].note, 10.5f, BROWN, 1.5f); text(x + 138, y + 21 + h, isBoss(t) ? fmt("Boss, round %d. Ends the game if it reaches the camp.", t == B_KNOT ? 150 : (t - B_FOGHORN + 1) * 15).c_str() : fmt("%s health", money(BD[t].hp).c_str() + 1).c_str(), 10.5f, K(0xB02818), -1, 1.2f); }
         text(794, 617, "And again, in pairs", 14, BROWN, -1, 1.3f); textBox(794, 636, 412, "The first six bosses return two at a time, at rounds 105, 120 and 135, and much stronger.", 10.5f, BROWN, 1.5f);
     } else if (g_bookTab == 3) {
-        for (int i = 0; i < T_COUNT; i++) { float x = 60 + (i % 3) * 392.f, y = 88 + (i / 3) * 101.f; if (i == T_HERO && towerOpen(i)) { int n = 0; for (int k = 0; k < NHERO; k++) n += heroOpen(k); { Push p(at(x + 40, y + 46, 0, 1.45f)); heroPic(heroKind(), 1, g_t); } text(x + 86, y + 6, "A hero", 14, BROWN, -1, 1.3f); text(x + 372, y + 7, "$500 and up", 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 26, 290, "One per game, and you choose which. Levels up without cash and has two abilities.", 10, BROWN, 1.5f); textBox(x + 86, y + 28 + h, 290, fmt("%d of %d have joined you. See Heroes.", n, (int)NHERO).c_str(), 10, K(C_MOSS), 1.5f); continue; } { Push p(at(x + 40, y + 46, 0, i == T_TITAN ? 1.2f : 1.45f, towerOpen(i) ? 1.f : 0.5f)); drawTower(i, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); } text(x + 86, y + 6, TD[i].name, 14, BROWN, -1, 1.3f); text(x + 372, y + 7, money(TD[i].cost).c_str(), 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 26, 290, TD[i].desc, 10, BROWN, 1.5f); textBox(x + 86, y + 28 + h, 290, towerOpen(i) ? TD[i].tip : lockNote(i).c_str(), 10, towerOpen(i) ? K(C_MOSS) : K(0x7C1010), 1.5f); }
+        for (int i = 0; i < T_COUNT; i++) { float x = 60 + (i % 3) * 392.f, y = 88 + (i / 3) * 101.f; if (i == T_HERO && towerOpen(i)) { int n = 0; for (int k = 0; k < NHERO; k++) n += heroOpen(k); { Push p(at(x + 40, y + 46, 0, 1.45f)); heroPic(heroKind(), 1, g_t); } text(x + 86, y + 6, "A hero", 14, BROWN, -1, 1.3f); text(x + 372, y + 7, "$500 and up", 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 26, 290, "One per game, and you choose which. Levels up without cash and has two abilities.", 10, BROWN, 1.5f); textBox(x + 86, y + 28 + h, 290, fmt("%d of %d have joined you. See Heroes.", n, (int)NHERO).c_str(), 10, K(C_MOSS), 1.5f); continue; } { Push p(at(x + 40, y + 46, 0, i == T_TITAN ? 1.2f : 1.45f, towerOpen(i) ? 1.f : 0.5f)); drawTower(i, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); } if (i != T_HERO && towerOpen(i)) { text(x + 326, y + 8, fmt("Rank %s", ROMAN[towerRank(i)]).c_str(), 11, K(0x7C1010), 1, 1.2f); xpBar(x + 12, y + 92, 56, rankPart(i), 3); } text(x + 86, y + 6, TD[i].name, 14, BROWN, -1, 1.3f); text(x + 372, y + 7, money(TD[i].cost).c_str(), 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 26, 290, TD[i].desc, 10, BROWN, 1.5f); textBox(x + 86, y + 28 + h, 290, towerOpen(i) ? TD[i].tip : lockNote(i).c_str(), 10, towerOpen(i) ? K(C_MOSS) : K(0x7C1010), 1.5f); }
     } else if (g_bookTab == 6) {  // one tower at a time: its third path, its fifth upgrades and what it can turn into
         for (int k = 0, i = 0; i < T_COUNT; i++) if (i != T_HERO) {
             float x = 58 + (k % 3) * 76.f, y = 96 + (k / 3) * 98.f; k++; bool on = g_bookTower == i, hv = over(x, y, 72, 92); box(x + 36, y + 46, 36, 46, 1, on ? rgb(0xD3B56A) : rgb(0x497D2D), rgb(hv || on ? 0xCB9551 : 0x614C4F), M_NICHE, 1.6f); { Push p(at(x + 36, y + 48, 0, i == T_TITAN ? 0.95f : 1.2f)); drawTower(i, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); } if (hv && IN.click) { IN.click = false; g_bookTower = i; snd(SFX_CLICK); }
@@ -264,7 +335,7 @@ static void screenBook() {
         const int t = g_bookTower; const float x0 = 306; text(x0, 96, TD[t].name, 20, BROWN, -1, 1.35f); { bool l3 = !thirdOpen(t); text(x0, 130, fmt("Third path: %s", X3[t].path).c_str(), 14, K(C_MOSS), -1, 1.25f); if (l3) text(1214, 132, fmt("from \"%s\"", MI[t <= T_SNIPER ? UN_THIRD_A : UN_THIRD_B].name).c_str(), 11, K(0x7C1010), 1, 1.15f); }
         auto card = [&](float x, float y, float w, const Up& u, const int* up, bool horror) { box(x + 32, y + 46, 32, 46, 2, rgb(0x382028), rgb(0x614C4F), M_NICHE, 1.5f); { Push p(at(x + 32, y + 50, 0, (horror ? 0.55f : 0.95f) * (t == T_TITAN ? 0.8f : 1))); drawFull(t, up, -PI / 2, 0, g_t, 1, 0, true, false, horror); if (t == T_PLANE && !horror) drawPlane(up[0], up[1], -PI / 2, g_t); } text(x + 72, y + 4, u.name, 12.5f, BROWN, -1, 1.25f); text(x + 72, y + 22, money(u.cost).c_str(), 11, K(0x945C08), -1, 1.2f); textBox(x + 72, y + 40, w - 74, u.desc, 10.5f, BROWN, 1.5f); };
         for (int i = 0; i < 4; i++) { const int up[3] = {0, 0, i + 1}; card(x0 + (i & 1) * 460.f, 154 + (i / 2) * 104.f, 446, X3[t].up[i], up, false); }
-        text(x0, 372, "Fifth upgrades: one of each on the map", 14, K(C_MOSS), -1, 1.25f); if (topTier(t) < 5) text(1214, 374, fmt("from \"%s\"", MI[t <= T_SNIPER ? UN_FIVE_A : UN_FIVE_B].name).c_str(), 11, K(0x7C1010), 1, 1.15f);
+        text(x0, 372, "Fifth upgrades: one of each on the map", 14, K(C_MOSS), -1, 1.25f); if (fullTier(t) < 5) text(1214, 374, fmt("from \"%s\"", MI[t <= T_SNIPER ? UN_FIVE_A : UN_FIVE_B].name).c_str(), 11, K(0x7C1010), 1, 1.15f);
         for (int i = 0; i < 3; i++) { int up[3] = {0, 0, 0}; up[i] = 5; card(x0 + i * 306.f, 396, 298, X3[t].five[i], up, false); }
         box(760, 506, 454, 1, 1, K(0xC8B484), K(0xC8B484)); { Push p(at(x0 + 92, 610, 0, t == T_TITAN ? 1.0f : 1.35f)); static const int up[3] = {5, 5, 5}; drawFull(t, up, -PI / 2, 0, g_t, 1, 0, true, true, true); }
         text(x0 + 200, 520, HR[t].name, 18, K(0x7C1010), -1, 1.35f); text(1214, 522, money(HR[t].cost).c_str(), 13, K(0x945C08), 1, 1.2f); float y = 548; y += textBox(x0 + 200, y, 700, HR[t].line, 12, BROWN, 1.6f, 1.1f) + 6; y += textBox(x0 + 200, y, 700, "Two of these with different fifth upgrades can become a horror. It eats every other tower of its kind and has all their upgrades at once. The more money went into them, the stronger it gets. One on the whole map.", 11, BROWN, 1.6f) + 6; if (!unlocked(UN_HORROR)) text(x0 + 200, y, fmt("From the mission \"%s\".", MI[UN_HORROR].name).c_str(), 11, K(0x7C1010), -1, 1.15f);
@@ -272,7 +343,7 @@ static void screenBook() {
         textBox(66, 96, 1140, "A tower with a finished path can become a legend. There is only ever one of each kind, so choose the one standing in the best spot. Selling it frees the title.", 12, BROWN, 1.6f, 1.1f);
         for (int k = 0, i = 0; i < T_COUNT; i++) if (i != T_HERO) { float x = 60 + (k % 3) * 392.f, y = 140 + (k / 3) * 91.f; k++; { Push p(at(x + 42, y + 46, 0, i == T_TITAN ? 0.95f : 1.2f)); legendBack(TD[i].r, g_t); drawTower(i, i & 1 ? 2 : 4, i & 1 ? 4 : 2, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(2, 4, -PI / 2, g_t); legendFront(TD[i].r, g_t); } text(x + 92, y + 6, LG[i].name, 13, BROWN, -1, 1.3f); text(x + 372, y + 24, money(LG[i].cost).c_str(), 11, K(0x945C08), 1, 1.2f); text(x + 92, y + 25, TD[i].name, 10, K(C_MOSS), -1, 1.15f); textBox(x + 92, y + 43, 280, LG[i].desc, 10.5f, BROWN, 1.6f); }
     } else {
-        static const char* L[] = {"Balloons follow the path to the camp. Every layer that gets there costs a life, at most 20 for a balloon and 50 for a beast.", "Click a tower in the sidebar, then click the map. Right click cancels. Hold Shift to place several.", "Click a placed tower to upgrade it, sell it, or change what it aims at. Only two paths can be used on a tower, and only one of them goes past the second upgrade. Missions unlock more: towers, third paths, fifth upgrades and worse.", "Sharp things bounce off iron. Blasts do nothing to black. Fire does nothing to white. Neither one gets through old leather. Shrouded balloons need a tower with true sight.", "If you hear a dry tink and see a white spark, that shot did nothing.", "Beasts are the big ones with a health bar. Some upgrades hit them extra hard. A boss comes every 15 rounds.", "Money: one dollar for every layer popped (less after round 45), plus a bonus after each round. Late in the game, buy legends with it.", "Every game has room for one hero, and once placed there is no other. Heroes level up without cash. The first ability comes at level 3, the second at level 6.", "Every finished round earns bones, more on harder settings, and you keep them when you lose. Bones bring new towers, heroes and fourth upgrades. The game saves between rounds.",
+        static const char* L[] = {"Balloons follow the path to the camp. Every layer that gets there costs a life, at most 20 for a balloon and 50 for a beast.", "Click a tower in the sidebar, then click the map. Right click cancels. Hold Shift to place several.", "Click a placed tower to upgrade it, sell it, or change what it aims at. Only two paths can be used on a tower, and only one of them goes past the second upgrade. Missions unlock more: towers, third paths, fifth upgrades and worse.", "Sharp things bounce off iron. Blasts do nothing to black. Fire does nothing to white. Neither one gets through old leather. Shrouded balloons need a tower with true sight.", "If you hear a dry tink and see a white spark, that shot did nothing.", "Beasts are the big ones with a health bar. Some upgrades hit them extra hard. A boss comes every 15 rounds.", "Money: one dollar for every layer popped (less after round 45), plus a bonus after each round. Late in the game, buy legends with it.", "Every game has room for one hero, and once placed there is no other. Heroes level up without cash. The first ability comes at level 3, the second at level 6.", "Every finished round earns XP. Each kind of tower learns deeper upgrades from its share, and the troop's level brings heroes, missions and vows. Winning earns bones, to spend on towers and relics at the Bone Altar.",
                                   "Keys: Space starts the round and changes speed. Letters pick a tower. Comma, period and slash buy upgrades, L makes a legend, K a horror. Tab changes aim. Backspace sells. 1 and 2 are your hero's abilities. Esc pauses. F11 is fullscreen."}; float y = 104; for (auto s : L) { skull(76, y + 6, 8); y += textBox(96, y, 1110, s, 13, BROWN, 1.75f, 1.1f) + 10; }
         // what stops what, in pictures
         static const char* W[] = {"Sharp and cold", "Blasts", "Fire", "Towers without true sight"}; static const int wb[] = {B_METAL, B_BLACK, B_WHITE, B_GREEN}; box(640, 578, 574, 1, 1, K(0xC8B484), K(0xC8B484)); text(76, 592, "Balloons that shrug things off", 14, BROWN, -1, 1.3f);
@@ -288,7 +359,7 @@ static void tooltip(int ty) {
     float h = textBox(x + 14, y + 38, w - 28, T.desc, 11, BROWN); if (!towerOpen(ty)) textBox(x + 14, y + 44 + h, w - 28, lockNote(ty).c_str(), 11, K(0x7C1010)); else textBox(x + 14, y + 44 + h, w - 28, T.tip, 11, K(C_MOSS));
 }
 static void note(float y, const char* title, const char* body, Col c) { float w = 290, x = 700, h = textBox(x + 14, y, w - 28, body, 11, BROWN); panel(x, y, w, h + 52); text(x + 14, y + 12, title, 14, c, -1, 1.3f); textBox(x + 14, y + 36, w - 28, body, 11, BROWN); }
-static const char* cantPlace(int i) { static std::string s; if (!towerOpen(i) && towerMission(i) < 0) { s = fmt("%d more bones for this one", bonesFor(i, false) - g_bones); return s.c_str(); } return !towerOpen(i) ? "A mission unlocks this one" : !towerAllowed(i) ? G.mission >= 0 ? "Not in this mission" : kindBanned(G.vows, i) ? "You swore not to" : "The lots left this one out" : oneTaken(i) && i != T_HERO ? "You swore to one of each" : i == T_HERO && hero() ? "Only one hero per game" : i == T_BOAT && MD[G.map].water.empty() ? "No water on this map" : !roomLeft() ? "No room for another one here" : 0; }
+static const char* cantPlace(int i) { if (!towerOpen(i) && towerMission(i) < 0) return i == T_HERO ? "Heroes join as the troop levels up" : "The Bone Altar has this one"; return !towerOpen(i) ? "A mission unlocks this one" : !towerAllowed(i) ? G.mission >= 0 ? "Not in this mission" : kindBanned(G.vows, i) ? "You swore not to" : "The lots left this one out" : oneTaken(i) && i != T_HERO ? "You swore to one of each" : i == T_HERO && hero() ? "Only one hero per game" : i == T_BOAT && MD[G.map].water.empty() ? "No water on this map" : !roomLeft() ? "No room for another one here" : 0; }
 static float cheapest() { if (G.bulk < 0.88f) return G.bulk; for (auto& t : G.tw) if (t.alive && t.type == T_DRUMS && lvl(t, 1, 2)) return 0.88f; return G.bulk; }  // a Merch Table somewhere on the map
 static void sideShop() {
     int tip = -1; float deal = cheapest();
@@ -297,14 +368,15 @@ static void sideShop() {
         static const int cloth[] = {0x6D3E70, 0x497D2D, 0x314780, 0x8C3638, 0x7E652A}; box(x + w / 2, y + h / 2, w / 2, h / 2, 1, g_place == i ? rgb(0xD3B56A) : can ? rgb(cloth[i % 5]) : rgb(0x30282C), rgb(hv || g_place == i ? 0xCB9551 : 0x614C4F), M_NICHE, 1.6f);
         { Push p(at(x + w / 2, y + 31, 0, i == T_TITAN ? 0.82f : 1.08f, locked || banned ? 0.2f : can ? 1 : 0.45f)); drawTower(i, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
         if (locked) { ring(x + w / 2, y + 23, 6.5f, 3, rgb(0xA8996B), PI / 2, 0, 1.3f, M_METAL); box(x + w / 2, y + 33, 10, 8, 2, rgb(0xA8996B), rgb(0x5C4A30), M_METAL, 1.5f); ell(x + w / 2, y + 32, 2, 2.4f, INK, INK); }  // a padlock
-        text(x + w / 2, y + 56, locked ? towerMission(i) >= 0 ? "mission" : fmt("%d bones", bonesFor(i, false)).c_str() : banned ? G.mission >= 0 ? "not here" : kindBanned(G.vows, i) ? "forsworn" : "not drawn" : gone ? "placed" : wet ? "no water" : open ? "pick one" : money(c).c_str(), 11, rgb(can ? 0xDCD483 : 0x8B6D4C), 0, 1.2f, 1.8f); text(x + 7, y + 7, std::string(1, TD[i].key).c_str(), 9, rgb(can ? 0xAF9280 : 0x765D5F), -1, 1.1f, 1.4f);
+        text(x + w / 2, y + 56, locked ? towerMission(i) >= 0 ? "mission" : i == T_HERO ? fmt("level %d", HE[H_MARROW].level).c_str() : fmt("%d bones", BONE_COST[i]).c_str() : banned ? G.mission >= 0 ? "not here" : kindBanned(G.vows, i) ? "forsworn" : "not drawn" : gone ? "placed" : wet ? "no water" : open ? "pick one" : money(c).c_str(), 11, rgb(can ? 0xDCD483 : 0x8B6D4C), 0, 1.2f, 1.8f); text(x + 7, y + 7, std::string(1, TD[i].key).c_str(), 9, rgb(can ? 0xAF9280 : 0x765D5F), -1, 1.1f, 1.4f);
         if (hv) { tip = i; if (IN.click) { IN.click = false; if (why) say(why); else if (open) openChooser(); else if (!can) say("Not enough money yet"); else { g_place = i; g_dragging = true; snd(SFX_CLICK); } } }
     }
     if (tip >= 0) tooltip(tip);
 }
 static void sideTower() {
     Tower& t = G.tw[g_sel]; const TowerDef& d = TD[t.type]; panel(1008, 92, 264, 452); { Push p(at(1046, 134, 0, t.horror ? 31 / (d.r * 2.2f) : t.legend ? 31 / (d.r + 19) : t.up[0] + t.up[1] + t.up[2] >= 5 ? 1.05f : t.type == T_TITAN ? 1.1f : 1.4f)); drawFull(t.type, t.up, -PI / 2, 0, g_t, t.lv, 0, true, t.legend, t.horror); if (t.type == T_PLANE) drawPlane(t.up[0], t.up[1], -PI / 2, g_t); } text(1084, 104, t.horror ? HR[t.type].name : t.type == T_HERO ? HE[heroKind()].name : d.name, 14, BROWN, -1, 1.25f); text(1084, 126, fmt("%s pops", money((double)t.pops).c_str() + 1).c_str(), 11, K(C_MOSS), -1, 1.15f);
-    std::string tag = t.type == T_FRUIT ? "Money" : t.type == T_DRUMS ? "Support" : fmt("%s%s", t.s.dmg <= 0 ? t.s.dot > 0 ? "Slows and burns" : t.type == T_HERO ? "No damage" : "Slows, no damage" : DT_NAME[t.type == T_MAGE && t.up[0] == 3 && !t.s.any ? DT_HEAT : t.s.dt], t.s.sight ? ", true sight" : ""); text(1084, 145, tag.c_str(), 10, BROWN, -1, 1.1f);
+    std::string tag = t.type == T_FRUIT ? "Money" : t.type == T_DRUMS ? "Support" : fmt("%s%s", t.s.dmg <= 0 ? t.s.dot > 0 ? "Slows and burns" : t.type == T_HERO ? "No damage" : "Slows, no damage" : DT_NAME[t.type == T_MAGE && t.up[0] == 3 && !t.s.any ? DT_HEAT : t.s.dt], t.s.sight ? ", true sight" : ""); fitText(1084, 143, tag.c_str(), 10, BROWN, 178, 1.1f);
+    if (t.type != T_HERO) { text(1262, 127, fmt("Rank %s", ROMAN[towerRank(t.type)]).c_str(), 10, K(0x7C1010), 1, 1.2f); xpBar(1084, 160, 178, rankPart(t.type), 3); }
     float y = 170; static const char* tg[] = {"First", "Last", "Close", "Strong"}; bool aims = !(t.type == T_FRUIT || t.type == T_DRUMS || t.type == T_SNOW || t.type == T_TACK || t.type == T_MILL || t.type == T_PLANE || t.type == T_HOUND || t.type == T_JAR || (t.type == T_HERO && G.hero == H_NANA) || (t.type == T_RANG && t.up[0] >= 3));
     if (aims) { for (int i = 0; i < 4; i++) if (button(1018 + i * 62.f, y, 58, 26, tg[i], t.tgt == i ? C_ORANGE : C_OFF, 10)) t.tgt = i; if (IN.key[VK_TAB]) { t.tgt = (t.tgt + 1) & 3; snd(SFX_CLICK); } } y += 36;
     if (t.type == T_HERO) {
@@ -313,12 +385,12 @@ static void sideTower() {
     } else if (t.horror) {
         text(1022, y + 4, "A horror", 18, K(0x7C1010), -1, 1.35f); float q = y + 34; q += textBox(1022, q, 236, HR[t.type].line, 11, BROWN, 1.65f) + 10; q += textBox(1022, q, 236, "Every upgrade of all three paths, a legend as well, and more on top.", 11, BROWN, 1.65f) + 10; q += textBox(1022, q, 236, fmt("Fed with %s. That makes it %.1f times as strong.", money(t.fed).c_str(), hungerOf(t)).c_str(), 11, K(C_MOSS), 1.65f);
     } else for (int p = 0, np = thirdOpen(t.type) || t.up[2] > 0 ? 3 : 2; p < np; p++) {  // two cards, or three smaller ones once a mission has opened the third path
-        const bool slim = np == 3; const int cap = tierCap(t.type), top = tmax(cap, 4); const bool shut = cap == 3 && t.up[p] == 3; float x = 1018, w = 244, h = slim ? 82.f : 124.f; bool okp = upAllowed(t, p), maxed = t.up[p] >= top, taken = okp && t.up[p] == 4 && fifthTaken(t.type, p); int c = okp ? upCost(t, p) : 0; bool can = okp && !taken && G.cash >= c, hv = over(x, y, w, h);
+        const bool slim = np == 3; const int cap = tierCap(t.type), top = fullTier(t.type); const bool shut = t.up[p] >= cap && t.up[p] < top && pathFree(t, p), sworn = vow(V_STUNT) && t.up[p] >= 3; float x = 1018, w = 244, h = slim ? 82.f : 124.f; bool okp = upAllowed(t, p), maxed = t.up[p] >= top, taken = okp && t.up[p] == 4 && fifthTaken(t.type, p); int c = okp ? upCost(t, p) : 0; bool can = okp && !taken && G.cash >= c, hv = over(x, y, w, h);
         box(x + w / 2, y + h / 2, w / 2, h / 2, 2, rgb(hv && can ? 0xCB9551 : can ? 0x7C573C : 0x5A402F), rgb(can ? 0x986131 : 0x453624), M_PLASTIC, 1.6f); Col pp = can ? rgb(t.up[p] == 4 ? (hv ? 0xE89868 : 0xD07C50) : hv ? 0xE0C088 : 0xC8A468) : rgb(0x8C7050); box(x + w / 2, y + h / 2, w / 2 - 3, h / 2 - 3, 0, pp, dark(pp, 0.1f), M_PAPER);
         const float y1 = y + (slim ? 6 : 9), y2 = y + (slim ? 19 : 30), y3 = y + (slim ? 35 : 51), fs = slim ? 9.5f : 10.5f, ld = slim ? 1.5f : 1.65f; text(x + 10, y1, pathName(t.type, p), slim ? 9 : 10, FAINT, -1, 1.15f); static const char* kc[] = {",", ".", "/"}; box(x + w - 16, y1 + 6, 8.5f, 8, 3, rgb(0xEBBECF), rgb(0xA8996B), M_BONE, 1.3f); text(x + w - 16, y1 - (p == 2 ? 1 : 9), kc[p], p == 2 ? 12 : 16, BROWN, 0, 1.8f);  // a little keycap
         for (int i = 0; i < top; i++) { const bool on = i < t.up[p]; ell(x + (top == 5 ? 140 : 150) + i * 14.f, y1 + 5, 5, 5, rgb(on ? (i == 4 ? 0xFFD040 : 0xE04040) : 0x382A21), rgb(on ? (i == 4 ? 0xB07010 : 0x8C1418) : 0x161314), on ? M_RUBBER : M_FLAT, 1.3f); }
         const Up* u = okp || shut ? &upDef(t.type, p, t.up[p]) : maxed ? &upDef(t.type, p, top - 1) : 0; text(x + 10, y2, u ? u->name : "Closed", slim ? 12 : 13, BROWN, -1, 1.25f);
-        textBox(x + 10, y3, w - 20, shut && vow(V_STUNT) ? "You swore to stop at the third." : shut ? fmt("Locked. Learned at %d bones, you have %d.", bonesFor(t.type, true), g_bones).c_str() : taken ? "There is one on the map already. Only one of each." : okp ? u->desc : maxed ? "Finished. Nothing left to add." : t.up[p] == 0 ? "Only two of the three paths can be used." : "Only one path can go past the second upgrade.", fs, BROWN, ld);
+        textBox(x + 10, y3, w - 20, shut && sworn ? "You swore to stop at the third." : shut ? fmt("Learned at rank %s: %s more XP with this kind of tower.", ROMAN[t.up[p] + 1], money(xpLeft(t.type, t.up[p] + 1)).c_str() + 1).c_str() : taken ? "There is one on the map already. Only one of each." : okp ? u->desc : maxed ? "Finished. Nothing left to add." : t.up[p] == 0 ? "Only two of the three paths can be used." : "Only one path can go past the second upgrade.", fs, BROWN, ld);
         if (okp && !taken) text(x + w - 10, slim ? y + h - 17 : y + h - 20, money(c).c_str(), slim ? 12 : 14, rgb(can ? 0x0C3C0C : 0x7C1010), 1, 1.3f);
         const bool key = IN.key[p == 0 ? VK_OEM_COMMA : p == 1 ? VK_OEM_PERIOD : VK_OEM_2]; if ((hv && IN.click) || key) { IN.click = false; if (taken) say("Only one of each fifth upgrade"); else if (okp && !buyUp(g_sel, p)) say("Not enough money yet"); else if (!okp) snd(SFX_NO); } y += h + 4;
     }
@@ -330,7 +402,7 @@ static void sideTower() {
             if (hv) { if (k) note(330, HR[t.type].name, fmt("%s It eats every other tower of its kind on the map (%s in all) and gets every upgrade of all three paths.", HR[t.type].line, money(horrorFeed(t)).c_str()).c_str(), K(0x7C1010)); else note(400, LG[t.type].name, fmt("%s Only one of each kind.", LG[t.type].desc).c_str(), BROWN); }
             if ((hv && IN.click) || IN.key[k ? 'K' : 'L']) { IN.click = false; if (taken) say(k ? "One horror is enough for any map" : "There is only one of each legend"); else if (!(k ? buyHorror(g_sel) : buyLegend(g_sel))) say("Not enough money yet"); if (k && t.horror) return; }
         }
-        if (!n) { const char* s = t.legend ? LG[t.type].name : fifthPath(t) >= 0 && unlocked(UN_HORROR) ? "One more with another fifth upgrade..." : 0; if (s) text(1140, 476, s, t.legend ? 13 : 10, t.legend ? rgb(0x4C2808) : FAINT, 0, 1.25f); }
+        if (!n) { const char* s = t.legend ? LG[t.type].name : 0; std::string m; if (!s && finished(t)) m = fmt("Its legend: rank V, %s more XP", money(xpLeft(t.type, 5)).c_str() + 1); if (fifthPath(t) >= 0 && unlocked(UN_HORROR)) m = rankAtLeast(t.type, 6) ? std::string("One more with another fifth upgrade...") : fmt("Its horror: rank VI, %s more XP", money(xpLeft(t.type, 6)).c_str() + 1); if (!s && !m.empty()) s = m.c_str(); if (s) text(1140, 476, s, t.legend ? 13 : 10, t.legend ? rgb(0x4C2808) : FAINT, 0, 1.25f); }
     }
     if (g_sellAsk != g_sel) g_sellAsk = -1;  // the captain's levels and anything expensive need a second press
     if (button(1018, 508, 118, 28, g_sellAsk == g_sel ? "Really sell?" : fmt("Sell %s", money(sellValue(t)).c_str()).c_str(), C_RED, 11) || IN.key[VK_BACK] || IN.key[VK_DELETE]) { if ((t.type == T_HERO || t.spent >= 2000) && g_sellAsk != g_sel) g_sellAsk = g_sel; else { sellTower(g_sel); g_sel = g_sellAsk = -1; return; } }
@@ -404,7 +476,7 @@ static void screenPlay(float dt) {
     if (G.over || (G.won && !G.wonShown) || g_pause) {
         box(640, 360, 640, 360, 0, rgb(0x05040A, 0.72f), rgb(0x05040A, 0.72f)); panel(420, 170, 440, G.over || !g_pause ? 330.f : 380.f, CREAM, 14); for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < 4; k++) { float an = 0.10f + k * 0.17f; Push q(at(640 + sd * 22.f, 158, sd > 0 ? -an : PI + an)); tri(40.f - k * 4, 0, 5, 38.f - k * 5, rgb(0xCED4DA), rgb(0x5B6073), M_METAL, 1.6f, PI / 2); } skull(640, 156, 30);  // a skull on a fan of blades
 
-        if (!g_pause) bonesPanel(500, 530, 280);
+        if (!g_pause) troopPanel(480, 530, 320, true);
         if (G.over) {
             text(640, 200, "The camp has fallen", 26, rgb(BLOOD), 0, 1.4f); { Push p(at(640, 316, 0, 1.3f)); drawCamp(0, 0, 0, g_t, 0); } text(640, 398, fmt("You reached round %d and popped %s.", G.round, money((double)G.pops).c_str() + 1).c_str(), 12, BROWN, 0, 1.15f);
             if (button(446, 430, 190, 46, "Try again", C_GO, 16)) { if (G.mission < 0) g_vows = G.vows; g_drawSeed = GetTickCount(); startGame(G.map, G.diff, G.mission); enterGame(); saveGame(); } if (button(646, 430, 190, 46, G.mission >= 0 ? "Missions" : "Pick a map", C_BLUE, 16)) { g_scr = G.mission >= 0 ? SC_MISSIONS : SC_MAPS; G = Game(); }
@@ -417,14 +489,14 @@ static void screenPlay(float dt) {
             text(640, 362, m.prize, 15, K(0x7C1010), 0, 1.3f); { float w = 380; textBox(640 - w / 2, 386, w, m.gives, 10.5f, BROWN, 1.6f); } if (button(446, 436, 190, 46, "Missions", C_GO, 15)) { G = Game(); g_scr = SC_MISSIONS; } if (button(646, 436, 190, 46, "Pick a map", C_BLUE, 15)) { G = Game(); g_scr = SC_MAPS; }
         } else {
             text(640, 200, G.diff == NDIFF - 1 ? "Nothing left to breathe" : "The camp is safe!", 26, K(C_MOSS), 0, 1.4f); { Push p(at(640, 322, 0, 1.25f)); drawCamp(0, 0, (float)G.lives / G.livesMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 72, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, G.vows ? 393.f : 402.f, fmt("%s on %s, %d lives left.", MD[G.map].name, DD[G.diff].name, G.lives).c_str(), 12, BROWN, 0, 1.15f);
-            if (G.vows) { const int n = vowCount(G.vows); text(640, 411, vowMercy(G.vows) ? "With a mercy, so no medal this time." : fmt("%d %s kept, for %s.", n, n == 1 ? "vow" : "vows", vowBones(G.vows).c_str()).c_str(), 11, K(0x7C1010), 0, 1.2f); }
+            if (G.vows) { const int n = vowCount(G.vows); text(640, 411, vowMercy(G.vows) ? "With a mercy, so no medal and no bones." : fmt("%d %s kept, for %s.", n, n == 1 ? "vow" : "vows", vowBones(G.vows).c_str()).c_str(), 11, K(0x7C1010), 0, 1.2f); }
             if (button(446, 430, 190, 46, "Keep playing", C_GO, 15)) G.wonShown = true; if (button(646, 430, 190, 46, "Pick a map", C_BLUE, 15)) { dropSave(); G = Game(); g_scr = SC_MAPS; }
         }
     }
 }
 static void appFrame(float dt) {
     g_pr.clear(); X = Xf(); g_t += dt;
-    if (g_scr == SC_TITLE) screenTitle(); else if (g_scr == SC_MAPS) screenMaps(); else if (g_scr == SC_BOOK) screenBook(); else if (g_scr == SC_MISSIONS) screenMissions(); else if (g_scr == SC_VOWS) screenVows(); else screenPlay(dt);
+    if (g_scr == SC_TITLE) screenTitle(); else if (g_scr == SC_MAPS) screenMaps(); else if (g_scr == SC_BOOK) screenBook(); else if (g_scr == SC_MISSIONS) screenMissions(); else if (g_scr == SC_VOWS) screenVows(); else if (g_scr == SC_ALTAR) screenAltar(); else screenPlay(dt);
     if (g_msgT > 0) { g_msgT -= dt; float a = tmin(1.f, g_msgT * 2), w = textW(g_msg.c_str(), 14, 1.2f) / 2 + 20; Push p(at(500, 0, 0, 1, a)); box(0, 580, w + 6, 21, 1, fade(rgb(C_RED), a), fade(rgb(0xC27638), a), M_BUTTON, 2.2f); text(0, 572, g_msg.c_str(), 14, rgb(0xEDF5F4), 0, 1.15f, 1.6f); }
     IN.click = IN.up = IN.rclick = false; memset(IN.key, 0, sizeof IN.key);
 }
