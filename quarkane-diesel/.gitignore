@@ -1,0 +1,6 @@
+quarkane-diesel.exe
+obj/
+quark_src2/
+*.req
+*.log
+*.cfg

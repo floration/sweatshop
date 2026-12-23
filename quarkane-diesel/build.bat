@@ -57,7 +57,6 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :u %N%_prebuilt.exe
 copy /y %N%.exe %N%_prebuilt.exe >nul || (echo BUILD FAILED & exit /b 1)
 if exist test.req (
-  set QDV=1
   for /f "usebackq delims=" %%n in ("test.req") do (
     start "" /wait /b /low /affinity 3FF %N%.exe --%%n
     if errorlevel 1 echo EXIT %%n
