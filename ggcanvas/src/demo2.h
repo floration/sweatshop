@@ -9,6 +9,7 @@ struct Hand {
     typedef std::vector<v2> Path; App& a; UI& ui; unsigned rs = 9001; float fit = 1; double time = 0; int strokes = 0, clicks = 0; long long events = 0;
     std::vector<v2> track; std::vector<size_t> starts; // every sample, in canvas units, for the picture of the mouse's path
     float taper = 0; // how far the hand lifts toward the end of a stroke, so that it runs out in a point. 0: not at all
+    float steady = 0; // the Smooth slider of the program, 0 to 1: the brush is dragged behind the hand, which takes the trembling out of it
     Hand(App& x, UI& u) : a(x), ui(u) {}
     float rnd(float lo, float hi) { rs = rs * 1664525u + 1013904223u; return lo + (hi - lo) * ((rs >> 8) & 0xffff) / 65535.0f; }
     float gauss() { return rnd(-1, 1) + rnd(-1, 1) + rnd(-1, 1); }
@@ -40,11 +41,13 @@ struct Hand {
             float sp = clampv(powf(1 / tmax(bend * 45, .02f), .333f), .3f, 1.0f) * tmax(.10f, powf(tmin(1.0f, s[i] / ramp), .6f)) * tmax(tmax(.10f, flick), powf(clampv((L - s[i]) / ramp, 0.0f, 1.0f), .6f)); at[i] = at[i - 1] + (s[i] - s[i - 1]) / sp; }
         const float k = T / tmax(at.back(), 1e-4f); for (float& x : at) x *= k;
         const float f1 = rnd(8, 11), f2 = rnd(2, 3.5f), h1 = rnd(0, 6), h2 = rnd(0, 6), h3 = rnd(0, 6), h4 = rnd(0, 6), shake = rnd(.25f, .7f), sway = tmin(rnd(.5f, 1.8f), L * .03f); float t = 0, sent = 0; size_t i = 0; v2 last = p0;
+        Smooth drag; drag.amount = steady; drag.begin(c, a.press, 0); v2 put = c; float owed = 0; auto pull = [&](v2 q, float P_, float dt) { owed += dt; if (len(q - put) < .8f) return; a.strokeMove(q, P_, clampv(owed, .001f, .1f)); put = q; owed = 0; };
         while (t < T) {
             t += rnd(.0065f, .0095f) + (rnd(0, 1) < .06f ? .008f : 0); float tt = tmin(t, T); while (i + 1 < at.size() && at[i + 1] < tt) i++; size_t j = tmin(i + 1, at.size() - 1); float g = at[j] > at[i] ? clampv((tt - at[i]) / (at[j] - at[i]), 0.0f, 1.0f) : 1; v2 p = q[i] + (q[j] - q[i]) * g;
             float in_ = tmin(1.0f, t * 8); p = p + v2{ shake * sinf(6.283f * f1 * t + h1) + sway * sinf(6.283f * f2 * t + h2), shake * sinf(6.283f * f1 * 1.13f * t + h3) + sway * sinf(6.283f * f2 * .87f * t + h4) } * in_;
-            p = { clampv(floorf(p.x + .5f), 0.0f, 1599.0f), clampv(floorf(p.y + .5f), 0.0f, 899.0f) }; if (p.x == last.x && p.y == last.y) continue; last = p; ui.m = p; v2 u = ui.toCellLocked(p, 0); if (taper > 0) { const float f = (s[i] + (s[j] - s[i]) * g) / L; a.press = P * (1 - taper * f * f); } a.strokeMove(u, a.press, clampv(t - sent, .001f, .1f)); sent = t; track.push_back(u); events++;
+            p = { clampv(floorf(p.x + .5f), 0.0f, 1599.0f), clampv(floorf(p.y + .5f), 0.0f, 899.0f) }; if (p.x == last.x && p.y == last.y) continue; last = p; ui.m = p; v2 u = ui.toCellLocked(p, 0); if (taper > 0) { const float f = (s[i] + (s[j] - s[i]) * g) / L; a.press = P * (1 - taper * f * f); } if (steady > 0) { drag.hand = u; drag.press = a.press; drag.go(t, pull); } else a.strokeMove(u, a.press, clampv(t - sent, .001f, .1f)); sent = t; track.push_back(u); events++;
         }
+        if (steady > 0) drag.finish(pull);
         a.strokeEnd(a.press, flick > .15f ? rnd(.002f, .012f) : rnd(.03f, .10f)); time += T + rnd(.15f, .4f);
     }
     // where the mouse went with the button down: dark lines, a red dot at every press

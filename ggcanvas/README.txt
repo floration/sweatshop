@@ -142,6 +142,7 @@ THICK PAINT
   Higher, a loaded brush leaves furrows, pushes ridges out at the sides of the stroke and pulls up a torn lip where it lifts off.
   Peaks of a few millimeters stand by themselves. It takes stiff paint: turpentine or water makes it slump, and the slider says "too runny".
   With a light hand, a new color goes on top of a wet one and both stay clean. Press hard, or use a nearly empty brush, to blend them.
+  With a mouse, the Smooth slider at about 30% keeps the edges of thick strokes from getting ragged.
   Hollows are darker, ridges throw shadows. A low lamp (Lamp height) shows it best, and so does a turned camera in Capture.
 
   Knife, Spread      lays slabs and smears
@@ -357,7 +358,8 @@ BUILDING
   src\test_frame.h  their tests (group 49)
   src\test_spray.h  tests of the spray can, its caps and its drips (group 45)
   src\rainforest.h  "only 50" paints a rainforest in thick acrylic, saved as gallery\impasto_rainforest.ggcanvas (drop it on the
-                    window to open it), with pictures in test_results\. "only 150" is a quick rough one, "only 250" just the plan
+                    window to open it), with pictures in test_results\. "only 150" is a quick rough one, "only 250" just the plan.
+                    "only 51" pulls single thick strokes and takes them from close by (test_results\trial_*.jpg)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
   shaders\stone.glsl  the marble, granite and grain of the interface; shaders\ui.frag puts

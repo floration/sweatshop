@@ -73,7 +73,7 @@ struct App {
     std::vector<Op> ops; bool modified = false;
     // brush
     float brushSum[NPIG + 5] = {}; float angle = 0, contentAng = 0; int seed = 1;
-    struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; v2 dir = {}; float turn = 0, roll = 0, phase = 0, spd = 0; } st; Hairs hairs; int stamp = 0;
+    struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; v2 dir = {}, way = {}; float turn = 0, roll = 0, phase = 0, spd = 0; } st; Hairs hairs; int stamp = 0;
     // Who holds the brush. 0: a script, even pressure. 1: a mouse, which has no pressure of its own, so the arm supplies it:
     // it settles down, eases off when quick and lifts away at the end. 2: a pen, which brings its own pressure.
     int hand = 0;
@@ -342,7 +342,8 @@ struct App {
     }
     void addStep(v2 p, float P, float travel, v2 dir, float speed) {
         if (hand == 2 && penTwist >= 0) angle = penTwist + turn[tool]; else if (follow && st.moved && aspect() < 1 && !taps()) { angle += toSquare(dir) * tmin(1.0f, travel / (radius() * (hand ? 1.5f : .5f))); }
-        if (holdsPaint(tool) && fabsf(angle - contentAng) > .06f) { Op o = {}; o.k = Op::TURN; o.f = angle - contentAng; contentAng = angle; ops.push_back(o); }
+        // the paint on the tool turns with it as soon as that shifts the outermost of it by a cell
+        if (holdsPaint(tool) && fabsf(angle - contentAng) > (heap() < .02f ? .06f : clampv(1.2f / (radius() * g_Z), .02f, .06f))) { Op o = {}; o.k = Op::TURN; o.f = angle - contentAng; contentAng = angle; ops.push_back(o); }
         Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++, st.land, pose(dir, travel, speed) }; outfit(o.s); st.land = false; ops.push_back(o); modified = true;
     }
     // One tap of a brush: down, a moment of contact, straight off. No two are alike: the wrist turns a little, the weight shifts.
@@ -375,14 +376,18 @@ struct App {
     // A stroke may start a little off the edge of the canvas, as real ones do
     void strokeBegin(v2 c, float P, int r) {
         const int X = snapX(c.x, r), Y = snapY(c.y, r), Q = snapP(P); c = snapped(X, Y, r); P = Q / 4096.0f; Note n(*this); if (n.top) rec.begin(r, X, Y, Q); ruled = false; if (ruler && r == 0 && !oneShot(tool)) { v2 d = rulB - rulA; float l = len(d); if (l > 5) { d = d * (1 / l); v2 e = c - rulA; float along = e.x * d.x + e.y * d.y, off = fabsf(e.x * d.y - e.y * d.x); if (off < 100 && along > -60 && along < l + 60) { ruled = true; rulD = d; rulO = c; } } }
-        st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * ((tool == T_PENCIL || tool == T_CHARCOAL) && hand == 1 ? .45f : crafty(tool) || tool == T_CAN ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
+        st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * ((tool == T_PENCIL || tool == T_CHARCOAL) && hand == 1 ? .45f : crafty(tool) || tool == T_CAN ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = st.way = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
         if (!follow || aspect() >= 1) angle = turn[tool];
         if (oneShot(tool)) return; if (tool == T_NIB && redip) ink = 1; if (tool == T_COMB || holds(K_SCRAPE)) reload(true); if (redip && r == 0 && dipsNow()) reload(false); if (taps()) { angle = turn[tool]; tapAt(c, P); return; } if (aspect() >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
-    float spacing() { float R = radius(); if (tool == T_HAIR) return clampv(hairMm() * 2.5f, .35f, 1.0f); return clampv(R * aspect() * .22f, tmin(1.0f, R * .5f), 3.5f); }
+    float spacing() { float R = radius(); if (tool == T_HAIR) return clampv(hairMm() * 2.5f, .35f, 1.0f); const float sp = clampv(R * aspect() * .22f, tmin(1.0f, R * .5f), 3.5f); return heap() < .02f ? sp : tmax(sp * .45f, .5f); } // thick paint would keep a rib from every step, so they lie closer
+    // The way a stroke goes, evened out over about half a brush width: pointer samples sit on whole pixels, so from one to the next it
+    // twitches, and every furrow and ridge laid out along it would twitch too.
+    bool steadyWay = true;
+    v2 wayOn(v2 d, float travel) { v2& w = st.way; if (len(w) < .5f) w = d; else { w = w + (d - w) * tmin(1.0f, travel / clampv(radius() * .8f, 5.0f, 24.0f)); const float l = len(w); w = l > .05f ? w * (1 / l) : d; } return w; }
     void walk(v2 a, v2 b, float P, float dt) {
         float L = len(b - a); if (L < 1e-3f) return; v2 d = (b - a) * (1 / L); float R = radius(), sp = spacing(), speed = L * .2f / tmax(dt, .001f);
-        while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; float want = hand == 1 && tool != T_CAN ? P * (1.15f - .60f * clampv(st.spd / 450, 0.0f, 1.0f) + .16f * Hairs::wave(st.dist / R * .7f + st.phase * 1.7f)) : P; st.P += (want - st.P) * tmin(1.0f, sp / (hand == 1 ? tmax(18.0f, R * (1.0f + .5f * sinf(st.phase))) : 18.0f)); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, d, speed); } st.left += L;
+        while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; float want = hand == 1 && tool != T_CAN ? P * (1.15f - .60f * clampv(st.spd / 450, 0.0f, 1.0f) + .16f * Hairs::wave(st.dist / R * .7f + st.phase * 1.7f)) : P; st.P += (want - st.P) * tmin(1.0f, sp / (hand == 1 ? tmax(18.0f, R * (1.0f + .5f * sinf(st.phase))) : 18.0f)); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, steadyWay ? wayOn(d, sp) : d, speed); } st.left += L;
     }
     void strokeMove(v2 c, float P, float dt) {
         // for a can creeping along, the time of moves too small to count is not lost
