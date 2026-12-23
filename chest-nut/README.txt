@@ -68,6 +68,9 @@ ART, FONT AND COLORS
   Everything molten uses the liquid in tools\molten.py ("-- lava" draws all items
   with lava on them): it is sculpted with real thickness, never drawn as lines.
   Its Monsters tab does the same for the 81 monsters and can hide their column.
+  Right click a monster there to write down what should change about it (Enter is
+  done, Shift+Enter a new line). Copy changes at the bottom copies all notes as one
+  prompt. They stay in that browser until you clear them.
   They are in categories (Skeletons, Undead, Beasts, Insects, Plants, Brutes, Horrors,
   Forest, Bosses): click one at the top to see it, right click it to put only that one in
   the column. The lists are MOB_KINDS in src\art.js, a new monster goes in there.

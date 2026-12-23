@@ -161,7 +161,7 @@ fontPage.addEventListener('contextmenu', e => {        // right click puts a set
   const k = e.target.closest('label')?.querySelector('input').dataset.k || (e.target.closest('[data-c]') && 'caps');
   if (k) { DEV[k] = DEV_START[k]; applyDev(); saveDev(); drawDev(); }
 });
-addEventListener('contextmenu', e => e.preventDefault());      // the browser's own menu never shows, the right button belongs to the game
+addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });      // the browser's own menu only shows where you type, the right button belongs to the game
 devEl.addEventListener('click', e => {
   const d = e.target.dataset;
   if ('x' in d) toggleDev(false);

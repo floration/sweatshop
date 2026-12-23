@@ -90,6 +90,7 @@ ready.then(async ok => {
   }
   if (/^mobs/.test(scene)) {                            // the monster viewer, mobs2: all of them at triple size
     devGo('mobs'); toggleDev(true);
+    if (scene === 'mobs') { mobNotes = { _ghoul: 'longer arms', _lich: 'crown a bit bigger, eyes less bright' }; openNote('_lich'); }
     if (scene !== 'mobs') denPage.querySelector(`[data-kind="${{ mobs2: 'Skeletons', mobs4: 'Insects', mobs5: 'Plants' }[scene] || ''}"]`).click();
     if (scene !== 'mobs') { denPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1500px;max-height:none'; }
   }
@@ -294,7 +295,16 @@ ready.then(async ok => {
         check(`the boss takes ${hits.length} hits, cracks after ${hits.indexOf(true) + 1}, drops nothing`, alone && hits.length === BOSS_HITS && hits.indexOf(true) + 1 === BOSS_HITS / 2 && S.wait === n && G.length === g); mouse.x = -99;
       }
       devGo('mobs'); const col = denPage.querySelector('[data-column]'); col.click(); check('the column can be put away and comes back', !den && FL === 0 && $('maw2').hidden && JSON.parse(localStorage.getItem(DEN_KEY)).on === false); col.click(); check('and the switch puts it back', den && FL > 0);
-      const one = denPage.querySelector('[data-look="_ghoul"]'), rc = () => one.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); one.click(); let ok = mobOff.has('_ghoul') && !dens.some(m => m.pal === '_ghoul'); rc(); ok &&= dens.every(m => m.pal === '_ghoul'); rc(); check('monsters can be switched off, shown alone and back on', ok && !mobOff.size);
+      const one = denPage.querySelector('[data-look="_ghoul"]'), rc = el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), solo = () => denPage.querySelector('[data-solo]').click(); one.click(); let ok = mobOff.has('_ghoul') && !dens.some(m => m.pal === '_ghoul'); rc(one); solo(); ok &&= dens.every(m => m.pal === '_ghoul'); solo(); check('monsters can be switched off, shown alone and back on', ok && !mobOff.size);
+      {
+        const area = denPage.querySelector('textarea'), type = t => { area.value = t; area.dispatchEvent(new Event('input', { bubbles: true })); }, key = k => { const e = new KeyboardEvent('keydown', { key: k, code: k === ' ' ? 'Space' : k, bubbles: true, cancelable: true }); area.dispatchEvent(e); return e.defaultPrevented; }, press = q => denPage.querySelector(q).click(), waiting = S.wait, shut = devEl.hidden;
+        toggleDev(true); openNote('_ghoul'); ok = one.nextSibling.contains(area) && document.activeElement === area && denPage.querySelector('[data-notecopy]').disabled; type('bigger claws\nless red'); ok &&= !key(' ') && S.wait === waiting && rc(area);
+        check('right click opens a note under the monster, space types in it', ok); ok = key('Enter') && !area.isConnected && one.classList.contains('noted');
+        rc(denPage.querySelector('[data-look="_fly"]')); type('one wing torn off'); rc(denPage.querySelector('[data-look="_fly"]')); ok &&= !area.isConnected; rc(one); ok &&= area.value === 'bigger claws\nless red'; openNote('');
+        let text = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); press('[data-notecopy]'); delete navigator.clipboard;
+        check('all notes are copied as one prompt', ok && text === 'Change these 2 Chest Nut monsters, leave the others as they are:\n- Ghoul (mob_ghoul): bigger claws\n  less red\n- Fly (mob_fly): one wing torn off' && Object.keys(JSON.parse(localStorage.getItem(NOTE_KEY))).length === 2);
+        press('[data-noteclear]'); ok = !notesOf().length; press('[data-noteclear]'); ok &&= notesOf().length === 2; press('[data-noteclear]'); check('notes can be cleared and put back', ok && !notesOf().length && !denPage.querySelector('.noted')); toggleDev(!shut);
+      }
       const chip = denPage.querySelector('[data-kind="Skeletons"]'), flip = denPage.querySelector('[data-flip="Skeletons"]'), only = () => chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), bony = m => looksOf('Skeletons').includes(m.pal);
       chip.click(); ok = [...denPage.querySelectorAll('[data-of]')].filter(s => !s.hidden).map(s => s.dataset.of).join() === 'Skeletons'; only(); ok &&= dens.every(bony); only(); ok &&= !mobOff.size; flip.click(); ok &&= mobOff.size === 21 && !dens.some(bony); flip.click(); denPage.querySelector('[data-kind=""]').click();
       check('a category can be shown, switched off, stood in the column alone and brought back', ok && !mobOff.size && ![...denPage.querySelectorAll('[data-of]')].some(s => s.hidden));
