@@ -50,8 +50,16 @@ static const SkySet SKY_WEATHER[SKY_COUNT - SKY_FIRST_WEATHER] = {
     { { SK_EL, 70 }, { SK_CLOUD, .25f }, { SK_KIND, CLOUD_PUFFS }, { SK_LEVEL, 260 }, { SK_THICK, 100 } },
     { { SK_EL, 38 }, { SK_SIZE, 4 }, { SK_POWER, .5f }, { SK_CLOUD, .3f }, { SK_KIND, CLOUD_WISPS }, { SK_LEVEL, 420 } },
     { { SK_EL, 50 }, { SK_POWER, .15f }, { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS } },
+    // out in space
+    { { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_NEBULA, .9f }, { SK_NEBHUE, .92f } },
+    { { SK_CLOUD, .22f }, { SK_KIND, CLOUD_WISPS }, { SK_LEVEL, 420 }, { SK_HAZE, 520 } },
+    { { SK_AZ, 14 }, { SK_EL, 6 }, { SK_SIZE, 5 }, { SK_POWER, .7f }, { SK_CLOUD, .25f }, { SK_KIND, CLOUD_WISPS }, { SK_LEVEL, 420 }, { SK_HAZE, 480 } },
+    { { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_GALAXY, .25f } },
+    { { SK_AZ, -70 }, { SK_EL, 32 }, { SK_SIZE, 3 }, { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_GALAXY, 1 } },
+    { { SK_AZ, -120 }, { SK_EL, 34 }, { SK_SIZE, 4 }, { SK_POWER, .5f }, { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_METEORS, .9f }, { SK_GALAXY, .4f } },
+    { { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_NEBULA, .22f }, { SK_NEBHUE, .04f }, { SK_GALAXY, .15f } },
 };
-static bool isWeatherKnob(int i) { return i >= SK_KIND && i <= SK_AURORA; }
+static bool isWeatherKnob(int i) { return (i >= SK_KIND && i <= SK_AURORA) || i >= SK_NEBULA; }
 static bool isAirKnob(int i) { return i >= SK_PLANES && i <= SK_FLYH; }
 
 // ---- lightning: at most once in every stretch of 2.4 seconds, a flash and a weaker one after it

@@ -84,6 +84,7 @@ struct FrameDesc {
     float cave[2][4] = {}, sea[3][4] = {}, slots[28] = {}; // under a roof and under water: deep.glsl
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
+    bool roundStars = false; // where there is no air
     float cloudAmount, hdrTurn, hdrExposure;
     float walkX, walkZ; // meters walked over whole tiles, so the clouds do not jump at a border
     Surface surf;
@@ -203,7 +204,7 @@ struct HdrChain { // a picture in linear light with ever smaller ones for haze, 
     }
 };
 struct Renderer {
-    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 2928, ATLAS_H = 16352;
+    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 3220, ATLAS_H = 16352;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 200000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;
@@ -946,7 +947,7 @@ struct Renderer {
         put(u.sky, V(f.below, f.above, f.cloudAmount), f.cloudHigh);
         put(u.hdr, V(f.hdr, f.hdrTurn, f.hdrExposure), hdrMips);
         put(u.surf, V((float)f.surf.shape, f.surf.side, f.surf.rho), f.surf.base);
-        put(u.misc, V(f.wind, 2 * d.ty / h, f.ledge), f.stars);
+        put(u.misc, V(f.wind, 2 * d.ty / h, f.ledge), f.stars ? 1.0f : f.roundStars ? .25f : 0.0f);
         put(u.walk, V(f.walkX, 0, f.walkZ), f.eclipse);
         put(u.bodies, V((float)f.nOrb, f.sunSize, f.sunStrength), (float)f.nLight);
         memcpy(u.orb, f.orb, sizeof u.orb[0] * f.nOrb);

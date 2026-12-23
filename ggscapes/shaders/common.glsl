@@ -59,6 +59,7 @@ float g_sun = 1.0; // how much of the sun gets here: less under a cloud
 #include "deep.glsl"
 #endif
 #include "weather.glsl"
+#include "space.glsl"
 
 // A sheet of cloud at some level, with parallax. hi: seen from below
 vec4 clouds(vec3 d, float level, bool hi) {
@@ -79,10 +80,10 @@ vec3 skyCol(vec3 d) {
     float shine = 0.0;
     if (v.hdr.x > 0.5) {
         vec3 p = pictureSky(d);
-        if (v.bodies.x < 0.5 && v.wx[1].x + v.wx[2].x + v.wx[2].y <= 0.0) return p;
+        if (v.bodies.x < 0.5 && v.wx[1].x + v.wx[2].x + v.wx[2].y + v.wx[3].x + v.wx[3].z + v.wx[3].w <= 0.0) return p;
         bool light = v.fwd.w > 0.5 && v.fwd.w < 1.5;    // then the picture goes out as linear light
         if (light) p = pow(max(p, vec3(0)), vec3(1.0/2.2));
-        p = orbsOver(p, d, true, shine) + aurora(d) + rainbow(d);
+        p = orbsOver(p + cosmos(d), d, true, shine) + aurora(d) + rainbow(d);
         if (v.wx[1].x > 0.0) p = mix(p, fogColor(d), fogAt(d, 6000.0));
         return light ? pow(max(p, vec3(0)), vec3(2.2)) : p;
     }
@@ -97,8 +98,14 @@ vec3 skyCol(vec3 d) {
     float high = v.misc.w > 0.5 ? 1.0 : smoothstep(0.02,0.2,d.y);
     if (v.pal[0].w > 0.3 && high > 0.0) {
         vec3 q = floor(d*210.0);
-        c += vec3(0.8,0.85,1.0)*step(0.9972, hash(ivec3(q)+700))*(v.pal[0].w-0.3)*high*(1.0-disc);
+        float star = step(0.9972, hash(ivec3(q)+700));
+        if (star > 0.0 && (v.misc.w > 0.1 || v.wx[3].x + v.wx[3].z + v.wx[3].w > 0.0)) { // out in space they are points of light, no two as bright
+            float b = hash(ivec3(q)+811), l = length(d - normalize(q + 0.5))*210.0, w = max(0.10 + 0.22*b*b*b, v.misc.y*160.0);
+            star = exp(-l*l/(w*w))*(0.45 + 1.1*b);
+        }
+        c += vec3(0.8,0.85,1.0)*star*(v.pal[0].w-0.3)*high*(1.0-disc);
     }
+    c += cosmos(d)*(1.0 - disc);
     if (v.bodies.x > 0.5) {
         c = orbsOver(c, d, true, shine);
         disc = max(disc, shine);

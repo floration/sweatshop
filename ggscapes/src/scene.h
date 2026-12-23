@@ -13,7 +13,7 @@
 
 static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength",
                                              "kind of clouds", "cloud thickness", "gloom", "falling", "how much", "fog", "fog height", "lightning", "wet ground", "lying snow", "rainbow", "aurora",
-                                             "airplanes", "balloons", "flocks of birds", "how high they fly" };
+                                             "airplanes", "balloons", "flocks of birds", "how high they fly", "nebula", "nebula color", "shooting stars", "galaxy" };
 static const char* const SKY_COLOR[10] = { "far horizon", "horizon at the sun", "overhead", "below", "the sun", "clouds, dark side", "clouds, bright side", "sunlight", "light off the ground", "light from above" };
 enum { WHERE_AUTO, WHERE_BELOW, WHERE_ABOVE, WHERE_BOTH, WHERE_NONE };
 static float skyLo(int i) {
@@ -21,7 +21,7 @@ static float skyLo(int i) {
     return A[i];
 }
 static float skyHi(int i) {
-    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250 };
+    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 700, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250, 1, 1, 1, 1 };
     return A[i];
 }
 struct Picture { // a set sky: an .hdr file in hdri\.
@@ -87,7 +87,7 @@ static SkyR skyDefault(int id) {
         v[SK_CLOUD] = .45f;
         v[SK_LEVEL] = 300;
         v[SK_HAZE] = 700;
-        if (!strcmp(skyPal(id).name, "deep space") || !strcmp(skyPal(id).name, "earthrise")) v[SK_CLOUD] = 0;
+        if (worlds::airless(skyPal(id).name)) v[SK_CLOUD] = 0;
         float own[4];
         s.n = orbsOf(skyPal(id).name, s.orb, own);
         if (s.n) {
@@ -115,7 +115,7 @@ static SkyR skyDefault(int id) {
 
 static void setWeather(SkyR& s, int i) { // one of the buttons. The sun, the colors and who flies about stay
     SkyR d = skyDefault(s.id < SKY_PIC ? 0 : s.id);
-    for (int k = SK_KIND; k <= SK_AURORA; k++) s.v[k] = d.v[k];
+    for (int k = SK_KIND; k <= SK_AURORA; k++) s.v[k] = d.v[k]; // the stars and what is behind them stay too
     s.v[SK_WIND] = 1;
     s.v[SK_WHERE] = WHERE_AUTO;
     for (auto& q : WEATHERS[i].set)
@@ -229,7 +229,7 @@ static void mixWeather(SkyR& s, int kind, float f) {
     one(SK_FALL, SK_MUCH, {});
     if (a[SK_FOG] < .005f) a[SK_FOGH] = b[SK_FOGH];
     else if (b[SK_FOG] > .005f) a[SK_FOGH] = lerpf(a[SK_FOGH], b[SK_FOGH], f);
-    for (int i : { (int)SK_GLOOM, (int)SK_FOG, (int)SK_BOLT, (int)SK_WET, (int)SK_BOW, (int)SK_AURORA }) a[i] = lerpf(a[i], b[i], f); // the wind blows the same everywhere, and snow lies where the land says
+    for (int i : { (int)SK_GLOOM, (int)SK_FOG, (int)SK_BOLT, (int)SK_WET, (int)SK_BOW, (int)SK_AURORA, (int)SK_NEBULA, (int)SK_NEBHUE, (int)SK_METEORS, (int)SK_GALAXY }) a[i] = lerpf(a[i], b[i], f); // the wind blows the same everywhere, and snow lies where the land says
 }
 // The sky over where you are: tile(x, z) is the one so many tiles further, or null.
 template <class F> static SkyR skyAt(const Scene& s, vec3 p, F tile) {
@@ -879,6 +879,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
     f.wind = s.v[SK_WIND];
     f.haze = isUbx(s.id) && !ubxAir(s.u) ? 2800 : s.v[SK_HAZE];
     f.stars = open;
+    f.roundStars = s.id >= SKY_FIRST_OWN && s.id < SKY_PIC && worlds::airless(skyPal(s.id).name);
     // ---- more suns and planets, and what stands in front of what
     f.nOrb = tmax(0, tmin(s.n, MAXORB));
     f.nLight = 0;
@@ -941,7 +942,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
         for (int i = 0; i < 10; i++)
             if (i != 4 && i != 7) f.pal[i] += V(.30f, .33f, .42f) * (flash * (i == 2 || i == 5 ? 1.2f : i > 7 ? 1.4f : .8f));
     static const float SHADE[CLOUD_N] = { 0, .62f, .72f, .15f, .30f, 0 };
-    const float wx[4][4] = { { (float)kind, s.v[SK_THICK], open || pic ? 0 : SHADE[kind] * (1 - g), s.v[SK_LIES] }, { open ? 0 : s.v[SK_FOG], s.v[SK_FOGH], s.v[SK_WET], fall == FALL_RAIN ? much : 0 }, { s.v[SK_BOW], s.v[SK_AURORA], flash, g }, { 0, 0, 0, 0 } };
+    const float wx[4][4] = { { (float)kind, s.v[SK_THICK], open || pic ? 0 : SHADE[kind] * (1 - g), s.v[SK_LIES] }, { open ? 0 : s.v[SK_FOG], s.v[SK_FOGH], s.v[SK_WET], fall == FALL_RAIN ? much : 0 }, { s.v[SK_BOW], s.v[SK_AURORA], flash, g }, { s.v[SK_NEBULA], s.v[SK_NEBHUE], s.v[SK_METEORS], s.v[SK_GALAXY] } };
     memcpy(f.wx, wx, sizeof wx);
 }
 

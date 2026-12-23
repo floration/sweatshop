@@ -896,10 +896,13 @@ static const Kind KINDS[] = {
     { "bush", "bush or climber", "Bushes in bloom, hedges, ivy, a rose arch, bamboo, banana, pampas grass and brambles.", KNOBS(BUSH), { "leaves", "flowers, fruit", "wood, second color" }, bush },
     { "cactus", "cactus or succulent", "With ribs, spines and flowers, from living stones to a saguaro.", KNOBS(CACTUS), { "skin", "flowers", "spines, second skin" }, cactus },
     { "litter", "on the ground", "What lies in a wood, from fallen leaves to a rotten log, and what blooms in pots and beds.", KNOBS(LITTER), { "color", "second color", "third color" }, litter },
+    { "craft", "spacecraft", "Rockets, probes, stations, freighters and fighters, from an escape pod to a colony ship. Land them or hang them in the sky.", KNOBS(SPACECRAFT), { "hull", "stripes, second color", "metal" }, craft },
+    { "moonbase", "space base", "What people put on a moon to live there: domes, rovers, launch pads, somebody in a suit. Hull plates make the skin of a great ship.", KNOBS(MOONBASE), { "walls, suit", "stripes, second color", "metal" }, moonbase },
+    { "alien", "asteroid or alien", "Rocks that drift, a gate that somebody left, and what grows, lies or walks about under other suns.", KNOBS(ALIEN), { "color", "second color", "light, third color" }, alien },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_LITTER + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_ALIEN + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1147,9 +1150,11 @@ static const Preset PRESETS[] = {
     { "rain cloud", 19, { 80, .8f, .3f, 20, .8f, .7f, .2f, 0, 0, .8f }, { 0x9ca4ae, 0x666e7a, 0x4a515c } },
 #include "growwaves.inc"
 #include "growdeeps.inc"
+#include "growspace.inc"
 };
-static const char* const WAVES[11][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
-                                                  { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" } }; // where each begins, its heading
+static const char* const WAVES[14][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+                                                  { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
+                                                  { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;

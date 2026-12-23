@@ -3,7 +3,7 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          32 worlds made of nodes, six caves and five seas among them, from a blank sheet to a village,
+  Lands     start here          38 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
                                 a sea of flowers, a garden with lily ponds, a wood that blooms at night,
                                 mountain roads with bridges, farmland full of power lines,
                                 a world where land, sky, roads and things all lead to each other,
@@ -16,12 +16,12 @@ WHAT IS IN IT
                                 "Bryce, its first world" in a Game ground node: east and south go
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
-            and moons, twelve with weather, four for caves and water, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   484 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+            and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
+  Objects   567 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
-            and under water), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            and under water, spaceships, moon bases, asteroids and alien life), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -143,10 +143,26 @@ UNDER WATER
   seaweed, fish, sharks, whales, jellyfish, octopus, crabs, wrecks, a diving bell, a treasure chest and more.
   Creatures are not in an exported model; objects you place are.
 
+OUTER SPACE
+  Six worlds to start from: the moon base, the red planet, the asteroid belt, the skin of a great ship, the ice moon,
+  behind the star gate.
+  83 objects under "spacecraft", "space bases" and "asteroids and alien life" in Objects, grown from knobs like the rest.
+  Three new kinds make them:
+  Spacecraft   rockets, a shuttle, capsules, a moon lander, probes, satellites, space stations, haulers, fighters, cruisers,
+               colony ships, a wreck
+  Space base   domes, habitats, greenhouse, solar field, rovers, launch pad, astronauts, a robot, gun turrets, hull plates and
+               towers, a reactor, a radio telescope
+  Asteroid or alien  asteroids, a meteorite in its crater, monoliths, star gates, eggs, tentacles, glowing trees, eye stalks, crystals,
+               a skeleton, visitors, a hive, a geyser, a star whale
+  Seven skies: a nebula, the red planet by day and in its blue evening, over the rings, a galaxy, shooting stars, a black hole.
+  "far away in space", under the weather in the panel on the right, puts a nebula (and its color), a galaxy or shooting
+  stars into any drawn sky; they need the dark to show. "Black hole" is a kind of its own among the suns, planets and moons.
+  Floating things are scattered with "floats up to, m". They stay where they are: nothing flies around by itself.
+
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
   the panel on the right, below the knobs of the sky; "Surprise me with a sky full" puts up a handful.
-  6 kinds: sun, rocky planet, moon, gas giant, living world, lava world. Knobs for size, colors, light, glow,
+  7 kinds: sun, rocky planet, moon, gas giant, living world, lava world, black hole. Knobs for size, colors, light, glow,
   rings, tilt, spin, seed and how much the air fades it.
   Click one in the list to open it, then drag it across the sky with Look. Pick takes hold of any of them, the
   sky's own sun too. Del takes it away, Esc lets go.
@@ -280,7 +296,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -309,6 +325,8 @@ SOURCE
                        ready-made ones
   src\growflora.h      flowers; src\growbush.h bushes, climbers, cacti and what lies on the ground; src\growfloras.inc the
                        ready-made ones
+  src\growspace.h      spacecraft, moon bases, asteroids and alien life; src\growspace.inc the ready-made ones; src\worldspace.h
+                       the six worlds; shaders\space.glsl nebula, galaxy and shooting stars
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

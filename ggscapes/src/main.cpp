@@ -160,7 +160,7 @@ struct App {
     std::vector<vec3> ranges;
     Node clip = {};
     Pop pop;
-    static const int SKETCH_Y = 14960, ACROSS = 10, CARDS = 88 * ACROSS; // 88 rows of 10 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, ACROSS = 11, CARDS = 88 * ACROSS; // 88 rows of 11 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -1425,9 +1425,9 @@ struct App {
             }
         } else if (tab == TAB_SKIES) {
             for (int i = 0; i < SKY_COUNT; i++) {
-                if (i == 0 || i == SKY_FIRST_OWN || i == SKY_FIRST_ORBS || i == SKY_FIRST_WEATHER) {
+                if (i == 0 || i == SKY_FIRST_OWN || i == SKY_FIRST_ORBS || i == SKY_FIRST_WEATHER || i == SKY_FIRST_SPACE) {
                     done();
-                    ui.heading(M, y, LW - 2 * M - 8 * K, i == SKY_FIRST_WEATHER ? "weather" : i == SKY_FIRST_ORBS ? "more suns and planets" : i ? "from the other projects" : "hangtown");
+                    ui.heading(M, y, LW - 2 * M - 8 * K, i == SKY_FIRST_SPACE ? "outer space" : i == SKY_FIRST_WEATHER ? "weather" : i == SKY_FIRST_ORBS ? "more suns and planets" : i ? "from the other projects" : "hangtown");
                     y += 5 * K;
                 }
                 pos(x);
@@ -1869,6 +1869,10 @@ struct App {
             if (i == SK_FOGH && s.sky.v[SK_FOG] < .005f) continue;
             ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, SKY_KNOB[i], s.sky.v[i], skyLo(i), skyHi(i), i == SK_FALL || i == SK_FOGH ? 1 : .01f, sd.v[i], i == SK_FALL ? FALLS : 0);
         }
+        ui.heading(x, y, w1, "far away in space");
+        y += 8 * K;
+        for (int i : { (int)SK_NEBULA, (int)SK_NEBHUE, (int)SK_METEORS, (int)SK_GALAXY })
+            if (i != SK_NEBHUE || s.sky.v[SK_NEBULA] > .005f) ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, SKY_KNOB[i], s.sky.v[i], skyLo(i), skyHi(i), .01f, sd.v[i]);
         if (!s.kind) {
             ui.heading(x, y, w1, "in the air");
             y += 8 * K;
@@ -2293,6 +2297,7 @@ static void checks() {
 #include "wavetest.h"
 #include "deeptest.h"
 #include "floratest.h"
+#include "spacetest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2593,6 +2598,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("waves")) waveTest();
     if (has("deep")) deepTest(has("models"), has("scenes"), has("rules"));
     if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
+    if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

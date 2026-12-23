@@ -117,6 +117,28 @@ vec3 orbsOver(vec3 c, vec3 d, bool suns, out float shine) {
             continue;
         }
         float through = 1.0 - clamp(o4.w + low*(1.0-o4.w), 0.0, 1.0);
+        if (k == 6) {                                                             // a black hole: nothing, and what falls into it on the way
+            float h = ang/r, turn = dot(normalize(d - P*cs + 1e-6), cross(A,P));  // the side that comes toward you is brighter
+            vec3 hot = mix(o1.rgb, vec3(1.0,0.97,0.90), 0.55);
+            c = mix(c, sky*(1.0-through), e);
+            float line = exp(-abs(h-1.03)*42.0)*1.25, arc = smoothstep(1.02, 1.10, h)*exp(-max(h-1.10, 0.0)*7.0)*(0.75 + 0.35*fbm3(vec3(h*16.0, dot(d-P,X)/R, dot(d-P,Z)/R), fw*16.0)); // light from behind it, bent round
+            c += (hot*line + mix(o2.rgb, hot, exp(-max(h-1.05, 0.0)*5.0))*arc)*clamp(1.0 + 0.55*turn, 0.0, 2.0)*through*(0.35 + 0.65*o4.x);
+            float dn6 = dot(d,A);
+            if (o4.z > 0.0 && abs(dn6) > 1e-4) {
+                float t = dot(P,A)/dn6;
+                vec3 q = d*t - P;
+                float rho = length(q)/R, u = (rho - 1.30)/(o4.z - 1.30);
+                if (t > 0.0 && u > 0.0 && u < 1.0) {
+                    float a = atan(dot(q,Z), dot(q,X)) + o3.w + 2.2/rho;
+                    vec3 at = vec3(cos(a), sin(a), 0.0);
+                    float f = fbm3(vec3(at.xy*1.6, rho*7.0), fw*8.0)*0.55 + fbm3(vec3(at.xy*3.7, rho*19.0), fw*20.0)*0.45;
+                    float al = smoothstep(0.0, 0.05, u)*pow(1.0-u, 1.5)*clamp(3.2*(f - 0.22), 0.0, 1.4)*(1.0 - e*step(near_, t));
+                    vec3 col = mix(o2.rgb, hot, pow(1.0-u, 3.0))*clamp(1.0 + 0.70*dot(normalize(q), cross(A,P)), 0.2, 1.8);
+                    c = mix(c, col*1.15, clamp(al*1.3, 0.0, 1.0)*through) + col*al*0.22*through;
+                }
+            }
+            continue;
+        }
         vec3 haze_ = k == 4 ? vec3(0.45,0.68,1.0) : mix(o1.rgb, vec3(0.8), 0.3);
         if (e < 1.0 && o4.x > 0.0) {                                              // its air, on the side where it is day
             vec3 out_ = normalize(d - P*cs + 1e-6);

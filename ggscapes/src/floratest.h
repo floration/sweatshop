@@ -3,7 +3,7 @@
 
 static void floraRules() {
     for (const grow::Preset& p : grow::PRESETS) {
-        if (p.kind < grow::K_FLOWER) continue;
+        if (p.kind < grow::K_FLOWER || p.kind > grow::K_LITTER) continue;
         const grow::Made q = grow::madeOf(p);
         const grow::VtxP a = grow::growNow(q, true), b = grow::growNow(q, false);
         LOG("  %-24s %6d triangles, %4d from afar%s%s", p.name, (int)a->size() / 3, (int)b->size() / 3, grow::moves(q) == 7 ? ", moves in the wind" : "", grow::hangs(q) ? ", hangs" : "");

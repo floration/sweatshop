@@ -3,7 +3,7 @@
 #pragma once
 #include "graph.h"
 
-enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_COUNT = 47, SKY_DRIFT = 9, SKY_PIC = 100 };
+enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_FIRST_SPACE = 47, SKY_COUNT = 54, SKY_DRIFT = 9, SKY_PIC = 100 };
 namespace worlds {
 static vec3 rgb(u32 c) { return V((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
 
@@ -35,12 +35,22 @@ static const SkyMade SKIES[SKY_COUNT - SKY_FIRST_OWN] = {
     { "ash and embers", "ggscapes", 0x3a2824, 0x9c4c34, 0xff9050, .3f }, { "balloon morning", "ggscapes", 0x5a94d8, 0xfbe2c0, 0xffe4b0, 0 },
     { "noon over the reef", "ggscapes", 0x2a80dc, 0xbfe6f4, 0xfff8e0, 0 }, { "light down a shaft", "ggscapes", 0x4a88cc, 0xd4e8e8, 0xfff4d4, 0 },
     { "moon on the water", "ggscapes", 0x050a1a, 0x1c3450, 0xb8d0ec, .95f }, { "no sky at all", "ggscapes", 0x010102, 0x040406, 0x8c94a4, .6f },
+    // out in space, with orbs and weather both
+    { "nebula", "ggscapes", 0x05040c, 0x100a1c, 0xffffff, 1 }, { "the red planet", "ggscapes", 0xa07858, 0xe0b488, 0xf6f4ff, 0 },
+    { "blue evening on Mars", "ggscapes", 0x54464a, 0x9c847c, 0x7cc4ff, .3f }, { "over the rings", "ggscapes", 0x020308, 0x0a0c14, 0xffffff, 1 },
+    { "heart of the galaxy", "ggscapes", 0x04040a, 0x0c0b12, 0xfff0dc, 1 }, { "shooting stars", "ggscapes", 0x060c20, 0x1c2c4c, 0xb8ccec, 1 },
+    { "black hole", "ggscapes", 0x030205, 0x100806, 0xffc890, 1 },
 };
-enum { SKY_REEF = 43, SKY_SHAFT, SKY_MOON, SKY_NONE };
+enum { SKY_REEF = 43, SKY_SHAFT, SKY_MOON, SKY_NONE, SKY_NEBULA, SKY_MARS, SKY_MARS_EVENING, SKY_RINGS, SKY_GALAXY, SKY_METEORS, SKY_HOLE };
+static bool airless(const char* sky) {
+    for (const char* n : { "deep space", "earthrise", "nebula", "over the rings", "heart of the galaxy", "black hole" })
+        if (!strcmp(sky, n)) return true;
+    return false;
+}
 static SkyPal makePal(const SkyMade& m) { // ten colors out of three
     vec3 t = rgb(m.top), h = rgb(m.hor), s = rgb(m.sun);
     float l = clampf(h.x * .3f + h.y * .59f + h.z * .11f, 0, 1), bright = lerpf(.45f, .80f, smooth(.1f, .7f, l)), dim = lerpf(1, .72f, smooth(.4f, .9f, l)), dark = 1 - smooth(0, .3f, l);
-    if (!strcmp(m.name, "deep space") || !strcmp(m.name, "earthrise")) bright = 1.1f, dark = .25f; // no air, but the sun is as strong as ever
+    if (airless(m.name)) bright = 1.1f, dark = .25f; // no air, but the sun is as strong as ever
     if (!strcmp(m.name, "flat white")) bright = .42f;
     SkyPal p = { m.name, m.project, { h, mix(h, s, .45f), t, mix(h, t, .3f) * .85f, s, mix(t, h, .55f) * .8f, mix(h, V(1, 1, 1), .35f * l + .1f), s * bright, mix(h, V(.6f, .52f, .46f), .4f) * ((.35f + .5f * l) * dim), mix(t, h, .35f) * ((.25f + .45f * l) * dim) + V(.03f, .04f, .05f) + V(.13f, .10f, .18f) * dark }, m.night };
     return p;
@@ -528,6 +538,7 @@ static const Start IN_BLOOM[] = {
           lives(m, "sparks", LI_GLOW, out, 14, 1, .4f, .6f, 0xffc070, 2);
       } },
 };
+#include "worldspace.h"
 static const Start STARTS[] = { // files know them by their number: new ones go to the end
     { "a blank sheet", 21, [](Mk& m) { m.world(m.node(N_VALUE, "flat", { { 0, 0 } }), 0xb9b7ad); } },
     { "rolling hills", 10,
@@ -1171,6 +1182,12 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
     IN_BLOOM[0],
     IN_BLOOM[1],
     IN_BLOOM[2],
+    OUT_THERE[0],
+    OUT_THERE[1],
+    OUT_THERE[2],
+    OUT_THERE[3],
+    OUT_THERE[4],
+    OUT_THERE[5],
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
 

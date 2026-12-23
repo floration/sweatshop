@@ -5,7 +5,7 @@
 #include <initializer_list>
 #include <utility>
 
-enum { ORB_SUN, ORB_ROCK, ORB_MOON, ORB_GAS, ORB_WORLD, ORB_LAVA, ORB_KINDS };
+enum { ORB_SUN, ORB_ROCK, ORB_MOON, ORB_GAS, ORB_WORLD, ORB_LAVA, ORB_HOLE, ORB_KINDS };
 enum { OB_KIND, OB_AZ, OB_EL, OB_SIZE, OB_LIGHT, OB_GLOW, OB_AIR, OB_DARK, OB_TILT, OB_TIP, OB_RING, OB_SPIN, OB_SEED, OB_N };
 static const int MAXORB = 8;
 static const float SUN_SIZE = 9.6f; // degrees across, as in hangtown
@@ -13,7 +13,7 @@ struct Orb {
     float v[OB_N];
     vec3 a, b; // its two colors
 };
-static const char* const ORB_NAME[ORB_KINDS] = { "sun", "rocky planet", "moon", "gas giant", "living world", "lava world" };
+static const char* const ORB_NAME[ORB_KINDS] = { "sun", "rocky planet", "moon", "gas giant", "living world", "lava world", "black hole" };
 struct OrbKnob {
     const char* name;
     float lo, hi, step;
@@ -29,8 +29,9 @@ static Orb newOrb(int kind, float az, float el, float size, u32 seed = 7) {
         // kind, direction, height, size, light, glow, air, night, tilt, lean, rings, spin
         { 0, 0, 0, 6, .45f, .5f, 0, 0, 0, 0, 0, 1 },          { 1, 0, 0, 14, 0, .15f, .12f, .02f, 12, 10, 0, .5f }, { 2, 0, 0, 8, 0, 0, .10f, .02f, 0, 0, 0, 0 },
         { 3, 0, 0, 26, 0, .25f, .12f, .02f, 18, 12, 0, 1 }, { 4, 0, 0, 16, 0, .7f, .10f, .02f, 20, 8, 0, .5f },    { 5, 0, 0, 12, 0, .4f, .08f, .04f, 8, 0, 0, .3f },
+        { 6, 0, 0, 12, .35f, .8f, 0, 0, 14, 9, 3, 4 },
     };
-    static const u32 C[ORB_KINDS][2] = { { 0xffe9c0, 0xff9040 }, { 0xc08a62, 0x6c4a3c }, { 0xc8c6c0, 0x807e7c }, { 0xe8d2a8, 0xa8643c }, { 0x1c4f8c, 0x5c8444 }, { 0xff6a1c, 0x2c2220 } };
+    static const u32 C[ORB_KINDS][2] = { { 0xffe9c0, 0xff9040 }, { 0xc08a62, 0x6c4a3c }, { 0xc8c6c0, 0x807e7c }, { 0xe8d2a8, 0xa8643c }, { 0x1c4f8c, 0x5c8444 }, { 0xff6a1c, 0x2c2220 }, { 0xffc478, 0xd84c1c } };
     Orb o;
     memset((void*)&o, 0, sizeof o);
     memcpy(o.v, D[kind], sizeof o.v);
@@ -99,6 +100,22 @@ static int orbsOf(const char* sky, Orb* o, float sun[4]) {
         own(25, 34, 5, 1);
         put(newOrb(ORB_SUN, 6, 11, 12, 9), { { OB_LIGHT, .3f }, { OB_GLOW, .6f } }, 0x9cf4e8, 0x2a9ca8);
         put(newOrb(ORB_GAS, 42, 9, 13, 10), { { OB_RING, 2.2f }, { OB_TILT, -22 }, { OB_TIP, 13 } }, 0xd8a0e8, 0x6c3a9c);
+    } else if (is("nebula")) {
+        own(-58, 34, 3, 1);
+        put(newOrb(ORB_ROCK, 24, 17, 9, 14), { { OB_AIR, 0 }, { OB_RING, 2 }, { OB_TILT, 26 }, { OB_TIP, 14 } }, 0x9c88b4, 0x4c4468);
+    } else if (is("the red planet")) { // Phobos and Deimos, larger than life
+        own(-30, 38, 4, 1);
+        put(newOrb(ORB_MOON, 14, 24, 3.5f, 5), { { OB_AIR, .35f } }, 0xc0a890, 0x84705c);
+        put(newOrb(ORB_MOON, 30, 15, 1.5f, 9), { { OB_AIR, .35f } }, 0xc8b8a0, 0x8c7c68);
+    } else if (is("over the rings")) {
+        own(-62, 26, 3, 1);
+        put(newOrb(ORB_GAS, 14, 22, 52, 41), { { OB_AIR, 0 }, { OB_RING, 2.35f }, { OB_TILT, 20 }, { OB_TIP, 11 } }, 0xecd8b0, 0xb08858);
+        put(newOrb(ORB_MOON, -26, 30, 4, 5), { { OB_AIR, 0 } });
+        put(newOrb(ORB_LAVA, -13, 17, 2.5f, 8), { { OB_AIR, 0 } });
+    } else if (is("black hole")) {
+        own(8, 24, 0, 1);
+        put(newOrb(ORB_HOLE, 8, 21, 15, 3), { { OB_LIGHT, .55f } });
+        put(newOrb(ORB_WORLD, -24, 14, 4, 18), { { OB_AIR, 0 } });
     }
     return n;
 }
