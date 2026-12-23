@@ -12,6 +12,11 @@ if exist obj\autotest if not defined GG_EASY (
 rem Khronos' Vulkan headers are vendored in vkheaders\ (the first build copies them from a sibling project when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
+rem The font (Chopin Light) is baked into the exe as the byte list src\font_chopin.inc
+if not exist assets mkdir assets
+if not exist assets\Chopin-Light.ttf if exist uploads\Chopin-Light.ttf copy /y uploads\Chopin-Light.ttf assets\Chopin-Light.ttf >nul
+if not exist src\font_chopin.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\Chopin-Light.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_chopin.inc', $s.ToString())"
+if not exist src\font_chopin.inc (echo BUILD FAILED: no font & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

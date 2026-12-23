@@ -1,7 +1,7 @@
 // test_ground.h - part of struct Test: every canvas, paper and board there is.
 void grounds() {
     LOG("-- canvases, papers and boards"); int offered[NSUPPORT] = {}; for (const Rack& k : RACK) for (int i = 0; i < k.n; i++) offered[k.s[i]]++; int once = 0; for (int q : offered) once += q == 1; ok(once == NSUPPORT, "each of the %d surfaces is offered once", NSUPPORT);
-    ok(!strcmp(SUPPORT[0].name, "Cotton duck, primed") && !strcmp(SUPPORT[6].name, "Hot press paper") && BATH == 8 && !strcmp(SUPPORT[8].name, "Marbling bath"), "old paintings still find theirs");
+    ok(!strcmp(SUPPORT[0].name, "Cotton duck, primed") && !strcmp(SUPPORT[6].name, "Hot press paper") && BATH == 8 && !strcmp(SUPPORT[8].name, "Marbling bath"), "old paintings still find theirs"); ui.scaleTo(1); ok(ui.font.ok && fabsf(ui.font.g[0]['H'].h - ui.font.px[0]) < 2, "the letters are Chopin Light, capitals %.0f pixels high", ui.font.g[0]['H'].h);
     a.vk.sheetS = .5f; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); const float ht0 = a.lightHt; a.lightHt = 38;
     // one tile of every sheet, at full size: bare on the left, then oil, a wash, charcoal or white chalk, and pencil
     const int TW = 440, TH = 300, COLS = 6, ROWS = (NSUPPORT - 1 + COLS - 1) / COLS, M = 8, LH = 26; const int W = COLS * (TW + M) + M, H = ROWS * (TH + M + LH) + M; std::vector<u8> out((size_t)W * H * 3, 34); int n_ = 0; float shade[NSUPPORT] = {}, tooth[NSUPPORT] = {}, spread[NSUPPORT] = {};

@@ -9,8 +9,11 @@ layout(location = 0) in vec2 vu; layout(location = 1) in vec4 vc; layout(locatio
 layout(location = 0) out vec4 o;
 layout(push_constant) uniform PC { vec4 a; } pc; // size of the screen, size of the interface
 // vb: half width, half height, corner radius, outline width. A negative half width means a glyph, or, below -1.5, the
-// reference picture, with the size of the copy to look at in the second number. A negative outline is a material (ui.h: M_...).
+// reference picture, with the size of the copy to look at in the second number. A negative outline is a material (ui.h: M_...),
+// and those have square corners and no outlines: what stands out throws a shadow, and what is pushed in has one inside.
 float rect(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+// The shadow of a rectangle, blurred. 0 to 1.
+float soft(vec2 p, vec2 h, float blur) { const vec2 f = 0.5 * (tanh(0.85 * (p + h) / blur) - tanh(0.85 * (p - h) / blur)); return f.x * f.y; }
 // Veins that wander, some sharp and most of them soft. 0 to 1.
 float veins(vec2 p) {
     const vec2 w = vec2(sFbm(p * 0.006), sFbm(p * 0.006 + 40.0)) - 0.5; p += w * 170.0; const float a = abs(sFbm(p * vec2(0.0042, 0.0075)) - 0.5), b = abs(sFbm(p * vec2(0.013, 0.008) + 70.0) - 0.5);
@@ -28,26 +31,19 @@ vec3 granite(vec2 p, vec3 c) {
 }
 vec4 over(vec4 under, vec3 c, float a) { const float t = a + under.a * (1.0 - a); return vec4(t > 0.0 ? (c * a + under.rgb * under.a * (1.0 - a)) / t : c, t); }
 vec4 stone(int mat) {
-    const float S = pc.a.z; const vec2 px = gl_FragCoord.xy, h = vb.xy; const vec3 dusk = vec3(0.38, 0.27, 0.42); vec4 r = vec4(dusk, 0); float d = rect(vu, h, vb.z);
+    const float S = pc.a.z; const vec2 px = gl_FragCoord.xy, h = vb.xy; const vec3 dusk = vec3(0.34, 0.23, 0.40); vec4 r = vec4(dusk, 0); const float d = rect(vu, h, 0.0), face = clamp(0.5 - d, 0.0, 1.0);
     if (mat == 1) return vec4(marble(px / S, px / pc.a.xy), 1);
     if (mat == 6) return vec4(granite(px / S, mix(vec3(0.955, 0.905, 0.890), vec3(0.905, 0.875, 0.930), px.x / pc.a.x)), 1);
-    if (mat == 2) { // a slab lying on top of everything: its face, two sides, and a wide shadow
-        const float t = min(6.0 * S, h.y * 0.25); float e = d; for (int i = 1; i <= 6; i++) e = min(e, rect(vu - t * float(i) / 6.0, h, vb.z)); r.a = 0.34 * exp(-max(rect(vu - vec2(8, 12) * S, h, vb.z + 6.0 * S), 0.0) / (9.0 * S));
-        r = over(r, vu.y - h.y > vu.x - h.x ? mix(vec3(0.86, 0.73, 0.74), vec3(0.80, 0.70, 0.78), vu.x / h.x * 0.5 + 0.5) : mix(vec3(0.74, 0.67, 0.78), vec3(0.66, 0.60, 0.74), vu.y / h.y * 0.5 + 0.5), clamp(0.5 - e, 0.0, 1.0));
-        return over(r, marble(vu / S + 300.0, 0.5 + vu / h * 0.5) + 0.03 * smoothstep(-2.0 * S, 0.0, d), clamp(0.5 - d, 0.0, 1.0));
+    if (mat == 7) return vec4(vc.rgb, 0.60 * soft(vu - vec2(0.0, 1.5) * S, h, vb.z) * clamp(d + 0.5, 0.0, 1.0)); // only a shadow, in any color, around something else
+    if (mat == 2) { // a slab floating above everything, with a wide shadow and a close one
+        r.a = 1.0 - (1.0 - 0.38 * soft(vu - vec2(0, 14) * S, h, 17.0 * S)) * (1.0 - 0.26 * soft(vu - vec2(0, 2) * S, h, 4.0 * S)); return over(r, marble(vu / S + 300.0, 0.5 + vu / h * 0.5), face);
     }
-    if (mat == 3 || mat == 4) { // a block to press, standing out or pushed in
-        const float t = min(mat == 3 ? 3.0 * S : 1.4 * S, h.y * 0.25); const vec2 o2 = vec2(t * 0.5), hf = h - o2; const float f = rect(vu + o2, hf, vb.z); float e = f; for (int i = 1; i <= 4; i++) e = min(e, rect(vu + o2 - t * float(i) / 4.0, hf, vb.z));
-        r.a = (mat == 3 ? 0.26 : 0.14) * (1.0 - smoothstep(-1.0 * S, 4.0 * S, rect(vu - vec2(1.0, 1.8) * S, h, vb.z))); const vec2 q = vu + o2 - hf; r = over(r, vc.rgb * (q.y > q.x ? vec3(0.84, 0.73, 0.76) : vec3(0.70, 0.63, 0.76)), clamp(0.5 - e, 0.0, 1.0));
-        vec3 c = vc.rgb * mix(vec3(1.03, 1.02, 1.01), vec3(0.965, 0.945, 0.965), vu.y / h.y * 0.5 + 0.5); c = mix(c, c * vec3(0.84, 0.78, 0.86), 0.45 * veins(px / S * 1.7 + 90.0)); c += (mat == 3 ? 0.035 : -0.05) * smoothstep(-1.6 * S, 0.0, f) * step(vu.x + vu.y, 0.0); return over(r, c, clamp(0.5 - f, 0.0, 1.0));
-    }
-    if (mat == 5) { // a hollow cut into the stone
-        const float m = min(h.x, h.y), in_ = -rect(vu - vec2(0.8, 1.4) * S * min(1.0, m / (5.0 * S)), h, vb.z); vec3 c = m > 6.0 * S ? mix(vc.rgb, granite(px / S, vc.rgb), 0.45) : vc.rgb; c *= mix(vec3(0.80, 0.74, 0.82), vec3(1), smoothstep(-1.0 * S, min(6.0 * S, m), in_)); c += 0.05 * smoothstep(-1.5, 0.0, d) * step(0.0, vu.y);
-        return over(vec4(1, 0.985, 0.97, 0.7 * clamp(1.0 - abs(d - 0.5), 0.0, 1.0) * step(0.0, vu.y)), c, clamp(0.5 - d, 0.0, 1.0));
-    }
-    // 7: a cube to take hold of. Four looks at each pixel keep their edges smooth.
-    vec4 sum = vec4(0); for (int i = 0; i < 4; i++) { const vec2 p = vu + (vec2(i & 1, i >> 1) - 0.5) * 0.5; vec4 q = vec4(0); block(p, vec2(0, -0.48 * h.x), h.x * 0.92, h.x * 0.95, vc.rgb, q); sum += vec4(q.rgb * q.a, q.a); }
-    r.a = 0.30 * exp(-max(length(vu - vec2(1.5, 3.0) * S) - h.x * 0.7, 0.0) / (2.0 * S)); return sum.a > 0.0 ? over(r, sum.rgb / sum.a, sum.a / 4.0) : r;
+    vec3 c = vc.rgb;
+    if (mat == 5) { if (min(h.x, h.y) > 6.0 * S) c = mix(c, granite(px / S, c), 0.45); } // a hollow
+    else c = mix(c, c * vec3(0.84, 0.78, 0.86), 0.45 * veins(px / S * 1.7 + 90.0)) * mix(vec3(1.02, 1.015, 1.01), vec3(0.975, 0.96, 0.975), vu.y / h.y * 0.5 + 0.5); // 3: a plate to press, 4: the same pushed in
+    if (mat == 3) r.a = 1.0 - (1.0 - 0.34 * soft(vu - vec2(0.6, 2.4) * S, h, 2.9 * S)) * (1.0 - 0.22 * soft(vu - vec2(0.2, 0.7) * S, h, 1.0 * S));
+    else { const float b = min(3.0 * S, 0.45 * min(h.x, h.y)); c *= mix(vec3(1), mat == 4 ? vec3(0.66, 0.52, 0.60) : vec3(0.68, 0.60, 0.72), clamp(1.0 - soft(vu - vec2(0.35, 0.6) * b, h + 0.35 * b, b), 0.0, 1.0)); }
+    return over(r, c, face);
 }
 void main() {
     if (vb.x < -3.5) { o = vec4(textureLod(shot, vu, 0.0).rgb, vc.a); return; }
