@@ -10,8 +10,9 @@ struct TuneReg { TuneReg(const char* tab, const char* name, float* p, float def,
 #define TUNE(var, tab, name, def, lo, hi) static float var = def; static TuneReg var##_reg(tab, name, &var, def, lo, hi, false, false);
 #define TUNEI(var, tab, name, def, lo, hi) static float var = def; static TuneReg var##_reg(tab, name, &var, def, lo, hi, true, false);
 #define TUNEW(var, tab, name, def, lo, hi) static float var = def; static TuneReg var##_reg(tab, name, &var, def, lo, hi, false, true);   // reshapes the mountain
-static const char* TUNE_TABS[] = { "SKIING", "CAMERA", "WEAPONS", "ENEMIES", "GORE+FX", "MOUNTAIN", "MUSIC", "SCORING" };
-static const int TUNE_NTABS = 8;
+static const char* TUNE_TABS[] = { "SKIING", "CAMERA", "WEAPONS", "ENEMIES", "GORE+FX", "SKY", "MOUNTAIN", "MUSIC", "SCORING" };
+static const int TUNE_NTABS = 9;
+static const float TUNE_TABW = 66;   // pixels per tab on the settings screen
 
 // ---- skiing
 TUNE(T_GRAV, "SKIING", "gravity", 9.8f, 2, 30)
@@ -176,6 +177,15 @@ TUNE(T_SMOKE, "GORE+FX", "smoke amount", 1, 0, 6)
 TUNE(T_FIREFX, "GORE+FX", "flame amount", 1, 0, 6)
 TUNE(T_SNOWFX, "GORE+FX", "snow spray amount", 1, 0, 6)
 TUNEI(T_FLAKES, "GORE+FX", "snowfall flakes", 260, 0, 2000)
+// ---- the sky and the light
+TUNE(T_DAYLEN, "SKY", "minutes per day (0 = stopped)", 8, 0, 60)
+TUNE(T_DAYSTART, "SKY", "hour a run starts (18 = sunset)", 14.5f, 0, 24)
+TUNE(T_NIGHTB, "SKY", "how bright the night is", 1, 0.2f, 3)
+TUNE(T_AURORA, "SKY", "northern lights", 1, 0, 3)
+TUNE(T_CLOUDS, "SKY", "clouds", 0.5f, 0, 1)
+TUNE(T_HEADLAMP, "SKY", "your helmet lamp after dark", 1, 0, 3)
+TUNE(T_LAMPX, "SKY", "lamps, windows, fire and gunfire", 1, 0, 3)
+TUNE(T_GLOW, "SKY", "glow and sunbeams", 1, 0, 3)
 // ---- the mountain (changing these rebuilds the terrain)
 TUNEW(T_SLOPE, "MOUNTAIN", "steepness", 0.44f, 0, 1.2f)
 TUNEW(T_PATHA1, "MOUNTAIN", "path: big bends size (m)", 62, 0, 300)

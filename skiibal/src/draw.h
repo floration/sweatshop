@@ -3,8 +3,8 @@
 #pragma once
 #include "engine.h"
 #include "game.h"
+#include "daynight.h"
 
-static const vec3 FOGC = { 0.76f, 0.82f, 0.92f };
 #define FOGK (T_FOG / 118.0f)
 #define VIEWR T_VIEWR
 static float g_zoomFov = 22;
@@ -23,50 +23,21 @@ static void sphere(vec3 c, float r, vec3 col, int seg = 6, float squash = 1) {
     }
 }
 static void shadowBlob(float x, float z, float r, float k) {
-    float y = meshH(x, z) + 0.05f; vec3 col = V(0.60f, 0.66f, 0.80f) * (1 - 0.0f) ; col = mix(V(0.88f, 0.92f, 0.98f), col, k);
+    float y = meshH(x, z) + 0.05f; vec3 col = mix(V(0.97f, 0.97f, 0.97f), V(0.64f, 0.67f, 0.74f), k), n = groundN(x, z);
     for (int i = 0; i < 8; i++) { float a0 = i * PI / 4, a1 = (i + 1) * PI / 4; vec3 p0 = V(x + cosf(a0) * r, 0, z + sinf(a0) * r), p1 = V(x + cosf(a1) * r, 0, z + sinf(a1) * r);
-        p0.y = meshH(p0.x, p0.z) + 0.05f; p1.y = meshH(p1.x, p1.z) + 0.05f; flatTri(V(x, y, z), p0, p1, col); }
+        p0.y = meshH(p0.x, p0.z) + 0.05f; p1.y = meshH(p1.x, p1.z) + 0.05f; faceTri(V(x, y, z), p0, p1, n, col); }
 }
 
 // ---------------------------------------------------------------- sky
 static void drawSky(vec3 eye) {
-    const float R = 950; const int AZ = 32, EL = 8;
-    auto skyCol = [&](float e) { return e < 0 ? FOGC : mix(FOGC, V(0.33f, 0.52f, 0.86f), smooth(0.0f, 1.1f, e)); };
-    for (int j = 0; j < EL; j++) for (int i = 0; i < AZ; i++) {
-        float e0 = -0.3f + (PI / 2 + 0.3f) * j / EL, e1 = -0.3f + (PI / 2 + 0.3f) * (j + 1) / EL, a0 = 2 * PI * i / AZ, a1 = 2 * PI * (i + 1) / AZ;
-        auto D = [&](float e, float a) { return eye + V(cosf(e) * cosf(a), sinf(e), cosf(e) * sinf(a)) * R; };
-        vec3 c0 = skyCol(e0), c1 = skyCol(e1);
-        wv(D(e0, a0), 0, 0, L_FLAT, c0, 0); wv(D(e0, a1), 0, 0, L_FLAT, c0, 0); wv(D(e1, a1), 0, 0, L_FLAT, c1, 0);
-        wv(D(e0, a0), 0, 0, L_FLAT, c0, 0); wv(D(e1, a1), 0, 0, L_FLAT, c1, 0); wv(D(e1, a0), 0, 0, L_FLAT, c1, 0);
-    }
-    // clouds: long soft banks, white in the middle and melting into exactly the sky colour behind their edge
-    {   auto skyAt = [&](float e) { float f = (e + 0.3f) / (PI / 2 + 0.3f) * EL, j = floorf(f); auto E = [&](float q) { return -0.3f + (PI / 2 + 0.3f) * q / EL; }; return mix(skyCol(E(j)), skyCol(E(j + 1)), f - j); };
-        vec3 sunD = norm(g_sun); float drift = GetTickCount() * 0.0000012f;
-        for (int c = 0; c < 15; c++) {
-            float az = h01(c, 1, 660) * 2 * PI + drift * (1 + h01(c, 2, 660)), el = 0.40f + 0.55f * h01(c, 3, 660), wide = (0.13f + 0.16f * h01(c, 4, 660)) / cosf(el), tall = 0.022f + 0.03f * h01(c, 5, 660);
-            auto D = [&](float a, float e) { return V(cosf(e) * cosf(a), sinf(e), cosf(e) * sinf(a)); };
-            if (dot(D(az, el), sunD) > 0.88f) continue;
-            const int NC = 18; for (int i = 0; i < NC; i++) {
-                vec3 p[2], q[2], cq[2]; vec3 w = mix(skyAt(el), V(1.0f, 1.0f, 1.0f), 0.75f);
-                for (int s = 0; s < 2; s++) { int n = (i + s) % NC; float a = 2 * PI * n / NC, r = 0.75f + 0.45f * h01(c, 10 + n, 661), up = sinf(a) > 0 ? 1.5f : 0.7f;   // flat underneath, heaped on top
-                    float ax = cosf(a) * r, ay = sinf(a) * r * up, e1 = el + ay * tall; q[s] = eye + D(az + ax * wide, e1) * 936; cq[s] = skyAt(e1); p[s] = eye + D(az + ax * wide * 0.5f, el + ay * tall * 0.4f) * 936; }
-                flatTri(eye + D(az, el) * 936, p[0], p[1], w, 0);
-                wv(p[0], 0, 0, L_FLAT, w, 0); wv(q[0], 0, 0, L_FLAT, cq[0], 0); wv(q[1], 0, 0, L_FLAT, cq[1], 0); wv(p[0], 0, 0, L_FLAT, w, 0); wv(q[1], 0, 0, L_FLAT, cq[1], 0); wv(p[1], 0, 0, L_FLAT, w, 0);
-            }
-        }
-    }
-    // the sun, low over the far ridge
-    vec3 sd = norm(g_sun), sc = eye + sd * 930, sr = norm(cross(V(0, 1, 0), sd)), su = cross(sd, sr);
-    for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc, sc + (sr * cosf(a0) + su * sinf(a0)) * 38, sc + (sr * cosf(a1) + su * sinf(a1)) * 38, V(1.0f, 0.97f, 0.88f), 0); }
-    for (int i = 0; i < 16; i++) { float a0 = i * PI / 8, a1 = (i + 1) * PI / 8; flatTri(sc + sd * 10, sc + sd * 10 + (sr * cosf(a0) + su * sinf(a0)) * 76, sc + sd * 10 + (sr * cosf(a1) + su * sinf(a1)) * 76, mix(skyCol(0.6f), V(1, 0.95f, 0.85f), 0.35f), 0); }
-    // far ranges: three rings of ridged peaks that never get closer. Each ridge is lit on the side that faces the sun and
-    // blue in shadow, rock below the snowline, snow above it with gullies streaking down, and a dark band of forest at the foot
-    vec3 sunH = norm(V(g_sun.x, 0, g_sun.z));
+    // (the sky itself is shaders/sky.frag.) Far ranges: three rings of ridged peaks that never get closer. Each ridge is lit on the side
+    // that faces the sun, so they turn pink at dusk; rock below the snowline, snow above it, and a dark band of forest at the foot
+    g_kind = K_FAR;
     for (int layer = 0; layer < 3; layer++) {
         const int NS = 220; float Rm = 900 - layer * 75; float fogK = layer == 0 ? 0.55f : layer == 1 ? 0.36f : 0.18f;
         float baseH = layer == 0 ? 95.0f : layer == 1 ? 55.0f : 18.0f, amp = layer == 0 ? 190.0f : layer == 1 ? 120.0f : 70.0f;
-        // heights and lighting per vertex, so ridges shade smoothly instead of in slices
-        static float H[3][NS + 2], LT[3][NS + 2]; static bool built = false;
+        // heights and normals per vertex, so ridges shade smoothly instead of in slices
+        static float H[3][NS + 2]; static vec3 NR[3][NS + 2]; static bool built = false;
         if (!built) for (int L = 0; L < 3; L++) {
             float bh = L == 0 ? 95.0f : L == 1 ? 55.0f : 18.0f, am = L == 0 ? 190.0f : L == 1 ? 120.0f : 70.0f, fr = L == 0 ? 0.12f : L == 1 ? 0.16f : 0.22f;
             for (int i = 0; i <= NS + 1; i++) {
@@ -77,55 +48,47 @@ static void drawSky(vec3 eye) {
             float seg = 2 * PI * (900 - L * 75) / NS;
             for (int i = 0; i <= NS; i++) {
                 float sl = (H[L][(i + 1) % NS] - H[L][(i + NS - 1) % NS]) / (2 * seg); float ang = 2 * PI * i / NS;
-                vec3 rad = V(cosf(ang), 0, sinf(ang)), tang = V(-sinf(ang), 0, cosf(ang)); vec3 nrm = norm(tang * (-sl) + V(0, 0.55f, 0) - rad * 0.8f);
-                LT[L][i] = clampf(0.5f + 0.75f * dot(nrm, norm(g_sun)), 0.2f, 1.2f);
+                vec3 rad = V(cosf(ang), 0, sinf(ang)), tang = V(-sinf(ang), 0, cosf(ang)); NR[L][i] = norm(tang * (-sl * 0.75f) + V(0, 0.55f, 0) - rad * 0.7f);
             }
             if (L == 2) built = true;
         }
-        (void)sunH;
-        vec3 rock = layer == 0 ? V(0.62f, 0.68f, 0.82f) : layer == 1 ? V(0.5f, 0.55f, 0.68f) : V(0.4f, 0.44f, 0.55f);
-        float snowLine = baseH + amp * 0.3f;
+        const vec3 rock = layer == 0 ? V(0.55f, 0.58f, 0.66f) : layer == 1 ? V(0.44f, 0.46f, 0.54f) : V(0.36f, 0.38f, 0.44f), foot = rock * 0.8f, snowLow = V(0.92f, 0.94f, 0.97f), snowTop = V(1, 1, 1);
+        auto snowAt = [&](int i) { i %= NS; return baseH + amp * (0.10f + 0.30f * vn1(i * 0.8f, 660 + layer)); };   // ragged: it reaches lower in some gullies than others
         auto P_ = [&](vec3 d, float h) { return eye + d * Rm + V(0, h - 20, 0); };
-        auto F = [&](vec3 c) { return mix(c, FOGC, fogK); };
-        auto snowC = [&](float lit) { return mix(V(0.6f, 0.68f, 0.88f), V(1.0f, 0.99f, 0.97f), clampf(lit, 0, 1)); };
+        auto far_ = [&](vec3 p, vec3 c, vec3 n) { g_nrm = n; wv(p, 0, 0, L_FLAT, c, fogK); };
         for (int i = 0; i < NS; i++) {
             float a0 = 2 * PI * i / NS, a1 = 2 * PI * (i + 1) / NS, k0 = (float)i;
-            float h0 = H[layer][i], h1 = H[layer][i + 1], l0 = LT[layer][i], l1 = LT[layer][(i + 1) % NS];
+            float h0 = H[layer][i], h1 = H[layer][i + 1]; vec3 n0 = NR[layer][i], n1 = NR[layer][(i + 1) % NS];
             vec3 d0 = V(cosf(a0), 0, sinf(a0)), d1 = V(cosf(a1), 0, sinf(a1));
             vec3 b0 = P_(d0, -40), b1 = P_(d1, -40), t0 = P_(d0, h0), t1 = P_(d1, h1);
-            float m0h = tmin(h0, snowLine), m1h = tmin(h1, snowLine); vec3 m0 = P_(d0, m0h), m1 = P_(d1, m1h);
-            vec3 cB0 = F(rock * (0.45f + 0.3f * l0)), cB1 = F(rock * (0.45f + 0.3f * l1)), cM0 = F(h0 > snowLine ? snowC(l0) * 0.92f : rock * (0.6f + 0.45f * l0)), cM1 = F(h1 > snowLine ? snowC(l1) * 0.92f : rock * (0.6f + 0.45f * l1));
-            wv(b0, 0, 0, L_FLAT, cB0, 0); wv(b1, 0, 0, L_FLAT, cB1, 0); wv(m1, 0, 0, L_FLAT, cM1, 0);
-            wv(b0, 0, 0, L_FLAT, cB0, 0); wv(m1, 0, 0, L_FLAT, cM1, 0); wv(m0, 0, 0, L_FLAT, cM0, 0);
-            if (h0 > snowLine || h1 > snowLine) {   // the snowfields above the snowline
-                vec3 cT0 = F(snowC(l0) * 1.03f), cT1 = F(snowC(l1) * 1.03f);
-                wv(m0, 0, 0, L_FLAT, cM0, 0); wv(m1, 0, 0, L_FLAT, cM1, 0); wv(t1, 0, 0, L_FLAT, cT1, 0);
-                wv(m0, 0, 0, L_FLAT, cM0, 0); wv(t1, 0, 0, L_FLAT, cT1, 0); wv(t0, 0, 0, L_FLAT, cT0, 0);
-            }
+            float s0 = snowAt(i), s1 = snowAt(i + 1), m0h = tmin(h0, s0), m1h = tmin(h1, s1); vec3 m0 = P_(d0, m0h), m1 = P_(d1, m1h);
+            far_(b0, foot, n0); far_(b1, foot, n1); far_(m1, rock, n1); far_(b0, foot, n0); far_(m1, rock, n1); far_(m0, rock, n0);
+            if (h0 > s0 || h1 > s1) { far_(m0, snowLow, n0); far_(m1, snowLow, n1); far_(t1, snowTop, n1); far_(m0, snowLow, n0); far_(t1, snowTop, n1); far_(t0, snowTop, n0); }   // the snowfields above the snowline
             if (layer == 2) {   // forest at the foot of the nearest range: a ragged dark band of little spires
-                float fb = 4 + 6 * vn1(k0 * 0.9f, 650); vec3 fc = F(V(0.17f, 0.25f, 0.27f));
+                float fb = 4 + 6 * vn1(k0 * 0.9f, 650); const vec3 fc = V(0.17f, 0.25f, 0.27f);
                 for (int s = 0; s < 3; s++) { float u0 = s / 3.0f, u1 = (s + 1) / 3.0f; vec3 da = norm(mix(d0, d1, u0)), db = norm(mix(d0, d1, u1)), dm = norm(mix(d0, d1, (u0 + u1) * 0.5f));
                     float th = fb + 5 * h01(i * 3 + s, 2, 651); auto Q_ = [&](vec3 d, float h) { return P_(d, h) - d * 12.0f; };   // stands in front of the range, not in its plane
                     vec3 pa = Q_(da, -40), pb = Q_(db, -40), qa = Q_(da, fb), qb = Q_(db, fb), tp = Q_(dm, fb + th);
-                    wv(pa, 0, 0, L_FLAT, fc, 0); wv(pb, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(pa, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(qa, 0, 0, L_FLAT, fc, 0);
-                    wv(qa, 0, 0, L_FLAT, fc, 0); wv(qb, 0, 0, L_FLAT, fc, 0); wv(tp, 0, 0, L_FLAT, fc, 0); }
+                    far_(pa, fc, n0); far_(pb, fc, n0); far_(qb, fc, n0); far_(pa, fc, n0); far_(qb, fc, n0); far_(qa, fc, n0); far_(qa, fc, n0); far_(qb, fc, n0); far_(tp, fc, n0); }
             }
         }
     }
 }
 
 // ---------------------------------------------------------------- terrain
-// height, lit colour and surface kind per grid vertex, cached in a ring around you (only new rows get computed as you move)
-struct TerrCell { int gx, gz; bool valid; u8 k; float h; vec3 c; };
+// height, colour, normal, sunlight and surface kind per grid vertex, cached in a ring around you (only new rows get computed as you move)
+struct TerrCell { int gx, gz; bool valid; u8 k; int ver; float h, vis; vec3 c, n; };
 static std::vector<TerrCell> g_terr(256 * 256);
+// shadows follow the sun: every few degrees it moves, the snow is re-shaded a few hundred spots per frame
+static vec3 g_shadeSun = { 0, 1, 0 }; static int g_shadeVer = 0, g_shadeBudget = 0;
 static void clearCaches() { for (auto& t : g_terr) t.valid = false; for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; g_trkN = g_trkAt = 0; }
 // how much of the sun something is blocking here, 0..1: trees and cabins throw a long soft shadow away from it, rocks a small one
 static float shadeAt(float x, float z) {
-    float open = 1, fl = len(V(g_sun.x, 0, g_sun.z)); vec3 sd = V(-g_sun.x / fl, 0, -g_sun.z / fl); float tanE = g_sun.y / fl;
+    float open = 1, fl = tmax(0.05f, len(V(g_shadeSun.x, 0, g_shadeSun.z))); vec3 sd = V(-g_shadeSun.x / fl, 0, -g_shadeSun.z / fl); float tanE = tmax(0.12f, g_shadeSun.y / fl), LM = tanE < 0.45f ? 21.0f : 14.0f;   // long shadows when it's low
     auto cast = [&](float ox, float oz, float L, float w0, float w1, float k) {
         float rx = x - ox, rz = z - oz, a = rx * sd.x + rz * sd.z; if (a < -w0 || a > L) return; float b = fabsf(rx * sd.z - rz * sd.x), t = clampf(a / L, 0, 1), w = lerpf(w0, w1, t);
         open *= 1 - k * (1 - smooth(w * 0.5f, w + 1.4f, b)) * (1 - 0.6f * t * t); };
-    forTrees(x, z, 14, [&](const Tree& t) { cast(t.x, t.z, tmin(14.0f, t.h * 0.85f / tanE), t.h * 0.2f + 0.5f, 0.4f, t.kind == 1 ? 0.3f : 0.7f); });
+    forTrees(x, z, LM, [&](const Tree& t) { cast(t.x, t.z, tmin(LM, t.h * 0.85f / tanE), t.h * 0.2f + 0.5f, 0.4f, t.kind == 1 ? 0.3f : 0.7f); });
     forRocks(x, z, 5, [&](const Rock& r) { cast(r.x, r.z, r.s * 1.8f + 1, r.s * 1.1f, r.s * 0.6f, 0.6f); });
     int cz = (int)floorf(z / 70); for (int k = cz - 1; k <= cz + 1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; if (cabinAt(cx, k, c) && fabsf(c.x - x) < 14 && fabsf(c.z - z) < 14) cast(c.x, c.z, 9, 4.2f, 3.2f, 0.8f); }
     return 1 - open;
@@ -138,16 +101,17 @@ static const TerrCell& terr(int gx, int gz) {
         vec3 base = adx < 16 ? V(1.0f, 1.0f, 1.0f) : mix(V(0.97f, 0.98f, 1.0f), V(0.84f, 0.89f, 0.98f), smooth(22, 40, adx));
         if (ka > 0.05f) base = V(0.90f, 0.94f, 1.0f);
         float steep = 1 - n.y; if (steep > 0.3f) base = mix(base, V(0.60f, 0.62f, 0.68f), smooth(0.3f, 0.5f, steep));   // rock shows where it's too steep to hold snow
-        t.c = lightN(n, base) * 1.08f;
-        if (T_SHADOWS > 0) { vec3 m = mix(V(1, 1, 1), V(0.42f, 0.55f, 0.82f), shadeAt(x, z) * T_SHADOWS); t.c = V(t.c.x * m.x, t.c.y * m.y, t.c.z * m.z); }   // shadows on snow are blue
-        t.k = ka > 0.05f ? 2 : adx < 15 ? 1 : 0;
+        t.c = base; t.n = n; t.ver = g_shadeVer - 1; t.k = ka > 0.05f ? 2 : adx < 15 ? 1 : 0; g_shadeBudget++;
     }
+    if (t.ver != g_shadeVer && g_shadeBudget > 0) { g_shadeBudget--; t.ver = g_shadeVer; t.vis = T_SHADOWS > 0 ? 1 - tmin(1.0f, shadeAt(gx * GC, gz * GC) * T_SHADOWS * 1.5f) : 1; }   // (in shadow only the blue of the sky is left)
     return t;
 }
 static float g_cullCos = 0.3f;
 static void drawTerrain(const Cam& cam) {
     for (auto& d : g_terrDirty) for (int j = -7; j <= 7; j++) for (int i = -7; i <= 7; i++) { int gx = (int)floorf(d.x / GC) + i, gz = (int)floorf(d.z / GC) + j; TerrCell& t = g_terr[((gz & 255) << 8) | (gx & 255)]; if (t.gx == gx && t.gz == gz) t.valid = false; }
     g_terrDirty.clear();   // (a tree came down: its shadow goes with it)
+    if (dot(g_shadeSun, g_sun) < 0.9990f) { g_shadeSun = g_sun; g_shadeVer++; }
+    g_shadeBudget = 700; g_kind = K_SNOW;
     const int N = (int)(VIEWR * 2 / GC);
     int gx0 = (int)floorf(cam.eye.x / GC) - N / 2, gz0 = (int)floorf(cam.eye.z / GC) - N / 2;
     vec3 fh = flatv(cam.f); float fl = len(fh); bool cull = fl > 0.35f; if (cull) fh = fh * (1.0f / fl);
@@ -159,8 +123,8 @@ static void drawTerrain(const Cam& cam) {
         const TerrCell &A = terr(gx0 + i, gz0 + j), &B = terr(gx0 + i + 1, gz0 + j), &Cc = terr(gx0 + i, gz0 + j + 1), &D = terr(gx0 + i + 1, gz0 + j + 1);
         int k = tmax(tmax(A.k, B.k), tmax(Cc.k, D.k)); int layer = k == 2 ? L_PACKED : k == 1 ? L_CORD : L_POWDER;
         vec3 pa = V(x0, A.h, z0), pb = V(x0 + GC, B.h, z0), pc = V(x0, Cc.h, z0 + GC), pd = V(x0 + GC, D.h, z0 + GC);
-        wv(pa, pa.x * ts, pa.z * ts, layer, A.c); wv(pb, pb.x * ts, pb.z * ts, layer, B.c); wv(pd, pd.x * ts, pd.z * ts, layer, D.c);
-        wv(pa, pa.x * ts, pa.z * ts, layer, A.c); wv(pd, pd.x * ts, pd.z * ts, layer, D.c); wv(pc, pc.x * ts, pc.z * ts, layer, Cc.c);
+        auto put = [&](vec3 p, const TerrCell& t) { g_nrm = t.n; wv(p, p.x * ts, p.z * ts, layer, t.c, t.vis); };
+        put(pa, A); put(pb, B); put(pd, D); put(pa, A); put(pd, D); put(pc, Cc);
     }
 }
 
@@ -229,8 +193,10 @@ static void drawCabin(const Cabin& c) {
     litTri(r0 - V(0, 0.25f, 0), r1 - V(0, 0.25f, 0), r1, roofC); litTri(r0 - V(0, 0.25f, 0), r1, r0, roofC); litTri(r3 - V(0, 0.25f, 0), r2 - V(0, 0.25f, 0), r2, roofC); litTri(r3 - V(0, 0.25f, 0), r2, r3, roofC);
     litTri(V(c.x - c.hw, ry, c.z - c.hd), V(c.x + c.hw, ry, c.z - c.hd), V(c.x, ry + 2.0f, c.z - c.hd), wood, L_WOOD); litTri(V(c.x - c.hw, ry, c.z + c.hd), V(c.x + c.hw, ry, c.z + c.hd), V(c.x, ry + 2.0f, c.z + c.hd), wood, L_WOOD);
     float side = (pathX(c.z) > c.x) ? 1.0f : -1.0f;
-    obox(b + V(side * (c.hw + 0.02f), 1.9f, -1.2f), V(0.03f, 0, 0), V(0, 0.45f, 0), V(0, 0, 0.55f), V(1.0f, 0.82f, 0.4f));
-    obox(b + V(side * (c.hw + 0.02f), 1.9f, 1.4f), V(0.03f, 0, 0), V(0, 0.45f, 0), V(0, 0, 0.55f), V(1.0f, 0.82f, 0.4f));
+    {   vec3 win = g_lamps > 0.3f ? mix(V(1.0f, 0.70f, 0.32f), V(1.9f, 1.25f, 0.5f), g_lamps) : V(1.0f, 0.82f, 0.4f);   // somebody's home
+        obox(b + V(side * (c.hw + 0.02f), 1.9f, -1.2f), V(0.03f, 0, 0), V(0, 0.45f, 0), V(0, 0, 0.55f), win);
+        obox(b + V(side * (c.hw + 0.02f), 1.9f, 1.4f), V(0.03f, 0, 0), V(0, 0.45f, 0), V(0, 0, 0.55f), win);
+        if (g_lamps > 0) addLight(b + V(side * (c.hw + 1.6f), 1.7f, 0.1f), 11, V(1.0f, 0.62f, 0.26f) * (1.15f * g_lamps * T_LAMPX)); }
     obox(b + V(side * (c.hw + 0.02f), 1.0f, 0.1f), V(0.04f, 0, 0), V(0, 1.0f, 0), V(0, 0, 0.5f), V(0.3f, 0.18f, 0.1f));
     obox(b + V(-1.2f, 5.0f, 0.8f), V(0.3f, 0, 0), V(0, 0.9f, 0), V(0, 0, 0.3f), V(0.5f, 0.45f, 0.45f), L_ROCK);
     vec3 trim = V(0.88f, 0.84f, 0.76f), eave = b + V(side * (c.hw + 0.6f), 3.05f, 0); float fx = side * (c.hw + 0.05f);
@@ -253,6 +219,8 @@ static void drawFeature(const Feature& f, vec3 eye, float t) {
     for (int i = 0; i < f.nGate; i++) {
         const Gate& g = f.g[i]; if (len(V(g.x - eye.x, 0, g.z - eye.z)) > VIEWR) continue; int st = g_course.k == f.k ? g_course.st[i] : 0;
         vec3 col = st == 1 ? V(0.2f, 0.9f, 0.35f) : st == 2 ? V(0.35f, 0.33f, 0.36f) : (i & 1) ? V(0.12f, 0.32f, 1.0f) : V(1.0f, 0.14f, 0.1f); if (i == next) col = col * (1.25f + 0.25f * sinf(t * 9));
+        Shine sh(g_lamps > 0.05f ? 0.35f + 0.9f * g_lamps : 0.0f);   // lit from inside after dark
+        if (g_lamps > 0.05f) for (int s = -1; s <= 1; s += 2) addLight(V(g.x + s * (GATEW + 0.75f), groundH(g.x + s * GATEW, g.z) + 1.5f, g.z - 0.6f), 8, col * (0.8f * g_lamps * T_LAMPX));
         for (int s = -1; s <= 1; s += 2) {
             float x0 = g.x + s * GATEW, x1 = x0 + s * 1.5f, y0 = groundH(x0, g.z), y1 = groundH(x1, g.z), wob = st == 1 ? sinf(t * 22 + s) * 0.12f * expf(-(tmax(0.0f, g_course.t)) * 1.5f) : 0;   // they shiver as you go by
             vec3 a = V(x0, y0, g.z), b = V(x1, y1, g.z), ta = a + V(wob, 2.6f, wob), tb = b + V(wob, 2.6f, wob), dn = V(0, -1.3f, 0);
@@ -264,8 +232,10 @@ static void drawFeature(const Feature& f, vec3 eye, float t) {
     for (int i = 0; i < f.nRail; i++) {
         const Rail& r = f.r[i]; float d = len(V(r.x + r.dx * r.len / 2 - eye.x, 0, r.z + r.dz * r.len / 2 - eye.z)); if (d > VIEWR + r.len / 2) continue;
         vec3 steel = V(0.62f, 0.70f, 0.80f), paint = (r.id & 1) ? V(0.95f, 0.30f, 0.55f) : V(0.15f, 0.65f, 0.85f), sd = V(r.dz, 0, -r.dx); int n = (int)(r.len / 2); vec3 lp;
+        const float neon = g_lamps > 0.05f ? 0.35f + 1.3f * g_lamps : 0.0f;   // a neon tube runs under the rail at night
+        if (neon > 0) for (float u = 2; u < r.len; u += 7) addLight(V(r.x + r.dx * u, railY(r, u) - 0.1f, r.z + r.dz * u), 7, paint * (0.9f * g_lamps * T_LAMPX));
         for (int k = 0; k <= n; k++) { float u = r.len * k / n; vec3 p = V(r.x + r.dx * u, railY(r, u) - 0.06f, r.z + r.dz * u);
-            if (k) { beam(lp, p, 0.06f, u < 5.5f || u > r.len - 1.5f ? V(1.0f, 0.75f, 0.1f) : steel); beam(lp - V(0, 0.13f, 0), p - V(0, 0.13f, 0), 0.035f, paint); }
+            if (k) { beam(lp, p, 0.06f, u < 5.5f || u > r.len - 1.5f ? V(1.0f, 0.75f, 0.1f) : steel); Shine sh(neon); beam(lp - V(0, 0.13f, 0), p - V(0, 0.13f, 0), 0.035f, paint); }
             if (k % 2 == 0 && k) { float gy = groundH(p.x, p.z) - 0.2f; beam(V(p.x, gy, p.z), p, 0.045f, paint); if (d < 90) beam(V(p.x, gy + 0.22f, p.z) - sd * 0.35f, V(p.x, gy + 0.22f, p.z) + sd * 0.35f, 0.03f, paint); }
             lp = p; }
         for (int s = -1; s <= 1; s += 2) { vec3 b = V(r.x, 0, r.z) + sd * (s * 1.3f); b.y = groundH(b.x, b.z); beam(b, b + V(0, 2.4f, 0), 0.06f, V(1.0f, 0.75f, 0.1f)); flatTri(b + V(0, 2.4f, 0), b + V(0, 1.5f, 0), b + V(0, 1.95f, 0) + sd * (s * 1.1f), paint); }   // two pennants mark the way on
@@ -289,8 +259,8 @@ static void drawBush(const Bush& b, float d) {
 }
 static void drawTracks(vec3 eye) {
     for (int i = 0; i < g_trkN; i++) {
-        const Track& t = TRK[i]; float dx = t.b.x - eye.x, dz = t.b.z - eye.z; if (dx * dx + dz * dz > 95 * 95) continue; vec3 c = lightN(t.n, V(0.70f, 0.78f, 0.93f));
-        auto groove = [&](float off, float w) { vec3 a0 = t.a + t.sa * (off - w), a1 = t.a + t.sa * (off + w), b0 = t.b + t.sb * (off - w), b1 = t.b + t.sb * (off + w); flatTri(a0, a1, b1, c); flatTri(a0, b1, b0, c); };
+        const Track& t = TRK[i]; float dx = t.b.x - eye.x, dz = t.b.z - eye.z; if (dx * dx + dz * dz > 95 * 95) continue; const vec3 c = V(0.70f, 0.76f, 0.88f);
+        auto groove = [&](float off, float w) { vec3 a0 = t.a + t.sa * (off - w), a1 = t.a + t.sa * (off + w), b0 = t.b + t.sb * (off - w), b1 = t.b + t.sb * (off + w); faceTri(a0, a1, b1, t.n, c); faceTri(a0, b1, b0, t.n, c); };
         if (t.w > 0) groove(0, t.w); else { groove(-0.15f, 0.055f); groove(0.15f, 0.055f); }
     }
 }
@@ -306,7 +276,8 @@ static void drawBulbs(vec3 eye, float t) {   // strings of coloured lights acros
     static const vec3 C[4] = { { 2.2f, 0.5f, 0.35f }, { 2.0f, 1.6f, 0.5f }, { 0.4f, 1.9f, 0.7f }, { 0.5f, 1.0f, 2.3f } };
     for (int k = (int)floorf((eye.z - VIEWR) / LAMPS); k <= (int)floorf((eye.z + VIEWR) / LAMPS); k++) { Lamp a, b; if (!lampAt(k, -1, a) || !lampAt(k, 1, b) || len(V(a.x - eye.x, 0, a.z - eye.z)) > VIEWR * 0.85f) continue;
         vec3 p0 = V(a.x, a.y + 4.2f, a.z), p1 = V(b.x, b.y + 4.2f, b.z), last = p0; const int N = 16;
-        for (int i = 1; i <= N; i++) { float u = i / (float)N; vec3 p = mix(p0, p1, u) - V(0, 1.1f * 4 * u * (1 - u), 0); ribbon(last, p, 0.015f, V(0.1f, 0.1f, 0.12f), eye); if (i < N) { float tw = 0.75f + 0.25f * sinf(t * 2 + i * 1.9f + k); vec3 q = p - V(0, 0.12f, 0); obox(q, V(0.07f, 0, 0), V(0, 0.09f, 0), V(0, 0, 0.07f), C[(i + k) & 3] * tw); } last = p; } }
+        for (int i = 1; i <= N; i++) { float u = i / (float)N; vec3 p = mix(p0, p1, u) - V(0, 1.1f * 4 * u * (1 - u), 0); ribbon(last, p, 0.015f, V(0.1f, 0.1f, 0.12f), eye); if (i < N) { float tw = 0.75f + 0.25f * sinf(t * 2 + i * 1.9f + k); vec3 q = p - V(0, 0.12f, 0); obox(q, V(0.07f, 0, 0), V(0, 0.09f, 0), V(0, 0, 0.07f), C[(i + k) & 3] * tw);
+                if (g_lamps > 0.05f && i % 4 == 0) addLight(q - V(0, 0.5f, 0), 9, C[(i + k) & 3] * (0.42f * tw * g_lamps * T_LAMPX)); } last = p; } }
 }
 static void drawLift(float z0, float z1, vec3 eye, float t) {
     int k0 = (int)floorf(z0 / PYL), k1 = (int)ceilf(z1 / PYL);
@@ -340,12 +311,14 @@ static void drawLift(float z0, float z1, vec3 eye, float t) {
 static void drawFlags(float z0, float z1) {
     const float FS = 22; for (float z = floorf(z0 / FS) * FS; z < z1; z += FS) {
         int k = (int)floorf(z / FS + 0.5f); if (slalomSlot((int)floorf(z / FSEG)) || zoneK(z, Z_VILLAGE) > 0.5f) continue;   // the piste edge (inside a course, only gates look like gates)
+        Shine sh(g_lamps > 0.05f ? 0.25f + 0.65f * g_lamps : 0.0f);   // reflective tape: the edge of the run stays easy to see at night
         float side = (k & 1) ? 1.0f : -1.0f, x = pathX(z) + side * 13.0f, y = groundH(x, z); vec3 col = (k & 1) ? V(0.15f, 0.3f, 0.95f) : V(0.95f, 0.12f, 0.1f);
         beam(V(x, y - 0.2f, z), V(x, y + 1.9f, z), 0.03f, V(0.95f, 0.95f, 0.95f));
         litTri(V(x, y + 1.9f, z), V(x, y + 1.35f, z), V(x - side * 0.6f, y + 1.62f, z + 0.1f), col);
     }
     int k0 = (int)floorf((z0 - 30) / KSEG), k1 = (int)floorf((z1 - 30) / KSEG) + 1;
     for (int k = k0; k <= k1; k++) { Kicker K; if (!kickerOf(k, K)) continue;   // orange poles mark every lip
+        Shine sh(g_lamps > 0.05f ? 0.35f + 1.0f * g_lamps : 0.0f); if (g_lamps > 0.05f) for (int s = -1; s <= 1; s += 2) addLight(V(K.x + s * (K.w + 1.0f), groundH(K.x + s * K.w, K.z) + 1.9f, K.z - 0.4f), 8, V(1.0f, 0.5f, 0.1f) * (0.9f * g_lamps * T_LAMPX));
         for (int s = -1; s <= 1; s += 2) { float x = K.x + s * (K.w + 1.2f), z = K.z; float y = groundH(x, z); beam(V(x, y - 0.2f, z), V(x, y + 2.4f, z), 0.05f, V(1.0f, 0.5f, 0.05f)); litTri(V(x, y + 2.4f, z), V(x, y + 1.8f, z), V(x + s * 0.7f, y + 2.1f, z), V(1.0f, 0.5f, 0.05f)); }
         obox(V(K.x, groundH(K.x, K.z - 0.3f) + 0.02f, K.z - 0.3f), V(K.w, 0, 0), V(0, 0.04f, 0), V(0, 0, 0.12f), V(0.25f, 0.45f, 0.95f));
     }
@@ -365,6 +338,11 @@ static void drawEnemy(const Enemy& e0) {
     auto Pt = [&](float x, float y, float z) { return o + (R * x + U * y + F * z) * sc; };
     auto box = [&](float x, float y, float z, float hx, float hy, float hz, vec3 col) { obox(Pt(x, y, z), R * (hx * sc), U * (hy * sc), F * (hz * sc), col); };
     vec3 skin = V(0.92f, 0.72f, 0.58f);
+    // on fire he lights the snow around him; after dark everybody wears a lamp (yetis just have the eyes), so you always see them coming
+    if (e.burnT > 0) addLight(Pt(0, 1.2f, 0), isBoss(e.type) ? 16.0f : 11.0f, V(1.3f, 0.62f, 0.18f) * ((1 + 0.2f * sinf(e.anim * 37)) * T_LAMPX * (0.4f + 0.6f * g_lamps)));
+    if (g_lamps > 0.05f && e.alive) { bool yeti = e.type == E_YETI, bad = g_atWar; vec3 lc = yeti ? V(2.6f, 0.35f, 0.15f) : bad ? V(2.7f, 1.0f, 0.45f) : V(2.2f, 2.3f, 2.6f), at = Pt(0, 1.74f - crouch, 0.24f); Shine sh(0);
+        if (yeti) for (int s = -1; s <= 1; s += 2) box(s * 0.05f, 1.62f - crouch, 0.255f, 0.03f, 0.025f, 0.01f, lc); else obox(at, R * (0.045f * sc), U * (0.04f * sc), F * (0.03f * sc), lc);
+        addLight(at + F * (1.6f * sc) - U * (0.6f * sc), 8 * sc, lc * (0.30f * g_lamps * T_LAMPX)); }
     // elites: gold trim; while the armour holds, a steel chest plate, shoulder plates and a gold-crested helmet
     if (e.elite) {
         vec3 gold = V(1.0f, 0.78f, 0.2f), steel = V(0.42f, 0.45f, 0.5f);
@@ -441,8 +419,7 @@ static void drawDecal(const Decal& d) {
     vec3 t = V(cosf(d.rot), 0, sinf(d.rot)); t = norm(t - d.n * dot(t, d.n)); vec3 b = cross(d.n, t);
     u32 s = (u32)(d.rot * 10000) | 1u; vec3 pts[7];
     for (int i = 0; i < 7; i++) { float a = i * 2 * PI / 7, r = d.size * (0.55f + 0.6f * rnd01(s)); pts[i] = d.p + t * (cosf(a) * r) + b * (sinf(a) * r); }
-    vec3 c = lightN(d.n, d.col) * 1.3f;
-    for (int i = 0; i < 7; i++) flatTri(d.p, pts[i], pts[(i + 1) % 7], c);
+    for (int i = 0; i < 7; i++) faceTri(d.p, pts[i], pts[(i + 1) % 7], d.n, d.col * 1.12f);
 }
 
 // ---------------------------------------------------------------- the minigun, RPG, flamethrower and chainsaw in your hands
@@ -567,7 +544,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         for (int k = k0; k <= k1; k++) for (int s = -1; s <= 1; s += 2) { Lamp l; float d; if (!lampAt(k, s, l) || !visible(l.x, l.z, 5, d)) continue;
             vec3 b = V(l.x, l.y - 0.3f, l.z), t = V(l.x, l.y + 4.2f, l.z), arm = t + V(-s * 0.7f, 0, 0);
             beam(b, t, 0.07f, V(0.12f, 0.12f, 0.14f)); beam(t, arm, 0.04f, V(0.12f, 0.12f, 0.14f)); obox(V(l.x, l.y + 0.15f, l.z), V(0.16f, 0, 0), V(0, 0.18f, 0), V(0, 0, 0.16f), V(0.12f, 0.12f, 0.14f));
-            obox(arm - V(0, 0.22f, 0), V(0.16f, 0, 0), V(0, 0.16f, 0), V(0, 0, 0.16f), V(2.4f, 1.8f, 0.9f)); obox(arm - V(0, 0.02f, 0), V(0.2f, 0, 0), V(0, 0.04f, 0), V(0, 0, 0.2f), V(0.1f, 0.1f, 0.12f));
+            obox(arm - V(0, 0.22f, 0), V(0.16f, 0, 0), V(0, 0.16f, 0), V(0, 0, 0.16f), V(2.4f, 1.8f, 0.9f)); if (g_lamps > 0) addLight(arm - V(0, 0.7f, 0), 17, V(1.0f, 0.70f, 0.34f) * (1.35f * g_lamps * T_LAMPX)); obox(arm - V(0, 0.02f, 0), V(0.2f, 0, 0), V(0, 0.04f, 0), V(0, 0, 0.2f), V(0.1f, 0.1f, 0.12f));
         }
     }
     {   // logs across the run in the woods
@@ -584,7 +561,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }
     // where you'll land: a ring on the snow (cyan clean, orange it'll hurt, red there's something solid there)
     { vec3 at; int kind; if (T_LANDMARK > 0.5f && g_state == ST_PLAY && P.airT > 0.15f && predictLanding(at, kind) && len(at - P.pos) > 2.5f) {
-        float pulse = 0.5f + 0.5f * sinf(g_playT * 14);
+        float pulse = 0.5f + 0.5f * sinf(g_playT * 14); Shine sh(1);
         vec3 col = kind == 2 ? V(1.0f, 0.15f, 0.1f) : kind == 1 ? V(1.0f, 0.6f, 0.1f) : V(0.3f, 0.9f, 1.0f); col = mix(col, V(1, 1, 1), 0.25f * pulse);
         float r0 = 1.1f + 0.15f * pulse, r1 = r0 + 0.22f;
         for (int i = 0; i < 20; i++) {
@@ -601,7 +578,14 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     for (auto& b : BALLS) sphere(b.p, 0.17f + b.rad, b.kind == 1 ? V(0.55f, 0.85f, 1.4f) : b.kind == 2 ? V(0.9f, 0.92f, 0.96f) : V(0.98f, 0.99f, 1.0f), b.kind == 2 ? 7 : 5);
     for (auto& r : ROCKETS) if (len(r.p - eye) > 3) { vec3 d = norm(r.v); beam(r.p - d * 0.55f, r.p, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(r.p, r.p + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); bill(r.p - d * 0.7f, 0.22f + 0.06f * sinf(time * 90), V(1.9f, 1.3f, 0.5f), cam.r, cam.u); }
     for (auto& g : GIBS) { float d; if (visible(g.p.x, g.p.z, 2, d)) drawGib(g); }
+    // fire, muzzle flashes, sparks and explosions light up whatever is around them: nearby flames are gathered into one light
+    { struct Fire { vec3 p, c; float w; } F[14]; int nf = 0; for (auto& p : PARTS) { if (p.kind != 3 && p.kind != 5) continue;
+          float w = p.size * p.size * (p.kind == 5 ? 5.0f : 34.0f) * tmin(1.0f, p.life / p.max * 2); int b = -1; for (int i = 0; i < nf; i++) { vec3 d = F[i].p * (1 / F[i].w) - p.p; if (dot(d, d) < 9) { b = i; break; } }
+          if (b < 0) { if (nf == 14) continue; b = nf++; F[b].p = F[b].c = V(0, 0, 0); F[b].w = 1e-4f; } F[b].p += p.p * w; F[b].c += p.col * w; F[b].w += w; }
+      for (int i = 0; i < nf; i++) { float k = tmin(1.0f, F[i].w); if (k > 0.02f) addLight(F[i].p * (1 / F[i].w) + V(0, 0.4f, 0), 7 + 9 * tmin(1.0f, F[i].w / 6), F[i].c * (1 / F[i].w) * (k * (0.35f + 0.65f * g_lamps) * T_LAMPX)); } }
+    for (auto& r : ROCKETS) addLight(r.p, 14, V(1.3f, 0.75f, 0.3f) * ((0.35f + 0.65f * g_lamps) * T_LAMPX));
     for (auto& p : PARTS) {
+        Shine sh(p.kind == 3 ? 1.5f : 0.0f);
         if (p.kind != 3 && len(p.p - eye) < 1.1f) continue;   // never paint the lens with a particle
         float a = p.life / p.max, s = p.size; vec3 col = p.col;
         if (p.kind == 1 || p.kind == 2) s *= 0.5f + 0.5f * a;
@@ -610,7 +594,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         if (p.kind == 6) s *= 0.35f + 0.65f * tmin(1.0f, a * 2.5f);
         bill(p.p, s, col, cam.r, cam.u);
     }
-    for (auto& t : TRACERS) { float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
+    for (auto& t : TRACERS) { Shine sh(1.6f); float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
     // snowfall: flakes live in a box round your head, so at speed they stream past
     if (!g_flakesInit) { g_flakesInit = true; for (auto& f : g_flakes) f = eye + V(rnd(-20, 20), rnd(-10, 14), rnd(-20, 20)); }
     for (int i = 0, nf = tmin(2000, (int)T_FLAKES); i < nf; i++) {

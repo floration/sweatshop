@@ -36,7 +36,7 @@ spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer ran
 reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
 GORE+FX (blood, chunks, per-weapon flesh chunk count/size, how much the hit direction aims the gore,
 blood on the snow, launch force, chunk lifetime/limits, explosion size, smoke,
-fire, snow spray, snowfall), MOUNTAIN (steepness, path bends size/length x3, run width, forest density,
+fire, snow spray, snowfall), SKY (length of a day, starting hour, night, northern lights, lamps, glow), MOUNTAIN (steepness, path bends size/length x3, run width, forest density,
 valley walls, kickers, moguls, bumps, fog, draw distance - the mountain rebuilds when you let go), MUSIC
 (volumes, and how much speed, score/combo and nearby enemies push the music), SCORING.
 Drag a slider or use up/down + left/right (shift = fine), right click or backspace puts one back to its
@@ -103,6 +103,18 @@ break: SIGN SMASH). Saplings, bare shrubs, dead grass and stumps along the edges
 chimneys, shutters, icicles and woodpiles; the village has strings of coloured lights over the run; people ride
 the lift up; crows wheel over the valley; clouds drift; the wind drags loose snow along the ground.
 MOUNTAIN tab: shadow strength, undergrowth distance.
+
+DAY AND NIGHT
+A whole day goes by every 8 minutes. A run starts mid-afternoon: the sun sets ahead of you about a minute in, it's
+dark by two, and it comes up again after about five. At sunset and sunrise the clouds catch fire, the snow turns pink,
+shadows stretch and sunbeams come over the peaks. At night there's a moon, the Milky Way, shooting stars and the
+northern lights, which tint the snow under them. After dark your helmet lamp comes on, and so do the cabin windows,
+lamp posts, village bulbs, slalom gates, kicker flags, neon under the rails, and a head lamp on everyone hunting
+you (the Yeti's eyes glow instead). Gunfire, rockets, explosions and burning men light up the snow.
+SKY tab: minutes per day (0 stops the clock), the hour a run starts, night brightness, northern lights, clouds,
+helmet lamp, other lights, glow and sunbeams.
+The colour of the air at every height of the sun, the stars and the Milky Way are computed by UniverseBox when the
+game starts (about a second, on the processor, in the background). Clouds, moon and northern lights are drawn on top.
 
 THEM
 Skiers (bright jackets), snowboarders (green, fast) and big lobbers (purple, throw three at a time) spawn
@@ -214,11 +226,15 @@ skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into s
 A file named feel.req makes it run skiibal.exe --feel instead (or as well): the autopilot rides six mountains without a
 window and feel.log says how they ride (speed, air, hops, crashes per zone, gates made and missed, grinds), anywhere the autopilot got stuck,
 whether anything solid stands in a gate or on a rail, and that stomp and jump still work.
+A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
+UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
 world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
+daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
+shaders\  sky.frag (sky, clouds, northern lights), world.* (light on everything), bloom.frag (glow, sunbeams)
 draw.h    terrain grid (cached), forest, decor, people, gibs, blood, viewmodel
 audio.h   synthesised sound effects + mixer;  jungle.h / leads.h  the music
 engine.h  window, input, Vulkan renderer;  main.cpp  loop, HUD, screens, autopilot

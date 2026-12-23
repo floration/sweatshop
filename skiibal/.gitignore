@@ -3,5 +3,6 @@ obj/
 shots/
 shots.req
 feel.req
+sky.req
 *.log
 *.cfg

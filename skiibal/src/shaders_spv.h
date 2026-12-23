@@ -8,6 +8,12 @@ static const uint32_t spv_world_vert[] =
 static const uint32_t spv_world_frag[] =
 #include "spv/world.frag.inc"
 ;
+static const uint32_t spv_sky_frag[] =
+#include "spv/sky.frag.inc"
+;
+static const uint32_t spv_bloom_frag[] =
+#include "spv/bloom.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;

@@ -1,0 +1,102 @@
+#version 450
+#extension GL_GOOGLE_include_directive : enable
+// The sky behind everything. The air, the Milky Way and the stars are UniverseBox's; on top of them go the sun's disc, the
+// moon, the clouds, the northern lights and the odd shooting star. Alpha is how much a pixel glows (see bloom.frag).
+#include "sky.glsl"
+layout(set = 0, binding = 4) uniform sampler2D stars;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 o;
+
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p, int n) { float s = 0.0, a = 0.5; for (int i = 0; i < n; i++) { s += vnoise(p) * a; a *= 0.5; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; } return s; }
+
+// Curtains of light hanging from about 100 km up: march up through thin sheets, each a bright winding line seen from below.
+// Green at the hem where the air is thickest, violet and red towards the top.
+vec3 aurora(vec3 d, float t) {
+    if (d.y < 0.03) return vec3(0.0);
+    vec3 acc = vec3(0.0); const int N = 32; float j = hash12(gl_FragCoord.xy);
+    for (int i = 0; i < N; i++) {
+        float k = (float(i) + j) / float(N), h = 1.0 + 1.25 * k;                  // height, hem = 1
+        vec2 p = d.xz * h / (d.y + 0.10); p.y -= 1.4;                             // they hang to the north, over the way down
+        vec2 w = p * 0.55 + vec2(t * 0.020, -t * 0.012);
+        float bend = (fbm(w, 3) - 0.45) * 3.4, y = p.y * 0.85 + bend;
+        float cell = fract(y * 0.62 + 0.5) - 0.5;                                 // winding lines, one after another
+        float line = exp(-cell * cell * 380.0) + 0.22 * exp(-cell * cell * 40.0);
+        float rays = 0.25 + 1.25 * vnoise(vec2(p.x * 7.0 + bend * 2.0 + t * 0.35, floor(y * 0.62 + 0.5) * 9.0 + t * 0.10));   // vertical rays running along them
+        float patchy = 0.12 + 0.88 * smoothstep(0.20, 0.50, fbm(p * 0.33 + vec2(-t * 0.016, 4.0), 2));
+        float fade = exp(-k * 2.6) * smoothstep(0.0, 0.06, k + 0.02);
+        vec3 c = mix(vec3(0.10, 1.0, 0.42), vec3(0.20, 0.55, 0.95), smoothstep(0.10, 0.45, k)); c = mix(c, vec3(0.75, 0.18, 0.80), smoothstep(0.35, 0.90, k));
+        acc += c * line * rays * patchy * fade;
+    }
+    return acc * (13.0 / float(N)) * smoothstep(0.03, 0.22, d.y);
+}
+
+// bright colours level off below white instead of burning out, and keep their hue
+vec3 soft(vec3 c, float from, float room) { float m = max(c.r, max(c.g, c.b)); return m <= from ? c : c * ((from + room * (1.0 - exp(-(m - from) / room))) / m); }
+
+void main() {
+    vec2 n = uv * 2.0 - 1.0; float t = g.misc.x;
+    vec3 d = normalize(g.camF.xyz + g.camR.xyz * (n.x * g.camR.w) - g.camU.xyz * (n.y * g.camU.w));
+    // the best colours sit in the last few degrees over the horizon, which is where the mountains are: stretch the low sky up over
+    // the peaks (daynight.h lifts the sun to match)
+    float el = asin(clamp(d.y, -1.0, 1.0)), x = max(el, 0.0) / (PI * 0.5), we = max(el, 0.0) * (0.42 + 0.58 * x);
+    vec3 c = skyLut(vec3(normalize(d.xz + vec2(1e-5, 0.0)) * cos(we), sin(we)).xzy, 0.0); float glow = 0.0, night = g.amb.w;
+    c = soft(c, 0.45, mix(0.50, 0.22, night));
+    c = mix(hazeCol(d), c, smoothstep(-0.02, 0.05, d.y));
+
+    // the stars turn about the pole, high in the north
+    vec3 behind = vec3(0.0);
+    if (g.night.w > 0.01 && d.y > 0.0) {
+        vec3 ax = vec3(0.0, 0.906, 0.423); float a = g.misc.y; vec3 s = d * cos(a) + cross(ax, d) * sin(a) + ax * dot(ax, d) * (1.0 - cos(a));
+        vec2 su = vec2(atan(s.x, -s.z) / (2.0 * PI) + 0.5, acos(clamp(s.y, -1.0, 1.0)) / PI);
+        vec3 st = textureLod(stars, su, 0.0).rgb; float l = max(st.r, max(st.g, st.b));
+        float tw = 1.0 - smoothstep(0.45, 0.8, l) * 0.45 * (0.5 + 0.5 * sin(t * 7.0 + hash12(floor(su * vec2(900.0, 450.0))) * 90.0));   // the bright ones twinkle
+        behind = st * tw * g.night.w * smoothstep(0.0, 0.16, d.y); glow = smoothstep(0.55, 1.0, l) * 0.5 * g.night.w;
+    }
+    // a shooting star every so often
+    { float k = floor(t / 5.0), f = fract(t / 5.0) * 5.0; if (night > 0.6 && f < 0.7 && hash12(vec2(k, 3.0)) > 0.35) {
+        float a = (hash12(vec2(k, 5.0)) - 0.5) * 2.0; vec3 p0 = normalize(vec3(sin(a), 0.45 + 0.5 * hash12(vec2(k, 7.0)), cos(a))), dir = normalize(vec3(hash12(vec2(k, 9.0)) - 0.5, -0.45, 0.1));
+        vec3 h = normalize(p0 + dir * f * 0.75), tl = normalize(p0 + dir * max(0.0, f * 0.75 - 0.16)), ab = h - tl; float q = clamp(dot(d - tl, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+        float m = smoothstep(0.0035, 0.0010, length(d - tl - ab * q)) * q * (1.0 - f / 0.7); behind += vec3(0.85, 0.95, 1.0) * m; glow = max(glow, m); } }
+
+    // the moon: three quarters lit, with its seas
+    float cm = dot(d, g.moon.xyz);
+    if (g.moon.w > 0.01) {
+        const float R = 0.036; vec3 mr = normalize(cross(vec3(0, 1, 0), g.moon.xyz)), mu = cross(g.moon.xyz, mr); vec2 q = vec2(dot(d, mr), dot(d, mu)) / R; float r = length(q);
+        behind += vec3(0.42, 0.52, 0.75) * (0.30 * exp(-acos(clamp(cm, -1.0, 1.0)) * 11.0)) * g.moon.w;
+        if (cm > 0.0 && r < 1.0) {
+            vec3 nn = vec3(q, sqrt(1.0 - r * r)); float lit = smoothstep(-0.05, 0.35, dot(nn, normalize(vec3(0.75, 0.25, 0.62))));
+            float sea = smoothstep(0.42, 0.62, fbm(q * 1.7 + 3.0, 3)), pit = vnoise(q * 9.0);
+            vec3 mc = mix(vec3(0.97, 0.96, 0.90), vec3(0.62, 0.65, 0.72), sea * 0.8) * (0.90 + 0.10 * pit);
+            behind = mix(behind, mc * lit + c * 0.4, smoothstep(1.0, 0.94, r) * g.moon.w); glow = max(glow * step(1.0, r), lit * 0.55 * g.moon.w);
+        }
+    }
+    vec3 au = vec3(0.0); if (g.sunCol.w > 0.01) { au = soft(aurora(d, t) * g.sunCol.w, 0.30, 0.50); behind += au; glow = max(glow, min(0.45, dot(au, vec3(0.33)) * 0.8)); }
+
+    // the sun
+    float cs = dot(d, g.sun.xyz), ang = acos(clamp(cs, -1.0, 1.0)), up = smoothstep(-3.0, 0.5, g.sun.w);
+    float disc = smoothstep(0.038, 0.034, ang), high = smoothstep(2.0, 12.0, g.sun.w);   // the glare spreads wide only when it is low
+    vec3 halo = g.sunCol.rgb * (mix(0.55, 0.30, high) * exp(-ang * mix(16.0, 24.0, high)) + mix(0.22, 0.12, high) * exp(-ang * 4.5)) * up;
+    behind += halo + mix(g.sunCol.rgb, vec3(1.0, 0.98, 0.92), 0.55) * disc * up; glow = max(glow, (disc * mix(1.0, 0.7, high) + mix(0.65, 0.18, high) * exp(-ang * mix(13.0, 22.0, high))) * up);
+
+    // clouds: a high broken sheet, white by day, on fire when the sun is low, and in the way of the stars
+    if (d.y > 0.015 && g.keyCol.w > 0.01) {
+        vec2 p = d.xz / (d.y + 0.16) * 1.15 + vec2(t * 0.006, t * 0.002); float f = fbm(p * vec2(1.0, 1.9), 5), cover = 0.62 - 0.26 * g.keyCol.w;
+        float dens = smoothstep(cover, cover + 0.26, f) * smoothstep(0.015, 0.14, d.y);
+        if (dens > 0.0) {
+            vec2 sd = normalize(g.sun.xz); float shade = clamp((fbm((p + sd * 0.16) * vec2(1.0, 1.9), 4) - f) * 3.0 + 0.5, 0.0, 1.0);   // the side facing the sun is the bright one
+            float low = smoothstep(14.0, 2.0, g.sun.w) * smoothstep(-9.0, -1.0, g.sun.w), near = 0.35 + 0.65 * smoothstep(-0.4, 0.95, cs);
+            vec3 base = mix(c * 0.92 + 0.04, vec3(0.97, 0.98, 1.0), 0.75 * smoothstep(2.0, 18.0, g.sun.w));
+            vec3 fire = mix(vec3(0.62, 0.22, 0.42), vec3(1.0, 0.52, 0.22), smoothstep(-5.0, 4.0, g.sun.w));
+            vec3 cc = mix(base, base * vec3(0.74, 0.79, 0.90), shade * 0.55); cc = mix(cc, fire, low * near * (1.0 - 0.60 * shade));
+            cc = mix(cc, vec3(0.045, 0.060, 0.105) + g.amb.rgb * 0.22 + au * 0.25, night) ; cc += halo * 0.5;
+            float a = dens * mix(0.85, 0.45, night); c = mix(c, cc, a); behind *= 1.0 - a * 0.9; glow *= 1.0 - a * 0.8;
+        }
+    }
+    c = c + behind * (1.0 - min(c, vec3(1.0)) * 0.6);
+    c += (hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0;   // a little grain: no bands across a dark sky
+    o = vec4(clamp(c, 0.0, 1.0), clamp(glow, 0.0, 1.0));
+}

@@ -9,6 +9,14 @@ if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missin
 rem The jungle music engine (jungle.h, leads.h) and its base.h come from ..\hangtown once, then live here
 for %%f in (base.h jungle.h leads.h) do if not exist src\%%f if exist ..\hangtown\src\%%f copy /y ..\hangtown\src\%%f src\%%f >nul
 if not exist src\jungle.h (echo BUILD FAILED: src\jungle.h missing & exit /b 1)
+rem UniverseBox, which computes the sky, came from ..\spak once: just its headers and the scene packing, that's all the game needs
+if not exist universebox_src\src\config.cpp if exist ..\spak\universebox_src\src\config.cpp (
+  xcopy /e /i /q /y ..\spak\universebox_src\include universebox_src\include >nul
+  if not exist universebox_src\src mkdir universebox_src\src
+  copy /y ..\spak\universebox_src\src\config.cpp universebox_src\src\config.cpp >nul
+  copy /y ..\spak\universebox_src\README.md universebox_src\README.md >nul
+)
+if not exist universebox_src\src\config.cpp (echo BUILD FAILED: universebox_src missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -37,12 +45,12 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feskiibal.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /Ivkheaders /Iuniversebox_src\include /Foobj\ /Feskiibal.exe src\main.cpp src\skybake.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o skiibal.exe src/main.cpp -lwinmm -lgdi32 -luser32
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -Iuniversebox_src/include -o skiibal.exe src/main.cpp src/skybake.cpp -lwinmm -lgdi32 -luser32
 goto done
 :shaderfail
 echo BUILD FAILED: shader did not compile
@@ -65,6 +73,13 @@ if exist shots.req (
   if not exist shots mkdir shots
   start "" /wait skiibal.exe --shots
   del shots.req
+  if exist skiibal.log type skiibal.log
+)
+rem sky.req: only the tour of the times of day (under a minute)
+if exist sky.req (
+  del sky.req
+  if not exist shots mkdir shots
+  start "" /wait skiibal.exe --sky
   if exist skiibal.log type skiibal.log
 )
 if exist feel.log type feel.log

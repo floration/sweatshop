@@ -24,7 +24,7 @@ static void drawDiff(float y) {   // < NORMAL >, with what it means underneath
     uiTextC(UIW / 2, y + 22, what[g_diff], 0xc0d0e0ff); uiTextC(UIW / 2, y + 36, "A / D or LEFT / RIGHT: difficulty", 0x90a0b0ff);
 }
 
-static void startRun(bool attract) { resetRun(attract); clearCaches(); }
+static void startRun(bool attract) { resetRun(attract); clearCaches(); setHour(attract ? 17.0f : T_DAYSTART); }   // (the title demo skis into the sunset)
 
 // --shots: render the music offline and log how its energy splits across the spectrum (and keep a WAV of it)
 static void musicReport(int style, float inten, float thr, const char* tag, float secs) {
@@ -399,7 +399,7 @@ static void tuneInput() {
     }
     if (pressed(VK_BACK) && n > 0) { Tune& t = T[rows[g_tuneSel]]; tuneSet(t, t.def); tuneApplyWorld(); }
     if (pressed(VK_LBUTTON)) {
-        if (my >= 28 && my < 44) { int tb = (int)((mx - TU_X - 8) / 74); if (tb >= 0 && tb < TUNE_NTABS) { g_tuneTab = tb; g_tuneScroll = 0; g_tuneSel = 0; } return; }
+        if (my >= 28 && my < 44) { int tb = (int)((mx - TU_X - 8) / TUNE_TABW); if (tb >= 0 && tb < TUNE_NTABS) { g_tuneTab = tb; g_tuneScroll = 0; g_tuneSel = 0; } return; }
         if (my >= TU_Y + TU_H - 20 && my < TU_Y + TU_H - 4) {
             if (mx >= 400 && mx < 500) { for (int i : rows) tuneSet(T[i], T[i].def); tuneApplyWorld(); }
             if (mx >= 508 && mx < 612) { for (auto& t : T) tuneSet(t, t.def); tuneApplyWorld(); }
@@ -419,9 +419,9 @@ static void drawTune() {
     uiFrame(TU_X, TU_Y, TU_W, TU_H, 0x070b14f4, 0xffffff50);
     uiText(TU_X + 8, TU_Y + 4, "SETTINGS", 0xffffffff, 1); uiTextR(TU_X + TU_W - 8, TU_Y + 4, "saved to skiibal_tune.cfg", 0x8090a0ff);
     for (int i = 0; i < TUNE_NTABS; i++) {
-        float x = TU_X + 8 + i * 74; bool on = i == g_tuneTab, hov = my >= 28 && my < 44 && mx >= x && mx < x + 72;
-        uiFrame(x, 28, 72, 16, on ? 0x3a5a90ff : hov ? 0x26324aff : 0x141c2cff, on ? 0xffffffa0 : 0xffffff30);
-        uiTextC(x + 36, 30, TUNE_TABS[i], on ? 0xffffffff : 0xa0b0c0ff);
+        float x = TU_X + 8 + i * TUNE_TABW; bool on = i == g_tuneTab, hov = my >= 28 && my < 44 && mx >= x && mx < x + TUNE_TABW - 1;
+        uiFrame(x, 28, TUNE_TABW - 1, 16, on ? 0x3a5a90ff : hov ? 0x26324aff : 0x141c2cff, on ? 0xffffffa0 : 0xffffff30);
+        uiTextC(x + TUNE_TABW / 2, 30, TUNE_TABS[i], on ? 0xffffffff : 0xa0b0c0ff);
     }
     for (int r = 0; r < TU_ROWS && g_tuneScroll + r < n; r++) {
         int idx = g_tuneScroll + r; const Tune& t = T[rows[idx]]; float y = TU_ROW0 + r * TU_RH; bool sel = idx == g_tuneSel, changed = *t.v != t.def;
@@ -442,7 +442,7 @@ static void drawTune() {
 
 // ---------------------------------------------------------------- main
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    g_shots = strstr(cmd, "--shots") != 0;
+    const bool skyOnly = strstr(cmd, "--sky") != 0; g_shots = strstr(cmd, "--shots") != 0 || skyOnly;   // --sky: just the tour of the times of day
     g_log = fopen(strstr(cmd, "--feel") ? "feel.log" : "skiibal.log", "w");
     LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
     if (strstr(cmd, "--feel")) { feelReport(); fclose(g_log); return 0; }
@@ -452,9 +452,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_hwnd = CreateWindowA("skiibal", "SKIIBAL", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     initVulkan(hi);
-    g_sun = norm(g_sun);
     loadCfg(); if (!g_shots) loadTunes();
-    if (g_shots) { CreateDirectoryA("shots", 0); musicReport(4, 0.85f, 0.6f, "hot", 46); musicReport(3, 0.2f, 0.1f, "calm", 30); }
+    if (g_shots) CreateDirectoryA("shots", 0);
+    if (g_shots && !skyOnly) { musicReport(4, 0.85f, 0.6f, "hot", 46); musicReport(3, 0.2f, 0.1f, "calm", 30); }
     g_au.init(g_shots ? 0.0f : T_MASTER);
     startRun(true); g_state = ST_TITLE;
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
@@ -541,7 +541,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_bannerT += rdt;
         bool simulate = g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER;
         if (simulate) {
-            acc += rdt * scale; int steps = 0;
+            dayStep(rdt * scale); acc += rdt * scale; int steps = 0;
             while (acc >= STEP && steps < 12) {
                 acc -= STEP; steps++; simT += STEP;
                 Input s = in; s.jump = pendJump; s.reload = pendReload; pendJump = pendReload = false;
@@ -597,13 +597,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_wv.clear(); g_uv.clear(); g_segs.clear(); g_uiAlpha = 1;
         cam = makeCam(realT);
         { float hf = atanf(tanf(cam.fov * PI / 360) * (float)SW / SH); g_cullCos = cosf(tmin(1.5f, hf + 0.25f)); }
-        g_clear = FOGC;
-        WorldPC pc = camPC(cam, FOGC, FOGK);
+        envBegin(realT); const vec3 noFog = V(0, 0, 0);   // (fog takes its colour from the sky behind it, in the shader)
+        WorldPC pc = camPC(cam, noFog, FOGK);
         // the sky and far mountains get their own pass with a far-out near plane, so ~900 m away the depth buffer still has
         // millimetre precision (with the gameplay near plane it was about a metre, and the ranges flickered through each other)
-        { Cam sc = cam; sc.zn = 20; beginSeg(camPC(sc, FOGC, FOGK), false); drawSky(cam.eye); endSeg(); }
+        { Cam sc = cam; sc.zn = 20; beginSeg(camPC(sc, noFog, FOGK), false); drawSky(cam.eye); endSeg(); }
         beginSeg(pc, true); drawWorld(cam, realT, rdt); endSeg();
-        if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; beginSeg(camPC(vc, FOGC, FOGK), true); drawGun(vc); endSeg(); }
+        if (g_state != ST_TITLE) { Cam vc = cam; vc.zn = 0.02f; beginSeg(camPC(vc, noFog, FOGK), true); drawGun(vc); endSeg(); }
+        envEnd(cam);
         if (g_state == ST_PLAY || g_state == ST_PAUSE) drawHUD(pc, cam, realT);
         if (g_state == ST_TITLE) drawTitle(realT);
         if (g_state == ST_PAUSE) drawPause();
@@ -622,7 +623,32 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (logT > 3) { logT = 0; LOG("t %.1f state %d pos %.0f %.0f %.0f speed %.1f ground %d enemies %d balls %d gibs %d parts %d kills %d score %lld hp %.0f verts %d fps %.0f", realT, g_state, P.pos.x, P.pos.y, P.pos.z, sp, P.ground, (int)EN.size(), (int)BALLS.size(), (int)GIBS.size(), (int)PARTS.size(), S.kills, S.total, P.hp, (int)g_wv.size(), fpsN / tmax(fpsAcc, 1e-3f)); fpsAcc = 0; fpsN = 0; }
             shotT += rdt;
             if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; }
-            if (g_state == ST_PLAY) {
+            // the tour of the day: the same mountain at eleven times, with the clock held still for each
+            static int tour = -1; static float tourT = 0; static bool tourSnap = false, tourDone = false;
+            if (g_state == ST_PLAY && !tourDone && (tour >= 0 || g_playT > (skyOnly ? 1.0f : 50.5f))) {
+                struct Stop { float hour, az, pitch; int where; const char* name; };   // az: which way to look (0 = down the mountain); where: a zone, or -1 stay, -2 gates, -3 a rail, -4 a fight
+                static const Stop ST[] = { { 13.0f, 0, -0.05f, -1, "sky_day" }, { 16.6f, 10, 0.08f, -1, "sky_golden" }, { 17.45f, 10, 0.06f, Z_HILLY, "sky_sunset" }, { 18.7f, 8, 0.08f, -1, "sky_dusk" }, { 20.2f, 0, 0.02f, Z_VILLAGE, "sky_village" },
+                    { 22.5f, 0, 0.42f, -1, "sky_aurora" }, { 23.5f, 0, -0.03f, -2, "sky_gates" }, { 0.5f, 0, -0.03f, -3, "sky_rail" }, { 1.5f, 0, -0.02f, -4, "sky_fight" }, { 2.5f, 0, 0.12f, Z_WOODS, "sky_woods" }, { 5.0f, -10, 0.08f, -1, "sky_dawn" }, { 6.7f, -8, 0.05f, Z_OPEN, "sky_sunrise" } };
+                const int NST = sizeof ST / sizeof ST[0]; float a = g_playT - tourT;
+                if (tour < 0 || a > 1.5f) {
+                    tour++; tourT = g_playT; a = 0; tourSnap = false; if (tour >= NST) tourDone = true;
+                    else if (ST[tour].where >= 0 || ST[tour].where == -2 || ST[tour].where == -3) {
+                        float z0 = P.pos.z + 300; int wh = ST[tour].where;
+                        if (wh >= 0) { for (int s = (int)(z0 / T_ZONELEN); s < (int)(z0 / T_ZONELEN) + 90; s++) if (zoneOfSeg(s) == wh) { z0 = (s + 0.35f) * T_ZONELEN; break; } }
+                        else for (int s = (int)(P.pos.z / FSEG) + 1; s < 4000; s++) { const Feature& f = featureOf(s); if (wh == -3 ? f.nRail == 0 : f.nGate == 0) continue; z0 = (wh == -3 ? f.r[0].z : f.g[0].z) - 45; break; }
+                        float x0 = pathX(z0); P.pos = V(x0, groundH(x0, z0), z0); P.heading = atan2f(pathX(z0 + 20) - x0, 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 18.0f; P.ground = true; P.grind = false; P.spin = P.flip = P.roll = 0; P.residYaw = P.residPitch = P.residRoll = 0;
+                    }
+                }
+                if (!tourDone) {
+                    const Stop& s = ST[tour]; setHour(s.hour); P.crashT = 0; P.zoom = 0; P.weapon = W_RIFLE; POPS.clear(); BALLS.clear(); g_bannerT = 9; g_zoneT = 9; g_nextBossT = 1e9f; if (s.where != -4) EN.clear();
+                    P.lookYaw = wrapAngle(s.az * PI / 180 - P.heading); P.lookPitch = s.pitch;
+                    static bool foes = false, boom = false; vec3 f = norm(flatv(P.vel)), r = V(f.z, 0, -f.x);
+                    if (s.where == -4 && !foes && a > 0.6f) { foes = true; EN.clear(); for (int i = 0; i < 4; i++) { spawnEnemy(i == 3 ? E_BLOCKER : 0); Enemy& e = EN.back(); e.pos = P.pos + f * (13.0f + i * 3) + r * ((i - 1.5f) * 3.4f); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.lat = (i - 1.5f) * 3.4f; e.fwd = 14; e.throwT = 9; if (i == 1) ignite(e); } }
+                    if (s.where == -4 && !boom && a > 1.12f) { boom = true; explode(P.pos + f * 34 + r * 9 + V(0, 0.5f, 0), 0); }
+                    if (!tourSnap && a > 1.25f) { tourSnap = true; shot(s.name); LOG("  hour %.1f sun %.0f deg, night %.2f, %d lights", hourNow(), g_sunEl, g_night, (int)g_lights.size()); }
+                }
+            }
+            if (g_state == ST_PLAY && !skyOnly && tour < 0) {
                 // a staged close kill first, so the gore can be looked at
                 static int stage = 0; static Enemy* victim = 0; static float stageT = 0;
                 if (stage == 0 && g_playT > 1.0f) { stage = 1; spawnEnemy(); Enemy& e = EN.back(); vec3 f = norm(flatv(P.vel)); e.pos = P.pos + f * 14 + V(f.z, 0, -f.x) * 2; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = P.vel; e.lat = 2; e.fwd = 14; e.throwT = 9; }
@@ -705,12 +731,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (!shotEnemy) for (auto& e : EN) { float x, y; if (e.windT > 0 && len(e.pos - P.pos) < 30 && projectUI(pc, e.pos + V(0, 1, 0), x, y) && x > 120 && x < UIW - 120 && y > 60 && y < UIH - 60) { shotEnemy = true; shot("enemy"); break; } }
                 if (closeAt < 0 && S.kills > 0 && g_lastKillDist > 0 && g_lastKillDist < 40 && g_hitmark > 0.2f) closeAt = g_playT;
                 if (!shotClose && closeAt > 0 && g_playT - closeAt > 0.15f) { shotClose = true; shot("closekill"); }
-                if (g_playT > 53.5f && !P.dead) { g_god = false; g_shots = true; P.hp = 1; hurtPlayer(50, "test"); }
             }
+            if (g_state == ST_PLAY && tourDone && !P.dead) { g_god = false; P.hp = 1; hurtPlayer(50, "test"); }
             if (g_state == ST_OVER && !shotOver && stateT > 1.2f) { shotOver = true; shot("over"); }
-            if (realT > 85 || shotOver) {   // last of all, the settings screen
-                static int ts = 0; if (ts == 0) { g_tuneOpen = true; g_tuneTab = 0; ts = 1; } else if (ts == 1) { ts = 2; } else if (ts == 2) { shot("settings"); g_tuneTab = 2; ts = 3; } else if (ts == 3) { ts = 4; }
-                else { shot("settings_weapons"); g_tuneOpen = false; LOG("shots done"); break; }
+            if (realT > 105 || shotOver) {   // last of all, the settings screen
+                static int ts = 0; if (ts == 0) { g_tuneOpen = true; g_tuneTab = 0; ts = 1; } else if (ts == 1) { ts = 2; } else if (ts == 2) { shot("settings"); g_tuneTab = 5; ts = 3; } else if (ts == 3) { ts = 4; }
+                else { shot("settings_sky"); g_tuneOpen = false; LOG("shots done"); break; }
             }
         }
         g_keys.clear(); g_mdx = g_mdy = 0; g_wheel = 0;
