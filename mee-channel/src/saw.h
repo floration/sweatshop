@@ -1,4 +1,4 @@
-// saw.h - the five tools, what they cost, and how the saws cut.
+// saw.h - the six tools, what they cost, and how the saws cut.
 //
 // A saw takes away area: so many square centimeters of wood for every meter the teeth travel. How far the blade moves in one
 // stroke depends on how much of it sticks out of the trunk, so a wide trunk leaves a short stroke. When the tree leans back
@@ -6,19 +6,21 @@
 #pragma once
 #include "tree.h"
 
-enum Tool { T_HATCHET, T_AXE, T_BOW, T_CROSS, T_CHAIN, T_COUNT };
-enum Item { I_AXE, I_BOOTS, I_BOW, I_WEDGES, I_CROSS, I_CHAIN, I_LONGBAR, I_COUNT };   // in the order of the catalog
+enum Tool { T_HATCHET, T_AXE, T_MAUL, T_BOW, T_CROSS, T_CHAIN, T_COUNT };   // up to the maul they are swung, from the bow saw on they are saws
+enum Item { I_AXE, I_BOOTS, I_MAUL, I_BOW, I_WEDGES, I_CROSS, I_CHAIN, I_LONGBAR, I_CREW, I_COUNT };   // in the order of the catalog
 struct ItemDef { const char* name; int price; const char* what; int tool; };
 static const ItemDef ITEMS[I_COUNT] = {
     { "FELLING AXE",   35,    "1.6 kg on a 75 cm haft. Twice the blow of the hatchet, and it reaches further.", T_AXE },
     { "CAULK BOOTS",   90,    "Spikes in the soles. You walk faster and running costs less breath.", -1 },
-    { "BOW SAW",       160,   "76 cm of teeth. Quick through anything up to about 38 cm.", T_BOW },
-    { "WEDGES",        350,   "Drive them into the cut behind the blade. They keep it open and tip the tree.", -1 },
-    { "TREE SAW",      900,   "2.1 meters of steel, two hands. For trunks up to 1.6 meters.", T_CROSS },
-    { "CHAINSAW",      7500,  "90 cc and a 60 cm bar. Cuts four times as fast as you can. Burns fuel.", T_CHAIN },
-    { "LONG BAR",      45000, "A 160 cm bar and a 120 cc engine, made for redwoods.", T_CHAIN },
+    { "SPLITTING MAUL", 120,  "A fat 2.7 kg wedge on a long haft. Useless for felling, bursts rounds apart.", T_MAUL },
+    { "BOW SAW",       160,  "76 cm of teeth. Quick through anything up to about 38 cm.", T_BOW },
+    { "WEDGES",        280,  "Drive them into the cut behind the blade. They keep it open and tip the tree.", -1 },
+    { "TREE SAW",      500,"2.1 meters of steel, two hands. For trunks up to 1.6 meters.", T_CROSS },
+    { "CHAINSAW",      2400, "90 cc and a 60 cm bar. Cuts four times as fast as you can. Burns fuel.", T_CHAIN },
+    { "LONG BAR",      25000, "A 160 cm bar and a 120 cc engine, made for redwoods.", T_CHAIN },
+    { "HIRED CREW",    60000, "Trees you leave lying untouched get cleared behind your back. They keep half.", -1 },
 };
-static const char* const TOOLNAME[T_COUNT] = { "HATCHET", "AXE", "BOW SAW", "TREE SAW", "CHAINSAW" };
+static const char* const TOOLNAME[T_COUNT] = { "HATCHET", "AXE", "MAUL", "BOW SAW", "TREE SAW", "CHAINSAW" };
 static const float FUEL_PRICE = 8, FUEL_SECS = 420;
 
 struct SawKind { float len, clear, area, vmax, arm; };   // blade, room under the frame (0: none needed), square meters per meter of travel, top speed, longest stroke

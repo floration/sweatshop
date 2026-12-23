@@ -259,10 +259,10 @@ struct Lump {
     }
     vec3 iw(vec3 t) const { vec3 l = tmul(R, t); return R * V(l.x * inv.x, l.y * inv.y, l.z * inv.z); }
     void kick(vec3 dv, vec3 at) { v += dv; w += iw(cross(at - p, dv * m)) * 0.5f; float l = len(w); if (l > 9) w = w * (9 / l); rest = false; still = age = 0; }
-    void step(float dt, const CutTree* t, const std::function<float(float, float)>& ground) {
+    void step(float dt, const CutTree* t, const std::function<float(float, float)>& ground, const std::function<bool(vec3, vec3&, float&)>* other = 0) { // other: more wood it can lie on. Which way is out, and how deep
         if (rest) return; age += dt; v.y -= GRAV * dt; p += v * dt; float wl = len(w); if (wl > 1e-5f) R = orth(rotm(w * (1 / wl), wl * dt) * R); vec3 fix = V(0, 0, 0); int n = 0;
         for (const vec3& c : pts) {
-            vec3 r = R * c, q = p + r, nr = V(0, 1, 0); float pen = ground(q.x, q.z) - q.y; if (pen <= 0) { if (!t || !t->standing(q - t->base)) continue; nr = t->surfNormal(q - t->base); pen = t->vx * 0.8f; }
+            vec3 r = R * c, q = p + r, nr = V(0, 1, 0); float pen = ground(q.x, q.z) - q.y; if (pen <= 0 && other) { if (!(*other)(q, nr, pen)) continue; } else if (pen <= 0) { if (!t || !t->standing(q - t->base)) continue; nr = t->surfNormal(q - t->base); pen = t->vx * 0.8f; }
             n++; if (pen > len(fix)) fix = nr * tmin(pen, 0.05f); vec3 vq = v + cross(w, r); float vn = dot(vq, nr); if (vn >= 0) continue; hitV = tmax(hitV, -vn); vec3 rn = cross(r, nr); float j = -vn * (vn < -0.6f ? 1.18f : 1.0f) / (1 / m + dot(rn, iw(rn))); v += nr * (j / m); w += iw(rn * j);
             vq = v + cross(w, r); vec3 vt = vq - nr * dot(vq, nr); float vl = len(vt); if (vl > 1e-4f) { vt = vt * (1 / vl); vec3 rt = cross(r, vt); float jt = -tmin(vl / (1 / m + dot(rt, iw(rt))), 0.5f * j); v += vt * (jt / m); w += iw(rt * jt); }
         }

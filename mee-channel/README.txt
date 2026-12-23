@@ -1,7 +1,8 @@
 HEARTWOOD
 =========
 Cut down the entire forest: 3,007 trees, from saplings to a redwood 3.7 meters through and 92 meters tall. You start with
-a hatchet and no money. Every tree pays, and the money buys an axe, a bow saw, wedges, a tree saw and a chainsaw.
+a hatchet and no money. A tree pays once you have worked it up: limbs off, trunk cut to length, rounds split into
+firewood. The money buys an axe, a maul, a bow saw, wedges, a tree saw, a chainsaw and, much later, a crew.
 Raw C++17 and Vulkan for Windows, no libraries.
 
 Run mee-channel_prebuilt.exe. It needs a graphics card and driver with Vulkan 1.3.
@@ -10,31 +11,47 @@ Run mee-channel_prebuilt.exe. It needs a graphics card and driver with Vulkan 1.
 CONTROLS
   Mouse               look
   W A S D, Shift      walk, run
-  1 to 5, wheel       hatchet, axe, bow saw, tree saw, chainsaw
+  1 to 6, wheel       hatchet, axe, maul, bow saw, tree saw, chainsaw
   Tab or B            catalog: buy tools
-  M                   map of what still stands
+  M                   map of what still stands or lies
   Esc                 rest: settings, title screen
   F11 or Alt+Enter    full screen
   F12                 screenshot into shots\
 
   Hatchet and axe     hold the left button and swing with the mouse: pull away from the tree to swing back, throw the
                       other way to cut. The slope of the throw is the slope of the cut. If the bit sticks, pull back
+  On the ground       same button, but overhead: pull the mouse toward you to raise it, push it away to strike
   Hand saws           hold the left button and move the mouse left and right. Long strokes cut best
   Chainsaw            hold the left button. W leans on it, S eases off. Lean too hard and the chain stops
   Q                   slant the saw, for the second cut of a notch
-  Right button        push the tree. With wedges, and a cut open in front of you: hammer one in
+  Right button        push the tree. With wedges, and a cut open in front of you: hammer one in. Stand a round up
   Hold R              sharpen (move the mouse too), or fill the chainsaw's tank, which costs money
 Left-handed swing, mouse speed, sound and the wood view are in the settings. The game saves next to the exe, half-cut
-trees included. Saves from before the forest had to go keep their settings only; the old file is copied to .sav.old.
+trees and half-split rounds included. Saves from before trees had to be worked up carry over: what was down counts as
+cleared. Saves from the very first version, with eight trees, keep their settings only and are copied to .sav.old.
 
 
 THE JOB
-- You are paid by the volume and kind of wood. Thin trees pay a dollar or two, the great redwood tens of thousands.
-- Eight trees are marked with a stake. Land one of those on its stake for double pay.
-- A tree that another one knocks over counts, but pays half. In thick woods that is still a fast way to clear ground.
-- Logs get hauled away once you leave them. Stumps stay.
+- You are paid by the volume and kind of wood, piece by piece as it gets finished. Firewood brings two and a half times
+  what a saw log does. A tree is cleared when nothing of it is left to do.
+- Eight trees are marked with a stake. Land one of those on its stake and its wood pays double.
+- A tree that another one knocks over lies there and has to be worked up like any other.
+- Finished wood gets fetched once you look away. Unfinished wood waits for you. Stumps stay.
+- The hired crew clears trees you leave lying untouched, for half the price of plain logs. Touch one and it is yours.
 - Standing under a falling tree costs a doctor's bill.
-- The game's test bot reckons about 23 hours for the whole forest, and two and a half to the chainsaw.
+- The game's test bot reckons about 29 hours for the whole forest, a bit over three to the chainsaw and nine or ten to
+  the crew, to which it then leaves most of the trees. Splitting all of it by hand would take far longer.
+
+WORKING UP A TREE
+- Limbs first. Look along the trunk; the mark jumps to the next place where limbs grow. Axe or saw. The thin top comes off
+  with the last of them.
+- Then the trunk, from either end. The line at the top of the screen says how long the piece will be and what it is good
+  for, and the mark settles on a good length by itself. Up to 18 cm thick and 1.3 m long burns as it is. From 40 cm thick,
+  pieces of 2.4 to 5.2 m sell as saw logs. Everything else becomes rounds of 65 cm or less.
+- Stand a round up with the right button and hit it from above. The blow runs along the line you see. If it only cracks,
+  hit the same crack again. A short line through the narrow way splits easier than one across. Pieces fall apart, and
+  the ones still too thick go up again. Wood from the crown has knots and holds on harder.
+- The maul splits best and does nothing else. The axe and hatchet do it too, but stick in the grain.
 
 FELLING WITH A SAW
 - Thin ones: straight through.
@@ -62,6 +79,9 @@ head's energy, the angle to the grain, the species' hardness and the edge; a saw
 and your arms, or its engine, can. After each cut the game works out which wood is still joined to which. Whatever hangs
 on nothing breaks off and falls. For the rest it solves how the load runs down the fibers. When the weakest place passes
 the strength of that species it snaps, one bundle after another, and the tree goes over on what is left.
+On the ground every log, round and split piece is a rigid body with its own weight that rolls, tips and comes to rest on
+the ground, on stumps and on other wood. A cut goes as deep as the blow or the teeth have paid for, and a split costs what
+it takes to tear that much wood apart along the grain.
 Weight, height and wood strength are real numbers: the big redwood is about 339 tons. No stroke is ever scaled up. A
 better tool cuts better because it is a different tool.
 
@@ -69,7 +89,7 @@ better tool cuts better because it is a different tool.
 BUILDING
 Run build.bat. It uses Visual Studio or its Build Tools, otherwise g++. With the Vulkan SDK installed the shaders in
 shaders\ are recompiled into src\spv\, without it the ones already there are used. After compiling it tests itself: a bot
-fells trees with every tool, a pretend player goes through the game from the first tree to the ending, the economy is
+fells trees with every tool, a pretend player goes from the first tree to the ending and works some up, the economy is
 reckoned for the whole forest, and the window is opened without being shown. If one of those fails, so does the build.
 A file called shots.req makes it render a set of pictures into shots\ as well. With the axe on the three biggest trees the
 bot only does its first 250 strokes for real and then fells a quick copy; a file called full.req makes it do them all.
@@ -78,6 +98,8 @@ bot only does its first 250 strokes for real and then fells a quick copy; a file
   src\graph.h      what is joined to what, and what carries what
   src\swing.h      the axe as a weight on two arms
   src\saw.h        saws, wedges, prices
+  src\wood.h       limbs, logs, rounds and splits: shapes, and how hard they are
+  src\logs.h       working a tree up: aiming, chopping, sawing, splitting, pay, the crew
   src\levels.h     the eight marked trees
   src\world.h      land, trail, forest, undergrowth
   src\geom.h, src\gear.h   every shape and leaf, made in code

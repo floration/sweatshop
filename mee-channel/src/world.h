@@ -2,18 +2,21 @@
 #pragma once
 #include "levels.h"
 #include "render.h"
-#include "gear.h"
+#include "wood.h"
 
 struct Range { u32 first = 0, count = 0; };
 struct Assets {
-    Mesh all; Range trunk[SP_COUNT][3], stump[SP_COUNT], wood[SP_COUNT][2][3], leaf[SP_COUNT][2][3], rock[4], fern[3], grass[2], pwood[P_COUNT][2], pleaf[P_COUNT][2], axe, haft[4], glove, tube, chip, stake, stone, ground, hills, bow, cross, chainB, bar[2], chain[2], wedge, pile, post, rail;
+    Mesh all; Range trunk[SP_COUNT][3], stump[SP_COUNT], wood[SP_COUNT][2][3], leaf[SP_COUNT][2][3], rock[4], fern[3], grass[2], pwood[P_COUNT][2], pleaf[P_COUNT][2], maul, crack, axe, haft[4], glove, tube, chip, stake, stone, ground, hills, bow, cross, chainB, bar[2], chain[2], wedge, pile, post, rail; std::vector<u32> marks[SP_COUNT][2][3];
+    // the g-th of G handfuls of limbs
+    void limb(int s, int v, int l, int g, int G, Range& w, Range& f) const { const std::vector<u32>& k = marks[s][v][l]; const int M = (int)k.size() / 2 - 1, a = g * M / G, b = (g + 1) * M / G; w = { wood[s][v][l].first + k[a * 2], k[b * 2] - k[a * 2] }; f = { leaf[s][v][l].first + k[a * 2 + 1], k[b * 2 + 1] - k[a * 2 + 1] }; }
     static constexpr float HAFTS[4] = { 0.42f, 0.60f, 0.75f, 0.90f };
     Range put(const Mesh& m) { Range r; r.first = (u32)all.size(); r.count = (u32)m.size(); all.insert(all.end(), m.begin(), m.end()); return r; }
     void build() {
-        for (int s = 0; s < SP_COUNT; s++) { for (int l = 0; l < 3; l++) { Mesh t; trunkUnit(s, l, t); trunk[s][l] = put(t); for (int v = 0; v < 2; v++) { Mesh w, f; crown(s, s * 10 + v + 1, l, w, f); wood[s][v][l] = put(w); leaf[s][v][l] = put(f); } } Mesh q; stumpUnit(s, q); stump[s] = put(q); }
+        for (int s = 0; s < SP_COUNT; s++) { for (int l = 0; l < 3; l++) { Mesh t; trunkUnit(s, l, t); trunk[s][l] = put(t); for (int v = 0; v < 2; v++) { Mesh w, f; crown(s, s * 10 + v + 1, l, w, f, &marks[s][v][l]); wood[s][v][l] = put(w); leaf[s][v][l] = put(f); } } Mesh q; stumpUnit(s, q); stump[s] = put(q); }
         for (int i = 0; i < 4; i++) { Mesh m; ::rock(m, 5 + i * 13); rock[i] = put(m); } for (int i = 0; i < 3; i++) { Mesh m; fernMesh(m, 77 + i); fern[i] = put(m); } for (int i = 0; i < 2; i++) { Mesh m; grassMesh(m, 31 + i); grass[i] = put(m); }
         for (int k = 0; k < P_COUNT; k++) for (int l = 0; l < 2; l++) { Mesh a, b; plantMesh(k, l, a, b); pwood[k][l] = put(a); pleaf[k][l] = put(b); }
-        { Mesh m; axeHead(m); axe = put(m); } for (int i = 0; i < 4; i++) { Mesh m; axeHaft(m, HAFTS[i]); haft[i] = put(m); } { Mesh m; ::glove(m); glove = put(m); } { Mesh m; tubeUnit(m, 14, M_PLAID, V(1, 1, 1)); tube = put(m); } { Mesh m; chipMesh(m); chip = put(m); }
+        { Mesh m; const u32 c = mcol(0.13f, 0.08f, 0.05f, M_PLAIN); auto P = [&](float x, float z) { return vt(V(x, 0, z), V(0, 1, 0), 0, 1, c); }; quad(m, P(0.5f, 0), P(0.25f, 0.42f), P(-0.2f, 0.5f), P(-0.5f, 0)); quad(m, P(-0.25f, -0.5f), P(0.2f, -0.45f), P(0.5f, 0), P(-0.5f, 0)); crack = put(m); } /* a crack in the end of a round, as long and wide as the blows made it */
+        { Mesh m; maulHead(m); maul = put(m); } { Mesh m; axeHead(m); axe = put(m); } for (int i = 0; i < 4; i++) { Mesh m; axeHaft(m, HAFTS[i]); haft[i] = put(m); } { Mesh m; ::glove(m); glove = put(m); } { Mesh m; tubeUnit(m, 14, M_PLAID, V(1, 1, 1)); tube = put(m); } { Mesh m; chipMesh(m); chip = put(m); }
         { Mesh m; bowSaw(m); bow = put(m); } { Mesh m; crossSaw(m); cross = put(m); } { Mesh m; chainBody(m); chainB = put(m); } for (int i = 0; i < 2; i++) { Mesh a, b; chainBar(a, b, i ? 1.60f : 0.60f); bar[i] = put(a); chain[i] = put(b); } { Mesh m; wedgeMesh(m); wedge = put(m); } { Mesh m; pileMesh(m); pile = put(m); }
         { Mesh m; const u32 c = mcol(0.46f, 0.41f, 0.35f, M_HAFT); boxMesh(m, V(-0.055f, -0.4f, -0.055f), V(0.055f, 1.18f, 0.055f), c); post = put(m); Mesh q; boxMesh(q, V(0, -0.045f, -0.022f), V(1, 0.045f, 0.022f), c); rail = put(q); }
         { Mesh m; boxMesh(m, V(-0.035f, -0.3f, -0.035f), V(0.035f, 1.35f, 0.035f), mcol(0.88f, 0.42f, 0.12f, M_PAINT)); boxMesh(m, V(-0.037f, 1.05f, -0.037f), V(0.037f, 1.17f, 0.037f), mcol(0.95f, 0.93f, 0.88f, M_PAINT)); stake = put(m); }
@@ -21,8 +24,8 @@ struct Assets {
     }
 };
 
-// st: 0 standing (or cut, while its Live lies there), 1 knocked over and falling, 2 lying, 3 hauled away, only the stump is left
-struct WTree { TreeDef d; vec3 p; float yaw; int var; int job; float ang, om, dir; u8 st; int live; bool down; float stump; };
+// st: 0 standing (or cut, while its Live is there), 1 knocked over and falling, 3 only the stump is left. down: it doesn't stand any more. lies: there is a Fell for it. cleared: nothing left to do
+struct WTree { TreeDef d; vec3 p; float yaw; int var; int job; float ang, om, dir; u8 st; int live; bool down; float stump; bool lies, cleared; };
 struct Prop { vec3 p; float s, yaw; int kind; };
 
 struct World {

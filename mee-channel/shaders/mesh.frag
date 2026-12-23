@@ -60,7 +60,7 @@ void main() {
             if (sp != 7 && sp != 0) { float li = smoothstep(0.66, 0.70, noise(lp * 13 + sd) * 0.6 + 0.4 * noise(lp * 37)) * smoothstep(0.45, 0.65, noise(lp * 1.7 + 9)); c = mix(c, vec3(.58,.63,.52) * (0.75 + 0.35 * mf), li * 0.75 * (1 - moss)); }
             if (q.a.z > 0.5) { float b = abs(y - 1.72 + 0.012 * sin(atan(lp.z, lp.x) * 3) + (noise(lp * 60) - 0.5) * 0.02) - 0.035; c = mix(c, vec3(.16,.42,.78), smoothstep(0.004, -0.004, b) * (0.65 + 0.35 * h)); }
         } else {
-            float r = length(lp.xz), e = smoothstep(0.35, 0.85, abs(N.y)), an = atan(lp.z, lp.x); float per = max(0.0045, D * 0.017), rr = r + D * 0.012 * noise(vec3(cos(an) * 2, sin(an) * 2, q.a.y)) + D * 0.006 * noise(lp * 9), f = fract(rr / per), late = smoothstep(0.45, 0.95, f) * (1 - smoothstep(0.96, 1.0, f));
+            float r = length(lp.xz), e = smoothstep(0.35, 0.85, abs(dot(N, normalize(vec3(q.r0.y, q.r1.y, q.r2.y))))), an = atan(lp.z, lp.x); float per = max(0.0045, D * 0.017), rr = r + D * 0.012 * noise(vec3(cos(an) * 2, sin(an) * 2, q.a.y)) + D * 0.006 * noise(lp * 9), f = fract(rr / per), late = smoothstep(0.45, 0.95, f) * (1 - smoothstep(0.96, 1.0, f));
             float heart = smoothstep(0.80, 0.74, rel); c = mix(SAP[sp], HRT[sp], heart); float vis = clamp(per / max(1e-5, fwidth(rr)) * 0.35, 0, 1); c *= 1 - 0.30 * late * vis * mix(0.75, 1.0, e);
             float gr = noise(vec3(lp.x * 130, y * 7, lp.z * 130)), g2 = noise(vec3(lp.x * 38, y * 2.5, lp.z * 38)); c *= mix(0.80 + 0.26 * gr + 0.16 * (g2 - 0.5), 0.93 + 0.12 * noise(lp * 150), e); bump = gr * (1 - e) + noise(lp * vec3(30, 12, 30)) * 0.5; bs = 0.0022; rough = 0.72; spec = 0.035;
             c = mix(c, vec3(.78,.80,.50), smoothstep(edge - 0.02, edge, rel) * 0.55);

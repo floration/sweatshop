@@ -145,7 +145,7 @@ struct SawBot {
 };
 // how long a tree takes with a tool, in seconds: what the economy test in tour.h reckons with, checked against the bots here
 static float secsFor(int tool, bool big, const TreeDef& d) {
-    const float D = d.D, A = PI * 0.25f * D * D, soft = 30 / SPEC[d.sp].cutP; if (tool <= T_AXE) { float n = 4 + 1500 * powf(D, 2.3f) * (0.4f + 0.6f / soft) * (tool == T_HATCHET ? 2.1f : 1.0f); return 6 + n * 1.9f; }
+    const float D = d.D, A = PI * 0.25f * D * D, soft = 30 / SPEC[d.sp].cutP; if (tool == T_MAUL) return 1e9f; if (tool <= T_AXE) { float n = 4 + 1500 * powf(D, 2.3f) * (0.4f + 0.6f / soft) * (tool == T_HATCHET ? 2.1f : 1.0f); return 6 + n * 1.9f; }
     const bool thin = D < 0.25f; float rate = tool == T_BOW ? 0.00080f : tool == T_CROSS ? 0.00200f : big ? 0.0250f : 0.0145f; if (tool == T_BOW && D > 0.42f) return 1e9f; if (tool == T_CROSS && D > 1.62f) return 1e9f; if (tool == T_CHAIN && D > (big ? 9.0f : 1.65f)) return 1e9f; return (thin ? 9 : 28 + 25 * D) + A * (thin ? 1.0f : 1.35f) / (rate * soft);
 }
 struct SawJob { int tool; bool big, wedges; TreeDef d; float stake; }; static const int NSAW = 12;

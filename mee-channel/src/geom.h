@@ -101,24 +101,27 @@ static void card(Mesh& m, int cell, vec3 o, vec3 up, vec3 right, vec3 n, vec3 co
 static void cone(Mesh& m, vec3 a, vec3 b, float ra, float rb, int sides, u32 c) { vec3 d = norm(b - a), x = norm(fabsf(d.y) < 0.9f ? cross(d, V(0, 1, 0)) : cross(d, V(1, 0, 0))), y = cross(d, x); for (int i = 0; i < sides; i++) { float p = i * 2 * PI / sides, q = (i + 1) * 2 * PI / sides; vec3 n0 = x * cosf(p) + y * sinf(p), n1 = x * cosf(q) + y * sinf(q); quad(m, vt(a + n0 * ra, n0, 1, 0, c), vt(a + n1 * ra, n1, 1, 0, c), vt(b + n1 * rb, n1, 1, 0, c), vt(b + n0 * rb, n0, 1, 0, c)); } }
 
 // ---- whole trees, one unit tall. wood: bare branches, leaf: picture cards. lod 0 near .. 2 far
-static void crown(int sp, u32 seed, int lod, Mesh& wood, Mesh& leaf) {
+// marks: where every limb begins in both lists, and where the last one ends, so they can be taken off one by one
+static void crown(int sp, u32 seed, int lod, Mesh& wood, Mesh& leaf, std::vector<u32>* marks = 0) {
+    auto mark = [&]() { if (marks) { marks->push_back((u32)wood.size()); marks->push_back((u32)leaf.size()); } };
     const Species& s = SPEC[sp]; u32 r = seed * 7919 + 17; auto R = [&](float a, float b) { return rnds(r, a, b); }; const u32 wc = sp == SP_BIRCH ? mcol(0.42f, 0.38f, 0.36f, M_PLAIN) : sp == SP_REDWOOD ? mcol(0.36f, 0.22f, 0.16f, M_PLAIN) : mcol(0.30f, 0.25f, 0.21f, M_PLAIN); const float dr = sp == SP_REDWOOD ? 0.020f : 0.010f;
     if (s.conifer) {
         int cell = sp == SP_REDWOOD ? Atlas::REDW : Atlas::NEEDLE, wh = lod == 0 ? 30 : lod == 1 ? 17 : 10, per = lod == 0 ? 5 : 4; vec3 tint = sp == SP_REDWOOD ? V(0.80f, 0.95f, 0.72f) : sp == SP_SPRUCE ? V(0.72f, 0.92f, 0.98f) : sp == SP_PINE ? V(1.0f, 1.0f, 0.75f) : V(0.80f, 0.95f, 0.80f);
-        for (int w = 0; w < wh; w++) { float t = (w + R(0, 0.8f)) / wh, y = lerpf(s.crownBase, 0.985f, t), a0 = R(0, 6.28f); for (int k = 0; k < per; k++) {
+        for (int w = 0; w < wh; w++) { float t = (w + R(0, 0.8f)) / wh, y = lerpf(s.crownBase, 0.985f, t), a0 = R(0, 6.28f); for (int k = 0; k < per; k++) { mark();
             float a = a0 + k * 2 * PI / per + R(-0.4f, 0.4f), shape = sp == SP_PINE ? powf(sinf(PI * (0.22f + 0.78f * t) * 0.98f), 0.6f) : powf(1 - t, 0.72f) * (0.55f + 0.45f * smooth(0, 0.18f, t)); float l = s.crownR * shape * R(0.75f, 1.15f) + 0.012f, dy = lerpf(-0.28f, 0.35f, t) + R(-0.12f, 0.12f); vec3 d = norm(V(cosf(a), dy, sinf(a))), o = V(0, y, 0), side = V(-sinf(a), 0, cosf(a)), up = cross(side, d); if (up.y < 0) up = -up;
             if (lod < 2) cone(wood, o, o + d * l * 0.9f, dr * 0.32f * (1 - t * 0.7f), dr * 0.05f, 3, wc); vec3 col = tint * R(0.75f, 1.12f); int nc = lod == 0 ? 3 : lod == 1 ? 1 : 0; float cs = lod == 0 ? 0.56f : lod == 1 ? 0.75f : 1.0f; auto put = [&](vec3 at, vec3 dir, float sz) { float roll = R(-0.6f, 0.6f); vec3 rt = norm(cross(dir, up)); rt = rotv(rt, dir, roll); vec3 n = norm(V(cosf(a) * 0.6f, 0.75f, sinf(a) * 0.6f) + up * 0.3f); card(leaf, cell, at, (dir - V(0, 0.18f, 0)) * sz, rt * (sz * 0.5f), n, col, 0.35f + 0.4f * t); };
             for (int c = 0; c < nc; c++) { float f = 0.22f + c * 0.24f; for (int e = -1; e <= 1; e += 2) put(o + d * (l * f), norm(d * 0.75f + side * (e * 0.75f)), l * cs * (1 - f * 0.35f)); } put(o + d * (l * (lod == 2 ? 0.05f : 0.48f)), d, l * (lod == 2 ? 1.1f : 0.66f)); if (lod == 2) put(o, norm(d + side * 0.6f), l);
         } }
-        card(leaf, cell, V(0, 0.95f, 0), V(0, 0.06f, 0), V(0.012f, 0, 0), V(0, 1, 0), tint, 0.8f); card(leaf, cell, V(0, 0.95f, 0), V(0, 0.06f, 0), V(0, 0, 0.012f), V(0, 1, 0), tint, 0.8f);
+        card(leaf, cell, V(0, 0.95f, 0), V(0, 0.06f, 0), V(0.012f, 0, 0), V(0, 1, 0), tint, 0.8f); card(leaf, cell, V(0, 0.95f, 0), V(0, 0.06f, 0), V(0, 0, 0.012f), V(0, 1, 0), tint, 0.8f); mark();
         if (lod == 0) for (int i = 0; i < 26; i++) { float y = R(s.crownBase * 0.35f, s.crownBase), a = R(0, 6.28f), l = s.crownR * R(0.12f, 0.45f); cone(wood, V(0, y, 0), V(cosf(a) * l, y + l * R(-0.35f, 0.1f), sinf(a) * l), dr * 0.13f, dr * 0.03f, 3, wc); }
     } else {
         int cell = sp == SP_OAK ? Atlas::OAKL : sp == SP_HICKORY ? Atlas::LEAF : Atlas::ROUND; vec3 tint = sp == SP_ASPEN ? V(1.15f, 1.05f, 0.60f) : sp == SP_BIRCH ? V(0.98f, 1.05f, 0.75f) : sp == SP_HICKORY ? V(0.95f, 1.0f, 0.75f) : V(0.80f, 0.92f, 0.70f);
         int limbs = lod == 0 ? 26 : lod == 1 ? 15 : 9, tw = lod == 0 ? 6 : lod == 1 ? 4 : 2, cards = lod == 0 ? 7 : lod == 1 ? 5 : 3; float cs = s.crownR * (lod == 0 ? 0.36f : lod == 1 ? 0.52f : 0.85f);
-        for (int i = 0; i < limbs; i++) {
+        for (int i = 0; i < limbs; i++) { mark();
             float t = (i + R(0, 0.7f)) / limbs, y = lerpf(s.crownBase * 0.92f, 0.93f, t), a = i * 2.399f + R(-0.4f, 0.4f), l = s.crownR * powf(sinf(PI * clampf(0.20f + t * 0.72f, 0, 1)), 0.7f) * R(0.78f, 1.1f); vec3 o = V(0, y, 0), d = norm(V(cosf(a), 0.35f + 0.7f * t + R(0, 0.3f), sinf(a))), mid = o + d * (l * 0.55f) + V(0, R(0, 0.02f), 0); if (lod < 2) cone(wood, o, mid, dr * (sp == SP_OAK ? 0.85f : 0.42f) * (1 - t * 0.6f), dr * 0.18f, lod ? 3 : 4, wc);
             for (int k = 0; k < tw; k++) { vec3 e = norm(d + V(R(-1, 1), R(-0.5f, 0.7f), R(-1, 1)) * 0.85f), q = mid + e * (l * R(0.25f, 0.65f)); if (lod < 2) cone(wood, mid, q, dr * 0.13f, dr * 0.04f, 3, wc); vec3 n = norm(q - V(0, lerpf(s.crownBase, 1, 0.42f), 0) + V(0, 0.05f, 0)); for (int c = 0; c < cards; c++) { vec3 u = norm(e * 0.5f + V(R(-1, 1), R(-0.6f, 0.9f), R(-1, 1))), rt = norm(cross(u, V(R(-1, 1), R(-1, 1), R(-1, 1)))); float z = cs * R(0.7f, 1.15f); card(leaf, cell, q - u * (z * 0.45f), u * z, rt * (z * 0.5f), norm(n + V(R(-0.4f, 0.4f), R(-0.2f, 0.4f), R(-0.4f, 0.4f))), tint * R(0.72f, 1.12f), 0.45f + 0.4f * t); } }
         }
+        mark();
     }
 }
 static void trunkUnit(int sp, int lod, Mesh& m) { // diameter 1, height 1
@@ -142,6 +145,10 @@ static void axeHead(Mesh& m) {
         float z = -p.z, t = clampf(z / 0.165f, 0, 1), arc = p.x * p.x * 2.6f; float hx = z < 0.075f ? lerpf(0.060f, 0.033f, smooth(0, 0.075f, z)) : 0.033f, beard = p.x > 0 ? 0.008f * (1 - smooth(0.0f, 0.06f, z)) : 0; hx += beard;
         float ty = z < 0.020f ? lerpf(0.0011f, 0.0042f, tmax(z, 0.0f) / 0.020f) : lerpf(0.0042f, 0.0175f, smooth(0.020f, 0.115f, z)); (void)t; float a = fabsf(p.y) - ty, b = fabsf(p.x) - hx, c = tmax(p.z + arc, -p.z - 0.165f); float e = 0.0045f; vec3 q = V(tmax(b + e, 0.0f), tmax(a + (z > 0.05f ? e : 0), 0.0f), tmax(c + (z > 0.1f ? e : 0), 0.0f)); float o = len(q) - (z > 0.05f ? e : 0.0f); return tmax(o, tmax(a, tmax(b, c)) - e) * 0.8f; };
     sculpt(m, V(-0.078f, -0.026f, -0.175f), V(0.082f, 0.026f, 0.006f), 0.0011f, sdf, [](vec3 p) { float z = -p.z - p.x * p.x * 2.6f; float g = z < 0.021f ? 1.0f : 0.0f; return mcol(g > 0.5f ? 0.86f : 0.30f, g > 0.5f ? 0.87f : 0.31f, g > 0.5f ? 0.88f : 0.33f, M_STEEL); });
+}
+static void maulHead(Mesh& m) { // a blunt wedge with a hammer's back
+    auto sdf = [](vec3 p) { float z = -p.z, hx = lerpf(0.036f, 0.029f, smooth(0, 0.08f, z)), ty = z < 0.012f ? lerpf(0.0015f, 0.0062f, tmax(z, 0.0f) / 0.012f) : lerpf(0.0062f, 0.0285f, smooth(0.0f, 1.0f, (z - 0.012f) / 0.105f)), arc = p.x * p.x * 1.6f, e = 0.005f, a = fabsf(p.y) - ty, b = fabsf(p.x) - hx, c = tmax(p.z + arc, -p.z - 0.178f); vec3 q = V(tmax(b + e, 0.0f), tmax(a + (z > 0.04f ? e : 0), 0.0f), tmax(c + (z > 0.1f ? e : 0), 0.0f)); float o = len(q) - (z > 0.04f ? e : 0.0f); return tmax(o, tmax(a, tmax(b, c)) - e) * 0.7f; };
+    sculpt(m, V(-0.050f, -0.038f, -0.190f), V(0.050f, 0.038f, 0.006f), 0.0014f, sdf, [](vec3 p) { float z = -p.z - p.x * p.x * 1.6f; bool g = z < 0.026f; return mcol(g ? 0.84f : 0.34f, g ? 0.85f : 0.15f, g ? 0.86f : 0.11f, g ? M_STEEL : M_PAINT); });
 }
 static vec3 haftAt(float L, float x) { return V(x, 0, haftZ(L, x)); }
 static void axeHaft(Mesh& m, float L) {
