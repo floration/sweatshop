@@ -60,7 +60,7 @@ static int runTests() {
     newGame(4); t = nowUs(); for (int i = 0; i < 1000; i++) openCaves(); LOG("looking for opened caves: %.0f us", (nowUs() - t) / 1000); t = nowUs(); for (int i = 0; i < 200; i++) buildFlow(); LOG("path field: %.0f us", (nowUs() - t) / 200);
     // the soil fog: hidden from the start except around the mole, and digging uncovers a small radius and nothing else
     // (without caves: opening one shows its walls too)
-    { newGame(4); g_en.clear(); for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) { g_solid.r[y][w] |= g_fog.r[y][w]; g_fog.r[y][w] = 0; } int a = count(g_dark), near_ = 0, far_ = 0; Mask* was = new Mask(g_dark); float px = g_me.x, py = g_me.y; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 4, g_me.y + 40); k.dig = true; tickGame(k); }
+    { newGame(4); g_en.clear(); for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) { g_solid.r[y][w] |= g_fog.r[y][w]; g_fog.r[y][w] = g_hide.r[y][w] = 0; } int a = count(g_dark), near_ = 0, far_ = 0; Mask* was = new Mask(g_dark); float px = g_me.x, py = g_me.y; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 4, g_me.y + 40); k.dig = true; tickGame(k); }
       for (int y = 0; y < WH; y++) for (int x = 0; x < WW; x++) { if (dist((float)x, (float)y, g_me.x, g_me.y) < SIGHT - SOFT - 1) near_ += g_dark.get(x, y); if (was->get(x, y) && !g_dark.get(x, y)) { float u = tclamp((y - py) / tmax(1.f, g_me.y - py), 0.f, 1.f); if (dist((float)x, (float)y, lerpf(px, g_me.x, u), lerpf(py, g_me.y, u)) > SIGHT + 24) far_++; } }
       delete was; LOG("soil fog: %d pixels hidden at the start, %d after digging, %d hidden beside the mole, %d uncovered far off", a, count(g_dark), near_, far_); expect(a > WW * WH / 2 && !near_ && !far_, "soil is hidden except around the mole"); newGame(4); }
     g_seeAll = true;
@@ -72,6 +72,21 @@ static int runTests() {
     // digging down from the surface with no time limit
     { float y0 = g_me.y; bool in = false; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 10, g_me.y + 40); k.dig = true; tickGame(k); in |= bodyHit(fl(g_me.x), fl(g_me.y)); } LOG("dug %.0f down", g_me.y - y0); expect(g_me.y > y0 + 60 && !in, "claws dig"); snapCam(g_me.x, g_me.y); shot("02_dig"); }
 
+    // tunnel toward every cave from out of range: it stays hidden until the mole's radius touches it, then all of it shows, still fogged
+    {
+        int tried = 0, felt = 0, whole = 0, kept = 0, pics = 0; float lo = 999, hi = 0; newGame(4); int nc = (int)g_caves.size(), start = 0; for (auto& c : g_caves) start += c.felt != 0; int same = count(g_fog) == count(g_hide);
+        for (int c = 0; c < nc; c++) {
+            newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; Cave& cv = g_caves[c]; float x = g_me.x - dir * 56, y = g_me.y; if (x < 60 || x > WW - 60 || g_fog.countBox(fl(x) - 20, fl(y) - 20, 41, 41) || g_hard.countBox(fl(x) - 30, fl(y) - 12, 61, 25)) continue; carveDisc(x, y, 9); g_me.x = x; g_me.y = y;
+            auto pixels = [&](const Mask& m) { int n = 0; for (int j = cv.y0; j <= cv.y1; j++) for (int i = cv.x0; i <= cv.x1; i++) n += m.get(i, j) && g_caveId[j][i] == c; return n; };
+            auto away = [&] { float d = 999; for (int j = cv.y0; j <= cv.y1; j++) for (int i = cv.x0; i <= cv.x1; i++) if (g_fog.get(i, j) && g_caveId[j][i] == c) d = tmin(d, dist((float)i, (float)j, g_me.x, g_me.y)); return d; };
+            if (away() < SIGHT + 2) continue; tried++; int fog = pixels(g_fog); bool pic = pics < 2; if (pic) { snapCam(x + dir * 90, y); shot(fmt("60_near%d_a", pics).c_str()); }
+            for (int i = 0; i < 200 && !cv.felt; i++) { Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = true; tickGame(k); } if (!cv.felt) { LOG("  cave %d: never noticed", c); continue; } felt++; float d = away(); lo = tmin(lo, d); hi = tmax(hi, d);
+            for (int i = 0; i < LIFT_TICKS; i++) { if (pic && i == 8) { snapCam(x + dir * 90, y); shot(fmt("60_near%d_b", pics).c_str()); } tickGame(aimAt(g_me.x + dir * 60, g_me.y)); }
+            whole += !pixels(g_hide); kept += pixels(g_fog) == fog && !cv.found; if (pic) { snapCam(x + dir * 90, y); shot(fmt("60_near%d_c", pics).c_str()); pics++; }
+        }
+        LOG("hidden caves: %d noticed at the start; dug up to %d, noticed %d at %.0f to %.0f pixels, all of it showing in %d, still fogged inside in %d", start, tried, felt, lo, hi, whole, kept);
+        expect(same && !start, "every cave is hidden at the start"); expect(tried > 5 && felt == tried && lo > SIGHT - 6 && hi <= SIGHT, "a cave shows when the mole's radius touches it"); expect(whole == tried && kept == tried, "then all of it shows, with the fog still inside");
+    }
     // break into every cave: fog lifts, whoever is in there wakes and comes
     {
         int late = 0, tried = 0, lifted = 0, woke = 0, hurtBy = 0, had = 0, buried = 0, pics = 0; int bites[ENEMIES] = {}, met[ENEMIES] = {}; double worst = 0; newGame(4); int nc = (int)g_caves.size();
@@ -109,7 +124,7 @@ static int runTests() {
     // each kind alone against a standing mole, in a hollow of its own, then against one that shoots back
     for (int kind = 0; kind < ENEMIES; kind++) for (int fight = 0; fight < 2; fight++) {
         newGame(4); g_en.clear(); float cx = 960, cy = 900; auto hollow = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); }); };
-        for (int y = 780; y < 1020; y++) for (int x = 760; x < 1160; x++) { g_solid.set(x, y); g_fog.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); }   // no real cave may run into it
+        for (int y = 780; y < 1020; y++) for (int x = 760; x < 1160; x++) { g_solid.set(x, y); g_fog.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); g_hide.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); }   // no real cave may run into it
         for (int i = -4; i <= 4; i++) hollow(cx + i * 24, cy, 30); respawn(); g_me.x = cx - 80; g_me.y = cy; Enemy e = {}; e.kind = kind; e.hp = EK[kind].hp; e.x = cx + 80; e.y = cy; e.state = HUNT; e.face = -1; g_caves[0].left = 1; g_en.push_back(e); int i = 0, first = -1; bool pic = false;
         for (; i < 3000 && !g_me.dead && !g_en.empty(); i++) { Input k = aimAt(g_en[0].x, g_en[0].y); k.fire = fight != 0; tickGame(k); if (g_me.hp < 100 && first < 0) first = i; if (!fight && !pic && i == 60) { pic = true; snapCam(cx, cy); shot(fmt("4%d_%s", kind, EK[kind].name).c_str()); } }
         LOG("%s, mole %s: first hurt at %.1f s, ends at %.1f s with %d hp, enemy %s", EK[kind].name, fight ? "shooting" : "standing", first / 60.f, i / 60.f, g_me.hp, g_en.empty() ? "dead" : "alive");

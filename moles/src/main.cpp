@@ -59,7 +59,7 @@ static void drawMenu(float time) {
         rectBlend(0, 0, W, H, INK, 0.5f); rectFill(60, 12, W - 120, 332, INK); rectLine(60, 12, W - 120, 332, PURPLE); textO(W / 2, 22, "How to play", YELLOW, 2);
         static const char* const L[][2] = { { "A D", "Walk" }, { "Space", "Jump, or let go of the rope" }, { "Mouse", "Aim and look around" }, { "Right mouse", "Dig with your claws, any direction. Climbs earth walls too" }, { "Left mouse", "Use the weapon or tool. Hold to throw harder" }, { "1 - 9, wheel", "Pick a weapon or tool" }, { "W S", "Climb or lower yourself on the rope" }, { "F11", "Full screen" } };
         int y = 56; for (auto& r : L) { text(196 - textW(r[0]), y, r[0], YELLOW); text(212, y, r[1], WHITE); y += 17; }
-        y += 8; static const char* const T[] = { "Black patches in the ground are caves. Nobody knows what is inside until you dig in.", "What lives there sleeps until then, and comes after you right away.", "Crates hold ammo. Eat worms for health. Claws work on enemies too.", "Dug earth fills your bag. The Dirt Packer walls things off with it.", "Bright blue rock can't be dug or blown up." };
+        y += 8; static const char* const T[] = { "Get close to a cave and it shows up as a black patch. Dig in to see what is inside.", "What lives there sleeps until then, and comes after you right away.", "Crates hold ammo. Eat worms for health. Claws work on enemies too.", "Dug earth fills your bag. The Dirt Packer walls things off with it.", "Bright blue rock can't be dug or blown up." };
         for (auto t : T) { textC(W / 2, y, t, SKY); y += 15; }
         if (button(y + 8, "Back")) g_mode = g_back2;
     }

@@ -1,7 +1,8 @@
 MOLES
 =====
-You are a mole on top of a deep hill. Dig wherever you like, for as long as you like. The black patches in the ground
-are sealed caves: fog hides what is inside until you break in, and whatever lives there wakes up and comes for you.
+You are a mole on top of a deep hill. Dig wherever you like, for as long as you like. Sealed caves are hidden in the
+soil: get close and the whole cave shows up as a black patch, but fog hides what is inside until you break in, and then
+whatever lives there wakes up and comes for you.
 Single player, real time. Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
 
 CONTROLS
@@ -51,7 +52,8 @@ THE LOOK
     sandstone   bricks, 8x8 ordered dither, columns      rock        Floyd-Steinberg error diffusion
     moss        fish scales, checkers, big zigzag        packed dirt bricks
   Two kinds of fog of war: soil you haven't been near is slanted hatching, and stays uncovered once the mole, a shot or
-  an opened cave has been within a small radius of it (SIGHT in src\terrain.h). Unopened caves are black, dotted murk.
+  an opened cave has been within a small radius of it (SIGHT in src\terrain.h). Caves look like
+  that soil too until the same radius touches them; then the whole cave turns to black, dotted murk until it is opened.
   Patterns are in pattern() and the table that assigns them is LAYER, both in src\terrain.h.
 
 BUILDING

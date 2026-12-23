@@ -291,19 +291,20 @@ static void drawSky(int camx, int camy, float time) {
 // Fog of war: caves nobody has opened are drifting murk, and it seeps a little into the earth around them. Given a cave,
 // paints only what is left of its fog, over the animals and crates in it, so they come through with the dissolve.
 static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
+    auto murk = [](int x, int y) { u64 f = g_fog.get64(x, y); return g_seeAll ? f : f & ~g_hide.get64(x, y); };   // caves the mole hasn't noticed are drawn as soil
     static float wave[W + 64], wave2[1024];
     for (int x = 0; x < W; x++) wave[x] = sinf((x + camx) * 0.037f + time * 0.5f) * 4;
     for (int i = 0; i < 1024; i++) wave2[i] = sinf((i + camx) * (TAU * 5 / 1024) - time * 0.8f) * 4;
     for (int y = 0; y < H; y++) {
         int wy = y + camy; if (wy < 0 || wy >= WH || (only && (wy < only->y0 || wy > only->y1))) continue; u32* out = &FB[y * W];
         for (int x = 0; x < W; x += 64) {
-            int wx = x + camx; if (only && (wx > only->x1 || wx + 63 < only->x0)) continue; u64 f = g_fog.get64(wx, wy);
+            int wx = x + camx; if (only && (wx > only->x1 || wx + 63 < only->x0)) continue; u64 f = murk(wx, wy);
             for (u64 v = f; v; v &= v - 1) {
                 int i = ctz(v); if (x + i >= W) break; float w = wave[x + i] + wave2[(x + i + wy * 2 + 4096) & 1023] + sinf(wy * 0.09f + time * 0.6f) * 3;
                 int k = (int)((5 + w) * 4) - bayer8(wx + i, wy); out[x + i] = k > 22 ? PURPLE : k > 0 ? GRAPE : INK;
             }
             if (only) continue;
-            u64 n1 = g_fog.get64(wx - 2, wy) | g_fog.get64(wx + 2, wy) | g_fog.get64(wx, wy - 2) | g_fog.get64(wx, wy + 2), n2 = g_fog.get64(wx - 5, wy) | g_fog.get64(wx + 5, wy) | g_fog.get64(wx, wy - 5) | g_fog.get64(wx, wy + 5);
+            u64 n1 = murk(wx - 2, wy) | murk(wx + 2, wy) | murk(wx, wy - 2) | murk(wx, wy + 2), n2 = murk(wx - 5, wy) | murk(wx + 5, wy) | murk(wx, wy - 5) | murk(wx, wy + 5);
             u64 even = (wy + wx) & 1 ? 0xAAAAAAAAAAAAAAAAull : 0x5555555555555555ull; n1 &= ~f; n2 &= ~f & ~n1 & even;
             for (u64 v = (n1 | n2) & g_solid.get64(wx, wy); v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = INK; }
         }
@@ -324,7 +325,7 @@ static void drawGround(int camx, int camy, float time) {
             const u32* col = g_col[wy] + wx; const u32* bk = g_colBack[wy] + wx; const u8* lay = g_lay[wy] + wx;
             // scorched earth is a mask too: ink wherever this row of the char pattern has a bit
             static const u64 CHAR[4] = { 0x7777777777777777ull, 0x5555555555555555ull, 0xDDDDDDDDDDDDDDDDull, 0x5555555555555555ull }; int rot = wx & 3; u64 ch = CHAR[wy & 3]; if (rot) ch = ch >> rot | ch << (64 - rot); u64 ink = burn & ch, edge = dn | side;
-            u64 dark = g_seeAll ? 0 : s & g_dark.get64(wx, wy); float row = 30 + sinf(wy * 0.033f - time * 0.2f) * 9;
+            u64 hide = g_seeAll ? 0 : g_hide.get64(wx, wy), dark = g_seeAll ? 0 : (s & g_dark.get64(wx, wy)) | hide; b &= ~hide; float row = 30 + sinf(wy * 0.033f - time * 0.2f) * 9;
             for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? SLATE : PLUM; }
             for (u64 v = s & ~dark; v; v &= v - 1) {
                 int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = col[i];

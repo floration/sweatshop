@@ -39,6 +39,7 @@ static Mask g_back;    // was ground when the map was made: tunnels show an eart
 static Mask g_burn;    // scorched
 static Mask g_fog;     // cave nobody has broken into yet
 static Mask g_dark;    // soil the mole has not been near yet
+static Mask g_hide;    // fogged cave the mole hasn't felt yet: looks just like the dark soil around it
 static bool g_seeAll;  // the title screen shows the hill without the soil fog
 static Mask g_occ;    // scratch: where everybody stands, so packed dirt never buries anyone
 static u32 g_col[WH][WW], g_colBack[WH][WW];
@@ -92,11 +93,6 @@ static void burnDisc(float x, float y, float r) { discRows(x, y, r, [&](int j, i
 // The soil fog is a line screen, not dots: this orders pixels (0..63) so that slanted lines fill in one after another.
 static inline int grain(int x, int y) { static const int REV[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; return REV[(x + 2 * y) & 7] * 8 + (bayer8(x, y) >> 3); }
 static const float SIGHT = 46, SOFT = 16;   // how far the mole feels through the soil, and how much of that is frayed edge
-static void lightDisc(float x, float y, float r) {
-    discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_dark.r[j]; spanWords(a, b, [&](int w, u64 m) {
-        for (u64 v = p[w] & m; v; v &= v - 1) { int k = ctz(v), i = (w - 1) * 64 + k; float dx = i - x, dy = j - y, e = r - grain(i, j) * (SOFT / 64); if (e > 0 && dx * dx + dy * dy < e * e) p[w] ^= 1ull << k; }
-    }); });
-}
 
 // ---- what the ground looks like: every layer is three flat colors and three dither patterns ----
 // A pattern answers 0 (the layer's base color), 1 (its dark one) or 2 (its light one). They hang on world coordinates,
@@ -186,10 +182,20 @@ static void bodyStamp(Mask& m, int x, int y, bool on) {
 static bool boxHit(int x, int y, int hw, int hh) { u64 m = (1ull << (2 * hw + 1)) - 1; for (int j = -hh; j <= hh; j++) if (g_solid.get64(x - hw, y + j) & m) return true; return false; }
 
 struct Disc { float x, y, r; };
-struct Cave { std::vector<Disc> d; bool found = false; int left = 0, lift = 0, x0 = WW, y0 = WH, x1 = 0, y1 = 0; };   // left: enemies still alive in it; lift: ticks since it was opened; the box around its pixels
+struct Cave { std::vector<Disc> d; bool found = false; int left = 0, lift = 0, felt = 0, x0 = WW, y0 = WH, x1 = 0, y1 = 0; };   // left: enemies still alive in it; lift, felt: ticks since it was opened, since it was noticed; the box around its pixels
 static std::vector<Cave> g_caves;
 static u8 g_caveId[WH][WW];   // which cave a fogged pixel belongs to
 static const int LIFT_TICKS = 18;
+
+// Uncovers the soil in a disc. If it touches a hidden cave anywhere, that whole cave starts to show.
+static void lightDisc(float x, float y, float r) {
+    discRows(x, y, r, [&](int j, int a, int b) { u64 *p = g_dark.r[j], *q = g_hide.r[j]; spanWords(a, b, [&](int w, u64 m) {
+        for (u64 v = (p[w] | q[w]) & m; v; v &= v - 1) {
+            int k = ctz(v), i = (w - 1) * 64 + k; float dx = i - x, dy = j - y, e = r - grain(i, j) * (SOFT / 64); if (e <= 0 || dx * dx + dy * dy >= e * e) continue;
+            p[w] &= ~(1ull << k); if (q[w] >> k & 1) { Cave& c = g_caves[g_caveId[j][i]]; if (!c.felt) c.felt = 1; }
+        }
+    }); });
+}
 
 // Looks for caves that were just broken into: a fogged pixel beside an open, already seen one. Caves are sealed, so there
 // is none until a wall goes. Starts those caves dissolving and returns how many.
@@ -236,10 +242,14 @@ static int openPassage(int cave, float mx, float my, float* atX, float* atY) {
     }
     return out;
 }
-// The fog of an opened cave goes all at once, dot by dot in the order of the 8x8 dither matrix.
+// The fog of an opened cave goes all at once, dot by dot in the order of the 8x8 dither matrix. A cave that was only
+// noticed comes out of the soil the same way, but keeps its fog.
 static void dissolveFog() {
     for (size_t i = 0; i < g_caves.size(); i++) {
-        Cave& c = g_caves[i]; if (!c.lift || c.lift > LIFT_TICKS) continue; int gone = c.lift++ * 64 / LIFT_TICKS;
+        Cave& c = g_caves[i];
+        if (c.lift == 1 && c.felt <= LIFT_TICKS) c.felt = LIFT_TICKS;   // opened before it was all there
+        if (c.felt && c.felt <= LIFT_TICKS) { int shown = c.felt++ * 64 / LIFT_TICKS; for (int y = c.y0; y <= c.y1; y++) spanWords(c.x0, c.x1, [&](int w, u64 m) { for (u64 v = g_hide.r[y][w] & m; v; v &= v - 1) { int b = ctz(v), x = (w - 1) * 64 + b; if (g_caveId[y][x] == i && bayer8(x, y) < shown) g_hide.r[y][w] ^= 1ull << b; } }); }
+        if (!c.lift || c.lift > LIFT_TICKS) continue; int gone = c.lift++ * 64 / LIFT_TICKS;
         for (auto& d : c.d) lightDisc(d.x, d.y, d.r + 24.f * gone / 64);   // and the walls around it come into view
         for (int y = c.y0; y <= c.y1; y++) spanWords(c.x0, c.x1, [&](int w, u64 m) { for (u64 v = g_fog.r[y][w] & m; v; v &= v - 1) { int b = ctz(v), x = (w - 1) * 64 + b; if (g_caveId[y][x] == i && bayer8(x, y) < gone) g_fog.r[y][w] ^= 1ull << b; } });
     }
@@ -345,4 +355,5 @@ static void genMap(uint32_t seed) {
         }
         g_caves.push_back(c);
     }
+    g_hide = g_fog;
 }

@@ -473,8 +473,8 @@ static void drawHud() {
     // small map: a dot is a 24x24 block, brightness from its popcount
     int mw = WW / 24, mh = WH / 24, mx0 = W - mw - 8, my0 = H - mh - 8; barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
     for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) {
-        int n = 0, f = 0; for (int q = 2; q < 24; q += 5) { n += popc(g_solid.get64(i * 24, j * 24 + q) & 0xFFFFFF); f += popc(g_fog.get64(i * 24, j * 24 + q) & 0xFFFFFF); } bool back = g_back.get(i * 24 + 12, j * 24 + 12);
-        int l = g_lay[j * 24 + 12][i * 24 + 12]; const u32* lc = LAYER[l < L_PLANT ? l : 0].col; u32 c = f > 40 ? INK : n > 40 && g_dark.get(i * 24 + 12, j * 24 + 12) ? SLATE : n > 40 ? lc[n > 84 ? 0 : 1] : back ? WHITE : NAVY; FB[(my0 + j) * W + mx0 + i] = c;
+        int n = 0, f = 0; for (int q = 2; q < 24; q += 5) { u64 hide = g_hide.get64(i * 24, j * 24 + q); n += popc((g_solid.get64(i * 24, j * 24 + q) | hide) & 0xFFFFFF); f += popc(g_fog.get64(i * 24, j * 24 + q) & ~hide & 0xFFFFFF); } bool back = g_back.get(i * 24 + 12, j * 24 + 12);
+        int l = g_lay[j * 24 + 12][i * 24 + 12]; const u32* lc = LAYER[l < L_PLANT ? l : 0].col; u32 c = f > 40 ? INK : n > 40 && (g_dark.get(i * 24 + 12, j * 24 + 12) || g_hide.get(i * 24 + 12, j * 24 + 12)) ? SLATE : n > 40 ? lc[n > 84 ? 0 : 1] : back ? WHITE : NAVY; FB[(my0 + j) * W + mx0 + i] = c;
     }
     for (auto& e : g_en) if (e.state != IDLE) rectFill(mx0 + fl(e.x) / 24, my0 + tmax(0, fl(e.y) / 24), 2, 2, PINK);
     { int x = mx0 + tclamp(fl(m.x) / 24, 1, mw - 2), y = my0 + tclamp(fl(m.y) / 24, 1, mh - 2); rectFill(x - 1, y - 1, 3, 3, INK); pset(x, y, g_tick / 12 & 1 ? WHITE : HAT); }
