@@ -511,6 +511,7 @@ struct App {
     void tileGroup(VkCommandBuffer c, VkPipeline p, int off, int n, Push u, int y, int z) { if (!n || (without && ((p == vk.pFlow && (without & 1)) || (p == vk.pDry && (without & 2)) || (p == vk.pResolve && (without & 4))))) return; u.i[0] = off; vk.bind(c, p); vk.push(c, u); vkCmdDispatch(c, n, y, z); }
     // big brushes on fine grids cover many cells a step, so fewer of their steps fit in a frame
     int mostSteps() { const float wide = tmax(1.0f, 2 * radius() * g_Z); const int hairy = Hairs::has(tool) ? tmax(bristles[tool], (int)Hairs::USUAL) : (int)Hairs::USUAL; return testing ? Renderer::HSTEPS : clampv((int)(5e7f / (wide * wide)), 16, 220 * Hairs::USUAL / hairy); }
+    int strokeId = 0; // 15 bits that tell one stroke from the next, for its furrows
     // Runs up to n of the waiting ops
     int runOps(VkCommandBuffer c, size_t n) {
         size_t k = 0; int steps = 0; const float dry = dryness(); const int most = mostSteps();
@@ -531,7 +532,7 @@ struct App {
                     if (++stamp > 65535) { stamp = 1; Renderer::sync(c); vkCmdFillBuffer(c, vk.hairMap.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); } Push q = {}; q.i[0] = base; q.i[1] = n; q.i[2] = stamp; vk.bind(c, vk.pHair); vk.push(c, q); vkCmdDispatch(c, (n + 31) / 32, 1, 1); Renderer::syncCS(c); u.j[3] = stamp;
                 }
                 // from here on in cells
-                const float cx = s.x * g_Z, cy = s.y * g_Z, rc = r * g_Z; int x0 = (int)floorf(cx - rc), y0 = (int)floorf(cy - rc), n = ((int)(rc * 2) + 2) / 8 + 1; float a[4] = { cx, cy, s.ang, s.P }, b[4] = { s.dx, s.dy, s.tool == T_CAN ? sprayRate(s) * s.full : s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(cx); u.i[1] = (int)floorf(cy); u.i[2] = s.region; u.i[3] = kin(s.tool) | (s.lift ? 64 : 0) | (s.land ? 128 : 0) | (s.tool == T_KNIFE || s.tool == T_COMB || s.tool == T_CAN ? s.opt << 8 : 0); u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed; if (s.tool == T_RAG) u.j[3] = s.opt; else if (!hairy) memcpy(&u.j[3], &s.pose.lean, 4);
+                const float cx = s.x * g_Z, cy = s.y * g_Z, rc = r * g_Z; int x0 = (int)floorf(cx - rc), y0 = (int)floorf(cy - rc), n = ((int)(rc * 2) + 2) / 8 + 1; float a[4] = { cx, cy, s.ang, s.P }, b[4] = { s.dx, s.dy, s.tool == T_CAN ? sprayRate(s) * s.full : s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(cx); u.i[1] = (int)floorf(cy); u.i[2] = s.region; u.i[3] = kin(s.tool) | (s.lift ? 64 : 0) | (s.land ? 128 : 0) | (s.tool == T_KNIFE || s.tool == T_COMB || s.tool == T_CAN ? s.opt << 8 : 0); if (s.land) strokeId = (int)((u32)s.seed * 2654435761u >> 17); u.i[3] |= strokeId << 16; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed; if (s.tool == T_RAG) u.j[3] = s.opt; else if (!hairy) memcpy(&u.j[3], &s.pose.lean, 4);
                 vk.bind(c, vk.pStroke); vk.push(c, u); vkCmdDispatch(c, n, n, 1); Renderer::syncCS(c); touchBox(s.x, s.y, r); if (++steps % 6 == 0 && holdsPaint(s.tool)) capillary(c); continue;
             }
             if (o.k == Op::DIP && !dipsNow()) continue; Renderer::sync(c);

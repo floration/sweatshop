@@ -12,7 +12,7 @@ vec3 sky(vec2 p) {
 void main() {
     vec2 p = gl_FragCoord.xy; vec3 col; bool plain = pc.a.x > 0.5;
     // a piece of the picture for a file, starting at pixel pc.a.yz, with pc.a.w pixels to a cell each way
-    if (plain) { near = pc.a.w > 1.5 ? 1.0 : 0.0; const vec2 c = (p + pc.a.yz) / pc.a.w; lean(c / Z); col = shade(c + vec2(g.reg[0].xy), 0); }
+    if (plain) { near = pc.a.w > 1.5 ? 1.0 : 0.0; soften = 1.0 / pc.a.w; const vec2 c = (p + pc.a.yz) / pc.a.w; lean(c / Z); col = shade(c + vec2(g.reg[0].xy), 0); }
     else {
         vec2 c = (p - g.cv.yz) / g.cv.x, e = vec2(g.reg[0].zw - g.reg[0].xy) / Z, q = (p - g.pv.yz) / g.pv.x, pe = vec2(g.reg[1].zw - g.reg[1].xy) / Z;
         col = pow(sky(p), vec3(2.2)); float f = pe.x / 512.0; const bool fr = framed(); float sd = 1e9, cover = 0.0; vec2 w;

@@ -193,13 +193,23 @@ void main() {
     // along the sides, where the footprint ends, and all round where it first comes down. Pulled off, the tool leaves a torn lip in front.
     float bd = 0.0, ride = 0.0, heap = 1.0, front = 0.0; if (g.ex.y > 0.0 && r == 0 && t != T_COMB && t != T_FINGER && t != T_RAG) {
         bd = g.ex.y * tau / (tau + 15.0); ride = h > 1.0 ? bd * ctau / (ctau + 15.0) * mix(0.9, 0.25, P) * smoothstep(0.1, 0.6, amount) : 0.0; vec2 w = dot(pc.b.xy, pc.b.xy) > 0.01 ? normalize(pc.b.xy) : vec2(0, 1), n = vec2(-w.y, w.x);
-        float side = 1.0 - min(footAt(c, u, n, t, R, P), footAt(c, u, -n, t, R, P)); front = 1.0 - footAt(c, u, w, t, R, P); float edge = land || lift ? max(max(side, front), land ? 1.0 - footAt(c, u, -w, t, R, P) : 0.0) : side;
+        // every stroke is another one: its own furrows, its own heavy side
+        const int id = pc.i.w >> 16; const vec2 so = 300.0 * vec2(hash2(ivec2(id, 3)), hash2(ivec2(id, 9))), at = vec2(p) / Z; const float bias = hash2(ivec2(id, 21)) - 0.5;
+        const float eA = 1.0 - footAt(c, u, n, t, R, P), eB = 1.0 - footAt(c, u, -n, t, R, P); float side = max(eA, eB); front = 1.0 - footAt(c, u, w, t, R, P); float edge = land || lift ? max(max(side, front), land ? 1.0 - footAt(c, u, -w, t, R, P) : 0.0) : side;
         float tear = smoothstep(0.25, 0.8, vnoise(vec2(p) / Z * 0.33) * 0.65 + vnoise(vec2(p) / Z * 0.9 + 40.0) * 0.35);
         // Clumps of hair plough furrows about half a millimetre wide along the stroke; a blade leaves only faint drag lines
-        float fur = 1.0; if (t != T_ROLLER && t != T_SPONGE) { /* they belong to the hairs, so they run on through every wobble of the hand and only wander slowly */ vec2 q = vec2(dot(d, n) * 0.38 / Z + 1.6 * vnoise(vec2(p) / Z * 0.018 + 5.0), vnoise(vec2(p) / Z * 0.012 + 61.0) * 2.0); fur = smoothstep(0.2, 0.8, vnoise(q + 90.0) * 0.7 + vnoise(q * vec2(2.1, 1.5) + 17.0) * 0.3); fur = blade ? 0.8 + 0.4 * fur : 0.3 + 1.4 * fur; }
-        // Along the sides the ridge swells and thins over a few millimeters. It is torn only where the tool comes down or leaves.
-        float swell = smoothstep(0.2, 0.8, vnoise(vec2(p) / Z * 0.075 + 23.0)), rag = land || lift ? tear : swell;
-        heap = 1.0 + bd * (blade ? 1.3 : 3.2) * (0.9 + 0.2 * swell) * fur + bd * edge * (blade ? 1.0 : 2.2) * (0.45 + 0.9 * rag); if (lift) { heap += bd * front * (blade ? 1.6 : 4.0) * tear * tear; k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * mix(1.2, 3.0, front)); }
+        float fur = 1.0; if (t != T_ROLLER && t != T_SPONGE) { /* they belong to the hairs, so they run on through every wobble of the hand and only wander slowly */ 
+            // three sizes of them: tufts a few to a brush, clumps, and single hairs. How deep each kind is comes and goes along the stroke.
+            const float x = dot(d, n) / Z, wide = 2.0 * R / Z, wander = 4.0 * vnoise(at * 0.018 + so) + 1.1 * vnoise(at * 0.06 + so.yx), y = 2.0 * vnoise(at * 0.012 + so.yx + 61.0), X = x + wander, deep = vnoise(at * 0.028 + so + 11.0);
+            const float f1 = vnoise(vec2(X * clamp(4.5 / wide, 0.05, 0.28), y) + so), f2 = vnoise(vec2(X * 0.36, y * 1.3) + so.yx + 90.0), f3 = vnoise(vec2(X * 0.83 + 0.5 * f2, y * 1.7) + so + 17.0);
+            fur = 0.5 + (f1 - 0.5) * mix(1.25, 0.7, deep) + (f2 - 0.5) * mix(0.35, 0.95, deep) + (f3 - 0.5) * 0.32; fur = smoothstep(0.02, 0.98, fur); fur *= 1.0 + 0.55 * bias * clamp(2.0 * x / wide, -1.0, 1.0); fur = blade ? 0.8 + 0.4 * fur : 0.35 + 1.3 * fur; }
+        // Along the sides the ridge swells and thins over a few millimeters, each side for itself and one of them the stronger. It is torn
+        // only where the tool comes down or leaves.
+        const float wA = smoothstep(0.15, 0.85, 0.7 * vnoise(at * 0.06 + so + 23.0) + 0.3 * vnoise(at * 0.17 + so)), wB = smoothstep(0.15, 0.85, 0.7 * vnoise(at * 0.06 + so.yx + 140.0) + 0.3 * vnoise(at * 0.17 + so.yx + 70.0));
+        const float swell = eA > eB ? wA : wB, rag = land || lift ? tear : swell, lean_ = 1.0 + (eA > eB ? 1.1 : -1.1) * bias * (1.0 - edge * float(land || lift));
+        // and the outline gives and takes a little, as hairs at the side touch and let go
+        if (hairy && !land && !lift) k *= 1.0 - 0.75 * bd * side * smoothstep(0.55, 0.15, swell);
+        heap = 1.0 + bd * (blade ? 1.3 : 3.2) * (0.9 + 0.2 * swell) * fur + bd * edge * (blade ? 1.0 : 2.2) * (0.40 + 0.95 * rag) * lean_; if (lift) { heap += bd * front * (blade ? 1.6 : 4.0) * tear * tear; k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * mix(1.2, 3.0, front)); }
     }
     float film = heap * mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen) * (hairy ? mix(0.8, 1.1, runny) : 1.0);
     if (scrape) film = 6.0 + 60.0 * (1.0 - P);

@@ -143,6 +143,8 @@ THICK PAINT
   Peaks of a few millimeters stand by themselves. It takes stiff paint: turpentine or water makes it slump, and the slider says "too runny".
   With a light hand, a new color goes on top of a wet one and both stay clean. Press hard, or use a nearly empty brush, to blend them.
   With a mouse, the Smooth slider at about 30% keeps the edges of thick strokes from getting ragged.
+  Each stroke has furrows of its own, one side heavier than the other. The skin of the wet paint then rounds off whatever is too small
+  to hold its shape, so ridges come out soft. Highlights run along the strokes; thick paint is glossier and lets some light through.
   Hollows are darker, ridges throw shadows. A low lamp (Lamp height) shows it best, and so does a turned camera in Capture.
 
   Knife, Spread      lays slabs and smears
