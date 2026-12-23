@@ -1,6 +1,6 @@
 #pragma once
 // Small synth: every sound is a sweep plus filtered noise with a decay, mixed on its own thread through waveOut.
-enum { S_BOOM, S_BIGBOOM, S_DIG, S_JUMP, S_LAND, S_SHOOT, S_SHOTGUN, S_BOUNCE, S_ROPE, S_EAT, S_TICK, S_TURN, S_HURT, S_DIE, S_SPLASH, S_CLICK, S_DRILL, S_PACK, S_WIN, SOUNDS };
+enum { S_BOOM, S_BIGBOOM, S_DIG, S_JUMP, S_LAND, S_SHOOT, S_SHOTGUN, S_BOUNCE, S_ROPE, S_EAT, S_TICK, S_TURN, S_HURT, S_DIE, S_SPLASH, S_CLICK, S_DRILL, S_PACK, S_WIN, S_ALERT, S_SPIT, S_REVEAL, SOUNDS };
 struct Snd { float dur, f0, f1, tone, noise, lp0, lp1, vol; int square; };
 static const Snd SND[SOUNDS] = {
     { 0.7f, 120, 32, .8f, 1.0f, .30f, .02f, .60f, 0 }, { 1.4f, 90, 22, 1.f, 1.0f, .30f, .01f, .85f, 0 }, { .07f, 160, 90, .15f, .8f, .22f, .08f, .22f, 0 },
@@ -9,6 +9,7 @@ static const Snd SND[SOUNDS] = {
     { .22f, 330, 880, .5f, .15f, .4f, .4f, .28f, 1 }, { .05f, 1200, 1200, .4f, 0, 1, 1, .14f, 0 }, { .25f, 520, 780, .5f, 0, 1, 1, .20f, 0 },
     { .20f, 700, 260, .5f, .1f, .5f, .3f, .25f, 1 }, { .55f, 640, 90, .5f, .1f, .5f, .1f, .28f, 1 }, { .6f, 200, 90, .1f, 1.f, .35f, .04f, .5f, 0 },
     { .04f, 800, 600, .5f, 0, 1, 1, .16f, 0 }, { .09f, 110, 130, .5f, .6f, .5f, .4f, .16f, 1 }, { .06f, 110, 70, .5f, .6f, .12f, .05f, .25f, 0 }, { .9f, 440, 880, .5f, 0, 1, 1, .26f, 1 },
+    { .22f, 380, 720, .5f, .5f, .5f, .3f, .32f, 1 }, { .14f, 700, 240, .4f, .8f, .7f, .2f, .28f, 0 }, { 1.3f, 74, 52, .9f, .7f, .04f, .01f, .6f, 0 },
 };
 struct Voice { int id = -1; float t = 0, ph = 0, lp = 0, pitch = 1, vol = 1; };
 static struct { HWAVEOUT h = 0; HANDLE ev = 0, th = 0; CRITICAL_SECTION cs; Voice v[24]; WAVEHDR hd[4]; short buf[4][512]; volatile bool on = false; bool mute = false; } A;

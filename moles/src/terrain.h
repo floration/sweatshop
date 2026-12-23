@@ -12,7 +12,7 @@ static inline int popc(u64 v) { return __builtin_popcountll(v); }
 static inline int ctz(u64 v) { return __builtin_ctzll(v); }
 #endif
 
-static const int WW = 1920, WH = 720;
+static const int WW = 1920, WH = 1536;
 static const int RW = WW / 64 + 2;   // one always-empty word on either side, so unaligned reads never need a check
 
 struct Mask {
@@ -37,7 +37,8 @@ static Mask g_solid;   // there is something here
 static Mask g_hard;    // ...and it is rock, which nothing removes
 static Mask g_back;    // was ground when the map was made: tunnels show an earth wall behind them, not sky
 static Mask g_burn;    // scorched
-static Mask g_occ;     // scratch: where the moles stand, so packed dirt never buries one
+static Mask g_fog;     // cave nobody has broken into yet
+static Mask g_occ;     // scratch: where everybody stands, so packed dirt never buries anyone
 static u32 g_col[WH][WW], g_colBack[WH][WW];
 static uint32_t g_mapSeed = 1;
 
@@ -92,7 +93,7 @@ static int fillCapsule(float ax, float ay, float bx, float by, float r, int budg
     int n = 0;
     capsuleRows(ax, ay, bx, by, r, [&](int y, int a, int b) {
         spanWords(a, b, [&](int w, u64 m) {
-            u64 add = m & ~g_solid.r[y][w] & ~g_occ.r[y][w]; int c = popc(add);
+            u64 add = m & ~g_solid.r[y][w] & ~g_occ.r[y][w] & ~g_fog.r[y][w]; int c = popc(add);
             if (!c || n + c > budget) return;
             n += c; g_solid.r[y][w] |= add; g_burn.r[y][w] &= ~add;
             for (u64 v = add; v; v &= v - 1) { int x = (w - 1) * 64 + ctz(v); g_col[y][x] = packedDirt(x, y); }
@@ -112,6 +113,24 @@ static void bodyStamp(Mask& m, int x, int y, bool on) {
         spanWords(x - h, x + h, [&](int w, u64 b) { if (on) m.r[yy][w] |= b; else m.r[yy][w] &= ~b; });
     }
 }
+static bool boxHit(int x, int y, int hw, int hh) { u64 m = (1ull << (2 * hw + 1)) - 1; for (int j = -hh; j <= hh; j++) if (g_solid.get64(x - hw, y + j) & m) return true; return false; }
+
+// One step of the fog lifting: a fogged pixel clears when a pixel beside it is open and already seen. Caves are sealed,
+// so nothing happens until a wall is broken, and then the view floods in from the hole. Returns how much cleared.
+static int fogStep() {
+    int n = 0; static u64 above[RW], here[RW]; memset(above, 0, sizeof above);
+    for (int y = 1; y < WH - 1; y++) {
+        const u64 *s = g_solid.r[y], *s1 = g_solid.r[y + 1], *f1 = g_fog.r[y + 1]; u64* f = g_fog.r[y];
+        for (int w = 0; w < RW; w++) here[w] = ~s[w] & ~f[w];
+        for (int w = 1; w < RW - 1; w++) {
+            if (!f[w]) continue;
+            u64 seen = above[w] | (~s1[w] & ~f1[w]) | here[w] << 1 | here[w - 1] >> 63 | here[w] >> 1 | here[w + 1] << 63, out = f[w] & seen; f[w] ^= out; n += popc(out);
+        }
+        memcpy(above, here, sizeof above);
+    }
+    return n;
+}
+
 // which way is out of the ground here: compares how full the four sides are
 static void groundNormal(int x, int y, float& nx, float& ny) {
     nx = (float)(g_solid.countBox(x - 5, y - 5, 5, 11) - g_solid.countBox(x + 1, y - 5, 5, 11));
@@ -135,6 +154,9 @@ static float vnoise(float x, float y, uint32_t seed) {
 static float fbm(float x, float y, uint32_t s) { return vnoise(x, y, s) * 0.57f + vnoise(x * 2.03f, y * 2.03f, s + 1) * 0.29f + vnoise(x * 4.1f, y * 4.1f, s + 2) * 0.14f; }
 
 static int g_surf[WW];
+struct Disc { float x, y, r; };
+struct Cave { std::vector<Disc> d; bool found = false; int left = 0; };   // left: enemies still alive in it
+static std::vector<Cave> g_caves;
 static void putGround(int x, int y, u32 c) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) { g_solid.set(x, y); g_col[y][x] = c; } }
 
 static void giantCarrot(int x, int y, int len, int w, uint32_t& s) {
@@ -170,16 +192,18 @@ static void giantMushroom(int x, int y, int h, int cap) {
 
 static void genMap(uint32_t seed) {
     g_mapSeed = seed; uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
-    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear();
-    static const int PAL[4][3][3] = {
+    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_caves.clear();
+    static const int PAL[6][3][3] = {
         { { 74, 46, 38 }, { 92, 58, 44 }, { 58, 37, 35 } },        // topsoil
         { { 122, 74, 47 }, { 142, 90, 56 }, { 102, 60, 42 } },     // loam
         { { 158, 88, 52 }, { 180, 108, 62 }, { 134, 72, 48 } },    // red clay
         { { 98, 66, 72 }, { 116, 80, 82 }, { 80, 54, 64 } },       // cold marl
+        { { 70, 82, 84 }, { 86, 100, 98 }, { 56, 66, 74 } },       // green slate
+        { { 84, 58, 86 }, { 106, 72, 100 }, { 64, 44, 72 } },      // violet deep
     };
     for (int x = 0; x < WW; x++) {
-        float e = tmin(x, WW - 1 - x) / 210.0f, rim = e >= 1 ? 0 : (1 - e) * (1 - e);
-        float h = 280 + (fbm(x / 230.0f, 3.3f, seed) - 0.5f) * 330 + (vnoise(x / 34.0f, 9.1f, seed) - 0.5f) * 16 + rim * 470;
+        float e = tmin(x, WW - 1 - x) / 210.0f, rim = e >= 1 ? 0 : (1 - e) * (1 - e);   // the map ends in cliffs
+        float h = 270 + (fbm(x / 230.0f, 3.3f, seed) - 0.5f) * 270 + (vnoise(x / 34.0f, 9.1f, seed) - 0.5f) * 16 - rim * 190;
         g_surf[x] = (int)tmax(h, 90.f);
     }
     for (int x = 0; x < WW; x++) {
@@ -188,7 +212,7 @@ static void genMap(uint32_t seed) {
             int d = y - top; g_solid.set(x, y);
             if (d >= 0) g_back.set(x, y);
             float strata = d + (fbm(x / 120.0f, y / 60.0f, seed + 40) - 0.5f) * 90;
-            int layer = strata < 30 ? 0 : strata < 135 ? 1 : strata < 250 ? 2 : 3;
+            int layer = strata < 30 ? 0 : strata < 150 ? 1 : strata < 340 ? 2 : strata < 610 ? 3 : strata < 900 ? 4 : 5;
             float g = vnoise(x / 5.0f, y / 2.6f, seed + 50); uint32_t hh = hash2(x, y);
             int k = g > 0.68f ? 1 : g < 0.3f ? 2 : 0; if ((hh & 31) == 0) k = 1; else if ((hh & 31) == 1) k = 2;
             const int* p = PAL[layer][k]; u32 c = C(p[0], p[1], p[2]);
@@ -198,7 +222,7 @@ static void genMap(uint32_t seed) {
             g_colBack[y][x] = mixc(shade(C(PAL[layer][k == 1 ? 0 : k][0], PAL[layer][k == 1 ? 0 : k][1], PAL[layer][k == 1 ? 0 : k][2]), 0.46f), C(30, 20, 44), 0.35f);
             if (d < green) c = d < 1 ? C(164, 198, 88) : d < green - 2 ? C(112, 164, 72) : C(66, 116, 62);
             if (d > 36) {
-                float rk = fbm(x / 62.0f, y / 44.0f, seed + 20);
+                float rk = fbm(x / 62.0f, y / 44.0f, seed + 20); int edge = tmin(tmin(x, WW - 1 - x), WH - 1 - y); if (edge < 12 + (int)(vnoise(x / 17.0f, y / 17.0f, seed + 70) * 16)) rk = 1;
                 if (rk > 0.695f) { g_hard.set(x, y); float v = vnoise(x / 9.0f, y / 6.0f, seed + 60); c = v > 0.6f ? C(120, 126, 146) : v < 0.35f ? C(80, 84, 108) : C(98, 104, 128); }
             }
             g_col[y][x] = c;
@@ -209,22 +233,25 @@ static void genMap(uint32_t seed) {
         if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = C(158, 164, 180);
         else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = C(56, 56, 80);
     }
-    // caves: whole words are assembled from the noise and taken out at once
-    for (int y = 0; y < WH; y++) for (int w = 0; w < WW / 64; w++) {
-        u64 m = 0;
-        for (int b = 0; b < 64; b++) { int x = w * 64 + b, d = y - g_surf[x]; if (d < 30 || y > WH - 60) continue; if (fbm(x / 105.0f, y / 52.0f, seed + 10) > 0.665f) m |= 1ull << b; }
-        g_solid.r[y][w + 1] &= ~(m & ~g_hard.r[y][w + 1]);
-    }
-    // old tunnels wandering between them, two of them open to the sky
-    for (int t = 0; t < 7; t++) {
-        float x = frange(s, 260, WW - 260.f), a = frand(s) < 0.5f ? 0.2f : PI - 0.2f, y = g_surf[(int)x] + (t < 2 ? -4.f : frange(s, 60, 260.f)); if (t < 2) a = PI / 2 + (frand(s) - 0.5f);
-        int n = 16 + xrand(s) % 14;
-        for (int i = 0; i < n; i++) {
-            a += (frand(s) - 0.5f) * 0.8f; a += sinf(a) * (t < 2 && i < 4 ? 0 : -0.25f) * (cosf(a) > 0 ? 1 : -1);
-            float nx = x + cosf(a) * 16, ny = y + sinf(a) * 16; if (nx < 200 || nx > WW - 200 || ny > WH - 80) break;
-            carveCapsule(x, y, nx, ny, frange(s, 10, 14)); x = nx; y = ny;
-        }
-    }
     for (int i = 0; i < 6; i++) { int x = 230 + i * 270 + xrand(s) % 130; if (g_solid.get(x, g_surf[x] + 8)) giantCarrot(x, g_surf[x] - 3, 44 + xrand(s) % 46, 8 + xrand(s) % 6, s); }
-    for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; if (g_solid.get(x, g_surf[x] + 8)) giantMushroom(x, g_surf[x], 22 + xrand(s) % 22, 17 + xrand(s) % 10); }
+    for (int i = 0; i < 4; i++) { int x = 300 + i * 370 + xrand(s) % 200; for (int k = 0; k < 40 && g_solid.countBox(x - 32, g_surf[x] - 22, 64, 8) > 0; k++) x += 6; if (g_solid.get(x, g_surf[x] + 8)) giantMushroom(x, g_surf[x], 22 + xrand(s) % 22, 17 + xrand(s) % 10); }
+    // sealed caves: chains of discs that keep their distance from each other and from the surface, all of it fogged
+    for (int t = 0; t < 3000 && g_caves.size() < 34; t++) {
+        Cave c; bool low = g_caves.size() >= 6; float x = frange(s, 90, WW - 90.f), y = g_surf[(int)x] + (low ? frange(s, 130, WH - 300.f) : frange(s, 95, 190)), a = frand(s) < 0.5f ? 0 : PI; int n = 3 + xrand(s) % 6; bool ok = true;
+        for (int i = 0; i < n && ok; i++) {
+            float r = i == 0 ? frange(s, 26, 40) : frange(s, 17, 34); c.d.push_back({ x, y, r });
+            if (x - r < 50 || x + r > WW - 50 || y + r > WH - 50) ok = false;
+            for (int q = (int)(x - r - 20); ok && q < x + r + 20; q += 8) if (y - r - g_surf[tclamp(q, 0, WW - 1)] < 48) ok = false;
+            for (auto& o : g_caves) for (auto& e : o.d) if (sqrtf((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y)) < e.r + r + 30) ok = false;
+            a += frange(s, -0.6f, 0.6f); x += cosf(a) * r * 1.15f; y += sinf(a) * r * 0.7f;
+        }
+        if (!ok) continue;
+        auto dig = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int p, int q) { spanWords(p, q, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] |= m; }); }); };
+        for (size_t i = 0; i < c.d.size(); i++) {
+            Disc& e = c.d[i]; dig(e.x, e.y, e.r);
+            for (int k = 0; k < 9; k++) { float b = frange(s, 0, TAU); dig(e.x + cosf(b) * e.r * 0.93f, e.y + sinf(b) * e.r * 0.93f, frange(s, 4, 9)); }
+            if (i) { Disc& p = c.d[i - 1]; for (float u = 0; u <= 1; u += 0.125f) dig(lerpf(p.x, e.x, u), lerpf(p.y, e.y, u), 13); }
+        }
+        g_caves.push_back(c);
+    }
 }

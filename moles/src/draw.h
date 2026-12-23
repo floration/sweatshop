@@ -33,6 +33,7 @@ static void initFont() {
     }
     SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
 }
+static inline int fl0(float v) { return (int)floorf(v); }
 static const u32 INK = 0xFF000000u | 30 | 20 << 8 | 40 << 16;
 static int textW(const char* s, int k = 1) { int w = 0; for (; *s; s++) if (*s >= 32 && *s < 127) w += g_pf.adv[*s - 32]; return tmax(0, w - 1) * k; }
 static void glyphs(int x, int y, const char* s, u32 c, int k) {
@@ -53,7 +54,7 @@ static void textO(int cx, int y, const char* s, u32 c, int k = 1) {
 }
 
 // ---- the mole ----
-static const u32 TEAM_COL[2] = { C(250, 190, 62), C(92, 172, 240) }, TEAM_DARK[2] = { C(196, 118, 42), C(52, 104, 190) };
+static const u32 HAT = C(250, 190, 62), HAT_DARK = C(196, 118, 42);
 static const char* const MOLE_ART[14] = {
     ".......uttt.........",
     "......uttttty.......",
@@ -70,11 +71,11 @@ static const char* const MOLE_ART[14] = {
     "..kddddddddddk......",
     "...kkkkkkkkkk.......",
 };
-static u32 moleColor(char ch, int team) {
+static u32 moleColor(char ch) {
     switch (ch) {
     case 'k': return INK; case 'b': return C(84, 76, 104); case 'l': return C(122, 112, 144); case 'd': return C(60, 52, 80);
     case 'p': return C(246, 164, 150); case 'q': return C(206, 112, 116); case 'n': return C(255, 130, 140); case 'e': return C(16, 10, 22);
-    case 't': return TEAM_COL[team]; case 'u': return TEAM_DARK[team]; case 'y': return C(255, 250, 200);
+    case 't': return HAT; case 'u': return HAT_DARK; case 'y': return C(255, 250, 200);
     }
     return 0;
 }
@@ -84,7 +85,7 @@ static void paw(float x, float y, float a, bool big) {
     for (int i = -1; i <= 1; i++) { float px = x + c * 3.2f - s * i * 2.1f, py = y + s * 3.2f + c * i * 2.1f; pset((int)floorf(px), (int)floorf(py), C(255, 236, 214)); pset((int)floorf(px + c), (int)floorf(py + s), C(255, 236, 214)); }
 }
 // x, y: body center on the picture. ang tilts the body the way it faces; step swings the feet; dig (0..1) swings the paws
-static void drawMole(float x, float y, int face, float ang, int team, float step, float dig, float aim, bool blink, bool flash) {
+static void drawMole(float x, float y, int face, float ang, float step, float dig, float aim, bool blink, bool flash) {
     float ca = cosf(ang), sa = sinf(ang); int R = 14;
     float hop = step != 0 ? fabsf(sinf(step)) * 1.3f : 0; y -= hop;
     // feet go behind the body
@@ -98,7 +99,7 @@ static void drawMole(float x, float y, int face, float ang, int team, float step
         float u = (float)(i * face), v = (float)j; int sx = (int)floorf(u * ca + v * sa + 8.5f), sy = (int)floorf(-u * sa + v * ca + 8.5f);
         if (sx < 0 || sx >= 20 || sy < 0 || sy >= 14) continue; char ch = MOLE_ART[sy][sx]; if (ch == '.') continue;
         if (ch == 'e' && blink) ch = 'l';
-        pset(ix + i, iy + j, flash ? C(255, 255, 255) : moleColor(ch, team));
+        pset(ix + i, iy + j, flash ? C(255, 255, 255) : moleColor(ch));
     }
     if (dig >= 0) {
         for (int i = 0; i < 2; i++) { float sw = sinf(dig * TAU + i * PI), a = aim + sw * 0.7f, d = 8.5f + cosf(dig * TAU + i * PI) * 2; paw(x + cosf(a) * d, y + sinf(a) * d, a, true); }
@@ -107,10 +108,87 @@ static void drawMole(float x, float y, int face, float ang, int team, float step
     }
 }
 
+// ---- what lives in the caves ----
+enum { E_BEETLE, E_BAT, E_SPIDER, E_WEASEL, ENEMIES };
+static const char* const BEETLE_ART[9] = {
+    "....kkkkkkk.....",
+    "..kkgGGggkgkk...",
+    ".kgGGgggkgggkkk.",
+    ".kgGggggkggdkook",
+    "kgggggggkgddkoek",
+    "kgggggggkgddkook",
+    "kdgggggddkddkkkh",
+    ".kkkkkkkkkkkk.h.",
+    "................",
+};
+static const char* const WEASEL_ART[10] = {
+    "...................kk.kk....",
+    "..................kopkopk...",
+    ".kk...kkkkkkkkkkkkoooooookk.",
+    "kbbk.kOOOOOOOOOOOoooooewoook",
+    "kbbookoooooooooooooooooooonn",
+    ".koooooooooooooooooooccccckn",
+    "..kkooooooooooooooocccwkwk..",
+    "....kooooccccccccccckkkkk...",
+    "....kkkkkkkkkkkkkkkkk.......",
+    "............................",
+};
+static u32 critterColor(char ch) {
+    switch (ch) {
+    case 'k': return INK; case 'g': return C(64, 164, 138); case 'G': return C(150, 230, 184); case 'd': return C(40, 108, 104); case 'o': return C(212, 124, 62); case 'O': return C(242, 166, 92);
+    case 'c': return C(250, 228, 190); case 'p': return C(246, 164, 150); case 'n': return C(255, 120, 130); case 'e': return C(255, 60, 60); case 'w': return C(255, 255, 255); case 'h': return C(240, 220, 170); case 'b': return C(112, 60, 46);
+    }
+    return 0;
+}
+static void drawArt(const char* const* art, int w, int h, float x, float y, int face, float ang, bool flash) {
+    float ca = cosf(ang), sa = sinf(ang); int R = tmax(w, h) / 2 + 2, ix = fl0(x), iy = fl0(y);
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        float u = i * ca + j * sa, v = -i * sa + j * ca; int sx = (int)floorf(u * face + w * 0.5f), sy = (int)floorf(v + h * 0.5f);
+        if (sx < 0 || sx >= w || sy < 0 || sy >= h || art[sy][sx] == '.') continue; pset(ix + i, iy + j, flash ? C(255, 255, 255) : critterColor(art[sy][sx]));
+    }
+}
+// ang turns the whole animal (its belly faces the surface it is on); t runs its legs and wings
+static void drawCritter(int kind, float x, float y, int face, float ang, float t, bool idle, bool flash) {
+    float ca = cosf(ang), sa = sinf(ang); u32 W1 = C(255, 255, 255);
+    auto P = [&](float a, float b, float& ox, float& oy) { a *= face; ox = x + a * ca - b * sa; oy = y + a * sa + b * ca; };
+    auto L = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; P(a0, b0, px, py); P(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, flash ? W1 : c); };
+    auto O = [&](float a, float b, float r, u32 c) { float px, py; P(a, b, px, py); circleFill(px, py, r, flash ? W1 : c); };
+    switch (kind) {
+    case E_BEETLE:
+        for (int i = 0; i < 3; i++) { float s = idle ? 0 : sinf(t + i * 2.1f) * 2; L(-4.f + i * 4, 2, -5.f + i * 4 + s, 5, 1.6f, INK); }
+        drawArt(BEETLE_ART, 16, 9, x, y, face, ang, flash); break;
+    case E_WEASEL:
+        for (int i = 0; i < 4; i++) { float s = idle ? 0 : sinf(t + (i & 1 ? PI : 0) + (i > 1 ? 0.7f : 0)) * 3.5f, a = i < 2 ? -7.f + i * 2 : 4.f + (i - 2) * 2; L(a, 1, a + s, 5.5f, 3, INK); L(a, 1, a + s, 5, 1.6f, C(168, 88, 48)); }
+        drawArt(WEASEL_ART, 28, 10, x, y, face, ang, flash);
+        if (idle) L(8, -1.5f, 10.5f, -1.5f, 1.2f, INK); break;
+    case E_SPIDER:
+        for (int s = -1; s <= 1; s += 2) for (int i = 0; i < 4; i++) {
+            float w = idle ? 0 : sinf(t + i * 1.7f + s) * 1.6f, kx = s * (4.f + i * 1.6f), kn = idle ? -3.f - i * 0.6f : -5.f - (i & 1) * 1.5f, ex = s * (4.5f + i * 2.4f) + w;
+            L(s * 2.f, 0, kx, kn, 1.5f, C(166, 138, 126)); L(kx, kn, ex, idle ? 2.5f : 5.5f, 1.4f, C(126, 100, 104));
+        }
+        O(-3, -1, 5, INK); O(-3, -1, 4, C(232, 212, 186)); O(-4, -2.4f, 1.6f, C(255, 246, 226)); O(-3, 1, 1.5f, C(190, 70, 74));
+        O(3, 0.5f, 3.7f, INK); O(3, 0.5f, 2.7f, C(206, 180, 160)); O(4.2f, -0.4f, 0.8f, C(255, 50, 50)); O(4.6f, 1.6f, 0.8f, C(255, 50, 50)); O(2.4f, -0.6f, 0.7f, C(255, 50, 50)); break;
+    case E_BAT:
+        if (idle) { for (int s = -1; s <= 1; s += 2) { float br = sinf(t * 0.2f) * 0.4f; triFill(x, y - 5, x + s * (4.6f + br), y - 3, x + s * 1.f, y + 6, flash ? W1 : s < 0 ? C(120, 66, 122) : C(150, 86, 146)); } circleFill(x, y + 5, 2.6f, INK); circleFill(x, y + 5, 1.8f, flash ? W1 : C(186, 116, 170)); pset(fl0(x) - 1, fl0(y) + 7, INK); pset(fl0(x) + 1, fl0(y) + 7, INK); break; }
+        for (int s = -1; s <= 1; s += 2) {
+            float f = sinf(t * 1.4f) * 6; u32 c = flash ? W1 : s < 0 ? C(120, 66, 122) : C(150, 86, 146);
+            lineThick(x + s * 2.f, y - 1, x + s * 7.f, y - 2 - f * 0.8f, 3, INK); lineThick(x + s * 7.f, y - 2 - f * 0.8f, x + s * 13.f, y + 1 - f * 0.3f, 3, INK);
+            triFill(x + s * 2.f, y - 1, x + s * 7.f, y - 2 - f * 0.8f, x + s * 5.f, y + 4 - f * 0.3f, c); triFill(x + s * 7.f, y - 2 - f * 0.8f, x + s * 13.f, y + 1 - f * 0.3f, x + s * 5.f, y + 4 - f * 0.3f, c);
+        }
+        triFill(x - 4, y - 7, x - 1, y - 3, x - 4, y - 1, INK); triFill(x + 4, y - 7, x + 1, y - 3, x + 4, y - 1, INK); circleFill(x, y, 4.2f, INK); circleFill(x, y, 3.2f, flash ? W1 : C(186, 116, 170));
+        rectFill(fl0(x) - 2, fl0(y) - 1, 1, 2, C(255, 230, 90)); rectFill(fl0(x) + 1, fl0(y) - 1, 1, 2, C(255, 230, 90)); pset(fl0(x) - 1, fl0(y) + 2, W1); pset(fl0(x) + 1, fl0(y) + 2, W1); break;
+    }
+}
+static void drawCrate(float x, float y, bool open, float t) {
+    int ix = fl0(x), iy = fl0(y); rectFill(ix - 7, iy - 5, 15, 11, INK); rectFill(ix - 6, iy - 4, 13, 9, C(156, 98, 54)); rectFill(ix - 6, iy - 4, 13, 1, C(206, 144, 84)); rectFill(ix - 6, iy + 1, 13, 1, C(110, 68, 46));
+    if (open) { rectFill(ix - 5, iy - 5, 11, 4, C(34, 22, 36)); return; }
+    rectFill(ix - 7, iy - 7, 15, 4, INK); rectFill(ix - 6, iy - 6, 13, 2, C(206, 144, 84)); rectFill(ix - 1, iy - 5, 3, 4, C(255, 214, 90)); glow(x, y - 3, 13 + sinf(t * 4) * 2, C(255, 200, 90), 0.4f);
+}
+
 // ---- weapons ----
-enum { W_TURNIP, W_ACORN, W_PEPPER, W_DRILL, W_SEED, W_TNT, W_AUGER, W_ROPE, W_PACK, WEAPONS };
-static const char* const WNAME[WEAPONS] = { "Turnip Rocket", "Acorn Grenade", "Pepper Gun", "Drill Rocket", "Seed Bomb", "Dynamite", "Auger", "Root Rope", "Dirt Packer" };
-static const int WAMMO[WEAPONS] = { -1, -1, 4, 3, 2, 1, 4, -1, -1 };
+enum { W_PEPPER, W_TURNIP, W_ACORN, W_DRILL, W_SEED, W_TNT, W_AUGER, W_ROPE, W_PACK, WEAPONS };
+static const char* const WNAME[WEAPONS] = { "Pepper Gun", "Turnip Rocket", "Acorn Grenade", "Drill Rocket", "Seed Bomb", "Dynamite", "Auger", "Root Rope", "Dirt Packer" };
+static const int WAMMO[WEAPONS] = { -1, -1, -1, 5, 3, 2, 5, -1, -1 }, WCOOL[WEAPONS] = { 26, 45, 45, 50, 60, 60, 20, 0, 0 };
 
 // about 14 pixels long, pointing along a
 static void drawItem(int w, float x, float y, float a, float t) {
@@ -167,7 +245,10 @@ static inline u32 mul(u32 c, int k) { return ((((c & 0xFF00FF) * k) >> 8) & 0xFF
 static inline u32 mixi(u32 a, u32 b, int k) { return (mul(a, 256 - k) & 0xFFFFFF) + (mul(b, k) & 0xFFFFFF) + 0xFF000000u; }
 
 // The ground, 64 pixels at a time. Edges and shadows are the masks shifted by a pixel or a few and combined.
-static void drawGround(int camx, int camy, float water, float time) {
+static void drawGround(int camx, int camy, float time) {
+    static float wave[W + 64], wave2[1024];
+    for (int x = 0; x < W; x++) wave[x] = sinf((x + camx) * 0.037f + time * 0.5f) * 4;
+    for (int i = 0; i < 1024; i++) wave2[i] = sinf((i + camx) * 0.029f - time * 0.8f) * 4;
     for (int y = 0; y < H; y++) {
         int wy = y + camy; if (wy >= WH + 400) break; u32* out = &FB[y * W];
         if (wy >= 0 && wy < WH) for (int x = 0; x < W; x += 64) {
@@ -184,11 +265,16 @@ static void drawGround(int camx, int camy, float water, float time) {
             }
             for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = bk[i]; if (burn & bit) c = mul(c, 176); if (sh & bit) c = mul(c, 160); out[x + i] = c; }
         }
-        // ground water fills whatever is open below its level
-        if (wy > water - 4) for (int x = 0; x < W; x++) {
-            int wx = x + camx; float top = water + sinf(wx * 0.05f + time * 2) * 1.6f + sinf(wx * 0.021f - time * 1.3f) * 1.4f;
-            if (wy < top || g_solid.get(wx, wy)) continue; int d = wy - (int)top;
-            out[x] = d < 2 ? C(196, 234, 232) : mixi(out[x], d < 9 ? C(74, 160, 184) : C(38, 96, 146), d < 9 ? 176 : 214);
+        // fog of war: caves nobody has opened are drifting murk, and it seeps a little into the earth around them
+        if (wy >= 0 && wy < WH) for (int x = 0; x < W; x += 64) {
+            int wx = x + camx; u64 f = g_fog.get64(wx, wy), n1 = g_fog.get64(wx - 2, wy) | g_fog.get64(wx + 2, wy) | g_fog.get64(wx, wy - 2) | g_fog.get64(wx, wy + 2);
+            u64 n2 = g_fog.get64(wx - 5, wy) | g_fog.get64(wx + 5, wy) | g_fog.get64(wx, wy - 5) | g_fog.get64(wx, wy + 5);
+            for (u64 v = f; v; v &= v - 1) {
+                int i = ctz(v); if (x + i >= W) break; float w = wave[x + i] + wave2[(x + i + wy * 2 + 4096) & 1023] + sinf(wy * 0.09f + time * 0.6f) * 3;
+                int k = (int)(7 + w) - BAYER[(wy & 3) * 4 + ((wx + i) & 3)]; out[x + i] = k > 5 ? C(50, 38, 66) : k > 0 ? C(34, 25, 48) : C(22, 15, 34);
+            }
+            u64 even = (wy + wx) & 1 ? 0xAAAAAAAAAAAAAAAAull : 0x5555555555555555ull; n1 &= ~f; n2 &= ~f & ~n1 & even;
+            for (u64 v = (n1 | n2) & g_solid.get64(wx, wy); v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = mixi(out[x + i], C(22, 15, 34), 150); }
         }
     }
 }

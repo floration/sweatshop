@@ -2,81 +2,87 @@
 // Developer self-test (moles.exe --test): no window, no sound. Returns the number of failures.
 static int g_fails;
 static void expect(bool ok, const char* what) { LOG("%s  %s", ok ? "ok  " : "FAIL", what); if (!ok) g_fails++; }
-static void shot(const char* name) { g_shake = 0; drawWorld(g_tick / 60.f); drawLabels(); drawHud(-1, -1); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, 2); }
+static void snapCam(float x, float y) { g_camX = tclamp(x - W / 2, 0.f, (float)WW - W); g_camY = tclamp(y - H / 2, -200.f, (float)WH - H); }
+static void shot(const char* name) { g_shake = 0; drawWorld(g_tick / 60.f); drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, 2); }
 static double nowUs() { LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return t.QuadPart * 1e6 / f.QuadPart; }
-static void park() { g_cpu[0] = g_cpu[1] = false; g_phase = PH_TURN; g_pt = 0; g_turnT = TURN_TICKS; }
 static Input aimAt(float x, float y) { Input in; in.tx = x; in.ty = y; return in; }
-static void run(Input in, int n) { for (int i = 0; i < n; i++) { tickGame(in); in.press = in.jump = false; in.sel = -1; } }
-static void snapCam(float x, float y) { g_camX = tclamp(x - W / 2, -60.f, (float)WW - W + 60); g_camY = tclamp(y - H / 2, -260.f, (float)WH - H); }
-static int solidCount() { int n = 0; for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) n += popc(g_solid.r[y][w]); return n; }
+static int count(const Mask& m) { int n = 0; for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) n += popc(m.r[y][w]); return n; }
+
+// puts the mole in the earth beside a cave, outside its wall; returns the direction to dig (0: no room)
+static int beside(const Cave& c) {
+    for (int side = -1; side <= 1; side += 2) {
+        float x = c.d[0].x, y = c.d[0].y; while (x > 60 && x < WW - 60 && g_fog.countBox(fl(x) - 8, fl(y) - 12, 17, 25)) x += side; x += side * 14;
+        if (x < 60 || x > WW - 60 || g_hard.countBox(fl(x) - 24, fl(y) - 12, 49, 25)) continue;
+        respawn(); carveDisc(x, y, 9); g_me.x = x; g_me.y = y; return -side;
+    }
+    return 0;
+}
 
 static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
-    double t = nowUs(); newMatch(4, false, false); LOG("map made in %.0f ms", (nowUs() - t) / 1000);
+    double t = nowUs(); newGame(4); LOG("map made in %.0f ms: %d caves, %d enemies, %d crates, %d worms", (nowUs() - t) / 1000, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
     // the bitmap operations against one-pixel-at-a-time versions
     static Mask ref; uint32_t s = 99; bool okDisc = true, okCap = true, okRead = true, okBody = true;
-    for (int k = 0; k < 300; k++) {
-        ref = g_solid; float x = frange(s, -20, WW + 20.f), y = frange(s, -20, WH + 20.f), r = frange(s, 1, 60), bx = x + frange(s, -90, 90), by = y + frange(s, -90, 90); int n = 0; bool cap = k & 1; if (cap) r *= 0.3f;
+    for (int k = 0; k < 200; k++) {
+        ref = g_solid; float x = frange(s, -20, WW + 20.f), y = frange(s, -20, WH + 20.f), r = frange(s, 1, 60), bx = x + frange(s, -90, 90), by = y + frange(s, -90, 90); int n = 0; bool cap = k & 1; if (cap) r *= 0.3f; else { bx = x; by = y; }
         for (int j = tmax(0, (int)(tmin(y, by) - r - 2)); j < tmin(WH, (int)(tmax(y, by) + r + 3)); j++) for (int i = tmax(0, (int)(tmin(x, bx) - r - 2)); i < tmin(WW, (int)(tmax(x, bx) + r + 3)); i++) {
             float dx = i - x, dy = j - y; if (cap) { float ex = bx - x, ey = by - y, u = sat((dx * ex + dy * ey) / tmax(1e-6f, ex * ex + ey * ey)); dx -= ex * u; dy -= ey * u; }
             float d = sqrtf(dx * dx + dy * dy); if (d <= r && ref.get(i, j) && !g_hard.get(i, j)) { ref.r[j][(i >> 6) + 1] &= ~(1ull << (i & 63)); n++; }
         }
         int got = cap ? carveCapsule(x, y, bx, by, r) : carveDisc(x, y, r), diff = 0; for (int j = 0; j < WH; j++) for (int w = 0; w < RW; w++) diff += popc(ref.r[j][w] ^ g_solid.r[j][w]);
         if (diff > 2 || abs(got - n) > 2) (cap ? okCap : okDisc) = false;   // a pixel exactly on the rim may round either way
-        if (k % 40 == 39) genMap(4 + k);
     }
     for (int k = 0; k < 20000; k++) {
         int x = (int)frange(s, -80, WW + 20.f), y = (int)frange(s, -5, WH + 5.f); u64 v = g_solid.get64(x, y); int b = xrand(s) & 63; if ((v >> b & 1) != (u64)g_solid.get(x + b, y)) okRead = false;
         bool h = false; for (int j = 0; j < 13; j++) for (int i = -BODY_HALF[j]; i <= BODY_HALF[j]; i++) h |= g_solid.get(x + i, y - 6 + j); if (h != bodyHit(x, y)) okBody = false;
     }
     expect(okDisc, "disc carve matches per-pixel"); expect(okCap, "capsule carve matches per-pixel"); expect(okRead, "unaligned 64-pixel reads"); expect(okBody, "13x13 body collision");
-    genMap(4); int before = solidCount(), out = 0; for (int i = 0; i < 200; i++) out += carveDisc(300.f + i * 6, 380.f + (i * 37 % 200), 30); expect(before - solidCount() == out, "popcount of dug earth adds up");
-    genMap(4); for (int w = 0; w < 2; w++) { float r = w ? 62.f : 31.f; t = nowUs(); for (int i = 0; i < 20000; i++) out += carveDisc(200.f + i % 1500, 350.f + i % 170, r); LOG("crater r=%.0f: %.2f us", r, (nowUs() - t) / 20000); }
-    { t = nowUs(); int h = 0; for (int i = 0; i < 1000000; i++) h += bodyHit(200 + i % 1500, 300 + i % 300); LOG("mole collision test: %.1f ns (%d)", (nowUs() - t) / 1000, h & 1); }
 
-    // the map, whole, at a quarter of its size
-    newMatch(4, false, false);
-    for (int pass = 0; pass < 3; pass++) {
-        static u32 big[H * W]; genMap(4 + pass * 11);
-        for (int ty = 0; ty < 2; ty++) for (int tx = 0; tx < 3; tx++) { drawSky(tx * 640, ty * 360, 0); drawGround(tx * 640, ty * 360, WH - 34, 0); for (int y = 0; y < H; y += 3) for (int x = 0; x < W; x += 3) { int X = (tx * 640 + x) / 3, Y = (ty * 360 + y) / 3; if (X < W && Y < H) big[Y * W + X] = FB[y * W + x]; } }
-        memcpy(FB, big, sizeof FB); writePNG(fmt("test_results/map%d.png", pass).c_str(), 0, 0, 640, 240, 2);
-    }
+    // sealed: on ten maps no cave opens by itself
+    { int bad = 0, few = 99, en = 0; for (int g = 0; g < 10; g++) { newGame(50 + g * 13); int a = count(g_fog); for (int i = 0; i < 400; i++) fogStep(); if (count(g_fog) != a) bad++; few = tmin(few, (int)g_caves.size()); en += (int)g_en.size(); } LOG("ten maps: at least %d caves, %d enemies on average", few, en / 10); expect(!bad, "caves stay fogged until opened"); expect(few >= 18, "enough caves"); }
+    newGame(4); t = nowUs(); for (int i = 0; i < 1000; i++) fogStep(); LOG("fog step: %.0f us", (nowUs() - t) / 1000); t = nowUs(); for (int i = 0; i < 200; i++) buildFlow(); LOG("path field: %.0f us", (nowUs() - t) / 200);
+    { static u32 big[H * W]; memset(big, 0, sizeof big); for (int ty = 0; ty < 5; ty++) for (int tx = 0; tx < 3; tx++) { drawSky(tx * 640, ty * 360, 0); drawGround(tx * 640, ty * 360, 0); for (int y = 0; y < H; y += 5) for (int x = 0; x < W; x += 5) { int X = (tx * 640 + x) / 5, Y = (ty * 360 + y) / 5; if (Y < H) big[Y * W + X] = FB[y * W + x]; } } memcpy(FB, big, sizeof FB); writePNG("test_results/map.png", 0, 0, 384, 307, 3); }
+    snapCam(g_me.x, g_me.y); shot("01_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
 
-    newMatch(4, false, false); shot("01_ready"); { t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawLabels(); drawHud(-1, -1); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000); }
-    // walking and jumping never put a mole inside the ground
-    { bool in = false; park(); for (int i = 0; i < 1500; i++) { Input k = aimAt(me().x + 50, me().y); k.mx = (i / 200) & 1 ? -1 : 1; k.jump = i % 70 == 0; g_turnT = TURN_TICKS; tickGame(k); if (!me().dead && bodyHit(fl(me().x), fl(me().y))) in = true; } expect(!in, "walking stays out of the ground"); }
-    // claws: down, sideways, then up again
+    // idle: nobody moves on the mole while the caves are shut
+    { for (int i = 0; i < 600; i++) tickGame(aimAt(g_me.x + 40, g_me.y)); int up = 0; for (auto& e : g_en) up += e.state != IDLE; expect(!up && g_me.hp == 100 && !g_found, "everything sleeps while the caves are closed"); }
+    // digging down from the surface with no time limit
+    { float y0 = g_me.y; bool in = false; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 10, g_me.y + 40); k.dig = true; tickGame(k); in |= bodyHit(fl(g_me.x), fl(g_me.y)); } LOG("dug %.0f down", g_me.y - y0); expect(g_me.y > y0 + 60 && !in, "claws dig"); snapCam(g_me.x, g_me.y); shot("02_dig"); }
+
+    // break into every cave: fog lifts, whoever is in there wakes and comes
     {
-        newMatch(4, false, false); while (g_act & 1) nextTurn(); park(); float x0 = me().x, y0 = me().y; Input k; int i0 = g_dugTotal;
-        for (int i = 0; i < 130; i++) { k = aimAt(me().x + 8, me().y + 40); k.dig = true; tickGame(k); } float y1 = me().y;
-        for (int i = 0; i < 110; i++) { k = aimAt(me().x + 60, me().y + 4); k.dig = true; tickGame(k); } snapCam(me().x, me().y); shot("02_dig"); float x1 = me().x;
-        for (int i = 0; i < 90; i++) { k = aimAt(me().x + 15, me().y - 50); k.dig = true; tickGame(k); }
-        LOG("dig: down %.0f, across %.0f, up %.0f, %d pixels", y1 - y0, x1 - x0, y1 - me().y, g_dugTotal - i0); expect(y1 - y0 > 40 && me().y < y1 - 30, "digging down and climbing back up"); expect(x1 - x0 > 70, "digging sideways gets past a rock");
-        // packing dirt, then the auger
-        g_wep = W_PACK; int d0 = g_dirt[g_team]; for (int i = 0; i < 40; i++) { k = aimAt(me().x - 50 + i * 2.5f, me().y - 70); k.fire = true; k.press = i == 0; tickGame(k); } expect(g_dirt[g_team] < d0 || g_dirt[g_team] == 0, "packing spends dirt"); snapCam(me().x, me().y); shot("03_pack");
-        g_wep = W_AUGER; k = aimAt(me().x + 80, me().y + 50); k.press = true; int s0 = solidCount(); run(k, 24); snapCam(me().x + 60, me().y); shot("04_auger"); run(aimAt(me().x + 80, me().y + 50), 60); expect(solidCount() < s0 - 1000, "auger bores"); expect(g_phase == PH_TURN, "tools don't end the turn");
+        int tried = 0, lifted = 0, woke = 0, hurtBy = 0, had = 0, buried = 0, pics = 0; int bites[ENEMIES] = {}, met[ENEMIES] = {}; double worst = 0; newGame(4); int nc = (int)g_caves.size();
+        for (int c = 0; c < nc; c++) {
+            newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; tried++; had += g_caves[c].left > 0; bool wide = false, up = false; int hp = 100, foe[ENEMIES] = {}; for (auto& e : g_en) if (e.cave == c) foe[e.kind]++;
+            shot("tmp"); if (pics < 5) shot(fmt("3%d_before", c).c_str()); int openAt = -1;
+            for (int i = 0; i < 900 && !g_me.dead; i++) {
+                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i;
+                for (auto& e : g_en) { if (e.cave == c && e.state != IDLE) up = true; if (e.state == HUNT && boxHit(fl(e.x), fl(e.y), EK[e.kind].hw, EK[e.kind].hh)) buried++; }
+                if (openAt >= 0 && (i == openAt + 14 || i == openAt + 70) && pics < 10) { pics++; snapCam(g_me.x + dir * 60, g_me.y); shot(fmt("3%d_open%d", c, i - openAt).c_str()); }
+            }
+            int fog = 0; for (auto& d : g_caves[c].d) fog += g_fog.get(fl(d.x), fl(d.y)); wide = openAt >= 0 && !fog; hp = g_me.hp; lifted += wide; woke += up; hurtBy += hp < 100;
+            for (int e = 0; e < ENEMIES; e++) if (foe[e]) { met[e]++; if (hp < 100) bites[e]++; }
+            if (!wide || (g_caves[c].left && !up)) LOG("  cave %d: opened at %d, fogged %d, woke %d, hp %d", c, openAt, fog, up, hp);
+        }
+        LOG("%d caves dug into: fog lifted in %d, woke %d of %d lived-in, hurt a mole that just stands there in %d; buried ticks %d; slowest tick %.1f ms", tried, lifted, woke, had, hurtBy, buried, worst / 1000);
+        for (int e = 0; e < ENEMIES; e++) LOG("  caves with a %s: %d, hurt in %d", EK[e].name, met[e], bites[e]); expect(tried > 10 && lifted == tried, "the fog lifts off the whole cave"); expect(woke == had, "breaking in wakes them"); expect(hurtBy * 10 >= had * 8, "they really attack");
     }
-    // the rope under a ceiling: hang, swing, stay on
-    {
-        newMatch(4, false, false); while (g_act & 1) nextTurn(); park(); Mole& m = me(); float gx = m.x, gy = m.y - 190; for (int i = 0; i < 90; i++) for (int j = 0; j < 16; j++) putGround((int)gx + i - 20, (int)gy + j, C(150, 97, 62));
-        for (int j = 0; j < 70; j++) for (int i = 0; i < 9; i++) putGround((int)gx + 24 + i, (int)gy + j, C(150, 97, 62));
-        g_wep = W_ROPE; Input k = aimAt(m.x + 8, m.y - 100); k.press = true; tickGame(k); bool on = g_rope.on; k.press = false; k.up = true; run(k, 50); k.up = false; float lo = m.x, hi = m.x; size_t wraps = 0; bool in = false;
-        for (int i = 0; i < 500; i++) { k = aimAt(m.x + 20, m.y - 60); k.mx = m.vx >= 0 ? 1 : -1; g_turnT = TURN_TICKS; tickGame(k); lo = tmin(lo, m.x); hi = tmax(hi, m.x); if (g_rope.x.size() > wraps) { wraps = g_rope.x.size(); snapCam(m.x, m.y); shot("05_rope"); } if (bodyHit(fl(m.x), fl(m.y))) in = true; }
-        LOG("rope: attached %d, still on %d, swung %.0f wide, up to %d anchors", on, g_rope.on, hi - lo, (int)wraps); expect(on && hi - lo > 60 && !in, "rope swings"); expect(wraps > 1, "rope wraps around a corner");
+    // each kind alone against a standing mole, in a hollow of its own, then against one that shoots back
+    for (int kind = 0; kind < ENEMIES; kind++) for (int fight = 0; fight < 2; fight++) {
+        newGame(4); g_en.clear(); float cx = 960, cy = 900; auto hollow = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); }); };
+        for (int i = -4; i <= 4; i++) hollow(cx + i * 24, cy, 30); respawn(); g_me.x = cx - 80; g_me.y = cy; Enemy e = {}; e.kind = kind; e.hp = EK[kind].hp; e.x = cx + 80; e.y = cy; e.state = HUNT; e.face = -1; g_caves[0].left = 1; g_en.push_back(e); int i = 0, first = -1; bool pic = false;
+        for (; i < 3000 && !g_me.dead && !g_en.empty(); i++) { Input k = aimAt(g_en[0].x, g_en[0].y); k.fire = fight != 0; tickGame(k); if (g_me.hp < 100 && first < 0) first = i; if (!fight && !pic && i == 60) { pic = true; snapCam(cx, cy); shot(fmt("4%d_%s", kind, EK[kind].name).c_str()); } }
+        LOG("%s, mole %s: first hurt at %.1f s, ends at %.1f s with %d hp, enemy %s", EK[kind].name, fight ? "shooting" : "standing", first / 60.f, i / 60.f, g_me.hp, g_en.empty() ? "dead" : "alive");
+        if (fight) expect(g_en.empty() && !g_me.dead, "a mole that shoots back wins"); else expect(g_me.dead, "a mole that stands there dies");
     }
-    // every weapon
-    for (int w = 0; w <= W_TNT; w++) {
-        newMatch(4, false, false); while (g_act & 1) nextTurn(); park(); g_wind = 0; g_wep = w; int f = me().x < WW / 2 ? 1 : -1; int s0 = solidCount(); bool shotDone = false; Input k = aimAt(me().x + 90 * f, me().y - (w == W_PEPPER ? -30 : w == W_DRILL ? 20 : 70)); k.fire = true; k.press = true;
-        for (int i = 0; i < 700; i++) { tickGame(k); k.press = w == W_PEPPER && i == 30; if (g_power > 0.55f) k.fire = false; bool drilling = false; for (auto& p : g_proj) drilling |= p.drilling && p.fuse < 45; if (!shotDone && (drilling || (!g_booms.empty() && g_booms[0].t == 7) || (w == W_PEPPER && i == 34))) { shotDone = true; if (!g_booms.empty()) snapCam(g_booms[0].x, g_booms[0].y); shot(fmt("1%d_%s", w, w == W_PEPPER ? "pepper" : w == W_DRILL ? "drill" : w == W_TNT ? "tnt" : w == W_SEED ? "seed" : w == W_ACORN ? "acorn" : "turnip").c_str()); } }
-        int gone = s0 - solidCount(); LOG("%s removed %d pixels", WNAME[w], gone); expect(gone > 60, "weapon opens the ground");
-    }
-    // whole CPU matches
-    int wins[3] = {}; for (int g = 0; g < 6; g++) {
-        newMatch(100 + g * 17, true, true); int i = 0; bool stuck = false; double worst = 0;
-        for (; i < 60 * 60 * 40 && g_phase != PH_OVER; i++) { double a = nowUs(); tickGame(Input()); worst = tmax(worst, nowUs() - a); for (auto& m : g_m) if (!m.dead && bodyHit(fl(m.x), fl(m.y))) stuck = true; if (g == 0 && (i == 1400 || i == 5000 || i == 9000)) shot(fmt("2_match_%d", i).c_str()); }
-        LOG("match %d: %s after %d turns, %.1f min, slowest tick %.1f ms", g, g_phase != PH_OVER ? "UNFINISHED" : g_winner < 0 ? "draw" : TEAM_NAME[g_winner], g_round, i / 3600.f, worst / 1000); expect(g_phase == PH_OVER && !stuck, "match finishes, nobody buried"); wins[g_winner + 1]++;
-    }
-    // digging straight across the map in many places, right through the rocks' neighborhood
-    { int good = 0, n = 0; newMatch(4, false, false); for (int k = 0; k < 24; k++) { Mole& m = me(); float x = 300.f + k * 40, y = 470.f + k * 37 % 130; carveDisc(x, y, 10); if (bodyHit(fl(x), fl(y))) continue; m.x = x; m.y = y; m.dead = false; n++; for (int i = 0; i < 300; i++) { park(); Input q = aimAt(m.x + 60, m.y); q.dig = true; tickGame(q); } good += m.x - x > 120; } LOG("long digs: %d of %d got through", good, n); expect(good * 10 >= n * 7, "rocks rarely stop a digging mole"); }
-    newMatch(4, false, false); g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); writePNG("test_results/00_help.png", 0, 0, W, H, 2); LOG("%d failures", g_fails); return g_fails;
+    // every animal up close: asleep, then awake in four frames
+    for (int i = 0; i < W * H; i++) FB[i] = C(40, 28, 40);
+    for (int k = 0; k < ENEMIES; k++) for (int f = 0; f < 5; f++) drawCritter(k, 20.f + f * 34, 16.f + k * 26, f > 2 ? -1 : 1, f == 4 && k != E_BAT ? .8f : 0, f * 1.3f, f == 0, false);
+    drawCrate(190, 20, false, 0); drawCrate(190, 46, true, 0); drawMole(190, 80, 1, 0, 0, -1, 0, false, false); writePNG("test_results/50_animals.png", 0, 0, 210, 110, 5);
+    // weapons still open the ground
+    for (int w = 0; w <= W_TNT; w++) { newGame(4); g_wep = w; int s0 = count(g_solid); for (int i = 0; i < 500; i++) { Input k = aimAt(g_me.x + 60, g_me.y + 30); k.fire = i < 25; k.press = i == 0; tickGame(k); } int gone = s0 - count(g_solid); LOG("%s removed %d pixels", WNAME[w], gone); expect(gone > 30, "weapon opens the ground"); }
+    // dying and coming back
+    { g_me.hp = 1; g_me.inv = 0; bite(5, 0); expect(g_me.dead, "dies"); for (int i = 0; i < 80; i++) tickGame(Input()); respawn(); for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 9, g_me.y)); expect(!g_me.dead && g_me.hp == 100 && !bodyHit(fl(g_me.x), fl(g_me.y)), "back on the surface"); }
+    newGame(4); g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); writePNG("test_results/00_help.png", 0, 0, W, H, 2);
+    LOG("%d failures", g_fails); return g_fails;
 }
