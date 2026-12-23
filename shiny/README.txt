@@ -138,6 +138,16 @@ sends as many rays as fit, up to 512 through every pixel: a faster card gets a c
 usable. A stone that holds still gets about twice the time of a turning one. The shop and the small stones step between 1, 2, 4
 and 8 rays a pixel the same way. STONE RAYS in the settings is on Auto; the other choices set a lower limit on the most it
 may use, for a quieter fan. The side-by-side walls, the light map and the shop use the quick version (three colors per ray).
+How it keeps up: a ray leaving a facet guesses the next one from a table and walks from neighbor to neighbor to be sure, instead
+of asking every facet; the same table knows which claws could be in its way. The room is drawn once into a map of every
+direction. A pixel starts its next ray soon after one ends, without waiting for its neighbors, and every kind of stone gets
+its own tracer without the parts it does not need (made in the background the first time, so a new kind of stone can start a
+little slower). The first, plain tracer is still in the game's tests, which check that both come to the same picture.
+SMOOTHING in the settings takes the grain out while there are still few rays, as denoisers in 3D programs do, but without
+machine learning: each pixel is averaged with others that look through the same facets and differ by no more than their own
+measured grain. What it took out by mistake is put back where that shows. It fades as the rays add up and is gone after eight
+thousand, so the finished picture is untouched. Before that it can soften very fine sparkle a little. It only works on the
+traced stones, not on the light they throw on the table. The light map and the walls of stones do not need it.
 On the table, light also runs the other way: photons leave the lamp, one wavelength each, go through the stone by the same
 rules, and light whatever they land on, up to four million a frame on a fast card. They are counted, and at every wavelength the
 light that came in equals what landed, left and was soaked up. A stone that bends nothing leaves the table looking as if it
@@ -161,7 +171,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Seventeen hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Eighteen hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
