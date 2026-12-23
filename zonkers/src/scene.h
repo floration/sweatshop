@@ -45,14 +45,14 @@ struct Scene {
             cats.push_back({ p, rn(0, 6), 0, 0, 0, FUR[rnd32(r) & 3] });
         }
     }
-    void live(const Land& l, vec3 me, float speed, float dt) {
+    void live(const Land& l, vec3 me, float speed, float dt, float bang = 0) { // bang: a gun just went off
         for (Pigeon& b : pigeons) {
             vec3 d = delta(b.p, me);
             float L = len(d);
             if (L > 90) continue;
             b.t += dt;
             if (!b.up) {
-                if (L < 4 + speed * .35f) { // off they go
+                if (L < 4 + speed * .35f + bang * 17) { // off they go
                     b.up = true;
                     b.t = 0;
                     d.y = 0;
@@ -79,7 +79,7 @@ struct Scene {
             float L = len(d);
             if (L > 90) continue;
             c.t -= dt;
-            if (L < 6) c.go = 7, c.yaw = yawOf(d), c.t = 1.5f;
+            if (L < 6 + bang * 12) c.go = 7, c.yaw = yawOf(d), c.t = 1.5f;
             if (c.t < 0) {
                 c.t = rn(2, 6);
                 c.go = rnd01(r) < .5f ? 0 : 1.1f;
@@ -152,7 +152,8 @@ struct Scene {
             pit += sinf(f.time * 83) * .014f * sh;
             rl += sinf(f.time * 59) * .014f * sh;
         }
-        look(f, canon(cam), yaw, pit, rl, fovDeg * PI / 180 * (1 + .16f * fovK), w, h);
+        pit = clampf(pit + g.hand.punch, -1.55f, 1.55f);
+        look(f, canon(cam), yaw, pit, rl, fovDeg * PI / 180 * (1 + .16f * fovK) * lerpf(1, ARMS[g.hand.at].zoom, smooth(0, 1, g.hand.zoom)), w, h);
     }
 
     void world(FrameDesc& f, const Land& l) {
@@ -255,6 +256,12 @@ struct Scene {
                 D.put(f, W_ROCKET, scaled(turned(s.p, yaw, pit), W * clampf(len(delta(s.p, g.eye())) * .14f, .3f, 1)), W, MAT_TOY, 0, 1);
                 D.disc(o, v, rel, .35f, 0, V(1.4f, .7f, .25f), 0);
                 break;
+            case SH_PEBBLE: {
+                D.put(f, W_PEBBLE, scaled(turned(s.p, s.age * 11, s.age * 17), W * 2.6f), W * 1.3f, MAT_TOY, .1f, .3f);
+                vec3 d = norm(s.v);
+                D.line(o, rel - d * tmin(2.4f, s.age * len(s.v)), rel, .003f, .030f, s.cd < 2 ? V(1.3f, .8f, .3f) : V(.75f, .75f, .85f), 0, 1);
+                break;
+            }
             case SH_SPARK: D.disc(o, v, rel, .28f, 0, V(1.5f, .8f, 1.1f), 0); break;
             case SH_PAINT: D.put(f, W_PAINT, turned(s.p, s.spin, s.spin * .7f), W, MAT_TOY, 0, 1); break;
             case SH_BEE: D.put(f, W_BEE, scaled(turned(s.p, yaw, pit * .5f, sinf(s.age * 40) * .15f), W * clampf(len(delta(s.p, g.eye())) * .28f, .4f, 1.5f)), W, MAT_TOY, 0, .5f); break;
@@ -277,6 +284,19 @@ struct Scene {
         for (const Pick& q : g.picks) {
             vec3 rel = delta(q.p, v.cam);
             float d = len(rel), h = .06f * sinf(f.time * 3 + q.p.x), a = f.time * 2 + q.p.z;
+            if (q.kind == PK_CASE) {
+                float sw = q.down ? 0 : sinf(q.age * 1.3f) * .10f;
+                D.put(f, I_CASE, scaled(turned(q.p - V(0, .28f, 0), q.age * (q.down ? .4f : .7f), 0, sw), W * 1.15f), W, MAT_TOY, .12f + .12f * sinf(f.time * 6), 2);
+                vec3 top = q.p + V(sw * 6, 2.9f, 0);
+                if (!q.down) {
+                    D.put(f, Z_BALLOON, scaled(turned(top, q.age * .7f, 0, sw), W * 1.7f), BALLOONS[2], MAT_TOY, 0, 3);
+                    for (int s = -1; s <= 1; s += 2) D.line(o, delta(q.p + V(s * .4f, .1f, 0), v.cam), delta(top - V(0, .95f, 0), v.cam), .012f, .012f, V(.6f, .55f, .45f), 1, 2);
+                }
+                float far_ = smooth(4, 22, d); // for finding it, not for standing in it
+                for (int k = 0; k < 2; k++) D.line(o, rel, rel + V(0, 34, 0), .55f - k * .35f, .35f - k * .22f, V(.35f, .95f, 1.2f) * ((.24f + .26f * k) * (.18f + .82f * far_)), 0, 1);
+                D.light(f, rel + V(0, 1, 0), 7, V(.30f, .65f, .80f));
+                continue;
+            }
             if (d > 80) continue;
             vec3 p = q.p + V(0, h, 0);
             if (q.kind == PK_GEM) {
@@ -312,6 +332,9 @@ struct Scene {
                 D.put(f, I_PHONE, turned(s.p + V(ring, 0, ring), s.yaw, 0, ring), s.state == 2 ? W * .5f : W, MAT_TOY, 0, 3);
                 if (s.state < 2) D.light(f, rel + V(0, 1.7f, 0), 7, V(.45f, .70f, 1.0f));
                 if (ring != 0) D.disc(o, v, rel + V(0, 2.6f, 0), .8f + 10 * fabsf(ring), 6, V(.5f, .8f, 1.2f), 0);
+            } else if (s.kind == SP_TRAMP) {
+                float b = s.t < 1.2f ? sinf(s.t * 22) * expf(-s.t * 4) * .16f : 0;
+                D.put(f, I_TRAMP, scaled(turned(s.p, s.yaw), V(1, 1 + b, 1)), W, MAT_TOY, 0, 2);
             } else if (s.state == 1) { // a hydrant that lost its head
                 float k = smooth(14, 12, s.t);
                 for (int i = 0; i < 26; i++) {
@@ -321,6 +344,43 @@ struct Scene {
                 }
                 D.decal(o, v, l, s.p, 2.2f, 4 + .3f, V(.10f, .14f, .20f), .5f);
             }
+        }
+        for (const Game::Stand& s : g.stands)
+            if ((s.p.x != 0 || s.p.z != 0) && len(delta(s.p, v.cam)) < 90) D.put(f, I_STAND, turned(s.p, s.yaw), W, MAT_TOY, 0, 1.5f);
+        for (const Toy& q : g.toys) {
+            vec3 rel = delta(q.p, v.cam);
+            float d = len(rel);
+            if (d > (q.kind == TY_DUCK ? 100.0f : 55.0f)) continue;
+            static const vec3 TIN[4] = { { .90f, .22f, .18f }, { .22f, .48f, .82f }, { .98f, .72f, .16f }, { .32f, .66f, .34f } };
+            Xf m = turned(q.p, q.yaw + q.spin * .3f, q.spin);
+            if (q.kind == TY_DUCK) {
+                D.put(f, I_DUCK, scaled(m, W * 1.35f), W, MAT_TOY, .05f, .6f);
+                if (!q.hit) D.disc(o, v, rel + V(0, .2f, 0), .55f + D.px(v, d) * 2, 0, V(.32f, .24f, .05f) * (.7f + .3f * sinf(f.time * 3 + q.yaw)), 0);
+            } else
+                D.put(f, q.kind == TY_CAN ? I_CAN : I_BOTTLE, scaled(m, W * 1.25f), q.kind == TY_CAN ? TIN[(int)(q.yaw * 7) & 3] : W, MAT_TOY, 0, .4f);
+        }
+        for (const Shell& s : g.shells)
+            if (len(delta(s.p, v.cam)) < 25) D.put(f, W_SHELL, scaled(turned(s.p, s.yaw, s.rest ? 0 : s.spin), W * (1.5f * s.size)), W, MAT_TOY, 0, .1f);
+        for (const Hole& q : g.holes) {
+            vec3 rel = delta(q.p, v.cam);
+            if (len(rel) > 45) continue;
+            vec3 x = norm(cross(q.n, fabsf(q.n.y) > .9f ? V(1, 0, 0) : V(0, 1, 0))), y = cross(x, q.n);
+            float a = smooth(25, 20, q.age), r = .055f;
+            rel += q.n * (.0015f * len(rel));
+            D.quad(o, rel - x * r - y * r, rel + x * r - y * r, rel + x * r + y * r, rel - x * r + y * r, 0, V(.02f, .018f, .02f) * a, a);
+            if (q.age < .5f) D.disc(o, v, rel, .06f, 0, V(1.4f, .6f, .2f) * (1 - q.age * 2), 0);
+        }
+        for (const Alarm& a : g.alarms) { // all four corners at once
+            bool on = fmodf(a.t, .5f) < .27f;
+            float hot = smooth(4.5f, 6.5f, a.t);
+            vec3 rel = delta(a.p, v.cam), fw = dirFrom(a.yaw, 0), rt = V(cosf(a.yaw), 0, sinf(a.yaw));
+            if (on) {
+                for (int k = 0; k < 4; k++) D.disc(o, v, rel + V(0, .75f, 0) + rt * (k & 1 ? .75f : -.75f) + fw * (k & 2 ? 2.1f : -2.1f), .75f, 0, V(1.5f, .75f, .12f), 0);
+                D.light(f, rel + V(0, 1.6f, 0), 11, V(1.6f, .8f, .2f));
+            }
+            if (hot > 0) D.disc(o, v, rel + V(0, .9f, 0), 2.6f, 0, V(1.2f, .30f, .08f) * hot, 0);
+            float w = fmodf(a.t, 1.0f);
+            D.decal(o, v, l, a.p, 1 + w * 12, 6, V(1.1f, .7f, .2f) * (.5f * (1 - w)), 0);
         }
         for (const Zone& z : g.zones) {
             float a = z.life > 0 ? smooth(z.life, z.life - .5f, z.t) : 1, in = smooth(0, .15f, z.t);
@@ -430,9 +490,83 @@ struct Scene {
         for (int s = -1; s <= 1; s += 2) D.put(f, I_LID, mul(m, scaled(turned(V(s * -.44f, .51f, 0), s > 0 ? 0 : PI, 0, open * 2.4f), V(1, 1, 1))), V(1, 1, 1), MAT_TOY, 0, 1.5f);
     }
     // What you carry floats along beside you. Nobody is holding it, and that is on purpose.
+    bool scoped(const Game& g) const { return g.hand.at == AR_RIFLE && g.hand.zoom > .75f; }
+    void handGear(FrameDesc& f, const Game& g, const Xf& cam) { // the one you fire yourself. it floats too
+        const Hand& h = g.hand;
+        if (scoped(g)) return;
+        static const vec3 REST[AR_COUNT] = { { .165f, -.175f, -.50f }, { .175f, -.165f, -.47f }, { .165f, -.160f, -.40f }, { .175f, -.170f, -.44f } };
+        static const vec3 SIGHT[AR_COUNT] = { { .0f, -.150f, -.46f }, { 0, -.0690f, -.40f }, { 0, -.0780f, -.32f }, { 0, -.0880f, -.34f } };
+        static const vec3 TIP[AR_COUNT] = { { 0, .1f, 0 }, { 0, .046f, -.225f }, { 0, .028f, -.64f }, { 0, .030f, -.215f } };
+        const float z = smooth(0, 1, h.zoom), q = 1 - .85f * z, t = f.time, down = smooth(0, .3f, h.swap);
+        vec3 p = mix(REST[h.at], SIGHT[h.at], z);
+        p += V(-lagX * .55f + sinf(g.me.bob) * .010f * bobA, lagY * -.55f + sinf(t * 1.7f) * .004f + fabsf(cosf(g.me.bob)) * .011f * bobA - g.me.land * .05f, 0) * q;
+        p.y -= down * .26f;
+        float yaw = (-.03f + lagX * .5f) * q, pit = (.03f + lagY * .4f) * q - down * .8f, rl = (-lagX * .9f - .04f) * q;
+        const float u = h.load > 0 ? 1 - h.load / tmax(.01f, h.loadT) : 0, in = h.load > 0 ? smooth(0, .14f, u) * smooth(1, .86f, u) : 0;
+        static const float BACK[AR_COUNT] = { .01f, .055f, .085f, .020f }, UP[AR_COUNT] = { .05f, .42f, .16f, .045f };
+        p.z += h.kick * BACK[h.at] * (1 - .3f * z);
+        pit += h.kick * h.kick * UP[h.at] * (1 - .6f * z);
+        if (h.at == AR_REVOLVER) pit += in * (u < .45f ? .75f : .15f), rl -= in * .45f, p.x -= in * .05f;
+        if (h.at == AR_RIFLE) pit += in * .22f, rl += in * .35f, p.y += in * .02f;
+        if (h.at == AR_MP9) pit += in * .35f, rl += in * .40f, p.x -= in * .05f, p.y += in * .05f;
+        if (h.at == AR_SLING) p.x -= h.draw * .06f * q, p.y += h.draw * .035f * q, p.z -= h.draw * .07f, pit += .10f * h.draw, p.x += sinf(t * 47) * .0016f * smooth(.9f, 1, h.draw);
+        const Xf m = mul(cam, turned(p, yaw, pit, rl));
+        const float mad = h.frenzy > 0 ? .10f + .08f * sinf(t * 14) : h.good > 0 ? .05f : 0;
+        auto part = [&](int mesh, const Xf& x, vec3 tint = V(1, 1, 1)) { f.inst[1][mesh].push_back(makeInst(mul(m, x), tint, MAT_VIEW, mad, 0, 0)); };
+        part(ARMS[h.at].mesh, xfIdent());
+        if (h.at == AR_SLING) {
+            vec3 pouch = V(0, .098f - .02f * h.draw, .040f + .24f * h.draw - .13f * h.kick);
+            for (int s = -1; s <= 1; s += 2)
+                for (int k = 0; k < 2; k++) {
+                    vec3 a = V(s * .058f, .112f + k * .011f, .004f), b = pouch + V(s * .017f, k * .008f - .004f, 0), d = b - a;
+                    part(W_BAND, scaled(turned(a, yawOf(d), pitchOf(d)), V(.0045f, .0070f - .0025f * h.draw, len(d))), V(.80f, .24f, .15f));
+                }
+            part(W_BAND, scaled(turned(pouch + V(0, 0, .006f), 0), V(.038f, .024f, .007f)), V(.42f, .25f, .14f));
+            if (h.kick < .3f) part(W_PEBBLE, turned(pouch - V(0, 0, .008f), t * 0 + 1), V(1, 1, 1));
+        }
+        if (h.at == AR_REVOLVER) {
+            float open = h.load > 0 ? smooth(.05f, .16f, u) * smooth(.94f, .84f, u) : 0;
+            part(W_CYL, turned(V(-.040f * open, .036f - .012f * open, -.010f), 0, 0, h.spin + (h.load > 0 ? u * u * 26 : 0)));
+            if (h.load > 0 && u > .35f && u < .82f) { // six of them on their way in
+                float k = fmodf((u - .35f) / .47f * 6, 1.0f);
+                part(W_SHELL, turned(V(-.040f, .036f - .012f + .0132f, .10f - .07f * k), 0));
+            }
+        }
+        if (h.at == AR_RIFLE) {
+            float a = 0, back = 0;
+            if (h.bolt > 0) {
+                float k = 1 - h.bolt / .62f;
+                a = smooth(.18f, .32f, k) * smooth(.98f, .86f, k), back = smooth(.30f, .48f, k) * smooth(.86f, .62f, k);
+            }
+            if (h.load > 0) a = in, back = in;
+            part(W_BOLT, turned(V(0, .026f, .060f + .055f * back), 0, 0, 1.1f * a));
+            if (h.load > 0 && u > .15f && u < .85f) {
+                float k = fmodf((u - .15f) / .70f * 5, 1.0f);
+                part(W_SHELL, scaled(turned(V(0, .14f - .10f * k, .02f), 0), V(1.3f, 1.3f, 2.1f)));
+            }
+        }
+        if (h.at == AR_MP9) {
+            float out = 0;
+            if (h.load > 0) out = u < .5f ? smooth(.08f, .34f, u) : smooth(.80f, .56f, u);
+            if (out < .98f) part(W_MAG, turned(V(0, -.26f * out, .070f + .026f * out)));
+        }
+        if (h.flash > 0 && h.at != AR_SLING) {
+            vec3 rel = mul(m, TIP[h.at]) - f.view.cam;
+            float s = (h.at == AR_RIFLE ? .30f : h.at == AR_REVOLVER ? .15f : .12f) * (.6f + .4f * h.flash);
+            vec3 c = h.frenzy > 0 ? V(1.6f, .5f, 1.1f) : V(1.6f, .95f, .40f);
+            D.disc(f.fx, f.view, rel, s, 0, c * h.flash, 0);
+            for (int k = 0; k < 5; k++) {
+                float a = k * 1.257f + (hash2((int)(t * 60), k, 3) & 63) * .02f;
+                D.line(f.fx, rel, rel + (f.view.r * cosf(a) + f.view.u * sinf(a)) * (s * 1.25f) + f.view.f * (s * .5f), s * .13f, .002f, c * h.flash, 0, 1);
+            }
+            D.light(f, f.view.f * 1.4f, h.at == AR_RIFLE ? 14.0f : 10.0f, c * ((h.at == AR_MP9 ? .45f : .9f) * h.flash));
+        }
+    }
     void gear(FrameDesc& f, const Game& g) {
         const ViewDesc& v = f.view;
         Xf cam = { v.r, v.u, -v.f, v.cam };
+        handGear(f, g, cam);
+        if (scoped(g)) return;
         for (size_t i = 0; i < g.guns.size() && i < (size_t)SLOTS; i++) {
             const WSlot& w = g.guns[i];
             vec3 s = Game::slotAt((int)i);

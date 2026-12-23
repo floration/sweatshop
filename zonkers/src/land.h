@@ -92,6 +92,17 @@ enum MeshId {
     W_BEE,
     W_PIN,
     W_SHARD,
+    // the gun you fire yourself, and the bits of it that move
+    W_SLING,
+    W_BAND,
+    W_PEBBLE,
+    W_REVOLVER,
+    W_CYL,
+    W_RIFLE,
+    W_BOLT,
+    W_MP9,
+    W_MAG,
+    W_SHELL,
     // passives, pickups, furniture of the game itself
     P_SAUCE,
     P_COFFEE,
@@ -112,6 +123,12 @@ enum MeshId {
     I_BURGER,
     I_VENDING,
     I_PHONE,
+    I_CASE,
+    I_CAN,
+    I_BOTTLE,
+    I_DUCK,
+    I_STAND,
+    I_TRAMP,
     A_CAT,
     A_CATTAIL,
     A_BIRD,
@@ -156,6 +173,16 @@ enum MeshId {
     M_LAUNDRY,
     M_CRANE,
     M_HOOKLINE,
+    // yards and streets, put down by yards() once the world is on its feet
+    M_GRILL,
+    M_POOL,
+    M_HOOP,
+    M_PICNIC,
+    M_SWING,
+    M_MANHOLE,
+    M_SPRINK,
+    M_CONES,
+    M_BLIMP,
     M_COUNT
 };
 enum Mat { MAT_MODEL, MAT_WALL, MAT_SLAB, MAT_NEON, MAT_FLAT, MAT_ROCK, MAT_WATER, MAT_LEAF, MAT_TOY, MAT_CLOTH, MAT_VIEW, MAT_STONE }; // VIEW: a toy with no haze or shadow on it
@@ -930,8 +957,21 @@ struct Land {
         start = V(0, 0, 0);
         dress();
         flip();
+        yards();
     }
     void dress(); // dress.h
+    void yards();
+    // room for something r meters across, on ground that is flat enough and not on the road
+    bool openAt(vec3 p, float r_) const {
+        if (samp(road, p.x, p.z) < 4.6f + r_ || !walk(p.x, p.z) || groundN(p.x, p.z).y < .955f) return false;
+        bool ok = true;
+        vec3 q = V(p.x, ground(p.x, p.z) + .9f, p.z);
+        near_(q, r_ + .3f, [&](const Shape& s) {
+            vec3 n;
+            if (dist(s, delta(q, s.c), n) < r_) ok = false;
+        });
+        return ok;
+    }
 
     // Mirror the hanging world about its ceiling, so the ceiling is the ground and everything stands on it.
     void flip() {

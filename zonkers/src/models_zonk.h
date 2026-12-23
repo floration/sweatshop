@@ -636,6 +636,8 @@ inline void ModelBuilder::zonkers() {
     end(Z_LEG);
     bosses();
     gear();
+    arms();
+    yard();
 }
 
 inline void ModelBuilder::bosses() {

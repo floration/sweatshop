@@ -125,7 +125,8 @@ static void playFor(Bot& b, float until, bool godly) {
         if (P.g.mode == MD_BOX) P.g.closeBox();
         if (godly) P.g.me.hp = tmax(P.g.me.hp, P.g.me.maxHp * .5f);
         P.g.update(dt, b.play(P.g, dt));
-        P.s.live(P.g.land, P.g.me.pos, len(P.g.me.vel), dt);
+        P.s.live(P.g.land, P.g.me.pos, len(P.g.me.vel), dt, P.g.bang);
+        P.g.bang = 0;
         P.g.cues.clear();
     }
 }
@@ -187,6 +188,114 @@ static void shotGame(int st) {
     snprintf(n, sizeof n, "over%d", st);
     snap(P.f, n);
 }
+// Every gun at rest, going off, being reloaded and looked through
+static void shotGuns() {
+    P.place = 0;
+    P.startNight();
+    sendLand();
+    float uw = (float)R.W / R.uiScale(), uh = (float)R.H / R.uiScale();
+    Input in = {};
+    in.yaw = P.g.me.yaw;
+    in.pitch = .02f;
+    auto run = [&](int n) {
+        for (int i = 0; i < n; i++) {
+            P.fade = 0;
+            P.g.me.hp = P.g.me.maxHp;
+            P.g.spawnT = 5;
+            P.frame(1 / 60.0f, in, R.W, R.H, uw, uh, true);
+            in.trigger = in.load = false;
+            in.pick = 0;
+            P.g.cues.clear();
+        }
+    };
+    P.g.hand.have = AR_COUNT;
+    for (int a = 0; a < AR_COUNT; a++) {
+        char n[64];
+        auto pic = [&](const char* w) {
+            snprintf(n, sizeof n, "gun%d_%s", a, w);
+            snap(P.f, n);
+        };
+        in.pick = a + 1;
+        run(40);
+        pic("rest");
+        in.fire = in.trigger = true;
+        run(a == AR_SLING ? 34 : 2);
+        pic("fire");
+        in.fire = false;
+        run(a == AR_SLING ? 3 : a == AR_RIFLE ? 18 : 6);
+        pic("after");
+        run(60);
+        in.aim = true;
+        run(20);
+        pic("zoom");
+        in.aim = false;
+        run(20);
+        if (a == AR_SLING) continue;
+        in.load = true;
+        run((int)(ARMS[a].load * 60 * .25f));
+        pic("load1");
+        run((int)(ARMS[a].load * 60 * .35f));
+        pic("load2");
+        run(130);
+    }
+}
+// The things that stand around, each from close by
+static void shotToys() {
+    P.place = 0;
+    P.startNight();
+    P.g.rain = 0;
+    sendLand();
+    auto look = [&](vec3 p, float d, float up, float yaw, const char* name) {
+        FrameDesc& F = P.f;
+        F.clear();
+        F.time = 10;
+        F.air = airAt(.03f);
+        vec3 c = canon(p - dirFrom(yaw, 0) * d + V(0, up, 0)), t = delta(p + V(0, .6f, 0), c);
+        c.y = tmax(c.y, P.g.land.ground(c.x, c.z) + 1);
+        t = delta(p + V(0, .6f, 0), c);
+        P.s.look(F, c, yawOf(t), pitchOf(t), 0, .9f, R.W, R.H);
+        P.s.world(F, P.g.land);
+        P.s.night(F, P.g);
+        P.s.D.motes(F, P.g.land);
+        P.s.D.pickLights(F);
+        snap(F, name);
+    };
+    if (P.g.stands[0].p.x != 0) look(P.g.stands[0].p, 3.4f, 1.6f, P.g.stands[0].yaw + PI + .5f, "toy_stand");
+    for (const Spot& s : P.g.spots)
+        if (s.kind == SP_TRAMP) {
+            look(s.p, 4.5f, 2, 1, "toy_tramp");
+            break;
+        }
+    for (const Toy& q : P.g.toys)
+        if (q.kind == TY_DUCK) {
+            look(q.p, 2.6f, .5f, q.yaw + 2.6f, "toy_duck");
+            break;
+        }
+    static const int M[8] = { M_GRILL, M_POOL, M_HOOP, M_PICNIC, M_SWING, M_MANHOLE, M_SPRINK, M_CONES };
+    for (int k = 0; k < 8; k++) {
+        int n = 0;
+        const Thing* f = 0;
+        for (const Thing& t : P.g.land.things)
+            if (t.mesh == M[k]) n++, f = f ? f : &t;
+        LOG("yard mesh %d: %d", k, n);
+        char b[32];
+        snprintf(b, sizeof b, "toy_yard%d", k);
+        if (f) look(f->p, k == 2 || k == 4 ? 6.5f : 4, k == 2 ? 2.8f : 1.8f, f->yaw + PI + .6f, b);
+    }
+    P.g.picks.push_back({ PK_CASE, 1, P.g.land.start + dirFrom(P.g.me.yaw, 0) * 6 + V(0, 1.4f, 0), V(0, 0, 0), 1, false, false });
+    look(P.g.picks.back().p + V(0, 1, 0), 6, .2f, P.g.me.yaw, "toy_case");
+    P.f.clear();
+    P.f.time = 10;
+    P.f.air = airAt(.03f);
+    float a = 10 * .012f + P.g.land.seed % 7;
+    vec3 b = V(WORLD * .5f + cosf(a) * WORLD * .27f, P.g.land.start.y + 74, WORLD * .5f + sinf(a) * WORLD * .27f), c = canon(b + V(45, -40, 10));
+    vec3 t = delta(b, c);
+    P.s.look(P.f, c, yawOf(t), pitchOf(t), 0, .7f, R.W, R.H);
+    P.s.world(P.f, P.g.land);
+    P.s.D.motes(P.f, P.g.land);
+    P.s.D.pickLights(P.f);
+    snap(P.f, "toy_blimp");
+}
 // How far does a bot get? perks: 0 nothing bought, 1 everything
 static void bots(int st, float skill, float perks, int nights) {
     float total = 0;
@@ -202,7 +311,8 @@ static void bots(int st, float skill, float perks, int nights) {
         Bot b;
         b.skill = skill;
         b.r = 99 + i;
-        int lv[4] = {}, most = 0;
+        int lv[4] = {}, most = 0, got[AR_COUNT] = {}, frenzies = 0;
+        bool mad = false;
         double hurtBy[E_COUNT] = {};
         const float dt = 1 / 60.0f;
         int guard = 0;
@@ -217,13 +327,17 @@ static void bots(int st, float skill, float perks, int nights) {
             most = tmax(most, (int)P.g.mobs.size());
             for (int k = 0; k < 4; k++)
                 if (!lv[k] && P.g.now > (k + 1) * 180) lv[k] = P.g.me.level;
+            if (P.g.hand.have > 1 && P.g.hand.have <= AR_COUNT && got[P.g.hand.have - 1] == 0) got[P.g.hand.have - 1] = (int)P.g.now + 1;
+            if (P.g.hand.frenzy > 0 && !mad) frenzies++;
+            mad = P.g.hand.frenzy > 0;
         }
         QueryPerformanceCounter(&t1);
         (void)hurtBy;
         const Game& g = P.g;
         total += g.now;
         dawns += g.won;
-        char w[256] = "";
+        char w[400];
+        snprintf(w, sizeof w, " HAND %d/%d/%d s, %d kills, %d weak, %d frenzies, %d ducks:%.0fk", got[1], got[2], got[3], g.hand.kills, g.hand.weak, frenzies, g.ducks, g.handW.dealt / 1000);
         for (const WSlot& q : g.guns) {
             size_t L = strlen(w);
             snprintf(w + L, sizeof w - L, " %s%d%s:%.0fk", WEAPS[q.id].name, q.lvl, q.evo ? "*" : "", q.dealt / 1000);
@@ -269,6 +383,8 @@ static int runTests(const char* cmd) {
     R.init(0, 0, true, false, 540);
     if (strstr(cmd, "models")) shotModels();
     if (strstr(cmd, "world")) shotWorld();
+    if (strstr(cmd, "guns")) shotGuns();
+    if (strstr(cmd, "toys")) shotToys();
     if (strstr(cmd, "font")) shotFont();
     if (strstr(cmd, "menus")) sendLand(), shotMenus();
     if (const char* q = strstr(cmd, "game")) shotGame(atoi(q + 4));

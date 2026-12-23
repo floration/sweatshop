@@ -95,12 +95,13 @@ static void load() {
 }
 
 // ---------------------------------------------------------------- keys and mouse
-static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_focus = true, g_captured, g_quit, g_resized, g_moved;
+static bool g_key[256], g_hit[256], g_mb[2], g_mbHit[2], g_focus = true, g_captured, g_quit, g_resized, g_moved, g_mid;
 static float g_mx, g_my;
+static int g_wheel;
 static POINT g_cursor;
 static void clearInput() {
     memset(g_key, 0, sizeof g_key);
-    g_mb[0] = g_mb[1] = false;
+    g_mb[0] = g_mb[1] = g_mid = false;
     g_mx = g_my = 0;
 }
 static void capture(bool on) {
@@ -168,6 +169,9 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_LBUTTONUP: g_mb[0] = false; return 0;
     case WM_RBUTTONDOWN: g_mb[1] = g_mbHit[1] = true; return 0;
     case WM_RBUTTONUP: g_mb[1] = false; return 0;
+    case WM_MBUTTONDOWN: g_mid = true; return 0;
+    case WM_MBUTTONUP: g_mid = false; return 0;
+    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(wp); return 0;
     case WM_MOUSEMOVE: {
         POINT c = { (short)LOWORD(lp), (short)HIWORD(lp) };
         if (c.x != g_cursor.x || c.y != g_cursor.y) g_moved = true;
@@ -218,7 +222,7 @@ static void setFullscreen(bool on) {
 static void hear(float dt) { // what this frame sounded like
     Game& g = P.g;
     vec3 right = P.f.view.r;
-    static const float LOUD[S_COUNT] = { .5f, .5f, .6f, .6f, .8f, .7f, .6f, 1, .5f, .6f, .8f, .7f, .35f, .5f, .6f, .5f, .6f, .8f, .8f, .7f, .5f, .8f, .8f, .5f, .7f, .8f, .5f, 1, .7f, .9f, .9f, .6f, .6f, .8f, 1, .7f, .8f, .9f, .5f, .7f, .5f, .8f, .6f, .8f };
+    static const float LOUD[S_COUNT] = { .5f, .5f, .6f, .6f, .8f, .7f, .6f, 1, .5f, .6f, .8f, .7f, .35f, .5f, .6f, .5f, .6f, .8f, .8f, .7f, .5f, .8f, .8f, .5f, .7f, .8f, .5f, 1, .7f, .9f, .9f, .6f, .6f, .8f, 1, .7f, .8f, .9f, .5f, .7f, .5f, .8f, .6f, .8f, .35f, .7f, .85f, 1, .55f, .5f, .6f, .6f, .35f, .4f, .5f, .7f, .7f, .55f, .8f };
     for (const Cue& c : g.cues) {
         if (c.here)
             A.ui(c.snd, c.gain * LOUD[c.snd] * .7f, c.rate);
@@ -244,6 +248,7 @@ static void hear(float dt) { // what this frame sounded like
     A.night = night ? P.f.air.night : .6f;
     A.band.boss = night && !g.bosses.empty() && !g.won;
     A.band.want = !night ? .22f : g.won ? .1f : clampf(.18f + g.mobs.size() / 170.0f + g.now / NIGHT * .35f, 0, 1);
+    if (night && g.hand.frenzy > 0 && g.mode == MD_PLAY) A.band.want = 1;
     A.band.muffle = night && g.mode == MD_PLAY ? 0 : P.page == PG_TITLE ? .15f : .75f;
     if (g.mode == MD_DEAD) A.band.muffle = 1;
 }
@@ -328,7 +333,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         capture(playing && g_focus);
         Input in = {};
         if (playing) {
-            float k = .00004f * P.cfg.sens;
+            float k = .00004f * P.cfg.sens * lerpf(1, ARMS[P.g.hand.at].zoom, P.g.hand.zoom);
             P.mouseYaw = wrapAngle(P.mouseYaw + g_mx * k);
             P.mousePitch = clampf(P.mousePitch - g_my * k, -1.54f, 1.54f);
             in.mx = (float)(g_key['D'] - g_key['A']);
@@ -338,7 +343,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             in.slide = g_key[VK_CONTROL] || g_key['C'];
             in.hook = g_mb[1] || g_key['Q'];
             in.use = g_hit['E'];
-        }
+            in.fire = g_mb[0];
+            in.trigger = g_mbHit[0];
+            in.load = g_hit['R'];
+            in.aim = g_key['F'] || g_mid;
+            for (int i = 0; i < AR_COUNT; i++)
+                if (g_hit['1' + i]) in.pick = i + 1;
+            if (abs(g_wheel) >= WHEEL_DELTA) in.wheel = g_wheel > 0 ? -1 : 1, g_wheel = 0;
+        } else
+            g_wheel = 0;
         in.yaw = P.mouseYaw;
         in.pitch = P.mousePitch;
         int us = R.uiScale();

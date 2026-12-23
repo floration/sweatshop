@@ -247,6 +247,41 @@ struct Audio {
         make(S_WHOOSH, .5f, [&](float t) { return lp(a, .04f + .3f * sinf(PI * t / .5f)) * sinf(PI * t / .5f); });
         Z();
         make(S_GEYSER, 1.6f, [&](float t) { return (n() - lp(a, .15f)) * tmin(1.0f, t * 20) * expf(-t * 2) + S(140 + 200 * t, t) * .3f * expf(-t * 6); });
+        Z();
+        make(S_STRETCH, .42f, [&](float t) { return (n() - lp(a, .5f)) * (fmodf(t * (38 + 60 * t), 1.0f) < .22f ? 1 : .12f) * sinf(PI * t / .42f) + S(150 + 260 * t, t) * .15f * sinf(PI * t / .42f); });
+        Z();
+        make(S_TWANG, .34f, [&](float t) { return (S(196 + 24 * S(27, t), t) + .5f * S(395 + 30 * S(27, t), t)) * expf(-t * 15) + lp(a, .5f) * expf(-t * 55) * 1.2f + lp(b, .15f) * sinf(PI * tmin(1.0f, t * 4)) * expf(-t * 9) * .6f; });
+        auto shot = [&](float t, float body, float crack, float tail) { // a crack, a push of air, and the street answering
+            float x = n();
+            a += (x - a) * (.05f + .75f * expf(-t * crack));
+            b += (x - b) * .035f;
+            c += (x - c) * .12f;
+            float echo = t > .09f ? c * expf(-(t - .09f) * tail) * .55f : 0;
+            return a * expf(-t * crack * .45f) * 1.5f + S(body * expf(-t * 7) + 38, t) * expf(-t * 15) * 1.3f + b * expf(-t * 12) * 3 + echo;
+        };
+        Z();
+        make(S_REVOLVER, .95f, [&](float t) { return shot(t, 150, 60, 5.5f); });
+        Z();
+        make(S_RIFLE, 1.8f, [&](float t) { return shot(t, 95, 38, 2.6f) + (t > .22f ? b * expf(-(t - .22f) * 3) * 1.2f : 0); });
+        Z();
+        make(S_MP9, .30f, [&](float t) { return shot(t, 210, 95, 14) + S(1350, t) * expf(-t * 70) * .25f; });
+        make(S_CLICK, .09f, [&](float t) { return (n() * .6f + S(2300, t) * .5f + S(1240, t) * .5f) * expf(-t * 95) + (t > .045f ? (n() * .5f + S(1700, t) * .5f) * expf(-(t - .045f) * 130) : 0); });
+        make(S_LOAD, .24f, [&](float t) { return (n() * .7f + S(620, t) + .6f * S(1480, t)) * expf(-t * 60) + (t > .10f ? (n() + S(940, t) + .5f * S(2250, t)) * expf(-(t - .10f) * 50) : 0); });
+        Z();
+        make(S_BOLT, .36f, [&](float t) { return (n() * .6f + S(1100, t)) * expf(-t * 70) + lp(a, .45f) * (t > .05f && t < .15f ? .5f : 0) + (t > .20f ? (n() * .8f + S(780, t) + .6f * S(1900, t)) * expf(-(t - .20f) * 48) : 0); });
+        make(S_TINK, .30f, [&](float t) { return (S(3900, t) + .6f * S(6150, t) + .35f * S(2480, t)) * expf(-t * 22) + (t > .10f ? .5f * S(4200, t) * expf(-(t - .10f) * 34) : 0); });
+        Z();
+        make(S_RICO, .42f, [&](float t) { return S(2500 - 1900 * t - 900 * t * t, t) * expf(-t * 8) * (1 + .3f * S(31, t)) * .8f + n() * expf(-t * 70); });
+        make(S_PING, .40f, [&](float t) { return (S(1865, t) + .6f * S(2794, t) + .3f * S(4699, t)) * expf(-t * 13) + n() * expf(-t * 120) * .5f; });
+        make(S_GLASS, .60f, [&](float t) { return n() * expf(-t * 48) + (S(3720, t) + .8f * S(4890, t) + .6f * S(6310, t) + .5f * S(2950, t)) * .35f * expf(-t * 11) * (n() > -.3f ? 1 : .2f); });
+        Z();
+        make(S_QUACK, .34f, [&](float t) { // the squeaky kind
+            float f0 = t < .15f ? 620 + 1100 * t : 900 - 1400 * (t - .15f), w = fmodf(t * f0, 1.0f) - .5f;
+            a += (w - a) * .35f;
+            return a * sinf(PI * tmin(1.0f, t / .15f)) * (t < .15f ? 1 : 0) * 1.2f + (t >= .15f ? a * sinf(PI * (t - .15f) / .19f) : 0) + n() * .04f;
+        });
+        make(S_ALARM, .26f, [&](float t) { return ((S(784, t) > 0 ? 1 : -1) * .5f + S(988, t)) * tmin(1.0f, t * 90) * smooth(.26f, .22f, t); });
+        make(S_BOING, .70f, [&](float t) { return (S(130 + 150 * t + 34 * S(13 - 6 * t, t), t) + .5f * S(262 + 300 * t + 60 * S(13 - 6 * t, t), t)) * expf(-t * 5) * tmin(1.0f, t * 150); });
     }
     static DWORD WINAPI thread(LPVOID p) {
         ((Audio*)p)->run();

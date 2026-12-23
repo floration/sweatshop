@@ -16,6 +16,8 @@ struct Meta { // what stays when the night is over
 struct Input {
     float mx, my, yaw, pitch;
     bool jump, dash, slide, hook, use; // jump, dash and use: pressed just now. slide and hook: held
+    bool fire, trigger, load, aim;     // fire and aim: held. trigger and load: pressed just now
+    int pick, wheel;                   // pick: 1 to 4, 0 is none of them
 };
 struct Mob {
     int id, kind;
@@ -25,7 +27,7 @@ struct Mob {
     bool elite, alt, up, dead;
     vec3 aim;
 };
-enum ShotKind { SH_NAIL, SH_PLATE, SH_SHARD, SH_BALL, SH_ROCKET, SH_SPARK, SH_PAINT, SH_BEE, SH_PIN };
+enum ShotKind { SH_NAIL, SH_PLATE, SH_SHARD, SH_BALL, SH_ROCKET, SH_SPARK, SH_PAINT, SH_BEE, SH_PIN, SH_PEBBLE };
 struct Shot {
     int kind;
     vec3 p, v;
@@ -61,7 +63,7 @@ struct Bird {
     float life, cd, peck, yaw, dmg, r;
     bool evo;
 };
-enum PickKind { PK_GEM, PK_COIN, PK_BURGER, PK_BOX, PK_MAGNET };
+enum PickKind { PK_GEM, PK_COIN, PK_BURGER, PK_BOX, PK_MAGNET, PK_CASE };
 struct Pick {
     int kind, val;
     vec3 p, v;
@@ -85,14 +87,47 @@ struct Trail {
 struct Num {
     vec3 p;
     float v, age;
-    int kind; // 0 damage, 1 critical, 2 on me, 3 healed
+    int kind; // 0 damage, 1 critical, 2 on me, 3 healed, 4 weak spot
 };
 struct Corpse {
     Mob m;
     vec3 v;
     float age, spin, tip;
 };
-enum SpotKind { SP_VEND, SP_PHONE, SP_HYDRANT };
+enum SpotKind { SP_VEND, SP_PHONE, SP_HYDRANT, SP_TRAMP };
+enum ToyKind { TY_CAN, TY_BOTTLE, TY_DUCK };
+struct Toy { // stands somewhere waiting to be shot at
+    int kind, stand;
+    vec3 p, v;
+    float yaw, age, spin;
+    bool hit;
+};
+struct Hole {
+    vec3 p, n;
+    float age;
+};
+struct Shell {
+    vec3 p, v;
+    float age, yaw, spin, size;
+    bool rest;
+};
+struct Alarm { // a car that got shot. everybody comes to look, and then it goes up
+    vec3 p;
+    float t, yaw;
+    int thing;
+};
+struct Shout { // from a window
+    vec3 p;
+    const char* s;
+    float age;
+};
+struct Hand { // the gun I fire myself
+    int at, have, kills, step, weak, rank, aim; // have: how many of the four are mine. step: how far to the next one. aim: 0 nothing, 1 somebody, 2 a weak spot under the crosshair
+    int mag[AR_COUNT];
+    float cd, draw, kick, punch, load, loadT, swap, zoom, spin, bolt, flash, want, bloom, hit, good, style, styleT, sayT, frenzy;
+    int hitKind; // 0 hit, 1 weak spot, 2 gone
+    bool tried, sent, back;
+};
 struct Spot {
     int kind;
     vec3 p;
@@ -167,6 +202,17 @@ struct Game {
     std::vector<Corpse> corpses;
     std::vector<Spot> spots;
     std::vector<Cue> cues;
+    Hand hand;
+    WSlot handW;
+    std::vector<Toy> toys;
+    std::vector<Hole> holes;
+    std::vector<Shell> shells;
+    std::vector<Alarm> alarms;
+    std::vector<Shout> shouts;
+    std::vector<std::pair<int, vec3>> sooty; // things that got darker tonight, and what they were
+    std::vector<vec3> lampsWere;
+    int ducks = 0, ducksAll = 0;
+    float bang = 0, shoutT = 0, idleT = 30, boltT = 12, skyFlash = 0; // bang: a gun went off, for the pigeons
     std::vector<int> smash; // land.things that can be broken
     int nextId = 1, nextPulse = 1;
     // the night
@@ -214,7 +260,24 @@ struct Game {
         if (!rs) rs = 1;
         hard = PLACES[stage].hard;
         if (land.things.empty() || land.theme != stage || land.seed != seed) land.generate(seed, stage);
+        else {
+            for (const auto& q : sooty) land.things[q.first].tint = q.second;
+            if (lampsWere.size() == land.lamps.size()) land.lamps = lampsWere;
+        }
+        sooty.clear();
+        lampsWere = land.lamps;
         for (Thing& t : land.things) t.gone = false;
+        toys.clear(), holes.clear(), shells.clear(), alarms.clear(), shouts.clear();
+        hand = {};
+        hand.have = tmin((int)AR_COUNT, 1 + m->perk[K_GUN]);
+        hand.at = hand.have - 1;
+        for (int i = 0; i < AR_COUNT; i++) hand.mag[i] = ARMS[i].mag;
+        handW = {};
+        handW.id = -1;
+        ducks = ducksAll = 0;
+        bang = shoutT = skyFlash = 0;
+        idleT = 25;
+        boltT = 12;
         mobs.clear(), shots.clear(), zones.clear(), lobs.clear(), rings.clear(), pulses.clear(), birds.clear(), picks.clear();
         parts.clear(), glows.clear(), trails.clear(), nums.clear(), corpses.clear(), spots.clear(), cues.clear(), smash.clear();
         guns.clear(), cards.clear(), box.clear();
@@ -248,6 +311,7 @@ struct Game {
         revives = m->perk[K_REVIVE];
         roll = R() < .3f;
         rain = 0;
+        for (Stand& s : stands) s = {};
         addWeapon(PEOPLE[person].weapon);
         recalc();
         me.hp = me.maxHp;
@@ -255,7 +319,7 @@ struct Game {
         me.dashes = st.dashes;
         for (size_t i = 0; i < land.things.size(); i++) {
             int k = land.things[i].mesh;
-            if (k == M_CRATE || k == M_BIN || k == M_DRUMS || k == M_BENCH || k == M_POST) smash.push_back((int)i);
+            if (k == M_CRATE || k == M_BIN || k == M_DRUMS || k == M_BENCH || k == M_POST || k == M_GRILL || k == M_CONES) smash.push_back((int)i);
         }
         placeSpots();
         // face down the road
@@ -314,7 +378,61 @@ struct Game {
             }
         for (size_t i = 0; i < land.things.size(); i++)
             if (land.things[i].mesh == M_HYDRANT) spots.push_back({ SP_HYDRANT, land.things[i].p, 0, R(0, 6), 0, (int)i });
+        // trampolines, off the road
+        auto apart = [&](vec3 p, float d) {
+            for (const Spot& s : spots)
+                if (s.kind != SP_HYDRANT && len(delta(p, s.p)) < d) return false;
+            return true;
+        };
+        for (int n = 0, tries = 0; n < 10 && tries < 2500; tries++) {
+            vec3 p = road.empty() ? V(R(0, WORLD), 0, R(0, WORLD)) : canon(road[RI((int)road.size())] + V(R(-14, 14), 0, R(-14, 14)));
+            if (!land.openAt(p, 1.7f) || !apart(p, tries < 1500 ? 38.0f : 12.0f)) continue;
+            p.y = land.ground(p.x, p.z);
+            spots.push_back({ SP_TRAMP, p, R(0, 6), 0, 0, -1 });
+            n++;
+        }
+        // shooting stands: a plank with five things on it
+        for (int n = 0, tries = 0; n < 12 && tries < 2500 && !road.empty(); tries++) {
+            vec3 p = canon(road[RI((int)road.size())] + V(R(-5, 5), 0, R(-5, 5)));
+            if (!land.openAt(p, 1.0f) || !apart(p, n ? 26.0f : 5.0f) || (n == 0 && tries < 1200 && fabsf(len(delta(p, land.start)) - 16) > 8)) continue;
+            bool near_ = false;
+            for (const Toy& t : toys) near_ |= len(delta(t.p, p)) < 30;
+            if (near_) continue;
+            p.y = land.ground(p.x, p.z);
+            float a = 0, best = -1e9f; // the front of it to the street
+            for (int q = 0; q < 16; q++) {
+                vec3 d = dirFrom(q * PI / 8, 0);
+                float s = -land.samp(land.road, p.x + d.x * 3, p.z + d.z * 3);
+                if (s > best) best = s, a = q * PI / 8;
+            }
+            vec3 rt = V(cosf(a), 0, sinf(a));
+            for (int k = 0; k < 5; k++) toys.push_back({ k == 2 || R() < .25f ? (int)TY_BOTTLE : (int)TY_CAN, n, canon(p + rt * (-.68f + k * .34f + R(-.04f, .04f)) + V(0, .92f, 0)), V(0, 0, 0), R(0, 6), 0, 0, false });
+            stands[n++] = { p, a, 5 };
+            Shape b = {};
+            b.c = p + V(0, .46f, 0);
+            b.h = V(.90f, .45f, .22f);
+            b.yaw = a;
+            b.rad = .7f;
+            b.up = true;
+            land.addShape(b);
+        }
+        // rubber ducks, up on the lamps
+        for (int tries = 0; ducksAll < 20 && tries < 900 && !land.lamps.empty(); tries++) {
+            vec3 p = land.lamps[RI((int)land.lamps.size())] + V(0, .28f, 0);
+            float up = p.y - land.ground(p.x, p.z);
+            if (up < 2 || up > 26) continue;
+            bool near_ = false;
+            for (const Toy& t : toys) near_ |= t.kind == TY_DUCK && len(delta(t.p, p)) < 32;
+            if (near_) continue;
+            toys.push_back({ TY_DUCK, -1, canon(p), V(0, 0, 0), R(0, 6), 0, 0, false });
+            ducksAll++;
+        }
     }
+    struct Stand {
+        vec3 p;
+        float yaw;
+        int left;
+    } stands[12] = {};
 
     // ---------------------------------------------------------------- what I carry
     WSlot* gun(int id) {
@@ -539,9 +657,9 @@ struct Game {
         e.id = nextId++;
         e.kind = kind;
         e.p = canon(p);
-        float m = minute(), grow = (1 + .22f * m + .075f * m * m) * hard;
+        float m = minute(), grow = (1 + .29f * m + .118f * m * m) * hard;
         if (endless) grow *= powf(1.35f, m - 15);
-        if (kind >= BOSS0) grow = hard * (endless ? powf(1.35f, m - 15) : 1);
+        if (kind >= BOSS0) grow = 1.25f * hard * (endless ? powf(1.35f, m - 15) : 1);
         e.size = kind >= BOSS0 ? (kind == E_KING ? 3.6f : kind == E_HOUSE ? .8f : 1.0f) : R(.92f, 1.12f);
         if (kind == E_TROLLEY || kind == E_POPPER) e.size *= 1.2f;
         if (elite) e.size *= kind == E_LAMPER ? 1.2f : 1.55f;
@@ -678,7 +796,7 @@ struct Game {
     void hurt(Mob& e, float d, vec3 push, float k, WSlot* by = 0) {
         if (e.dead) return;
         const FDef& f = FOES[e.kind];
-        if (e.kind == E_GNOME && e.alt) d *= .25f;
+        if (e.kind == E_GNOME && e.alt && !hitWeak) d *= .25f;
         if ((e.kind == E_BROLLY && e.st == 3) || e.stun > 0) d *= 1.6f;
         bool crit = R() < .04f + .13f * st.luck;
         if (crit) d *= 2;
@@ -687,18 +805,25 @@ struct Game {
         e.hp -= d;
         e.flash = 1;
         e.squash = tmax(e.squash, .25f);
-        if (nums.size() < 70) nums.push_back({ mid(e) + V(R(-.3f, .3f), f.tall * e.size * .5f, R(-.3f, .3f)), d, 0, crit });
+        if (nums.size() < 70) nums.push_back({ mid(e) + V(R(-.3f, .3f), f.tall * e.size * .5f, R(-.3f, .3f)), d, 0, hitWeak ? 4 : (int)crit });
         if (e.kind < BOSS0) {
             float q = k / (f.mass * (e.elite ? 3 : 1));
             e.v += push * q;
         }
         cue(S_HIT, e.p, .35f, R(.9f, 1.2f));
-        if (e.hp <= 0) kill(e, push * k);
+        if (e.hp <= 0) kill(e, push * k, by == &handW);
     }
-    void kill(Mob& e, vec3 push) {
+    bool hitWeak = false;
+    void kill(Mob& e, vec3 push, bool byHand = false) {
         const FDef& f = FOES[e.kind];
         e.dead = true;
         me.kills++;
+        if (byHand) {
+            hand.kills++;
+            hand.step += e.kind >= BOSS0 ? 40 : e.elite ? 10 : 1;
+            style(hitWeak ? 2.0f : 1.0f);
+            if (R() < .035f) drop(PK_COIN, 1, mid(e));
+        }
         if (meta) meta->kills++;
         if (dare == 0) dareHave++;
         vec3 c = mid(e);
@@ -826,12 +951,25 @@ struct Game {
         if (h >= 1) nums.push_back({ eye() + dirFrom(me.yaw, 0) * 1.5f, h, 0, 3 });
     }
     void breakThings(vec3 p, float r) {
+        for (size_t i = 0; i < toys.size(); i++)
+            if (!toys[i].hit && len(delta(toys[i].p, p)) < r + .4f) hitToy(toys[i], norm(delta(toys[i].p, p) + V(0, .3f, 0)) * 7, false);
         for (int i : smash) {
             Thing& t = land.things[i];
             if (t.gone) continue;
             vec3 d = delta(t.p, p);
             if (fabsf(d.y) > r + 2 || d.x * d.x + d.z * d.z > (r + .6f) * (r + .6f)) continue;
+            smashOne(t);
+        }
+    }
+    void smashOne(Thing& t) {
+        {
             t.gone = true;
+            if (t.mesh == M_DRUMS || t.mesh == M_GRILL) { // these go off, and set off whatever stands next to them
+                zones.push_back({ ZN_BLAST, t.p, t.mesh == M_DRUMS ? 5.0f : 4.4f, 0, R(.10f, .28f), 0, 0, 0, .2f, true, false });
+                bits(t.p + V(0, .5f, 0), t.tint, 12, 9, .12f);
+                cue(S_CRASH, t.p, .7f, .9f);
+                return;
+            }
             bits(t.p + V(0, .5f, 0), t.mesh == M_CRATE || t.mesh == M_BENCH ? V(.55f, .38f, .22f) : t.tint, 14, 6, .10f);
             puff(t.p + V(0, .4f, 0), V(.5f, .46f, .42f), 3, 1, .5f);
             cue(S_CRASH, t.p, .5f, R(1.1f, 1.4f));
@@ -1001,6 +1139,7 @@ struct Game {
                 Mob& e = *on;
                 e.squash = .6f;
                 hurt(e, 24 * st.dmg * (1 + .4f * pass[PS_SPRING]), V(0, -1, 0), 0);
+                style(e.dead ? 2.0f : 1.0f);
                 me.vel.y = 10.5f * sqrtf(st.jump);
                 me.jumps = 1;
                 me.iframe = tmax(me.iframe, .25f);
@@ -1044,6 +1183,7 @@ struct Game {
                         vec3 d = delta(e.p, me.pos);
                         d.y = 1;
                         hurt(e, 30 * st.dmg * p, norm(d), 12);
+                        if (e.dead) style(1);
                     });
                     breakThings(me.pos, 4);
                     rings.push_back({ me.pos, .5f, 5.0f * sqrtf(p), 26, 0, true });
@@ -1073,6 +1213,27 @@ struct Game {
             s.t += dt;
             vec3 d = delta(s.p, me.pos);
             float L = sqrtf(d.x * d.x + d.z * d.z);
+            if (s.kind == SP_TRAMP) {
+                float up = me.pos.y - s.p.y;
+                if (L < 1.4f && up < .60f && up > -.4f && me.vel.y < 4) {
+                    me.vel.y = 15.5f * sqrtf(st.jump);
+                    me.pos.y = s.p.y + .62f;
+                    me.ground = me.slam = me.slide = false;
+                    me.jumps = 1;
+                    s.t = 0;
+                    cueHere(S_BOING, .8f, R(.95f, 1.05f));
+                }
+                if (L < 45) // it works for everybody
+                    nearMobs(s.p + V(0, .5f, 0), .9f, [&](Mob& e, float) {
+                        if (e.kind >= BOSS0 || FOES[e.kind].fly > 0 || e.up || R() > .05f) return;
+                        e.up = true;
+                        e.v = V(R(-3, 3), R(10, 14), R(-3, 3));
+                        e.squash = -.4f;
+                        s.t = 0;
+                        cue(S_BOING, s.p, .7f, R(1.1f, 1.5f));
+                    });
+                continue;
+            }
             if (s.kind == SP_HYDRANT) {
                 if (s.state == 0 && L < 1.1f && fabsf(d.y) < 1.5f && (me.dashT > 0 || me.slide || me.slam)) burst(s);
                 if (s.state == 1) {
@@ -1154,6 +1315,420 @@ struct Game {
         }
     }
 
+    // ---------------------------------------------------------------- the gun I fire myself
+    vec3 handDir() const { return dirFrom(me.yaw, clampf(me.pitch + hand.punch, -1.55f, 1.55f)); }
+    vec3 handMuzzle() const {
+        vec3 f = handDir(), r = V(cosf(me.yaw), 0, sinf(me.yaw)), u = cross(r, f);
+        float z = 1 - hand.zoom;
+        return eye() + r * (.20f * z) - u * (.05f + .10f * z) + f * .85f;
+    }
+    float handDmg() const { return ARMS[hand.at].dmg * st.dmg * (1 + .08f * meta->perk[K_HAND]) * (1 + .03f * (me.level - 1)) * (1 + .0015f * hand.kills) * (hand.good > 0 ? 1.25f : 1); }
+    // The part of each of them that does not like being shot, and how big it is.
+    static vec3 weakAt(const Mob& e, float& r) {
+        const float s = e.size;
+        vec3 f = dirFrom(e.yaw, 0);
+        r = .17f * s + .06f;
+        switch (e.kind) {
+        case E_BOOKBAT:
+        case E_BROLLY:
+        case E_BOOMLOON: r = rad(e) * .5f; return e.p;
+        case E_LAMPER: r = .50f * s; return e.p + f * (.9f * s) + V(0, 4.1f * s, 0);
+        case E_TV: r = .30f * s; return e.p + f * (.30f * s) + V(0, .80f * s, 0);
+        case E_WASHER: r = .34f * s; return e.p + f * (.50f * s) + V(0, .70f * s, 0);
+        case E_TROLLEY: r = .25f * s; return e.p + V(0, 1.0f * s, 0);
+        case E_VAN: r = .75f * s; return e.p - f * (.5f * s) + V(0, 3.5f * s, 0);
+        case E_CLOCK: r = .70f * s; return e.p + f * (.5f * s) + V(0, 4.2f * s, 0);
+        case E_KING: r = .24f * s; return e.p + V(0, 1.12f * s, 0);
+        case E_HOUSE: r = 2.0f * s; return e.p + f * (3.6f * s) + V(0, 5.6f * s, 0);
+        }
+        return e.p + V(0, FOES[e.kind].tall * s * .82f, 0);
+    }
+    struct Struck {
+        float t;
+        int i;
+        bool weak;
+    };
+    std::vector<Struck> struck;
+    void trace(vec3 o, vec3 d, float range, float slack) { // everybody on a line, nearest first. slack: nobody should miss by a hair
+        struck.clear();
+        for (size_t i = 0; i < mobs.size(); i++) {
+            const Mob& e = mobs[i];
+            if (e.dead) continue;
+            vec3 c = delta(mid(e), o);
+            float al = dot(c, d), B = FOES[e.kind].tall * e.size * .6f + rad(e) + 1.2f;
+            if (al < -B || al > range + B || len(c - d * al) > B) continue;
+            float wr, t = tmax(0.0f, al - B), hit = -1;
+            vec3 w = delta(weakAt(e, wr), o);
+            float wa = dot(w, d);
+            bool weak = wa > 0 && wa < range + wr && len(w - d * wa) < wr + slack * .5f + .003f * wa;
+            for (int k = 0; k < 28 && t < tmin(range, al + B); k++) {
+                float g = gap(e, o + d * t) - slack - .006f * t;
+                if (g < .01f) {
+                    hit = t;
+                    break;
+                }
+                t += tmax(g, .04f);
+            }
+            if (hit < 0 && weak) hit = tmax(0.0f, wa - wr);
+            if (hit >= 0) struck.push_back({ hit, (int)i, weak });
+        }
+        std::sort(struck.begin(), struck.end(), [](const Struck& a, const Struck& b) { return a.t < b.t; });
+    }
+    void style(float n) {
+        Hand& h = hand;
+        if (h.frenzy > 0) return;
+        h.style += n;
+        h.styleT = 3.6f;
+        int r = rankOf();
+        if (r <= h.rank) return;
+        h.rank = r;
+        h.sayT = 1.3f;
+        if (r < RANKS) {
+            cueHere(S_PICK, .6f, 1 + .14f * r);
+            return;
+        }
+        h.frenzy = 9;
+        h.style = 0;
+        h.load = 0;
+        for (int i = 0; i < AR_COUNT; i++) h.mag[i] = ARMS[i].mag;
+        tell(RANK_SAY[RANKS], 3);
+        whisper("shoot faster, never reload, gems count double", 4);
+        cueHere(S_EVOLVE, 1, 1.25f);
+        chore(H_ZONK);
+    }
+    float rankNeed(int r) const { return RANK_AT[r] * (1 + .22f * minute()); }
+    int rankOf() const {
+        int r = 0;
+        while (r < RANKS && hand.style >= rankNeed(r)) r++;
+        return r;
+    }
+    void handHurt(Mob& e, float d, bool weak, vec3 push, float k) {
+        if (e.dead) return;
+        hitWeak = weak;
+        hurt(e, d * (weak ? WEAK_MUL : 1), push, k, &handW);
+        hitWeak = false;
+        hand.hit = 1;
+        hand.hitKind = e.dead ? 2 : weak ? 1 : 0;
+        if (!weak) return;
+        cueHere(S_PING, .4f, R(.95f, 1.1f));
+        sparks(mid(e), V(1.5f, .5f, .3f), 4, 6);
+        if (++hand.weak == 60) chore(H_WEAK);
+    }
+    void soot(int i, float k) {
+        Thing& t = land.things[i];
+        sooty.push_back({ i, t.tint });
+        t.tint = t.tint * k;
+    }
+    void hitToy(Toy& t, vec3 v, bool aimed_) {
+        t.hit = true;
+        t.v = v;
+        if (aimed_) style(1);
+        if (t.kind == TY_DUCK) {
+            int pay = (int)(12 * st.greed);
+            ducks++;
+            me.coins += pay;
+            char b[64];
+            snprintf(b, sizeof b, "duck %d of %d  +%d", ducks, ducksAll, pay);
+            whisper(b, 3);
+            cueHere(S_QUACK, .9f);
+            cueHere(S_COIN, .5f);
+            sparks(t.p, V(1.4f, 1.1f, .3f), 12, 5);
+            if (ducks == 8) chore(H_DUCKS);
+            if (ducks == ducksAll) {
+                tell("THAT WAS ALL OF THEM", 4);
+                drop(PK_BOX, 3, me.pos + dirFrom(me.yaw, 0) * 2 + V(0, 1, 0));
+            }
+            return;
+        }
+        me.coins++;
+        if (t.kind == TY_BOTTLE) {
+            cue(S_GLASS, t.p, .8f, R(.9f, 1.2f));
+            for (int k = 0; k < 10 && parts.size() < 900; k++) bits(t.p + V(0, .1f, 0), V(.30f, .75f, .42f), 1, 4, .035f);
+            t.age = 9;
+        } else
+            cue(S_TINK, t.p, 1, R(.45f, .6f));
+        if (t.stand >= 0 && --stands[t.stand].left == 0) {
+            whisper("a clean plank", 2.5f);
+            for (int k = 0; k < 6; k++) drop(PK_COIN, 1, stands[t.stand].p + V(0, 1.2f, 0));
+            drop(minute() < 2 || R() < .5f ? PK_BURGER : PK_MAGNET, 0, stands[t.stand].p + V(0, 1.2f, 0));
+            cueHere(S_LEVEL, .6f, 1.2f);
+        }
+    }
+    void shootThings(vec3 o, vec3 d, float end) { // whatever a shot passes that is not alive
+        auto off = [&](vec3 p, float& t) {
+            vec3 q = delta(p, o);
+            t = clampf(dot(q, d), 0, end);
+            return len(q - d * t);
+        };
+        float t;
+        for (size_t i = 0; i < toys.size(); i++)
+            if (!toys[i].hit && off(toys[i].p + V(0, toys[i].kind == TY_DUCK ? .15f : .08f, 0), t) < (toys[i].kind == TY_DUCK ? .22f : .12f) + .004f * t) hitToy(toys[i], d * R(5, 9) + V(R(-1, 1), R(3, 5), R(-1, 1)), true);
+        for (int i : smash) {
+            Thing& q = land.things[i];
+            if (!q.gone && off(q.p + V(q.mesh == M_DRUMS ? .3f * cosf(q.yaw) : 0, .55f, 0), t) < (q.mesh == M_DRUMS ? .70f : q.mesh == M_CONES ? .75f : .50f)) smashOne(q);
+        }
+        for (Spot& s : spots)
+            if (s.kind == SP_HYDRANT && s.state == 0 && off(s.p + V(0, .4f, 0), t) < .32f) burst(s);
+        for (size_t i = 0; i < land.lamps.size(); i++)
+            if (land.lamps[i].y > -400 && off(land.lamps[i] + V(0, .02f, 0), t) < .20f) lampOut((int)i);
+    }
+    void lampOut(int i) { // the wire comes down with it
+        vec3 p = land.lamps[i], g = V(p.x, land.ground(p.x, p.z), p.z);
+        land.lamps[i].y = -500;
+        for (size_t k = 0; k < land.things.size(); k++)
+            if (land.things[k].mesh == M_LAMP && len(delta(V(p.x, land.things[k].p.y, p.z), land.things[k].p)) < 1.3f) {
+                soot((int)k, .10f);
+                break;
+            }
+        cue(S_GLASS, p, .8f, .8f);
+        cue(S_ZAP, p, 1, .8f);
+        sparks(p, V(1.5f, 1.1f, .5f), 26, 7);
+        for (int k = 0; k < 2; k++) bolt(p, g, V(.7f, .8f, 1.5f), .08f, .35f);
+        glow(g + V(0, .4f, 0), V(.6f, .7f, 1.4f), 3.2f, .35f);
+        style(1);
+        nearMobs(g + V(0, .5f, 0), 4.5f, [&](Mob& e, float) {
+            if (e.kind < BOSS0) e.stun = tmax(e.stun, 2.0f);
+            hurt(e, (26 + 7 * minute()) * st.dmg, V(0, 1, 0), 2, &handW);
+        });
+    }
+    void alarmAt(vec3 p) { // did that hit a car?
+        const Shape* car = 0;
+        land.near_(p, .4f, [&](const Shape& s) {
+            vec3 n;
+            if (s.tag == TAG_CAR && Land::dist(s, delta(p, s.c), n) < .25f) car = &s;
+        });
+        if (!car || alarms.size() > 2) return;
+        for (size_t i = 0; i < land.things.size(); i++) {
+            const Thing& t = land.things[i];
+            if ((t.mesh != M_CAR && t.mesh != M_VAN) || t.gone || len(delta(V(t.p.x, car->c.y, t.p.z), car->c)) > .6f) continue;
+            for (const Alarm& a : alarms)
+                if (a.thing == (int)i) return;
+            for (const auto& q : sooty)
+                if (q.first == (int)i) return; // that one is done
+            alarms.push_back({ t.p, 0, t.yaw, (int)i });
+            whisper("everybody heard that. stand back", 3);
+            return;
+        }
+    }
+    void shellOut(float size) {
+        if (shells.size() > 70) shells.erase(shells.begin());
+        vec3 f = dirFrom(me.yaw, me.pitch), r = V(cosf(me.yaw), 0, sinf(me.yaw));
+        shells.push_back({ canon(eye() + r * .24f + f * .55f - V(0, .14f, 0)), me.vel * .8f + r * R(1.6f, 2.6f) + V(0, R(1.6f, 2.6f), 0) - f * R(0, .6f), 0, R(0, 6), R(0, 6), size, false });
+    }
+    void shootHand() {
+        Hand& h = hand;
+        const ADef& a = ARMS[h.at];
+        vec3 o = eye(), d = handDir(), mz = handMuzzle();
+        float sp = a.spread * (1 + 1.6f * h.bloom) * (h.zoom > .6f ? .35f : 1) * (1 + .05f * tmin(len(me.vel), 14.0f));
+        d = norm(d + V(R(-1, 1), R(-1, 1), R(-1, 1)) * sp);
+        Hit w;
+        bool wall = land.cast(o, d, a.range, w);
+        float end = wall ? w.t : a.range, dmg = handDmg();
+        trace(o, d, end, h.at == AR_RIFLE ? .10f : .14f);
+        const std::vector<Struck> all = struck;
+        int n = 0;
+        for (const Struck& s : all) {
+            if (n > a.pierce) break;
+            Mob& e = mobs[s.i];
+            handHurt(e, dmg * powf(.88f, (float)n), s.weak, d + V(0, .15f, 0), a.push);
+            sparks(o + d * s.t, V(1.3f, 1, .6f), 3, 5);
+            if (n++ == a.pierce || (e.kind >= BOSS0 && h.at != AR_RIFLE)) end = s.t, wall = false;
+            if (!wall && end == s.t) break;
+        }
+        shootThings(o, d, end);
+        if (wall) {
+            vec3 p = canon(o + d * end);
+            if (holes.size() > 80) holes.erase(holes.begin());
+            holes.push_back({ p + w.n * .012f, w.n, 0 });
+            sparks(p, V(1.2f, .95f, .6f), h.at == AR_MP9 ? 3 : 6, 5, .022f);
+            puff(p + w.n * .1f, V(.55f, .52f, .48f), 1, .8f, h.at == AR_RIFLE ? .32f : .18f, .45f);
+            if (R() < .5f) cue(S_RICO, p, .5f, R(.8f, 1.3f));
+            alarmAt(p);
+        }
+        if (trails.size() < 120) trails.push_back({ canon(mz), canon(o + d * end), h.frenzy > 0 ? V(1.6f, .5f, .9f) : V(1.4f, .95f, .45f), 0, h.at == AR_RIFLE ? .16f : .07f, h.at == AR_RIFLE ? .022f : .011f, false });
+        h.kick = 1;
+        h.punch += a.punch * (h.zoom > .6f ? .5f : 1);
+        h.bloom = tmin(1.0f, h.bloom + (h.at == AR_MP9 ? .12f : .5f));
+        h.flash = 1;
+        bang = 1;
+        shake = tmax(shake, h.at == AR_RIFLE ? .30f : h.at == AR_REVOLVER ? .16f : .07f);
+        cueHere(a.snd, h.at == AR_MP9 ? .75f : 1, R(.95f, 1.05f));
+        if (h.at == AR_MP9) shellOut(1);
+        if (h.at == AR_RIFLE) {
+            h.bolt = .62f;
+            me.vel -= V(d.x, 0, d.z) * 2.2f;
+            if (!me.ground) me.vel.y += -d.y * 5; // a very small rocket jump
+        }
+        if (h.at == AR_REVOLVER) h.spin += PI / 3;
+        if (shoutT <= 0 && R() < .16f) {
+            shoutT = R(14, 26);
+            shout(SHOUT_LOUD[RI(sizeof SHOUT_LOUD / sizeof SHOUT_LOUD[0])]);
+        }
+    }
+    void shout(const char* s) {
+        for (int k = 0; k < 14; k++) {
+            Hit h;
+            vec3 o = eye(), d = dirFrom(me.yaw + R(-.6f, .6f), R(.03f, .40f));
+            if (!land.cast(o, d, 48, h) || h.t < 8 || fabsf(h.n.y) > .3f) continue;
+            shouts.push_back({ canon(o + d * (h.t - .4f)), s, 0 });
+            return;
+        }
+    }
+    void handGun(const Input& in) {
+        Hand& h = hand;
+        h.cd -= dt;
+        h.swap = tmax(0.0f, h.swap - dt);
+        h.kick = tmax(0.0f, h.kick - dt * (h.at == AR_MP9 ? 13.0f : h.at == AR_RIFLE ? 3.2f : 5.0f));
+        h.punch *= expf(-(h.at == AR_MP9 ? 7.0f : 8.0f) * dt);
+        h.flash = tmax(0.0f, h.flash - dt * 18);
+        h.hit = tmax(0.0f, h.hit - dt * 5);
+        h.bloom = tmax(0.0f, h.bloom - dt * 2.2f);
+        h.want = in.trigger ? .16f : h.want - dt;
+        h.good -= dt;
+        h.sayT -= dt;
+        h.frenzy -= dt;
+        h.zoom = approach(h.zoom, in.aim && h.load <= 0 && h.swap <= 0 ? 1.0f : 0.0f, dt * 7);
+        if ((h.styleT -= dt) <= 0 && h.style > 0) h.style = tmax(0.0f, h.style - dt * (5 + h.style * .35f)), h.rank = tmin(h.rank, rankOf());
+        if (h.frenzy > 0) h.rank = 0;
+        if (!h.sent && h.have < AR_COUNT && h.step >= ARMS[h.have - 1].need) sendCase();
+        // another one of them
+        int to = in.pick ? in.pick - 1 : in.wheel ? (h.at + in.wheel + h.have * 8) % h.have : h.at;
+        if (to != h.at && to < h.have) {
+            h.at = to;
+            h.swap = .30f;
+            h.load = h.draw = h.zoom = h.bolt = 0;
+            h.back = false;
+            cueHere(S_CLICK, .5f, .8f);
+        }
+        const ADef& a = ARMS[h.at];
+        const bool mad = h.frenzy > 0;
+        // under the crosshair
+        {
+            Hit w;
+            vec3 o = eye(), d = handDir();
+            float end = land.cast(o, d, a.range, w) ? w.t : a.range;
+            trace(o, d, end, .12f);
+            h.aim = struck.empty() ? 0 : struck[0].weak ? 2 : 1;
+        }
+        if (h.at == AR_SLING) {
+            if (in.fire && h.cd <= 0 && h.swap <= 0) {
+                if (h.draw == 0) cueHere(S_STRETCH, .4f, mad ? 1.6f : 1.0f);
+                h.draw = tmin(1.0f, h.draw + dt / (mad ? .20f : .46f));
+                h.back = true;
+            }
+            if (h.back && (!in.fire || (mad && h.draw >= 1))) { // let go
+                h.back = false;
+                float k = .25f + .75f * h.draw * h.draw;
+                bool full = h.draw > .97f;
+                vec3 o = eye(), d = handDir();
+                for (int q = 0; q < (mad ? 3 : 1); q++) {
+                    float a0 = q ? (q == 1 ? -.06f : .06f) : 0;
+                    vec3 e = rotAxis(d, V(0, 1, 0), a0);
+                    shoot(SH_PEBBLE, canon(o + e * .5f - V(0, .04f, 0)), e * (24 + 52 * h.draw) + V(0, .7f, 0), handDmg() * k, .22f, 3, full, false).cd = 2;
+                }
+                cueHere(S_TWANG, .5f + .4f * k, 1.25f - .3f * h.draw);
+                h.kick = k;
+                h.draw = 0;
+                h.cd = a.gap;
+            }
+            return;
+        }
+        if (h.bolt > 0) {
+            float was = h.bolt;
+            h.bolt -= dt;
+            if (was > .40f && h.bolt <= .40f) shellOut(1.7f), cueHere(S_BOLT, .55f);
+        }
+        if (h.load > 0) {
+            h.load -= dt;
+            float u = 1 - h.load / h.loadT;
+            if (in.load && !h.tried && u > .10f) {
+                h.tried = true;
+                if (u >= SWEET0 && u <= SWEET1) {
+                    h.load = 0;
+                    h.good = 5;
+                    h.sayT = 0;
+                    cueHere(S_PING, .7f, 1.3f);
+                    style(1);
+                } else {
+                    h.load += .35f;
+                    h.loadT += .35f;
+                    cueHere(S_NO, .6f);
+                }
+            }
+            if (h.load <= 0) {
+                h.load = 0;
+                h.mag[h.at] = a.mag;
+                h.cd = .06f;
+                cueHere(S_LOAD, .8f, 1.15f);
+            }
+            return;
+        }
+        if (h.mag[h.at] <= 0 || (in.load && h.mag[h.at] < a.mag)) {
+            if (h.cd <= 0 && h.swap <= 0) {
+                h.load = h.loadT = a.load * (1 - .10f * meta->perk[K_LOAD]) * (.6f + .4f * st.cd);
+                h.tried = false;
+                h.bolt = 0;
+                cueHere(S_CLICK, .7f);
+                if (h.at == AR_REVOLVER)
+                    for (int k = h.mag[h.at]; k < 6; k++) shellOut(1.3f);
+            }
+            return;
+        }
+        if ((in.fire || h.want > 0) && h.cd <= 0 && h.swap <= 0) {
+            h.want = 0;
+            h.cd = tmax(h.cd, -dt) + a.gap * (mad ? .55f : 1);
+            if (!mad) h.mag[h.at]--;
+            shootHand();
+        }
+    }
+    void sendCase() {
+        vec3 p;
+        if (!spawnSpot(p, 11, 20)) return;
+        hand.sent = true;
+        picks.push_back({ PK_CASE, 1, canon(p + V(0, 17, 0)), V(0, -3.6f, 0), 0, false, false });
+        tell("SPECIAL DELIVERY", 3.5f);
+        whisper("something is coming down on a balloon", 4);
+        cueHere(S_CHEST, .6f, 1.1f);
+    }
+    // ---------------------------------------------------------------- the street has a life of its own
+    void street() {
+        shoutT -= dt;
+        skyFlash = tmax(0.0f, skyFlash - dt * 3.5f);
+        if ((idleT -= dt) <= 0) {
+            idleT = R(28, 55);
+            if (shoutT <= 0) shout(SHOUT_IDLE[RI(sizeof SHOUT_IDLE / sizeof SHOUT_IDLE[0])]);
+        }
+        for (size_t i = 0; i < alarms.size(); i++) {
+            Alarm& a = alarms[i];
+            float was = a.t;
+            a.t += dt;
+            if (fmodf(a.t, .5f) < dt) cue(S_ALARM, a.p, .8f, fmodf(a.t, 1.0f) < .5f ? 1.0f : .8f);
+            if (was < 5.2f && a.t >= 5.2f) zones.push_back({ ZN_BLAST, a.p, 6.5f, 0, 1.3f, 0, 24, 0, .3f, true, true });
+            if (a.t < 6.5f) continue;
+            soot(a.thing, .14f);
+            bits(a.p + V(0, 1, 0), V(.25f, .25f, .28f), 26, 12, .16f);
+            alarms.erase(alarms.begin() + i);
+            i--;
+        }
+        if (rain > .5f && (boltT -= dt) <= 0) {
+            boltT = R(8, 17);
+            Mob* t = 0;
+            for (int k = 0; k < 12 && !mobs.empty(); k++) {
+                Mob& e = mobs[RI((int)mobs.size())];
+                float L = len(delta(e.p, me.pos));
+                if (!e.dead && e.kind < BOSS0 && L > 8 && L < 42) t = &e;
+            }
+            vec3 p = t ? t->p : canon(me.pos + dirFrom(me.yaw + R(-.8f, .8f), 0) * R(25, 45));
+            p.y = land.ground(p.x, p.z);
+            vec3 top = p + V(R(-9, 9), 52, R(-9, 9));
+            for (int k = 0; k < 3; k++) trails.push_back({ top, p, V(.8f, .9f, 1.7f), 0, .32f, .16f, true });
+            skyFlash = 1;
+            glow(p + V(0, 1, 0), V(1.0f, 1.2f, 1.8f), 5, .3f);
+            blast(p + V(0, .4f, 0), 3.4f, (70 + 18 * minute()) * st.dmg, true, false, 12);
+            cueHere(S_BOOM, .8f, .55f);
+        }
+    }
+
     // ---------------------------------------------------------------- weapons
     vec3 muzzle(int slot) const { // where in the world it hovers. scene.h draws it in the same place
         vec3 f = dirFrom(me.yaw, me.pitch), r = V(cosf(me.yaw), 0, sinf(me.yaw)), u = cross(r, f);
@@ -1161,7 +1736,7 @@ struct Game {
         return eye() + r * o.x + u * o.y - f * o.z;
     }
     static vec3 slotAt(int i) {
-        static const vec3 S[SLOTS] = { { .34f, -.30f, -.72f }, { -.34f, -.30f, -.72f }, { .60f, -.22f, -.88f }, { -.60f, -.22f, -.88f }, { .84f, -.10f, -1.0f }, { -.84f, -.10f, -1.0f } };
+        static const vec3 S[SLOTS] = { { -.38f, -.31f, -.76f }, { .68f, -.30f, -.95f }, { -.66f, -.24f, -.92f }, { .92f, -.18f, -1.06f }, { -.90f, -.12f, -1.05f }, { 1.02f, .06f, -1.14f } }; // the middle right belongs to the gun
         return S[i];
     }
     Shot& shoot(int kind, vec3 p, vec3 v, float dmg, float r, float life, int pierce, bool evo) {
@@ -1365,6 +1940,7 @@ struct Game {
         return true;
     }
     WSlot* owner(const Shot& s) {
+        if (s.kind == SH_PEBBLE) return &handW;
         static const int W[] = { WP_NAILER, WP_PLATES, WP_PLATES, WP_BOWL, WP_ROCKET, WP_ROCKET, WP_PAINT, WP_BEES, WP_BOWL };
         return gun(W[s.kind]);
     }
@@ -1469,6 +2045,45 @@ struct Game {
                         }
                 });
                 breakThings(s.p, s.r);
+                break;
+            }
+            case SH_PEBBLE: { // cd: how many bounces are left
+                s.v.y -= 9 * dt;
+                float L = len(s.v) * dt;
+                vec3 d = norm(s.v);
+                Hit h;
+                bool wall = land.cast(s.p, d, L + .03f, h);
+                float go = wall ? h.t : L;
+                shootThings(s.p, d, go);
+                int n = tmax(1, (int)ceilf(go / .4f));
+                for (int k = 0; k < n && !gone; k++) {
+                    s.p += d * (go / n);
+                    nearMobs(s.p, s.r, [&](Mob& e, float) {
+                        if (gone || !hitOnce(s, e)) return;
+                        float wr;
+                        vec3 w = delta(weakAt(e, wr), s.p);
+                        float al = tmax(0.0f, dot(w, d));
+                        handHurt(e, s.dmg, len(w - d * al) < wr + .10f, d + V(0, .2f, 0), 7);
+                        sparks(s.p, V(1.2f, 1, .6f), 3, 4);
+                        if (s.pierce-- <= 0) gone = true;
+                    });
+                }
+                if (wall && !gone) {
+                    alarmAt(s.p);
+                    if (s.cd >= 1 && len(s.v) > 9) {
+                        s.cd -= 1;
+                        s.nh = 0;
+                        s.v = (s.v - h.n * (2 * dot(s.v, h.n))) * .82f;
+                        s.p += h.n * .05f;
+                        if (Mob* t = nearest(s.p, 12)) { // the good bounces are the ones you planned
+                            vec3 to = delta(mid(*t), s.p);
+                            if (dot(to, h.n) > 0) s.v = norm(norm(s.v) * .35f + norm(to)) * len(s.v);
+                        }
+                        sparks(s.p, V(1.1f, .9f, .6f), 2, 4, .02f);
+                        cue(S_RICO, s.p, .35f, R(1.2f, 1.6f));
+                    } else
+                        gone = true, puff(s.p, V(.5f, .48f, .45f), 1, .5f, .12f, .3f);
+                }
                 break;
             }
             case SH_PIN:
@@ -1879,6 +2494,16 @@ struct Game {
             case E_KING: king(e, to, dir, L, want, turn); break;
             case E_HOUSE: house(e, to, dir, L, want, turn); break;
             }
+            if (!big && e.kind != E_GNOME && D > 5 && !e.up)
+                for (const Alarm& a : alarms) { // what is that noise?
+                    vec3 d = delta(a.p, e.p);
+                    d.y = 0;
+                    float l = len(d);
+                    if (l > 26) continue;
+                    want = l < 2.7f ? V(0, 0, 0) : d * (sp * 1.25f / l);
+                    lost = false;
+                    break;
+                }
             // climbing after someone who is up high
             if (act && !e.up && to.y > 2.6f && L < 17 && e.leapT <= 0 && (e.kind == E_GNASHER || e.kind == E_GNOME || e.kind == E_CONE || e.kind == E_WASHER || e.kind == E_POPPER) && !e.alt) {
                 float hgt = tmin(to.y, 26.0f) + 1.6f, vy = sqrtf(2 * 20 * hgt), T = vy / 20 + sqrtf(2 * 1.6f / 20);
@@ -2355,11 +2980,12 @@ struct Game {
                 if (z.t >= z.delay) {
                     gone = true;
                     if (z.life >= 0) {
-                        lastBlame = z.seed > .5f ? (int)E_BOOMLOON : (int)E_CLOCK;
-                        float mine = z.dmg;
-                        if (z.foes) blast(z.p + V(0, .4f, 0), z.r, 60 + 15 * minute(), true, false, 12, 0, true);
-                        else blast(z.p + V(0, .4f, 0), z.r, 0, false, false);
-                        if (z.me && len(delta(chest(), z.p + V(0, .4f, 0))) < z.r + .3f) hitMe(mine, z.p, lastBlame);
+                        const Zone q = z; // a blast can add zones, and then z is somewhere else
+                        bool balloon = q.seed > .5f, mineToo = q.seed > .1f && !balloon, car = mineToo && q.seed > .25f;
+                        lastBlame = balloon ? (int)E_BOOMLOON : mineToo ? -1 : (int)E_CLOCK;
+                        if (q.foes) blast(q.p + V(0, .4f, 0), q.r, (60 + 15 * minute()) * (car ? 2.4f : 1) * (mineToo ? st.dmg : 1), true, false, car ? 17.0f : 12.0f, mineToo ? &handW : 0, balloon);
+                        else blast(q.p + V(0, .4f, 0), q.r, 0, false, false);
+                        if (q.me && len(delta(chest(), q.p + V(0, .4f, 0))) < q.r + .3f) hitMe(q.dmg, q.p, lastBlame);
                     }
                 }
             } else {
@@ -2440,7 +3066,7 @@ struct Game {
             bool gone = q.val < 0;
             vec3 d = delta(chest() - V(0, .3f, 0), q.p);
             float l = len(d);
-            if (!q.pull && q.age > .35f && l < (q.kind == PK_BOX ? 1.6f : R0)) q.pull = true;
+            if (!q.pull && q.age > .35f && l < (q.kind == PK_BOX ? 1.6f : q.kind == PK_CASE ? 2.2f : R0)) q.pull = true;
             if (q.pull) {
                 q.v = q.v + (norm(d) * (13 + q.age * 3 + len(me.vel)) - q.v) * tmin(1.0f, 10 * dt);
                 q.p += q.v * dt;
@@ -2450,6 +3076,7 @@ struct Game {
                 }
             } else if (!q.down) {
                 q.v.y -= 16 * dt;
+                if (q.kind == PK_CASE) q.v = V(sinf(q.age * 1.3f) * .5f, -3.6f, cosf(q.age * 1.1f) * .5f);
                 q.p += q.v * dt;
                 float g = land.floorAt(q.p + V(0, .5f, 0)) + .30f;
                 if (q.p.y < g) q.p.y = g, q.down = true;
@@ -2467,7 +3094,7 @@ struct Game {
     void take(const Pick& q) {
         switch (q.kind) {
         case PK_GEM: {
-            xpFrac += q.val * st.growth;
+            xpFrac += q.val * st.growth * (1 + .08f * hand.rank + (hand.frenzy > 0 ? 1 : 0));
             int v = (int)xpFrac;
             xpFrac -= v;
             addXp(v);
@@ -2495,6 +3122,24 @@ struct Game {
             cueHere(S_EVOLVE, .5f, 1.4f);
             break;
         case PK_BOX: openBox(q.val); break;
+        case PK_CASE:
+            if (hand.have >= AR_COUNT) break;
+            hand.at = hand.have++;
+            hand.mag[hand.at] = ARMS[hand.at].mag;
+            hand.load = hand.draw = hand.zoom = 0;
+            hand.swap = .7f;
+            hand.step = 0;
+            hand.sent = false;
+            tell(ARMS[hand.at].name, 4);
+            whisper(ARMS[hand.at].what, 6);
+            cueHere(S_EVOLVE, .9f);
+            cueHere(S_BOLT, .9f);
+            slowmo = tmax(slowmo, .7f);
+            glow(q.p, V(1.2f, .8f, .3f), 1.6f, .4f);
+            sparks(q.p, V(1.4f, 1, .4f), 24, 7);
+            blast(me.pos + V(0, .3f, 0), 6, 20 * st.dmg, true, false, 15); // make some room to look at it
+            if (hand.at == AR_MP9) chore(H_ARMED);
+            break;
         }
     }
     void openBox(int size) {
@@ -2630,6 +3275,8 @@ struct Game {
         if (!won || endless) director();
         hash();
         movePlayer(in);
+        handGun(in);
+        street();
         fireAll();
         moveShots();
         moveBirds();
@@ -2683,6 +3330,46 @@ struct Game {
             if ((trails[i].age += d) > trails[i].life) trails[i] = trails.back(), trails.pop_back(), i--;
         for (size_t i = 0; i < nums.size(); i++)
             if ((nums[i].age += d) > .7f) nums[i] = nums.back(), nums.pop_back(), i--;
+        for (size_t i = 0; i < holes.size(); i++)
+            if ((holes[i].age += d) > 25) holes.erase(holes.begin() + i), i--;
+        for (size_t i = 0; i < shouts.size(); i++)
+            if ((shouts[i].age += d) > 4.2f) shouts.erase(shouts.begin() + i), i--;
+        for (size_t i = 0; i < shells.size(); i++) {
+            Shell& s = shells[i];
+            s.age += d;
+            if (!s.rest) {
+                s.v.y -= 15 * d;
+                s.p += s.v * d;
+                s.spin += d * 23;
+                float g = land.floorAt(s.p + V(0, .4f, 0)) + .012f;
+                if (s.p.y < g) {
+                    s.p.y = g;
+                    if (s.v.y < -1.2f) cue(S_TINK, s.p, .3f, R(.85f, 1.25f));
+                    s.v = V(s.v.x * .55f, -s.v.y * .38f, s.v.z * .55f);
+                    if (fabsf(s.v.y) < .5f) s.rest = true;
+                }
+            }
+            if (s.age > 9) shells.erase(shells.begin() + i), i--;
+        }
+        for (size_t i = 0; i < toys.size(); i++) {
+            Toy& t = toys[i];
+            if (!t.hit) continue;
+            t.age += d;
+            t.v.y -= 13 * d;
+            t.p += t.v * d;
+            t.spin += d * 14;
+            float g = land.ground(t.p.x, t.p.z) + .04f;
+            if (t.p.y < g) {
+                t.p.y = g;
+                if (t.v.y < -2) cue(t.kind == TY_DUCK ? S_QUACK : S_TINK, t.p, .3f, t.kind == TY_DUCK ? 1.5f : .5f);
+                t.v = V(t.v.x * .6f, -t.v.y * .45f, t.v.z * .6f);
+            }
+            if (t.age > 3.5f) {
+                puff(t.p, V(.7f, .7f, .7f), 1, .4f, .15f);
+                toys.erase(toys.begin() + i);
+                i--;
+            }
+        }
         for (size_t i = 0; i < corpses.size(); i++) {
             Corpse& c = corpses[i];
             c.age += d;

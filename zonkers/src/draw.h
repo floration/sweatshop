@@ -251,6 +251,29 @@ struct Draw {
             }
         for (size_t i = 0; i < l.things.size(); i++) { // chimneys, and steam from what stands on the roofs of the works
             const Thing& c = l.things[i];
+            if (c.mesh == M_SPRINK || c.mesh == M_MANHOLE || c.mesh == M_CONES) { // the small machinery of a street
+                vec3 r = delta(c.p, v.cam);
+                float d = len(r);
+                if (c.gone || d > 55 || !visible(v, r, 5)) continue;
+                vec3 g = f.air.sky + f.air.keyCol * .3f;
+                if (c.mesh == M_SPRINK)
+                    for (int s = 0; s < 3; s++)
+                        for (int k = 0; k < 7; k++) {
+                            float q = fmodf(t * 1.3f + k / 7.0f, 1.0f), a = (t - q * .5f) * 1.7f + s * 2.094f + c.seed;
+                            vec3 e = V(cosf(a) * q * 3.6f, .15f + q * 2.6f - q * q * 2.75f, sinf(a) * q * 3.6f);
+                            vec3 w = V(cosf(a) * .22f, (2.6f - 5.5f * q) * .06f, sinf(a) * .22f);
+                            line(f.fx, r + e, r + e + w, .012f, .02f, g * (.55f * (1 - q * .7f)), .25f * (1 - q), 1);
+                        }
+                if (c.mesh == M_MANHOLE && (int)c.seed % 3 != 0)
+                    for (int k = 0; k < 5; k++) {
+                        float q = fmodf(t * .22f + k / 5.0f + c.seed * .017f, 1.0f), a = .26f * smooth(0, .2f, q) * (1 - q);
+                        disc(f.fx, v, r + V(q * q * 1.3f * f.air.wind, .1f + q * 2.6f, q * .5f), .22f + q * .75f, 5 + fmodf(c.seed * .13f + k * .17f, .95f), g * a, a);
+                    }
+                if (c.mesh == M_CONES)
+                    for (int s = -1; s <= 1; s += 2)
+                        if (fmodf(t * 1.1f + (s > 0 ? .5f : 0) + c.seed, 1.0f) < .45f) disc(f.fx, v, r + V(cosf(c.yaw) * .62f * s, 1.10f, sinf(c.yaw) * .62f * s), .34f, 0, V(1.3f, .70f, .15f), 0);
+                continue;
+            }
             bool stack = c.mesh == M_STACK && c.s.x < 2.6f;
             if ((c.mesh != M_CHIMNEY && !stack) || (int)c.seed % 3 == 0 || c.gone) continue;
             vec3 r = delta(c.p + V(0, stack ? c.s.y : 2.0f, 0), v.cam);
@@ -261,6 +284,42 @@ struct Draw {
                 vec3 p = r + V(q * q * 4.5f * f.air.wind, q * 5.5f, q * q * 2.7f) * big + V(sinf(q * 9 + c.seed), 0, cosf(q * 7 + c.seed)) * (.3f * q * big);
                 vec3 g = (f.air.sky + f.air.keyCol * .3f) * .8f;
                 disc(f.fx, v, p, (.25f + q * 1.3f) * big, 5 + fmodf(c.seed * .13f + k * .17f, .95f), g * a, a);
+            }
+        }
+        for (int i = 0; i < 9; i++) { // yesterday's paper, still on its way down the road
+            float ph = h01(i, 15) * 40, s = 1.6f + h01(i, 14) * 1.5f;
+            vec3 r = V(wrapB(h01(i, 11) * B + t * s * f.air.wind - v.cam.x, B), 0, wrapB(h01(i, 12) * B + t * s * .5f * f.air.wind - v.cam.z, B));
+            float wx = v.cam.x + r.x, wz = v.cam.z + r.z;
+            if (l.samp(l.road, wx, wz) > 5.5f) continue;
+            r.y = l.ground(wx, wz) + .14f + .45f * fabsf(sinf(t * 1.3f + ph)) * fabsf(sinf(t * .31f + ph)) - v.cam.y;
+            float a = t * 1.9f + ph, b2 = sinf(t * 1.1f + ph) * .9f;
+            vec3 x = V(cosf(a) * cosf(b2), sinf(b2), sinf(a) * cosf(b2)) * .17f, y = V(-sinf(a), .25f, cosf(a)) * .12f;
+            vec3 g = f.air.sky + f.air.keyCol * .5f, c = V(g.x * .78f, g.y * .75f, g.z * .68f);
+            quad(f.fx, r - x - y, r + x - y, r + x + y, r - x + y, 2, c, 1);
+            for (int k = 0; k < 3; k++) {
+                vec3 o = y * (.5f - k * .5f) + norm(cross(x, y)) * .004f;
+                quad(f.fx, r + o - x * .8f - y * .12f, r + o + x * .8f - y * .12f, r + o + x * .8f + y * .08f, r + o - x * .8f + y * .08f, 2, c * .35f, 1);
+            }
+        }
+        // up there: a blimp that goes round and round, a plane, and now and then a star that lets go
+        {
+            float a = t * .012f + l.seed % 7, base = l.start.y + 74;
+            vec3 p = V(WORLD * .5f + cosf(a) * WORLD * .27f, base + sinf(t * .21f) * 2, WORLD * .5f + sinf(a) * WORLD * .27f);
+            put(f, M_BLIMP, turned(p, a + PI, sinf(t * .17f) * .04f), V(1, 1, 1), MAT_TOY, .06f, 15);
+            vec3 r = delta(p, v.cam);
+            if (fmodf(t, 1.6f) < .15f) disc(f.fx, v, r - V(0, 5, 0), 2.2f, 0, V(1.5f, .25f, .2f), 0);
+            float q = fmodf(t / 46, 1.0f), k = floorf(t / 46), b2 = k * 2.4f;
+            vec3 u = V(cosf(b2), 0, sinf(b2)), w = V(-u.z, 0, u.x), s = u * (900 * (q - .5f)) + w * 160 + V(0, 250, 0);
+            float blink = fmodf(t, 1.2f) < .12f ? 1.0f : .25f, n = f.air.night;
+            disc(f.fx, v, s, 2.2f, 0, V(1.4f, 1.4f, 1.4f) * (blink * (.3f + .7f * n)), 0);
+            disc(f.fx, v, s + w * 6, 1.8f, 0, V(1.2f, .15f, .12f) * (.3f + .7f * n), 0);
+            disc(f.fx, v, s - w * 6, 1.8f, 0, V(.12f, 1.0f, .25f) * (.3f + .7f * n), 0);
+            float st = fmodf(t, 13.0f);
+            int si = (int)(t / 13);
+            if (st < .8f && n > .5f && rain < .3f) {
+                float ya = h01(si, 21) * 6.28f, pi_ = .45f + h01(si, 22) * .5f;
+                vec3 o = dirFrom(ya, pi_) * 500, d = norm(V(cosf(ya), -.45f, sinf(ya)));
+                line(f.fx, o + d * (st * 260 - 60), o + d * (st * 260), .1f, 1.5f, V(1.1f, 1.2f, 1.5f) * (sinf(st / .8f * PI) * n), 0, 1);
             }
         }
         if (rain > .05f)

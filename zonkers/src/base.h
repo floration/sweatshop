@@ -67,6 +67,10 @@ static inline vec3& operator+=(vec3& a, vec3 b) {
     a = a + b;
     return a;
 }
+static inline vec3& operator-=(vec3& a, vec3 b) {
+    a = a - b;
+    return a;
+}
 static inline float dot(vec3 a, vec3 b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }

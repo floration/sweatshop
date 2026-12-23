@@ -86,7 +86,8 @@ struct App {
                     if (overT > 2.0f) finish();
                 } else if (g.mode == MD_DAWN)
                     finish();
-                s.live(g.land, g.me.pos, len(g.me.vel), dt);
+                s.live(g.land, g.me.pos, len(g.me.vel), dt, g.bang);
+                g.bang = 0;
             }
             float danger = g.bosses.empty() ? 0 : .6f;
             f.air = airAt(g.nightT(), g.rain, danger);
@@ -94,6 +95,12 @@ struct App {
                 float k = smooth(0, 1.5f, g.darkT) * smooth(38, 37, g.darkT);
                 f.air.lamps *= 1 - k * (hash2((int)(t * 13), 0, 4) % 100 < 5 ? .6f : 1);
                 f.air.sky = f.air.sky * (1 - .30f * k);
+            }
+            if (g.skyFlash > 0) { // lightning
+                float k = g.skyFlash * (hash2((int)(t * 30), 1, 6) % 3 ? 1 : .4f);
+                f.air.sky += V(.55f, .65f, .95f) * k;
+                f.air.zen += V(.25f, .30f, .50f) * k;
+                f.air.hor += V(.35f, .40f, .60f) * k;
             }
             f.air.feet = g.me.pos.y;
             float shakeWas = g.shake;
@@ -211,6 +218,16 @@ struct App {
     void hud() {
         const Game::Player& p = g.me;
         const float W = u.W, H = u.H, cx = W * .5f;
+        if (g.mode == MD_PLAY && s.scoped(g)) scope(cx, H * .5f);
+        for (const Shout& q : g.shouts) { // the neighbors
+            float x, y, a = smooth(0, .15f, q.age) * smooth(4.2f, 3.7f, q.age);
+            if (!project(q.p, x, y)) continue;
+            float w = u.width(q.s) + 18;
+            x = clampf(x, w * .5f + 8, W - w * .5f - 8), y = clampf(y, 80, H - 120);
+            u.tri(x - 7, y + 8, x + 5, y + 8, x - 9, y + 20, PAPER, a);
+            u.sheet(x - w * .5f, y - 10, w, 20, PAPER, (int)q.p.x & 63, 0, a);
+            u.text(x, y - 4, q.s, INK, 1, 1, 0, a);
+        }
         // damage numbers first, everything else goes on top of them
         if (cfg.numbers)
             for (const Num& n : g.nums) {
@@ -220,7 +237,7 @@ struct App {
                 char b[16];
                 snprintf(b, sizeof b, "%s%.0f", heal ? "+" : "", tmax(1.0f, n.v));
                 float d = len(delta(n.p, f.view.cam));
-                u.text(x, y - 6, b, heal ? V(.5f, 1, .5f) : crit ? MUSTARD : WHITE, crit && d < 22 ? 2 : 1, 1, .8f, smooth(.7f, .4f, n.age));
+                u.text(x, y - 6, b, heal ? V(.5f, 1, .5f) : n.kind == 4 ? V(1, .45f, .36f) : crit ? MUSTARD : WHITE, (crit || n.kind == 4) && d < 30 ? 2 : 1, 1, .8f, smooth(.7f, .4f, n.age));
             }
         // experience, all the way across
         u.rect(0, 0, W, 9, INK, .85f);
@@ -273,10 +290,9 @@ struct App {
         // the middle of the screen
         if (g.mode == MD_PLAY) {
             float c2 = H * .5f;
-            u.rect(cx - 2, c2 - 2, 4, 4, INK, .7f);
-            u.rect(cx - 1, c2 - 1, 2, 2, WHITE);
+            sights(cx, c2);
             float hk = 1 - clampf(p.hookCd / 2.4f, 0, 1);
-            u.arc(cx, c2, 10, 12, 0, 2 * PI * hk, hk >= 1 ? WHITE : FADED, hk >= 1 ? .55f : .8f);
+            if (!s.scoped(g)) u.arc(cx, c2, 10, 12, 0, 2 * PI * hk, hk >= 1 ? WHITE : FADED, hk >= 1 ? .55f : .8f);
             // who is coming from behind
             struct Side {
                 float d;
@@ -298,6 +314,7 @@ struct App {
         }
         radar(W - 62, 100);
         if (g.mode == MD_CARDS || g.mode == MD_BOX) return;
+        armory(W, H);
         // the boss
         float by = 48;
         for (int i : g.bosses) {
@@ -336,22 +353,113 @@ struct App {
         // somebody new
         if (g.meet >= 0 && g.meetT > 0) {
             float in = smooth(6, 5.6f, g.meetT) * smooth(0, .4f, g.meetT), x0 = W - 238 * in;
-            u.sheet(x0, H - 118, 222, 74, PAPER, 9, .02f);
-            u.tape(x0 + 30, H - 118, 44, -.3f, MUSTARD);
-            u.text(x0 + 12, H - 108, FOES[g.meet].name, TOMATO, 2);
-            u.para(x0 + 12, H - 80, 200, FOES[g.meet].about, INK);
+            float y0 = H - 196;
+            u.sheet(x0, y0, 222, 74, PAPER, 9, .02f);
+            u.tape(x0 + 30, y0, 44, -.3f, MUSTARD);
+            u.text(x0 + 12, y0 + 10, FOES[g.meet].name, TOMATO, 2);
+            u.para(x0 + 12, y0 + 38, 200, FOES[g.meet].about, INK);
         }
         // the first two nights somebody explains things
-        if (m.nights < 2 && g.now < 60 && g.mode == MD_PLAY) {
-            static const char* TIP[6] = { "Your things fire by themselves. You run.", "SPACE jumps, and jumps again in the air. Land on heads.", "SHIFT dashes through anything.", "RIGHT MOUSE hooks onto walls, roofs and trees.",
-                                          "CTRL slides downhill. In the air it slams.", "Blue gems are experience. Go get them." };
-            int i = (int)(g.now / 9);
-            if (i < 6) {
+        if (m.nights < 2 && g.now < 80 && g.mode == MD_PLAY) {
+            static const char* TIP[10] = { "The slingshot is yours: hold LEFT MOUSE, let go. Everything else fires by itself.", "Aim high. Most of them have a spot they do not like being hit on.", "SPACE jumps, and jumps again in the air. Land on heads.", "SHIFT dashes through anything.",
+                                           "RIGHT MOUSE hooks onto walls, roofs and trees.", "CTRL slides downhill. In the air it slams.", "Blue gems are experience. Go get them.", "Stop enough of them yourself and somebody sends you a better gun.", "Lamps, cars, drums, grills: shoot them when there is a crowd.",
+                                           "F or the middle button zooms in." };
+            int i = (int)(g.now / 8);
+            if (i < 10) {
                 float w = u.width(TIP[i]) + 28;
                 u.sheet(cx - w * .5f, H * .78f, w, 22, PAPER, i);
                 u.text(cx, H * .78f + 5, TIP[i], INK, 1, 1);
             }
         }
+    }
+    void scope(float cx, float cy) {
+        const float R = u.H * .45f, W = u.W;
+        u.arc(cx, cy, R, W, 0, 2 * PI, V(.01f, .01f, .015f), 1);
+        u.arc(cx, cy, R - 5, R, 0, 2 * PI, V(.02f, .02f, .03f), .55f);
+        vec3 c = g.hand.aim == 2 ? TOMATO : INK;
+        u.rect(cx - R, cy - .5f, R - 7, 1, c), u.rect(cx + 7, cy - .5f, R - 7, 1, c);
+        u.rect(cx - .5f, cy - R, 1, R - 7, c), u.rect(cx - .5f, cy + 7, 1, R - 7, c);
+        u.rect(cx - R, cy - 2, R * .55f, 4, c), u.rect(cx + R * .45f, cy - 2, R * .55f, 4, c), u.rect(cx - 2, cy + R * .45f, 4, R * .55f, c);
+        for (int k = 1; k < 5; k++) u.rect(cx - 4, cy + k * R * .09f, 8, 1, c);
+    }
+    void sights(float cx, float cy) { // the middle of the screen, for whatever gun is up
+        const Hand& h = g.hand;
+        const ADef& a = ARMS[h.at];
+        vec3 c = h.aim == 2 ? V(1, .40f, .32f) : h.aim == 1 ? MUSTARD : WHITE;
+        u.rect(cx - 2, cy - 2, 4, 4, INK, .7f);
+        u.rect(cx - 1, cy - 1, 2, 2, c);
+        if (h.aim == 2) u.arc(cx, cy, 5, 7, 0, 2 * PI, c, .9f);
+        if (h.at == AR_SLING) {
+            if (h.draw > 0) u.arc(cx, cy, 15, 19, 0, 2 * PI * h.draw, h.draw >= 1 ? MUSTARD : PAPER, .9f);
+        } else if (!s.scoped(g)) {
+            float o = floorf(16 + (a.spread * (1 + 1.6f * h.bloom) + .02f * h.kick) * u.H * .7f);
+            for (int k = 0; k < 4; k++) {
+                float x = k == 0 ? -o - 6 : k == 1 ? o : -1, y = k == 2 ? -o - 6 : k == 3 ? o : -1, w = k < 2 ? 6.0f : 2.0f, hh = k < 2 ? 2.0f : 6.0f;
+                u.rect(cx + x - 1, cy + y - 1, w + 2, hh + 2, INK, .55f);
+                u.rect(cx + x, cy + y, w, hh, c, .95f);
+            }
+        }
+        if (h.hit > 0) { // got it
+            vec3 q = h.hitKind == 2 ? TOMATO : h.hitKind == 1 ? V(1, .55f, .35f) : WHITE;
+            float o = 7 + (h.hitKind ? 5 : 3) * (1 - h.hit);
+            for (int k = 0; k < 4; k++)
+                for (int j = 0; j < (h.hitKind ? 5 : 3); j++) u.rect(floorf(cx + (k & 1 ? 1 : -1) * (o + j * 1.6f)) - 1, floorf(cy + (k & 2 ? 1 : -1) * (o + j * 1.6f)) - 1, 2, 2, q, tmin(1.0f, h.hit * 2));
+        }
+        if (h.load > 0) { // press again in the light part
+            float w = 132, x = floorf(cx - w * .5f), y = floorf(cy + 34), k = 1 - h.load / tmax(.01f, h.loadT);
+            u.rect(x - 2, y - 2, w + 4, 11, INK, .85f);
+            u.rect(x, y, w, 7, V(.30f, .24f, .30f));
+            if (!h.tried) u.rect(floorf(x + w * SWEET0), y, floorf(w * (SWEET1 - SWEET0)), 7, k >= SWEET0 && k <= SWEET1 ? WHITE : LEAF);
+            u.rect(floorf(x + w * k) - 1, y - 3, 3, 13, h.tried ? TOMATO : MUSTARD);
+        } else if (h.good > 4.2f)
+            u.text(cx, cy + 32, "PERFECT", LEAF, 1, 1, 1);
+        else if (h.at != AR_SLING && h.mag[h.at] * 4 <= a.mag && h.frenzy <= 0)
+            u.textf(cx, cy + 32, TOMATO, 1, 1, 1, "%d left", h.mag[h.at]);
+    }
+    void armory(float W, float H) { // bottom right: my own guns. under the radar: how zonkers it is getting
+        const Hand& h = g.hand;
+        char b[64];
+        for (int i = 0; i < h.have; i++) {
+            float x = W - 14 - (h.have - i) * 32;
+            u.rect(x, H - 40, 30, 30, INK, .6f);
+            if (i == h.at) u.rect(x, H - 40, 30, 30, MUSTARD, .85f), u.rect(x + 2, H - 38, 26, 26, INK, .75f);
+            u.icon(ARMS[i].mesh, x + 5, H - 35, 1, i == h.at ? 1 : .6f, true);
+            if (ARMS[i].mag) {
+                float k = h.mag[i] / (float)ARMS[i].mag;
+                u.rect(x + 3, H - 14, floorf(24 * k), 2, k > .25f ? PAPER : TOMATO);
+            }
+        }
+        float y = H - 66;
+        if (h.frenzy > 0)
+            u.text(W - 14, y, "no reloading", fmodf(t, .3f) < .15f ? MUSTARD : TOMATO, 2, 2, 1);
+        else if (h.at == AR_SLING)
+            u.text(W - 14, y + 6, "pockets full of pebbles", PAPER, 1, 2, 1);
+        else {
+            snprintf(b, sizeof b, " / %d", ARMS[h.at].mag);
+            u.text(W - 14, y + 8, b, PAPER, 1, 2, 1);
+            u.textf(W - 14 - u.width(b), y, h.mag[h.at] * 4 <= ARMS[h.at].mag ? TOMATO : WHITE, 3, 2, 1, "%d", h.mag[h.at]);
+        }
+        if (h.have < AR_COUNT) {
+            float w = 120, x = W - 14 - w, yy = H - 80;
+            if (h.sent)
+                u.text(W - 14, yy - 6, "your delivery is out there", fmodf(t, .6f) < .3f ? WHITE : SKYB, 1, 2, 1);
+            else {
+                u.textf(W - 14, yy - 12, PAPER, 1, 2, 1, "next: %s", ARMS[h.have].name);
+                bar(x, yy + 1, w, 4, h.step / (float)tmax(1, ARMS[h.have - 1].need), SKYB, V(.14f, .16f, .26f));
+            }
+        }
+        if (h.style <= 0 && h.frenzy <= 0) return;
+        float w = 100, x = W - 14 - w, sy = 156;
+        if (h.frenzy > 0) {
+            static const vec3 C[4] = { TOMATO, MUSTARD, LEAF, SKYB };
+            u.text(W - 14, sy, "ZONKERS!", C[(int)(t * 9) & 3], 3, 2, 1);
+            bar(x, sy + 30, w, 5, h.frenzy / 9, C[(int)(t * 9 + 1) & 3], V(.2f, .1f, .2f));
+            return;
+        }
+        vec3 c = h.rank == 0 ? PAPER : h.rank == 1 ? SKYB : h.rank == 2 ? MUSTARD : TOMATO;
+        if (h.rank) u.text(W - 14, sy, RANK_SAY[h.rank], c, h.sayT > .9f ? 3 : 2, 2, 1);
+        float lo = h.rank ? g.rankNeed(h.rank - 1) : 0;
+        bar(x, sy + 30, w, 5, (h.style - lo) / (g.rankNeed(tmin(h.rank, RANKS - 1)) - lo), c, V(.16f, .12f, .18f));
     }
     void radar(float x, float y) {
         const float R = 44, range = 46;
@@ -378,6 +486,7 @@ struct App {
         for (const Pick& q : g.picks) {
             if (q.kind == PK_BOX) dot_(q.p, 3, fmodf(t, .4f) < .2f ? WHITE : MUSTARD, true);
             if (q.kind == PK_BURGER) dot_(q.p, 2, V(.4f, .9f, .4f), false);
+            if (q.kind == PK_CASE) dot_(q.p, 4, fmodf(t, .4f) < .2f ? WHITE : SKYB, true);
         }
         u.tri(x, y - 5, x + 4, y + 4, x - 4, y + 4, WHITE, 1);
     }
@@ -467,7 +576,7 @@ struct App {
         snprintf(b, sizeof b, clearing ? "click a card" : "throw out (%d)", g.banishes);
         if (u.button(W * .5f + bw * .5f + 14, by, bw, b, clearing ? TOMATO : SKYB, 1, g.banishes > 0)) clearing = !clearing;
         if (keyN >= 0 && keyN < n) take_ = keyN;
-        if (cardT < .3f) return; // no picking by accident
+        if (cardT < .55f) return; // no picking by accident: the button was for shooting a moment ago
         if (take_ >= 0 && clearing) kill_ = take_, take_ = -1;
         if (kill_ >= 0) {
             play(g.banish(kill_) ? S_SMASH : S_NO);
@@ -651,7 +760,7 @@ struct App {
         u.text(W * .5f, 18, "THE SHED", MUSTARD, 4, 1, 1, 1, 2);
         u.text(W * .5f, 62, "what goes in here stays in here", PAPER, 1, 1, 1);
         purse(W - 110, 16);
-        const int cols = 7;
+        const int cols = 8;
         const float cw = 84, ch = 92, x0 = W * .5f - (cols * cw + (cols - 1) * 8) * .5f;
         for (int i = 0; i < K_COUNT; i++) {
             const KDef& k = PERKS[i];
@@ -699,20 +808,20 @@ struct App {
     void chores() {
         const float W = u.W;
         u.text(W * .5f, 18, "CHORES", MUSTARD, 4, 1, 1, 1, 2);
-        const float cw = 390, ch = 36, x0 = W * .5f - cw - 7;
+        const float cw = 390, ch = 32, x0 = W * .5f - cw - 7;
         int n = 0;
         for (int i = 0; i < H_COUNT; i++) {
-            float x = x0 + (i % 2) * (cw + 14), y = 72 + (i / 2) * (ch + 5);
+            float x = x0 + (i % 2) * (cw + 14), y = 60 + (i / 2) * (ch + 4);
             bool d = m.chore[i];
             n += d;
             u.sheet(x, y, cw, ch, d ? mix(PAPER, LEAF, .35f) : PAPER, i + 300);
-            u.rect(x + 9, y + 10, 15, 15, INK);
-            u.rect(x + 11, y + 12, 11, 11, PAPER);
-            if (d) u.text(x + 11, y + 7, "x", TOMATO, 2);
-            u.text(x + 34, y + 5, CHORES[i].name, d ? TEAL : INK);
-            u.text(x + 34, y + 19, CHORES[i].what, FADED);
-            u.icon(I_COIN, x + cw - 58, y + 8, 1, d ? .4f : 1, true);
-            u.textf(x + cw - 12, y + 13, d ? FADED : TOMATO, 1, 2, 0, "%d", CHORES[i].pay);
+            u.rect(x + 9, y + 8, 15, 15, INK);
+            u.rect(x + 11, y + 10, 11, 11, PAPER);
+            if (d) u.text(x + 11, y + 5, "x", TOMATO, 2);
+            u.text(x + 34, y + 4, CHORES[i].name, d ? TEAL : INK);
+            u.text(x + 34, y + 17, CHORES[i].what, FADED);
+            u.icon(I_COIN, x + cw - 58, y + 6, 1, d ? .4f : 1, true);
+            u.textf(x + cw - 12, y + 11, d ? FADED : TOMATO, 1, 2, 0, "%d", CHORES[i].pay);
         }
         u.textf(W * .5f, u.H - 34, PAPER, 2, 1, 1, "%d of %d", n, (int)H_COUNT);
         if (backButton()) go(PG_TITLE);
@@ -799,16 +908,18 @@ struct App {
     void help() {
         const float W = u.W;
         u.text(W * .5f, 24, "HOW TO", MUSTARD, 4, 1, 1, 1, 2);
-        static const char* K[9][2] = { { "W A S D", "run" }, { "SPACE", "jump, and once more in the air" }, { "SHIFT", "dash straight through anything" }, { "RIGHT MOUSE", "hook onto walls, roofs, trees. Hold to reel in" }, { "CTRL or C", "slide on the ground, slam from the air" },
-                                       { "E", "vending machines and ringing phones" }, { "1 2 3 4", "take a card" }, { "R / F", "reroll, skip" }, { "ESC", "stop for a second" } };
-        float x = W * .5f - 300, y = 82;
-        u.sheet(x, y, 600, 9 * 20 + 150, PAPER, 13);
-        for (int i = 0; i < 9; i++) {
-            u.text(x + 150, y + 16 + i * 20, K[i][0], TOMATO, 1, 2);
-            u.text(x + 170, y + 16 + i * 20, K[i][1], INK);
+        static const char* K[12][2] = { { "W A S D", "run" }, { "LEFT MOUSE", "your own gun. The slingshot: hold, then let go" }, { "R", "reload. Press again in the green part: done at once" }, { "F or MIDDLE MOUSE", "zoom in" }, { "SPACE","jump, and once more in the air" }, { "SHIFT", "dash straight through anything" }, { "RIGHT MOUSE", "hook onto walls, roofs, trees. Hold to reel in" }, { "CTRL or C", "slide on the ground, slam from the air" },
+                                       { "E", "vending machines and ringing phones" }, { "1 2 3 4, WHEEL", "change guns. When there are cards: take one" }, { "R / F", "when there are cards: reroll, skip" }, { "ESC", "stop for a second" } };
+        float x = W * .5f - 310, y = 72;
+        u.sheet(x, y, 620, 412, PAPER, 13);
+        for (int i = 0; i < 12; i++) {
+            u.text(x + 160, y + 14 + i * 17, K[i][0], TOMATO, 1, 2);
+            u.text(x + 180, y + 14 + i * 17, K[i][1], INK);
         }
-        u.para(x + 24, y + 208, 552,
-               "Everything you carry fires by itself; the nail gun goes where you look. Pick up gems, choose something, live until six.\n"
+        u.para(x + 24, y + 228, 572,
+               "You aim one gun yourself; the rest of what you carry fires by itself. Pick up gems, choose something, live until six.\n"
+               "Stop enough of them by hand and a better gun comes down on a balloon: revolver, hunting rifle, MP9. Every one of them has a weak spot, mostly at the top.\n"
+               "Street lamps, drums, grills, hydrants and parked cars can be shot too, and it is best done in company.\n"
                "A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that goes with it. Whoever wears a crown has a box.\n"
                "Red circles are where something lands. Low red waves can be jumped. Heads can be jumped on.\n"
                "Coins go to the shed, and the shed is forever.",
@@ -832,13 +943,16 @@ struct App {
         gearList(W * .5f - 70, H * .32f);
     }
     void gearList(float x, float y) {
-        u.sheet(x, y, 400, 252, PAPER, 21);
-        for (int i = 0; i < (int)g.guns.size(); i++) {
-            const WSlot& w = g.guns[i];
-            float yy = y + 12 + i * 26;
-            u.icon(WEAPS[w.id].mesh, x + 10, yy, 1, 1, true);
-            u.text(x + 38, yy + 5, w.evo ? WEAPS[w.id].evo : WEAPS[w.id].name, w.evo ? TOMATO : INK);
-            u.textf(x + 226, yy + 5, TEAL, 1, 1, 0, w.evo ? "best" : "level %d", w.lvl);
+        u.sheet(x, y, 400, 278, PAPER, 21);
+        for (int i = -1; i < (int)g.guns.size(); i++) {
+            const WSlot& w = i < 0 ? g.handW : g.guns[i];
+            float yy = y + 12 + (i + 1) * 26;
+            u.icon(i < 0 ? ARMS[g.hand.at].mesh : WEAPS[w.id].mesh, x + 10, yy, 1, 1, true);
+            u.text(x + 38, yy + 5, i < 0 ? ARMS[g.hand.at].name : w.evo ? WEAPS[w.id].evo : WEAPS[w.id].name, w.evo ? TOMATO : INK);
+            if (i < 0)
+                u.textf(x + 226, yy + 5, TEAL, 1, 1, 0, "%d by hand", g.hand.kills);
+            else
+                u.textf(x + 226, yy + 5, TEAL, 1, 1, 0, w.evo ? "best" : "level %d", w.lvl);
             char b[32];
             if (w.dealt >= 10000)
                 snprintf(b, sizeof b, "%.1fk", w.dealt / 1000);
@@ -846,13 +960,15 @@ struct App {
                 snprintf(b, sizeof b, "%.0f", w.dealt);
             u.text(x + 386, yy + 5, b, GRAPE, 1, 2);
         }
-        u.text(x + 386, y + 174, "damage done", FADED, 1, 2);
-        int n = 0;
+        u.text(x + 386, y + 200, "damage done", FADED, 1, 2);
+        int n = 0, all = 0;
+        for (int i = 0; i < PS_COUNT; i++) all += g.pass[i] > 0;
+        float gap = all > 1 ? tmin(62.0f, floorf(344.0f / (all - 1))) : 62;
         for (int i = 0; i < PS_COUNT; i++)
             if (g.pass[i]) {
-                float xx = x + 12 + n++ * 62;
-                u.icon(PASSES[i].mesh, xx, y + 194);
-                u.textf(xx + 16, y + 230, TEAL, 1, 1, 0, "%d", g.pass[i]);
+                float xx = x + 12 + n++ * gap;
+                u.icon(PASSES[i].mesh, xx, y + 220);
+                u.textf(xx + 16, y + 256, TEAL, 1, 1, 0, "%d", g.pass[i]);
             }
     }
     void over() {
@@ -862,11 +978,13 @@ struct App {
         char b[128];
         if (!dawn && g.mode == MD_DEAD && g.killer >= 0)
             snprintf(b, sizeof b, "%s got you", FOES[g.killer].name);
+        else if (!dawn && g.mode == MD_DEAD)
+            snprintf(b, sizeof b, "That was a car. You stood next to it.");
         else
             snprintf(b, sizeof b, dawn ? "The kettle is on. Nobody will believe any of this." : "Locked the door. Twice.");
         u.text(W * .5f, 86, b, PAPER, 1, 1, 1);
         float x = W * .5f - 330, y = 112;
-        u.sheet(x, y, 236, 252, PAPER, 22);
+        u.sheet(x, y, 236, 278, PAPER, 22);
         char ck[16];
         clockText(ck, sizeof ck);
         const char* L[6] = { "made it to", "level", "stopped", "coins", "heads stomped", "damage taken" };

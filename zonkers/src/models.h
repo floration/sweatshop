@@ -368,6 +368,8 @@ struct ModelBuilder {
     void gnome(bool mad);
     void bosses();
     void gear();
+    void arms();
+    void yard();
     void blob(vec3 c, float R, float sq, int sd) {
         r = 313 + sd * 17;
         const int N = 4, K = 7;
@@ -411,6 +413,7 @@ struct ModelBuilder {
 };
 #include "models_world.h"
 #include "models_zonk.h"
+#include "models_extra.h"
 // Built once, then used both to draw and to decide what a shot hits.
 static const ModelBuilder& models() {
     static ModelBuilder b;

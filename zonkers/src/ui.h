@@ -302,6 +302,9 @@ struct Icons { // the models, shrunk to stamps
         for (int m = W_NAILER; m <= I_PHONE; m++) {
             float yaw = PI * .82f, pit = -.30f;
             if (m == W_NAILER || m == W_NAIL) yaw = -PI * .42f, pit = -.1f;
+            if (m == W_REVOLVER || m == W_RIFLE || m == W_MP9 || m == W_MAG || m == W_SHELL || m == W_BOLT) yaw = -PI * .46f, pit = -.08f;
+            if (m == W_SLING) yaw = PI * .94f, pit = -.05f;
+            if (m == W_BAND) continue;
             if (m == W_PLATE || m == W_RECORD) pit = -.95f;
             if (m == W_ROCKET) yaw = -.8f, pit = .75f;
             if (m == W_FLAMINGO) yaw = PI * .5f, pit = 0;

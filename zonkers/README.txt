@@ -15,14 +15,22 @@ CONTROLS
   right mouse or Q   hook onto walls, roofs, trees; hold to reel in, jump to let go
   Ctrl or C          slide on the ground (downhill is fast), slam from the air
   E                  vending machines, ringing phone booths
-  1 2 3 4, mouse     take a card
-  R / F              reroll / skip
+  left mouse         your own gun (slingshot: hold, then let go)
+  R                  reload; press again in the green part of the bar and it is done at once
+  F or middle mouse  zoom in
+  1 2 3 4 or wheel   change guns
+  with cards up      1 2 3 4 or mouse takes one, R rerolls, F skips
   Esc                pause
   F3                 frame time    F11 or Alt+Enter  full screen    F12  screenshot
 
 
 A NIGHT
-  Your weapons float beside you and fire by themselves. Up to six weapons and six bits of junk.
+  One gun is yours to aim and fire. You start with a slingshot. Stop enough of them by hand and the next one comes down
+  on a balloon: revolver, hunting rifle, MP9. Fetch it; the old ones stay with you. Every creature has a weak spot,
+  mostly at the top. Hand kills and weak spots fill a meter; when it is full you are TOTALLY ZONKERS for a while and never
+  reload.
+  Street lamps, drums, grills, hydrants, parked cars, shooting stands and rubber ducks can all be shot. Trampolines work.
+  The other weapons float beside you and fire by themselves. Up to six weapons and six bits of junk.
   Gems are experience. Every level you choose one card.
   A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that belongs
   to it. Whoever wears a crown drops a box; so do bosses and phone booths.
@@ -32,8 +40,8 @@ A NIGHT
   Four bosses: at four, eight and eleven minutes, and one at fourteen that you have to beat to see the sun come up.
 
 BETWEEN NIGHTS
-  Coins go to THE SHED: 19 upgrades that stay for good. You can take them all back for the full price.
-  7 people, each with a weapon and a habit. 6 places. 20 chores. A field guide of everything you have met.
+  Coins go to THE SHED: 22 upgrades that stay for good. You can take them all back for the full price.
+  7 people, each with a weapon and a habit. 6 places. 24 chores. A field guide of everything you have met.
   Progress is in zonkers.sav next to the exe.
 
 
@@ -45,6 +53,7 @@ BUILDING
 
   Tests: put lines in test.req and run build.bat. It runs each line without a window and deletes the file.
     shots models | shots world | shots menus | shots font | shots game0 .. game5     pictures in shots/
+    shots guns | shots toys                                                           hand guns; things to shoot
     bots <place 0-5> <skill 0-1> <shed 0-1> <nights>                                  balance
     sound                                                                             levels of every sound
 

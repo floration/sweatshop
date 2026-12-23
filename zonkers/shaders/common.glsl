@@ -44,7 +44,7 @@ vec3 lights(vec3 rel, vec3 n) {
         vec3 d = v.lp[i].xyz - rel; float l = length(d), a = max(0.0, 1.0 - l/v.lp[i].w);
         s += v.lc[i].rgb*a*a*(0.25 + 0.75*max(0.0, dot(n, d/max(l,1e-3))));
     }
-    return s;
+    return s / (1.0 + 0.45*max(0.0, max(s.r, max(s.g, s.b)) - 0.35));   // many at once must not burn the picture out
 }
 vec3 daylight(vec3 n, float sh) {
     return v.keyCol.rgb*max(dot(n, v.key.xyz), 0.0)*mix(1.0, sh, v.key.w) + mix(v.gnd.rgb, v.sky.rgb, n.y*0.5 + 0.5);

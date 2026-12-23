@@ -401,3 +401,58 @@ inline void Land::dress() {
     }
     r = keep;
 }
+
+// Behind the houses and in the streets. This runs after flip(), so here up is up.
+inline void Land::yards() {
+    u32 keep = r;
+    r = seed * 1103515245u + 12345u + (u32)theme * 77u;
+    if (!r) r = 1;
+    static const vec3 PAINT[5] = { { .80f, .26f, .22f }, { .24f, .48f, .66f }, { .90f, .70f, .26f }, { .36f, .58f, .38f }, { .88f, .86f, .80f } };
+    auto put = [&](int mesh, vec3 p, float yaw, vec3 tint, float bound, float see) {
+        p.y = ground(p.x, p.z);
+        thing(mesh, MAT_MODEL, p, yaw, V(1, 1, 1), tint, bound);
+        things.back().see = see;
+    };
+    for (size_t i = 0; i < blocks.size(); i++) {
+        const Block b = blocks[i];
+        if (b.tier || (!b.house && !chance(.25f))) continue;
+        float c = cosf(b.yaw), s = sinf(b.yaw);
+        vec3 ax = V(c, 0, s), back = V(-s, 0, c) * (b.front > 0 ? -1.0f : 1.0f);
+        for (int k = 0; k < 4; k++) {
+            float u = rr(-1.1f, 1.1f) * b.hw, off = b.hd + rr(2.2f, 5.5f);
+            vec3 p = V(b.x, 0, b.z) + ax * u + back * off;
+            if (k == 3) p = V(b.x, 0, b.z) + ax * ((chance(.5f) ? 1 : -1) * (b.hw + rr(2, 3.5f))) - back * (b.hd * .5f); // beside the house
+            float yaw = atan2f(back.x, -back.z) + rr(-.5f, .5f), q = rnd01(r);
+            if (k == 3) {
+                if (chance(.35f) && openAt(p, 1.0f)) put(M_HOOP, p, atan2f(-back.x, back.z), V(1, 1, 1), 3.8f, 130);
+                continue;
+            }
+            if (q < .22f) {
+                if (openAt(p, .8f)) put(M_GRILL, p, yaw, PAINT[rnd32(r) % 5], 1.4f, 95);
+            } else if (q < .40f) {
+                if (openAt(p, 1.5f)) put(M_POOL, p, yaw, PAINT[rnd32(r) % 3], 1.6f, 95);
+            } else if (q < .58f) {
+                if (openAt(p, 1.3f)) put(M_PICNIC, p, yaw, V(1, 1, 1) * rr(.8f, 1.1f), 1.5f, 110);
+            } else if (q < .72f) {
+                if (openAt(p, 1.7f)) put(M_SWING, p, yaw, PAINT[rnd32(r) % 5], 2.6f, 130);
+            } else if (b.house && openAt(p, 1.2f))
+                put(M_SPRINK, p, yaw, V(1, 1, 1), 3.5f, 60);
+        }
+    }
+    int holes = 0;
+    for (size_t i = 0; i < roads.size(); i++)
+        for (size_t k = 3; k + 3 < roads[i].size(); k += 6) {
+            vec3 a = roads[i][k], t = norm(roads[i][k + 1] - roads[i][k - 1]), n = V(-t.z, 0, t.x);
+            if (samp(town, a.x, a.z) < .34f) continue;
+            if (chance(.32f) && holes < 90) {
+                vec3 p = a + n * rr(-1.4f, 1.4f);
+                put(M_MANHOLE, p, rr(0, 6.28f), V(1, 1, 1), .7f, 70);
+                things.back().p.y += .015f;
+                holes++;
+            } else if (chance(.10f)) {
+                vec3 p = a + n * ((chance(.5f) ? 1 : -1) * 3.2f);
+                if (walk(p.x, p.z)) put(M_CONES, p, atan2f(n.x, -n.z), V(1, 1, 1), 1.6f, 100);
+            }
+        }
+    r = keep;
+}

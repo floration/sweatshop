@@ -49,8 +49,50 @@ enum Snd {
     S_BUY,
     S_WHOOSH,
     S_GEYSER,
+    // the gun in front of you, and what it does to the neighborhood
+    S_STRETCH,
+    S_TWANG,
+    S_REVOLVER,
+    S_RIFLE,
+    S_MP9,
+    S_CLICK,
+    S_LOAD,
+    S_BOLT,
+    S_TINK,
+    S_RICO,
+    S_PING,
+    S_GLASS,
+    S_QUACK,
+    S_ALARM,
+    S_BOING,
     S_COUNT
 };
+
+// ---- the gun you fire yourself. You start with the slingshot; the others are delivered
+enum Arm { AR_SLING, AR_REVOLVER, AR_RIFLE, AR_MP9, AR_COUNT };
+struct ADef {
+    const char *name, *what;
+    int mesh, snd;
+    float dmg, gap; // gap: seconds between shots
+    int mag;        // 0: never runs out
+    float load;     // seconds to reload
+    int pierce;
+    float push, spread, punch, zoom, range;
+    int need; // this many stopped by hand before the next one is sent
+};
+static const ADef ARMS[AR_COUNT] = {
+    { "SLINGSHOT", "Hold to pull it back, let go to shoot. Pebbles bounce.", W_SLING, S_TWANG, 27, .16f, 0, 0, 1, 7, .002f, .006f, .85f, 70, 60 },
+    { "REVOLVER", "Six rounds, and they go through whoever is first in line.", W_REVOLVER, S_REVOLVER, 36, .27f, 6, 1.45f, 1, 9, .004f, .040f, .78f, 110, 170 },
+    { "HUNTING RIFLE", "Has a scope. One shot goes through a whole queue.", W_RIFLE, S_RIFLE, 150, .85f, 5, 2.1f, 8, 17, .0008f, .060f, .30f, 220, 260 },
+    { "MP9", "Thirty rounds in two seconds. Hold on to something.", W_MP9, S_MP9, 26, .070f, 30, 1.5f, 1, 3.5f, .014f, .0085f, .75f, 90, 0 },
+};
+static const float WEAK_MUL = 2.2f, SWEET0 = .48f, SWEET1 = .66f; // the part of a reload where a second press finishes it
+// the meter: hand kills, weak spots, stomps, trick shots
+static const int RANKS = 4;
+static const float RANK_AT[RANKS] = { 7, 18, 36, 62 };
+static const char* const RANK_SAY[RANKS + 1] = { "", "NICE", "WILD", "BANANAS", "TOTALLY ZONKERS" };
+static const char* const SHOUT_LOUD[] = { "KEEP IT DOWN OUT THERE!", "SOME OF US WORK TOMORROW!", "NOT THE BEGONIAS!", "NICE SHOT, KID!", "IT IS A SCHOOL NIGHT!", "GET THE GNOME! THE GNOME!", "I AM WRITING A LETTER ABOUT THIS!", "THAT WAS MY GOOD WINDOW!", "DO THE LEAF BLOWER GUY NEXT!", "AIM FOR THE HEAD!" };
+static const char* const SHOUT_IDLE[] = { "HAS ANYBODY SEEN MY TOASTER?", "HONEY, THE WASHER IS LOOSE!", "DID YOU ORDER TEETH?", "WHO LEFT THE GNOMES OUT?", "THE HOUSE NEXT DOOR JUST BLINKED!", "MY LAWN IS HISSING!", "IS IT SIX YET?", "SHOPPING CARTS! AGAIN!", "IF THAT IS THE ICE CREAM VAN, DO NOT OPEN!", "THERE IS A DUCK ON THE LAMP!" };
 
 // ---- weapons
 enum Weap { WP_NAILER, WP_PLATES, WP_ZAPPER, WP_BOWL, WP_ROCKET, WP_RECORD, WP_FLAMINGO, WP_BOOMBOX, WP_PAINT, WP_BEES, WP_COUNT };
@@ -135,7 +177,7 @@ static const FDef FOES[E_COUNT] = {
     { "LAMPER", 130, 3.0f, 9, .60f, 4.6f, 5, 14, 0, "It sees you. That is the part that burns." },
     { "MR. DRIPPY", 1500, 9, 24, 1.9f, 3.0f, 40, 120, 0, "He knows what you did last summer." },
     { "FATHER TIME'S UP", 6500, 4.2f, 24, 1.3f, 5.5f, 60, 220, 0, "Mind the hands." },
-    { "THE BIG BITE", 15000, 6.6f, 28, 2.2f, 4.6f, 60, 320, 0, "Somebody has to be king of the teeth." },
+    { "THE BIG BITE", 15000, 6.6f, 28, .62f, 1.3f, 60, 320, 0, "Somebody has to be king of the teeth." },
     { "HOME SWEET HOME", 40000, 4.6f, 34, 4.4f, 13, 999, 0, 0, "You did lock the door, did you not?" },
 };
 
@@ -174,7 +216,7 @@ static const Plan PLANS[] = { { 150, EV_STAMPEDE, "ALL TROLLEYS TO CHECKOUT ONE"
                               { 570, EV_BROLLIES, "SCATTERED UMBRELLAS" },         { 700, EV_STAMPEDE, "RUSH HOUR" },                  { 765, EV_TEETH, "SOMEBODY WOUND UP ALL OF THEM" } };
 
 // ---- THE SHED: bought once, kept for good
-enum Perk { K_DMG, K_HP, K_ARMOR, K_REGEN, K_SPEED, K_CD, K_AREA, K_DUR, K_AMOUNT, K_MAGNET, K_LUCK, K_GREED, K_GROWTH, K_DASH, K_ROPE, K_REROLL, K_SKIP, K_BANISH, K_REVIVE, K_COUNT };
+enum Perk { K_DMG, K_HP, K_ARMOR, K_REGEN, K_SPEED, K_CD, K_AREA, K_DUR, K_AMOUNT, K_MAGNET, K_LUCK, K_GREED, K_GROWTH, K_DASH, K_ROPE, K_REROLL, K_SKIP, K_BANISH, K_REVIVE, K_HAND, K_LOAD, K_GUN, K_COUNT }; // the save file goes by number: only ever add at the end
 struct KDef {
     const char *name, *what;
     int max, cost;
@@ -201,6 +243,9 @@ static const KDef PERKS[K_COUNT] = {
     { "NO THANK YOU", "one more skip a night", 3, 60, 1.8f, W_PLATE },
     { "THROW IT OUT", "one more banish a night", 3, 90, 1.9f, W_BOWL },
     { "GET BACK UP", "once a night, get back up", 1, 900, 1, I_PHONE },
+    { "STEADY AIM", "the gun you fire yourself: damage +8%", 5, 70, 1.6f, W_SLING },
+    { "SPEED LOADER", "reload 10% faster", 3, 90, 1.8f, W_CYL },
+    { "UNDER THE PILLOW", "start the night one gun further along", 2, 600, 2.2f, W_REVOLVER },
 };
 
 // ---- who goes out
@@ -233,11 +278,11 @@ static const SDef PLACES[STAGES] = {
     { "THE PARK", "Dark, big trees, nowhere to hide.", "beat Father Time's Up", 1.30f, 1.5f },
     { "THE WORKS", "Chimneys that never go out.", "see the sun come up in old town", 1.55f, 1.8f },
     { "DOWNTOWN", "Goes up a long way.", "see the sun come up in the park", 1.85f, 2.2f },
-    { "THE TEETH", "Bare rock. Something chewed on it.", "see the sun come up downtown", 2.2f, 2.8f },
+    { "THE TEETH", "Bare rock. Something chewed on it.", "see the sun come up downtown", 2.7f, 2.8f },
 };
 
 // ---- chores: small goals that pay
-enum Chore { H_KILL100, H_FIVE, H_VAN, H_STOMP, H_EVOLVE, H_GNOME, H_TEN, H_CLOCK, H_WALL, H_BALLOON, H_HOOVER, H_PHONE, H_KILL2K, H_KING, H_NOHIT, H_ROOF, H_FULL, H_DAWN, H_LEVEL50, H_ALLDAWN, H_COUNT };
+enum Chore { H_KILL100, H_FIVE, H_VAN, H_STOMP, H_EVOLVE, H_GNOME, H_TEN, H_CLOCK, H_WALL, H_BALLOON, H_HOOVER, H_PHONE, H_KILL2K, H_KING, H_NOHIT, H_ROOF, H_FULL, H_DAWN, H_LEVEL50, H_ALLDAWN, H_DUCKS, H_WEAK, H_ZONK, H_ARMED, H_COUNT };
 struct HDef {
     const char *name, *what;
     int pay;
@@ -263,4 +308,8 @@ static const HDef CHORES[H_COUNT] = {
     { "GOOD MORNING", "see the sun come up", 250 },
     { "OVERQUALIFIED", "reach level 50", 150 },
     { "INSOMNIAC", "see the sun come up everywhere", 800 },
+    { "ALL IN A ROW", "shoot 8 rubber ducks in one night", 80 },
+    { "RIGHT ON THE NOSE", "hit 60 weak spots in one night", 60 },
+    { "TOTALLY ZONKERS", "fill the meter all the way", 80 },
+    { "SPECIAL DELIVERY", "get your hands near an MP9", 100 },
 };

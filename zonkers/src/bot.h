@@ -8,7 +8,8 @@ struct Bot {
     float think = 0, jumpT = 0;
     vec3 go = V(0, 0, 0);
     bool dash = false, jump = false;
-    float yaw = 0;
+    float yaw = 0, pitch = 0, wantYaw = 0, wantPitch = 0;
+    bool seesOne = false;
 
     float cost(Game& g, vec3 p, float ahead) {
         float c = 0;
@@ -65,8 +66,8 @@ struct Bot {
             for (const Pick& q : g.picks) {
                 vec3 d = delta(q.p, me.pos);
                 d.y = 0;
-                float L = len(d), v = q.kind == PK_BOX ? 60 : q.kind == PK_BURGER ? (me.hp < me.maxHp * .6f ? 40.0f : 0.0f) : q.kind == PK_MAGNET ? 14 : q.kind == PK_COIN ? 1.5f : (float)tmin(q.val, 12);
-                if (L > (q.kind == PK_BOX ? 70 : 32)) continue;
+                float L = len(d), v = q.kind == PK_CASE ? 80 : q.kind == PK_BOX ? 60 : q.kind == PK_BURGER ? (me.hp < me.maxHp * .6f ? 40.0f : 0.0f) : q.kind == PK_MAGNET ? 14 : q.kind == PK_COIN ? 1.5f : (float)tmin(q.val, 12);
+                if (L > (q.kind == PK_BOX || q.kind == PK_CASE ? 90 : 32)) continue;
                 v /= L + 3;
                 if (v > wb) wb = v, want = norm(d);
             }
@@ -86,10 +87,20 @@ struct Bot {
             }
             (void)n;
             // aim at whatever is closest, or at the boss
-            float bd = 1e9f;
+            float bd = 55;
+            seesOne = false;
             for (const Mob& e : g.mobs) {
                 float L = len(delta(e.p, me.pos)) - (e.kind >= BOSS0 ? 9.0f : 0);
-                if (!e.dead && L < bd) bd = L, yaw = yawOf(delta(e.p, me.pos));
+                if (e.dead || L >= bd) continue;
+                float wr;
+                vec3 o = g.eye(), t = delta(rnd01(r) < .3f * skill ? Game::weakAt(e, wr) : Game::mid(e), o);
+                if (!g.land.sees(o, o + t)) continue;
+                float D = len(t), v = g.hand.at == AR_SLING ? 72.0f : 1000.0f;
+                t += e.v * (D / v);
+                if (g.hand.at == AR_SLING) t.y += 4.5f * (D / v) * (D / v) - .7f * D / v;
+                float miss = lerpf(.075f, .028f, skill);
+                bd = L, seesOne = true;
+                wantYaw = yawOf(t) + (rnd01(r) - .5f) * 2 * miss, wantPitch = pitchOf(t) + (rnd01(r) - .5f) * 2 * miss;
             }
             int near_ = 0;
             for (const Mob& e : g.mobs) near_ += !e.dead && Game::gap(e, me.pos + V(0, .8f, 0)) < 1.3f;
@@ -113,6 +124,18 @@ struct Bot {
                     float a = wrapAngle((k ? -e.aim.x * .6f + 1 : e.aim.x) - yawOf(delta(me.pos, e.p)));
                     if (fabsf(a) < .22f && len(delta(me.pos, e.p)) < 17) jump = true, jumpT = .5f;
                 }
+        // the gun: a wrist that needs a moment to get there
+        float k = tmin(1.0f, dt * lerpf(6, 13, skill)), off = wrapAngle(wantYaw - yaw);
+        yaw = wrapAngle(yaw + off * k);
+        pitch += (wantPitch - pitch) * k;
+        const Hand& h = g.hand;
+        bool on = seesOne && fabsf(off) < .10f;
+        if (h.at == AR_SLING)
+            in.fire = seesOne && !(h.draw >= 1 && on);
+        else
+            in.fire = on;
+        if (h.load > 0 && !h.tried) in.load = 1 - h.load / h.loadT > .52f && rnd01(r) < .12f * skill;
+        in.pitch = pitch;
         in.yaw = yaw;
         in.jump = jump;
         in.dash = dash;
