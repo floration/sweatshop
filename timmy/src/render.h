@@ -34,7 +34,7 @@ enum { S_BOX, S_ELL, S_TRI, S_RING, S_STAR, S_HEART, S_BALLOON, S_PIE, S_GLYPH, 
 enum { M_FLAT, M_RUBBER, M_PLASTIC, M_WOOD, M_FUR, M_METAL, M_GLOW, M_STRIPE, M_CLAY, M_WATER, M_GRASS, M_LAVA, M_LEAF, M_SAND,
        M_PAPER, M_ROCK, M_SNOW, M_FLAGS, M_DIRT, M_SLAB, M_FRAME, M_SMOKE, M_BONE, M_VIGN, M_BUTTON, M_NICHE };
 struct Prim { float x, y, hw, hh, c, s, shape, mat, p[4], ow, soft, seed, ex; Col c0, c1, co; };
-static int g_theme = 5;  // 5, the horror comic, is the game's look. 0 is the old one; 1 to 5 woodcut, stained glass, lantern night, felt, comic (shaders/themes.glsl)
+static int g_theme = 10;  // 10, the paper lightbox, is the game's look (shaders/themes2.glsl). 0 is the old one, 1 to 9 the others
 static std::vector<Prim> g_pr;
 struct Xf { float x = 0, y = 0, c = 1, s = 0, k = 1, a = 1; };
 static Xf X;

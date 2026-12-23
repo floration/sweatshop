@@ -453,28 +453,30 @@ The tune passes between lute, choir and horns each time round. Between rounds th
 
 ## Look
 
-A horror comic from a wire rack (theme 5 of the ten below, picked in December 2026): heavy ink, flat loud color, halftone
-dots for every shadow and every light, and colors printed slightly off.
+A paper lightbox (theme 10 of the ten below, picked in December 2026): stacked sheets of cut paper with a lamp behind them.
 
-- Every shape is a signed distance field. The comic shader turns its light into three steps: color, dots, ink.
-- Balloons keep the most saturated colors, and the road is the palest thing on every map, so even black balloons stand out on it.
-  Towers stand in a little lamplight, because dark fur on dark ground disappears.
-- Menus are cheap yellowed paper in red and black frames. Lights are drawn behind buttons, never over their labels.
+- Every shape is a signed distance field. The paper shader turns its light into three flat sheets, and only edges throw shadows.
+  Paper doesn't shine: round things are brightest in the middle, because the lamp is inside.
+- The ground is a stack of sheets with holes in them. The road is the hole that goes all the way down to the lamp, so it is the
+  palest thing on every map and even black balloons stand out on it. Balloons keep the most saturated colors.
+- Towers stand on scalloped paper doilies, because dark fur on dark ground disappears.
+- Menus are lit parchment with a zigzag cut frame. Lights are drawn behind buttons, never over their labels.
 
-### Models: everything looks back
+### Models: cut out, and lit from inside
 
-The style lives on faces, so `src/faces.h` holds one kind of eye and one kind of mouth and everything is built from them:
-big whites, tiny pupils, heavy lids, too many teeth.
+A face here is not painted on, it is cut out. `src/faces.h` holds one kind of eye and one kind of mouth: holes with a dark
+cut edge, lamplight behind them, a paper pupil and a folded lid. Everything is built from them.
 
 - **Balloons:** each has its own face, and it says what the balloon is. Drowned Blue cries water, Bile Yellow is starving,
   Raw Pink can't close its eyes, Pitch Black shows only eyes and a grin, Iron is a helmet with somebody in it, the
-  Plague Doctor wears the beak. Color still tells them apart first; the face comes second.
-- **Beasts:** each is dead in its own way. Gravefin's tail is picked to the bone, the Dirge Whale is stitched and full of
-  harpoons, Medusa has snakes for arms, the Crypt Turtle carries a graveyard.
-- **Bosses:** one idea each, large enough to read while it moves. The Last Breath stays eyeless on purpose. The Knot
-  has a single eye in the middle of the rope.
-- **Troop:** they scowl, and blink in their own time. Machines have eyes too: the cannon glares, the mill's pit is a
-  mouth, the market's awning bites, something waits under the Lychgate.
+  Plague Doctor wears the beak. Behind each of the plain colors and the black, white, iron and clay ones is a second sheet that
+  gives it its own outline (spikes, streamers, petals, crossed bones, a moon), so shape helps where color doesn't. A row of
+  small holes lights the top, and three paper strips hang from the knot. Color still tells them apart first.
+- **Beasts and bosses:** long paper lanterns, stiff sheets one behind the other, with lit slits along the sides. Medusa is a bell
+  of three paper cups, the Crypt Turtle's shell is six windows with a cross in each, the Glutton's belly is a furnace,
+  the Hollow King wears a ruff of cut paper. The Last Breath stays eyeless on purpose, and the Knot is rope, not a lantern.
+- **Troop:** paper puppets with a fringe for fur and ears on brass pins. They scowl, and blink in their own time. Machines have
+  eyes too: the cannon glares, the mill's pit is a mouth, the market's awning bites, something waits under the Lychgate.
 - **Horrors:** the hole under them is a mouth ringed with fangs, and one veined eye sits above the tower.
 - Modifiers (mold, chains, boils, cracks, horns) are drawn over the face and must stay readable on top of it.
 - Your lives are a skull full of blood that drains as balloons get through.
@@ -482,7 +484,7 @@ big whites, tiny pupils, heavy lids, too many teeth.
 
 ### The ten candidate looks
 
-Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in render.h, now 5). The tests
+Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in render.h, now 10). The tests
 `theme1` to `theme10` still render the same moment in each, and `theme0` the old clay and iron one. Rules never change with the look.
 
 1. Woodcut: black engraving lines on aged paper, tinted by hand.

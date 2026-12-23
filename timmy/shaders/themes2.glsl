@@ -134,11 +134,14 @@ vec4 paper(int m, int t, float d, vec2 p, vec2 h, vec4 c, vec3 N, float dif, flo
   if (m == 6) { c = fC0; c.a *= pow(clamp(1.0 - length(q), 0.0, 1.0), 1.7) * 0.50; return c; }
   if (m == 23) return vec4(0.012, 0.012, 0.045, fC0.a * 0.85 * vign(q));
   if (m == 21) { float r = length(q) + (fbm(p * 0.05 + T * 0.12) - 0.5) * 0.7, k = floor(r * 5.0) / 5.0; return vec4((sat(fC0.rgb, 1.2) * 1.3 + 0.10) * (1.1 - 0.5 * k) * gr, fC0.a * step(r, 0.80) * 0.75); }
-  if (m == 18) { if (L < 0.30) return vec4(0.030, 0.050, 0.105, c.a); return vec4(mix(vec3(0.86, 0.55, 0.36), vec3(0.98, 0.76, 0.52), fbm(w * 0.012)) * gr * lamp * 1.02, c.a); }  // the road is the hole where the lamp shines through
+  if (t == 8 && m == 5) return vec4(mix(vec3(1.0, 0.90, 0.56), vec3(0.98, 0.50, 0.22), clamp(q.y * 0.5 + 0.5, 0.0, 1.0)) * (0.72 + 0.34 * dif) * gr, c.a);  // titles are cut right through to the lamp
+  bool field = t == 0 && h.x > 120.0 && h.y > 80.0;  // a whole map's ground, or its small picture
+  if (m == 17) { float l = floor(noise(w * 0.013 + 4.0) * 5.0) / 4.0; return vec4(mix(vec3(0.60, 0.47, 0.47), vec3(0.90, 0.76, 0.66), l) * gr * lamp, c.a); }  // cut stone: the same light, through grayer paper
+  if (m == 18 && !field) { if (L < 0.30) return vec4(0.030, 0.050, 0.105, c.a); return vec4(mix(vec3(0.86, 0.55, 0.36), vec3(0.98, 0.76, 0.52), fbm(w * 0.012)) * gr * lamp * 1.02, c.a); }  // the road is the hole where the lamp shines through
   if (m == 9 || m == 11 || m == 19 || isGround(m) || bigRock(m, h)) {  // a stack of sheets, each with a smaller hole than the one above
     float sc = m == 9 ? 0.020 : m == 19 ? 0.007 : 0.0062, n = m == 19 ? 7.0 : m == 9 ? 7.0 : 10.0; vec2 mv = m == 9 || m == 11 ? vec2(T * 4.0, sin(T * 0.6) * 5.0) : vec2(0.0); float hh = noise((w + mv) * sc + 3.0) * 0.72 + noise((w + mv) * sc * 2.3 + 8.0) * 0.28, h2 = noise((w + mv - vec2(5.0, 7.0)) * sc + 3.0) * 0.72 + noise((w + mv - vec2(5.0, 7.0)) * sc * 2.3 + 8.0) * 0.28;
     float l = floor(hh * n), k = clamp((l - n * 0.2) / (n * 0.6), 0.0, 1.0), sh = clamp((h2 * n - (l + 1.0)) * 2.2, 0.0, 1.0), lip = smoothstep(0.10, 0.0, fract(hh * n)); vec3 b;  /* deeper sheets are nearer the lamp */
-    if (m == 9) b = mix(vec3(0.03, 0.16, 0.42), vec3(0.22, 0.74, 0.90), 1.0 - k); else if (m == 11) b = mix(vec3(0.42, 0.02, 0.04), vec3(1.0, 0.62, 0.18), 1.0 - k); else if (m == 19) b = mix(vec3(0.045, 0.035, 0.110), vec3(0.190, 0.080, 0.210), 1.0 - k); else if (m == 10) { b = mix(vec3(0.030, 0.070, 0.165), vec3(0.030, 0.270, 0.310), smoothstep(1.0, 0.45, k)); b = mix(b, vec3(0.180, 0.480, 0.370), smoothstep(0.45, 0.0, k)); } else b = sat(mix(fC1.rgb, fC0.rgb, 1.0 - k), 1.5) * mix(0.35, 1.0, 1.0 - k);
+    if (m == 9) b = mix(vec3(0.03, 0.16, 0.42), vec3(0.22, 0.74, 0.90), 1.0 - k); else if (m == 11) b = mix(vec3(0.42, 0.02, 0.04), vec3(1.0, 0.62, 0.18), 1.0 - k); else if (m == 19) b = mix(vec3(0.045, 0.035, 0.110), vec3(0.190, 0.080, 0.210), 1.0 - k); else if (m == 10) { b = mix(vec3(0.045, 0.135, 0.245), vec3(0.030, 0.270, 0.310), smoothstep(1.0, 0.45, k)); b = mix(b, vec3(0.180, 0.480, 0.370), smoothstep(0.45, 0.0, k)); } else if (m == 18) b = mix(vec3(0.115, 0.055, 0.110), vec3(0.470, 0.250, 0.200), 1.0 - k); else b = sat(mix(fC1.rgb, fC0.rgb, 1.0 - k), 1.5) * mix(0.35, 1.0, 1.0 - k);
     b *= gr * (m == 19 ? 1.0 : lamp); b *= 1.0 - 0.45 * sh; b += b * lip * 0.55; return vec4(b, c.a);
   }
   if (m == 14) { c.rgb = vec3(1.0, 0.89, 0.68) * (1.03 - 0.16 * dot(q * 0.8, q * 0.8)) * gr; c.rgb *= 0.62 + 0.38 * smoothstep(0.0, 7.0, min(v, p.y + h.y + 1.0)); return c; }
@@ -147,5 +150,6 @@ vec4 paper(int m, int t, float d, vec2 p, vec2 h, vec4 c, vec3 N, float dif, flo
   // three sheets, the top ones smaller and shifted toward the light. Only the edges cast shadows, faces stay flat
   vec3 f = jewel(m, c.rgb); if (m == 22) f = vec3(1.0, 0.93, 0.80); if (t == 8 || s < 4.0) return vec4(f * (0.78 + 0.25 * dif) * gr, c.a);
   float a = dif, l = smoothstep(0.0, 0.03, a - 0.52) + smoothstep(0.0, 0.03, a - 0.80), sh = smoothstep(0.14, 0.0, 0.52 - a) * step(a, 0.52) + smoothstep(0.10, 0.0, 0.80 - a) * step(0.52, a) * step(a, 0.80); f *= 0.56 + 0.25 * l; f *= 1.0 - 0.30 * sh; f += f * l * l * 0.03;
-  if (isBall(m) || m == 5) f = mix(f, vec3(1.0, 0.98, 0.92), smoothstep(0.962, 0.972, a) * 0.9); f += f * smoothstep(1.4, 0.4, v) * 0.35; return vec4(f * gr, c.a);
+  if (isBall(m)) { float in_ = smoothstep(0.10, 0.95, v / s); f = f * (0.92 + 0.42 * in_) + vec3(0.050, 0.026, 0.0) * in_; } else if (m == 5) f = mix(f, vec3(1.0, 0.98, 0.92), smoothstep(0.962, 0.972, a) * 0.6);  // paper doesn't shine: the lamp is inside, so it is brightest in the middle
+  f += f * smoothstep(1.4, 0.4, v) * 0.35; return vec4(f * gr, c.a);
 }

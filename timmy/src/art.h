@@ -113,10 +113,12 @@ static void drawHero(int hk, int lv, bool faces, float kick, float time) {
     }
     (void)faces;
 }
+static bool g_noDisc = false;  // horrors bring their own hole to stand in
 static void drawTower(int type, int a, int b, float ang, float kick, float time, int lv = 1, float orb = 0, bool inShop = false) {
     Vivid vv(0.38f); float rot = ang + PI / 2; bool faces = inShop && facesYou(type); if (faces) rot += PI;  // in the shop and the book, the troop looks at you
     g_faceT = time; g_blink = inShop ? 0.5f : 0.5f + fmodf(fabsf(X.x * 0.37f + X.y * 0.11f), 1.27f);  /* everyone on the map blinks in their own time */
-    Push lift(at(0, faces ? -4.f : 0)); shadow(2, 7, TD[type].r * 1.15f, TD[type].r * 0.95f);
+    Push lift(at(0, faces ? -4.f : 0)); shadow(2, 7, TD[type].r * 1.15f, TD[type].r * 0.95f); g_cut = rgb(0x30141C);
+    if (!inShop && !g_noDisc) { const float R = TD[type].r * 1.10f; for (int i = 0; i < 16; i++) { const float an = i * TAU / 16; ell(cosf(an) * R, 5 + sinf(an) * R * 0.94f, R * 0.20f, R * 0.20f, i & 1 ? rgb(0xFFD08C) : rgb(0xE89850), rgb(0xB86838), 0, 1.1f); } ell(0, 5, R * 1.02f, R * 0.96f, rgb(0x5C3264), rgb(0x321A40), M_FUR, 1); }  // everyone stands on a paper doily, so nobody is lost on dark ground
     switch (type) {
     case T_DART: {
         Push p(at(0, 0, rot)); Push q(at(0, kick * 2)); Col f0 = K(0xA86E38), f1 = K(0x7A4A20);
@@ -455,7 +457,7 @@ static void drawPlane(int a, int b, float ang, float time);
 // The whole tower with everything it has. Shop, sidebar, handbook and map all come through here.
 static void drawFull(int type, const int* up, float ang, float kick, float time, int lv, float orb, bool inShop, bool legend, bool horror) {
     float r = TD[type].r; if (horror) horrorBack(type, r, time); else { if (legend) legendBack(r, time); if (type != T_HERO) for (int p = 0; p < 3; p++) if (up[p] >= 5) drawFifth(p, r, time); }
-    { Push big(at(0, 0, 0, horror ? 1.22f : 1)); int look[3] = {up[0], up[1], up[2]}; if (horror && type == T_MAGE) look[1] = 2; drawTower(type, look[0], look[1], ang, kick, time, lv, orb, inShop); drawThird(type, look[2], ang, time, inShop); }
+    { Push big(at(0, 0, 0, horror ? 1.22f : 1)); int look[3] = {up[0], up[1], up[2]}; if (horror && type == T_MAGE) look[1] = 2; g_noDisc = horror; drawTower(type, look[0], look[1], ang, kick, time, lv, orb, inShop); g_noDisc = false; drawThird(type, look[2], ang, time, inShop); }
     if (horror) horrorFront(type, r, time); else if (legend) legendFront(r, time);
 }
 static void drawPlane(int a, int b, float ang, float time) {  // the flying part, drawn above the balloons
