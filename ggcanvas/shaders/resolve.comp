@@ -28,6 +28,8 @@ bool look(ivec2 p, out vec4 os, out vec4 oh) {
         layer(q, a, b.x, b.z, r0, r1, voids); if (TECH > 1) glow(q, E, V.z);
         float liq = sum4(a) + b.x, film = smoothstep(0.5, 5.0, liq) * (1.0 - clamp(voids * 1.6, 0.0, 1.0)), phi = b.z / h;
         por = mix(por, 0.0, film); float gl = mix(0.95, 0.55, smoothstep(0.12, 0.42, phi)); if (TECH > 1) { vec4 A = ql(p, Q_A); if (A.w > 0.0) gl = mix(0.42, 0.9, smoothstep(0.1, 0.4, A.z)); } gloss = mix(gloss, gl, film);
+        // wet spray enamel is the one thing with a full gloss of 1: it mirrors the lamps (see look.glsl)
+        if (a.w > 0.1 * h && a.x < 0.02 * h) gloss = mix(gloss, 1.0, smoothstep(30.0, 110.0, h));
     }
     // Saunderson: light trapped under a smooth film bounces back down, so glossy and wet surfaces look deeper
     float k2 = 0.52 * (1.0 - por) * (1.0 - E.w), top = 0.0;

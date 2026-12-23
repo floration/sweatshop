@@ -20,13 +20,24 @@ float runSite(vec2 p) {
 }
 // The same for spray enamel, which has a tight skin: it gathers at the lower edge and lets go in drips 2 to 3 mm wide, some sooner than others.
 float dripSite(vec2 p) {
-    p.x += (vnoise(vec2(p.x * 0.01, p.y * 0.013) + 5.0) - 0.5) * 7.0; float u = p.x / 34.0, m = 60.0; int c = int(floor(u));
-    for (int x = -1; x <= 1; x++) { ivec2 k = ivec2(c + x, 11); float s = hash2(k + 31), d = (u - float(k.x) - 0.2 - 0.6 * hash2(k)) * 34.0 / mix(6.5, 4.0, s); m = min(m, 0.3 + 2.2 * s * s + 1.2 * d * d + 1.5 * d * d * d * d); }
+    p.x += (vnoise(vec2(p.x * 0.01, p.y * 0.013) + 5.0) - 0.5) * 7.0; float u = p.x / 48.0, m = 60.0; int c = int(floor(u));
+    for (int x = -1; x <= 1; x++) { ivec2 k = ivec2(c + x, 11); float s = hash2(k + 31), d = (u - float(k.x) - 0.1 - 0.8 * hash2(k)) * 48.0 / mix(6.5, 4.0, s); m = min(m, 0.3 + 5.0 * s * s + 3.0 * d * d + 9.0 * d * d * d * d + 60.0 * smoothstep(0.9, 1.5, abs(d))); }
     return m;
 }
 // Cells in a poured puddle, 3 to 9 mm wide: high in the middle of each, falling off to the seams.
 float cellSite(vec2 p) {
     vec2 u = p / 26.0; ivec2 c = ivec2(floor(u)); float m = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 k = c + ivec2(x, y); float s = hash2(k + 71); vec2 d = u - vec2(k) - 0.15 - 0.7 * vec2(hash2(k + 5), hash2(k + 339)); m = min(m, length(d) * (1.5 - s)); } return -m;
+}
+bool skin(vec4 f, float h) { return f.w > 0.1 * h && f.x < 0.02 * h; }
+// how high the surface stands at p. Beside the canvas it goes on level (own); bare ground nobody touched yet is as high as here (under).
+float level(ivec2 p, int r, float own, float under) { if (region(p) != r) return own; vec4 d = cl(p, L_DF); float b = cl(p, L_BASE).x; return b <= 0.0 ? under : b + d.x + d.w + wetH(cl(p, L_F0), cl(p, L_F1)); }
+// A run of enamel a few mm wide has its skin settled across it in no time, far quicker than paint can be passed on from cell to cell. So
+// the whole width of it is looked at: from p along s and back, until it is dry. False: this is no run but a wide puddle.
+float runH, runW, runX, runL; // mean thickness, half the width in cells, where p is from the middle, and the paint from the far end up to p
+bool run(ivec2 p, ivec2 s, int r) {
+    const int q = max(1, int(Z * 0.5)), N = int(20.0 * Z) / q; int n[2] = int[2](0, 0); float m[2] = float[2](0.0, 0.0);
+    for (int k = 0; k < 2; k++) { const ivec2 d = (k == 0 ? -s : s) * q; for (int i = 1; ; i++) { if (i > N) return false; ivec2 c = p + d * i; if (region(c) != r) break; float h = wetH(cl(c, L_F0), cl(c, L_F1)); if (h < 6.0) break; m[k] += h; n[k]++; } }
+    const float h0 = wetH(cl(p, L_F0), cl(p, L_F1)); runW = float(n[0] + n[1] + 2) * 0.5 * float(q); runX = float(n[0] - n[1]) * 0.5 * float(q); runH = (m[0] + m[1] + h0) * float(q) / (2.0 * runW); runL = (m[0] + h0) * float(q); return n[0] + n[1] < N && runH > 55.0; // a thin coat of mist stays as it fell
 }
 // pc.a: seconds this pass stands for, share of a full downhill step; pc.i: tile list offset, axis, parity, seed; pc.j.x: stride.
 // Paint can only move one pair per pass, which on a fine grid would make everything sluggish. So most passes pair cells about one
@@ -83,10 +94,27 @@ void main() {
         // silicone takes most of the skin off poured paint, so a tipped puddle slides instead of hanging together
         float slick = min(max(A1.w / (ha + 1e-3), B1.w / (hb + 1e-3)) / 0.02, 1.0), tension = CAPIL * slope * (1.0 - 0.93 * slick * min(st * 3.0, 1.0));
         const float body = RHO_G * ga;
-        // Moving a thick run pair by pair leaves it ribbed. The tight skin of enamel pulls such ripples flat: what flows goes by how the
-        // bend of the surface changes, so an even slope or a round belly is left as it is.
-        float rib = 0.0; if (min(ha, hb) > 60.0 && A0.w > 0.1 * ha && B0.w > 0.1 * hb && A0.x + B0.x < 0.02 * hm) {
-            ivec2 o1 = a * 2 - b, o2 = b * 2 - a; if (region(o1) == r && region(o2) == r) { float h1 = wetH(cl(o1, L_F0), cl(o1, L_F1)), h2 = wetH(cl(o2, L_F0), cl(o2, L_F1)); if (min(h1, h2) > 60.0) rib = clamp(0.09 * (3.0 * (ha - hb) - h1 + h2), -0.2 * hb, 0.2 * ha); } }
+        // Spray enamel is thin and has a tight skin. The pressure under a skin goes by how much it bulges, so paint moves from where the
+        // surface bulges to where it is hollow, until it has the same bend all over: runs come out as round ridges with a fat drop at the end.
+        float rib = 0.0; if (skin(A0, ha) || skin(B0, hb)) tension = 0.0;
+        if (min(ha, hb) > 4.0 && skin(A0, ha) && skin(B0, hb)) {
+            const ivec2 e = b - a, s = e.yx; const float ua = ea - ha, ub = eb - hb;
+            const float la = level(a - e, r, ea, ua) + level(a - s, r, ea, ua) + level(a + s, r, ea, ua) + eb - 4.0 * ea, lb = level(b + e, r, eb, ub) + level(b - s, r, eb, ub) + level(b + s, r, eb, ub) + ea - 4.0 * eb, d = lb - la;
+            const float from = d > 0.0 ? ha : hb, to_ = d > 0.0 ? hb : ha; float mu, tau; rheo(d > 0.0 ? A0 : B0, d > 0.0 ? A1 : B1, mu, tau);
+            const float k = min(0.035, 0.01 / mu * pow(from * 1e-6, 3.0) * dt / pow(2e-4 * dr, 4.0)) / (1.0 + 0.5 * tau) * smoothstep(60.0, 160.0, 0.5 * (from + to_)) * smoothstep(6.0, 25.0, to_), most = 0.15 * from; rib = clamp(k * d, -most, most); }
+        // Across a run: towards a round profile, and wider only where its sides stand too steep. Down a run: see below.
+        bool thread = false; const bool side = c2 < 0.3; const ivec2 at_ = ga > 0.0 ? a : b;
+        if (st > 0.2 && (ha > hb ? skin(A0, ha) : skin(B0, hb))) {
+            const ivec2 e = (b - a) / sd; const bool fromA = side ? ha >= 6.0 : ga > 0.0; const ivec2 at = fromA ? a : b;
+            if ((fromA ? ha : hb) >= 6.0) thread = run(at, side ? e : e.yx, r);
+            if (thread && side) {
+                if (min(ha, hb) >= 6.0) { const float x = runX + 0.5 * float(sd), F = runL - 1.5 * runH * (x - x * x * x / (3.0 * runW * runW) + runW * 2.0 / 3.0); rib = clamp(0.4 * F / float(sd), -0.25 * hb, 0.25 * ha); }
+                else { const float steep = 3.0 * runH / (runW * CELL_UM), y = dot(vec2(at) / Z, dn);
+                    // both sides hold alike, or the run would wander off; and the outline is under tension, so a side does not get ahead of itself
+                    const ivec2 to = fromA ? b : a, s = e.yx * max(1, ZI / 2); const float n = step(6.0, wetH(cl(to + s, L_F0), cl(to + s, L_F1))) + step(6.0, wetH(cl(to - s, L_F0), cl(to - s, L_F1)));
+                    const float hold = 0.62 * (0.85 + 0.3 * vnoise(vec2(y * 0.05, 3.0))) * (n > 1.5 ? 0.4 : n > 0.5 ? 1.0 : 1e3) * (1.0 + 1.5 * smoothstep(6.0, 14.0, runW / Z)); rib = steep > hold ? (fromA ? 0.3 * ha : -0.3 * hb) : 0.0; }
+            }
+        }
         float G = RHO_G * ct * slope + tension + body;
         bool ab = G > 0.0; float hd = ab ? ha : hb, hr = ab ? hb : ha; vec4 D0 = ab ? A0 : B0, D1 = ab ? A1 : B1;
         float vol = 0.0; const bool enamel = D0.w > 0.1 * hd && D0.x < 0.02 * hd;
@@ -96,7 +124,15 @@ void main() {
             if (D1.w > 0.0 && sd == 1 && Z > 1.2) tau = 0.0;            // The pull of the skin rounds off what is small. A thick heap of stiff paint does not feel it, so ridges and peaks stay up.
             if (tau > 25.0 && hd > 300.0) { G -= tension * (1.0 - 300.0 / hd) * smoothstep(25.0, 60.0, tau); G = ab ? max(G, 0.0) : min(G, 0.0); }
             float pin = 0.0;
-            if (hr < 1.0) {
+            if (thread) {
+                // a run moves as one body, at the speed its mean thickness gives it. Its front has to wet dry ground, which holds it up: paint
+                // gathers behind it into a drop, whose middle goes first.
+                if (!side) {
+                    const float hs = 1.2 * runH * 1e-6, yf = max(0.0, 1.0 - tau / max(hs * abs(body), 1e-9)), x = runX / runW; float k = hs * hs * yf * dt / (3.0 * mu * 2e-4 * dr); vol = 0.4 * pc.a.y * hd * min(1.0, k * abs(body));
+                    if (hr < 6.0) { const vec2 q3 = ALONG(vec2(at_) / Z); vol *= runH > 45.0 && x * x < 0.5 ? mix(0.1, 0.55, vnoise(vec2(q3.x * 0.045, q3.y * 0.004) + 61.0)) : 0.0; }
+                }
+                pin = 1e9;
+            } else if (hr < (enamel ? 6.0 : 1.0)) {
                 // the edge of a puddle is pinned until enough liquid stacks up behind it; damp fibres let it go
                 float damp = cap > 1.0 ? clamp((ab ? DB.y : DA.y) / cap * 1.4, 0.0, 1.0) : 0.0;
                 ivec2 to = ab ? b : a, step_ = ab ? b - a : a - b; vec2 q2 = vec2(to) / Z;
@@ -105,8 +141,10 @@ void main() {
                 pin = g.sup[r * 2].z * vary * (1.0 - 0.94 * damp) * (1.0 + 1.5 * clamp(fat * 2.0, 0.0, 1.0)) ;
                 // gravity helps the edge forward downhill only, so runs stay narrow
                 pin *= mix(1.0 + 1.2 * st, ab == (ga >= 0.0) ? 1.0 / (1.0 + 2.5 * st) : 1.0 + 3.0 * st, c2); pin += waxc * 260.0 * smoothstep(0.4, 0.7, w); if (D1.w > 0.0) pin *= 0.6;
+                // the outline is under tension too: notches fill up, and single teeth do not get out
+                if (enamel) { ivec2 s = (b - a).yx; float n = smoothstep(6.0, 40.0, wetH(cl(to + s, L_F0), cl(to + s, L_F1))) + smoothstep(6.0, 40.0, wetH(cl(to - s, L_F0), cl(to - s, L_F1))); pin *= n > 1.0 ? mix(0.75, 0.1, n - 1.0) : mix(1.5, 0.75, n); }
                 // a gap a fraction of a millimetre wide closes by itself
-                ivec2 uz = step_ / sd * ZI; if (bead < 0.1 && max(imageLoad(HGT, to + uz).y, imageLoad(HGT, to + uz * 2).y) > 3.0) pin *= 0.12;
+                ivec2 uz = step_ / sd * ZI; if (bead < 0.1 && max(imageLoad(HGT, to + uz).y, imageLoad(HGT, to + uz * 2).y) > (enamel ? 80.0 : 3.0)) pin *= 0.12;
             }
             if (hd > pin) {
                 float hs = max(hd, 70.0 * bead) * 1e-6, stress = hs * abs(G), yf = max(0.0, 1.0 - tau / max(stress, 1e-9));
@@ -114,7 +152,7 @@ void main() {
                 float lim = 0.24 * abs(ea - eb) + 0.4 * pc.a.y * hd * min(1.0, k * abs(body)) + 0.15 * bead * hd;
                 vol = min(min(k * abs(G) * hd, lim), 0.45 * hd);
                 // the front of a run drags over dry ground: quick along the easy middle line, slow at its sides, so tips are round and lengths differ
-                if (hr < 60.0 && (ab ? body : -body) > 0.0 && c2 > 0.04) { vec2 q3 = ALONG(vec2(ab ? b : a) / Z); float e = enamel ? 0.316 * (1.0 + 0.7 * max(dripSite(q3) - 0.3, 0.0)) : runSite(q3); vol *= mix(1.0, min(1.0, 0.1 / (e * e)), min(st * 2.0, 1.0) * (D1.w > 0.0 ? 0.2 : 1.0)); }
+                if (hr < 60.0 && (ab ? body : -body) > 0.0 && c2 > 0.04) { vec2 q3 = ALONG(vec2(ab ? b : a) / Z); float e = enamel ? 0.45 * (1.0 + 0.7 * max(dripSite(q3) - 0.3, 0.0)) : runSite(q3); vol *= mix(1.0, min(1.0, 0.1 / (e * e)), min(st * 2.0, 1.0) * (D1.w > 0.0 ? 0.2 : 1.0)); }
             }
         }
         if (rib != 0.0) { float s = (ab ? vol : -vol) + rib; ab = s > 0.0; vol = abs(s); hd = ab ? ha : hb; }

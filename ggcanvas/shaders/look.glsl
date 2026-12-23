@@ -62,8 +62,8 @@ vec3 shade(vec2 c, int r) {
     vec4 lim = vec4(g.reg[r]); lim_ = lim; c = clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big);
     vec4 s = S_(c), hh = H_(c), s2, h2; vec2 sl2; const bool fine = near > 0.0 && wide(c); if (fine) { between(c, s2, h2, sl2); s = mix(s, s2, near); hh = mix(hh, h2, near); } float metal = clamp(s.a - 1.0, 0.0, 1.0); s.a = min(s.a, 1.0);
     // light wanders a little inside the paint before it comes back out, so the very finest relief is softened
-    float e = max(0.8, 0.4 * sqrt(2.0 * Z)); if (lod > 0.0) e = max(e, 0.8 * big);
-    vec2 sl = vec2(H(c + vec2(e, 0), lim) - H(c - vec2(e, 0), lim), H(c + vec2(0, e), lim) - H(c - vec2(0, e), lim)) / (2.0 * e * CELL_UM); if (fine) sl = mix(sl, sl2 / CELL_UM, near);
+    float e = max(0.8, 0.4 * sqrt(2.0 * Z)); const float skin = metal > 0.0 ? 0.0 : smoothstep(0.975, 0.998, s.a); e *= 1.0 + 1.3 * skin; if (lod > 0.0) e = max(e, 0.8 * big);
+    vec2 sl = vec2(H(c + vec2(e, 0), lim) - H(c - vec2(e, 0), lim), H(c + vec2(0, e), lim) - H(c - vec2(0, e), lim)) / (2.0 * e * CELL_UM); if (fine) sl = mix(sl, sl2 / CELL_UM, near * (1.0 - 0.8 * skin));
 #ifdef WEAR
     shine_ = 0.0; worn(c, lim, s, sl);
 #endif
@@ -82,13 +82,15 @@ vec3 shade(vec2 c, int r) {
         open += sh; dif += (1.0 - amb) * min(lit, 1.8) * mix(0.35 * deep, vec3(1), sh) * E;
         // highlight: a big soft window for glossy films, a broad dull sheen for matte ones
         vec3 h = normalize(L + V); float a = min(mix(0.62, 0.24, s.a) + 0.5 * ang, 1.0); a *= a; float nh = max(dot(n, h), 0.0), dn = nh * nh * (a * a - 1.0) + 1.0, D = a * a / (PI * dn * dn); spec += min(D * 0.04 * 0.25, 0.4) * sh * E;
+        // a thick wet skin of enamel is smooth enough to mirror the light as a tall window with an edge: a glint all along a run
+        if (skin > 0.0) { const vec2 m = reflect(-V, n).xy, w = (m - L.xy * vec2(1.0, 0.5)) / vec2(0.17, 0.5); spec += skin * 0.5 * (1.0 - smoothstep(0.55, 1.0, sqrt(length(w * w)))) * smoothstep(0.12, 0.35, length(m)) * sh * E; }
         // flakes and leaf are small mirrors: they show the lamps and the bright and dark of the room, tinted by the metal
         if (metal > 0.0) mir += (0.55 * smoothstep(-0.5, 0.6, dot(R.xy, normalize(L.xy + 1e-3))) + 1.5 * pow(max(dot(R, L), 0.0), 9.0)) * mix(0.6, 1.0, sh) * E;
         if (hh.w > 0.01) { float q = dot(reflect(-V, n), L); vec3 tint = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + q * 1.4 + 0.1)); pearl += tint * (0.06 + 0.34 * pow(max(q, 0.0), 5.0)) * sh * E; }
     }
     vec3 col = s.rgb * dif; float win = exp(-pow(length(reflect(-V, n).xy - vec2(-0.35, -0.5)) / 0.28, 4.0)) * s.a * s.a;
     if (metal > 0.0) col = mix(col, s.rgb * (0.30 * g.rm.rgb * mix(0.6, 1.0, N > 0 ? open / float(N) : 1.0) + mir) * mix(0.25, 1.0, g.light.w), metal);
-    col += hh.w * pearl * g.light.w; col += (spec + win * 0.05 * g.rm.rgb) * g.light.w * (1.0 - metal);
+    col += hh.w * pearl * g.light.w; col += (spec + win * mix(0.05, 0.11, skin) * g.rm.rgb) * g.light.w * (1.0 - metal);
 #ifdef WEAR
     col += mirrored(c, lim, n, V, s.a);
 #endif
