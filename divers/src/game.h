@@ -5,7 +5,7 @@
 #include "world.h"
 #include "ui.h"
 #include "audio.h"
-#include "physics.h"
+#include "body.h"
 
 enum Phase { P_TITLE, P_PLANE, P_FREE, P_CANOPY, P_LANDED, P_RESULTS };
 enum MenuId { MN_NONE, MN_MAIN, MN_SETTINGS, MN_PAUSE };
@@ -138,7 +138,7 @@ struct Game {
         nFree = lvl.rings; float top = exitPt.y - 240, bot = ty0() + RING_FLOOR; float spacing = (top - bot) / (nFree - 1);
         // speed is slow to build and slow to lose, so what counts is how sharply the line bends: how much sideways push it asks for between rings
         float maxStep = 20.0f * spacing / 55.0f, w = 0.8f + 0.5f * lvl.diff, T = spacing / 52.0f; float amp = (0.55f + 0.55f * lvl.diff) * (T / w) * (T / w), ph0 = hashf(5, 6, lvl.seed) * 6.28f;
-        Body fall; memset(&fall, 0, sizeof fall); fall.reset(exitPt - d * 60, d * 40, planeYaw); Fly none; memset(&none, 0, sizeof none); Phys own; vec3 air = lvl.wind * own.wind_scale, start = exitPt;
+        Body fall; memset(&fall, 0, sizeof fall); planePos = exitPt - d * 60; fall.reset(doorPos(), d * 40 + V(0, -1, 0) + side * 2, planeYaw); Fly none; memset(&none, 0, sizeof none); Phys own; vec3 air = lvl.wind * own.wind_scale, start = exitPt;
         while (fall.pos.y > bot) { bool above = fall.pos.y > top; fall.step(own, none, air, 1 / 60.0f); if (above && fall.pos.y <= top) start = fall.pos; }
         vec3 shift = flat(deployXZ - d * (40 + 80 * lvl.diff) - fall.pos); exitPt += shift; start += shift;                                          // the plane drops you where falling alone nearly brings you to the last ring
         vec3 prev = start;                                          // the first ring is where you end up if you go soon after the green light and do nothing
@@ -218,7 +218,7 @@ struct Game {
     void freeTick(float dt, const Input& in) {
         jumpT += dt; prevPos = pos; const Level& lvl = L();
         Fly fly; fly.spin = in.steer; fly.roll = in.roll; fly.dive = tmax(in.pitch, 0.0f); fly.brake = tmax(-in.pitch, 0.0f); fly.track = in.track; fly.mx = in.mx; fly.my = in.my;
-        body.pos = pos; body.vel = vel; body.yaw = yaw; body.step(phys, fly, lvl.wind * phys.wind_scale + V(phys.wind_x, phys.wind_y, phys.wind_z), dt); pos = body.pos; vel = body.vel; yaw = body.yaw;
+        body.pos = pos; body.vel = vel; body.step(phys, fly, lvl.wind * phys.wind_scale + V(phys.wind_x, phys.wind_y, phys.wind_z), dt); pos = body.pos; vel = body.vel; yaw = body.yaw;
         // rings
         for (int i = 0; i < (int)rings.size(); i++) { Ring& r = rings[i]; if (r.gate || r.state) continue;
             if (prevPos.y >= r.p.y && pos.y < r.p.y) { float t = (prevPos.y - r.p.y) / tmax(prevPos.y - pos.y, 1e-4f); vec3 cp = prevPos + (pos - prevPos) * t; float dd = len2d(cp - r.p);
@@ -251,7 +251,9 @@ struct Game {
         else if (pullAlt > 800) { pullPts = 100; pop("PULL +100", C4(0.6f, 1, 0.6f)); }
         else if (pullAlt > 550) { pullPts = 250; pop("GOOD PULL +250", C4(0.4f, 1, 0.5f)); }
         else { pullPts = -100; pop("LOW PULL -100", C4(1, 0.5f, 0.3f)); }
-        if (openSpeed > OPEN_LIMIT && !byAad) { twist = 3.2f; openPts = -200; pop("HARD OPENING! LINE TWISTS", C4(1, 0.3f, 0.25f), 1); A->play(S_HARD, 0.8f, 1, 0.9f); shake = 1.5f; }
+        bool messy = body.wild > 0.45f || body.U.y < 0.3f;
+        if (messy && !byAad) { twist = 3.2f; openPts = -200; pop("PULLED WHILE TUMBLING! LINE TWISTS", C4(1, 0.3f, 0.25f), 1); A->play(S_HARD, 0.8f, 1, 0.9f); shake = 1.5f; }
+        else if (openSpeed > OPEN_LIMIT && !byAad) { twist = 3.2f; openPts = -200; pop("HARD OPENING! LINE TWISTS", C4(1, 0.3f, 0.25f), 1); A->play(S_HARD, 0.8f, 1, 0.9f); shake = 1.5f; }
         else if (openSpeed < 47 && !byAad) { openPts = 100; pop("SOFT OPENING +100", C4(0.5f, 0.9f, 1)); }
         score += pullPts + openPts; A->musicK = 0.8f;
     }
@@ -389,7 +391,7 @@ struct Game {
             int ni = nextRing(false); float al = alt();
             if (ni >= 0) {   // where would he come by if he let go now? Track toward what is missing, dive when there is nothing missing
                 const Ring& r = rings[ni]; vec3 w = L().wind * phys.wind_scale; float tt = 0; Body b;
-                auto ends = [&](const Fly& f) { b = body; b.pos = pos; b.vel = vel; b.yaw = yaw; tt = 0; while (b.pos.y > r.p.y && tt < 20) { b.step(phys, f, w, 0.05f); tt += 0.05f; } return flat(r.p - b.pos); };
+                auto ends = [&](const Fly& f) { b = body; b.pos = pos; b.vel = vel; tt = 0; while (b.pos.y > r.p.y && tt < 20) { b.step(phys, f, w, 0.05f); tt += 0.05f; } return flat(r.p - b.pos); };
                 Fly f; memset(&f, 0, sizeof f); vec3 miss = ends(f); float m = len2d(miss), err = wrapAngle(yawOf(miss) - yaw), enough = r.r * (body.pose > 0 ? 0.15f : 0.4f);
                 if (m > enough && dot(miss, flat(vel - w)) < -0.7f * m * len2d(vel - w) && len2d(vel - w) > 5) in.pitch = -1;      // too fast the right way: spread out, a track would only slip through the air
                 else if (m > enough) { in.steer = clampf(err * 2.5f, -1, 1); in.track = fabsf(err) < 0.6f; }
@@ -515,7 +517,7 @@ struct Game {
             want = f * -4.6f + u * 1.25f; look = want + f * 20; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
-        float k = 1 - expf(-9.0f * dt); camOff = camOff + (want - camOff) * k; lookOff = lookOff + (look - lookOff) * k;
+        float k = 1 - expf(-(ph == P_FREE ? lerpf(9, 1.2f, clampf(tmax(body.wild * 1.3f, (fabsf(body.R.y) - 0.6f) * 4), 0, 1)) : 9.0f) * dt); camOff = camOff + (want - camOff) * k; lookOff = lookOff + (look - lookOff) * k;
         vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.12f : 0);
         if (sk > 0) sh = V(sinf(now * 61) * sk, sinf(now * 47 + 1) * sk, sinf(now * 53 + 2) * sk);
         camPos = pos + camOff + sh; float gc = world.ground(camPos.x, camPos.z) + 1.5f; if (camPos.y < gc) camPos.y = gc;
@@ -565,10 +567,10 @@ struct Game {
         if (label) ui.text(x, y + s + 3, label, 1, c, 1);
     }
     void physHud(Ui& ui) {   // F3: what the air is doing to him
-        const Body& b = body; Col c = C4(0.85f, 0.9f, 0.95f), o = C4(1, 0.65f, 0.15f); float y = 54; ui.panel(6, y, 128, 99); y += 5; const float D = 180 / PI;
+        const Body& b = body; Col c = C4(0.85f, 0.9f, 0.95f), o = C4(1, 0.65f, 0.15f); float y = 54; ui.panel(6, y, 128, 108); y += 5; const float D = 180 / PI;
         auto row = [&](const char* n, Col k, const char* f, auto... v) { ui.text(12, y, n, 1, k); ui.textf(128, y, 1, c, 2, f, v...); y += 10; };
         row("ACROSS", o, "%.1f M/S", len2d(vel)); row("DOWN", o, "%.1f M/S", -vel.y); row("AIRSPEED", o, "%.1f M/S", len(b.air)); row("TERMINAL", o, "%.1f M/S", b.terminal);
-        row("TRACK", o, "%d%%", (int)(b.ease() * 100 + 0.5f)); row("P/R/Y", o, "%d/%d/%d", (int)(b.pitch * D), (int)(b.roll * D), (int)(b.yaw * D));
+        row("CONTROL", o, "%d%%", (int)(b.control * 100 + 0.5f)); row("TWIST", C4(1, 0.4f, 0.35f), "%d NM", (int)len(b.torque)); row("P/R/Y", o, "%d/%d/%d", (int)(b.pitch * D), (int)(b.roll * D), (int)(b.yaw * D));
         row("DRAG", C4(1, 0.4f, 0.35f), "%d N", (int)len(b.drag)); row("TRACK FORCE", C4(0.45f, 1, 0.5f), "%d N", (int)len(b.lift)); vec3 w = vel - b.air; row("WIND", C4(0.5f, 0.8f, 1), "%.1f %.1f %.1f", w.x, w.y, w.z);
         float x0, y0, x1, y1; if (!project(pos, x0, y0)) return; const vec3 a[3] = { b.drag * 0.002f, b.lift * 0.002f, vel * 0.03f }; const Col k[3] = { C4(1, 0.4f, 0.35f), C4(0.45f, 1, 0.5f), C4(1, 1, 1) };
         for (int i = 0; i < 3; i++) if (project(pos + a[i], x1, y1)) { ui.line(x0, y0, x1, y1, 1, k[i]); ui.rect(floorf(x1) - 1, floorf(y1) - 1, 3, 3, k[i]); }
@@ -604,7 +606,8 @@ struct Game {
             if (physShow && ph == P_FREE) physHud(ui);
             // hints
             if (ph == P_FREE) {
-                if (jumpT < 9) { ui.text(W * 0.5f + 30, H - 46, "HOLD LEFT MOUSE TO TRACK, MOVE IT TO AIM", 1, orange, 1); ui.text(W * 0.5f + 30, H - 34, "A/D SPIN   Q/E ROLL   W DIVE   S SLOW DOWN", 1, white, 1); ui.text(W * 0.5f + 30, H - 22, "FALL THROUGH THE RINGS. SPACE TO PULL.", 1, white, 1); }
+                if (body.wild > 0.35f) ui.text(W * 0.5f, H - 30, "TUMBLING! LET GO AND ARCH", 1, (int)(now * 5) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);
+                else if (jumpT < 9) { ui.text(W * 0.5f + 30, H - 46, "HOLD LEFT MOUSE TO TRACK, MOVE IT TO AIM", 1, orange, 1); ui.text(W * 0.5f + 30, H - 34, "A/D SPIN   Q/E ROLL   W DIVE   S SLOW DOWN", 1, white, 1); ui.text(W * 0.5f + 30, H - 22, "FALL THROUGH THE RINGS. SPACE TO PULL.", 1, white, 1); }
                 else if (nextRing(false) < 0 || al < 900) {
                     bool fast = -vel.y > OPEN_LIMIT;
                     if (fast) ui.text(W * 0.5f, H - 30, "TOO FAST TO PULL! HOLD S TO SLOW DOWN", 1, (int)(now * 5) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);

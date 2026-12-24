@@ -40,7 +40,7 @@ CONTROLS
 --------
   Left mouse (hold)        track: box position into the track, let go to come back
   Mouse                    while tracking or diving: up / down pitches, left / right turns the heading
-  Q / E                    roll (freefall)
+  Q / E                    roll (freefall): tap to carve, hold to go over and tumble, let go to recover
   A / D or Left / Right    spin (freefall) / steer (canopy)
   W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
   S or Down                spread out and slow down (freefall) / brakes (canopy)
@@ -63,6 +63,11 @@ src\physics.h. Only forces move him: gravity, and air resistance against his bel
 each with its own area, plus the lift of a tracking body. It all works on the air's speed past him, so wind counts.
 Terminal speeds come out of that: about 55 m/s in the box, 39 spread out, 86 head down; a flat track settles at
 about 43 m/s across and 40 down. Pitch, roll and yaw are separate from the direction of travel.
+He turns as a real body too (src\body.h): the air pushes on his torso, head, arms, thighs and shins where each of them is, and
+that twists him. A tap on Q / E carves. Hold it and he goes over: on his side or back his hands and legs barely steer, the
+wind swings his legs downwind, drops the nose, tumbles him and leaves him on another heading. Let go and the arch brings him
+back belly down in a second or two. Head down, Q / E rolls him around his own length and he stays in control.
+Pulling while tumbling means line twists and a penalty.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
 again at the start of every jump. Delete the file to get everything back.
@@ -114,5 +119,5 @@ diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
   blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc, sheets into renders\
 
-Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall),
+Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body),
 sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five zones and their terrain), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

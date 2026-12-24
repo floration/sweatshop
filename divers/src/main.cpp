@@ -150,13 +150,19 @@ static void physTests() {
     f.track = true; for (int i = 0; i < 6; i++) { float j = fly(i ? 2.0f : 1.0f, calm); char n[40]; snprintf(n, sizeof n, "2 tracking, %d s (max %.1f m/s2)", i * 2 + 1, j); say(n); } fly(15, calm); say("2 tracking, settled");
     LOG("    the same with 60 and 240 steps a second:"); Body keep = b; for (float h : { 1 / 60.0f, 1 / 240.0f }) { dt = h; b.reset(calm, V(0, -50, 0), 0); fly(8, calm); say(""); } dt = 1.0f / 120; b = keep;
     f.track = false; for (int i = 0; i < 4; i++) { fly(1.5f, calm); char n[40]; snprintf(n, sizeof n, "3 let go, %.1f s", (i + 1) * 1.5f); say(n); }
-    b = keep; b.yaw = wrapAngle(b.yaw + PI); f.track = true; for (int i = 0; i < 5; i++) { fly(2, calm); char n[40]; snprintf(n, sizeof n, "4 tracking back, %d s", (i + 1) * 2); say(n); }
+    b = keep; b.face(b.yaw + PI); f.track = true; for (int i = 0; i < 5; i++) { fly(2, calm); char n[40]; snprintf(n, sizeof n, "4 tracking back, %d s", (i + 1) * 2); say(n); }
     b = keep; f.mx = PI / 2; fly(dt, calm); f.mx = 0.7f; fly(dt, calm); f.mx = 0; for (int i = 0; i < 4; i++) { fly(0.75f, calm); char n[40]; snprintf(n, sizeof n, "5 mouse to the right, %.2f s", (i + 1) * 0.75f); say(n); }
     rest(); b.reset(calm, V(0, -50, 0), 0); fly(15, V(10, 0, 0)); say("6 neutral, 10 m/s wind from the left"); LOG("    drifted %.0f m", b.pos.x);
     rest(); f.brake = 1; fly(15, calm); say("7 slowing down"); rest(); f.dive = 1; fly(15, calm); say("7 dive"); f.my = -1; fly(dt, calm); f.my = 0; fly(10, calm); say("7 dive, mouse all the way down"); f.track = true; fly(15, calm); say("7 dive and track");
     LOG("  tracks by how far the nose is down:"); for (int d = 20; d >= -80; d -= 10) { rest(); b.reset(calm, V(0, -50, 0), 0); f.track = true; f.my = d / D - P.track_pitch / D; fly(dt, calm); f.my = 0; fly(30, calm); say(""); }
-    rest(); b.reset(calm, V(0, -50, 0), 0); f.roll = 1; float turned = 0, last = b.roll; for (int i = 0; i < 240; i++) { b.step(P, f, calm, dt); turned += wrapAngle(b.roll - last); last = b.roll; } f.roll = 0; float at = b.roll * D; fly(3, calm); LOG("  E for 2 s: rolled %.0f degrees, let go at %.0f, 3 s later %.1f", turned * D, at, b.roll * D);
-    f.spin = 1; fly(1, calm); LOG("  D in the box: %.2f rad/s", b.wy); f.track = true; fly(2, calm); LOG("  D in a track: %.2f rad/s, leaning %.0f", b.wy, b.roll * D);
+    // rolling: how the air takes over. For a tap, a half roll and a held key, in the box, in a young and in a settled track, and diving
+    for (int kind = 0; kind < 4; kind++) for (float hold : { 0.25f, 0.6f, 2.0f }) for (int way = -1; way <= 1; way += 2) {
+        rest(); b.reset(calm, V(0, -52, 0), 0); f.track = kind == 1 || kind == 2; f.dive = kind == 3 ? 1.0f : 0.0f; fly(kind == 2 ? 20.0f : kind == 0 ? 1.0f : 2.5f, calm); float y0 = b.yaw, v0 = yawOf(b.vel), low = 1, worstP = 0, fastest = 0, back = -1; vec3 was = b.vel;
+        auto part = [&](float sec) { for (int i = 0; i < (int)(sec / dt); i++) { b.step(P, f, calm, dt); low = tmin(low, b.U.y); worstP = tmax(worstP, fabsf(b.pitch)); fastest = tmax(fastest, len(b.w)); if (f.roll == 0) { if (b.wild > 0.25f || b.U.y < 0.1f) back = -1; else if (back < 0) back = i * dt; } } };
+        f.roll = (float)way; part(hold); float at = b.roll * D; f.roll = 0; part(9);
+        LOG("  %s, %s %.2f s: let go at %4.0f, back lowest %5.2f, pitch up to %2.0f, fastest %4.1f rad/s, steady after %4.1f s, heading %+4.0f, travel %+4.0f, speed changed %4.1f m/s", kind == 0 ? "box  " : kind == 1 ? "track" : kind == 2 ? "track, settled" : "dive ", way < 0 ? "Q" : "E", hold, at, low, worstP * D, fastest, back, wrapAngle(b.yaw - y0) * D, wrapAngle(yawOf(b.vel) - v0) * D, len(b.vel - was)); }
+    rest(); b.reset(calm, V(0, -50, 0), 0); f.roll = 1; for (int i = 0; i < 16; i++) { if (i == 5) f.roll = 0; fly(0.2f, calm); LOG("    E 1 s then let go, %.1f s: yaw %4.0f pitch %4.0f roll %4.0f  turning %.1f  control %.2f  wild %.2f", (i + 1) * 0.2f, b.yaw * D, b.pitch * D, b.roll * D, len(b.w), b.control, b.wild); }
+    rest(); b.reset(calm, V(0, -50, 0), 0); f.spin = 1; fly(1, calm); LOG("  D in the box: %.2f rad/s", -b.w.y); f.track = true; fly(2, calm); LOG("  D in a track: %.2f rad/s, leaning %.0f", -b.w.y, b.roll * D);
     u32 s = 7; rest(); b.reset(calm, V(0, -50, 0), 0); bool bad = false; for (int i = 0; i < 200000; i++) { if (i % 40 == 0) { f.spin = rnd01(s) * 2 - 1; f.roll = (float)(int)(rnd01(s) * 3 - 1); f.dive = rnd01(s) < 0.4f ? 1.0f : 0.0f; f.brake = rnd01(s) < 0.3f ? 1.0f : 0.0f; f.track = rnd01(s) < 0.5f; } f.mx = rnd01(s) - 0.5f; f.my = rnd01(s) - 0.5f; b.step(P, f, V(10, 3, -8), dt); if (!(len(b.vel) < 160) || !(fabsf(b.pitch) < 2)) bad = true; }
     LOG("  28 minutes of random input: %s", bad ? "BROKE" : "fine");
 }
@@ -166,6 +172,8 @@ static void flightShots(Renderer& R, Game& G) {
     auto go = [&](float sec) { for (int i = 0; i < (int)(sec / dt + 0.5f); i++) { G.update(dt, in); in.mx = in.my = 0; G.render(fd, dt); if (i % 4 == 0) R.draw(fd); pump(); } };
     go(11); shot(R, G, fd, "f0_box"); in.track = true; for (int i = 1; i < 6; i++) { go(0.1f); char n[24]; snprintf(n, sizeof n, "f%d_change", i); shot(R, G, fd, n); } go(4); shot(R, G, fd, "f6_track");
     in.mx = 0.7f; go(0.6f); shot(R, G, fd, "f7_turn"); in.roll = 1; go(0.45f); shot(R, G, fd, "f8_roll"); in.roll = 0; G.physShow = true; go(1.5f); shot(R, G, fd, "f9_debug"); G.physShow = false; in.track = false; in.pitch = 1; go(2.5f); shot(R, G, fd, "fa_dive"); in.pitch = 0; go(1.5f); shot(R, G, fd, "fb_let_go");
+    memset(&in, 0, sizeof in); G.startJump(); G.green = true; G.phT = 3; in.act = true; G.update(dt, in); in.act = false; go(9); in.track = true; go(3); in.roll = 1; for (int i = 0; i < 8; i++) { if (i == 5) in.roll = 0, in.track = false; go(0.25f); char n[24]; snprintf(n, sizeof n, "g%d_tumble", i); shot(R, G, fd, n); }
+    go(2.5f); shot(R, G, fd, "g8_steady"); in.roll = 1; go(1.2f); in.roll = 0; in.act = true; go(0.1f); in.act = false; go(0.6f); shot(R, G, fd, "g9_pulled_tumbling"); LOG("  pulled while tumbling: twist %.1f, points %d", G.twist, G.openPts);
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
