@@ -30,7 +30,7 @@ CONTROLS
                 place next to one you have been to and you are there, places you
                 know are always open. Every zone has its own ground, monsters
                 and chests. What you leave on the ground waits for you there
-  +100 chests   puts another 100 on the stack, no waiting (top of the page)
+  +100          puts another 100 on the stack, no waiting (top of the page)
   720p          the game as it looks in a 1280 x 720 window, black around it
                 (top of the page). Click again for the whole window. Text is 75%
                 as big there and in any window less than 800 high

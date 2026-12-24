@@ -196,7 +196,7 @@ ready.then(async ok => {
       while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) > lay) low.add(e.id || e.className || e.tagName); }
       for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held, #tip, #away, #toasts')) if (zOf(e) >= lay) low.add(e.id || 'item');
       check('post effects reach all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
-      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
       for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= lay) high.push('button ' + (b.id || b.textContent));
       check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
       [S.gear, S.bag] = saved; openTab('gear'); showBag();
@@ -237,7 +237,7 @@ ready.then(async ok => {
       const right = el => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }); el.dispatchEvent(e); return e.defaultPrevented; };
       right(turn('hue', 40).closest('label')); right(turn('contrast', 2)); turn('dpat', 5); right(fxPage.querySelector('[data-fx=dpat]')); check('right click does too, lists as well', FX.hue === 0 && FX.contrast === 1.2 && FX.dpat === FX_START.dpat);
       const old = DEV.space; DEV.space = 2; right(fontPage.querySelector('[data-k=space]')); check('and for the font settings', DEV.space === 0); DEV.space = old; applyDev(); saveDev();
-      check('the browser menu never opens', [document.body, $('lvl'), $('body'), cv, $('logo'), devEl].every(right));
+      check('the browser menu never opens', [document.body, $('lvl'), $('body'), cv, $('coinPic'), devEl].every(right));
       check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
     }
     {
@@ -312,9 +312,10 @@ ready.then(async ok => {
       const [g, m] = [S.gold, S.maxWait]; $('more').click(); showUI(performance.now());
       check(`+100 button adds 100 (${m} to ${S.maxWait}, ${$('num').textContent}, ${document.title}, saved ${JSON.parse(store.get(KEY)).wait})`, S.wait === 639 && document.title.startsWith('(639)') && $('num').textContent === '(639)' && S.maxWait === 639 && JSON.parse(store.get(KEY)).wait === 639);
       S.wait = 539; S.gold = g; S.maxWait = m;
-      const skull = $('maw').getBoundingClientRect(), bar = document.querySelector('header').getBoundingClientRect(), hit = [...document.querySelectorAll('h1, #nextText, #open, header button, #popAll')].filter(e => { const a = e.getBoundingClientRect(); return e.offsetWidth && a.right > skull.left && a.left < skull.right && a.bottom > skull.top + 8 && a.top < skull.bottom; }).map(e => e.id || e.tagName);
+      const skull = $('maw').getBoundingClientRect(), bar = document.querySelector('header').getBoundingClientRect(), hit = [...document.querySelectorAll('#nextText, #open, header button, #popAll')].filter(e => { const a = e.getBoundingClientRect(); return e.offsetWidth && [skull, $('maw2').getBoundingClientRect()].some(k => k.width && a.right > k.left && a.left < k.right && a.bottom > k.top + 8 && a.top < k.bottom); }).map(e => e.id || e.tagName);
       check(`the skull rises ${Math.round(bar.bottom - skull.top)} px over the top bar and covers no text` + (hit.length ? ': ' + hit : ''), skull.top >= 0 && bar.bottom - skull.top > 20 && !hit.length);
-      const r = [...document.querySelectorAll('header > :not(#levers), #levers > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+      const orn = $('crest').getBoundingClientRect(), near = Math.min(...[...document.querySelectorAll('.slot')].map(e => e.getBoundingClientRect().top - 6)); check(`the inventory's skull ends ${Math.round(near - orn.bottom)} px above the slots`, near - orn.bottom >= 3);
+      const r = [...document.querySelectorAll('#nextText, #open, #levers > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
       check(`header fits (${r.map(a => [a.left, a.right, a.top, a.bottom].map(Math.round).join()).join(' ')})`, r.every((a, i) => a.right <= document.body.offsetWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
     {
@@ -504,7 +505,7 @@ ready.then(async ok => {
 
     // at 720p all text is 75% as big, and full size again after it
     {
-      const all = ['h1', '#num', '#popAll', '#filter', '#who b', '.attr small', '#sheet', '#mapBtn', '#nextText', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
+      const all = ['#num', '#popAll', '#filter', '#who b', '.attr small', '#sheet', '#nextText', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
       const at = h => { FRAME.h = h; setFrame(true); resize(); return sizes(); }, full = at(900), low = at(720), again = at(900); FRAME.h = 720; setFrame(false); resize(); const off = all.concat('labels').filter((q, i) => Math.abs(low[i] / full[i] - 0.75) > 0.01);
       check('at 720p all text is 75% as big' + (off.length ? ': not ' + off : ''), !off.length && again.join() === full.join());
     }

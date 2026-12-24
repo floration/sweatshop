@@ -470,7 +470,6 @@ function resize() {
   $('yard').style.setProperty('--shaft', W - TX + 'px'); $('yard').style.setProperty('--den', FL + 'px');
   [LIFT, mouth] = crown($('maw'), big('maw'), MID());
   $('maw2').hidden = !den; if (den) [den.lift, den.mouth] = crown($('maw2'), den.big('maw'), den.mid);
-  document.documentElement.style.setProperty('--levers', document.body.offsetWidth - $('yard').offsetLeft - Math.round(MID() - big('maw').width / 2) + 'px');      // the top bar's text stays left of it
   drawBack();
   stack = []; dens = []; denCount = denShake = 0;
   fill(); fillDen();
@@ -1444,7 +1443,7 @@ function restart() {
   unpackGround(); relabel(); save(); dirty = bagDirty = true; showMute(); tick();
 }
 
-function showMute() { $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', S.mute); }
+function showMute() { $('mute').textContent = S.mute ? 'Muted' : 'Sound'; $('mute').title = S.mute ? 'Turn the sound on' : 'Turn the sound off'; $('mute').setAttribute('aria-pressed', S.mute); }
 $('mute').onclick = () => { S.mute = !S.mute; showMute(); save(); if (!S.mute) note(440, 880, 0.1, 0.25); };
 $('more').onclick = e => {
   if (!active) return;
@@ -1499,7 +1498,6 @@ function loop(now) {
 function start() {
   store.set(OWNER, me);
   load(); arrive();
-  $('logo').src = url('small0');
   $('coinPic').src = url('o_coin');
   resize();
   unpackGround(); relabel();

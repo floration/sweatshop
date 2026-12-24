@@ -6,7 +6,7 @@ let notes = {}, notesGone = null, noteFor = '';      // notesGone: what Clear th
 const canNote = k => FILES[k] || UI_PARTS.some(p => 'ui:' + p[0] === k);
 
 // The UI tab. Parts of the screen: name, where it is. Those that aren't always there have no place.
-const UI_PARTS = [['Top bar', 'header'], ['Title', 'h1'], ['Next chest potion', '#next'], ['Top buttons', '#levers'], ['Map button', '#mapBtn'], ['World map', '#chart'],
+const UI_PARTS = [['Top bar', 'header'], ['Next chest potion', '#next'], ['Top buttons', '#levers'], ['Map button', '#mapBtn'], ['World map', '#chart'],
   ['Character window', '#left'], ['Character tabs', 'nav'], ['Portrait', '#me'], ['XP skull', '#skull'], ['Attributes', '#attrs'], ['Character stats', '#sheet'], ['E-peen tab', '#peen'], ['Brags tab', '#brags'],
   ['Inventory window', '#right'], ['Worn gear', '#doll'], ['Bag', '#bag'], ['Bag tabs', '#tabs'], ['Chest tower', '#maw'], ['Monster column', '#maw2'],
   ['World', '#yard'], ['Chest counter', '#count'], ['Pop them all', '#acts'], ['World buttons', '#floor'], ['Loot labels', ''], ['Item tooltip', ''], ['Messages', ''], ['Welcome back message', ''], ['Brag card', ''], ['Dev window', '#dev'], ['Something else', '']];

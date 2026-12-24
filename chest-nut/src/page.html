@@ -11,15 +11,14 @@
 </head>
 <body>
 <header>
-  <h1><img id="logo" alt=""> Chest Nut</h1>
-  <button id="mapBtn" aria-pressed="false" title="World map (M)">Map</button>
-  <div id="next"><i><b id="nextBar"></b></i><div id="when"><span id="nextText">Next chest 1:00</span><div id="open">Tab open 0m</div></div></div>
   <div id="levers">
-    <button id="more">+100 chests</button>
-    <button id="mute" aria-pressed="false">Sound on</button>
+    <button id="mapBtn" aria-pressed="false" title="World map (M)">Map</button>
+    <button id="more" title="Adds 100 chests to the tower">+100</button>
+    <button id="mute" aria-pressed="false">Sound</button>
     <button id="frame720" aria-pressed="false" title="Show the game as it looks in a 1280 x 720 window">720p</button>
     <button id="devBtn" title="Fonts and post processing (F1)">Dev</button>
   </div>
+  <div id="next"><i><b id="nextBar"></b></i><div id="when"><span id="nextText">Next chest 1:00</span><div id="open">Tab open 0m</div></div></div>
 </header>
 <main>
   <aside id="left">
@@ -33,7 +32,7 @@
       <div id="who">
         <div id="me"><canvas id="body" width="136" height="168" aria-label="You"></canvas><canvas id="worn" width="136" height="168"></canvas><button id="headBtn" title="Fit the head to this helmet (dev)">Fit</button></div>
         <div id="skull"><i id="xpBlood"></i></div>
-        <div id="whoText"><b id="lvl"></b><p id="title"></p><p id="xp"></p></div>
+        <div id="whoText"><b id="lvl"></b><p id="title"></p><p id="xp"></p><p id="coins"><img id="coinPic" alt=""><span id="coinText"></span></p></div>
       </div>
       <div id="attrs"></div>
       <div id="sheet"></div>
@@ -66,7 +65,6 @@
     </div>
   </section>
   <aside id="right"><div id="shelf">
-    <h2><span>Inventory</span><span id="coins"><img id="coinPic" alt=""><span id="coinText"></span></span></h2>
     <div id="doll"></div>
     <div id="stash"><div id="bag" aria-label="Bag"></div><div id="tabs" role="tablist" aria-label="Bag tabs"></div></div>
     <div id="altar"></div>

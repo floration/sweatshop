@@ -735,13 +735,14 @@ def u_tabodd():       # a playing card and a straw doll with a pin in it
             ring(0, .2, .22, .06, 'red', .05, tilt=70); rod((.1, -.1, .3), (.6, .42, .6), .035, 'steel'); ball(.6, .42, .1, 'red', .6)
         sub(At(.28, -.05, .2) @ Rot(-8, 'Z'), doll)
     tabicon(f)
-@ui(176, 72)
-def u_crest():      # a winged skull for the top of a panel
+@ui(264, 64)
+def u_crest():      # the skull in the top of the inventory's frame: a round setting of the frame's own stone and lip, as if the molding ran around it. The blades lie along the molding, 22 px = .69 high, and never leave it
     for s in (-1, 1):
-        for i in range(6):
-            a = math.radians(12 + i * 13); L = 2.55 - i * .32
-            o = ridge([(0, .06, .03), (.5, .16, .08), (L * .8, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (6 - i)); o.matrix_basis = Matrix.Translation((s * .25, -.55, 0)) @ Matrix.Rotation(-s * (math.pi / 2 - a), 4, 'Z')
-    skull('bone', 0, 0, 1.04, .3, nod=10, gape=7); [horn(s * .5, .35, 'blackiron', .75, s, .16, .5) for s in (-1, 1)]
+        for y, a, L, m, z in ((.17, 1.5, 3.3, 'iron', .1), (-.17, -1.5, 3.3, 'iron', .1), (0, 0, 3.95, 'steel', .22)):
+            o = ridge([(0, .1, .05), (1.2, .15, .1), (L * .8, .11, .07), (L, .01, .01)], m, 0); o.matrix_basis = Matrix.Translation((0, y, z)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
+        box(s * 1.32, 0, .2, .74, 'bronze', .3, .3, .05); [ball(s * 1.32, y, .06, 'gold', .46) for y in (-.22, .22)]
+    ball(0, 0, .84, 'black', -.1, (1, 1, .3)); ring(0, 0, .85, .13, 'stone', .35); ring(0, 0, .69, .05, 'bronze', .42)
+    skull('bone', 0, .02, .86, .5, nod=8, gape=4)
 def gargz(X, Y):
     A = np.abs(X); z = smax(ell(X, Y, 0, .2, .7, .95, .7), ell(X, Y, 0, -.62, .5, .36, .6), k=.05)
     z += .08 * dent(A, Y, .25, .45, .28, .2, 2) - .06 * np.exp(-(X / .04) ** 2) * (np.abs(Y - .1) < .6) - .04 * np.exp(-(np.sin(Y * 13) / .3) ** 2) * dent(X, Y, 0, -.1, .4, .35)
@@ -977,7 +978,7 @@ def sheet(things, name, dither, scale, WID=1280):
         for i, k in enumerate(ks): px, py = at[k]; h = things[k][1]; y, x = i // 5 * (hh + 4) + 2 + hh - h, i % 5 * 100 + 2; c = look[py:py + h, px:px + 96]; t[y:y + h, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + h, x:x + 96], c)
         save('big_' + name, t.repeat(3, 0).repeat(3, 1))
     if name.startswith('map_'): save('big_' + name, look.repeat(2, 0).repeat(2, 1))
-    if name in ('wear_lava', 'chests_some', 'nodes', 'tabs'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
+    if name in ('wear_lava', 'chests_some', 'nodes', 'tabs', 'crest'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
     globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
 
@@ -1157,6 +1158,7 @@ if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare',
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'nodes' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node')}, 'nodes', .05, lambda k: 1, 400)      # just the places on the world map
+if 'crest' in WANT: sheet({'crest': UI['crest']}, 'crest', .06, lambda k: 1)      # just the inventory's skull
 if 'tabs' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('tab')}, 'tabs', .05, lambda k: 1, 400)      # just the bag's tabs
 if 'garg' in WANT:sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
