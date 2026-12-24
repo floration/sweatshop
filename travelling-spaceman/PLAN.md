@@ -7,23 +7,16 @@ Details of every zone are in ZONES.md.
 
 [yes] usbTypeF's own list. If an idea breaks one of these, the idea changes, not the rule.
 
-1. You can never get stuck: you can never enter a level you can't complete.
-2. All solutions are deterministic.
-3. Failing (by death, breaking something, whatever) just resets your current level and never costs progress. If you want, you can
-   undo the reset and be back where you were before it went wrong.
-4. No Baba Is You word rules, no Parabox recursion.
-5. Every move can be undone.
-6. There is a set of default behaviors, which can be changed by tools, items, effects or equips.
-7. Everything in a level always behaves the same way. A block is a block: every time x and a block interact, the same happens.
-   A block and x with something added to it may be different.
-8. No currencies, and never a need to repeat a level for the same solution to get further in the game.
-9. Nothing moves without you acting. Time only passes when you press a key.
-10. There is a default set of physics, which can be changed by tools, items, effects or equips.
-11. You can see it. What a thing does, and any effect changing it, shows on the thing itself. Never by color alone.
-12. Every job can be finished with what you own when it's offered.
-13. You never lose progress: upgrades, sold doors and opened ways are never taken away.
-14. Everything sits as a tile on a 3D grid, and every key press is one time step. Waiting is a key too: time passes, you stay put.
-15. No fighting. Others may be about, such as a ghost or clone that follows you, or something that eats the tiles you stepped on.
+1. **Grid.** Everything is a tile on a 3D grid.
+2. **Time.** One action is one time step, and waiting is an action. Nothing moves unless you act.
+3. **No luck.** The same action in the same situation always gives the same result.
+4. **Consistent.** Two things always interact the same way. Only a tool, item, effect or equip can change a default behavior or physics.
+5. **Visible.** What a thing does, and anything changing it, shows on the thing itself. Never by color alone.
+6. **Undo.** Every action can be undone, a reset after failing too.
+7. **Always solvable.** You can never enter a level or job you can't finish with what you own.
+8. **Nothing lost.** Failing only resets the current level. Upgrades, sold doors and opened paths are yours for good.
+9. **No grind.** No currencies, and never the same solution twice to get further.
+10. **Never in the game:** fighting, Baba Is You word rules, Parabox recursion.
 
 ### One time step, in order [?]
 
@@ -50,9 +43,9 @@ Undo takes back one whole step, waiting included. Undo and the camera are not ac
 
 ## Default behaviors and physics [?]
 
-What holds until a tool, item, effect or equip changes it (rules 6 and 10).
+What holds until a tool, item, effect or equip changes it (rule 4).
 
-1. Everything sits on a grid. One key press is one step.
+1. One push moves a thing one tile.
 2. Every face of a thing is its own surface: ground, metal, liquid, spikes or something else. [yes] Not every face is ground.
    The face you touch decides what happens, no matter what the rest of the thing is made of.
 3. Gravity belongs to each thing, not to the place. Everything, you included, is one of two kinds, and it shows on the thing itself.
