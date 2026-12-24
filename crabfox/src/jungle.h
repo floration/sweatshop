@@ -25,7 +25,7 @@ static void jungleLookSky(FrameDesc& F, int look) {
     case 3: F.fogCol = V(1.0f, .60f, .24f); F.skyTop = V(.25f, .09f, .32f); F.fogD = 300; F.amb = .44f; F.stars = .9f; F.skyKind = SKY_MACKEREL; break;   // goochie: a warm sunset, the first stars out up top; honey and rose, so it's not the volcano's red
     case 7: F.fogCol = V(.11f, .22f, .46f); F.skyTop = V(.02f, .04f, .17f); F.fogD = 300; F.amb = .30f; F.stars = 1; F.cool = 1; F.moon = 1; F.skyKind = SKY_NIGHT; break;   // goochie: Canopy King, night and blueish
     case 4: F.fogCol = V(.46f, .50f, .53f); F.skyTop = V(.28f, .31f, .36f); F.fogD = 190; F.amb = .34f; F.cloudy = .9f; F.storm = 1; break;   // goochie: grey, cloudy and raining
-    case 5: F.fogCol = V(.66f, .19f, .05f); F.skyTop = V(.36f, .07f, .03f); F.fogD = 210; F.amb = .30f; F.skyKind = SKY_ASH; break;   // goochie: reddish orange, no sunset, ash clouds
+    case 5: F.fogCol = V(.33f, .085f, .025f); F.skyTop = V(.10f, .018f, .012f); F.fogD = 230; F.amb = .38f; F.skyKind = SKY_ASH; break;   // goochie: reddish orange, no sunset, ash clouds, and darker than the ground so the lava and rock stand out
     case 6: F.fogCol = V(.07f, .13f, .36f); F.skyTop = V(.05f, .04f, .18f); F.fogD = 200; F.amb = .34f; F.cool = 1; break;   // goochie: a cave now, no sky
     default: break;
     }

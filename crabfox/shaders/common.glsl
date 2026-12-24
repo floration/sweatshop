@@ -83,16 +83,16 @@ float ashN(vec2 q) {
 vec3 ashSky(vec3 d) {
     float h = d.y, t = v.cam.w;
     vec3 c = mix(v.fogCol.rgb, v.skyTop.rgb, smoothstep(0.0, 0.55, h));
-    c += vec3(1.0, 0.36, 0.06) * exp(-abs(h) * 9.0) * 0.28;
+    c += vec3(1.0, 0.32, 0.05) * exp(-abs(h) * 12.0) * 0.10;
     if (h > 0.0) {
         float ih = 1.0 / (h + 0.32);
         vec2 q = vec2(d.x * ih * 2.3 + t * 0.012, ih * 2.6 + t * 0.03);   // rolling toward you
         float n = ashN(q), under = ashN(q + vec2(0.0, 0.22));   // a step nearer the horizon: thinner there means this is a lit belly
         float m = smoothstep(0.40, 0.60, n) * smoothstep(0.01, 0.14, h);
         float lit = clamp((n - under) * 4.5 + 0.30, 0.0, 1.0);
-        vec3 cl = mix(vec3(0.13, 0.045, 0.035), vec3(0.88, 0.27, 0.06), lit * (1.0 - 0.55 * smoothstep(0.1, 0.6, h)));
+        vec3 cl = mix(vec3(0.045, 0.014, 0.012), vec3(0.42, 0.105, 0.022), lit * (1.0 - 0.55 * smoothstep(0.1, 0.6, h)));
         float well = smoothstep(0.62, 0.85, vnoise(q * 0.8 + 20.0, 87)) * (0.6 + 0.4 * sin(t * 0.7 + q.x * 2.0));
-        cl += vec3(0.75, 0.20, 0.03) * well * 0.5;
+        cl += vec3(0.75, 0.18, 0.03) * well * 0.22;
         c = mix(c, cl, m * 0.88);
     }
     return c;
