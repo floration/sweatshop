@@ -24,6 +24,11 @@ void main() {
     } else if (shape == 6) {   // goochie: a solid beam (the zap and its lightning): paints its colour, soft edges, a bright middle
         float x = abs(uv.y); float al = a * smoothstep(1.0, 0.45, x);
         res = vec4(mix(cc, vec3(1.0, 1.0, 0.92), exp(-x*x*14.0) * 0.55) * al, al);
+    } else if (shape == 7) {   // goochie: a bank of mist: covers instead of adding light, so layers never pile up to white; wispy, soft all round
+        float x = abs(uv.y), sd = floor(c.r * 255.0 + 0.5) * 3.7 + floor(c.g * 255.0 + 0.5) * 1.3;
+        float n = vnoise(vec2(uv.x * 7.0 + sd + v.cam.w * 0.05, uv.y * 1.3 + sd), 71) * 0.65 + vnoise(vec2(uv.x * 19.0 + sd - v.cam.w * 0.08, uv.y * 2.6), 72) * 0.35;
+        float al = a * (1.0 - x * x) * (1.0 - x * x) * smoothstep(0.0, 0.25, uv.x) * smoothstep(1.0, 0.75, uv.x) * smoothstep(0.22, 0.72, n);
+        res = vec4(cc * al, al);
     } else {   // enemy bullet: white hot core, coloured body, dark rim so it reads against the sun
         if (r > 1.0) discard;
         float rim = smoothstep(0.78, 0.86, r);

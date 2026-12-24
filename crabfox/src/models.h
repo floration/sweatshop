@@ -6,7 +6,7 @@
 
 // M_CAP0 / M_CAP1 sample matcap layer 0 (the crab's red) / layer 1 (the bullets' orange), tinted by the vertex colour
 enum { M_LIT = 0, M_EMIT = 1, M_OCEAN = 2, M_CAP0 = 3, M_CAP1 = 4, M_SURF = 5, M_CAP2 = 6, M_SANDROCK = 7 };   // M_SANDROCK: lit rock fading into sea-bed sand, Vtx.pad says how much rock   // M_CAP2: matcap layer 2, gold (chests, coins)   // M_SURF: the water's surface seen from below
-enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3, G_SHAFT = 4, G_TRAIL = 5, G_SOLIDBEAM = 6 };   // G_SHAFT: a god ray, bright at the top and fading down
+enum { G_SOFT = 0, G_BEAM = 1, G_RING = 2, G_BULLET = 3, G_SHAFT = 4, G_TRAIL = 5, G_SOLIDBEAM = 6, G_MIST = 7 };   // G_SHAFT: a god ray, bright at the top and fading down
 
 struct Xf {
     vec3 o, X, Y, Z;

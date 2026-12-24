@@ -194,7 +194,11 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         jEach(L, 38, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * (16 + jr(k, 0, 7) * 45); vec3 b = V(x, SY - 8, z);   // an emergent giant: bare trunk, an umbrella crown high above
             limb(o, JI, b, b + V(0, 22, 0), 1.1f, 1.1f, tn(V(.6f, .56f, .5f))); for (int i = 0; i < 4; i++) { float a = i * 1.57f + k; limb(o, JI, b + V(0, 19, 0), b + V(cosf(a) * 6, 24, sinf(a) * 5), .35f, .35f, tn(V(.55f, .5f, .45f))); }
             ellip(o, xfAt(b + V(0, 25, 0)), V(0, 0, 0), V(10, 2.6f, 8), 10, 5, tn(V(.24f, .5f, .22f)), tn(V(.14f, .32f, .14f)) * (night ? .6f : 1.0f)); });
-        jEach(L, 16, [&](int k, float z) { for (int j = 0; j < 3; j++) { float x = (jr(k, j, 8) - .5f) * 140; sprite(g, V(x, SY - 1 + jr(k, j, 9) * 2, z), 9 + jr(k, j, 10) * 8, G_SOFT, night ? V(.30f, .50f, 1) : V(1, .66f, .42f), night ? .12f : .10f); } });   // mist lying on the leaves, warm in the sunset
+        jEach(L, 16, [&](int k, float z) { for (int j = 0; j < 3; j++) { float x = (jr(k, j, 8) - .5f) * 140; sprite(g, V(x, SY - 1 + jr(k, j, 9) * 2, z), 9 + jr(k, j, 10) * 8, G_SOFT, night ? V(.30f, .50f, 1) : V(1, .66f, .42f), night ? .05f : .10f); } });   // mist lying on the leaves, warm in the sunset
+        // goochie: light layers of mist over the treetops at night: long flat banks at three heights, drifting sideways, the crowns poking through
+        if (night) jEach(L, 9, [&](int k, float z) { if (z > -4) return; float nearK = smooth(-4, -30, z); for (int j = 0; j < 3; j++) { if (jr(k, j, 20) < .2f) continue;
+            float x = (jr(k, j, 21) - .5f) * 170 + sinf(time * .12f + k * 1.7f + j) * 9, w = 38 + jr(k, j, 22) * 46, y = SY - .5f + j * 2.2f + jr(k, j, 23) * 1.4f;
+            beam(g, V(x - w, y, z), V(x + w, y + (jr(k, j, 24) - .5f) * 2, z), 2.8f + jr(k, j, 25) * 2, V(.30f + .04f * jr(k, j, 26), .44f + .04f * jr(k, j, 27), .74f), (.42f - j * .10f) * nearK, cam, G_MIST); } });
         for (int i = 0; i < 5; i++) { float x = -160 + i * 80 + (i & 1) * 20; spike(o, JI, V(x, SY - 12, -400), V(x + 8, SY + 50 + (i % 3) * 18, -405), 55, 10, night ? V(.08f, .14f, .32f) : V(.42f, .30f, .32f), M_LIT, false); }   // blue mountains far away
         break; }
     case 4: {   // TEMPLE RUINS: a stone causeway through the grass, stepped pyramids, columns, stone heads, torches
