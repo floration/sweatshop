@@ -1254,6 +1254,9 @@ static void runShots() {
                 Ui u = { &F.ui, (int)UI_W, (int)UI_H }; u.textf(UI_W * .5f, 14, WORLD_NAME_COL, 1, 1, "%s", n.name);
                 char nm[64]; snprintf(nm, sizeof nm, "0w%02d_islands", (c - 10) / 2 + 1); R.stackHold = !(held++ & 1) && c != last; shot(nm);
                 LOG("ISLES %s: look %d, %zu enemies at %.1f s, %zu mesh verts, %zu glow verts", n.name, G.look, G.en.size(), G.time, F.dyn.size(), F.glow.size()); }
+            for (int c = 0; c < 4; c++) {   // goochie: Thunderhead's cloud towers, at four places along it
+                nodeLevel(g_ow.w, 26, IL); startGame(); G.god = true; G.startScripted(&IL); G.testProg = c / 3.0f; for (int k = 0; k < 60 * (4 + c * 6); k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
+                G.en.clear(); G.bu.clear(); G.pa.clear(); F.clear(); setupFrame(G.time); G.draw(F); R.stackHold = !(c & 1); shot(c < 2 ? "0y1_thunder_towers" : "0y2_thunder_towers"); LOG("ISLES towers %d: %zu mesh verts", c, F.dyn.size()); }
             // each island's sky and landmark, level under level, at the start and the end of each
             static const int FIRST[5] = { 0, 5, 10, 14, 18 }, CNT[5] = { 5, 5, 4, 4, 4 }; static const char* SN[5] = { "0x1_sky_desert", "0x2_sky_snow", "0x3_sky_city", "0x4_sky_cloud", "0x5_sky_space" };
             for (int b = 0; b < 5; b++) for (int j = 0; j < CNT[b] * 2; j++) { startGame(); G.testJump(0); G.god = true; G.nextHeavy = 1e9f; G.look = ISL_LOOK0 + FIRST[b] + j / 2; G.testProg = j & 1 ? 1.0f : 0.0f;
