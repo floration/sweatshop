@@ -106,12 +106,26 @@ struct Ui {
     // goochie: the scoreboard's 90s zigzag border, right on a box's edge, teeth poking outward, slowly crawling round.
     // s: its scale (tooth size), clk: a clock to crawl by
     void zigzag(float x, float y, float bw, float bh, float s, float clk, Col zc) {
-        // goochie: chunkier pixels: everything snaps to p-sized blocks, so the teeth are little staircases
-        const float p = tmax(2.0f, floorf(2 * s)), zA = p * tmax(2.0f, floorf(4 * s / p + .5f)), zP = 2 * zA, th = p * tmax(2.0f, floorf(3.5f * s / p + .5f)) + 1;   // goochie: +1 px thicker
-        const float L = bw, Hh = bh, x0 = x, y0 = y, crawl = floorf(fmodf(clk * 10, 2 * zP) / p) * p;
-        auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return floorf((q < 1 ? q : 2 - q) * zA / p) * p; };
-        for (float d = 0; d < L; d += p) { float w = tmin(p, L - d), o = tri(d); rect(x0 + d, y0 - o, w, th, zc); rect(x0 + L - d - w, y0 + Hh - th + o, w, th, zc); }
-        for (float d = 0; d < Hh; d += p) { float w = tmin(p, Hh - d), o = tri(d + L); rect(x0 + L - th + o, y0 + d, th, w, zc); rect(x0 - o, y0 + Hh - d - w, th, w, zc); }
+        // goochie: finer pixels again and less uniform: one loop of hand-drawn teeth, each its own width and height, that boils (its
+        // points are nudged 8 times a second, the line's weight with them) while it crawls. Everything snaps to p-sized blocks
+        const float p = tmax(1.0f, floorf(s * .75f)), zA = 4.4f * s, zP = 8 * s, th = floorf(3.5f * s) + 1, per = 2 * (bw + bh), crawl = floorf(clk * 10 / p) * p; const u32 fr = (u32)(int)floorf(clk * 8);
+        auto rnd = [](u32 a, u32 b) { u32 h = a * 0x9e3779b1u ^ b * 0x85ebca6bu; h ^= h >> 15; h *= 0xc2b2ae35u; h ^= h >> 13; h *= 0x27d4eb2du; h ^= h >> 16; return (h & 0xffff) / 65535.0f; };
+        const int n = 2 * tmax(2, (int)(per / (2 * zP) + .5f)); std::vector<float> at(n + 1), ht(n + 1); float sum = 0;
+        for (int i = 0; i < n; i++) { at[i] = sum; sum += .62f + .85f * rnd(i, 1); }
+        for (int i = 0; i < n; i++) { at[i] = at[i] * per / sum + (i ? (rnd(i, fr + 100) - .5f) * zP * .22f : 0); ht[i] = (i & 1 ? .72f + .62f * rnd(i, 2) : .24f * rnd(i, 3)) * zA + (rnd(i, fr + 5000) - .5f) * zA * .30f; }
+        at[n] = per; ht[n] = ht[0];
+        float u0 = fmodf(crawl, per); int k = 0;   // where the walk round the box is on the loop of teeth
+        while (k < n - 1 && at[k + 1] <= u0) k++;
+        auto side = [&](float len, int which) {
+            for (float d = 0; d < len; d += p) {
+                float w = tmin(p, len - d), u = u0 + d; while (u >= per) u -= per;
+                if (u < at[k]) k = 0; while (k < n - 1 && at[k + 1] <= u) k++;
+                float f = (u - at[k]) / tmax(.01f, at[k + 1] - at[k]), o = ht[k] + (ht[k + 1] - ht[k]) * f, t = th + (rnd((u32)k, fr + 9000) - .5f) * 1.2f * s;
+                o *= clampf(tmin(d, len - d) / (zP * .6f), 0, 1); o = floorf(o / p + .5f) * p; t = tmax(p, floorf(t / p + .5f) * p);   // flat into the corners, so the sides always meet
+                if (which == 0) rect(x + d, y - o, w, t, zc); else if (which == 1) rect(x + bw - t + o, y + d, t, w, zc);
+                else if (which == 2) rect(x + bw - d - w, y + bh - t + o, w, t, zc); else rect(x - o, y + bh - d - w, t, w, zc); }
+            u0 += len; while (u0 >= per) u0 -= per; };
+        side(bw, 0); side(bh, 1); side(bw, 2); side(bh, 3);
     }
     static int width(const char* s, int k = 1, const PixFont* f = &g_pf) { if (f->ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += f->adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
     // the drop shadow's depth in UI pixels: thick enough to read on the 720p layer (goochie), about a tenth of the capitals
