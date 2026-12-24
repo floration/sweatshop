@@ -68,6 +68,7 @@ that twists him. A tap on Q / E carves. Hold it and he goes over: on his side or
 wind swings his legs downwind, drops the nose, tumbles him and leaves him on another heading. Let go and the arch brings him
 back belly down in a second or two. Head down, Q / E rolls him around his own length and he stays in control.
 Pulling while tumbling means line twists and a penalty.
+The camera is mounted on his back and rolls and pitches with him; it swings upright again once the canopy is out.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
 again at the start of every jump. Delete the file to get everything back.

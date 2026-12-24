@@ -44,6 +44,7 @@ struct Game {
     std::vector<Tally> tally; float resT; int shown, medal, total; bool newBest, medalPlayed;
     // camera
     vec3 camOff, lookOff, camPos, cR, cU, cF; float tx, ty, shake;
+    vec3 rideF, rideU, camUp; float rideDown;                     // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
     MenuId menu; int sel, setSel, pauseSel; float menuT;
     int best[NLEVELS], bestMedal[NLEVELS];
@@ -171,7 +172,7 @@ struct Game {
         score = streak = bestStreak = ringsHit = gatesHit = ringPts = gatePts = pullPts = openPts = landPts = accPts = timePts = 0; pullAlt = openSpeed = landSink = landDist = 0;
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = aad = crashed = splashed = false; beeps = 0; beepT = 0;
         yaw = planeYaw; vel = d * 40; pos = doorPos(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
-        camOff = V(0, 0, 0); lookOff = V(0, 0, 0); A->song = 1; A->musicK = 0.55f;
+        camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; A->song = 1; A->musicK = 0.55f;
     }
     vec3 doorPos() { vec3 d = dirFrom(planeYaw, 0), s = V(-d.z, 0, d.x); return planePos + s * 1.45f - d * 2.0f + V(0, -0.35f, 0); }
 
@@ -512,18 +513,24 @@ struct Game {
         }
         if (ph == P_PLANE) { vec3 d = dirFrom(planeYaw, 0), s = V(-d.z, 0, d.x); want = s * 13 - d * 15 + up * 4; look = d * 6 - s * 0 + up * 0.5f; vec3 base = planePos;
             camOff = want; lookOff = look; camPos = base + camOff; setBasis(norm(base + lookOff - camPos)); tx = 0.75f * W / (float)H; ty = 0.75f; return; }
-        if (ph == P_FREE) {   // behind and above him, looking where he is going: almost straight down in the box, out ahead in a track
-            float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), c = cosf(down), s = sinf(down); vec3 f = h * c - up * s, u = h * s + up * c;
-            want = f * -4.6f + u * 1.25f; look = want + f * 20; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
+        if (ph == P_FREE) {   // mounted behind his back, so it rolls and pitches with him: looking almost straight down in the box, out ahead in a track
+            vec3 rideR = cross(rideF, rideU), e = cross(rideF, body.F) + cross(rideU, body.U) + cross(rideR, body.R); float l = len(e);
+            if (l > 1e-5f) { float a = atan2f(l, dot(rideF, body.F) + dot(rideU, body.U) + dot(rideR, body.R) - 1) * (1 - expf(-8 * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
+                rideF = norm(Body::turned(rideF, e, ca, sa)); rideU = Body::turned(rideU, e, ca, sa); rideU = norm(rideU - rideF * dot(rideU, rideF)); }
+            float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f) - 0.3f * body.ease(), nose = asinf(clampf(rideF.y, -1, 1));
+            rideDown = damp(rideDown, clampf(down, 0.05f, tmax(1.53f + nose, 0.05f)), 6, dt);      // with his nose far down it looks along him instead of under him
+            float c = cosf(rideDown), s = sinf(rideDown); vec3 f = rideF * c - rideU * s, u = rideF * s + rideU * c;
+            want = f * -4.6f + u * 1.25f; look = want + f * 20; camUp = u; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
-        float k = 1 - expf(-(ph == P_FREE ? lerpf(9, 1.2f, clampf(tmax(body.wild * 1.3f, (fabsf(body.R.y) - 0.6f) * 4), 0, 1)) : 9.0f) * dt); camOff = camOff + (want - camOff) * k; lookOff = lookOff + (look - lookOff) * k;
+        if (ph != P_FREE) camUp = norm(camUp + (up + cR * 0.02f - camUp) * (1 - expf(-4 * dt)));      // swings upright under the canopy
+        float k = 1 - expf(-9 * dt), ko = ph == P_FREE ? 1 - expf(-lerpf(9, 60, smooth(0.3f, 1.5f, jumpT)) * dt) : k; camOff = camOff + (want - camOff) * ko; lookOff = lookOff + (look - lookOff) * ko;
         vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.12f : 0);
         if (sk > 0) sh = V(sinf(now * 61) * sk, sinf(now * 47 + 1) * sk, sinf(now * 53 + 2) * sk);
         camPos = pos + camOff + sh; float gc = world.ground(camPos.x, camPos.z) + 1.5f; if (camPos.y < gc) camPos.y = gc;
-        setBasis(norm(pos + lookOff - camPos)); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
+        setBasis(norm(pos + lookOff - camPos), camUp); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
     }
-    void setBasis(vec3 f) { cF = f; cR = norm(cross(f, V(0, 1, 0))); cU = cross(cR, f); }
+    void setBasis(vec3 f, vec3 u = V(0, 1, 0)) { cF = f; vec3 r = cross(f, u); if (len(r) < 0.05f) r = cR - f * dot(cR, f); cR = norm(r); cU = cross(cR, f); }
 
     void render(FrameDesc& fd, float dt) {
         W = R->W; H = R->H; if (viewOn) viewerCamera(); else camera(dt);
