@@ -38,6 +38,33 @@ What follows was picked by that same test: made of things you push, and better i
 13. **Balance** - a rock that tips over towards its heavier side, and then everything loose drifts that way.
 14. **Sound** - bell cases ring when a wave reaches them. Space them so they play the customer's doorbell tune.
 
+## Upgrades
+
+[yes] You upgrade yourself during the trip, so places that had one solution get more, which opens more paths.
+Rotating objects, step stool, portable ladder, grapple hook, long jump, walking sticks and strength are usbTypeF's.
+
+Today's rules are: push one thing, never pull, never climb a step, only jump where nothing holds you. Each upgrade breaks
+exactly one of them. [?] What each one does:
+
+1. **Step stool** - carry it, put it down, climb one step. It's a thing on the ground, so it can also block, bridge or get lost.
+2. **Turntable** - turn a case on the spot. Mirrors, pipes, dice and "this side up" all change.
+3. **Strong arms** - push two in a row. Later three.
+4. **Walking sticks** - keep your feet on bare metal. Cargo still drifts.
+5. **Long jump** - leap a gap of one or two cells from heavy floor.
+6. **Ladder** - climb two or three steps, or lay it flat as a bridge. You have to go back and pick it up.
+7. **Grapple hook** - reel yourself to something heavy, or reel something light to you. The first way to pull, so it comes late.
+
+Rules for them [?]:
+
+- Two kinds. Body upgrades (strong arms, long jump, walking sticks) and tools you place or use (stool, ladder, turntable, hook).
+- The sample case has room for two. You pick them at the carpet and can swap there freely, so it's a choice and not a pile of power.
+- Every door can be done with what you own when you first get there. Nobody has to go back to get on.
+- Upgrades add ways, not shortcuts past the puzzle: other solutions lead to a second door, a side street or a hidden parcel.
+  The first door may get easier on a return visit, the second one is built for the upgrade.
+- The solver runs every level with every pair, so a tool that breaks a level is found before anybody plays it.
+- One upgrade per planet, from its last customer. The next planets are built with it in mind.
+- These replace the old "samples" idea. Its spring and magnet boots can come back as extra upgrades.
+
 ## The path
 
 1. [yes] **Sales School** - 6 doors, as it is.
@@ -56,8 +83,7 @@ What follows was picked by that same test: made of things you push, and better i
 
 ## Features for the whole game
 
-- [?] Samples: one item carried from place to place that changes how things move
-- [?] Second doors: another solution on the same ground
+- [?] Second doors: another solution on the same ground, mostly reached with an upgrade
 - [?] Playable hints instead of "next move"
 - [?] Notebook of what you have found out
 - [?] Honors on finished doors
