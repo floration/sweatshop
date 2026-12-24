@@ -1,12 +1,10 @@
 // Wearable loot: bases with a size in bag cells, affixes, names, orbs.
 // The places can be dragged around in the dev panel's Slots tab, its Copy button gives the x and y for here.
 const SLOTS = {   // slot id: name, kind of gear, place on the doll in its own cells, 10 x 6 of them (x y w h)
-  weapon: ['Weapon', 'weapon', 0, 1, 2, 3], off: ['Off hand', 'off', 8, 1, 2, 3],
+  weapon: ['Weapon', 'weapon', 2, 0, 2, 3], off: ['Off hand', 'off', 6, 0, 2, 3],
   head: ['Head', 'head', 4, 0, 2, 2], body: ['Body', 'body', 4, 2, 2, 3],
-  ring1: ['Ring', 'ring', 3, 0, 1, 1], ring2: ['Ring', 'ring', 3, 1, 1, 1],
-  ring3: ['Ring', 'ring', 6, 1, 1, 1], ring4: ['Ring', 'ring', 6, 0, 1, 1],
-  ring5: ['Ring', 'ring', 1, 5, 1, 1], ring6: ['Ring', 'ring', 2, 5, 1, 1], ring7: ['Ring', 'ring', 3, 5, 1, 1],
-  ring8: ['Ring', 'ring', 6, 5, 1, 1], ring9: ['Ring', 'ring', 7, 5, 1, 1], ring10: ['Ring', 'ring', 8, 5, 1, 1],
+  ring1: ['Ring', 'ring', 1, 0, 1, 1], ring2: ['Ring', 'ring', 1, 1, 1, 1], ring3: ['Ring', 'ring', 1, 2, 1, 1], ring4: ['Ring', 'ring', 1, 3, 1, 1], ring5: ['Ring', 'ring', 1, 4, 1, 1],
+  ring6: ['Ring', 'ring', 8, 0, 1, 1], ring7: ['Ring', 'ring', 8, 1, 1, 1], ring8: ['Ring', 'ring', 8, 2, 1, 1], ring9: ['Ring', 'ring', 8, 3, 1, 1], ring10: ['Ring', 'ring', 8, 4, 1, 1],
   hands: ['Hands', 'hands', 2, 3, 2, 2], feet: ['Feet', 'feet', 6, 3, 2, 2], belt: ['Belt', 'belt', 4, 5, 2, 1],
 };
 // The picture is art/g_<id>.png, 32 pixels per bag cell. Some ids are older than what they name
