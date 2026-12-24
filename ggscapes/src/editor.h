@@ -905,7 +905,8 @@ void App::board(float x, float y, float w1, float h1) {
             int a = g.n[i].in[q];
             if (a < 0) continue;
             bool lit = (int)i == node || a == node;
-            wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), lit ? MARK : SOFT, (lit ? 2.4f : 1.7f) * K);
+            const bool round_ = comesBack(g.n[i].type, q); // the way back of a circle
+            wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), lit ? MARK : round_ ? hex(0x4B4A8C) : SOFT, (lit || round_ ? 2.4f : 1.7f) * K);
         }
     // what is under the mouse, topmost first
     int over = -1, overIn = -1, overOut = -1, overSlot = -1;
@@ -966,8 +967,12 @@ void App::board(float x, float y, float w1, float h1) {
                     int a = wireFrom;
                     editGraph([&](Graph& e) { e.plug(a, to, slot); });
                     node = to;
+                } else if (test.weave(wireFrom, to, slot) >= 0) { // it closes a circle
+                    editGraph([&](Graph& e) { e = test; });
+                    node = (int)test.n.size() - 1;
+                    say("that closes a circle, so there is a Round again node in it now: it says how often they go round");
                 } else
-                    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : NODES[g.n[wireFrom].type].fam == F_OUT && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that would run in a circle: the one has to be there before the other");
+                    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : NODES[g.n[wireFrom].type].fam == F_OUT && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that one cannot follow itself");
             } else if (to < 0 && in)
                 addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y) - 40, wireFrom);
             wireFrom = -1;
@@ -1001,6 +1006,7 @@ void App::board(float x, float y, float w1, float h1) {
             if (boardZ > .55f) ui.write(nx + 9 * z, ui.mid(iy - 8 * z, 16 * z, SMALL), d.in[a], SMALL, full ? INK : SOFT, 0, lw);
         }
         if (!d.nIn && boardZ > .55f) ui.write(nx + 7 * z, ny + 40 * z, d.names[0] && q.type != N_GROUND ? d.names[0][(int)q.v[0]] : "", SMALL, SOFT, 0, lw);
+        if (q.type == N_AGAIN && !q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, std::to_string((int)q.v[0]) + (q.v[0] > 1.5f ? " times" : " time"), SMALL, INK, 0, lw);
         if (q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, "off", SMALL, MARK);
         if (feeds(q.type)) {
             float oy = outY(q), rr = 4.5f * tmax(z, .7f * K);

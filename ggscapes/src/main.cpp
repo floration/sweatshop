@@ -2432,6 +2432,7 @@ static void checks() {
 #include "orbtest.h"
 #include "airtest.h"
 #include "linktest.h"
+#include "roundtest.h"
 #include "voxtest.h"
 #include "ubxtest.h"
 #include "wavetest.h"
@@ -2741,6 +2742,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("orbs")) orbTest();
     if (has("air")) airTest();
     if (has("links")) linkTest();
+    if (has("circles")) roundTest();
     if (has("voxels")) voxTest();
     if (has("universe")) ubxTest();
     if (has("waves")) waveTest();

@@ -4,7 +4,7 @@
 #include "scene.h"
 
 namespace links {
-enum { L_FLOWERS, L_LEAVES, L_SHROOMS, L_STREET, L_PETALS, L_MOSS, L_DRIFTS, L_BARE, L_LUSH, L_SMALL, L_REEDS, L_SNOW, L_FOG, L_ROCK, L_FOREST, L_GARDEN, L_LILIES };
+enum { L_FLOWERS, L_LEAVES, L_SHROOMS, L_STREET, L_PETALS, L_MOSS, L_DRIFTS, L_BARE, L_LUSH, L_SMALL, L_REEDS, L_SNOW, L_FOG, L_ROCK, L_FOREST, L_GARDEN, L_LILIES, L_ROOTS, L_GROVES, L_TOWN, L_BEDS };
 struct Link {
     int id;
     const char *from, *name, *about;
@@ -27,6 +27,10 @@ static const Link LINKS[] = {
     { L_LILIES, "from the land", "lilies on the water", "water lilies float where the water is not too deep" },
     { L_SNOW, "from the land", "it snows on the heights", "go up high and it starts to snow" },
     { L_FOG, "from the land", "fog over the water", "fog comes up near the water" },
+    { L_ROOTS, "round in a circle", "roots against the rain", "rain digs the ground away, roots hold it, and trees only stand where it was held" },
+    { L_GROVES, "round in a circle", "trees keep each other company", "trees that stand alone die out, round by round, until there are groves and clearings" },
+    { L_TOWN, "round in a circle", "houses and streets", "houses move to the streets, and the streets go to the houses" },
+    { L_BEDS, "round in a circle", "water digs its own bed", "water runs down, digs, and runs where it dug" },
 };
 static const int NLINK = sizeof LINKS / sizeof LINKS[0];
 
@@ -196,6 +200,39 @@ static std::string add(Graph& g, int which, float lo, float hi) {
     case L_ROCK: {
         const int p = put(N_SMOOTH, "worn", { { 0, 8 } }, put(N_PRINT, "a rock as a hill", { { 0, 200 }, { 1, .8f }, { 2, 14 }, { 3, 28 }, { 4, .6f }, { 7, (float)(seed % 90) } }));
         wire(put(N_MATH, "the ground and the rocks", { { 0, 0 } }, h >= 0 ? h : p, h >= 0 ? p : -1), w, 0);
+        break;
+    }
+    case L_ROOTS: {
+        if (tree < 0) return NOTREE;
+        const int held = put(N_AGAIN, "what the roots hold", { { 0, 3 } }), ground = put(N_BLEND, "dug away, or held", {}, put(N_EROSION, "the rain", { { 0, 16 }, { 1, 1.6f } }, h), h);
+        wire(held, ground, 2);
+        wire(ground, w, 0);
+        wire(put(N_NEAR, "where the roots are", { { 1, 3 }, { 2, 8 } }, tree), held, 1);
+        break;
+    }
+    case L_GROVES: {
+        if (tree < 0) return NOTREE;
+        const int again = put(N_AGAIN, "where trees are left", { { 0, 4 }, { 1, 4 }, { 4, 1 } }, g.n[tree].in[0]);
+        wire(again, tree, 0);
+        wire(put(N_LEVELS, "enough of them", { { 0, .22f }, { 1, .5f } }, put(N_SMOOTH, "how many there are around", { { 0, 24 } }, put(N_NEAR, "at a tree", { { 1, 2 }, { 2, 8 } }, tree))), again, 1);
+        break;
+    }
+    case L_TOWN: {
+        if (house < 0) return "there are no houses here yet: add a Scatter node with some first";
+        const int again = put(N_AGAIN, "where houses may stand", { { 0, 3 }, { 1, 4 }, { 4, 1 } }, g.n[house].in[0]);
+        wire(again, house, 0);
+        const int r = put(N_ROADS, "streets", { { 0, 6 }, { 1, .4f }, { 2, 0 }, { 3, .4f }, { 4, (float)seed }, { 5, .15f } }, put(N_NEAR, "around the houses", { { 1, 16 }, { 2, 16 } }, house));
+        g.n[r].what = "grown:village street";
+        wire(put(N_NEAR, "along the streets", { { 1, 16 }, { 2, 14 } }, r), again, 1);
+        break;
+    }
+    case L_BEDS: {
+        if (h < 0) return "the ground has no shape yet: plug something into World first";
+        const int again = put(N_AGAIN, "the ground, as it is by then", { { 0, 5 } }, h);
+        const int cut = put(N_LEVELS, "how deep it digs, m", { { 0, 0 }, { 1, 1 }, { 2, 0 }, { 3, 1.6f } }, put(N_SMOOTH, "soft banks", { { 0, 4 } }, put(N_FLOW, "where water runs", { { 0, 18 }, { 1, 1 } }, again)));
+        const int dug = put(N_MATH, "dug", { { 0, 1 } }, again, cut);
+        wire(dug, again, 1);
+        wire(dug, w, 0);
         break;
     }
     }

@@ -3,7 +3,7 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          43 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
+  Lands     start here          44 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
                                 a refinery, a valley full of power stations, a factory floor, a suburb,
                                 a garden of geometry,
                                 a sea of flowers, a garden with lily ponds, a wood that blooms at night,
@@ -291,20 +291,21 @@ NODES (N, for "start here" and the other projects' lands)
   Brown   joins two: combine, blend
   Purple  the result: world (height and water), paint (ground color), scatter (any object),
           roads (power and phone lines too), weather
-  Violet  links land, sky and things: sky, sun and wind, near, shape of a thing (see below)
+  Violet  links land, sky and things: sky, sun and wind, near, shape of a thing, round again (see below)
   "Game ground" is the ground of one of the other projects, so they can be mixed with each other.
   Surprise me changes a few things at random; undo brings it back.
   Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate. Wheel zooms the board.
   Whatever you plug together still loops and still joins its neighbors.
 
 ONE THING LEADS TO ANOTHER (Connect, on the board and in the panel on the right)
-  The land, the sky, the roads and the things can listen to each other. "Connect" has 17 ready-made links, a click each:
+  The land, the sky, the roads and the things can listen to each other. "Connect" has 21 ready-made links, a click each:
     from the roads    flowers along the roads
     from the things   fallen leaves under trees, mushrooms around trees, a forest floor under trees, gardens around
                       houses, streets to the houses, petals where the trees are, hills shaped like a rock
     from the sky      moss out of the sun, snowdrifts out of the wind, trees go bare in snow, greener when it is wet
     from the land     trees smaller higher up, reeds along the water, lilies on the water, it snows on the heights,
                       fog over the water
+    round in a circle roots against the rain, trees keep each other company, houses and streets, water digs its own bed
   Each puts a few ordinary nodes on the board, to change as you like. These are the nodes they are made of:
     Near              how close something is: plug in Roads, Scatter, or World for its water
     Sky               a number out of the sky: lying snow, wind, wet ground, night, clouds and nine more
@@ -314,7 +315,16 @@ ONE THING LEADS TO ANOTHER (Connect, on the board and in the panel on the right)
   Scatter has two more inputs. "Size" sets how big the things get. "Turns into" makes them another object; two grown
   ones of the same kind pass through everything in between, like an oak that slowly becomes a maple.
   A land that looks at the sky grows again when you change that part of the sky, and only then.
-  Two things cannot follow each other in a circle: one of them has to be there first.
+  They can go round in a circle, too: trees hold the ground, and the ground decides where trees stand. Plug the end back into
+  the beginning and a "Round again" node puts itself in between. The land is then grown several times, and each time that
+  node hands on what came out of the time before. Its knobs:
+    times round             1 to 12. It is slower the more there are
+    goes in                 in place of the first input, added to it, the higher, the lower, or the two multiplied
+    how much of it          0 is as if there were no circle
+    keeps of the time before  turn it up when something flips back and forth instead of settling
+  In an endless land the neighbors have to agree at their borders. If a circle looks too far around itself it goes round
+  fewer times there, and one with roads in it fades out toward the borders of the tile. Loops have no such limit.
+  To see three circles at work: "round and round" under Lands. Switch its Round again nodes off to see what they do.
   To see it all at work: "one leads to another" under Lands. Give it Snow, or move the sun.
 
 MAKING AN OBJECT
@@ -366,7 +376,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth style, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth style circles, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE

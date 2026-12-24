@@ -19,7 +19,7 @@ enum {
     N_WARP, N_LEVELS, N_CURVE, N_TERRACE, N_SMOOTH, N_EROSION, N_CRUMBLE, N_SLOPE, N_BAND, N_HOLLOWS, N_FLOW, N_SPREAD, N_CHANGE,
     N_MATH, N_BLEND,
     N_WORLD, N_PAINT, N_SCATTER, N_ROADS,
-    N_SKY, N_SUN, N_NEAR, N_PRINT, N_WEATHER, N_ROOF, N_LIFE, N_COUNT // new ones only at the end: the number of a node is in its noise
+    N_SKY, N_SUN, N_NEAR, N_PRINT, N_WEATHER, N_ROOF, N_LIFE, N_AGAIN, N_COUNT // new ones only at the end: the number of a node is in its noise
 };
 enum { SR_CLOUDS, SR_GLOOM, SR_RAIN, SR_SNOW, SR_FALLS, SR_LIES, SR_WET, SR_FOG, SR_WIND, SR_NIGHT, SR_HIGH, SR_WARM, SR_BOLT, SR_AURORA, SR_N };
 struct SkyIn { // what the nodes are told about the sky, 0 to 1 each
@@ -51,6 +51,7 @@ static const char* const SKY_READS[SR_N] = { "clouds", "gloom", "falling rain", 
 static const char* const SUN_KINDS[] = { "slopes in the sun", "in the shade", "slopes in the wind", "out of the wind" };
 static const char* const NEAR_KINDS[] = { "close to it", "away from it" };
 static const char* const WEATHER_KINDS[] = { "Clear", "Fair", "Wisps", "Cloudy", "Overcast", "Fog", "Rain", "Storm", "Hail", "Snow", "Blizzard", "Sandstorm", "Ash", "Petals", "Leaves" }; // the same as WEATHERS in weather.h
+static const char* const AGAIN_KINDS[] = { "in place of the first", "added to the first", "the higher of the two", "the lower of the two", "the two multiplied" };
 static const char* const YESNO[] ={ "no", "yes" };
 static const char* const WATERS[] = { "above and below", "only above", "only below" };
 static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof", "floats on the water" };
@@ -136,7 +137,10 @@ static const NodeDef NODES[N_COUNT] = {
     { "life", "Creatures", "Who swims or flies about where the mask is 1. Fish need clear water in World.", F_OUT, 1, { "where" }, 9,
       { { "who", 0, LI_N - 1, 1, 0 }, { "how many", 0, 60, 1, 0 }, { "size", .2f, 6, .01f, 0 }, { "how high up", 0, 1, .01f, 0 }, { "speed", 0, 4, .01f, 0 }, { "#color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, P_SEED },
       { LI_SHOAL, 5, 1, .5f, 1, 1, 1, 1, 1 }, { LIVES } },
+    { "again", "Round again", "Lets things go round in a circle. It gives out the first input to begin with, then the land is grown again and again, and each time it gives out what came back from the time before.", F_LINK, 2, { "first", "comes back" }, 5,
+      { { "times round", 1, 12, 1, 0 }, { "goes in", 0, 4, 1, 0 }, { "how much of it", 0, 1, .01f, 0 }, { "keeps of the time before", 0, .9f, .01f, 0 }, { "first, if nothing is plugged in", -300, 300, .01f, 0 } }, { 3, 0, 1, 0, 0 }, { 0, AGAIN_KINDS } },
 };
+static bool comesBack(int type, int slot) { return type == N_AGAIN && slot == 1; } // the one wire that may close a circle
 static bool feeds(int type) { return NODES[type].fam != F_OUT || type == N_WORLD || type == N_SCATTER || type == N_ROADS; } // can a wire start there?
 static int nodeType(const std::string& id) {
     for (int i = 0; i < N_COUNT; i++)
@@ -185,8 +189,8 @@ struct Graph {
         if (a == b) return true;
         if (seen[a]) return false;
         seen[a] = 1;
-        for (int i : n[a].in)
-            if (i >= 0 && leads(i, b, seen)) return true;
+        for (int k = 0; k < 3; k++)
+            if (n[a].in[k] >= 0 && !comesBack(n[a].type, k) && leads(n[a].in[k], b, seen)) return true;
         if (n[a].type != N_SCATTER && n[a].type != N_ROADS) return false;
         int w = find(N_WORLD); // these stand on the ground, so it has to be there first
         if (w >= 0 && leads(w, b, seen)) return true;
@@ -197,13 +201,44 @@ struct Graph {
     }
     bool linked() const { // does anything look at where roads or things ended up?
         for (const Node& q : n)
-            if (q.type == N_NEAR && q.in[0] >= 0 && (n[q.in[0]].type == N_SCATTER || n[q.in[0]].type == N_ROADS)) return true;
+            if ((q.type == N_NEAR && q.in[0] >= 0 && (n[q.in[0]].type == N_SCATTER || n[q.in[0]].type == N_ROADS)) || (q.type == N_AGAIN && !q.off && q.in[1] >= 0)) return true;
         return false;
     }
+    bool fits(int from, int to, int slot) const { // is that a wire at all, circles aside?
+        return from >= 0 && to >= 0 && from != to && slot >= 0 && slot < NODES[n[to].type].nIn && (NODES[n[from].type].fam != F_OUT || (feeds(n[from].type) && n[to].type == N_NEAR));
+    }
     bool plug(int from, int to, int slot) { // false: it would run in a circle, or there is nothing to plug
-        if (from < 0 || to < 0 || slot >= NODES[n[to].type].nIn || (NODES[n[from].type].fam == F_OUT && (!feeds(n[from].type) || n[to].type != N_NEAR)) || uses(from, to)) return false;
+        if (!fits(from, to, slot) || (!comesBack(n[to].type, slot) && uses(from, to))) return false;
         n[to].in[slot] = from;
         return true;
+    }
+    int weave(int from, int to, int slot) { // a wire that closes a circle: puts the Round again node in that it takes. Says which one it is, or -1
+        if (!fits(from, to, slot)) return -1;
+        const std::vector<Node> was = n;
+        const int at = (int)n.size();
+        Node q = newNode(N_AGAIN, n[to].x - 40, n[to].y + 124);
+        const int in = n[from].type == N_SCATTER || n[from].type == N_ROADS || n[from].type == N_WORLD ? to : from;
+        q.in[1] = in;
+        if (in == from) { // what was plugged in so far is where it starts
+            q.in[0] = n[to].in[slot];
+            if (q.in[0] < 0 && NODES[n[to].type].fam == F_OUT && n[to].type != N_WORLD && n[to].type != N_ROOF) q.v[4] = 1; // no mask is everywhere
+            n.push_back(q);
+            n[to].in[slot] = at;
+        } else { // things only go into Near, so the circle is cut behind that one
+            std::vector<std::pair<int, int>> cut;
+            for (int i = 0; i < at; i++)
+                for (int k = 0; k < 3; k++)
+                    if (n[i].in[k] == to && !comesBack(n[i].type, k) && uses(from, i)) cut.push_back(std::make_pair(i, k));
+            q.v[4] = n[to].v[0]; // nothing is near to begin with
+            n.push_back(q);
+            for (auto& c : cut) n[c.first].in[c.second] = at;
+            n[to].in[slot] = from;
+        }
+        if (in == to && uses(from, to)) {
+            n = was;
+            return -1;
+        }
+        return at;
     }
     void erase(int k) {
         int through = NODES[n[k].type].nIn && NODES[n[k].type].fam != F_OUT ? n[k].in[0] : -1; // whoever it fed gets what it was fed
@@ -220,16 +255,16 @@ struct Graph {
         int last = 0;
         for (size_t pass = 0; pass < n.size() + 1; pass++)
             for (size_t i = 0; i < n.size(); i++)
-                for (int k : n[i].in)
-                    if (k >= 0) col[i] = tmax(col[i], col[k] + 1);
+                for (int s = 0; s < 3; s++)
+                    if (n[i].in[s] >= 0 && !comesBack(n[i].type, s)) col[i] = tmax(col[i], col[n[i].in[s]] + 1);
         for (int c : col) last = tmax(last, c);
         std::vector<int> want = col;
         for (int pass = 0; pass < last + 1; pass++) // a source stands just before whoever uses it
             for (size_t i = 0; i < n.size(); i++) {
                 int lo = 1000;
                 for (size_t j = 0; j < n.size(); j++)
-                    for (int k : n[j].in)
-                        if (k == (int)i) lo = tmin(lo, want[j] - 1);
+                    for (int s = 0; s < 3; s++)
+                        if (n[j].in[s] == (int)i && !comesBack(n[j].type, s)) lo = tmin(lo, want[j] - 1);
                 if (lo < 1000) want[i] = tmax(col[i], lo);
                 if (NODES[n[i].type].fam == F_OUT && lo == 1000) want[i] = last;
             }
@@ -328,12 +363,78 @@ struct Eval {
     typedef std::vector<std::pair<float, float>> Places;
     std::function<void(int, float, Places&)> things; // where the things of a scatter node stand, those just over the border too
 
+    // Going round (N_AGAIN): what came back the time before, how often that is, and how far around itself each of them has looked by then
+    std::vector<std::shared_ptr<Field>> back;
+    std::vector<int> looked;
+    int rounds_ = 0;
+    int calm = 0; // endless, and it cannot see far enough: so many samples from a border nothing comes back at all
+    bool turns(int i) const { return g.n[i].type == N_AGAIN && !g.n[i].off && g.n[i].in[1] >= 0; }
+    bool turned(int i, std::vector<char>& seen) const { // does it follow something that goes round?
+        if (i < 0 || seen[i]) return false;
+        seen[i] = 1;
+        if (turns(i)) return true;
+        for (int k : g.n[i].in)
+            if (turned(k, seen)) return true;
+        return (g.n[i].type == N_SCATTER || g.n[i].type == N_ROADS) && turned(g.find(N_WORLD), seen);
+    }
+    bool still(int i, std::vector<char>& seen) const { // the same every time round
+        if (i < 0 || seen[i]) return true;
+        seen[i] = 1;
+        if (g.n[i].type == N_AGAIN || g.n[i].type == N_NEAR) return false;
+        for (int k : g.n[i].in)
+            if (!still(k, seen)) return false;
+        return true;
+    }
+    int widest(double st) const { // how much margin all of it takes
+        std::vector<int> known(g.n.size(), -1);
+        int m = 1;
+        for (size_t i = 0; i < g.n.size(); i++) m = tmax(m, reach((int)i, st, known) + 1);
+        return m;
+    }
+    bool onRoads() const { // do roads take part in a circle?
+        for (size_t i = 0; i < g.n.size(); i++)
+            for (size_t j = 0; turns((int)i) && j < g.n.size(); j++)
+                if (g.n[j].type == N_ROADS && !g.n[j].off && g.uses(g.n[i].in[1], (int)j)) return true;
+        return false;
+    }
+    void plan(int most) { // how often it can go round. In a loop as often as one likes: the land is its own neighbor
+        looked.assign(g.n.size(), 0);
+        int want = 0;
+        for (size_t i = 0; i < g.n.size(); i++)
+            if (turns((int)i)) want = tmax(want, (int)g.n[i].v[0]);
+        if (!want || period != GN) return;
+        rounds_ = want;
+        if (loop) return;
+        bool roads = onRoads();
+        for (int r = 1; r <= want && !roads; r++) { // every time round it looks further, and a neighbor has to see the same
+            const std::vector<int> was = looked;
+            std::vector<int> known(g.n.size(), -1), next = looked;
+            for (size_t i = 0; i < g.n.size(); i++)
+                if (turns((int)i) && r <= (int)g.n[i].v[0]) next[i] = tmax(looked[i], reach(g.n[i].in[1], step, known));
+            looked = next;
+            if (widest(step) <= most) continue;
+            looked = was;
+            rounds_ = r - 1;
+            roads = r == 1;
+            break;
+        }
+        if (!roads) return;
+        rounds_ = want;
+        looked.assign(g.n.size(), 0);
+        std::vector<int> known(g.n.size(), -1);
+        for (size_t i = 0; i < g.n.size(); i++) {
+            std::vector<char> seen(g.n.size(), 0);
+            if (turned((int)i, seen)) calm = tmax(calm, reach((int)i, step, known) + 2);
+        }
+        calm = tmin(calm, GN / 4);
+    }
     // How many samples around itself a node looks at, everything before it included.
     int reach(int i, double st, std::vector<int>& known) const {
         if (i < 0) return 0;
         if (known[i] >= 0) return known[i];
         const Node& q = g.n[i];
         int m = 0;
+        if (q.type == N_AGAIN) return known[i] = tmax(reach(q.in[0], st, known), looked[i]);
         for (int k : q.in) m = tmax(m, reach(k, st, known));
         if (!q.off) switch (q.type) {
             case N_WARP: m += point(q.in[0]) ? 0 : (int)ceil(q.v[0] / st) + 1; break;
@@ -357,6 +458,7 @@ struct Eval {
     bool point(int i) const { // can it be asked about any place, without its neighbors?
         if (i < 0) return true;
         const Node& q = g.n[i];
+        if (q.type == N_AGAIN) return false;
         if (!q.off && (q.type == N_SMOOTH || q.type == N_EROSION || q.type == N_CRUMBLE || q.type == N_SLOPE || q.type == N_HOLLOWS || q.type == N_FLOW || q.type == N_SPREAD || q.type == N_SUN || q.type == N_NEAR)) return false;
         for (int k : q.in)
             if (!point(k)) return false;
@@ -365,10 +467,9 @@ struct Eval {
     Eval(const Graph& graph, u32 sd, bool lp, int tx, int tz, int perTile) : g(graph), seed(sd), loop(lp) {
         step = TILE / (double)perTile;
         period = perTile;
-        std::vector<int> known(g.n.size(), -1);
-        mg = 1;
-        for (size_t i = 0; i < g.n.size(); i++) mg = tmax(mg, reach((int)i, step, known) + 1);
-        mg = tmin(mg, perTile == GN ? 190 : 24);
+        back.resize(g.n.size());
+        plan(190);
+        mg = tmin(widest(step), perTile == GN ? 190 : 24);
         n = perTile + 1 + 2 * mg;
         gx = (loop ? 0 : (long long)tx * perTile) - mg;
         gz = (loop ? 0 : (long long)tz * perTile) - mg;
@@ -492,7 +593,7 @@ struct Eval {
         o.resize(N);
         std::shared_ptr<Field> in[3];
         for (int k = 0; k < d.nIn; k++) {
-            if (q.in[k] < 0 || (q.type == N_WARP && k == 0 && !q.off)) continue;
+            if (q.in[k] < 0 || comesBack(q.type, k) || (q.type == N_WARP && k == 0 && !q.off)) continue;
             if (lattice) in[k] = get(q.in[k]);
             else {
                 in[k] = std::make_shared<Field>();
@@ -797,6 +898,23 @@ struct Eval {
             break;
         }
         case N_NEAR: nearTo(q, in[0].get(), o); break;
+        case N_AGAIN: {
+            const Field* b = back[id].get();
+            const int k = (int)v[1];
+            for (size_t i = 0; i < N; i++) {
+                const float a = in[0] ? (*in[0])[i] : v[4];
+                o[i] = a;
+                if (!b) continue;
+                const float c = (*b)[i], m = k == 1 ? a + c : k == 2 ? tmax(a, c) : k == 3 ? tmin(a, c) : k == 4 ? a * c : c;
+                float much = v[2];
+                if (calm) { // close to a border the neighbor could not know what came back
+                    const int x = mod((int)(i % n) - mg, GN), z = mod((int)(i / n) - mg, GN);
+                    much *= smooth((float)calm, calm + 24.0f, (float)tmin(tmin(x, GN - x), tmin(z, GN - z)));
+                }
+                o[i] = lerpf(a, m, much);
+            }
+            break;
+        }
         default: around(q, in[0].get(), o, sd);
         }
         for (float& x : o)
@@ -1424,11 +1542,19 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
 }
 
 // ---- a whole tile
-static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, TileData& o, const SkyIn& sky = SkyIn(), Eval* small_ = 0) { // small_: gets every node's numbers too, for the pictures
+struct Rounds { // what one time round hands to the next
+    std::vector<std::shared_ptr<Field>> back, memo;
+};
+// once: this is not the last time round, so only what goes into the circle has to be known afterwards. False: nothing changed any more
+static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, TileData& o, const SkyIn& sky, Eval* small_, Eval& e, Rounds* turn, int round, bool once) {
     o.reset();
     int wi = g.find(N_WORLD);
-    Eval e(g, seed, !endless, tx, tz, GN);
     e.sky = sky;
+    e.things = nullptr; // the last round's are gone
+    if (turn) {
+        e.back = turn->back;
+        e.memo = turn->memo;
+    }
     e.lanes = &o.lanes;
     static const Node plain = newNode(N_WORLD);
     const Node& w = wi < 0 ? plain : g.n[wi];
@@ -1681,9 +1807,10 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
             }
         state[i] = 2;
     };
+    const bool all = once && endless; // what comes back has to be the same numbers next door, all the way in: count whatever could grow
     e.things = [&](int i, float R, Eval::Places& p) {
-        place(i);
-        if (state[i] != 2) return;
+        if (!all) place(i);
+        if (all ? g.n[i].off || g.n[i].type != N_SCATTER || !kindsOf(g.n[i]).a[0] : state[i] != 2) return;
         if (!endless) {
             p = stand[i];
             return;
@@ -1694,7 +1821,7 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
         std::shared_ptr<Field> m = e.get(i);
         const int per = tmax(1, (int)(TILE / q.v[1] + .5f));
         const float cell = TILE / per, M = tmin((e.mg - 2) * GCELL, TILE);
-        auto inner = [&](float x, float z) { return tmin(tmin(x, TILE - x), tmin(z, TILE - z)) > R; };
+        auto inner = [&](float x, float z) { return !all && tmin(tmin(x, TILE - x), tmin(z, TILE - z)) > R; };
         for (auto& k : stand[i])
             if (inner(k.first, k.second)) p.push_back(k);
         for (int dz = -1; dz <= 1; dz++)
@@ -1704,14 +1831,40 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                 for (int cz = from(dz); cz <= to(dz); cz++)
                     for (int cx = from(dx); cx <= to(dx); cx++) {
                         Sprout t;
-                        if (!dx && !dz && tmin(tmin(cx, per - 1 - cx), tmin(cz, per - 1 - cz)) * cell > R) continue;
+                        if (!all && !dx && !dz && tmin(tmin(cx, per - 1 - cx), tmin(cz, per - 1 - cz)) * cell > R) continue;
                         if (!sprout(q, *m, 0, kd.thin, dx, dz, cx, cz, t)) continue;
                         if (!dx && !dz && inner(t.x, t.z)) continue;
                         p.push_back(std::make_pair(t.x + dx * TILE, t.z + dz * TILE));
                     }
             }
     };
-    growLanes(g, seed, endless, tx, tz, e, o);
+    if (!once || e.onRoads()) growLanes(g, seed, endless, tx, tz, e, o);
+    if (once) {
+        const int n = e.n;
+        bool news = false;
+        std::vector<std::shared_ptr<Field>> next = turn->back;
+        for (size_t i = 0; i < g.n.size(); i++) {
+            if (!e.turns((int)i) || round > (int)g.n[i].v[0]) continue;
+            const Field& f = *e.get(g.n[i].in[1]);
+            const Field* was = turn->back[i].get();
+            auto to = std::make_shared<Field>(f.size());
+            const float keep = was ? g.n[i].v[3] : 0;
+            for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++) {
+                    const size_t p = (size_t)z * n + x, q = endless ? p : (size_t)e.at(Eval::mod(x - e.mg, GN), Eval::mod(z - e.mg, GN)); // the margin of a loop is its other side
+                    (*to)[p] = keep > 0 ? lerpf(f[q], (*was)[p], keep) : f[q];
+                }
+            news = news || !was || *was != *to;
+            next[i] = to;
+        }
+        turn->back = next;
+        turn->memo.assign(g.n.size(), std::shared_ptr<Field>());
+        for (size_t i = 0; i < g.n.size(); i++) {
+            std::vector<char> seen(g.n.size(), 0);
+            if (e.still((int)i, seen)) turn->memo[i] = e.memo[i];
+        }
+        return news;
+    }
     std::vector<int> coats;
     for (size_t i = 0; i < g.n.size(); i++)
         if (g.n[i].type == N_PAINT && !g.n[i].off) coats.push_back((int)i);
@@ -1776,6 +1929,20 @@ static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, Ti
                 }
             s.memo[i] = to;
         }
+    return true;
+}
+static void growGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, TileData& o, const SkyIn& sky = SkyIn(), Eval* small_ = 0) { // small_: gets every node's numbers too, for the pictures
+    Eval e(g, seed, !endless, tx, tz, GN);
+    if (!e.rounds_) {
+        growOnce(g, seed, endless, tx, tz, o, sky, small_, e, 0, 0, false);
+        return;
+    }
+    Rounds turn;
+    turn.back.resize(g.n.size());
+    turn.memo.resize(g.n.size());
+    for (int r = 1; r <= e.rounds_; r++)
+        if (!growOnce(g, seed, endless, tx, tz, o, sky, 0, e, &turn, r, true)) break;
+    growOnce(g, seed, endless, tx, tz, o, sky, small_, e, &turn, 0, false);
 }
 // Small pictures of what every node puts out, SK x SK each.
 static const int SK = 64;
