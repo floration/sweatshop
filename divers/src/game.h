@@ -6,6 +6,7 @@
 #include "ui.h"
 #include "audio.h"
 #include "body.h"
+#include "drone.h"
 
 enum Phase { P_TITLE, P_LEDGE, P_FREE, P_CANOPY, P_LANDED, P_RESULTS };
 enum MenuId { MN_NONE, MN_MAIN, MN_SETTINGS, MN_PAUSE };
@@ -41,7 +42,7 @@ struct Game {
     std::vector<Tally> tally; float resT; int shown, medal, total; bool newBest, medalPlayed;
     // camera
     vec3 camOff, lookOff, camPos, cR, cU, cF; float tx, ty, shake;
-    vec3 rideF, rideU, camUp; float rideDown;                     // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
+    vec3 rideF, rideU, camUp; float rideDown; Drone drone; float pipUp;                     // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
     MenuId menu; int sel, setSel, pauseSel; float menuT;
     int best[NLEVELS], bestMedal[NLEVELS];
@@ -157,7 +158,7 @@ struct Game {
         score = streak = bestStreak = ringsHit = gatesHit = ringPts = gatePts = pullPts = openPts = landPts = accPts = timePts = 0; pullAlt = openSpeed = landSink = landDist = 0;
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = 0; closePts = 0; guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = -17; softPitch = -17 * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
-        camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; A->song = 1; A->musicK = 0.55f;
+        camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1; A->song = 1; A->musicK = 0.55f;
     }
 
     void pop(const char* s, Col c, int sc = 1) { Pop p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.c = c; p.sc = sc; pops.push_back(p); if (pops.size() > 5) pops.erase(pops.begin()); }
@@ -535,37 +536,34 @@ struct Game {
         fd.fogCol = lvl.fog; fd.fogStart = lvl.fogStart; fd.fogEnd = lvl.fogEnd; fd.skyTop = lvl.skyTop; fd.skyHor = lvl.skyHor; fd.sun = lvl.sun; fd.sunCol = lvl.sunCol; fd.amb = lvl.amb; fd.night = lvl.night;
         fd.cloudAlt = lvl.cloudAlt; fd.cloudCover = lvl.cloudCover; fd.snap = set.wobble; fd.dither = set.dither;
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
-        fd.dyn.clear(); fd.spr.clear(); fd.ui.clear(); Mesh M = { &fd.dyn };
+        fd.dyn.clear(); fd.spr.clear(); fd.spr2.clear(); fd.pip = false; fd.ui.clear(); Mesh M = { &fd.dyn };
         if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), sprFrame(vPose), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
         drawRings(M); drawSmokeAndSock(M);
         if (ph != P_TITLE) {
             bool landed = ph == P_LANDED || ph == P_RESULTS;
-            if (ph == P_FREE) drawDiverSprite(fd.spr, pos, body.F, body.U, sprFrame(body.pose), camPos, cU, H / (2 * ty) / tmax(len(camPos - pos), 1.0f));
-            else if (ph == P_LEDGE) drawDiverSprite(fd.spr, pos + V(0, 0.95f, 0), V(0, 1, 0), -dirFrom(yaw, 0), sprFrame(1), camPos, cU, H / (2 * ty) / tmax(len(camPos - pos), 1.0f));      // on his feet
-            else { drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed && !neverPulled) drawCanopy(M, true); }
+            auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px) { px /= tmax(len(eye - pos), 1.0f);
+                if (ph == P_FREE) drawDiverSprite(out, pos, body.F, body.U, sprFrame(body.pose), eye, u, px); else if (ph == P_LEDGE) drawDiverSprite(out, pos + V(0, 0.95f, 0), V(0, 1, 0), -dirFrom(yaw, 0), sprFrame(1), eye, u, px); };      // on the edge he stands on his feet
+            card(fd.spr, camPos, cU, H / (2 * ty));
+            if (ph != P_RESULTS) {   // the drone and its window. On the edge and early under the canopy it sits higher, over the lines of text
+                drone.tick(world, ph == P_LEDGE ? 0 : ph == P_FREE ? 1 : ph == P_CANOPY ? 2 : 3, pos, vel, yaw, body.pitch, jumpT, menu == MN_NONE ? dt : 0);
+                pipUp = damp(pipUp, ph == P_LEDGE || (ph == P_FREE && jumpT < 6) || (ph == P_CANOPY && phT < 6) ? 1.0f : 0.0f, 5, dt); fd.pip = true; fd.pw = 116; fd.ph = 74; fd.px = 8; fd.py = (int)floorf(H - 82 - 44 * pipUp + 0.5f);
+                fd.pcam = drone.eye; fd.pr = drone.R; fd.pu = drone.U; fd.pf = drone.F; fd.pty = drone.fov; fd.ptx = drone.fov * fd.pw / fd.ph; card(fd.spr2, drone.eye, drone.U, fd.ph / (2 * drone.fov)); }
+            if (ph != P_FREE && ph != P_LEDGE) { drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed && !neverPulled) drawCanopy(M, true); }
+            fd.pipDyn = fd.dyn.size(); if (fd.pip && len(drone.eye - camPos) > 1.2f) drone.model(M, now);
             if (ph == P_FREE) { float sp = -vel.y; if (sp > 30) for (const vec3& s : streaks) { vec3 e = s + vel * 0.045f; vec3 sd = norm(cross(e - s, cF)) * 0.04f; M.quad(s - sd, s + sd, e + sd, e - sd, V(0.95f, 0.97f, 1), M_FLAT | M_UNLIT); } }
         }
-        Ui ui = { &fd.ui, W, H }; hud(ui);
+        Ui ui = { &fd.ui, W, H }; if (fd.pip) droneFrame(ui, fd); hud(ui);
     }
 
     // ------------------------------------------------------------------ HUD
-    void radar(Ui& ui, float cx, float cy, float rad, float range) {
-        ui.disc(cx, cy, rad, C4(0.02f, 0.05f, 0.1f, 0.55f), 24); ui.ringO(cx, cy, rad, 1, C4(0.95f, 0.62f, 0.15f, 0.9f)); ui.ringO(cx, cy, rad * 0.5f, 1, C4(0.95f, 0.62f, 0.15f, 0.3f));
-        vec3 h = dirFrom(yaw, 0), rt = V(cosf(yaw), 0, sinf(yaw)); float k = rad / range;
-        auto toS = [&](vec3 p, float& x, float& y) { vec3 o = flat(p - pos); float rx = dot(o, rt), rz = dot(o, h); float l = sqrtf(rx * rx + rz * rz); float m = l * k > rad - 2 ? (rad - 2) / (l * k) : 1; x = cx + rx * k * m; y = cy - rz * k * m; return m < 1; };
-        float x, y;
-        if (ph == P_CANOPY) { toS(V(0, 0, 0), x, y); ui.rect(x - 2, y - 2, 5, 5, C4(1, 0.9f, 0.2f)); ui.rect(x - 1, y - 1, 3, 3, C4(1, 0.2f, 0.1f)); }
-        int nx = nextRing(ph == P_CANOPY); int shownN = 0;
-        int st0 = nx >= 0 ? rings[nx].stage : 0; if (ph == P_FREE) for (int i = nx - nx % LINES; nx >= 0 && i < nFree * LINES && rings[i].stage < st0 + 3; i++) { const Ring& r = rings[i]; if (toS(r.p, x, y) && r.stage > st0) continue; Col c = r.stage == st0 ? (r.gold ? C4(1, 0.85f, 0.2f) : C4(0.4f, 1, 1)) : C4(0.6f, 0.7f, 0.8f, 0.6f); ui.ringO(x, y, r.stage == st0 ? 3.0f : 2.0f, 1, c, 10); }
-        if (ph == P_FREE && !nFree) { float a = outBy(); for (int k = 0; k < LINES; k++) for (int i = 1; i <= 9; i++) { float aa = floorf(a / 25) * 25 + i * 25; if (aa < 45 || aa > world.aLow || toS(world.at(aa, world.pathB(k, aa)), x, y)) continue; ui.rect(floorf(x), floorf(y), 2, 2, k == guideLine ? C4(0.4f, 1, 1) : C4(0.6f, 0.7f, 0.8f, 0.7f)); } }      // no rings: the paths ahead
-        for (int i = nx; ph == P_CANOPY && i >= 0 && i < (int)rings.size() && shownN < 3; i++) { const Ring& r = rings[i]; if (r.state || r.gate != (ph == P_CANOPY)) continue;
-            bool edge = toS(r.p, x, y); Col c = shownN == 0 ? (r.gold ? C4(1, 0.85f, 0.2f) : r.gate ? C4(1, 0.5f, 0.9f) : C4(0.4f, 1, 1)) : C4(0.6f, 0.7f, 0.8f, 0.6f);
-            float s = shownN == 0 ? 3.0f : 2.0f; if (edge) ui.rect(x - 1, y - 1, 3, 3, c); else ui.ringO(x, y, s, 1, c, 10); shownN++; }
-        ui.tri(cx, cy - 4, cx - 3, cy + 3, cx + 3, cy + 3, C4(1, 1, 1));
-        // wind arrow
-        vec3 w = L().wind; float ws = len2d(w); if (ws > 0.2f) { float rx = dot(w, rt) / ws, rz = dot(w, h) / ws; float ex = cx + rx * (rad + 6), ey = cy - rz * (rad + 6);
-            ui.line(ex - rx * 7, ey + rz * 7, ex, ey, 2, C4(0.8f, 0.9f, 1, 0.8f)); ui.disc(ex, ey, 2, C4(0.8f, 0.9f, 1, 0.8f), 6); }
+    void droneFrame(Ui& ui, const FrameDesc& fd) {   // the drone's window: a viewfinder around the second picture
+        float x = (float)fd.px, y = (float)fd.py, w = (float)fd.pw, h = (float)fd.ph; Col o = C4(0.95f, 0.62f, 0.15f, 0.95f), ink = C4(0.02f, 0.03f, 0.07f, 0.8f), white = C4(0.95f, 0.95f, 0.9f, 0.8f); ui.frame(x - 2, y - 2, w + 4, h + 4, o); ui.frame(x - 1, y - 1, w + 2, h + 2, ink);
+        for (int sx = 0; sx < 2; sx++) for (int sy = 0; sy < 2; sy++) { float cx = sx ? x + w - 4 : x + 3, cy = sy ? y + h - 4 : y + 3; ui.rect(sx ? cx - 5 : cx, cy, 6, 1, white); ui.rect(cx, sy ? cy - 5 : cy, 1, 6, white); }
+        if (fmodf(now, 1.0f) < 0.6f) ui.disc(x + 10, y + 10, 2.5f, C4(1, 0.2f, 0.15f), 10); ui.text(x + 16, y + 7, "DRONE", 1, white); ui.textf(x + w - 7, y + h - 14, 1, white, 2, "%d M", (int)(drone.close + 0.5f));
     }
+    bool offScreen(vec3 p) const { float x, y; return !project(p, x, y) || x < 4 || x > W - 4 || y < 4 || y > H - 4; }
+    void edgeMark(Ui& ui, vec3 p, Col c, const char* label) {   // under the canopy, something he has to turn around for: an arrow at the side it is on
+        bool right = dot(p - camPos, cR) > 0; float x = right ? W - 10.0f : 10.0f, y = 104, d = right ? 1.0f : -1.0f; ui.tri(x + d * 5, y, x - d * 3, y - 6, x - d * 3, y + 6, c); ui.text(x - d * 8, y - 3, label, 1, c, right ? 2 : 0); }
     void marker(Ui& ui, vec3 p, Col c, const char* label) {
         float x, y; if (!project(p, x, y)) return; if (x < -10 || x > W + 10 || y < -10 || y > H + 10) return;
         float s = 6; ui.line(x - s, y - s, x - s + 3, y - s, 1, c); ui.line(x - s, y - s, x - s, y - s + 3, 1, c); ui.line(x + s, y - s, x + s - 3, y - s, 1, c); ui.line(x + s, y - s, x + s, y - s + 3, 1, c);
@@ -615,11 +613,10 @@ struct Game {
             else { ui.text(W - 106, 40, "SINK", 1, orange); ui.textf(W - 12, 40, 1, white, 2, "%.1f M/S", tmax(0.0f, -vel.y) + 0.0f); }
             // timer
             ui.textf(W * 0.5f, 8, 1, white, 1, "%d:%02d", (int)jumpT / 60, (int)jumpT % 60);
-            radar(ui, 44, H - 46, 34, ph == P_CANOPY ? 450.0f : 220.0f);
             // on-screen markers
             int ni = nextRing(ph == P_CANOPY);
-            if (ni >= 0 && ph != P_LANDED) { const Ring& r = rings[ni]; char b[24]; snprintf(b, sizeof b, "%d M", (int)len(r.p - pos)); float mx, my; if (set.guide && guideOn > 0.3f && ph == P_FREE && project(r.p, mx, my) && fabsf(mx - W * 0.5f) < 34 && fabsf(my + 12 - H * 0.5f) < 16) b[0] = 0; marker(ui, r.p, r.gold ? C4(1, 0.85f, 0.2f) : ph == P_CANOPY ? C4(1, 0.5f, 0.9f) : cyan, b); }
-            if (ph == P_CANOPY && ni < 0) { char b[24]; snprintf(b, sizeof b, "%d M", (int)len2d(pos)); marker(ui, V(0, ty0(), 0), C4(1, 0.85f, 0.2f), b); }
+            if (ni >= 0 && ph != P_LANDED) { const Ring& r = rings[ni]; char b[24]; snprintf(b, sizeof b, "%d M", (int)len(r.p - pos)); float mx, my; if (set.guide && guideOn > 0.3f && ph == P_FREE && project(r.p, mx, my) && fabsf(mx - W * 0.5f) < 34 && fabsf(my + 12 - H * 0.5f) < 16) b[0] = 0; if (ph == P_CANOPY && offScreen(r.p)) edgeMark(ui, r.p, C4(1, 0.5f, 0.9f), b); else marker(ui, r.p, r.gold ? C4(1, 0.85f, 0.2f) : ph == P_CANOPY ? C4(1, 0.5f, 0.9f) : cyan, b); }
+            if (ph == P_CANOPY && ni < 0) { char b[24]; snprintf(b, sizeof b, "%d M", (int)len2d(pos)); if (offScreen(V(0, ty0(), 0))) edgeMark(ui, V(0, ty0(), 0), C4(1, 0.85f, 0.2f), b); else marker(ui, V(0, ty0(), 0), C4(1, 0.85f, 0.2f), b); }
             if (set.guide && ph == P_FREE) guideHud(ui);
             if (physShow && ph == P_FREE) physHud(ui);
             // hints

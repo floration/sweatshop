@@ -14,7 +14,7 @@ clear of the trees, pull, fly your canopy through the gates and flare onto the t
   4 WHITE WALL         snow on the pines, narrow paths, strong wind
   5 NEON DUSK          lanterns in the trees, the city below
   6 BASE CLIFF         6000 m, no rings, no gates: snow, then autumn, then the green valley. About 100 seconds of
-                       freefall. Points come from staying close to the ground; the dots on the radar are the paths ahead
+                       freefall. Points come from staying close to the ground
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
@@ -76,6 +76,9 @@ him (track_time and track_time_slow in physics.cfg), so he eases over instead of
 Pulling while tumbling means line twists and a penalty.
 The camera is mounted on his back and rolls and pitches with him; it swings upright again once the canopy is out.
 It always rattles a little in freefall, more the faster the air goes by.
+The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
+you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. You can see it fly.
+Under the canopy an arrow at the edge of the screen shows which way to turn when the next gate or the target is out of sight.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
 again at the start of every jump. Delete the file to get everything back.
