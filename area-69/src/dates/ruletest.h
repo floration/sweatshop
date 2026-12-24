@@ -27,6 +27,9 @@ static void labTests() {
   { Lab l({{W, 3, SY}, {W, 4, SY}, {W, 9, ST}}, {{C_TRIANGLE, 1, 0}}); l.play(C_TRIANGLE, SY, 1, 3); l.is("Love Triangle", ST, "2"); }
   { Lab l({{W, 9, ST}, {C_DOG, 9, ST}}, {{C_PEEVE, 1, 0}, {C_PEEVE, 1, 0}}); l.play(C_PEEVE, SY, 0, 1); l.play(C_PEEVE, SY, 0, 2); l.is("Pet Peeve", ST, "5 7"); }
   { Lab l({{C_WALLS, 9, ST}, {C_NEEDY, 9, DT}, {W, 9, DT}}, {{C_THERAPY, 3, 0}, {C_THERAPY, 3, 0}, {C_THERAPY, 3, 0}}); l.play(C_THERAPY, -1, 0, 1); l.play(C_THERAPY, -1, 0, 2); l.play(C_THERAPY, -1, 0, 3); l.is("Therapy, personal", ST, "3"); l.is("Therapy, heated and dull", DT, "8 6"); }
+  { Lab l({{C_CRUSH, 1, SY}, {W, 3, ST}}, {{C_INSIDE, 1, 0}, {C_INSIDE, 1, 0}}); l.end(3); l.is("Little Crush", SY, "8"); l.play(C_INSIDE, -1, 0, 1); l.is("Inside Joke", SY, "16"); l.play(C_INSIDE, -1, 0, 2); l.is("Inside Joke on them", ST, "6"); l.end(4); l.is("Little Crush stops at 99", SY, "99"); }
+  { Lab l({{W, 9, ST}, {W, 8, DT}}, {{C_GRUDGE, 2, 0}}); l.play(C_GRUDGE, SY); l.end(); l.is("Old Grudge", ST, "7"); l.is("Old Grudge grows", SY, "3"); l.end(); l.is("Old Grudge looks for the strongest", DT, "5"); l.is("Old Grudge grows on", SY, "4"); }
+  { Lab l({{W, 9, ST}, {W, 20, ST}, {W, 9, DT}}, {{C_LONGGAME, 3, 0}, {C_COMPLIMENT, 1, 0}, {C_INSIDE, 1, 0}}); l.play(C_LONGGAME, SY); l.end(2); l.play(C_COMPLIMENT, DEEP_Y, 0, 40); l.play(C_INSIDE, -1, 0, 40); l.is("The Long Game waits", ST, "9 20"); l.end(); l.is("The Long Game", ST, "10"); l.is("The Long Game is opposite only", DT, "9"); }
   { Lab l({{C_DOG, 2, ST}, {W, 2, ST}, {C_INSYNC, 2, ST}}, {{C_CHEESY, 2, 0}}); l.play(C_CHEESY, -1, 0, 100 + ST); l.is("Cheesy Line", ST, "4 4"); }
 }
 // every card with every other: random tables, random moves, and the rules must hold after each of them

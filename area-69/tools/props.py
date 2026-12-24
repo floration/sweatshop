@@ -1,4 +1,4 @@
-# What is on the cards of a date: forty-five clay sculptures, one per card, each in front of its own clay wall.
+# What is on the cards of a date: forty-nine clay sculptures, one per card, each in front of its own clay wall.
 # The wall is heavily cracked, the thing itself is smooth clay with only a few faint creases (crack in make).
 #   blender -b -P tools/props.py [-- draft] [-- name name ...]     -> obj/raw/card_<name>.png, and obj/cards.png, a sheet of all of them
 # The order of NAMES is the order of the cards in src/dates/cards.h. tools/table.py puts them into frames and packs them.
@@ -421,6 +421,45 @@ def _():
     Zin((.0, 1.34, -.05), wedge, tilt=-3, turn=-12); s = '#4a7a30'; Zt([(-.56, .98, .52), (-.05, 1.05, .6), (.48, .96, .52), (.72, .98, .4)], .035, s, .012, wet=.2); leaf((-.3, .92, .6), 210, .13); leaf((.46, 1.08, .56), 40, .12)
     R = np.array((-.7, .96, .5)); [Zb(R + (math.cos(a) * r, math.sin(a) * r, .05 * (3 - j)), (.13, .1, .1), k, .012, (0, 0, math.degrees(a) + 90), skin=.3, wet=.4) for j, (r, k, n) in enumerate(((.05, '#8a1020', 3), (.12, '#b01c2c', 5), (.2, '#c82838', 6))) for a in [i / n * 6.283 + j for i in range(n)]]
     for x, y, h in ((-.62, 2.42, .2), (.56, 2.26, .26), (.8, 2.6, .15)): Zh((x, y, -.2), h * 1.3, '#d83a54', 10 if x < 0 else -12, wet=.9)
+
+@thing('crush', '#34141e', '#8c4256', fit=(.02, .02, .82), knead=.35, flecks=('#ffc0c8', '#a83a5a'), rim=(1, .6, .6))
+def _():                                               # it was tiny yesterday
+    m = M_('love'); Zh((.14, 1.66, -.1), 1.75, '#d83a5c', -5, wet=.45); lids_(((-.16, 1.86, .3), (.4, 1.84, .3)), .21, '#5a3a6a', '#a02444', m, look=(-.12, -.3)); Zt([(-.12, 1.5, .5), (.13, 1.36, .54), (.38, 1.5, .5)], [.06, .13, .06], '#4a0818', .02, op='cut', skin=0); [Zb((x, 1.55, .3), (.11, .08, .06), '#f08a90', .04, op='paint') for x in (-.32, .56)]
+    [Zt([(x, y, .32), (x + .16, y + .02, .32)], .02, '#f0d8c0', .01, 1, skin=0) for x, y in ((.62, 2.2), (.6, 2.1))]; Zt([(.68, 2.28, .3), (.7, 2.02, .32)], .022, '#f0d8c0', .01, 1, skin=0)
+    Zh((-.62, .62, .4), .74, '#e8607c', 9, wet=.45); lids_(((-.75, .7, .6), (-.52, .72, .6)), .1, '#5a3a6a', '#b83a58', m, look=(.3, .3)); grin([(-.7, .5, .6), (-.63, .47, .62), (-.56, .51, .6)], .018, '#4a0818'); Zh((-.98, .12, .62), .36, '#f29aa8', -8, wet=.45); [Zb((x, .17, .73), .035, INK, .008, skin=0, wet=.8) for x in (-1.05, -.93)]
+    for s in (-1, 1): Zt([(.14 + s * .24, .82, -.05), (.14 + s * .28, .34, .05), (.14 + s * .36, .1, .26)], [.1, .085, .12], '#a02444', .04)
+@thing('grudge', '#22280f', '#66702c', fit=(-.06, -.04, .86), knead=.45, flecks=('#a8b050', '#6a2a3a'), rim=(1, .5, .2))
+def _():                                               # somebody has been nursing it
+    p, d = '#a8583a', '#7a3a24'; Zc((-.14, .4, 0), .5, .4, p, .03, r2=.66, rnd=.05); Zr((-.14, .8, 0), .66, .1, '#b8674a', .03, (90, 0, 0)); Zc((-.14, .86, 0), .58, .05, '#2c1c14', .03)
+    g, h = '#5c7434', '#3c4c22'; Zt([(-.14, .8, 0), (-.24, 1.1, .02), (-.1, 1.36, 0)], [.17, .15, .2], h, .05); Zb((-.1, 1.86, 0), (.66, .62, .52), g, .08)
+    q = random.Random(5)
+    for i in range(34):
+        a, b = q.uniform(0, 6.283), q.uniform(-.8, 1.4); n = np.array((math.cos(a) * math.cos(b), math.sin(b), math.sin(a) * math.cos(b)))
+        if n[2] > .5 and abs(n[1]) < .75: continue
+        o = np.array((-.1, 1.86, 0)) + n * (.62, .58, .48); Zt([o, o + n * .24], [.055, .006], '#d8cc90', .012, 2, skin=0)
+    m = M_('mad'); lids_(((-.33, 1.98, .4), (.13, 1.98, .4)), .17, '#d8a020', h, m, look=(.2, -.05)); P = [(-.46, 1.52, .38), (-.1, 1.66, .5), (.26, 1.52, .38)]; Zt(P, [.04, .1, .04], '#28100c', .02, op='cut', skin=0); Zteeth([(x * .95, y + .05, z + .01) for x, y, z in P], 6, .1, way=-1, r=.032, seed=3)
+    leaf((-.5, 1.12, .1), 200, .3); leaf((.16, 1.06, .16), -20, .28)
+    def can(): Zc((0, 0, 0), .3, .28, '#5a7a8a', .03, rnd=.05, wet=.5); Zt([(-.26, -.1, 0), (-.52, .12, 0), (-.66, .3, 0)], [.09, .07, .06], '#5a7a8a', .02, wet=.5); Zc((-.7, .35, 0), .06, .05, '#6a8a9a', .01, (0, 0, 48), r2=.13, wet=.5); Zr((.3, .06, 0), .22, .045, '#46626e', .015, wet=.5, sy=1.15)
+    Zin((.94, 2.58, .3), can, tilt=34, s=.78); [Zb((x, y, .34), (.035, .06, .035), '#8ac0d8', .01, skin=0, wet=1.1) for x, y in ((.34, 2.38), (.42, 2.24), (.28, 2.26), (.48, 2.06), (.5, 2.34))]
+@thing('inside', '#281a34', '#6e4a86', fit=(0, 0, .84), knead=.3, flecks=('#f0c860', '#c84a5a'))
+def _():                                               # a doll in a doll in a doll, and all of them get it
+    G_ = '#e0a838'; LAUGH = M_('love'); LAUGH.up = .0; LAUGH.low = -.3; LAUGH.slant = -16
+    def half(c, d): Zc((0, .5, 0), .52, .5, c, .06, r2=.66, rnd=.16, wet=.4); Zr((0, .97, 0), .64, .055, d, .02, (90, 0, 0), wet=.4); Zb((0, 1.02, 0), (.56, .16, .56), '#1c1020', .03, op='cut', skin=0); [Zb((math.cos(a) * .15, .5 + math.sin(a) * .15, .6), (.08, .08, .05), d, .012, wet=.4, skin=.2) for a in [i * 1.2566 for i in range(5)]]; Zb((0, .5, .63), (.075, .075, .05), G_, .012, wet=.4, skin=.2)
+    def face(c, skin_, s):
+        Zb((0, .3, 0), (.5, .56, .46), c, .05, wet=.4); Zb((0, .32, .2), (.36, .38, .3), skin_, .02, skin=.3); lids_(((-.18, .46, .4), (.18, .46, .4)), .12, '#5a7a4a', '#c89a78', LAUGH, look=(.1, -.1))
+        Zt([(-.2, .24, .46), (0, .12, .5), (.2, .24, .46)], [.03, .09, .03], '#3a0a14', .015, op='cut', skin=0); Zteeth([(-.15, .24, .48), (0, .17, .51), (.15, .24, .48)], 5, .05, way=-1, r=.026, jit=.1); [Zb((e * .25, .24, .4), (.07, .05, .05), '#e06a6a', .03, op='paint') for e in (-1, 1)]; Zt([(-.22, .62, .3), (0, .72, .3), (.22, .62, .3)], .05, '#5a2a1a', .03)
+    Zin((-.05, .02, -.1), lambda: half('#b82c3c', '#e8c070'), s=1.24); Zin((-.05, 1.2, -.08), lambda: half('#3a7a86', '#e8a0a0'), tilt=-4, s=.8); Zin((-.02, 2.02, -.06), lambda: face('#c88a2c', '#e8c8a0', 1), tilt=-8, s=.92)
+    Zin((.86, 1.56, -.12), lambda: face('#b82c3c', '#e8c8a0', 1), tilt=-38, s=.74); Zin((-.92, .32, .5), lambda: face('#3a7a86', '#e8c8a0', 1), tilt=24, s=.66)
+@thing('longgame', '#1c2018', '#5e6448', skin=grain, fit=(0, -.03, .9), knead=.25, flecks=('#d8c898', '#6a4a2a'))
+def _():                                               # he has been thinking about his next move for a while
+    c, d = '#cdbb8e', '#9a8658'
+    for i in range(5):
+        for j in range(3): Zx(((i - 2) * .52, .04, .62 - j * .52), (.262, .09, .262), '#3a2618' if (i + j) % 2 else '#b89a64', .008, rnd=.02, wet=.3)
+    Zc((0, .24, 0), .64, .12, c, .04, rnd=.06, wet=.3); Zc((0, .42, 0), .5, .08, d, .04, rnd=.05, wet=.3); Zc((0, .95, 0), .42, .5, c, .06, r2=.28, wet=.3); Zr((0, 1.42, 0), .32, .08, d, .03, (90, 0, 0), wet=.3); Zb((0, 1.8, 0), (.46, .42, .42), c, .06, wet=.3); Zc((0, 2.2, 0), .32, .13, c, .04, r2=.46, wet=.3); [Zb((math.cos(a) * .4, 2.36, math.sin(a) * .4), .085, d, .03, wet=.3) for a in [i * .785 + .39 for i in range(8)]]; Zb((0, 2.36, 0), (.3, .2, .3), d, .03); Zt([(0, 2.5, 0), (0, 2.82, 0)], .055, GOLD, .015, 1, wet=.6); Zt([(-.13, 2.7, 0), (.13, 2.7, 0)], .055, GOLD, .015, 1, wet=.6)
+    m = M_(); m.up = .02; m.slant = 8; lids_(((-.18, 1.9, .32), (.18, 1.9, .32)), .145, '#4a6a4a', d, m, look=(.34, -.2)); Zt([(0, 1.86, .42), (.02, 1.7, .52)], [.05, .085], c, .03); w = '#9c9484'
+    for x in (-.24, -.12, 0, .12, .24): Zt([(x, 1.62, .38), (x * 1.3, 1.2, .52), (x * 1.1 + .05, .7, .6), (x * 1.6 + .1, .24, .68), (x * 2.4 + .18, .17, .9)], [.1, .11, .1, .075, .02], w, .03, skin=1.3)
+    for s in (-1, 1): Zt([(0, 1.64, .5), (s * .2, 1.6, .5), (s * .4, 1.68, .36)], [.05, .065, .015], w, .02); Zt([(s * .3, 2.06, .36), (s * .16, 2.03, .43), (s * .05, 1.98, .42)], [.015, .05, .03], w, .015)
+    Zc((-.86, .32, .5), .16, .12, '#4a2c2a', .03, r2=.12, wet=.4); Zt([(-.86, .4, .5), (-.86, .7, .5)], [.11, .07], '#4a2c2a', .03, 1, wet=.4); Zb((-.86, .82, .5), .14, '#4a2c2a', .03, wet=.4); [Zeye((-.86 + e * .055, .84, .61), .05, '#d8a020', '#3a201c', M_('mad'), e) for e in (-1, 1)]
 
 @thing('back', '#1c1024', '#3a2348', knead=.7, flecks=('#6a4a7a', '#2a4a4a'), rim=(.7, .4, 1))
 def _():                                               # the back of every card: a heart that looks at you

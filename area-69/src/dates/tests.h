@@ -13,7 +13,8 @@ static Rate rate(const Puzzle& p, long limit, bool every, unsigned long long* on
   Solver v; v.limit = limit; v.everySlot = every; Rules r; r.begin(p); auto o = v.orders(r); if (v.gaveUp) return {9999, 0, 0, 0}; Rate q = {o.size(), 0, 0, 0}; if (o.empty()) return q; for (auto x = o[0]; x; x >>= 4) q.cards += (x & 15) != 15; if (one) *one = o[0];
   std::vector<Move> mv; r.moves(mv, every); for (auto& m : mv) { if (m.hand < 0) continue; Rules n = r; if (!n.play(m)) continue; q.all++; q.firsts += n.s.over > 0 || (n.s.over == 0 && !v.orders(n).empty()); } return q;
 }
-static double hardness(const Puzzle& p) { Solver v; v.limit = 4000000; v.everySlot = true; Rules r; r.begin(p); double o = v.odds(r); return v.gaveUp ? 9 : o > 0 ? -log10(o) : 99; }      // 2 = one in a hundred who play blindly win, 4 = one in ten thousand
+static bool slow(int def) { return CARD[def].clock.rounds || Rules::has(def, END) || Rules::has(def, START); }      // it delays something or does something every round
+static double hardness(const Puzzle& p, long limit = 4000000) { Solver v; v.limit = limit; v.everySlot = true; Rules r; r.begin(p); double o = v.odds(r); return v.gaveUp ? 9 : o > 0 ? -log10(o) : 99; }      // 2 = one in a hundred who play blindly win, 4 = one in ten thousand, 9 = too many ways to play it to say
 // looks for the numbers of a date: a 0 is any number, others change a little, and a row of -1 is any of their two rows. The numbers
 // of their cards then go up until only one order is left. What it finds is written as card:number:row, the card being its place in cards.h
 #include <mutex>
@@ -21,21 +22,24 @@ static double hardness(const Puzzle& p) { Solver v; v.limit = 4000000; v.everySl
 static std::mutex TM;
 static void tune(int i, int secs) {
   u32 r = 4711 + i * 9176 + GetTickCount(); auto rnd = [&](int n) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return (int)(r % (u32)n); }; const DWORD t0 = GetTickCount(); const Puzzle& Z = PUZZLES[i]; const int tier = i % 3; const float want = tier == 0 ? 6.f : tier == 1 ? 3.2f : 1.7f;
-  long tries = 0, giv = 0, one = 0; struct Hit { float sc; std::string s; }; std::vector<Hit> best; const int all = (int)(Z.hand.size() + Z.pile.size());
+  long tries = 0, giv = 0, one = 0, nodes = 0; struct Hit { float sc; std::string s; }; std::vector<Hit> best; const int all = (int)(Z.hand.size() + Z.pile.size());
   while (GetTickCount() - t0 < (DWORD)secs * 1000) {
     Puzzle p = Z; auto num = [&](std::vector<Put>& v, int top) { for (auto& c : v) if (!numbered(CARD[c.card])) c.str = 1; else c.str = c.str ? std::max(1, c.str + rnd(5) - 2) : 1 + rnd(top); };
     num(p.table, 6); num(p.hand, 5); num(p.pile, 5); for (auto& t : p.table) if (t.row < 0) t.row = rnd(3) ? SMALL_T : DEEP_T; for (size_t k = p.table.size(); k > 1; k--) std::swap(p.table[k - 1], p.table[rnd((int)k)]); for (auto& g : p.goals) if (g.what == G_TOTAL) g.k = 6; tries++;
-    std::vector<int> foe; for (int k = 0; k < (int)p.table.size(); k++) if (p.table[k].row < 2) foe.push_back(k); bool ok = false;
-    for (int up = 0; up < 40 && GetTickCount() - t0 < (DWORD)secs * 1000; up++) {
-      Solver v; v.limit = 60000; v.most = 2; v.everySlot = up > 6 || tier; Rules b; b.begin(p); size_t n = v.orders(b).size(); if (v.gaveUp) { giv++; break; } if (!n) break; if (n == 1) { if (!v.everySlot) { up = 6; Solver w; w.limit = 200000; w.most = 2; Rules c; c.begin(p); n = w.orders(c).size(); if (w.gaveUp) { giv++; break; } } if (n == 1) { ok = true; break; } }
-      if (p.goals[0].what == G_TOTAL) p.goals[0].k++; else p.table[foe[rnd((int)foe.size())]].str++;
+    std::vector<int> foe; for (int k = 0; k < (int)p.table.size(); k++) if (p.table[k].row < 2) foe.push_back(k); bool ok = false, slots = tier != 0, have = false; Puzzle save = p; int back = 0;
+    auto count = [&](bool every) { Solver v; v.limit = tier ? 60000 : 150000; v.most = 2; v.everySlot = every; Rules b; b.begin(p); size_t n = v.orders(b).size(); nodes += v.nodes; if (v.gaveUp) { giv++; return -1; } return (int)n; };
+    for (int up = 0; up < 70 && GetTickCount() - t0 < (DWORD)secs * 1000; up++) {      // too easy: make it harder. Too hard: back to where it was too easy, and harder in some other way
+      int n = count(slots); if (n == 1 && !slots) { slots = true; n = count(true); } if (n == 1) { ok = true; break; }
+      if (n <= 0) { if (!have || ++back > 14) break; p = save; } else { save = p; have = true; }
+      int by = back ? 1 : 1 + rnd(3); if (p.goals[0].what == G_TOTAL) p.goals[0].k += by; else { std::vector<Put>& h = p.pile.size() && rnd(2) ? p.pile : p.hand; Put& c = h[rnd((int)h.size())]; if (!rnd(4) && numbered(CARD[c.card]) && c.str > 1) c.str--; else p.table[foe[rnd((int)foe.size())]].str += by; }
     }
-    if (!ok) continue; one++; unsigned long long o = 0; Rate q = rate(p, 400000, true, &o); if (q.orders != 1 || q.cards < all - (tier == 0)) continue;
-    Solver h; h.limit = 400000; Rules b; b.begin(p); double od = h.odds(b); float D = h.gaveUp ? 5.5f : (float)-log10(std::max(od, 1e-9)); std::vector<Step> L; std::vector<char> act(100); Rules g; g.begin(p); g.log = &L; while (!g.s.over) { Solver v; v.limit = 400000; Move m; if (!v.next(g, m)) break; g.play(m); } int acts = 0; for (auto& s : L) if (s.src >= 0 && s.snd != 7 && s.snd != 5 && !act[s.src]) { act[s.src] = 1; acts++; }
-    float sc = acts * .35f + q.cards * .5f - fabsf(D - want) * (tier ? 1.2f : .8f) - (float)q.firsts / std::max(1, q.all); for (auto& t : p.table) sc -= t.str > 11 ? .3f : 0; if (best.size() >= 4 && sc <= best.back().sc) continue;
-    std::string s; char t[96]; sprintf(t, "HIT %d D %.2f cards %d acts %d first %d/%d |", i, D, q.cards, acts, q.firsts, q.all); s = t; for (auto* v : {&p.table, &p.hand, &p.pile}) { for (auto& c : *v) { sprintf(t, " %d:%d:%d", c.card, c.str, c.row); s += t; } s += " |"; } sprintf(t, " %d | ", p.goals[0].k); s += t + spell(p, o); best.push_back({sc, s}); std::sort(best.begin(), best.end(), [](const Hit& a, const Hit& b) { return a.sc > b.sc; }); if (best.size() > 4) best.pop_back();
+    if (!ok) continue; one++; unsigned long long o = 0; Rate q = rate(p, 600000, true, &o); if (q.orders != 1 || q.cards < all - (tier ? 0 : 2)) continue;
+    float D = 5.5f; { Solver h; h.limit = 400000; Rules b; b.begin(p); double od = h.odds(b); if (!h.gaveUp) D = (float)-log10(std::max(od, 1e-9)); } std::vector<Step> L; std::vector<char> act(100); Rules g; g.begin(p); g.log = &L; int dl[100]; for (auto& t : dl) t = -1; for (int k = 0; k < (int)p.table.size(); k++) dl[k + 1] = p.table[k].card; for (int k = 0; k < (int)p.hand.size(); k++) dl[k + 40] = p.hand[k].card; for (int k = 0; k < (int)p.pile.size(); k++) dl[k + 60] = p.pile[k].card;
+    while (!g.s.over) { Solver v; v.limit = 600000; Move m; if (!v.next(g, m)) break; g.play(m); } if (!tier && g.s.round < Z.rounds - 1) continue; int acts = 0, late = 0; for (auto& s : L) if (s.src >= 0 && s.src < 100 && (s.snd == 1 || s.snd == 3 || s.snd == 4) && !act[s.src]) { act[s.src] = 1; acts++; late += dl[s.src] >= 0 && slow(dl[s.src]); }
+    float sc = acts * .35f + q.cards * .5f + late * .6f - fabsf(D - want) * 1.2f - (float)q.firsts / std::max(1, q.all); for (auto& t : p.table) sc -= t.str > 15 ? .4f : 0; if (best.size() >= 4 && sc <= best.back().sc) continue;
+    std::string s; char t[96]; sprintf(t, "HIT %d D %.2f cards %d acts %d late %d first %d/%d |", i, D, q.cards, acts, late, q.firsts, q.all); s = t; for (auto* v : {&p.table, &p.hand, &p.pile}) { for (auto& c : *v) { sprintf(t, " %d:%d:%d", c.card, c.str, c.row); s += t; } s += " |"; } sprintf(t, " %d | ", p.goals[0].k); s += t + spell(p, o); best.push_back({sc, s}); std::sort(best.begin(), best.end(), [](const Hit& a, const Hit& b) { return a.sc > b.sc; }); if (best.size() > 4) best.pop_back();
   }
-  std::lock_guard<std::mutex> l(TM); fprintf(TF, "TUNE %d %s, %s: tries %ld one %ld gave up %ld\n", i, Z.who, Z.title, tries, one, giv); for (auto& b : best) fprintf(TF, "%s\n", b.s.c_str()); fflush(TF);
+  std::lock_guard<std::mutex> l(TM); fprintf(TF, "TUNE %d %s, %s: tries %ld one %ld gave up %ld nodes %ld\n", i, Z.who, Z.title, tries, one, giv, nodes); for (auto& b : best) fprintf(TF, "%s\n", b.s.c_str()); fflush(TF);
 }
 static void tuneAll(const std::vector<int>& which, int secs) { std::atomic<int> k{0}; std::vector<std::thread> T; for (int t = 0; t < 8; t++) T.emplace_back([&] { int i; while ((i = k++) < (int)which.size()) tune(which[i], secs); }); for (auto& t : T) t.join(); }
 

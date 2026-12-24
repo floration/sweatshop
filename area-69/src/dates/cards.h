@@ -8,7 +8,8 @@ enum { C_FOLLOW, C_STORY, C_COMPLIMENT, C_HOTTAKE, C_RANT, C_NAMEDROP, C_OVERSHA
        C_ACTUALLY, C_AGREE, C_CLOSING, C_DAD, C_PUNCHLINE, C_CHANGE, C_CALLBACK,
        C_WEATHER, C_BAGGAGE, C_EX, C_PHONE, C_SILENCE, C_WALLS, C_LOADED, C_BILL, C_NEEDY, C_DOG,
        C_EXCUSE, C_ELEPHANT, C_SWEEPING, C_SLOWBURN, C_SAVEDATE, C_CUT, C_HOLD, C_SCORE, C_BUTTERFLIES, C_WHITELIE, C_COLDFEET,
-       C_CHEMISTRY, C_INSYNC, C_WINGMAN, C_TRIANGLE, C_PEEVE, C_THERAPY, C_CHEESY, C_COUNT };
+       C_CHEMISTRY, C_INSYNC, C_WINGMAN, C_TRIANGLE, C_PEEVE, C_THERAPY, C_CHEESY,
+       C_CRUSH, C_GRUDGE, C_INSIDE, C_LONGGAME, C_COUNT };
 static const Def CARD[C_COUNT] = {
   {"Follow-Up", TALK, SWEET, "Deploy: damage an enemy by the number of cards in this row.", {{DEPLOY, HIT, PICK, INROW}}},
   {"Childhood Story", TALK, PERSONAL, "Round end: boost the cards next to it by 1.", {{END, LIFT, NEXTTO, FLAT, 1}}},
@@ -60,4 +61,9 @@ static const Def CARD[C_COUNT] = {
   {"Pet Peeve", TALK, HEATED, "Deploy: damage an enemy by 2, a Dull one by 4.", {{DEPLOY, HIT, PICK, FLAT, 2, DULL}}},
   {"Therapy Speak", ARG, NONE, "Damage any card by this card's number. Personal cards take double, Heated ones only half.", {{DEPLOY, HIT, PICK, POWER, 0, PERSONAL, HEATED}}, ANY},
   {"Cheesy Line", JOKE, NONE, "Damage all cards in any row by this card's number. Sweet ones are boosted by it instead.", {{DEPLOY, HIT, PICKROW, POWER, 0, NONE, NONE, SWEET}}, ANY},
+  // it grows on you
+  {"Little Crush", TALK, SWEET, "Round end: its number doubles.", {{END, LIFT, SELF, POWER}}},
+  {"Old Grudge", TALK, HEATED, "Round end: damage their strongest card by this card's number, then boost itself by 1.", {{END, HIT, TOPFOE, POWER}, {END, LIFT, SELF, FLAT, 1}}},
+  {"Inside Joke", JOKE, NONE, "Double the number on any card.", {{DEPLOY, LIFT, PICK, PICKED}}, ANY},
+  {"The Long Game", TALK, PERSONAL, "Countdown 3: damage the whole opposite row by this card's number.", {{ZERO, HIT, FACING, POWER}}, FOE, false, {3}},
 };

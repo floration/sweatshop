@@ -44,6 +44,7 @@ DATES (work in progress, its own program for now)
   get: below 50% the hard one, below 80% the medium one, from there on the easy one. Winning a date raises it to 50, 80 and
   100%. The faces on the right pick who you see, the balls under them count the dates you have won with them. Until the app
   and the dates are one game you can click the hearts on the board to change the attraction and try any of the three.
+  The hard ones take 6 or 7 rounds and are about time: countdowns, and numbers that grow or double every round, on both sides.
 
   The table has four rows, two of theirs and two of yours: deep talk and small talk. Small talk is opposite small talk,
   deep talk is opposite deep talk. A row holds up to 9 cards and stays centered. The number in a card's heart is its health,
@@ -63,6 +64,8 @@ DATES (work in progress, its own program for now)
   Tally       the green pebble on some cards with a clock: how hard it will go off. It changes with what happens until then.
   Passing     cards that push past others do more damage the more cards they pass.
   Next to     directly to the left or right in the same row.
+  Growing     Little Crush doubles at the end of every round, Old Grudge hits and gets 1 stronger, Inside Joke doubles any card,
+              The Long Game hits a whole row after 3 rounds with whatever number it has by then. No number goes over 99.
 
   Space  end the round     Z  undo     R  restart     H  stuck? says if it can still be won, and which card is next
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
@@ -71,13 +74,13 @@ DATES (work in progress, its own program for now)
   src/dates/puzzles.h   54 dates, three each                src/dates/table.h   the table and the mouse
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
-  tools/props.py        the 45 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
+  tools/props.py        the 49 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
   tools/table.py        the room, the table, the frames. Packs everything into assets/dates.bin and writes the camera and
                         every place on the table to src/dates/board.h. blender -b -P tools/table.py [-- draft] [-- ui scene pack]
                         (ui badges: only the clock and the tally, scene beads: only the date buttons)
   A new card needs a line in cards.h and a sculpture at the same place in props.py.
   With obj\autotest_dates the build solves every date, fails any that doesn't have exactly one winning order of cards or that
-  isn't easier than the one before it, and plays them all through with the mouse. Copies of a card with the same number count as
+  isn't easier than the one before it, any hard one with less than 6 rounds or 3 cards that grow or wait, and plays them all through with the mouse. Copies of a card with the same number count as
   the same card. Hardness is how rarely somebody who plays anything anywhere would win: 2 is one in 100, 4 one in 10000.
   To find numbers for a new date, put it in puzzles.h with 0 for every number and -1 for their rows, and make a file obj\tune
   with "45 9" in it (seconds, then date numbers from 0): it writes what it finds to obj\tune.txt. Delete it afterwards.
