@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
-const COLS = 11, ROWS = 10, FLOOR_MAX = 600, POINTS = 3;
+const COLS = 12, ROWS = 9, FLOOR_MAX = 600, POINTS = 3;
 const ATTRS = [['girth', 'Girth', '1% e-peen'], ['luck', 'Luck', '1% better drops'], ['grip', 'Grip', '2% faster popping'], ['greed', 'Greed', '2% more gold']];
 
 function tall(cm) {

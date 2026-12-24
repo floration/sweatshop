@@ -18,8 +18,8 @@ THE SCREEN
             one and then every twelfth: it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels
   Tower     the chests, one wide, standing next to the inventory
-  Right     what you wear, and a bag where gear takes up real space. The tabs in
-            its last column are 11 x 10 cells each: equipment, materials (cogs,
+  Right     what you wear, and a bag where gear takes up real space. The tabs
+            under it are 12 x 9 cells each: equipment, materials (cogs,
             gems, monster parts), consumables (food, vials, scrolls, orbs) and
             special (dolls, cards, books, boxes, coins). Which item goes where
             is TAB_GROUPS and TAB_ITEMS in src\gear.js

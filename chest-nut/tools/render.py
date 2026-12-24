@@ -1034,23 +1034,22 @@ def trims():
         cornered(name, 14, 1, stone, gold); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
     cornered('board', 20, 1.4, '#746a66', '#ae8246')
 def folders():
-    # The bag's tabs, one picture per cell size: dividers sticking out of the right side of a page. folderon is the open one: the bag's stone edge (rope)
-    # runs around it in one line and its floor is the bag's. folderoff lies behind the page. The picture starts at the bag's last pixel, the edge is 1 to 9, the face c x c from (9, 16).
+    # The bag's tabs, one picture per cell size: dividers hanging out of the bottom of a page. folderon is the open one: the bag's stone edge (rope)
+    # runs around it in one line and its floor is the bag's. folderoff lies behind the page, with the same edge but darker. The picture starts at the bag's last pixel, the edge is 1 to 9, the face c x c from (16, 9).
     K = 3; pad = 24
     for c in (24, 32, 40):
-        W, H = c + 17, c + 32; gx, gy = [(np.arange((s + 2 * pad) * K) + .5) / K - pad for s in (W, H)]; X, Y = np.meshgrid(gx, gy); n = max(X.shape)
+        W, H = c + 32, c + 17; gx, gy = [(np.arange((s + 2 * pad) * K) + .5) / K - pad for s in (W, H)]; X, Y = np.meshgrid(gx, gy); n = max(X.shape)
         f = (fbm(n, 2.2, 81, 3) - .5)[:X.shape[0], :X.shape[1]]; floor = mix('#1c181a', '#332c2e', fbm(n, 2, 52, 2)[:X.shape[0], :X.shape[1]])
-        def tab(r):      # distance to the face, its two right corners rounded
-            qx, qy = X - (9 + c - r), np.abs(Y - 16 - c / 2) - (c / 2 - r); return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+        def tab(r):      # distance to the face, its two lower corners rounded
+            qx, qy = Y - (9 + c - r), np.abs(X - 16 - c / 2) - (c / 2 - r); return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
         for name, on in (('folderon', 1), ('folderoff', 0)):
-            t = tab(3)
-            if on: a = X - 1; r = 15; e = np.maximum(r, np.minimum(a, t)) - np.hypot(np.maximum(r - a, 0), np.maximum(r - t, 0)); e = np.where(np.minimum(a, t) <= 0, np.minimum(e, 0), e); T = 8
-            else: e, T = t, 5
+            t = e = tab(3); T = 8
+            if on: a = Y - 1; r = 15; e = np.maximum(r, np.minimum(a, t)) - np.hypot(np.maximum(r - a, 0), np.maximum(r - t, 0)); e = np.where(np.minimum(a, t) <= 0, np.minimum(e, 0), e)
             d = T - e; s = T / 8; h = 2.6 * s * np.sqrt(np.clip(1 - ((d / s - 2.8) / 2.6) ** 2, 0, 1)) - 1.5 * (d / s > 5.6)
             col = np.where((d > T)[..., None], floor * 1.15, hexc('#0c0a0b')); col[d / s < 5.4] = hexc('#6e6260' if on else '#5a5050'); col[d / s < .6] = hexc('#100d0e')
             L = lit(h * K + f * (.6 + 2 * (d > T)), col * (1 + f[..., None] * .5), .5, 0)
-            if not on: L = L * np.clip(.35 + (X - 9) / 14, .35, 1)[..., None]      # the shadow of the page in front
-            m = (d > 0) & (on or X > 5)
+            if not on: L = L * np.clip(.35 + (Y - 9) / 12, .35, 1)[..., None]      # the shadow of the page in front
+            m = (d > 0) & (on or Y > 5)
             cut = lambda a: a[pad * K:(pad + H) * K, pad * K:(pad + W) * K]
             save(f'{name}{c}', quantize(cut(L).reshape(H, K, W, K, 3).mean((1, 3)), .02), cut(m).reshape(H, K, W, K).mean((1, 3)) > .5)
 def tiles():

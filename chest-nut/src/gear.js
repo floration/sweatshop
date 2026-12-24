@@ -123,7 +123,7 @@ const anyBase = () => {   // rings fill ten slots, they come up twice as often a
 };
 const makeGear = (r, lvl, id) => ({ t: 'g', id: id || anyBase(), n: 1, r, a: rollAffixes(r, lvl), s: Math.floor(Math.random() * 65536), l: lvl });
 
-// The bag's tabs, top to bottom: id, name, picture. Every tab is a bag of its own and an item only fits in the one it belongs to.
+// The bag's tabs, left to right: id, name, picture. Every tab is a bag of its own and an item only fits in the one it belongs to.
 const TABS = [['gear', 'Equipment', 'tabgear'], ['mats', 'Materials', 'tabmats'], ['food', 'Consumables', 'tabfood'], ['odd', 'Special', 'tabodd']];
 // What isn't listed is a material. The groups are the ones of the Items tab, then the old trinkets one by one. Orbs get used up.
 const TAB_GROUPS = { vial: 'food', food: 'food', spice: 'food', scroll: 'food', card: 'odd', book: 'odd', cube: 'odd', doll: 'odd', coin: 'odd' };
