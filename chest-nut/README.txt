@@ -84,7 +84,7 @@ ART, FONT AND COLORS
   what really comes out. Entries like "Any gear" or "Any of gems" roll one of many.
   Both stay in that browser. Copy map and Copy loot give text that goes into
   WORLD_START in src\world.js. The map itself is in src\atlas.js, the tabs in
-  src\worlddev.js, the places on it are "-- nodes" in tools\render.py.
+  src\worlddev.js, its sockets and chains are "-- nodes" in tools\render.py.
   Its Slots tab lets you drag the equipment slots around in the inventory. Copy
   positions gives one line per slot, the x and y for SLOTS in src\gear.js.
   They sit on a 10 x 6 grid and neighbors share the frame between them, so 2 x 3

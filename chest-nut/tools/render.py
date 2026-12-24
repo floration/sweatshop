@@ -96,6 +96,7 @@ SPEC = {
     'eye': ('#ff3018', '#ff3018', 0, .5, 1, 0, 6), 'flame': ('#ff7a18', '#d03008', 0, .6, 2, 0, 1.4), 'flame2': ('#ffd050', '#ff9a20', 0, .6, 2, 0, 2), 'bolt': ('#b8f0f0', '#60b0d8', 0, .3, 2, 0, 1),
     'dragon': ('#b83428', '#481010', 0, .4, 8, .7, 0), 'staryellow': ('#ffd860', '#d09020', .3, .3, 2, .1, .3), 'chain': ('#9aa0a8', '#2a2a2e', .8, .35, 4, .2, 0),
     'jewel0': ('#30060e', '#30060e', 0, .25, 1, 0, .02), 'jewel1': ('#780c1e', '#780c1e', 0, .25, 1, 0, .05), 'jewel2': ('#c01430', '#c01430', 0, .25, 1, 0, .1), 'jewel3': ('#ff5068', '#ff5068', 0, .25, 1, 0, .2),
+    'pearl0': ('#5b6073', '#5b6073', 0, .25, 1, 0, .04), 'pearl1': ('#98a0b0', '#98a0b0', 0, .25, 1, 0, .08), 'pearl2': ('#ced4da', '#ced4da', 0, .25, 1, 0, .14), 'pearl3': ('#ffffff', '#ffffff', 0, .25, 1, 0, .25),
     'beam': ('#857a74', '#5a504e', 0, .75, 1.6, .15, 0), 'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
     'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
     'relic': ('#f4c060', '#80501c', .85, .36, 4, .3, 0),      # the worn gold of the chest tower
@@ -648,38 +649,59 @@ def pelvisjewel():
         for i, (a, L) in enumerate(((3, 2.02), (15, 2.12), (27, 2.0), (39, 1.7), (52, 1.35))):
             o = ridge([(0, .06, .03), (.45, .16, .08), (L * .78, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (5 - i)); o.matrix_basis = Matrix.Translation((s * .2, -.5, .75)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
     y0, wide = -.08, .86; setting = At(0, y0, 1.1) @ Matrix.Diagonal((wide, 1, 1, 1))
-    def jewel():
-        ball(0, 0, .74, 'blackiron', -.1, (1, 1, .35)); ring(0, 0, .62, .11, 'relic', .12); ring(0, 0, .76, .05, 'iron', .04)
+    sub(setting, jewel)
+def jewel(kind='jewel'):       # a cut stone in a gold bezel with four claws; kind '' leaves the socket empty
+        ball(0, 0, .74, 'blackiron' if kind else 'black', -.1 if kind else -.2, (1, 1, .35)); ring(0, 0, .62, .11, 'relic', .12); ring(0, 0, .76, .05, 'iron', .04)
+        if not kind: ring(0, 0, .5, .035, 'bronze', .06)
         n = 8; rings = [(.58, .1, 0), (.55, .22, .5), (.4, .4, 0), (.27, .46, .5)]; v = [(r * math.cos((k + o + .5) * 2 * math.pi / n), r * math.sin((k + o + .5) * 2 * math.pi / n), z) for r, z, o in rings for k in range(n)]; f = [tuple(range(3 * n, 4 * n))]
         for i in range(3):
             for k in range(n):       # every second ring is turned by half a facet
                 a, b, c, d = i * n + k, i * n + (k + 1) % n, (i + 1) * n + k, (i + 1) * n + (k + 1) % n
                 f += [(a, b, c), (b, d, c)] if not i % 2 else [(a, d, c), (a, b, d)]
-        for i, q in enumerate(f):    # a cut stone flashes: neighbors differ, lighter toward the lower right where the light comes out again
+        for i, q in enumerate(f if kind else []):    # a cut stone flashes: neighbors differ, lighter toward the lower right where the light comes out again
             x, y = np.mean([v[p][:2] for p in q], 0) if i else (0, 0); t = .42 if not i else .5 + .75 * (x - y) + (.22 if i % 2 else -.22)
-            mesh([v[p] for p in q], [tuple(range(len(q)))], 'jewel' + str(int(np.clip(t * 4, 0, 3))), False)
-        slab([(-.24, .06), (-.1, .24), (.04, .24), (-.2, -.08)], 'white', .02, .47, 0)
+            mesh([v[p] for p in q], [tuple(range(len(q)))], kind + str(int(np.clip(t * 4, 0, 3))), False)
+        if kind: slab([(-.24, .06), (-.1, .24), (.04, .24), (-.2, -.08)], 'white', .02, .47, 0)
         for k in range(4): a = math.radians(45 + 90 * k); path([(.68 * math.cos(a), .68 * math.sin(a), .16), (.55 * math.cos(a), .55 * math.sin(a), .32), (.46 * math.cos(a), .46 * math.sin(a), .36)], .075, 'bronze', .04)
-    sub(setting, jewel)
-# The places on the world map: a socket of worn steel. Empty and black where you haven't been, a lit blue stone where you
-# have, a small house in green light for home. nodehere is the gold sun that lies around the one you are in.
-def socket(mat='steel', r=.5):
-    ball(0, 0, r * .98, 'black', -.3, (1, 1, .25)); ring(0, 0, r, .115, mat, 0); ring(0, 0, r - .1, .04, 'blackiron', .07)
-    for k in range(4): a = math.radians(45 + 90 * k); ball(r * math.cos(a), r * math.sin(a), .085, mat, .1, (1, 1, .7), .02)
-@ui(44, 44)
-def u_nodeoff(): socket('iron')
-@ui(44, 44)
-def u_node():
-    socket(); ball(0, 0, .39, 'blue', -.1, (1, 1, .3)); ring(0, 0, .31, .05, 'blue', .0); ball(0, 0, .29, 'ice', -.02, (1, 1, .5)); ball(0, 0, .2, 'bolt', .06, (1, 1, .5))      # it glows from the middle
-@ui(44, 44)
-def u_nodehome():
-    socket(); ball(0, 0, .4, 'emerald', -.2, (1, 1, .4)); box(0, -.12, .34, .28, 'wood', .22, .1, .02); slab([(-.29, .0), (0, .31), (.29, .0)], 'gold', .3, .12, .03); box(0, -.17, .1, .17, 'flame2', .04, .24, 0)
-@ui(76, 76)
+# The places on the world map: a stone plate with gold corners like the buttons, and in it the setting of the tower's jewel.
+# Empty where you haven't been, a white stone where you have, the red one with iron blades behind it where you are.
+# nodehome is the gold skull that sits on top of the plate at home.
+def setplate(kind, k=1):
+    def plate():
+        c = .5; e = .74; slab([(-e, -c), (-c, -e), (c, -e), (e, -c), (e, c), (c, e), (-c, e), (-e, c)], 'darkstone', .3, -.35, .07); f, g = .64, .44
+        rim = [(-f, -g), (-g, -f), (g, -f), (f, -g), (f, g), (g, f), (-g, f), (-f, g)]
+        for i in range(8): rod((*rim[i], -.18), (*rim[(i + 1) % 8], -.18), .045, 'relic')
+        for x in (-1, 1):
+            for y in (-1, 1): slab([(x * .8, y * .36), (x * .8, y * .62), (x * .62, y * .8), (x * .36, y * .8), (x * .44, y * .56), (x * .56, y * .44)], 'gilt', .14, -.14, .03); ball(x * .63, y * .63, .075, 'relic', -.04, (1, 1, .8))
+        sub(Matrix.Scale(.86, 4), lambda: jewel(kind))
+    sub(Matrix.Scale(k, 4), plate)
+@ui(56, 56)
+def u_nodeoff(): setplate('')
+@ui(56, 56)
+def u_node(): setplate('pearl')
+@ui(108, 72)
 def u_nodehere():
-    ring(0, 0, .74, .055, 'relic', 0); ring(0, 0, .86, .03, 'relic', 0)
-    for k in range(16):
-        a = 2 * math.pi * k / 16; L = 1.12 if k % 2 == 0 else .98; c, s, w = math.cos(a), math.sin(a), .085 if k % 2 == 0 else .05
-        slab([(.8 * c - w * s, .8 * s + w * c), (L * c, L * s), (.8 * c + w * s, .8 * s - w * c)], 'relic', .08, .02, .015)
+    for s in (-1, 1):
+        for i, a in enumerate((0, 15, -15, 30, -30)):
+            L = (1.64, 1.58, 1.58, 1.36, 1.36)[i]; o = ridge([(0, .06, .03), (.45, .15, .08), (L * .78, .13, .06), (L, .01, .01)], 'blackiron' if i in (1, 2) else 'iron', .05 * (5 - i)); o.matrix_basis = Matrix.Translation((0, 0, -.75)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
+    setplate('jewel', 1.14)
+@ui(36, 40)
+def u_nodehome():
+    skull('gilt', 0, -.06, .62, .2, nod=8, jaw=False)
+    for s in (-1, 1): path([(s * .16, -.3, .1), (s * .34, -.3, .1), (s * .46, -.18, .1), (s * .44, -.02, .1)], .06, 'relic', .03)
+# The roads between them: a chain, 88 px that run on into the next 88. Gold where you have been, bronze to the next place, iron further on.
+def links(mat):
+    p = 11 / 32
+    for i in range(-5, 6):
+        x = i * p
+        if i % 2: rod((x - .2, 0, .06), (x + .2, 0, .06), .068, mat); [ball(x + s * .2, 0, .068, mat, .06) for s in (-1, 1)]
+        else: ps = [(x + .28 * math.copysign(abs(math.cos(a)) ** .75, math.cos(a)), .165 * math.sin(a), 0) for a in np.linspace(0, 2 * math.pi, 25)]; path(ps, .062, mat)
+@ui(88, 16)
+def u_nodeway(): links('gold')
+@ui(88, 16)
+def u_nodewaynext(): links('bronze')
+@ui(88, 16)
+def u_nodewayoff(): links('blackiron')
 @ui(176, 72)
 def u_crest():      # a winged skull for the top of a panel
     for s in (-1, 1):
@@ -922,7 +944,7 @@ def sheet(things, name, dither, scale, WID=1280):
         for i, k in enumerate(ks): px, py = at[k]; h = things[k][1]; y, x = i // 5 * (hh + 4) + 2 + hh - h, i % 5 * 100 + 2; c = look[py:py + h, px:px + 96]; t[y:y + h, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + h, x:x + 96], c)
         save('big_' + name, t.repeat(3, 0).repeat(3, 1))
     if name.startswith('map_'): save('big_' + name, look.repeat(2, 0).repeat(2, 1))
-    if name in ('wear_lava', 'chests_some'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
+    if name in ('wear_lava', 'chests_some', 'nodes'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
     globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
 

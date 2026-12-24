@@ -32,13 +32,13 @@ const atlasSpot = n => [Math.round(ATLAS_X + n.x * (ATLAS.w - ATLAS_X * 2)), Mat
 // The name goes beside, under or over its node, wherever it covers the least: roads, other places and names that are there already.
 // Gives the middle of the text, measured from the node.
 function nameSpot(n, wide, roads, names) {
-  const [x, y] = atlasSpot(n), tall = 24, out = n === ZONE.now ? 40 : 30, w = wide / 2;
+  const [x, y] = atlasSpot(n), tall = 24, here = n === ZONE.now, side = here ? 60 : 35, out = here ? 38 : 30, roof = out + (n.home ? 20 : 0), w = wide / 2;
   let best = null, least = 1e9;
-  for (const [dx, dy, dislike] of [[out + w, 0, 0], [-out - w, 0, 1], [0, out + 12, 2], [0, -out - 12, 3], [w + 14, out + 6, 4], [-w - 14, out + 6, 4], [w + 14, -out - 6, 5], [-w - 14, -out - 6, 5]]) {
+  for (const [dx, dy, dislike] of [[side + w, 0, 0], [-side - w, 0, 1], [0, out + 12, 2], [0, -roof - 12, 3], [w - 22, out + 12, 4], [22 - w, out + 12, 4], [w - 22, -roof - 12, 5], [22 - w, -roof - 12, 5], [w + 14, out + 12, 6], [-w - 14, out + 12, 6], [w + 14, -roof - 12, 7], [-w - 14, -roof - 12, 7]]) {
     const l = x + dx - w - 4, r = x + dx + w + 4, t = y + dy - tall / 2, b = y + dy + tall / 2; let bad = dislike;
     if (l < 24 || r > ATLAS.w - 24 || t < 24 || b > ATLAS.h - 40) bad += 1000;
     for (const [a, c, u, v] of roads) for (let i = 0; i <= 60; i++) { const px = a + (u - a) * i / 60, py = c + (v - c) * i / 60; if (px > l && px < r && py > t - 4 && py < b + 4) bad += 8; }
-    for (const o of WORLD.nodes) { const [u, v] = atlasSpot(o), far = o === ZONE.now ? 38 : 24; if (o !== n && u + far > l && u - far < r && v + far > t && v - far < b) bad += 150; }
+    for (const o of WORLD.nodes) { const [u, v] = atlasSpot(o), wd = o === ZONE.now ? 80 : 54, ht = o === ZONE.now ? 38 : 30; if (o !== n && u + wd > l && u - wd < r && v + ht > t && v - ht - (o.home ? 20 : 0) < b) bad += u + wd - 24 > l && u - wd + 24 < r ? 150 : 40; }
     for (const [q, s, k, m] of names) if (q < r && k > l && s < b && m > t) bad += 200;
     if (bad < least) { least = bad; best = [dx, dy, [l, t, r, b]]; }
   }
@@ -53,13 +53,16 @@ function drawAtlas() {
   ATLAS.w = w; ATLAS.h = h;
   const known = n => ATLAS.edit || !!S.been[n.id], lines = [];
   for (const [i, n] of WORLD.nodes.entries()) for (const o of WORLD.nodes.slice(i + 1)) if (roadsOf(n).includes(o)) lines.push([...atlasSpot(n), ...atlasSpot(o), known(n) && known(o) ? 'known' : known(n) || known(o) ? 'next' : 'dark']);
-  $('roads').setAttribute('viewBox', `0 0 ${w} ${h}`);
-  $('roads').innerHTML = ['bed', 'line'].flatMap(k => lines.map(([x, y, u, v, how]) => `<line class="${k} ${how}" x1="${x}" y1="${y}" x2="${u}" y2="${v}"/>`)).join('');
+  // each road is a chain, always drawn from left to right so the light stays on top; the ones you know lie over the others
+  $('roads').innerHTML = ['dark', 'next', 'known'].flatMap(k => lines.filter(l => l[4] === k).map(([x, y, u, v]) => {
+    if (u < x) [x, y, u, v] = [u, v, x, y];
+    return `<b><i class="${k}" style="left:${x}px;top:${y}px;width:${Math.round(Math.hypot(u - x, v - y))}px;transform:rotate(${Math.atan2(v - y, u - x).toFixed(4)}rad)"></i></b>`;
+  })).join('');
   atlasFont.font = gameFont(24); atlasFont.letterSpacing = DEV.space + 'px';
   const focus = document.activeElement?.dataset?.node, names = [];
   $('places').innerHTML = WORLD.nodes.map(n => {
-    const [x, y] = atlasSpot(n), here = n === ZONE.now, go = ATLAS.edit || canGo(n), art = n.home && known(n) ? 'nodehome' : known(n) ? 'node' : 'nodeoff', [dx, dy] = nameSpot(n, atlasFont.measureText(cased(n.name)).width, lines, names);
-    return `<button data-node="${n.id}" class="${here ? ' here' : ''}${go ? '' : ' shut'}${ATLAS.edit && n.id === WD.node ? ' chosen' : ''}" style="left:${x}px;top:${y}px;--orb:var(--${art})"${here ? ' aria-current="location"' : ''}><i></i><span style="left:${Math.round(22 + dx)}px;top:${Math.round(22 + dy)}px">${n.name}</span></button>`;
+    const [x, y] = atlasSpot(n), here = n === ZONE.now, go = ATLAS.edit || canGo(n), art = here ? 'nodehere' : known(n) ? 'node' : 'nodeoff', [dx, dy] = nameSpot(n, atlasFont.measureText(cased(n.name)).width, lines, names);
+    return `<button data-node="${n.id}" class="${here ? ' here' : ''}${go ? '' : ' shut'}${ATLAS.edit && n.id === WD.node ? ' chosen' : ''}" style="left:${x}px;top:${y}px;--orb:var(--${art})"${here ? ' aria-current="location"' : ''}><i></i>${n.home ? '<b></b>' : ''}<span style="left:${Math.round(28 + dx)}px;top:${Math.round(28 + dy)}px">${n.name}</span></button>`;
   }).join('');
   if (focus) $('places').querySelector(`[data-node="${focus}"]`)?.focus();
   hintAtlas();

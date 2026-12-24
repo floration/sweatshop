@@ -459,21 +459,23 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #chart::before { content: ''; position: absolute; inset: -22px; z-index: -2; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; box-shadow: 0 0 40px #000000; }
 #atlasPaper { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 #roads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#roads line { stroke-linecap: round; }
-#roads .bed { stroke: #161314; stroke-width: 8; }
-#roads .line { stroke: #878ba3; stroke-width: 2.5; }
-#roads .next.line { stroke: #765d5f; }
-#roads .dark.line { stroke: #4b3b40; }
-#places button { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; color: #edf5f4; text-shadow: 0 2px 0 #000000, 0 -2px 0 #000000, 2px 0 0 #000000, -2px 0 0 #000000, 1px 1px 0 #000000, -1px 1px 0 #000000, 1px -1px 0 #000000, -1px -1px 0 #000000, 0 3px 3px #000000; }
+#roads b { position: absolute; inset: 0; filter: drop-shadow(0 0 1px #000000) drop-shadow(1px 3px 2px #161314); }
+#roads i { position: absolute; height: 16px; margin-top: -8px; transform-origin: 0 50%; background: var(--nodewayoff) 0 0 repeat-x; }
+#roads .next { background-image: var(--nodewaynext); }
+#roads .known { background-image: var(--nodeway); }
+#places button { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; padding: 0; border: 0; color: #edf5f4; text-shadow: 0 2px 0 #000000, 0 -2px 0 #000000, 2px 0 0 #000000, -2px 0 0 #000000, 1px 1px 0 #000000, -1px 1px 0 #000000, 1px -1px 0 #000000, -1px -1px 0 #000000, 0 3px 3px #000000; }
 #places button::before { display: none; }
 #places button:hover, #places button:active { padding: 0; }
 #places button:hover { color: #ffffff; }
-#places i { position: absolute; inset: 0; background: var(--orb); border-radius: 50%; box-shadow: 0 0 0 1px #000000, 1px 3px 6px #000000; }
-#places button:hover:not(.shut) i { filter: brightness(1.25); }
-#places .here i::before { content: ''; position: absolute; inset: -16px; background: var(--nodehere); }
+#places i { position: absolute; inset: 0; background: var(--orb) center no-repeat; }
+#places i, #places b { filter: drop-shadow(0 0 1px #000000) drop-shadow(1px 3px 3px #000000); }
+#places b { position: absolute; left: 10px; top: -25px; width: 36px; height: 40px; background: var(--nodehome); pointer-events: none; }
+#places .here b { top: -29px; }
+#places button:hover:not(.shut) i { filter: brightness(1.25) drop-shadow(0 0 1px #000000) drop-shadow(1px 3px 3px #000000); }
+#places .here i { inset: -8px -26px; }
 #places .here { color: var(--gold); }
 #places .shut { color: #af9280; cursor: default; }
-#places .chosen i::after { content: ''; position: absolute; inset: -5px; border: 2px dashed #ffffff; border-radius: 50%; }
+#places .chosen i::after { content: ''; position: absolute; inset: -3px; border: 2px dashed #ffffff; }
 #places span { position: absolute; line-height: 24px; transform: translate(-50%, -50%); pointer-events: none; }
 #places button:focus-visible { outline: none; } #places button:focus-visible i { outline: 2px solid #c27638; outline-offset: 3px; }
 #chartHint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: calc(20px * var(--k)); color: #2b2223; pointer-events: none; }

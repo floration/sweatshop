@@ -14,7 +14,7 @@ const pic = name => {
   if (!pics[name]) throw new Error('no art called ' + name);
   return pics[name];
 };
-for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull', 'node', 'nodeoff', 'nodehome', 'nodehere'])
+for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull', 'node', 'nodeoff', 'nodehome', 'nodehere', 'nodeway', 'nodewaynext', 'nodewayoff'])
   document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);
 
 function nearest(r, g, b) {
