@@ -33,6 +33,17 @@ void main() {
         c *= daylight(n); c += c*lights(rel, n)*4.0; c += vec3(0.10, 0.42, 0.04)*smoothstep(1.1, 0.0, y)*(0.75 + 0.4*tex2);   // stained and lit by the acid
         o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
     }
+    if (room()) {   // panoptik: clean white floor panels, 2 m square, hairline seams, a heavier joint every 8 m, a faint sheen toward the horizon
+        vec2 q = wxz/2.0, e = 0.5 - abs(fract(q) - 0.5), w = max(fwidth(q), vec2(1e-4)); ivec2 id = ivec2(floor(q));
+        vec2 q8 = wxz/8.0, e8 = 0.5 - abs(fract(q8) - 0.5), w8 = max(fwidth(q8), vec2(1e-4));
+        vec2 s = (1.0 - smoothstep(vec2(0.006), vec2(0.006) + w*1.2, e)) * min(vec2(1.0), 0.012/w), s8 = (1.0 - smoothstep(vec2(0.0035), vec2(0.0035) + w8*1.2, e8)) * min(vec2(1.0), 0.007/w8);   // thinner than a pixel: fade it, don't shimmer
+        vec3 c = vec3(0.865, 0.880, 0.895) + (hash(ivec3(id & (W/2 - 1), 61)) - 0.5)*0.022;
+        c += 0.018*(1.0 - smoothstep(0.012, 0.05, min(e.x, e.y))) * (1.0 - smoothstep(4.0, 16.0, d));   // a soft bevel up close
+        c = mix(c, vec3(0.62, 0.66, 0.70), max(s.x, s.y)*0.75); c = mix(c, vec3(0.44, 0.48, 0.53), max(s8.x, s8.y)*0.85);
+        vec2 bolt = abs(abs(fract(q) - 0.5) - 0.44); c = mix(c, vec3(0.66, 0.69, 0.72), (1.0 - smoothstep(0.006, 0.010, length(bolt)))*(1.0 - smoothstep(3.0, 9.0, d)));   // a small fixing in each corner
+        c = c*roomTint(); c += c*lights(rel, n)*0.5; float gz = pow(1.0 - clamp(-rel.y/d, 0.0, 1.0), 5.0); c = mix(c, vec3(0.97, 0.98, 1.0)*roomTint(), gz*0.6);
+        o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
+    }
     if (desert()) {   // freight: the desert going by under the train. Everything is sampled where the ground was, so it all slides toward +z
         float sc = mod(v.cam.w * TRAIN_SPEED, WORLD); vec2 q = wxz - vec2(0.0, sc); float dx = abs(q.x - TRAIN_X);
         float b1 = vnoise(q/8.0, 64, 21), b2 = vnoise(q/2.0, 256, 22), b3 = vnoise(q, 512, 23);

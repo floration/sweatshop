@@ -54,7 +54,7 @@ vec3 base(ivec2 px, vec2 f) {
         float D = texelFetch(depthT, px, 0).r, zn = p.e.w, zf = p.g.x;
         if (D < 0.08) c = vec3(1.0); else { float nd = (D - 0.08)/0.92, A = zf/(zf - zn), Bq = -zn*zf/(zf - zn), z = Bq/min(nd - A, -1e-6); c = vec3(1.0 - clamp(log2(1.0 + z)/log2(1.0 + min(zf, 140.0)), 0.0, 1.0)); }
     }
-    vec2 q = (f/p.b.xy - 0.5); q.x *= min(p.b.x/p.b.y, 1.9)/1.6; float vig = 1.0 - smoothstep(0.22, 0.85, length(q))*0.62;
+    vec2 q = (f/p.b.xy - 0.5); q.x *= min(p.b.x/p.b.y, 1.9)/1.6; float vig = 1.0 - smoothstep(0.22, 0.85, length(q))*(p.b.w > 5.0 ? 0.14 : 0.62);   // panoptik's white room (palette + 10) stays white into the corners
     c *= vig; c += (h(f, p.b.z) - 0.5)*0.022; c += vec3(1.0,0.75,0.5)*p.c.y*0.12;
     if (p.a.w > 0.5) {
         vec2 d = f - p.a.xy; float r = length(d), R = p.a.z;

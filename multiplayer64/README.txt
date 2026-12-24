@@ -32,6 +32,7 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            POPLOT     every balloon is worth double, but they come loose and rise away
            MOONS      the moons shrink to half size under your feet, and knives throw twice as fast
            PUNCHBOWL  the gloves glow, and knockback is tripled
+           PANOPTIK   the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
          Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
@@ -92,6 +93,17 @@ PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under
          front of you: punches from the front (50 degrees to either side) don't move you, but from the side or behind they do, and you
          walk slower. No health: only the acid kills, and whoever hit you last gets the kill.
          The AFR-32 palette pull is off here, because that palette has no purple.
+PANOPTIK  A bullet hell in a huge white room: clean panel floor, white fog, and a ring of laser cages with one
+         player in each, only the neon edges showing, so everybody can watch everybody. No weapons. Shots come in
+         off the walls of your cage, each marked by a short telegraph, and one touch kills. A cage's shots never
+         leave it. A dead player's cage goes grey. The colours:
+           red     fired straight at you
+           orange  fired ahead of you, where you're running
+           blue    fired at you, but the aim freezes a moment before the shot
+           pink    the patterns: curtains with a gap, low lines to jump, fans, combs, a sweeping hose,
+                   spirals, closing rings and pinwheels
+         Everybody gets the same patterns at the same moment (only the aimed shots differ, since they aim at
+         you), and it keeps getting faster and thicker until nobody can dodge it. Last one alive wins.
 
 CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your class. Bots only, offline)
          Murk's map, 4 v 4: green (you and three bots) against red (four bots). No instagib here:
@@ -128,12 +140,12 @@ In MURK there's no barbed wire, stakes or acid within 14 m of any start, and not
 In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All eight games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All nine games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons, punchbowl) plays only that game
+Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons, punchbowl, panoptik) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -160,6 +172,8 @@ MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (w
 PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
          jump), c crouch, left punch, hold right to block (only while the glove is home). Two lines under the
          crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
+PANOPTIK  wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
+         coming from where you aren't looking.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
          (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its
@@ -177,7 +191,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL, PANOPTIK.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -203,7 +217,8 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
-src/fist.inl is PUNCHBOWL, src/sudden.inl is sudden death (and spires' jetpacks), and src/tune.h is the debug panel's table.
+src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK (if obj\autotest exists, build.bat also plays it with bots,
+windowless, and saves pictures and results in obj/), src/sudden.inl is sudden death (and spires' jetpacks), and src/tune.h is the debug panel's table.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running

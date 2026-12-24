@@ -64,5 +64,15 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem linked in obj\ first, so a copy of the game left running doesn't block the build
 copy /y obj\multiplayer64.exe multiplayer64.exe >nul 2>nul || echo note: multiplayer64.exe is in use (the game is running), only the prebuilt was updated
 copy /y obj\multiplayer64.exe multiplayer64_prebuilt.exe >nul || (echo BUILD FAILED: could not copy multiplayer64_prebuilt.exe & exit /b 1)
+rem Self-test, only when obj\autotest exists: panoptik played by bots with no window (obj\simcage.log), then a hidden, muted run that saves pictures (obj\cage_*.png)
+if not exist obj\autotest goto ok
+echo Self-test
+del /q obj\cage_*.bmp obj\cage_*.png 2>nul
+start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log
+start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --auto --solo --mode panoptik --seconds 45 --shotevery 240 --shot cage --log cage.log
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\cage_*.bmp' | ForEach-Object { $b=[Drawing.Image]::FromFile($_.FullName); $b.Save(($_.FullName -replace 'bmp$','png'),[Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); Remove-Item $_.FullName }"
+findstr "SIM" obj\simcage.log
+findstr /c:"validation" /c:"round" /c:"clean" obj\cage.log
+:ok
 echo BUILD OK
 exit /b 0

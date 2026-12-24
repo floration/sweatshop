@@ -18,6 +18,8 @@ bool desert() { return v.env.x > 4.5 && v.env.x < 5.5; }   // 5: freight - sand 
 const float TRAIN_SPEED = 22.0, TRAIN_X = 256.0;           // must match game.h
 bool lot() { return v.env.x > 5.5 && v.env.x < 6.5; }      // 6: poplot - an endless parking lot under a pale grey overcast
 bool tox() { return v.env.x > 6.5 && v.env.x < 7.5; }      // 7: punchbowl - an island in a glowing acid pool (surface at y = 0), deep purple fog, deep blue sky
+bool room() { return v.env.x > 7.5 && v.env.x < 8.5; }     // 8: panoptik - a huge white room, white fog (v.lc[0].w: its sudden death, 0..1)
+vec3 roomTint() { return mix(vec3(1.0), vec3(1.0, 0.80, 0.79), v.lc[0].w * (0.45 + 0.35*sin(v.cam.w*5.0))); }   // sudden death: the light throbs red
 bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
 bool cube() { return v.env.x > 1.5 && v.env.x < 2.5; }
@@ -54,6 +56,7 @@ vec3 skyCol(vec3 d) {
     }
     if (night()) return vec3(0.0);
     if (tox()) return mix(vec3(0.200, 0.055, 0.340), vec3(0.150, 0.045, 0.300), smoothstep(0.0, 0.5, abs(h)));   // the fog; sky.frag puts the blue above it
+    if (room()) return mix(vec3(0.925, 0.940, 0.955), vec3(0.870, 0.895, 0.925), smoothstep(0.0, 0.9, abs(h))) * roomTint();
     if (hell()) {   // smoke lit from below: orange-red at the horizon, near black overhead
         vec3 hh = vec3(0.78, 0.20, 0.05), hz = vec3(0.14, 0.02, 0.02), hl = vec3(0.62, 0.13, 0.03);
         return (h > 0.0 ? mix(hh, hz, smoothstep(0.0, 0.6, h)) : mix(hh, hl, smoothstep(0.0, 0.4, -h))) + v.env.y * vec3(0.6, 0.3, 0.1);

@@ -18,6 +18,7 @@ static bool g_desert = false;          // freight: the desert sliding past the t
 static bool g_knife = false;           // poplot: everybody throws knives
 static bool g_lot = false;             // poplot: the parking lot's lamps, balloons and knives
 static bool g_fist = false; static int g_handWho = 0;   // punchbowl: floating boxing gloves, and the toxic pool; whose hands the first-person view shows
+static bool g_cage = false;           // panoptik: the white room, laser cages, empty hands
 static vec3 playerCol_(int i);
 static float g_hot = 0;             // punchbowl's sudden death: how hot the gloves glow, 0..1
 static Inst gloveInst(const Xf& m, int who) { return makeInst(m, mix(playerCol_(who) * .8f + V(.12f, .12f, .12f), playerCol_(who) * .7f + V(.95f, .42f, .10f), g_hot), .3f, 0, g_hot > .02f ? -5.0f - g_hot : -2.0f, 30, 0); }
@@ -70,6 +71,10 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
         vec3 gp2 = p.kickAnim > 0 ? mix(sh + bx * .12f - V(0, .2f, 0), H.t + look * .35f - bx * .15f - V(0, .3f, 0), e) : sh + bx * .1f - V(0, .22f, 0) + look * .12f;
         Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
         for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(B, V(0, 0, k ? -.02f : -.12f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
+        return; }
+    if (g_cage) {   // panoptik: no weapon at all. The arms hang, swing with the stride and come out for balance off the ground
+        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f, sw = sinf(p.phase + (k ? 0 : PI)) * tmin(1.0f, sp * .2f), air = p.grounded || p.remote ? 0.0f : 1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(TW, V(sd * (.30f + .22f * air), -.06f + .28f * air + .05f * fabsf(sw), -.10f - .22f * sw)); if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f));
+            vec3 pole = rot(R, V(sd * .5f, -.2f, 1)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
         return; }
     if (g_fist && fall <= 0) {   // punchbowl: empty hands up in a boxer's guard (the glove floats on its own); a punch throws the right one out
         for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(TW, k ? mix(V(.15f, .40f, -.30f), V(.08f, .44f, -.56f), p.kickAnim) : V(-.13f, .42f, -.34f)) + V(0, .12f * p.guardF, 0);   /* the arms come up with a block */ vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
@@ -240,6 +245,49 @@ struct Scene {
             u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f, x = cam.x + fmodf(fmodf(bx - cam.x, P) + P, P) - P * .5f, z = cam.z + fmodf(fmodf(bz - cam.z, P) + P, P) - P * .5f, y = fmodf(ph * Hh + tN * (.35f + ph * .5f), Hh);
             x += sinf(tN * .8f + k) * .5f; z += cosf(tN * .7f + k * 1.7f) * .5f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .5f) continue; float px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.022f, px * .9f), 0, V(.35f, 1.0f, .18f) * (fogCpu(v, d, 1.3f) * (1 - y / Hh) * (.5f + .4f * sinf(tN * 3 + k * 2.1f))), 0); }
     }
+    // PANOPTIK: the cages (nothing but their twelve neon edges), the shots, their telegraphs and aim lines. The room is white, so everything
+    // that glows is painted in its own solid colour with a soft stain of it around, not added to the light: adding to white shows nothing
+    static vec3 neonCol(int i) { static const vec3 C[8] = { { 1, .04f, .10f }, { 0, .78f, .70f }, { .05f, .80f, .12f }, { 1, .05f, .80f }, { 1, .72f, 0 }, { .05f, .25f, 1 }, { 1, .42f, 0 }, { .50f, .06f, 1 } }; return C[i & 7]; }
+    static vec3 shotCol(int aim) { static const vec3 C[4] = { { .92f, .03f, .42f }, { 1, .06f, .04f }, { 1, .45f, 0 }, { .03f, .30f, 1 } }; return C[aim & 3]; }   // pattern pink, straight at you red, ahead of you orange, frozen aim blue
+    void neon(FrameDesc& f, const ViewDesc& v, vec3 a, vec3 b, vec3 col, float al, float w, float halo) {
+        const int N = 8; vec3 hot = mix(col, V(1, 1, 1), .72f * tmin(1.0f, halo * 2)); for (int s = 0; s < N; s++) {
+            vec3 p = mix(a, b, s / (float)N), q = mix(a, b, (s + 1) / (float)N); float dp = len(p), dq = len(q); if (dp > g_far * 1.2f || (dot(p, v.f) < 0 && dot(q, v.f) < 0)) continue;
+            float ep = fogCpu(v, dp, 1.5f) * al, eq = fogCpu(v, dq, 1.5f) * al, pp = dp * v.ty / (H_ * .5f), pq = dq * v.ty / (H_ * .5f);
+            if (halo > 0) { line(f.fx[0], p, q, tmax(w * 9, pp * 4), tmax(w * 9, pq * 4), col, col, ep * halo * .45f, eq * halo * .45f); line(f.fx[0], p, q, tmax(w * 3.2f, pp * 2), tmax(w * 3.2f, pq * 2), col, col, ep * halo, eq * halo); }
+            line(f.fx[0], p, q, tmax(w, pp * 1.1f), tmax(w, pq * 1.1f), col, col, ep, eq); line(f.fx[0], p, q, tmax(w * .45f, pp * .4f), tmax(w * .45f, pq * .4f), hot, hot, ep, eq); }
+    }
+    void cageWorld(FrameDesc& f, Game& g) {
+        const ViewDesc& v = f.view[0]; vec3 cam = v.cam; float tN = f.time, h = g.cageS * .5f, H = g.cageH, sd = smooth(0, 1.2f, g.suddenT());
+        auto ground = [&](vec3 at, float r, vec3 col, float al) { vec3 q = vrel(at, cam); float d = len(q); if (d > g_far || !visible(v, q, r)) return; al *= fogCpu(v, d, 1.2f); q.y = -cam.y + .012f; quad(f.fx[0], q + V(-r, 0, -r), q + V(r, 0, -r), q + V(r, 0, r), q + V(-r, 0, r), 0, col * al, al); };
+        for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive) { float up = g.pl[i].pos.y; ground(g.pl[i].pos, .55f + up * .15f, V(.10f, .12f, .15f), .55f / (1 + up)); }   // soft shadows: the only thing tying anybody to a white floor
+        for (int k = 0; k < g.cageN; k++) {
+            int who = -1; for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].inRound && g.cageOf[i] == k) who = i;
+            bool on = who >= 0 && g.pl[who].alive; float dead = on || who < 0 ? 0.0f : clampf(g.pl[who].deadT / .7f, 0, 1), flick = dead > 0 && dead < 1 && fmodf(g.pl[who].deadT, .12f) < .06f ? .25f : 1.0f;   // a lost cage stutters and goes out
+            vec3 col = who < 0 ? V(.62f, .66f, .70f) : mix(neonCol(who), V(.62f, .66f, .70f), dead); float al = (on ? 1.0f : lerpf(1, .55f, who < 0 ? 1.0f : dead)) * flick, halo = on ? .20f + .10f * sd * (.5f + .5f * sinf(tN * 10)) : 0.0f, w = .022f;
+            vec3 c[8]; for (int q = 0; q < 8; q++) c[q] = vrel(g.cageOut(k, V((q & 1) ? h : -h, (q & 2) ? H : .03f, (q & 4) ? h : -h)), cam);
+            for (int q = 0; q < 8; q++) for (int b = 1; b < 8; b <<= 1) if (!(q & b)) neon(f, v, c[q], c[q | b], col, al, w, halo);
+            if (on) { vec3 m = vrel(g.cageOut(k, V(0, 0, 0)), cam); if (len(m) < g_far) for (int e = 0; e < 4; e++) {   // the bottom tubes light the floor either side of them
+                static const int E[4][2] = { { 0, 1 }, { 1, 5 }, { 5, 4 }, { 4, 0 } }; vec3 a = c[E[e][0]], b = c[E[e][1]], o = norm(cross(V(0, 1, 0), b - a)) * .75f; float aa = .20f * fogCpu(v, len((a + b) * .5f), 1.2f); a.y = b.y = -cam.y + .01f;
+                for (int s = -1; s <= 1; s += 2) { vec3 oo = o * (float)s, cc = col * aa; tri(f.fx[0], a, b, b + oo, cc, cc, V(0, 0, 0), aa, aa, 0); tri(f.fx[0], a, b + oo, a + oo, cc, V(0, 0, 0), V(0, 0, 0), aa, 0, 0); } } }
+            if (who < 0) continue; const std::vector<Game::CShot>& L = g.cshots[who]; float T0 = g.cageT;
+            for (size_t j = 0; j < L.size(); j++) {
+                const Game::CShot& s = L[j]; if (T0 < s.t0 - s.warn) continue; vec3 lp = Game::shotAt(s, T0), wp = g.cageOut(k, lp), r = vrel(wp, cam); float d = len(r); if (d > g_far || d < .12f) continue;
+                vec3 sc = shotCol(s.aim); float e = fogCpu(v, d, 1.4f), px = d * v.ty / (H_ * .5f), R = tmax(s.r, px * 1.3f);
+                if (s.out >= 0) { float q = 1 - clampf((T0 - s.out) / .16f, 0, 1); disc(f.fx[0], v, r, s.r + (1 - q) * .45f, 0, sc * (q * .5f * e), q * .5f * e); continue; }   // swallowed by the wall
+                if (T0 < s.t0) {   // the telegraph: a stain of its colour soaking into the wall and a bead swelling in the middle of it
+                    float q = 1 - (s.t0 - T0) / s.warn, a = e * (.25f + .5f * q); if (visible(v, r, .8f)) { disc(f.fx[0], v, r, .65f - .30f * q, 0, sc * a, a); disc(f.fx[0], v, r, tmax(R * q, px), 3, sc * e, e); }
+                    if (s.aim) {   // and the line it's going to take: thin while it follows you, solid once it has made up its mind
+                        vec3 u = norm(s.v); float t = 1e9f; if (fabsf(u.x) > 1e-4f) t = tmin(t, ((u.x > 0 ? h : -h) - s.p.x) / u.x); if (fabsf(u.z) > 1e-4f) t = tmin(t, ((u.z > 0 ? h : -h) - s.p.z) / u.z); if (u.y < -1e-4f) t = tmin(t, -s.p.y / u.y); t = clampf(t, 0, 40);
+                        vec3 b = vrel(g.cageOut(k, s.p + u * t), cam); const int N = 6; float la = s.locked ? .95f : .20f + .35f * q, lw = s.locked ? .022f : .010f;
+                        for (int n = 0; n < N; n++) { vec3 a0 = mix(r, b, n / (float)N), a1 = mix(r, b, (n + 1) / (float)N); if (dot(a0, v.f) < 0 && dot(a1, v.f) < 0) continue; float d0 = len(a0), d1 = len(a1), e0 = fogCpu(v, d0, 1.3f) * la, e1 = fogCpu(v, d1, 1.3f) * la; line(f.fx[0], a0, a1, tmax(lw, d0 * v.ty / (H_ * .5f) * .55f), tmax(lw, d1 * v.ty / (H_ * .5f) * .55f), sc, sc, e0, e1); } }
+                    continue; }
+                if (d < 32) ground(wp, .30f, sc * .55f, .50f / (1 + lp.y * .35f));   // each one's spot on the floor says exactly where it is
+                if (!visible(v, r, .8f)) continue; vec3 r1 = vrel(g.cageOut(k, Game::shotAt(s, tmax(s.t0, T0 - .075f))), cam);
+                if (len(r1 - r) > .02f && len(r1) > .15f) line(f.fx[0], r1, r, R * .15f, R * .8f, sc, sc, 0, e * .6f);
+                disc(f.fx[0], v, r, R * 2.3f, 0, sc * (e * .42f), e * .42f); disc(f.fx[0], v, r, R, 3, sc * (e * 1.15f), e); disc(f.fx[0], v, r * (1 - .02f), R * .62f, 0, V(1, .95f, .97f) * (e * .85f), e * .85f);
+            }
+        }
+    }
     void world(FrameDesc& f, Game& g, bool hideMe, float scopeZoomTan) {
         (void)scopeZoomTan; if (g_tilt > 0) skiTrails(f, g);
         for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
@@ -378,7 +426,7 @@ struct Scene {
                     x += sinf(tN * 1.3f + k) * .6f; z += cosf(tN * 1.1f + k * 1.7f) * .6f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), fl = .5f + .5f * sinf(tN * 9 + k * 3.1f);
                     disc(f.fx[0], v, r, tmax(.025f, px * 1.0f), 0, V(1.5f, .55f, .1f) * (fogCpu(v, d, 1.3f) * (.4f + .6f * fl)), 0); }
             }
-            else if (!vi) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
+            else if (!vi && !g_cage) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
                 float st = frost ? 0.0f : f.storm; int n = frost ? 900 : st > 0 ? 1700 : 700; float P = frost ? 34.0f : 40.0f, Hh = frost ? 20.0f : 14.0f; vec3 cam = v.cam;
                 for (int k = 0; k < n; k++) {
                     u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f;
@@ -393,6 +441,7 @@ struct Scene {
                 float RL = g.trainZ1 - g.trainZ0; int K = RL > 1 ? tmin(8, (int)(far_ / RL) + 1) : 0;
                 for (int i = 0; i < MAXP; i++) { if (!g.pl[i].used || !g.pl[i].alive) continue; for (int c = -K; c <= K; c++) { if (!c) continue; Player q = g.pl[i]; q.pos.z += c * RL; body(f, vi, g.world, q, 0, 1, 1, -1, i); } }
             }
+            if (g_cage && !vi) cageWorld(f, g);
             if (g_ctfOn) ctfWorld(f, vi, g, far_);
             for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
                 if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0, eyeSlot(c.who)); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0, -1, eyeSlot(c.who)); }
@@ -480,6 +529,7 @@ struct Scene {
     }
 
     void hands(FrameDesc& f, const Player& p, vec3 cam, float bobT, float bobA, float lagY, float lagP, float aimF, bool side) {
+        if (g_cage) return;   // panoptik: nothing in your hands, nothing in the way
         if (g_fist) {   // punchbowl: your glove hovering at your right, or up in front of you when you block. Out on a punch, it's in the world instead
             if (p.fistS) return; const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; Xf G = gloveXf(C, p.guardF, f.time); G.t = G.t + C.x * (sinf(bobT) * .02f * bobA - lagY * .4f) + C.y * (-fabsf(cosf(bobT)) * .022f * bobA + lagP * .35f);
             f.inst[2][M_GLOVE].push_back(gloveInst(G, g_handWho)); return; }
