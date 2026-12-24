@@ -1,0 +1,5 @@
+area69.exe
+area69_old*.exe
+obj/
+*.sav
+__pycache__/
