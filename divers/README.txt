@@ -24,6 +24,9 @@ THE BALANCING ACT
   The slope is always a little steeper than what a good track glides, so you choose: fly flat and get away from it,
   or put the nose down (mouse down) and skim it. Three paths have rings; cross paths join them. A ring on any path counts,
   gold ones are small and worth double, the faster you go the more they pay, and rings in a row build up to x3.
+  The guide in the middle shows the best angle for the path you are over: the cross is where you point, the diamond is
+  where you should. Move the mouse toward the diamond until it sits on the cross and turns green. The words say how many
+  degrees are missing. It shows while you track and can be turned off in SETTINGS.
   Under 32 m over the ground every second is worth points. Trees and ground end the jump.
   A full track glides about 1.1 at best, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
   After the last ring fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
@@ -52,7 +55,7 @@ CONTROLS
                            LB / RB roll, A jump/pull/flare, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
-SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed and which way mouse up pitches.
+SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
 They live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 
