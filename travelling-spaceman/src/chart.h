@@ -2,6 +2,7 @@
 // and the whole trip as PLAN.md has it. Not part of the game. All sizes are in pixels.
 #pragma once
 #include "ui.h"
+#include "features.h"
 #include <memory>
 
 enum { M_WALK, M_PUSH, M_ROLL, M_RIDE, M_METAL, M_JUMP, M_LASER, M_MIRR, M_BRIDGE, M_PADS, M_DOOR, M_GRAV, M_SPLIT, M_COLS };
@@ -46,40 +47,26 @@ struct Chart {
         if (Y > H - 20) LOG("chart: the levels don't fit"); LOG("chart: levels %d x %d, %d letters", W, H, (int)out.size() / 6);
     }
 
-    // ---- the whole trip as planned. *: only my suggestion, for pieces the plan had no place for yet
-    struct Zone { int col; const char* name, * rule, * puzzle, * ground, * extra, * gives, * opens; };
-    void plan() {
-        static const Zone Z[] = {
-            { 0, "Doorstep", "Rock and cases on one round planet", "Ditches, steps, stacks", "Rock", "", "", "Home Street, after 5 sales" },
-            { 1, "Home Street", "Everything that holds everywhere, one piece at a time", "Laser, mirror, plate, splitter", "Rock, metal, gravity panels", "Railings and long cases (not built)", "Step stool (not built)", "Raised doors right here" },
-            { 2, "The Hollow", "You are inside: a wall turns into your floor", "Pipes", "Rock", "Moss: you slide, cases don't", "Ladder", "High houses on Home Street" },
-            { 2, "Dustfall", "A tile crumbles once you leave it", "Dice", "Dust", "Spikes", "Long jump", "Rocks that never had a carpet" },
-            { 2, "The Comet", "On ice everything slides until it's stopped", "Rafts and currents", "Ice, water", "One-way flaps", "Strong arms", "Doors behind two cases in a row, from Doorstep on" },
-            { 3, "Shadow Side", "Sunlight burns, walk in the shade", "Shadow pictures", "Lava", "Ghosts that follow you", "Walking sticks", "The far bank of every river so far" },
-            { 3, "Honeycomb", "Cases that touch stick together", "Packing", "Goo", "Odd shapes, and the infection on your trail", "Ice cleats", "Spots on the Comet you only slid past" },
-            { 3, "Wormholes", "Into one hole, out of another, turned", "Colored light", "Rock", "Clones that repeat your moves", "Turntable", "Second ways to line up mirrors, pipes and dice" },
-            { 4, "Clockwork", "Cranks turn whole slices of the planet", "Gears", "Acid", "Belts and gates", "Stronger arms, three in a row", "Whatever two in a row couldn't move" },
-            { 4, "The Drain", "Loose cases fall to the black hole every step", "Dominoes", "Rock", "Cases tied to one direction", "Grapple hook", "Something on nearly every planet: now you can pull" },
-            { 4, "Twin Stars", "Two of you, every step together", "Balance", "Rock", "Magnet cases", "The second spaceman", "A few old rocks get a carpet for two" },
-            { 5, "The Grand Bazaar", "No new rule. Zones meet that never met before", "All of them", "All of them", "", "", "The last delivery" },
-            { 5, "Head Office", "One long delivery back along Home Street", "Rocks you know, now with a package", "", "", "", "The end of the story" },
-            { 5, "After the end", "The hardest moons", "All of them", "All of them", "", "", "" },
-        };
-        static const char* STAGE[6][2] = { { "1  Start", "8 doors" }, { "2  The street", "37 doors" }, { "3  First planets", "3 x 20 to 30 doors, any order" }, { "4  Second planets", "3 x 20 to 30 doors, any order" }, { "5  Third planets", "3 x 20 to 30 doors, any order" }, { "6  The end", "20 to 30 doors, then the last one" } };
-        static const char* GATE[5] = { "5 sales", "step stool", "all 3 upgrades", "all 3 upgrades", "all 3 upgrades" };
-        static const char* OWN[6] = { "Nothing. Walk, push, go round edges", "Nothing yet, the stool comes at the end", "Step stool", "+ ladder, long jump, strong arms", "+ walking sticks, ice cleats, turntable", "+ stronger arms, grapple hook, a second you" };
-        static const char* JOBS[6] = { "Sales", "Sales, first deliveries", "Sales, deliveries. Old customers want more", "Pickups: carry a package on to another door", "Hookups and moving days for the regulars", "The regulars' last jobs" };
-        const float X0 = 50, CWD = 428, CARD = 372, TOP = 330, S = 15, GAP = 26; const int n = sizeof Z / sizeof *Z; float hi = 0; page((int)(X0 * 2 + CWD * 5 + CARD), 2000); auto X = [&](int c) { return X0 + c * CWD; };
-        static const char* TAG[6] = { "NEW RULE", "PUZZLES", "GROUND", "ALSO?", "YOU GET", "OPENS" }; auto body = [&](const Zone& z, float x, float y, bool built, bool draw) { const char* T[6] = { z.rule, z.puzzle, z.ground, z.extra, z.gives, z.opens }; const u32 ink = built ? C_INK : C_CREAM; if (draw) u.text(x + 20, y + 20, 22, z.name, ink); float yy = y + 62; for (int i = 0; i < 6; i++) if (*T[i]) { if (draw) u.text(x + 20, yy + 1, 11, TAG[i], i == 3 ? C_ORANGE : i == 4 ? (built ? C_TEAL : C_GOLD) : fade(ink, 0.6f)); yy += u.wrap(x + 118, yy, S, CARD - 134, T[i], i == 4 && !built ? C_GOLD : ink, 0, draw) * S * 1.9f + 6; } return yy + 8 - y; };
-        for (const Zone& z : Z) hi = tmax(hi, body(z, 0, 0, false, false)); const float all = hi * 3 + GAP * 2, end = TOP + all, foot = end + 50; page(W, (int)(foot + 240)); const float mid = TOP + all / 2;
-        u.text(X0, 44, 44, "The whole trip, start to finish", C_CREAM); u.text(X0, 118, 19, "Left to right is the order. Light cards are built, dark ones are only planned.", fade(C_CREAM, 0.75f)); u.text(X0, 152, 19, "ALSO? is a new suggestion: a home for pieces that had no place in the plan yet", C_ORANGE);
-        u.line(X0, 296, W - X0 - 20, 296, 6, C_ORANGE); u.arrow(W - X0 - 10.0f, 296, 1, 0, 20, C_ORANGE); for (int c = 0; c < 6; c++) { u.burst(X(c) + 14, 296, 26, 8, 0.4f, 0, C_GOLD); u.text(X(c), 212, 24, STAGE[c][0], C_CREAM); u.text(X(c), 250, 15, STAGE[c][1], fade(C_CREAM, 0.75f)); }
-        int cnt[6] = {}, at[6] = {}; for (const Zone& z : Z) cnt[z.col]++; auto cy = [&](int c, int k) { return cnt[c] == 1 ? mid - hi / 2 : TOP + k * (hi + GAP); };
-        for (int c = 0; c < 5; c++) { const float a = X(c) + CARD, b = X(c + 1), m = (a + b) / 2; const u32 l = fade(C_CREAM, 0.55f); float lo = mid, up = mid; for (int s = 0; s < 2; s++) for (int k = 0; k < cnt[c + s]; k++) { if (c == 4 && s && k) continue; const float yy = cy(c + s, k) + hi / 2; lo = tmin(lo, yy); up = tmax(up, yy); if (s) { u.line(m, yy, b - 12, yy, 4, l); u.arrow(b - 12, yy, 1, 0, 11, l); } else u.line(a, yy, m, yy, 4, l); } u.line(m, lo, m, up, 4, l); }
-        for (int k = 0; k < 2; k++) { const float yy = cy(5, k) + hi; u.arrow(X(5) + CARD / 2, yy + 13, 0, 1, 12, fade(C_CREAM, 0.7f)); }
-        for (const Zone& z : Z) { const float x = X(z.col), y = cy(z.col, at[z.col]++); const bool built = z.col < 2; if (built) u.box(x, y, CARD, hi, 12, C_CREAM); else { u.box(x, y, CARD, hi, 12, area(z.col == 2 ? 6 : z.col == 3 ? 1 : z.col == 4 ? 4 : 5)); u.box(x + 3, y + 3, CARD - 6, hi - 6, 10, rgba(0.17f, 0.15f, 0.29f)); } body(z, x, y, built, true); }
-        for (int c = 0; c < 5; c++) { const float m = X(c) + CWD / 2 + 50, w = u.f->width(GATE[c], 13) + 24, y = 296 - 13; u.box(m - w / 2, y, w, 26, 13, C_ORANGE); u.text(m, y + 7, 13, GATE[c], C_CREAM, 1); }
-        for (int r = 0; r < 2; r++) { const float y = foot + r * 108; u.box(X0 - 14, y, W - X0 * 2 + 28, 96, 10, rgba(1, 1, 1, 0.06f)); for (int c = 0; c < 6; c++) { u.text(X(c), y + 12, 11, r ? "JOBS AT THE DOORS" : "UPGRADES YOU ARRIVE WITH", r ? C_TEAL : C_GOLD); if (u.wrap(X(c), y + 32, S, CARD + 20, r ? JOBS[c] : OWN[c], C_CREAM) > 2) LOG("chart: a line at the bottom is too long"); } }
-        LOG("chart: plan %d x %d, cards %.0f high", W, H, hi);
+    // ---- the whole trip as planned in features.h: one row for each place, from left to right in the order things turn up there. part 0: up to the first planets
+    static u32 from(int f) { static const float C[F_N][3] = { { 0.98f, 0.76f, 0.30f }, { 0.40f, 0.76f, 0.42f }, { 0.74f, 0.88f, 0.98f }, { 0.95f, 0.50f, 0.42f }, { 0.93f, 0.52f, 0.78f }, { 0.68f, 0.56f, 0.95f }, { 0.38f, 0.66f, 0.96f }, { 0.36f, 0.80f, 0.76f } }; return rgba(C[f][0], C[f][1], C[f][2]); }
+    static u32 stage(int s) { static const int A[7] = { 6, 0, 2, 1, 4, 5, 3 }; return area(A[s]); }
+    static int count(int f) { int n = 0; for (const Row& r : ROWS) for (const Feat& x : r.f) n += x.name && (f < 0 || x.from == f); return n; }
+    void plan(int part) {
+        const float X0 = 40, HW = 330, CW = 298, CH = 128, RH = 144, TOP = 290; auto mine = [&](const Row& r) { return (r.stage > 2) == (part == 1); }; int rows = 0, bands = 0, was = -1; for (const Row& r : ROWS) if (mine(r)) { rows++; if (r.stage != was) bands++; was = r.stage; } page((int)(X0 * 2 + HW + CW * 8 - 12), (int)(TOP + rows * RH + bands * 62 + 20)); char b[120];
+        snprintf(b, sizeof b, part ? "The whole trip, part 2" : "The whole trip: %d things in %d places", count(-1), NROWS - 2);   /* Home Street has two rows, and the last row isn't a place */ u.text(X0, 44, 44, b, C_CREAM); u.text(X0, 118, 19, part ? "Second planets to the very end. Nothing here is built yet." : "Left to right is the order you meet them in. Light cards are in the game now, dark ones are planned, gold frames are upgrades you keep.", fade(C_CREAM, 0.75f));
+        { u.text(X0, 172, 18, "Where it comes from:", C_CREAM); float x = X0 + u.f->width("Where it comes from:", 18) + 40; for (int f = 0; f < F_N; f++) { dot(x, 181, 10, from(f)); x += 20; x += u.text(x, 172, 18, FROM[f], from(f)) + 44; } if (x > W) LOG("chart: the key is too wide"); }
+        float Y = TOP - 50; was = -1; for (const Row& r : ROWS) if (mine(r)) {
+            const u32 c = stage(r.stage); if (r.stage != was) { Y += was < 0 ? 0 : 14; u.box(X0 - 16, Y, W - X0 * 2 + 32, 38, 8, fade(c, 0.32f)); u.box(X0 - 16, Y, 8, 38, 0, c); u.text(X0 + 8, Y + 10, 18, STAGES[r.stage], C_WHITE); Y += 48; was = r.stage; }
+            u.text(X0 + 8, Y + 14, 22, r.name, c); const int n = u.wrap(X0 + 8, Y + 48, 14, HW - 40, r.rule, C_CREAM); if (r.doors) { snprintf(b, sizeof b, r.doors == 1 ? "1 door" : r.built ? "%d doors" : "about %d doors", r.doors); u.text(X0 + 8, Y + 54 + n * 26.6f, 13, b, fade(C_CREAM, 0.6f)); }
+            for (int i = 0; i < 8; i++) { const Feat& f = r.f[i]; if (!f.name) break; const float x = X0 + HW + i * CW, w = CW - 14; const bool built = i < r.built, up = r.gives && (i == 7 || !r.f[i + 1].name); if (i) u.arrow(x - 7, Y + CH / 2, 1, 0, 9, fade(C_CREAM, 0.6f));
+                if (up) { u.box(x, Y, w, CH, 10, C_GOLD); u.box(x + 4, Y + 4, w - 8, CH - 8, 8, rgba(0.17f, 0.15f, 0.29f)); } else u.box(x, Y, w, CH, 10, built ? C_CREAM : rgba(0.17f, 0.15f, 0.29f)); const u32 ink = built ? C_INK : C_CREAM; const float s = tmin(17.0f, 17 * (w - 30) / u.f->width(f.name, 17)); u.text(x + 16, Y + 16, s, f.name, up ? C_GOLD : ink); if (s < 14) LOG("chart: %s is a long name", f.name);
+                if (u.wrap(x + 16, Y + 44, 14, w - 28, f.what, fade(ink, 0.85f)) > 2) LOG("chart: %s needs more than two lines", f.name); dot(x + 22, Y + 110, 6, built ? C_INK : from(f.from)); if (built) dot(x + 22, Y + 110, 5, from(f.from)); u.text(x + 34, Y + 105, 10.5f, FROM[f.from], built ? fade(C_INK, 0.7f) : from(f.from)); }
+            Y += RH; }
+        if (Y > H) LOG("chart: the plan doesn't fit"); if (out.size() > Renderer::MAX_UI) LOG("chart: too many letters"); LOG("chart: plan %d, %d x %d", part, W, H); if (!part) for (int f = 0; f < F_N; f++) LOG("chart: %d from %s", count(f), FROM[f]);
+    }
+    static void list(const char* path) {
+        FILE* f = fopen(path, "w"); if (!f) return; fprintf(f, "# Everything the game is planned to have\n\nWritten by the game from src/features.h, change it there. In the order things turn up; the name behind each one says where the idea\ncomes from. Everything that isn't marked as built is a proposal, ideas of usbTypeF included: which place they went to is open.\n"); int was = -1;
+        for (const Row& r : ROWS) { if (r.stage != was) fprintf(f, "\n## %s\n", STAGES[r.stage]); was = r.stage; fprintf(f, "\n### %s\n\n%s.\n\n", r.name, r.rule); for (int i = 0; i < 8 && r.f[i].name; i++) fprintf(f, "- **%s**%s - %s. (%s%s)\n", r.f[i].name, r.gives && (i == 7 || !r.f[i + 1].name) ? ", upgrade" : "", r.f[i].what, FROM[r.f[i].from], i < r.built ? ", built" : ""); }
+        fprintf(f, "\n## Where it comes from\n\n"); for (int k = 0; k < F_N; k++) fprintf(f, "- %s: %d\n", FROM[k], count(k)); fclose(f);
     }
 };

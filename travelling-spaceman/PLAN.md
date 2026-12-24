@@ -366,13 +366,16 @@ The end:
   know from the first hour, to the last door.
 - **After the end** - the hardest moons.
 
-### Where the remaining pieces go [?]
+### Everything, place by place [?]
 
-Drawn in shots/path_plan.png (text in src/chart.h, change it along with this file). These had no place yet:
+usbTypeF found the first chart short on features and asked for more: from the games they named, and own ideas like pipes. The full list
+is FEATURES.md, drawn in shots/path_plan.png and path_plan2.png. All three are made from src/features.h, which goes before the
+planet texts above where they differ. New in it:
 
-- Home Street: railings, long cases. The Hollow: moss. Dustfall: spikes. The Comet: one-way flaps.
-- Shadow Side: ghosts. Honeycomb: odd shapes, the infection. Wormholes: clones.
-- Clockwork: belts, gates. The Drain: cases tied to one direction. Twin Stars: magnet cases.
+- One more planet in each group: **Snowfall** (gives the backpack), **Customs** (the swap ticket), **Pole Station** (the remote).
+  So each group has four upgrades, and all four open the next group.
+- Eight things for each place, one new one about every third door, so each can be taught by itself (rule 13).
+- Nothing in it rewrites rules with words or puts rooms into boxes. From Baba Is You and Patrick's Parabox only how objects behave.
 
 What shots/path_levels.png shows about the 45 doors there are:
 
