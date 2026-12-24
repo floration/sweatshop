@@ -9,7 +9,7 @@ vec3 look(vec3 ro, vec3 rd, int ch) {
     for (int k = 0; k < 2; k++) {
         int id; float t, tt = rd.y < -1e-4 ? -ro.y / rd.y : 1e9; vec3 lp, g; bool hit = hitDice(ro, rd, -1, id, t, lp, g);
         if (hit && t < tt) return col + thr * shadeDie(id, ro + rd * t, lp, g, rd, ch);
-        if (tt > 1e8) return col + thr * (k == 0 ? sky[3].rgb : skyBase(rd) * 0.5 + env(rd) * 0.05);
+        if (tt > 1e8) return col + thr * (k == 0 ? sky[3].rgb : skyBase(rd) * 0.12 + env(rd) * 0.05);
         vec3 p = ro + rd * tt; col += thr * tableCol(p.xz); float gl = tab[0].y, far = smoothstep(9.0, 26.0, length(p.xz)); if (gl < 0.01 || k == 1 || far > 0.99) return col;
         float F = schlick(-rd.y, 0.045) * smoothstep(0.0, 0.25, gl) * (1.0 - far); thr *= F; rd = reflect(rd, vec3(0, 1, 0)); rd = normalize(rd + rndBall() * (1.0 - gl) * 0.35); if (rd.y < 0.001) rd.y = 0.001; ro = vec3(p.x, 1e-3, p.z);
     }

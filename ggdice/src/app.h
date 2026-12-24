@@ -31,7 +31,7 @@ static void say(const std::string& s) { A.status = s; A.statusT = nowMs(); A.wan
 
 static void fillScene(GScene& g, const SetDef& s, const World& w, float aspect, vec3 eye, vec3 aim, float focus) {
     memset(&g, 0, sizeof g); vec3 f = norm(aim - eye), r = norm(cross(f, vec3(0, 1, 0))), u = cross(r, f); put(g.cam[0], eye); put(g.cam[1], r, aspect); put(g.cam[2], u, .26f); put(g.cam[3], f, focus);
-    const Lighting& L = LIGHTS[s.s.light]; float am = L.amb * s.s.bright; lin(L.top, g.sky[0], am); lin(L.hor, g.sky[1], am); lin(L.bot, g.sky[2], am); lin(L.back, g.sky[3], .8f * s.s.bright); g.cnt[0] = (int)s.d.size(); g.cnt[1] = (int)L.b.size();
+    const Lighting& L = LIGHTS[s.s.light]; float am = L.amb * s.s.bright; lin(L.top, g.sky[0], am); lin(L.hor, g.sky[1], am); lin(L.bot, g.sky[2], am); /* sky[3], the fog, stays black */ g.cnt[0] = (int)s.d.size(); g.cnt[1] = (int)L.b.size();
     for (size_t i = 0; i < L.b.size(); i++) { const Box& b = L.b[i]; float a = b.az * PI / 180 + s.s.turn * PI, e = b.el * PI / 180; put(g.lit[i * 2], vec3(sinf(a) * cosf(e), sinf(e), cosf(a) * cosf(e)), b.hw); lin(b.col, g.lit[i * 2 + 1], b.k * s.s.bright); g.lit[i * 2 + 1][3] = b.hh; }
     g.tab[0][0] = (float)s.s.table; g.tab[0][1] = TABLE_GLOSS[s.s.table] * std::min(1.f, s.s.gloss * 2); g.tab[0][2] = 1; lin(s.s.col, g.tab[1]); static const float DK[5] = { .55f, .32f, .3f, 1, .5f }; for (int i = 0; i < 3; i++) g.tab[2][i] = g.tab[1][i] * DK[s.s.table]; g.tab[3][0] = s.s.lens * .12f;
     int ff = 0; for (size_t i = 0; i < s.d.size(); i++) {
