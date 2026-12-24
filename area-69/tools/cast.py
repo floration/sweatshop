@@ -254,14 +254,14 @@ def _(m):                                              # a flytrap in a pot
                 [Zt([(x, way * .3, z), (x * .96, way * .16, z + .02)], [.022, .007], p1, .012, 2, skin=0, wet=.8) for x, z in ((-.24, .3), (.22, .34), (0, .12))]
             Zin((0, 0, 0), lambda: Zin((0, 0, .7), jaw), nod=-way * o)
         Zb((0, 0, .02), (.3, .16, .16), g1, .08)
-    o = {'idle': 25, 'idle2': 28, 'blink': 14, 'talk': 33, 'love': 30, 'mad': 37}[m.name]
-    Zt([(.05, .4, -.1), (-.16, .8, -.4), (-.06, 1.3, -.62), (0, 1.75, -.45)], [.15, .12, .11, .13], g1, .05); Zt([(-.16, .8, -.4), (-.5, .95, -.2), (-.82, 1.02, .1)], [.07, .06, .06], g1, .05); Zt([(.05, .5, -.1), (.5, .62, -.1), (.82, .82, .08)], [.08, .065, .06], g1, .05)
+    o = {'idle': 25, 'idle2': 28, 'blink': 14, 'talk': 33, 'love': 30, 'mad': 32}[m.name]
+    Zt([(.05, .4, -.1), (-.16, .8, -.4), (-.06, 1.3, -.62), (0, 1.75, -.45)], [.15, .12, .11, .13], g1, .05); Zt([(-.1, .62, -.3), (-.5, .74, -.2), (-.88, .69, .08)], [.07, .06, .055], g1, .05); Zt([(.05, .5, -.1), (.5, .66, -.14), (.88, .82, .06)], [.08, .065, .06], g1, .05)
     def leaf(a, l, h, z=0):
         u = np.array((math.sin(a), 0, math.cos(a))); P = [np.array((0, .45, 0)) + u * .25, u * l * .7 + (0, .45 + h, 0), u * l + (0, .4 + h * .3, 0)]; Zt(P, [.1, .16, .02], g0, .03, 5, flat=.5, skin=.6); Zt([p + (0, .01, .07) for p in P], .02, '#a8b860', .02, op='paint')
-    leaf(-1.0, 1.05, .22); leaf(.95, 1.1, .15); leaf(.15, .85, .1); leaf(-.35, .9, .18)
-    Zin((-.86, 1.12, .12), lambda: trap(o * .75, 4, False), turn=-26, nod=-10, tilt=14 + m.tilt * 2, s=.4); Zin((.88, .94, .1), lambda: trap(o * .6 + 5, 5, False), turn=30, nod=-4, tilt=-18 - m.tilt * 2, s=.34)
-    Zin((0, 1.88, -.52), lambda: trap(o, 1), turn=-9 + m.turn, nod=9 - 6 * m.mad, tilt=6 + m.tilt * 1.3, s=1.12)
-    if m.love: [Zt([(x, y, z), (x, y + .13, z + .02)], .02, '#6a8a40', .01, skin=0) or [Zb((x + math.cos(a) * .06, y + .16 + math.sin(a) * .06, z + .03), .042, '#e8b8c4', .01, skin=0) for a in np.arange(5) * 1.257] and Zb((x, y + .16, z + .06), .035, '#e0b040', .01, skin=0) for x, y, z in ((-.3, 2.42, .2), (.22, 2.5, .15), (.0, 2.4, .5))]
+    leaf(-.72, .95, .1); leaf(.95, 1.1, .15); leaf(.38, .85, .1); leaf(-.18, .9, .14)
+    Zin((-.9, .7, .12), lambda: trap(o * .7, 4, False), turn=-32, nod=-4, tilt=12 + m.tilt * 2, s=.3); Zin((.9, .84, .1), lambda: trap(o * .6 + 5, 5, False), turn=32, nod=-4, tilt=-18 - m.tilt * 2, s=.31)
+    Zin((0, 1.87, -.49), lambda: trap(o, 1), turn=-9 + m.turn, nod=9 - 6 * m.mad, tilt=6 + m.tilt * 1.3, s=1.05)
+    if m.love: [Zt([(x, y, z), (x, y + .13, z + .02)], .02, '#6a8a40', .01, skin=0) or [Zb((x + math.cos(a) * .06, y + .16 + math.sin(a) * .06, z + .03), .042, '#e8b8c4', .01, skin=0) for a in np.arange(5) * 1.257] and Zb((x, y + .16, z + .06), .035, '#e0b040', .01, skin=0) for x, y, z in ((-.5, .4, .5), (-.33, .37, .68), (.09, .37, .76), (.47, .36, .66))]
 
 @being('obb', skin=rocky, knead=1, flecks=('#a87a50', '#5c6a5c'), wash=.7, brush=.6, mottle=.45, rim=(1, .35, .1), rim2=(.4, .5, .9))
 def _(m):                                              # four and a half billion years old
