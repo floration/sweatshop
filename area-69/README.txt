@@ -37,24 +37,30 @@ The game saves by itself to area69.sav next to the exe. Delete that file to star
 
 
 DATES (work in progress, its own program for now)
-  Run area69_dates_prebuilt.exe. A date is a card puzzle on a rack that cards plug into: figure out the one order of cards that works.
+  Run area69_dates_prebuilt.exe. A date is a card puzzle on a clay table in a gloomy
+  room: figure out the one order of cards that works.
 
   The table has four rows, two of theirs and two of yours: deep talk and small talk. Small talk is opposite small talk,
-  deep talk is opposite deep talk. The number in a card's corner is its health, and often how hard it hits.
+  deep talk is opposite deep talk. A row holds up to 9 cards and stays centered. The number in a card's heart is its health,
+  and often how hard it hits. Point at a card to read what it does.
   TALKING POINT   goes in one of your rows and stays there until its number reaches 0
   ARGUMENT, JOKE  does its thing once and is used up
   Deploy happens when a card is played, Death when it reaches 0, Round start and Round end every round (nothing starts
-  in round 1). Effects go off like you read a page: top row first, left to right. The draw pile is never random, hover it
-  to see what is coming. The goal is checked at the end of every round.
+  in round 1). Effects go off like you read a page: top row first, left to right. The draw pile is never random, point
+  at it to see what is coming. Ring the bell to end the round. The goal is checked at the end of every round.
 
-  Click or drag a card, then a place in a row, then a target. Before you click, the table shows what the click does.
+  Click or drag a card, then a place in a row (the others make room), then a target. Before you click, the table shows
+  what the click does.
   Space  end the round     Z  undo     R  restart     H  stuck? says if it can still be won, and which card is next
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
-  src/dates/puzzles.h   the dates, a few lines each        src/dates/table.h   everything one sees
-  tools/board.py        draws the rack, the blank cards and the cardback (assets/dates.bin) and lists every place on them in
-                        src/dates/board.h, with the metal from tools/metal.py: blender -b -P tools/board.py, a minute, then build
+  src/dates/puzzles.h   the dates, a few lines each        src/dates/table.h   the table and the mouse
+  src/dates/felt.h      cards in perspective, shadows, candlelight
+  tools/props.py        the 27 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
+  tools/table.py        the room, the table, the frames. Packs everything into assets/dates.bin and writes the camera and
+                        every place on the table to src/dates/board.h. blender -b -P tools/table.py [-- draft] [-- ui scene pack]
+  A new card needs a line in cards.h and a sculpture at the same place in props.py.
   With obj\autotest_dates the build solves every date, fails any that doesn't have exactly one winning order of cards, and
   plays them all through with the mouse. To find numbers for a new date, put rough ones in puzzles.h and make a file
   obj\tune with "45 9" in it (seconds, then date numbers): it writes what it finds to obj\tune.txt. Delete it afterwards.
@@ -82,4 +88,5 @@ BUILDING
   src/vk.h      Vulkan
 
 FONT
-  256 Bytes by Ray Larabie (Typodermic), CC0. It is drawn on its own layer at twice the resolution of the picture, see src/canvas.h.
+  256 Bytes by Ray Larabie (Typodermic), CC0. It is drawn on its own layer: at twice the resolution of the picture in
+  the app, and at 1920 x 1080 in the dates, see src/canvas.h.

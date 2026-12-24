@@ -1,7 +1,12 @@
-// The 960 x 540 picture everything is painted on, the art it is painted with, and the font. Alpha = how much a pixel glows.
+// The picture everything is painted on, the art it is painted with, and the font. Alpha = how much a pixel glows.
+// 960 x 540 with letters twice as fine; the dates define A69_BIG and paint 1920 x 1080 with letters of the same size.
 #pragma once
 typedef uint32_t u32; typedef uint8_t u8;
-static const int WW = 960, HH = 540;
+#ifdef A69_BIG
+static const int WW = 1920, HH = 1080, TS = 1;
+#else
+static const int WW = 960, HH = 540, TS = 2;      // TS = pixels of the letter layer per pixel
+#endif
 static u32 PX[WW * HH];
 struct Pic { int w = 0, h = 0; std::vector<u32> px; };      // 0xAARRGGBB, straight alpha
 static std::map<std::string, Pic> ART;
@@ -55,11 +60,11 @@ static Clip CL = {0, 0, WW, HH};
 static void clipTo(const Box& b, int in = 0) { CL = {b.x + in, b.y + in, b.x + b.w - in, b.y + b.h - in}; }
 static void noClip() { CL = {0, 0, WW, HH}; }
 static inline u32 mixc(u32 a, u32 b, int t) { u32 rb = ((a & 0xFF00FF) * (256 - t) + (b & 0xFF00FF) * t) >> 8 & 0xFF00FF, g = ((a & 0xFF00) * (256 - t) + (b & 0xFF00) * t) >> 8 & 0xFF00; return rb | g; }
-// Letters live on a layer of twice the resolution (color already multiplied by alpha). Whatever is painted later covers them.
-static u32 TXT[WW * 2 * HH * 2]; static u8 TROW[HH];
+// Letters live on a layer of TS times the resolution (color already multiplied by alpha). Whatever is painted later covers them.
+static u32 TXT[WW * TS * HH * TS]; static u8 TROW[HH];
 static inline u32 fadeT(u32 t, u32 k) { return ((t & 0xFF00FF) * k >> 8 & 0xFF00FF) | ((t >> 8 & 0xFF00FF) * k & 0xFF00FF00); }
-static void clearText() { for (int y = 0; y < HH; y++) if (TROW[y]) { memset(TXT + y * WW * 4, 0, WW * 4 * sizeof(u32)); TROW[y] = 0; } }
-static inline void cover(int x, int y, int a) { u32* t = TXT + y * WW * 4 + x * 2; u32* b = t + WW * 2; if (t[0] | t[1] | b[0] | b[1]) { t[0] = fadeT(t[0], 256 - a); t[1] = fadeT(t[1], 256 - a); b[0] = fadeT(b[0], 256 - a); b[1] = fadeT(b[1], 256 - a); } }
+static void clearText() { for (int y = 0; y < HH; y++) if (TROW[y]) { memset(TXT + y * WW * TS * TS, 0, WW * TS * TS * sizeof(u32)); TROW[y] = 0; } }
+static inline void cover(int x, int y, int a) { if (TS == 1) { u32& o = TXT[y * WW + x]; if (o) o = fadeT(o, 256 - a); return; } u32* t = TXT + y * WW * 4 + x * 2; u32* b = t + WW * 2; if (t[0] | t[1] | b[0] | b[1]) { t[0] = fadeT(t[0], 256 - a); t[1] = fadeT(t[1], 256 - a); b[0] = fadeT(b[0], 256 - a); b[1] = fadeT(b[1], 256 - a); } }
 static inline void dot(int x, int y, u32 c, int a = 256, int glow = 0) { if (x < CL.x0 || y < CL.y0 || x >= CL.x1 || y >= CL.y1) return; if (TROW[y]) cover(x, y, a); u32& p = PX[y * WW + x]; int g = (int)(p >> 24); g += (glow - g) * a >> 8; p = mixc(p, c, a) | (u32)g << 24; }
 static void rect(int x, int y, int w, int h, u32 c, int a = 256, int glow = 0) { for (int j = std::max(y, CL.y0); j < std::min(y + h, CL.y1); j++) for (int i = std::max(x, CL.x0); i < std::min(x + w, CL.x1); i++) dot(i, j, c, a, glow); }
 static void frame(int x, int y, int w, int h, u32 c, int a = 256, int glow = 0) { rect(x + 1, y, w - 2, 1, c, a, glow); rect(x + 1, y + h - 1, w - 2, 1, c, a, glow); rect(x, y + 1, 1, h - 2, c, a, glow); rect(x + w - 1, y + 1, 1, h - 2, c, a, glow); }
@@ -82,7 +87,12 @@ static Pic shrink(const Pic& s, int sx, int sy, int sw, int sh, int w, int h) {
 // ---------------------------------------------------------------- 256 Bytes, with smooth edges, on the text layer
 struct Glyph { int w = 0, h = 0, ox = 0, oy = 0, adv = 0; std::vector<u8> a; };
 static struct { bool ok = false; Glyph g[4][95]; } FT;      // sizes 1 to 4
-static const int EM = 26;      // of size 1, in pixels of the text layer: capitals are 10 canvas pixels tall, small letters 7
+#ifdef A69_BIG
+static const int EM = 23;
+#else
+static const int EM = 26;
+#endif
+// of size 1, in pixels of the text layer: capitals are 10 canvas pixels tall, small letters 7
 static void loadFont() {
   u32 N; const u8* d = resource(2, N); if (!d) return; DWORD nf = 0; if (!AddFontMemResourceEx((void*)d, N, 0, &nf)) return;
   auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; wchar_t face[64] = {};
@@ -100,17 +110,17 @@ static void loadFont() {
   DeleteDC(dc);
 }
 static const int LH = 13;
-static int textW(const char* s, int k = 1) { int w = 0; k = std::max(1, std::min(k, 4)); for (; *s; s++) if (*s >= 32 && *s < 127) w += FT.g[k - 1][*s - 32].adv; return (w + 1) / 2; }
+static int textW(const char* s, int k = 1) { int w = 0; k = std::max(1, std::min(k, 4)); for (; *s; s++) if (*s >= 32 && *s < 127) w += FT.g[k - 1][*s - 32].adv; return (w + TS - 1) / TS; }
 static int text(int x, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) {      // y = top of the capitals
-  k = std::max(1, std::min(k, 4)); int X = x * 2, base = y * 2 + 19 * k; u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255;
+  k = std::max(1, std::min(k, 4)); int X = x * TS, base = y * TS + EM * k * 19 / 26; u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255;
   for (; *s; s++) {
     if (*s < 32 || *s > 126) continue; const Glyph& g = FT.g[k - 1][*s - 32];
-    for (int j = 0; j < g.h; j++) { int py = base - g.oy + j; if (py < CL.y0 * 2 || py >= CL.y1 * 2) continue; TROW[py >> 1] = 1;
-      for (int i = 0; i < g.w; i++) { int px = X + g.ox + i; if (px < CL.x0 * 2 || px >= CL.x1 * 2) continue; u32 v = g.a[j * g.w + i]; if (!v) continue; v = (v + (v >> 7)) * a >> 8; u32& t = TXT[py * WW * 2 + px]; t = fadeT(t, 256 - v) + ((v * 255 >> 8) << 24 | (cr * v >> 8) << 16 | (cg * v >> 8) << 8 | cb * v >> 8);
-        u32& p = PX[(py >> 1) * WW + (px >> 1)]; u32 gl = glow * v >> 8; if (gl > p >> 24) p = (p & 0xFFFFFF) | gl << 24; } }
+    for (int j = 0; j < g.h; j++) { int py = base - g.oy + j; if (py < CL.y0 * TS || py >= CL.y1 * TS) continue; TROW[py / TS] = 1;
+      for (int i = 0; i < g.w; i++) { int px = X + g.ox + i; if (px < CL.x0 * TS || px >= CL.x1 * TS) continue; u32 v = g.a[j * g.w + i]; if (!v) continue; v = (v + (v >> 7)) * a >> 8; u32& t = TXT[py * WW * TS + px]; t = fadeT(t, 256 - v) + ((v * 255 >> 8) << 24 | (cr * v >> 8) << 16 | (cg * v >> 8) << 8 | cb * v >> 8);
+        u32& p = PX[(py / TS) * WW + px / TS]; u32 gl = glow * v >> 8; if (gl > p >> 24) p = (p & 0xFFFFFF) | gl << 24; } }
     X += g.adv;
   }
-  return (X + 1) / 2;
+  return (X + TS - 1) / TS;
 }
 static void textC(int cx, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) { text(cx - (textW(s, k) - k) / 2, y, s, c, glow, k, a); }
 // a label on metal: cut in with a dark edge, so the shine behind it does not get in the way

@@ -1,11 +1,7 @@
-// Written by tools/board.py: where everything is on the board, in pixels of the 960 x 540 picture.
+// Made by tools/table.py, change it there: the camera the table was rendered with, and where things are.
 #pragma once
-static const int CW = 116, CH = 78, HANDH = 96, STEPX = 122, GX = 66, HANDY = 404, FW = 142, FH = 200, BW = 74, BH = 104, PILEX = 694, PILEY = 398, TABX = 150, TABY = 3, TABW = 26, TABH = 17, TABSTEP = 30;
-static const int ROWY[4] = {28, 114, 214, 300};
-static const Box INFO = {694, 32, 256, 352};
-static const Box HINT = {694, 512, 256, 18};
-static const Box B_ENDR = {784, 396, 166, 40};
-static const Box B_UNDO = {784, 444, 80, 24};
-static const Box B_AGAIN = {870, 444, 80, 24};
-static const Box B_STUCK = {784, 476, 166, 24};
-static const Box ENDBOX = {62, 396, 616, 112};
+static const float EYE[3] = {0.000000f, -10.006279f, 14.093639f}, CAMU[3] = {0.000000f, 0.829038f, 0.559193f}, CAMN[3] = {0.000000f, -0.559193f, 0.829038f}, FOC = 2261.0f;
+static const float ROWY[4] = {2.400000f, 0.870000f, -0.870000f, -2.400000f}, CARDH = 1.400000f, STEP = 1.070f, LANE = 4.950f, PILEX = 6.350f, PILEY = -2.550f;      // on the table; a card is 1 wide
+static const Box B_BOARD = {24, 150, 316, 372}, B_PHOTO = {46, 172, 118, 118}, B_BELL = {1668, 458, 190, 150}, B_SIGN = {1656, 622, 214, 50}, B_UNDO = {1656, 262, 214, 50}, B_AGAIN = {1656, 320, 214, 50}, B_STUCK = {1656, 378, 214, 50};
+static const Box B_BEAD[8] = {{1650, 128, 52, 52}, {1708, 128, 52, 52}, {1766, 128, 52, 52}, {1824, 128, 52, 52}, {1650, 186, 52, 52}, {1708, 186, 52, 52}, {1766, 186, 52, 52}, {1824, 186, 52, 52}};
+static const int FACEW = 240, FACEH = 336;

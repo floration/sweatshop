@@ -12,7 +12,7 @@ struct Ability { When when = NEVER; Do act = HIT; Who who = SELF; Num num = FLAT
 struct Def { const char* name; Kind kind; const char* text; Ability a[2]; Side side = FOE; bool wall = false; };
 #include "cards.h"
 
-static const int CAP = 5, HMAX = 7;
+static const int CAP = 9, HMAX = 7;                         // cards in a row, cards in the hand
 struct Unit { u8 def = 0; signed char str = 0; u8 uid = 0; };
 struct Goal { int what; int card; int k; };                // see goalMet
 enum { G_CLEAR, G_KEEP, G_TOTAL, G_EXACT };
