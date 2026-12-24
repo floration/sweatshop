@@ -93,6 +93,32 @@ levels have to be solved again to check them once this is built.)
   a free rider hangs there and a tied one falls.
 - A rider in front of the push that has no room blocks the push instead, because it's in the way.
 
+### The grounds
+
+[yes] The list: regular ground, metal, ice, dust, lava, acid, water, spikes, goo, probably some others. Regular ground is the
+default and may have any color or texture. [?] What each does to you, a case and a package:
+
+- **Regular ground** - holds everything. Whatever it looks like on a planet, it never looks like one of the others.
+- **Metal** - holds nothing. You and cargo drift on straight, off the edge and into space.
+- **Ice** - holds, but nothing stops on it. You and cargo slide on, round edges too, until other ground or something in the way.
+  Something that slides all the way round to where it began stops there, so a ring of ice can't go on forever.
+- **Dust** - holds, once. When what stands on it leaves, the whole tile crumbles away.
+- **Goo** - holds and sticks. It also stops anything sliding. Getting out takes one extra step or push: the first pulls loose, the
+  second moves.
+- **Spikes** - you: the level resets. Package: bursts. Case: rests on top unharmed, and you can walk over it.
+- **Lava** - you: the level resets. Package: burns. Case: sinks in and turns to stone, flush with the ground, so that tile is regular
+  ground from then on.
+- **Acid** - you: the level resets. Case and package: eaten. The acid stays, so it can't be bridged.
+- **Water** - you: the level resets, he can't swim. Case and package: float, with their top flush with the ground, so you can step on.
+  A current carries what floats one tile per time step, riders too.
+
+Liquids lie one tile deep in the rock. Whatever is pushed onto one goes in. Losing a package always resets the level.
+Walking sticks cross all three liquids and goo, but not spikes.
+
+Others to think about [?]: **belt** (moves what's on it one tile per time step), **spring** (throws what lands on it straight up),
+**turner** (turns what's on it a quarter), **sunlit** (burns you but not cargo, gone in the shade), **glass** (regular ground that
+lets light through).
+
 ### The blocks [?]
 
 Every block is made of the same few answers: how it's pushed, what its faces are, what light does, what it does to others.
@@ -105,7 +131,7 @@ In the game now:
 
 New:
 - **Package** - what a job is about. Has a top. Burns in lava, bursts on spikes, and losing it resets the level.
-- **Metal case** - its faces are metal, so nothing stays standing on it. Acid eats it. Carries current.
+- **Metal case** - its faces are metal, so nothing stays standing on it. Carries current.
 - **Tied case** - has a down of its own, shown by a magnet plate and arrows. Its down stays the same when it rolls.
 - **Magnet case** - tied too, but the magnet is on one face, so its down rolls along with it.
 - **Spiked case** - one face or more is spikes. Safe to push from a clean side only.
@@ -214,12 +240,7 @@ Rules for them [?]:
 
 ## Liquids
 
-[yes] Lava, acid and other liquids you can't walk through without the walking sticks. [?] Each one treats cargo differently:
-
-- **Lava** - burns up parcels. A sample case sinks and cools into a stepping stone, so it costs you the case.
-- **Acid** - eats metal and leaves everything else alone. Push a metal case in and it's gone, which is sometimes what you want.
-- **Water** - cases float on it and a current carries them along, round edges too.
-- **Goo** - whatever goes in stays stuck until something pushes it from behind.
+[yes] Lava, acid and other liquids you can't walk through without the walking sticks. What each one does is under "The grounds".
 
 They cling to every side of a rock, so a river can run right round it. Lava also glows, and lasers pass over all of them.
 
