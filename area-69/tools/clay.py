@@ -224,7 +224,13 @@ def studio(w, h, ss, samples, rim=(1, .4, .15), rim2=(.35, .5, 1), amb=.35, tran
     r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = w * ss, h * ss, 100
     if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.image_settings.color_depth = '8'
-def shoot(path): bpy.context.scene.render.filepath = path; bpy.ops.render.render(write_still=True)
+def shoot(path):                                       # somebody may be looking at the old picture just now: then save it again a little later
+    bpy.context.scene.render.filepath = path
+    for i in range(10):
+        try: bpy.ops.render.render(write_still=True); return
+        except RuntimeError as e:
+            if 'cannot save' not in str(e) or i == 9: raise
+            import time; time.sleep(2)
 def drop(o): me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
 def load(path):                                        # -> h, w, 4 floats, top row first, straight alpha, values as stored
     im = bpy.data.images.load(path); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'STRAIGHT'; w, h = im.size

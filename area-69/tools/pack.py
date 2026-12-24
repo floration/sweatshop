@@ -6,7 +6,7 @@ from clay import *
 from cast import WHO, MOODS
 from places import PLACE
 
-QUALITY = 84
+QUALITY = 77      # with 48 beings this keeps area69_prebuilt.exe just under 8 MB
 AS = os.path.join(ROOT, 'assets'); os.makedirs(AS, exist_ok=True); OUT = []
 def half(n):      # drafts are already small; while the full renders are still running a missing mood borrows the resting one
     p = os.path.join(RAW, n + '.png')
