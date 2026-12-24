@@ -78,4 +78,4 @@ static bool handIsland(int i, Island& L) {
     return false;
 }
 static bool isHand(int i) { return i == 0 || i == 1 || i == 6 || i == 7 || i == 12 || i == 18 || i == 24; }
-static bool loadIsland(int i, Island& L) { if (isHand(i)) return handIsland(i, L); for (const GenIsl& g : GEN) if (g.slot == i) return parseIsland(g.text, L); return false; }
+static bool loadIsland(int i, Island& L) { bool ok = false; if (isHand(i)) ok = handIsland(i, L); else for (const GenIsl& g : GEN) if (g.slot == i) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); return ok; }

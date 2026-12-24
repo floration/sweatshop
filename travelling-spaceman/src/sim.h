@@ -15,8 +15,9 @@ enum Tile : u8 { T_EMPTY, T_ROCK, T_METAL, T_GLASS, T_BRIDGE, T_DOOR, T_GRAV, T_
 enum Kind : u8 { I_CRATE, I_MIRROR, I_SPLIT };
 enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256 };
 
-static const int MAXD = 14, MAXC = MAXD * MAXD * MAXD, MAXI = 4, NCH = 3;
-static const u16 GONE = 0xfff;
+// PAD: free cells around the rock on every side. Enough to stack all cargo end to end out there and walk round the tip of it.
+static const int PAD = 5, MAXD = 12 + 2 * PAD, MAXC = MAXD * MAXD * MAXD, MAXI = 4, NCH = 3;
+static const u16 GONE = 0xffff;
 
 // A mirror is a plate on a diagonal: its normal is axis i plus or minus axis j. Six of them: xy, xz, yz, each with + and -.
 static inline int planeOf(int a, int b) { int i = a >> 1, j = b >> 1, s = (a & 1) ^ (b & 1); if (i > j) std::swap(i, j); return (i == 0 ? j - 1 : 2) * 2 + s; }
@@ -44,7 +45,7 @@ struct Trace { int item = -1, d = 0; bool gone = false; std::vector<Pose> p; };
 struct BeamSeg { u16 a, b; u8 d; bool out; };   // from the middle of cell a to the middle of cell b; out: it leaves the island
 
 struct Sim {
-    const Island* L; State s; int off = 0; u8 pw = 0;
+    const Island* L; State s; int off = 0; u8 pw = 0; bool lost = false;   // lost: the last step would have sent the spaceman off into space, and was taken back
     int itemAt(int c) const { for (int i = 0; i < s.n; i++) if (s.it[i].c == c) return i; return -1; }
     bool solid(int c) const { switch (L->t[c]) { case T_EMPTY: return false; case T_BRIDGE: return pw >> L->arg[c] & 1; case T_DOOR: return !(pw >> L->arg[c] & 1); } return true; }
     bool heavyTile(int c) const { switch (L->t[c]) { case T_ROCK: return true; case T_BRIDGE: return pw >> L->arg[c] & 1; case T_GRAV: return (pw >> L->arg[c] & 1) && !(off & OFF_GRAV); case T_ANTI: return !(pw >> L->arg[c] & 1); case T_METAL: return (off & OFF_GLIDE) != 0; } return false; }
@@ -81,7 +82,7 @@ struct Sim {
         put(GONE);   // it can't be in its own way
         for (;;) {
             const int q = L->nb(c, d);
-            if (q < 0) { if (me) { put(c0); return false; } if (tr) tr->gone = true; c = GONE; up = pl = 0; return done(); }
+            if (q < 0) { if (me) { put(c0); lost = true; if (tr) tr->gone = true; return false; } if (tr) tr->gone = true; c = GONE; up = pl = 0; return done(); }
             if (full(q)) break; c = (u16)q; moved = true; if (d == up || d == opp(up)) { log(H_GLIDE); continue; }
             const int f = L->nb(c, opp(up)); if (heavy(f)) { log(H_STEP); return done(); }
             if (grip && (f < 0 || !full(f))) { if (f < 0 || (off & (me ? OFF_PWRAP : OFF_IWRAP))) { put(c0); return false; } c = (u16)f; if (!me && s.it[i].k) pl = (u8)turnPlane(pl, up, d); up = (u8)d; log(H_WRAP); return done(); }
@@ -93,17 +94,23 @@ struct Sim {
 
     // One key press. d is a direction of the island; straight up means pushing off the floor.
     bool step(int d, Trace* me = 0, Trace* cargo = 0) {
-        if (d == opp(s.u)) return false; if (d == s.u && ((off & OFF_JUMP) || heavy(L->nb(s.c, opp(s.u))))) return false;
+        lost = false; const State was = s; if (d == opp(s.u)) return false; if (d == s.u &&((off & OFF_JUMP) || heavy(L->nb(s.c, opp(s.u))))) return false;
         if (s.c == L->start.c && s.u == L->start.u && d == L->start.d) return false;   // that is where the carpet you came on lies
         const int q = L->nb(s.c, d), i = q < 0 ? -1 : itemAt(q); if (cargo) { cargo->item = -1; cargo->p.clear(); }
         if (i >= 0) { if (off & OFF_PUSH) return false; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } }
-        if (!travel(-1, d, me)) { if (me) me->p.clear(); if (i < 0) return false; }
+        if (!travel(-1, d, me)) { if (lost) { s = was; return false; } if (me) me->p.clear(); if (i < 0) return false; }
         power(); return true;
     }
     bool won() const { return s.c == L->mat.c && s.u == L->mat.u; }
 };
 
-// ---- islands as text: "nx ny nz cells P.. M.. I.. Q.. X.."
+// Islands are written down with one free cell around them. This gives them the room they are played in.
+static void widen(Island& L) {
+    Island o = Island(); const int m = PAD - 1; for (int a = 0; a < 3; a++) o.n[a] = L.n[a] + 2 * m; auto mv = [&](int c) { int p[3]; L.xyz(c, p); return (u16)o.at(p[0] + m, p[1] + m, p[2] + m); };
+    for (int c = 0; c < L.cells(); c++) { const int q = mv(c); o.t[q] = L.t[c]; o.arg[q] = L.arg[c]; } o.start = L.start; o.mat = L.mat; o.pads = L.pads; o.exits = L.exits; o.s0 = L.s0; o.start.c = mv(o.start.c); o.mat.c = mv(o.mat.c); o.s0.c = o.start.c; for (Spot& p : o.pads) p.c = mv(p.c); for (Spot& p : o.exits) p.c = mv(p.c); for (int i = 0; i < o.s0.n; i++) o.s0.it[i].c = mv(o.s0.it[i].c); o.index(); L = o;
+}
+
+// ---- islands as text:"nx ny nz cells P.. M.. I.. Q.. X.."
 static const char* CHARS = ".#=o123abcABCDEFuvwxyzRST";
 static inline void tileOf(char ch, u8& t, u8& a) { t = T_EMPTY; a = 0; const char* p = strchr(CHARS, ch); const int i = p ? (int)(p - CHARS) : 0; if (i < 4) t = (u8)i; else if (i < 7) { t = T_BRIDGE; a = i - 4; } else if (i < 10) { t = T_DOOR; a = i - 7; } else if (i < 13) { t = T_GRAV; a = i - 10; } else if (i < 16) { t = T_ANTI; a = i - 13; } else if (i < 22) { t = T_EMIT; a = i - 16; } else { t = T_RECV; a = i - 22; } }
 static inline char charOf(u8 t, u8 a) { static const int B[10] = { 0, 1, 2, 3, 4, 7, 10, 13, 16, 22 }; return CHARS[B[t] + (t < T_BRIDGE ? 0 : a)]; }

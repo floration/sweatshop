@@ -89,7 +89,8 @@ static void mutate(Rng& r, const Spec& sp, Gen& g, Island& L) {
     }
 }
 struct Rate { float score = -1e9f; int moves = 0, runs = 0; size_t seen = 0; };
-static Rate rate(const Island& L, const Spec& sp, Search& S, size_t lim, float beat) {
+static Rate rate(const Island& L0, const Spec& sp, Search& S, size_t lim, float beat) {
+    static thread_local Island L; L = L0; widen(L);
     // three stages: lights that can be switched on at all, then a way to the door, then a way that needs the rules
     auto lights = [&]() { if (L.recv.empty() && L.pads.empty()) return 1.0f; int best = 0; const int all = (int)(L.recv.size() + L.pads.size()); Sim q; q.L = &L; for (size_t i = 0; i < S.st.size() && i < 12000; i++) { q.s = S.st[i]; u32 lit = 0; q.power(0, &lit); int n = 0; for (size_t k = 0; k < L.recv.size(); k++) n += lit >> k & 1; for (const Spot& p : L.pads) n += q.itemAt(p.c) >= 0; best = tmax(best, n); if (best == all) break; } return best / (float)all; };
     Rate o; const int e = S.run(L, L.s0, 0, lim); if (e == 0) return o; if (e < 0) { if (beat < 0) o.score = -1000 + 60 * lights() + tmin(20.0f, log2f((float)S.st.size())); return o; } const std::vector<u8> p = S.path(e); o.moves = (int)p.size(); o.seen = S.st.size(); Sim q; q.L = &L; q.s = L.s0; q.power(); int last = -1, pushes = 0, turns = 0, pd = -1; u32 used = 0; float extra = 0; u8 pw = q.pw; int flips = 0, wraps = 0, sw = 0;
@@ -105,7 +106,7 @@ static Rate rate(const Island& L, const Spec& sp, Search& S, size_t lim, float b
 static std::string crop(const Island& L) {
     int lo[3] = { 99, 99, 99 }, hi[3] = {}; for (int c = 0; c < L.cells(); c++) if (L.t[c]) { int p[3]; L.xyz(c, p); for (int a = 0; a < 3; a++) { lo[a] = tmin(lo[a], p[a]); hi[a] = tmax(hi[a], p[a]); } }
     Island o; for (int a = 0; a < 3; a++) { lo[a]--; o.n[a] = hi[a] + 1 - lo[a] + 1; } for (int c = 0; c < o.cells(); c++) { int p[3]; o.xyz(c, p); const int s = L.at(p[0] + lo[0], p[1] + lo[1], p[2] + lo[2]); o.t[c] = L.t[s]; o.arg[c] = L.arg[s]; }
-    auto mv = [&](int c) { int p[3]; L.xyz(c, p); return (u16)o.at(p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]); }; o.start = L.start; o.start.c = mv(L.start.c); o.mat = L.mat; o.mat.c = mv(L.mat.c); o.pads = L.pads; for (Spot& p : o.pads) p.c = mv(p.c); o.s0 = L.s0; for (int i = 0; i < o.s0.n; i++) o.s0.it[i].c = mv(L.s0.it[i].c); o.s0.c = o.start.c; o.index(); o.exits = findExits(o, 4); return islandText(o);
+    auto mv = [&](int c) { int p[3]; L.xyz(c, p); return (u16)o.at(p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]); }; o.start = L.start; o.start.c = mv(L.start.c); o.mat = L.mat; o.mat.c = mv(L.mat.c); o.pads = L.pads; for (Spot& p : o.pads) p.c = mv(p.c); o.s0 = L.s0; for (int i = 0; i < o.s0.n; i++) o.s0.it[i].c = mv(L.s0.it[i].c); o.s0.c = o.start.c; o.index(); Island w = o; widen(w); o.exits = findExits(w, 4); for (Spot& p : o.exits) { int q[3]; w.xyz(p.c, q); p.c = (u16)o.at(q[0] - PAD + 1, q[1] - PAD + 1, q[2] - PAD + 1); } return islandText(o);
 }
 
 struct Best { float score = -1e9f; std::string text; int moves = 0, runs = 0, tries = 0; }; static Best g_best[NSPEC]; static std::mutex g_mu;
@@ -121,6 +122,10 @@ static void work(int k, double secs, u32 seed) {
 }
 int main(int ac, char** av) {
     SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); const double total = ac > 1 ? atof(av[1]) : 60; const int lo = ac > 2 ? atoi(av[2]) : 0, hi = ac > 3 ? atoi(av[3]) : 99; const bool again = ac > 4; const int TH = 9; std::vector<int> job;
+    if (ac > 4 && av[4][0] == 'c') { // only looks at what is there: can it be solved, and does it still need its rules?
+        Search S; static const char* RN[9] = { "pushing", "cargo round edges", "you round edges", "jumping", "mirrors", "power", "drifting", "splitters", "gravity panels" };
+        for (int k = 0; k < NSPEC; k++) for (const GenIsl& q : GEN) if (q.slot == SPECS[k].slot) { static Island L; if (!parseIsland(q.text, L)) { printf("slot %2d broken\n", q.slot); continue; } widen(L); const int e = S.run(L, L.s0, 0, 4000000); printf("slot %2d  moves %3d", q.slot, e < 0 ? -1 : (int)S.path(e).size()); for (int n : SPECS[k].need) if (n) { const int m = S.run(L, L.s0, n, 4000000); if (m >= 0) { int b = 0; while (!(n >> b & 1)) b++; printf("  WITHOUT %s: %d", RN[b], (int)S.path(m).size()); } } printf("\n"); }
+        return 0; }
     const bool missing = ac > 4 && av[4][0] == 'm'; // only the slots that have nothing yet
     for (int k = 0; k < NSPEC; k++) { bool have = false; for (const GenIsl& q : GEN) if (q.slot == SPECS[k].slot && !(again && !missing && q.slot >= lo && q.slot <= hi)) { g_best[k].score = q.score; g_best[k].text = q.text; have = true; } if (SPECS[k].slot >= lo && SPECS[k].slot <= hi && !(missing && have)) for (int j = 0; j < 3; j++) job.push_back(k); }
     const double each = total * TH / tmax((size_t)1, job.size()); size_t next = 0; std::vector<std::thread> t; const u32 seed = GetTickCount() * 2654435761u; std::mutex mu;

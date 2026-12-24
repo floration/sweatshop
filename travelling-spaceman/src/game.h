@@ -34,6 +34,7 @@ struct Game {
     World W; State st[NISL]; u8 pw[NISL] = {}; float lev[NISL][NCH] = {}; bool rung[NISL] = {}, seen[NISL] = {}; float roll[NISL] = {}, door[NISL] = {}; Where w; int vu = YP, vf = ZP, face = ZP; std::vector<Snap> undo; std::vector<Ghost> ghosts; Audio* au = 0;
     // the move being shown
     struct Turn { float t; vec3 ax; float ang; int nu, nf; }; bool busy = false; float t = 0, dur = 0; Trace me, cargo; State before; int animIsl = 0; bool walking = false; vec3 wa, wb; std::vector<Turn> turns; Quat off = { 1, 0, 0, 0 }; std::vector<float> knocks;
+    bool lost = false; float black = 0;   // drifting off into space; when the move is over everything is back where it was
     int justRung = -1, arrived = -1; float bump = 9, stride = 0, drift = 0; int moves = 0; std::string say; float sayT = 9; int faceAfter = ZP; int bumpDir = 0;
 
     int sales() const { int n = 0; for (bool b : rung) n += b; return n; }
@@ -42,7 +43,7 @@ struct Game {
     void refresh(int i) { Sim q; q.L = &W.isl[i]; q.s = st[i]; q.power(); pw[i] = q.pw; }
     void fresh(int i) { st[i] = W.isl[i].s0; st[i].c = GONE; refresh(i); }
     void put(int i, const Spot& s) { w.isl = i; w.link = -1; w.k = 0; st[i].c = s.c; st[i].u = s.u; Sim q; q.L = &W.isl[i]; q.s = st[i]; for (int k = 0; k < st[i].n; k++) if (st[i].it[k].c == s.c) { const State a = W.isl[i].s0; for (int j = 0; j < a.n; j++) st[i].it[j] = a.it[j]; break; } refresh(i); seen[i] = true; }
-    void start() { for (int i = 0; i < NISL; i++) { rung[i] = seen[i] = false; roll[i] = door[i] = 0; fresh(i); for (int k = 0; k < NCH; k++) lev[i][k] = (float)(pw[i] >> k & 1); } undo.clear(); ghosts.clear(); busy = false; moves = 0; put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); arrived = 0; justRung = -1; }
+    void start() { for (int i = 0; i < NISL; i++) { rung[i] = seen[i] = false; roll[i] = door[i] = 0; fresh(i); for (int k = 0; k < NCH; k++) lev[i][k] = (float)(pw[i] >> k & 1); } undo.clear(); ghosts.clear(); busy = lost = false; black = 0; moves = 0; put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); arrived = 0; justRung = -1; }
     // looks the way that local direction d points on island i
     void stand(int i, int u, int d) { vu = W.pl[i].map[u]; vf = face = faceAfter = W.pl[i].map[d]; if ((vf >> 1) == (vu >> 1)) { vf = face = faceAfter = (vu + 2) % 6; } off = { 1, 0, 0, 0 }; }
     void standAtDoor(int i) { put(i, W.isl[i].mat); const int e = doorDir(i); stand(i, W.isl[i].mat.u, opp(e)); busy = false; }
@@ -63,13 +64,14 @@ struct Game {
 
     // d: a direction in the world
     Event move(int d) {
-        if (busy) return E_NONE; const bool jump = d == vu; if (!jump) face = faceAfter = d; walking = false;
+        if (busy) return E_NONE; if (d == opp(vu)) return refuse(d); const bool jump = d == vu; if (!jump) face = faceAfter = d; walking = false;
         if (w.link >= 0) { const Link& k = W.link[w.link]; const int s = d == k.d ? 1 : d == opp(k.d) ? -1 : 0; if (!s) return refuse(d); snap(); const vec3 a = k.at((float)w.k); w.k += s; const vec3 b = k.at((float)w.k); if (w.k == 0) { const Spot e = k.exit; put(k.from, e); arrived = k.from; } else if (w.k == k.len) { const int to = k.to; put(to, W.isl[to].start); arrived = to; } return walk(a, b, true); }
         const int i = w.isl; const Island& L = W.isl[i]; const int ld = W.pl[i].back[d]; const State& s = st[i];
         for (int c = 1; c < NISL; c++) { const Link& k = W.link[c]; if (k.from != i || s.c != k.exit.c || s.u != k.exit.u || ld != k.exit.d || !rung[i]) continue; if (!open(c)) { char b[80]; snprintf(b, sizeof b, "Head Office sees nobody with fewer than %d sales.", LAST_NEEDS); tell(b); return refuse(d); } snap(); st[i].c = GONE; refresh(i); w.link = c; w.k = 1; return walk(k.at(0), k.at(1), true); }
         if (i > 0 && s.c == L.start.c && s.u == L.start.u && ld == L.start.d) { snap(); const Link& k = W.link[i]; st[i].c = GONE; refresh(i); w.link = i; w.k = k.len - 1; return walk(k.at((float)k.len), k.at((float)k.len - 1), true); }
         if (i == 0 && s.c == L.start.c && s.u == L.start.u && ld == L.start.d) { tell("That way lies the office. Sell something first."); return refuse(d); }
-        Sim q; q.L = &L; q.s = s; q.power(); before = s; const int u0 = s.u; if (!q.step(ld, &me, &cargo)) return refuse(d); snap(); moves++; st[i] = q.s; animIsl = i; busy = true; t = 0; turns.clear(); knocks.clear();
+        Sim q; q.L = &L; q.s = s; q.power(); before = s; const int u0 = s.u; if (!q.step(ld, &me, &cargo)) { if (!q.lost) return refuse(d);
+            lost = busy = true; animIsl = i; t = 0; turns.clear(); knocks.clear(); dur = tmax(traceLen(me) + 0.7f,cargo.item >= 0 ? traceLen(cargo) + 0.3f : 0); if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); sound(S_LOST); return E_MOVED; } snap(); moves++; st[i] = q.s; animIsl = i; busy = true; t = 0; turns.clear(); knocks.clear();
         const float tm = me.p.empty() ? 0.12f : traceLen(me), tc = cargo.item >= 0 ? traceLen(cargo) : 0; dur = tmax(tm, tc); const Place& P = W.pl[i]; float at = 0; int up = u0, fc = d;
         for (size_t n = 1; n < me.p.size(); n++) { const Pose& p = me.p[n]; if (p.how == H_WRAP) { turnView(at + 0.04f, P.map[up], P.map[me.d], false); fc = opp(P.map[up]); up = p.u; } if (p.how == H_LAND) { const bool fl = p.u == opp(up); turnView(at, P.map[up], P.map[p.u], fl); if (!fl) fc = P.map[up]; up = p.u; } at += howLong(p.how); }
         faceAfter = jump ? face : fc; bool wrap = false, glide = false; for (const Pose& p : me.p) { wrap |= p.how == H_WRAP; glide |= p.how == H_GLIDE; } if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); if (glide) { sound(S_SLIDE, 0.7f, tm); knocks.push_back(tm); } else if (!me.p.empty()) sound(wrap ? S_WRAP : S_STEP); if (cargo.item >= 0 && cargo.p.size() > 3) knocks.push_back(tc); if (cargo.gone) sound(S_LOST); stride += me.p.size() > 1 ? 1.0f : 0; return E_MOVED;
@@ -78,19 +80,21 @@ struct Game {
         bump += dt; sayT += dt; t += dt; if (off.w < 0) off = { -off.w, -off.x, -off.y, -off.z }; { const float a = 2 * acosf(clampf(off.w, -1, 1)); if (a > 1e-3f) { const float s = sinf(a / 2), b = a * expf(-dt * 9); const vec3 ax = norm(V(off.x, off.y, off.z) * (1 / s)); off = qAxis(ax, b < 0.002f ? 0 : b); } else off = { 1, 0, 0, 0 }; }
         while (!turns.empty() && (t >= turns[0].t || !busy)) { const Turn q = turns[0]; turns.erase(turns.begin()); vu = q.nu; vf = q.nf; off = off * qAxis(q.ax, -q.ang); if (dt > 50) off = { 1, 0, 0, 0 }; }
         for (size_t i = 0; i < knocks.size();) if (t >= knocks[i]) { sound(S_LAND, 0.7f); knocks.erase(knocks.begin() + i); } else i++; for (size_t i = 0; i < ghosts.size();) { ghosts[i].t += dt; if (ghosts[i].t > 1.6f) ghosts.erase(ghosts.begin() + i); else i++; }
+        black = busy && lost ? clampf((t - dur + 0.3f) / 0.3f, 0, 1) : tmax(0.0f, black - dt * 4);
         if (busy && t >= dur) { busy = false; face = faceAfter; if (!walking) landed(); walking = false; }
         for (int i = 0; i < NISL; i++) { for (int k = 0; k < NCH; k++) lev[i][k] = damp(lev[i][k], (float)(pw[i] >> k & 1), 9, dt); roll[i] = i && open(i) ? tmin(1.0f, roll[i] + dt * 0.9f) : 0; door[i] = damp(door[i], rung[i] ? 1.0f : 0.0f, 3.2f, dt); }
     }
     void landed() {
+        if (lost) { lost = false; me.p.clear(); cargo.p.clear(); cargo.item = -1; tell("Lost in space! Back to where you jumped."); return; }
         const int i = animIsl; if (cargo.item >= 0 && cargo.gone) { Ghost g; vec3 p, up; Quat q; traceAt(W.isl[i], cargo, 99, 0, p, q, up); const Aff A = W.pl[i].aff(); g.p = xpt(A, p); g.d = dirv(W.pl[i].map[cargo.d]); g.it = before.it[cargo.item]; g.rot = mul(A, qaff(q)); g.rot.o = V(0, 0, 0); g.t = 0; g.isl = i; ghosts.push_back(g); }
         const u8 was = pw[i]; refresh(i); if (pw[i] & ~was) sound(S_ON); else if (was & ~pw[i]) sound(S_OFF); if (st[i].c == W.isl[i].mat.c && st[i].u == W.isl[i].mat.u && !rung[i]) { rung[i] = true; justRung = i; sound(S_BELL); sound(S_CARPET); }
     }
-    bool back() { if (undo.empty()) return false; finishAnim(); const Snap& s = undo.back(); memcpy(st, s.st, sizeof st); w = s.w; vu = s.vu; vf = s.vf; face = faceAfter = s.face; undo.pop_back(); for (int i = 0; i < NISL; i++) refresh(i); turns.clear(); off = { 1, 0, 0, 0 }; ghosts.clear(); sound(S_UNDO); return true; }
+    bool back() { if (busy && lost) { finishAnim(); return true; } if (undo.empty()) return false; finishAnim(); const Snap& s = undo.back(); memcpy(st, s.st, sizeof st); w = s.w; vu = s.vu; vf = s.vf; face = faceAfter = s.face; undo.pop_back(); for (int i = 0; i < NISL; i++) refresh(i); turns.clear(); off = { 1, 0, 0, 0 }; ghosts.clear(); sound(S_UNDO); return true; }
     void restart() { if (w.link >= 0) return; finishAnim(); snap(); const int i = w.isl; st[i] = W.isl[i].s0; if (rung[i]) standAtDoor(i); else { put(i, W.isl[i].start); stand(i, W.isl[i].start.u, opp(W.isl[i].start.d)); } sound(S_RESET); }
 
     // the spaceman right now, in the world: middle of his cell, up, forward
     void pose(vec3& at, vec3& up, vec3& fwd) const {
-        up = dirv(vu); fwd = dirv(face); if (busy && walking) { at = mixv(wa, wb, clampf(t / dur, 0, 1)); return; } if (busy && !me.p.empty()) { vec3 p, u; Quat q; const Aff A = W.pl[animIsl].aff(); const int lf = W.pl[animIsl].back[face]; const int r0 = (lf >> 1) == (me.p[0].u >> 1) ? (me.p[0].u + 2) % 6 : lf; traceAt(W.isl[animIsl], me, t, r0, p, q, u); at = xpt(A, p); up = xdir(A, u); fwd = xdir(A, qrot(q, dirv(r0))); return; }
+        up = dirv(vu); fwd = dirv(face); if (busy && walking) { at = mixv(wa, wb, clampf(t / dur, 0, 1)); return; } if (busy && !me.p.empty()) { vec3 p, u; Quat q; const Aff A = W.pl[animIsl].aff(); const int lf = W.pl[animIsl].back[face]; const int r0 = (lf >> 1) == (me.p[0].u >> 1) ? (me.p[0].u + 2) % 6 : lf; traceAt(W.isl[animIsl], me, t, r0, p, q, u); at = xpt(A, p); up = xdir(A, u); fwd = xdir(A, qrot(q, dirv(r0))); if (lost) { const float tl = traceLen(me); if (t > tl) at += dirv(W.pl[animIsl].map[me.d]) * ((t - tl) / T_GLIDES * 0.7f); const Quat s = qAxis(norm(cross(up, fwd) + up * 0.4f), tmax(0.0f, t - 0.15f) * 3.2f); up = qrot(s, up); fwd = qrot(s, fwd); } return; }
         if (w.link >= 0) at = W.link[w.link].at((float)w.k); else at = cellPos(w.isl, st[w.isl].c);
     }
 };

@@ -17,7 +17,8 @@ You and the cargo obey the same one:
 
   Anything else doesn't. On bare metal, or with nothing underneath at all, a thing keeps drifting
   until something is in the way or heavy floor catches it. What drifts into a wall lands on it.
-  You won't jump into the void yourself, but cargo will happily go there.
+  With nothing in the way it is gone. Cargo stays gone until you undo or start over. You drift
+  off into space as well, and then find yourself back where you were before that step.
 
 You can push one thing at a time, never pull, and never climb a step.
 
@@ -39,8 +40,8 @@ Switches take effect when everything has come to rest.
 
 FINDING THE NEXT DOOR
 ---------------------
-Doors you can sell to next have an outline that shows through everything. While you are working on
-a stop, its own door is the gold one and the others are thin. If the door is out of view, an arrow
+On the way to a stop its door flashes gold for two seconds, through everything in front of it, and
+after a sale so do all the doors that are open to you. If the door you need is out of view, an arrow
 at the edge of the screen points to it. Once a stop is sold, up to four arrows show where to go on.
 
 
@@ -74,9 +75,10 @@ Every build ends with a self test: a solver goes through all islands, then walks
 through the real game code and undoes it again. If one island can't be solved, the build fails.
 
   gen.req     put "480 0 99" in it and build.bat looks for better islands for 480 seconds instead
-              (first and last island; add "again" to forget the old ones, "missing" for empty slots)
+              (first and last island; add "again" to forget the old ones, "missing" for empty slots,
+              "check" to only test the ones there are, after changing the rules)
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title i00 ... i36 islands close walk carpet map pause
+              what to render: title i00 ... i36 islands close walk lost flash carpet map pause
 
 
 FILES

@@ -13,7 +13,7 @@ struct BoxI { int lo[3], hi[3]; bool hits(const BoxI& b, int m) const { for (int
 
 struct World {
     Island isl[NISL]; Place pl[NISL]; Link link[NISL]; BoxI box[NISL]; vec3 mid[NISL]; float rad[NISL]; int longest = 0; std::string err;   // link[i] leads to island i
-    BoxI boxOf(int i, const Place& P) const { const Island& L = isl[i]; BoxI b; int w[3], v[3]; P.cell(L, L.at(1, 1, 1), w); P.cell(L, L.at(L.n[0] - 2, L.n[1] - 2, L.n[2] - 2), v); for (int a = 0; a < 3; a++) { b.lo[a] = tmin(w[a], v[a]); b.hi[a] = tmax(w[a], v[a]); } return b; }
+    BoxI boxOf(int i, const Place& P) const { const Island& L = isl[i]; BoxI b; int w[3], v[3]; P.cell(L, L.at(PAD, PAD, PAD), w); P.cell(L, L.at(L.n[0] - 1 - PAD, L.n[1] - 1 - PAD, L.n[2] - 1 - PAD), v); for (int a = 0; a < 3; a++) { b.lo[a] = tmin(w[a], v[a]); b.hi[a] = tmax(w[a], v[a]); } return b; }
     static BoxI lineOf(const Link& k) { BoxI b; for (int a = 0; a < 3; a++) { int x = k.p[a] + DV[k.d][a], y = k.p[a] + DV[k.d][a] * (k.len - 1); b.lo[a] = tmin(x, y); b.hi[a] = tmax(x, y); } return b; }
     bool build() {
         for (int i = 0; i < NISL; i++) if (!loadIsland(i, isl[i])) { char b[64]; snprintf(b, sizeof b, "island %d is missing or broken", i); err = b; return false; }
