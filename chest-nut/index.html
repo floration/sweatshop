@@ -259,6 +259,67 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #levers button { font-size: calc(18px * var(--k)); padding-left: 2px; padding-right: 2px; }
 }
 
+/* hover markers: the item under the mouse in the bag or on the doll gets .hov and a .mark behind its picture (dressHover in game.js).
+   .mark::before is under the picture, .mark::after over it. --own: the marker's own color, --hs strength, --hv speed, all from the Hover tab. */
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.hov { --hc: var(--own, #d3b56a); }
+[data-hcolor=rarity] .hov { --hc: var(--rc); }
+[data-hcolor=gold] .hov { --hc: #d3b56a; }
+[data-hcolor=bone] .hov { --hc: #cbad91; }
+[data-hcolor=red] .hov { --hc: #bc4042; }
+[data-hcolor=ice] .hov { --hc: #7cb6cb; }
+.mark, .mark::before, .mark::after { position: absolute; inset: 0; pointer-events: none; }
+.mark::before, .mark::after { opacity: var(--hs, 1); }
+.mark::after { z-index: 1; }
+.hov img { transition: translate .12s, filter .12s; }
+/* four claws that grip the item by its corners */
+[data-hover=claws] .mark::after { content: ''; --l: linear-gradient(135deg, #dcd483, var(--hc) 45%, var(--hc));
+  background: var(--l) 0 0 / 10px 3px, var(--l) 0 0 / 3px 10px, var(--l) 100% 0 / 10px 3px, var(--l) 100% 0 / 3px 10px, var(--l) 0 100% / 10px 3px, var(--l) 0 100% / 3px 10px, var(--l) 100% 100% / 10px 3px, var(--l) 100% 100% / 3px 10px;
+  background-repeat: no-repeat; filter: drop-shadow(0 0 1px #000000) drop-shadow(0 2px 1px #000000); animation: grip calc(.9s / var(--hv, 1)) ease-in-out infinite alternate; }
+@keyframes grip { from { inset: -5px; } to { inset: -1px; } }
+/* the small gold molding of the buttons */
+[data-hover=frame] .mark::after { content: ''; inset: -6px; border: 14px solid; border-image: var(--rimhot) 14 / 14px repeat; filter: drop-shadow(0 2px 2px #000000); }
+[data-hover=frame] .mark::before { content: ''; background: radial-gradient(farthest-corner, var(--hc), transparent 90%); }
+/* a line around the item's own shape */
+[data-hover=outline] .hov img, .hov[data-hover=outline] img { --w: calc(2px * var(--hs, 1)); filter: drop-shadow(var(--w) 0 0 var(--hc)) drop-shadow(calc(-1 * var(--w)) 0 0 var(--hc)) drop-shadow(0 var(--w) 0 var(--hc)) drop-shadow(0 calc(-1 * var(--w)) 0 var(--hc)); }
+/* firelight from below */
+[data-hover=torch] .hov { --own: #c27638; }
+[data-hover=torch] .mark::before { content: ''; background: radial-gradient(75% 95% at 50% 105%, #dcd483, var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
+[data-hover=torch] .hov img { filter: brightness(1.2); }
+@keyframes flicker { 0%, 100% { filter: brightness(1); } 13% { filter: brightness(.72); } 21% { filter: brightness(1.08); } 38% { filter: brightness(.85); } 47% { filter: brightness(1.15); } 64% { filter: brightness(.78); } 80% { filter: brightness(1.05); } }
+/* picked up a little, with its shadow left on the stone */
+[data-hover=lift] .hov img { translate: 0 calc(-6px * var(--hs, 1)); filter: brightness(1.15) drop-shadow(0 calc(8px * var(--hs, 1)) 2px #000000); }
+[data-hover=lift] .mark::before { content: ''; box-shadow: inset 0 0 0 1px var(--hc), inset 0 0 12px #000000; }
+/* light that runs over the item and only the item */
+[data-hover=glint] .hov { --own: #ffffff; }
+[data-hover=glint] .mark::after { content: ''; background: linear-gradient(115deg, transparent 42%, var(--hc) 49%, #ffffff 51%, transparent 58%) 100% 0 / 300% 100% no-repeat; -webkit-mask: var(--pic) center / var(--picw) no-repeat; mask: var(--pic) center / var(--picw) no-repeat; animation: glint calc(1.6s / var(--hv, 1)) linear infinite; }
+[data-hover=glint] .mark::before { content: ''; background: radial-gradient(closest-side, var(--hc), transparent); opacity: calc(var(--hs, 1) * .3); }
+@keyframes glint { 0% { background-position: 100% 0; } 70%, 100% { background-position: 0 0; } }
+/* the rim of the cell glows and burns its way around */
+[data-hover=ember] .hov { --own: #c27638; }
+[data-hover=ember] .mark::after { content: ''; inset: -2px; padding: 3px; background: conic-gradient(from var(--turn), #5b2c2d, var(--hc) 25%, #dcd483 45%, #5b2c2d 50%, var(--hc) 75%, #dcd483 95%, #5b2c2d);
+  -webkit-mask: linear-gradient(#000000 0 0) content-box exclude, linear-gradient(#000000 0 0); mask: linear-gradient(#000000 0 0) content-box exclude, linear-gradient(#000000 0 0); animation: turn calc(2.4s / var(--hv, 1)) linear infinite; }
+[data-hover=ember] .mark::before { content: ''; box-shadow: 0 0 9px 1px var(--hc), inset 0 0 9px var(--hc); }
+@keyframes turn { to { --turn: 360deg; } }
+/* the cell sinks into the stone */
+[data-hover=press] .hov { --own: #927870; }
+[data-hover=press] .mark::before { content: ''; background: linear-gradient(#000000, transparent 130%); box-shadow: inset 0 4px 7px #000000, inset 3px 3px 0 #000000, inset -2px -2px 0 var(--hc), 0 0 0 1px #000000; }
+[data-hover=press] .hov img { translate: 0 1px; filter: brightness(1.25); }
+/* blood wells up behind it */
+[data-hover=blood] .hov { --own: #8c3638; }
+[data-hover=blood] .mark { overflow: hidden; }
+[data-hover=blood] .mark::before { content: ''; top: 30%; background: radial-gradient(circle at 8px 9px, var(--hc) 8px, transparent 9px) 0 0 / 16px 9px repeat-x, linear-gradient(var(--hc), #2b2223) 0 8px no-repeat; filter: drop-shadow(0 -1px 0 #c77158); animation: well calc(.5s / var(--hv, 1)) ease-out, wash calc(1.8s / var(--hv, 1)) linear infinite; }
+[data-hover=blood] .hov img { filter: brightness(1.12) drop-shadow(0 1px 1px #000000); }
+@keyframes well { from { top: 100%; } }
+@keyframes wash { to { background-position: 16px 0, 0 8px; } }
+/* a circle of runes turns under it */
+[data-hover=rune] .hov { --own: #7cb6cb; }
+[data-hover=rune] .mark::before { content: ''; inset: auto; left: 50%; top: 50%; width: var(--ring); height: var(--ring); margin: calc(var(--ring) / -2) 0 0 calc(var(--ring) / -2); border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 66%, var(--hc) 67% 72%, transparent 73% 92%, var(--hc) 93% 98%, transparent 99%), repeating-conic-gradient(var(--hc) 0 7deg, transparent 7deg 16deg, var(--hc) 16deg 19deg, transparent 19deg 30deg), radial-gradient(closest-side, var(--hc), transparent);
+  -webkit-mask: radial-gradient(closest-side, #000000 40%, transparent 60% 64%, #000000 65%); mask: radial-gradient(closest-side, transparent 64%, #000000 65%); filter: drop-shadow(0 0 3px var(--hc)); animation: spin calc(7s / var(--hv, 1)) linear infinite; }
+[data-hover=rune] .hov img { filter: brightness(1.15) drop-shadow(0 0 3px var(--hc)); }
+@keyframes spin { to { rotate: 360deg; } }
+
 /* dev panel: plain system text, so it stays readable whatever font is being tried */
 #dev { position: fixed; left: 10px; top: 64px; z-index: 11; width: 588px; max-width: calc(100vw - 20px); max-height: calc(100vh - 80px); display: grid; grid-template: auto minmax(0, 1fr) / 78px minmax(0, 1fr); gap: 0 10px; padding: 0 10px 0 0;
   background: #161314; color: #edf5f4; border: 1px solid #5b6073; font: 13px/18px system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant-caps: normal; }
@@ -348,6 +409,17 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev [data-page=post] .pick { grid-template-columns: 96px 1fr; margin: 2px 0; }
 #dev select { min-width: 0; font: inherit; padding: 2px 4px; color: #edf5f4; background: #303842; border: 1px solid #5b6073; }
 
+/* the Hover tab */
+#dev .hovers { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#dev .hovers button { padding: 14px 4px 5px; background: #2b2223; text-align: center; overflow: hidden; }
+#dev .hovers button:hover { background: #453624; }
+#dev .hovers button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
+#dev .hovers .show { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 14px; }
+#dev .hovers small { font-size: 12px; color: #ced4da; }
+#dev .cell { --ring: 38px; position: relative; flex: none; width: 32px; height: 32px; background: var(--t_cell40) 0 0 / 256px; image-rendering: pixelated; isolation: isolate; }
+#dev .cell.big { --ring: 77px; width: 64px; height: 64px; }
+#dev .cell img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
 /* the World and Loot tabs */
 #dev.slim { width: clamp(392px, 100vw - 888px, 470px); }      /* the map is next to it */
 #dev.slim .caps button { padding-left: 3px; padding-right: 3px; }
@@ -426,7 +498,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #fx-vig { background: radial-gradient(farthest-corner, transparent var(--from), #000000); }
 #fx-tube { border-radius: var(--r); box-shadow: 0 0 0 200px #000000, inset 0 0 calc(var(--r) / 2) #000000; }
 
-@media (prefers-reduced-motion: reduce) { #toasts div { animation: none; } #fx-roll { display: none; } #away { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #toasts div { animation: none; } #fx-roll { display: none; } #away { transition: none; } .mark::before, .mark::after { animation: none !important; } }
 
 </style>
 </head>
@@ -615,20 +687,20 @@ function applyDev() {
 const devEl = document.createElement('div');
 devEl.id = 'dev'; devEl.hidden = true;
 devEl.innerHTML = `<div class="bar"><b>Dev</b><span></span><button data-x>Close</button></div>
-  <nav class="rail" aria-label="Dev tabs"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button></nav>
+  <nav class="rail" aria-label="Dev tabs"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="hover">Hover</button><button data-go="world">World</button><button data-go="loot">Loot</button></nav>
   <div class="page" data-page="fonts"><div class="list" tabindex="0" aria-label="Fonts"></div>
   <label>Size <input type="range" min="0.7" max="1.6" step="0.05" data-k="size"><output></output></label>
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
   <div class="caps"><button data-c="0">As typed</button><button data-c="2">Small caps</button><button data-c="1">All caps</button></div>
   <div class="caps"><button data-copy>Copy my pick</button><button data-reset>Reset</button></div>
   <p>Right click a setting to put it back to the default. Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
-  <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="chests" hidden></div><div class="page" data-page="mobs" hidden></div><div class="page" data-page="maps" hidden></div><div class="page" data-page="ui" hidden></div><div class="page" data-page="head" hidden></div><div class="page" data-page="slots" hidden></div><div class="page" data-page="world" hidden></div><div class="page" data-page="loot" hidden></div>`;       // filled in by fx.js, picks.js, racks.js, maps.js, notes.js, heads.js and slots.js
+  <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="chests" hidden></div><div class="page" data-page="mobs" hidden></div><div class="page" data-page="maps" hidden></div><div class="page" data-page="ui" hidden></div><div class="page" data-page="head" hidden></div><div class="page" data-page="slots" hidden></div><div class="page" data-page="hover" hidden></div><div class="page" data-page="world" hidden></div><div class="page" data-page="loot" hidden></div>`;       // filled in by fx.js, picks.js, racks.js, maps.js, notes.js, heads.js and slots.js
 document.body.append(devEl);
 const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
 function devGo(page) {
   for (const p of devEl.querySelectorAll('.page')) p.hidden = p.dataset.page !== page;
   setTimeout(followDev); devEl.classList.toggle('slim', page === 'world');
-  devEl.classList.toggle('broad', ['items', 'chests', 'mobs', 'maps', 'ui', 'loot'].includes(page)); if (page === 'ui') loadUI(); if (page === 'maps') drawMaps(); if (page === 'mobs') drawMobs(); devEl.classList.toggle('mid', page === 'head'); if (page === 'items') loadPicks(); if (page === 'head') setTimeout(openHead); if (page === 'slots') drawSlots();
+  devEl.classList.toggle('broad', ['items', 'chests', 'mobs', 'maps', 'ui', 'loot', 'hover'].includes(page)); if (page === 'ui') loadUI(); if (page === 'maps') drawMaps(); if (page === 'mobs') drawMobs(); devEl.classList.toggle('mid', page === 'head'); if (page === 'items') loadPicks(); if (page === 'head') setTimeout(openHead); if (page === 'slots') drawSlots(); if (page === 'hover') drawHover();
   for (const b of devEl.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === page);
   devEl.querySelector('.bar span').style.visibility = page === 'fonts' ? '' : 'hidden';     // still pushes Close to the edge
 }
@@ -4964,8 +5036,12 @@ for (const el of [$('bag'), $('doll')]) {
     if (held) return hideTip();
     const s = slotAt(e), it = s ? S.gear[s] : el === $('bag') ? bagAt(e) : null;
     if (!it) return hideTip();
+    if (it === hov) return;                                   // it stays where it is while the mouse moves around on the item
     const act = it.t === 'g' ? (s ? 'Right click: take off' : 'Right click: wear') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
-    showTip(it, e.clientX, e.clientY, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
+    hideTip(); hov = it;
+    const on = markHover(); if (!on) return;
+    showTip(it, 0, 0, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
+    stickTip(on.getBoundingClientRect());
   });
   el.addEventListener('pointerleave', hideTip);
 }
@@ -5019,6 +5095,7 @@ function showBag() {
   put($('gamble'), 'textContent', `Gamble ${gamblePrice()}`);
   put($('hint'), 'textContent', arm ? `Click the gear to use ${nameOf(arm)} on. Esc to cancel.` : held ? 'Click to put it down, or click Use or Sell.' : 'Click or drag to move. Right click to use.');
   if (lastMove) moveHeld(lastMove);
+  if (hov) { const on = markHover(); if (on) stickTip(on.getBoundingClientRect()); else hideTip(); }
 }
 
 function tipBody(it, worn, keys) {
@@ -5034,16 +5111,43 @@ function tipBody(it, worn, keys) {
   if (keys) out.push(`<p class="k">${keys}</p>`);
   return `<div style="--rb:${RARITY[r].back}">${out.join('')}</div>`;
 }
+// The item under the mouse in the bag or on the doll. How it is marked is up to style.css (.hov) and the Hover tab (hover.js).
+let hov = null;
+function dressHover(el, it) {                            // what the markers need to know about an item
+  const im = artOf(it).img, shrunk = cell === 24 && !el.closest('#dev') ? 0.75 : 1;
+  el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
+  el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
+  if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
+  const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
+}
+function markHover() {
+  for (const e of $('right').querySelectorAll('.hov')) { e.classList.remove('hov'); e.querySelector('.mark')?.remove(); e.style.removeProperty('--pic'); }
+  const i = S.bag.indexOf(hov), s = hov && Object.keys(SLOTS).find(k => S.gear[k] === hov), el = i >= 0 ? $('bag').children[i] : s ? slotEls[s] : null;
+  if (!hov || !el) return null;
+  dressHover(el, hov);
+  return el;
+}
+function tipRoom() {                                     // stays inside the 720p frame too
+  const b = document.body.getBoundingClientRect();
+  return [Math.max(0, b.left) + 4, Math.max(0, b.top) + 4, Math.min(innerWidth, b.right) - 4, Math.min(innerHeight, b.bottom) - 4];
+}
+function stickTip(r) {                                   // over the item, else under it, else beside it: never on top of it
+  const t = $('tip'); t.style.flexDirection = 'row-reverse';      // what you are wearing goes to the left of it
+  const w = t.offsetWidth, h = t.offsetHeight, [L, T, R, B] = tipRoom(), gap = 8;
+  let x = r.left + r.width / 2 + t.firstChild.offsetWidth / 2 - w, y = r.top - h - gap;
+  if (y < T) y = r.bottom + gap;
+  if (y + h > B) { y = r.top + r.height / 2 - h / 2; x = r.left - w - gap; if (x < L) x = r.right + gap; }
+  t.style.left = Math.round(clamp(x, L, Math.max(L, R - w))) + 'px'; t.style.top = Math.round(clamp(y, T, Math.max(T, B - h))) + 'px';
+}
 function showTip(it, x, y, keys, compare = true) {
   const t = $('tip'), worn = compare && it.t === 'g' && !Object.values(S.gear).includes(it) && S.gear[slotFor(it)];
   t.innerHTML = tipBody(it, false, keys) + (worn ? tipBody(worn, true) : '');
-  t.hidden = false;
-  const w = t.offsetWidth, h = t.offsetHeight;
-  const b = document.body.getBoundingClientRect(), L = Math.max(0, b.left), T = Math.max(0, b.top), R = Math.min(innerWidth, b.right), B = Math.min(innerHeight, b.bottom);      // stays inside the 720p frame too
-  t.style.left = clamp(x + 18 + w > R ? x - w - 14 : x + 18, L + 4, Math.max(L + 4, R - w - 4)) + 'px';
-  t.style.top = clamp(y - h / 2, T + 4, Math.max(T + 4, B - h - 4)) + 'px';
+  t.hidden = false; t.style.flexDirection = '';
+  const w = t.offsetWidth, h = t.offsetHeight, [L, T, R, B] = tipRoom();
+  t.style.left = clamp(x + 18 + w > R + 4 ? x - w - 14 : x + 18, L, Math.max(L, R - w)) + 'px';
+  t.style.top = clamp(y - h / 2, T, Math.max(T, B - h)) + 'px';
 }
-function hideTip() { $('tip').hidden = true; }
+function hideTip() { $('tip').hidden = true; if (hov) { hov = null; markHover(); } }
 
 // ---------------------------------------------------------------- e-peen monument
 const priceOf = p => Object.entries(p.cost).map(([k, n]) => [ITEM[k], Math.round(n * GROWTH ** (S.made[p.id] || 0))]);
@@ -5805,6 +5909,58 @@ addEventListener('keydown', e => {
   moveSlot(SL.sel, ...to);
 });
 oldSlots(); drawSlots();
+
+// The Hover tab of the dev panel: how an item in the inventory is marked while the mouse is on it.
+// The looks themselves are in style.css under "hover markers", one block per name in HOVERS. Copy gives the line for HOVER_START.
+const HOVER_KEY = 'chestnut.hover', hoverPage = devEl.querySelector('[data-page=hover]');
+const HOVERS = [['claws', 'Claws'], ['frame', 'Gold frame'], ['outline', 'Outline'], ['torch', 'Torchlight'], ['lift', 'Lifted'], ['glint', 'Glint'], ['ember', 'Embers'], ['press', 'Pressed in'], ['blood', 'Blood'], ['rune', 'Rune circle']];
+const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Rarity'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
+const HOVER_START = { look: 'claws', color: 'own', strength: 1, speed: 1 }, HV = { ...HOVER_START };
+const HOVER_RANGE = { strength: [0.2, 1], speed: [0.25, 3] };
+try {
+  const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || {};
+  if (o.look === 'none' || HOVERS.some(h => h[0] === o.look)) HV.look = o.look;
+  if (HOVER_COLORS.some(c => c[0] === o.color)) HV.color = o.color;
+  for (const [k, [lo, hi]] of Object.entries(HOVER_RANGE)) if (o[k] >= lo && o[k] <= hi) HV[k] = +o[k];
+} catch {}
+hoverPage.innerHTML = `<p>Pick how items in the inventory light up under the mouse. Right click a setting to put it back.</p>
+  <div class="hovers">${HOVERS.map(([k, name]) => `<button data-look="${k}" data-hover="${k}"><span class="show"><span class="cell" data-it="gem"></span><span class="cell big" data-it="hat"></span></span><small>${name}</small></button>`).join('')}</div>
+  <div class="caps"><button data-look="none">No marker</button></div>
+  <h4>Color</h4>
+  <div class="caps">${HOVER_COLORS.map(([k, name]) => `<button data-color="${k}">${name}</button>`).join('')}</div>
+  <label>Strength <input type="range" min="0.2" max="1" step="0.05" data-k="strength"><output></output></label>
+  <label>Speed <input type="range" min="0.25" max="3" step="0.25" data-k="speed"><output></output></label>
+  <div class="caps"><button data-hovercopy>Copy settings</button></div>`;
+const hoverText = () => `Chest Nut hover: ${HV.look}, color ${HV.color}, strength ${HV.strength}, speed ${HV.speed}`;
+function applyHover() {
+  $('right').dataset.hover = HV.look;
+  for (const el of [$('right'), hoverPage]) { el.dataset.hcolor = HV.color; el.style.setProperty('--hs', HV.strength); el.style.setProperty('--hv', HV.speed); }
+  for (const b of hoverPage.querySelectorAll('[data-look]')) b.setAttribute('aria-pressed', b.dataset.look === HV.look);
+  for (const b of hoverPage.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', b.dataset.color === HV.color);
+  for (const i of hoverPage.querySelectorAll('input')) { i.value = HV[i.dataset.k]; i.nextElementSibling.textContent = Math.round(HV[i.dataset.k] * 100) + '%'; }
+}
+function setHover(change) { Object.assign(HV, change); applyHover(); try { localStorage.setItem(HOVER_KEY, JSON.stringify(HV)); } catch {} }
+function drawHover() {                                   // the examples, made when the tab is first opened
+  for (const c of hoverPage.querySelectorAll('.cell:empty')) {
+    const it = c.dataset.it === 'gem' ? { t: 'm', id: 'lava', n: 1 } : { t: 'g', id: 'cone', n: 1, r: 4, a: [] };
+    const im = document.createElement('img'); im.alt = ''; im.src = artOf(it).url; c.append(im); dressHover(c, it);
+  }
+}
+hoverPage.addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b && b.dataset; if (!b) return;
+  if (d.look) setHover({ look: d.look });
+  if (d.color) setHover({ color: d.color });
+  if ('hovercopy' in d) {
+    const t = hoverText(), done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy settings'; }, 1500); };
+    navigator.clipboard ? navigator.clipboard.writeText(t).then(done, () => prompt('Copy this:', t)) : prompt('Copy this:', t);
+  }
+});
+hoverPage.addEventListener('input', e => { if (e.target.dataset.k) setHover({ [e.target.dataset.k]: +e.target.value }); });
+hoverPage.addEventListener('contextmenu', e => {
+  const k = e.target.closest('label')?.querySelector('input').dataset.k || (e.target.closest('[data-color]') && 'color') || (e.target.closest('[data-look]') && 'look');
+  if (k) setHover({ [k]: HOVER_START[k] });
+});
+applyHover();
 
 // The World tab of the dev panel: the zones on the map, how they look and who lives there. The Loot tab: loot sets and which
 // chests have them. Both change WORLD (world.js) and the running game right away, and stay in this browser.

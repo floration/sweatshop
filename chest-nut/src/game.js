@@ -1100,8 +1100,12 @@ for (const el of [$('bag'), $('doll')]) {
     if (held) return hideTip();
     const s = slotAt(e), it = s ? S.gear[s] : el === $('bag') ? bagAt(e) : null;
     if (!it) return hideTip();
+    if (it === hov) return;                                   // it stays where it is while the mouse moves around on the item
     const act = it.t === 'g' ? (s ? 'Right click: take off' : 'Right click: wear') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
-    showTip(it, e.clientX, e.clientY, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
+    hideTip(); hov = it;
+    const on = markHover(); if (!on) return;
+    showTip(it, 0, 0, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
+    stickTip(on.getBoundingClientRect());
   });
   el.addEventListener('pointerleave', hideTip);
 }
@@ -1155,6 +1159,7 @@ function showBag() {
   put($('gamble'), 'textContent', `Gamble ${gamblePrice()}`);
   put($('hint'), 'textContent', arm ? `Click the gear to use ${nameOf(arm)} on. Esc to cancel.` : held ? 'Click to put it down, or click Use or Sell.' : 'Click or drag to move. Right click to use.');
   if (lastMove) moveHeld(lastMove);
+  if (hov) { const on = markHover(); if (on) stickTip(on.getBoundingClientRect()); else hideTip(); }
 }
 
 function tipBody(it, worn, keys) {
@@ -1170,16 +1175,43 @@ function tipBody(it, worn, keys) {
   if (keys) out.push(`<p class="k">${keys}</p>`);
   return `<div style="--rb:${RARITY[r].back}">${out.join('')}</div>`;
 }
+// The item under the mouse in the bag or on the doll. How it is marked is up to style.css (.hov) and the Hover tab (hover.js).
+let hov = null;
+function dressHover(el, it) {                            // what the markers need to know about an item
+  const im = artOf(it).img, shrunk = cell === 24 && !el.closest('#dev') ? 0.75 : 1;
+  el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
+  el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
+  if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
+  const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
+}
+function markHover() {
+  for (const e of $('right').querySelectorAll('.hov')) { e.classList.remove('hov'); e.querySelector('.mark')?.remove(); e.style.removeProperty('--pic'); }
+  const i = S.bag.indexOf(hov), s = hov && Object.keys(SLOTS).find(k => S.gear[k] === hov), el = i >= 0 ? $('bag').children[i] : s ? slotEls[s] : null;
+  if (!hov || !el) return null;
+  dressHover(el, hov);
+  return el;
+}
+function tipRoom() {                                     // stays inside the 720p frame too
+  const b = document.body.getBoundingClientRect();
+  return [Math.max(0, b.left) + 4, Math.max(0, b.top) + 4, Math.min(innerWidth, b.right) - 4, Math.min(innerHeight, b.bottom) - 4];
+}
+function stickTip(r) {                                   // over the item, else under it, else beside it: never on top of it
+  const t = $('tip'); t.style.flexDirection = 'row-reverse';      // what you are wearing goes to the left of it
+  const w = t.offsetWidth, h = t.offsetHeight, [L, T, R, B] = tipRoom(), gap = 8;
+  let x = r.left + r.width / 2 + t.firstChild.offsetWidth / 2 - w, y = r.top - h - gap;
+  if (y < T) y = r.bottom + gap;
+  if (y + h > B) { y = r.top + r.height / 2 - h / 2; x = r.left - w - gap; if (x < L) x = r.right + gap; }
+  t.style.left = Math.round(clamp(x, L, Math.max(L, R - w))) + 'px'; t.style.top = Math.round(clamp(y, T, Math.max(T, B - h))) + 'px';
+}
 function showTip(it, x, y, keys, compare = true) {
   const t = $('tip'), worn = compare && it.t === 'g' && !Object.values(S.gear).includes(it) && S.gear[slotFor(it)];
   t.innerHTML = tipBody(it, false, keys) + (worn ? tipBody(worn, true) : '');
-  t.hidden = false;
-  const w = t.offsetWidth, h = t.offsetHeight;
-  const b = document.body.getBoundingClientRect(), L = Math.max(0, b.left), T = Math.max(0, b.top), R = Math.min(innerWidth, b.right), B = Math.min(innerHeight, b.bottom);      // stays inside the 720p frame too
-  t.style.left = clamp(x + 18 + w > R ? x - w - 14 : x + 18, L + 4, Math.max(L + 4, R - w - 4)) + 'px';
-  t.style.top = clamp(y - h / 2, T + 4, Math.max(T + 4, B - h - 4)) + 'px';
+  t.hidden = false; t.style.flexDirection = '';
+  const w = t.offsetWidth, h = t.offsetHeight, [L, T, R, B] = tipRoom();
+  t.style.left = clamp(x + 18 + w > R + 4 ? x - w - 14 : x + 18, L, Math.max(L, R - w)) + 'px';
+  t.style.top = clamp(y - h / 2, T, Math.max(T, B - h)) + 'px';
 }
-function hideTip() { $('tip').hidden = true; }
+function hideTip() { $('tip').hidden = true; if (hov) { hov = null; markHover(); } }
 
 // ---------------------------------------------------------------- e-peen monument
 const priceOf = p => Object.entries(p.cost).map(([k, n]) => [ITEM[k], Math.round(n * GROWTH ** (S.made[p.id] || 0))]);

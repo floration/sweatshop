@@ -88,6 +88,9 @@ ART, FONT AND COLORS
   positions gives one line per slot, the x and y for SLOTS in src\gear.js.
   They sit on a 10 x 6 grid and neighbors share the frame between them, so 2 x 3
   rings are exactly as big as the body slot.
+  Its Hover tab has 10 ways to mark the item under the mouse in the inventory, with
+  color, strength and speed. Copy settings gives the values for HOVER_START in
+  src\hover.js, the looks are in src\style.css under "hover markers".
   Its Chests tab shows all 39 chests the tower is made of. Click one to keep it
   out of the tower, "Only this one" in its note fills the tower with it. The first
   five are in tools\render.py, 34 more in tools\chests_more.py ("-- chests" draws

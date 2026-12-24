@@ -41,7 +41,13 @@ ready.then(async ok => {
   if (scene === 'zonenew') { openAtlas(); hintAtlas('woods'); }
   if (scene === 'zonedev') { WD.node = 'temple'; devGo('world'); toggleDev(true); }
   if (/^loot/.test(scene)) { WD.look = scene === 'lootdev' ? '_strongbox' : '_geode'; WD.set = scene === 'lootdev' ? 'armory' : 'gems'; WD.group = scene === 'lootdev' ? 'Anything' : 'Gems'; devGo('loot'); toggleDev(true); if (scene === 'lootlow') setTimeout(() => { lootPage.querySelector('.main').scrollTop = 1e5; }); }
-  if (scene === 'order') {                              // the loot without its labels, some of it around the crates
+  if (scene === 'hoverbig') { devGo('hover'); toggleDev(true); devEl.style.cssText = 'top:0;left:0;zoom:2;max-height:none'; }
+  if (scene === 'hoverdev' || scene === 'hoverbag') {   // the Hover tab, and an item in the bag with its marker and description
+    dress(); stuff(); const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 8, y: 5 })); showBag();
+    const r = $('bag').getBoundingClientRect(); $('bag').dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 8.5 * cell, clientY: r.top + 5.5 * cell, bubbles: true }));
+    if (scene === 'hoverdev') { devGo('hover'); toggleDev(true); }
+  }
+  if (scene === 'order') {                             // the loot without its labels, some of it around the crates
     S.wait = 539; for (let i = 0; i < 45; i++) { popAny(); step(1); } step(80);
     props.filter(p => p.solid).forEach((p, i) => { for (const [dx, dy] of [[-0.5, -p.im.height * 0.7], [0.6, -p.im.height * 0.5], [0.2, p.fr / 2 + 6]]) { lay(makeGear(i % 4, 9), 0, 0, true); const g = G[G.length - 1]; g.x = (p.x + dx * p.r - FL) / FW; g.y = (p.y + dy) / H; } });
     $('toasts').innerHTML = ''; fxWorld('As is'); $('names').click();
@@ -470,6 +476,25 @@ ready.then(async ok => {
       check(`hiding the labels shows every item (${some}, then ${all.length})`, some < 200 && all.length === 200 && itemAt(px, py) === top && parse(packed()).bare === 1);
       cv.dispatchEvent(new PointerEvent('pointerdown', at(cv, px, py))); cv.dispatchEvent(new PointerEvent('pointerup', at(cv, 0, 0)));
       check('and a click picks it up', !G.includes(top) && G.length === 199); $('names').click(); step(2); check('labels come back', !S.bare && labelAt(...(l => [l.x + 5, l.y + 5])(rows.flat()[0].lab)) === rows.flat()[0]);
+    }
+
+    // the description sticks to the item, never covers it, and the item is marked
+    {
+      const over = (el, x, y) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + x, clientY: r.top + y, bubbles: true })); };
+      const tip = $('tip'), spot = () => tip.style.left + ' ' + tip.style.top, marked = () => $('right').querySelectorAll('.hov').length, bad = [];
+      S.gear = { head: makeGear(4, 20, 'cone') }; S.bag = []; cachedStats = null;
+      for (const [x, y] of [[0, 0], [10, 0], [0, 6], [10, 6], [5, 3]]) S.bag.push(Object.assign(makeGear(4, 20, 'cone'), { x, y })); showBag();
+      for (const it of S.bag) {
+        over($('bag'), (it.x + 0.2) * cell, (it.y + 0.2) * cell); const a = spot(); over($('bag'), (it.x + 1.8) * cell, (it.y + 1.8) * cell);
+        const t = tip.getBoundingClientRect(), r = $('bag').children[S.bag.indexOf(it)].getBoundingClientRect();
+        if (tip.hidden || a !== spot() || marked() !== 1 || (t.left < r.right && t.right > r.left && t.top < r.bottom && t.bottom > r.top) || t.left < 0 || t.top < 0 || t.right > innerWidth || t.bottom > innerHeight) bad.push([it.x, it.y]);
+      }
+      check('descriptions stick to the item and never cover it' + (bad.length ? ': ' + bad.join(' ') : ''), !bad.length);
+      showBag(); check('the marker survives the bag being drawn again', marked() === 1 && !tip.hidden); S.bag.pop(); showBag(); check('both go when the item is gone', !marked() && tip.hidden);
+      over(slotEls.head, 9, 9); check('worn gear too', slotEls.head.classList.contains('hov') && !tip.hidden); $('doll').dispatchEvent(new PointerEvent('pointerleave')); check('and off again', !marked() && tip.hidden);
+      devGo('hover'); const all = [...hoverPage.querySelectorAll('.hovers button')], looks = new Set(all.map(b => { b.click(); const g = p => { const s = getComputedStyle(b.querySelector('.mark'), p); return [s.content, s.backgroundImage, s.borderImageSource.length, s.boxShadow].join(); }; return $('right').dataset.hover === b.dataset.look && g('::before') + g('::after') + getComputedStyle(b.querySelector('img')).filter; }));
+      check(`10 hover markers, all different (${looks.size})`, all.length === 10 && looks.size === 10 && !looks.has(false));
+      all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
 
     // moving things with the pointer
