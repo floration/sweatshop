@@ -33,7 +33,8 @@ struct Renderer {
   VkPhysicalDeviceMemoryProperties mp; VkFormat fmt; VkPipelineLayout pl; VkPipeline pipe; VkDescriptorSetLayout dsl; VkDescriptorSet set;
   VkCommandPool pool; VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
   std::vector<VkImage> imgs; std::vector<VkImageView> views; std::vector<VkSemaphore> done;
-  VkImage pic; VkImageView picView;
+  VkImage pic, let; VkImageView picView, letView;      // let = the letters, 2 x
+ 
   struct Frame { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer buf; void* map; } fr[2];
   int fi = 0; bool dirty = false, fresh = true;
 };
@@ -110,8 +111,8 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   uint32_t fn = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(R.pd, R.surf, &fn, 0); std::vector<VkSurfaceFormatKHR> fs(fn); vkGetPhysicalDeviceSurfaceFormatsKHR(R.pd, R.surf, &fn, fs.data()); R.fmt = fs[0].format;
   for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { R.fmt = f.format; break; }
   VkSamplerCreateInfo smi = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO}; smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VkSampler sm; VKC(vkCreateSampler(R.dev, &smi, 0, &sm));
-  VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}; VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; dli.bindingCount = 1; dli.pBindings = &lb; VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}; VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO}; dpi.maxSets = 1; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps; VkDescriptorPool dp; VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &dp));
+  VkDescriptorSetLayoutBinding lb[2] = {{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}, {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}}; VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; dli.bindingCount = 2; dli.pBindings = lb; VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2}; VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO}; dpi.maxSets = 1; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps; VkDescriptorPool dp; VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &dp));
   VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO}; dai.descriptorPool = dp; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl; VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.set));
   VkPushConstantRange pcr = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PresentPC)}; VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO}; pli.setLayoutCount = 1; pli.pSetLayouts = &R.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr; VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.pl));
   VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
@@ -127,19 +128,20 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   for (auto& f : R.fr) {
     VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO}; cai.commandPool = R.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(R.dev, &cai, &f.cb));
     VkFenceCreateInfo fci = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(R.dev, &fci, 0, &f.fence)); VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VKC(vkCreateSemaphore(R.dev, &si, 0, &f.acq));
-    makeBuffer(WW * HH * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, f.buf, &f.map);
+    makeBuffer(WW * HH * 4 * 5, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, f.buf, &f.map);
   }
-  makeImage(WW, HH, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, R.pic, R.picView);
-  VkDescriptorImageInfo ii = {sm, R.picView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}; VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = R.set; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(R.dev, 1, &w, 0, 0);
+  makeImage(WW, HH, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, R.pic, R.picView); makeImage(WW * 2, HH * 2, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, R.let, R.letView);
+  VkDescriptorImageInfo ii[2] = {{sm, R.picView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {sm, R.letView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}}; VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = R.set; w.descriptorCount = 2; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = ii; vkUpdateDescriptorSets(R.dev, 1, &w, 0, 0);
 }
 // where the picture sits in a window of w x h
 static void fitPicture(float w, float h, float& ox, float& oy, float& sw, float& sh) { float k = fminf(w / WW, h / HH); sw = floorf(WW * k + .5f); sh = floorf(HH * k + .5f); ox = floorf((w - sw) / 2); oy = floorf((h - sh) / 2); }
 
 static void record(VkCommandBuffer cb, Renderer::Frame& f, const uint32_t* px, VkImage dst, VkImageView dv, VkExtent2D e) {
-  memcpy(f.map, px, WW * HH * 4);
-  imgBarrier(cb, R.pic, R.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT); R.fresh = false;
+  memcpy(f.map, px, WW * HH * 4); memcpy((char*)f.map + WW * HH * 4, TXT, sizeof TXT);
+  for (VkImage im : {R.pic, R.let}) imgBarrier(cb, im, R.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT); R.fresh = false;
   VkBufferImageCopy bc = {}; bc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; bc.imageExtent = {(uint32_t)WW, (uint32_t)HH, 1}; vkCmdCopyBufferToImage(cb, f.buf, R.pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
-  imgBarrier(cb, R.pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  bc.bufferOffset = WW * HH * 4; bc.imageExtent = {(uint32_t)WW * 2, (uint32_t)HH * 2, 1}; vkCmdCopyBufferToImage(cb, f.buf, R.let, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+  for (VkImage im : {R.pic, R.let}) imgBarrier(cb, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
   imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
   VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}; ca.imageView = dv; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO}; ri.renderArea = {{0, 0}, e}; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(cb, &ri);

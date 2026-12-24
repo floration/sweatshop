@@ -55,7 +55,12 @@ static Clip CL = {0, 0, WW, HH};
 static void clipTo(const Box& b, int in = 0) { CL = {b.x + in, b.y + in, b.x + b.w - in, b.y + b.h - in}; }
 static void noClip() { CL = {0, 0, WW, HH}; }
 static inline u32 mixc(u32 a, u32 b, int t) { u32 rb = ((a & 0xFF00FF) * (256 - t) + (b & 0xFF00FF) * t) >> 8 & 0xFF00FF, g = ((a & 0xFF00) * (256 - t) + (b & 0xFF00) * t) >> 8 & 0xFF00; return rb | g; }
-static inline void dot(int x, int y, u32 c, int a = 256, int glow = 0) { if (x < CL.x0 || y < CL.y0 || x >= CL.x1 || y >= CL.y1) return; u32& p = PX[y * WW + x]; int g = (int)(p >> 24); g += (glow - g) * a >> 8; p = mixc(p, c, a) | (u32)g << 24; }
+// Letters live on a layer of twice the resolution (color already multiplied by alpha). Whatever is painted later covers them.
+static u32 TXT[WW * 2 * HH * 2]; static u8 TROW[HH];
+static inline u32 fadeT(u32 t, u32 k) { return ((t & 0xFF00FF) * k >> 8 & 0xFF00FF) | ((t >> 8 & 0xFF00FF) * k & 0xFF00FF00); }
+static void clearText() { for (int y = 0; y < HH; y++) if (TROW[y]) { memset(TXT + y * WW * 4, 0, WW * 4 * sizeof(u32)); TROW[y] = 0; } }
+static inline void cover(int x, int y, int a) { u32* t = TXT + y * WW * 4 + x * 2; u32* b = t + WW * 2; if (t[0] | t[1] | b[0] | b[1]) { t[0] = fadeT(t[0], 256 - a); t[1] = fadeT(t[1], 256 - a); b[0] = fadeT(b[0], 256 - a); b[1] = fadeT(b[1], 256 - a); } }
+static inline void dot(int x, int y, u32 c, int a = 256, int glow = 0) { if (x < CL.x0 || y < CL.y0 || x >= CL.x1 || y >= CL.y1) return; if (TROW[y]) cover(x, y, a); u32& p = PX[y * WW + x]; int g = (int)(p >> 24); g += (glow - g) * a >> 8; p = mixc(p, c, a) | (u32)g << 24; }
 static void rect(int x, int y, int w, int h, u32 c, int a = 256, int glow = 0) { for (int j = std::max(y, CL.y0); j < std::min(y + h, CL.y1); j++) for (int i = std::max(x, CL.x0); i < std::min(x + w, CL.x1); i++) dot(i, j, c, a, glow); }
 static void frame(int x, int y, int w, int h, u32 c, int a = 256, int glow = 0) { rect(x + 1, y, w - 2, 1, c, a, glow); rect(x + 1, y + h - 1, w - 2, 1, c, a, glow); rect(x, y + 1, 1, h - 2, c, a, glow); rect(x + w - 1, y + 1, 1, h - 2, c, a, glow); }
 static void line(float x0, float y0, float x1, float y1, u32 c, int a = 256, int glow = 0) { int n = (int)std::max(fabsf(x1 - x0), fabsf(y1 - y0)) + 1; for (int i = 0; i <= n; i++) dot((int)floorf(x0 + (x1 - x0) * i / n + .5f), (int)floorf(y0 + (y1 - y0) * i / n + .5f), c, a, glow); }
@@ -74,28 +79,42 @@ static Pic shrink(const Pic& s, int sx, int sy, int sw, int sh, int w, int h) {
   return o;
 }
 
-// ---------------------------------------------------------------- Determination at 12 px
-struct Font { bool ok = false; int top = 3, adv[95]; u32 rows[95][20]; } FT;
+// ---------------------------------------------------------------- 256 Bytes, with smooth edges, on the text layer
+struct Glyph { int w = 0, h = 0, ox = 0, oy = 0, adv = 0; std::vector<u8> a; };
+static struct { bool ok = false; Glyph g[4][95]; } FT;      // sizes 1 to 4
+static const int EM = 26;      // of size 1, in pixels of the text layer: capitals are 10 canvas pixels tall, small letters 7
 static void loadFont() {
   u32 N; const u8* d = resource(2, N); if (!d) return; DWORD nf = 0; if (!AddFontMemResourceEx((void*)d, N, 0, &nf)) return;
   auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; wchar_t face[64] = {};
   for (u32 i = 0; i < b16(4); i++) { size_t r = 12 + 16 * i; if (memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 so = b16(t + 4); for (u32 k = 0; k < b16(t + 2); k++) { size_t e = t + 6 + 12 * k; if (b16(e + 6) != 1) continue; size_t s = t + so + b16(e + 10); u32 ln = b16(e + 8); if (s + ln > N) continue; bool wide = b16(e) != 1; if (!wide && face[0]) continue; int m = 0; for (u32 q = 0; q < ln && m < 63; q += wide ? 2 : 1) face[m++] = (wchar_t)(wide ? b16(s + q) : d[s + q]); face[m] = 0; } }
-  HFONT f = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 32; bi.bmiHeader.biHeight = -32; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
-  HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); HGDIOBJ ob = SelectObject(dc, bm), of = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, 0); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); FT.ok = !_wcsicmp(got, face);
-  for (int c = 0; c < 95; c++) {
-    memset(bits, 0, 32 * 32 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); int right = 0, top = 99;
-    for (int y = 0; y < 20; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (((u32*)bits)[y * 32 + x] & 0xFFFFFF) { m |= 1u << x; right = std::max(right, x + 1); top = std::min(top, y); } FT.rows[c][y] = m; }
-    FT.adv[c] = right ? std::max((int)sz.cx, right + 1) : (int)sz.cx; if (c == 'H' - 32) FT.top = top;
+  HDC dc = CreateCompatibleDC(0); static const MAT2 one = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; FT.ok = true;
+  for (int k = 0; k < 4; k++) {
+    HFONT f = CreateFontW(-EM * (k + 1), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); HGDIOBJ of = SelectObject(dc, f); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); if (_wcsicmp(got, face)) FT.ok = false;
+    for (int c = 0; c < 95; c++) {
+      Glyph& g = FT.g[k][c]; GLYPHMETRICS m = {}; DWORD n = GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, 0, 0, &one); if (n == GDI_ERROR) { FT.ok = false; continue; } g.adv = m.gmCellIncX; if (!n || !c) continue;
+      std::vector<u8> b(n); GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, n, b.data(), &one); g.w = m.gmBlackBoxX; g.h = m.gmBlackBoxY; g.ox = m.gmptGlyphOrigin.x; g.oy = m.gmptGlyphOrigin.y; g.a.resize(g.w * g.h); int row = (g.w + 3) & ~3;
+      for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) if ((size_t)(y * row + x) < b.size()) g.a[y * g.w + x] = (u8)(255 * powf(std::min<int>(b[y * row + x], 64) / 64.f, .8f) + .5f);
+    }
+    SelectObject(dc, of); DeleteObject(f);
   }
-  SelectObject(dc, of); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+  DeleteDC(dc);
 }
 static const int LH = 13;
-static int textW(const char* s, int k = 1) { int w = 0; for (; *s; s++) if (*s >= 32 && *s < 127) w += FT.adv[*s - 32]; return w * k; }
+static int textW(const char* s, int k = 1) { int w = 0; k = std::max(1, std::min(k, 4)); for (; *s; s++) if (*s >= 32 && *s < 127) w += FT.g[k - 1][*s - 32].adv; return (w + 1) / 2; }
 static int text(int x, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) {      // y = top of the capitals
-  for (; *s; s++) { int g = *s - 32; if (g < 0 || g > 94) continue; for (int r = 0; r < 20; r++) for (u32 m = FT.rows[g][r], i = 0; m; m >>= 1, i++) if (m & 1) { if (k == 1) dot(x + i, y + r - FT.top, c, a, glow); else rect(x + i * k, y + (r - FT.top) * k, k, k, c, a, glow); } x += FT.adv[g] * k; }
-  return x;
+  k = std::max(1, std::min(k, 4)); int X = x * 2, base = y * 2 + 19 * k; u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255;
+  for (; *s; s++) {
+    if (*s < 32 || *s > 126) continue; const Glyph& g = FT.g[k - 1][*s - 32];
+    for (int j = 0; j < g.h; j++) { int py = base - g.oy + j; if (py < CL.y0 * 2 || py >= CL.y1 * 2) continue; TROW[py >> 1] = 1;
+      for (int i = 0; i < g.w; i++) { int px = X + g.ox + i; if (px < CL.x0 * 2 || px >= CL.x1 * 2) continue; u32 v = g.a[j * g.w + i]; if (!v) continue; v = (v + (v >> 7)) * a >> 8; u32& t = TXT[py * WW * 2 + px]; t = fadeT(t, 256 - v) + ((v * 255 >> 8) << 24 | (cr * v >> 8) << 16 | (cg * v >> 8) << 8 | cb * v >> 8);
+        u32& p = PX[(py >> 1) * WW + (px >> 1)]; u32 gl = glow * v >> 8; if (gl > p >> 24) p = (p & 0xFFFFFF) | gl << 24; } }
+    X += g.adv;
+  }
+  return (X + 1) / 2;
 }
 static void textC(int cx, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) { text(cx - (textW(s, k) - k) / 2, y, s, c, glow, k, a); }
+// a label on metal: cut in with a dark edge, so the shine behind it does not get in the way
+static void plaque(int cx, int y, const char* s, u32 c, int glow = 0) { for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) textC(cx + i, y + j, s, 0x08080C, 0, 1, 170); textC(cx, y, s, c, glow); }
 static std::vector<std::string> wrap(const std::string& s, int w) {
   std::vector<std::string> o; std::string ln; size_t i = 0;
   while (i <= s.size()) { size_t j = s.find(' ', i); if (j == std::string::npos) j = s.size(); std::string wd = s.substr(i, j - i), t = ln.empty() ? wd : ln + " " + wd; if (!ln.empty() && textW(t.c_str()) > w) { o.push_back(ln); ln = wd; } else ln = t; i = j + 1; }

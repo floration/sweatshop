@@ -80,3 +80,6 @@ BUILDING
   src/app.h     the pages
   src/audio.h   sound and music
   src/vk.h      Vulkan
+
+FONT
+  256 Bytes by Ray Larabie (Typodermic), CC0. It is drawn on its own layer at twice the resolution of the picture, see src/canvas.h.

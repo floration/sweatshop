@@ -33,7 +33,7 @@ static void bots(const char* name, int p, bool knobs, bool places) {
   fprintf(TF, "BOT %-28s contacts %.1f  steady %.2f  eaten %.2f  blocked %.2f  alone at the gala %d%%\n", name, mt / (float)N, st / (float)N, dm / (float)N, gh / (float)N, solo * 100 / N);
 }
 static int selfTest() {
-  TF = fopen("obj\\test.txt", "w"); if (!TF) return 1; fprintf(TF, "ART %d pictures, font %s\n", (int)ART.size(), FT.ok ? "Determination" : "MISSING"); if (!FT.ok) bad("font");
+  TF = fopen("obj\\test.txt", "w"); if (!TF) return 1; fprintf(TF, "ART %d pictures, font %s\n", (int)ART.size(), FT.ok ? "256 Bytes" : "MISSING"); if (!FT.ok) bad("font");
   for (int i = 0; i < NB; i++) for (auto m : {"idle", "idle2", "blink", "talk", "love", "mad"}) if (!art(std::string(CAST[i].id) + "_" + m).w) bad(std::string("no picture ") + CAST[i].id + m);
   for (int p = 0; p < P_COUNT; p++) if (!art(std::string("bg_") + PLACE_ID[p]).w) bad(PLACE_ID[p]);
   auto chk = [&](const std::string& s, int most, const char* who) { for (char c : s) if (c < 32 || c > 126) { bad(std::string("letter in ") + who + ": " + s); break; } int l = (int)wrap(s, TW_ - 24).size(); if (l > most) bad(std::string("long ") + who + ": " + s); for (auto& w : wrap(s, TW_ - 24)) if (textW(w.c_str()) > TW_ - 24) bad("word too wide: " + w); };

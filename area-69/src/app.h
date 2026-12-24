@@ -79,7 +79,7 @@ static bool button(int id, const char* label, bool on, bool lit) {
   const Box& b = BTN[id]; bool rnd = id >= B_PASS; bool hv = over(b); if (rnd && hv) { int dx = IN_.x - b.x - b.w / 2, dy = IN_.y - b.y - b.h / 2; hv = dx * dx + dy * dy < b.w * b.w / 4; } hv = hv && on; if (hv) { hotNow = id; anyHot = true; } bool dn = hv && IN_.down; int o = dn ? 2 : 0;
   if (dn && !rnd) blit(art("skin_down"), b.x - 1, b.y - 1, b.x - 1, b.y - 1, b.w + 2, b.h + 2);
   if (rnd) lampButton(id, on, hv, dn);
-  else if (label) { u32 c = !on ? 0x55555F : lit ? GRN : hv ? 0xD8FFC8 : BONE; int cx = b.x + b.w / 2, y = b.y + (b.h - 9) / 2 + o / 2 + 1; textC(cx, y + 1, label, 0x08080C); textC(cx, y, label, c, lit || hv ? 130 : 0); }
+  else if (label) { u32 c = !on ? 0x6E6E7A : lit ? GRN : hv ? 0xD8FFC8 : BONE; int cx = b.x + b.w / 2, y = b.y + (b.h - 9) / 2 + o / 2 + 1; plaque(cx, y, label, c, lit || hv ? 130 : 0); }
   else { u32 c = hv ? GRN : 0x1A0C08; int g = hv ? 140 : 0, x = b.x + 3, y = b.y + 2; if (id == B_MINI) rect(x, y + 5, 7, 2, c, 256, g); else if (id == B_FULL) { frame(x, y, 7, 7, c, 256, g); rect(x, y, 7, 2, c, 256, g); } else { line(x, y, x + 6.f, y + 6.f, c, 256, g); line(x, y + 6.f, x + 6.f, y, c, 256, g); line(x + 1.f, y, x + 6.f, y + 5.f, c, 256, g); } }
   if (hv && IN_.press) { held = id; sClick(); } return hv && IN_.rel && held == id;
 }
@@ -239,7 +239,7 @@ static void pageGala() {
 }
 
 static void frameApp(float dt) {
-  gdt = dt; now_ += dt; hotNow = -1; lampId = -1; anyHot = false; talkUpdate(dt); spectrum(dt); noClip(); for (int i = 0; i < WW * HH; i++) PX[i] = 0; actName[0] = actName[1] = 0; actOn[0] = actOn[1] = false; ty = S_TEXT.y + 10; scan(S_TEXT); smallScreens(); int was = tab;
+  gdt = dt; now_ += dt; hotNow = -1; lampId = -1; anyHot = false; talkUpdate(dt); spectrum(dt); noClip(); for (int i = 0; i < WW * HH; i++) PX[i] = 0; clearText(); actName[0] = actName[1] = 0; actOn[0] = actOn[1] = false; ty = S_TEXT.y + 10; scan(S_TEXT); smallScreens(); int was = tab;
   switch (tab) { case T_SCAN: pageScan(); break; case T_CHAT: pageChat(); break; case T_DATE: pageDate(); break; case T_ME: pageMe(); break; case T_SLEEP: pageSleep(); break; case T_HELP: pageHelp(); break; case T_ALBUM: pageAlbum(); break; case T_MATCH: pageMatch(); break; case T_GALA: pageGala(); break; }
   if (tab != was) { actName[0] = actName[1] = 0; actOn[0] = actOn[1] = false; } list(); actClick[0] = actClick[1] = false; noClip(); blit(art("skin"), 0, 0, 0, 0, WW, HH);
   for (int y = 0; y < 24; y++) for (int x = 380; x < 586; x++) { u32& p = PX[y * WW + x]; int g = p >> 8 & 255, r = p >> 16 & 255; if (g > 130 && g > r + 50) p = (p & 0xFFFFFF) | 110u << 24; }      // the name is a lamp
@@ -249,6 +249,6 @@ static void frameApp(float dt) {
   bool side = !onDate; if (button(B_HELP, "HELP", side, tab == T_HELP)) { if (tab == T_HELP) go(back_); else { if (tab != T_ALBUM) back_ = tab; go(T_HELP); } } if (button(B_ALBUM, "ALBUM", side, tab == T_ALBUM)) { if (tab == T_ALBUM) go(back_); else { if (tab != T_HELP) back_ = tab; go(T_ALBUM); } }
   for (int k = 0; k < 2; k++) actClick[k] = button(B_ACT1 + k, actName[k] ? actName[k] : "", actName[k] && actOn[k], false) || (k == 1 && IN_.key == VK_RETURN && actName[1] && actOn[1] && tab != T_ME);
   bool sw = tab == T_SCAN && !GM.queue.empty() && !slideAct; if (button(B_PASS, 0, sw, false) || (sw && IN_.key == VK_LEFT)) act_(0); if (button(B_BEAM, 0, sw && GM.charge > 0, false) || (sw && IN_.key == VK_UP)) act_(2); if (button(B_LIKE, 0, sw, false) || (sw && IN_.key == VK_RIGHT)) act_(1);
-  if (button(B_MINI, 0, true, false)) wantMini = true; if (button(B_FULL, 0, true, false)) wantSize = true; if (button(B_CLOSE, 0, true, false)) wantClose = true; sliders(); textC(43, 149, "VOL", 0x0A0A0E); textC(43, 148, "VOL", BONE); textC(182, 149, "MUS", 0x0A0A0E); textC(182, 148, "MUS", BONE);
+  if (button(B_MINI, 0, true, false)) wantMini = true; if (button(B_FULL, 0, true, false)) wantSize = true; if (button(B_CLOSE, 0, true, false)) wantClose = true; sliders(); plaque(43, 148, "VOL", BONE); plaque(182, 148, "MUS", BONE);
   if (hotNow != hotLast) { hotLast = hotNow; if (hotNow >= 0) sHover(); } if (IN_.rel) held = -1; IN_.press = IN_.rel = false; IN_.wheel = 0; IN_.key = 0; IN_.ch = 0;
 }
