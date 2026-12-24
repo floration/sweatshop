@@ -1,8 +1,12 @@
 // Wearable loot: bases with a size in bag cells, affixes, names, orbs.
+// The places can be dragged around in the dev panel's Slots tab, its Copy button gives the x and y for here.
 const SLOTS = {   // slot id: name, kind of gear, place on the doll in cells (x y w h)
   weapon: ['Weapon', 'weapon', 0, 1.5, 2, 3], off: ['Off hand', 'off', 10, 1.5, 2, 3],
-  head: ['Head', 'head', 5, 0, 2, 2], neck: ['Neck', 'neck', 8, 0.35, 1, 1], body: ['Body', 'body', 5, 2.4, 2, 3],
-  ring1: ['Ring', 'ring', 3, 0.35, 1, 1], ring2: ['Ring', 'ring', 3, 1.75, 1, 1],
+  head: ['Head', 'head', 5, 0, 2, 2], neck: ['Neck', 'neck', 8, 0.1, 1, 1], body: ['Body', 'body', 5, 2.4, 2, 3],
+  ring1: ['Ring', 'ring', 3, 0.1, 1, 1], ring2: ['Ring', 'ring', 3, 1.6, 1, 1],
+  ring3: ['Ring', 'ring', 8, 1.6, 1, 1], ring4: ['Ring', 'ring', 9.4, 0.1, 1, 1],
+  ring5: ['Ring', 'ring', 0.2, 5.8, 1, 1], ring6: ['Ring', 'ring', 1.6, 5.8, 1, 1], ring7: ['Ring', 'ring', 3, 5.8, 1, 1],
+  ring8: ['Ring', 'ring', 8, 5.8, 1, 1], ring9: ['Ring', 'ring', 9.4, 5.8, 1, 1], ring10: ['Ring', 'ring', 10.8, 5.8, 1, 1],
   hands: ['Hands', 'hands', 2.5, 3.2, 2, 2], feet: ['Feet', 'feet', 7.5, 3.2, 2, 2], belt: ['Belt', 'belt', 5, 5.8, 2, 1],
 };
 // The picture is art/g_<id>.png, 32 pixels per bag cell. Some ids are older than what they name
@@ -114,7 +118,7 @@ function rollAffixes(r, lvl) {
   return out;
 }
 const KINDS = [...new Set(BASES.map(b => b.kind))];
-const anyBase = () => {   // rings fill two slots, so they come up twice as often as any other kind
+const anyBase = () => {   // rings fill ten slots, they come up twice as often as any other kind
   const k = Math.floor(Math.random() * (KINDS.length + 1)), kind = KINDS[k] || 'ring', of = BASES.filter(b => b.kind === kind);
   return of[Math.floor(Math.random() * of.length)].id;
 };

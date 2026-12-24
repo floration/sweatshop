@@ -272,7 +272,7 @@ function sortBag() {
 
 function slotFor(it) {
   const fit = Object.keys(SLOTS).filter(s => SLOTS[s][1] === BASE[it.id].kind);
-  return fit.find(s => !S.gear[s]) || fit[0];
+  return fit.find(s => !S.gear[s]) || fit.reduce((a, b) => S.gear[b].r < S.gear[a].r ? b : a);      // all ten rings on: the most common one goes
 }
 function wear(it, slot) {    // returns what was worn there before
   const old = S.gear[slot] || null;
@@ -935,9 +935,10 @@ const slotEls = {};
 for (const s in SLOTS) {
   const [name, , x, y, w, h] = SLOTS[s], d = document.createElement('div');
   d.className = 'slot'; d.dataset.slot = s;
-  d.style.cssText = `left:calc(var(--c)*${x});top:calc(var(--c)*${y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
-  d.title = name; $('doll').append(d); slotEls[s] = d;
+  d.style.cssText = `width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
+  d.title = name; $('doll').append(d); slotEls[s] = d; placeSlot(s, x, y);
 }
+function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--c)*${x})`; slotEls[s].style.top = `calc(var(--c)*${y})`; }      // slots.js moves them
 const bagSpot = (e, it) => {                                  // cell under the cursor, or the item's corner when carrying one
   const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
   return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];
@@ -1205,7 +1206,7 @@ const attrEls = ATTRS.map(([k, name, what]) => {
 });
 function showHero() {
   const t = stats(), need = xpNeed(S.lvl);
-  drawHeadTab(); const seen = headGear(S.gear);
+  drawHeadTab(); drawSlots(); const seen = headGear(S.gear);
   drawBody($('body').getContext('2d'), seen); wearOn($('worn').getContext('2d'), seen);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);

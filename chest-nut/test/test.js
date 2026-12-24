@@ -137,6 +137,7 @@ ready.then(async ok => {
       ED.mode = 'hide'; ED.size = 7; ED.drag = { hide: 1 }; brushHead([6, 50], [24, 58]); ED.drag = null; ED.at = [24, 58]; showHero();
     }
   }
+  if (scene === 'slots') { dress(); stuff(); SL.sel = 'ring4'; devGo('slots'); toggleDev(true); showBag(); step(5); }
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
@@ -246,6 +247,23 @@ ready.then(async ok => {
       check('picking an item sticks, picking it again undoes it', on && !picks.size);
       const press = g => { pickPage.querySelector(`[data-only="${g}"]`).click(); return [...pickPage.querySelectorAll('.cells')].filter(e => !e.hidden).map(e => e.dataset.group).join(); };
       check('one kind of item at a time, or all', press('robe') === 'robe' && press('') === PICK_GROUPS.map(g => g[0]).join());
+    }
+    {
+      check(`ten rings, no two slots touch${slotClash().map(p => ' ' + p.join('-'))}`, Object.values(SLOTS).filter(s => s[1] === 'ring').length === 10 && !slotClash().length && Object.values(SLOTS).every(s => s[2] >= 0 && s[3] >= 0 && s[2] + s[4] <= DOLL_W && s[3] + s[5] <= DOLL_H));
+      const old = S.gear, mk = r => makeGear(r, 1, 'zipt'); S.gear = {}; for (const s in SLOTS) if (SLOTS[s][1] === 'ring') S.gear[s] = mk(s === 'ring6' ? 1 : 3);
+      const full = slotFor(mk(2)); delete S.gear.ring9; check('a new ring goes in a free slot, or in place of the most common one', full === 'ring6' && slotFor(mk(2)) === 'ring9'); S.gear = { ring3: mk(2) };
+      devGo('slots'); toggleDev(true); drawSlots();
+      const go = (type, dx, dy, more) => { const r = $('doll').getBoundingClientRect(), h = SLOTS.ring3; return slotEls.ring3.dispatchEvent(new PointerEvent(type, { clientX: r.left + (h[2] + 0.5) * cell + dx * cell, clientY: r.top + (h[3] + 0.5) * cell + dy * cell, bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, ...more })); };
+      const press = q => slotPage.querySelector(q).click(), where = () => slotNow('ring3').join(), home = where();
+      go('pointerdown', 0, 0); go('pointermove', 1.1, 0.7); go('pointerup', 1.1, 0.7, { buttons: 0 }); const r = slotEls.ring3.getBoundingClientRect(), d = $('doll').getBoundingClientRect();
+      check(`a slot can be dragged, the ring stays in it (${where()})`, where() === '9,2.25' && Math.abs(r.left - d.left - 9 * cell) < 1 && Math.abs(r.top - d.top - 2.25 * cell) < 1 && S.gear.ring3 && !held && JSON.parse(localStorage.getItem(SLOTS_KEY)).length === 1);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); check('arrow keys nudge it', where() === '8.95,2.25'); press('[data-undo]'); press('[data-undo]'); check('undo', where() === home && !Object.keys(slotEdits).length);
+      go('pointerdown', 0, 0); go('pointermove', 90, 90); go('pointerup', 90, 90, { buttons: 0 }); check('it cannot leave the doll', where() === '11,5.8');
+      let text = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); press('[data-every]'); delete navigator.clipboard;
+      check('Copy gives every slot', text.split('\n').length === Object.keys(SLOTS).length + 1 && text.includes('\nring3 11,5.8\n') && text.includes('\nweapon 0,1.5\n'));
+      slotEls.ring3.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: slotEls.ring3.getBoundingClientRect().left + 5, clientY: slotEls.ring3.getBoundingClientRect().top + 5 })); check('right click puts it back and leaves the ring on', where() === home && S.gear.ring3);
+      toggleDev(false); drawSlots(); go('pointerdown', 0, 0); check('with the panel closed the ring comes off as usual', held && !S.gear.ring3 && !$('doll').classList.contains('moving'));
+      held = null; dragFrom = null; S.gear = old; devGo('fonts'); grown(); showBag(); showHero();
     }
     check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => FILES['i_' + i.id])).size === 30);
     check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));

@@ -64,6 +64,8 @@ ART, FONT AND COLORS
   on the skull: move either one, put the skull behind, in the openings or in
   front, and brush away parts of it. Changes stay in that browser. Copy gives one
   line per helmet that goes into the list at the top of src\heads.js as it is.
+  Its Slots tab lets you drag the equipment slots around in the inventory. Copy
+  positions gives one line per slot, the x and y for SLOTS in src\gear.js.
   Its Chests tab shows all 39 chests the tower is made of. Click one to keep it
   out of the tower, "Only this one" in its note fills the tower with it. The first
   five are in tools\render.py, 34 more in tools\chests_more.py ("-- chests" draws

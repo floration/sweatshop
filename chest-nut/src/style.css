@@ -104,6 +104,9 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 .slot.fits::after { border-image: var(--rimhot) 14 / 14px repeat; }
+#doll.moving { outline: 1px dashed #765d5f; outline-offset: 7px; }      /* the dev panel's Slots tab */
+#doll.moving .slot { cursor: move; }
+.slot.chosen { outline: 2px dashed #ffffff; outline-offset: 5px; }
 .slot span { font-size: calc(15px * var(--k)); line-height: 14px; color: #927870; text-align: center; text-shadow: 0 1px 0 #000000; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -244,8 +247,9 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev { position: fixed; left: 10px; top: 64px; z-index: 11; width: 510px; max-width: calc(100vw - 20px); max-height: calc(100vh - 80px); display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px;
   background: #161314; color: #edf5f4; border: 1px solid #5b6073; font: 13px/18px system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant-caps: normal; }
 #dev .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 -10px; padding: 6px 10px; background: #2b2b2b; cursor: move; touch-action: none; }
-#dev .bar span { flex: 1; color: #abb0be; white-space: nowrap; text-align: center; }
+#dev .bar span { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; color: #abb0be; white-space: nowrap; text-align: center; }
 #dev button { background: #303842; border: 0; border-image: none; text-shadow: none; padding: 5px 9px; color: inherit; }
+#dev .bar button { padding: 5px 6px; }
 #dev button::before { display: none; }
 #dev button:hover:not(:disabled) { background: #4d4f75; }
 #dev button[aria-pressed=true] { background: #314780; color: #ffffff; }
