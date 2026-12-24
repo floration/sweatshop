@@ -9,7 +9,7 @@ layout(set=0,binding=0) uniform View {
     vec4 lp[16];        // light pos relative to the eye, w radius
     vec4 lc[16];        // colour
     vec4 mask;          // the world map's peephole round the crab: xyz centre (eye-relative), w radius (0 none)
-    vec4 ext;           // the open-air sky: x stars, y cool (no sunset warmth: night and caves), z a big moon
+    vec4 ext;           // the open-air sky: x stars, y cool (no sunset warmth: night and caves), z a big moon, w the volcano's ash sky
 } v;
 
 uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }
@@ -74,7 +74,31 @@ vec3 starPts(vec3 d) {
     }
     return c;
 }
+// goochie: Volcano Core's sky: no sunset. A furnace red-orange haze under rolling heaps of ash smoke, charcoal on top,
+// their bellies lit by the lava, with now and then a glow welling up inside them
+float ashN(vec2 q) {
+    q += vec2(vnoise(q * 0.9 + 4.0, 81), vnoise(q * 0.9 + 9.0, 82)) * 1.3;
+    return vnoise(q, 83) * 0.52 + vnoise(q * 2.1 + 3.0, 84) * 0.28 + vnoise(q * 4.4, 85) * 0.14 + vnoise(q * 9.0, 86) * 0.06;
+}
+vec3 ashSky(vec3 d) {
+    float h = d.y, t = v.cam.w;
+    vec3 c = mix(v.fogCol.rgb, v.skyTop.rgb, smoothstep(0.0, 0.55, h));
+    c += vec3(1.0, 0.36, 0.06) * exp(-abs(h) * 9.0) * 0.28;
+    if (h > 0.0) {
+        float ih = 1.0 / (h + 0.32);
+        vec2 q = vec2(d.x * ih * 2.3 + t * 0.012, ih * 2.6 + t * 0.03);   // rolling toward you
+        float n = ashN(q), under = ashN(q + vec2(0.0, 0.22));   // a step nearer the horizon: thinner there means this is a lit belly
+        float m = smoothstep(0.40, 0.60, n) * smoothstep(0.01, 0.14, h);
+        float lit = clamp((n - under) * 4.5 + 0.30, 0.0, 1.0);
+        vec3 cl = mix(vec3(0.13, 0.045, 0.035), vec3(0.88, 0.27, 0.06), lit * (1.0 - 0.55 * smoothstep(0.1, 0.6, h)));
+        float well = smoothstep(0.62, 0.85, vnoise(q * 0.8 + 20.0, 87)) * (0.6 + 0.4 * sin(t * 0.7 + q.x * 2.0));
+        cl += vec3(0.75, 0.20, 0.03) * well * 0.5;
+        c = mix(c, cl, m * 0.88);
+    }
+    return c;
+}
 vec3 sunsetSky(vec3 d) {
+    if (v.ext.w > 0.001) return ashSky(d);
     float h = d.y, warm = 1.0 - v.ext.y, moonM = 0.0;
     vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
     vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
@@ -162,7 +186,7 @@ vec3 skyCol(vec3 d) {
     return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
 vec3 haze(vec3 d) {
-    vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt()) * (1.0 - v.ext.y);
+    vec3 air = v.fogCol.rgb + mix(vec3(1.0, 0.45, 0.25), vec3(0.6, 0.20, 0.03), v.ext.w) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt()) * (1.0 - v.ext.y);
     float u = uwAmt(); vec3 h = u <= 0.001 ? air : mix(air, waterCol(d), u);
     return mix(h, vec3(0.004, 0.0, 0.018), voidAmt());
 }

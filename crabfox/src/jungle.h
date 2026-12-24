@@ -16,14 +16,14 @@ static const char* JUNGLE_LOOK_SUB[8] = { "",
 
 // the fog and sky for a look
 static void jungleLookSky(FrameDesc& F, int look) {
-    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0; F.stars = F.cool = F.moon = 0;
+    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0; F.stars = F.cool = F.moon = F.ash = 0;
     switch (look) {
     case 1: F.fogCol = V(1.0f, .66f, .48f); F.skyTop = V(.22f, .30f, .62f); F.fogD = 340; F.amb = .46f; break;
     case 2: F.fogCol = V(.42f, .62f, .40f); F.skyTop = V(.50f, .74f, .55f); F.fogD = 170; F.amb = .44f; F.cloudy = .35f; break;
     case 3: F.fogCol = V(.96f, .48f, .24f); F.skyTop = V(.34f, .10f, .24f); F.fogD = 300; F.amb = .44f; F.stars = .9f; break;   // goochie: a warmer sunset, the first stars out up top
     case 7: F.fogCol = V(.11f, .22f, .46f); F.skyTop = V(.02f, .04f, .17f); F.fogD = 300; F.amb = .30f; F.stars = 1; F.cool = 1; F.moon = 1; break;   // goochie: Canopy King, night and blueish
     case 4: F.fogCol = V(.46f, .50f, .53f); F.skyTop = V(.28f, .31f, .36f); F.fogD = 190; F.amb = .34f; F.cloudy = .9f; F.storm = 1; break;   // goochie: grey, cloudy and raining
-    case 5: F.fogCol = V(.46f, .15f, .09f); F.skyTop = V(.12f, .04f, .07f); F.fogD = 210; F.amb = .30f; break;
+    case 5: F.fogCol = V(.66f, .19f, .05f); F.skyTop = V(.36f, .07f, .03f); F.fogD = 210; F.amb = .30f; F.ash = 1; break;   // goochie: reddish orange, no sunset, ash clouds
     case 6: F.fogCol = V(.07f, .13f, .36f); F.skyTop = V(.05f, .04f, .18f); F.fogD = 200; F.amb = .34f; F.cool = 1; break;   // goochie: a cave now, no sky
     default: break;
     }
