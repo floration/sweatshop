@@ -16,6 +16,11 @@ body {
   background: #161314 var(--t_slab); color: var(--cream);
   display: flex; flex-direction: column; overflow: hidden;
 }
+/* the 720p button: a box in the middle of the window, black around it (setFrame in game.js). isolation keeps the frames above the body's background */
+html.framed { overflow: auto; background: #000000; }
+.framed body { position: relative; isolation: isolate; width: 1280px; height: 720px; margin: max(0px, (100vh - 720px) / 2) auto 0; }
+.framed .fx, .framed #asleep { position: absolute; }
+#frame720[aria-pressed=true] { --edge: var(--rimhot); color: #ffffff; }
 body[data-caps="1"] { text-transform: uppercase; }
 body[data-caps="2"] { font-variant-caps: small-caps; }
 canvas, img { image-rendering: pixelated; }
@@ -58,7 +63,7 @@ h1 img { flex: none; }
 #next span { min-width: 168px; }
 #open { color: var(--dim); }
 #when { display: flex; gap: 0 24px; }
-#levers { display: flex; align-items: center; justify-content: flex-end; gap: 24px; min-width: calc(var(--levers, 0px) - 16px); }      /* the skull of the chest tower rises into the gap before the buttons */
+#levers { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: calc(var(--levers, 0px) - 16px); }      /* the skull of the chest tower rises into the gap before the buttons */
 @media (max-width: 1517px) { #when { flex-direction: column; } #when > * { line-height: 24px; } header { gap: 16px; } }
 #maw, #maw2 { position: absolute; pointer-events: none; }
 
@@ -208,7 +213,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   .row button { font-size: calc(18px * var(--k)); padding-left: 2px; padding-right: 2px; }
   nav button { font-size: calc(18px * var(--k)); }
   header { gap: 14px; }
-  #levers { gap: 12px; }
+  #levers { gap: 6px; }
+  #levers button { font-size: calc(20px * var(--k)); padding-left: 5px; padding-right: 5px; }
   #count { left: calc(var(--den, 0px) + 8px); }
   #count b { font-size: calc(48px * var(--k)); line-height: 48px; }
   #acts { right: calc(var(--shaft, 76px) + 6px); top: 10px; }
@@ -240,7 +246,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #tools button { font-size: calc(18px * var(--k)); padding-left: 0; padding-right: 0; }
   #hint { font-size: calc(16px * var(--k)); line-height: 20px; }
   #levers { gap: 4px; }
-  #levers button { font-size: calc(18px * var(--k)); }
+  #levers button { font-size: calc(18px * var(--k)); padding-left: 2px; padding-right: 2px; }
 }
 
 /* dev panel: plain system text, so it stays readable whatever font is being tried */

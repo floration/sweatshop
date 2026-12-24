@@ -422,10 +422,25 @@ function crown(mc, m, mid) {
   for (let i = 3; i < a.length; i += 4) if (a[i]) low = Math.floor((i >> 2) / mw) + 1 - lift;
   return [lift, low];
 }
-const ROOM = { small: 290, big: 390 };                 // what the ground keeps next to two small or two big columns
+// The 720p button: the page gets a 1280 x 720 box in the middle of the window, and every rule in style.css that asks
+// for the size of the window is answered as if it were that big.
+const FRAME = { on: false, w: 1280, h: 720 }, FRAME_KEY = 'chestnut.frame';
+const viewW = () => FRAME.on ? FRAME.w : innerWidth, viewH = () => FRAME.on ? FRAME.h : innerHeight;
+const sizeRules = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r.media && /(min|max)-(width|height)/.test(r.media.mediaText)).map(r => [r.media, r.media.mediaText]);
+const fitsRule = (text, w, h) => [...text.matchAll(/(min|max)-(width|height):\s*(\d+)px/g)].every(([, m, side, n]) => { const v = side === 'width' ? w : h; return m === 'min' ? v >= +n : v <= +n; });
+function setFrame(on) {
+  FRAME.on = on;
+  document.documentElement.classList.toggle('framed', on);
+  for (const [media, text] of sizeRules) media.mediaText = !on ? text : fitsRule(text, FRAME.w, FRAME.h) ? 'all' : 'not all';
+  $('frame720').setAttribute('aria-pressed', on);
+  try { localStorage.setItem(FRAME_KEY, on ? 1 : 0); } catch {}
+}
+try { if (localStorage.getItem(FRAME_KEY) === '1') setFrame(true); } catch {}
+$('frame720').onclick = () => { setFrame(!FRAME.on); hideTip(); resize(); scrollTo(0, 0); };
+const ROOM = { small: 290, big: 390 };                // what the ground keeps next to two small or two big columns
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
-  const size = innerWidth >= 1700 && innerHeight >= 900 ? 40 : innerHeight < 720 ? 24 : 32;
+  const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
   if (size !== cell) { cell = size; document.documentElement.style.setProperty('--c', cell + 'px'); bagDirty = true; }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
@@ -1105,8 +1120,9 @@ function showTip(it, x, y, keys, compare = true) {
   t.innerHTML = tipBody(it, false, keys) + (worn ? tipBody(worn, true) : '');
   t.hidden = false;
   const w = t.offsetWidth, h = t.offsetHeight;
-  t.style.left = clamp(x + 18 + w > innerWidth ? x - w - 14 : x + 18, 4, Math.max(4, innerWidth - w - 4)) + 'px';
-  t.style.top = clamp(y - h / 2, 4, Math.max(4, innerHeight - h - 4)) + 'px';
+  const b = document.body.getBoundingClientRect(), L = Math.max(0, b.left), T = Math.max(0, b.top), R = Math.min(innerWidth, b.right), B = Math.min(innerHeight, b.bottom);      // stays inside the 720p frame too
+  t.style.left = clamp(x + 18 + w > R ? x - w - 14 : x + 18, L + 4, Math.max(L + 4, R - w - 4)) + 'px';
+  t.style.top = clamp(y - h / 2, T + 4, Math.max(T + 4, B - h - 4)) + 'px';
 }
 function hideTip() { $('tip').hidden = true; }
 

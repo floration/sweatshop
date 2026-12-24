@@ -23,6 +23,8 @@ THE SCREEN
 CONTROLS
   Tower         click a chest, or hold for faster and faster (Space pops one)
   +100 chests   puts another 100 on the stack, no waiting (top of the page)
+  720p          the game as it looks in a 1280 x 720 window, black around it
+                (top of the page). Click again for the whole window
   Labels        click to pick up, or hold and sweep across several
   Showing all   loot filter: everything, no junk, rare and up
   Grab good     picks up everything that stacks, then rare or better gear

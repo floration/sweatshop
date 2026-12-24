@@ -20,7 +20,8 @@ ready.then(async ok => {
   const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
   if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'thin','wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+    if (/^framed/.test(scene)) $('frame720').click();
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
     const n = { many: 160, huge: 560, few: 22, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
@@ -324,6 +325,9 @@ ready.then(async ok => {
         { const h = getComputedStyle(document.documentElement); check('html has no background, it would bury the frames', h.backgroundColor === 'rgba(0, 0, 0, 0)' && h.backgroundImage === 'none'); }
         const full = tops();document.documentElement.style.width = '700px'; const thin = tops(); document.documentElement.style.width = '';
         check(`a 700 px wide page keeps every window where it is (${thin})`, full === thin && document.body.offsetWidth >= 1280 && !!den && FW >= ROOM.small);
+        { const cellWas = cell; $('frame720').click(); const b = document.body.getBoundingClientRect(), r = cv.getBoundingClientRect(), saved = localStorage.getItem(FRAME_KEY), rules = sizeRules.map(([m]) => m.mediaText).join();
+          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 32 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on && sizeRules.length === 8 && rules === 'all,not all,not all,not all,not all,all,all,not all');
+          $('frame720').click(); check('and back to the whole window', tops() === full && cell === cellWas && localStorage.getItem(FRAME_KEY) === '0' && sizeRules.every(([m, t]) => m.mediaText === t)); }
         const see = document.documentElement.clientWidth; scrollTo(9999, 0); const end = $('right').getBoundingClientRect().right, by = scrollX; scrollTo(0, 0);
         check(`a ${see} px window scrolls ${by} px sideways, up to the edge of the inventory (${end})`, see < 1280 && by === 1280 - see && Math.round(end) === see); }
       for (const w of [500, 560, 620, 700, 940]) {
