@@ -15,14 +15,21 @@ k                    respawn         esc      menu
 f11                  fullscreen
 
 GAME
-Up to 16 players, bots fill in. A new city every match. Pick the mode in PLAY.
+Up to 16 players, bots fill in. Pick the mode and the map in PLAY.
 35 weapons (9 of them melee), 5 gadgets, 12 perks. Pick them in LOADOUT.
 10 ready-made classes with a bonus each in CLASSES. A new class starts on your next life. Gladiator ignores classes.
 Damage you take stays on the health bar as an orange chunk and adds up while you keep getting hit. After 0.9 seconds without a hit it drains.
 46 masks: 12 from Cocaine Diesel and 34 white paper ones. Pick one in MASKS, everyone sees it.
 
+MAPS
+CARFENTANIL   Cocaine Diesel's bomb map at night, with eight new openings into the districts around it.
+              South: pill monument plaza and pharmacy. West: chemical canal and warehouse.
+              East: three-level parking garage. North: rail yard and elevated station.
+              Bomb sites are the original two rooms. Ladders work, 8 jump pads. The original's spikes are left out.
+NEW CITY      a different generated city every match
+
 MELEE
-LEECH      heals you a little on every hit
+LEECH     heals you a little on every hit
 YOYO       hold it out and steer it
 KNIFE      fast, 95 damage in the back, you run 12% faster holding it
 BAT        sends people flying
@@ -77,8 +84,9 @@ PLAY hosts on UDP port 27977. JOIN lists games on the LAN or takes an address. F
 BUILD
 build.bat finds Visual Studio Build Tools, or g++, and writes quarkane-diesel.exe and quarkane-diesel_prebuilt.exe.
 The Vulkan SDK is only needed to change shaders/sky.*. Cocaine Diesel's shaders ship as SPIR-V in src/assets.pak.
-Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, gear, fp, hud, guns, guns0, m0 to m7) run as self-tests after the build. Pictures land in obj.
+Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, gear, fp, hud, guns, guns0, m0 to m7, and for carfentanil cf, cfp, cfb, cfm) run as self-tests after the build. Pictures land in obj.
 Weapons, gadgets and projectiles are smooth shaded when they load. An edge stays hard above 50 degrees, unless the model already had it smooth. guns0 draws them without that.
+src/cf.pak is the original carfentanil, packed by src/mp.cpp. A file called mp.req makes build.bat pack it again from ../leftovers.
 Settings go to quarkane-diesel.cfg. The baked sky is cached in %LOCALAPPDATA%\quarkane-diesel.
 
 CREDITS

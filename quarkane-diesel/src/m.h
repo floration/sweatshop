@@ -17,8 +17,8 @@ const F MS=32;const int HN=81;const F WD=160,CE=2;
 struct Pl{V n;F d;};struct Br{V l,h;int a,n;B k;U s=0;};
 struct Mq{V c;F e;vc<V>p,n;};
 struct Li{V o,c;F i;};struct Pd{V o,v;};
-struct Ma{vc<Br>b;vc<Pl>p;vc<vc<int>>g;vc<Mq>q;vc<Li>l;vc<Pd>j;vc<V>sp,ns;vc<vc<std::pair<int,F>>>ne;F hf[HN*HN],rd[HN*HN],tw[HN*HN],wo[HN*HN];U sd=0;int th=0;U st_=0;V lo,hi;F ga;};
-inline Ma w;const F GC=160;const int GN=36;
+struct Ma{vc<Br>b;vc<Pl>p;vc<vc<int>>g;vc<Mq>q;vc<Li>l;vc<Pd>j;vc<V>sp,ns;vc<vc<std::pair<int,F>>>ne;F hf[HN*HN],rd[HN*HN],tw[HN*HN],wo[HN*HN];U sd=0;int th=0;U st_=0;V lo,hi,ba[2],si[2];F ga,kz=-1300;};
+inline Ma w;const F GC=160;const int GN=64;
 inline int gi(F x){return(int)cl(0,(x+GC*GN/2)/GC,GN-1);}
 inline bool btr(const Br&b,V a,V d,V l,V h,F&f,V&n,bool&in){F t0=-1,t1=1;V bn;bool so=true;fo(i,b.n){const Pl&p=w.p[b.a+i];V c(p.n.x<0?h.x:l.x,p.n.y<0?h.y:l.y,p.n.z<0?h.z:l.z);F s=dt(p.n,a)+dt(p.n,c)-p.d,e=s+dt(p.n,d);if(s>0)so=false;if(s>0&&(e>=.03125f||e>=s))return false;if(s<=0&&e<=0)continue;if(s>e){F t=mx(0,(s-.03125f)/(s-e));if(t>t0)t0=t,bn=p.n;}else t1=mn(t1,(s+.03125f)/(s-e));}if(so){in=true;return true;}if(t0<t1&&t0>-1&&t0<f){f=t0;n=bn;return true;}return false;}
 inline T wt(V a,V l,V h,V b,int k){T t;t.e=b;V d=b-a,L=vn(a,b)+l-V(1),G=vx(a,b)+h+V(1);w.st_++;bool st_=false;int hi=-1;int x0=gi(L.x),x1=gi(G.x),y0=gi(L.y),y1=gi(G.y);bool lng=(x1-x0)*(y1-y0)>6;fr(x,x0,x1+1){int p0=y0,p1=y1;if(lng&&fabsf(d.x)>1e-6f){F X0=x*GC-GC*GN/2-h.x-2,X1=X0+GC+h.x-l.x+4,u=(X0-a.x)/d.x,v=(X1-a.x)/d.x;if(u>v)std::swap(u,v);u=c1(u);v=c1(v);if(x==0||x==GN-1)u=0,v=1;F A=a.y+d.y*u,B_=a.y+d.y*v;p0=gi(mn(A,B_)+l.y-2);p1=gi(mx(A,B_)+h.y+2);}fr(y,p0,p1+1)for(int i:w.g[y*GN+x]){Br&q=w.b[i];if(q.s==w.st_)continue;q.s=w.st_;if(!(q.k&k)||q.l.x>G.x||q.h.x<L.x||q.l.y>G.y||q.h.y<L.y||q.l.z>G.z||q.h.z<L.z)continue;bool in=false;if(btr(q,a,d,l,h,t.f,t.n,in)){if(in){st_=true;break;}hi=i;}}if(st_)break;}
@@ -82,6 +82,9 @@ auto wlk=[&](V a,V b){V o=a;int n=(int)(lh(b-a)/24)+1;fo(i,n){V d=fl(b-a)/(F)n;T
 fo(y,NN)fo(x,NN){int i=mp[idn(x,y)];if(i<0)continue;fr(dy,-1,2)fr(dx,-1,2)if((dx||dy)&&x+dx>=0&&y+dy>=0&&x+dx<NN&&y+dy<NN){int j=mp[idn(x+dx,y+dy)];if(j>=0&&wlk(w.ns[i],w.ns[j]))w.ne[i].push_back({j,ln(w.ns[j]-w.ns[i])});}}
 vc<int>cm(w.ns.size(),-1);int bc=-1;size_t bs=0;fo(i,w.ns.size())if(cm[i]<0){vc<int>s{i};cm[i]=i;for(size_t k=0;k<s.size();k++)fa(e,w.ne[s[k]])if(cm[e.first]<0)cm[e.first]=i,s.push_back(e.first);if(s.size()>bs)bs=s.size(),bc=i;}
 fo(t,2000){if(w.sp.size()>=28||w.ns.empty())break;int i=r.n((int)w.ns.size());if(cm[i]!=bc||w.ne[i].size()<4)continue;bool ok=true;fa(s,w.sp)if(ln(s-w.ns[i])<420)ok=false;if(ok)w.sp.push_back(w.ns[i]);}if(w.sp.empty())w.sp.push_back(V(0,0,600));}};
-inline void mg(U sd){static Gn g;g=Gn();g.go(sd,sd%10);lg("map %u theme %u br %d mats %d pads %d nav %d sp %d li %d",sd,sd%10,(int)w.b.size(),(int)w.q.size(),(int)w.j.size(),(int)w.ns.size(),(int)w.sp.size(),(int)w.l.size());}
+inline int nn(V o);
+#include "cf.h"
+inline void mg(U sd){ldr=sd>>31;if(ldr){static Cm c;c=Cm();c.go(sd);}else{static Gn g;g=Gn();g.go(sd,sd%10);}lg("map %u theme %u br %d mats %d pads %d nav %d sp %d li %d",sd,w.th,(int)w.b.size(),(int)w.q.size(),(int)w.j.size(),(int)w.ns.size(),(int)w.sp.size(),(int)w.l.size());}
 inline int nn(V o){int b=-1;F d=1e18f;fo(i,w.ns.size()){V q=w.ns[i]-o;q.z*=2;F e=l2(q);if(e<d)d=e,b=i;}return b;}
+inline int nv(V o){int b=-1;F d=9e4f;fo(i,w.ns.size()){V q=w.ns[i]-o;if(q.z>40)continue;F e=q.x*q.x+q.y*q.y+q.z*q.z*.3f;if(e<d&&wt(o,V(-12,-12,-6),V(12,12,20),w.ns[i],15).f>=1)d=e,b=i;}return b<0?nn(o):b;}
 inline bool pth(int s,int e,vc<int>&o){static vc<F>c;static vc<int>f;c.assign(w.ns.size(),1e9f);f.assign(w.ns.size(),-1);typedef std::pair<F,int>K;std::priority_queue<K,vc<K>,std::greater<K>>q;c[s]=0;q.push({ln(w.ns[e]-w.ns[s]),s});while(!q.empty()){int k=q.top().second;q.pop();if(k==e)break;fa(n,w.ne[k]){F g=c[k]+n.second;if(g<c[n.first]-.01f){c[n.first]=g;f[n.first]=k;q.push({g+ln(w.ns[e]-w.ns[n.first]),n.first});}}}if(s!=e&&f[e]<0)return false;o.clear();for(int k=e;k>=0;k=f[k])o.push_back(k);std::reverse(o.begin(),o.end());return true;}
