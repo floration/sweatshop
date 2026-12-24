@@ -32,9 +32,9 @@ static bool wayOut(const Cave& c) {
 
 // ---- theme 1 ----
 static int g_offB; static bool g_strict = true;
-// strict: every pixel must come from the palette of the layer it lies in, or from the HUD's, or be the spider's white
+// strict: every pixel must come from the palette of the layer it lies in, or from the HUD's, or be one of the spider's own
 static void shotB(const char* name, bool hud = true, int scale = 2) {
-    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if ((PAL8[z][i] & 0xFFFFFF) == c) return true; return c == PURE; };
+    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if ((PAL8[z][i] & 0xFFFFFF) == c) return true; for (u32 s : SPIDER_PAL) if (s == c) return true; return false; };
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) g_offB++; }
     if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
 }
@@ -107,6 +107,9 @@ static void spiderTests() {
     for (int k = 0; k < 4; k++) { Hut h = {}; h.look = k; drawHut(h, 110 + k * 26, 36, 1, k != 2, false); } for (int k = 0; k < 7; k++) { Shot s = {}; s.kind = k < 4 ? SH_ROCKET : SH_BULLET; s.x = 108.f + k * 17; s.y = 70; s.vx = 1; s.age = k * 4 / 3 * 12 % 72 + k; for (int i = 0; i < Shot::TRAIL; i++) { s.tx[i] = s.x - i; s.ty[i] = s.y; } drawShot(s, 0, 0); }
     for (int f = 0; f < 5; f++) { float ft[16]; spiderPose(ft, f * 1.1f); drawSpider(22.f + f * 46, 146, f > 2 ? -1 : 1, f == 4 ? 0.6f : 0, ft, f == 3 ? 0.2f : -1, 2.4f, f == 1, false); }
     for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); for (int k = 0; k < 3; k++) drawWorm(256, 80.f + k * 28, 1, k * 0.7f, k == 2 ? 1.35f : k ? 1.f : 0.8f); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
+    // the spider in front of four layers: same colors everywhere. Standing, walking, digging, tilted, eyes out, hurt
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { static const int Z[4] = { 0, 2, 5, 9 }; FB[y * W + x] = PAL8[Z[tmin(y / 40, 3)]][x / 110 & 1 ? 3 : 1] & 0xFFFFFF; }
+    for (int z = 0; z < 4; z++) for (int f = 0; f < 6; f++) { float ft[16]; spiderPose(ft, f == 1 ? 1.1f : 0); drawSpider(20.f + f * 37, 23.f + z * 40, f == 3 ? -1 : 1, f == 3 ? .6f : 0, ft, f == 2 ? .2f : -1, .8f, f == 4, f == 5); } writePNG("test_results/82_spider.png", 0, 0, 226, 160, 8);
     for (int k = 0; k < 4; k++) { g_mode = k == 3 ? M_HELP : M_TITLE; g_curX = 320; g_curY = 190; if (k == 3) drawWorld(0); drawMenu(k == 3 ? 0 : k * 23.f); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; writePNG(fmt("test_results/77_title%d.png", k).c_str(), 0, 0, W, H, 2); }
     LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
     // and back

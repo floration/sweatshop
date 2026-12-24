@@ -1,27 +1,41 @@
 #pragma once
 // The art of theme 1: the skull spider, its enemies, weapons, crates and sky. Everything here is painted in shades TK(0)
-// (darkest) to TK(7) and takes on the colors of the layer it is in. Only the spider is always white.
+// (darkest) to TK(7) and takes on the colors of the layer it is in. Only the spider has colors of its own, SPIDER_PAL.
 
 // ---- the player ----
-static const char* const SKULL_ART[13] = {
-    "...kkkkkk....",
-    ".kkWWWWWWkk..",
-    "kWWWWWWWWWWk.",
-    "kWWWWWWWWWWWk",
-    "kWWWWkkWWWkkk",
-    "kLWWkkkkWkkkk",
-    "kLWWkkekWkekk",
-    "kLLWWkkWkWkkk",
-    ".kLLWWWWkkWWk",
-    "..kkLWWWWWWWk",
-    "....kWkWkWkWk",
-    "....kLkLkLkLk",
-    ".....kkkkkkk.",
+// a cracked old skull: sockets slanting down to the nose with a red point far inside, sunken cheek, long uneven teeth, blood in the corner of the mouth
+static const int SKW = 16, SKH = 18, SKJAW = 14;   // the rows from SKJAW on are the lower jaw
+static const char* const SKULL_ART[SKH] = {
+    "...kkkkk.kkk....",
+    ".kkBWWWWkWWWkk..",
+    "kDBWWBkkdkWWWBk.",
+    "kDBWWWkddkBWWWBk",
+    "kdDBWWBkkWWkWDWk",
+    "kdDkkBWWkWWWBkkk",
+    "kdkkkkkBkWWkkkkk",
+    "kdDkkbbkkBWkkbkk",
+    ".kDkkbekkkWkbekk",
+    ".kdBkkkkkBWkkkkk",
+    "..kDBrkkBkkBkkBk",
+    "...kdrBWBkkkBWDk",
+    "...kkkWkWkWkWkWk",
+    "...krkWkBkWkBkDk",
+    "...krdkkdkkkdkk.",
+    "....kDkBkWkBkWk.",
+    "....kdDrBDBDDkk.",
+    ".....kkkkkkkk...",
 };
+static u32 skullColor(char ch) {
+    switch (ch) {
+    case 'W': return PURE; case 'B': return SPIDER_PAL[1]; case 'D': return SPIDER_PAL[2]; case 'd': return SPIDER_PAL[7];
+    case 'b': return SPIDER_PAL[8]; case 'r': return SPIDER_PAL[9]; case 'e': return SPIDER_PAL[11];
+    }
+    return SPIDER_PAL[3];
+}
 static const float LEG_X[4] = { 5, 10, 14, 18 };
 // foot: where the eight feet are, relative to the body; the first four are on the left
 static void drawSpider(float x, float y, int face, float ang, const float* foot, float dig, float aim, bool blink, bool flash) {
-    const u32 K0 = TK(0), BONE = flash ? TK(4) : PURE, DIM = flash ? TK(3) : TK(6); float by = y - 2, ft[16]; memcpy(ft, foot, sizeof ft);
+    const u32* S = SPIDER_PAL; const u32 K0 = S[3], BONE = flash ? S[11] : S[0], WORN = flash ? S[10] : S[1], DIM = flash ? S[9] : S[2]; float by = y - 2, ft[16]; memcpy(ft, foot, sizeof ft);
     if (dig >= 0) { int side = cosf(aim) >= 0 ? 4 : 0; for (int i = 0; i < 2; i++) { float a = aim + sinf(dig * TAU + i * PI) * 0.75f, d = 13 + cosf(dig * TAU + i * PI) * 3; int k = side + 3 - i; ft[k * 2] = cosf(a) * d; ft[k * 2 + 1] = sinf(a) * d; } }
     // two bones and a steel joint per leg; the knee is where two circles meet, on the upper side
     float kx[8], ky[8], hx[8], hy[8];
@@ -33,17 +47,18 @@ static void drawSpider(float x, float y, int face, float ang, const float* foot,
     for (int p = 0; p < 2; p++) for (int q = 0; q < 8; q++) {
         static const int ORDER[8] = { 1, 5, 3, 7, 0, 4, 2, 6 }; int i = ORDER[q]; u32 c = i & 1 ? DIM : BONE; float fx = ft[i * 2], fy = ft[i * 2 + 1];
         if (!p) { lineThick(hx[i], hy[i], kx[i], ky[i], 3.4f, K0); lineThick(kx[i], ky[i], fx, fy, 3.f, K0); circleFill(kx[i], ky[i], 2.f, K0); continue; }
-        lineThick(hx[i], hy[i], kx[i], ky[i], 1.6f, c); lineThick(kx[i], ky[i], fx, fy, 1.2f, c); rectFill(fl0(kx[i]), fl0(ky[i]), 2, 2, TK(4)); pset(fl0(fx), fl0(fy), TK(5));
+        lineThick(hx[i], hy[i], kx[i], ky[i], 1.6f, c); lineThick(kx[i], ky[i], fx, fy, 1.2f, c);
+        if (!(i & 1)) { pset(fl0(kx[i] * .4f + fx * .6f), fl0(ky[i] * .4f + fy * .6f), WORN); pset(fl0((hx[i] + kx[i]) * .5f), fl0((hy[i] + ky[i]) * .5f), DIM); }   // worn and chipped
+        rectFill(fl0(kx[i]), fl0(ky[i]), 2, 2, S[8]); pset(fl0(kx[i]), fl0(ky[i]), S[10]); pset(fl0(fx), fl0(fy), S[9]); pset(fl0(fx * .85f + kx[i] * .15f), fl0(fy * .85f + ky[i] * .15f), S[8]);
     }
     // the chassis under the skull, then the skull
-    circleFill(x, by + 4, 4.6f, K0); circleFill(x, by + 4, 3.6f, TK(3)); circleFill(x, by + 4, 1.6f, TK(5));
-    float ca = cosf(ang * 0.6f), sa = sinf(ang * 0.6f); int ix = fl0(x), iy = fl0(by);
-    for (int j = -10; j <= 10; j++) for (int i = -10; i <= 10; i++) {
-        float u = (float)(i * face), v = (float)j; int sx = fl0(u * ca + v * sa + 6.5f), sy = fl0(-u * sa + v * ca + 7.5f); if (sx < 0 || sx > 12 || sy < 0 || sy > 12) continue; char ch = SKULL_ART[sy][sx]; if (ch == '.') continue;
-        pset(ix + i, iy + j, ch == 'W' ? BONE : ch == 'L' ? DIM : ch == 'e' && !blink ? TK(5) : K0);
+    circleFill(x, by + 4, 5.f, K0); circleFill(x, by + 4, 4.f, S[6]); circleFill(x, by + 4, 2.2f, S[8]);
+    float ca = cosf(ang * 0.6f), sa = sinf(ang * 0.6f); int ix = fl0(x), iy = fl0(by), gape = dig >= 0 && sinf(dig * TAU) > 0 ? 2 : 0;   // the jaw snaps while it digs
+    for (int j = -15; j <= 15; j++) for (int i = -15; i <= 15; i++) {
+        float u = (float)(i * face), v = (float)j; int sx = fl0(u * ca + v * sa + 8.f), sy = fl0(-u * sa + v * ca + 11.5f); if (sy > SKJAW) sy = tmax(SKJAW, sy - gape); if (sx < 0 || sx >= SKW || sy < 0 || sy >= SKH) continue; char ch = SKULL_ART[sy][sx]; if (ch == '.') continue;
+        if (ch == 'e' && blink) ch = 'b';
+        pset(ix + i, iy + j, flash && ch != 'k' ? (ch == 'W' ? S[11] : S[9]) : skullColor(ch));
     }
-    // a steel plate with two rivets, bolted to the back of the head
-    for (int i = 0; i < 3; i++) pset(ix - face * (3 + i), iy - 4, TK(i == 1 ? 6 : 4)); pset(ix - face * 5, iy - 3, TK(4)); pset(ix - face * 4, iy - 3, TK(5));
 }
 static void spiderPose(float* f, float t) { for (int i = 0; i < 8; i++) { f[i * 2] = (i < 4 ? -1 : 1) * (LEG_X[i & 3] + sinf(t + i * 2.4f) * 1.5f); f[i * 2 + 1] = 7 - tmax(0.f, sinf(t + i * 2.4f + 1.6f)) * 3 * (t != 0); } }
 

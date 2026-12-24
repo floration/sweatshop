@@ -26,7 +26,12 @@ static const char* const ZONE_NAME[ZONES] = { "The Graveyard", "The Catacombs", 
 // Theme 1 draws with shades, 0 (darkest) to 7, instead of colors; the 22 named colors count as shades too. Which of the
 // ten palettes a shade is looked up in is decided last, pixel by pixel. A pixel that is done has an alpha of 0.
 static constexpr uint32_t TK(int i) { return 0xFE000000u | (uint32_t)i; }
-static const uint32_t PURE = 0x00FFFFFF;   // the spider is white in every layer
+static const uint32_t PURE = 0x00FFFFFF;
+// The spider keeps the same colors in every layer: white and two tones of dirty bone, then goochie's nine reds, darkest first.
+// Written as finished pixels (alpha 0), so no layer palette touches them.
+static constexpr uint32_t RAW(uint32_t c) { return HX(c) & 0xFFFFFF; }
+static const uint32_t SPIDER_PAL[12] = { PURE, RAW(0xd6c6ae), RAW(0x8c7266),
+    RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b) };
 static uint8_t g_shade[64]; static uint32_t g_magic;
 static void initTheme() {
     static const uint8_t S[22] = { 6, 5, 4, 3, 2, 1, 0, 1, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 6, 5, 7, 7 };   // in the order of PALETTE
