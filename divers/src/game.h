@@ -42,7 +42,8 @@ struct Game {
     std::vector<Tally> tally; float resT; int shown, medal, total; bool newBest, medalPlayed;
     // camera
     vec3 camOff, lookOff, camPos, cR, cU, cF; float tx, ty, shake;
-    vec3 rideF, rideU, camUp; float rideDown; Drone drone; float pipUp;                     // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
+    vec3 rideF, rideU, camUp; float rideDown; Drone drone; float pipUp; bool spyOn = false; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
+                        // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
     MenuId menu; int sel, setSel, pauseSel; float menuT;
     int best[NLEVELS], bestMedal[NLEVELS];
@@ -133,7 +134,7 @@ struct Game {
     // how high over the ground the rings hang: high at first, he is still coming down to the slope, then low between the trees, then up again to get clear for the pull
     float ringHeight(float a) const { float d = world.drop(a), end = world.D_LOW - 20; return lerpf(31, 25, L().diff) - (nFree ? 0 : 3) + 38 * (1 - smooth(430, 700, d)) + 52 * smooth(end - 252, end, d); }
     bool onCourse() const { return nFree ? nextRing(false) >= 0 : outBy() < world.outAt(world.D_LOW - 20); }      // still something to fly down to: a ring, or on a cliff without them the rest of the path
-    vec3 lineAt(int k, float a) const { vec3 p = world.at(a, world.pathB(k, a)); p.y += ringHeight(a); return p; }
+    vec3 lineAt(int k, float a) const { vec3 p = world.at(a, world.pathB(k, a)); if (world.tall) p.y = world.flyAt(k, a); else p.y += ringHeight(a); return p; }
     void makeCourse() {
         const Level& lvl = L(); rings.clear(); u32 s = lvl.seed * 7 + 3; nFree = lvl.rings;
         for (int i = 0; i < nFree; i++) for (int k = 0; k < LINES; k++) {
@@ -332,7 +333,7 @@ struct Game {
         score += landPts + accPts + timePts; vel = V(0, 0, 0); A->musicK = 1;
     }
     void landedTick(float dt, const Input& in) { if (in.retry) { startJump(); return; } if (phT > 3.2f || (phT > 0.8f && in.act)) toResults(); }
-    int refScore() const { const Level& l = L(); return l.rings * 420 + (l.rings ? 0 : 3300) + l.gates * 150 + 250 + 100 + 300 + 1000 + 700; }
+    int refScore() const { const Level& l = L(); return l.rings * 420 + (l.rings ? 0 : 1300) + l.gates * 150 + 250 + 100 + 300 + 1000 + 700; }
     void toResults() {
         ph = P_RESULTS; phT = 0; resT = 0; shown = 0; medalPlayed = false; tally.clear(); A->song = 2;
         auto add = [&](const char* l, int p) { Tally t; snprintf(t.label, sizeof t.label, "%s", l); t.pts = p; tally.push_back(t); };
@@ -502,6 +503,7 @@ struct Game {
 
     void camera(float dt) {
         vec3 h = dirFrom(yaw, 0), up = V(0, 1, 0); vec3 want, look; float spd = len(vel); float fovT = 0.75f;
+        if (spyOn) { camPos = spyC; setBasis(norm(spyAt - spyC)); ty = 0.6f; tx = ty * W / (float)H; return; }
         if (ph == P_TITLE) {
             float a = sinf(now * 0.09f + 0.6f); vec3 c = world.out * (1050 - world.edgeA) + world.side * (a * 620); c.y = world.topY - 770; camPos = c; vec3 at = world.at(260, 0); vec3 f = norm(V(at.x, world.topY - 700, at.z) - c);      // drifting past the wall
             setBasis(f); tx = 0.72f * W / (float)H; ty = 0.72f; return;
@@ -538,7 +540,7 @@ struct Game {
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
         fd.dyn.clear(); fd.spr.clear(); fd.spr2.clear(); fd.pip = false; fd.ui.clear(); Mesh M = { &fd.dyn };
         if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), sprFrame(vPose), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
-        drawRings(M); drawSmokeAndSock(M);
+        drawRings(M); drawSmokeAndSock(M); if (spyOn) return;
         if (ph != P_TITLE) {
             bool landed = ph == P_LANDED || ph == P_RESULTS;
             auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px) { px /= tmax(len(eye - pos), 1.0f);

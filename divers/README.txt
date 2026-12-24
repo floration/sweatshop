@@ -13,8 +13,11 @@ clear of the trees, pull, fly your canopy through the gates and flare onto the t
   3 GULL FJORD         land on the shore; too far and you swim
   4 WHITE WALL         snow on the pines, narrow paths, strong wind
   5 NEON DUSK          lanterns in the trees, the city below
-  6 BASE CLIFF         6000 m, no rings, no gates: snow, then autumn, then the green valley. About 100 seconds of
-                       freefall. Points come from staying close to the ground
+  6 BASE CLIFF         6000 m, no rings, no gates, a whole mountain range: snow and dwarf pines, green spruce and
+                       golden larch, red autumn with birches, then broad trees over the valley. Rocks and peaks stick
+                       into the paths, cliff bands drop away under you, and some plateaus are flatter than you can
+                       glide, so save height before them (the guide does). In the open woods the trees stand far enough
+                       apart to fly between them. About 100 seconds of freefall, points for staying close to the ground
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
