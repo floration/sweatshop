@@ -519,7 +519,20 @@ static void drawRockCrab(std::vector<Vtx>& o, const Xf& x, float t, float fl) { 
         for (int l = 0; l < 3; l++) limb(o, x, V(s * 1.0f, -.6f, .2f - l * .45f), V(s * 1.7f, -1.2f, .3f - l * .5f), .08f, .08f, rk2); }
     foeEyes(o, x, V(0, .55f, 1.12f), .3f, .12f, V(1, .55f, .15f));
 }
-static void drawMonkey(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a cheeky monkey: tan face, big ears, a curly tail, a coconut wound up to throw
+// goochie: a liana: a rope of twisted green-brown stem from a to b, bowed sideways by `bow`, leaves in pairs down its length,
+// and (tail) a loose end curling on below b
+static void drawLiana(std::vector<Vtx>& o, vec3 a, vec3 b, vec3 bow, float w, float tail, float t, u32 seed) {
+    const Xf I = xfAt(V(0, 0, 0)); float L = len(b - a); int N = (int)clampf(L / 2.0f, 3, 18); vec3 dir = norm(b - a), p = a;
+    auto leaf = [&](vec3 q, float s, float ph) { vec3 lc = V(.42f, .80f, .26f) * (.8f + .3f * hashf(seed, (int)(ph * 10), 5)); for (int sd = -1; sd <= 1; sd += 2) { float r = ph + sinf(t * 1.6f + ph) * .15f;
+        vec3 out = V(cosf(r) * sd, -.55f, sinf(r) * sd * .6f), tip = q + out * s, wd = V(0, .28f * s, .28f * s); tri(o, q, q + out * (s * .5f) + wd, tip, lc, M_LIT); tri(o, q, tip, q + out * (s * .5f) - wd, lc * .75f, M_LIT); } };
+    for (int i = 1; i <= N; i++) { float u = i / (float)N; vec3 q = a + (b - a) * u + bow * (4 * u * (1 - u)) + V(sinf(i * 1.9f + seed) * w * .6f, 0, cosf(i * 1.9f + seed) * w * .6f) * (i == N ? 0.0f : 1.0f);
+        limb(o, I, p, q, w, w, i & 1 ? V(.62f, .60f, .28f) : V(.50f, .44f, .22f)); if (i < N) leaf(q, .9f + .5f * hashf(seed, i, 3), i * 2.4f + seed); p = q; }
+    for (int i = 1; i <= 4 && tail > 0; i++) { float u = i / 4.0f; vec3 q = b + dir * (tail * u) + bow * (-u * u * .8f) + V(sinf(t * 2 + u * 3 + seed) * .35f * u, 0, 0);
+        limb(o, I, p, q, w * (1 - .45f * u), w * (1 - .45f * u), V(.56f, .52f, .25f)); if (i & 1) leaf(q, .8f, i * 1.7f); p = q; }
+}
+static const vec3 MONKEY_GRIP = { -.38f, 1.72f, .12f };   // where its hand closes round the liana (its own space)
+// hang: gripping a liana (drawn by the game, up to where it hangs from); not, both arms are thrown up as it leaps at you
+static void drawMonkey(std::vector<Vtx>& o, const Xf& x, float t, float fl, bool hang = true) {   // a cheeky monkey: tan face, big ears, a curly tail, a coconut wound up to throw
     FOE_H; vec3 b = H(V(.55f, .35f, .20f)), d = H(V(.40f, .24f, .13f)), tan = H(V(.95f, .78f, .58f)), nut = H(V(.42f, .27f, .14f));
     float sw = sinf(t * 2.5f) * .25f;
     ellip(o, x, V(0, -.2f, 0), V(.62f, .75f, .55f), 10, 6, b, d);
@@ -532,7 +545,8 @@ static void drawMonkey(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   
         ellip(o, x, V(s * .17f, .8f, .74f), V(.1f, .11f, .05f), 6, 4, V(1, 1, 1), V(1, 1, 1), M_EMIT); ellip(o, x, V(s * .17f, .8f, .78f), V(.05f, .06f, .03f), 5, 3, V(.02f, .02f, .02f), V(.02f, .02f, .02f), M_EMIT);
         limb(o, x, V(s * .4f, -.85f, 0), V(s * .55f, -1.4f, .25f + sw * s), .1f, .1f, b); }
     // one arm hooked up on a vine, the other cocked back with a coconut
-    limb(o, x, V(-.5f, .2f, 0), V(-.9f + sw, 1.6f, -.1f), .1f, .1f, b); limb(o, x, V(-.9f + sw, 1.6f, -.1f), V(-.9f + sw, 3.2f, -.1f), .04f, .04f, H(V(.25f, .5f, .2f)));
+    vec3 grip = hang ? MONKEY_GRIP : V(-.95f + sw * .5f, 1.25f, .35f), elb = V(-.85f, .85f, 0);
+    limb(o, x, V(-.5f, .2f, 0), elb, .11f, .11f, b); limb(o, x, elb, grip, .1f, .1f, b); ellip(o, x, grip, V(.17f, .15f, .17f), 7, 4, tan, tan * .8f);
     float wind = .5f + .5f * sinf(t * 4); vec3 hand = V(.95f, .5f + wind * .5f, -.2f - wind * .3f);
     limb(o, x, V(.5f, .2f, 0), hand, .1f, .1f, b); ellip(o, x, hand + V(0, .15f, 0), V(.28f, .28f, .28f), 8, 5, nut, nut * .7f);
     vec3 p = V(0, -.6f, -.45f); for (int k = 1; k <= 6; k++) { float a = k * .9f; vec3 q = V(sinf(a + t) * .35f * (k / 6.0f), -.6f + sinf(a) * .5f + k * .05f, -.45f - cosf(a * .7f) * .35f - k * .12f); limb(o, x, p, q, .06f, .06f, b); p = q; }

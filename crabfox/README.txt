@@ -161,7 +161,7 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
   (g_openAll in world.h; set it false to bring the locks back).
   and a second batch, two more per island (WALL: a whole sheet of shots with one gap where you were):
   the sea     mantis shrimp (jink about, then punch through you), anglerfish (a glowing lure, walls)
-  jungle      coconut monkeys (swing down from the canopy, dodge about, pelt you with coconuts;
+  jungle      coconut monkeys (sweep in on lianas, swing to and fro pelting you with coconuts, let go to dive;
               just one hangs off a palm on the map), toucans (seed fans from the canopy), snapper pods (man-eating flowers, pollen spirals)
   desert      tumbleweeds (bounce in on the wind, ram you), golden scarabs (temple guardians, walls)
   ice         penguin bombers (belly-flop dives), icicle wraiths (walls of falling ice)

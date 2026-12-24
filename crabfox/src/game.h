@@ -441,7 +441,7 @@ struct Game {
     void enterBox() {
         phase = PH_LOAD; phT = 0; vd = 1; uw = 0;
         int next = (level + 1) % 2; if (next == 0) loop++; level = next;   // the music crossfades to the next level's theme in here
-        en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); shafts.clear(); props.clear(); pops.clear();
+        en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); loose.clear(); shafts.clear(); props.clear(); pops.clear();
         for (float z = -420; z < 0; z += 16) spawnProp(z);
         invuln = 1e6f; commNow(L_LOAD, NL(L_LOAD)); chatterCd = 1e6f; boxGo = false; boxEnd = 0; goAt = -1; chargeAcc = 0;
     }
@@ -580,7 +580,7 @@ struct Game {
     void reset() {
         mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; zap = 1; zapCd = 0; zapFlash = 0; waveOn = false; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = START_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1; flowK = 1;
-        en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
+        en.clear(); gr.clear(); loose.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0; note[0] = noteSub[0] = 0; noteT = 0; rg.clear(); ringsThrough = bulletsPopped = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
@@ -834,6 +834,7 @@ struct Game {
     }
     void killEnemy(int i, bool byPlayer) {
         Enemy& e = en[i]; if (!e.alive) return; e.alive = false; Group& g = gr[e.group];
+        if (e.type == E_MONKEY && e.state != ES_DIVE) dropLiana(e);
         explode(e.p, e.type == E_HEAVY, ETI[e.type].body);
         if (!byPlayer) { g.escaped++; return; }
         g.killed++; kills++;
@@ -871,9 +872,20 @@ struct Game {
         if (e.type == E_HEAVY) return g.center + V(0, sinf(time * .8f) * .6f, 0);
         vec3 s = g.heavy ? g.center + formOffset(g.form, e.idx, g.n - 1, g.t) + V(0, 11, 12) : g.center + formOffset(g.form, e.idx, g.n, g.t);
         if (e.type != E_HEAVY) s += V(sinf(time * 1.3f + e.idx) * .4f, cosf(time * 1.7f + e.idx * 1.3f) * .3f, 0);
-        if (ETI[e.type].evade) s += V(sinf(time * 2.6f + e.idx * 2.1f) * 2.6f, sinf(time * 3.3f + e.idx) * .8f, 0);   // the foxes dart about
+        if (ETI[e.type].evade && e.type != E_MONKEY) s += V(sinf(time * 2.6f + e.idx * 2.1f) * 2.6f, sinf(time * 3.3f + e.idx) * .8f, 0);   // the foxes dart about
         return s;
     }
+    // goochie: coconut monkeys swing on lianas hung from somewhere up out of sight above their place in the formation. They
+    // come sweeping down from one side on them, swing to and fro while they throw, and let go to dive at you
+    static constexpr float LIANA = 44;
+    vec3 lianaTop(const Enemy& e) const { return station(e) + V(0, LIANA, 0); }
+    float lianaAng(const Enemy& e, float at) const {
+        float a = .20f * sinf(at * 1.75f + e.idx * .45f); if (e.state != ES_ENTER) return a;
+        float u = smooth(0, 1, (e.t + (at - time) - e.enterDelay) / e.enterDur), sd = (e.group & 1) ? 1.0f : -1.0f; return a * u + sd * 1.6f * (1 - u); }
+    vec3 lianaPos(const Enemy& e) const { float a = lianaAng(e, time); return lianaTop(e) + V(sinf(a), -cosf(a), 0) * LIANA; }
+    struct Loose { vec3 top; float a, av, t; u32 seed; };   // a liana nobody's holding: swings on for a moment and is drawn up out of sight
+    std::vector<Loose> loose;
+    void dropLiana(const Enemy& e) { if (e.state == ES_ENTER && e.t < e.enterDelay) return; Loose l; l.top = lianaTop(e); vec3 d = e.p - l.top; l.a = atan2f(d.x, -d.y); l.av = (lianaAng(e, time + .02f) - lianaAng(e, time - .02f)) / .04f; l.t = 0; l.seed = (u32)(e.idx * 7 + e.group * 13); loose.push_back(l); }
     void addGroup(int type, int n, int form, int entry, vec3 base, float hold, bool heavy) {
         if (!heavy) { hold *= ETI[type].dive; if (ETI[type].entry >= 0) entry = ETI[type].entry; }
         Group g; g.form = form; g.n = n; g.killed = g.escaped = 0; g.type = type; g.entry = entry; g.base = base; g.center = base; g.t = 0; g.hold = hold; g.sway = heavy ? 2.0f : rnd(2, 5); g.active = true; g.heavy = heavy;
@@ -914,7 +926,7 @@ struct Game {
     }
     // ---- editor levels: start one (t0: from part-way along its timeline), and run its keyframes
     void startScripted(const LevelDef* d, float t0 = 0) {
-        en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear();
+        en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); loose.clear();
         // goochie: themes 2..8 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
         look = d->theme >= 2 ? clampi(d->theme - 1, 1, 7) : 0;
         script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
@@ -1065,16 +1077,17 @@ struct Game {
             vec3 st = station(e), prev = e.p, faceT = V(0, 0, 1);
             if (e.state == ES_ENTER) {
                 float u = smooth(0, 1, (e.t - e.enterDelay) / e.enterDur);
-                if (u > 0) { float a = 1 - u; e.p = e.spawn * (a * a) + e.ctrl * (2 * a * u) + st * (u * u); if (len(e.p - prev) > 1e-4f) faceT = norm(e.p - prev); }
+                if (e.type == E_MONKEY) { if (u > 0) e.p = lianaPos(e); faceT = norm(V(pp.x, pp.y, cam.z) - e.p); }
+                else if (u > 0) { float a = 1 - u; e.p = e.spawn * (a * a) + e.ctrl * (2 * a * u) + st * (u * u); if (len(e.p - prev) > 1e-4f) faceT = norm(e.p - prev); }
                 if (prev.y < SEA_Y && e.p.y >= SEA_Y) for (int k = 0; k < 14; k++) { Particle q; q.p = V(e.p.x, SEA_Y, e.p.z); q.v = V(rnd(-4, 4), rnd(6, 14), rnd(-3, 3)); q.col = V(.7f, .9f, 1); q.life = q.max = rnd(.5f, 1); q.size = rnd(.3f, .7f); q.drag = .5f; q.grav = -25; q.a = .8f; q.shape = G_SOFT; pa.push_back(q); }
                 if (u >= 1) { e.state = ES_HOLD; e.t = 0; }
             } else if (e.state == ES_HOLD) {
-                e.p = damp(e.p, st, 6, dt); faceT = norm(V(pp.x, pp.y, cam.z) - e.p) ;
+                e.p = e.type == E_MONKEY ? lianaPos(e) : damp(e.p, st, 6, dt); faceT = norm(V(pp.x, pp.y, cam.z) - e.p) ;
                 if (e.t > .5f && alive) enemyFire(e, dt);
                 if (e.t > g.hold + e.diveDelay && !demo) { e.state = ES_WIND; e.t = 0; snd(S_DIVE, e.type == E_HEAVY ? .6f : .25f, e.p.x / 20, e.type == E_HEAVY ? .5f : 1); }
             } else if (e.state == ES_WIND) {
-                e.p = st + V(rnd(-1, 1), rnd(-1, 1), 0) * .15f; faceT = norm(pp - e.p);
-                if (e.t > (e.type == E_HEAVY ? 1.2f : .55f)) { e.state = ES_DIVE; e.t = 0; e.v = norm(pp - e.p) * 8; e.speed = 8; if (ETI[e.type].base == FB_FAN || ETI[e.type].base == FB_BURST) shoot(e.p, norm(pp - e.p), 18, ETI[e.type].shot, .4f); }
+                e.p = (e.type == E_MONKEY ? lianaPos(e) : st) + V(rnd(-1, 1), rnd(-1, 1), 0) * .15f; faceT = norm(pp - e.p);
+                if (e.t > (e.type == E_HEAVY ? 1.2f : .55f)) { if (e.type == E_MONKEY) dropLiana(e); e.state = ES_DIVE; e.t = 0; e.v = norm(pp - e.p) * 8; e.speed = 8; if (ETI[e.type].base == FB_FAN || ETI[e.type].base == FB_BURST) shoot(e.p, norm(pp - e.p), 18, ETI[e.type].shot, .4f); }
             } else {
                 vec3 want = norm(pp - e.p); e.speed = tmin(e.speed + 45 * dt, ((e.type == E_HEAVY ? 26.0f : 36.0f) + diff * 2) * ETI[e.type].spd);
                 vec3 d = norm(e.v); if (e.p.z < -7) d = norm(mix(d, want, tmin(1.0f, 2.6f * dt))); e.v = d * e.speed; e.p += e.v * dt; faceT = d;
@@ -1084,6 +1097,7 @@ struct Game {
             }
             e.face = norm(damp(e.face, faceT, 6, dt));
         }
+        for (size_t i = 0; i < loose.size();) { Loose& l = loose[i]; l.t += dt; l.av += (-3.1f * sinf(l.a) - .5f * l.av) * dt; l.a += l.av * dt; if (l.t > 2.2f) { loose[i] = loose.back(); loose.pop_back(); } else i++; }
         for (Group& g : gr) if (g.active && g.killed + g.escaped >= g.n) g.active = false;
         if (en.size() > 64) { std::vector<Enemy> keep; keep.reserve(en.size()); for (Enemy& e : en) if (e.alive) keep.push_back(e); en.swap(keep); }
     }
@@ -1253,11 +1267,17 @@ struct Game {
             if (uw < .99f) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f * (1 - uw), cam);
             if (uw > .01f) sprite(g, s + V(sinf(time * 3 + s.x) * .3f, fmodf(time * 2.5f + s.x * 7.3f, 6.0f), 0), .13f + fmodf(s.x * 13.7f, .12f), G_RING, V(.75f, .95f, 1), .55f * uw);
         }
+        if (!mystic) for (const Loose& l : loose) { float n = LIANA * (1 - .75f * smooth(.5f, 2.2f, l.t)); drawLiana(o, l.top, l.top + V(sinf(l.a), -cosf(l.a), 0) * n, V(-l.av * 5, 0, 0), .27f, 5.5f, time, l.seed); }
         for (const Enemy& e : en) {
             if (!e.alive || mystic) continue; if (e.state == ES_ENTER && e.t < e.enterDelay) continue;
             float fl = e.flash > 0 ? 1.0f : 0.0f; if (e.state == ES_WIND && fmodf(e.t, .12f) < .06f) fl = .7f;
             Xf x = xfLook(e.p, e.face, ETI[e.type].scale);
-            drawFoe(o, e.type, x, time, e.idx, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f);
+            if (e.type == E_MONKEY) {   // on its liana: leaning along it, the loose end trailing below its hand
+                bool hang = e.state != ES_DIVE;
+                if (hang) { vec3 top = lianaTop(e), d = top - e.p; float av = (lianaAng(e, time + .02f) - lianaAng(e, time - .02f)) / .04f; x = xfRot(x, V(0, 0, 1), -atan2f(d.x, d.y));
+                    drawLiana(o, top, x(MONKEY_GRIP), V(-av * 5, 0, 0), .27f, 5.5f, time, (u32)(e.idx * 7 + e.group * 13)); }
+                drawMonkey(o, x, time + e.idx * 1.3f, fl, hang);
+            } else drawFoe(o, e.type, x, time, e.idx, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f);
             if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));
         }
         if (alive) {

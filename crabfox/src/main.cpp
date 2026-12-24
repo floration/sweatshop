@@ -1001,6 +1001,7 @@ static void bestiary3D(int type, float dt) {
             for (int k = 0; k < 14; k++) { vec3 d = norm(V(rnd(-1, 1), rnd(-.2f, 1), rnd(-1, 1))); b.parts.push_back({ pos, d * rnd(3, 8), I.body, 0, 0, rnd(.25f, .55f) * s / 1.45f, true }); b.parts.back().life = b.parts.back().max = rnd(.9f, 1.5f); }
             b.parts.push_back({ pos, V(0, 0, 0), V(1, .85f, .55f), .35f, .35f, 9, false }); }
     }
+    if (show && sc > .01f && type == E_MONKEY) { Xf mx = xfLook(pos, face, sc); drawLiana(o, mx(MONKEY_GRIP + V(0, 9, 0)), mx(MONKEY_GRIP), V(0, 0, 0), .07f * sc, 1.9f * sc, tm, 3); }   // it hangs on its liana here too
     if (show && sc > .01f) drawFoe(o, type, xfLook(pos, face, sc), tm, 0, fl, b.mode == 2 ? 1.0f : 0.0f);
     for (size_t i = 0; i < b.shots.size();) { BestShot& q = b.shots[i]; q.age += dt; float live = q.age - q.delay;
         if (live > 0) { if (q.curl != 0) { float a = q.curl * dt, c = cosf(a), s = sinf(a), x = q.v.x * c - q.v.y * s, y = q.v.x * s + q.v.y * c; q.v.x = x; q.v.y = y; }
@@ -1221,6 +1222,13 @@ static void runShots() {
                 char nm[64]; snprintf(nm, sizeof nm, "0k%d_jungle_level_%s", c + 1, JUNGLE_LOOK_SLUG[c + 1]); shot(nm);
                 LOG("jungle level %s: look %d, uw %.2f, %zu enemies", JL[c].name, G.look, G.uw, G.en.size()); }
             startGame(); G.god = false; }
+        {   // goochie: the monkeys on their lianas: sweeping in, swinging, one shot off its liana and one letting go to dive
+            for (int c = 0; c < 4; c++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f; G.look = 2;
+                G.addGroup(E_MONKEY, 4, F_ARC, EN_TOP, V(0, 1, -24), c == 3 ? .3f : 99, false); const float AT[4] = { 1.25f, 4.2f, 5.0f, 4.6f };
+                for (int k = 0; k < (int)(AT[c] * 60); k++) { G.spawnT = 99; if (c == 2 && k == 280) G.killEnemy(1, true); G.update(1 / 60.0f, demoInput(k / 60.0f)); }
+                G.uw = 0; G.dark = 0; G.picks.clear(); G.chests.clear(); if (c < 2) G.bu.clear(); G.bannerT = 0; F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180);
+                R.stackHold = !(c & 1); shot(c < 2 ? "0m1_monkeys_swing" : "0m2_monkeys_letgo"); LOG("monkeys %d: %zu loose lianas, state %d", c, G.loose.size(), G.en.empty() ? -1 : G.en[0].state); }
+            startGame(); G.look = 0; G.god = false; }
         {   // goochie: every level's sky under the next one, to see that no two look alike
             static const char* SN[7] = { "PALM BEACH", "MANGO FALLS", "VINE CANOPY", "MONKEY TEMPLE", "VOLCANO CORE", "HIDDEN GROTTO", "CANOPY KING" };
             for (int c = 1; c <= 7; c++) { startGame(); G.testJump(0); G.god = true; G.nextHeavy = 1e9f; G.look = c; for (int k = 0; k < 90; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
