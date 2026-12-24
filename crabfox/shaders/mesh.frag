@@ -88,6 +88,10 @@ void main() {
     }
     vec3 col; float u = uwAmt();
     if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);
+    else if (mat == 7) {   // the canyon: the same sand as the floor, thinning out into lit rock up the slope
+        vec3 sand = u >= 0.999 ? seabed(d) : mix(ocean(dir, d), seabed(d), u);
+        col = mix(sand, c.rgb * light + add, clamp(mc.x, 0.0, 1.0));
+    }
     else if (mat == 5) col = surface(dir, d);
     else if (mat == 3 || mat == 4) col = n64Filter(mc, float(mat - 3)) * c.rgb + c.rgb * light + add;
     else if (mat == 6) col = n64Filter(mc, 2.0) * c.rgb * (0.85 + 0.3 * light) + add;   // gold: mostly the matcap, a touch of scene light

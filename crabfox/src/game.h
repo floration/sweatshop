@@ -130,7 +130,9 @@ static float cnNoise(float x, float y) {   // smooth value noise
 static float canyonY(float x, float mz) {
     float side = x < 0 ? 37.0f : 0.0f, u = clampf((fabsf(x) - CANYON_IN) / (CANYON_OUT - CANYON_IN), 0, 1);
     float rough = cnNoise(mz * .07f + side, u * 5) * .65f + cnNoise(mz * .21f + side, u * 13 + 9) * .35f;
-    return SEA_Y + powf(u, 1.4f) * CANYON_H + (rough - .5f) * 9 * powf(u, .7f);
+    // goochie: the foot eases out of the flat floor, no crease where the wall starts
+    float ease = u / (u + .14f) * 1.14f;
+    return SEA_Y + (powf(u, 1.4f) * CANYON_H + (rough - .5f) * 9 * powf(u, .7f)) * ease;
 }
 static const float BULLET_FADE_T = .22f;
 static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
@@ -1162,24 +1164,31 @@ struct Game {
             for (int k = 0; k < 5; k++)   // the horizon: a bright core with wider, fainter bands of navy glow above it
                 beam(g, V(-900, SEA_Y + .1f + k * 7.0f, -430), V(900, SEA_Y + .1f + k * 7.0f, -430), 4.0f + k * 14.0f, NAVY, .7f / (1 + k * 1.6f), cam);
         } else {   // the sea (or, in level 1, the sea bed: the shader blends them by uw)
-            float z0 = -1100, z1 = cam.z + 5, x = 1400; sheet(o, SEA_Y, z0, z1, x, M_OCEAN);
-            if (level == 1) {   // the canyon walls: lit rock in strata, their slopes catching the caustics
-                const float S = 5; const int NU = 12;
-                auto P = [&](float mz, float u, float sd) { float xx = sd * (CANYON_IN + powf(u, 1.2f) * (CANYON_OUT - CANYON_IN)); return V(xx, canyonY(xx, mz), mz + scroll); };
-                float mz0 = floorf((-300 - scroll) / S) * S, mz1 = cam.z + 5 - scroll;
-                for (int sdI = 0; sdI < 2; sdI++) { float sd = sdI ? 1.0f : -1.0f;
-                    for (float mz = mz0; mz < mz1; mz += S) for (int i = 0; i < NU; i++) {
-                        vec3 q[4]; vec3 n[4]; vec3 col[4]; float us[4] = { (float)i / NU, (float)(i + 1) / NU, (float)(i + 1) / NU, (float)i / NU }, ms[4] = { mz, mz, mz + S, mz + S };
-                        for (int k = 0; k < 4; k++) {
-                            q[k] = P(ms[k], us[k], sd);
-                            vec3 du = P(ms[k], us[k] + .02f, sd) - P(ms[k], us[k] - .02f, sd), dm = P(ms[k] + .5f, us[k], sd) - P(ms[k] - .5f, us[k], sd);
-                            vec3 nn = norm(cross(du, dm)); if (nn.y < 0) nn = nn * -1.0f; n[k] = nn;
-                            float band = sinf(q[k].y * .55f + cnNoise(ms[k] * .05f + sd * 11, q[k].y * .1f) * 4) * .5f + .5f;   // strata
-                            col[k] = mix(V(.12f, .15f, .30f), V(.22f, .25f, .40f), band) * (.85f + .3f * cnNoise(ms[k] * .3f, us[k] * 20 + sd * 5));
-                            col[k] = mix(V(.16f, .19f, .30f), col[k], clampf(us[k] * 8, 0, 1));   // blends into the sand at the foot
-                        }
-                        int ord[6] = { 0, 1, 2, 0, 2, 3 }; for (int k : ord) vtxN(o, q[k], n[k], col[k], M_LIT);
-                    } }
+            float z0 = -1100, z1 = cam.z + 5, x = 1400; sheet(o, level == 1 ? SEA_Y - 1.5f : SEA_Y, z0, z1, x, M_OCEAN);   // (level 1 has its own floor just above it)
+            if (level == 1) {   // the canyon: lit rock in strata, their slopes catching the caustics
+                // goochie: the floor and both walls are one continuous mesh, so there's no seam: the rippled sand runs up the foot
+                // of the slope and thins out into the rock along an uneven line (each vertex carries how much rock it is)
+                const float S = 5; const int NU = 16, NF = 4, NC = 2 * NU + NF + 1;
+                struct CV { vec3 p, n, c; float rock; }; static CV rowA[NC], rowB[NC];
+                auto fill = [&](CV* row, float mz) {
+                    for (int i = 0; i < NC; i++) {
+                        float x, u = 0;
+                        if (i < NU) { u = (float)(NU - i) / NU; x = -(CANYON_IN + powf(u, 1.2f) * (CANYON_OUT - CANYON_IN)); }
+                        else if (i <= NU + NF) x = -CANYON_IN + 2 * CANYON_IN * (i - NU) / NF;
+                        else { u = (float)(i - NU - NF) / NU; x = CANYON_IN + powf(u, 1.2f) * (CANYON_OUT - CANYON_IN); }
+                        float sd = x < 0 ? -1.0f : 1.0f, y = canyonY(x, mz); CV& c = row[i]; c.p = V(x, y, mz + scroll);
+                        c.n = norm(V(canyonY(x - .7f, mz) - canyonY(x + .7f, mz), 1.4f, (canyonY(x, mz - .5f) - canyonY(x, mz + .5f)) * 1.4f));
+                        float band = sinf(y * .55f + cnNoise(mz * .05f + sd * 11, y * .1f) * 4) * .5f + .5f;   // strata
+                        c.c = mix(V(.12f, .15f, .30f), V(.22f, .25f, .40f), band) * (.85f + .3f * cnNoise(mz * .3f, u * 20 + sd * 5));
+                        float drift = cnNoise(mz * .06f + sd * 23, 3.5f) * 8 + cnNoise(mz * .19f + sd * 7, u * 6) * 4;   // sand banked higher here, lower there
+                        c.rock = u <= 0 ? 0 : smoothstepf(0, 17, y - SEA_Y + 4 - drift) * smoothstepf(0, .3f, u);
+                    } };
+                float mz0 = floorf((-300 - scroll) / S) * S, mz1 = cam.z + 5 - scroll; CV *ra = rowA, *rb = rowB; fill(ra, mz0);
+                auto put = [&](const CV& c) { vtxN(o, c.p, c.n, c.c, M_SANDROCK); o.back().pad = (i8)(c.rock * 127); };
+                for (float mz = mz0; mz < mz1; mz += S) {
+                    fill(rb, mz + S);
+                    for (int i = 0; i + 1 < NC; i++) { put(ra[i]); put(ra[i + 1]); put(rb[i + 1]); put(ra[i]); put(rb[i + 1]); put(rb[i]); }
+                    CV* t = ra; ra = rb; rb = t; }
             }
             if (uw > .01f) sheet(o, surfY() + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }

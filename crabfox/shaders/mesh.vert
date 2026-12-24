@@ -11,7 +11,7 @@ layout(location=6) out vec3 add;          // light added on top (rim, caustics)
 layout(location=7) out vec4 fog;          // rgb fog colour toward this vertex, a how much
 layout(location=8) out vec2 mc;           // matcap coordinates
 void main() {
-    rel = pos - v.cam.xyz; wp = pos; c = col; mat = int(col.a*255.0 + 0.5); diss = nrm.w;
+    rel = pos - v.cam.xyz; wp = pos; c = col; mat = int(col.a*255.0 + 0.5); diss = mat == 7 ? 0.0 : nrm.w;
     gl_Position = v.vp * vec4(rel, 1.0);
     float d = length(rel); vec3 dir = rel / max(d, 1e-4); float u = uwAmt();
     vec3 n = nrm.xyz; n = dot(n, n) > 1e-4 ? normalize(n) : vec3(0.0, 1.0, 0.0);
@@ -23,7 +23,8 @@ void main() {
         mc = vec2(dot(ax, n), -dot(ay, n)) * 0.49 + 0.5;
         light = lights(rel, n) * 0.5;   // on top of the matcap
         add = vec3(0.4, 0.8, 0.9) * cau * 0.35;
-    } else if (mat == 0) {
+    } else if (mat == 0 || mat == 7) {
+        if (mat == 7) mc.x = nrm.w;   // the canyon: how much of it is rock here (the rest is sand)
         vec3 key = normalize(vec3(-0.35, 0.85, 0.6));
         float k = max(dot(n, key), 0.0);
         float rim = pow(1.0 - max(dot(n, -dir), 0.0), 3.0);
