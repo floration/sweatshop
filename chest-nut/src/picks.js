@@ -15,7 +15,7 @@ pickPage.innerHTML = `<div class="caps"><button data-big="1">Real size</button><
   <p></p><div class="caps"><button data-pickcopy>Copy my picks</button><button data-pickclear>Clear picks</button></div>${NOTE_FOOT}`;
 function loadPicks() { for (const i of pickPage.querySelectorAll('img:not([src])')) i.src = url(i.parentNode.dataset.pick); }     // hundreds of pictures, so not before the tab is opened
 function drawPicks(over) {
-  pickPage.style.setProperty('--big', pickBig);
+  pickPage.style.setProperty('--big', pickBig); pickPage.classList.toggle('real', pickBig === 1);      // real: exactly the bag's cells
   for (const b of pickPage.querySelectorAll('[data-big]')) b.setAttribute('aria-pressed', +b.dataset.big === pickBig);
   for (const b of pickPage.querySelectorAll('[data-only]')) b.setAttribute('aria-pressed', b.dataset.only === pickOnly);
   for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = pickOnly !== '' && e.dataset.group !== pickOnly;

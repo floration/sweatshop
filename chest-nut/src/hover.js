@@ -32,7 +32,9 @@ function drawHover() {                                   // the examples, made w
   for (const c of hoverPage.querySelectorAll('.cell:empty')) {
     const it = c.dataset.it === 'gem' ? { t: 'm', id: 'lava', n: 1 } : { t: 'g', id: 'cone', n: 1, r: 4, a: [] };
     const im = document.createElement('img'); im.alt = ''; im.src = artOf(it).url; c.append(im); dressHover(c, it);
-    const size = c.dataset.it === 'gem' ? 32 : 64; c.style.setProperty('--glow', torchDots(size, size));      // the tab isn't on the screen yet, so it can't be measured
+  }
+  for (const c of hoverPage.querySelectorAll('.cell')) {      // as big as in the bag, again when that changes. The tab may not be on the screen yet, so it can't be measured
+    const n = c.dataset.it === 'gem' ? 1 : 2; c.style.removeProperty('--ring'); c.style.setProperty('--glow', torchDots(n * cell, n * cell)); c.style.setProperty('--picw', n * 32 * (cell === 24 ? 0.75 : 1) + 'px');
   }
 }
 hoverPage.addEventListener('click', e => {

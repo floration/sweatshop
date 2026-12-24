@@ -6,8 +6,11 @@ try { const o = JSON.parse(localStorage.getItem(RACK_KEY)); if (o) { for (const 
 rackPage.innerHTML = `<div class="caps"><button data-big="1">Real size</button><button data-big="2">Double</button><button data-big="3">Triple</button></div>
   <div class="list"><div class="racks">${CHEST_LOOKS.map(l => `<button data-look="${l}" data-note="chest${l}" aria-label="${chestName(l)}"><img alt="" src="${url('chest' + l)}"><small>${chestName(l)}</small></button>`).join('')}</div></div>
   <p></p><div class="caps"><button data-rackall>All on</button></div>${NOTE_FOOT}`;
-function drawRacks() {
+// Real size shows the picture that is on the screen right now, small windows have small ones. Enlarged is always from the big one.
+function rackPic(img, name, by) { const p = pic(name); if (img.dataset.is !== name) { img.src = url(name); img.dataset.is = name; } img.style.width = p.width * by + 'px'; img.style.height = p.height * by + 'px'; }
+function drawRacks() {            // before the game is up the pictures have no size yet, resize() calls this again
   rackPage.style.setProperty('--big', rackBig);
+  for (const b of rackPage.querySelectorAll('[data-look]')) rackPic(b.firstChild, (rackBig === 1 ? box : 'chest') + b.dataset.look, rackBig);
   for (const b of rackPage.querySelectorAll('[data-big]')) b.setAttribute('aria-pressed', +b.dataset.big === rackBig);
   for (const b of rackPage.querySelectorAll('[data-look]')) b.classList.toggle('off', chestOff.has(b.dataset.look));
   rackPage.querySelector('p').textContent = `${CHEST_LOOKS.length} chests, ${chestOff.size ? chestOff.size + ' off' : 'all in the tower'}. Right click one to write down a change, click to switch it off or on. Golden always stays.`;
@@ -51,7 +54,7 @@ function soloMobs(only) {        // only these in the column, or everybody again
 function drawMobs() {            // not before the game is up
   denPage.style.setProperty('--big', denBig);
   for (const b of denPage.querySelectorAll('[data-big]')) b.setAttribute('aria-pressed', +b.dataset.big === denBig);
-  for (const b of denPage.querySelectorAll('[data-look]')) { b.classList.toggle('off', mobOff.has(b.dataset.look)); b.firstChild.style.width = pic('mob' + b.dataset.look).width * denBig + 'px'; }
+  for (const b of denPage.querySelectorAll('[data-look]')) { b.classList.toggle('off', mobOff.has(b.dataset.look)); rackPic(b.firstChild, (denBig === 1 && box === 'small' ? 'wee' : 'mob') + b.dataset.look, denBig); }
   for (const b of denPage.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === denKind);
   for (const s of denPage.querySelectorAll('[data-of]')) s.hidden = denKind && s.dataset.of !== denKind;
   for (const b of denPage.querySelectorAll('[data-flip]')) b.textContent = looksOf(b.dataset.flip).every(l => mobOff.has(l)) ? 'Switch on' : 'Switch off';

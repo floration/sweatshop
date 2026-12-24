@@ -67,7 +67,7 @@ $('doll').addEventListener('contextmenu', e => {
 function dragSlot(e) {
   const d = SL.drag; if (!d) return;
   if (!(e.buttons & 1)) { SL.drag = null; return; }
-  const dx = (e.clientX - d.x) / U, dy = (e.clientY - d.y) / U;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (!d.kept) { if (Math.hypot(dx, dy) < 3) return; d.kept = true; keepSlots(); }
   moveSlot(d.s, onGrid(d.from[0] + dx / unit, DOLL_W - SLOTS[d.s][4]), onGrid(d.from[1] + dy / unit, DOLL_H - SLOTS[d.s][5]));
 }

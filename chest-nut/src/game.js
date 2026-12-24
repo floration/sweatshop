@@ -127,8 +127,7 @@ function banner(html, ms = 6000) {
   $('away').innerHTML = html;
   $('away').classList.add('on');
   clearTimeout(awayTimer);
-  awayTimer = setTimeout(() => { $('away').classList.remove('on'); nextToast(); }, ms);
-  $('toasts').innerHTML = '';                          // they share one place
+  awayTimer = setTimeout(() => $('away').classList.remove('on'), ms);
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { chain.on = false; letGo(); awayGain = 0; save(); return; }
@@ -284,7 +283,7 @@ function smush(it) {
   if (it.n < SMUSH) return say(`Smushing takes ${SMUSH} of them`);
   spend(it, SMUSH); S.smushed++;
   const got = trinket(m.rar + 1);
-  toast('+1 ' + nameOf(got), rarOf(got), bagArt(got).url);
+  toast('+1 ' + nameOf(got), rarOf(got), artOf(got).url);
   keep(got);
   note(300, 80, 0.16, 0.35, 'sawtooth'); crack(0.3);
   if (m.rar) fanfare(m.rar + 1);
@@ -302,7 +301,7 @@ function applyOrb(orb, g) {
       const slot = Object.keys(S.gear).find(s => S.gear[s] === g);
       if (slot) delete S.gear[slot]; else if (S.bag.includes(g)) take(g);
       spend(orb, 1); keep({ t: 'm', id: 'pebb', n: 1 });
-      note(200, 40, 0.5, 0.4, 'sawtooth'); crack(0.5); toast('It is a toadstool now', 5, bagArt({ t: 'm', id: 'pebb' }).url);
+      note(200, 40, 0.5, 0.4, 'sawtooth'); crack(0.5); toast('It is a toadstool now', 5, ITEM.pebb.url);
       if (!S.bag.includes(orb)) setArm(null);
       grown(); save(); return true;
     }
@@ -316,7 +315,7 @@ function applyOrb(orb, g) {
 function setArm(orb) { arm = orb; document.body.classList.toggle('arm', !!orb); bagDirty = true; }
 function quickUse(it) {
   if (it.t === 'm') smush(it);
-  else if (it.t === 'o') { setArm(arm === it ? null : it); if (arm) { openTab('gear'); toast(`Click the gear to use ${nameOf(it)} on. Esc to cancel.`, 0, bagArt(it).url); } }
+  else if (it.t === 'o') { setArm(arm === it ? null : it); if (arm) { openTab('gear'); toast(`Click the gear to use ${nameOf(it)} on. Esc to cancel.`, 0, artOf(it).url); } }
   else if (it.t === 'g') { if (S.bag.includes(it)) take(it); keep(wear(it, slotFor(it))); }
 }
 
@@ -330,7 +329,7 @@ const WEIGHTS = RARITY.map(r => r.weight);
 const rollRar = (gold, extra = 1) => roll((gold ? GOLD_WEIGHTS : WEIGHTS).map((w, i) => w * ((1 + stats().luck / 100) * extra) ** (i * 0.5)));
 function trinket(r, m = pick(BY_RAR[r])) {
   S.found[m.id] = (S.found[m.id] || 0) + 1;
-  if (!S.shiny[m.id] && Math.random() < SHINY_CHANCE) { S.shiny[m.id] = 1; toast('Shiny! ' + m.name, m.rar, bagArt({ t: 'm', id: m.id }).url); }
+  if (!S.shiny[m.id] && Math.random() < SHINY_CHANCE) { S.shiny[m.id] = 1; toast('Shiny! ' + m.name, m.rar, m.url); }
   return { t: 'm', id: m.id, n: 1 };
 }
 // One entry of a loot set (the keys are explained in world.js) becomes a real item.
@@ -375,27 +374,15 @@ function toast(text, rar, url) {
   const s = document.createElement('span');
   s.textContent = text; s.style.color = RARITY[rar].color;
   d.append(s);
-  toastLine.push(d); if (toastLine.length > 4) toastLine.shift();
-  nextToast();
-}
-// One message at a time, in the strip between the labels and the buttons under them. The next one has to wait a moment.
-const toastLine = []; let toastAt = 0, toastTimer = 0;
-function nextToast() {
-  clearTimeout(toastTimer);
-  if ($('away').classList.contains('on')) return;      // comes back here when that is over
-  const now = performance.now(), on = $('toasts').firstChild, left = on ? toastAt + (toastLine.length ? 1500 : 4500) - now : 0;
-  if (left > 0) { toastTimer = setTimeout(nextToast, left + 5); return; }
-  if (on) on.remove();
-  if (!toastLine.length) return;
-  $('toasts').append(toastLine.shift()); toastAt = now;
-  toastTimer = setTimeout(nextToast, toastLine.length ? 1500 : 4500);
+  $('toasts').append(d);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  setTimeout(() => d.remove(), 4500);
 }
 let saidAt = 0, said = '';
 function say(t) {
   const now = performance.now();
   if (t === said && now - saidAt < 1500) return false;
-  said = t; saidAt = now; toastLine.length = 0; $('toasts').innerHTML = ''; $('away').classList.remove('on'); toast(t, 0);      // the answer to a click doesn't wait in line
- note(160, 120, 0.12, 0.2, 'square');
+  said = t; saidAt = now; toast(t, 0); note(160, 120, 0.12, 0.2, 'square');
   return false;
 }
 function checkBrags() {
@@ -408,7 +395,7 @@ function checkBrags() {
 }
 
 // ---------------------------------------------------------------- the ground and the chest tower
-// Two canvases: the scenery, and over it the items and labels. All sizes and places on them are in pixels of art, R of those are a unit of the layout (art.js).
+// Two canvases: the scenery, and over it the items and labels.
 const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
 let LIFT = 0;                                          // how far the skull reaches up over the top bar
@@ -420,80 +407,63 @@ const boxPic = c => pic(box + c.pal);
 let stack = [];                                        // chests you can see, bottom one first
 const bits = [], chain = { on: false, t: 0, n: 0 };
 const mouse = { x: -99, y: -99, mode: '', t: 0, n: 0 };
-let TOP = 92, FLOOR_BAR = 114;                         // no labels up there next to the counter, nor down where the messages and the buttons are
+const TOP = 112, FLOOR_BAR = 64;
 
 // A skull on a canvas of its own: it rises out of the yard and over the top bar. The left one looks the other way.
 const flipped = im => { const c = blank(im.width, im.height), g = c.getContext('2d'); g.scale(-1, 1); g.drawImage(im, -im.width, 0); return c; };
 function crown(mc, m, mid) {
-  const lift = Math.min(Math.round(m.height * 0.3), $('yard').parentElement.offsetTop * R), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');
+  const lift = Math.min(Math.round(m.height * 0.3), $('yard').parentElement.offsetTop), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');
   mc.width = m.width + 5; mc.height = m.height;
   g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, lift);      // its shadow on the bar, the one on the ground is in drawBack
   g.clearRect(0, lift, mc.width, m.height);
   const s = blank(mc.width, mc.height); s.getContext('2d').drawImage(mc, 0, 0);
   g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, mc.width, mc.height); g.globalAlpha = 0.6; g.drawImage(s, 0, 0); g.globalAlpha = 1; g.drawImage(m, 0, 0);
-  mc.style.left = $('yard').offsetLeft + left / R + 'px'; mc.style.top = $('yard').offsetTop - lift / R + 'px'; mc.style.width = mc.width / R + 'px';
+  mc.style.left = $('yard').offsetLeft + left + 'px'; mc.style.top = $('yard').offsetTop - lift + 'px';
   // the bottom of its teeth: nothing in the column shows above this line
   const mx = Math.round(m.width * 0.4), mw = Math.round(m.width * 0.2), t = blank(m.width, m.height).getContext('2d'); t.drawImage(m, 0, 0);
   const a = t.getImageData(mx, 0, mw, m.height).data; let low = 0;
   for (let i = 3; i < a.length; i += 4) if (a[i]) low = Math.floor((i >> 2) / mw) + 1 - lift;
   return [lift, low];
 }
-// The 720p button: the page gets a 1280 x 720 box in the middle of the window.
+// The 720p button: the page gets a 1280 x 720 box in the middle of the window, and every rule in style.css that asks
+// for the size of the window is answered as if it were that big.
 const FRAME = { on: false, w: 1280, h: 720 }, FRAME_KEY = 'chestnut.frame';
+const viewW = () => FRAME.on ? FRAME.w : innerWidth, viewH = () => FRAME.on ? FRAME.h : innerHeight;
+const sizeRules = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r.media && /(min|max)-(width|height)/.test(r.media.mediaText)).map(r => [r.media, r.media.mediaText]);
+const fitsRule = (text, w, h) => [...text.matchAll(/(min|max)-(width|height):\s*(\d+)px/g)].every(([, m, side, n]) => { const v = side === 'width' ? w : h; return m === 'min' ? v >= +n : v <= +n; });
 function setFrame(on) {
   FRAME.on = on;
   document.documentElement.classList.toggle('framed', on);
+  for (const [media, text] of sizeRules) media.mediaText = !on ? text : fitsRule(text, FRAME.w, FRAME.h) ? 'all' : 'not all';
   $('frame720').setAttribute('aria-pressed', on);
   try { localStorage.setItem(FRAME_KEY, on ? 1 : 0); } catch {}
 }
 try { if (localStorage.getItem(FRAME_KEY) === '1') setFrame(true); } catch {}
 $('frame720').onclick = () => { setFrame(!FRAME.on); hideTip(); resize(); scrollTo(0, 0); };
-const ROOM = 290;                                     // the least the ground keeps between the two columns, in units
-// One layout for every screen: how many pixels of the screen a unit gets, for a window of w x h of them. It needs 1280 x 600
-// units: 720p is 1, 1080p 1.5, 1440p 2 and 4K 3, also with the browser's own bars. Those steps are sharp, so they win unless
-// they would leave a lot of the window unused, then it is something in between. Windows' own scaling makes no difference.
-const STEPS = [1, 1.5, 2, 3, 4, 4.5, 6, 8];
-function fitScale(w, h) {
-  const step = STEPS.filter(s => w >= 1280 * s - s && h >= 600 * s - s).pop() || 1, free = Math.min(w / 1280, h / 680);
-  return free > step * 1.1 ? free : step;
-}
-let fitted = '';
-function fit() {
-  const d = devicePixelRatio || 1, w = (FRAME.on ? FRAME.w : innerWidth) * d, h = (FRAME.on ? FRAME.h : document.documentElement.clientHeight) * d, key = [w, h, d, FRAME.on].join();
-  if (key === fitted) return;
-  const first = !fitted, was = R, s = FRAME.on ? d : fitScale(w, h);
-  fitted = key; U = s / d; R = s === 1 || s === 2 || s === 4 || s === 8 ? 1 : 1.5; K = s / R;
-  const root = document.documentElement, vw = w / s, vh = h / s, set = (k, v) => root.style.setProperty(k, v + 'px');
-  document.body.style.zoom = U; root.classList.toggle('sharp', Number.isInteger(K));
-  set('--vw', vw); set('--vh', vh); set('--least', vw < 1278 ? 1280 : 0);      // a window too small for all of it scrolls sideways
-  // The bag's cells are always the same size, whole pixels of the art. The slots of the worn gear take what height is left
-  // (besides the bag: top bar and frame 72, margins 43, the bag's frame 9, around the tabs 8), and air between the parts the rest.
-  cell = R > 1 ? 80 / 3 : 26;
-  const left = vh - 132 - cell * (ROWS + 1);
-  unit = Math.floor(clamp(left / 6, cell + 2, 32.7) * R + 0.01) / R; slotGap = unit - cell > 5.5 ? 4 : R > 1 ? 8 / 3 : 2;
-  set('--c', cell); set('--u', unit); set('--gap', slotGap); set('--air', Math.max(0, left - unit * 6));
-  set('--ph', clamp(168 - (632 - vh), 136, 168));       // the portrait gives a little in low windows, so that every line under it fits
-  bagDirty = dirty = true;
-  if (first || R !== was) { dressPage(); drawTabs(); portrait = ''; fitPage($('sheetPaper')); }
-  drawAtlas();
-}
+const ROOM = { small: 290, big: 390 };                // what the ground keeps next to two small or two big columns
 function resize() {
-  fit(); fit();                                        // again in case a scroll bar just came or went, else it does nothing
-  const r = $('yard').getBoundingClientRect(), even = v => Math.max(200, Math.ceil(v / U * R / 2 - 0.05) * 2), w = even(r.width), h = even(r.height);
-  if (w === W && h === H && K === dpr && box === (R > 1 ? 'chest' : 'small')) return;
-  const first = !W, same = w === W && h === H && box === (R > 1 ? 'chest' : 'small');
-  W = w; H = h; dpr = K;
-  for (const c of [cv, uv]) { c.width = Math.round(w * K); c.height = Math.round(h * K); c.style.width = w / R + 'px'; c.style.height = h / R + 'px'; }
-  if (same) return;
-  TOP = 92 * R; FLOOR_BAR = 114 * R;
-  // Both columns always have the same size, the big set of art is one and a half times the small one.
-  const two = MOBS_ON.on;
-  box = R > 1 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
+  // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
+  const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
+  // the slots of the worn gear share what height the rest of the window leaves (top bar and frame 72, margins 43, the bag's frame 9, air around the tabs 8), so the tabs end at the bottom
+  const step = clamp(Math.floor((viewH() - 132 - size * (ROWS + 1)) / 6), size + 4, Math.round(size * 1.4));
+  if (size !== cell || step !== unit) { cell = size; unit = step; slotGap = Math.min(8, unit - cell - 3) & ~1; for (const [k, v] of [['--c', cell], ['--u', unit], ['--gap', slotGap]]) document.documentElement.style.setProperty(k, v + 'px'); bagDirty = true; if (hoverPage.querySelector('.cell img')) drawHover(); }
+  const text = viewH() < 800 ? 0.75 : 1;                 // the same limit as in style.css
+  if (text !== lowText) { lowText = text; applyDev(); drawAtlas(); }
+  const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
+  const d = devicePixelRatio || 1;
+  if (w === W && h === H && d === dpr) return;
+  const first = !W;
+  W = w; H = h; dpr = d;
+  cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
+  // Both columns always have the same size: two big ones or two small ones. The page is never under 1280 wide, so two always fit.
+  const two = MOBS_ON.on, boxWas = first ? '' : box;
+  box = w - 152 * (two ? 2 : 1) >= ROOM.big ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
   [SPINE, FOOT] = box === 'chest' ? [30, 94] : [20, 62];
+  if (box !== boxWas) { drawRacks(); drawMobs(); }      // "Real size" in the dev panel is what stands here
   TX = W - CW - SPINE * 2 - 2;
   den = two ? { kind: box === 'chest' ? 'mob' : 'wee', w: CW, sp: SPINE, foot: FOOT, mid: SPINE + 2 + CW / 2, big: name => flipped(big(name)) } : null;
   FL = den ? den.w + den.sp * 2 + 2 : 0; FW = TX - FL;
-  $('yard').style.setProperty('--shaft', (W - TX) / R + 'px'); $('yard').style.setProperty('--den', FL / R + 'px');
+  $('yard').style.setProperty('--shaft', W - TX + 'px'); $('yard').style.setProperty('--den', FL + 'px');
   [LIFT, mouth] = crown($('maw'), big('maw'), MID());
   $('maw2').hidden = !den; if (den) [den.lift, den.mouth] = crown($('maw2'), den.big('maw'), den.mid);
   drawBack();
@@ -747,9 +717,9 @@ let settleIn = 0;
 const hideAt = [0, 1, 2];
 const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
 const BIG = 24;                                         // nominal label text size, the same however much lies around
-const rowOf = px => Math.round((px * textSize() + 5) * R);
+const rowOf = px => Math.round(px * textSize()) + 5;
 const rowH = () => rowOf(BIG);
-const labelFont = () => { cx.font = gameFont(BIG * R); cx.letterSpacing = DEV.space * R + 'px'; };
+const labelFont = () => { cx.font = gameFont(BIG); cx.letterSpacing = DEV.space + 'px'; };
 // the dev panel changed how text looks: measure and lay out every label again
 function restyle() { if (W) { relabel(); bagDirty = dirty = true; } }
 function labelText(it) { return (it.n > 1 && it.t !== 'c' ? it.n + 'x ' : '') + nameOf(it); }
@@ -765,8 +735,8 @@ function unlabel(g) {
 }
 function place(g) {
   labelFont();
-  let text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width + 14 * R);
-  while (w > FW - 12 && text.length > 6) { text = text.replace(/\.*$/, '').slice(0, -1).trim() + '...'; w = Math.ceil(cx.measureText(text).width + 14 * R); }      // too long for a narrow ground
+  let text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width) + 14;
+  while (w > FW - 12 && text.length > 6) { text = text.replace(/\.*$/, '').slice(0, -1).trim() + '...'; w = Math.ceil(cx.measureText(text).width) + 14; }      // too long for a narrow ground
   if (w > FW - 12) return false;
   const px = FL + g.x * FW, want = clamp(Math.floor((g.y * H - TOP) / rowH()), 0, rows.length - 1);
   let best = null, cost = 1e9;
@@ -843,7 +813,7 @@ function footOf(im) {                                    // the lowest row of a 
   return feet.get(im);
 }
 function lootOrder() {
-  const all = G.filter(g => g.t < 1 || (S.bare ? visible(g.it) : g.lab)).map(g => ({ g, at: g.t < 0.5 ? 1e9 : g.y * H + footOf(bagArt(g.it).img) }));
+  const all = G.filter(g => g.t < 1 || (S.bare ? visible(g.it) : g.lab)).map(g => ({ g, at: g.t < 0.5 ? 1e9 : g.y * H + footOf(artOf(g.it).img) }));
   for (const p of props) if (p.solid) all.push({ p, at: p.y });
   return all.sort((a, b) => a.at - b.at);
 }
@@ -856,7 +826,7 @@ function drawDrops() {
   // the shadows first: they lie on the bare ground, under all loot, and the props cut them away as well
   cx.save(); cx.beginPath(); cx.rect(FL, 0, FW, H); cx.clip(); cx.fillStyle = '#000000';
   for (const { g } of all) if (g) {                       // small and faint while it is up in the air
-    const a = bagArt(g.it).img, [x, y, lift] = flightOf(g);
+    const a = artOf(g.it).img, [x, y, lift] = flightOf(g);
     cx.globalAlpha = 0.6 - 0.45 * lift; cx.beginPath();
     cx.ellipse(x + 4, y + lift * 170 + a.height * 0.36, a.width * (0.5 - 0.2 * lift), a.width * (0.25 - 0.1 * lift), 0, 0, 7); cx.fill();
   }
@@ -866,7 +836,7 @@ function drawDrops() {
       cx.globalCompositeOperation = 'destination-out'; cx.drawImage(p.im, Math.round(p.x - p.r), Math.round(p.y + p.fr / 2 - p.im.height)); cx.globalCompositeOperation = 'source-over';
       continue;
     }
-    const a = bagArt(g.it).img, gx = FL + g.x * FW, gy = g.y * H, [x, y] = flightOf(g), r = rarOf(g.it);
+    const a = artOf(g.it).img, gx = FL + g.x * FW, gy = g.y * H, [x, y] = flightOf(g), r = rarOf(g.it);
     if (g.t >= 1 && r >= 4) {                                   // light beam on the really good stuff
       const w = 9 + Math.sin(performance.now() / 200 + g.spin) * 3;
       for (const [k, c] of [[1, RARITY[r].back], [0.45, RARITY[r].color]]) {
@@ -938,7 +908,7 @@ function frame(dt) {
   // labels
   const hot = mouse.mode !== 'pop' ? labelAt(mouse.x, mouse.y) : null;
   labelFont(); cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
-  const h = rowH() - 2, base = Math.round((h + capPx(BIG * R)) / 2);
+  const h = rowH() - 2, base = Math.round((h + capPx(BIG)) / 2);
   if (!S.bare) for (const row of rows) for (const g of row) {
     const l = g.lab, r = rarOf(g.it), col = colorOf(g.it);
     let x = l.x, y = l.y;
@@ -952,7 +922,7 @@ function frame(dt) {
     else if (g === hot) { cx.fillStyle = '#9a7d2d'; cx.fillRect(x - 1, y - 1, l.w + 2, h + 2); }      // under the mouse: a thin gold rim and lit from below, like the buttons
     cx.fillStyle = INK; cx.fillRect(x, y, l.w, h);
     if (g === hot) { const lit = cx.createLinearGradient(0, y, 0, y + h); lit.addColorStop(0, '#161314'); lit.addColorStop(1, '#453624'); cx.fillStyle = lit; cx.fillRect(x, y, l.w, h); }
-    cx.fillStyle = col; cx.fillText(l.text, x + 8 * R, y + base);
+    cx.fillStyle = col; cx.fillText(l.text, x + 8, y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= TX || mobAt(mouse.x, mouse.y) >= 0 ? 'pointer' : 'default';
   if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(FL, 0, FW, H); }   // a gold frame that thins out
@@ -964,7 +934,7 @@ function itemAt(x, y) {                                  // the nearest item und
   let best = null, low = -1e9;
   for (const g of G) {
     if (g.t < 1 || !visible(g.it)) continue;
-    const a = bagArt(g.it).img, dx = Math.abs(x - FL - g.x * FW), dy = Math.abs(y - g.y * H);
+    const a = artOf(g.it).img, dx = Math.abs(x - FL - g.x * FW), dy = Math.abs(y - g.y * H);
     if (dx > Math.max(14, a.width / 2) || dy > Math.max(14, a.height / 2)) continue;
     const at = g.y * H + footOf(a); if (at >= low) { low = at; best = g; }
   }
@@ -976,7 +946,7 @@ function labelAt(x, y) {
   return row && y >= TOP ? row.find(g => x >= g.lab.x && x < g.lab.x + g.lab.w) || null : null;
 }
 
-const spot = e => { const r = rect(cv); return [(ex(e) - r.left) * R, (ey(e) - r.top) * R]; };
+const spot = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const letGo = () => { mouse.mode = ''; };
 cv.addEventListener('pointerdown', e => {
   if (e.button) return;
@@ -997,7 +967,7 @@ cv.addEventListener('pointermove', e => {
   }
   mouse.x = x; mouse.y = y;
   const g = mouse.mode || held ? null : labelAt(x, y);
-  if (g) showTip(g.it, ex(e), ey(e), 'Click to pick up'); else hideTip();
+  if (g) showTip(g.it, e.clientX, e.clientY, 'Click to pick up'); else hideTip();
 });
 cv.addEventListener('pointerup', letGo);
 cv.addEventListener('pointercancel', letGo);
@@ -1038,8 +1008,8 @@ for (const s in SLOTS) {
 // each side) and the gap to the next (slotGap, --gap). So 2 x 3 rings take exactly as much room as a body slot.
 function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--u)*${x} + 4px + var(--gap)/2)`; slotEls[s].style.top = `calc(var(--u)*${y} + 4px + var(--gap)/2)`; }      // slots.js moves them
 const bagSpot = (e, it) => {                                  // cell under the cursor, or the item's corner when carrying one
-  const r = rect($('bag')), [w, h] = it ? sizeOf(it) : [1, 1];
-  return [Math.round((ex(e) - r.left) / cell - w / 2), Math.round((ey(e) - r.top) / cell - h / 2)];
+  const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
+  return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];
 };
 const bagAt = e => { const [x, y] = bagSpot(e); return onTab().find(o => { const [w, h] = sizeOf(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; }) || null; };
 const inside = (e, el) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
@@ -1096,7 +1066,7 @@ pickPage.addEventListener('pointerdown', e => {
 });
 function bagPick(id) {                                        // straight into the bag, from the note box (notes.js)
   const it = fromPick(id);
-  if (collect(it)) { toast('+1 ' + nameOf(it), 0, bagArt(it).url); save(); } else say('Your bag is full');
+  if (collect(it)) { toast('+1 ' + nameOf(it), 0, artOf(it).url); save(); } else say('Your bag is full');
 }
 pickPage.addEventListener('click', e => { if (pickStill) e.stopImmediatePropagation(); }, true);     // the end of a drag is not a click
 function pullOut(e) {
@@ -1110,7 +1080,7 @@ addEventListener('pointerup', e => {                          // dragging works 
   pull = null;
   if (held && overDev(e)) {
     if (held === pulled) { held = null; bagDirty = true; moveHeld(e); pickStill = true; setTimeout(() => { pickStill = false; }); }
-  } else if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell * U / 2) {
+  } else if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
     putDown(e);
   }
   dragFrom = null;
@@ -1133,16 +1103,16 @@ for (const el of [$('bag'), $('doll')]) {
     hideTip(); hov = it;
     const on = markHover(); if (!on) return;
     showTip(it, 0, 0, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
-    stickTip(rect(on));
+    stickTip(on.getBoundingClientRect());
   });
   el.addEventListener('pointerleave', hideTip);
 }
 function moveHeld(e) {
   const h = $('held');
   if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
-  const a = bagArt(held);
+  const a = artOf(held);
   if (h.src !== a.url) h.src = a.url;
-  h.style.left = ex(e) * R + 'px'; h.style.top = ey(e) * R + 'px'; h.hidden = false; h.classList.toggle('over', overDev(e));
+  h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false; h.classList.toggle('over', overDev(e));
   let g = $('ghost');
   if (!g) { g = document.createElement('div'); g.id = 'ghost'; $('bag').append(g); }
   if (inside(e, $('bag'))) {
@@ -1158,11 +1128,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { setArm(null); if (held) { if (held !== pulled) keep(held); held = null; $('held').hidden = true; bagDirty = true; } }
   if (e.code === 'Space' && !e.target.closest('button, textarea, select, input:not([type=range])') && (!ATLAS.open || ATLAS.edit)) { e.preventDefault(); if (!e.repeat) popAny(); }
 });
-function drawTabs() {                                         // the small pictures that aren't items, again whenever the size of the art changes
-  $('tabs').innerHTML = TABS.map(([id, name, art]) => `<button role="tab" data-bag="${id}" title="${name}" aria-label="${name}"><img src="${fitArt(art).url}" alt=""></button>`).join('');
-  attrEls.forEach((d, i) => { d.querySelector('img').src = fitArt('v_' + ATTRS[i][0]).url; });
-  $('coinPic').src = fitArt('o_coin').url;
-}
+$('tabs').innerHTML = TABS.map(([id, name, art]) => `<button role="tab" data-bag="${id}" title="${name}" aria-label="${name}"><img src="${url(art)}" alt=""></button>`).join('');
 $('tabs').onclick = e => {
   const b = e.target.closest('[data-bag]'); if (!b) return;
   if (held) { putDown(e); moveHeld(e); } else if (S.tab !== b.dataset.bag) { openTab(b.dataset.bag); note(260, 180, 0.05, 0.16); save(); }
@@ -1175,17 +1141,17 @@ function showBag() {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.bag === S.tab);
   $('bag').innerHTML = onTab().map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
-    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};--rb:${RARITY[rarOf(it)].back};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${bagArt(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
+    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};--rb:${RARITY[rarOf(it)].back};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
-    d.innerHTML = (it ? `<img src="${bagArt(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
+    d.innerHTML = (it ? `<img src="${artOf(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
     d.style.setProperty('--rb', it ? RARITY[rarOf(it)].back : 'transparent');
     d.classList.toggle('fits', !!held && goesIn(held, s));
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
   if (lastMove) moveHeld(lastMove);
-  if (hov) { const on = markHover(); if (on) stickTip(rect(on)); else hideTip(); }
+  if (hov) { const on = markHover(); if (on) stickTip(on.getBoundingClientRect()); else hideTip(); }
 }
 
 function tipBody(it, worn, keys) {
@@ -1215,9 +1181,9 @@ function torchDots(w, h) {                               // light from below as 
   })();
 }
 function dressHover(el, it) {                           // what the markers need to know about an item
-  const dev = el.closest('#dev'), art = dev ? artOf(it) : bagArt(it);      // the examples in the Hover tab are always full size
+  const im = artOf(it).img, shrunk = cell === 24 ? 0.75 : 1;
   el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
-  el.style.setProperty('--pic', `url(${art.url})`); el.style.setProperty('--picw', art.img.width / (dev ? 1 : R) + 'px');
+  el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
   if (el.offsetWidth) { el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px'); el.style.setProperty('--glow', torchDots(el.offsetWidth, el.offsetHeight)); }
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
 }
@@ -1229,8 +1195,8 @@ function markHover() {
   return el;
 }
 function tipRoom() {                                     // stays inside the 720p frame too
-  const b = rect(document.body);
-  return [Math.max(0, b.left) + 4, Math.max(0, b.top) + 4, Math.min(innerWidth / U, b.right) - 4, Math.min(innerHeight / U, b.bottom) - 4];
+  const b = document.body.getBoundingClientRect();
+  return [Math.max(0, b.left) + 4, Math.max(0, b.top) + 4, Math.min(innerWidth, b.right) - 4, Math.min(innerHeight, b.bottom) - 4];
 }
 function stickTip(r) {                                   // over the item, else under it, else beside it: never on top of it
   const t = $('tip'); t.style.flexDirection = 'row-reverse';      // what you are wearing goes to the left of it
@@ -1335,7 +1301,7 @@ const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 const attrEls = ATTRS.map(([k, name, what]) => {
   const d = document.createElement('div');
   d.className = 'attr';
-  d.innerHTML = `<img alt=""><span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
+  d.innerHTML = `<img src="${url('v_' + k)}" alt=""><span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
   d.querySelector('button').onclick = e => {
     const n = Math.min(S.pts, e.shiftKey ? S.pts : 1);
     if (!n) return;
@@ -1347,7 +1313,7 @@ const attrEls = ATTRS.map(([k, name, what]) => {
 function showHero() {
   const t = stats(), need = xpNeed(S.lvl);
   drawHeadTab(); drawSlots(); const seen = headGear(S.gear);
-  drawMe(seen);
+  drawBody($('body').getContext('2d'), seen); wearOn($('worn').getContext('2d'), seen);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   $('xpBlood').style.clipPath = `inset(${(97 - 95 * S.xp / need).toFixed(1)}px 0 0)`;    // blood rises up the skull
@@ -1528,6 +1494,7 @@ function loop(now) {
 function start() {
   store.set(OWNER, me);
   load(); arrive();
+  $('coinPic').src = url('o_coin');
   resize();
   unpackGround(); relabel();
   showMute();

@@ -193,6 +193,7 @@ function applyFx() {
   if (FX.hue) c.push(`hue-rotate(${FX.hue}deg)`);
   if (FX.sepia) c.push(`sepia(${FX.sepia})`);
   if (show('color', c.length)) L.color.style.backdropFilter = c.join(' ');
+  devEl.style.setProperty('--look', FX.on && c.length ? c.join(' ') : 'none');      // the pictures in the panel, so they look like the ones in the game
   const lens = fxLens();
   if (show('lens', lens)) fxFilter('lens', 0, lens);
   show('tint', FX.tint); L.tint.style.opacity = FX.tint; L.tint.style.background = PALETTE[FX.tintc];
