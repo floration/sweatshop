@@ -1141,12 +1141,11 @@ function showBag() {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.bag === S.tab);
   $('bag').innerHTML = onTab().map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
-    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};--rb:${RARITY[rarOf(it)].back};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
+    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
     d.innerHTML = (it ? `<img src="${artOf(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
-    d.style.setProperty('--rb', it ? RARITY[rarOf(it)].back : 'transparent');
     d.classList.toggle('fits', !!held && goesIn(held, s));
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);

@@ -546,6 +546,10 @@ ready.then(async ok => {
         const all = [...RARITY.map((_, r) => ({ t: 'g', id: 'cone', n: 1, r, a: [] })), { t: 'o', id: ORBS[0].id, n: 1 }], rgb = c => `rgb(${[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ')})`, bad = all.filter(it => !glow(it).startsWith(rgb(colorOf(it))));
         el.remove(); setHover({ look: was }); check('items glow in the color of their name' + (bad.length ? ': not ' + bad.map(colorOf) : ''), HOVER_START.color === 'rarity' && !bad.length);
       }
+      {
+        const gear = S.gear, bag = S.bag, looks = r => { S.gear = { head: { t: 'g', id: 'cone', n: 1, r, a: [] } }; S.bag = []; stow(S.bag, { t: 'g', id: 'cone', n: 1, r, a: [], s: 0, l: 1 }); openTab('gear'); showBag(); return [getComputedStyle(slotEls.head, '::before'), getComputedStyle($('bag').querySelector('.it'))].map(s => s.backgroundImage.length + s.backgroundColor + s.boxShadow).join(); };
+        check('no item color behind anything until the mouse is over it', new Set(RARITY.map((_, r) => looks(r))).size === 1); S.gear = gear; S.bag = bag; showBag();
+      }
       all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
 

@@ -102,7 +102,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 /* right: gear on top, bag below */
 #doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 30px 0 13px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
-.slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
+.slot::before { content: ''; position: absolute; inset: 0; background: var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -4px; border: 5px solid; border-image: var(--slot) 5 repeat; pointer-events: none; }
 .slot.fits::after { border-image: var(--slimhot) 10 / 10px repeat; }
 #doll.moving { outline: 1px dashed #765d5f; outline-offset: 7px; }      /* the dev panel's Slots tab */
@@ -128,7 +128,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--stone) 0 0 / calc(var(--c) * 8); image-rendering: pixelated; }
 :root { --stone: var(--t_bag16); --pic1: 1; }      /* the stone of the cells and how big the art in them is drawn, for the bag and for the dev panel */
 @media (min-width: 1700px) and (min-height: 900px) { :root { --stone: var(--t_bag20); } }
-#bag .it { position: absolute; pointer-events: none; background: radial-gradient(farthest-corner, var(--rb), transparent 130%); box-shadow: inset 0 0 0 1px var(--rb); }
+#bag .it { position: absolute; pointer-events: none; }      /* no color behind it until the mouse is over it, see .hov. The same goes for the slots */
 #bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag .it em { position: absolute; left: 2px; top: 1px; font-size: calc(16px * var(--k)); line-height: 12px; font-style: normal; text-shadow: 1px 0 #000000, -1px 0 #000000, 0 1px #000000, 0 -1px #000000, 1px 1px #000000; }
 #ghost { position: absolute; pointer-events: none; }

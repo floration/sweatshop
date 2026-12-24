@@ -1,6 +1,6 @@
 // Everything you can find, build and brag about.
 // Colors: only ones from tools/palette.txt. The build stops on any other.
-const RARITY = [   // back: what a slot is filled with behind the item
+const RARITY = [   // back: the glow under it on the ground and at the top of its description
   { name: 'junk',      color: '#af9280', back: '#382a21', weight: 58 },
   { name: 'decent',    color: '#8ab350', back: '#164619', weight: 26 },
   { name: 'rare',      color: '#7cb6cb', back: '#0d3c42', weight: 11 },
