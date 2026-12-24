@@ -44,13 +44,13 @@ def onme(f, hole=True, part='me'): return lambda: sub(At((ME_X - ME_W / 2) / PX,
 
 def me_hood(mat):                                        # for the robes that have one, worn while there is no helmet. The skull is deep inside
     def f():                                             # it ends above the shoulders, so it never hides what the armor has there
-        mid, low, top, wide = .34, .8, .62, .47; w = lambda Y: wide * np.where(Y < mid, np.clip(1 - np.abs((Y - mid) / low) ** 1.7, 0, 1), np.sqrt(np.clip(1 - np.abs((Y - mid) / top) ** 1.9, 0, 1)))
+        mid, low, top, wide = .34, .82, .62, .53; w = lambda Y: wide * np.where(Y < mid, np.clip(1 - np.abs((Y - mid) / low) ** 1.7, 0, 1), np.sqrt(np.clip(1 - np.abs((Y - mid) / top) ** 1.9, 0, 1)))
         def hood(X, Y):
             z = smax(ell(X, Y, 0, .42, .82, 1.0, .95), cap(X, Y, 0, .75, .06, 1.12, .74, .42, .7), cap(X, Y, 0, .2, 0, -.4, .7, .6, .75), ell(X, Y, 0, -.42, .72, .42, .75), k=.12); d = np.hypot(X / wide, (Y - mid) / np.where(Y < mid, low, top)); near = np.exp(-((d - 1.5) / .45) ** 2)
             z = z + (.08 * np.sin(X * 9 + np.sin(Y * 2) * 1.5) + .04 * np.sin(X * 19 + Y * 3)) * np.clip(-.1 - Y, 0, .5) * 2 + .05 * np.sin(d * 13 + X * 1.5) * near - 9 * np.maximum(-.64 + .08 * np.sin(X * 11 + 1) + .06 * np.sin(X * 23) - Y, 0)
             return np.where(np.abs(X) < w(Y), -9, z)
-        relief(hood, mat, -1.2, 1.2, -1.4, 1.8, 60, rough=.03); box(0, .4, 1.1, 1.5, 'black', .02, -.5, 0); ys = mid + np.array([-low * math.cos(t) if t < math.pi / 2 else -top * math.cos(t) for t in np.linspace(0, math.pi, 26)]); side = [(float(w(y)), float(y)) for y in ys]
-        path([(x, y, .8 + .3 * max(0, (y - mid) / top) ** 2) for x, y in side + [(-x, y) for x, y in side[::-1]]], .075, mat); skull('bone', 0, .3, .62, .2, nod=10, gape=0)
+        def cloth(): relief(hood, mat, -1.2, 1.2, -1.4, 1.8, 60, rough=.03); box(0, .4, 1.1, 1.5, 'black', .02, -.5, 0); ys = mid + np.array([-low * math.cos(t) if t < math.pi / 2 else -top * math.cos(t) for t in np.linspace(0, math.pi, 26)]); side = [(float(w(y)), float(y)) for y in ys]; path([(x, y, .8 + .3 * max(0, (y - mid) / top) ** 2) for x, y in side + [(-x, y) for x, y in side[::-1]]], .065, mat)
+        sub(At(0, -.27, 0) @ Matrix.Diagonal((1.27, 1.25, 1.25, 1)), cloth); skull('bone', 0, .15, .88, .1, nod=6, gape=0, bold=False)      # the same skull in the same place as without a hood (meskull)
     return lambda: sub(At(0, (ME_H / 2 - HEAD_AT) / PX, 0) @ Matrix.Scale(ME_HEAD / PX, 4) @ At(0, -.3, .9), f)
 ME = {'mebody': (ME_W, ME_H, onme(lambda: None, False)), 'mebodyarmed': (ME_W, ME_H, onme(lambda: None, False, 'mearmed')),'mehood_cultist': (ME_W, ME_H, me_hood('black cloth')), 'mehood_hermit': (ME_W, ME_H, me_hood('gray cloth')),
       'meskull': (48, 64,lambda: sub(Matrix.Scale(ME_HEAD / PX, 4), lambda: skull('bone', 0, -.06, .88, 0, nod=6, gape=0, bold=False)))}
@@ -85,7 +85,8 @@ for _k in [k for k in WEAR if k.startswith(('l_leather_', 'l_metal_', 'l_robe_')
             keep, hoodie = hoodie, (lambda mat: None); f(); hoodie = keep
         return go
     WORN['body'][_k] = (ME_W, ME_H, _worn())
-for _k in [k for k in WEAR if k.startswith('l_helmet_')] + ['g_cone', 'g_buck', 'g_prop', 'g_gogg']: WORN['head'][_k] = (72, 72,(lambda k=_k: sub(Matrix.Scale(ME_HEAD / PX, 4), dressed(k, hole=False))))
+OWNSKULL = {'l_helmet_caged_head': .88 / .74, 'l_helmet_lich_crown': .88 / .8, 'l_helmet_horned_skull': .88 / .84}      # these bring a skull of their own, it has to be as big as yours (meskull, .88)
+for _k in [k for k in WEAR if k.startswith('l_helmet_')] + ['g_cone', 'g_buck', 'g_prop', 'g_gogg']: WORN['head'][_k] = (72, 72,(lambda k=_k: sub(Matrix.Scale(ME_HEAD / PX * OWNSKULL.get(k, 1), 4), dressed(k, hole=False))))
 # weapons: where the fist closes on them, how far they have to be turned to stand upright, and their size
 GRIPS = {'dagger': (0, -.6, 0, 1), 'sword': (0, -1.05, 0, 1), 'g_plng': (0, -1.02, 0, 1), 'g_self': (0, -.2, 0, 1.05), 'g_foam': (0, -.95, 0, 1), 'g_bagu': (0, -.72, 90, 1), 'g_shiv': (0, -.74, 45, 1), 'g_bow': (-.42, 0, 0, 1), 'g_axe': (0, -.82, 45, 1), 'g_axe2': (0, -.95, 0, 1), 'g_shov': (0, -.55, 0, 1), 'g_rod': (.3, -1.12, 0, 1)}
 SIZES = {'dagger': 1, 'sword': .95, 'bigsword': .78, 'g_axe': .8, 'g_axe2': .66, 'g_self': .8, 'g_bagu': .8, 'g_bow': .8}      # so they fit into the picture

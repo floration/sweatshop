@@ -36,7 +36,7 @@ l_helmet_bishop item 0,-24 skull 0,4 behind mask -
 l_helmet_black_sallet item 0,0 skull 0,0 behind mask *
 l_helmet_bucket_of_spikes item 0,0 skull 0,0 behind mask *
 l_helmet_burgonet item 0,0 skull 0,9 opening mask -
-l_helmet_caged_head item 0,0 skull 0,0 behind mask *
+l_helmet_caged_head item 0,-7 skull 0,0 behind mask *
 l_helmet_chain_coif item 0,0 skull 0,4 opening mask -
 l_helmet_conquistador item 0,-21 skull 0,4 behind mask -
 l_helmet_crown item 0,-24 skull 0,4 behind mask -
@@ -50,13 +50,13 @@ l_helmet_gold_wings item 0,0 skull 0,0 behind mask *
 l_helmet_great_helm item 0,0 skull 0,0 behind mask *
 l_helmet_green_hood item 0,0 skull 0,8 opening mask -
 l_helmet_horned_great_helm item 0,0 skull 0,0 behind mask *
-l_helmet_horned_skull item 0,0 skull 0,0 behind mask *
+l_helmet_horned_skull item 0,-3 skull 0,0 behind mask *
 l_helmet_iron_mask item 0,0 skull 0,0 behind mask *
 l_helmet_iron_warlord item 0,0 skull 0,0 behind mask *
 l_helmet_kettle_hat item 0,-3 skull 0,8 opening mask -
 l_helmet_laurel_wreath item 0,-13 skull 0,4 front mask -
 l_helmet_leather_cap item 0,-17 skull 0,4 behind mask -
-l_helmet_lich_crown item 0,0 skull 0,0 behind mask *
+l_helmet_lich_crown item 0,-10 skull 0,0 behind mask *
 l_helmet_mail_veil item 0,0 skull 0,0 behind mask *
 l_helmet_nose_guard item 0,0 skull 0,8 opening mask -
 l_helmet_pharaoh item 0,0 skull 0,5 opening mask -
