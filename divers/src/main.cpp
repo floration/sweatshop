@@ -107,12 +107,13 @@ static void runShots(Renderer& R, Game& G) {
     int grand = 0;
     for (int lvi = 0; lvi < NLEVELS; lvi++) {
         G.buildLevel(lvi); G.sel = lvi; G.wantLv = lvi; G.botLine = lvi % LINES; G.startJump();
-        bool sPlane = false, sLow = false, sFree = false, sRing = false, sCanopy = false, sGate = false, sFlare = false, sLand = false, sRes = false; int frames = 0;
+        int deep = 0; bool sPlane = false, sLow = false, sFree = false, sRing = false, sCanopy = false, sGate = false, sFlare = false, sLand = false, sRes = false; int frames = 0;
         while (frames < 60 * 400) {
             Input in = G.botInput(); Phase before = G.ph; G.update(dt, in); frames++;
             bool doShot = false; char nm[64] = "";
             if (G.ph == P_LEDGE && G.phT > 1.5f && !sPlane) { sPlane = true; doShot = true; snprintf(nm, sizeof nm, "%d_1_ledge", lvi + 1); }
             else if (G.ph == P_FREE && G.jumpT > 4 && !sFree) { sFree = true; doShot = true; snprintf(nm, sizeof nm, "%d_2_freefall", lvi + 1); }
+            else if (G.world.tall && G.ph == P_FREE && G.world.topY - G.pos.y > 700 + deep * 900) { deep++; doShot = true; snprintf(nm, sizeof nm, "%d_2%c_down", lvi + 1, 'a' + deep); }
             else if (G.ph == P_FREE && !sRing && G.alt() < 1150) { sRing = true; doShot = true; snprintf(nm, sizeof nm, "%d_3_rings", lvi + 1); }
             else if (G.ph == P_FREE && !sLow && G.alt() < 780) { sLow = true; doShot = true; snprintf(nm, sizeof nm, "%d_3b_low", lvi + 1); }
             else if (G.ph == P_CANOPY && G.phT > 4 && !sCanopy) { sCanopy = true; doShot = true; snprintf(nm, sizeof nm, "%d_4_canopy", lvi + 1); }
@@ -185,13 +186,13 @@ static void flightShots(Renderer& R, Game& G) {
 static void cliffTests(Game& G) {
     LOG("cliffs"); G.botOn = true; const float dt = 1.0f / 60;
     for (int l = 0; l < NLEVELS; l++) {
-        G.buildLevel(l); const World& w = G.world; if (l == 0) for (float d = 0; d <= D_FOOT; d += 100) LOG("  %4.0f m down: %4.0f m out, slope glides %.2f, a full track %.2f", d, w.outAt(d), d < WALL ? 0.01f : w.glideAt(d), trackGlide(d));
+        G.buildLevel(l); const World& w = G.world; if (l == 0) for (float d = 0; d <= w.D_FOOT; d += 100) LOG("  %4.0f m down: %4.0f m out, slope glides %.2f, a full track %.2f", d, w.outAt(d), d < WALL ? 0.01f : w.glideAt(d), trackGlide(d));
         for (int k = 0; k < LINES; k++) { G.botLine = k; G.startJump(); int n = 0, wrong = 0; float low = 1e9f; while (n++ < 60 * 200 && (G.ph == P_LEDGE || G.ph == P_FREE)) { Input in = G.botInput(); G.update(dt, in); if (G.ph == P_FREE && G.jumpT > 6) low = tmin(low, G.agl()); if (G.ph == P_FREE && G.guideLine != k) wrong++; } float t = G.jumpT, pull = G.pullAlt; bool dead = G.neverPulled; while (n++ < 60 * 300 && G.ph == P_CANOPY) { Input in = G.botInput(); G.update(dt, in); }
             if (wrong) LOG("    the guide showed another path for %d frames", wrong); LOG("  zone %d path %d: rings %d/%d, close %.1f s, lowest %.0f m, %s at %.1f s, %.0f m up; landed %.0f m off, gates %d/%d, sink %.1f%s", l + 1, k, G.ringsHit, G.nFree, G.closeT, low, dead ? "CRASHED" : "pulled", t, pull, G.landDist, G.gatesHit, G.L().gates, G.landSink, !dead && G.crashed ? " CRASHED" : ""); }
         // a player who only follows the guide, sees it a third of a second late and moves the mouse no faster than a hand would
         for (int q = 0; q < LINES * 2; q++) { int k = q / 2; float quick = q % 2 ? 2.5f : 1.5f; G.botLine = k; G.startJump(); int n = 0, h = 0; float ys[24] = {}, ps[24] = {}, low = 1e9f, off = 0; int cnt = 0; while (n++ < 60 * 200 && (G.ph == P_LEDGE || G.ph == P_FREE)) { Input in = G.botInput();
                 if (G.ph == P_FREE) { float sy = ys[h], sp = ps[h]; ys[h] = G.showYaw * G.guideOn; ps[h] = G.showPitch * G.guideOn; h = (h + 1) % 20; in.mx = clampf(sy * quick, -1.2f, 1.2f) * dt; in.my = clampf(sp * quick, -1.2f, 1.2f) * dt; if (G.jumpT > 8) { off += fabsf(G.showYaw) + fabsf(G.showPitch); cnt++; low = tmin(low, G.agl()); } }
-                G.update(dt, in); if (l == 0 && q == 0 && G.ph == P_FREE && n % 30 == 0) { float a, b; G.world.toAB(G.pos.x, G.pos.z, a, b); LOG("   t %.1f out %.0f side %.0f high %.0f agl %.0f v %.0f best %.0f/%.0f body %.0f/%.0f asked %.0f/%.0f show %.0f/%.0f on %.1f wild %.2f line %d", G.jumpT, a, b - G.world.pathB(G.guideLine, a), G.pos.y - G.lineAt(G.guideLine, tmax(a, 20.0f)).y, G.agl(), len(G.vel), G.bestYaw * 57.3f, G.bestPitch, G.body.yaw * 57.3f, G.body.pitch * 57.3f, G.body.aimYaw * 57.3f, G.body.aimPitch * 57.3f, G.showYaw * 57.3f, G.showPitch * 57.3f, G.guideOn, G.body.wild, G.guideLine); } }
+                G.update(dt, in); if (l == NLEVELS - 1 && q == 0 && G.ph == P_FREE && n % 240 == 0) { float a, b; G.world.toAB(G.pos.x, G.pos.z, a, b); LOG("   t %.1f out %.0f side %.0f high %.0f agl %.0f v %.0f best %.0f/%.0f body %.0f/%.0f asked %.0f/%.0f show %.0f/%.0f on %.1f wild %.2f line %d", G.jumpT, a, b - G.world.pathB(G.guideLine, a), G.pos.y - G.lineAt(G.guideLine, tmax(a, 20.0f)).y, G.agl(), len(G.vel), G.bestYaw * 57.3f, G.bestPitch, G.body.yaw * 57.3f, G.body.pitch * 57.3f, G.body.aimYaw * 57.3f, G.body.aimPitch * 57.3f, G.showYaw * 57.3f, G.showPitch * 57.3f, G.guideOn, G.body.wild, G.guideLine); } }
             LOG("  zone %d path %d by the guide, hands %.1f: rings %d/%d, lowest %.0f m, %.0f degrees off on average, %s", l + 1, k, quick, G.ringsHit, G.nFree, low, off / tmax(cnt, 1) * 180 / PI, G.neverPulled ? "CRASHED" : "pulled"); }
         // doing nothing, only falling, and a track with no steering
         for (int k = 0; k < 2; k++) { G.startJump(); int n = 0; while (n++ < 60 * 100 && (G.ph == P_LEDGE || G.ph == P_FREE)) { Input in; memset(&in, 0, sizeof in); in.act = G.ph == P_LEDGE && G.phT > 1; in.track = k == 1; G.update(dt, in); } LOG("  zone %d, %s: %.1f s", l + 1, k ? "a full track straight out" : "just falling", G.jumpT); }

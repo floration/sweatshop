@@ -6,13 +6,15 @@ dithered 15-bit colour, 240 lines blown up with big square pixels.
 
 Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
 glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest, take its rings, get
-clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each:
+clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each, and a sixth that is 6000 m with no rings at all:
 
   1 PATCHWORK VALLEY   pines over the farms, wide paths, light wind
   2 RED WALL           an autumn forest under red rock at golden hour
   3 GULL FJORD         land on the shore; too far and you swim
   4 WHITE WALL         snow on the pines, narrow paths, strong wind
   5 NEON DUSK          lanterns in the trees, the city below
+  6 BASE CLIFF         6000 m, no rings, no gates: snow, then autumn, then the green valley. About 100 seconds of
+                       freefall. Points come from staying close to the ground; the dots on the radar are the paths ahead
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
