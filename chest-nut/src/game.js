@@ -1174,11 +1174,22 @@ function tipBody(it, worn, keys) {
 }
 // The item under the mouse in the bag or on the doll. How it is marked is up to style.css (.hov) and the Hover tab (hover.js).
 let hov = null;
-function dressHover(el, it) {                            // what the markers need to know about an item
+const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], dotted = {};
+function torchDots(w, h) {                               // light from below as a 4 x 4 Bayer dither of 2 px dots, a mask for style.css
+  return dotted[w + 'x' + h] ??= (() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const light = 1 - Math.hypot((x + 1 - w / 2) / (w * 0.75), (y + 1 - h * 1.05) / (h * 0.95));
+      if (light > (DOTS[(y / 2 % 4) * 4 + x / 2 % 4] + 0.5) / 16) g.fillRect(x, y, 2, 2);
+    }
+    return `url(${c.toDataURL()})`;
+  })();
+}
+function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 && !el.closest('#dev') ? 0.75 : 1;
   el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
-  if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
+  if (el.offsetWidth) { el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px'); el.style.setProperty('--glow', torchDots(el.offsetWidth, el.offsetHeight)); }
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
 }
 function markHover() {

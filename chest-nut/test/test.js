@@ -498,6 +498,7 @@ ready.then(async ok => {
       over(slotEls.head, 9, 9); check('worn gear too', slotEls.head.classList.contains('hov') && !tip.hidden); $('doll').dispatchEvent(new PointerEvent('pointerleave')); check('and off again', !marked() && tip.hidden);
       devGo('hover'); const all = [...hoverPage.querySelectorAll('.hovers button')], looks = new Set(all.map(b => { b.click(); const g = p => { const s = getComputedStyle(b.querySelector('.mark'), p); return [s.content, s.backgroundImage, s.borderImageSource.length, s.boxShadow].join(); }; return $('right').dataset.hover === b.dataset.look && g('::before') + g('::after') + getComputedStyle(b.querySelector('img')).filter; }));
       check(`10 hover markers, all different (${looks.size})`, all.length === 10 && looks.size === 10 && !looks.has(false));
+      check('starts with torchlight, in dots', HOVER_START.look === 'torch' && torchDots(32, 32) !== torchDots(64, 64) && slotEls.head.style.getPropertyValue('--glow') === torchDots(slotEls.head.offsetWidth, slotEls.head.offsetHeight));
       all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
 

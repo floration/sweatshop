@@ -1,9 +1,9 @@
 // The Hover tab of the dev panel: how an item in the inventory is marked while the mouse is on it.
 // The looks themselves are in style.css under "hover markers", one block per name in HOVERS. Copy gives the line for HOVER_START.
-const HOVER_KEY = 'chestnut.hover', hoverPage = devEl.querySelector('[data-page=hover]');
+const HOVER_KEY = 'chestnut.hover2', hoverPage = devEl.querySelector('[data-page=hover]');
 const HOVERS = [['claws', 'Claws'], ['frame', 'Gold frame'], ['outline', 'Outline'], ['torch', 'Torchlight'], ['lift', 'Lifted'], ['glint', 'Glint'], ['ember', 'Embers'], ['press', 'Pressed in'], ['blood', 'Blood'], ['rune', 'Rune circle']];
 const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Rarity'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
-const HOVER_START = { look: 'claws', color: 'own', strength: 1, speed: 1 }, HV = { ...HOVER_START };
+const HOVER_START = { look: 'torch', color: 'own', strength: 0.7, speed: 0.75 }, HV = { ...HOVER_START };
 const HOVER_RANGE = { strength: [0.2, 1], speed: [0.25, 3] };
 try {
   const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || {};
@@ -32,6 +32,7 @@ function drawHover() {                                   // the examples, made w
   for (const c of hoverPage.querySelectorAll('.cell:empty')) {
     const it = c.dataset.it === 'gem' ? { t: 'm', id: 'lava', n: 1 } : { t: 'g', id: 'cone', n: 1, r: 4, a: [] };
     const im = document.createElement('img'); im.alt = ''; im.src = artOf(it).url; c.append(im); dressHover(c, it);
+    const size = c.dataset.it === 'gem' ? 32 : 64; c.style.setProperty('--glow', torchDots(size, size));      // the tab isn't on the screen yet, so it can't be measured
   }
 }
 hoverPage.addEventListener('click', e => {

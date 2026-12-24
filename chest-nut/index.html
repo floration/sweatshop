@@ -295,11 +295,11 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 [data-hover=frame] .mark::before { content: ''; background: radial-gradient(farthest-corner, var(--hc), transparent 90%); }
 /* a line around the item's own shape */
 [data-hover=outline] .hov img, .hov[data-hover=outline] img { --w: calc(2px * var(--hs, 1)); filter: drop-shadow(var(--w) 0 0 var(--hc)) drop-shadow(calc(-1 * var(--w)) 0 0 var(--hc)) drop-shadow(0 var(--w) 0 var(--hc)) drop-shadow(0 calc(-1 * var(--w)) 0 var(--hc)); }
-/* firelight from below */
+/* firelight from below. It fades out in dots, --glow is a picture of them (torchDots in game.js) */
 [data-hover=torch] .hov { --own: #c27638; }
-[data-hover=torch] .mark::before { content: ''; background: radial-gradient(75% 95% at 50% 105%, #dcd483, var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
-[data-hover=torch] .hov img { filter: brightness(1.2); }
-@keyframes flicker { 0%, 100% { filter: brightness(1); } 13% { filter: brightness(.72); } 21% { filter: brightness(1.08); } 38% { filter: brightness(.85); } 47% { filter: brightness(1.15); } 64% { filter: brightness(.78); } 80% { filter: brightness(1.05); } }
+[data-hover=torch] .mark::before { content: ''; background: radial-gradient(75% 95% at 50% 105%, var(--hc) 30%, #5b2c2d); -webkit-mask: var(--glow, radial-gradient(75% 95% at 50% 105%, #000000, transparent)); mask: var(--glow, radial-gradient(75% 95% at 50% 105%, #000000, transparent)); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
+[data-hover=torch] .hov img { filter: brightness(1.1); }
+@keyframes flicker { 0%, 100% { filter: brightness(1); } 13% { filter: brightness(.86); } 21% { filter: brightness(1.04); } 38% { filter: brightness(.92); } 47% { filter: brightness(1.06); } 64% { filter: brightness(.88); } 80% { filter: brightness(1.02); } }
 /* picked up a little, with its shadow left on the stone */
 [data-hover=lift] .hov img { translate: 0 calc(-6px * var(--hs, 1)); filter: brightness(1.15) drop-shadow(0 calc(8px * var(--hs, 1)) 2px #000000); }
 [data-hover=lift] .mark::before { content: ''; box-shadow: inset 0 0 0 1px var(--hc), inset 0 0 12px #000000; }
@@ -5136,11 +5136,22 @@ function tipBody(it, worn, keys) {
 }
 // The item under the mouse in the bag or on the doll. How it is marked is up to style.css (.hov) and the Hover tab (hover.js).
 let hov = null;
-function dressHover(el, it) {                            // what the markers need to know about an item
+const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], dotted = {};
+function torchDots(w, h) {                               // light from below as a 4 x 4 Bayer dither of 2 px dots, a mask for style.css
+  return dotted[w + 'x' + h] ??= (() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const light = 1 - Math.hypot((x + 1 - w / 2) / (w * 0.75), (y + 1 - h * 1.05) / (h * 0.95));
+      if (light > (DOTS[(y / 2 % 4) * 4 + x / 2 % 4] + 0.5) / 16) g.fillRect(x, y, 2, 2);
+    }
+    return `url(${c.toDataURL()})`;
+  })();
+}
+function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 && !el.closest('#dev') ? 0.75 : 1;
   el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
-  if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
+  if (el.offsetWidth) { el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px'); el.style.setProperty('--glow', torchDots(el.offsetWidth, el.offsetHeight)); }
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
 }
 function markHover() {
@@ -5938,10 +5949,10 @@ oldSlots(); drawSlots();
 
 // The Hover tab of the dev panel: how an item in the inventory is marked while the mouse is on it.
 // The looks themselves are in style.css under "hover markers", one block per name in HOVERS. Copy gives the line for HOVER_START.
-const HOVER_KEY = 'chestnut.hover', hoverPage = devEl.querySelector('[data-page=hover]');
+const HOVER_KEY = 'chestnut.hover2', hoverPage = devEl.querySelector('[data-page=hover]');
 const HOVERS = [['claws', 'Claws'], ['frame', 'Gold frame'], ['outline', 'Outline'], ['torch', 'Torchlight'], ['lift', 'Lifted'], ['glint', 'Glint'], ['ember', 'Embers'], ['press', 'Pressed in'], ['blood', 'Blood'], ['rune', 'Rune circle']];
 const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Rarity'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
-const HOVER_START = { look: 'claws', color: 'own', strength: 1, speed: 1 }, HV = { ...HOVER_START };
+const HOVER_START = { look: 'torch', color: 'own', strength: 0.7, speed: 0.75 }, HV = { ...HOVER_START };
 const HOVER_RANGE = { strength: [0.2, 1], speed: [0.25, 3] };
 try {
   const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || {};
@@ -5970,6 +5981,7 @@ function drawHover() {                                   // the examples, made w
   for (const c of hoverPage.querySelectorAll('.cell:empty')) {
     const it = c.dataset.it === 'gem' ? { t: 'm', id: 'lava', n: 1 } : { t: 'g', id: 'cone', n: 1, r: 4, a: [] };
     const im = document.createElement('img'); im.alt = ''; im.src = artOf(it).url; c.append(im); dressHover(c, it);
+    const size = c.dataset.it === 'gem' ? 32 : 64; c.style.setProperty('--glow', torchDots(size, size));      // the tab isn't on the screen yet, so it can't be measured
   }
 }
 hoverPage.addEventListener('click', e => {
