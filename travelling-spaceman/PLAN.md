@@ -60,8 +60,11 @@ Rules for them [?]:
 - Two kinds. Body upgrades (strong arms, long jump, walking sticks) and tools you place or use (stool, ladder, turntable, hook).
 - The sample case has room for two. You pick them at the carpet and can swap there freely, so it's a choice and not a pile of power.
 - Every door can be done with what you own when you first get there. Nobody has to go back to get on.
-- Upgrades add ways, not shortcuts past the puzzle: other solutions lead to a second door, a side street or a hidden parcel.
-  The first door may get easier on a return visit, the second one is built for the upgrade.
+- [yes] New solutions lead somewhere new. That is the point of upgrades. A rock's second door opens its own carpet, to places
+  the first door never leads to. What happens to the first door on a return visit doesn't matter, it's already sold.
+- [?] Where a second door leads: a side street of new rocks, a shortcut between planets, another way into a planet, or an upgrade.
+- [?] A second door is visible from the first visit, clearly out of reach, so you remember it when you get the right upgrade.
+- [?] The map shows doors you have seen but not reached, so going back is never a search.
 - The solver runs every level with every pair, so a tool that breaks a level is found before anybody plays it.
 - One upgrade per planet, from its last customer. The next planets are built with it in mind.
 - These replace the old "samples" idea. Its spring and magnet boots can come back as extra upgrades.
@@ -95,7 +98,7 @@ They cling to every side of a rock, so a river can run right round it. Lava also
 
 ## Features for the whole game
 
-- [?] Second doors: another solution on the same ground, mostly reached with an upgrade
+- [yes] Second doors: another solution on the same ground, mostly reached with an upgrade, leading somewhere new
 - [?] Playable hints instead of "next move"
 - [?] Notebook of what you have found out
 - [?] Honors on finished doors
