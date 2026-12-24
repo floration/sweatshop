@@ -220,7 +220,7 @@ struct Game {
         body.reset(pos, vel, yaw); body.F = F; body.U = U; body.R = cross(F, U); body.angles(); body.course = yaw; body.daze = 1.7f * sqrtf(q);
         body.w = body.R * (y > 0 ? lerpf(-0.9f, 2.6f, y) : lerpf(-0.9f, -4.2f, -y)) + V(0, -2.3f * x, 0) + F * (1.5f * x);
         float off = 1e9f; for (int k = 0; k < LINES; k++) { float o = fabsf(wrapAngle(yawOf(flat(lineAt(k, 110) - pos)) - yaw)); if (o < off) { off = o; guideLine = k; } } rideF = h; rideU = camUp = V(0, 1, 0); A->play(S_JUMP, 0.7f);
-        if (m < EX_PERFECT) { exitPts = 200; pop("PERFECT EXIT! +200", C4(0.4f, 1, 0.5f), 2); A->play(S_GOLD, 0.5f); } else if (m < EX_CLEAN) { exitPts = 100; pop("CLEAN EXIT +100", C4(0.6f, 1, 0.6f), 1); A->play(S_RING, 0.45f); }
+        if (m < EX_PERFECT) { exitPts = 200; pop("PERFECT EXIT!",C4(0.4f, 1, 0.5f), 2); A->play(S_GOLD, 0.5f); } else if (m < EX_CLEAN) { exitPts = 100; pop("CLEAN EXIT +100", C4(0.6f, 1, 0.6f), 1); A->play(S_RING, 0.45f); }
         else { exitPts = m < EX_OFF ? 0 : -100; Col c = m < EX_OFF ? C4(1, 0.8f, 0.3f) : C4(1, 0.4f, 0.3f); if (exitPts) pop("UGLY EXIT -100", c, 2); if (fabsf(mx) > fabsf(my) * 0.5f) pop(mx > 0 ? "OFF HEADING TO THE RIGHT" : "OFF HEADING TO THE LEFT", c); if (fabsf(my) > fabsf(mx) * 0.5f) pop(my > 0 ? "LEANING BACK" : "HEAD LOW", c); A->play(S_MISS, 0.4f); shake = 0.6f * q; }
         score += exitPts;
     }
