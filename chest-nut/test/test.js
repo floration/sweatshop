@@ -196,7 +196,7 @@ ready.then(async ok => {
       while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) > lay) low.add(e.id || e.className || e.tagName); }
       for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held, #tip, #away, #toasts')) if (zOf(e) >= lay) low.add(e.id || 'item');
       check('post effects reach all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
-      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
       for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= lay) high.push('button ' + (b.id || b.textContent));
       check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
       [S.gear, S.bag] = saved; openTab('gear'); showBag();
@@ -362,7 +362,7 @@ ready.then(async ok => {
         const full = tops();document.documentElement.style.width = '700px'; const thin = tops(); document.documentElement.style.width = '';
         check(`a 700 px wide page keeps every window where it is (${thin})`, full === thin && document.body.offsetWidth >= 1280 && !!den && FW >= ROOM.small);
         { const cellWas = cell; $('frame720').click(); const b = document.body.getBoundingClientRect(), r = cv.getBoundingClientRect(), saved = localStorage.getItem(FRAME_KEY), rules = sizeRules.map(([m]) => m.mediaText).join();
-          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 32 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on && sizeRules.length === 7 && rules === 'not all,not all,not all,not all,all,all,not all');
+          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 32 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on && sizeRules.length === 4 && rules === 'not all,all,all,not all');
           $('frame720').click(); check('and back to the whole window', tops() === full && cell === cellWas && localStorage.getItem(FRAME_KEY) === '0' && sizeRules.every(([m, t]) => m.mediaText === t)); }
         const see = document.documentElement.clientWidth; scrollTo(9999, 0); const end = $('right').getBoundingClientRect().right, by = scrollX; scrollTo(0, 0);
         check(`a ${see} px window scrolls ${by} px sideways, up to the edge of the inventory (${end})`, see < 1280 && by === 1280 - see && Math.round(end) === see); }

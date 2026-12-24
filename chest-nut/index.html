@@ -39,8 +39,8 @@ canvas, img { image-rendering: pixelated; }
    only. For that to keep working nothing on the way up may start a stacking context. */
 #ground, header::after, #bag::after { z-index: -3; }
 aside::after { z-index: -4; }
-button::before, .slot::before, .slot::after, #sheetPaper, #stash::before, #crest, #maw, #maw2, #altar, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
-#altar, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
+button::before, .slot::before, .slot::after, #sheetPaper, #stash::before, #crest, #maw, #maw2, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
+#body, #skull, .attr img, #bragList img, #rank i { position: relative; }
 
 /* a rounded piece of the wall's stone in a small version of the window frame, with gold corners that light up under the mouse */
 button {
@@ -142,7 +142,6 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #held { position: fixed; pointer-events: none; z-index: 8; transform: translate(-50%, -50%); }
 #held.over { z-index: 12; }      /* above the dev panel while it is being pulled out of there */
 body.arm #right { cursor: crosshair; }
-#altar { flex: 1 1 0; min-height: 0; width: 100%; }
 
 #tip { position: fixed; z-index: 9; pointer-events: none; display: flex; gap: 6px; align-items: flex-start; }
 #tip > div { padding: 6px 14px 8px; text-align: center; max-width: 350px; line-height: 26px; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; }
@@ -214,10 +213,6 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #bragList .got small { color: var(--dim); }
 #asleep { position: fixed; inset: 0; z-index: 10; background: #161314 var(--t_slab); display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
 
-/* gargoyles sit wherever there is room */
-@media (min-height: 890px) { #altar { background: var(--gargsmall) bottom center no-repeat; } }
-@media (min-width: 1700px) and (max-height: 989px) { #altar { background: none; } }
-@media (min-height: 1050px) { #altar { background-image: var(--gargoyle); } }
 /* Narrow and low windows, down to a browser on a 720p screen (1280 x 720, about 1280 x 600 with its bars). Nothing here is
    scaled except the pictures in the bag cells of low windows; panels, gaps and text get smaller. The columns follow in resize(). */
 @media (max-width: 1439px) {
@@ -563,7 +558,6 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   <aside id="right"><div id="shelf">
     <div id="doll"></div>
     <div id="stash"><div id="bag" aria-label="Bag"></div><div id="tabs" role="tablist" aria-label="Bag tabs"></div></div>
-    <div id="altar"></div>
   </div></aside>
   <div id="crest"></div><canvas id="maw"></canvas><canvas id="maw2" hidden></canvas>
 </main>
