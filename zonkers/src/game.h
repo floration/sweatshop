@@ -231,6 +231,8 @@ struct Game {
     float waveT = 0, lull = 0, clearT = 0, mimicAt = 0;
     float spawnT = 0, eliteT = 60, event = 0, darkT = 0, sayT = 0, saySmallT = 0, flowT = 0, shake = 0, trailT = 0, nohitT = 0, slowmo = 0, meetT = 0;
     int planAt = 0, bossMin = -1, meet = -1;
+    float metT[E_COUNT], calmT = 0; // when a kind was met for the first time ever (long ago, if it was another night); no strangers before calmT
+    int metWave = -1, debutId = -1, part = 1; // part: how many times in a row this wave has come by
     char say[96], saySmall[128];
     int dare = -1, dareNeed = 0, dareHave = 0; // a phone booth's dare
     float dareT = 0;
@@ -327,6 +329,9 @@ struct Game {
         waveT = clearT = 0;
         lull = 4;
         mimicAt = 0;
+        for (float& q : metT) q = -1e6f;
+        calmT = 0;
+        metWave = debutId = -1;
         memset(over, 0, sizeof over);
         bestWas = m->best[stage];
         banked = 0;
@@ -740,7 +745,13 @@ struct Game {
         if (kind == E_FRIDGE || kind == E_TRAIN || kind == E_PIANO || kind == E_CHAND) e.n = 0;
         if (FOES[kind].fly == 0) e.p.y = land.ground(e.p.x, e.p.z);
         mobs.push_back(e);
-        if (meta && !meta->seen[kind] && meet < 0) meet = kind, meetT = 6;
+        if (meta && !meta->seen[kind]) { // never met before, on any night
+            meet = kind, meetT = 6;
+            debutId = mobs.back().id;
+            metT[kind] = now;
+            metWave = wave;
+            calmT = now + (kind >= BOSS0 ? 40 : 36);
+        }
         if (meta) meta->seen[kind]++;
         return mobs.back();
     }
@@ -757,8 +768,59 @@ struct Game {
         }
         return false;
     }
+    // ---- strangers. Whoever you have never met comes alone, in front of you, one per wave; until then somebody you know comes instead
+    bool known(int kind, float since = 0) const { return !meta || (meta->seen[kind] && now - metT[kind] >= since); }
+    bool ready(int kind) const { // may another one of these come?
+        if (!known(kind, 9)) return false;
+        if (known(kind, 40)) return true;
+        int n = 0;
+        for (const Mob& e : mobs) n += !e.dead && e.kind == kind;
+        return n < 4;
+    }
+    int familiar(int kind) {
+        if (kind == E_GNASHER || ready(kind)) return kind;
+        const Wave& w = waveNow();
+        int n = 0;
+        while (n < 5 && w.kinds[n] >= 0) n++;
+        for (int i = 0; i < 6; i++) {
+            int k = w.kinds[RI(n)];
+            if (k == E_GNASHER || ready(k)) return k;
+        }
+        return E_GNASHER;
+    }
+    void debut() {
+        if (!meta || lull > 0 || waveT < 3 || now < calmT || metWave == wave) return;
+        const int m = (int)(lapT() / 60) + 1; // the next minute
+        const bool bossy = m >= 15 ? m == 16 : lap() ? m % 2 == 0 : BOSS_AT[m] != -1;
+        if (bossy && m * 60 - lapT() < 25) return; // a boss is about to come
+        const Wave& w = waveNow();
+        int kind = -1;
+        for (int i = 0; i < 5 && w.kinds[i] >= 0 && kind < 0; i++)
+            if (!meta->seen[w.kinds[i]]) kind = w.kinds[i];
+        if (kind < 0) return;
+        vec3 p, o = eye();
+        bool ok = false;
+        for (int i = 0; i < 40 && !ok; i++) {
+            float a = me.yaw + R(-.5f, .5f), r = R(15, 23);
+            p = canon(me.pos + V(sinf(a) * r, 0, -cosf(a) * r));
+            int c = Land::I((int)(p.x / CELL), (int)(p.z / CELL));
+            if (land.nav[c] || flow[c] == 65535) continue;
+            p.y = land.ground(p.x, p.z);
+            ok = land.sees(o, o + delta(p + V(0, 1.2f, 0), o));
+        }
+        if (!ok && waveT < 9) return; // facing a wall. try again in a moment
+        if (!ok && !spawnSpot(p)) return;
+        if (FOES[kind].fly > 0) p.y = tmax(p.y, me.pos.y) + FOES[kind].fly;
+        puff(p + V(0, .6f, 0), V(.95f, .90f, .80f), 12, 2.2f, .45f);
+        Mob& e = spawn(kind, p);
+        if (FOES[kind].hp < 80) e.max *= 5, e.hp = e.max; // stays long enough to be looked at
+        waveSent++;
+        cueHere(S_PICK, .7f, .8f);
+    }
     void arrive(int kind, bool elite = false) {
         vec3 p;
+        const int meant = kind;
+        kind = familiar(kind);
         if ((kind == E_MIMIC || kind == E_FIXIT) && !elite) { // a few of these are funny
             int n = 0;
             for (const Mob& e : mobs) n += !e.dead && e.kind == kind;
@@ -767,7 +829,7 @@ struct Game {
         }
         if (!spawnSpot(p, kind == E_MIMIC ? 18.0f : 26.0f)) return;
         if (FOES[kind].fly > 0) p.y = tmax(p.y, me.pos.y) + FOES[kind].fly;
-        int n = elite ? 1 : kind == E_GNASHER ? 2 + RI(4) : kind == E_BOOKBAT || kind == E_SOCK ? 1 + RI(3) : 1;
+        int n = elite ? 1 : kind == E_GNASHER ? 2 + RI(4) : (kind == E_BOOKBAT || kind == E_SOCK) && known(kind, 40) ? 1 + RI(3) : 1;
         if (twist == TW_SMALL && !elite) n += 1 + (n > 2);
         for (int i = 0; i < n; i++) {
             vec3 q = p + V(R(-1.6f, 1.6f), 0, R(-1.6f, 1.6f));
@@ -775,6 +837,8 @@ struct Game {
             Mob& e = spawn(kind, q, elite);
             waveSent++;
             if (elite) continue;
+            if (kind != meant && now > 300 && FOES[meant].hp * .3f > FOES[kind].hp) // fills in for somebody much tougher: a big one of its kind
+                e.max *= FOES[meant].hp * .3f / FOES[kind].hp, e.hp = e.max, e.size *= 1.3f;
             e.rich = twist == TW_PAY;
             if (twist == TW_BIG) e.size *= 1.38f, e.max *= 2, e.hp = e.max;
             if (twist == TW_SMALL) e.size *= .66f, e.max *= .5f, e.hp = e.max;
@@ -785,6 +849,7 @@ struct Game {
     static float group(int kind) { return kind == E_GNASHER ? 3.5f : kind == E_BOOKBAT || kind == E_SOCK ? 2.0f : 1.0f; }
     void startWave() {
         const int L = lap(), m = (int)(lapT() / 60);
+        const char* before = wave ? waveNow().name : "";
         wave++;
         waveDay = day();
         if (waveDay) waveIx = (wave + L) % 3;
@@ -801,13 +866,18 @@ struct Game {
         for (; n < 5 && w.kinds[n] >= 0; n++) g += group(w.kinds[n]);
         float alive = L && !waveDay ? tmax(w.alive, 150) : (float)w.alive, every = L && !waveDay ? tmin(w.every, .12f) : w.every;
         waveNeed = (int)tmax(12.0f, tmin(46 / every * (g / n), alive * 3.2f));
+        if (L == 0 && !waveDay) waveNeed = (int)(waveNeed * FIRST_LONG);
         if (twist == TW_BIG) waveNeed = waveNeed * 2 / 3;
         if (twist == TW_SMALL) waveNeed = waveNeed * 3 / 2;
         waveKills = waveSent = 0;
         waveT = 0;
         spawnT = 0;
         char b[96];
-        snprintf(b, sizeof b, "WAVE %d: %s", wave, w.name);
+        part = strcmp(before, w.name) ? 1 : part + 1;
+        if (part > 1)
+            snprintf(b, sizeof b, "WAVE %d: %s, PART %d", wave, w.name, part);
+        else
+            snprintf(b, sizeof b, "WAVE %d: %s", wave, w.name);
         tell(b, 4);
         if (twist) whisper(TWISTS[twist], 4.5f);
         if (twist == TW_CROWNS) crowns = 3;
@@ -818,8 +888,9 @@ struct Game {
         clears++;
         lull = LULL;
         clearT = 3;
-        bool quick = waveT < 42;
-        int pay = (int)((3 + tmin(wave, 30) * .8f) * (quick ? 1.5f : 1) * st.greed);
+        const bool first = lap() == 0 && !waveDay;
+        bool quick = waveT < (first ? 52 : 42);
+        int pay = (int)((3 + tmin(wave, 30) * .8f) * (quick ? 1.5f : 1) * (first ? FIRST_LONG : 1) * st.greed);
         me.coins += pay;
         heal(me.maxHp * .05f);
         for (Pick& p : picks)
@@ -837,6 +908,7 @@ struct Game {
         makeFlow();
         if (!spawnSpot(p, 26, 44, true) && !spawnSpot(p, 16, 50)) p = me.pos + V(20, 0, 0);
         spawn(kind, p);
+        debutId = -1;
         tell(FOES[kind].name, 5);
         whisper(FOES[kind].about, 5);
         cueHere(kind == E_VAN ? S_JINGLE : kind == E_TRAIN ? S_HOOT : kind == E_PIANO ? S_CHORD : S_GONG, 1);
@@ -898,6 +970,12 @@ struct Game {
         }
         int kinds = 0;
         while (kinds < 5 && s.kinds[kinds] >= 0) kinds++;
+        if (now > 300) { // whoever fills in for somebody you do not know yet is easier to stop, so there are more of them (and arrive() makes them bigger)
+            int away = 0;
+            for (int i = 0; i < kinds; i++) away += !known(s.kinds[i], 40);
+            s.every *= 1 - .45f * away / kinds;
+            s.alive = (int)(s.alive * (1 + .5f * away / kinds));
+        }
         int alive = 0;
         for (const Mob& e : mobs) alive += !e.dead;
         float want = s.alive * (.85f + .15f * hard);
@@ -906,17 +984,20 @@ struct Game {
             spawnT += s.every / (.7f + .3f * hard) * (waveSent > waveNeed * 1.2f ? 3 : 1); // all sent: only stragglers now
             if (lull <= 0 && alive < want && mobs.size() < 270) arrive(s.kinds[RI(kinds)]);
         }
+        debut();
         if (crowns > 0 && lull <= 0 && waveT > 3 + 5 * (3 - crowns)) crowns--, arrive(s.kinds[RI(kinds)], true);
         eliteT -= dt;
         if (eliteT <= 0) {
             eliteT = tmax(28.0f, 62 - 12.0f * L);
             int k = s.kinds[RI(kinds)];
             arrive(k, true);
-            whisper("something with a crown is about", 3);
+            whisper(meta && meta->nights < 2 ? "the one with the crown is tough, and it carries a box" : "something with a crown is about", 4);
         }
         const int NP = sizeof PLANS / sizeof PLANS[0];
         if (planAt < NP && !day() && lapT() > PLANS[planAt].t) {
             const Plan& p = PLANS[planAt++];
+            static const int WHO[] = { E_GNASHER, E_TROLLEY, E_BOOKBAT, E_GNOME, E_BROLLY, E_GNASHER, E_SOCK, E_MIMIC, E_SAUCER }; // goes by Event
+            if (!known(WHO[p.ev], 40)) return; // a crowd of strangers is no fun. another night
             tell(p.say, 4);
             if (p.ev == EV_BLACKOUT) {
                 darkT = 38;
@@ -4157,13 +4238,13 @@ struct Game {
         for (const Call& c : summon) {
             if (mobs.size() > 280) break;
             if (c.kind < 0) { // spat out in an arc
-                Mob& m = spawn(-c.kind - 1, c.p);
+                Mob& m = spawn(known(-c.kind - 1) ? -c.kind - 1 : (int)E_GNASHER, c.p);
                 float a = R(0, 2 * PI);
                 m.p.y += 2;
                 m.v = V(sinf(a) * R(4, 9), R(6, 10), cosf(a) * R(4, 9));
                 m.up = true;
             } else
-                spawn(c.kind, c.p);
+                spawn(known(c.kind) ? c.kind : (int)E_GNASHER, c.p);
         }
         summon.clear();
         pickUp();

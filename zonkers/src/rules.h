@@ -208,15 +208,15 @@ struct Wave {
 static const Wave WAVES[16] = {
     { "TEETHING TROUBLE", { E_GNASHER, E_GNASHER, -1 }, 16, .75f },
     { "OVERDUE", { E_GNASHER, E_GNASHER, E_BOOKBAT, -1 }, 34, .42f },
-    { "LAUNDRY DAY", { E_GNASHER, E_SOCK, E_POPPER, -1 }, 44, .40f },
-    { "BURNT TOAST", { E_GNASHER, E_CONE, E_POPPER, E_GNOME, -1 }, 56, .34f },
-    { "ROADWORKS", { E_GNASHER, E_CONE, E_CONE, E_IRON, -1 }, 52, .37f },
-    { "SCATTERED SHOWERS", { E_BOOKBAT, E_BROLLY, E_GNASHER, E_HOSER, E_SOCK }, 70, .30f },
+    { "LAUNDRY DAY", { E_GNASHER, E_BOOKBAT, E_SOCK, -1 }, 44, .40f }, // the first six bring exactly one new kind each; for the rest Game::debut() sees to it
+    { "BURNT TOAST", { E_GNASHER, E_GNASHER, E_SOCK, E_POPPER, E_POPPER }, 56, .34f },
+    { "ROADWORKS", { E_GNASHER, E_CONE, E_CONE, E_POPPER, -1 }, 52, .37f },
+    { "SCATTERED SHOWERS", { E_BOOKBAT, E_BROLLY, E_GNASHER, E_BROLLY, E_CONE }, 70, .30f },
     { "EVERYTHING MUST GO", { E_TROLLEY, E_HOOVER, E_GNASHER, E_RINGER, E_MIMIC }, 80, .26f },
     { "BAD RECEPTION", { E_BOOMLOON, E_GNASHER, E_TROLLEY, E_TV, E_BOOKBAT }, 96, .22f },
     { "TEA TIME", { E_GNASHER, E_SAUCER, E_POPPER, E_GNOME, E_CONE }, 90, .24f },
     { "SOME ASSEMBLY REQUIRED", { E_FIXIT, E_HOOVER, E_WASHER, E_GNASHER, E_GNASHER }, 112, .19f },
-    { "THE LIVING ROOM", { E_SLOUCH, E_LAMPER, E_TV, E_BOOKBAT, E_GNOME }, 114, .185f },
+    { "THE LIVING ROOM", { E_SLOUCH, E_LAMPER, E_GNASHER, E_BOOKBAT, E_GNOME }, 114, .185f },
     { "EVERYBODY UP", { E_GNASHER, E_GNASHER, E_GNASHER, E_RINGER, -1 }, 130, .13f },
     { "GARDEN PARTY", { E_HOSER, E_BROLLY, E_GNOME, E_GNASHER, E_BOOMLOON }, 145, .14f },
     { "SPIN CYCLE", { E_WASHER, E_SOCK, E_IRON, E_SAUCER, E_GNASHER }, 165, .115f },
@@ -230,7 +230,7 @@ static const Wave DAYWAVES[3] = {
 };
 enum Twist { TW_NONE, TW_FAST, TW_BIG, TW_SMALL, TW_PAY, TW_CROWNS, TW_COUNT }; // what is different about a wave
 static const char* const TWISTS[TW_COUNT] = { "", "and they are in a hurry", "extra large", "travel size, twice as many", "payday: everybody has change on them", "three of them have crowns" };
-static const float WAVE_LONG = 78, LULL = 4.5f; // a wave you do not clear ends after this. then a moment to breathe
+static const float WAVE_LONG = 90, FIRST_LONG = 1.2f, LULL = 4.5f; // FIRST_LONG: the waves of the first night are this much longer, so that fewer names come by twice. // a wave you do not clear ends after this. then a moment to breathe
 
 // bosses go by the clock. First night: minute by minute; -2 is one of the first two newcomers, -3 one of the others
 static const int BOSS_AT[15] = { -1, -1, -1, -1, E_VAN, -1, -2, -1, E_CLOCK, -1, -3, -1, E_KING, -1, E_HOUSE };

@@ -302,13 +302,14 @@ static void shotToys() {
     snap(P.f, "toy_blimp");
 }
 // How far does a bot get? perks: 0 nothing bought, 1 everything
-static void bots(int st, float skill, float perks, int nights) {
+static void bots(int st, float skill, float perks, int nights, bool met) { // met: has seen everybody on earlier nights
     float total = 0;
     int dawns = 0;
     for (int i = 0; i < nights; i++) {
         P.m.reset();
         for (int k = 0; k < K_COUNT; k++) P.m.perk[k] = (int)(PERKS[k].max * perks + .01f);
-        P.m.nights = 5;
+        P.m.nights = met ? 5 : 0;
+        for (int& q : P.m.seen) q = met;
         P.place = st;
         P.person = i % CHARS;
         P.seed = 7000 + i * 77 + st * 1000;
@@ -321,6 +322,7 @@ static void bots(int st, float skill, float perks, int nights) {
         double hurtBy[E_COUNT] = {};
         const float dt = 1 / 60.0f;
         int guard = 0;
+        int atWave = 0, names[16] = {};
         LARGE_INTEGER fq, t0, t1;
         QueryPerformanceFrequency(&fq);
         QueryPerformanceCounter(&t0);
@@ -329,6 +331,8 @@ static void bots(int st, float skill, float perks, int nights) {
             if (P.g.mode == MD_BOX) P.g.closeBox();
             P.g.update(dt, b.play(P.g, dt));
             P.g.cues.clear();
+            if (P.g.wave != atWave && P.g.lap() == 0 && !P.g.waveDay) names[P.g.waveIx]++;
+            atWave = P.g.wave;
             most = tmax(most, (int)P.g.mobs.size());
             for (int k = 0; k < 4; k++)
                 if (!lv[k] && P.g.now > (k + 1) * 180) lv[k] = P.g.me.level;
@@ -347,7 +351,24 @@ static void bots(int st, float skill, float perks, int nights) {
             size_t L = strlen(w);
             snprintf(w + L, sizeof w - L, " %s%d%s:%.0fk", WEAPS[q.id].name, q.lvl, q.evo ? "*" : "", q.dealt / 1000);
         }
-        LOG("wave %d, %d cleared, %d mimics, %d ankles", g.wave, g.clears, g.mimics, g.clings);
+        if (!met) { // who was met when, and were there ever two at once?
+            char b[900] = "";
+            float last = -1e6f, gap = 1e9f;
+            for (;;) {
+                int k = -1;
+                for (int j = 0; j < E_COUNT; j++)
+                    if (g.metT[j] >= 0 && g.metT[j] > last && (k < 0 || g.metT[j] < g.metT[k])) k = j;
+                if (k < 0) break;
+                gap = tmin(gap, g.metT[k] - last);
+                last = g.metT[k];
+                size_t L = strlen(b);
+                snprintf(b + L, sizeof b - L, " %s@%.0f", FOES[k].name, last);
+            }
+            LOG("strangers, at least %.1f s apart:%s", gap, b);
+        }
+        char seq[64] = "";
+        for (int k = 0; k < 15; k++) snprintf(seq + strlen(seq), sizeof seq - strlen(seq), " %d", names[k]);
+        LOG("wave %d, %d cleared, %d mimics, %d ankles, first night's list came by%s", g.wave, g.clears, g.mimics, g.clings, seq);
         LOG("st%d p%d sk%.1f pk%.1f: %4.0f s %d suns, %d overtime, lvl %d (3m %d 6m %d 9m %d 12m %d) kills %d coins %d most %d by %s hurt %.0f | %.2f ms/step |%s", st, P.person, skill, perks, g.now, g.suns, g.overs(), g.me.level, lv[0], lv[1], lv[2], lv[3], g.me.kills, g.me.coins, most,
             g.killer >= 0 ? FOES[g.killer].name : "-", g.dealtMe, (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart / tmax(1, guard), w);
     }
@@ -411,16 +432,40 @@ static void shotActs() {
         snap(P.f, n);
     }
 }
+// The first night of somebody who has never played: a picture of every introduction
+static void shotDebut() {
+    P.place = 0;
+    P.seed = 1000;
+    P.startNight();
+    sendLand();
+    Bot b;
+    float uw = (float)R.W / R.uiScale(), uh = (float)R.H / R.uiScale();
+    int last = -1, n = 0;
+    while (P.g.now < 420 && P.g.mode != MD_DEAD && n < 7) {
+        playFor(b, P.g.now + .05f, true);
+        if (P.g.debutId == last || P.g.meet < 0 || P.g.meetT > 5) continue;
+        last = P.g.debutId;
+        for (int k = 0; k < 3; k++) {
+            if (P.g.mode == MD_CARDS) b.pick(P.g);
+            P.fade = 0;
+            P.t = P.g.now;
+            P.frame(1 / 60.0f, b.play(P.g, 1 / 60.0f), R.W, R.H, uw, uh, true);
+        }
+        char q[64];
+        snprintf(q, sizeof q, "debut%d", n++);
+        snap(P.f, q);
+    }
+}
 static int runTests(const char* cmd) {
     char lg[256];
     snprintf(lg, sizeof lg, "obj/test_%u.log", (unsigned)GetCurrentProcessId());
     g_log = fopen(lg, "w");
     P.init(4242);
     if (const char* b = strstr(cmd, "--bots")) {
-        int st = 0, n = 4;
+        int st = 0, n = 4, met = -1;
         float sk = 1, pk = 0;
-        sscanf(b + 6, "%d %f %f %d", &st, &sk, &pk, &n);
-        bots(st, sk, pk, n);
+        sscanf(b + 6, "%d %f %f %d %d", &st, &sk, &pk, &n, &met);
+        bots(st, sk, pk, n, met < 0 ? pk > 0 : met > 0);
         return 0;
     }
     if (strstr(cmd, "--sound")) { // is every sound there, and does the band behave?
@@ -447,6 +492,7 @@ static int runTests(const char* cmd) {
     R.init(0, 0, true, false, 540);
     if (strstr(cmd, "models")) shotModels();
     if (strstr(cmd, "acts")) shotActs();
+    if (strstr(cmd, "debut")) shotDebut();
     if (strstr(cmd, "world")) shotWorld();
     if (strstr(cmd, "guns")) shotGuns();
     if (strstr(cmd, "toys")) shotToys();

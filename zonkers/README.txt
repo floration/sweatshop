@@ -43,6 +43,8 @@ WAVES
   (half as many again if you are quick), a little health, every gem lying about, and a few quiet seconds; every fifth cleared
   wave leaves a box. From wave 6 on some have a twist: in a hurry, extra large, travel size, payday, three crowns.
   A wave you cannot clear is followed by the next one anyway.
+  Creatures you have never met are introduced one at a time: at most one new kind a wave, alone, in front of you, with its
+  name over its head. Crowds of a kind only come once you know it.
 
 WHO IS OUT THERE
   20 kinds and 8 bosses. The field guide has everybody you have met. A few hints:
@@ -76,7 +78,8 @@ BUILDING
   Tests: put lines in test.req and run build.bat. It runs each line without a window and deletes the file.
     shots models | shots world | shots menus | shots font | shots game0 .. game5     pictures in shots/
     shots guns | shots toys | shots acts                                              hand guns; things to shoot; attacks
-    bots <place 0-5> <skill 0-1> <shed 0-1> <nights>                                  balance
+    shots debut                                                                       a newcomer meeting everybody
+    bots <place 0-5> <skill 0-1> <shed 0-1> <nights> <met everybody before 0/1>       balance
     sound                                                                             levels of every sound
 
   src/rules.h   every number and name          src/game.h    one night, without any drawing

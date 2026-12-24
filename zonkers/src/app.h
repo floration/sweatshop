@@ -256,7 +256,7 @@ struct App {
             if (g.clearT > 0 || g.lull > 0) {
                 if (g.lull > 0 && g.lull < 1e3f) u.textf(cx, 62, g.clearT > 0 ? LEAF : PAPER, 1, 1, 1, "wave %d in %.0f", g.wave + 1, ceilf(g.lull));
             } else {
-                u.textf(cx, 62, SKYB, 1, 1, 1, "wave %d  %s", g.wave, g.waveNow().name);
+                u.textf(cx, 62, SKYB, 1, 1, 1, g.part > 1 ? "wave %d  %s, PART %d" : "wave %d  %s", g.wave, g.waveNow().name, g.part);
                 bar(cx - w * .5f, 78, w, 5, clampf(g.waveKills / (float)tmax(1, g.waveNeed), 0, 1), SKYB, V(.14f, .16f, .26f));
                 int left = tmax(0, g.waveNeed - g.waveKills);
                 u.textf(cx + w * .5f + 8, 74, PAPER, 1, 0, 1, "%d", left);
@@ -371,6 +371,15 @@ struct App {
             u.tape(x0 + 30, y0, 44, -.3f, MUSTARD);
             u.text(x0 + 12, y0 + 10, FOES[g.meet].name, TOMATO, 2);
             u.para(x0 + 12, y0 + 38, 200, FOES[g.meet].about, INK);
+            for (const Mob& e : g.mobs) { // and that is the one
+                float x, y;
+                if (e.dead || e.id != g.debutId || !project(e.p + V(0, FOES[e.kind].tall * e.size + .45f, 0), x, y)) continue;
+                float w = u.width(FOES[e.kind].name) + 16;
+                y -= 22 + 3 * sinf(t * 5);
+                u.tri(x - 6, y + 17, x + 6, y + 17, x, y + 26, PAPER, in);
+                u.sheet(x - w * .5f, y, w, 18, PAPER, 4, 0, in);
+                u.text(x, y + 5, FOES[e.kind].name, TOMATO, 1, 1, 0, in);
+            }
         }
         // the first two nights somebody explains things
         if (m.nights < 2 && g.now < 80 && g.mode == MD_PLAY) {
