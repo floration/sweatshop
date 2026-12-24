@@ -17,6 +17,7 @@ def swing(a, b, t):                                # from one bone's direction t
     return (a if s < 1e-5 else (a * math.sin((1 - t) * w) + b * math.sin(t * w)) / s) * (la * (1 - t) + lb * t)
 def setpose(i):
     global BOX, BOXHEAD, BOXFOOT, BK, TAG, POSE
+    if i >= FRAMES: return setexit(i - FRAMES)
     A, B, t = FROM, TRACK, i / (FRAMES - 1); d = lambda k, a, b: swing(np.subtract(A[k][b], A[k][a]), np.subtract(B[k][b], B[k][a]), t); S = np.array(SH)
     U = swing(np.subtract(A['EL'], S), np.subtract(B['EL'], S), t); E = S + U; W = E + swing(np.subtract(A['WR'], A['EL']), np.subtract(B['WR'], B['EL']), t)
     h = lerp(A['leg'][0], B['leg'][0], t); k = h + d('leg', 0, 2); a = k + d('leg', 2, 4); mid = lambda n, p, q: (p + q) / 2 + lerp(np.subtract(A['leg'][n], np.add(A['leg'][n - 1], A['leg'][n + 1]) / 2), np.subtract(B['leg'][n], np.add(B['leg'][n - 1], B['leg'][n + 1]) / 2), t)
@@ -26,6 +27,31 @@ def setpose(i):
                trim=A['trim'] if i == 0 else [tuple(lerp(A['trim'][0], (.205, 1.42, -.055), t)), tuple(S + u * .15 + q * .0625), tuple(E + u * .022 + q * .0485)], palm=lerp(A['palm'], B['palm'], t), wrist=lerp(A['wrist'], B['wrist'], t))
     BOX['lo'] = (-max(E[0], W[0]) - .11, a[1] - .115, min(-.34, a[2] - .155)); BOX['hi'] = (max(E[0], W[0]) + .11, max(1.64, W[1] + .13), .24)
     BOXHEAD = At(0, y, z) @ Ro(r, 0, 0); BOXFOOT = (*foot, A['toes'] * (1 - t) + B['toes'] * t)
+
+# ---- the exit: EXITS poses after those, from standing on the edge (the first) through a crouch and the push to just before the box. The numbers
+# are in his own upright frame: U upper arm, W forearm, el where the elbow points, thigh and shank (degrees forward of straight down, how far out),
+# toes (how far they point down), head (y, z, turn). lean: how far the whole man tips forward in the game, 0 upright, 90 on his belly
+EXITS = 7; ALL = FRAMES + EXITS
+STANDING = dict(U=(.21, -.975, .01), W=(.05, -.965, .25), el=(.1, 0, -1), palm=(-1, 0, .25), wrist=(0, 0, .04), thigh=(4, .030), shank=(-3, .020), toes=-2, arch=4, head=(1.672, .004, 6), lean=0)
+CROUCH = dict(U=(.30, -.78, -.55), W=(.12, -.92, -.38), el=(.2, .5, -.8), palm=(-1, 0, .35), wrist=(0, 0, 0), thigh=(58, .120), shank=(-3, -.010), toes=-24, arch=-20, head=(1.684, -.004, -34), lean=32)
+PUSH = dict(U=(.66, .60, .46), W=(.34, .82, .46), el=(.3, -1, 0), palm=(0, -.74, .67), wrist=(0, .1, 0), thigh=(15, .050), shank=(1, .020), toes=26, arch=12, head=(1.688, -.012, -30), lean=42)
+def ang(d, out, l): a = math.radians(d); v = np.array((out, -math.cos(a), math.sin(a))); return v / np.linalg.norm(v) * l
+def exitkey(P):
+    if P is None:                                  # the box, put the same way
+        A = FROM; L = [np.array(p) for p in A['leg']]; return dict(U=np.subtract(A['EL'], SH), W=np.subtract(A['WR'], A['EL']), el=np.array((.29, -.94, 0)), palm=np.array(A['palm'], float), wrist=np.array(A['wrist'], float), thigh=L[2] - L[0], shank=L[4] - L[2], toes=A['toes'], arch=A['arch'], head=np.array(A['head'], float), foot=np.array((-.0238, .0316)), lean=90)
+    u = lambda v, l: np.array(v, float) / np.linalg.norm(v) * l
+    return dict(P, U=u(P['U'], .295), W=u(P['W'], .285), el=np.array(P['el'], float), palm=np.array(P['palm'], float), wrist=np.array(P['wrist'], float), thigh=ang(*P['thigh'], .432), shank=ang(*P['shank'], .368), head=np.array(P['head'], float), foot=np.array((-.025, .008)))
+def setexit(n):
+    global BOX, BOXHEAD, BOXFOOT, BK, TAG, POSE, LEAN, TOE
+    A, B, t = next((exitkey(a), exitkey(b), (n - i) / (j - i)) for i, j, a, b in ((0, 2, STANDING, CROUCH), (2, 4, CROUCH, PUSH), (4, EXITS, PUSH, None)) if i <= n < j)
+    m = lambda k: A[k] * (1 - t) + B[k] * t; S = np.array(SH, float); U = swing(A['U'], B['U'], t); E = S + U; W = E + swing(A['W'], B['W'], t); u = U / np.linalg.norm(U); q = m('el'); q = q - u * (q @ u); q /= np.linalg.norm(q)
+    h = np.array(FROM['leg'][0]); th, sk = swing(A['thigh'], B['thigh'], t), swing(A['shank'], B['shank'], t); k = h + th; a = k + sk; toes = m('toes'); f = math.radians(toes); fy, fz = m('foot'); BK = math.radians(m('arch') or .01) / .50; y, z, r = m('head')
+    c = th / np.linalg.norm(th) + sk / np.linalg.norm(sk); c = math.atan2(c[2], -c[1]); front = np.array((0, math.sin(c), math.cos(c))); tf, sf = [np.cross(v / np.linalg.norm(v), (1, 0, 0)) for v in (th, sk)]      # which way the knee, the thigh and the shin face
+    TAG, POSE, LEAN = f'_{FRAMES + n}', FRAMES + n, m('lean'); L = [h, h + th * .5 + tf * .010, k, k + sk * .45 - sf * .010, a]
+    BOX = dict(name='boxbody' + TAG, box=True, EL=tuple(E), WR=tuple(W), leg=[tuple(p) for p in L], pad=tuple(k + front * .052), padrot=-math.degrees(c), trim=[(.218, 1.41, -.04), tuple(S + u * .15 + q * .0625), tuple(E + u * .022 + q * .0485)], palm=m('palm'), wrist=m('wrist'))
+    pts = np.array([E, W, *L]); BOX['lo'] = (-max(E[0], W[0], .20) - .11, pts[:, 1].min() - .115, min(-.34, pts[:, 2].min() - .155)); BOX['hi'] = (max(E[0], W[0], .20) + .11, max(1.64, W[1] + .13), max(.24, pts[:, 2].max() + .13))
+    BOXHEAD = At(0, y, z) @ Ro(r, 0, 0); BOXFOOT = (a[0], a[1] + fy * math.cos(f) - fz * math.sin(f), a[2] + fy * math.sin(f) + fz * math.cos(f), toes)
+    p = arch(np.array([At(*BOXFOOT[:3]) @ Ro(toes, 0, 0) @ Vector((0, -.104, .088))]))[0]; TOE = (-p[2], p[1] - 1.10); print('EXIT', n, 'lean %.0f, sole tips down %.1f, toes at %.3f %.3f' % (LEAN, toes + LEAN + .4 * m('arch'), *TOE), flush=True)      # what he stands on, from his belly: along his back, toward his head
 
 def spine(y):                                    # angle, and the bent spine's y and z at a height
     y = np.asarray(y, float); ph = BK * (np.clip(y, BY0, BY1) - BYC); lo, hi = BK * (BY0 - BYC), BK * (BY1 - BYC)
@@ -79,7 +105,7 @@ def openhand(side):                                # the same hand flat on the a
 def boxhand_matrix(s):
     e, w = Vector(sx(BOX['EL'], s)), Vector(sx(BOX['WR'], s)); y = ((w - e).normalized() + Vector(BOX['wrist'])).normalized(); z = Vector(sx(BOX['palm'], s)); z = (z - y * z.dot(y)).normalized(); x = y.cross(z)
     R = Matrix((x, y, z)).transposed().to_4x4(); return Matrix.Translation(w - (R @ (HW * HS))) @ R @ Matrix.Scale(HS, 4)
-DO = [int(k) for a in ARGS if a.startswith('frames:') for k in a[7:].split(',')] or list(range(FRAMES))         # which poses to work on
+DO = [int(k) for a in ARGS if a.startswith('frames:') for k in a[7:].split(',')] or list(range(ALL))         # which poses to work on
 def each(f):
     for i in DO: setpose(i); f()
 BOXPARTS = {'boxbody': lambda: each(lambda: body(BOX)), 'boxshoes': lambda: each(lambda: shoes(True)), 'boxhead': lambda: each(lambda: head(True)), 'boxhand': lambda: (openhand(-1), openhand(1))}

@@ -22,10 +22,21 @@ clear of the trees, pull, fly your canopy through the gates and flare onto the t
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
 
+THE EXIT
+--------
+  He stands on the end of the plank. Turn him to the path you want, then look at the circle: a line sweeps across it, click
+  to stop it, then one sweeps up and down, click to stop that one too, and he pushes off. Where the two lines cross is how
+  well he does it. The target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: a
+  strong push, on heading, +200. In the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
+  right or left of the target he turns and rolls that way, above it he tips over backwards, below it he goes over his
+  head, and the farther off, the weaker the push and the longer it takes him to get it under control. The wall is right
+  behind you, so turn back before you track.
+
+
 THE BALANCING ACT
 -----------------
-  In the box position you fall straight down, and straight down is rock. Hold the left mouse button right after the
-  jump: he sweeps his arms back, straightens his legs and tracks. Speed takes seconds to build, so start early.
+  In the box position you fall straight down, and straight down is rock. Click right after the
+  jump: he sweeps his arms back, straightens his legs and tracks. Click again and he is back in the box. Speed takes seconds to build, so start early.
   The slope is always a little steeper than what a good track glides, so you choose: fly flat and get away from it,
   or put the nose down (mouse down) and skim it. Three paths have rings; cross paths join them. A ring on any path counts,
   gold ones are small and worth double, the faster you go the more they pay, and rings in a row build up to x3.
@@ -45,19 +56,19 @@ THE BALANCING ACT
 
 CONTROLS
 --------
-  Left mouse (hold)        track: box position into the track, let go to come back
-  Mouse                    while tracking or diving: up / down pitches, left / right turns the heading
+  Left click               on the edge: stop the line (twice, then he jumps). In freefall: from the box into the track, and back
+  Mouse                    on the edge: turn. While tracking or diving: up / down pitches, left / right turns the heading
   Q / E                    roll (freefall): tap to carve, hold to go over and tumble, let go to recover
   A / D or Left / Right    spin (freefall) / steer (canopy)
   W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
   S or Down                spread out and slow down (freefall) / brakes (canopy)
-  Space                    jump off the edge, pull, and (hold) flare for landing
+  Space                    pull, and (hold) flare for landing. On the edge the same as a click
   F3                       show the physics: speeds, forces, body angles, wind
   Esc or P                 pause menu (resume, restart jump, settings, quit to menu)
   R                        retry the zone, after landing or on the results screen
   F11 or Alt+Enter         fullscreen
-  Gamepad (XInput)         left stick spin / dive / slow, RT track, LT slow down, right stick pitch and heading,
-                           LB / RB roll, A jump/pull/flare, B back, Start pause
+  Gamepad (XInput)         left stick spin / dive / slow, RT the same as a click, LT slow down, right stick pitch and heading,
+                           LB / RB roll, A lines/pull/flare, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
 SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
@@ -95,7 +106,7 @@ zone and the camera swings around him; the game shows whichever of the prerender
   Drag, arrows/WASD, stick  swing the camera
   Wheel, + / -              zoom (at 1.0 one sprite pixel is one game pixel)
   Space                     keep turning
-  T                         play the change from the box position to the track, and back
+  T                         play all poses, from standing on the edge to the track, and back
   B / N, POSE slider        one pose back / on
   1 2 3 4 5 6               front, his left, back, his right, top, bottom
   Q / E                     previous / next sprite, looked at straight on
@@ -108,7 +119,8 @@ zone and the camera swings around him; the game shows whichever of the prerender
 
 There are 12 views around and 7 heights, all 30 degrees apart, so front, back, both sides, eye level, straight above and
 straight below are exact. Straight above and below need one view each (the other 11 would be the same picture turned,
-and the game turns it itself), which makes 62 sprites for a pose. There are 8 poses from the box to the track, 496 sprites.
+and the game turns it itself), which makes 62 sprites for a pose. There are 15 poses: 7 from standing on
+the edge through the push to the box, 8 from the box to the track. That is 930 sprites (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
 
@@ -130,7 +142,7 @@ to test_results\.
 
 Clay art: tools\clay_diver.py (with clay_box.py, the poses, and clay_sprites.py, the pictures) sculpts and renders the
 diver with Blender (not needed to build).
-  blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 8 poses (frames:0,7 for some)
+  blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 15 poses (frames:0,7 for some)
   blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
   blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc, sheets into renders\
 

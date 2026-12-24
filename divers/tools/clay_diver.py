@@ -257,7 +257,7 @@ def shoes(box=False):
 # ---------------------------------------------------------------- head: an open helmet, goggles, a grown up face
 def head(box=False):
     h = Lump((-.15, -.20, -.23 if box else -.17), (.15, .175, .16), .0022); S = dict(wet=.25); K = SKIN
-    if box: h.tube([(0, -.050, -.020), (0, -.095, -.075), tuple(BOXHEAD.inverted() @ Vector(BOXNECK))], [.056, .057, .062], K, .02, **S)      # head thrown back: the neck comes out behind
+    if box: back = min(1, max(0, math.degrees(-BOXHEAD.to_euler().x) / 52)); h.tube([(0, -.050, -.020 * back), (0, -.095, -.012 - .063 * back), tuple(BOXHEAD.inverted() @ Vector(BOXNECK))], [.056, .057, .062], K, .02, **S)      # head thrown back: the neck comes out behind
     else: h.tube([(0, -.075, -.012), (0, -.18, -.03)], [.056, .062], K, .02, **S)
     h.ball((0, .02, -.008), (.077, .102, .097), K, .02, **S); h.ball((0, -.045, .030), (.058, .066, .060), K, .03, **S); h.tube([(-.056, -.045, .0), (-.044, -.083, .035), (0, -.100, .062), (.044, -.083, .035), (.056, -.045, .0)], [.018, .018, .019, .018, .018], K, .02, **S)
     h.ball((0, -.096, .074), (.021, .016, .015), K, .014, **S)
@@ -412,7 +412,9 @@ def scene():
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; s.render.threads_mode = 'FIXED'; s.render.threads = THREADS
     try:
         p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
-        for d in p.devices: d.use = d.type == 'OPTIX'
+        if 'cuda' in ARGS or not any(d.type == 'OPTIX' for d in p.devices): p.compute_device_type = 'CUDA'; p.get_devices()       # an older driver
+        for d in p.devices: d.use = d.type == p.compute_device_type
+        print('RENDERS ON', p.compute_device_type, sum(d.use for d in p.devices), flush=True)
         c.device = 'GPU'
     except Exception as e: print('cpu', e)
     c.samples = 32 if DRAFT else 192; c.use_denoising = True; c.max_bounces = 5; s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'

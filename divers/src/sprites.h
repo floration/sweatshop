@@ -1,4 +1,4 @@
-// sprites.h - the prerendered clay diver: 8 poses from the box position to the track, each seen from 12 around by 7 high, picked by where the camera is.
+// sprites.h - the prerendered clay diver: 8 poses from the box position to the track and 7 from standing on the edge to the box, each seen from 12 around by 7 high, picked by where the camera is.
 // The pictures come from tools/clay_diver.py (sprites pack). To the renderer a sprite is a flat card in the world, the
 // nearest view on it, turned so the diver's up stays up on screen.
 #pragma once
@@ -47,14 +47,18 @@ static float sprWorst(const bool* use) {
 }
 
 // which pose of the change from box (0) to track (1)
-static int sprFrame(float pose) { return (int)(clampf(pose, 0, 1) * (SPR_FRAMES - 1) + 0.5f); }
+static int sprFrame(float pose) { return (int)(clampf(pose, 0, 1) * (SPR_MOVE - 1) + 0.5f); }
+// all poses in the order they happen: the exit, the box, the track. They are stored with the exit last
+static int sprInOrder(int k) { return k < SPR_EXIT ? SPR_MOVE + k : k - SPR_EXIT; }
+// how he is turned in exit pose n when he faces h, and where his belly is when he stands on the point toe
+static vec3 sprStand(int n, vec3 toe, vec3 h, vec3& F, vec3& U) { float l = SPR_STEP[n][0] * PI / 180; F = V(0, cosf(l), 0) + h * sinf(l); U = V(0, sinf(l), 0) - h * cosf(l); return toe - U * SPR_STEP[n][1] - F * SPR_STEP[n][2]; }
 
 // adds the diver's card to the frame. c: his belly, F: where his head points, Up: where his back faces, frame: which pose. pxPerM: screen pixels a meter covers there.
 static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0) {
     vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)), use);
     vec3 a = sprDir(i), b = sprUp(i); vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
     u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
-    vec3 r = cross(u, w); float h = SPR_SIZE * 0.5f; float k = pxPerM * SPR_SIZE / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
+    vec3 r = cross(u, w); float h = SPR_COVER[frame] * 0.5f; float k = pxPerM * SPR_COVER[frame] / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
     const vec3 p[4] = { c - r * h + u * h, c + r * h + u * h, c + r * h - u * h, c - r * h - u * h }; const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }; const int id[6] = { 0, 1, 2, 0, 2, 3 };
     const int pic = frame * SPR_N + i;
     for (int q : id) { Vtx v; memset(&v, 0, sizeof v); v.x = p[q].x; v.y = p[q].y; v.z = p[q].z; v.u = uv[q][0]; v.v = uv[q][1]; v.r = (u8)(pic & 255); v.g = (u8)(pic >> 8); v.b = (u8)lod; out.push_back(v); }
