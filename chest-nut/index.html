@@ -146,7 +146,10 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #ghost::after { content: ''; position: absolute; inset: -4px; border: 12px solid; border-image: var(--bar) 12 / 12px repeat; filter: drop-shadow(0 1px 2px #000000); }
 #held { position: fixed; pointer-events: none; z-index: 8; transform: translate(-50%, -50%); }
 #held.over { z-index: 12; }      /* above the dev panel while it is being pulled out of there */
+/* the mouse pointer: a finger on everything that can be clicked (buttons have it from up there, the ground and the towers from game.js), a closed hand while carrying */
+#right.onitem, #dev select, #dev input[type=range], #dev input[type=checkbox], #dev summary { cursor: pointer; }
 body.arm #right { cursor: crosshair; }
+body.holding, body.holding * { cursor: grabbing !important; }
 
 #tip { position: fixed; width: max-content; z-index: 9; pointer-events: none; display: flex; gap: 6px; align-items: flex-start; }
 #tip > div { padding: 6px 14px 8px; text-align: center; max-width: 350px; line-height: 26px; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; }
@@ -5360,6 +5363,7 @@ for (const el of [$('bag'), $('doll')]) {
 }
 function moveHeld(e) {
   const h = $('held');
+  document.body.classList.toggle('holding', !!held);
   if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
   const a = artOf(held);
   if (h.src !== a.url) h.src = a.url;
@@ -5430,6 +5434,7 @@ function dressHover(el, it) {                           // what the markers need
 function markHover() {
   for (const e of $('right').querySelectorAll('.hov')) { e.classList.remove('hov'); e.querySelector('.mark')?.remove(); e.style.removeProperty('--pic'); }
   const i = onTab().indexOf(hov), s = hov && Object.keys(SLOTS).find(k => S.gear[k] === hov), el = i >= 0 ? $('bag').children[i] : s ? slotEls[s] : null;
+  $('right').classList.toggle('onitem', !!hov && !!el);      // for the mouse pointer
   if (!hov || !el) return null;
   dressHover(el, hov);
   return el;

@@ -1109,6 +1109,7 @@ for (const el of [$('bag'), $('doll')]) {
 }
 function moveHeld(e) {
   const h = $('held');
+  document.body.classList.toggle('holding', !!held);
   if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
   const a = artOf(held);
   if (h.src !== a.url) h.src = a.url;
@@ -1179,6 +1180,7 @@ function dressHover(el, it) {                           // what the markers need
 function markHover() {
   for (const e of $('right').querySelectorAll('.hov')) { e.classList.remove('hov'); e.querySelector('.mark')?.remove(); e.style.removeProperty('--pic'); }
   const i = onTab().indexOf(hov), s = hov && Object.keys(SLOTS).find(k => S.gear[k] === hov), el = i >= 0 ? $('bag').children[i] : s ? slotEls[s] : null;
+  $('right').classList.toggle('onitem', !!hov && !!el);      // for the mouse pointer
   if (!hov || !el) return null;
   dressHover(el, hov);
   return el;

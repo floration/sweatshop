@@ -550,7 +550,11 @@ ready.then(async ok => {
       }
       check('descriptions stick to the item and never cover it' + (bad.length ? ': ' + bad.join(' ') : ''), !bad.length);
       showBag(); check('the marker survives the bag being drawn again', marked() === 1 && !tip.hidden); S.bag.pop(); showBag(); check('both go when the item is gone', !marked() && tip.hidden);
-      over(slotEls.head, 9, 9); check('worn gear too', slotEls.head.classList.contains('hov') && !tip.hidden); $('doll').dispatchEvent(new PointerEvent('pointerleave')); check('and off again', !marked() && tip.hidden);
+      { const cur = el => getComputedStyle(el).cursor, was = lastMove, b = $('bag').getBoundingClientRect(), all = [];
+        over($('bag'), cell * 0.5, cell * 0.5); all.push(cur($('bag'))); over($('bag'), cell * 5.5, cell * 7.5); all.push(cur($('bag'))); over(slotEls.head, 9, 9); all.push(cur(slotEls.head)); hideTip();
+        held = makeGear(0, 1, 'cone'); moveHeld({ clientX: b.left + 9, clientY: b.top + 9 }); all.push(cur($('bag')), cur(cv), cur($('mapBtn')), cur(document.body)); held = null; moveHeld({ clientX: 0, clientY: 0 }); all.push(cur($('mapBtn')), cur($('bag'))); lastMove = was;
+        check(`a finger over items and buttons, a closed hand while carrying (${all.join(' ')})`, all.join(' ') === 'pointer auto pointer grabbing grabbing grabbing grabbing pointer auto'); }
+      over(slotEls.head, 9, 9); check('worn gear too',slotEls.head.classList.contains('hov') && !tip.hidden); $('doll').dispatchEvent(new PointerEvent('pointerleave')); check('and off again', !marked() && tip.hidden);
       devGo('hover'); const all = [...hoverPage.querySelectorAll('.hovers button')], looks = new Set(all.map(b => { b.click(); const g = p => { const s = getComputedStyle(b.querySelector('.mark'), p); return [s.content, s.backgroundImage, s.borderImageSource.length, s.boxShadow].join(); }; return $('right').dataset.hover === b.dataset.look && g('::before') + g('::after') + getComputedStyle(b.querySelector('img')).filter; }));
       check(`10 hover markers, all different (${looks.size})`, all.length === 10 && looks.size === 10 && !looks.has(false));
       { const b = all.find(b => b.dataset.look === 'torch'), s = getComputedStyle(b.querySelector('.mark'), '::before'); check(`starts with torchlight, smooth and dim (${s.opacity})`, HOVER_START.look === 'torch' && s.maskImage === 'none' && +s.opacity < HV.strength * 0.8); }
