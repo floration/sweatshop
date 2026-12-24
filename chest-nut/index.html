@@ -123,7 +123,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #stash { position: relative; flex: none; width: calc(var(--c) * 12); }      /* 12 x 10 cells, the tabs under it */
-#stash::before { content: ''; position: absolute; inset: -9px; bottom: auto; height: calc(var(--c) * 10 + 18px); border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
+#stash::before { content: ''; position: absolute; box-sizing: border-box; inset: -9px; bottom: auto; height: calc(var(--c) * 10 + 18px); border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 #bag { position: relative; height: calc(var(--c) * 10); touch-action: none; }
 /* only the icons, one cell each, in the middle under the bag's frame */
 #tabs { margin: 13px 0 4px; display: flex; justify-content: center; gap: 24px; }
