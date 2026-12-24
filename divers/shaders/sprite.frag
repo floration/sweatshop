@@ -4,13 +4,13 @@ layout(location = 0) in vec2 vUv;
 layout(location = 1) in float vFog;
 layout(location = 2) flat in uvec2 vId;
 layout(location = 0) out vec4 o;
-layout(set = 0, binding = 1, std430) readonly buffer Spr { uint pal[256]; uint px[]; } S;   // 256 views at 128, 64 and 32 pixels, a byte each
+layout(set = 0, binding = 1, std430) readonly buffer Spr { uint pal[256]; uint px[]; } S;   // every view at 128, 64 and 32 pixels, a byte each. pal[0] is how many views
 
 void main() {
     int n = 128 >> vId.y;
     ivec2 t = ivec2(floor(vUv * float(n)));
     if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, ivec2(n)))) discard;
-    uint at = (vId.y == 0u ? 0u : vId.y == 1u ? 4194304u : 5242880u) + (vId.x * uint(n) + uint(t.y)) * uint(n) + uint(t.x);
+    uint at = S.pal[0] * (vId.y == 0u ? 0u : vId.y == 1u ? 16384u : 20480u) + (vId.x * uint(n) + uint(t.y)) * uint(n) + uint(t.x);
     uint i = S.px[at >> 2] >> ((at & 3u) * 8u) & 255u;
     if (i == 0u) discard;
     uint c = S.pal[i];

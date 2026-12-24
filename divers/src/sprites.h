@@ -1,4 +1,4 @@
-// sprites.h - the prerendered clay diver: 256 views spread evenly over a sphere, picked by where the camera is.
+// sprites.h - the prerendered clay diver: views all around him, 12 around by 7 high, picked by where the camera is.
 // The pictures come from tools/clay_diver.py (sprites pack). To the renderer a sprite is a flat card in the world, the
 // nearest view on it, turned so the diver's up stays up on screen.
 #pragma once
@@ -8,7 +8,8 @@
 // everything the sprite shader reads: 256 colors, then every view at 128, 64 and 32 pixels, one byte a pixel, 0 = see through
 static std::vector<u32> buildSpriteData() {
     const int P = SPR_PX, N = SPR_N; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
-    for (int i = 0; i < 256; i++) out[i] = SPR_PAL[i][0] | SPR_PAL[i][1] << 8 | (u32)SPR_PAL[i][2] << 16;
+    out[0] = N;   // color 0 is never drawn, so its place tells the shader how many views there are
+    for (int i = 1; i < 256; i++) out[i] = SPR_PAL[i][0] | SPR_PAL[i][1] << 8 | (u32)SPR_PAL[i][2] << 16;
     const size_t total = sizeof SPR_DATA; size_t at = 0; auto next = [&]() -> int { if (at >= total) return 0; int b = SPR_DATA[at / 4] >> (at % 4 * 8) & 255; at++; return b; };
     for (int row = 0; row < N * P; row++) { u8* d = px + (size_t)row * P; int x = 0; while (x < P && at < total) { x += next(); int n = next(); for (int i = 0; i < n; i++) { int v = next(); if (x < P) d[x] = (u8)v; x++; } } }
     // smaller copies for when he is far away: average four pixels, then the closest color of the palette
@@ -27,12 +28,15 @@ static vec3 sprDir(int i) { float e = SPR_VIEW[i][0] * PI / 180, a = SPR_VIEW[i]
 static vec3 sprUp(int i) { float e = SPR_VIEW[i][0] * PI / 180, a = SPR_VIEW[i][1] * PI / 180; return V(-sinf(e) * sinf(a), cosf(e), -sinf(e) * cosf(a)); }
 static int sprPick(vec3 d, const bool* use = 0) { int b = 0; float bd = -2; for (int i = 0; i < SPR_N; i++) { if (use && !use[i]) continue; float k = dot(d, sprDir(i)); if (k > bd) { bd = k; b = i; } } return b; }
 
-// fewer angles from the views there are: v rows spread over the height, h views around the middle and as many fewer toward the
-// poles as the full set has. The first of a row, seen from the front, always stays. Returns how many are left.
-static const int SPR_ROWS = 16, SPR_AROUND = 25;
+// fewer angles from the views there are: v rows spread over the height, both ends included, and h views around each (straight up
+// and straight down are one view). The first of a row, seen from the front, always stays. Returns how many are left.
+static int sprRow(int i, int v, int rows) {
+    if (v == 1) return rows / 2; if (v == 2) return i ? rows - 1 - rows / 3 : rows / 3;
+    if (i * 2 > v - 1) return rows - 1 - sprRow(v - 1 - i, v, rows); return (int)(i * (rows - 1) / (float)(v - 1) + 0.5f);
+}
 static int sprThin(int h, int v, bool* use) {
     int start[SPR_ROWS + 1], rows = 0, total = 0; for (int i = 0; i < SPR_N; i++) { use[i] = false; if ((i == 0 || SPR_VIEW[i][0] != SPR_VIEW[i - 1][0]) && rows < SPR_ROWS) start[rows++] = i; } start[rows] = SPR_N;
-    for (int i = 0; i < v; i++) { int r = (int)((i + 0.5f) * rows / v), c = start[r + 1] - start[r], k = tmin(c, tmax(1, (int)(h * c / (float)SPR_AROUND + 0.5f)));
+    for (int i = 0; i < v; i++) { int r = sprRow(i, v, rows), c = start[r + 1] - start[r], k = tmin(c, tmax(1, (int)(h * c / (float)SPR_AROUND + 0.5f)));
         for (int j = 0; j < k; j++) { use[start[r] + (int)(j * c / (float)k + 0.5f) % c] = true; total++; } }
     return total;
 }

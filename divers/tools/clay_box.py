@@ -1,6 +1,6 @@
 # The freefall box position, and the sprites made from it. clay_diver.py loads this file into itself, so run that:
 #   blender -b -P tools/clay_diver.py -- [sculpt:boxbody,boxshoes,boxhead,boxhand] [draft] [box] [boxclose] [sprites] [pack]
-# sprites renders the 256 views (picking up where it stopped; add fresh to start over), pack turns them into
+# sprites renders the views, 12 around by 7 high (picking up where it stopped; add fresh to start over), pack turns them into
 # src/sprites_box.inc for the game and renders/box_sprites.png to look at.
 # He is sculpted upright, gets his arch afterwards (arch) and is then laid on his belly (LAY).
 BOX = dict(name='boxbody', box=True, lo=(-.70, .16, -.50), hi=(.70, 1.92, .24), EL=(.462, 1.535, -.062), WR=(.590, 1.790, -.074), leg=[(.092, .94, -.005), (.142, .735, -.030), (.188, .520, -.072), (.200, .395, -.205), (.206, .275, -.345)], pad=(.190, .476, -.034), padrot=28)
@@ -61,9 +61,10 @@ def boxhand_matrix(s):
 BOXPARTS = {'boxbody': lambda: body(BOX), 'boxshoes': lambda: shoes(True), 'boxhead': lambda: head(True), 'boxhand': lambda: (openhand(-1), openhand(1))}
 
 # ---------------------------------------------------------------- sprites
-def views():                                       # 256 directions to look from, spread evenly: 16 heights, each with as many as its circle has room for (16 on average)
-    n = [3, 7, 12, 16, 19, 22, 24, 25]; n = n + n[::-1]; return [((i + .5) * 11.25 - 90, 360 * j / c) for i, c in enumerate(n) for j in range(c)]
-NS, SPR = 128, os.path.join(OBJ, 'box')
+AROUND, ROWS = 12, 7                               # both 30 degrees apart, so front, back, sides, level, straight up and straight down are all exact
+def views():                                       # directions to look from (height, around). Straight up and straight down need one view each: the rest would be the same picture turned
+    return [(-90 + 180 * i / (ROWS - 1), 360 * j / AROUND) for i in range(ROWS) for j in range(1 if i in (0, ROWS - 1) else AROUND)]
+NS, SPR = 128, os.path.join(OBJ, f'box_{AROUND}x{ROWS}')
 def sprites(mid, size):                            # the sun stays put, only the camera goes around
     os.makedirs(SPR, exist_ok=True); r = bpy.context.scene.render; r.use_persistent_data = True; bpy.context.scene.cycles.samples = 48; LIGHTS.matrix_world = Matrix.Identity(4)
     bg = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = .75; t0 = time.time()
@@ -77,8 +78,8 @@ def sprites(mid, size):                            # the sun stays put, only the
         im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
         np.save(out, a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPRITE', i, f'{time.time() - t0:.0f} s', flush=True)
 def pack():                                        # shrink, one palette of 255 colors for all, runs of pixels
-    rgb, on = np.zeros((256, NS, NS, 3), np.float32), np.zeros((256, NS, NS), bool)
-    for i in range(256):
+    N = len(views()); rgb, on = np.zeros((N, NS, NS, 3), np.float32), np.zeros((N, NS, NS), bool)
+    for i in range(N):
         A = np.load(os.path.join(SPR, f'{i:03d}.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1): B += np.roll(c * o[..., None], (dy, dx), (0, 1)); w += np.roll(o, (dy, dx), (0, 1))
@@ -101,11 +102,12 @@ def pack():                                        # shrink, one palette of 255 
     raw = len(out); out += bytes(-len(out) % 4); W = np.frombuffer(bytes(out), '<u4')
     with open(os.path.join(SPR, 'size.txt')) as f: size = float(f.read())
     with open(os.path.join(ROOT, 'src', 'sprites_box.inc'), 'w') as f:
-        f.write(f'// made by tools/clay_diver.py (pack): {len(idx)} views of the box position, {NS}x{NS}, {raw} bytes. Do not edit.\nstatic const int SPR_N = {len(idx)}, SPR_PX = {NS}; static const float SPR_SIZE = {size:.4f}f;   // meters a frame covers\n')
+        f.write(f'// made by tools/clay_diver.py (pack): {len(idx)} views of the box position, {NS}x{NS}, {raw} bytes. Do not edit.\nstatic const int SPR_N = {len(idx)}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}; static const float SPR_SIZE = {size:.4f}f;   // meters a frame covers\n')
         f.write('static const float SPR_VIEW[][2] = {' + ','.join(f'{{{e:.4f}f,{z:.4f}f}}' for e, z in views()) + '};   // elevation, azimuth\n'); f.write('static const unsigned char SPR_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\nstatic const unsigned int SPR_DATA[] = {\n')
         for i in range(0, len(W), 16): f.write(','.join(f'0x{v:x}' for v in W[i:i + 16]) + ',\n')
         f.write('};\n')
-    sheet = np.where(idx[..., None] > 0, p8[idx] / 255., np.array((.27, .33, .42))); save('box_sprites', grid([sheet[k:k + 16] for k in range(0, 256, 16)])); print('PACKED', raw, 'bytes', flush=True)
+    sheet = np.where(idx[..., None] > 0, p8[idx] / 255., np.array((.27, .33, .42))); V = views(); blank = np.full((NS, NS, 3), (.27, .33, .42)); rows = [[sheet[i] for i, v in enumerate(V) if v[0] == e] for e in sorted({v[0] for v in V}, reverse=True)]
+    save('box_sprites', grid([r + [blank] * (AROUND - len(r)) for r in rows])); print('PACKED', raw, 'bytes', flush=True)      # a row for each height, from straight above down, front view first
 
 def boxjobs():
     global LIGHTS, CAM

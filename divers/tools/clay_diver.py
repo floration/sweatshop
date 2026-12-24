@@ -1,6 +1,6 @@
 # DIVERS clay art: the skydiver, the rig, the lines and the canopy, sculpted as clay and rendered with Cycles.
 #   blender -b -P tools/clay_diver.py -- [sculpt | sculpt:body,head,hand,slider,canopy] [draft] [whole] [diver] [hands] [detail]
-# The freefall box position and its 256 game sprites are in clay_box.py, run through this script too.
+# The freefall box position and its game sprites are in clay_box.py, run through this script too.
 # Sculpted lumps are kept in obj/clay/*.npz, so changing one doesn't mean redoing all. Pictures go to renders/.
 # Measures are meters. y is up, the diver looks toward +z, so his right hand is at -x.
 # Every lump is a distance field on a grid that shapes are pressed onto and dug out of, then turned into one mesh.

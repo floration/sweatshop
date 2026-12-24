@@ -83,11 +83,13 @@ static void runShots(Renderer& R, Game& G) {
         LOG("sprites: %d views, %d not found by their own direction, stepping saw %d, farthest the camera can be from one: %.1f degrees", SPR_N, bad, seen, worst);
         // fewer angles: every setting must leave as many different views as it says, and the sliders must reach both ends
         int wrong = 0; bool use[SPR_N]; for (int h = 1; h <= SPR_AROUND; h++) for (int v = 1; v <= SPR_ROWS; v++) { int t = sprThin(h, v, use), c = 0; for (bool b : use) c += b; if (c != t || t < v) wrong++; }
-        for (const int* p : { new int[2]{ 25, 16 }, new int[2]{ 16, 16 }, new int[2]{ 16, 8 }, new int[2]{ 12, 8 }, new int[2]{ 8, 8 }, new int[2]{ 8, 5 }, new int[2]{ 1, 1 } }) { G.thin(p[0], p[1]); LOG("  h %d v %d: %d sprites, worst off %.1f", p[0], p[1], G.vCount, G.vWorst); }
+        // front, left, back, right, top and bottom must each be a sprite taken from exactly there
+        const vec3 side[6] = { V(0, 0, 1), V(1, 0, 0), V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0) }; for (const vec3& d : side) { int i = sprPick(d); LOG("  side %.0f %.0f %.0f: sprite %d, off %.2f", d.x, d.y, d.z, i + 1, acosf(clampf(dot(d, sprDir(i)), -1, 1)) * 180 / PI); }
+        static const int HV[6][2] = { { 12, 7 }, { 8, 7 }, { 6, 7 }, { 4, 5 }, { 4, 3 }, { 1, 1 } }; for (const int* p : HV) { G.thin(p[0], p[1]); LOG("  h %d v %d: %d sprites, worst off %.1f", p[0], p[1], G.vCount, G.vWorst); }
         memset(&vi, 0, sizeof vi); vi.click = vi.held = true; vi.mx = 0; vi.mx = G.SLX - 3; vi.my = G.SLY[0] + 1; G.viewerTick(dt, vi); int h0 = G.set.viewH; vi.click = false; vi.mx = 400; vi.dx = 50; float az = G.vAz; G.viewerTick(dt, vi); int h1 = G.set.viewH; bool still = G.vAz == az;
         vi.click = true; vi.mx = G.SLX + G.SLW; vi.my = G.SLY[1] + 1; G.viewerTick(dt, vi); int v1 = G.set.viewV; vi.held = vi.click = false; vi.dx = 0; G.viewerTick(dt, vi);
         LOG("fewer angles: %d settings wrong, slider H %d to %d, V to %d, camera %s while sliding", wrong, h0, h1, v1, still ? "still" : "MOVED");
-        G.vAz = 38 * PI / 180; G.vEl = 24 * PI / 180; G.vZoom = 1; G.thin(16, 8); shot(R, G, fd, "v8_viewer_16x8"); G.thin(8, 5); shot(R, G, fd, "v9_viewer_8x5"); G.thin(25, 16);
+        G.vAz = 38 * PI / 180; G.vEl = 24 * PI / 180; G.vZoom = 1; G.thin(4, 5); shot(R, G, fd, "v8_viewer_4x5"); G.thin(SPR_AROUND, SPR_ROWS);
         memset(&vi, 0, sizeof vi); vi.back = true; G.viewerTick(dt, vi); if (G.viewOn) LOG("viewer did not close");
     }
     int grand = 0;

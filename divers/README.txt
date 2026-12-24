@@ -51,7 +51,7 @@ best scores in divers.sav, next to the exe.
 SPRITE VIEWER (for development)
 -------------------------------
 Main menu > SPRITE VIEWER (DEV), or F2 on the title screen. The clay diver hangs in the box position over the drop
-zone and the camera swings around him; the game shows whichever of the 256 prerendered views is nearest.
+zone and the camera swings around him; the game shows whichever of the prerendered views is nearest.
   Drag, arrows/WASD, stick  swing the camera
   Wheel, + / -              zoom (at 1.0 one sprite pixel is one game pixel)
   Space                     keep turning
@@ -60,13 +60,13 @@ zone and the camera swings around him; the game shows whichever of the 256 prere
   M                         hide the ball of dots (every view, the lit one is in use)
   R                         reset the camera     Esc  back
   H ANGLES, V ANGLES        fewer angles, to see how few will do: drag the sliders, or Z / X and C / V. H is how many
-                            views go around the middle (rows nearer the poles get fewer), V how many rows there are.
-                            Nothing is rendered again: it leaves out some of the 256, so the gaps are not always
-                            perfectly equal. WORST OFF is the most the camera can be away from a view, in degrees.
+                            views go around him, V how many rows there are. Nothing is rendered again, it only leaves
+                            some out: H 12, 6, 4, 3 and V 7, 3 have equal gaps, the rest come close. WORST OFF is the most the camera can be away from a view, in degrees.
                             The setting is remembered in divers.cfg.
 
-The views sit in 16 rows from straight below to straight above, 11.25 degrees apart, each row with as many views as
-its circle has room for (3 near the poles, 25 at the middle, 16 on average), so they are spread evenly.
+There are 12 views around and 7 heights, all 30 degrees apart, so front, back, both sides, eye level, straight above and
+straight below are exact. Straight above and below need one view each (the other 11 would be the same picture turned,
+and the game turns it itself), which makes 62 sprites.
 Each is 128x128 pixels, a frame is 2.04 m wide, all share one palette of 255 colors.
 
 
@@ -88,7 +88,7 @@ to test_results\.
 
 Clay art: tools\clay_diver.py and clay_box.py sculpt and render the diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the box position's clay
-  blender -b -P tools/clay_diver.py -- sprites fresh pack                          256 views into src\sprites_box.inc
+  blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer),
 sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five zones and their terrain), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
