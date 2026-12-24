@@ -451,7 +451,7 @@ const ROOM = { small: 290, big: 390 };                // what the ground keeps n
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
-  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
+  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); for (const s of ['on', 'off']) document.documentElement.style.setProperty('--tab' + s, `var(--folder${s}${cell})`); bagDirty = true; }
   const text = viewH() < 800 ? 0.75 : 1;                 // the same limit as in style.css
   if (text !== lowText) { lowText = text; applyDev(); drawAtlas(); }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));

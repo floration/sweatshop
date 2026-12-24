@@ -1032,6 +1032,26 @@ def trims():
     for name, stone, gold in (('rim', '#6e6460', '#ae8246'), ('rimhot', '#8a7e76', '#f0c478'), ('rimoff', '#484042', '#4e4644')):
         cornered(name, 14, 1, stone, gold); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
     cornered('board', 20, 1.4, '#746a66', '#ae8246')
+def folders():
+    # The bag's tabs, one picture per cell size: dividers sticking out of the right side of a page. folderon is the open one: the bag's stone edge (rope)
+    # runs around it in one line and its floor is the bag's. folderoff lies behind the page. The picture starts at the bag's last pixel, the edge is 1 to 9, the face c x c from (9, 16).
+    K = 3; pad = 24
+    for c in (24, 32, 40):
+        W, H = c + 17, c + 32; gx, gy = [(np.arange((s + 2 * pad) * K) + .5) / K - pad for s in (W, H)]; X, Y = np.meshgrid(gx, gy); n = max(X.shape)
+        f = (fbm(n, 2.2, 81, 3) - .5)[:X.shape[0], :X.shape[1]]; floor = mix('#1c181a', '#332c2e', fbm(n, 2, 52, 2)[:X.shape[0], :X.shape[1]])
+        def tab(r):      # distance to the face, its two right corners rounded
+            qx, qy = X - (9 + c - r), np.abs(Y - 16 - c / 2) - (c / 2 - r); return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+        for name, on in (('folderon', 1), ('folderoff', 0)):
+            t = tab(3)
+            if on: a = X - 1; r = 15; e = np.maximum(r, np.minimum(a, t)) - np.hypot(np.maximum(r - a, 0), np.maximum(r - t, 0)); e = np.where(np.minimum(a, t) <= 0, np.minimum(e, 0), e); T = 8
+            else: e, T = t, 5
+            d = T - e; s = T / 8; h = 2.6 * s * np.sqrt(np.clip(1 - ((d / s - 2.8) / 2.6) ** 2, 0, 1)) - 1.5 * (d / s > 5.6)
+            col = np.where((d > T)[..., None], floor * 1.15, hexc('#0c0a0b')); col[d / s < 5.4] = hexc('#6e6260' if on else '#5a5050'); col[d / s < .6] = hexc('#100d0e')
+            L = lit(h * K + f * (.6 + 2 * (d > T)), col * (1 + f[..., None] * .5), .5, 0)
+            if not on: L = L * np.clip(.35 + (X - 9) / 14, .35, 1)[..., None]      # the shadow of the page in front
+            m = (d > 0) & (on or X > 5)
+            cut = lambda a: a[pad * K:(pad + H) * K, pad * K:(pad + W) * K]
+            save(f'{name}{c}', quantize(cut(L).reshape(H, K, W, K, 3).mean((1, 3)), .02), cut(m).reshape(H, K, W, K).mean((1, 3)) > .5)
 def tiles():
     # Walls and plates stay calm: wide soft patches, fine grit, a rare crack. Post processing adds a fifth more contrast on top.
     n = 512; grit = fbm(n, 1.0, 3, 12) - .5; big = fbm(n, 2.8, 4, 2); h = big * 16 + grit * .8 - cracks(n, 5, .006) * 1.6
@@ -1132,6 +1152,7 @@ if 'close' in WANT:               # "-- close mob_lich mob_king": only to check 
     keep, ART, SS = (ART, SS), OBJ, 5; sheet({k: v for k, v in _some.items() if k.startswith('mob')}, 'mobs_close', .05, lambda k: 1, 384); ART, SS = keep; _some = {}
 if _some: keep_old(k for k in _some if k.startswith('mob')); sheet(_some, 'mobs_some', .05, lambda k: 1, 640)
 if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
+if not WANT or 'folders' in WANT: folders()      # the shapes of the bag's tabs
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end

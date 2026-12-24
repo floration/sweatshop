@@ -1,7 +1,7 @@
 /* Every color here comes from tools/palette.txt; the build stops on any other.
    Pictures (--frame, --rope, --t_slab ...) are the renders in art/, set by art.js, always shown 1:1. */
 :root {
-  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --u: 38px; --right: calc(var(--c) * 12 + 64px);
+  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --u: 38px; --right: calc(var(--c) * 12 + 72px);
   --k: 0.9; --z: 1; --ls: 0px;     /* set by the dev panel: font scale, size slider, letter spacing */
 }
 * { box-sizing: border-box; margin: 0; }
@@ -120,19 +120,19 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #doll.moving .slot img { opacity: .5; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
-#stash { position: relative; flex: none; display: flex; width: calc(var(--c) * 12); height: calc(var(--c) * 10); }      /* 11 columns of cells, the 12th is the tabs */
-#stash::before { content: ''; position: absolute; inset: -9px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
+#stash { position: relative; flex: none; display: flex; width: calc(var(--c) * 12 + 8px); height: calc(var(--c) * 10); }      /* 11 columns of cells, then the tabs stick out of the frame like dividers of a folder */
+#stash::before { content: ''; position: absolute; inset: -9px auto -9px -9px; width: calc(var(--c) * 11 + 18px); border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 #bag { position: relative; flex: none; width: calc(var(--c) * 11); height: 100%; touch-action: none; }
-#tabs { flex: 1; min-width: 0; display: flex; flex-direction: column; box-shadow: inset 1px 0 0 #000000, inset 0 0 10px #000000; }      /* one cell each, bare stone under the last */
-#tabs button { --edge: var(--weeoff); --face: var(--t_plateoff); flex: none; width: var(--c); height: var(--c); border: 0; padding: 0; display: grid; place-items: center; }
-#tabs button::before { inset: 0; border-width: 4px; border-image: var(--edge) 8 / 4px repeat; box-shadow: inset 0 0 10px #000000; }
-#tabs button img { filter: brightness(.85); }
-#tabs button:hover { --edge: var(--wee); }
-#tabs button:hover img { filter: brightness(1.15); }
-#tabs button[aria-selected=true] { --edge: var(--weehot); --face: var(--t_plate); }
-#tabs button[aria-selected=true]::before { box-shadow: none; }
+/* the face of a tab is one cell; its shape (folders() in tools/render.py) reaches 9px left, over the frame, 8 right and 16 up and down */
+#tabs { flex: none; margin-left: 9px; padding-top: 20px; width: var(--c); display: flex; flex-direction: column; gap: 8px; }
+#tabs button { flex: none; width: var(--c); height: var(--c); border: 0; padding: 0; display: grid; place-items: center; }
+#tabs button::before { inset: -16px -8px -16px -9px; border: 0; background: var(--taboff) no-repeat; box-shadow: none; z-index: -3; pointer-events: none; }
+#tabs button img { filter: grayscale(1) brightness(.75); }
+#tabs button:hover::before { filter: brightness(1.3); }
+#tabs button:hover img { filter: grayscale(1) brightness(1.3); }
+#tabs button[aria-selected=true]::before { background-image: var(--tabon); filter: none; z-index: -2; }
 #tabs button[aria-selected=true] img { filter: drop-shadow(0 2px 2px #000000); }
-#tabs button:focus-visible { outline-offset: -4px; }
+#tabs button:focus-visible { outline-offset: -2px; }
 #bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--t_bag16) 0 0 / calc(var(--c) * 8); image-rendering: pixelated; }
 @media (min-width: 1700px) and (min-height: 900px) { #bag::after { background-image: var(--t_bag20); } }
 #bag .it { position: absolute; pointer-events: none; background: radial-gradient(farthest-corner, var(--rb), transparent 130%); box-shadow: inset 0 0 0 1px var(--rb); }
@@ -219,7 +219,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 /* Narrow and low windows, down to a browser on a 720p screen (1280 x 720, about 1280 x 600 with its bars). Nothing here is
    scaled except the pictures in the bag cells of low windows; panels, gaps and text get smaller. The columns follow in resize(). */
 @media (max-width: 1439px) {
-  :root { --right: calc(var(--c) * 12 + 52px); }
+  :root { --right: calc(var(--c) * 12 + 60px); }
   #shelf { padding-left: 4px; padding-right: 4px; }
   .piece h3 { font-size: calc(20px * var(--k)); line-height: 22px; }
   #rank span, #rank small { font-size: calc(21px * var(--k)); line-height: 24px; display: block; }
