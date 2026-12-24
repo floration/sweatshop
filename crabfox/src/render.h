@@ -315,8 +315,12 @@ struct Renderer {
             for (int dy = 0; dy < D; dy++) for (int dx = 0; dx < D; dx++) { const u8* s = readback.p + ((size_t)(y * D + dy) * w + x * D + dx) * 4; c[0] += s[0]; c[1] += s[1]; c[2] += s[2]; }
             (*grab)[(size_t)y * grabW + x] = (unsigned short)(((c[0] + N / 2) / N >> 3) | (((c[1] + N / 2) / N >> 3) << 5) | (((c[2] + N / 2) / N >> 3) << 10)); }
     }
+    std::vector<u8> stacked; bool stackHold = false;   // stackHold: hold this shot and stack the next one under it
     void writePng(const char* path) {   // uncompressed PNG (stored deflate blocks) of the internal picture
         int w = (int)scExt.width, h = (int)scExt.height; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h); for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + ((size_t)y * w + x) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+        if (stackHold) { stacked = raw; stackHold = false; return; }   // kept back: the next picture goes under this one, in one file
+        if (stacked.size() == raw.size()) { raw.insert(raw.begin(), stacked.begin(), stacked.end()); h *= 2; }
+        stacked.clear();
         static u32 tab[256]; if (!tab[1]) for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1; tab[n] = c; }
         auto crc = [&](const u8* p, size_t n, u32 c) { c ^= 0xffffffffu; for (size_t i = 0; i < n; i++) c = tab[(c ^ p[i]) & 255] ^ (c >> 8); return c ^ 0xffffffffu; };
         std::vector<u8> z; z.push_back(0x78); z.push_back(1); size_t at = 0; u32 a = 1, b = 0; for (u8 x : raw) { a = (a + x) % 65521; b = (b + a) % 65521; }

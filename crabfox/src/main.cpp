@@ -1221,6 +1221,16 @@ static void runShots() {
                 char nm[64]; snprintf(nm, sizeof nm, "0k%d_jungle_level_%s", c + 1, JUNGLE_LOOK_SLUG[c + 1]); shot(nm);
                 LOG("jungle level %s: look %d, uw %.2f, %zu enemies", JL[c].name, G.look, G.uw, G.en.size()); }
             startGame(); G.god = false; }
+        {   // goochie: every level on the volcano island, loaded just as the map loads it, two to a picture
+            static LevelDef IL; const int ND[7] = { 4, 5, 6, 7, 8, 9, 32 }; const char* PN[7] = { 0, "0v1_island_beach_canopy", 0, "0v2_island_falls_temple", 0, "0v3_island_grotto_king", "0v4_island_volcano_core" };
+            for (int c = 0; c < 7; c++) { const WNode& n = g_ow.w.nodes[ND[c]];
+                nodeLevel(g_ow.w, ND[c], IL); startGame(); G.god = true; G.startScripted(&IL);
+                for (int k = 0; k < 60 * 14; k++) { G.update(1 / 60.0f, demoInput(k / 60.0f)); if (k > 60 * 10 && G.comms.empty() && G.en.size() >= 3) break; }
+                F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180);
+                Ui u = { &F.ui, (int)UI_W, (int)UI_H }; u.textf(UI_W * .5f, 14, WORLD_NAME_COL, 1, 1, "%s", n.name);
+                R.stackHold = PN[c] == 0; shot(PN[c] ? PN[c] : "held");
+                LOG("island level %s: look %d, %zu enemies at %.1f s", n.name, G.look, G.en.size(), G.time); }
+            startGame(); G.god = false; }
         {   // the bestiary: a creature idling, attacking and dying, on a few pages
             struct BS { int page, sel, mode; float at; const char* name; };
             static const BS S[] = { { 1, 1, 0, 1.0f, "0b1_bestiary_idle" }, { 1, 1, 1, 1.6f, "0b2_bestiary_attack" }, { 1, 1, 2, .55f, "0b3_bestiary_death" },
