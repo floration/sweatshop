@@ -368,18 +368,33 @@ static void genMap(uint32_t seed) {
     } }
     s = caveSeed;
     // sealed caves: chains of discs that keep their distance from each other and from the surface, all of it fogged
-    const int want = g_theme ? 180 : 34, tries = g_theme ? 20000 : 3000;
+    // (theme 1 has far fewer, but each is a hall wider than half the screen, with flat floors and ledges)
+    const int want = g_theme ? 80 : 34, tries = g_theme ? 60000 : 3000; const float gap = g_theme ? 50.f : 30.f, reach = g_theme ? 1000.f : 320.f;
     for (int t = 0; t < tries && (int)g_caves.size() < want; t++) {
-        Cave c; bool low = g_caves.size() >= 6; float x = frange(s, 90, WW - 90.f), y = g_surf[(int)x] + (low ? frange(s, 130, WH - 300.f) : frange(s, 95, 190)), a = frand(s) < 0.5f ? 0 : PI; int n = 3 + xrand(s) % 6; bool ok = true;
+        Cave c; bool low = g_caves.size() >= (g_theme ? 2 : 6); float x = frange(s, 90, WW - 90.f), y = g_surf[(int)x] + (g_theme ? low ? frange(s, 190, WH - 400.f) : frange(s, 150, 260) : low ? frange(s, 130, WH - 300.f) : frange(s, 95, 190)), a = frand(s) < 0.5f ? 0 : PI; int n = (g_theme ? 4 : 3) + xrand(s) % (g_theme ? 5 : 6); bool ok = true;
         for (int i = 0; i < n && ok; i++) {
-            float r = i == 0 ? frange(s, 26, 40) : frange(s, 17, 34); c.d.push_back({ x, y, r });
+            float r = g_theme ? (i == 0 ? frange(s, 60, 96) : frange(s, 44, 88)) : i == 0 ? frange(s, 26, 40) : frange(s, 17, 34); c.d.push_back({ x, y, r });
             if (x - r < 50 || x + r > WW - 50 || y + r > WH - 50) ok = false;
             for (int q = (int)(x - r - 20); ok && q < x + r + 20; q += 8) if (y - r - g_surf[tclamp(q, 0, WW - 1)] < 48) ok = false;
-            if (ok) for (auto& o : g_caves) if (fabsf(o.d[0].y - y) < 320) for (auto& e : o.d) if (sqrtf((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y)) < e.r + r + 30) ok = false;
+            if (ok) for (auto& o : g_caves) if (fabsf(o.d[0].y - y) < reach) for (auto& e : o.d) if (sqrtf((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y)) < e.r + r + gap) ok = false;
             a += frange(s, -0.6f, 0.6f); x += cosf(a) * r * 1.15f; y += sinf(a) * r * 0.7f;
         }
         if (!ok) continue;
         auto dig = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int p, int q) { spanWords(p, q, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] |= m; }); p = tmax(p, 0); q = tmin(q, WW - 1); if (p > q) return; memset(&g_caveId[j][p], (int)g_caves.size(), q - p + 1); c.x0 = tmin(c.x0, p); c.x1 = tmax(c.x1, q); c.y0 = tmin(c.y0, j); c.y1 = tmax(c.y1, j); }); };
+        if (g_theme) {
+            int id = (int)g_caves.size(); auto open = [&](int x, int j) { if (j < 0 || j >= WH || x < 0 || x >= WW) return; u64 b = 1ull << (x & 63); int w = (x >> 6) + 1; g_hard.r[j][w] &= ~b; g_solid.r[j][w] &= ~b; g_fog.r[j][w] |= b; g_caveId[j][x] = (u8)id; c.x0 = tmin(c.x0, x); c.x1 = tmax(c.x1, x); c.y0 = tmin(c.y0, j); c.y1 = tmax(c.y1, j); };
+            auto hall = [&](float x, float y, float r, float floor) { discRows(x, y, r, [&](int j, int p, int q) { for (int i = p; i <= q; i++) if (j <= floor + (vnoise(i / 21.f, floor / 40, seed + 80) - .5f) * 13) open(i, j); }); };
+            for (size_t i = 0; i < c.d.size(); i++) {
+                Disc& e = c.d[i]; hall(e.x, e.y, e.r, e.y + e.r * 0.55f); for (int k = 0; k < 12; k++) { float b = frange(s, 0, TAU), v = sinf(b); if (v < .25f) hall(e.x + cosf(b) * e.r * .93f, e.y + v * e.r * .93f, frange(s, 7, 19), 1e6f); }
+                if (i) { Disc& p = c.d[i - 1]; for (float u = 0; u <= 1; u += 0.0625f) hall(lerpf(p.x, e.x, u), lerpf(p.y, e.y, u), 24, 1e6f); }
+            }
+            // ledges: earth put back, but never where it would cover the middle of a hall. It counts as part of the cave until the fog lifts
+            for (auto& e : c.d) for (int k = 0; k < (e.r > 70 ? 3 : 2); k++) {
+                float lx = e.x + frange(s, -.75f, .75f) * e.r, ly = e.y + frange(s, -.5f, .25f) * e.r, w = frange(s, 15, 36), th = frange(s, 5, 11); bool free = true; for (auto& o : c.d) if (fabsf(o.x - lx) < w + 10 && o.y > ly - 12 && o.y < ly + th + 14) free = false; if (!free) continue;
+                for (int i = (int)-w; i <= (int)w; i++) { int x = (int)lx + i, top = (int)(ly + (vnoise(x / 9.f, ly, seed + 81) - .5f) * 5), deep = (int)(th * sqrtf(1 - i * i / (w * w + 1)) * (.7f + .6f * vnoise(x / 5.f, ly, seed + 82))); for (int j = top; j <= top + deep; j++) if (g_fog.get(x, j) && g_caveId[j][x] == id) { g_solid.set(x, j); if (g_lay[j][x] == rock) g_hard.set(x, j); } }
+            }
+            g_caves.push_back(c); continue;
+        }
         for (size_t i = 0; i < c.d.size(); i++) {
             Disc& e = c.d[i]; dig(e.x, e.y, e.r);
             for (int k = 0; k < 9; k++) { float b = frange(s, 0, TAU); dig(e.x + cosf(b) * e.r * 0.93f, e.y + sinf(b) * e.r * 0.93f, frange(s, 4, 9)); }

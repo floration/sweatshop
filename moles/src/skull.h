@@ -47,7 +47,7 @@ static void drawSpider(float x, float y, int face, float ang, const float* foot,
 }
 static void spiderPose(float* f, float t) { for (int i = 0; i < 8; i++) { f[i * 2] = (i < 4 ? -1 : 1) * (LEG_X[i & 3] + sinf(t + i * 2.4f) * 1.5f); f[i * 2 + 1] = 7 - tmax(0.f, sinf(t + i * 2.4f + 1.6f)) * 3 * (t != 0); } }
 
-// ---- what lives in the caves: gear scarab, eye moth, bone scorpion, iron centipede ----
+// ---- gear scarab, eye moth, bone scorpion, iron centipede: not in the caves any more, the humans took their place ----
 static void drawCritterB(int kind, float x, float y, int face, float ang, float t, bool idle, bool flash) {
     float ca = cosf(ang), sa = sinf(ang); auto F = [&](int c) { return flash ? TK(7) : TK(c); };
     auto P = [&](float a, float b, float& ox, float& oy) { a *= face; ox = x + a * ca - b * sa; oy = y + a * sa + b * ca; };

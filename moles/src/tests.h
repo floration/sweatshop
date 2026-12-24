@@ -42,7 +42,7 @@ static void spiderTests() {
     LOG("---- theme: skull spider ----"); g_theme = 1; g_seeAll = false; double t = nowUs(); newGame(4); double gen = (nowUs() - t) / 1000;
     LOG("map of %d x %d made in %.0f ms: %d caves, %d enemies, %d coffins, %d souls", WW, WH, gen, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
     { int per[ZONES] = {}, soil[ZONES] = {}; for (auto& c : g_caves) per[zoneHere(c.d[0].x, c.d[0].y)]++; for (int y = 400; y < WH; y += 7) for (int x = 0; x < WW; x += 7) if (g_lay[y][x] >= L_DEEP && g_lay[y][x] < L_DEEP + ZONES) { if (g_lay[y][x] - L_DEEP != zoneAt(x, y)) soil[0] = -999999; soil[g_lay[y][x] - L_DEEP]++; }
-      std::string s; bool ok = true; for (int z = 0; z < ZONES; z++) { s += fmt(" %d", per[z]); ok &= per[z] >= 8 && soil[z] > 0; } LOG("caves per layer:%s", s.c_str()); expect(ok, "ten layers in order, each with caves"); }
+      std::string s; bool ok = true; for (int z = 0; z < ZONES; z++) { s += fmt(" %d", per[z]); ok &= per[z] >= 3 && soil[z] > 0; } LOG("caves per layer:%s", s.c_str()); expect(ok, "ten layers in order, each with caves"); }
     expect(!openCaves() && WH == 8192, "all of them sealed");
     snapCam(g_me.x, g_me.y); shotB("70_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); paintRest(hudZone()); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
     // walk, then dig all the way from the surface to the bottom, taking a picture in every layer
@@ -63,6 +63,31 @@ static void spiderTests() {
         if (!dir) { LOG("  no cave to dig into in layer %d", z); continue; } g_deepest = zoneHere(g_me.x, g_me.y); g_me.x -= dir * 0; int open = -1; for (int i = 0; i < 400 && (open < 0 || i < open + 40); i++) { Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = open < 0; tickGame(k); if (open < 0 && g_caves[c].found) open = i; }
         expect(open >= 0 && wayOut(g_caves[c]), "a cave opens in this layer"); g_msgT = 0; snapCam(g_me.x + dir * 60, g_me.y); shotB(fmt("72_layer%d", z).c_str());
     }
+    // the size of the caves, and whether everybody stands on something
+    { newGame(4); double open = 0, wide = 0, tall = 0; for (auto& c : g_caves) { wide += c.x1 - c.x0; tall += c.y1 - c.y0; } open = count(g_fog); size_t nc = g_caves.size(); LOG("%d caves, on average %.0f x %.0f pixels, %.0f of them open; %.1f humans each", (int)nc, wide / nc, tall / nc, open / nc, (double)g_en.size() / nc);
+      int bad = 0; for (auto& e : g_en) bad += boxHit(fl(e.x), fl(e.y), 1, 2) || !boxHit(fl(e.x), fl(e.y) + 1, 1, 2) || !g_fog.get(fl(e.x), fl(e.y)); expect(!bad && wide / nc > 300, "big caves, every human on its feet in one"); }
+    // caves of every depth against a spider that just stands there, and one that shoots what flies at it first and then whoever is nearest
+    for (int fight = 0; fight < 2; fight++) for (int z = 0; z < ZONES; z += 3) {
+        int runs = 0, won = 0, died = 0, left = 0, had = 0, swat = 0, most = 0; float hp = 0, secs = 0, slow = 0; int nshots = 0; bool pic = false; double worst = 0; newGame(4); std::vector<int> in; for (size_t i = 0; i < g_caves.size(); i++) if (zoneHere(g_caves[i].d[0].x, g_caves[i].d[0].y) == z) in.push_back((int)i);
+        for (int c : in) {
+            newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; int open = -1, i = 0; had += g_caves[c].left;
+            for (; i < 3600 && !g_me.dead && g_caves[c].left; i++) {
+                Input k = aimAt(g_me.x + dir * 60, g_me.y); if (open < 0) { k.dig = true; if (g_caves[c].found) open = i; }
+                else if (fight) {
+                    float bd = 90; bool any = false; for (auto& s : g_shots) { float d = dist(s.x, s.y, g_me.x, g_me.y); if (d < bd) { bd = d; k = aimAt(s.x + s.vx * 2, s.y + s.vy * 2); any = true; } }
+                    if (!any) { bd = 220; for (auto& e : g_en) if (e.cave == c) { float d = dist(e.x, e.y, g_me.x, g_me.y); if (d < bd && pathClear(g_me.x, g_me.y, e.x, e.y - 1)) { bd = d; k = aimAt(e.x, e.y); any = true; } } }
+                    k.fire = any; if (!any) { float bx = 1e9f; for (auto& e : g_en) if (e.cave == c && fabsf(e.x - g_me.x) < bx) { bx = fabsf(e.x - g_me.x); k = aimAt(e.x, e.y); k.mx = e.x > g_me.x ? 1 : -1; k.jump = i % 50 == 0; k.dig = i % 200 > 120; } }
+                }
+                double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); most = tmax(most, (int)g_shots.size()); for (auto& s : g_shots) if (!s.kind) { slow += dist(0, 0, s.vx, s.vy); nshots++; }
+                int close = 0; for (auto& s : g_shots) close += s.age > 30 && fabsf(s.x - g_me.x - dir * 60) < 90 && fabsf(s.y - g_me.y) < 50; if (!pic && !fight && close > 3) { pic = true; snapCam(g_me.x + dir * 60, g_me.y); g_msgT = 0; shotB(fmt("80_fight%d", z).c_str()); { static u32 crop[H * W]; memcpy(crop, FB, sizeof crop); for (int y = 0; y < 110; y++) for (int x = 0; x < 190; x++) FB[y * W + x] = crop[(y + 125) * W + x + 225]; writePNG(fmt("test_results/80_fight%d_close.png", z).c_str(), 0, 0, 190, 110, 6); } }
+            }
+            runs++; died += g_me.dead; won += !g_caves[c].left; left += g_caves[c].left; hp += g_me.hp; secs += i / 60.f; swat += g_swats;
+        }
+        if (runs) LOG("layer %d, spider %s: %d caves, cleared %d, died in %d, %d of %d humans left, %.0f hp and %.0f s on average, %d shot down, at most %d in the air, rockets %.2f a tick, slowest tick %.1f ms", z, fight ? "fighting" : "standing", runs, won, died, left, had, hp / runs, secs / runs, swat, most, slow / tmax(1, nshots), worst / 1000);
+        if (fight) expect(swat > 0 && died * 3 <= runs, "their shots can be shot down and a spider that fights lives"); else expect(hp / tmax(1, runs) < 80, "they really attack");
+    }
+    // one rocket and one grenade: how they fly
+    { newGame(4); g_en.clear(); g_me.x = 960; g_me.y = (float)g_surf[960] - 40; for (int i = 0; i < 200; i++) tickGame(aimAt(g_me.x + 50, g_me.y)); Enemy e = {}; e.x = g_me.x - 110; e.y = g_me.y - 60; e.face = 1; float hp = (float)g_me.hp; static u32 path[H * W]; snapCam(g_me.x, g_me.y); drawWorld(0); memcpy(path, FB, sizeof path); int sx = g_scrX, sy = g_scrY; for (int k = 0; k < 4; k++) fireRocket(e); throwGrenade(e); int i = 0; for (; i < 700 && g_shots.size(); i++) { tickGame(aimAt(g_me.x + 50, g_me.y)); for (auto& s : g_shots) { int x = fl(s.x) - sx, y = fl(s.y) - sy; if (x >= 0 && y >= 0 && x < W && y < H) path[y * W + x] = s.kind ? 0xFFFFFF & PAL8[9][6] : 0xFFFFFF; } } memcpy(FB, path, sizeof FB); writePNG("test_results/81_paths.png", 0, 0, W, H, 2); LOG("four rockets and a grenade from 125 pixels away: over after %.1f s, %d hp lost", i / 60.f, (int)hp - g_me.hp); }
     // the seam between two layers
     newGame(4); g_me.x = 960; g_me.y = (float)(ZONE_TOP + 4 * ZONE_H - 60); carveDisc(g_me.x, g_me.y, 9); for (int i = 0; i < 80; i++) { Input k = aimAt(g_me.x + 30, g_me.y + 50); k.dig = true; tickGame(k); } snapCam(g_me.x, g_me.y); shotB("73_seam");
     // the whole map at a fifth of its size, in three strips
@@ -70,7 +95,7 @@ static void spiderTests() {
     for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); g_me.dead = true; shotB(fmt("75_surface%d", k).c_str(), false); g_me.dead = false; }
     // creatures, items and the spider up close
     for (int i = 0; i < W * H; i++) FB[i] = TK(1 + (i / W / 60) % 2);
-    for (int k = 0; k < ENEMIES; k++) for (int f = 0; f < 5; f++) drawCritter(k, 22.f + f * 40, 18.f + k * 30, f > 2 ? -1 : 1, f == 4 && k != E_BAT ? .8f : 0, f * 1.3f, f == 0, false);
+    for (int k = 0; k < 2; k++) for (int f = 0; f < 6; f++) { g_tick = 8; drawHuman(ENEMIES + k, 20 + f * 14, 20 + k * 20, f > 3 ? -1 : 1, f * 3.f, f == 0 ? IDLE : f == 1 ? ALERT : HUNT, f == 3, false); } drawCamp(130, 38, 1);
     for (int f = 0; f < 5; f++) { float ft[16]; spiderPose(ft, f * 1.1f); drawSpider(22.f + f * 46, 146, f > 2 ? -1 : 1, f == 4 ? 0.6f : 0, ft, f == 3 ? 0.2f : -1, 2.4f, f == 1, false); }
     for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); for (int k = 0; k < 3; k++) drawWorm(256, 80.f + k * 28, 1, k * 0.7f, k == 2 ? 1.35f : k ? 1.f : 0.8f); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
     for (int k = 0; k < 4; k++) { g_mode = k == 3 ? M_HELP : M_TITLE; g_curX = 320; g_curY = 190; if (k == 3) drawWorld(0); drawMenu(k == 3 ? 0 : k * 23.f); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; writePNG(fmt("test_results/77_title%d.png", k).c_str(), 0, 0, W, H, 2); }

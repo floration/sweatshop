@@ -6,17 +6,21 @@ whatever lives there wakes up and comes for you.
 Single player, real time. Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
 
 THEMES
-  The Theme button in the main menu switches between two sets of art (and starts a new map). Same controls, weapons and
-  rules in both; only the names, the look and the size of the map differ.
+  The Theme button in the main menu switches between the two (and starts a new map). Same controls, weapons and digging in
+  both; the look, the names, the map and what lives in the caves differ.
     Mole hill      the original: 1920x1536 pixels, 22 colors, 34 caves.
     Skull spider   you are a white mechanical spider with a human skull for a body, in a graveyard over 1920x8192 pixels
-                   of ground with about 180 caves. Ten layers, each with its own soil, buried things and 8 colors:
+                   of ground with about 80 huge caves. Ten layers, each with its own soil, buried things and 8 colors:
                    The Graveyard, The Catacombs, The Rot, The Ossuary, The Drowned Vault, The Crystal Nerve,
                    The Ironworks, The Sulfur Pits, The Marrow, The Furnace. The deeper, the more dangerous.
                    The bar beside the small map shows how far down you are.
   Names in the spider theme, in the order used below: Nail Gun, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
-  Coffin Charge, Grave Screw, Web Line, Bone Packer; Gear Scarab, Eye Moth, Bone Scorpion, Iron Centipede; coffins for
-  crates and lost souls for worms.
+  Coffin Charge, Grave Screw, Web Line, Bone Packer; coffins for crates and lost souls for worms.
+  Humans, 3x5 pixels each, hide from the spider in the caves, around camp fires and on ledges. They run when it gets close
+  and die when it steps on them. Everything of theirs is slow, to suit their size (src\humans.h):
+    Rocketeer    fires homing rockets of one pixel that wobble, kick sideways and loop back. The spider can outrun them
+    Grenadier    lobs grenades of one pixel in long slow arcs
+  Rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
   The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. Everything in a layer, menus and HUD
   included, is drawn in shades 0-7 and gets that layer's colors last. The spider's white is the one color outside them.
 
@@ -41,7 +45,7 @@ TOOLS
   1, 2, 3 and 8 never run out. Crates in the caves refill the rest.
 
 CAVES
-  About 34 to a map, more dangerous further down. Enemies follow you out through the tunnels you dug.
+  (Mole hill.) About 34 to a map, more dangerous further down. Enemies follow you out through the tunnels you dug.
   Beetle       crawls on floors, walls and ceilings, leaps when close
   Bat          fast and erratic, sleeps hanging from the ceiling
   Bone Spider  keeps its distance and spits
@@ -81,4 +85,5 @@ FILES
   src\draw.h     font, sprites, sky, ground, fog    src\main.cpp window, input, menus
   src\plants.h   the giant carrots and mushrooms    src\theme.h  the ten palettes and layer names
   src\skull.h    spider theme: player, enemies, items, sky     src\bones.h  spider theme: graves, trees, fossils
-  src\audio.h    synthesized sounds                 src\vk.h     Vulkan presenter
+  src\humans.h   spider theme: humans, their rockets, grenades and camps
+  src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter

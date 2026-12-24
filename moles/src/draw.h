@@ -119,7 +119,7 @@ static void drawMole(float x, float y, int face, float ang, float step, float di
 }
 
 // ---- what lives in the caves ----
-enum { E_BEETLE, E_BAT, E_SPIDER, E_WEASEL, ENEMIES };
+enum { E_BEETLE, E_BAT, E_SPIDER, E_WEASEL, ENEMIES, E_ROCKETEER = ENEMIES, E_GRENADIER, KINDS };   // the last two: theme 1, humans.h
 static const char* const BEETLE_ART[9] = {
     "....kkkkkkk.....",
     "..kkgGGggkgkk...",

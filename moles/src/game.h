@@ -12,14 +12,15 @@ struct Grub { float x, y, vy; bool loose, gone; int heal; };
 struct Crate { float x, y, vy; bool open; };
 struct Spit { float x, y, vx, vy; int life; };
 enum { IDLE, ALERT, HUNT };
-struct Enemy { int kind, cave; float x, y, vx, vy, hx, hy; int hp, state, t, face, cool, flash, stun, leap; bool hang; float ang, step, thread; };
+struct Enemy { int kind, cave; float x, y, vx, vy, hx, hy; int hp, state, t, face, cool, flash, stun, leap; bool hang; float ang, step, thread; int run, think, stand; };   // the last three: humans
+struct Shot { static const int TRAIL = 14; int kind; float x, y, vx, vy, ang, ph; int age, life, jink; float tx[TRAIL], ty[TRAIL]; };   // what humans shoot: 0 rocket, 1 grenade
 struct Kind { const char* name; int hp, hw, hh, dmg; float speed; };
-static const Kind EK[ENEMIES] = { { "Beetle", 30, 6, 4, 9, 0.95f }, { "Bat", 18, 4, 4, 7, 1.8f }, { "Bone Spider", 38, 6, 5, 8, 0.8f }, { "Weasel", 110, 6, 5, 18, 1.3f } };
+static const Kind EK[KINDS] = { { "Beetle", 30, 6, 4, 9, 0.95f }, { "Bat", 18, 4, 4, 7, 1.8f }, { "Bone Spider", 38, 6, 5, 8, 0.8f }, { "Weasel", 110, 6, 5, 18, 1.3f }, { "Rocketeer", 5, 1, 2, 3, 0.3f }, { "Grenadier", 5, 1, 2, 7, 0.34f } };
 struct Input { int mx = 0; bool up = false, down = false, jump = false, fire = false, press = false, release = false, dig = false; float tx = 0, ty = 0; int sel = -1; };
 
 static Mole g_me; static float g_homeX, g_homeY;
 static std::vector<Enemy> g_en; static std::vector<Proj> g_proj; static std::vector<Bit> g_bits; static std::vector<Boom> g_booms; static std::vector<Pop> g_pops;
-static std::vector<Grub> g_grubs; static std::vector<Crate> g_crates; static std::vector<Spit> g_spits;
+static std::vector<Grub> g_grubs; static std::vector<Crate> g_crates; static std::vector<Spit> g_spits; static std::vector<Shot> g_shots; static int swatShots(float x, float y, float r);
 static int g_ammo[WEAPONS], g_cool[WEAPONS], g_dirt, g_wep, g_tick, g_deadT, g_found, g_cleared, g_kills, g_msgT, g_lastReveal; static char g_msg[64];
 static float g_aim, g_power, g_camX, g_camY, g_shake, g_mx, g_my;   // g_mx, g_my: where the mole points, in the world
 static bool g_charging, g_spent, g_packing; static float g_packX, g_packY;
@@ -49,13 +50,14 @@ static void hurtMe(int d) {
 static void bite(int d, float fromX) {   // contact and spit: a moment of safety after each
     Mole& m = g_me; if (m.inv || m.dead) return; m.inv = 42; hurtMe(d); g_shake = tmax(g_shake, 4.f); if (!g_rope.on) { m.vx = m.x >= fromX ? 2.1f : -2.1f; m.vy = -1.7f; m.knock = true; m.ground = false; }
 }
-static void wakeCave(int c) { for (auto& e : g_en) if (e.cave == c && e.state == IDLE && e.hp > 0) { e.state = ALERT; e.t = -(int)rnd(0, 14); } }
+static void wakeCave(int c) { for (auto& e : g_en) if (e.cave == c && e.state == IDLE && e.hp > 0) { e.state = ALERT; e.t = -(int)rnd(0, e.kind >= ENEMIES ? 50.f : 14.f); } }
 static void hurtEnemy(Enemy& e, int d, float kx, float ky) {
     if (e.hp <= 0 || d <= 0) return; e.hp -= d; e.flash = 6; e.hang = false; float w = e.kind == E_WEASEL ? 0.35f : 1; e.vx += kx * w; e.vy += ky * w; e.stun = tmax(e.stun, (int)(12 * w)); e.leap = 0;
     if (e.state == IDLE) wakeCave(e.cave); if (e.hp > 0) { sfx(S_BOUNCE, .8f, .7f); return; }
     static const u32 GORE[ENEMIES] = { MINT, ORCHID, CREAM, PEACH };
-    sfx(S_DIE, .7f, e.kind == E_WEASEL ? .7f : 1.5f); g_kills++; for (int i = 0; i < 26; i++) g_bits.push_back({ e.x + rnd(-5, 5), e.y + rnd(-4, 4), rnd(-1.8f, 1.8f) + kx * .3f, rnd(-2.6f, .4f), 50 + (int)rnd(0, 40), i % 4 ? GORE[e.kind] : PINK, i % 3 ? 1 : 2 });
-    if (e.kind == E_WEASEL || rnd() < 0.34f) g_grubs.push_back({ e.x, e.y, -1.5f, true, false, e.kind == E_WEASEL ? 40 : 12 });
+    g_kills++; if (e.kind >= ENEMIES) { sfx(S_DIE, .3f, 2.6f); for (int i = 0; i < 9; i++) g_bits.push_back({ e.x + rnd(-1, 1), e.y + rnd(-2, 2), rnd(-.7f, .7f) + kx * .15f, rnd(-1.3f, .1f), 40 + (int)rnd(0, 40), i % 3 ? PINK : CREAM, 1 }); if (rnd() < .1f) g_grubs.push_back({ e.x, e.y - 3, -1.f, true, false, 12 }); }
+    else { sfx(S_DIE, .7f, e.kind == E_WEASEL ? .7f : 1.5f); for (int i = 0; i < 26; i++) g_bits.push_back({ e.x + rnd(-5, 5), e.y + rnd(-4, 4), rnd(-1.8f, 1.8f) + kx * .3f, rnd(-2.6f, .4f), 50 + (int)rnd(0, 40), i % 4 ? GORE[e.kind] : PINK, i % 3 ? 1 : 2 });
+    if (e.kind == E_WEASEL || rnd() < 0.34f) g_grubs.push_back({ e.x, e.y, -1.5f, true, false, e.kind == E_WEASEL ? 40 : 12 }); }
     Cave& c = g_caves[e.cave]; if (--c.left == 0) { g_cleared++; say(g_cleared == (int)g_caves.size() ? "Every cave is clear. The hill is yours!" : "Cave cleared"); sfx(S_WIN, .6f); }
 }
 static int enemyAt(float x, float y, float r) { for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && dist(x, y, g_en[i].x, g_en[i].y) < r + EK[g_en[i].kind].hw - 3) return (int)i; return -1; }
@@ -65,7 +67,7 @@ static void blast(float x, float y, float r, float dmg, float push) {
     carveDisc(x, y, r); burnDisc(x, y, r + 4); lightDisc(x, y, r + 24);
     g_booms.push_back({ x, y, r, 0 }); g_shake = tmin(14.f, g_shake + r * 0.2f); sfx(r > 40 ? S_BIGBOOM : S_BOOM, tclamp(r / 32, .35f, 1.f), tclamp(30 / r, .7f, 1.8f));
     float R = r * 1.6f + 8; auto hit = [&](float px, float py, float& dx, float& dy) { float d = dist(px, py, x, y); if (d >= R) return 0.f; dx = d > 0.5f ? (px - x) / d : 0; dy = d > 0.5f ? (py - y) / d : -1; return tmin(1.f, (1 - d / R) * 1.35f); };
-    float dx, dy, k; Mole& m = g_me;
+    float dx, dy, k; Mole& m = g_me; swatShots(x, y, R);
     if (!m.dead && (k = hit(m.x, m.y, dx, dy)) > 0) { m.vx += dx * push * k; m.vy += dy * push * k - push * 0.35f * k; m.knock = true; m.ground = false; g_rope.on = false; hurtMe((int)(dmg * 0.45f * k + 0.5f)); }
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (k = hit(g_en[i].x, g_en[i].y, dx, dy)) > 0) hurtEnemy(g_en[i], (int)(dmg * k + 1), dx * push * k * .7f, (dy - 0.35f) * push * k * .7f);
 }
@@ -139,6 +141,7 @@ static void digTick(Mole& m, bool& handled) {
     if (n && g_tick % 7 == 0) sfx(S_DIG);
     if (!n && g_tick % 9 == 0 && g_hard.countBox(fl(hx) - 6, fl(hy) - 6, 13, 13)) { sparks(hx + c * 5, hy + s * 5, 4, YELLOW); sfx(S_BOUNCE, .5f, 1.6f); }
     if (g_tick % 10 == 0) { int e = enemyAt(m.x + c * 13, m.y + s * 13, 11); if (e >= 0) hurtEnemy(g_en[e], 8, c * 1.8f, s * 1.8f - .6f); }   // claws hurt
+    swatShots(m.x + c * 13, m.y + s * 13, 9);
     m.dig += 0.09f; m.face = c >= 0 ? 1 : -1;
     // paws only hold on to earth: at the sides or above when climbing, anywhere otherwise
     if (g_solid.countBox(ix - 10, iy - 10, 21, s < -0.3f ? 14 : 21) == 0) return;
@@ -187,7 +190,7 @@ static void pepper() {
     for (int k = 0; k < 5; k++) {
         float a = g_aim + (k - 2) * 0.05f + rnd(-.015f, .015f), c = cosf(a), s = sinf(a), x = m.x + c * 6, y = m.y + s * 6;
         for (float t = 0; t < 230; t += 1) {
-            x += c; y += s; if ((int)t % 16 == k) g_bits.push_back({ x, y, c * 0.4f, s * 0.4f, 7, YELLOW, 1 });
+            x += c; y += s; if ((int)t % 16 == k) g_bits.push_back({ x, y, c * 0.4f, s * 0.4f, 7, YELLOW, 1 }); swatShots(x, y, 3.5f);
             int who = enemyAt(x, y, 6); if (who >= 0) { hurtEnemy(g_en[who], 5, c * 0.7f, s * 0.7f - 0.2f); break; }
             if (g_solid.get(fl(x), fl(y))) { debris(x, y, 5, 8, 1.6f); carveDisc(x, y, 3.5f); lightDisc(x, y, 22); burnDisc(x, y, 5); break; }
         }
@@ -247,7 +250,7 @@ static bool flyProj(Proj& p) {   // true when the shot is finished
     p.vy += G_SHOT; int n = tmax(1, (int)ceilf(tmax(fabsf(p.vx), fabsf(p.vy))));
     for (int i = 0; i < n; i++) {
         float ox = p.x, oy = p.y; p.x += p.vx / n; p.y += p.vy / n;
-        if (contact && enemyAt(p.x, p.y, 8) >= 0) return true;
+        if (contact && (enemyAt(p.x, p.y, 8) >= 0 || swatShots(p.x, p.y, 7))) return true;
         if (!g_solid.get(fl(p.x), fl(p.y))) continue;
         if (p.kind == W_DRILL && !g_hard.get(fl(p.x), fl(p.y))) { float l = dist(0, 0, p.vx, p.vy); p.vx /= l; p.vy /= l; p.drilling = true; p.fuse = 75; return false; }
         if (contact) return true;
@@ -281,10 +284,10 @@ static void buildFlow() {
         for (int k = 0; k < 4; k++) { int u = x + DX[k], v = y + DY[k]; if (u < 0 || v < 0 || u >= CX || v >= CY || g_flow[v][u] != FAR_) continue; if (g_solid.countBox(u * 8, v * 8, 8, 8) > 14 || g_fog.countBox(u * 8, v * 8, 8, 8)) continue; g_flow[v][u] = d + 1; q[b++] = v * CX + u; }
     }
 }
-static bool flowDir(const Enemy& e, float& ox, float& oy) {
-    int cx = tclamp(fl(e.x) / 8, 0, CX - 1), cy = tclamp(fl(e.y) / 8, 0, CY - 1), best = FAR_, bx = cx, by = cy;
+static bool flowDir(float x, float y, float& ox, float& oy) {
+    int cx = tclamp(fl(x) / 8, 0, CX - 1), cy = tclamp(fl(y) / 8, 0, CY - 1), best = FAR_, bx = cx, by = cy;
     for (int s = 0; s < 3; s++) { int px = bx, py = by; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int u = px + i, v = py + j; if (u < 0 || v < 0 || u >= CX || v >= CY) continue; if (g_flow[v][u] < best) { best = g_flow[v][u]; bx = u; by = v; } } }
-    if (best >= FAR_) return false; float dx = bx * 8 + 4 - e.x, dy = by * 8 + 4 - e.y, l = tmax(0.5f, dist(0, 0, dx, dy)); ox = dx / l; oy = dy / l; return true;
+    if (best >= FAR_) return false; float dx = bx * 8 + 4 - x, dy = by * 8 + 4 - y, l = tmax(0.5f, dist(0, 0, dx, dy)); ox = dx / l; oy = dy / l; return true;
 }
 
 // ---- what lives in the caves ----
@@ -297,7 +300,9 @@ static int moveEnemy(Enemy& e, float dx, float dy) {
     return hit;
 }
 static void fallEnemy(Enemy& e) { e.vy = tmin(e.vy + G_MOLE, 8.f); int h = moveEnemy(e, e.vx, e.vy); if (h & 1) e.vx *= -.3f; if (h & 2) { if (e.vy > 0) e.vx *= .6f; e.vy = 0; } }
+#include "humans.h"
 static void tickEnemy(Enemy& e) {
+    if (e.kind >= ENEMIES) { tickHuman(e); return; }
     const Kind& K = EK[e.kind]; Mole& m = g_me; e.t++; if (e.cool) e.cool--; if (e.flash) e.flash--; int ix = fl(e.x), iy = fl(e.y); bool bat = e.kind == E_BAT;
     float dx = m.x - e.x, dy = m.y - e.y, d = tmax(1.f, dist(0, 0, dx, dy)); bool fog = g_fog.get(ix, iy);
     if (boxHit(ix, iy, K.hw, K.hh) && e.t % 6 == 0) carveDisc(e.x, e.y, 6);   // never stay stuck in the earth
@@ -313,7 +318,7 @@ static void tickEnemy(Enemy& e) {
     if (e.state == ALERT) { if (e.t == 1) sfx(S_ALERT, .5f, bat ? 1.7f : e.kind == E_WEASEL ? .6f : 1.f); if (dx) e.face = dx > 0 ? 1 : -1; if (!bat && !e.hang) { e.vx = 0; fallEnemy(e); } if (e.t > 24) { e.state = HUNT; e.t = 0; e.hang = false; e.cool = tmax(e.cool, 20); } return; }
     if (m.dead || (d > 640 && e.t > 200)) { e.state = IDLE; e.t = 300; return; }
     if (dx) e.face = dx > 0 ? 1 : -1;
-    bool los = d < 260 && pathClear(e.x, e.y, m.x, m.y); float wx = dx / d, wy = dy / d; bool way = los || flowDir(e, wx, wy);
+    bool los = d < 260 && pathClear(e.x, e.y, m.x, m.y); float wx = dx / d, wy = dy / d; bool way = los || flowDir(e.x, e.y, wx, wy);
     if (bat) {
         e.step += .3f; e.ang = 0; if (!way) { wx = sinf(e.t * .03f + e.hx); wy = cosf(e.t * .041f) * .6f; }
         e.vx += wx * .11f + sinf(e.t * .13f + e.hy) * .05f; e.vy += wy * .11f + cosf(e.t * .17f) * .06f; float s = dist(0, 0, e.vx, e.vy); if (s > K.speed) { e.vx *= K.speed / s; e.vy *= K.speed / s; }
@@ -365,19 +370,29 @@ static void zoneTick() { int z = zoneHere(g_me.x, g_me.y); if (z > g_deepest) { 
 
 static bool caveSpot(uint32_t& s, const Cave& c, bool up, int hw, int hh, float& ox, float& oy) {
     for (int t = 0; t < 60; t++) {
-        const Disc& d = c.d[xrand(s) % c.d.size()]; int x = fl(d.x + frange(s, -.7f, .7f) * d.r), y = fl(d.y); if (boxHit(x, y, hw, hh)) continue;
-        while (!boxHit(x, y + (up ? -1 : 1), hw, hh) && y > 0 && y < WH) y += up ? -1 : 1; bool ok = true; for (auto& e : g_en) if (dist(e.x, e.y, (float)x, (float)y) < 18) ok = false;
+        const Disc& d = c.d[xrand(s) % c.d.size()]; int x = fl(d.x + frange(s, -.7f, .7f) * d.r), y = fl(d.y + (g_theme ? frange(s, -.7f, .3f) * d.r : 0)); if (boxHit(x, y, hw, hh) || !g_fog.get(x, y)) continue;
+        while (!boxHit(x, y + (up ? -1 : 1), hw, hh) && y > 0 && y < WH) y += up ? -1 : 1; bool ok = true; for (auto& e : g_en) if (dist(e.x, e.y, (float)x, (float)y) < (g_theme ? 5 : 18)) ok = false;
         if (ok) { ox = x; oy = y; return true; }
     }
     return false;
 }
-static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = 100; m.dig = -1; m.face = 1; g_me = m; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
+static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = 100; m.dig = -1; m.face = 1; g_me = m; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); g_shots.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
 static void newGame(uint32_t seed) {
     genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
-    g_en.clear(); g_proj.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear();
+    g_en.clear(); g_proj.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_camps.clear(); g_swats = 0;
     int x = WW / 2; while (g_solid.get(x, g_surf[x] - 6) || !g_solid.get(x, g_surf[x] + 1)) x += 9; int y = g_surf[x] - 40; while (!bodyHit(x, y + 1)) y++; g_homeX = x; g_homeY = y; respawn();
     for (size_t c = 0; c < g_caves.size(); c++) {
         Cave& cv = g_caves[c]; float deep = tclamp((cv.d[0].y - g_surf[tclamp(fl(cv.d[0].x), 0, WW - 1)] - 80) / (g_theme ? WH * .7f : 1000.f), 0.f, 1.f); int n = 2 + (int)(deep * 3.4f + frand(s) * 1.3f); bool boss = deep > .3f && frand(s) < .25f + deep * .5f;
+        if (g_theme) {   // humans: one or two camps, most of them huddled around a fire, the rest hiding wherever there is a floor
+            Camp k[2] = {}; int camps = 0, men = 7 + (int)(deep * 9 + frand(s) * 4); for (int i = 0; i < 1 + (cv.d.size() > 5); i++) if (caveSpot(s, cv, false, 9, 2, k[camps].x, k[camps].y)) g_camps.push_back(k[camps++]);
+            for (int i = 0; i < men; i++) {
+                Enemy e = {}; e.kind = i % 5 < 3 ? E_ROCKETEER : E_GRENADIER; e.cave = (int)c; e.hp = EK[e.kind].hp; e.face = xrand(s) & 1 ? 1 : -1; e.t = xrand(s) % 300; bool ok = false;
+                for (int t = 0; t < 12 && !ok && camps && i % 3; t++) { const Camp& q = k[i % camps]; int x = fl(q.x + frange(s, -34, 34)), y = fl(q.y) - 6; if (boxHit(x, y, 1, 2) || !g_fog.get(x, y)) continue; for (int f = 0; f < 30 && !boxHit(x, y + 1, 1, 2); f++) y++; ok = boxHit(x, y + 1, 1, 2); e.x = (float)x; e.y = (float)y; for (auto& o : g_en) if (dist(o.x, o.y, e.x, e.y) < 4) ok = false; }
+                if (!ok && !caveSpot(s, cv, false, 1, 2, e.x, e.y)) continue; e.hx = e.x; e.hy = e.y; g_en.push_back(e); cv.left++;
+            }
+            for (int i = 0; i < 3; i++) { Crate b = {}; if (caveSpot(s, cv, false, 7, 5, b.x, b.y)) g_crates.push_back(b); }
+            continue;
+        }
         for (int i = 0; i < n; i++) {
             float r = frand(s); Enemy e = {}; e.kind = boss && !i ? E_WEASEL : r < .45f ? E_BEETLE : r < .45f + .3f || deep < .1f ? E_BAT : E_SPIDER; const Kind& K = EK[e.kind]; e.cave = (int)c; e.hp = K.hp; e.face = xrand(s) & 1 ? 1 : -1; e.t = xrand(s) % 300;
             bool up = e.kind == E_BAT || (e.kind == E_SPIDER && (xrand(s) & 1)); if (!caveSpot(s, cv, up, K.hw, K.hh, e.x, e.y)) continue;
@@ -399,7 +414,7 @@ static void liftFog() {
     }
     dissolveFog(); if (!n) return;
     if (g_tick - g_lastReveal > 45) { sfx(S_REVEAL, .8f); g_shake = tmax(g_shake, 2.f); } g_lastReveal = g_tick;
-    for (auto& c : g_caves) if (!c.found) { c.found = c.lift > 0; if (c.found) { g_found++; if (c.left) say("Something lives in here..."); else { g_cleared++; say("An empty cave"); } } }
+    for (auto& c : g_caves) if (!c.found) { c.found = c.lift > 0; if (c.found) { g_found++; if (c.left) say(g_theme ? "Humans are hiding in here" : "Something lives in here..."); else { g_cleared++; say("An empty cave"); } } }
 }
 static void openCrate(Crate& c) {
     c.open = true; sfx(S_WIN, .4f, 1.5f); int w = W_DRILL + xrand(g_rng) % 4, n = w == W_DRILL ? 3 : w == W_AUGER ? 3 : w == W_SEED ? 2 : 1; g_ammo[w] += n; pop(c.x, c.y - 16, YELLOW,fmt("+%d %s", n, (g_theme ? WNAME_B : WNAME)[w]).c_str());
@@ -417,6 +432,7 @@ static void tickGame(Input in) {
     }
     tickMole(in); if (g_theme) { footTick(); zoneTick(); } lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (g_en[i].state != IDLE || dist(m.x, m.y, g_en[i].x, g_en[i].y) < 700)) tickEnemy(g_en[i]);
+    if (g_theme) tickShots();
     size_t n = 0; for (auto& e : g_en) if (e.hp > 0) g_en[n++] = e; g_en.resize(n);
     n = 0; for (auto& s : g_spits) {
         s.vy += .04f; bool gone = --s.life <= 0; for (int k = 0; k < 3 && !gone; k++) { s.x += s.vx / 3; s.y += s.vy / 3; if (g_solid.get(fl(s.x), fl(s.y))) gone = true; else if (!m.dead && dist(s.x, s.y, m.x, m.y) < 8) { bite(8, s.x - s.vx * 5); gone = true; } }
@@ -439,6 +455,7 @@ static void drawWorld(float time) {
     if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
     drawGround(sx, sy, time);
     for (auto& g : g_grubs) if (!g.gone && (g.loose || g_seeAll || !g_dark.get(fl(g.x), fl(g.y))) && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) drawWorm(g.x - sx, g.y - sy, hash2(fl(g.x), 3) & 1 ? 1 : -1, time + (hash2(fl(g.x), 9) & 255) * 0.1f, g.heal > 20 ? 1.35f : g.heal < 20 ? 0.8f : 1);
+    for (auto& c : g_camps) if (!fogged(c.x, c.y) && fabsf(c.x - sx - W / 2) < W / 2 + 20 && fabsf(c.y - sy - H / 2) < H / 2 + 20) drawCamp(c.x - sx, c.y - sy, time);
     for (auto& c : g_crates) if (!fogged(c.x, c.y)) drawCrate(c.x - sx, c.y - sy, c.open, time);
     if (g_rope.on) {
         g_rope.x.push_back(m.x); g_rope.y.push_back(m.y);
@@ -447,6 +464,7 @@ static void drawWorld(float time) {
     }
     for (auto& e : g_en) {
         if (e.hp <= 0 || fogged(e.x, e.y)) continue; float x = floorf(e.x) - sx, y = floorf(e.y) - sy; if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+        if (e.kind >= ENEMIES) { drawHuman(e.kind, fl(x), fl(y), e.face, e.step * 3, e.state, e.cool < 30, e.flash > 2); continue; }
         if (e.hang && e.kind == E_SPIDER) rectFill(fl(x) - 1, fl(y - e.thread), 1, (int)e.thread, WHITE);
         drawCritter(e.kind, x, y + (e.hang && e.kind == E_SPIDER ? sinf(time * 2 + e.hx) : 0), e.face, e.ang, e.kind == E_BAT && e.state == IDLE ? time * 30 : e.step * 2, e.state == IDLE || e.hang, e.flash > 2);
         if (e.state == ALERT) textO(fl(x), fl(y) - 22, "!", g_tick & 4 ? PINK : YELLOW);
@@ -477,6 +495,7 @@ static void drawWorld(float time) {
         for (int i = 0; i < 9; i++) { uint32_t h = hash2(i, (int)b.x); float a = (h & 1023) / 163.f, d = b.r * (0.25f + ((h >> 10) & 255) / 400.f) * (0.7f + t * 0.8f), r = b.r * (0.52f - t * 0.56f) * (0.7f + ((h >> 18) & 63) / 100.f); if (r > 0.6f) circleBlend(x + cosf(a) * d, y + sinf(a) * d - t * 9, r, FIRE[tmin(7, (int)(t * 9) + (i & 1))], t < 0.5f ? 1.f : 1.5f - t); }
         if (t < 0.5f) ring(x, y, b.r * (1 + t), 2, b.t & 2 ? YELLOW : WHITE, 1 - t);
     }
+    for (auto& s : g_shots) if (s.life > 0) drawShot(s, sx, sy);
     for (auto& p : g_pops) textO(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
     if (g_theme) paintWorld(sx, sy);
 }
