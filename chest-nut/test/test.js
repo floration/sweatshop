@@ -191,12 +191,12 @@ ready.then(async ok => {
     for (const id of ids) { const c = blank(136, 168); drawHero(c.getContext('2d'), { [kind]: { t: 'g', id } }); d.append(c); }
     document.body.append(d);
   }
-  if (scene === 'grips') {               // hilts close up, six times the size (the hands are just below the picture)
-    const ids = ['plng', 'self', 'axe', 'bow', 'rod', 'shov', 'l_sword_viking', 'l_dagger_kris', 'l_bigsword_greatsword', 'l_sword_katana'], wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+  if (scene === 'grips') {               // the hand on every weapon close up, three times the size
+    const ids = Object.keys(BASE).filter(id => BASE[id].kind === 'weapon'), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     for (const id of [...ids, 'l_metal_full_plate', 'l_robe_monk']) pic(wornName(id));
     await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start';
-    ids.forEach((id, i) => { const c = blank(136, 168), v = blank(360, 480), g = v.getContext('2d'); drawHero(c.getContext('2d'), { weapon: { t: 'g', id }, ...(i % 3 ? { body: { t: 'g', id: i % 3 > 1 ? 'l_robe_monk' : 'l_metal_full_plate' } } : {}) }); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 88, 60, 80, 0, 0, 360, 480); d.append(v); });
+    ids.forEach((id, i) => { const c = blank(136, 168), v = blank(180, 204), g = v.getContext('2d'); drawHero(c.getContext('2d'), { weapon: { t: 'g', id }, ...(i % 3 ? { body: { t: 'g', id: i % 3 > 1 ? 'l_robe_monk' : 'l_metal_full_plate' } } : {}) }); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 100, 60, 68, 0, 0, 180, 204); d.append(v); });
     document.body.append(d);
   }
   if (scene === 'slots') { dress(); stuff(); SL.sel = 'ring4'; devGo('slots'); toggleDev(true); showBag(); step(5); }

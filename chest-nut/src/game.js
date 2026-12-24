@@ -1304,7 +1304,7 @@ const attrEls = ATTRS.map(([k, name, what]) => {
 function showHero() {
   const t = stats(), need = xpNeed(S.lvl);
   drawHeadTab(); drawSlots(); const seen = headGear(S.gear);
-  drawBody($('body').getContext('2d')); wearOn($('worn').getContext('2d'), seen);
+  drawBody($('body').getContext('2d'), seen);wearOn($('worn').getContext('2d'), seen);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   $('xpBlood').style.clipPath = `inset(${(97 - 95 * S.xp / need).toFixed(1)}px 0 0)`;    // blood rises up the skull

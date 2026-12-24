@@ -153,8 +153,8 @@ function cleanItem(o) {
 // You: a skeleton down to the belly with your armor, helmet, weapon and off hand. 136 x 168. Without a helmet the skull is bare.
 // What it wears aren't the bag's pictures: tools/avatar.py puts every piece on the skeleton, w_ is what that looks like, ready to lie over it.
 const wornName = id => 'w_' + (id.startsWith('l_') ? id : 'g_' + id);
-function drawBody(g) { tile(g, pic('t_ember'), 0, 0, 136, 168); g.drawImage(pic('mebody'), 0, 0); }
-function drawHero(g, gear) { drawBody(g); dressUp(g, gear); }
+function drawBody(g, gear) { tile(g, pic('t_ember'), 0, 0, 136, 168); g.drawImage(pic(gear.weapon ? 'mebodyarmed' : 'mebody'), 0, 0); }      // armed: one arm is bent, the hand comes with the weapon's picture
+function drawHero(g, gear) { drawBody(g, gear); dressUp(g, gear); }
 function dressUp(g, gear) {
   const wear = s => { if (gear[s]) g.drawImage(pic(wornName(gear[s].id)), 0, 0); }, hood = gear.body && 'mehood_' + gear.body.id.split('_').pop();
   wear('body');
