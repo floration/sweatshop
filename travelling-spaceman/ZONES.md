@@ -155,6 +155,19 @@ things go off in an order nobody can follow, and not seeing what the big puzzle 
 
 Ruled out by usbTypeF: pushing words around to change the rules (Baba Is You), and recursion, rooms inside boxes (Patrick's Parabox).
 
+## Big planets
+
+usbTypeF's idea: larger planets too, not just individual rocks. How it could work (a proposal, not built):
+
+- One zone is one planet you walk all the way round. Six sides with 4 or 5 doors each is 24 to 30 stops, the size a zone should have.
+- Each door has its own plot on the surface: a yard, a canyon, a building site. Start over resets only the plot you are in.
+- A sale changes the planet: a gate opens, a bridge switches on, the way over the next edge is free.
+- Small rocks stay, as moons: the hard extras and the stops between planets, reached by red carpet.
+- Some cargo can leave its plot and be of use on another side.
+
+What it needs: rocks are at most 12 cells across now, a planet wants about 25 to 30. The solver can't look at all of that at once,
+so plots have to be closed off well enough to be solved one by one. Restart, hints and the map have to know about plots.
+
 ## The sky
 
 - The map becomes a galaxy: each zone is a planet, star, wreck or nebula you can see from far away before you get there.
