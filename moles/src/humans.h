@@ -3,7 +3,7 @@
 // suits that size: they jog, float when they fall, lob grenades in long slow arcs, fire rockets the spider can outrun and
 // machine guns whose bullets can be seen coming. Some wear jetpacks. They camp around fires and live in huts.
 static const float G_HUMAN = 0.06f, G_LOB = 0.016f;
-static const int MARK = 72;   // ticks a new shot is marked with a turning square: three turns
+static const int MARK = 72;   // ticks the corners around a new rocket or grenade turn: three turns
 enum { SH_ROCKET, SH_GRENADE, SH_BULLET, SHOTS };
 static int g_swats, g_live[SHOTS], g_bursts;   // shot out of the air; how many are flying; how many machine guns are firing
 
@@ -164,13 +164,20 @@ static void drawHut(const Hut& h, int x, int y, float t, bool lit, bool world) {
     for (int j = 0; j < 7; j++) { int w = 2 + j + j / 3; for (int i = -w - 1; i <= w + 1; i++) pset(x + i, y - 8 + j, TK(0)); for (int i = -w; i <= w; i++) { uint32_t q = hash2(i + 40, j + h.look * 9) & 7; if (j == 6 && q < 2) continue; pset(x + i, y - 8 + j, TK(j == 0 ? 7 : q < 2 ? 4 : i * d < -w / 3 ? 6 : 5)); } }
     rectFill(x - 4 * d - 1, y, 3, 5, lit ? TK(1) : TK(0)); pset(x - 4 * d + 1, y + 2, TK(6)); rectFill(x + 3 * d - 1, y + 1, 3, 2, lit ? TK(7) : TK(1)); if (lit) pset(x + 3 * d, y + 1, TK(5));
 }
-static void drawMark(const Shot& s, int sx, int sy) {   // the turning square around a new shot
-    if (s.age >= MARK || s.age % 12 >= 8) return; float t = s.age / (float)MARK, a = t * 3 * TAU, r = (s.kind == SH_BULLET ? 4.2f : 8.5f) * (1.5f - .5f * tmin(1.f, t * 3)), x = fl(s.x) - sx + .5f, y = fl(s.y) - sy + .5f;
-    for (int k = 0; k < 4; k++) { float a0 = a + k * TAU / 4, a1 = a0 + TAU / 4; int n = (int)(r * 1.5f) + 1; for (int i = 0; i < n; i++) { float u = i / (float)n; pset(fl(x + lerpf(cosf(a0), cosf(a1), u) * r), fl(y + lerpf(sinf(a0), sinf(a1), u) * r), TK(s.kind == SH_BULLET ? 5 : 7)); } }
+// The four corners of a square around everything that explodes, for as long as it flies: three turns while they close in, then still
+static void drawMark(const Shot& s, int sx, int sy) {
+    if (s.kind == SH_BULLET) return; int ix = fl(s.x) - sx, iy = fl(s.y) - sy;
+    if (s.age >= MARK) { for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) { pset(ix + i * 5, iy + j * 5, TK(7)); pset(ix + i * 4, iy + j * 5, TK(7)); pset(ix + i * 5, iy + j * 4, TK(7)); } return; }
+    float t = s.age / (float)MARK, a = PI / 4 + t * 3 * TAU, r = 7.07f * (1.7f - .7f * tmin(1.f, t * 2)), x = ix + .5f, y = iy + .5f;
+    for (int k = 0; k < 4; k++) { float cx = cosf(a + k * PI / 2), cy = sinf(a + k * PI / 2); for (int e = -1; e <= 1; e += 2) { float nx = cosf(a + (k + e) * PI / 2) - cx, ny = sinf(a + (k + e) * PI / 2) - cy; for (int i = 0; i < 2; i++) pset(fl(x + cx * r + nx * i * .71f), fl(y + cy * r + ny * i * .71f), TK(7)); } }
 }
+// Every shot blinks between two colors: shades of the layer, or finished pixels. rate: how often a second, 0 for not at all
+struct Blink { u32 a, b; float rate; }; static const float RATE_MAX = 20;
+static const Blink BLINK0[SHOTS] = { { PURE, RAW(0xff252b), 8 }, { PURE, RAW(0xff252b), 5 }, { TK(7), RAW(0xff252b), 10 } }; static Blink g_blink[SHOTS] = { BLINK0[0], BLINK0[1], BLINK0[2] };
+static u32 blinkColor(const Shot& s) { const Blink& b = g_blink[s.kind]; float r = b.rate * (s.kind == SH_GRENADE && s.life < 60 ? 1.5f : 1.f), p = s.age * r / 60; return p - floorf(p) < .5f ? b.a : b.b; }   // a grenade about to go off hurries
 static void drawShot(const Shot& s, int sx, int sy) {
     static const int FADE[Shot::TRAIL] = { 6, 6, 5, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2 };
     if (s.kind == SH_ROCKET) for (int i = Shot::TRAIL - 1; i >= 0; i--) if (i < 5 || ((i + s.age / 2) & 1)) pset(fl(s.tx[i]) - sx, fl(s.ty[i]) - sy, TK(FADE[i]));
     if (s.kind == SH_BULLET) pset(fl(s.x - s.vx) - sx, fl(s.y - s.vy) - sy, TK(5));
-    drawMark(s, sx, sy); pset(fl(s.x) - sx, fl(s.y) - sy, s.kind == SH_GRENADE && s.life < 60 && (s.life & 4) ? TK(4) : TK(7));
+    drawMark(s, sx, sy); pset(fl(s.x) - sx, fl(s.y) - sy, blinkColor(s));
 }

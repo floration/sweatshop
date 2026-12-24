@@ -22,7 +22,10 @@ THEMES
     Grenadier    lobs grenades of one pixel in long slow arcs
     Gunner       fires bursts of 5 to 8 bullets with a machine gun: straight, faster than rockets, one damage each
     Jetpacks     some rocketeers and gunners have one; they hover around you and follow you into tunnels
-  A new shot has a blinking square around it that turns three times, small for bullets and large for the rest.
+  All their shots blink between two colors. Rockets and grenades also have the four corners of a square around them, which
+  turn three times when the shot is new and stay until it goes off.
+  F1 opens a dev panel for the shots (src\dev.h): each kind flying in a loop, its two colors and its rate. The settings are
+  kept in moles_dev.txt next to the exe; delete the file, or press Reset all, for the built-in ones (BLINK0 in src\humans.h).
   Huts hold four people, who come running out one after the other. They stop shots until they break: nine nails, any
   explosion, or the spider walking into them.
   Bullets, rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
@@ -42,7 +45,7 @@ CONTROLS
   Left mouse        use the weapon or tool (hold for a harder throw)
   1-9 or wheel      pick a weapon or tool
   W S               shorten / lengthen the rope
-  Esc               pause          F11 or Alt+Enter   full screen
+  Esc               pause          F11 or Alt+Enter   full screen          F1   dev panel (spider theme)
 
 WEAPONS
   1 Pepper Gun      five pellets, hold to keep firing      4 Drill Rocket   bores through the ground, then explodes

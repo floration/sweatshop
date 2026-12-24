@@ -11,8 +11,9 @@
 
 static HWND g_wnd; static bool g_down[256], g_hit[256], g_lmb, g_rmb, g_lmbHit, g_lmbUp, g_quit, g_full; static int g_wheel, g_curX = W / 2, g_curY = H / 2;
 static WINDOWPLACEMENT g_place = { sizeof(WINDOWPLACEMENT) };
-enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP };
-static int g_mode = M_TITLE, g_back2 = M_TITLE; static uint32_t g_seed = 1;
+enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP, M_DEV };
+static int g_mode = M_TITLE, g_back2 = M_TITLE, g_backDev = M_TITLE; static uint32_t g_seed = 1;
+#include "dev.h"
 
 static void fullscreen() {
     g_full = !g_full; DWORD st = GetWindowLongA(g_wnd, GWL_STYLE);
@@ -68,7 +69,7 @@ static void drawMenu(float time) {
         static const char* const TB[] = { "Ten layers down to The Furnace. Caves show as black patches up close.", "Humans hide in them. Shoot or claw their rockets and grenades down.", "Coffins hold ammo. Lost souls give health.", "Dug earth fills your bag. The Bone Packer walls things off with it.", "The palest rock can't be dug or blown up." };
         for (auto t : g_theme ? TB : T) { textC(W / 2, y, t, SKY); y += 15; }
         if (button(y + 8, "Back")) g_mode = g_back2;
-    }
+    } else if (g_mode == M_DEV) { if (!drawDev(time)) g_mode = g_backDev; }
 }
 
 #include "tests.h"
@@ -76,6 +77,7 @@ static void drawMenu(float time) {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     initFont(); initTheme();
     if (strstr(cmd, "--test")) return runTests();
+    { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_devPath = std::string(p) + "moles_dev.txt"; devLoad(); } }
     SetProcessDPIAware(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "moles"; wc.hIcon = LoadIconA(0, (LPCSTR)IDI_APPLICATION); RegisterClassA(&wc);
     int k = tmax(1, tmin((GetSystemMetrics(SM_CXSCREEN) - 80) / W, (GetSystemMetrics(SM_CYSCREEN) - 120) / H)); RECT r = { 0, 0, W * k, H * k }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);
@@ -87,6 +89,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
         if (IsIconic(g_wnd)) { Sleep(20); QueryPerformanceCounter(&t0); continue; }
         QueryPerformanceCounter(&t1); double dt = tmin(0.1, (double)(t1.QuadPart - t0.QuadPart) / f.QuadPart); t0 = t1; time += dt; acc += dt;
+        if (g_mode == M_DEV) { if (g_hit[VK_F1] || g_hit[VK_ESCAPE]) { g_mode = g_backDev; if (g_devDirty) devSave(); g_devDirty = false; g_hit[VK_ESCAPE] = false; } }
+        else if (g_hit[VK_F1] && g_theme) { g_backDev = g_mode; g_mode = M_DEV; }
         if (g_hit[VK_ESCAPE]) { if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_HELP) g_mode = g_back2; }
         if (g_mode == M_PLAY) {
             // a click that closed a menu must not fire the weapon as well
@@ -104,7 +108,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (button(186, "New map")) { nextSeed(); startGame(); fromMenu = true; in = Input(); }
                 if (button(212, "Main menu")) g_mode = M_TITLE;
             }
-        } else { acc = 0; in = Input(); g_seeAll = g_mode == M_TITLE || (g_mode == M_HELP && g_back2 == M_TITLE); if (g_mode != M_TITLE) drawWorld((float)time); drawMenu((float)time); fromMenu = true; }
+        } else { acc = 0; in = Input(); g_seeAll = g_mode == M_TITLE || (g_mode == M_HELP && g_back2 == M_TITLE) || (g_mode == M_DEV && (g_backDev == M_TITLE || (g_backDev == M_HELP && g_back2 == M_TITLE))); if (g_mode != M_TITLE) drawWorld((float)time); drawMenu((float)time); fromMenu = true; }
         drawCursor(g_curX, g_curY); paintRest(hudZone());
         memset(g_hit, 0, sizeof g_hit); g_lmbHit = g_lmbUp = false; g_wheel = 0;
         vkPresentFrame();
