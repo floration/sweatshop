@@ -56,7 +56,7 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 2. **Faces.** Every face is its own surface, and the face you touch decides what happens. [yes] Not every face is ground. (new:
    today a whole tile is one material)
 3. **Holding.** Ground holds what's on it: rock, the top of a case, hard light and gravity panels that are on. Houses and
-   empty space don't. Metal holds him but not cargo [yes], a repeller holds cargo but not him [yes]. (him on metal is new: today he drifts too)
+   empty space don't. Metal holds him but not cargo [yes], moss holds cargo but not him [yes]. (him on metal is new: today he drifts too)
 4. **Gravity** belongs to each thing. **Free** is the default: ground holds it on any side. **Tied** [yes]: it has one direction that
    is down, and only ground on that side holds it. (free now, tied new)
 5. **Drifting.** A free thing that is pushed and not held keeps going straight until it passes over ground, which catches it, or hits
@@ -76,7 +76,7 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 4. Wait. (new)
 5. He can't: pull, push two things in a row, climb a step, turn a thing on the spot, jump off ground, stop on ice, walk on liquid.
 6. On metal he walks, round edges too [yes]. [?] He can't jump off it, it holds him like ground does. Flying starts from
-   repellers, where nothing holds him. (new)
+   moss, where nothing holds him. (new)
 7. A move that's blocked does nothing and takes no time. (now)
 
 **Riding along**
@@ -101,9 +101,9 @@ default and may have any color or texture. [?] What each does to you, a case and
 
 - **Regular ground** - holds everything. Whatever it looks like on a planet, it never looks like one of the others.
 - **Metal** - [yes] you walk on it as normal, everything else slides. Cargo keeps going straight, off the edge and into space.
-- **Repeller** (name [?]) - [yes] you slide, nothing else does. The mirror image of metal. [?] His boots are magnetic: metal pulls on
-  them, a repeller pushes them away, and cargo doesn't notice. You keep going straight, off the edge and into space, and you can jump
-  off it. Cargo stands on it as on regular ground. Clones slide like you. Looks: glowing plates with rings, nothing like metal or ice.
+- **Moss** (what it is [?], "repeller" was rejected) - [yes] you slide, nothing else does. The mirror image of metal. [?] Wet and slimy:
+  boots slip on it, a heavy case squashes it flat and stays put. You keep going straight, off the edge and into space, and you can
+  jump off it. Cargo stands on it as on regular ground. Clones slide like you. Looks: thick, wet, shiny green.
 - **Ice** - [yes] everything slides, you included. It holds, but nothing stops on it. You and cargo slide on, round edges too, until other ground or something in the way.
   Something that slides all the way round to where it began stops there, so a ring of ice can't go on forever.
 - **Dust** - holds, once. When what stands on it leaves, the whole tile crumbles away.
