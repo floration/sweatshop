@@ -36,18 +36,32 @@ template <class F> static Relief bake(int w, int h, float cx, float cy, float sc
 // a human skull about 1 unit in radius. jaw: 0 shut, above: how far it hangs open, below 0: gone. id: which teeth and holes
 // bold: how much larger the sockets and teeth are; small skulls need it to have a face at all
 static float skullShape(V3 p, float jaw, int id, float bold = 1) {
-    V3 a = { fabsf(p.x), p.y, p.z }; float d = sdEgg(p, { 0, -.30f, -.22f }, { .86f, .80f, 1.06f }); d = melt(d, sdEgg(p, { 0, .06f, .34f }, { .60f, .56f, .52f }), .22f); d = melt(d, sdEgg(p, { 0, .20f, -.30f }, { .64f, .44f, .74f }), .15f);
-    d = carve(d, sdEgg(a, { 1.02f, .16f, .42f }, { .34f, .46f, .46f }), .16f);                                                   // temples
-    d = melt(d, sdBar(a, { .10f, .03f, .90f }, { .60f, -.07f, .62f }, .105f, .10f), .10f);                                       // an angry brow
-    d = melt(d, sdBar(a, { .30f, .50f, .78f }, { .68f, .37f, .48f }, .12f, .11f), .10f); d = melt(d, sdBar(a, { .68f, .37f, .48f }, { .68f, .26f, -.28f }, .08f, .10f), .07f);   // cheekbones
-    d = melt(d, sdEgg(p, { 0, .62f, .58f }, { .34f, .30f, .36f }), .14f); d = melt(d, sdBar(p, { 0, .08f, .88f }, { 0, .30f, 1.02f }, .075f, .05f), .07f);
-    d = carve(d, sdEgg(a, { .33f + (bold - 1) * .06f, .19f, .92f }, { .235f * bold, .215f * bold, .46f * bold }), .05f); d = carve(d, sdEgg(a, { .07f, .47f, 1.02f }, { .085f * bold, .165f * bold, .34f }), .03f); d = carve(d, sdEgg(a, { .42f, .66f, .74f }, { .10f, .13f, .16f }), .08f);
-    if (id % 3 == 1) { float rag = vnoise(p.x * 6 + id, p.y * 6, 3) * .16f; d = carve(d, sdEgg(p, { id & 1 ? .42f : -.42f, -.70f, .52f }, { .30f, .24f, .5f }) + rag - .06f, .02f); }   // bashed in
+    // Measured off a real one, 1 unit is about 87 mm: the eyes are halfway between crown and chin, the forehead is much
+    // narrower than the back of the head, and the sides are flat. Any rounder and it looks like a toy.
+    p.x += (vnoise(p.y * 1.3f + 20, id * 3.7f + 5, 9) - .5f) * .09f;                                                            // nobody is symmetrical
+    V3 a = { fabsf(p.x), p.y, p.z }; float d = sdEgg(p, { 0, -.36f, -.36f }, { .84f, .70f, .74f }); d = melt(d, sdEgg(p, { 0, -.36f, .20f }, { .62f, .66f, .68f }), .20f); d = melt(d, sdEgg(p, { 0, -.10f, -.78f }, { .52f, .46f, .36f }), .20f);
+    d = -melt(-d, .735f - a.x - tmax(0.f, -.45f - p.y) * -.35f, .16f);                                                           // flat sides that lean in toward the crown
+    d = melt(d, sdEgg(p, { 0, .22f, -.26f }, { .54f, .34f, .66f }), .12f); d = melt(d, sdBar(a, { .60f, .34f, -.26f }, { .54f, .60f, -.18f }, .15f, .08f), .08f);   // its base, and the knobs behind the ears
+    d = carve(d, sdEgg(a, { .90f, .06f, .44f }, { .32f, .50f, .34f }), .10f);                                                    // temples
+    d = melt(d, sdEgg(p, { 0, .20f, .46f }, { .50f, .46f, .44f }), .10f); d = melt(d, sdEgg(p, { 0, .52f, .56f }, { .38f, .34f, .38f }), .10f);   // the face
+    d = melt(d, sdBar(a, { .07f, -.13f, .88f }, { .34f, -.24f, .84f }, .085f, .075f), .08f); d = melt(d, sdBar(a, { .34f, -.24f, .84f }, { .63f, -.09f, .62f }, .075f, .065f), .07f);   // brow
+    d = melt(d, sdBar(a, { .63f, -.09f, .62f }, { .61f, .26f, .60f }, .065f, .085f), .05f); d = melt(d, sdBar(a, { .16f, .24f, .84f }, { .58f, .30f, .66f }, .065f, .10f), .07f);     // the rim of the eye
+    d = melt(d, sdBar(a, { .36f, .46f, .74f }, { .60f, .34f, .58f }, .10f, .13f), .08f); d = tmin(d, tmin(sdBar(a, { .62f, .34f, .54f }, { .78f, .30f, .20f }, .095f, .055f), sdBar(a, { .78f, .30f, .20f }, { .68f, .24f, -.16f }, .055f, .075f)));   // cheekbones, free of the head
+    d = melt(d, sdBar(p, { 0, -.08f, .86f }, { 0, .17f, 1.01f }, .085f, .055f), .07f);                                           // the bridge of the nose
+    { V3 o = { a.x, a.y - (a.x - .35f) * .26f, a.z }; float b = (bold - 1) * .16f; d = carve(d, sdBox(o, { .355f, .03f, .92f }, { .205f + b, .175f + b, .50f }, .125f), .035f); d = tmin(d, sdEgg(a, { .44f, .02f, .36f }, { .23f, .24f, .17f })); }   // the wall behind the eye; square sockets that hang down on the outside
+    d = carve(d, tmin(sdEgg(p, { 0, .27f, 1.02f }, { .075f * bold, .15f, .34f }), sdEgg(a, { .065f, .40f, .98f }, { .085f * bold, .12f * bold, .34f })), .025f); if (bold < 1.2f) d = tmin(d, sdBar(p, { 0, .26f, .76f }, { 0, .46f, .80f }, .018f, .022f));   // a pear with a wall in it
+    d = carve(d, sdEgg(a, { .33f, .50f, .90f }, { .10f, .13f, .13f }), .09f);                                                    // hollow above the teeth
+    for (int i = 0; i < 4; i++) d = melt(d, sdBar(a, { .05f + i * .088f, .58f, .90f - i * i * .028f }, { .05f + i * .086f, .70f, .92f - i * i * .030f }, .045f, .045f), .05f);          // roots
+    if (bold < 1.2f && p.y < 0) { float z1 = p.z - .02f + (vnoise(p.x * 7 + 30, p.y * 7 + 30, 12) - .5f) * .16f, z2 = p.y + .34f + p.z * .5f + (vnoise(p.z * 8 + 30, p.x * 7 + 30, 13) - .5f) * .18f; float seam = tmin(fabsf(z1), p.z < -.02f ? fabsf(z2) : 9.f); if (seam < .025f) d += .022f; }   // the seams of the plates
+    if (id % 3 == 1 && bold < 1.2f) { float rag = vnoise(p.x * 6 + id, p.y * 6, 3) * .16f; d = carve(d, sdEgg(p, { id & 1 ? .42f : -.42f, -.70f, .52f }, { .30f, .24f, .5f }) + rag - .06f, .02f); }   // bashed in
     auto teeth = [&](V3 q, float y0, float y1, int seed) { float t = atan2f(q.x, q.z - .40f), c = floorf(t / .235f) + .5f; if (fabsf(c) > 5) return 9.f; int n = (int)floorf(c) + 9; u32 h = hash2(n * 7 + id * 31, seed); if (h % 5 == 0) return 9.f; float g = c * .235f, l = (h >> 5 & 7) * .012f, r = .39f; V3 m = { sinf(g) * r, 0, .40f + cosf(g) * r * 1.05f }; return sdBar(q, { m.x, y0 - (seed ? l : 0), m.z }, { m.x * .98f, y1 + (seed ? 0 : l), m.z * .99f }, .052f, .036f); };
-    d = melt(d, teeth(p, .80f, .96f, 0), .02f); if (jaw < 0) return d;
-    float ca = cosf(jaw), sa = sinf(jaw); V3 q = { p.x, p.y - .42f, p.z + .05f }; q = { q.x, q.y * ca - q.z * sa, q.y * sa + q.z * ca }; q.y += .42f; q.z -= .05f; V3 b = { fabsf(q.x), q.y, q.z };
-    float m = melt(sdBar(b, { 0, 1.30f, .74f }, { .34f, 1.24f, .56f }, .125f, .115f), sdBar(b, { .34f, 1.24f, .56f }, { .60f, 1.00f, .06f }, .115f, .10f), .06f); m = melt(m, sdBar(b, { .60f, 1.00f, .06f }, { .64f, .42f, -.05f }, .115f, .075f), .06f); m = melt(m, sdEgg(q, { 0, 1.35f, .80f }, { .19f, .13f, .12f }), .06f);
-    return tmin(d, melt(m, teeth(q, 1.16f, 1.02f, 1), .02f));
+    d = melt(d, teeth(p, .72f, .85f, 0), .02f); if (jaw < 0) return d;
+    float ca = cosf(jaw), sa = sinf(jaw); V3 q = { p.x, p.y - .30f, p.z + .02f }; q = { q.x, q.y * ca - q.z * sa, q.y * sa + q.z * ca }; q.y += .30f; q.z -= .02f; V3 b = { fabsf(q.x), q.y, q.z };
+    float m = melt(sdBar(b, { 0, 1.24f, .82f }, { .28f, 1.21f, .66f }, .085f, .085f), sdBar(b, { .28f, 1.21f, .66f }, { .57f, .95f, .08f }, .085f, .095f), .05f);              // its lower edge
+    m = melt(m, melt(sdBar(b, { 0, 1.09f, .82f }, { .31f, 1.06f, .62f }, .07f, .07f), sdBar(b, { .31f, 1.06f, .62f }, { .55f, .82f, .20f }, .07f, .08f), .05f), .12f);              // and where the teeth stand
+    m = melt(m, sdBar(b, { .57f, .93f, .08f }, { .63f, .30f, -.02f }, .10f, .065f), .07f); m = melt(m, sdBar(b, { .56f, .84f, .20f }, { .58f, .38f, .26f }, .09f, .04f), .09f);     // the two horns at the back
+    m = melt(m, sdBar(b, { 0, 1.27f, .88f }, { .13f, 1.29f, .84f }, .07f, .065f), .06f);                                                                                           // chin
+    return tmin(d, melt(m, teeth(q, 1.02f, .88f, 1), .02f));
 }
 
 enum { T_ROUND, T_GOTHIC, T_CELTIC, T_LATIN, T_REAPER, T_HAND, TOMBS };
@@ -88,14 +102,17 @@ static void makeRelics() {
     static bool made = false; if (made) return; made = true;
     par(SKULLS + BIGS + TOMBS * 2, [&](int i) {
         uint32_t s = hash2(i, 4242) | 1; for (int k = 0; k < 4; k++) xrand(s); static const float YAW[6] = { .55f, -.60f, .30f, -.38f, .72f, -.2f }, JAW[6] = { .42f, -1, 0, .55f, -1, .2f };
-        if (i < SKULLS) { float r = 6.5f + i * .45f, j = i % 3 == 0 ? .45f : i % 3 == 1 ? -1.f : .12f; int w = (int)(r * 3.7f); g_skull[i] = bake(w, w, w * .5f, w * .42f, r, YAW[i % 6] * frange(s, .5f, 1.f), frange(s, -.2f, .15f), i ? frange(s, -.8f, .8f) : 0, 2, [&](V3 p) { return skullShape(p, j, i, 1.42f - i * .012f); }); return; }
-        i -= SKULLS; if (i < BIGS) { float r = 25.f + i * 1.9f; int w = (int)(r * 3.4f), h = (int)(r * 3.6f); g_big[i] = bake(w, h, w * .5f, h * .38f, r, YAW[i], frange(s, -.05f, .22f), (i & 1 ? 1 : -1) * frange(s, .06f, .30f), 1, [&](V3 p) { return skullShape(p, JAW[i], i + 1, 1.12f) + (vnoise(p.x * 11 + 40, p.y * 11 + p.z * 9 + 40, 5) - .5f) * .035f; }); return; }
+        if (i < SKULLS) { float r = i ? 8.5f + i * .42f : 7.f, j = i % 3 == 0 ? .30f : i % 3 == 1 ? -1.f : .06f; int w = (int)(r * 3.7f); g_skull[i] = bake(w, w, w * .5f, w * .42f, r, YAW[i % 6] * frange(s, .8f, 1.3f), frange(s, -.15f, .15f), i ? frange(s, -.45f, .45f) : 0, 3, [&](V3 p) { return skullShape(p, j, i, 1.2f); });
+            Relief o = g_skull[i]; for (int y = 0; y < w; y++) for (int x = 0; x < w; x++) if (o.at(x, y) >= 0) { float m = 0, n = 0; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) { float q = o.at(x + a, y + b); if (q >= 0) { m += q; n++; } } g_skull[i].v[y * w + x] = sat(o.at(x, y) + (o.at(x, y) - m / n) * .7f); }   // sharpened: this small, every pixel is a feature
+            return; }
+        i -= SKULLS; if (i < BIGS) { float r = 25.f + i * 1.9f; int w = (int)(r * 3.4f), h = (int)(r * 3.6f); g_big[i] = bake(w, h, w * .5f, h * .38f, r, YAW[i], frange(s, -.05f, .22f), (i & 1 ? 1 : -1) * frange(s, .06f, .30f), 1, [&](V3 p) { return skullShape(p, JAW[i] * (JAW[i] > 0 ? .75f : 1), i + 1, 1.05f) + (vnoise(p.x * 11 + 40, p.y * 11 + p.z * 9 + 40, 5) - .5f) * .035f; }); return; }
         i -= BIGS; int kind = i / 2; float up = kind == T_REAPER ? 7.2f : kind == T_HAND ? 5.4f : 6.3f; g_tomb[i] = bake(70, 100, 35, up * 11.4f, 11.4f, kind == T_HAND ? (i & 1 ? .5f : -.3f) : i & 1 ? -.52f : .24f, .10f, frange(s, .03f, .13f) * (i & 1 ? 1 : -1), 1, [&](V3 p) { return tombShape(p, kind, i); });
     });
 }
 static inline float rough(int x, int y);
 // brightness to a shade 0..top: stains, hairline cracks and grit first, then a noisy dither
-static int relicShade(float v, int X, int Y, int top, float crack) {
+static int relicShade(float v, int X, int Y, int top, float crack, bool small = false) {
+    if (small) { float l = fabsf(vnoise(X / 10.f, Y / 10.f, 63) * 2 - 1); if (l < crack && v > .3f) v *= .45f; return tclamp((int)floorf(v * (.86f + (vnoise(X / 6.f, Y / 8.f, 61) - .5f) * .6f) * (top + .8f) + rough(X, Y) * .8f), 0, top); }   // more dirt than this would eat its face
     float st = vnoise(X / 9.f, Y / 14.f, 61) - .5f, w = vnoise(X / 11.f + 7, Y / 11.f, 62), l = fabsf(vnoise(X / 13.f + w * 2, Y / 13.f + w * 2, 63) * 2 - 1); u32 h = hash2(X + 3, Y + 77); v = v * (1 + st * .75f) + st * .10f; if (l < crack) v *= .25f; else if (l < crack * 2.2f) v *= 1.15f; if ((h & 15) == 0) v -= .13f; else if ((h & 31) == 7) v += .10f;
     v += (vnoise(X / 2.3f, Y / 2.1f, 64) - .5f) * .16f * sat(v * 3);   // pitted
     return tclamp((int)floorf(v * (top + .8f) + rough(X, Y) * 1.1f - .1f), 0, top);
@@ -103,6 +120,6 @@ static int relicShade(float v, int X, int Y, int top, float crack) {
 // x, y: where its origin goes. It stands on the ground, which covers the rest; close to the ground it is dirty
 static void standRelic(const Relief& r, int x, int y, int top, float crack) {
     Canvas a(r.w + 2, r.h + 2); int x0 = x - (int)r.cx, y0 = y - (int)r.cy;
-    for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) { float v = r.at(i, j); if (v < 0) continue; int X = x0 + i, Y = y0 + j, up = g_surf[tclamp(X, 0, WW - 1)] - Y; if (up < 13) v *= .58f + .032f * tmax(up, 0); a.set(i + 1, j + 1, TK(relicShade(v, X, Y, top, crack)), L_PLANT); }
+    for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) { float v = r.at(i, j); if (v < 0) continue; int X = x0 + i, Y = y0 + j, up = g_surf[tclamp(X, 0, WW - 1)] - Y; if (up < 13) v *= .58f + .032f * tmax(up, 0); a.set(i + 1, j + 1, TK(relicShade(v, X, Y, top, crack, r.size < 18 && &r < g_skull + SKULLS && &r >= g_skull)), L_PLANT); }
     a.outline(L_PLANT, TK(0)); a.stamp(x0 - 1, y0 - 1, true);
 }

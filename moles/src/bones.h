@@ -11,7 +11,7 @@ static void ribs(int x, int n, float size, int face, uint32_t& s) {   // ribs of
         for (float t = 0; t < 1; t += 0.008f) { float an = t * 2.3f, px = ox + face * (1 - cosf(an)) * R * 0.42f * w, py = CY + 12 - sinf(an) * R - t * 6, r = 3.6f * (1 - t * 0.72f); if (k & 1) r *= 0.8f; ball(a, px, py, r, BONE_RAMP, 6, k & 1 ? -0.14f : 0.02f); } }
     a.outline(L_PLANT, TK(0)); a.stamp(x - CX, g - CY, true);
 }
-static void smallSkull(int x, uint32_t& s) { const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .75f, 1.1f)), 6, .05f); }
+static void smallSkull(int x, uint32_t& s) { const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .85f, 1.25f)), 6, .05f); }
 static void grave(int x, int kind, uint32_t& s) {   // the stone, and what has gathered at its foot
     g_plants.push_back(x); standRelic(g_tomb[kind * 2 + (xrand(s) & 1)], x, g_surf[x], kind == T_HAND ? 6 : 5, kind == T_HAND ? .03f : .06f);
     if (kind != T_HAND) for (int k = xrand(s) % 4, i = 0; i < k; i++) smallSkull(x + (xrand(s) & 1 ? 1 : -1) * (int)frange(s, 14, 32), s);
@@ -26,7 +26,7 @@ static void bigSkull(int x, int i, uint32_t& s) { g_plants.push_back(x); const R
 // ---- things lying in the soil: 0 bone, 1 skull, 2 cogwheel, 3 spine, 4 ammonite ----
 static void fossil(int kind, int x, int y, uint32_t& s) {
     Canvas a(65, 65); const int C = 32; float an = frange(s, 0, TAU), ca = cosf(an), sa = sinf(an), z = frange(s, 0.8f, 1.25f);
-    if (kind == 1) { const Relief& r = g_skull[SKULLS / 2 + (int)(z * 97) % (SKULLS / 2)]; for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) if (r.at(i, j) >= 0) a.set(C + i - (int)r.cx, C + j - (int)r.cy, TK(relicShade(r.at(i, j), x + i, y + j, 7, .04f)), L_PLANT); }
+    if (kind == 1) { const Relief& r = g_skull[SKULLS / 2 + (int)(z * 97) % (SKULLS / 2)]; for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) if (r.at(i, j) >= 0) a.set(C + i - (int)r.cx, C + j - (int)r.cy, TK(relicShade(r.at(i, j), x + i, y + j, 7, .04f, true)), L_PLANT); }
     else if (kind == 0) { float l = 10 * z; for (float t = -l; t <= l; t += 0.5f) ball(a, C + ca * t, C + sa * t, 1.9f * z, BONE_RAMP, 6); for (int e = -1; e <= 1; e += 2) for (int q = -1; q <= 1; q += 2) ball(a, C + ca * l * e - sa * q * 2.2f, C + sa * l * e + ca * q * 2.2f, 2.8f * z, BONE_RAMP, 6); }
     else if (kind == 3) for (int i = -4; i <= 4; i++) { float t = i * 5.6f * z, b = an + sinf(i * 0.5f) * 0.25f, px = C + cosf(b) * t, py = C + sinf(b) * t; for (float q = -6; q <= 6; q += 0.6f) ball(a, px - sa * q + ca * q * q * 0.05f, py + ca * q + sa * q * q * 0.05f, 1.2f, BONE_RAMP, 6, -0.1f); ball(a, px, py, 2.8f * z, BONE_RAMP, 6); }
     else { float r = (kind == 2 ? 11 : 13) * z; for (int j = -24; j <= 24; j++) for (int i = -24; i <= 24; i++) {

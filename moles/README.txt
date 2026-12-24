@@ -107,6 +107,7 @@ FILES
   src\skull.h    spider theme: player, enemies, items; src\sky.h its sky     src\bones.h  spider theme: graves, trees, fossils
   src\dirt.h     spider theme: the soil and the horrors in it
   src\relics.h   spider theme: skulls, headstones, crosses, statues and hands, modeled as solids (skullShape, tombShape),
-                 lit from the upper left and turned into pixels once at the start; all of them: test_results\89_relics.png
+                 lit from the upper left and turned into pixels once at the start; all of them: test_results\89_relics.png,
+                 the skulls up close where they lie: 90_skulls0-3.png
   src\humans.h   spider theme: humans, their rockets, grenades and camps
   src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter

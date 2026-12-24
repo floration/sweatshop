@@ -115,7 +115,7 @@ static void wallSkull(int x, int y, float r, float ang) {   // the size of a hou
 }
 static void lostSkull(int x, int y, int which) {   // half swallowed by the dirt
     const Relief& r = g_skull[which % SKULLS]; int x0 = x - (int)r.cx, y0 = y - (int)r.cy; for (int p = 0; p < 2; p++) for (int j = -1; j <= r.h; j++) for (int i = -1; i <= r.w; i++) {
-        float v = r.at(i, j); int X = x0 + i, Y = y0 + j; if (X < 0 || Y < 0 || g_cloud[(Y * 2) & DM][(X * 2) & DM] < 84) continue; if (v >= 0) { if (p) put(X, Y, relicShade(v, X, Y, 5, .05f)); } else if (!p && (r.at(i - 1, j) >= 0 || r.at(i + 1, j) >= 0 || r.at(i, j - 1) >= 0 || r.at(i, j + 1) >= 0)) put(X, Y, 0); }
+        float v = r.at(i, j); int X = x0 + i, Y = y0 + j; if (X < 0 || Y < 0 || g_cloud[(Y * 2) & DM][(X * 2) & DM] < 84) continue; if (v >= 0) { if (p) put(X, Y, relicShade(v, X, Y, 5, .05f, true)); } else if (!p && (r.at(i - 1, j) >= 0 || r.at(i + 1, j) >= 0 || r.at(i, j - 1) >= 0 || r.at(i, j + 1) >= 0)) put(X, Y, 0); }
 }
 
 // what every layer hides, by how many of each: roots, bones, skulls, holes, mouths, eyes, faces, sinew
