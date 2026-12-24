@@ -136,11 +136,12 @@ def scene():
     lamp((.3, .9, 8.6), (1, .8, .56), 2900, .5, LAMPS, 'SPOT', (0, -.35, 0), spot_size=math.radians(82), spot_blend=1.0); lamp((9, -9, 7), (.4, .58, 1), 480, 3, LAMPS, 'AREA', (2, 0, 0)); lamp((-6, 9.5, 1), (.35, .6, .55), 260, 1, LAMPS); lamp((5, 9, 2), (.8, .35, .2), 200, 1, LAMPS); lamp((0, 4.6, 3.2), (1, .7, .5), 90, .6, LAMPS)
     for b in (UNDO, AGAIN, STUCK, SIGN, BELL, *BEADS): c = ray(b[0] + b[2] / 2, b[1] + b[3] / 2, .2)[0]; t = c + NN * 1.1; lamp(t, (1, .74, .4), 5 if b[2] < 60 else 16, .1, TOUCH, 'SPOT', c, spot_size=math.radians(44 if b[2] < 60 else 84), spot_blend=.8)
     bg = next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND'); s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.image_settings.color_mode = 'RGB'
-    def go(n, *on):
+    def go(n, *on):                                    # with names after the --, only those passes: -- scene fire touch white
+        if set(WANT) & {'lamp', 'fire', 'touch', 'white'} and n not in WANT: return
         for g in (LAMPS, FLAMES, TOUCH):
             for o in g: o.hide_render = not any(g is a for a in on)
         bg.inputs[1].default_value = .02 if any(a is LAMPS for a in on) else 0; shoot(os.path.join(RAW, f't_{n}.exr'))
-    go('lamp', LAMPS); go('fire', FLAMES); s.cycles.samples = 40; go('touch', TOUCH)
+    go('lamp', LAMPS); s.cycles.samples = min(sm, 64); go('fire', FLAMES); s.cycles.samples = 40; go('touch', TOUCH)
     m = bpy.data.materials.new('white'); m.use_nodes = True; next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = (.7, .7, .7, 1); bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -1.5, .12)); o = bpy.context.object; o.scale = (22, 11.2, 1); o.data.materials.append(m); s.render.resolution_percentage = 25; s.cycles.use_denoising = True; go('white', LAMPS, FLAMES)
 
 # ---------------------------------------------------------------- putting it together
