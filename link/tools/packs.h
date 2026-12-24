@@ -159,6 +159,7 @@ static void packCollisions() {
 #include "packs_world.h"
 #include "packs_more.h"
 #include "packs_four.h"
+#include "world_map.h"
 
 // all of it; false when the packs aren't there
 static bool bakePacks() {
@@ -169,6 +170,7 @@ static bool bakePacks() {
         P.anims.push_back({ moving(0, 0), 2, 2, 4, 2, 24 }); P.anims.push_back({ moving(0, 1), 2, 2, 4, 2, 16 }); P.anims.push_back({ moving(0, 2), 2, 2, 4, 2, 16 }); P.anims.push_back({ moving(0, 3), 2, 2, 4, 2, 24 }); P.anims.push_back({ moving(0, 4), 2, 4, 8, 2, 14 });
         for (int k = 0; k < 7; k++) P.anims.push_back({ moving(k & 1 ? 4 : 0, 6 + k / 2), 2, 2, 4, 2, 18 });
         packRooms(); if (moreRooms()) fourRooms(); paintSheets(); for (int s : PAINTED) if (g_col[s].w) g_sheet[s] = g_col[s];
+        worldMap();
     } else printf("packs: 8bitadventure, RPG_fantasy_tilesets and gb_assets aren't in assets\\, so the island is left out\n");
     std::string t = ok ? saveText(P) : ""; FILE* f = fopen("src\\packs.inc", "wb"); if (!f) return false; t += '\n'; for (size_t i = 0; i < t.size(); i++) { fprintf(f, "%d,", (u8)t[i]); if (i % 40 == 39) fputc('\n', f); } fclose(f);
     printf("packs: %d rooms, %d actors, %d KB, %d palettes in all\n", (int)P.rooms.size(), (int)P.actors.size(), (int)t.size() / 1024, (int)P.pals.size()); P.actors = keepA; P.rooms = keepR; P.anims = keepN; return true;

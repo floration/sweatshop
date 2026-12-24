@@ -229,7 +229,7 @@ static void objPanel(Room& R, int x, int y) {
     if (o.type == O_WARP) {
         int r = P.room(o.room), n = (int)P.rooms.size(); if (int d = pick(x, y, 161, "TO", r < 0 ? "(no room)" : o.room)) { o.room = P.rooms[(r + d + n) % n].name; ch = true; } y += 13;
         ch |= num(x, y, 80, "AT X", o.tx, 0, 4096) | num(x + 81, y, 80, "Y", o.ty, 0, 4096); y += 13;
-        static const char* ST[3] = { "CIRCLE", "FADE", "CUT" }; if (int d = pick(x, y, 161, "EFFECT", ST[tclamp(o.style, 0, 2)])) { o.style = (o.style + d + 3) % 3; ch = true; } y += 13;
+        static const char* ST[4] = { "CIRCLE", "FADE", "CUT", "YOU WON" }; if (int d = pick(x, y, 161, "EFFECT", ST[tclamp(o.style, 0, 3)])) { o.style = (o.style + d + 4) % 4; ch = true; } y += 13;
         if (btn(x, y, 80, g_aimRoom >= 0 ? "CLICK A SPOT" : "AIM IT", g_aimRoom >= 0, "Then click where it leads, in any room (use MAP to reach other maps)")) { g_aimRoom = g_aimRoom >= 0 ? -1 : g_room; g_aimObj = g_obj; } if (btn(x + 81, y, 80, "GO THERE") && r >= 0) { g_room = r; g_obj = -1; centerOn(r); return; } y += 13;
     }
     if (o.type == O_SIGN || o.type == O_ACTOR && P.actors[o.def].kind == K_NPC) { label(x, y + 1, "SAYS"); label(x + 40, y + 1, sf("%d letters", (int)o.text.size())); y += 12; ch |= edit(x, y, 161, 9, o.text, SAY_MAX, "Click and type. Blank: the actor's usual line.", SAY_TIP); y += 94; label(x, y, sayNote(o.text)); }
@@ -484,7 +484,7 @@ static void tabFrames() {
 static void tabSet() {
     pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 20 * 214, y = (n < 40 ? 18 : 200) + n % 20 * 13; ch |= num(x + (n < 40 ? 0 : 2), y, n < 40 ? 210 : 200, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
     int y = 281; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); float &pap = paperOf((int)P.set.frameTalk), &ink = inkOf((int)P.set.frameTalk); u32 a = (u32)pap, b = (u32)ink; if (rgbEdit(4, y + 12, 108, a, 1)) { pap = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
-    if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START ON THE DEV MAP at 0 puts", "you back in the village." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
+    if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START MAP: 0 is the village, 1 the", "dev map, 2 the beach." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
 }
 
 void playFrom(int room, int x, int y);

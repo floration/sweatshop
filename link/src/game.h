@@ -3,8 +3,9 @@
 struct Pad { bool up = 0, down = 0, left = 0, right = 0, a = 0, b = 0, ap = 0, bp = 0, inv = 0, sp[3] = {}; int aim = -1; };   // a: attack / talk, b: dash; ap, bp, inv, sp (the item slots): pressed this step; aim: the way you shoot, -1 for not
 static Pad g_pad;
 
-enum { M_PLAY, M_TALK, M_SLIDE, M_WARP, M_FALL, M_DEAD, M_INV };
+enum { M_PLAY, M_TALK, M_SLIDE, M_WARP, M_FALL, M_DEAD, M_INV, M_WIN };
 static const int DEV_MAP = 99;   // the map number the item test rooms are on
+static const int WORLD_MAP = 10;   // and the real world's, which starts at the beach (tools\world_map.h)
 struct Ent {
     int def = 0, kind = 0; int x = 0, y = 0, dir = 0, hp = 1, t = 0, wait = 0, mode = 0; float ax = 0, ay = 0;   // ax, ay: fractions of a pixel owed
     float vx = 0, vy = 0, z = 0; int kb = 0, inv = 0, life = -1; bool moving = false, dead = false; std::string text;
@@ -95,7 +96,8 @@ static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p
 static void toSafe() { Player& p = G.p; if (p.safeRoom != G.room) enterAt(p.safeRoom, p.safeX, p.safeY, p.dir); else { p.x = p.safeX; p.y = p.safeY; } }
 static void newGame() {
     G = Game(); G.p.hp = (int)P.set.hearts * 4;
-    for (int any = 0; any < 2; any++) for (size_t i = 0; i < P.rooms.size(); i++) for (auto& o : P.rooms[i].objs) if (o.type == O_START && (any || (P.rooms[i].map == DEV_MAP) == (P.set.devStart > 0))) { enterAt((int)i, o.x + o.w / 2, o.y + o.h - 2, o.dir); return; }
+    auto wanted = [](int map) { int at = map == DEV_MAP ? 1 : map == WORLD_MAP ? 2 : 0; return at == (int)P.set.startAt; };
+    for (int any = 0; any < 2; any++) for (size_t i = 0; i < P.rooms.size(); i++) for (auto& o : P.rooms[i].objs) if (o.type == O_START && (any || wanted(P.rooms[i].map))) { enterAt((int)i, o.x + o.w / 2, o.y + o.h - 2, o.dir); return; }
     enterAt(0, P.rooms[0].w * 4, P.rooms[0].h * 4, DIR_S);
 }
 static void addFx(const char* s, float x, float y, float vx = 0, float vy = 0, int life = 0) { int i = spr(s); if (i < 0) return; G.fx.push_back({ i, x, y, vx, vy, 0, life ? life : P.sprites[i].frames * P.sprites[i].delay }); }
@@ -294,7 +296,7 @@ static void playerTick() {
     int fd = p.dir, c = colAt(G.R, p.x + DX[fd] * ((int)S.boxW / 2 + 2), p.y - h / 2 + DY[fd] * (h / 2 + 2)); static const int LD[4] = { C_LEDGE_S, C_LEDGE_N, C_LEDGE_E, C_LEDGE_W };
     if (stuck && c == LD[fd]) { if (++p.ledge > S.ledgeWait) { int n = 1; while (n < 96 && (n < 12 || !playerFits(G.R, p.x + DX[fd] * n, p.y + DY[fd] * n, false))) n++; if (n < 96) { p.hopLen = tmax(8, n * 2 / 3); p.hop = 1; p.hopDir = fd; sfx(SFX_HOP); } p.ledge = 0; } } else p.ledge = 0;
     // doors
-    for (auto& o : G.R.objs) if (o.type == O_WARP && p.x >= o.x && p.x < o.x + o.w && p.y - 3 >= o.y && p.y - 3 < o.y + o.h) { G.warp = o; G.mode = M_WARP; G.t = 0; p.swing = 0; sfx(SFX_DOOR); return; }
+    for (auto& o : G.R.objs) if (o.type == O_WARP && p.x >= o.x && p.x < o.x + o.w && p.y - 3 >= o.y && p.y - 3 < o.y + o.h) { G.warp = o; G.mode = o.style == 3 ? M_WIN : M_WARP; G.t = 0; p.swing = 0; sfx(o.style == 3 ? SFX_WIN : SFX_DOOR); return; }
 }
 
 // ---- everyone else ----
@@ -328,6 +330,7 @@ static void entTick(Ent& e) {
     if (e.kind == K_ENEMY && !e.dead && abs(dx) < (a.bw + (int)P.set.boxW) / 2 - 1 && abs(dy) < (a.bh + (int)P.set.boxH) / 2 - 1) { int kx = 0, ky = 0; if (abs(dx) > abs(dy)) kx = dx > 0 ? 1 : -1; else ky = dy > 0 ? 1 : -1; hurtPlayer(a.dmg, kx, ky); }
 }
 
+static const int WIN_SHUT = 40, WIN_MIN = 120, WIN_MAX = 480;   // frames: the screen is shut, a press moves on, it moves on by itself
 static void gameTick() {
     Player& p = G.p; G.t++; if (G.shake > 0) G.shake--;
     if (P.rooms.empty()) return;
@@ -353,6 +356,9 @@ static void gameTick() {
         int n = G.warp.style == 2 ? 1 : (int)P.set.warpTime;
         if (G.t == n) { int r = P.room(G.warp.room); if (r < 0) r = G.room; int hp = p.hp; enterAt(r, G.warp.tx, G.warp.ty, G.warp.dir); p.hp = hp; G.mode = M_WARP; G.t = n; p.moving = false; p.swim = colAt(G.R, p.x, p.y - 3) == C_WATER; }
         if (G.t >= n * 2) { G.mode = M_PLAY; p.lastIn = -1; } break; }
+    // the screen closes, YOU WON, and it opens again where the warp leads, with every heart back. Rubies and the bag stay
+    case M_WIN: if (G.t > WIN_MAX || (G.t > WIN_MIN && (g_pad.ap || g_pad.bp))) {
+        int r = P.room(G.warp.room); if (r < 0) r = G.room; enterAt(r, G.warp.tx, G.warp.ty, G.warp.dir); p.hp = (int)P.set.hearts * 4; p.inv = 0; p.moving = false; G.warp.style = 0; G.mode = M_WARP; G.t = (int)P.set.warpTime; } break;
     case M_FALL: if (!G.raft.on && G.raft.t > 0) G.raft.t--;
         if (G.drown && G.t <= 9) { auto wet = [&](int dx, int dy) { return colAt(G.R, p.x + dx, p.y - 3 + dy) == C_WATER; }; p.x += (wet(9, 0) && !wet(-9, 0)) - (wet(-9, 0) && !wet(9, 0)); p.y += (wet(0, 9) && !wet(0, -9)) - (wet(0, -9) && !wet(0, 9)); }   // clear of the shore
         if (G.t > 40) { G.mode = M_PLAY; toSafe(); p.hp -= G.drown ? 2 : 1; /* quarter hearts */ p.inv = (int)P.set.iframes; p.lastIn = -1; p.ax = p.ay = p.vx = p.vy = p.z = 0; p.swing = p.dash = p.charge = p.kb = p.bonk = p.ledge = p.hop = p.air = p.anim = 0; p.bounce = p.moving = false; } break;
@@ -398,6 +404,23 @@ static void drawSay(int bx, int by, const std::vector<std::string>& lines, int l
     for (int i = 0; i < SAY_ROWS && line + i < (int)lines.size(); i++) { const std::string& s = lines[line + i]; int k = tmin(n, (int)s.size()); text8(bx + 12, by + 9 + i * 10, s.substr(0, k), b.fg); n -= k; }
     if (more && (g_tick >> 4 & 1)) for (int j = 0; j < 3; j++) fill(bx + bw / 2 - 3 + j, by + SAY_BH - 10 + j, 6 - j * 2, 1, b.fg);
 }
+// black but for a circle round x0,y0; k 1 is all of the screen
+static void iris(int x0, int y0, float k) { int r = (int)(k * 170) + (k >= 1 ? 200 : 0); for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) if ((x - x0) * (x - x0) + (y - y0) * (y - y0) > r * r) FB[y * W + x] = 0; }
+// letters k times their size, dropping in one after the other and then waving
+static void bigText(const char* s, int y, int k, int t) {
+    int n = (int)strlen(s), x = (GW - n * 8 * k) / 2; static const u32 GOLD[4] = { 0xFCFCFC, 0xF8D878, 0xF8B800, 0xF8D878 };
+    for (int i = 0; i < n; i++) { int a = t - i * 4; if (a < 0) continue; int dy = a < 12 ? -(12 - a) * (12 - a) / 2 : (int)roundf(sinf((g_tick - i * 5) * .09f) * 2);
+        for (int p = 0; p < 2; p++) for (int j = 0; j < 9; j++) for (int b = 0; b < 8; b++) if (g_font.rows[(u8)s[i]][j] >> (7 - b) & 1) fill(x + (i * 8 + b) * k + (p ? 0 : k), y + dy + j * k + (p ? 0 : k), k, k, p ? GOLD[tclamp((int)(t / 6 % 24) - i, 0, 3) % 3] : 0x501000); }
+}
+static void drawWin(int t) {
+    Clip c(0, BAR, GW, GH - BAR); fill(0, BAR, GW, GH - BAR, 0);
+    // bursts, each somewhere else, never on the words' middle for long
+    static const char* F[3] = { "EnemyExplosion", "MagicExplosion", "RedEnemyExplosion" };
+    for (int i = 0; i < 4; i++) { int at = t - 50 - i * 14, id = spr(F[i % 3]); if (at < 0 || id < 0) continue; const Sprite& s = P.sprites[id]; int n = at / 56, f = at % 56 / tmax(1, s.delay); if (f < s.frames) drawSprite(id, f, 24 + (n * 73 + i * 61) % (GW - 48), BAR + 24 + (n * 37 + i * 29) % (PH - 32)); }
+    bigText("You won", BAR + 14, 3, t); bigText("the game!", BAR + 46, 3, t - 30);
+    // and Zink with a ruby held up
+    if (t > 60) { int id = spr("ZinkCarryS"), rb = spr("Ruby"), y = BAR + PH - 10, hop = t % 60 < 16 ? (int)(sinf(t % 60 / 16.f * 3.14159f) * 5) : 0; if (id >= 0) drawSprite(id, 0, GW / 2, y - hop); if (rb >= 0) drawSprite(rb, (int)(g_tick / tmax(1, P.sprites[rb].delay) % P.sprites[rb].frames), GW / 2, y - 18 - hop); }
+}
 static void drawGame() {
     refreshSwap();
     CX0 = CY0 = 0; CX1 = GW; CY1 = GH; fill(0, 0, GW, GH, 0); int cx = (int)floorf(G.camX), cy = (int)floorf(G.camY) - BAR; if (G.shake) cy += (G.shake >> 1 & 1) ? 1 : -1;
@@ -417,8 +440,9 @@ static void drawGame() {
     if (G.mode == M_WARP) {
         int n = tmax(1, (int)P.set.warpTime); float k = G.t <= n ? 1 - G.t / (float)n : (G.t - n) / (float)n;
         if (G.warp.style == 1) { int lv = (int)(k * 4.99f); tint(0, 0, GW, GH, 0, 256 - lv * 64); }
-        else if (G.warp.style == 0) { int r = (int)(k * 170), x0 = ox + G.p.x, y0 = oy + G.p.y - 8; for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) if ((x - x0) * (x - x0) + (y - y0) * (y - y0) > r * r) FB[y * W + x] = 0; }
+        else if (G.warp.style == 0) iris(ox + G.p.x, oy + G.p.y - 8, k);
     }
+    if (G.mode == M_WIN) { if (G.t < WIN_SHUT) iris(ox + G.p.x, oy + G.p.y - 8, 1 - G.t / (float)WIN_SHUT); else drawWin(G.t - WIN_SHUT); }
     drawBar();
     if (g_swapSay) { if (g_tick - g_swapSaid > 100) g_swapSay = false; else { const std::string& n = g_masters[g_swap].name; int w = tmin(GW - 8, (int)n.size() * 8 + 16), x = (GW - w) / 2; Clip c(x, 0, w, GH); fill(x, GH - 48, w, 15, (u32)P.set.ink); text8(x + 8, GH - 45, n, (u32)P.set.paper); } }
     swapScreen(FB, W, GW, GH);

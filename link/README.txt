@@ -62,13 +62,22 @@ WHOLE-GAME PALETTES
   palettes next to the exe and put .hex files in it (one RRGGBB color a line, up to 256; the file name is the
   name shown).
 
+THE WORLD
+  The game starts on a beach, the first room of the real world map. Three screens so far, west to east:
+    BEACH        sea to the left (it drowns you without the wings), rocks above and below, the way on to the right
+    PALM SANDS   sand still, with the first palms, grass and trees
+    JUNGLE GATE  north wins the game: YOU WON, then the beach again with every heart back. Rubies and the bag
+                 are kept. The way south has a rock in it.
+  They are on map 10 and are added to whatever world you have, saved ones too, unless rooms with these names are there.
+  Edit them like any other. Any warp can win the game: set its EFFECT to YOU WON. tools\world_map.h puts them together.
+  Where the game starts is START MAP in the editor's SETTINGS (F1): 2 the beach, 1 the dev map, 0 the village.
+
 THE DEV MAP
-  The game starts on the dev map for now. First comes DEV FIELD, 40 x 22 tiles with a bit of everything: woods,
+  Set START MAP to 1 to start here. First comes DEV FIELD, 40 x 22 tiles with a bit of everything: woods,
   bushes, tall grass, a hill with ledges and steps, ice, water, holes, rocks, signs, people and two slimes. The view
   follows you and stops at the edges. Its way out, in the south east, leads to one test room for every item in
   the bag, side by side, and at the far end one for the ball.
-  The village is untouched. To start there again, open the editor (F1), SETTINGS, START ON THE DEV MAP: 0.
-  Or in WORLD go to any village room and press T.
+  Without the setting: in the editor's WORLD tab go to any room, here or in the village, and press T.
   The rooms are on map 99 and can be edited like any other. One that's missing is made again at the next start.
   Items are in src\items.h, the ball in src\weapons.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
