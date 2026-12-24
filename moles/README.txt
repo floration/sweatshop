@@ -9,11 +9,16 @@ THEMES
   The Theme button in the main menu switches between the two (and starts a new map). Same controls, weapons and digging in
   both; the look, the names, the map and what lives in the caves differ.
     Mole hill      the original: 1920x1536 pixels, 22 colors, 34 caves.
-    Skull spider   you are a white mechanical spider with a human skull for a body, in a graveyard over 1920x8192 pixels
-                   of ground with about 80 huge caves. Ten layers, each with its own soil, buried things and 8 colors:
+    Graveyard      you are a skull spider or a centipede, in a graveyard over 1920x8192 pixels of ground with about
+                   80 huge caves. Ten layers, each with its own soil, buried things and 8 colors:
                    The Graveyard, The Catacombs, The Rot, The Ossuary, The Drowned Vault, The Crystal Nerve,
                    The Ironworks, The Sulfur Pits, The Marrow, The Furnace. The deeper, the more dangerous.
                    The bar beside the small map shows how far down you are.
+  Characters (graveyard only): click one of the two cards beside the main menu. Weapons, speed and health are the same.
+    Skull spider   a white mechanical spider with a human skull for a body
+    Centipede      a jawless skull with fangs on a long crawling spine. It shoots out of its mouth, and the head turns to
+                   the mouse. Only the head can be hurt. The body drags behind, clings to ground in reach, hangs down
+                   where there is none, and crushes humans it passes over (src\centipede.h)
   The spider holds nothing: it shoots out of its eye sockets, and the red points in them follow the mouse. The Nail Gun fires
   from both at once, everything else takes turns, and the web comes out of the first (muzzle() in src\game.h, drawEye() in
   src\skull.h; the skull itself is SKULL_ART there).
@@ -111,6 +116,7 @@ FILES
   src\draw.h     font, sprites, sky, ground, fog    src\main.cpp window, input, menus
   src\plants.h   the giant carrots and mushrooms    src\theme.h  the ten palettes and layer names
   src\skull.h    spider theme: player, enemies, items; src\sky.h its sky     src\bones.h  spider theme: graves, trees, fossils
+  src\centipede.h  spider theme: the centipede, its body and how it crawls
   src\dirt.h     spider theme: the soil and the horrors in it
   src\relics.h   spider theme: skulls, headstones, crosses, statues and hands, modeled as solids (skullShape, tombShape),
                  lit from the upper left and turned into pixels once at the start; all of them: test_results\89_relics.png,

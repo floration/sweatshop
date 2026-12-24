@@ -121,7 +121,7 @@ static void tickHuman(Enemy& e) {
         if (e.state == IDLE) { if (!fog && !m.dead && d < 420) wakeCave(e.cave); } else if (e.t > e.out) { e.hut = 0; e.state = HUNT; e.t = 0; e.cool = 30 + (int)rnd(0, 150); e.run = rnd() < .5f ? 1 : -1; e.think = 40; sfx(S_ALERT, .15f, 2.4f); } return;
     }
     if (boxHit(ix, iy, K.hw, K.hh)) { int k = 1; while (k < 5 && boxHit(ix, iy - k, K.hw, K.hh)) k++; if (k < 5) e.y -= k; else if (e.t % 6 == 0) carveDisc(e.x, e.y, 4); }
-    if (!m.dead && !fog && d < 9) { hurtEnemy(e, 99, 0, 0); return; }   // stepped on
+    if (!m.dead && !fog && (d < 9 || (d < 150 && underBody(e.x, e.y)))) { hurtEnemy(e, 99, 0, 0); return; }   // stepped on
     if (e.stun) { e.stun--; e.burst = 0; fallHuman(e); return; }
     if (e.state == HUNT && (m.dead || (d > 640 && e.t > 200))) { e.state = IDLE; e.t = 0; e.burst = 0; return; }
     if (e.state == HUNT && e.t % 6 == 0) e.sees = d < 360 && pathClear(e.x, e.y - 1, m.x, m.y);

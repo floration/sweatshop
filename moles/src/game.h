@@ -184,7 +184,8 @@ static float shotSpeed(float p) { return 1.6f + p * 9.4f; }
 // Theme 1: the spider shoots out of its eye sockets. Both eyes look at the cursor; while it hangs, the first follows the web.
 static int g_eye;   // the one that fires next
 static float eyeAim(int i, float& ex, float& ey) {
-    Mole& m = g_me; eyeAt(i, m.x, m.y, m.face, m.ang, ex, ey); float d = tmax(dist(m.x, m.y, g_mx, g_my), 60.f), tx = m.x + cosf(g_aim) * d, ty = m.y + sinf(g_aim) * d;
+    // the centipede has one mouth instead, and hangs by its neck
+    Mole& m = g_me; if (!g_hero) eyeAt(i, m.x, m.y, m.face, m.ang, ex, ey); else if (!i && g_rope.on) { ex = m.x; ey = m.y - 2; } else mouthAt(m.x, m.y, g_aim, ex, ey); float d = tmax(dist(m.x, m.y, g_mx, g_my), 60.f), tx = m.x + cosf(g_aim) * d, ty = m.y + sinf(g_aim) * d;
     if (!i && g_rope.on) { tx = g_rope.x.back(); ty = g_rope.y.back(); } return atan2f(ty - ey, tx - ex);
 }
 // Where a shot leaves eye i, and its direction. With the eye pressed into the earth it is the last free spot on the way there
@@ -228,7 +229,7 @@ static void useWeapon(const Input& in) {
         if (!in.fire) { g_packing = false; break; }
         float d = dist(in.tx, in.ty, m.x, m.y), k = d > REACH ? REACH / d : 1, x = m.x + (in.tx - m.x) * k, y = m.y + (in.ty - m.y) * k;
         if (!g_packing) { g_packX = x; g_packY = y; g_packing = true; }
-        auto stamp = [&](bool on) { bodyStamp(g_occ, fl(m.x), fl(m.y), on); for (auto& e : g_en) if (e.hp > 0) bodyStamp(g_occ, fl(e.x), fl(e.y), on); };
+        auto stamp = [&](bool on) { bodyStamp(g_occ, fl(m.x), fl(m.y), on); if (g_theme && g_hero) for (int i = 1; i < SEGS; i++) bodyStamp(g_occ, fl(g_body.s[i].x), fl(g_body.s[i].y), on); for (auto& e : g_en) if (e.hp > 0) bodyStamp(g_occ, fl(e.x), fl(e.y), on); };
         stamp(true); int n = fillCapsule(g_packX, g_packY, x, y, 5, g_dirt); stamp(false);
         g_dirt -= n; if (n && g_tick % 4 == 0) sfx(S_PACK); g_packX = x; g_packY = y; break; }
     }
@@ -422,7 +423,7 @@ static void newGame(uint32_t seed) {
         Crate k = {}; if (caveSpot(s, cv, false, 7, 5, k.x, k.y)) g_crates.push_back(k);
     }
     for (int i = 0; i < 8000 && (i < 1500 || g_theme) && g_grubs.size() < (g_theme ? 180u : 34u); i++) { int x = 60 + (int)(frand(s) * (WW - 120)), y = g_surf[x] + 40 + (int)(frand(s) * (WH - 420)); if (y < WH - 60 && g_solid.countBox(x - 7, y - 5, 15, 11) == 165 && !g_hard.countBox(x - 9, y - 9, 19, 19)) g_grubs.push_back({ (float)x, (float)y, 0, false, false, 20 }); }
-    memcpy(g_ammo, WAMMO, sizeof WAMMO); memset(g_cool, 0, sizeof g_cool); g_dirt = 1500; g_wep = W_PEPPER; g_found = g_cleared = g_kills = g_msgT = g_dugTotal = 0; g_lastReveal = -999; g_shake = 0; g_spent = false; g_aim = 0; g_deepest = 0; buildFlow(); footTick();
+    memcpy(g_ammo, WAMMO, sizeof WAMMO); memset(g_cool, 0, sizeof g_cool); g_dirt = 1500; g_wep = W_PEPPER; g_found = g_cleared = g_kills = g_msgT = g_dugTotal = 0; g_lastReveal = -999; g_shake = 0; g_spent = false; g_aim = 0; g_deepest = 0; buildFlow(); footTick(); layBody(g_body, g_me.x, g_me.y, 1);
     g_camX = tclamp(g_me.x - W / 2, 0.f, (float)WW - W); g_camY = tclamp(g_me.y - H / 2, -200.f, (float)WH - H);
 }
 
@@ -451,7 +452,7 @@ static void tickGame(Input in) {
         if (!in.dig && !in.mx && fabsf(cosf(g_aim)) > 0.1f && m.ground) m.face = cosf(g_aim) > 0 ? 1 : -1;
         useWeapon(in);
     }
-    tickMole(in); if (g_theme) { footTick(); zoneTick(); } lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
+    tickMole(in); if (g_theme) { if (g_hero) crawl(g_body, m.x, m.y, m.face); else footTick(); zoneTick(); } lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (g_en[i].state != IDLE || dist(m.x, m.y, g_en[i].x, g_en[i].y) < 700)) tickEnemy(g_en[i]);
     if (g_theme) tickShots();
     size_t n = 0; for (auto& e : g_en) if (e.hp > 0) g_en[n++] = e; g_en.resize(n);
@@ -497,7 +498,8 @@ static void drawWorld(float time) {
     for (auto& s : g_spits) { circleFill(s.x - sx, s.y - sy, 3.2f, INK); circleFill(s.x - sx, s.y - sy, 2.3f, CYAN); }
     if (!m.dead && !(m.inv && (m.inv / 4 & 1))) {
         float x = floorf(m.x) - sx, y = floorf(m.y) - sy;
-        if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } float ex, ey, gun[2] = { eyeAim(0, ex, ey), eyeAim(1, ex, ey) }; drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4, gun);
+        if (g_theme && g_hero) drawCentipede(g_body, (float)sx, (float)sy, true, g_aim, tmax(tmax(g_kick[0], g_kick[1]), g_charging ? .25f + g_power * .75f : m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f), tmax(g_kick[0], g_kick[1]), g_tick % 190 < 6, m.flash > 4, g_tick / 60.f);
+        else if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } float ex, ey, gun[2] = { eyeAim(0, ex, ey), eyeAim(1, ex, ey) }; drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4, gun);
             if (g_rope.on) { eyeAim(0, ex, ey); float bx = g_rope.x.back() - sx, by = g_rope.y.back() - sy; lineThick(ex - sx, ey - sy, bx, by, 3, INK); lineThick(ex - sx, ey - sy, bx, by, 1.4f, CREAM); } }   // the web in front of the skull
         else drawMole(x, y, m.face, m.ang, m.step, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4);
         if (!g_theme && m.dig < 0 && !(g_wep == W_ROPE && g_rope.on)) drawItem(g_wep, x + cosf(g_aim) * 10, y + 1 + sinf(g_aim) * 10, g_aim, (float)g_tick);

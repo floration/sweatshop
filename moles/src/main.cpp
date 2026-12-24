@@ -4,6 +4,7 @@
 #include "terrain.h"
 #include "draw.h"
 #include "skull.h"
+#include "centipede.h"
 #include "sky.h"
 #include "audio.h"
 #include "game.h"
@@ -51,13 +52,30 @@ static bool button(int y, const char* s) {
     int w = 190, x = W / 2 - w / 2; bool h = g_curX >= x && g_curX < x + w && g_curY >= y && g_curY < y + 22; barBox(x, y, w, 22); if (h) { rectFill(x + 1, y + 1, w - 2, 20, PURPLE); rectBlend(x + 1, y + 1, w - 2, 20, GRAPE, 0.5f); rectLine(x, y, w, 22, YELLOW); }
     textC(W / 2, y + 7, s, h ? YELLOW : WHITE); if (h && g_lmbHit) { g_lmbHit = false; sfx(S_CLICK); return true; } return false;
 }
+// The character select: a card on either side of the menu with the character at twice its size. Only the chosen one moves
+static const char* const HERO[2] = { "Skull spider", "Centipede" };
+static const int CARD_X[2] = { 88, 436 }, CARD_Y = 150, CARD_W = 116, CARD_H = 126;
+static void heroCard(int k, float time) {
+    static const int PW = 57, PH = 50, UW = 100, UH = 80; static u32 under[UH][UW], pic[PH][PW]; const u32* S = SPIDER_PAL; int x = CARD_X[k], y = CARD_Y; bool on = g_hero == k, h = over(x, y, CARD_W, CARD_H); float t = on ? time : 0;
+    for (int j = 0; j < UH; j++) memcpy(under[j], &FB[j * W], UW * 4);   // painted in the corner of the screen, with room for what sticks out
+    for (int j = 0; j < PH; j++) for (int i = 0; i < PW; i++) { float dx = i - PW * .5f, dy = (j - PH * .5f) * 1.1f, v = 1.15f - sqrtf(dx * dx + dy * dy) / 27; pset(i, j, on && v > bayer8(i, j) / 64.f ? S[6] : S[3]); }
+    bool blink = on && fmodf(t, 3.4f) < .1f;
+    if (!k) { float ft[16]; spiderPose(ft, on ? t * 3 + .01f : 0); drawSpider(28, 28, 1, 0, ft, -1, .25f + sinf(t * .8f) * .5f, blink, false); }
+    else { static Crawler c; poseCentipede(c, 25, 18, t); drawCentipede(c, 0, 0, false, .12f + sinf(t * .8f) * .22f, .35f + .35f * sinf(t * 2.1f), 0, blink, false, t); }
+    for (int j = 0; j < PH; j++) memcpy(pic[j], &FB[j * W], PW * 4);
+    for (int j = 0; j < UH; j++) memcpy(&FB[j * W], under[j], UW * 4);
+    rectFill(x, y, CARD_W, CARD_H, TK(0)); for (int j = 0; j < PH * 2; j++) for (int i = 0; i < PW * 2; i++) pset(x + 1 + i, y + 1 + j, pic[j / 2][i / 2]);
+    rectLine(x, y, CARD_W, CARD_H, on ? S[11] : h ? TK(7) : TK(3)); if (on) rectLine(x - 2, y - 2, CARD_W + 4, CARD_H + 4, S[11]);
+    textC(x + CARD_W / 2, y + CARD_H - 18, HERO[k], TK(7)); if (clicked(x, y, CARD_W, CARD_H) && !on) { g_hero = k; layBody(g_body, g_me.x, g_me.y, g_me.face); }
+}
 static void drawMenu(float time) {
     if (g_mode == M_TITLE) {
         // the spider's title drifts down through all ten layers and back up
         g_camX = WW / 2 - W / 2 + sinf(time * 0.12f) * 560; g_camY = g_theme ? 90 + (0.5f - 0.5f * cosf(time * 0.045f)) * (WH - H - 110) : 110; g_shake = 0; drawWorld(time);
-        titleBars(W / 2, 48, g_theme ? "SPIDER" : "MOLES", 6, time);
+        titleBars(W / 2, 48, !g_theme ? "MOLES" : g_hero ? "CENTIPEDE" : "SPIDER", 6, time);
+        if (g_theme) for (int k = 0; k < 2; k++) heroCard(k, time);
         if (button(150, "Start digging")) startGame();
-        if (button(176, g_theme ? "Theme: Skull spider" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
+        if (button(176, g_theme ? "Theme: Graveyard" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
         if (button(202, "New map")) { nextSeed(); newGame(g_seed); }
         if (button(228, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
         if (button(254, "Quit")) g_quit = true;
