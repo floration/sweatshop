@@ -153,8 +153,7 @@ More zones:
 What Gentoo Rescue's players grumbled about, to stay clear of: items that feel random next to each other, late levels where a dozen
 things go off in an order nobody can follow, and not seeing what the big puzzle around the levels wants from you.
 
-Left out on purpose: pushing words around to change the rules (Baba Is You), usbTypeF doesn't want to go there; and rooms inside
-boxes (Patrick's Parabox), because SOKOBANBAN is already about that.
+Ruled out by usbTypeF: pushing words around to change the rules (Baba Is You), and recursion, rooms inside boxes (Patrick's Parabox).
 
 ## The sky
 
