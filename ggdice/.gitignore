@@ -1,0 +1,6 @@
+/ggdice.exe
+obj/
+test_results/
+uploads/
+*.dice
+*.stl
