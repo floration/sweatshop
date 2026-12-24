@@ -497,6 +497,13 @@ ready.then(async ok => {
       all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
 
+    // at 720p all text is 75% as big, and full size again after it
+    {
+      const all = ['h1', '#num', '#popAll', '#filter', '#hint', '#who b', '.attr small', '#sheet', '#tools button', '#mapBtn', '#nextText', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
+      const at = h => { FRAME.h = h; setFrame(true); resize(); return sizes(); }, full = at(900), low = at(720), again = at(900); FRAME.h = 720; setFrame(false); resize(); const off = all.concat('labels').filter((q, i) => Math.abs(low[i] / full[i] - 0.75) > 0.01);
+      check('at 720p all text is 75% as big' + (off.length ? ': not ' + off : ''), !off.length && again.join() === full.join());
+    }
+
     // moving things with the pointer
     S.bag = []; G = []; relabel(); S.gear = {}; cachedStats = null;
     const cone = makeGear(2, 5, 'cone'), ring = makeGear(1, 5, 'zipt'); stow(S.bag, cone); stow(S.bag, ring); showBag();

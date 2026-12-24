@@ -28,7 +28,8 @@ CONTROLS
                 and chests. What you leave on the ground waits for you there
   +100 chests   puts another 100 on the stack, no waiting (top of the page)
   720p          the game as it looks in a 1280 x 720 window, black around it
-                (top of the page). Click again for the whole window
+                (top of the page). Click again for the whole window. Text is 75%
+                as big there and in any window less than 800 high
   Labels        click to pick up, or hold and sweep across several
   Hide labels   only the items, nothing is buried. Click or sweep the items
                 themselves to pick them up. Click again for the labels

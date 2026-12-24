@@ -451,6 +451,8 @@ function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
   if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
+  const text = viewH() < 800 ? 0.75 : 1;                 // the same limit as in style.css
+  if (text !== lowText) { lowText = text; applyDev(); drawAtlas(); }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
   if (w === W && h === H && d === dpr) return;
@@ -719,7 +721,7 @@ let settleIn = 0;
 const hideAt = [0, 1, 2];
 const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
 const BIG = 24;                                         // nominal label text size, the same however much lies around
-const rowOf = px => Math.round(px * DEV.size) + 5;
+const rowOf = px => Math.round(px * textSize()) + 5;
 const rowH = () => rowOf(BIG);
 const labelFont = () => { cx.font = gameFont(BIG); cx.letterSpacing = DEV.space + 'px'; };
 // the dev panel changed how text looks: measure and lay out every label again
@@ -1403,7 +1405,7 @@ function drawCard() {
   g.drawImage(hero, 500, 57, 272, 336);
   border(g, pic('rope'), 492, 49, 288, 352, 8);
   border(g, pic('frame'), 0, 0, 800, 450, 22);
-  const line = (s, x, y, size, col) => { g.font = gameFont(size / DEV.size); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
+  const line = (s, x, y, size, col) => { g.font = gameFont(size / textSize()); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
   g.drawImage(pic('small0'), 34, 34);
   line('Chest Nut', 106, 68, 36, PAPER);
   line(tall(peen()), 40, 180, 84, '#d3b56a');

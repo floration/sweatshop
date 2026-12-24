@@ -11,8 +11,10 @@ const saveDev = () => { try { localStorage.setItem(DEV_KEY, JSON.stringify(DEV))
 // Every font gets the same capital height, so switching compares looks and not sizes:
 // game text of nominal size N has capitals 0.6 N tall, times the size slider.
 const CAP = 0.6;
-let fontK = 1;
-const capPx = px => px * CAP * DEV.size;
+// In low windows (720p) all of it is 75% as big: resize() in game.js sets lowText.
+let fontK = 1, lowText = 1;
+const textSize = () => DEV.size * lowText;
+const capPx = px => px * CAP * textSize();
 const gameFont = px => `${DEV.caps === 2 ? 'small-caps ' : ''}${(px * fontK).toFixed(2)}px Game, Georgia, serif`;
 const cased = s => DEV.caps === 1 ? s.toUpperCase() : s;
 
@@ -96,8 +98,8 @@ async function useFont(f) {
 }
 function applyDev() {
   const f = gameFace && gameFace.pick, r = document.documentElement.style;
-  fontK = CAP / (f ? f.cap : 0.7) * DEV.size;
-  r.setProperty('--k', fontK.toFixed(4)); r.setProperty('--z', DEV.size); r.setProperty('--ls', DEV.space + 'px');
+  fontK = CAP / (f ? f.cap : 0.7) * textSize();
+  r.setProperty('--k', fontK.toFixed(4)); r.setProperty('--z', textSize()); r.setProperty('--ls', DEV.space + 'px');
   document.body.dataset.caps = DEV.caps;
   if (typeof restyle === 'function') restyle();
 }

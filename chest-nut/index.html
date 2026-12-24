@@ -241,22 +241,27 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #right h2 { line-height: 30px; }
   #doll { margin: 6px 0 9px; }
   #tools { margin-top: 12px; }
-  #hint { margin-top: 2px; }
+  #hint { margin-top: 2px; line-height: 20px; }
+  /* all text is 75% here (lowText in dev.js), so are the lines with a height of their own */
+  #count b { line-height: 38px; }
+  #place { line-height: 13px; }
+  #who b { line-height: 25px; }
+  #who p { line-height: 17px; }
+  #tip > div { line-height: 20px; }
+  .slot span { line-height: 11px; }
+  #bag .it em { line-height: 10px; }
 }
 @media (max-height: 719px) {
   .pane { padding-top: 8px; margin: 0 0 8px; }
   #who { gap: 0 8px; margin-bottom: 2px; }
   .attr { padding: 0; line-height: 22px; }
   #toasts { bottom: 66px; }
-  #right h2 { font-size: calc(20px * var(--k)); }
   .slot img, #bag .it img, #held { scale: .75; image-rendering: auto; }
   #bag::after { background-image: var(--t_bag12); }
-  #bag .it em { left: 1px; top: 0; font-size: calc(14px * var(--k)); line-height: 11px; }
-  .slot span { font-size: calc(12px * var(--k)); line-height: 11px; }
-  #tools button { font-size: calc(18px * var(--k)); padding-left: 0; padding-right: 0; }
-  #hint { font-size: calc(16px * var(--k)); line-height: 20px; }
+  #bag .it em { left: 1px; top: 0; }
+  .slot span { font-size: calc(14px * var(--k)); line-height: 10px; }
+  #tools button { padding-left: 0; padding-right: 0; }
   #levers { gap: 4px; }
-  #levers button { font-size: calc(18px * var(--k)); padding-left: 2px; padding-right: 2px; }
 }
 
 /* hover markers: the item under the mouse in the bag or on the doll gets .hov and a .mark behind its picture (dressHover in game.js).
@@ -593,8 +598,10 @@ const saveDev = () => { try { localStorage.setItem(DEV_KEY, JSON.stringify(DEV))
 // Every font gets the same capital height, so switching compares looks and not sizes:
 // game text of nominal size N has capitals 0.6 N tall, times the size slider.
 const CAP = 0.6;
-let fontK = 1;
-const capPx = px => px * CAP * DEV.size;
+// In low windows (720p) all of it is 75% as big: resize() in game.js sets lowText.
+let fontK = 1, lowText = 1;
+const textSize = () => DEV.size * lowText;
+const capPx = px => px * CAP * textSize();
 const gameFont = px => `${DEV.caps === 2 ? 'small-caps ' : ''}${(px * fontK).toFixed(2)}px Game, Georgia, serif`;
 const cased = s => DEV.caps === 1 ? s.toUpperCase() : s;
 
@@ -678,8 +685,8 @@ async function useFont(f) {
 }
 function applyDev() {
   const f = gameFace && gameFace.pick, r = document.documentElement.style;
-  fontK = CAP / (f ? f.cap : 0.7) * DEV.size;
-  r.setProperty('--k', fontK.toFixed(4)); r.setProperty('--z', DEV.size); r.setProperty('--ls', DEV.space + 'px');
+  fontK = CAP / (f ? f.cap : 0.7) * textSize();
+  r.setProperty('--k', fontK.toFixed(4)); r.setProperty('--z', textSize()); r.setProperty('--ls', DEV.space + 'px');
   document.body.dataset.caps = DEV.caps;
   if (typeof restyle === 'function') restyle();
 }
@@ -4387,6 +4394,8 @@ function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
   if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
+  const text = viewH() < 800 ? 0.75 : 1;                 // the same limit as in style.css
+  if (text !== lowText) { lowText = text; applyDev(); drawAtlas(); }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
   if (w === W && h === H && d === dpr) return;
@@ -4655,7 +4664,7 @@ let settleIn = 0;
 const hideAt = [0, 1, 2];
 const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
 const BIG = 24;                                         // nominal label text size, the same however much lies around
-const rowOf = px => Math.round(px * DEV.size) + 5;
+const rowOf = px => Math.round(px * textSize()) + 5;
 const rowH = () => rowOf(BIG);
 const labelFont = () => { cx.font = gameFont(BIG); cx.letterSpacing = DEV.space + 'px'; };
 // the dev panel changed how text looks: measure and lay out every label again
@@ -5339,7 +5348,7 @@ function drawCard() {
   g.drawImage(hero, 500, 57, 272, 336);
   border(g, pic('rope'), 492, 49, 288, 352, 8);
   border(g, pic('frame'), 0, 0, 800, 450, 22);
-  const line = (s, x, y, size, col) => { g.font = gameFont(size / DEV.size); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
+  const line = (s, x, y, size, col) => { g.font = gameFont(size / textSize()); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
   g.drawImage(pic('small0'), 34, 34);
   line('Chest Nut', 106, 68, 36, PAPER);
   line(tall(peen()), 40, 180, 84, '#d3b56a');

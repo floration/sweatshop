@@ -233,22 +233,27 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #right h2 { line-height: 30px; }
   #doll { margin: 6px 0 9px; }
   #tools { margin-top: 12px; }
-  #hint { margin-top: 2px; }
+  #hint { margin-top: 2px; line-height: 20px; }
+  /* all text is 75% here (lowText in dev.js), so are the lines with a height of their own */
+  #count b { line-height: 38px; }
+  #place { line-height: 13px; }
+  #who b { line-height: 25px; }
+  #who p { line-height: 17px; }
+  #tip > div { line-height: 20px; }
+  .slot span { line-height: 11px; }
+  #bag .it em { line-height: 10px; }
 }
 @media (max-height: 719px) {
   .pane { padding-top: 8px; margin: 0 0 8px; }
   #who { gap: 0 8px; margin-bottom: 2px; }
   .attr { padding: 0; line-height: 22px; }
   #toasts { bottom: 66px; }
-  #right h2 { font-size: calc(20px * var(--k)); }
   .slot img, #bag .it img, #held { scale: .75; image-rendering: auto; }
   #bag::after { background-image: var(--t_bag12); }
-  #bag .it em { left: 1px; top: 0; font-size: calc(14px * var(--k)); line-height: 11px; }
-  .slot span { font-size: calc(12px * var(--k)); line-height: 11px; }
-  #tools button { font-size: calc(18px * var(--k)); padding-left: 0; padding-right: 0; }
-  #hint { font-size: calc(16px * var(--k)); line-height: 20px; }
+  #bag .it em { left: 1px; top: 0; }
+  .slot span { font-size: calc(14px * var(--k)); line-height: 10px; }
+  #tools button { padding-left: 0; padding-right: 0; }
   #levers { gap: 4px; }
-  #levers button { font-size: calc(18px * var(--k)); padding-left: 2px; padding-right: 2px; }
 }
 
 /* hover markers: the item under the mouse in the bag or on the doll gets .hov and a .mark behind its picture (dressHover in game.js).
