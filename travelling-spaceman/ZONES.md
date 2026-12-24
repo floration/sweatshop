@@ -133,6 +133,30 @@ For the whole game:
 - **A secret that was there all along** (Void Stranger, A Monster's Expedition): something in the first zone that works from the start
   but that nobody tells you about until much later.
 
+- **Samples** (Gentoo Rescue, where animals carry items out of one puzzle and into another): some customers swap you a sample
+  instead of just buying. It goes in your sample case, one at a time, and changes how you or your cargo move on any rock you
+  carry it to. A rock that is hopeless without one becomes possible, and gives you the next. Once carried to a rock it stays available there.
+  - Spring: a pushed case bounces one cell back off whatever stops it.
+  - Magnet boots: metal holds you, but not your cargo.
+  - Handle: pull a case instead of pushing it.
+  - Glue: the next two cases that touch stay together.
+  - Parachute: you stop after three cells of drifting.
+- **Honors** (Gentoo Rescue): once a stop is sold, extra goals on it: without a sample, without touching a case, in one jump.
+- **Notebook** (Gentoo Rescue): fills up with each rule as you find it out, and lists the ones the current rock needs.
+- **Redo** (Gentoo Rescue): next to undo, and both work across a restart.
+
+More zones:
+
+30. **The Colony** (Gentoo Rescue) - customers who won't stay at home, on ice.
+    - Rule: you send them, they slide until something stops them. Each has to end up at a door of their own color.
+    - Grows: they are each other's walls; one that has to leave the rock altogether; colored light only some can cross.
+31. **The Long Customer** (Snakebird) - a worm that lives all along a rock.
+    - Rule: it is as long as it has eaten, holds on while any part of it touches rock, and drifts off when none does.
+    - Grows: being a bridge, going round an edge while still hanging on to the last one, two worms.
+
+What Gentoo Rescue's players grumbled about, to stay clear of: items that feel random next to each other, late levels where a dozen
+things go off in an order nobody can follow, and not seeing what the big puzzle around the levels wants from you.
+
 Left out on purpose: rooms inside boxes (Patrick's Parabox), because SOKOBANBAN is already about that.
 
 ## The sky
