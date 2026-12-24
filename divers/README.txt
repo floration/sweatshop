@@ -70,7 +70,9 @@ about 43 m/s across and 40 down. Pitch, roll and yaw are separate from the direc
 He turns as a real body too (src\body.h): the air pushes on his torso, head, arms, thighs and shins where each of them is, and
 that twists him. A tap on Q / E carves. Hold it and he goes over: on his side or back his hands and legs barely steer, the
 wind swings his legs downwind, drops the nose, tumbles him and leaves him on another heading. Let go and the arch brings him
-back belly down in a second or two. Head down, Q / E rolls him around his own length and he stays in control.
+back belly down in a second or two.
+Going into the track takes 0.6 s at terminal speed and up to 2.6 s right after the jump, by how much air there is to hold
+him (track_time and track_time_slow in physics.cfg), so he eases over instead of pitching past where you point him. Head down, Q / E rolls him around his own length and he stays in control.
 Pulling while tumbling means line twists and a penalty.
 The camera is mounted on his back and rolls and pitches with him; it swings upright again once the canopy is out.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,

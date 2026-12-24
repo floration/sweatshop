@@ -15,7 +15,8 @@ struct Phys {
     float brake_belly = 1.00f, brake_along = 1.60f, brake_side = 1.60f;            // spread as wide as he can
     float track_belly = 0.68f, track_along = 0.20f, track_side = 0.50f, track_force = 0.17f;
     float max_horizontal = 75.0f, max_vertical = 110.0f;                           // m/s, only there to catch nonsense: air resistance stops him well before
-    float track_time = 0.60f;                                                      // seconds from the box to a full track
+    float track_time = 0.60f;                                                      // seconds from the box to a full track at terminal speed
+    float track_time_slow = 2.6f;                                                  // the same with hardly any air yet, right after the jump. In between it goes by his airspeed
     float response = 6.0f;                                                         // how fast his turning follows, 1/s at 55 m/s. Less air, less grip
     float spin_rate = 2.4f, track_turn = 0.95f, roll_rate = 3.6f, pitch_rate = 1.8f; // rad/s
     float track_pitch = -17.0f, steep_pitch = -45.0f, dive_pitch = -80.0f;         // where the nose points, degrees. steep: track and dive together
@@ -31,7 +32,7 @@ struct PhysName { const char* name; float Phys::* at; };
 static const PhysName PHYS_NAMES[] = {
 #define P_(n) { #n, &Phys::n }
     P_(gravity), P_(air_density), P_(mass), P_(drag_coefficient), P_(neutral_belly), P_(neutral_along), P_(neutral_side), P_(brake_belly), P_(brake_along), P_(brake_side),
-    P_(track_belly), P_(track_along), P_(track_side), P_(track_force), P_(max_horizontal), P_(max_vertical), P_(track_time), P_(response), P_(spin_rate), P_(track_turn), P_(roll_rate), P_(pitch_rate),
+    P_(track_belly), P_(track_along), P_(track_side), P_(track_force), P_(max_horizontal), P_(max_vertical), P_(track_time), P_(track_time_slow), P_(response), P_(spin_rate), P_(track_turn), P_(roll_rate), P_(pitch_rate),
     P_(track_pitch), P_(steep_pitch), P_(dive_pitch), P_(pitch_up), P_(pitch_down), P_(lean), P_(wobble), P_(inertia_pitch), P_(inertia_yaw), P_(inertia_roll), P_(tumble), P_(tail), P_(roll_strength), P_(lost_control), P_(roll_hold), P_(wind_scale), P_(wind_x), P_(wind_y), P_(wind_z)
 #undef P_
 };
