@@ -46,6 +46,7 @@ BUILDING
     blender -b -P tools/cast.py      the eighteen beings and you, six moods each (slow)
     blender -b -P tools/places.py    the eight places
     blender -b -P tools/skin.py      the chassis; also writes src/layout.h
+    blender -b -P tools/skin.py -- deck    only the three glass buttons, in four lights: off, on, hover, pressed
     blender -b -P tools/pack.py      packs all of it into assets/
 
   tools/guests.py and src/guests.h hold the second batch of six singles.

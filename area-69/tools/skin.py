@@ -1,4 +1,5 @@
 # The chassis: a biomechanical player skin, carved as one big height map (2 samples per pixel) and rendered in metal by Cycles.
+#   blender -b -P tools/skin.py -- deck         -> only the three big buttons in their four lights, obj/deck_*.png
 #   blender -b -P tools/skin.py -- [draft]      -> obj/skin.png, obj/skin_down.png (buttons pressed), src/layout.h
 # This file owns the layout: every screen, button and slider slot is listed here once and handed to the game as src/layout.h.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
@@ -9,6 +10,7 @@ SCREENS = dict(MAIN=(24, 40, 276, 64), CURVE=(24, 190, 276, 40), BANDS=(24, 310,
 BUTTONS = dict(SCAN=(24, 112, 52, 21), CHAT=(80, 112, 52, 21), DATE=(136, 112, 52, 21), ME=(192, 112, 52, 21), SLEEP=(248, 112, 52, 21), HELP=(202, 500, 46, 21), ALBUM=(254, 500, 46, 21), ACT1=(662, 498, 136, 23), ACT2=(806, 498, 136, 23),
                MINI=(906, 7, 13, 11), FULL=(923, 7, 13, 11), CLOSE=(940, 7, 13, 11))
 ROUND = dict(PASS=(398, 487, 29), BEAM=(482, 489, 22), LIKE=(566, 487, 29))
+DECK = (358, 447, 248, 82)              # the part of the chassis around the three big buttons
 SLOTS = [(28 + 55 * i + 22, 240, 10, 62) for i in range(5)]        # x center, top, width, height
 HSLOTS = dict(VOL=(74, 150, 76, 6), MUS=(212, 150, 76, 6))
 THUMBS = dict(TV=(20, 550, 26, 13), TH=(60, 548, 13, 17))
@@ -106,20 +108,39 @@ def carve():
         for j in range(7):
             for s in (-1, 1): yy = y + 3 + j * (h - 6) / 6; tube([(cx + s * 11, yy), (cx + s * (20 if j % 3 == 0 else 16), yy)], [1.7, 1.1], BONE, 11, rough=.4)
     for x, y, w, h in HSLOTS.values(): d = rr((x, y, w, h), 3); lay(np.where((d > -1) & (d < 2.5), 11 + 2.6 * np.sqrt(np.clip(1 - ((d - 1.2) / 1.3) ** 2, 0, 1)), -99), COP * .9, .3); k = d < 0; H = np.where(k, 4, H); C[k] = RUB; P[k] = (.5, 0, 0)
-def buttons(down):
+def segment(ax, ay, bx, by, x, y): t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1); return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)), t
+def symbol(n, x, y):                                   # distance to the print, in pixels, from the middle of the button
+    if n == 'PASS':
+        d = np.full(x.shape, 99., np.float32)
+        for sx in (-1, 1):
+            for sy in (-1, 1): e, t = segment(0, 0, sx * 10.5, sy * 10.5, x, y); d = np.minimum(d, e - 2.5 - 1.1 * t)      # arms a little thicker at the ends
+        return d
+    if n == 'LIKE':
+        k = 25.; px, py = np.abs(x) / k, .57 - y / k; m = np.maximum(px + py, 0) * .5; a = np.hypot(px - .25, py - .75) - math.sqrt(2) / 4; b = np.sqrt(np.minimum(px ** 2 + (py - 1) ** 2, (px - m) ** 2 + (py - m) ** 2)) * np.sign(px - py); return np.where(px + py > 1, a, b) * k - .5
+    el = lambda cx, cy, a, b: (np.hypot((x - cx) / a, (y - cy) / b) - 1) * min(a, b)
+    hull = el(0, -3.2, 13.2, 3.7); cap = np.maximum(el(0, -5.6, 6.3, 6.2), y + 7.1); d = np.minimum(hull, cap)
+    for lx in (-7.6, 0, 7.6): d = np.maximum(d, 1.15 - np.hypot(x - lx, y + 3.1 - abs(lx) * .05))      # portholes
+    w = np.abs(x) - 3.2 - (y - 2.2) * .52; beam = np.maximum(np.maximum(w * .88, 2.6 - y), y - 12.8); beam = np.maximum(beam, .75 - np.abs((y - 2.6) % 3.6 - 3.0))      # the ray, in bars
+    return np.minimum(d, beam)
+def buttons(down, light='on'):
     global H
     for n, b in BUTTONS.items():
         tiny = n in ('MINI', 'FULL', 'CLOSE'); d = rr(b, 3 if tiny else 7); hole = d < 1.6; H = np.where(hole, 6, H); C[hole] = RUB; P[hole] = (.5, 0, 0)
         z = 10 if down else 14; q = d + .8; h = z + (2.5 if tiny else 4) * dome(q, 3 if tiny else 6) - (0 if tiny else 1.6 * dome(q + 6, 6)); lay(np.where(q < 0, h, -99), (COP if tiny else GUN * 1.35) * (.75 if down else 1), .3)
     for n, (cx, cy, r) in ROUND.items():
         d = np.hypot(X - cx, Y - cy) - r; lay(np.where((d > 0) & (d < 8), 12 + 7 * np.sqrt(np.clip(1 - ((d - 4) / 4) ** 2, 0, 1)), -99), COP, .28); a = np.arctan2(Y - cy, X - cx); C[:] = np.where(((d > 0) & (d < 8) & (np.abs((a * 12 / math.pi) % 1 - .5) > .44))[..., None], C * .25, C)
-        hole = d < .4; H = np.where(hole, 6, H); C[hole] = RUB; q = d + 1.2; z = 6 if down else 11; col = dict(PASS=RED, BEAM=CYA, LIKE=GRN)[n] * (.35 + .75 * np.clip((Y - cy) / r * .5 + .5, 0, 1))[..., None]; lay(np.where(q < 0, z + 15 * dome(q, r * .95), -99), col * (.7 if down else 1), .12, .0, glow=.22 if not down else .7)
+        hole = d < .4; H = np.where(hole, 6, H); C[hole] = RUB; q = d + 1.2; z = 6 if down else 11; col = dict(PASS=RED, BEAM=CYA, LIKE=GRN)[n] * (.35 + .75 * np.clip((Y - cy) / r * .5 + .5, 0, 1))[..., None]; lay(np.where(q < 0, z + 15 * dome(q, r * .95), -99), col, .1, .0)
+        # the symbol sits in the glass: milky plastic let in flush, a hairline around it, and a lamp underneath
+        power, bleed, body = dict(off=(0, 0, .42), on=(.75, .5, .95), hot=(1.7, 1.5, 1.25), down=(2.3, 2.2, 1.15))[light]; milk = np.array(dict(PASS=(1, .42, .33), BEAM=(.42, .80, 1), LIKE=(.55, 1, .30))[n], np.float32)
+        s_ = symbol(n, X - cx, Y - cy) if n != 'BEAM' else symbol(n, (X - cx) * 1.04, (Y - cy - .5) * 1.04); ins = q < 0; ink = np.clip(.5 - s_ / .8, 0, 1) * ins; seam = np.exp(-((s_ - .7) / .6) ** 2) * ins; halo = np.exp(-np.maximum(s_, 0) / 5.5) * ins; rim = np.clip(1 + q / r, 0, 1)
+        C[:] = np.where(ins[..., None], C * body, C); C[:] = C * (1 - .5 * seam[..., None]); pr = milk * (1 if light != 'off' else .5) + (.12 if light != 'off' else .1); C[:] = C * (1 - ink[..., None]) + np.clip(pr, 0, 1) * ink[..., None]
+        H = H - seam * .35; P[..., 2] = np.where(ins, bleed * (halo * 1.5 + .35 * (1 - rim)) * (1 - ink) + power * ink, P[..., 2]); P[..., 0] = np.where(ins, .1 + .12 * ink, P[..., 0])
 def loose():
     for n, (x, y, w, h) in THUMBS.items():
         d = rr((x, y, w, h), 4); t = (Y - y - h / 2) / (h / 2) if n == 'TV' else (X - x - w / 2) / (w / 2); lay(np.where(d < 0, 8 + 6 * dome(d, 4) - 3.0 * np.exp(-(t / .28) ** 2), -99), COP * 1.1, .28); k = (np.abs(t) < .16) & (d < -3); C[k] = (.25, .7, .08); P[k] = (.4, 0, 1.0)
 
-def build(down):
-    carve(); buttons(down); loose()
+def build(down, light=None):
+    carve(); buttons(down, light or ('down' if down else 'on')); loose()
     hollow = np.clip((blur(H, 5) - H) / 6, 0, 1); edge = np.clip((H - blur(H, 1.6)) / 1.4, 0, 1); C2 = C * (1 - .65 * hollow[..., None]) * (1 + .5 * edge[..., None]) * (1 + .1 * N1 + .07 * N2 + .05 * N3)[..., None]
     rust = np.clip(N1 * .5 + N2 * .35 - .55, 0, 1)[..., None] * (P[..., 1:2] > .5); C2 = C2 * (1 - .55 * rust) + np.array((.16, .07, .03)) * .55 * rust; R = np.clip(P[..., 0] + .1 * N2 * .5 + .3 * rust[..., 0] + .15 * hollow, .08, 1); h, w = X.shape
     scr = (N3 > 2.4) * .25; Z = H + N2 * .08 - scr
@@ -143,8 +164,13 @@ el[0].position = 0; el[0].color = (.20, .10, .07, 1); el[1].position = 1; el[1].
 for ps, c in ((.34, (.10, .05, .06, 1)), (.47, (.05, .05, .08, 1)), (.60, (.16, .18, .26, 1)), (.74, (1.0, .98, .95, 1)), (.84, (.9, .92, 1, 1)), (.90, (.25, .3, .45, 1))): q = el.new(ps); q.color = c
 nt.links.new(tc.outputs['Generated'], sp.inputs[0]); nt.links.new(sp.outputs[1], mr.inputs['Value']); nt.links.new(mr.outputs[0], ra.inputs[0]); nt.links.new(ra.outputs[0], bg.inputs[0])
 
+if 'deck' in WANT:                                     # the glow goes along as alpha
+    bx, by, bw, bh = DECK; ss = 4; cam.data.ortho_scale = bw; cam.location = (bx + bw / 2, -(by + bh / 2), 400); sc.render.resolution_x, sc.render.resolution_y = bw * ss, bh * ss; sheet = []
+    for light in ('off', 'on', 'hot', 'down'):
+        build(light == 'down', light); f = os.path.join(RAW, f'deck_{light}.png'); shoot(f); a = shrink(load(f), ss)[..., :3]; g = P[by * S:(by + bh) * S, bx * S:(bx + bw) * S, 2].reshape(bh, S, bw, S).mean((1, 3)); store(os.path.join(OBJ, f'deck_{light}.png'), np.dstack([a, np.clip(g * .42, 0, 1)])); sheet.append(a)
+    store(os.path.join(OBJ, 'deck.png'), np.repeat(np.repeat(np.vstack(sheet), 4, 0), 4, 1)); print('DECK OK')
 for down, out in ((False, 'skin'), (True, 'skin_down')):
-    if DRAFT and down: break
+    if 'deck' in WANT or DRAFT and down: break
     build(down); shoot(os.path.join(RAW, out + '.png')); a = shrink(load(os.path.join(RAW, out + '.png')), S)
     # cut the screens out; the lip leaves a shadow on the glass
     al = np.ones(a.shape[:2]); yy, xx = np.mgrid[0:HH + EXTRA, 0:WW] + .5; rgb = a[..., :3].copy()
@@ -153,7 +179,7 @@ for down, out in ((False, 'skin'), (True, 'skin_down')):
         d, d2 = f(0, 0), f(3, 5); k = np.clip(-d, 0, 1); sh = np.clip(.75 * np.exp(-np.maximum(-d2, 0) / 3.2), 0, .75); al = al * (1 - k) + k * sh; rgb *= (1 - k)[..., None]
     store(os.path.join(OBJ, out + '.png'), np.dstack([rgb, al]))
 t = '// Written by tools/skin.py. Where everything is on the chassis, in pixels of the 960 x 540 window.\n#pragma once\nstruct Box { int x, y, w, h; };\n'
-t += ''.join(f'static const Box S_{n} = {{{b[0]}, {b[1]}, {b[2]}, {b[3]}}};\n' for n, b in SCREENS.items())
+t += ''.join(f'static const Box S_{n} = {{{b[0]}, {b[1]}, {b[2]}, {b[3]}}};\n' for n, b in {**SCREENS, 'DECK': DECK}.items())
 allb = {**BUTTONS, **{n: (c[0] - c[2], c[1] - c[2], 2 * c[2], 2 * c[2]) for n, c in ROUND.items()}}
 t += 'enum { ' + ', '.join('B_' + n for n in allb) + ', B_COUNT };\nstatic const Box BTN[B_COUNT] = {' + ', '.join('{%d, %d, %d, %d}' % b for b in allb.values()) + '};\n'
 t += 'static const Box EQ_SLOT[5] = {' + ', '.join('{%d, %d, %d, %d}' % (c - w // 2, y, w, h) for c, y, w, h in SLOTS) + '};\n' + ''.join(f'static const Box H_{n} = {{{b[0]}, {b[1]}, {b[2]}, {b[3]}}};\n' for n, b in HSLOTS.items()) + ''.join(f'static const Box PART_{n} = {{{b[0]}, {b[1]}, {b[2]}, {b[3]}}};\n' for n, b in THUMBS.items())

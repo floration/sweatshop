@@ -33,6 +33,8 @@ def blur(a, s): p = 8; b = np.pad(a, ((p, p), (p, p), (0, 0)), mode='edge'); f =
 
 for n in ('skin', 'skin_down'):
     a = (np.clip(load(os.path.join(OBJ, n + '.png')), 0, 1) * 255 + .5).astype(np.uint8); d = a.copy(); d[:, 1:] = a[:, 1:] - a[:, :-1]; add(n, 0, a.shape[1], a.shape[0], d.transpose(2, 0, 1).tobytes())
+for n in ('off', 'on', 'hot', 'down'):                 # the big buttons in four lights, alpha = glow
+    a = (np.clip(load(os.path.join(OBJ, f'deck_{n}.png')), 0, 1) * 255 + .5).astype(np.uint8); d = a.copy(); d[:, 1:] = a[:, 1:] - a[:, :-1]; add('deck_' + n, 0, a.shape[1], a.shape[0], d.transpose(2, 0, 1).tobytes())
 for n in PLACE:
     a = blur(half('place_' + n)[..., :3], .8); y = np.linspace(-1, 1, a.shape[0])[:, None]; x = np.linspace(-1, 1, a.shape[1])[None]; a = np.clip(a * (.86 - .34 * np.clip((x * x + y * y) / 2, 0, 1))[..., None], 0, 1); indexed('bg_' + n, a, palette(a.reshape(-1, 3)))
 for n in WHO:

@@ -65,14 +65,21 @@ static void drawLog(const std::vector<Msg>& L, int y0, int y1) {      // newest 
 static int act[2]; static const char* actName[2]; static bool actOn[2]; static bool actClick[2]; static bool rndClick[3];
 static void offer(int k, const char* n, bool on = true) { actName[k] = n; actOn[k] = on; }
 static int held = -1;      // a button only counts when the press began on it
+static int lampId = -1; static float lampTo = 0;      // a swipe lights the button it stands for
+// The three glass buttons. Their symbols are part of the 3D render, which exists in four lights; this fades between them.
+static void lampButton(int id, bool on, bool hv, bool dn) {
+  static float lamp[3] = {0, 0, 0}; float& l = lamp[id - B_PASS]; float want = hv ? 2.f : on ? .86f + .14f * sinf(now_ * 2.2f - (id - B_PASS) * .9f) : 0.f; if (lampId == id) want = std::max(want, lampTo); l += (want - l) * (1 - expf(-gdt * (want > l ? 22.f : 9.f)));
+  const Pic *p0 = &art(l < 1 ? "deck_off" : "deck_on"), *p1 = &art(l < 1 ? "deck_on" : "deck_hot"); int t = (int)((l < 1 ? l : l - 1) * 256); t = std::max(0, std::min(256, t)); if (dn) { p0 = p1 = &art("deck_down"); t = 0; } if (p0->w != S_DECK.w || p1->w != S_DECK.w) return;
+  const Box& b = BTN[id]; float R = b.w / 2 + 8.f, cx = b.x + b.w / 2 - .5f, cy = b.y + b.h / 2 - .5f;
+  for (int y = std::max(S_DECK.y, (int)(cy - R)); y < std::min(S_DECK.y + S_DECK.h, (int)(cy + R) + 2); y++) for (int x = std::max(S_DECK.x, (int)(cx - R)); x < std::min(S_DECK.x + S_DECK.w, (int)(cx + R) + 2); x++) {
+    float d = R - sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy)); if (d <= 0) continue; int k = (y - S_DECK.y) * S_DECK.w + x - S_DECK.x; u32 u = p0->px[k], v = p1->px[k]; int g = ((int)(u >> 24) * (256 - t) + (int)(v >> 24) * t) >> 8; if (id == B_BEAM) g = g * 3 / 10; dot(x, y, mixc(u, v, t), (int)(std::min(1.f, d / 2) * 256), g);
+  }
+}
 static bool button(int id, const char* label, bool on, bool lit) {
   const Box& b = BTN[id]; bool rnd = id >= B_PASS; bool hv = over(b); if (rnd && hv) { int dx = IN_.x - b.x - b.w / 2, dy = IN_.y - b.y - b.h / 2; hv = dx * dx + dy * dy < b.w * b.w / 4; } hv = hv && on; if (hv) { hotNow = id; anyHot = true; } bool dn = hv && IN_.down; int o = dn ? 2 : 0;
-  if (dn) blit(art("skin_down"), b.x - 1, b.y - 1, b.x - 1, b.y - 1, b.w + 2, b.h + 2);
-  if (rnd) {
-    if (!on) { for (int y = 0; y < b.h; y++) for (int x = 0; x < b.w; x++) { int dx = x - b.w / 2, dy = y - b.h / 2; if (dx * dx + dy * dy < (b.w / 2 - 1) * (b.w / 2 - 1)) dot(b.x + x, b.y + y, 0x08080C, 150); } }
-    int cx = b.x + b.w / 2, cy = b.y + b.h / 2 + o; u32 c = hv ? 0xFFFFFF : 0xF0EAE0; int a = on ? 256 : 70, g = on ? hv ? 200 : 90 : 0;
-    for (int s = 1; s >= 0; s--) { u32 k = s ? 0x100808 : c; int gg = s ? 0 : g, y = cy + s, x = cx + s; if (id == B_PASS) for (int t = -2; t < 3; t++) { line(x - 9.f + t, y - 9.f, x + 9.f + t, y + 9.f, k, a, gg); line(x - 9.f + t, y + 9.f, x + 9.f + t, y - 9.f, k, a, gg); } else if (id == B_LIKE) drawHeart(x - 10, y - 8, k, 3, a, gg); else { rect(x - 9, y - 7, 19, 3, k, a, gg); rect(x - 5, y - 10, 11, 3, k, a, gg); for (int j = 0; j < 12; j += 2) line(x - 3.f - j * .6f, y - 2.f + j, x + 3.f + j * .6f, y - 2.f + j, k, a, gg); } }
-  } else if (label) { u32 c = !on ? 0x55555F : lit ? GRN : hv ? 0xD8FFC8 : BONE; int cx = b.x + b.w / 2, y = b.y + (b.h - 9) / 2 + o / 2 + 1; textC(cx, y + 1, label, 0x08080C); textC(cx, y, label, c, lit || hv ? 130 : 0); }
+  if (dn && !rnd) blit(art("skin_down"), b.x - 1, b.y - 1, b.x - 1, b.y - 1, b.w + 2, b.h + 2);
+  if (rnd) lampButton(id, on, hv, dn);
+  else if (label) { u32 c = !on ? 0x55555F : lit ? GRN : hv ? 0xD8FFC8 : BONE; int cx = b.x + b.w / 2, y = b.y + (b.h - 9) / 2 + o / 2 + 1; textC(cx, y + 1, label, 0x08080C); textC(cx, y, label, c, lit || hv ? 130 : 0); }
   else { u32 c = hv ? GRN : 0x1A0C08; int g = hv ? 140 : 0, x = b.x + 3, y = b.y + 2; if (id == B_MINI) rect(x, y + 5, 7, 2, c, 256, g); else if (id == B_FULL) { frame(x, y, 7, 7, c, 256, g); rect(x, y, 7, 2, c, 256, g); } else { line(x, y, x + 6.f, y + 6.f, c, 256, g); line(x, y + 6.f, x + 6.f, y, c, 256, g); line(x + 1.f, y, x + 6.f, y + 5.f, c, 256, g); } }
   if (hv && IN_.press) { held = id; sClick(); } return hv && IN_.rel && held == id;
 }
@@ -134,6 +141,7 @@ static void pageScan() {
     meter("SCANNER", "empty", -1); head("ALL QUIET"); para("You have seen everybody in range tonight. New faces come by every night, and those you passed on come around again.", GRN); para("Talk to somebody on your list, take them out, or press SLEEP.", GRN); return;
   }
   int i = GM.queue[0]; const Being& b = CAST[i]; if (!slideAct) { if (over(S_VIEW)) { anyHot = true; if (IN_.press) dragX0 = IN_.x; } if (dragX0 >= 0) { slide = (float)(IN_.x - dragX0); if (!IN_.down) { dragX0 = -1; if (slide > 80) act_(1); else if (slide < -80) act_(0); } } else slide *= powf(.0001f, gdt); }
+  if (slideAct) { lampId = slideAct == 1 ? B_PASS : slideAct == 2 ? B_LIKE : B_BEAM; lampTo = 2; } else if (dragX0 >= 0 && fabsf(slide) > 8) { lampId = slide > 0 ? B_LIKE : B_PASS; lampTo = 1 + std::min(1.f, fabsf(slide) / 80); }
   if (GM.queue.size() > 1 && fabsf(slide) > 1) { const Being& n = CAST[GM.queue[1]]; clipTo(S_VIEW); blit(art(std::string("bg_") + PLACE_ID[n.home]), S_VIEW.x, S_VIEW.y, 0, 0, -1, -1, 110); blit(art(std::string(n.id) + "_idle"), S_VIEW.x, S_VIEW.y, 0, 0, -1, -1, 110); noClip(); } else if (fabsf(slide) > 1) rect(S_VIEW.x, S_VIEW.y, S_VIEW.w, S_VIEW.h, 0);
   portrait(i, b.home, (int)slide, false); clipTo(S_VIEW); int a = (int)std::min(256.f, fabsf(slide) * 3); if (a > 30) { const char* s = slideAct == 3 ? "BEAMED" : slide > 0 ? "LIKE" : "NOPE"; u32 c = slideAct == 3 ? CYA : slide > 0 ? GRN : RED; int x = S_VIEW.x + 156 + (int)slide; int w = textW(s, 4); rect(x - w / 2 - 10, S_VIEW.y + 34, w + 20, 52, 0x050805, a / 2); frame(x - w / 2 - 10, S_VIEW.y + 34, w + 20, 52, c, a, 150); textC(x, S_VIEW.y + 42, s, c, 160, 4, a); } noClip();
   char t[80]; snprintf(t, sizeof t, "%d in range", (int)GM.queue.size()); meter(b.name, t, -1); text(S_NAME.x + 9, S_NAME.y + 21, b.kind, GRN, 70);
@@ -231,7 +239,7 @@ static void pageGala() {
 }
 
 static void frameApp(float dt) {
-  gdt = dt; now_ += dt; hotNow = -1; anyHot = false; talkUpdate(dt); spectrum(dt); noClip(); for (int i = 0; i < WW * HH; i++) PX[i] = 0; actName[0] = actName[1] = 0; actOn[0] = actOn[1] = false; ty = S_TEXT.y + 10; scan(S_TEXT); smallScreens(); int was = tab;
+  gdt = dt; now_ += dt; hotNow = -1; lampId = -1; anyHot = false; talkUpdate(dt); spectrum(dt); noClip(); for (int i = 0; i < WW * HH; i++) PX[i] = 0; actName[0] = actName[1] = 0; actOn[0] = actOn[1] = false; ty = S_TEXT.y + 10; scan(S_TEXT); smallScreens(); int was = tab;
   switch (tab) { case T_SCAN: pageScan(); break; case T_CHAT: pageChat(); break; case T_DATE: pageDate(); break; case T_ME: pageMe(); break; case T_SLEEP: pageSleep(); break; case T_HELP: pageHelp(); break; case T_ALBUM: pageAlbum(); break; case T_MATCH: pageMatch(); break; case T_GALA: pageGala(); break; }
   if (tab != was) { actName[0] = actName[1] = 0; actOn[0] = actOn[1] = false; } list(); actClick[0] = actClick[1] = false; noClip(); blit(art("skin"), 0, 0, 0, 0, WW, HH);
   for (int y = 0; y < 24; y++) for (int x = 380; x < 586; x++) { u32& p = PX[y * WW + x]; int g = p >> 8 & 255, r = p >> 16 & 255; if (g > 130 && g > r + 50) p = (p & 0xFFFFFF) | 110u << 24; }      // the name is a lamp
