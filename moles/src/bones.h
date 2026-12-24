@@ -11,17 +11,26 @@ static void ribs(int x, int n, float size, int face, uint32_t& s) {   // ribs of
         for (float t = 0; t < 1; t += 0.008f) { float an = t * 2.3f, px = ox + face * (1 - cosf(an)) * R * 0.42f * w, py = CY + 12 - sinf(an) * R - t * 6, r = 3.6f * (1 - t * 0.72f); if (k & 1) r *= 0.8f; ball(a, px, py, r, BONE_RAMP, 6, k & 1 ? -0.30f : -0.16f); } }
     a.outline(L_PLANT, TK(0)); a.stamp(x - CX, g - CY, true);
 }
-static void smallSkull(int x, uint32_t& s) { const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .85f, 1.25f)), 6, .05f); }
-static void grave(int x, int kind, uint32_t& s) {   // the stone, and what has gathered at its foot
-    g_plants.push_back(x); standRelic(g_tomb[kind * 2 + (xrand(s) & 1)], x, g_surf[x], kind == T_HAND ? 6 : 5, kind == T_HAND ? .03f : .06f);
-    if (kind != T_HAND) for (int k = xrand(s) % 4, i = 0; i < k; i++) smallSkull(x + (xrand(s) & 1 ? 1 : -1) * (int)frange(s, 14, 32), s);
+// Who stands where, so that nothing grows out of anything else. Skulls may lie in heaps and at the foot of a stone; hands,
+// trees, ribs and big skulls want their ground for themselves.
+enum { ST_SKULL, ST_STONE, ST_ALONE }; struct Stand { int x, r, kind; }; static std::vector<Stand> g_stand;
+static bool standsClear(const Stand& a, const Stand& b) { return abs(a.x - b.x) >= a.r + b.r || (a.kind == ST_SKULL && b.kind == ST_SKULL) || (a.kind + b.kind == ST_SKULL + ST_STONE); }
+static bool claim(int x, int r, int kind) { Stand a = { x, r, kind }; if (x < 60 || x > WW - 60) return false; for (auto& b : g_stand) if (!standsClear(a, b)) return false; g_stand.push_back(a); return true; }
+static void smallSkull(int x, uint32_t& s) {
+    if (!claim(x, 13, ST_SKULL)) return; const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .85f, 1.25f)), 6, .05f); }
+static bool grave(int x, int kind, uint32_t& s) {
+    if (!claim(x, kind == T_HAND ? 25 : 17, kind == T_HAND ? ST_ALONE : ST_STONE)) return false;
+    g_plants.push_back(x); standRelic(g_tomb[kind * 2 + (xrand(s) & 1)], x, g_surf[x], kind == T_HAND ? 6 : 5, kind == T_HAND ? .03f : .06f); return true;
+}
+static void heap(int x, uint32_t& s) {   // what has gathered at the foot of a stone
+    for (int k = xrand(s) % 4, i = 0; i < k; i++) smallSkull(x + (xrand(s) & 1 ? 1 : -1) * (int)frange(s, 14, 32), s);
 }
 static void branch(Canvas& a, float x, float y, float an, float len, float r, int depth, uint32_t& s) {
     for (float t = 0; t < len; t += 0.7f) { x += cosf(an) * 0.7f; y += sinf(an) * 0.7f; an += frange(s, -0.09f, 0.09f); float q = r * (1 - t / len * 0.45f); if (q > 0.9f) ball(a, x, y, q, STONE_RAMP, 5, -0.12f); else a.set((int)x, (int)y, TK(2), L_PLANT); }
     if (depth) for (int k = 0; k < 2 + (depth > 2); k++) branch(a, x, y, an + frange(s, 0.35f, 0.85f) * (k & 1 ? 1 : -1), len * frange(s, 0.55f, 0.8f), r * 0.55f, depth - 1, s);
 }
 static void deadTree(int x, uint32_t& s) { g_plants.push_back(x); Canvas a(161, 140); branch(a, 80, 128, -PI / 2 + frange(s, -0.15f, 0.15f), 32, 4.6f, 3, s); for (int i = -3; i <= 3; i++) for (int j = 0; j < 12; j++) a.set(80 + i, 126 + j, TK(i < 0 ? 3 : 2), L_PLANT); a.outline(L_PLANT, TK(0)); a.stamp(x - 80, g_surf[x] - 122, true); }
-static void bigSkull(int x, int i, uint32_t& s) { g_plants.push_back(x); const Relief& r = g_big[i % BIGS]; int low = g_surf[x], reach = (int)(r.size * .9f); for (int k = -reach; k <= reach; k++) low = tmax(low, (int)g_surf[tclamp(x + k, 0, WW - 1)]); standRelic(r, x, low - (int)(r.size * (i % BIGS % 3 == 1 ? .86f : 1.2f)), 6, .045f); smallSkull(x + (xrand(s) & 1 ? 44 : -44), s); }   // without a jaw it sits deeper
+static void bigSkull(int x, int i) { g_plants.push_back(x); const Relief& r = g_big[i % BIGS]; int low = g_surf[x], reach = (int)(r.size * .9f); for (int k = -reach; k <= reach; k++) low = tmax(low, (int)g_surf[tclamp(x + k, 0, WW - 1)]); standRelic(r, x, low - (int)(r.size * (i % BIGS % 3 == 1 ? .86f : 1.2f)), 6, .045f); }   // without a jaw it sits deeper
 
 // ---- things lying in the soil: 0 bone, 1 skull, 2 cogwheel, 3 spine, 4 ammonite ----
 static void fossil(int kind, int x, int y, uint32_t& s) {
@@ -45,11 +54,17 @@ static void buryBones(uint32_t& s) {
     }
 }
 static void graveyard(uint32_t& s) {
-    for (int i = 0; i < 15; i++) {
+    g_stand.clear(); g_stand.push_back({ WW / 2, 14, ST_ALONE });   // where you start
+    struct Main { int x, k; }; std::vector<Main> main_; for (int i = 0; i < 15; i++) {
         int x = 150 + i * 116 + xrand(s) % 50; if (x > WW - 120) break; if (abs(x - WW / 2) < 45) continue; int lo = 9999, hi = 0; for (int q = -16; q <= 16; q += 8) { lo = tmin(lo, g_surf[x + q]); hi = tmax(hi, g_surf[x + q]); }
         enum { RIBS = TOMBS, TREE, SKULL }; static const signed char PLAN[15] = { T_ROUND, TREE, T_CELTIC, SKULL, T_GOTHIC, T_REAPER, T_LATIN, TREE, T_ROUND, SKULL, T_CELTIC, T_GOTHIC, T_HAND, RIBS, T_LATIN }; int k = PLAN[i]; if (hi - lo > 26 && k > T_HAND) k = T_LATIN;
-        if (k == RIBS) ribs(x, 5 + xrand(s) % 2, frange(s, 50, 66), xrand(s) & 1 ? 1 : -1, s); else if (k == TREE) deadTree(x, s); else if (k == SKULL) bigSkull(x, i, s); else grave(x, k, s);
-        // between them: a hand, a smaller stone, loose skulls
-        int q = x + 56 + (int)(xrand(s) % 12), w = xrand(s) % 5; if (q > WW - 110 || abs(q - WW / 2) < 60 || k == RIBS || k == TREE) continue; if (!w) grave(q, T_HAND, s); else if (w == 1) grave(q, xrand(s) & 1 ? T_LATIN : T_GOTHIC, s); else for (int n = 0; n < w - 1; n++) smallSkull(q + n * 13 - 10, s);
+        if (k < RIBS) { if (!grave(x, k, s)) continue; }
+        else { if (!claim(x, k == RIBS ? 66 : k == TREE ? 32 : (int)(g_big[i % BIGS].size * .95f) + 2, ST_ALONE)) continue; if (k == RIBS) ribs(x, 5 + xrand(s) % 2, frange(s, 50, 66), xrand(s) & 1 ? 1 : -1, s); else if (k == TREE) deadTree(x, s); else bigSkull(x, i); }
+        main_.push_back({ x, k });
+    }
+    // between them, where there is room left: a hand, a smaller stone, loose skulls
+    for (auto& m : main_) {
+        int q = m.x + 56 + (int)(xrand(s) % 12), w = xrand(s) % 5, k = xrand(s) & 1 ? T_LATIN : T_GOTHIC; if (m.k < T_HAND) heap(m.x, s); else if (m.k == T_HAND + 3) smallSkull(m.x + (xrand(s) & 1 ? 48 : -48), s);
+        if (q > WW - 110 || abs(q - WW / 2) < 60) continue; if (w < 2) { int at = q; for (int t = 0; t < 7; t++) { at = q + (t & 1 ? -1 : 1) * (t + 1) / 2 * 7; if (grave(at, w ? k : T_HAND, s)) break; } } else for (int n = 0; n < w - 1; n++) smallSkull(q + n * 13 - 10, s);
     }
 }
