@@ -49,6 +49,7 @@ CONTROLS
   1-9 or wheel      pick a weapon or tool
   W S               shorten / lengthen the rope
   Esc               pause          F11 or Alt+Enter   full screen          F1   dev panel (spider theme)
+  The mouse stays inside the window while you play; pausing or alt-tab sets it free.
 
 WEAPONS
   1 Pepper Gun      five pellets, hold to keep firing      4 Drill Rocket   bores through the ground, then explodes
@@ -93,6 +94,8 @@ THE LOOK
   The spider theme uses none of that: its soil (src\dirt.h) is clods, cracks, stains and grit made from bent noise and lit
   from the upper left, with roots, bones, skulls, nerves, maggot holes, mouths, eyes and faces buried in it, and giant
   faces and skulls in the back walls of the caves. SOIL sets the dirt of each layer, HORROR how much of what lies in it.
+  DREAD does the same for the big things: choirs of screaming skulls, heads clawed by their own hands, reaching arms, flesh
+  full of eyes, round mouths, curled up bodies, winged eyes and entrails. One of each: test_results\91_dread0-2.png.
   Soil you haven't been near is black there, with pulsing veins.
 
 BUILDING

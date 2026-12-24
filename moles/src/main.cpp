@@ -39,6 +39,12 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcA(h, m, w, l);
 }
 
+// While playing, the mouse can't leave the window. Menus, alt-tab and minimizing set it free. The self-test never gets here
+static void lockCursor() {
+    static bool locked = false; bool want = g_mode == M_PLAY && GetForegroundWindow() == g_wnd && !IsIconic(g_wnd); if (!want) { if (locked) ClipCursor(0); locked = false; return; }
+    RECT r, now; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); if (!GetClipCursor(&now) || !EqualRect(&r, &now)) ClipCursor(&r); locked = true;
+}
+
 static void startGame() { newGame(g_seed); g_mode = M_PLAY; }
 static void nextSeed() { g_seed = g_seed * 1103515245u + 12345u + GetTickCount(); }
 static bool button(int y, const char* s) {
@@ -87,6 +93,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_seed = (uint32_t)t0.QuadPart | 1; newGame(g_seed); ShowWindow(g_wnd, SW_SHOW); double acc = 0, time = 0; Input in; bool fromMenu = false;
     while (!g_quit) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
+        lockCursor();
         if (IsIconic(g_wnd)) { Sleep(20); QueryPerformanceCounter(&t0); continue; }
         QueryPerformanceCounter(&t1); double dt = tmin(0.1, (double)(t1.QuadPart - t0.QuadPart) / f.QuadPart); t0 = t1; time += dt; acc += dt;
         if (g_mode == M_DEV) { if (g_hit[VK_F1] || g_hit[VK_ESCAPE]) { g_mode = g_backDev; if (g_devDirty) devSave(); g_devDirty = false; g_hit[VK_ESCAPE] = false; } }
@@ -113,5 +120,5 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         memset(g_hit, 0, sizeof g_hit); g_lmbHit = g_lmbUp = false; g_wheel = 0;
         vkPresentFrame();
     }
-    if (V.dev) vkDeviceWaitIdle(V.dev); audioQuit(); return 0;
+    ClipCursor(0); if (V.dev) vkDeviceWaitIdle(V.dev); audioQuit(); return 0;
 }

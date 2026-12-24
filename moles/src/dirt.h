@@ -83,16 +83,81 @@ static void burrow(int x, int y, float r, bool maggot, uint32_t& s) {   // a hol
     int R = (int)r + 2; for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { float d = sqrtf((float)(i * i) + j * j * 1.3f); if (d < r) put(x + i, y + j, 0); else if (d < r + 1.3f) put(x + i, y + j, j > 0 ? 3 : 1); }
     if (maggot) { std::vector<Pt> p; float a = frange(s, -2.4f, -.7f); for (int i = 0; i < 6; i++) p.push_back({ x + cosf(a) * i, y + 1 + sinf(a) * i + sinf(i * .9f), 1.1f }); tube(p, 4); }
 }
-static void maw(int x, int y, float w, float h, float tilt, uint32_t& s) {   // a mouth in the wall, all teeth
-    for (int i = (int)-w - 3; i <= (int)w + 3; i++) { float u = i / w, in = 1 - u * u, half = in > 0 ? h * sqrtf(in) : 0; int cy = y + (int)floorf(i * tilt + sinf(u * 3) * 1.5f), H1 = (int)half;
-        for (int j = -H1 - 3; j <= H1 + 3; j++) { int e = abs(j) - H1; if (in <= 0 && abs(j) > 1) continue; put(x + i, cy + j, e > 1 ? (in > .15f && !(hash2(x + i, y + j) & 1) ? 3 : 2) : e > 0 ? 1 : 0); }
+static void tone(int x, int y, float v, int top) { put(x, y, tclamp((int)floorf(v * (top + .6f) + rough(x, y) * .8f), 0, top)); }
+// Flesh with eyes in it: n of them from big down to tiny, and skin that folds around every one like the grain of wood
+// around a knot. With n = 1 it is a single eye
+static void eyeMass(int x, int y, float R, float big, int n, uint32_t& s) {
+    struct Eye { float x, y, r, c, n, lx, ly, open; }; std::vector<Eye> e; float gx = frange(s, -.32f, .32f), gy = frange(s, -.18f, .28f);   // they all look the same way
+    for (int t = 0; t < 500 && (int)e.size() < n; t++) {
+        float r = big * (e.empty() ? 1.f : t < 160 ? frange(s, .40f, .85f) : frange(s, .16f, .5f)), a = frange(s, 0, TAU), d = e.empty() ? 0 : sqrtf(frand(s)) * R * .82f, b = frange(s, -.6f, .6f); Eye k = { cosf(a) * d * 1.25f, sinf(a) * d * .8f, tmax(r, 2.f), cosf(b), sinf(b), gx + frange(s, -.08f, .08f), gy + frange(s, -.08f, .08f), frange(s, .62f, .98f) };
+        bool ok = true; for (auto& o : e) if (sqrtf((o.x - k.x) * (o.x - k.x) + (o.y - k.y) * (o.y - k.y)) < (o.r + k.r) * 1.18f + 1) ok = false; if (ok) e.push_back(k);
     }
-    for (int side = -1; side <= 1; side += 2) for (float i = -w * .86f; i < w * .86f;) { int tw = 2 + (int)(xrand(s) % 2); float u = i / w, half = h * sqrtf(1 - u * u); int cy = y + (int)floorf(i * tilt + sinf(u * 3) * 1.5f), tl = (int)(half * frange(s, .45f, .95f)) + 1; if (xrand(s) % 7) for (int t = 0; t < tl; t++) for (int q = 0; q < tw - (t > tl * 2 / 3); q++) put(x + (int)i + q, cy + side * ((int)half - t), t == 0 ? 2 : q ? 4 : 5); i += tw + 1; }
+    int W1 = (int)(R * 1.45f), H1 = (int)(R * 1.05f); uint32_t seed = xrand(s) & 4095;
+    for (int j = -H1; j <= H1; j++) for (int i = -W1; i <= W1; i++) {
+        int X = x + i, Y = y + j; float edge = sqrtf(i * i / (R * R * 1.9f) + j * j / (R * R)) + (g_cloud[(Y * 2) & DM][(X * 2) & DM] - 128) / 700.f; if (edge > 1 || (1 - edge) * 4.5f < rough(X, Y)) continue;
+        const Eye* k = nullptr; float q = 1e9f; for (auto& o : e) { float d = sqrtf((i - o.x) * (i - o.x) + (j - o.y) * (j - o.y)) - o.r; if (d < q) { q = d; k = &o; } } if (!k) continue;
+        float u = ((i - k->x) * k->c + (j - k->y) * k->n) / k->r, v = (-(i - k->x) * k->n + (j - k->y) * k->c) / k->r, lid = 1 - u * u / 1.5f, up = -1.02f * k->open * lid, lo = .90f * k->open * lid;
+        if (v > up && v < lo && lid > 0) {   // the ball
+            float dx = u - k->lx, dy = v - k->ly, d = sqrtf(dx * dx + dy * dy), an = atan2f(dy, dx), w;
+            if (d < .19f) w = 0; else if (d < .46f) w = d > .40f ? .05f : .30f + .30f * vnoise(an * 5 + 40, d * 2, seed); else { w = 1.02f - (u * u + v * v) * .38f - (u + v) * .10f; float vein = fabsf(vnoise(an * 4.5f + 40 + sinf(d * 9) * .3f, d * 1.4f + 9, seed + 1) * 2 - 1); if (k->r > 4 && vein < .13f && d > .6f) w *= .5f; }
+            if (v < up + .30f) w *= .45f; if (k->r > 5 && (dx + .13f) * (dx + .13f) + (dy + .15f) * (dy + .15f) < .007f) w = 1.2f; tone(X, Y, w, 6); continue;
+        }
+        float rim = lid > 0 ? tmin(fabsf(v - up), fabsf(v - lo)) * k->r : q + 1; if (rim < 1.1f) { put(X, Y, 0); continue; }
+        // skin. The folds run along lines of equal distance, bent a little
+        float f = q + (g_cloud[(Y * 2 + 60) & DM][(X * 2) & DM] - 128) / 40.f, fold = cosf(f * 1.75f), light = -((i - k->x) * .55f + (j - k->y) * .75f) / (k->r + q + 1); tone(X, Y, .34f + fold * .17f + light * .20f * (fold > 0 ? 1 : .4f) - (q > 7 ? .06f : 0), 4);
+    }
 }
-static void eye(int x, int y, float r, uint32_t& s) {   // half open, veined, looking somewhere
-    float lx = frange(s, -.35f, .35f) * r, ly = frange(s, -.1f, .3f) * r; int R = (int)r + 3;
-    for (int j = -R; j <= R; j++) for (int i = -R - 2; i <= R + 2; i++) { float u = i / (r * 1.35f), lid = r * .75f * (1 - u * u), d = sqrtf((i - lx) * (i - lx) + (j - ly) * (j - ly)); if (fabsf(u) > 1.15f) continue;
-        if (j > -lid * .7f && j < lid) put(x + i, y + j, d < r * .22f ? 0 : d < r * .5f ? 2 : (hash2(x + i, (y + j) / 2) & 7) == 0 ? 3 : i + j > r * .7f ? 4 : 6); else if (j > -lid * .7f - 2.5f && j < lid + 2) put(x + i, y + j, j < 0 ? (j > -lid * .7f - 1.2f ? 0 : 3) : 1); }
+// A round mouth with rows of teeth that all point in, in puckered skin
+static void gullet(int x, int y, float a, float b, float ang, uint32_t& s) {
+    uint32_t h = xrand(s) & 4095; float ca = cosf(ang), sa = sinf(ang), n = floorf((a + b) * PI / 5.2f); int R = (int)(tmax(a, b) * 1.75f);
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        float u = (i * ca + j * sa) / a, v = (-i * sa + j * ca) / b, an = atan2f(v, u), q = sqrtf(u * u + v * v) * (1 + (vnoise(cosf(an) * 1.6f + 9, sinf(an) * 1.6f + 9, h) - .5f) * .42f), px = tmin(a, b); int X = x + i, Y = y + j; float up = -(i * .6f + j * .8f) / R;
+        if (q > 1) { float out = (q - 1) * px; if (q > 1.7f || (1.7f - q) * 2.6f < rough(X, Y)) continue; if (out < 1.2f) { put(X, Y, 1); continue; } float pucker = vnoise(an * n * .35f + 40, q * 1.5f, h + 1); tone(X, Y, .30f + cosf(out * 1.5f + pucker * 2.5f) * .15f + pucker * .16f - up * .22f, 4); continue; }
+        float w = tmax(0.f, q - .55f) * .35f + (cosf(q * px * 1.3f) > .75f ? .16f * q : 0);   // the throat
+        for (int row = 1; row >= 0; row--) {
+            float root = row ? .60f : 1.f, t = (an / TAU + 1) * n + row * .5f, c = floorf(t), f = t - c - .5f; uint32_t k = hash2((int)c % (int)n + (int)h, row); float l = (row ? .24f : .46f) * (.55f + (k & 7) * .09f), z = (root - q) / l; if (z < 0 || z > 1 || k % 9 == 0) continue; f += ((k >> 4 & 3) - 1.5f) * .10f * z;
+            if (fabsf(f) < .47f * (1 - z * z * .9f)) w = (row ? .48f : .84f) - f * .5f - (z < .18f ? .35f : 0); else if (!row && fabsf(f) < .62f * (1 - z * z * .9f)) w = .02f;
+        }
+        tone(X, Y, w, 5);
+    }
+}
+// Something modeled in relics.h, half swallowed: shadow all around it, earth washed over it, gone where it goes deeper
+static void bury(const Relief& r, int x, int y, float ang, bool flip, int top, int cover, bool sink) {
+    float ca = cosf(ang), sa = sinf(ang); int R = (int)sqrtf((float)(r.w * r.w + r.h * r.h)) + 6; auto at = [&](int i, int j) { float u = i * ca + j * sa, v = -i * sa + j * ca; if (flip) u = -u; return r.at((int)floorf(u + r.cx + .5f), (int)floorf(v + r.cy + .5f)); };
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        float deep = -i * sa + j * ca + r.cy, side = i * ca + j * sa; if (deep < -7 || deep > r.h + 7 || fabsf(side) > r.w * .5f + 9) continue;
+        int X = x + i, Y = y + j; float v = at(i, j), low = sink ? (deep / r.h - .62f) * 2.6f : 0; if (low > 0 && low > rough(X, Y)) continue; bool dirt = g_cloud[(Y * 3 / 2 + 31) & DM][(X * 3 / 2) & DM] < cover;
+        if (v >= 0 && !dirt) { put(X, Y, relicShade(v, X, Y, top, .045f, true)); continue; }
+        if (v >= 0) continue; float shade = 0; for (int k = 1; k <= 3 && !shade; k++) for (int q = 0; q < 8; q++) { static const int DX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 }, DY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }; if (at(i + DX[q] * k * k * 2 / 3 + DX[q] * (k == 1), j + DY[q] * k * k * 2 / 3 + DY[q] * (k == 1)) >= 0) { shade = 1.25f - k * .30f; break; } }
+        if (shade > rough(X, Y) && X >= 0 && Y >= 0 && X < WW && Y < WH) put(X, Y, shade > .9f ? 0 : tmax(0, shadeOf(g_col[Y][X]) - 2));
+    }
+}
+static const Relief& deadOne(int from, int n, uint32_t& s) { return g_dead[from + xrand(s) % n]; }
+static void choir(int x, int y, uint32_t& s) {   // a black pit full of them, all screaming
+    float R = frange(s, 34, 52); int n = 6 + xrand(s) % 6; for (int j = (int)-R - 12; j <= R + 12; j++) for (int i = (int)(-R * 1.5f) - 12; i <= R * 1.5f + 12; i++) { float q = sqrtf(i * i / (R * R * 2.1f) + j * j / (R * R)) + (g_cloud[(y + j) & DM][(x + i) & DM] - 128) / 260.f; if ((1.12f - q) * 3.2f > rough(x + i, y + j)) put(x + i, y + j, (hash2(x + i, y + j) & 31) == 0); }
+    for (int k = 0; k < 16; k++) { int cx = x + (int)(frange(s, -1.2f, 1.2f) * R), l = (int)frange(s, 12, 46), y0 = y + (int)(R * .55f); for (int j = 0; j < l; j++) { put(cx, y0 + j, 0); if (j < l / 2) put(cx + 1, y0 + j, 0); } }   // it runs down
+    std::vector<Pt> at; for (int t = 0; t < 200 && (int)at.size() < n; t++) { Pt p = { frange(s, -1.05f, 1.05f) * R, frange(s, -.72f, .50f) * R, 0 }; bool ok = true; for (auto& o : at) if (fabsf(o.x - p.x) < 21 && fabsf(o.y - p.y) < 25) ok = false; if (ok) at.push_back(p); }
+    std::sort(at.begin(), at.end(), [](const Pt& a, const Pt& b) { return a.y < b.y; }); for (auto& p : at) bury(deadOne(0, SCREAMS, s), x + (int)p.x, y + (int)p.y, frange(s, -.35f, .35f), xrand(s) & 1, 5, 40, true);
+}
+static void grasping(int x, int y, uint32_t& s) {   // several reach for the same thing
+    int n = 3 + xrand(s) % 4; for (int i = 0; i < n; i++) { float u = n > 1 ? i / (n - 1.f) * 2 - 1 : 0; bury(deadOne(SCREAMS + GRIPS, REACHES, s), x + (int)(u * 34 + frange(s, -6, 6)), y + (int)frange(s, -12, 12) + (int)(fabsf(u) * 10), u * .55f + frange(s, -.25f, .25f), xrand(s) & 1, 5, 58, true); }
+}
+static void feather(float x, float y, float a, float l, float w) { float c = cosf(a), n = sinf(a); for (float t = 0; t < l; t += .6f) { float u = t / l, h = w * sqrtf(sat(u * 5)) * sqrtf(sat((1 - u) * 2.2f)); for (float q = -h - 1; q <= h + 1; q += .6f) { int X = (int)floorf(x + c * t - n * q), Y = (int)floorf(y + n * t + c * q); if (fabsf(q) > h) { put(X, Y, 0); continue; } tone(X, Y, fabsf(q) < .5f ? .85f : (q * (c > 0 ? 1 : -1) < 0 ? .62f : .36f) - (sinf(t * 1.6f + fabsf(q) * 1.8f) > .55f ? .22f : 0) - u * .1f, 5); } } }
+static void seraph(int x, int y, uint32_t& s) {   // six wings and an eye. It fell a long way
+    float tilt = frange(s, -.4f, .4f), z = frange(s, .8f, 1.15f); static const float A[3] = { .62f, -.10f, -.85f }, L[3] = { 34, 50, 42 };
+    for (int w = 0; w < 3; w++) for (int e = -1; e <= 1; e += 2) { bool broken = !(xrand(s) & 3); float a = tilt + (e > 0 ? A[w] : PI - A[w]), bend = -e * .5f, l = L[w] * z * (broken ? .6f : 1);
+        for (int row = 0; row < 2; row++) for (int k = 11; k >= 0; k--) { float u = k / 11.f, px = x + cosf(a + bend * u) * l * .62f * u, py = y + sinf(a + bend * u) * l * .62f * u; if (xrand(s) % 9 == 0) continue; feather(px, py, a + e * (1.15f - u * 1.05f) + frange(s, -.06f, .06f), l * (row ? .28f : .50f + u * .40f), row ? 3.0f : 4.2f); }
+        std::vector<Pt> p; for (float u = 0; u <= 1; u += .02f) p.push_back({ x + cosf(a + bend * u) * l * .64f * u, y + sinf(a + bend * u) * l * .64f * u, 2.2f - u }); tube(p, 3); }
+    eyeMass(x, y, 15 * z, 9 * z, 1, s);
+}
+static void entrails(float x, float y, float r, float len, uint32_t& s) {   // thick coils, wet, ringed
+    std::vector<Pt> p; float a = frange(s, 0, TAU), c = 0, x0 = x, y0 = y; for (float t = 0; t < len; t += .7f) { c = c * .985f + frange(s, -.022f, .022f); float hx = x0 - x, hy = y0 - y, home = sqrtf(hx * hx + hy * hy); a += tclamp(c, -.13f, .13f); if (home > r * 6) a += .05f * (cosf(a) * hy - sinf(a) * hx > 0 ? 1 : -1); x += cosf(a) * .7f; y += sinf(a) * .7f; p.push_back({ x, y, r * (.86f + .14f * sinf(t * .8f / r)) * tmin(1.f, tmin(t, len - t) / 14 + .25f) }); }
+    // every pixel takes the light of the stretch of tube that is on top of it
+    int B = (int)(r * 9) + 14, S = 2 * B + 1; std::vector<float> best(S * S, 9.f); std::vector<int> own(S * S, -9999); std::vector<u8> k(S * S, 255);
+    for (int m = 0; m < (int)p.size(); m++) { const Pt& q = p[m]; int cx = (int)floorf(q.x - x0) + B, cy = (int)floorf(q.y - y0) + B, R = (int)q.r + 2; for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        int X = cx + i, Y = cy + j; if (X < 0 || Y < 0 || X >= S || Y >= S) continue; float d = sqrtf((float)(i * i + j * j)) / (q.r + .01f); if (d > 1 + 1.4f / q.r) continue; int o = Y * S + X; bool over = m - own[o] > (int)(r * 5); if (!over && d >= best[o]) continue; best[o] = d; own[o] = m;
+        float v = d > 1 ? 0 : .42f - (i * .5f + j * .75f) / q.r * .40f - d * d * .16f - (sinf(m * .7f * 1.3f) > .72f ? .16f : 0); int wx = X - B + (int)floorf(x0), wy = Y - B + (int)floorf(y0); if (d < 1 && (i * .5f + j * .75f) / q.r < -.38f && (i * .5f + j * .75f) / q.r > -.62f && (hash2(wx / 2, wy) & 3)) v = .95f; k[o] = (u8)tclamp((int)floorf(v * 5.6f + rough(wx, wy) * .7f), 0, 5); } }
+    for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) if (k[j * S + i] != 255) put(i - B + (int)floorf(x0), j - B + (int)floorf(y0), k[j * S + i]);
 }
 // A face pushed up from below: sockets, a nose, a mouth pulled open. It has no edge, it fades back into the dirt
 static void face(int x, int y, float r, float ang, bool wall) {
@@ -108,7 +173,7 @@ static void face(int x, int y, float r, float ang, bool wall) {
     }
 }
 static void wallSkull(int x, int y, float r, float ang) {   // the size of a house, scratched into the back of a cave
-    const Relief& m = g_big[hash2(x, y) % BIGS]; float k = m.size / r, ca = cosf(ang), sa = sinf(ang); int R = (int)(r * 2.3f);
+    uint32_t h = hash2(x, y); const Relief& m = h & 1 ? g_big[(h >> 1) % BIGS] : g_dead[SCREAMS + (h >> 1) % GRIPS]; if (!(h & 1)) r *= .8f; float k = m.size / r, ca = cosf(ang), sa = sinf(ang); int R = (int)(r * 3.4f);
     for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
         int X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= WW || Y >= WH || !g_back.get(X, Y)) continue; float u = (i * ca + j * sa) * k + m.cx, v = (-i * sa + j * ca) * k + m.cy, a = m.at((int)floorf(u), (int)floorf(v)); if (a < 0) continue;
         g_colBack[Y][X] = TK(a * 1.55f - .06f + (g_cloud[Y & DM][X & DM] - 128) / 420.f > rough(X, Y)); }
@@ -122,18 +187,32 @@ static void lostSkull(int x, int y, int which) {   // half swallowed by the dirt
 static const short HORROR[ZONES][8] = {
     { 150, 60, 14, 40, 0, 2, 10, 0 }, { 30, 130, 170, 20, 3, 2, 16, 0 }, { 60, 30, 14, 330, 14, 14, 14, 50 }, { 8, 620, 60, 10, 4, 0, 10, 0 }, { 200, 40, 20, 40, 5, 8, 22, 0 },
     { 0, 16, 10, 30, 5, 30, 16, 170 }, { 0, 40, 26, 50, 5, 3, 14, 120 }, { 14, 40, 20, 420, 10, 6, 14, 20 }, { 0, 50, 14, 60, 34, 40, 24, 260 }, { 20, 90, 44, 40, 12, 6, 30, 20 } };
+// and the big ones: choirs of screaming skulls, heads torn at by their own hands, reaching arms, flesh full of eyes, round
+// mouths, curled up bodies, winged eyes, entrails
+static const int DREADS = 8;
+static const u8 DREAD[ZONES][DREADS] = {
+    { 5, 7, 8, 3, 2, 9, 2, 2 }, { 9, 7, 9, 3, 4, 10, 2, 0 }, { 5, 6, 7, 10, 10, 5, 1, 11 }, { 11, 8, 9, 2, 2, 13, 2, 0 }, { 8, 9, 12, 7, 5, 8, 3, 5 },
+    { 4, 7, 7, 15, 6, 5, 4, 7 }, { 6, 9, 10, 6, 9, 6, 2, 7 }, { 6, 7, 7, 10, 12, 6, 1, 8 }, { 7, 9, 10, 11, 12, 7, 2, 12 }, { 11, 10, 13, 7, 7, 9, 4, 4 } };
+struct Spot { int kind; float x, y, r; }; static std::vector<Spot> g_dread;   // where they are, so that they leave each other room
 static void buryHorrors(uint32_t& s) {
+    g_dread.clear(); static const float ROOM[DREADS] = { 52, 42, 40, 42, 26, 38, 46, 30 };
     for (int z = 0; z < ZONES; z++) { const short* n = HORROR[z]; auto X = [&] { return (int)frange(s, 20, WW - 20.f); }; auto Y = [&] { return (int)frange(s, ZONE_TOP + z * ZONE_H - (z ? 0 : 90.f), (float)ZONE_TOP + (z + 1) * ZONE_H); };
         // several things in a heap rather than one by one all over
         auto heap = [&](int count, auto f) { while (count > 0) { int x = X(), y = Y(), k = 1 + xrand(s) % 7; for (int i = 0; i < k && count > 0; i++, count--) f(x + (int)frange(s, -34, 34), y + (int)frange(s, -20, 20)); } };
-        for (int i = 0; i < n[6]; i++) { int x = X(), y = Y(); face(x, y, frange(s, 20, 44), frange(s, -.5f, .5f), false); }
+        for (int i = 0; i < n[6]; i++) { int x = X(), y = Y(); float r = frange(s, 20, 44); face(x, y, r, frange(s, -.5f, .5f), false); g_dread.push_back({ -1, (float)x, (float)y, r * .9f }); }
+        for (int k = 0; k < DREADS; k++) for (int i = 0; i < DREAD[z][k]; i++) for (int t = 0; t < 30; t++) {
+            int x = X(), y = Y(); bool ok = !g_hard.get(x, y) && y > g_surf[x] + ROOM[k] * .7f; for (auto& o : g_dread) if (ok && fabsf(o.y - y) < 130 && sqrtf((o.x - x) * (o.x - x) + (o.y - y) * (o.y - y)) < o.r + ROOM[k]) ok = false; if (!ok) continue; g_dread.push_back({ k, (float)x, (float)y, ROOM[k] });
+            if (k == 0) choir(x, y, s); else if (k == 1) bury(deadOne(SCREAMS, GRIPS, s), x, y - 14, frange(s, -.45f, .45f), xrand(s) & 1, 5, 50, true); else if (k == 2) grasping(x, y, s); else if (k == 3) eyeMass(x, y, frange(s, 32, 50), frange(s, 11, 18), 12 + xrand(s) % 22, s);
+            else if (k == 4) { float a = frange(s, 12, 24); gullet(x, y, a, a * frange(s, .55f, 1), frange(s, 0, PI), s); } else if (k == 5) bury(deadOne(SCREAMS + GRIPS + REACHES, HUSKS, s), x, y, frange(s, -.7f, .7f), xrand(s) & 1, 5, 52, false); else if (k == 6) seraph(x, y, s); else entrails((float)x, (float)y, frange(s, 3.2f, 6.2f), frange(s, 150, 330), s);
+            break;
+        }
         for (int i = 0; i < n[7]; i++) { int x = X(), y = Y(); float a = z == 8 ? frange(s, -1.1f, -.5f) : frange(s, 0, TAU); tendril((float)x, (float)y, a, frange(s, 50, 150), z == 6 ? 1.2f : frange(s, .9f, 2.6f), z == 5 ? 4 : z == 8 ? 3 : 2, z == 6 ? .35f : .8f, z == 5 ? 3 : 1, s); }
         for (int i = 0; i < n[0]; i++) { int x = X(), y = Y(); tendril((float)x, (float)y, PI / 2 + frange(s, -.8f, .8f), frange(s, 40, 130), frange(s, .8f, 2.8f), 2, 1, 2, s); }
         heap(n[1], [&](int x, int y) { oldBone((float)x, (float)y, frange(s, 0, TAU), frange(s, 3, 13), frange(s, .8f, 1.7f), z == 3 ? 3 + (xrand(s) & 1) : 3); });
         heap(n[2], [&](int x, int y) { lostSkull(x, y, (int)(xrand(s) % SKULLS)); });
         heap(n[3], [&](int x, int y) { burrow(x, y, frange(s, 1.2f, z == 7 ? 5.5f : 3.6f), z == 2 && !(xrand(s) & 3), s); });
-        for (int i = 0; i < n[4]; i++) { int x = X(), y = Y(); maw(x, y, frange(s, 9, 24), frange(s, 4, 9), frange(s, -.4f, .4f), s); }
-        heap(n[5], [&](int x, int y) { eye(x, y, frange(s, 2.6f, 6), s); });
+        for (int i = 0; i < n[4]; i++) { int x = X(), y = Y(); float a = frange(s, 7, 14); gullet(x, y, a, a * frange(s, .4f, .9f), frange(s, -.6f, .6f), s); }
+        heap(n[5], [&](int x, int y) { float r = frange(s, 3, 7.5f); eyeMass(x, y, r * 1.9f, r, 1, s); });
     }
 }
 static void hauntCaves() {   // something huge looks out of the back wall of every cave

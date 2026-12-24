@@ -16,6 +16,7 @@ static inline float sdBox(V3 p, V3 c, V3 b, float r) { p = p - c; V3 q = { fabsf
 static inline float melt(float a, float b, float k) { float h = tmax(k - fabsf(a - b), 0.f) / k; return tmin(a, b) - h * h * k * .25f; }   // union with a soft seam
 static inline float carve(float a, float b, float k) { return -melt(-a, b, k); }                                                    // a without b
 
+static thread_local float t_tone = 1;   // a shape can set this for the point it was asked about: below 1 darker, above 1 it glows
 // scale: pixels per unit; cx, cy: where the origin lies. x right, y down, z toward the viewer
 template <class F> static Relief bake(int w, int h, float cx, float cy, float scale, float yaw, float pitch, float roll, int ss, F f) {
     Relief o; o.w = w; o.h = h; o.cx = cx; o.cy = cy; o.size = scale; o.v.assign(w * h, -1.f); float a = cosf(yaw), b = sinf(yaw), c = cosf(pitch), d = sinf(pitch), e = cosf(roll), g = sinf(roll);
@@ -23,10 +24,10 @@ template <class F> static Relief bake(int w, int h, float cx, float cy, float sc
     const V3 L = { -.56f, -.66f, .50f };
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         float sum = 0; int hit = 0; for (int s = 0; s < ss * ss; s++) {
-            V3 p = { (x + (s % ss + .5f) / ss - cx) / scale, (y + (s / ss + .5f) / ss - cy) / scale, 2.6f }; bool on = false; for (int k = 0; k < 60 && p.z > -2.6f; k++) { float t = sdf(p); if (t < .008f) { on = true; break; } p.z -= tmax(t * .8f, .006f); } if (!on) continue; hit++;
+            V3 p = { (x + (s % ss + .5f) / ss - cx) / scale, (y + (s / ss + .5f) / ss - cy) / scale, 2.6f }; bool on = false; for (int k = 0; k < 60 && p.z > -2.6f; k++) { float t = sdf(p); if (t < .008f) { on = true; break; } p.z -= tmax(t * .8f, .006f); } if (!on) continue; hit++; t_tone = 1; sdf(p); float tone = t_tone; if (tone > 1) { sum += 1; continue; }
             const float E = .02f; float n1 = sdf(p + V3{ E, -E, -E }), n2 = sdf(p + V3{ -E, -E, E }), n3 = sdf(p + V3{ -E, E, -E }), n4 = sdf(p + V3{ E, E, E }); V3 n = { n1 - n2 - n3 + n4, -n1 - n2 + n3 + n4, -n1 + n2 - n3 + n4 }; n = n * (1 / tmax(len3(n), 1e-5f));
             float ao = 1, sh = 1; for (int k = 1; k <= 4; k++) { float t = k * k * .035f; ao -= tmax(0.f, t - sdf(p + n * t)) * 1.5f / k; } ao = sat(ao); for (float t = .07f; t < 1.7f && sh > .02f;) { float q = sdf(p + n * .02f + L * t); sh = tmin(sh, sat(9 * q / t)); t += tclamp(q, .04f, .25f); }
-            float lit = .13f * ao + .13f * ao * tmax(0.f, n.z) + 1.05f * tmax(0.f, dot3(n, L)) * sh * (.35f + .65f * ao) + .08f * ao * tmax(0.f, n.x); sum += lit < .5f ? lit : .5f + (lit - .5f) * .62f;
+            float lit = .13f * ao + .13f * ao * tmax(0.f, n.z) + 1.05f * tmax(0.f, dot3(n, L)) * sh * (.35f + .65f * ao) + .08f * ao * tmax(0.f, n.x); sum += (lit < .5f ? lit : .5f + (lit - .5f) * .62f) * tone;
         }
         if (hit * 2 >= ss * ss) o.v[y * w + x] = sum / hit;
     }
@@ -97,14 +98,64 @@ static float tombShape(V3 p, int kind, int id) {
     return (d + wear * .55f) * .8f;
 }
 
-static const int SKULLS = 14, BIGS = 6; static Relief g_skull[SKULLS], g_big[BIGS], g_tomb[TOMBS * 2];
+// ---- the dead in the soil, after the pictures goochie sent ----
+// a skull whose jaw has dropped much too far. gape: how far; glint: there is still something in the eyes
+static float screamShape(V3 p, int id, float gape, bool glint) {
+    float d = skullShape(p, -1, id, 1.2f); V3 a = { fabsf(p.x), p.y, p.z }; float b = 1.2f + gape;
+    float m = melt(sdBar(a, { .62f, .34f, 0 }, { .52f, .85f + gape * .5f, .15f }, .06f, .075f), sdBar(a, { .52f, .85f + gape * .5f, .15f }, { .30f, b, .50f }, .075f, .085f), .06f); m = melt(m, sdBar(a, { .30f, b, .50f }, { 0, b + .07f, .62f }, .085f, .10f), .06f);
+    for (int i = 0; i < 4; i++) { float x = .05f + i * .088f; if (hash2(id * 9 + i + (p.x < 0 ? 4 : 0), 5) % 4) m = tmin(m, sdBar(a, { x, b - .04f, .62f - i * i * .018f }, { x, b - .22f, .64f - i * i * .018f }, .046f, .026f)); }
+    for (int i = 0; i < 3; i++) m = tmin(m, sdBar(a, { .40f + i * .08f, .60f - i * .08f, .56f - i * .2f }, { .34f + i * .08f, .95f + gape * (.85f - i * .22f), .48f - i * .13f }, .032f, .016f));   // what still holds it
+    float hole = sdEgg(p, { 0, .90f + gape * .5f, .08f }, { .50f, .46f + gape * .55f, .20f }), o = tmin(d, m); if (hole < o) { t_tone = .05f; o = hole; }
+    if (glint) { float e = len3(a - V3{ .35f, .05f, .60f }) - .075f; if (e < o) { t_tone = 2; o = e; } }
+    return o;
+}
+static float finger(V3 p, V3 k, V3 t, float lift, float r) {   // from the knuckle to the tip, bent toward the viewer
+    V3 a = k + (t - k) * .42f, b = k + (t - k) * .76f; a.z += lift; b.z += lift * .8f;
+    float d = tmin(sdBar(p, k, a, r * 1.05f, r * .75f), tmin(sdBar(p, a, b, r * .95f, r * .7f), sdBar(p, b, t, r * .85f, r * .28f))); return tmin(d, tmin(len3(p - k), tmin(len3(p - a), len3(p - b) + r * .1f)) - r * 1.3f);
+}
+static float gauntArm(V3 p, V3 elbow, V3 wrist, V3 palm, V3 across, const V3* tip, float lift, float r) {   // skin on bone. tip[4] is the thumb
+    float d = melt(sdBar(p, elbow - across * .5f, wrist - across * .35f, r * 1.7f, r * 1.05f), sdBar(p, elbow + across * .6f, wrist + across * .4f, r * 1.5f, r * 1.1f), r * 1.2f); d = melt(d, sdEgg(p, wrist, { r * 2.1f, r * 1.8f, r * 1.6f }), r);
+    for (int i = 0; i < 4; i++) { V3 k = palm + across * (i - 1.5f); d = melt(d, sdBar(p, wrist + across * ((i - 1.5f) * .4f), k, r * .85f, r * .8f), r * .7f); d = tmin(d, finger(p, k, tip[i], lift, r)); }
+    return tmin(d, finger(p, wrist + (palm - wrist) * .25f - across * (tip[4].x < wrist.x ? 1.1f : -1.1f) * (across.x < 0 ? -1.f : 1.f), tip[4], lift * .6f, r));
+}
+static float gripShape(V3 p, int id) {   // it tears at its own face
+    if (id & 1) p.x = -p.x; float d = screamShape(p, id, .35f + (id % 3) * .30f, id % 3 != 1), t = t_tone; float in = (id >> 1) * .06f;
+    const V3 L[5] = { { -1.12f, -.74f, .22f }, { -.90f, -.72f + in, .56f }, { -.68f, -.40f, .80f }, { -.52f, .02f, .84f }, { -.52f, .74f, .86f } }, R[5] = { { .56f, -.62f + in, .90f }, { .78f, -.92f, .62f }, { 1.0f, -.92f, .32f }, { 1.2f, -.70f, .10f }, { .56f, .62f, .84f } };
+    float h = tmin(gauntArm(p, { -1.65f, 3.2f, .1f }, { -1.42f, 1.55f, .52f }, { -1.17f, .72f, .74f }, { .150f, .05f, .03f }, L, .15f, .078f), gauntArm(p, { 1.45f, 3.2f, .2f }, { 1.36f, 1.25f, .48f }, { 1.18f, .40f, .70f }, { .150f, -.05f, -.05f }, R, .15f, .078f));
+    if (h < d) t_tone = 1; else { t_tone = t; if (t == 1 && h < .11f) t_tone = .30f; } return tmin(d, h);   // a dark line where the fingers dig in
+}
+static float reachShape(V3 p, int id) {   // an arm that wants out
+    float s = id & 1 ? -1.f : 1.f, c = (id >> 1) * .22f; p.x *= s; const V3 T[5] = { { -.60f, -.85f + c, .30f + c }, { -.20f, -1.22f + c, .36f + c }, { .30f, -1.28f + c * .6f, .30f }, { .74f, -.95f, .30f + c }, { -.85f, .10f, .62f } };
+    return gauntArm(p, { .10f, 2.7f, -.3f }, { .02f, .72f, 0 }, { .06f, -.08f, .12f }, { .20f, .02f, 0 }, T, .20f + c * .5f, .10f);
+}
+static float huskShape(V3 p, int id) {   // starved, curled up, hands over the head
+    V3 q = p - V3{ -1.0f, -1.02f, .28f }; const float s = .56f, r = id & 1 ? .75f : .45f, c = cosf(r), n = sinf(r); q = { q.x * c + q.y * n, -q.x * n + q.y * c, q.z }; q = { q.x * .75f + q.z * .66f, q.y, -q.x * .66f + q.z * .75f }; float d = skullShape(q * (1 / s), .35f, id + 3, 1.2f) * s;
+    V3 a = { -.38f, -.70f, 0 }, b = { .60f, -.18f, 0 }; float t = dot3(p - a, b - a) / dot3(b - a, b - a), rib = t > -.1f && t < 1.05f ? sinf((t + p.x * .1f - p.y * .22f) * 24) : 1; float body = sdBar(p, a, b, .47f, .38f) + (rib < 0 ? .055f * -rib : 0); body = melt(body, sdBar(p, b, { .98f, .72f, 0 }, .24f, .34f), .16f);
+    for (int i = 0; i < 12; i++) { float u = i / 11.f, v = 1 - u; V3 k = { v * v * -.80f + 2 * u * v * .95f + u * u * 1.36f, v * v * -.98f + 2 * u * v * -1.35f + u * u * .85f, .12f }; body = melt(body, len3(p - k) - .085f, .05f); }   // the spine
+    float leg = tmin(sdBar(p, { 1.02f, .78f, .30f }, { -.58f, .42f, .46f }, .22f, .12f), sdBar(p, { -.58f, .42f, .46f }, { .50f, 1.46f, .40f }, .13f, .07f)); leg = tmin(leg, tmin(len3(p - V3{ -.58f, .42f, .48f }) - .165f, sdBar(p, { .50f, 1.46f, .40f }, { .02f, 1.62f, .52f }, .09f, .045f)));
+    leg = tmin(leg, tmin(sdBar(p, { 1.0f, .85f, -.2f }, { -.34f, .72f, .02f }, .2f, .12f), sdBar(p, { -.34f, .72f, .02f }, { .78f, 1.56f, 0 }, .12f, .07f)));
+    float arm = tmin(sdBar(p, { -.18f, -.66f, .42f }, { -.66f, .12f, .78f }, .13f, .08f), sdBar(p, { -.66f, .12f, .78f }, { -1.10f, -.86f, .86f }, .085f, .055f)); arm = tmin(arm, len3(p - V3{ -.66f, .12f, .78f }) - .115f);
+    for (int i = 0; i < 4; i++) arm = tmin(arm, finger(p, { -1.22f + i * .09f, -1.02f, .88f }, { -1.52f + i * .22f, -1.56f - (i == 1 || i == 2) * .10f, .56f }, .10f, .050f));
+    return tmin(tmin(d, body), tmin(leg, arm));
+}
+
+static const int SKULLS = 14, BIGS = 6, SCREAMS = 5, GRIPS = 4, REACHES = 4, HUSKS = 2, DEADS = SCREAMS + GRIPS + REACHES + HUSKS; static Relief g_skull[SKULLS], g_big[BIGS], g_tomb[TOMBS * 2], g_dead[DEADS];
+static void sharpen(Relief& r, float k) { Relief o = r; for (int y = 0; y < o.h; y++) for (int x = 0; x < o.w; x++) if (o.at(x, y) >= 0) { float m = 0, n = 0; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) { float q = o.at(x + a, y + b); if (q >= 0) { m += q; n++; } } r.v[y * o.w + x] = sat(o.at(x, y) + (o.at(x, y) - m / n) * k); } }
 static void makeRelics() {
     static bool made = false; if (made) return; made = true;
-    par(SKULLS + BIGS + TOMBS * 2, [&](int i) {
+    par(DEADS + SKULLS + BIGS + TOMBS * 2, [&](int i) {
+        if (i < DEADS) {
+            Relief& o = g_dead[i]; uint32_t s = hash2(i, 777) | 1; xrand(s); int k = i; float side = i & 1 ? 1.f : -1.f;
+            if (k < SCREAMS) { float r = 10.5f + k * .9f, g = .5f + k * 7 % 5 * .32f; o = bake((int)(r * 2.6f), (int)(r * (3.1f + g)), r * 1.3f, r * 1.35f, r, side * frange(s, .1f, .5f), frange(s, -.1f, .12f), side * frange(s, .04f, .22f), 2, [&](V3 p) { return screamShape(p, k, g, k == 3); }); }
+            else if ((k -= SCREAMS) < GRIPS) { float r = 18.f + k * 1.6f; o = bake((int)(r * 3.8f), (int)(r * 4.5f), r * 1.9f, r * 1.4f, r, side * frange(s, .05f, .25f), frange(s, -.05f, .1f), side * frange(s, .05f, .2f), 1, [&](V3 p) { return gripShape(p, k); }); }
+            else if ((k -= GRIPS) < REACHES) { float r = 13.f + k; o = bake((int)(r * 2.6f), (int)(r * 4.2f), r * 1.3f, r * 1.6f, r, side * .3f, 0, 0, 2, [&](V3 p) { return reachShape(p, k); }); }
+            else { k -= REACHES; float r = 20.f + k * 3; o = bake((int)(r * 3.7f), (int)(r * 3.8f), r * 1.95f, r * 1.9f, r, side * .15f, .1f, side * .2f, 1, [&](V3 p) { return huskShape(p, k); }); }
+            sharpen(o, .6f); return;
+        }
+        i -= DEADS;
         uint32_t s = hash2(i, 4242) | 1; for (int k = 0; k < 4; k++) xrand(s); static const float YAW[6] = { .55f, -.60f, .30f, -.38f, .72f, -.2f }, JAW[6] = { .42f, -1, 0, .55f, -1, .2f };
         if (i < SKULLS) { float r = i ? 8.5f + i * .42f : 7.f, j = i % 3 == 0 ? .30f : i % 3 == 1 ? -1.f : .06f; int w = (int)(r * 3.7f); g_skull[i] = bake(w, w, w * .5f, w * .42f, r, YAW[i % 6] * frange(s, .8f, 1.3f), frange(s, -.15f, .15f), i ? frange(s, -.45f, .45f) : 0, 3, [&](V3 p) { return skullShape(p, j, i, 1.2f); });
-            Relief o = g_skull[i]; for (int y = 0; y < w; y++) for (int x = 0; x < w; x++) if (o.at(x, y) >= 0) { float m = 0, n = 0; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) { float q = o.at(x + a, y + b); if (q >= 0) { m += q; n++; } } g_skull[i].v[y * w + x] = sat(o.at(x, y) + (o.at(x, y) - m / n) * .7f); }   // sharpened: this small, every pixel is a feature
-            return; }
+            sharpen(g_skull[i], .7f); return; }   // this small, every pixel is a feature
         i -= SKULLS; if (i < BIGS) { float r = 25.f + i * 1.9f; int w = (int)(r * 3.4f), h = (int)(r * 3.6f); g_big[i] = bake(w, h, w * .5f, h * .38f, r, YAW[i], frange(s, -.05f, .22f), (i & 1 ? 1 : -1) * frange(s, .06f, .30f), 1, [&](V3 p) { return skullShape(p, JAW[i] * (JAW[i] > 0 ? .75f : 1), i + 1, 1.05f) + (vnoise(p.x * 11 + 40, p.y * 11 + p.z * 9 + 40, 5) - .5f) * .035f; }); return; }
         i -= BIGS; int kind = i / 2; float up = kind == T_REAPER ? 7.2f : kind == T_HAND ? 5.4f : 6.3f; g_tomb[i] = bake(70, 100, 35, up * 11.4f, 11.4f, kind == T_HAND ? (i & 1 ? .5f : -.3f) : i & 1 ? -.52f : .24f, .10f, frange(s, .03f, .13f) * (i & 1 ? 1 : -1), 1, [&](V3 p) { return tombShape(p, kind, i); });
     });

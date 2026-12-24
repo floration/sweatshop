@@ -41,7 +41,7 @@ static void fossil(int kind, int x, int y, uint32_t& s) {
 static void buryBones(uint32_t& s) {
     static const signed char WHAT[ZONES][4] = { { 0, 0, 0, 1 }, { 1, 1, 0, 3 }, { 0, 3, 0, 4 }, { 1, 0, 3, 1 }, { 4, 4, 0, 3 }, { 4, 1, 4, 0 }, { 2, 2, 2, 0 }, { 2, 0, 1, 4 }, { 3, 3, 1, 0 }, { 2, 1, 2, 3 } };
     for (int i = 0; i < 900; i++) {
-        int x = 70 + (int)(frand(s) * (WW - 140)), y = g_surf[x] + 50 + (int)(frand(s) * (WH - g_surf[x] - 130)), k = WHAT[zoneAt(x, y)][xrand(s) & 3]; bool rock = false; for (int j = -24; j <= 24 && !rock; j += 4) rock = g_hard.countBox(x - 24, y + j, 49, 1) > 0; if (!rock && (i & 1)) fossil(k, x, y, s);
+        int x = 70 + (int)(frand(s) * (WW - 140)), y = g_surf[x] + 50 + (int)(frand(s) * (WH - g_surf[x] - 130)), k = WHAT[zoneAt(x, y)][xrand(s) & 3]; bool rock = false; for (int j = -24; j <= 24 && !rock; j += 4) rock = g_hard.countBox(x - 24, y + j, 49, 1) > 0; if (k == 2 || k == 4) k = i & 2 ? 3 : 1; if (!rock && (i & 1)) fossil(k, x, y, s);   // no cogwheels or shells, they look harmless
     }
 }
 static void graveyard(uint32_t& s) {
