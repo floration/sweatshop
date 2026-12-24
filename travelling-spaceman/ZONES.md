@@ -102,6 +102,39 @@ Every idea moves only when you move, so undo and the solver keep working.
     - Rule: no new one. Every stop combines two zones that were never together before.
     - Grows: three zones at once, and one last door that needs a bit of all of them.
 
+## Borrowed from other sokobans
+
+Not built either. What other games do that this one doesn't, turned into something that fits a door-to-door salesman.
+
+More zones:
+
+26. **The Rulebook** (Baba Is You) - signs on cargo spell the rules of the place.
+    - Rule: push words together: ROCK HOLDS, METAL DRIFTS, CASE HOLDS. Break a line and it stops being true.
+    - Grows: switch gravity off under your own feet; make glass hold; a word that has to go round an edge to be read.
+    - Fits because the whole game already runs on one small table of what holds and what drifts.
+27. **Floor Samples** (Void Stranger) - you sell flooring here, and carry one piece.
+    - Rule: pick up the tile in front of you, put it down somewhere else. One at a time.
+    - Grows: rock, metal and pulling tiles in the same pocket; taking the floor from under a case; leaving yourself a way back.
+28. **Customs** (Stephen's Sausage Roll) - every case needs its stamps.
+    - Rule: a case has six faces and each has to land on a stamp pad exactly once. Twice ruins it.
+    - Grows: going round edges to turn a case; pads on walls and ceilings; two cases sharing pads.
+29. **Snowfall** (A Good Snowman Is Hard To Build) - loose snow on dark rock.
+    - Rule: a snowball grows as it rolls over snow and leaves the ground bare. Doors want one of the right size.
+    - Grows: stacking small on large; bare ground as the safe road; a ball grown too big for the way out.
+
+For the whole game:
+
+- **Second doors** (A Monster's Expedition): some rocks have another house you can only reach with a different solution. It opens
+  a side street, so the same rock is worth coming back to.
+- **Cargo that travels** (its rafts): on a few carpets you can push a case along to the next rock, where it solves something else.
+- **Hints you play** (Can of Wormholes): H opens a tiny practice rock that shows the one idea you are missing, instead of
+  playing the next move for you. "Show me how" stays for when you give up.
+- **Skippable stops** (Patrick's Parabox): a zone opens the next after most of its doors, not all. The hardest ones are extras.
+- **A secret that was there all along** (Void Stranger, A Monster's Expedition): something in the first zone that works from the start
+  but that nobody tells you about until much later.
+
+Left out on purpose: rooms inside boxes (Patrick's Parabox), because SOKOBANBAN is already about that.
+
 ## The sky
 
 - The map becomes a galaxy: each zone is a planet, star, wreck or nebula you can see from far away before you get there.
