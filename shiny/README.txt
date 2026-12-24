@@ -91,15 +91,23 @@ The Skin tab coats the outside:
 The Mix tab invents a material: how hard it bends light, its fire, whether it splits every ray in two, its color, whether it
   glows under black light, and what is inside. It becomes the last one on the Lab grown shelf.
 "In jewelry" sets the stone you are looking at, with its cut, hollow and skin, into a finished piece:
-  Make a        ring, pendant, earrings, bracelet, brooch or tiara, each with its own styles (twisted, braided or vine bands;
-                rope or snake chains; studs, drops or hoops; galaxy, crescent or sunburst brooches and so on)
-  Metal         silver, three golds, platinum, black gold, blue or rainbow titanium, meteorite
-  Hold it with  four, six, eight or double claws, talons, a bezel or half a bezel
-  Around it     nothing, one or two halos, petals, or a ballerina skirt of tapered stones
-  Along with it rows of small stones, side stones, drops, a fringe... it depends on the piece
-  Surface       mirror, satin, hammered, milgrain beads or engraved leaves (only those the piece has room for)
-  Sliders set the size of the stones and the band. Big stone / Small stones at the top right says which one the materials
-  shelf changes. The panel weighs the metal and the stones. Drag turns the piece, the wheel goes in to the claws.
+  Piece page    ring, pendant, earrings, bracelet, brooch, tiara, necklace, cuff, chain bracelet, body jewelry, grill or watch.
+                "Designs to start from" steps through finished ideas for each (signets, sigil rings, message bands, men's
+                rings, Cuban links, a diver's watch and so on) that you can change from there. Then the metal, the shape of
+                the band or the kind of piece, width, thickness, whether the width stays even all round, and ring size.
+                Necklaces hang at their true length, from a choker to the navel. Necklaces and bracelets have separate
+                lists of 15 links. Body jewelry: navel, nose, septum, ear cuff, industrial, tunnels, waist chain, anklet
+  Engrave page  19 surfaces (brushed, bark, dragon scales, basket weave, molten, moon craters, damascus...), your own message
+                outside or hidden inside, 17 patterns, 19 emblems (one is a sigil drawn from the letters of your message),
+                cut into the metal or left standing, blackened or filled with enamel, gold, stone or glow, seven layouts of
+                inlay, and how deep the texture and the engraving go. It is real depth: it hides and shades itself
+  Stones page   what the piece carries (your stone, an engraved plate in 11 shapes, or nothing), claws or bezels, halos, what
+                goes along with it, and for the small stones nine arrangements, ten color patterns out of up to three
+                materials, nine cuts, five ways to set them, how many and how big
+  Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet and its color. The
+                case shape is on the Piece page. It keeps your computer's time
+  Big, Small, 2nd and 3rd at the top right say which stones the materials shelf changes. The panel weighs the metal and the
+  stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
 "Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
   pushes out the oldest. It is saved in shiny.lab, next to the save.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
@@ -155,7 +163,9 @@ were not there.
 In jewelry, the big stones and any matching side stones are traced this way, and they see the claws, walls and band around
 them, so yellow gold warms a white stone from behind.
 Still simplified: in jewelry, the small stones and the metal use the quick view, the traced stones see the setting as plain
-rods and walls, and the metal gets some extra soft light so it does not go black. The rainbow film is a different clear
+rods and walls, and the metal gets some extra soft light so it does not go black. Engraving and textures are height maps a
+few hundredths of a millimeter fine: they hide and shade themselves, but outlines stay smooth and they cast no shadows. Watches
+have no works inside, the moon does not follow the real one, and chains lie on their stand without swinging. The rainbow film is a different clear
 material on stones that bend light very hard, because the usual one would not show on them. The room is a made-up studio, not a scan of a real one. On the table, light that lands on the paper does
 not bounce on to other things, the balls and card throw no light on the stone's surroundings beyond one steel reflection,
 glowing gas lights up the stone but not the table, the holes of a tiny grid do not lower the stone's own index, a
@@ -171,7 +181,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Eighteen hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Twenty hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
