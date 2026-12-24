@@ -41,7 +41,7 @@ CONTROLS
   Grab good     picks up everything that stacks, then rare or better gear
   Sell rest     sells what is left on the ground
   Bag           click or drag to move, right click to use:
-                  gear       wear it
+                  gear       wear it (the ten ring slots take rings and amulets)
                   trinkets   smush 5 into 1 of the next rarity
                   orbs       then click a piece of gear
                 Ctrl click sells. Escape puts back what you are holding.

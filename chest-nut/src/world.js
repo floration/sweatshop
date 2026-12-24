@@ -29,7 +29,7 @@ const WORLD_START = {
     { id: 'bones', name: 'Bone pile', how: 'pick', min: 1, max: 3, items: [['l_skull_old', 25], ['l_skull_cracked', 20], ['l_skull_no_jaw', 15], ['l_body_femur', 25], ['l_body_one_rib', 20], ['l_body_vertebra', 15], ['l_skull_gold', 2]] },
     { id: 'parts', name: 'Monster parts', how: 'pick', min: 1, max: 2, items: [['l_monster_demon_heart', 6], ['l_monster_demon_horns', 10], ['l_monster_zombie_arm', 25], ['l_monster_goblin_ear', 25], ['l_monster_mimic_teeth', 12], ['l_monster_spider_eyes', 20], ['l_monster_dragon_tooth', 4]] },
     { id: 'alchemist', name: 'Alchemist', how: 'each', min: 1, max: 1, items: [['l_vial_healing_round', 45], ['l_vial_mana_round', 35], ['l_vial_poison', 25], ['l*dust', 30], ['o*', 10]] },
-    { id: 'treasury', name: 'Treasury', how: 'each', min: 1, max: 1, items: [['c', 100], ['g*ring', 35], ['l_coin_gold_crown', 15], ['l_ingot_gold_bars', 10], ['l*jewel', 10]] },
+    { id: 'treasury', name: 'Treasury', how: 'each', min: 1, max: 1, items: [['c', 100], ['g*ring', 35], ['g*neck', 20], ['l_coin_gold_crown', 15], ['l_ingot_gold_bars', 10], ['l*jewel', 10]] },
   ],
   chests: {
     '4': { how: 'pick', sets: [[EVERYDAY, 70], ['treasury', 30]] },

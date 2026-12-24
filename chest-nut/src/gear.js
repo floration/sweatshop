@@ -117,7 +117,8 @@ function rollAffixes(r, lvl) {
   }
   return out;
 }
-const KINDS = [...new Set(BASES.map(b => b.kind))].filter(k => Object.values(SLOTS).some(s => s[1] === k));      // amulets have no slot, so "any gear" is never one
+const goesIn = (it, slot) => it.t === 'g' && (BASE[it.id].kind === 'neck' ? 'ring' : BASE[it.id].kind) === SLOTS[slot][1];      // the ring slots take rings and amulets
+const KINDS = [...new Set(BASES.map(b => b.kind))];
 const anyBase = () => {   // rings fill ten slots, they come up twice as often as any other kind
   const k = Math.floor(Math.random() * (KINDS.length + 1)), kind = KINDS[k] || 'ring', of = BASES.filter(b => b.kind === kind);
   return of[Math.floor(Math.random() * of.length)].id;

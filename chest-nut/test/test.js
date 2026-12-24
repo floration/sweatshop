@@ -49,7 +49,7 @@ ready.then(async ok => {
   }
   if (/^bag/.test(scene)) {                            // a tab of the bag, full of things
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), of = pickable.map(fromPick).filter(it => tabOf(it) === scene.slice(3));
-    dress(); stuff(); for (let i = 0; i < 46; i++) stow(S.bag, of[Math.floor(i * of.length / 46)]); for (const it of S.bag) artOf(it);
+    dress(); if (scene === 'baggear') ['ring1', 'ring4', 'ring6', 'ring9'].forEach((s, i) => { S.gear[s] = of.filter(it => it.id.startsWith('l_amulet_'))[i * 5]; }); stuff(); for (let i = 0; i < 46; i++) stow(S.bag, of[Math.floor(i * of.length / 46)]); for (const it of S.bag) artOf(it);
     await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait); openTab(scene.slice(3)); showBag();
   }
   if (scene === 'order') {                            // the loot without its labels, some of it around the crates
@@ -547,7 +547,9 @@ ready.then(async ok => {
       held = one('gem'); S.bag = []; const r = tab('odd').getBoundingClientRect(), ev = { clientX: r.left + 9, clientY: r.top + 9, bubbles: true, button: 0 }; tab('odd').dispatchEvent(new MouseEvent('click', ev));
       check('an item let go on any tab goes to its own', !held && S.bag.length === 1 && S.tab === 'mats');
       const orb = { t: 'o', id: 'redo', n: 1 }; stow(S.bag, orb); quickUse(orb); check('using an orb opens the equipment', arm === orb && S.tab === 'gear'); setArm(null); $('toasts').innerHTML = '';
-      const am = one('amulet'); stow(S.bag, am); quickUse(am); check('amulets have no slot and stay in the bag', S.bag.includes(am) && !Object.keys(S.gear).length && [...Array(3000)].every(() => BASE[anyBase()].kind !== 'neck')); $('toasts').innerHTML = '';
+      const am = one('amulet'); stow(S.bag, am); quickUse(am); const rg = one('ring'), rings = Object.keys(SLOTS).filter(s => SLOTS[s][1] === 'ring'), h = slotEls.ring8.getBoundingClientRect(); quickUse(rg); held = one('amulet'); putDown({ clientX: h.left + 5, clientY: h.top + 5 });
+      const kept = parse(packed()).gear, hat = one('amulet'), hd = slotEls.head.getBoundingClientRect(); held = hat; putDown({ clientX: hd.left + 5, clientY: hd.top + 5 }); const no = held === hat && !S.gear.head; held = null;
+      check('ring slots take rings and amulets, also after a reload, a hat slot does not', no && S.gear.ring1 === am && S.gear.ring2 === rg && S.gear.ring8.id === am.id && kept.ring1.id === am.id && kept.ring8.id === am.id && rings.every(s => goesIn(am, s) && goesIn(rg, s)) && [...Array(3000)].some(() => BASE[anyBase()].kind === 'neck')); S.gear = {}; showBag(); $('toasts').innerHTML = '';
       const was = parse(JSON.stringify({ v: 2, tower: [], gear: { neck: { t: 'g', id: 'lany', n: 1, r: 2, a: [[0, 5]] }, head: { t: 'g', id: 'cone', n: 1, a: [] } }, bag: [{ t: 'g', id: 'robe', n: 1, a: [], x: 10, y: 5 }, { t: 'm', id: 'fork', n: 4, x: 11, y: 0 }, { t: 'm', id: 'duck', n: 2, x: 11, y: 1 }] }));
       check('an old bag is sorted into the tabs, the old amulet too', was.tab === 'gear' && was.bag.length === 4 && !was.ground.length && tidy(was.bag) && was.gear.head && was.bag.some(i => i.id === 'lany' && i.a[0][1] === 5));
       const label = () => getComputedStyle(slotEls.body.querySelector('span')).display !== 'none'; showBag(); const plain = label(); devGo('slots'); toggleDev(true); drawSlots(); const moving = label(); toggleDev(false); drawSlots(); devGo('fonts');

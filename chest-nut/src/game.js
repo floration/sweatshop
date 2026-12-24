@@ -53,7 +53,7 @@ function parse(txt) {
   for (const [z, all] of Object.entries(left)) { const its = (Array.isArray(all) ? all : []).map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX); if (!its.length) continue; if (nodeOf(z) && z !== f.zone) f.left[z] = its; else f.ground.push(...its); }
   const loose = [], bag = f.bag.map(cleanItem).filter(Boolean), gear = f.gear;
   f.bag = []; f.gear = {};
-  for (const s in SLOTS) { const it = cleanItem(gear[s]); if (it && it.t === 'g' && BASE[it.id].kind === SLOTS[s][1]) f.gear[s] = it; }
+  for (const s in SLOTS) { const it = cleanItem(gear[s]); if (it && goesIn(it, s)) f.gear[s] = it; }
   { const it = cleanItem(gear.neck); if (it && it.t === 'g') loose.push(it); }      // there used to be a neck slot
   if (!TABS.some(t => t[0] === o.tab)) { f.tab = 'gear'; loose.push(...bag.splice(0).sort(bagOrder)); }      // and one bag for everything: pack it neatly into the tabs
   for (const it of bag) if (it.t !== 'c' && blockers(f.bag, it, it.x, it.y)?.length === 0) f.bag.push(it); else loose.push(it);
@@ -275,8 +275,7 @@ function bagOrder(a, b) {
 }
 
 function slotFor(it) {
-  const fit = Object.keys(SLOTS).filter(s => SLOTS[s][1] === BASE[it.id].kind);
-  if (!fit.length) return null;      // amulets
+  const fit = Object.keys(SLOTS).filter(s => goesIn(it, s));
   return fit.find(s => !S.gear[s]) || fit.reduce((a, b) => S.gear[b].r < S.gear[a].r ? b : a);      // all ten rings on: the most common one goes
 }
 function wear(it, slot) {    // returns what was worn there before
@@ -324,7 +323,7 @@ function setArm(orb) { arm = orb; document.body.classList.toggle('arm', !!orb); 
 function quickUse(it) {
   if (it.t === 'm') smush(it);
   else if (it.t === 'o') { setArm(arm === it ? null : it); if (arm) { openTab('gear'); toast(`Click the gear to use ${nameOf(it)} on. Esc to cancel.`, 0, artOf(it).url); } }
-  else if (it.t === 'g') { if (!slotFor(it)) return say('There is no slot for that'); if (S.bag.includes(it)) take(it); keep(wear(it, slotFor(it))); }
+  else if (it.t === 'g') { if (S.bag.includes(it)) take(it); keep(wear(it, slotFor(it))); }
 }
 
 // ---------------------------------------------------------------- loot
@@ -1039,7 +1038,7 @@ function putDown(e) {       // drop the carried item wherever the cursor is
   } else {
     const s = slotAt(e);
     if (s) {
-      if (held.t !== 'g' || BASE[held.id].kind !== SLOTS[s][1]) return say('That does not go there');
+      if (!goesIn(held, s)) return say('That does not go there');
       held = wear(held, s);
     } else if (inside(e, cv) && !inside(e, $('right'))) { const [x, y] = spot(e); drop(held, x, y); held = null; }
     else return false;
@@ -1105,7 +1104,7 @@ for (const el of [$('bag'), $('doll')]) {
     const s = slotAt(e), it = s ? S.gear[s] : el === $('bag') ? bagAt(e) : null;
     if (!it) return hideTip();
     if (it === hov) return;                                   // it stays where it is while the mouse moves around on the item
-    const act = it.t === 'g' ? (s ? 'Right click: take off' : slotFor(it) ? 'Right click: wear' : '') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
+    const act = it.t === 'g' ? (s ? 'Right click: take off' : 'Right click: wear') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
     hideTip(); hov = it;
     const on = markHover(); if (!on) return;
     showTip(it, 0, 0, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
@@ -1153,7 +1152,7 @@ function showBag() {
     const it = S.gear[s], d = slotEls[s];
     d.innerHTML = (it ? `<img src="${artOf(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
     d.style.setProperty('--rb', it ? RARITY[rarOf(it)].back : 'transparent');
-    d.classList.toggle('fits', !!held && held.t === 'g' && BASE[held.id].kind === SLOTS[s][1]);
+    d.classList.toggle('fits', !!held && goesIn(held, s));
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
   if (lastMove) moveHeld(lastMove);
