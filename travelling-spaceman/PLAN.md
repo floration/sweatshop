@@ -7,7 +7,7 @@ Details of every zone are in ZONES.md.
 
 [yes] usbTypeF's own list. If an idea breaks one of these, the idea changes, not the rule.
 
-1. **Grid.** Everything is a tile on a 3D grid.
+1. **Grid.** Everything is a tile on a 3D grid, or sits on the line between two tiles.
 2. **Time.** One action is one time step, and waiting is an action. Nothing moves unless you act.
 3. **No luck.** The same action in the same situation always gives the same result.
 4. **Consistent.** Two things always interact the same way. Only a tool, item, effect or equip can change a default behavior or physics.
@@ -128,14 +128,13 @@ Not grounds [yes], but still in the game some other way [?]:
 
 ### Edges: things between two tiles
 
-Railings are usbTypeF's idea, not final. They fit rule 1: everything still fills a tile and moves tile by tile, a railing only sits on the
-line where two tiles meet. [?] If it's in, rule 1 becomes "Everything is a tile on a 3D grid, or sits on the line between two tiles."
+[yes] Railings are in, and rule 1 was changed for them. Whatever moves still fills a tile and moves tile by tile, only things that stay
+put sit on a line.
 
-- **Railing** - nothing on the ground crosses that line: not you, not cargo, not something sliding. It's low, so light passes over it,
+- **Railing** [yes] - nothing on the ground crosses that line: not you, not cargo, not something sliding. It's low, so light passes over it,
   and so does whatever rides on top of a case, and you on walking sticks.
 - On the rim of a rock it closes that edge: no going round it, and nothing slides off there.
 - [?] The same family: **gate** (a railing a switch opens), **one-way flap** (lets things through in one direction).
-- [?] A case can have a railing on one edge of a face. It turns with the case.
 
 ### The blocks [?]
 
