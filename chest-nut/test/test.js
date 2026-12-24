@@ -30,10 +30,10 @@ ready.then(async ok => {
     const n = { many: 160, huge: 560, few: 22, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
-    if (scene === 'tip' || scene === 'hdtip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
+    if (scene === 'tip' || scene === 'hdtip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 9, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
     if (scene === 'hover') {                          // a label, some buttons and a crafting thing under the mouse, points to spend
       labelAt = () => rows.flat().filter(g => rarOf(g.it) < 4).sort((a, b) => a.lab.y - b.lab.y)[0]; S.pts = 3; dirty = true; step(1);
-      for (const b of [$('gamble'), $('headBtn'), document.querySelector('.attr button')]) { b.style.setProperty('--edge', b.id === 'gamble' ? 'var(--rimhot)' : 'var(--weehot)'); b.style.color = '#ffffff'; }
+      for (const b of [$('filter'), $('headBtn'), document.querySelector('.attr button')]) { b.style.setProperty('--edge', b.id === 'filter' ? 'var(--rimhot)' : 'var(--weehot)'); b.style.color = '#ffffff'; }
       showTip(S.bag.find(i => i.t === 'm'), innerWidth - 330, 560, 'Right click: use');
     }
   }
@@ -47,7 +47,12 @@ ready.then(async ok => {
     const r = $('bag').getBoundingClientRect(); $('bag').dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 8.5 * cell, clientY: r.top + 5.5 * cell, bubbles: true }));
     if (scene === 'hoverdev') { devGo('hover'); toggleDev(true); }
   }
-  if (scene === 'order') {                             // the loot without its labels, some of it around the crates
+  if (/^bag/.test(scene)) {                            // a tab of the bag, full of things
+    const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), of = pickable.map(fromPick).filter(it => tabOf(it) === scene.slice(3));
+    dress(); stuff(); for (let i = 0; i < 46; i++) stow(S.bag, of[Math.floor(i * of.length / 46)]); for (const it of S.bag) artOf(it);
+    await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait); openTab(scene.slice(3)); showBag();
+  }
+  if (scene === 'order') {                            // the loot without its labels, some of it around the crates
     S.wait = 539; for (let i = 0; i < 45; i++) { popAny(); step(1); } step(80);
     props.filter(p => p.solid).forEach((p, i) => { for (const [dx, dy] of [[-0.5, -p.im.height * 0.7], [0.6, -p.im.height * 0.5], [0.2, p.fr / 2 + 6]]) { lay(makeGear(i % 4, 9), 0, 0, true); const g = G[G.length - 1]; g.x = (p.x + dx * p.r - FL) / FW; g.y = (p.y + dy) / H; } });
     $('toasts').innerHTML = ''; fxWorld('As is'); $('names').click();
@@ -136,7 +141,7 @@ ready.then(async ok => {
   if (scene === 'pull') {                           // dev items in the bag, worn, on the ground and one on the cursor
     devGo('items'); toggleDev(true);
     const of = (g, i) => fromPick(pickable.filter(k => k.startsWith(`l_${g}_`))[i]), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
-    for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'], ['neck', 'amulet'], ['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
+    for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'],['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
     for (const g of ['robe', 'book', 'sword', 'dagger', 'largeshield', 'gem', 'jewel', 'card', 'scroll', 'skull', 'vial', 'food', 'monster']) stow(S.bag, of(g, 5));
     for (const g of ['robe', 'helmet', 'book', 'skull', 'vial']) lay(of(g, 9), 0, 0, true);
     for (const g of G) artOf(g.it); showBag(); showHero();
@@ -186,15 +191,15 @@ ready.then(async ok => {
       // post effects lie over everything but the dev panel: text, items and art all have to be below them, whatever they are inside of
       const lay = +getComputedStyle(fxLayer.lens).zIndex; check('the dev panel stays above post effects', lay > 0 && +getComputedStyle($('dev')).zIndex > lay);
       const zOf = (e, pseudo) => { let z = 0; const s = getComputedStyle(e, pseudo); if (s.position !== 'static' && s.zIndex !== 'auto') z = +s.zIndex; for (let p = pseudo ? e : e.parentElement; p && p !== document.body; p = p.parentElement) { const q = getComputedStyle(p); if ((q.position !== 'static' && q.zIndex !== 'auto') || q.transform !== 'none' || q.opacity !== '1' || q.filter !== 'none' || q.isolation === 'isolate') z = q.zIndex === 'auto' ? 0 : +q.zIndex; } return z; };
-      const saved = [S.gear, S.bag]; S.gear = {}; S.bag = []; for (const s in SLOTS) S.gear[s] = makeGear(1, 1, BASES.find(b => b.kind === SLOTS[s][1]).id); stow(S.bag, { t: 'm', id: 'fork', n: 3 }); showBag();
+      const saved = [S.gear, S.bag]; S.gear = {}; S.bag = []; for (const s in SLOTS) S.gear[s] = makeGear(1, 1, BASES.find(b => b.kind === SLOTS[s][1]).id); stow(S.bag, { t: 'm', id: 'fork', n: 3 }); openTab('mats'); showBag();
       const low = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) > lay) low.add(e.id || e.className || e.tagName); }
       for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held, #tip, #away, #toasts')) if (zOf(e) >= lay) low.add(e.id || 'item');
       check('post effects reach all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
-      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#bag', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
       for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= lay) high.push('button ' + (b.id || b.textContent));
       check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
-      [S.gear, S.bag] = saved; showBag();
+      [S.gear, S.bag] = saved; openTab('gear'); showBag();
     }
     {
       const on = () => Object.values(fxLayer).filter(d => !d.hidden).length, hit = () => { const r = $('popAll').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 20) === $('popAll'); };
@@ -438,7 +443,6 @@ ready.then(async ok => {
     check('buried drops surface', shown >= before - 3 && labelsOk());
     showUI(2e9); const n = total(); $('grab').click(); step(3);
     check('grab loses nothing', total() === n && tidy(S.bag) && G.every(g => g.it.t === 'g'));
-    sortBag(); check('sort loses nothing', total() === n && tidy(S.bag));
     S.filter = 2; relabel(); step(3); check('filter hides the rest', rows.flat().every(g => rarOf(g.it) >= 2)); S.filter = 0; relabel(); step(3);
 
     // labels close up around the items that are left
@@ -483,7 +487,7 @@ ready.then(async ok => {
       const over = (el, x, y) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + x, clientY: r.top + y, bubbles: true })); };
       const tip = $('tip'), spot = () => tip.style.left + ' ' + tip.style.top, marked = () => $('right').querySelectorAll('.hov').length, bad = [];
       S.gear = { head: makeGear(4, 20, 'cone') }; S.bag = []; cachedStats = null;
-      for (const [x, y] of [[0, 0], [10, 0], [0, 6], [10, 6], [5, 3]]) S.bag.push(Object.assign(makeGear(4, 20, 'cone'), { x, y })); showBag();
+      for (const [x, y] of [[0, 0], [9, 0], [0, 8], [9, 8], [5, 3]]) S.bag.push(Object.assign(makeGear(4, 20, 'cone'), { x, y })); showBag();
       for (const it of S.bag) {
         over($('bag'), (it.x + 0.2) * cell, (it.y + 0.2) * cell); const a = spot(); over($('bag'), (it.x + 1.8) * cell, (it.y + 1.8) * cell);
         const t = tip.getBoundingClientRect(), r = $('bag').children[S.bag.indexOf(it)].getBoundingClientRect();
@@ -499,7 +503,7 @@ ready.then(async ok => {
 
     // at 720p all text is 75% as big, and full size again after it
     {
-      const all = ['h1', '#num', '#popAll', '#filter', '#hint', '#who b', '.attr small', '#sheet', '#tools button', '#mapBtn', '#nextText', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
+      const all = ['h1', '#num', '#popAll', '#filter', '#who b', '.attr small', '#sheet', '#mapBtn', '#nextText', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
       const at = h => { FRAME.h = h; setFrame(true); resize(); return sizes(); }, full = at(900), low = at(720), again = at(900); FRAME.h = 720; setFrame(false); resize(); const off = all.concat('labels').filter((q, i) => Math.abs(low[i] / full[i] - 0.75) > 0.01);
       check('at 720p all text is 75% as big' + (off.length ? ': not ' + off : ''), !off.length && again.join() === full.join());
     }
@@ -532,6 +536,24 @@ ready.then(async ok => {
     let bad = 0; for (const t of ['null', '{}', '[]', 'x']) try { parse(t); } catch { bad++; } check('junk saves rejected', bad === 4);
 
     {
+      // the bag's tabs
+      const seen = () => [...$('bag').querySelectorAll('.it img')].map(i => i.src), tab = id => $('tabs').querySelector(`[data-bag=${id}]`), one = g => fromPick(pickable.find(k => k.startsWith(`l_${g}_`)));
+      const want = { gear: 'sword amulet ring', mats: 'gem jewel mech monster body organic scrap ingot dust skull mat craft', food: 'food vial spice scroll', odd: 'doll card book cube coin' }, lost = [];
+      S.bag = []; S.gear = {}; held = null;
+      for (const t in want) for (const g of want[t].split(' ')) { const it = one(g); if (tabOf(it) !== t) lost.push(g); stow(S.bag, it); }
+      showBag(); for (const t in want) { tab(t).click(); const n = want[t].split(' ').length; if (S.tab !== t || seen().length !== n || tab(t).getAttribute('aria-selected') !== 'true') lost.push(`${t} ${seen().length}`); }
+      check('4 tabs, each shows only what belongs there' + (lost.length ? ': ' + lost : ''), !lost.length && $('tabs').children.length === 4 && tidy(S.bag));
+      const b = $('bag').getBoundingClientRect(), t = $('tabs').getBoundingClientRect(), s = $('shelf').getBoundingClientRect(); check('the tabs are the last column', Math.abs(t.left - b.right) < 1 && Math.abs(t.width - cell) < 1 && Math.abs(t.height - ROWS * cell) < 1 && t.bottom < s.bottom);
+      held = one('gem'); S.bag = []; const r = tab('odd').getBoundingClientRect(), ev = { clientX: r.left + 9, clientY: r.top + 9, bubbles: true, button: 0 }; tab('odd').dispatchEvent(new MouseEvent('click', ev));
+      check('an item let go on any tab goes to its own', !held && S.bag.length === 1 && S.tab === 'mats');
+      const orb = { t: 'o', id: 'redo', n: 1 }; stow(S.bag, orb); quickUse(orb); check('using an orb opens the equipment', arm === orb && S.tab === 'gear'); setArm(null); $('toasts').innerHTML = '';
+      const am = one('amulet'); stow(S.bag, am); quickUse(am); check('amulets have no slot and stay in the bag', S.bag.includes(am) && !Object.keys(S.gear).length && [...Array(3000)].every(() => BASE[anyBase()].kind !== 'neck')); $('toasts').innerHTML = '';
+      const was = parse(JSON.stringify({ v: 2, tower: [], gear: { neck: { t: 'g', id: 'lany', n: 1, r: 2, a: [[0, 5]] }, head: { t: 'g', id: 'cone', n: 1, a: [] } }, bag: [{ t: 'g', id: 'robe', n: 1, a: [], x: 10, y: 5 }, { t: 'm', id: 'fork', n: 4, x: 11, y: 0 }, { t: 'm', id: 'duck', n: 2, x: 11, y: 1 }] }));
+      check('an old bag is sorted into the tabs, the old amulet too', was.tab === 'gear' && was.bag.length === 4 && !was.ground.length && tidy(was.bag) && was.gear.head && was.bag.some(i => i.id === 'lany' && i.a[0][1] === 5));
+      const label = () => getComputedStyle(slotEls.body.querySelector('span')).display !== 'none'; showBag(); const plain = label(); devGo('slots'); toggleDev(true); drawSlots(); const moving = label(); toggleDev(false); drawSlots(); devGo('fonts');
+      check('slot names only show in the Slots tab', !plain && moving && !label());
+    }
+    {
       // pulling things out of the dev panel
       S.bag = []; S.gear = {}; G = []; relabel(); held = null; devGo('items'); toggleDev(true); showBag();
       const card = g => pickPage.querySelector(`[data-pick^="l_${g}_"]`), mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
@@ -543,7 +565,7 @@ ready.then(async ok => {
       fire(b, 'pointerup', p); b.click(); check('a dev item comes along over the panel, letting go there drops it', seen && !held && !S.bag.length && !G.length && $('held').hidden && !picks.size);
       drag('sword', bagTo(5.5, 3.5)); const sw = S.bag[0]; check('dragging a dev item to the bag puts it there', !held && S.bag.length === 1 && sw.t === 'g' && sw.x === 5 && sw.y === 2 && !picks.size);
       drag('book', bagTo(8, 3)); drag('gem', bagTo(0.5, 0.5)); drag('gem', bagTo(0.5, 0.5)); check('books take 2 x 2, gems stack', S.bag.length === 3 && sizeOf(S.bag[1]).join() === '2,2' && S.bag[2].n === 2 && tidy(S.bag));
-      const slots = { dagger: 'weapon', metal: 'body', helmet: 'head', ring: 'ring1', amulet: 'neck', belt: 'belt', shoes: 'feet', largeshield: 'off' };
+      const slots = { dagger: 'weapon', metal: 'body', helmet: 'head', ring: 'ring1', belt: 'belt', shoes: 'feet', largeshield: 'off' };
       for (const g in slots) drag(g, mid(slotEls[slots[g]])); check('dev gear can be worn', !held && Object.entries(slots).every(([g, s]) => S.gear[s]?.id === card(g).dataset.pick));
       drag('vial', mid(slotEls.head)); check('a vial is not a hat', held && held.t === 'm' && S.gear.head.t === 'g'); held = null;
       devEl.style.left = '-500px'; drag('skull', [cv.getBoundingClientRect().left + FL + FW * 0.9, 300]); devEl.style.left = ''; check('dev items can go on the ground', G.length === 1 && G[0].it.id === card('skull').dataset.pick);
@@ -552,8 +574,8 @@ ready.then(async ok => {
         const all = [...card('helmet').parentNode.children], one = all[1]; openNote(one.dataset.note); const next = noteBox.nextElementSibling, last = noteBox.previousElementSibling;
         check('a note on an item goes under its row', last.offsetTop === one.offsetTop && next.offsetTop > one.offsetTop && noteBox.offsetTop > one.offsetTop && noteBox.offsetWidth > 300); openNote('');
       }
-      down(5.5, 2.5); const lifted = held === sw; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('once in the bag it is yours, Escape puts it back', lifted && !held && S.bag.includes(sw));
-      const back = parse(packed()); check('dev items survive a reload', back.bag.length === S.bag.length && Object.keys(back.gear).length === 8 && back.ground.length === 1);
+      openTab('gear'); down(5.5, 2.5); const lifted = held === sw; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('once in the bag it is yours, Escape puts it back', lifted && !held && S.bag.includes(sw));
+      const back = parse(packed()); check('dev items survive a reload', back.bag.length === S.bag.length && Object.keys(back.gear).length === 7 && back.ground.length === 1);
       check('every dev item has a name, size and picture', pickable.every(k => { const it = fromPick(k), g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)); return nameOf(it) && !nameOf(it).includes('undefined') && sizeOf(it).join() === g.slice(2).join() && cleanItem(it) && tipBody(it); }));
       check('chests still only drop the real loot', !BASES.some(b => b.id.startsWith('l_')) && !BY_RAR.flat().some(i => i.id.startsWith('l_')));
       $('toasts').innerHTML = ''; toggleDev(false); devGo('fonts');

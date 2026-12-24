@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
-const COLS = 12, ROWS = 8, FLOOR_MAX = 600, POINTS = 3;
+const COLS = 11, ROWS = 10, FLOOR_MAX = 600, POINTS = 3;
 const ATTRS = [['girth', 'Girth', '1% e-peen'], ['luck', 'Luck', '1% better drops'], ['grip', 'Grip', '2% faster popping'], ['greed', 'Greed', '2% more gold']];
 
 function tall(cm) {
@@ -24,7 +24,7 @@ function span(ms) {
 // ---------------------------------------------------------------- state
 const fresh = () => ({
   v: 2, wait: START_CHESTS, gold: 2, acc: 0, last: Date.now(), openMs: 0, bestOpen: 0, maxWait: START_CHESTS,
-  bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0, bare: 0,
+  bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0, bare: 0, tab: 'gear',
   found: {}, shiny: {}, made: {}, tower: [], cm: 0, top: 0,
   popped: 0, goldPopped: 0, smushed: 0, bestHaul: 0, brags: {}, mute: false, since: Date.now(),
   zone: '', been: {}, left: {},      // where you are, where you have been, and what you left on the ground there (atlas.js)
@@ -54,10 +54,12 @@ function parse(txt) {
   const loose = [], bag = f.bag.map(cleanItem).filter(Boolean), gear = f.gear;
   f.bag = []; f.gear = {};
   for (const s in SLOTS) { const it = cleanItem(gear[s]); if (it && it.t === 'g' && BASE[it.id].kind === SLOTS[s][1]) f.gear[s] = it; }
+  { const it = cleanItem(gear.neck); if (it && it.t === 'g') loose.push(it); }      // there used to be a neck slot
+  if (!TABS.some(t => t[0] === o.tab)) { f.tab = 'gear'; loose.push(...bag.splice(0).sort(bagOrder)); }      // and one bag for everything: pack it neatly into the tabs
   for (const it of bag) if (it.t !== 'c' && blockers(f.bag, it, it.x, it.y)?.length === 0) f.bag.push(it); else loose.push(it);
   // saves from before the bag was a grid only had a number per item
   if (o.inv && !o.bag) for (const m of ITEMS) if (o.inv[m.id] >= 1) loose.push({ t: 'm', id: m.id, n: Math.floor(o.inv[m.id]) });
-  for (const it of loose) if (!stow(f.bag, it)) f.ground.push(it);
+  for (const it of loose) if (it.t === 'c') f.coins += it.n; else if (!stow(f.bag, it)) f.ground.push(it);
   f.top = Math.max(f.top, f.cm);
   return f;
 }
@@ -231,11 +233,14 @@ function grown() {
 }
 
 // ---------------------------------------------------------------- the bag
+// S.bag is one list of everything in it; which tab (gear.js) an item is in follows from what it is, and x, y are its place in that tab.
+const onTab = () => S.bag.filter(it => tabOf(it) === S.tab);
+function openTab(id) { if (S.tab !== id) { S.tab = id; hideTip(); showBag(); } }
 // What is in the way at x, y. null means it doesn't fit on the board at all.
 function blockers(bag, it, x, y) {
   const [w, h] = sizeOf(it);
   if (x < 0 || y < 0 || x + w > COLS || y + h > ROWS) return null;
-  return bag.filter(o => { const [a, b] = sizeOf(o); return o !== it && x < o.x + a && x + w > o.x && y < o.y + b && y + h > o.y; });
+  return bag.filter(o => { const [a, b] = sizeOf(o); return o !== it && tabOf(o) === tabOf(it) && x < o.x + a && x + w > o.x && y < o.y + b && y + h > o.y; });
 }
 const stacks = (a, b) => a.t !== 'g' && a.t === b.t && a.id === b.id;
 function stow(bag, it) {
@@ -264,17 +269,14 @@ function sellItem(it) {
   S.coins += priceTag(it);
   clink({ t: 'c' }); bagDirty = dirty = true;
 }
-function sortBag() {
-  const all = S.bag.sort((a, b) => {
-    const [w, h] = sizeOf(a), [u, v] = sizeOf(b);
-    return v * u - w * h || v - h || (a.t > b.t ? -1 : a.t < b.t ? 1 : 0) || rarOf(b) - rarOf(a) || (a.id > b.id ? 1 : -1);
-  });
-  S.bag = [];
-  for (const it of all) keep(it);
+function bagOrder(a, b) {
+  const [w, h] = sizeOf(a), [u, v] = sizeOf(b);
+  return v * u - w * h || v - h || (a.t > b.t ? -1 : a.t < b.t ? 1 : 0) || rarOf(b) - rarOf(a) || (a.id > b.id ? 1 : -1);
 }
 
 function slotFor(it) {
   const fit = Object.keys(SLOTS).filter(s => SLOTS[s][1] === BASE[it.id].kind);
+  if (!fit.length) return null;      // amulets
   return fit.find(s => !S.gear[s]) || fit.reduce((a, b) => S.gear[b].r < S.gear[a].r ? b : a);      // all ten rings on: the most common one goes
 }
 function wear(it, slot) {    // returns what was worn there before
@@ -321,8 +323,8 @@ function applyOrb(orb, g) {
 function setArm(orb) { arm = orb; document.body.classList.toggle('arm', !!orb); bagDirty = true; }
 function quickUse(it) {
   if (it.t === 'm') smush(it);
-  else if (it.t === 'o') setArm(arm === it ? null : it);
-  else if (it.t === 'g') { if (S.bag.includes(it)) take(it); keep(wear(it, slotFor(it))); }
+  else if (it.t === 'o') { setArm(arm === it ? null : it); if (arm) { openTab('gear'); toast(`Click the gear to use ${nameOf(it)} on. Esc to cancel.`, 0, artOf(it).url); } }
+  else if (it.t === 'g') { if (!slotFor(it)) return say('There is no slot for that'); if (S.bag.includes(it)) take(it); keep(wear(it, slotFor(it))); }
 }
 
 // ---------------------------------------------------------------- loot
@@ -1006,7 +1008,7 @@ for (const s in SLOTS) {
   const [name, , x, y, w, h] = SLOTS[s], d = document.createElement('div');
   d.className = 'slot'; d.dataset.slot = s;
   d.style.cssText = `width:calc(var(--u)*${w} - 6px);height:calc(var(--u)*${h} - 6px)`;
-  d.title = name; $('doll').append(d); slotEls[s] = d; placeSlot(s, x, y);
+  d.setAttribute('aria-label', name); $('doll').append(d); slotEls[s] = d; placeSlot(s, x, y);
 }
 // The worn gear has a grid of its own, a bit wider than the bag's: one step (unit, --u) is an item cell plus one frame. Slots next
 // to each other share the frame between them, so 2 x 3 rings are exactly as big as a body slot.
@@ -1015,12 +1017,15 @@ const bagSpot = (e, it) => {                                  // cell under the 
   const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
   return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];
 };
-const bagAt = e => { const [x, y] = bagSpot(e); return S.bag.find(o => { const [w, h] = sizeOf(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; }) || null; };
+const bagAt = e => { const [x, y] = bagSpot(e); return onTab().find(o => { const [w, h] = sizeOf(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; }) || null; };
 const inside = (e, el) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
 const slotAt = e => Object.keys(SLOTS).find(s => inside(e, slotEls[s]));
 
 function putDown(e) {       // drop the carried item wherever the cursor is
-  if (inside(e, $('bag'))) {
+  if (inside(e, $('tabs')) || (inside(e, $('bag')) && S.tab !== tabOf(held))) {      // wherever there is room, in the tab it belongs to
+    if (!stow(S.bag, held)) return say('That tab is full');
+    clink(held); openTab(tabOf(held)); held = null;
+  } else if (inside(e, $('bag'))) {
     let [x, y] = bagSpot(e, held);
     const [w, h] = sizeOf(held);
     x = clamp(x, 0, COLS - w); y = clamp(y, 0, ROWS - h);
@@ -1036,9 +1041,7 @@ function putDown(e) {       // drop the carried item wherever the cursor is
     if (s) {
       if (held.t !== 'g' || BASE[held.id].kind !== SLOTS[s][1]) return say('That does not go there');
       held = wear(held, s);
-    } else if (inside(e, $('sell'))) { sellItem(held); held = null; }
-    else if (inside(e, $('use'))) { const it = held; held = null; keep(it); quickUse(S.bag.find(o => o === it || stacks(o, it)) || it); }
-    else if (inside(e, cv) && !inside(e, $('right'))) { const [x, y] = spot(e); drop(held, x, y); held = null; }
+    } else if (inside(e, cv) && !inside(e, $('right'))) { const [x, y] = spot(e); drop(held, x, y); held = null; }
     else return false;
   }
   bagDirty = dirty = true; save();
@@ -1055,7 +1058,7 @@ function onItems(e) {
   if (e.ctrlKey || e.metaKey) { if (s) return say('Take it off first'); take(it); sellItem(it); save(); return; }
   if (e.shiftKey) { if (!s) quickUse(it); return; }
   if (s) { delete S.gear[s]; grown(); } else take(it);
-  held = it; pulled = null; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true;
+  held = it; pulled = null; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true; openTab(tabOf(it));
   moveHeld(e);
 }
 $('bag').addEventListener('pointerdown', onItems);
@@ -1077,18 +1080,17 @@ function pullOut(e) {
   if (!(e.buttons & 1)) { pull = null; return; }
   if (Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 6) return;
   setArm(null);
-  held = pulled = fromPick(pull.id); dragFrom = [pull.x, pull.y]; pull = null; clink(held); bagDirty = true;
+  held = pulled = fromPick(pull.id); dragFrom = [pull.x, pull.y]; pull = null; clink(held); bagDirty = true; openTab(tabOf(held));
 }
 addEventListener('pointerup', e => {                          // dragging works as well as click, click
   pull = null;
   if (held && overDev(e)) {
     if (held === pulled) { held = null; bagDirty = true; moveHeld(e); pickStill = true; setTimeout(() => { pickStill = false; }); }
   } else if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
-    putDown(e); swallow = inside(e, $('tools')); setTimeout(() => { swallow = false; });
+    putDown(e);
   }
   dragFrom = null;
 });
-let swallow = false;
 for (const el of [$('bag'), $('doll')]) {
   el.addEventListener('contextmenu', e => {
     e.preventDefault();
@@ -1103,7 +1105,7 @@ for (const el of [$('bag'), $('doll')]) {
     const s = slotAt(e), it = s ? S.gear[s] : el === $('bag') ? bagAt(e) : null;
     if (!it) return hideTip();
     if (it === hov) return;                                   // it stays where it is while the mouse moves around on the item
-    const act = it.t === 'g' ? (s ? 'Right click: take off' : 'Right click: wear') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
+    const act = it.t === 'g' ? (s ? 'Right click: take off' : slotFor(it) ? 'Right click: wear' : '') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
     hideTip(); hov = it;
     const on = markHover(); if (!on) return;
     showTip(it, 0, 0, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
@@ -1132,34 +1134,28 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { setArm(null); if (held) { if (held !== pulled) keep(held); held = null; $('held').hidden = true; bagDirty = true; } }
   if (e.code === 'Space' && !e.target.closest('button, textarea, select, input:not([type=range])') && (!ATLAS.open || ATLAS.edit)) { e.preventDefault(); if (!e.repeat) popAny(); }
 });
-$('sell').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
-$('use').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
-$('sort').onclick = () => { sortBag(); clink({ t: 'g' }); save(); };
-const gamblePrice = () => 40 + S.lvl * 10;
-$('gamble').onclick = () => {
-  if (S.coins < gamblePrice()) return say('You need more gold');
-  S.coins -= gamblePrice();
-  const it = makeGear(rollRar(false, 2), S.lvl);
-  toast(nameOf(it), it.r, artOf(it).url); fanfare(it.r);
-  keep(it); save();
+$('tabs').innerHTML = TABS.map(([id, name, art]) => `<button role="tab" data-bag="${id}" title="${name}" aria-label="${name}"><img src="${url(art)}" alt=""></button>`).join('');
+$('tabs').onclick = e => {
+  const b = e.target.closest('[data-bag]'); if (!b) return;
+  if (held) { putDown(e); moveHeld(e); } else if (S.tab !== b.dataset.bag) { openTab(b.dataset.bag); note(260, 180, 0.05, 0.16); save(); }
+  if (e.detail) b.blur();
 };
 
 function showBag() {
   bagDirty = false;
   const rc = it => RARITY[rarOf(it)].color;
-  $('bag').innerHTML = S.bag.map(it => {
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.bag === S.tab);
+  $('bag').innerHTML = onTab().map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
     return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};--rb:${RARITY[rarOf(it)].back};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
-    if (it) d.innerHTML = `<img src="${artOf(it).url}" alt="${nameOf(it)}">`; else d.innerHTML = `<span>${SLOTS[s][0]}</span>`;
+    d.innerHTML = (it ? `<img src="${artOf(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
     d.style.setProperty('--rb', it ? RARITY[rarOf(it)].back : 'transparent');
     d.classList.toggle('fits', !!held && held.t === 'g' && BASE[held.id].kind === SLOTS[s][1]);
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
-  put($('gamble'), 'textContent', `Gamble ${gamblePrice()}`);
-  put($('hint'), 'textContent', arm ? `Click the gear to use ${nameOf(arm)} on. Esc to cancel.` : held ? 'Click to put it down, or click Use or Sell.' : 'Click or drag to move. Right click to use.');
   if (lastMove) moveHeld(lastMove);
   if (hov) { const on = markHover(); if (on) stickTip(on.getBoundingClientRect()); else hideTip(); }
 }
@@ -1188,7 +1184,7 @@ function dressHover(el, it) {                            // what the markers nee
 }
 function markHover() {
   for (const e of $('right').querySelectorAll('.hov')) { e.classList.remove('hov'); e.querySelector('.mark')?.remove(); e.style.removeProperty('--pic'); }
-  const i = S.bag.indexOf(hov), s = hov && Object.keys(SLOTS).find(k => S.gear[k] === hov), el = i >= 0 ? $('bag').children[i] : s ? slotEls[s] : null;
+  const i = onTab().indexOf(hov), s = hov && Object.keys(SLOTS).find(k => S.gear[k] === hov), el = i >= 0 ? $('bag').children[i] : s ? slotEls[s] : null;
   if (!hov || !el) return null;
   dressHover(el, hov);
   return el;

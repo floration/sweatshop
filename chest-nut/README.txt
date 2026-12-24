@@ -18,7 +18,11 @@ THE SCREEN
             one and then every twelfth: it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels
   Tower     the chests, one wide, standing next to the inventory
-  Right     what you wear, and a 12 x 8 bag where gear takes up real space
+  Right     what you wear, and a bag where gear takes up real space. The tabs in
+            its last column are 11 x 10 cells each: equipment, materials (cogs,
+            gems, monster parts), consumables (food, vials, scrolls, orbs) and
+            special (dolls, cards, books, boxes, coins). Which item goes where
+            is TAB_GROUPS and TAB_ITEMS in src\gear.js
 
 CONTROLS
   Tower         click a chest, or hold for faster and faster (Space pops one)
@@ -41,7 +45,7 @@ CONTROLS
                   trinkets   smush 5 into 1 of the next rarity
                   orbs       then click a piece of gear
                 Ctrl click sells. Escape puts back what you are holding.
-  Gamble        gold for a random piece of gear
+  Bag tabs      click one to open it. Items always go to the tab they belong in
 
 ART, FONT AND COLORS
   Everything is prerendered 3D, the way 1997 did it: tools\render.py models every

@@ -702,6 +702,39 @@ def u_nodeway(): links('gold')
 def u_nodewaynext(): links('bronze')
 @ui(88, 16)
 def u_nodewayoff(): links('blackiron')
+# The four tabs of the bag, drawn like the 1 x 1 items: half a unit to each side.
+def tabicon(f): sub(Matrix.Scale(.5, 4), f)
+@ui(32, 32)
+def u_tabgear():      # a sword behind a shield
+    def f():
+        def sword():
+            ridge([(-.3, .13, .06), (1.0, .12, .06), (1.24, .01, .01)], 'steel', 0); rod((-.42, -.36, .05), (.42, -.36, .05), .1, 'gold'); rod((0, -.4, .05), (0, -.85, .05), .09, 'leather'); ball(0, -.93, .14, 'gold', .05)
+        sub(At(-.12, -.12, -.1) @ Rot(-45, 'Z'), sword)
+        out = lambda k: [(x * k, y * k) for x, y in ((-.62, .62), (0, .74), (.62, .62), (.6, -.05), (.34, -.55), (0, -.82), (-.34, -.55), (-.6, -.05))]
+        sub(At(-.08, .02, .3) @ Matrix.Scale(.86, 4), lambda: (slab(out(1), 'gold', .16, 0, .04), slab(out(.8), 'red', .2, .04, .03), rod((0, .5, .16), (0, -.56, .16), .07, 'gold'), rod((-.42, .14, .16), (.42, .14, .16), .07, 'gold'), ball(0, .14, .17, 'gold', .18)))
+    tabicon(f)
+@ui(32, 32)
+def u_tabmats():      # a cog and a cut stone
+    def f():
+        n = 9; pts = []
+        for i in range(n):
+            for da, r in ((-14, .52), (-9, .74), (9, .74), (14, .52)): a = math.radians(i * 360 / n + da); pts.append((r * math.cos(a), r * math.sin(a)))
+        sub(At(-.2, .2, 0), lambda: (slab(pts, 'bronze', .3, 0, .04), ring(0, 0, .3, .08, 'gold', .15), ball(0, 0, .22, 'black', .12, (1, 1, .3))))
+        sub(At(.4, -.38, .5) @ Rot(-14, 'Z'), lambda: gem('emerald', r=.44, h=.58, seg=6))
+    tabicon(f)
+@ui(32, 32)
+def u_tabfood(): tabicon(lambda: bottle('red'))
+@ui(32, 32)
+def u_tabodd():       # a playing card and a straw doll with a pin in it
+    def f():
+        def card(): slab([(-.42, -.66), (.42, -.66), (.42, .66), (-.42, .66)], 'white', .06, 0, .02); slab([(-.33, -.56), (.33, -.56), (.33, .56), (-.33, .56)], 'red', .06, .02, .01); slab([(0, .3), (.2, 0), (0, -.3), (-.2, 0)], 'gold', .06, .04, .01)
+        sub(At(-.36, .2, -.2) @ Rot(20, 'Z'), card)
+        def doll():
+            ball(0, .5, .33, 'straw', .1, (1, 1.05, .8)); ball(0, -.2, .34, 'straw', 0, (1, 1.35, .8)); rod((-.62, .1, .05), (.62, .02, .05), .13, 'straw')
+            for s in (-1, 1): rod((s * .14, -.45, 0), (s * .24, -.95, 0), .14, 'straw'); ball(s * .13, .54, .075, 'black', .34, (1, 1, .4))
+            ring(0, .2, .22, .06, 'red', .05, tilt=70); rod((.1, -.1, .3), (.6, .42, .6), .035, 'steel'); ball(.6, .42, .1, 'red', .6)
+        sub(At(.28, -.05, .2) @ Rot(-8, 'Z'), doll)
+    tabicon(f)
 @ui(176, 72)
 def u_crest():      # a winged skull for the top of a panel
     for s in (-1, 1):
@@ -944,7 +977,7 @@ def sheet(things, name, dither, scale, WID=1280):
         for i, k in enumerate(ks): px, py = at[k]; h = things[k][1]; y, x = i // 5 * (hh + 4) + 2 + hh - h, i % 5 * 100 + 2; c = look[py:py + h, px:px + 96]; t[y:y + h, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + h, x:x + 96], c)
         save('big_' + name, t.repeat(3, 0).repeat(3, 1))
     if name.startswith('map_'): save('big_' + name, look.repeat(2, 0).repeat(2, 1))
-    if name in ('wear_lava', 'chests_some', 'nodes'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
+    if name in ('wear_lava', 'chests_some', 'nodes', 'tabs'): save('big_' + name, look.repeat(3, 0).repeat(3, 1))
     globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
 
@@ -1103,6 +1136,7 @@ if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare',
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'nodes' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node')}, 'nodes', .05, lambda k: 1, 400)      # just the places on the world map
+if 'tabs' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('tab')}, 'tabs', .05, lambda k: 1, 400)      # just the bag's tabs
 if 'garg' in WANT:sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)

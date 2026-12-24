@@ -2,9 +2,9 @@
 // The places can be dragged around in the dev panel's Slots tab, its Copy button gives the x and y for here.
 const SLOTS = {   // slot id: name, kind of gear, place on the doll in its own cells, 10 x 6 of them (x y w h)
   weapon: ['Weapon', 'weapon', 0, 1, 2, 3], off: ['Off hand', 'off', 8, 1, 2, 3],
-  head: ['Head', 'head', 4, 0, 2, 2], neck: ['Neck', 'neck', 6, 0, 1, 1], body: ['Body', 'body', 4, 2, 2, 3],
+  head: ['Head', 'head', 4, 0, 2, 2], body: ['Body', 'body', 4, 2, 2, 3],
   ring1: ['Ring', 'ring', 3, 0, 1, 1], ring2: ['Ring', 'ring', 3, 1, 1, 1],
-  ring3: ['Ring', 'ring', 6, 1, 1, 1], ring4: ['Ring', 'ring', 7, 0, 1, 1],
+  ring3: ['Ring', 'ring', 6, 1, 1, 1], ring4: ['Ring', 'ring', 6, 0, 1, 1],
   ring5: ['Ring', 'ring', 1, 5, 1, 1], ring6: ['Ring', 'ring', 2, 5, 1, 1], ring7: ['Ring', 'ring', 3, 5, 1, 1],
   ring8: ['Ring', 'ring', 6, 5, 1, 1], ring9: ['Ring', 'ring', 7, 5, 1, 1], ring10: ['Ring', 'ring', 8, 5, 1, 1],
   hands: ['Hands', 'hands', 2, 3, 2, 2], feet: ['Feet', 'feet', 6, 3, 2, 2], belt: ['Belt', 'belt', 4, 5, 2, 1],
@@ -117,12 +117,19 @@ function rollAffixes(r, lvl) {
   }
   return out;
 }
-const KINDS = [...new Set(BASES.map(b => b.kind))];
+const KINDS = [...new Set(BASES.map(b => b.kind))].filter(k => Object.values(SLOTS).some(s => s[1] === k));      // amulets have no slot, so "any gear" is never one
 const anyBase = () => {   // rings fill ten slots, they come up twice as often as any other kind
   const k = Math.floor(Math.random() * (KINDS.length + 1)), kind = KINDS[k] || 'ring', of = BASES.filter(b => b.kind === kind);
   return of[Math.floor(Math.random() * of.length)].id;
 };
 const makeGear = (r, lvl, id) => ({ t: 'g', id: id || anyBase(), n: 1, r, a: rollAffixes(r, lvl), s: Math.floor(Math.random() * 65536), l: lvl });
+
+// The bag's tabs, top to bottom: id, name, picture. Every tab is a bag of its own and an item only fits in the one it belongs to.
+const TABS = [['gear', 'Equipment', 'tabgear'], ['mats', 'Materials', 'tabmats'], ['food', 'Consumables', 'tabfood'], ['odd', 'Special', 'tabodd']];
+// What isn't listed is a material. The groups are the ones of the Items tab, then the old trinkets one by one. Orbs get used up.
+const TAB_GROUPS = { vial: 'food', food: 'food', spice: 'food', scroll: 'food', card: 'odd', book: 'odd', cube: 'odd', doll: 'odd', coin: 'odd' };
+const TAB_ITEMS = { batt: 'food', pebb: 'food', duck: 'food', dice: 'food', soup: 'food', sock: 'odd', sok2: 'odd', rcpt: 'odd', key: 'odd', marb: 'odd', tape: 'odd', disc: 'odd', eye: 'odd', trop: 'odd', crwn: 'odd', gnut: 'odd' };
+const tabOf = it => it.t === 'g' ? 'gear' : it.t === 'o' ? 'food' : (it.id.startsWith('l_') ? TAB_GROUPS[it.id.split('_')[1]] : TAB_ITEMS[it.id]) || 'mats';
 
 // Items out of a save file: anything odd is thrown away.
 function cleanItem(o) {
