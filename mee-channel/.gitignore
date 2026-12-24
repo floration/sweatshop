@@ -6,3 +6,4 @@ shots.req
 *.sav
 *.sav.new
 *.sav.old
+*.sav.before_dev

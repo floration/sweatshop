@@ -17,6 +17,8 @@ CONTROLS
   M                   map of what still stands or lies
   H                   light up every log on the ground that still needs work, through trees and hills. Again: off
   Esc                 rest: settings, title screen
+  F1                  dev menu: money, tools, felling and clearing trees, jumping along the trail. What you do there
+                      goes into your save; a copy from before is kept next to it as mee-channel.sav.before_dev
   F11 or Alt+Enter    full screen
   F12                 screenshot into shots\
 
@@ -122,6 +124,7 @@ bot only does its first 250 strokes for real and then fells a quick copy; a file
   src\game.h       the person, tools, money, saving
   src\draw.h, src\ui.h     drawing the world, words and screens
   src\render.h     Vulkan
+  src\dev.h        the dev menu
   src\quality.h    what low, medium, high and ultra mean
   src\audio.h      synthesized sound
   src\font_kerf.h  Kerf, the game's own typeface, made of axe cuts

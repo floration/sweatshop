@@ -9,7 +9,7 @@
 #include <map>
 
 struct Input { bool key[256], hit[256]; float mdx, mdy, mx, my; bool ldown, lhit, rdown, rhit, moved; int wheel; };
-enum Screen { SC_TITLE, SC_PLAY, SC_PAUSE, SC_SHOP, SC_MAP, SC_END };
+enum Screen { SC_TITLE, SC_PLAY, SC_PAUSE, SC_SHOP, SC_MAP, SC_END, SC_DEV };
 
 struct Live { // a tree somebody has laid hands on: its wood in full detail
     CutTree t; TreeMesh whole, log; IMesh up; GBuf vb[3], ib[3]; u32 cnt[3] = {}, ver = 0; int wi = -1, strokes = 0; bool split = false, touched = false, counted = false; float lying = 0, dust = 0; vec3 dustP = { 0,0,0 }; std::vector<int> around; bool hitPlayer = false, fell = false; float thudCd = 0, brushCd = 0;   // fell: its log has become a Log (logs.h), only the stump is left in here
@@ -44,6 +44,9 @@ struct Game {
     // where rounds get split (station.h). liftG: the round in your arms, on its way up there
     Station st; Log* liftG = 0; float liftT = 0; vec3 liftP = { 0,0,0 }; mat3 liftR = ident(); int stationOwned() const { return own[I_SPLITTER] ? 2 : own[I_BLOCK] ? 1 : 0; }
     Log* onStation() const; float ramDeep(const Log& g) const; bool stationNear(vec3 p) const; bool liftable(const Log& g) const; bool stationRoom(int kind, vec3 p, float yw) const; void poseStation(); void placeStation(); bool stationHit(vec3 q, vec3& n, float& pen) const; void seat(const Log& g, int on, float lx, mat3& R, vec3& p) const; void grab(Log* g); void endLift(); void updateStation(float dt); void ramSplit(Log* g); void stationSound(); void stationSolid(vec3& p) const; void drawStation(const std::function<bool(vec3, float)>& seen); Log* halve(Log* g);
+
+    // F1, for trying things out (dev.h). None of these switches is saved
+    bool devTireless = false, devFast = false, devOpened = false; std::string devNote; void openDev(Screen from); bool stands(int i) const; void devOwn(int i, bool on); void devFell(int i); int devWorkUp(); int devClear(int n, int keepNear); void devRegrow(); void devJump(float d); void devDo(int k); void devMenu();
 
     float side() const { return setHand ? -1.0f : 1.0f; } bool work() const { return (swing || cut.on) && hasAim; } bool longBar() const { return own[I_LONGBAR]; } int total() const { return (int)w.trees.size(); }
     bool hasTool(int t) const { return t == T_HATCHET || (t == T_AXE && own[I_AXE]) || (t == T_MAUL && own[I_MAUL]) || (t == T_BOW && own[I_BOW]) || (t == T_CROSS && own[I_CROSS]) || (t == T_CHAIN && own[I_CHAIN]); }
@@ -245,7 +248,7 @@ struct Game {
     void updatePlayer(float dt) {
         nearT.clear(); for (size_t i = 0; i < w.trees.size(); i++) { const WTree& t = w.trees[i]; float dx = t.p.x - pos.x, dz = t.p.z - pos.z, R = 9 + t.d.D * 3; if (dx * dx + dz * dz < R * R) nearT.push_back((int)i); }
         const bool busy = swing || sw.stuck || cut.on; bool ctl = sc == SC_PLAY && !hurtT; float fs = 0.0021f * (0.45f + setSens * 0.11f); if (ctl && !busy && !(in.key['R'] && tool != T_CHAIN)) { yaw -= in.mdx * fs; pitch = clampf(pitch - in.mdy * fs, -1.45f, 1.50f); } yaw = wrapPi(yaw);
-        const bool boots = own[I_BOOTS]; vec3 f = V(sinf(yaw), 0, cosf(yaw)), rt = cross(f, V(0, 1, 0)), want = V(0, 0, 0); if (ctl && !busy) { if (in.key['W']) want += f; if (in.key['S']) want -= f; if (in.key['D']) want += rt; if (in.key['A']) want -= rt; } bool run = in.key[VK_SHIFT] && sw.wind > 0.02f; if (dot(want, want) > 0) { want = norm(want) * (run ? (boots ? 7.0f : 5.6f) : boots ? 3.6f : 2.7f); if (pushing) want = want * 0.3f; if (run) sw.wind = tmax(0.0f, sw.wind - dt * (boots ? 0.155f : 0.20f)); }
+        const bool boots = own[I_BOOTS]; vec3 f = V(sinf(yaw), 0, cosf(yaw)), rt = cross(f, V(0, 1, 0)), want = V(0, 0, 0); if (ctl && !busy) { if (in.key['W']) want += f; if (in.key['S']) want -= f; if (in.key['D']) want += rt; if (in.key['A']) want -= rt; } bool run = in.key[VK_SHIFT] && sw.wind > 0.02f; if (dot(want, want) > 0) { want = norm(want) * (run ? (boots ? 7.0f : 5.6f) : boots ? 3.6f : 2.7f); if (pushing) want = want * 0.3f; if (devFast) want = want * 4; if (run) sw.wind = tmax(0.0f, sw.wind - dt * (boots ? 0.155f : 0.20f)); }
         vel += (want - vel) * tmin(1.0f, dt * 9); vec3 np = pos + vel * dt; np.x = clampf(np.x, -World::FX + 0.5f, World::FX - 0.5f); np.z = clampf(np.z, World::FZ0 + 0.5f, World::FZ1 - 0.5f); for (int i = 0; i < 3; i++) solids(np); float moved = hypotf(np.x - pos.x, np.z - pos.z); pos.x = np.x; pos.z = np.z; float gy = w.ground(pos.x, pos.z); pos.y += (gy - pos.y) * tmin(1.0f, dt * 14);
         stepD += moved; bob += (tmin(1.0f, moved / tmax(dt, 1e-4f) / 3) - bob) * tmin(1.0f, dt * 6); if (stepD > (run ? 1.05f : 0.78f)) { stepD = 0; stepL = !stepL; snd(stepL ? S_STEP : S_STEP2, 0.10f + 0.07f * run, stepL ? -0.15f : 0.15f, rnd(0.85f, 1.15f)); }
         // leaning in to reach the cut, following the tool with the shoulders
@@ -304,8 +307,9 @@ struct Game {
 
     // ---- everything, once a frame
     void update(float dt, int iw, int ih) {
-        W = (float)iw; H = (float)ih; S = H / 720; time += dt; if (a) a->vol = setVol * 0.1f; noteT = tmax(0.0f, noteT - dt); hurt = approach(hurt, 0, dt * 0.35f); bool run = sc == SC_PLAY || sc == SC_TITLE || sc == SC_END; float bl = run || (inSet && sel == 4) ? 0.0f : 1.0f; /* picking the graphics needs a clear view */ black = approach(black, 0, dt * 0.9f);
-        if (sc == SC_PLAY && hurtT <= 0) { if (in.hit[VK_ESCAPE]) { sc = SC_PAUSE; sel = 0; inSet = sure = false; in.hit[VK_ESCAPE] = false; run = false; } else if (in.hit[VK_TAB] || in.hit['B']) { sc = SC_SHOP; sel = 0; while (sel < I_COUNT - 1 && own[sel]) sel++; in.hit[VK_TAB] = in.hit['B'] = false; run = false; back = SC_PLAY; } else if (in.hit['M']) { sc = SC_MAP; in.hit['M'] = false; run = false; back = SC_PLAY; } if (sc != SC_PLAY) { if (!sw.stuck) swing = false; cut.on = false; if (a) { a->sawV = 0; a->whoosh = 0; a->eng = 0; a->engOn = 0; } } }
+        W = (float)iw; H = (float)ih; S = H / 720; time += dt; if (a) a->vol = setVol * 0.1f; noteT = tmax(0.0f, noteT - dt); hurt = approach(hurt, 0, dt * 0.35f); bool run = sc == SC_PLAY || sc == SC_TITLE || sc == SC_END; float bl = run || sc == SC_DEV || (inSet && sel == 4) ? 0.0f : 1.0f; /* picking the graphics needs a clear view */ black = approach(black, 0, dt * 0.9f);
+        if (sc == SC_PLAY && hurtT <= 0) { if (in.hit[VK_ESCAPE]) { sc = SC_PAUSE; sel = 0; inSet = sure = false; in.hit[VK_ESCAPE] = false; run = false; } else if (in.hit[VK_TAB] || in.hit['B']) { sc = SC_SHOP; sel = 0; while (sel < I_COUNT - 1 && own[sel]) sel++; in.hit[VK_TAB] = in.hit['B'] = false; run = false; back = SC_PLAY; } else if (in.hit['M']) { sc = SC_MAP; in.hit['M'] = false; run = false; back = SC_PLAY; } else if (in.hit[VK_F1]) { openDev(SC_PLAY); in.hit[VK_F1] = false; run = false; } if (sc != SC_PLAY) { if (!sw.stuck) swing = false; cut.on = false; if (a) { a->sawV = 0; a->whoosh = 0; a->eng = 0; a->engOn = 0; } } }
+        if (sc == SC_PAUSE && !inSet && in.hit[VK_F1]) { openDev(SC_PAUSE); in.hit[VK_F1] = false; } if (devTireless) sw.wind = sharp = fuel = 1;
         if (sc == SC_PLAY && hurtT <= 0 && in.hit['H']) { const int n = toWork(); char b[100]; nearLeftT = 0; if (glowOn) { glowOn = false; snd(S_TICK, 0.25f); } else if (n) { glowOn = true; snd(S_TICK, 0.25f); snprintf(b, sizeof b, n == 1 ? "%d LOG TO WORK UP. H TURNS THE LIGHT OFF." : "%d LOGS TO WORK UP. H TURNS THE LIGHT OFF.", n); say(b, 3); } else say("NOTHING ON THE GROUND NEEDS WORK.", 2); }
         fi.glow = sc == SC_TITLE || sc == SC_END ? 0.0f : approach(fi.glow, glowOn ? 1.0f : 0.0f, dt * 4);
         if (sc == SC_TITLE) { float z = 14+ 10 * sinf(time * 0.05f); pos = V(World::trailX(z), 0, z); pos.y = w.ground(pos.x, pos.z); yaw = atan2f(World::trailX(z + 14) - pos.x, 14) + 0.12f * sinf(time * 0.11f); pitch = 0.16f + 0.05f * sinf(time * 0.13f); vel = V(0, 0, 0); }
@@ -328,3 +332,4 @@ struct Game {
 #include "logs.h"
 #include "station.h"
 #include "ui.h"
+#include "dev.h"
