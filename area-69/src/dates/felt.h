@@ -57,8 +57,8 @@ static void quad(const Tex& t, const Quad& q, int alpha = 256, int lit = -1, u32
 }
 
 // ---------------------------------------------------------------- the front of a card: the picture, a clay frame over it, the heart and its number
-static Tex SHADOW, HALO, SOFTROW, BACK; static std::map<u32, Tex> FACES; static const float HM = .16f;      // HM = how far a halo reaches past the card
-static bool numbered(const Def& d) { return d.a[0].act != MOVE && d.a[0].act != REPLAY && d.a[0].num != PICKED; }
+static Tex SHADOW, HALO, SOFTROW, BACK; typedef unsigned long long u64; static std::map<u64, Tex> FACES; static const float HM = .16f;      // HM = how far a halo reaches past the card
+static bool numbered(const Def& d) { if (d.kind == TALK) return true; for (auto& a : d.a) if (a.when && (a.num == POWER || a.num == GONE || a.num == POWERPASSED)) return true; return false; }
 static void over(Pic& t, const Pic& s, int x, int y) { for (int j = 0; j < s.h; j++) for (int i = 0; i < s.w; i++) { int X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= t.w || Y >= t.h) continue; u32 c = s.px[j * s.w + i], a = c >> 24; if (!a) continue; u32& p = t.px[Y * t.w + X]; u32 b = p >> 24, o = a + b * (255 - a) / 255; p = o << 24 | mixc(p & 0xFFFFFF, c & 0xFFFFFF, (int)(a * 256 / std::max(o, 1u))); } }
 static void stamp(Pic& t, int cx, int cy, const std::string& s, u32 c, int k, int a) { int w = 0; for (char q : s) w += FT[BYTES].g[k - 1][q - 32].adv; int x = cx - w / 2, base = cy + EM * k * 19 / 52; for (char q : s) { const Glyph& g = FT[BYTES].g[k - 1][q - 32]; for (int j = 0; j < g.h; j++) for (int i = 0; i < g.w; i++) { int X = x + g.ox + i, Y = base - g.oy + j; if (X < 0 || Y < 0 || X >= t.w || Y >= t.h) continue; u32& p = t.px[Y * t.w + X]; p = (p & 0xFF000000) | mixc(p & 0xFFFFFF, c, g.a[j * g.w + i] * a >> 8); } x += g.adv; } }
 static Pic framed(const Pic& pic, const Pic& fr) {      // the frame throws a shadow onto the picture
@@ -66,10 +66,13 @@ static Pic framed(const Pic& pic, const Pic& fr) {      // the frame throws a sh
   for (int y = 9; y < FACEH - 9; y++) for (int x = 9; x < FACEW - 9; x++) { float l = (float)(x - 16), u = (float)(y - 16), r = (float)(FACEW - 16 - x), b = (float)(FACEH - 16 - y), k = 1 - .62f * expf(-std::max(0.f, std::min(l, u)) / 7) - .3f * expf(-std::max(0.f, std::min(r, b)) / 4); t.px[y * FACEW + x] = 0xFF000000 | mixc(0, pic.px[y * FACEW + x] & 0xFFFFFF, (int)(std::max(k, 0.f) * 256)); }
   over(t, fr, 0, 0); return t;
 }
-static const Tex& face(int def, bool theirs, int str, int was) {
-  int mood = str > was ? 1 : str < was ? 2 : 0; u32 key = def | (theirs ? 1 : 0) << 8 | mood << 9 | (u32)(str + 128) << 11; auto f = FACES.find(key); if (f != FACES.end()) return f->second; if (FACES.size() > 300) FACES.clear();
+// t = rounds left on its countdown: a clock hangs in the other corner, and the tally, if it keeps one, below
+static const Tex& face(int def, bool theirs, int str, int was, int left = 0, int tal = 0) {
+  int mood = str > was ? 1 : str < was ? 2 : 0; u64 key = def | (theirs ? 1 : 0) << 8 | mood << 9 | (u64)(str + 128) << 11 | (u64)left << 20 | (u64)(left ? tal : 0) << 24; auto f = FACES.find(key); if (f != FACES.end()) return f->second; if (FACES.size() > 300) FACES.clear();
   static const char* FN_[4] = {"frame_talk", "frame_arg", "frame_joke", "frame_them"}; char n[8]; sprintf(n, "c%02d", def); Pic t = framed(art(n), art(FN_[theirs ? 3 : CARD[def].kind]));
   if (numbered(CARD[def])) { const Pic& h = art(theirs ? "heart_them" : "heart_you"); Pic s = h; for (auto& c : s.px) c = (c >> 24) * 5 / 9 << 24; over(t, s, 2, 6); over(t, s, 5, 8); over(t, h, 0, 1); int cx = h.w / 2 + 1, cy = h.h / 2 - 3; std::string v = std::to_string(str); int k = v.size() > 1 ? 2 : 3; u32 c = mood == 1 ? 0xC4F878 : mood == 2 ? 0xFFB050 : 0xFFF2DA; for (int i = -2; i <= 3; i++) for (int j = -2; j <= 4; j++) stamp(t, cx + i, cy + j, v, 0x14060C, k, 60); stamp(t, cx, cy, v, c, k, 256); }
+  auto hang = [&](const char* n, int x, int y, int v, int k, u32 c, int dy) { const Pic& h = art(n); Pic s = h; for (auto& c : s.px) c = (c >> 24) * 5 / 9 << 24; over(t, s, x - 3, y + 5); over(t, s, x - 1, y + 7); over(t, h, x, y); int cx = x + h.w / 2, cy = y + h.h / 2 + dy; std::string w = std::to_string(v); for (int i = -2; i <= 3; i++) for (int j = -2; j <= 4; j++) stamp(t, cx + i, cy + j, w, 0x14060C, k, 60); stamp(t, cx, cy, w, c, k, 256); };
+  if (left) { const Pic& c = art("clock"); hang("clock", FACEW - c.w - 1, 0, left, 3, left == 1 ? 0xFF8058 : 0xFFF2DA, 5); if (CARD[def].clock.on) { const Pic& p = art("tally"); hang("tally", FACEW - p.w - 5, FACEH - p.h - 5, tal, tal > 9 ? 2 : 3, tal > CARD[def].clock.tally ? 0xC4F878 : tal < CARD[def].clock.tally ? 0xFFB050 : 0xFFF2DA, 0); } }
   return FACES[key] = texOf(t);
 }
 static void makeTextures() {

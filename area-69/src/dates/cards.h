@@ -1,36 +1,63 @@
-// Every card. {name, kind, the text on it, {what it does, and a second thing}, whom it may be pointed at, wall?}
-// An ability reads: when, what, to whom, by how much, and the number if that is FLAT. The number on a card itself is set by
-// each puzzle. A new card is one name here and one line below; if the text is too long for a card the self test complains.
+// Every card. {name, kind, topic, the text on it, {what it does, and a second thing}, whom it may be pointed at, wall?, clock}
+// An ability reads: when, what, to whom, by how much, the number if that is FLAT, and then the topics it hits twice, half, or
+// boosts instead. A clock reads: rounds until ZERO, the tally it starts with, what changes the tally, and by how much. The number
+// on a card itself is set by each puzzle. A new card is one name here, one line below and a sculpture in tools/props.py; if a text
+// is too long for its slab the self test complains.
 #pragma once
 enum { C_FOLLOW, C_STORY, C_COMPLIMENT, C_HOTTAKE, C_RANT, C_NAMEDROP, C_OVERSHARE, C_HONEST, C_WARMUP, C_GOSSIP,
        C_ACTUALLY, C_AGREE, C_CLOSING, C_DAD, C_PUNCHLINE, C_CHANGE, C_CALLBACK,
-       C_WEATHER, C_BAGGAGE, C_EX, C_PHONE, C_SILENCE, C_WALLS, C_LOADED, C_BILL, C_NEEDY, C_DOG, C_COUNT };
+       C_WEATHER, C_BAGGAGE, C_EX, C_PHONE, C_SILENCE, C_WALLS, C_LOADED, C_BILL, C_NEEDY, C_DOG,
+       C_EXCUSE, C_ELEPHANT, C_SWEEPING, C_SLOWBURN, C_SAVEDATE, C_CUT, C_HOLD, C_SCORE, C_BUTTERFLIES, C_WHITELIE, C_COLDFEET,
+       C_CHEMISTRY, C_INSYNC, C_WINGMAN, C_TRIANGLE, C_PEEVE, C_THERAPY, C_CHEESY, C_COUNT };
 static const Def CARD[C_COUNT] = {
-  {"Follow-Up", TALK, "Deploy: damage an enemy by the number of cards in this row.", {{DEPLOY, HIT, PICK, INROW}}},
-  {"Childhood Story", TALK, "Round end: boost the cards next to it by 1.", {{END, LIFT, NEXTTO, FLAT, 1}}},
-  {"Compliment", TALK, "Deploy: boost any card by 2.", {{DEPLOY, LIFT, PICK, FLAT, 2}}, ANY},
-  {"Hot Take", TALK, "Death: damage the whole opposite row by 3.", {{DEATH, HIT, FACING, FLAT, 3}}},
-  {"Long Rant", TALK, "Round end: damage the whole opposite row by 1.", {{END, HIT, FACING, FLAT, 1}}},
-  {"Name Drop", TALK, "Deploy: damage their strongest card by 2.", {{DEPLOY, HIT, TOPFOE, FLAT, 2}}},
-  {"Overshare", TALK, "Deploy: damage the cards next to it by 2.", {{DEPLOY, HIT, NEXTTO, FLAT, 2}}},
-  {"Honest Opinion", TALK, "Deploy: damage an enemy by this card's number.", {{DEPLOY, HIT, PICK, POWER}}},
-  {"Warm-Up", TALK, "Round end: boost all cards in your hand by 1.", {{END, LIFT, HAND, FLAT, 1}}},
-  {"Gossip", TALK, "Whenever another card dies: boost itself by 2.", {{WITNESS, LIFT, SELF, FLAT, 2}}},
-  {"Well, Actually", ARG, "Damage any card by this card's number.", {{DEPLOY, HIT, PICK, POWER}}, ANY},
-  {"Agree to Disagree", ARG, "Damage any card and those next to it by this card's number.", {{DEPLOY, HIT, PICKNEXT, POWER}}, ANY},
-  {"Closing Argument", ARG, "Damage an enemy by this number, +1 for every card that died.", {{DEPLOY, HIT, PICK, GONE}}},
-  {"Dad Joke", JOKE, "Damage all cards in any row by this card's number.", {{DEPLOY, HIT, PICKROW, POWER}}, ANY},
-  {"Punchline", JOKE, "Your card hits their strongest for its number, then dies.", {{DEPLOY, HIT, TOPFOE, PICKED}, {DEPLOY, KILL, PICK}}, OWN},
-  {"Change of Subject", JOKE, "Move any card to the other row on its side.", {{DEPLOY, MOVE, PICK}}, ANY},
-  {"Callback", JOKE, "Trigger any card's Death effect without it dying.", {{DEPLOY, REPLAY, PICK}}, ANY},
-  {"The Weather", TALK, "", {}},
-  {"Emotional Baggage", TALK, "Death: damage all cards in this row by 2.", {{DEATH, HIT, ROWMATES, FLAT, 2}}},
-  {"My Ex", TALK, "Death: boost all cards in this row by 2.", {{DEATH, LIFT, ROWMATES, FLAT, 2}}},
-  {"Checks Phone", TALK, "Round end: boost itself by 2.", {{END, LIFT, SELF, FLAT, 2}}},
-  {"Awkward Silence", TALK, "Round end: damage the whole opposite row by 1.", {{END, HIT, FACING, FLAT, 1}}},
-  {"Walls Up", TALK, "Other cards in this row can't be picked.", {}, FOE, true},
-  {"Loaded Question", TALK, "Death: damage the whole opposite row by 3.", {{DEATH, HIT, FACING, FLAT, 3}}},
-  {"The Bill", TALK, "Round start: damage your strongest card by 2.", {{START, HIT, TOPFOE, FLAT, 2}}},
-  {"Needs Attention", TALK, "Whenever another card dies: boost itself by 1.", {{WITNESS, LIFT, SELF, FLAT, 1}}},
-  {"Late Dog", TALK, "They loved that dog. Don't let it die.", {}},
+  {"Follow-Up", TALK, SWEET, "Deploy: damage an enemy by the number of cards in this row.", {{DEPLOY, HIT, PICK, INROW}}},
+  {"Childhood Story", TALK, PERSONAL, "Round end: boost the cards next to it by 1.", {{END, LIFT, NEXTTO, FLAT, 1}}},
+  {"Compliment", TALK, SWEET, "Deploy: boost any card by 2.", {{DEPLOY, LIFT, PICK, FLAT, 2}}, ANY},
+  {"Hot Take", TALK, HEATED, "Death: damage the whole opposite row by 3.", {{DEATH, HIT, FACING, FLAT, 3}}},
+  {"Long Rant", TALK, HEATED, "Round end: damage the whole opposite row by 1.", {{END, HIT, FACING, FLAT, 1}}},
+  {"Name Drop", TALK, DULL, "Deploy: damage their strongest card by 2.", {{DEPLOY, HIT, TOPFOE, FLAT, 2}}},
+  {"Overshare", TALK, PERSONAL, "Deploy: damage the cards next to it by 2.", {{DEPLOY, HIT, NEXTTO, FLAT, 2}}},
+  {"Honest Opinion", TALK, PERSONAL, "Deploy: damage an enemy by this card's number.", {{DEPLOY, HIT, PICK, POWER}}},
+  {"Warm-Up", TALK, SWEET, "Round end: boost all cards in your hand by 1.", {{END, LIFT, HAND, FLAT, 1}}},
+  {"Gossip", TALK, HEATED, "Whenever another card dies: boost itself by 2.", {{WITNESS, LIFT, SELF, FLAT, 2}}},
+  {"Well, Actually", ARG, NONE, "Damage any card by this card's number.", {{DEPLOY, HIT, PICK, POWER}}, ANY},
+  {"Agree to Disagree", ARG, NONE, "Damage any card and those next to it by this card's number.", {{DEPLOY, HIT, PICKNEXT, POWER}}, ANY},
+  {"Closing Argument", ARG, NONE, "Damage an enemy by this number, +1 for every card that died.", {{DEPLOY, HIT, PICK, GONE}}},
+  {"Dad Joke", JOKE, NONE, "Damage all cards in any row by this card's number.", {{DEPLOY, HIT, PICKROW, POWER}}, ANY},
+  {"Punchline", JOKE, NONE, "Your card hits their strongest for its number, then dies.", {{DEPLOY, HIT, TOPFOE, PICKED}, {DEPLOY, KILL, PICK}}, OWN},
+  {"Change of Subject", JOKE, NONE, "Move any card to the other row on its side.", {{DEPLOY, MOVE, PICK}}, ANY},
+  {"Callback", JOKE, NONE, "Trigger any card's Death effect without it dying.", {{DEPLOY, REPLAY, PICK}}, ANY},
+  {"The Weather", TALK, DULL, "", {}},
+  {"Emotional Baggage", TALK, PERSONAL, "Death: damage all cards in this row by 2.", {{DEATH, HIT, ROWMATES, FLAT, 2}}},
+  {"My Ex", TALK, PERSONAL, "Death: boost all cards in this row by 2.", {{DEATH, LIFT, ROWMATES, FLAT, 2}}},
+  {"Checks Phone", TALK, DULL, "Round end: boost itself by 2.", {{END, LIFT, SELF, FLAT, 2}}},
+  {"Awkward Silence", TALK, DULL, "Round end: damage the whole opposite row by 1.", {{END, HIT, FACING, FLAT, 1}}},
+  {"Walls Up", TALK, PERSONAL, "Other cards in this row can't be picked.", {}, FOE, true},
+  {"Loaded Question", TALK, HEATED, "Death: damage the whole opposite row by 3.", {{DEATH, HIT, FACING, FLAT, 3}}},
+  {"The Bill", TALK, DULL, "Round start: damage your strongest card by 2.", {{START, HIT, TOPFOE, FLAT, 2}}},
+  {"Needs Attention", TALK, HEATED, "Whenever another card dies: boost itself by 1.", {{WITNESS, LIFT, SELF, FLAT, 1}}},
+  {"Late Dog", TALK, SWEET, "They loved that dog. Don't let it die.", {}},
+  // past each other
+  {"Excuse Me", JOKE, NONE, "Squeeze any card to the left end of its row. Every card it passes takes 1 damage per card passed.", {{DEPLOY, SLIDE, PICK, FLAT, -1}, {DEPLOY, HIT, PASSEDBY, PASSED}}, ANY},
+  {"Elephant in the Room", TALK, PERSONAL, "Round end: walk to the far end of its row. Every card it passes takes 1 damage per card passed.", {{END, SLIDE, SELF, FLAT, 0}, {END, HIT, PASSEDBY, PASSED}}},
+  {"Sweeping Statement", ARG, NONE, "Sweep any card to the right end of its row. Damage it by this number, +1 for every card it passed.", {{DEPLOY, SLIDE, PICK, FLAT, 1}, {DEPLOY, HIT, PICK, POWERPASSED}}, ANY},
+  // later
+  {"Slow Burn", TALK, HEATED, "Countdown 2: damage the whole opposite row by 4.", {{ZERO, HIT, FACING, FLAT, 4}}, FOE, false, {2}},
+  {"Save the Date", TALK, SWEET, "Countdown 2: boost all other cards in this row by 3.", {{ZERO, LIFT, ROWMATES, FLAT, 3}}, FOE, false, {2}},
+  {"Cut to the Chase", JOKE, NONE, "Take 1 round off any countdown. At 0 it goes off right away.", {{DEPLOY, WIND, PICK, FLAT, -1}}, ANY},
+  {"Hold That Thought", JOKE, NONE, "Add 1 round to any countdown.", {{DEPLOY, WIND, PICK, FLAT, 1}}, ANY},
+  // later, and it depends
+  {"Keeping Score", TALK, HEATED, "Countdown 2: damage their strongest card by the tally. The tally gets +1 for every other card that takes damage.", {{ZERO, HIT, TOPFOE, TALLY}}, FOE, false, {2, 0, HURT, 1}},
+  {"Butterflies", TALK, SWEET, "Countdown 2: boost all other cards in this row by the tally. The tally gets -1 for every other card that dies.", {{ZERO, LIFT, ROWMATES, TALLY}}, FOE, false, {2, 5, WITNESS, -1}},
+  {"White Lie", TALK, PERSONAL, "Countdown 3: damage the whole opposite row by the tally. The tally doubles whenever you play another card.", {{ZERO, HIT, FACING, TALLY}}, FOE, false, {3, 1, PLAYED, TWOFOLD}},
+  {"Cold Feet", TALK, PERSONAL, "Countdown 2: damage the whole opposite row by the tally. The tally gets -2 for every other card that is boosted.", {{ZERO, HIT, FACING, TALLY}}, FOE, false, {2, 6, RAISED, -2}},
+  // together
+  {"Chemistry", TALK, SWEET, "Deploy: boost the cards next to it by 2, Sweet ones by 4.", {{DEPLOY, LIFT, NEXTTO, FLAT, 2, SWEET}}},
+  {"In Sync", TALK, SWEET, "Whenever a card next to it is boosted: boost itself by as much.", {{ECHO_, LIFT, SELF}}},
+  {"Wingman", TALK, SWEET, "The cards next to it take 1 less from every hit.", {}, FOE, false, {}, 1},
+  {"Love Triangle", TALK, HEATED, "Deploy: damage an enemy by the numbers of the cards next to this one, added up.", {{DEPLOY, HIT, PICK, NEXTSUM}}},
+  // it matters who
+  {"Pet Peeve", TALK, HEATED, "Deploy: damage an enemy by 2, a Dull one by 4.", {{DEPLOY, HIT, PICK, FLAT, 2, DULL}}},
+  {"Therapy Speak", ARG, NONE, "Damage any card by this card's number. Personal cards take double, Heated ones only half.", {{DEPLOY, HIT, PICK, POWER, 0, PERSONAL, HEATED}}, ANY},
+  {"Cheesy Line", JOKE, NONE, "Damage all cards in any row by this card's number. Sweet ones are boosted by it instead.", {{DEPLOY, HIT, PICKROW, POWER, 0, NONE, NONE, SWEET}}, ANY},
 };

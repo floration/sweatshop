@@ -51,15 +51,25 @@ DATES (work in progress, its own program for now)
 
   Click or drag a card, then a place in a row (the others make room), then a target. Before you click, the table shows
   what the click does.
+
+  A talking point is Sweet, Heated, Personal or Dull. Some cards hit one of these harder or softer, or boost it instead.
+  Countdown   the clock in the corner of a card says how many rounds are left. All clocks go down at the end of a round, after
+              the Round end effects, and whoever is at 0 goes off once, top row first. A card that dies takes its countdown along.
+  Tally       the green pebble on some cards with a clock: how hard it will go off. It changes with what happens until then.
+  Passing     cards that push past others do more damage the more cards they pass.
+  Next to     directly to the left or right in the same row.
+
   Space  end the round     Z  undo     R  restart     H  stuck? says if it can still be won, and which card is next
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
   src/dates/puzzles.h   the dates, a few lines each        src/dates/table.h   the table and the mouse
   src/dates/felt.h      cards in perspective, shadows, candlelight
-  tools/props.py        the 27 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
+  src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
+  tools/props.py        the 45 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
   tools/table.py        the room, the table, the frames. Packs everything into assets/dates.bin and writes the camera and
                         every place on the table to src/dates/board.h. blender -b -P tools/table.py [-- draft] [-- ui scene pack]
+                        (ui badges: only the clock and the tally, scene beads: only the date buttons)
   A new card needs a line in cards.h and a sculpture at the same place in props.py.
   With obj\autotest_dates the build solves every date, fails any that doesn't have exactly one winning order of cards, and
   plays them all through with the mouse. To find numbers for a new date, put rough ones in puzzles.h and make a file

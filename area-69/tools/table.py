@@ -1,6 +1,6 @@
 # The table the dates are played on: a clay table in a gloomy room, seen from the chair. Also the frames, the hearts with the
 # numbers and the dark slab behind every text. tools/props.py makes the pictures on the cards and has to run first.
-#   blender -b -P tools/table.py [-- draft] [-- ui scene pack]
+#   blender -b -P tools/table.py [-- draft] [-- ui scene pack]     (ui badges: only the clock and the tally)
 # ui    -> obj/raw/ui_*.png          scene -> obj/raw/t_*.exr, one picture per set of lights
 # pack  -> assets/dates.bin (JPEGs, the game opens them with Windows' own decoder) and src/dates/board.h (camera and places)
 import os, sys, struct; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
@@ -17,7 +17,7 @@ def ray(x, y, z=0.): v = RR * (x - SW / 2) / FOC + UU * (SH / 2 - y) / FOC - NN;
 ROWS = (2.4, .87, -.87, -2.4); CARDH = FH / FW; STEP = 1.07; LANE = 4.95
 # places on the screen: x, y, w, h
 BOARD = (24, 150, 316, 372); PHOTO = (46, 172, 118, 118); BELL = (1668, 458, 190, 150); SIGN = (1656, 622, 214, 50)
-UNDO = (1656, 262, 214, 50); AGAIN = (1656, 320, 214, 50); STUCK = (1656, 378, 214, 50); BEADS = [(1650 + 58 * (i % 4), 128 + 58 * (i // 4), 52, 52) for i in range(8)]; PILE = (6.0, -2.6)
+UNDO = (1656, 262, 214, 50); AGAIN = (1656, 320, 214, 50); STUCK = (1656, 378, 214, 50); BEADS = [(1650 + 45 * (i % 5), 122 + 45 * (i // 5), 42, 42) for i in range(15)]; PILE = (6.0, -2.6)
 
 def upright(o, x, y, z=0, s=1, turn=0): o.matrix_world = At(x, y, z) @ Rot(turn, 'Z') @ Rot(90, 'X') @ Matrix.Scale(s, 4); return o
 def facing(o, box, wide, cy, z=.15, tilt=0):          # turned to the camera, so that `wide` clay units fill the box. cy = middle of the thing in the clay
@@ -34,11 +34,20 @@ FRAMES = dict(talk=('#3c8088', '#c89a44'), arg=('#a83c28', '#e0b070'), joke=('#c
 def ui():
     ss, sm = (1, 24) if DRAFT else (2, 160); q = random.Random(3)
     for n, (c, c2) in FRAMES.items():
+        if 'badges' in WANT: continue
         def f():
             Zx((0, 1.4, 0), (.985, 1.385, .1), c, .03, rnd=.085)
             for _ in range(26): e = q.random() < .4; s = q.choice((-1, 1)); Zb((q.uniform(-.9, .9) if e else s * .93, 1.4 + (s * 1.33 if e else q.uniform(-1.3, 1.3)), .12), (q.uniform(.05, .13), q.uniform(.05, .13), .03), None, .04, op='cut')
             Zx((0, 1.4, 0), (.87, 1.27, .4), None, .03, rnd=.05, op='cut'); a, b = .875, 1.275; Zt([(-a, 1.4 - b, .07), (a, 1.4 - b, .07), (a, 1.4 + b, .07), (-a, 1.4 + b, .07), (-a, 1.4 - b, .07)], .026, c2, .015, 1, wet=.35, skin=.4)
         studio(FW, FH, ss, sm, amb=.4, view=2.0, cy=1.4); sculpt(f, lumpy, knead=.7, flecks=(c2, INK)); shoot(os.path.join(RAW, f'ui_frame_{n}.png'))
+    def clock():                                       # how long until it goes off
+        for s in (-1, 1): Zb((s * .46, 2.1, -.05), (.26, .2, .2), '#c08a34', .03, (0, 0, -s * 38), wet=.6); Zt([(s * .5, .82, 0), (s * .66, .62, .04)], [.1, .08], '#7a5420', .03, wet=.4)
+        Zb((0, 2.24, -.05), (.09, .1, .09), '#8a5a24', .03, wet=.5); Zc((0, 1.38, 0), .78, .16, '#a83434', .03, (90, 0, 0), rnd=.08, wet=.35); Zr((0, 1.38, .14), .7, .085, '#d0a044', .02, wet=.6); Zc((0, 1.38, .14), .63, .05, '#241820', .01, (90, 0, 0), skin=.4)
+        [Zb((math.cos(a) * .55, 1.38 + math.sin(a) * .55, .2), .035, '#c8b080', .01, skin=0) for a in [i * math.pi / 6 for i in range(12)]]
+    def tally():                                       # what it has added up so far
+        Zb((0, 1.4, 0), (.76, .74, .2), '#2c6a62', .03, wet=.4); Zr((0, 1.4, .1), .64, .07, '#8ac0a0', .03, sy=.97, wet=.4)
+    for n, f, w, c in (('clock', clock, 100, '#6a2020'), ('tally', tally, 84, '#1c4a48')): studio(w, w, ss, sm, amb=.4, view=1.95 if n == 'clock' else 1.75, cy=1.42 if n == 'clock' else 1.4); sculpt(f, lumpy, knead=.35, flecks=(c, INK), crack=.15); shoot(os.path.join(RAW, f'ui_{n}.png'))
+    if 'badges' in WANT: return
     def heart(x, y, z):
         X, Y = np.abs(x) / .92, (y + .7) / .92; k = np.maximum(X + Y, 0) * .5; a = np.hypot(X - .25, Y - .75) - .3536; b = np.sqrt(np.minimum(X ** 2 + (Y - 1) ** 2, (X - k) ** 2 + (Y - k) ** 2)) * np.sign(X - Y); d = np.where(X + Y > 1, a, b) * .92; e = np.abs(z) - .05; return np.sqrt(np.maximum(d + .1, 0) ** 2 + np.maximum(e, 0) ** 2) + np.minimum(np.maximum(d + .1, e), 0) - .13
     for n, c in (('you', '#a81c2c'), ('them', '#3a2a5a')):
@@ -128,7 +137,7 @@ def scene():
         [Zb((sx * (w / 2 - .14), 1.4 + sy * (h / 2 - .14), .12), .07, GOLD, .015, wet=.5) for sx in (-1, 1) for sy in (-1, 1)]
     W.lo[1] = -.45; W.hi[1] = 3.2; facing(sculpt(board, lumpy, knead=.35, flecks=('#3a2a34', '#5a4030'), brush=.4), BOARD, 2.8, 1.4, .5); W.lo[1] = -.2; W.hi[1] = 3.02
     for b, c, sd in ((UNDO, '#2f6a70', 1), (AGAIN, '#7a3a2c', 2), (STUCK, '#7a6428', 3), (SIGN, '#7a2034', 4)): facing(sculpt(lambda: plate(2.8, 2.8 * b[3] / b[2], c, None, .14, sd, 9), lumpy, knead=.5, flecks=(BONE, INK)), b, 2.8, 1.4, .12, (sd % 3 - 1) * .7)
-    for i, b in enumerate(BEADS): facing(sculpt(lambda: (Zb((0, 1.4, 0), (1.28, 1.24, .6), ('#5a4a6a', '#4a5a5c')[(i + i // 4) % 2], .05, wet=.4), Zb((0, 1.42, .55), (.8, .78, .2), None, .12, op='cut')), lumpy, knead=.5, flecks=('#7a6a8a', '#2a2430')), b, 2.8, 1.4, .12, i * 37)
+    for i, b in enumerate(BEADS): facing(sculpt(lambda: (Zb((0, 1.4, 0), (1.28, 1.24, .6), ('#5a4a6a', '#4a5a5c')[i % 2], .05, wet=.4), Zb((0, 1.42, .55), (.8, .78, .2), None, .12, op='cut')), lumpy, knead=.5, flecks=('#7a6a8a', '#2a2430')), b, 2.8, 1.4, .12, i * 37)
     def bell():
         Zc((0, .1, 0), 1.16, .1, '#4a2a1a', .03, r2=1.08, rnd=.05); Zb((0, .22, 0), (1.0, .86, 1.0), '#b06a14', .02, wet=.9, skin=.5); Zr((0, .3, 0), .98, .07, '#8a5010', .03, (90, 0, 0), wet=.8); Zc((0, 1.14, 0), .1, .12, '#8a9298', .02, wet=.8); Zb((0, 1.28, 0), (.24, .11, .24), '#b02034', .02, wet=.6); [Zb((math.cos(a) * .7, .5, math.sin(a) * .7), (.1, .07, .06), None, .1, op='cut') for a in (.5, 1.4, 2.2)]
     g, _ = ray(BELL[0] + BELL[2] / 2, BELL[1] + BELL[3] - 26); upright(sculpt(bell, lumpy, knead=.3, flecks=('#e0b050', '#7a4a14')), g[0], g[1], .02, .64, -8)
@@ -136,11 +145,16 @@ def scene():
     lamp((.3, .9, 8.6), (1, .8, .56), 2900, .5, LAMPS, 'SPOT', (0, -.35, 0), spot_size=math.radians(82), spot_blend=1.0); lamp((9, -9, 7), (.4, .58, 1), 480, 3, LAMPS, 'AREA', (2, 0, 0)); lamp((-6, 9.5, 1), (.35, .6, .55), 260, 1, LAMPS); lamp((5, 9, 2), (.8, .35, .2), 200, 1, LAMPS); lamp((0, 4.6, 3.2), (1, .7, .5), 90, .6, LAMPS)
     for b in (UNDO, AGAIN, STUCK, SIGN, BELL, *BEADS): c = ray(b[0] + b[2] / 2, b[1] + b[3] / 2, .2)[0]; t = c + NN * 1.1; lamp(t, (1, .74, .4), 5 if b[2] < 60 else 16, .1, TOUCH, 'SPOT', c, spot_size=math.radians(44 if b[2] < 60 else 84), spot_blend=.8)
     bg = next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND'); s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.image_settings.color_mode = 'RGB'
+    box = (1628, 104, 1900, 262) if 'beads' in WANT else None      # -- scene beads: only the corner with the date buttons, put into the pictures that are there
+    if box: s.render.use_border = True; s.render.use_crop_to_border = False; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = box[0] / SW, box[2] / SW, 1 - box[3] / SH, 1 - box[1] / SH
     def go(n, *on):                                    # with names after the --, only those passes: -- scene fire touch white
+        if box and n == 'white': return
         if set(WANT) & {'lamp', 'fire', 'touch', 'white'} and n not in WANT: return
         for g in (LAMPS, FLAMES, TOUCH):
             for o in g: o.hide_render = not any(g is a for a in on)
-        bg.inputs[1].default_value = .02 if any(a is LAMPS for a in on) else 0; shoot(os.path.join(RAW, f't_{n}.exr'))
+        bg.inputs[1].default_value = .02 if any(a is LAMPS for a in on) else 0; f = os.path.join(RAW, f't_{n}.exr'); old = load(f) if box and n != 'white' else None; shoot(f)
+        if old is not None:
+            x0, y0, x1, y1 = box; old[y0:y1, x0:x1] = load(f)[y0:y1, x0:x1]; im = bpy.data.images.new('m', SW, SH, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(old[::-1].astype(np.float32).ravel()); im.filepath_raw = f; im.file_format = 'OPEN_EXR'; im.save(); bpy.data.images.remove(im)
     go('lamp', LAMPS); s.cycles.samples = min(sm, 64); go('fire', FLAMES); s.cycles.samples = 40; go('touch', TOUCH)
     m = bpy.data.materials.new('white'); m.use_nodes = True; next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = (.7, .7, .7, 1); bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -1.5, .12)); o = bpy.context.object; o.scale = (22, 11.2, 1); o.data.materials.append(m); s.render.resolution_percentage = 25; s.cycles.use_denoising = True; go('white', LAMPS, FLAMES)
 
@@ -161,11 +175,11 @@ def pack():
     pic = lambda n: (lambda a, t: shrink(a, a.shape[0] // t) if a.shape[0] > t else a)
     def get(n, h): a = load(os.path.join(RAW, n + '.png')); return shrink(a, a.shape[0] // h) if a.shape[0] > h else a
     for i, n in enumerate(THINGS): jpg('back' if n == 'back' else f'c{i:02d}', get('card_' + n, FH)[..., :3], 92)
-    for n, h in [(f'frame_{f}', FH) for f in FRAMES] + [('heart_you', 116), ('heart_them', 116), ('slab', 480), ('plain', 480), ('ball', 48)]:
+    for n, h in [(f'frame_{f}', FH) for f in FRAMES] + [('heart_you', 116), ('heart_them', 116), ('slab', 480), ('plain', 480), ('ball', 48), ('clock', 100), ('tally', 84)]:
         a = get('ui_' + n, h); rgb = a[..., :3] * a[..., 3:]; f = a[..., 3:].copy()            # color bled past the edge, so the JPEG has no dark rim
         for r in (1, 2, 4, 8): s_, f_ = soft(rgb, r), soft(f, r); rgb = np.where(a[..., 3:] > .98, a[..., :3], s_ / np.maximum(f_, 1e-3) * np.minimum(f_ * 50, 1)) if r == 8 else rgb
         jpg(n, rgb, 93); jpg(n + '_a', a[..., 3], 92)
-    for n in ('glorb', 'vesper', 'morty', 'stheno', 'yth', 'dionaea', 'dale'):
+    for n in ('glorb', 'vesper', 'morty', 'stheno', 'yth', 'dionaea', 'dale', 'zib', 'moloo', 'bubo', 'ossira', 'spindle', 'chester', 'orgo'):
         a = load(os.path.join(RAW, n + '_idle.png')); ys, xs = np.where(a[..., 3] > .5); w = int((xs.max() - xs.min()) * .86); cx = (xs.min() + xs.max()) // 2; y0 = max(0, ys.min() - w // 14); x0 = max(0, min(a.shape[1] - w, cx - w // 2)); a = a[y0:y0 + w, x0:x0 + w]; h, w = a.shape[:2]; N = PHOTO[2]; iy, ix = (np.arange(N * 4) * h // (N * 4)), (np.arange(N * 4) * w // (N * 4)); a = a[iy][:, ix].reshape(N, 4, N, 4, 4).mean((1, 3)); y, x = np.mgrid[-1:1:N * 1j, -1:1:N * 1j]; bg = np.array((.20, .13, .16)) * np.clip(1.3 - np.hypot(x, y), .25, 1)[..., None]; jpg('who_' + n, bg * (1 - a[..., 3:]) + a[..., :3] * a[..., 3:], 93)
     at = 8 + 32 * len(items); head = b'A69J' + struct.pack('<I', len(items)); body = b''
     for n, d in items: head += struct.pack('<24sII', n.encode(), at + len(body), len(d)); body += d
@@ -176,7 +190,7 @@ def pack():
 static const float EYE[3] = {{{fl(EYE)}}}, CAMU[3] = {{{fl(UU)}}}, CAMN[3] = {{{fl(NN)}}}, FOC = {FOC:.1f}f;
 static const float ROWY[4] = {{{fl(ROWS)}}}, CARDH = {CARDH:.6f}f, STEP = {STEP:.3f}f, LANE = {LANE:.3f}f, PILEX = {PILE[0]:.3f}f, PILEY = {PILE[1]:.3f}f;      // on the table; a card is 1 wide
 static const Box B_BOARD = {bx(BOARD)}, B_PHOTO = {bx(PHOTO)}, B_BELL = {bx(BELL)}, B_SIGN = {bx(SIGN)}, B_UNDO = {bx(UNDO)}, B_AGAIN = {bx(AGAIN)}, B_STUCK = {bx(STUCK)};
-static const Box B_BEAD[8] = {{{', '.join(bx(b) for b in BEADS)}}};
+static const int NBEAD = {len(BEADS)}; static const Box B_BEAD[NBEAD] = {{{', '.join(bx(b) for b in BEADS)}}};
 static const int FACEW = {FW}, FACEH = {FH};
 ''')
 if 'ui' in PARTS: ui()
