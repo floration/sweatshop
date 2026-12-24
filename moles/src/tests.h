@@ -65,7 +65,8 @@ static void spiderTests() {
     }
     // the size of the caves, and whether everybody stands on something
     { newGame(4); double open = 0, wide = 0, tall = 0; for (auto& c : g_caves) { wide += c.x1 - c.x0; tall += c.y1 - c.y0; } open = count(g_fog); size_t nc = g_caves.size(); LOG("%d caves, on average %.0f x %.0f pixels, %.0f of them open; %.1f humans each", (int)nc, wide / nc, tall / nc, open / nc, (double)g_en.size() / nc);
-      int bad = 0; for (auto& e : g_en) bad += boxHit(fl(e.x), fl(e.y), 1, 2) || !boxHit(fl(e.x), fl(e.y) + 1, 1, 2) || !g_fog.get(fl(e.x), fl(e.y)); expect(!bad && wide / nc > 300, "big caves, every human on its feet in one"); }
+      int bad = 0; int who[3] = {}, jets[2] = {}, home = 0; for (auto& e : g_en) { who[e.kind - ENEMIES]++; home += e.hut > 0; if (e.jet) jets[e.kind == E_GUNNER]++; } LOG("%d rocketeers, %d grenadiers, %d machine gunners; jetpacks on %d with rockets and %d with machine guns; %d at home in %d huts", who[0], who[1], who[2], jets[0], jets[1], home, (int)g_huts.size()); expect(who[2] && jets[0] && jets[1] && home && g_huts.size() >= nc, "gunners, both kinds of jetpack and huts");
+      for (auto& e : g_en) if (!e.hut) bad += boxHit(fl(e.x), fl(e.y), 1, 2) || !boxHit(fl(e.x), fl(e.y) + 1, 1, 2) || !g_fog.get(fl(e.x), fl(e.y)); expect(!bad && wide / nc > 300, "big caves, every human on its feet in one"); }
     // caves of every depth against a spider that just stands there, and one that shoots what flies at it first and then whoever is nearest
     for (int fight = 0; fight < 2; fight++) for (int z = 0; z < ZONES; z += 3) {
         int runs = 0, won = 0, died = 0, left = 0, had = 0, swat = 0, most = 0; float hp = 0, secs = 0, slow = 0; int nshots = 0; bool pic = false; double worst = 0; newGame(4); std::vector<int> in; for (size_t i = 0; i < g_caves.size(); i++) if (zoneHere(g_caves[i].d[0].x, g_caves[i].d[0].y) == z) in.push_back((int)i);
@@ -74,7 +75,7 @@ static void spiderTests() {
             for (; i < 3600 && !g_me.dead && g_caves[c].left; i++) {
                 Input k = aimAt(g_me.x + dir * 60, g_me.y); if (open < 0) { k.dig = true; if (g_caves[c].found) open = i; }
                 else if (fight) {
-                    float bd = 90; bool any = false; for (auto& s : g_shots) { float d = dist(s.x, s.y, g_me.x, g_me.y); if (d < bd) { bd = d; k = aimAt(s.x + s.vx * 2, s.y + s.vy * 2); any = true; } }
+                    float bd = 60; bool any = false; for (auto& s : g_shots) if (s.kind != SH_BULLET) { float d = dist(s.x, s.y, g_me.x, g_me.y); if (d < bd) { bd = d; k = aimAt(s.x + s.vx * 2, s.y + s.vy * 2); any = true; } }
                     if (!any) { bd = 220; for (auto& e : g_en) if (e.cave == c) { float d = dist(e.x, e.y, g_me.x, g_me.y); if (d < bd && pathClear(g_me.x, g_me.y, e.x, e.y - 1)) { bd = d; k = aimAt(e.x, e.y); any = true; } } }
                     k.fire = any; if (!any) { float bx = 1e9f; for (auto& e : g_en) if (e.cave == c && fabsf(e.x - g_me.x) < bx) { bx = fabsf(e.x - g_me.x); k = aimAt(e.x, e.y); k.mx = e.x > g_me.x ? 1 : -1; k.jump = i % 50 == 0; k.dig = i % 200 > 120; } }
                 }
@@ -86,6 +87,13 @@ static void spiderTests() {
         if (runs) LOG("layer %d, spider %s: %d caves, cleared %d, died in %d, %d of %d humans left, %.0f hp and %.0f s on average, %d shot down, at most %d in the air, rockets %.2f a tick, slowest tick %.1f ms", z, fight ? "fighting" : "standing", runs, won, died, left, had, hp / runs, secs / runs, swat, most, slow / tmax(1, nshots), worst / 1000);
         if (fight) expect(swat > 0 && died * 3 <= runs, "their shots can be shot down and a spider that fights lives"); else expect(hp / tmax(1, runs) < 80, "they really attack");
     }
+    // huts: shot to pieces, blown up, stepped on; whoever was inside is out or dead afterwards
+    { int ok = 0, tried = 0, shots = 0; for (int k = 0; k < 3; k++) for (int i = 0; i < 12; i++) {
+          newGame(4); int id = i * 19 + k; Hut& h = g_huts[id]; Cave& c = g_caves[g_caveId[fl(h.y)][fl(h.x)]]; c.lift = 1; for (int t = 0; t < 25; t++) dissolveFog(); tried++; auto inside = [&] { int n = 0; for (auto& e : g_en) n += e.hut == id + 1 && e.hp > 0; return n; }; int before = inside();
+          if (k == 0) for (int t = 0; t < 40 && h.hp > 0; t++) { hitHut(h.x, h.y, 1); shots++; } else if (k == 1) blast(h.x + 20, h.y, 28, 46, 1); else { g_me.x = h.x; g_me.y = h.y; tickGame(aimAt(h.x + 50, h.y)); } ok += before == 4 && h.hp <= 0 && !inside(); }
+      LOG("huts: %d of %d broken with everybody out, %d nails for one", ok, tried, shots / 12); expect(ok == tried, "huts can be shot, blown up and trampled");
+      newGame(4); int id = 5; Hut& h = g_huts[id]; Cave& c = g_caves[g_caveId[fl(h.y)][fl(h.x)]]; c.lift = 1; for (int t = 0; t < 25; t++) dissolveFog(); g_me.x = h.x + 60; g_me.y = h.y - 30; int first = -1, last = -1, n = 4; for (int t = 0; t < 500; t++) { g_me.hp = 100; g_me.x = h.x + 60; g_me.y = h.y - 30; tickGame(aimAt(g_me.x + 50, g_me.y)); int now = 0; for (auto& e : g_en) now += e.hut == id + 1; if (now < n) { if (first < 0) first = t; last = t; n = now; } }
+      LOG("people leave a hut between %.1f and %.1f s, %d stay", first / 60.f, last / 60.f, n); expect(!n && last > first + 60, "they come running out one after the other"); }
     // one rocket and one grenade: how they fly
     { newGame(4); g_en.clear(); g_me.x = 960; g_me.y = (float)g_surf[960] - 40; for (int i = 0; i < 200; i++) tickGame(aimAt(g_me.x + 50, g_me.y)); Enemy e = {}; e.x = g_me.x - 110; e.y = g_me.y - 60; e.face = 1; float hp = (float)g_me.hp; static u32 path[H * W]; snapCam(g_me.x, g_me.y); drawWorld(0); memcpy(path, FB, sizeof path); int sx = g_scrX, sy = g_scrY; for (int k = 0; k < 4; k++) fireRocket(e); throwGrenade(e); int i = 0; for (; i < 700 && g_shots.size(); i++) { tickGame(aimAt(g_me.x + 50, g_me.y)); for (auto& s : g_shots) { int x = fl(s.x) - sx, y = fl(s.y) - sy; if (x >= 0 && y >= 0 && x < W && y < H) path[y * W + x] = s.kind ? 0xFFFFFF & PAL8[9][6] : 0xFFFFFF; } } memcpy(FB, path, sizeof FB); writePNG("test_results/81_paths.png", 0, 0, W, H, 2); LOG("four rockets and a grenade from 125 pixels away: over after %.1f s, %d hp lost", i / 60.f, (int)hp - g_me.hp); }
     // the seam between two layers
@@ -95,7 +103,8 @@ static void spiderTests() {
     for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); g_me.dead = true; shotB(fmt("75_surface%d", k).c_str(), false); g_me.dead = false; }
     // creatures, items and the spider up close
     for (int i = 0; i < W * H; i++) FB[i] = TK(1 + (i / W / 60) % 2);
-    for (int k = 0; k < 2; k++) for (int f = 0; f < 6; f++) { g_tick = 8; drawHuman(ENEMIES + k, 20 + f * 14, 20 + k * 20, f > 3 ? -1 : 1, f * 3.f, f == 0 ? IDLE : f == 1 ? ALERT : HUNT, f == 3, false); } drawCamp(130, 38, 1);
+    for (int k = 0; k < 5; k++) for (int f = 0; f < 6; f++) { g_tick = 8 + f * 4; Enemy e = {}; e.kind = k == 3 ? E_ROCKETEER : k == 4 ? E_GUNNER : ENEMIES + k; e.jet = k > 2; e.face = f > 3 ? -1 : 1; e.step = f * 1.f; e.state = f == 0 ? IDLE : f == 1 ? ALERT : HUNT; e.cool = f == 3 ? 0 : 99; e.burst = f == 3 || f == 5; e.t = 1; drawHuman(e, 14 + f * 14, 14 + k * 18); } drawCamp(130, 100, 1);
+    for (int k = 0; k < 4; k++) { Hut h = {}; h.look = k; drawHut(h, 110 + k * 26, 36, 1, k != 2, false); } for (int k = 0; k < 7; k++) { Shot s = {}; s.kind = k < 4 ? SH_ROCKET : SH_BULLET; s.x = 108.f + k * 17; s.y = 70; s.vx = 1; s.age = k * 4 / 3 * 12 % 72 + k; for (int i = 0; i < Shot::TRAIL; i++) { s.tx[i] = s.x - i; s.ty[i] = s.y; } drawShot(s, 0, 0); }
     for (int f = 0; f < 5; f++) { float ft[16]; spiderPose(ft, f * 1.1f); drawSpider(22.f + f * 46, 146, f > 2 ? -1 : 1, f == 4 ? 0.6f : 0, ft, f == 3 ? 0.2f : -1, 2.4f, f == 1, false); }
     for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); for (int k = 0; k < 3; k++) drawWorm(256, 80.f + k * 28, 1, k * 0.7f, k == 2 ? 1.35f : k ? 1.f : 0.8f); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
     for (int k = 0; k < 4; k++) { g_mode = k == 3 ? M_HELP : M_TITLE; g_curX = 320; g_curY = 190; if (k == 3) drawWorld(0); drawMenu(k == 3 ? 0 : k * 23.f); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; writePNG(fmt("test_results/77_title%d.png", k).c_str(), 0, 0, W, H, 2); }

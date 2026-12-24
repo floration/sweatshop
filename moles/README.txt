@@ -16,11 +16,16 @@ THEMES
                    The bar beside the small map shows how far down you are.
   Names in the spider theme, in the order used below: Nail Gun, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
   Coffin Charge, Grave Screw, Web Line, Bone Packer; coffins for crates and lost souls for worms.
-  Humans, 3x5 pixels each, hide from the spider in the caves, around camp fires and on ledges. They run when it gets close
+  Humans, 3x5 pixels each, 30 to 60 to a cave, hide from the spider in huts, around camp fires and on ledges. They run when it gets close
   and die when it steps on them. Everything of theirs is slow, to suit their size (src\humans.h):
     Rocketeer    fires homing rockets of one pixel that wobble, kick sideways and loop back. The spider can outrun them
     Grenadier    lobs grenades of one pixel in long slow arcs
-  Rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
+    Gunner       fires bursts of 5 to 8 bullets with a machine gun: straight, faster than rockets, one damage each
+    Jetpacks     some rocketeers and gunners have one; they hover around you and follow you into tunnels
+  A new shot has a blinking square around it that turns three times, small for bullets and large for the rest.
+  Huts hold four people, who come running out one after the other. They stop shots until they break: nine nails, any
+  explosion, or the spider walking into them.
+  Bullets, rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
   The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. Everything in a layer, menus and HUD
   included, is drawn in shades 0-7 and gets that layer's colors last. The spider's white is the one color outside them.
 
