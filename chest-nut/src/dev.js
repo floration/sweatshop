@@ -104,7 +104,8 @@ function applyDev() {
 
 const devEl = document.createElement('div');
 devEl.id = 'dev'; devEl.hidden = true;
-devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button><span></span><button data-x>Close</button></div>
+devEl.innerHTML = `<div class="bar"><b>Dev</b><span></span><button data-x>Close</button></div>
+  <nav class="rail" aria-label="Dev tabs"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button></nav>
   <div class="page" data-page="fonts"><div class="list" tabindex="0" aria-label="Fonts"></div>
   <label>Size <input type="range" min="0.7" max="1.6" step="0.05" data-k="size"><output></output></label>
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>

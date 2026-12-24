@@ -260,9 +260,12 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 }
 
 /* dev panel: plain system text, so it stays readable whatever font is being tried */
-#dev { position: fixed; left: 10px; top: 64px; z-index: 11; width: 510px; max-width: calc(100vw - 20px); max-height: calc(100vh - 80px); display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px;
+#dev { position: fixed; left: 10px; top: 64px; z-index: 11; width: 588px; max-width: calc(100vw - 20px); max-height: calc(100vh - 80px); display: grid; grid-template: auto minmax(0, 1fr) / 78px minmax(0, 1fr); gap: 0 10px; padding: 0 10px 0 0;
   background: #161314; color: #edf5f4; border: 1px solid #5b6073; font: 13px/18px system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant-caps: normal; }
-#dev .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 -10px; padding: 6px 10px; background: #2b2b2b; cursor: move; touch-action: none; }
+#dev .rail { grid-area: 2 / 1; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; background: #2b2b2b; }
+#dev .rail button { flex: none; font-size: 13px; padding: 7px 4px 7px 9px; text-align: left; background: none; border-left: 3px solid transparent; }
+#dev .rail button[aria-pressed=true] { background: #161314; border-left-color: #d3b56a; }
+#dev .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; margin-right: -10px; padding: 6px 10px 6px 12px; background: #2b2b2b; cursor: move; touch-action: none; }
 #dev .bar span { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; color: #abb0be; white-space: nowrap; text-align: center; }
 #dev button { background: #303842; border: 0; border-image: none; text-shadow: none; padding: 5px 9px; color: inherit; }
 #dev .bar button { padding: 5px 6px; }
@@ -280,15 +283,16 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev .caps { display: flex; gap: 4px; }
 #dev .caps button { flex: 1; text-align: center; }
 #dev p { color: #abb0be; }
-#dev .page { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#dev .page { grid-area: 2 / 2; padding: 10px 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 #dev .wrap { flex-wrap: wrap; }
 #dev .wrap button { flex: 1 1 30%; padding: 5px 4px; }
 #dev h4 { margin: 8px 0 2px; color: #d3b56a; font-weight: 600; }
 #dev [data-page=post] label { grid-template-columns: 96px 1fr 44px; flex: none; padding-right: 6px; }
 #dev [data-page=post] input { min-width: 0; margin: 0; }
-#dev.broad { width: min(680px, calc(100vw - 20px)); }
-#dev.mid { width: 510px; max-height: calc(100vh - 16px); overflow-y: auto; }
-#dev.mid canvas { flex: none; display: block; width: min(480px, 100%, 100vh - 330px); align-self: center; cursor: crosshair; touch-action: none; }
+#dev.broad { width: min(758px, calc(100vw - 20px)); }
+#dev.mid { max-height: calc(100vh - 16px); }
+#dev.mid .page { overflow-y: auto; }
+#dev.mid canvas { flex: none; display: block; width: min(480px, 100%, 100vh - 360px); align-self: center; cursor: crosshair; touch-action: none; }
 #dev .headPick button { flex: 0 0 40px; }
 #dev .headPick select { flex: 1; }
 #dev button:disabled { color: #878ba3; }
@@ -345,7 +349,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev select { min-width: 0; font: inherit; padding: 2px 4px; color: #edf5f4; background: #303842; border: 1px solid #5b6073; }
 
 /* the World and Loot tabs */
-#dev.slim { width: 392px; }
+#dev.slim { width: clamp(392px, 100vw - 888px, 470px); }      /* the map is next to it */
+#dev.slim .caps button { padding-left: 3px; padding-right: 3px; }
 #dev .field { flex: none; grid-template-columns: 84px 1fr; }
 #dev input[type=text], #dev input[type=number] { min-width: 0; width: 100%; font: inherit; padding: 4px 6px; color: #edf5f4; background: #161314; border: 1px solid #5b6073; user-select: text; -webkit-user-select: text; }
 #dev [data-page=world] { --big: 1; }
@@ -609,7 +614,8 @@ function applyDev() {
 
 const devEl = document.createElement('div');
 devEl.id = 'dev'; devEl.hidden = true;
-devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button><span></span><button data-x>Close</button></div>
+devEl.innerHTML = `<div class="bar"><b>Dev</b><span></span><button data-x>Close</button></div>
+  <nav class="rail" aria-label="Dev tabs"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button></nav>
   <div class="page" data-page="fonts"><div class="list" tabindex="0" aria-label="Fonts"></div>
   <label>Size <input type="range" min="0.7" max="1.6" step="0.05" data-k="size"><output></output></label>
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
