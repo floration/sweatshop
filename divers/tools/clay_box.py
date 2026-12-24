@@ -1,12 +1,33 @@
-# The freefall box position, and the sprites made from it. clay_diver.py loads this file into itself, so run that:
-#   blender -b -P tools/clay_diver.py -- [sculpt:boxbody,boxshoes,boxhead,boxhand] [draft] [box] [boxclose] [sprites] [pack]
-# sprites renders the views, 12 around by 7 high (picking up where it stopped; add fresh to start over), pack turns them into
-# src/sprites_box.inc for the game and renders/box_sprites.png to look at.
+# The freefall poses: the box position (BOX), the track (TRACK) and the ones in between (setpose). clay_diver.py loads this file into itself, so run that:
+#   blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand [frames:0,3,7]
+# Pictures and sprites of them are made by clay_sprites.py.
 # He is sculpted upright, gets his arch afterwards (arch) and is then laid on his belly (LAY).
 BOX = dict(name='boxbody', box=True, lo=(-.70, .16, -.50), hi=(.70, 1.92, .24), EL=(.462, 1.535, -.062), WR=(.590, 1.790, -.074), leg=[(.092, .94, -.005), (.142, .735, -.030), (.188, .520, -.072), (.200, .395, -.205), (.206, .275, -.345)], pad=(.190, .476, -.034), padrot=28)
 BOXHEAD = At(0, 1.690, -.030) @ Ro(-56, 0, 0); BOXNECK = (0, 1.500, -.020); BOXFOOT = (.207, .247, -.373, 98)      # ankle, and how far the toes are pointed
 BY0, BY1, BYC, BK = .90, 1.40, 1.10, math.radians(39) / .50     # the spine bends between these heights, straight at BYC
-def spine(y):                                      # angle, and the bent spine's y and z at a height
+
+# ---- from the box into a track: legs straight and together, arms swept back along the sides, the arch flattened. FRAMES poses, 0 is the box
+FRAMES, TAG, POSE = 8, '', 0
+BOX['trim'] = [(.235, 1.40, -.02), (.34, 1.435, -.04), (.497, 1.495, -.062)]
+FROM = dict(BOX, foot=(.001, -.028, -.028), toes=98, arch=39, head=(1.690, -.030, -56), palm=(0, .12, 1), wrist=(0, .25, -.02))
+TRACK = dict(EL=(.275, 1.172, -.055), WR=(.350, .898, -.060), leg=[(.092, .94, -.005), (.100, .72, .006), (.103, .504, -.014), (.100, .32, -.046), (.095, .138, -.040)], pad=(.105, .506, .041), padrot=2, foot=(0, -.040, -.002), toes=68, arch=5, head=(1.693, -.022, -52), palm=(-.28, 0, 1), wrist=(0, 0, 0))
+def lerp(a, b, t): return np.array(a, float) * (1 - t) + np.array(b, float) * t
+def swing(a, b, t):                                # from one bone's direction to the other's along the arc, so it never gets shorter
+    a, b = np.array(a, float), np.array(b, float); la, lb = np.linalg.norm(a), np.linalg.norm(b); a, b = a / la, b / lb; w = math.acos(np.clip(a @ b, -1, 1)); s = math.sin(w)
+    return (a if s < 1e-5 else (a * math.sin((1 - t) * w) + b * math.sin(t * w)) / s) * (la * (1 - t) + lb * t)
+def setpose(i):
+    global BOX, BOXHEAD, BOXFOOT, BK, TAG, POSE
+    A, B, t = FROM, TRACK, i / (FRAMES - 1); d = lambda k, a, b: swing(np.subtract(A[k][b], A[k][a]), np.subtract(B[k][b], B[k][a]), t); S = np.array(SH)
+    U = swing(np.subtract(A['EL'], S), np.subtract(B['EL'], S), t); E = S + U; W = E + swing(np.subtract(A['WR'], A['EL']), np.subtract(B['WR'], B['EL']), t)
+    h = lerp(A['leg'][0], B['leg'][0], t); k = h + d('leg', 0, 2); a = k + d('leg', 2, 4); mid = lambda n, p, q: (p + q) / 2 + lerp(np.subtract(A['leg'][n], np.add(A['leg'][n - 1], A['leg'][n + 1]) / 2), np.subtract(B['leg'][n], np.add(B['leg'][n - 1], B['leg'][n + 1]) / 2), t)
+    u = U / np.linalg.norm(U); q = np.array((-u[1], u[0], 0)) * -1; q /= np.linalg.norm(q); q = q * math.cos(t * math.pi / 2) + np.array((0, 0, -1)) * math.sin(t * math.pi / 2)      # the arm turns in the shoulder: the elbow's point goes from down to back
+    foot = a + swing(A['foot'], B['foot'], t); BK = math.radians(A['arch'] * (1 - t) + B['arch'] * t) / .50; y, z, r = lerp(A['head'], B['head'], t); TAG, POSE = (f'_{i}' if i else ''), i
+    BOX = dict(name='boxbody' + TAG, box=True, EL=tuple(E), WR=tuple(W), leg=[tuple(p) for p in (h, mid(1, h, k), k, mid(3, k, a), a)], pad=tuple(k + swing(np.subtract(A['pad'], A['leg'][2]), np.subtract(B['pad'], B['leg'][2]), t)), padrot=A['padrot'] * (1 - t) + B['padrot'] * t,
+               trim=A['trim'] if i == 0 else [tuple(lerp(A['trim'][0], (.205, 1.42, -.055), t)), tuple(S + u * .15 + q * .0625), tuple(E + u * .022 + q * .0485)], palm=lerp(A['palm'], B['palm'], t), wrist=lerp(A['wrist'], B['wrist'], t))
+    BOX['lo'] = (-max(E[0], W[0]) - .11, a[1] - .115, min(-.34, a[2] - .155)); BOX['hi'] = (max(E[0], W[0]) + .11, max(1.64, W[1] + .13), .24)
+    BOXHEAD = At(0, y, z) @ Ro(r, 0, 0); BOXFOOT = (*foot, A['toes'] * (1 - t) + B['toes'] * t)
+
+def spine(y):                                    # angle, and the bent spine's y and z at a height
     y = np.asarray(y, float); ph = BK * (np.clip(y, BY0, BY1) - BYC); lo, hi = BK * (BY0 - BYC), BK * (BY1 - BYC)
     over = np.maximum(y - BY1, 0); less = np.minimum(y - BY0, 0); e = over * math.cos(hi) + less * math.cos(lo); g = -(over * math.sin(hi) + less * math.sin(lo))
     return ph, BYC + np.sin(ph) / BK + e, -(1 - np.cos(ph)) / BK + g
@@ -16,7 +37,7 @@ def arched(M):                                     # the same for something stif
 LAY = Ro(90, 0, 0)                                 # on his belly: head toward +z, back up
 
 def boxjoints():
-    leg, E, W = BOX['leg'], BOX['EL'], BOX['WR']; J = ((leg[2][0], leg[2][1], leg[2][2] - .05, .10), (*leg[4], .07), (.09, .86, -.06, .09), (*E, .09), (.21, 1.46, .0, .08), (W[0] - .02, W[1] - .04, W[2], .05))
+    leg, E, W = BOX['leg'], BOX['EL'], BOX['WR']; J = ((leg[2][0], leg[2][1], leg[2][2] - .05, .10), (*leg[4], .07), (.09, .86, -.06, .09), (*E, .09), (.21, 1.46, .0, .08), (*(np.array(W) * .85 + np.array(E) * .15), .05))
     return [(s * a, y, z, r) for s in (-1, 1) for a, y, z, r in J] + [(0, 1.08, .08, .10)]
 def container(b):                                  # packed: reserve on top, main below it, every flap shut
     b.box((0, 1.27, -.112), (.130, .240, .05), RIG, .02, rnd=.035); b.box((0, 1.375, -.168), (.124, .122, .066), RIG, .012, (-6, 0, 0), rnd=.045); b.box((0, 1.130, -.168), (.126, .120, .070), RIG, .012, (4, 0, 0), rnd=.045)
@@ -56,72 +77,15 @@ def openhand(side):                                # the same hand flat on the a
         h.tube([(-.003, -.004, .0205), (.011, .013, .0205)], [.0022, .0011], RED, .001); h.ball((0, 0, .0205), .0032, RIG, .001); h.M = Matrix.Identity(4)
     h.mesh('boxhand_r' if side < 0 else 'boxhand_l', lambda p, n, c: noise(p, 24, 1) * .0005 + noise(p, 70, 2) * .00018)
 def boxhand_matrix(s):
-    e, w = Vector(sx(BOX['EL'], s)), Vector(sx(BOX['WR'], s)); y = ((w - e).normalized() + Vector((0, .25, -.02))).normalized(); z = Vector((0, .12, 1)); z = (z - y * z.dot(y)).normalized(); x = y.cross(z)
+    e, w = Vector(sx(BOX['EL'], s)), Vector(sx(BOX['WR'], s)); y = ((w - e).normalized() + Vector(BOX['wrist'])).normalized(); z = Vector(sx(BOX['palm'], s)); z = (z - y * z.dot(y)).normalized(); x = y.cross(z)
     R = Matrix((x, y, z)).transposed().to_4x4(); return Matrix.Translation(w - (R @ (HW * HS))) @ R @ Matrix.Scale(HS, 4)
-BOXPARTS = {'boxbody': lambda: body(BOX), 'boxshoes': lambda: shoes(True), 'boxhead': lambda: head(True), 'boxhand': lambda: (openhand(-1), openhand(1))}
+DO = [int(k) for a in ARGS if a.startswith('frames:') for k in a[7:].split(',')] or list(range(FRAMES))         # which poses to work on
+def each(f):
+    for i in DO: setpose(i); f()
+BOXPARTS = {'boxbody': lambda: each(lambda: body(BOX)), 'boxshoes': lambda: each(lambda: shoes(True)), 'boxhead': lambda: each(lambda: head(True)), 'boxhand': lambda: (openhand(-1), openhand(1))}
+def pieces(): return [('boxbody' + TAG, LAY), ('boxshoes' + TAG, LAY), ('boxhead' + TAG, LAY @ arched(BOXHEAD)), ('boxhand_r', LAY @ arched(boxhand_matrix(-1))), ('boxhand_l', LAY @ arched(boxhand_matrix(1)))]
+def ball():                                        # the smallest ball around him in this pose: center, radius
+    pts = np.vstack([np.load(os.path.join(OBJ, n + '.npz'))['p'][::41] @ np.array(M)[:3, :3].T + np.array(M)[:3, 3] for n, M in pieces()]); mid = (pts.min(0) + pts.max(0)) / 2
+    for i in range(400): q = pts[np.argmax(((pts - mid) ** 2).sum(1))]; mid = mid + (q - mid) / (i + 2)
+    return mid, float(np.sqrt(((pts - mid) ** 2).sum(1).max()))
 
-# ---------------------------------------------------------------- sprites
-AROUND, ROWS = 12, 7                               # both 30 degrees apart, so front, back, sides, level, straight up and straight down are all exact
-def views():                                       # directions to look from (height, around). Straight up and straight down need one view each: the rest would be the same picture turned
-    return [(-90 + 180 * i / (ROWS - 1), 360 * j / AROUND) for i in range(ROWS) for j in range(1 if i in (0, ROWS - 1) else AROUND)]
-NS, SPR = 128, os.path.join(OBJ, f'box_{AROUND}x{ROWS}')
-def sprites(mid, size):                            # the sun stays put, only the camera goes around
-    os.makedirs(SPR, exist_ok=True); r = bpy.context.scene.render; r.use_persistent_data = True; bpy.context.scene.cycles.samples = 48; LIGHTS.matrix_world = Matrix.Identity(4)
-    bg = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = .75; t0 = time.time()
-    with open(os.path.join(SPR, 'size.txt'), 'w') as f: f.write(f'{size}')
-    for i, (el, az) in enumerate(views()):
-        out = os.path.join(SPR, f'{i:03d}.npy')
-        if os.path.exists(out) and 'fresh' not in ARGS: continue
-        CAM.matrix_world = At(*mid) @ Ro(-el, az, 0) @ At(0, 0, 30); CAM.data.ortho_scale = size; CAM.data.sensor_fit = 'VERTICAL'; r.resolution_x = r.resolution_y = NS * 4; r.resolution_percentage = 100
-        if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
-        r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.filepath = os.path.join(OBJ, 'sprite.png'); bpy.ops.render.render(write_still=True)
-        im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
-        np.save(out, a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPRITE', i, f'{time.time() - t0:.0f} s', flush=True)
-def pack():                                        # shrink, one palette of 255 colors for all, runs of pixels
-    N = len(views()); rgb, on = np.zeros((N, NS, NS, 3), np.float32), np.zeros((N, NS, NS), bool)
-    for i in range(N):
-        A = np.load(os.path.join(SPR, f'{i:03d}.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1): B += np.roll(c * o[..., None], (dy, dx), (0, 1)); w += np.roll(o, (dy, dx), (0, 1))
-        rgb[i], on[i] = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1), o
-    px = rgb[on]; S = px[np.random.default_rng(3).choice(len(px), 60000, replace=False)]; boxes = [S]                 # median cut, then a few rounds of k-means
-    while len(boxes) < 255: k = int(np.argmax([np.ptp(b, 0).max() * len(b) ** .35 if len(b) > 1 else 0 for b in boxes])); b = boxes.pop(k); b = b[np.argsort(b[:, int(np.argmax(np.ptp(b, 0)))])]; boxes += [b[:len(b) // 2], b[len(b) // 2:]]
-    pal = np.array([b.mean(0) for b in boxes])
-    def near(v): return np.concatenate([np.argmin((pal ** 2).sum(1)[None] - 2 * q @ pal.T, 1) for q in np.array_split(v, max(1, len(v) // 20000))])
-    for _ in range(12): n = near(S); pal = np.array([S[n == i].mean(0) if (n == i).any() else pal[i] for i in range(255)])
-    idx = np.zeros(on.shape, np.uint8); idx[on] = near(px) + 1; out = bytearray(); p8 = np.round(np.vstack([[0, 0, 0], pal]) * 255).astype(np.uint8)
-    for im in idx:
-        for row in im:                             # skip, count, that many pixels, until the row is full
-            x = 0
-            while x < NS:
-                k = x
-                while k < NS and row[k] == 0: k += 1
-                e = k
-                while e < NS and row[e]: e += 1
-                out += bytes((k - x, e - k)) + row[k:e].tobytes(); x = e
-    raw = len(out); out += bytes(-len(out) % 4); W = np.frombuffer(bytes(out), '<u4')
-    with open(os.path.join(SPR, 'size.txt')) as f: size = float(f.read())
-    with open(os.path.join(ROOT, 'src', 'sprites_box.inc'), 'w') as f:
-        f.write(f'// made by tools/clay_diver.py (pack): {len(idx)} views of the box position, {NS}x{NS}, {raw} bytes. Do not edit.\nstatic const int SPR_N = {len(idx)}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}; static const float SPR_SIZE = {size:.4f}f;   // meters a frame covers\n')
-        f.write('static const float SPR_VIEW[][2] = {' + ','.join(f'{{{e:.4f}f,{z:.4f}f}}' for e, z in views()) + '};   // elevation, azimuth\n'); f.write('static const unsigned char SPR_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\nstatic const unsigned int SPR_DATA[] = {\n')
-        for i in range(0, len(W), 16): f.write(','.join(f'0x{v:x}' for v in W[i:i + 16]) + ',\n')
-        f.write('};\n')
-    sheet = np.where(idx[..., None] > 0, p8[idx] / 255., np.array((.27, .33, .42))); V = views(); blank = np.full((NS, NS, 3), (.27, .33, .42)); rows = [[sheet[i] for i, v in enumerate(V) if v[0] == e] for e in sorted({v[0] for v in V}, reverse=True)]
-    save('box_sprites', grid([r + [blank] * (AROUND - len(r)) for r in rows])); print('PACKED', raw, 'bytes', flush=True)      # a row for each height, from straight above down, front view first
-
-def boxjobs():
-    global LIGHTS, CAM
-    if any(k in ARGS for k in ('box', 'boxclose', 'sprites')):
-        LIGHTS, CAM = scene(); load('boxbody', LAY); load('boxshoes', LAY); load('boxhead', LAY @ arched(BOXHEAD)); load('boxhand_r', LAY @ arched(boxhand_matrix(-1))); load('boxhand_l', LAY @ arched(boxhand_matrix(1))); bpy.context.view_layer.update()
-        pts = np.vstack([np.array([o.data.vertices[i].co for i in range(0, len(o.data.vertices), 41)]) @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3] for o in bpy.data.objects if o.type == 'MESH']); lo, hi = pts.min(0), pts.max(0); mid = (lo + hi) / 2
-        for i in range(400): q = pts[np.argmax(((pts - mid) ** 2).sum(1))]; mid = mid + (q - mid) / (i + 2)        # the smallest ball around him
-        R = float(np.sqrt(((pts - mid) ** 2).sum(1).max())); size = R * 2 * NS / (NS - 4); print('BOUNDS', lo, hi, 'BALL', mid, R, 'FRAME', size, flush=True)
-        if 'box' in ARGS: P = [shot('box ' + v, v, mid, 1.9, 900, 900) for v in VIEWS]; save('box_position', grid([P[:2], P[2:]]))
-        if 'boxclose' in ARGS:
-            P = []
-            for s in (-1, 1): m = (LAY @ arched(boxhand_matrix(s))).translation; P.append([shot('hand', v, m, .34, 640, 640) for v in ('top', (89, 180, 0), 'front', (-25, s * 50, 0))])
-            save('box_hands', grid(P))
-            F = LAY @ Vector(arch(np.array([[0, .20, -.38]]))[0]); H = (LAY @ arched(BOXHEAD)).translation; T = LAY @ Vector(arch(np.array([[0, 1.25, 0]]))[0])
-            P = [shot('close', v, c, h, 800, 800) for v, c, h in (((-20, 150, 0), F, .62), ('side', F, .5), ('back', F, .62), ((-5, 25, 0), H, .5), ('side', H, .5), ((-50, 150, 0), T, .8), ((50, 20, 0), T, .9), ('top', T, .9))]; save('box_close', grid([P[:4], P[4:]]))
-        if 'sprites' in ARGS: sprites(mid, size)
-    if 'pack' in ARGS: pack()

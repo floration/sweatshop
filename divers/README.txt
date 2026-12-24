@@ -18,9 +18,12 @@ Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
 THE BALANCING ACT
 -----------------
-  Diving (W) falls faster, and every ring is worth more the faster you go through it. But diving
-  also turns worse, carries you forward less and gives you less time to line up the next ring.
-  Flaring (S) slows you right down and turns sharply.
+  In the box position you fall straight down. To get anywhere, hold the left mouse button: he sweeps his
+  arms back, straightens his legs and tracks, up to about 160 km/h across the ground. Speed takes seconds to
+  build and seconds to lose, so let go early and drift into the ring, or spread out (S) to stop sooner.
+  Turning your body doesn't turn your direction of travel at once.
+  Diving (W) falls faster, and every ring is worth more the faster you go through it, but it gives you
+  less time to line up the next one. Out of the door you still have the plane's speed: don't track yet.
   Rings in a row build a streak multiplier, up to x3. Gold rings are small and worth double.
   Pull (Space) after the last ring, ideally between 800 and 550 m. Above 62 m/s (223 km/h) the canopy
   slams open: line twists, no steering for a few seconds, and a penalty. Flare first.
@@ -35,17 +38,34 @@ THE BALANCING ACT
 
 CONTROLS
 --------
-  A / D or Left / Right    turn (freefall) / steer (canopy)
-  W or Up                  dive (freefall) / front risers: dive the wing (canopy)
-  S or Down                flare (freefall) / brakes (canopy)
+  Left mouse (hold)        track: box position into the track, let go to come back
+  Mouse                    while tracking or diving: up / down pitches, left / right turns the heading
+  Q / E                    roll (freefall)
+  A / D or Left / Right    spin (freefall) / steer (canopy)
+  W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
+  S or Down                spread out and slow down (freefall) / brakes (canopy)
   Space                    jump from the plane, pull, and (hold) flare for landing
+  F3                       show the physics: speeds, forces, body angles, wind
   Esc or P                 pause menu (resume, restart jump, settings, quit to menu)
   R                        retry the zone on the results screen
   F11 or Alt+Enter         fullscreen
-  Gamepad (XInput)         left stick, triggers dive/flare, A jump/pull/flare, B back, Start pause
+  Gamepad (XInput)         left stick spin / dive / slow, RT track, LT slow down, right stick pitch and heading,
+                           LB / RB roll, A jump/pull/flare, B back, Start pause
 
-SETTINGS has volume, music, vertex wobble, dither and fullscreen. They live in divers.cfg and
-best scores in divers.sav, next to the exe.
+The mouse is locked to the window during a jump and free in every menu and when you switch away.
+SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed and which way mouse up pitches.
+They live in divers.cfg and best scores in divers.sav, next to the exe.
+
+
+FREEFALL PHYSICS
+----------------
+src\physics.h. Only forces move him: gravity, and air resistance against his belly, along his body and from the side,
+each with its own area, plus the lift of a tracking body. It all works on the air's speed past him, so wind counts.
+Terminal speeds come out of that: about 55 m/s in the box, 39 spread out, 86 head down; a flat track settles at
+about 43 m/s across and 40 down. Pitch, roll and yaw are separate from the direction of travel.
+The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
+speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
+again at the start of every jump. Delete the file to get everything back.
 
 
 SPRITE VIEWER (for development)
@@ -55,6 +75,8 @@ zone and the camera swings around him; the game shows whichever of the prerender
   Drag, arrows/WASD, stick  swing the camera
   Wheel, + / -              zoom (at 1.0 one sprite pixel is one game pixel)
   Space                     keep turning
+  T                         play the change from the box position to the track, and back
+  B / N, POSE slider        one pose back / on
   1 2 3 4 5 6               front, his left, back, his right, top, bottom
   Q / E                     previous / next sprite, looked at straight on
   M                         hide the ball of dots (every view, the lit one is in use)
@@ -66,8 +88,8 @@ zone and the camera swings around him; the game shows whichever of the prerender
 
 There are 12 views around and 7 heights, all 30 degrees apart, so front, back, both sides, eye level, straight above and
 straight below are exact. Straight above and below need one view each (the other 11 would be the same picture turned,
-and the game turns it itself), which makes 62 sprites.
-Each is 128x128 pixels, a frame is 2.04 m wide, all share one palette of 255 colors.
+and the game turns it itself), which makes 62 sprites for a pose. There are 8 poses from the box to the track, 496 sprites.
+Each is 128x128 pixels, all share one palette of 255 colors.
 
 
 The font is DIVERS' own: "Drop Zone", a hand-drawn chunky stencil face in src/font.h.
@@ -86,9 +108,11 @@ Developer self-test: create an empty file obj\autotest and build.bat runs "diver
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots
 to test_results\.
 
-Clay art: tools\clay_diver.py and clay_box.py sculpt and render the diver with Blender (not needed to build).
-  blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the box position's clay
-  blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc
+Clay art: tools\clay_diver.py (with clay_box.py, the poses, and clay_sprites.py, the pictures) sculpts and renders the
+diver with Blender (not needed to build).
+  blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 8 poses (frames:0,7 for some)
+  blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
+  blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc, sheets into renders\
 
-Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer),
+Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall),
 sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five zones and their terrain), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

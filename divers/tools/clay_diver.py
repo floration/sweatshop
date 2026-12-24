@@ -1,6 +1,6 @@
 # DIVERS clay art: the skydiver, the rig, the lines and the canopy, sculpted as clay and rendered with Cycles.
 #   blender -b -P tools/clay_diver.py -- [sculpt | sculpt:body,head,hand,slider,canopy] [draft] [whole] [diver] [hands] [detail]
-# The freefall box position and its game sprites are in clay_box.py, run through this script too.
+# The freefall poses (box position to track) are in clay_box.py, their game sprites in clay_sprites.py, both run through this script.
 # Sculpted lumps are kept in obj/clay/*.npz, so changing one doesn't mean redoing all. Pictures go to renders/.
 # Measures are meters. y is up, the diver looks toward +z, so his right hand is at -x.
 # Every lump is a distance field on a grid that shapes are pressed onto and dug out of, then turned into one mesh.
@@ -152,7 +152,8 @@ def hand_matrix(s):
 
 # ---------------------------------------------------------------- poses: hanging under the canopy here, the freefall box position and its sprites in clay_box.py
 STAND = dict(name='body', box=False, lo=(-.52, -.02, -.34), hi=(.52, 1.94, .32), EL=EL, WR=WR, leg=[(.092, .94, -.005), (.114, .72, .045), (.126, .50, .075), (.131, .32, .015), (.134, .15, -.04)], pad=(.128, .505, .128), padrot=0)
-exec(compile(open(os.path.join(ROOT, 'tools', 'clay_box.py'), encoding='utf8').read(), 'clay_box.py', 'exec'))
+for _n in ('clay_box.py', 'clay_sprites.py'):
+    with open(os.path.join(ROOT, 'tools', _n), encoding='utf8') as _s: exec(compile(_s.read(), _n, 'exec'))
 
 # ---------------------------------------------------------------- body, harness and container in one lump
 JOINTS = [(s * a, b, c, r) for s in (-1, 1) for a, b, c, r in ((.115, .50, .04, .10), (.12, .17, -.03, .07), (.09, .86, .06, .09), (.418, 1.58, .11, .09), (.21, 1.46, .0, .08), (.335, 1.79, .065, .05))] + [(0, 1.08, .08, .12)]
@@ -175,7 +176,7 @@ def body(P=STAND):
         E, W = np.array(sx(EL, s)), np.array(sx(WR, s)); b.tube([sx(SH, s), (np.array(sx(SH, s)) + E) / 2 + (0, -.01, 0), E, E * .55 + W * .45 + ((s * .012, 0, 0) if box else (s * .006, 0, -.004)), W * .87 + E * .13], [.064, .057, .048, .047, .037], SUIT, .035, **C)
         # colored panels: outer leg and arm, knees, yoke
         b.tube([(s * .215, 1.0, -.01), *[(s * (p[0] + o), p[1], p[2]) for p, o in zip(leg[1:], (.098, .082, .078, .062))]] if box else [(s * .215, 1.0, -.01), (s * .218, .72, .035), (s * .205, .50, .05), (s * .211, .32, .01), (s * .197, .12, -.04)], [.038, .046, .04, .042, .04], TRIM, .01, op='paint', **C)
-        b.tube([(s * .235, 1.40, -.02), (s * .34, 1.435, -.04), E + (s * .035, -.040, 0)] if box else [(s * .22, 1.40, -.03), (s * .33, 1.47, .05), E + (s * .03, -.045, .0)], [.03, .036, .042], TRIM, .01, op='paint', **C)
+        b.tube([sx(p, s) for p in P['trim']] if box else [(s * .22, 1.40, -.03), (s * .33, 1.47, .05), E + (s * .03, -.045, .0)], [.03, .036, .042], TRIM, .01, op='paint', **C)
         b.ball(sx(P['pad'], s), (.046, .066, .026), TRIM, .014, (P['padrot'], 0, 0), cloth=.4)
         if box: a, c = np.array(sx(leg[4], s)), np.array(sx(leg[3], s)); u = (a - c) / np.linalg.norm(a - c); b.disc(a + u * .012, a + u * .036, .0585, TRIM, .008, .009, cloth=.3)
         else: b.ring((s * .134, .128, -.042), .050, .010, TRIM, .008, (80, 0, 0), cloth=.3)
@@ -228,7 +229,9 @@ def body(P=STAND):
 
 # ---------------------------------------------------------------- sneakers, in a finer lump of their own
 def shoes(box=False):
-    b = Lump((-.30, .02, -.53), (.30, .38, -.28), .002) if box else Lump((-.23, -.03, -.17), (.23, .175, .18), .002); U, SO, GUM = '#4b4e55', '#ddd6c8', '#8a6a4a'
+    if box: c = np.array([At(q * BOXFOOT[0], *BOXFOOT[1:3]) @ Ro(BOXFOOT[3], 0, 0) @ Vector((x, y, z)) for q in (-1, 1) for x in (-.085, .085) for y in (-.135, .055) for z in (-.105, .20)]); b = Lump(c.min(0), c.max(0), .002)
+    else: b = Lump((-.23, -.03, -.17), (.23, .175, .18), .002)
+    U, SO, GUM = '#4b4e55', '#ddd6c8', '#8a6a4a'
     for s in (-1, 1):                               # own space: ankle at 0, toes toward z, the big toe on the -s side
         b.M = At(s * BOXFOOT[0], *BOXFOOT[1:3]) @ Ro(BOXFOOT[3], 0, 0) if box else At(s * .134, .125, -.045) @ Ro(20, s * 8, 0)
         b.tube([(0, -.004, -.004), (0, -.04, .012), (s * .001, -.060, .080), (-s * .005, -.066, .130)], [.035, .046, .042, .034], U, .015); b.ball((0, -.045, -.032), (.036, .044, .036), U, .015)
@@ -249,7 +252,7 @@ def shoes(box=False):
         b.tube([(0, .008, .030), (0, -.012, .054), (0, -.026, .078)], [.016, .017, .015], '#5c6068', .006)                       # tongue
         for i in range(4): t = i / 3; b.tube([(-.027, -.020 - .022 * t, .042 + .043 * t), (0, .006 - .029 * t, .053 + .043 * t), (.027, -.020 - .022 * t, .042 + .043 * t)], .0044, SO, .002)
         for q in (-1, 1): b.tube([(q * .040, -.045, -.030), (q * .046, -.062, .015), (q * .043, -.040, .058)], .007, SUIT, .003, op='paint')
-    b.mesh('boxshoes' if box else 'shoes', lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002, arch if box else None)
+    b.mesh('boxshoes' + TAG if box else 'shoes', lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002, arch if box else None)
 
 # ---------------------------------------------------------------- head: an open helmet, goggles, a grown up face
 def head(box=False):
@@ -282,7 +285,7 @@ def head(box=False):
     for s in (-1, 1): h.ball((s * .0115, -.0275, .104), (.0075, .0065, .0085), K, .005, **S); h.ball((s * .0062, -.0345, .1085), (.0036, .0025, .0045), '#3a1a14', .002, op='cut')
     h.strap([(-.074, -.050, .030), (-.055, -.088, .030), (-.03, -.108, .035), (0, -.114, .038), (.03, -.108, .035), (.055, -.088, .030), (.074, -.050, .030)], .0075, .0045, WEB)      # chin strap
     h.box((.050, -.094, .036), (.010, .008, .005), RIG, .002, (30, 40, 40), rnd=.004)
-    h.mesh('boxhead' if box else 'head',lambda p, n, c: noise(p, 16, 1) * .0010 + noise(p, 45, 2) * .0003)
+    h.mesh('boxhead' + TAG if box else 'head',lambda p, n, c: noise(p, 16, 1) * .0010 + noise(p, 45, 2) * .0003)
 
 # ---------------------------------------------------------------- a gloved fist closed around the toggle's bar (the bar runs along x through 0, palm forward, thumb inward)
 def hand(side):                                     # side: where the arm is, -1 = his right. The thumb points to the head

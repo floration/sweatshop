@@ -1,4 +1,4 @@
-// sprites.h - the prerendered clay diver: views all around him, 12 around by 7 high, picked by where the camera is.
+// sprites.h - the prerendered clay diver: 8 poses from the box position to the track, each seen from 12 around by 7 high, picked by where the camera is.
 // The pictures come from tools/clay_diver.py (sprites pack). To the renderer a sprite is a flat card in the world, the
 // nearest view on it, turned so the diver's up stays up on screen.
 #pragma once
@@ -7,7 +7,7 @@
 
 // everything the sprite shader reads: 256 colors, then every view at 128, 64 and 32 pixels, one byte a pixel, 0 = see through
 static std::vector<u32> buildSpriteData() {
-    const int P = SPR_PX, N = SPR_N; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
+    const int P = SPR_PX, N = SPR_N * SPR_FRAMES; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
     out[0] = N;   // color 0 is never drawn, so its place tells the shader how many views there are
     for (int i = 1; i < 256; i++) out[i] = SPR_PAL[i][0] | SPR_PAL[i][1] << 8 | (u32)SPR_PAL[i][2] << 16;
     const size_t total = sizeof SPR_DATA; size_t at = 0; auto next = [&]() -> int { if (at >= total) return 0; int b = SPR_DATA[at / 4] >> (at % 4 * 8) & 255; at++; return b; };
@@ -46,13 +46,17 @@ static float sprWorst(const bool* use) {
     return acosf(clampf(w, -1, 1)) * 180 / PI;
 }
 
-// adds the diver's card to the frame. F: where his head points, Up: where his back faces. pxPerM: screen pixels a meter covers there.
-static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0) {
-    vec3 Lf = cross(Up, F), w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)), use);
+// which pose of the change from box (0) to track (1)
+static int sprFrame(float pose) { return (int)(clampf(pose, 0, 1) * (SPR_FRAMES - 1) + 0.5f); }
+
+// adds the diver's card to the frame. c: his belly, F: where his head points, Up: where his back faces, frame: which pose. pxPerM: screen pixels a meter covers there.
+static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0) {
+    vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)), use);
     vec3 a = sprDir(i), b = sprUp(i); vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
     u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
     vec3 r = cross(u, w); float h = SPR_SIZE * 0.5f; float k = pxPerM * SPR_SIZE / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
     const vec3 p[4] = { c - r * h + u * h, c + r * h + u * h, c + r * h - u * h, c - r * h - u * h }; const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }; const int id[6] = { 0, 1, 2, 0, 2, 3 };
-    for (int q : id) { Vtx v; memset(&v, 0, sizeof v); v.x = p[q].x; v.y = p[q].y; v.z = p[q].z; v.u = uv[q][0]; v.v = uv[q][1]; v.r = (u8)(i & 255); v.g = (u8)(i >> 8); v.b = (u8)lod; out.push_back(v); }
+    const int pic = frame * SPR_N + i;
+    for (int q : id) { Vtx v; memset(&v, 0, sizeof v); v.x = p[q].x; v.y = p[q].y; v.z = p[q].z; v.u = uv[q][0]; v.v = uv[q][1]; v.r = (u8)(pic & 255); v.g = (u8)(pic >> 8); v.b = (u8)lod; out.push_back(v); }
     return i;
 }

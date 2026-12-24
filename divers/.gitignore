@@ -2,5 +2,6 @@ divers.exe
 obj/
 test_results/
 divers.cfg
+physics.cfg
 divers.sav
 divers.log

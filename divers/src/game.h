@@ -5,15 +5,16 @@
 #include "world.h"
 #include "ui.h"
 #include "audio.h"
+#include "physics.h"
 
 enum Phase { P_TITLE, P_PLANE, P_FREE, P_CANOPY, P_LANDED, P_RESULTS };
 enum MenuId { MN_NONE, MN_MAIN, MN_SETTINGS, MN_PAUSE };
 
 struct Input {
-    float steer, pitch; bool actHeld;
+    float steer, pitch, roll; bool actHeld, track; float mx, my;     // mx, my: how far the mouse went since the last step, right and up, in radians
     bool act, back, up, down, left, right, confirm, retry, pause;   // edges
 };
-struct Settings { int volume = 8, music = 6; bool wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; };
+struct Settings { int volume = 8, music = 6, mouse = 5; bool flipY = false, wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; };
 
 struct Ring { vec3 p, n; float r; bool gold, gate; int state; float flash; };
 struct Pop { char s[48]; float t; Col c; int sc; };
@@ -29,7 +30,8 @@ struct Game {
     World world; int lv, builtLv; float rebuildT; int wantLv;
     Phase ph; float phT, jumpT, now;
     // the diver
-    vec3 pos, vel, prevPos; float yaw, dive, bank, brakes, front, open, twist, flareT, flareEff, steerS; bool flareDone, aad, crashed, splashed;
+    Phys phys; Body body; bool physShow;             // freefall lives in body; pos, vel and yaw are copies of it for everything else
+    vec3 pos, vel, prevPos; float yaw, bank, brakes, front, open, twist, flareT, flareEff, steerS; bool flareDone, aad, crashed, splashed;
     // the plane
     vec3 planePos; float planeYaw; bool green;
     vec3 exitPt, deployXZ;
@@ -49,20 +51,23 @@ struct Game {
     char dataDir[512];
 
     // ------------------------------------------------------------------ sprite viewer (dev): the clay diver over the drop zone, a camera to swing around him
-    struct ViewIn { float dx, dy, wheel; bool spin, reset, map, prev, next, back; int preset; float steer, pitch; int dh, dv; float mx, my; bool click, held; };   // mouse drag in window pixels, mx/my in game pixels, keys as edges
+    struct ViewIn { float dx, dy, wheel; bool spin, reset, map, prev, next, back, play; int preset; float steer, pitch; int dh, dv, dp; float mx, my; bool click, held; };   // mouse drag in window pixels, mx/my in game pixels, keys as edges
     bool viewOn, vSpin, vMap; float vAz, vEl, vZoom, vAzT, vElT; bool vGlide; int vIdx;
-    bool vUse[SPR_N]; int vCount, vGrab; float vWorst;   // which views are in use, and which slider the mouse holds (0 none, 1 H, 2 V)
+    bool vUse[SPR_N]; int vCount, vGrab; float vWorst;   // which views are in use, and which slider the mouse holds (0 none, 1 H, 2 V, 3 pose)
+    float vPose, vPoseT;                                 // 0 the box, 1 the track, and where it is playing to
     void thin(int h, int v) { set.viewH = (int)clampf((float)h, 1, (float)SPR_AROUND); set.viewV = (int)clampf((float)v, 1, (float)SPR_ROWS); vCount = sprThin(set.viewH, set.viewV, vUse); vWorst = sprWorst(vUse); }
-    static constexpr float SLX = 12, SLW = 110, SLY[2] = { 85, 108 };
+    static constexpr float SLX = 12, SLW = 110, SLY[3] = { 85, 108, 131 };
     void sliders(const ViewIn& in) {
-        if (in.click) { vGrab = 0; for (int i = 0; i < 2; i++) if (in.mx >= SLX - 6 && in.mx <= SLX + SLW + 6 && in.my >= SLY[i] - 13 && in.my <= SLY[i] + 9) vGrab = i + 1; }
-        if (vGrab) { float t = clampf((in.mx - SLX) / SLW, 0, 1); int h = set.viewH, v = set.viewV; if (vGrab == 1) h = 1 + (int)(t * (SPR_AROUND - 1) + 0.5f); else v = 1 + (int)(t * (SPR_ROWS - 1) + 0.5f); if (h != set.viewH || v != set.viewV) thin(h, v); }
+        const int LF = SPR_FRAMES - 1; if (in.dp) vPose = vPoseT = clampf((float)(sprFrame(vPose) + in.dp), 0, (float)LF) / LF; if (in.play) vPoseT = vPoseT > 0.5f ? 0.0f : 1.0f;
+        if (vGrab == 3 && in.held && !in.click) vPose = vPoseT = floorf(clampf((in.mx - SLX) / SLW, 0, 1) * LF + 0.5f) / LF;
+        if (in.click) { vGrab = 0; for (int i = 0; i < 3; i++) if (in.mx >= SLX - 6 && in.mx <= SLX + SLW + 6 && in.my >= SLY[i] - 13 && in.my <= SLY[i] + 9) vGrab = i + 1; }
+        if (vGrab == 1 || vGrab == 2) { float t = clampf((in.mx - SLX) / SLW, 0, 1); int h = set.viewH, v = set.viewV; if (vGrab == 1) h = 1 + (int)(t * (SPR_AROUND - 1) + 0.5f); else v = 1 + (int)(t * (SPR_ROWS - 1) + 0.5f); if (h != set.viewH || v != set.viewV) thin(h, v); }
         if (in.dh || in.dv) thin(set.viewH + in.dh, set.viewV + in.dv);
     }
-    void openViewer() { viewOn = true; vGrab = 0; thin(set.viewH, set.viewV); vSpin = false; vMap = true; vGlide = false; vAz = 0.6f; vEl = 0.35f; vZoom = 1; vIdx = 0; A->play(S_UI2, 0.4f); }
+    void openViewer() { viewOn = true; vGrab = 0; thin(set.viewH, set.viewV); vSpin = false; vMap = true; vGlide = false; vAz = 0.6f; vEl = 0.35f; vZoom = 1; vIdx = 0; vPose = vPoseT = 0; A->play(S_UI2, 0.4f); }
     void viewerTick(float dt, ViewIn in) {
         now += dt; updatePuffs(dt); if (in.back) { viewOn = false; writeCfg(); A->play(S_UI, 0.3f); return; }
-        sliders(in); if (vGrab) in.dx = in.dy = 0; if (!in.held) vGrab = 0;
+        sliders(in); vPose = approach(vPose, vPoseT, dt / phys.track_time); if (vGrab) in.dx = in.dy = 0; if (!in.held) vGrab = 0;
         bool moved = in.dx || in.dy || in.steer || in.pitch; if (moved) vGlide = false;
         vAz -= in.dx * 0.008f + in.steer * 1.8f * dt; vEl += in.dy * 0.008f + in.pitch * 1.4f * dt; if (vSpin && !moved && !vGlide) vAz += 0.7f * dt;
         if (in.spin) vSpin = !vSpin; if (in.map) vMap = !vMap; if (in.wheel) vZoom = clampf(vZoom * powf(1.25f, in.wheel), 0.2f, 3.0f); if (fabsf(vZoom - 1) < 0.06f) vZoom = 1;
@@ -82,17 +87,19 @@ struct Game {
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), dim = C4(0.75f, 0.78f, 0.85f); auto deg = [](float a) { int d = (int)floorf(a * 180 / PI + 0.5f); return d < 0 ? d + 360 : d % 360; };
         vec3 d = -cF; float off = acosf(clampf(dot(d, sprDir(vIdx)), -1, 1)) * 180 / PI;
         ui.panel(6, 6, 122, 56); ui.text(12, 11, "SPRITE VIEWER", 1, orange); ui.textf(12, 23, 1, white, 0, "SPRITE %d/%d", vIdx + 1, SPR_N); ui.textf(12, 34, 1, dim, 0, "AROUND %d  UP %d", deg(vAz), (int)floorf(vEl * 180 / PI + 0.5f)); ui.textf(12, 45, 1, dim, 0, "OFF %.1f  ZOOM %.1f", off, vZoom);
-        ui.panel(6, 66, 122, 76);
+        ui.panel(6, 66, 122, 99);
+        { int fr = sprFrame(vPose); float y = SLY[2], kx = SLX + floorf(SLW * fr / (SPR_FRAMES - 1)); ui.textf(SLX, y - 12, 1, white, 0, "POSE %d/%d", fr + 1, SPR_FRAMES); ui.text(SLX + SLW, y - 12, "B/N", 1, dim, 2);
+          ui.rect(SLX, y, SLW, 3, C4(0.02f, 0.03f, 0.07f, 0.9f)); ui.rect(SLX, y, kx - SLX, 3, orange); ui.rect(kx - 2, y - 2, 5, 7, vGrab == 3 ? C4(1, 0.95f, 0.6f) : white); }
         for (int i = 0; i < 2; i++) { int val = i ? set.viewV : set.viewH, top = i ? SPR_ROWS : SPR_AROUND; float y = SLY[i], kx = SLX + floorf(SLW * (val - 1) / (top - 1)); bool hot = vGrab == i + 1;
             ui.textf(SLX, y - 12, 1, white, 0, "%s ANGLES %d", i ? "V" : "H", val); ui.text(SLX + SLW, y - 12, i ? "C/V" : "Z/X", 1, dim, 2);
             ui.rect(SLX, y, SLW, 3, C4(0.02f, 0.03f, 0.07f, 0.9f)); ui.rect(SLX, y, kx - SLX, 3, orange); ui.rect(kx - 2, y - 2, 5, 7, hot ? C4(1, 0.95f, 0.6f) : white); }
-        ui.textf(SLX, 118, 1, orange, 0, "%d SPRITES", vCount); ui.textf(SLX, 129, 1, dim, 0, "WORST OFF %.1f", vWorst);
+        ui.textf(SLX, 141, 1, orange, 0, "%d SPRITES", vCount); ui.textf(SLX, 152, 1, dim, 0, "WORST OFF %.1f", vWorst);
         if (vMap) {   // every view in use as a dot on a ball, seen from the camera; the one in use is lit
             float R0 = 34, cx = W - R0 - 12, cy = R0 + 12; ui.disc(cx, cy, R0 + 4, C4(0.02f, 0.05f, 0.1f, 0.55f), 28); ui.ringO(cx, cy, R0 + 4, 1, C4(0.95f, 0.62f, 0.15f, 0.9f));
             for (int i = 0; i < SPR_N; i++) { vec3 p = sprDir(i); if (!vUse[i] || dot(p, d) < 0 || i == vIdx) continue; ui.rect(floorf(cx + dot(p, cR) * R0), floorf(cy - dot(p, cU) * R0), 1, 1, C4(0.6f, 0.8f, 0.95f, 0.85f)); }
             vec3 p = sprDir(vIdx); ui.rect(floorf(cx + dot(p, cR) * R0) - 1, floorf(cy - dot(p, cU) * R0) - 1, 3, 3, C4(1, 0.8f, 0.2f)); ui.rect(floorf(cx), floorf(cy), 1, 1, C4(1, 1, 1));
         }
-        ui.text(W * 0.5f, H - 25, "DRAG OR ARROWS TURN   WHEEL ZOOM   SPACE SPIN   1-6 SIDES", 1, dim, 1); ui.text(W * 0.5f, H - 14, "Q/E STEP SPRITES   M MAP   R RESET   ESC BACK", 1, dim, 1);
+        ui.text(W * 0.5f, H - 25, "DRAG OR ARROWS TURN   WHEEL ZOOM   SPACE SPIN   1-6 SIDES", 1, dim, 1); ui.text(W * 0.5f, H - 14, "T BOX/TRACK   Q/E STEP SPRITES   M MAP   R RESET   ESC BACK", 1, dim, 1);
     }
 
     // ------------------------------------------------------------------ persistence
@@ -100,20 +107,20 @@ struct Game {
         for (int i = 0; i < NLEVELS; i++) { best[i] = 0; bestMedal[i] = 0; }
         char p[600]; snprintf(p, sizeof p, "%sdivers.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, b, m; while (fscanf(f, "%d %d %d", &i, &b, &m) == 3) if (i >= 0 && i < NLEVELS) { best[i] = b; bestMedal[i] = m; } fclose(f); }
         snprintf(p, sizeof p, "%sdivers.cfg", dataDir); f = fopen(p, "r"); if (f) { char k[32]; int v; while (fscanf(f, "%31s %d", k, &v) == 2) {
-            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "music")) set.music = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "view_around")) set.viewH = v; else if (!strcmp(k, "view_rows")) set.viewV = v; } fclose(f); }
+            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "music")) set.music = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "mouse")) set.mouse = (int)clampf((float)v, 1, 10); else if (!strcmp(k, "mouse_flip")) set.flipY = v != 0; else if (!strcmp(k, "view_around")) set.viewH = v; else if (!strcmp(k, "view_rows")) set.viewV = v; } fclose(f); }
         set.volume = (int)clampf((float)set.volume, 0, 10); set.music = (int)clampf((float)set.music, 0, 10);
     }
     void writeSave() {
         if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int i = 0; i < NLEVELS; i++) fprintf(f, "%d %d %d\n", i, best[i], bestMedal[i]); fclose(f); }
     }
     void writeCfg() {
-        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nmusic %d\nwobble %d\ndither %d\nfullscreen %d\nview_around %d\nview_rows %d\n", set.volume, set.music, set.wobble, set.dither, set.fullscreen, set.viewH, set.viewV); fclose(f); }
+        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nmusic %d\nwobble %d\ndither %d\nfullscreen %d\nmouse %d\nmouse_flip %d\nview_around %d\nview_rows %d\n", set.volume, set.music, set.wobble, set.dither, set.fullscreen, set.mouse, set.flipY, set.viewH, set.viewV); fclose(f); }
     }
     void applyAudio() { A->volume = set.volume / 10.0f; A->musicVol = set.music / 10.0f * 0.8f; }
 
     // ------------------------------------------------------------------ setup
     void init(Audio* a, Renderer* r) {
-        A = a; R = r; builtLv = -1; lv = 0; wantLv = 0; rebuildT = 0; now = 0; menu = MN_MAIN; sel = 0; setSel = 0; pauseSel = 0; menuT = 0; quitReq = false; settingsDirty = false; botOn = false; viewOn = false;
+        A = a; R = r; builtLv = -1; lv = 0; wantLv = 0; rebuildT = 0; now = 0; menu = MN_MAIN; sel = 0; setSel = 0; pauseSel = 0; menuT = 0; quitReq = false; settingsDirty = false; botOn = false; viewOn = false; physShow = false; phys = Phys(); body.reset(V(0, 0, 0), V(0, 0, 0), 0);
         camOff = V(0, 6, 10); lookOff = V(0, -10, 0); shake = 0; ph = P_TITLE; phT = 0; pops.clear(); puffs.clear(); puffT = 0;
         loadSave(); applyAudio(); buildLevel(0); goTitle();
     }
@@ -129,15 +136,19 @@ struct Game {
         planeYaw = yawOf(wd) + (hashf(1, 2, lvl.seed) - 0.5f) * 0.9f; vec3 d = dirFrom(planeYaw, 0), side = V(-d.z, 0, d.x);
         exitPt = V(0, ty0() + lvl.exitAlt, 0) - d * 520; deployXZ = V(0, 0, 0) - d * 90 + side * ((hashf(3, 4, lvl.seed) - 0.5f) * 80);
         nFree = lvl.rings; float top = exitPt.y - 240, bot = ty0() + RING_FLOOR; float spacing = (top - bot) / (nFree - 1);
-        float maxStep = 20.0f * spacing / 55.0f, stepT = maxStep * (0.42f + 0.38f * lvl.diff); float amp = stepT * 0.75f, ph0 = hashf(5, 6, lvl.seed) * 6.28f;
-        vec3 start = exitPt + d * 100; vec3 prev = start;
+        // speed is slow to build and slow to lose, so what counts is how sharply the line bends: how much sideways push it asks for between rings
+        float maxStep = 20.0f * spacing / 55.0f, w = 0.8f + 0.5f * lvl.diff, T = spacing / 52.0f; float amp = (0.55f + 0.55f * lvl.diff) * (T / w) * (T / w), ph0 = hashf(5, 6, lvl.seed) * 6.28f;
+        Body fall; memset(&fall, 0, sizeof fall); fall.reset(exitPt - d * 60, d * 40, planeYaw); Fly none; memset(&none, 0, sizeof none); Phys own; vec3 air = lvl.wind * own.wind_scale, start = exitPt;
+        while (fall.pos.y > bot) { bool above = fall.pos.y > top; fall.step(own, none, air, 1 / 60.0f); if (above && fall.pos.y <= top) start = fall.pos; }
+        vec3 shift = flat(deployXZ - d * (40 + 80 * lvl.diff) - fall.pos); exitPt += shift; start += shift;                                          // the plane drops you where falling alone nearly brings you to the last ring
+        vec3 prev = start;                                          // the first ring is where you end up if you go soon after the green light and do nothing
         for (int i = 0; i < nFree; i++) {
             float t = i / (float)(nFree - 1); vec3 base = mix(flat(start), deployXZ, t);
-            float w = 0.8f + 0.5f * lvl.diff; float lat = amp * sinf(i * w + ph0) + amp * 0.4f * (hashf(i, 9, s) - 0.5f);
+            float lat = amp * (sinf(i * w + ph0) - sinf(ph0) * (1 - t)) + amp * 0.2f * (hashf(i, 9, s) - 0.5f) * tmin(i, 1);
             vec3 p = base + side * lat; p.y = 0;
             if (i > 0) { vec3 st = p - flat(prev); float l = len2d(st); float lim = maxStep * (0.55f + 0.33f * lvl.diff); if (l > lim) p = flat(prev) + st * (lim / l); }
             p.y = top - i * spacing;
-            Ring rg; rg.p = p; rg.n = V(0, 1, 0); rg.gold = i > 0 && hashf(i, 13, s) < 0.14f + 0.12f * lvl.diff; rg.r = rg.gold ? 9.5f : lerpf(17, 12, lvl.diff); rg.gate = false; rg.state = 0; rg.flash = 0;
+            Ring rg; rg.p = p; rg.n = V(0, 1, 0); rg.gold = i > 0 && hashf(i, 13, s) < 0.14f + 0.12f * lvl.diff; rg.r = rg.gold ? 11.0f : lerpf(20, 13, lvl.diff); rg.gate = false; rg.state = 0; rg.flash = 0;
             rings.push_back(rg); prev = p;
         }
         // canopy gates: a descending circuit round the target, each facing along the path
@@ -150,13 +161,15 @@ struct Game {
     }
     void goTitle() { ph = P_TITLE; phT = 0; menu = MN_MAIN; A->song = 0; A->musicK = 1; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
 
+    void physFile() { if (botOn) { phys = Phys(); return; } char p[600]; snprintf(p, sizeof p, "%sphysics.cfg", dataDir); savePhys(p); loadPhys(phys, p); }
     void startJump() {
+        physFile();
         if (builtLv != lv) buildLevel(lv);
         for (Ring& r : rings) { r.state = 0; r.flash = 0; }
         ph = P_PLANE; phT = 0; jumpT = 0; menu = MN_NONE; green = false;
         vec3 d = dirFrom(planeYaw, 0); planePos = exitPt - d * 260;
         score = streak = bestStreak = ringsHit = gatesHit = ringPts = gatePts = pullPts = openPts = landPts = accPts = timePts = 0; pullAlt = openSpeed = landSink = landDist = 0;
-        dive = 0; bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = aad = crashed = splashed = false; beeps = 0; beepT = 0;
+        bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = aad = crashed = splashed = false; beeps = 0; beepT = 0;
         yaw = planeYaw; vel = d * 40; pos = doorPos(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
         camOff = V(0, 0, 0); lookOff = V(0, 0, 0); A->song = 1; A->musicK = 0.55f;
     }
@@ -200,22 +213,16 @@ struct Game {
         if (g && !green) { green = true; A->play(S_GREEN, 0.6f); }
         bool go = in.act && green; if (in.act && !green) pop("WAIT FOR THE GREEN LIGHT", C4(1, 0.4f, 0.3f));
         if (along > 260) go = true;
-        if (go) { ph = P_FREE; phT = 0; jumpT = 0; vel = d * 40 + V(0, -1, 0) + V(-d.z, 0, d.x) * 2; A->play(S_JUMP, 0.7f); pop("GO GO GO!", C4(0.4f, 1, 0.5f), 2); }
+        if (go) { ph = P_FREE; phT = 0; jumpT = 0; vel = d * 40 + V(0, -1, 0) + V(-d.z, 0, d.x) * 2; body.reset(pos, vel, yaw); A->play(S_JUMP, 0.7f); pop("GO GO GO!", C4(0.4f, 1, 0.5f), 2); }
     }
     void freeTick(float dt, const Input& in) {
         jumpT += dt; prevPos = pos; const Level& lvl = L();
-        float pin = clampf(in.pitch, -1, 1); dive = approach(dive, pin, 4.5f * dt);
-        float vt = dive < 0 ? lerpf(55, 38, -dive) : lerpf(55, 90, dive);
-        float fw = dive < 0 ? lerpf(20, 8, -dive) : lerpf(20, 9, dive);
-        float turn = dive < 0 ? lerpf(1.35f, 1.9f, -dive) : lerpf(1.35f, 0.55f, dive);
-        steerS = approach(steerS, clampf(in.steer, -1, 1), 12 * dt);
-        yaw = wrapAngle(yaw + steerS * turn * dt); bank = damp(bank, steerS * 0.7f, 10, dt);
-        float s = -vel.y; float a = 9.81f * 1.25f * (1 - s * fabsf(s) / (vt * vt)); s += a * dt; vel.y = -s;
-        vec3 tg = dirFrom(yaw, 0) * fw + lvl.wind * 0.4f; float k = 1 - expf(-1.8f * dt); vel.x += (tg.x - vel.x) * k; vel.z += (tg.z - vel.z) * k;
-        pos = pos + vel * dt;
+        Fly fly; fly.spin = in.steer; fly.roll = in.roll; fly.dive = tmax(in.pitch, 0.0f); fly.brake = tmax(-in.pitch, 0.0f); fly.track = in.track; fly.mx = in.mx; fly.my = in.my;
+        body.pos = pos; body.vel = vel; body.yaw = yaw; body.step(phys, fly, lvl.wind * phys.wind_scale + V(phys.wind_x, phys.wind_y, phys.wind_z), dt); pos = body.pos; vel = body.vel; yaw = body.yaw;
         // rings
         for (int i = 0; i < (int)rings.size(); i++) { Ring& r = rings[i]; if (r.gate || r.state) continue;
             if (prevPos.y >= r.p.y && pos.y < r.p.y) { float t = (prevPos.y - r.p.y) / tmax(prevPos.y - pos.y, 1e-4f); vec3 cp = prevPos + (pos - prevPos) * t; float dd = len2d(cp - r.p);
+                if (botOn) LOG("    ring %d: %.0f m of %.0f, %.0f m sideways from the last, going %.0f down %.0f across", i + 1, dd, r.r, i ? len2d(r.p - rings[i - 1].p) : 0, -vel.y, len2d(vel));
                 if (dd <= r.r) passRing(r, dd); else missRing(r); }
         }
         // audible altimeter
@@ -230,7 +237,7 @@ struct Game {
         r.state = 1; r.flash = 1; streak++; bestStreak = tmax(bestStreak, streak); ringsHit++;
         float kmh = -vel.y * 3.6f; int base = r.gold ? 220 : 100; int spd = (int)(tmax(0.0f, kmh - 170) * 1.6f); float mult = 1 + 0.5f * tmin(streak - 1, 4);
         bool bull = dd < r.r * 0.3f; int pts = (int)((base + spd + (bull ? 50 : 0)) * mult); ringPts += pts; score += pts;
-        char b[48]; snprintf(b, sizeof b, "%s+%d  x%.1f", bull ? "CENTRE! " : "", pts, mult); pop(b, r.gold ? C4(1, 0.85f, 0.2f) : C4(0.5f, 1, 0.9f), 1);
+        char b[48]; snprintf(b, sizeof b, "%s+%d  x%.1f", bull ? "CENTER! " : "", pts, mult); pop(b, r.gold ? C4(1, 0.85f, 0.2f) : C4(0.5f, 1, 0.9f), 1);
         if (spd > 150) pop("SPEED BONUS", C4(1, 0.5f, 0.2f));
         A->play(r.gold ? S_GOLD : S_RING, 0.55f, 1 + 0.06f * tmin(streak - 1, 6));
     }
@@ -315,7 +322,7 @@ struct Game {
         snprintf(b, sizeof b, aad ? "AAD FIRED AT %d M" : "PULLED AT %d M", (int)pullAlt); add(b, pullPts);
         snprintf(b, sizeof b, "OPENED AT %d KM/H", (int)(openSpeed * 3.6f)); add(b, openPts);
         snprintf(b, sizeof b, splashed ? "LANDED IN THE WATER" : crashed ? "CRASHED AT %.1f M/S" : "TOUCHED DOWN AT %.1f M/S", landSink); add(b, landPts);
-        snprintf(b, sizeof b, "%d M FROM THE CENTRE", (int)landDist); add(b, accPts);
+        snprintf(b, sizeof b, "%d M FROM THE CENTER", (int)landDist); add(b, accPts);
         snprintf(b, sizeof b, "TIME %d:%02d  (PAR %d:%02d)", (int)jumpT / 60, (int)jumpT % 60, (int)L().par / 60, (int)L().par % 60); add(b, timePts);
         total = 0; for (auto& t : tally) total += t.pts; total = tmax(total, 0);
         int ref = refScore(); medal = total >= ref * 0.85f ? 4 : total >= ref * 0.65f ? 3 : total >= ref * 0.45f ? 2 : total >= ref * 0.25f ? 1 : 0;
@@ -353,14 +360,15 @@ struct Game {
                 else quitReq = true; }
             if (in.back) { if (sel == NLEVELS + 2) quitReq = true; else sel = NLEVELS + 2; }
         } else if (menu == MN_SETTINGS) {
-            int n = 6;
+            int n = 8;
             if (in.up) { setSel = (setSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { setSel = (setSel + 1) % n; A->play(S_UI, 0.3f); }
             int dx = (in.right ? 1 : 0) - (in.left ? 1 : 0); bool hit = in.confirm || in.act;
             if (dx || hit) {
                 if (setSel == 0) set.volume = (int)clampf((float)(set.volume + (dx ? dx : 1)), 0, 10) % 11;
                 if (setSel == 1) set.music = (int)clampf((float)(set.music + (dx ? dx : 1)), 0, 10) % 11;
                 if (setSel == 2) set.wobble = !set.wobble; if (setSel == 3) set.dither = !set.dither; if (setSel == 4) { set.fullscreen = !set.fullscreen; settingsDirty = true; }
-                if (setSel == 5 && hit) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; }
+                if (setSel == 5) set.mouse = (int)clampf((float)(set.mouse + (dx ? dx : 1)), 1, 10); if (setSel == 6) set.flipY = !set.flipY;
+                if (setSel == 7 && hit) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; }
                 applyAudio(); writeCfg(); A->play(S_UI, 0.35f);
             }
             if (in.back) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; A->play(S_UI, 0.3f); }
@@ -376,16 +384,18 @@ struct Game {
     // ------------------------------------------------------------------ the bot (build-time tests and the attract flyover)
     Input botInput() {
         Input in; memset(&in, 0, sizeof in);
-        if (ph == P_PLANE) { in.act = green && dot(flat(planePos - exitPt), dirFrom(planeYaw, 0)) > -20; return in; }
+        if (ph == P_PLANE) { in.act = green && dot(flat(planePos - exitPt), dirFrom(planeYaw, 0)) > -60; return in; }
         if (ph == P_FREE) {
             int ni = nextRing(false); float al = alt();
-            if (ni >= 0) {
-                const Ring& r = rings[ni]; vec3 d = flat(r.p - pos); float dist = len2d(d); float dy = pos.y - r.p.y; float tt = dy / tmax(-vel.y, 1.0f);
-                vec3 need = d * (1.0f / tmax(tt, 0.3f)) - L().wind * 0.4f; float needS = len2d(need);
-                float want = yawOf(need); float err = wrapAngle(want - yaw); in.steer = needS > 2 ? clampf(err * 2.5f, -1, 1) : 0;
-                in.pitch = needS < 7 ? 1.0f : needS < 13 ? 0.3f : needS < 19 ? 0.0f : -0.4f; if (fabsf(err) > 0.8f) in.pitch = tmin(in.pitch, 0.0f);
-                (void)dist;
-            } else { in.pitch = -1; vec3 d = flat(deployXZ - pos); in.steer = clampf(wrapAngle(yawOf(d) - yaw) * 2, -1, 1); }
+            if (ni >= 0) {   // where would he come by if he let go now? Track toward what is missing, dive when there is nothing missing
+                const Ring& r = rings[ni]; vec3 w = L().wind * phys.wind_scale; float tt = 0; Body b;
+                auto ends = [&](const Fly& f) { b = body; b.pos = pos; b.vel = vel; b.yaw = yaw; tt = 0; while (b.pos.y > r.p.y && tt < 20) { b.step(phys, f, w, 0.05f); tt += 0.05f; } return flat(r.p - b.pos); };
+                Fly f; memset(&f, 0, sizeof f); vec3 miss = ends(f); float m = len2d(miss), err = wrapAngle(yawOf(miss) - yaw), enough = r.r * (body.pose > 0 ? 0.15f : 0.4f);
+                if (m > enough && dot(miss, flat(vel - w)) < -0.7f * m * len2d(vel - w) && len2d(vel - w) > 5) in.pitch = -1;      // too fast the right way: spread out, a track would only slip through the air
+                else if (m > enough) { in.steer = clampf(err * 2.5f, -1, 1); in.track = fabsf(err) < 0.6f; }
+                else if (tt > 2 && jumpT > 9) { f.dive = 1; if (len2d(ends(f)) < r.r * 0.6f) {   // only when the one after it is not far off to the side either: diving leaves less time to get there
+                    bool easy = true; if (ni + 1 < nFree) { const Ring& n = rings[ni + 1]; memset(&f, 0, sizeof f); while (b.pos.y > n.p.y && tt < 40) { b.step(phys, f, w, 0.05f); tt += 0.05f; } easy = len2d(n.p - b.pos) < n.r * 1.5f; } if (easy) in.pitch = 1; } }
+            } else { in.pitch = -1; }
             if (ni < 0 && al < 760 && -vel.y < 50) in.act = true;
             if (ni >= 0 && al < 700) in.act = true;
             return in;
@@ -407,28 +417,20 @@ struct Game {
     }
 
     // ------------------------------------------------------------------ drawing
-    void drawDiver(Mesh& M, bool upright, bool lying) {
-        const Level& lvl = L(); vec3 h = dirFrom(yaw, 0), S0 = V(cosf(yaw), 0, sinf(yaw)), up = V(0, 1, 0);
+    void drawDiver(Mesh& M, bool lying) {   // in the door, under canopy and on the ground. In freefall he is a sprite
+        vec3 h = dirFrom(yaw, 0), S0 = V(cosf(yaw), 0, sinf(yaw)), up = V(0, 1, 0);
         vec3 H, S, B; vec3 c = pos;
-        if (upright) { H = norm(up + S0 * (bank * 0.4f) + h * (0.15f * flareT > 0 ? 0.2f : 0.0f)); S = norm(S0 - H * dot(S0, H)); B = norm(cross(H, S)); c = pos + V(0, 1.0f, 0) * (lying ? 0 : 1); }
-        else { float k = dive > 0 ? dive * 0.92f : 0; H = norm(h * (1 - k) + V(0, -1, 0) * k); S = norm(S0 + V(0, -bank, 0)); S = norm(S - H * dot(S, H)); B = norm(cross(H, S)); }
+        { H = norm(up + S0 * (bank * 0.4f) + h * (0.15f * flareT > 0 ? 0.2f : 0.0f)); S = norm(S0 - H * dot(S0, H)); B = norm(cross(H, S)); c = pos + V(0, 1.0f, 0) * (lying ? 0 : 1); }
         if (lying) { H = h; S = S0; B = V(0, -1, 0); c = pos + V(0, 0.15f, 0); }
-        vec3 suit = lvl.suitA, trim = lvl.suitB, skin = V(0.9f, 0.7f, 0.55f);
+        vec3 suit = V(0.85f, 0.38f, 0.16f), trim = V(0.15f, 0.21f, 0.31f), skin = V(0.9f, 0.7f, 0.55f);
         M.box(c, H * 0.32f, S * 0.2f, B * 0.12f, suit, M_FLAT);
         M.box(c - B * 0.17f + H * 0.04f, H * 0.24f, S * 0.16f, B * 0.06f, trim, M_FLAT);             // the rig on the back
         M.box(c + H * 0.52f, H * 0.13f, S * 0.12f, B * 0.13f, trim, M_FLAT);                           // helmet
         M.box(c + H * 0.52f + B * 0.11f, H * 0.05f, S * 0.09f, B * 0.03f, V(0.1f, 0.12f, 0.2f), M_FLAT); // visor
         for (int sg = -1; sg <= 1; sg += 2) {
             vec3 sh = c + H * 0.26f + S * (sg * 0.2f), hip = c - H * 0.3f + S * (sg * 0.1f); vec3 ad, ld;
-            if (upright) {
-                float down = clampf(brakes + (flareT > 0 ? 1.0f : 0.0f), 0, 1); ad = norm(mix(H + S * (sg * 0.3f), B * 0.5f - H * 0.4f + S * (sg * 0.35f), down)); ld = norm(-H + B * (0.15f * down) + S * (sg * 0.08f));
-                if (lying) { ad = norm(H * 0.6f + S * (float)sg); ld = norm(-H + S * (sg * 0.3f)); }
-            } else {
-                vec3 an = norm(S * (float)sg + H * 0.3f - B * 0.2f), af = norm(S * (float)sg + H * 0.75f - B * 0.3f), adv = norm(S * (sg * 0.25f) - H);
-                ad = dive > 0 ? norm(mix(an, adv, dive)) : norm(mix(an, af, -dive));
-                vec3 ln = norm(-H + S * (sg * 0.35f) - B * 0.55f), lf = norm(-H + S * (sg * 0.55f) - B * 0.3f), lv2 = norm(-H + S * (sg * 0.1f));
-                ld = dive > 0 ? norm(mix(ln, lv2, dive)) : norm(mix(ln, lf, -dive));
-            }
+            float down = clampf(brakes + (flareT > 0 ? 1.0f : 0.0f), 0, 1); ad = norm(mix(H + S * (sg * 0.3f), B * 0.5f - H * 0.4f + S * (sg * 0.35f), down)); ld = norm(-H + B * (0.15f * down) + S * (sg * 0.08f));
+            if (lying) { ad = norm(H * 0.6f + S * (float)sg); ld = norm(-H + S * (sg * 0.3f)); }
             M.stick(sh, sh + ad * 0.62f, 0.06f, suit * 0.9f, M_FLAT); M.box(sh + ad * 0.66f, ad * 0.05f, S * 0.05f, B * 0.04f, skin, M_FLAT);
             M.stick(hip, hip + ld * 0.92f, 0.08f, suit * 0.8f, M_FLAT); M.box(hip + ld * 0.95f, ld * 0.07f, S * 0.06f, B * 0.1f, V(0.15f, 0.15f, 0.15f), M_FLAT);
         }
@@ -508,7 +510,9 @@ struct Game {
         }
         if (ph == P_PLANE) { vec3 d = dirFrom(planeYaw, 0), s = V(-d.z, 0, d.x); want = s * 13 - d * 15 + up * 4; look = d * 6 - s * 0 + up * 0.5f; vec3 base = planePos;
             camOff = want; lookOff = look; camPos = base + camOff; setBasis(norm(base + lookOff - camPos)); tx = 0.75f * W / (float)H; ty = 0.75f; return; }
-        if (ph == P_FREE) { float dk = dive > 0 ? dive : 0; want = -h * (5.5f - 2 * dk) + up * (4.5f + 1.5f * dk); look = h * 2 + up * (-14); fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
+        if (ph == P_FREE) {   // behind and above him, looking where he is going: almost straight down in the box, out ahead in a track
+            float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), c = cosf(down), s = sinf(down); vec3 f = h * c - up * s, u = h * s + up * c;
+            want = f * -4.6f + u * 1.25f; look = want + f * 20; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
         float k = 1 - expf(-9.0f * dt); camOff = camOff + (want - camOff) * k; lookOff = lookOff + (look - lookOff) * k;
@@ -526,13 +530,13 @@ struct Game {
         fd.cloudAlt = lvl.cloudAlt; fd.cloudCover = lvl.cloudCover; fd.snap = set.wobble; fd.dither = set.dither;
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
         fd.dyn.clear(); fd.spr.clear(); fd.ui.clear(); Mesh M = { &fd.dyn };
-        if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
+        if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), sprFrame(vPose), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
         drawRings(M); drawSmokeAndSock(M);
         if (ph != P_TITLE) {
             if (ph == P_PLANE || (ph == P_FREE && jumpT < 30)) { if (ph == P_FREE) planePos = planePos + dirFrom(planeYaw, 0) * (40 * dt) + V(0, 2 * dt, 0); drawPlane(M); }
             bool landed = ph == P_LANDED || ph == P_RESULTS;
-            if (ph == P_FREE) drawDiver(M, false, false);
-            else { drawDiver(M, true, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed) drawCanopy(M, true); }
+            if (ph == P_FREE) drawDiverSprite(fd.spr, pos, body.F, body.U, sprFrame(body.pose), camPos, cU, H / (2 * ty) / tmax(len(camPos - pos), 1.0f));
+            else { drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed) drawCanopy(M, true); }
             if (ph == P_FREE) { float sp = -vel.y; if (sp > 30) for (const vec3& s : streaks) { vec3 e = s + vel * 0.045f; vec3 sd = norm(cross(e - s, cF)) * 0.04f; M.quad(s - sd, s + sd, e + sd, e - sd, V(0.95f, 0.97f, 1), M_FLAT | M_UNLIT); } }
         } else { planePos = exitPt + dirFrom(planeYaw, 0) * (fmodf(now * 40, 3000) - 1500); drawPlane(M); }
         Ui ui = { &fd.ui, W, H }; hud(ui);
@@ -560,6 +564,15 @@ struct Game {
         ui.line(x - s, y + s, x - s + 3, y + s, 1, c); ui.line(x - s, y + s, x - s, y + s - 3, 1, c); ui.line(x + s, y + s, x + s - 3, y + s, 1, c); ui.line(x + s, y + s, x + s, y + s - 3, 1, c);
         if (label) ui.text(x, y + s + 3, label, 1, c, 1);
     }
+    void physHud(Ui& ui) {   // F3: what the air is doing to him
+        const Body& b = body; Col c = C4(0.85f, 0.9f, 0.95f), o = C4(1, 0.65f, 0.15f); float y = 54; ui.panel(6, y, 128, 99); y += 5; const float D = 180 / PI;
+        auto row = [&](const char* n, Col k, const char* f, auto... v) { ui.text(12, y, n, 1, k); ui.textf(128, y, 1, c, 2, f, v...); y += 10; };
+        row("ACROSS", o, "%.1f M/S", len2d(vel)); row("DOWN", o, "%.1f M/S", -vel.y); row("AIRSPEED", o, "%.1f M/S", len(b.air)); row("TERMINAL", o, "%.1f M/S", b.terminal);
+        row("TRACK", o, "%d%%", (int)(b.ease() * 100 + 0.5f)); row("P/R/Y", o, "%d/%d/%d", (int)(b.pitch * D), (int)(b.roll * D), (int)(b.yaw * D));
+        row("DRAG", C4(1, 0.4f, 0.35f), "%d N", (int)len(b.drag)); row("TRACK FORCE", C4(0.45f, 1, 0.5f), "%d N", (int)len(b.lift)); vec3 w = vel - b.air; row("WIND", C4(0.5f, 0.8f, 1), "%.1f %.1f %.1f", w.x, w.y, w.z);
+        float x0, y0, x1, y1; if (!project(pos, x0, y0)) return; const vec3 a[3] = { b.drag * 0.002f, b.lift * 0.002f, vel * 0.03f }; const Col k[3] = { C4(1, 0.4f, 0.35f), C4(0.45f, 1, 0.5f), C4(1, 1, 1) };
+        for (int i = 0; i < 3; i++) if (project(pos + a[i], x1, y1)) { ui.line(x0, y0, x1, y1, 1, k[i]); ui.rect(floorf(x1) - 1, floorf(y1) - 1, 3, 3, k[i]); }
+    }
     void hud(Ui& ui) {
         if (ph == P_TITLE) { titleHud(ui); return; }
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), cyan = C4(0.4f, 0.95f, 1);
@@ -577,7 +590,7 @@ struct Game {
             else ui.textf(12, 30, 1, white, 0, "GATES %d/%d", gatesHit, L().gates);
             // altimeter
             float al = alt(); bool low = ph == P_FREE && al < 800; Col ac = low ? ((int)(now * 4) & 1 ? C4(1, 0.25f, 0.2f) : white) : white;
-            ui.panel(W - 112, 6, 106, 54);
+            ui.panel(W - 112, 6, 106, ph == P_FREE ? 66 : 54); if (ph == P_FREE) { ui.text(W - 106, 51, "ACROSS", 1, orange); ui.textf(W - 12, 51, 1, white, 2, "%d KM/H", (int)(len2d(vel) * 3.6f)); }
             ui.text(W - 106, 11, "ALT", 1, orange); ui.textf(W - 12, 11, 2, ac, 2, "%d", (int)tmax(0.0f, al)); ui.text(W - 12, 27, "M", 1, orange, 2);
             if (ph == P_FREE) { float kmh = -vel.y * 3.6f; bool fast = -vel.y > OPEN_LIMIT; ui.text(W - 106, 40, "FALL", 1, orange); ui.textf(W - 12, 40, 1, fast ? C4(1, 0.35f, 0.25f) : C4(0.5f, 1, 0.55f), 2, "%d KM/H", (int)kmh); }
             else { ui.text(W - 106, 40, "SINK", 1, orange); ui.textf(W - 12, 40, 1, white, 2, "%.1f M/S", tmax(0.0f, -vel.y) + 0.0f); }
@@ -588,12 +601,13 @@ struct Game {
             int ni = nextRing(ph == P_CANOPY);
             if (ni >= 0 && ph != P_LANDED) { const Ring& r = rings[ni]; char b[24]; snprintf(b, sizeof b, "%d", (int)(r.p.y - ty0())); marker(ui, r.p, r.gold ? C4(1, 0.85f, 0.2f) : ph == P_CANOPY ? C4(1, 0.5f, 0.9f) : cyan, b); }
             if (ph == P_CANOPY && ni < 0) { char b[24]; snprintf(b, sizeof b, "%d M", (int)len2d(pos)); marker(ui, V(0, ty0(), 0), C4(1, 0.85f, 0.2f), b); }
+            if (physShow && ph == P_FREE) physHud(ui);
             // hints
             if (ph == P_FREE) {
-                if (jumpT < 7) { ui.text(W * 0.5f, H - 34, "A/D TURN   W DIVE (FASTER)   S FLARE (SLOWER)", 1, white, 1); ui.text(W * 0.5f, H - 22, "FALL THROUGH THE RINGS. SPACE TO PULL.", 1, white, 1); }
+                if (jumpT < 9) { ui.text(W * 0.5f + 30, H - 46, "HOLD LEFT MOUSE TO TRACK, MOVE IT TO AIM", 1, orange, 1); ui.text(W * 0.5f + 30, H - 34, "A/D SPIN   Q/E ROLL   W DIVE   S SLOW DOWN", 1, white, 1); ui.text(W * 0.5f + 30, H - 22, "FALL THROUGH THE RINGS. SPACE TO PULL.", 1, white, 1); }
                 else if (nextRing(false) < 0 || al < 900) {
                     bool fast = -vel.y > OPEN_LIMIT;
-                    if (fast) ui.text(W * 0.5f, H - 30, "TOO FAST TO PULL! HOLD S TO FLARE", 1, (int)(now * 5) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);
+                    if (fast) ui.text(W * 0.5f, H - 30, "TOO FAST TO PULL! HOLD S TO SLOW DOWN", 1, (int)(now * 5) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);
                     else ui.text(W * 0.5f, H - 30, al < 820 ? "PULL! PRESS SPACE" : "SLOW ENOUGH - PULL BELOW 800 M", 1, al < 820 ? ((int)(now * 5) & 1 ? C4(0.5f, 1, 0.5f) : white) : C4(0.5f, 1, 0.5f), 1);
                 }
             } else if (ph == P_CANOPY) {
@@ -616,9 +630,9 @@ struct Game {
     }
     void settingsHud(Ui& ui) {
         if (ph == P_TITLE) ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f));
-        char it[6][40]; snprintf(it[0], 40, "VOLUME  < %d >", set.volume); snprintf(it[1], 40, "MUSIC  < %d >", set.music); snprintf(it[2], 40, "VERTEX WOBBLE  %s", set.wobble ? "ON" : "OFF");
-        snprintf(it[3], 40, "DITHER  %s", set.dither ? "ON" : "OFF"); snprintf(it[4], 40, "FULLSCREEN  %s", set.fullscreen ? "ON" : "OFF"); snprintf(it[5], 40, "BACK");
-        const char* p[6] = { it[0], it[1], it[2], it[3], it[4], it[5] }; menuList(ui, "SETTINGS", p, 6, setSel);
+        char it[8][40]; snprintf(it[6], 40, "MOUSE UP: NOSE %s", set.flipY ? "DOWN" : "UP"); snprintf(it[7], 40, "BACK"); snprintf(it[0], 40, "VOLUME  < %d >", set.volume); snprintf(it[1], 40, "MUSIC  < %d >", set.music); snprintf(it[2], 40, "VERTEX WOBBLE  %s", set.wobble ? "ON" : "OFF");
+        snprintf(it[3], 40, "DITHER  %s", set.dither ? "ON" : "OFF"); snprintf(it[4], 40, "FULLSCREEN  %s", set.fullscreen ? "ON" : "OFF"); snprintf(it[5], 40, "MOUSE SPEED  < %d >", set.mouse);
+        const char* p[8] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7] }; menuList(ui, "SETTINGS", p, 8, setSel);
     }
     static const char* medalName(int m) { static const char* N[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "ACE" }; return N[m]; }
     static Col medalCol(int m) { static const Col C[5] = { { 0.6f, 0.6f, 0.6f, 1 }, { 0.85f, 0.5f, 0.25f, 1 }, { 0.8f, 0.85f, 0.95f, 1 }, { 1, 0.82f, 0.2f, 1 }, { 0.5f, 1, 0.95f, 1 } }; return C[m]; }
