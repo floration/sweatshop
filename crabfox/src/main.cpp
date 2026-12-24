@@ -1459,7 +1459,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     ShowWindow(g_wnd, shots ? SW_SHOWNOACTIVATE : SW_SHOW);
     if (cfg.fullscreen) setFullscreen(true);
     loadFonts(cfg.textPx);
-    R.init(g_wnd, hi, cfg.vsync != 0, cfg.baseLines);
+    {   // the driver compiles the shaders in here, which can take a while the first time: done on a thread, so the window keeps answering
+        static HINSTANCE inst = hi; SetWindowTextA(g_wnd, "CRABFOX - loading..."); DWORD t0 = GetTickCount();
+        HANDLE th = CreateThread(0, 0, [](LPVOID) -> DWORD { R.init(g_wnd, inst, cfg.vsync != 0, cfg.baseLines); return 0; }, 0, 0, 0); if (!th) fatal("Could not start a thread");
+        for (;;) { DWORD w = MsgWaitForMultipleObjects(1, &th, FALSE, INFINITE, QS_ALLINPUT); if (w != WAIT_OBJECT_0 + 1) break;
+            MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (g_quit) { if (g_log) fclose(g_log); ExitProcess(0); } }   // closed while loading
+        CloseHandle(th); SetWindowTextA(g_wnd, "CRABFOX"); LOG("boot: graphics ready in %u ms", (u32)(GetTickCount() - t0)); memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false;
+    }
     { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } }
     G.best = loadBest(); g_ow.load();
     if (shots) { g_rng = 0x1234567u; runShots(); R.shutdown(); LOG("shots done"); if (g_log) fclose(g_log); timeEndPeriod(1); return 0; }

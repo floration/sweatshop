@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
+#define USE_SKYTEX
 #include "common.glsl"
 // The colour work happens per vertex in mesh.vert; here only the "textures" (matcap, sea patterns) are applied.
 layout(location=0) in vec3 rel; layout(location=1) in vec3 light; layout(location=2) in vec3 wp; layout(location=3) in vec4 c; layout(location=4) flat in int mat;
@@ -87,10 +88,10 @@ void main() {
         }
     }
     vec3 col; float u = uwAmt();
-    if (mat == 2) col = u >= 0.999 ? seabed(d) : u <= 0.001 ? ocean(dir, d) : mix(ocean(dir, d), seabed(d), u);
-    else if (mat == 7) {   // the canyon: the same sand as the floor, thinning out into lit rock up the slope
-        vec3 sand = u >= 0.999 ? seabed(d) : mix(ocean(dir, d), seabed(d), u);
-        col = mix(sand, c.rgb * light + add, clamp(mc.x, 0.0, 1.0));
+    if (mat == 2 || mat == 7) {   // (each called in one place only: they're big, and every call is another copy to compile)
+        col = vec3(0.0); if (u < 0.999) col = ocean(dir, d);
+        if (u > 0.001) col = mix(col, seabed(d), u >= 0.999 ? 1.0 : u);
+        if (mat == 7) col = mix(col, c.rgb * light + add, clamp(mc.x, 0.0, 1.0));   // the canyon: the same sand as the floor, thinning out into lit rock up the slope
     }
     else if (mat == 5) col = surface(dir, d);
     else if (mat == 3 || mat == 4) col = n64Filter(mc, float(mat - 3)) * c.rgb + c.rgb * light + add;

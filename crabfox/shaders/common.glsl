@@ -59,9 +59,9 @@ vec3 waterCol(vec3 d) {
 }
 
 // two layers of twinkling stars
-float starsOn = 1.0;   // 0 while a sky is being painted without them (sunsetSky)
+float starsOn = 1.0;   // while skytex.frag paints: 0 leaves them out, 2 is a star everywhere, to find out how much of them shows
 vec3 starPts(vec3 d) {
-    vec3 c = vec3(0.0); if (starsOn < 0.5) return c;
+    vec3 c = vec3(0.0); if (starsOn < 0.5) return c; if (starsOn > 1.5) return vec3(1.0);
     for (int L = 0; L < 2; L++) {
         float sc = L == 0 ? 55.0 : 120.0;
         vec3 p = d * sc; ivec3 ip = ivec3(floor(p)); vec3 f = p - vec3(ip);
@@ -158,10 +158,7 @@ vec3 sunTint() {
     float k = v.ext.w; if (k > 5.5) return vec3(0.0);   // the other islands' skies meet the ground in the plain fog colour
     return k < 0.5 ? vec3(1.0, 0.45, 0.25) : k < 1.5 ? vec3(0.6, 0.20, 0.03) : k < 2.5 ? vec3(0.30, 0.26, 0.14) : k < 3.5 ? vec3(0.42, 0.36, 0.08) : vec3(0.85, 0.50, 0.14);
 }
-vec3 skyRaw(vec3 d) {
-    float kind = v.ext.w;   // 0 the sunset, 1 ash, 2 day, 3 mango haze, 4 mackerel, 5 the night with the Milky Way, 6.. the other islands (skies.glsl)
-    if (kind > 5.5) return islandSky(d, kind);
-    if (kind > 0.5 && kind < 4.5) return kind < 1.5 ? ashSky(d) : kind < 2.5 ? daySky(d) : kind < 3.5 ? mangoSky(d) : mackerelSky(d);
+vec3 duskSky(vec3 d, float kind) {   // kinds 0 and 5
     float h = d.y, warm = 1.0 - v.ext.y, moonM = 0.0;
     vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
     vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
@@ -203,18 +200,32 @@ vec3 skyRaw(vec3 d) {
     }
     return c;
 }
-// goochie: the level skies read as if from a small texture: painted on a coarse grid of texels (about 120 to the height of the
-// screen, so shapes in a sky need edges at least 0.012 soft, fixed to the sky) and filtered between them, a little crisper than plain bilinear. Stars stay points, put back on top
+// which sky: 0 the sunset, 1 ash, 2 day, 3 mango haze, 4 mackerel, 5 the night with the Milky Way, 6.. the other islands (skies.glsl).
+// Only skytex.frag may call this, and only once: every sky there is gets copied in wherever it's called, and the graphics driver has to
+// compile all of it while the game starts (24 copies made it hang at boot)
+vec3 skyRaw(vec3 d) {
+    float kind = v.ext.w; if (kind > 5.5) return islandSky(d, kind);
+    if (kind > 0.5 && kind < 4.5) return kind < 1.5 ? ashSky(d) : kind < 2.5 ? daySky(d) : kind < 3.5 ? mangoSky(d) : mackerelSky(d);
+    return duskSky(d, kind);
+}
+// goochie: the level skies are a small texture, painted once a frame by skytex.frag: SKY_N texels of SKY_TX each on a plane in front of the
+// eye (about 120 to the height of the screen, so shapes in a sky need edges at least 0.012 soft). rgb the sky, a how much of the stars shows
+const float SKY_TX = 0.01167; const vec2 SKY_N = vec2(320.0, 160.0);   // (the size is in render.h too)
+#ifdef USE_SKYTEX
+layout(set=0, binding=2) uniform sampler2D skyTex;
+// read with a filter a little crisper than plain bilinear. Stars stay sharp points, put on top here
 vec3 sunsetSky(vec3 d) {
-    if (v.ext.w < 0.5 || d.z > -0.3) return skyRaw(d);
-    const float TX = 0.01167;vec2 g = d.xy / -d.z / TX - 0.5, i = floor(g), f = clamp((g - i - 0.5) * 1.7 + 0.5, 0.0, 1.0);
-    starsOn = 0.0; vec3 q[4];
-    for (int k = 0; k < 4; k++) q[k] = skyRaw(normalize(vec3((i + vec2(k & 1, k >> 1) + 0.5) * TX, -1.0)));
-    vec3 c = mix(mix(q[0], q[1], f.x), mix(q[2], q[3], f.x), f.y);
-    vec3 raw0 = vec3(0.0); starsOn = 1.0; vec3 st = v.ext.x > 0.001 ? starPts(d) + starPts(d * 1.6) + starPts(d * 1.7) : vec3(0.0);
-    if (st.x + st.y + st.z > 0.02) { vec3 on = skyRaw(d); starsOn = 0.0; raw0 = skyRaw(d); starsOn = 1.0; c += on - raw0; }   // with every sky's own way of hiding them behind cloud
+    float kind = v.ext.w; if (kind < 0.5) return duskSky(d, 0.0);
+    vec2 g = d.xy / max(-d.z, 0.05) / SKY_TX + SKY_N * 0.5 - 0.5, i = floor(g), f = clamp((g - i - 0.5) * 1.7 + 0.5, 0.0, 1.0);
+    vec4 s = textureLod(skyTex, (i + f + 0.5) / SKY_N, 0.0); vec3 c = s.rgb;
+    if (s.a > 0.004) {
+        if (kind > 4.5 && kind < 5.5) c += starPts(d) * min(s.a, v.ext.x) + starPts(d * 1.7) * max(s.a - v.ext.x, 0.0);   // the Milky Way is full of small ones
+        else if (kind > 25.5 && kind < 26.5) c += starPts(d) * s.a * 0.625 + starPts(d * 1.6) * s.a * 0.375;   // Star Field: two depths of them
+        else c += starPts(d) * s.a;
+    }
     return c;
 }
+#endif
 float voidAmt() { return v.misc.z; }   // 1 inside the loading box between levels
 // the loading box: black, two layers of twinkling stars, a faint neon glow along the horizon
 vec3 starSky(vec3 d) {
@@ -260,14 +271,15 @@ vec3 cloudSky(vec3 d) {
     if (st > 0.001) c = mix(c, c * mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.65, 0.70), smoothstep(-0.1, 0.5, d.y)), st);
     return c;
 }
+#ifdef USE_SKYTEX
 vec3 skyCol(vec3 d) {
-    float u = uwAmt(), vd = voidAmt(), cy = cloudyAmt(); vec3 s;
-    if (u >= 0.999) s = waterCol(d);
-    else if (u <= 0.001) s = sunsetSky(d);
-    else s = mix(sunsetSky(d), waterCol(d), u);
+    float u = uwAmt(), vd = voidAmt(), cy = cloudyAmt(); vec3 s = vec3(0.0);
+    if (u < 0.999) s = sunsetSky(d);
+    if (u > 0.001) s = mix(s, waterCol(d), u >= 0.999 ? 1.0 : u);
     if (cy > 0.001) s = mix(s, cloudSky(d), cy * (1.0 - u));   // (under water, cloudy means the title's night instead)
     return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
+#endif
 vec3 haze(vec3 d) {
     vec3 air = v.fogCol.rgb + sunTint() * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt()) * (1.0 - v.ext.y);
     float u = uwAmt(); vec3 h = u <= 0.001 ? air : mix(air, waterCol(d), u);
