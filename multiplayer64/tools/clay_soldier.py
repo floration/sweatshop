@@ -115,10 +115,12 @@ class Lump:
             def off(du, dw): c = e.copy(); c[:, u] -= du; c[:, w] -= dw; return num[tuple(c.T)]
             f = np.stack([off(1, 1), off(0, 1), off(0, 0), off(1, 0)], 1); fl = ~I[tuple(e.T)]; f[fl] = f[fl][:, ::-1]; faces.append(f)
         return g, np.vstack(faces)
-    def bake(s, name, tris, knead=1.):
+    def bake(s, name, tris, knead=1., fine=None):      # fine: which points (n, 3) are worth most of the triangles
         t0 = time.time(); s.knead(knead); g, F = s.nets(); p = g * s.step + s.lo
         me = bpy.data.meshes.new(name); me.from_pydata(p.tolist(), [], F.tolist()); me.update(); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
         d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, tris / (2 * len(F))); d.use_collapse_triangulate = True
+        if fine:                               # weight 1 is simplified first, a low one last, and 0 would never be touched at all
+            f = fine(p); vg = o.vertex_groups.new(name='w'); vg.add(np.flatnonzero(~f).tolist(), 1., 'REPLACE'); vg.add(np.flatnonzero(f).tolist(), .3, 'REPLACE'); d.vertex_group = 'w'; d.vertex_group_factor = FINE
         e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles(); v = np.array([q.co[:] for q in e.vertices]); T = np.array([t.vertices[:] for t in e.loop_triangles]); bpy.data.objects.remove(o)
         st = s.step; g = (v - s.lo) / st; N = s.grad(g, 1.8); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
         # wash: dark in every dent and seam, near and far. dry brush: light on whatever sticks out. mottle: badly mixed clay
@@ -126,8 +128,10 @@ class Lump:
         shade = (1 - .50 * np.clip(near * 1.6, 0, 1)) * (1 - .45 * np.clip(far * 1.2, 0, 1)) * (1 + .75 * np.clip(out - .10, 0, 1)) * (1 + .09 * np.clip(noise(v, 5, 2), -2, 2))
         # the color of a face is the clay under its middle, so two clays meet at an edge and don't smear
         c = (v[T].mean(1) - s.lo) / st; G = s.grad(c, 1.); c = c - G / np.maximum((G ** 2).sum(1), (.3 * st) ** 2)[:, None] * np.clip(sample(s.D, c), -3 * st, 3 * st)[:, None]; C = sample(s.C, c); C[:, :3] *= (1 + .07 * np.clip(noise(v[T].mean(1), 14, 1), -2, 2))[:, None]
-        PARTS.append((name, v, N, shade, T, C)); print('CLAY', name, s.D.shape, len(F) * 2, '->', len(T), f'{time.time() - t0:.1f} s', flush=True)
-PARTS = []
+        PARTS.append((name, v, N, shade, T, C))
+        if fine: print('CLAY', name, 'fine part', int(fine(v[T].mean(1)).sum()), 'triangles')
+        print('CLAY', name, s.D.shape, len(F) * 2, '->', len(T), f'{time.time() - t0:.1f} s', flush=True)
+PARTS = []; FINE = 3.
 
 # ---------------------------------------------------------------- the soldier
 def torso():                                   # origin at the waist, shoulders at (+-.215, .42), neck at .54
@@ -164,16 +168,19 @@ def head():                                    # origin at the neck, the lamps a
     b.ball((0, .142, .028), (.121, .134, .134), SUIT, .03); b.ball((0, .005, .030), (.128, .062, .122), SUIT, .035); b.tube([(.004, .225, .06), (.012, .238, .115), (.020, .205, .158)], [.062, .050, .028], SUIT, .03)      # the hood, slumped back to a point
     b.ball((0, .108, -.128), (.084, .100, .062), HOLE, .010, op='cut')
     b.ring((0, .112, -.092), .098, .0195, SUIT, .010, (-6, 0, 0), sx=.93); b.ring((0, .112, -.106), .090, .0060, SUIT2, .003, (-6, 0, 0), sx=.93)       # its rolled rim
-    b.ball((0, .100, -.075), (.080, .096, .072), RUBBER, .010); b.tube([(0, .072, -.115), (0, .050, -.160)], [.047, .040], RUBBER, .015)           # the mask and its snout
-    b.disc((0, .046, -.150), (0, .040, -.190), .031, STEEL, .004, .008); b.disc((0, .0402, -.183), (0, .039, -.196), .019, HOLE, .002, .003, op='cut')
-    b.disc((.036, .046, -.120), (.104, .006, -.168), .043, PLATE, .004, .007); b.disc((.098, .0095, -.1638), (.112, .0013, -.1737), .030, HOLE, .002, .003, op='cut'); b.disc((.064, .0295, -.1398), (.076, .0225, -.1483), .0475, TAPE, .002, .003)     # the filter, a fat can on one side
-    b.disc((-.040, .050, -.130), (-.074, .032, -.166), .027, RUBBER, .004, .007)
+    # the mask: one smooth rubber face, cheeks drawn in to a chin and a muzzle that carries the valve
+    b.ball((0, .118, -.078), (.083, .086, .066), RUBBER, .010); b.ball((0, .062, -.092), (.062, .056, .062), RUBBER, .030); b.tube([(0, .078, -.120), (0, .056, -.158)], [.046, .036], RUBBER, .026)
+    b.tube([(0, .182, -.112), (0, .160, -.140), (0, .118, -.150), (0, .084, -.158)], [.0095, .0095, .0080, .0150], RUBBER, .012)       # a seam down the forehead into the bridge of the nose
+    a = np.array((0, .050, -.150)); u = np.array((0, -.20, -.98)); u /= np.linalg.norm(u); deg = (math.degrees(math.asin(.20)), 0, 0)      # the valve, looking a little down
+    b.disc(a, a + u * .040, .0325, STEEL, .004, .005); b.disc(a + u * .031, a + u * .060, .0235, HOLE, .002, .003, op='cut'); b.disc(a + u * .020, a + u * .037, .0115, STEEL, .002, .004); b.ring(a + u * .012, .0335, .0045, RUBBER, .003, deg)
+    c = np.array((.040, .048, -.118)); w = np.array((.80, -.36, -.48)); w /= np.linalg.norm(w)                            # the filter, a fat can screwed on one side
+    b.disc(c - w * .01, c + w * .030, .033, RUBBER, .006, .006); b.disc(c + w * .024, c + w * .088, .0465, PLATE, .003, .008); b.disc(c + w * .046, c + w * .062, .0492, TAPE, .002, .003); b.disc(c + w * .081, c + w * .110, .0360, HOLE, .002, .003, op='cut'); b.disc(c + w * .070, c + w * .084, .0150, STEEL, .002, .004)
+    e = np.array((-.040, .052, -.122)); w = np.array((-.74, -.30, -.60)); w /= np.linalg.norm(w); b.disc(e - w * .01, e + w * .026, .0300, RUBBER, .006, .006); b.disc(e + w * .018, e + w * .034, .0240, STEEL, .002, .005)       # and a blank cap on the other
     for s in (-1, 1):
-        b.disc((s * .038, .118, -.110), (s * .042, .118, -.170), .0365, PLATE, .005, .007); b.disc((s * .041, .118, -.158), (s * .042, .118, -.185), .0285, HOLE, .002, .003, op='cut')      # eyepieces
-        b.tube([(s * .012, .143, -.158), (s * .046, .158, -.150), (s * .084, .170, -.105)], [.0125, .0165, .015], RUBBER, .006)                    # a brow that frowns
-        b.tube([(s * .070, .120, -.095), (s * .100, .118, -.040)], .012, STRAP, .004)
-    b.tube([(0, .150, -.150), (0, .190, -.118), (0, .215, -.070)], [.011, .012, .012], RUBBER, .006)
-    b.bake('HEAD', 1250, .6)
+        b.disc((s * .040, .118, -.105), (s * .042, .118, -.166), .0385, RUBBER, .008, .008); b.ring((s * .042, .118, -.168), .0345, .0060, ('#292a28', .60, .2, .35), .002); b.disc((s * .042, .118, -.150), (s * .042, .118, -.195), .0310, HOLE, .001, .002, op='cut')      # eyepieces, each lens held by a steel ring
+        b.tube([(s * .004, .140, -.162), (s * .040, .159, -.163), (s * .066, .163, -.142), (s * .082, .152, -.108)], [.0100, .0105, .0105, .0090], RUBBER, .016)     # a heavy brow that scowls, low over the inner corners
+        for y, z in ((.142, -.088), (.082, -.080)): b.tube([(s * .066, y, z - .010), (s * .078, y + .002, z + .004)], .0080, STRAP, .003)      # its straps, going back under the hood
+    b.bake('HEAD', 3600, .3, lambda p: (p[:, 2] < -.100) & (np.abs(p[:, 0]) < .13) & (p[:, 1] < .20))
 
 def arms():
     b = Lump((-.12, -.36, -.12), (.13, .10, .12))

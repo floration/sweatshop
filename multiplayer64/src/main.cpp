@@ -528,6 +528,7 @@ static bool posePage(int pg, float tx, float ty) {
     else if (pg == 10 + KITS * 2) { put(man(0, 0, 0, K_EMPTY)); look(V(-.45f, 1.62f, -.95f), V(0, 1.52f, 0), .55f); }
     else if (pg == 11 + KITS * 2) { put(man(0, 0, 0, K_EMPTY)); look(V(-.9f, 1.5f, 1.3f), V(0, 1.0f, 0), .8f); }
     else if (pg < 12 + KITS * 2 + 6) { static const int K6[6] = { K_RIFLE, K_SMG, K_KNIFE, K_GL, K_RPG, K_BAT }; look(V(0, 1.6f, 0), V(0, 1.5f, -4), 1); Player p = man(0, 0, 0, K6[pg - 12 - KITS * 2]); S.hands(F, p, F.view[0].cam, 0, 0, 0, 0, 0, false); }
+    else if (pg < 22 + KITS * 2) { static const vec3 AT[4] = { { 0, 1.62f, -.95f }, { .62f, 1.60f, -.72f }, { -.95f, 1.60f, -.05f }, { -.25f, 1.30f, -.90f } }; put(man(0, 0, 0, K_EMPTY)); look(AT[pg - 18 - KITS * 2], V(0, 1.63f, -.06f), .36f); }   // the mask: front, both sides, from below
     else return false;
     g_bat = g_cage = g_fist = false; return true;
 }
