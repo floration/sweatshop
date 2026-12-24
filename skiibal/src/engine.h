@@ -33,6 +33,14 @@ static void applyCapture() {
     } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} }
 }
 static void setCapture(bool on) { if (on == g_capture) return; g_capture = on; applyCapture(); }
+// Windows forgets the clip whenever another window pops up, so it's looked at every frame while the cursor is ours
+static void holdCapture() {
+    if (!g_hwnd || !g_capture || !g_focus) return;
+    RECT rc, now; GetClientRect(g_hwnd, &rc); POINT a = { rc.left, rc.top }, b = { rc.right, rc.bottom }; ClientToScreen(g_hwnd, &a); ClientToScreen(g_hwnd, &b); if (b.x <= a.x || b.y <= a.y) return;
+    // (Windows trims the clip to the desktop, so compare with the part of the window that is on it)
+    const RECT r = { a.x, a.y, b.x, b.y }, desk = { GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+    RECT want; if (!IntersectRect(&want, &r, &desk)) return; if (!GetClipCursor(&now) || !EqualRect(&now, &want)) ClipCursor(&want);
+}
 static void toggleFullscreen() {
     DWORD st = GetWindowLong(g_hwnd, GWL_STYLE);
     if (!g_fullscreen) {
@@ -100,7 +108,7 @@ struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
 struct WorldPC { float vp[16]; float fog[4]; float cam[4]; float extra[4]; };
 // this frame's light, for sky.frag and world.frag (mirrors shaders/sky.glsl); filled in by daynight.h
 static const int MAXL = 48;
-struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[4], amb[4], moon[4], night[4], aur[4], misc[4], lp[MAXL][4], lc[MAXL][4], cave[4][4]; };
+struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[4], amb[4], moon[4], night[4], aur[4], misc[4], lp[MAXL][4], lc[MAXL][4], cave[4][4], heat[4], volc[4]; };
 static Env g_env = {};
 struct BloomPC { float p[4], sun[4], sunCol[4]; }; static BloomPC g_bloom = {};   // sun: where it is on screen (0..1), z: shafts; p[1]: glow strength
 
@@ -503,7 +511,7 @@ static inline u8 cb8(float v) { v = clampf(v, 0, 1); return (u8)(v * 255 + 0.5f)
 // by itself, K_FIR a fir bough (alpha = how much sun gets in), K_SNOW the ground (alpha = how much sun reaches it),
 // K_BODY people and what they carry: like K_LIT, but what it's made of shows (metal and lenses reflect, cloth doesn't), and alpha is the sun again
 // K_ICE glacier ice (uv in metres, alpha = how much daylight comes through it). K_CAVE is added to any of them inside an ice cave
-enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW, K_BODY, K_ICE, K_CAVE = 8 };
+enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW, K_BODY, K_ICE, K_LAVA, K_CAVE = 8 };   // K_LAVA: uv in metres across and along, colour = how fast it runs, how near its edge; alpha = how hot
 static bool g_body = false; static float g_vis = 1;   // inside a Body everything lit is K_BODY, with this much sun on it
 struct Body { bool was; float wv; Body(float vis) { was = g_body; wv = g_vis; g_body = true; g_vis = vis; } ~Body() { g_body = was; g_vis = wv; } };
 static int g_kind = K_LIT; static vec3 g_nrm = { 0, 1, 0 }; static float g_shine = 0;   // g_shine > 0: everything drawn glows, this bright

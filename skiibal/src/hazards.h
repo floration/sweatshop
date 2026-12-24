@@ -82,13 +82,13 @@ static void iceStep(float dt) {
     const float dx = P.pos.x - g_iceX, dz = P.pos.z - g_iceZ, d2 = dx * dx + dz * dz; if (d2 > 49 || g_iceT > 0.9f) { if (g_iceTold != s.k) g_iceTold = s.k; g_iceX = P.pos.x; g_iceZ = P.pos.z; g_iceT = 0; Hole h = { P.pos.x, P.pos.z, rnd(1.7f, 2.6f), T_ICEFUSE * GM.icefuse, s.k }; HOLES.push_back(h); if (HOLES.size() > 60) HOLES.erase(HOLES.begin()); sfxAt(S_ICE, P.pos, 0.35f, 12, rnd(0.9f, 1.4f)); }
     if (g_iceCd <= 0 && P.crashT <= 0 && holeAt(P.pos.x, P.pos.z)) { g_iceCd = 1.2f; g_iceFalls++; popup("THROUGH THE ICE", C_RED, 2); iceHoleFx(P.pos.x, P.pos.z, 1.5f); hurtPlayer(T_ICEDMG, "COMBO FROZEN"); sfxAt(S_ICE, P.pos, 1.0f, 15, 0.6f); if (P.dead) return; vec3 f = V(sinf(P.heading), 0, cosf(P.heading)); P.vel = f * tmax(9.0f, len(P.vel) * 0.45f) + V(0, 5.5f, 0); P.pos.y += 0.1f; P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; }
 }
-static void updateHazards(float dt) { trainStep(dt); bridgeStep(dt); iceStep(dt); caveStep(dt); }
+static void updateHazards(float dt) { trainStep(dt); bridgeStep(dt); iceStep(dt); caveStep(dt); lavaStep(dt); }
 // what's coming up, for the HUD
 static bool hazardLine(char* b, int n, bool& alarm) {
     alarm = false; const Site& a = siteAt(P.pos.z);
-    if (HOLLOW) { const Site& t = siteOf(a.k + (a.kind && P.pos.z > a.ca ? 1 : a.kind ? 0 : 1)); const float d = t.ca - P.pos.z; if (d > (t.ja ? 90 : 190)) return false; snprintf(b, n, "%s %dm", t.ja ? CH_NAMES[t.ch] : "INTO THE GLACIER", (int)d); return true; }
+    if (HOLLOW) { const Site& t = siteOf(a.k + (a.kind && P.pos.z > a.ca ? 1 : a.kind ? 0 : 1)); const float d = t.ca - P.pos.z; if (d > (t.ja ? 90 : 190)) return false; snprintf(b, n, "%s %dm", t.ja ? chName(t) : "INTO THE GLACIER", (int)d); return true; }
     const Site& s = a.kind && P.pos.z < a.z + (a.kind == H_LAKE ? LAKEF : a.kind == H_CAVE ? CAVEF : 6) ? a : siteOf(a.k + 1); if (!s.kind) return false; const float d = s.z - P.pos.z - (s.kind == H_LAKE ? LAKEF : s.kind == H_BRIDGE ? GORGEW : s.kind == H_CAVE ? CAVEF : 0); if (d > 190) return false;
-    if (s.kind == H_CAVE) { if (d > 0) snprintf(b, n, "ICE CAVE %dm", (int)d); else snprintf(b, n, "ICE CAVE - %dm TO DAYLIGHT", (int)(d + 2 * CAVEF)); return true; }
+    if (s.kind == H_CAVE) { const char* c = s.lava ? "LAVA CAVE" : "ICE CAVE"; if (d > 0) snprintf(b, n, "%s %dm", c, (int)d); else snprintf(b, n, "%s - %dm TO DAYLIGHT", c, (int)(d + 2 * CAVEF)); return true; }
     if (s.kind == H_BRIDGE) { if (d > 0) snprintf(b, n, "ROTTEN BRIDGE %dm", (int)d); else { snprintf(b, n, "GO!"); alarm = true; } return true; }
     if (s.kind == H_LAKE) { if (d > 0) snprintf(b, n, "FROZEN LAKE %dm", (int)d); else snprintf(b, n, "THIN ICE - KEEP MOVING"); return true; }
     const bool train = TRN.k == s.k && TRN.x > -TRN.v * 8 && TRN.x - trainLen() < s.hw; snprintf(b, n, train ? "TRAIN! CROSSING %dm" : "RAILWAY CROSSING %dm", (int)tmax(0.0f, d)); alarm = train; return true;

@@ -15,6 +15,8 @@ layout(set = 0, binding = 2, std140) uniform G {
     vec4 lp[MAXL];             // point lights: position from the eye, radius
     vec4 lc[MAXL];             // colour
     vec4 cave[4];              // the nearest ice caves: where each begins and ends down the slope (from the eye), the middle of its hall, w: how far daylight spreads from there (0: no cave)
+    vec4 heat;                 // for each of those: 0 ice, under 0 a lava cave, over 0 a stretch of one that fades out this far from its middle
+    vec4 volc;                 // the volcano: how hard it is erupting, how far down the lava is, the size of its cloud (0..1), a seed
 } g;
 layout(set = 0, binding = 3) uniform sampler2DArray lut;
 const float PI = 3.14159265;

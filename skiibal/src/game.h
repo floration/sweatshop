@@ -89,7 +89,7 @@ struct Wave { vec3 c; float r, maxR; bool hit, passed; };
 static std::vector<Wave> WAVES;
 static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false; static float g_jumpAt = -9, g_stompAt = -99;   // royal guards waiting to be called in (spawned after the enemy loop)
 // what the mountain is up to right now, if anything (events.h)
-enum { EV_AVAL, EV_FIRE, EV_METEOR, EV_STORM, EV_QUAKE, EV_COUNT };
+enum { EV_AVAL, EV_FIRE, EV_METEOR, EV_STORM, EV_QUAKE, EV_VOLC, EV_COUNT }; static const int EV_REG = EV_VOLC;   // (the volcano is a rare one: the rest take turns)
 struct Happening { int kind; float t, dur, z, z1, sp, cd, snd, hurtCd, end; bool caught, close, burned; int hops, last; };   // z: the front of an avalanche, or where a fire starts (z1: ends). end: seconds since it was over, fading out
 static Happening HV = { -1 }; static float g_evT = 95, g_rareT = 42; static int g_rareN = 0, g_rareLast = -1, g_evN = 0;
 struct Rocket { vec3 p, v; float life, age; };
@@ -603,6 +603,7 @@ static void gateStep() {
     }
 }
 #include "cave.h"   // icicles, wall rides
+#include "lava.h"   // pits, streams, lava caves
 static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt; P.railCd = tmax(0.0f, P.railCd - dt); P.treeLean = tmax(0.0f, P.treeLean - dt * 0.3f);
     if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
@@ -1467,7 +1468,7 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 
 // ---------------------------------------------------------------- run lifecycle
 static void resetRun(bool attract) {
-    GM = attract ? Mods() : modsOf(); g_windLeft = GM.second ? 1 : 0; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetHazards(); resetRivals();
+    GM = attract ? Mods() : modsOf(); g_windLeft = GM.second ? 1 : 0; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals();
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_seed = attract ? 7 : (u32)(GetTickCount() * 2654435761u) | 1u;
     PA = PlayerAnim(); P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.lastZ = P.pos.z; P.lastX = P.pos.x; g_course = Course(); g_course.k = -1; g_trkN = g_trkAt = 0; g_terrDirty.clear(); g_gatesHit = g_gatesMiss = g_grinds = g_perfects = 0; g_grindM = 0; g_perfect = false; g_zoneT = 9;

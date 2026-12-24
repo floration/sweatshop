@@ -49,6 +49,7 @@ static void envBegin(float t) {
     auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; }; Env& e = g_env;
     put(e.sun, g_sunDir, g_sunEl); put(e.sunCol, disc, au); put(e.key, g_sun, g_storm); put(e.keyCol, g_keyCol, T_CLOUDS); put(e.amb, amb, g_night); put(e.moon, g_moonDir, moonK);
     put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * tmax(g_lamps, 0.8f * g_caveK)); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
+    { const float f = g_volcK * (0.75f + 0.25f * sinf(t * 7.3f) * sinf(t * 3.1f)) * (0.35f + 0.65f * g_night); e.aur[0] += 0.150f * f; e.aur[1] += 0.045f * f; e.aur[2] += 0.012f * f; put(e.volc, V(g_volcK, g_volcFlow, g_volcAsh), (float)(g_seed % 97)); }   // an eruption lights the whole slope red
     g_lights.clear();
 }
 // after drawing: the camera, the lights that matter most from here, and where the sun is on screen for its rays

@@ -20,7 +20,7 @@ static const vec3 CRYSTAL[5] = { { 0.20f, 0.85f, 1.0f }, { 0.30f, 0.45f, 1.0f },
 // where a bunch of crystals grows: along the foot of the walls, on alternating sides
 static void clusterAt(const Site& s, int i, vec3& at, vec3& in, vec3& col, float& size) {
     const float m0 = s.ja ? 3.0f : 13.0f, m1 = s.jb ? 3.0f : 13.0f, z = s.ca + m0 + (i + 0.6f * h01(s.k, i, 931)) * (s.cb - s.ca - m0 - m1) / NCLUSTER, sg = (i + s.k) & 1 ? 1.0f : -1.0f, u = (caveW(s, z) - 0.75f) * sg; const float x = pathX(z) + u;
-    at = V(x, landH(x, z) - 0.1f, z); in = V(-sg, 0, 0); col = CRYSTAL[(int)(h01(s.k, i / (HOLLOW ? 6 : 3), 932) * 4.99f)]; size = (HOLLOW ? 1.0f + 0.35f * caveHall(s, z) : 0.7f) + 0.75f * h01(s.k, i, 933); }
+    at = V(x, landH(x, z) - 0.1f, z); in = V(-sg, 0, 0); col = s.lava ? V(1.0f, 0.30f + 0.16f * h01(s.k, i, 932), 0.05f) : CRYSTAL[(int)(h01(s.k, i / (HOLLOW ? 6 : 3), 932) * 4.99f)]; size = (HOLLOW ? 1.0f + 0.35f * caveHall(s, z) : 0.7f) + 0.75f * h01(s.k, i, 933); }
 static void toIce(size_t v0, float through, int flag) {   // turns what was just drawn into glacier ice
     for (size_t i = v0; i < g_wv.size(); i++) { WV& v = g_wv[i]; v.lk = (u8)(L_FLAT | (K_ICE | flag) << 4); v.a = cb8(through); } }
 // a six-sided crystal: every face its own shade, a pale tip
@@ -76,6 +76,7 @@ static void drawCave(const Site& s, const vec3& eye, float time) {
     if (s.cb < eye.z - 20) return;
     for (int i = 0; i < NICICLE; i++) { Hang h; if (hangAt(s, i, h) && h.top.z > eye.z - 12) drawIcicle(h.top, h.len, h.r, V(0, 0, 0)); }
     for (int i = 0; i < NCLUSTER; i++) { vec3 at, in, col; float sz; clusterAt(s, i, at, in, col, sz); if (at.z < eye.z - 16 || at.z > eye.z + 130) continue; addLight(at + in * (HOLLOW ? 2.4f : 1.3f) + V(0, HOLLOW ? 2.0f : 1.2f, 0), HOLLOW ? 17 + 8 * sz : 10 + 6 * sz, col * ((0.85f + 0.12f * sinf(time * 0.9f + i * 1.7f)) * T_CAVEGLOW * T_LAMPX)); }
+    if (s.lava) return;   // (rock lets no daylight through)
     if (HOLLOW) { if (s.z > eye.z - 45 && (s.ch == CH_HALL || s.hl > 0)) { const float k = s.hl > 0 ? 1.5f : 0.8f; const vec3 day = cmul(V(g_env.amb[0], g_env.amb[1], g_env.amb[2]) * 0.9f + g_keyCol * 0.8f, V(0.72f, 0.94f, 1.0f)); const CaveRow q = rowAt(s, rowsOf(s), s.z); addLight(V(q.px, q.y + q.h * 0.55f, s.z), s.hl > 0 ? 30 + s.hl : 32, day * k); } }
     else if (s.z > eye.z - 30) { const vec3 day = cmul(V(g_env.amb[0], g_env.amb[1], g_env.amb[2]) * 0.9f + g_keyCol * 0.8f, V(0.62f, 0.92f, 1.0f)); addLight(V(pathX(s.z), caveY(s.z) + caveH(s, s.z) * 0.62f, s.z), 26, day * 0.85f); }   // daylight under the thin roof of the hall
 }
@@ -85,11 +86,11 @@ static void drawIcicles() { for (auto& c : ICICLES) drawIcicle(c.p + (c.shake > 
 static bool underIce(float x, float y, float z) { const Site* s = caveIn(z); if (!s) return false; const float u = x - pathX(z), W = caveW(*s, z), H = caveH(*s, z); return fabsf(u) < W + 3 && y < caveY(z) + caveRoof(u, W, H) - 1.6f && !caveHole(*s, z, u); }
 // tells the shader where the caves are, and marks everything that's inside one
 static void caveTint(const vec3& eye) {
-    int nc = 0; for (auto& c : g_env.cave) c[0] = c[1] = c[2] = c[3] = 0;
+    int nc = 0; for (auto& c : g_env.cave) c[0] = c[1] = c[2] = c[3] = 0; for (float& h : g_env.heat) h = 0;
     // four slots of the run: the one behind, this one and the next two
     const int k0 = (int)floorf(eye.z / SSEG) - 1; struct Slot { const CaveRows* r; float z0, len; } SL[4] = {};
     for (int o = 0; o < 4; o++) { const Site& s = siteOf(k0 + o); if (s.kind != H_CAVE || s.ca > eye.z + 340 || s.cb < eye.z - 180) continue; SL[o] = { &rowsOf(s), s.ca, s.cb - s.ca };
-        float* c = g_env.cave[nc++]; c[0] = s.ca - eye.z - (s.ja ? 1e5f : 0.0f); c[1] = s.cb - eye.z + (s.jb ? 1e5f : 0.0f); c[2] = s.z - eye.z; c[3] = !HOLLOW ? 15.0f : s.hl > 0 ? 10 + s.hl * 0.9f : s.ch == CH_HALL ? 20.0f : 6.0f; }
+        g_env.heat[nc] = !s.lava ? 0.0f : HOLLOW ? 150.0f : -1.0f; float* c = g_env.cave[nc++]; c[0] = s.ca - eye.z - (s.ja ? 1e5f : 0.0f); c[1] = s.cb - eye.z + (s.jb ? 1e5f : 0.0f); c[2] = s.z - eye.z; c[3] = !HOLLOW ? 15.0f : s.hl > 0 ? 10 + s.hl * 0.9f : s.ch == CH_HALL ? 20.0f : 6.0f; }
     if (!nc) return;
     auto slot = [&](float z) -> const Slot* { const int o = (int)floorf(z / SSEG) - k0; if (o < 0 || o > 3 || !SL[o].r) return 0; const float d = z - SL[o].z0; return d < 0 || d > SL[o].len ? 0 : &SL[o]; };
     for (WV& v : g_wv) { if (v.lk & 0x80) continue; const Slot* s = slot(v.z); if (!s) continue; const float dz = v.z - s->z0; const int i = (int)dz; const float t = dz - i; const CaveRow &a = s->r->r[i], &b = s->r->r[i + 1]; const float u = v.x - lerpf(a.px, b.px, t), w = lerpf(a.w, b.w, t) + 3; if (fabsf(u) > w) continue;

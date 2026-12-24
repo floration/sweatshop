@@ -58,6 +58,42 @@ vec4 ranges(vec3 d, float t, out float glow) {
     return vec4(c, smoothstep(0.05, 0.95, B.a) * g.misc.w);
 }
 
+// The volcano, behind all that: a tall cone with a broken rim, a little left of the way down. Most of the time it only steams.
+// When it goes off (g.volc) there's a fountain of lava at the top, streams of it down the sides, and a cloud of ash with lightning in it.
+const float VAZ = -0.17, VH = 15.5, VR = 1.5, VS = 10.5;   // which way, how high (degrees), half its crater, how it spreads out
+vec4 volcano(vec3 d, float t, out float glow) {
+    glow = 0.0; float X = degrees(atan(d.x, d.z) - VAZ), Y = degrees(asin(clamp(d.y, -1.0, 1.0))); if (abs(X) > 48.0 || Y < -3.0 || Y > 46.0 || d.z < 0.0) return vec4(0.0);
+    float E = g.volc.x, F = g.volc.y, A = g.volc.z, aX = abs(X), p = max(aX - VR, 0.0); vec4 o = vec4(0.0);
+    vec3 dh = vec3(sin(VAZ), 0.0, cos(VAZ)), dr = vec3(dh.z, 0.0, -dh.x);
+    // the cloud
+    float yy = Y - VH + 0.4, big = 3.0 + 25.0 * A; if (yy > -0.4 && yy < big * 1.15) {
+        float cx = yy * yy * mix(0.10, 0.016, A) + 0.4 * sin(yy * 0.4 + t * 0.2), w = mix(0.35, 1.5, A) + yy * mix(0.22, 0.50, A) + 3.5 * A * smoothstep(big * 0.55, big, yy), n = fbm(vec2((X - cx) * 0.36 + g.volc.w, yy * 0.30 - t * mix(0.25, 0.75, E)), 4), n2 = fbm(vec2((X - cx) * 0.36 + g.volc.w - 0.35, yy * 0.30 + 0.35 - t * mix(0.25, 0.75, E)), 3);
+        float dens = smoothstep(0.02, 0.38, 1.0 - abs(X - cx) / w + (n - 0.5) * 1.5) * smoothstep(big * 1.15, big * 0.7, yy) * mix(0.45, 0.96, A), sh = clamp(0.5 + (n - n2) * 2.6, 0.0, 1.0);
+        vec3 ash = mix(vec3(0.80, 0.82, 0.86), mix(vec3(0.13, 0.115, 0.115), vec3(0.42, 0.385, 0.37), sh), smoothstep(0.02, 0.25, A)) * (g.amb.rgb * 1.05 + g.keyCol.rgb * (0.35 + 0.65 * sh));
+        ash += vec3(1.0, 0.24, 0.045) * E * (0.95 * exp(-max(yy, 0.0) / 4.0) + 0.10) * (0.25 + 0.95 * n);
+        float k = floor(t * 1.7), f = fract(t * 1.7); if (E > 0.3 && f < 0.16 && hash12(vec2(k, 11.0)) > 0.45) { float y0 = 4.0 + 9.0 * hash12(vec2(k, 13.0)), z = X - cx - (hash12(vec2(k, 17.0)) - 0.5) * w - (vnoise(vec2(yy * 1.1, k)) - 0.5) * 3.2 - (vnoise(vec2(yy * 4.0, k)) - 0.5) * 0.7, in_ = smoothstep(y0 + 5.0, y0 + 4.0, yy) * smoothstep(y0 - 4.0, y0 - 3.0, yy);
+            ash += vec3(0.40, 0.38, 0.62) * exp(-abs(z) * 0.55) * in_; float bolt = smoothstep(0.17, 0.05, abs(z)) * in_; ash = mix(ash, vec3(0.93, 0.90, 1.0), bolt); glow = max(glow, bolt * 0.8); }
+        o = vec4(ash, dens); }
+    // the fountain
+    if (E > 0.01 && aX < 9.0 && Y > VH - 2.0) {
+        float core = exp(-X * X / (0.25 + 0.05 * yy * yy)) * smoothstep(5.5 * E + 1.5 * sin(t * 5.0) * E, 0.0, yy) * (0.55 + 0.75 * vnoise(vec2(X * 2.6, yy * 1.3 - t * 7.0))), sp = 0.0;
+        for (int i = 0; i < 22; i++) { float fi = float(i), u = fract(t * (0.36 + 0.16 * hash12(vec2(fi, 1.0))) + hash12(vec2(fi, 2.0))), c = floor(t * (0.36 + 0.16 * hash12(vec2(fi, 1.0))) + hash12(vec2(fi, 2.0))); vec2 v = vec2((hash12(vec2(fi, c)) - 0.5) * 11.0, 11.0 + 9.0 * hash12(vec2(c, fi))), q = vec2(v.x * u, v.y * u - 17.0 * u * u); sp = max(sp, smoothstep(0.24, 0.07, length(vec2(X, yy) - q)) * (1.0 - u * 0.6)); }
+        float h = clamp(max(core, sp) * E * 1.3, 0.0, 1.0); o = mix(o, vec4(mix(vec3(0.95, 0.20, 0.03), vec3(1.0, 0.83, 0.38), smoothstep(0.35, 0.95, h)), 1.0), smoothstep(0.08, 0.5, h)); glow = max(glow, h * 0.95); }
+    // the cone
+    float top = aX < VR ? VH - 0.55 * (1.0 - aX * aX / (VR * VR)) : VH * exp(-p / VS); top += (vnoise(vec2(X * 1.7, 3.0)) - 0.5) * 0.55 * smoothstep(0.4, 2.0, aX) + (vnoise(vec2(X * 4.5, 7.0)) - 0.5) * 0.25; float cov = smoothstep(-0.07, 0.07, top - Y);
+    if (cov > 0.0) {
+        float k = clamp(1.0 - Y / VH, 0.0, 1.0), hw = VR + VS * log(VH / max(Y, 0.5)), a = asin(clamp(X / hw, -1.0, 1.0)), g1 = vnoise(vec2(a * 9.0, k * 2.2 + 5.0)), g2 = vnoise(vec2(a * 23.0, k * 6.0)), gl = vnoise(vec2(a * 9.0 + 0.5, k * 2.2 + 5.0)) - g1;
+        vec3 n = normalize(dr * (sin(a) * 0.8 + gl * 1.6 + (g2 - 0.5) * 0.5) - dh * (cos(a) * 0.8) + vec3(0.0, 0.62, 0.0));
+        float snow = smoothstep(0.66, 0.50, k + (g1 - 0.5) * 0.55 + (g2 - 0.5) * 0.22) * (1.0 - smoothstep(0.62, 0.20, k + (g2 - 0.5) * 0.2) * F);   // the heat has the snow off the top of it
+        vec3 c = mix(mix(vec3(0.115, 0.100, 0.105), vec3(0.235, 0.205, 0.200), g2), vec3(0.88, 0.91, 0.97), snow) * (g.amb.rgb * (0.72 + 0.28 * n.y) + g.keyCol.rgb * max(dot(n, g.key.xyz), 0.0) * 1.35 + g.aur.rgb * 0.8);
+        c += vec3(1.0, 0.22, 0.04) * E * (0.55 * exp(-k * 7.0) + 0.05);
+        vec3 hz = hazeCol(d); c = mix(c, hz, 0.22 + 0.45 * k); float gg = 0.0;
+        if (F > 0.0) for (int i = 0; i < 6; i++) { float fi = float(i), s = hash12(vec2(fi, 41.0 + g.volc.w)), at = -1.05 + 0.42 * fi + 0.2 * (s - 0.5), reach = F * (0.45 + 0.55 * hash12(vec2(fi, 43.0))), wob = (vnoise(vec2(k * 9.0, fi * 7.0)) - 0.5) * 0.34 * smoothstep(0.0, 0.3, k) + (vnoise(vec2(k * 30.0, fi * 3.0)) - 0.5) * 0.06;
+            float l = smoothstep(0.075, 0.020, abs(a - at - wob) * (0.55 + 0.9 * k)) * smoothstep(reach, reach - 0.05, k), hotk = clamp((0.45 + 0.75 * vnoise(vec2(k * 26.0 - t * 1.1, fi * 5.0))) * (0.45 + 0.55 * max(E, F * 0.4)) * (1.15 - 0.5 * k), 0.0, 1.0); if (l * hotk > gg) { gg = l * hotk; c = mix(c, mix(vec3(0.70, 0.07, 0.015), vec3(1.0, 0.60, 0.16), smoothstep(0.25, 0.85, hotk)), l); } }
+        o = mix(o, vec4(c, 1.0), cov); glow = mix(glow, gg * 0.8, cov); }
+    return o;
+}
+
 void main() {
     vec2 n = uv * 2.0 - 1.0; float t = g.misc.x;
     vec3 d = normalize(g.camF.xyz + g.camR.xyz * (n.x * g.camR.w) - g.camU.xyz * (n.y * g.camU.w));
@@ -120,6 +156,7 @@ void main() {
         }
     }
     c = c + behind * (1.0 - min(c, vec3(1.0)) * 0.6);
+    if (g.misc.w > 0.0) { float vg; vec4 vo = volcano(d, t, vg); c = mix(min(c, vec3(1.0)), vo.rgb, vo.a); glow = max(glow * (1.0 - vo.a), vg); }
     c = mix(min(c, vec3(1.0)), mt.rgb, mt.a); glow = mix(glow, rg, mt.a) * clear; c = veil(c, vk);
     c += (hash12(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 160.0;   // a little grain: no bands across a dark sky
     o = vec4(clamp(c, 0.0, 1.0), clamp(glow, 0.0, 1.0));

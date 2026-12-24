@@ -5,6 +5,7 @@
 //        3 fir boughs (cut out by the texture's alpha; alpha = how much sun gets in), 4 snow (alpha = how much of the sun reaches it).
 //        For 0..2 alpha scales the fog.
 //        5 people and what they carry (alpha = how much of the sun reaches them): the layer says what it's made of.
+//        7 molten lava (uv in metres across and along; red = how fast it runs, green = 1 at its edges, alpha = how hot it still is).
 //        6 glacier ice (uv in metres; alpha = how much daylight comes through it). 8 is added to any of them inside an ice cave.
 // Alpha out is how much a pixel glows (see bloom.frag).
 #include "sky.glsl"
@@ -39,16 +40,32 @@ void main() {
     // kinds with 8 added are inside an ice cave: daylight only comes in at its two ends and through the thin roof of its hall
     uint kind = lk.y & 7u, layer = lk.x; bool cave = lk.y >= 8u; float dist = length(rel); vec3 dir = rel / max(dist, 1e-4);
     float open = 1.0, hall = 0.0; vec3 ambL = g.amb.rgb, keyL = g.keyCol.rgb, aurL = g.aur.rgb, deep = vec3(0.0);
-    if (cave) {
-        vec4 cv = g.cave[0]; float cd = 1e6; for (int i = 0; i < 4; i++) { float d = abs(rel.z - g.cave[i].z); if (g.cave[i].w > 0.0 && d < cd) { cd = d; cv = g.cave[i]; } }
+    float heat = 0.0, em = 0.0;   // heat: this cave is made of basalt with lava in it. em: a crack with the glow showing through
+    if (cave || kind == 6u) {
+        vec4 cv = g.cave[0]; float cd = 1e6, hh = 0.0; for (int i = 0; i < 4; i++) { float d = abs(rel.z - g.cave[i].z); if (g.cave[i].w > 0.0 && d < cd) { cd = d; cv = g.cave[i]; hh = g.heat[i]; } }
+        heat = hh < 0.0 ? 1.0 : hh > 0.0 ? 1.0 - smoothstep(0.80, 1.0, cd / hh) : 0.0;
+      if (cave) {
         float hz = (rel.z - cv.z) / max(cv.w, 1.0); open = exp(-max(min(rel.z - cv.x, cv.y - rel.z) - 1.0, 0.0) / 11.0); hall = exp(-hz * hz);
         vec3 through = (g.amb.rgb + g.keyCol.rgb * 0.8) * vec3(0.42, 0.80, 1.0); deep = through * 0.17 + vec3(0.014, 0.028, 0.044);
-        ambL = mix(deep * 1.25 + through * 0.50 * hall, ambL, open); keyL *= open * open; aurL *= open;
+        deep = mix(deep, vec3(0.120, 0.046, 0.026), heat);
+        ambL = mix(deep * 1.25 + through * 0.50 * hall * (1.0 - heat) + vec3(0.34, 0.165, 0.105) * heat, ambL, open); keyL *= open * open; aurL *= open;
+      }
     }
     vec4 tx = texture(tex, vec3(uv, float(layer))); if (tx.a < 0.5) discard;
     vec3 c = tx.rgb * col.rgb; float glow = 0.0, fogA = kind >= 3u ? 1.0 : col.a;
     if (kind == 2u) {
         c *= 3.0; float m = max(c.r, max(c.g, c.b)); glow = clamp(m - 0.55, 0.0, 1.0) * mix(0.35, 0.85, g.amb.w); fogA *= 0.55;   // lights carry through the haze
+    } else if (kind == 7u && layer == PUFF) {   // smoke and steam: a ragged cloud on a card, thinning out in a dither, lit by whatever burns under it
+        float id = floor(uv.x / 4.0 + 0.5); vec2 q = vec2(uv.x - id * 4.0, uv.y), s = vec2(id * 7.3, id * 3.1 - g.misc.x * 0.55); float r = length(q), n = vnoise(q * 1.7 + s) * 0.65 + vnoise(q * 3.9 + s * 1.7) * 0.35;
+        uvec2 px = uvec2(gl_FragCoord.xy) & 3u; uint b = px.x ^ px.y; float by = (float(((b & 1u) << 3) | ((px.y & 1u) << 2) | (b & 2u) | ((px.y & 2u) >> 1)) + 0.5) / 16.0;
+        if (clamp((1.0 - r) * 3.4 + (n - 0.62) * 4.0, 0.0, 1.0) * col.a < by) discard;
+        vec3 L = ambL + keyL * (0.30 + 0.35 * clamp(n * 2.0 - 0.5, 0.0, 1.0)); for (int i = 0; i < int(g.misc.z); i++) { float d = length(g.lp[i].xyz - rel), a = 1.0 - d / g.lp[i].w; if (a > 0.0) L += g.lc[i].rgb * (a * a * 0.55); }
+        c = soft(col.rgb * (0.72 + 0.5 * n) * L, 0.75, 0.25); fogA = 1.0;
+    } else if (kind == 7u) {   // molten rock: dark plates of crust adrift on it, the heat in the cracks between them, running hotter down the middle
+        float run = g.misc.x * (0.25 + 2.6 * col.r) * step(0.02, col.r); vec2 q = vec2(uv.x, uv.y - run) * vec2(0.95, 0.62) + (col.r < 0.02 ? vec2(sin(g.misc.x * 0.21), cos(g.misc.x * 0.17)) * 0.5 : vec2(0.0)); q += (vec2(vnoise(q * 0.9 + 3.0), vnoise(q * 0.9 + 23.0)) - 0.5) * 1.3;
+        float a = abs(vnoise(q * 1.5) * 2.0 - 1.0), b = abs(vnoise(q * 3.3 + 9.0) * 2.0 - 1.0), far = smoothstep(25.0, 110.0, dist), crack = mix(1.0 - smoothstep(0.03, 0.55, min(a, b * 1.35)), 0.55, far * 0.7), pulse = 0.88 + 0.12 * sin(g.misc.x * 2.1 + q.x * 2.0 + q.y);
+        float T = col.a * pulse * clamp(0.30 + 0.85 * crack + 0.22 * (1.0 - col.g), 0.0, 1.25); c = mix(vec3(0.045, 0.032, 0.032), vec3(0.62, 0.060, 0.012), smoothstep(0.08, 0.38, T)); c = mix(c, vec3(1.0, 0.36, 0.035), smoothstep(0.34, 0.72, T)); c = mix(c, vec3(1.0, 0.84, 0.36), smoothstep(0.80, 1.18, T));
+        c += vec3(0.05) * ambL * (1.0 - smoothstep(0.1, 0.4, T)); glow = smoothstep(0.28, 1.0, T) * 0.75; fogA = 0.6;
     } else {
         vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz + pc.extra.xz; float vis = kind >= 3u ? col.a : 1.0, ice = 0.0, snowy = kind == 4u ? 1.0 : 0.0; vec3 spark = vec3(0.0);
         if (kind == 6u) {   // glacier ice: blue where it's deep, pale along the ridges, with old bubbles, cracks and bands of grit in it
@@ -56,7 +73,11 @@ void main() {
             float h = scoops(q), ha = scoops(q + e.xy), hb = scoops(q + e.yx); vec3 t = normalize(abs(n.z) < 0.9 ? vec3(0.0, 0.0, 1.0) - n * n.z : vec3(1.0, 0.0, 0.0) - n * n.x), b = cross(t, n);
             float wd = 0.012 + dist * 0.0008, crack = smoothstep(wd * 2.2, wd * 0.4, abs(vnoise(uv * vec2(0.23, 0.11) + 11.0) - 0.5)) * min(1.0, 0.03 / wd), grit = smoothstep(0.60, 0.80, vnoise(vec2(uv.x * 1.25 + vnoise(uv * 0.2) * 1.5, uv.y * 0.045)));
             c = mix(vec3(0.10, 0.36, 0.52), vec3(0.62, 0.88, 0.97), smoothstep(0.25, 1.05, h + 0.35 * (vnoise(uv * 3.1) - 0.5) * nearK)) * col.rgb; c = mix(c, vec3(0.82, 0.95, 1.0), crack * 0.55); c = mix(c, vec3(0.13, 0.17, 0.20), grit * 0.42);
-            n = normalize(n + (b * (ha - h) + t * (hb - h)) / 0.12 * 0.34 * nearK); ice = 1.0;
+            n = normalize(n + (b * (ha - h) + t * (hb - h)) / 0.12 * 0.34 * nearK); ice = 1.0 - heat;
+            if (heat > 0.0) {   // or basalt, black and rough, split by glowing cracks
+                vec3 r = mix(vec3(0.050, 0.044, 0.048), vec3(0.235, 0.185, 0.170), smoothstep(0.25, 1.05, h + 0.45 * (vnoise(uv * 3.1) - 0.5) * nearK)) * col.rgb; c = mix(c, r * (1.0 - 0.45 * grit), heat);
+                float w2 = 0.020 + dist * 0.0007, v1 = abs(vnoise(uv * vec2(0.23, 0.15) + 11.0) - 0.5), v2 = abs(vnoise(uv * vec2(0.61, 0.47) + 31.0) - 0.5), live = smoothstep(0.42, 0.68, vnoise(uv * 0.075 + vec2(4.0, g.misc.x * 0.03)));
+                em = heat * live * max(smoothstep(w2 * 2.6, w2 * 0.4, v1), 0.75 * smoothstep(w2 * 2.4, w2 * 0.5, v2)) * (0.75 + 0.25 * sin(g.misc.x * 1.7 + uv.x * 0.4 + uv.y * 0.3)); }
         }
         if (kind == 4u) {
             float nearK = 1.0 / (1.0 + dist * dist / 900.0); vec2 slope = vec2(0.0); float tone = 0.0;
@@ -75,6 +96,7 @@ void main() {
             } else if (layer != PACKED) { vec3 dr = drifts(w); slope = dr.yz * 0.36 * (0.25 + 0.75 * nearK) * smoothstep(420.0, 60.0, dist); tone = (dr.x - 1.05) * 0.10; }
             n = normalize(n - vec3(slope.x, 0.0, slope.y));
             c *= vec3(0.885, 0.90, 0.925) * (1.0 + tone);
+            { float ash = heat * (1.0 - open); if (ash > 0.0) { c = mix(c, (snowy > 0.5 ? c * vec3(0.33, 0.275, 0.27) : vec3(0.11, 0.092, 0.09) * (0.7 + 0.8 * vnoise(w * 0.8))) * (0.85 + 0.3 * vnoise(w * 2.3)), ash); snowy *= 1.0 - ash; ice *= 1.0 - ash; } }   // in a lava cave you ski on ash
             // where it's too steep to hold snow the rock comes through, in ragged bands
             float bare = smoothstep(0.20, 0.27, 1.0 - nrm.y + (vnoise(w * 0.42) - 0.5) * 0.16 + (vnoise(w * 1.9) - 0.5) * 0.07); if (cave) bare = 0.0;
             if (bare > 0.0) { float y = rel.y + pc.cam.y; c = mix(c, mix(vec3(0.23, 0.22, 0.25), vec3(0.44, 0.41, 0.41), vnoise(vec2(y * 1.3, (w.x + w.y) * 0.22)) * 0.7 + 0.3 * vnoise(w * 3.1)) * vec3(pc.extra.y, 1.0, pc.extra.w), bare); snowy = 1.0 - bare; }
@@ -92,8 +114,9 @@ void main() {
             if (kind == 3u) ndl = ndl * 0.65 + 0.35;   // light gets in among the needles
             if (kind == 5u && (layer == CLOTH || layer == PUFF || layer == FUR)) ndl = ndl * 0.80 + 0.20;   // and wraps round soft things
             L = ambL * (0.55 + 0.45 * (0.5 + 0.5 * n.y)) * (kind == 3u ? 0.55 + 0.45 * col.a : 1.0) + keyL * max(ndl, 0.0) * vis * cs + aurL * (0.35 + 0.65 * max(n.y, 0.0)) * wave;
-            if (kind == 6u) L += (g.amb.rgb * 0.9 + g.keyCol.rgb * 0.9 + g.aur.rgb) * vec3(0.50, 0.86, 1.0) * col.a;   // the day, coming through it
-            if (kind == 5u && cave) L += (deep * 0.8 + vec3(0.10, 0.13, 0.17)) * (0.7 + 0.3 * n.y) * (1.0 - open);   // the glow of the ice all round, so nobody is a black cutout
+            if (kind == 6u) L += (g.amb.rgb * 0.9 + g.keyCol.rgb * 0.9 + g.aur.rgb) * vec3(0.50, 0.86, 1.0) * (col.a * (1.0 - heat));   // the day, coming through it
+            if (heat > 0.0 && kind != 5u) L += vec3(0.62, 0.30, 0.18) * (heat * (1.0 - open) * (kind == 6u ? 1.5 : 0.8) * (0.75 - 0.25 * n.y));   // lava lights a cave from the floor up
+            if (kind == 5u && cave) L += (deep * 0.8 + mix(vec3(0.10, 0.13, 0.17), vec3(0.20, 0.115, 0.075), heat)) * (0.7 + 0.3 * n.y) * (1.0 - open);   // the glow of the ice all round, so nobody is a black cutout
             if (kind == 5u) L += keyL * (0.20 * max(0.35 - n.y, 0.0) * (0.4 + 0.6 * vis) * cs);   // the snow throws light back up at them
         }
         for (int i = 0; i < int(g.misc.z); i++) {
@@ -115,8 +138,9 @@ void main() {
             c = soft(c, 0.70, 0.28);
         }
         if (kind == 6u) {
-            float fr = pow(1.0 - clamp(abs(dot(n, -dir)), 0.0, 1.0), 3.5); vec3 hv = normalize(g.key.xyz - dir); c += mix(ambL * vec3(0.55, 0.9, 1.0), hazeCol(vec3(dir.x, 0.15, dir.z)), open) * fr * 0.45;
-            c += spark * 0.75 + keyL * (0.6 * pow(max(dot(n, hv), 0.0), 60.0)) + vec3(0.85, 0.95, 1.0) * g.aur.w * cone * reach * 0.55 * pow(max(dot(n, -dir), 0.0), 26.0); c = soft(c, 0.70, 0.28);
+            float fr = pow(1.0 - clamp(abs(dot(n, -dir)), 0.0, 1.0), 3.5); vec3 hv = normalize(g.key.xyz - dir); c += mix(ambL * vec3(0.55, 0.9, 1.0), hazeCol(vec3(dir.x, 0.15, dir.z)), open) * fr * (0.45 - 0.33 * heat);
+            c += (spark * 0.75 + keyL * (0.6 * pow(max(dot(n, hv), 0.0), 60.0)) + vec3(0.85, 0.95, 1.0) * g.aur.w * cone * reach * 0.55 * pow(max(dot(n, -dir), 0.0), 26.0)) * (1.0 - 0.85 * heat); c = soft(c, 0.70, 0.28);
+            if (em > 0.0) { c = mix(c, mix(vec3(0.80, 0.12, 0.02), vec3(1.0, 0.62, 0.16), em), smoothstep(0.05, 0.55, em)); glow = em * 0.7; }
         }
         if (kind == 4u) {
             // looking towards a low sun, snow shines

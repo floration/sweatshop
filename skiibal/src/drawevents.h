@@ -13,7 +13,11 @@ static void flame(vec3 p, float w, float h, float t, const Cam& cam, float heat)
     tongue(p, w * 0.62f, h * a, s, org, red); const float b = 0.5f + 0.5f * sinf(t * 9 + p.x * 5), c = 0.5f + 0.5f * sinf(t * 13 + p.z * 5); tongue(p + R * (w * 0.60f) - n * 0.5f, w * 0.42f, h * (0.40f + 0.35f * b), w * 0.35f, org, red); tongue(p - R * (w * 0.62f) - n * 0.3f, w * 0.40f, h * (0.34f + 0.38f * c), w * -0.35f, org, red); tongue(p + n, w * 0.26f, h * a * 0.52f, s * 0.5f, yel, org);
 }
 // a puff of smoke: a lump of it, not a square
-static void puff(vec3 p, float r, vec3 col, const Cam& cam) { if (r < 0.05f || len(p - cam.eye) < r + 1.5f) return; ball(p, r, col, L_POWDER, 0.5f / tmax(0.4f, r), len(p - cam.eye) < 60 ? 7 : 5); }
+// a puff of smoke, steam or powder: a card facing you that world.frag (kind 7, layer PUFF) turns into a ragged cloud. uv is -1..1 round 4 x its number
+static void puff(vec3 p, float r, vec3 col, const Cam& cam, int seed = 0, float dens = 1) {
+    const float d = len(p - cam.eye); if (r < 0.05f || d < 1.5f) return; const float n = 4.0f * (1 + (seed & 63)), a = clampf(dens, 0, 1) * clampf((d - 1.5f) / (r + 2), 0, 1); r *= 1.45f; const vec3 R = cam.r * r, U = cam.u * r, up = V(0, 1, 0);
+    quadv(mkv(p - R - U, n - 1, -1, L_PUFF, col, a, up, K_LAVA), mkv(p + R - U, n + 1, -1, L_PUFF, col, a, up, K_LAVA), mkv(p + R + U, n + 1, 1, L_PUFF, col, a, up, K_LAVA), mkv(p - R + U, n - 1, 1, L_PUFF, col, a, up, K_LAVA));
+}
 static int g_fireLights = 0;
 static void treeFlames(const Tree& t, float dist, float time, const Cam& cam) {
     const int n = dist < 45 ? 15 : dist < 110 ? 7 : 3; u32 s = t.id | 1u; const float big = dist < 45 ? 0.8f : dist < 110 ? 1.05f : 1.5f;
@@ -29,7 +33,7 @@ static void drawEvents(const Cam& cam, float time) {
     if (HV.kind == EV_AVAL && fabsf(HV.z - eye.z) < 260) {   // rolling lumps, a row taller than the one in front, and a cloud standing over them
         for (int r = 0; r < 4; r++) for (int i = -9; i <= 9; i++) { const float z0 = HV.z - r * 6.0f, ph = i * 1.7f + r * 2.3f, roll = time * (2.6f - r * 0.3f) + ph, z = z0 + 2.2f * sinf(roll), x = pathX(z) + i * 6.0f + 2.0f * sinf(ph * 5), rad = 2.8f + r * 1.5f + 0.9f * sinf(ph * 3 + time), y = groundH(x, z) + 0.6f + r * 2.6f + 1.6f * fabsf(cosf(roll)); const float s = 0.84f + 0.05f * r; ball(V(x, y, z), rad, V(s, s * 1.02f, s * 1.06f), L_POWDER, 0.35f, r < 2 ? 9 : 8); }
         for (int i = 0; i < 70; i++) { const float u = time * (0.9f + 0.4f * h01(i, 1, 951)) + h01(i, 2, 951) * 9, f = u - floorf(u), x = pathX(HV.z) + (h01(i, (int)floorf(u), 952) - 0.5f) * 96, z = HV.z - 2 + f * 9; ball(V(x, groundH(x, z) + 0.5f + 7 * f * (1 - f) + 3 * h01(i, 3, 951), z), 0.35f + 0.7f * h01(i, 4, 951), snow, L_POWDER, 1, 5); }
-        for (int i = 0; i < 60; i++) { const float u = time * 0.5f + h01(i, 5, 951) * 7, f = u - floorf(u), x = pathX(HV.z) + (h01(i, (int)floorf(u), 953) - 0.5f) * 110, z = HV.z - 16 - 14 * f; puff(V(x, groundH(x, z) + 9 + 13 * f, z), (2.0f + 3.0f * f) * (1 - f * f), V(0.86f, 0.89f, 0.95f), cam); }
+        for (int i = 0; i < 60; i++) { const float u = time * 0.5f + h01(i, 5, 951) * 7, f = u - floorf(u), x = pathX(HV.z) + (h01(i, (int)floorf(u), 953) - 0.5f) * 110, z = HV.z - 16 - 14 * f; puff(V(x, groundH(x, z) + 9 + 13 * f, z), (2.0f + 3.0f * f) * (1 - f * f), V(0.86f, 0.89f, 0.95f), cam, i); }
     }
     if (HV.kind == EV_FIRE) {
         for (int k = 0; k < 200; k++) { Patch q; if (!firePatch(k, q)) break; const float d = len(q.p - eye); if (d > 170 || q.p.z < eye.z - 40) continue; const vec3 n = groundN(q.p.x, q.p.z); vec3 last;
@@ -41,7 +45,7 @@ static void drawEvents(const Cam& cam, float time) {
     for (auto& m : METEORS) {
         const float k = clampf(m.t / m.T, 0, 1); const vec3 p = mix(m.from, m.to, k), d = norm(m.to - m.from); const float R = (5.5f + m.r * 1.5f) * 0.85f;
         { Shine sh(1.2f); for (int i = 0; i < 6; i++) { const float w = m.r * (1.0f - i * 0.15f); ribbon(p - d * (i * 5.0f), p - d * ((i + 1) * 5.0f + 1), w * 0.8f, mix(V(2.2f, 1.5f, 0.6f), V(0.9f, 0.16f, 0.05f), i / 5.0f), eye, 0.3f); } sphere(p, m.r, V(2.6f, 1.8f, 0.8f), 8); }
-        for (int i = 0; i < 10; i++) { const float u = time * 1.3f + i * 0.1f, f = u - floorf(u); puff(p - d * (6 + 34 * f) + V(sinf(i * 9.0f), cosf(i * 7.0f), 0) * (1.6f * f), m.r * (0.5f + 0.9f * f) * (1 - f * 0.6f), V(0.24f, 0.21f, 0.20f), cam); }
+        for (int i = 0; i < 10; i++) { const float u = time * 1.3f + i * 0.1f, f = u - floorf(u); puff(p - d * (6 + 34 * f) + V(sinf(i * 9.0f), cosf(i * 7.0f), 0) * (1.6f * f), m.r * (0.5f + 0.9f * f) * (1 - f * 0.6f), V(0.24f, 0.21f, 0.20f), cam, i, 1.4f - 1.3f * f); }
         { const float pulse = fmodf(m.t * (2 + 6 * k), 1.0f); Shine sh(0.8f + 0.6f * k); const vec3 c = mix(V(1.0f, 0.12f, 0.06f), V(1.0f, 0.75f, 0.3f), pulse < 0.5f ? 0.0f : 0.5f); snowRing(m.to, R - 0.35f, R, c); snowRing(m.to, R * (1 - k) * 0.95f, R * (1 - k) * 0.95f + 0.28f, c); }
         addLight(p, 40, V(1.6f, 0.9f, 0.35f) * lit); addLight(m.to + V(0, 1, 0), 9 + 6 * k, V(1.2f, 0.25f, 0.08f) * (k * lit)); }
     if (HV.kind == EV_METEOR) for (int i = 0; i < 7; i++) {   // and a sky full of the ones that miss

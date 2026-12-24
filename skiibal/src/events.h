@@ -5,7 +5,7 @@
 
 struct Meteor { vec3 from, to; float t, T, r; }; struct Ember { vec3 p; float r, t; u32 seed; }; struct Roller { vec3 p, v; float r, rot, t; u32 seed; bool hit, past; }; struct Burnt { float z0, z1; };
 static std::vector<Meteor> METEORS; static std::vector<Ember> EMBERS; static std::vector<Roller> ROLLERS; static std::vector<Burnt> BURNTS;
-static const char* EV_NAME[EV_COUNT] = { "AVALANCHE", "WILDFIRE", "METEOR SHOWER", "WHITEOUT", "EARTHQUAKE" };
+static const char* EV_NAME[EV_COUNT] = { "AVALANCHE", "WILDFIRE", "METEOR SHOWER", "WHITEOUT", "EARTHQUAKE", "ERUPTION" };
 static float aboveSnow() { return P.pos.y - groundH(P.pos.x, P.pos.z); }
 
 // something going off that isn't a rocket of yours: R metres round, dmg at the middle. True if it got you
@@ -59,8 +59,9 @@ static void startEvent(int k) {
     case EV_FIRE: HV.dur = 90; HV.z = P.pos.z + 150; HV.z1 = HV.z + T_FIRELEN; tip = "JUMP THE FLAMES"; break;
     case EV_METEOR: HV.dur = 18; tip = "STAY OUT OF THE RED RINGS"; break;
     case EV_STORM: HV.dur = 24; tip = "THEY CAN'T SEE EITHER"; break;
-    case EV_QUAKE: HV.dur = 11; tip = HOLLOW ? "THE ROOF IS COMING DOWN" : "LOOK OUT FOR TREES AND BOULDERS"; break; }
-    snprintf(g_banner, sizeof g_banner, "%s", EV_NAME[k]); g_bannerT = 0; g_bannerCol = k == EV_FIRE ? V(1.0f, 0.5f, 0.12f) : k == EV_METEOR ? V(1.0f, 0.4f, 0.3f) : V(0.80f, 0.92f, 1.0f);
+    case EV_QUAKE: HV.dur = 11; tip = HOLLOW ? "THE ROOF IS COMING DOWN" : "LOOK OUT FOR TREES AND BOULDERS"; break;
+    case EV_VOLC: HV.dur = 38; HV.sp = 5.5f;   /* the first stream */ tip = "JUMP THE LAVA"; g_shake = tmax(g_shake, 1.8f); g_au.ui(S_BOOM, 0.8f, 0.45f); g_au.ui(S_RUMBLE, 1.0f, 0.5f); break; }
+    snprintf(g_banner, sizeof g_banner, "%s", EV_NAME[k]); g_bannerT = 0; g_bannerCol = k == EV_FIRE || k == EV_VOLC ? V(1.0f, 0.5f, 0.12f) : k == EV_METEOR ? V(1.0f, 0.4f, 0.3f) : V(0.80f, 0.92f, 1.0f);
     popup(tip, g_bannerCol, 1); g_au.ui(S_SPECIAL, 0.6f, 0.5f); if (g_atWar) g_au.jungle.sting = true; LOG("event: %s at %.0f s", EV_NAME[k], g_playT);
 }
 static void endEvent(const char* name, int pts) {   // name 0: no prize
@@ -81,7 +82,7 @@ static void updateEvents(float dt) {
     if (g_attract) return; updateWrecks(dt); float storm = 0, smoke = 0; const float vz = tmax(P.vel.z, 0.0f), prog = runProg(); const bool live = !P.dead && g_state == ST_PLAY;
     if (HV.kind < 0) {
         bool boss = false; for (auto& e : EN) boss |= e.alive && isBoss(e.type);
-        if (live && !boss && T_EVGAP > 0 && (HOLLOW ? deepIn(P.pos.z) : !caveIn(P.pos.z + 30, 40))) { g_evT -= dt; if (g_evT <= 0) { static int last = -1; int k = (int)((g_seed >> 4) + g_evN * 2) % EV_COUNT; if (g_evN >= EV_COUNT) do k = rand() % EV_COUNT; while (k == last); if (g_mtn && last != MT.ev && (!g_evN || rnd() < 0.6f)) k = MT.ev;   /* what this mountain is known for */ if (T_EVONLY > 0) k = (int)T_EVONLY - 1; if (HOLLOW) k = EV_QUAKE;   /* the only one that gets down there */ last = k; startEvent(k); } }
+        if (live && !boss && T_EVGAP > 0 && (HOLLOW ? deepIn(P.pos.z) : !caveIn(P.pos.z + 30, 40))) { g_evT -= dt; if (g_evT <= 0) { static int last = -1; int k = (int)((g_seed >> 4) + g_evN * 2) % EV_REG; if (g_evN >= EV_REG) do k = rand() % EV_REG; while (k == last); if (g_mtn && last != MT.ev && (!g_evN || rnd() < 0.6f)) k = MT.ev;   /* what this mountain is known for */ if (last != EV_VOLC && g_evN && rnd() < T_VOLCANO) k = EV_VOLC;   /* and once in a while, the volcano */ if (T_EVONLY > 0) k = (int)T_EVONLY - 1; if (HOLLOW) k = EV_QUAKE;   /* the only one that gets down there */ last = k; startEvent(k); } }
     }
     HV.t += dt; HV.cd -= dt; HV.snd -= dt; HV.hurtCd -= dt;
     const Site* cave = caveIn(P.pos.z);   // an ice cave is the one place it can't reach you: it goes over the top
@@ -122,7 +123,21 @@ static void updateEvents(float dt) {
             if (++HV.hops % 3 == 0 && !caveIn(P.pos.z + vz * 2, 20)) {
             Roller r = {}; r.t = 0; r.r = rnd(0.9f, 1.7f); r.seed = (u32)rand() | 1u; const float T = rnd(1.7f, 2.6f), s = rnd() < 0.5f ? -1.0f : 1.0f, z = P.pos.z + vz * T + rnd(-3, 5), x0 = pathX(z) + 27 * s, x1 = P.pos.x - pathX(P.pos.z) + pathX(z) + rnd(-5, 5); r.v = V((x1 - x0) / T, 0, 2.5f); r.p = V(x0, 0, z - 2.5f * T); ROLLERS.push_back(r); } }
         if (HV.t > HV.dur) endEvent("STILL STANDING", 800);
+    } else if (HV.kind == EV_VOLC) {
+        const bool going = HV.t < HV.dur - 4; smoke = 0.13f; if (HV.t < 2.5f) g_shake = tmax(g_shake, 0.7f); if (HV.snd <= 0) { HV.snd = 0.6f; g_au.ui(S_RUMBLE, going ? 0.45f : 0.2f, rnd(0.45f, 0.6f)); if (going && rnd() < 0.18f) { g_au.ui(S_BOOM, 0.35f, rnd(0.35f, 0.5f)); g_shake = tmax(g_shake, 0.6f); } }
+        const float zb = P.pos.z + vz * 2.8f; if (going && HV.cd <= 0 && HV.t > 2.2f && !caveIn(zb, 24)) {   // bombs, some of them with somebody else's name on
+            HV.cd = T_BOMBRATE * rnd(0.6f, 1.4f); Bomb b; b.T = 2.8f; b.t = 0; b.r = rnd(0.45f, 1.0f); vec3 to = V(0, 0, zb + rnd(-10, 26)); to.x = pathX(to.z) + (P.pos.x - pathX(P.pos.z)) * 0.6f + rnd(-13, 13);
+            if (rnd() < 0.25f && !EN.empty()) { const Enemy& e = EN[rand() % EN.size()]; if (e.type != E_HELI && len(e.pos - P.pos) < 90) to = e.pos + flatv(e.vel) * b.T; }
+            to.y = groundH(to.x, to.z); b.to = to; b.from = to + V(-70 + rnd(-25, 25), 120, 330); if (!caveIn(to.z, 4)) { BOMBS.push_back(b); sfxAt(S_FALLING, to + V(0, 4, 0), 0.6f, 35, rnd(0.6f, 0.75f)); } }
+        if (going && HV.t > HV.sp) { const float side = rnd() < 0.5f ? -1.0f : 1.0f; HV.sp = HV.t + (addFlow(P.pos.z + vz * 4.6f + 14, side) ? rnd(5.5f, 7.5f) : 0.7f); }   // and a stream down the side of the valley
+        if (HV.t > HV.dur) endEvent(HV.burned ? "ERUPTION SURVIVED" : "NOT EVEN WARM", HV.burned ? 900 : 1800);
     }
+    { const bool on = HV.kind == EV_VOLC && HV.t < HV.dur - 3; g_volcK += clampf((on ? 1.0f : 0.0f) - g_volcK, -0.12f * dt, 0.9f * dt); g_volcFlow += clampf((on ? 1.0f : 0.0f) - g_volcFlow, -0.012f * dt, 0.06f * dt); g_volcAsh += clampf((on ? 1.0f : 0.0f) - g_volcAsh, -0.02f * dt, 0.13f * dt); }   // the mountain on the horizon goes off at once and takes minutes to go dark again
+    for (size_t i = 0; i < BOMBS.size();) {
+        BOMBS[i].t += dt; if (BOMBS[i].t < BOMBS[i].T) { i++; continue; } const Bomb b = BOMBS[i]; BOMBS.erase(BOMBS.begin() + i); const float R = 3.4f + b.r, pd = len(P.pos - b.to); const Site& s = siteAt(b.to.z);
+        if (blastAt(b.to + V(0, 0.4f, 0), R, T_LAVADMG * 1.2f, 9, "LAVA BOMBED", "HIT BY A LAVA BOMB")) { if (HV.kind == EV_VOLC) HV.burned = true; g_lavaCd = 0.9f; } else if (pd < R * 1.8f && live) event("LAVA BOMB DODGED", 120, C_CYAN);
+        lavaSpit(b.to + V(0, 0.3f, 0), 24, 9); for (int i2 = 0; i2 < 7; i2++) part(b.to + rndSphere() * 0.8f, V(rnd(-1, 1), rnd(3, 6), rnd(-1, 1)), rnd(1.2f, 2.4f), rnd(0.5f, 1.0f), V(0.82f, 0.84f, 0.88f), 6);   // steam
+        if (iceAt(b.to.x, b.to.z)) { Hole h = { b.to.x, b.to.z, 1.6f + b.r, 0.02f, s.k }; HOLES.push_back(h); } else if (!caveIn(b.to.z, 4) && !(s.kind == H_BRIDGE && fabsf(b.to.z - s.z) < GORGEW + 8) && !(s.kind == H_RAIL && fabsf(b.to.z - s.z) < 7)) addPool(b.to, 1.3f + 1.3f * b.r); }   // straight through a frozen lake; anywhere else it melts a pit
     // what's in the air, and what's rolling
     for (size_t i = 0; i < METEORS.size();) {
         METEORS[i].t += dt; if (METEORS[i].t < METEORS[i].T) { i++; continue; } const Meteor m = METEORS[i]; METEORS.erase(METEORS.begin() + i); const float R = 5.5f + m.r * 1.5f, pd = len(P.pos - m.to);

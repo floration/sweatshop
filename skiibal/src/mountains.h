@@ -1,4 +1,4 @@
-// mountains.h - the five mountains you can pick, and the big things built into them: gorges with a rotten bridge over, frozen
+// mountains.h - the six mountains you can pick, and the big things built into them: gorges with a rotten bridge over, frozen
 // lakes and railway crossings. The run is cut into 300 m slots; a slot is either ordinary or has exactly one of these in the
 // middle of it. Included by world.h, which asks this file how the ground is bent to make room for them.
 #pragma once
@@ -29,7 +29,7 @@ enum { CH_HALL, CH_RIVER, CH_PIPE, CH_CATH };
 static const char* CH_NAMES[4] = { "THE BLUE HALL", "THE FROZEN RIVER", "THE PIPE", "THE CATHEDRAL" };
 
 static const float SSEG = 300, GORGEW = 15, GORGED = 48, DECKW = 4.4f, LAKEF = 60, LAKEW = 27, RAILF = 4;   // half a gorge across, how deep, half a bridge wide, half a lake long and wide
-struct Site { bool valid; int k; u32 seed; int mtn, kind; float z, pre, x, xa, xb, ya, yb, hw; float ca, cb, hl, hr; bool ja, jb; int ch; };   // cave: where it begins and ends, whether it runs on into the next one there, how long and wide the hole in its roof is   // z: the middle. pre: how much of the slope went on level ground before here. bridge: its two ends. rail: how far to each tunnel
+struct Site { bool valid; int k; u32 seed; int mtn, kind; float z, pre, x, xa, xb, ya, yb, hw; float ca, cb, hl, hr; bool ja, jb; int ch; bool lava; };   // cave: where it begins and ends, whether it runs on into the next one there, how long and wide the hole in its roof is   // z: the middle. pre: how much of the slope went on level ground before here. bridge: its two ends. rail: how far to each tunnel
 static Site g_site[64]; static std::vector<float> g_sitePre; static u32 g_preSeed = 0; static int g_preMtn = -1;
 static void clearSites() { for (auto& s : g_site) s.valid = false; g_sitePre.clear(); }
 
@@ -53,12 +53,13 @@ static float siteLoss(int kind, float c, float z0, float z) {   // metres of slo
 }
 static float siteMid(int k, int kind) { float c = (k + 0.5f) * SSEG; if (kind == H_RAIL) c = (floorf(c / 45) + 0.5f) * 45; return c; }   // (a railway runs between two lift towers)
 static float landH(float x, float z); static float pathX(float z); static float liftX(float z);
+static const char* chName(const Site& s) { return s.lava ? "THE MAGMA CHAMBER" : CH_NAMES[s.ch]; }
 static const Site& siteOf(int k) {
     Site& s = g_site[k & 63]; if (s.valid && s.k == k && s.seed == g_seed && s.mtn == g_mtn) return s;
     if (g_preSeed != g_seed || g_preMtn != g_mtn) { g_sitePre.clear(); g_preSeed = g_seed; g_preMtn = g_mtn; }
     while (k >= 0 && (int)g_sitePre.size() <= k) { const int i = (int)g_sitePre.size(); if (!i) { g_sitePre.push_back(0); continue; } const int q = siteKind(i - 1); g_sitePre.push_back(g_sitePre[i - 1] + siteLoss(q, siteMid(i - 1, q), (i - 1) * SSEG, i * SSEG)); }
     Site n = {}; n.valid = true; n.k = k; n.seed = g_seed; n.mtn = g_mtn; n.kind = siteKind(k); n.z = siteMid(k, n.kind); n.pre = k >= 0 ? g_sitePre[k] : 0; n.x = pathX(n.z); n.hw = tmin(48.0f, liftX(n.z) - n.x - 11);
-    if (n.kind == H_CAVE) { n.ca = n.z - 82; n.cb = n.z + 82; if (HOLLOW) { n.ca = k == 1 ? SSEG + 60 : k * SSEG; n.cb = (k + 1) * SSEG; n.ja = k > 1; n.jb = true; n.ch = chamberOf(k); if (n.ch == CH_CATH) { n.hl = 26; n.hr = 9; } else if (n.ch == CH_HALL && k > 2 && h01(k, 62, 973) < 0.5f) { n.hl = 13; n.hr = 6; } } }
+    if (n.kind == H_CAVE) { n.ca = n.z - 82; n.cb = n.z + 82; n.lava = k > 4 && h01(k, 63, 977) < T_LAVACAVE * (HOLLOW ? 0.5f : 1.0f);   /* now and then it isn't ice */ if (HOLLOW) { n.ca = k == 1 ? SSEG + 60 : k * SSEG; n.cb = (k + 1) * SSEG; n.ja = k > 1; n.jb = true; n.ch = n.lava ? CH_HALL : chamberOf(k); if (n.lava) {} else if (n.ch == CH_CATH) { n.hl = 26; n.hr = 9; } else if (n.ch == CH_HALL && k > 2 && h01(k, 62, 973) < 0.5f) { n.hl = 13; n.hr = 6; } } }
     s = n;
     if (n.kind == H_BRIDGE) { const float h = GORGEW + 3; n.xa = pathX(n.z - h); n.xb = pathX(n.z + h); n.ya = landH(n.xa, n.z - h); n.yb = landH(n.xb, n.z + h); g_site[k & 63] = n; }
     else if (n.kind) { n.ya = n.yb = landH(n.x, n.z); g_site[k & 63] = n; }

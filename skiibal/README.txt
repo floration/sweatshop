@@ -77,6 +77,7 @@ SIX MOUNTAINS (each keeps its own BEST for every difficulty)
                     THE PIPE           narrow and round, a slalom course with walls to ride.
                     THE FROZEN RIVER   the floor is ice: less grip.
                     THE CATHEDRAL      the tallest, full of pillars; part of the roof has fallen in, so you see the sky.
+                    THE MAGMA CHAMBER  a rare one: basalt, lava falls and streams across the way.
                   Skiers and bosses come down through the roof. No helicopters or avalanches in here, but earthquakes
                   shake the icicles loose.
 What's coming up shows at the top of the screen with its distance.
@@ -91,6 +92,8 @@ What's coming up shows at the top of the screen with its distance.
                   you arrive; shoot any of them down onto whoever is underneath (ICICLED), or put a rocket in the roof. The
                   sides are bare ice you can ride up (WALL RIDE), the pillars in the big hall are solid. An avalanche goes
                   over the top (SAFE UNDER THE ICE), and coming out without a wipeout pays (CLEAN THROUGH THE ICE CAVE).
+  LAVA CAVE       now and then the cave is black basalt instead. Lava pours through the roof and runs down one side, with
+                  streams across the floor: jump them (LAVA JUMP) or go round the end. Touching lava burns and throws you up.
 They're as dangerous for everybody else as for you. EVENTS tab: how often, damage, how fast bridges fall and trains run,
 how much an icicle hurts, how many are loose, how bright the crystals glow.
 
@@ -235,7 +238,11 @@ getting through one pays.
   METEOR SHOWER  a red ring on the snow shows where each one lands. The inner ring closes as it comes.
   WHITEOUT       you can hardly see, and neither can they: their aim goes to pieces.
   EARTHQUAKE     trees fall across the run and boulders roll over it.
-EVENTS tab, "only this event": 1 avalanche, 2 wildfire, 3 meteors, 4 whiteout, 5 earthquake.
+  ERUPTION       a rare one. The volcano on the horizon goes off: lava bombs land in the orange rings and burn holes in the
+                 snow, and streams of lava come down the side of the valley and across the run, taking the trees with them.
+                 Jump them, or go round the end. Skiers who don't look go INTO THE LAVA. No burns at all is NOT EVEN WARM.
+EVENTS tab, "only this event": 1 avalanche, 2 wildfire, 3 meteors, 4 whiteout, 5 earthquake, 6 eruption. How often the
+volcano goes off, how many bombs it throws, how much lava hurts and how many caves are lava caves are sliders too.
 
 DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
   HARD     the game exactly as the sliders have it, but ammo from kills (and what you start with) x0.7.
@@ -324,6 +331,7 @@ rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leo
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
 mountains.h  the six mountains and where their gorges, lakes, railways, caves and the glacier's chambers go;  hazards.h / drawhaz.h  what those do, looks
 cave.h / drawcave.h  the ice caves: icicles, wall rides;  the shell, pillars, crystals and their light
+lava.h / drawlava.h  bombs, pits and streams of lava, in the open and in the lava caves (the volcano itself is in sky.frag)
 rival.h   the rival skiers and the contest;  gear.h  every piece of gear and what it changes
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
 ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights

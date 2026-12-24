@@ -98,13 +98,15 @@ static void drawTerrain(const Cam& cam) {
     vec3 fh = flatv(cam.f); float fl = len(fh); bool cull = fl > 0.35f; if (cull) fh = fh * (1.0f / fl);
     float R2 = VIEWR * VIEWR; const float ts = 1.0f / 6.0f;
     const bool deep = deepIn(cam.eye.z);   // (inside the hollow glacier only the floor of the cave is there to be seen)
-    for (int j = 0; j < N; j++) { const float px = deep ? pathX((gz0 + j) * GC) : 0; for (int i = 0; i < N; i++) {
+    gatherMelts(cam.eye.z - 60, cam.eye.z + VIEWR); std::vector<Melt> melt; auto sag = [&](float x, float z) { float m = 0; for (auto& q : melt) m = tmax(m, meltAt(q, x, z)); return m; };   // (the ground gives way under lava)
+    for (int j = 0; j < N; j++) { { const float zr = (gz0 + j) * GC; melt.clear(); for (auto& q : g_melts) if (q.z1 > zr && q.z0 < zr + GC) melt.push_back(q); } const float px = deep ? pathX((gz0 + j) * GC) : 0; for (int i = 0; i < N; i++) {
         if (deep && fabsf((gx0 + i) * GC - px) > 45) continue; float x0 = (gx0 + i) * GC, z0 = (gz0 + j) * GC, rx = x0 + GC * 0.5f - cam.eye.x, rz = z0 + GC * 0.5f - cam.eye.z, d2 = rx * rx + rz * rz;
         if (d2 > R2) continue;
         if (cull && d2 > 900) { float d = sqrtf(d2); if ((rx * fh.x + rz * fh.z) / d < g_cullCos - 4.0f / d) continue; }
         const TerrCell &A = terr(gx0 + i, gz0 + j), &B = terr(gx0 + i + 1, gz0 + j), &Cc = terr(gx0 + i, gz0 + j + 1), &D = terr(gx0 + i + 1, gz0 + j + 1);
         int k = tmax(tmax(A.k, B.k), tmax(Cc.k, D.k)); int layer = k == 3 ? L_FLAT : k == 2 ? L_PACKED : k == 1 ? L_CORD : L_POWDER;
         vec3 pa = V(x0, A.h, z0), pb = V(x0 + GC, B.h, z0), pc = V(x0, Cc.h, z0 + GC), pd = V(x0 + GC, D.h, z0 + GC);
+        if (!melt.empty() && fabsf(x0 - A.px) < 60) { pa.y -= sag(pa.x, pa.z); pb.y -= sag(pb.x, pb.z); pc.y -= sag(pc.x, pc.z); pd.y -= sag(pd.x, pd.z); }
         auto mk = [&](vec3 p, const TerrCell& t) { return mkv(p, (k == 1 ? p.x - t.px : p.x) * ts, p.z * ts, layer, t.c, t.vis, t.n, K_SNOW); };   // (the groomer follows the run)
         quadv(mk(pa, A), mk(pb, B), mk(pd, D), mk(pc, Cc));
     } }
@@ -410,6 +412,7 @@ static void drawDecal(const Decal& d) {
 #include "models_rare.h"   // snowmobile, helicopter, piste basher, leopard, wolves
 #include "drawevents.h"    // avalanche, fire, meteors, boulders, wrecks
 #include "drawcave.h"      // ice caves
+#include "drawlava.h"      // pits and streams of it
 #include "drawhaz.h"       // bridges, holes in the ice, the railway
 
 // ---------------------------------------------------------------- the whole world
@@ -437,7 +440,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         for (size_t i = v0; i < g_wv.size(); i++) { WV& v = g_wv[i]; vec3 p = rotAxis(V(v.x, v.y, v.z) - piv, ax, ang) + piv; v.x = p.x; v.y = p.y; v.z = p.z; }
         if (g_char == 1 && d < 90) for (int i = 0; i < 5; i++) { const vec3 a = rotAxis(V(0, t.h * (0.15f + 0.17f * i), 0), ax, ang) + piv; flame(a, 0.6f, 1.9f, time + i, cam, 1); }
     }, true);
-    g_char = 0; drawEvents(cam, time); drawHazards(cam, time);
+    g_char = 0; drawEvents(cam, time); drawHazards(cam, time); drawLava(cam, time);
     if (!deep) forRocks(eye.x, eye.z, VIEWR, [&](const Rock& r) { float d; if (visible(r.x, r.z, 3, d)) drawRock(r, d); });
     { int k0 = (int)floorf((eye.z - VIEWR) / SMC), k1 = (int)floorf((eye.z + VIEWR) / SMC); for (int k = k0; k <= k1; k++) { Snowman m; float d; if (snowmanAt(k, m) && !g_deadSnowmen.count(m.id) && visible(m.x, m.z, 2, d)) drawSnowman(m); } }
     { int k0 = (int)floorf((eye.z - VIEWR) / 70), k1 = (int)floorf((eye.z + VIEWR) / 70); for (int k = k0; k <= k1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; float d; if (cabinAt(cx, k, c) && visible(c.x, c.z, 8, d)) { drawCabin(c); drawChimneySmoke(c, time, cam); } } }
@@ -501,7 +504,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         if (p.kind == 5) { col = mix(V(0.35f, 0.07f, 0.03f), col, tmin(1.0f, a * 1.4f)); s *= 0.55f + 0.45f * a; }
         if (p.kind == 6) s *= 0.35f + 0.65f * tmin(1.0f, a * 2.5f);
         const float pd = len(p.p - eye); if (p.kind != 3) s = tmin(s, pd * 0.055f);   // (however big, never a slab across the view)
-        if (p.kind == 6 && s > 0.28f && pd > 5) { puff(p.p, s, col, cam); continue; }
+        if (p.kind == 6 && s > 0.12f) { puff(p.p, s * (1.5f - 0.5f * a), col, cam, (int)(p.max * 9973), a * 2); continue; }
         bill(p.p, s, col, cam.r, cam.u);
     }
     for (auto& t : TRACERS) { Shine sh(1.6f); float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
