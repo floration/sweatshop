@@ -9,19 +9,20 @@ usbTypeF asked for these: hard yes and no that hold in every situation. The list
 If an idea breaks one of these, the idea changes, not the rule.
 
 The one above all: **upgrades change what you can do. Planets add new materials and objects. Neither ever changes how something
-you already know behaves.** Under the same kind of gravity, rock on the last planet works exactly like rock at the first door.
+you already know behaves.** For things of the same kind of gravity, rock on the last planet works exactly like rock at the first door.
 
 ### Always
 
 1. Everything sits on a grid. One key press is one step.
 2. Every face of a thing is its own surface: ground, metal, liquid, spikes or something else. [yes] Not every face is ground.
    The face you touch decides what happens, no matter what the rest of the thing is made of.
-3. A place has one of two kinds of gravity, and it's the same for you and cargo. You can see which before your first step.
-   - **Free**: every heavy face holds what's on it, whichever way it points. Rock, the top of a case, hard light and gravity panels that are on.
-   - **Tied** [yes]: one direction is down for the whole place. Only faces that point up hold.
-4. Whatever isn't held moves in a straight line until something stops or catches it: it drifts on when free, it falls down when
-   tied. If nothing is in the way it's gone.
-5. Going over an edge: free, you and what you push go round the corner, and cargo turns with it. Tied, you and it fall.
+3. Gravity belongs to each thing, not to the place. Everything, you included, is one of two kinds, and it shows on the thing itself.
+   - **Free**: every heavy face holds it, whichever way it points. Rock, the top of a case, hard light and gravity panels that are on.
+   - **Tied** [yes]: it has one direction that is down, like a magnet pulled to one side. Only faces against that pull hold it.
+   [yes] Cargo can be tied while you are free. A level can also tie everything, you included.
+4. Whatever isn't held moves in a straight line until something stops or catches it: free things drift on, tied things fall
+   their own way. If nothing is in the way it's gone.
+5. Going over an edge: a free thing goes round the corner, and cargo turns with it. A tied thing falls.
 6. Cargo is solid. It blocks you, other cargo and light, and you can stand on it.
 7. Light goes straight until something solid stops it or a mirror turns it.
 8. Everything comes to rest before the next move, and switches take effect after that.
@@ -50,7 +51,7 @@ Each upgrade lifts one of these, so they can't be on the list above.
 
 ### What has to change in the plan to fit
 
-- **The Drain** pulls cases off heavy floor (breaks 3). Fix: it's a place with tied gravity, and down is the black hole.
+- **The Drain** pulls cases off heavy floor (breaks 3). Fix: its cases are tied, and their down is the black hole. You are free.
 - **Balance** (a rock tips and everything drifts) breaks 3 too. Drop it, and give Twin Stars another puzzle type.
 - **Water currents** may never run in a full circle, or things never come to rest (breaks 8).
 - **The Hollow** lets you walk up walls, which rock never does (breaks 12). Fix: its inside is curved at the corners, and it's that
