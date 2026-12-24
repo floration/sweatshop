@@ -222,7 +222,7 @@ static void useWeapon(const Input& in) {
     Mole& m = g_me; int& am = g_ammo[g_wep]; if (!in.fire) g_spent = false;
     if (!am || !canPay(g_wep)) { g_charging = false; if (in.press) { sfx(S_BOUNCE, .5f, .5f); pop(m.x, m.y - 20, CREAM, am ? "too weak" : "empty"); } return; }
     switch (g_wep) {
-    case W_ACID: if (in.press && !g_cool[W_ACID]) { pay(W_ACID); g_spray = SPRAY; g_cool[W_ACID] = WCOOL[W_ACID]; } break;
+    case W_ACID: if (in.press && !g_cool[W_ACID]) { pay(W_ACID); startSpray(); g_cool[W_ACID] = WCOOL[W_ACID]; } break;
     case W_TURNIP: case W_ACORN: case W_DRILL: case W_SEED:
         if (in.fire && !g_charging && !g_spent && !g_cool[g_wep]) { g_charging = true; g_power = 0; }
         if (g_charging) { g_power += 1 / 45.f; if (in.release || !in.fire || g_power >= 1) { g_charging = false; g_spent = in.fire; pay(g_wep); launch(g_wep, tclamp(g_power, 0.12f, 1.f)); if (am > 0) am--; g_cool[g_wep] = WCOOL[g_wep]; } }
@@ -479,6 +479,7 @@ static void tickGame(Input in) {
 static int g_scrX, g_scrY;
 static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, INK); rectLine(x, y, w, h, GRAPE); }
 static void drawWorld(float time) {
+    SprayAim sweep;
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
     if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
     bool night = g_theme && sy < LITH; if (night) readSky();

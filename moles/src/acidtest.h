@@ -7,14 +7,21 @@ static void acidTests() {
         g_theme = 1 - t; newGame(4); g_en.clear(); bool ok = g_me.hp == 1000; std::string s; for (int w = 0; w < WEAPONS; w++) { newGame(4); g_en.clear(); int c = use(w, 12); s += fmt(" %d", c); ok &= c == WCOST[w]; } LOG("a use of each weapon costs:%s", s.c_str()); expect(ok, "1000 health, 10 a shot, 50 for acid, tools free");
         newGame(4); g_en.clear(); g_grubs.clear(); int h = g_me.hp; float y = g_me.y; for (int i = 0; i < 200; i++) { Input k = aimAt(g_me.x, g_me.y + 40); k.dig = true; tickGame(k); } LOG("digging %.0f pixels took %d health", g_me.y - y, h - g_me.hp); expect(h - g_me.hp >= 15 && h - g_me.hp <= 20, "digging costs 1 a stroke");
         g_me.hp = 3; for (int i = 0; i < 100; i++) { Input k = aimAt(g_me.x + 40, g_me.y + 10); k.dig = true; tickGame(k); } ok = g_me.hp == 1 && !g_me.dead; g_me.hp = 10; ok &= use(W_PEPPER, 5) == 0; g_me.hp = 50; ok &= use(W_ACID, 5) == 0 && g_acid.empty(); expect(ok, "paying can't kill you");
-        // sprayed on the ground a few steps away
-        newGame(4); g_en.clear(); g_msgT = 0; Mask* hard = new Mask(g_hard); int earth0 = count(g_solid), at40 = 0, end = 0, most = 0; float ax = g_me.x + 70, ay = g_me.y + 10; g_wep = W_ACID; double worst = 0;
+        // the sweep: every tick's drops leave higher than the last, from straight down to 60 degrees, on the mouse's side
+        for (int side = -1; side <= 1; side += 2) {
+            newGame(4); g_en.clear(); g_me.y -= 80; g_wep = W_ACID; float first = 0, last = -9; bool up = true; int n = 0;
+            for (int i = 0; i < SPRAY; i++) { g_me.vx = g_me.vy = 0; Input k = aimAt(g_me.x + side * 80, g_me.y - 5); k.press = k.fire = i == 0; tickGame(k); if (g_acid.size() < PER_TICK) continue; float sum = 0; for (int q = 0; q < PER_TICK; q++) { const Acid& d = g_acid[g_acid.size() - 1 - q]; if (d.on == A_FLY) sum += atan2f(.1f - d.vy, d.vx * side) / PER_TICK; } if (!n++) first = sum; up &= sum > last; last = sum; }
+            LOG("spray to the %s: from %.0f to %.0f degrees", side < 0 ? "left" : "right", first * 180 / PI, last * 180 / PI); expect(up && fabsf(first + PI / 2) < .1f && fabsf(last - ARC_UP) < .1f, "acid sweeps up from straight down to 60 degrees");
+        }
+        // sprayed on the ground
+        newGame(4); g_en.clear(); g_msgT = 0; for (int j = 0; j < WH; j++) for (int w = 0; w < RW; w++) { g_solid.r[j][w] |= g_fog.r[j][w]; g_fog.r[j][w] = g_hide.r[j][w] = 0; }   // no caves: breaking into one takes rock away too
+        Mask* hard = new Mask(g_hard); int earth0 = count(g_solid), at40 = 0, end = 0, most = 0; float ax = g_me.x + 70, ay = g_me.y + 10; g_wep = W_ACID; double worst = 0;
         for (int i = 0; i < 1400 && (i < 40 || !g_acid.empty()); i++) {
-            Input k = aimAt(ax, ay); k.press = k.fire = i == 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); most = tmax(most, (int)g_acid.size()); if (i == 45) at40 = earth0 - count(g_solid); end = i;
-            for (int p : { 14, 45, 110, 200, 330 }) if (i == p) { snapCam(g_me.x + 40, g_me.y); if (g_theme) shotB(fmt("99_acid%d_%03d", g_theme, i).c_str()); else shot(fmt("99_acid%d_%03d", g_theme, i).c_str()); crop6(fmt("99_acid%d_%03d_close", g_theme, i).c_str(), ax - 10, ay + 10); }
+            Input k = aimAt(ax, ay); k.press = k.fire = i == 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); most = tmax(most, (int)g_acid.size()); if (i == 20) at40 =earth0 - count(g_solid); end = i;
+            for (int p : { 14, 22, 32, 45, 110, 200, 330 }) if (i == p) { snapCam(g_me.x + 40, g_me.y); if (g_theme) shotB(fmt("99_acid%d_%03d", g_theme, i).c_str()); else shot(fmt("99_acid%d_%03d", g_theme, i).c_str()); crop6(fmt("99_acid%d_%03d_close", g_theme, i).c_str(), ax - 20, ay - 10); }
         }
         int gone = earth0 - count(g_solid); bool rock = true; for (int j = 0; j < WH; j++) rock &= !memcmp(hard->r[j], g_hard.r[j], sizeof g_hard.r[j]); delete hard;
-        LOG("acid: %d drops, %d pixels melted when the spraying ends, %d in all, over after %.1f s, slowest tick %.1f ms", most, at40, gone, end / 60.f, worst / 1000); expect(most >= 100 && at40 < 400 && gone > 1500 && end > 200 && end < 800, "acid sticks, then melts through the ground and stops"); expect(rock, "rock doesn't melt");
+        LOG("acid: %d drops, %d pixels melted after 20 ticks, %d in all, over after %.1f s, slowest tick %.1f ms", most, at40, gone, end / 60.f, worst / 1000); expect(most >= 100 && at40 < 400 && gone > 1500 && end > 200 && end < 800, "acid sticks, then melts through the ground and stops"); expect(rock, "rock doesn't melt");
         // a hollow with a ceiling: it hangs there, drips and lands
         newGame(4); g_en.clear(); g_me.y += 260; g_me.x = 960; for (int k = -3; k <= 3; k++) discRows(g_me.x + k * 24, g_me.y, 44, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); });
         for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 40, g_me.y - 60)); lightDisc(g_me.x + 40, g_me.y - 40, 90); g_wep = W_ACID; int drips = 0;

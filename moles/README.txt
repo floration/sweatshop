@@ -78,7 +78,8 @@ TOOLS
   Health pays for everything. You have 1000. Digging takes 1 for every 10 ticks of removing earth (about 6 a second), every
   shot takes 10 (the Auger too), the Acid Spray 50; the rope and the packer are free. Paying can't kill you: a shot you can't
   afford doesn't fire, and digging is free at 1 health. The numbers are HP_MAX, DIG_STROKE and WCOST in src\draw.h.
-  Acid Spray: one click sprays for half a second. The drops stick to earth, huts and whoever they hit, fizz for a moment, then
+  Acid Spray: one click sprays for half a second in a sweep on the side the mouse is on, from straight down up to 60
+  degrees above level (ARC_UP). The drops stick to earth, huts and whoever they hit, fizz for a moment, then
   melt their way down and drip out of the holes they make, for up to 11 seconds. Rock only makes them run off to the side.
   They don't hurt you (src\acid.h).
 

@@ -7,11 +7,18 @@ static std::vector<Acid> g_acid; static int g_spray;   // ticks of spraying left
 static const int SPRAY = 30, PER_TICK = 6;
 static u32 acidColor(int k) { static const u32 T0[4] = { CREAM, MINT, GREEN, TEAL }; return g_theme ? ACID_PAL[k & 3] : T0[k & 3]; }
 
+// One spray is a sweep on the side the mouse was on when it started: from straight down, past level, to 60 degrees up
+static const float ARC_UP = 60 * PI / 180; static int g_spraySide = 1;
+static float sprayAngle() { float a = lerpf(PI / 2, -ARC_UP, tclamp((SPRAY - g_spray) / (SPRAY - 1.f), 0.f, 1.f)); return g_spraySide > 0 ? a : PI - a; }
+// While it lasts the eyes and the head follow the sweep instead of the mouse; digging and everything else still go by the mouse
+struct SprayAim { float a, x, y; SprayAim() : a(g_aim), x(g_mx), y(g_my) { if (g_spray > 0 && !g_me.dead) { g_aim = wrapAngle(sprayAngle()); g_mx = g_me.x + cosf(g_aim) * 90; g_my = g_me.y + sinf(g_aim) * 90; } } ~SprayAim() { g_aim = a; g_mx = x; g_my = y; } };
+static void startSpray() { g_spray = SPRAY; g_spraySide = cosf(g_aim) >= 0 ? 1 : -1; }
+
 static void sprayTick() {
-    Mole& m = g_me; if (g_spray <= 0 || m.dead) { g_spray = 0; return; } if (g_spray-- % 7 == 0) sfx(S_SPIT, .5f, 1.5f);
+    Mole& m = g_me; if (g_spray <= 0 || m.dead) { g_spray = 0; return; } SprayAim sweep; if (g_spray-- % 7 == 0) sfx(S_SPIT, .5f, 1.5f);
     for (int k = 0; k < PER_TICK && g_acid.size() < 1500; k++) {
-        float a = g_aim, x = m.x + cosf(a) * 8, y = m.y + sinf(a) * 8; if (g_theme) { int i = g_rope.on ? 1 : k & 1; a = muzzle(i, x, y); g_kick[i] = tmax(g_kick[i], .45f); } else if (g_solid.get(fl(x), fl(y))) { x = m.x; y = m.y; }
-        a += rnd(-.13f, .13f); float v = rnd(3.2f, 5.4f); Acid d = {}; d.x = x; d.y = y; d.vx = cosf(a) * v + m.vx * .5f; d.vy = sinf(a) * v; d.on = A_FLY; d.who = -1; d.wait = 25 + (int)rnd(0, 40); d.eat = 11 + (int)rnd(0, 13); d.life = 520 + (int)rnd(0, 160); d.seed = (u8)rnd(0, 255); g_acid.push_back(d);
+        float a = g_aim, x = m.x + cosf(a) * 8, y = m.y + sinf(a) * 8; if (g_theme) { int i = g_rope.on ? 1 : k & 1; muzzle(i, x, y); g_kick[i] = tmax(g_kick[i], .45f); } else if (g_solid.get(fl(x), fl(y))) { x = m.x; y = m.y; }
+        a += rnd(-.07f, .07f); float v = rnd(3.8f, 5.2f); Acid d = {}; d.x = x; d.y = y; d.vx = cosf(a) * v + m.vx * .5f; d.vy = sinf(a) * v; d.on = A_FLY; d.who = -1; d.wait = 25 + (int)rnd(0, 40); d.eat = 11 + (int)rnd(0, 13); d.life = 520 + (int)rnd(0, 160); d.seed = (u8)rnd(0, 255); g_acid.push_back(d);
     }
 }
 static void letGo(Acid& d) { d.on = A_FLY; d.who = -1; d.vx = rnd(-.15f, .15f); d.vy = .1f; d.wait = 3 + (int)rnd(0, 8); }
