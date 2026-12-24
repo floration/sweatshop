@@ -31,7 +31,8 @@ THEMES
   Huts hold four people, who come running out one after the other. They stop shots until they break: nine nails, any
   explosion, or the spider walking into them.
   Bullets, rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
-  The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. Everything in a layer, menus and HUD
+  The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. All of them start in the purple black
+  and wine of the sky, with a tint of their own on top. Everything in a layer, menus and HUD
   included, is drawn in shades 0-7 and gets that layer's colors last. The spider is
   the exception: SPIDER_PAL in the same file, white, two bone tones and nine reds, the same in every layer.
   The sky (src\sky.h) has its own ten colors too, SKY_PAL: nine reds and the white of the crescent moon. Four layers of

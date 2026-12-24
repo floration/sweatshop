@@ -7,19 +7,20 @@
 static int g_theme = 0;
 
 // The palettes of theme 1, from the surface down, each from its darkest color to its lightest. Nothing else decides the
-// colors of a layer, so this table is the only thing to edit.
+// colors of a layer, so this table is the only thing to edit. They all belong to the sky (SKY_PAL in sky.h): the dark half
+// starts in its purple black and passes through wine, and only the tint on top of that changes on the way down.
 static const int ZONES = 10;
 static const uint32_t PAL8[ZONES][8] = {
-    { HX(0x0b090e), HX(0x1b171c), HX(0x302a2b), HX(0x4b423c), HX(0x6e6352), HX(0x988a6c), HX(0xc6b992), HX(0xeae2c4) },   // grave earth
-    { HX(0x0c080d), HX(0x1f151c), HX(0x37272e), HX(0x553f42), HX(0x7a5d56), HX(0xa58470), HX(0xd0b28e), HX(0xf0dfbd) },   // dust and old skin
-    { HX(0x080b07), HX(0x151e10), HX(0x263019), HX(0x3e4722), HX(0x5f642f), HX(0x8c8a44), HX(0xbdb56c), HX(0xe8e0aa) },   // mold
-    { HX(0x100b08), HX(0x251a13), HX(0x3e2d21), HX(0x5f4835), HX(0x886c4e), HX(0xb29873), HX(0xd8c49e), HX(0xf4ebcf) },   // bone meal
-    { HX(0x05090d), HX(0x0d1a20), HX(0x172c32), HX(0x274546), HX(0x40645e), HX(0x6a8c7c), HX(0xa1b89f), HX(0xdae3c8) },   // black water
-    { HX(0x0a0712), HX(0x1a1229), HX(0x2e2242), HX(0x4a3660), HX(0x6e5180), HX(0x9d7ba4), HX(0xcbafc8), HX(0xf0e4e8) },   // bruise
-    { HX(0x0b0909), HX(0x1f1614), HX(0x38241c), HX(0x5b3522), HX(0x874e2b), HX(0xb4733f), HX(0xd6a470), HX(0xf1dfba) },   // rust
-    { HX(0x0c0b05), HX(0x1e1b0b), HX(0x363111), HX(0x565019), HX(0x7e7323), HX(0xaa9b38), HX(0xd4c66a), HX(0xf3ecb8) },   // bile
-    { HX(0x100509), HX(0x280b13), HX(0x46121d), HX(0x6c1f2a), HX(0x98393a), HX(0xc26156), HX(0xe29e82), HX(0xf8dabd) },   // meat
-    { HX(0x330d10), HX(0x4d130f), HX(0x732017), HX(0x992817), HX(0xbf481d), HX(0xd97e16), HX(0xe5be22), HX(0xf2e749) },   // goochie's
+    { HX(0x0a0209), HX(0x190a17), HX(0x2b1524), HX(0x442533), HX(0x664045), HX(0x936860), HX(0xc4a08a), HX(0xf0dcc4) },   // grave earth under a red night
+    { HX(0x0b0207), HX(0x1d0813), HX(0x33101d), HX(0x4f1d28), HX(0x753635), HX(0xa25f50), HX(0xd0977a), HX(0xf3d6b4) },   // dried blood and old skin
+    { HX(0x080408), HX(0x160c14), HX(0x261a1e), HX(0x383026), HX(0x54502f), HX(0x7d7744), HX(0xada468), HX(0xe4d8a4) },   // gangrene
+    { HX(0x0d0309), HX(0x210c15), HX(0x361820), HX(0x502b2f), HX(0x734a44), HX(0xa67e6a), HX(0xdcbd9c), HX(0xf8e8cc) },   // stained bone
+    { HX(0x060311), HX(0x0f0920), HX(0x1c1333), HX(0x2e2148), HX(0x493860), HX(0x745c80), HX(0xac94a8), HX(0xe4d2d4) },   // drowned flesh
+    { HX(0x0a0210), HX(0x1a0720), HX(0x2d0d30), HX(0x45133d), HX(0x66204a), HX(0x96405c), HX(0xcc8488), HX(0xf4d2c8) },   // raw nerve
+    { HX(0x0b0306), HX(0x1d090c), HX(0x341011), HX(0x501a14), HX(0x742a1a), HX(0xa24a2c), HX(0xd08a5c), HX(0xf4d2a8) },   // rust and blood
+    { HX(0x0b0406), HX(0x1c0b0b), HX(0x321a0e), HX(0x4e2f10), HX(0x745014), HX(0xa67c20), HX(0xd4b040), HX(0xf6e69a) },   // bile
+    { HX(0x100208), HX(0x240410), HX(0x3c0921), HX(0x5c0b20), HX(0x7d0f1f), HX(0xb4302e), HX(0xec9074), HX(0xfcdcc0) },   // open meat, the reds of the sky
+    { HX(0x130310), HX(0x270616), HX(0x4a0a1a), HX(0x7d0f1f), HX(0xb4201a), HX(0xe0501a), HX(0xf49a2a), HX(0xffe66e) },   // embers in the dark
 };
 static const char* const ZONE_NAME[ZONES] = { "The Graveyard", "The Catacombs", "The Rot", "The Ossuary", "The Drowned Vault", "The Crystal Nerve", "The Ironworks", "The Sulfur Pits", "The Marrow", "The Furnace" };
 
