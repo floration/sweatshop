@@ -155,7 +155,7 @@ static const Layer LAYER[22] = {
     // theme 1, its ten layers: only the shades of their edges and on the small map. What they look like is in dirt.h
     FILTH, FILTH, FILTH, FILTH, FILTH, FILTH, FILTH, FILTH, FILTH, FILTH,
     { 0, { TK(3), TK(1), TK(5) }, TK(1), {} },   // packed
-    { 0, { TK(3), TK(1), TK(5) }, TK(1), {} },   // rock
+    { 0, { TK(10), TK(9), TK(11) }, TK(1), {} },   // rock, in the accent colors
 };
 static u8 g_lay[WHMAX][WW];   // which of these a pixel belongs to
 static u32 packedB(int x, int y);
@@ -169,11 +169,11 @@ static int zoneHere(float x, float y) { return tclamp(((int)y - ZONE_TOP + g_wob
 static void paintWorld(int camx, int camy) {
     for (int y = 0; y < H; y++) {
         int wy = y + camy, a = tclamp((wy - ZONE_TOP - 130) / ZONE_H, 0, ZONES - 1), b = tclamp((wy - ZONE_TOP + 130) / ZONE_H, 0, ZONES - 1); u32* p = &FB[y * W];
-        if (a == b) for (int x = 0; x < W; x++) p[x] = toPal(p[x], PAL8[a]); else for (int x = 0; x < W; x++) p[x] = toPal(p[x], PAL8[zoneAt(x + camx, wy)]);
+        if (a == b) for (int x = 0; x < W; x++) p[x] = toPal(p[x], a); else for (int x = 0; x < W; x++) p[x] = toPal(p[x], zoneAt(x + camx, wy));
     }
 }
 // ...and whatever was drawn on top of it since: the HUD, menus and the cursor
-static void paintRest(int zone) { if (g_theme) for (u32& c : FB) c = toPal(c, PAL8[zone]); }
+static void paintRest(int zone) { if (g_theme) for (u32& c : FB) c = toPal(c, zone); }
 // Adds packed earth wherever there is room, never spending more than budget pixels. Returns how many were used.
 static int fillCapsule(float ax, float ay, float bx, float by, float r, int budget) {
     int n = 0;
@@ -359,7 +359,7 @@ static void genMap(uint32_t seed) {
     } });
     // a light edge on top of every rock and a dark one below
     for (int y = 2; y < WH - 2; y++) for (int x = 0; x < WW; x++) if (g_hard.get(x, y)) {
-        if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = !g_theme ? LAYER[rock].col[2] : TK(g_cloud[(y * 2) & DM][(x * 2) & DM] > 150 ? 5 : hash2(x, y) & 3 ? 4 : 2);
+        if (!g_hard.get(x, y - 2) || !g_hard.get(x - 1, y - 1)) g_col[y][x] = !g_theme ? LAYER[rock].col[2] : TK(g_cloud[(y * 2) & DM][(x * 2) & DM] > 95 && (hash2(x, y) & 7) ? 11 : 10);
         else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = INK;
     }
     uint32_t caveSeed = s; s ^= 0x5bd1e995; if (!s) s = 1;   // the plants roll their own dice, so changing them leaves the caves alone

@@ -60,9 +60,9 @@ static int dirtShade(int z, int x, int y, bool wall = false) {   // wall: the ba
     if (c < w) { if (!s.vein) return c * 2 < w ? 0 : tmax(0, k - 1); int crust = (g_cloud[(y * 3) & DM][(x * 3 + 60) & DM] < 120) + (g_cloud[(y * 2 + 9) & DM][(x * 2) & DM] < 100) * 2; return c * 5 < w ? tmax(s.vein - crust, 1) : c * 2 < w ? tmax(s.vein - 1 - crust, 0) : tmin(k, 1); }
     return k;
 }
-static int rockShade(int x, int y) {   // broken plates, each tilted its own way
+static int rockShade(int x, int y) {   // broken plates, each tilted its own way, in the accent colors with black between them
     int wx = x * 3 / 4, h = g_slab[y & DM][wx & DM]; float v = .50f + ((g_slabId[y & DM][wx & DM] & 7) - 3.5f) * .045f + (g_cloud[(y * 2) & DM][(x * 2 + 300) & DM] - 128) / 700.f + tclamp((h - g_slab[(y - 2) & DM][((x - 2) * 3 / 4) & DM]) / 420.f, -.3f, .3f);
-    if (h < 34) return 0; if ((hash2(x + 7, y) & 31) == 0) v -= .2f; if (g_crack[(y * 2) & DM][(x * 2) & DM] < 9) v -= .3f; return tclamp((int)floorf(v * 5 + rough(x, y)), 1, 4);
+    if (h < 34) return 0; if ((hash2(x + 7, y) & 31) == 0) v -= .2f; if (g_crack[(y * 2) & DM][(x * 2) & DM] < 9) v -= .3f; return 8 + tclamp((int)floorf(v * 3.4f - .55f + rough(x, y)), 0, 2);
 }
 static u32 packedB(int x, int y) { return TK(tclamp(dirtShade(ZONES, x, y), 1, 4)); }
 

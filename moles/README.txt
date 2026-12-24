@@ -34,7 +34,9 @@ THEMES
   Bullets, rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
   The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. All of them start in the purple black
   and wine of the sky, with a tint of their own on top. Everything in a layer, menus and HUD
-  included, is drawn in shades 0-7 and gets that layer's colors last. The spider is
+  included, is drawn in shades 0-7 and gets that layer's colors last.
+  Rock, which nothing can destroy, has four accent colors of its own in every layer (ACCENT in the same file, shades 8-11),
+  always in a hue that layer's soil doesn't have. Nothing else may use them. The spider is
   the exception: SPIDER_PAL in the same file, white, two bone tones and nine reds, the same in every layer.
   The sky (src\sky.h) has its own ten colors too, SKY_PAL: nine reds and the white of the crescent moon. Four layers of
   clouds, three of land, stars, bats and embers slide past each other at their own speeds; clouds near the moon light up.
