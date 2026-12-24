@@ -179,12 +179,12 @@ ready.then(async ok => {
     for (const id of ids) { const c = blank(136, 168); drawHero(c.getContext('2d'), { [kind]: { t: 'g', id } }); d.append(c); }
     document.body.append(d);
   }
-  if (scene === 'grips') {               // hands close up, six times the size
+  if (scene === 'grips') {               // hilts close up, six times the size (the hands are just below the picture)
     const ids = ['plng', 'self', 'axe', 'bow', 'rod', 'shov', 'l_sword_viking', 'l_dagger_kris', 'l_bigsword_greatsword', 'l_sword_katana'], wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     for (const id of [...ids, 'l_metal_full_plate', 'l_robe_monk']) pic(wornName(id));
     await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start';
-    ids.forEach((id, i) => { const c = blank(136, 168), v = blank(360, 480), g = v.getContext('2d'); drawHero(c.getContext('2d'), { weapon: { t: 'g', id }, ...(i % 3 ? { body: { t: 'g', id: i % 3 > 1 ? 'l_robe_monk' : 'l_metal_full_plate' } } : {}) }); g.imageSmoothingEnabled = false; g.drawImage(c, 16, 60, 60, 80, 0, 0, 360, 480); d.append(v); });
+    ids.forEach((id, i) => { const c = blank(136, 168), v = blank(360, 480), g = v.getContext('2d'); drawHero(c.getContext('2d'), { weapon: { t: 'g', id }, ...(i % 3 ? { body: { t: 'g', id: i % 3 > 1 ? 'l_robe_monk' : 'l_metal_full_plate' } } : {}) }); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 88, 60, 80, 0, 0, 360, 480); d.append(v); });
     document.body.append(d);
   }
   if (scene === 'slots') { dress(); stuff(); SL.sel = 'ring4'; devGo('slots'); toggleDev(true); showBag(); step(5); }
@@ -271,7 +271,7 @@ ready.then(async ok => {
       const old = S.gear, look = gear => { S.gear = gear; showHero(); return $('worn').toDataURL(); }, hat = id => ({ head: makeGear(0, 1, id) });
       const hood = look({}), hats = BASES.filter(b => b.kind === 'head').map(b => look(hat(b.id))), off = look({});
       check('every helmet looks different, without one the skull is bare', hats.length === 4 && new Set([hood, ...hats]).size === 5 && off === hood);
-      check('head changes from before there was a body get smaller with the skull', smallerHead('cone item 0,-24 skull 4,8 behind mask *') === 'cone item 0,-18 skull 3,6 behind mask *');
+      check('head changes from the full body picture get bigger with the skull', biggerHead('cone item 0,-18 skull 3,6 behind mask *') === 'cone item 0,-24 skull 4,8 behind mask *');
       const all = headIds(), round = headLine('x', { ix: -3, iy: 4, x: 5, y: -6, lay: 'front', mask: '12z5z01' });
       check(`every one of ${all.length} helmets has a head setting`, all.every(id => HEADS[id]) && Object.keys(HEADS).every(id => all.includes(id)) && headLine(...readHead(round)) === round);
       const m = new Uint8Array(HEAD_W * HEAD_H).map((_, i) => i % 97 < 40 || i > 1600 ? 1 : 0); check('head masks survive copying', openMask(packMask(m)).join() === m.join() && openMask('*').every(v => v) && packMask(openMask('-')) === '-');

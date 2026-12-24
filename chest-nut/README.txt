@@ -7,7 +7,7 @@ counts them: (101) chest nut, (102) chest nut... Forget about it, keep browsing,
 notice it says (539), go pop them all.
 
 THE SCREEN
-  Left      you, a skeleton from head to foot, wearing your armor, helmet,
+  Left      you, a skeleton down to the belly, wearing your armor, helmet,
             weapon and off hand (tools\avatar.py puts them on): level,
             attributes, bonuses. The tabs with the e-peen
             monument and the brags are hidden for now (nav in src\page.html;

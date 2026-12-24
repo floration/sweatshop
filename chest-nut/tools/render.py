@@ -923,13 +923,13 @@ def fit_cells(things, roots, scale):          # items that stick out of their ce
         room = half - .035 / u; ks = np.minimum(1, 2 * room / (hi - lo)); ks = np.minimum(ks, ks.min() * 1.1)      # squeezed by a tenth at most, or it would shrink too much
         lo, hi = lo * ks, hi * ks; d = np.maximum(-room - lo, 0) - np.maximum(hi - room, 0); root.location += Vector((d[0] * u, d[1] * u, 0)); root.scale = (u * ks[0], u * ks[1], u * ks.min()); done.add(k); print('FIT', k, ks.round(2), d.round(2))
     return done
-def sheet(things, name, dither, scale, WID=1280):
+def sheet(things, name, dither, scale, WID=1280, gap=0):      # gap: more room between the rows, for things that go on below their picture
     global G, IN_CELL, CLAY
     scene_setup(); random.seed(7)
     pad = 24
     x = y = pad; row = 0; at = {}; roots = {}
     for k, (w, h, f) in sorted(things.items(), key=lambda t: -t[1][1]):
-        if x + w + pad > WID: x = pad; y += row + pad; row = 0
+        if x + w + pad > WID: x = pad; y += row + pad + gap; row = 0
         at[k] = (x, y); x += w + pad; row = max(row, h)
     HEI = y + row + pad
     s = bpy.context.scene

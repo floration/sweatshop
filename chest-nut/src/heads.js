@@ -3,9 +3,9 @@
 //   item x,y    moves the helmet from its usual place, in pixels
 //   skull x,y   moves the skull from its usual place
 //   behind      the skull is under the helmet; "opening": only seen in the helmet's black openings; "front": over it
-//   mask        what is hidden of the 36 x 48 skull: - nothing, * everything, else runs of shown, hidden, shown ...
+//   mask        what is hidden of the 48 x 64 skull: - nothing, * everything, else runs of shown, hidden, shown ...
 //               pixels row by row, in base 36; a z is 35 and goes on with the next digit
-const HEADS = {}, HEAD_LAYERS = ['behind', 'opening', 'front'], HEAD_W = 36, HEAD_H = 48, HEAD_X = 68, HEAD_Y = 42;
+const HEADS = {}, HEAD_LAYERS = ['behind', 'opening', 'front'], HEAD_W = 48, HEAD_H = 64, HEAD_X = 68, HEAD_Y = 62;
 function readHead(line) {
   const m = /^(\w+) item (-?\d+),(-?\d+) skull (-?\d+),(-?\d+) (behind|opening|front) mask (\*|-|[0-9a-z]+)$/.exec(line.trim());
   return m && [m[1], { ix: clampHead(m[2]), iy: clampHead(m[3]), x: clampHead(m[4]), y: clampHead(m[5]), lay: m[6], mask: m[7] }];
@@ -30,53 +30,53 @@ function openMask(s, size = HEAD_W * HEAD_H) {
   return a;
 }
 for (const l of `
-l_helmet_bandit_hood item 0,0 skull 0,4 behind mask *
-l_helmet_barbute item 0,0 skull 0,6 opening mask *
-l_helmet_bishop item 0,-18 skull 0,3 behind mask -
+l_helmet_bandit_hood item 0,0 skull 0,5 behind mask *
+l_helmet_barbute item 0,0 skull 0,8 opening mask *
+l_helmet_bishop item 0,-24 skull 0,4 behind mask -
 l_helmet_black_sallet item 0,0 skull 0,0 behind mask *
 l_helmet_bucket_of_spikes item 0,0 skull 0,0 behind mask *
-l_helmet_burgonet item 0,0 skull 0,7 opening mask -
+l_helmet_burgonet item 0,0 skull 0,9 opening mask -
 l_helmet_caged_head item 0,0 skull 0,0 behind mask *
-l_helmet_chain_coif item 0,0 skull 0,3 opening mask -
-l_helmet_conquistador item 0,-16 skull 0,3 behind mask -
-l_helmet_crown item 0,-18 skull 0,3 behind mask -
+l_helmet_chain_coif item 0,0 skull 0,4 opening mask -
+l_helmet_conquistador item 0,-21 skull 0,4 behind mask -
+l_helmet_crown item 0,-24 skull 0,4 behind mask -
 l_helmet_demon_mask item 0,0 skull 0,0 behind mask *
 l_helmet_dragon item 0,0 skull 0,0 behind mask *
 l_helmet_dragon_bone item 0,0 skull 0,0 behind mask *
 l_helmet_executioner_hood item 0,0 skull 0,0 behind mask *
 l_helmet_frog_mouth item 0,0 skull 0,0 behind mask *
-l_helmet_gold_circlet item 0,-16 skull 0,3 behind mask -
+l_helmet_gold_circlet item 0,-21 skull 0,4 behind mask -
 l_helmet_gold_wings item 0,0 skull 0,0 behind mask *
 l_helmet_great_helm item 0,0 skull 0,0 behind mask *
-l_helmet_green_hood item 0,0 skull 0,6 opening mask -
+l_helmet_green_hood item 0,0 skull 0,8 opening mask -
 l_helmet_horned_great_helm item 0,0 skull 0,0 behind mask *
 l_helmet_horned_skull item 0,0 skull 0,0 behind mask *
 l_helmet_iron_mask item 0,0 skull 0,0 behind mask *
 l_helmet_iron_warlord item 0,0 skull 0,0 behind mask *
-l_helmet_kettle_hat item 0,-2 skull 0,6 opening mask -
-l_helmet_laurel_wreath item 0,-10 skull 0,3 front mask -
-l_helmet_leather_cap item 0,-13 skull 0,3 behind mask -
+l_helmet_kettle_hat item 0,-3 skull 0,8 opening mask -
+l_helmet_laurel_wreath item 0,-13 skull 0,4 front mask -
+l_helmet_leather_cap item 0,-17 skull 0,4 behind mask -
 l_helmet_lich_crown item 0,0 skull 0,0 behind mask *
 l_helmet_mail_veil item 0,0 skull 0,0 behind mask *
-l_helmet_nose_guard item 0,0 skull 0,6 opening mask -
-l_helmet_pharaoh item 0,0 skull 0,4 opening mask -
+l_helmet_nose_guard item 0,0 skull 0,8 opening mask -
+l_helmet_pharaoh item 0,0 skull 0,5 opening mask -
 l_helmet_pig_snout item 0,0 skull 0,0 behind mask *
 l_helmet_plague_doctor item 0,0 skull 0,0 behind mask *
-l_helmet_pointed_officer item 0,-15 skull 0,3 behind mask -
+l_helmet_pointed_officer item 0,-20 skull 0,4 behind mask -
 l_helmet_raider_goggles item 0,0 skull 0,0 behind mask *
 l_helmet_ram_horns item 0,0 skull 0,0 behind mask *
 l_helmet_raven_beak item 0,0 skull 0,0 behind mask *
 l_helmet_samurai item 0,0 skull 0,0 behind mask *
-l_helmet_silver_wings item 0,-16 skull 0,3 behind mask -
-l_helmet_spartan item 0,0 skull 0,4 opening mask *
+l_helmet_silver_wings item 0,-21 skull 0,4 behind mask -
+l_helmet_spartan item 0,0 skull 0,5 opening mask *
 l_helmet_stag_antlers item 0,0 skull 0,0 behind mask *
 l_helmet_steel_skull item 0,0 skull 0,0 behind mask *
-l_helmet_thorn_crown item 0,-16 skull 0,3 behind mask -
-l_helmet_tricorn item 0,-18 skull 0,3 behind mask -
-l_helmet_turban item 0,-18 skull 0,3 behind mask -
-l_helmet_visored_knight item 0,-2 skull 0,0 behind mask *
-l_helmet_witch_hat item 0,-20 skull 0,5 behind mask -
-l_helmet_wizard_hat item 0,-20 skull 0,5 behind mask -
+l_helmet_thorn_crown item 0,-21 skull 0,4 behind mask -
+l_helmet_tricorn item 0,-24 skull 0,4 behind mask -
+l_helmet_turban item 0,-24 skull 0,4 behind mask -
+l_helmet_visored_knight item 0,-3 skull 0,0 behind mask *
+l_helmet_witch_hat item 0,-27 skull 0,7 behind mask -
+l_helmet_wizard_hat item 0,-27 skull 0,7 behind mask -
 l_helmet_wolf_pelt item 0,0 skull 0,0 behind mask *
 cone item 0,0 skull 0,0 behind mask *
 buck item 0,0 skull 0,0 behind mask *
@@ -84,14 +84,14 @@ prop item 0,0 skull 0,0 behind mask *
 gogg item 0,0 skull 0,0 behind mask *
 `.split('\n')) { const r = readHead(l); if (r) HEADS[r[0]] = r[1]; }
 
-const HEADS_KEY = 'chestnut.heads2', headEdits = {};      // what was changed in the Head tab, stays in this browser
-function smallerHead(line) {     // changes from before there was a body, for a skull of 48 x 64
+const HEADS_KEY = 'chestnut.heads3', headEdits = {};      // what was changed in the Head tab, stays in this browser
+function biggerHead(line) {      // changes from when the picture showed the whole body, for a skull of 36 x 48
   const r = readHead(line); if (!r) return '';
-  const h = r[1], big = openMask(h.mask, 48 * 64), m = Array.from({ length: HEAD_W * HEAD_H }, (_, i) => big[Math.floor((Math.floor(i / HEAD_W) + 0.5) / 0.75) * 48 + Math.floor((i % HEAD_W + 0.5) / 0.75)]);
-  for (const k of ['ix', 'iy', 'x', 'y']) h[k] = Math.round(h[k] * 0.75);
+  const h = r[1], small = openMask(h.mask, 36 * 48), m = Array.from({ length: HEAD_W * HEAD_H }, (_, i) => small[Math.floor((Math.floor(i / HEAD_W) + 0.5) * 0.75) * 36 + Math.floor((i % HEAD_W + 0.5) * 0.75)]);
+  for (const k of ['ix', 'iy', 'x', 'y']) h[k] = Math.round(h[k] / 0.75);
   return headLine(r[0], { ...h, mask: packMask(m) });
 }
-try { for (const l of JSON.parse(localStorage.getItem(HEADS_KEY)) || (JSON.parse(localStorage.getItem('chestnut.heads')) || []).map(smallerHead)) { const r = readHead(l); if (r) headEdits[r[0]] = r[1]; } } catch {}
+try { for (const l of JSON.parse(localStorage.getItem(HEADS_KEY)) || JSON.parse(localStorage.getItem('chestnut.heads2'))?.map(biggerHead) || JSON.parse(localStorage.getItem('chestnut.heads')) || []) { const r = readHead(l); if (r) headEdits[r[0]] = r[1]; } } catch {}
 const HEAD_REST = { ix: 0, iy: 0, x: 0, y: 0, lay: 'behind', mask: '-' }, headOf = id => headEdits[id] || HEADS[id] || HEAD_REST;
 
 // The black openings of a helmet, without the odd black pixel in its shading
@@ -103,7 +103,7 @@ function openings(im) {
     if (seen[s] || !black(s)) continue;
     const all = [s]; seen[s] = 1;
     for (let k = 0; k < all.length; k++) { const i = all[k], x = i % w; for (const j of [x && i - 1, x < w - 1 && i + 1, i - w, i + w]) if (j > 0 && j < w * h && !seen[j] && black(j)) { seen[j] = 1; all.push(j); } }
-    if (all.length >= 22) for (const i of all) hole[i] = 1;
+    if (all.length >= 40) for (const i of all) hole[i] = 1;
   }
   return hole;
 }
@@ -124,7 +124,7 @@ function headPic(id, h, im) {    // the skull with everything hidden cut away
   if (im.complete) headPics[id] = { key, im, c };
   return c;
 }
-const headSpots = (h, im) => ({ ix: Math.round(68 - im.width / 2) + h.ix, iy: Math.round(45 - im.height / 2) + h.iy, sx: HEAD_X - HEAD_W / 2 + h.x, sy: HEAD_Y - HEAD_H / 2 + h.y });
+const headSpots = (h, im) => ({ ix: Math.round(68 - im.width / 2) + h.ix, iy: Math.round(66 - im.height / 2) + h.iy, sx: HEAD_X - HEAD_W / 2 + h.x, sy: HEAD_Y - HEAD_H / 2 + h.y });
 function drawHead(g, it) {       // skull and helmet, in the portrait's 136 x 168
   const im = pic(wornName(it.id)), h = headOf(it.id), at = headSpots(h, im), skull = () => g.drawImage(headPic(it.id, h, im), at.sx, at.sy);
   if (h.lay === 'behind') skull();
@@ -134,7 +134,7 @@ function drawHead(g, it) {       // skull and helmet, in the portrait's 136 x 16
 
 // ---------------------------------------------------------------- the Head tab
 const headPage = devEl.querySelector('[data-page=head]'), ED = { id: '', mode: 'skull', size: 3, undo: [], worn: '' };
-const ZOOM = 6, VIEW_X = 28, VIEW = 80;                 // the part of the portrait to work on, six times its size
+const ZOOM = 4, VIEW_X = 8, VIEW = 120;                 // the part of the portrait to work on, four times its size
 headPage.innerHTML = `<div class="caps headPick"><button data-step="-1" aria-label="Previous helmet">&lt;</button><select aria-label="Helmet"></select><button data-step="1" aria-label="Next helmet">&gt;</button></div>
   <div class="caps"><button data-mode="skull">Move skull</button><button data-mode="item">Move helmet</button><button data-mode="hide">Hide brush</button><button data-mode="show">Show brush</button></div>
   <canvas width="${VIEW * ZOOM}" height="${VIEW * ZOOM}"></canvas>

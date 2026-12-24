@@ -1,4 +1,5 @@
-# You, from head to foot: the skeleton in the character window and everything it can wear, run by render.py after the monsters.
+# You, from the head to the belly: the skeleton in the character window and everything it can wear, run by render.py after the monsters.
+# The model has hips, legs and hands too, they are just below the picture.
 # "-- me": the skeleton and its hoods, "-- worn": all worn gear, "-- worn_body", "-- worn_head", "-- worn_weapon", "-- worn_off": one kind,
 # "-- w_l_metal_crusader": just that. Pictures: art/me*.png and art/w_<item>.png.
 #
@@ -6,11 +7,11 @@
 # as a hole: where a bone is in front of the piece, the piece is cut away, and the picture of the skeleton underneath shows through.
 # That is how the neck comes out of a collar, the arms out of the sleeves and the fingers close around a grip.
 # Everything is 136 x 168, so it all lies at 0, 0 in the game (drawHero in src/gear.js), apart from helmets: they are placed by src/heads.js.
-ME_W, ME_H, ME_X, ME_Y, ME_S = 136, 168, 68, 90, 26      # size, where the armor's 0, 0 is, pixels for one unit of armor
-ME_HEAD = 24                                             # pixels for one unit of helmet and skull
+ME_W, ME_H, ME_X, ME_Y, ME_S = 136, 168, 68, 142, 50    # size, where the armor's 0, 0 is, pixels for one unit of armor. The picture ends at the belly, the hands are just below it
+ME_HEAD, HEAD_AT = 32, 62                               # pixels for one unit of helmet and skull, how far down the middle of the skull is
 LIFT = 2.9                                               # the soles are this far below the armor's 0, 0
-HANDS = {-1: (-.93, -.74, .34), 1: (.95, -.7, .3)}       # where the fists are, in armor units
-TILT = 9                                                 # how far a weapon leans outward
+HANDS = {-1: (-.93, -.88, .34), 1: (.95, -.88, .3)}      # where the fists are, in armor units
+TILT = 4                                                # how far a weapon leans outward
 
 def Abones():
     global Y0, Y1, YM
@@ -27,7 +28,7 @@ def Abones():
         Zt([(s * .3, 1.94, .02), (s * .17, 1.78, .08), (s * .02, 1.83, .12)], [.08, .06, .05], Y0, .03, **YS); Zb((s * .31, 1.93, .02), .1, Y0, .03, **YS)
     Zt([(0, 2.14, -.02), (0, 1.86, -.06)], [.13, .05], Y1, .04)
     Yleg(-1, (.3, 1.05, .22), (.38, .22, .04), toe=(.12, .36), hip=(.31, 1.9, .02)); Yleg(1, (.42, 1.02, .08), (.52, .2, -.06), toe=(.22, .3), hip=(.31, 1.9, .02))
-    for s, elbow, wrist in ((-1, (-.79, 3.0, -.04), (-.87, 2.36, .18)), (1, (.8, 3.02, -.04), (.89, 2.4, .14))):
+    for s, elbow, wrist in ((-1, (-.79, 3.0, -.04), (-.87, 2.22, .18)), (1, (.8, 3.02, -.04), (.89, 2.22, .14))):
         Yarm(s, elbow, wrist, sh=(.55, 3.76, .0)); x, y, z = HANDS[s]; Yhold((x, y + LIFT, z), None, s, tilt=-s * TILT)
 def bones(hole=True):
     global Zbase
@@ -35,10 +36,6 @@ def bones(hole=True):
     o = bpy.data.objects.new('me', bpy.data.meshes[ZCACHE['me'][0]]); bpy.context.scene.collection.objects.link(o); o.parent = G; o.matrix_basis = At(0, -LIFT, 0); o.is_holdout = hole
 def onme(f, hole=True): return lambda: sub(At((ME_X - ME_W / 2) / PX, (ME_H / 2 - ME_Y) / PX, 0) @ Matrix.Scale(ME_S / PX, 4), lambda: (f(), bones(hole)))
 
-def me_ledge():                                          # what it stands on
-    q = random.Random(4); x = -2.8
-    while x < 2.8: w = q.uniform(.75, 1.25); box(x + w / 2, -LIFT - .06 + q.uniform(-.014, .014), w - .035, .52, 'stone', .4, -.75, .05); x += w
-    box(0, -LIFT - .1, 6, .5, 'black', .3, -.8, 0)
 def me_hood(mat):                                        # for the robes that have one, worn while there is no helmet. The skull is deep inside
     def f():                                             # it ends above the shoulders, so it never hides what the armor has there
         mid, low, top, wide = .34, .8, .62, .47; w = lambda Y: wide * np.where(Y < mid, np.clip(1 - np.abs((Y - mid) / low) ** 1.7, 0, 1), np.sqrt(np.clip(1 - np.abs((Y - mid) / top) ** 1.9, 0, 1)))
@@ -48,9 +45,9 @@ def me_hood(mat):                                        # for the robes that ha
             return np.where(np.abs(X) < w(Y), -9, z)
         relief(hood, mat, -1.2, 1.2, -1.4, 1.8, 60, rough=.03); box(0, .4, 1.1, 1.5, 'black', .02, -.5, 0); ys = mid + np.array([-low * math.cos(t) if t < math.pi / 2 else -top * math.cos(t) for t in np.linspace(0, math.pi, 26)]); side = [(float(w(y)), float(y)) for y in ys]
         path([(x, y, .8 + .3 * max(0, (y - mid) / top) ** 2) for x, y in side + [(-x, y) for x, y in side[::-1]]], .075, mat); skull('bone', 0, .3, .62, .2, nod=10, gape=0)
-    return lambda: sub(At(0, (ME_H / 2 - 42) / PX, 0) @ Matrix.Scale(ME_HEAD / PX, 4) @ At(0, -.3, .9), f)
-ME = {'mebody': (ME_W, ME_H, onme(me_ledge, False)), 'mehood_cultist': (ME_W, ME_H, me_hood('black cloth')), 'mehood_hermit': (ME_W, ME_H, me_hood('gray cloth')),
-      'meskull': (36, 48, lambda: sub(Matrix.Scale(ME_HEAD / PX, 4), lambda: skull('bone', 0, -.06, .88, 0, nod=6, gape=0, bold=False)))}
+    return lambda: sub(At(0, (ME_H / 2 - HEAD_AT) / PX, 0) @ Matrix.Scale(ME_HEAD / PX, 4) @ At(0, -.3, .9), f)
+ME = {'mebody': (ME_W, ME_H, onme(lambda: None, False)), 'mehood_cultist': (ME_W, ME_H, me_hood('black cloth')), 'mehood_hermit': (ME_W, ME_H, me_hood('gray cloth')),
+      'meskull': (48, 64,lambda: sub(Matrix.Scale(ME_HEAD / PX, 4), lambda: skull('bone', 0, -.06, .88, 0, nod=6, gape=0, bold=False)))}
 
 # ---- putting things on
 def longer(y0, k):                                       # everything below y0 is drawn out to k times its length, small ornaments only move along
@@ -82,18 +79,20 @@ for _k in [k for k in WEAR if k.startswith(('l_leather_', 'l_metal_', 'l_robe_')
             keep, hoodie = hoodie, (lambda mat: None); f(); hoodie = keep
         return go
     WORN['body'][_k] = (ME_W, ME_H, _worn())
-for _k in [k for k in WEAR if k.startswith('l_helmet_')] + ['g_cone', 'g_buck', 'g_prop', 'g_gogg']: WORN['head'][_k] = (64, 64, (lambda k=_k: sub(Matrix.Scale(ME_HEAD / PX, 4), dressed(k, hole=False))))
+for _k in [k for k in WEAR if k.startswith('l_helmet_')] + ['g_cone', 'g_buck', 'g_prop', 'g_gogg']: WORN['head'][_k] = (72, 72,(lambda k=_k: sub(Matrix.Scale(ME_HEAD / PX, 4), dressed(k, hole=False))))
 # weapons: where the fist closes on them, how far they have to be turned to stand upright, and their size
 GRIPS = {'dagger': (0, -.6, 0, 1), 'sword': (0, -1.05, 0, 1), 'g_plng': (0, -1.02, 0, 1), 'g_self': (0, -.2, 0, 1.05), 'g_foam': (0, -.95, 0, 1), 'g_bagu': (0, -.72, 90, 1), 'g_shiv': (0, -.74, 45, 1), 'g_bow': (-.42, 0, 0, 1), 'g_axe': (0, -.82, 45, 1), 'g_axe2': (0, -.95, 0, 1), 'g_shov': (0, -.55, 0, 1), 'g_rod': (.3, -1.12, 0, 1)}
+SIZES = {'dagger': 1, 'sword': .88, 'bigsword': .74, 'g_axe': .7, 'g_axe2': .64, 'g_self': .8, 'g_bagu': .8, 'g_bow': .8}      # so they fit into the picture
 def held(k):
-    x, y, turn, s = GRIPS.get(k) or GRIPS.get(k.split('_')[1]) or (0, -1.5, 32, 1); X, Y, Z = HANDS[-1]; out = Rot(180, 'Y') if k in ('g_axe', 'l_dagger_meat_cleaver') else Matrix.Identity(4)
-    return dressed(k, At(X, Y, Z + (-.05 if k == 'l_sword_katana' else .04)) @ Rot(TILT, 'Z') @ out @ Matrix.Scale(s, 4) @ At(-x, -y, 0) @ Rot(turn, 'Z'))
+    x, y, turn, s = GRIPS.get(k) or GRIPS.get(k.split('_')[1]) or (0, -1.5, 32, 1); X, Y, Z = HANDS[-1]; s *= SIZES.get(k) or SIZES.get(k.split('_')[1], .8); out = Rot(180, 'Y') if k in ('g_axe', 'l_dagger_meat_cleaver') else Matrix.Identity(4)
+    X, Y = X + {'g_axe': .3, 'g_axe2': .24, 'g_self': .18, 'g_bagu': .16, 'g_plng': .14}.get(k, .08), Y + .46     # a bit up from the fist, which can't be seen, so the hilt can
+    return dressed(k, At(X, Y, Z +(-.05 if k == 'l_sword_katana' else .04)) @ Rot(TILT, 'Z') @ out @ Matrix.Scale(s, 4) @ At(-x, -y, 0) @ Rot(turn, 'Z'))
 for _k in [k for k in WEAR if k.startswith(('l_dagger_', 'l_sword_', 'l_bigsword_'))] + ['g_' + n for n in 'plng self foam bagu shiv bow axe axe2 shov rod'.split()]: WORN['weapon'][_k] = (ME_W, ME_H, held(_k))
-OFFS = {'large': (1.24, -.72, .86), 'small': (1.2, -.56, .86), 'g_lid': (1.2, -.56, .86), 'g_pizz': (1.2, -.6, .88), 'g_lapt': (1.12, -.56, .72), 'g_door': (1.24, -.72, .84)}      # on the arm: place, size
+OFFS = {'large': (.76, -.12, .66), 'small': (.76, -.02, .68), 'g_lid': (.76, -.02, .68), 'g_pizz': (.76, -.02, .68), 'g_lapt': (.76, -.02, .6), 'g_door': (.74, -.12, .66)}      # on the arm: place, size
 for _k in [k for k in WEAR if k.startswith(('l_smallshield_', 'l_largeshield_'))] + ['g_lid', 'g_pizz', 'g_lapt', 'g_door']:
     x, y, s = OFFS.get(_k) or OFFS[_k.split('_')[1][:5]]; WORN['off'][_k] = (ME_W, ME_H, dressed(_k, At(x, y, 1.1) @ Rot(-3, 'Z') @ Matrix.Scale(s, 4)))
 
 if not WANT or 'me' in WANT: sheet(ME, 'me', .05, lambda k: 1, 700)
 for _g, _all in WORN.items():
     _some = {'w_' + k: v for k, v in _all.items() if not WANT or 'worn' in WANT or 'worn_' + _g in WANT or 'w_' + k in WANT}
-    if _some: sheet(_some, 'worn_' + _g, .045, lambda k: 1)
+    if _some: sheet(_some, 'worn_' + _g, .045, lambda k: 1, gap=0 if _g == 'head' else 130)      # legs and hems go on below the picture
