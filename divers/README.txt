@@ -4,31 +4,30 @@ DIVERS
 A skydiving game in the style of the 32-bit consoles: wobbly snapped vertices, warped affine textures,
 dithered 15-bit colour, 240 lines blown up with big square pixels.
 
-Ride the jump plane to the green light and go. Fall through the line of rings, pull, fly your canopy
-through the gates and flare onto the target. Five drop zones:
+Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
+glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest, take its rings, get
+clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each:
 
-  1 PATCHWORK VALLEY   farmland at noon, light wind, easy rings
-  2 RED MESA           desert at golden hour, gusty, wider lines
-  3 GULL ISLANDS       land on a small island; miss and you swim
-  4 WHITE PEAKS        a high valley, thick cloud, strong wind
-  5 NEON DUSK          the city at sundown, tight rings, rooftops
+  1 PATCHWORK VALLEY   pines over the farms, wide paths, light wind
+  2 RED WALL           an autumn forest under red rock at golden hour
+  3 GULL FJORD         land on the shore; too far and you swim
+  4 WHITE WALL         snow on the pines, narrow paths, strong wind
+  5 NEON DUSK          lanterns in the trees, the city below
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
 
 THE BALANCING ACT
 -----------------
-  In the box position you fall straight down. To get anywhere, hold the left mouse button: he sweeps his
-  arms back, straightens his legs and tracks, up to about 160 km/h across the ground. Speed takes seconds to
-  build and seconds to lose, so let go early and drift into the ring, or spread out (S) to stop sooner.
-  Turning your body doesn't turn your direction of travel at once.
-  Diving (W) falls faster, and every ring is worth more the faster you go through it, but it gives you
-  less time to line up the next one. Out of the door you still have the plane's speed: don't track yet.
-  Rings in a row build a streak multiplier, up to x3. Gold rings are small and worth double.
-  Pull (Space) after the last ring, ideally between 800 and 550 m. Above 62 m/s (223 km/h) the canopy
-  slams open: line twists, no steering for a few seconds, and a penalty. Flare first.
-  Under 220 m above the ground the AAD fires for you, with a big penalty.
-  A short audible altimeter beeps at 1600, 1100 and 800 m.
+  In the box position you fall straight down, and straight down is rock. Hold the left mouse button right after the
+  jump: he sweeps his arms back, straightens his legs and tracks. Speed takes seconds to build, so start early.
+  The slope is always a little steeper than what a good track glides, so you choose: fly flat and get away from it,
+  or put the nose down (mouse down) and skim it. Three paths have rings; cross paths join them. A ring on any path counts,
+  gold ones are small and worth double, the faster you go the more they pay, and rings in a row build up to x3.
+  Under 32 m over the ground every second is worth points. Trees and ground end the jump.
+  A full track glides about 1.1 at best, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
+  After the last ring fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
+  (223 km/h) the canopy slams open: line twists, no steering for a few seconds, and a penalty.
   Under canopy, fly through the pink gates, then land on the target. Hold Space to flare about
   5 m off the ground: too early and you balloon and drop, too late and you hit hard. Full brakes
   (S) is a safe but slower landing.
@@ -44,17 +43,17 @@ CONTROLS
   A / D or Left / Right    spin (freefall) / steer (canopy)
   W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
   S or Down                spread out and slow down (freefall) / brakes (canopy)
-  Space                    jump from the plane, pull, and (hold) flare for landing
+  Space                    jump off the edge, pull, and (hold) flare for landing
   F3                       show the physics: speeds, forces, body angles, wind
   Esc or P                 pause menu (resume, restart jump, settings, quit to menu)
-  R                        retry the zone on the results screen
+  R                        retry the zone, after landing or on the results screen
   F11 or Alt+Enter         fullscreen
   Gamepad (XInput)         left stick spin / dive / slow, RT track, LT slow down, right stick pitch and heading,
                            LB / RB roll, A jump/pull/flare, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
 SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed and which way mouse up pitches.
-They live in divers.cfg and best scores in divers.sav, next to the exe.
+They live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 
 FREEFALL PHYSICS
@@ -121,4 +120,4 @@ diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc, sheets into renders\
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five zones and their terrain), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five mountains, their paths and forests), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

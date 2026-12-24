@@ -106,22 +106,23 @@ static void runShots(Renderer& R, Game& G) {
     }
     int grand = 0;
     for (int lvi = 0; lvi < NLEVELS; lvi++) {
-        G.buildLevel(lvi); G.sel = lvi; G.wantLv = lvi; G.startJump();
-        bool sPlane = false, sFree = false, sRing = false, sCanopy = false, sGate = false, sFlare = false, sLand = false, sRes = false; int frames = 0;
+        G.buildLevel(lvi); G.sel = lvi; G.wantLv = lvi; G.botLine = lvi % LINES; G.startJump();
+        bool sPlane = false, sLow = false, sFree = false, sRing = false, sCanopy = false, sGate = false, sFlare = false, sLand = false, sRes = false; int frames = 0;
         while (frames < 60 * 400) {
             Input in = G.botInput(); Phase before = G.ph; G.update(dt, in); frames++;
             bool doShot = false; char nm[64] = "";
-            if (G.ph == P_PLANE && G.phT > 1.5f && !sPlane) { sPlane = true; doShot = true; snprintf(nm, sizeof nm, "%d_1_plane", lvi + 1); }
-            else if (G.ph == P_FREE && G.jumpT > 9 && !sFree) { sFree = true; doShot = true; snprintf(nm, sizeof nm, "%d_2_freefall", lvi + 1); }
-            else if (G.ph == P_FREE && !sRing && G.alt() < 1700) { sRing = true; doShot = true; snprintf(nm, sizeof nm, "%d_3_rings", lvi + 1); }
+            if (G.ph == P_LEDGE && G.phT > 1.5f && !sPlane) { sPlane = true; doShot = true; snprintf(nm, sizeof nm, "%d_1_ledge", lvi + 1); }
+            else if (G.ph == P_FREE && G.jumpT > 4 && !sFree) { sFree = true; doShot = true; snprintf(nm, sizeof nm, "%d_2_freefall", lvi + 1); }
+            else if (G.ph == P_FREE && !sRing && G.alt() < 1150) { sRing = true; doShot = true; snprintf(nm, sizeof nm, "%d_3_rings", lvi + 1); }
+            else if (G.ph == P_FREE && !sLow && G.alt() < 780) { sLow = true; doShot = true; snprintf(nm, sizeof nm, "%d_3b_low", lvi + 1); }
             else if (G.ph == P_CANOPY && G.phT > 4 && !sCanopy) { sCanopy = true; doShot = true; snprintf(nm, sizeof nm, "%d_4_canopy", lvi + 1); }
-            else if (G.ph == P_CANOPY && G.alt() < 200 && !sGate) { sGate = true; doShot = true; snprintf(nm, sizeof nm, "%d_5_approach", lvi + 1); }
+            else if (G.ph == P_CANOPY && G.alt() < 130 && !sGate) { sGate = true; doShot = true; snprintf(nm, sizeof nm, "%d_5_approach", lvi + 1); }
             else if (G.ph == P_CANOPY && G.agl() < 12 && !sFlare) { sFlare = true; doShot = true; snprintf(nm, sizeof nm, "%d_6_flare", lvi + 1); }
             else if (G.ph == P_LANDED && G.phT > 1.0f && !sLand) { sLand = true; doShot = true; snprintf(nm, sizeof nm, "%d_7_landed", lvi + 1); }
             else if (G.ph == P_RESULTS && G.resT > 4.0f && !sRes) { sRes = true; doShot = true; snprintf(nm, sizeof nm, "%d_8_results", lvi + 1); }
             if (doShot) shot(R, G, fd, nm); else if (frames % 3 == 0) { G.render(fd, dt * 3); R.draw(fd); }
             if (!pump()) return;
-            if (before == P_FREE && G.ph == P_CANOPY) LOG("  level %d: pulled at %.0f m, %.1f m/s, rings %d/%d, t %.1f", lvi + 1, G.pullAlt, G.openSpeed, G.ringsHit, G.nFree, G.jumpT);
+            if (before == P_FREE && G.ph == P_CANOPY) LOG("  level %d: pulled %.0f m over the ground, %.1f m/s, rings %d/%d, t %.1f", lvi + 1, G.pullAlt, G.openSpeed, G.ringsHit, G.nFree, G.jumpT);
             if (sRes) break;
         }
         if (!sRes) LOG("  level %d: did not reach the results (phase %d)", lvi + 1, (int)G.ph);
@@ -168,12 +169,24 @@ static void physTests() {
 }
 // the clay diver in the air: the change to a track pose by pose, a turn, a roll, a dive, the debug display
 static void flightShots(Renderer& R, Game& G) {
-    FrameDesc fd; const float dt = 1.0f / 60; G.buildLevel(0); G.startJump(); G.botOn = true; Input in; memset(&in, 0, sizeof in); G.green = true; G.phT = 3; in.act = true; G.update(dt, in); in.act = false; if (G.ph != P_FREE) { LOG("flight shots: he never jumped"); return; }
+    FrameDesc fd; const float dt = 1.0f / 60; G.buildLevel(0); G.startJump(); G.botOn = true; Input in; memset(&in, 0, sizeof in); G.phT = 3; in.act = true; G.update(dt, in); in.act = false; auto lift = [&]() { G.pos = G.pos + G.world.out * 500 + V(0, 1500, 0); }; lift(); if (G.ph != P_FREE) { LOG("flight shots: he never jumped"); return; }
     auto go = [&](float sec) { for (int i = 0; i < (int)(sec / dt + 0.5f); i++) { G.update(dt, in); in.mx = in.my = 0; G.render(fd, dt); if (i % 4 == 0) R.draw(fd); pump(); } };
     go(11); shot(R, G, fd, "f0_box"); in.track = true; for (int i = 1; i < 6; i++) { go(0.1f); char n[24]; snprintf(n, sizeof n, "f%d_change", i); shot(R, G, fd, n); } go(4); shot(R, G, fd, "f6_track");
     in.mx = 0.7f; go(0.6f); shot(R, G, fd, "f7_turn"); in.roll = 1; go(0.45f); shot(R, G, fd, "f8_roll"); in.roll = 0; G.physShow = true; go(1.5f); shot(R, G, fd, "f9_debug"); G.physShow = false; in.track = false; in.pitch = 1; go(2.5f); shot(R, G, fd, "fa_dive"); in.pitch = 0; go(1.5f); shot(R, G, fd, "fb_let_go");
-    memset(&in, 0, sizeof in); G.startJump(); G.green = true; G.phT = 3; in.act = true; G.update(dt, in); in.act = false; go(9); in.track = true; go(3); in.roll = 1; for (int i = 0; i < 8; i++) { if (i == 5) in.roll = 0, in.track = false; go(0.25f); char n[24]; snprintf(n, sizeof n, "g%d_tumble", i); shot(R, G, fd, n); }
+    memset(&in, 0, sizeof in); G.startJump(); G.phT = 3; in.act = true; G.update(dt, in); in.act = false; lift(); go(9); in.track = true; go(3); in.roll = 1; for (int i = 0; i < 8; i++) { if (i == 5) in.roll = 0, in.track = false; go(0.25f); char n[24]; snprintf(n, sizeof n, "g%d_tumble", i); shot(R, G, fd, n); }
     go(2.5f); shot(R, G, fd, "g8_steady"); in.roll = 1; go(1.2f); in.roll = 0; in.act = true; go(0.1f); in.act = false; go(0.6f); shot(R, G, fd, "g9_pulled_tumbling"); LOG("  pulled while tumbling: twist %.1f, points %d", G.twist, G.openPts);
+}
+
+// the mountains: how the slope runs out next to a full track, and the bot down every path of every zone
+static void cliffTests(Game& G) {
+    LOG("cliffs"); G.botOn = true; const float dt = 1.0f / 60;
+    for (int l = 0; l < NLEVELS; l++) {
+        G.buildLevel(l); const World& w = G.world; if (l == 0) for (float d = 0; d <= D_FOOT; d += 100) LOG("  %4.0f m down: %4.0f m out, slope glides %.2f, a full track %.2f", d, w.outAt(d), d < WALL ? 0.01f : w.glideAt(d), trackGlide(d));
+        for (int k = 0; k < LINES; k++) { G.botLine = k; G.startJump(); int n = 0; float low = 1e9f; while (n++ < 60 * 200 && (G.ph == P_LEDGE || G.ph == P_FREE)) { Input in = G.botInput(); G.update(dt, in); if (G.ph == P_FREE && G.jumpT > 6) low = tmin(low, G.agl()); } float t = G.jumpT, pull = G.pullAlt; bool dead = G.neverPulled; while (n++ < 60 * 300 && G.ph == P_CANOPY) { Input in = G.botInput(); G.update(dt, in); }
+            LOG("  zone %d path %d: rings %d/%d, close %.1f s, lowest %.0f m, %s at %.1f s, %.0f m up; landed %.0f m off, gates %d/%d, sink %.1f%s", l + 1, k, G.ringsHit, G.nFree, G.closeT, low, dead ? "CRASHED" : "pulled", t, pull, G.landDist, G.gatesHit, G.L().gates, G.landSink, !dead && G.crashed ? " CRASHED" : ""); }
+        // doing nothing, only falling, and a track with no steering
+        for (int k = 0; k < 2; k++) { G.startJump(); int n = 0; while (n++ < 60 * 100 && (G.ph == P_LEDGE || G.ph == P_FREE)) { Input in; memset(&in, 0, sizeof in); in.act = G.ph == P_LEDGE && G.phT > 1; in.track = k == 1; G.update(dt, in); } LOG("  zone %d, %s: %.1f s", l + 1, k ? "a full track straight out" : "just falling", G.jumpT); }
+    }
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
@@ -192,7 +205,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.init(0.8f, 0.5f); if (shots) { A.volume = 0; A.musicVol = 0; }
     G.init(&A, &R); if (shots) { A.volume = 0; A.musicVol = 0; }
     if (!shots && G.set.fullscreen) setFullscreen(true);
-    if (shots) { physTests(); runShots(R, G); flightShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
+    if (shots) { physTests(); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;
     while (pump()) {
         QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; dt = clampf(dt, 0, 0.1f);
@@ -204,7 +217,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_click = false; g_mdx = g_mdy = g_wheel = 0; if (g_focus && edge(VK_F3)) G.physShow = !G.physShow;
         Input in = g_focus ? readInput() : Input(); if (!g_focus) { memset(&in, 0, sizeof in); memcpy(g_prev, g_keys, sizeof g_keys); }
         if (!g_focus && G.menu == MN_NONE && G.ph != P_TITLE && G.ph != P_RESULTS) { G.menu = MN_PAUSE; G.pauseSel = 0; }
-        capture(g_focus && !G.viewOn && G.menu == MN_NONE && (G.ph == P_PLANE || G.ph == P_FREE || G.ph == P_CANOPY));
+        capture(g_focus && !G.viewOn && G.menu == MN_NONE && (G.ph == P_LEDGE || G.ph == P_FREE || G.ph == P_CANOPY));
         float sens = 0.0007f * G.set.mouse, flip = G.set.flipY ? -1.0f : 1.0f; in.mx = g_rawx * sens + in.mx * 1.2f * dt; in.my = (-g_rawy * sens + in.my * 1.2f * dt) * flip; g_rawx = g_rawy = 0;
         if (G.viewOn) { vi.steer = in.steer; vi.pitch = in.pitch; vi.spin = in.act; vi.back = in.back; G.viewerTick(dt, vi); G.render(fd, dt); R.draw(fd); acc = 0; Sleep(1); continue; }
         // fixed-step simulation; the edge-triggered inputs only go to the first step
