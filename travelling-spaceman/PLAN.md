@@ -78,10 +78,20 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 6. On metal he drifts, by the same rule as cargo. (now)
 7. A move that's blocked does nothing and takes no time. (now)
 
-**Open**
+**Riding along**
 
-- Does a thing standing on a case ride along when the case moves? Today it doesn't: the case slides out and the thing hangs there.
-  Proposed: it rides along, because ground holds. The 43 levels would have to be solved again to check them.
+[yes] What stands on a thing rides along when that thing moves. (new: today the case slides out and the rider hangs there. The 43
+levels have to be solved again to check them once this is built.)
+
+[?] The details:
+
+- A rider is whatever is held by that thing, on any of its sides, and whatever is held by the rider in turn. You ride like cargo does.
+- Standing next to it isn't riding: each thing is held by one floor only.
+- A stack still counts as one thing to push. "Two in a row" is about what's in front, not what's on top.
+- Going round an edge the whole stack turns with it. A drifting or falling thing takes its riders along.
+- A rider that has no room is left behind, and the thing under it moves on. A low ceiling scrapes the top case off. Left behind,
+  a free rider hangs there and a tied one falls.
+- A rider in front of the push that has no room blocks the push instead, because it's in the way.
 
 ### The blocks [?]
 
