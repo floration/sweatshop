@@ -91,7 +91,7 @@ Rules for them [?]:
 - [?] A second door is visible from the first visit, clearly out of reach, so you remember it when you get the right upgrade.
 - [?] The map shows doors you have seen but not reached, so going back is never a search.
 - One upgrade per planet, from its last customer. The next planets are built with it in mind.
-- These replace the old "samples" idea. Its spring and magnet boots can come back as extra upgrades.
+- These replace the old "samples" idea. Its magnet boots are back as an upgrade: you walk on bare metal, cargo still drifts.
 
 ## Liquids
 
@@ -117,7 +117,51 @@ They cling to every side of a rock, so a river can run right round it. Lava also
 
 - [yes] Each zone has its own special thing and 20 to 30 levels. The Hollow (inside) and Dustfall (blocks that fade) are usbTypeF's.
 - [yes] Larger planets as well as rocks. [?] One zone is one planet, with small rocks as its moons.
-- [?] Two of three planets finished open the next group, and about two thirds of the doors finish a planet, so nobody gets stuck.
+- [?] About two thirds of a planet's doors earn its upgrade. All three upgrades of a group open the next one, so later planets
+  can count on them, and the hardest third of the doors is never in the way.
+
+### Planet by planet [?]
+
+Each one: its rule, the puzzle type that lives there, the liquid, the upgrade it gives, and what that opens on ground you know.
+
+- **Home Street** - no special rule. First deliveries. Gives the **step stool**. Opens: raised doors on Home Street itself, so
+  the very first upgrade shows straight away that going back pays off.
+
+First planets (you have the stool):
+- **The Hollow** - walls become floor, you walk round the inside. Pipes. Gives the **ladder**, which is also how you climb out of the
+  hole to the outside. Opens: the high houses on Home Street, and the outside of the Hollow.
+- **Dustfall** - floor crumbles behind you. Dice, since you can't roll a case back over dust. Gives the **long jump**.
+  Opens: rocks next to Home Street that never had a carpet.
+- **The Comet** - cases slide on ice. Water, with currents, on its sunny side. Gives **strong arms**. Opens: doors blocked by two
+  cases in a row, from Sales School on.
+
+Second planets (plus ladder, long jump, strong arms):
+- **Shadow Side** - sunlit ground burns, you walk in shadows. Shadow pictures. Lava. Gives the **walking sticks**.
+  Opens: the far banks of every river you passed, and a boat-less way across the Comet's water.
+- **Honeycomb** - touching cases stick together. Packing. Goo. Gives **magnet boots**. Opens: the metal rocks on Home Street, which
+  you could only ever drift past.
+- **Wormholes** - in one hole, out of another, turned. Colored light. Gives the **turntable**. Opens: laser, pipe and dice rocks with
+  a second way to line them up.
+
+Third planets (plus sticks, boots, turntable):
+- **Clockwork** - cranks turn slices of the planet. Gears. Acid. Gives **stronger arms** (three in a row).
+- **The Drain** - loose cases fall towards the black hole with each step. Dominoes. Gives the **grapple hook**.
+  Opens: something on nearly every planet, because it's the first time you can pull.
+- **Twin Stars** - two of you, moving together. Balance. Gives no upgrade: the second spaceman is the reward, and a few old rocks
+  have a second carpet where he can stand.
+
+The end:
+- **The Grand Bazaar** - no new rule, everything combined. Your regulars have their stalls here, and their last jobs start here.
+- **Head Office** - one long delivery instead of one hard rock: a package from the Bazaar back along Home Street, across rocks you
+  know from the first hour, to the last door.
+- **After the end** - the hardest moons.
+
+### Going back
+
+- A return trip never takes longer than a minute: from the map you can jump to any carpet you have stood on.
+  Only while carrying a package do you have to go rock by rock.
+- Each new upgrade opens about ten places at once, spread over at least two older areas.
+
 - [?] Ten planets first, about 250 levels on top of the 43. The other zones in ZONES.md wait until those are good.
 
 ## Features for the whole game
