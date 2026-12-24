@@ -30,7 +30,10 @@ CONTROLS
   F                   set the chopping block or the splitter down where you look
   Splitter            look at the round on it and hold the left button: the ram pushes it onto the wedge
   Hold R              sharpen (move the mouse too), or fill the chainsaw's tank, which costs money
-Left-handed swing, mouse speed, sound and the wood view are in the settings. The game saves next to the exe, half-cut
+Left-handed swing, mouse speed, sound, the wood view and the graphics are in the settings. Graphics goes from low to
+ultra and changes at once, without a restart: size of the 3D picture (words stay sharp), smooth edges, shadows, sun
+shafts, how far grass and bushes reach and how far trees keep their detail. High is the look the game was made in; on
+a PC without a graphics card of its own it starts on low. The game saves next to the exe, half-cut
 trees and half-split rounds included. Saves from before trees had to be worked up carry over: what was down counts as
 cleared. Saves from the very first version, with eight trees, keep their settings only and are copied to .sav.old.
 
@@ -118,6 +121,7 @@ bot only does its first 250 strokes for real and then fells a quick copy; a file
   src\game.h       the person, tools, money, saving
   src\draw.h, src\ui.h     drawing the world, words and screens
   src\render.h     Vulkan
+  src\quality.h    what low, medium, high and ultra mean
   src\audio.h      synthesized sound
   src\font_kerf.h  Kerf, the game's own typeface, made of axe cuts
   src\selftest.h, src\tour.h   tests and pictures

@@ -64,7 +64,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN), wh = sh * 3 / 4, ww = tmin(sw * 9 / 10, wh * 16 / 9); RECT r = { 0, 0, ww, wh }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(0, "heartwood", "HEARTWOOD", WS_OVERLAPPEDWINDOW, (sw - ww) / 2, (sh - wh) / 2, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window");
     if (!shots) { RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); }
     G->init(&g_r, shots ? 0 : &g_a, &g_r.font); g_r.init(g_wnd, hi, G->as.all); if (shots) { runTour(*G, g_r, part); vkDeviceWaitIdle(g_r.dev); LOG("shots: done"); ExitProcess(0); }
-    if (!hidden) { snprintf(G->savePath, sizeof G->savePath, "%smee-channel.sav", g_dir); G->load(); } else G->setVol = 0;
+    if (!hidden) { snprintf(G->savePath, sizeof G->savePath, "%smee-channel.sav", g_dir); G->load(); if (!G->gfxSaved && g_r.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) G->setGfx = GFX_LOW; /* never chosen, and the graphics are built into the processor */ } else G->setVol = 0;
     g_a.vol = G->setVol * 0.1f; g_a.init(); g_rng = (u32)GetTickCount() | 1; if (!hidden) { ShowWindow(g_wnd, SW_SHOW); UpdateWindow(g_wnd); } int frames = 0;
     LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
     while (!G->quit) {
@@ -73,7 +73,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         RECT c; GetClientRect(g_wnd, &c); int W = tmax(1L, c.right), H = tmax(1L, c.bottom); G->update(dt, W, H); capture(G->sc == SC_PLAY && g_focus); if (G->wantFull) { G->wantFull = false; setFull(!G->isFull); }
         if (G->in.hit[VK_F12]) { char d[MAX_PATH]; snprintf(d, sizeof d, "%sshots", g_dir); CreateDirectoryA(d, 0); snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sshots\\shot_%u.png", g_dir, (unsigned)GetTickCount()); }
         Input& in = G->in; memset(in.hit, 0, sizeof in.hit); in.lhit = in.rhit = in.moved = false; in.mdx = in.mdy = 0; in.wheel = 0; g_r.frame(G->fi);
-        if (hidden && ++frames == 40) SetWindowPos(g_wnd, 0, 0, 0, 900, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 90) { LOG("window: 90 frames through the swap chain at %d x %d", W, H); break; }
+        if (hidden && frames % 11 == 10) G->setGfx = (G->setGfx + 1) % GFX_COUNT; /* every graphics setting, on the real window, before and after its size changes */ if (hidden && ++frames == 40) SetWindowPos(g_wnd, 0, 0, 0, 900, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 90) { LOG("window: 90 frames through the swap chain at %d x %d", W, H); break; }
     }
     G->save(); capture(false); vkDeviceWaitIdle(g_r.dev); g_a.shutdown(); timeEndPeriod(1); return 0;
 }

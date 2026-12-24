@@ -21,7 +21,7 @@ vec3 sway(Inst q, vec3 wp, float y) { float f = clamp(y, 0, 1), ph = q.a.y * 1.7
 
 float shadowOne(int c, vec3 p, float bias) {
     vec4 h = S.sh[c] * vec4(p, 1); vec2 uv = h.xy * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.004))) || any(greaterThan(uv, vec2(0.996))) || h.z > 1) return -1;
-    float s = 0; vec2 px = vec2(1.0 / 4096.0, 1.0 / 2048.0), b = vec2((uv.x + c) * 0.5, uv.y); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(shadowT, vec3(b + vec2(x, y) * px * 1.2, h.z - bias)); return s / 9;
+    float s = 0; vec2 px = vec2(0.5, 1.0) / S.misc.z, b = vec2((uv.x + c) * 0.5, uv.y); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(shadowT, vec3(b + vec2(x, y) * px * 1.2, h.z - bias)); return s / 9;
 }
-float shadowAt(vec3 p, vec3 n) { float s = shadowOne(0, p + n * 0.015, 0.00004); if (s < 0) { s = shadowOne(1, p + n * 0.12, 0.0005); if (s < 0) s = 0.55; } return s; }
+float shadowAt(vec3 p, vec3 n) { n *= max(1.0, 2048.0 / S.misc.z); /* misc.z: side of a shadow map. Coarser ones need more room */ float s = shadowOne(0, p + n * 0.015, 0.00004); if (s < 0) { s = shadowOne(1, p + n * 0.12, 0.0005); if (s < 0) s = 0.55; } return s; }
 vec3 ambient(vec3 n) { return mix(S.gndC.rgb, S.skyC.rgb, n.y * 0.5 + 0.5); }
