@@ -4,6 +4,7 @@
 // machine guns whose bullets can be seen coming. Some wear jetpacks. They camp around fires and live in huts.
 static const float G_HUMAN = 0.06f, G_LOB = 0.016f;
 static const int MARK = 72;   // ticks the corners around a new rocket or grenade turn: three turns
+static const int HUMAN_DMG = 10;   // times 3 for a rocket, 7 or 4 for a grenade, 1 for a bullet; you have 100 health
 enum { SH_ROCKET, SH_GRENADE, SH_BULLET, SHOTS };
 static int g_swats, g_live[SHOTS], g_bursts;   // shot out of the air; how many are flying; how many machine guns are firing
 
@@ -58,17 +59,17 @@ static bool flyRocket(Shot& s) {   // true when it hits something
     if (--s.jink <= 0) { s.ang += rnd(.5f, 1.3f) * (rnd() < .5f ? -1 : 1); s.jink = 22 + (int)rnd(0, 46); }
     float c = cosf(s.ang), n = sinf(s.ang); if (d > 16) { float t = rayGround(s.x, s.y, c, n, 9); if (t >= 0) { float nx, ny; groundNormal(fl(s.x + c * t), fl(s.y + n * t), nx, ny); s.ang += c * ny - n * nx > 0 ? .15f : -.15f; } }
     float sp = tmin(.35f + s.age * .02f, .85f) * (1 + .4f * sinf(s.age * .11f + s.ph * 3)); s.vx = cosf(s.ang) * sp; s.vy = sinf(s.ang) * sp; s.x += s.vx; s.y += s.vy;
-    if (!m.dead && dist(s.x, s.y, m.x, m.y) < 8) { hurtMe(3); g_shake = tmax(g_shake, 1.5f); return true; }
+    if (!m.dead && dist(s.x, s.y, m.x, m.y) < 8) { hurtMe(3 * HUMAN_DMG); g_shake = tmax(g_shake, 1.5f); return true; }
     return g_solid.get(fl(s.x), fl(s.y));
 }
 static bool flyGrenade(Shot& s) {   // true when it goes off
     Mole& m = g_me; s.vy += G_LOB; float ox = s.x, oy = s.y; s.x += s.vx; s.y += s.vy;
     if (g_solid.get(fl(s.x), fl(s.y))) { float nx, ny; groundNormal(fl(s.x), fl(s.y), nx, ny); s.x = ox; s.y = oy; float v = tmin(0.f, s.vx * nx + s.vy * ny); s.vx = (s.vx - v * nx) * .7f - v * nx * .4f; s.vy = (s.vy - v * ny) * .7f - v * ny * .4f; }
     float d = dist(s.x, s.y, m.x, m.y); if (d > 8.5f && s.life > 1) return false;
-    if (!m.dead && d < 16) { hurtMe(d < 10 ? 7 : 4); g_shake = tmax(g_shake, 2.5f); } return true;
+    if (!m.dead && d < 16) { hurtMe((d < 10 ? 7 : 4) * HUMAN_DMG); g_shake = tmax(g_shake, 2.5f); } return true;
 }
-static bool flyBullet(Shot& s) {   // true when it is gone; bullets only sting and don't dig
-    Mole& m = g_me; for (int k = 0; k < 2; k++) { s.x += s.vx / 2; s.y += s.vy / 2; if (!m.dead && dist(s.x, s.y, m.x, m.y) < 7) { hurtMe(1); return true; } if (g_solid.get(fl(s.x), fl(s.y))) { sparks(s.x - s.vx, s.y - s.vy, 2, CREAM); return true; } } return false;
+static bool flyBullet(Shot& s) {   // true when it is gone; bullets don't dig
+    Mole& m = g_me; for (int k = 0; k < 2; k++) { s.x += s.vx / 2; s.y += s.vy / 2; if (!m.dead && dist(s.x, s.y, m.x, m.y) < 7) { hurtMe(HUMAN_DMG); return true; } if (g_solid.get(fl(s.x), fl(s.y))) { sparks(s.x - s.vx, s.y - s.vy, 2, CREAM); return true; } } return false;
 }
 static void tickShots() {
     size_t n = 0; memset(g_live, 0, sizeof g_live);

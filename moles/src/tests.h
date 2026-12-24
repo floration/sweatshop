@@ -100,7 +100,7 @@ static void spiderTests() {
             runs++; died += g_me.dead; won += !g_caves[c].left; left += g_caves[c].left; hp += g_me.hp; secs += i / 60.f; swat += g_swats;
         }
         if (runs) LOG("layer %d, spider %s: %d caves, cleared %d, died in %d, %d of %d humans left, %.0f hp and %.0f s on average, %d shot down, at most %d in the air, rockets %.2f a tick, slowest tick %.1f ms", z, fight ? "fighting" : "standing", runs, won, died, left, had, hp / runs, secs / runs, swat, most, slow / tmax(1, nshots), worst / 1000);
-        if (fight) expect(swat > 0 && died * 3 <= runs, "their shots can be shot down and a spider that fights lives"); else expect(hp / tmax(1, runs) < 80, "they really attack");
+        if (fight) expect(swat > 0 && died * 2 <= runs, "their shots can be shot down and a spider that fights mostly lives"); else expect(hp / tmax(1, runs) < 80, "they really attack");
     }
     // huts: shot to pieces, blown up, stepped on; whoever was inside is out or dead afterwards
     { int ok = 0, tried = 0, shots = 0; for (int k = 0; k < 3; k++) for (int i = 0; i < 12; i++) {

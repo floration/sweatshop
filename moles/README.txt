@@ -28,8 +28,9 @@ THEMES
   and die when it steps on them. Everything of theirs is slow, to suit their size (src\humans.h):
     Rocketeer    fires homing rockets of one pixel that wobble, kick sideways and loop back. The spider can outrun them
     Grenadier    lobs grenades of one pixel in long slow arcs
-    Gunner       fires bursts of 5 to 8 bullets with a machine gun: straight, faster than rockets, one damage each
+    Gunner       fires bursts of 5 to 8 bullets with a machine gun: straight, faster than rockets
     Jetpacks     some rocketeers and gunners have one; they hover around you and follow you into tunnels
+  Out of your 100 health a rocket takes 30, a grenade 70 (40 from further away) and a bullet 10 (HUMAN_DMG in src\humans.h).
   All their shots blink between two colors. Rockets and grenades also have the four corners of a square around them, which
   turn three times when the shot is new and stay until it goes off.
   F1 opens a dev panel for the shots (src\dev.h): each kind flying in a loop, its two colors and its rate. The settings are
