@@ -3,6 +3,12 @@
 No new levels get built until this is settled. Marks: [yes] decided by usbTypeF, [?] proposed, waiting for an answer.
 Details of every zone are in ZONES.md.
 
+**The test lab** (title screen of the game) has a tiny room for every pair of pieces. usbTypeF answers yes, no or maybe per room, and
+those answers decide the open points below. INTERACTIONS.md lists every room and what happens in it. Pieces that exist only in the lab
+so far, all [?]: snow, thin ice, hot coals, glass floor, rubber, magnetic floor, spring, fan, teleporter, hot sunbeam, ice block,
+honey block, glass block, rubber block, sponge, bomb, barrel, balloon, spiked case. Not in the lab yet: placing the ladder as a bridge,
+putting the stool down, the "one cell higher" view on walking sticks, and shapes beyond the long and the corner block.
+
 ## The rules that never change
 
 [yes] usbTypeF's own list. If an idea breaks one of these, the idea changes, not the rule.

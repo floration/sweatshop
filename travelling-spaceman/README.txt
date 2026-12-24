@@ -77,6 +77,29 @@ CONTROLS
 The trip is saved in travelling-spaceman.sav next to the exe, cargo and all.
 
 
+THE TEST LAB
+------------
+"Test lab" on the title screen is where it gets decided what goes into the game. It has one tiny
+room for every pair of things: every ground, block, machine, tool and light with every other. Each
+room says in a line what happens, you try it, and answer yes, no or maybe, or leave a note. Nothing
+in the lab changes the 43 doors, they still play by the rules above.
+
+  Board            pick a room with the mouse or the arrow keys, Enter opens it, Q and E turn the
+                   page. G switches between only the rooms where something special happens and every
+                   pair. "No" on the Pieces page skips all rooms with that piece
+  Y, N, M          yes, no, maybe. In a room this also goes on to the next one
+  T                write a note
+  H                show me: plays the room by itself
+  WASD, Space      walk and push, jump           X          wait one step
+  F                use the tool, if you have one that is used (hook, long jump, turntable)
+  Z                take a step back              R          start the room over
+  , and .          previous and next room        Esc        back to the board, then to the title
+
+The answers are kept in travelling-spaceman-lab.txt next to the exe. "Copy my answers" puts them on
+the clipboard, ready to paste. INTERACTIONS.md is the whole list to read without playing; every build
+writes it anew by playing all the rooms, so it says what the lab really does.
+
+
 BUILDING
 --------
 Run build.bat. It uses Visual Studio or its Build Tools (found with vswhere), or g++ if there is
@@ -95,7 +118,9 @@ through the real game code and undoes it again. If one island can't be solved, t
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
               what to render: title i00 ... i42 islands homes hidden close walk
-              lost flash fly carpet map pause
+              lost flash fly carpet map pause lab
+              For lab, obj\labrooms.txt lists rooms: "ground/wooden-case/lava 9" is that room after
+              nine steps of its demonstration
 
 
 FILES
@@ -112,4 +137,7 @@ FILES
   src\render.h          Vulkan
   src\audio.h           a small lounge band and all sounds, worked out live
   src\font_satellite.h  "Satellite", the typeface, drawn for this game
+  src\lab_sim.h         the rules of the test lab, apart from sim.h
+  src\lab_rooms.h       builds the lab's rooms, one for each pair
+  src\lab.h             the lab's screens, answers and list
   src\main.cpp          menus, input, self test, screenshots

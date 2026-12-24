@@ -18,6 +18,7 @@ static const vec3 HUES[8] = { { 0.92f, 0.32f, 0.20f }, { 0.10f, 0.55f, 0.56f }, 
 
 struct Scene {
     FrameIn f; float yaw = 0, yawT = 0, pitch = 0.86f, pitchT = 0.86f, dist = 11, distT = 11, time = 0, aspect = 1.78f; vec3 tgt = V(0, 0, 0), cam = V(0, 0, 0), right, upv, backv; bool first = true; Look look = LOOKS[0]; float mapK = 0; std::vector<BeamSeg> beams;
+    vec3 dye = V(1, 1, 1); float small_ = 1;   // for the test lab: colors everything drawn, and the size of the spaceman
     float foreign = 0, away[NISL] = {};   // 1 for everything that isn't on the island (or carpet) the spaceman is on
     // the free camera. flyK: how much of the picture is taken from it (it glides back when it is put away), flyS: the same for haze and cutaways, slower
     bool fly = false; float flyK = 0, flyS = 0, flyV = 7; vec3 fp = V(0, 0, 0), fR = V(1, 0, 0), fU = V(0, 1, 0), fB = V(0, 0, 1), fRef = V(0, 1, 0), fVel = V(0, 0, 0);
@@ -39,12 +40,13 @@ struct Scene {
     static Aff frame(vec3 o, vec3 y, vec3 z) { Aff a = { cross(y, z), y, z, o }; return a; }   // y up, z forward
     static Aff shift(const Aff& a, float x, float y, float z) { return mul(a, moveTo(V(x, y, z))); }
     void draw(const Mesh& m, const Aff& a, vec3 c, float gloss, int kind, vec3 e = V(0, 0, 0), bool blend = false, bool shadow = true) {
+        c = V(c.x * dye.x, c.y * dye.y, c.z * dye.z);
         Inst i = { { { a.x.x, a.y.x, a.z.x, a.o.x }, { a.x.y, a.y.y, a.z.y, a.o.y }, { a.x.z, a.y.z, a.z.z, a.o.z } }, { c.x, c.y, c.z, gloss }, { (float)(kind + 32 * whole) + foreign * 0.9f, e.x, e.y, e.z } }; Cmd k = { blend ? P_BLEND : P_SOLID, m.first, m.count, (u32)f.inst.size(), shadow && !blend && foreign < 0.5f }; f.inst.push_back(i); f.cmd.push_back(k);
     }
     void part(int m, const Aff& a, float x, float y, float z, vec3 c, float gloss = 0, int kind = K_PLAIN, float em = 0) { draw(g_mesh[m], scaled(a, x, y, z), c, gloss, kind, V(em, 0, 0)); }
 
     void spaceman(vec3 mid, vec3 up, vec3 fwd, float walk, bool moving, bool floating, bool pushing) {
-        const float s = 0.92f; Aff B = frame(mid - up * 0.5f, up, fwd); B = scaled(B, s, s, s); const vec3 suit = V(0.93f, 0.89f, 0.80f), trim = V(0.92f, 0.34f, 0.14f), dark = V(0.12f, 0.11f, 0.20f), pack = V(0.12f, 0.50f, 0.52f), hat = V(0.36f, 0.20f, 0.14f), brass = V(0.98f, 0.72f, 0.28f);
+        const float s = 0.92f * small_; Aff B = frame(mid - up * 0.5f, up, fwd); B = scaled(B, s, s, s); const vec3 suit = V(0.93f, 0.89f, 0.80f), trim = V(0.92f, 0.34f, 0.14f), dark = V(0.12f, 0.11f, 0.20f), pack = V(0.12f, 0.50f, 0.52f), hat = V(0.36f, 0.20f, 0.14f), brass = V(0.98f, 0.72f, 0.28f);
         const float sw = moving && !floating ? sinf(walk * 2 * PI) : 0, bob = moving && !floating ? fabsf(sinf(walk * 2 * PI)) * 0.04f : 0.012f * sinf(time * 2.2f); if (floating) { B = shift(B, 0, 0.10f, 0); B = mul(B, spinX(0.35f)); } B = shift(B, 0, bob, 0);
         for (int k = -1; k <= 1; k += 2) { // legs
             Aff L = mul(shift(B, k * 0.125f, 0.36f, 0), spinX(floating ? -0.5f + k * 0.35f : -k * sw * 0.7f)); part(M_RBOX, shift(L, 0, -0.12f, 0), 0.17f, 0.28f, 0.19f, suit, 0.05f, K_FIG); part(M_RBOX, shift(L, 0, -0.29f, 0.035f), 0.20f, 0.13f, 0.30f, trim, 0.2f, K_FIG); }
