@@ -28,6 +28,8 @@ THEMES
   Bullets, rockets and grenades can be shot down with any weapon or swatted with the claws. One that goes off beside humans kills them.
   The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. Everything in a layer, menus and HUD
   included, is drawn in shades 0-7 and gets that layer's colors last. The spider's white is the one color outside them.
+  Fonts: Unbalanced for the mole hill, Double Homicide for the skull spider, both 16px without smoothing (initFont in
+  src\draw.h). They are baked in from assets\ by build.bat; delete src\font_*.inc to bake them again.
 
 CONTROLS
   A D               walk

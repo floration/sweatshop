@@ -16,6 +16,9 @@ if not exist src\spv\blit.vert.inc copy /y ..\nooper\src\spv\blit.* src\spv\ >nu
 rem The font is Unbalanced (from goochie), baked into the exe
 if not exist assets\unbalanced.ttf copy /y uploads\Unbalanced.ttf assets\unbalanced.ttf >nul
 if not exist src\font_unbalanced.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_unbalanced.inc', ([IO.File]::ReadAllBytes('assets\unbalanced.ttf') -join ','))"
+rem The skull spider theme has its own font: Double Homicide (from goochie)
+if not exist assets\doublehomicide.ttf copy /y uploads\DoubleHomicide.ttf assets\doublehomicide.ttf >nul
+if not exist src\font_doublehomicide.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_doublehomicide.inc', ([IO.File]::ReadAllBytes('assets\doublehomicide.ttf') -join ','))"
 if exist assets\determination.ttf del assets\determination.ttf
 if exist src\font_determination.inc del src\font_determination.inc
 set "GLSLC="

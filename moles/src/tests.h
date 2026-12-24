@@ -120,6 +120,11 @@ static int runTests() {
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());
       expect(miss.empty() && g_pf.base - g_pf.top == 7, "font loaded, complete, capitals 8 pixels tall");
       for (int i = 0; i < W * H; i++) FB[i] = INK; const char* L[] = { "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789 .,:;!?'\"()+-/%&", "Something lives in here...", "Dark patches in the ground are caves." }; for (int i = 0; i < 5; i++) text(8, 12 + i * 24, L[i], WHITE); writePNG("test_results/51_font.png", 0, 0, 320, 132, 4); }
+    // the spider's font
+    { g_theme = 1; bool all = true; int wide = 0; for (int c = 1; c < 95; c++) { bool any = false; for (u32 r : g_pf.rows[c]) any |= r != 0; all &= g_pf.has[c] && any; }
+      for (int w = 0; w < WEAPONS; w++) wide = tmax(wide, textW(WNAME_B[w])); LOG("spider font: capitals %d tall, widest weapon name %d, title %d", g_pf.base - g_pf.top + 1, wide, textW("SPIDER", 6)); expect(all && textW("SPIDER", 6) < W, "spider font loaded and complete");
+      for (int i = 0; i < W * H; i++) FB[i] = INK; text(4, 6, "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 .,:;!?'\"()+-/%&", WHITE); text(4, 26, "abcdefghijklmnopqrstuvwxyz", WHITE); textO(W / 2, 50, "How to play", YELLOW, 2); titleBars(W / 2, 90, "Paused", 3, 0); textO(W / 2, 150, "Dust to dust", PINK, 3); titleBars(W / 2, 210, "SPIDER", 6, 0);
+      writePNG("test_results/52_font_spider.png", 0, 0, W, H, 2); g_theme = 0; }
     double t = nowUs(); newGame(4); LOG("map made in %.0f ms: %d caves, %d enemies, %d crates, %d worms", (nowUs() - t) / 1000, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
     // the bitmap operations against one-pixel-at-a-time versions
     static Mask ref; uint32_t s = 99; bool okDisc = true, okCap = true, okRead = true, okBody = true;

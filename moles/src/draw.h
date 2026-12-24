@@ -3,12 +3,16 @@
 static const u8 FONT_TTF[] = {
 #include "font_unbalanced.inc"
 };
+static const u8 FONT_TTF_B[] = {
+#include "font_doublehomicide.inc"
+};
 
-// ---- font: Unbalanced at its 16px base size, no smoothing ----
+// ---- fonts: one per theme, no smoothing. The mole hill has Unbalanced, the skull spider Double Homicide. Both are pixel fonts with a 16px base size ----
 struct PixFont { int h, top, base; int adv[95]; bool has[95]; u32 rows[95][32]; };   // top, base: first and last row of the capitals
-static PixFont g_pf;
-static void initFont() {
-    const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+static PixFont g_fonts[2];
+#define g_pf g_fonts[g_theme]
+static void loadFont(PixFont& g_font, const u8* d, size_t N, int px) {
+    g_font = PixFont();
     auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
     wchar_t face[64] = { 0 }; u32 nt = be16(4);
     for (u32 i = 0; i < nt; i++) {
@@ -20,46 +24,48 @@ static void initFont() {
             else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
         }
     }
-    DWORD nf = 0; AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf);
-    HFONT f = CreateFontW(-16,0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+    DWORD nf = 0; HANDLE res = AddFontMemResourceEx((void*)d, (DWORD)N, 0, &nf);
+    HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
     HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) return;
     HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, 0); SetBkMode(dc, OPAQUE);
-    TEXTMETRICW tm; GetTextMetricsW(dc, &tm); g_pf.h = tmin((int)tm.tmHeight, 32); g_pf.top = 99;
+    TEXTMETRICW tm; GetTextMetricsW(dc, &tm); g_font.h = tmin((int)tm.tmHeight, 32); g_font.top = 99;
     for (int c = 0; c < 95; c++) {
         memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); int right = 0;
-        for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (((u32*)bits)[y * 64 + x] & 0xFFFFFF) { m |= 1u << x; right = tmax(right, x + 1); } g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { g_pf.top = tmin(g_pf.top, y); g_pf.base = y; } }
-        WORD gi = 0; GetGlyphIndicesW(dc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS); g_pf.has[c] = gi != 0xFFFF;
-        g_pf.adv[c] = tmin(tmax((int)sz.cx, right ? right + 1 : 0), 32);
+        for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (((u32*)bits)[y * 64 + x] & 0xFFFFFF) { m |= 1u << x; right = tmax(right, x + 1); } g_font.rows[c][y] = m; if (c == 'H' - 32 && m) { g_font.top = tmin(g_font.top, y); g_font.base = y; } }
+        WORD gi = 0; GetGlyphIndicesW(dc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS); g_font.has[c] = gi != 0xFFFF;
+        g_font.adv[c] = tmin(tmax((int)sz.cx, right ? right + 1 : 0), 32);
     }
-    SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+    SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc); if (res) RemoveFontMemResourceEx(res);
 }
+static void initFont() { loadFont(g_fonts[0], FONT_TTF, sizeof FONT_TTF, 16); loadFont(g_fonts[1], FONT_TTF_B, sizeof FONT_TTF_B, 16); }
 static inline int fl0(float v) { return (int)floorf(v); }
-static int textW(const char* s, int k = 1) { int w = 0; for (; *s; s++) if (*s >= 32 && *s < 127) w += g_pf.adv[*s - 32]; return tmax(0, w - 1) * k; }
+static int textW(const char* s, int k = 1) { const PixFont& f = g_pf; int w = 0; for (; *s; s++) if (*s >= 32 && *s < 127) w += f.adv[*s - 32]; return tmax(0, w - 1) * k; }
 static void glyphs(int x, int y, const char* s, u32 c, int k) {
-    y -= g_pf.top * k;
+    const PixFont& f = g_pf; y -= f.top * k;
     for (; *s; s++) {
         if (*s < 32 || *s > 126) continue; int ch = *s - 32;
-        for (int r = 0; r < g_pf.h; r++) for (u32 m = g_pf.rows[ch][r]; m; m &= m - 1) { int i = ctz(m); if (k == 1) pset(x + i, y + r, c); else rectFill(x + i * k, y + r * k, k, k, c); }
-        x += g_pf.adv[ch] * k;
+        for (int r = 0; r < f.h; r++) for (u32 m = f.rows[ch][r]; m; m &= m - 1) { int i = ctz(m); if (k == 1) pset(x + i, y + r, c); else rectFill(x + i * k, y + r * k, k, k, c); }
+        x += f.adv[ch] * k;
     }
 }
-// y is the top of the capitals, which are 9 pixels tall
+// y is the top of the capitals, which are 8 pixels tall in Unbalanced and 11 in Double Homicide
 static void text(int x, int y, const char* s, u32 c, int k = 1) { glyphs(x + k, y + k, s, INK, k); glyphs(x, y, s, c, k); }
 static void textC(int cx, int y, const char* s, u32 c, int k = 1) { text(cx - textW(s, k) / 2, y, s, c, k); }
 // text over the world gets an outline all the way round
 static void textO(int cx, int y, const char* s, u32 c, int k = 1) {
-    int x = cx - textW(s, k) / 2; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) glyphs(x + i * k, y + j * k, s, INK, k);
+    int x = cx - textW(s, k) / 2, o = g_theme ? (k + 1) / 2 : k;   // a full pixel of outline would close the gaps in Double Homicide's big letters
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) glyphs(x + i * o, y + j * o, s, INK, k);
     glyphs(x, y, s, c, k);
 }
 // the big title: the letters are windows onto a stack of color bars that keeps rolling, one color per scanline pair
 static void titleBars(int cx, int y, const char* s, int k, float time) {
     static const u32 BAR[16] = { WHITE, YELLOW, YELLOW, CREAM, PEACH, PEACH, PINK, ROSE, ORCHID, PURPLE, INDIGO, BLUE, AZURE, SKY, CYAN, CYAN };
-    int x = cx - textW(s, k) / 2; textO(cx, y, s, INK, k); glyphs(x + k, y + k, s, INK, k); y -= g_pf.top * k;
+    int x = cx - textW(s, k) / 2; textO(cx, y, s, INK, k); glyphs(x + k, y + k, s, INK, k); const PixFont& f = g_pf; y -= f.top * k;
     for (; *s; s++) {
         int ch = *s - 32; if (ch < 0 || ch > 94) continue;
-        for (int r = 0; r < g_pf.h * k; r++) { u32 c = BAR[(r / 2 + (int)(time * 7)) & 15]; for (u32 m = g_pf.rows[ch][r / k]; m; m &= m - 1) rectFill(x + ctz(m) * k, y + r, k, 1, c); }
-        x += g_pf.adv[ch] * k;
+        for (int r = 0; r < f.h * k; r++) { u32 c = BAR[(r / 2 + (int)(time * 7)) & 15]; for (u32 m = f.rows[ch][r / k]; m; m &= m - 1) rectFill(x + ctz(m) * k, y + r, k, 1, c); }
+        x += f.adv[ch] * k;
     }
 }
 
