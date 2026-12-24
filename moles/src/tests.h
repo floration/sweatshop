@@ -176,6 +176,7 @@ static void spiderTests() {
 
 static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
+    expect(g_theme == 1 && g_hero == 0, "the game starts as the skull spider"); g_theme = 0;   // the mole hill is tested first
     // "light" written in obj\autotest: only the light on the graves, which takes seconds instead of minutes
     if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
     // the font: which characters it has, and every one of them big enough to read

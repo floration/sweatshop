@@ -4,7 +4,7 @@
 //   1  SPIDER  a white mechanical spider with a human skull for a body, in a shaft ten layers deep, 8 colors per layer
 #include <thread>
 #include <atomic>
-static int g_theme = 0, g_hero = 0;   // g_hero, in theme 1: 0 the skull spider, 1 the centipede
+static int g_theme = 1, g_hero = 0;   // the game starts in theme 1. g_hero, in theme 1: 0 the skull spider, 1 the centipede
 
 // The palettes of theme 1, from the surface down, each from its darkest color to its lightest. Nothing else decides the
 // colors of a layer, so this table is the only thing to edit. They all belong to the sky (SKY_PAL in sky.h): the dark half

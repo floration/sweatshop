@@ -7,7 +7,7 @@ Single player, real time. Windows, raw C++17 and Vulkan, no libraries. Run moles
 
 THEMES
   The Theme button in the main menu switches between the two (and starts a new map). Same controls, weapons and digging in
-  both; the look, the names, the map and what lives in the caves differ.
+  both; the look, the names, the map and what lives in the caves differ. The game starts in the graveyard.
     Mole hill      the original: 1920x1536 pixels, 22 colors, 34 caves.
     Graveyard      you are a skull spider or a centipede, in a graveyard over 1920x8192 pixels of ground with about
                    80 huge caves. Ten layers, each with its own soil, buried things and 8 colors:
