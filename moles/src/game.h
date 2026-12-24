@@ -475,7 +475,8 @@ static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, INK); rect
 static void drawWorld(float time) {
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
     if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
-    drawGround(sx, sy, time);
+    bool night = g_theme && sy < LITH; if (night) readSky();
+    drawGround(sx, sy, time); if (night) moonlight(sx, sy);
     for (auto& g : g_grubs) if (!g.gone && (g.loose || g_seeAll || !g_dark.get(fl(g.x), fl(g.y))) && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) drawWorm(g.x - sx, g.y - sy, hash2(fl(g.x), 3) & 1 ? 1 : -1, time + (hash2(fl(g.x), 9) & 255) * 0.1f, g.heal > 20 ? 1.35f : g.heal < 20 ? 0.8f : 1);
     for (auto& c : g_camps) if (!fogged(c.x, c.y) && fabsf(c.x - sx - W / 2) < W / 2 + 20 && fabsf(c.y - sy - H / 2) < H / 2 + 20) drawCamp(c.x - sx, c.y - sy, time);
     for (size_t i = 0; i < g_huts.size(); i++) { const Hut& h = g_huts[i]; if (h.hp <= 0 || fogged(h.x, h.y) || fabsf(h.x - sx - W / 2) > W / 2 + 20 || fabsf(h.y - sy - H / 2) > H / 2 + 30) continue; bool lit = false; for (auto& e : g_en) lit |= e.hut == (int)i + 1; drawHut(h, fl(h.x) - sx, fl(h.y) - sy, time + i, lit, true); }

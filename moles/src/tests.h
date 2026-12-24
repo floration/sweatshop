@@ -38,6 +38,15 @@ static void shotB(const char* name, bool hud = true, int scale = 2) {
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) g_offB++; }
     if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
 }
+// the light of the sky on the graves: pictures along the whole hill, and whether it comes from where the moon is
+static void lightTests() {
+    newGame(4); g_me.dead = true; for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); shotB(fmt("75_surface%d", k).c_str(), false); static u32 keep[H * W]; memcpy(keep, FB, sizeof keep);
+        for (int n = 0; n < 2; n++) { for (int y = 0; y < 180; y++) for (int x = 0; x < 320; x++) FB[y * W + x] = keep[(y + 25) * W + x + n * 320]; writePNG(fmt("test_results/96_light%d.png", k * 2 + n).c_str(), 0, 0, 320, 180, 4); } }
+    // one tall stone, seen with the moon to its right and then to its left: the pale side has to change
+    int px = 0; for (int x : g_plants) if (x > 700 && x < 1200 && !px) px = x; int side[2][2] = {}; for (int s = 0; s < 2; s++) { g_camX = px - (s ? 600.f : 60.f); g_camY = g_surf[px] - 220.f; drawWorld(0); int cx = px - g_scrX; for (int y = 0; y < H; y++) for (int x = cx - 40; x <= cx + 39; x++) { int wx = x + g_scrX, wy = y + g_scrY; if (wx < 1 || x < 0 || x >= W || wy >= g_surf[wx] || !g_solid.get(wx, wy)) continue; u32 c = FB[y * W + x]; if (c != SPIDER_PAL[0] && c != SPIDER_PAL[1] && c != SPIDER_PAL[2]) continue; if (!g_solid.get(wx - 1, wy)) side[s][0]++; if (!g_solid.get(wx + 1, wy)) side[s][1]++; } }
+    LOG("pale edge pixels, left and right: %d %d with the moon on the right, %d %d with it on the left", side[0][0], side[0][1], side[1][0], side[1][1]); expect(side[0][1] > side[0][0] && side[1][0] > side[1][1], "the rim light is on the side of the moon");
+    snapCam(980, 300); double a = nowUs(); for (int i = 0; i < 50; i++) { drawSky(g_scrX, g_scrY, 0); readSky(); } double b = nowUs(); for (int i = 0; i < 50; i++) { drawSky(g_scrX, g_scrY, 0); } double c = nowUs(); for (int i = 0; i < 50; i++) moonlight(g_scrX, g_scrY); LOG("lighting the graves: %.2f ms", ((b - a) - (c - b) + (nowUs() - c)) / 50000); g_me.dead = false;
+}
 static void spiderTests() {
     LOG("---- theme: skull spider ----"); g_theme = 1; g_seeAll = false; double t = nowUs(); newGame(4); double gen = (nowUs() - t) / 1000;
     LOG("map of %d x %d made in %.0f ms: %d caves, %d enemies, %d coffins, %d souls", WW, WH, gen, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
@@ -109,6 +118,7 @@ static void spiderTests() {
         g_me.dead = true; shotB("91_tmp", false); g_me.dead = false; for (int y = 0; y < 180; y++) for (int x = 0; x < 128; x++) sheet[(z / 5 * 180 + y) * W + z % 5 * 128 + x] = FB[(y + 90) * W + x + 256]; } memcpy(FB, sheet, sizeof sheet); writePNG("test_results/92_rock.png", 0, 0, W, H, 2);
       int wrong = 0, bare = 0; for (int y = 0; y < WH; y++) for (int x = 0; x < WW; x++) if (g_solid.get(x, y)) { u32 c = g_col[y][x]; bool acc = c >> 24 == 0xFE && (c & 15) > 7, hard = g_hard.get(x, y); wrong += acc && !hard; bare += hard && g_lay[y][x] != L_ROCK_B; } LOG("accent colors on %d pixels that aren't rock, %d of rock without them", wrong, bare); expect(!wrong && !bare, "rock has the accent colors to itself"); }
     for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); g_me.dead = true; shotB(fmt("75_surface%d", k).c_str(), false); if (k == 1) { writePNG("test_results/90_skulls0.png", 0, 45, 160, 90, 6); writePNG("test_results/90_skulls1.png", 470, 130, 170, 90, 6); } g_me.dead = false; }
+    lightTests(); newGame(4);
     // one of each of the big horrors, three sheets
     for (int n = 0; n < 3; n++) { static u32 sheet[H * W]; memset(sheet, 0, sizeof sheet); for (int k = 0; k < DREADS; k++) { int skip = n * 5; const Spot* at = nullptr; for (auto& d : g_dread) if (d.kind == k && d.x > 330 && d.x < WW - 330 && g_solid.countBox((int)d.x - 32, (int)d.y - 24, 64, 48) > 2900 && skip-- >= 0) { at = &d; if (skip < 0) break; }
         if (!at) continue; snapCam(at->x, at->y); g_me.dead = true; shotB("91_tmp", false); g_me.dead = false; for (int y = 0; y < 180; y++) for (int x = 0; x < 160; x++) sheet[(k / 4 * 180 + y) * W + k % 4 * 160 + x] = FB[(y + 90) * W + x + 240]; } memcpy(FB, sheet, sizeof sheet); writePNG(fmt("test_results/91_dread%d.png", n).c_str(), 0, 0, W, H, 2); }
@@ -161,6 +171,8 @@ static void spiderTests() {
 
 static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
+    // "light" written in obj\autotest: only the light on the graves, which takes seconds instead of minutes
+    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
     // the font: which characters it has, and every one of them big enough to read
     { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());

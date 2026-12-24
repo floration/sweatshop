@@ -1,9 +1,13 @@
 #pragma once
 // Giant carrots and mushrooms. Each is drawn on a small canvas of its own (shaded from the upper left, colors dithered
 // along a ramp, ink outline) and then stamped into the ground as solid pixels.
+// theme 1 also keeps which way every pixel above the ground faces, for moonlight.h: x, y and how open it lies, a byte each. 0: unknown
+static const int LITH = 480; static u32 g_nrm[LITH][WW];
+static inline u32 packN(float nx, float ny, float ao) { return (u32)tclamp((int)(nx * 127 + 128.5f), 0, 255) << 16 | (u32)tclamp((int)(ny * 127 + 128.5f), 0, 255) << 8 | (u32)tclamp((int)(ao * 255), 1, 255); }
 struct Canvas {
-    int w, h; std::vector<u32> c; std::vector<u8> lay;
-    Canvas(int W_, int H_) : w(W_), h(H_), c(W_ * H_, 0), lay(W_ * H_, 0) {}
+    int w, h; std::vector<u32> c, n; std::vector<u8> lay;
+    Canvas(int W_, int H_) : w(W_), h(H_), c(W_ * H_, 0), n(W_ * H_, 0), lay(W_ * H_, 0) {}
+    void face(int x, int y, u32 v) { if (in(x, y)) n[y * w + x] = v; }
     bool in(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
     void set(int x, int y, u32 col, int l) { if (in(x, y)) { c[y * w + x] = col; lay[y * w + x] = (u8)l; } }
     // every empty pixel touching one of layer l becomes the outline
@@ -18,7 +22,7 @@ struct Canvas {
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (c[y * w + x]) {
             int u = x + x0, v = y + y0; if ((unsigned)u >= (unsigned)WW || (unsigned)v >= (unsigned)WH) continue;
             if (standing && v >= g_surf[u] + (int)(hash2(u, 8) & 1)) continue;   // the grass grows in front of its foot
-            g_solid.set(u, v); g_hard.r[v][(u >> 6) + 1] &= ~(1ull << (u & 63)); g_col[v][u] = c[y * w + x]; g_lay[v][u] = lay[y * w + x];
+            g_solid.set(u, v); g_hard.r[v][(u >> 6) + 1] &= ~(1ull << (u & 63)); g_col[v][u] = c[y * w + x]; g_lay[v][u] = lay[y * w + x]; if (v < LITH) g_nrm[v][u] = n[y * w + x];
         }
     }
 };

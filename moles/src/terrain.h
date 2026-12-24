@@ -308,7 +308,7 @@ static int g_surf[WW];
 static void genMap(uint32_t seed) {
     WH = g_theme ? WHMAX : 1536; const int rock = g_theme ? L_ROCK_B : L_ROCK;
     g_mapSeed = seed; uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
-    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear(); g_plants.clear();
+    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear(); g_plants.clear(); memset(g_nrm, 0, sizeof g_nrm);
     // Floyd-Steinberg over the whole map in bands of 1536 rows, one row of carried error at a time
     memset(g_diffuse, 0, sizeof g_diffuse);
     if (g_theme) { makeDirt(); makeRelics(); } else par((WH + 1535) / 1536, [&](int band) { float err[2][WW + 2]; memset(err, 0, sizeof err);

@@ -45,6 +45,9 @@ THEMES
   the exception: SPIDER_PAL in the same file, white, two bone tones and nine reds, the same in every layer.
   The sky (src\sky.h) has its own ten colors too, SKY_PAL: nine reds and the white of the crescent moon. Four layers of
   clouds, three of land, stars, bats and embers slide past each other at their own speeds; clouds near the moon light up.
+  What stands on the hill is lit by that sky, frame by frame (src\moonlight.h): a pale rim on the side of the moon, red
+  light on whatever is in front of a burning cloud, shadow on the side toward you. It changes as you walk and as the clouds
+  drift, and gets weaker when they cover the moon. This light uses the sky's reds and the spider's bone tones.
   Fonts: Unbalanced for the mole hill, Double Homicide for the skull spider, both 16px without smoothing (initFont in
   src\draw.h). They are baked in from assets\ by build.bat; delete src\font_*.inc to bake them again.
 
@@ -110,6 +113,7 @@ BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds moles.exe and copies it to moles_prebuilt.exe.
   With a file called obj\autotest present it also runs moles.exe --test: checks the bitmap code against a per-pixel
   version, digs into the caves, fights every enemy without a window and writes pictures and log.txt to test_results\.
+  That takes minutes; with the word light in that file it only tests the light on the graves.
 
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD

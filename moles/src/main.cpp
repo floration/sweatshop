@@ -6,6 +6,7 @@
 #include "skull.h"
 #include "centipede.h"
 #include "sky.h"
+#include "moonlight.h"
 #include "audio.h"
 #include "game.h"
 #include "vk.h"

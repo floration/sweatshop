@@ -2,7 +2,7 @@
 // Skulls, tombs and statues of theme 1. They are modeled as solids (distance functions), lit once with shadows and
 // blocked-off light when the first map is made, and kept as small pictures of brightness. Cracks, stains and the final
 // shades are added when one is put into the world, so no two look the same.
-struct Relief { int w = 0, h = 0; float cx = 0, cy = 0, size = 1; std::vector<float> v; float at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? -1 : v[y * w + x]; } };   // below 0: nothing there
+struct Relief { int w = 0, h = 0; float cx = 0, cy = 0, size = 1; std::vector<float> v; std::vector<u32> n; float at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? -1 : v[y * w + x]; } };   // below 0: nothing there
 struct V3 { float x, y, z; };
 static inline V3 v3(float x, float y, float z) { return { x, y, z }; }
 static inline V3 operator+(V3 a, V3 b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
@@ -19,17 +19,17 @@ static inline float carve(float a, float b, float k) { return -melt(-a, b, k); }
 static thread_local float t_tone = 1;   // a shape can set this for the point it was asked about: below 1 darker, above 1 it glows
 // scale: pixels per unit; cx, cy: where the origin lies. x right, y down, z toward the viewer
 template <class F> static Relief bake(int w, int h, float cx, float cy, float scale, float yaw, float pitch, float roll, int ss, F f) {
-    Relief o; o.w = w; o.h = h; o.cx = cx; o.cy = cy; o.size = scale; o.v.assign(w * h, -1.f); float a = cosf(yaw), b = sinf(yaw), c = cosf(pitch), d = sinf(pitch), e = cosf(roll), g = sinf(roll);
+    Relief o; o.w = w; o.h = h; o.cx = cx; o.cy = cy; o.size = scale; o.v.assign(w * h, -1.f); o.n.assign(w * h, 0); float a = cosf(yaw), b = sinf(yaw), c = cosf(pitch), d = sinf(pitch), e = cosf(roll), g = sinf(roll);
     auto sdf = [&](V3 p) { V3 q = { p.x * e + p.y * g, -p.x * g + p.y * e, p.z }; q = { q.x, q.y * c + q.z * d, -q.y * d + q.z * c }; return f(V3{ q.x * a - q.z * b, q.y, q.x * b + q.z * a }); };
     const V3 L = { -.56f, -.66f, .50f };
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        float sum = 0; int hit = 0; for (int s = 0; s < ss * ss; s++) {
+        float sum = 0, sx = 0, sy = 0, sa = 0; int hit = 0; for (int s = 0; s < ss * ss; s++) {
             V3 p = { (x + (s % ss + .5f) / ss - cx) / scale, (y + (s / ss + .5f) / ss - cy) / scale, 2.6f }; bool on = false; for (int k = 0; k < 60 && p.z > -2.6f; k++) { float t = sdf(p); if (t < .008f) { on = true; break; } p.z -= tmax(t * .8f, .006f); } if (!on) continue; hit++; t_tone = 1; sdf(p); float tone = t_tone; if (tone > 1) { sum += 1; continue; }
             const float E = .02f; float n1 = sdf(p + V3{ E, -E, -E }), n2 = sdf(p + V3{ -E, -E, E }), n3 = sdf(p + V3{ -E, E, -E }), n4 = sdf(p + V3{ E, E, E }); V3 n = { n1 - n2 - n3 + n4, -n1 - n2 + n3 + n4, -n1 + n2 - n3 + n4 }; n = n * (1 / tmax(len3(n), 1e-5f));
-            float ao = 1, sh = 1; for (int k = 1; k <= 4; k++) { float t = k * k * .035f; ao -= tmax(0.f, t - sdf(p + n * t)) * 1.5f / k; } ao = sat(ao); for (float t = .07f; t < 1.7f && sh > .02f;) { float q = sdf(p + n * .02f + L * t); sh = tmin(sh, sat(9 * q / t)); t += tclamp(q, .04f, .25f); }
+            float ao = 1, sh = 1; for (int k = 1; k <= 4; k++) { float t = k * k * .035f; ao -= tmax(0.f, t - sdf(p + n * t)) * 1.5f / k; } ao = sat(ao); sx += n.x; sy += n.y; sa += ao; for (float t = .07f; t < 1.7f && sh > .02f;) { float q = sdf(p + n * .02f + L * t); sh = tmin(sh, sat(9 * q / t)); t += tclamp(q, .04f, .25f); }
             float lit = .13f * ao + .13f * ao * tmax(0.f, n.z) + 1.05f * tmax(0.f, dot3(n, L)) * sh * (.35f + .65f * ao) + .08f * ao * tmax(0.f, n.x); sum += (lit < .5f ? lit : .5f + (lit - .5f) * .62f) * tone;
         }
-        if (hit * 2 >= ss * ss) o.v[y * w + x] = sum / hit;
+        if (hit * 2 >= ss * ss) { o.v[y * w + x] = sum / hit; o.n[y * w + x] = packN(sx / hit, sy / hit, sa / hit); }
     }
     return o;
 }
@@ -168,9 +168,10 @@ static int relicShade(float v, int X, int Y, int top, float crack, bool small = 
     v += (vnoise(X / 2.3f, Y / 2.1f, 64) - .5f) * .16f * sat(v * 3);   // pitted
     return tclamp((int)floorf(v * (top + .8f) + rough(X, Y) * 1.1f - .1f), 0, top);
 }
+// It is kept in shadow, because the light comes from the sky behind it (moonlight.h).
 // x, y: where its origin goes. It stands on the ground, which covers the rest; close to the ground it is dirty
 static void standRelic(const Relief& r, int x, int y, int top, float crack) {
     Canvas a(r.w + 2, r.h + 2); int x0 = x - (int)r.cx, y0 = y - (int)r.cy;
-    for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) { float v = r.at(i, j); if (v < 0) continue; int X = x0 + i, Y = y0 + j, up = g_surf[tclamp(X, 0, WW - 1)] - Y; if (up < 13) v *= .58f + .032f * tmax(up, 0); a.set(i + 1, j + 1, TK(relicShade(v, X, Y, top, crack, r.size < 18 && &r < g_skull + SKULLS && &r >= g_skull)), L_PLANT); }
+    for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) { float v = r.at(i, j); if (v < 0) continue; int X = x0 + i, Y = y0 + j, up = g_surf[tclamp(X, 0, WW - 1)] - Y; v *= .64f; if (up < 13) v *= .58f + .032f * tmax(up, 0); a.face(i + 1, j + 1, r.n[j * r.w + i]); a.set(i + 1, j + 1, TK(relicShade(v, X, Y, top, crack, r.size < 18 && &r < g_skull + SKULLS && &r >= g_skull)), L_PLANT); }
     a.outline(L_PLANT, TK(0)); a.stamp(x0 - 1, y0 - 1, true);
 }

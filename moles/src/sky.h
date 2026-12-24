@@ -103,9 +103,10 @@ static void makeSky() {
       std::sort(p.begin(), p.end(), [](const Puffy& c, const Puffy& d) { return c.y + c.r > d.y + d.r; }); for (auto& c : p) puff(s, c.x, c.y, c.r, 0.25f, 0.97f, 0.7f, 2.6f + 4.2f * c.u, c.x); }
     makeRidges();
 }
+static float g_moonX, g_moonY;   // the middle of the lit part of the moon on the screen
 static void drawSkyB(int camx, int camy, float time) {
     static bool made = false; if (!made) { made = true; makeSky(); }
-    int sx = tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = MOONX - sx, my = MOONY + 30 - sy;
+    int sx = tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = MOONX - sx, my = MOONY + 30 - sy; g_moonX = mx + 26.f; g_moonY = my + 12.f;
     for (int y = 0; y < H; y++) { const u8* p = &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; }
     for (int j = 0; j < 12; j++) for (int i = 0; i < 30; i++) {
         uint32_t h = hash2(i + 70, j + 9); if ((h >> 16 & 3) == 0) continue; int x = i * 24 + (h & 23) - sx, y = j * 14 + (h >> 8 & 15) - sy + 10, dx = x - mx, dy = y - my; if (dx * dx + dy * dy < 80 * 80) continue;
