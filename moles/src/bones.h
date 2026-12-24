@@ -52,7 +52,9 @@ static void fossil(int kind, int x, int y, uint32_t& s) {
         if (kind == 2) { float rim = r + (sinf(b * 9) > 0 ? 2.6f : 0); if (d > rim || d < r * 0.24f) continue; bool hole = d > r * 0.42f && d < r * 0.74f && fabsf(sinf(b * 2)) > 0.35f; if (hole) continue; v = 0.5f - (i + j) * 0.018f - (d > r * 0.8f ? 0.12f : 0); }
         else { if (d > r) continue; float q = d / r * 3 - b / TAU; q -= floorf(q); v = 0.72f - fabsf(q - 0.45f) * 1.1f - (i + j) * 0.012f + (fabsf(sinf(b * 11)) < 0.25f ? -0.12f : 0); }
         a.set(C + i, C + j, ramp(BONE_RAMP, 6, v, C + i, C + j), L_PLANT); } }
-    a.outline(L_PLANT, TK(1)); a.stamp(x - C, y - C, false);
+    // long in the ground: stained, and a shade or two darker than what lies on the surface
+    static const u8 OLD[8] = { 0, 1, 1, 2, 3, 4, 5, 6 }; for (int j = 0; j < a.h; j++) for (int i = 0; i < a.w; i++) if (u32& q = a.c[j * a.w + i]) { u32 h = hash2(i + x, j + y); q = TK(tmax(0, OLD[q & 7] - ((h & 7) == 0) - (vnoise((i + x) / 5.f, (j + y) / 4.f, 5) > .6f))); }
+    a.outline(L_PLANT, TK(0)); a.stamp(x - C, y - C, false);
 }
 static void buryBones(uint32_t& s) {
     static const signed char WHAT[ZONES][4] = { { 0, 0, 0, 1 }, { 1, 1, 0, 3 }, { 0, 3, 0, 4 }, { 1, 0, 3, 1 }, { 4, 4, 0, 3 }, { 4, 1, 4, 0 }, { 2, 2, 2, 0 }, { 2, 0, 1, 4 }, { 3, 3, 1, 0 }, { 2, 1, 2, 3 } };

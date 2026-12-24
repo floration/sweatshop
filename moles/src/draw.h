@@ -329,7 +329,8 @@ static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
 // The ground, 64 pixels at a time. Edges and shadows are the masks shifted by a pixel or a few and combined.
 // Soil the mole hasn't been near is a hatching of slanted lines that slowly thickens and thins.
 static void drawGround(int camx, int camy, float time) {
-    const u32 thin = g_theme ? NAVY : SLATE;
+    // (in theme 1 it is blackness with veins in it that swell and shrink, as if something were pumping)
+    const u32 thin = SLATE;
     static float haze[W], slant[W + H]; for (int x = 0; x < W; x++) haze[x] = sinf((x + camx) * 0.021f + time * 0.25f) * 11; for (int i = 0; i < W + H; i++) slant[i] = sinf((i + camx + camy) * 0.017f - time * 0.3f) * 10;
     for (int y = 0; y < H; y++) {
         int wy = y + camy; if (wy >= WH + 400) break; u32* out = &FB[y * W];
@@ -342,7 +343,11 @@ static void drawGround(int camx, int camy, float time) {
             // scorched earth is a mask too: ink wherever this row of the char pattern has a bit
             static const u64 CHAR[4] = { 0x7777777777777777ull, 0x5555555555555555ull, 0xDDDDDDDDDDDDDDDDull, 0x5555555555555555ull }; int rot = wx & 3; u64 ch = CHAR[wy & 3]; if (rot) ch = ch >> rot | ch << (64 - rot); u64 ink = burn & ch, edge = dn | side;
             u64 hide = g_seeAll ? 0 : g_hide.get64(wx, wy), dark = g_seeAll ? 0 : (s & g_dark.get64(wx, wy)) | hide; b &= ~hide; float row = 30 + sinf(wy * 0.033f - time * 0.2f) * 9;
-            for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? thin : PLUM; }
+            if (g_theme) for (u64 v = dark; v; v &= v - 1) {
+                int i = ctz(v), px = wx + i; if (x + i >= W) break; float t = 7 + (row - 30 + haze[x + i] + slant[x + i + y]) * .22f + (g_cloud[(wy >> 1) & DM][(px >> 1) & DM] - 128) * .07f; int c = g_crack[wy & DM][px & DM];
+                out[x + i] = TK(c < t * .45f ? 2 : c < t || g_cloud[(wy * 5) & DM][(px * 5) & DM] > 218 ? 1 : 0);
+            }
+            else for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? thin : PLUM; }
             for (u64 v = s & ~dark; v; v &= v - 1) {
                 int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = col[i];
                 if ((cave | edge) & bit) { int l = lay[i]; c = l >= L_PLANT ? (l == L_GRASS ? c : INK) : LAYER[l].col[cave & ~burn & bit ? 2 : 1]; }

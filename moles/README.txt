@@ -87,6 +87,10 @@ THE LOOK
   an opened cave has been within a small radius of it (SIGHT in src\terrain.h). Caves look like
   that soil too until the same radius touches them; then the whole cave turns to black, dotted murk until it is opened.
   Patterns are in pattern() and the table that assigns them is LAYER, both in src\terrain.h.
+  The spider theme uses none of that: its soil (src\dirt.h) is clods, cracks, stains and grit made from bent noise and lit
+  from the upper left, with roots, bones, skulls, nerves, maggot holes, mouths, eyes and faces buried in it, and giant
+  faces and skulls in the back walls of the caves. SOIL sets the dirt of each layer, HORROR how much of what lies in it.
+  Soil you haven't been near is black there, with pulsing veins.
 
 BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds moles.exe and copies it to moles_prebuilt.exe.
@@ -98,5 +102,6 @@ FILES
   src\draw.h     font, sprites, sky, ground, fog    src\main.cpp window, input, menus
   src\plants.h   the giant carrots and mushrooms    src\theme.h  the ten palettes and layer names
   src\skull.h    spider theme: player, enemies, items; src\sky.h its sky     src\bones.h  spider theme: graves, trees, fossils
+  src\dirt.h     spider theme: the soil and the horrors in it
   src\humans.h   spider theme: humans, their rockets, grenades and camps
   src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter

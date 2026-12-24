@@ -102,7 +102,7 @@ static void drawCritterB(int kind, float x, float y, int face, float ang, float 
 static void drawSoul(float x, float y, float t, float size) {
     glow(x, y, (10 + sinf(t * 2.2f)) * size, TK(6), 0.7f);
     for (int p = 0; p < 2; p++) for (int i = 6; i >= 0; i--) { float r = (4.2f - i * 0.6f) * size + (p ? 0 : 1); circleFill(x + sinf(t * 4 + i * 0.8f) * i * 0.35f * size, y - i * 1.7f * size, r, p ? (i > 4 ? TK(5) : i > 2 ? TK(6) : TK(7)) : TK(0)); }
-    int ix = fl0(x), iy = fl0(y); rectFill(ix - 2, iy - 1, 1, 2, TK(0)); rectFill(ix + 1, iy - 1, 1, 2, TK(0)); pset(ix - 1, iy + 2, TK(0)); pset(ix, iy + 2, TK(0));
+    int ix = fl0(x), iy = fl0(y); int o = sinf(t * 3) > 0 ? 3 : 2; rectFill(ix - 3, iy - 2, 2, 2, TK(0)); rectFill(ix + 1, iy - 2, 2, 2, TK(0)); pset(ix - 2, iy, TK(2)); pset(ix + 1, iy, TK(2)); rectFill(ix - 1, iy + 1, 2, o, TK(0));   // hollow eyes, and it wails
 }
 static void drawCoffin(float x, float y, bool open, float t) {
     int ix = fl0(x), iy = fl0(y); if (!open) glow(ix + .5f, iy - 1.f, 15 + sinf(t * 4) * 2, TK(7), 0.45f);

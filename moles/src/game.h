@@ -520,7 +520,7 @@ static void drawHud() {
         if (g_ammo[i] > 0) { s = fmt("%d", g_ammo[i]); text(x + 27 - textW(s.c_str()), y0 + 18, s.c_str(), WHITE); }
     }
     textO(W / 2, y0 - 13, (g_theme ? WNAME_B : WNAME)[g_wep], WHITE);
-    barBox(8, H - 16, 150, 11); int dw = g_dirt * 148 / DIRT_MAX; for (int j = 0; j < 9; j++) for (int i = 0; i < dw; i++) pset(9 + i, H - 15 + j, LAYER[L_PACKED].col[pattern(P_BRICK, i, j, 0)]); textO(8 + textW("Dirt") / 2, H - 28, "Dirt", CREAM);
+    barBox(8, H - 16, 150, 11); int dw = g_dirt * 148 / DIRT_MAX; for (int j = 0; j < 9; j++) for (int i = 0; i < dw; i++) pset(9 + i, H - 15 + j, g_theme ? TK((packedB(i, j + 40) & 7) + 1) : LAYER[L_PACKED].col[pattern(P_BRICK, i, j, 0)]); textO(8 + textW("Dirt") / 2, H - 28, "Dirt", CREAM);
     // small map: a dot is a 24x24 block, brightness from its popcount
     // (the tall map shows only the part around the spider, with a gauge of all ten layers beside it)
     int mw = WW / 24, mh = 1536 / 24, mx0 = W - mw - 8, my0 = H - mh - 8, j0 = tclamp(fl(m.y) / 24 - mh / 2, 0, WH / 24 - mh); barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);

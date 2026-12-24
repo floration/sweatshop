@@ -101,6 +101,7 @@ static void spiderTests() {
     newGame(4); g_me.x = 960; g_me.y = (float)(ZONE_TOP + 4 * ZONE_H - 60); carveDisc(g_me.x, g_me.y, 9); for (int i = 0; i < 80; i++) { Input k = aimAt(g_me.x + 30, g_me.y + 50); k.dig = true; tickGame(k); } snapCam(g_me.x, g_me.y); shotB("73_seam");
     // the whole map at a fifth of its size, in three strips
     g_seeAll = true; { static u32 big[H * W]; memset(big, 0, sizeof big); const int S = 8; for (int cy = 0; cy + H <= WH; cy += H) for (int cx = 0; cx + W <= WW; cx += W) { if (cy < 400) drawSky(cx, cy, 0); drawGround(cx, cy, 0); paintWorld(cx, cy); for (int y = 0; y < H; y += S) for (int x = 0; x < W; x += S) { int gy = (cy + y) / S, col = gy / 344, X = col * 214 + (cx + x) / S * 200 / 240, Y = gy % 344 + 8; if (X < W && Y < H) big[Y * W + X] = FB[y * W + x]; } } memcpy(FB, big, sizeof FB); writePNG("test_results/74_map.png", 0, 0, W, H, 2); }
+    for (int z = 0; z < ZONES; z++) { snapCam(900, ZONE_TOP + (z + .5f) * ZONE_H); g_me.dead = true; shotB(fmt("86_soil%d", z).c_str(), false); g_me.dead = false; }   // the soil of every layer without its fog
     for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); g_me.dead = true; shotB(fmt("75_surface%d", k).c_str(), false); g_me.dead = false; }
     // creatures, items and the spider up close
     for (int i = 0; i < W * H; i++) FB[i] = TK(1 + (i / W / 60) % 2);
