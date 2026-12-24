@@ -450,7 +450,7 @@ const ROOM = { small: 290, big: 390 };                // what the ground keeps n
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
-  if (size !== cell) { cell = size; document.documentElement.style.setProperty('--c', cell + 'px'); bagDirty = true; }
+  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
   if (w === W && h === H && d === dpr) return;
@@ -954,15 +954,17 @@ $('sellFloor').onclick = () => {
 };
 
 // ---------------------------------------------------------------- right panel: moving things around
-let cell = 30, bagDirty = true, dragFrom = null;
+let cell = 30, unit = 36, bagDirty = true, dragFrom = null;
 const slotEls = {};
 for (const s in SLOTS) {
   const [name, , x, y, w, h] = SLOTS[s], d = document.createElement('div');
   d.className = 'slot'; d.dataset.slot = s;
-  d.style.cssText = `width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
+  d.style.cssText = `width:calc(var(--u)*${w} - 6px);height:calc(var(--u)*${h} - 6px)`;
   d.title = name; $('doll').append(d); slotEls[s] = d; placeSlot(s, x, y);
 }
-function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--c)*${x})`; slotEls[s].style.top = `calc(var(--c)*${y})`; }      // slots.js moves them
+// The worn gear has a grid of its own, a bit wider than the bag's: one step (unit, --u) is an item cell plus one frame. Slots next
+// to each other share the frame between them, so 2 x 3 rings are exactly as big as a body slot.
+function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--u)*${x} + 3px)`; slotEls[s].style.top = `calc(var(--u)*${y} + 3px)`; }      // slots.js moves them
 const bagSpot = (e, it) => {                                  // cell under the cursor, or the item's corner when carrying one
   const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
   return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];

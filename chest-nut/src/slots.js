@@ -1,19 +1,27 @@
 // The Slots tab of the dev panel: while it is open the equipment slots in the inventory can be dragged around.
-// Copy writes one line per slot, "ring3 8,1.6", which are the x and y in SLOTS (gear.js), in bag cells.
-const SLOTS_KEY = 'chestnut.slots', slotPage = devEl.querySelector('[data-page=slots]'), slotEdits = {};
-const SL = { sel: '', snap: 0.25, undo: [], drag: null }, DOLL_W = 12, DOLL_H = 6.8;
+// Copy writes one line per slot, "ring3 6,1", which are the x and y in SLOTS (gear.js), in cells of the doll (placeSlot in game.js).
+const SLOTS_KEY = 'chestnut.slots2', SLOTS_OLD = 'chestnut.slots',slotPage = devEl.querySelector('[data-page=slots]'), slotEdits = {};
+const SL = { sel: '', snap: 0.25, undo: [], drag: null }, DOLL_W = 10, DOLL_H = 6;
 const slotHome = s => [SLOTS[s][2], SLOTS[s][3]], slotNow = s => slotEdits[s] || slotHome(s);
 const slotName = s => SLOTS[s][0] + (/\d+$/.exec(s) || [''])[0].replace(/^/, ' ').trimEnd();
 // Saved with the place the slot had back then: once that changes in gear.js the old edit is worth nothing.
 try { for (const [s, x, y, hx, hy] of JSON.parse(localStorage.getItem(SLOTS_KEY)) || []) if (SLOTS[s] && slotHome(s).join() === [hx, hy].join() && Number.isFinite(x) && Number.isFinite(y)) slotEdits[s] = [x, y]; } catch {}
+// The grid used to be 12 x 6.8 bag cells. What was moved back then goes to the closest cell of the new one, once.
+function oldSlots() {
+  try {
+    const old = JSON.parse(localStorage.getItem(SLOTS_OLD)); localStorage.removeItem(SLOTS_OLD);
+    if (!old || localStorage.getItem(SLOTS_KEY)) return;
+    for (const [s, x, y] of old) if (SLOTS[s] && Number.isFinite(x) && Number.isFinite(y)) moveSlot(s, clamp(Math.round(x * 32 / 38), 0, DOLL_W - SLOTS[s][4]), clamp(Math.round(y * 32 / 38), 0, DOLL_H - SLOTS[s][5]));
+  } catch {}
+}
 slotPage.innerHTML = `<p>Drag the slots in the inventory. The arrow keys move the last one a step (Shift for more), right click puts one back. It stays like this in your browser.</p>
   <div class="caps"><button data-snap="0.05">Free</button><button data-snap="0.25">Snap to 1/4 cell</button><button data-snap="0.5">1/2 cell</button><button data-snap="1">Whole cell</button></div>
   <div class="caps"><button data-undo>Undo</button><button data-fresh>Reset all</button><button data-every>Copy positions</button></div>
   <p data-say></p>`;
 const slotsOpen = () => !devEl.hidden && !slotPage.hidden;
 const slotText = () => 'Chest Nut slots\n' + Object.keys(SLOTS).map(s => `${s} ${slotNow(s).join()}`).join('\n');
-function slotClash() {           // pairs whose frames run into each other
-  const all = Object.keys(SLOTS), gap = 0.35, out = [];
+function slotClash() {           // pairs that cover each other. Side by side is fine, they share the frame between them
+  const all = Object.keys(SLOTS), gap = -0.001, out = [];
   all.forEach((a, i) => all.slice(i + 1).forEach(b => {
     const [ax, ay] = slotNow(a), [bx, by] = slotNow(b), [, , , , aw, ah] = SLOTS[a], [, , , , bw, bh] = SLOTS[b];
     if (ax < bx + bw + gap && bx < ax + aw + gap && ay < by + bh + gap && by < ay + ah + gap) out.push([a, b]);
@@ -28,7 +36,7 @@ function drawSlots() {           // called by showHero too, so it follows the pa
   for (const b of slotPage.querySelectorAll('[data-snap]')) b.setAttribute('aria-pressed', +b.dataset.snap === SL.snap);
   slotPage.querySelector('[data-undo]').disabled = !SL.undo.length; slotPage.querySelector('[data-fresh]').disabled = !Object.keys(slotEdits).length;
   const bad = slotClash();
-  slotPage.querySelector('[data-say]').textContent = (SL.sel ? `${slotName(SL.sel)}: ${slotNow(SL.sel).join(', ')}. ` : '') + (bad.length ? 'Touching: ' + bad.map(p => p.map(slotName).join(' and ')).join(', ') + '.' : 'Nothing is touching.');
+  slotPage.querySelector('[data-say]').textContent = (SL.sel ? `${slotName(SL.sel)}: ${slotNow(SL.sel).join(', ')}. ` : '') + (bad.length ? 'Overlapping: ' + bad.map(p => p.map(slotName).join(' and ')).join(', ') + '.' : 'Nothing overlaps.');
 }
 function saveSlots() { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(Object.entries(slotEdits).map(([s, p]) => [s, ...p, ...slotHome(s)]))); } catch {} }
 const keepSlots = () => { SL.undo.push(JSON.stringify(slotEdits)); };
@@ -37,7 +45,7 @@ function moveSlot(s, x, y) {     // stays on the doll
   if (to.join() === slotHome(s).join()) delete slotEdits[s]; else slotEdits[s] = to;
   saveSlots(); drawSlots();
 }
-// The closest grid line, wherever it was before. The doll is 6.8 cells high, so at its edge that is the last line that still fits.
+// The closest grid line, wherever it was before, and never past the edge.
 const onGrid = (v, most) => clamp(Math.round(v / SL.snap), 0, Math.floor(most / SL.snap + 1e-6)) * SL.snap;
 const slotUnder = e => SL.sel && inside(e, slotEls[SL.sel]) ? SL.sel : slotAt(e);
 // These come before the game's own handlers. An item in the hand can still be put on.
@@ -61,7 +69,7 @@ function dragSlot(e) {
   if (!(e.buttons & 1)) { SL.drag = null; return; }
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (!d.kept) { if (Math.hypot(dx, dy) < 3) return; d.kept = true; keepSlots(); }
-  moveSlot(d.s, onGrid(d.from[0] + dx / cell, DOLL_W - SLOTS[d.s][4]), onGrid(d.from[1] + dy / cell, DOLL_H - SLOTS[d.s][5]));
+  moveSlot(d.s, onGrid(d.from[0] + dx / unit, DOLL_W - SLOTS[d.s][4]), onGrid(d.from[1] + dy / unit, DOLL_H - SLOTS[d.s][5]));
 }
 addEventListener('pointermove', dragSlot);
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { SL.drag = null; });
@@ -90,4 +98,4 @@ addEventListener('keydown', e => {
   if (!e.repeat) keepSlots();
   moveSlot(SL.sel, ...to);
 });
-drawSlots();
+oldSlots(); drawSlots();

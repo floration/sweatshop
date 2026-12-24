@@ -84,6 +84,8 @@ ART, FONT AND COLORS
   src\worlddev.js, the places on it are "-- nodes" in tools\render.py.
   Its Slots tab lets you drag the equipment slots around in the inventory. Copy
   positions gives one line per slot, the x and y for SLOTS in src\gear.js.
+  They sit on a 10 x 6 grid and neighbors share the frame between them, so 2 x 3
+  rings are exactly as big as the body slot.
   Its Chests tab shows all 39 chests the tower is made of. Click one to keep it
   out of the tower, "Only this one" in its note fills the tower with it. The first
   five are in tools\render.py, 34 more in tools\chests_more.py ("-- chests" draws

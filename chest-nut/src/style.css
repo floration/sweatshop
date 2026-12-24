@@ -1,7 +1,7 @@
 /* Every color here comes from tools/palette.txt; the build stops on any other.
    Pictures (--frame, --rope, --t_slab ...) are the renders in art/, set by art.js, always shown 1:1. */
 :root {
-  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --right: calc(var(--c) * 12 + 64px);
+  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --u: 38px; --right: calc(var(--c) * 12 + 64px);
   --k: 0.9; --z: 1; --ls: 0px;     /* set by the dev panel: font scale, size slider, letter spacing */
 }
 * { box-sizing: border-box; margin: 0; }
@@ -105,7 +105,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 /* right: gear on top, bag below */
 #right h2 { font-weight: 400; font-size: calc(24px * var(--k)); line-height: 34px; display: flex; justify-content: space-between; width: 100%; flex: none; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; color: var(--dim); }
 #coins { color: var(--gold); display: flex; align-items: center; gap: 4px; }
-#doll { position: relative; width: calc(var(--c) * 12); height: calc(var(--c) * 6.8); margin: 20px 0 20px; flex: none; touch-action: none; }
+#doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 16px 0 14px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
@@ -230,7 +230,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #who { gap: 4px 8px; margin-bottom: 4px; }
   #shelf { padding-top: 0; }
   #right h2 { line-height: 30px; }
-  #doll { margin: 10px 0 14px; }
+  #doll { margin: 6px 0 9px; }
   #tools { margin-top: 12px; }
   #hint { margin-top: 2px; }
 }

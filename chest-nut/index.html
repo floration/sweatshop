@@ -9,7 +9,7 @@
 /* Every color here comes from tools/palette.txt; the build stops on any other.
    Pictures (--frame, --rope, --t_slab ...) are the renders in art/, set by art.js, always shown 1:1. */
 :root {
-  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --right: calc(var(--c) * 12 + 64px);
+  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --u: 38px; --right: calc(var(--c) * 12 + 64px);
   --k: 0.9; --z: 1; --ls: 0px;     /* set by the dev panel: font scale, size slider, letter spacing */
 }
 * { box-sizing: border-box; margin: 0; }
@@ -113,7 +113,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 /* right: gear on top, bag below */
 #right h2 { font-weight: 400; font-size: calc(24px * var(--k)); line-height: 34px; display: flex; justify-content: space-between; width: 100%; flex: none; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; color: var(--dim); }
 #coins { color: var(--gold); display: flex; align-items: center; gap: 4px; }
-#doll { position: relative; width: calc(var(--c) * 12); height: calc(var(--c) * 6.8); margin: 20px 0 20px; flex: none; touch-action: none; }
+#doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 16px 0 14px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
@@ -238,7 +238,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #who { gap: 4px 8px; margin-bottom: 4px; }
   #shelf { padding-top: 0; }
   #right h2 { line-height: 30px; }
-  #doll { margin: 10px 0 14px; }
+  #doll { margin: 6px 0 9px; }
   #tools { margin-top: 12px; }
   #hint { margin-top: 2px; }
 }
@@ -3566,14 +3566,14 @@ const BRAGS = [
 
 // Wearable loot: bases with a size in bag cells, affixes, names, orbs.
 // The places can be dragged around in the dev panel's Slots tab, its Copy button gives the x and y for here.
-const SLOTS = {   // slot id: name, kind of gear, place on the doll in cells (x y w h)
-  weapon: ['Weapon', 'weapon', 0, 1.5, 2, 3], off: ['Off hand', 'off', 10, 1.5, 2, 3],
-  head: ['Head', 'head', 5, 0, 2, 2], neck: ['Neck', 'neck', 8, 0.1, 1, 1], body: ['Body', 'body', 5, 2.4, 2, 3],
-  ring1: ['Ring', 'ring', 3, 0.1, 1, 1], ring2: ['Ring', 'ring', 3, 1.6, 1, 1],
-  ring3: ['Ring', 'ring', 8, 1.6, 1, 1], ring4: ['Ring', 'ring', 9.4, 0.1, 1, 1],
-  ring5: ['Ring', 'ring', 0.2, 5.8, 1, 1], ring6: ['Ring', 'ring', 1.6, 5.8, 1, 1], ring7: ['Ring', 'ring', 3, 5.8, 1, 1],
-  ring8: ['Ring', 'ring', 8, 5.8, 1, 1], ring9: ['Ring', 'ring', 9.4, 5.8, 1, 1], ring10: ['Ring', 'ring', 10.8, 5.8, 1, 1],
-  hands: ['Hands', 'hands', 2.5, 3.2, 2, 2], feet: ['Feet', 'feet', 7.5, 3.2, 2, 2], belt: ['Belt', 'belt', 5, 5.8, 2, 1],
+const SLOTS = {   // slot id: name, kind of gear, place on the doll in its own cells, 10 x 6 of them (x y w h)
+  weapon: ['Weapon', 'weapon', 0, 1, 2, 3], off: ['Off hand', 'off', 8, 1, 2, 3],
+  head: ['Head', 'head', 4, 0, 2, 2], neck: ['Neck', 'neck', 6, 0, 1, 1], body: ['Body', 'body', 4, 2, 2, 3],
+  ring1: ['Ring', 'ring', 3, 0, 1, 1], ring2: ['Ring', 'ring', 3, 1, 1, 1],
+  ring3: ['Ring', 'ring', 6, 1, 1, 1], ring4: ['Ring', 'ring', 7, 0, 1, 1],
+  ring5: ['Ring', 'ring', 1, 5, 1, 1], ring6: ['Ring', 'ring', 2, 5, 1, 1], ring7: ['Ring', 'ring', 3, 5, 1, 1],
+  ring8: ['Ring', 'ring', 6, 5, 1, 1], ring9: ['Ring', 'ring', 7, 5, 1, 1], ring10: ['Ring', 'ring', 8, 5, 1, 1],
+  hands: ['Hands', 'hands', 2, 3, 2, 2], feet: ['Feet', 'feet', 6, 3, 2, 2], belt: ['Belt', 'belt', 4, 5, 2, 1],
 };
 // The picture is art/g_<id>.png, 32 pixels per bag cell. Some ids are older than what they name
 // now, save files use them.
@@ -4307,7 +4307,7 @@ const ROOM = { small: 290, big: 390 };                // what the ground keeps n
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
-  if (size !== cell) { cell = size; document.documentElement.style.setProperty('--c', cell + 'px'); bagDirty = true; }
+  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   const d = devicePixelRatio || 1;
   if (w === W && h === H && d === dpr) return;
@@ -4811,15 +4811,17 @@ $('sellFloor').onclick = () => {
 };
 
 // ---------------------------------------------------------------- right panel: moving things around
-let cell = 30, bagDirty = true, dragFrom = null;
+let cell = 30, unit = 36, bagDirty = true, dragFrom = null;
 const slotEls = {};
 for (const s in SLOTS) {
   const [name, , x, y, w, h] = SLOTS[s], d = document.createElement('div');
   d.className = 'slot'; d.dataset.slot = s;
-  d.style.cssText = `width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
+  d.style.cssText = `width:calc(var(--u)*${w} - 6px);height:calc(var(--u)*${h} - 6px)`;
   d.title = name; $('doll').append(d); slotEls[s] = d; placeSlot(s, x, y);
 }
-function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--c)*${x})`; slotEls[s].style.top = `calc(var(--c)*${y})`; }      // slots.js moves them
+// The worn gear has a grid of its own, a bit wider than the bag's: one step (unit, --u) is an item cell plus one frame. Slots next
+// to each other share the frame between them, so 2 x 3 rings are exactly as big as a body slot.
+function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--u)*${x} + 3px)`; slotEls[s].style.top = `calc(var(--u)*${y} + 3px)`; }      // slots.js moves them
 const bagSpot = (e, it) => {                                  // cell under the cursor, or the item's corner when carrying one
   const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
   return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];
@@ -5651,21 +5653,29 @@ devEl.addEventListener('click', e => { const d = e.target.dataset; if (!('x' in 
 $('headBtn').onclick = toggleHead;
 
 // The Slots tab of the dev panel: while it is open the equipment slots in the inventory can be dragged around.
-// Copy writes one line per slot, "ring3 8,1.6", which are the x and y in SLOTS (gear.js), in bag cells.
-const SLOTS_KEY = 'chestnut.slots', slotPage = devEl.querySelector('[data-page=slots]'), slotEdits = {};
-const SL = { sel: '', snap: 0.25, undo: [], drag: null }, DOLL_W = 12, DOLL_H = 6.8;
+// Copy writes one line per slot, "ring3 6,1", which are the x and y in SLOTS (gear.js), in cells of the doll (placeSlot in game.js).
+const SLOTS_KEY = 'chestnut.slots2', SLOTS_OLD = 'chestnut.slots',slotPage = devEl.querySelector('[data-page=slots]'), slotEdits = {};
+const SL = { sel: '', snap: 0.25, undo: [], drag: null }, DOLL_W = 10, DOLL_H = 6;
 const slotHome = s => [SLOTS[s][2], SLOTS[s][3]], slotNow = s => slotEdits[s] || slotHome(s);
 const slotName = s => SLOTS[s][0] + (/\d+$/.exec(s) || [''])[0].replace(/^/, ' ').trimEnd();
 // Saved with the place the slot had back then: once that changes in gear.js the old edit is worth nothing.
 try { for (const [s, x, y, hx, hy] of JSON.parse(localStorage.getItem(SLOTS_KEY)) || []) if (SLOTS[s] && slotHome(s).join() === [hx, hy].join() && Number.isFinite(x) && Number.isFinite(y)) slotEdits[s] = [x, y]; } catch {}
+// The grid used to be 12 x 6.8 bag cells. What was moved back then goes to the closest cell of the new one, once.
+function oldSlots() {
+  try {
+    const old = JSON.parse(localStorage.getItem(SLOTS_OLD)); localStorage.removeItem(SLOTS_OLD);
+    if (!old || localStorage.getItem(SLOTS_KEY)) return;
+    for (const [s, x, y] of old) if (SLOTS[s] && Number.isFinite(x) && Number.isFinite(y)) moveSlot(s, clamp(Math.round(x * 32 / 38), 0, DOLL_W - SLOTS[s][4]), clamp(Math.round(y * 32 / 38), 0, DOLL_H - SLOTS[s][5]));
+  } catch {}
+}
 slotPage.innerHTML = `<p>Drag the slots in the inventory. The arrow keys move the last one a step (Shift for more), right click puts one back. It stays like this in your browser.</p>
   <div class="caps"><button data-snap="0.05">Free</button><button data-snap="0.25">Snap to 1/4 cell</button><button data-snap="0.5">1/2 cell</button><button data-snap="1">Whole cell</button></div>
   <div class="caps"><button data-undo>Undo</button><button data-fresh>Reset all</button><button data-every>Copy positions</button></div>
   <p data-say></p>`;
 const slotsOpen = () => !devEl.hidden && !slotPage.hidden;
 const slotText = () => 'Chest Nut slots\n' + Object.keys(SLOTS).map(s => `${s} ${slotNow(s).join()}`).join('\n');
-function slotClash() {           // pairs whose frames run into each other
-  const all = Object.keys(SLOTS), gap = 0.35, out = [];
+function slotClash() {           // pairs that cover each other. Side by side is fine, they share the frame between them
+  const all = Object.keys(SLOTS), gap = -0.001, out = [];
   all.forEach((a, i) => all.slice(i + 1).forEach(b => {
     const [ax, ay] = slotNow(a), [bx, by] = slotNow(b), [, , , , aw, ah] = SLOTS[a], [, , , , bw, bh] = SLOTS[b];
     if (ax < bx + bw + gap && bx < ax + aw + gap && ay < by + bh + gap && by < ay + ah + gap) out.push([a, b]);
@@ -5680,7 +5690,7 @@ function drawSlots() {           // called by showHero too, so it follows the pa
   for (const b of slotPage.querySelectorAll('[data-snap]')) b.setAttribute('aria-pressed', +b.dataset.snap === SL.snap);
   slotPage.querySelector('[data-undo]').disabled = !SL.undo.length; slotPage.querySelector('[data-fresh]').disabled = !Object.keys(slotEdits).length;
   const bad = slotClash();
-  slotPage.querySelector('[data-say]').textContent = (SL.sel ? `${slotName(SL.sel)}: ${slotNow(SL.sel).join(', ')}. ` : '') + (bad.length ? 'Touching: ' + bad.map(p => p.map(slotName).join(' and ')).join(', ') + '.' : 'Nothing is touching.');
+  slotPage.querySelector('[data-say]').textContent = (SL.sel ? `${slotName(SL.sel)}: ${slotNow(SL.sel).join(', ')}. ` : '') + (bad.length ? 'Overlapping: ' + bad.map(p => p.map(slotName).join(' and ')).join(', ') + '.' : 'Nothing overlaps.');
 }
 function saveSlots() { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(Object.entries(slotEdits).map(([s, p]) => [s, ...p, ...slotHome(s)]))); } catch {} }
 const keepSlots = () => { SL.undo.push(JSON.stringify(slotEdits)); };
@@ -5689,7 +5699,7 @@ function moveSlot(s, x, y) {     // stays on the doll
   if (to.join() === slotHome(s).join()) delete slotEdits[s]; else slotEdits[s] = to;
   saveSlots(); drawSlots();
 }
-// The closest grid line, wherever it was before. The doll is 6.8 cells high, so at its edge that is the last line that still fits.
+// The closest grid line, wherever it was before, and never past the edge.
 const onGrid = (v, most) => clamp(Math.round(v / SL.snap), 0, Math.floor(most / SL.snap + 1e-6)) * SL.snap;
 const slotUnder = e => SL.sel && inside(e, slotEls[SL.sel]) ? SL.sel : slotAt(e);
 // These come before the game's own handlers. An item in the hand can still be put on.
@@ -5713,7 +5723,7 @@ function dragSlot(e) {
   if (!(e.buttons & 1)) { SL.drag = null; return; }
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (!d.kept) { if (Math.hypot(dx, dy) < 3) return; d.kept = true; keepSlots(); }
-  moveSlot(d.s, onGrid(d.from[0] + dx / cell, DOLL_W - SLOTS[d.s][4]), onGrid(d.from[1] + dy / cell, DOLL_H - SLOTS[d.s][5]));
+  moveSlot(d.s, onGrid(d.from[0] + dx / unit, DOLL_W - SLOTS[d.s][4]), onGrid(d.from[1] + dy / unit, DOLL_H - SLOTS[d.s][5]));
 }
 addEventListener('pointermove', dragSlot);
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { SL.drag = null; });
@@ -5742,7 +5752,7 @@ addEventListener('keydown', e => {
   if (!e.repeat) keepSlots();
   moveSlot(SL.sel, ...to);
 });
-drawSlots();
+oldSlots(); drawSlots();
 
 // The World tab of the dev panel: the zones on the map, how they look and who lives there. The Loot tab: loot sets and which
 // chests have them. Both change WORLD (world.js) and the running game right away, and stay in this browser.
