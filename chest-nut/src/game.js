@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
-const COLS = 12, ROWS = 9, FLOOR_MAX = 600, POINTS = 3;
+const COLS = 12, ROWS = 10, FLOOR_MAX = 600, POINTS = 3;
 const ATTRS = [['girth', 'Girth', '1% e-peen'], ['luck', 'Luck', '1% better drops'], ['grip', 'Grip', '2% faster popping'], ['greed', 'Greed', '2% more gold']];
 
 function tall(cm) {
@@ -444,7 +444,9 @@ const ROOM = { small: 290, big: 390 };                // what the ground keeps n
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
-  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
+  // the slots of the worn gear share what height the rest of the window leaves (top bar and frame 72, margins 43, the bag's frame 9, air around the tabs 8), so the tabs end at the bottom
+  const step = clamp(Math.floor((viewH() - 132 - size * (ROWS + 1)) / 6), size + 4, Math.round(size * 1.4));
+  if (size !== cell || step !== unit) { cell = size; unit = step; slotGap = Math.min(8, unit - cell - 3) & ~1; for (const [k, v] of [['--c', cell], ['--u', unit], ['--gap', slotGap]]) document.documentElement.style.setProperty(k, v + 'px'); bagDirty = true; }
   const text = viewH() < 800 ? 0.75 : 1;                 // the same limit as in style.css
   if (text !== lowText) { lowText = text; applyDev(); drawAtlas(); }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
@@ -993,17 +995,17 @@ $('sellFloor').onclick = () => {
 };
 
 // ---------------------------------------------------------------- right panel: moving things around
-let cell = 30, unit = 36, bagDirty = true, dragFrom = null;
+let cell = 30, unit = 36, slotGap = 4, bagDirty = true, dragFrom = null;
 const slotEls = {};
 for (const s in SLOTS) {
   const [name, , x, y, w, h] = SLOTS[s], d = document.createElement('div');
   d.className = 'slot'; d.dataset.slot = s;
-  d.style.cssText = `width:calc(var(--u)*${w} - 6px);height:calc(var(--u)*${h} - 6px)`;
+  d.style.cssText = `width:calc(var(--u)*${w} - 8px - var(--gap));height:calc(var(--u)*${h} - 8px - var(--gap))`;
   d.setAttribute('aria-label', name); $('doll').append(d); slotEls[s] = d; placeSlot(s, x, y);
 }
-// The worn gear has a grid of its own, a bit wider than the bag's: one step (unit, --u) is an item cell plus one frame. Slots next
-// to each other share the frame between them, so 2 x 3 rings are exactly as big as a body slot.
-function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--u)*${x} + 3px)`; slotEls[s].style.top = `calc(var(--u)*${y} + 3px)`; }      // slots.js moves them
+// The worn gear has a grid of its own, a bit wider than the bag's: one step (unit, --u) is a ring slot with its frame (4px on
+// each side) and the gap to the next (slotGap, --gap). So 2 x 3 rings take exactly as much room as a body slot.
+function placeSlot(s, x, y) { slotEls[s].style.left = `calc(var(--u)*${x} + 4px + var(--gap)/2)`; slotEls[s].style.top = `calc(var(--u)*${y} + 4px + var(--gap)/2)`; }      // slots.js moves them
 const bagSpot = (e, it) => {                                  // cell under the cursor, or the item's corner when carrying one
   const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
   return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];

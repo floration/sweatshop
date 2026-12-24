@@ -1009,6 +1009,7 @@ def trims():
     trim('frame', 556, 22, panel, paint((.8, '#161314'), (5.2, '#746a66'), (14.6, '#5a5250'), (15.2, '#1c181a'), (19, '#8c7a62'), (22, '#0c0a0b')), worn=.35)
     # slice 8. Slots, bag and portrait: a stone edge and a dark step down to what lies in it.
     trim('rope', 80, 8, lambda d, a, X, Y: lip(d, 2.8, 2.6, 2.2) - 1.5 * (d > 5.6), paint((.6, '#100d0e'), (5.4, '#6e6260'), (8, '#0c0a0b')))
+    trim('slot', 74, 5, lambda d, a, X, Y: .62 * lip(d / .62, 2.8, 2.6, 2.4) - 1.2 * (d > 3.6), paint((.5, '#100d0e'), (3.4, '#766a68'), (5, '#0c0a0b')))      # slice 5, the same but slimmer: worn gear, every slot with air around it
     # Buttons (rim, slice 14) and boards (board, slice 20: item info, messages) are cut from the same cloth as the window frame: its stone molding
     # and its thin lip, in the old gold of the spines, with a riveted gold plate on every corner, curved on the inside, its two arms ending in a point. s is the size, the edge itself is 8 * s wide.
     def cornered(name, T, s, stone, gold, long=13.5, bare=False):      # long: how far the plates reach, bare: none, for the tiny buttons

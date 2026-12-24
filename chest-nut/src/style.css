@@ -1,7 +1,7 @@
 /* Every color here comes from tools/palette.txt; the build stops on any other.
    Pictures (--frame, --rope, --t_slab ...) are the renders in art/, set by art.js, always shown 1:1. */
 :root {
-  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --u: 38px; --right: calc(var(--c) * 12 + 64px);
+  --cream: #edf5f4; --dim: #cbad91; --husk: #d3b56a; --gold: #d3b56a; --line: #6f4b2b; --c: 32px; --u: 39px; --gap: 4px; --right: calc(var(--c) * 12 + 64px);
   --k: 0.9; --z: 1; --ls: 0px;     /* set by the dev panel: font scale, size slider, letter spacing */
 }
 * { box-sizing: border-box; margin: 0; }
@@ -67,7 +67,7 @@ aside { position: relative; flex: none; display: flex; flex-direction: column; m
 aside::after { content: ''; position: absolute; inset: -22px; pointer-events: none; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; box-shadow: inset 0 0 48px -8px #000000; }
 #left { width: 284px; }      /* the same everywhere. The hidden E-peen and Brags tabs were made for 340 and up */
 #right { width: var(--right); }
-#shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 10px 0; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; }
+#shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 10px; overflow: hidden auto; scrollbar-width: none; align-items: center; user-select: none; }
 /* its middle lies on the middle of the frame's molding, 11px down, its top touches the top of the page. It ends at 50px, #doll's margin keeps the slots below that */
 #crest { position: absolute; right: calc(var(--right) / 2 - 132px); top: -28px; width: 264px; height: 78px; background: var(--crest); pointer-events: none; }
 
@@ -100,11 +100,11 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 @keyframes in { from { transform: translateY(16px); opacity: 0; } }
 
 /* right: gear on top, bag below */
-#doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 36px 0 18px; flex: none; touch-action: none; }
+#doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 30px 0 13px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
-.slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
-.slot.fits::after { border-image: var(--rimhot) 14 / 14px repeat; }
+.slot::after { content: ''; position: absolute; inset: -4px; border: 5px solid; border-image: var(--slot) 5 repeat; pointer-events: none; }
+.slot.fits::after { border-image: var(--slimhot) 10 / 10px repeat; }
 #doll.moving { outline: 1px dashed #765d5f; outline-offset: 7px; }      /* the dev panel's Slots tab */
 #doll.moving .slot { cursor: move; }
 .slot.chosen { outline: 2px dashed #ffffff; outline-offset: 5px; }
@@ -114,11 +114,11 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #doll.moving .slot img { opacity: .5; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
-#stash { position: relative; flex: none; width: calc(var(--c) * 12); }      /* 12 x 9 cells, the tabs under it */
-#stash::before { content: ''; position: absolute; inset: -9px; bottom: auto; height: calc(var(--c) * 9 + 18px); border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
-#bag { position: relative; height: calc(var(--c) * 9); touch-action: none; }
+#stash { position: relative; flex: none; width: calc(var(--c) * 12); }      /* 12 x 10 cells, the tabs under it */
+#stash::before { content: ''; position: absolute; inset: -9px; bottom: auto; height: calc(var(--c) * 10 + 18px); border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
+#bag { position: relative; height: calc(var(--c) * 10); touch-action: none; }
 /* only the icons, one cell each, in the middle under the bag's frame */
-#tabs { margin: 18px 0 4px; display: flex; justify-content: center; gap: 24px; }
+#tabs { margin: 13px 0 4px; display: flex; justify-content: center; gap: 24px; }
 #tabs button { flex: none; width: var(--c); height: var(--c); border: 0; padding: 0; display: grid; place-items: center; }
 #tabs button::before { content: none; }
 #tabs button img { filter: grayscale(1) brightness(1.1); }
@@ -226,8 +226,6 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   .pane { padding-top: 12px; margin: 4px 0 14px; }
   .attr { padding: 3px 0; }
   #who { gap: 4px 8px; margin-bottom: 4px; }
-  #shelf { padding-top: 0; }
-  #doll { margin: 36px 0 15px; }
   /* all text is 75% here (lowText in dev.js), so are the lines with a height of their own */
   #count b { line-height: 38px; }
   #place { line-height: 13px; }

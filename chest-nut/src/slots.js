@@ -20,7 +20,7 @@ slotPage.innerHTML = `<p>Drag the slots in the inventory. The arrow keys move th
   <p data-say></p>`;
 const slotsOpen = () => !devEl.hidden && !slotPage.hidden;
 const slotText = () => 'Chest Nut slots\n' + Object.keys(SLOTS).map(s => `${s} ${slotNow(s).join()}`).join('\n');
-function slotClash() {           // pairs that cover each other. Side by side is fine, they share the frame between them
+function slotClash() {           // pairs that cover each other. Side by side is fine, the gap is part of the step
   const all = Object.keys(SLOTS), gap = -0.001, out = [];
   all.forEach((a, i) => all.slice(i + 1).forEach(b => {
     const [ax, ay] = slotNow(a), [bx, by] = slotNow(b), [, , , , aw, ah] = SLOTS[a], [, , , , bw, bh] = SLOTS[b];
