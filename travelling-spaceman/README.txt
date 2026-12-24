@@ -6,7 +6,7 @@ neighbors, and you walk on. It is one connected world with no level list: 45 doo
 and Head Office at the far end, which only sees people with at least 33 deliveries.
 
 It starts on Doorstep, a small planet with eight doors spread over all six sides. There is nothing
-on it but rock and cases, and all of it is open from the first step, in any order. Each door shows
+on it but rock and crates, and all of it is open from the first step, in any order. Each door shows
 one more thing those two can do. Every delivery lights a lamp by the way out, and with five lit
 the red carpet to the route rolls out. The other three doors are there for whoever wants them, now
 or later. "Skip to the route" in the pause menu leaves right away.
@@ -18,7 +18,7 @@ THE RULE
 --------
 You and the cargo obey the same one:
 
-  Heavy floor holds things. Rock, the top of a case, hard light, and a gravity panel that is on.
+  Heavy floor holds things. Rock, the top of a crate, hard light, and a gravity panel that is on.
   A push moves a thing one step, and over an edge it goes round the corner and stays on.
 
   Anything else doesn't. On bare metal, or with nothing underneath at all, a thing keeps drifting
@@ -28,7 +28,7 @@ You and the cargo obey the same one:
 
 You can push one thing at a time, never pull, and never climb a step.
 
-What stands on a case rides along when the case is pushed, and goes round an edge in one piece with
+What stands on a crate rides along when the crate is pushed, and goes round an edge in one piece with
 it. If there is no room for it, it stays behind.
 
 Houses and plants are in the way of everything, and nothing can be walked or pushed over them.
@@ -40,7 +40,7 @@ WHAT YOU MEET
                    solid. You drift into them and cargo stops at them, but they hold nothing.
                    Once the mail is there the windows light up and the chimney smokes
   Mailboxes        the flag is up until that door has got its mail
-  Wooden cases     push them, fill grooves with them, stand on them, block light with them
+  Wooden crates    push them, fill grooves with them, stand on them, block light with them
   Mirrors          turn a beam. They roll over when they go round an edge, so the angle changes
   Pink glass       splits a beam in two
   Lasers and eyes  an eye that sees light switches on everything of its color. You block light too
@@ -79,7 +79,7 @@ CONTROLS
   Space            jump, wherever nothing holds you. You land on whatever is overhead
   Z, U, Backspace  take a move back. Hold for more, there is no limit worth mentioning
   R                start this stop over. With the mail delivered, it puts you back at the
-                   door. On Doorstep all cases go back to their places, and you to the start.
+                   door. On Doorstep all crates go back to their places, and you to the start.
                    What is delivered stays delivered
   H                plays the next right move for you
   Mouse drag       look around (either button)       Wheel   zoom
@@ -134,7 +134,7 @@ otherwise the ones in src\spv are used.
 
 Every build ends with a self test: a solver goes through all doors, then walks the entire trip
 through the real game code and undoes it again. If one door can't be reached, the build fails. On
-Doorstep it also checks that no door can be had without the cases meant for it.
+Doorstep it also checks that no door can be had without the crates meant for it.
 
   gen.req     put "480 0 99" in it and build.bat looks for better islands for 480 seconds instead
               (first and last island; add "again" to forget the old ones, "missing" for empty slots,
@@ -147,7 +147,7 @@ Doorstep it also checks that no door can be had without the cases meant for it.
               path draws the charts: shots\path_levels.png, which level uses what (the solver takes each
               thing away and looks whether the level can still be done), and shots\path_plan.png and
               path_plan2.png, everything that is planned. It also writes FEATURES.md
-              For lab, obj\labrooms.txt lists rooms: "ground/wooden-case/lava 9" is that room after
+              For lab, obj\labrooms.txt lists rooms: "ground/wooden-crate/lava 9" is that room after
               nine steps of its demonstration
 
 

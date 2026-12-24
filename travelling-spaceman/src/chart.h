@@ -6,8 +6,8 @@
 #include <memory>
 
 enum { M_WALK, M_PUSH, M_ROLL, M_RIDE, M_METAL, M_JUMP, M_LASER, M_MIRR, M_BRIDGE, M_PADS, M_DOOR, M_GRAV, M_SPLIT, M_COLS };
-static const char* CHART_COL[M_COLS][2] = { { "Round", "an edge" }, { "Push", "a case" }, { "Case over", "an edge" }, { "Case on", "a case" }, { "Metal,", "drifting" }, { "Jump", "" }, { "Laser", "and eye" }, { "Mirror", "case" }, { "Light", "bridge" }, { "Plate", "" }, { "Light", "door" }, { "Gravity", "panel" }, { "Splitter", "" } };
-static const char* CHART_AREA[NREG] = { "You go round the edge, then your cases do", "Bare metal lets go: drifting and jumping", "Light switches bridges on, mirrors aim it", "Weight on a plate does what light did", "Gravity you can switch on and off", "Split beams, then everything at once", "Only rock and cases. Any order, 5 deliveries open the road" };
+static const char* CHART_COL[M_COLS][2] = { { "Round", "an edge" }, { "Push", "a crate" }, { "Crate", "over edge" }, { "Crate", "on crate" }, { "Metal,", "drifting" }, { "Jump", "" }, { "Laser", "and eye" }, { "Mirror", "crate" }, { "Light", "bridge" }, { "Plate", "" }, { "Light", "door" }, { "Gravity", "panel" }, { "Splitter", "" } };
+static const char* CHART_AREA[NREG] = { "You go round the edge, then your crates do", "Bare metal lets go: drifting and jumping", "Light switches bridges on, mirrors aim it", "Weight on a plate does what light did", "Gravity you can switch on and off", "Split beams, then everything at once", "Only rock and crates. Any order, 5 deliveries open the road" };
 
 struct Chart {
     Ui u; int W = 0, H = 0; std::vector<UiV> out; int moves[ND] = {}; u8 use[ND][M_COLS] = {};   // 1: it is there, 2: the level can't be done without it

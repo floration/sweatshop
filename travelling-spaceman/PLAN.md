@@ -6,7 +6,7 @@ Details of every zone are in ZONES.md.
 **The test lab** (title screen of the game) has a tiny room for every pair of pieces. usbTypeF answers yes, no or maybe per room, and
 those answers decide the open points below. INTERACTIONS.md lists every room and what happens in it. Pieces that exist only in the lab
 so far, all [?]: snow, thin ice, hot coals, glass floor, rubber, magnetic floor, spring, fan, teleporter, hot sunbeam, ice block,
-honey block, glass block, rubber block, sponge, bomb, barrel, balloon, spiked case. Not in the lab yet: placing the ladder as a bridge,
+honey block, glass block, rubber block, sponge, bomb, barrel, balloon, spiked crate. Not in the lab yet: placing the ladder as a bridge,
 putting the stool down, the "one cell higher" view on walking sticks, and shapes beyond the long and the corner block.
 
 ## The rules that never change
@@ -53,7 +53,7 @@ Undo takes back one whole step, waiting included. Undo and the camera are not ac
 - **Clone** [?] - repeats your moves a few steps late. It's solid, stands on plates and pushes like you.
 - **Ghost** [?] - steps towards you each time step. Goes through nothing, weighs nothing. Touching you resets the level.
 - **Infection** [?] - takes over the tiles you stepped on, one per time step, along your trail. An infected tile is gone for you, and it
-  resets the level if it reaches you. Cargo standing on a tile keeps it clean, so a case is also a wall against it.
+  resets the level if it reaches you. Cargo standing on a tile keeps it clean, so a crate is also a wall against it.
 
 ## Default behaviors and physics [?]
 
@@ -66,7 +66,7 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 1. **Solid.** Two things can't be in the same tile. (now)
 2. **Faces.** Every face is its own surface, and the face you touch decides what happens. [yes] Not every face is ground. (new:
    today a whole tile is one material)
-3. **Holding.** Ground holds what's on it: rock, the top of a case, hard light and gravity panels that are on. Houses and
+3. **Holding.** Ground holds what's on it: rock, the top of a crate, hard light and gravity panels that are on. Houses and
    empty space don't. Metal holds him but not cargo [yes], moss holds cargo but not him [yes]. (him on metal is new: today he drifts too)
 4. **Gravity** belongs to each thing. **Free** is the default: ground holds it on any side. **Tied** [yes]: it has one direction that
    is down, and only ground on that side holds it. (free now, tied new)
@@ -101,30 +101,30 @@ Fuse Box had to be replaced.)
 - Standing next to it isn't riding: each thing is held by one floor only.
 - A stack still counts as one thing to push. "Two in a row" is about what's in front, not what's on top.
 - Going round an edge the whole stack turns with it. A drifting or falling thing takes its riders along.
-- A rider that has no room is left behind, and the thing under it moves on. A low ceiling scrapes the top case off. Left behind,
+- A rider that has no room is left behind, and the thing under it moves on. A low ceiling scrapes the top crate off. Left behind,
   a free rider hangs there and a tied one falls.
 - A rider in front of the push that has no room blocks the push instead, because it's in the way.
 
 ### The grounds
 
 [yes] The list: regular ground, metal, ice, dust, lava, acid, water, spikes, goo, probably some others. Regular ground is the
-default and may have any color or texture. [yes] What each does to you, a case and a package:
+default and may have any color or texture. [yes] What each does to you, a crate and a package:
 
 - **Regular ground** - holds everything. Whatever it looks like on a planet, it never looks like one of the others.
 - **Metal** - [yes] you walk on it as normal, everything else slides. Cargo keeps going straight, off the edge and into space.
 - **Moss** - [yes] you slide, nothing else does. The mirror image of metal. [?] Wet and slimy:
-  boots slip on it, a heavy case squashes it flat and stays put. You keep going straight, off the edge and into space, and you can
+  boots slip on it, a heavy crate squashes it flat and stays put. You keep going straight, off the edge and into space, and you can
   jump off it. Cargo stands on it as on regular ground. Clones slide like you. Looks: thick, wet, shiny green.
 - **Ice** - [yes] everything slides, you included. It holds, but nothing stops on it. You and cargo slide on, round edges too, until other ground or something in the way.
   Something that slides all the way round to where it began stops there, so a ring of ice can't go on forever.
 - **Dust** - holds, once. When what stands on it leaves, the whole tile crumbles away.
 - **Goo** - holds and sticks. It also stops anything sliding. Getting out takes one extra step or push: the first pulls loose, the
   second moves.
-- **Spikes** - you: the level resets. Package: bursts. Case: rests on top unharmed, and you can walk over it.
-- **Lava** - you: the level resets. Package: burns. Case: sinks in and turns to stone, flush with the ground, so that tile is regular
+- **Spikes** - you: the level resets. Package: bursts. Crate: rests on top unharmed, and you can walk over it.
+- **Lava** - you: the level resets. Package: burns. Crate: sinks in and turns to stone, flush with the ground, so that tile is regular
   ground from then on.
-- **Acid** - you: the level resets. Case and package: eaten. The acid stays, so it can't be bridged.
-- **Water** - you: the level resets, he can't swim. Case and package: float, with their top flush with the ground, so you can step on.
+- **Acid** - you: the level resets. Crate and package: eaten. The acid stays, so it can't be bridged.
+- **Water** - you: the level resets, he can't swim. Crate and package: float, with their top flush with the ground, so you can step on.
   A current carries what floats one tile per time step, riders too.
 
 Liquids lie one tile deep in the rock. Whatever is pushed onto one goes in. Losing a package always resets the level.
@@ -143,25 +143,25 @@ Not grounds [yes], but still in the game some other way [?]:
 put sit on a line.
 
 - **Railing** [yes] - nothing on the ground crosses that line: not you, not cargo, not something sliding. It's low, so light passes over it,
-  and so does whatever rides on top of a case, and you on walking sticks.
+  and so does whatever rides on top of a crate, and you on walking sticks.
 - On the rim of a rock it closes that edge: no going round it, and nothing slides off there.
 - [yes] The same family: **gate** (a railing a switch opens), **one-way flap** (lets things through in one direction).
 
 ### The blocks [?]
 
 A block isn't one of a long list, it's put together from five choices. Learn the choices once and you can read any block:
-**material, faces, what's inside, gravity, shape.** The plain case is: wood, six regular faces, nothing inside, free, one tile.
-Whatever isn't listed works like the plain case. A level uses blocks with one or two choices changed, not five.
+**material, faces, what's inside, gravity, shape.** The plain crate is: wood, six regular faces, nothing inside, free, one tile.
+Whatever isn't listed works like the plain crate. A level uses blocks with one or two choices changed, not five.
 
 **1. Material** - how it moves, and what it leaves in a liquid
 
-- **Wood** - [yes] the plain case, a wooden crate. One push, one tile. Lava turns it to ground, water floats it, acid eats it.
+- **Wood** - [yes] the plain crate. One push, one tile. Lava turns it to ground, water floats it, acid eats it.
 - **Stone** - too heavy to push without strong arms. Sinks in lava and water, both turn to ground there. Acid eats it.
 - **Metal** - its faces are metal: you can walk on it, cargo on top slides. Carries current to metal it touches. Sinks in lava and
   water and leaves a metal tile. Acid eats it.
 - **Ice** - slides on any ground but goo until something stops it. Its faces are ice too. Light goes through. In water it freezes that
   tile to ice, in lava both turn to ground.
-- **Honey** - sticks to every case it touches, and they move as one from then on. Lava melts the honey case and frees the others.
+- **Honey** - sticks to every crate it touches, and they move as one from then on. Lava melts the honey crate and frees the others.
 
 **2. Faces** - any face can be any of the grounds: spikes, moss, goo, a belt and so on. It turns with the block. What counts for
 sliding is the floor a thing stands on, not the face it stands with. Pushing against a spiked face resets the level.
@@ -185,7 +185,7 @@ sliding is the floor a thing stands on, not the face it stands with. Pushing aga
 - Pushing never turns it on the spot. Two things turn it: a turner, and going round a corner of the rock. Over three sides that meet
   in a corner and back to where it began, it has turned a quarter. That's only possible in 3D.
 - Pushing never stands it up either. It stands when it drifts end first into something and lands on it.
-- Each of its tiles counts by itself for plates, light and ground. Cases stuck together with honey follow these same rules.
+- Each of its tiles counts by itself for plates, light and ground. Crates stuck together with honey follow these same rules.
 
 Sets, from easy to hard:
 
@@ -197,11 +197,11 @@ Sets, from easy to hard:
 **The package** is its own thing: cardboard, always with a "this side up" face. Burns in lava, bursts on spikes, eaten by acid, floats.
 Losing it resets the level.
 
-Cut: glass case that breaks (needs counting tiles). Spiked and heavy cases are now a face and a material.
+Cut: glass crate that breaks (needs counting tiles). Spiked and heavy crates are now a face and a material.
 
 ### Zones that need care
 
-- **The Drain** pulls cases off heavy floor. Fix: its cases are tied, and their down is the black hole. You are free.
+- **The Drain** pulls crates off heavy floor. Fix: its crates are tied, and their down is the black hole. You are free.
 - **Balance** (a rock tips and everything drifts) has to be a visible effect on the whole rock, or be dropped.
 - **Water currents** carry things one tile per time step, so they may run in a full circle and you can wait for the right moment.
 - **The Hollow** lets you walk up walls, which rock never does. Fix: its inside is curved at the corners, and it's that
@@ -212,7 +212,7 @@ Cut: glass case that breaks (needs counting tiles). Spiked and heavy cases are n
 [yes] A mailman in space, going door to door (usbTypeF, 2026-12-24: "a mailman fits better than a salesperson"). In the game since then:
 cap, mailbag, a mailbox at every door, and his mail is ninety years late because the bag was lost behind a radiator.
 
-Right now every level has the same goal: stand on the doormat and hand over a letter. Cases are only tools. [?] The proposal is that
+Right now every level has the same goal: stand on the doormat and hand over a letter. Crates are only tools. [?] The proposal is that
 every door is a job, and there are five kinds:
 
 1. **Letter** - get yourself to the door. What the game has now.
@@ -244,23 +244,23 @@ with more upgrades, you pick a package up from them and take it with you somewhe
 
 ## Puzzle types to build with [?]
 
-Lasers fit because you solve a second puzzle by pushing cases, and because rolling a mirror round an edge turns it.
+Lasers fit because you solve a second puzzle by pushing crates, and because rolling a mirror round an edge turns it.
 What follows was picked by that same test: made of things you push, and better in 3D than flat.
 
-1. **Pipes** - cases with a bend, a straight or a T inside. Join them from the tank to the house. Rolling one over an edge turns it.
-2. **Shadow pictures** - a lamp shines at a wall with an outline on it. Stack cases so their shadow fills it. Two lamps, two walls, one stack.
-3. **Colored light** - tinted cases color a beam, and beams that meet mix. An eye wants one color only.
-4. **Wiring** - metal cases carry current when they touch. Reach the house without touching the wrong wire.
-5. **Gears** - gear cases turn their neighbors. Drive the lift the right way round; round an edge the turning changes direction.
-6. **Dice** - numbered faces. The number on top has to match the plate, so how a case got there matters.
+1. **Pipes** - crates with a bend, a straight or a T inside. Join them from the tank to the house. Rolling one over an edge turns it.
+2. **Shadow pictures** - a lamp shines at a wall with an outline on it. Stack crates so their shadow fills it. Two lamps, two walls, one stack.
+3. **Colored light** - tinted crates color a beam, and beams that meet mix. An eye wants one color only.
+4. **Wiring** - metal crates carry current when they touch. Reach the house without touching the wrong wire.
+5. **Gears** - gear crates turn their neighbors. Drive the lift the right way round; round an edge the turning changes direction.
+6. **Dice** - numbered faces. The number on top has to match the plate, so how a crate got there matters.
 7. **Packing** - odd-shaped cargo that has to fit a delivery van exactly, in 3D.
 8. **Marble run** - set up ramps and chutes, then let a ball go once. It falls towards whichever floor pulls it.
 9. **Dominoes** - tall crates that knock each other over, round corners and over edges. One push, and all of them have to fall.
 10. **One line** - every tile of a plot has to be walked exactly once, going round all its sides.
-11. **Constellations** - star cases in sight of each other are joined by a line. Make the pattern on the door, without lines crossing.
+11. **Constellations** - star crates in sight of each other are joined by a line. Make the pattern on the door, without lines crossing.
 12. **Picky neighbors** - parcels, plants and pets that can't stand next to each other. Logic first, then the pushing to get there.
 13. **Balance** - a rock that tips over towards its heavier side, and then everything loose drifts that way.
-14. **Sound** - bell cases ring when a wave reaches them. Space them so they play the customer's doorbell tune.
+14. **Sound** - bell crates ring when a wave reaches them. Space them so they play the customer's doorbell tune.
 
 ## Upgrades
 
@@ -271,7 +271,7 @@ Today's rules are: push one thing, never pull, never climb a step, only jump whe
 exactly one of them. [?] What each one does:
 
 1. **Step stool** - carry it, put it down, climb one step. It's a thing on the ground, so it can also block, bridge or get lost.
-2. **Turntable** - turn a case on the spot. Mirrors, pipes, dice and "this side up" all change.
+2. **Turntable** - turn a crate on the spot. Mirrors, pipes, dice and "this side up" all change.
 3. **Strong arms** - push two in a row. Later three.
 4. **Walking sticks** - [yes] walk through lava, acid and other liquids. [?] They work like stilts: you stand one cell higher, so you
    can't push what's on the ground, and you can't go round an edge on them.
@@ -308,15 +308,15 @@ They cling to every side of a rock, so a river can run right round it. Lava also
 ## The path
 
 1. **Doorstep** - built. usbTypeF asked for a beginner area based on the bare mechanics. It replaces Sales School (6 small rocks in a row).
-   One planet, 8 doors on its six sides, only rock and cases, open in any order. 5 deliveries open the way on. What each door teaches:
+   One planet, 8 doors on its six sides, only rock and crates, open in any order. 5 deliveries open the way on. What each door teaches:
    - Front Lawn: walking, and what a mat is for
    - Over the Edge: the other sides are ground too
-   - Mind the Gap: a case fills a ditch
-   - Step Up: a case goes over the edge as well, and makes a step
-   - The Ditch: you can climb into a ditch and push the case along it
-   - Double Wide: a case can be pushed over another case
-   - The Penthouse: two ways up. Move a stack in one piece, or walk from the side of a case on to a wall
-   - Out of Reach: no case of its own. The one from Step Up can be brought round. Works from the first minute, if you know how
+   - Mind the Gap: a crate fills a ditch
+   - Step Up: a crate goes over the edge as well, and makes a step
+   - The Ditch: you can climb into a ditch and push the crate along it
+   - Double Wide: a crate can be pushed over another crate
+   - The Penthouse: two ways up. Move a stack in one piece, or walk from the side of a crate on to a wall
+   - Out of Reach: no crate of its own. The one from Step Up can be brought round. Works from the first minute, if you know how
    - Drifting and jumping are no longer taught here. The first metal rocks of Home Street do that.
 2. [?] **Home Street** - the 37 doors there are now, on small rocks. Some become deliveries. Teaches everything that holds everywhere.
 3. [?] **First planets**, in any order - The Hollow, Dustfall, The Comet.
@@ -341,22 +341,22 @@ Each one: its rule, the puzzle type that lives there, the liquid, the upgrade it
 First planets (you have the stool):
 - **The Hollow** - walls become floor, you walk round the inside. Pipes. Gives the **ladder**, which is also how you climb out of the
   hole to the outside. Opens: the high houses on Home Street, and the outside of the Hollow.
-- **Dustfall** - floor crumbles behind you. Dice, since you can't roll a case back over dust. Gives the **long jump**.
+- **Dustfall** - floor crumbles behind you. Dice, since you can't roll a crate back over dust. Gives the **long jump**.
   Opens: rocks next to Home Street that never had a carpet.
-- **The Comet** - cases slide on ice. Water, with currents, on its sunny side. Gives **strong arms**. Opens: doors blocked by two
-  cases in a row, from Doorstep on.
+- **The Comet** - crates slide on ice. Water, with currents, on its sunny side. Gives **strong arms**. Opens: doors blocked by two
+  crates in a row, from Doorstep on.
 
 Second planets (plus ladder, long jump, strong arms):
 - **Shadow Side** - sunlit ground burns, you walk in shadows. Shadow pictures. Lava. Gives the **walking sticks**.
   Opens: the far banks of every river you passed, and a boat-less way across the Comet's water.
-- **Honeycomb** - touching cases stick together. Packing. Goo. Gives **ice cleats**. Opens: places on the Comet you could
+- **Honeycomb** - touching crates stick together. Packing. Goo. Gives **ice cleats**. Opens: places on the Comet you could
   only ever slide past.
 - **Wormholes** - in one hole, out of another, turned. Colored light. Gives the **turntable**. Opens: laser, pipe and dice rocks with
   a second way to line them up.
 
 Third planets (plus sticks, cleats, turntable):
 - **Clockwork** - cranks turn slices of the planet. Gears. Acid. Gives **stronger arms** (three in a row).
-- **The Drain** - loose cases fall towards the black hole with each step. Dominoes. Gives the **grapple hook**.
+- **The Drain** - loose crates fall towards the black hole with each step. Dominoes. Gives the **grapple hook**.
   Opens: something on nearly every planet, because it's the first time you can pull.
 - **Twin Stars** - two of you, moving together. Balance. Gives no upgrade: the second spaceman is the reward, and a few old rocks
   have a second carpet where he can stand.
@@ -381,7 +381,7 @@ planet texts above where they differ. New in it:
 What shots/path_levels.png shows about the 45 doors there are:
 
 - Heavy Sleeper is meant to teach gravity panels, but can be done without them.
-- No level needs a case riding on a case. The Penthouse has it as one of two ways.
+- No level needs a crate riding on a crate. The Penthouse has it as one of two ways.
 - Only one level has a light door. Jumping is only needed in three, all on Zero Street.
 
 ### Going back

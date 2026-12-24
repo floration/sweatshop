@@ -18,7 +18,7 @@ Every single piece. Say no here and all rooms with that piece are skipped.
 - Spikes: Deadly for you, bursts packages and balloons. Everything else rests on top.
 - Lava: Deadly for you. Most things that fall in fill it up.
 - Acid: Deadly for you. Eats what falls in and can't be filled, except with glass.
-- Still water: You can't swim. Most cases float and become a bridge.
+- Still water: You can't swim. Most crates float and become a bridge.
 - Flowing water: Water with a current. What floats is carried one tile each step.
 - Belt: Carries what is on it one tile each step.
 - Hot coals: You can run across, but never wait. Burns what can burn.
@@ -41,12 +41,12 @@ Every single piece. Say no here and all rooms with that piece are skipped.
 - You: You: a push moves one thing one tile.
 - Clone: Repeats what you do, three steps late. It is solid and can push.
 - Ghost: Takes a step towards you whenever you do something. Weighs nothing.
-- Wooden case: The plain case. One push, one tile.
+- Wooden crate: The plain crate. One push, one tile.
 - Package: What a delivery is about. Easy to lose.
 - Stone: Too heavy to push without strong arms. In this lab you may borrow them.
 - Iron block: Its sides are bare metal, so nothing cargo stays on top of it.
 - Ice block: Slides on any firm ground until something stops it.
-- Honey block: Sticks to every case it touches, and they move as one from then on.
+- Honey block: Sticks to every crate it touches, and they move as one from then on.
 - Glass block: Light goes through it. Heavy things smash it.
 - Rubber block: Bounces back from whatever it runs into.
 - Sponge: Drinks a whole pool of water dry.
@@ -56,10 +56,10 @@ Every single piece. Say no here and all rooms with that piece are skipped.
 - Balloon: No ground holds it. One push and it floats until something stops it.
 - Mirror: Turns a beam of light. Rolls over when it goes round an edge.
 - Pink glass: Splits a beam in two.
-- Spiked case: Spikes on top and on one side.
+- Spiked crate: Spikes on top and on one side.
 - Long block: Two tiles long. Hangs on as long as one half is on the ground.
 - Corner block: Three tiles round a corner. Otherwise like the long block.
-- Tied case: Always falls the same way, whatever you do. It never goes round an edge.
+- Tied crate: Always falls the same way, whatever you do. It never goes round an edge.
 - Infection: Follows your trail, one tile each step. An infected tile is deadly.
 - Strong arms: Push two in a row, and things that are too heavy otherwise.
 - Walking sticks: Walk over liquids, spikes, anything. But you can't push or go round edges.
@@ -67,25 +67,25 @@ Every single piece. Say no here and all rooms with that piece are skipped.
 - Long jump: Jump over two tiles from firm ground.
 - Grapple hook: Reel light things to you, and yourself to heavy things and walls.
 - Turntable: Turn what is in front of you a quarter.
-- Step stool: Climb one step, on to cases too.
+- Step stool: Climb one step, on to crates too.
 - Ladder: Climb up to three steps.
 
 ## Rules
 
 How things move when nothing special is about.
 
-- Round the edge: The wooden case goes round the edge and stays on. Then you can walk out on to it.
-- Nothing holds it: The metal doesn't hold the wooden case. It goes straight on until something is in the way or other ground catches it.
+- Round the edge: The wooden crate goes round the edge and stays on. Then you can walk out on to it.
+- Nothing holds it: The metal doesn't hold the wooden crate. It goes straight on until something is in the way or other ground catches it.
 - Riding along: The package rides along.
 - Scraped off: The package rides along. The package has no room and is left behind.
 - A stack round the edge: The package rides along.
-- You ride too: You ride along. The belt carries the wooden case one tile each step.
+- You ride too: You ride along. The belt carries the wooden crate one tile each step.
 - Long block over the edge: With no tile of it on the ground any more, the long block swings round the edge in one piece.
-- Tied case over the edge: The tied case always falls the same way. It never goes round an edge.
-- Two in a row: The wooden case can't be pushed any further.
+- Tied crate over the edge: The tied crate always falls the same way. It never goes round an edge.
+- Two in a row: The wooden crate can't be pushed any further.
 - On a raft: You ride along on it. The current carries it one tile each step.
-- The ground goes away: Nothing pulls at the wooden case, so it floats where it was.
-- Tied, and the ground goes away: The tied case always falls the same way. The tied case drifts off into space.
+- The ground goes away: Nothing pulls at the wooden crate, so it floats where it was.
+- Tied, and the ground goes away: The tied crate always falls the same way. The tied crate drifts off into space.
 
 ## On the grounds
 
@@ -154,26 +154,26 @@ What is on the left goes on to the ground at the top.
 - Ghost + Glass floor: The ghost takes a step towards you every time you do something. It touches no ground.
 - Ghost + Magnetic floor: The ghost takes a step towards you every time you do something. It touches no ground.
 
-### Wooden case
+### Wooden crate
 
-- **Wooden case + Regular ground**: The wooden case moves over regular ground and nothing special happens.
-- **Wooden case + Bare metal**: The metal doesn't hold the wooden case. It goes straight on until something is in the way or other ground catches it.
-- **Wooden case + Wet moss**: The moss holds the wooden case like regular ground.
-- **Wooden case + Ice**: The wooden case slides over the ice, round edges too, until something is in the way or other ground stops it.
-- **Wooden case + Snow**: Snow stops whatever comes, but is pressed into ice as soon as the wooden case leaves.
-- **Wooden case + Thin ice**: The wooden case slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the wooden case. Water is left.
-- **Wooden case + Dust**: The dust crumbles away behind the wooden case.
-- **Wooden case + Goo**: The wooden case is stuck in the goo. The first pull only gets it loose, the second one moves it.
-- **Wooden case + Spikes**: The wooden case rests on the spikes unharmed.
-- **Wooden case + Lava**: The wooden case sinks into the lava and turns into regular ground.
-- **Wooden case + Acid**: The acid eats the wooden case and stays as it was.
-- **Wooden case + Still water**: The wooden case floats with its top level with the ground, so you can walk on it.
-- **Wooden case + Flowing water**: The wooden case floats with its top level with the ground, so you can walk on it. The current carries it one tile each step.
-- **Wooden case + Belt**: The belt carries the wooden case one tile each step.
-- **Wooden case + Hot coals**: The wooden case burns up on the coals.
-- **Wooden case + Glass floor**: The wooden case moves over the glass floor and nothing special happens.
-- **Wooden case + Rubber**: The wooden case bounces straight back.
-- **Wooden case + Magnetic floor**: The wooden case moves over the magnetic floor and nothing special happens.
+- **Wooden crate + Regular ground**: The wooden crate moves over regular ground and nothing special happens.
+- **Wooden crate + Bare metal**: The metal doesn't hold the wooden crate. It goes straight on until something is in the way or other ground catches it.
+- **Wooden crate + Wet moss**: The moss holds the wooden crate like regular ground.
+- **Wooden crate + Ice**: The wooden crate slides over the ice, round edges too, until something is in the way or other ground stops it.
+- **Wooden crate + Snow**: Snow stops whatever comes, but is pressed into ice as soon as the wooden crate leaves.
+- **Wooden crate + Thin ice**: The wooden crate slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the wooden crate. Water is left.
+- **Wooden crate + Dust**: The dust crumbles away behind the wooden crate.
+- **Wooden crate + Goo**: The wooden crate is stuck in the goo. The first pull only gets it loose, the second one moves it.
+- **Wooden crate + Spikes**: The wooden crate rests on the spikes unharmed.
+- **Wooden crate + Lava**: The wooden crate sinks into the lava and turns into regular ground.
+- **Wooden crate + Acid**: The acid eats the wooden crate and stays as it was.
+- **Wooden crate + Still water**: The wooden crate floats with its top level with the ground, so you can walk on it.
+- **Wooden crate + Flowing water**: The wooden crate floats with its top level with the ground, so you can walk on it. The current carries it one tile each step.
+- **Wooden crate + Belt**: The belt carries the wooden crate one tile each step.
+- **Wooden crate + Hot coals**: The wooden crate burns up on the coals.
+- **Wooden crate + Glass floor**: The wooden crate moves over the glass floor and nothing special happens.
+- **Wooden crate + Rubber**: The wooden crate bounces straight back.
+- **Wooden crate + Magnetic floor**: The wooden crate moves over the magnetic floor and nothing special happens.
 
 ### Package
 
@@ -368,21 +368,21 @@ What is on the left goes on to the ground at the top.
 
 - **Bomb + Regular ground**: The bomb moves over regular ground and nothing special happens.
 - Bomb + Bare metal: The metal doesn't hold the bomb. It goes straight on until something is in the way or other ground catches it.
-- Bomb + Wet moss: The moss holds the bomb like regular ground. You slip on the moss and can't stop until something is in the way or other ground catches you. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. You are caught in the blast.
-- Bomb + Ice: The bomb slides over the ice, round edges too, until something is in the way or other ground stops it. You slide over the ice, round edges too, until something is in the way or other ground stops you. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. You are caught in the blast.
-- Bomb + Snow: Snow stops whatever comes, but is pressed into ice as soon as the bomb leaves. You slide over the ice, round edges too, until something is in the way or other ground stops you. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. You are caught in the blast.
+- Bomb + Wet moss: The moss holds the bomb like regular ground. You slip on the moss and can't stop until something is in the way or other ground catches you. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. You are caught in the blast.
+- Bomb + Ice: The bomb slides over the ice, round edges too, until something is in the way or other ground stops it. You slide over the ice, round edges too, until something is in the way or other ground stops you. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. You are caught in the blast.
+- Bomb + Snow: Snow stops whatever comes, but is pressed into ice as soon as the bomb leaves. You slide over the ice, round edges too, until something is in the way or other ground stops you. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. You are caught in the blast.
 - Bomb + Thin ice: The bomb slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the bomb. Water is left.
 - Bomb + Dust: The dust crumbles away behind the bomb.
 - Bomb + Goo: The bomb is stuck in the goo. The first pull only gets it loose, the second one moves it.
 - Bomb + Spikes: The bomb rests on the spikes unharmed.
-- **Bomb + Lava**: The lava sets the bomb off. The bomb blows away the six tiles around it, ground and cases alike.
+- **Bomb + Lava**: The lava sets the bomb off. The bomb blows away the six tiles around it, ground and crates alike.
 - **Bomb + Acid**: The acid eats the bomb and stays as it was.
 - **Bomb + Still water**: Wet, the bomb is harmless. It floats, and you can walk on it.
 - **Bomb + Flowing water**: Wet, the bomb is harmless. It floats, and you can walk on it. The current carries it one tile each step.
 - Bomb + Belt: The belt carries the bomb one tile each step.
-- **Bomb + Hot coals**: The coals set the bomb off. The bomb blows away the six tiles around it, ground and cases alike.
+- **Bomb + Hot coals**: The coals set the bomb off. The bomb blows away the six tiles around it, ground and crates alike.
 - Bomb + Glass floor: The bomb moves over the glass floor and nothing special happens.
-- Bomb + Rubber: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike.
+- Bomb + Rubber: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike.
 - Bomb + Magnetic floor: The bomb moves over the magnetic floor and nothing special happens.
 
 ### Barrel
@@ -469,26 +469,26 @@ What is on the left goes on to the ground at the top.
 - Pink glass + Rubber: The pink glass bounces straight back.
 - Pink glass + Magnetic floor: The pink glass moves over the magnetic floor and nothing special happens.
 
-### Spiked case
+### Spiked crate
 
-- **Spiked case + Regular ground**: The spiked case moves over regular ground and nothing special happens.
-- Spiked case + Bare metal: The metal doesn't hold the spiked case. It goes straight on until something is in the way or other ground catches it.
-- Spiked case + Wet moss: The moss holds the spiked case like regular ground.
-- Spiked case + Ice: The spiked case slides over the ice, round edges too, until something is in the way or other ground stops it.
-- Spiked case + Snow: Snow stops whatever comes, but is pressed into ice as soon as the spiked case leaves.
-- Spiked case + Thin ice: The spiked case slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the spiked case. Water is left.
-- Spiked case + Dust: The dust crumbles away behind the spiked case.
-- Spiked case + Goo: The spiked case is stuck in the goo. The first pull only gets it loose, the second one moves it.
-- Spiked case + Spikes: The spiked case rests on the spikes unharmed.
-- **Spiked case + Lava**: The spiked case sinks into the lava and turns into regular ground.
-- **Spiked case + Acid**: The acid eats the spiked case and stays as it was.
-- **Spiked case + Still water**: The spiked case floats with its top level with the ground, so you can walk on it.
-- **Spiked case + Flowing water**: The spiked case floats with its top level with the ground, so you can walk on it. The current carries it one tile each step.
-- Spiked case + Belt: The belt carries the spiked case one tile each step.
-- **Spiked case + Hot coals**: The spiked case burns up on the coals.
-- Spiked case + Glass floor: The spiked case moves over the glass floor and nothing special happens.
-- Spiked case + Rubber: The spiked case bounces straight back.
-- Spiked case + Magnetic floor: The spiked case moves over the magnetic floor and nothing special happens.
+- **Spiked crate + Regular ground**: The spiked crate moves over regular ground and nothing special happens.
+- Spiked crate + Bare metal: The metal doesn't hold the spiked crate. It goes straight on until something is in the way or other ground catches it.
+- Spiked crate + Wet moss: The moss holds the spiked crate like regular ground.
+- Spiked crate + Ice: The spiked crate slides over the ice, round edges too, until something is in the way or other ground stops it.
+- Spiked crate + Snow: Snow stops whatever comes, but is pressed into ice as soon as the spiked crate leaves.
+- Spiked crate + Thin ice: The spiked crate slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the spiked crate. Water is left.
+- Spiked crate + Dust: The dust crumbles away behind the spiked crate.
+- Spiked crate + Goo: The spiked crate is stuck in the goo. The first pull only gets it loose, the second one moves it.
+- Spiked crate + Spikes: The spiked crate rests on the spikes unharmed.
+- **Spiked crate + Lava**: The spiked crate sinks into the lava and turns into regular ground.
+- **Spiked crate + Acid**: The acid eats the spiked crate and stays as it was.
+- **Spiked crate + Still water**: The spiked crate floats with its top level with the ground, so you can walk on it.
+- **Spiked crate + Flowing water**: The spiked crate floats with its top level with the ground, so you can walk on it. The current carries it one tile each step.
+- Spiked crate + Belt: The belt carries the spiked crate one tile each step.
+- **Spiked crate + Hot coals**: The spiked crate burns up on the coals.
+- Spiked crate + Glass floor: The spiked crate moves over the glass floor and nothing special happens.
+- Spiked crate + Rubber: The spiked crate bounces straight back.
+- Spiked crate + Magnetic floor: The spiked crate moves over the magnetic floor and nothing special happens.
 
 ### Long block
 
@@ -532,26 +532,26 @@ What is on the left goes on to the ground at the top.
 - Corner block + Rubber: The corner block bounces straight back.
 - Corner block + Magnetic floor: The corner block moves over the magnetic floor and nothing special happens.
 
-### Tied case
+### Tied crate
 
-- **Tied case + Regular ground**: The tied case moves over regular ground and nothing special happens.
-- Tied case + Bare metal: The metal doesn't hold the tied case. It goes straight on until something is in the way or other ground catches it.
-- Tied case + Wet moss: The moss holds the tied case like regular ground.
-- Tied case + Ice: The tied case slides over the ice, round edges too, until something is in the way or other ground stops it.
-- Tied case + Snow: Snow stops whatever comes, but is pressed into ice as soon as the tied case leaves.
-- Tied case + Thin ice: The tied case slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the tied case. Water is left.
-- Tied case + Dust: The dust crumbles away behind the tied case.
-- Tied case + Goo: The tied case is stuck in the goo. The first pull only gets it loose, the second one moves it.
-- Tied case + Spikes: The tied case rests on the spikes unharmed.
-- **Tied case + Lava**: The tied case sinks into the lava and turns into regular ground.
-- **Tied case + Acid**: The acid eats the tied case and stays as it was.
-- **Tied case + Still water**: The tied case floats with its top level with the ground, so you can walk on it.
-- **Tied case + Flowing water**: The tied case floats with its top level with the ground, so you can walk on it. The current carries it one tile each step.
-- Tied case + Belt: The belt carries the tied case one tile each step.
-- **Tied case + Hot coals**: The tied case burns up on the coals.
-- Tied case + Glass floor: The tied case moves over the glass floor and nothing special happens.
-- Tied case + Rubber: The tied case bounces straight back.
-- Tied case + Magnetic floor: The tied case moves over the magnetic floor and nothing special happens.
+- **Tied crate + Regular ground**: The tied crate moves over regular ground and nothing special happens.
+- Tied crate + Bare metal: The metal doesn't hold the tied crate. It goes straight on until something is in the way or other ground catches it.
+- Tied crate + Wet moss: The moss holds the tied crate like regular ground.
+- Tied crate + Ice: The tied crate slides over the ice, round edges too, until something is in the way or other ground stops it.
+- Tied crate + Snow: Snow stops whatever comes, but is pressed into ice as soon as the tied crate leaves.
+- Tied crate + Thin ice: The tied crate slides over the ice, round edges too, until something is in the way or other ground stops it. The thin ice breaks up behind the tied crate. Water is left.
+- Tied crate + Dust: The dust crumbles away behind the tied crate.
+- Tied crate + Goo: The tied crate is stuck in the goo. The first pull only gets it loose, the second one moves it.
+- Tied crate + Spikes: The tied crate rests on the spikes unharmed.
+- **Tied crate + Lava**: The tied crate sinks into the lava and turns into regular ground.
+- **Tied crate + Acid**: The acid eats the tied crate and stays as it was.
+- **Tied crate + Still water**: The tied crate floats with its top level with the ground, so you can walk on it.
+- **Tied crate + Flowing water**: The tied crate floats with its top level with the ground, so you can walk on it. The current carries it one tile each step.
+- Tied crate + Belt: The belt carries the tied crate one tile each step.
+- **Tied crate + Hot coals**: The tied crate burns up on the coals.
+- Tied crate + Glass floor: The tied crate moves over the glass floor and nothing special happens.
+- Tied crate + Rubber: The tied crate bounces straight back.
+- Tied crate + Magnetic floor: The tied crate moves over the magnetic floor and nothing special happens.
 
 ### Infection
 
@@ -619,21 +619,21 @@ What is on the left meets the machine at the top.
 - Ghost + Fan: The ghost has caught you.
 - Ghost + Teleporter: The ghost takes a step towards you every time you do something. It touches no ground.
 
-### Wooden case
+### Wooden crate
 
-- **Wooden case + Plate**: The wooden case holds the plate down.
-- **Wooden case + Laser**: The wooden case stops the beam.
-- **Wooden case + Hot sunbeam**: The wooden case is a shield: behind it there is shade.
-- **Wooden case + Hard light**: While it is switched on, hard light carries the wooden case like regular ground.
-- **Wooden case + Force field**: While the field is on, the wooden case can't get through.
-- **Wooden case + Gravity panel**: The panel is on and holds the wooden case.
-- **Wooden case + Railing**: The railing stops the wooden case. The wooden case can't be pushed any further.
-- **Wooden case + Gate**: The gate is open while its plate is down, so the wooden case gets through.
-- **Wooden case + One-way flap**: The wooden case gets through this way, but never back.
-- **Wooden case + Turner**: The wooden case turns a quarter on the spot.
-- **Wooden case + Spring**: The spring throws the wooden case straight up. It lands on whatever is overhead.
-- **Wooden case + Fan**: The wind blows the wooden case one tile each step.
-- **Wooden case + Teleporter**: The wooden case comes out of the other ring and keeps the same direction.
+- **Wooden crate + Plate**: The wooden crate holds the plate down.
+- **Wooden crate + Laser**: The wooden crate stops the beam.
+- **Wooden crate + Hot sunbeam**: The wooden crate is a shield: behind it there is shade.
+- **Wooden crate + Hard light**: While it is switched on, hard light carries the wooden crate like regular ground.
+- **Wooden crate + Force field**: While the field is on, the wooden crate can't get through.
+- **Wooden crate + Gravity panel**: The panel is on and holds the wooden crate.
+- **Wooden crate + Railing**: The railing stops the wooden crate. The wooden crate can't be pushed any further.
+- **Wooden crate + Gate**: The gate is open while its plate is down, so the wooden crate gets through.
+- **Wooden crate + One-way flap**: The wooden crate gets through this way, but never back.
+- **Wooden crate + Turner**: The wooden crate turns a quarter on the spot.
+- **Wooden crate + Spring**: The spring throws the wooden crate straight up. It lands on whatever is overhead.
+- **Wooden crate + Fan**: The wind blows the wooden crate one tile each step.
+- **Wooden crate + Teleporter**: The wooden crate comes out of the other ring and keeps the same direction.
 
 ### Package
 
@@ -782,8 +782,8 @@ What is on the left meets the machine at the top.
 ### Bomb
 
 - Bomb + Plate: The bomb holds the plate down.
-- **Bomb + Laser**: The light sets the bomb off. The bomb blows away the six tiles around it, ground and cases alike. You are caught in the blast.
-- **Bomb + Hot sunbeam**: The light sets the bomb off. The bomb blows away the six tiles around it, ground and cases alike. You are caught in the blast.
+- **Bomb + Laser**: The light sets the bomb off. The bomb blows away the six tiles around it, ground and crates alike. You are caught in the blast.
+- **Bomb + Hot sunbeam**: The light sets the bomb off. The bomb blows away the six tiles around it, ground and crates alike. You are caught in the blast.
 - Bomb + Hard light: While it is switched on, hard light carries the bomb like regular ground.
 - Bomb + Force field: While the field is on, the bomb can't get through.
 - Bomb + Gravity panel: The panel is on and holds the bomb.
@@ -791,7 +791,7 @@ What is on the left meets the machine at the top.
 - Bomb + Gate: The gate is open while its plate is down, so the bomb gets through.
 - Bomb + One-way flap: The bomb gets through this way, but never back.
 - Bomb + Turner: The bomb turns a quarter on the spot.
-- **Bomb + Spring**: The spring throws the bomb straight up. It lands on whatever is overhead. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike.
+- **Bomb + Spring**: The spring throws the bomb straight up. It lands on whatever is overhead. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike.
 - Bomb + Fan: The wind blows the bomb one tile each step.
 - Bomb + Teleporter: The bomb comes out of the other ring and keeps the same direction.
 
@@ -859,21 +859,21 @@ What is on the left meets the machine at the top.
 - Pink glass + Fan: The wind blows the pink glass one tile each step.
 - Pink glass + Teleporter: The pink glass comes out of the other ring and keeps the same direction.
 
-### Spiked case
+### Spiked crate
 
-- Spiked case + Plate: The spiked case holds the plate down.
-- Spiked case + Laser: The spiked case stops the beam.
-- Spiked case + Hot sunbeam: The spiked case is a shield: behind it there is shade.
-- Spiked case + Hard light: While it is switched on, hard light carries the spiked case like regular ground.
-- Spiked case + Force field: While the field is on, the spiked case can't get through.
-- Spiked case + Gravity panel: The panel is on and holds the spiked case.
-- Spiked case + Railing: The railing stops the spiked case. The spiked case can't be pushed any further.
-- Spiked case + Gate: The gate is open while its plate is down, so the spiked case gets through.
-- Spiked case + One-way flap: The spiked case gets through this way, but never back.
-- **Spiked case + Turner**: The spiked case turns a quarter on the spot.
-- **Spiked case + Spring**: The spring throws the spiked case straight up. It lands on whatever is overhead.
-- Spiked case + Fan: The wind blows the spiked case one tile each step.
-- Spiked case + Teleporter: The spiked case comes out of the other ring and keeps the same direction.
+- Spiked crate + Plate: The spiked crate holds the plate down.
+- Spiked crate + Laser: The spiked crate stops the beam.
+- Spiked crate + Hot sunbeam: The spiked crate is a shield: behind it there is shade.
+- Spiked crate + Hard light: While it is switched on, hard light carries the spiked crate like regular ground.
+- Spiked crate + Force field: While the field is on, the spiked crate can't get through.
+- Spiked crate + Gravity panel: The panel is on and holds the spiked crate.
+- Spiked crate + Railing: The railing stops the spiked crate. The spiked crate can't be pushed any further.
+- Spiked crate + Gate: The gate is open while its plate is down, so the spiked crate gets through.
+- Spiked crate + One-way flap: The spiked crate gets through this way, but never back.
+- **Spiked crate + Turner**: The spiked crate turns a quarter on the spot.
+- **Spiked crate + Spring**: The spring throws the spiked crate straight up. It lands on whatever is overhead.
+- Spiked crate + Fan: The wind blows the spiked crate one tile each step.
+- Spiked crate + Teleporter: The spiked crate comes out of the other ring and keeps the same direction.
 
 ### Long block
 
@@ -907,52 +907,52 @@ What is on the left meets the machine at the top.
 - Corner block + Fan: The wind blows the corner block one tile each step.
 - **Corner block + Teleporter**: The corner block doesn't fit through the ring.
 
-### Tied case
+### Tied crate
 
-- Tied case + Plate: The tied case holds the plate down.
-- Tied case + Laser: The tied case stops the beam.
-- Tied case + Hot sunbeam: The tied case is a shield: behind it there is shade.
-- Tied case + Hard light: While it is switched on, hard light carries the tied case like regular ground.
-- Tied case + Force field: While the field is on, the tied case can't get through.
-- Tied case + Gravity panel: The panel is on and holds the tied case.
-- Tied case + Railing: The railing stops the tied case. The tied case can't be pushed any further.
-- Tied case + Gate: The gate is open while its plate is down, so the tied case gets through.
-- Tied case + One-way flap: The tied case gets through this way, but never back.
-- Tied case + Turner: The tied case turns a quarter on the spot.
-- **Tied case + Spring**: The spring throws the tied case straight up. It lands on whatever is overhead. The tied case always falls the same way.
-- Tied case + Fan: The wind blows the tied case one tile each step.
-- Tied case + Teleporter: The tied case comes out of the other ring and keeps the same direction.
+- Tied crate + Plate: The tied crate holds the plate down.
+- Tied crate + Laser: The tied crate stops the beam.
+- Tied crate + Hot sunbeam: The tied crate is a shield: behind it there is shade.
+- Tied crate + Hard light: While it is switched on, hard light carries the tied crate like regular ground.
+- Tied crate + Force field: While the field is on, the tied crate can't get through.
+- Tied crate + Gravity panel: The panel is on and holds the tied crate.
+- Tied crate + Railing: The railing stops the tied crate. The tied crate can't be pushed any further.
+- Tied crate + Gate: The gate is open while its plate is down, so the tied crate gets through.
+- Tied crate + One-way flap: The tied crate gets through this way, but never back.
+- Tied crate + Turner: The tied crate turns a quarter on the spot.
+- **Tied crate + Spring**: The spring throws the tied crate straight up. It lands on whatever is overhead. The tied crate always falls the same way.
+- Tied crate + Fan: The wind blows the tied crate one tile each step.
+- Tied crate + Teleporter: The tied crate comes out of the other ring and keeps the same direction.
 
 ## Into each other
 
 What is on the left is pushed across bare metal and runs into what is at the top.
 
 
-### Wooden case
+### Wooden crate
 
-- **Wooden case into Wooden case**: The wooden case stops against the wooden case.
+- **Wooden crate into Wooden crate**: The wooden crate stops against the wooden crate.
 
 ### Package
 
-- Package into Wooden case: The package stops against the wooden case.
+- Package into Wooden crate: The package stops against the wooden crate.
 - Package into Package: The package stops against the package.
 
 ### Stone
 
-- Stone into Wooden case: The stone stops against the wooden case.
+- Stone into Wooden crate: The stone stops against the wooden crate.
 - Stone into Package: The stone stops against the package.
 - Stone into Stone: The stone stops against the stone.
 
 ### Iron block
 
-- Iron block into Wooden case: The iron block stops against the wooden case.
+- Iron block into Wooden crate: The iron block stops against the wooden crate.
 - Iron block into Package: The iron block stops against the package.
 - Iron block into Stone: The iron block stops against the stone.
 - Iron block into Iron block: The iron block stops against the iron block.
 
 ### Ice block
 
-- Ice block into Wooden case: The ice block stops against the wooden case.
+- Ice block into Wooden crate: The ice block stops against the wooden crate.
 - Ice block into Package: The ice block stops against the package.
 - Ice block into Stone: The ice block stops against the stone.
 - Ice block into Iron block: The ice block stops against the iron block.
@@ -960,7 +960,7 @@ What is on the left is pushed across bare metal and runs into what is at the top
 
 ### Honey block
 
-- **Honey block into Wooden case**: The wooden case sticks to the honey. From now on they move as one piece.
+- **Honey block into Wooden crate**: The wooden crate sticks to the honey. From now on they move as one piece.
 - Honey block into Package: The package sticks to the honey. From now on they move as one piece.
 - Honey block into Stone: The stone sticks to the honey. From now on they move as one piece.
 - **Honey block into Iron block**: The iron block sticks to the honey. From now on they move as one piece.
@@ -969,7 +969,7 @@ What is on the left is pushed across bare metal and runs into what is at the top
 
 ### Glass block
 
-- Glass block into Wooden case: The glass block stops against the wooden case.
+- Glass block into Wooden crate: The glass block stops against the wooden crate.
 - Glass block into Package: The glass block stops against the package.
 - **Glass block into Stone**: The glass block shatters against the stone.
 - **Glass block into Iron block**: The glass block shatters against the iron block.
@@ -979,7 +979,7 @@ What is on the left is pushed across bare metal and runs into what is at the top
 
 ### Rubber block
 
-- **Rubber block into Wooden case**: The rubber block bounces straight back.
+- **Rubber block into Wooden crate**: The rubber block bounces straight back.
 - Rubber block into Package: The rubber block bounces straight back.
 - Rubber block into Stone: The rubber block bounces straight back.
 - Rubber block into Iron block: The rubber block bounces straight back.
@@ -990,7 +990,7 @@ What is on the left is pushed across bare metal and runs into what is at the top
 
 ### Sponge
 
-- Sponge into Wooden case: The sponge stops against the wooden case.
+- Sponge into Wooden crate: The sponge stops against the wooden crate.
 - Sponge into Package: The sponge stops against the package.
 - Sponge into Stone: The sponge stops against the stone.
 - Sponge into Iron block: The sponge stops against the iron block.
@@ -1002,7 +1002,7 @@ What is on the left is pushed across bare metal and runs into what is at the top
 
 ### Magnet
 
-- Magnet into Wooden case: Nothing special: they stop next to each other.
+- Magnet into Wooden crate: Nothing special: they stop next to each other.
 - Magnet into Package: Nothing special: they stop next to each other.
 - Magnet into Stone: Nothing special: they stop next to each other.
 - **Magnet into Iron block**: The iron block snaps on to the magnet. The magnet pulls iron towards it from up to three tiles away. The magnet can't be pushed any further.
@@ -1015,21 +1015,21 @@ What is on the left is pushed across bare metal and runs into what is at the top
 
 ### Bomb
 
-- **Bomb into Wooden case**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The wooden case is caught in the blast.
-- Bomb into Package: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The package is caught in the blast.
-- **Bomb into Stone**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The stone survives the blast.
-- **Bomb into Iron block**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The iron block survives the blast.
-- Bomb into Ice block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The ice block is caught in the blast.
-- Bomb into Honey block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The honey block is caught in the blast.
-- Bomb into Glass block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The glass block is caught in the blast.
-- Bomb into Rubber block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The rubber block is caught in the blast.
-- Bomb into Sponge: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The sponge is caught in the blast.
-- **Bomb into Magnet**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The magnet survives the blast.
-- **Bomb into Bomb**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike.
+- **Bomb into Wooden crate**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The wooden crate is caught in the blast.
+- Bomb into Package: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The package is caught in the blast.
+- **Bomb into Stone**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The stone survives the blast.
+- **Bomb into Iron block**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The iron block survives the blast.
+- Bomb into Ice block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The ice block is caught in the blast.
+- Bomb into Honey block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The honey block is caught in the blast.
+- Bomb into Glass block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The glass block is caught in the blast.
+- Bomb into Rubber block: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The rubber block is caught in the blast.
+- Bomb into Sponge: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The sponge is caught in the blast.
+- **Bomb into Magnet**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The magnet survives the blast.
+- **Bomb into Bomb**: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike.
 
 ### Barrel
 
-- Barrel into Wooden case: The barrel stops against the wooden case.
+- Barrel into Wooden crate: The barrel stops against the wooden crate.
 - Barrel into Package: The barrel stops against the package.
 - Barrel into Stone: The barrel stops against the stone.
 - Barrel into Iron block: The barrel stops against the iron block.
@@ -1039,12 +1039,12 @@ What is on the left is pushed across bare metal and runs into what is at the top
 - Barrel into Rubber block: The barrel bounces straight back.
 - Barrel into Sponge: The barrel stops against the sponge.
 - Barrel into Magnet: The barrel stops against the magnet.
-- Barrel into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The barrel is caught in the blast.
+- Barrel into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The barrel is caught in the blast.
 - Barrel into Barrel: The barrel stops against the barrel.
 
 ### Balloon
 
-- Balloon into Wooden case: The balloon stops against the wooden case.
+- Balloon into Wooden crate: The balloon stops against the wooden crate.
 - Balloon into Package: The balloon stops against the package.
 - Balloon into Stone: The balloon stops against the stone.
 - Balloon into Iron block: The balloon stops against the iron block.
@@ -1054,13 +1054,13 @@ What is on the left is pushed across bare metal and runs into what is at the top
 - Balloon into Rubber block: The balloon bounces straight back. The balloon stops against you.
 - Balloon into Sponge: The balloon stops against the sponge.
 - Balloon into Magnet: The balloon stops against the magnet.
-- Balloon into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The balloon is caught in the blast.
+- Balloon into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The balloon is caught in the blast.
 - Balloon into Barrel: The balloon stops against the barrel.
 - Balloon into Balloon: The balloon stops against the balloon.
 
 ### Mirror
 
-- Mirror into Wooden case: The mirror stops against the wooden case.
+- Mirror into Wooden crate: The mirror stops against the wooden crate.
 - Mirror into Package: The mirror stops against the package.
 - Mirror into Stone: The mirror stops against the stone.
 - Mirror into Iron block: The mirror stops against the iron block.
@@ -1070,14 +1070,14 @@ What is on the left is pushed across bare metal and runs into what is at the top
 - Mirror into Rubber block: The mirror bounces straight back.
 - Mirror into Sponge: The mirror stops against the sponge.
 - Mirror into Magnet: The mirror stops against the magnet.
-- Mirror into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The mirror is caught in the blast.
+- Mirror into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The mirror is caught in the blast.
 - Mirror into Barrel: The mirror stops against the barrel.
 - Mirror into Balloon: The mirror stops against the balloon.
 - Mirror into Mirror: The mirror stops against the mirror.
 
 ### Pink glass
 
-- Pink glass into Wooden case: The pink glass stops against the wooden case.
+- Pink glass into Wooden crate: The pink glass stops against the wooden crate.
 - Pink glass into Package: The pink glass stops against the package.
 - Pink glass into Stone: The pink glass stops against the stone.
 - Pink glass into Iron block: The pink glass stops against the iron block.
@@ -1087,34 +1087,34 @@ What is on the left is pushed across bare metal and runs into what is at the top
 - Pink glass into Rubber block: The pink glass bounces straight back.
 - Pink glass into Sponge: The pink glass stops against the sponge.
 - Pink glass into Magnet: The pink glass stops against the magnet.
-- Pink glass into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The pink glass is caught in the blast.
+- Pink glass into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The pink glass is caught in the blast.
 - Pink glass into Barrel: The pink glass stops against the barrel.
 - Pink glass into Balloon: The pink glass stops against the balloon.
 - Pink glass into Mirror: The pink glass stops against the mirror.
 - Pink glass into Pink glass: The pink glass stops against the pink glass.
 
-### Spiked case
+### Spiked crate
 
-- Spiked case into Wooden case: The spiked case stops against the wooden case.
-- **Spiked case into Package**: The package is run through by the spikes.
-- Spiked case into Stone: The spiked case stops against the stone.
-- Spiked case into Iron block: The spiked case stops against the iron block.
-- Spiked case into Ice block: The spiked case stops against the ice block.
-- Spiked case into Honey block: The spiked case stops against the honey block. The spiked case sticks to the honey. From now on they move as one piece.
-- Spiked case into Glass block: The spiked case stops against the glass block.
-- Spiked case into Rubber block: The spiked case bounces straight back.
-- Spiked case into Sponge: The spiked case stops against the sponge.
-- Spiked case into Magnet: The spiked case stops against the magnet.
-- Spiked case into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The spiked case is caught in the blast.
-- Spiked case into Barrel: The spiked case stops against the barrel.
-- **Spiked case into Balloon**: The balloon is run through by the spikes.
-- Spiked case into Mirror: The spiked case stops against the mirror.
-- Spiked case into Pink glass: The spiked case stops against the pink glass.
-- Spiked case into Spiked case: The spiked case stops against the spiked case.
+- Spiked crate into Wooden crate: The spiked crate stops against the wooden crate.
+- **Spiked crate into Package**: The package is run through by the spikes.
+- Spiked crate into Stone: The spiked crate stops against the stone.
+- Spiked crate into Iron block: The spiked crate stops against the iron block.
+- Spiked crate into Ice block: The spiked crate stops against the ice block.
+- Spiked crate into Honey block: The spiked crate stops against the honey block. The spiked crate sticks to the honey. From now on they move as one piece.
+- Spiked crate into Glass block: The spiked crate stops against the glass block.
+- Spiked crate into Rubber block: The spiked crate bounces straight back.
+- Spiked crate into Sponge: The spiked crate stops against the sponge.
+- Spiked crate into Magnet: The spiked crate stops against the magnet.
+- Spiked crate into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The spiked crate is caught in the blast.
+- Spiked crate into Barrel: The spiked crate stops against the barrel.
+- **Spiked crate into Balloon**: The balloon is run through by the spikes.
+- Spiked crate into Mirror: The spiked crate stops against the mirror.
+- Spiked crate into Pink glass: The spiked crate stops against the pink glass.
+- Spiked crate into Spiked crate: The spiked crate stops against the spiked crate.
 
 ### Long block
 
-- Long block into Wooden case: The long block stops against the wooden case. The long block can't be pushed any further.
+- Long block into Wooden crate: The long block stops against the wooden crate. The long block can't be pushed any further.
 - Long block into Package: The long block stops against the package. The long block can't be pushed any further.
 - Long block into Stone: The long block stops against the stone. The long block can't be pushed any further.
 - Long block into Iron block: The long block stops against the iron block. The long block can't be pushed any further.
@@ -1124,17 +1124,17 @@ What is on the left is pushed across bare metal and runs into what is at the top
 - Long block into Rubber block: The long block bounces straight back.
 - Long block into Sponge: The long block stops against the sponge. The long block can't be pushed any further.
 - Long block into Magnet: The long block stops against the magnet. The long block can't be pushed any further.
-- Long block into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The long block is caught in the blast.
+- Long block into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The long block is caught in the blast.
 - Long block into Barrel: The long block stops against the barrel. The long block can't be pushed any further.
 - Long block into Balloon: The long block stops against the balloon. The long block can't be pushed any further.
 - Long block into Mirror: The long block stops against the mirror. The long block can't be pushed any further.
 - Long block into Pink glass: The long block stops against the pink glass. The long block can't be pushed any further.
-- Long block into Spiked case: The long block stops against the spiked case. The long block can't be pushed any further.
+- Long block into Spiked crate: The long block stops against the spiked crate. The long block can't be pushed any further.
 - Long block into Long block: The long block stops against the long block. The long block can't be pushed any further.
 
 ### Corner block
 
-- Corner block into Wooden case: The corner block stops against the wooden case. The corner block can't be pushed any further.
+- Corner block into Wooden crate: The corner block stops against the wooden crate. The corner block can't be pushed any further.
 - Corner block into Package: The corner block stops against the package. The corner block can't be pushed any further.
 - Corner block into Stone: The corner block stops against the stone. The corner block can't be pushed any further.
 - Corner block into Iron block: The corner block stops against the iron block. The corner block can't be pushed any further.
@@ -1144,36 +1144,36 @@ What is on the left is pushed across bare metal and runs into what is at the top
 - Corner block into Rubber block: The corner block bounces straight back.
 - Corner block into Sponge: The corner block stops against the sponge. The corner block can't be pushed any further.
 - Corner block into Magnet: The corner block stops against the magnet. The corner block can't be pushed any further.
-- Corner block into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The corner block is caught in the blast.
+- Corner block into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The corner block is caught in the blast.
 - Corner block into Barrel: The corner block stops against the barrel. The corner block can't be pushed any further.
 - Corner block into Balloon: The corner block stops against the balloon. The corner block can't be pushed any further.
 - Corner block into Mirror: The corner block stops against the mirror. The corner block can't be pushed any further.
 - Corner block into Pink glass: The corner block stops against the pink glass. The corner block can't be pushed any further.
-- Corner block into Spiked case: The corner block stops against the spiked case. The corner block can't be pushed any further.
+- Corner block into Spiked crate: The corner block stops against the spiked crate. The corner block can't be pushed any further.
 - Corner block into Long block: The corner block stops against the long block. The corner block can't be pushed any further.
 - Corner block into Corner block: The corner block stops against the corner block. The corner block can't be pushed any further.
 
-### Tied case
+### Tied crate
 
-- Tied case into Wooden case: The tied case stops against the wooden case.
-- Tied case into Package: The tied case stops against the package.
-- Tied case into Stone: The tied case stops against the stone.
-- Tied case into Iron block: The tied case stops against the iron block.
-- Tied case into Ice block: The tied case stops against the ice block.
-- **Tied case into Honey block**: The tied case stops against the honey block. The tied case sticks to the honey. From now on they move as one piece.
-- Tied case into Glass block: The tied case stops against the glass block.
-- Tied case into Rubber block: The tied case bounces straight back.
-- Tied case into Sponge: The tied case stops against the sponge.
-- Tied case into Magnet: The tied case stops against the magnet.
-- Tied case into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The tied case is caught in the blast.
-- Tied case into Barrel: The tied case stops against the barrel.
-- Tied case into Balloon: The tied case stops against the balloon.
-- Tied case into Mirror: The tied case stops against the mirror.
-- Tied case into Pink glass: The tied case stops against the pink glass.
-- Tied case into Spiked case: The tied case stops against the spiked case.
-- Tied case into Long block: The tied case stops against the long block.
-- Tied case into Corner block: The tied case stops against the corner block.
-- Tied case into Tied case: The tied case stops against the tied case.
+- Tied crate into Wooden crate: The tied crate stops against the wooden crate.
+- Tied crate into Package: The tied crate stops against the package.
+- Tied crate into Stone: The tied crate stops against the stone.
+- Tied crate into Iron block: The tied crate stops against the iron block.
+- Tied crate into Ice block: The tied crate stops against the ice block.
+- **Tied crate into Honey block**: The tied crate stops against the honey block. The tied crate sticks to the honey. From now on they move as one piece.
+- Tied crate into Glass block: The tied crate stops against the glass block.
+- Tied crate into Rubber block: The tied crate bounces straight back.
+- Tied crate into Sponge: The tied crate stops against the sponge.
+- Tied crate into Magnet: The tied crate stops against the magnet.
+- Tied crate into Bomb: A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The tied crate is caught in the blast.
+- Tied crate into Barrel: The tied crate stops against the barrel.
+- Tied crate into Balloon: The tied crate stops against the balloon.
+- Tied crate into Mirror: The tied crate stops against the mirror.
+- Tied crate into Pink glass: The tied crate stops against the pink glass.
+- Tied crate into Spiked crate: The tied crate stops against the spiked crate.
+- Tied crate into Long block: The tied crate stops against the long block.
+- Tied crate into Corner block: The tied crate stops against the corner block.
+- Tied crate into Tied crate: The tied crate stops against the tied crate.
 
 ## On each other
 
@@ -1182,7 +1182,7 @@ What is on the left ends up standing on what is at the top.
 
 ### You
 
-- **You on top of Wooden case**: Nothing special: you stand on top as if it were regular ground.
+- **You on top of Wooden crate**: Nothing special: you stand on top as if it were regular ground.
 - **You on top of Package**: Nothing special: you stand on top as if it were regular ground.
 - **You on top of Stone**: Nothing special: you stand on top as if it were regular ground.
 - **You on top of Iron block**: You walk on bare metal as if it were regular ground.
@@ -1197,36 +1197,36 @@ What is on the left ends up standing on what is at the top.
 - **You on top of Balloon**: Nothing can stand on the balloon. It is only in the way.
 - **You on top of Mirror**: Nothing special: you stand on top as if it were regular ground.
 - **You on top of Pink glass**: Nothing special: you stand on top as if it were regular ground.
-- **You on top of Spiked case**: The spikes get you.
+- **You on top of Spiked crate**: The spikes get you.
 - **You on top of Long block**: Nothing special: you stand on top as if it were regular ground.
 - **You on top of Corner block**: Nothing special: you stand on top as if it were regular ground.
-- **You on top of Tied case**: Nothing special: you stand on top as if it were regular ground.
+- **You on top of Tied crate**: Nothing special: you stand on top as if it were regular ground.
 
-### Wooden case
+### Wooden crate
 
-- **Wooden case on top of Wooden case**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Package**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Stone**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Iron block**: The metal doesn't hold the wooden case. It goes straight on until something is in the way or other ground catches it. The wooden case drifts off into space.
-- **Wooden case on top of Ice block**: The wooden case slides over the ice, round edges too, until something is in the way or other ground stops it.
-- **Wooden case on top of Honey block**: The wooden case is stuck in the goo. The first pull only gets it loose, the second one moves it. The wooden case sticks to the honey. From now on they move as one piece.
-- **Wooden case on top of Glass block**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Rubber block**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Sponge**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Magnet**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Bomb**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Barrel**: The wooden case slips off the round barrel. The wooden case drifts off into space.
-- **Wooden case on top of Balloon**: Nothing can stand on the balloon. It is only in the way.
-- **Wooden case on top of Mirror**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Pink glass**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Spiked case**: The wooden case rests on the spikes unharmed.
-- **Wooden case on top of Long block**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Corner block**: Nothing special: the wooden case rests on top as if it were regular ground.
-- **Wooden case on top of Tied case**: Nothing special: the wooden case rests on top as if it were regular ground.
+- **Wooden crate on top of Wooden crate**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Package**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Stone**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Iron block**: The metal doesn't hold the wooden crate. It goes straight on until something is in the way or other ground catches it. The wooden crate drifts off into space.
+- **Wooden crate on top of Ice block**: The wooden crate slides over the ice, round edges too, until something is in the way or other ground stops it.
+- **Wooden crate on top of Honey block**: The wooden crate is stuck in the goo. The first pull only gets it loose, the second one moves it. The wooden crate sticks to the honey. From now on they move as one piece.
+- **Wooden crate on top of Glass block**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Rubber block**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Sponge**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Magnet**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Bomb**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Barrel**: The wooden crate slips off the round barrel. The wooden crate drifts off into space.
+- **Wooden crate on top of Balloon**: Nothing can stand on the balloon. It is only in the way.
+- **Wooden crate on top of Mirror**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Pink glass**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Spiked crate**: The wooden crate rests on the spikes unharmed.
+- **Wooden crate on top of Long block**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Corner block**: Nothing special: the wooden crate rests on top as if it were regular ground.
+- **Wooden crate on top of Tied crate**: Nothing special: the wooden crate rests on top as if it were regular ground.
 
 ### Package
 
-- Package on top of Wooden case: Nothing special: the package rests on top as if it were regular ground.
+- Package on top of Wooden crate: Nothing special: the package rests on top as if it were regular ground.
 - Package on top of Package: Nothing special: the package rests on top as if it were regular ground.
 - Package on top of Stone: Nothing special: the package rests on top as if it were regular ground.
 - **Package on top of Iron block**: The metal doesn't hold the package. It goes straight on until something is in the way or other ground catches it. The package drifts off into space.
@@ -1241,14 +1241,14 @@ What is on the left ends up standing on what is at the top.
 - Package on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Package on top of Mirror: Nothing special: the package rests on top as if it were regular ground.
 - Package on top of Pink glass: Nothing special: the package rests on top as if it were regular ground.
-- **Package on top of Spiked case**: The package bursts on the spikes.
+- **Package on top of Spiked crate**: The package bursts on the spikes.
 - Package on top of Long block: Nothing special: the package rests on top as if it were regular ground.
 - Package on top of Corner block: Nothing special: the package rests on top as if it were regular ground.
-- Package on top of Tied case: Nothing special: the package rests on top as if it were regular ground.
+- Package on top of Tied crate: Nothing special: the package rests on top as if it were regular ground.
 
 ### Stone
 
-- Stone on top of Wooden case: Nothing special: the stone rests on top as if it were regular ground.
+- Stone on top of Wooden crate: Nothing special: the stone rests on top as if it were regular ground.
 - Stone on top of Package: Nothing special: the stone rests on top as if it were regular ground.
 - Stone on top of Stone: Nothing special: the stone rests on top as if it were regular ground.
 - **Stone on top of Iron block**: The metal doesn't hold the stone. It goes straight on until something is in the way or other ground catches it. The stone drifts off into space.
@@ -1263,14 +1263,14 @@ What is on the left ends up standing on what is at the top.
 - Stone on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Stone on top of Mirror: Nothing special: the stone rests on top as if it were regular ground.
 - Stone on top of Pink glass: Nothing special: the stone rests on top as if it were regular ground.
-- Stone on top of Spiked case: The stone rests on the spikes unharmed.
+- Stone on top of Spiked crate: The stone rests on the spikes unharmed.
 - Stone on top of Long block: Nothing special: the stone rests on top as if it were regular ground.
 - Stone on top of Corner block: Nothing special: the stone rests on top as if it were regular ground.
-- Stone on top of Tied case: Nothing special: the stone rests on top as if it were regular ground.
+- Stone on top of Tied crate: Nothing special: the stone rests on top as if it were regular ground.
 
 ### Iron block
 
-- Iron block on top of Wooden case: Nothing special: the iron block rests on top as if it were regular ground.
+- Iron block on top of Wooden crate: Nothing special: the iron block rests on top as if it were regular ground.
 - Iron block on top of Package: Nothing special: the iron block rests on top as if it were regular ground.
 - Iron block on top of Stone: Nothing special: the iron block rests on top as if it were regular ground.
 - **Iron block on top of Iron block**: The metal doesn't hold the iron block. It goes straight on until something is in the way or other ground catches it. The iron block drifts off into space.
@@ -1285,14 +1285,14 @@ What is on the left ends up standing on what is at the top.
 - Iron block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Iron block on top of Mirror: Nothing special: the iron block rests on top as if it were regular ground.
 - Iron block on top of Pink glass: Nothing special: the iron block rests on top as if it were regular ground.
-- Iron block on top of Spiked case: The iron block rests on the spikes unharmed.
+- Iron block on top of Spiked crate: The iron block rests on the spikes unharmed.
 - Iron block on top of Long block: Nothing special: the iron block rests on top as if it were regular ground.
 - Iron block on top of Corner block: Nothing special: the iron block rests on top as if it were regular ground.
-- Iron block on top of Tied case: Nothing special: the iron block rests on top as if it were regular ground.
+- Iron block on top of Tied crate: Nothing special: the iron block rests on top as if it were regular ground.
 
 ### Ice block
 
-- Ice block on top of Wooden case: The ice block slides over any firm ground until something is in the way.
+- Ice block on top of Wooden crate: The ice block slides over any firm ground until something is in the way.
 - Ice block on top of Package: The ice block slides over any firm ground until something is in the way.
 - Ice block on top of Stone: The ice block slides over any firm ground until something is in the way.
 - **Ice block on top of Iron block**: The metal doesn't hold the ice block. It goes straight on until something is in the way or other ground catches it. The ice block drifts off into space.
@@ -1307,14 +1307,14 @@ What is on the left ends up standing on what is at the top.
 - Ice block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Ice block on top of Mirror: The ice block slides over any firm ground until something is in the way.
 - Ice block on top of Pink glass: The ice block slides over any firm ground until something is in the way.
-- Ice block on top of Spiked case: The ice block rests on the spikes unharmed.
+- Ice block on top of Spiked crate: The ice block rests on the spikes unharmed.
 - Ice block on top of Long block: The ice block slides over any firm ground until something is in the way.
 - Ice block on top of Corner block: The ice block slides over any firm ground until something is in the way.
-- Ice block on top of Tied case: The ice block slides over any firm ground until something is in the way.
+- Ice block on top of Tied crate: The ice block slides over any firm ground until something is in the way.
 
 ### Honey block
 
-- **Honey block on top of Wooden case**: The wooden case sticks to the honey. From now on they move as one piece.
+- **Honey block on top of Wooden crate**: The wooden crate sticks to the honey. From now on they move as one piece.
 - Honey block on top of Package: The package sticks to the honey. From now on they move as one piece.
 - Honey block on top of Stone: The stone sticks to the honey. From now on they move as one piece.
 - **Honey block on top of Iron block**: The honey block sticks to the metal and doesn't slide. The iron block sticks to the honey. From now on they move as one piece.
@@ -1329,14 +1329,14 @@ What is on the left ends up standing on what is at the top.
 - Honey block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Honey block on top of Mirror: The mirror sticks to the honey. From now on they move as one piece.
 - Honey block on top of Pink glass: The pink glass sticks to the honey. From now on they move as one piece.
-- Honey block on top of Spiked case: The honey block rests on the spikes unharmed. The spiked case sticks to the honey. From now on they move as one piece.
+- Honey block on top of Spiked crate: The honey block rests on the spikes unharmed. The spiked crate sticks to the honey. From now on they move as one piece.
 - **Honey block on top of Long block**: The long block sticks to the honey. From now on they move as one piece.
 - Honey block on top of Corner block: The corner block sticks to the honey. From now on they move as one piece.
-- **Honey block on top of Tied case**: The tied case sticks to the honey. From now on they move as one piece.
+- **Honey block on top of Tied crate**: The tied crate sticks to the honey. From now on they move as one piece.
 
 ### Glass block
 
-- Glass block on top of Wooden case: Nothing special: the glass block rests on top as if it were regular ground.
+- Glass block on top of Wooden crate: Nothing special: the glass block rests on top as if it were regular ground.
 - Glass block on top of Package: Nothing special: the glass block rests on top as if it were regular ground.
 - Glass block on top of Stone: Nothing special: the glass block rests on top as if it were regular ground.
 - **Glass block on top of Iron block**: The metal doesn't hold the glass block. It goes straight on until something is in the way or other ground catches it. The glass block drifts off into space.
@@ -1351,14 +1351,14 @@ What is on the left ends up standing on what is at the top.
 - Glass block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Glass block on top of Mirror: Nothing special: the glass block rests on top as if it were regular ground.
 - Glass block on top of Pink glass: Nothing special: the glass block rests on top as if it were regular ground.
-- Glass block on top of Spiked case: The glass block rests on the spikes unharmed.
+- Glass block on top of Spiked crate: The glass block rests on the spikes unharmed.
 - Glass block on top of Long block: Nothing special: the glass block rests on top as if it were regular ground.
 - Glass block on top of Corner block: Nothing special: the glass block rests on top as if it were regular ground.
-- Glass block on top of Tied case: Nothing special: the glass block rests on top as if it were regular ground.
+- Glass block on top of Tied crate: Nothing special: the glass block rests on top as if it were regular ground.
 
 ### Rubber block
 
-- Rubber block on top of Wooden case: Nothing special: the rubber block rests on top as if it were regular ground.
+- Rubber block on top of Wooden crate: Nothing special: the rubber block rests on top as if it were regular ground.
 - Rubber block on top of Package: Nothing special: the rubber block rests on top as if it were regular ground.
 - Rubber block on top of Stone: Nothing special: the rubber block rests on top as if it were regular ground.
 - **Rubber block on top of Iron block**: The metal doesn't hold the rubber block. It goes straight on until something is in the way or other ground catches it. The rubber block drifts off into space.
@@ -1373,14 +1373,14 @@ What is on the left ends up standing on what is at the top.
 - Rubber block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Rubber block on top of Mirror: Nothing special: the rubber block rests on top as if it were regular ground.
 - Rubber block on top of Pink glass: Nothing special: the rubber block rests on top as if it were regular ground.
-- Rubber block on top of Spiked case: The rubber block rests on the spikes unharmed.
+- Rubber block on top of Spiked crate: The rubber block rests on the spikes unharmed.
 - Rubber block on top of Long block: Nothing special: the rubber block rests on top as if it were regular ground.
 - Rubber block on top of Corner block: Nothing special: the rubber block rests on top as if it were regular ground.
-- Rubber block on top of Tied case: Nothing special: the rubber block rests on top as if it were regular ground.
+- Rubber block on top of Tied crate: Nothing special: the rubber block rests on top as if it were regular ground.
 
 ### Sponge
 
-- Sponge on top of Wooden case: Nothing special: the sponge rests on top as if it were regular ground.
+- Sponge on top of Wooden crate: Nothing special: the sponge rests on top as if it were regular ground.
 - Sponge on top of Package: Nothing special: the sponge rests on top as if it were regular ground.
 - Sponge on top of Stone: Nothing special: the sponge rests on top as if it were regular ground.
 - **Sponge on top of Iron block**: The metal doesn't hold the sponge. It goes straight on until something is in the way or other ground catches it. The sponge drifts off into space.
@@ -1395,14 +1395,14 @@ What is on the left ends up standing on what is at the top.
 - Sponge on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Sponge on top of Mirror: Nothing special: the sponge rests on top as if it were regular ground.
 - Sponge on top of Pink glass: Nothing special: the sponge rests on top as if it were regular ground.
-- Sponge on top of Spiked case: The sponge rests on the spikes unharmed.
+- Sponge on top of Spiked crate: The sponge rests on the spikes unharmed.
 - Sponge on top of Long block: Nothing special: the sponge rests on top as if it were regular ground.
 - Sponge on top of Corner block: Nothing special: the sponge rests on top as if it were regular ground.
-- Sponge on top of Tied case: Nothing special: the sponge rests on top as if it were regular ground.
+- Sponge on top of Tied crate: Nothing special: the sponge rests on top as if it were regular ground.
 
 ### Magnet
 
-- Magnet on top of Wooden case: Nothing special: the magnet rests on top as if it were regular ground.
+- Magnet on top of Wooden crate: Nothing special: the magnet rests on top as if it were regular ground.
 - Magnet on top of Package: Nothing special: the magnet rests on top as if it were regular ground.
 - Magnet on top of Stone: Nothing special: the magnet rests on top as if it were regular ground.
 - **Magnet on top of Iron block**: The magnet sticks to the metal and doesn't slide.
@@ -1417,18 +1417,18 @@ What is on the left ends up standing on what is at the top.
 - Magnet on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Magnet on top of Mirror: Nothing special: the magnet rests on top as if it were regular ground.
 - Magnet on top of Pink glass: Nothing special: the magnet rests on top as if it were regular ground.
-- Magnet on top of Spiked case: The magnet rests on the spikes unharmed.
+- Magnet on top of Spiked crate: The magnet rests on the spikes unharmed.
 - Magnet on top of Long block: Nothing special: the magnet rests on top as if it were regular ground.
 - Magnet on top of Corner block: Nothing special: the magnet rests on top as if it were regular ground.
-- Magnet on top of Tied case: Nothing special: the magnet rests on top as if it were regular ground.
+- Magnet on top of Tied crate: Nothing special: the magnet rests on top as if it were regular ground.
 
 ### Bomb
 
-- Bomb on top of Wooden case: Nothing special: the bomb rests on top as if it were regular ground.
+- Bomb on top of Wooden crate: Nothing special: the bomb rests on top as if it were regular ground.
 - Bomb on top of Package: Nothing special: the bomb rests on top as if it were regular ground.
 - Bomb on top of Stone: Nothing special: the bomb rests on top as if it were regular ground.
 - **Bomb on top of Iron block**: The metal doesn't hold the bomb. It goes straight on until something is in the way or other ground catches it. The bomb drifts off into space.
-- Bomb on top of Ice block: The bomb slides over the ice, round edges too, until something is in the way or other ground stops it. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and cases alike. The ice block is caught in the blast.
+- Bomb on top of Ice block: The bomb slides over the ice, round edges too, until something is in the way or other ground stops it. A knock is enough to set the bomb off. The bomb blows away the six tiles around it, ground and crates alike. The ice block is caught in the blast.
 - Bomb on top of Honey block: The bomb is stuck in the goo. The first pull only gets it loose, the second one moves it. The bomb sticks to the honey. From now on they move as one piece.
 - Bomb on top of Glass block: Nothing special: the bomb rests on top as if it were regular ground.
 - Bomb on top of Rubber block: Nothing special: the bomb rests on top as if it were regular ground.
@@ -1439,14 +1439,14 @@ What is on the left ends up standing on what is at the top.
 - Bomb on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Bomb on top of Mirror: Nothing special: the bomb rests on top as if it were regular ground.
 - Bomb on top of Pink glass: Nothing special: the bomb rests on top as if it were regular ground.
-- Bomb on top of Spiked case: The bomb rests on the spikes unharmed.
+- Bomb on top of Spiked crate: The bomb rests on the spikes unharmed.
 - Bomb on top of Long block: Nothing special: the bomb rests on top as if it were regular ground.
 - Bomb on top of Corner block: Nothing special: the bomb rests on top as if it were regular ground.
-- Bomb on top of Tied case: Nothing special: the bomb rests on top as if it were regular ground.
+- Bomb on top of Tied crate: Nothing special: the bomb rests on top as if it were regular ground.
 
 ### Barrel
 
-- Barrel on top of Wooden case: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
+- Barrel on top of Wooden crate: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
 - Barrel on top of Package: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
 - Barrel on top of Stone: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
 - **Barrel on top of Iron block**: The metal doesn't hold the barrel. It goes straight on until something is in the way or other ground catches it. The barrel drifts off into space.
@@ -1461,14 +1461,14 @@ What is on the left ends up standing on what is at the top.
 - Barrel on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Barrel on top of Mirror: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
 - Barrel on top of Pink glass: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
-- Barrel on top of Spiked case: The barrel rests on the spikes unharmed.
+- Barrel on top of Spiked crate: The barrel rests on the spikes unharmed.
 - Barrel on top of Long block: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
 - Barrel on top of Corner block: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
-- Barrel on top of Tied case: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
+- Barrel on top of Tied crate: The barrel rolls on and on over firm ground. Pushed from its end it only moves one tile.
 
 ### Balloon
 
-- **Balloon on top of Wooden case**: The balloon drifts off into space.
+- **Balloon on top of Wooden crate**: The balloon drifts off into space.
 - Balloon on top of Package: The balloon drifts off into space.
 - Balloon on top of Stone: The balloon drifts off into space.
 - Balloon on top of Iron block: The balloon drifts off into space.
@@ -1483,14 +1483,14 @@ What is on the left ends up standing on what is at the top.
 - Balloon on top of Balloon: The balloon drifts off into space.
 - Balloon on top of Mirror: The balloon drifts off into space.
 - Balloon on top of Pink glass: The balloon drifts off into space.
-- Balloon on top of Spiked case: The balloon drifts off into space.
+- Balloon on top of Spiked crate: The balloon drifts off into space.
 - Balloon on top of Long block: The balloon drifts off into space.
 - Balloon on top of Corner block: The balloon drifts off into space.
-- Balloon on top of Tied case: The balloon drifts off into space.
+- Balloon on top of Tied crate: The balloon drifts off into space.
 
 ### Mirror
 
-- Mirror on top of Wooden case: Nothing special: the mirror rests on top as if it were regular ground.
+- Mirror on top of Wooden crate: Nothing special: the mirror rests on top as if it were regular ground.
 - Mirror on top of Package: Nothing special: the mirror rests on top as if it were regular ground.
 - Mirror on top of Stone: Nothing special: the mirror rests on top as if it were regular ground.
 - **Mirror on top of Iron block**: The metal doesn't hold the mirror. It goes straight on until something is in the way or other ground catches it. The mirror drifts off into space.
@@ -1505,14 +1505,14 @@ What is on the left ends up standing on what is at the top.
 - Mirror on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Mirror on top of Mirror: Nothing special: the mirror rests on top as if it were regular ground.
 - Mirror on top of Pink glass: Nothing special: the mirror rests on top as if it were regular ground.
-- Mirror on top of Spiked case: The mirror rests on the spikes unharmed.
+- Mirror on top of Spiked crate: The mirror rests on the spikes unharmed.
 - Mirror on top of Long block: Nothing special: the mirror rests on top as if it were regular ground.
 - Mirror on top of Corner block: Nothing special: the mirror rests on top as if it were regular ground.
-- Mirror on top of Tied case: Nothing special: the mirror rests on top as if it were regular ground.
+- Mirror on top of Tied crate: Nothing special: the mirror rests on top as if it were regular ground.
 
 ### Pink glass
 
-- Pink glass on top of Wooden case: Nothing special: the pink glass rests on top as if it were regular ground.
+- Pink glass on top of Wooden crate: Nothing special: the pink glass rests on top as if it were regular ground.
 - Pink glass on top of Package: Nothing special: the pink glass rests on top as if it were regular ground.
 - Pink glass on top of Stone: Nothing special: the pink glass rests on top as if it were regular ground.
 - **Pink glass on top of Iron block**: The metal doesn't hold the pink glass. It goes straight on until something is in the way or other ground catches it. The pink glass drifts off into space.
@@ -1527,36 +1527,36 @@ What is on the left ends up standing on what is at the top.
 - Pink glass on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Pink glass on top of Mirror: Nothing special: the pink glass rests on top as if it were regular ground.
 - Pink glass on top of Pink glass: Nothing special: the pink glass rests on top as if it were regular ground.
-- Pink glass on top of Spiked case: The pink glass rests on the spikes unharmed.
+- Pink glass on top of Spiked crate: The pink glass rests on the spikes unharmed.
 - Pink glass on top of Long block: Nothing special: the pink glass rests on top as if it were regular ground.
 - Pink glass on top of Corner block: Nothing special: the pink glass rests on top as if it were regular ground.
-- Pink glass on top of Tied case: Nothing special: the pink glass rests on top as if it were regular ground.
+- Pink glass on top of Tied crate: Nothing special: the pink glass rests on top as if it were regular ground.
 
-### Spiked case
+### Spiked crate
 
-- Spiked case on top of Wooden case: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Package: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Stone: Nothing special: the spiked case rests on top as if it were regular ground.
-- **Spiked case on top of Iron block**: The metal doesn't hold the spiked case. It goes straight on until something is in the way or other ground catches it. The spiked case drifts off into space.
-- Spiked case on top of Ice block: The spiked case slides over the ice, round edges too, until something is in the way or other ground stops it.
-- Spiked case on top of Honey block: The spiked case is stuck in the goo. The first pull only gets it loose, the second one moves it. The spiked case sticks to the honey. From now on they move as one piece.
-- Spiked case on top of Glass block: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Rubber block: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Sponge: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Magnet: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Bomb: Nothing special: the spiked case rests on top as if it were regular ground.
-- **Spiked case on top of Barrel**: The spiked case slips off the round barrel. The spiked case drifts off into space.
-- Spiked case on top of Balloon: Nothing can stand on the balloon. It is only in the way.
-- Spiked case on top of Mirror: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Pink glass: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Spiked case: The spiked case rests on the spikes unharmed.
-- Spiked case on top of Long block: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Corner block: Nothing special: the spiked case rests on top as if it were regular ground.
-- Spiked case on top of Tied case: Nothing special: the spiked case rests on top as if it were regular ground.
+- Spiked crate on top of Wooden crate: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Package: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Stone: Nothing special: the spiked crate rests on top as if it were regular ground.
+- **Spiked crate on top of Iron block**: The metal doesn't hold the spiked crate. It goes straight on until something is in the way or other ground catches it. The spiked crate drifts off into space.
+- Spiked crate on top of Ice block: The spiked crate slides over the ice, round edges too, until something is in the way or other ground stops it.
+- Spiked crate on top of Honey block: The spiked crate is stuck in the goo. The first pull only gets it loose, the second one moves it. The spiked crate sticks to the honey. From now on they move as one piece.
+- Spiked crate on top of Glass block: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Rubber block: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Sponge: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Magnet: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Bomb: Nothing special: the spiked crate rests on top as if it were regular ground.
+- **Spiked crate on top of Barrel**: The spiked crate slips off the round barrel. The spiked crate drifts off into space.
+- Spiked crate on top of Balloon: Nothing can stand on the balloon. It is only in the way.
+- Spiked crate on top of Mirror: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Pink glass: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Spiked crate: The spiked crate rests on the spikes unharmed.
+- Spiked crate on top of Long block: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Corner block: Nothing special: the spiked crate rests on top as if it were regular ground.
+- Spiked crate on top of Tied crate: Nothing special: the spiked crate rests on top as if it were regular ground.
 
 ### Long block
 
-- Long block on top of Wooden case: Nothing special: the long block rests on top as if it were regular ground.
+- Long block on top of Wooden crate: Nothing special: the long block rests on top as if it were regular ground.
 - Long block on top of Package: Nothing special: the long block rests on top as if it were regular ground.
 - Long block on top of Stone: Nothing special: the long block rests on top as if it were regular ground.
 - **Long block on top of Iron block**: The metal doesn't hold the long block. It goes straight on until something is in the way or other ground catches it. The long block drifts off into space.
@@ -1571,14 +1571,14 @@ What is on the left ends up standing on what is at the top.
 - Long block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Long block on top of Mirror: Nothing special: the long block rests on top as if it were regular ground.
 - Long block on top of Pink glass: Nothing special: the long block rests on top as if it were regular ground.
-- Long block on top of Spiked case: The long block rests on the spikes unharmed.
+- Long block on top of Spiked crate: The long block rests on the spikes unharmed.
 - Long block on top of Long block: Nothing special: the long block rests on top as if it were regular ground.
 - Long block on top of Corner block: Nothing special: the long block rests on top as if it were regular ground.
-- Long block on top of Tied case: Nothing special: the long block rests on top as if it were regular ground.
+- Long block on top of Tied crate: Nothing special: the long block rests on top as if it were regular ground.
 
 ### Corner block
 
-- Corner block on top of Wooden case: Nothing special: the corner block rests on top as if it were regular ground.
+- Corner block on top of Wooden crate: Nothing special: the corner block rests on top as if it were regular ground.
 - Corner block on top of Package: Nothing special: the corner block rests on top as if it were regular ground.
 - Corner block on top of Stone: Nothing special: the corner block rests on top as if it were regular ground.
 - **Corner block on top of Iron block**: The metal doesn't hold the corner block. It goes straight on until something is in the way or other ground catches it. The corner block drifts off into space.
@@ -1593,32 +1593,32 @@ What is on the left ends up standing on what is at the top.
 - Corner block on top of Balloon: Nothing can stand on the balloon. It is only in the way.
 - Corner block on top of Mirror: Nothing special: the corner block rests on top as if it were regular ground.
 - Corner block on top of Pink glass: Nothing special: the corner block rests on top as if it were regular ground.
-- Corner block on top of Spiked case: The corner block rests on the spikes unharmed.
+- Corner block on top of Spiked crate: The corner block rests on the spikes unharmed.
 - Corner block on top of Long block: Nothing special: the corner block rests on top as if it were regular ground.
 - Corner block on top of Corner block: Nothing special: the corner block rests on top as if it were regular ground.
-- Corner block on top of Tied case: Nothing special: the corner block rests on top as if it were regular ground.
+- Corner block on top of Tied crate: Nothing special: the corner block rests on top as if it were regular ground.
 
-### Tied case
+### Tied crate
 
-- Tied case on top of Wooden case: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Package: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Stone: Nothing special: the tied case rests on top as if it were regular ground.
-- **Tied case on top of Iron block**: The metal doesn't hold the tied case. It goes straight on until something is in the way or other ground catches it. The tied case drifts off into space.
-- **Tied case on top of Ice block**: The tied case slides over the ice, round edges too, until something is in the way or other ground stops it. The tied case always falls the same way. It never goes round an edge.
-- **Tied case on top of Honey block**: The tied case is stuck in the goo. The first pull only gets it loose, the second one moves it. The tied case sticks to the honey. From now on they move as one piece.
-- Tied case on top of Glass block: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Rubber block: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Sponge: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Magnet: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Bomb: Nothing special: the tied case rests on top as if it were regular ground.
-- **Tied case on top of Barrel**: The tied case slips off the round barrel. The tied case drifts off into space.
-- **Tied case on top of Balloon**: The tied case always falls the same way. It never goes round an edge. The tied case stops against the balloon.
-- Tied case on top of Mirror: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Pink glass: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Spiked case: The tied case rests on the spikes unharmed.
-- Tied case on top of Long block: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Corner block: Nothing special: the tied case rests on top as if it were regular ground.
-- Tied case on top of Tied case: Nothing special: the tied case rests on top as if it were regular ground.
+- Tied crate on top of Wooden crate: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Package: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Stone: Nothing special: the tied crate rests on top as if it were regular ground.
+- **Tied crate on top of Iron block**: The metal doesn't hold the tied crate. It goes straight on until something is in the way or other ground catches it. The tied crate drifts off into space.
+- **Tied crate on top of Ice block**: The tied crate slides over the ice, round edges too, until something is in the way or other ground stops it. The tied crate always falls the same way. It never goes round an edge.
+- **Tied crate on top of Honey block**: The tied crate is stuck in the goo. The first pull only gets it loose, the second one moves it. The tied crate sticks to the honey. From now on they move as one piece.
+- Tied crate on top of Glass block: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Rubber block: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Sponge: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Magnet: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Bomb: Nothing special: the tied crate rests on top as if it were regular ground.
+- **Tied crate on top of Barrel**: The tied crate slips off the round barrel. The tied crate drifts off into space.
+- **Tied crate on top of Balloon**: The tied crate always falls the same way. It never goes round an edge. The tied crate stops against the balloon.
+- Tied crate on top of Mirror: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Pink glass: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Spiked crate: The tied crate rests on the spikes unharmed.
+- Tied crate on top of Long block: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Corner block: Nothing special: the tied crate rests on top as if it were regular ground.
+- Tied crate on top of Tied crate: Nothing special: the tied crate rests on top as if it were regular ground.
 
 ## Tools
 
@@ -1627,25 +1627,25 @@ The tool on the left, used with what is at the top.
 
 ### Strong arms
 
-- **Strong arms + Wooden case**: Strong arms push both at once.
+- **Strong arms + Wooden crate**: Strong arms push both at once.
 - **Strong arms + Package**: Strong arms push both at once.
 - **Strong arms + Stone**: Strong arms push both at once.
 - **Strong arms + Iron block**: Strong arms push both at once.
-- **Strong arms + Ice block**: Strong arms push both at once. The ice block stops against the wooden case.
-- **Strong arms + Honey block**: The wooden case sticks to the honey. From now on they move as one piece.
+- **Strong arms + Ice block**: Strong arms push both at once. The ice block stops against the wooden crate.
+- **Strong arms + Honey block**: The wooden crate sticks to the honey. From now on they move as one piece.
 - **Strong arms + Glass block**: Strong arms push both at once.
 - **Strong arms + Rubber block**: Strong arms push both at once.
 - **Strong arms + Sponge**: Strong arms push both at once.
 - **Strong arms + Magnet**: Strong arms push both at once.
 - **Strong arms + Bomb**: Strong arms push both at once.
-- **Strong arms + Barrel**: Strong arms push both at once. The barrel stops against the wooden case.
-- **Strong arms + Balloon**: Strong arms push both at once. The balloon stops against the wooden case.
+- **Strong arms + Barrel**: Strong arms push both at once. The barrel stops against the wooden crate.
+- **Strong arms + Balloon**: Strong arms push both at once. The balloon stops against the wooden crate.
 - **Strong arms + Mirror**: Strong arms push both at once.
 - **Strong arms + Pink glass**: Strong arms push both at once.
-- **Strong arms + Spiked case**: Strong arms push both at once.
+- **Strong arms + Spiked crate**: Strong arms push both at once.
 - **Strong arms + Long block**: Strong arms push both at once.
 - **Strong arms + Corner block**: Strong arms push both at once.
-- **Strong arms + Tied case**: Strong arms push both at once.
+- **Strong arms + Tied crate**: Strong arms push both at once.
 
 ### Walking sticks
 
@@ -1666,7 +1666,7 @@ The tool on the left, used with what is at the top.
 - **Walking sticks + Hot coals**: On sticks you stand above it, whatever it is. You can't push from up there.
 - **Walking sticks + Glass floor**: On sticks you stand above it, whatever it is. You can't push from up there.
 - **Walking sticks + Magnetic floor**: On sticks you stand above it, whatever it is. You can't push from up there.
-- **Walking sticks + Wooden case**: You can't push while you are on sticks.
+- **Walking sticks + Wooden crate**: You can't push while you are on sticks.
 
 ### Ice cleats
 
@@ -1718,7 +1718,7 @@ The tool on the left, used with what is at the top.
 - **Grapple hook + Glass floor**: The hook finds no hold on that.
 - **Grapple hook + Rubber**: The hook reels you to the wall.
 - **Grapple hook + Magnetic floor**: The hook reels you to the wall.
-- **Grapple hook + Wooden case**: You reel the wooden case in.
+- **Grapple hook + Wooden crate**: You reel the wooden crate in.
 - **Grapple hook + Package**: You reel the package in.
 - **Grapple hook + Stone**: The stone is too heavy to reel in, so the hook reels you to it.
 - **Grapple hook + Iron block**: The hook slips off the iron block.
@@ -1728,19 +1728,19 @@ The tool on the left, used with what is at the top.
 - **Grapple hook + Rubber block**: You reel the rubber block in.
 - **Grapple hook + Sponge**: You reel the sponge in.
 - **Grapple hook + Magnet**: The magnet is too heavy to reel in, so the hook reels you to it.
-- **Grapple hook + Bomb**: The hook sets the bomb off, wherever it is. The bomb blows away the six tiles around it, ground and cases alike.
+- **Grapple hook + Bomb**: The hook sets the bomb off, wherever it is. The bomb blows away the six tiles around it, ground and crates alike.
 - **Grapple hook + Barrel**: The hook slips off the barrel.
 - **Grapple hook + Balloon**: The hook pops the balloon.
 - **Grapple hook + Mirror**: You reel the mirror in.
 - **Grapple hook + Pink glass**: You reel the pink glass in.
-- **Grapple hook + Spiked case**: You reel the spiked case in.
+- **Grapple hook + Spiked crate**: You reel the spiked crate in.
 - **Grapple hook + Long block**: You reel the long block in.
 - **Grapple hook + Corner block**: You reel the corner block in.
-- **Grapple hook + Tied case**: You reel the tied case in.
+- **Grapple hook + Tied crate**: You reel the tied crate in.
 
 ### Turntable
 
-- Turntable + Wooden case: The wooden case turns a quarter on the spot.
+- Turntable + Wooden crate: The wooden crate turns a quarter on the spot.
 - Turntable + Package: The package turns a quarter on the spot.
 - Turntable + Stone: The stone turns a quarter on the spot.
 - Turntable + Iron block: The iron block turns a quarter on the spot.
@@ -1755,14 +1755,14 @@ The tool on the left, used with what is at the top.
 - Turntable + Balloon: The balloon turns a quarter on the spot.
 - **Turntable + Mirror**: The mirror turns a quarter on the spot.
 - **Turntable + Pink glass**: The pink glass turns a quarter on the spot.
-- **Turntable + Spiked case**: The spiked case turns a quarter on the spot.
+- **Turntable + Spiked crate**: The spiked crate turns a quarter on the spot.
 - **Turntable + Long block**: The long block turns a quarter on the spot.
 - **Turntable + Corner block**: The corner block turns a quarter on the spot.
-- Turntable + Tied case: The tied case turns a quarter on the spot.
+- Turntable + Tied crate: The tied crate turns a quarter on the spot.
 
 ### Step stool
 
-- **Step stool + Wooden case**: The stool gets you one step higher.
+- **Step stool + Wooden crate**: The stool gets you one step higher.
 - **Step stool + Package**: The stool gets you one step higher.
 - **Step stool + Stone**: The stool gets you one step higher.
 - **Step stool + Iron block**: The stool gets you one step higher. You walk on bare metal as if it were regular ground.
@@ -1777,14 +1777,14 @@ The tool on the left, used with what is at the top.
 - Step stool + Balloon: The balloon can't be pushed any further.
 - **Step stool + Mirror**: The stool gets you one step higher.
 - **Step stool + Pink glass**: The stool gets you one step higher.
-- **Step stool + Spiked case**: The stool gets you one step higher. The spikes get you.
+- **Step stool + Spiked crate**: The stool gets you one step higher. The spikes get you.
 - **Step stool + Long block**: The stool gets you one step higher.
 - **Step stool + Corner block**: The stool gets you one step higher.
-- **Step stool + Tied case**: The stool gets you one step higher.
+- **Step stool + Tied crate**: The stool gets you one step higher.
 
 ### Ladder
 
-- **Ladder + Wooden case**: The ladder gets you up to three steps higher.
+- **Ladder + Wooden crate**: The ladder gets you up to three steps higher.
 
 ## Light on ground
 

@@ -7,16 +7,16 @@ comes from. Everything that isn't marked as built is a proposal, ideas of usbTyp
 
 ### Doorstep
 
-One round planet, only rock and cases.
+One round planet, only rock and crates.
 
 - **Round the edge** - Every side is ground. (usbTypeF, built)
-- **Fill a ditch** - A case makes good floor. (Claude, built)
-- **Case over the edge** - It turns the corner with you. (Claude, built)
+- **Fill a ditch** - A crate makes good floor. (Claude, built)
+- **Crate over the edge** - It turns the corner with you. (Claude, built)
 - **Down in the ditch** - Push along the bottom of it. (Claude, built)
-- **Case as a floor** - Walk on it, push another across. (Monster's Expedition, built)
-- **Move a stack** - What stands on a case rides along. (usbTypeF, built)
-- **Side of a case** - Step from it on to a wall. (Claude, built)
-- **Borrowed case** - Bring one from another door. (Monster's Expedition, built)
+- **Crate as a floor** - Walk on it, push another across. (Monster's Expedition, built)
+- **Move a stack** - What stands on a crate rides along. (usbTypeF, built)
+- **Side of a crate** - Step from it on to a wall. (Claude, built)
+- **Borrowed crate** - Bring one from another door. (Monster's Expedition, built)
 
 ## The street: after 5 deliveries
 
@@ -24,10 +24,10 @@ One round planet, only rock and cases.
 
 What there is now, one piece at a time.
 
-- **Metal** - Cases drift. So do you, until that is changed. (usbTypeF, built)
+- **Metal** - Crates drift. So do you, until that is changed. (usbTypeF, built)
 - **Jump** - Push off where nothing holds you. (usbTypeF, built)
 - **Laser and eye** - Light switches things. (usbTypeF, built)
-- **Mirror case** - Roll it over an edge to turn it. (Claude, built)
+- **Mirror crate** - Roll it over an edge to turn it. (Claude, built)
 - **Light bridge, light door** - There or not, as the light says. (usbTypeF, built)
 - **Plate** - Weight switches things. (Claude, built)
 - **Gravity panel** - Pulls only while it's on. (usbTypeF, built)
@@ -42,7 +42,7 @@ What gets added here, on new side streets.
 - **Railing** - Between two tiles, nothing gets past. (usbTypeF)
 - **Gate** - A railing with a switch. (usbTypeF)
 - **Wait** - Let the world move without you. (usbTypeF)
-- **Long case** - Sticks out over an edge as a bridge. (usbTypeF)
+- **Long crate** - Sticks out over an edge as a bridge. (usbTypeF)
 - **Second door** - Another solution, another street. (Monster's Expedition)
 - **Step stool**, upgrade - Climb one step. (usbTypeF)
 
@@ -56,9 +56,9 @@ You are inside, and walls become floor.
 - **Pipes** - Join bends from the tank to the house. (Claude)
 - **Pipes round edges** - Roll a bend to turn it in 3D. (Claude)
 - **Leak** - An open end floods what's below. (Claude)
-- **Moss** - You slide, cases stay put. (usbTypeF)
+- **Moss** - You slide, crates stay put. (usbTypeF)
 - **Way outside** - Through a hole, where edges are normal. (Claude)
-- **Bell cases** - Space them to play the doorbell tune. (Claude)
+- **Bell crates** - Space them to play the doorbell tune. (Claude)
 - **Ladder**, upgrade - Two steps up, or flat as a bridge. (usbTypeF)
 
 ### Dustfall
@@ -70,8 +70,8 @@ Ground that lasts one visit.
 - **Hard dust** - Lasts two visits. (Claude)
 - **Dice** - The number on top must match the plate. (Claude)
 - **One line** - Walk every tile exactly once. (Claude)
-- **Spikes** - Stop you, but a case can cover them. (usbTypeF)
-- **Buried case** - Crumble the dust to get it out. (Claude)
+- **Spikes** - Stop you, but a crate can cover them. (usbTypeF)
+- **Buried crate** - Crumble the dust to get it out. (Claude)
 - **Long jump**, upgrade - Leap over one or two tiles. (usbTypeF)
 
 ### The Comet
@@ -107,9 +107,9 @@ NEW PLANET. Loose snow on dark rock.
 Too bright on one side, too hot to stand.
 
 - **Sunlight** - Burns you. Walk in the shade. (usbTypeF)
-- **Push your shade** - Cases throw a shadow to walk in. (Claude)
-- **Shadow picture** - Stack cases until the outline is full. (Claude)
-- **Lava** - A case sinks in and becomes ground. (usbTypeF)
+- **Push your shade** - Crates throw a shadow to walk in. (Claude)
+- **Shadow picture** - Stack crates until the outline is full. (Claude)
+- **Lava** - A crate sinks in and becomes ground. (usbTypeF)
 - **Burning beam** - Mirrors aim sunlight, wood burns away. (Baba Is You)
 - **Moving sun** - It goes on a little with each step. (Claude)
 - **Ghost** - One step closer each time you move. (usbTypeF)
@@ -119,7 +119,7 @@ Too bright on one side, too hot to stand.
 
 Amber, honey and things that stick.
 
-- **Honey** - Cases that touch become one piece. (Claude)
+- **Honey** - Crates that touch become one piece. (Claude)
 - **Goo** - Holds you for a step. (usbTypeF)
 - **Odd shapes** - Corners, hooks and five-tile pieces. (usbTypeF)
 - **Packing** - Fit them all into the van. (Claude)
@@ -137,8 +137,8 @@ In here, out over there.
 - **Light through holes** - Beams go through as well. (Claude)
 - **Colored light** - Beams that meet mix their colors. (Claude)
 - **Clone** - Repeats your moves a little later. (usbTypeF)
-- **Copier** - One case in, two out. (Patrick's Parabox)
-- **Mirrored case** - Push one, its double goes the other way. (Patrick's Parabox)
+- **Copier** - One crate in, two out. (Patrick's Parabox)
+- **Mirrored crate** - Push one, its double goes the other way. (Patrick's Parabox)
 - **Turntable**, upgrade - Turn a thing where it stands. (usbTypeF)
 
 ### Customs
@@ -149,7 +149,7 @@ NEW PLANET. All luggage gets checked.
 - **Rolling trunk** - Slides from the end, rolls from the side. (Sausage Roll)
 - **Walk on a roller** - It turns under you, the other way. (Sausage Roll)
 - **Umbrella** - Sticks out in front, pushes when you turn. (Sausage Roll)
-- **Lock and key** - The key case opens it, both are gone. (Baba Is You)
+- **Lock and key** - The key crate opens it, both are gone. (Baba Is You)
 - **Luggage belt** - Carries what stands on it. (Baba Is You)
 - **Picky neighbors** - Pets and plants that can't be side by side. (Claude)
 - **Swap ticket**, upgrade - Trade places with a thing you face. (Gentoo Rescue)
@@ -165,18 +165,18 @@ A planet cut into brass slices.
 - **Gears** - Each one turns its neighbor back. (Claude)
 - **Rocks on rails** - Move on one tile with each step. (Claude)
 - **Scales** - One side sinks, the other rises. (Claude)
-- **Wires** - Iron cases that touch pass power on. (Claude)
-- **Acid** - Eats cases, can't be filled. (usbTypeF)
+- **Wires** - Iron crates that touch pass power on. (Claude)
+- **Acid** - Eats crates, can't be filled. (usbTypeF)
 - **Stronger arms**, upgrade - Push three in a row. (Claude)
 
 ### The Drain
 
 A black hole pulls at everything loose.
 
-- **The pull** - Loose cases fall one tile each step. (Baba Is You)
-- **Tied case** - Has its own down, always. (usbTypeF)
+- **The pull** - Loose crates fall one tile each step. (Baba Is You)
+- **Tied crate** - Has its own down, always. (usbTypeF)
 - **Dominoes** - One push, and all have to fall. (Claude)
-- **Sinkhole** - One case fills it, both are gone. (Baba Is You)
+- **Sinkhole** - One crate fills it, both are gone. (Baba Is You)
 - **Balloon** - Falls up, and lifts what's on it. (Claude)
 - **Bomb** - Blows a hole into the rock. (Gentoo Rescue)
 - **Marble run** - Lay the chutes, let go once. (Claude)
@@ -186,14 +186,14 @@ A black hole pulls at everything loose.
 
 NEW PLANET. A magnet works, red and blue.
 
-- **Magnet case** - Drags iron along behind it. (Gentoo Rescue)
+- **Magnet crate** - Drags iron along behind it. (Gentoo Rescue)
 - **Red and blue** - Alike push apart, unlike snap together. (usbTypeF)
 - **Turn the poles** - Over an edge, and it's the other way. (Claude)
 - **Magnetic floor** - Holds iron, lets go of wood. (Claude)
-- **Spring** - Sends a pushed case back. (Gentoo Rescue)
+- **Spring** - Sends a pushed crate back. (Gentoo Rescue)
 - **Fan** - Blows loose things along a line. (Claude)
 - **Stopper** - Whatever slides ends here. (Gentoo Rescue)
-- **Remote**, upgrade - Steer a case instead of yourself. (Patrick's Parabox)
+- **Remote**, upgrade - Steer a crate instead of yourself. (Patrick's Parabox)
 
 ### Twin Stars
 
@@ -204,7 +204,7 @@ Two suns, two of you.
 - **Twin upside down** - Same key, other floor. (Claude)
 - **Both at once** - Two mats, reached in the same step. (Claude)
 - **Lift each other** - You are a thing to push too. (Claude)
-- **Constellation** - Star cases in line join up. (Claude)
+- **Constellation** - Star crates in line join up. (Claude)
 - **Tipping rock** - The heavy side goes down. (Claude)
 - **The second you**, upgrade - Come along to older rocks. (Claude)
 

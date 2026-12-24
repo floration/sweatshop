@@ -18,8 +18,8 @@ enum Tool : u8 { TL_STRONG, TL_STICKS, TL_CLEATS, TL_JUMP, TL_HOOK, TL_TURN, TL_
 
 static const char* GN[NGROUND + 1] = { "", "regular ground", "bare metal", "wet moss", "ice", "snow", "thin ice", "dust", "goo", "spikes", "lava", "acid", "still water", "flowing water", "the belt", "hot coals", "the glass floor", "rubber", "the magnetic floor" };
 static const char* GT[NGROUND + 1] = { "", "Regular ground", "Bare metal", "Wet moss", "Ice", "Snow", "Thin ice", "Dust", "Goo", "Spikes", "Lava", "Acid", "Still water", "Flowing water", "Belt", "Hot coals", "Glass floor", "Rubber", "Magnetic floor" };
-static const char* BN[B_N] = { "you", "your clone", "the ghost", "the wooden case", "the package", "the stone", "the iron block", "the ice block", "the honey block", "the glass block", "the rubber block", "the sponge", "the magnet", "the bomb", "the barrel", "the balloon", "the mirror", "the pink glass", "the spiked case", "the long block", "the corner block", "the tied case" };
-static const char* BT[B_N] = { "You", "Clone", "Ghost", "Wooden case", "Package", "Stone", "Iron block", "Ice block", "Honey block", "Glass block", "Rubber block", "Sponge", "Magnet", "Bomb", "Barrel", "Balloon", "Mirror", "Pink glass", "Spiked case", "Long block", "Corner block", "Tied case" };
+static const char* BN[B_N] = { "you", "your clone", "the ghost", "the wooden crate", "the package", "the stone", "the iron block", "the ice block", "the honey block", "the glass block", "the rubber block", "the sponge", "the magnet", "the bomb", "the barrel", "the balloon", "the mirror", "the pink glass", "the spiked crate", "the long block", "the corner block", "the tied crate" };
+static const char* BT[B_N] = { "You", "Clone", "Ghost", "Wooden crate", "Package", "Stone", "Iron block", "Ice block", "Honey block", "Glass block", "Rubber block", "Sponge", "Magnet", "Bomb", "Barrel", "Balloon", "Mirror", "Pink glass", "Spiked crate", "Long block", "Corner block", "Tied crate" };
 static const char* MT[MC_N] = { "Plate", "Laser", "Hot sunbeam", "Hard light", "Force field", "Gravity panel", "Railing", "Gate", "One-way flap", "Turner", "Spring", "Fan", "Teleporter" };
 static const char* TT[TL_N] = { "Strong arms", "Walking sticks", "Ice cleats", "Long jump", "Grapple hook", "Turntable", "Step stool", "Ladder" };
 
@@ -106,7 +106,7 @@ struct LabSim {
     // ---- things ending
     void lose(int i) { LBody& b = s.b[i]; b.gone = 1; b.grp = 0; if (b.kind == B_HIM) s.dead = 1; }
     void explode(int i) {
-        const int c = s.b[i].c[0]; lose(i); say(B_BOMB, "The bomb blows away the six tiles around it, ground and cases alike."); int at[7] = { c }; for (int d = 0; d < 6; d++) at[d + 1] = lnb(c, d);
+        const int c = s.b[i].c[0]; lose(i); say(B_BOMB, "The bomb blows away the six tiles around it, ground and crates alike."); int at[7] = { c }; for (int d = 0; d < 6; d++) at[d + 1] = lnb(c, d);
         for (int q : at) if (q >= 0) { const int t = s.t[q]; if (t <= NGROUND || t == G_RAFT) s.t[q] = 0; const int j = bodyAt(q); if (j < 0) continue; const int k = s.b[j].kind; if (k == B_BOMB) explode(j); else if (heavy(k)) say(k, "@ {survive|survives} the blast.", 1); else if (k != B_GHOST) { lose(j); say(k, "@ {are|is} caught in the blast."); } } snap(0.25f, L_CHANGE);
     }
     // the set has come to a tile: glass gives way, spikes prick, coals burn. False if nothing of it is left
