@@ -5817,18 +5817,20 @@ $('headBtn').onclick = toggleHead;
 
 // The Slots tab of the dev panel: while it is open the equipment slots in the inventory can be dragged around.
 // Copy writes one line per slot, "ring3 6,1", which are the x and y in SLOTS (gear.js), in cells of the doll (placeSlot in game.js).
-const SLOTS_KEY = 'chestnut.slots2', SLOTS_OLD = 'chestnut.slots',slotPage = devEl.querySelector('[data-page=slots]'), slotEdits = {};
+const SLOTS_KEY = 'chestnut.slots3', slotPage = devEl.querySelector('[data-page=slots]'), slotEdits = {};
 const SL = { sel: '', snap: 0.25, undo: [], drag: null }, DOLL_W = 10, DOLL_H = 6;
 const slotHome = s => [SLOTS[s][2], SLOTS[s][3]], slotNow = s => slotEdits[s] || slotHome(s);
 const slotName = s => SLOTS[s][0] + (/\d+$/.exec(s) || [''])[0].replace(/^/, ' ').trimEnd();
-// Saved with the place the slot had back then: once that changes in gear.js the old edit is worth nothing.
-try { for (const [s, x, y, hx, hy] of JSON.parse(localStorage.getItem(SLOTS_KEY)) || []) if (SLOTS[s] && slotHome(s).join() === [hx, hy].join() && Number.isFinite(x) && Number.isFinite(y)) slotEdits[s] = [x, y]; } catch {}
-// The grid used to be 12 x 6.8 bag cells. What was moved back then goes to the closest cell of the new one, once.
-function oldSlots() {
+// Saved together with the whole layout in gear.js they were made on. Once any slot in there changes, all of them are dropped:
+// a few old ones on a new layout end up on top of the other slots.
+const slotLayout = () => JSON.stringify(Object.entries(SLOTS).map(([s, v]) => [s, ...v.slice(2)]));
+function loadSlots() {
+  for (const s in slotEdits) delete slotEdits[s];
   try {
-    const old = JSON.parse(localStorage.getItem(SLOTS_OLD)); localStorage.removeItem(SLOTS_OLD);
-    if (!old || localStorage.getItem(SLOTS_KEY)) return;
-    for (const [s, x, y] of old) if (SLOTS[s] && Number.isFinite(x) && Number.isFinite(y)) moveSlot(s, clamp(Math.round(x * 32 / 38), 0, DOLL_W - SLOTS[s][4]), clamp(Math.round(y * 32 / 38), 0, DOLL_H - SLOTS[s][5]));
+    localStorage.removeItem('chestnut.slots'); localStorage.removeItem('chestnut.slots2');
+    const o = JSON.parse(localStorage.getItem(SLOTS_KEY)); if (!o) return;
+    if (o.on !== slotLayout()) { localStorage.removeItem(SLOTS_KEY); return; }
+    for (const [s, x, y] of o.moved) if (SLOTS[s] && Number.isFinite(x) && Number.isFinite(y)) slotEdits[s] = [x, y];
   } catch {}
 }
 slotPage.innerHTML = `<p>Drag the slots in the inventory. The arrow keys move the last one a step (Shift for more), right click puts one back. It stays like this in your browser.</p>
@@ -5855,7 +5857,7 @@ function drawSlots() {           // called by showHero too, so it follows the pa
   const bad = slotClash();
   slotPage.querySelector('[data-say]').textContent = (SL.sel ? `${slotName(SL.sel)}: ${slotNow(SL.sel).join(', ')}. ` : '') + (bad.length ? 'Overlapping: ' + bad.map(p => p.map(slotName).join(' and ')).join(', ') + '.' : 'Nothing overlaps.');
 }
-function saveSlots() { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(Object.entries(slotEdits).map(([s, p]) => [s, ...p, ...slotHome(s)]))); } catch {} }
+function saveSlots() { try { localStorage.setItem(SLOTS_KEY, JSON.stringify({ on: slotLayout(), moved: Object.entries(slotEdits).map(([s, p]) => [s, ...p]) })); } catch {} }
 const keepSlots = () => { SL.undo.push(JSON.stringify(slotEdits)); };
 function moveSlot(s, x, y) {     // stays on the doll
   const tidy = (v, most) => +clamp(v, 0, most).toFixed(2), to = [tidy(x, DOLL_W - SLOTS[s][4]), tidy(y, DOLL_H - SLOTS[s][5])];
@@ -5915,7 +5917,7 @@ addEventListener('keydown', e => {
   if (!e.repeat) keepSlots();
   moveSlot(SL.sel, ...to);
 });
-oldSlots(); drawSlots();
+loadSlots(); drawSlots();
 
 // The Hover tab of the dev panel: how an item in the inventory is marked while the mouse is on it.
 // The looks themselves are in style.css under "hover markers", one block per name in HOVERS. Copy gives the line for HOVER_START.
