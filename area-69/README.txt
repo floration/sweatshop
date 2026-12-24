@@ -36,8 +36,30 @@ CONTROLS
 The game saves by itself to area69.sav next to the exe. Delete that file to start from nothing.
 
 
+DATES (work in progress, its own program for now)
+  Run area69_dates_prebuilt.exe. A date is a card puzzle on a blank sheet: figure out the one order of cards that works.
+
+  The table has four rows, two of theirs and two of yours: deep talk and small talk. Small talk is opposite small talk,
+  deep talk is opposite deep talk. The number in a card's corner is its health, and often how hard it hits.
+  TALKING POINT   goes in one of your rows and stays there until its number reaches 0
+  ARGUMENT, JOKE  does its thing once and is used up
+  Deploy happens when a card is played, Death when it reaches 0, Round start and Round end every round (nothing starts
+  in round 1). Effects go off like you read a page: top row first, left to right. The draw pile is never random, hover it
+  to see what is coming. The goal is checked at the end of every round.
+
+  Click or drag a card, then a place in a row, then a target. Before you click, the table shows what the click does.
+  Space  end the round     Z  undo     R  restart     H  stuck? says if it can still be won, and which card is next
+  Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
+
+  src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
+  src/dates/puzzles.h   the dates, a few lines each        src/dates/table.h   everything one sees
+  With obj\autotest_dates the build solves every date, fails any that doesn't have exactly one winning order of cards, and
+  plays them all through with the mouse. To find numbers for a new date, put rough ones in puzzles.h and make a file
+  obj\tune with "45 9" in it (seconds, then date numbers): it writes what it finds to obj\tune.txt. Delete it afterwards.
+
+
 BUILDING
-  build.bat           finds Visual Studio (or its Build Tools), else g++, and makes area69.exe and area69_prebuilt.exe
+  build.bat           finds Visual Studio (or its Build Tools), else g++, and makes area69.exe, area69_dates.exe and their prebuilts
   Raw C++17, Win32 and Vulkan, no libraries. All sound and music is synthesized while it plays.
   If obj\autotest exists, build.bat also runs the self test (area69.exe --test): text checks, bots that play 5000 trials
   for balance, and pictures of every page in obj\.
