@@ -75,6 +75,7 @@ Going into the track takes 0.6 s at terminal speed and up to 2.6 s right after t
 him (track_time and track_time_slow in physics.cfg), so he eases over instead of pitching past where you point him. Head down, Q / E rolls him around his own length and he stays in control.
 Pulling while tumbling means line twists and a penalty.
 The camera is mounted on his back and rolls and pitches with him; it swings upright again once the canopy is out.
+It always rattles a little in freefall, more the faster the air goes by.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
 again at the start of every jump. Delete the file to get everything back.

@@ -521,8 +521,11 @@ struct Game {
         float k = 1 - expf(-9 * dt), ko = ph == P_FREE ? 1 - expf(-lerpf(9, 60, smooth(0.3f, 1.5f, jumpT)) * dt) : k; camOff = camOff + (want - camOff) * ko; lookOff = lookOff + (look - lookOff) * ko;
         vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.12f : 0);
         if (sk > 0) sh = V(sinf(now * 61) * sk, sinf(now * 47 + 1) * sk, sinf(now * 53 + 2) * sk);
+        // the air never lets the camera sit still, however well he flies: a small rattle that grows with his airspeed and comes in gusts
+        float buf = ph == P_FREE ? smooth(12, 65, len(body.air)) * (0.7f + 0.3f * sinf(now * 1.9f) * sinf(now * 3.1f + 1)) : 0; auto rattle = [&](float f, float p) { return 0.6f * sinf(now * f + p) + 0.4f * sinf(now * f * 1.73f + p * 2); };
+        vec3 jolt = cR * (rattle(43, 0) * 0.0065f * buf) + cU * (rattle(51, 2) * 0.0085f * buf); sh = sh + cR * (rattle(37, 4) * 0.022f * buf) + cU * (rattle(46, 1) * 0.03f * buf);
         camPos = pos + camOff + sh; float gc = world.ground(camPos.x, camPos.z) + 1.5f; if (camPos.y < gc) camPos.y = gc;
-        setBasis(norm(pos + lookOff - camPos), camUp); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
+        setBasis(norm(norm(pos + lookOff - camPos) + jolt), camUp + cR * (rattle(33, 3) * 0.006f * buf)); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
     }
     void setBasis(vec3 f, vec3 u = V(0, 1, 0)) { cF = f; vec3 r = cross(f, u); if (len(r) < 0.05f) r = cR - f * dot(cR, f); cR = norm(r); cU = cross(cR, f); }
 
