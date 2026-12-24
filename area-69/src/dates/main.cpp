@@ -1,4 +1,4 @@
-// AREA 69: DATES - the date as a card puzzle, on a blank sheet of paper. Its own little program; it borrows the painting,
+// AREA 69: DATES - the date as a card puzzle, on a rack that cards plug into. Its own little program; it borrows the painting,
 // the sound and the Vulkan code of the app next door.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -19,6 +19,7 @@ static bool g_quiet = false;
 #include "../audio.h"
 #include "rules.h"
 #include "puzzles.h"
+#include "board.h"
 #include "table.h"
 
 static HWND W_; static bool running = true, full = false; static WINDOWPLACEMENT was_ = {sizeof was_};
@@ -48,10 +49,10 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   g_quiet = strstr(cmd, "--test") != 0; SetProcessDPIAware(); timeBeginPeriod(1);
-  WNDCLASSA wc = {}; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1)); wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH); wc.lpszClassName = "area69dates"; RegisterClassA(&wc);
+  WNDCLASSA wc = {}; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1)); wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); wc.lpszClassName = "area69dates"; RegisterClassA(&wc);
   RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); static const float K[] = {1, 1.5f, 2, 3, 4}; RECT r = {0, 0, WW, HH}; for (float k : K) { RECT t = {0, 0, (LONG)(WW * k), (LONG)(HH * k)}; AdjustWindowRect(&t, WS_OVERLAPPEDWINDOW, FALSE); if (t.right - t.left <= wa.right - wa.left && t.bottom - t.top <= wa.bottom - wa.top) r = t; } int w = r.right - r.left, h = r.bottom - r.top;
   W_ = CreateWindowA("area69dates", "AREA 69: Dates", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
-  loadFont(); if (g_quiet && tuning()) return 0; rendererInit(hi, W_); volMusic = .35f; musicMood = 1; audioInit(); if (g_quiet) return selfTest();
+  loadFont(); if (g_quiet && tuning()) return 0; haveArt = loadArt(); rendererInit(hi, W_); volMusic = .35f; musicMood = 1; audioInit(); if (g_quiet) return selfTest();
   int l = 0; { char p[MAX_PATH + 32]; savePath(p); if (FILE* f = fopen(p, "rb")) { u32 d[2] = {}; if (fread(d, 4, 2, f) == 2) { solved = d[0]; if (d[1] < PUZZLES.size()) l = (int)d[1]; } fclose(f); } } start(l); ShowWindow(W_, SW_SHOW); SetForegroundWindow(W_);
   LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
   while (running) {

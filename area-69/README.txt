@@ -37,7 +37,7 @@ The game saves by itself to area69.sav next to the exe. Delete that file to star
 
 
 DATES (work in progress, its own program for now)
-  Run area69_dates_prebuilt.exe. A date is a card puzzle on a blank sheet: figure out the one order of cards that works.
+  Run area69_dates_prebuilt.exe. A date is a card puzzle on a rack that cards plug into: figure out the one order of cards that works.
 
   The table has four rows, two of theirs and two of yours: deep talk and small talk. Small talk is opposite small talk,
   deep talk is opposite deep talk. The number in a card's corner is its health, and often how hard it hits.
@@ -53,6 +53,8 @@ DATES (work in progress, its own program for now)
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
   src/dates/puzzles.h   the dates, a few lines each        src/dates/table.h   everything one sees
+  tools/board.py        draws the rack, the blank cards and the cardback (assets/dates.bin) and lists every place on them in
+                        src/dates/board.h, with the metal from tools/metal.py: blender -b -P tools/board.py, a minute, then build
   With obj\autotest_dates the build solves every date, fails any that doesn't have exactly one winning order of cards, and
   plays them all through with the mouse. To find numbers for a new date, put rough ones in puzzles.h and make a file
   obj\tune with "45 9" in it (seconds, then date numbers): it writes what it finds to obj\tune.txt. Delete it afterwards.
