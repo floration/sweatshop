@@ -47,8 +47,8 @@ struct Land : Pack {
     // where they step out into the room, w cells wide
     void bulgeTop(int x, int w) { for (int i = 0; i < w; i += 2) piece(i == 0 ? 0 : i == w - 2 ? 64 : 16 + (i / 2 - 1) % 3 * 16, 144, 16, 48, x + i, 0); }
     void bulgeLow(int x, int w) { for (int i = 0; i < w; i += 2) piece(i == 0 ? 0 : i == w - 2 ? 64 : 32, 104, 16, 32, x + i, 12); }
-    // woods past the top and the bottom of the screen; the trees end whole at x1 (or start whole at x0)
-    void woods(int x0, int x1, int y, int h, int py, bool fromRight) { for (int x = x0; x < x1; x++) { int k = fromRight ? 7 - (x1 - 1 - x) % 8 : (x - x0) % 8; for (int j = 0; j < h; j++) piece(160 + k * 8, py + j * 8 % 64, 8, 8, x, y + j); } }
+    // woods past the top and the bottom of the screen. The trees start whole at x0 and end whole after every 8 cells
+    void woods(int x0, int x1, int y, int h, int py) { for (int x = x0; x < x1; x++) { int k = (x - x0) % 8; for (int j = 0; j < h; j++) piece(160 + k * 8, py + j * 8 % 64, 8, 8, x, y + j); } }
     void ground(const Mask& isSand) { for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) cell(x, y, isSand(x, y) ? edge(isSand, x, y, 224, 96, 280, 104) : F(112, 104), C_OPEN); }
 };
 // the four cells round the sand's little green dot lie next to each other, not round a 16 px island like the water's
@@ -82,20 +82,22 @@ static void worldMap() {
     }
     // ---- 2: the sand goes on, the green begins ----
     {
-        Land d("PALM SANDS", 1); static const int TOP[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 6, 6, 7, 7, 6, 6 }, LOW[16] = { 16, 16, 16, 16, 16, 16, 16, 14, 13, 13, 12, 12, 13, 12, 12, 12 };   // where the sand starts and ends, for every two cells
+        Land d("PALM SANDS", 1); static const int TOP[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 6, 6 }, LOW[16] = { 16, 16, 16, 16, 16, 16, 16, 14, 13, 13, 12, 12, 13, 12, 12, 12 };   // where the sand starts and ends, for every two cells
         lay(d, [&](int x, int y) { int k = std::max(0, std::min(15, x >> 1)); return y >= TOP[k] && y < LOW[k]; });
         for (auto& t : { std::pair<int, int>(6, 9), { 12, 6 }, { 15, 10 }, { 19, 7 }, { 23, 9 }, { 26, 7 } }) d.piece(t.first % 3 ? 96 : 80, 192, 16, 16, t.first, t.second, C_OPEN, 0);
-        d.woods(20, 32, 0, 4, 128, false); d.cliffTop(0, 14); d.piece(48, 160, 32, 32, 14, 0); d.cliffLow(0, 10); d.piece(64, 104, 16, 16, 10, 14); d.woods(16, 32, 13, 3, 96, false);
-        d.palm(17, 0); d.palm(5, 4); d.palm(12, 12); d.boulder(2, 12); d.boulder(10, 4); d.bush(20, 4); d.bush(26, 4); d.tall(28, 4, 2, 1); d.piece(160, 192, 48, 16, 19, 11);
+        // the woods repeat every 8 cells and must be at the end of a repeat at x 32, as the next room starts a new one
+        d.woods(24, 32, 0, 4, 128); d.cliffTop(0, 16); d.piece(48, 160, 32, 32, 16, 0); d.cliffLow(0, 10); d.piece(64, 104, 16, 16, 10, 14); d.woods(16, 32, 13, 3, 96);
+        d.palm(20, 0); d.palm(5, 4); d.palm(12, 12); d.boulder(2, 12); d.boulder(10, 4); d.bush(24, 4); d.bush(26, 4); d.tall(28, 4, 2, 1); d.piece(160, 192, 48, 16, 19, 11);
         d.done();
     }
     // ---- 3: the jungle. North is the way out, a rock sits in the gap to the south ----
     {
-        Land d("JUNGLE GATE", 2); lay(d, [](int x, int y) { return (y >= 6 && y < 12 && x < 18) || (x >= 14 && x < 18); });
-        d.woods(0, 14, 0, 4, 128, true); d.woods(18, 32, 0, 4, 128, false); d.woods(26, 32, 4, 8, 96, false); d.woods(0, 15, 13, 3, 96, true); d.woods(17, 32, 13, 3, 96, false);
-        d.boulder(15, 14); d.tree(20, 3); d.bush(2, 4); d.bush(4, 4); d.bush(10, 4); d.bush(24, 11); d.bush(18, 11); d.tall(18, 9, 4, 1); d.tall(6, 4, 2, 1);
-        for (auto& t : { std::pair<int, int>(12, 4), { 24, 5 }, { 0, 4 } }) d.piece(112, 176, 16, 16, t.first, t.second, C_OPEN, 0);
-        Obj o; o.type = O_WARP; o.x = 112; o.y = 0; o.w = 32; o.h = 12; o.room = "BEACH"; o.tx = 152; o.ty = 78; o.dir = DIR_S; o.style = 3; d.r.objs.push_back(o); d.done();
+        Land d("JUNGLE GATE", 2); lay(d, [](int x, int y) { return (y >= 6 && y < 12 && x < 20) || (x >= 16 && x < 20 && y < 13) || (x >= 17 && x < 19); });
+        d.woods(0, 16, 0, 4, 128); d.woods(20, 32, 0, 4, 128); d.woods(28, 32, 4, 8, 96); d.woods(0, 16, 13, 3, 96);
+        for (int y = 4; y < 14; y += 2) for (int x = 20; x < 28; x += 2) d.piece(112, 160 + (x / 2 * 2 + y / 2) % 3 * 16, 16, 16, x, y, C_OPEN, 0);   // blades of grass all over the clearing
+        d.woods(20, 32, 13, 3, 96); d.boulder(17, 14); d.tree(22, 5); d.bush(2, 4); d.bush(4, 4); d.bush(10, 4); d.tall(6, 4, 2, 1);
+        for (auto& t : { std::pair<int, int>(14, 4), { 0, 4 } }) d.piece(112, 176, 16, 16, t.first, t.second, C_OPEN, 0);
+        Obj o; o.type = O_WARP; o.x = 128; o.y = 0; o.w = 32; o.h = 12; o.room = "BEACH"; o.tx = 152; o.ty = 78; o.dir = DIR_S; o.style = 3; d.r.objs.push_back(o); d.done();
     }
     printf("world: %d palettes in all\n", (int)P.pals.size());
 }
