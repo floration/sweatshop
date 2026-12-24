@@ -253,7 +253,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
    .mark::before is under the picture, .mark::after over it. --own: the marker's own color, --hs strength, --hv speed, all from the Hover tab. */
 @property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .hov { --hc: var(--own, #d3b56a); }
-[data-hcolor=rarity] .hov { --hc: var(--rc); }
+[data-hcolor=rarity] .hov { --hc: var(--rc); }      /* the color of the item's name */
+[data-hcolor=own] .hov { --core: #dcd483; }      /* the torch burns yellow in the middle, but only in its own color */
 [data-hcolor=gold] .hov { --hc: #d3b56a; }
 [data-hcolor=bone] .hov { --hc: #cbad91; }
 [data-hcolor=red] .hov { --hc: #bc4042; }
@@ -274,7 +275,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 [data-hover=outline] .hov img, .hov[data-hover=outline] img { --w: calc(2px * var(--hs, 1)); filter: drop-shadow(var(--w) 0 0 var(--hc)) drop-shadow(calc(-1 * var(--w)) 0 0 var(--hc)) drop-shadow(0 var(--w) 0 var(--hc)) drop-shadow(0 calc(-1 * var(--w)) 0 var(--hc)); }
 /* firelight from below: a smooth glow, never dots, and never as bright as the strength says */
 [data-hover=torch] .hov { --own: #c27638; }
-[data-hover=torch] .mark::before { content: ''; opacity: calc(var(--hs, 1) * .75); background: radial-gradient(75% 95% at 50% 105%, #dcd483, var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
+[data-hover=torch] .mark::before { content: ''; opacity: calc(var(--hs, 1) * .75); background: radial-gradient(75% 95% at 50% 105%, var(--core, var(--hc)), var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
 [data-hover=torch] .hov img { filter: brightness(1.1); }
 @keyframes flicker { 0%, 100% { filter: brightness(1); } 13% { filter: brightness(.86); } 21% { filter: brightness(1.04); } 38% { filter: brightness(.92); } 47% { filter: brightness(1.06); } 64% { filter: brightness(.88); } 80% { filter: brightness(1.02); } }
 /* picked up a little, with its shadow left on the stone */

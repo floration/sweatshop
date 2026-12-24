@@ -1,12 +1,13 @@
 // The Hover tab of the dev panel: how an item in the inventory is marked while the mouse is on it.
 // The looks themselves are in style.css under "hover markers", one block per name in HOVERS. Copy gives the line for HOVER_START.
-const HOVER_KEY = 'chestnut.hover2', hoverPage = devEl.querySelector('[data-page=hover]');
+const HOVER_KEY = 'chestnut.hover3', hoverPage = devEl.querySelector('[data-page=hover]');
 const HOVERS = [['claws', 'Claws'], ['frame', 'Gold frame'], ['outline', 'Outline'], ['torch', 'Torchlight'], ['lift', 'Lifted'], ['glint', 'Glint'], ['ember', 'Embers'], ['press', 'Pressed in'], ['blood', 'Blood'], ['rune', 'Rune circle']];
-const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Rarity'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
-const HOVER_START = { look: 'torch', color: 'own', strength: 0.7, speed: 0.75 }, HV = { ...HOVER_START };
+const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Item type'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
+const HOVER_START = { look: 'torch', color: 'rarity', strength: 0.7, speed: 0.75 }, HV = { ...HOVER_START };
 const HOVER_RANGE = { strength: [0.2, 1], speed: [0.25, 3] };
 try {
-  const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || {};
+  // hover2 is from before the glow had the item's color: everything but the color still counts
+  const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || { ...JSON.parse(localStorage.getItem('chestnut.hover2')), color: HOVER_START.color };
   if (o.look === 'none' || HOVERS.some(h => h[0] === o.look)) HV.look = o.look;
   if (HOVER_COLORS.some(c => c[0] === o.color)) HV.color = o.color;
   for (const [k, [lo, hi]] of Object.entries(HOVER_RANGE)) if (o[k] >= lo && o[k] <= hi) HV[k] = +o[k];

@@ -261,7 +261,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
    .mark::before is under the picture, .mark::after over it. --own: the marker's own color, --hs strength, --hv speed, all from the Hover tab. */
 @property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .hov { --hc: var(--own, #d3b56a); }
-[data-hcolor=rarity] .hov { --hc: var(--rc); }
+[data-hcolor=rarity] .hov { --hc: var(--rc); }      /* the color of the item's name */
+[data-hcolor=own] .hov { --core: #dcd483; }      /* the torch burns yellow in the middle, but only in its own color */
 [data-hcolor=gold] .hov { --hc: #d3b56a; }
 [data-hcolor=bone] .hov { --hc: #cbad91; }
 [data-hcolor=red] .hov { --hc: #bc4042; }
@@ -282,7 +283,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 [data-hover=outline] .hov img, .hov[data-hover=outline] img { --w: calc(2px * var(--hs, 1)); filter: drop-shadow(var(--w) 0 0 var(--hc)) drop-shadow(calc(-1 * var(--w)) 0 0 var(--hc)) drop-shadow(0 var(--w) 0 var(--hc)) drop-shadow(0 calc(-1 * var(--w)) 0 var(--hc)); }
 /* firelight from below: a smooth glow, never dots, and never as bright as the strength says */
 [data-hover=torch] .hov { --own: #c27638; }
-[data-hover=torch] .mark::before { content: ''; opacity: calc(var(--hs, 1) * .75); background: radial-gradient(75% 95% at 50% 105%, #dcd483, var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
+[data-hover=torch] .mark::before { content: ''; opacity: calc(var(--hs, 1) * .75); background: radial-gradient(75% 95% at 50% 105%, var(--core, var(--hc)), var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
 [data-hover=torch] .hov img { filter: brightness(1.1); }
 @keyframes flicker { 0%, 100% { filter: brightness(1); } 13% { filter: brightness(.86); } 21% { filter: brightness(1.04); } 38% { filter: brightness(.92); } 47% { filter: brightness(1.06); } 64% { filter: brightness(.88); } 80% { filter: brightness(1.02); } }
 /* picked up a little, with its shadow left on the stone */
@@ -5120,7 +5121,7 @@ function tipBody(it, worn, keys) {
 let hov = null;
 function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 ? 0.75 : 1;
-  el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
+  el.classList.add('hov'); el.style.setProperty('--rc', colorOf(it));
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
   if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
@@ -5921,13 +5922,14 @@ loadSlots(); drawSlots();
 
 // The Hover tab of the dev panel: how an item in the inventory is marked while the mouse is on it.
 // The looks themselves are in style.css under "hover markers", one block per name in HOVERS. Copy gives the line for HOVER_START.
-const HOVER_KEY = 'chestnut.hover2', hoverPage = devEl.querySelector('[data-page=hover]');
+const HOVER_KEY = 'chestnut.hover3', hoverPage = devEl.querySelector('[data-page=hover]');
 const HOVERS = [['claws', 'Claws'], ['frame', 'Gold frame'], ['outline', 'Outline'], ['torch', 'Torchlight'], ['lift', 'Lifted'], ['glint', 'Glint'], ['ember', 'Embers'], ['press', 'Pressed in'], ['blood', 'Blood'], ['rune', 'Rune circle']];
-const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Rarity'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
-const HOVER_START = { look: 'torch', color: 'own', strength: 0.7, speed: 0.75 }, HV = { ...HOVER_START };
+const HOVER_COLORS = [['own', 'Its own'], ['rarity', 'Item type'], ['gold', 'Gold'], ['bone', 'Bone'], ['red', 'Blood'], ['ice', 'Ice']];
+const HOVER_START = { look: 'torch', color: 'rarity', strength: 0.7, speed: 0.75 }, HV = { ...HOVER_START };
 const HOVER_RANGE = { strength: [0.2, 1], speed: [0.25, 3] };
 try {
-  const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || {};
+  // hover2 is from before the glow had the item's color: everything but the color still counts
+  const o = JSON.parse(localStorage.getItem(HOVER_KEY)) || { ...JSON.parse(localStorage.getItem('chestnut.hover2')), color: HOVER_START.color };
   if (o.look === 'none' || HOVERS.some(h => h[0] === o.look)) HV.look = o.look;
   if (HOVER_COLORS.some(c => c[0] === o.color)) HV.color = o.color;
   for (const [k, [lo, hi]] of Object.entries(HOVER_RANGE)) if (o[k] >= lo && o[k] <= hi) HV[k] = +o[k];

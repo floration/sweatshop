@@ -522,6 +522,11 @@ ready.then(async ok => {
       devGo('hover'); const all = [...hoverPage.querySelectorAll('.hovers button')], looks = new Set(all.map(b => { b.click(); const g = p => { const s = getComputedStyle(b.querySelector('.mark'), p); return [s.content, s.backgroundImage, s.borderImageSource.length, s.boxShadow].join(); }; return $('right').dataset.hover === b.dataset.look && g('::before') + g('::after') + getComputedStyle(b.querySelector('img')).filter; }));
       check(`10 hover markers, all different (${looks.size})`, all.length === 10 && looks.size === 10 && !looks.has(false));
       { const b = all.find(b => b.dataset.look === 'torch'), s = getComputedStyle(b.querySelector('.mark'), '::before'); check(`starts with torchlight, smooth and dim (${s.opacity})`, HOVER_START.look === 'torch' && s.maskImage === 'none' && +s.opacity < HV.strength * 0.8); }
+      {
+        const el = document.createElement('div'), glow = it => { el.className = ''; el.replaceChildren(); dressHover(el, it); const s = getComputedStyle(el.querySelector('.mark'), '::before').boxShadow; return s; }, was = HV.look; setHover({ look: 'torch' }); $('right').append(el);
+        const all = [...RARITY.map((_, r) => ({ t: 'g', id: 'cone', n: 1, r, a: [] })), { t: 'o', id: ORBS[0].id, n: 1 }], rgb = c => `rgb(${[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ')})`, bad = all.filter(it => !glow(it).startsWith(rgb(colorOf(it))));
+        el.remove(); setHover({ look: was }); check('items glow in the color of their name' + (bad.length ? ': not ' + bad.map(colorOf) : ''), HOVER_START.color === 'rarity' && !bad.length);
+      }
       all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
 

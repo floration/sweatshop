@@ -1171,7 +1171,7 @@ function tipBody(it, worn, keys) {
 let hov = null;
 function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 ? 0.75 : 1;
-  el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
+  el.classList.add('hov'); el.style.setProperty('--rc', colorOf(it));
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
   if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
