@@ -63,8 +63,9 @@ def _(m):                                              # a moth
             for i in range(n):
                 t = .15 + .82 * i / (n - 1); a = ang(t); u = np.array((s * math.sin(a), math.cos(a), 0)); v = np.array((-u[1], u[0], 0)); o = A[round(t * N)]; l = .25 * min(1, .5 + 1.9 * (t - .15)) * min(1, (1.09 - t) / .52) ** .8
                 for w in (-1, 1): d = v * w; e = w * s < 0; b, h = (.14, .3) if e else (.2, .5); Zt([o, o + (d * .5 + u * b + (0, 0, .1)) * l, o + (d * .92 + u * h + (0, 0, .24)) * l], [.018, .017, .012], w2, .005, 3, skin=0)
-        if m.open > .5: Zb((0, -.12, .45), (.06, .05, .08), DARK, .02, op='cut', skin=0)
         L = [(math.cos(t) * (.10 - t * .012), -.3 + math.sin(t) * (.1 - t * .012), .44) for t in np.linspace(1.6, 7.4, 14)]
+        if m.open > .5:                                # the mouth opens around the root of the tongue, which comes out over the lower lip
+            Zb((0, -.185, .42), (.085, .06, .13), DARK, .025, op='cut', skin=0); L = [(0, -.2, .33), (0, -.2, .42)] + [(x, y - .05, z + .05) for x, y, z in L[1:]]
         if m.love: L = [(0, -.2, .44), (.05, -.34, .52), (.16, -.42, .56), (.27, -.38, .56), (.3, -.28, .55), (.24, -.24, .55)]
         Zt(L, .022, '#5c3a2c', .01, 2, skin=0, wet=.4)
     Zin((0, 1.42, .2), head, turn=6 + m.turn, nod=2, tilt=5 + m.tilt, s=1.12)
