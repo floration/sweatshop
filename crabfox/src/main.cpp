@@ -79,7 +79,7 @@ static void setupFrame(float t) {
     // the canyon (dark): navy water
     F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd); F.cloudy = 0;
     if (G.look && !G.mystic) {   // goochie: a jungle level: that look's own fog and sky, fading to the loading box's black
-        jungleLookSky(F, G.look); F.fogCol = mix(F.fogCol, V(.004f, 0, .018f), vd); F.fogD = F.fogD * (1 - vd) + 260 * vd; F.vd = tmax(F.vd * (1 - vd), vd); F.cloudy *= 1 - vd; F.uw = 0; F.dark = 0; }
+        jungleLookSky(F, G.look); F.fogCol = mix(F.fogCol, V(.004f, 0, .018f), vd); F.fogD = F.fogD * (1 - vd) + 260 * vd; F.vd = tmax(F.vd * (1 - vd), vd); F.cloudy *= 1 - vd; F.stars *= 1 - vd; F.cool *= 1 - vd; F.moon *= 1 - vd; F.uw = 0; F.dark = 0; }
     if (G.mystic) { float br = .5f + .5f * sinf(t * .22f), br2 = .5f + .5f * sinf(t * .13f + 2);   // the colours breathe: indigo, toward teal, toward magenta
         F.fogCol = V(.03f + .07f * br2, .05f + .06f * (1 - br2) * br, .20f + .06f * br); F.skyTop = V(.04f, .02f, .16f); F.fogD = 120; F.amb = .16f; F.dark = 0; F.cloudy = 1; }   // cloudy under water = night in the shaders   // goochie: the title's night sea
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
@@ -1200,9 +1200,9 @@ static void runShots() {
                 F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(s.name); LOG("pattern %s: %s, %zu shots up", s.name, ETI[s.type].name, G.bu.size()); }
             G.god = false; }
         {   // goochie: six concepts for what the jungle island's levels could look like, each with some of its creatures
-            static const int LT[6][3] = { { E_TOUCAN, E_FROG, E_MONKEY }, { E_WASP, E_SNAPPER, E_MONKEY }, { E_TOUCAN, E_WASP, E_TOUCAN },
-                                          { E_MONKEY, E_BEETLE, E_TOAD }, { E_BEETLE, E_WASP, E_TOAD }, { E_FROG, E_SNAPPER, E_TOAD } };
-            for (int c = 1; c <= 6; c++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f; G.look = c;
+            static const int LT[7][3] = { { E_TOUCAN, E_FROG, E_MONKEY }, { E_WASP, E_SNAPPER, E_MONKEY }, { E_TOUCAN, E_WASP, E_TOUCAN },
+                                          { E_MONKEY, E_BEETLE, E_TOAD }, { E_BEETLE, E_WASP, E_TOAD }, { E_FROG, E_SNAPPER, E_TOAD }, { E_TOUCAN, E_WASP, E_MONKEY } };
+            for (int c = 1; c <= 7; c++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f; G.look = c;
                 for (int k = 0; k < 3; k++) G.addGroup(LT[c - 1][k], k == 1 ? 3 : 2, F_LINE, EN_FAR, V(-9.0f + k * 9, k == 1 ? 3.0f : .5f, -26.0f - k * 4), 99, false);
                 for (int k = 0; k < 60 * 3; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
                 G.uw = 0; G.dark = 0; G.picks.clear(); G.chests.clear(); G.bu.clear(); G.pa.clear(); G.bannerT = 0;

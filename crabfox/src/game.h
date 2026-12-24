@@ -290,7 +290,7 @@ struct Game {
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float zap = 1, zapCd = 0, zapFlash = 0; bool waveOn = false; float waveZ = 0, waveT = 0; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
-    int look = 0;   // goochie: 1..6 draws one of the jungle concepts (jungle.h) instead of the sea
+    int look = 0;   // goochie: 1..7 draws one of the jungle concepts (jungle.h) instead of the sea
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
@@ -915,8 +915,8 @@ struct Game {
     // ---- editor levels: start one (t0: from part-way along its timeline), and run its keyframes
     void startScripted(const LevelDef* d, float t0 = 0) {
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear();
-        // goochie: themes 2..7 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
-        look = d->theme >= 2 ? clampi(d->theme - 1, 1, 6) : 0;
+        // goochie: themes 2..8 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
+        look = d->theme >= 2 ? clampi(d->theme - 1, 1, 7) : 0;
         script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
     }
     void fireEvent(const LvEvent& e) {

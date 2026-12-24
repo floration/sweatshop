@@ -225,9 +225,9 @@ static int nodeState(const World& w, const MapProgress& p, int k) {
 // temple, lava flow, swamp. Known nodes by file; any other jungle node picks one from its name
 static int jungleThemeFor(const char* file, u32 h) {
     static const struct { const char* f; int th; } M[] = { { "jungle_1", 2 }, { "jungle_2", 4 }, { "jungle_3", 3 }, { "jungle_4", 5 },
-        { "jungle_secret", 7 }, { "jungle_boss", 4 }, { "jungle_volcano", 6 } };
+        { "jungle_secret", 7 }, { "jungle_boss", 8 }, { "jungle_volcano", 6 } };   // goochie: Canopy King has the canopy to itself at night
     for (auto& m : M) if (!strcmp(file, m.f)) return m.th;
-    return 2 + (int)(h % 6);
+    return 2 + (int)(h % 7);
 }
 // the level a file node plays: its levels\<file>.lvl, or if nobody's made it yet a placeholder from its name
 static void nodeLevel(const World& w, int k, LevelDef& out) {

@@ -1,28 +1,30 @@
-// jungle.h - goochie: six concepts for what the jungle island's levels could look like, drawn in the game itself.
+// jungle.h - goochie: seven looks for the jungle island's levels, drawn in the game itself.
 // Each look is a ground that scrolls toward you, scenery along both sides of the lane, and its own fog and sky.
-// Game::look picks one (0: the normal sea); the self-test renders all six as test_results/0j*.png
+// Game::look picks one (0: the normal sea); the self-test renders them all as test_results/0j*.png
 #pragma once
 
-static const char* JUNGLE_LOOK_NAME[7] = { "", "PALM BEACH LAGOON", "VINE RIVER GORGE", "ABOVE THE CANOPY", "TEMPLE RUINS", "LAVA FLOW", "FIREFLY SWAMP" };
-static const char* JUNGLE_LOOK_SLUG[7] = { "", "lagoon", "river", "canopy", "temple", "lava", "swamp" };
-static const char* JUNGLE_LOOK_SUB[7] = { "",
+static const char* JUNGLE_LOOK_NAME[8] = { "", "PALM BEACH LAGOON", "VINE RIVER GORGE", "ABOVE THE CANOPY", "TEMPLE RUINS", "LAVA FLOW", "CRYSTAL GROTTO", "MOONLIT CANOPY" };
+static const char* JUNGLE_LOOK_SLUG[8] = { "", "lagoon", "river", "canopy", "temple", "lava", "grotto", "night" };
+static const char* JUNGLE_LOOK_SUB[8] = { "",
     "skim the sand past oasis pools, starfish and palms",
     "a green river under giant trees, vines and sun shafts",
     "over the treetops at sunset, giants in the mist",
     "stepped pyramids, stone heads and torches in the pouring rain",
     "down the volcano on a river of lava, smoke and embers",
-    "night in the mangroves: glowing mushrooms and fireflies" };
+    "an underground river lit by giant crystals",
+    "over the treetops by the light of a big moon" };
 
 // the fog and sky for a look
 static void jungleLookSky(FrameDesc& F, int look) {
-    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0;
+    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0; F.stars = F.cool = F.moon = 0;
     switch (look) {
     case 1: F.fogCol = V(1.0f, .66f, .48f); F.skyTop = V(.22f, .30f, .62f); F.fogD = 340; F.amb = .46f; break;
     case 2: F.fogCol = V(.42f, .62f, .40f); F.skyTop = V(.50f, .74f, .55f); F.fogD = 170; F.amb = .44f; F.cloudy = .35f; break;
-    case 3: F.fogCol = V(1.0f, .72f, .42f); F.skyTop = V(.32f, .30f, .58f); F.fogD = 300; F.amb = .44f; break;   // goochie: the temple's old sunset, over the treetops
+    case 3: F.fogCol = V(.96f, .48f, .24f); F.skyTop = V(.34f, .10f, .24f); F.fogD = 300; F.amb = .44f; F.stars = .9f; break;   // goochie: a warmer sunset, the first stars out up top
+    case 7: F.fogCol = V(.11f, .22f, .46f); F.skyTop = V(.02f, .04f, .17f); F.fogD = 300; F.amb = .30f; F.stars = 1; F.cool = 1; F.moon = 1; break;   // goochie: Canopy King, night and blueish
     case 4: F.fogCol = V(.46f, .50f, .53f); F.skyTop = V(.28f, .31f, .36f); F.fogD = 190; F.amb = .34f; F.cloudy = .9f; F.storm = 1; break;   // goochie: grey, cloudy and raining
     case 5: F.fogCol = V(.46f, .15f, .09f); F.skyTop = V(.12f, .04f, .07f); F.fogD = 210; F.amb = .30f; break;
-    case 6: F.fogCol = V(.08f, .20f, .28f); F.skyTop = V(.02f, .03f, .10f); F.fogD = 160; F.amb = .24f; F.vd = .72f; F.cloudTint = 1; break;
+    case 6: F.fogCol = V(.07f, .13f, .36f); F.skyTop = V(.05f, .04f, .18f); F.fogD = 200; F.amb = .34f; F.cool = 1; break;   // goochie: a cave now, no sky
     default: break;
     }
 }
@@ -31,18 +33,17 @@ struct JLook { float scroll, time; vec3 cam; };
 
 // a ground strip: rows fixed in the scrolling map (so features slide toward you without swimming), columns at xs.
 // hf(x, m): height at map z m; cf(x, m, y): colour
-template<class HF, class CF> static void jGround(std::vector<Vtx>& o, const JLook& L, const float* xs, int nx, HF hf, CF cf, int m = M_LIT) {
-    const float S = 5; float mz0 = floorf((-430 - L.scroll) / S) * S, mz1 = L.cam.z + 6 - L.scroll;
-    for (float mz = mz0; mz < mz1; mz += S) for (int i = 0; i + 1 < nx; i++) {
-        float xa[4] = { xs[i], xs[i + 1], xs[i + 1], xs[i] }, ma[4] = { mz, mz, mz + S, mz + S };
-        vec3 q[4], n[4], c[4];
-        for (int k = 0; k < 4; k++) {
-            float y = hf(xa[k], ma[k]); q[k] = V(xa[k], y, ma[k] + L.scroll); const float e = .6f;
-            vec3 dx = V(2 * e, hf(xa[k] + e, ma[k]) - hf(xa[k] - e, ma[k]), 0), dz = V(0, hf(xa[k], ma[k] + e) - hf(xa[k], ma[k] - e), 2 * e);
-            n[k] = norm(cross(dz, dx)); c[k] = cf(xa[k], ma[k], y);
-        }
-        const int ord[6] = { 0, 1, 2, 0, 2, 3 }; for (int k : ord) vtxN(o, q[k], n[k], c[k], m);
-    }
+struct JV { vec3 p, n, c; };
+template<class HF, class CF> static void jGround(std::vector<Vtx>& o, const JLook& L, const float* xs, int nx, HF hf, CF cf, int m = M_LIT, float S = 5) {
+    float mz0 = floorf((-430 - L.scroll) / S) * S, mz1 = L.cam.z + 6 - L.scroll; static std::vector<JV> ra, rb; ra.resize(nx); rb.resize(nx);
+    auto fill = [&](std::vector<JV>& r, float mz) { for (int i = 0; i < nx; i++) {   // each corner worked out once, shared by the four squares round it
+        float x = xs[i], y = hf(x, mz); const float e = .6f; JV& v = r[i]; v.p = V(x, y, mz + L.scroll);
+        vec3 dx = V(2 * e, hf(x + e, mz) - hf(x - e, mz), 0), dz = V(0, hf(x, mz + e) - hf(x, mz - e), 2 * e);
+        v.n = norm(cross(dz, dx)); v.c = cf(x, mz, y); } };
+    fill(ra, mz0);
+    for (float mz = mz0; mz < mz1; mz += S) { fill(rb, mz + S);
+        for (int i = 0; i + 1 < nx; i++) { const JV* q[6] = { &ra[i], &ra[i + 1], &rb[i + 1], &ra[i], &rb[i + 1], &rb[i] }; for (const JV* v : q) vtxN(o, v->p, v->n, v->c, m); }
+        ra.swap(rb); }
 }
 // something every S along the run: fn(index, world z)
 template<class FN> static void jEach(const JLook& L, float S, FN fn) {
@@ -94,6 +95,20 @@ static void jBush(std::vector<Vtx>& o, vec3 b, float s, vec3 col, u32 seed) {
     for (int k = 0; k < 4; k++) { float a = k * 1.7f + seed; ellip(o, xfAt(b + V(cosf(a) * s * .7f, s * (.3f + (k == 0) * .4f), sinf(a) * s * .5f)), V(0, 0, 0), V(s, s * .7f, s * .8f), 7, 4, col * (.9f + .1f * (k & 1)), col * .6f); }
 }
 
+// a glowing crystal: a six-sided shaft that widens to its shoulder and ends in a point, every facet its own brightness,
+// dark at the root and bright at the tip
+static void jCrystal(std::vector<Vtx>& o, vec3 b, vec3 dir, float h, float r, vec3 col, u32 seed) {
+    dir = norm(dir); vec3 U = norm(cross(dir, fabsf(dir.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), W = cross(dir, U); float tw = (seed % 13) * .5f;
+    vec3 tip = b + dir * h + U * (r * .25f), hot = mix(col, V(1, 1, 1), .45f);
+    for (int i = 0; i < 6; i++) {
+        float a0 = tw + i * PI / 3, a1 = a0 + PI / 3, s = .38f + .62f * hashf(seed, i, 77);
+        vec3 d0 = U * cosf(a0) + W * sinf(a0), d1 = U * cosf(a1) + W * sinf(a1), n = norm(d0 + d1);
+        vec3 p0 = b + d0 * (r * .7f), p1 = b + d1 * (r * .7f), q0 = b + dir * (h * .7f) + d0 * r, q1 = b + dir * (h * .7f) + d1 * r;
+        vec3 cb = col * (.22f * s), cs = col * (.85f * s), ct = hot * (.45f + .5f * s);
+        vtxN(o, p0, n, cb, M_EMIT); vtxN(o, p1, n, cb, M_EMIT); vtxN(o, q1, n, cs, M_EMIT); vtxN(o, p0, n, cb, M_EMIT); vtxN(o, q1, n, cs, M_EMIT); vtxN(o, q0, n, cs, M_EMIT);
+        vtxN(o, q0, n, cs * 1.15f, M_EMIT); vtxN(o, q1, n, cs * 1.15f, M_EMIT); vtxN(o, tip, n, ct, M_EMIT); }
+}
+
 // ---- the looks
 static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec3 cam) {
     std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow; JLook L = { scroll, time, cam };
@@ -131,9 +146,11 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
             } else {   // a spiral sea shell
                 for (int q = 0; q < 4; q++) ellip(o, xfAt(p + V(cosf(rot) * q * .2f, .18f + q * .07f, sinf(rot) * q * .2f)), V(0, 0, 0), V(.34f - q * .07f, .2f - q * .03f, .34f - q * .07f), 7, 3, V(1, .8f, .62f) * (q & 1 ? .9f : 1.0f), V(.85f, .6f, .45f));
             } } });
-        jEach(L, 12, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .25f) continue; float x = sd * (27 + jr(k, sd, 2) * 9); x += 0;
+        jEach(L, 9, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .15f) continue; float x = sd * (26 + jr(k, sd, 2) * 10);
             jPalm(o, V(x, hf(x, z - scroll) - .3f, z + jr(k, sd, 3) * 5), 14 + jr(k, sd, 4) * 6, .3f + jr(k, sd, 5) * .2f, (sd > 0 ? PI : 0) + (jr(k, sd, 6) - .5f) * .8f, time, (u32)(k * 7 + sd + 50)); } });
-        jEach(L, 20, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { float x = sd * (55 + jr(k, sd, 7) * 40); jTree(o, V(x, hf(x, z - scroll) - .5f, z), 22 + jr(k, sd, 8) * 10, 1.2f, V(0, 0, 0), (u32)(k * 3 + sd + 9), V(.20f, .46f, .20f)); } });
+        // goochie: no tall round-topped trees here, a palm grove up the hills instead, leaning every which way
+        jEach(L, 13, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) for (int j = 0; j < 2; j++) { int q = sd * (j + 2); float x = sd * (42 + j * 24 + jr(k, q, 7) * 22), zz = z + (jr(k, q, 8) - .5f) * 10;
+            jPalm(o, V(x, hf(x, zz - scroll) - .4f, zz), 15 + jr(k, q, 9) * 10, .12f + jr(k, q, 10) * .3f, jr(k, q, 11) * 6.28f, time, (u32)(k * 11 + q + 90)); } });
         jEach(L, 110, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * 23;   // a hut on stilts out over the shallows
             for (int i = 0; i < 4; i++) limb(o, JI, V(x + (i & 1 ? 2.2f : -2.2f), SY - 1.5f, z + (i & 2 ? 2.2f : -2.2f)), V(x + (i & 1 ? 2.2f : -2.2f), SY + 3.2f, z + (i & 2 ? 2.2f : -2.2f)), .18f, .18f, V(.42f, .3f, .2f));
             box(o, JI, V(x, SY + 3.3f, z), V(3.2f, .2f, 3.2f), V(.55f, .4f, .26f)); box(o, JI, V(x, SY + 5, z), V(2.3f, 1.6f, 2.3f), V(.72f, .56f, .34f));
@@ -142,29 +159,42 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         break; }
     case 2: {   // VINE RIVER GORGE: a green river, steep mossy banks, giant trees meeting overhead, vines hanging, sun shafts
         auto wf = [&](float x, float m) { return SY + .08f * sinf(x * .3f + m * .2f + time); };
-        auto wc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .08f, (m - time * 8) * .04f); return mix(V(.10f, .32f, .26f), V(.22f, .52f, .40f), n); };
-        float XW[10]; for (int i = 0; i < 10; i++) XW[i] = -18 + i * 4; jGround(o, L, XW, 10, wf, wc);
-        auto hf = [&](float x, float m) { float ax = fabsf(x); return SY - .5f + smooth(15, 27, ax) * 13 + smooth(27, 70, ax) * 10 + cnNoise(m * .03f, ax * .05f + (x < 0 ? 3 : 0)) * 5 * smooth(18, 30, ax); };
-        auto cf = [&](float x, float m, float y) { (void)m; float ax = fabsf(x); return mix(V(.33f, .27f, .19f), mix(V(.22f, .44f, .17f), V(.16f, .34f, .14f), smooth(30, 70, ax)), smooth(SY + .5f, SY + 4, y)); };
-        const float XL[] = { -170, -100, -66, -44, -33, -27, -23, -20, -17.5f, -16 }, XR[] = { 16, 17.5f, 20, 23, 27, 33, 44, 66, 100, 170 };
-        jGround(o, L, XL, 10, hf, cf); jGround(o, L, XR, 10, hf, cf);
+        // goochie: the waterline winds in and out in little coves and points, each bank its own way: deep green thins to pale
+        // shallows and a lapping edge of foam, then wet mud, sand and moss as the bank rises
+        auto shore = [&](float x, float m) { float s = x < 0 ? 9.0f : 0.0f; return 15.5f + (cnNoise(m * .035f + s, 1.5f) - .5f) * 10 + (cnNoise(m * .12f + s, 4.5f) - .5f) * 4; };
+        auto wc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .08f, (m - time * 8) * .04f), e = fabsf(x) - shore(x, m) + (cnNoise(x * .3f, m * .2f) - .5f) * 2;
+            vec3 c = mix(mix(V(.10f, .32f, .26f), V(.22f, .52f, .40f), n), V(.44f, .62f, .42f), smooth(-6.5f, -.8f, e) * .8f);
+            return mix(c, V(.80f, .92f, .80f), smooth(-2.2f, -.7f, e + .7f * sinf(time * 1.4f + m * .25f)) * .5f); };
+        float XW[25]; for (int i = 0; i < 25; i++) XW[i] = -24.0f + i * 2; jGround(o, L, XW, 25, wf, wc, M_LIT, 4);
+        auto hf = [&](float x, float m) { float ax = fabsf(x), e = ax - shore(x, m); return SY - 1.5f + smooth(-7, 3, e) * 2.2f + smooth(1.5f, 15, e) * 11 + smooth(15, 58, e) * 10 + (cnNoise(m * .03f, ax * .05f + (x < 0 ? 3 : 0)) * 5 + cnNoise(m * .11f, ax * .14f) * 1.6f) * smooth(3, 16, e); };
+        auto cf = [&](float x, float m, float y) { float ax = fabsf(x), n = cnNoise(x * .22f, m * .16f); vec3 mud = V(.27f, .24f, .15f), sand = V(.52f, .46f, .28f), moss = mix(mix(V(.30f, .50f, .19f), V(.19f, .39f, .15f), n), V(.16f, .34f, .14f), smooth(32, 72, ax));
+            return mix(mix(mud, sand, smooth(SY - .2f, SY + .5f, y)), moss, smooth(SY + .4f, SY + 2.4f, y + (n - .5f) * 1.8f)); };
+        float XR[] = { 8, 10, 12, 14, 16, 18, 20, 22, 25, 29, 35, 45, 66, 100, 170 }, XL[15]; for (int i = 0; i < 15; i++) XL[i] = -XR[14 - i];
+        jGround(o, L, XL, 15, hf, cf, M_LIT, 4); jGround(o, L, XR, 15, hf, cf, M_LIT, 4);
+        jEach(L, 4.5f, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (z < -230) continue; float kind = jr(k, sd, 30), m = z - scroll, sh = shore((float)sd, m);   // things along the water's edge
+            if (kind < .34f) { float x = sd * (sh + (jr(k, sd, 31) - .6f) * 3), r = .5f + jr(k, sd, 32) * 1.1f; vec3 st = mix(V(.40f, .42f, .36f), V(.30f, .40f, .24f), jr(k, sd, 33));   // mossy rocks, half in the water
+                ellip(o, xfAt(V(x, SY + r * .15f, z)), V(0, 0, 0), V(r * 1.3f, r * .8f, r), 7, 4, st, st * .55f); ellip(o, xfAt(V(x + sd * r, SY + .1f, z + r * 1.4f)), V(0, 0, 0), V(r * .6f, r * .45f, r * .6f), 6, 3, st * .9f, st * .5f); }
+            else if (kind < .72f) { for (int q = 0; q < 5; q++) { float a = q * 1.3f + k, x = sd * (sh - .4f) + cosf(a) * .8f, h = 1.6f + jr(k, q, 34) * 1.8f, sw = sinf(time * 1.2f + k + q) * .2f;   // reeds
+                vec3 p = V(x, SY - .3f, z + sinf(a) * .9f); limb(o, JI, p, p + V(cosf(a) * .35f + sw, h, 0), .05f, .05f, V(.36f, .56f, .22f)); if (q < 2) limb(o, JI, p + V((cosf(a) * .35f + sw) * .9f, h * .9f, 0), p + V((cosf(a) * .35f + sw) * 1.1f, h * 1.15f, 0), .13f, .13f, V(.40f, .25f, .13f)); } } } });
         jEach(L, 15, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { float x = sd * (25 + jr(k, sd, 1) * 14);
             jTree(o, V(x, hf(x, z - scroll) - .5f, z + jr(k, sd, 2) * 6), 32 + jr(k, sd, 3) * 10, 1.5f + jr(k, sd, 4) * .5f, V(-sd * (4 + jr(k, sd, 5) * 6), 0, 0), (u32)(k * 5 + sd + 3), V(.17f, .40f, .15f));
-            jBush(o, V(sd * (17 + jr(k, sd, 6) * 4), hf(sd * 18.0f, z - scroll), z + 4), 1.4f, V(.24f, .5f, .2f), (u32)k); } });
+            float bx = sd * (shore((float)sd, z + 4 - scroll) + 2.5f + jr(k, sd, 6) * 4); jBush(o, V(bx, hf(bx, z + 4 - scroll) - .2f, z + 4), 1.4f, V(.24f, .5f, .2f), (u32)k); } });
         jEach(L, 6, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 7) < .35f) continue; jVine(o, V(sd * (9 + jr(k, sd, 8) * 12), SY + 36, z), 20 + jr(k, sd, 9) * 14, time, (u32)(k * 3 + sd)); } });
         jEach(L, 22, [&](int k, float z) { float x = (jr(k, 0, 10) - .5f) * 40; if (z > -10) return; beam(g, V(x, SY + 34, z), V(x + 7, SY, z + 4), 3.5f, V(.95f, 1, .7f), .32f, cam, G_SHAFT); });
         for (int i = 0; i < 40; i++) { float z = -10 - jr(i, 0, 11) * 140, x = (jr(i, 1, 11) - .5f) * 34; if (jr(i, 2, 11) < .5f) continue; sprite(g, V(x, SY + .1f, z), .5f, G_SOFT, V(.9f, 1, .8f), .25f + .2f * sinf(time * 5 + i)); }   // glints on the water
         break; }
-    case 3: {   // ABOVE THE CANOPY: a rolling carpet of treetops, flowering ones here and there, emergent giants, mist, far mountains
+    case 3: case 7: {   // ABOVE THE CANOPY: a rolling carpet of treetops, flowering ones here and there, emergent giants, mist, far mountains
+        // goochie: 7 is the same place by night for Canopy King: everything steeped in moonlit blue
+        const bool night = look == 7; auto tn = [&](vec3 c) { return night ? V(c.x * .38f + .01f, c.y * .62f, c.z * 1.05f + .12f) : c; };
         const vec3 GR[4] = { { .20f, .46f, .18f }, { .26f, .54f, .20f }, { .16f, .38f, .17f }, { .30f, .50f, .16f } }, FLW[3] = { { .95f, .45f, .65f }, { 1, .62f, .25f }, { .95f, .85f, .3f } };
         jEach(L, 9, [&](int k, float z) { for (int j = -12; j <= 12; j++) { float x = j * 9 + (jr(k, j, 1) - .5f) * 5, zz = z + (jr(k, j, 2) - .5f) * 5, r = 5.5f + jr(k, j, 3) * 3;
-            float hv = jr(k, j, 4); vec3 c = hv < .08f ? FLW[(int)(jr(k, j, 5) * 3) % 3] : GR[(int)(hv * 4) % 4];
+            float hv = jr(k, j, 4); vec3 c = tn(hv < .08f ? FLW[(int)(jr(k, j, 5) * 3) % 3] : GR[(int)(hv * 4) % 4]);
             ellip(o, xfAt(V(x, SY - 5.5f + jr(k, j, 6) * 2.5f, zz)), V(0, 0, 0), V(r, r * .65f, r * .9f), 8, 4, c, c * .55f); } });
         jEach(L, 38, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * (16 + jr(k, 0, 7) * 45); vec3 b = V(x, SY - 8, z);   // an emergent giant: bare trunk, an umbrella crown high above
-            limb(o, JI, b, b + V(0, 22, 0), 1.1f, 1.1f, V(.6f, .56f, .5f)); for (int i = 0; i < 4; i++) { float a = i * 1.57f + k; limb(o, JI, b + V(0, 19, 0), b + V(cosf(a) * 6, 24, sinf(a) * 5), .35f, .35f, V(.55f, .5f, .45f)); }
-            ellip(o, xfAt(b + V(0, 25, 0)), V(0, 0, 0), V(10, 2.6f, 8), 10, 5, V(.24f, .5f, .22f), V(.14f, .32f, .14f)); });
-        jEach(L, 16, [&](int k, float z) { for (int j = 0; j < 3; j++) { float x = (jr(k, j, 8) - .5f) * 140; sprite(g, V(x, SY - 1 + jr(k, j, 9) * 2, z), 9 + jr(k, j, 10) * 8, G_SOFT, V(1, .78f, .6f), .14f); } });   // mist lying on the leaves, warm in the sunset
-        for (int i = 0; i < 5; i++) { float x = -160 + i * 80 + (i & 1) * 20; spike(o, JI, V(x, SY - 12, -400), V(x + 8, SY + 50 + (i % 3) * 18, -405), 55, 10, V(.30f, .42f, .42f), M_LIT, false); }   // blue mountains far away
+            limb(o, JI, b, b + V(0, 22, 0), 1.1f, 1.1f, tn(V(.6f, .56f, .5f))); for (int i = 0; i < 4; i++) { float a = i * 1.57f + k; limb(o, JI, b + V(0, 19, 0), b + V(cosf(a) * 6, 24, sinf(a) * 5), .35f, .35f, tn(V(.55f, .5f, .45f))); }
+            ellip(o, xfAt(b + V(0, 25, 0)), V(0, 0, 0), V(10, 2.6f, 8), 10, 5, tn(V(.24f, .5f, .22f)), tn(V(.14f, .32f, .14f)) * (night ? .6f : 1.0f)); });
+        jEach(L, 16, [&](int k, float z) { for (int j = 0; j < 3; j++) { float x = (jr(k, j, 8) - .5f) * 140; sprite(g, V(x, SY - 1 + jr(k, j, 9) * 2, z), 9 + jr(k, j, 10) * 8, G_SOFT, night ? V(.30f, .50f, 1) : V(1, .66f, .42f), night ? .12f : .10f); } });   // mist lying on the leaves, warm in the sunset
+        for (int i = 0; i < 5; i++) { float x = -160 + i * 80 + (i & 1) * 20; spike(o, JI, V(x, SY - 12, -400), V(x + 8, SY + 50 + (i % 3) * 18, -405), 55, 10, night ? V(.08f, .14f, .32f) : V(.42f, .30f, .32f), M_LIT, false); }   // blue mountains far away
         break; }
     case 4: {   // TEMPLE RUINS: a stone causeway through the grass, stepped pyramids, columns, stone heads, torches
         auto hf = [&](float x, float m) { float ax = fabsf(x); return SY + smooth(13, 30, ax) * (1 + 2.5f * cnNoise(m * .04f, ax * .06f)); };
@@ -208,49 +238,89 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
             sprite(g, V(-40, SY + 70, -360), 140, G_SOFT, V(.75f, .8f, 1), .35f * a); } }
         break; }
     case 5: {   // LAVA FLOW: a river of lava down black rock, smoking vents, charred trees, the volcano erupting ahead
+        // goochie: an uneven shore, and here and there a side river running off from the main one through its own little valley.
+        // edge(): how far onto land a spot is (below 0: lava). The lava cools to dark crust before it meets the rock, so the two melt together
+        auto shore = [&](float x, float m) { float s = x < 0 ? 9.0f : 0.0f; return 13 + (cnNoise(m * .04f + s, 1.5f) - .5f) * 8 + (cnNoise(m * .13f + s, 4.5f) - .5f) * 4; };
+        auto edge = [&](float x, float m) { float ax = fabsf(x), e = ax - shore(x, m); if (ax < 6 || ax > 105) return e;
+            int sd = x < 0 ? 0 : 1; float t = m + (ax - 10) * .75f - 4 * sinf(ax * .11f + sd * 2); int k = (int)floorf(t / 62); if (jr(k, sd, 60) < .3f) return e;
+            float c = (k + .5f) * 62 + (jr(k, sd, 61) - .5f) * 24, w = (4.6f + 1.3f * sinf(ax * .3f + k)) * (1 - smooth(50, 100, ax)) - smooth(60, 100, ax) * 6;
+            return tmin(e, fabsf(t - c) * .8f - w); };
         auto lf = [&](float x, float m) { (void)x; (void)m; return SY - .25f; };
-        auto lc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .18f, (m - time * 7) * .05f), n2 = cnNoise(x * .5f + 3, (m - time * 9) * .15f); float k = smooth(.35f, .75f, n * .7f + n2 * .3f); return mix(V(.30f, .05f, .02f), mix(V(1, .42f, .08f), V(1, .85f, .35f), n2), k); };
-        float XW[8]; for (int i = 0; i < 8; i++) XW[i] = -12 + i * (24.0f / 7); jGround(o, L, XW, 8, lf, lc, M_EMIT);
-        auto hf = [&](float x, float m) { float ax = fabsf(x); return SY - .6f + smooth(10, 16, ax) * 3.5f + smooth(16, 70, ax) * 14 + (cnNoise(m * .05f, ax * .1f) * 3 + fabsf(sinf(m * .09f + ax * .2f)) * 2) * smooth(14, 22, ax); };
-        auto cf = [&](float x, float m, float y) { (void)m; (void)y; float ax = fabsf(x); return mix(V(.75f, .28f, .08f), mix(V(.17f, .14f, .15f), V(.26f, .22f, .22f), cnNoise(x * .1f, m * .1f)), smooth(10.5f, 14, ax)); };
-        const float XL[] = { -170, -100, -66, -44, -30, -22, -17, -14, -12, -10.5f }, XR[] = { 10.5f, 12, 14, 17, 22, 30, 44, 66, 100, 170 };
-        jGround(o, L, XL, 10, hf, cf); jGround(o, L, XR, 10, hf, cf);
-        jEach(L, 16, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .3f) continue; float x = sd * (19 + jr(k, sd, 2) * 40); vec3 b = V(x, hf(x, z - scroll) - .3f, z);   // charred trees
+        auto lc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .18f, (m - time * 7) * .05f), n2 = cnNoise(x * .5f + 3, (m - time * 9) * .15f); float k = smooth(.35f, .75f, n * .7f + n2 * .3f);
+            float heat = smooth(-.2f, -6.0f, edge(x, m) + (cnNoise(x * .35f, m * .25f) - .5f) * 4);
+            vec3 hot = mix(V(.42f, .07f, .02f), mix(V(1, .42f, .08f), V(1, .85f, .35f), n2), k);
+            return mix(V(.085f, .045f, .045f), mix(V(.60f, .13f, .02f), hot, smooth(.4f, 1, heat)), smooth(.02f, .6f, heat)); };
+        auto hf = [&](float x, float m) { float ax = fabsf(x), e = edge(x, m); return SY - 1.4f + smooth(-4, 2.5f, e) * 1.9f
+            + (2.5f + smooth(20, 110, ax) * 13 + cnNoise(m * .05f, ax * .1f) * 3 + fabsf(sinf(m * .09f + ax * .2f)) * 1.6f) * smooth(.5f, 8.5f, e); };
+        auto cf = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .3f, m * .25f); vec3 rock = mix(V(.17f, .14f, .15f), V(.26f, .22f, .22f), cnNoise(x * .1f, m * .1f));
+            float e = edge(x, m) + (n - .5f) * 5; return mix(mix(rock, V(.36f, .11f, .06f), smooth(7, 1, e) * .8f), V(.12f, .06f, .06f), smooth(1.6f, -.8f, e) * .8f); };   // baked red near the lava, then the same dark crust it cools to
+        const float XA[23] = { 5, 7, 9, 11, 13, 15, 17, 19, 22, 25, 28, 31, 35, 39, 43, 48, 54, 61, 70, 82, 100, 130, 170 }; float XL[23], XW[41];
+        for (int i = 0; i < 23; i++) XL[i] = -XA[22 - i];
+        for (int i = 0; i < 20; i++) { XW[i] = -XA[19 - i]; XW[40 - i] = XA[19 - i]; } XW[20] = 0;
+        jGround(o, L, XW, 41, lf, lc, M_EMIT, 3.5f); jGround(o, L, XL, 23, hf, cf, M_LIT, 3.5f); jGround(o, L, XA, 23, hf, cf, M_LIT, 3.5f);
+        jEach(L, 16, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .3f) continue; float x = sd * (19 + jr(k, sd, 2) * 40); if (edge(x, z - scroll) < 2) continue; vec3 b = V(x, hf(x, z - scroll) - .3f, z);   // charred trees
             float h = 7 + jr(k, sd, 3) * 7; limb(o, JI, b, b + V(sd * .8f, h, 0), .4f, .4f, V(.08f, .07f, .07f));
             for (int i = 0; i < 3; i++) { float a = i * 2.1f + k; vec3 p0 = b + V(sd * .8f * (.5f + i * .15f), h * (.5f + i * .15f), 0); limb(o, JI, p0, p0 + V(cosf(a) * 2.5f, 2.2f, sinf(a) * 1.5f), .15f, .15f, V(.1f, .08f, .08f)); } } });
-        jEach(L, 30, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * (16 + jr(k, 0, 4) * 22); vec3 b = V(x, hf(x, z - scroll), z);   // a smoking vent
+        jEach(L, 30, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * (20 + jr(k, 0, 4) * 22); if (edge(x, z - scroll) < 1.5f) return; vec3 b = V(x, hf(x, z - scroll), z);   // a smoking vent
             sprite(g, b + V(0, .5f, 0), 3, G_SOFT, V(1, .4f, .1f), .6f);
             for (int i = 0; i < 7; i++) { float f = fmodf(time * .25f + i / 7.0f + k * .13f, 1.0f); sphere(o, b + V(sinf(i + time) * f * 2, f * 22, -f * 4), (.8f + f * 3.5f) * smooth(0, .15f, f), mix(V(.12f, .1f, .1f), V(.3f, .27f, .27f), f), M_LIT); } });
         { vec3 vb = V(30, SY - 6, -380);   // the volcano ahead, erupting
           spike(o, JI, vb, vb + V(0, 95, 0), 95, 12, V(.16f, .11f, .11f), M_LIT, false);
           sprite(g, vb + V(0, 95, 0), 22, G_SOFT, V(1, .4f, .1f), .9f); sprite(g, vb + V(0, 98, 0), 10, G_SOFT, V(1, .85f, .4f), .8f);
           for (int i = 0; i < 4; i++) { float a = -.8f + i * .5f; beam(g, vb + V(0, 94, 0), vb + V(sinf(a) * 60, 94 - 70, -cosf(a) * 10), 4, V(1, .45f, .1f), .55f, cam); }
-          for (int i = 0; i < 12; i++) { float f = fmodf(time * .08f + i / 12.0f, 1.0f); sphere(o, vb + V(f * 50, 100 + f * 90, 0), 8 + f * 30, mix(V(.12f, .08f, .08f), V(.25f, .2f, .2f), f), M_LIT); } }
+          for (int i = 0; i < 12; i++) { float f = fmodf(time * .08f + i / 12.0f, 1.0f); sprite(g, vb + V(f * 50, 100 + f * 90, 0), 16 + f * 44, G_SOFT, mix(V(.9f, .30f, .10f), V(.40f, .13f, .12f), f), .22f * smooth(0, .1f, f) * (1 - f)); } }   // its plume, lit from below
         for (int i = 0; i < 160; i++) { float x = (jr(i, 0, 5) - .5f) * 90, z = -5 - jr(i, 1, 5) * 200, f = fmodf(time * (.3f + jr(i, 2, 5) * .4f) + jr(i, 3, 5), 1.0f);   // embers rising
             sprite(g, V(x + sinf(time * 2 + i) * 1.5f, SY + f * 28, z), .22f + .2f * jr(i, 4, 5), G_SOFT, mix(V(1, .9f, .4f), V(1, .3f, .05f), f), 1 - f); }
         for (int i = 0; i < 5; i++) jLight(F, V(0, SY + 2, -i * 30.0f), 34, V(1, .4f, .1f) * 1.6f);
         break; }
-    case 6: {   // FIREFLY SWAMP: black water, lily pads and lotus, mangroves on arched roots, glowing mushrooms, fireflies, the moon
+    case 6: {   // CRYSTAL GROTTO (goochie's cave pictures): a river through a great dark cave, glowing crystals crowding both banks
+                // and hanging from the roof among the stalactites, teal light at the far end, sparkles drifting in the air
+        const vec3 CC[5] = { { .60f, .22f, 1 }, { .95f, .28f, .85f }, { .42f, .30f, 1 }, { .20f, .75f, .92f }, { .75f, .26f, 1 } };
         auto wf = [&](float x, float m) { return SY + .05f * sinf(x * .4f + m * .3f + time * .8f); };
-        auto wc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .06f, m * .06f), n2 = .5f + .5f * sinf(x * .11f + m * .045f + n * 5);   // goochie: purple and blue water, in swirling bands
-            return mix(mix(V(.16f, .06f, .30f), V(.30f, .12f, .48f), n), mix(V(.06f, .14f, .48f), V(.12f, .30f, .72f), n), smooth(.3f, .7f, n2)); };
-        float XS[17]; for (int i = 0; i < 17; i++) { float s = i / 8.0f - 1; XS[i] = (s < 0 ? -1 : 1) * s * s * 170; } jGround(o, L, XS, 17, wf, wc);
-        jEach(L, 4, [&](int k, float z) { for (int j = 0; j < 4; j++) { float x = (jr(k, j, 1) - .5f) * 70; if (fabsf(x) < 4 && jr(k, j, 2) < .7f) continue; if (jr(k, j, 3) < .45f) continue;
-            ellip(o, xfAt(V(x, SY + .05f, z)), V(0, 0, 0), V(1.3f, .06f, 1.1f), 9, 2, V(.16f, .42f, .16f), V(.1f, .3f, .1f));
-            if (jr(k, j, 4) < .2f) { vec3 lp = V(x + .3f, SY + .4f, z); ellip(o, xfAt(lp), V(0, 0, 0), V(.45f, .35f, .45f), 7, 4, V(1, .6f, .85f), V(.9f, .45f, .7f)); sprite(g, lp, 1.2f, G_SOFT, V(1, .5f, .8f), .35f); } } });
-        jEach(L, 15, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { float x = sd * (19 + jr(k, sd, 5) * 26); vec3 b = V(x, SY, z + jr(k, sd, 6) * 6); vec3 bark = V(.22f, .18f, .15f);   // a mangrove
-            limb(o, JI, b + V(0, 3, 0), b + V(sd * -1.0f, 15, 0), .6f, .6f, bark);
-            for (int r = 0; r < 7; r++) { float a = r * .9f + k; vec3 d = V(cosf(a), 0, sinf(a)), mid = b + d * 2.6f + V(0, 4.2f, 0); limb(o, JI, b + d * 4.8f - V(0, .5f, 0), mid, .14f, .14f, bark); limb(o, JI, mid, b + V(0, 3.2f, 0), .16f, .16f, bark); }
-            for (int c = 0; c < 4; c++) { float a = c * 1.6f + k; ellip(o, xfAt(b + V(sd * -1.0f + cosf(a) * 3.5f, 15.5f + (c & 1), sinf(a) * 3)), V(0, 0, 0), V(4.5f, 2.2f, 4), 8, 4, c & 1 ? V(.14f, .62f, .58f) : V(.20f, .74f, .66f), V(.06f, .32f, .32f)); }   // goochie: teal treetops
-            for (int v = 0; v < 3; v++) jVine(o, b + V(sd * -1.0f + (v - 1) * 2.5f, 14, (v - 1) * 1.5f), 6 + v * 2, time, (u32)(k + v), V(.30f, .36f, .28f)); } });
-        jEach(L, 9, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 7) < .3f) continue; float x = sd * (12 + jr(k, sd, 8) * 16), h = 1.5f + jr(k, sd, 9) * 5, r = 1.2f + jr(k, sd, 10) * 2;   // glowing mushrooms
-            vec3 b = V(x, SY, z), cc = jr(k, sd, 11) < .5f ? V(.3f, 1, .9f) : V(1, .4f, .95f);
-            limb(o, JI, b, b + V(0, h, 0), r * .22f, r * .22f, V(.75f, .75f, .7f)); ellip(o, xfAt(b + V(0, h, 0)), V(0, 0, 0), V(r, r * .6f, r), 10, 6, cc * .78f, cc * .4f, M_EMIT, true);   // goochie: toned down, they glowed too hard
-            sprite(g, b + V(0, h + r * .2f, 0), r * 1.9f, G_SOFT, cc, .16f); if (z > -80 && z < 10) jLight(F, b + V(0, h, 0), 11, cc * .55f); } });
-        for (int i = 0; i < 380; i++) { float x = (jr(i, 0, 12) - .5f) * 80, z = -3 - jr(i, 1, 12) * 180, y = SY + 1 + jr(i, 2, 12) * 14;   // fireflies
-            float bl = .5f + .5f * sinf(time * (1.5f + jr(i, 3, 12) * 2) + i * 1.7f); if (bl < .3f) continue;
-            sprite(g, V(x + sinf(time * .7f + i) * 1.2f, y + sinf(time * 1.1f + i * .3f) * .8f, z), .18f + .1f * bl, G_SOFT, V(.85f, 1, .35f), bl); sprite(g, V(x + sinf(time * .7f + i) * 1.2f, y + sinf(time * 1.1f + i * .3f) * .8f, z), .7f, G_SOFT, V(.6f, 1, .3f), .12f * bl); }
-        sprite(g, V(-70, 75, -420), 14, G_SOFT, V(.95f, .97f, 1), 1); sprite(g, V(-70, 75, -420), 40, G_SOFT, V(.5f, .7f, 1), .25f);   // the moon
+        auto shore = [&](float x, float m) { float s = x < 0 ? 9.0f : 0.0f; return 16 + (cnNoise(m * .035f + s, 1.5f) - .5f) * 10 + (cnNoise(m * .12f + s, 4.5f) - .5f) * 4; };
+        auto wc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .06f, m * .06f), n2 = .5f + .5f * sinf(x * .11f + m * .045f + n * 5), e = fabsf(x) - shore(x, m);   // goochie: purple and blue water, in swirling bands
+            vec3 c = mix(mix(V(.16f, .06f, .30f), V(.30f, .12f, .48f), n), mix(V(.06f, .14f, .48f), V(.10f, .32f, .70f), n), smooth(.3f, .7f, n2));
+            c = mix(c, V(.08f, .52f, .58f), smooth(.55f, .85f, cnNoise(x * .10f + 7, (m - time * 5) * .035f)) * .7f);   // teal running through it
+            return mix(c, V(.22f, .66f, .74f), smooth(-4.5f, -.5f, e) * .55f); };
+        float XW[25]; for (int i = 0; i < 25; i++) XW[i] = -26.4f + i * 2.2f; jGround(o, L, XW, 25, wf, wc, M_LIT, 4);
+        auto hf = [&](float x, float m) { float ax = fabsf(x), e = ax - shore(x, m); return SY - 1.5f + smooth(-7, 2.5f, e) * 2.4f + smooth(2, 26, e) * 9 + (cnNoise(m * .06f, ax * .09f + (x < 0 ? 3 : 0)) * 4 + cnNoise(m * .19f, ax * .22f) * 1.6f) * smooth(1, 10, e); };
+        auto cf = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .15f, m * .12f); return mix(mix(V(.17f, .15f, .36f), V(.33f, .19f, .50f), n), V(.12f, .34f, .46f), smooth(4, -1, fabsf(x) - shore(x, m)) * .7f); };
+        float XR[] = { 8, 10, 12, 14, 16, 18, 20, 23, 26, 30, 35, 42, 52, 66 }, XL[14]; for (int i = 0; i < 14; i++) XL[i] = -XR[13 - i];
+        jGround(o, L, XL, 14, hf, cf, M_LIT, 4); jGround(o, L, XR, 14, hf, cf, M_LIT, 4);
+        // the cave itself: a lumpy vault over the river, from one bank to the other
+        auto wall = [&](float a, float m) { float R = 1 + (cnNoise(a * 2.2f + 3, m * .03f) - .5f) * .40f + (cnNoise(a * 6 + 1, m * .10f) - .5f) * .22f; return V(cosf(a) * 46 * R, SY - 4 + sinf(a) * 40 * R, m); };
+        { const int NA = 25; const float S = 6; static JV r0[NA], r1[NA]; float mz0 = floorf((-430 - scroll) / S) * S, mz1 = cam.z + 8 - scroll;
+          auto fill = [&](JV* r, float m) { for (int i = 0; i < NA; i++) { float a = -.05f + (PI + .1f) * i / (NA - 1); vec3 p = wall(a, m); r[i].p = V(p.x, p.y, m + scroll);
+              vec3 n = norm(cross(wall(a + .03f, m) - wall(a - .03f, m), wall(a, m + 1) - wall(a, m - 1))); if (n.x * p.x + n.y * (p.y - SY) > 0) n = n * -1.0f; r[i].n = n;
+              float q = cnNoise(a * 6 + 1, m * .10f); r[i].c = mix(V(.30f, .17f, .50f), V(.10f, .10f, .28f), smooth(.25f, .75f, q)); } };
+          fill(r0, mz0);
+          for (float m = mz0; m < mz1; m += S) { fill(r1, m + S); for (int i = 0; i + 1 < NA; i++) { const JV* q[6] = { &r0[i], &r0[i + 1], &r1[i + 1], &r0[i], &r1[i + 1], &r1[i] }; for (const JV* v : q) vtxN(o, v->p, v->n, v->c, M_LIT); }
+              memcpy(r0, r1, sizeof r0); } }
+        jEach(L, 5, [&](int k, float z) { for (int j = 0; j < 5; j++) { if (jr(k, j, 1) < .3f) continue;   // stalactites, long at the sides and short over the river; some are crystal
+            float a = .45f + jr(k, j, 2) * (PI - .9f), m = z + jr(k, j, 3) * 5 - scroll; vec3 p = wall(a, m); p.z = m + scroll; if (p.z > -4) continue;
+            float side = smooth(8, 30, fabsf(p.x)), h = (4 + jr(k, j, 4) * 7) * (1 + side * .9f), r = .7f + jr(k, j, 5) * 1.1f; p.y += 1.5f;
+            if (jr(k, j, 6) < .42f) { vec3 c = CC[(int)(jr(k, j, 7) * 5) % 5]; for (int q = 0; q < 3; q++) { float b = q * 2.1f + k; jCrystal(o, p + V(cosf(b) * r * .8f, 0, sinf(b) * r * .8f), V(cosf(b) * .16f, -1, sinf(b) * .16f), h * (q ? .55f : .9f), r * (q ? .4f : .55f), c, (u32)(k * 9 + j * 3 + q)); }
+                sprite(g, p - V(0, h * .6f, 0), h * .7f, G_SOFT, c, .10f); }
+            else spike(o, JI, p, p - V(0, h, 0), r, 6, mix(V(.20f, .15f, .42f), V(.34f, .18f, .50f), jr(k, j, 8)), M_LIT, false); } });
+        jEach(L, 11, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 10) < .15f) continue; float m = z - scroll, x = sd * (shore((float)sd, m) + 3 + jr(k, sd, 11) * 11);   // the big clusters on the banks
+            vec3 b = V(x, hf(x, m) - .6f, z), c = CC[(int)(jr(k, sd, 12) * 5) % 5]; float H = 5 + jr(k, sd, 13) * 8; int n = z < -200 ? 4 : 8;
+            jCrystal(o, b, V(-sd * .12f, 1, .1f), H, H * .15f, c, (u32)(k * 5 + sd + 2));
+            for (int q = 0; q < n; q++) { float a = q * 2.4f + k, u = .35f + jr(k, q * 2 + (sd > 0), 14) * .45f; jCrystal(o, b + V(cosf(a), 0, sinf(a)) * (H * .16f), V(cosf(a) * .75f, 1, sinf(a) * .75f), H * u, H * u * .16f, q % 4 == 3 ? CC[(k + q) & 3] : c, (u32)(k * 31 + q * 7 + sd)); }
+            sprite(g, b + V(0, H * .5f, 0), H * 1.1f, G_SOFT, c, .15f); if (((k + (sd > 0)) & 1) && z > -95 && z < 10) jLight(F, b + V(-sd * 2.0f, H * .7f, 1), 22, c * .9f); } });
+        jEach(L, 5, [&](int k, float z) { if (z < -180) return; for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 15) < .4f) continue; float x = sd * (shore((float)sd, z - scroll) - 1 + jr(k, sd, 16) * 2.5f);   // little aqua ones along the waterline
+            for (int q = 0; q < 3; q++) { float a = q * 2.1f + k; jCrystal(o, V(x + cosf(a) * .5f, SY - .3f, z + sinf(a) * .5f), V(cosf(a) * .5f, 1, sinf(a) * .5f), 1.2f + jr(k, q, 17) * 1.4f, .26f, V(.25f, .85f, .95f), (u32)(k * 3 + q)); } } });
+        jEach(L, 120, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * 21; if (z > 0) return;   // a thin waterfall dropping from the roof, lit teal
+            for (int i = 0; i < 4; i++) beam(g, V(x + (i - 1.5f) * .9f, SY + 34, z), V(x + (i - 1.5f) * 1.1f, SY, z), 1.0f, V(.25f, .85f, .90f), .28f, cam);
+            for (int i = 0; i < 16; i++) { float f = fmodf(time * .9f + jr(k, i, 18), 1.0f), y = SY + 34 * (1 - f * f), xx = x + (jr(k, i, 19) - .5f) * 3.6f; beam(g, V(xx, y, z + .3f), V(xx, tmax(SY, y - 3.5f), z + .3f), .16f, V(.75f, 1, 1), .5f, cam); }
+            sprite(g, V(x, SY + .8f, z + .5f), 4.5f, G_SOFT, V(.35f, .85f, .9f), .3f); });
+        jEach(L, 34, [&](int k, float z) { if (z > -14) return; float x = (jr(k, 0, 20) - .5f) * 44; beam(g, V(x, SY + 34, z), V(x + 6, SY, z + 4), 3.2f, k & 1 ? V(.35f, .45f, 1) : V(.65f, .35f, 1), .16f, cam, G_SHAFT); });
+        for (int i = 0; i < 7; i++) { float x = -36 + i * 12 + 5 * sinf(time * .3f + i * 1.9f);   // the far end: curtains of teal and violet light
+            beam(g, V(x * .8f, SY + 6, -175), V(x * .8f + 6 * sinf(time * .2f + i), SY + 36, -175), 8, i % 3 == 2 ? V(.45f, .30f, 1) : V(.12f, .85f, .72f), .24f + .08f * sinf(time * .8f + i * 2), cam); }
+        sprite(g, V(0, SY + 14, -180), 34, G_SOFT, V(.12f, .75f, .74f), .36f);
+        for (int i = 0; i < 340; i++) { float z = 4 - fmodf(jr(i, 0, 21) * 170 + 17000 - fmodf(scroll, 170), 170), x = (jr(i, 1, 21) - .5f) * 62 + sinf(time * .5f + i) * 1.2f, y = SY + .5f + jr(i, 2, 21) * 26 + sinf(time * .7f + i * .7f) * .8f;   // sparkles: twinkling, the brightest with a thin cross flare
+            float tw = .5f + .5f * sinf(time * (1.2f + jr(i, 3, 21) * 2.4f) + i * 1.7f); tw *= tw * smooth(4, 14, cam.z - z) * smooth(140, 45, cam.z - z) * (.45f + .55f * smooth(6, 16, fabsf(x))); /* thinner far off and over the lane, so enemies stay readable */ if (tw < .06f) continue; vec3 p = V(x, y, z), c = i % 3 == 0 ? V(1, .62f, .95f) : i % 3 == 1 ? V(.90f, .92f, 1) : V(.55f, .85f, 1);
+            float ds = 1 + tmax(0.0f, cam.z - z) * .018f;   // far ones a little bigger, so they don't vanish between pixels
+            sprite(g, p, (.28f + .14f * tw) * ds, G_SOFT, c, tw); if (i % 3 == 0) { float s = (.8f + jr(i, 4, 21) * .9f) * tw * ds; beam(g, p - V(s, 0, 0), p + V(s, 0, 0), .09f * ds, c, tw * .9f, cam); beam(g, p - V(0, s, 0), p + V(0, s, 0), .09f * ds, c, tw * .9f, cam); } }
         break; }
     default: break;
     }

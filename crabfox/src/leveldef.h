@@ -26,9 +26,9 @@ static const int BIOME_FOES[7][FOES_N] = {
 static const char* FORM_KIND[8] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN", "DIAMOND", "WAVE" };
 static const char* ENTRY_KIND[5] = { "FROM FAR", "FROM LEFT", "FROM RIGHT", "FROM ABOVE", "FROM THE SEA" };
 static const char* JELLY_SHAPE[4] = { "ONE", "LINE", "RING", "CLUSTER" };
-// goochie: 2..7 are the jungle island's looks (jungle.h, the 0j* mockups made real)
-static const int THEME_N = 8;
-static const char* THEME_NAME[THEME_N] = { "CORAL DEEP", "DARK CANYON", "LAGOON", "RIVER GORGE", "CANOPY", "TEMPLE", "LAVA FLOW", "SWAMP" };
+// goochie: 2..8 are the jungle island's looks (jungle.h, the 0j* mockups made real)
+static const int THEME_N = 9;
+static const char* THEME_NAME[THEME_N] = { "CORAL DEEP", "DARK CANYON", "LAGOON", "RIVER GORGE", "CANOPY", "TEMPLE", "LAVA FLOW", "CRYSTAL CAVE", "NIGHT CANOPY" };
 
 // one keyframe. x, y: where it shows up across the lane (world units, the crab flies in x -8.5..8.5, y -4.2..5.2)
 // ENEMY: a kind, b how many, c formation, d entry      JELLY: a shape, b how many      CHEST: x (0 = either side)

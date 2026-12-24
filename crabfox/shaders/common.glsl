@@ -9,6 +9,7 @@ layout(set=0,binding=0) uniform View {
     vec4 lp[16];        // light pos relative to the eye, w radius
     vec4 lc[16];        // colour
     vec4 mask;          // the world map's peephole round the crab: xyz centre (eye-relative), w radius (0 none)
+    vec4 ext;           // the open-air sky: x stars, y cool (no sunset warmth: night and caves), z a big moon
 } v;
 
 uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }
@@ -57,30 +58,9 @@ vec3 waterCol(vec3 d) {
     return c * (1.0 - 0.58 * darkAmt());   // the pillar level: deeper, darker water
 }
 
-vec3 sunsetSky(vec3 d) {
-    float h = d.y;
-    vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
-    vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
-    c += vec3(1.0, 0.42, 0.30) * exp(-abs(h)*16.0) * 0.30;
-    vec3 sd = sunDir(); float a = dot(d, sd);
-    // goochie's rule: never a retrowave sun anywhere. No disc, no bands: just a soft warm glow low in the sky
-    float sunK = 1.0 - clamp(max(v.sun.x, v.misc.z) * 4.0, 0.0, 1.0);
-    c += vec3(1.0, 0.50, 0.25) * pow(max(a, 0.0), 30.0) * 0.40 * sunK;
-    if (h > 0.0) {   // long thin clouds
-        float ih = 1.0 / (h + 0.06);
-        vec2 q = vec2(d.x * ih * 0.9 + v.cam.w * 0.004, ih * 0.5);
-        float n = vnoise(q * vec2(1.0, 7.0), 7) * 0.65 + vnoise(q * vec2(2.7, 15.0), 8) * 0.35;
-        float m = smoothstep(0.55, 0.78, n) * smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.35, 0.7, h));
-        vec3 cl = mix(vec3(0.55, 0.22, 0.42), vec3(1.0, 0.55, 0.45), pow(max(a, 0.0), 6.0));
-        cl = mix(cl, mix(vec3(0.72, 0.62, 0.95), vec3(0.88, 0.80, 1.0), pow(max(a, 0.0), 6.0)), v.skyTop.w);   // goochie: light purple clouds (skyTop.w, the hidden grotto)
-        c = mix(c, cl, m * 0.75);
-    }
-    return c;
-}
-float voidAmt() { return v.misc.z; }   // 1 inside the loading box between levels
-// the loading box: black, two layers of twinkling stars, a faint neon glow along the horizon
-vec3 starSky(vec3 d) {
-    vec3 c = vec3(0.004, 0.0, 0.018);
+// two layers of twinkling stars
+vec3 starPts(vec3 d) {
+    vec3 c = vec3(0.0);
     for (int L = 0; L < 2; L++) {
         float sc = L == 0 ? 55.0 : 120.0;
         vec3 p = d * sc; ivec3 ip = ivec3(floor(p)); vec3 f = p - vec3(ip);
@@ -92,6 +72,46 @@ vec3 starSky(vec3 d) {
             c += sc2 * smoothstep(0.28, 0.0, length(f - sp)) * tw * (L == 0 ? 1.3 : 0.7);
         }
     }
+    return c;
+}
+vec3 sunsetSky(vec3 d) {
+    float h = d.y, warm = 1.0 - v.ext.y, moonM = 0.0;
+    vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
+    vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
+    c += vec3(1.0, 0.42, 0.30) * exp(-abs(h)*16.0) * 0.30 * warm;
+    if (v.ext.z > 0.001) {   // goochie: a big moon, high on the right: pale, blotched with dark seas, a wide blue halo. Never banded
+        vec3 M = normalize(vec3(0.40, 0.25, -1.0)), rx = normalize(cross(vec3(0.0, 1.0, 0.0), M)), ry = cross(M, rx);
+        vec2 q = vec2(dot(d, rx), dot(d, ry)) / 0.115; float r = length(q);
+        if (dot(d, M) > 0.0) {
+            moonM = smoothstep(1.0, 0.97, r) * v.ext.z;
+            float sea = smoothstep(0.42, 0.68, vnoise(q * 1.9 + 5.3, 61) * 0.7 + vnoise(q * 4.6 + 2.0, 62) * 0.3);
+            float pit = smoothstep(0.62, 0.85, vnoise(q * 7.5 + 11.0, 63));
+            vec3 body = mix(vec3(0.90, 0.95, 1.0), vec3(0.56, 0.66, 0.84), sea) - pit * 0.10; body *= 1.0 - 0.28 * r * r * r;
+            c += vec3(0.30, 0.48, 0.95) * (exp(-max(r - 1.0, 0.0) * 1.7) * 0.42 + exp(-max(r - 1.0, 0.0) * 0.45) * 0.16) * v.ext.z;
+            c = mix(c, body, moonM);
+        }
+    }
+    if (v.ext.x > 0.001) c += starPts(d) * v.ext.x * smoothstep(0.06, 0.30, h) * (1.0 - moonM);
+    vec3 sd = sunDir(); float a = dot(d, sd);
+    // goochie's rule: never a retrowave sun anywhere. No disc, no bands: just a soft warm glow low in the sky
+    float sunK = (1.0 - clamp(max(v.sun.x, v.misc.z) * 4.0, 0.0, 1.0)) * warm;
+    c += vec3(1.0, 0.50, 0.25) * pow(max(a, 0.0), 30.0) * 0.40 * sunK;
+    if (h > 0.0) {   // long thin clouds
+        float ih = 1.0 / (h + 0.06);
+        vec2 q = vec2(d.x * ih * 0.9 + v.cam.w * 0.004, ih * 0.5);
+        float n = vnoise(q * vec2(1.0, 7.0), 7) * 0.65 + vnoise(q * vec2(2.7, 15.0), 8) * 0.35;
+        float m = smoothstep(0.55, 0.78, n) * smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.35, 0.7, h));
+        vec3 cl = mix(vec3(0.55, 0.22, 0.42), vec3(1.0, 0.55, 0.45), pow(max(a, 0.0), 6.0));
+        cl = mix(cl, mix(vec3(0.72, 0.62, 0.95), vec3(0.88, 0.80, 1.0), pow(max(a, 0.0), 6.0)), v.skyTop.w);   // goochie: light purple clouds (skyTop.w, the hidden grotto)
+        cl = mix(cl, vec3(0.20, 0.31, 0.60), v.ext.y);   // night: moonlit blue
+        c = mix(c, cl, m * mix(0.75, 0.5, v.ext.y) * (1.0 - moonM));   // (they pass behind the moon: across it they'd look like stripes)
+    }
+    return c;
+}
+float voidAmt() { return v.misc.z; }   // 1 inside the loading box between levels
+// the loading box: black, two layers of twinkling stars, a faint neon glow along the horizon
+vec3 starSky(vec3 d) {
+    vec3 c = vec3(0.004, 0.0, 0.018) + starPts(d);
     c += vec3(0.10, 0.20, 0.75) * exp(-abs(d.y + 0.02) * 18.0) * 0.55;   // a navy glow along the horizon (goochie)
     // drifting veils of nebula
     float nb = vnoise(vec2(d.x * 2.6 + d.z * 1.3, d.y * 3.1) + 3.0, 21) * 0.6 + vnoise(vec2(d.x * 6.0 - d.z, d.y * 7.0) + 9.0, 22) * 0.4;
@@ -142,7 +162,7 @@ vec3 skyCol(vec3 d) {
     return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
 vec3 haze(vec3 d) {
-    vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt());
+    vec3 air = v.fogCol.rgb + vec3(1.0, 0.45, 0.25) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt()) * (1.0 - v.ext.y);
     float u = uwAmt(); vec3 h = u <= 0.001 ? air : mix(air, waterCol(d), u);
     return mix(h, vec3(0.004, 0.0, 0.018), voidAmt());
 }
