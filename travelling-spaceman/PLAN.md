@@ -101,7 +101,7 @@ default and may have any color or texture. [?] What each does to you, a case and
 
 - **Regular ground** - holds everything. Whatever it looks like on a planet, it never looks like one of the others.
 - **Metal** - [yes] you walk on it as normal, everything else slides. Cargo keeps going straight, off the edge and into space.
-- **Moss** (what it is [?], "repeller" was rejected) - [yes] you slide, nothing else does. The mirror image of metal. [?] Wet and slimy:
+- **Moss** - [yes] you slide, nothing else does. The mirror image of metal. [?] Wet and slimy:
   boots slip on it, a heavy case squashes it flat and stays put. You keep going straight, off the edge and into space, and you can
   jump off it. Cargo stands on it as on regular ground. Clones slide like you. Looks: thick, wet, shiny green.
 - **Ice** - [yes] everything slides, you included. It holds, but nothing stops on it. You and cargo slide on, round edges too, until other ground or something in the way.
