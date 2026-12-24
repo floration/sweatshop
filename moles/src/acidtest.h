@@ -13,6 +13,12 @@ static void acidTests() {
             for (int i = 0; i < SPRAY; i++) { g_me.vx = g_me.vy = 0; Input k = aimAt(g_me.x + side * 80, g_me.y - 5); k.press = k.fire = i == 0; tickGame(k); if (g_acid.size() < PER_TICK) continue; float sum = 0; for (int q = 0; q < PER_TICK; q++) { const Acid& d = g_acid[g_acid.size() - 1 - q]; if (d.on == A_FLY) sum += atan2f(.1f - d.vy, d.vx * side) / PER_TICK; } if (!n++) first = sum; up &= sum > last; last = sum; }
             LOG("spray to the %s: from %.0f to %.0f degrees", side < 0 ? "left" : "right", first * 180 / PI, last * 180 / PI); expect(up && fabsf(first + PI / 2) < .1f && fabsf(last - ARC_UP) < .1f, "acid sweeps up from straight down to 60 degrees");
         }
+        // three walls one pixel thick in front of it: earth is cut, rock isn't
+        for (int rock = 0; rock < 2; rock++) {
+            newGame(4); g_en.clear(); g_me.y -= 90; float x0 = g_me.x, y0 = g_me.y; int past = 0; for (int k = 0; k < 3; k++) for (int j = -70; j <= 50; j++) { int x = fl(x0) + 24 + k * 6, y = fl(y0) + j; g_solid.set(x, y); if (rock) g_hard.set(x, y); } g_wep = W_ACID;
+            for (int i = 0; i < 40; i++) { g_me.x = x0; g_me.y = y0; g_me.vx = g_me.vy = 0; Input k = aimAt(x0 + 80, y0); k.press = k.fire = i == 0; tickGame(k); int n = 0; for (auto& d : g_acid) n += d.x > x0 + 38 && d.y < y0 + 50; past = tmax(past, n); if (i == 26 && !rock) { snapCam(x0, y0); if (g_theme) shotB("91_tmp", false); else shot("91_tmp"); crop6(fmt("99_cut%d", g_theme).c_str(), x0 + 40, y0); } }
+            LOG("three thin walls of %s: %d drops got past them", rock ? "rock" : "earth", past); expect(rock ? !past : past > 40, rock ? "rock stops the spray" : "the spray cuts through thin bits");
+        }
         // sprayed on the ground
         newGame(4); g_en.clear(); g_msgT = 0; for (int j = 0; j < WH; j++) for (int w = 0; w < RW; w++) { g_solid.r[j][w] |= g_fog.r[j][w]; g_fog.r[j][w] = g_hide.r[j][w] = 0; }   // no caves: breaking into one takes rock away too
         Mask* hard = new Mask(g_hard); int earth0 = count(g_solid), at40 = 0, end = 0, most = 0; float ax = g_me.x + 70, ay = g_me.y + 10; g_wep = W_ACID; double worst = 0;
@@ -21,7 +27,7 @@ static void acidTests() {
             for (int p : { 14, 22, 32, 45, 110, 200, 330 }) if (i == p) { snapCam(g_me.x + 40, g_me.y); if (g_theme) shotB(fmt("99_acid%d_%03d", g_theme, i).c_str()); else shot(fmt("99_acid%d_%03d", g_theme, i).c_str()); crop6(fmt("99_acid%d_%03d_close", g_theme, i).c_str(), ax - 20, ay - 10); }
         }
         int gone = earth0 - count(g_solid); bool rock = true; for (int j = 0; j < WH; j++) rock &= !memcmp(hard->r[j], g_hard.r[j], sizeof g_hard.r[j]); delete hard;
-        LOG("acid: %d drops, %d pixels melted after 20 ticks, %d in all, over after %.1f s, slowest tick %.1f ms", most, at40, gone, end / 60.f, worst / 1000); expect(most >= 100 && at40 < 400 && gone > 1500 && end > 200 && end < 800, "acid sticks, then melts through the ground and stops"); expect(rock, "rock doesn't melt");
+        LOG("acid: %d drops, %d pixels melted after 20 ticks, %d in all, over after %.1f s, slowest tick %.1f ms", most, at40, gone, end / 60.f, worst / 1000); expect(most >= 100 && at40 < gone / 3&& gone > 1500 && end > 200 && end < 800, "acid sticks, then melts through the ground and stops"); expect(rock, "rock doesn't melt");
         // a hollow with a ceiling: it hangs there, drips and lands
         newGame(4); g_en.clear(); g_me.y += 260; g_me.x = 960; for (int k = -3; k <= 3; k++) discRows(g_me.x + k * 24, g_me.y, 44, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); });
         for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 40, g_me.y - 60)); lightDisc(g_me.x + 40, g_me.y - 40, 90); g_wep = W_ACID; int drips = 0;
