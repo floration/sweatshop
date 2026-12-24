@@ -1,0 +1,88 @@
+TRAVELLING SPACEMAN
+===================
+You are a door-to-door salesman, and the street is made of asteroids. Get to the front door of
+every one, ring, sell something. A happy customer rolls out the red carpet to the neighbors, and
+you walk on. It is one connected world with no level list: 37 doors, side streets, and Head Office
+at the far end, which only sees people with at least 28 sales.
+
+It is a sokoban in three dimensions. Every surface of every rock is ground, including the bottom.
+
+
+THE RULE
+--------
+You and the cargo obey the same one:
+
+  Heavy floor holds things. Rock, the top of a case, hard light, and a gravity panel that is on.
+  A push moves a thing one step, and over an edge it goes round the corner and stays on.
+
+  Anything else doesn't. On bare metal, or with nothing underneath at all, a thing keeps drifting
+  until something is in the way or heavy floor catches it. What drifts into a wall lands on it.
+  You won't jump into the void yourself, but cargo will happily go there.
+
+You can push one thing at a time, never pull, and never climb a step.
+
+
+WHAT YOU MEET
+-------------
+  Sample cases     push them, fill grooves with them, stand on them, block light with them
+  Mirrors          turn a beam. They roll over when they go round an edge, so the angle changes
+  Pink glass       splits a beam in two
+  Lasers and eyes  an eye that sees light switches on everything of its color. You block light too
+  Plates           the same, but they want weight
+  Hard light       bridges that are only there while they are switched on (an outline shows where)
+  Force fields     doors that are only there while they are switched off
+  Gravity panels   dark with moving squares: they pull. Pale: they are as slippery as metal
+
+If a color has several eyes or plates, all of them have to be satisfied at once.
+Switches take effect when everything has come to rest.
+
+
+CONTROLS
+--------
+  WASD, arrows     walk and push (forward is where the camera looks)
+  Space            jump, wherever nothing holds you. You land on whatever is overhead
+  Z, U, Backspace  take a move back. Hold for more, there is no limit worth mentioning
+  R                start this stop over. With the sale made, it puts you back at the door
+  H                plays the next right move for you
+  Mouse drag       look around (either button)       Wheel   zoom
+  Q, E             turn the view a quarter
+  M, Tab           map. Go straight to any door you have sold to
+  Esc, P           pause. "Show me how" solves the stop from the start
+  F11, Alt+Enter   full screen                       F12     screenshot into shots\
+  Gamepad          stick or d-pad walk, right stick look, A jump, B undo, X hint, Y start over,
+                   bumpers turn, Back map, Start pause
+
+The trip is saved in travelling-spaceman.sav next to the exe, cargo and all.
+
+
+BUILDING
+--------
+Run build.bat. It uses Visual Studio or its Build Tools (found with vswhere), or g++ if there is
+none. The result is travelling-spaceman.exe, and a copy as travelling-spaceman_prebuilt.exe, which
+is in the repository so nobody has to build it. Raw C++17, Win32 and Vulkan 1.3, no libraries;
+vulkan-1.dll is opened at runtime. With the Vulkan SDK installed the shaders are recompiled,
+otherwise the ones in src\spv are used.
+
+Every build ends with a self test: a solver goes through all islands, then walks the entire trip
+through the real game code and undoes it again. If one island can't be solved, the build fails.
+
+  gen.req     put "480 0 99" in it and build.bat looks for better islands for 480 seconds instead
+              (first and last island; add "again" to forget the old ones, "missing" for empty slots)
+  shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
+              what to render: title i00 ... i36 islands close walk carpet map pause
+
+
+FILES
+-----
+  src\sim.h             the rules
+  src\search.h          the solver
+  src\levels.h          who lives where, and the islands made by hand
+  src\islands.inc       the islands found by gen.cpp
+  src\world.h           fits all islands into one space, each turned to meet its carpet
+  src\game.h            moving, undo, and what a move looks like
+  src\scene.h           what gets drawn, and the camera
+  src\models.h          every shape, made at startup
+  src\render.h          Vulkan
+  src\audio.h           a small lounge band and all sounds, worked out live
+  src\font_satellite.h  "Satellite", the typeface, drawn for this game
+  src\main.cpp          menus, input, self test, screenshots
