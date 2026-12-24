@@ -26,6 +26,7 @@ struct Scene {
         Quat a = qAxis(fRef, dot(fU, fRef) < 0 ? lx : -lx); fR = qrot(a, fR); fU = qrot(a, fU); fB = qrot(a, fB); a = qAxis(fR, ly); fU = qrot(a, fU); fB = qrot(a, fB); a = qAxis(fB, roll); fU = qrot(a, fU); fR = qrot(a, fR); fRef = norm(qrot(a, fRef));
         fB = norm(fB); fR = norm(cross(fU, fB)); fU = cross(fB, fR); fVel = mixv(fVel, (fR * m.x + fU * m.y - fB * m.z) * flyV, 1 - expf(-dt * 10)); fp = fp + fVel * dt; const vec3 v = fp - tgt; if (len(v) > 220) fp = tgt + norm(v) * 220;
     }
+    vec3 shown = V(0, 0, 0);   // where he is drawn looking: turns quickly, but doesn't snap
     void home() { yaw = remainderf(yaw, 2 * PI); yawT = 0; pitchT = 0.86f; distT = 11; }
     static Aff scaled(const Aff& a, float x, float y, float z) { return mul(a, scaleBy(x, y, z)); }
     static Aff at(vec3 p, const Aff& r) { Aff a = r; a.o = p; return a; }
@@ -111,10 +112,15 @@ struct Scene {
         litIsl = g.w.link >= 0 ? -1 : g.w.isl; if (litIsl >= 0) { Sim z; z.L = &g.W.isl[litIsl]; z.s = g.busy && !g.walking && g.animIsl == litIsl ? g.before : g.st[litIsl]; z.power(0, &litNow); }
         G.fix = v4(V(dist * (1 - flyS), 0, 0)); for (int i = 0; i < NISL; i++) { const bool mine = map || fly || (g.w.link >= 0 ? i == g.w.link || i == g.W.link[g.w.link].from : i == g.w.isl); away[i] = a >= 1 ? (mine ? 0.0f : 1.0f) : damp(away[i], mine ? 0.0f : 1.0f, 5, dt); if (away[i] < 0.01f) away[i] = 0; }
         for (int i = 0; i < NISL; i++) { foreign = away[i]; const vec3 q = g.W.mid[i] - cam; const float z = -dot(q, backv), r = g.W.rad[i]; if (z < -r || fabsf(dot(q, right)) > (z * aspect / k + r * 1.6f) || fabsf(dot(q, upv)) > z / k + r * 1.6f) { if (len(g.W.mid[i] - p) > r + 14) continue; } island(g, i, map); } for (int i = 1; i < NISL; i++) if (g.seen[g.W.link[i].from]) { foreign = tmin(away[i], away[g.W.link[i].from]); carpet(g, i); } foreign = 0;
-        g.pose(p, up, fwd); const bool glide = g.busy && !g.walking && (g.lost || (g.me.p.size() > 1 && g.t < traceLen(g.me) && g.me.p[1].how == H_GLIDE)); const bool moving = g.busy && (g.walking || g.me.p.size() > 1); if (!map) { vec3 q = p; if (g.bump < 0.18f && !g.busy) q = q + dirv(g.bumpDir) * (0.10f * sinf(g.bump / 0.18f * PI)); spaceman(q, up, fwd, moving ? g.stride * 0.5f + clampf(g.t / tmax(0.01f, g.dur), 0, 1) * 0.5f : 0, moving, glide, g.busy && !g.walking && g.cargo.item >= 0 && g.t < 0.25f); }
+        g.pose(p, up, fwd); const bool glide = g.busy && !g.walking && (g.lost || (g.me.p.size() > 1 && g.t < traceLen(g.me) && g.me.p[1].how == H_GLIDE)); const bool moving = g.busy && (g.walking || g.me.p.size() > 1); if (!map) { vec3 q = p; if (g.bump < 0.18f && !g.busy) q = q + dirv(g.bumpDir) * (0.10f * sinf(g.bump / 0.18f * PI));
+            shown = shown - up * dot(shown, up); if (glide || len(shown) < 0.2f) shown = fwd; else { shown = norm(shown); const float a = atan2f(dot(cross(shown, fwd), up), dot(shown, fwd)); shown = qrot(qAxis(up, a * (1 - expf(-dt * 24))), shown); } spaceman(q, up, shown, moving ? g.stride * 0.5f + clampf(g.t / tmax(0.01f, g.dur), 0, 1) * 0.5f : 0, moving, glide, g.busy && !g.walking && g.cargo.item >= 0 && g.t < 0.25f); }
         else { part(M_CONE, frame(p + up * 3.0f, up * -1, fwd), 1.6f, 1.8f, 1.6f, V(1.0f, 0.55f, 0.15f), 0.2f, K_GLOW, 0.8f); }
     }
     bool project(vec3 p, float H, float& x, float& y) const { const float* m = f.g.vp; float c[4]; for (int r = 0; r < 4; r++) c[r] = m[r] * p.x + m[4 + r] * p.y + m[8 + r] * p.z + m[12 + r]; if (c[3] < 0.1f) return false; x = (c[0] / c[3] * 0.5f + 0.5f) * H * aspect; y = (c[1] / c[3] * 0.5f + 0.5f) * H; return true; }
     // which way "forward" on the keyboard points: the ground direction closest to where the camera looks. k: 0 up, 1 right, 2 down, 3 left
-    int dirFor(const Game& g, int k) const { const vec3 F = dirv(g.vf), U = dirv(g.vu), R = cross(F, U); const float y = yawT; vec3 v = F * cosf(y) + R * sinf(y); int best = 0; float b = -9; for (int d = 0; d < 6; d++) if ((d >> 1) != (g.vu >> 1) && dot(dirv(d), v) > b + 1e-3f) { b = dot(dirv(d), v); best = d; } if (k == 2) return opp(best); const int r = crossDir(best, g.vu); return k == 0 ? best : k == 1 ? r : opp(r); }
+    // It only changes once the camera has clearly turned past a corner (62 degrees, not 45), so looking diagonally never makes a key flip about, and then
+    // the spaceman turns along with it. So whichever key last moved him keeps meaning "the way he faces"
+    int quarter = 0;
+    void steer(Game& g) { const float y = yawT / (PI / 2); if (fabsf(y - quarter) < 0.69f) return; const int n = (int)floorf(y + 0.5f), k = (n - quarter) & 3; quarter = n; if ((g.face >> 1) != (g.vu >> 1)) for (int i = 0; i < k; i++) g.face = crossDir(g.face, g.vu); g.faceAfter = g.face; }
+    int dirFor(const Game& g, int k) const { int best = g.vf; for (int i = 0; i < (quarter & 3); i++) best = crossDir(best, g.vu); if (k == 2) return opp(best); const int r = crossDir(best, g.vu); return k == 0 ? best : k == 1 ? r : opp(r); }
 };

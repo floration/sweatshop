@@ -56,7 +56,7 @@ struct Game {
 
     void finishAnim() { if (!busy) return; tick(99); }
     void turnView(float at, int u, int d, bool flip) { // the ground turns under the camera: u goes to d. u, d in world directions
-        Turn q; q.t = at; const int cu = turns.empty() ? vu : turns.back().nu, cf = turns.empty() ? vf : turns.back().nf; if (flip) { q.ax = dirv(cf); q.ang = PI; q.nu = opp(cu); q.nf = cf; } else { q.ax = norm(cross(dirv(u), dirv(d))); q.ang = PI / 2; q.nu = turnDir(cu, u, d); q.nf = turnDir(cf, u, d); } turns.push_back(q);
+        Turn q; q.t = at; const int cu = turns.empty() ? vu : turns.back().nu, cf = turns.empty() ? vf : turns.back().nf; if (flip) { q.ax = dirv(face); q.ang = PI; q.nu = opp(cu); q.nf = (cf >> 1) == (face >> 1) ? cf : opp(cf); /* rolls about the way he faces, as he does */ } else { q.ax = norm(cross(dirv(u), dirv(d))); q.ang = PI / 2; q.nu = turnDir(cu, u, d); q.nf = turnDir(cf, u, d); } turns.push_back(q);
     }
     Event refuse(int d) { bump = 0; bumpDir = d; sound(S_BUMP); return E_REFUSED; }
     Event walk(vec3 a, vec3 b, bool out) { busy = walking = true; t = 0; dur = T_WALK * 0.8f; wa = a; wb = b; me.p.clear(); cargo.p.clear(); cargo.item = -1; turns.clear(); moves++; if (out) sound(S_STEP, 0.6f); return E_MOVED; }

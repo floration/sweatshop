@@ -47,7 +47,8 @@ at the edge of the screen points to it. Once a stop is sold, up to four arrows s
 
 CONTROLS
 --------
-  WASD, arrows     walk and push (forward is where the camera looks)
+  WASD, arrows     walk and push (forward is where the camera looks). He turns along with the
+                   camera, so the key that last moved him always goes the way he is facing
   Space            jump, wherever nothing holds you. You land on whatever is overhead
   Z, U, Backspace  take a move back. Hold for more, there is no limit worth mentioning
   R                start this stop over. With the sale made, it puts you back at the door
