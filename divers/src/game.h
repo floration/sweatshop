@@ -510,10 +510,11 @@ struct Game {
             vec3 rideR = cross(rideF, rideU), e = cross(rideF, body.F) + cross(rideU, body.U) + cross(rideR, body.R); float l = len(e);
             if (l > 1e-5f) { float a = atan2f(l, dot(rideF, body.F) + dot(rideU, body.U) + dot(rideR, body.R) - 1) * (1 - expf(-8 * smooth(0, 1.0f, jumpT) * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
                 rideF = norm(Body::turned(rideF, e, ca, sa)); rideU = Body::turned(rideU, e, ca, sa); rideU = norm(rideU - rideF * dot(rideU, rideF)); }
-            float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f) - 0.3f * body.ease(), nose = asinf(clampf(rideF.y, -1, 1));
+            float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), nose = asinf(clampf(rideF.y, -1, 1));
+            down = lerpf(down, 0.12f, body.ease());      // in a track it looks along his body, only a little under his nose
             rideDown = damp(rideDown, clampf(down, 0.05f, tmax(1.53f + nose, 0.05f)), 6, dt);      // with his nose far down it looks along him instead of under him
             float c = cosf(rideDown), s = sinf(rideDown); vec3 f = rideF * c - rideU * s, u = rideF * s + rideU * c;
-            want = f * -4.6f + u * 1.25f; look = want + f * 20; camUp = u; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
+            want = f * -3.2f + u * 0.95f; look = want + f * 20; camUp = u; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
         if (ph != P_FREE) camUp = norm(camUp + (up + cR * 0.02f - camUp) * (1 - expf(-4 * dt)));      // swings upright under the canopy
