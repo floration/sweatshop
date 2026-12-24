@@ -38,7 +38,12 @@ static void earthRules() {
             if (r > far_) far_ = r, at = norm(d);
         }
         LOG("  %-34s %6d triangles, %5d from afar, %4.0f ms, %.3f m wide, %.3f m high", p.name, (int)a->size() / 3, (int)b->size() / 3, ms, wide, hi - lo);
-        CHECK(sound(*a) && sound(*b) && a->size() / 3 < 230000 && b->size() / 3 < 12000, "%s is sound", p.name);
+        const float most = grow::earthBig(q) ? 12800.0f : 1000.0f; // the big one stands on the ground, so its top is as high as it is wide
+        CHECK(sound(*a, most) && sound(*b, most) && a->size() / 3 < 230000 && b->size() / 3 < 12000, "%s is sound", p.name);
+        if (grow::earthBig(q)) {
+            CHECK(fabsf(wide - 12756.3f) < 16 && hi - lo > 12690 && hi - lo < 12760, "  %.1f m wide, %.1f m from pole to pole: 1 to 1,000", wide, hi - lo);
+            continue;
+        }
         if (q.v[grow::EA_BIG] == 1 && q.v[grow::EA_TALL] == 1) CHECK(fabsf(wide - 127.563f) < .16f && (hi - lo > 127.1f || q.v[0] == 2) && hi - lo < 127.6f, "  %.2f m wide, %.2f m from pole to pole: 1 to 100,000", wide, hi - lo);
         if (q.v[grow::EA_TALL] > 10 && q.v[grow::EA_TILT] < .5f) {
             float u, v;
@@ -146,8 +151,153 @@ static void earthScenes() {
     A.show(firstScene());
     A.size(1600, 900, 1);
 }
+// ---- 1 to 1,000: planet.h and flight.h
+static void planetShot(const char* name, float hour = 1e9f) { // hour: how far to the east of here the sun stands, in degrees
+    const planet::Ball b = A.ball();
+    float lat, lon;
+    planet::degrees(planet::standAt(b, A.cam.p).dir, lat, lon);
+    if (hour < 1e8f) A.sunOver(b, clampf(lat * .3f, -23, 23), lon + hour);
+    A.noteT = 0;
+    settle();
+    const double t0 = now_();
+    shot(name, false);
+    LOG("  %d squares, drawn in %.0f ms", (int)A.f.globe.sq.size(), (now_() - t0) * 1000);
+}
+static void planetRules() {
+    using namespace planet;
+    double t0 = now_();
+    const EarthFine& e = earthFine();
+    size_t deep = 0, most = 0;
+    for (int i = 0; i < e.gw * e.gh; i++) deep += e.riv[3 + i * 2], most = tmax(most, (size_t)e.riv[3 + i * 2]);
+    CHECK(e.w == 8640 && e.h == 4320 && deep > 10000, "coasts and rivers are there, in %.0f ms: %d pieces of river in the grid, at most %d in a cell", (now_() - t0) * 1000, (int)deep, (int)most);
+    static const struct {
+        const char* name;
+        float lat, lon, lo, hi;
+        int wet;
+    } AT[] = { { "Himalaya", 27.99f, 86.93f, 4.5f, 9.6f, 0 }, { "Tibet", 33, 88, 4, 6.6f, 0 }, { "Fort Worth", 32.755f, -97.33f, .01f, .7f, 0 }, { "mid Atlantic", 0, -30, 0, 0, 1 }, { "the Sahara", 23, 10, .2f, 2.6f, 0 }, { "Isle of Wight", 50.68f, -1.3f, .005f, .5f, 0 },
+               { "Manhattan's bay", 40.45f, -73.9f, 0, .001f, 1 }, { "Lake Superior", 47.7f, -87.5f, 0, .5f, 1 }, { "the English Channel", 50.2f, -.5f, 0, .02f, 1 } };
+    for (auto& a : AT) {
+        const Spot s = spotAt(dirOf(a.lat, a.lon), 1, false);
+        CHECK(s.h >= a.lo && s.h <= a.hi && (s.sd < 0) == (a.wet == 1), "1 to 1,000, %s: %.3f m high, %s, a river %.1f m away", a.name, s.h, s.sd < 0 ? "water" : "land", s.river);
+    }
+    int wet = 0;
+    for (int i = 0; i < NPLACE; i++)
+        if (!PLACES[i].sight) {
+            float best = -9;
+            for (int k = 0; k < 9; k++) best = tmax(best, spotAt(moved(dirOf(PLACES[i].lat, PLACES[i].lon), k & 1 ? D(.3, 1, .2) : D(1, .1, -.4), k * 1.2 - 4.8), 1, false).sd);
+            if (best < 0) wet++, LOG("  %s lies in the water", PLACES[i].name);
+        }
+    CHECK(!wet, "%d places, no city in the sea", NPLACE);
+    t0 = now_();
+    float sum = 0;
+    for (int i = 0; i < 2000; i++) sum += spotAt(dirOf(i * .04 - 40, i * .17 - 170), 1, false).h;
+    LOG("  one look at the ground takes %.1f us (%.0f)", (now_() - t0) * 1e6 / 2000, sum);
+}
+static void planetFlight() {
+    using namespace planet;
+    { // a desk globe whose scale is turned up: in its place, whole and with nothing under it
+        grow::Made g;
+        grow::parse(lib().m[A.at(0, 0)->d->parts[0].mesh].name, g);
+        g.v[grow::EA_BIG] = .003f, g.v[grow::EA_STAND] = 1, g.v[grow::EA_SHOW] = 2;
+        const grow::EarthIs e = grow::earthIs(g);
+        CHECK(e.big && fabsf(e.mid - 6356.75f) < 1 && !(e.code & 1), "the size, the stand and the cut do not move it: its middle is at %.2f m", e.mid);
+    }
+    const Ball b = A.ball();
+    CHECK(b.on, "it is on show");
+    A.goTo(find("Alps"), true);
+    Input in;
+    memset((void*)&in, 0, offsetof(Input, chars));
+    in.x = A.vpX + A.vpW * .5f, in.y = A.vpY + A.vpH * .5f;
+    auto over = [&] { const Stand s = standAt(b, A.cam.p); return s.h - spotAt(b, s.dir).h; };
+    float lo = 1e9f;
+    for (int i = 0; i < 400; i++) A.move(in, true, false, false, 3, 14, .016f, false), lo = tmin(lo, over());
+    CHECK(lo > EYE * .98f, "dragged over the Alps it never goes under ground: %.2f m at the lowest", lo);
+    in.wheel = 1;
+    for (int i = 0; i < 80; i++) A.move(in, false, false, false, 0, 0, .016f, false);
+    CHECK(fabsf(over() - EYE) < .02f && A.cam.pitch > -.4f, "the wheel ends %.2f m over the ground, looking ahead (%.2f)", over(), A.cam.pitch);
+    in.wheel = -1;
+    for (int i = 0; i < 120; i++) A.move(in, false, false, false, 0, 0, .016f, false);
+    CHECK(over() > TOP * .9f && A.cam.pitch < -1.4f, "and the other way %.0f m, looking down (%.2f)", over(), A.cam.pitch);
+    in.wheel = 0;
+    A.standOn(b, dirOf(89.6, 10), 30, 0, -.3f); // over the pole: the view must not jump
+    float jump = 0;
+    vec3 was = A.look_().f;
+    for (int i = 0; i < 300; i++) {
+        A.move(in, true, false, false, 0, 9, .016f, false);
+        const vec3 now = A.look_().f;
+        jump = tmax(jump, len(now - was));
+        was = now;
+    }
+    float lat, lon;
+    degrees(standAt(b, A.cam.p).dir, lat, lon);
+    CHECK(jump < .02f && fabsf(lon - 10) > 90, "across the north pole to %.1f, %.1f: the view turns %.4f at most", lat, lon, jump);
+    A.goTo(find("Tokyo"), true);
+    A.goTo(find("Lima"), false);
+    lo = 1e9f;
+    int n = 0;
+    float top = 0;
+    for (; n < 2000 && A.trip.on; n++) A.move(in, false, false, false, 0, 0, .016f, false), lo = tmin(lo, over()), top = tmax(top, over());
+    degrees(standAt(b, A.cam.p).dir, lat, lon);
+    CHECK(!A.trip.on && lo > EYE * .98f && apart(lat, lon, -12.06f, -77.03f) < 60, "a trip from Tokyo to Lima takes %.1f s, up to %.0f m, never under ground (%.2f m)", n * .016f, top, lo);
+}
+static void planetScenes(bool some) {
+    using namespace planet;
+    A.size(1280, 720, 1);
+    A.show(firstScene());
+    A.autoSky = true;
+    A.look = LOOK_SMOOTH;
+    A.openGrown("Earth, 1 to 1,000");
+    settle();
+    planetFlight();
+    A.openGrown("Earth, 1 to 1,000");
+    settle();
+    A.noteT = 0;
+    shot("planet_first", true);
+    planetShot("planet_space");
+    const Ball b = A.ball();
+    struct Go {
+        const char *name, *place;
+        float sun;
+    };
+    static const Go GO[] = { { "planet_fort_worth", "Fort Worth", 40 }, { "planet_new_york", "New York", 45 }, { "planet_himalaya", "Mount Everest", -60 }, { "planet_alps", "Alps", 60 }, { "planet_nile", "Nile Delta", 30 }, { "planet_fjords", "Norwegian fjords", 40 }, { "planet_canyon", "Grand Canyon", -65 },
+                             { "planet_greece", "Greek islands", 30 }, { "planet_sahara", "Sahara dunes", -62 }, { "planet_japan", "Japan", 40 }, { "planet_amazon", "Amazon", 30 }, { "planet_night", "Italy", 165 }, { "planet_hawaii", "Hawaii", -70 }, { "planet_south", "Antarctic Peninsula", 30 } };
+    for (const Go& g : GO) {
+        if (some && &g > GO + 3) break;
+        A.goTo(find(g.place), true);
+        planetShot(g.name, g.sun);
+    }
+    A.standOn(b, dirOf(46.35, 9.3), 1.7f, .6f, -.03f); // on foot, eyes 1.7 m up
+    planetShot("planet_foot_alps", 55);
+    A.standOn(b, dirOf(32.68, -97.33), .5f, 0, -.05f);
+    planetShot("planet_foot_worth", -76);
+    A.standOn(b, dirOf(36.2, 24.6), 1.2f, .5f, 0);
+    planetShot("planet_foot_sea", 84);
+    A.standOn(b, dirOf(33, 150), 14, 1.2f, -.22f); // above the clouds
+    planetShot("planet_clouds", 60);
+    A.standOn(b, dirOf(20, -40), 420, 1.2f, -.33f); // the edge of the air
+    planetShot("planet_edge", 80);
+    A.goTo(find("New York"), true);
+    A.noteT = 0;
+    shot("planet_panel", true);
+    if (some) return;
+    A.openGrown("Earth, 1 to 1,000, without its water");
+    settle();
+    A.goTo(find("Hawaii"), true);
+    planetShot("planet_dry", -60);
+    A.openGrown("Earth, 1 to 1,000");
+    A.s.lay.block = 2;
+    A.s.style = style::def(1);
+    settle();
+    A.goTo(find("Italy"), true);
+    planetShot("planet_style", 40);
+    A.s.lay.block = 0;
+    A.s.style = style::def(0);
+    A.show(firstScene());
+    A.size(1600, 900, 1);
+}
 static void earthTest(bool models, bool scenes, bool rules) {
     const bool all = !models && !scenes && !rules;
+    if (all || models) planetRules(), planetScenes(false); // "earth models": the big one
     if (all || rules) earthRules();
     if (all || scenes) earthScenes();
 }

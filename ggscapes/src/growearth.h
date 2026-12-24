@@ -4,7 +4,8 @@
 #pragma once
 
 enum { K_EARTH = 44 }; // its place among the kinds
-enum { EA_SHOW, EA_BIG, EA_TALL, EA_CLOUDS, EA_LIGHTS, EA_LINES, EA_TILT, EA_STAND };
+enum { EA_SHOW, EA_BIG, EA_TALL, EA_CLOUDS, EA_LIGHTS, EA_LINES, EA_TILT, EA_STAND, EA_SCALE };
+static const char* const SCALES[] = { "1 to 100,000", "1 to 1,000" };
 static const char* const EARTHS[] = { "as it is", "without its water", "cut open" };
 static const Knob EARTH[] = {
     { "show it", 0, 2, 1, 0, EARTHS },
@@ -15,16 +16,25 @@ static const Knob EARTH[] = {
     { "map lines", 0, 1, 1, 0, NOYES },
     { "tilted as it really is", 0, 1, 1, "how it stands", NOYES },
     { "on a stand", 0, 1, 1, 0, NOYES },
+    { "scale", 0, 1, 1, 0, SCALES }, // at 1 to 1,000 it is drawn by planet.h: the triangles made here are only for files
 };
 static const float EARTH_R = 63.71f, EARTH_WIDE = 6378.137f / 6371, EARTH_FLAT = 6356.752f / 6371, EARTH_TILT = 23.44f * PI / 180;
 static const float EARTH_TURN = .534f; // so that the Americas look at whoever opens it. The same number is in mesh.frag
 struct EarthIs { // what the shader has to know
     int code;    // 8, + 1 without water, + 2 lights, + 4 map lines, + 8 tilted
     float mid;   // how high its middle is over the ground
+    bool big;    // 1 to 1,000
 };
-static EarthIs earthIs(const Made& q) {
-    const float R = EARTH_R * q.v[EA_BIG];
-    EarthIs e = { 8 + ((int)q.v[EA_SHOW] == 1 ? 1 : 0) + (q.v[EA_LIGHTS] > .5f ? 2 : 0) + (q.v[EA_LINES] > .5f ? 4 : 0) + (q.v[EA_TILT] > .5f ? 8 : 0), R * (q.v[EA_STAND] > .5f ? 1.36f : EARTH_FLAT) };
+static bool earthBig(const Made& q) { return q.v[EA_SCALE] > .5f; }
+static Made earthOf(Made q) { // that one has one size, no stand and is never cut open: what planet.h draws is always all of it
+    if (earthBig(q)) q.v[EA_BIG] = 1, q.v[EA_STAND] = 0, q.v[EA_SHOW] = (int)q.v[EA_SHOW] == 1 ? 1.0f : 0.0f;
+    return q;
+}
+static float earthR(const Made& q) { return EARTH_R * q.v[EA_BIG] * (earthBig(q) ? 100 : 1); }
+static EarthIs earthIs(const Made& q0) {
+    const Made q = earthOf(q0);
+    const float R = earthR(q);
+    EarthIs e = { 8 + ((int)q.v[EA_SHOW] == 1 ? 1 : 0) + (q.v[EA_LIGHTS] > .5f ? 2 : 0) + (q.v[EA_LINES] > .5f ? 4 : 0) + (q.v[EA_TILT] > .5f ? 8 : 0), R * (q.v[EA_STAND] > .5f ? 1.36f : EARTH_FLAT), earthBig(q) };
     return e;
 }
 static u8 earthByte(const Made& q) { // clouds and mountains in one number, for each corner. 255 is for what is not the surface
@@ -63,8 +73,9 @@ static vec3 earthColor(vec3 d, bool dry, float clouds) { // the same as in mesh.
     else c = mix(c, mix(V(.12f, .40f, .54f), V(.03f, .12f, .29f), 1 - expf(-deep / 1.1f)), wet);
     return mix(c, V(.95f, .96f, .98f), cl);
 }
-static void earth(const Made& q, Mold& m, bool fine) {
-    const float R = EARTH_R * q.v[EA_BIG], tall = q.v[EA_TALL], clouds = q.v[EA_CLOUDS];
+static void earth(const Made& q0, Mold& m, bool fine) {
+    const Made q = earthOf(q0);
+    const float R = earthR(q), tall = q.v[EA_TALL], clouds = q.v[EA_CLOUDS];
     const bool dry = (int)q.v[EA_SHOW] == 1, open = (int)q.v[EA_SHOW] == 2, tilt = q.v[EA_TILT] > .5f;
     const float mid = earthIs(q).mid, ct = tilt ? cosf(EARTH_TILT) : 1, st = tilt ? sinf(EARTH_TILT) : 0;
     const u8 tag = earthByte(q);

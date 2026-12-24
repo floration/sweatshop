@@ -15,6 +15,7 @@ layout(location=10) flat in int which;
 layout(location=0) out vec4 o;
 #include "globe.glsl"
 #include "rock.glsl"
+#include "planetnear.glsl"
 void main() {
     float d = length(rel), px = d*v.misc.y;
     vec3 N = facing(normalize(n), rel), T = normalize(tn), V = rel/max(d,1e-4);
@@ -35,6 +36,18 @@ void main() {
     wetOrDark(wp, rel, T, V);
     if (misc.y > 7999.5 && c.a < 0.995) {
         o = vec4(throughAir(globe(lp/(2.0*fl.yzw), V, N, T, wp.y), V, d, haze(d)), away(d));
+        return;
+    }
+    if (v.globe.w > 0.0) {             // a building on the Earth, 1 to 1,000: 4 m of it are 4 mm
+        vec3 S = normalize(v.sun.xyz), U = toWorld(v.globe.xyz);
+        float t = d/v.globe.w, day = dot(U, S), fine = 1.0 - smoothstep(0.004, 0.014, t*v.misc.y), up = step(0.5, abs(ln.y));
+        vec3 e = floor((lp + 8.0)/vec3(0.011,0.008,0.011));
+        float h = mix(0.5, hash(ivec3(e)), fine*(1.0 - up));
+        vec3 a = pow(max(c.rgb*(0.80 + 0.30*h)*mix(1.0, 0.85, up), vec3(0)), vec3(2.2));
+        a *= 1.5*sunAt(0.1, day)*v.bodies.z*max(dot(T, S), 0.0)*smoothstep(-0.02, 0.03, day) + 1.5*skyFill(day)*(0.72 + 0.28*dot(T, U)) + vec3(0.004,0.005,0.009);
+        if ((int(v.gair.z + 0.5) & 2) != 0) a += vec3(1.0,0.66,0.32)*mix(mix(0.45, step(0.55, h), fine), 0.05, up)*(1.0 - smoothstep(-0.16, 0.02, day))*1.1;
+        a = pow(planetNear(V, t, shoulder(a)), vec3(1.0/2.2));
+        o = vec4(v.st[2].y > 0.5 ? finish(a, N, T, V) : a, away(d));
         return;
     }
     vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = own, glow = veins;

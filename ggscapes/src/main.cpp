@@ -266,6 +266,19 @@ struct App {
     void backToLand();
     bool overlay();
     void keys(const Input& in);
+    // the Earth, 1 to 1,000: flight.h
+    planet::Trip trip;
+    bool names = true;      // of cities, over the view
+    std::string placeWord;  // what is typed to find one
+    planet::Ball ball();    // the one that is on show
+    ViewDesc look_() const; // where the eye looks, with down where it is
+    void fly(const planet::Ball& b, const Input& in, bool lmb, bool rmb, bool mmb, float dx, float dy, float dt, bool typing);
+    void standOn(const planet::Ball& b, planet::D3 dir, float over, float yaw, float pitch);
+    void goTo(int i, bool now);
+    void goUp(bool now);
+    void sunOver(const planet::Ball& b, float lat, float lon);
+    void earthRows(float x, float& y, float w1);
+    void placeNames();
 
     void start() {
         W = 1600;
@@ -512,7 +525,7 @@ struct App {
                     if (l->recast && !l->stale && l->d == c.from) put(*l, t);
             c.from.reset();
         }
-        if (B <= 0 && !want_) {
+        if ((B <= 0 && !want_) || bigEarth(s)) {
             for (auto& l : live)
                 if (l->recast && !l->stale) put(*l, std::shared_ptr<TileData>());
             return;
@@ -1052,7 +1065,7 @@ struct App {
                     }
                     addPlinth(f, l->see->block);
                 }
-                if (!land && grid) {
+                if (!land && grid && !f.globe.on) {
                     vec3 lo, hi;
                     objectBox(*l->see, lo, hi);
                     addGrid(f, l->d->base, tmax(hi.x - lo.x, hi.z - lo.z));
@@ -1088,6 +1101,7 @@ struct App {
     // ---- moving about
     void move(const Input& in, bool lmb, bool rmb, bool mmb, float dx, float dy, float dt, bool typing) {
         bool land = !s.kind, wide_ = land && (s.lay.mode == LAY_LOOP || s.lay.mode == LAY_ENDLESS);
+        if (const planet::Ball b = ball(); b.on) return fly(b, in, lmb, rmb, mmb, dx, dy, dt, typing);
         if (lmb) {
             vec3 a = cam.aim();
             cam.yaw += dx * .0055f;
@@ -1409,6 +1423,7 @@ struct App {
         }
         bool wasPop = pop.on;
         ui.in = real;
+        placeNames();
         if (noteT > 0 && !note.empty()) {
             float w1 = ui.font.width(note.c_str(), BODY) + 24 * K, x = vpX + (vpW - w1) * .5f, y = vpY + vpH - 48 * K;
             ui.rect(x, y, w1, 28 * K, INK);
@@ -2186,6 +2201,7 @@ struct App {
 };
 #include "editor.h"
 #include "roadtool.h"
+#include "flight.h"
 static App A;
 
 // ---- the self-test: no window, nothing on the desktop. What it finds goes to test_results\.

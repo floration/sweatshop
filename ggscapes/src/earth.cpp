@@ -6,6 +6,7 @@
 #include <algorithm>
 #include "earth.h"
 #include "earthdata.inc"
+#include "earthfine.inc"
 #include "spv/packed.inc"
 
 void fatal(const char* fmt, ...);
@@ -57,10 +58,7 @@ static EarthMaps unpack() {
         return m;
     }
     m.w2 = w[0], m.h2 = h[0];
-    const size_t row = m.w / 8;
-    std::vector<uint8_t> wet(row * m.h);
-    loosen(EARTH_WET, EARTH_WET_BYTES, wet.data(), wet.size());
-    for (size_t i = row; i < wet.size(); i++) wet[i] ^= wet[i - row];
+    const EarthFine& fine = earthFine(); // where there is water
     // how light it is comes from the big picture, which color it has from a small smooth one: the two halves of "tone", over each other
     m.look.resize((size_t)m.w * m.h * 4);
     ch /= 2;
@@ -79,7 +77,12 @@ static EarthMaps unpack() {
             const float f = xf[x], g = 1 - f, h2 = 1 - fy;
             const float cb = (t[a] * g + t[b] * f) * h2 + (t2[a] * g + t2[b] * f) * fy - 128, cr = (s[a] * g + s[b] * f) * h2 + (s2[a] * g + s2[b] * f) * fy - 128, c[3] = { l[x] + 1.402f * cr, l[x] - .344136f * cb - .714136f * cr, l[x] + 1.772f * cb };
             for (int k = 0; k < 3; k++) o[k] = (uint8_t)std::min(255.0f, std::max(0.0f, c[k] + .5f));
-            o[3] = wet[(size_t)y * row + x / 8] >> (x & 7) & 1 ? 255 : 0;
+            int in = 0; // of the 9 points around the middle
+            for (int q = 0; q < 9; q++) {
+                const int fx = std::min((int)((x + (q % 3 + .5f) / 3) * fine.w / m.w), fine.w - 1), fy2 = std::min((int)((y + (q / 3 + .5f) / 3) * fine.h / m.h), fine.h - 1);
+                in += fine.bits[(size_t)fy2 * (fine.w / 8) + fx / 8] >> (fx & 7) & 1;
+            }
+            o[3] = in > 4 ? 255 : 0;
         }
     }
     // finer steps of height than the picture has, by looking around: far under water, where little is known, a little less far on land
@@ -103,6 +106,58 @@ static EarthMaps unpack() {
 }
 const EarthMaps& earthMaps() {
     static const EarthMaps m = unpack();
+    return m;
+}
+
+static EarthFine unpackFine() {
+    EarthFine m;
+    m.w = 8640, m.h = 4320;
+    const size_t row = m.w / 8;
+    m.bits.resize(row * m.h);
+    loosen(FINE_WET, FINE_WET_BYTES, m.bits.data(), m.bits.size());
+    for (size_t i = row; i < m.bits.size(); i++) m.bits[i] ^= m.bits[i - row];
+    std::vector<uint8_t> r(FINE_HEAD + 2 * (size_t)FINE_STEPS);
+    loosen(FINE_RIVERS, FINE_RIVERS_BYTES, r.data(), r.size());
+    m.gw = 1536, m.gh = 768; // 26 km wide at the equator: a river is never felt further than 9 km away
+    struct Bit {
+        uint32_t a, b;
+    };
+    std::vector<Bit> bits;
+    const int8_t *dx = (const int8_t*)&r[FINE_HEAD], *dy = dx + FINE_STEPS;
+    size_t at = 0;
+    for (size_t i = 0; i + 6 <= FINE_HEAD; i += 6) {
+        const int n = r[i] | r[i + 1] << 8;
+        int x = r[i + 2] | r[i + 3] << 8, y = r[i + 4] | r[i + 5] << 8;
+        for (int k = 0; k < n; k++, at++) {
+            const int x1 = x + dx[at], y1 = y + dy[at];
+            if (x >= 0 && x1 >= 0 && x < 65536 && x1 < 65536) bits.push_back({ (uint32_t)x | (uint32_t)std::min(y, 65535) << 16, (uint32_t)x1 | (uint32_t)std::min(y1, 65535) << 16 });
+            x = x1, y = y1;
+        }
+    }
+    auto cells = [&](const Bit& b, auto f) { // every cell it can be felt from
+        const float ax = (b.a & 65535) / 65536.0f, ay = (b.a >> 16) / 65536.0f, bx = (b.b & 65535) / 65536.0f, by = (b.b >> 16) / 65536.0f;
+        const float my = 9.0f / 20015, cs = std::max(.03f, std::min(sinf(ay * 3.14159265f), sinf(by * 3.14159265f))), mx = 9.0f / (40030 * cs);
+        const int x0 = (int)floorf((std::min(ax, bx) - mx) * m.gw), x1 = (int)floorf((std::max(ax, bx) + mx) * m.gw), y0 = std::max(0, (int)floorf((std::min(ay, by) - my) * m.gh)), y1 = std::min(m.gh - 1, (int)floorf((std::max(ay, by) + my) * m.gh));
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) f(((x % m.gw) + m.gw) % m.gw + y * m.gw);
+    };
+    std::vector<uint32_t> n((size_t)m.gw * m.gh, 0);
+    size_t all = 0;
+    for (const Bit& b : bits) cells(b, [&](int c) { n[c]++, all++; });
+    const size_t first = 2 + n.size() * 2;
+    m.riv.resize(first + all * 2);
+    m.riv[0] = m.gw, m.riv[1] = m.gh;
+    size_t to = first;
+    for (size_t c = 0; c < n.size(); c++) m.riv[2 + c * 2] = (uint32_t)to, m.riv[3 + c * 2] = 0, to += n[c] * 2;
+    for (const Bit& b : bits)
+        cells(b, [&](int c) {
+            const size_t k = m.riv[2 + c * 2] + m.riv[3 + c * 2]++ * 2;
+            m.riv[k] = b.a, m.riv[k + 1] = b.b;
+        });
+    return m;
+}
+const EarthFine& earthFine() {
+    static const EarthFine m = unpackFine();
     return m;
 }
 

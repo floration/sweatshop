@@ -575,10 +575,10 @@ static u32 vtxHash(const std::vector<Vtx>& v) {
     for (size_t i = 0; i < v.size() * sizeof(Vtx); i++) k = (k ^ b[i]) * 16777619u;
     return k;
 }
-static bool sound(const std::vector<Vtx>& v) {
+static bool sound(const std::vector<Vtx>& v, float most = 1000) {
     for (const Vtx& q : v)
         for (float x : q.p)
-            if (!(fabsf(x) < 1000)) return false;
+            if (!(fabsf(x) < most)) return false;
     return !v.empty() && v.size() % 3 == 0;
 }
 static void growChecks() {
@@ -624,7 +624,7 @@ static void growChecks() {
         if (!grow::parse(nm, back) || grow::nameOf(back) != nm || back.kind != q.kind || nm.size() > 400) names++;
         for (int f = 0; f < 2; f++) {
             grow::VtxP v = grow::growNow(back, f != 0);
-            if (!sound(*v)) {
+            if (!sound(*v, q.kind == grow::K_EARTH && grow::earthBig(q) ? 13500.0f : 1000.0f)) {
                 wrong++;
                 LOG("  broken: %s", nm.c_str());
             }
@@ -640,6 +640,11 @@ static void growChecks() {
     u32 h = vtxHash(*grow::vertsOf(id).hold);
     grow::shop().most = 1;
     for (int i = 1; i < 6; i++) grow::meshOf(grow::madeOf(grow::PRESETS[i]));
+    { // those may all have been there already
+        std::lock_guard<std::mutex> k(grow::shop().m);
+        grow::shop().clock++;
+        grow::trim();
+    }
     int before = grow::shop().regrown;
     bool same = vtxHash(*grow::vertsOf(id).hold) == h;
     CHECK(same && grow::shop().regrown > before, "a model that was let go comes back the same");

@@ -188,7 +188,15 @@ static std::shared_ptr<TileData> styledOf(const Scene& s, const std::shared_ptr<
     t->dressed = styleKey(s);
     return t;
 }
+static bool bigEarth(const Scene& s) { // it is the Earth, 1 to 1,000: there is no such thing as that in blocks
+    if (s.kind && s.asset)
+        for (const Piece& p : s.asset->pieces)
+            if (lib().m[p.mesh].big) return true;
+    return false;
+}
 static std::shared_ptr<TileData> shownOf(const Scene& s, const std::shared_ptr<TileData>& d, int tx, int tz) { // what is drawn of a tile
+    for (const Part& p : d->parts)
+        if (lib().m[p.mesh].big) return d;
     auto t = styledOf(s, d, tx, tz);
     return s.lay.block > 0 ? vox::tile(*t, s.lay.block) : t;
 }
@@ -1033,6 +1041,8 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
     memcpy(f.wx, wx, sizeof wx);
 }
 
+#include "planet.h"
+
 // Put one tile (at an offset) into the frame, leaving out what cannot be seen.
 static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& cut, float reach, int lines) {
     const ViewDesc& v = f.view;
@@ -1096,6 +1106,10 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
     for (size_t i = 0; i < l.in.size(); i++) {
         const Part& p = d.parts[i];
         if (cut.on && !cut.has(p.ax, p.az, p.ar * .8f)) continue;
+        if (lib().m[p.mesh].big && p.mat == MAT_MODEL) {
+            if (!bent) planet::add(planet::ballOf(p), f, lines);
+            continue;
+        }
         vec3 q = l.mid[i];
         q.x += ox;
         q.z += oz;
@@ -1216,6 +1230,10 @@ static Cam camFor(const Scene& s, const TileData* d) {
     bool hang = s.hang();
     float base = hang ? hangtown::CEIL : 0;
     if (s.kind) {
+        if (const planet::Ball b = planet::ballIn(d); b.on) { // from out in space, over the Atlantic
+            Cam c = { planet::placeAt(b, planet::dirOf(24, -48), 14500), 0, -PI / 2 + .02f, 1000, 0, 0 };
+            return c;
+        }
         vec3 lo = V(250, base - 5, 250), hi = V(262, base + 5, 262);
         if (d) objectBox(*d, lo, hi);
         const std::string nm = d && !d->parts.empty() ? lib().m[d->parts[0].mesh].name.substr(0, 9) : "", what = nm.size() == 9 ? nm.substr(5) : ""; // these have a face, and it looks to -z
@@ -1280,6 +1298,8 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
     f.walkZ = c.tz * TILE;
     f.time = time;
     f.view = viewOf(c.p, c.yaw, c.pitch, fov, aspect);
+    if (s.kind)
+        if (const planet::Ball b = planet::ballIn(d); b.on) planet::turnView(b, f.view); // down is toward its middle
     bool hang = s.hang(), bent = !s.kind && s.lay.mode == LAY_SURFACE, piece = !s.kind && s.lay.mode == LAY_PIECE;
     SkyR sky = s.sky;
     if (s.kind) { // an object is looked at with the sun behind you

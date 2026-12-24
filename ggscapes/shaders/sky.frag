@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
+#include "planet.glsl"
 layout(location=0) in vec3 dir;
 layout(location=1) in vec2 uv;
 layout(location=0) out vec4 o;
@@ -24,5 +25,6 @@ void main() {
         o.rgb = inSea(o.rgb, d, 1.0e5);
         if (path > 0.0 && v.sea.w < 1.5 && v.seaCut.w < 0.5) o.rgb = mix(o.rgb, air(d), haze(from));
     }
+    if (v.globe.w > 0.0) o.rgb = planetAir(d, -1.0, o.rgb, 18); // over the Earth, 1 to 1,000: all of space seen through its air
     if (v.st[2].z > 0.5) o.a = 0.0;
 }

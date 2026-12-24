@@ -81,6 +81,9 @@ if exist obj\repack (
   obj\pack.exe earth obj\earthsrc src\earthdata.inc || (echo BUILD FAILED: the maps of the Earth & exit /b 1)
   del /q obj\repack
 )
+if exist obj\refine del /q src\earthfine.inc obj\refine
+if not exist src\earthfine.inc if exist obj\earthsrc obj\pack.exe fine obj\earthsrc src\earthfine.inc
+if not exist src\earthfine.inc (echo BUILD FAILED: src\earthfine.inc is missing & exit /b 1)
 obj\pack.exe shaders src\spv\packed.inc || (echo BUILD FAILED: the shaders were not packed & exit /b 1)
 exit /b 0
 :unlock

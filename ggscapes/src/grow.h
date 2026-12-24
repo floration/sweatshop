@@ -1348,11 +1348,14 @@ static int list(const std::string& name, const VtxP& v) { // with the lock held
     d.grown = true;
     d.tiny = 0;
     d.earth = 0;
+    d.big = false;
     Made q;
     if (!name.compare(4, 7, ":earth/") && parse(name, q)) {
         const EarthIs e = earthIs(q);
         d.earth = e.code;
         d.mid = e.mid;
+        d.big = e.big;
+        d.tall = q.v[EA_TALL], d.cloudy = q.v[EA_CLOUDS];
     }
     d.gen++;
     if (s.data[id].v) s.held -= s.data[id].v->size();

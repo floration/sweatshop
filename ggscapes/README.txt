@@ -234,6 +234,24 @@ THE EARTH, 1 TO 100,000 (Objects, under "the Earth")
   Maps: Natural Earth and NASA, prepared by thematicmapping.org (github.com/turban/webgl-earth); ETOPO by NOAA and city
   lights by NASA, from github.com/matplotlib/basemap.
 
+THE EARTH, 1 TO 1,000 (Objects, under "the Earth")
+  The same Earth 12.742 km across: 1 m on it is 1 km. Everest is 8.85 m high, the clouds hang at 5 m and 10 m, and Fort
+  Worth to New York is a walk of 2.3 km. It is looked at by itself, and you can go from space down to 30 cm over a street.
+  Left drag      turns the globe                         Wheel            down to what is under the mouse, or back up
+  Right drag     looks around                            W A S D E Q      fly, Shift for faster
+  In the panel   where you are and how high; "go to" with 161 cities, peaks and sights (type part of a name); morning, noon,
+                 evening and night at the place where you are; names of places on or off
+  Close by there are fields, woods, dunes, streets and blocks, the towers of the nearest city, waves, and windows and street
+  lamps at night. Its knobs are those of the globe above, except its size, the stand and the cut; "without its water" lets
+  you walk the sea floor.
+  Measured  coasts (a point every 4.6 m), larger rivers, heights and colors (every 20 m and 10 m), the sea floor, clouds,
+            lights at night, 24 famous peaks at their true height, where the cities are
+  Made up   everything smaller: hills, fields, streets and houses, how rivers bend between their points, the steps of the
+            Grand Canyon. Most mountains besides the 24 are rounder and lower than they are.
+  It cannot be placed on a land or turned into blocks, and an exported model is a coarse globe without cities.
+  Coasts and rivers: GSHHG and WDBII by Paul Wessel and Walter H. F. Smith, under the LGPL, as they come with
+  github.com/matplotlib/basemap. src\earthfine.inc holds them, thinned out by tools\pack.cpp.
+
 SUNS, PLANETS AND MOONS
   Any sky, a set one too, has room for eight more besides its own sun. "+ sun", "+ planet" and "+ moon" are in
   the panel on the right, below the knobs of the sky; "Surprise me with a sky full" puts up a handful.
@@ -380,11 +398,12 @@ BUILDING
   ggscapes_prebuilt.exe. Shaders are embedded; with the Vulkan SDK's glslc around they are recompiled.
   tools\pack.cpp runs first and squeezes the shaders together. It also made src\earthdata.inc; to make that again, put the
   two repositories named under "the Earth" into obj\earthsrc\ (webgl-earth, basemap) and an empty file obj\repack.
+  The coasts and rivers in src\earthfine.inc are made again with an empty file obj\refine.
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
   roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth style circles, or all) and run build.bat. Log and pictures go to obj\test_results\.
-  "check" compares hangtown's ten districts with the game's own generator.
+  "earth models" is the Earth at 1 to 1,000. "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
   src\graph.h          the nodes: what each one does, and how a tile grows out of them
@@ -420,6 +439,8 @@ SOURCE
                        the ready-made ones; src\worldworks.h their five worlds
   src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
   src\growearth.h      the Earth; src\earth.cpp unpacks its maps and the shaders; shaders\globe.glsl draws its surface
+  src\planet.h         the Earth at 1 to 1,000: its ground, which squares of it are drawn, places and towns; src\flight.h getting
+                       about on it; shaders\planet.* and planetnear.glsl ground, sea, streets, clouds and air
   src\style.h          the stylizer: a finished tile in, a restyled one out; src\styles.inc the styles, one entry each;
                        src\growtoken.h and .inc the pieces they use; shaders\style.glsl and post.frag light and picture
   src\plants.h         the fixed plants, stones and shapes

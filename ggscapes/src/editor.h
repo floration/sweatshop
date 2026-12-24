@@ -82,13 +82,13 @@ bool App::groundAt(float x, float z, float& y, bool smooth_) {
     return true;
 }
 vec3 App::ray(float mx, float my) const {
-    ViewDesc v = viewOf(cam.p, cam.yaw, cam.pitch, 60, vpW / (float)vpH);
-    float a = ((mx - vpX) / vpW * 2 - 1) * v.tx, b = (1 - (my - vpY) / vpH * 2) * v.ty;
+    ViewDesc v = look_();
+    float a =((mx - vpX) / vpW * 2 - 1) * v.tx, b = (1 - (my - vpY) / vpH * 2) * v.ty;
     return norm(v.f + v.r * a + v.u * b);
 }
 bool App::onScreen(vec3 p, float& x, float& y) const {
-    ViewDesc v = viewOf(cam.p, cam.yaw, cam.pitch, 60, vpW / (float)vpH);
-    vec3 r = p - v.cam;
+    ViewDesc v = look_();
+    vec3 r =p - v.cam;
     float z = dot(r, v.f);
     if (z < .1f) return false;
     x = vpX + vpW * (.5f + .5f * dot(r, v.r) / (z * v.tx));
@@ -303,6 +303,8 @@ void App::placeOne(vec3 p) {
     float lx, lz;
     int tx, tz;
     if (!a || !tileAt(p.x, p.z, lx, lz, tx, tz)) return;
+    for (const Piece& q : a->pieces)
+        if (lib().m[q.mesh].big) return say("that Earth is 12.7 km across: look at it by itself, or put the one 1 to 100,000 here");
     Placed q = { a, lx, placeUp, lz, placeTurn * PI / 180, placeSize, V(placeC[0], placeC[1], placeC[2]) };
     u32 r = hash2((int)(lx * 64), (int)(lz * 64), 901 + placeN++) | 1;
     if (placeSpin) q.yaw = rnd01(r) * 2 * PI;
@@ -445,6 +447,7 @@ bool App::useTool(const Input& in, bool inside, float dt) {
         axis = -1;
     }
     hover = false;
+    if (bigEarth(s)) return false; // it is turned with the left button, not dragged about
     if (s.kind) return s.asset ? shapeTool(in, inside) : false;
     if (orbTool(in, inside)) return true;
     if (tool == T_LOOK || !canEdit()) return false;
@@ -586,6 +589,7 @@ template <class F> void App::editGraph(F f, bool grows) {
 void App::marks() {
     orbMarks();
     if (s.kind) {
+        if (bigEarth(s)) return;
         if (s.asset && piece >= 0 && piece < (int)s.asset->pieces.size()) {
             Live* l = at(0, 0);
             for (size_t i = 0; l && i < l->d->parts.size() && i < l->d->owner.size(); i++) {
@@ -1485,11 +1489,17 @@ void App::orbRows(float x, float& y, float w1) {
 // ---- objects of your own
 void App::openAsset(AssetP a, const std::string& file) {
     grow::Made m;
-    const bool globe = !a->pieces.empty() && grow::parse(lib().m[a->pieces[0].mesh].name, m) && m.kind == grow::K_EARTH && m.v[grow::EA_STAND] < .5f;
+    const bool globe = !a->pieces.empty() && grow::parse(lib().m[a->pieces[0].mesh].name, m) && m.kind == grow::K_EARTH && (m.v[grow::EA_STAND] < .5f || grow::earthBig(m));
     if (autoSky && globe != inSpace) { // the Earth is looked at from space, and what comes after it is not
-        if (globe) skyBefore = s.sky, s.sky = earthSky();
+        if (globe) skyBefore = s.sky, s.sky = earthSky(), orb = -1;
         else s.sky = skyBefore;
         inSpace = globe;
+    }
+    trip.on = false;
+    if (globe && autoSky && grow::earthBig(m) && a->pieces.size() == 1) { // the sun where it lights what one sees first
+        TileData t;
+        makeAsset(*a, false, t);
+        sunOver(planet::ballIn(&t), 12, -78);
     }
     s.kind = 1;
     s.asset = a;
@@ -1524,7 +1534,8 @@ bool App::growRows(float x, float& y, float w1, Piece& q) {
     const grow::Kind& kd = grow::KINDS[g.kind];
     const grow::Preset& first = grow::firstOf(g.kind);
     y += 13 * K;
-    ui.wrap(x, y, w1, kd.about, SMALL, SOFT, 14 * K);
+    const bool big = g.kind == grow::K_EARTH && grow::earthBig(g);
+    ui.wrap(x, y, w1, big ? "The Earth from measured maps: 12.742 km across, 1 to 1,000. Everest is 8.85 m high on it, the deepest sea 11 m deep. What the maps are too coarse for is made up." : kd.about, SMALL, SOFT, 14 * K);
     y -= 6 * K;
     if (!knobRows(x, y, w1, g, false)) return false;
     bool fresh;
@@ -1545,8 +1556,11 @@ bool App::knobRows(float x, float& y, float w1, grow::Made& g, bool land) { // l
     for (int i = 0; i < kd.n; i++) {
         const grow::Knob& a = kd.k[i];
         if (land && (i == grow::RD_LEN || i == grow::RD_BEND)) continue;
+        const bool big = g.kind == grow::K_EARTH && grow::earthBig(g); // 1 to 1,000: see earthOf
+        if (big && (i == grow::EA_BIG || i == grow::EA_STAND)) continue;
+        if (big && i == grow::EA_SHOW) g.v[i] = tmin(g.v[i], 1.0f);
         if (a.group) ui.heading(x, y, w1, a.group);
-        d |= ui.slider(std::string("g") + kd.id + std::to_string(i), x, y, w1, a.name, g.v[i], a.lo, a.hi, a.step, first.v[i], a.words);
+        d |= ui.slider(std::string("g") + kd.id + std::to_string(i), x, y, w1, a.name, g.v[i], a.lo, big && i == grow::EA_SHOW ? 1.0f : a.hi, a.step, first.v[i], a.words);
     }
     ui.heading(x, y, w1, "colors");
     grow::Made was = grow::madeOf(first);
@@ -1626,6 +1640,8 @@ void App::shapeRows(float x, float& y, float w1) {
     y += 10 * K;
     if (ui.field("aname", x, y, w1, 26 * K, nm, "a name for it")) editAsset([&](Asset& a) { a.name = cleanName(nm); });
     y += 34 * K;
+    if (bigEarth(s)) earthRows(x, y, w1);
+    else {
     static const char* const G[3] = { "Move", "Turn", "Stretch" };
     int m = ui.segments("gizmo", x, y, w1, 24 * K, G, 3, gizmo);
     if (m >= 0) gizmo = m;
@@ -1634,6 +1650,7 @@ void App::shapeRows(float x, float& y, float w1) {
     ui.toggle("hangs", x, y, w1, "show it hanging", s.objHang) ? (changed(), reframe = true) : false;
     ui.toggle("grid", x, y, w1, "grid in meters", grid);
     blockRows(x, y, w1);
+    }
     int n = (int)s.asset->pieces.size();
     if (piece >= n) piece = -1;
     if (piece >= 0) {
@@ -1738,7 +1755,7 @@ void App::shapeRows(float x, float& y, float w1) {
     }
     if (ui.button("ladd", x, y, w1, 24 * K, "Add a light")) editAsset([](Asset& a) { a.lamps.push_back(V(0, 2, 0)); });
     y += 34 * K;
-    if (ui.button("toland", x, y, w1, 24 * K, "Put it into the land")) {
+    if (!bigEarth(s) && ui.button("toland", x, y, w1, 24 * K, "Put it into the land")) {
         if (assetFile.empty()) saveAsset();
         for (size_t i = mine.size(); i-- > 0;)
             if (mine[i]->name == s.asset->name) mine[i] = s.asset;
@@ -1807,7 +1824,7 @@ bool App::overlay() { // true: the mouse is on one of the buttons
         }
     }
     roadDots();
-    if (s.kind && s.asset && piece >= 0 && piece < (int)s.asset->pieces.size()) {
+    if (s.kind && s.asset && piece >= 0 && piece < (int)s.asset->pieces.size() && !bigEarth(s)) {
         static const Col AX[3] = { hex(0xC23B2E), hex(0x3F8F3F), hex(0x2F6FC0) };
         Xf m = pieceFrame();
         float L = gizmoSize(), x0, y0, x1, y1;

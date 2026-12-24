@@ -3,6 +3,7 @@
 //   pack earth source_folder out.inc turns measured maps of the Earth into four small pictures (see earth.h). Only needed once: the result
 //                                    is kept in src\. Sources: elevation, water, land and clouds from turban/webgl-earth (Natural Earth
 //                                    and NASA), sea floor from ETOPO20 (NOAA) and city lights (NASA) from matplotlib/basemap
+//   pack fine source_folder out.inc  coasts and rivers for the Earth, 1 to 1,000, from the same place
 #include <windows.h>
 #include <wincodec.h>
 #include <math.h>
@@ -58,6 +59,12 @@ static const u32 S12[] =
 static const u32 S13[] =
 #include "../src/spv/ui.frag.inc"
 ;
+static const u32 S14[] =
+#include "../src/spv/planet.vert.inc"
+;
+static const u32 S15[] =
+#include "../src/spv/planet.frag.inc"
+;
 
 static void die(const char* what) {
     printf("pack: %s\n", what);
@@ -95,13 +102,13 @@ static int shaders(const char* out) {
     static const struct {
         const u32* p;
         size_t n;
-    } ALL[14] = { { S0, sizeof S0 }, { S1, sizeof S1 }, { S2, sizeof S2 }, { S3, sizeof S3 }, { S4, sizeof S4 }, { S5, sizeof S5 }, { S6, sizeof S6 }, { S7, sizeof S7 }, { S8, sizeof S8 }, { S9, sizeof S9 }, { S10, sizeof S10 }, { S11, sizeof S11 }, { S12, sizeof S12 }, { S13, sizeof S13 } };
+    } ALL[16] = { { S0, sizeof S0 }, { S1, sizeof S1 }, { S2, sizeof S2 }, { S3, sizeof S3 }, { S4, sizeof S4 }, { S5, sizeof S5 }, { S6, sizeof S6 }, { S7, sizeof S7 }, { S8, sizeof S8 }, { S9, sizeof S9 }, { S10, sizeof S10 }, { S11, sizeof S11 }, { S12, sizeof S12 }, { S13, sizeof S13 }, { S14, sizeof S14 }, { S15, sizeof S15 } };
     std::vector<u8> raw;
     for (auto& a : ALL) raw.insert(raw.end(), (const u8*)a.p, (const u8*)a.p + a.n);
     const std::vector<u8> tight = squeezed(raw);
     FILE* f = fopen(out, "wb");
     if (!f) die("cannot write");
-    fprintf(f, "static const uint32_t SHADER_SIZE[14] = {");
+    fprintf(f, "static const uint32_t SHADER_SIZE[16] = {");
     for (auto& a : ALL) fprintf(f, "%u,", (u32)a.n);
     fprintf(f, "};\n");
     put(f, "SHADERS", tight);
@@ -364,10 +371,9 @@ static int earth(const std::string& from, const char* out) {
             glow.p[i] = (u8)std::min(255.0f, l / ((x1 - x0) * (y1 - y0)));
         }
     printf("  from %.0f to %.0f m, clouds from channel %d\n", lo, hi, ch);
-    // Where there is water is kept exactly, one bit for each point; its color is not needed. The colors of the land are drawn out under it, so
+    // Where there is water comes from the fine coasts (see below); its color is not needed. The colors of the land are drawn out under it, so
     // that nothing blue runs into the coast, and are kept apart from how light it is: they change slowly and can do with a small picture
     const int BW = land.w, BH = land.h;
-    std::vector<u8> bits((size_t)BW / 8 * BH);
     struct Lvl {
         int w, h;
         std::vector<float> c; // r g b, how much there is
@@ -380,7 +386,6 @@ static int earth(const std::string& from, const char* out) {
     };
     for (int y = 0; y < BH; y++)
         for (int x = 0; x < BW; x++) {
-            if (blue(x, y) > 127) bits[((size_t)y * BW + x) / 8] |= 1 << (x & 7);
             const bool dry = blue(x, y) <= 0 && blue(x - 1, y) <= 60 && blue(x + 1, y) <= 60 && blue(x, y - 1) <= 60 && blue(x, y + 1) <= 60;
             float* o = &lv[0].c[((size_t)y * BW + x) * 4];
             for (int i = 0; i < 3; i++) o[i] = dry ? land.p[((size_t)y * BW + x) * 3 + i] : 0;
@@ -428,13 +433,9 @@ static int earth(const std::string& from, const char* out) {
             sum[t] += (o[2] - l) * .564334f, sum[t + (size_t)TW * TH] += (o[0] - l) * .713267f;
         }
     for (size_t i = 0; i < sum.size(); i++) tone.p[i] = (u8)std::min(255.0f, std::max(0.0f, sum[i] / (D * D) + 128.5f));
-    for (size_t i = bits.size(); i-- > (size_t)BW / 8;) bits[i] ^= bits[i - BW / 8]; // only what changes from line to line
-    bits = squeezed(bits);
-    printf("  water: %u bytes\n", (u32)bits.size());
     FILE* f = fopen(out, "wb");
     if (!f) die("cannot write");
-    fprintf(f, "// Made by tools\\pack.cpp out of Natural Earth, NASA and NOAA maps, which are in the public domain. Five .jpg files and a squeezed one\n");
-    put(f, "EARTH_WET", bits);
+    fprintf(f, "// Made by tools\\pack.cpp out of Natural Earth, NASA and NOAA maps, which are in the public domain. Five .jpg files\n");
     put(f, "EARTH_LAND", fit("land", light, 420000));
     put(f, "EARTH_TONE", fit("its colors", tone, 60000));
     put(f, "EARTH_HIGH", fit("heights", high, 170000));
@@ -443,7 +444,71 @@ static int earth(const std::string& from, const char* out) {
     fclose(f);
     return 0;
 }
+// ---- for the Earth, 1 to 1,000: where there is water, 2.5 minutes of arc to a point, and the rivers as lines
+static int fine(const std::string& from, const char* out) {
+    printf("Packing coasts and rivers\n");
+    const std::string a = from + "\\basemap\\data\\basemap_data\\src\\mpl_toolkits\\basemap_data\\";
+    const int W = 8640, H = 4320;
+    const std::string mask = gunzip(a + "lsmask_2.5min_f.bin");
+    if (mask.size() != (size_t)W * H) die("the coasts are not what they should be");
+    std::vector<u8> bits((size_t)W / 8 * H);
+    size_t sea = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const int q = mask[(size_t)(H - 1 - y) * W + x]; // it begins in the south
+            if (q == 0 || q == 2) bits[((size_t)y * W + x) / 8] |= 1 << (x & 7), sea++;
+        }
+    for (size_t i = bits.size(); i-- > (size_t)W / 8;) bits[i] ^= bits[i - W / 8];
+    bits = squeezed(bits);
+    printf("  coasts: %.1f%% water, %u bytes\n", sea * 100.0 / W / H, (u32)bits.size());
+    FILE* m = fopen((a + "riversmeta_l.dat").c_str(), "rb");
+    FILE* d = fopen((a + "rivers_l.dat").c_str(), "rb");
+    if (!m || !d) die("no rivers");
+    std::vector<u8> head, dx, dy; // for each line: how many steps, where it starts. Then the steps, in 1/65536 of the way round and of half of it
+    auto two = [&](int q) { head.push_back((u8)q), head.push_back((u8)(q >> 8)); };
+    char ln[400];
+    int lines = 0, dots = 0;
+    while (fgets(ln, sizeof ln, m)) {
+        float typ, area, s, n;
+        int many, at, bytes;
+        if (sscanf(ln, "%f %f %d %f %f %d %d", &typ, &area, &many, &s, &n, &at, &bytes) != 7 || many < 2 || bytes != many * 8) continue;
+        std::vector<float> p((size_t)many * 2);
+        fseek(d, at, SEEK_SET);
+        if (fread(p.data(), 8, many, d) != (size_t)many) die("the rivers end too soon");
+        std::vector<int> x, y;
+        for (int i = 0; i < many; i++) {
+            const int u = (int)floorf((p[i * 2] + 180) / 360 * 65536 + .5f), v = (int)floorf((90 - p[i * 2 + 1]) / 180 * 65536 + .5f);
+            if (!x.empty() && i + 1 < many && abs(u - x.back()) + abs(v - y.back()) < 14) continue; // closer than one sees
+            if (!x.empty()) {
+                const int k = std::max(1, (std::max(abs(u - x.back()), abs(v - y.back())) + 126) / 127), x0 = x.back(), y0 = y.back();
+                for (int j = 1; j < k; j++) x.push_back(x0 + (u - x0) * j / k), y.push_back(y0 + (v - y0) * j / k);
+            }
+            x.push_back(u), y.push_back(v);
+        }
+        int far_ = 0;
+        for (size_t i = 1; i < x.size(); i++) far_ += std::max(abs(x[i] - x[i - 1]), abs(y[i] - y[i - 1]) / 2);
+        if (far_ < 90) continue; // brooks: less than 55 km
+        two((int)x.size() - 1), two(x[0]), two(y[0]);
+        for (size_t i = 1; i < x.size(); i++) dx.push_back((u8)(x[i] - x[i - 1])), dy.push_back((u8)(y[i] - y[i - 1]));
+        lines++, dots += (int)x.size();
+    }
+    fclose(m), fclose(d);
+    const u32 nh = (u32)head.size(), nd = (u32)dx.size();
+    head.insert(head.end(), dx.begin(), dx.end());
+    head.insert(head.end(), dy.begin(), dy.end());
+    const std::vector<u8> riv = squeezed(head);
+    printf("  rivers: %d lines, %d points, %u bytes\n", lines, dots, (u32)riv.size());
+    FILE* f = fopen(out, "wb");
+    if (!f) die("cannot write");
+    fprintf(f, "// Made by tools\\pack.cpp out of GSHHG coasts and WDBII rivers (Wessel and Smith, LGPL), as they come with matplotlib/basemap\n");
+    put(f, "FINE_WET", bits);
+    fprintf(f, "static const uint32_t FINE_HEAD = %u, FINE_STEPS = %u;\n", nh, nd);
+    put(f, "FINE_RIVERS", riv);
+    fclose(f);
+    return 0;
+}
 int main(int n, char** v) {
+    if (n == 4 && !strcmp(v[1], "fine")) return fine(v[2], v[3]);
     if (n == 3 && !strcmp(v[1], "shaders")) return shaders(v[2]);
     if (n == 4 && !strcmp(v[1], "earth")) return earth(v[2], v[3]);
     return 1;

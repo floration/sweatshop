@@ -26,6 +26,8 @@ struct MeshDef {
     int earth = 0;      // it is a globe that the shader draws from the maps in earth.h: which one, see growearth.h
     float mid = 0;      // and how high its middle is
     u32 gen = 0;        // counts up when the number gets a new model
+    bool big = false;   // the Earth, 1 to 1,000: planet.h draws it
+    float tall = 1, cloudy = 0;
 };
 struct Library {
     std::vector<Vtx> v;

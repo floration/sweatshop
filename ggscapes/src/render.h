@@ -50,6 +50,11 @@ struct FrameDesc {
     std::vector<TileDraw> tiles;
     std::vector<u64> seen; // for each of them: which of its 8 x 8 parts are in sight. Only for blocks
     std::vector<FxV> fx;
+    struct Globe { // the Earth, 1 to 1,000: planet.h
+        bool on = false;
+        float v[8][4] = {};
+        std::vector<Inst> sq; // the squares it is made of this time
+    } globe;
     void add(int mesh, const Inst& q) {
         if (mesh >= (int)inst.size()) inst.resize(mesh + 1); // grown since this frame began
         inst[mesh].push_back(q);
@@ -61,6 +66,9 @@ struct FrameDesc {
         tiles.clear();
         seen.clear();
         fx.clear();
+        globe.on = false;
+        memset(globe.v, 0, sizeof globe.v);
+        globe.sq.clear();
         equirect = bright = false;
         memset(cave, 0, sizeof cave);
         memset(sea, 0, sizeof sea);
@@ -183,7 +191,7 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4], globe[8][4];
     };
     static const size_t INFO = (size_t)GW * GW * 12; // bytes for each tile in caves: see deep.glsl
     VkInstance inst;
@@ -206,10 +214,10 @@ struct Renderer {
     VkFence fence[FIF];
     VkSemaphore semAcq[FIF];
     int fr;
-    Buf ubo[RES], instb[RES], dyn[RES], verts, extra, index, heights, caves, readback;
+    Buf ubo[RES], instb[RES], dyn[RES], verts, extra, index, heights, caves, readback, square, rivers;
     u32 extraN, nIndex;
-    Img final_, atlas, font, hdr, earth[2]; // the last: the maps in earth.h, once somebody looks at the Earth
-    bool earthOn;
+    Img final_, atlas, font, hdr, earth[3]; // the last: the maps in earth.h, once somebody looks at the Earth
+    bool earthOn, fineOn;
     float hdrMips;
     Target view, thumb;
     VkDescriptorSetLayout dslScene, dslTex;
@@ -217,7 +225,8 @@ struct Renderer {
     VkDescriptorSet dsScene[RES], dsUi;
     VkPipelineLayout plScene, plPost, plUi;
     VkSampler nearest, linear, repeat;
-    VkPipeline pSky, pGround, pBlocks, pBlockWater, pClear, pBlockClear, pMesh, pFx, pPost, pUi;
+    VkPipeline pSky, pGround, pBlocks, pBlockWater, pClear, pBlockClear, pMesh, pFx, pPost, pUi, pPlanet;
+    static const int SIDE = 35, SQUARE = 34 * 34 * 6; // corners along a square of the Earth with its skirt
     u32 drawnInst, drawnTris;
     struct Held { // a grown model on the card
         u32 first, count, gen, frame;
@@ -231,6 +240,10 @@ struct Renderer {
     // Bring the grown models a frame shows onto the card. To be called before anything of the frame is recorded.
     void fetch(const FrameDesc& f) {
         frameNo++;
+        if (f.globe.on) {
+            if (!earthOn) setEarth();
+            if (!fineOn) setFine();
+        }
         if (held.size() < lib().m.size()) held.resize(lib().m.size());
         struct New {
             int mesh;
@@ -640,22 +653,24 @@ struct Renderer {
             VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
         }
         const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        VkDescriptorSetLayoutBinding b[7] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
+        VkDescriptorSetLayoutBinding b[9] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
                                               { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
                                               { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
-                                              { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
+                                              { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
+                                              { 7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
+                                              { 8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dl.bindingCount = 7;
+        dl.bindingCount = 9;
         dl.pBindings = b;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         VkDescriptorSetLayoutBinding tb[2] = { { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 }, { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
         dl.bindingCount = 2;
         dl.pBindings = tb;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTex));
-        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 3 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES * 3 + 6 } };
+        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES * 4 + 6 } };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         dp.maxSets = RES + 3;
         dp.poolSizeCount = 3;
@@ -687,6 +702,7 @@ struct Renderer {
         pMesh = makePipe(SPV(SH_MESH_V), SPV(SH_MESH_F), plScene, true, true, false, 1);
         pFx = makePipe(SPV(SH_FX_V), SPV(SH_FX_F), plScene, true, false, true, 2);
         pPost = makePipe(SPV(SH_POST_V), SPV(SH_POST_F), plPost, false, false, false, 0);
+        pPlanet = makePipe(SPV(SH_PLANET_V), SPV(SH_PLANET_F), plScene, true, true, false, 0);
         pUi = makePipe(SPV(SH_UI_V), SPV(SH_UI_F), plUi, false, false, true, 3);
 #undef SPV
         for (int i = 0; i < RES; i++) {
@@ -706,6 +722,15 @@ struct Renderer {
             }
         nIndex = (u32)ix.size();
         upload(index, ix.data(), ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        ix.clear();
+        for (int z = 0; z < SIDE - 1; z++)
+            for (int x = 0; x < SIDE - 1; x++) {
+                u32 a = z * SIDE + x, t[6] = { a, a + 1, a + SIDE, a + 1, a + SIDE + 1, a + SIDE };
+                ix.insert(ix.end(), t, t + 6);
+            }
+        upload(square, ix.data(), ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        const u32 none[4] = { 1, 1, 4, 0 };
+        upload(rivers, none, sizeof none, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         heights = makeBuf((VkDeviceSize)SLOTS * 2 * GW * GW * sizeof(GroundV), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); // the second half: roofs of caves
         caves = makeBuf((VkDeviceSize)SLOTS * INFO, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, false, true);
         atlas = makeImg(ATLAS_W, ATLAS_H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -752,10 +777,51 @@ struct Renderer {
     void setEarth() {
         const EarthMaps& e = earthMaps();
         VKC(vkDeviceWaitIdle(dev));
-        for (Img& m : earth) freeImg(m);
+        for (int i = 0; i < 2; i++) freeImg(earth[i]);
         earth[0] = makeMap(e.look, e.w, e.h);
         earth[1] = makeMap(e.lay, e.w2, e.h2);
         earthOn = true;
+        sceneSets();
+    }
+    void setFine() { // coasts and rivers for the Earth, 1 to 1,000
+        const EarthFine& e = earthFine();
+        VKC(vkDeviceWaitIdle(dev));
+        std::vector<u8> px((size_t)e.w * e.h);
+        px.reserve(px.size() * 4 / 3 + 64);
+        for (int y = 0; y < e.h; y++) { // a little blurred, or the coast would go up and down in steps
+            const size_t row = e.w / 8;
+            const u8 *a = &e.bits[tmax(0, y - 1) * row], *b = &e.bits[y * row], *c = &e.bits[tmin(e.h - 1, y + 1) * row];
+            auto col = [&](int x) { return (a[x / 8] >> (x & 7) & 1) + 6 * (b[x / 8] >> (x & 7) & 1) + (c[x / 8] >> (x & 7) & 1); };
+            int l = col(e.w - 1), m = col(0);
+            for (int x = 0; x < e.w; x++) {
+                const int n = col(x + 1 < e.w ? x + 1 : 0);
+                px[(size_t)y * e.w + x] = (u8)(((l + 6 * m + n) * 255 + 32) / 64);
+                l = m, m = n;
+            }
+        }
+        std::vector<VkBufferImageCopy> regs;
+        size_t at = 0;
+        for (int w = e.w, h = e.h;;) {
+            regs.push_back(region(at, (int)regs.size(), w, h));
+            if (w == 1 && h == 1) break;
+            const int nw = tmax(1, w / 2), nh = tmax(1, h / 2);
+            size_t to = (px.size() + 3) & ~(size_t)3; // where a picture starts has to be a multiple of 4
+            px.resize(to + (size_t)nw * nh);
+            for (int y = 0; y < nh; y++) {
+                const u8 *a = &px[at + (size_t)tmin(y * 2, h - 1) * w], *b = &px[at + (size_t)tmin(y * 2 + 1, h - 1) * w];
+                for (int x = 0; x < nw; x++) {
+                    const int i = tmin(x * 2, w - 1), j = tmin(x * 2 + 1, w - 1);
+                    px[to + (size_t)y * nw + x] = (u8)((a[i] + a[j] + b[i] + b[j] + 2) / 4);
+                }
+            }
+            at = to, w = nw, h = nh;
+        }
+        freeImg(earth[2]);
+        earth[2] = makeImg(e.w, e.h, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, (int)regs.size());
+        fillImg(earth[2], px.data(), px.size(), regs);
+        freeBuf(rivers);
+        upload(rivers, e.riv.data(), e.riv.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        fineOn = true;
         sceneSets();
     }
     VkDescriptorSet newSet(VkDescriptorSetLayout l) {
@@ -790,18 +856,18 @@ struct Renderer {
     }
     void sceneSets() {
         for (int i = 0; i < RES; i++) {
-            VkDescriptorBufferInfo bi[4] = { { ubo[i].b, 0, VK_WHOLE_SIZE }, { instb[i].b, 0, VK_WHOLE_SIZE }, { heights.b, 0, VK_WHOLE_SIZE }, { caves.b, 0, VK_WHOLE_SIZE } };
-            for (int k = 0; k < 4; k++) {
+            VkDescriptorBufferInfo bi[5] = { { ubo[i].b, 0, VK_WHOLE_SIZE }, { instb[i].b, 0, VK_WHOLE_SIZE }, { heights.b, 0, VK_WHOLE_SIZE }, { caves.b, 0, VK_WHOLE_SIZE }, { rivers.b, 0, VK_WHOLE_SIZE } };
+            for (int k = 0; k < 5; k++) {
                 VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
                 w.dstSet = dsScene[i];
-                w.dstBinding = k < 3 ? k : 4;
+                w.dstBinding = k < 3 ? k : k == 3 ? 4 : 8;
                 w.descriptorCount = 1;
                 w.descriptorType = k ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
                 w.pBufferInfo = &bi[k];
                 vkUpdateDescriptorSets(dev, 1, &w, 0, 0);
             }
             setTex(dsScene[i], 3, hdr.v, repeat);
-            for (int k = 0; k < 2; k++) setTex(dsScene[i], 5 + k, earth[k].v, repeat);
+            for (int k = 0; k < 3; k++) setTex(dsScene[i], 5 + k, earth[k].v, repeat);
         }
     }
     void setSlot(int s, const GroundV* g) { memcpy(heights.p + (size_t)s * GW * GW * sizeof(GroundV), g, GW * GW * sizeof(GroundV)); }
@@ -958,6 +1024,7 @@ struct Renderer {
         memcpy(u.slots, f.slots, sizeof u.slots);
         memcpy(u.st, f.st, sizeof u.st);
         memcpy(u.rock, f.rock, sizeof u.rock);
+        if (f.globe.on) memcpy(u.globe, f.globe.v, sizeof u.globe);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {
@@ -1019,6 +1086,17 @@ struct Renderer {
             vkCmdDraw(c, count, n, first, at);
             at += n;
             drawnTris += count / 3 * n;
+        }
+        if (f.globe.on) {
+            const u32 n = tmin((u32)f.globe.sq.size(), MAX_INST - at);
+            if (n) {
+                memcpy((void*)(ip + at), f.globe.sq.data(), n * sizeof(Inst));
+                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPlanet);
+                vkCmdBindIndexBuffer(c, square.b, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(c, SQUARE, n, 0, 0, at);
+                at += n;
+                drawnTris += SQUARE / 3 * n;
+            }
         }
         drawnInst = at;
         vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);

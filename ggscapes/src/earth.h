@@ -16,9 +16,20 @@ static inline float earthKm(float v) { // 0 to 255 as kilometers over the sea: f
     v -= 100;
     return v > 0 ? v * v / 24025 * 8.85f : -v * v / 10000 * 11;
 }
+struct EarthFine { // for the Earth, 1 to 1,000: coasts 2.5 minutes of arc to a point, and rivers
+    int w = 0, h = 0;          // 8640 x 4320, 4.6 km to a point
+    std::vector<uint8_t> bits; // one for each point: whether it is water
+    int gw = 1, gh = 1;        // the rivers are sorted into a grid
+    std::vector<uint32_t> riv; // gw, gh, then for each cell where its pieces begin and how many there are, then the pieces: from, to. Each point is x | y << 16, in 1/65536 of the map
+    bool wet(int x, int y) const { // x goes round
+        x = ((x % w) + w) % w, y = y < 0 ? 0 : y >= h ? h - 1 : y;
+        return bits[((size_t)y * w + x) / 8] >> (x & 7) & 1;
+    }
+};
+const EarthFine& earthFine();
 struct ShaderCode {
     const uint32_t* p;
     size_t bytes;
 };
-enum { SH_SKY_V, SH_SKY_F, SH_TERRAIN_V, SH_TERRAIN_F, SH_VOXEL_V, SH_VOXEL_F, SH_MESH_V, SH_MESH_F, SH_FX_V, SH_FX_F, SH_POST_V, SH_POST_F, SH_UI_V, SH_UI_F, SH_COUNT }; // as in tools\pack.cpp
+enum { SH_SKY_V, SH_SKY_F, SH_TERRAIN_V, SH_TERRAIN_F, SH_VOXEL_V, SH_VOXEL_F, SH_MESH_V, SH_MESH_F, SH_FX_V, SH_FX_F, SH_POST_V, SH_POST_F, SH_UI_V, SH_UI_F, SH_PLANET_V, SH_PLANET_F, SH_COUNT }; // as in tools\pack.cpp
 ShaderCode shaderCode(int i);
