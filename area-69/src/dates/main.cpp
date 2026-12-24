@@ -41,10 +41,10 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ERASEBKGND: return 1;
     case WM_LBUTTONDOWN: toPicture(x, y); IN_.x = x; IN_.y = y; IN_.down = IN_.press = true; SetCapture(h); return 0;
     case WM_LBUTTONUP: toPicture(x, y); IN_.x = x; IN_.y = y; IN_.down = false; IN_.rel = true; ReleaseCapture(); return 0;
-    case WM_RBUTTONDOWN: drop(); return 0;
+    case WM_RBUTTONDOWN: drop(); peek = false; return 0;
     case WM_MOUSEMOVE: toPicture(x, y); IN_.x = x; IN_.y = y; return 0;
     case WM_SYSKEYDOWN: if (w == VK_RETURN) { toggleFull(); return 0; } break;
-    case WM_KEYDOWN: if (l & 1 << 30) return 0; if (w == VK_F11) toggleFull(); else if (w == VK_ESCAPE && full && sel < 0) toggleFull(); else if (w == 'M') volMusic = volMusic > 0 ? 0.f : .35f; else IN_.key = (int)w; return 0;
+    case WM_KEYDOWN: if (l & 1 << 30) return 0; if (w == VK_F11) toggleFull(); else if (w == VK_ESCAPE && full && sel < 0 && !peek) toggleFull(); else if (w == 'M') volMusic = volMusic > 0 ? 0.f : .35f; else IN_.key = (int)w; return 0;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(LoadCursor(0, anyHot ? IDC_HAND : IDC_ARROW)); return TRUE; } break;
   }
   return DefWindowProcA(h, m, w, l);

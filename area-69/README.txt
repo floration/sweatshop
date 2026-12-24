@@ -53,7 +53,8 @@ DATES (work in progress, its own program for now)
   ARGUMENT, JOKE  does its thing once and is used up
   Deploy happens when a card is played, Death when it reaches 0, Round start and Round end every round (nothing starts
   in round 1). Effects go off like you read a page: top row first, left to right. The draw pile is never random, point
-  at it to see what is coming. Ring the bell to end the round. The goal is checked at the end of every round.
+  at it to see what is coming, click it (or press D) to spread it out: every card in the order you will draw it, the round it
+  comes in, and which ones come too late unless something pulls them out. Ring the bell to end the round. The goal is checked at the end of every round.
 
   Click or drag a card, then a place in a row (the others make room), then a target. Before you click, the table shows
   what the click does.
@@ -64,17 +65,19 @@ DATES (work in progress, its own program for now)
   Tally       the green pebble on some cards with a clock: how hard it will go off. It changes with what happens until then.
   Passing     cards that push past others do more damage the more cards they pass.
   Next to     directly to the left or right in the same row.
+  Pulling     Speaking Of, Receipts, Funny Story, Cheat Sheet and Afterthought take a card out of the draw pile early: the next
+              talking point, argument or joke, any one you like, or the last one. The rest of the pile keeps its order.
   Growing     Little Crush doubles at the end of every round, Old Grudge hits and gets 1 stronger, Inside Joke doubles any card,
               The Long Game hits a whole row after 3 rounds with whatever number it has by then. No number goes over 99.
 
-  Space  end the round     Z  undo     R  restart     H  stuck? says if it can still be won, and which card is next
+  Space  end the round     D  draw pile     Z  undo     R  restart     H  stuck? says if it can still be won, and which card is next
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
   src/dates/puzzles.h   54 dates, three each                src/dates/table.h   the table and the mouse
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
-  tools/props.py        the 49 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
+  tools/props.py        the 54 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
   tools/table.py        the room, the table, the frames. Packs everything into assets/dates.bin and writes the camera and
                         every place on the table to src/dates/board.h. blender -b -P tools/table.py [-- draft] [-- ui scene pack]
                         (ui badges: only the clock and the tally, scene beads: only the date buttons)

@@ -9,7 +9,8 @@ enum { C_FOLLOW, C_STORY, C_COMPLIMENT, C_HOTTAKE, C_RANT, C_NAMEDROP, C_OVERSHA
        C_WEATHER, C_BAGGAGE, C_EX, C_PHONE, C_SILENCE, C_WALLS, C_LOADED, C_BILL, C_NEEDY, C_DOG,
        C_EXCUSE, C_ELEPHANT, C_SWEEPING, C_SLOWBURN, C_SAVEDATE, C_CUT, C_HOLD, C_SCORE, C_BUTTERFLIES, C_WHITELIE, C_COLDFEET,
        C_CHEMISTRY, C_INSYNC, C_WINGMAN, C_TRIANGLE, C_PEEVE, C_THERAPY, C_CHEESY,
-       C_CRUSH, C_GRUDGE, C_INSIDE, C_LONGGAME, C_COUNT };
+       C_CRUSH, C_GRUDGE, C_INSIDE, C_LONGGAME,
+       C_SPEAKING, C_RECEIPTS, C_FUNNY, C_CHEAT, C_AFTER, C_COUNT };
 static const Def CARD[C_COUNT] = {
   {"Follow-Up", TALK, SWEET, "Deploy: damage an enemy by the number of cards in this row.", {{DEPLOY, HIT, PICK, INROW}}},
   {"Childhood Story", TALK, PERSONAL, "Round end: boost the cards next to it by 1.", {{END, LIFT, NEXTTO, FLAT, 1}}},
@@ -66,4 +67,10 @@ static const Def CARD[C_COUNT] = {
   {"Old Grudge", TALK, HEATED, "Round end: damage their strongest card by this card's number, then boost itself by 1.", {{END, HIT, TOPFOE, POWER}, {END, LIFT, SELF, FLAT, 1}}},
   {"Inside Joke", JOKE, NONE, "Double the number on any card.", {{DEPLOY, LIFT, PICK, PICKED}}, ANY},
   {"The Long Game", TALK, PERSONAL, "Countdown 3: damage the whole opposite row by this card's number.", {{ZERO, HIT, FACING, POWER}}, FOE, false, {3}},
+  // out of the draw pile
+  {"Speaking Of", JOKE, NONE, "Pull the next talking point out of the draw pile and boost it by 2.", {{DEPLOY, PULL, NEXTTALK, FLAT, 2}}},
+  {"Receipts", TALK, HEATED, "Deploy: pull the next argument out of the draw pile.", {{DEPLOY, PULL, NEXTARG}}},
+  {"Funny Story", TALK, SWEET, "Deploy: pull the next joke out of the draw pile.", {{DEPLOY, PULL, NEXTJOKE}}},
+  {"Cheat Sheet", JOKE, NONE, "Pull any card you like out of the draw pile.", {{DEPLOY, PULL, ANYPILE}}},
+  {"Afterthought", TALK, PERSONAL, "Countdown 2: pull the last card out of the draw pile and boost it by 3.", {{ZERO, PULL, BOTTOM, FLAT, 3}}, FOE, false, {2}},
 };

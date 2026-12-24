@@ -8,9 +8,9 @@ enum Topic { NONE, SWEET, HEATED, PERSONAL, DULL };        // what a talking poi
 // ECHO_ = a card next to it was boosted. ZERO = its countdown ran out
 enum When { NEVER, DEPLOY, DEATH, START, END, WITNESS, HURT, RAISED, PLAYED, ECHO_, ZERO };
 // REPLAY = run the picked card's death effect without it dying. SLIDE = to an end of its row: k -1 left, 1 right, 0 the far one.
-// WIND = change its countdown
-enum Do { HIT, LIFT, KILL, MOVE, REPLAY, SLIDE, WIND };
-enum Who { SELF, PICK, PICKNEXT, PICKROW, ROWMATES, NEXTTO, FACING, TOPFOE, HAND, PASSEDBY };      // PASSEDBY = whoever the last SLIDE went past
+// WIND = change its countdown. PULL = take a card out of the draw pile, whichever comes up first of its kind, and boost it by k
+enum Do { HIT, LIFT, KILL, MOVE, REPLAY, SLIDE, WIND, PULL };
+enum Who { SELF, PICK, PICKNEXT, PICKROW, ROWMATES, NEXTTO, FACING, TOPFOE, HAND, PASSEDBY, NEXTTALK, NEXTARG, NEXTJOKE, BOTTOM, ANYPILE };      // PASSEDBY = whoever the last SLIDE went past. The last five are cards in the draw pile, ANYPILE = the player says which
 // GONE = the card's own number + every card that has died. PASSED = how many the last SLIDE went past. NEXTSUM = the numbers next to it
 enum Num { FLAT, POWER, INROW, INFACING, GONE, PICKED, TALLY, PASSED, POWERPASSED, NEXTSUM };
 enum Side { FOE, OWN, ANY };
@@ -26,8 +26,8 @@ struct Goal { int what; int card; int k; };                // see goalMet
 enum { G_CLEAR, G_KEEP, G_TOTAL, G_EXACT };
 struct Put { int card, str, row; };
 struct Puzzle { const char* who; const char* title; const char* brief; int rounds, plays, draw; std::vector<Put> table, hand, pile; std::vector<Goal> goals; };
-struct State { Unit row[4][CAP]; u8 n[4] = {}; Unit hand[HMAX]; u8 nh = 0, pile = 0, round = 1, plays = 0, gone = 0; signed char over = 0; };
-struct Move { int hand = -1, row = -1, pos = 0, pick = -1; };      // hand -1 = end the round. pick: a uid, or 100 + a row
+struct State { Unit row[4][CAP]; u8 n[4] = {}; Unit hand[HMAX]; u8 nh = 0; unsigned short out = 0; u8 round = 1, plays = 0, gone = 0; signed char over = 0; };      // out = which cards have left the draw pile, a bit each
+struct Move { int hand = -1, row = -1, pos = 0, pick = -1; };      // hand -1 = end the round. pick: a uid (60 and up: in the draw pile), or 100 + a row
 struct Hurt { int uid, by; };
 struct Step { State s; std::string say; int src = -1; std::vector<Hurt> hurt; int snd = 0; };
 
@@ -41,10 +41,15 @@ struct Rules {
   static Unit make(const Put& c, int id) { Unit u; u.def = (u8)c.card; u.str = (signed char)c.str; u.uid = (u8)id; u.t = (u8)CARD[c.card].clock.rounds; u.tal = (signed char)CARD[c.card].clock.tally; return u; }
   void note(const std::string& t, int src, const std::vector<Hurt>& h = {}, int snd = 0) { if (log) log->push_back({s, t, src, h, snd}); }
   Unit* find(int uid, int* r = 0, int* p = 0) { for (int i = 0; i < 4; i++) for (int j = 0; j < s.n[i]; j++) if (s.row[i][j].uid == uid) { if (r) *r = i; if (p) *p = j; return &s.row[i][j]; } return 0; }
-  static const Ability* need(int def) { for (auto& a : CARD[def].a) if (a.when == DEPLOY && (a.who == PICK || a.who == PICKNEXT || a.who == PICKROW)) return &a; return 0; }
+  static const Ability* need(int def) { for (auto& a : CARD[def].a) if (a.when == DEPLOY && (a.who == PICK || a.who == PICKNEXT || a.who == PICKROW || a.who == ANYPILE)) return &a; return 0; }
+  // the draw pile: the place in it of the k-th card that is still there, or -1, and which one a PULL would take
+  int inPile(int k) const { for (int i = 0; i < (int)P->pile.size(); i++) if (!(s.out >> i & 1) && !k--) return i; return -1; }
+  int left() const { int c = 0; for (int i = 0; i < (int)P->pile.size(); i++) c += !(s.out >> i & 1); return c; }
+  int pulls(Who w) const { int f = -1; for (int i = 0; i < (int)P->pile.size(); i++) { if (s.out >> i & 1) continue; Kind k = CARD[P->pile[i].card].kind; if (w == BOTTOM) f = i; else if ((w == NEXTTALK && k == TALK) || (w == NEXTARG && k == ARG) || (w == NEXTJOKE && k == JOKE)) return i; } return f; }
+  static bool puller(int def) { return CARD[def].a[0].act == PULL && CARD[def].a[0].when; }
   bool walled(int r, int uid) { for (int j = 0; j < s.n[r]; j++) if (CARD[s.row[r][j].def].wall && s.row[r][j].uid != uid) return !CARD[find(uid)->def].wall; return false; }
   void picks(int def, std::vector<int>& o) {               // everything this card may be pointed at
-    o.clear(); const Ability* a = need(def); if (!a) return; Side w = CARD[def].side;
+    o.clear(); const Ability* a = need(def); if (!a) return; if (a->who == ANYPILE) { if (s.nh <= HMAX) for (int k = 0, n = left(); k < n; k++) o.push_back(60 + inPile(k)); return; } Side w = CARD[def].side;
     for (int r = 0; r < 4; r++) { if ((w == FOE && mine(r)) || (w == OWN && !mine(r)) || !s.n[r]) continue; if (a->who == PICKROW) { o.push_back(100 + r); continue; }
       for (int j = 0; j < s.n[r]; j++) { if (!mine(r) && walled(r, s.row[r][j].uid)) continue; if (a->act == MOVE && s.n[r ^ 1] >= CAP) continue; if (a->act == WIND && !s.row[r][j].t) continue; o.push_back(s.row[r][j].uid); } }
   }
@@ -81,6 +86,10 @@ struct Rules {
       if (a.when != w) continue; int pr = -1, pp = 0; Unit* pk = pick >= 0 && pick < 100 ? find(pick, &pr, &pp) : 0;
       if (Unit* me = find(u.uid, &r, &p)) u = *me; int here = r >= 0 && find(u.uid) ? 1 : 0;
       int v = a.num == FLAT ? a.k : a.num == POWER ? u.str : a.num == INROW ? (r >= 0 ? s.n[r] : 0) : a.num == INFACING ? (r >= 0 ? s.n[facing(r)] : 0) : a.num == GONE ? u.str + s.gone : a.num == TALLY ? u.tal : a.num == PASSED ? (int)passed.size() : a.num == POWERPASSED ? u.str + (int)passed.size() : a.num == NEXTSUM ? 0 : pk ? pk->str : 0; if (a.num == NEXTSUM && r >= 0) for (int k : {p - 1, here ? p + 1 : p}) if (k >= 0 && k < s.n[r]) v += s.row[r][k].str;
+      if (a.act == PULL) {
+        int i = a.who == ANYPILE ? pick - 60 : pulls(a.who); std::string nm = CARD[u.def].name; if (i < 0 || i >= (int)P->pile.size() || (s.out >> i & 1)) { note(nm + ": nothing like that is left in the draw pile.", u.uid, {}, 7); continue; } if (s.nh >= HMAX) { note(nm + ": your hand is full.", u.uid, {}, 7); continue; }
+        s.out |= 1 << i; Unit x = make(P->pile[i], 60 + i); x.str = (signed char)std::min(99, x.str + a.k); s.hand[s.nh++] = x; std::vector<Hurt> h; if (a.k) h.push_back({x.uid, a.k}); note(nm + " pulls " + CARD[x.def].name + " out of the draw pile" + (a.k ? " and boosts it by " + std::to_string(a.k) : "") + ".", u.uid, h, 4); continue;
+      }
       std::vector<Unit*> T; auto add = [&](int R, int J) { if (R >= 0 && J >= 0 && J < s.n[R]) T.push_back(&s.row[R][J]); };
       if (a.who == SELF) { if (Unit* me = find(u.uid)) T.push_back(me); } else if (a.who == PICK) { if (pk) T.push_back(pk); } else if (a.who == PICKNEXT) { if (pk) { add(pr, pp - 1); add(pr, pp); add(pr, pp + 1); } }
       else if (a.who == PICKROW) { if (pick >= 100) for (int j = 0; j < s.n[pick - 100]; j++) add(pick - 100, j); } else if (a.who == ROWMATES) { if (r >= 0) for (int j = 0; j < s.n[r]; j++) if (s.row[r][j].uid != u.uid) add(r, j); }
@@ -106,7 +115,7 @@ struct Rules {
   bool goalMet(const Goal& g) const { return g.what == G_CLEAR ? cleared() : g.what == G_KEEP ? kept(g.card) == had(*P, g.card) : g.what == G_TOTAL ? total() >= g.k : strOf(g.card) == g.k; }
   void lostYet() { for (auto& g : P->goals) if (g.what == G_KEEP && s.over == 0 && kept(g.card) < had(*P, g.card)) s.over = -1; else if (g.what == G_EXACT && s.over == 0 && !strOf(g.card)) { bool onTable = false; for (auto& t : P->table) onTable |= t.card == g.card; if (onTable) s.over = -1; } }
   void all(When w) { std::vector<int> ids; for (int r = 0; r < 4; r++) for (int j = 0; j < s.n[r]; j++) if (has(s.row[r][j].def, w)) ids.push_back(s.row[r][j].uid); for (int id : ids) { int r, p; if (Unit* u = find(id, &r, &p)) { fire(*u, r, p, w, -1); settle(); } } }
-  void draw() { for (int k = 0; k < P->draw && s.pile < P->pile.size() && s.nh < HMAX; k++) { const Put& c = P->pile[s.pile]; Unit u = make(c, 60 + s.pile); s.hand[s.nh++] = u; s.pile++; note(std::string("You draw ") + CARD[u.def].name + ".", u.uid, {}, 5); } }
+  void draw() { for (int k = 0; k < P->draw && s.nh < HMAX; k++) { int i = inPile(0); if (i < 0) return; Unit u = make(P->pile[i], 60 + i); s.hand[s.nh++] = u; s.out |= 1 << i; note(std::string("You draw ") + CARD[u.def].name + ".", u.uid, {}, 5); } }
   void begin(const Puzzle& p) {
     P = &p; s = State(); u8 id = 1; for (auto& t : p.table) s.row[t.row][s.n[t.row]++] = make(t, id++); id = 40; for (auto& t : p.hand) s.hand[s.nh++] = make(t, id++); s.plays = (u8)p.plays;
     bool warm = false; for (auto* v : {&p.table, &p.hand, &p.pile}) for (auto& c : *v) for (auto& a : CARD[c.card].a) warm |= a.when && a.who == HAND;      // then a card that waits in the pile is not the same as one that waits in the hand
@@ -131,7 +140,7 @@ struct Rules {
     }
     o.push_back(Move());
   }
-  unsigned long long key() const { unsigned long long h = 1469598103934665603ull; auto f = [&](int v) { h = (h ^ (unsigned)(v & 0xFFFF)) * 1099511628211ull; h ^= h >> 29; }; for (int r = 0; r < 4; r++) { f(300 + s.n[r]); for (int j = 0; j < s.n[r]; j++) { f(s.row[r][j].def); f(s.row[r][j].str); f(s.row[r][j].t << 8 | s.row[r][j].tal); } } unsigned long long hh = 0; for (int j = 0; j < s.nh; j++) { unsigned long long x = (s.hand[j].def * 256ull + (u8)s.hand[j].str + 1 + token(s.hand[j].uid) * 65536ull) * 0x9E3779B97F4A7C15ull; hh += x ^ x >> 31; } f((int)hh); f((int)(hh >> 16)); f(s.pile); f(s.round); f(s.plays); f(s.gone); return h; }
+  unsigned long long key() const { unsigned long long h = 1469598103934665603ull; auto f = [&](int v) { h = (h ^ (unsigned)(v & 0xFFFF)) * 1099511628211ull; h ^= h >> 29; }; for (int r = 0; r < 4; r++) { f(300 + s.n[r]); for (int j = 0; j < s.n[r]; j++) { f(s.row[r][j].def); f(s.row[r][j].str); f(s.row[r][j].t << 8 | s.row[r][j].tal); } } unsigned long long hh = 0; for (int j = 0; j < s.nh; j++) { unsigned long long x = (s.hand[j].def * 256ull + (u8)s.hand[j].str + 1 + token(s.hand[j].uid) * 65536ull) * 0x9E3779B97F4A7C15ull; hh += x ^ x >> 31; } f((int)hh); f((int)(hh >> 16)); f(s.out); f(s.round); f(s.plays); f(s.gone); return h; }
 };
 
 // ---------------------------------------------------------------- the solver: every game that can be played from here
