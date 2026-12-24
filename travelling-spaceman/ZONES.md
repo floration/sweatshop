@@ -1,0 +1,117 @@
+# 25 zone ideas
+
+Nothing here is built yet. Each zone is its own place in the sky with one rule of its own and 20 to 30 stops.
+The stops there are now (Sales School and the 37 after it) stay as the opening stretch.
+
+Every idea moves only when you move, so undo and the solver keep working.
+"Grows" is how one rule could fill 20 to 30 stops: roughly 5 to learn it, 10 to twist it, 10 to mix it with older rules.
+
+## Places you are inside of
+
+1. **The Hollow** - the inside of a cracked-open planet, with a small sun in the middle.
+   - Rule: walk into a wall and it becomes your floor. You go right round the inside, over the ceiling and back.
+   - Grows: cases climb walls too; pillars through the middle; a hole to the outside, where the normal rules apply.
+2. **The Whale** - the ribs and belly of something enormous and asleep.
+   - Rule: it breathes. Every four steps the soft walls move in or out by one cell and push whatever touches them.
+   - Grows: let a wall do your pushing; wedge a case so a wall can't close; two lungs out of step.
+3. **The Wreck** - a freighter broken in half, half of it still full of air.
+   - Rule: opening an airlock sucks everything loose in the room towards the hole, you included.
+   - Grows: plug a hole with cargo; choose which door opens first; rooms that share air.
+
+## Ground you can't trust
+
+4. **Dustfall** - a moon of packed dust.
+   - Rule: a block crumbles once you step off it.
+   - Grows: cases crumble it too; two-step blocks; crumbling a wall on purpose to let a case through.
+5. **The Comet** - blue ice and a long white tail.
+   - Rule: cases slide on ice until something stops them. Your boots grip.
+   - Grows: sliding round edges; thin ice that breaks under the second case; cases of ice that block nothing but light.
+6. **Jelly Moon** - pink, wobbly, slightly see-through.
+   - Rule: jump on jelly and it throws you straight up until you hit something.
+   - Grows: cases bounce back when shoved into it; aiming from wall to wall; jelly that is used up after a bounce.
+7. **Dark Nebula** - black fog with one lantern in it.
+   - Rule: rock is only there while lantern light reaches it. The lantern is a case you push.
+   - Grows: two lanterns; put rock out to let something pass; standing on ground you are about to unlight.
+8. **Shadow Side** - a scorched planet right beside its star.
+   - Rule: sunlit ground is too hot to stand on. Cases and rock throw shadows you can walk in.
+   - Grows: push your shade along with you; walking round to the night side; a sun that moves every few steps.
+
+## Pull and push
+
+9. **The Drain** - an accretion disk round a black hole.
+   - Rule: after each of your steps, every loose case falls one cell towards the hole.
+   - Grows: race a case; build a dam; let the hole do pushes you could never reach.
+10. **Pole Station** - a magnet factory in red and blue.
+    - Rule: cases have a red end and a blue end. Facing ends snap together or shove each other away.
+    - Grows: pull at last, by leading with a magnet; rolling a case over an edge to turn its poles; magnetic walls.
+11. **The Scales** - brass platforms hanging in pairs.
+    - Rule: weight on one side goes down, the other side comes up.
+    - Grows: three-way scales; you as the counterweight; stacking cases to reach a floor.
+12. **Honeycomb** - amber rock dripping with honey.
+    - Rule: cases that touch stick together and move as one shape.
+    - Grows: build a shape that spans a gap; shapes too big for a corner; a hot plate that melts them apart.
+13. **The Long Haul** - a container port.
+    - Rule: cargo is two or three cells long. Push the end and it slides, push the side and it tips over.
+    - Grows: standing crates up as walls; laying them down as bridges; tipping them over the edge of the world.
+14. **Tether** - a construction site in open space.
+    - Rule: you are on a rope of fixed length, and it catches on every corner you go round.
+    - Grows: unwinding the way you came; cases dragged by the rope; clipping it to a new post.
+
+## Moving worlds
+
+15. **Clockwork** - a planet cut into brass slices.
+    - Rule: a crank turns a slice a quarter turn, with everything standing on it.
+    - Grows: slices that cross, like a puzzle cube; turning a floor into a wall; riding a slice.
+16. **The Belt** - asteroids on rails round a ringed giant.
+    - Rule: some rocks move one cell along their track for each step you take.
+    - Grows: timing a jump between two; loading a case onto a passing rock; stopping one by blocking its track.
+17. **The Garden** - a green moon under glass.
+    - Rule: push a seed onto soil and a vine grows one cell taller with every step, in the seed's own "up".
+    - Grows: vines sideways and upside down; a case on top as a lift; trimming with a laser.
+18. **Slow Light** - a place where everything arrives late.
+    - Rule: cases don't move when pushed. They remember the pushes and do them all when you ring the bell.
+    - Grows: walking through where a case is going to be; two cases released together; riding one.
+
+## More than one of you
+
+19. **Twin Stars** - two suns and two of you.
+    - Rule: both spacemen take every step together. Both need to reach a door.
+    - Grows: use a wall to put them out of step; the other one upside down; one pushes, one stands on the plate.
+20. **Echo** - a nebula that repeats you.
+    - Rule: a ghost walks the steps you took five steps ago, and it pushes and presses plates.
+    - Grows: planning for your past self; getting pushed by it; two echoes.
+21. **Antimatter** - the same rocks twice, in negative.
+    - Rule: whatever you do to a case here happens mirrored over there. A case that meets its double destroys both.
+    - Grows: destroying what blocks the way; crossing over yourself; doors on both sides.
+
+## Space gone wrong
+
+22. **Wormholes** - rocks full of glowing holes.
+    - Rule: what goes into one comes out of its partner, turned to match. That may change which way is up.
+    - Grows: cases through holes to turn a mirror; light through holes; a hole that is on a case.
+23. **Flatland** - paper planets, drawn in ink.
+    - Rule: what lines up on screen is next to each other. Turn the view a quarter and distant rocks connect.
+    - Grows: pushing a case across a gap that isn't there from here; hiding a hole behind a pillar.
+24. **Stardust Trail** - an empty galaxy with hardly any ground.
+    - Rule: you leave solid light behind you. The last six cells stay, older ones fade.
+    - Grows: walking on your own trail; walling yourself in; a trail that carries a case.
+
+## The end
+
+25. **The Grand Bazaar** - the bright middle of the galaxy, where every customer you met has a stall.
+    - Rule: no new one. Every stop combines two zones that were never together before.
+    - Grows: three zones at once, and one last door that needs a bit of all of them.
+
+## The sky
+
+- The map becomes a galaxy: each zone is a planet, star, wreck or nebula you can see from far away before you get there.
+- Sell enough doors in a zone and its express carpet opens, leading to two or three others, so there is always a choice.
+- Each zone gets its own rock, sky, houses, music and kind of customer.
+
+## Size
+
+25 zones of 20 to 30 stops is 500 to 750 stops. The level search can find most of them, but each new rule has to be taught
+to the solver first, and the first few stops of each zone are better made by hand.
+
+Easiest for the solver: The Hollow, The Comet, Jelly Moon, Shadow Side, Honeycomb, Wormholes, Twin Stars.
+Hardest: Echo, Stardust Trail, Slow Light, The Garden, Tether, because it has to remember what happened earlier.

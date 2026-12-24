@@ -166,9 +166,14 @@ static void setFull(bool on) {
 static int keyOf(int k) { switch (k) { case VK_UP: case 'W': return K_UP; case VK_RIGHT: case 'D': return K_RIGHT; case VK_DOWN: case 'S': return K_DOWN; case VK_LEFT: case 'A': return K_LEFT; case VK_SPACE: return K_JUMP; case VK_RETURN: return K_OK; case VK_ESCAPE: case 'P': return K_BACK; case 'Z': case 'U': case VK_BACK: return K_UNDO; case 'R': return K_RESET; case 'H': return K_HINT; case 'M': case VK_TAB: return K_MAP; case 'Q': return K_TL; case 'E': return K_TR; case VK_SHIFT: case VK_CONTROL: return K_LOW; case 'F': return K_FLY; case 'C': return K_HOME; } return -1; }
 static float g_px = 0, g_py = 0;
 static void letGo() { memset(g_in.down, 0, sizeof g_in.down); g_in.drag = false; }
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another window pops up.
+static void keepPointer(HWND w, bool hidden) {
+    static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+    RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true;
+}
 // while the free camera is out the pointer is hidden and kept in the middle of the window, so looking around never runs into the edge of the screen
 static void holdMouse(bool want) {
-    static bool on = false; if (GetForegroundWindow() != g_wnd) want = false; if (want != on) { on = want; ShowCursor(!want); } g_in.look = want; if (!want) return;
+    static bool on = false; if (GetForegroundWindow() != g_wnd) want = false; if (want != on) { on = want; ShowCursor(!want); } g_in.look = want; keepPointer(g_wnd, want); if (!want) return;
     RECT c; GetClientRect(g_wnd, &c); POINT m = { c.right / 2, c.bottom / 2 }; g_px = (float)m.x; g_py = (float)m.y; ClientToScreen(g_wnd, &m); SetCursorPos(m.x, m.y);
 }
 static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
