@@ -49,7 +49,7 @@ const atlasFont = document.createElement('canvas').getContext('2d');
 function drawAtlas() {
   if (!ATLAS.open) return;
   const c = $('atlasPaper'), w = $('chart').clientWidth, h = $('chart').clientHeight;
-  if (c.width !== w || c.height !== h) drawPage(c, w, h);
+  fitPage(c);
   ATLAS.w = w; ATLAS.h = h;
   const known = n => ATLAS.edit || !!S.been[n.id], lines = [];
   for (const [i, n] of WORLD.nodes.entries()) for (const o of WORLD.nodes.slice(i + 1)) if (roadsOf(n).includes(o)) lines.push([...atlasSpot(n), ...atlasSpot(o), known(n) && known(o) ? 'known' : known(n) || known(o) ? 'next' : 'dark']);

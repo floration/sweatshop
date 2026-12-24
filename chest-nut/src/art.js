@@ -7,15 +7,47 @@ const RGB = PALETTE.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
 function blank(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const pics = {};
 const url = name => 'data:image/png;base64,' + FILES[name];
-for (const name in FILES) if (!name.startsWith('l_')) { pics[name] = new Image(); pics[name].src = url(name); }
+for (const name in FILES) if (!/^[lx]_/.test(name)) { pics[name] = new Image(); pics[name].src = url(name); }
 const artReady = Promise.all(Object.values(pics).map(p => p.decode()));   // nothing is drawn before this. l_ is only for the dev panel (picks.js), the game doesn't wait for it
 const pic = name => {
   if (!pics[name] && name.startsWith('l_') && FILES[name]) { const p = pics[name] = new Image(); p.onload = () => { bagDirty = dirty = true; }; p.src = url(name); }     // pulled out of the dev panel: drawn once it is there
   if (!pics[name]) throw new Error('no art called ' + name);
   return pics[name];
 };
-for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'slot', 'slim', 'slimhot', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'node', 'nodeoff', 'nodehome', 'nodehere', 'nodeway', 'nodewaynext', 'nodewayoff'])
-  document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);
+// The whole layout is made in units, for a window of 1280 x 720 of them, and shown U css pixels a unit (fit() in game.js picks
+// it so that everything fits). R is how many pixels of art go into a unit: 1, or 1.5 with the bigger set of pictures. K is how
+// many pixels of the screen every pixel of art gets; whole numbers of those stay sharp. 720p is R 1 K 1, 1080p R 1.5 K 1,
+// 1440p R 1 K 2, 4K R 1.5 K 2. The two canvases of the ground count in pixels of art, all the rest of the page in units.
+let U = 1, R = 1, K = 1;
+const rect = el => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / U, r.y / U, r.width / U, r.height / U); };      // in units, like ex and ey
+const ex = e => e.clientX / U, ey = e => e.clientY / U;
+function dressPage() {             // the pictures in style.css. x_<name> is the same thing one and a half times as big
+  const set = (name, v) => document.documentElement.style.setProperty('--' + name, v), big = R > 1;
+  for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'slot', 'slim', 'slimhot', 'board']) set(name, `url(${url((big ? 'x_' : '') + name)})`);
+  for (const name of ['t_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 'crest', 'skull', 'skullfull', 'node', 'nodeoff', 'nodehome', 'nodehere', 'nodeway', 'nodewaynext', 'nodewayoff'])
+    set(name, big ? `image-set(url("${url(FILES['x_' + name] ? 'x_' + name : name)}") 1.5x)` : `url(${url(name)})`);
+  set('t_bag', `url(${url(big ? 't_bag20' : 't_bag13')})`);
+  set('n', R); set('sn', big ? 8 : 5); set('sb', big ? '5.334px' : '5px'); set('iz', 1 / R);
+}
+document.documentElement.style.setProperty('--t_cell40', `url(${url('t_cell40')})`);
+// A picture in another size, with its edges and colors put back on the grid and the palette.
+const snapped = new Map();
+function snap(r, g, b) { const k = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2; let v = snapped.get(k); if (v === undefined) snapped.set(k, v = bits32(nearest(r, g, b))); return v; }
+function resized(im, by) {
+  const w = Math.round(im.width * by), h = Math.round(im.height * by), c = blank(w, h), g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), p = d.data, px = new Uint32Array(p.buffer);
+  for (let i = 0; i < px.length; i++) px[i] = p[i * 4 + 3] < 128 ? 0 : snap(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+  g.putImageData(d, 0, 0);
+  return c;
+}
+// Items in the bag, on the ground and in messages: 32 pixels a cell with the bigger set of art, 24 with the small one.
+const smaller = {};
+function fitArt(name) {
+  const im = pic(name);
+  if (R > 1 || !im.complete || !im.naturalWidth) return { img: im, url: url(name) };
+  return smaller[name] ||= (c => ({ img: c, url: c.toDataURL() }))(resized(im, 0.75));
+}
 
 function nearest(r, g, b) {
   let best = 0, low = 1e9;
@@ -89,9 +121,10 @@ function drawPage(c, w, h) {
   }
   g.putImageData(img, 0, 0);
 }
+function fitPage(c) { const w = Math.round(c.clientWidth * R), h = Math.round(c.clientHeight * R); if (w && h && (w !== c.width || h !== c.height)) drawPage(c, w, h); }
 function layPage() {               // follows the panel's size
   const c = document.getElementById('sheetPaper');
-  new ResizeObserver(() => { const w = c.clientWidth, h = c.clientHeight; if (w && h && (w !== c.width || h !== c.height)) drawPage(c, w, h); }).observe(c);
+  new ResizeObserver(() => fitPage(c)).observe(c);
 }
 
 // Chests: every art/chest<look>.png, with a smaller one for narrow screens. Looks 0 to 3 are plain wood, 4 is the

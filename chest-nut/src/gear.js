@@ -89,7 +89,8 @@ const ORB = Object.fromEntries(ORBS.map(o => [o.id, o]));
 
 // ---- an item: { t: g gear, m trinket, o orb, c coins;  id;  n stack;  r rarity;  a [[affix, value]];  s seed;  l level }
 // Pictures are used at their own size everywhere.
-const artOf = it => { const n = it.id?.startsWith('l_') ? it.id : it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id; return { img: pic(n), url: url(n) }; };
+const artName = it => it.id?.startsWith('l_') ? it.id : it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id;
+const artOf = it => { const n = artName(it); return { img: pic(n), url: url(n) }; }, bagArt = it => fitArt(artName(it));      // bagArt: in the size the layout has right now, see art.js
 const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : it.t === 'm' ? [ITEM[it.id].w || 1, ITEM[it.id].h || 1] : [1, 1];
 const rarOf = it => it.t === 'g' ? it.r : it.t === 'm' ? ITEM[it.id].rar : it.t === 'o' ? ORB[it.id].rar : 0;
 const colorOf = it => it.t === 'c' ? COIN_COLOR : it.t === 'o' ? ORB_COLOR : RARITY[rarOf(it)].color;
@@ -158,3 +159,13 @@ function dressUp(g, gear) {
   at('weapon', 24, held('weapon')); at('off', 108, held('off'));
 }
 function wearOn(g, gear) { g.clearRect(0, 0, 136, 168); dressUp(g, gear); }     // just the gear, on its own canvas over the portrait
+let portrait = '';
+function drawMe(gear) {              // the portrait on the page, painted at 136 x 168 and brought to the size of the layout's art. Only when something changed
+  const worn = ['head', 'weapon', 'off'].map(s => gear[s] && [gear[s].id, artOf(gear[s]).img.complete]), key = JSON.stringify([R, worn, gear.head && headLine(gear.head.id, headOf(gear.head.id))]);
+  if (key === portrait) return;
+  portrait = key;
+  for (const [id, paint] of [['body', drawBody], ['worn', wearOn]]) {
+    const c = blank(136, 168), to = $(id); paint(c.getContext('2d'), gear);
+    to.width = 136 * R; to.height = 168 * R; to.getContext('2d').drawImage(R > 1 ? resized(c, R) : c, 0, 0);
+  }
+}

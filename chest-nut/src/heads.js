@@ -149,8 +149,8 @@ function openHead() {
 function toggleHead() {
   if (headOpen()) { toggleDev(false); headAway(); return; }
   devGo('head'); toggleDev(true); ED.put = true;
-  const r = $('me').getBoundingClientRect(), w = devEl.offsetWidth;
-  devEl.style.left = Math.max(0, Math.min(innerWidth - w, r.right + 60)) + 'px'; devEl.style.top = '8px';
+  const r = rect($('me')), w = devEl.offsetWidth;
+  devEl.style.left = Math.max(0, Math.min(innerWidth / U - w, r.right + 60)) + 'px'; devEl.style.top = '8px';
 }
 function setHead(change, keep = true) {
   const old = headOf(ED.id), now = { ...old, ...change };

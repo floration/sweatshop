@@ -923,7 +923,7 @@ def fit_cells(things, roots, scale):          # items that stick out of their ce
         room = half - .035 / u; ks = np.minimum(1, 2 * room / (hi - lo)); ks = np.minimum(ks, ks.min() * 1.1)      # squeezed by a tenth at most, or it would shrink too much
         lo, hi = lo * ks, hi * ks; d = np.maximum(-room - lo, 0) - np.maximum(hi - room, 0); root.location += Vector((d[0] * u, d[1] * u, 0)); root.scale = (u * ks[0], u * ks[1], u * ks.min()); done.add(k); print('FIT', k, ks.round(2), d.round(2))
     return done
-def sheet(things, name, dither, scale, WID=1280):
+def sheet(things, name, dither, scale, WID=1280, big=False):      # big: only makes x_<name>, the pictures at one and a half times their size
     global G, IN_CELL, CLAY
     scene_setup(); random.seed(7)
     pad = 24
@@ -951,7 +951,9 @@ def sheet(things, name, dither, scale, WID=1280):
     bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'STRAIGHT'
     a = np.empty(WID * SS * HEI * SS * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(HEI * SS, WID * SS, 4)[::-1].astype(float)
-    pre = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], -1).reshape(HEI, SS, WID, SS, 4).mean((1, 3))
+    a = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], -1)
+    if big: things = {'x_' + k: (w * 3 // 2, h * 3 // 2, f) for k, (w, h, f) in things.items()}; at = {'x_' + k: (x * 3 // 2, y * 3 // 2) for k, (x, y) in at.items()}; WID, HEI = WID * 3 // 2, HEI * 3 // 2      # everything on the sheet has even sides
+    n = a.shape[0] // HEI; pre = a.reshape(HEI, n, WID, n, 4).mean((1, 3))
     rgb = pre[..., :3] / np.maximum(pre[..., 3:], 1e-4)
     # a touch of sharpening, small icons go soft otherwise
     blur = sum(np.roll(rgb, d, (0, 1)) for d in ((0, 1), (0, -1), (1, 0), (-1, 0))) / 4; solid = pre[..., 3] > .95
@@ -990,12 +992,13 @@ def cracks(n, seed, w=.012, f=2):
 def trims():
     # Frames, drawn as height maps so they run on smoothly: d = pixels from the outer edge, a = how far along the side, everything repeats after P.
     # bands(d) gives the color; the light is the one of the tiles, so a lip is bright at the top and left and its far side dark.
-    def trim(name, N, T, height, bands, dither=.02, worn=.2, solid=None):      # solid(X, Y): what is there at all, if not everything up to T
-        K = 3; g = (np.arange(N * K) + .5) / K; X, Y = np.meshgrid(g, g); D = np.stack([X, Y, N - X, N - Y]); d = D.min(0); side = D.argmin(0); a = np.where(side % 2 == 0, Y, X) - T
-        P = N - 2 * T; F = fbm(P, 2.7, 71, 3) - .5; f = F[(d.astype(int) + side * 31) % P, np.floor(a).astype(int) % P]       # the same wear on every lap
-        L = lit(height(d, a, X, Y) * K + f * worn * K, bands(d, a, X, Y) * (1 + f[..., None] * .5), .5, 0)
-        L = L.reshape(N, K, N, K, 3).mean((1, 3)); e = np.minimum(np.arange(N), np.arange(N)[::-1]); keep = ART; globals()['ART'] = OBJ; save('big_' + name, quantize(L, dither)[:40, :40].repeat(10, 0).repeat(10, 1)); globals()['ART'] = keep      # a corner at ten times the size, to look at
-        save(name, quantize(L, dither), (np.minimum(e[None], e[:, None]) < T) & (solid is None or solid(X, Y).reshape(N, K, N, K).mean((1, 3)) > .5))
+    def trim(name, N, T, height, bands, dither=.02, worn=.2, solid=None, q=0):      # solid(X, Y): what is there at all, if not everything up to T. q: pixels per unit; without it both sizes are made, x_<name> is the one 1.5 times as big
+        if not q: trim(name, N, T, height, bands, dither, worn, solid, 1); return name == 'slot' or trim('x_' + name, N, T, height, bands, dither, worn, solid, 1.5)
+        K = 3; n = round(N * q); g = (np.arange(n * K) + .5) / K / q; X, Y = np.meshgrid(g, g); D = np.stack([X, Y, N - X, N - Y]); d = D.min(0); side = D.argmin(0); a = np.where(side % 2 == 0, Y, X) - T
+        P = round((N - 2 * T) * q); F = fbm(P, 2.7, 71, 3) - .5; f = F[((d * q).astype(int) + side * 31) % P, np.floor(a * q).astype(int) % P]       # the same wear on every lap
+        L = lit(height(d, a, X, Y) * K * q + f * worn * K * q, bands(d, a, X, Y) * (1 + f[..., None] * .5), .5, 0)
+        L = L.reshape(n, K, n, K, 3).mean((1, 3)); e = np.minimum(np.arange(n), np.arange(n)[::-1]); keep = ART; globals()['ART'] = OBJ; save('big_' + name, quantize(L, dither)[:40, :40].repeat(10, 0).repeat(10, 1)); globals()['ART'] = keep      # a corner at ten times the size, to look at
+        save(name, quantize(L, dither), (np.minimum(e[None], e[:, None]) < round(T * q)) & (solid is None or solid(X, Y).reshape(n, K, n, K).mean((1, 3)) > .5))
     def paint(*stops):                                                     # (up to this d, color) ...
         def f(d, a, X, Y):
             c = np.empty(d.shape + (3,)); c[:] = hexc(stops[-1][1])
@@ -1009,7 +1012,7 @@ def trims():
     trim('frame', 556, 22, panel, paint((.8, '#161314'), (5.2, '#746a66'), (14.6, '#5a5250'), (15.2, '#1c181a'), (19, '#8c7a62'), (22, '#0c0a0b')), worn=.35)
     # slice 8. Slots, bag and portrait: a stone edge and a dark step down to what lies in it.
     trim('rope', 80, 8, lambda d, a, X, Y: lip(d, 2.8, 2.6, 2.2) - 1.5 * (d > 5.6), paint((.6, '#100d0e'), (5.4, '#6e6260'), (8, '#0c0a0b')))
-    trim('slot', 74, 5, lambda d, a, X, Y: .62 * lip(d / .62, 2.8, 2.6, 2.4) - 1.2 * (d > 3.6), paint((.5, '#100d0e'), (3.4, '#766a68'), (5, '#0c0a0b')))      # slice 5, the same but slimmer: worn gear, every slot with air around it
+    for _name, _t, _q in (('slot', 5, 1), ('x_slot', 16 / 3, 1.5)): trim(_name, 64 + 2 * _t, _t, lambda d, a, X, Y: .62 * lip(d / .62, 2.8, 2.6, 2.4) - 1.2 * (d > 3.6), paint((.5, '#100d0e'), (3.4, '#766a68'), (5, '#0c0a0b')), q=_q)      # slice 5 (8 in the bigger one), the same but slimmer: worn gear, every slot with air around it
     # Buttons (rim, slice 14) and boards (board, slice 20: item info, messages) are cut from the same cloth as the window frame: its stone molding
     # and its thin lip, in the old gold of the spines, with a riveted gold plate on every corner, curved on the inside, its two arms ending in a point. s is the size, the edge itself is 8 * s wide.
     def cornered(name, T, s, stone, gold, long=13.5, bare=False):      # long: how far the plates reach, bare: none, for the tiny buttons
@@ -1037,9 +1040,9 @@ def tiles():
     save('t_board', quantize(lit(h, mix('#2c2627', '#3e3535', fbm(n, 2.6, 17, 2)), .22, .02), .03))           # item info and messages
     save('t_plateoff', quantize(lit(h, mix('#1c191a', '#2a2526', fbm(n, 2.4, 16, 2)), .3, .03), .03))
     save('t_ember', quantize(lit(h, mix('#5a2622', '#86382c', fbm(n, 2.6, 21, 2)), .2, .03), .05))
-    # recessed cells, all shown at double size: t_cell40 in the dev panel, t_bag16 and t_bag20 in the bag.
+    # recessed cells, all shown at double size: t_cell40 in the dev panel, t_bag13 and t_bag20 in the bag.
     # The bag lies under the post processing, whose contrast eats dark stone, so its cells start out that much lighter.
-    for name, c in (('t_cell40', 40), ('t_bag12', 12), ('t_bag16', 16), ('t_bag20', 20)):      # t_bag12: low windows
+    for name, c in (('t_cell40', 40), ('t_bag13', 13), ('t_bag20', 20)):      # one for each size of art, see fit() in game.js
         m = c * 8; Y, X = np.mgrid[:m, :m]; u, v = X % c, Y % c; e = np.minimum(np.minimum(u, c - 1 - u), np.minimum(v, c - 1 - v)); s = round(c * .14)
         g = fbm(m, 1.2, 50, 6) - .5; h = np.where(e < 1, 5, 0) + g * 3 + (fbm(m, 2.4, 51, 3) - .5) * 6
         L = lit(h, mix('#1c181a', '#332c2e', fbm(m, 2, 52, 2)), .4, .12); L *= np.where((u < s) | (v < s), .62, 1)[..., None]; L = np.where((e < 1)[..., None], L * 1.5 + .03, L)
@@ -1132,6 +1135,7 @@ if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare',
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'nodes' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node')}, 'nodes', .05, lambda k: 1, 400)      # just the places on the world map
+if not WANT or 'xl' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node') or k in ('crest', 'skull', 'skullfull')}, 'xl', .06, lambda k: 1, 640, True)      # these again for 1080p and 4K, the rest of the art fits those as it is
 if 'crest' in WANT: sheet({'crest': UI['crest']}, 'crest', .06, lambda k: 1)      # just the inventory's skull
 if 'tabs' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('tab')}, 'tabs', .05, lambda k: 1, 400)      # just the bag's tabs
 if 'garg' in WANT:sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle

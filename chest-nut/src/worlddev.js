@@ -126,7 +126,7 @@ $('chart').addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   const d = nodeDrag; if (!d) return;
   if (!(e.buttons & 1) || !ATLAS.edit || !nodeOf(d.id)) { nodeDrag = null; return; }
-  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  const dx = (e.clientX - d.x) / U, dy = (e.clientY - d.y) / U;
   if (!d.going && Math.hypot(dx, dy) < 4) return;
   d.going = true;
   worldEdit(() => { const n = nodeOf(d.id); n.x = +clamp(d.from[0] + dx / (ATLAS.w - ATLAS_X * 2), 0, 1).toFixed(3); n.y = +clamp(d.from[1] + dy / (ATLAS.h - ATLAS_Y * 2), 0, 1).toFixed(3); }, d.word);

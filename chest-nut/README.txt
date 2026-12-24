@@ -12,8 +12,7 @@ THE SCREEN
             they need a wider #left, and their shots back in tools\build.ps1)
   Monsters  a second column, left of the ground. On trial, only there to look at:
             hit one and it bursts, but it drops nothing. Always the same size as
-            the chest tower: both are big from about 1400 wide, small below that.
-            Nothing rearranges: a window under 1280 wide scrolls sideways.
+            the chest tower.
             The Colossus, twice as tall, lives in The Furnace. There it is the third
             one and then every twelfth: it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels
@@ -23,6 +22,19 @@ THE SCREEN
             gems, monster parts), consumables (food, vials, scrolls, orbs) and
             special (dolls, cards, books, boxes, coins). Which item goes where
             is TAB_GROUPS and TAB_ITEMS in src\gear.js
+  Messages  one at a time, over the buttons at the bottom of the ground
+
+ONE LAYOUT, 720P TO 4K
+  The page is laid out once, for 1280 x 720 units, and scaled as a whole: 720p x1,
+  1080p x1.5, 1440p x2, 4K x3, by the real pixels of the screen (Windows scaling
+  and the browser's own zoom change nothing). Nothing moves or gets hidden. More
+  width goes to the ground, less height (a browser with its bars, down to 600
+  units) makes the two columns shorter and the gaps smaller. Sizes in between get
+  a scale in between, a bit softer. Under 1280 wide the page scrolls sideways.
+  There are two sets of art, small and one and a half times as big (x_<name>,
+  chest, mob_), so x1 and x1.5 are pixel for pixel, x2 and x3 are those doubled.
+  In src\style.css a px is a unit. fit() in src\game.js picks the scale, the top
+  of src\art.js explains U, R and K.
 
 CONTROLS
   Tower         click a chest, or hold for faster and faster (Space pops one)
@@ -32,8 +44,7 @@ CONTROLS
                 and chests. What you leave on the ground waits for you there
   +100          puts another 100 on the stack, no waiting (top of the page)
   720p          the game as it looks in a 1280 x 720 window, black around it
-                (top of the page). Click again for the whole window. Text is 75%
-                as big there and in any window less than 800 high
+                (top of the page). Click again for the whole window
   Labels        click to pick up, or hold and sweep across several
   Hide labels   only the items, nothing is buried. Click or sweep the items
                 themselves to pick them up. Click again for the labels
@@ -52,7 +63,8 @@ ART, FONT AND COLORS
   chest, skull, gargoyle, stone frame and item in Blender, then dithers the
   renders onto the palette and saves them in art\. The build embeds art\ as is,
   so Blender is only needed to change a picture:
-    blender -b -P tools\render.py -- items   (or chests, ui, props, tiles, floor)
+    blender -b -P tools\render.py -- items   (or chests, ui, props, tiles, floor,
+                                              frame, xl: the big versions)
   The ground is one tilted tile plus props (crates, barrels, rocks, dirt), which
   scatter() in src\game.js spreads out for any window size.
   Items that would stick out of their cells are shrunk to fit. "-- refit wear"

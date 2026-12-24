@@ -11,9 +11,9 @@ const saveDev = () => { try { localStorage.setItem(DEV_KEY, JSON.stringify(DEV))
 // Every font gets the same capital height, so switching compares looks and not sizes:
 // game text of nominal size N has capitals 0.6 N tall, times the size slider.
 const CAP = 0.6;
-// In low windows (720p) all of it is 75% as big: resize() in game.js sets lowText.
-let fontK = 1, lowText = 1;
-const textSize = () => DEV.size * lowText;
+// All of it is 75% as big in the layout, which is made for 1280 x 720 and scaled up from there (fit() in game.js).
+let fontK = 1;
+const textSize = () => DEV.size * 0.75;
 const capPx = px => px * CAP * textSize();
 const gameFont = px => `${DEV.caps === 2 ? 'small-caps ' : ''}${(px * fontK).toFixed(2)}px Game, Georgia, serif`;
 const cased = s => DEV.caps === 1 ? s.toUpperCase() : s;
@@ -179,8 +179,8 @@ devEl.addEventListener('click', e => {
 });
 { // drag the panel by its title bar
   const bar = devEl.querySelector('.bar'); let from = null;
-  bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = devEl.getBoundingClientRect(); from = [e.clientX - r.left, e.clientY - r.top]; bar.setPointerCapture(e.pointerId); });
-  bar.addEventListener('pointermove', e => { if (from) { devEl.style.left = Math.max(0, Math.min(innerWidth - 80, e.clientX - from[0])) + 'px'; devEl.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - from[1])) + 'px'; } });
+  bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = rect(devEl); from = [ex(e) - r.left, ey(e) - r.top]; bar.setPointerCapture(e.pointerId); });
+  bar.addEventListener('pointermove', e => { if (from) { devEl.style.left = Math.max(0, Math.min(innerWidth / U - 80, ex(e) - from[0])) + 'px'; devEl.style.top = Math.max(0, Math.min(innerHeight / U - 40, ey(e) - from[1])) + 'px'; } });
   bar.addEventListener('pointerup', () => { from = null; });
 }
 addEventListener('keydown', e => {

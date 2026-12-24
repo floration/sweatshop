@@ -14,7 +14,7 @@ const UI_NAMES = { frame: 'Window frame', rim: 'Button rim', rimhot: 'Button rim
   node: 'Map place', nodeoff: 'Map place, not visited', nodehome: 'Map skull, home', nodehere: 'Map place, you are here', nodeway: 'Map chain', nodewaynext: 'Map chain, next place', nodewayoff: 'Map chain, further on', tabgear: 'Equipment tab', tabmats: 'Materials tab', tabfood: 'Consumables tab', tabodd: 'Special tab', crest: 'Inventory skull', maw: 'Tower skull', pelvis: 'Tower bottom', gargoyle: 'Gargoyle', skull: 'XP skull, empty', skullfull: 'XP skull, full',  reaper: 'Reaper', reaperbare: 'Reaper, no hood', reaperhead: 'Reaper head', shelf: 'Tower shelf', graves: 'Graves', brag_on: 'Brag, done', brag_off: 'Brag, locked', o_coin: 'Gold',
   mobhurt_colossus: 'Colossus, cracked' };
 const UI_KINDS = [['Frames and stone', /^(frame|rim|wee|rope|slot|slim|board|t_)/], ['Ornaments', /^(node|tab|crest|maw|pelvis|vert|garg|skull|vial)/], ['Character', /^(reaper|shelf|graves|brag_|v_|o_coin)/], ['Boss', /^mobhurt/], ['Gear from chests', /^g_/], ['Trinkets and orbs', /^[io]_/], ['Other', /./]];
-const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt|p)_|^chest|^t_floor|^small|small$|^t_bag1/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
+const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt|p|x)_|^chest|^t_floor|^small|small$|^t_bag1/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
 const uiKindOf = k => UI_KINDS.find(u => u[1].test(k))[0], uiName = k => UI_NAMES[k] || (k[0] === 'g' && BASE[k.slice(2)] || ITEMS.find(i => 'i_' + i.id === k) || k[0] === 'o' && ORB[k.slice(2)] || {}).name || (/^vert\d/.test(k) ? 'Spine ' + (+k[4] + 1) : /^v_/.test(k) ? k[2].toUpperCase() + k.slice(3) + ' potion' : k);
 let uiKind = '';
 function loadUI() {              // when the tab is first opened: the names come from files further down
@@ -38,7 +38,7 @@ function followSpot() {          // stays on it when the window or the layout ch
 }
 function showSpot(k) {
   spotFor = k;
-  const at = k && UI_PARTS.find(p => 'ui:' + p[0] === k)?.[1], r = at && document.querySelector(at)?.getBoundingClientRect();
+  const at = k && UI_PARTS.find(p => 'ui:' + p[0] === k)?.[1], on = at && document.querySelector(at), r = on && rect(on);
   spotBox.hidden = !r || !r.width || !r.height;
   if (!spotBox.hidden) spotBox.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
   if (!spotBox.hidden && !spotRuns) { spotRuns = true; requestAnimationFrame(followSpot); }

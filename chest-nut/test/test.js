@@ -23,26 +23,21 @@ ready.then(async ok => {
   if (scene === 'self' || scene === 'many') noLists();
   if (scene === 'zonego') travel('bog', true);
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (scene === 'board') {                              // the layout plan: one layout at every screen size, made of the lay pictures of the build before
-    const pic = (name, w, h, big, small) => `<figure style="margin:0"><img src="shots/${name}.jpg" style="display:block;width:${w}px;height:${h}px;outline:2px solid #6f4b2b"><figcaption style="padding-top:12px;font-size:28px;line-height:32px;color:#edf5f4">${big}<br><span style="font-size:22px;color:#d3b56a">${small}</span></figcaption></figure>`;
-    const row = (...p) => `<div style="display:flex;justify-content:space-between;align-items:flex-end">${p.join('')}</div>`;
-    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#161314;padding:36px 50px;display:flex;flex-direction:column;justify-content:space-between';
-    d.innerHTML = row(pic('lay', 320, 180, '720p', 'x1, small art'), pic('lay', 480, 270, '1080p', 'x1.5, big art'), pic('lay', 640, 360, '1440p', 'x2, small art doubled'), pic('lay', 960, 540, '4K', 'x3, big art doubled'))
-      + row(pic('laywin', 1080, 540, 'Browser with its bars', 'less height: shorter columns, tighter gaps'), pic('laywide', 1290, 540, 'Ultrawide', 'more width: only the floor grows'));
-    document.body.append(d); await Promise.all([...d.querySelectorAll('img')].map(i => i.decode().catch(() => 0)));
-  }
-  if (/^(map|zone|loot|lay)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'uhd', 'uhd150', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+  if (/^(map|zone|loot|fhd|qhd|ultra|mid|toast)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'uhd', 'uhd150', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
     if (/^framed/.test(scene)) $('frame720').click();
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
     const n = { many: 160, huge: 560, few: 22, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
-    if (scene === 'tip' || scene === 'hdtip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 9, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
+    if (scene === 'tip' || scene === 'hdtip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 9, y: 6 })); showTip(it, innerWidth / U - 60, 640, 'Right click: wear', true); }
+    if (scene === 'toast') haul.n = 0, toastLine.length = 0, toast('Click the gear to use Orb of Terrible Decisions on. Esc to cancel.', 0, bagArt({ t: 'g', id: 'cone' }).url);
+    if (scene === 'fhdmap') { travel('woods', true); $('away').classList.remove('on'); openAtlas(); }
+    if (scene === 'fhddev') { devGo('items'); toggleDev(true); }
     if (scene === 'hover') {                          // a label, some buttons and a crafting thing under the mouse, points to spend
       labelAt = () => rows.flat().filter(g => rarOf(g.it) < 4).sort((a, b) => a.lab.y - b.lab.y)[0]; S.pts = 3; dirty = true; step(1);
       for (const b of [$('filter'), $('headBtn'), document.querySelector('.attr button')]) { b.style.setProperty('--edge', b.id === 'filter' ? 'var(--rimhot)' : 'var(--weehot)'); b.style.color = '#ffffff'; }
-      showTip(S.bag.find(i => i.t === 'm'), innerWidth - 330, 560, 'Right click: use');
+      showTip(S.bag.find(i => i.t === 'm'), innerWidth / U - 330, 560, 'Right click: use');
     }
   }
   if (scene === 'zonemap' || scene === 'zonelow') { for (const z of ['woods', 'graves', 'jail']) travel(z, true); $('away').classList.remove('on'); openAtlas(); hintAtlas('temple'); }
@@ -50,9 +45,9 @@ ready.then(async ok => {
   if (scene === 'zonedev') { WD.node = 'temple'; devGo('world'); toggleDev(true); }
   if (/^loot/.test(scene)) { WD.look = scene === 'lootdev' ? '_strongbox' : '_geode'; WD.set = scene === 'lootdev' ? 'armory' : 'gems'; WD.group = scene === 'lootdev' ? 'Anything' : 'Gems'; devGo('loot'); toggleDev(true); if (scene === 'lootlow') setTimeout(() => { lootPage.querySelector('.main').scrollTop = 1e5; }); }
   if (scene === 'hoverbig') { devGo('hover'); toggleDev(true); devEl.style.cssText = 'top:0;left:0;zoom:2;max-height:none'; }
-  if (scene === 'hoverdev' || scene === 'hoverbag') {   // the Hover tab, and an item in the bag with its marker and description
+  if (['hoverdev', 'hoverbag', 'fhdhover'].includes(scene)) {   // the Hover tab, and an item in the bag with its marker and description
     dress(); stuff(); const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 8, y: 5 })); showBag();
-    const r = $('bag').getBoundingClientRect(); $('bag').dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 8.5 * cell, clientY: r.top + 5.5 * cell, bubbles: true }));
+    const r = $('bag').getBoundingClientRect(); $('bag').dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 8.5 * cell * U, clientY: r.top + 5.5 * cell * U, bubbles: true }));
     if (scene === 'hoverdev') { devGo('hover'); toggleDev(true); }
   }
   if (/^bag/.test(scene)) {                            // a tab of the bag, full of things
@@ -176,6 +171,7 @@ ready.then(async ok => {
     const all = BASES.map(b => ({ t: 'g', id: b.id })).concat(ORBS.map(o => ({ t: 'o', id: o.id })), ITEMS.map(i => ({ t: 'm', id: i.id })), { t: 'c' });
     d.innerHTML = all.map(i => `<img src="${artOf(i).url}">`).join(''); document.body.append(d);
   }
+  if (/^(mobs[2-5]|changes|heads|sheet|hoverbig|chests2|maps2|ui2|items\d+)$/.test(scene)) document.body.style.zoom = 1;      // these fill the window with something of their own
   bagDirty = dirty = true; showUI(1e9);
   if (scene === 'self') {
     check('fonts unpack', ok && FONT_FILES.length && fontList.length === FONT_FILES.length && document.fonts.check('24px Game'));
@@ -186,7 +182,7 @@ ready.then(async ok => {
         for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const h = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (d[i + 3] < 255 || !known.has(h)) odd.add(what + ' ' + h); }
       };
       const extra = {}, wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);      // the dev items, which the game itself doesn't load
-      await Promise.all(pickable.map(k => { extra[k] = new Image(); extra[k].src = url(k); return extra[k].decode(); })); clearInterval(wait);
+      await Promise.all(pickable.concat(Object.keys(FILES).filter(k => k.startsWith('x_'))).map(k => { extra[k] = new Image(); extra[k].src = url(k); return extra[k].decode(); })); clearInterval(wait);
       fxWorld('As is'); scan('ground', back); fxWorld('Darker');      // as painted; the sliders may darken it to anything
       for (const k in FILES) { const p = extra[k] || pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
       PIECES.forEach(p => ['shelf', 'items'].forEach(k => scan(p.id, segment(p.id, k))));
@@ -368,16 +364,16 @@ ready.then(async ok => {
       { const tops =() => ['left', 'yard', 'right'].map(i => { const r = $(i).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' ');
         { const h = getComputedStyle(document.documentElement); check('html has no background, it would bury the frames', h.backgroundColor === 'rgba(0, 0, 0, 0)' && h.backgroundImage === 'none'); }
         const full = tops();document.documentElement.style.width = '700px'; const thin = tops(); document.documentElement.style.width = '';
-        check(`a 700 px wide page keeps every window where it is (${thin})`, full === thin && document.body.offsetWidth >= 1280 && !!den && FW >= ROOM.small);
-        { const cellWas = cell; $('frame720').click(); const b = document.body.getBoundingClientRect(), r = cv.getBoundingClientRect(), saved = localStorage.getItem(FRAME_KEY), rules = sizeRules.map(([m]) => m.mediaText).join();
-          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 32 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on && sizeRules.length === 4 && rules === 'not all,all,all,not all');
-          $('frame720').click(); check('and back to the whole window', tops() === full && cell === cellWas && localStorage.getItem(FRAME_KEY) === '0' && sizeRules.every(([m, t]) => m.mediaText === t)); }
+        check(`a 700 px wide page keeps every window where it is (${thin})`, full === thin && document.body.offsetWidth >= 1280 && !!den && FW >= ROOM);
+        { $('frame720').click(); const b = document.body.getBoundingClientRect(), r = cv.getBoundingClientRect(), saved = localStorage.getItem(FRAME_KEY);
+          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 26 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on);
+          $('frame720').click(); check('and back to the whole window', tops() === full && localStorage.getItem(FRAME_KEY) === '0'); }
         const see = document.documentElement.clientWidth; scrollTo(9999, 0); const end = $('right').getBoundingClientRect().right, by = scrollX; scrollTo(0, 0);
         check(`a ${see} px window scrolls ${by} px sideways, up to the edge of the inventory (${end})`, see < 1280 && by === 1280 - see && Math.round(end) === see); }
       for (const w of [500, 560, 620, 700, 940]) {
         y.flex = 'none'; y.width = w + 'px'; resize(); for (let i = 0; i < 150; i++) frame(0.02); seen.push(`${w}: ${den ? den.kind : 'none'}`);
         let edge = den ? H - den.foot : 0; const stands = !den || dens.every(m => { const ok = Math.abs(edge - tallOf(m) - m.y) < 1; edge = m.y; return ok; });
-        check(`column at ${w} px (${den && den.kind}): stands still, reaches the skull, ground ${FW} px, labels and props keep out`, den && stands && edge < den.mouth && FL === W - TX && $('maw').width === $('maw2').width && FW >= ROOM.small && TX === FL + FW && labelsOk() && props.every(p => p.x > FL && p.x < TX) && new Set(dens.map(m => m.pal)).size === dens.length);
+        check(`column at ${w} px (${den && den.kind}): stands still, reaches the skull, ground ${FW} px, labels and props keep out`, den && stands && edge < den.mouth && FL === W - TX && $('maw').width === $('maw2').width && FW >= ROOM && TX === FL + FW && labelsOk() && props.every(p => p.x > FL && p.x < TX) && new Set(dens.map(m => m.pal)).size === dens.length);
         const m = dens[1], n = S.wait, g = G.length, p = at(cv, den.mid, m.y + tallOf(m) / 2); cv.dispatchEvent(new PointerEvent('pointerdown', p)); cv.dispatchEvent(new PointerEvent('pointerup', p));
         check('a hit monster bursts and drops nothing', !dens.includes(m) && bits.length > 5 && S.wait === n && G.length === g); mouse.x = -99;
         const b = dens.find(o => o.pal === BOSS), hits = []; let alone = dens.filter(o => o.pal === BOSS).length === 1; for (let i = 0; i < 100; i++) frame(0.02);
@@ -396,7 +392,7 @@ ready.then(async ok => {
         press('[data-noteclear]'); ok = !notesOf().length; press('[data-noteclear]'); ok &&= notesOf().length === 2; press('[data-noteclear]'); check('notes can be cleared and put back', ok && !notesOf().length && !denPage.querySelector('.noted'));
         devGo('ui'); const names = [...uiPage.querySelectorAll('[data-note]')].map(b => b.textContent), odd = uiArt.filter(k => uiName(k) === k || uiKindOf(k) === 'Other'), gone = UI_PARTS.filter(p => p[1] && !document.querySelector(p[1]));
         check(`the UI tab has ${names.length} things, all with a name and a place` + (odd.length || gone.length ? ': ' + odd + gone : ''), names.length === uiArt.length + UI_PARTS.length && !odd.length && !gone.length);
-        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee)|small$|^t_bag1/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
+        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee|x_)|small$|^t_bag1/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
         openNote('ui:Bag'); type('darker'); ok = !spotBox.hidden && Math.abs(spotBox.getBoundingClientRect().width - $('bag').getBoundingClientRect().width) < 1; openNote('');
         devGo('items'); openNote('l_helmet_dragon'); type('more teeth'); openNote(''); devGo('chests'); openNote('chest_mimic'); type('bigger tongue'); devEl.querySelector('[data-go=fonts]').click();
         check('items, chests and UI are in the same prompt, changing tabs closes the box', ok && !noteFor && spotBox.hidden && notePrompt() === 'Chest Nut changes (3), leave everything else as it is:\nItems\n- dragon (l_helmet_dragon): more teeth\nChests\n- Mimic (chest_mimic): bigger tongue\nUI\n- Bag: darker');
@@ -511,11 +507,37 @@ ready.then(async ok => {
       all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
 
-    // at 720p all text is 75% as big, and full size again after it
+    // one layout for every screen: the page is made to believe the window is another size, then everything is measured and used
     {
-      const all = ['#num', '#popAll', '#filter', '#who b', '.attr small', '#sheet', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
-      const at = h => { FRAME.h = h; setFrame(true); resize(); return sizes(); }, full = at(900), low = at(720), again = at(900); FRAME.h = 720; setFrame(false); resize(); const off = all.concat('labels').filter((q, i) => Math.abs(low[i] / full[i] - 0.75) > 0.01);
-      check('at 720p all text is 75% as big' + (off.length ? ': not ' + off : ''), !off.length && again.join() === full.join());
+      const page = document.documentElement, was = [W, H, cell, unit].join(), keepS = S, keepG = G, real = ['innerWidth', 'innerHeight'].map(k => Object.getOwnPropertyDescriptor(window, k));
+      const screen = (w, h) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); Object.defineProperty(window, 'innerHeight', { configurable: true, value: h }); Object.defineProperty(page, 'clientHeight', { configurable: true, value: h }); page.style.width = w + 'px'; page.style.height = h + 'px'; resize(); };
+      const box = q => { const r = (typeof q === 'string' ? document.querySelector(q) : q).getBoundingClientRect(); return r; }, inIt = (a, b, by = 1) => a.left >= b.left - by && a.right <= b.right + by && a.top >= b.top - by && a.bottom <= b.bottom + by, share = [];
+      const parts = ['#left', '#right', '#doll', '#bag', '#tabs', '#crest', '#maw', '#maw2', '#body', '#lvl', '#popAll', '#num'];
+      for (const [w, h, s, r] of [[1280, 720, 1, 1], [1280, 600, 1, 1], [1366, 650, 1, 1], [1600, 900, 1.25, 1.5], [1920, 1080, 1.5, 1.5], [1920, 950, 1.5, 1.5], [2560, 1440, 2, 1], [2560, 1300, 2, 1], [3440, 1440, 2, 1], [3840, 2160, 3, 1.5], [3840, 1900, 3, 1.5]]) {
+        S = fresh(); S.mute = true; S.wait = 539; S.pts = 3; G = []; dress(); for (let i = 0; i < 12; i++) stow(S.bag, makeGear(i % 5, 9)); cachedStats = null;
+        screen(w, h); stack = []; dens = []; relabel(); for (let i = 0; i < 40; i++) { popAny(); step(1); } step(80); bagDirty = dirty = true; showUI(1e9); const bad = [], no = (n, c) => { if (!c) bad.push(n); };
+        const body = box('body'), left = box('#hero'), right = box('#right'); no(`scale ${U} ${R}`, Math.abs(U - s) < 0.001 && R === r); no('page', Math.abs(body.width - w) < 1 && Math.abs(body.height - h) < 1 && Math.abs(right.right - w) < 1);
+        const lines = [...$('sheet').children].map(box); no(`stats ${lines.length}`, lines.length === 18 && lines.every((l, i) => l.height > 9 * s && inIt(l, left) && (i < 2 || l.top >= lines[i - 2].bottom - s)) && $('hero').scrollHeight <= $('hero').clientHeight);
+        no('attributes', [...document.querySelectorAll('.attr')].every((a, i, all) => { const q = box(a), kids = [...a.children].map(box); return inIt(q, left) && kids.every(k => k.top >= q.top - 5 * s && k.bottom <= q.bottom + 5 * s) && q.bottom <= lines[0].top; }));
+        const slots = Object.values(slotEls).map(box), bag = box('#bag'), tabs = [...$('tabs').children].map(box); no('inventory', [...slots, bag, ...tabs].every(b => inIt(b, right, -20 * s)) && slots.every(b => b.bottom + 9 * s < bag.top) && tabs.every(b => b.top > bag.bottom + 9 * s) && $('shelf').scrollHeight <= $('shelf').clientHeight);
+        no(`bag ends ${Math.round(right.bottom - tabs[0].bottom)} above the bottom`, right.bottom - tabs[0].bottom < 60 * s); no(`labels ${rows.flat().length} of ${G.length}`, labelsOk() && rows.flat().length > 4); if (!labelsOk()) no(rows.flatMap(r => r.map((g, i) => [g.lab.x - FL, TX - g.lab.x - g.lab.w, i && g.lab.x - r[i - 1].lab.x - r[i - 1].lab.w])).filter(q => q.some(v => v < 0)).join(' '), 0); no(`ground ${FW}`, FW >= ROOM * R);
+        no('columns', den && Math.abs(CW / R - 60) < 1.5 && FL === W - TX && box('#maw').top >= -1 && Math.abs(box(cv).width - W / R * U) < 1 && box(cv).right >= box('#yard').right - 1);
+        if (w / h < 1.8 && Math.abs(h / s - 720) < 1) share.push(parts.map(q => { const b = box(q); return [b.left, b.top, b.width, b.height].map(v => v / s); }));
+        // the mouse: a label, an item in the bag, its description, a slot
+        { const g = rows.flat()[3], c = box(cv), to = { clientX: c.left + (g.lab.x + 4) * U / R, clientY: c.top + (g.lab.y + 6) * U / R, bubbles: true, button: 0, pointerId: 1 }; cv.dispatchEvent(new PointerEvent('pointerdown', to)); cv.dispatchEvent(new PointerEvent('pointerup', to)); no('label click', !G.includes(g)); mouse.x = -99; hideTip(); }
+        { openTab('gear'); showBag(); const slow = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10); await Promise.all([...$('bag').querySelectorAll('img')].map(i => i.decode())); clearInterval(slow); const it = S.bag.find(o => tabOf(o) === 'gear'), e = { clientX: bag.left + (it.x + 0.5) * cell * U, clientY: bag.top + (it.y + 0.5) * cell * U, bubbles: true, button: 0, pointerId: 1 }; $('bag').dispatchEvent(new PointerEvent('pointermove', e)); const t = box('#tip'), on = $('bag').querySelector('.hov'), p = on && box(on);
+          no(`description ${[t, p || t].map(b => [b.left, b.top, b.right, b.bottom].map(Math.round))}`, on && !$('tip').hidden && inIt(t, body) && (t.right <= p.left || t.left >= p.right || t.bottom <= p.top || t.top >= p.bottom)); const pc = on && box(on.querySelector('img')); no('item picture', pc && inIt(pc, p, s * 2) && Math.abs(pc.width - sizeOf(it)[0] * (R > 1 ? 32 / 1.5 : 24) * s) < s);
+          $('bag').dispatchEvent(new PointerEvent('pointerdown', e)); moveHeld(e); const f = box('#held'); no('carrying', held === it && Math.abs((f.left + f.right) / 2 - e.clientX) < 2 * s && Math.abs((f.top + f.bottom) / 2 - e.clientY) < 2 * s); held = null; dragFrom = null; moveHeld(e); lastMove = null; }
+        // messages: one at a time, over the buttons, under the labels
+        { clearTimeout(toastTimer); toastLine.length = 0; $('toasts').innerHTML = ''; $('away').classList.remove('on'); toast('Click the gear to use Orb of Terrible Decisions on. Esc to cancel.', 0, bagArt(makeGear(1, 1, 'robe')).url); toast('Level 5', 4); const slow = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10); await $('toasts').querySelector('img').decode(); clearInterval(slow); const free = box(cv).top + (H - FLOOR_BAR) * U / R, one = $('toasts').firstChild; one.style.animation = 'none'; const m = box(one), pad = 0;
+          const lowest = Math.max(...rows.flat().map(g => g.lab.y + rowH())) ; no(`message ${Math.round((m.top - free) / s)} ${Math.round((box('#floor').top - m.bottom) / s)}`, $('toasts').children.length === 1 && m.top >= free - pad && lowest <= H - FLOOR_BAR + 1 && m.bottom <= box('#floor').top + 1 && m.left >= box(cv).left + FL * U / R && m.right <= box(cv).left + TX * U / R);
+          banner("You closed the tab for 12 days and 14 hours.<br>That's 18,144 chests you didn't get.", 1e6); const a = $('away'); a.style.transition = 'none'; const b = box(a); no(`banner ${Math.round((b.top - free) / s)}`, !$('toasts').firstChild && b.top >= free - 1 && b.bottom <= box('#floor').top + 1 && b.left >= box(cv).left + FL * U / R && b.right <= box(cv).left + TX * U / R); a.style.transition = ''; a.classList.remove('on'); clearTimeout(awayTimer); clearTimeout(toastTimer); toastLine.length = 0; }
+        check(`${w} x ${h}: x${+U.toFixed(3)}, everything in its place and under the mouse` + (bad.length ? ', not ' + bad.join(', ') : ''), !bad.length);
+      }
+      const off = []; share.slice(1).forEach((l, i) => l.forEach((b, k) => { if (b.some((v, j) => Math.abs(v - share[0][k][j]) > 9)) off.push(`${i + 1} ${parts[k]} ${b.map(Math.round)} not ${share[0][k].map(Math.round)}`); }));
+      check(`720p, 900p, 1080p, 1440p and 4K are the same picture (${share.length})` + (off.length ? ': ' + off.slice(0, 8).join('; ') : ''), share.length === 5 && !off.length);
+      Object.defineProperty(window, 'innerWidth', real[0]); Object.defineProperty(window, 'innerHeight', real[1]); delete page.clientHeight; page.style.width = page.style.height = ''; S = keepS; G = keepG; stack = []; dens = []; cachedStats = null; resize(); relabel(); $('toasts').innerHTML = ''; step(60); bagDirty = dirty = true; showUI(1e9);
+      check('and back again', was === [W, H, cell, unit].join());
     }
 
     // moving things with the pointer
