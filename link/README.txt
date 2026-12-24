@@ -76,7 +76,8 @@ THE WORLD
 THE BEAUTY PASS
   The world map is painted over so it doesn't look like tiles: every tree, palm, rock and stone is drawn by itself, no
   two alike, the edges of the sand, grass and water don't follow the grid, and pictures go on from one screen to the
-  next. Still 4 colors in every 8x8. Only the look is different: walls, warps, bushes and saves are the same tiles as before.
+  next. It is drawn like an old anime cel: flat shapes, one even outline, one light and one hard shadow from the upper
+  left, and small details from hand-drawn stamps. Still 4 colors in every 8x8. Only the look is different: walls, warps, bushes and saves are the same tiles as before.
   The editor always shows the plain tiles. A cell you edit there shows its new tile in the game, not the painting; new
   tile colors don't reach the painted cells. tools\beauty.h and beauty_plants.h paint every room of map 10 anew in each
   build from what its tiles are (sand, grass, water, cliff, woods, palm, rock...), into src\beauty.inc. It

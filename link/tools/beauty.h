@@ -12,7 +12,7 @@ static const int BF = 8;  // frames of moving water
 struct Painter {
     int X0 = 0, Y0 = 0, W = 0, H = 0; std::vector<const Room*> rs; Img G[BF], O, B, C;   // ground by frame, things on it, bushes, cut bushes
     u32 K = 0, G1, G2, G3 = 0x84D850, B1, B2, B3 = 0xCC9C40, S, S2 = SAND_WET, S3 = 0xFCF0B4, DEEP = 0x0058F8, LITE = SEA_LIGHT, FOAMC = FOAM, RED = 0xE85038, PINK = 0xF8A8B8, YEL = 0xF8E040;
-    std::vector<u8> stone, flat, grass, blades; std::vector<float> wild;   // by pixel: cliff, the top of a cliff, grass, thick with blades; by column: how much of a jungle it is
+    std::vector<u8> abyss, stone, flat, grass, blades; std::vector<float> wild;   // by pixel: cliff, the top of a cliff, grass, thick with blades; by column: how much of a jungle it is
     struct At { int s = -1, x = 0, y = 0; };
 
     // ---- chance and noise, always the same for the same place ----
@@ -29,35 +29,15 @@ struct Painter {
     int col(int cx, int cy) const { size_t k; const Room* r = room(cx, cy, k); return r ? r->col[k] : (int)C_SOLID; }
     static bool is(const At& a, int s, int x, int y, int w, int h) { return a.s == s && a.x >= x && a.y >= y && a.x < x + w && a.y < y + h; }
 
-    // ---- brushes ----
-    void line(Img& I, float x0, float y0, float x1, float y1, u32 c) { int n = (int)std::max(1.f, std::max(fabsf(x1 - x0), fabsf(y1 - y0))); for (int i = 0; i <= n; i++) I.set((int)roundf(x0 + (x1 - x0) * i / n), (int)roundf(y0 + (y1 - y0) * i / n), c); }
-    // a blade growing up from x,y, bending dx to the side, w wide at its foot
-    void blade(Img& I, float x, float y, float dx, float h, int w, u32 lit, u32 dark) { for (int j = 0; j <= (int)h; j++) { float t = j / h; int xx = (int)roundf(x + dx * powf(t, 1.7f)), ww = std::max(1, (int)roundf(w * (1 - t * .8f))); for (int i = 0; i < ww; i++) I.set(xx + i, (int)y - j, i == ww - 1 && ww > 1 ? dark : lit); } }
-    void tuft(Img& I, int x, int y, Rng& r, u32 a, u32 b) { int n = 2 + r.n(3); for (int i = 0; i < n; i++) { float d = (i - (n - 1) / 2.f) * r.in(1.1f, 2.1f); blade(I, x + d * .5f, (float)y, d, r.in(2, 5), 1, r.f() < .3f ? b : a, a); } }
-    void flower(Img& I, int x, int y, u32 c, u32 mid) { I.set(x, y - 1, c); I.set(x - 1, y, c); I.set(x + 1, y, c); I.set(x, y + 1, c); I.set(x, y, mid); }
-
-    // a stone about w x h round cx,cy, flat sides catching light from the upper left. moss 0..1
-    void rock(Img& I, float cx, float cy, float w, float h, u32 seed, float moss) {
-        Rng r(seed); int n = 6 + r.n(3); float ang[9], cut[9], t0 = r.f() * 6; for (int i = 0; i < n; i++) { ang[i] = t0 + i * 6.2832f / n + r.in(-.25f, .25f); cut[i] = r.in(.84f, 1.02f); }
-        auto in = [&](float x, float y, int* side) { float dx = (x - cx) / w, dy = (y - cy) / h, m = 0; for (int i = 0; i < n; i++) { float d = (dx * cosf(ang[i]) + dy * sinf(ang[i])) / cut[i]; if (d > m) { m = d; if (side) *side = i; } } return std::max(m, sqrtf(dx * dx + dy * dy) * .97f); };
-        float hx = r.in(-.25f, .05f), hy = r.in(-.35f, -.1f);   // where the faces meet
-        for (int y = (int)(cy - h) - 1; y <= (int)(cy + h) + 1; y++) for (int x = (int)(cx - w) - 1; x <= (int)(cx + w) + 1; x++) {
-            int s = 0; float d = in((float)x, (float)y, &s); if (d >= 1) continue; bool rim = in(x - 1.f, (float)y, 0) >= 1 || in(x + 1.f, (float)y, 0) >= 1 || in((float)x, y - 1.f, 0) >= 1 || in((float)x, y + 1.f, 0) >= 1; if (rim) { I.set(x, y, K); continue; }
-            float dx = (x - cx) / w - hx, dy = (y - cy) / h - hy; int f = 0; float m = -9; for (int i = 0; i < n; i++) { float q = dx * cosf(ang[i]) + dy * sinf(ang[i]); if (q > m) { m = q; f = i; } }
-            float lit = -(cosf(ang[f]) * .55f + sinf(ang[f]) * .85f) + (rf(f, (int)seed, 9) - .5f) * .35f + (vn(x * .6f, y * .6f, seed & 511) - .5f) * .7f; u32 c = m < .24f ? (lit > -.2f ? B2 : B1) : lit > .55f ? B3 : lit > 0 ? B2 : lit > -1.1f ? B1 : K; if (dy > .85f) c = c == B3 ? B2 : c == B2 ? B1 : K; I.set(x, y, c); }
-        { float x = cx + r.in(-.2f, .3f) * w, y = cy - h * .3f; for (int i = 0; i < (int)(h * .7f); i++) { if (in(x, y, 0) < .85f) I.set((int)x, (int)y, K); x += r.in(-1.1f, 1.3f); y += 1; } }   // a crack
-        if (moss > .15f) for (int x = (int)(cx - w); x <= (int)(cx + w); x++) { if (vn(x * .3f, seed * .1f, 31) > .25f + moss * .6f) continue; int y = (int)(cy - h) - 1; while (y < cy && in((float)x, (float)y, 0) >= 1) y++; int n2 = 1 + (int)(hs(x, seed, 8) % 3) + (moss > .6f); for (int j = 0; j < n2; j++) if (in((float)x, (float)(y + j), 0) < 1) I.set(x, y + j, j == 0 ? G3 : j == n2 - 1 ? G1 : G2); }
-    }
 #include "beauty_plants.h"
     // the color at x,y in frame f, d pixels from the shore (land below 0) with the water come in as far as `in`; was: what lies there.
     // Kept out of line on purpose: written out inside the loop, MSVC 19 dropped every other few rows of it
     BAKE_NOINLINE u32 sea(int x, int y, int f, float d, float in, u32 was) const {
-        float e = d - in, lace = vn(x / 4.f, y / 4.f, 51);
-        if (e < -1.4f) { float wet = -8.2f + (vn(x / 6.f, y / 9.f, 54) - .5f) * 3.4f; if (d <= wet) return was; return d + 3.2f > in && lace > .62f ? FOAMC : hs(x, y, 55) % 41 == 0 ? S : S2; }
-        if (e < 1.2f + lace * 3.4f) return lace < .2f && e > .3f ? LITE : FOAMC;
-        float nd = (vn(x / 14.f, y / 10.f, 52) - .5f) * 13 + (vn(x / 4.f, y / 2.5f, 53) - .5f) * 7; if (d > 27 + nd || (d > 23 + nd && (y + (int)(vn(x / 5.f, y / 5.f, 56) * 3)) % 3 == 0)) return DEEP;
-        // a second line of foam coming in, broken up
-        float roll = 13.5f - f * 7.f / BF + (vn(0, y / 12.f, 57) - .5f) * 6; return fabsf(d - roll) < .8f && vn(x / 6.f, y / 5.f, 58) > .38f && !(f > 5 && hs(x, y, 59) % 2) ? FOAMC : LITE;
+        float e = d - in; if (e < 0) return d > -7.5f ? S2 : was;                          // wet sand, one clean band
+        float bump = 1.2f * fabsf(sinf((x - y) * .28f)); if (e < 2 + bump) return FOAMC;   // foam in even scallops
+        if (abyss[(size_t)y * W + x]) return DEEP;
+        // a second line of foam rolling in, in long dashes
+        float roll = 13.f - f * 5.f / BF; return fabsf(d - roll) < .6f && ((x + y * 2) % 26 + 26) % 26 < 17 ? FOAMC : LITE;
     }
     int dry = 0;   // water that didn't get painted: must stay 0
     void paint(const std::vector<const Room*>& rooms) {
@@ -79,76 +59,83 @@ struct Painter {
         for (int x = 0; x < W; x++) { int k = 0, m = 0; for (int i = -72; i <= 72; i += 4) { int q = std::max(0, std::min(W - 1, x + i)); for (int y = 0; y < H; y += 4) { m++; k += g0[(size_t)y * W + q] && !stone[(size_t)y * W + q]; } } wild[x] = k / (float)m; }
         // grass and water with an edge of their own instead of the tiles'
         auto soft = [&](const std::vector<u8>& m, int x, int y, int r) { int k = 0, c = 0; for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { if (i * i + j * j > r * r) continue; c++; k += get(m, x + i, y + j, W, H); } return k / (float)c; };
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float f = soft(g0, x, y, 6); if (f > 0 && f < 1) f += (vn(x / 11.f, y / 9.f, 1) - .5f) * .62f + (vn(x / 3.6f, y / 3.3f, 2) - .5f) * .3f; grass[(size_t)y * W + x] = f > .5f; }
-        std::vector<float> dist_(n, -99); { std::vector<u8> wet(n); bool any = false; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float f = soft(w0, x, y, 7); if (f > 0 && f < 1) f += (vn(x / 9.f, y / 8.f, 3) - .5f) * .16f; wet[(size_t)y * W + x] = f > .5f; any |= f > .5f; }
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float f = soft(g0, x, y, 7); if (f > 0 && f < 1) f += (vn(x / 19.f, y / 15.f, 1) - .5f) * .6f; grass[(size_t)y * W + x] = f > .5f; }
+        std::vector<float> dist_(n, -99); { std::vector<u8> wet(n); bool any = false; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { wet[(size_t)y * W + x] = soft(w0, x, y, 8) > .5f; any |= wet[(size_t)y * W + x] != 0; }
           if (any) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { bool a = wet[(size_t)y * W + x] != 0; int best = 45 * 45; for (int j = -44; j <= 44; j++) for (int i = -44; i <= 44; i++) { int d = i * i + j * j; if (d < best && ok(x + i, y + j) && (wet[(size_t)(y + j) * W + x + i] != 0) != a) best = d; } dist_[(size_t)y * W + x] = a ? sqrtf((float)best) - .5f : .5f - sqrtf((float)best); } }
+        { std::vector<u8> m(n); for (size_t i = 0; i < n; i++) m[i] = dist_[i] > 24; abyss.assign(n, 0); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (dist_[(size_t)y * W + x] > 16) abyss[(size_t)y * W + x] = soft(m, x, y, 9) > .5f; }
 
         // ---- things: cliffs first, then everything from the back to the front ----
-        auto st = [&](int x, int y) { int i = x + (int)roundf((vn(x / 5.f, y / 5.f, 11) - .5f) * 4), j = y + (int)roundf((vn(x / 6.f, y / 5.f, 12) - .5f) * 4); return get(stone, i, j, W, H) != 0; };
+        // cliffs: flat stones with straight sides, a light edge up and left, a dark one down and right
+        std::vector<u8> st_(n); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) st_[(size_t)y * W + x] = soft(stone, x, y, 3) > .5f; auto st = [&](int x, int y) { return get(st_, x, y, W, H) != 0; };
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-            if (!st(x, y)) { if (get(flat, x, y, W, H)) O.set(x, y, hs(x, y, 14) % 37 == 0 ? S2 : S); continue; }
-            int foot = 0; while (foot < 34 && y + foot < H && st(x, y + foot)) foot++; bool low = y + foot >= H; int up = 0; while (up < 6 && y - up >= 0 && st(x, y - up)) up++;
-            float gx = low ? 9.f : 12.f, gy = low ? 7.f : 9.f, b1 = 99, b2 = 99, bx = 0, by = 0, bs = 1; int ci = (int)floorf(x / gx), cj = (int)floorf(y / gy); u32 id = 0;
-            for (int j = cj - 2; j <= cj + 2; j++) for (int i = ci - 2; i <= ci + 2; i++) { float qx = (i + .5f + (j & 1) * .5f + (rf(i, j, 15) - .5f) * .75f) * gx, qy = (j + .5f + (rf(i, j, 16) - .5f) * .7f) * gy, sz = .72f + rf(i, j, 17) * .62f, dx = (x - qx) / 1.3f, dy = y - qy, d = sqrtf(dx * dx + dy * dy) / sz; if (d < b1) { b2 = b1; b1 = d; bx = dx; by = dy; bs = sz; id = hs(i, j, 18); } else if (d < b2) b2 = d; }
-            float t = (by * 1.05f + bx * .5f) / (4.6f * bs) + (vn(x * .55f, y * .55f, 19) - .5f) * .7f + (id % 7) * .05f - .1f, seam = 15 + (vn(x / 13.f, 0, 20) - .5f) * 9, jun = wild[x]; if (!low) t += foot < 5 ? .5f : fabsf(foot - seam) < 3 && foot > seam ? .55f : 0;
-            u32 c = b2 - b1 < 1.15f ? K : t < -.95f ? B3 : t < .12f ? B2 : t < .85f ? B1 : K; if (!low && fabsf(foot - seam) < .8f) c = K; if (up <= 1 || foot <= 1) c = K; else if (up == 2 && c == K && low) c = B1;
-            if (c == K && b2 - b1 < .5f && hs(x, y, 22) % 5 == 0) c = B1;
-            // moss and hanging green, more of it the deeper into the jungle
-            float m = vn(x / 10.f, y / 6.f, 23) + vn(x / 3.f, y / 3.f, 24) * .35f; if (m > 1.16f - jun * .9f && by < 0) c = c == K ? G1 : t < -.3f ? G3 : G2;
-            O.set(x, y, c); }
-        for (int x = 0; x < W; x++) { int y = 0; if (!st(x, 0) || hs(x, 1, 25) % 100 > 3 + wild[x] * 42) continue; int l = 6 + (int)(rf(x, 2, 26) * (10 + wild[x] * 24)); for (; y < l && O.at(x, y) != CLEAR; y++) O.set(x + (int)roundf(sinf(y * .45f + x)), y, y % 4 == 3 ? G3 : y % 4 == 1 ? G1 : G2); }
-        // the feet of the trees are dark
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (soft(wood, x + (int)((vn(x / 5.f, y / 5.f, 62) - .5f) * 6), y + (int)((vn(x / 4.f, y / 7.f, 63) - .5f) * 7), 3) > .6f) O.set(x, y, get(wood, x, y + 7, W, H) ? (hs(x, y, 27) % 9 == 0 ? G1 : K) : hs(x, y, 27) % 11 == 0 ? K : G1);
-        struct Draw { int foot; std::function<void()> f; }; std::vector<Draw> q; int last = -1;
-        for (auto& t : trees) { int x = t.second, y = t.first; u32 s = hs(x, y, 28); int kind = s % 13 < 4 ? 0 : s % 13 < 7 ? 1 : s % 13 < 11 ? 2 : 3; if (kind == last) kind = (kind + 1 + (int)(s / 13 % 2)) % 3; last = kind; float rx = 16 + rf(x, y, 29) * 5, ry = 16 + rf(x, y, 30) * 3, cx = x + 16 + (rf(x, y, 31) - .5f) * 5, foot = y + 33 + (rf(x, y, 32) - .5f) * 5; bool front = y + 36 < H && !wood[(size_t)(y + 34) * W + std::max(0, std::min(W - 1, x + 16))]; if (front) { foot -= 5; ry -= 2; }
-            q.push_back({ (int)foot, [=] { if (front) { Rng r(s + 9); int tw = 4 + r.n(3), tx = (int)cx - tw / 2 + r.n(5) - 2; for (int j = -6; j < 7; j++) for (int i = -1 - (j > 4); i <= tw + (j > 4); i++) O.set(tx + i, (int)foot + j, i < 0 || i >= tw ? K : (i + (j > 1)) % 3 == 1 ? B1 : j < 0 ? B1 : B2); for (int i = 0; i < 7; i++) tuft(O, x + i * 5 + r.n(4) - 1, (int)foot + 6 + r.n(2), r, G1, G2); } crown(O, cx, foot - ry, rx, ry, s, kind); } }); }
-        for (auto& t : things) { int x = t.x, y = t.y; u32 s = hs(x, y, 33); float jun = wild[x]; int k = t.kind;
-            if (k == 0) q.push_back({ y + 16 + (jun > .3f ? 40 : 0), [=] { Rng r(s); float w = r.in(7.6f, 9), h = r.in(7.2f, 9); rock(O, x + 7.5f + r.in(-.8f, .8f), y + 15.5f - h, w, h, s, w0[(size_t)y * W + x] ? .2f : std::min(.3f, jun)); if (r.f() < .6f && jun < .3f && !w0[(size_t)y * W + x]) rock(O, x + (r.n(2) ? 1.f : 14.f), y + 13.f, 3.4f, 2.8f, s + 3, 0); } });
-            if (k == 1) q.push_back({ y + 32, [=] { palm(x, y, s); } }); if (k == 2) q.push_back({ y + 16, [=] { log(x, y, s); } });
-            if (k == 3) q.push_back({ y + 48, [=] { trunk(x + 16, y + 28, s); crown(O, x + 16.f, y + 16.5f, 18.5f, 17.5f, s, 1); } }); if (k == 4) q.push_back({ y + 16, [=] { bush(x, y, s); } });
-            if (k == 5) q.push_back({ 0, [=] { Rng r(s); int m = 1 + r.n(3); for (int i = 0; i < m; i++) { int a = x + 2 + r.n(12), b = y + 5 + r.n(10); if (O.at(a, b) == CLEAR) tuft(O, a, b, r, G2, G1); } } }); }
+            if (!st(x, y)) { if (get(flat, x, y, W, H) || soft(flat, x, y, 2) > .3f) O.set(x, y, S); continue; }
+            int foot = 0; while (foot < 34 && y + foot < H && st(x, y + foot)) foot++; bool low = y + foot >= H || foot + 0 > 33; int up = 0; while (up < 6 && y - up >= 0 && st(x, y - up)) up++;
+            const float AX = 1.35f, gx = 11.5f, gy = 10.5f; float px = x / AX; int ci = (int)floorf(px / gx), cj = (int)floorf(y / gy); float q[25][2], bd = 1e9f; int n1 = 0, me = 0; u32 id = 0;
+            for (int j = cj - 2; j <= cj + 2; j++) for (int i = ci - 2; i <= ci + 2; i++) { float *c = q[n1]; c[0] = (i + .5f + (j & 1) * .5f + (rf(i, j, 15) - .5f) * .5f) * gx; c[1] = (j + .5f + (rf(i, j, 16) - .5f) * .42f) * gy; float d = (px - c[0]) * (px - c[0]) + (y - c[1]) * (y - c[1]); if (d < bd) { bd = d; me = n1; id = hs(i, j, 18); } n1++; }
+            // how far to the nearest side of this stone, and which way that side looks; two sides together round off the corner
+            float e = 99, e2 = 99, nx = 0, ny = 0; for (int k = 0; k < n1; k++) { if (k == me) continue; float ax = q[k][0] - q[me][0], ay = q[k][1] - q[me][1], l = sqrtf(ax * ax + ay * ay), d = ((q[k][0] + q[me][0]) / 2 - px) * ax / l + ((q[k][1] + q[me][1]) / 2 - y) * ay / l; if (d < e) { e2 = e; e = d; nx = ax / l; ny = ay / l; } else if (d < e2) e2 = d; }
+            float face = -(nx * .45f + ny * .9f); bool line = e < .62f || e + e2 < 2.4f; int t = line ? 0 : face > .3f && e < 1.75f ? 3 : face < -.25f && e < (id % 2 ? 3.4f : 2.7f) ? 1 : 2;
+            // some have a crack, always the same small stroke
+            int kx = x - (int)roundf(q[me][0] * AX), ky = y - (int)roundf(q[me][1]); if (id % 4 == 0 && t == 2 && ((kx == 0 && ky == -1) || (kx == 1 && ky == 0) || (kx == 1 && ky == 1) || (kx == 2 && ky == 2))) t = 1;
+            if (!low && foot <= 4 && t) t = t == 3 ? 2 : 1; if (up <= 1 || foot <= 1 || !st(x - 1, y) || !st(x + 1, y)) t = 0; else if (up == 2 && t) t = 3;
+            O.set(x, y, t == 0 ? K : t == 1 ? B1 : t == 2 ? B2 : B3); }
+        // creepers over the edge, one here and there, more of them toward the jungle
+        for (int i = 0; i < W / 14; i++) { int x = i * 14 + (int)(hs(i, 0, 25) % 9); if (!st(x, 0) || !st(x + 2, 12) || rf(i, 1, 25) > .22f + wild[std::min(W - 1, x)] * 1.6f) continue; int l = 8 + (int)(hs(i, 2, 26) % 4) * 4; for (int y = 0; y < l; y++) { O.set(x + 1, y, G1); if (y % 4 == 1) { O.set(x + 2, y, G2); O.set(x + 3, y, G2); O.set(x + 2, y + 1, G2); } if (y % 4 == 3) { O.set(x, y, G2); O.set(x - 1, y, G2); O.set(x, y + 1, G2); } } }
+        // under the trees it is dark: black between them, green shade in front
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (soft(wood, x, y, 6) > .55f) O.set(x, y, get(wood, x, y + 9, W, H) && get(wood, x, y - 6, W, H) && get(wood, x - 5, y, W, H) && get(wood, x + 5, y, W, H) ? K : G1);
+        // and more trees stand further back, only their dark round tops to be seen
+        for (int j = 0; j * 9 < H + 9; j++) for (int i = 0; i * 13 < W + 13; i++) { int x = i * 13 + (j & 1) * 6, y = j * 9; if (!get(wood, x, y, W, H) || !get(wood, x, y + 14, W, H) || !get(wood, x - 4, y, W, H) || !get(wood, x + 4, y, W, H) || !get(wood, x, y - 3, W, H)) continue; u32 s = hs(i, j, 61); int r = 7 + (int)(s % 3); x += (int)(s / 3 % 5) - 2; y += (int)(s / 15 % 3) - 1; for (int b = -r - 1; b <= r + 1; b++) for (int a = -r - 1; a <= r + 1; a++) { float d = sqrtf((float)(a * a + b * b)); if (d <= r + .3f) O.set(x + a, y + b, d > r - .8f ? K : G1); } }
+        struct Draw { int foot; std::function<void()> f; }; std::vector<Draw> q; int last = -1, lastKind = -1;
+        for (auto& t : trees) { int x = t.second, y = t.first; u32 s = hs(x, y, 28); int form = (int)(s % 6), kind = s / 6 % 7 < 3 ? 0 : s / 6 % 7 < 5 ? 1 : s / 6 % 7 < 6 ? 0 : 2; if (form == last) form = (form + 1 + (int)(s / 42 % 4)) % 6; if (kind == lastKind && kind) kind = 0; last = form; lastKind = kind;
+            int cx = x + (int)(s >> 8) % 3 - 1, cy = y + (int)(s >> 12) % 3 - 1; bool front = y + 36 < H && !wood[(size_t)(y + 34) * W + std::max(0, std::min(W - 1, x + 16))]; if (front) cy -= 7;
+            q.push_back({ y + 33, [=] { if (front) { stamp(O, s & 64 ? Art{ "#1111#", "#1211#", "#2211#", "#3211#", "#3211#", "#32211#", "######" } : Art{ "#11111#", "#21211#", "#32211#", "#32111#", "#32211#", "#33211#", "#######" }, cx + 12 + (int)(s >> 16) % 3, y + 25); for (int i = 0; i < 3; i++) stamp(O, tuftArt((int)(s >> i * 3)), x + i * 11 + (int)(s >> i * 2) % 4, y + 30); } crown(O, cx, cy, form, s, kind); } }); }
+        for (auto& t : things) { int x = t.x, y = t.y; u32 s = hs(x, y, 33); float jun = wild[x]; int k = t.kind; bool wet = w0[(size_t)y * W + x] != 0;
+            if (k == 0) q.push_back({ y + 16 + (jun > .3f ? 40 : 0), [=] { rock(x, y, s, jun > .06f && jun < .3f && s % 2, wet); } }); if (k == 1) q.push_back({ y + 32, [=] { palm(x, y, s); } }); if (k == 2) q.push_back({ y + 16, [=] { log(x, y, s); } });
+            if (k == 3) q.push_back({ y + 48, [=] { trunk(x + 4, y + 32); crown(O, x, y, 0, s, 0, 1); } }); if (k == 4) q.push_back({ y + 16, [=] { bush(x, y, s); } }); }
         std::stable_sort(q.begin(), q.end(), [](const Draw& a, const Draw& b) { return a.foot < b.foot; }); for (auto& d : q) d.f();
-        // tall grass, blade by blade
-        for (int y = 0; y < H + 3; y++) for (int x = 0; x < W; x++) { if (!ok(x, y) || !tall[(size_t)y * W + x] || O.at(x, y) != CLEAR) continue; B.set(x, y, hs(x, y, 34) % 3 ? G1 : G2); C.set(x, y, B.at(x, y)); }
-        for (int y = 2; y < H; y += 3) for (int x = y % 2; x < W; x += 2) { int a = x + (int)(hs(x, y, 35) % 2); if (!ok(a, y) || !tall[(size_t)y * W + a] || hs(x, y, 38) % 9 == 0) continue; float h = 4 + rf(x, y, 36) * 4, d = (rf(x, y, 37) - .5f) * 5; u32 l = hs(x, y, 39) % 4 == 0 ? G3 : G2; for (int j = 0; j <= (int)h; j++) { int xx = (int)roundf(a + d * powf(j / h, 1.7f)), yy = y - j; if (!ok(xx, yy) || !get(tall, xx, yy + 2, W, H) || O.at(xx, yy) != CLEAR) continue; for (Img* I : { &B, &C }) { I->set(xx, yy, l); if (j < h * .6f && ok(xx + 1, yy) && O.at(xx + 1, yy) == CLEAR) I->set(xx + 1, yy, hs(x, y, 40) % 2 ? K : G1); } } }
+        // tall grass: rows of blades, each a light side and a dark one, every other row shifted
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (tall[(size_t)y * W + x] && O.at(x, y) == CLEAR) { B.set(x, y, G1); C.set(x, y, G1); }
+        for (int y = 5; y < H; y++) { if (y % 5) continue; for (int x = 0; x < W; x += 4) { int row = y / 5, a = x + (row & 1) * 2, h = 5 + (int)(hs(x / 4, row, 36) % 3), tip = hs(x / 4, row, 37) % 2 ? 1 : -1; for (int j = 0; j <= h; j++) { int yy = y - j; if (!ok(a - 1, yy) || !ok(a + 2, yy) || !tall[(size_t)yy * W + a]) continue; for (Img* I : { &B, &C }) { if (O.at(a, yy) != CLEAR) continue; if (j < h - 1) { I->set(a, yy, j > 1 ? G3 : G2); I->set(a + 1, yy, G2); } else I->set(a + (tip > 0), yy, G3); } } } }
 
-        // ---- the ground ----
+        // ---- the ground: flat color, and an edge that means something. Grass hangs over the sand below it and stands up above it ----
         auto gr = [&](int x, int y) { return get(grass, x, y, W, H) != 0; }; Img base; base.make(W, H);
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { bool g = gr(x, y); u32 c = g ? G2 : S;
-            if (g && !gr(x, y + 1)) c = G1; else if (g && (!gr(x - 1, y) || !gr(x + 1, y))) c = G1; else if (g && !gr(x, y - 1)) c = hs(x, 0, 41) % 3 ? G3 : G1; else if (!g && gr(x, y - 1) && hs(x, y, 42) % 3 == 0) c = G1; base.set(x, y, c); }
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (gr(x, y) && !gr(x, y - 1) && hs(x, y, 43) % 3 == 0) { Rng r(hs(x, y, 44)); blade(base, (float)x, (float)y, r.in(-1.6f, 1.6f), r.in(2, 4), 1, r.n(3) ? G2 : G1, G1); }
-        // marks on it: jittered so they never line up. On sand little drifts, stones, shells; on grass blades and flowers
-        for (int j = -1; j <= H / 7; j++) for (int i = -1; i <= W / 9; i++) { Rng r(hs(i, j, 45)); int x = (int)((i + r.f()) * 9), y = (int)((j + r.f()) * 7); if (!ok(x, y)) continue; float d = dist_[(size_t)y * W + x];
-            if (gr(x, y)) { bool thick = get(blades, x, y, W, H) != 0; if (!gr(x - 3, y) || !gr(x + 3, y) || !gr(x, y - 4) || !gr(x, y + 2)) continue; if (r.f() < (thick ? .95f : .42f)) tuft(base, x, y, r, G1, G3); if (thick && r.f() < .8f) { int a = x + 4 + r.n(3), b = y + 2 + r.n(3); if (gr(a + 2, b) && gr(a, b + 2)) tuft(base, a, b, r, r.n(3) ? G1 : G3, G3); } if (r.f() < .07f) { static const int CN = 3; u32 c[CN] = { FOAMC, YEL, PINK }; u32 f = c[(x / 90 + y / 50) % CN]; int m = 1 + r.n(3); for (int k = 0; k < m; k++) flower(base, x + k * 5 - 3, y + r.n(5) - 2, f, f == YEL ? RED : YEL); } continue; }
-            if (d > -13 || gr(x + 5, y) || gr(x - 5, y) || gr(x, y - 3) || gr(x, y + 3)) continue; float p = r.f(), drift = vn(x / 40.f, y / 22.f, 46);
-            if (p < .26f * (drift > .5f ? 1.9f : .5f)) { int l = 4 + r.n(7), up = r.n(2); for (int k = 0; k < l; k++) base.set(x + k, y + (k * 2 / l ^ up), S2); for (int k = 1; k < l - 1; k++) if (r.n(3)) base.set(x + k, y + 1 + (k * 2 / l ^ up), S3); }   // the wind's drifts
-            else if (p > .93f) { base.set(x, y, B2); base.set(x + 1, y, S2); base.set(x, y + 1, S2); if (r.n(2)) { base.set(x + 1, y, B2); base.set(x + 1, y + 1, B1); base.set(x, y + 1, B1); } }
-            else if (p > .905f && wild[x] < .25f) { u32 a = r.n(2) ? PINK : FOAMC; for (int k = -2; k <= 2; k++) for (int m = 0; m < 3; m++) if (abs(k) + m < 4) base.set(x + k, y + m, m == 2 || (k + m) & 1 ? a : S2); base.set(x, y + 3, S2); }   // a shell
-            else if (p > .8f) base.set(x, y, S2); else if (p > .76f) base.set(x, y, S3); }
-        // tide line: what the sea left behind
-        for (int y = 3; y < H - 3; y++) for (int x = 0; x < W; x++) { float d = dist_[(size_t)y * W + x]; if (d < -12.4f + (vn(0, y / 7.f, 47) - .5f) * 3 || d > -11.4f + (vn(0, y / 7.f, 47) - .5f) * 3 || hs(x, y, 48) % 5 > 2) continue; base.set(x, y, hs(x, y, 49) % 7 == 0 ? G1 : S2); }
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { bool g = gr(x, y); u32 c = g ? G2 : S; if (g && (!gr(x, y + 1) || !gr(x, y + 2) || !gr(x - 1, y) || !gr(x + 1, y))) c = G1; else if (!g && (gr(x, y - 1) || gr(x, y - 2) || gr(x - 1, y - 1))) c = S2; base.set(x, y, c); }
+        static const Art UP[3] = { { "....m....", ".m..mm.m.", ".mm.mm.mm", "dmmdmmdmm", "mmmmmmmmm" }, { "..m....", "m.mm.m.", "mmmmmm.", "dmmdmmd", "mmmmmmm" }, { ".m...m..", ".mm.mm..", "dmmdmmm.", "mmmmmmmm" } };
+        static const Art DN[3] = { { "mmmmmmm", "dmmdmmd", ".dm.dm.", "..d..d." }, { "mmmmm", "dmmmd", ".dmd.", "..d.." }, { "mmmmmmmmm", "dmmdmmdmm", ".dm.dd.dm", "..d.....d" } };
+        for (int i = 0; i < W / 9; i++) { int x = i * 9 + (int)(hs(i, 0, 43) % 3); for (int y = 4; y < H - 4; y++) { if (gr(x + 3, y) && !gr(x + 3, y - 1) && gr(x + 7, y + 3) && gr(x, y + 3)) stamp(base, UP[hs(i, y, 44) % 3], x, y - 3); if (gr(x + 3, y) && !gr(x + 3, y + 1) && gr(x + 6, y - 3) && gr(x, y - 3) && hs(i, y, 45) % 3) stamp(base, DN[hs(i, y, 46) % 3], x, y - 1); } }
+        // and a few leaves poke out sideways
+        for (int j = 0; j < H / 13; j++) { int y = j * 13 + (int)(hs(j, 1, 67) % 6); for (int x = 6; x < W - 6; x++) { if (hs(x / 40, j, 68) % 4 == 0 || y < 6 || y > H - 8 || gr(x, y - 5) != gr(x, y + 6) || gr(x + 1, y - 5) != gr(x + 1, y + 6)) continue; if (!gr(x, y) && gr(x + 1, y)) stamp(base, { "..mm", ".mmm", "mmmm", ".ddm", "..mm" }, x - 1, y - 2); else if (gr(x, y) && !gr(x + 1, y)) stamp(base, { "mm..", "mmm.", "mmmm", "mdd.", "mm.." }, x - 1, y - 2); } }
+        // drawn details, spread out so each has room around it
+        static const Art FLOW[2] = { { ".w.", "wyw", ".w.", ".d." }, { "w.w", ".y.", "w.w", ".d." } }, RIP[4] = { { "..ssssss........", "ss......sssss..." }, { ".sssss..........", "s.....ssssss....", "............ss.." }, { "...sssssss", "sss......." }, { "sssss....", ".....ssss" } };
+        static const Art PEB[3] = { { ".33.", "3221", "2211", ".sss" }, { "33..", "2132", "ss21" }, { ".32.", "3221", ".sss" } }, SEEN[3] = { { "..p..", ".psp.", "pspsp", ".ppp.", "..s.." }, { "..r..", "rrrrr", ".rrr.", ".r.r.", "s...s" }, { ".www.", "wswsw", "wswsw", ".www.", "..s.." } };
+        auto room4 = [&](int x, int y, int w, int h, bool g) { for (int j = -1; j <= h; j++) for (int i = -1; i <= w; i++) if (!ok(x + i, y + j) || gr(x + i, y + j) != g || O.at(x + i, y + j) != CLEAR || B.at(x + i, y + j) != CLEAR) return false; return g ? gr(x + w / 2, y - 3) && gr(x + w / 2, y + h + 3) : dist_[(size_t)y * W + x] < -12; };
+        for (int j = 0; j <= H / 9; j++) for (int i = 0; i <= W / 13; i++) { u32 s = hs(i, j, 47); int x = i * 13 + (j & 1) * 6 + (int)(s % 4), y = j * 9 + (int)(s / 4 % 3); s /= 12; if (!ok(x, y)) continue;
+            if (gr(x, y)) { bool thick = get(blades, x, y, W, H) != 0; if (!room4(x, y, 7, 4, true)) continue; if (s % 13 == 0) { stamp(base, FLOW[s / 13 % 2], x, y); stamp(base, FLOW[s / 13 % 2], x + 5, y + 2); } else if (thick || s % 3 == 0) stamp(base, tuftArt((int)(s / 3)), x, y); continue; }
+            if (s % 100 < 4 && wild[x] < .3f && room4(x, y, 5, 5, false)) stamp(base, SEEN[s / 100 % 3], x, y); else if (s % 100 < 11 && room4(x, y, 4, 4, false)) stamp(base, PEB[s / 100 % 3], x, y); else if (s % 100 < 34 && room4(x, y, 16, 3, false)) stamp(base, RIP[s / 100 % 4], x, y); }
+        for (auto& t : things) if (t.kind == 5 && ((t.x ^ t.y) & 8 || true)) { u32 s = hs(t.x, t.y, 48); int x = t.x + 1 + (int)(s % 4), y = t.y + 5 + (int)(s / 4 % 4); if (room4(x, y, 7, 5, false)) stamp(base, sandTuft((int)(s / 16)), x, y); }
 
         for (int f = 0; f < BF; f++) {
             const float ph = f * 6.2832f / BF; Img& I = G[f]; I = base;
-            std::vector<float> swell(H); for (int y = 0; y < H; y++) swell[y] = 1.6f * sinf(ph + vn(0, y / 26.f, 50) * 2.5f);
+            std::vector<float> swell(H); for (int y = 0; y < H; y++) swell[y] = 1.5f * sinf(ph + y * .045f);
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float d = dist_[(size_t)y * W + x]; if (d >= -14) I.px[(size_t)y * W + x] = sea(x, y, f, d, swell[y], I.px[(size_t)y * W + x]); }
-            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (dist_[(size_t)y * W + x] > 5) { u32 c = I.at(x, y); dry += c != LITE && c != DEEP && c != FOAMC; }
-            // glints and little crests, each with a time of its own
-            for (int j = 0; j <= H / 9; j++) for (int i = 0; i <= W / 15; i++) { Rng r(hs(i, j, 60)); int x = (int)((i + r.f()) * 15), y = (int)((j + r.f()) * 9), t = (f + r.n(BF)) % BF; if (!ok(x, y) || !ok(x + 8, y) || dist_[(size_t)y * W + x] < 17 || t > 4) continue; bool dp = I.at(x, y) == DEEP; int l = t == 0 || t == 4 ? 3 : t == 2 ? 7 : 5; u32 c = dp ? LITE : FOAMC; if (dist_[(size_t)y * W + x + 8] < 15) continue; for (int k = 0; k < l; k++) I.set(x + 4 - l / 2 + k, y + (k == 0 || k == l - 1), c); if (dp && t == 2) for (int k = 2; k < 5; k++) I.set(x + 1 + k, y - 1, FOAMC); }
-            // foam round whatever stands in the water, and a shadow to the lower right of everything on land
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (dist_[(size_t)y * W + x] > 6) { u32 c = I.at(x, y); dry += c != LITE && c != DEEP && c != FOAMC; }
+            // small waves, each with a time of its own
+            for (int j = 0; j <= H / 13; j++) for (int i = 0; i <= W / 20; i++) { u32 s = hs(i, j, 60); int x = i * 20 + (j & 1) * 10 + (int)(s % 5), y = j * 13 + (int)(s / 5 % 5), t = (f + (int)(s / 25 % BF)) % BF; if (!ok(x, y) || !ok(x + 9, y) || t > 4 || dist_[(size_t)y * W + x] < 17 || dist_[(size_t)y * W + x + 9] < 17) continue; u32 c = I.at(x + 4, y) == DEEP ? LITE : FOAMC; int l = t == 0 || t == 4 ? 1 : 2; for (int k = -l; k <= l; k++) I.set(x + 4 + k, y - (abs(k) < l), c); I.set(x + 4 - l - 1, y + 1, c); I.set(x + 4 + l + 1, y + 1, c); }
+            // an even ring of foam round what stands in the water, and one hard shadow, three pixels down and right, on land
             Img J = I; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-                if (O.at(x, y) != CLEAR) continue; auto on = [&](int a, int b) { return O.at(a, b) != CLEAR; }; float d = dist_[(size_t)y * W + x];
-                if (d > 1.5f) { int r = 1 + (sinf(ph + x * .35f + y * .3f) > .25f); bool by = false; for (int b = -r; b <= r; b++) for (int a = -r; a <= r; a++) by |= on(x + a, y + b); if (by) J.set(x, y, FOAMC); continue; }
-                bool deep = on(x - 1, y - 1) || on(x, y - 1) || on(x, y - 2), edge = on(x - 2, y - 2) || on(x - 1, y - 3) || on(x, y - 3); if (deep || (edge && (x + y) & 1)) { u32 c = I.at(x, y); J.set(x, y, c == S || c == S3 ? S2 : c == G2 || c == G3 ? G1 : c); } }
+                if (O.at(x, y) != CLEAR && O.at(x, y) != S) continue; auto on = [&](int a, int b) { u32 c = O.at(a, b); return (c != CLEAR && c != S) || B.at(a, b) == K; }; float d = dist_[(size_t)y * W + x]; if (O.at(x, y) != CLEAR) continue;
+                if (d > 1.5f) { int r = f < BF / 2 ? 2 : 1; bool by = false; for (int b = -r; b <= r; b++) for (int a = -r; a <= r; a++) by |= a * a + b * b <= r * r + 1 && on(x + a, y + b); if (by) J.set(x, y, FOAMC); continue; }
+                if (on(x - 1, y - 1) || on(x - 2, y - 2) || on(x - 3, y - 3)) { u32 c = I.at(x, y); J.set(x, y, c == S || c == S3 ? S2 : c == G2 || c == G3 ? G1 : c); } }
             I = J;
         }
     }
-    // the finished picture, 4 colors to a cell: the rarest goes to what looks most like it
+    // the finished picture, 4 colors to a cell: the rarest goes to what looks most like it. No pixel is left standing by itself
     Img final_(int f, bool cut) const {
         Img I = G[f]; I.blit(O, 0, 0, W, H, 0, 0); I.blit(cut ? C : B, 0, 0, W, H, 0, 0);
         for (int cy = 0; cy < H; cy += 8) for (int cx = 0; cx < W; cx += 8) { std::map<u32, int> n; for (int i = 0; i < 64; i++) n[I.at(cx + i % 8, cy + i / 8)]++;
-            while (n.size() > 4) { u32 a = 0, b = 0; double bd = 1e18; for (auto& e : n) for (auto& g : n) if (e.first != g.first && e.second <= g.second) { double d = (double)::dist(e.first, g.first) * (e.second + 1) * (e.first == K || g.first == K ? 4 : 1); if (d < bd) { bd = d; a = e.first; b = g.first; } } n[b] += n[a]; n.erase(a); for (int i = 0; i < 64; i++) if (I.at(cx + i % 8, cy + i / 8) == a) I.set(cx + i % 8, cy + i / 8, b); } }
-        return I;
+            while (n.size() > 4) { u32 a = 0, b = 0; double bd = 1e18; for (auto& e : n) for (auto& g : n) if (e.first != g.first && e.second <= g.second) { double d = (double)::dist(e.first, g.first) * (e.second + 1) * (e.first == K || g.first == K ? 4 : 1); auto sandy = [&](u32 c) { return c == S || c == S2 || c == S3; }; if (sandy(e.first) != sandy(g.first)) d *= 3; if (sandy(e.first) && sandy(g.first)) d *= 2; if (d < bd) { bd = d; a = e.first; b = g.first; } } n[b] += n[a]; n.erase(a); for (int i = 0; i < 64; i++) if (I.at(cx + i % 8, cy + i / 8) == a) I.set(cx + i % 8, cy + i / 8, b); } }
+        Img J = I; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = I.at(x, y); if (c == YEL || c == RED || c == PINK || c == FOAMC) continue; bool alone = true; std::map<u32, int> n; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { if ((!i && !j) || !ok(x + i, y + j)) continue; u32 o = I.at(x + i, y + j); alone &= o != c; if ((x + i) >> 3 == x >> 3 && (y + j) >> 3 == y >> 3) n[o]++; } if (!alone || n.empty()) continue; auto m = n.begin(); for (auto i = n.begin(); i != n.end(); ++i) if (i->second > m->second) m = i; J.set(x, y, m->first); }
+        return J;
     }
 };
 
