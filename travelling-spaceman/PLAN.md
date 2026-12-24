@@ -3,6 +3,55 @@
 No new levels get built until this is settled. Marks: [yes] decided by usbTypeF, [?] proposed, waiting for an answer.
 Details of every zone are in ZONES.md.
 
+## The rules that never change
+
+usbTypeF asked for these: hard yes and no that hold in every situation. The list itself is [?] until they agree to it.
+If an idea breaks one of these, the idea changes, not the rule.
+
+The one above all: **upgrades change what you can do. Planets add new materials and objects. Neither ever changes how something
+you already know behaves.** Rock on the last planet works exactly like rock at the first door.
+
+### Always
+
+1. Everything sits on a grid. One key press is one step.
+2. Every side of everything is ground. There is no up or down, only the floor you are on.
+3. Heavy floor holds: rock, the top of a case, hard light that is on, a gravity panel that is on. It holds you and cargo alike.
+4. Whatever isn't held drifts in a straight line until something stops it or heavy floor catches it. Otherwise it's gone.
+5. Going over an edge takes you, or what you push, round the corner. Cargo turns with it.
+6. Cargo is solid. It blocks you, other cargo and light, and you can stand on it.
+7. Light goes straight until something solid stops it or a mirror turns it.
+8. Everything comes to rest before the next move, and switches take effect after that.
+9. The same move in the same place always gives the same result.
+10. Every move can be undone, with no limit. That includes getting lost, burning up and losing a package.
+11. Every job can be finished with what you own when it is offered.
+12. What a thing does can be seen by looking at it. Same look, same behavior, everywhere. Never by color alone.
+13. A sold door stays sold, and a way that has opened stays open.
+
+### Never
+
+1. No timers, no quick reactions. Nothing moves while you stand still thinking.
+2. No chance.
+3. No enemies, no fighting, no health, no lives.
+4. No death that costs anything. You are put back one step before.
+5. No hidden rules and no invisible things. Secrets are places you overlooked, not rules nobody told you.
+6. No pushing through things, no diagonal steps, no half steps.
+7. No upgrade that a package gets too. Upgrades are yours, cargo always follows the plain rules.
+8. No upgrade that wears out or can be lost for good. No money, no grinding, no buying a solution.
+9. No changing rules by pushing words [yes], no boxes inside boxes [yes].
+
+### Not a hard rule: what he can do without upgrades
+
+He pushes one thing at a time, never pulls, never climbs a step, can't walk on bare metal and only jumps where nothing holds him.
+Each upgrade lifts one of these, so they can't be on the list above.
+
+### What has to change in the plan to fit
+
+- **The Drain** pulls cases off heavy floor (breaks 3). Fix: the disk is its own loose material, and rock on it still holds.
+- **Balance** (a rock tips and everything drifts) breaks 3 too. Drop it, and give Twin Stars another puzzle type.
+- **Water currents** may never run in a full circle, or things never come to rest (breaks 8).
+- **The Hollow** lets you walk up walls, which rock never does (breaks 12). Fix: its inside is curved at the corners, and it's that
+  curve you walk up. A square step stops you there like everywhere.
+
 ## What you do
 
 [yes] A travelling salesman in space, going door to door. usbTypeF likes delivering packages, as the idea of the game or as one type of level.
