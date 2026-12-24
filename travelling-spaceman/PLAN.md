@@ -16,7 +16,23 @@ and there are five kinds:
 4. **Hookup** - the customer bought something that needs power. Bring the laser to the house.
 5. **Moving day** - the customer wants to live somewhere else. Push the whole house to its new lot.
 
-Sale and Delivery are the bread and butter, the other three are for variety. The door shows which kind it is before you start.
+Sale, Delivery and Pickup are the bread and butter [yes], the other two are for variety. The door shows which kind it is before you start.
+
+### Customers come back
+
+[yes] The same door grows with you. First it's just a sale. Later, with an upgrade, you have to deliver a package there. Later still,
+with more upgrades, you pick a package up from them and take it with you somewhere else.
+
+[?] How it works:
+
+- Same rock every time, set up again for each visit. Knowing the ground already is part of the fun, the new job makes it a new puzzle.
+- Each visit needs an upgrade the last one didn't, and opens something new when it's done.
+- The package from a pickup is real cargo. On every rock along the way it arrives on the carpet with you, and you have to get it to
+  the next carpet too. So rocks you know turn into new puzzles, because now two things have to get across.
+- A trip is 2 to 4 rocks long. Put the package down at any carpet and it waits there, so a trip can't be ruined.
+- The house changes: a sold sign, then the delivered thing stands in the garden, then the lights are on for a regular.
+- A mailbox flag goes up when a customer has a new job and you own what it takes. The map shows the same flag.
+- About one door in three has a second job, one in ten all three. Every door doing it would be a chore.
 
 ## Puzzle types to build with [?]
 
@@ -61,7 +77,7 @@ Rules for them [?]:
 - The sample case has room for two. You pick them at the carpet and can swap there freely, so it's a choice and not a pile of power.
 - Every door can be done with what you own when you first get there. Nobody has to go back to get on.
 - [yes] New solutions lead somewhere new. That is the point of upgrades. A rock's second door opens its own carpet, to places
-  the first door never leads to. What happens to the first door on a return visit doesn't matter, it's already sold.
+  the first door never leads to. The first door doesn't have to stay hard for sales, because its later jobs are the new challenge.
 - [?] Where a second door leads: a side street of new rocks, a shortcut between planets, another way into a planet, or an upgrade.
 - [?] A second door is visible from the first visit, clearly out of reach, so you remember it when you get the right upgrade.
 - [?] The map shows doors you have seen but not reached, so going back is never a search.
