@@ -545,6 +545,7 @@ ready.then(async ok => {
       showBag(); for (const t in want) { tab(t).click(); const n = want[t].split(' ').length; if (S.tab !== t || seen().length !== n || tab(t).getAttribute('aria-selected') !== 'true') lost.push(`${t} ${seen().length}`); }
       check('4 tabs, each shows only what belongs there' + (lost.length ? ': ' + lost : ''), !lost.length && $('tabs').children.length === 4 && tidy(S.bag));
       const b = $('bag').getBoundingClientRect(), t = $('tabs').getBoundingClientRect(), s = $('shelf').getBoundingClientRect(); check('the tabs are the last column', Math.abs(t.left - b.right) < 1 && Math.abs(t.width - cell) < 1 && Math.abs(t.height - ROWS * cell) < 1 && t.bottom < s.bottom);
+      check('each tab is one cell', [...$('tabs').children].every((e, i) => { const r = e.getBoundingClientRect(); return Math.abs(r.width - cell) < 1 && Math.abs(r.height - cell) < 1 && Math.abs(r.top - b.top - i * cell) < 1; }));
       held = one('gem'); S.bag = []; const r = tab('odd').getBoundingClientRect(), ev = { clientX: r.left + 9, clientY: r.top + 9, bubbles: true, button: 0 }; tab('odd').dispatchEvent(new MouseEvent('click', ev));
       check('an item let go on any tab goes to its own', !held && S.bag.length === 1 && S.tab === 'mats');
       const orb = { t: 'o', id: 'redo', n: 1 }; stow(S.bag, orb); quickUse(orb); check('using an orb opens the equipment', arm === orb && S.tab === 'gear'); setArm(null); $('toasts').innerHTML = '';
