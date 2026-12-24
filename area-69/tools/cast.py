@@ -53,10 +53,16 @@ def _(m):                                              # a moth
         Zb((0, .1, 0), (.46, .42, .42), c0, .08); Zb((0, .36, .1), (.3, .2, .26), c0, .08); Zb((0, -.1, .3), (.17, .15, .16), c1, .06)
         for s in (-1, 1):
             Zeye((s * .27, .1, .28), .215, '#7a1e1c', c1, m, s, white='#3c1014', pupil=(.36, .36), ir=.86, fat=1.13, skin=.2)
-            A = curve([(s * .12, .48, .16), (s * .26, .78, .16), (s * .52, 1.0 - .08 * m.mad, .12), (s * .74, 1.0 + .1 * m.love, .1)], 5); Zt(A, [.036 - .0015 * i for i in range(len(A))], w1, .02, 1, skin=0)
-            for i in range(2, len(A)):
-                u = A[min(i + 1, len(A) - 1)] - A[i - 1]; u /= np.linalg.norm(u); v = np.array((-u[1], u[0], 0)); l = .19 * math.sin(math.pi * (i + 1.2) / (len(A) + 2)) + .04
-                for w in (-1, 1): Zt([A[i], A[i] + (v * w + u * .45) * l], [.021, .012], w2, .012, 2, skin=0)
+            # feelers: one even bend, strands at equal steps along it, both rows alike, shrinking to nothing at the tip
+            # (a tight curl crowds the inner strands into a web, so the bend stays wider than a strand is long)
+            L, N = (.88, 60) if s < 0 else (.84, 60); a0, a1 = (.34, 1.2) if s < 0 else (.40, 1.08); a1 += .22 * m.mad - .22 * m.love
+            ang = lambda t: a0 + (a1 - a0) * t ** 1.2
+            A = [np.array((s * .12, .46, .16))]
+            for i in range(N): t = (i + .5) / N; A.append(A[-1] + np.array((s * math.sin(ang(t)), math.cos(ang(t)), .12 * t)) * L / N)
+            Zt(A[::4], np.linspace(.036, .013, len(A[::4])), w1, .02, 1, skin=0); n = 13
+            for i in range(n):
+                t = .15 + .82 * i / (n - 1); a = ang(t); u = np.array((s * math.sin(a), math.cos(a), 0)); v = np.array((-u[1], u[0], 0)); o = A[round(t * N)]; l = .25 * min(1, .5 + 1.9 * (t - .15)) * min(1, (1.09 - t) / .52) ** .8
+                for w in (-1, 1): d = v * w; e = w * s < 0; b, h = (.14, .3) if e else (.2, .5); Zt([o, o + (d * .5 + u * b + (0, 0, .1)) * l, o + (d * .92 + u * h + (0, 0, .24)) * l], [.018, .017, .012], w2, .005, 3, skin=0)
         if m.open > .5: Zb((0, -.12, .45), (.06, .05, .08), DARK, .02, op='cut', skin=0)
         L = [(math.cos(t) * (.10 - t * .012), -.3 + math.sin(t) * (.1 - t * .012), .44) for t in np.linspace(1.6, 7.4, 14)]
         if m.love: L = [(0, -.2, .44), (.05, -.34, .52), (.16, -.42, .56), (.27, -.38, .56), (.3, -.28, .55), (.24, -.24, .55)]
