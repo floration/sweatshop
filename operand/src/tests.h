@@ -819,9 +819,18 @@ static void feelTest() {
                 back();
                 for (int q = 0; q < 40 && s.pointed != own[i]; q++) { // follow it with the crosshair, as one does
                     const View& v = a.f.view[0];
-                    const vec3 d = norm(a.mid(*sm.get(own[i])) - v.cam);
+                    const vec3 d = norm(a.mid(*sm.get(own[i])) - (v.cam + s.vel * (1 / 60.0f))); // where the view will be in the next frame
                     b.K.mx = dot(d, v.r) / .002f, b.K.my = -dot(d, v.u) / .002f;
                     b.step(1, 1 / 60.0f);
+                }
+                if (s.pointed != own[i] && hold == 2) {
+                    LOG("    never on soldier %d. Crosshair at 640 360, land %.1f m away:", (int)i, len(s.at - a.f.view[0].cam));
+                    for (size_t q = 0; q < own.size(); q++) {
+                        float x = 0, y = 0;
+                        const Ent& e = *sm.get(own[q]);
+                        App::proj(a.f.view[0], a.mid(e), x, y);
+                        LOG("      soldier %d at %.0f %.0f, %.1f m away, %.2f m from soldier %d, moved %.2f m%s", (int)q, x, y, len(e.p - a.f.view[0].cam), len(e.p - sm.get(own[i])->p), (int)i, len(e.p - stand[q]), s.pointed == own[q] ? " <- picked" : "");
+                    }
                 }
                 s.sel.clear();
                 b.K.btnDown(0);

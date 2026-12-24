@@ -865,11 +865,9 @@ struct App {
         float l = len(go);
         if (l > 1) go = go * (1 / l);
         go = go * (18 + s.high * 1.7f);
-        // soft off the mark, hard on the brakes. Worked out exactly, so it goes just as far at any frame rate
-        const float k = dot(go, go) < 1 || dot(go, s.vel) < 0 ? 30.0f : 14.0f, e = expf(-k * dt);
-        const vec3 step = go * dt + (s.vel - go) * ((1 - e) / k);
-        s.vel = mix(go, s.vel, e);
-        if (dot(s.vel, s.vel) < .01f && l < .01f) s.vel = V(0, 0, 0);
+        // full speed at once and still at once: no slide, no settling
+        if (dt > 0) s.vel = go;
+        const vec3 step = go * dt;
         auto move = [&](vec3 by) {
             s.pos = w.baseAt(s.pos + by);
             const vec3 q = w.upAt(s.pos);
@@ -888,7 +886,7 @@ struct App {
         s.lvl = damp(s.lvl, tmax(w.height(s.pos), w.water), 7 * tmin(1.0f, len(s.vel) / 10), dt);
         stand();
         const float was = s.high;
-        s.high = damp(s.high, s.highWant, 12, dt);
+        s.high = damp(s.high, s.highWant, 24, dt);
         if (fabsf(s.high - s.highWant) < .004f) s.high = s.highWant;
         if (s.high != was) { // the wheel: what the crosshair is on stays under it
             vec3 at, now_;
