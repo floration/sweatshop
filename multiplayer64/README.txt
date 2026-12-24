@@ -86,8 +86,8 @@ MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the s
          refills on the ground (and slowly adrift in open space). Throwing knives only, and one kills;
          knives curve in a moon's pull and stick in its surface.
 PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under a deep blue sky.
-         It comes in seven sizes, one for each player count (bots included): 12 m radius for 2,
-         then 13.5, 15, 16.5, 18, 19.5, and 21 m for 8. Everyone starts in a tight ring with their backs to each other. Your weapon is a
+         It comes in seven sizes, one for each player count (bots included): 10 m radius for 2,
+         then 11.2, 12.4, 13.6, 14.8, 16, and 17.2 m for 8. Everyone starts in a tight ring with their backs to each other. Your weapon is a
          boxing glove floating by your shoulder: it flies 13 m out, bending toward your aim as it goes (about 34 degrees at most), knocks whoever it hits a long way (the way it was flying),
          and has to come back before you can punch or block again. Hold block and the glove goes up in
          front of you: punches from the front (50 degrees to either side) don't move you, but from the side or behind they do, and you
@@ -97,7 +97,8 @@ PANOPTIK  A bullet hell in a huge white room: clean panel floor, white fog, and 
          player in each, only the neon edges showing, so everybody can watch everybody. No weapons. Shots come in
          off the walls of your cage, each marked by a short telegraph, and one touch kills. A cage's shots never
          leave it, and you only see your own (or those of whoever you're watching once you're dead).
-         A dead player's cage goes grey. Every ball is red. Some are aimed, and show a thin line first: straight
+         A dead player's cage goes grey, and when somebody wins, the balls left in their cage pop into confetti
+         (everybody sees that). Every ball is red. Some are aimed, and show a thin line first: straight
          at you, ahead of you where you're running, or at you with the aim freezing a moment before the shot
          (the line goes solid, with a pip). The rest come in patterns: curtains with a gap, low lines to jump,
          fans, combs, a sweeping hose, spirals, closing rings and pinwheels.
@@ -224,7 +225,7 @@ debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
-(panoptik with bots, no window), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
+(panoptik with bots, no window), cageend (panoptik won early, for the confetti), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running

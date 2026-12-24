@@ -697,7 +697,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         }
         F.time = (G.active ? G.now : g_menuT) + 20; if (poses) { F.black = 0; if (frame % 8 == 6) snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%02d.bmp", g_dir, shot, frame / 8); } else if (g_menu) updateMenu(); else panel();
         if (g_stats) { Ui u = { &F.ui, R.W, R.H }; u.textf(14, R.H * .5f, AMBER, 1, 0, "%.0f fps  gpu %.2f ms  %s", g_fps, R.gpuMs, R.props.deviceName); }
-        if (shotEvery && frame && frame % shotEvery == 0) snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.bmp", g_dir, shot, frame); if (g_hit[VK_F12]) { static int sn; snprintf(R.shotPath, sizeof R.shotPath, "%sscreenshot_%u_%d.bmp", g_dir, (u32)GetTickCount(), sn++); }
+        static const bool endTest = arg("--cageend") != 0; static float endT = 0; static int endN = 0;   // self-test: everybody but us drops dead at 14 s, then a picture every so often of what the winner sees
+        if (endTest) { if (G.rstate == RS_PLAY && G.playT > 14) for (int i = 0; i < MAXP; i++) if (i != G.me && G.pl[i].used && G.pl[i].alive) G.hurtMine(i, 1000, C_SHOT);
+            if (G.rstate == RS_RESULT) { endT += dt; static const float AT[8] = { .1f, .35f, .6f, .85f, 1.2f, 1.7f, 2.4f, 3.2f }; if (endN < 8 && endT > AT[endN]) { snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.bmp", g_dir, shot, endN++); LOG("cageend: %.2f s, %d balls left, %d parts", endT, (int)G.cshots[G.me].size(), (int)G.parts.size()); } } }
+        if (shotEvery && frame && frame % shotEvery == 0)snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.bmp", g_dir, shot, frame); if (g_hit[VK_F12]) { static int sn; snprintf(R.shotPath, sizeof R.shotPath, "%sscreenshot_%u_%d.bmp", g_dir, (u32)GetTickCount(), sn++); }
         R.draw(F);
         frame++; if ((maxFrames && frame >= maxFrames) || (maxSecs > 0 && run >= maxSecs)) g_quit = true; if (IsIconic(g_wnd)) Sleep(15);
     }

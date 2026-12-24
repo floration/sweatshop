@@ -20,7 +20,7 @@ void cageGenerate(u32 seed) {
     for (int i = 0; i < HN * HN; i++) w.h[i] = 0;
     cageN = (int)clampf((float)(seed & 15u), 2, MAXP); cageS = T(T_C_SIZE); cageH = T(T_C_HEIGHT);   // the host packs the player count into the seed's low bits (beginRound)
     float half = cageS * .5f; cageR = half + tmax(3.5f, cageN > 2 ? (half + T(T_C_GAP) * .5f) / tanf(PI / cageN) : 0.0f);   // the inner corners of neighbours are what nearly touch
-    cageT = 0; cageNextA = 1.4f; cageNextB = 2.2f; cageNA = cageNB = 0; cageLastB = -1; cageSnd = 0;
+    cageT = 0; cageNextA = 1.4f; cageNextB = 2.2f; cageNA = cageNB = 0; cageLastB = -1; cageSnd = 0; cageWonT = 0;
 }
 vec3 cageSpawn(int self) const { return cageOut(slotOf(self) % cageN, V(0, 0, 0)); }
 
@@ -74,9 +74,26 @@ void cageAim(int i, CShot& s) const {   // point it at whoever is in the cage
     vec3 d = q - s.p; if (len(d) > .05f) s.v = norm(d) * s.sp;
 }
 static float bodyDist(vec3 s, vec3 feet, float eyeH) { vec3 d = s - feet; d.y -= clampf(d.y, .2f, eyeH - .05f); return len(d); }   // to the line up the middle of a body
+float cageWonT = 0; int cageBits = 5;   // how long ago the round ended, and how many bits of paper each ball makes
+void confetti(vec3 at, int n) {
+    static const vec3 C[6] = { { .95f, .07f, .12f }, { 1, .70f, .05f }, { .10f, .72f, .22f }, { .08f, .42f, .95f }, { .95f, .18f, .65f }, { .05f, .75f, .75f } };
+    for (int k = 0; k < n; k++) { Part q = {}; vec3 r = norm(V(rnd(-1, 1), rnd(-.5f, 1.2f), rnd(-1, 1))); q.p = at + r * .08f; q.v = r * rnd(1.5f, 6) + V(0, rnd(.5f, 2.5f), 0); q.life = rnd(2.5f, 5); q.size = rnd(.04f, .07f); q.grav = 2.6f; q.col = C[(int)rnd(0, 5.99f)] * rnd(.85f, 1.05f); q.a = 1; q.heat = .2f; q.chunky = true; q.kind = 5; q.rot = rnd(0, 6.28f); q.rotV = rnd(5, 13) * (rnd() < .5f ? -1.0f : 1.0f); parts.push_back(q); }
+}
+void cageParty(float dt) {   // somebody won: the balls still hanging in their cage pop into confetti, the near ones first and then outward
+    int i = roundWinner; if (i < 0 || i >= MAXP || !pl[i].used) return; std::vector<CShot>& L = cshots[i]; int k = cageOf[i]; vec3 me0 = cageIn(k, pl[i].pos) + V(0, 1.1f, 0);
+    if (cageWonT <= 0) {   // whatever hadn't come out of the wall yet, or was already gone into one, just goes
+        for (size_t j = 0; j < L.size();) if (L[j].out >= 0 || cageT < L[j].t0 - L[j].warn) { L[j] = L.back(); L.pop_back(); } else j++;
+        cageBits = (int)clampf(1200.0f / tmax((size_t)1, L.size()), 3, 45); cageSnd = 0; }   // the particle list holds 1500
+    cageWonT += dt; cageSnd -= dt;
+    for (size_t j = 0; j < L.size();) {
+        vec3 q = shotAt(L[j], cageT); if (cageWonT < .15f + len(q - me0) * .07f) { j++; continue; }
+        vec3 w = cageOut(k, q); confetti(w, cageBits); if (cageSnd <= 0) { sound(S_POP, w, .7f, 22, rnd(1.1f, 1.9f)); cageSnd = .035f; } L[j] = L.back(); L.pop_back();
+    }
+}
 void cageStep(float dt) {
     if (rstate == RS_PLAY) { float err = playT - cageT - dt; if (fabsf(err) > .3f) cageT = playT; else cageT += dt + clampf(err, -dt * .5f, dt * .5f); }   // follows the round's clock but never jitters with the host's packets
-    if (rstate != RS_PLAY) return;   // the round is over: everything hangs where it was
+    if (rstate == RS_RESULT || rstate == RS_MATCHEND) cageParty(dt);
+    if (rstate != RS_PLAY) return;   // the round is over: everything hangs where it was (until the winner's pops)
     float rate = tmax(.1f, T(T_C_RATE)); int guard = 0;
     while (cageNextA <= cageT && guard++ < 2000) { cageVolley(0, cageNA, cageNextA, cageNextA > cageT - .6f); cageNA++; cageNextA += 1.6f / ((1 + cageHeat(cageNextA)) * rate); }
     while (cageNextB <= cageT && guard++ < 2000) { cageVolley(1, cageNB, cageNextB, cageNextB > cageT - .6f); cageNB++; cageNextB += 4.2f / ((1 + cageHeat(cageNextB)) * rate); }   // late (a jumped clock, someone joining): worked out but not fired, so the order stays the same for everyone

@@ -87,7 +87,7 @@ struct Bolt { vec3 pos; float t, crackT; bool struck; u32 seed; int owner; };   
 struct Drone { int id, mode, target; vec3 pos, vel; float t, life, buzzT, sendT, spin; };   // mode 0 patrol, 1 locked on, 2 diving
 
 struct Bullet { vec3 pos, vel; int owner, weapon; float age, dist; bool live, auth, heard; vec3 visOff; float deadAge; int np; struct { vec3 p; float t; } path[72]; };
-struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; bool chunky; int kind; float rot, rotV; };   // kind: 0 plain, 1 a tumbling branch, 2 a clump of snow, 3 an ember streak   // chunky: an opaque low-res blob that shrinks away instead of fading
+struct Part { vec3 p, v; float age, life, size, grow, grav; vec3 col; float a, add, heat; bool chunky; int kind; float rot, rotV; };   // kind: 0 plain, 1 a tumbling branch, 2 a clump of snow, 3 an ember streak, 5 confetti   // chunky: an opaque low-res blob that shrinks away instead of fading
 struct Flash { vec3 p; float age, size; };
 // ragdoll: 15 points held together by sticks (verlet). 0 pelvis 1 neck 2 head, 3-5 left hip/knee/foot, 6-8 right, 9-11 left shoulder/elbow/hand, 12-14 right
 enum { RAG_N = 15, RAG_B = 26 };
@@ -666,7 +666,7 @@ struct Game {
         stepBullets(dt); for (size_t i = 0; i < flashes.size();) { flashes[i].age += dt; if (flashes[i].age > 0.35f) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
         gibStep(dt);
         for (size_t i = 0; i < corpses.size();) { corpses[i].age += dt; if (corpses[i].rag.on) ragStep(corpses[i].rag, dt); if (corpses[i].age > 40) corpses.erase(corpses.begin() + i); else i++; }
-        if (parts.size() > 1500) parts.erase(parts.begin(), parts.begin() + (parts.size() - 1500)); for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.age += dt; if (p.age > p.life) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; if (mode == MODE_MOON && p.chunky) { p.v = p.v + moonPull(p.p, 0) * dt; int hm; vec3 nn; if (moonHit(p.p, .02f, hm, nn)) { float vn = dot(p.v, nn); if (vn < 0) p.v = (p.v - nn * vn) * .3f; } } p.v = p.v * expf((p.chunky && p.grav > 5 ? -.3f : -1.8f) * dt);   /* blood flies; smoke and dust hang */ p.p += p.v * dt; if (p.grav > 0) { float h = world.below(p.p); if (p.p.y < h) { p.p.y = h + .01f; p.v = V(0, 0, 0); } } if (mode == MODE_TRAIN && p.p.y < .3f) p.p.z += TRAIN_SPEED * dt; i++; }
+        if (parts.size() > 1500) parts.erase(parts.begin(), parts.begin() + (parts.size() - 1500)); for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.age += dt; if (p.age > p.life) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; if (mode == MODE_MOON && p.chunky) { p.v = p.v + moonPull(p.p, 0) * dt; int hm; vec3 nn; if (moonHit(p.p, .02f, hm, nn)) { float vn = dot(p.v, nn); if (vn < 0) p.v = (p.v - nn * vn) * .3f; } } p.v = p.v * expf((p.chunky && p.grav > 5 ? -.3f : -1.8f) * dt);   /* blood flies; smoke and dust hang */ p.p += p.v * dt; if (p.grav > 0) { float h = world.below(p.p); if (p.p.y < h) { p.p.y = h + .01f; p.v = V(0, 0, 0); if (p.kind == 5) { p.rot += p.rotV * p.age; p.rotV = 0; } } } if (mode == MODE_TRAIN && p.p.y < .3f) p.p.z += TRAIN_SPEED * dt; i++; }
     }
 
 #include "modes.inl"   // the party rounds, skiibal and potark: more members of Game

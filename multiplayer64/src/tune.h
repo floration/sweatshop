@@ -144,8 +144,8 @@ static Param P[T_COUNT] = {
     { "sudden: moons shrink to x", .5f, .5f, .2f, 1, .05f, "%.2f", G_MOON, true },
 
     { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_FIST, true },
-    { "radius, 2 players (next)", 12, 12, 5, 40, .5f, "%.1f", G_FIST, true },
-    { "+ per extra player (next)", 1.5f, 1.5f, 0, 6, .1f, "%.1f", G_FIST, true },   // 2: 12 m, 3: 13.5, 4: 15, 5: 16.5, 6: 18, 7: 19.5, 8: 21
+    { "island radius, 2 players (next)", 10, 10, 5, 40, .5f, "%.1f", G_FIST, true },   // both renamed when the islands shrank for the dash, so an old saved 12 and 1.5 aren't loaded
+    { "+ radius per extra player (next)", 1.2f, 1.2f, 0, 6, .1f, "%.1f", G_FIST, true },   // 2: 10 m, 3: 11.2, 4: 12.4, 5: 13.6, 6: 14.8, 7: 16, 8: 17.2
     { "punch reach",         13, 13, 2, 60, .5f, "%.1f", G_FIST, true },
     { "punch speed",         38, 38, 5, 120, 1, "%.0f", G_FIST, true },
     { "glove return speed",  28, 28, 23, 120, 1, "%.0f", G_FIST, true },   // never slower than a body can fly, or it can't catch you up
