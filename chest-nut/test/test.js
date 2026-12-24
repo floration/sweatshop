@@ -23,7 +23,15 @@ ready.then(async ok => {
   if (scene === 'self' || scene === 'many') noLists();
   if (scene === 'zonego') travel('bog', true);
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^(map|zone|loot)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'uhd', 'uhd150', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+  if (scene === 'board') {                              // the layout plan: one layout at every screen size, made of the lay pictures of the build before
+    const pic = (name, w, h, big, small) => `<figure style="margin:0"><img src="shots/${name}.jpg" style="display:block;width:${w}px;height:${h}px;outline:2px solid #6f4b2b"><figcaption style="padding-top:12px;font-size:28px;line-height:32px;color:#edf5f4">${big}<br><span style="font-size:22px;color:#d3b56a">${small}</span></figcaption></figure>`;
+    const row = (...p) => `<div style="display:flex;justify-content:space-between;align-items:flex-end">${p.join('')}</div>`;
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#161314;padding:36px 50px;display:flex;flex-direction:column;justify-content:space-between';
+    d.innerHTML = row(pic('lay', 320, 180, '720p', 'x1, small art'), pic('lay', 480, 270, '1080p', 'x1.5, big art'), pic('lay', 640, 360, '1440p', 'x2, small art doubled'), pic('lay', 960, 540, '4K', 'x3, big art doubled'))
+      + row(pic('laywin', 1080, 540, 'Browser with its bars', 'less height: shorter columns, tighter gaps'), pic('laywide', 1290, 540, 'Ultrawide', 'more width: only the floor grows'));
+    document.body.append(d); await Promise.all([...d.querySelectorAll('img')].map(i => i.decode().catch(() => 0)));
+  }
+  if (/^(map|zone|loot|lay)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'uhd', 'uhd150', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
     if (/^framed/.test(scene)) $('frame720').click();
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
