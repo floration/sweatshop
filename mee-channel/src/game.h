@@ -1,7 +1,7 @@
 // game.h - the person in the forest: walking, swinging, sawing, what the wood does back, falling trees, money, saving.
 // Drawing the world is in draw.h, words and screens in ui.h.
 #pragma once
-#include "world.h"
+#include "limbs.h"
 #include "swing.h"
 #include "audio.h"
 #include <future>
@@ -14,7 +14,6 @@ enum Screen { SC_TITLE, SC_PLAY, SC_PAUSE, SC_SHOP, SC_MAP, SC_END };
 struct Live { // a tree somebody has laid hands on: its wood in full detail
     CutTree t; TreeMesh whole, log; IMesh up; GBuf vb[3], ib[3]; u32 cnt[3] = {}, ver = 0; int wi = -1, strokes = 0; bool split = false, touched = false, counted = false; float lying = 0, dust = 0; vec3 dustP = { 0,0,0 }; std::vector<int> around; bool hitPlayer = false, fell = false; float thudCd = 0, brushCd = 0;   // fell: its log has become a Log (logs.h), only the stump is left in here
 };
-struct Brush { int wi, g, G; mat3 m; vec3 o; float drop, v, max, t; };   // a handful of limbs that came off
 struct Body { Lump b; GBuf vb, ib; u32 cnt = 0; };   // a lump of wood lying about
 struct ChipP { vec3 p, v, size, ax; float ang, om, life; int sp; float heart, bk; bool rest; };
 struct Puff { vec3 p, v; float r, gr, a, life, t; vec3 c; };
@@ -40,7 +39,7 @@ struct Game {
     // wood on the ground (logs.h). h..: what you look at, a..: what you work on. down: the axe comes from overhead. lcut: the saw is in a log
     std::map<int, Fell> fells; std::vector<Log*> logs; std::vector<Brush> brush; Log *hlog = 0, *aLog = 0; int hMode = LM_NONE, aMode = LM_NONE, hLimb = -1, aLimb = -1; float hY = 0, aY = 0; vec3 hlP = { 0,0,0 }, hA = { 0,0,0 }, hB = { 0,0,0 }, hDir = { 0,0,1 }, aDir = { 0,0,1 }, nearP = { 0,0,0 }; bool down = false, lcut = false; int blows = 0;
     bool hasLimbs(const Log& g) const; float tipOf(const Log& g) const; void dropLog(size_t i); void wakeNear(vec3 p, float R); void clearLogs(); float lieAngle(const WTree& T) const; void startFell(int wi, const mat3& m, vec3 o, float s0, float mul, Live* l); void lieDown(int wi, float mul); void earn(int wi, float amt, int kind, u32 col); float shareOf(const Log& g) const; void settle(Log* g); void clearedCheck(int wi); void crewTake(int wi);
-    void hoverLogs(vec3 e, vec3 az); bool logReady(); Kerf& kerfAt(Log& g, float y); void beginLog(); void landLog(); void beginSaw(); void sawLog(float dt, float can); void cutLimb(Fell& f, int g); void finishCut(Log* g, float y); void splitLog(Log* g, float E); void standUp(Log* g); void updateLogs(float dt); void haulLogs(float dt); float logDist(const Log& g) const; void syncLogs(); void drawWood(const std::function<bool(vec3, float)>& seen); void saveLogs(FILE* f) const; bool loadLogs(FILE* f);
+    void hoverLogs(vec3 e, vec3 az); bool logReady(); Kerf& kerfAt(Log& g, float y); void beginLog(); void landLog(); void beginSaw(); void sawLog(float dt, float can); void cutLimb(Fell& f, int g); void shedLimbs(const Fell& f, int g); void dropBrush(size_t i); void finishCut(Log* g, float y); void splitLog(Log* g, float E); void standUp(Log* g); void updateLogs(float dt); void haulLogs(float dt); float logDist(const Log& g) const; void syncLogs(); void drawWood(const std::function<bool(vec3, float)>& seen); void saveLogs(FILE* f) const; bool loadLogs(FILE* f);
 
     // where rounds get split (station.h). liftG: the round in your arms, on its way up there
     Station st; Log* liftG = 0; float liftT = 0; vec3 liftP = { 0,0,0 }; mat3 liftR = ident(); int stationOwned() const { return own[I_SPLITTER] ? 2 : own[I_BLOCK] ? 1 : 0; }

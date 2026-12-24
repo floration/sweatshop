@@ -110,6 +110,7 @@ bot only does its first 250 strokes for real and then fells a quick copy; a file
   src\saw.h        saws, wedges, prices
   src\wood.h       limbs, logs, rounds and splits: shapes, and how hard they are
   src\logs.h       working a tree up: aiming, chopping, sawing, splitting, pay, the crew
+  src\limbs.h      cut-off limbs: how they fall and lie flat
   src\station.h    the chopping block and the splitter
   src\levels.h     the eight marked trees
   src\world.h      land, trail, forest, undergrowth
