@@ -2,13 +2,14 @@ TRAVELLING SPACEMAN
 ===================
 You are a door-to-door salesman, and the street is made of asteroids. Get to the front door of
 every one, ring, sell something. A happy customer rolls out the red carpet to the neighbors, and
-you walk on. It is one connected world with no level list: 43 doors, side streets, and Head Office
-at the far end, which only sees people with at least 34 sales.
+you walk on. It is one connected world with no level list: 45 doors, side streets, and Head Office
+at the far end, which only sees people with at least 33 sales.
 
-The first six doors are Sales School, one small lesson each: walking, edges, pushing, pushing over
-an edge, drifting and jumping. It tells you when a stop can't be finished any more. "Skip training"
-in the pause menu goes straight to the route, "Training" on the title screen plays the school again
-and keeps all your other sales.
+It starts on Doorstep, a small planet with eight doors spread over all six sides. There is nothing
+on it but rock and cases, and all of it is open from the first step, in any order. Each door shows
+one more thing those two can do. Every sale lights a lamp by the way out, and with five of them lit
+the red carpet to the route rolls out. The other three doors are there for whoever wants them, now
+or later. "Skip to the route" in the pause menu leaves without any sales.
 
 It is a sokoban in three dimensions. Every surface of every rock is ground, including the bottom.
 
@@ -26,6 +27,11 @@ You and the cargo obey the same one:
   off into space as well, and then find yourself back where you were before that step.
 
 You can push one thing at a time, never pull, and never climb a step.
+
+What stands on a case rides along when the case is pushed, and goes round an edge in one piece with
+it. If there is no room for it, it stays behind.
+
+Houses and plants are in the way of everything, and nothing can be walked or pushed over them.
 
 
 WHAT YOU MEET
@@ -51,6 +57,8 @@ FINDING THE NEXT DOOR
 On the way to a stop its door flashes gold for two seconds, through everything in front of it, and
 after a sale so do all the doors that are open to you. If the door you need is out of view, an arrow
 at the edge of the screen points to it. Once a stop is sold, up to four arrows show where to go on.
+On Doorstep the arrows point to the three closest doors, and the tip is about the closest one. Every
+side of the planet has its own color.
 
 
 CONTROLS
@@ -59,7 +67,8 @@ CONTROLS
                    camera, so the key that last moved him always goes the way he is facing
   Space            jump, wherever nothing holds you. You land on whatever is overhead
   Z, U, Backspace  take a move back. Hold for more, there is no limit worth mentioning
-  R                start this stop over. With the sale made, it puts you back at the door
+  R                start this stop over. With the sale made, it puts you back at the door. On
+                   Doorstep all cases go back to their places, and you to the start. Sales stay
   H                plays the next right move for you
   Mouse drag       look around (either button)       Wheel   zoom
                    (all the way round, from straight above to straight below)
@@ -82,7 +91,7 @@ THE TEST LAB
 "Test lab" on the title screen is where it gets decided what goes into the game. It has one tiny
 room for every pair of things: every ground, block, machine, tool and light with every other. Each
 room says in a line what happens, you try it, and answer yes, no or maybe, or leave a note. Nothing
-in the lab changes the 43 doors, they still play by the rules above.
+in the lab changes the 45 doors, they still play by the rules above.
 
   Board            pick a room with the mouse or the arrow keys, Enter opens it, Q and E turn the
                    page. G switches between only the rooms where something special happens and every
@@ -111,8 +120,9 @@ is in the repository so nobody has to build it. Raw C++17, Win32 and Vulkan 1.3,
 vulkan-1.dll is opened at runtime. With the Vulkan SDK installed the shaders are recompiled,
 otherwise the ones in src\spv are used.
 
-Every build ends with a self test: a solver goes through all islands, then walks the entire trip
-through the real game code and undoes it again. If one island can't be solved, the build fails.
+Every build ends with a self test: a solver goes through all doors, then walks the entire trip
+through the real game code and undoes it again. If one door can't be reached, the build fails. On
+Doorstep it also checks that no door can be had without the cases meant for it.
 
   gen.req     put "480 0 99" in it and build.bat looks for better islands for 480 seconds instead
               (first and last island; add "again" to forget the old ones, "missing" for empty slots,
@@ -120,7 +130,7 @@ through the real game code and undoes it again. If one island can't be solved, t
               "0 0 99 homes" finds a place for every house again, needed after islands change: only
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title i00 ... i42 islands homes hidden close walk
+              what to render: title planet i01 ... i37 islands homes hidden close walk
               lost flash fly carpet map pause lab
               For lab, obj\labrooms.txt lists rooms: "ground/wooden-case/lava 9" is that room after
               nine steps of its demonstration
@@ -130,7 +140,7 @@ FILES
 -----
   src\sim.h             the rules
   src\search.h          the solver
-  src\levels.h          who lives where, and the islands made by hand
+  src\levels.h          who lives where, Doorstep, and the islands made by hand
   src\islands.inc       the islands found by gen.cpp
   src\homes.inc         where the houses stand, found by gen.cpp
   src\world.h           fits all islands into one space, each turned to meet its carpet

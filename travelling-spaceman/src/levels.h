@@ -3,18 +3,14 @@
 #pragma once
 #include "search.h"
 
-// The first NTUT are the training: one after the other, then the route itself begins. Everything about the route (parents below, islands.inc, gen.cpp)
-// counts from the first stop after it, so an island's number is NTUT + its slot.
-static const int NTUT = 6, NISL = NTUT + 37, NREG = 7, LAST = NTUT + 36, LAST_NEEDS = NTUT + 28;
+// Island 0 is Doorstep, the planet where it all starts: one place with NPD doors, open in any order. After NEED of them the carpet to the route rolls out.
+// Everything about the route (parents below, islands.inc, gen.cpp) counts from the first stop after it, so an island's number is NTUT + its slot.
+// Doors are numbered like the islands they are on, and the ones on the planet come after all of those: NISL, NISL + 1... There is no door 0.
+static const int NTUT = 1, NISL = NTUT + 37, NREG = 7, LAST = NTUT + 36, NPD = 8, ND = NISL + NPD, NEED = 5, LAST_NEEDS = NEED + 28;
 struct Stop { int parent; const char* place, * who, * sold, * line; };
-static const char* REGION[NREG] = { "Regolith Row", "Zero Street", "Beam Boulevard", "Hard Light Heights", "Swing Shift", "The Far End", "Sales School" };
-static const Stop STOPS[NISL] = {
-    { 0, "First Steps", "Coach Stride", "a stopwatch", "One door down. The others are further apart." },
-    { 0, "The Edge", "Professor Brink", "a parachute", "Not that I need one. Rock never lets go." },
-    { 0, "Mind the Gap", "Miss Bridges", "a plank", "Until now we used a suitcase." },
-    { 0, "Round the Corner", "Miss Angle", "a map of the corner", "Both sides of it! How thorough." },
-    { 0, "Thin Ice", "Skids", "a handbrake", "It does nothing. But it is nice to hold." },
-    { 0, "Look Up", "Dean Zenith", "a picture frame", "For your diploma. You passed! Mind your head." },
+static const char* REGION[NREG] = { "Regolith Row", "Zero Street", "Beam Boulevard", "Hard Light Heights", "Swing Shift", "The Far End", "Where it all starts" };
+static const Stop STOPS[ND] = {
+    { 0, "Doorstep", "eight neighbors", "nothing", "" },
     { -1, "The Underside", "Mrs. Oblate", "one doormat", "WELCOME? That is a strong word. I'll take it." },
     { 0, "Belt Loop", "Gus Equator", "a pair of suspenders", "The groove is hereditary." },
     { 1, "Corner Lot", "The Obtuse Family", "an umbrella", "It has never rained. But now it could." },
@@ -52,9 +48,18 @@ static const Stop STOPS[NISL] = {
     { 33, "Rust Belt", "Orion's Tailor", "a belt, three stars", "He keeps losing them." },
     { 32, "Quiet Corner", "Shh", "earplugs", "(They nod.)" },
     { 34, "Head Office", "Your Boss", "everything", "You visited them all? On foot? We have a phone, you know." },
+    // the doors of Doorstep
+    { 0, "Front Lawn", "Old Mr. Near", "a welcome mat", "My first visitor in years! And you came all that way." },
+    { 0, "Over the Edge", "Professor Brink", "a parachute", "Not that I need one. Rock never lets go." },
+    { 0, "Mind the Gap", "Miss Bridges", "a plank", "Until now I used other people's suitcases." },
+    { 0, "Step Up", "Mr. Ledger", "a stepladder", "You came up here on WHAT?" },
+    { 0, "The Ditch", "Digby Trench", "rubber boots", "Everybody walks past it. You climbed right in." },
+    { 0, "Double Wide", "The Broads", "a very long rug", "It almost reaches." },
+    { 0, "The Penthouse", "Miss Story", "an elevator bell", "Ding! Now all I need is the elevator." },
+    { 0, "Out of Reach", "The Hermit", "a doorbell", "I didn't have one on purpose." },
 };
 static inline int regionOf(int i) { return i < NTUT ? 6 : i == LAST ? 5 : (i - NTUT) / 6; }
-static inline int parentOf(int i) { return i < NTUT ? i - 1 : STOPS[i].parent + NTUT; }
+static inline int parentOf(int i) { return i < NTUT ? -1 : i == NTUT ? 0 : STOPS[i].parent + NTUT; }
 
 struct GenIsl { int slot; float score; const char* text; };
 static const GenIsl GEN[] = {
@@ -75,16 +80,45 @@ struct Hand {
     }
 };
 enum { XP, XM, YP, YM, ZP, ZM };
-// the training, one thing at a time: walking, edges, pushing, pushing over an edge, drifting, jumping
-static bool tutorIsland(int i, Island& L) {
-    Hand h;
-    if (i == 0) { h.box('#', 0, 0, 0, 2, 0, 4); h.box('#', 3, 0, 3, 4, 0, 4); h.put(0, 1, 1, 0, YP, ZM); h.put(1, 4, 1, 4, YP, 0); }
-    if (i == 1) { h.box('#', 0, 0, 0, 2, 2, 2); h.put(0, 1, 3, 0, YP, ZM); h.put(1, 1, 1, 3, ZP, 0); }
-    if (i == 2) { h.box('#', 0, 0, 0, 2, 2, 2); h.box('#', 1, 1, 3, 1, 1, 3); h.box('#', 0, 0, 4, 2, 2, 5); h.put(0, 1, 3, 0, YP, ZM); h.put(2, 1, 3, 1, YP, 0); h.put(1, 1, 3, 5, YP, 0); }
-    if (i == 3) { h.box('#', 0, 0, 0, 2, 2, 2); h.box('#', 0, 3, 2, 2, 3, 2); h.box('#', 1, 1, 3, 1, 1, 3); h.box('#', 0, 0, 4, 2, 2, 5); h.put(0, 0, 3, 0, YP, ZM); h.put(2, 1, 3, 1, YP, 0); h.put(1, 3, 1, 5, XP, 0); }
-    if (i == 4) { h.box('#', 0, 0, 0, 1, 0, 1); h.box('=', 0, 0, 2, 4, 0, 5); h.box('#', 0, 0, 6, 0, 1, 6); h.box('#', 5, 0, 3, 6, 0, 6); h.put(0, 0, 1, 0, YP, ZM); h.put(1, 6, 1, 3, YP, 0); }
-    if (i == 5) { h.box('#', 0, 0, 0, 2, 0, 1); h.box('=', 0, 0, 2, 2, 0, 3); h.box('#', 0, 0, 4, 2, 1, 4); h.box('#', 0, 4, 3, 2, 4, 6); h.put(0, 1, 1, 0, YP, ZM); h.put(1, 1, 3, 6, YM, 0); }
+// ---- Doorstep: a cube of plain rock, nine cells wide, a door or two on every side, and nothing but rock and cases. Ditches are one cell deep, ledges one or two high.
+// A cell in the numbers used below (the rock itself is 0 to 8 each way, so the ground of the top is y = 9, that of the bottom y = -1)
+static int pcell(const Island& L, int x, int y, int z) { return L.at(x + 2 + PAD, y + PAD, z + 1 + PAD); }
+enum { D_LAWN, D_EDGE, D_GAP, D_STEP, D_DITCH, D_WIDE, D_TOP, D_FAR };
+// the cases meant for each door, as bits. The last door has none of its own: it is the one from Step Up, taken the other way
+static const u32 CASES[NPD] = { 0, 0, 1, 2, 4, 8 + 16, 32 + 64, 2 };
+static bool planetRock(Island& L) {
+    Hand h; h.box('#', 0, 0, 0, 8, 8, 8); h.put(0, 4, 9, 1, YP, ZM); h.put(1, 4, 9, 5, YP, 0);
+    // left side: a house behind a ditch one cell wide
+    h.box('.', 0, 3, 1, 0, 6, 3); h.box('#', 0, 4, 2, 0, 5, 2); h.put(2, -1, 7, 4, XM, 0);
+    // back: a ledge that reaches up to just below the edge. A case that comes over the edge is the step up to it
+    h.box('#', 5, 4, -1, 7, 7, -1); h.put(2, 6, 9, 2, YP, 0);
+    // right side: the ditch is two cells wide except in one place, and a tree keeps you from pushing a case across there. It has to come along the ditch
+    h.box('.', 8, 1, 3, 8, 8, 3); h.box('.', 8, 1, 4, 8, 6, 6); h.box('.', 8, 1, 2, 8, 3, 2); h.box('#', 8, 3, 4, 8, 4, 4); h.put(2, 9, 6, 1, XP, 0);
+    // bottom: two cells wide all round, so one case has to go over the other
+    h.box('.', 2, 0, 2, 6, 0, 7); h.box('#', 4, 0, 4, 4, 0, 5); h.put(2, 4, -1, 1, YM, 0); h.put(2, 6, -1, 1, YM, 0);
+    // front to left: a tower two cells high. The cases can only leave their lane over the corner. Either stack them and move the stack along, or put one
+    // flush with the tower and walk from its side on to the wall
+    h.box('#', -2, 3, 5, -1, 4, 7); h.put(2, 2, 1, 9, ZP, 0); h.put(2, 4, 1, 9, ZP, 0);
+    // front: a ledge like the one at the back, but with no case anywhere near
+    h.box('#', 1, 5, 9, 2, 7, 9);
     return h.build(L);
+}
+static void planetHomes(Island& L) {
+    auto spot = [&](int x, int y, int z, int u, int d) { Spot s = { (u16)pcell(L, x, y, z), (u8)u, (u8)d }; return s; };
+    L.doors = { spot(4, 9, 5, YP, ZP), spot(5, 5, 9, ZP, YM), spot(-1, 5, 2, XM, YM), spot(6, 5, -2, ZM, YM), spot(9, 4, 4, XP, YM), spot(4, -1, 4, YM, ZP), spot(-3, 3, 6, XM, ZM), spot(1, 6, 10, ZP, YM) };
+    for (const Spot& s : L.doors) { int c = L.nb(s.c, s.d); for (int k = 0; k < 2; k++) { L.t[c] = T_HOUSE; L.arg[c] = 0; c = L.nb(c, s.u); } } L.mat = L.doors[0]; L.hd = L.mat.d;
+    // trees (1), bushes (2), lamps (3) and mushrooms (4). They are in the way like a house is. Those marked * have to be there
+    static const int P[][4] = { { 1, 2, 9, 6 }, { 2, 3, 9, 6 }, { 3, 7, 9, 5 }, { 1, 0, 9, 7 }, { 1, 9, 4, 1 } /* * */, { 3, 9, 7, 6 }, { 1, 9, 1, 8 }, { 2, 9, 0, 1 }, { 1, 6, 1, 9 } /* * */, { 2, 1, 0, 9 } /* * */, { 2, 2, 0, 9 } /* * */, { 2, 3, 0, 9 } /* * */, { 2, 4, 0, 9 } /* * */, { 2, 5, 0, 9 } /* * */, { 2, 8, 3, 9 }, { 1, 7, 6, 9 }, { 4, 1, -1, 6 }, { 4, 7, -1, 5 }, { 4, 0, -1, 1 }, { 4, 8, -1, 7 },
+        { 2, -1, 1, 1 }, { 1, -1, 1, 3 }, { 2, -1, 6, 6 }, { 1, 2, 4, -1 }, { 2, 3, 1, -1 }, { 1, 7, 1, -1 }, { 3, 3, 6, -1 } };
+    for (const int* p : P) { const int c = pcell(L, p[1], p[2], p[3]); L.t[c] = T_HOUSE; L.arg[c] = (u8)p[0]; }
+    // garden paths, from one cell to another in a straight line
+    static const int W[][6] = { { 4, 9, 1, 4, 9, 5 }, { 3, 9, 1, 1, 9, 1 }, { 1, 9, 0, 1, 9, 0 }, { 5, 9, 4, 5, 9, 8 }, { 5, 8, 9, 5, 5, 9 }, { 0, 9, 2, 1, 9, 2 }, { -1, 8, 2, -1, 7, 2 }, { -1, 5, 2, -1, 5, 2 }, { 6, 9, 0, 6, 9, 1 }, { 6, 8, -1, 6, 8, -1 }, { 6, 7, -2, 6, 5, -2 }, { 9, 4, 4, 9, 4, 4 }, { 9, 4, 2, 9, 7, 2 }, { 4, -1, 0, 4, -1, 1 }, { 4, -1, 4, 4, -1, 4 }, { -3, 3, 6, -3, 3, 7 }, { 1, 6, 10, 1, 7, 10 } };
+    for (const int* w : W) { int q[3] = { w[0], w[1], w[2] }; for (;;) { int u = 0; for (int a = 1; a < 3; a++) if (abs(q[a] - 4) > abs(q[u] - 4)) u = a; L.path.push_back(pcell(L, q[0], q[1], q[2]) * 6 + u * 2 + (q[u] < 4)); if (q[0] == w[3] && q[1] == w[4] && q[2] == w[5]) break; for (int a = 0; a < 3; a++) q[a] += (w[a + 3] > q[a]) - (w[a + 3] < q[a]); } }
+    L.exits.clear(); L.exits.push_back(spot(1, 9, 0, YP, ZM));
+}
+// The planet as one of its doors sees it: that door is the goal, only these cases can be pushed, and all others are as good as rock
+static void focusDoor(const Island& L, const State& s, int door, u32 cases, Island& o) {
+    o = L; o.mat = L.doors[door]; State q = s; q.n = 0; memset(q.it, 0, sizeof q.it); for (int i = 0; i < s.n; i++) if (s.it[i].c != GONE) { if (cases >> i & 1) q.it[q.n++] = s.it[i]; else { o.t[s.it[i].c] = T_ROCK; o.arg[s.it[i].c] = 0; } } o.s0 = q;
 }
 static bool handIsland(int i, Island& L) {
     Hand h;
@@ -105,4 +139,4 @@ static const Home HOMES[] = {
 #include "homes.inc"
 };
 static bool putHome(Island& L, int dir, int cells) { L.hd = dir; int c = L.nb(L.mat.c, dir); for (int k = 0; k < cells; k++) { if (c < 0 || L.t[c]) return false; L.t[c] = T_HOUSE; L.arg[c] = 0; c = L.nb(c, L.mat.u); } return true; }
-static bool loadIsland(int i, Island& L, bool home = true) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = tutorIsland(i, L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); if (ok && home && i < (int)(sizeof HOMES / sizeof *HOMES) && HOMES[i].dir >= 0) ok = putHome(L, HOMES[i].dir, HOMES[i].cells); return ok; }
+static bool loadIsland(int i, Island& L, bool home = true) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = planetRock(L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); if (ok && slot < 0) { planetHomes(L); return true; } if (ok && home && i < (int)(sizeof HOMES / sizeof *HOMES) && HOMES[i].dir >= 0) ok = putHome(L, HOMES[i].dir, HOMES[i].cells); return ok; }

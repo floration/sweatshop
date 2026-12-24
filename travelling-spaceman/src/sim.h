@@ -16,7 +16,7 @@ enum Kind : u8 { I_CRATE, I_MIRROR, I_SPLIT };
 enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256 };
 
 // PAD: free cells around the rock on every side. Enough to stack all cargo end to end out there and walk round the tip of it.
-static const int PAD = 5, MAXD = 12 + 2 * PAD, MAXC = MAXD * MAXD * MAXD, MAXI = 4, NCH = 3;
+static const int PAD = 5, MAXD = 12 + 2 * PAD, MAXC = MAXD * MAXD * MAXD, MAXI = 8, NCH = 3;
 static const u16 GONE = 0xffff;
 
 // A mirror is a plate on a diagonal: its normal is axis i plus or minus axis j. Six of them: xy, xz, yz, each with + and -.
@@ -31,6 +31,7 @@ struct Spot { u16 c; u8 u, d; };              // a cell, which way is up there, 
 struct Island {
     int n[3] = { 0, 0, 0 }; u8 t[MAXC], arg[MAXC];
     std::vector<Spot> pads, recv, emit, exits; Spot start = {}, mat = {}; State s0 = {}; int hd = -1;   // hd: which edge of the mat the door is on
+    std::vector<Spot> doors; std::vector<int> path;   // only the first planet: all of its doors (d: the edge the door is on), and where its garden paths run (cell * 6 + up)
     int cells() const { return n[0] * n[1] * n[2]; }
     int at(int x, int y, int z) const { return (z * n[1] + y) * n[0] + x; }
     void xyz(int c, int* p) const { p[0] = c % n[0]; p[1] = c / n[0] % n[1]; p[2] = c / n[0] / n[1]; }
@@ -41,7 +42,8 @@ struct Island {
 
 enum How : u8 { H_START, H_STEP, H_WRAP, H_GLIDE, H_LAND };
 struct Pose { u16 c; u8 u, how; };
-struct Trace { int item = -1, d = 0; bool gone = false; std::vector<Pose> p; };
+struct Rider { int item; vec3 rel; };   // rides on the thing that moves, that far from its middle when it started
+struct Trace { int item = -1, d = 0; bool gone = false; std::vector<Pose> p; std::vector<Rider> ride; };
 struct BeamSeg { u16 a, b; u8 d; bool out; };   // from the middle of cell a to the middle of cell b; out: it leaves the island
 
 struct Sim {
@@ -86,18 +88,35 @@ struct Sim {
             if (full(q)) break; c = (u16)q; moved = true; if (d == up || d == opp(up)) { log(H_GLIDE); continue; }
             const int f = L->nb(c, opp(up)); if (heavy(f)) { log(H_STEP); return done(); }
             if (grip && (f < 0 || !full(f))) { if (f < 0 || (off & (me ? OFF_PWRAP : OFF_IWRAP))) { put(c0); return false; } c = (u16)f; if (!me && s.it[i].k) pl = (u8)turnPlane(pl, up, d); up = (u8)d; log(H_WRAP); return done(); }
+            if (grip && L->t[f] == T_HOUSE) { put(c0); return false; }   // nobody walks on houses and flower beds, and nobody drifts off across them either
             grip = false; log(H_GLIDE);
         }
         if (!moved) { put(c0); return false; }
         const int f = L->nb(c, opp(up)); if (f < 0 || !full(f)) { if (!me && s.it[i].k && d != up) pl = (u8)turnPlane(pl, up, opp(d)); up = (u8)opp(d); log(H_LAND); } return done();
     }
 
+    // Whatever stands on a thing goes along with it, and round the edge in one piece with it. What finds no room stays behind, with all that stands on it.
+    // i: the cargo that has just moved in direction d, a: how it was before
+    void carry(int i, const Item a, int d, Trace* tr) {
+        const Item b = s.it[i]; if (s.n < 2 || b.c == GONE) return; int A[3], B[3]; L->xyz(a.c, A); L->xyz(b.c, B); const bool wrap = b.u != a.u; int dist = 0; for (int k = 0; k < 3; k++) dist += abs(B[k] - A[k]);
+        if (wrap) { if (b.u != d) return; for (int k = 0; k < 3; k++) if (B[k] != A[k] + DV[d][k] - DV[a.u][k]) return; }
+        int who[MAXI], on[MAXI], n = 1; u16 was[MAXI]; bool in[MAXI] = {}, went[MAXI] = {}; who[0] = i; on[0] = 0; was[0] = a.c; in[i] = went[0] = true;
+        for (int h = 0; h < n; h++) for (int r = 0; r < s.n; r++) if (!in[r] && s.it[r].c != GONE && L->nb(s.it[r].c, opp(s.it[r].u)) == was[h]) { in[r] = true; who[n] = r; on[n] = h; was[n++] = s.it[r].c; }
+        for (int h = 1; h < n; h++) s.it[who[h]].c = GONE;
+        for (int h = 1; h < n; h++) {
+            Item& m = s.it[who[h]]; int R[3], o[3], q[3]; L->xyz(was[h], R); for (int k = 0; k < 3; k++) o[k] = R[k] - A[k]; bool ok = went[on[h]]; int c = -1; auto free_ = [&]() { for (int k = 0; k < 3; k++) if (q[k] < 0 || q[k] >= L->n[k]) return false; c = L->at(q[0], q[1], q[2]); return !full(c); };
+            for (int j = 1; ok && j <= (wrap ? 1 : dist); j++) { for (int k = 0; k < 3; k++) q[k] = R[k] + DV[d][k] * j; ok = free_(); }
+            if (ok && wrap) { int up = 0, fw = 0; for (int k = 0; k < 3; k++) { up += o[k] * DV[a.u][k]; fw += o[k] * DV[d][k]; } for (int k = 0; k < 3; k++) q[k] = B[k] + o[k] - up * DV[a.u][k] - fw * DV[d][k] + up * DV[d][k] - fw * DV[a.u][k]; ok = free_(); }
+            if (!ok) { m.c = was[h]; continue; } went[h] = true; m.c = (u16)c; if (wrap) { if (m.k) m.pl = (u8)turnPlane(m.pl, a.u, d); m.u = (u8)turnDir(m.u, a.u, d); } if (tr) tr->ride.push_back({ who[h], V((float)o[0], (float)o[1], (float)o[2]) });
+        }
+    }
+
     // One key press. d is a direction of the island; straight up means pushing off the floor.
     bool step(int d, Trace* me = 0, Trace* cargo = 0) {
         lost = false; const State was = s; if (d == opp(s.u)) return false; if (d == s.u &&((off & OFF_JUMP) || heavy(L->nb(s.c, opp(s.u))))) return false;
-        if (s.c == L->start.c && s.u == L->start.u && d == L->start.d) return false;   // that is where the carpet you came on lies
-        const int q = L->nb(s.c, d), i = q < 0 ? -1 : itemAt(q); if (cargo) { cargo->item = -1; cargo->p.clear(); }
-        if (i >= 0) { if (off & OFF_PUSH) return false; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } }
+        if (s.c == L->start.c && s.u == L->start.u && d == L->start.d && L->doors.empty()) return false;   // that is where the carpet you came on lies
+        const int q = L->nb(s.c, d), i = q < 0 ? -1 : itemAt(q); if (cargo) { cargo->item = -1; cargo->p.clear(); cargo->ride.clear(); }
+        if (i >= 0) { if (off & OFF_PUSH) return false; const Item a = s.it[i]; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } carry(i, a, d, cargo); }
         if (!travel(-1, d, me)) { if (lost) { s = was; return false; } if (me) me->p.clear(); if (i < 0) return false; }
         power(); return true;
     }
@@ -111,8 +130,8 @@ static void widen(Island& L) {
 }
 
 // ---- islands as text:"nx ny nz cells P.. M.. I.. Q.. X.."
-static const char* CHARS = ".#=o123abcABCDEFuvwxyzRSTH";
-static inline void tileOf(char ch, u8& t, u8& a) { t = T_EMPTY; a = 0; const char* p = strchr(CHARS, ch); const int i = p ? (int)(p - CHARS) : 0; if (i < 4) t = (u8)i; else if (i < 7) { t = T_BRIDGE; a = i - 4; } else if (i < 10) { t = T_DOOR; a = i - 7; } else if (i < 13) { t = T_GRAV; a = i - 10; } else if (i < 16) { t = T_ANTI; a = i - 13; } else if (i < 22) { t = T_EMIT; a = i - 16; } else if (i < 25) { t = T_RECV; a = i - 22; } else t = T_HOUSE; }
+static const char* CHARS = ".#=o123abcABCDEFuvwxyzRSTHIJKL";   // H to L: a house, and the things that grow and stand about on the first planet: tree, bush, lamp, mushroom
+static inline void tileOf(char ch, u8& t, u8& a) { t = T_EMPTY; a = 0; const char* p = strchr(CHARS, ch); const int i = p ? (int)(p - CHARS) : 0; if (i < 4) t = (u8)i; else if (i < 7) { t = T_BRIDGE; a = i - 4; } else if (i < 10) { t = T_DOOR; a = i - 7; } else if (i < 13) { t = T_GRAV; a = i - 10; } else if (i < 16) { t = T_ANTI; a = i - 13; } else if (i < 22) { t = T_EMIT; a = i - 16; } else if (i < 25) { t = T_RECV; a = i - 22; } else { t = T_HOUSE; a = i - 25; } }
 static inline char charOf(u8 t, u8 a) { static const int B[11] = { 0, 1, 2, 3, 4, 7, 10, 13, 16, 22, 25 }; return CHARS[B[t] + (t < T_BRIDGE ? 0 : a)]; }
 
 static std::string islandText(const Island& L) {

@@ -92,8 +92,8 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 
 **Riding along**
 
-[yes] What stands on a thing rides along when that thing moves. (new: today the case slides out and the rider hangs there. The 43
-levels have to be solved again to check them once this is built.)
+[yes] What stands on a thing rides along when that thing moves. (built, in all levels. Everything was solved again after it, and
+Fuse Box had to be replaced.)
 
 [?] The details:
 
@@ -306,7 +306,17 @@ They cling to every side of a rock, so a river can run right round it. Lava also
 
 ## The path
 
-1. [yes] **Sales School** - 6 doors, as it is.
+1. **Doorstep** - built. usbTypeF asked for a beginner area based on the bare mechanics. It replaces Sales School (6 small rocks in a row).
+   One planet, 8 doors on its six sides, only rock and cases, open in any order. 5 sales open the way on. What each door teaches:
+   - Front Lawn: walking, and what a mat is for
+   - Over the Edge: the other sides are ground too
+   - Mind the Gap: a case fills a ditch
+   - Step Up: a case goes over the edge as well, and makes a step
+   - The Ditch: you can climb into a ditch and push the case along it
+   - Double Wide: a case can be pushed over another case
+   - The Penthouse: two ways up. Move a stack in one piece, or walk from the side of a case on to a wall
+   - Out of Reach: no case of its own. The one from Step Up can be brought round. Works from the first minute, if you know how
+   - Drifting and jumping are no longer taught here. The first metal rocks of Home Street do that.
 2. [?] **Home Street** - the 37 doors there are now, on small rocks. Some become deliveries. Teaches everything that holds everywhere.
 3. [?] **First planets**, in any order - The Hollow, Dustfall, The Comet.
 4. [?] **Second planets**, in any order - Shadow Side, Honeycomb, Wormholes.
@@ -333,7 +343,7 @@ First planets (you have the stool):
 - **Dustfall** - floor crumbles behind you. Dice, since you can't roll a case back over dust. Gives the **long jump**.
   Opens: rocks next to Home Street that never had a carpet.
 - **The Comet** - cases slide on ice. Water, with currents, on its sunny side. Gives **strong arms**. Opens: doors blocked by two
-  cases in a row, from Sales School on.
+  cases in a row, from Doorstep on.
 
 Second planets (plus ladder, long jump, strong arms):
 - **Shadow Side** - sunlit ground burns, you walk in shadows. Shadow pictures. Lava. Gives the **walking sticks**.
@@ -362,7 +372,7 @@ The end:
   Only while carrying a package do you have to go rock by rock.
 - Each new upgrade opens about ten places at once, spread over at least two older areas.
 
-- [?] Ten planets first, about 250 levels on top of the 43. The other zones in ZONES.md wait until those are good.
+- [?] Ten planets first, about 250 levels on top of the 45. The other zones in ZONES.md wait until those are good.
 
 ## Features for the whole game
 
@@ -371,7 +381,7 @@ The end:
 - [?] Notebook of what you have found out
 - [?] Honors on finished doors
 - [?] Redo
-- [?] A secret that works from the first minute
+- [?] A secret that works from the first minute (Out of Reach on Doorstep is a small one)
 
 ## Not doing
 

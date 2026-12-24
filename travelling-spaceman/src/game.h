@@ -31,22 +31,27 @@ struct Ghost { vec3 p, d; Item it; Aff rot; float t; int isl; };
 enum Event { E_NONE, E_REFUSED, E_MOVED };
 
 struct Game {
-    World W; State st[NISL]; u8 pw[NISL] = {}; float lev[NISL][NCH] = {}; bool rung[NISL] = {}, seen[NISL] = {}; float roll[NISL] = {}, door[NISL] = {}; Where w; int vu = YP, vf = ZP, face = ZP; std::vector<Snap> undo; std::vector<Ghost> ghosts; Audio* au = 0;
+    World W; State st[NISL]; u8 pw[NISL] = {}; float lev[NISL][NCH] = {}; bool rung[NISL] = {}, seen[NISL] = {}, xrung[NPD] = {}; float roll[NISL] = {}, door[ND] = {}; /* rung[0]: the carpet off the first planet lies. xrung: the sales on it */ Where w; int vu = YP, vf = ZP, face = ZP; std::vector<Snap> undo; std::vector<Ghost> ghosts; Audio* au = 0;
     // the move being shown
     struct Turn { float t; vec3 ax; float ang; int nu, nf; }; bool busy = false; float t = 0, dur = 0; Trace me, cargo; State before; int animIsl = 0; bool walking = false; vec3 wa, wb; std::vector<Turn> turns; Quat off = { 1, 0, 0, 0 }; std::vector<float> knocks;
     bool lost = false; float black = 0;   // drifting off into space; when the move is over everything is back where it was
     int justRung = -1, arrived = -1; float bump = 9, stride = 0, drift = 0; int moves = 0; std::string say; float sayT = 9; int faceAfter = ZP; int bumpDir = 0;
 
-    int sales() const { int n = 0; for (bool b : rung) n += b; return n; }
+    int planetSales() const { int n = 0; for (bool b : xrung) n += b; return n; }
+    int sales() const { int n = planetSales(); for (int i = 1; i < NISL; i++) n += rung[i]; return n; }
+    // e: the number of a door, see levels.h
+    static int isleOf(int e) { return e < NISL ? e : 0; }
+    bool sold(int e) const { return e < NISL ? rung[e] : xrung[e - NISL]; }
+    Spot doorSpot(int e) const { if (e >= NISL) return W.isl[0].doors[e - NISL]; Spot s = W.isl[e].mat; s.d = (u8)doorDir(e); return s; }
     int region() const { return regionOf(w.link >= 0 ? w.link : w.isl); }
     Spot spot() const { Spot s = { st[w.isl].c, st[w.isl].u, 0 }; return s; }
     void refresh(int i) { Sim q; q.L = &W.isl[i]; q.s = st[i]; q.power(); pw[i] = q.pw; }
     void fresh(int i) { st[i] = W.isl[i].s0; st[i].c = GONE; refresh(i); }
     void put(int i, const Spot& s) { w.isl = i; w.link = -1; w.k = 0; st[i].c = s.c; st[i].u = s.u; Sim q; q.L = &W.isl[i]; q.s = st[i]; for (int k = 0; k < st[i].n; k++) if (st[i].it[k].c == s.c) { const State a = W.isl[i].s0; for (int j = 0; j < a.n; j++) st[i].it[j] = a.it[j]; break; } refresh(i); seen[i] = true; }
-    void start() { for (int i = 0; i < NISL; i++) { rung[i] = seen[i] = false; roll[i] = door[i] = 0; fresh(i); for (int k = 0; k < NCH; k++) lev[i][k] = (float)(pw[i] >> k & 1); } undo.clear(); ghosts.clear(); busy = lost = false; black = 0; moves = 0; put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); arrived = 0; justRung = -1; }
+    void start() { memset(xrung, 0, sizeof xrung); for (float& d : door) d = 0; for (int i = 0; i < NISL; i++) { rung[i] = seen[i] = false; roll[i] = 0; fresh(i); for (int k = 0; k < NCH; k++) lev[i][k] = (float)(pw[i] >> k & 1); } undo.clear(); ghosts.clear(); busy = lost = false; black = 0; moves = 0; put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); arrived = 0; justRung = -1; }
     // looks the way that local direction d points on island i
     void stand(int i, int u, int d) { vu = W.pl[i].map[u]; vf = face = faceAfter = W.pl[i].map[d]; if ((vf >> 1) == (vu >> 1)) { vf = face = faceAfter = (vu + 2) % 6; } off = { 1, 0, 0, 0 }; }
-    void standAtDoor(int i) { put(i, W.isl[i].mat); const int e = doorDir(i); stand(i, W.isl[i].mat.u, opp(e)); busy = false; }
+    void standAtDoor(int i) { if (i == 0) { /* where he first set foot: never behind a ditch he can't get back over */ put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); busy = false; return; } put(i, W.isl[i].mat); const int e = doorDir(i); stand(i, W.isl[i].mat.u, opp(e)); busy = false; }
     bool open(int to) const { return rung[W.link[to].from] && (to != LAST || sales() >= LAST_NEEDS); }
     // the door stands at that edge of the mat where it is least in the way
     int doorDir(int i) const { const Island& L = W.isl[i]; if (L.hd >= 0) return L.hd; int best = 0, bs = 99; for (int d = 0; d < 6; d++) { if ((d >> 1) == (L.mat.u >> 1)) continue; const int q = L.nb(L.mat.c, d); int s = 5; if (q >= 0 && L.t[q]) s = 0; else if (q >= 0) { const int f = L.nb(q, opp(L.mat.u)); s = f < 0 || !L.t[f] ? 2 : 5; for (int k = 0; k < L.s0.n; k++) if (L.s0.it[k].c == q) s = 6; } if (s < bs) { bs = s; best = d; } } return best; }
@@ -69,7 +74,6 @@ struct Game {
         const int i = w.isl; const Island& L = W.isl[i]; const int ld = W.pl[i].back[d]; const State& s = st[i];
         for (int c = 1; c < NISL; c++) { const Link& k = W.link[c]; if (k.from != i || s.c != k.exit.c || s.u != k.exit.u || ld != k.exit.d || !rung[i]) continue; if (!open(c)) { char b[80]; snprintf(b, sizeof b, "Head Office sees nobody with fewer than %d sales.", LAST_NEEDS); tell(b); return refuse(d); } snap(); st[i].c = GONE; refresh(i); w.link = c; w.k = 1; return walk(k.at(0), k.at(1), true); }
         if (i > 0 && s.c == L.start.c && s.u == L.start.u && ld == L.start.d) { snap(); const Link& k = W.link[i]; st[i].c = GONE; refresh(i); w.link = i; w.k = k.len - 1; return walk(k.at((float)k.len), k.at((float)k.len - 1), true); }
-        if (i == 0 && s.c == L.start.c && s.u == L.start.u && ld == L.start.d) { tell("That way lies the office. Sell something first."); return refuse(d); }
         Sim q; q.L = &L; q.s = s; q.power(); before = s; const int u0 = s.u; if (!q.step(ld, &me, &cargo)) { if (!q.lost) return refuse(d);
             lost = busy = true; animIsl = i; t = 0; turns.clear(); knocks.clear(); dur = tmax(traceLen(me) + 0.7f,cargo.item >= 0 ? traceLen(cargo) + 0.3f : 0); if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); sound(S_LOST); return E_MOVED; } snap(); moves++; st[i] = q.s; animIsl = i; busy = true; t = 0; turns.clear(); knocks.clear();
         const float tm = me.p.empty() ? 0.12f : traceLen(me), tc = cargo.item >= 0 ? traceLen(cargo) : 0; dur = tmax(tm, tc); const Place& P = W.pl[i]; float at = 0; int up = u0, fc = d;
@@ -82,12 +86,12 @@ struct Game {
         for (size_t i = 0; i < knocks.size();) if (t >= knocks[i]) { sound(S_LAND, 0.7f); knocks.erase(knocks.begin() + i); } else i++; for (size_t i = 0; i < ghosts.size();) { ghosts[i].t += dt; if (ghosts[i].t > 1.6f) ghosts.erase(ghosts.begin() + i); else i++; }
         black = busy && lost ? clampf((t - dur + 0.3f) / 0.3f, 0, 1) : tmax(0.0f, black - dt * 4);
         if (busy && t >= dur) { busy = false; face = faceAfter; if (!walking) landed(); walking = false; }
-        for (int i = 0; i < NISL; i++) { for (int k = 0; k < NCH; k++) lev[i][k] = damp(lev[i][k], (float)(pw[i] >> k & 1), 9, dt); roll[i] = i && open(i) ? tmin(1.0f, roll[i] + dt * 0.9f) : 0; door[i] = damp(door[i], rung[i] ? 1.0f : 0.0f, 3.2f, dt); }
+        for (int i = 0; i < NISL; i++) { for (int k = 0; k < NCH; k++) lev[i][k] = damp(lev[i][k], (float)(pw[i] >> k & 1), 9, dt); roll[i] = i && open(i) ? tmin(1.0f, roll[i] + dt * 0.9f) : 0; } for (int e = 0; e < ND; e++) door[e] = damp(door[e], sold(e) ? 1.0f : 0.0f, 3.2f, dt);
     }
     void landed() {
         if (lost) { lost = false; me.p.clear(); cargo.p.clear(); cargo.item = -1; tell("Lost in space! Back to where you jumped."); return; }
         const int i = animIsl; if (cargo.item >= 0 && cargo.gone) { Ghost g; vec3 p, up; Quat q; traceAt(W.isl[i], cargo, 99, 0, p, q, up); const Aff A = W.pl[i].aff(); g.p = xpt(A, p); g.d = dirv(W.pl[i].map[cargo.d]); g.it = before.it[cargo.item]; g.rot = mul(A, qaff(q)); g.rot.o = V(0, 0, 0); g.t = 0; g.isl = i; ghosts.push_back(g); }
-        const u8 was = pw[i]; refresh(i); if (pw[i] & ~was) sound(S_ON); else if (was & ~pw[i]) sound(S_OFF); if (st[i].c == W.isl[i].mat.c && st[i].u == W.isl[i].mat.u && !rung[i]) { rung[i] = true; justRung = i; sound(S_BELL); sound(S_CARPET); }
+        const u8 was = pw[i]; refresh(i); if (pw[i] & ~was) sound(S_ON); else if (was & ~pw[i]) sound(S_OFF); for (int k = 0; !i && k < NPD; k++) { const Spot& m = W.isl[0].doors[k]; if (st[0].c != m.c || st[0].u != m.u || xrung[k]) continue; xrung[k] = true; justRung = NISL + k; sound(S_BELL); if (!rung[0] && planetSales() >= NEED) { rung[0] = true; sound(S_CARPET); } } if (i && st[i].c == W.isl[i].mat.c && st[i].u == W.isl[i].mat.u && !rung[i]) { rung[i] = true; justRung = i; sound(S_BELL); sound(S_CARPET); }
     }
     bool back() { if (busy && lost) { finishAnim(); return true; } if (undo.empty()) return false; finishAnim(); const Snap& s = undo.back(); memcpy(st, s.st, sizeof st); w = s.w; vu = s.vu; vf = s.vf; face = faceAfter = s.face; undo.pop_back(); for (int i = 0; i < NISL; i++) refresh(i); turns.clear(); off = { 1, 0, 0, 0 }; ghosts.clear(); sound(S_UNDO); return true; }
     void restart() { if (w.link >= 0) return; finishAnim(); snap(); const int i = w.isl; st[i] = W.isl[i].s0; if (rung[i]) standAtDoor(i); else { put(i, W.isl[i].start); stand(i, W.isl[i].start.u, opp(W.isl[i].start.d)); } sound(S_RESET); }
