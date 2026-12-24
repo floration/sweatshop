@@ -55,7 +55,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   g_quiet = strstr(cmd, "--test") != 0; SetProcessDPIAware(); timeBeginPeriod(1);
   WNDCLASSA wc = {}; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1)); wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); wc.lpszClassName = "area69"; RegisterClassA(&wc);
   W_ = CreateWindowA("area69", "AREA 69", WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, 100, 100, WW, HH, 0, 0, hi, 0);
-  if (!loadArt()) fatal("The art inside this exe is damaged."); loadFont(); rendererInit(hi, W_); audioInit(); if (g_quiet) return selfTest();
+  if (!loadArt()) fatal("The art inside this exe is damaged."); loadFont(); loadFont(TV); TYPE = TV; rendererInit(hi, W_); audioInit(); if (g_quiet) return selfTest();
   float v = .7f, m = .6f; if (loadGame(GM, v, m)) { volMaster = v; volMusic = m; } srand(GetTickCount()); go(GM.over ? T_GALA : GM.started ? T_SCAN : T_ME); place(0); ShowWindow(W_, SW_SHOW); SetForegroundWindow(W_); if (GM.started) sModem();
   LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
   while (running) {

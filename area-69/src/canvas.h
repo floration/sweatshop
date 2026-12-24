@@ -84,24 +84,30 @@ static Pic shrink(const Pic& s, int sx, int sy, int sw, int sh, int w, int h) {
   return o;
 }
 
-// ---------------------------------------------------------------- 256 Bytes, with smooth edges, on the text layer
+// ---------------------------------------------------------------- letters, on the text layer
+// Two faces: 256 Bytes with smooth edges for titles, cards and what is printed on the metal, and a TV font for everything on a display.
+// The TV font is made of dots 1/32 em wide and 3/32 tall, so it is drawn at 32 pixels and whole multiples, dot for dot.
 struct Glyph { int w = 0, h = 0, ox = 0, oy = 0, adv = 0; std::vector<u8> a; };
-static struct { bool ok = false; Glyph g[4][95]; } FT;      // sizes 1 to 4
+enum { BYTES, TV };
+static struct Face { bool ok = false; Glyph g[4][95]; } FT[2];      // sizes 1 to 4
+static int TYPE = BYTES;      // the face text() writes in
 #ifdef A69_BIG
 static const int EM = 23;
 #else
 static const int EM = 26;
 #endif
 // of size 1, in pixels of the text layer: capitals are 10 canvas pixels tall, small letters 7
-static void loadFont() {
-  u32 N; const u8* d = resource(2, N); if (!d) return; DWORD nf = 0; if (!AddFontMemResourceEx((void*)d, N, 0, &nf)) return;
+static int baseOf(int k) { return TYPE == TV ? 27 * k : EM * k * 19 / 26; }      // from the top of the capitals to the font's zero line; the TV font stands 6 dots above its own
+static void loadFont(int which = BYTES) {
+  u32 N; const u8* res = resource(2 + which, N); if (!res) return; std::vector<u8> own; if (res[0] == 0x78) { Inflate z(res, N, own); z.run(); if (z.bad) return; } else own.assign(res, res + N); u8* d = own.data(); N = (u32)own.size(); Face& F = FT[which]; const int em = which == TV ? 32 : EM;
   auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; wchar_t face[64] = {};
-  for (u32 i = 0; i < b16(4); i++) { size_t r = 12 + 16 * i; if (memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 so = b16(t + 4); for (u32 k = 0; k < b16(t + 2); k++) { size_t e = t + 6 + 12 * k; if (b16(e + 6) != 1) continue; size_t s = t + so + b16(e + 10); u32 ln = b16(e + 8); if (s + ln > N) continue; bool wide = b16(e) != 1; if (!wide && face[0]) continue; int m = 0; for (u32 q = 0; q < ln && m < 63; q += wide ? 2 : 1) face[m++] = (wchar_t)(wide ? b16(s + q) : d[s + q]); face[m] = 0; } }
-  HDC dc = CreateCompatibleDC(0); static const MAT2 one = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; FT.ok = true;
+  for (u32 i = 0; i < b16(4); i++) { size_t r = 12 + 16 * i; if (memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 so = b16(t + 4); for (u32 k = 0; k < b16(t + 2); k++) { size_t e = t + 6 + 12 * k; if (b16(e + 6) != 1) continue; size_t s = t + so + b16(e + 10); u32 ln = b16(e + 8); if (s + ln > N) continue; bool wide = b16(e) != 1; u32 most = wide ? 48 : 24; if (ln > most) { ln = most; d[e + 8] = 0; d[e + 9] = (u8)ln; } if (!wide && face[0]) continue; int m = 0; for (u32 q = 0; q < ln && m < 63; q += wide ? 2 : 1) face[m++] = (wchar_t)(wide ? b16(s + q) : d[s + q]); face[m] = 0; } }      // Windows wants family names under 32 letters, so a longer one is cut short
+  DWORD nf = 0; if (!AddFontMemResourceEx(d, N, 0, &nf)) return;
+  HDC dc = CreateCompatibleDC(0); static const MAT2 one = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; F.ok = true;
   for (int k = 0; k < 4; k++) {
-    HFONT f = CreateFontW(-EM * (k + 1), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); HGDIOBJ of = SelectObject(dc, f); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); if (_wcsicmp(got, face)) FT.ok = false;
+    HFONT f = CreateFontW(-em * (k + 1), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); HGDIOBJ of = SelectObject(dc, f); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); if (_wcsicmp(got, face)) F.ok = false;
     for (int c = 0; c < 95; c++) {
-      Glyph& g = FT.g[k][c]; GLYPHMETRICS m = {}; DWORD n = GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, 0, 0, &one); if (n == GDI_ERROR) { FT.ok = false; continue; } g.adv = m.gmCellIncX; if (!n || !c) continue;
+      Glyph& g = F.g[k][c]; GLYPHMETRICS m = {}; DWORD n = GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, 0, 0, &one); if (n == GDI_ERROR) { F.ok = false; continue; } g.adv = m.gmCellIncX; if (!n || !c) continue;
       std::vector<u8> b(n); GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, n, b.data(), &one); g.w = m.gmBlackBoxX; g.h = m.gmBlackBoxY; g.ox = m.gmptGlyphOrigin.x; g.oy = m.gmptGlyphOrigin.y; g.a.resize(g.w * g.h); int row = (g.w + 3) & ~3;
       for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) if ((size_t)(y * row + x) < b.size()) g.a[y * g.w + x] = (u8)(255 * powf(std::min<int>(b[y * row + x], 64) / 64.f, .8f) + .5f);
     }
@@ -109,12 +115,12 @@ static void loadFont() {
   }
   DeleteDC(dc);
 }
-static const int LH = 13;
-static int textW(const char* s, int k = 1) { int w = 0; k = std::max(1, std::min(k, 4)); for (; *s; s++) if (*s >= 32 && *s < 127) w += FT.g[k - 1][*s - 32].adv; return (w + TS - 1) / TS; }
+static const int LH = 14;
+static int textW(const char* s, int k = 1) { int w = 0; k = std::max(1, std::min(k, 4)); for (; *s; s++) if (*s >= 32 && *s < 127) w += FT[TYPE].g[k - 1][*s - 32].adv; return (w + TS - 1) / TS; }
 static int text(int x, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) {      // y = top of the capitals
-  k = std::max(1, std::min(k, 4)); int X = x * TS, base = y * TS + EM * k * 19 / 26; u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255;
+  k = std::max(1, std::min(k, 4)); int X = x * TS, base = y * TS + baseOf(k); u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255; if (TYPE == TV) { u32 m = std::max(1u, std::max(cr, std::max(cg, cb))), to = std::min(255u, m * 21 / 16); cr = cr * to / m; cg = cg * to / m; cb = cb * to / m; }      // its strokes are hair thin, so they burn a bit brighter, in the same hue
   for (; *s; s++) {
-    if (*s < 32 || *s > 126) continue; const Glyph& g = FT.g[k - 1][*s - 32];
+    if (*s < 32 || *s > 126) continue; const Glyph& g = FT[TYPE].g[k - 1][*s - 32];
     for (int j = 0; j < g.h; j++) { int py = base - g.oy + j; if (py < CL.y0 * TS || py >= CL.y1 * TS) continue; TROW[py / TS] = 1;
       for (int i = 0; i < g.w; i++) { int px = X + g.ox + i; if (px < CL.x0 * TS || px >= CL.x1 * TS) continue; u32 v = g.a[j * g.w + i]; if (!v) continue; v = (v + (v >> 7)) * a >> 8; u32& t = TXT[py * WW * TS + px]; t = fadeT(t, 256 - v) + ((v * 255 >> 8) << 24 | (cr * v >> 8) << 16 | (cg * v >> 8) << 8 | cb * v >> 8);
         u32& p = PX[(py / TS) * WW + px / TS]; u32 gl = glow * v >> 8; if (gl > p >> 24) p = (p & 0xFFFFFF) | gl << 24; } }
@@ -124,7 +130,7 @@ static int text(int x, int y, const char* s, u32 c, int glow = 0, int k = 1, int
 }
 static void textC(int cx, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) { text(cx - (textW(s, k) - k) / 2, y, s, c, glow, k, a); }
 // a label on metal: cut in with a dark edge, so the shine behind it does not get in the way
-static void plaque(int cx, int y, const char* s, u32 c, int glow = 0) { for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) textC(cx + i, y + j, s, 0x08080C, 0, 1, 170); textC(cx, y, s, c, glow); }
+static void plaque(int cx, int y, const char* s, u32 c, int glow = 0) { int was = TYPE; TYPE = BYTES; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) textC(cx + i, y + j, s, 0x08080C, 0, 1, 170); textC(cx, y, s, c, glow); TYPE = was; }
 static std::vector<std::string> wrap(const std::string& s, int w) {
   std::vector<std::string> o; std::string ln; size_t i = 0;
   while (i <= s.size()) { size_t j = s.find(' ', i); if (j == std::string::npos) j = s.size(); std::string wd = s.substr(i, j - i), t = ln.empty() ? wd : ln + " " + wd; if (!ln.empty() && textW(t.c_str()) > w) { o.push_back(ln); ln = wd; } else ln = t; i = j + 1; }

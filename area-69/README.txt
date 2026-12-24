@@ -87,6 +87,9 @@ BUILDING
   src/audio.h   sound and music
   src/vk.h      Vulkan
 
-FONT
-  256 Bytes by Ray Larabie (Typodermic), CC0. It is drawn on its own layer: at twice the resolution of the picture in
+FONTS
+  Everything on a display is in Samsung CRT TV (extremely close to) 3x by Aximen, free to use. It is drawn dot for dot;
+  assets/crt.ttf.z is the font file packed by tools/font.py.
+  The buttons, the plates and the whole card game are in 256 Bytes by Ray Larabie (Typodermic), CC0.
+  Letters are drawn on their own layer: at twice the resolution of the picture in
   the app, and at 1920 x 1080 in the dates, see src/canvas.h.

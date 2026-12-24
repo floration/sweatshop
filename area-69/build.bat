@@ -7,6 +7,7 @@ cd /d "%~dp0"
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\beamr\vkheaders xcopy /e /i /q /y ..\beamr\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
 if not exist assets\256_bytes.otf (echo BUILD FAILED: assets\256_bytes.otf missing & exit /b 1)
+if not exist assets\crt.ttf.z (echo BUILD FAILED: assets\crt.ttf.z missing, run tools\font.py & exit /b 1)
 if not exist assets\art.bin (echo BUILD FAILED: assets\art.bin missing, run tools\pack.py & exit /b 1)
 if not exist obj mkdir obj
 if not exist src\spv mkdir src\spv

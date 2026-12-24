@@ -1,3 +1,4 @@
 1 ICON "../assets/icon.ico"
 1 RCDATA "../assets/art.bin"
 2 RCDATA "../assets/256_bytes.otf"
+3 RCDATA "../assets/crt.ttf.z"
