@@ -3,10 +3,18 @@
 #pragma once
 #include "search.h"
 
-static const int NISL = 37, NREG = 6, LAST = 36, LAST_NEEDS = 28;
+// The first NTUT are the training: one after the other, then the route itself begins. Everything about the route (parents below, islands.inc, gen.cpp)
+// counts from the first stop after it, so an island's number is NTUT + its slot.
+static const int NTUT = 6, NISL = NTUT + 37, NREG = 7, LAST = NTUT + 36, LAST_NEEDS = NTUT + 28;
 struct Stop { int parent; const char* place, * who, * sold, * line; };
-static const char* REGION[NREG] = { "Regolith Row", "Zero Street", "Beam Boulevard", "Hard Light Heights", "Swing Shift", "The Far End" };
+static const char* REGION[NREG] = { "Regolith Row", "Zero Street", "Beam Boulevard", "Hard Light Heights", "Swing Shift", "The Far End", "Sales School" };
 static const Stop STOPS[NISL] = {
+    { 0, "First Steps", "Coach Stride", "a stopwatch", "One door down. The others are further apart." },
+    { 0, "The Edge", "Professor Brink", "a parachute", "Not that I need one. Rock never lets go." },
+    { 0, "Mind the Gap", "Miss Bridges", "a plank", "Until now we used a suitcase." },
+    { 0, "Round the Corner", "Miss Angle", "a map of the corner", "Both sides of it! How thorough." },
+    { 0, "Thin Ice", "Skids", "a handbrake", "It does nothing. But it is nice to hold." },
+    { 0, "Look Up", "Dean Zenith", "a picture frame", "For your diploma. You passed! Mind your head." },
     { -1, "The Underside", "Mrs. Oblate", "one doormat", "WELCOME? That is a strong word. I'll take it." },
     { 0, "Belt Loop", "Gus Equator", "a pair of suspenders", "The groove is hereditary." },
     { 1, "Corner Lot", "The Obtuse Family", "an umbrella", "It has never rained. But now it could." },
@@ -45,7 +53,8 @@ static const Stop STOPS[NISL] = {
     { 32, "Quiet Corner", "Shh", "earplugs", "(They nod.)" },
     { 34, "Head Office", "Your Boss", "everything", "You visited them all? On foot? We have a phone, you know." },
 };
-static inline int regionOf(int i) { return i == LAST ? 5 : i / 6; }
+static inline int regionOf(int i) { return i < NTUT ? 6 : i == LAST ? 5 : (i - NTUT) / 6; }
+static inline int parentOf(int i) { return i < NTUT ? i - 1 : STOPS[i].parent + NTUT; }
 
 struct GenIsl { int slot; float score; const char* text; };
 static const GenIsl GEN[] = {
@@ -66,6 +75,17 @@ struct Hand {
     }
 };
 enum { XP, XM, YP, YM, ZP, ZM };
+// the training, one thing at a time: walking, edges, pushing, pushing over an edge, drifting, jumping
+static bool tutorIsland(int i, Island& L) {
+    Hand h;
+    if (i == 0) { h.box('#', 0, 0, 0, 2, 0, 4); h.box('#', 3, 0, 3, 4, 0, 4); h.put(0, 1, 1, 0, YP, ZM); h.put(1, 4, 1, 4, YP, 0); }
+    if (i == 1) { h.box('#', 0, 0, 0, 2, 2, 2); h.put(0, 1, 3, 0, YP, ZM); h.put(1, 1, 1, 3, ZP, 0); }
+    if (i == 2) { h.box('#', 0, 0, 0, 2, 2, 2); h.box('#', 1, 1, 3, 1, 1, 3); h.box('#', 0, 0, 4, 2, 2, 5); h.put(0, 1, 3, 0, YP, ZM); h.put(2, 1, 3, 1, YP, 0); h.put(1, 1, 3, 5, YP, 0); }
+    if (i == 3) { h.box('#', 0, 0, 0, 2, 2, 2); h.box('#', 0, 3, 2, 2, 3, 2); h.box('#', 1, 1, 3, 1, 1, 3); h.box('#', 0, 0, 4, 2, 2, 5); h.put(0, 0, 3, 0, YP, ZM); h.put(2, 1, 3, 1, YP, 0); h.put(1, 3, 1, 5, XP, 0); }
+    if (i == 4) { h.box('#', 0, 0, 0, 1, 0, 1); h.box('=', 0, 0, 2, 4, 0, 5); h.box('#', 0, 0, 6, 0, 1, 6); h.box('#', 5, 0, 3, 6, 0, 6); h.put(0, 0, 1, 0, YP, ZM); h.put(1, 6, 1, 3, YP, 0); }
+    if (i == 5) { h.box('#', 0, 0, 0, 2, 0, 1); h.box('=', 0, 0, 2, 2, 0, 3); h.box('#', 0, 0, 4, 2, 1, 4); h.box('#', 0, 4, 3, 2, 4, 6); h.put(0, 1, 1, 0, YP, ZM); h.put(1, 1, 3, 6, YM, 0); }
+    return h.build(L);
+}
 static bool handIsland(int i, Island& L) {
     Hand h;
     if (i == 0) { h.box('#', 0, 0, 0, 4, 1, 4); h.box('#', 1, 2, 3, 3, 2, 4); h.box('#', 1, -1, 1, 1, -1, 3); h.put(0, 2, 2, 0, YP, ZM); h.put(1, 3, -1, 2, YM, 0); return h.build(L); }
@@ -78,4 +98,4 @@ static bool handIsland(int i, Island& L) {
     return false;
 }
 static bool isHand(int i) { return i == 0 || i == 1 || i == 6 || i == 7 || i == 12 || i == 18 || i == 24; }
-static bool loadIsland(int i, Island& L) { bool ok = false; if (isHand(i)) ok = handIsland(i, L); else for (const GenIsl& g : GEN) if (g.slot == i) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); return ok; }
+static bool loadIsland(int i, Island& L) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = tutorIsland(i, L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); return ok; }

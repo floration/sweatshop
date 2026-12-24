@@ -2,8 +2,13 @@ TRAVELLING SPACEMAN
 ===================
 You are a door-to-door salesman, and the street is made of asteroids. Get to the front door of
 every one, ring, sell something. A happy customer rolls out the red carpet to the neighbors, and
-you walk on. It is one connected world with no level list: 37 doors, side streets, and Head Office
-at the far end, which only sees people with at least 28 sales.
+you walk on. It is one connected world with no level list: 43 doors, side streets, and Head Office
+at the far end, which only sees people with at least 34 sales.
+
+The first six doors are Sales School, one small lesson each: walking, edges, pushing, pushing over
+an edge, drifting and jumping. It tells you when a stop can't be finished any more. "Skip training"
+in the pause menu goes straight to the route, "Training" on the title screen plays the school again
+and keeps all your other sales.
 
 It is a sokoban in three dimensions. Every surface of every rock is ground, including the bottom.
 
@@ -84,7 +89,7 @@ through the real game code and undoes it again. If one island can't be solved, t
               (first and last island; add "again" to forget the old ones, "missing" for empty slots,
               "check" to only test the ones there are, after changing the rules)
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title i00 ... i36 islands close walk lost flash fly carpet map pause
+              what to render: title i00 ... i42 islands close walk lost flash fly carpet map pause
 
 
 FILES

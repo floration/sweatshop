@@ -19,7 +19,7 @@ struct World {
         for (int i = 0; i < NISL; i++) if (!loadIsland(i, isl[i])) { char b[64]; snprintf(b, sizeof b, "island %d is missing or broken", i); err = b; return false; }
         for (int a = 0; a < 6; a++) pl[0].map[a] = pl[0].back[a] = a; pl[0].o[0] = pl[0].o[1] = pl[0].o[2] = 0; box[0] = boxOf(0, pl[0]); std::vector<Spot> used[NISL];
         for (int i = 1; i < NISL; i++) {
-            const int f = STOPS[i].parent; const Island& A = isl[f], & B = isl[i]; int bestLen = 99; Place bp = {}; Link bk;
+            const int f = parentOf(i); const Island& A = isl[f], & B = isl[i]; int bestLen = 99; Place bp = {}; Link bk;
             for (const Spot& e : A.exits) {
                 bool taken = false; for (const Spot& s : used[f]) taken |= s.c == e.c && s.d == e.d && s.u == e.u; if (taken) continue;
                 Link k; k.from = f; k.to = i; k.exit = e; k.d = pl[f].map[e.d]; k.u = pl[f].map[e.u]; pl[f].cell(A, e.c, k.p); Place P; const int su = B.start.u, sd = B.start.d, st = crossDir(su, sd), wd = opp(k.d), wt = crossDir(k.u, wd);
