@@ -5,13 +5,35 @@ Details of every zone are in ZONES.md.
 
 ## The rules that never change
 
-usbTypeF asked for these: hard yes and no that hold in every situation. The list itself is [?] until they agree to it.
-If an idea breaks one of these, the idea changes, not the rule.
+[yes] usbTypeF's own list. If an idea breaks one of these, the idea changes, not the rule.
 
-The one above all: **upgrades change what you can do. Planets add new materials and objects. Neither ever changes how something
-you already know behaves.** For things of the same kind of gravity, rock on the last planet works exactly like rock at the first door.
+1. You can never get stuck.
+2. All solutions are deterministic.
+3. Failing (by death, breaking something, whatever) just resets your current level and never costs progress.
+4. No Baba Is You word rules, no Parabox recursion.
+5. Every move can be undone.
+6. There is a set of default behaviors, which can be changed by tools, items, effects or equips.
+7. Everything in a level always behaves the same way (a block is always pushed the same way by the same thing).
+8. No currencies, and never a need to repeat a level for the same solution to get further in the game.
+9. Nothing moves without you moving.
+10. There is a default set of physics, which can be changed by tools, items, effects or equips.
 
-### Always
+[?] Proposed additions:
+
+11. You can see it. What a thing does, and any effect changing it, shows on the thing itself. Never by color alone.
+12. Every job can be finished with what you own when it's offered.
+13. What you've earned stays: upgrades, sold doors and opened ways are never taken away.
+14. Everything is on a grid, and one key press is one step.
+
+[?] How to read three of them:
+
+- 1: a puzzle can still be pushed into a dead end, that's sokoban. Undo, start over and walking away always work, from anywhere.
+- 3 and 5: a fail resets the level, but undo still works after it, so one slip at the end doesn't cost the whole solution.
+- 7 with 6 and 10: the same thing in the same state does the same. Only something you can see may change its state.
+
+## Default behaviors and physics [?]
+
+What holds until a tool, item, effect or equip changes it (rules 6 and 10).
 
 1. Everything sits on a grid. One key press is one step.
 2. Every face of a thing is its own surface: ground, metal, liquid, spikes or something else. [yes] Not every face is ground.
@@ -26,35 +48,15 @@ you already know behaves.** For things of the same kind of gravity, rock on the 
 6. Cargo is solid. It blocks you, other cargo and light, and you can stand on it.
 7. Light goes straight until something solid stops it or a mirror turns it.
 8. Everything comes to rest before the next move, and switches take effect after that.
-9. The same move in the same place always gives the same result.
-10. Every move can be undone, with no limit. That includes getting lost, burning up and losing a package.
-11. Every job can be finished with what you own when it is offered.
-12. What a thing does can be seen by looking at it. Same look, same behavior, everywhere. Never by color alone.
-13. A sold door stays sold, and a way that has opened stays open.
+9. He pushes one thing at a time, never pulls, never climbs a step, can't walk on bare metal and only jumps where nothing
+   holds him.
 
-### Never
+### Zones that need care
 
-1. No timers, no quick reactions. Nothing moves while you stand still thinking.
-2. No chance.
-3. No enemies, no fighting, no health, no lives.
-4. No death that costs anything. You are put back one step before.
-5. No hidden rules and no invisible things. Secrets are places you overlooked, not rules nobody told you.
-6. No pushing through things, no diagonal steps, no half steps.
-7. No upgrade that a package gets too. Upgrades are yours, cargo always follows the plain rules.
-8. No upgrade that wears out or can be lost for good. No money, no grinding, no buying a solution.
-9. No changing rules by pushing words [yes], no boxes inside boxes [yes].
-
-### Not a hard rule: what he can do without upgrades
-
-He pushes one thing at a time, never pulls, never climbs a step, can't walk on bare metal and only jumps where nothing holds him.
-Each upgrade lifts one of these, so they can't be on the list above.
-
-### What has to change in the plan to fit
-
-- **The Drain** pulls cases off heavy floor (breaks 3). Fix: its cases are tied, and their down is the black hole. You are free.
-- **Balance** (a rock tips and everything drifts) breaks 3 too. Drop it, and give Twin Stars another puzzle type.
-- **Water currents** may never run in a full circle, or things never come to rest (breaks 8).
-- **The Hollow** lets you walk up walls, which rock never does (breaks 12). Fix: its inside is curved at the corners, and it's that
+- **The Drain** pulls cases off heavy floor. Fix: its cases are tied, and their down is the black hole. You are free.
+- **Balance** (a rock tips and everything drifts) has to be a visible effect on the whole rock, or be dropped.
+- **Water currents** may never run in a full circle, or things never come to rest.
+- **The Hollow** lets you walk up walls, which rock never does. Fix: its inside is curved at the corners, and it's that
   curve you walk up. A square step stops you there like everywhere.
 
 ## What you do
