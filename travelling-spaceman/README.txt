@@ -37,6 +37,13 @@ If a color has several eyes or plates, all of them have to be satisfied at once.
 Switches take effect when everything has come to rest.
 
 
+FINDING THE NEXT DOOR
+---------------------
+Doors you can sell to next have an outline that shows through everything. While you are working on
+a stop, its own door is the gold one and the others are thin. If the door is out of view, an arrow
+at the edge of the screen points to it. Once a stop is sold, up to four arrows show where to go on.
+
+
 CONTROLS
 --------
   WASD, arrows     walk and push (forward is where the camera looks)

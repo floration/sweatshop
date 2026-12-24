@@ -1,6 +1,7 @@
 // scene.h - turns the state of the trip into a list of things to draw, and looks after the camera.
 #pragma once
 #include "game.h"
+#include <algorithm>
 
 enum { K_TERRAIN, K_PLAIN, K_GLOW, K_GLASS, K_DOOR, K_PANEL, K_PAD, K_LIGHT, K_CARPET, K_VISOR, K_MIRROR, K_BEAM, K_MAT, K_CRATE, K_FIG, K_RING };
 struct Look { vec3 rock, chalk, sa, sb, sc; };
@@ -45,8 +46,15 @@ struct Scene {
         for (int e = 0; e < eyes; e++) { const float x = (e - (eyes - 1) * 0.5f) * 0.15f, y = 0.66f * tall + 0.09f + bob + (eyes == 3 && e == 1 ? 0.07f : 0), r = eyes == 1 ? 0.20f : 0.13f; part(M_BALL, shift(D, x, y, in + 0.15f), r, r, 0.08f, V(0.97f, 0.96f, 0.92f), 0.4f); part(M_BALL, shift(D, x, y - 0.005f, in + 0.185f), r * 0.45f, r * 0.5f, 0.05f, V(0.06f, 0.05f, 0.10f), 0.6f); }
         const int ant = rnd32(h) % 3; for (int a = 0; a < ant; a++) { Aff T = mul(shift(D, (a - (ant - 1) * 0.5f) * 0.2f, 0.80f * tall + 0.10f + bob, in), spinX(0.2f * sinf(time * 2 + a))); part(M_CYL, shift(T, 0, 0.08f, 0), 0.025f, 0.18f, 0.025f, c * 0.7f); part(M_BALL, shift(T, 0, 0.18f, 0), 0.07f, 0.07f, 0.07f, V(1.0f, 0.8f, 0.3f), 0.1f, K_GLOW, 0.5f); }
     }
+    static Aff doorAt(const Game& g, int i) { const Island& L = g.W.isl[i]; const vec3 u = dirv(L.mat.u), d = dirv(g.doorDir(i)); return mul(g.W.pl[i].aff(), frame(L.pos(L.mat.c) - u * 0.5f + d * 0.40f, u, d * -1)); }
+    // the outline of a door as seen from here, on a screen 720 high: the convex hull of its frame, s units further out. Empty if it isn't in front of the camera
+    std::vector<vec3> doorOutline(const Game& g, int i, float s) const {
+        const Aff D = doorAt(g, i); std::vector<vec3> p, h; vec3 mid = V(0, 0, 0); for (int z = -1; z <= 1; z += 2) for (int k = -1; k <= 13; k++) { const float a = PI * clampf((float)k, 0, 12) / 12; const bool foot = k < 0 || k > 12; const float x = foot ? (k < 0 ? 0.45f : -0.45f) : 0.45f * cosf(a), y = foot ? 0 : 0.90f + 0.45f * sinf(a); vec3 q = V(0, 0, 0); if (!project(xpt(D, V(x, y, z * 0.065f)), 720, q.x, q.y)) return h; p.push_back(q); }
+        std::sort(p.begin(), p.end(), [](const vec3& a, const vec3& b) { return a.x < b.x || (a.x == b.x && a.y < b.y); }); auto turn = [](vec3 a, vec3 b, vec3 c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }; const int n = (int)p.size(); h.resize(2 * n); int k = 0; for (int j = 0; j < n; j++) { while (k >= 2 && turn(h[k - 2], h[k - 1], p[j]) <= 0) k--; h[k++] = p[j]; } for (int j = n - 2, t = k + 1; j >= 0; j--) { while (k >= t && turn(h[k - 2], h[k - 1], p[j]) <= 0) k--; h[k++] = p[j]; } h.resize(tmax(0, k - 1)); if (h.size() < 3) { h.clear(); return h; }
+        for (const vec3& q : h) mid = mid + q * (1.0f / h.size()); for (vec3& q : h) { const vec3 o = q - mid; q = q + o * (s / tmax(1.0f, len(o))); } return h;
+    }
     void frontDoor(const Game& g, int i) {
-        const Island& L = g.W.isl[i]; const int e = g.doorDir(i); const vec3 u = dirv(L.mat.u), d = dirv(e); const Aff T = g.W.pl[i].aff(); const Aff D = mul(T, frame(L.pos(L.mat.c) - u * 0.5f + d * 0.40f, u, d * -1)); const float k = g.door[i]; const vec3 leaf = HUES[(i * 5 + 1) % 8 == 7 ? 0 : (i * 5 + 1) % 8], cream = V(0.96f, 0.92f, 0.82f), brass = V(0.98f, 0.72f, 0.28f);
+        const Island& L = g.W.isl[i]; const int e = g.doorDir(i); const vec3 u = dirv(L.mat.u), d = dirv(e); const Aff T = g.W.pl[i].aff(); const Aff D = doorAt(g, i); const float k = g.door[i]; const vec3 leaf = HUES[(i * 5 + 1) % 8 == 7 ? 0 : (i * 5 + 1) % 8], cream = V(0.96f, 0.92f, 0.82f), brass = V(0.98f, 0.72f, 0.28f);
         draw(g_mesh[M_ARCH], scaled(D, 0.90f, 0.90f, 0.13f), cream, 0.15f, K_PLAIN); draw(g_mesh[M_ARCH], scaled(shift(D, 0, 0.03f, 0.012f), 0.68f, 0.80f, 0.13f), V(1.0f, 0.70f, 0.36f), 0, K_GLOW, V(0.15f + 1.0f * k, 0, 0)); if (k > 0.05f) customer(D, i, k);
         Aff H = mul(shift(D, -0.34f, 0.03f, 0.085f), spinY(k * 1.9f)); Aff Lf = shift(H, 0.34f, 0, 0); draw(g_mesh[M_ARCH], scaled(Lf, 0.67f, 0.79f, 0.045f), leaf, 0.35f, K_PLAIN); part(M_BALL, shift(Lf, 0.24f, 0.50f, 0.045f), 0.075f, 0.075f, 0.075f, brass, 0.7f); part(M_CYL, mul(shift(Lf, 0, 0.84f, 0.02f), spinX(PI / 2)), 0.24f, 0.035f, 0.24f, V(1.0f, 0.86f, 0.55f), 0.4f, K_GLOW, 0.25f); part(M_SBOX, shift(Lf, 0, 0.36f, 0.026f), 0.24f, 0.045f, 0.02f, brass, 0.6f);
         const float blink = g.rung[i] ? 0.4f : 0.9f + 0.9f * sinf(time * 4); part(M_BALL, shift(D, 0.395f, 0.62f, 0.07f), 0.075f, 0.075f, 0.075f, g.rung[i] ? V(0.4f, 1.0f, 0.5f) : V(1.0f, 0.30f, 0.16f), 0.2f, K_GLOW, blink);
