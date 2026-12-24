@@ -12,6 +12,10 @@ void main() {
     else if (k == 4) { a = pow(max(1.0 - r, 0.0), 1.5) * col.a; c = mix(c, vec3(1.0, 0.95, 0.9), smoothstep(0.6, 0.0, r)) * 7.0; }
     else if (k == 5) { a = col.a; c *= 1.6; }
     else if (k == 6) { vec2 q = max(abs(p) - 0.45, 0.0) / 0.55; a = smoothstep(1.0, 0.0, length(q)) * col.a; c = vec3(0.0); }
+    else if (k == 8) {     // a jet of burning nitro: uv.y runs from the nozzle to where it has burnt out
+        float n = texture(noiseTex, vec2(uv.x * 0.22 + col.g, uv.y * 1.1 - u.cam.w * 3.7)).r, w = abs(p.x) + (n - 0.5) * 0.9 * uv.y;
+        float core = smoothstep(0.55, 0.0, w) * smoothstep(0.55, 0.0, uv.y); a = pow(clamp(1.0 - w, 0.0, 1.0), 1.4) * pow(1.0 - uv.y, 1.5) * (0.55 + 0.9 * n) * col.a; c = mix(c * vec3(0.55, 0.75, 1.0), mix(c, vec3(0.8, 0.95, 1.0), 0.6), core * core) * mix(2.6, 6.0, core * core); }
+    else if (k == 9) { a = pow(max(1.0 - abs(p.x), 0.0), 1.6) * pow(1.0 - uv.y, 1.4) * col.a; c *= 3.5; }     // what a flashing light leaves behind
     else { a = smoothstep(0.12, 0.0, abs(r - 0.85)) * col.a; c *= 3.0; }
     if (a < 0.003) discard; float f = exp(-pow(dist * u.horizon.w, 1.35)); a *= mix(0.25, 1.0, f);
     o = vec4(c * a, a * (1.0 - uv.w));

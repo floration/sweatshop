@@ -53,7 +53,12 @@ HOW TO DRIVE
   Clutter     Cones, barrels, bins and crates on the shoulder never slow you
               down. Knock over as many as you like.
   Damage      In pursuits, ramming, spikes and crashes wear down BODYWORK.
-              At zero you are out.
+              At zero you are out. A red marker over whoever you are after
+              shows how much they have left.
+  Rams        Hitting the other side pays, and more as part of a chain. The
+              running total is under the clock.
+  Roadblocks  Red flares burn in front of the lanes that are shut. Aim for the
+              lane without any. The plastic barriers fly, the cruisers don't.
 
 
 DIFFICULTY

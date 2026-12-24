@@ -23,7 +23,7 @@ void main() {
     vec3 amb = u.misc2.x > 0.5 ? mix(vec3(0.09), vec3(0.46, 0.475, 0.52), n.y * 0.5 + 0.5) : hemi(n) * mix(0.25, 1.0, lit) + (1.0 - lit) * vec3(0.28, 0.17, 0.08);
     amb *= mix(0.60, 1.0, smoothstep(0.0, 0.50, lp.y));
     amb += u.sunCol.rgb * vec3(0.95, 0.85, 0.75) * 0.09 * (0.6 - 0.4 * n.y) * lit;   // light bounced up off the road
-    float base0 = u.misc2.x > 0.5 ? 0.11 : 0.045;
+    float base0 = u.misc2.x > 0.5 ? 0.11 : 0.075;
     vec3 a = vec3(0.02); float metal = 0.0, coat = 0.0, spec = 0.2, gloss = 60.0; vec3 emi = vec3(0.0); vec3 sunC = u.sunCol.rgb;
     float siren = pc.p1.z;
     if (mat == 0) {
