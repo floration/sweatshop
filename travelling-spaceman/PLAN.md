@@ -7,29 +7,34 @@ Details of every zone are in ZONES.md.
 
 [yes] usbTypeF's own list. If an idea breaks one of these, the idea changes, not the rule.
 
-1. You can never get stuck.
+1. You can never get stuck: you can never enter a level you can't complete.
 2. All solutions are deterministic.
-3. Failing (by death, breaking something, whatever) just resets your current level and never costs progress.
+3. Failing (by death, breaking something, whatever) just resets your current level and never costs progress. If you want, you can
+   undo the reset and be back where you were before it went wrong.
 4. No Baba Is You word rules, no Parabox recursion.
 5. Every move can be undone.
 6. There is a set of default behaviors, which can be changed by tools, items, effects or equips.
-7. Everything in a level always behaves the same way (a block is always pushed the same way by the same thing).
+7. Everything in a level always behaves the same way. A block is a block: every time x and a block interact, the same happens.
+   A block and x with something added to it may be different.
 8. No currencies, and never a need to repeat a level for the same solution to get further in the game.
-9. Nothing moves without you moving.
+9. Nothing moves without you acting. Time only passes when you press a key.
 10. There is a default set of physics, which can be changed by tools, items, effects or equips.
-
-[?] Proposed additions:
-
 11. You can see it. What a thing does, and any effect changing it, shows on the thing itself. Never by color alone.
 12. Every job can be finished with what you own when it's offered.
-13. What you've earned stays: upgrades, sold doors and opened ways are never taken away.
-14. Everything is on a grid, and one key press is one step.
+13. You never lose progress: upgrades, sold doors and opened ways are never taken away.
+14. Everything sits as a tile on a 3D grid, and every key press is one time step. Waiting is a key too: time passes, you stay put.
+15. No fighting. Others may be about, such as a ghost or clone that follows you, or something that eats the tiles you stepped on.
 
-[?] How to read three of them:
+### One time step, in order [?]
 
-- 1: a puzzle can still be pushed into a dead end, that's sokoban. Undo, start over and walking away always work, from anywhere.
-- 3 and 5: a fail resets the level, but undo still works after it, so one slip at the end doesn't cost the whole solution.
-- 7 with 6 and 10: the same thing in the same state does the same. Only something you can see may change its state.
+1. You act: walk, push, jump, use a tool, or wait.
+2. What you set loose drifts or falls until it rests, all within the same step.
+3. Everything with a life of its own does one thing: a ghost takes a step, a current carries its load one tile, a sun moves on.
+   If two of them want the same tile, neither gets it.
+4. Switches, plates and lasers take effect.
+5. If you or something the job can't do without was lost, the level resets.
+
+Undo takes back one whole step, waiting included. Undo and the camera take no time.
 
 ## Default behaviors and physics [?]
 
@@ -47,7 +52,7 @@ What holds until a tool, item, effect or equip changes it (rules 6 and 10).
 5. Going over an edge: a free thing goes round the corner, and cargo turns with it. A tied thing falls.
 6. Cargo is solid. It blocks you, other cargo and light, and you can stand on it.
 7. Light goes straight until something solid stops it or a mirror turns it.
-8. Everything comes to rest before the next move, and switches take effect after that.
+8. What you set loose comes to rest before the next step. See the order of a time step above.
 9. He pushes one thing at a time, never pulls, never climbs a step, can't walk on bare metal and only jumps where nothing
    holds him.
 
@@ -55,7 +60,7 @@ What holds until a tool, item, effect or equip changes it (rules 6 and 10).
 
 - **The Drain** pulls cases off heavy floor. Fix: its cases are tied, and their down is the black hole. You are free.
 - **Balance** (a rock tips and everything drifts) has to be a visible effect on the whole rock, or be dropped.
-- **Water currents** may never run in a full circle, or things never come to rest.
+- **Water currents** carry things one tile per time step, so they may run in a full circle and you can wait for the right moment.
 - **The Hollow** lets you walk up walls, which rock never does. Fix: its inside is curved at the corners, and it's that
   curve you walk up. A square step stops you there like everywhere.
 
