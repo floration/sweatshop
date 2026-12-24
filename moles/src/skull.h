@@ -137,7 +137,9 @@ static void drawItemB(int w, float x, float y, float a, float t) {
     auto O = [&](float a0, float b0, float r, int col) { circleFill(x + a0 * c - b0 * s, y + a0 * s + b0 * c, r, TK(col)); };
     switch (w) {
     case W_PEPPER: L(-7, 0, 5, 0, 6, 0); L(-6, 0, 4, 0, 4, 5); L(-5, -1, 3, -1, 1, 7); L(4, 0, 9, 0, 2.6f, 0); L(4, 0, 9, 0, 1.2f, 7); L(-4, 1, -6, 6, 4, 0); L(-4, 1, -6, 5.5f, 2, 3); break;
-    case W_TURNIP: L(-3, -2, -8, -4, 2.2f, 4); L(-3, 2, -8, 4, 2.2f, 4); L(-3, 0, -9, 0, 1.6f, 6); O(1, 0, 5.4f, 0); O(1, 0, 4.4f, 7); O(3.2f, -1.6f, 1.3f, 0); O(3.2f, 1.6f, 1.3f, 0); L(5, -1.5f, 5, 1.5f, 1, 0); break;
+    case W_TURNIP: L(-3, -2, -8, -4, 2.2f, 4); L(-3, 2, -8, 4, 2.2f, 4); L(-3, 0, -9, 0, 1.6f, 6); {   // a real skull, the right way up whichever way it flies
+        const Relief& r = g_skull[0]; float ta = c < 0 ? PI - a : a; if (ta > PI) ta -= TAU; ta *= .7f * (c < 0 ? -1.f : 1.f); float rc = cosf(ta), rs = sinf(ta); auto in = [&](int i, int j) { return r.at((int)floorf(i * rc + j * rs + r.cx), (int)floorf(-i * rs + j * rc + r.cy)); }; int X = fl0(x + c * 2), Y = fl0(y + s * 2);
+        for (int j = -13; j <= 13; j++) for (int i = -13; i <= 13; i++) { float v = in(i, j); if (v >= 0) pset(X + i, Y + j, TK(tclamp((int)(v * 8.2f), 0, 7))); else if (in(i - 1, j) >= 0 || in(i + 1, j) >= 0 || in(i, j - 1) >= 0 || in(i, j + 1) >= 0) pset(X + i, Y + j, TK(0)); } break; }
     case W_ACORN: L(-4, 0, 4, 0, 5, 0); O(-4, -2, 3, 0); O(-4, 2, 3, 0); O(4, -2, 3, 0); O(4, 2, 3, 0); L(-4, 0, 4, 0, 3, 6); O(-4, -2, 2, 7); O(-4, 2, 2, 6); O(4, -2, 2, 7); O(4, 2, 2, 6); L(0, -3, 0, 3, 2, 3); break;
     case W_DRILL: for (int i = 0; i < 4; i++) { O(-6.f + i * 2.8f, 0, 3.4f, 0); } for (int i = 0; i < 4; i++) { L(-6.f + i * 2.8f, -3, -6.f + i * 2.8f, 3, 1.6f, i & 1 ? 5 : 7); } L(-7, 0, 3, 0, 1.6f, 5); for (int i = 0; i < 6; i++) { float h = 3.4f - i * 0.5f; L(4.f + i, -h, 4.f + i, h, 1.3f, ((int)(i + t * 0.6f) % 3) == 0 ? 3 : 6); } break;
     case W_SEED: O(0, 0, 5.8f, 0); O(0, 0, 4.8f, 3); for (int i = 0; i < 6; i++) { float b = i * 1.047f, u = cosf(b), v = sinf(b); L(u * 2, v * 2, u * 5, v * 5, 2, 7); } O(0, 0, 1.6f, 5); break;

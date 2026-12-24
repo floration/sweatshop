@@ -108,12 +108,14 @@ static void face(int x, int y, float r, float ang, bool wall) {
     }
 }
 static void wallSkull(int x, int y, float r, float ang) {   // the size of a house, scratched into the back of a cave
-    int R = (int)(r * 1.7f) + 2; Canvas a(R * 2 + 1, R * 2 + 1); skullInto(a, (float)R, (float)R, r, ang);
-    for (int j = 0; j < a.h; j++) for (int i = 0; i < a.w; i++) { u32 c = a.c[j * a.w + i]; int X = x + i - R, Y = y + j - R; if (!c || X < 0 || Y < 0 || X >= WW || Y >= WH || !g_back.get(X, Y)) continue; float v = (c & 7) / 7.f * .95f - .05f + (g_cloud[Y & DM][X & DM] - 128) / 300.f; g_colBack[Y][X] = TK(v > rough(X, Y)); }
+    const Relief& m = g_big[hash2(x, y) % BIGS]; float k = m.size / r, ca = cosf(ang), sa = sinf(ang); int R = (int)(r * 2.3f);
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        int X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= WW || Y >= WH || !g_back.get(X, Y)) continue; float u = (i * ca + j * sa) * k + m.cx, v = (-i * sa + j * ca) * k + m.cy, a = m.at((int)floorf(u), (int)floorf(v)); if (a < 0) continue;
+        g_colBack[Y][X] = TK(a * 1.55f - .06f + (g_cloud[Y & DM][X & DM] - 128) / 420.f > rough(X, Y)); }
 }
-static void lostSkull(int x, int y, float r, float ang) {
-    int R = (int)(r * 1.7f) + 2; Canvas a(R * 2 + 1, R * 2 + 1); skullInto(a, (float)R, (float)R, r, ang); a.outline(L_PLANT, TK(0)); static const u8 DIM[8] = { 0, 1, 1, 2, 3, 3, 4, 5 };
-    for (int j = 0; j < a.h; j++) for (int i = 0; i < a.w; i++) if (u32 c = a.c[j * a.w + i]) { int X = x + i - R, Y = y + j - R, m = g_cloud[(Y * 2) & DM][(X * 2) & DM]; if (m < 84) continue; put(X, Y, DIM[c & 7] - (m < 118)); }
+static void lostSkull(int x, int y, int which) {   // half swallowed by the dirt
+    const Relief& r = g_skull[which % SKULLS]; int x0 = x - (int)r.cx, y0 = y - (int)r.cy; for (int p = 0; p < 2; p++) for (int j = -1; j <= r.h; j++) for (int i = -1; i <= r.w; i++) {
+        float v = r.at(i, j); int X = x0 + i, Y = y0 + j; if (X < 0 || Y < 0 || g_cloud[(Y * 2) & DM][(X * 2) & DM] < 84) continue; if (v >= 0) { if (p) put(X, Y, relicShade(v, X, Y, 5, .05f)); } else if (!p && (r.at(i - 1, j) >= 0 || r.at(i + 1, j) >= 0 || r.at(i, j - 1) >= 0 || r.at(i, j + 1) >= 0)) put(X, Y, 0); }
 }
 
 // what every layer hides, by how many of each: roots, bones, skulls, holes, mouths, eyes, faces, sinew
@@ -128,7 +130,7 @@ static void buryHorrors(uint32_t& s) {
         for (int i = 0; i < n[7]; i++) { int x = X(), y = Y(); float a = z == 8 ? frange(s, -1.1f, -.5f) : frange(s, 0, TAU); tendril((float)x, (float)y, a, frange(s, 50, 150), z == 6 ? 1.2f : frange(s, .9f, 2.6f), z == 5 ? 4 : z == 8 ? 3 : 2, z == 6 ? .35f : .8f, z == 5 ? 3 : 1, s); }
         for (int i = 0; i < n[0]; i++) { int x = X(), y = Y(); tendril((float)x, (float)y, PI / 2 + frange(s, -.8f, .8f), frange(s, 40, 130), frange(s, .8f, 2.8f), 2, 1, 2, s); }
         heap(n[1], [&](int x, int y) { oldBone((float)x, (float)y, frange(s, 0, TAU), frange(s, 3, 13), frange(s, .8f, 1.7f), z == 3 ? 3 + (xrand(s) & 1) : 3); });
-        heap(n[2], [&](int x, int y) { lostSkull(x, y, frange(s, 5, 9.5f), frange(s, -1.1f, 1.1f)); });
+        heap(n[2], [&](int x, int y) { lostSkull(x, y, (int)(xrand(s) % SKULLS)); });
         heap(n[3], [&](int x, int y) { burrow(x, y, frange(s, 1.2f, z == 7 ? 5.5f : 3.6f), z == 2 && !(xrand(s) & 3), s); });
         for (int i = 0; i < n[4]; i++) { int x = X(), y = Y(); maw(x, y, frange(s, 9, 24), frange(s, 4, 9), frange(s, -.4f, .4f), s); }
         heap(n[5], [&](int x, int y) { eye(x, y, frange(s, 2.6f, 6), s); });

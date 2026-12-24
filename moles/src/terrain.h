@@ -301,6 +301,7 @@ static float fbm(float x, float y, uint32_t s) { return vnoise(x, y, s) * 0.57f 
 
 static int g_surf[WW];
 #include "plants.h"
+#include "relics.h"
 #include "bones.h"
 #include "dirt.h"
 
@@ -310,7 +311,7 @@ static void genMap(uint32_t seed) {
     g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_caves.clear(); g_plants.clear();
     // Floyd-Steinberg over the whole map in bands of 1536 rows, one row of carried error at a time
     memset(g_diffuse, 0, sizeof g_diffuse);
-    if (g_theme) makeDirt(); else par((WH + 1535) / 1536, [&](int band) { float err[2][WW + 2]; memset(err, 0, sizeof err);
+    if (g_theme) { makeDirt(); makeRelics(); } else par((WH + 1535) / 1536, [&](int band) { float err[2][WW + 2]; memset(err, 0, sizeof err);
       for (int y = band * 1536; y < tmin(WH, band * 1536 + 1536); y++) {
           float *e = err[y & 1] + 1, *n = err[~y & 1] + 1; memset(err[~y & 1], 0, sizeof err[0]);
           for (int x = 0; x < WW; x++) {

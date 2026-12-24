@@ -11,40 +11,22 @@ static void ribs(int x, int n, float size, int face, uint32_t& s) {   // ribs of
         for (float t = 0; t < 1; t += 0.008f) { float an = t * 2.3f, px = ox + face * (1 - cosf(an)) * R * 0.42f * w, py = CY + 12 - sinf(an) * R - t * 6, r = 3.6f * (1 - t * 0.72f); if (k & 1) r *= 0.8f; ball(a, px, py, r, BONE_RAMP, 6, k & 1 ? -0.14f : 0.02f); } }
     a.outline(L_PLANT, TK(0)); a.stamp(x - CX, g - CY, true);
 }
-static void grave(int x, int kind, uint32_t& s) {
-    g_plants.push_back(x); Canvas a(61, 70); const int CX = 30, CY = 50; float lean = frange(s, -0.16f, 0.16f); int h = 24 + xrand(s) % 12, w = kind ? 3 : 9 + xrand(s) % 3;
-    for (int j = -14; j <= h; j++) for (int i = -14; i <= 14; i++) {
-        bool in = kind ? abs(i) <= w || (abs(i) <= 11 && abs(j - h * 2 / 3) <= 3) : abs(i) <= w && (j < h - w || i * i + (j - h + w) * (j - h + w) <= w * w); if (!in) continue;
-        float v = 0.62f - i * 0.022f + j * 0.004f; if ((hash2(i / 3 + x, j / 3) & 7) == 0) v -= 0.22f; if (!kind && (i == w || i == w - 1)) v -= 0.3f; if (!kind && i == -w) v += 0.25f;
-        if (!kind && ((abs(i) <= 0 && j > h - 20 && j < h - 5) || (abs(i) <= 3 && j == h - 10))) v = 0.05f; int cx = CX + (int)floorf(i + j * lean + 0.5f); a.set(cx, CY - j, ramp(STONE_RAMP, 5, v, cx, CY - j), L_PLANT);
-    }
-    a.outline(L_PLANT, TK(0)); a.stamp(x - CX, g_surf[x] - CY, true);
+static void smallSkull(int x, uint32_t& s) { const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .75f, 1.1f)), 6, .05f); }
+static void grave(int x, int kind, uint32_t& s) {   // the stone, and what has gathered at its foot
+    g_plants.push_back(x); standRelic(g_tomb[kind * 2 + (xrand(s) & 1)], x, g_surf[x], kind == T_HAND ? 6 : 5, kind == T_HAND ? .03f : .06f);
+    if (kind != T_HAND) for (int k = xrand(s) % 4, i = 0; i < k; i++) smallSkull(x + (xrand(s) & 1 ? 1 : -1) * (int)frange(s, 14, 32), s);
 }
 static void branch(Canvas& a, float x, float y, float an, float len, float r, int depth, uint32_t& s) {
     for (float t = 0; t < len; t += 0.7f) { x += cosf(an) * 0.7f; y += sinf(an) * 0.7f; an += frange(s, -0.09f, 0.09f); float q = r * (1 - t / len * 0.45f); if (q > 0.9f) ball(a, x, y, q, STONE_RAMP, 5, 0.05f); else a.set((int)x, (int)y, TK(3), L_PLANT); }
     if (depth) for (int k = 0; k < 2 + (depth > 2); k++) branch(a, x, y, an + frange(s, 0.35f, 0.85f) * (k & 1 ? 1 : -1), len * frange(s, 0.55f, 0.8f), r * 0.55f, depth - 1, s);
 }
 static void deadTree(int x, uint32_t& s) { g_plants.push_back(x); Canvas a(161, 140); branch(a, 80, 128, -PI / 2 + frange(s, -0.15f, 0.15f), 32, 4.6f, 3, s); for (int i = -3; i <= 3; i++) for (int j = 0; j < 12; j++) a.set(80 + i, 126 + j, TK(i < 0 ? 3 : 2), L_PLANT); a.outline(L_PLANT, TK(0)); a.stamp(x - 80, g_surf[x] - 122, true); }
-// A skull of any size, tilted. sink: the hill covers its lower part
-static void skullInto(Canvas& a, float cx, float cy, float r, float ang) {
-    float ca = cosf(ang), sa = sinf(ang); int R = (int)(r * 1.7f) + 1;
-    for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) {
-        float u = (x * ca + y * sa) / r, v = (-x * sa + y * ca) / r, q = u * u + (v + 0.15f) * (v + 0.15f) * 1.1f; bool top = q <= 1, face = fabsf(u) < 0.62f - tmax(0.f, v - 0.7f) * 0.3f && v > 0 && v < 1.22f; if (!top && !face) continue;
-        float sh = 0.30f + 0.62f * (sqrtf(tmax(0.f, 1 - tmin(1.f, q))) * 0.75f - (x * 0.45f + y * 0.45f) / r); if (!top) sh = 0.55f - u * 0.25f;
-        if (r > 15) {   // big ones have room for temples, brows, cheekbones and a crack
-            float tx = fabsf(u) - 0.98f, ty = v - 0.10f; if (tx * tx * 3 + ty * ty < 0.10f) sh -= 0.28f; if (v > -0.16f && v < -0.06f && fabsf(u) > 0.12f && fabsf(u) < 0.72f) sh += 0.16f; if (v > 0.55f && v < 0.68f && fabsf(u) > 0.3f) sh += 0.14f; if (v > 0.68f && v < 0.86f && fabsf(u) > 0.3f) sh -= 0.22f;
-            float crack = 0.34f + 0.07f * sinf(v * 23) + 0.05f * sinf(v * 51); if (v < -0.3f && v > -1.0f && fabsf(u - crack) < 0.75f / r) sh = 0.02f;
-        }
-        float ex = fabsf(u) - 0.40f, ey = v - 0.22f + (r > 15 ? -ex * 0.25f : 0); if (ex * ex + ey * ey * 1.2f < (r > 15 ? 0.088f : 0.075f)) sh = -1; if (v > 0.48f && v < 0.74f && fabsf(u) < (v - 0.44f) * 0.45f) sh = -1; if (v > 0.90f && fabsf(sinf(u * 13)) > 0.86f) sh = -1; if (v > 1.0f && v < 1.0f + 1.3f / r) sh = -1;
-        int px = (int)floorf(cx + x), py = (int)floorf(cy + y); a.set(px, py, sh < 0 ? TK(0) : ramp(BONE_RAMP, 6, sh, px, py), L_PLANT);
-    }
-}
-static void bigSkull(int x, uint32_t& s) { g_plants.push_back(x); Canvas a(121, 121); float r = frange(s, 21, 30), an = frange(s, -0.35f, 0.35f); skullInto(a, 60, 60, r, an); a.outline(L_PLANT, TK(0)); a.stamp(x - 60, g_surf[x] - 60 - (int)(r * 1.02f), true); }
+static void bigSkull(int x, int i, uint32_t& s) { g_plants.push_back(x); const Relief& r = g_big[i % BIGS]; int low = g_surf[x], reach = (int)(r.size * .9f); for (int k = -reach; k <= reach; k++) low = tmax(low, (int)g_surf[tclamp(x + k, 0, WW - 1)]); standRelic(r, x, low - (int)(r.size * (i % BIGS % 3 == 1 ? .86f : 1.2f)), 6, .045f); smallSkull(x + (xrand(s) & 1 ? 44 : -44), s); }   // without a jaw it sits deeper
 
 // ---- things lying in the soil: 0 bone, 1 skull, 2 cogwheel, 3 spine, 4 ammonite ----
 static void fossil(int kind, int x, int y, uint32_t& s) {
     Canvas a(65, 65); const int C = 32; float an = frange(s, 0, TAU), ca = cosf(an), sa = sinf(an), z = frange(s, 0.8f, 1.25f);
-    if (kind == 1) skullInto(a, C, C, 9 * z, sinf(an) * 0.9f);
+    if (kind == 1) { const Relief& r = g_skull[SKULLS / 2 + (int)(z * 97) % (SKULLS / 2)]; for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) if (r.at(i, j) >= 0) a.set(C + i - (int)r.cx, C + j - (int)r.cy, TK(relicShade(r.at(i, j), x + i, y + j, 7, .04f)), L_PLANT); }
     else if (kind == 0) { float l = 10 * z; for (float t = -l; t <= l; t += 0.5f) ball(a, C + ca * t, C + sa * t, 1.9f * z, BONE_RAMP, 6); for (int e = -1; e <= 1; e += 2) for (int q = -1; q <= 1; q += 2) ball(a, C + ca * l * e - sa * q * 2.2f, C + sa * l * e + ca * q * 2.2f, 2.8f * z, BONE_RAMP, 6); }
     else if (kind == 3) for (int i = -4; i <= 4; i++) { float t = i * 5.6f * z, b = an + sinf(i * 0.5f) * 0.25f, px = C + cosf(b) * t, py = C + sinf(b) * t; for (float q = -6; q <= 6; q += 0.6f) ball(a, px - sa * q + ca * q * q * 0.05f, py + ca * q + sa * q * q * 0.05f, 1.2f, BONE_RAMP, 6, -0.1f); ball(a, px, py, 2.8f * z, BONE_RAMP, 6); }
     else { float r = (kind == 2 ? 11 : 13) * z; for (int j = -24; j <= 24; j++) for (int i = -24; i <= 24; i++) {
@@ -65,7 +47,9 @@ static void buryBones(uint32_t& s) {
 static void graveyard(uint32_t& s) {
     for (int i = 0; i < 15; i++) {
         int x = 150 + i * 116 + xrand(s) % 50; if (x > WW - 120) break; if (abs(x - WW / 2) < 45) continue; int lo = 9999, hi = 0; for (int q = -16; q <= 16; q += 8) { lo = tmin(lo, g_surf[x + q]); hi = tmax(hi, g_surf[x + q]); }
-        static const signed char PLAN[15] = { 0, 3, 1, 4, 0, 2, 1, 3, 0, 4, 1, 0, 3, 2, 1 }; int k = PLAN[i]; if (hi - lo > 26 && k > 1) k = 0;
-        if (k == 0) grave(x, 0, s); else if (k == 1) grave(x, 1, s); else if (k == 2) ribs(x, 5 + xrand(s) % 2, frange(s, 50, 66), xrand(s) & 1 ? 1 : -1, s); else if (k == 3) deadTree(x, s); else bigSkull(x, s);
+        enum { RIBS = TOMBS, TREE, SKULL }; static const signed char PLAN[15] = { T_ROUND, TREE, T_CELTIC, SKULL, T_GOTHIC, T_REAPER, T_LATIN, TREE, T_ROUND, SKULL, T_CELTIC, T_GOTHIC, T_HAND, RIBS, T_LATIN }; int k = PLAN[i]; if (hi - lo > 26 && k > T_HAND) k = T_LATIN;
+        if (k == RIBS) ribs(x, 5 + xrand(s) % 2, frange(s, 50, 66), xrand(s) & 1 ? 1 : -1, s); else if (k == TREE) deadTree(x, s); else if (k == SKULL) bigSkull(x, i, s); else grave(x, k, s);
+        // between them: a hand, a smaller stone, loose skulls
+        int q = x + 56 + (int)(xrand(s) % 12), w = xrand(s) % 5; if (q > WW - 110 || abs(q - WW / 2) < 60 || k == RIBS || k == TREE) continue; if (!w) grave(q, T_HAND, s); else if (w == 1) grave(q, xrand(s) & 1 ? T_LATIN : T_GOTHIC, s); else for (int n = 0; n < w - 1; n++) smallSkull(q + n * 13 - 10, s);
     }
 }
