@@ -40,8 +40,14 @@ struct App {
     bool onPlanet() const { return g.w.link < 0 && g.w.isl == 0; }
     // which of its doors he is most likely after: the closest one he hasn't sold to, and one on another side counts as further away. -1: sold to all of them
     int focus() const { int b = -1; float bs = 1e9f; const Island& L = g.W.isl[0]; const State& s = g.st[0]; if (s.c == GONE) return -1; for (int k = 0; k < NPD; k++) if (!g.xrung[k]) { const float d = len(L.pos(L.doors[k].c) - L.pos(s.c)) + (L.doors[k].u != s.u ? 2.5f : 0); if (d < bs) { bs = d; b = k; } } return b; }
+    int pushAt = -1;   // the move on which he pushed his first case, for the tips below
+    Event go(int d) { // a move the player made. On the first planet it explains itself
+        const bool here = onPlanet() && !g.busy; const State s = g.st[0]; const int q = here ? g.W.isl[0].nb(s.c, g.W.pl[0].back[d]) : -1; bool ahead = false; for (int i = 0; i < s.n; i++) ahead |= q >= 0 && s.it[i].c == q; const Event e = g.move(d);
+        if (ahead && e == E_REFUSED) g.tell("It won't go any further. Z takes a move back, R starts over."); if (ahead && e == E_MOVED && pushAt < 0) pushAt = g.moves; return e;
+    }
     const char* lesson() const {
-        const Island& L = g.W.isl[0]; const State& s = g.st[0]; const int k = focus();
+        const Island& L = g.W.isl[0]; const State& s = g.st[0]; const int k = focus(), since = pushAt < 0 || g.planetSales() >= NEED ? -1 : g.moves - pushAt;
+        if (since >= 0 && since < 5) return "You can only push, never pull. And only one case at a time."; if (since >= 5 && since < 12) return "Pushed it the wrong way? Z takes back as many moves as you like. R starts over, and you keep your sales.";
         // a tip belongs to the side it is about; the two that start on top and lead over the edge are the exception
         if (k >= 0 && L.doors[k].u != s.u && !(s.u == YP && (k == D_EDGE || k == D_STEP))) { static char b[100]; const int n = NEED - g.planetSales(); if (n > 0 && !g.rung[0]) snprintf(b, sizeof b, "%d more %s and the red carpet rolls out.", n, n == 1 ? "sale" : "sales"); else snprintf(b, sizeof b, "The red carpet is out. The other doors can wait, or not."); return b; }
         switch (k) {
@@ -87,7 +93,7 @@ struct App {
         std::vector<std::string> m; if (any) m.push_back("Continue"); m.push_back("New route"); m.push_back("Test lab"); m.push_back("Options"); m.push_back("Quit"); int p = menu(m, 70, 306, 330); if (p < 0) return; if (!any) p++; if (p == 0) leaveTitle(); if (p == 1) { if (any) { askNew = true; sel = 0; } else { g.start(); leaveTitle(); } } if (p == 2) openLab(); if (p == 3) { options = true; sel = 0; } if (p == 4) g_quit = true;
     }
     void openLab() { lab.ui = &ui; lab.in = &g_in; lab.au = &g_a; lab.g_wndLab = g_wnd; lab.quiet = g_quiet; lab.file = std::string(g_dir) + "travelling-spaceman-lab.txt"; lab.open(); }
-    void leaveTitle() { title = false; any = true; sel = 0; nameOf = g.w.link >= 0 ? g.w.link : g.w.isl; nameT = 0; tipT = 0; queue.clear(); }
+    void leaveTitle() { title = false; pushAt = -1; any = true; sel = 0; nameOf = g.w.link >= 0 ? g.w.link : g.w.isl; nameT = 0; tipT = 0; queue.clear(); }
     void pauseMenu() {
         const float R = ui.W; ui.box(0, 0, R, 720, 0, fade(C_INK, 0.62f)); logo(64, 60, 30, 1); if (options) { if (optionMenu(70, 220)) { options = false; sel = 4; } return; }
         std::vector<std::string> m = { "Back to work", "Start this stop over", "Show me how", "Map", "Options", "Title" }; if (onPlanet() && !g.rung[0]) m.push_back("Skip to the route"); const int p = menu(m, 70, 200, 330); if (p == 6) { paused = false; sel = 0; skipPlanet(); } if (p == 0 || g_in.hit[K_BACK]) { paused = false; } if (p == 1) { paused = false; g.restart(); } if (p == 2) { paused = false; showMe(); } if (p == 3) { paused = false; openMap(); } if (p == 4) { options = true; sel = 0; } if (p == 5) { save(); paused = false; title = true; sel = 0; card = -1; }
@@ -154,8 +160,8 @@ struct App {
         if (!g.busy) {
             sc.steer(g);
             if (!autoPath.empty()) { autoT += dt; if (g.w.link >= 0) autoPath.clear(); else if (autoT > (autoAll ? 0.10f : 0)) { autoT = 0; const int d = g.W.pl[g.w.isl].map[autoPath[0]]; autoPath.erase(autoPath.begin()); g.move(d); } }
-            else if (!queue.empty()) { const int k = queue[0]; queue.erase(queue.begin()); if (k == K_JUMP) { if (g.move(g.vu) == E_REFUSED && g.w.link < 0) g.tell("Gravity has you. Jump from bare metal."); } else g.move(sc.dirFor(g, k)); held = 0; }
-            else { int k = -1; for (int i = 0; i < 4; i++) if (in.down[i]) k = i; if (k < 0) letUp = false; if (k >= 0 && !letUp) { if (g.bump > 0.35f) g.move(sc.dirFor(g, k)); } }
+            else if (!queue.empty()) { const int k = queue[0]; queue.erase(queue.begin()); if (k == K_JUMP) { if (g.move(g.vu) == E_REFUSED && g.w.link < 0) g.tell("Gravity has you. Jump from bare metal."); } else go(sc.dirFor(g, k)); held = 0; }
+            else { int k = -1; for (int i = 0; i < 4; i++) if (in.down[i]) k = i; if (k < 0) letUp = false; if (k >= 0 && !letUp) { if (g.bump > 0.35f) go(sc.dirFor(g, k)); } }
         }
         if (g.justRung >= 0) { card = g.justRung; cardT = 0; g.justRung = -1; if (card >= NISL && g.planetSales() == NEED) g.tell("Five lamps, five sales: the red carpet is out!"); autoPath.clear(); queue.clear(); save(); } if (g.arrived >= 0) { if (nameOf != g.arrived || nameT > 4) { nameOf = g.arrived; nameT = 0; } g.arrived = -1; tipT = 0; }
         g_a.hum = g.w.link < 0 && !g.W.isl[g.w.isl].emit.empty() ? 1.0f : 0.0f;
@@ -274,6 +280,7 @@ static int selftest() {
         // the first planet: every tip can be written, H leads to a sale, starting over keeps the sales and never strands him behind a ditch, and it can be skipped
         { auto go = [&](float t) { for (float x = 0; x < t; x += 1 / 60.0f) { a.frame(1 / 60.0f, 1280, 720); Sleep(1); } }; auto read = [&] { for (const char* t = a.lesson(); *t; t++) if (*t != ' ' && g_font.adv[(u8)*t & 127] <= 0) fail("a tip uses %c, which has no letter", *t); };
           g.start(); a.think.end(); for (int k = 0; k < NPD; k++) { for (int j = 0; j < NPD; j++) g.xrung[j] = j != k; read(); g.st[0].u = g.W.isl[0].doors[k].u; see("he is after the wrong door", a.focus() == k); fprintf(f, "  %s: %s\n", STOPS[NISL + k].place, a.lesson()); read(); } for (bool& b : g.xrung) b = true; see("he is after a door when all are sold", a.focus() < 0); read(); g.start();
+          { State& s = g.st[0]; const Island& P = g.W.isl[0]; const int* m = g.W.pl[0].map; s.it[1].c = (u16)pcell(P, 2, 9, 7); s.c = (u16)pcell(P, 3, 9, 7); a.pushAt = -1; g.say.clear(); const std::string t0 = a.lesson(); see("a case next to a free cell can't be pushed", a.go(m[XM]) == E_MOVED); g.finishAnim(); see("the first push explains nothing", a.pushAt == g.moves && t0 != a.lesson()); read(); see("a case goes through a tree", a.go(m[XM]) == E_REFUSED); see("a stuck case explains nothing", !g.say.empty()); a.pushAt = g.moves - 6; read(); a.pushAt = g.moves - 12; see("the tip about pushing never ends", !strstr(a.lesson(), "wrong way")); a.pushAt = -1; g.start(); }
           for (int n = 0; n < 60 && g.planetSales() < 2; n++) { press(K_HINT); go(0.2f); } see("H doesn't lead to a sale", g.planetSales() == 2); std::vector<u8> way; Thinker::wayTo(g.W.isl[0], g.st[0], D_GAP, *S, way); for (u8 d : way) { g.move(g.W.pl[0].map[d]); g.finishAnim(); } go(0.1f); see("the gap isn't sold", g.xrung[D_GAP]); press(K_RESET); see("starting over loses sales", g.planetSales() == 3); see("starting over doesn't bring him and the cases back", !memcmp(g.st[0].it, g.W.isl[0].s0.it, sizeof g.st[0].it) && g.st[0].c == g.W.isl[0].start.c);
           a.skipPlanet(); see("skipping ahead goes wrong", g.w.isl == NTUT && g.w.link < 0 && g.sales() == 3 && g.rung[0]); a.goTo(0); see("coming back goes wrong", g.w.isl == 0 && g.sales() == 3); a.think.end(); a.queue.clear(); a.autoPath.clear(); a.card = -1; }
         a.title = true; g_a.volM = vm; g_a.volS = vs; if (!bad) fprintf(f, "menus: open and close as they should\n"); }
