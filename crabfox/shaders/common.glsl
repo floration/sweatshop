@@ -9,7 +9,7 @@ layout(set=0,binding=0) uniform View {
     vec4 lp[16];        // light pos relative to the eye, w radius
     vec4 lc[16];        // colour
     vec4 mask;          // the world map's peephole round the crab: xyz centre (eye-relative), w radius (0 none)
-    vec4 ext;           // the open-air sky: x stars, y cool (no sunset warmth: night and caves), z a big moon, w the volcano's ash sky
+    vec4 ext;           // the open-air sky: x stars, y cool (no sunset warmth: night and caves), z a big moon, w which sky (sunsetSky lists them)
 } v;
 
 uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }
@@ -97,8 +97,68 @@ vec3 ashSky(vec3 d) {
     }
     return c;
 }
+float fbm3(vec2 q, int sd) { return vnoise(q, sd) * 0.55 + vnoise(q * 2.2 + 3.7, sd + 1) * 0.29 + vnoise(q * 4.7 + 1.3, sd + 2) * 0.16; }
+// heaps of cumulus standing on the horizon: x how solid, y how brightly lit from above
+vec2 heaps(vec3 d, float drift, float top, int sd) {
+    vec2 q = vec2(d.x / max(-d.z, 0.2) * 3.2 + drift, d.y * 6.5);
+    float n = fbm3(q, sd), up = fbm3(q + vec2(0.10, 0.45), sd);
+    float big = vnoise(vec2(q.x * 0.55 + 5.0, 0.5), sd + 5);   // where they tower and where there's a gap
+    float cut = mix(0.30, 0.86, clamp(d.y / (top * (0.35 + 1.1 * big)), 0.0, 1.0));
+    return vec2(smoothstep(cut, cut + 0.09, n), clamp((n - up) * 2.6 + 0.62, 0.0, 1.0));
+}
+// goochie: every island level gets a sky of its own. Palm Beach: a bright tropical day, clear blue over turquoise haze,
+// white heaps of cumulus standing along the horizon and a few loose puffs above
+vec3 daySky(vec3 d) {
+    float h = d.y, t = v.cam.w;
+    vec3 c = mix(v.fogCol.rgb, v.skyTop.rgb, smoothstep(0.0, 0.55, h));
+    if (h > 0.0) {
+        float ih = 1.0 / (h + 0.22); vec2 q = vec2(d.x * ih * 1.5 + t * 0.01, ih * 1.5);
+        float n = fbm3(q * 1.3, 91), m = smoothstep(0.62, 0.74, n) * smoothstep(0.16, 0.30, h);
+        c = mix(c, mix(vec3(0.78, 0.88, 0.98), vec3(1.0), smoothstep(0.62, 0.80, n)), m * 0.8);
+        vec2 k = heaps(d, t * 0.006 + 2.0, 0.40, 94);
+        c = mix(c, mix(vec3(0.60, 0.74, 0.92), vec3(1.0, 0.99, 0.95), k.y), k.x * 0.95 * smoothstep(0.0, 0.05, h));
+    }
+    return c;
+}
+// Mango Falls: ripe gold-green morning haze, light fanning down through it from high on the left, slow veils of mist. No clouds
+vec3 mangoSky(vec3 d) {
+    float h = d.y, t = v.cam.w;
+    vec3 c = mix(v.fogCol.rgb, v.skyTop.rgb, smoothstep(0.02, 0.60, h));
+    vec3 S = normalize(vec3(-0.34, 0.62, -1.0)); float a = max(dot(d, S), 0.0);
+    vec2 r = vec2(d.x / max(-d.z, 0.2) + 0.34, 0.78 - d.y / max(-d.z, 0.2)); float an = r.x / max(r.y, 0.08);
+    float ray = vnoise(vec2(an * 5.0 + t * 0.03, 1.5), 101) * 0.6 + vnoise(vec2(an * 13.0 - t * 0.05, 4.5), 102) * 0.4;
+    float veil = fbm3(vec2(d.x * 2.2 + t * 0.02, h * 3.4 - t * 0.01), 103);
+    c = mix(c, vec3(0.93, 0.90, 0.62), smoothstep(0.45, 0.80, veil) * 0.38 * smoothstep(0.0, 0.12, h));
+    c += vec3(0.95, 0.80, 0.32) * (pow(a, 9.0) * 0.32 + smoothstep(0.48, 0.80, ray) * pow(a, 4.0) * 0.30);
+    return c;
+}
+// Vine Canopy: a honey-gold horizon through rose into violet, the first stars, and a mackerel sky: flocks of little puffs
+// running away to the horizon, lit gold from underneath
+vec3 mackerelSky(vec3 d) {
+    float h = d.y, t = v.cam.w;
+    vec3 c = mix(v.fogCol.rgb, vec3(0.86, 0.32, 0.38), smoothstep(0.0, 0.20, h)); c = mix(c, v.skyTop.rgb, smoothstep(0.14, 0.52, h));
+    float a = max(dot(d, sunDir()), 0.0); c += vec3(1.0, 0.62, 0.20) * pow(a, 22.0) * 0.38;
+    float m = 0.0; vec3 cl = vec3(0.0);
+    if (h > 0.0) {
+        float ih = 1.0 / (h + 0.13); vec2 q = vec2(d.x * ih * 4.2, ih * 3.4 + t * 0.05);
+        q += (vec2(vnoise(q * 0.5, 111), vnoise(q * 0.5 + 7.0, 112)) - 0.5) * 0.7;
+        vec2 g = q * 1.35, gi = floor(g), gf = g - gi; float dm = 9.0;   // round puffs: the distance to the nearest of a jumble of points
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 k = ivec2(gi) + ivec2(x, y); vec2 p = vec2(x, y) + 0.15 + 0.7 * vec2(hash(ivec3(k, 116)), hash(ivec3(k, 117))) - gf; dm = min(dm, dot(p, p) / (0.55 + 0.7 * hash(ivec3(k, 118)))); }
+        float n = 1.0 - sqrt(dm) * 0.95 + (vnoise(q * 4.6, 114) - 0.5) * 0.34, flock = smoothstep(0.36, 0.62, vnoise(q * 0.16 + 2.0, 115));
+        m = smoothstep(0.44, 0.64, n) * flock * smoothstep(0.05, 0.16, h) * (1.0 - smoothstep(0.42, 0.62, h));
+        cl = mix(vec3(1.0, 0.70, 0.34), vec3(0.88, 0.42, 0.50), smoothstep(0.08, 0.40, h)); cl = mix(cl * vec3(0.86, 0.76, 0.88), cl * 1.12, smoothstep(0.45, 0.90, n));
+    }
+    if (v.ext.x > 0.001) c += starPts(d) * v.ext.x * smoothstep(0.12, 0.34, h) * (1.0 - m);
+    return mix(c, cl, m * 0.8);
+}
+// the colour the low light gives the haze ahead and the edges of things, per sky
+vec3 sunTint() {
+    float k = v.ext.w;
+    return k < 0.5 ? vec3(1.0, 0.45, 0.25) : k < 1.5 ? vec3(0.6, 0.20, 0.03) : k < 2.5 ? vec3(0.30, 0.26, 0.14) : k < 3.5 ? vec3(0.42, 0.36, 0.08) : vec3(0.85, 0.50, 0.14);
+}
 vec3 sunsetSky(vec3 d) {
-    if (v.ext.w > 0.001) return ashSky(d);
+    float kind = v.ext.w;   // 0 the sunset, 1 ash, 2 day, 3 mango haze, 4 mackerel, 5 the night with the Milky Way
+    if (kind > 0.5 && kind < 4.5) return kind < 1.5 ? ashSky(d) : kind < 2.5 ? daySky(d) : kind < 3.5 ? mangoSky(d) : mackerelSky(d);
     float h = d.y, warm = 1.0 - v.ext.y, moonM = 0.0;
     vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;
     vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
@@ -120,7 +180,15 @@ vec3 sunsetSky(vec3 d) {
     // goochie's rule: never a retrowave sun anywhere. No disc, no bands: just a soft warm glow low in the sky
     float sunK = (1.0 - clamp(max(v.sun.x, v.misc.z) * 4.0, 0.0, 1.0)) * warm;
     c += vec3(1.0, 0.50, 0.25) * pow(max(a, 0.0), 30.0) * 0.40 * sunK;
-    if (h > 0.0) {   // long thin clouds
+    if (kind > 4.5) {   // Canopy King: the Milky Way climbing up the left, and a bank of cloud along the horizon edged with moonlight
+        float b = dot(d, vec3(-0.58, 0.81, 0.0)) - 0.46, al = dot(d, vec3(0.81, 0.58, 0.0));
+        float dust = fbm3(vec2(al * 5.0, b * 9.0) + 4.0, 121), band = exp(-b * b * 55.0) * (0.35 + 0.9 * dust), lane = smoothstep(0.50, 0.72, fbm3(vec2(al * 4.0 + 9.0, b * 16.0), 124)) * exp(-b * b * 260.0);
+        c += (mix(vec3(0.22, 0.30, 0.66), vec3(0.52, 0.40, 0.74), dust) * band * (1.0 - 0.75 * lane) * 0.55 + starPts(d * 1.7) * band * 0.9) * smoothstep(0.04, 0.22, h) * (1.0 - moonM);
+        if (h > 0.0) {
+            vec2 k = heaps(d, v.cam.w * 0.004 + 20.0, 0.17, 127); float nearM = pow(max(dot(d, normalize(vec3(0.40, 0.25, -1.0))), 0.0), 10.0);
+            c = mix(c, mix(vec3(0.05, 0.09, 0.24), mix(vec3(0.16, 0.27, 0.55), vec3(0.55, 0.70, 0.95), nearM), k.y * k.y), k.x * 0.85 * smoothstep(0.0, 0.04, h) * (1.0 - moonM));
+        }
+    } else if (h > 0.0) {   // long thin clouds
         float ih = 1.0 / (h + 0.06);
         vec2 q = vec2(d.x * ih * 0.9 + v.cam.w * 0.004, ih * 0.5);
         float n = vnoise(q * vec2(1.0, 7.0), 7) * 0.65 + vnoise(q * vec2(2.7, 15.0), 8) * 0.35;
@@ -186,7 +254,7 @@ vec3 skyCol(vec3 d) {
     return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
 vec3 haze(vec3 d) {
-    vec3 air = v.fogCol.rgb + mix(vec3(1.0, 0.45, 0.25), vec3(0.6, 0.20, 0.03), v.ext.w) * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt()) * (1.0 - v.ext.y);
+    vec3 air = v.fogCol.rgb + sunTint() * pow(max(dot(d, sunDir()), 0.0), 12.0) * 0.45 * (1.0 - cloudyAmt()) * (1.0 - v.ext.y);
     float u = uwAmt(); vec3 h = u <= 0.001 ? air : mix(air, waterCol(d), u);
     return mix(h, vec3(0.004, 0.0, 0.018), voidAmt());
 }

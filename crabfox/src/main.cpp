@@ -1221,6 +1221,12 @@ static void runShots() {
                 char nm[64]; snprintf(nm, sizeof nm, "0k%d_jungle_level_%s", c + 1, JUNGLE_LOOK_SLUG[c + 1]); shot(nm);
                 LOG("jungle level %s: look %d, uw %.2f, %zu enemies", JL[c].name, G.look, G.uw, G.en.size()); }
             startGame(); G.god = false; }
+        {   // goochie: every level's sky under the next one, to see that no two look alike
+            static const char* SN[7] = { "PALM BEACH", "MANGO FALLS", "VINE CANOPY", "MONKEY TEMPLE", "VOLCANO CORE", "HIDDEN GROTTO", "CANOPY KING" };
+            for (int c = 1; c <= 7; c++) { startGame(); G.testJump(0); G.god = true; G.nextHeavy = 1e9f; G.look = c; for (int k = 0; k < 90; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
+                G.en.clear(); G.bu.clear(); G.pa.clear(); G.uw = 0; G.dark = 0; F.clear(); setupFrame(G.time); jungleLookSky(F, c); G.draw(F);
+                Ui u = { &F.ui, (int)UI_W, (int)UI_H }; u.textf(16, 14, WORLD_NAME_COL, 1, 0, "%s", SN[c - 1]); R.sheet = c == 7 ? 2 : 1; shot("0s_all_skies"); }
+            startGame(); G.look = 0; G.god = false; }
         {   // goochie: every level on the volcano island, loaded just as the map loads it, two to a picture
             static LevelDef IL; const int ND[7] = { 4, 5, 6, 7, 8, 9, 32 }; const char* PN[7] = { 0, "0v1_island_beach_canopy", 0, "0v2_island_falls_temple", 0, "0v3_island_grotto_king", "0v4_island_volcano_core" };
             for (int c = 0; c < 7; c++) { const WNode& n = g_ow.w.nodes[ND[c]];

@@ -27,8 +27,8 @@ struct FrameDesc {
     float storm = 0;   // goochie: 1 turns the cloudy sky into grey rain clouds (Monkey Temple)
     vec3 maskC = { 0, 0, 0 }; float maskR = 0;   // the world map's peephole: clouds in front of this camera-space point are cut away within maskR (0 none)
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;
-    float stars = 0, cool = 0, moon = 0, ash = 0;   // the open-air sky: stars over it, no sunset warmth anywhere (night, caves), a big moon, the volcano's ash sky (on or off)
-    void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); maskR = 0; cloudTint = 0; storm = 0; stars = cool = moon = ash = 0; }
+    float stars = 0, cool = 0, moon = 0, skyKind = 0;   // the open-air sky: stars over it, no sunset warmth anywhere (night, caves), a big moon, which sky it is (SKY_*)
+    void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); maskR = 0; cloudTint = 0; storm = 0; stars = cool = moon = skyKind = 0; }
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -237,7 +237,7 @@ struct Renderer {
         const float r[3] = { 1, 0, 0 }, up[3] = { 0, 1, 0 }, fw[3] = { 0, 0, -1 };   // the camera never turns
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; u.camR[0] = 1; u.camR[3] = f.tx; u.camU[1] = 1; u.camU[3] = f.ty; u.camF[2] = -1; u.camF[3] = f.storm;
-        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.skyTop[3] = f.cloudTint; u.sun[3] = f.amb; u.sun[0] = f.cloudy; u.misc[0] = f.scroll; u.misc[1] = f.uw; u.misc[2] = f.vd; u.misc[3] = f.dark; memcpy(u.mask, &f.maskC, 12); u.mask[3] = f.maskR; u.ext[0] = f.stars; u.ext[1] = f.cool; u.ext[2] = f.moon; u.ext[3] = f.ash;
+        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.skyTop[3] = f.cloudTint; u.sun[3] = f.amb; u.sun[0] = f.cloudy; u.misc[0] = f.scroll; u.misc[1] = f.uw; u.misc[2] = f.vd; u.misc[3] = f.dark; memcpy(u.mask, &f.maskC, 12); u.mask[3] = f.maskR; u.ext[0] = f.stars; u.ext[1] = f.cool; u.ext[2] = f.moon; u.ext[3] = f.skyKind;
         std::vector<std::pair<float, int>> order; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos - f.cam) - f.lights[i].radius; order.push_back(std::make_pair(dd, (int)i)); }
         std::sort(order.begin(), order.end()); for (size_t k = 0; k < order.size() && k < 16; k++) { const Light& L = f.lights[order[k].second]; vec3 rel = L.pos - f.cam; memcpy(u.lp[k], &rel, 12); u.lp[k][3] = L.radius; memcpy(u.lc[k], &L.col, 12); }
         memcpy(dst, &u, sizeof u);
@@ -316,9 +316,14 @@ struct Renderer {
             for (int dy = 0; dy < D; dy++) for (int dx = 0; dx < D; dx++) { const u8* s = readback.p + ((size_t)(y * D + dy) * w + x * D + dx) * 4; c[0] += s[0]; c[1] += s[1]; c[2] += s[2]; }
             (*grab)[(size_t)y * grabW + x] = (unsigned short)(((c[0] + N / 2) / N >> 3) | (((c[1] + N / 2) / N >> 3) << 5) | (((c[2] + N / 2) / N >> 3) << 10)); }
     }
+    std::vector<u8> sheetRaw; int sheet = 0;
     std::vector<u8> stacked; bool stackHold = false;   // stackHold: hold this shot and stack the next one under it
     void writePng(const char* path) {   // uncompressed PNG (stored deflate blocks) of the internal picture
         int w = (int)scExt.width, h = (int)scExt.height; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h); for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + ((size_t)y * w + x) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+        if (sheet) {   // a comparison sheet: the top 60% of each picture at half size, one under the other; 1 adds, 2 adds the last and writes
+            int w2 = w / 2, h2 = h * 3 / 10; for (int y = 0; y < h2; y++) { sheetRaw.push_back(0); for (int x = 0; x < w2; x++) for (int k = 0; k < 3; k++) {
+                const u8* s = readback.p + ((size_t)(y * 2) * w + x * 2) * 4 + k; sheetRaw.push_back((u8)((s[0] + s[4] + s[(size_t)w * 4] + s[(size_t)w * 4 + 4]) / 4)); } }
+            bool last = sheet == 2; sheet = 0; if (!last) return; raw.swap(sheetRaw); sheetRaw.clear(); w = w2; h = (int)(raw.size() / (w * 3 + 1)); }
         if (stackHold) { stacked = raw; stackHold = false; return; }   // kept back: the next picture goes under this one, in one file
         if (stacked.size() == raw.size()) { raw.insert(raw.begin(), stacked.begin(), stacked.end()); h *= 2; }
         stacked.clear();

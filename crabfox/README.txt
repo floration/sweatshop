@@ -268,3 +268,4 @@ palm beach lagoon, vine river gorge, above the canopy, temple ruins, lava flow, 
 These are the jungle island's real levels now, played above water with their own sky and fog:
 Palm Beach = lagoon, Mango Falls = river gorge, Vine Canopy = canopy, Canopy King = moonlit canopy,
 Monkey Temple = temple, Volcano Core = lava flow, Hidden Grotto = crystal grotto (test_results\0v* shows all seven).
+Each has its own sky (jungleLookSky picks it, shaders\common.glsl draws it); test_results\0s_all_skies.png compares them.
