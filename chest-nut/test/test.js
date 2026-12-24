@@ -23,7 +23,7 @@ ready.then(async ok => {
   if (scene === 'self' || scene === 'many') noLists();
   if (scene === 'zonego') travel('bog', true);
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^(map|zone|loot)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+  if (/^(map|zone|loot)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'uhd', 'uhd150', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
     if (/^framed/.test(scene)) $('frame720').click();
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
