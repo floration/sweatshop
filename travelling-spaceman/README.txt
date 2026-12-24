@@ -61,6 +61,16 @@ On Doorstep the arrows point to the three closest doors, and the tip is about th
 side of the planet has its own color.
 
 
+WHO TALKS
+---------
+At nine moments of the trip the game stops for a short scene: the first day, the first red carpet,
+the first step into each new neighborhood, and Head Office. His mother calls a lot. Space, Enter or
+a click goes on, Esc skips the scene. Each one comes once per trip, "New route" starts them over.
+
+In between he talks to himself now and then: after a sale, when he gets lost, when you take back a
+lot of moves, or when you leave him standing. That never stops the game.
+
+
 CONTROLS
 --------
   WASD, arrows     walk and push (forward is where the camera looks). He turns along with the
@@ -130,7 +140,7 @@ Doorstep it also checks that no door can be had without the cases meant for it.
               "0 0 99 homes" finds a place for every house again, needed after islands change: only
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title planet i01 ... i37 islands homes hidden close walk
+              what to render: title story planet i01 ... i37 islands homes hidden close walk
               lost flash fly carpet map pause lab
               For lab, obj\labrooms.txt lists rooms: "ground/wooden-case/lava 9" is that room after
               nine steps of its demonstration
@@ -146,6 +156,7 @@ FILES
   src\world.h           fits all islands into one space, each turned to meet its carpet
   src\game.h            moving, undo, and what a move looks like
   src\scene.h           what gets drawn, and the camera
+  src\story.h           the scenes, what he mutters, speech bubbles and portraits
   src\models.h          every shape, made at startup
   src\render.h          Vulkan
   src\audio.h           a small lounge band and all sounds, worked out live

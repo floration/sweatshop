@@ -378,6 +378,8 @@ The end:
 
 - [yes] Second doors: another solution on the same ground, mostly reached with an upgrade, leading somewhere new
 - [?] Playable hints instead of "next move"
+- [yes] Silly story scenes at turning points, and he talks to you. First version built (src/story.h): 9 scenes, his mother calls,
+  the boss only turns up at the end. usbTypeF's idea; who calls and every line are proposals
 - [?] Notebook of what you have found out
 - [?] Honors on finished doors
 - [?] Redo

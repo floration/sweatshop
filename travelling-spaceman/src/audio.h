@@ -6,7 +6,7 @@
 #include <mmsystem.h>
 
 #undef S_OK   // Windows has one too, for something else
-enum Snd { S_STEP, S_WRAP, S_SLIDE, S_LAND, S_PUSH, S_BUMP, S_BELL, S_ON, S_OFF, S_UNDO, S_JUMP, S_PICK, S_OK, S_CARPET, S_LOST, S_RESET, S_FALL_N };
+enum Snd { S_STEP, S_WRAP, S_SLIDE, S_LAND, S_PUSH, S_BUMP, S_BELL, S_ON, S_OFF, S_UNDO, S_JUMP, S_PICK, S_OK, S_CARPET, S_LOST, S_RESET, S_TALK, S_TALK_MOM, S_TALK_BOSS, S_PHONE };
 struct Song { int bpm, key; const char* roots; const char* minor; const char* bass; const char* bong; const char* vib; float swing; u32 seed; };
 // roots: semitones over the key, one per bar. minor: which bars are minor. bass: r root, f fifth, o octave, t third
 static const Song SONGS[7] = {
@@ -65,7 +65,9 @@ struct Audio {
         if (!ok) return; EnterCriticalSection(&cs); auto a = [&](int k, float f, float gain, float secs, float after = 0, float f2 = 0) { add(k, f, gain * g, 0, secs, (int)(after * RATE), false, f2); }; const float j = 1 + 0.06f * (rnd01(g_rng) - 0.5f);
         switch (id) { case S_STEP: a(V_THUD, 95 * j, 0.20f, 0.12f); break; case S_WRAP: a(V_THUD, 80 * j, 0.24f, 0.2f, 0.10f); a(V_WOOSH, 0.5f, 0.10f, 0.25f); break; case S_SLIDE: a(V_WOOSH, 1.0f, 0.40f, tmax(0.25f, len_)); break; case S_LAND: a(V_THUD, 70 * j, 0.42f, 0.25f); break; case S_PUSH: a(V_THUD, 130 * j, 0.34f, 0.2f); a(V_WOOSH, 0.35f, 0.25f, 0.16f); break; case S_BUMP: a(V_THUD, 60, 0.25f, 0.12f); break;
         case S_BELL: a(V_BELL, 988, 0.30f, 1.6f); a(V_BELL, 784, 0.34f, 2.4f, 0.38f); break; case S_ON: for (int i = 0; i < 4; i++) { static const float F[4] = { 523, 659, 784, 1047 }; a(V_BELL, F[i], 0.12f, 0.8f, i * 0.055f); } break; case S_OFF: for (int i = 0; i < 3; i++) { static const float F[3] = { 622, 494, 370 }; a(V_BELL, F[i], 0.09f, 0.5f, i * 0.06f); } break;
-        case S_UNDO: a(V_PLUCK, 420, 0.14f, 0.12f, 0, 250); break; case S_JUMP: a(V_PLUCK, 160, 0.34f, 0.32f, 0, 520); break; case S_PICK: a(V_PLUCK, 700 * j, 0.10f, 0.07f); break; case S_OK: a(V_BELL, 659, 0.13f, 0.4f); a(V_BELL, 880, 0.13f, 0.5f, 0.07f); break; case S_CARPET: for (int i = 0; i < 9; i++) a(V_THUD, 110 + i * 9.0f, 0.20f, 0.12f, i * 0.085f); a(V_WOOSH, 0.8f, 0.35f, 0.9f); break; case S_LOST: a(V_PLUCK, 900, 0.20f, 1.4f, 0, 90); break; case S_RESET: a(V_WOOSH, 0.7f, 0.4f, 0.35f); a(V_PLUCK, 300, 0.14f, 0.2f, 0.05f, 500); break; }
+        case S_UNDO: a(V_PLUCK, 420, 0.14f, 0.12f, 0, 250); break; case S_JUMP: a(V_PLUCK, 160, 0.34f, 0.32f, 0, 520); break; case S_PICK: a(V_PLUCK, 700 * j, 0.10f, 0.07f); break; case S_OK: a(V_BELL, 659, 0.13f, 0.4f); a(V_BELL, 880, 0.13f, 0.5f, 0.07f); break; case S_CARPET: for (int i = 0; i < 9; i++) a(V_THUD, 110 + i * 9.0f, 0.20f, 0.12f, i * 0.085f); a(V_WOOSH, 0.8f, 0.35f, 0.9f); break; case S_LOST: a(V_PLUCK, 900, 0.20f, 1.4f, 0, 90); break; case S_RESET: a(V_WOOSH, 0.7f, 0.4f, 0.35f); a(V_PLUCK, 300, 0.14f, 0.2f, 0.05f, 500); break;
+        case S_TALK: case S_TALK_MOM: case S_TALK_BOSS: { /* one syllable */ const float f = (id == S_TALK ? 270 : id == S_TALK_MOM ? 560 : 125) * (0.85f + 0.4f * rnd01(g_rng)); a(V_PLUCK, f, id == S_TALK_BOSS ? 0.24f : 0.13f, 0.085f, 0, f * (rnd01(g_rng) < 0.5f ? 0.8f : 1.25f)); break; }
+        case S_PHONE: for (int i = 0; i < 10; i++) a(V_BELL, i & 1 ? 1320.0f : 1109.0f, 0.09f, 0.10f, i * 0.055f); break; }
         LeaveCriticalSection(&cs);
     }
     // renders a stretch of every song and checks that it is neither silent nor clipped
