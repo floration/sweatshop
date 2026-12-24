@@ -201,7 +201,15 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         if (night) jEach(L, 9, [&](int k, float z) { if (z > -4) return; float nearK = smooth(-4, -30, z); for (int j = 0; j < 3; j++) { if (jr(k, j, 20) < .2f) continue;
             float x = (jr(k, j, 21) - .5f) * 170 + sinf(time * .12f + k * 1.7f + j) * 9, w = 38 + jr(k, j, 22) * 46, y = SY - .5f + j * 2.2f + jr(k, j, 23) * 1.4f;
             beam(g, V(x - w, y, z), V(x + w, y + (jr(k, j, 24) - .5f) * 2, z), 2.8f + jr(k, j, 25) * 2, V(.30f + .04f * jr(k, j, 26), .44f + .04f * jr(k, j, 27), .74f), (.42f - j * .10f) * nearK, cam, G_MIST); } });
-        for (int i = 0; i < 5; i++) { float x = -160 + i * 80 + (i & 1) * 20; spike(o, JI, V(x, SY - 12, -400), V(x + 8, SY + 50 + (i % 3) * 18, -405), 55, 10, night ? V(.08f, .14f, .32f) : V(.42f, .30f, .32f), M_LIT, false); }   // blue mountains far away
+        if (night) for (int i = 0; i < 5; i++) { float x = -160 + i * 80 + (i & 1) * 20; spike(o, JI, V(x, SY - 12, -400), V(x + 8, SY + 50 + (i % 3) * 18, -405), 55, 10, V(.08f, .14f, .32f), M_LIT, false); }   // blue mountains far away
+        else {   // goochie: no mountains by day, only the island's volcano far off: tiny, a flat dusky shape and nothing more
+            const vec3 b = V(150, SY - 3, -235), n = V(0, 0, 1), c = V(.20f, .06f, .14f); const int NU = 12;
+            auto hw = [](float u) { float w = 1 - u; return 4.6f + 9 * w + 27 * w * w * w; };
+            auto q4 = [&](vec3 p, vec3 q, vec3 r, vec3 s) { vtxN(o, p, n, c, M_EMIT); vtxN(o, q, n, c, M_EMIT); vtxN(o, r, n, c, M_EMIT); vtxN(o, p, n, c, M_EMIT); vtxN(o, r, n, c, M_EMIT); vtxN(o, s, n, c, M_EMIT); };
+            for (int i = 0; i < NU; i++) { float u0 = i / (float)NU, u1 = (i + 1) / (float)NU, y0 = u0 * 30, y1 = u1 * 30; q4(b + V(-hw(u0) * 1.12f, y0, 0), b + V(hw(u0), y0, 0), b + V(hw(u1), y1, 0), b + V(-hw(u1) * 1.12f, y1, 0)); }
+            q4(b + V(-hw(0) * 1.5f, -14, 0), b + V(hw(0) * 1.35f, -14, 0), b + V(hw(0), 0, 0), b + V(-hw(0) * 1.12f, 0, 0));   // its foot, down behind the treetops
+            static const float RX[6] = { -5.15f, -3.6f, -1.2f, 1.4f, 3.4f, 4.6f }, RY[6] = { 1.3f, 2.0f, .3f, .2f, 1.1f, .5f };   // the dip of the crater
+            for (int i = 0; i < 5; i++) q4(b + V(RX[i], 30, 0), b + V(RX[i + 1], 30, 0), b + V(RX[i + 1], 30 + RY[i + 1], 0), b + V(RX[i], 30 + RY[i], 0)); }
         break; }
     case 4: {   // TEMPLE RUINS: a stone causeway through the grass, stepped pyramids, columns, stone heads, torches
         auto hf = [&](float x, float m) { float ax = fabsf(x); return SY + smooth(13, 30, ax) * (1 + 2.5f * cnNoise(m * .04f, ax * .06f)); };
