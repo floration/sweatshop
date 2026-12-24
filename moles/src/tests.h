@@ -102,6 +102,7 @@ static void spiderTests() {
         if (runs) LOG("layer %d, spider %s: %d caves, cleared %d, died in %d, %d of %d humans left, %.0f hp and %.0f s on average, %d shot down, at most %d in the air, rockets %.2f a tick, slowest tick %.1f ms", z, fight ? "fighting" : "standing", runs, won, died, left, had, hp / runs, secs / runs, swat, most, slow / tmax(1, nshots), worst / 1000);
         if (fight) expect(swat > 0 && died * 2 <= runs, "their shots can be shot down and a spider that fights mostly lives"); else expect(hp / tmax(1, runs) < 80, "they really attack");
     }
+    { newGame(4); size_t before = g_grubs.size(); for (auto& e : g_en) hurtEnemy(e, 99, 0, 0); expect(!before && g_grubs.empty(), "no health in the ground, and humans drop nothing"); }
     // huts: shot to pieces, blown up, stepped on; whoever was inside is out or dead afterwards
     { int ok = 0, tried = 0, shots = 0; for (int k = 0; k < 3; k++) for (int i = 0; i < 12; i++) {
           newGame(4); int id = i * 19 + k; Hut& h = g_huts[id]; Cave& c = g_caves[g_caveId[fl(h.y)][fl(h.x)]]; c.lift = 1; for (int t = 0; t < 25; t++) dissolveFog(); tried++; auto inside = [&] { int n = 0; for (auto& e : g_en) n += e.hut == id + 1 && e.hp > 0; return n; }; int before = inside();
@@ -132,7 +133,7 @@ static void spiderTests() {
     for (int k = 0; k < 5; k++) for (int f = 0; f < 6; f++) { g_tick = 8 + f * 4; Enemy e = {}; e.kind = k == 3 ? E_ROCKETEER : k == 4 ? E_GUNNER : ENEMIES + k; e.jet = k > 2; e.face = f > 3 ? -1 : 1; e.step = f * 1.f; e.state = f == 0 ? IDLE : f == 1 ? ALERT : HUNT; e.cool = f == 3 ? 0 : 99; e.burst = f == 3 || f == 5; e.t = 1; drawHuman(e, 14 + f * 14, 14 + k * 18); } drawCamp(130, 100, 1);
     for (int k = 0; k < 4; k++) { Hut h = {}; h.look = k; drawHut(h, 110 + k * 26, 36, 1, k != 2, false); } for (int k = 0; k < 7; k++) { Shot s = {}; s.kind = k < 4 ? SH_ROCKET : SH_BULLET; s.x = 108.f + k * 17; s.y = 70; s.vx = 1; s.age = k * 4 / 3 * 12 % 72 + k; for (int i = 0; i < Shot::TRAIL; i++) { s.tx[i] = s.x - i; s.ty[i] = s.y; } drawShot(s, 0, 0); }
     for (int f = 0; f < 5; f++) { float ft[16]; spiderPose(ft, f * 1.1f); drawSpider(22.f + f * 46, 146, f > 2 ? -1 : 1, f == 4 ? 0.6f : 0, ft, f == 3 ? 0.2f : -1, 2.4f, f == 1, false); }
-    for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); for (int k = 0; k < 3; k++) drawWorm(256, 80.f + k * 28, 1, k * 0.7f, k == 2 ? 1.35f : k ? 1.f : 0.8f); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
+    for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
     // the spider in front of four layers: same colors everywhere. Standing, walking, digging, tilted, eyes out, hurt
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { static const int Z[4] = { 0, 2, 5, 9 }; FB[y * W + x] = PAL8[Z[tmin(y / 40, 3)]][x / 110 & 1 ? 3 : 1] & 0xFFFFFF; }
     for (int z = 0; z < 4; z++) for (int f = 0; f < 6; f++) { float ft[16]; spiderPose(ft, f == 1 ? 1.1f : 0); drawSpider(20.f + f * 37, 23.f + z * 40, f == 3 ? -1 : 1, f == 3 ? .6f : 0, ft, f == 2 ? .2f : -1, .8f, f == 4, f == 5); } writePNG("test_results/82_spider.png", 0, 0, 226, 160, 8);

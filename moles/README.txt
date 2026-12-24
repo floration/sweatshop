@@ -23,7 +23,8 @@ THEMES
   from both at once, everything else takes turns, and the web comes out of the first (muzzle() in src\game.h, drawEye() in
   src\skull.h; the skull itself is SKULL_ART there).
   Names in the spider theme, in the order used below: Nail Gun, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
-  Coffin Charge, Grave Screw, Web Line, Bone Packer; coffins for crates and lost souls for worms.
+  Coffin Charge, Grave Screw, Web Line, Bone Packer; coffins for crates. There are no
+  worms and humans drop nothing, so health only comes back when you die and start again on the surface.
   Humans, 3x5 pixels each, 30 to 60 to a cave, hide from the spider in huts, around camp fires and on ledges. They run when it gets close
   and die when it steps on them. Everything of theirs is slow, to suit their size (src\humans.h):
     Rocketeer    fires homing rockets of one pixel that wobble, kick sideways and loop back. The spider can outrun them

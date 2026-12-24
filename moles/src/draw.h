@@ -149,7 +149,7 @@ static const char* const WEASEL_ART[10] = {
     "............................",
 };
 // the same things in the other theme (skull.h)
-static void drawCritterB(int kind, float x, float y, int face, float ang, float t, bool idle, bool flash); static void drawSoul(float x, float y, float t, float size); static void drawCoffin(float x, float y, bool open, float t);
+static void drawCritterB(int kind, float x, float y, int face, float ang, float t, bool idle, bool flash); static void drawCoffin(float x, float y, bool open, float t);
 static void drawItemB(int w, float x, float y, float a, float t); static void drawSkyB(int camx, int camy, float time);
 static u32 critterColor(char ch) {
     switch (ch) {
@@ -201,7 +201,6 @@ static void drawCritter(int kind, float x, float y, int face, float ang, float t
 }
 // an earthworm about 22 pixels long: ringed, shiny along the back, bunching up and stretching as it goes
 static void drawWorm(float x, float y, int face, float t, float size) {
-    if (g_theme) { drawSoul(x, y, t, size); return; }
     static const u32 SKIN[4] = { ORCHID, ROSE, PINK, CREAM }; const int N = 23; float px[N], py[N];
     for (int i = 0; i < N; i++) { float u = i / (N - 1.f) - 0.5f; px[i] = x + face * u * (19 + sinf(t * 3) * 2.5f) * size; py[i] = y + sinf(u * 8.5f - t * 3) * 2.4f * size * (i > 15 ? 1 - (i - 15) * 0.09f : 1); }
     auto R = [&](int i) { return (i < 4 ? 0.9f + i * 0.3f : i > 19 ? 2.7f : i > 11 && i < 16 ? 2.4f : 2.0f) * size; };

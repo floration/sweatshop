@@ -57,7 +57,7 @@ static void hurtEnemy(Enemy& e, int d, float kx, float ky) {
     if (e.hp <= 0 || d <= 0) return; e.hp -= d; e.flash = 6; e.hang = false; float w = e.kind == E_WEASEL ? 0.35f : 1; e.vx += kx * w; e.vy += ky * w; e.stun = tmax(e.stun, (int)(12 * w)); e.leap = 0;
     if (e.state == IDLE) wakeCave(e.cave); if (e.hp > 0) { sfx(S_BOUNCE, .8f, .7f); return; }
     static const u32 GORE[ENEMIES] = { MINT, ORCHID, CREAM, PEACH };
-    g_kills++; if (e.kind >= ENEMIES) { sfx(S_DIE, .3f, 2.6f); if (e.jet) { g_booms.push_back({ e.x, e.y, 6, 0 }); sfx(S_BOOM, .3f, 1.8f); sparks(e.x, e.y, 10, YELLOW); } for (int i = 0; i < 9; i++) g_bits.push_back({ e.x + rnd(-1, 1), e.y + rnd(-2, 2), rnd(-.7f, .7f) + kx * .15f, rnd(-1.3f, .1f), 40 + (int)rnd(0, 40), i % 3 ? PINK : CREAM, 1 }); if (rnd() < .1f) g_grubs.push_back({ e.x, e.y - 3, -1.f, true, false, 12 }); }
+    g_kills++; if (e.kind >= ENEMIES) { sfx(S_DIE, .3f, 2.6f); if (e.jet) { g_booms.push_back({ e.x, e.y, 6, 0 }); sfx(S_BOOM, .3f, 1.8f); sparks(e.x, e.y, 10, YELLOW); } for (int i = 0; i < 9; i++) g_bits.push_back({ e.x + rnd(-1, 1), e.y + rnd(-2, 2), rnd(-.7f, .7f) + kx * .15f, rnd(-1.3f, .1f), 40 + (int)rnd(0, 40), i % 3 ? PINK : CREAM, 1 }); }   // humans leave nothing behind
     else { sfx(S_DIE, .7f, e.kind == E_WEASEL ? .7f : 1.5f); for (int i = 0; i < 26; i++) g_bits.push_back({ e.x + rnd(-5, 5), e.y + rnd(-4, 4), rnd(-1.8f, 1.8f) + kx * .3f, rnd(-2.6f, .4f), 50 + (int)rnd(0, 40), i % 4 ? GORE[e.kind] : PINK, i % 3 ? 1 : 2 });
     if (e.kind == E_WEASEL || rnd() < 0.34f) g_grubs.push_back({ e.x, e.y, -1.5f, true, false, e.kind == E_WEASEL ? 40 : 12 }); }
     Cave& c = g_caves[e.cave]; if (--c.left == 0) { g_cleared++; say(g_cleared == (int)g_caves.size() ? "Every cave is clear. The hill is yours!" : "Cave cleared"); sfx(S_WIN, .6f); }
@@ -422,7 +422,7 @@ static void newGame(uint32_t seed) {
         }
         Crate k = {}; if (caveSpot(s, cv, false, 7, 5, k.x, k.y)) g_crates.push_back(k);
     }
-    for (int i = 0; i < 8000 && (i < 1500 || g_theme) && g_grubs.size() < (g_theme ? 180u : 34u); i++) { int x = 60 + (int)(frand(s) * (WW - 120)), y = g_surf[x] + 40 + (int)(frand(s) * (WH - 420)); if (y < WH - 60 && g_solid.countBox(x - 7, y - 5, 15, 11) == 165 && !g_hard.countBox(x - 9, y - 9, 19, 19)) g_grubs.push_back({ (float)x, (float)y, 0, false, false, 20 }); }
+    if (!g_theme) for (int i = 0; i < 1500 && g_grubs.size() < 34; i++) { int x = 60 + (int)(frand(s) * (WW - 120)), y = g_surf[x] + 40 + (int)(frand(s) * (WH - 420)); if (y < WH - 60 && g_solid.countBox(x - 7, y - 5, 15, 11) == 165 && !g_hard.countBox(x - 9, y - 9, 19, 19)) g_grubs.push_back({ (float)x, (float)y, 0, false, false, 20 }); }
     memcpy(g_ammo, WAMMO, sizeof WAMMO); memset(g_cool, 0, sizeof g_cool); g_dirt = 1500; g_wep = W_PEPPER; g_found = g_cleared = g_kills = g_msgT = g_dugTotal = 0; g_lastReveal = -999; g_shake = 0; g_spent = false; g_aim = 0; g_deepest = 0; buildFlow(); footTick(); layBody(g_body, g_me.x, g_me.y, 1);
     g_camX = tclamp(g_me.x - W / 2, 0.f, (float)WW - W); g_camY = tclamp(g_me.y - H / 2, -200.f, (float)WH - H);
 }
