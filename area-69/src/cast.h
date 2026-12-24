@@ -17,7 +17,7 @@ struct Being {
   Talk chat[4]; Talk date[4];
   const char *atLove, *atHate, *atOther, *good, *meh, *bad, *steady, *gala, *doom;
 };
-static const int NB = 18;
+static const int NB = 48;
 static const Being CAST[NB] = {
 {"zib", "ZIB", "Grey, he/him", "340", "39 light years", "someone gentle", "Abductions coordinator (desk job). I collect human forks. I have 611. I am told this is a lot. Loud people make my head hurt, and it is most of me. Please do not threaten me, I will believe you.",
  BIT(HUMANS) | BIT(SNACKS) | BIT(MUSIC), P_CRATER, P_DINER, P_ROOF, {5, 2, 1, 0, 4}, 1.7f,
@@ -308,6 +308,7 @@ static const Being CAST[NB] = {
  "\"It's not personal,\" says Chester, \"it's lunch.\" You land on a boot. There is half a map in here, and look, it is the half with the exit. The app picks you up at the back."},
 
 #include "guests.h"
+#include "crowd.h"
 };
 
 static const char* SMALL[10] = {"So, how was your night?", "Seen anything good lately?", "I thought about you at the store.", "What's your favorite sound?", "Do you believe in fate?", "You up?", "What did you want to be as a kid?", "Send me a picture of where you are.", "I had a dream with you in it.", "What are you eating?"};

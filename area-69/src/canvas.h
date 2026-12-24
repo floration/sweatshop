@@ -10,7 +10,6 @@ static const int WW = 960, HH = 540, TS = 2;      // TS = pixels of the letter l
 static u32 PX[WW * HH];
 struct Pic { int w = 0, h = 0; std::vector<u32> px; };      // 0xAARRGGBB, straight alpha
 static std::map<std::string, Pic> ART;
-static const Pic& art(const std::string& n) { auto i = ART.find(n); if (i == ART.end()) { static Pic none; return none; } return i->second; }
 
 // ---------------------------------------------------------------- unpacking
 struct Inflate {      // plain RFC 1951 behind a zlib header
@@ -40,18 +39,27 @@ struct Inflate {      // plain RFC 1951 behind a zlib header
   }
 };
 static const u8* resource(int id, u32& size) { HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(id), MAKEINTRESOURCEA(10)); if (!r) { size = 0; return 0; } size = SizeofResource(0, r); return (const u8*)LockResource(LoadResource(0, r)); }
+// The big pictures stay packed until somebody looks at them: with 48 beings in six moods that would be a lot of memory at once.
+#include "jpeg.h"
+struct Packed { const u8* d; u32 len, raw; int w, h, kind; }; static std::map<std::string, Packed> PACKED;
+static bool unpack(const Packed& k, Pic& p) {
+  if (k.kind == 2) {      // a JPEG and, unless it fills its frame, one bit a pixel for what is there
+    u32 jl; memcpy(&jl, k.d, 4); if (jl + 4 > k.len || !jpeg().open(k.d + 4, jl, p) || p.w != k.w || p.h != k.h) return false; if (!k.raw) return true;
+    std::vector<u8> o; o.reserve(k.raw); Inflate z(k.d + 4 + jl, k.len - 4 - jl, o); z.run(); if (z.bad || o.size() != k.raw) return false; const int row = (k.w + 7) / 8; for (int y = 0; y < k.h; y++) for (int x = 0; x < k.w; x++) if (!(o[y * row + (x >> 3)] >> (7 - (x & 7)) & 1)) p.px[y * k.w + x] = 0; return true;
+  }
+  std::vector<u8> o; o.reserve(k.raw); Inflate z(k.d, k.len, o); z.run(); if (z.bad || o.size() != k.raw) return false; const int S = k.w * k.h; if ((int)k.raw != S * 4) return false; p.w = k.w; p.h = k.h; p.px.resize(S);
+  for (int y = 0; y < k.h; y++) { u8 v[4] = {}; for (int x = 0; x < k.w; x++) { for (int c = 0; c < 4; c++) v[c] = (u8)(v[c] + o[c * S + y * k.w + x]); p.px[y * k.w + x] = (u32)v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]; } } return true;
+}
+static const Pic& art(const std::string& n) {
+  static Pic none; auto i = ART.find(n); if (i != ART.end()) return i->second; auto k = PACKED.find(n); if (k == PACKED.end()) return none; Pic p; if (!unpack(k->second, p)) p = Pic(); return ART[n] = std::move(p);
+}
 static bool loadArt() {
-  u32 N; const u8* d = resource(1, N); if (!d || memcmp(d, "A69A", 4)) return false; u32 cnt; memcpy(&cnt, d + 4, 4); u32 lens = 0;
+  u32 N; const u8* d = resource(1, N); if (!d || memcmp(d, "A69A", 4)) return false; u32 cnt; memcpy(&cnt, d + 4, 4);
   for (u32 i = 0; i < cnt; i++) {
     const u8* e = d + 8 + 40 * i; char name[25] = {}; memcpy(name, e, 24); unsigned short w, h; memcpy(&w, e + 24, 2); memcpy(&h, e + 26, 2); u32 kind, at, raw; memcpy(&kind, e + 28, 4); memcpy(&at, e + 32, 4); memcpy(&raw, e + 36, 4);
-    u32 end = N; if (i + 1 < cnt) memcpy(&end, e + 40 + 32, 4);
-    std::vector<u8> o; o.reserve(raw); Inflate z(d + at, end - at, o); z.run(); if (z.bad || o.size() != raw) return false; lens += raw;
-    Pic p; p.w = w; p.h = h; p.px.resize(w * h);
-    if (kind == 1) { const u8* pal = o.data(); const u8* ix = pal + 768; for (int k = 0; k < w * h; k++) { const u8* c = pal + ix[k] * 3; p.px[k] = ix[k] ? 0xFF000000u | c[0] << 16 | c[1] << 8 | c[2] : 0; } }
-    else { int S = w * h; for (int y = 0; y < h; y++) { u8 v[4] = {}; for (int x = 0; x < w; x++) { for (int c = 0; c < 4; c++) v[c] = (u8)(v[c] + o[c * S + y * w + x]); p.px[y * w + x] = (u32)v[3] << 24 | v[0] << 16 | v[1] << 8 | v[2]; } } }
-    ART[name] = std::move(p);
+    u32 end = N; if (i + 1 < cnt) memcpy(&end, e + 40 + 32, 4); if (at > end || end > N) return false; PACKED[name] = {d + at, end - at, raw, w, h, (int)kind};
   }
-  return cnt > 0;
+  return cnt > 0 && art("skin").w == WW;
 }
 
 // ---------------------------------------------------------------- painting

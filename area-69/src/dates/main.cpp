@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 #include <objidl.h>
+#undef small
 #define A69_BIG
 static bool g_quiet = false;
 #include "../layout.h"
@@ -41,6 +42,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ERASEBKGND: return 1;
     case WM_LBUTTONDOWN: toPicture(x, y); IN_.x = x; IN_.y = y; IN_.down = IN_.press = true; SetCapture(h); return 0;
     case WM_LBUTTONUP: toPicture(x, y); IN_.x = x; IN_.y = y; IN_.down = false; IN_.rel = true; ReleaseCapture(); return 0;
+    case WM_MOUSEWHEEL: IN_.wheel += (short)HIWORD(w) / 120; return 0;
     case WM_RBUTTONDOWN: drop(); peek = false; return 0;
     case WM_MOUSEMOVE: toPicture(x, y); IN_.x = x; IN_.y = y; return 0;
     case WM_SYSKEYDOWN: if (w == VK_RETURN) { toggleFull(); return 0; } break;

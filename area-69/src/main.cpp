@@ -2,6 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <objidl.h>
+#undef small
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

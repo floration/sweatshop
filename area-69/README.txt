@@ -1,6 +1,6 @@
 AREA 69
 =======
-The only dating app cleared for contact. Eighteen aliens, monsters and otherworldly beings, all sculpted in clay, inside a
+The only dating app cleared for contact. Forty-eight aliens, monsters and otherworldly beings, all sculpted in clay, inside a
 biomechanical media player skin from about 2001. You have ten nights to find a plus one for the Gala.
 
 Run area69_prebuilt.exe (Windows, a GPU with Vulkan). Nothing to install.
@@ -20,6 +20,7 @@ HOW TO PLAY
           The app has backups of you.
   SLEEP   Refills your 6 charges and brings new faces. After night 10 comes the Gala.
   ALBUM   Every being has a good ending and a bad one, and the album keeps the ones you have seen across trials.
+          Turn the wheel or drag the bar on the right to see all of them.
 
 
 CONTROLS
@@ -42,7 +43,8 @@ DATES (work in progress, its own program for now)
 
   Everybody has three dates, a hard one, a medium one and an easy one, and how attracted they are to you decides which one you
   get: below 50% the hard one, below 80% the medium one, from there on the easy one. Winning a date raises it to 50, 80 and
-  100%. The faces on the right pick who you see, the balls under them count the dates you have won with them. Until the app
+  100%. The faces on the right pick who you see (18 to a page: the wheel, or the
+  little balls above them, turns the page), the balls under them count the dates you have won with them. Until the app
   and the dates are one game you can click the hearts on the board to change the attraction and try any of the three.
   The hard ones take 6 or 7 rounds and are about time: countdowns, and numbers that grow or double every round, on both sides.
 
@@ -74,7 +76,7 @@ DATES (work in progress, its own program for now)
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
-  src/dates/puzzles.h   54 dates, three each                src/dates/table.h   the table and the mouse
+  src/dates/puzzles.h   144 dates, three each               src/dates/table.h   the table and the mouse
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
   tools/props.py        the 54 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
@@ -96,13 +98,16 @@ BUILDING
   for balance, and pictures of every page in obj\.
 
   The art is in assets\art.bin, made by Blender scripts and only needed again when you change it:
-    blender -b -P tools/cast.py      the eighteen beings and you, six moods each (slow)
+    blender -b -P tools/cast.py      all 48 beings and you, six moods each (slow: two minutes each).
+                                     -- [draft] name name mood mood   only those
     blender -b -P tools/places.py    the eight places
     blender -b -P tools/skin.py      the chassis; also writes src/layout.h
     blender -b -P tools/skin.py -- deck    only the three glass buttons, in four lights: off, on, hover, pressed
-    blender -b -P tools/pack.py      packs all of it into assets/
+    blender -b -P tools/pack.py      packs all of it into assets/. The beings are JPEGs with a 1-bit outline, QUALITY sets the size
 
-  tools/guests.py and src/guests.h hold the second batch of six singles.
+  tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
+  tools/crowd.py and tools/crowd2.py; everything they say is in tools/crowd_a.txt, crowd_b.txt and crowd_c.txt, and
+  blender -b -P tools/crowd_text.py turns that into src/crowd.h. New ones go at the end, saved games count on the order.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
   src/game.h    the rules

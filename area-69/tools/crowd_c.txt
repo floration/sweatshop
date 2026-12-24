@@ -1,0 +1,439 @@
+@quill|DR. QUILL|Plague doctor, they/them|672, give or take|two miles upwind|a patient person. Or a patient|.7|GARDEN BONES HUMANS|CRYPT BOG DINER|4 4 3 3 2
+Physician. I have treated eleven thousand people and some of them are fine. The beak is full of lavender. No, you may not see underneath, there has been a debate. House calls. Cold hands, warm leeches. Please do not cough in your opening line.
+? Good evening. How have you been sleeping? Do not say "fine". Eleven thousand people have told me that they were fine.
++ Badly. I keep waking up to check my messages. / Mine. You wake up for MINE. I know that illness, I have it as well. There is no cure. I have thrown the cure away.
+= Six hours or so. / Six. Hm. I shall write down "brave".
+- Fine. / Yes. That was also the last thing he said.
+? I have a leech that has not taken to anyone since 1666. I would like you two to meet. Is that too soon?
++ What's its name, and which arm? / Philippa. Left. ...She is WAVING. Philippa has never waved. I need to sit down, and I need somebody to hold my hat.
+= Maybe on the third date. / Prudent. I'll put her back in the jar. She understands. She's a professional.
+- Absolutely not. / She heard that. She is very small and she heard that.
+? People cross the street when they see me. It was my idea, it saved a great many of them. It is only that they never crossed back.
++ I'm on your side of the street now. / So you are. I... had prepared for a cough. I have a powder for coughs. I've got nothing at all for this.
+= It's the hat, I think. / It is a very large hat. I have been told that it enters before I do.
+- Can you blame them? / No. I told them to. That is what's so tiresome about it.
+? What do you do for a broken heart, where you live? We used to tie a chicken to it.
++ Same, but the chicken stays for dinner. / And talks! And LISTENS! That was the part that worked! I wrote it down in 1349, and they printed only the chicken!
+= Ice cream, mostly. / Cold and moist. Sound. Galen would nod.
+- There's pills for that now. / Pills. Is there any chicken in them at all?
+? Something is moving in the doctor's bag. They pretend not to hear it.
++ "Good evening, Philippa." / There's a silence. Then something very small taps on the leather, twice. "She'd like you to know," says Quill, a bit choked, "that you've got a wonderful vein."
+= Pretend not to hear it either. / You talk about the weather, loudly, both of you. The bag seems to enjoy that.
+- Kick the bag. / They pick it up and hold it in their arms, and they don't put it down again.
+? The man at the next table is coughing. The doctor's hand is already on the bag.
++ Clear the table. Boil the water. / It's a fish bone. It takes four seconds, and the whole restaurant claps. "Nobody ever claps," says Quill. "Usually, by then, there is nobody left."
+= Send him some water. / "Water," they say, "from the TAP?" They've gone a little pale around the lenses. But the man lives.
+- "You're off duty." / They sit down. They listen to him cough, all evening, one hand flat on the bag. You can't get them to talk about anything else.
+? "You have not asked me to take it off," says the doctor. "They always ask."
++ "I like who I'm talking to." / The amber lenses fog up from the inside. All of a sudden you can smell lavender, a whole hill of it, as if someone had opened a window in there.
+= "Is it hot in there?" / "In summer," they say. "In summer I'm soup."
+- "Well, go on then." / "No," they say. It's quite gentle. It's how they'd say it to a relative.
+? They have made you up a small brown bottle. On the label it says: TAKE ONE WHEN ALONE.
++ "I'd rather take it now, with you." / "It is only honey," they admit. "It's always been only honey. It was my hand on their forehead, that was the medicine." They leave it there, on yours, for a while.
+= Thank them, and put it away. / "Keep it in the dark," they say, "it lasts for centuries. One of us should."
+- "Is this approved?" / "By whom?" they ask. "They're all dead." It wasn't a threat. But you can see how it sounds.
+L Damp. Dark. Leeches in the wild, look at them, FREE. Philippa, look! Oh, she can't see it. Lift her up. Higher.
+H They have cooked it in the same oil since Monday. The table is... it is STICKY. I'm going to hold on to you, and to nothing else at all.
+O I've sniffed everything twice. We may stay.
+g A healthy color. On you, too.
+m Mm-hm. And how long have you been saying things like that?
+b I'm afraid there is nothing more that I can do.
+s I have written "patient" next to your name for weeks. I crossed it out last night. I didn't know what to write there instead. I sat there until the ink was dry. Would you tell me what to put? I'd like to get it right, this once.
+G They come to the Gala in a white coat, very clean, and carrying flowers that aren't medicine. People step aside from habit. Then the old man with the fish bone starts to clap, and everybody does. You dance, and late, on the balcony, upwind, they undo one strap and then the other. You never tell anybody what you saw. They ask, all of them, for years. "Somebody nice," you say. "It was just somebody nice."
+D They did all they could. There was the powder, and the chicken. You had only sneezed, it was the lavender. The app finds you well rested and pale. Philippa has put on weight.
+
+@aldous|SIR ALDOUS|Headless knight, he/him|709|the crossroads, mostly|somebody to look up to me|.65|MUSIC MOON GARDEN|CRYPT CRATER BOG|5 1 4 1 5
+Knight errant, in two parts. Lost my head at Crecy, found it again, we're on good terms. Chivalrous, punctual, excellent on a horse. Can look around corners. Will hold your hand, if you would hold the head for a second.
+? Good morrow! Forgive the angle. I had put myself down on the hall table and now I can't find me. Would you keep talking?
++ La la la. Warmer? / Warmer! Warmer! There I am, behind the fruit! And there YOU are! By my beard, that's a face worth being found for!
+= Hello? Can you hear me? / Faintly! I appear to be facing the wall! It is a decent wall!
+- You lost your own head? / Twice, madam, sir or what have you. The first time wasn't my idea.
+? I am often asked: which part of you is the real one? The head says it's the head. The hands say otherwise. By sign.
++ What do the hands say about me? / They have put me in a cupboard, so that they could answer! It is mostly thumbs! Both of them are up!
+= The head, I suppose. / HA! Did you hear that, down there? ...He's making a gesture. Pay no attention.
+- Does it matter? / It matters when there's only one hat.
+? I slew a dragon once. It was a small one, and it was asleep, and I've felt dreadful about it since. I never tell that part at dinner.
++ Tell me that part again. Slowly. / He was called Bernard. It said so on the collar. ...Upon my word. In seven hundred years nobody's ever wanted the second half.
+= You were young. / I was twenty. I had both ends up. It's no excuse, but I thank you.
+- So you're not much of a hero. / No. I believe that's what I was trying to say.
+? In my day a lady gave a knight a sleeve. He'd wear it in battle. What do people give nowadays?
++ A hoodie. You never give it back. / A HOODIE. With a place for a head! And nobody in it! Oh, that's... that is made for me! I shall ride out in it at once!
+= Your phone number. / I wear it on my shield. It has got a nine in it. I'm very fond of the nine.
+- Attitude, mostly. / Then I'd ride out bare-armed, and think of you less.
+? He has sat down opposite. The head's on the table, by the bread. The waiter has just reached for it.
++ "That one's mine." / "Yours," says the head, from among the rolls. The hands have both gone to where the heart would be. "Did we hear that? We both heard that. YOURS."
+= "Not the bread, sir." / "An honest mistake," says the head. "I've got a good crust." The waiter needs a chair.
+- See what happens. / It goes round the whole room on the trolley. He's quite cheerful about it, but he's cold when he comes back.
+? "Would you?" he says, and there it is, in your hands. It's heavier than you'd think. It's looking up at you.
++ Hold it so that it can see the moon. / "Seven hundred years," he says quietly, "I have had to choose. To see it, or have somebody's hand." The body has got hold of your sleeve. It's not letting go.
+= Hold it with both hands. / "Very good," says the head. "Thumbs away from the mustache. You've a gift."
+- Do the "alas, poor Yorick". / "Yes," he says. "They always do that one." He waits until you've finished.
+? A fly has landed on his nose. The hands are on the other side of the table, and they're busy with the soup.
++ Blow it away, very gently. / The mustache flutters. He's got nothing to say, for once. The spoon has stopped in the air, and it is dripping. "Again," says Sir Aldous, "if there is another fly."
+= Wave at the hands. / They slap. "OW," says the head. "Thank you. Both of you. Ow."
+- Watch how it goes. / It goes on for eleven minutes. "I held a bridge like this once," he says, through his teeth.
+? There's a poppy growing where his head would be. "It came by itself," he says. "It came in the spring. I haven't had the heart."
++ Water it from your glass. / It stands up. So does he. "They grow where somebody fell," says the head, in your arm. "I always thought that it was for me. I never thought it might be for AFTER."
+= "It suits you." / "Doesn't it?" he says. "It's the first thing I've had up there in ages. Never says a word."
+- Pick it for your buttonhole. / He says that you're welcome to it. He says so at once, like a knight. The hands keep feeling for it, all evening.
+L Stars! Room for a horse! And I can put my head on that ridge up there, and see us both from the outside. We look WELL together, you know. I shall describe it to you.
+H I put it down for ONE moment. It rolled. It's gone under. I can hear bubbles, and I believe that they're me.
+O A fine hall. Where may I hang my hat? I ask only from nostalgia.
+g A touch! A palpable touch!
+m Hm. I shall turn it over in my head. I shall turn over my head.
+b I believe I'll carry myself out.
+s I've thought it over from both ends. The head says: ask properly, on one knee. The body's been on one knee since Tuesday. I only found it this morning, in the hall. So. May we? We should both like to be yours.
+G There's no trouble at the door of the Gala, he's on the list twice. He gives his head to the band, so that it'll have a good view, and it sings the tenor. The rest of him dances with you, and it's a superb dancer, it always was, it has never once looked at its feet. "TURN HER!" sings the head, "or him! Turn whoever it is! Oh, well DONE, that's US!" At home there's a hoodie on the hook, and a flower pot. It's in the sun. It has come back every single spring.
+D "I seem to have picked up the wrong one," says Sir Aldous, and he's mortified. They looked alike, in the dark. The app swaps you back by noon. You've got the beginnings of a mustache, and very firm views about Calais.
+
+@millie|MILLIE|Millipede, she/her|33 (in the knees)|the shoe store|a dance partner|1.35|MUSIC GARDEN SNACKS|DINER DINER TRENCH|4 1 3 0 5
+104 legs and yes, I do have shoes for all of them. That's 52 pairs, and today I'm wearing the greens. I taught tap for ten years. If you're ever late, that's fine, I'm still doing laces. Foot rub? Clear your weekend.
+? Hi! Hi hi hi! Sorry, I'm all over the place. No, I really am, half of me is still on the stairs. Tell me something about you!
++ I'll tell you when the rest of you gets here. / Awww! She heard that! Number eighty heard that, and now she's RUNNING, and she's in the kitten heels!
+= I like dogs. / Oh, dogs! Four feet! It's like they're on vacation!
+- You type a lot. / Well. I've got the hands for it. I'll use fewer.
+? Which is the leg you start with? Someone asked me that once, and I fell down for a week.
++ I never look. I only listen to the music. / YES! That's what I tell the kids! The feet KNOW! It's only when the head comes down to CHECK on them!
+= The left, I think. / Now you're thinking about it. I'm so sorry. Hold on to something.
+- Which one do YOU start wi... / Don't! Don't don't d... aaand I'm down. That's me down. Thanks.
+? My ex said that I was "a lot". He only ever counted to forty, you know. What number would you go to?
++ 104. Then again, in case one's shy. / It's sixty-one! Sixty-one is shy! She's come out from behind the others! She's WAVING! Look at her, she's got her good shoe on!
+= I'd get tired around sixty, but I'd try. / That's honest. We could do the rest on Sunday.
+- That IS a lot. / Yep. Yep, there it is. It's a hundred and four steps to the door, and I'm quick.
+? I've got one shoe left over. Just the one. It's red. I keep it on the shelf, I don't know why. Isn't that silly?
++ It's mine, I think. What size? / It's YOURS? It's... oh, it's exactly... I'd always thought that I had lost a foot somewhere. I never thought that someone was missing a SHOE.
+= Maybe it's a spare. / For what, though? You never get to know which one it'll be.
+- Throw it out. / I threw it at you, in my head. It was a good throw. I've got the arm for it, I've got all of them.
+? The music starts. She's looking at the dance floor. All of her feet are already dancing, just very small.
++ "I only know one step." / "That's plenty, I've got the rest," says Millie. You do your one step. All around you there's a thunderstorm of tap, and you're the eye of it. People get up on their chairs.
+= Tap along on the table. / "You've got a nice left hand," she says. "We could do something with that."
+- "Let's just talk." / Under the table it stops. One after the other. It takes a little while, there's a lot of it to stop.
+? A shoelace has come undone. She doesn't know which one.
++ Get down there and check them all. / It's ninety-three. You find it by eleven o'clock, and you've tied each of the others double on the way. "Nobody," she sniffs, "has ever got past the forties on their KNEES."
+= "I'm sure it's fine." / It's fine until ten. Then it goes down the stairs, all 104 of them, like a drum solo.
+- "Buy the ones with velcro." / "That's what they buy for old people," says Millie, "so they don't have to bother with them."
+? "Close your eyes," she says, "and give me your foot."
++ Give her both. / There's a noise like rain. When you look you've got tap plates on. There are 208 tiny nails in there, and they're all straight. "NOW we'll see," says Millie.
+= Give her the good one. / She holds it, with about twenty of hers. "You walk on the outside," she tells you. "You've been carrying something. You can put it down."
+- "I'm ticklish." / "Oh," she says, and you can hear forty small hands going back in forty small pockets.
+? The band is packing up. She's sitting down for the first time tonight. She looks tired. It's a long way down.
++ Take her shoes off, one by one, start at the back. / She's asleep by the thirties. You go on. You line them up along the wall, two and two. It's getting light when you put down the last one, and next to it there's a red one.
+= Carry the front half. / "The rest'll come," she yawns, and it does, around about the corner of Fourth Street.
+- "Same time next week?" / "Sure," says Millie. She's already got the left ones on.
+L It's a CHECKERED floor! Do you know what that does to a girl? Listen to it! Tikka tikka tikka! Somebody put a coin in that thing!
+H Wet socks. A hundred and four of them. WET. SOCKS.
+O Nice floor. It's a bit soft in the back half.
+g Tippa tappa tippa TAP! That's what that was!
+m Shuffle, shuffle. Hm.
+b That's fifty pairs, walking away. You'll be hearing it for a bit.
+s I made some room on the rack. I took out the browns. There's a space there now, it's the size of two. Two shoes. I'm only saying, if you ever kicked them off here, in the evening, and you didn't put them on again to leave. They'd have company.
+G She's had them all resoled for the Gala. When Millie comes down the stairs, the band just stops and lets her. Then she holds out her hands, a good many of them, and there you are, in one red shoe and one of your own. You know the one step. You do it perfectly. They'll talk about it for years, about the storm and the one in the middle, not moving much, smiling like an idiot. There are 106 by the door now. She counts them, in the evenings. Then again, in case one's shy.
+D You were in the front row. It was her big solo, she had her eyes closed, she was so happy. A hundred and four, one after the other. The app peels you off the floor. You've got rhythm now, at least. You've got it all the way through.
+
+@lunette|LUNETTE|Moon, she/her|4.5 billion (new on Friday)|238,900 miles|somebody who's up late|1.3|MOON SEA MUSIC|ROOF CRATER DINER|4 3 5 0 2
+I work nights. I've been in every love song, and I haven't had one royalty. Some weeks there's less of me, and I'd rather that you didn't point it out. Good listener, one side only. Been walked on once, 1969. They left the flag.
+? You're up. It's late where you are. You've got one light on, on the third floor. What is it that's keeping you?
++ I was waiting for you to come around the chimney. / Oh. Usually people are waiting for something ELSE, and I happen to be there. The chimney. I'll hurry. I can't hurry. But I'd like to.
+= Couldn't sleep. / No. It's in the water. Mine as well, I pull on it all night.
+- Work. / Then lower the blind. I'll go and shine on somebody's cat.
+? Everyone tells me things. "Oh, moon," they say. Then it's always about somebody called Kevin. What would you tell me, if it could be about me?
++ That you looked cold tonight, and I got you a cap. / A CAP? It's... with a star on it? I'm four and a half billion years old, and I've never owned anything that wasn't thrown at me.
+= That you're beautiful? / They do say it. They say it to Kevin, though, really. They look up, but they say it to Kevin.
+- I know a Kevin. / Of course. We all do.
+? I've got a side that no one sees. It isn't bad. It's only that nobody's ever asked, they go by the front.
++ Is it warmer, over there? / It's got more scars. That side was the one that stood in front of YOU, for all those years. I've never told anyone what I was doing there.
+= What's on it? / Holes, mostly. A nice view. You can't see any of you from there. It's restful.
+- The dark side? Like the album? / It isn't DARK. It gets just as much... never mind. It's a good album.
+? On Friday I'm going to be gone. All of me. It happens. I always come back. Would you look for me, on Friday?
++ I'd leave the light on, so YOU can find me. / ...It has always been me who does that. For ships, and people in fields. Third floor. On the left. I'll be there on Saturday, I'll be very thin. You mustn't laugh.
+= I'll wait for Saturday. / Saturday's a good day. There's just an edge of me. But it's my best side.
+- There's always streetlights. / Yes. They're nearer. They hum.
+? The sea has come up the stairs, and it's under the table. "I'm sorry," says Lunette, "it follows me."
++ Take off your shoes, and pet it. / It goes round your ankles, once, twice, and lies down. "It never does that," she whispers. "It only ever comes to look at me and then it leaves."
+= Lift your bag up. / "It'll go in six hours," she says. "It always goes, you mustn't take it personally. I've learned to not."
+- "Can you send it away?" / She does. She sends it far. There are boats lying on their sides, all along the coast, and she won't say a word.
+? A dog on the street is howling at her. Then there are two of them, then it's all of the dogs.
++ Open the window and join in. / You're flat, and so are they. Lunette has got both hands on her mouth. "They've been asking me the same thing for thirty thousand years," she says. "It's 'ARE YOU STILL THERE'. Yes! YES! I'm on a DATE!"
+= Listen to them. / "That's Dale," she says after a while, "in the back. He's got a nice voice, on three nights."
+- Shut the window. / It's quiet. She looks out through the glass. They can still see her, but they can't tell that she's answering.
+? There's less of her than when you sat down. It's just a bit less. She's pulled the cap down.
++ Move over, to where you can see the rest. / You sit on the wrong side of the table, close, behind the light. There she is, all of her, she's only in the shade. "Oh," says Lunette. "You just walked AROUND."
+= "You look the same to me." / "Do I?" she says. "You're a very bad liar. I like that about you, it's kind."
+- "Did you lose weight?" / She's a line. She's a very thin, very straight line.
+? "They left footprints," she says. "When they came. There isn't any wind. They're still there. I walk around them."
++ "Would you like some that are going to stay?" / You're light up there. You jump, and it's like being forgiven for something. In the dust, next to the old ones, there's now a second kind, and the two of them don't go back to anywhere.
+= "Do you miss them?" / "They only stayed for three days," she says. "They hit a golf ball. But they were so happy. I'd never seen it from so close."
+- "Did they really land, though?" / She looks at you. She looks at you for a very long time, and it gets very cold, and very well lit.
+L Look at it. That's what I look like, that's what it's like on me! It's gray, and quiet, and it's full of holes, and you came in your good shoes. Sit here. That's the Earth up there. Isn't she loud?
+H It's so BRIGHT. It's got tubes. It's open all night, it has got its own moon, it's round, and it says DONUTS.
+O I'm in the window. I'm in all of the windows. It's a habit.
+g You've put a ring around me. It means there will be snow.
+m A cloud went past. I missed some of it.
+b I'm going behind the building now.
+s I've gone round and round the same person for four and a half billion years, and she's lovely, but she's got people. I'd like to go around you. You wouldn't have to do anything. You'd just look up, sometimes, and there I'd be. I'd be ever so regular.
+G They've turned off every lamp for the Gala, since she's coming herself. She's full tonight. It's the first time that she has seen a dance from the inside. "So THAT's what it's for," she says, when the slow one starts. It is every love song there is, one after the other, and she knows all the words, but she keeps looking at you as if they had been about something else. On Fridays there's a light on, third floor, on the left. The sailors use it. They say that you can always tell where it is.
+D She only leaned in. It's a matter of gravity. First your drink went up, then your hair, and then a good deal of the coast. The app finds you on a very high tide, halfway up a mountain, holding on to a cap.
+
+@xochi|XOCHI|Axolotl, she/her|24|the last clean canal|someone soft|1.75|SEA GARDEN SNACKS|BOG BOG CRATER|6 1 3 0 3
+If I lose something it just grows back. An arm, a tail, once it was the back of my heart. So I love like I've got a spare! Never grew up, on purpose. The frills are my lungs, and yes, they get bigger when I like someone. Don't look.
+? Hiii! I made you a flower necklace! But we haven't met. So I'm wearing it. So it'll be warm!
++ I've got one on for you, too. It's paperclips. / PAPERCLIPS! They're holding HANDS! It's a whole necklace of holding hands! My frills just went FWOOF!
+= That's so sweet. / It's marigolds! They're for finding the way! Now you'll know which way I am!
+- We only just matched. / Oh. I can be slower. I'm very good at staying in one place.
+? If you could grow something back, what would it be?
++ The part that says hi first. / That one grows from the MIDDLE! It itches, and it's really small to begin with, but look! You already said hi! It's THERE!
+= My wisdom teeth, maybe. / You had WISE ones? And they took them OUT?
+- Doesn't work like that for people. / You've got a scar on your knee, though. What do you think that that was?
+? Everybody always asks me when I'm going to grow up, and get lungs, and leave the water. What do I say?
++ "Leave for what?" / FOR WHAT! That's IT! They only ever say "well, you know". I DON'T know! I've got a canal! I've got FRILLS!
+= That you're happy. / I do say that! And they tilt their heads. Like I've said something sad.
+- Maybe one day you'll have to. / Maybe. It's getting smaller, the canal. I don't talk about it in the profile.
+? My arm came off on Tuesday! It's fine! But I wondered, do you want the old one? People get weird about it.
++ I'd hold it until you've got the new one. / You'd hold my HAND, while I'm not THERE? I'm blushing with my whole neck. I think that I'm growing it faster!
+= Did it hurt? / Only for a second! And then it's only like when you've forgotten a word.
+- Please don't bring that. / OK! No, that's OK. I've buried it. I put a flower on it.
+? She's drawn a face in the steam on the window. It's you. You're smiling, in it, more than you do.
++ Smile like that. / "It's looking at YOU now!" says Xochi. It's true. By dessert you can't tell any more which one of you had started it.
+= Draw her next to it. / You're bad at frills. It looks like a sun with a mouth. "That's what I look like INSIDE," she says.
+- "That doesn't look like me." / "It's what it looks like when you got my message," she says, and with one finger she rubs out just the smile.
+? She's crying into her shrimp. "I'm not sad," she says. "It's only that everything is so GOOD tonight."
++ Cry a bit, too. / It's a relief, to be honest. The waiter comes, and he starts as well. It's the best tip that he has ever had.
+= Pass her the napkins. / "I'm keeping this one," says Xochi. She blows her nose, and folds it up and puts it with the other nice things.
+- "People are staring." / She stops. She's got a way of stopping that makes the room bigger, and you smaller.
+? Something's scared her. She's gone all pale, and her frills lie flat. It was only a door.
++ Put your hand in the water, and wait. / You don't say anything. After a long time there's four small fingers on it, then a chin. "There was a heron, once," she says. You leave your hand in all night.
+= "It's just the door." / "I know," she says. "But I only know it up here. My tail doesn't know it yet."
+- Laugh, it was a DOOR. / "Haha," says Xochi. She holds it together, all the way home. It's not the sort of thing that grows back overnight.
+? "There aren't many of us left," she says, looking at her hands. "In the wild. Did you know that? I don't like to say it on a date."
++ "Show me the canal. We'll bring buckets." / You fill eleven trucks with bottles and one with a sofa. It's six in the morning, you smell like a pond. Down in the green something small swims by, and then another small thing. "Oh," says Xochi. "There's THREE."
+= "I'm glad there's you." / "Me, too," she says. "I say it every morning. Somebody has to say it."
+- "But you're in every aquarium." / "Yes," she says. "They've got a little castle for us in there. It's plastic."
+L It's all MUD! It's warm, and there's a frog, and there are two of those little flies that do it on the wing! This is what it was like when I was an egg!
+H Where's the water? They said "lake". They said LAKE. I've brought my floaties.
+O It's nice! I'm in the ice bucket! Come in!
+g FWOOF! Don't look! OK, look!
+m Hehe. I don't get it, but hehe!
+b I'm going to go and be at the bottom for a bit.
+s I grew something, and I don't know what it is. It's in the middle. It isn't an arm. The doctor said, well, that's just your heart, you've got that already. But it's a second one! It's really small. I think that it's for you. Do you want to put your ear on it?
+G Everyone at the Gala's got a flower necklace on, she's been at it since March. She can't dance on land, so you carry her, in a glass bowl with a ribbon, and you both go round and round until the water does it by itself. "I'm not going to grow up," she whispers, "I've decided." You say that you've decided it as well. The canal is a park now, there's a sign, and kids. It says: PLEASE BE SOFT. By the third summer you don't need to count them any more.
+D She hugged you, and something came off. "It's fine!" said Xochi, "it grows BACK!" You both looked at it. It took her a while to understand. The app grows it back. She's sent flowers, for finding the way.
+
+@spinoza|SPINOZA|Cactus, he/him|142|the dry side of the hill|a mind to wander with|.6|GARDEN ROCKS SILENCE|CRATER CRATER TRENCH|3 2 1 1 5
+I think, therefore I am a cactus. I bloom one night a year and I don't like to be told when. Not a hugger, on principle and on contact. I've read one book, but I've read it for ninety years. Water me with ideas. Or water, twice a month.
+? A question to begin with. If a cactus stands in the desert, and there's no one there to be pricked, is he still sharp?
++ I'd come over, just to be sure. / AH! An EMPIRICIST! With bare hands! My dear friend, I've got tweezers and a bottle of wine, come at once!
+= Sure, I guess. / "Sure" and "I guess", in a single sentence. That's more balance than most systems have.
+- What? / Yes. "What." Also a question. A smaller one.
+? They say that I'm "distant". I've measured it. It's exactly as long as my longest spine. Do you think a person should keep a distance?
++ Long enough to see all of you. Not longer. / Hm. HM. That's better than chapter four. I'm going to cross out chapter four, and write that in, and I'll say that it was me.
+= About an arm's length. / Whose arm? You see, there it begins. It begins there every single time.
+- Only if you're prickly. / That was low. It was also accurate. I'm going to be up all night.
+? I get rained on twice a year. I think about it for the rest of the time. What do you do with a good day, when it's over?
++ I put it in my trunk, and live off it. / So you're one of US! I knew it! You've got the posture! All of those people out there with their puddles, and you've got a RESERVOIR!
+= I take a photo. / A photo. I had a tourist like that. He looked at me later, he said.
+- I just move on. / Where to? I'm asking seriously. I've never been.
+? One night a year I bloom. It's rather a lot. It's pink. I've never told anyone which night it is, because then they'd come to see the flower. You understand?
++ Then don't tell me. I'll just come by a lot. / ...I had a counter-argument. I had three, I had them ready for ninety years, and they were very good, and I can't remember one of them.
+= I understand. / I believe you do. It's a lonely thing, being understood. It's nicer than I'd read.
+- Is it soon? / And that is exactly what the bat said.
+? The waiter wants to know: still, or sparkling?
++ "Is there a difference, if you don't look?" / Spinoza puts down his menu. The waiter pulls up a chair. The three of you are thrown out at four in the morning, all shouting, arm in arm, except for him.
+= "Still." / "Still," he says approvingly. "I've been still for a hundred and forty-two years. One gets a lot of water in."
+- "Whichever's cheaper." / "Tap," says Spinoza. "And there goes the evening. It could've been a CONVERSATION."
+? A balloon has got away from someone's birthday. It's floating toward him, very slowly. The whole room's holding its breath.
++ Catch it, and hold it over your heart. / "A child's joy," says Spinoza, "saved from necessity. By an act of the WILL." He has to take his glasses off. You don't tell him that you nearly sneezed.
+= Lean him out of the way. / "Determinism," he says at a slant, watching it go by, "is mostly furniture."
+- Let physics happen. / BANG. The child cries. "I am what I am," says Spinoza, and he's never sounded less as if he meant it.
+? You've leaned on him. You had forgotten. You both know it at the same moment. Nobody moves.
++ "It's fine. Stay." / There are forty-one. He takes them out himself, one after the other, holding his breath, and tells you a joke at every one. By number thirty you're leaning on him again.
+= "Ow." / "I did write it in the profile," says Spinoza, wretched. "It says ON CONTACT."
+- Yell. / "Yes," he says. He's turned to the window. "It's what I had expected. It is a poor sort of comfort, being right."
+? It's very late. There's a smell in the room, sweet, like nothing else, and he's holding his hat on with both hands. "Don't," says Spinoza. "It's nothing."
++ Shut your eyes. Breathe in. / "You aren't looking," he says. "No," you say. There's a rustle, over your head, like a very big dress. You're the only one who was ever there and didn't see it. He'll love you for that until he falls over.
+= Look at the wall, kindly. / "Thank you," he says. "It's a pink wall now, isn't it?" It is, a bit. It's the glow.
+- "OH MY GOD, YOUR FLOWER!" / Flash. Flash. Somebody's phone, then all of them. By the morning it's over. It was the one night. He'd wanted to tell you, you know. He'd practiced.
+L Rock. Dust. Nothing. NOTHING, my friend! As far as you can see! Oh, one can finally hear oneself THINK here! I'll be quiet now. We'll be quiet together, and I'll tell you about it.
+H I'm FULL. Do you understand what that is, to be full, for someone like me? I had enough in 1987! Stop it! STOP the WATER!
+O The chair's an idea. I'm going to stand, and have the idea.
+g Ha! That got in under the spines.
+m An interesting error.
+b I refute you. Thus. *turns to the wall*
+s I've been working on a proof. It goes: One, I'm better off alone. Two, it's Tuesday, and you didn't come. Three... there's no three. It just stops, there's a wet spot. I think that One is wrong. I've checked it for ninety years, it was load-bearing. Come and stand next to me.
+G They've left him a circle on the dance floor, the length of his longest spine. You go into it as if it wasn't there. You've got the sleeves for it, Weft made them. He leads, he's got opinions about it. At eleven he goes quiet, and takes off his hat, right there, in front of everybody. It's rather a lot. It's pink. The band stops. "It wasn't tonight," he tells you. "It's in June. I just... thought of you, and there it was. It's got NO basis in the literature." He never did fix chapter four. It just has your name there now.
+D It was a hug. It was his first, he'd read up on it. He forgot about the one thing. The app takes them out, all nine thousand. You whistle a bit now, when the wind's from the west.
+
+@harlan|HARLAN|Jackalope, he/him|44|Route 9, mile marker 60|somebody who believes me|1.0|MUSIC MOON HUMANS|DINER CRATER VOLCANO|4 1 2 1 5
+Yes I'm real. No, it ain't glue. I sang backup for Hank, ask Hank. Drove a truck, broke a heart (mine), wrote a song about it, sold the truck. They've got a cousin of mine up over a bar in Tulsa. I tip my hat to him. Can't wear a hat.
+? Evenin'. Before we go any further, I've gotta ask. You one of them that thinks somebody just stuck 'em on?
++ I think that somebody stuck the REST on rabbits. / Well butter my antlers. I've been lookin' for that sentence for forty years, darlin'. I'm gonna put it in a chorus.
+= I hadn't thought about it. / That's all right. Most folks don't, till they're standin' in the bar in Tulsa.
+- Can I see the seam? / There ain't no SEAM. There's no... you know what, good night. There's no seam.
+? I drove a rig for eleven years. Know what's lonely? It ain't the road. It's when you see a real good sunset, and there's just the radio.
++ What'd you say to the radio? / I said "would you look at that". Every time. It never did. ...You'd have looked. I can hear it on you. You'd have been leanin' over the DASH.
+= I'd have liked to see that. / Mile marker sixty, facin' west. It's still there. They ain't moved it.
+- I prefer flying. / So do the geese. I never got a song out of one.
+? I had to sell my truck. She was named Loretta. Fella painted her YELLOW. You ever lose somethin' and then see it again?
++ Yes. I waved at it. / ...Yeah. Yeah, that's what I did. I pulled my ears down, and I waved. You and me ought to drive somewhere, and not say anythin'.
+= What color was she before? / Red. Like a stove. Like a kiss. Like a STOP sign, that's what got me the ticket.
+- It's just a truck. / Uh-huh. And that's just wood, with strings on it, and it's only air that's comin' out.
+? I got a song that's got no endin'. I been stuck on the last line since '09. "And if you're ever out by sixty..." That's as far as I go.
++ "...honk twice, I'll have the porch light on." / Hang on. Hang ON. Gimme a pencil. Where's the... I'm writin' it on the WALL. Honk TWICE! 'Cause ONCE could be just ANYBODY!
+= "...mind the potholes." / Heh. It's good advice. It don't rhyme, but neither does Oklahoma.
+- Maybe it's just not a good song. / Might be. I only ever sung it to the one person. That's how it went that time, too.
+? There's a man at the bar, he's had a few. He wants to pull the antlers, "to check".
++ "You'll have to pull mine first." / The man looks at your head for a good while. He says he's sorry, ma'am. Or sir. Or he's sorry, anyhow. "What'd you have done," asks Harlan, "if he'd found some?" "Been as surprised as him."
+= "Don't." / He don't. Harlan pays for the man's coffee. "It's all right," he says. "He'll tell it better than it was."
+- "Well, let him check." / He lets him. He just looks straight ahead, like a horse in the rain. "Ain't glue," says the man. "No, sir," says Harlan.
+? There's an old jukebox. Something by Hank is on it. There's a voice in the back, real high, only on the "ooh".
++ "THAT'S YOU!" / He don't say anythin'. He slides down in the booth till it's just antlers. "Forty years," says the seat. "Forty years I been tellin' people." You put in every coin you've got.
+= "Is that you?" / "Might be," says Harlan, and his ears have gone red all the way up. "Might be, at the second ooh."
+- "Can't hear a rabbit on it." / "No," he says, when it's done. "You gotta know to listen for it."
+? The headlights of a car come round the bend. He has stopped in the middle of the word, stock-still, with his eyes wide.
++ Step in front of him. / The car goes by. It's quiet, there's crickets. "It's the damnedest thing," says Harlan into your back. "I know what they are. I DROVE one. It gets me every time." You stay there till the next one's gone by, as well.
+= Take his paw. / "...ever been to Amarillo," says Harlan, when it's dark again. He finishes the entire story. He doesn't let go of the hand.
+- Clap in front of his face. / He goes straight up in the air. He's halfway to the county line before he comes down.
+? You're at the door. He's turning the bolo tie round in his fingers. "I had a line for this," he says. "I had a real good line."
++ Honk. Twice. / "Oh," says Harlan. His nose goes, he can't help it, it's going like a sewing machine. Behind you, all by itself, somebody's porch light comes on.
+= "Save it for the song." / "Now THAT's the line," he says. "That one was the line. Dang it."
+- "Night, bunny." / "Harlan," he says to the closed door. "It's Harlan."
+L Now would you look at that. That's a sunset. That's a sunset, and there's nobody honkin'. "Would you look at that," I said. And you LOOKED. You're still lookin'.
+H My feet are smokin'. That's four lucky charms, right there, and they're smokin'. I don't believe that I'm gonna need the towel.
+O I've played worse. I've been STUFFED in worse. Cousin of mine has.
+g Heh. My foot's goin'. Don't mind the foot.
+m Well, I'll be. A little bit.
+b I'm gonna go lie down on the center line.
+s I went and bought her back. Loretta. Sold the guitar for it. I know. But I thought: who's gonna sit in the other seat? I got her painted red. I'm out front. I been out front for an hour, I didn't want to wake you. ...That's twice.
+G They've asked him to sing at the Gala, and he does, one song, it's got an ending now. When it comes to the last line the whole place joins in. It turns out it's the sort that people think they've known forever. Somebody in the back's got a stuffed head under his arm, with little antlers on it, all the way from Tulsa. "Figured he'd want to hear it," says the man. You drive home west, with the windows down. Would you look at that, he says. You're already looking.
+D You didn't see him in the headlights, and he didn't see you. It was Loretta. It's the sort of thing that he'd write a song about, and he does, it's real pretty, you're in the second verse. The app's got you walking by the weekend. You honk now, when you're startled.
+
+@tun|TUN|Tardigrade, they/them|dried twice|half a millimeter to your left|the long run|1.45|SEA SILENCE HUMANS|VOID BOG DINER|5 3 1 1 3
+small. been to space (outside). boiled, frozen, dried, forgotten in a drawer for thirty years, fine. people say "indestructible" and then they don't ask how it was. i move slow, i have eight legs and one medal. i like moss.
+? hello. i'm on your screen. not in a phone way. i'm the dot next to the r. hello.
++ Hello, dot. I've stopped scrolling. / oh! thank you. it's very windy here when you scroll. i've got all of the claws in. they never stop, usually.
+= Is that you? I thought it was dust. / it's a common one. some of my friends are dust.
+- *wipes the screen* / ok. ok that's fine. that was fine. i've had a comet.
+? they put me on the outside of a rocket. no suit. it was ten days. everybody always asks "how did you survive". ask me something else.
++ What did you look at, for ten days? / you. all of you. it was so blue. i didn't blink, i can't. i thought: somebody in there is having soup. and then i wasn't cold.
+= Were you scared? / yes. thank you. they wrote "no visible response".
+- So how did you survive? / i curl up. it's on the web page.
+? when it gets too much i curl up and i stop. for a year. for thirty, once. then there's water, and i start again. do you ever do that?
++ On Sundays. Would you like to do it next to me? / NEXT to somebody? is that allowed? i always thought that there was only room for the one. i'd be very small about it.
+= I'd like to be able to. / it's not hard. you let go of everything, and you keep only the shape of you.
+- Sounds like giving up. / it does look like that. it's the opposite one, though. from inside.
+? you've got a big life. there's trains in it. i worry that i'd get lost in it. where would i go?
++ Top pocket. Left side. It's got moss. / you got MOSS? you put it in there BEFORE you asked? i can feel something. it's warm, and it goes bom, bom. is that a train?
+= We'd find a place. / a matchbox is good. i had a matchbox once. it had a picture of a ship.
+- I'd probably lose you, yeah. / yes. people are honest about that. i like it that they're honest.
+? You've lost them. You put down your fork, and now there's nobody on the other side of the table.
++ Don't move. Don't breathe. Whisper their name. / "here," says something, on the rim of your glass. they've got all eight arms up. "you stopped EVERYTHING," says Tun. "they've stopped a rocket for me, but not like that."
+= Check under the menu. / "i'm by the salt," they say. "it's all right, take your time. i've been in a drawer."
+- Ask for the check. / It's a while before you hear it. "i'm still here," says the tablecloth, folded up, on its way out.
+? The kitchen's caught fire. Everybody's running. Tun is having dessert.
++ Go back in for them. / They look up at you. There's smoke coming off your sleeve. "i'd have been fine," says Tun. "i know," you say. They think about that so long that the fire's out. "but you came back in," they say.
+= Shout "ARE YOU OK?" / "yes!" shouts Tun. It's very small, over the noise. "it's lovely and WARM!"
+- Wait outside, they'll be fine. / They are. They're completely fine. They come out after an hour, and don't mention it, and they've got half of your cake for you.
+? They're showing you the medal. "it's for surviving," says Tun. "i didn't really do anything. i only didn't stop."
++ "Show me where it goes. I'll pin it on again." / Your hands are so big, and so careful. "there was nobody there for that part," they say. "they'd sent it in the mail."
+= "I think that's what it's for." / "oh," says Tun. They turn it over. They'd never thought of that, there's nothing on the back.
+- "They give that out for not dying?" / "yes," says Tun. "it turns out that it's quite hard."
+? "can i tell you what's the worst?" they say. "it isn't space. it's when you come out of the drawer, and it's thirty years later. and you say hello."
++ "I'll put a note in the drawer. With my address." / There's a very small sound. You've got to put your ear right down to it. "ok," it says. "ok ok ok ok ok ok ok."
+= "And who was there?" / "a student," says Tun. "she screamed. then she gave me a drop of water. it was a nice scream, though. it was happy."
+- "At least you've got time." / "it's all i've got," says Tun. "i've got really a lot of it."
+L oh, it's the outside! i KNOW this one! hold my hand. not like that, you'll pop. ok. look down. do you see it? it's all in there. everyone's having soup.
+H it's all so CLEAN. they've wiped it. they wiped everybody. i had a friend on this counter.
+O i've survived it, and it was nice, too.
+g !!! (that's me waving, it's all of them)
+m ok. i'll keep that for when it's dry.
+b i'm going to be a small ball for some time.
+s i've had an idea. you know when it gets bad, and i curl up, and there's only the shape of me? i did it on monday. just to see. and there were two shapes. i counted twice. so i think that you're in there now. i can't really get you out, i've had it checked. is that all right with you?
+G There's a very small chair at the Gala, on a chair. There's a spotlight, there's a magnifying glass on a stand, and there's a line. Tun waves to everyone, with all of them. They're wearing the medal. Then you put out your hand, and the band goes down to almost nothing, one violin, and it's the size that fits, and the two of you turn, on your palm, in all that quiet. Some nights you go up on the roof and look at the dark bit between the stars. "that one," they say, "that's where i was." It's a big life. There's trains in it. They're in the top pocket, on the left. Bom, bom.
+D You asked if you could come along, and they forgot that you were not like them. It was ten days. "i'm so sorry," says Tun, "i was fine." The app thaws, unfolds and rehydrates you. There's a medal for you. It came in the mail. They were there when you opened it.
+
+@lobe|PROFESSOR LOBE|Brain in a jar, he/him|87 (the jar is 30)|the university, sub-basement C|a body of evidence|1.05|HUMANS MUSIC GOLD|ROOF DINER CRYPT|2 3 4 2 5
+Three doctorates, no elbows of my own. The suit is rented and so are the arms. I've been told that I overthink, and I have prepared forty pages on that. I want to be loved for my body. I'd like you to picture me shrugging here.
+? Good evening. I've calculated 14 million possible first messages, and in all but one of them you leave. This is the one.
++ I'd have stayed for "hi". / For "hi"? HI? I ruled out "hi" in the first four seconds! Oh, that throws everything off! Oh, how MARVELOUS!
+= And what happens next? / I don't know! I only calculated up to here! I'm as nervous as you are, and I can't even sweat!
+- That's a bit much. / That's number 6,204,118. "That's a bit much." Yes. I had it on a list.
+? I haven't had a sandwich in thirty years. I remember that there was a crunch. Would you describe a sandwich to me?
++ OK. Close your eyes. Rye bread. Toasted. / Oh. Oh, there's MUSTARD, isn't there? Don't tell me. Tell me. The bubbles have all gone to one side! Is that what they mean by "mouth-watering"?
+= It's bread with things in it. / Accurate. That's how I'd have put it. That's what's wrong with me.
+- They're overrated anyway. / You HAVE one there. I can hear the lettuce.
+? The arms aren't mine. They came with the suit. I tell them to wave, and they do it, but it's a bit like sending a letter. Is that off-putting?
++ Tell them that I said hi. / I've told them. ...They've straightened my tie. I didn't ASK for that. I believe they'd like to make an impression!
+= Not at all. / Good. They're good arms. They used to play the cello, and sometimes, at night, they still do.
+- Whose were they?? / A cellist's. He signed. I've got the form! Why does everybody make that face?
+? May I ask you for an honest opinion on something? It isn't scientific. What did you see first: the brain or the eyes?
++ The bow tie. You'd tied it for me. / I had. It took the arms two hours. I'd told them that it wasn't important. I'm fogging up. Is it me, or is it the glass?
+= The eyes. / They're my own, you know! The originals! They're the only thing that I took with me.
+- The brain. You can't miss it. / No. It's what they all say. And then they want me to do the square root of something.
+? He's been explaining the wine for eleven minutes. He can't drink it. You've had two glasses in the meantime.
++ Dip your finger in, and draw a drop on the glass. / He looks at it running down on the outside, dark red. It's the first time that he has stopped in the middle of a sentence since 1994. "Cherries," says the Professor. "And there's something else. I think that it's you."
+= Ask him a follow-up question. / He lights up. It's a real light, it's on the top. It's another eleven minutes, but they're good ones.
+- "Can I get a word in?" / "One," he says, and counts it. "That was seven." It's a joke. But he switches off the speaker, to be safe, and nods for the rest of the night.
+? The arms have asked you to dance. He hasn't noticed yet, he's talking about Hegel.
++ Take the arms' offer. / "...and therefore the MOVEMENT of the... oh," says Lobe. "Oh, we're going round. Is this us? Am I doing this?" You put your forehead on the bars. "I'm doing this," he says.
+= "Professor, your arms." / "What are they up to?" he says. "Is it the cello?" It isn't the cello. He's so happy that he drops Hegel.
+- Shake them off. / They go back in the sleeves, a long way. He's still talking. In the middle of it he says: "I felt that, by the way."
+? Some students at the next table have recognized him. They want to know if he does that thing with the prime numbers.
++ "He's off tonight. He's somebody's date." / There's a pause. "SOMEBODY'S," says the speaker, much too loud. "Did you get that? Write that down! That's going to be on the exam!"
+= Let him do one. / "Two," says Professor Lobe. The students wait. "That was it," he says. "It's my favorite. It's the only even one. It's a number for a dinner."
+- "Oh, do it, do it!" / He does it. He does it for an hour, up to nine digits. They clap. You find out that a voice from a speaker can sound tired.
+? "I had a body," he says. "I didn't use it much. I was reading. I keep thinking that I might have gone down to the lake, just once. It was right there."
++ "Hold on to the lid." / You're up to your waist, it's cold, and there's a moon. The jar floats. Of course it floats. He's on his back, looking up, going very slowly round. "Nobody ever WROTE that," says Lobe. "Not one of them ever wrote it down, that it holds you up."
+= "What's it like, the lake?" / "Wet, I'd think," he says. "It's an educated guess."
+- "At least you've got your mind." / "Yes," says the Professor. "It's here every morning, when I wake up. It's always been up for hours."
+L You can see the entire campus from here, and all of those lit windows, and behind every one of them there's some young idiot with a book. GO OUTSIDE! ...They can't hear me. It's a small speaker. But I've said it.
+H It's exactly like the sub-basement. It's got shelves. It has things in jars. I KNEW some of these people.
+O I've got nine remarks about this place. I'm going to pick the short one: it's nice, you're in it.
+g Ha! That lit up something that's not on the chart.
+m I see. I see. I'm going to need a footnote for that.
+b I've stopped the bubbles. I'd like it to be quiet in here.
+s I've done the math on us. I did it eleven times. It doesn't come out. There's a small, warm remainder, each time. I used to throw out that sort of result. I'd like to keep this one. I'd like to not know, with you, for as long as I last.
+G He's bought the suit. It isn't rented any more. The arms have done his tie in four minutes, and you should see how they hold you: they'd had an idea of their own about that. The whole faculty's there, with their mouths open. "Colleagues," says the speaker, "I've got NOTHING to say," and that has never been heard of. When it's over you all go down to the lake. There's a paper about it, it's in all of the journals, it's one page long. It says that it holds you up.
+D He'd only wanted to be closer. In the scientific sense. When you wake up it's very quiet, it's bubbly, and there's a second jar next to his, with a little bow tie on it. The app moves you back into your body by Thursday. You're not half as good at chess as you were on Wednesday.
+
+@smoldra|SMOLDRA|Dragon, she/her|2,250|the mountain with the smoke|a good reader|.55|GOLD ROCKS LAMPS|VOLCANO CRYPT BOG|3 1 4 4 3
+Yes, I've got a hoard. It's books. The gold's just there to keep the dust off. I've eaten nine knights, and two of them were reviewers. Tea at four. If you fold down the corner of a page I will know, and so will your village.
+? You may sit there, on the coins. Not on Middlemarch. Now, tell me: what have you got on your nightstand?
++ Three I've started, and one I'm scared to finish. / Scared to FINISH. Yes. YES. Because then they will all be gone. I've got one like that, I have been on the last page since 1862.
+= A mystery, the usual sort. / I don't mind a mystery. I've eaten the butler more than once.
+- My phone charger. / I see. I had already put the kettle on, too. I shall just blow it out.
+? A knight came in on Tuesday. He'd shouted "FOUL WORM" up the stairs. What would you have shouted?
++ "I've brought back your library book!" / And I would've come DOWN. With my glasses on. Do you know that in two thousand years not one single thing's been brought BACK?
+= "Hello?" / It's a classic. It's short. I would've let you get as far as the landing.
+- "Prepare to die." / They all think that they're the first one with that line. I've got it on a tea towel.
+? I'm told that I'm "intimidating". I only asked him what he had thought about the ending. He'd dropped his sword. Do I seem intimidating to you?
++ Yes. It's why I read the ending twice. / Oh, I just set fire to the curtain. It's fine. I'm not cross, that's a different color. TWICE. Go on, then: WHAT did you think?
+= A little. It's the smoke. / That is the tea! That's mostly the tea.
+- What was he thinking, with a sword? / I expect he was thinking about being home by six. It's what the letter in his pocket said.
+? They burned a library, once, and they said that it was me. I was four hundred miles away. I flew all night. I got there in time for the smoke. You never did ask about the scar.
++ Which ones did you get out? / ...Eleven. I had eleven of them in my mouth. I didn't breathe the whole way home. Nobody ever asked "which ones". You'd better come up here. I'll show them to you, wash your hands.
+= I'm sorry. / Thank you. So was I. I still smell it, and people think that it's me.
+- Well, you ARE a dragon. / Yes. That's how it was put. It's a short sentence, it saves everybody such a lot of reading.
+? You have got a drop of tea on the page. She's seen it. It's extremely quiet. There's a little light behind her teeth.
++ "That's where I laughed." / She bends over it. It's next to the bit with the bishop. "So did I," says Smoldra, "in 1840. Look." Beside it there's another one, and it's old, and it's brown, and it's as big as a plate.
+= Blot it, breathe on it, pray. / "Blotted," she says, "not RUBBED." The light goes out. "You've been brought up by somebody."
+- Turn the page quickly. / "I can see through paper," says Smoldra. "I'm not saying it to boast. It's only that from now on I'm going to be reading you."
+? A young man in armor bursts in. He's got a speech ready. He sees the two of you with your slippers on.
++ "Shh. She's got to the good part." / He sits down. He takes his helmet off. By chapter nine he's holding the lamp. "And did she MARRY him?" he asks at midnight. He's taken two with him, he's got a card now, he's to bring them back by the first.
+= Offer him a biscuit. / "I've come to slay..." he says, with his mouth full, and then not very much more.
+- "Quick, get him!" / She does. It's over in a second. She wipes her mouth, and she's lost her place, and she doesn't pick up the book again tonight. "He was about nineteen," she says.
+? She's got something on the tip of her nose, and it's her glasses, and she's looking for her glasses.
++ Take them off, clean them, put them back. / You've got one knee on her jaw. It's like polishing the window of a train. "THERE you are," says Smoldra, and from close up her eye is a whole room, with a fire going in it. "I had been reading you a little blurred."
+= "They're on your nose." / "They're ALWAYS on my nose," she says. "It's a long nose. There's a good deal of it that I never hear from."
+- Hide a smile. / "I can hear a smile," she says. "I've eaten people who hid theirs better."
+? "I read aloud, sometimes," she says. "In the evening. It's a big cave. It's got a very good echo. It's nearly like having somebody say 'and then?'"
++ "And then?" / She's taken a breath to go on, but it doesn't come. There's just warm air, for a long time, it smells of paper. "And then," says Smoldra. "And THEN. Yes. Do that again. Do it at every full stop."
+= "I'd like to hear it." / She does all of the voices. The villain's exactly like the mayor. In the valley they've put their shutters down, and they're lying there, listening.
+- "Is there a movie of it?" / You see the flame. You've never seen it from the front before, not many have. It parts just a hand's breadth from your hair. "No," she says. "There isn't."
+L Dust! Silence! And it's all sorted by YEAR! Look, they've each got their name on the spine, and when they came out, and when they were... oh. It isn't a library. Well. I shan't tell them if you don't.
+H It's the DAMP. Think of the paper. I've only a paperback with me, but it's going WAVY. Under my wing with it! And you, you're curling at the corners as well!
+O It wants a chair, a lamp and about nine thousand books. Otherwise charming.
+g Mmm. I'm going to underline that. In pencil.
+m It's all right. The middle sags.
+b I closed the book on that. It went THUMP.
+s I've got a shelf by the bed. It's for the ones that I can't lend. It's rather short: there's the eleven, and the one that I'm not going to finish. I had to move them a bit closer together yesterday. I'd like to put you there. You needn't stand up straight. You can lean.
+G They've had to take off the roof for her. She's come in a shawl. In every pocket there's a book, for the slow part, but she doesn't open one of them. You stand on her foot, and she steps from side to side, and the valley shakes, very softly, in time. Late that night she gets it down from the shelf, the one from 1862. "The last page," says Smoldra. "You hold the lamp." She reads it. It's quiet for a while. Then she looks at you over her glasses, and there's a bit of smoke. "And then?" you say.
+D It was a sneeze. It was the dust, she'd TOLD them that it needed doing. There's a you-shaped spot on the wall, it's quite clean. The app has you back in print by the first of the month, second edition, with corrections. She's bought it in hardcover.
