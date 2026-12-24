@@ -265,10 +265,18 @@ ready.then(async ok => {
       const press = q => slotPage.querySelector(q).click(), where = () => slotNow('ring3').join(), home = where();
       go('pointerdown', 0, 0); go('pointermove', 1.1, 0.7); go('pointerup', 1.1, 0.7, { buttons: 0 }); const r = slotEls.ring3.getBoundingClientRect(), d = $('doll').getBoundingClientRect();
       check(`a slot can be dragged, the ring stays in it (${where()})`, where() === '9,2.25' && Math.abs(r.left - d.left - 9 * cell) < 1 && Math.abs(r.top - d.top - 2.25 * cell) < 1 && S.gear.ring3 && !held && JSON.parse(localStorage.getItem(SLOTS_KEY)).length === 1);
-      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); check('arrow keys nudge it', where() === '8.95,2.25'); press('[data-undo]'); press('[data-undo]'); check('undo', where() === home && !Object.keys(slotEdits).length);
-      go('pointerdown', 0, 0); go('pointermove', 90, 90); go('pointerup', 90, 90, { buttons: 0 }); check('it cannot leave the doll', where() === '11,5.8');
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); check('arrow keys nudge it', where() === '8.75,2.25'); press('[data-undo]'); press('[data-undo]');
+      {
+        const off = [], pull = (s, dx, dy) => { const b = slotEls[s].getBoundingClientRect(), p = (t, x, y, n) => slotEls[s].dispatchEvent(new PointerEvent(t, { clientX: b.left + b.width / 2 + x * cell, clientY: b.top + b.height / 2 + y * cell, bubbles: true, cancelable: true, button: 0, buttons: n, pointerId: 1 })); p('pointerdown', 0, 0, 1); p('pointermove', dx, dy, 1); p('pointerup', dx, dy, 0); };
+        const lined = v => Math.abs(v / SL.snap - Math.round(v / SL.snap)) < 1e-6;
+        for (const snap of ['0.25', '0.5', '1']) for (const s in SLOTS) for (const [dx, dy] of [[0.2, 0], [-0.2, 0], [0, 0.2], [0, 3], [9, 9]]) { press(`[data-snap="${snap}"]`); pull(s, dx, dy); if (!slotNow(s).every(lined)) off.push(`${s} ${slotNow(s)} at ${snap}`); press('[data-fresh]'); }
+        SL.sel = 'ring8'; press('[data-snap="0.25"]'); dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' })); const up = slotNow('ring8').join(); press('[data-snap="0.05"]'); press('[data-fresh]'); pull('ring8', 0.2, 0); const free = slotNow('ring8').join();
+        check(`every slot lands on the grid, also those that start beside it (${up}, free ${free})` + (off.length ? ': ' + off.slice(0, 6) : ''), !off.length && up === '8,5.75' && free === '8.2,5.8');
+        press('[data-fresh]'); press('[data-snap="0.25"]'); SL.undo = []; SL.sel = 'ring3';
+      } check('undo', where() === home && !Object.keys(slotEdits).length);
+      go('pointerdown', 0, 0); go('pointermove', 90, 90); go('pointerup', 90, 90, { buttons: 0 }); check('it cannot leave the doll', where() === '11,5.75');
       let text = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); press('[data-every]'); delete navigator.clipboard;
-      check('Copy gives every slot', text.split('\n').length === Object.keys(SLOTS).length + 1 && text.includes('\nring3 11,5.8\n') && text.includes('\nweapon 0,1.5\n'));
+      check('Copy gives every slot', text.split('\n').length === Object.keys(SLOTS).length + 1 && text.includes('\nring3 11,5.75\n') && text.includes('\nweapon 0,1.5\n'));
       slotEls.ring3.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: slotEls.ring3.getBoundingClientRect().left + 5, clientY: slotEls.ring3.getBoundingClientRect().top + 5 })); check('right click puts it back and leaves the ring on', where() === home && S.gear.ring3);
       toggleDev(false); drawSlots(); go('pointerdown', 0, 0); check('with the panel closed the ring comes off as usual', held && !S.gear.ring3 && !$('doll').classList.contains('moving'));
       held = null; dragFrom = null; S.gear = old; devGo('fonts'); grown(); showBag(); showHero();

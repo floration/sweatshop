@@ -5658,7 +5658,7 @@ const slotHome = s => [SLOTS[s][2], SLOTS[s][3]], slotNow = s => slotEdits[s] ||
 const slotName = s => SLOTS[s][0] + (/\d+$/.exec(s) || [''])[0].replace(/^/, ' ').trimEnd();
 // Saved with the place the slot had back then: once that changes in gear.js the old edit is worth nothing.
 try { for (const [s, x, y, hx, hy] of JSON.parse(localStorage.getItem(SLOTS_KEY)) || []) if (SLOTS[s] && slotHome(s).join() === [hx, hy].join() && Number.isFinite(x) && Number.isFinite(y)) slotEdits[s] = [x, y]; } catch {}
-slotPage.innerHTML = `<p>Drag the slots in the inventory. The arrow keys move the last one a little (Shift for more), right click puts one back. It stays like this in your browser.</p>
+slotPage.innerHTML = `<p>Drag the slots in the inventory. The arrow keys move the last one a step (Shift for more), right click puts one back. It stays like this in your browser.</p>
   <div class="caps"><button data-snap="0.05">Free</button><button data-snap="0.25">Snap to 1/4 cell</button><button data-snap="0.5">1/2 cell</button><button data-snap="1">Whole cell</button></div>
   <div class="caps"><button data-undo>Undo</button><button data-fresh>Reset all</button><button data-every>Copy positions</button></div>
   <p data-say></p>`;
@@ -5689,6 +5689,8 @@ function moveSlot(s, x, y) {     // stays on the doll
   if (to.join() === slotHome(s).join()) delete slotEdits[s]; else slotEdits[s] = to;
   saveSlots(); drawSlots();
 }
+// The closest grid line, wherever it was before. The doll is 6.8 cells high, so at its edge that is the last line that still fits.
+const onGrid = (v, most) => clamp(Math.round(v / SL.snap), 0, Math.floor(most / SL.snap + 1e-6)) * SL.snap;
 const slotUnder = e => SL.sel && inside(e, slotEls[SL.sel]) ? SL.sel : slotAt(e);
 // These come before the game's own handlers. An item in the hand can still be put on.
 $('doll').addEventListener('pointerdown', e => {
@@ -5711,8 +5713,7 @@ function dragSlot(e) {
   if (!(e.buttons & 1)) { SL.drag = null; return; }
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (!d.kept) { if (Math.hypot(dx, dy) < 3) return; d.kept = true; keepSlots(); }
-  const near = v => Math.round(v / SL.snap) * SL.snap;
-  moveSlot(d.s, near(d.from[0] + dx / cell), near(d.from[1] + dy / cell));
+  moveSlot(d.s, onGrid(d.from[0] + dx / cell, DOLL_W - SLOTS[d.s][4]), onGrid(d.from[1] + dy / cell, DOLL_H - SLOTS[d.s][5]));
 }
 addEventListener('pointermove', dragSlot);
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { SL.drag = null; });
@@ -5735,9 +5736,11 @@ addEventListener('keydown', e => {
   const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!way || !slotsOpen() || !SL.sel || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   e.preventDefault();
-  const [x, y] = slotNow(SL.sel), k = e.shiftKey ? 0.5 : 0.05;
+  const k = e.shiftKey ? Math.max(0.5, SL.snap) : SL.snap, size = [DOLL_W - SLOTS[SL.sel][4], DOLL_H - SLOTS[SL.sel][5]];
+  // to the next grid line that way, so one that starts between two lines lands on one
+  const to = slotNow(SL.sel).map((v, i) => !way[i] ? v : onGrid(way[i] > 0 ? Math.floor(v / SL.snap + 1e-6) * SL.snap + k : Math.ceil(v / SL.snap - 1e-6) * SL.snap - k, size[i]));
   if (!e.repeat) keepSlots();
-  moveSlot(SL.sel, x + way[0] * k, y + way[1] * k);
+  moveSlot(SL.sel, ...to);
 });
 drawSlots();
 
