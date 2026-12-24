@@ -1,8 +1,12 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
-layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 lp; layout(location=3) flat in vec4 c; layout(location=4) flat in vec4 misc; layout(location=5) flat in vec2 fl;
+layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 lp; layout(location=3) in vec4 c; layout(location=4) flat in vec4 misc; layout(location=5) flat in vec2 fl;
 layout(location=0) out vec4 o;
+float lump(vec3 p) {   // smooth noise in the clay's own space
+    vec3 i = floor(p), f = p - i; f = f*f*(3.0 - 2.0*f); ivec3 k = ivec3(i) + 4096; float s = 0.0;
+    for (int q = 0; q < 8; q++) { ivec3 e = ivec3(q & 1, (q >> 1) & 1, q >> 2); vec3 w = mix(1.0 - f, f, vec3(e)); s += hash(k + e)*w.x*w.y*w.z; }
+    return s; }
 void main() {
     float d = length(rel); vec3 N = normalize(n);
     ivec3 t = ivec3(floor(lp*misc.z)) + 4096, t2 = ivec3(floor(lp*misc.z*0.31)) + 4096;
@@ -30,6 +34,16 @@ void main() {
         float h = vnoise(w*0.5 + vec2(tt*0.22, tt*0.09), 256, 7)*0.62 + vnoise(w*1.5 - vec2(tt*0.15, -tt*0.3), 512, 8)*0.38;
         vec3 lav = mix(vec3(0.6, 0.07, 0.01), vec3(1.5, 0.6, 0.1), smoothstep(0.38, 0.72, h)); lav = mix(lav, vec3(1.9, 1.35, 0.45), smoothstep(0.78, 0.92, h)); lav = mix(lav, vec3(0.09, 0.03, 0.02), smoothstep(0.34, 0.22, h) * 0.85);
         o = vec4(mix(lav, skyCol(rel/d), fogAmt(rel, 1.0) * 0.7), 1); return; }
+    if (fl.x > 0.15 && fl.x < 0.5) {   // clay: the soldiers. Thumb dents bend the light, and on the living a few of them move 8 times a second, like a model touched between frames
+        float gl = clamp((fl.x*127.0 - 24.0)/36.0, 0.0, 1.0), tick = misc.y > 0.0 ? mod(floor(v.cam.w*8.0), 64.0)*7.0 : 0.0; vec3 p = lp*34.0, p2 = lp*24.0 + tick;
+        vec3 dent = vec3(lump(p), lump(p.yzx + 40.0), lump(p.zxy + 90.0)) - 0.5, boil = vec3(lump(p2), lump(p2.yzx + 40.0), lump(p2.zxy + 90.0)) - 0.5;
+        N = normalize(N + dent*0.75 + boil*0.22); float m = lump(lp*70.0), dl = daylight(N); vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42));
+        vec3 q = c.rgb*(0.86 + 0.32*m)*dl + c.rgb*lights(rel, N)*4.0;
+        q += (0.02 + 0.10*gl)*max(dl, 0.0)*pow(max(dot(reflect(-V_, N), L), 0.0), mix(5.0, 22.0, gl)) + c.rgb*0.30*pow(1.0 - max(dot(N, V_), 0.0), 3.0);   // the shine on rubber, a faint soft edge
+        if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));
+        if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));
+        if (room()) q = (q*1.15 + c.rgb*0.35)*roomTint();
+        o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (glow && misc.y > 0.0) {   // eyes: misc.y is 1 + the player's colour slot
         const vec3 EC[8] = vec3[](vec3(1,0,0), vec3(0,1,0.8), vec3(0,1,0), vec3(1,0,1), vec3(1,1,0), vec3(0,0.15,1), vec3(1,0.5,0), vec3(0.55,0,1));
         int k = int(misc.y + 0.5) - 1; vec3 ec = (k >= 0 && k < 8) ? EC[k] : vec3(1.0,0.16,0.10);

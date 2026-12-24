@@ -21,6 +21,7 @@ enum MeshId {
     M_PYLON, M_WIRE, M_ISLAND, M_RAMP, M_CRYSTAL, M_DRONE, M_ROTOR, M_SKULL, M_BONE, M_TOWER, M_LAUNCHER, M_SKI, M_WSKULL, M_SPIKE, M_CROWN, M_LAVA, M_GRATE, M_RPG, M_ROCKET,
     M_CAR_FLAT, M_CAR_BOX, M_CAR_TANK, M_CAR_GOND, M_CAR_HOP, M_CRATE, M_BAT, M_CACTUS, M_TPOLE,
     M_SEDAN, M_HATCH, M_LAMP, M_BALLOON, M_KNIFE, M_MOON, M_SMG, M_GLOVE, M_SNOWBALL,
+    M_FIST, M_PALM, M_BOOT, M_VARM2,   // more of the clay soldier: a closed hand, an open one, the foot, and in first person the hand under a barrel
     M_COUNT
 };
 

@@ -1,25 +1,20 @@
 // scene.h - turns game state into a FrameDesc: posing bodies, tracers, glow, culling.
 #pragma once
 #include "ui.h"
-#include "game.h"
+#include "pose.h"
 
 static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eyes, float texel, float sway) { Inst i = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, heat }, { barrel, eyes, texel, sway } }; return i; }
 #include <algorithm>
 static float g_ropeGap = .05f;   // metres between the rope's beads (settings)
-static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * s; }
+static const vec3 HAND = { 1.25f, 1.25f, 1.25f };   // your own hands are lit a little brighter than other people's
 // Where something is from the eye, as the picture sees it: the ski run tilted back down the hill, the potark cube's nearest copy.
 static int g_shotsOf = -1;   // panoptik: the one player whose shots are drawn (you, or whoever you're watching)
 static int g_hideWho = -1;  // the body the camera is inside (spectating through someone's eyes); -1: your own
-static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static float g_fogStart = 0;
+static float g_cubeL = 0; static bool g_billTrees = false; static float g_fogStart = 0;
 static vec3 g_copyOff = { 0, 0, 0 };   // potark: which copy of the cube is being drawn
-static bool g_gl = false;              // towers: everybody carries the grenade launcher
-static bool g_rpg = false;             // skiibal: everybody carries a rocket launcher
-static bool g_bat = false;             // freight: everybody carries a baseball bat
 static bool g_desert = false;          // freight: the desert sliding past the train
-static bool g_knife = false;           // poplot: everybody throws knives
 static bool g_lot = false;             // poplot: the parking lot's lamps, balloons and knives
-static bool g_fist = false; static int g_handWho = 0;   // punchbowl: floating boxing gloves, and the toxic pool; whose hands the first-person view shows
-static bool g_cage = false;           // panoptik: the white room, laser cages, empty hands
+static int g_handWho = 0;              // whose hands the first-person view shows
 static vec3 playerCol_(int i);
 static float g_hot = 0;             // punchbowl's sudden death: how hot the gloves glow, 0..1
 static Inst gloveInst(const Xf& m, int who) { return makeInst(m, mix(playerCol_(who) * .8f + V(.12f, .12f, .12f), playerCol_(who) * .7f + V(.95f, .42f, .10f), g_hot), .3f, 0, g_hot > .02f ? -5.0f - g_hot : -2.0f, 30, 0); }
@@ -40,50 +35,6 @@ static vec3 vrel(vec3 p, vec3 cam) {
 }
 static inline vec3 tiltv(vec3 d) { d.y -= g_tilt * d.z; return d; }
 
-// Two-bone reach: elbow or knee position for a limb from a toward c, bending toward pole.
-static vec3 bend(vec3 a, vec3& c, float l1, float l2, vec3 pole) { vec3 d = c - a; float L = len(d), mx = (l1 + l2) * 0.999f; vec3 u = norm(d); if (L > mx) { c = a + u * mx; L = mx; } L = tmax(L, fabsf(l1 - l2) + .01f); float x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = sqrtf(tmax(0.0f, l1 * l1 - x * x)); vec3 p = norm(pole - u * dot(pole, u)); return a + u * x + p * h; }
-static Xf limb(vec3 a, vec3 b, vec3 front) { Xf m; m.y = norm(a - b); m.x = norm(cross(m.y, -front)); m.z = cross(m.x, m.y); m.t = a; return m; }
-
-struct Pose { Xf part[14]; int mesh[14]; int n; vec3 eyeL, eyeR, eyeFwd, muzzle, foot[2]; void add(int m, const Xf& x) { if (n < 14) { mesh[n] = m; part[n++] = x; } } };
-
-static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
-    o.n = 0; float s = p.stanceF, c1 = clampf(s, 0, 1), pr = clampf(s - 1, 0, 1), prone = pr * pr * (3 - 2 * pr); Xf R = xfLook(p.pos, p.yaw, 0); vec3 f = dirFrom(p.yaw, 0);
-    vec3 up5 = V(0, .5f, 0);
-    if (prone > 0) { vec3 bk = p.pos - f * 1.4f, fw = p.pos + f * .3f; float sl = atan2f(w.below(fw + up5) - w.below(bk + up5), 1.7f) * prone; if (!w.isl.empty()) sl = 0; R.z = rotAxis(R.z, R.x, sl); R.y = rotAxis(R.y, R.x, sl); R.t.y = lerpf(p.pos.y, tmax(w.below(p.pos + up5), p.pos.y - .3f), prone); }
-    if (fall > 0) { vec3 d = p.deathDir, ax = norm(cross(V(0, 1, 0), d)); vec3 q = p.pos + d * 1.5f; float sl = clampf(atan2f(w.below(q + up5) - p.pos.y, 1.5f), -.5f, .5f), an = (PI * .5f - sl) * fall * (1 - prone); R.x = rotAxis(R.x, ax, an); R.y = rotAxis(R.y, ax, an); R.z = rotAxis(R.z, ax, an); R.t.y += .13f * fall * (1 - prone) - .05f * fall * prone; }
-    bool onSkis = p.skiing && fall <= 0; Xf RF = R; if (onSkis && g_tilt > 0) RF = xfLook(p.pos, p.skiYaw, 0);   // on skis the feet go where the skis point, side by side, no stride
-    float sp = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * (1 - fall) * (onSkis ? 0.0f : 1.0f), stride = clampf(sp * .12f, 0, .46f) * (1 - prone * .6f), run = smooth(4.6f, 6.2f, sp) * (1 - prone), bob = fabsf(sinf(p.phase)) * .035f * tmin(1.0f, sp / 3);
-    vec3 vl = V(dot(p.vel, R.x), 0, dot(p.vel, R.z)); float vn = len(vl); vl = vn > .05f ? vl * (1 / vn) : V(0, 0, -1);
-    vec3 pel = mix(mix(V(0, .92f, .02f), V(0, .50f, .12f), c1), V(0, .15f, .74f), prone); pel.y += bob * (1 - prone); vec3 up = norm(mix(mix(V(0, 1, -.10f - run * .25f), V(0, 1, -.30f), c1), V(0, .20f, -1), prone)); if (fall > 0) up = norm(mix(up, V(0.12f, 1, 0.10f), fall * (1 - prone)));
-    float tw = -.45f * (1 - fall) * (p.weapon == W_RIFLE ? 1.0f : .15f) * (1 - prone * .7f);   // bladed toward the target
-    Xf T; T.y = up; T.x = norm(V(cosf(tw), 0, sinf(tw)) - up * dot(V(cosf(tw), 0, sinf(tw)), up)); T.z = cross(T.x, T.y); T.t = pel + up * .06f; Xf P = T; P.t = pel; P.x = V(1, 0, 0); P.z = norm(cross(P.x, P.y)); P.x = cross(P.y, P.z); Xf TW = mul(R, T), PW = mul(R, P); o.add(M_PELVIS, PW); o.add(M_TORSO, TW); o.add(M_CLOAK, TW);
-    Xf H = xfLook(mul(TW, V(0, .54f, 0)), p.yaw, p.pitch * .9f); if (fall > 0) { H = TW; H.t = mul(TW, V(0, .54f, 0)); H.x = rotAxis(H.x, TW.y, .6f * fall); H.z = rotAxis(H.z, TW.y, .6f * fall); } o.add(M_HEAD, H); o.eyeL = mul(H, V(-.041f, .118f, -.175f)); o.eyeR = mul(H, V(.041f, .118f, -.175f)); o.eyeFwd = -H.z;
-    for (int k = 0; k < 2; k++) {
-        float sd = k ? 1.0f : -1.0f, ph = p.phase + k * PI; vec3 hip = mul(PW, V(sd * .095f, -.04f, 0)); vec3 ft = V(sd * .12f, .03f, .02f) + vl * (cosf(ph) * stride) + V(0, tmax(0.0f, -sinf(ph)) * (.10f + run * .22f) * tmin(1.0f, sp * .6f), 0); vec3 cr = V(sd * .15f, .03f, k ? .30f : -.24f) + vl * (cosf(ph) * stride * .6f); vec3 pn = V(sd * (.17f + .05f * sinf(p.phase) * tmin(1.0f, sp)), .07f, 1.55f + .08f * sd * sinf(p.phase) * tmin(1.0f, sp)); ft = mix(mix(ft, cr, c1), pn, prone); if (fall > 0) ft = mix(ft, V(sd * .2f, .05f, sd * .12f), fall * (1 - prone));
-        vec3 fw = mul(onSkis ? RF : R, ft); if (fall <= 0 && prone < .5f && p.grounded) { float g = w.below(fw + up5) - p.pos.y; if (fabsf(g) < .45f) fw.y += g * (1 - prone); } vec3 pole = rot(R, mix(V(sd * .15f, .1f, -1), V(sd * .6f, -.4f, -.3f), prone)); vec3 kn = bend(hip, fw, .43f, .44f, pole); vec3 ff = rot(R, mix(V(0, 0, -1), V(sd * .3f, -1, 0), prone)); o.add(M_THIGH, limb(hip, kn, ff)); o.add(M_SHIN, limb(kn, fw, ff)); o.foot[k] = fw;
-    }
-    vec3 look = dirFrom(p.yaw, p.pitch); Xf G = xfLook(V(0, 0, 0), p.yaw, p.pitch); bool rifle = p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; vec3 sh = H.t + G.x * .085f - V(0, .045f, 0); float down = run * .75f + (p.reloadT > 0 ? .35f : 0) + (1 - clampf(1 - p.switchT * 2, 0, 1)) * .5f;
-    vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : H.t + look * (.50f - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
-    if (!rifle) { G.x = rotAxis(G.x, G.z, 0); } G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f));
-    if (g_bat && fall <= 0) {   // freight: the bat rests up over the right shoulder; a swing sweeps it flat across the front, right to left
-        float s = p.kickAnim > 0 ? 1 - p.kickAnim : 0, e = s * s * (3 - 2 * s); vec3 bx = R.x, by = V(0, 1, 0), bz = R.z;   // body axes: right, up, back
-        vec3 rest = norm(by * .85f + bz * .45f + bx * .15f), mid = norm(bz * -1.0f + by * .1f), endD = norm(bx * -1.0f + bz * -.25f - by * .15f);
-        vec3 d = p.kickAnim > 0 ? (e < .5f ? norm(mix(rest, mid, e * 2)) : norm(mix(mid, endD, e * 2 - 1))) : rest;
-        vec3 gp2 = p.kickAnim > 0 ? mix(sh + bx * .12f - V(0, .2f, 0), H.t + look * .35f - bx * .15f - V(0, .3f, 0), e) : sh + bx * .1f - V(0, .22f, 0) + look * .12f;
-        Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
-        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(B, V(0, 0, k ? -.02f : -.12f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
-        return; }
-    if (g_cage) {   // panoptik: no weapon at all. The arms hang, swing with the stride and come out for balance off the ground
-        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f, sw = sinf(p.phase + (k ? 0 : PI)) * tmin(1.0f, sp * .2f), air = p.grounded || p.remote ? 0.0f : 1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(TW, V(sd * (.30f + .22f * air), -.06f + .28f * air + .05f * fabsf(sw), -.10f - .22f * sw)); if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f));
-            vec3 pole = rot(R, V(sd * .5f, -.2f, 1)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
-        return; }
-    if (g_fist && fall <= 0) {   // punchbowl: empty hands up in a boxer's guard (the glove floats on its own); a punch throws the right one out
-        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(TW, k ? mix(V(.15f, .40f, -.30f), V(.08f, .44f, -.56f), p.kickAnim) : V(-.13f, .42f, -.34f)) + V(0, .12f * p.guardF, 0);   /* the arms come up with a block */ vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
-        return; }
-    if ((g_knife || p.weapon == W_KNIFE) && fall <= 0) { if (p.kickAnim < .55f) { Xf K = G; scaleXf(K, 1.3f); K.t = G.t + G.z * .02f; o.add(M_KNIFE, K); } } else   // poplot: a knife in the fist (gone for a moment after each throw)
-    o.add(g_bat ? M_BAT : g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL, G);
-    for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h; if (fall > 0) h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f)); else if (rifle) h = mul(G, k ? V(.0f, -.07f, .03f) : V(-.01f, -.035f, -.27f + (p.boltT > 0 && p.boltT < .6f ? .0f : 0))); else h = mul(G, k ? V(.01f, -.07f, .05f) : V(-.025f, -.075f, .045f)); if (fall <= 0 && k && rifle && p.boltT > .15f && p.boltT < .7f) h = mul(G, V(.08f, .03f, .05f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 e = bend(a, h, .28f, .30f, pole); vec3 fr = look; o.add(M_UARM, limb(a, e, fr)); o.add(M_LARM, limb(e, h, fr)); }
-}
 
 struct Scene {
     float fogCpu(const ViewDesc& v, float d, float k) { return v.thermal ? expf(-powf(d / (FOG_THERMAL * WORLD / 512), 6)) : expf(-powf(tmax(0.0f, d - g_fogStart) / (g_fogD * k), 1.7f)); }
@@ -113,11 +64,15 @@ struct Scene {
         if (eyes > 0 && col >= 0) eyes = 1.0f + col;
         const ViewDesc& v = f.view[vi]; vec3 s = V(0, -sink, 0), P[RAG_N]; for (int i = 0; i < RAG_N; i++) P[i] = r.p[i] + s; vec3 rel = vrel(P[0], v.cam); float far_ = vi ? 250.0f : g_far; if (len(rel) > far_ || !visible(v, rel, 2.2f)) return;
         vec3 up = norm(P[1] - P[0]), sx = P[12] - P[9], x = sx - up * dot(sx, up); x = len(x) > 1e-4f ? norm(x) : norm(cross(up, V(0, 0, 1))); vec3 z = cross(x, up), fwd = -z;
-        Pose o; o.n = 0; Xf T = { x, up, z, P[0] + up * .06f }, Pl = { x, up, z, P[0] }; o.add(M_PELVIS, Pl); o.add(M_TORSO, T); o.add(M_CLOAK, T);
+        Pose o; o.n = 0; Xf T = { x, up, z, P[0] + up * .06f }, Pl = { x, up, z, P[0] }; o.add(M_PELVIS, Pl); o.add(M_TORSO, T); coatTail(o, -1, Pl, .10f); coatTail(o, 1, Pl, .04f);
         vec3 hy = norm(P[2] - P[1]), hx = x - hy * dot(x, hy); hx = len(hx) > 1e-4f ? norm(hx) : x; Xf H = { hx, hy, cross(hx, hy), P[1] }; o.add(M_HEAD, H);
-        o.add(M_THIGH, limb(P[3], P[4], fwd)); o.add(M_SHIN, limb(P[4], P[5], fwd)); o.add(M_THIGH, limb(P[6], P[7], fwd)); o.add(M_SHIN, limb(P[7], P[8], fwd));
-        o.add(M_UARM, limb(P[9], P[10], fwd)); o.add(M_LARM, limb(P[10], P[11], fwd)); o.add(M_UARM, limb(P[12], P[13], fwd)); o.add(M_LARM, limb(P[13], P[14], fwd));
+        hangLeg(o, -1, P[3], P[4], P[5], fwd, .45f); hangLeg(o, 1, P[6], P[7], P[8], fwd, .30f); hangArm(o, -1, P[9], P[10], P[11], fwd); hangArm(o, 1, P[12], P[13], P[14], fwd);
         for (int i = 0; i < o.n; i++) f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), heat, pheat * heat, eyes, 21.0f, 0));
+    }
+    void gib(FrameDesc& f, int vi, const Gib& q, vec3 mid) {   // one torn-off piece round its middle. A forearm still has its hand on, a shin its boot
+        float L = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0; Xf m = q.m; m.t = mid + m.y * (L * .5f);
+        auto put = [&](int mesh, const Xf& x) { f.inst[vi][mesh].push_back(makeInst(x, V(1, 1, 1), tmax(0.0f, 1 - q.age / 25), 0, 0, 21, 0)); };
+        put(q.mesh, m); if (q.mesh == M_LARM) { m.t = m.t - m.y * FOREARM; put(M_PALM, m); } else if (q.mesh == M_SHIN) { m.t = m.t - m.y * .44f; pitchXf(m, -.4f); put(M_BOOT, m); }
     }
     void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1, int col = -2) {
         if (col == -2) col = who; float eyesV = eyes > 0 && col >= 0 ? 1.0f + col : eyes; vec3 ec = g_ctfOn ? (col == 2 ? V(0, 1, 0) : V(1, 0, 0)) : playerCol(col);   /* ctf: col is already a colour slot */
@@ -143,15 +98,15 @@ struct Scene {
             float a = 2 * PI * i / 8 + .2f; vec3 rad = V(cosf(a), 0, sinf(a)), d = rad * -1.0f;   // d: feet to head, toward the middle
             float s = .5f - .5f * cosf(t * SPD[i] + i * 1.7f); vec3 pc = gy(C + rad * 2.4f, .13f), ec = playerCol(i);
             Xf T; T.y = d; T.z = V(0, -1, 0); T.x = cross(T.y, T.z); T.t = pc + d * .06f; Xf PW = T; PW.t = pc;
-            Pose o; o.n = 0; o.add(M_PELVIS, PW); o.add(M_TORSO, T); o.add(M_CLOAK, T);
+            Pose o; o.n = 0; o.add(M_PELVIS, PW); o.add(M_TORSO, T); coatTail(o, -1, PW, .25f); coatTail(o, 1, PW, .25f);
             Xf H = T; H.t = mul(T, V(0, .54f, 0)); float roll = .3f * sinf(t * SPD[i] * .41f + i * 2.3f); H.x = rotAxis(H.x, H.y, roll); H.z = rotAxis(H.z, H.y, roll); o.add(M_HEAD, H);
-            vec3 eye[2] = { mul(H, V(-.041f, .118f, -.175f)), mul(H, V(.041f, .118f, -.175f)) };
+            vec3 eye[2] = { mul(H, V(-.042f, .118f, -.178f)), mul(H, V(.042f, .118f, -.178f)) };
             for (int k = 0; k < 2; k++) {
                 float sd = k ? 1.0f : -1.0f; vec3 lat = T.x * sd;
                 vec3 hip = mul(PW, V(sd * .095f, -.04f, 0)); float ph = lerpf(.06f, .44f, s); vec3 ft = gy(hip + (rad * cosf(ph) + lat * sinf(ph)) * .86f, .08f);   // legs open and shut
-                vec3 kn = bend(hip, ft, .43f, .44f, up); o.add(M_THIGH, limb(hip, kn, up)); o.add(M_SHIN, limb(kn, ft, up));
-                vec3 sh = mul(T, V(sd * .215f, .42f, 0)); float th = lerpf(.25f, 2.8f, s); vec3 hd = gy(sh + (rad * cosf(th) + lat * sinf(th)) * .55f, .09f);   // arms sweep from the hips to over the head
-                vec3 el = bend(sh, hd, .28f, .30f, up); o.add(M_UARM, limb(sh, el, up)); o.add(M_LARM, limb(el, hd, up));
+                vec3 kn = bend(hip, ft, .43f, .44f, up); hangLeg(o, sd, hip, kn, ft, up, .25f);
+                vec3 sh = mul(T, V(sd * .215f, .42f, 0)); float th = lerpf(.25f, 2.8f, s); vec3 hd = gy(sh + (rad * cosf(th) + lat * sinf(th)) * .50f, .09f);   // arms sweep from the hips to over the head
+                vec3 el = bend(sh, hd, .28f, FOREARM, up); hangArm(o, sd, sh, el, hd, up);
                 // the angel pressed into the snow: the fans the arms and legs have swept
                 vec3 sc = V(.30f, .34f, .46f) * .2f; for (int q = 0; q < 6; q++) { float a0 = lerpf(.25f, 2.8f, q / 6.0f), a1 = lerpf(.25f, 2.8f, (q + 1) / 6.0f); vec3 b = gy(sh, .015f);
                     tri(f.fx[0], vrel(b, v.cam), vrel(gy(sh + (rad * cosf(a0) + lat * sinf(a0)) * .62f, .015f), v.cam), vrel(gy(sh + (rad * cosf(a1) + lat * sinf(a1)) * .62f, .015f), v.cam), sc, sc, sc, .2f, .2f, .2f); }
@@ -292,7 +247,7 @@ struct Scene {
         }
     }
     void world(FrameDesc& f, Game& g, bool hideMe, float scopeZoomTan) {
-        (void)scopeZoomTan; if (g_tilt > 0) skiTrails(f, g);
+        (void)scopeZoomTan; g_poseT = f.time; if (g_tilt > 0) skiTrails(f, g);
         for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
             const ViewDesc& v = f.view[vi]; float far_ = vi ? 250.0f : g_far - 4;
             const World& W = g.world; bool frost = W.map == MAP_FROST; float tN = f.time;
@@ -457,8 +412,7 @@ struct Scene {
                     continue; }
                 Xf m = xfLook(V(0, 0, 0), q.age * 9, q.age * 7); scaleXf(m, .11f); m.t = v.cam + r; f.inst[vi][M_ROCK0].push_back(makeInst(m, V(.35f, .33f, .3f), .9f, 0, 0, 40, 0));
                 if (!vi) disc(f.fx[0], v, r, tmax(.06f, d * v.ty / (H_ * .5f) * 1.2f), 0, playerCol(q.owner) * (1.4f * fogCpu(v, d, 2.5f) * (fmodf(q.age * 10, 1) < .5f ? 1.0f : .4f)), 0); }
-            for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, v.cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; float L = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0;
-                Xf m = q.m; m.t = q.p + m.y * (L * .5f) - V(0, smooth(34, 40, q.age) * .3f, 0); f.inst[vi][q.mesh].push_back(makeInst(m, V(1, 1, 1), tmax(0.0f, 1 - q.age / 25), 0, 0, 21, 0)); }
+            for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, v.cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; gib(f, vi, q, q.p - V(0, smooth(34, 40, q.age) * .3f, 0)); }
 
             // tracers: a hot head, a cooling tail, and a line of smoke that hangs there long enough to give you away
             for (size_t i = 0; i < g.bullets.size(); i++) {
@@ -488,7 +442,7 @@ struct Scene {
 
     // POTARK: the cube and everything in it, drawn again in every copy of the cube around you. Only the real one can hit you.
     void cubeWorld(FrameDesc& f, Game& g, bool hideMe) {
-        const ViewDesc& v = f.view[0]; float L = g.cubeL, far_ = g_fogD * 2.6f; int n = (int)T(T_P_COPIES); vec3 cam = v.cam;
+        const ViewDesc& v = f.view[0]; float L = g.cubeL, far_ = g_fogD * 2.6f; g_poseT = f.time; int n = (int)T(T_P_COPIES); vec3 cam = v.cam;
         auto copies = [&](vec3 rel, float rad, auto fn) { for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -n; z <= n; z++) { vec3 r = rel + V(x * L, y * L, z * L); float d = len(r); if (d > far_ + rad || !visible(v, r, rad)) continue; fn(r, d); } };
         for (size_t i = 0; i < g.orbs.size(); i++) { const Orb& o = g.orbs[i]; copies(vrel(o.c, cam), o.r * 1.2f, [&](vec3 r, float) { Xf m = xfLook(V(0, 0, 0), o.yaw, 0); scaleXf(m, o.r); m.t = cam + r; f.inst[0][o.mesh].push_back(makeInst(m, o.tint, 0, 0, 0, 2.5f * o.r, 0)); }); }
         if (g_moon) {   // moons: no lattice, a field of stars far off instead, the same every round
@@ -505,9 +459,9 @@ struct Scene {
                 vec3 fw = dirFrom(p.yaw, 0), rt = V(cosf(p.yaw), 0, sinf(p.yaw)), upb = V(0, 1, 0);
                 if (g_moon) {   // stood on its moon: posed upright at the origin, then turned onto the body's own axes
                     upb = p.upV; rt = p.ori.x; fw = cross(upb, rt); Xf B; B.x = rt; B.y = upb; B.z = -fw; B.t = cam + r - upb * .9f;
-                    Player q = p; q.pos = V(0, 0, 0); q.yaw = 0; q.pitch = asinf(clampf(dot(-p.ori.z, upb), -1, 1)); q.grounded = false; q.vel = V(dot(p.vel, rt), 0, dot(p.vel, B.z)); if (!p.grounded) q.vel = V(0, 0, 0);
+                    Player q = p; q.pos = V(0, 0, 0); q.yaw = 0; q.pitch = asinf(clampf(dot(-p.ori.z, upb), -1, 1)); q.grounded = false; q.vel = V(dot(p.vel, rt), dot(p.vel, upb), dot(p.vel, B.z)); q.leanV = V(dot(p.leanV, rt), 0, dot(p.leanV, B.z)); if (!p.grounded) q.vel = q.leanV = V(0, q.vel.y, 0);
                     g_bodyXf = B; g_bodyXfOn = true; g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0); g_bodyXfOn = false;
-                } else { Player q = p; q.pos = cam + r - V(0, .9f, 0); q.grounded = false; q.vel = V(0, 0, 0); g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0); }
+                } else { Player q = p; q.pos = cam + r - V(0, .9f, 0); q.grounded = false; q.vel = q.leanV = V(0, 0, 0); q.airF = 1; g_copyOff = off; body(f, 0, g.world, q, 0, 1, 1, (x | y | z) ? -1 : i, i); g_copyOff = V(0, 0, 0); }
                 {   // the jetpack: two nozzles on the back between the shoulder blades, each with a glow and a flame blown out opposite the thrust
                     float e = fogCpu(v, d, 1.6f), px = d * v.ty / (H_ * .5f), th = len(p.thrustV), fl = (g_moon ? .05f : .2f) + th, ft; { static u32 fk; fk++; ft = ((fk * 2654435761u) >> 16 & 255) / 255.0f; }   // flicker
                     vec3 back = r - upb * .9f + upb * 1.18f - fw * .24f;
@@ -517,8 +471,7 @@ struct Scene {
                         float L = .18f + .55f * th * (.8f + .4f * ft);
                         streak(f.fx[0], nz, nz + out * L, tmax(.03f, px * .9f) * (.8f + .4f * ft), tmax(.01f, px * .3f), V(1.4f, .9f, .5f) * (e * fl), V(.9f, .25f, .05f) * (e * fl * .3f)); } } } }
         for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; if (!c.rag.on) continue; Rag rr = c.rag; vec3 sh = cam + vrel(rr.p[0], cam) - rr.p[0]; for (int k = 0; k < RAG_N; k++) rr.p[k] = rr.p[k] + sh; ragBody(f, 0, rr, 0, tmax(0.0f, 1 - c.age / 30), c.pl.heat, c.age < .25f ? 1.0f : 0, c.who); }
-        for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; float Lg = q.mesh == M_UARM ? .28f : q.mesh == M_LARM ? .34f : q.mesh == M_THIGH ? .43f : q.mesh == M_SHIN ? .46f : 0;
-            Xf m = q.m; m.t = cam + rel + m.y * (Lg * .5f); f.inst[0][q.mesh].push_back(makeInst(m, V(1, 1, 1), tmax(0.0f, 1 - q.age / 25), 0, 0, 21, 0)); }
+        for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; gib(f, 0, q, cam + rel); }
         for (size_t i = 0; i < g.rails.size(); i++) { const Rail& rl = g.rails[i]; vec3 a = vrel(rl.a, cam); float t = rl.age / .9f, fade_ = (1 - t) * (1 - t); vec3 pc = playerCol(rl.owner);
             int segs = tmax(1, (int)(rl.len / 6)); for (int s = 0; s < segs; s++) { vec3 p0 = a + rl.d * (rl.len * s / segs), p1 = a + rl.d * (rl.len * (s + 1) / segs); float d0 = len(p0), d1 = len(p1); if (d0 < .3f && d1 < .3f) continue;
                 float e0 = fogCpu(v, d0, 2.5f) * fade_, e1 = fogCpu(v, d1, 2.5f) * fade_, w0 = tmax(.03f, d0 * v.ty / (H_ * .5f) * .9f) + t * .25f, w1 = tmax(.03f, d1 * v.ty / (H_ * .5f) * .9f) + t * .25f;
@@ -531,6 +484,8 @@ struct Scene {
             if (p.add > 0) disc(f.fx[0], v, r, s, 2, p.col * al, 0); else disc(f.fx[0], v, r, s, 0, p.col * al, al); }
     }
 
+    // first person: a hand closed round a bar that runs through h along `axis` (toward the thumb), the elbow somewhere toward `elbow`. Camera space, like everything in hands()
+    static Xf grip(vec3 h, vec3 axis, vec3 elbow, float side) { Xf A; A.t = h; A.y = norm(axis); vec3 b = elbow - h; A.z = norm(b - A.y * dot(b, A.y)); A.x = cross(A.y, A.z) * side; return A; }
     void hands(FrameDesc& f, const Player& p, vec3 cam, float bobT, float bobA, float lagY, float lagP, float aimF, bool side) {
         if (g_cage) return;   // panoptik: nothing in your hands, nothing in the way
         if (g_fist) {   // punchbowl: your glove hovering at your right, or up in front of you when you block. Out on a punch, it's in the world instead
@@ -539,28 +494,28 @@ struct Scene {
         if (g_bat) {   // freight: the bat in your hands. At rest it's up past your right ear; a swing whips it out in front and across to the left
             const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam };
             float s = p.kickAnim > 0 ? 1 - p.kickAnim : 0, e = s * s * (3 - 2 * s); bool sw = p.kickAnim > 0;
-            vec3 rest = norm(V(.3f, 1, .5f)), mid = norm(V(.05f, .12f, -1)), endD = norm(V(-1, -.12f, -.3f));   // camera space: x right, y up, -z ahead
+            vec3 rest = norm(V(.42f, 1, .08f)), mid = norm(V(.05f, .12f, -1)), endD = norm(V(-1, -.12f, -.3f));   // camera space: x right, y up, -z ahead
             vec3 d = sw ? (e < .5f ? norm(mix(rest, mid, e * 2)) : norm(mix(mid, endD, e * 2 - 1))) : rest;
-            vec3 o = sw ? (e < .5f ? mix(V(.28f, -.36f, -.38f), V(.12f, -.26f, -.42f), e * 2) : mix(V(.12f, -.26f, -.42f), V(-.22f, -.3f, -.36f), e * 2 - 1)) : V(.28f, -.36f, -.38f);
+            vec3 o = sw ? (e < .5f ? mix(V(.34f, -.40f, -.56f), V(.12f, -.26f, -.46f), e * 2) : mix(V(.12f, -.26f, -.46f), V(-.22f, -.3f, -.40f), e * 2 - 1)) : V(.34f, -.40f, -.56f);
             o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f;
             Xf G; G.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); G.y = norm(cross(G.z, ref)); G.x = cross(G.y, G.z); G.t = o; Xf Wb = mul(C, G);
             f.inst[2][M_BAT].push_back(makeInst(Wb, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0));
-            for (int k = 0; k < 2; k++) { vec3 h = mul(G, V(0, -.02f, k ? .0f : -.11f)); Xf A = xfLook(h, k ? -.35f : .55f, k ? .42f : .38f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0)); }
+            for (int k = 0; k < 2; k++) f.inst[2][M_VARM].push_back(makeInst(mul(C, grip(mul(G, V(0, 0, k ? -.05f : -.145f)), d + V(0, 0, .45f), V(k ? .42f : -.20f, -.60f, .30f), k ? 1.0f : -1.0f)), HAND, 1, 0, 0, 60, 0));
             return; }
         if (g_knife || p.weapon == W_KNIFE) {   // poplot: a throwing knife in the right fist, blade up. A throw whips the arm through; the next knife comes up from below
             const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; float s = p.kickAnim; vec3 rest = V(.21f, -.22f, -.40f);
             vec3 o; bool show = true; if (s > .55f) { float e = (1 - s) / .45f; o = mix(V(.12f, -.12f, -.62f), V(.02f, -.42f, -.48f), e); show = false; } else { float e = 1 - s / .55f; e = e * e * (3 - 2 * e); o = mix(V(.25f, -.62f, -.30f), rest, e); }
             o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f;
-            vec3 d = norm(V(-.06f, .42f, -1)); Xf G; G.z = d * -1.0f; vec3 ref = V(0, 1, 0); G.x = norm(cross(ref, G.z)); G.y = cross(G.z, G.x); G.t = o;
+            vec3 d = norm(V(-.24f, 1, -.20f)); Xf G; G.z = d * -1.0f; vec3 ref = V(0, 1, 0); G.x = norm(cross(ref, G.z)); G.y = cross(G.z, G.x); G.t = o;
             if (show) f.inst[2][M_KNIFE].push_back(makeInst(mul(C, G), V(1.6f, 1.6f, 1.6f), 0, 0, 0, 70, 0));
-            vec3 h = mul(G, V(0, -.01f, -.04f)); Xf A = xfLook(h, -.35f, .42f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0));
+            f.inst[2][M_VARM].push_back(makeInst(mul(C, grip(mul(G, V(0, 0, -.05f)), d + V(0, 0, .50f), V(.34f, -.62f, .40f), 1)), HAND, 1, 0, 0, 60, 0));
             return; }
         if (p.weapon == W_PISTOL && !g_rpg && !g_gl) return;   // the pistol is the 2D glock sprite, drawn over the HUD in main.cpp
         float scopeF = aimF * aimF * (3 - 2 * aimF); lagY *= 1 - .85f * scopeF; lagP *= 1 - .85f * scopeF; float kz = 1 - .6f * scopeF;
-        const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
+        const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = g_rpg || g_gl || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
         vec3 o = rifle ? mix(V(.200f, -.255f, -.46f), side ? V(.225f, -.215f, -.42f) : V(0, -.128f, -.40f), scopeF) : mix(V(.125f, -.180f, -.52f), V(0, -.0675f, -.43f), scopeF); o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f - sw * .25f - rl * .09f; o.z += p.kickAnim * p.kickAnim * (rifle ? .11f : .075f); o.y += p.kickAnim * p.kickAnim * (rifle || p.weapon == W_MP5 ? .01f : .03f);
         Xf G = xfLook(o, .03f * (1 - scopeF) * (rifle ? -1.0f : -1.0f) + lagY * .8f + rl * .35f, (rifle ? .015f : .01f) * (1 - scopeF) + p.kickAnim * p.kickAnim * (rifle ? .12f : p.weapon == W_MP5 ? .05f : .42f) * kz - sw * .9f - rl * .25f + lagP * .5f); float roll = rl * .5f + (rifle && p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) * .14f : 0); G.x = rotAxis(G.x, G.z, roll); G.y = rotAxis(G.y, G.z, roll); Xf W = mul(C, G);
-        f.inst[2][g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL].push_back(makeInst(W, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0)); vec3 rh = rifle ? V(.004f, -.075f, .03f) : V(.004f, -.06f, .035f), lh = rifle ? V(-.01f, -.045f, -.40f) : p.weapon == W_MP5 ? V(-.01f, -.03f, -.22f) : V(-.022f, -.075f, .03f); if (rifle && p.boltT > .12f && p.boltT < .7f) rh = mix(rh, V(.085f, .03f, .03f + .07f * sinf((p.boltT - .12f) / .58f * PI)), smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT))); if (rl > .3f) lh = lh + V(0, -.12f, .22f) * rl;
-        for (int k = 0; k < 2; k++) { vec3 h = mul(G, k ? rh : lh); Xf A = xfLook(h, k ? -.35f : (rifle ? .62f : .55f), k ? .42f : .38f); f.inst[2][M_VARM].push_back(makeInst(mul(C, A), V(1.25f, 1.25f, 1.25f), 1, 0, 0, 60, 0)); }
+        f.inst[2][g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL].push_back(makeInst(W, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0)); vec3 rh = rifle ? V(.004f, -.075f, .03f) : V(.004f, -.06f, .035f), lh = g_rpg || p.weapon == W_ROCKET ? V(0, .020f, -.44f) : g_gl || p.weapon == W_RAIL ? V(0, .010f, -.46f) : rifle ? V(0, .012f, -.40f) : p.weapon == W_MP5 ? V(0, .020f, -.225f) : V(-.022f, -.075f, .03f); if (rifle && p.boltT > .12f && p.boltT < .7f) rh = mix(rh, V(.085f, .03f, .03f + .07f * sinf((p.boltT - .12f) / .58f * PI)), smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT))); if (rl > .3f) lh = lh + V(0, -.12f, .22f) * rl;
+        for (int k = 0; k < 2; k++) { vec3 h = mul(G, k ? rh : lh); Xf A = xfLook(h, k ? -.35f : (rifle ? .62f : .55f), k ? .42f : .38f + .45f * rl); /* reloading, the elbow drops, so the end of the sleeve stays out of sight */ f.inst[2][k ? M_VARM : M_VARM2].push_back(makeInst(mul(C, A), HAND, 1, 0, 0, 60, 0)); }
     }
 };

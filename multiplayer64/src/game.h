@@ -67,6 +67,7 @@ struct Player {
     bool used, bot, alive, remote; char name[16]; vec3 pos, vel; float yaw, pitch, stanceF; int stance, weapon; bool scoped, aiming, grounded;   // scoped: rifle glass; aiming: pistol sights
    
     int ammo[W_COUNT]; float nextFire, reloadT, switchT, heat; int kills, deaths; float respawnT, phase, stepAcc, kickAnim, boltT; float swayT, breath; bool holding;
+    float airF, landF, fallV; vec3 leanV;                                // the body's animation: off the ground 0..1, knees giving after a landing 0..1, how fast it was falling, the speed it leans by
     float deadT; vec3 deathDir; float bornT; Brain b; Snap snaps[12]; int snapN; double clock; bool clockOk; bool fireLatch;
     float hp, calmT, hookCd, rope, wireT, acidT, skiT; bool hooked, skiing, hazSent; vec3 anchor;
     bool flying, reeling; float hookFly, hookDist, hookHeld, dashCd, bloom;   // flying: the hook is still on its way out   // hp only matters to hazards: a bullet still kills outright
@@ -365,6 +366,12 @@ struct Game {
         if (p.pos.y <= fl + 0.001f || (was && p.vel.y <= 0 && p.pos.y < fl + 0.35f) || (was && p.skiing && p.pos.y < fl + 0.07f)) { if (!was && p.vel.y < -4) { sound(S_THUD, p.pos, .5f, 6); if (i == me) shake = .3f; } p.pos.y = fl; p.vel.y = 0; p.grounded = true; } else p.grounded = false;
         p.pos = canon(p.pos); anim(i, dt);
     }
+    void bodyTick(Player& p, float dt) {   // what the pose needs to remember: the air, the landing, the lean. Only for the picture
+        bool on = p.grounded || mode == MODE_POTARK || (p.remote && mode != MODE_MOON && p.pos.y - world.below(p.pos + V(0, .5f, 0)) < .12f); float vy = mode == MODE_MOON ? dot(p.vel, p.upV) : p.vel.y;
+        if (on && p.airF > .5f && p.fallV < -2.5f) p.landF = tmax(p.landF, clampf(-p.fallV / 11, .25f, 1)); p.fallV = on ? 0.0f : tmin(vy, p.fallV);
+        p.airF = damp(p.airF, on ? 0.0f : 1.0f, on ? 20.0f : 9.0f, dt); p.landF = damp(p.landF, 0, 7, dt); p.leanV = mix(p.vel, p.leanV, expf(-7 * dt));
+        if (mode == MODE_MOON && p.grounded) { float s = len(p.vel); p.phase += (s > 5 ? 5 + (s - 5) * .45f : s) * dt * lerpf(3.3f, 1.9f, smooth(1.5f, 6, s)); }   // anim() is for the flat games
+    }
     void anim(int i, float dt) {   // shared by local and remote bodies
         Player& p = pl[i]; float s = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z); if (spacey()) return;
         bool onGround = p.grounded || (p.remote && p.pos.y - world.below(p.pos + V(0, .5f, 0)) < .35f);
@@ -373,7 +380,7 @@ struct Game {
                 for (int k = 0; k < 2; k++) { Part q = {}; float sd = (k ? .16f : -.16f) + rnd(-.06f, .06f); q.p = p.pos + side * sd + back * rnd(0, .3f) + V(0, .06f, 0); q.v = back * (s * rnd(.08f, .2f)) + side * (sd * rnd(2, 5)) + V(0, rnd(.3f, .9f) + s * .03f, 0);
                     q.life = rnd(.7f, 1.4f) + s * .02f; q.size = rnd(.07f, .12f); q.grow = rnd(.5f, .9f) + s * .03f; q.grav = .6f; float sh = rnd(.85f, 1.15f); q.col = (mode == MODE_SKI ? V(.80f, .84f, .90f) : V(.27f, .23f, .19f)) * sh; if (mode == MODE_SKI) q.v = untilt(q.v); q.a = 1; q.heat = .03f; q.chunky = true; parts.push_back(q); } }
         } else p.skiT = 0;
-        if (p.skiing || (!p.grounded && p.hooked)) s = 0; p.heat = tmax(0.0f, p.heat - dt * 0.07f); p.bloom = tmax(0.0f, p.bloom - dt * 1.2f); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 5); p.boltT = tmax(0.0f, p.boltT - dt); p.phase += (s > 5 ? 5 + (s - 5) * .45f : s) * dt * (p.stanceF > 1.3f ? 3.0f : lerpf(1.9f, 2.6f, tmin(1.0f, p.stanceF)));   // fast runners lengthen their stride instead of pedalling
+        if (p.skiing || (!p.grounded && p.hooked)) s = 0; p.heat = tmax(0.0f, p.heat - dt * 0.07f); p.bloom = tmax(0.0f, p.bloom - dt * 1.2f); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 5); p.boltT = tmax(0.0f, p.boltT - dt); p.phase += (s > 5 ? 5 + (s - 5) * .45f : s) * dt * (p.stanceF > 1.3f ? 3.0f : lerpf(lerpf(3.3f, 1.9f, smooth(1.5f, 6, s)), 3.6f, tmin(1.0f, p.stanceF)));   // fast runners lengthen their stride instead of pedalling
         if (p.grounded || p.remote) p.stepAcc += s * dt; float stride = s > 5 ? 2.2f : 1.5f; if (p.stepAcc > stride) { p.stepAcc = 0; float g = s > 5 ? 0.75f : p.stanceF > 0.5f ? 0.12f : 0.36f; if (i == me) { if (au) au->ui(S_STEP0 + (rnd32(g_rng) % 3), g * 0.3f, rnd(.85f, 1.15f)); } else sound(S_STEP0 + (rnd32(g_rng) % 3), p.pos, g, 5, rnd(.85f, 1.15f)); }
     }
     bool findHook(vec3 o, vec3 d, vec3& pt) const {   // straight ahead first, then a widening cone, so a near miss still bites
@@ -647,6 +654,7 @@ struct Game {
             if (local && mode != MODE_MURK) { p.swayT += dt; if (mode == MODE_SKI) skiLocal(i, *local, dt); else if (mode == MODE_TOWER) towerLocal(i, *local, dt); else if (mode == MODE_TRAIN) trainLocal(i, *local, dt); else if (mode == MODE_LOT) lotLocal(i, *local, dt); else if (mode == MODE_MOON) moonLocal(i, *local, dt); else if (mode == MODE_FIST) fistMove(i, *local, dt); else if (mode == MODE_CAGE) cageLocal(i, *local, dt); else cubeLocal(i, *local, dt); continue; }
             if (local) { p.swayT += dt; bool hold = p.scoped && local->sprint; p.holding = hold && p.breath > 0; p.breath = clampf(p.breath + (p.holding ? -dt / 4.5f : dt / 5), 0, 1); move(i, *local, dt); bool trig = local->fire && !p.fireLatch; if (!local->fire) p.fireLatch = false; if (trig) { p.fireLatch = true; vec3 sw = V(0, 0, 0); if (p.scoped) sw = swayOf(p); float y = p.yaw, pt = p.pitch; p.yaw += sw.x; p.pitch += sw.y; bool f = tryFire(i, 0); p.yaw = y; p.pitch = pt; if (f) { recoil += WPN[p.weapon].kick * (p.stanceF > 1.5f ? .55f : p.stanceF > .5f ? .8f : 1.0f); recoilYaw += WPN[p.weapon].kick * rnd(-.35f, .35f); shake = tmax(shake, p.weapon == W_RIFLE ? .7f : .6f); } } }
         }
+        for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) bodyTick(pl[i], dt);
         if (mode == MODE_MURK) stepHazards(dt); else { envFlash = tmax(0.0f, envFlash - dt * 4.5f); hurt = tmax(0.0f, hurt - dt * .8f); statik = 0; zap = 0; rainAmt = 0; }
         stepRound(dt); suddenStep(dt); stepRails(dt); stepGrens(dt); if (ctf) ctfStep(dt);
         if (mode == MODE_TOWER && rstate == RS_PLAY) for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive && mine(i) && pl[i].pos.y < world.height(pl[i].pos.x, pl[i].pos.z) + .3f) hurtMine(i, 1000, C_LAVA);   // in the lava: with a jetpack, falling off isn't the end until you touch it

@@ -140,6 +140,9 @@ In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
 All nine games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+The body is a hazmat soldier sculpted in clay: hood, gas mask with two glowing lenses, filter can, tanks,
+gauntlets, a torn coat tail, about 5,000 triangles. He's animated on twos like claymation (twelve poses to a stride):
+walking, running, leaning, jumping, landing, crouching, crawling, breathing, with his hands on what he holds.
 
 CONTROLS
 --------
@@ -216,8 +219,12 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
-src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK (if obj\autotest exists, build.bat also plays it with bots,
-windowless, and saves pictures and results in obj/), src/sudden.inl is sudden death (and spires' jetpacks), and src/tune.h is the debug panel's table.
+src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
+debug panel's table and src/pose.h is how the soldier moves.
+The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
+only need Blender to change him: make a file obj\clay.req and run build.bat.
+Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
+(panoptik with bots, no window), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running

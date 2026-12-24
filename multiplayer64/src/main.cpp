@@ -344,7 +344,7 @@ static void ctfLoadoutPanel(Ui& u, int k, float W, float H) {
     for (int c = 0; c < CL_COUNT; c++) { float tx = x0 + 6 * k + c * tw; bool on = c == g_ldSel; u.rect(tx + k, ty, tw - 2 * k, 11.0f * k, on ? PH : C(.05f, .16f, .07f, 1)); u.textf(tx + tw / 2, ty + 2 * k, on ? C(0, .08f, .02f, 1) : PH, k, 1, "%d %s", c + 1, CLASS_NAME[c]); }
     float vx = x0 + 6 * k, vy = ty + 15 * k, vw = floorf(pw * .38f), vh = y0 + ph - 18 * k - vy;   // the turntable viewport
     u.rect(vx, vy, vw, vh, C(0, .02f, .01f, 1)); u.rect(vx, vy, vw, (float)k, DIM); u.rect(vx, vy + vh - k, vw, (float)k, DIM); u.rect(vx, vy, (float)k, vh, DIM); u.rect(vx + vw - k, vy, (float)k, vh, DIM);
-    {   Player q = G.my(); q.pos = V(0, 0, 0); q.vel = V(0, 0, 0); q.yaw = t * .9f; q.pitch = 0; q.stanceF = 0; q.skiing = false; q.grounded = false; q.hooked = false; q.phase = 0; q.kickAnim = 0; q.reloadT = 0; q.switchT = 0; q.boltT = 0; q.weapon = CL_PRIM[g_ldSel]; q.alive = true;
+    {   Player q = G.my(); q.pos = V(0, 0, 0); q.vel = V(0, 0, 0); q.yaw = t * .9f; q.pitch = 0; q.stanceF = 0; q.skiing = false; q.grounded = false; q.hooked = false; q.phase = 0; q.kickAnim = 0; q.reloadT = 0; q.switchT = 0; q.boltT = 0; q.airF = q.landF = 0; q.leanV = V(0, 0, 0); q.weapon = CL_PRIM[g_ldSel]; q.alive = true;
         Pose o; poseSoldier(G.world, q, 0, o);
         float cxv = vx + vw / 2, cyv = vy + vh * .52f, s = vh / 2.35f, ct = cosf(.22f), st = sinf(.22f), D = 7; vec3 L = norm(V(-.5f, .8f, .6f));
         for (int r = 0; r < 24; r++) { float a = r * PI / 12 + t * .9f; float px = cosf(a) * .55f, pz = sinf(a) * .55f; float y1 = -.95f * ct - pz * st, z1 = -.95f * st + pz * ct, f = D / (D - z1); u.rect(floorf(cxv + px * s * f), floorf(cyv - y1 * s * f), (float)k, (float)k, DIM); }   // the turntable ring
@@ -506,6 +506,32 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
 static void buildView(ViewDesc& v, vec3 cam, float yaw, float pitch, float roll, float tx, float ty, bool th) { v.cam = cam; Xf m = xfLook(cam, yaw, pitch); v.f = -m.z; v.r = rotAxis(m.x, v.f, roll); v.u = rotAxis(m.y, v.f, roll); v.tx = tx; v.ty = ty; v.zn = th ? .25f : .05f; v.zf = 400; v.thermal = th; }
 static void oriView(ViewDesc& v, vec3 cam, const Xf& o, float tx, float ty) { v.cam = cam; v.f = norm(-o.z); v.r = norm(o.x); v.u = norm(o.y); v.tx = tx; v.ty = ty; v.zn = .05f; v.zf = 400; v.thermal = false; }
 
+// --posetest: contact sheets of the soldier in a white room, one page every few frames: every weapon, the walk and the run pose by pose,
+// jumps, landings, crouching, lying, dead, the hands from close up, and what you see of yourself. False after the last page
+static bool posePage(int pg, float tx, float ty) {
+    F.map = 8; F.noTerrain = false; F.palette = cfg.palette + 10; F.death = 0; g_far = 80; g_fogD = 60; g_fogStart = 10; F.fogStart = 10; g_tilt = 0; g_poseT = 3.3f + pg; vec3 C0 = V(256, G.world.height(256, 256), 256); int at = 0;
+    enum { K_RIFLE, K_SMG, K_PISTOL, K_KNIFE, K_GL, K_RPG, K_BAT, K_EMPTY, K_FIST, KITS };
+    auto kit = [&](Player& p, int k) { static const int W[KITS] = { W_RIFLE, W_MP5, W_PISTOL, W_KNIFE, W_RAIL, W_ROCKET, W_PISTOL, W_PISTOL, W_PISTOL }; p.weapon = W[k]; g_bat = k == K_BAT; g_cage = k == K_EMPTY; g_fist = k == K_FIST; };
+    auto man = [&](float x, float z, float yaw, int k) { Player p = G.pl[0]; p.used = p.alive = p.grounded = true; p.pos = C0 + V(x, 0, z); p.vel = p.leanV = V(0, 0, 0); p.yaw = yaw; p.pitch = 0; p.stanceF = p.phase = p.kickAnim = p.reloadT = p.switchT = p.boltT = p.airF = p.landF = p.guardF = 0; p.skiing = p.hooked = p.jet = false; kit(p, k); return p; };
+    auto put = [&](const Player& p, float fall = 0) { S.body(F, 0, G.world, p, fall, 1, fall > 0 ? 0.0f : 1.0f, -1, at++ % 8); };
+    auto run = [&](Player& p, float fwd, float side, float ph) { vec3 f = dirFrom(p.yaw, 0), r = V(cosf(p.yaw), 0, sinf(p.yaw)); p.vel = p.leanV = f * fwd + r * side; p.phase = ph * 2 * PI; };
+    auto look = [&](vec3 from, vec3 to, float zoom) { vec3 d = to - from; buildView(F.view[0], C0 + from, yawOf(V(d.x, 0, d.z)), atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)), 0, tx * zoom, ty * zoom, false); F.view[1] = F.view[0]; };
+    if (pg < 4) { static const float Y[4] = { 0, .8f, PI * .5f, PI }; look(V(0, 1.5f, -7.4f), V(0, .85f, 0), .62f); for (int k = 0; k < KITS; k++) put(man((4 - k) * 1.05f, 0, Y[pg], k)); }
+    else if (pg < 8) {   // the walk and the run, side on, then from the front
+        bool rn = pg & 1, front = pg > 5; look(V(0, 1.3f, -7.4f), V(0, .85f, 0), .62f); for (int k = 0; k < 8; k++) { Player p = man((3.5f - k) * 1.2f, 0, front ? .5f : PI * .5f, front && k > 3 ? K_EMPTY : k & 1 && front ? K_BAT : rn ? K_RIFLE : K_EMPTY); run(p, rn ? 9.0f : 1.8f, 0, k / 8.0f); put(p); } }
+    else if (pg == 8) {   // off the ground and back: up, down, landing hard, landing, sideways, backwards, a jetpack, floating
+        look(V(0, 1.6f, -7.4f), V(0, 1.1f, 0), .62f); for (int k = 0; k < 8; k++) { Player p = man((3.5f - k) * 1.2f, 0, k & 1 ? .7f : PI * .5f, k == 4 ? K_SMG : k & 1 ? K_EMPTY : K_RIFLE);
+            if (k < 2 || k > 5) { p.grounded = false; p.airF = 1; p.pos.y += .5f; p.vel = V(-3, k == 0 ? 6.0f : k == 1 ? -8.0f : 0.0f, 0); p.leanV = p.vel; p.jet = k == 6; } else if (k < 4) p.landF = k == 2 ? 1.0f : .5f; else if (k == 4) run(p, 0, 5, .2f); else run(p, -3, 0, .3f); put(p); } }
+    else if (pg == 9) {   // crouched, creeping, lying, dead
+        look(V(0, 3.4f, -6.4f), V(0, .35f, 0), .62f); for (int k = 0; k < 7; k++) { Player p = man((3 - k) * 1.4f, k & 1 ? 1.2f : -.4f, k == 0 ? PI * .5f : .5f, k == 1 ? K_SMG : k == 4 ? K_PISTOL : K_RIFLE); p.stanceF = k < 3 ? 1.0f : k < 5 ? 2.0f : 0.0f; if (k == 2) run(p, 1.5f, 0, .1f); p.deathDir = k == 5 ? V(1, 0, .2f) : V(-.6f, 0, 1); put(p, k > 4 ? 1.0f : 0.0f); } }
+    else if (pg < 10 + KITS * 2) { int k = (pg - 10) / 2; bool o = pg & 1; put(man(0, 0, 0, k)); look(o ? V(1.1f, 1.55f, -.75f) : V(-1.0f, 1.45f, -.95f), V(0, 1.26f, -.28f), .62f); }   // what they hold, from both sides
+    else if (pg == 10 + KITS * 2) { put(man(0, 0, 0, K_EMPTY)); look(V(-.45f, 1.62f, -.95f), V(0, 1.52f, 0), .55f); }
+    else if (pg == 11 + KITS * 2) { put(man(0, 0, 0, K_EMPTY)); look(V(-.9f, 1.5f, 1.3f), V(0, 1.0f, 0), .8f); }
+    else if (pg < 12 + KITS * 2 + 6) { static const int K6[6] = { K_RIFLE, K_SMG, K_KNIFE, K_GL, K_RPG, K_BAT }; look(V(0, 1.6f, 0), V(0, 1.5f, -4), 1); Player p = man(0, 0, 0, K6[pg - 12 - KITS * 2]); S.hands(F, p, F.view[0].cam, 0, 0, 0, 0, 0, false); }
+    else return false;
+    g_bat = g_cage = g_fist = false; return true;
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; char lp[MAX_PATH + 32]; int argc = __argc; char** argv = __argv; auto arg = [&](const char* n) { for (int i = 1; i < argc; i++) if (!strcmp(argv[i], n)) return i; return 0; }; auto val = [&](const char* n, const char* d) { int i = arg(n); return i && i + 1 < argc ? (const char*)argv[i + 1] : d; };
     snprintf(lp, sizeof lp, "%s%s", g_dir, val("--log", "multiplayer64.log")); g_log = fopen(lp, "w"); g_quiet = arg("--quiet") != 0; WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); g_rng = (u32)GetTickCount() | 1; G.bal.build();
@@ -520,8 +546,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     typedef BOOL(WINAPI* DpiFn)(HANDLE); HMODULE u32dll = GetModuleHandleA("user32.dll"); DpiFn dpi = (DpiFn)(void*)GetProcAddress(u32dll, "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4); timeBeginPeriod(1);
     WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "multiplayer64"; RegisterClassExA(&wc); RECT r = { 0, 0, ww, wh }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(0, "multiplayer64", "MULTIPLAYER64", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); const bool hidden = arg("--hidden") != 0;   /* self-test pictures: the window is never shown, and never touches the mouse */ if (hidden) { cfg.fullscreen = 0; g_focus = false; G.cageGod = true; } else ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true);
-    R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } G.au = &A; G.menuWorld(); snprintf(G.myName, 16, "%s", cfg.name);
-    G.autoplay = arg("--auto") != 0; int maxFrames = atoi(val("--frames", "0")); float maxSecs = (float)atof(val("--seconds", "0")); int shotEvery = atoi(val("--shotevery", "0")); const char* shot = val("--shot", "shot");
+    if (arg("--lines")) cfg.lines = atoi(val("--lines", "0")); R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } G.au = &A; G.menuWorld(); snprintf(G.myName, 16, "%s", cfg.name);
+    G.autoplay = arg("--auto") != 0; int maxFrames = atoi(val("--frames", "0")); float maxSecs = (float)atof(val("--seconds", "0")); int shotEvery = atoi(val("--shotevery", "0")); const char* shot = val("--shot", "shot"); const bool poses = arg("--posetest") != 0;
     int cliMode = -1; { const char* mn = val("--mode", ""); for (int m = 0; m < MODE_COUNT; m++) if (mn[0] && !_stricmp(mn, MODE_NAME[m])) cliMode = m; }   // --mode poplot: only that game, like the menu's level select
     if (arg("--host")) newGame(true, cliMode); else if (arg("--solo")) newGame(false, cliMode); else if (arg("--join")) { snprintf(G.myName, 16, "%s", cfg.name); G.startJoin(val("--join", "127.0.0.1")); }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); int frame = 0; double acc = 0, run = 0; int accN = 0; bool wasActive = G.active;
@@ -601,7 +627,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         F.mosh = onAir ? 3.0f : 0.0f;                  // the TV station between games (2 + strength; 0..1 is the death datamosh)
 
         // ---- picture
-        if (G.active && G.rstate != RS_LOBBY) {
+        if (poses) { if (!posePage(frame / 8, tx, ty)) g_quit = true; }
+        else if (G.active && G.rstate != RS_LOBBY) {
             bool dying = !me.alive && me.inRound && me.deadT < DEATHCAM && (G.rstate == RS_PLAY || G.rstate == RS_RESULT);   // first the death cam, moshed, then spectating
             bool spectating = !me.alive && !dying; static vec3 lastCam; static ViewDesc lastV; bool haveV = false;
             if (dying) { static int moshK = -1; int kk = (int)(me.deadT / .5f); F.mosh = (kk != moshK || me.deadT < .05f) ? 0.0f : 1.0f; moshK = kk; F.post[1] = 7; }   // datamosh the whole time, from a fresh keyframe every 500 ms, through the blood gradient
@@ -667,7 +694,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             A.breath = 0; A.rain = 0; A.ski = A.statik = 0; A.windK = .6f; G.rainAmt = 0;
             if (G.active && !g_menu) hud(me, 1, true);
         }
-        F.time = (G.active ? G.now : g_menuT) + 20; if (g_menu) updateMenu(); else panel();
+        F.time = (G.active ? G.now : g_menuT) + 20; if (poses) { F.black = 0; if (frame % 8 == 6) snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%02d.bmp", g_dir, shot, frame / 8); } else if (g_menu) updateMenu(); else panel();
         if (g_stats) { Ui u = { &F.ui, R.W, R.H }; u.textf(14, R.H * .5f, AMBER, 1, 0, "%.0f fps  gpu %.2f ms  %s", g_fps, R.gpuMs, R.props.deviceName); }
         if (shotEvery && frame && frame % shotEvery == 0) snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.bmp", g_dir, shot, frame); if (g_hit[VK_F12]) { static int sn; snprintf(R.shotPath, sizeof R.shotPath, "%sscreenshot_%u_%d.bmp", g_dir, (u32)GetTickCount(), sn++); }
         R.draw(F);

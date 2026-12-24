@@ -1,8 +1,9 @@
 // meshes.h - every model in the game, built from code at startup.
 #pragma once
 #include "world.h"
+#include "clay_soldier.inc"
 
-struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens.  c.a: body heat, 255 = gun barrel
+struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens, 24..60: clay.  c.a: body heat, 255 = gun barrel
 struct MeshRange { u32 first, count; };
 
 struct MeshBuilder {
@@ -63,45 +64,12 @@ struct MeshBuilder {
     }
 
     void build() {
-        // --- the drowned infantry: cowl, blank visor plate, two lamps for eyes, rags ---
-        const vec3 cloth = V(.135f, .14f, .13f), plate = V(.215f, .22f, .215f), strap = V(.17f, .14f, .105f), dark = V(.07f, .072f, .075f);
-        begin(M_PELVIS);
-        mat(cloth.x, cloth.y, cloth.z, .72f); taper(V(0, -.10f, 0), .13f, .10f, V(0, .10f, 0), .17f, .115f);
-        mat(strap.x, strap.y, strap.z, .40f); box(-.185f, .045f, -.13f, .185f, .105f, .13f);
-        mat(plate.x * .8f, plate.y * .75f, plate.z * .6f, .30f); box(-.17f, -.06f, -.175f, -.06f, .06f, -.12f); box(.05f, -.05f, -.17f, .15f, .06f, -.12f); box(.17f, -.10f, -.06f, .235f, .05f, .07f); box(-.225f, -.07f, -.05f, -.17f, .05f, .08f);
-        end(M_PELVIS);
-        begin(M_TORSO);   // origin at the waist, +y toward the neck, length ~.5
-        mat(cloth.x, cloth.y, cloth.z, .78f); taper(V(0, .0f, 0), .155f, .105f, V(0, .30f, 0), .205f, .135f); taper(V(0, .30f, 0), .205f, .135f, V(0, .50f, .01f), .13f, .10f);
-        mat(plate.x, plate.y, plate.z, .52f); taper(V(0, .12f, -.125f), .12f, .035f, V(0, .41f, -.135f), .155f, .03f); taper(V(0, .10f, .13f), .13f, .05f, V(0, .42f, .145f), .15f, .045f);
-        mat(strap.x, strap.y, strap.z, .40f); box(-.135f, .07f, -.195f, -.045f, .19f, -.15f); box(-.035f, .07f, -.195f, .045f, .19f, -.15f); box(.055f, .07f, -.195f, .135f, .19f, -.15f);
-        mat(plate.x * .95f, plate.y * .95f, plate.z * .95f, .50f); taper(V(-.235f, .30f, 0), .075f, .10f, V(-.205f, .47f, 0), .055f, .075f); taper(V(.235f, .30f, 0), .075f, .10f, V(.205f, .47f, 0), .055f, .075f);
-        mat(cloth.x * .85f, cloth.y * .85f, cloth.z * .85f, .60f); taper(V(0, .43f, .0f), .155f, .135f, V(0, .56f, .01f), .105f, .105f);
-        mat(dark.x, dark.y, dark.z, .35f); cyl(V(-.09f, .14f, .215f), V(-.09f, .40f, .215f), .05f, .05f, 6); cyl(V(.09f, .14f, .215f), V(.09f, .40f, .215f), .05f, .05f, 6);
-        end(M_TORSO);
-        begin(M_HEAD);    // origin at the neck, faces -z
-        mat(cloth.x * .9f, cloth.y * .9f, cloth.z * .85f, .80f);
-        taper(V(0, -.02f, .02f), .115f, .115f, V(0, .15f, .02f), .128f, .135f); taper(V(0, .15f, .02f), .128f, .135f, V(0, .265f, .045f), .062f, .075f);
-        { vec3 a = V(-.128f, .155f, -.115f), b = V(.128f, .155f, -.115f), c = V(0, .262f, -.145f); tri(a, b, c, V(0, 1, -.4f)); tri(a, c, V(-.062f, .265f, -.03f), V(-1, 1, 0)); tri(b, c, V(.062f, .265f, -.03f), V(1, 1, 0)); }
-        mat(plate.x * 1.05f, plate.y * 1.03f, plate.z * .98f, .95f); taper(V(0, -.01f, -.105f), .055f, .03f, V(0, .10f, -.125f), .088f, .03f); taper(V(0, .10f, -.125f), .088f, .03f, V(0, .20f, -.11f), .08f, .03f);
-        mat(dark.x, dark.y, dark.z, .55f); cyl(V(.045f, .035f, -.13f), V(.075f, .005f, -.205f), .036f, .040f, 6);
-        for (int s = -1; s <= 1; s += 2) { mat(dark.x, dark.y, dark.z, .7f); cyl(V(s * .040f, .118f, -.145f), V(s * .041f, .118f, -.168f), .030f, .031f, 6); glow = true; mat(1, .12f, .08f, .9f); cyl(V(s * .041f, .118f, -.160f), V(s * .041f, .118f, -.172f), .023f, .019f, 6); glow = false; }
-        end(M_HEAD);
-        begin(M_UARM); mat(cloth.x, cloth.y, cloth.z, .76f); taper(V(0, -.28f, 0), .045f, .05f, V(0, .03f, 0), .062f, .065f); end(M_UARM);
-        begin(M_LARM);
-        mat(plate.x * .9f, plate.y * .9f, plate.z * .9f, .62f); taper(V(0, -.23f, 0), .042f, .045f, V(0, .02f, 0), .055f, .058f);
-        mat(dark.x * 1.3f, dark.y * 1.3f, dark.z * 1.3f, .88f); taper(V(0, -.34f, -.005f), .032f, .045f, V(0, -.23f, 0), .04f, .045f); end(M_LARM);
-        begin(M_THIGH); mat(cloth.x * .95f, cloth.y * .95f, cloth.z * .95f, .74f); taper(V(0, -.43f, 0), .066f, .072f, V(0, .05f, 0), .092f, .10f); mat(plate.x, plate.y, plate.z, .48f); taper(V(0, -.30f, -.085f), .05f, .02f, V(0, -.08f, -.10f), .065f, .02f); end(M_THIGH);
-        begin(M_SHIN);
-        mat(plate.x * .9f, plate.y * .9f, plate.z * .9f, .55f); taper(V(0, -.06f, -.065f), .062f, .04f, V(0, .06f, -.07f), .05f, .03f);
-        mat(cloth.x * .8f, cloth.y * .8f, cloth.z * .8f, .66f); taper(V(0, -.38f, 0), .055f, .06f, V(0, .02f, 0), .065f, .07f);
-        mat(dark.x * 1.1f, dark.y * 1.05f, dark.z, .42f); taper(V(0, -.46f, -.045f), .06f, .135f, V(0, -.35f, -.01f), .058f, .08f); end(M_SHIN);
-        begin(M_CLOAK); r = 77;   // ragged strips hanging off the shoulders
-        for (int i = 0; i < 15; i++) {
-            float a = lerpf(-2.1f, 2.1f, i / 14.0f), x = sinf(a) * .22f, z = cosf(a) * .17f + .03f, L = rr(.45f, .85f) * (fabsf(a) < 1.3f ? 1.0f : .55f), w = rr(.03f, .055f), sh = rr(.65f, 1.15f);
-            mat(.125f * sh, .128f * sh, .105f * sh, .34f); vec3 t = V(x * .55f, .50f, z * .6f), o = V(sinf(a), .2f, cosf(a)), s = V(cosf(a), 0, -sinf(a)) * w, m = V(x * 1.25f, .50f - L * .45f, z * 1.35f), e = V(x * rr(1.1f, 1.5f), .50f - L, z * rr(1.3f, 1.7f));
-            quad(t - s, t + s, m + s * 1.2f, m - s * 1.2f, o); tri(m - s * 1.2f, m + s * 1.2f, e, o);
-        }
-        end(M_CLOAK);
+        // --- the hazmat soldier, sculpted in clay by tools/clay_soldier.py: hood, gas mask with two lamps for eyes, tanks, gauntlets, coat tails, first-person arms ---
+        for (const int* p : CLAY_PART) {
+            begin(p[0]); for (int k = 0; k < p[3]; k++) { const unsigned short* t = CLAY_T[p[2] + k];
+                for (int q = 0; q < 3; q++) { const short* s = CLAY_V[p[1] + t[q]]; Vtx o; for (int a = 0; a < 3; a++) { o.p[a] = s[a] * 1e-4f; o.n[a] = (int8_t)s[3 + a]; o.c[a] = (u8)clampf(t[3 + a] * s[6] / 128.0f, 0, 255); } o.n[3] = (int8_t)(24 + t[7] * 36 / 100); o.c[3] = (u8)t[6]; v.push_back(o); } }   // n.w 24..60: clay, dull to shiny
+            if (p[0] == M_HEAD) for (int s = -1; s <= 1; s += 2) { glow = true; mat(1, .12f, .08f, .9f); cyl(V(s * .0415f, .118f, -.155f), V(s * .042f, .118f, -.178f), .0285f, .0235f, 8); glow = false; }   // the lamps
+            end(p[0]); }
         {   // gibs: a skull and a long bone, bloodied at the ends. Origin in the middle
             const vec3 bone = V(.60f, .56f, .47f), gore = V(.30f, .03f, .02f);
             begin(M_SKULL); mat(bone.x, bone.y, bone.z, .5f);
@@ -151,10 +119,6 @@ struct MeshBuilder {
         mat(.15f, .15f, .15f, 0); box(.019f, .04f, -.15f, .034f, .05f, -.135f); box(.019f, .012f, -.05f, .025f, .02f, .10f); box(.019f, .05f, -.05f, .025f, .058f, .10f); box(.017f, -.02f, .095f, .027f, .062f, .107f);   // bolt handle, stock folded along the side
         mat(.05f, .05f, .05f, 0); box(-.008f, .066f, .05f, -.004f, .084f, .06f); box(.004f, .066f, .05f, .008f, .084f, .06f); mat(.62f, .36f, .12f, 0); box(-.002f, .056f, -.262f, .002f, .080f, -.254f);   // sights
         end(M_SMG);
-        begin(M_VARM);    // first person sleeve and glove, hand at origin, forearm runs +z
-        mat(.10f, .10f, .098f, .85f); box(-.034f, -.035f, -.055f, .034f, .028f, .05f); box(-.040f, -.01f, -.075f, .030f, .03f, -.045f); box(-.045f, -.03f, -.03f, -.030f, .015f, .03f);
-        mat(.19f, .19f, .18f, .6f); { vec3 p[8] = { V(-.040f,-.045f,.05f), V(.040f,-.045f,.05f), V(.062f,-.075f,.42f), V(-.062f,-.075f,.42f), V(-.040f,.035f,.05f), V(.040f,.035f,.05f), V(.062f,.05f,.42f), V(-.062f,.05f,.42f) }; hex(p); }
-        mat(.13f, .105f, .08f, .5f); box(-.046f, -.05f, .09f, .046f, .04f, .12f); end(M_VARM);
 
         // --- scenery ---
         for (int i = 0; i < 3; i++) { begin(M_TREE0 + i); r = 4242 + i * 99; mat(.115f, .108f, .10f, 0); cyl(V(0, -.3f, 0), V(.02f, .5f, 0), .26f, .17f, 6, false); branch(V(.02f, .5f, 0), norm(V(rr(-.08f, .08f), 1, rr(-.08f, .08f))), 2.0f, .165f, 3); end(M_TREE0 + i); }

@@ -4,7 +4,7 @@
 struct Inst { vec4 r0, r1, r2, tint, misc; };  // rows of a 3x4 matrix; tint.a heat; misc: barrel heat, eyes on, texel density, sway
 layout(std430,set=0,binding=2) readonly buffer Insts { Inst I[]; };
 layout(location=0) in vec3 pos; layout(location=1) in vec4 nrm; layout(location=2) in vec4 col;
-layout(location=0) out vec3 rel; layout(location=1) out vec3 n; layout(location=2) out vec3 lp; layout(location=3) flat out vec4 c; layout(location=4) flat out vec4 misc; layout(location=5) flat out vec2 fl;
+layout(location=0) out vec3 rel; layout(location=1) out vec3 n; layout(location=2) out vec3 lp; layout(location=3) out vec4 c; layout(location=4) flat out vec4 misc; layout(location=5) flat out vec2 fl;
 void main() {
     Inst k = I[gl_InstanceIndex]; vec4 p = vec4(pos, 1);
     vec3 d = vec3(k.r0.w, k.r1.w, k.r2.w) - v.cam.xyz; d.xz -= WORLD * floor(d.xz/WORLD + 0.5);  // nearest copy on the torus

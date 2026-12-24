@@ -24,6 +24,17 @@ if not exist src\font_lcd_bold.inc (echo BUILD FAILED: src\font_lcd_bold.inc mis
 rem The pistol is mindfuck-sp's 2D Glock 17 (sprites baked offline from the G17 model); taken from there once and kept here
 if not exist src\glock_sprites.inc if exist ..\mindfuck-sp\src\sprites.inc copy /y ..\mindfuck-sp\src\sprites.inc src\glock_sprites.inc >nul
 if not exist src\glock_sprites.inc (echo BUILD FAILED: src\glock_sprites.inc missing & exit /b 1)
+rem The clay soldier: only resculpted (Blender, headless) when obj\clay.req exists; otherwise the committed src\clay_soldier.inc is used
+if not exist obj\clay.req goto clayok
+set "BL="
+for /d %%d in ("%ProgramFiles%\Blender Foundation\Blender *") do if exist "%%d\blender.exe" set "BL=%%d\blender.exe"
+if not defined BL (echo BUILD FAILED: obj\clay.req asks for a new soldier but Blender isn't installed & exit /b 1)
+echo Sculpting the soldier
+"%BL%" -b --python-exit-code 1 -P tools\clay_soldier.py > obj\clay.log 2>&1 || (findstr /c:"Error" /c:"line " /c:"CLAY" obj\clay.log & echo BUILD FAILED: tools\clay_soldier.py, see obj\clay.log & exit /b 1)
+findstr /c:"CLAY" obj\clay.log
+del /q obj\clay.req
+:clayok
+if not exist src\clay_soldier.inc (echo BUILD FAILED: src\clay_soldier.inc missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -64,15 +75,17 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem linked in obj\ first, so a copy of the game left running doesn't block the build
 copy /y obj\multiplayer64.exe multiplayer64.exe >nul 2>nul || echo note: multiplayer64.exe is in use (the game is running), only the prebuilt was updated
 copy /y obj\multiplayer64.exe multiplayer64_prebuilt.exe >nul || (echo BUILD FAILED: could not copy multiplayer64_prebuilt.exe & exit /b 1)
-rem Self-test, only when obj\autotest exists: panoptik played by bots with no window (obj\simcage.log), then a hidden, muted run that saves pictures (obj\cage_*.png)
+rem Self-test, only when obj\autotest exists. It lists what to run, a word a line: simcage (panoptik played by bots, no window, obj\simcage.log),
+rem pose (the soldier in every pose), or a game's name (20 s of it played by bots, hidden and muted). Pictures end up in obj\sheet_*.png, four to a sheet
 if not exist obj\autotest goto ok
 echo Self-test
-del /q obj\cage_*.bmp obj\cage_*.png 2>nul
-start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log
-start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --auto --solo --mode panoptik --seconds 45 --shotevery 240 --shot cage --log cage.log
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\cage_*.bmp' | ForEach-Object { $b=[Drawing.Image]::FromFile($_.FullName); $b.Save(($_.FullName -replace 'bmp$','png'),[Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); Remove-Item $_.FullName }"
-findstr "SIM" obj\simcage.log
-findstr /c:"validation" /c:"round" /c:"clean" obj\cage.log
+del /q obj\t_*.bmp obj\sheet_*.png obj\cage_*.png 2>nul
+for /f "usebackq" %%m in ("obj\autotest") do (
+  if /i "%%m"=="simcage" (start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log & findstr "SIM" obj\simcage.log
+  ) else if /i "%%m"=="pose" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --posetest --lines 450 --size 800x450 --shot t_pose --log t_pose.log & findstr /c:"validation" obj\t_pose.log
+  ) else (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode %%m --size 800x450 --seconds 20 --shotevery 150 --shot t_%%m --log t_%%m.log & findstr /c:"validation" obj\t_%%m.log)
+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1600,900; $g=[Drawing.Graphics]::FromImage($s); for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,800*($j %% 2),450*[int][Math]::Floor($j/2),800,450); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name.Substring(2),($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
 :ok
 echo BUILD OK
 exit /b 0
