@@ -218,6 +218,17 @@ static void cliffTests(Game& G) {
     }
 }
 
+// does he hit what is drawn, and only that: triangles taken from the world mesh, asked about at the collision side
+static void hitTests(Game& G) {
+    for (int l = 0; l < NLEVELS; l++) { G.buildLevel(l); World& w = G.world; std::vector<Vtx> v; w.build(v); auto P = [&](int i) { return V(v[i].x, v[i].y, v[i].z); };
+        float worst = 0, was = 0; int n = 0, air = 0, thin = 0;
+        for (int i = 0; i + 2 < w.nGround; i += 3 * 7) { vec3 c = (P(i) + P(i + 1) + P(i + 2)) * (1 / 3.0f); float a, b; w.toAB(c.x, c.z, a, b); float q = a - w.rim(b); if (q < 8 || q > w.aFoot || fabsf(b) > 700) continue; n++; worst = tmax(worst, fabsf(w.terrain(c.x, c.z) - c.y)); float o = w.shapeAB(a, b) - c.y; if (o > 3) air++; if (o < -3) thin++; was = tmax(was, fabsf(o)); }
+        LOG("hits, zone %d: ground off by %.2f m at most in %d places; before, %.1f m, over 3 m of solid air in %d and over 3 m of soft rock in %d", l + 1, worst, n, was, air, thin);
+        int in = 0, clear = 0, far1 = 0, m = 0; for (int i = w.nGround; i + 2 < w.nGround + w.nForest; i += 3 * 31) { if (v[i].m != M_LEAVES) continue; vec3 a = P(i), b = P(i + 1), d = P(i + 2), c = (a + b + d) * (1 / 3.0f), e = norm(cross(b - a, d - a)); vec3 k = V(v[i].nx, v[i].ny, v[i].nz); if (dot(e, k) < 0) e = -e; float x, y; w.toAB(c.x, c.z, x, y); if (x < 40 || x > w.aFoot || fabsf(y) > 600) continue; m++; in += w.hitTree(c - e * 0.6f, 0); clear += !w.hitTree(c + e * 0.6f, 0); far1 += !w.hitTree(c + e * 1.2f, 0) || w.hitTree(c + e * 6, 0); }
+        int hn = 0, hb = 0; for (const Building& h : w.blds) if (h.gable > 0) for (int i = 0; i < 4; i++) { float u = (i & 1 ? 1.1f : -1.1f) * h.hw, s = (i & 2 ? 1.1f : -1.1f) * h.hd; bool roof; hn++; w.ground(h.cx + h.ux * u - h.uz * s, h.cz + h.uz * u + h.ux * s, 0, &roof); if (roof) hb++; }
+        LOG("   trees: %d places, solid just inside the leaves in %.0f%%, free 0.6 m outside in %.0f%%, 1.2 m outside in %.0f%% (or it is the next tree); houses: solid air at %d of %d corners", m, in * 100.0f / tmax(m, 1), clear * 100.0f / tmax(m, 1), far1 * 100.0f / tmax(m, 1), hb, hn); }
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; }
     bool shots = strstr(cmd, "--shots") != 0;
@@ -234,7 +245,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.init(0.8f, 0.5f); if (shots) { A.volume = 0; A.musicVol = 0; }
     G.init(&A, &R); if (shots) { A.volume = 0; A.musicVol = 0; }
     if (!shots && G.set.fullscreen) setFullscreen(true);
-    if (shots) { physTests(); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
+    if (shots) { physTests(); hitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;
     while (pump()) {
         QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; dt = clampf(dt, 0, 0.1f);

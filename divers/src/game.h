@@ -333,7 +333,7 @@ struct Game {
         score += landPts + accPts + timePts; vel = V(0, 0, 0); A->musicK = 1;
     }
     void landedTick(float dt, const Input& in) { if (in.retry) { startJump(); return; } if (phT > 3.2f || (phT > 0.8f && in.act)) toResults(); }
-    int refScore() const { const Level& l = L(); return l.rings * 420 + (l.rings ? 0 : 1300) + l.gates * 150 + 250 + 100 + 300 + 1000 + 700; }
+    int refScore() const { const Level& l = L(); return l.rings * 420 + (l.rings ? 0 : 800) + l.gates * 150 + 250 + 100 + 300 + 1000 + 700; }
     void toResults() {
         ph = P_RESULTS; phT = 0; resT = 0; shown = 0; medalPlayed = false; tally.clear(); A->song = 2;
         auto add = [&](const char* l, int p) { Tally t; snprintf(t.label, sizeof t.label, "%s", l); t.pts = p; tally.push_back(t); };
