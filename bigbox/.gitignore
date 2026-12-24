@@ -1,0 +1,6 @@
+bigbox.exe
+obj/
+test_results/
+shots/
+uploads/
+*.log
