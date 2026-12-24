@@ -14,7 +14,7 @@ Every item below has a **job** (why it exists) and a **hole** (what it can't do)
 1. **Read it at a glance.** What stops a tower is on the balloon: rivets for iron, stripes for what's inside, a heart
    for the undying, mold for the shrouded. Only the five plain ones differ by color alone, and nothing is immune among those.
 2. **No tower wins alone.** Immunities, shrouds and beasts, so a one-tower build has to break.
-3. **The camp is the health bar.** Every layer that gets through costs a life, and posts and bananas disappear as lives do.
+3. **The camp is the health bar.** Every layer that gets through costs a life, and pickets and lanterns disappear as lives do.
    One balloon costs at most 20 lives and one beast 50: a slip should hurt, not end the game. Bosses take everything.
 4. **The troop built it.** Wood, rope, powder, sap and scrap iron. Animals do the aiming, machines do the heavy work.
 
@@ -87,9 +87,9 @@ Special balloons each break one habit. They arrive one at a time from round 12, 
 | Special | In code | Round | Look | Habit it breaks | Answer |
 |---|---|---|---|---|---|
 | Scapegoat | DECOY | 12 | red with a bullseye, 20 health | trusting towers to aim: they pick it first | nails, stakes and blasts, which don't aim |
-| Ichor | SLICK | 20 | purple, dripping | leaning on slows: cold and sap slide off | plain popping power |
-| Hellfuse | ROCKET | 23 | orange, fins and a porthole, 4 health | weak first hits: one lights the fuse and it dashes | one hard hit, or many towers in reach |
-| Censer | SMOKE | 25 | gray in a ring of smoke | true sight in one spot: its cloud hides others for 2.5 s | true sight where you pop most |
+| Ichor | SLICK | 20 | purple, black slime running down | leaning on slows: cold and sap slide off | plain popping power |
+| Hellfuse | ROCKET | 23 | an orange powder keg with a fuse, 4 health | weak first hits: one lights the fuse and it dashes | one hard hit, or many towers in reach |
+| Censer | SMOKE | 25 | gray, a brass band with vents, smoke on top | true sight in one spot: its cloud hides others for 2.5 s | true sight where you pop most |
 | Stormheart | ZAPPER | 26 | dark blue with a bolt | crowding the path: popping it shocks nearby towers for 1.5 s | long range |
 | Warden | BUBBLER | 31 | light blue, wards floating on it | few big hits: a ward soaks up one hit of any size | many small hits, rot |
 | Plague Doctor | MEDIC | 34 | pale with a green cross | slow chip damage: heals and regrows its neighbors | aim at Strong and pop it first |
@@ -99,7 +99,7 @@ Special balloons each break one habit. They arrive one at a time from round 12, 
 | Grave Flea | FLEA | 38 | gray-green on two long legs | stakes and gates, and one strong spot: it jumps about 120 ahead every 3 s | sap holds it on the ground |
 | Grave Piper | PIPER | 41 | dark green with pan pipes, and rings as far as it is heard | leaving the harmless one for last: everything small near it is 35% faster | aim at Strong, or stun it |
 | Wisp | WISP | 43 | pale blue with a flame, nearly invisible when gone | slow, heavy shots: it can't be hit for 1.1 s out of every 2.9 | fast towers in more than one spot, rot |
-| Brood Sac | BROOD | 46 | blue eggs showing through | letting something slow walk: it hatches a blue one every 2.6 s, six at most | kill it early |
+| Brood Sac | BROOD | 46 | hangs from threads, small blue balloons in pockets | letting something slow walk: it hatches a blue one every 2.6 s, six at most | kill it early |
 
 Brickwork and Gravestone are opposites, and so are Warden and Gravestone, on purpose. A shocked tower can't be shocked again for 5 seconds.
 

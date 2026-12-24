@@ -29,7 +29,7 @@ static void curl(float x, float y, float r, float w, Col c, float half, float ro
         line(sinf(u0 * half) * R0, -cosf(u0 * half) * R0, sinf(u1 * half) * R0, -cosf(u1 * half) * R0, pass == 0 ? w * k + ow : pass == 1 ? w * k : w * k * 0.52f, pass == 0 ? dark(c, 0.80f) : pass == 1 ? dark(c, 0.34f) : light(c, 0.08f)); }
 }
 static void rang(float x, float y, float s, Col c, float rot, bool edge = false) {  // a sickle moon cut from one sheet, dark along the back and bright along the edge
-    Push p(at(x, y, rot)); const float r = s * 0.80f; curl(0, s * 0.34f, r, s * 0.42f, c, 1.62f, 0, 0, 0.9f); if (edge) curl(0, s * 0.30f, r * 1.13f, s * 0.13f, rgb(0xFFF6D8), 1.35f, 0, 0, 0); hole(0, s * 0.34f - r, s * 0.10f, s * 0.10f);
+    Push p(at(x, y, rot)); const float r = s * 0.80f; curl(0, s * 0.34f, r, s * 0.42f, c, 1.62f, 0, 0, 0.9f); curl(0, s * 0.30f, r * 1.13f, s * (edge ? 0.17f : 0.10f), rgb(edge ? 0xFFF6D8 : 0xD8D4CC), 1.35f, 0, 0, 0);  // always a ground edge: without one it was a banana
 }
 static void nut(float x, float y, float r, int c0 = 0x9A6638, int c1 = 0x6A4020) { ell(x, y, r, r, K(c0), K(c1), M_PLEAT, 1.3f); hole(x, y, r * 0.34f, r * 0.34f, 0, rgb(0xFFB040), rgb(0xE05018)); }  // a pleated paper bomb with an ember in it
 static void gear(float x, float y, float r, float rot, Col c) { for (int i = 0; i < 8; i++) { float a = rot + i * TAU / 8; box(x + cosf(a) * r, y + sinf(a) * r, r * 0.24f, r * 0.2f, 0.5f, c, dark(c, 0.15f), 0, 1, a); } ell(x, y, r * 0.88f, r * 0.88f, c, dark(c, 0.25f), 0, 1.2f); for (int i = 0; i < 4; i++) { const float a = rot + (i + 0.5f) * TAU / 4; hole(x + cosf(a) * r * 0.52f, y + sinf(a) * r * 0.52f, r * 0.17f, r * 0.17f); } pin(x, y, r * 0.20f); }  // a cardboard cog

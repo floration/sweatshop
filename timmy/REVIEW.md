@@ -475,6 +475,87 @@ Hexguard (the magic shield), Brickwork, Grave Piper, Grave Flea, Wisp and Brood 
 
 The one Torment win that went missing was a boats, market and planes game on Bonewood Clearing. Each rule is checked by itself in shots0.
 
+## Every asset on its own
+
+Each picture was attacked by itself, at game size: can you tell what it is and what it does, does it look like something
+else, is it goofy? The author did this alone, from the self-test's screenshots.
+
+**Balloons**
+
+| Asset | Verdict |
+|---|---|
+| Blood Red, Drowned Blue, Grave Green, the other plain colors, Iron, Convict | pass |
+| Bruise Violet | the bruise had a ring like a target. Irregular blotches now |
+| Grave Clay | no opening, so it wasn't a jar. It has one now |
+| Ichor | dripping what? Black slime now |
+| Hellfuse | fins and a porthole made it a toy submarine. A powder keg with a fuse that burns once it is lit |
+| Censer | a gray balloon. A brass band with glowing vents now, smoke rising from the top |
+| Brood Sac | a blueberry muffin. Small blue balloons sit in pockets now, and it hangs from threads |
+| Scapegoat | horns like noodles. Solid ones now |
+| Stormheart, Warden, Plague Doctor, Gravestone, Hexguard, Brickwork, Grave Piper, Grave Flea, Wisp | pass |
+| All eight modifiers | pass |
+
+**Beasts and bosses**
+
+| Asset | Verdict |
+|---|---|
+| Gravefin, Night Ray, Dirge Whale, Crypt Turtle, Medusa | round eyes and little mouths made them pets. Slits, no mouths, Medusa has no face at all |
+| Leviathan, Phantom, Lanternjaw, Grave Eel, The Last Breath | pass |
+| Doomhorn | horns everywhere but no front. One big horn leads now |
+| Glutton | tongue, eyes and a balloon in its cheeks: a cartoon. Two jaws and a furnace now |
+| Hollow King | a face with a crown. An empty hood now |
+| The Gravedigger | a cute mole. It wears a cowl now |
+| The Knot | a veined eyeball. One slit in the dark now |
+
+**Towers**
+
+| Asset | Verdict |
+|---|---|
+| Cutthroat Chimp, Torment Wheel, Grave Cannon, Deadeye Baboon, Ferryman, Carrion Flyer, Stake Mill, Dread Gorilla, Hook Colobus, Lychgate | pass |
+| Reaper Lemur | its scythe was a banana and its face a movie mask. Rusty blade with a bright edge, a lemur's snout |
+| Rime Macaque | the second path put it in a Santa hat. A blue hood now |
+| Blight Tamarin | a mustache. A cloth over its mouth now |
+| Mandrill Warlock | a star on the hat. A glowing slit now |
+| War Drums | circus colors, and upgrades one and two looked the same. Dark red, and the second adds two small drums |
+| Black Market | a popcorn stand. Dark stripes now |
+| Kennel Howler | tusks under the chin. Fangs in the muzzle now |
+| Soul Jar | a ghost saying boo. A hooded shade now |
+| Omen Aye-Aye | a teddy bear. Torn ears, thin snout, slit eyes |
+| Passing Bell | the first upgrade couldn't be seen. The clapper is much bigger |
+| Marsh Maw | frog eyes. Slits now |
+| Third paths | the first two upgrades looked alike. The sign starts small and grows |
+| The six horrors | too much on top of each other. Their third-path signs are gone |
+
+**Heroes**
+
+| Asset | Verdict |
+|---|---|
+| Captain Marrow, Sister Cinder, Brother Tallow, Old Penny, The Headsman | pass |
+| Nana Midnight | round eyes. Narrow now |
+
+**Maps**
+
+| Asset | Verdict |
+|---|---|
+| Every map with water | a bug: all ponds were the same bright cyan, whatever the map asked for. The Black River wasn't black. Each has its own water now, and Bleeding Canyon's is red |
+| The camp | a birthday cake with candles. Trodden earth and a wooden palisade now |
+| Dead trees on six maps | starfish with faces. Bare trees, standing up |
+| Widow's Fork | Christmas trees and paper umbrellas. Snowy pines and slabs of ice |
+| Sunken Crypt | the drain was a grinning mask. It has bars now |
+| Crow's Cross | the scarecrow grinned. It doesn't |
+| Bleeding Canyon | pink flowers on the cacti. Dark red |
+| Drowned Lagoon | the boats had spikes at both ends. Shorter hulls |
+| Bonewood Clearing, Hellmouth, Plague Quarter, The Blind Mine, The Gullet, The Long Penance, The Bottomless | nothing beyond the water and the camp |
+| Gibbet Hill, Rotwood Mire, Kingsbarrow, The Black River, The Broken Wall, Liar's Road | nothing beyond the water, the camp and the trees |
+
+**Sounds:** no effect stands out as too loud or too quiet. That is from measurements; nobody has listened to them.
+
+**Rules:** the Omen Aye-Aye still won Normal alone on Bonewood Clearing. "A Full Hand" costs $3,600 instead of $2,800, and
+now it dies in the last round there. No other bot game without it changed. Missions and Lost Causes can all still be won, a few by one or
+two made-up plans fewer than before.
+
+- **Open question:** alone it still gets to the very last round on that map, so it stays the strongest single tower.
+
 ## Still open
 
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.

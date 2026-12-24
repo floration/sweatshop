@@ -6,7 +6,7 @@ static void drawProj(const Proj& p, float time) {
     case PK_DART: if (a >= 3) dart(0, 3, 13, K(a >= 4 ? 0xFFD040 : 0xD0D8E4), a >= 4 ? rgb(0xFFE480) : white, 3.6f); else dart(0, 2, 6, K(0xC88C48), white, 2.7f); break;
     case PK_TACK: blade(0, -1, 2.6f, 6.4f, 0, white, 1); break;
     case PK_BLADE: { Push z(at(0, 0, time * 20)); star(0, 0, 8.6f, 4, 2.4f, K(0xF4F8FF), K(0x90A4C4), M_FOLD, 1.2f); pin(0, 0, 1.4f); } break;
-    case PK_RANG: rang(0, 0, p.s.r * 0.95f, K(a >= 2 ? 0xA8B0C4 : b >= 4 ? 0xFFC830 : b >= 3 ? 0xDCE8F8 : 0xF09030), time * 20, b >= 3); break;
+    case PK_RANG: rang(0, 0, p.s.r * 0.95f, K(a >= 2 ? 0xA8B0C4 : b >= 4 ? 0xFFC830 : b >= 3 ? 0xDCE8F8 : 0xA84C34), time * 20, b >= 3); break;
     case PK_SHELL: case PK_BOMBLET: case PK_DROP: { float s = p.kind == PK_BOMBLET ? 0.62f : p.kind == PK_DROP ? 0.9f + p.life * 1.2f : 1; Push q(at(0, 0, 0, s)); if (p.kind == PK_SHELL && b >= 3) { tube(0, 1, 4.8f, 9, K(0x64A04C), 1.4f); blade(0, -12, 5, 5.4f, 0, K(0xE83028), 1.2f); flame(0, 14, 5, time, PI); } else { nut(0, 0, 7.8f, 0x584C68, 0x2C2438); line(0, 7, 2, 12, 1.8f, K(0xF4E8D0)); flame(2, 14, 4, time, PI); } } break;
     case PK_SAP: { const Col s0 = a >= 2 ? rgb(0xC8F060) : rgb(0xFFD058); leafCut(0, 0, 5, 8.5f, 0, s0, 1.3f); ell(0, 9, 2.4f, 3, s0, dark(s0, 0.25f), 0, 0.9f); } break;
     case PK_PELLET: ell(0, 0, 4.4f, 5, K(0x8C94AC), K(0x3C4458), M_PLEAT, 1.3f); break;
@@ -32,7 +32,7 @@ static void drawProj(const Proj& p, float time) {
     case PK_COIN: ell(0, 0, 4.8f * fabsf(cosf(time * 16 + p.ox)) + 1, 4.8f, rgb(0xFFE468), rgb(0xD89020), 0, 1.2f); break;
     case PK_AXE: { Push z(at(0, 0, time * 17)); Push c(at(0, 5)); axe(15, p.s.badd >= 18, p.s.badd >= 260); } break;
     case PK_HOUND: { Push z(at(0, 0, 0, 0.95f)); hound(time + p.ox + p.pierce, G.tw[p.src].horror || b >= 4 ? 1 : G.tw[p.src].up[2] >= 4 ? 2 : 0, b); } break;
-    case PK_GHOST: { const Col g = b >= 3 ? rgb(0xFF7050) : G.tw[p.src].up[2] >= 3 ? rgb(0xB0D0FF) : rgb(0x80F8E0); const float al = tmin(1.f, p.life * 2), w = sinf(time * 9 + p.life0 * 7) * 0.2f; glow(0, 0, 17, fade(g, 0.6f * al)); for (int i = -1; i <= 1; i++) tri(i * 3.2f, 9.f - abs(i) * 2, 2.6f, 6, fade(light(g, i ? 0.1f : 0.3f), al), fade(dark(g, 0.25f), al * 0.8f), M_FOLD, 1, PI + w - i * 0.15f); ell(0, 0, 6, 6.4f, fade(light(g, 0.65f), al), fade(light(g, 0.2f), al), 0, 1); for (int i = -1; i <= 1; i += 2) ell(i * 2.2f, -1.2f, 1.4f, 1.9f, fade(INK, al), fade(INK, al)); ell(0, 3, 1.2f, 1.9f, fade(INK, al), fade(INK, al)); } break;  // a sheet of tissue with three holes
+    case PK_GHOST: { const Col g = b >= 3 ? rgb(0xFF7050) : G.tw[p.src].up[2] >= 3 ? rgb(0xB0D0FF) : rgb(0x80F8E0); const float al = tmin(1.f, p.life * 2), w = sinf(time * 9 + p.life0 * 7) * 0.2f; glow(0, 0, 17, fade(g, 0.6f * al)); for (int i = -1; i <= 1; i++) tri(i * 3.2f, 9.f - abs(i) * 2, 2.6f, 6, fade(light(g, i ? 0.1f : 0.3f), al), fade(dark(g, 0.25f), al * 0.8f), M_FOLD, 1, PI + w - i * 0.15f); ell(0, 0, 6, 6.4f, fade(light(g, 0.65f), al), fade(light(g, 0.2f), al), 0, 1); for (int i = -1; i <= 1; i += 2) ell(i * 2.3f, -0.6f, 1.9f, 0.95f, fade(INK, al), fade(INK, al), 0, 0, i * -0.38f); } break;  // a sheet of tissue with two cuts in it
     }
 }
 static int g_booms = 0;  // how many explosions are on screen at the moment
