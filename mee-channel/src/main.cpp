@@ -17,7 +17,9 @@ static void capture(bool on) {
 static void keepPointer(HWND w, bool hidden) {
     static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; }
     RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true;
+    POINT m = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, p; if (!GetCursorPos(&p) || p.x != m.x || p.y != m.y) SetCursorPos(m.x, m.y); /* and pulled back to the middle, so even a dropped lock can't let it wander off or click on something else */
 }
+static bool inFront() { return g_focus && GetForegroundWindow() == g_wnd && !IsIconic(g_wnd); } // what Windows says, not only what we were last told
 static void setFull(bool on) {
     DWORD st = GetWindowLong(g_wnd, GWL_STYLE);
     if (on) { MONITORINFO mi = { sizeof mi }; if (GetWindowPlacement(g_wnd, &g_wp) && GetMonitorInfo(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTOPRIMARY), &mi)) { SetWindowLong(g_wnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_wnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED); } }
@@ -31,6 +33,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_SIZE: g_r.dirty = true; if (g_cap) { capture(false); capture(true); } return 0;
     case WM_ACTIVATE: g_focus = LOWORD(wp) != WA_INACTIVE; if (!g_focus) { capture(false); memset(in.key, 0, sizeof in.key); in.ldown = in.rdown = false; if (G->sc == SC_PLAY) { G->sc = SC_PAUSE; G->sel = 0; G->inSet = false; } } return 0;
     case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && g_cap && !(r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) { in.mdx += (float)r.data.mouse.lLastX; in.mdy += (float)r.data.mouse.lLastY; } break; }
+    case WM_SETCURSOR: if (g_cap && LOWORD(lp) == HTCLIENT) { SetCursor(0); return TRUE; } break;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: { int k = (int)wp & 255; bool rep = (lp & (1 << 30)) != 0; if (!rep) in.hit[k] = true; in.key[k] = true; if (((k == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000)) || k == VK_F11) && !rep) { setFull(!G->isFull); in.hit[k] = false; } if (m == WM_SYSKEYDOWN && k != VK_F4) return 0; break; }
     case WM_KEYUP: case WM_SYSKEYUP: in.key[(int)wp & 255] = false; return 0;
     case WM_LBUTTONDOWN: in.lhit = in.ldown = true; return 0;
@@ -75,7 +78,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     while (!G->quit) {
         MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } if (G->quit) break;
         QueryPerformanceCounter(&t1); float dt = clampf((float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart), 0.0002f, 0.05f); t0 = t1; if (IsIconic(g_wnd)) { Sleep(20); continue; }
-        RECT c; GetClientRect(g_wnd, &c); int W = tmax(1L, c.right), H = tmax(1L, c.bottom); G->update(dt, W, H); capture(G->sc == SC_PLAY && g_focus); if (G->wantFull) { G->wantFull = false; setFull(!G->isFull); } keepPointer(g_wnd, g_cap);
+        RECT c; GetClientRect(g_wnd, &c); int W = tmax(1L, c.right), H = tmax(1L, c.bottom); G->update(dt, W, H); capture(G->sc == SC_PLAY && inFront()); if (G->wantFull) { G->wantFull = false; setFull(!G->isFull); } keepPointer(g_wnd, g_cap);
         if (G->in.hit[VK_F12]) { char d[MAX_PATH]; snprintf(d, sizeof d, "%sshots", g_dir); CreateDirectoryA(d, 0); snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sshots\\shot_%u.png", g_dir, (unsigned)GetTickCount()); }
         Input& in = G->in; memset(in.hit, 0, sizeof in.hit); in.lhit = in.rhit = in.moved = false; in.mdx = in.mdy = 0; in.wheel = 0; g_r.frame(G->fi);
         if (hidden && frames % 11 == 10) G->setGfx = (G->setGfx + 1) % GFX_COUNT; /* every graphics setting, on the real window, before and after its size changes */ if (hidden && ++frames == 40) SetWindowPos(g_wnd, 0, 0, 0, 900, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 90) { LOG("window: 90 frames through the swap chain at %d x %d", W, H); break; }
