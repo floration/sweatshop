@@ -87,7 +87,12 @@ struct Seat { // one person at this PC, or somebody looking on
     std::vector<u32> whole, part, rest; // Y: what the kinds are taken from, and the kind taken last. N: the other half
     bool dragShift = false, dragCtrl = false;
     u32 dragOn = 0; // what was under the crosshair when the button went down
-    float dragAt = -9;
+    float dragAt = -9, dragX = 0, dragY = 0; // when, and how far the mouse has gone since, in pixels
+    float dragCx = 0, dragCy = 0;
+    float tilt = -.62f, jumped = 9; // how steep the view was before the last jump, and after it
+    bool dragLand = false;
+    vec3 dragP = { 0, 0, 0 }; // the ground where the sweep began
+    u32 foeOn = 0;            // the enemy at the crosshair, even with one of ours in front
     float groupAt = -9, clickAt = -9, keyAt[8] = { -9, -9, -9, -9, -9, -9, -9, -9 };
     u32 clickOn = 0, pointed = 0;
     vec3 dragDir = { 0, 0, 1 }, at = { 0, 0, 0 }, ray = { 0, 0, 1 }, lastAlert = { 0, 0, 0 };
@@ -443,17 +448,26 @@ struct App {
     }
     void jump(Seat& s, vec3 to, bool ownPitch = false) { // so that the crosshair rests on it
         const World& w = m->s.w;
+        if (s.pitch == s.jumped) s.pitch = s.tilt; // not touched since the last jump: from the tilt chosen by hand, or every jump gets steeper
         if (s.pitch > -.35f || s.pitch < -1.2f || ownPitch) s.pitch = -.62f;
+        s.tilt = s.pitch;
+        to = w.ground(to);
         vec3 up = w.upAt(to);
         vec3 fw = World::flat(s.f, up);
         fw = dot(fw, fw) > .01f ? norm(fw) : w.east(to);
+        s.vel = V(0, 0, 0), s.high = s.highWant;
         float d = s.highWant / tanf(-s.pitch);
-        vec3 p = w.baseAt(to - fw * d);
-        s.pos = p;
-        s.f = norm(World::flat(fw, w.upAt(p)));
-        if (dot(s.f, to - p) < 0 && d > 2) s.f = norm(World::flat(to - p, w.upAt(p)));
-        s.vel = V(0, 0, 0);
-        s.lvl = tmax(w.height(p), w.water);
+        for (int i = 0; i < 10; i++, d *= .85f) { // closer, until no hill and no horizon lies in between
+            const vec3 p = w.baseAt(to - fw * d), q = w.upAt(p);
+            s.pos = p;
+            s.lvl = tmax(w.height(p), w.water);
+            const vec3 cam = p + q * (s.lvl + s.high), dir = norm(to - cam), fl = World::flat(dir, q);
+            s.f = dot(fl, fl) > 1e-4f ? norm(fl) : norm(World::flat(fw, q));
+            s.pitch = clampf(asinf(clampf(dot(dir, q), -1, 1)), -1.5f, 1.35f);
+            vec3 hit;
+            if (w.ray(cam, dir, 420, hit) && len(hit - to) < 1.5f) break;
+        }
+        s.jumped = s.pitch;
     }
     vec3 middleOf(const std::vector<u32>& ids) { // where most of them are, not somewhere inside the planet
         const Ent* best = 0;
@@ -542,6 +556,7 @@ struct App {
         }
         if (ctrl) return order(s, C_AMOVE, p, 0, shift);
         std::vector<u32> crew = pickKind(s, us, [](int k) { return k == U_HAULER; }), rest = pickKind(s, us, [](int k) { return k != U_HAULER; });
+        if (t && on && on == s.pointed && isUnit(t->kind) && mine(s, *t) && crew.empty() && sm.get(s.foeOn)) t = sm.get(s.foeOn); // nobody means to walk into the enemy behind their own soldier
         if (t && t->owner < PLAYERS && sm.foe(s.player, t->owner)) return order(s, C_ATTACK, t->p, t->id, shift);
         if (t && !crew.empty()) {
             int type = 0;
@@ -805,7 +820,8 @@ struct App {
     Act fromPad(Seat& s, const Pad& p, float dt) {
         Act a;
         s.cx = s.x + s.w * .5f, s.cy = s.y + s.h * .5f, s.cursor = false;
-        const float q = 2.3f * cfg.padSens * .01f * dt * (s.pointed ? .6f : 1);
+        const Ent* on = m->s.get(s.pointed); // slower over somebody small; buildings fill half the view and must not hold it back
+        const float q = 2.3f * cfg.padSens * .01f * dt * (on && isUnit(on->kind) ? .6f : 1);
         a.lookX = p.rx * fabsf(p.rx) * q * 1.2f, a.lookY = p.ry * fabsf(p.ry) * q * (cfg.invert ? -1 : 1);
         a.goX = p.lx, a.goZ = p.ly;
         a.wheel = (p.lt - p.rt) * dt * 7;
@@ -845,23 +861,49 @@ struct App {
         s.f = norm(World::flat(rotAxis(s.f, up, -a.lookX), up));
         s.pitch = clampf(s.pitch + a.lookY, -1.5f, 1.35f);
         s.highWant = clampf(s.highWant * powf(.86f, a.wheel), 2.5f, w.shape == W_HALO ? 60.0f : 45.0f);
-        s.high = damp(s.high, s.highWant, 12, dt);
         vec3 r = cross(s.f, up), go = s.f * a.goZ + r * a.goX;
         float l = len(go);
         if (l > 1) go = go * (1 / l);
         go = go * (18 + s.high * 1.7f);
-        s.vel = mix(go, s.vel, expf(-14 * dt));
-        s.pos = w.baseAt(s.pos + s.vel * dt);
-        vec3 u2 = w.upAt(s.pos);
-        s.f = norm(World::flat(s.f, u2));
-        s.vel = World::flat(s.vel, u2);
-        const float want = tmax(w.height(s.pos), w.water);
-        s.lvl = damp(s.lvl, want, 7, dt);
-        float hh = tmax(s.lvl + s.high, want + 1.6f);
-        v.cam = s.pos + u2 * hh;
-        v.f = norm(s.f * cosf(s.pitch) + u2 * sinf(s.pitch));
-        v.r = norm(cross(s.f, u2));
-        v.u = cross(v.r, v.f);
+        // soft off the mark, hard on the brakes. Worked out exactly, so it goes just as far at any frame rate
+        const float k = dot(go, go) < 1 || dot(go, s.vel) < 0 ? 30.0f : 14.0f, e = expf(-k * dt);
+        const vec3 step = go * dt + (s.vel - go) * ((1 - e) / k);
+        s.vel = mix(go, s.vel, e);
+        if (dot(s.vel, s.vel) < .01f && l < .01f) s.vel = V(0, 0, 0);
+        auto move = [&](vec3 by) {
+            s.pos = w.baseAt(s.pos + by);
+            const vec3 q = w.upAt(s.pos);
+            s.f = norm(World::flat(s.f, q));
+            s.vel = World::flat(s.vel, q);
+        };
+        auto stand = [&] {
+            const vec3 q = w.upAt(s.pos);
+            v.cam = s.pos + q * tmax(s.lvl + s.high, tmax(w.height(s.pos), w.water) + 1.6f);
+            v.f = norm(s.f * cosf(s.pitch) + q * sinf(s.pitch));
+            v.r = norm(cross(s.f, q));
+            v.u = cross(v.r, v.f);
+        };
+        if (dt > 0) move(step);
+        // hills are followed only while flying: once the hand rests, so does the crosshair
+        s.lvl = damp(s.lvl, tmax(w.height(s.pos), w.water), 7 * tmin(1.0f, len(s.vel) / 10), dt);
+        stand();
+        const float was = s.high;
+        s.high = damp(s.high, s.highWant, 12, dt);
+        if (fabsf(s.high - s.highWant) < .004f) s.high = s.highWant;
+        if (s.high != was) { // the wheel: what the crosshair is on stays under it
+            vec3 at, now_;
+            const vec3 d = v.f;
+            const bool hold = !s.cursor && w.ray(v.cam, d, 160, at);
+            s.lvl = damp(s.lvl, tmax(w.height(s.pos), w.water), 5, dt);
+            stand();
+            for (int i = 0; i < 4 && hold; i++) {
+                if (!w.ray(v.cam, v.f, 220, now_)) break; // slipped over the horizon
+                const vec3 off = World::flat(at - now_, w.upAt(s.pos));
+                if (dot(off, off) < 1e-4f) break;
+                move(off * tmin(.8f, 4 / len(off))), stand();
+            }
+            if (hold) s.pitch = clampf(asinf(clampf(dot(norm(at - v.cam), w.upAt(s.pos)), -1, 1)), -1.5f, 1.35f), stand(); // the rest by tilting: on a small world there is no other way
+        }
         const bool split = seats > 1;
         v.ty = tanf((split ? tmin(cfg.fov + 12, 84) : cfg.fov) * PI / 360), v.tx = v.ty * s.w / s.h;
         v.zn = .3f, v.zf = 900;
@@ -870,7 +912,8 @@ struct App {
     void point(Seat& s, const View& v) { // what is under the crosshair or the pointer
         Sim& sm = m->s;
         s.ray = dirAt(v, s.cx, s.cy);
-        s.pointed = 0;
+        const u32 before = s.pointed;
+        s.pointed = s.foeOn = 0;
         s.hasAt = false;
         if (s.over) return;
         const bool land = sm.w.ray(v.cam, s.ray, 420, s.at);
@@ -878,7 +921,7 @@ struct App {
         const vec3 down = -sm.w.upAt(v.cam);
         for (int i = 1; i <= 10 && !s.hasAt; i++) s.hasAt = sm.w.ray(v.cam, norm(s.ray + down * (i * .022f)), 420, s.at); // just over the horizon: the horizon is meant
         const float far_ = land ? dot(s.at - v.cam, s.ray) : 420, slack = 16 * S * 2 * v.ty / v.h;
-        float best = 1;
+        float best = 1, bestFoe = 1;
         for (Ent& e : sm.e) {
             if (!e.kind || !shows(s, e)) continue;
             const bool b = isBuilding(e.kind);
@@ -890,6 +933,8 @@ struct App {
             if (q > 1) continue;
             q = q * .5f + (isUnit(e.kind) ? 0 : .5f);
             if (s.mode == MD_PLACE) continue;
+            if (e.id == before) q *= .85f; // two side by side: no flicker from one to the other
+            if (q < bestFoe && s.player >= 0 && e.owner < PLAYERS && sm.foe(s.player, e.owner)) bestFoe = q, s.foeOn = e.id;
             if (q < best) best = q, s.pointed = e.id;
         }
         if (Ent* t = sm.get(s.pointed)) // a vent with a refinery on it is the refinery
@@ -933,13 +978,13 @@ struct App {
     }
     bool boxRect(const Seat& s, const View& v, float* r) const {
         float x, y;
-        if (!proj(v, v.cam + s.dragDir * 50.0f, x, y)) return false;
+        if (!(s.dragLand && proj(v, s.dragP, x, y)) && !proj(v, v.cam + s.dragDir * 50.0f, x, y)) return false; // it stays on the ground where it began, also when flying
         r[0] = tmin(x, s.cx), r[1] = tmin(y, s.cy), r[2] = tmax(x, s.cx), r[3] = tmax(y, s.cy);
         return true;
     }
-    void box(Seat& s, const View& v, bool add) {
+    bool box(Seat& s, const View& v, bool add) { // was there anybody in it
         float r[4];
-        if (!boxRect(s, v, r)) return;
+        if (!boxRect(s, v, r)) return false;
         std::vector<u32> army, crew, houses, ripe;
         for (Ent& e : m->s.e) {
             if (!e.kind || !mine(s, e)) continue;
@@ -954,15 +999,15 @@ struct App {
         if (!army.empty()) choose(s, army, add);
         else if (!crew.empty()) choose(s, crew, add);
         else if (!houses.empty() && ripe.empty()) choose(s, houses, add);
+        return !army.empty() || !crew.empty() || !houses.empty() || !ripe.empty();
     }
     void letGo(Seat& s, const View& v, Act a) { // the left button came up, or the next key was quicker than the finger on it
         s.drag = false;
         a.shift |= s.dragShift, a.ctrl |= s.dragCtrl;
-        float r[4];
-        bool sweep = s.dragBox && boxRect(s, v, r);
-        if (sweep && s.dragOn && now - s.dragAt < .2f && tmin(r[2] - r[0], r[3] - r[1]) < 40 * S) sweep = false; // a quick click by a hand that had not stopped yet
-        if (sweep) box(s, v, a.shift);
-        else click(s, v, a, s.dragOn);
+        bool sweep = s.dragBox;
+        if (s.dragOn && now - s.dragAt < .2f && tmin(fabsf(s.dragX), fabsf(s.dragY)) < 40 * S) sweep = false; // a quick click by a hand that had not stopped yet
+        if (sweep && (box(s, v, a.shift) || !s.dragOn)) return;
+        click(s, v, a, s.dragOn);
     }
     void kinds(Seat& s) { // of what is selected only one kind, then the next, then everybody again
         if (s.sel.empty()) return;
@@ -1139,11 +1184,14 @@ struct App {
                 if (s.hasAt) order(s, s.what, s.at, 0, a.shift);
                 if (!a.shift) s.mode = MD_NONE;
             } else
-                s.drag = true, s.dragBox = false, s.dragDir = s.ray, s.dragOn = s.pointed, s.dragAt = now, s.dragShift = a.shift, s.dragCtrl = a.ctrl;
-        }
+                s.drag = true, s.dragBox = false, s.dragDir = s.ray, s.dragOn = s.pointed, s.dragAt = now, s.dragShift = a.shift, s.dragCtrl = a.ctrl, s.dragX = s.dragY = 0, s.dragLand = s.hasAt, s.dragP = s.at, s.dragCx = s.cx, s.dragCy = s.cy;
+        } else if (s.drag)
+            s.dragX += a.lookX * cosf(s.pitch) * s.h / (2 * v.ty) + s.cx - s.dragCx, s.dragY += a.lookY * s.h / (2 * v.ty) + s.cy - s.dragCy, s.dragCx = s.cx, s.dragCy = s.cy;
         if (s.drag) {
             float r[4];
-            if (boxRect(s, v, r) && (r[2] - r[0] > 12 * S || r[3] - r[1] > 12 * S)) s.dragBox = true;
+            const bool far_ = boxRect(s, v, r) && (r[2] - r[0] > 12 * S || r[3] - r[1] > 12 * S);
+            // the mouse has to do it. Flying alone only counts when the button is held for longer than a click
+            if (far_ && (fabsf(s.dragX) > 12 * S || fabsf(s.dragY) > 12 * S || now - s.dragAt > .3f)) s.dragBox = true;
             if (!a.selDown) letGo(s, v, a);
         }
         if (!s.over && a.same) click(s, v, a, s.pointed);

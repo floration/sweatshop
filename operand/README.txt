@@ -66,6 +66,9 @@ GOOD TO KNOW
   with the view and the Shift or Ctrl of its moment. A key pressed before the
   mouse button is up already goes to what was just clicked, and picking anything
   puts away a building you were about to place.
+  The wheel keeps what the crosshair is on under it. A box stays on the ground
+  where it began, so you can hold the button and fly over your troops. Right click
+  goes for an enemy even when one of your own soldiers stands in front.
   With nothing selected (double click bare ground) the panel at the bottom
   shows what every building is making and which ones stand idle. Click to pick one.
   Pointing at a Hall or Refinery tells how many haulers work there. The supply

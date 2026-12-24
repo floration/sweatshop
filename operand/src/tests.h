@@ -738,6 +738,140 @@ static void handsTest() {
     }
     a.end();
 }
+// how it feels: does the view stop where the finger stops, does the crosshair keep its place, do clicks land while flying
+static void feelTest() {
+    static App a;
+    static Renderer r;
+    openApp(a, r, 1280, 720, 5);
+    Robot b(a, r);
+    a.preset(0);
+    a.lob.seed = 3;
+    for (int th : { 0, 3, 6 }) {
+        a.lob.theme = th;
+        a.play(a.lob);
+        b.ready();
+        Seat& s = a.seat[0];
+        Sim& sm = a.m->s;
+        const vec3 home = sm.pl[s.player].cam;
+        sm.pl[1].bot = false;
+        LOG("%s", THEMES[th].name);
+        for (int fps : { 30, 60, 144 }) {
+            const float dt = 1.0f / fps;
+            auto fresh = [&] {
+                s.f = sm.pl[s.player].camF, s.high = s.highWant = 18;
+                a.jump(s, home, true);
+                b.step(fps, dt);
+            };
+            fresh();
+            vec3 p0 = s.pos;
+            b.K.down['D'] = true;
+            float t90 = 0, most = 0;
+            for (int i = 0; i < fps; i++) {
+                b.step(1, dt);
+                most = tmax(most, len(s.vel));
+                if (!t90 && len(s.vel) > .9f * (18 + 18 * 1.7f)) t90 = (i + 1) * dt;
+            }
+            const float way = len(s.pos - p0);
+            b.K.down['D'] = false;
+            p0 = s.pos;
+            float still = 0;
+            vec3 at = s.at;
+            for (int i = 0; i < fps; i++) {
+                b.step(1, dt);
+                if (len(s.at - at) > .02f) still = (i + 1) * dt;
+                at = s.at;
+            }
+            const float slide = len(s.pos - p0);
+            fresh();
+            vec3 z0 = s.at;
+            if (fps == 60) LOG("  a jump leaves the crosshair %.2f m from the place", len(s.at - sm.w.ground(home)));
+            b.K.wheel = 360;
+            b.step(fps, dt);
+            const float in = len(s.at - z0);
+            fresh();
+            z0 = s.at;
+            b.K.wheel = -360;
+            b.step(fps, dt);
+            LOG("  %3d a second: one second of flying %.1f m, full speed after %.2f s, slides %.2f m after letting go, crosshair rests after %.2f s; three notches of the wheel move the crosshair %.1f m in, %.1f m out", fps, way, t90, slide, still, in, len(s.at - z0));
+        }
+        // soldiers to aim at
+        std::vector<u32> own;
+        const vec3 up = sm.w.upAt(home), f = sm.pl[s.player].camF, sd = norm(cross(up, f));
+        int c0 = sm.w.nearestOpen(sm.w.ground(home - f * 22), 30);
+        const vec3 mid = sm.w.cpos[c0 < 0 ? 0 : c0];
+        for (int i = 0; i < 6; i++) own.push_back(sm.spawn(U_RIFLE, s.player, sm.w.ground(mid + sd * ((i % 3 - 1) * 3.0f) + f * ((i / 3) * 3.0f)), f, true).id);
+        b.step(5);
+        std::vector<vec3> stand;
+        for (u32 id : own) stand.push_back(sm.get(id)->p);
+        auto back = [&] {
+            for (size_t i = 0; i < own.size(); i++)
+                if (Ent* e = sm.get(own[i])) e->p = e->was = stand[i], e->nq = 0;
+        };
+        int hit = 0, sweep = 0, n = 0;
+        s.high = s.highWant = 18; // the wheel was used above
+        for (int hold : { 2, 5, 9, 16 }) // a click of 33 to 270 ms on a soldier, flying sideways
+            for (size_t i = 0; i < own.size(); i++, n++) {
+                back();
+                s.f = f;
+                a.jump(s, stand[i], true);
+                b.step(20, .05f);
+                b.K.down[i & 1 ? 'A' : 'D'] = true;
+                back();
+                for (int q = 0; q < 40 && s.pointed != own[i]; q++) { // follow it with the crosshair, as one does
+                    const View& v = a.f.view[0];
+                    const vec3 d = norm(a.mid(*sm.get(own[i])) - v.cam);
+                    b.K.mx = dot(d, v.r) / .002f, b.K.my = -dot(d, v.u) / .002f;
+                    b.step(1, 1 / 60.0f);
+                }
+                s.sel.clear();
+                b.K.btnDown(0);
+                b.step(hold, 1 / 60.0f);
+                b.K.btnUp(0);
+                b.step(2, 1 / 60.0f);
+                b.K.down['A'] = b.K.down['D'] = false;
+                const bool ok = s.sel.size() == 1 && s.sel[0] == own[i];
+                hit += ok;
+                if (!ok) LOG("    missed: soldier %d, held %d frames, on it %d, got %d things (%s), %.1f m away, pitch %.2f, %.1f m high", (int)i, hold, s.dragOn == own[i], (int)s.sel.size(), s.sel.empty() ? "-" : DEF[sm.get(s.sel[0])->kind].name, len(sm.get(own[i])->p - a.f.view[0].cam), s.pitch, s.high);
+            }
+        // hold the button left of them all and fly over: the box has to stay on the ground where it began
+        back();
+        s.f = f;
+        a.jump(s, sm.w.ground(mid + sd * 9 + f * 9), true);
+        b.step(20, .05f);
+        s.sel.clear();
+        b.K.btnDown(0);
+        b.step(1, 1 / 60.0f);
+        b.K.my = 250;
+        b.K.down['D'] = true;
+        b.step(24, 1 / 60.0f);
+        b.K.down['D'] = false;
+        b.step(12, 1 / 60.0f);
+        b.K.btnUp(0);
+        b.step(2, 1 / 60.0f);
+        for (u32 id : own) sweep += std::find(s.sel.begin(), s.sel.end(), id) != s.sel.end();
+        // an enemy right behind one of ours
+        back();
+        const u32 fid = sm.spawn(U_ANVIL, 1, sm.w.ground(stand[0] + f * 1.6f), f, true).id;
+        s.f = f;
+        a.jump(s, stand[0], true);
+        std::vector<Cmd> got;
+        s.sel.assign(own.begin() + 1, own.end());
+        b.step(2, 1 / 60.0f);
+        {
+            const View& v = a.f.view[0];
+            const vec3 d = norm(a.mid(*sm.get(own[0])) - v.cam);
+            b.K.mx = dot(d, v.r) / .002f, b.K.my = -dot(d, v.u) / .002f;
+        }
+        a.spy = &got;
+        b.click(1);
+        b.step(4);
+        a.spy = 0;
+        bool attack = false;
+        for (const Cmd& c : got) attack |= c.type == C_ATTACK && c.t == fid;
+        LOG("  clicks while flying: %d of %d right; sweep by flying: %d of %d soldiers; right click on an enemy behind one of ours: %s", hit, n, sweep, (int)own.size(), attack ? "attacks" : "WALKS THERE");
+    }
+    a.end();
+}
 // two copies of a match fed the same way have to stay the same, and so do host and guest over a real connection
 static void netTest() {
     static Match x, y;
@@ -888,6 +1022,7 @@ static int runTests(const char* cmd) {
     if (has(cmd, "bots")) runBots(cmd);
     if (has(cmd, "apm")) runApm(cmd);
     if (has(cmd, "hands")) handsTest();
+    if (has(cmd, "feel")) feelTest();
     if (has(cmd, "lands")) runLands();
     if (has(cmd, "models")) shotsModels(cmd);
     if (has(cmd, "world")) shotsWorld(cmd);
