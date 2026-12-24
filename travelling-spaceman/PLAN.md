@@ -32,7 +32,10 @@ with more upgrades, you pick a package up from them and take it with you somewhe
 - A trip is 2 to 4 rocks long. Put the package down at any carpet and it waits there, so a trip can't be ruined.
 - The house changes: a sold sign, then the delivered thing stands in the garden, then the lights are on for a regular.
 - A mailbox flag goes up when a customer has a new job and you own what it takes. The map shows the same flag.
-- About one door in three has a second job, one in ten all three. Every door doing it would be a chore.
+- [yes] The number of jobs differs per door. Many have one, some two or three, and a few have more than three.
+- The few with more are the regulars: named customers, one or two per planet, with 4 to 6 jobs that run through the whole game and
+  tell a small story. Hookup and Moving day belong mostly to them. Their last job is among the hardest on that planet.
+- Jobs don't have to come in the order sale, delivery, pickup. A door can start with a delivery, or be a pickup only.
 
 ## Puzzle types to build with [?]
 
