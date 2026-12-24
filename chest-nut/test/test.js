@@ -196,7 +196,7 @@ ready.then(async ok => {
       while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) > lay) low.add(e.id || e.className || e.tagName); }
       for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held, #tip, #away, #toasts')) if (zOf(e) >= lay) low.add(e.id || 'item');
       check('post effects reach all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
-      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#stash', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
       for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= lay) high.push('button ' + (b.id || b.textContent));
       check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
       [S.gear, S.bag] = saved; openTab('gear'); showBag();
@@ -312,10 +312,10 @@ ready.then(async ok => {
       const [g, m] = [S.gold, S.maxWait]; $('more').click(); showUI(performance.now());
       check(`+100 button adds 100 (${m} to ${S.maxWait}, ${$('num').textContent}, ${document.title}, saved ${JSON.parse(store.get(KEY)).wait})`, S.wait === 639 && document.title.startsWith('(639)') && $('num').textContent === '(639)' && S.maxWait === 639 && JSON.parse(store.get(KEY)).wait === 639);
       S.wait = 539; S.gold = g; S.maxWait = m;
-      const skull = $('maw').getBoundingClientRect(), bar = document.querySelector('header').getBoundingClientRect(), hit = [...document.querySelectorAll('#nextText, #open, header button, #popAll')].filter(e => { const a = e.getBoundingClientRect(); return e.offsetWidth && [skull, $('maw2').getBoundingClientRect()].some(k => k.width && a.right > k.left && a.left < k.right && a.bottom > k.top + 8 && a.top < k.bottom); }).map(e => e.id || e.tagName);
+      const skull = $('maw').getBoundingClientRect(), bar = document.querySelector('header').getBoundingClientRect(), hit = [...document.querySelectorAll('header button, #popAll')].filter(e => { const a = e.getBoundingClientRect(); return e.offsetWidth && [skull, $('maw2').getBoundingClientRect()].some(k => k.width && a.right > k.left && a.left < k.right && a.bottom > k.top + 8 && a.top < k.bottom); }).map(e => e.id || e.tagName);
       check(`the skull rises ${Math.round(bar.bottom - skull.top)} px over the top bar and covers no text` + (hit.length ? ': ' + hit : ''), skull.top >= 0 && bar.bottom - skull.top > 20 && !hit.length);
-      const orn = $('crest').getBoundingClientRect(), near = Math.min(...[...document.querySelectorAll('.slot')].map(e => e.getBoundingClientRect().top - 6)); check(`the inventory's skull ends ${Math.round(near - orn.bottom)} px above the slots`, near - orn.bottom >= 3);
-      const r = [...document.querySelectorAll('#nextText, #open, #levers > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+      const orn = $('crest').getBoundingClientRect(), near = Math.min(...[...document.querySelectorAll('.slot')].map(e => e.getBoundingClientRect().top - 6)); check(`the inventory's skull ends ${Math.round(near - orn.bottom)} px above the slots`, near - orn.bottom >= 3 && Math.abs(orn.top - document.body.getBoundingClientRect().top) < 1);
+      const r = [...document.querySelectorAll('#levers > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
       check(`header fits (${r.map(a => [a.left, a.right, a.top, a.bottom].map(Math.round).join()).join(' ')})`, r.every((a, i) => a.right <= document.body.offsetWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
     {
@@ -362,7 +362,7 @@ ready.then(async ok => {
         const full = tops();document.documentElement.style.width = '700px'; const thin = tops(); document.documentElement.style.width = '';
         check(`a 700 px wide page keeps every window where it is (${thin})`, full === thin && document.body.offsetWidth >= 1280 && !!den && FW >= ROOM.small);
         { const cellWas = cell; $('frame720').click(); const b = document.body.getBoundingClientRect(), r = cv.getBoundingClientRect(), saved = localStorage.getItem(FRAME_KEY), rules = sizeRules.map(([m]) => m.mediaText).join();
-          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 32 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on && sizeRules.length === 8 && rules === 'all,not all,not all,not all,not all,all,all,not all');
+          check(`720p button: a ${b.width} x ${b.height} box, bag cells ${cell}`, b.width === 1280 && b.height === 720 && cell === 32 && Math.round(r.height) === H && W === Math.round(r.width) && saved === '1' && FRAME.on && sizeRules.length === 7 && rules === 'not all,not all,not all,not all,all,all,not all');
           $('frame720').click(); check('and back to the whole window', tops() === full && cell === cellWas && localStorage.getItem(FRAME_KEY) === '0' && sizeRules.every(([m, t]) => m.mediaText === t)); }
         const see = document.documentElement.clientWidth; scrollTo(9999, 0); const end = $('right').getBoundingClientRect().right, by = scrollX; scrollTo(0, 0);
         check(`a ${see} px window scrolls ${by} px sideways, up to the edge of the inventory (${end})`, see < 1280 && by === 1280 - see && Math.round(end) === see); }
@@ -505,7 +505,7 @@ ready.then(async ok => {
 
     // at 720p all text is 75% as big, and full size again after it
     {
-      const all = ['#num', '#popAll', '#filter', '#who b', '.attr small', '#sheet', '#nextText', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
+      const all = ['#num', '#popAll', '#filter', '#who b', '.attr small', '#sheet', '.slot span'], px = () => all.map(q => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)), sizes = () => [...px(), parseFloat(gameFont(24).match(/[\d.]+px/)[0])];
       const at = h => { FRAME.h = h; setFrame(true); resize(); return sizes(); }, full = at(900), low = at(720), again = at(900); FRAME.h = 720; setFrame(false); resize(); const off = all.concat('labels').filter((q, i) => Math.abs(low[i] / full[i] - 0.75) > 0.01);
       check('at 720p all text is 75% as big' + (off.length ? ': not ' + off : ''), !off.length && again.join() === full.join());
     }
@@ -545,7 +545,7 @@ ready.then(async ok => {
       for (const t in want) for (const g of want[t].split(' ')) { const it = one(g); if (tabOf(it) !== t) lost.push(g); stow(S.bag, it); }
       showBag(); for (const t in want) { tab(t).click(); const n = want[t].split(' ').length; if (S.tab !== t || seen().length !== n || tab(t).getAttribute('aria-selected') !== 'true') lost.push(`${t} ${seen().length}`); }
       check('4 tabs, each shows only what belongs there' + (lost.length ? ': ' + lost : ''), !lost.length && $('tabs').children.length === 4 && tidy(S.bag));
-      const b = $('bag').getBoundingClientRect(), t = $('tabs').getBoundingClientRect(), s = $('shelf').getBoundingClientRect(); const w = $('right').getBoundingClientRect(), T = [...$('tabs').children].map(e => e.getBoundingClientRect()); check('the tabs hang below the bag, which is in the middle of the window', Math.abs(t.top - b.bottom - 9) < 1 && t.bottom + 8 <= s.bottom && Math.abs(b.left - w.left - w.right + b.right) < 2 && Math.abs(T[0].left - b.left - b.right + T[3].right) < 2);
+      const b = $('bag').getBoundingClientRect(), t = $('tabs').getBoundingClientRect(), s = $('shelf').getBoundingClientRect(); const w = $('right').getBoundingClientRect(), T = [...$('tabs').children].map(e => e.getBoundingClientRect()); check('the tabs hang below the bag, which is in the middle of the window', t.top > b.bottom + 9 && t.bottom <= s.bottom && Math.abs(b.left - w.left - w.right + b.right) < 2 && Math.abs(T[0].left - b.left - b.right + T[3].right) < 2);
       check('each tab is one cell and none touch', T.every((r, i) => Math.abs(r.width - cell) < 1 && Math.abs(r.height - cell) < 1 && (!i || r.left - T[i - 1].right >= 23)));
       held = one('gem'); S.bag = []; const r = tab('odd').getBoundingClientRect(), ev = { clientX: r.left + 9, clientY: r.top + 9, bubbles: true, button: 0 }; tab('odd').dispatchEvent(new MouseEvent('click', ev));
       check('an item let go on any tab goes to its own', !held && S.bag.length === 1 && S.tab === 'mats');

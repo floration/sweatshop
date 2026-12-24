@@ -59,8 +59,7 @@ ART, FONT AND COLORS
   redraws only those, tools\edges.py lists what touches an edge.
   The skull is sculpted in tools\skull.py; "-- skulls" renders a quick close-up
   to obj\raw_skulls.png.
-  The vial in the header fills up until the next chest. The skull fills with
-  blood until the next level.
+  The skull in the character window fills with blood until the next level.
   The font is Optimus Princeps SemiBold (DEFAULT_FONT at the top of src\dev.js).
   F1 or the Dev button changes size, spacing and capitals while the game runs.
   Its Post tab has post processing for the whole game, items and text included:

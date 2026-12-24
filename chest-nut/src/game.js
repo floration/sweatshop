@@ -99,7 +99,6 @@ function tick() {
     addChests(n);
   }
   showTab();
-  if (!document.hidden) showClock();
 }
 function addChests(n) {
   const chance = GOLD_CHANCE * (1 + stats().gc / 100);
@@ -122,12 +121,6 @@ function showTab() {
     g.drawImage(pic(lvl === 'gold' ? 'small4' : 'small0'), 0, 4, 32, 25);
     $('icon').href = c.toDataURL();
   }
-}
-function showClock() {
-  const left = Math.ceil((CHEST_MS - S.acc) / 1000);
-  $('nextText').textContent = `Next chest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  $('nextBar').style.clipPath = `inset(${(57 - 47 * S.acc / CHEST_MS).toFixed(1)}px 0 0)`;     // the vial fills over a minute
-  $('open').textContent = 'Tab open ' + span(S.openMs);
 }
 let awayGain = 0, awayTimer = 0;
 function banner(html, ms = 6000) {
@@ -419,7 +412,7 @@ const TOP = 112, FLOOR_BAR = 64;
 // A skull on a canvas of its own: it rises out of the yard and over the top bar. The left one looks the other way.
 const flipped = im => { const c = blank(im.width, im.height), g = c.getContext('2d'); g.scale(-1, 1); g.drawImage(im, -im.width, 0); return c; };
 function crown(mc, m, mid) {
-  const lift = Math.round(m.height * 0.3), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');
+  const lift = Math.min(Math.round(m.height * 0.3), $('yard').parentElement.offsetTop), left = Math.round(mid - m.width / 2), g = mc.getContext('2d');
   mc.width = m.width + 5; mc.height = m.height;
   g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, lift);      // its shadow on the bar, the one on the ground is in drawBack
   g.clearRect(0, lift, mc.width, m.height);
@@ -451,7 +444,7 @@ const ROOM = { small: 290, big: 390 };                // what the ground keeps n
 function resize() {
   // bag cells: big, normal, or small where the window is low, like a browser on a 720p screen. Everything in the right panel follows them (see "narrow and low windows" in style.css)
   const size = viewW() >= 1700 && viewH() >= 900 ? 40 : viewH() < 720 ? 24 : 32;
-  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); for (const s of ['on', 'off']) document.documentElement.style.setProperty('--tab' + s, `var(--folder${s}${cell})`); bagDirty = true; }
+  if (size !== cell) { cell = size; unit = { 24: 28, 32: 38, 40: 47 }[size]; document.documentElement.style.setProperty('--c', cell + 'px'); document.documentElement.style.setProperty('--u', unit + 'px'); bagDirty = true; }
   const text = viewH() < 800 ? 0.75 : 1;                 // the same limit as in style.css
   if (text !== lowText) { lowText = text; applyDev(); drawAtlas(); }
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));

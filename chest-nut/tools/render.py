@@ -602,13 +602,6 @@ def ui(w, h):
 def u_skull(): skull('oldbone', 0, .04, 1.5)
 @ui(84, 100)
 def u_skullfull(): skull('bloodbone', 0, .04, 1.5)      # exactly over the other one
-def bigvial(mat):
-    lathe([(.03, -.95), (.4, -.95), (.55, -.72), (.55, -.4), (.42, -.12), (.2, .1), (.2, .62)], mat, 32); ring(0, .62, .23, .06, 'glass', tilt=80); lathe([(.17, .6), (.21, .92)], 'wood', 14)
-    ball(-.27, -.5, .1, 'white', .47, (.55, 1.9, .3)); ring(0, .08, .23, .05, 'bronze', tilt=80); ring(0, -.93, .4, .07, 'bronze', tilt=80)
-@ui(44, 64)
-def u_vial(): bigvial('glass')
-@ui(44, 64)
-def u_vialfull(): bigvial('green')
 # The chest shaft: 90 px of chests between two spines of 30 px, whose middles are 60 px (1.875) from the center.
 # maw is the top (the spines bend in under the skull), vert0 to 5 go down the sides, pelvis closes the bottom.
 # The top 40 px are room for the horns and the crown, which rise over the top bar of the page.
@@ -735,14 +728,14 @@ def u_tabodd():       # a playing card and a straw doll with a pin in it
             ring(0, .2, .22, .06, 'red', .05, tilt=70); rod((.1, -.1, .3), (.6, .42, .6), .035, 'steel'); ball(.6, .42, .1, 'red', .6)
         sub(At(.28, -.05, .2) @ Rot(-8, 'Z'), doll)
     tabicon(f)
-@ui(264, 64)
-def u_crest():      # the skull in the top of the inventory's frame: a round setting of the frame's own stone and lip, as if the molding ran around it. The blades lie along the molding, 22 px = .69 high, and never leave it
+@ui(264, 78)
+def u_crest():      # 39 px from its middle to its top: 11 to the frame's edge and the 28 of the top bar. The skull in the top of the inventory's frame: a round setting of the frame's own stone and lip, as if the molding ran around it. The blades lie along the molding, 22 px = .69 high, and never leave it
     for s in (-1, 1):
         for y, a, L, m, z in ((.17, 1.5, 3.3, 'iron', .1), (-.17, -1.5, 3.3, 'iron', .1), (0, 0, 3.95, 'steel', .22)):
             o = ridge([(0, .1, .05), (1.2, .15, .1), (L * .8, .11, .07), (L, .01, .01)], m, 0); o.matrix_basis = Matrix.Translation((0, y, z)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
-        box(s * 1.32, 0, .2, .74, 'bronze', .3, .3, .05); [ball(s * 1.32, y, .06, 'gold', .46) for y in (-.22, .22)]
-    ball(0, 0, .84, 'black', -.1, (1, 1, .3)); ring(0, 0, .85, .13, 'stone', .35); ring(0, 0, .69, .05, 'bronze', .42)
-    skull('bone', 0, .02, .86, .5, nod=8, gape=4)
+        box(s * 1.54, 0, .2, .74, 'bronze', .3, .3, .05); [ball(s * 1.54, y, .06, 'gold', .46) for y in (-.22, .22)]
+    ball(0, 0, 1.03, 'black', -.1, (1, 1, .3)); ring(0, 0, 1.05, .16, 'stone', .35); ring(0, 0, .85, .06, 'bronze', .44)
+    skull('bone', 0, .02, 1.06, .5, nod=8, gape=4)
 def gargz(X, Y):
     A = np.abs(X); z = smax(ell(X, Y, 0, .2, .7, .95, .7), ell(X, Y, 0, -.62, .5, .36, .6), k=.05)
     z += .08 * dent(A, Y, .25, .45, .28, .2, 2) - .06 * np.exp(-(X / .04) ** 2) * (np.abs(Y - .1) < .6) - .04 * np.exp(-(np.sin(Y * 13) / .3) ** 2) * dent(X, Y, 0, -.1, .4, .35)
@@ -1032,26 +1025,8 @@ def trims():
         trim(name, N, T, height, bands, solid=lambda X, Y: (np.minimum(np.minimum(X, N - X), np.minimum(Y, N - Y)) < 8 * s) | (leaf(X, Y, .8) > 0))
     for name, stone, gold in (('rim', '#6e6460', '#ae8246'), ('rimhot', '#8a7e76', '#f0c478'), ('rimoff', '#484042', '#4e4644')):
         cornered(name, 14, 1, stone, gold); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
+        if name != 'rimoff': cornered(name.replace('rim', 'slim'), 10, .7, stone, gold)      # the low buttons of the top bar
     cornered('board', 20, 1.4, '#746a66', '#ae8246')
-def folders():
-    # The bag's tabs, one picture per cell size: dividers hanging out of the bottom of a page. folderon is the open one: the bag's stone edge (rope)
-    # runs around it in one line and its floor is the bag's. folderoff lies behind the page, with the same edge but darker. The picture starts at the bag's last pixel, the edge is 1 to 9, the face c x c from (16, 9).
-    K = 3; pad = 24
-    for c in (24, 32, 40):
-        W, H = c + 32, c + 17; gx, gy = [(np.arange((s + 2 * pad) * K) + .5) / K - pad for s in (W, H)]; X, Y = np.meshgrid(gx, gy); n = max(X.shape)
-        f = (fbm(n, 2.2, 81, 3) - .5)[:X.shape[0], :X.shape[1]]; floor = mix('#1c181a', '#332c2e', fbm(n, 2, 52, 2)[:X.shape[0], :X.shape[1]])
-        def tab(r):      # distance to the face, its two lower corners rounded
-            qx, qy = Y - (9 + c - r), np.abs(X - 16 - c / 2) - (c / 2 - r); return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
-        for name, on in (('folderon', 1), ('folderoff', 0)):
-            t = e = tab(3); T = 8
-            if on: a = Y - 1; r = 15; e = np.maximum(r, np.minimum(a, t)) - np.hypot(np.maximum(r - a, 0), np.maximum(r - t, 0)); e = np.where(np.minimum(a, t) <= 0, np.minimum(e, 0), e)
-            d = T - e; s = T / 8; h = 2.6 * s * np.sqrt(np.clip(1 - ((d / s - 2.8) / 2.6) ** 2, 0, 1)) - 1.5 * (d / s > 5.6)
-            col = np.where((d > T)[..., None], floor * 1.15, hexc('#0c0a0b')); col[d / s < 5.4] = hexc('#6e6260' if on else '#5a5050'); col[d / s < .6] = hexc('#100d0e')
-            L = lit(h * K + f * (.6 + 2 * (d > T)), col * (1 + f[..., None] * .5), .5, 0)
-            if not on: L = L * np.clip(.35 + (Y - 9) / 12, .35, 1)[..., None]      # the shadow of the page in front
-            m = (d > 0) & (on or Y > 5)
-            cut = lambda a: a[pad * K:(pad + H) * K, pad * K:(pad + W) * K]
-            save(f'{name}{c}', quantize(cut(L).reshape(H, K, W, K, 3).mean((1, 3)), .02), cut(m).reshape(H, K, W, K).mean((1, 3)) > .5)
 def tiles():
     # Walls and plates stay calm: wide soft patches, fine grit, a rare crack. Post processing adds a fifth more contrast on top.
     n = 512; grit = fbm(n, 1.0, 3, 12) - .5; big = fbm(n, 2.8, 4, 2); h = big * 16 + grit * .8 - cracks(n, 5, .006) * 1.6
@@ -1152,7 +1127,6 @@ if 'close' in WANT:               # "-- close mob_lich mob_king": only to check 
     keep, ART, SS = (ART, SS), OBJ, 5; sheet({k: v for k, v in _some.items() if k.startswith('mob')}, 'mobs_close', .05, lambda k: 1, 384); ART, SS = keep; _some = {}
 if _some: keep_old(k for k in _some if k.startswith('mob')); sheet(_some, 'mobs_some', .05, lambda k: 1, 640)
 if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
-if not WANT or 'folders' in WANT: folders()      # the shapes of the bag's tabs
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end

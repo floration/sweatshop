@@ -31,8 +31,8 @@ canvas, img { image-rendering: pixelated; }
    only. For that to keep working nothing on the way up may start a stacking context. */
 #ground, header::after, #bag::after { z-index: -3; }
 aside::after { z-index: -4; }
-button::before, .slot::before, .slot::after, #sheetPaper, #stash::before, #crest, #maw, #maw2, #altar, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
-#altar, #next i, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
+button::before, .slot::before, .slot::after, #sheetPaper, #stash::before, #crest, #maw, #maw2, #altar, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
+#altar, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
 
 /* a rounded piece of the wall's stone in a small version of the window frame, with gold corners that light up under the mouse */
 button {
@@ -53,18 +53,13 @@ button:focus-visible { outline: 2px solid #c27638; }
 button.go { --face: var(--t_ember); color: #ffffff; text-shadow: 0 2px 0 #000000, 0 -1px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000, 1px 2px 0 #000000, -1px 2px 0 #000000; }
 button.go:disabled { --face: var(--t_plateoff); color: #765d5f; }
 
-header { position: relative; display: flex; align-items: center; gap: 24px; padding: 0 6px; min-height: 68px; flex: none; flex-wrap: wrap; }
+header { position: relative; display: flex; align-items: flex-start; padding: 0 6px; height: 28px; flex: none; }      /* as high as the inventory's skull rises over its window */
 header::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-bottom: 2px solid #000000; box-shadow: inset 0 -3px 0 #4b3b40, inset 0 -5px 0 #161314; }
-/* the buttons keep to the width of the character window, the skull of the monster column rises right after it. The next chest is in the middle of the world */
-#next { position: absolute; inset: 0 var(--right) 0 284px; pointer-events: none; display: flex; justify-content: center; align-items: center; gap: 6px; }
-#next i { width: 44px; height: 64px; background: var(--vial); flex: none; }
-#next b { display: block; width: 44px; height: 64px; background: var(--vialfull); clip-path: inset(57px 0 0); }
-#next span { min-width: 168px; }
-#open { color: var(--dim); }
-#when { display: flex; gap: 0 24px; }
-#levers { display: flex; align-items: center; gap: 4px; }
-#levers button { font-size: calc(17px * var(--k)); padding-left: 2px; padding-right: 2px; }
-@media (max-width: 1517px) { #when { flex-direction: column; } #when > * { line-height: 24px; } header { gap: 16px; } }
+/* the buttons keep to the width of the character window, the skull of the monster column rises right after it */
+#levers { display: flex; gap: 4px; }
+#levers button { --edge: var(--slim); height: 26px; border-width: 6px; padding: 0 5px; font-size: calc(17px * var(--k)); line-height: 13px; }
+#levers button::before { inset: -6px; border-width: 6px; border-image: var(--edge) 10 / 10px repeat; }
+#levers button:hover, #levers button[aria-pressed=true] { --edge: var(--slimhot); }
 #maw, #maw2 { position: absolute; pointer-events: none; }
 
 main { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -73,8 +68,8 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #left { width: 284px; }      /* the same everywhere. The hidden E-peen and Brags tabs were made for 340 and up */
 #right { width: var(--right); }
 #shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 10px 0; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; }
-/* its middle lies on the middle of the frame's molding, 11px down. It ends at 43px, #doll's margin keeps the slots below that */
-#crest { position: absolute; right: calc(var(--right) / 2 - 132px); top: -21px; width: 264px; height: 64px; background: var(--crest); pointer-events: none; }
+/* its middle lies on the middle of the frame's molding, 11px down, its top touches the top of the page. It ends at 50px, #doll's margin keeps the slots below that */
+#crest { position: absolute; right: calc(var(--right) / 2 - 132px); top: -28px; width: 264px; height: 78px; background: var(--crest); pointer-events: none; }
 
 /* the ground */
 #yard { position: relative; flex: 1; min-width: 0; overflow: hidden; user-select: none; }
@@ -105,7 +100,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 @keyframes in { from { transform: translateY(16px); opacity: 0; } }
 
 /* right: gear on top, bag below */
-#doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 34px 0 18px; flex: none; touch-action: none; }
+#doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 36px 0 18px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
@@ -119,17 +114,15 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #doll.moving .slot img { opacity: .5; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
-#stash { position: relative; flex: none; width: calc(var(--c) * 12); }      /* 12 x 9 cells, the tabs hang out of the bottom of the frame like the dividers of a folder */
+#stash { position: relative; flex: none; width: calc(var(--c) * 12); }      /* 12 x 9 cells, the tabs under it */
 #stash::before { content: ''; position: absolute; inset: -9px; bottom: auto; height: calc(var(--c) * 9 + 18px); border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 #bag { position: relative; height: calc(var(--c) * 9); touch-action: none; }
-/* the face of a tab is one cell; its shape (folders() in tools/render.py) reaches 9px up, over the frame, 8 down and 16 to the sides. With this gap no two of them touch */
-#tabs { margin: 9px 0 8px; display: flex; justify-content: center; gap: 24px; }
+/* only the icons, one cell each, in the middle under the bag's frame */
+#tabs { margin: 18px 0 4px; display: flex; justify-content: center; gap: 24px; }
 #tabs button { flex: none; width: var(--c); height: var(--c); border: 0; padding: 0; display: grid; place-items: center; }
-#tabs button::before { inset: -9px -16px -8px; border: 0; background: var(--taboff) no-repeat; box-shadow: none; z-index: -3; pointer-events: none; }
-#tabs button img { filter: grayscale(1) brightness(.75); }
-#tabs button:hover::before { filter: brightness(1.3); }
-#tabs button:hover img { filter: grayscale(1) brightness(1.3); }
-#tabs button[aria-selected=true]::before { background-image: var(--tabon); filter: none; z-index: -2; }
+#tabs button::before { content: none; }
+#tabs button img { filter: grayscale(1) brightness(1.1); }
+#tabs button:hover img { filter: grayscale(1) brightness(1.7); }
 #tabs button[aria-selected=true] img { filter: drop-shadow(0 2px 2px #000000); }
 #tabs button:focus-visible { outline-offset: -2px; }
 #bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--t_bag16) 0 0 / calc(var(--c) * 8); image-rendering: pixelated; }
@@ -226,7 +219,6 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #rank span, #rank small { font-size: calc(21px * var(--k)); line-height: 24px; display: block; }
   .row button { font-size: calc(18px * var(--k)); padding-left: 2px; padding-right: 2px; }
   nav button { font-size: calc(18px * var(--k)); }
-  header { gap: 14px; }
   #count { left: calc(var(--den, 0px) + 8px); }
   #count b { font-size: calc(48px * var(--k)); line-height: 48px; }
   #acts { right: calc(var(--shaft, 76px) + 6px); top: 10px; }
@@ -235,13 +227,12 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #toasts div { max-width: 290px; }
 }
 @media (max-height: 799px) {
-  header { min-height: 64px; }
   #levers button { font-size: calc(22px * var(--k)); }
   .pane { padding-top: 12px; margin: 4px 0 14px; }
   .attr { padding: 3px 0; }
   #who { gap: 4px 8px; margin-bottom: 4px; }
   #shelf { padding-top: 0; }
-  #doll { margin: 28px 0 13px; }
+  #doll { margin: 36px 0 15px; }
   /* all text is 75% here (lowText in dev.js), so are the lines with a height of their own */
   #count b { line-height: 38px; }
   #place { line-height: 13px; }
