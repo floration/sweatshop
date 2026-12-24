@@ -34,7 +34,19 @@ Details of every zone are in ZONES.md.
 4. Switches, plates and lasers take effect.
 5. If you or something the job can't do without was lost, the level resets.
 
-Undo takes back one whole step, waiting included. Undo and the camera take no time.
+[yes] Every action you take with a key is one time step: a walk, push, jump, tool or wait all cost the same.
+[?] So a push and the whole drift it causes is one step too, however far it goes.
+
+Undo takes back one whole step, waiting included. Undo and the camera are not actions and take no time.
+
+### Others about
+
+[yes] Clones can push things. Ghosts can't. The infection can't.
+
+- **Clone** [?] - repeats your moves a few steps late. It's solid, stands on plates and pushes like you.
+- **Ghost** [?] - steps towards you each time step. Goes through nothing, weighs nothing. Touching you resets the level.
+- **Infection** [?] - takes over the tiles you stepped on, one per time step, along your trail. An infected tile is gone for you, and it
+  resets the level if it reaches you. Cargo standing on a tile keeps it clean, so a case is also a wall against it.
 
 ## Default behaviors and physics [?]
 
@@ -55,6 +67,27 @@ What holds until a tool, item, effect or equip changes it (rules 6 and 10).
 8. What you set loose comes to rest before the next step. See the order of a time step above.
 9. He pushes one thing at a time, never pulls, never climbs a step, can't walk on bare metal and only jumps where nothing
    holds him.
+
+### The blocks [?]
+
+Every block is made of the same few answers: how it's pushed, what its faces are, what light does, what it does to others.
+Unless it says otherwise: one push moves it one tile, all six faces are ground, it blocks light, presses plates, is free, can't be broken.
+
+In the game now:
+- **Case** - the plain block, nothing special.
+- **Mirror** - turns light. Rolling over an edge changes its angle.
+- **Pink glass** - splits light in two.
+
+New:
+- **Package** - what a job is about. Has a top. Burns in lava, bursts on spikes, and losing it resets the level.
+- **Metal case** - its faces are metal, so nothing stays standing on it. Acid eats it. Carries current.
+- **Tied case** - has a down of its own, shown by a magnet plate and arrows. Its down stays the same when it rolls.
+- **Magnet case** - tied too, but the magnet is on one face, so its down rolls along with it.
+- **Spiked case** - one face or more is spikes. Safe to push from a clean side only.
+- **Ice case** - slides until something stops it. Light goes through.
+- **Honey case** - sticks to cases it touches. The whole shape then counts as one block.
+- **Heavy case** - too heavy to push until you have strong arms.
+- **Glass case** - light goes through. Breaks if it hits something after drifting or falling two tiles or more.
 
 ### Zones that need care
 
