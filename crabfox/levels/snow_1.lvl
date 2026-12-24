@@ -1,6 +1,6 @@
 # crabfox level. Every line after the header: ev <seconds> <kind> <x> <y> <a> <b> <c> <d> <text>
 name ICE FLOE
-theme 0
+theme 14
 length 85.00
 ev 0.50 banner 0.00 3.00 0 5 0 0 ICE FLOE
 ev 1.50 talk 0.00 3.00 0 5 0 0 Snow Island. Cold water, colder company. Keep your claws moving.

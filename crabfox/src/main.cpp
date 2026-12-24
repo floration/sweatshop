@@ -79,7 +79,7 @@ static void setupFrame(float t) {
     // the canyon (dark): navy water
     F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd); F.cloudy = 0;
     if (G.look && !G.mystic) {   // goochie: a jungle level: that look's own fog and sky, fading to the loading box's black
-        jungleLookSky(F, G.look); F.fogCol = mix(F.fogCol, V(.004f, 0, .018f), vd); F.fogD = F.fogD * (1 - vd) + 260 * vd; F.vd = tmax(F.vd * (1 - vd), vd); F.cloudy *= 1 - vd; F.stars *= 1 - vd; F.cool *= 1 - vd; F.moon *= 1 - vd; F.uw = 0; F.dark = 0; }
+        G.lookSky(F); F.dim *= 1 - vd; F.bolt *= 1 - vd; F.fogCol = mix(F.fogCol, V(.004f, 0, .018f), vd); F.fogD = F.fogD * (1 - vd) + 260 * vd; F.vd = tmax(F.vd * (1 - vd), vd); F.cloudy *= 1 - vd; F.stars *= 1 - vd; F.cool *= 1 - vd; F.moon *= 1 - vd; F.uw = 0; F.dark = 0; }
     if (G.mystic) { float br = .5f + .5f * sinf(t * .22f), br2 = .5f + .5f * sinf(t * .13f + 2);   // the colours breathe: indigo, toward teal, toward magenta
         F.fogCol = V(.03f + .07f * br2, .05f + .06f * (1 - br2) * br, .20f + .06f * br); F.skyTop = V(.04f, .02f, .16f); F.fogD = 120; F.amb = .16f; F.dark = 0; F.cloudy = 1; }   // cloudy under water = night in the shaders   // goochie: the title's night sea
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
@@ -1245,6 +1245,22 @@ static void runShots() {
                 R.stackHold = PN[c] == 0; shot(PN[c] ? PN[c] : "held");
                 LOG("island level %s: look %d, %zu enemies at %.1f s", n.name, G.look, G.en.size(), G.time); }
             startGame(); G.god = false; }
+        {   // goochie: every level on the desert, snow, city, cloud and space islands, loaded as the map loads it, two to a picture
+            static LevelDef IL; int held = 0, last = 31;
+            for (int c = 10; c <= last; c++) { const WNode& n = g_ow.w.nodes[c];
+                nodeLevel(g_ow.w, c, IL); startGame(); G.god = true; G.startScripted(&IL); G.testProg = .6f;
+                for (int k = 0; k < 60 * 14; k++) { G.update(1 / 60.0f, demoInput(k / 60.0f)); if (k > 60 * 10 && G.comms.empty() && G.en.size() >= 3) break; }
+                G.bu.clear(); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180);
+                Ui u = { &F.ui, (int)UI_W, (int)UI_H }; u.textf(UI_W * .5f, 14, WORLD_NAME_COL, 1, 1, "%s", n.name);
+                char nm[64]; snprintf(nm, sizeof nm, "0w%02d_islands", (c - 10) / 2 + 1); R.stackHold = !(held++ & 1) && c != last; shot(nm);
+                LOG("ISLES %s: look %d, %zu enemies at %.1f s, %zu mesh verts, %zu glow verts", n.name, G.look, G.en.size(), G.time, F.dyn.size(), F.glow.size()); }
+            // each island's sky and landmark, level under level, at the start and the end of each
+            static const int FIRST[5] = { 0, 5, 10, 14, 18 }, CNT[5] = { 5, 5, 4, 4, 4 }; static const char* SN[5] = { "0x1_sky_desert", "0x2_sky_snow", "0x3_sky_city", "0x4_sky_cloud", "0x5_sky_space" };
+            for (int b = 0; b < 5; b++) for (int j = 0; j < CNT[b] * 2; j++) { startGame(); G.testJump(0); G.god = true; G.nextHeavy = 1e9f; G.look = ISL_LOOK0 + FIRST[b] + j / 2; G.testProg = j & 1 ? 1.0f : 0.0f;
+                for (int k = 0; k < 60; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
+                G.en.clear(); G.bu.clear(); G.pa.clear(); G.uw = 0; G.dark = 0; F.clear(); setupFrame(G.time); G.draw(F);
+                Ui u = { &F.ui, (int)UI_W, (int)UI_H }; u.textf(16, 14, WORLD_NAME_COL, 1, 0, "%s", ISL[FIRST[b] + j / 2].theme); R.sheet = j == CNT[b] * 2 - 1 ? 2 : 1; shot(SN[b]); }
+            startGame(); G.testProg = -1; G.look = 0; G.god = false; }
         {   // the bestiary: a creature idling, attacking and dying, on a few pages
             struct BS { int page, sel, mode; float at; const char* name; };
             static const BS S[] = { { 1, 1, 0, 1.0f, "0b1_bestiary_idle" }, { 1, 1, 1, 1.6f, "0b2_bestiary_attack" }, { 1, 1, 2, .55f, "0b3_bestiary_death" },

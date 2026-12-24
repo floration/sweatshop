@@ -33,8 +33,9 @@ void main() {
         vec3 low = vec3(1.0, 0.55, 0.35);
         if (v.ext.w > 1.5 && v.ext.w < 2.5) { warm = vec3(0.60, 0.75, 0.85); low = vec3(0.95, 0.92, 0.80); }   // Palm Beach by day: white light, no sunset on the edges
         if (v.ext.w > 2.5 && v.ext.w < 3.5) { warm = vec3(0.85, 0.80, 0.35); low = vec3(0.95, 0.85, 0.40); }   // Mango Falls: gold
+        if (v.ext.w > 5.5) { warm = mix(v.fogCol.rgb, vec3(1.0), 0.20); low = v.fogCol.rgb; }   // the other islands: the edges take the sky's own colour
         warm = mix(warm, vec3(0.25, 0.42, 0.95), v.ext.y);   // night and caves: a cold blue edge instead
-        light = vec3(v.sun.w + k*0.9) * mix(vec3(1.0), vec3(0.72, 0.86, 1.15), v.ext.y) + mix(low, vec3(0.35, 0.5, 0.95), v.ext.y) * back * 0.45 * (1.0 - u) + lights(rel, n) + vec3(0.5, 0.9, 1.0) * cau * 0.7;
+        light = vec3(v.sun.w + k*0.9*(1.0 - v.sun.y)) * mix(vec3(1.0), vec3(0.72, 0.86, 1.15), v.ext.y) + mix(low, vec3(0.35, 0.5, 0.95), v.ext.y) * back * 0.45 * (1.0 - u) + lights(rel, n) + vec3(0.5, 0.9, 1.0) * cau * 0.7;
         add = warm * rim * 0.30;
     }
     fog = vec4(haze(dir), fogAmt(d));

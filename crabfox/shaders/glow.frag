@@ -29,6 +29,8 @@ void main() {
         float n = vnoise(vec2(uv.x * 7.0 + sd + v.cam.w * 0.05, uv.y * 1.3 + sd), 71) * 0.65 + vnoise(vec2(uv.x * 19.0 + sd - v.cam.w * 0.08, uv.y * 2.6), 72) * 0.35;
         float al = a * (1.0 - x * x) * (1.0 - x * x) * smoothstep(0.0, 0.25, uv.x) * smoothstep(1.0, 0.75, uv.x) * smoothstep(0.22, 0.72, n);
         res = vec4(cc * al, al);
+    } else if (shape == 8) {   // a flat piece of plain colour, see-through by a (rainbow bands, the light at the end of the tunnel)
+        res = vec4(cc * a, a);
     } else {   // enemy bullet: white hot core, coloured body, dark rim so it reads against the sun
         if (r > 1.0) discard;
         float rim = smoothstep(0.78, 0.86, r);

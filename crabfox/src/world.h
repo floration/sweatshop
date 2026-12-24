@@ -234,8 +234,11 @@ static void nodeLevel(const World& w, int k, LevelDef& out) {
     const WNode& n = w.nodes[k];
     if (n.file[0] && loadLevel(out, n.file)) return;
     int isl = islandAt(w, n.x, n.z), biome = isl >= 0 ? w.isl[isl].biome : B_SEA; u32 h = 2166136261u; for (const char* c = n.file; *c; c++) h = (h ^ (u8)*c) * 16777619u;
-    int th = biome == B_DESERT || biome == B_CITY || biome == B_SPACE ? 1 : 0;
+    int th = 0;
     if (biome == B_JUNGLE) th = jungleThemeFor(n.file, h);
+    else if (biome != B_SEA) {   // goochie: every level on the other islands has a theme of its own (islands.h). A node added in the editor borrows one of its island's
+        int lk = islLookFor(n.file); if (!lk) { int a = -1, c = 0; for (int i = 0; i < ISL_N; i++) if (ISL[i].biome == biome) { if (a < 0) a = i; c++; } if (c) lk = ISL_LOOK0 + a + (int)(h % c); }
+        if (lk) th = lk + 1; }
     out = starterLevel(n.name, th, (int)(h % 100000), n.boss, biome);
 }
 

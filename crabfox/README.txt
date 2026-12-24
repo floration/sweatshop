@@ -79,7 +79,8 @@ Drag in it to place the picked keyframe. The right panel sets the picked keyfram
   END LEVEL       the level ends here, once the enemies are gone
 Nothing selected: the level's name (click to type), theme (CORAL DEEP: lit sea floor, DARK CANYON: the
 pillar canyon, then the seven above-water jungle looks: LAGOON, RIVER GORGE, CANOPY, TEMPLE, LAVA FLOW,
-CRYSTAL CAVE, NIGHT CANOPY; click to cycle), length and a count of what's in it.
+CRYSTAL CAVE, NIGHT CANOPY, then one for each level of the other islands, DUNE SHORE to COSMIC RINGS;
+click to cycle), length and a count of what's in it.
 WORLD MAP tab: the map in 3D. Right-drag or WASD pans, wheel zooms.
   V move/select   drag pads, palm trees and island names about (an island's palms move with it)
   N add nodes     click the sea: a new pad, joined to the selected one (so you can chain a route)
@@ -269,3 +270,10 @@ These are the jungle island's real levels now, played above water with their own
 Palm Beach = lagoon, Mango Falls = river gorge, Vine Canopy = canopy, Canopy King = moonlit canopy,
 Monkey Temple = temple, Volcano Core = lava flow, Hidden Grotto = crystal grotto (test_results\0v* shows all seven).
 Each has its own sky (jungleLookSky picks it, shaders\common.glsl draws it); test_results\0s_all_skies.png compares them.
+The desert, snow, city, cloud and space islands have a theme of their own for each of their 22 levels too
+(src\islands.h has the list with colours and fog, src\isl_*.h the scenery, shaders\skies.glsl the skies).
+Along an island the sky moves on (desert: dawn to a sandstorm at nightfall; snow: morning to a blizzard by
+moonlight; city: foggy morning, neon rain, subway, night roofs; clouds: pearl mist to the eye of the storm;
+space: the last of the air to an exploded star), and also drifts while you fly a level. The island's landmark
+from the map (pyramids, snowy peak, stepped tower, cloud castle, ringed planet) starts small on the horizon
+and grows level by level. Pictures: test_results\0w* (every level) and 0x* (each island's skies, start and end).

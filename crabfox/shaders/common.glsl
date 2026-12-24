@@ -151,13 +151,15 @@ vec3 mackerelSky(vec3 d) {
     if (v.ext.x > 0.001) c += starPts(d) * v.ext.x * smoothstep(0.12, 0.34, h) * (1.0 - m);
     return mix(c, cl, m * 0.8);
 }
+#include "skies.glsl"
 // the colour the low light gives the haze ahead and the edges of things, per sky
 vec3 sunTint() {
-    float k = v.ext.w;
+    float k = v.ext.w; if (k > 5.5) return vec3(0.0);   // the other islands' skies meet the ground in the plain fog colour
     return k < 0.5 ? vec3(1.0, 0.45, 0.25) : k < 1.5 ? vec3(0.6, 0.20, 0.03) : k < 2.5 ? vec3(0.30, 0.26, 0.14) : k < 3.5 ? vec3(0.42, 0.36, 0.08) : vec3(0.85, 0.50, 0.14);
 }
 vec3 sunsetSky(vec3 d) {
-    float kind = v.ext.w;   // 0 the sunset, 1 ash, 2 day, 3 mango haze, 4 mackerel, 5 the night with the Milky Way
+    float kind = v.ext.w;   // 0 the sunset, 1 ash, 2 day, 3 mango haze, 4 mackerel, 5 the night with the Milky Way, 6.. the other islands (skies.glsl)
+    if (kind > 5.5) return islandSky(d, kind);
     if (kind > 0.5 && kind < 4.5) return kind < 1.5 ? ashSky(d) : kind < 2.5 ? daySky(d) : kind < 3.5 ? mangoSky(d) : mackerelSky(d);
     float h = d.y, warm = 1.0 - v.ext.y, moonM = 0.0;
     vec3 hor = v.fogCol.rgb, zen = v.skyTop.rgb;

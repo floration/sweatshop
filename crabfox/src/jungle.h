@@ -18,7 +18,7 @@ static const char* JUNGLE_LOOK_SUB[8] = { "",
 enum { SKY_SUNSET = 0, SKY_ASH = 1, SKY_DAY = 2, SKY_MANGO = 3, SKY_MACKEREL = 4, SKY_NIGHT = 5 };
 // the fog and sky for a look
 static void jungleLookSky(FrameDesc& F, int look) {
-    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0; F.stars = F.cool = F.moon = F.skyKind = 0;
+    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0; F.stars = F.cool = F.moon = F.skyKind = 0; F.dim = F.bolt = 0;
     switch (look) {
     case 1: F.fogCol = V(.60f, .87f, .93f); F.skyTop = V(.07f, .38f, .82f); F.fogD = 340; F.amb = .46f; F.skyKind = SKY_DAY; break;   // a bright beach day
     case 2: F.fogCol = V(.70f, .72f, .36f); F.skyTop = V(.34f, .62f, .42f); F.fogD = 180; F.amb = .44f; F.skyKind = SKY_MANGO; break;   // gold-green morning haze

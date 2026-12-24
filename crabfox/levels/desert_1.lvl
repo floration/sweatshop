@@ -1,6 +1,6 @@
 # crabfox level. Every line after the header: ev <seconds> <kind> <x> <y> <a> <b> <c> <d> <text>
 name DUNE SHORE
-theme 1
+theme 9
 length 88.00
 ev 0.50 banner 0.00 3.00 0 5 0 0 DUNE SHORE
 ev 1.50 talk 0.00 3.00 0 5 0 0 Desert Island. Hot sand, hard rock and things with stingers. Mind the stone.

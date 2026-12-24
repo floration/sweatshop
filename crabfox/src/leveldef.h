@@ -27,8 +27,11 @@ static const char* FORM_KIND[8] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN"
 static const char* ENTRY_KIND[5] = { "FROM FAR", "FROM LEFT", "FROM RIGHT", "FROM ABOVE", "FROM THE SEA" };
 static const char* JELLY_SHAPE[4] = { "ONE", "LINE", "RING", "CLUSTER" };
 // goochie: 2..8 are the jungle island's looks (jungle.h, the 0j* mockups made real)
-static const int THEME_N = 9;
-static const char* THEME_NAME[THEME_N] = { "CORAL DEEP", "DARK CANYON", "LAGOON", "RIVER GORGE", "CANOPY", "TEMPLE", "LAVA FLOW", "CRYSTAL CAVE", "NIGHT CANOPY" };
+// 9.. are the other islands', one per level, in the order of ISL in islands.h
+static const int THEME_N = 31;
+static const char* THEME_NAME[THEME_N] = { "CORAL DEEP", "DARK CANYON", "LAGOON", "RIVER GORGE", "CANOPY", "TEMPLE", "LAVA FLOW", "CRYSTAL CAVE", "NIGHT CANOPY",
+    "DUNE SHORE", "CACTUS RUN", "OASIS", "SUN TEMPLE", "SAND WYRM", "ICE FLOE", "FROST PASS", "IGLOO TOWN", "AURORA PEAK", "GLACIER",
+    "DOCKS", "NEON STREET", "SUBWAY", "ROOFTOPS", "MIST GATE", "RAINBOW RISE", "THUNDERHEAD", "STORM CASTLE", "LAUNCH PAD", "MOON CRATERS", "STAR FIELD", "COSMIC RINGS" };
 
 // one keyframe. x, y: where it shows up across the lane (world units, the crab flies in x -8.5..8.5, y -4.2..5.2)
 // ENEMY: a kind, b how many, c formation, d entry      JELLY: a shape, b how many      CHEST: x (0 = either side)

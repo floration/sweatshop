@@ -181,6 +181,7 @@ struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; bool fire2 = false, super = false; };   // super: Q, the flash wave   // fire2: M2, the zap beam
 #include "leveldef.h"   // levels made in the editor: keyframes on a timeline
 #include "jungle.h"   // goochie: concept looks for the jungle island's levels
+#include "islands.h"  // goochie: and a theme for every level of the other islands
 // any creature's model by its kind (the game, and the bestiary's preview). idx staggers their animations; rage: Big Puffdar's anger
 static void drawFoe(std::vector<Vtx>& o, int type, const Xf& x, float time, int idx, float fl, float rage) {
     switch (type) {
@@ -290,7 +291,10 @@ struct Game {
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float zap = 1, zapCd = 0, zapFlash = 0; bool waveOn = false; float waveZ = 0, waveT = 0; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
-    int look = 0;   // goochie: 1..7 draws one of the jungle concepts (jungle.h) instead of the sea
+    int look = 0;   // goochie: 1..7 draws one of the jungle concepts (jungle.h) instead of the sea, 8.. the other islands' (islands.h)
+    float testProg = -1;   // the self-test's say on how far through the level we are
+    float prog() const { return testProg >= 0 ? testProg : script ? clampf(scriptT / tmax(1.0f, script->length), 0, 1) : .5f; }   // 0..1: the islands' skies and landmarks move with it
+    void lookSky(FrameDesc& F) const { if (look >= ISL_LOOK0) islandLookSky(F, look, prog(), time); else jungleLookSky(F, look); }
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
@@ -928,7 +932,8 @@ struct Game {
     void startScripted(const LevelDef* d, float t0 = 0) {
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); loose.clear();
         // goochie: themes 2..8 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
-        look = d->theme >= 2 ? clampi(d->theme - 1, 1, 7) : 0;
+        // 9.. are the other islands' levels (islands.h)
+        look = d->theme >= 2 ? clampi(d->theme - 1, 1, THEME_N - 2) : 0; testProg = -1;
         script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
     }
     void fireEvent(const LvEvent& e) {
@@ -1168,7 +1173,8 @@ struct Game {
     void draw(FrameDesc& F) {
         F.cam = cam; F.scroll = scroll; F.uw = uw;
         std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
-        if (look && vd <= .5f) drawJungleLook(F, look, scroll, time, cam);   // a jungle look instead of the sea (not in the loading box)
+        if (look >= ISL_LOOK0 && vd <= .5f) drawIslandLook(F, look, scroll, time, cam, prog());
+        else if (look && vd <= .5f) drawJungleLook(F, look, scroll, time, cam);   // a jungle look instead of the sea (not in the loading box)
         else if (vd > .5f) {   // the loading box: a black floor ruled with a neon grid that rushes at you
             sheet(o, SEA_Y - .03f, -1100, cam.z + 5, 1400, M_EMIT);   // (sheet's vertices are black: an unlit black floor)
             const float GS = 8; float off = fmodf(scroll, GS);
@@ -1227,7 +1233,7 @@ struct Game {
             drawChest(o, g, c.p, CHEST_S, lid, c.flash > 0, time + (c.seed & 255) * .1f, c.state == 0);
             if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
-        for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
+        for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) if (look >= ISL_LOOK0) islPillar(o, g, look, q.p, q.r, q.seed, q.brk, q.flash, time); else drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
         for (const Pick& k : picks) { if (mystic) break; float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));

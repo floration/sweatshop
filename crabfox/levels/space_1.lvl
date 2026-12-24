@@ -1,6 +1,6 @@
 # crabfox level. Every line after the header: ev <seconds> <kind> <x> <y> <a> <b> <c> <d> <text>
 name LAUNCH PAD
-theme 1
+theme 27
 length 88.00
 ev 0.50 banner 0.00 3.00 0 5 0 0 LAUNCH PAD
 ev 1.50 talk 0.00 3.00 0 5 0 0 Space Island, Crabfox. Strange lights out here. Fly like you mean it.

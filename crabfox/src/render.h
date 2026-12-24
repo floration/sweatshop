@@ -28,7 +28,8 @@ struct FrameDesc {
     vec3 maskC = { 0, 0, 0 }; float maskR = 0;   // the world map's peephole: clouds in front of this camera-space point are cut away within maskR (0 none)
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;
     float stars = 0, cool = 0, moon = 0, skyKind = 0;   // the open-air sky: stars over it, no sunset warmth anywhere (night, caves), a big moon, which sky it is (SKY_*)
-    void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); maskR = 0; cloudTint = 0; storm = 0; stars = cool = moon = skyKind = 0; }
+    float dim = 0, bolt = 0;   // dim: how much weaker the main light is (night). bolt: a lightning flash going off, 0..1
+    void clear() { lights.clear(); dyn.clear(); glow.clear(); ui.clear(); maskR = 0; cloudTint = 0; storm = 0; dim = bolt = 0; stars = cool = moon = skyKind = 0; }
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -237,7 +238,7 @@ struct Renderer {
         const float r[3] = { 1, 0, 0 }, up[3] = { 0, 1, 0 }, fw[3] = { 0, 0, -1 };   // the camera never turns
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; u.camR[0] = 1; u.camR[3] = f.tx; u.camU[1] = 1; u.camU[3] = f.ty; u.camF[2] = -1; u.camF[3] = f.storm;
-        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.skyTop[3] = f.cloudTint; u.sun[3] = f.amb; u.sun[0] = f.cloudy; u.misc[0] = f.scroll; u.misc[1] = f.uw; u.misc[2] = f.vd; u.misc[3] = f.dark; memcpy(u.mask, &f.maskC, 12); u.mask[3] = f.maskR; u.ext[0] = f.stars; u.ext[1] = f.cool; u.ext[2] = f.moon; u.ext[3] = f.skyKind;
+        memcpy(u.fogCol, &f.fogCol, 12); u.fogCol[3] = f.fogD; memcpy(u.skyTop, &f.skyTop, 12); u.skyTop[3] = f.cloudTint; u.sun[3] = f.amb; u.sun[0] = f.cloudy; u.sun[1] = f.dim; u.sun[2] = f.bolt; u.misc[0] = f.scroll; u.misc[1] = f.uw; u.misc[2] = f.vd; u.misc[3] = f.dark; memcpy(u.mask, &f.maskC, 12); u.mask[3] = f.maskR; u.ext[0] = f.stars; u.ext[1] = f.cool; u.ext[2] = f.moon; u.ext[3] = f.skyKind;
         std::vector<std::pair<float, int>> order; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos - f.cam) - f.lights[i].radius; order.push_back(std::make_pair(dd, (int)i)); }
         std::sort(order.begin(), order.end()); for (size_t k = 0; k < order.size() && k < 16; k++) { const Light& L = f.lights[order[k].second]; vec3 rel = L.pos - f.cam; memcpy(u.lp[k], &rel, 12); u.lp[k][3] = L.radius; memcpy(u.lc[k], &L.col, 12); }
         memcpy(dst, &u, sizeof u);
