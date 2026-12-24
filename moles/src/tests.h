@@ -34,7 +34,7 @@ static bool wayOut(const Cave& c) {
 static int g_offB; static bool g_strict = true;
 // strict: every pixel must come from the palette of the layer it lies in, or from the HUD's, or be one of the spider's own
 static void shotB(const char* name, bool hud = true, int scale = 2) {
-    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if (((i < 4 ? ACCENT[z][i] : 0) & 0xFFFFFF) == c || (PAL8[z][i] & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; return false; };
+    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if (((i < 4 ? ACCENT[z][i] : 0) & 0xFFFFFF) == c || (PAL8[z][i] & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (u32 s : ACID_PAL) if (s == c) return true; return false; };
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) g_offB++; }
     if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
 }
@@ -52,6 +52,7 @@ static void lightTests() {
     LOG("pale edge pixels, left and right: %d %d with the moon on the right, %d %d with it on the left", side[0][0], side[0][1], side[1][0], side[1][1]); expect(side[0][1] > side[0][0] && side[1][0] > side[1][1], "the rim light is on the side of the moon");
     snapCam(980, 300); double a = nowUs(); for (int i = 0; i < 50; i++) { drawSky(g_scrX, g_scrY, 0); readSky(); } double b = nowUs(); for (int i = 0; i < 50; i++) { drawSky(g_scrX, g_scrY, 0); } double c = nowUs(); for (int i = 0; i < 50; i++) moonlight(g_scrX, g_scrY); LOG("lighting the graves: %.2f ms", ((b - a) - (c - b) + (nowUs() - c)) / 50000); g_me.dead = false;
 }
+#include "acidtest.h"
 static void spiderTests() {
     LOG("---- theme: skull spider ----"); g_theme = 1; g_seeAll = false; double t = nowUs(); newGame(4); double gen = (nowUs() - t) / 1000;
     LOG("map of %d x %d made in %.0f ms: %d caves, %d enemies, %d coffins, %d souls", WW, WH, gen, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
@@ -100,7 +101,7 @@ static void spiderTests() {
             runs++; died += g_me.dead; won += !g_caves[c].left; left += g_caves[c].left; hp += g_me.hp; secs += i / 60.f; swat += g_swats;
         }
         if (runs) LOG("layer %d, spider %s: %d caves, cleared %d, died in %d, %d of %d humans left, %.0f hp and %.0f s on average, %d shot down, at most %d in the air, rockets %.2f a tick, slowest tick %.1f ms", z, fight ? "fighting" : "standing", runs, won, died, left, had, hp / runs, secs / runs, swat, most, slow / tmax(1, nshots), worst / 1000);
-        if (fight) expect(swat > 0 && died * 2 <= runs, "their shots can be shot down and a spider that fights mostly lives"); else expect(hp / tmax(1, runs) < 80, "they really attack");
+        if (fight) expect(swat > 0 && died * 2 <= runs, "their shots can be shot down and a spider that fights mostly lives"); else expect(hp / tmax(1, runs) < HP_MAX * .8f, "they really attack");
     }
     { newGame(4); size_t before = g_grubs.size(); for (auto& e : g_en) hurtEnemy(e, 99, 0, 0); expect(!before && g_grubs.empty(), "no health in the ground, and humans drop nothing"); }
     // huts: shot to pieces, blown up, stepped on; whoever was inside is out or dead afterwards
@@ -133,7 +134,7 @@ static void spiderTests() {
     for (int k = 0; k < 5; k++) for (int f = 0; f < 6; f++) { g_tick = 8 + f * 4; Enemy e = {}; e.kind = k == 3 ? E_ROCKETEER : k == 4 ? E_GUNNER : ENEMIES + k; e.jet = k > 2; e.face = f > 3 ? -1 : 1; e.step = f * 1.f; e.state = f == 0 ? IDLE : f == 1 ? ALERT : HUNT; e.cool = f == 3 ? 0 : 99; e.burst = f == 3 || f == 5; e.t = 1; drawHuman(e, 14 + f * 14, 14 + k * 18); } drawCamp(130, 100, 1);
     for (int k = 0; k < 4; k++) { Hut h = {}; h.look = k; drawHut(h, 110 + k * 26, 36, 1, k != 2, false); } for (int k = 0; k < 7; k++) { Shot s = {}; s.kind = k < 4 ? SH_ROCKET : SH_BULLET; s.x = 108.f + k * 17; s.y = 70; s.vx = 1; s.age = k * 4 / 3 * 12 % 72 + k; for (int i = 0; i < Shot::TRAIL; i++) { s.tx[i] = s.x - i; s.ty[i] = s.y; } drawShot(s, 0, 0); }
     for (int f = 0; f < 5; f++) { float ft[16]; spiderPose(ft, f * 1.1f); drawSpider(22.f + f * 46, 146, f > 2 ? -1 : 1, f == 4 ? 0.6f : 0, ft, f == 3 ? 0.2f : -1, 2.4f, f == 1, false); }
-    for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 17, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
+    for (int w = 0; w < WEAPONS; w++) drawItem(w, 228.f, 14.f + w * 16, 0, 0); drawCrate(255, 20, false, 0); drawCrate(255, 46, true, 0); paintRest(9); writePNG("test_results/76_sheet.png", 0, 0, 280, 170, 5);
     // the spider in front of four layers: same colors everywhere. Standing, walking, digging, tilted, eyes out, hurt
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { static const int Z[4] = { 0, 2, 5, 9 }; FB[y * W + x] = PAL8[Z[tmin(y / 40, 3)]][x / 110 & 1 ? 3 : 1] & 0xFFFFFF; }
     for (int z = 0; z < 4; z++) for (int f = 0; f < 6; f++) { float ft[16]; spiderPose(ft, f == 1 ? 1.1f : 0); drawSpider(20.f + f * 37, 23.f + z * 40, f == 3 ? -1 : 1, f == 3 ? .6f : 0, ft, f == 2 ? .2f : -1, .8f, f == 4, f == 5); } writePNG("test_results/82_spider.png", 0, 0, 226, 160, 8);
@@ -141,7 +142,7 @@ static void spiderTests() {
     // the eyes: twelve directions, then flares; every weapon fires from a socket in the open, and never from inside the earth
     { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) FB[y * W + x] = PAL8[0][x / 60 & 1 ? 2 : 1] & 0xFFFFFF; for (int k = 0; k < 12; k++) { float ft[16], a = k * TAU / 12; spiderPose(ft, 0); drawSpider(30.f + k % 6 * 60, 28.f + k / 6 * 50, cosf(a) >= -.01f ? 1 : -1, 0, ft, -1, a, false, false); }
       for (int k = 0; k < 6; k++) { float ft[16]; spiderPose(ft, 0); g_kick[0] = k & 1 ? 0 : powf(.82f, (float)k); g_kick[1] = k > 2 ? 0 : powf(.82f, k * 2.f); drawSpider(30.f + k * 60, 128, k == 5 ? -1 : 1, k == 4 ? .6f : 0, ft, k == 4 ? .2f : -1, k == 5 ? 3.5f : -.35f, false, k == 3); } g_kick[0] = g_kick[1] = 0; writePNG("test_results/87_eyes.png", 0, 0, 360, 150, 5);
-      bool tip = true, freeAir = true; int made = 0; for (int w = 0; w <= W_TNT; w++) for (int k = 0; k < 24; k++) { newGame(4); g_me.x = 960; g_me.y = (float)g_surf[960] - 70; float a = k * TAU / 24; g_wep = w; Input in = aimAt(g_me.x + cosf(a) * 90, g_me.y + sinf(a) * 90); g_mx = in.tx; g_my = in.ty; g_aim = a; if (w == W_PEPPER) { pepper(); tip &= g_kick[0] == 1 && g_kick[1] == 1; continue; }
+      bool tip = true, freeAir = true; int made = 0; for (int w = 0; w <= W_TNT; w++) for (int k = 0; k < 24; k++) { newGame(4); g_me.x = 960; g_me.y = (float)g_surf[960] - 70; float a = k * TAU / 24; g_wep = w; Input in = aimAt(g_me.x + cosf(a) * 90, g_me.y + sinf(a) * 90); g_mx = in.tx; g_my = in.ty; g_aim = a; if (w == W_ACID) continue; if (w == W_PEPPER) { pepper(); tip &= g_kick[0] == 1 && g_kick[1] == 1; continue; }
           float ex, ey; eyeAim(g_eye, ex, ey); g_kick[0] = g_kick[1] = 0; launch(w, .5f); const Proj& p = g_proj.back(); made++; tip &= dist(p.x, p.y, ex, ey) < 1; }
       for (int k = 0; k < 400; k++) { newGame(4 + (k == 200)); int c = k % 60; int dir = beside(g_caves[c]); if (!dir) continue; float a = k * .7f; g_aim = a; g_mx = g_me.x + cosf(a) * 80; g_my = g_me.y + sinf(a) * 80; launch(W_TURNIP, .5f); const Proj& p = g_proj.back(); freeAir &= !g_solid.get(fl(p.x), fl(p.y)); if (k > 60) k += 6; }
       LOG("%d shots fired from the eyes", made); expect(tip, "shots leave from an eye socket"); expect(freeAir, "an eye pressed into the earth doesn't shoot through it");
@@ -170,7 +171,7 @@ static void spiderTests() {
       auto click = [&](int x, int y) { g_curX = x; g_curY = y; g_lmb = g_lmbHit = true; drawMenu(1); g_lmbHit = false; }; auto let = [&] { g_lmb = false; drawMenu(1); };
       g_devPath = "test_results/dev.txt"; click(48 + 188 + 4 + 84 + 10, 46 + 120); let(); click(48 + 4 * 22 + 5, 282 + 16 + 5); let(); bool set = g_devShot == 1 && g_devSide == 1 && g_blink[1].b == RAW(0x0ce6f2); click(48 + 6 + 52, 46 + 141); g_curX = 48 + 6 + 300; drawMenu(1); let(); set &= g_blink[0].rate == RATE_MAX; Blink mine[SHOTS]; memcpy(mine, g_blink, sizeof mine);
       click(348 + 20, 320); let(); set &= !memcmp(g_blink, BLINK0, sizeof g_blink); memcpy(g_blink, mine, sizeof mine); devSave(); memcpy(g_blink, BLINK0, sizeof g_blink); devLoad(); expect(set && !memcmp(g_blink, mine, sizeof mine), "dev panel sets colors and rates, saves and loads them"); memcpy(g_blink, BLINK0, sizeof g_blink); g_devPath.clear(); g_mode = M_TITLE; }
-    LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
+    acidTests(); LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
     // and back
     g_theme = 0; g_seeAll = false; newGame(4); expect(WH == 1536 && g_caves.size() == 34 && !openCaves(), "switching back gives the mole its hill again");
 }
@@ -179,7 +180,7 @@ static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     expect(g_theme == 1 && g_hero == 0, "the game starts as the skull spider"); g_theme = 0;   // the mole hill is tested first
     // "light" written in obj\autotest: only the light on the graves, which takes seconds instead of minutes
-    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
+    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
     // the font: which characters it has, and every one of them big enough to read
     { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());
@@ -221,7 +222,7 @@ static int runTests() {
     g_seeAll = false; snapCam(g_me.x, g_me.y); shot("01_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
 
     // idle: nobody moves on the mole while the caves are shut
-    { for (int i = 0; i < 600; i++) tickGame(aimAt(g_me.x + 40, g_me.y)); int up = 0; for (auto& e : g_en) up += e.state != IDLE; expect(!up && g_me.hp == 100 && !g_found, "everything sleeps while the caves are closed"); }
+    { for (int i = 0; i < 600; i++) tickGame(aimAt(g_me.x + 40, g_me.y)); int up = 0; for (auto& e : g_en) up += e.state != IDLE; expect(!up && g_me.hp == HP_MAX && !g_found, "everything sleeps while the caves are closed"); }
     // digging down from the surface with no time limit
     { float y0 = g_me.y; bool in = false; for (int i = 0; i < 160; i++) { Input k = aimAt(g_me.x + 10, g_me.y + 40); k.dig = true; tickGame(k); in |= bodyHit(fl(g_me.x), fl(g_me.y)); } LOG("dug %.0f down", g_me.y - y0); expect(g_me.y > y0 + 60 && !in, "claws dig"); snapCam(g_me.x, g_me.y); shot("02_dig"); }
 
@@ -244,17 +245,17 @@ static int runTests() {
     {
         int late = 0, tried = 0, lifted = 0, woke = 0, hurtBy = 0, had = 0, buried = 0, pics = 0; int bites[ENEMIES] = {}, met[ENEMIES] = {}; double worst = 0; newGame(4); int nc = (int)g_caves.size();
         for (int c = 0; c < nc; c++) {
-            newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; tried++; had += g_caves[c].left > 0; bool wide = false, up = false; int hp = 100, foe[ENEMIES] = {}; for (auto& e : g_en) if (e.cave == c) foe[e.kind]++;
+            newGame(4); int dir = beside(g_caves[c]); if (!dir) continue; tried++; had += g_caves[c].left > 0; bool wide = false, up = false, hurt = false; int foe[ENEMIES] = {}; for (auto& e : g_en) if (e.cave == c) foe[e.kind]++;
             shot("tmp"); if (pics < 5) shot(fmt("3%d_before", c).c_str()); int openAt = -1;
             for (int i = 0; i < 900 && !g_me.dead; i++) {
-                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i;
+                Input k = aimAt(g_me.x + dir * 60, g_me.y); k.dig = openAt < 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); if (g_caves[c].found && openAt < 0) openAt = i; hurt |= g_me.flash > 0;
                 for (auto& e : g_en) { if (e.cave == c && e.state != IDLE) up = true; if (e.state == HUNT && boxHit(fl(e.x), fl(e.y), EK[e.kind].hw, EK[e.kind].hh)) buried++; }
                 if (openAt >= 0 && i == openAt + LIFT_TICKS) { int left = 0; for (int y = g_caves[c].y0; y <= g_caves[c].y1; y++) for (int x = g_caves[c].x0; x <= g_caves[c].x1; x++) left += g_fog.get(x, y) && g_caveId[y][x] == c; if (left) late++; }
                 if (openAt >= 0 && (i == openAt + 4 || i == openAt + 9 || i == openAt + 14 || i == openAt + 70) && pics < 12) { pics++; snapCam(g_me.x + dir * 60, g_me.y); shot(fmt("3%d_open%d", c, i - openAt).c_str()); }
             }
-            int fog = 0; for (auto& d : g_caves[c].d) fog += g_fog.get(fl(d.x), fl(d.y)); wide = openAt >= 0 && !fog; hp = g_me.hp; lifted += wide; woke += up; hurtBy += hp < 100;
-            for (int e = 0; e < ENEMIES; e++) if (foe[e]) { met[e]++; if (hp < 100) bites[e]++; }
-            if (!wide || (g_caves[c].left && !up)) LOG("  cave %d: opened at %d, fogged %d, woke %d, hp %d", c, openAt, fog, up, hp);
+            int fog = 0; for (auto& d : g_caves[c].d) fog += g_fog.get(fl(d.x), fl(d.y)); wide = openAt >= 0 && !fog; lifted += wide; woke += up; hurtBy += hurt;
+            for (int e = 0; e < ENEMIES; e++) if (foe[e]) { met[e]++; if (hurt) bites[e]++; }
+            if (!wide || (g_caves[c].left && !up)) LOG("  cave %d: opened at %d, fogged %d, woke %d, hp %d", c, openAt, fog, up, g_me.hp);
         }
         LOG("%d caves dug into: fog lifted in %d, woke %d of %d lived-in, hurt a mole that just stands there in %d; buried ticks %d; slowest tick %.1f ms", tried, lifted, woke, had, hurtBy, buried, worst / 1000);
         for (int e = 0; e < ENEMIES; e++) LOG("  caves with a %s: %d, hurt in %d", EK[e].name, met[e], bites[e]); expect(tried > 10 && lifted == tried, "the fog lifts off the whole cave"); expect(!late, "all of it is gone in 18 ticks"); expect(woke == had, "breaking in wakes them"); expect(hurtBy * 10 >= had * 8, "they really attack");
@@ -278,8 +279,8 @@ static int runTests() {
     for (int kind = 0; kind < ENEMIES; kind++) for (int fight = 0; fight < 2; fight++) {
         newGame(4); g_en.clear(); float cx = 960, cy = 900; auto hollow = [&](float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); }); };
         for (int y = 780; y < 1020; y++) for (int x = 760; x < 1160; x++) { g_solid.set(x, y); g_fog.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); g_hide.r[y][(x >> 6) + 1] &= ~(1ull << (x & 63)); }   // no real cave may run into it
-        for (int i = -4; i <= 4; i++) hollow(cx + i * 24, cy, 30); respawn(); g_me.x = cx - 80; g_me.y = cy; Enemy e = {}; e.kind = kind; e.hp = EK[kind].hp; e.x = cx + 80; e.y = cy; e.state = HUNT; e.face = -1; g_caves[0].left = 1; g_en.push_back(e); int i = 0, first = -1; bool pic = false;
-        for (; i < 3000 && !g_me.dead && !g_en.empty(); i++) { Input k = aimAt(g_en[0].x, g_en[0].y); k.fire = fight != 0; tickGame(k); if (g_me.hp < 100 && first < 0) first = i; if (!fight && !pic && i == 60) { pic = true; snapCam(cx, cy); shot(fmt("4%d_%s", kind, EK[kind].name).c_str()); } }
+        for (int i = -4; i <= 4; i++) hollow(cx + i * 24, cy, 30); respawn(); if (!fight) g_me.hp = 100; g_me.x = cx - 80; g_me.y = cy; Enemy e = {}; e.kind = kind; e.hp = EK[kind].hp; e.x = cx + 80; e.y = cy; e.state = HUNT; e.face = -1; g_caves[0].left = 1; g_en.push_back(e); int i = 0, first = -1; bool pic = false;
+        for (; i < 3000 && !g_me.dead && !g_en.empty(); i++) { Input k = aimAt(g_en[0].x, g_en[0].y); k.fire = fight != 0; tickGame(k); if (g_me.flash && first < 0) first = i; if (!fight && !pic && i == 60) { pic = true; snapCam(cx, cy); shot(fmt("4%d_%s", kind, EK[kind].name).c_str()); } }
         LOG("%s, mole %s: first hurt at %.1f s, ends at %.1f s with %d hp, enemy %s", EK[kind].name, fight ? "shooting" : "standing", first / 60.f, i / 60.f, g_me.hp, g_en.empty() ? "dead" : "alive");
         if (fight) expect(g_en.empty() && !g_me.dead, "a mole that shoots back wins"); else expect(g_me.dead, "a mole that stands there dies");
     }
@@ -292,7 +293,7 @@ static int runTests() {
     // explosions all over the map leave scorch marks on earth and none on rock
     { newGame(4); uint32_t r = 77; for (int i = 0; i < 300; i++) blast(frange(r, 20, WW - 20.f), frange(r, 300, WH - 20.f), 28, 0, 0); int rock = 0; for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) rock += popc(g_burn.r[y][w] & g_hard.r[y][w]); expect(count(g_burn) > 1000 && !rock, "rock is never scorched"); }
     // dying and coming back
-    { g_me.hp = 1; g_me.inv = 0; bite(5, 0); expect(g_me.dead, "dies"); for (int i = 0; i < 80; i++) tickGame(Input()); respawn(); for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 9, g_me.y)); expect(!g_me.dead && g_me.hp == 100 && !bodyHit(fl(g_me.x), fl(g_me.y)), "back on the surface"); }
+    { g_me.hp = 1; g_me.inv = 0; bite(5, 0); expect(g_me.dead, "dies"); for (int i = 0; i < 80; i++) tickGame(Input()); respawn(); for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 9, g_me.y)); expect(!g_me.dead && g_me.hp == HP_MAX && !bodyHit(fl(g_me.x), fl(g_me.y)), "back on the surface"); }
     newGame(4); g_seeAll = true; g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); offPalette(); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); offPalette(); writePNG("test_results/00_help.png", 0, 0, W, H, 2);
     // every layer up close: its main pattern and both kinds of pocket, then what the mole packs and rock
     rectFill(0, 0, W, H, INK); for (int l = 0; l < 10; l++) for (int p = 0; p < 3; p++) for (int y = 0; y < 66; y++) for (int x = 0; x < 58; x++) pset(4 + (l % 5) * 63 + x, 4 + (l / 5) * 70 * 1 + y, LAYER[l].col[pattern(LAYER[l].pat[y / 22], x + 600, y + 700, x / 57.f)]);

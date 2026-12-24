@@ -220,9 +220,11 @@ static void drawCrate(float x, float y, bool open, float t) {
 }
 
 // ---- weapons ----
-enum { W_PEPPER, W_TURNIP, W_ACORN, W_DRILL, W_SEED, W_TNT, W_AUGER, W_ROPE, W_PACK, WEAPONS };
-static const char* const WNAME[WEAPONS] = { "Pepper Gun", "Turnip Rocket", "Acorn Grenade", "Drill Rocket", "Seed Bomb", "Dynamite", "Auger", "Root Rope", "Dirt Packer" };
-static const int WAMMO[WEAPONS] = { -1, -1, -1, 5, 3, 2, 5, -1, -1 }, WCOOL[WEAPONS] = { 26, 45, 45, 50, 60, 60, 20, 0, 0 };
+enum { W_PEPPER, W_ACID, W_TURNIP, W_ACORN, W_DRILL, W_SEED, W_TNT, W_AUGER, W_ROPE, W_PACK, WEAPONS };
+static const char* const WNAME[WEAPONS] = { "Pepper Gun", "Acid Spray", "Turnip Rocket", "Acorn Grenade", "Drill Rocket", "Seed Bomb", "Dynamite", "Auger", "Root Rope", "Dirt Packer" };
+static const int WAMMO[WEAPONS] = { -1, -1, -1, -1, 5, 3, 2, 5, -1, -1 }, WCOOL[WEAPONS] = { 26, 60, 45, 45, 50, 60, 60, 20, 0, 0 };
+static const int HP_MAX = 1000, DIG_STROKE = 10;   // your health also pays for everything: 1 for this many ticks of digging, and for a use of each weapon:
+static const int WCOST[WEAPONS] = { 10, 50, 10, 10, 10, 10, 10, 10, 0, 0 };
 
 // about 14 pixels long, pointing along a
 static void drawItem(int w, float x, float y, float a, float t) {
@@ -231,6 +233,8 @@ static void drawItem(int w, float x, float y, float a, float t) {
     auto L = [&](float a0, float b0, float a1, float b1, float th, u32 col) { lineThick(x + a0 * c - b0 * s, y + a0 * s + b0 * c, x + a1 * c - b1 * s, y + a1 * s + b1 * c, th, col); };
     auto O = [&](float a0, float b0, float r, u32 col) { circleFill(x + a0 * c - b0 * s, y + a0 * s + b0 * c, r, col); };
     switch (w) {
+    case W_ACID:   // a flask of it
+        O(-2, 0, 5.4f, INK); L(-2, 0, 7, 0, 5, INK); O(-2, 0, 4.4f, WHITE); L(2, 0, 6, 0, 3, WHITE); O(-2.6f, 0, 3.4f, GREEN); O(-3, -1, 1.6f, MINT); L(6, -2, 6, 2, 1.4f, PEACH); break;
     case W_TURNIP:
         L(-3, 0, -8, -3, 2.2f, GREEN); L(-3, 0, -8, 3, 2.2f, MINT); L(-3, 0, -9, 0, 1.6f, GREEN);
         O(0, 0, 5, INK); O(4, 0, 2.5f, INK); O(0, 0, 4, WHITE); O(-1.6f, 0, 2.7f, PINK); L(2, 0, 7, 0, 2, WHITE); break;

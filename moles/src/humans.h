@@ -4,7 +4,7 @@
 // machine guns whose bullets can be seen coming. Some wear jetpacks. They camp around fires and live in huts.
 static const float G_HUMAN = 0.06f, G_LOB = 0.016f;
 static const int MARK = 72;   // ticks the corners around a new rocket or grenade turn: three turns
-static const int HUMAN_DMG = 10;   // times 3 for a rocket, 7 or 4 for a grenade, 1 for a bullet; you have 100 health
+static const int HUMAN_DMG = 10;   // times 3 for a rocket, 7 or 4 for a grenade, 1 for a bullet; you have HP_MAX (1000) health
 enum { SH_ROCKET, SH_GRENADE, SH_BULLET, SHOTS };
 static int g_swats, g_live[SHOTS], g_bursts;   // shot out of the air; how many are flying; how many machine guns are firing
 

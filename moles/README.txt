@@ -22,7 +22,7 @@ THEMES
   The spider holds nothing: it shoots out of its eye sockets, and the red points in them follow the mouse. The Nail Gun fires
   from both at once, everything else takes turns, and the web comes out of the first (muzzle() in src\game.h, drawEye() in
   src\skull.h; the skull itself is SKULL_ART there).
-  Names in the spider theme, in the order used below: Nail Gun, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
+  Names in the spider theme, in the order used below: Nail Gun, Acid Spray, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
   Coffin Charge, Grave Screw, Web Line, Bone Packer; coffins for crates. There are no
   worms and humans drop nothing, so health only comes back when you die and start again on the surface.
   Humans, 3x5 pixels each, 30 to 60 to a cave, hide from the spider in huts, around camp fires and on ledges. They run when it gets close
@@ -31,7 +31,7 @@ THEMES
     Grenadier    lobs grenades of one pixel in long slow arcs
     Gunner       fires bursts of 5 to 8 bullets with a machine gun: straight, faster than rockets
     Jetpacks     some rocketeers and gunners have one; they hover around you and follow you into tunnels
-  Out of your 100 health a rocket takes 30, a grenade 70 (40 from further away) and a bullet 10 (HUMAN_DMG in src\humans.h).
+  Out of your 1000 health a rocket takes 30, a grenade 70 (40 from further away) and a bullet 10 (HUMAN_DMG in src\humans.h).
   All their shots blink between two colors. Rockets and grenades also have the four corners of a square around them, which
   turn three times when the shot is new and stay until it goes off.
   F1 opens a dev panel for the shots (src\dev.h): each kind flying in a loop, its two colors and its rate. The settings are
@@ -44,7 +44,8 @@ THEMES
   included, is drawn in shades 0-7 and gets that layer's colors last.
   Rock, which nothing can destroy, has four accent colors of its own in every layer (ACCENT in the same file, shades 8-11),
   always in a hue that layer's soil doesn't have. Nothing else may use them. The spider is
-  the exception: SPIDER_PAL in the same file, white, two bone tones and nine reds, the same in every layer.
+  the exception: SPIDER_PAL in the same file, white, two bone tones and nine reds, the same in every layer. So is the acid,
+  four greens (ACID_PAL).
   The sky (src\sky.h) has its own ten colors too, SKY_PAL: nine reds and the white of the crescent moon. Four layers of
   clouds, three of land, stars, bats and embers slide past each other at their own speeds; clouds near the moon light up.
   What stands on the hill is lit by that sky, frame by frame (src\moonlight.h): a pale rim on the side of the moon, red
@@ -59,20 +60,27 @@ CONTROLS
   Mouse             aim, and look around
   Right mouse       dig with your claws in any direction; also climbs earth walls and scratches enemies
   Left mouse        use the weapon or tool (hold for a harder throw)
-  1-9 or wheel      pick a weapon or tool
+  1-0 or wheel      pick a weapon or tool
   W S               shorten / lengthen the rope
   Esc               pause          F11 or Alt+Enter   full screen          F1   dev panel (spider theme)
   The mouse stays inside the window while you play; pausing or alt-tab sets it free.
 
 WEAPONS
-  1 Pepper Gun      five pellets, hold to keep firing      4 Drill Rocket   bores through the ground, then explodes
-  2 Turnip Rocket   explodes on contact                    5 Seed Bomb      bursts into six bomblets
-  3 Acorn Grenade   bounces, 2 second fuse                 6 Dynamite       3 seconds, very large hole
+  1 Pepper Gun      five pellets, hold to keep firing      5 Drill Rocket   bores through the ground, then explodes
+  2 Acid Spray      see below                              6 Seed Bomb      bursts into six bomblets
+  3 Turnip Rocket   explodes on contact                    7 Dynamite       3 seconds, very large hole
+  4 Acorn Grenade   bounces, 2 second fuse
 TOOLS
-  7 Auger           bores a long straight tunnel
-  8 Root Rope       swing with A D; it wraps around corners
-  9 Dirt Packer     hold and draw with packed earth: bridges, steps, or a wall between you and them. Costs dug dirt
-  1, 2, 3 and 8 never run out. Crates in the caves refill the rest.
+  8 Auger           bores a long straight tunnel
+  9 Root Rope       swing with A D; it wraps around corners
+  0 Dirt Packer     hold and draw with packed earth: bridges, steps, or a wall between you and them. Costs dug dirt
+  1, 2, 3, 4 and 9 never run out. Crates in the caves refill the rest.
+  Health pays for everything. You have 1000. Digging takes 1 for every 10 ticks of removing earth (about 6 a second), every
+  shot takes 10 (the Auger too), the Acid Spray 50; the rope and the packer are free. Paying can't kill you: a shot you can't
+  afford doesn't fire, and digging is free at 1 health. The numbers are HP_MAX, DIG_STROKE and WCOST in src\draw.h.
+  Acid Spray: one click sprays for half a second. The drops stick to earth, huts and whoever they hit, fizz for a moment, then
+  melt their way down and drip out of the holes they make, for up to 11 seconds. Rock only makes them run off to the side.
+  They don't hurt you (src\acid.h).
 
 CAVES
   (Mole hill.) About 34 to a map, more dangerous further down. Enemies follow you out through the tunnels you dug.
@@ -115,7 +123,8 @@ BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds moles.exe and copies it to moles_prebuilt.exe.
   With a file called obj\autotest present it also runs moles.exe --test: checks the bitmap code against a per-pixel
   version, digs into the caves, fights every enemy without a window and writes pictures and log.txt to test_results\.
-  That takes minutes; with the word light in that file it only tests the light on the graves.
+  That takes minutes; with the word light in that file it only tests the light on the graves, with acid only the
+  acid and what things cost.
 
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD
@@ -128,4 +137,5 @@ FILES
                  lit from the upper left and turned into pixels once at the start; all of them: test_results\89_relics.png,
                  the skulls up close where they lie: 90_skulls0-3.png
   src\humans.h   spider theme: humans, their rockets, grenades and camps
+  src\acid.h     the acid spray                     src\acidtest.h its self-test
   src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter

@@ -47,6 +47,7 @@ static const uint32_t PURE = 0x00FFFFFF;
 static constexpr uint32_t RAW(uint32_t c) { return HX(c) & 0xFFFFFF; }
 static const uint32_t SPIDER_PAL[12] = { PURE, RAW(0xd6c6ae), RAW(0x8c7266),
     RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b) };
+static const uint32_t ACID_PAL[4] = { RAW(0xd4ff7a), RAW(0x74f02a), RAW(0x37b51c), RAW(0x1a6614) };   // the acid spray, the same in every layer too
 static uint8_t g_shade[64]; static uint32_t g_magic;
 static void initTheme() {
     static const uint8_t S[22] = { 6, 5, 4, 3, 2, 1, 0, 1, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 6, 5, 7, 7 };   // in the order of PALETTE

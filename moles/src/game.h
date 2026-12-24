@@ -49,6 +49,9 @@ static void hurtMe(int d) {
     Mole& m = g_me; if (m.dead || d <= 0) return; m.hp -= d; m.flash = 8; sfx(S_HURT, .8f); pop(m.x, m.y - 20, PINK, fmt("-%d", d).c_str());
     if (m.hp <= 0) { m.hp = 0; m.dead = true; g_deadT = 0; g_rope.on = g_auger.on = g_charging = g_packing = false; sfx(S_DIE); g_shake = 8; for (int i = 0; i < 40; i++) g_bits.push_back({ m.x, m.y, rnd(-2, 2), rnd(-3.4f, 0), 60, i % 3 ? BLUE : PEACH, 2 }); }
 }
+// Weapons and digging are paid for with health. That can't kill you: a shot you can't afford doesn't happen, and digging is free at 1
+static bool canPay(int w) { return g_me.hp > WCOST[w]; }
+static bool pay(int w) { if (!canPay(w)) return false; g_me.hp -= WCOST[w]; return true; }
 static void bite(int d, float fromX) {   // contact and spit: a moment of safety after each
     Mole& m = g_me; if (m.inv || m.dead) return; m.inv = 42; hurtMe(d); g_shake = tmax(g_shake, 4.f); if (!g_rope.on) { m.vx = m.x >= fromX ? 2.1f : -2.1f; m.vy = -1.7f; m.knock = true; m.ground = false; }
 }
@@ -140,6 +143,7 @@ static void digTick(Mole& m, bool& handled) {
     float c = cosf(g_aim), s = sinf(g_aim), hx = m.x + c * 5, hy = m.y + s * 5; int ix = fl(m.x), iy = fl(m.y);
     if ((g_tick & 3) == 0) debris(hx, hy, 9, 5, 1.2f);
     int n = carveDisc(hx, hy, 8.7f); g_dirt = tmin(DIRT_MAX, g_dirt + n); g_dugTotal += n;
+    static int strokes; if (n && ++strokes >= DIG_STROKE) { strokes = 0; if (m.hp > 1) m.hp--; }
     if (n && g_tick % 7 == 0) sfx(S_DIG);
     if (!n && g_tick % 9 == 0 && g_hard.countBox(fl(hx) - 6, fl(hy) - 6, 13, 13)) { sparks(hx + c * 5, hy + s * 5, 4, YELLOW); sfx(S_BOUNCE, .5f, 1.6f); }
     if (g_tick % 10 == 0) { int e = enemyAt(m.x + c * 13, m.y + s * 13, 11); if (e >= 0) hurtEnemy(g_en[e], 8, c * 1.8f, s * 1.8f - .6f); hitHut(m.x + c * 13, m.y + s * 13, 4); }   // claws hurt
@@ -213,17 +217,19 @@ static void pepper() {
         }
     }
 }
+#include "acid.h"
 static void useWeapon(const Input& in) {
     Mole& m = g_me; int& am = g_ammo[g_wep]; if (!in.fire) g_spent = false;
-    if (!am) { g_charging = false; if (in.press) { sfx(S_BOUNCE, .5f, .5f); pop(m.x, m.y - 20, CREAM, "empty"); } return; }
+    if (!am || !canPay(g_wep)) { g_charging = false; if (in.press) { sfx(S_BOUNCE, .5f, .5f); pop(m.x, m.y - 20, CREAM, am ? "too weak" : "empty"); } return; }
     switch (g_wep) {
+    case W_ACID: if (in.press && !g_cool[W_ACID]) { pay(W_ACID); g_spray = SPRAY; g_cool[W_ACID] = WCOOL[W_ACID]; } break;
     case W_TURNIP: case W_ACORN: case W_DRILL: case W_SEED:
         if (in.fire && !g_charging && !g_spent && !g_cool[g_wep]) { g_charging = true; g_power = 0; }
-        if (g_charging) { g_power += 1 / 45.f; if (in.release || !in.fire || g_power >= 1) { g_charging = false; g_spent = in.fire; launch(g_wep, tclamp(g_power, 0.12f, 1.f)); if (am > 0) am--; g_cool[g_wep] = WCOOL[g_wep]; } }
+        if (g_charging) { g_power += 1 / 45.f; if (in.release || !in.fire || g_power >= 1) { g_charging = false; g_spent = in.fire; pay(g_wep); launch(g_wep, tclamp(g_power, 0.12f, 1.f)); if (am > 0) am--; g_cool[g_wep] = WCOOL[g_wep]; } }
         break;
-    case W_PEPPER: if (in.fire && !g_cool[g_wep]) { pepper(); g_cool[g_wep] = WCOOL[g_wep]; } break;
-    case W_TNT: if (in.press && !g_cool[g_wep]) { launch(W_TNT, 0); am--; g_cool[g_wep] = WCOOL[g_wep]; } break;
-    case W_AUGER: if (in.press && !g_auger.on) { float x = m.x, y = m.y, a = g_theme ? fireEye(x, y) : g_aim; g_auger = { true, x, y, cosf(a), sinf(a), 190 }; am--; } break;
+    case W_PEPPER: if (in.fire && !g_cool[g_wep]) { pay(g_wep); pepper(); g_cool[g_wep] = WCOOL[g_wep]; } break;
+    case W_TNT: if (in.press && !g_cool[g_wep]) { pay(W_TNT); launch(W_TNT, 0); am--; g_cool[g_wep] = WCOOL[g_wep]; } break;
+    case W_AUGER: if (in.press && !g_auger.on) { pay(W_AUGER); float x = m.x, y = m.y, a = g_theme ? fireEye(x, y) : g_aim; g_auger = { true, x, y, cosf(a), sinf(a), 190 }; am--; } break;
     case W_ROPE: if (in.press) { if (g_rope.on) g_rope.on = false; else { ropeShoot(m); if (g_theme) g_kick[0] = 1; } } break;
     case W_PACK: {
         if (!in.fire) { g_packing = false; break; }
@@ -394,10 +400,10 @@ static bool caveSpot(uint32_t& s, const Cave& c, bool up, int hw, int hh, float&
     }
     return false;
 }
-static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = 100; m.dig = -1; m.face = 1; g_me = m; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); g_shots.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
+static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = HP_MAX; m.dig = -1; m.face = 1; g_me = m; g_spray = 0; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); g_shots.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
 static void newGame(uint32_t seed) {
     genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
-    g_en.clear(); g_proj.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_camps.clear(); g_huts.clear(); g_swats = g_bursts = 0; g_first = 0; memset(g_live, 0, sizeof g_live);
+    g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_camps.clear(); g_huts.clear(); g_swats = g_bursts = 0; g_first = 0; memset(g_live, 0, sizeof g_live);
     int x = WW / 2; while (g_solid.get(x, g_surf[x] - 6) || !g_solid.get(x, g_surf[x] + 1)) x += 9; int y = g_surf[x] - 40; while (!bodyHit(x, y + 1)) y++; g_homeX = x; g_homeY = y; respawn();
     for (size_t c = 0; c < g_caves.size(); c++) {
         Cave& cv = g_caves[c]; float deep = tclamp((cv.d[0].y - g_surf[tclamp(fl(cv.d[0].x), 0, WW - 1)] - 80) / (g_theme ? WH * .7f : 1000.f), 0.f, 1.f); int n = 2 + (int)(deep * 3.4f + frand(s) * 1.3f); bool boss = deep > .3f && frand(s) < .25f + deep * .5f;
@@ -452,15 +458,15 @@ static void tickGame(Input in) {
         if (!in.dig && !in.mx && fabsf(cosf(g_aim)) > 0.1f && m.ground) m.face = cosf(g_aim) > 0 ? 1 : -1;
         useWeapon(in);
     }
-    tickMole(in); if (g_theme) { if (g_hero) crawl(g_body, m.x, m.y, m.face); else footTick(); zoneTick(); } lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); liftFog(); if (g_tick % 10 == 0) buildFlow();
+    tickMole(in); if (g_theme) { if (g_hero) crawl(g_body, m.x, m.y, m.face); else footTick(); zoneTick(); } lightDisc(m.x, m.y, SIGHT); augerTick(); tickProjs(); acidTick(); liftFog(); if (g_tick % 10 == 0) buildFlow();
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (g_en[i].state != IDLE || dist(m.x, m.y, g_en[i].x, g_en[i].y) < 700)) tickEnemy(g_en[i]);
     if (g_theme) tickShots();
-    size_t n = 0; for (auto& e : g_en) if (e.hp > 0) g_en[n++] = e; g_en.resize(n);
+    size_t n = 0; static std::vector<int> to; to.assign(g_en.size(), -1); for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0) { to[i] = (int)n; if (n != i) g_en[n] = g_en[i]; n++; } if (n != g_en.size()) { g_en.resize(n); acidRemap(to); }
     n = 0; for (auto& s : g_spits) {
         s.vy += .04f; bool gone = --s.life <= 0; for (int k = 0; k < 3 && !gone; k++) { s.x += s.vx / 3; s.y += s.vy / 3; if (g_solid.get(fl(s.x), fl(s.y))) gone = true; else if (!m.dead && dist(s.x, s.y, m.x, m.y) < 8) { bite(8, s.x - s.vx * 5); gone = true; } }
         if (gone) sparks(s.x, s.y, 7, CYAN); else g_spits[n++] = s;
     } g_spits.resize(n);
-    for (auto& g : g_grubs) if (!g.gone) { if (g.loose) { g.vy = tmin(g.vy + .15f, 4.f); if (g_solid.get(fl(g.x), fl(g.y + g.vy) + 3)) g.vy = 0; else g.y += g.vy; } if (!m.dead && m.hp < 100 && dist(m.x, m.y, g.x, g.y) < 13) { g.gone = true; int h = tmin(g.heal, 100 - m.hp); m.hp += h; sfx(S_EAT); pop(m.x, m.y - 20, MINT,fmt("+%d", h).c_str()); } }
+    for (auto& g : g_grubs) if (!g.gone) { if (g.loose) { g.vy = tmin(g.vy + .15f, 4.f); if (g_solid.get(fl(g.x), fl(g.y + g.vy) + 3)) g.vy = 0; else g.y += g.vy; } if (!m.dead && m.hp < HP_MAX && dist(m.x, m.y, g.x, g.y) < 13) { g.gone = true; int h = tmin(g.heal, HP_MAX - m.hp); m.hp += h; sfx(S_EAT); pop(m.x, m.y - 20, MINT,fmt("+%d", h).c_str()); } }
     for (auto& c : g_crates) { if (!boxHit(fl(c.x), fl(c.y) + 1, 7, 5)) { c.vy = tmin(c.vy + G_MOLE, 6.f); for (int k = 0; k <= (int)c.vy && !boxHit(fl(c.x), fl(c.y) + 1, 7, 5); k++) c.y += 1; } else c.vy = 0; if (!c.open && !m.dead && !g_fog.get(fl(c.x), fl(c.y)) && dist(m.x, m.y, c.x, c.y) < 14) openCrate(c); }
     n = 0; for (auto& b : g_bits) { b.x += b.vx; b.y += b.vy; if (b.vx || b.vy) b.vy += 0.09f; if (--b.life > 0 && !(b.vy > 0 && b.life < 60 && g_solid.get(fl(b.x), fl(b.y)))) g_bits[n++] = b; } g_bits.resize(n);
     n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
@@ -514,6 +520,7 @@ static void drawWorld(float time) {
         if (fuse) textC(fl(x), fl(y) - 20, fmt("%d", (p.fuse + 59) / 60).c_str(), YELLOW);
     }
     for (auto& b : g_bits) rectFill(fl(b.x) - sx, fl(b.y) - sy, b.size, b.size, b.c);
+    drawAcid(sx, sy);
     for (auto& b : g_booms) {
         float x = b.x - sx, y = b.y - sy, t = b.t / 26.f;
         // the fireball steps through flat colors, then breaks up into dots
@@ -528,15 +535,15 @@ static void drawWorld(float time) {
 }
 static int slotX(int i) { return W / 2 - WEAPONS * 15 + i * 30; }
 static void drawHud() {
-    Mole& m = g_me; barBox(8, 8, 152, 13); int w = m.hp * 150 / 100; if (w > 0) { rectFill(9, 9, w, 11, m.hp > 30 || g_tick / 10 & 1 ? PINK : WHITE); rectBlend(9, 13, w, 3, PURPLE, 0.25f); rectBlend(9, 16, w, 4, PURPLE, 0.5f); } textC(84, 10, fmt("%d", m.hp).c_str(), WHITE);
+    Mole& m = g_me; barBox(8, 8, 152, 13); int w = m.hp > 0 ? tmax(1, m.hp * 150 / HP_MAX) : 0; if (w > 0) { rectFill(9, 9, w, 11, m.hp > HP_MAX * 3 / 10 || g_tick / 10 & 1 ? PINK : WHITE); rectBlend(9, 13, w, 3, PURPLE, 0.25f); rectBlend(9, 16, w, 4, PURPLE, 0.5f); } textC(84, 10, fmt("%d", m.hp).c_str(), WHITE);
     std::string s = fmt("Caves %d of %d", g_cleared, (int)g_caves.size()); textC(W - 8 - textW(s.c_str()) / 2, 10, s.c_str(), YELLOW); int dm = tmax(0, (fl(m.y) - fl(g_homeY)) / 10); s = fmt("%d m deep", dm); textC(W - 8 - textW(s.c_str()) / 2, 25, s.c_str(), WHITE);
     if (g_msgT) textC(W / 2, 46, g_msg, g_msgT > 140 && (g_msgT & 2) ? WHITE : YELLOW);
     int y0 = H - 34;
     for (int i = 0; i < WEAPONS; i++) {
         int x = slotX(i); bool sel = i == g_wep, has = g_ammo[i] != 0; barBox(x, y0, 29, 29); if (sel) { rectFill(x + 1, y0 + 1, 27, 27, PURPLE); rectBlend(x + 1, y0 + 1, 27, 27, GRAPE, 0.5f); rectLine(x, y0, 29, 29, YELLOW); }
-        drawItem(i, x + 15, y0 + 15, i == W_TNT || i == W_SEED || i == W_PACK ? 0 : -0.6f, 0); if (!has) rectBlend(x + 1, y0 + 1, 27, 27, INK, 0.75f);
+        drawItem(i, x + 15, y0 + 15, i == W_TNT || i == W_SEED || i == W_PACK ? 0 : -0.6f, 0); if (!has || !canPay(i)) rectBlend(x + 1, y0 + 1, 27, 27, INK, 0.75f);
         if (g_cool[i] && WCOOL[i]) { int h = 27 * g_cool[i] / WCOOL[i]; rectBlend(x + 1, y0 + 28 - h, 27, h, INK, 0.5f); }
-        text(x + 3, y0 + 3, fmt("%d", i + 1).c_str(), sel ? YELLOW : BLUE);
+        text(x + 3, y0 + 3, fmt("%d", (i + 1) % 10).c_str(), sel ? YELLOW : BLUE);
         if (g_ammo[i] > 0) { s = fmt("%d", g_ammo[i]); text(x + 27 - textW(s.c_str()), y0 + 18, s.c_str(), WHITE); }
     }
     textC(W / 2, y0 - 13, (g_theme ? WNAME_B : WNAME)[g_wep], WHITE);
