@@ -64,7 +64,7 @@ def rbox(x, y, z, h, rnd):
 class Lump:
     def __init__(s, lo, hi, step=.0045):
         s.lo, s.step = np.array(lo, float), step; n = np.ceil((np.array(hi, float) - s.lo) / step).astype(int) + 1
-        s.D = np.full(n, 1, np.float32); s.C = np.zeros((*n, 6), np.float32)
+        s.D = np.full(n, 1, np.float32); s.C = np.zeros((*n, 6), np.float32); s.turned = []      # rims added after the sculpting, see turn()
     # op: add, cut, paint. k: how soft the seam is
     def ap(s, fn, lo, hi, col, k=.012, op='add', M=None):
         m = np.array(M if M is not None else Matrix.Identity(4)); L = np.linalg.inv(m); lo, hi = np.array(lo, float), np.array(hi, float)
@@ -128,10 +128,24 @@ class Lump:
         shade = (1 - .50 * np.clip(near * 1.6, 0, 1)) * (1 - .45 * np.clip(far * 1.2, 0, 1)) * (1 + .75 * np.clip(out - .10, 0, 1)) * (1 + .09 * np.clip(noise(v, 5, 2), -2, 2))
         # the color of a face is the clay under its middle, so two clays meet at an edge and don't smear
         c = (v[T].mean(1) - s.lo) / st; G = s.grad(c, 1.); c = c - G / np.maximum((G ** 2).sum(1), (.3 * st) ** 2)[:, None] * np.clip(sample(s.D, c), -3 * st, 3 * st)[:, None]; C = sample(s.C, c); C[:, :3] *= (1 + .07 * np.clip(noise(v[T].mean(1), 14, 1), -2, 2))[:, None]
+        side = np.sign((np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]) * N[T].mean(1)).sum())      # which way round the triangles go
+        for q in s.turned: tv, tn, ts, tt, tc = turn(*q[:4], side, *q[4:]); T = np.vstack([T, tt + len(v)]); v = np.vstack([v, tv]); N = np.vstack([N, tn]); shade = np.concatenate([shade, ts]); C = np.vstack([C, tc])
         PARTS.append((name, v, N, shade, T, C))
         if fine: print('CLAY', name, 'fine part', int(fine(v[T].mean(1)).sum()), 'triangles')
         print('CLAY', name, s.D.shape, len(F) * 2, '->', len(T), f'{time.time() - t0:.1f} s', flush=True)
 PARTS = []; FINE = 3.
+def turn(at, axis, prof, col, side, first=HOLE, tone=(.55, .85, 1.30, 1.40, 1.15, .70), n=24):     # a rim turned on a lathe, exactly round, never simplified. prof: (radius, height along the axis) from the inside over the lip to the outside; first: the clay of its first strip
+    at, w = np.array(at, float), np.array(axis, float); w /= np.linalg.norm(w); e = np.cross(w, (0, 1, 0)); e /= np.linalg.norm(e); f = np.cross(e, w); P = np.array(prof, float); m = len(P)
+    d = np.diff(P, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); d = np.stack([-d[:, 1], d[:, 0]], 1); q = np.vstack([d[:1], d[:-1] + d[1:], d[-1:]]); q /= np.linalg.norm(q, axis=1, keepdims=True)
+    v, N, sh, T, C = [], [], [], [], []
+    for i in range(m):
+        for j in range(n): a = 2 * math.pi * j / n; r = e * math.cos(a) + f * math.sin(a); v.append(at + r * P[i, 0] + w * P[i, 1]); N.append(r * q[i, 0] + w * q[i, 1]); sh.append(tone[i])
+    v, N = np.array(v), np.array(N)
+    for i in range(m - 1):
+        for j in range(n):
+            a, b = i * n + j, i * n + (j + 1) % n; c = first if i == 0 else col
+            for t in ((a, b, b + n), (a, b + n, a + n)): g = np.cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]) @ N[list(t)].mean(0); T.append(t if g * side > 0 else t[::-1]); C.append([*rgb(c[0]), *c[1:]])
+    return v, N, np.array(sh), np.array(T), np.array(C)
 
 # ---------------------------------------------------------------- the soldier
 def torso():                                   # origin at the waist, shoulders at (+-.215, .42), neck at .54
@@ -172,15 +186,16 @@ def head():                                    # origin at the neck, the lamps a
     b.ball((0, .118, -.078), (.083, .086, .066), RUBBER, .010); b.ball((0, .062, -.092), (.062, .056, .062), RUBBER, .030); b.tube([(0, .078, -.120), (0, .056, -.158)], [.046, .036], RUBBER, .026)
     b.tube([(0, .182, -.112), (0, .160, -.140), (0, .118, -.150), (0, .084, -.158)], [.0095, .0095, .0080, .0150], RUBBER, .012)       # a seam down the forehead into the bridge of the nose
     a = np.array((0, .050, -.150)); u = np.array((0, -.20, -.98)); u /= np.linalg.norm(u); deg = (math.degrees(math.asin(.20)), 0, 0)      # the valve, looking a little down
-    b.disc(a, a + u * .040, .0325, STEEL, .004, .005); b.disc(a + u * .031, a + u * .060, .0235, HOLE, .002, .003, op='cut'); b.disc(a + u * .020, a + u * .037, .0115, STEEL, .002, .004); b.ring(a + u * .012, .0335, .0045, RUBBER, .003, deg)
+    b.turned.append((a, u, [(.0218, .024), (.0225, .037), (.0245, .0410), (.0290, .0415), (.0328, .0380), (.0335, .026)], STEEL))
+    b.disc(a, a + u * .035, .0320, STEEL, .004, .005); b.disc(a + u * .028, a + u * .060, .0262, HOLE, .002, .003, op='cut'); b.disc(a + u * .020, a + u * .037, .0115, STEEL, .002, .004); b.ring(a + u * .012, .0335, .0045, RUBBER, .003, deg)
     c = np.array((.040, .048, -.118)); w = np.array((.80, -.36, -.48)); w /= np.linalg.norm(w)                            # the filter, a fat can screwed on one side
-    b.disc(c - w * .01, c + w * .030, .033, RUBBER, .006, .006); b.disc(c + w * .024, c + w * .088, .0465, PLATE, .003, .008); b.disc(c + w * .046, c + w * .062, .0492, TAPE, .002, .003); b.disc(c + w * .081, c + w * .110, .0360, HOLE, .002, .003, op='cut'); b.disc(c + w * .070, c + w * .084, .0150, STEEL, .002, .004)
-    e = np.array((-.040, .052, -.122)); w = np.array((-.74, -.30, -.60)); w /= np.linalg.norm(w); b.disc(e - w * .01, e + w * .026, .0300, RUBBER, .006, .006); b.disc(e + w * .018, e + w * .034, .0240, STEEL, .002, .005)       # and a blank cap on the other
+    b.disc(c - w * .01, c + w * .030, .033, RUBBER, .006, .006); b.turned.append((c, w, [(.0340, .073), (.0350, .0880), (.0378, .0920), (.0430, .0920), (.0472, .0875), (.0478, .072)], PLATE)); b.disc(c + w * .024, c + w * .084, .0465, PLATE, .003, .006); b.turned.append((c, w, [(.0455, .0630), (.0490, .0620), (.0496, .0540), (.0490, .0460), (.0455, .0450)], TAPE, TAPE, (.7, 1.2, 1.1, 1.1, .6))); b.disc(c + w * .077, c + w * .110, .0390, HOLE, .002, .003, op='cut'); b.disc(c + w * .070, c + w * .084, .0150, STEEL, .002, .004)
+    e = np.array((-.040, .052, -.122)); w = np.array((-.74, -.30, -.60)); w /= np.linalg.norm(w); b.disc(e - w * .01, e + w * .026, .0300, RUBBER, .006, .006); b.turned.append((e, w, [(.0004, .0350), (.0130, .0345), (.0150, .0375), (.0215, .0365), (.0250, .0320), (.0256, .0180)], STEEL, STEEL, (.85, .70, 1.15, 1.25, 1.05, .60)))       # and a blank cap on the other
     for s in (-1, 1):
-        b.disc((s * .040, .118, -.105), (s * .042, .118, -.166), .0385, RUBBER, .008, .008); b.ring((s * .042, .118, -.168), .0345, .0060, ('#292a28', .60, .2, .35), .002); b.disc((s * .042, .118, -.150), (s * .042, .118, -.195), .0310, HOLE, .001, .002, op='cut')      # eyepieces, each lens held by a steel ring
-        b.tube([(s * .004, .140, -.162), (s * .040, .159, -.163), (s * .066, .163, -.142), (s * .082, .152, -.108)], [.0100, .0105, .0105, .0090], RUBBER, .016)     # a heavy brow that scowls, low over the inner corners
+        b.disc((s * .040, .118, -.105), (s * .042, .118, -.160), .0385, RUBBER, .008, .006); b.turned.append(((s * .042, .118, 0), (0, 0, -1), [(.0275, .158), (.0318, .1700), (.0335, .1745), (.0372, .1755), (.0402, .1720), (.0406, .145)], ('#292a28', .60, .2, .35))); b.disc((s * .042, .118, -.150), (s * .042, .118, -.195), .0345, HOLE, .001, .002, op='cut')      # eyepieces, each lens held by a steel ring
+        b.tube([(s * .004, .146, -.148), (s * .040, .163, -.149), (s * .068, .164, -.134), (s * .082, .152, -.108)], [.0100, .0105, .0105, .0090], RUBBER, .012)    # a heavy brow that scowls, low over the inner corners
         for y, z in ((.142, -.088), (.082, -.080)): b.tube([(s * .066, y, z - .010), (s * .078, y + .002, z + .004)], .0080, STRAP, .003)      # its straps, going back under the hood
-    b.bake('HEAD', 3600, .3, lambda p: (p[:, 2] < -.100) & (np.abs(p[:, 0]) < .13) & (p[:, 1] < .20))
+    b.bake('HEAD', 3000, .3, lambda p: (p[:, 2] < -.100) & (np.abs(p[:, 0]) < .13) & (p[:, 1] < .20))
 
 def arms():
     b = Lump((-.12, -.36, -.12), (.13, .10, .12))

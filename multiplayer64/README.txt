@@ -141,7 +141,7 @@ The title screen and lobby: a flat snowfield under black fog, snow falling, and 
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
 All nine games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 The body is a hazmat soldier sculpted in clay: hood, gas mask with two glowing lenses, filter can, tanks,
-gauntlets, a torn coat tail, about 7,000 triangles, 3,000 of them in the gas mask. He's animated on twos like claymation (twelve poses to a stride):
+gauntlets, a torn coat tail, about 8,000 triangles, 4,000 of them in the gas mask. He's animated on twos like claymation (twelve poses to a stride):
 walking, running, leaning, jumping, landing, crouching, crawling, breathing, with his hands on what he holds.
 
 CONTROLS
