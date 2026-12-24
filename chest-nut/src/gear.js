@@ -150,7 +150,7 @@ function cleanItem(o) {
   return it;
 }
 
-// You: a skeleton from head to foot with your armor, helmet, weapon and off hand. 136 x 168. Without a helmet it wears a hood.
+// You: a skeleton from head to foot with your armor, helmet, weapon and off hand. 136 x 168. Without a helmet the skull is bare.
 // What it wears aren't the bag's pictures: tools/avatar.py puts every piece on the skeleton, w_ is what that looks like, ready to lie over it.
 const wornName = id => 'w_' + (id.startsWith('l_') ? id : 'g_' + id);
 function drawBody(g) { tile(g, pic('t_ember'), 0, 0, 136, 168); g.drawImage(pic('mebody'), 0, 0); }
@@ -158,7 +158,9 @@ function drawHero(g, gear) { drawBody(g); dressUp(g, gear); }
 function dressUp(g, gear) {
   const wear = s => { if (gear[s]) g.drawImage(pic(wornName(gear[s].id)), 0, 0); }, hood = gear.body && 'mehood_' + gear.body.id.split('_').pop();
   wear('body');
-  if (gear.head) drawHead(g, gear.head); else g.drawImage(pic(FILES[hood] ? hood : 'mehood'), 0, 0);      // see heads.js. Some robes have a hood of their own
+  if (gear.head) drawHead(g, gear.head);      // see heads.js
+  else if (FILES[hood]) g.drawImage(pic(hood), 0, 0);      // two of the robes have a hood of their own
+  else g.drawImage(pic('meskull'), HEAD_X - HEAD_W / 2, HEAD_Y - HEAD_H / 2 + 2);
   wear('weapon'); wear('off');
 }
 function wearOn(g, gear) { g.clearRect(0, 0, 136, 168); dressUp(g, gear); }     // just the gear, on its own canvas over the portrait

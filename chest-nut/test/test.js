@@ -270,7 +270,7 @@ ready.then(async ok => {
     {
       const old = S.gear, look = gear => { S.gear = gear; showHero(); return $('worn').toDataURL(); }, hat = id => ({ head: makeGear(0, 1, id) });
       const hood = look({}), hats = BASES.filter(b => b.kind === 'head').map(b => look(hat(b.id))), off = look({});
-      check('any helmet takes the hood down, taking it off puts it back', hats.length === 4 && new Set([hood, ...hats]).size === 5 && off === hood);
+      check('every helmet looks different, without one the skull is bare', hats.length === 4 && new Set([hood, ...hats]).size === 5 && off === hood);
       check('head changes from before there was a body get smaller with the skull', smallerHead('cone item 0,-24 skull 4,8 behind mask *') === 'cone item 0,-18 skull 3,6 behind mask *');
       const all = headIds(), round = headLine('x', { ix: -3, iy: 4, x: 5, y: -6, lay: 'front', mask: '12z5z01' });
       check(`every one of ${all.length} helmets has a head setting`, all.every(id => HEADS[id]) && Object.keys(HEADS).every(id => all.includes(id)) && headLine(...readHead(round)) === round);

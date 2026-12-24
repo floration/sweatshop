@@ -39,7 +39,7 @@ def me_ledge():                                          # what it stands on
     q = random.Random(4); x = -2.8
     while x < 2.8: w = q.uniform(.75, 1.25); box(x + w / 2, -LIFT - .06 + q.uniform(-.014, .014), w - .035, .52, 'stone', .4, -.75, .05); x += w
     box(0, -LIFT - .1, 6, .5, 'black', .3, -.8, 0)
-def me_hood(mat):                                        # worn while there is no helmet, the skull is deep inside
+def me_hood(mat):                                        # for the robes that have one, worn while there is no helmet. The skull is deep inside
     def f():                                             # it ends above the shoulders, so it never hides what the armor has there
         mid, low, top, wide = .34, .8, .62, .47; w = lambda Y: wide * np.where(Y < mid, np.clip(1 - np.abs((Y - mid) / low) ** 1.7, 0, 1), np.sqrt(np.clip(1 - np.abs((Y - mid) / top) ** 1.9, 0, 1)))
         def hood(X, Y):
@@ -49,7 +49,7 @@ def me_hood(mat):                                        # worn while there is n
         relief(hood, mat, -1.2, 1.2, -1.4, 1.8, 60, rough=.03); box(0, .4, 1.1, 1.5, 'black', .02, -.5, 0); ys = mid + np.array([-low * math.cos(t) if t < math.pi / 2 else -top * math.cos(t) for t in np.linspace(0, math.pi, 26)]); side = [(float(w(y)), float(y)) for y in ys]
         path([(x, y, .8 + .3 * max(0, (y - mid) / top) ** 2) for x, y in side + [(-x, y) for x, y in side[::-1]]], .075, mat); skull('bone', 0, .3, .62, .2, nod=10, gape=0)
     return lambda: sub(At(0, (ME_H / 2 - 42) / PX, 0) @ Matrix.Scale(ME_HEAD / PX, 4) @ At(0, -.3, .9), f)
-ME = {'mebody': (ME_W, ME_H, onme(me_ledge, False)), 'mehood': (ME_W, ME_H, me_hood('cloth')), 'mehood_cultist': (ME_W, ME_H, me_hood('black cloth')), 'mehood_hermit': (ME_W, ME_H, me_hood('gray cloth')),
+ME = {'mebody': (ME_W, ME_H, onme(me_ledge, False)), 'mehood_cultist': (ME_W, ME_H, me_hood('black cloth')), 'mehood_hermit': (ME_W, ME_H, me_hood('gray cloth')),
       'meskull': (36, 48, lambda: sub(Matrix.Scale(ME_HEAD / PX, 4), lambda: skull('bone', 0, -.06, .88, 0, nod=6, gape=0, bold=False)))}
 
 # ---- putting things on
