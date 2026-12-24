@@ -28,14 +28,14 @@ static int cargoOx(int k, bool facing) { return k == B_SPIKED && facing ? XM : -
 static bool deadlyGround(int g) { return g == G_SPIKE || g == G_LAVA || g == G_ACID || g == G_WATER || g == G_RIVER; }
 
 static bool layGround(Room& r, int row, int g) {
-    const int flow = XP; if (row == B_N) { if (deadlyGround(g) || g == G_COALS) return false; r.rot = true; r.box(G_ROCK, 1, 0, 2, 11, 1, 4); r.box(g, 4, 1, 2, 5, 1, 4, flow); r.put(B_HIM, 2, 2, 3); r.script = g == G_BELT ? "XXXXXww" : "XXXXXXXw"; return true; }
+    const int flow = XP; if (row == B_N) { if (deadlyGround(g) || g == G_COALS) return false; r.rot = true; r.box(G_ROCK, 1, 0, 2, 11, 1, 4); r.box(g, 4, 1, 2, 5, 1, 4, flow); r.put(B_HIM, 2, 2, 3); r.script = g == G_BELT ? "XXwwww" : "XXXXXXXw"; return true; }
     if (g == G_RUBBER) { // something has to fly into it
         r.box(G_ROCK, 1, 0, 2, 9, 1, 4); r.box(g, 9, 2, 2, 9, 3, 4); if (row == B_GHOST) return false; if (row == B_CLONE) { r.box(G_MOSS, 7, 1, 4, 8, 1, 4); r.put(B_HIM, 2, 2, 2); r.put(B_CLONE, 6, 2, 4); r.script = "XXXX"; return true; } r.box(row == B_HIM ? G_MOSS : G_METAL, row == B_HIM ? 5 : 6, 1, 3, 8, 1, row == B_CORNER ? 4 : 3); r.put(B_HIM, 2, 2, 3); if (row) r.put(row, 4, 2, 3); r.script = "XXXX"; return true; }
     r.box(G_ROCK, 1, 0, 2, 11, 1, 4); const bool lng = g == G_BELT || g == G_RIVER; const int x1 = lng ? 9 : 7;
     if (row == B_HIM) { r.box(g, 4, 1, 2, lng ? 8 : 6, 1, 4, flow); r.put(B_HIM, 2, 2, 3); r.script = g == G_COALS ? "XXw" : g == G_BELT ? "XXwww" : "XXXXXX"; return true; }
-    if (row == B_CLONE) { r.box(g, 7, 1, 4, lng ? 9 : 8, 1, 4, flow); r.put(B_HIM, 2, 2, 2); r.put(B_CLONE, 5, 2, 4); r.script = "XXXXXXXX"; return true; }
+    if (row == B_CLONE) { r.box(g, 7, 1, 4, lng ? 9 : 8, 1, 4, flow); r.put(B_HIM, 2, 2, 2); r.put(B_CLONE, 5, 2, 4); r.script = g == G_BELT ? "XXwwwwww" : "XXXXXXXX"; return true; }
     if (row == B_GHOST) { r.box(g, 6, 1, 2, 7, 1, 4, flow); r.put(B_HIM, 2, 2, 3); r.put(B_GHOST, 10, 2, 3); r.script = "wwwww"; return true; }
-    r.box(g, 6, 1, 3, x1, 1, 3, flow); if (row == B_CORNER) r.box(g, 6, 1, 4, x1, 1, 4, flow); r.put(B_HIM, 2, 2, 3); r.put(row, 4, 2, 3); r.script = row == B_LONG || row == B_CORNER || g == G_GOO || g == G_DUST || g == G_SNOW ? "XXXXXX" : lng ? "XXXwww" : "XXXXX"; return true;
+    r.box(g, 6, 1, 3, x1, 1, 3, flow); if (row == B_CORNER) r.box(g, 6, 1, 4, x1, 1, 4, flow); r.put(B_HIM, 2, 2, 3); r.put(row, 4, 2, 3); r.script = lng && (row == B_LONG || row == B_CORNER) ? "XXXXwww" : row == B_LONG || row == B_CORNER || g == G_GOO || g == G_DUST || g == G_SNOW ? "XXXXXX" : lng ? "XXXwww" : "XXXXX"; return true;
 }
 static bool layMachine(Room& r, int row, int m) {
     r.box(G_ROCK, 1, 0, 1, 11, 1, 5); const bool him = row == B_HIM; std::string go = him ? "XXXX" : "XXX"; if ((row == B_ICE || row == B_BARREL || row == B_BALLOON) && (m == MC_PLATE || m == MC_LASER || m == MC_SUN || m == MC_FAN || m == MC_TURNER)) { r.box(G_ROCK, 7, 2, 3, 7, 2, 3); go = "XX"; } /* these three don't stop by themselves */

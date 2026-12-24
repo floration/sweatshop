@@ -27,14 +27,19 @@ putting the stool down, the "one cell higher" view on walking sticks, and shapes
 12. **Free to leave.** You can leave a level at any point.
 13. **Taught first.** Each new concept is taught in a simple tutorial style level at least once.
 
-### One time step, in order [?]
+### One time step: all at once
 
-1. You act: walk, push, jump, use a tool, or wait.
-2. What you set loose drifts or falls until it rests, all within the same step.
-3. Everything with a life of its own does one thing: a ghost takes a step, a current carries its load one tile, a sun moves on.
-   If two of them want the same tile, neither gets it.
-4. Switches, plates and lasers take effect.
-5. If you or something the job can't do without was lost, the level resets.
+[yes] usbTypeF: a step is not a list of events in order, everything in it happens at the same moment. [?] What follows from that:
+
+- Everything decides by what the level looks like when you press the key: you, clones, ghosts, belts, currents, wind, magnets.
+- Nothing moves twice in one step. What walked or was pushed isn't carried, blown or pulled in that same step.
+- So stepping on to a belt or a raft is one tile, and it carries you from the next step on. A raft waits for whoever steps on it.
+- A tile that is being left can be entered in the same step, so you can walk right behind your clone, and a full belt moves as a row.
+- If two things are carried to the same tile, neither goes.
+- What is set loose drifts until it rests, within the step.
+- Plates, switches and light follow once everything has moved. If that takes the ground away under a tied thing, it falls in the
+  same step.
+- If you or something the job can't do without was lost, the level resets.
 
 [yes] Every action you take with a key is one time step: a walk, push, jump, tool or wait all cost the same.
 [?] So a push and the whole drift it causes is one step too, however far it goes.

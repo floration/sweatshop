@@ -95,6 +95,9 @@ in the lab changes the 43 doors, they still play by the rules above.
   Z                take a step back              R          start the room over
   , and .          previous and next room        Esc        back to the board, then to the title
 
+Everything in a step happens at the same moment and nothing moves twice: stepping on to a belt is
+one tile, and it carries you from the next step on. Plates and light follow when all has moved.
+
 The answers are kept in travelling-spaceman-lab.txt next to the exe. "Copy my answers" puts them on
 the clipboard, ready to paste. INTERACTIONS.md is the whole list to read without playing; every build
 writes it anew by playing all the rooms, so it says what the lab really does.
@@ -138,6 +141,7 @@ FILES
   src\audio.h           a small lounge band and all sounds, worked out live
   src\font_satellite.h  "Satellite", the typeface, drawn for this game
   src\lab_sim.h         the rules of the test lab, apart from sim.h
+  src\lab_life.h        one time step of the lab, everything at once
   src\lab_rooms.h       builds the lab's rooms, one for each pair
   src\lab.h             the lab's screens, answers and list
   src\main.cpp          menus, input, self test, screenshots

@@ -1,7 +1,7 @@
 # Test lab: every piece and every pair
 
 Written by the game itself: each line is what really happens when that room is played in the lab.
-**Bold** ones do something special, in the others things just behave as usual. 1508 rooms, 544 of them special.
+**Bold** ones do something special, in the others things just behave as usual. 1508 rooms, 541 of them special.
 
 ## Pieces
 
@@ -505,7 +505,7 @@ What is on the left goes on to the ground at the top.
 - **Long block + Acid**: The acid eats the long block and stays as it was.
 - **Long block + Still water**: The long block floats with its top level with the ground, so you can walk on it.
 - **Long block + Flowing water**: The long block floats with its top level with the ground, so you can walk on it. The current carries it one tile each step. You ride along on it.
-- Long block + Belt: The belt carries the long block one tile each step.
+- Long block + Belt: The belt carries the long block one tile each step. The belt carries you one tile each step.
 - **Long block + Hot coals**: The long block burns up on the coals.
 - Long block + Glass floor: The long block moves over the glass floor and nothing special happens.
 - Long block + Rubber: The long block bounces straight back.
@@ -526,7 +526,7 @@ What is on the left goes on to the ground at the top.
 - **Corner block + Acid**: The acid eats the corner block and stays as it was.
 - **Corner block + Still water**: The corner block floats with its top level with the ground, so you can walk on it.
 - **Corner block + Flowing water**: The corner block floats with its top level with the ground, so you can walk on it. The current carries it one tile each step. You ride along on it.
-- Corner block + Belt: The belt carries the corner block one tile each step.
+- Corner block + Belt: The belt carries the corner block one tile each step. The belt carries you one tile each step.
 - **Corner block + Hot coals**: The corner block burns up on the coals.
 - Corner block + Glass floor: The corner block moves over the glass floor and nothing special happens.
 - Corner block + Rubber: The corner block bounces straight back.
@@ -888,7 +888,7 @@ What is on the left meets the machine at the top.
 - Long block + One-way flap: The long block gets through this way, but never back.
 - **Long block + Turner**: The long block turns a quarter on the spot.
 - **Long block + Spring**: The long block is held down by its other end, so the spring can't throw it.
-- **Long block + Fan**: The wind blows the long block one tile each step. With no tile of it on the ground any more, the long block swings round the edge in one piece.
+- Long block + Fan: The wind blows the long block one tile each step.
 - **Long block + Teleporter**: The long block doesn't fit through the ring.
 
 ### Corner block
@@ -904,7 +904,7 @@ What is on the left meets the machine at the top.
 - Corner block + One-way flap: The corner block gets through this way, but never back.
 - **Corner block + Turner**: The corner block turns a quarter on the spot.
 - **Corner block + Spring**: The corner block is held down by its other end, so the spring can't throw it.
-- **Corner block + Fan**: The wind blows the corner block one tile each step. The corner block drifts off into space.
+- Corner block + Fan: The wind blows the corner block one tile each step.
 - **Corner block + Teleporter**: The corner block doesn't fit through the ring.
 
 ### Tied case
@@ -920,7 +920,7 @@ What is on the left meets the machine at the top.
 - Tied case + One-way flap: The tied case gets through this way, but never back.
 - Tied case + Turner: The tied case turns a quarter on the spot.
 - **Tied case + Spring**: The spring throws the tied case straight up. It lands on whatever is overhead. The tied case always falls the same way.
-- **Tied case + Fan**: The wind blows the tied case one tile each step. The tied case always falls the same way. It never goes round an edge. The tied case drifts off into space.
+- Tied case + Fan: The wind blows the tied case one tile each step.
 - Tied case + Teleporter: The tied case comes out of the other ring and keeps the same direction.
 
 ## Into each other

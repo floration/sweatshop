@@ -33,8 +33,8 @@ struct LBody { u8 kind, n, up, ox, oy, stuck, grp, gone; u16 c[4]; };   // ox, o
 struct LState { u8 t[LC], a[LC], ex[LC], inf[LC]; LBody b[LB]; u8 nb, nt, ni, on, dead, hist[3]; u16 trail[48], steps; };
 struct LEdge { u16 c; u8 d, k, ch; };
 struct LBeam { vec3 a, b; bool hot; };
-enum LHow : u8 { L_MOVE, L_WRAP, L_TURN, L_JUMP, L_CHANGE };
-struct LFrame { LState s; float dur; u8 how; };
+enum LHow : u8 { L_MOVE, L_WRAP, L_TURN, L_JUMP, L_CHANGE, L_RAFT };
+struct LFrame { LState s; float at, dur; u8 how; };   // what is new in it happens from at on, counted from the start of the time step. Many can run at once
 struct Room {
     std::string key, title, text, script; int table = 0, row = 0, col = 0, pa = -1, pb = -1; bool special = false; u8 o[LC], oa[LC]; int tele[2] = { -1, -1 }; std::vector<LEdge> e; u32 tools = 0; bool rot = false; LState s0;
     Room() { memset(o, 0, sizeof o); memset(oa, 0, sizeof oa); memset(&s0, 0, sizeof s0); memset(s0.hist, 255, sizeof s0.hist); }
@@ -54,7 +54,17 @@ struct LabSim {
         special |= sp != 0; if (!log) return; std::string o; for (; *p; p++) { if (*p == '@') o += BN[k]; else if (*p == '$') o += other; else if (*p == '{') { std::string x, y; for (p++; *p != '|'; p++) x += *p; for (p++; *p != '}'; p++) y += *p; o += k == B_HIM ? x : y; } else o += *p; }
         bool first = true; for (char& c : o) { if (first && c != ' ') { c = (char)toupper(c); first = false; } else if (c == '.') first = true; } if (sp) o = "!" + o; /* the lab takes the mark off again */ for (const std::string& q : *log) if (q == o) return; log->push_back(o);
     }
-    void snap(float dur, int how = L_MOVE) { if (!rec || rec->size() > 400) return; LFrame f; f.s = s; f.dur = dur; f.how = (u8)how; rec->push_back(f); }
+    // ---- time. Everything in a step starts together: whoever acts next starts its clock again at the same moment, and nothing moves twice
+    LState was0; bool acting = false, turned = false; float now = 0, last = 0, pace = 0, ends[LB] = {};
+    static bool differs(const LBody& a, const LBody& b) { return memcmp(a.c, b.c, sizeof a.c) || a.up != b.up || a.ox != b.ox || a.oy != b.oy || a.gone != b.gone; }
+    static bool tilesDiffer(const LState& a, const LState& b) { return memcmp(a.t, b.t, LC) || memcmp(a.a, b.a, LC) || memcmp(a.ex, b.ex, LC) || memcmp(a.inf, b.inf, LC); }
+    void snap(float dur, int how = L_MOVE) {
+        if (!rec || rec->size() > 400) return; LFrame f; f.s = s; f.at = now; f.dur = dur; f.how = (u8)how; bool ch[LB] = {}; if (!rec->empty()) for (int i = 0; i < s.nb; i++) if ((ch[i] = differs(s.b[i], rec->back().s.b[i]))) f.at = tmax(f.at, ends[i]);
+        now = f.at + dur; last = tmax(last, now); for (int i = 0; i < s.nb; i++) if (ch[i]) ends[i] = now; rec->push_back(f);
+    }
+    void settle(float dur) { if (!rec || rec->empty()) return; const LState& b = rec->back().s; bool d = tilesDiffer(s, b); for (int i = 0; i < s.nb; i++) d |= differs(s.b[i], b.b[i]); if (d) snap(dur, L_CHANGE); }
+    void from(float t) { settle(0.15f); now = t; }
+    bool movedYet(int i) const { return (i == 0 && acting) || s.b[i].gone || memcmp(s.b[i].c, was0.b[i].c, sizeof s.b[i].c) || s.b[i].up != was0.b[i].up; }
     bool tool(int t) const { return R->tools >> t & 1; }
 
     // ---- what is where
@@ -138,7 +148,8 @@ struct LabSim {
         if (!room(m, all, to, h)) return false; int rode = -1; for (int i = 0; i < s.nb; i++) if (all[i]) { LBody& b = s.b[i]; for (int k = 0; k < b.n; k++) { const int q = to(b.c[k]); if (q < 0) { if (!b.gone) { lose(i); say(b.kind, "@ {drift|drifts} off into space.", b.kind != B_HIM); } } else b.c[k] = (u16)q; } if (u >= 0) { if (b.kind != B_TIED) b.up = (u8)turnDir(b.up, u, d); b.ox = (u8)turnDir(b.ox, u, d); b.oy = (u8)turnDir(b.oy, u, d); } if (!m[i]) rode = i; }
         if (rode >= 0) say(s.b[rode].kind, "@ {ride|rides} along."); return true;
     }
-    void trod(const std::vector<int>& floor, int k) { for (int f : floor) if (f >= 0 && !standsOn(f)) { if (s.t[f] == G_DUST) { s.t[f] = 0; say(k, "The dust crumbles away behind @."); } else if (s.t[f] == G_SNOW) { s.t[f] = G_ICE; say(k, "Snow stops whatever comes, but is pressed into ice as soon as @ {leave|leaves}."); } else if (s.t[f] == G_THIN) { s.t[f] = G_WATER; say(k, "The thin ice breaks up behind @. Water is left.", 0); } } }
+    void trod(const std::vector<int>& floor, int k) { trodden(floor, k); settle(0); }
+    void trodden(const std::vector<int>& floor, int k) { for (int f : floor) if (f >= 0 && !standsOn(f)) { if (s.t[f] == G_DUST) { s.t[f] = 0; say(k, "The dust crumbles away behind @."); } else if (s.t[f] == G_SNOW) { s.t[f] = G_ICE; say(k, "Snow stops whatever comes, but is pressed into ice as soon as @ {leave|leaves}."); } else if (s.t[f] == G_THIN) { s.t[f] = G_WATER; say(k, "The thin ice breaks up behind @. Water is left.", 0); } } }
     void turnBody(int i, int pivot) { // a quarter turn on the spot, clockwise from above
         LBody& b = s.b[i]; const int u = b.up; auto q = [&](int v) { return (v >> 1) == (u >> 1) ? v : crossDir(v, u); }; if (b.n > 1) { u16 n[4]; int p[3]; lxyz(pivot, p); for (int k = 0; k < b.n; k++) { int c[3]; lxyz(b.c[k], c); vec3 r = V((float)(c[0] - p[0]), (float)(c[1] - p[1]), (float)(c[2] - p[2])), w = cross(r, dirv(u)) + dirv(u) * dot(r, dirv(u)); const int x = p[0] + (int)lroundf(w.x), y = p[1] + (int)lroundf(w.y), z = p[2] + (int)lroundf(w.z); if (x < 0 || y < 0 || z < 0 || x >= LX || y >= LY || z >= LZ) return; n[k] = (u16)lat(x, y, z); const int j = bodyAt(n[k]); if (solid(n[k]) || (j >= 0 && j != i)) { say(b.kind, "@ has no room to turn.", 1); return; } } memcpy(b.c, n, sizeof n); }
         b.ox = (u8)q(b.ox); b.oy = (u8)q(b.oy); say(b.kind, "@ {turn|turns} a quarter on the spot.", b.kind == B_LONG || b.kind == B_CORNER || b.kind == B_MIRROR || b.kind == B_PRISM || b.kind == B_BARREL || b.kind == B_SPIKED); snap(0.22f, L_TURN);
@@ -177,8 +188,8 @@ struct LabSim {
             Touch t = touch(m, d); const bool vertical = (d >> 1) == (s.b[i].up >> 1);
             if (t.act == N_NONE && grip && !vertical && was.f >= 0 && k != B_TIED) { // nothing under it any more: round the edge, all in one piece
                 const int u = s.b[i].up; int f[3]; lxyz(was.f, f); const vec3 P = V((float)f[0], (float)f[1], (float)f[2]) + (dirv(u) + dirv(d)) * 0.5f, U = dirv(u), D = dirv(d); auto round = [&](int c) { const vec3 r = lpos(c) - P; const float a = dot(r, U), w = dot(r, D); const vec3 n = P + r - U * a - D * w + D * a - U * w; const int x = (int)lroundf(n.x), y = (int)lroundf(n.y), z = (int)lroundf(n.z); return x < 0 || y < 0 || z < 0 || x >= LX || y >= LY || z >= LZ ? -1 : lat(x, y, z); };
-                Hit h2 = { -1, -1, false }; if (!carry(m, round, &h2, u, d)) { s = before; if (!moved) say(k, "There is no room round the edge."); break; } d = opp(u); moved = true; snap(0.30f, L_WRAP); trod(floor, k); if (s.b[i].gone) { depth--; return 1; } if (s.b[i].n > 1 || s.b[i].grp) say(k, "With no tile of it on the ground any more, @ swings round the edge in one piece.", 1); t = touch(m, d);
-            } else { moved = true; snap(t.act == N_HOLD && guard == 0 ? 0.15f : 0.085f); trod(floor, k); if (vertical) grip = false; }
+                Hit h2 = { -1, -1, false }; if (!carry(m, round, &h2, u, d)) { s = before; if (!moved) say(k, "There is no room round the edge."); break; } d = opp(u); moved = turned = true; snap(0.30f, L_WRAP); trod(floor, k); if (s.b[i].gone) { depth--; return 1; } if (s.b[i].n > 1 || s.b[i].grp) say(k, "With no tile of it on the ground any more, @ swings round the edge in one piece.", 1); t = touch(m, d);
+            } else { moved = true; snap(guard ? 0.085f : pace > 0 ? pace : t.act == N_HOLD ? 0.15f : 0.085f); trod(floor, k); if (vertical) grip = false; }
             if (k == B_HIM && s.nt < 47 && t.f >= 0 && t.act != N_NONE && (!s.nt || s.trail[s.nt - 1] != t.f)) s.trail[s.nt++] = (u16)t.f;
             if (s.b[i].n == 1 && !s.b[i].grp && !vertical && s.b[i].up == YP) { // springs and teleporters
                 const int c = s.b[i].c[0]; if (R->o[c] == O_SPRING && k != B_GHOST) { if (heavy(k)) say(k, "@ is too heavy, the spring just stays down.", 1); else { say(k, "The spring throws @ straight up. {You land|It lands} on whatever is overhead.", 1); d = YP; grip = false; continue; } }
@@ -194,8 +205,8 @@ struct LabSim {
     void glue() { for (int i = 0; i < s.nb; i++) if (s.b[i].kind == B_HONEY && !s.b[i].gone) for (int d = 0; d < 6; d++) { const int q = lnb(s.b[i].c[0], d), j = q < 0 ? -1 : bodyAt(q); if (j < 0 || s.b[j].kind < B_WOOD) continue; if (!s.b[i].grp) s.b[i].grp = (u8)(i + 1); const int g = s.b[i].grp, o = s.b[j].grp; if (o == g) continue; if (o) { for (int k = 0; k < s.nb; k++) if (s.b[k].grp == o) s.b[k].grp = (u8)g; } else s.b[j].grp = (u8)g; const int k = s.b[j].kind; say(k, "@ sticks to the honey. From now on they move as one piece.", k == B_WOOD || k == B_IRON || k == B_ICE || k == B_BALLOON || k == B_RUBBER || k == B_LONG || k == B_TIED); } }
 
     int push(int j, int d, int power) {
-        const int k = s.b[j].kind; if (k < B_WOOD) return 0; Set m; rigid(j, m); for (int i = 0; i < s.nb; i++) if (m[i] && s.b[i].kind == B_STONE && !tool(TL_MUSCLE) && !tool(TL_STRONG)) { say(k, "@ is too heavy without strong arms.", 1); return 0; }
-        if (power > 1) for (int i = 0; i < s.nb; i++) if (m[i]) for (int q = 0; q < s.b[i].n; q++) { const int c = lnb(s.b[i].c[q], d), o = c < 0 ? -1 : bodyAt(c); if (o >= 0 && !m[o] && push(o, d, power - 1)) say(k, "Strong arms push both at once.", 1); }
+        const int k = s.b[j].kind; if (k < B_WOOD) return 0; Set m; rigid(j, m); for (int i = 0; i < s.nb; i++) if (m[i] && movedYet(i)) return 0; for (int i = 0; i < s.nb; i++) if (m[i] && s.b[i].kind == B_STONE && !tool(TL_MUSCLE) && !tool(TL_STRONG)) { say(k, "@ is too heavy without strong arms.", 1); return 0; }
+        if (power > 1) for (int i = 0; i < s.nb; i++) if (m[i]) for (int q = 0; q < s.b[i].n; q++) { const int c = lnb(s.b[i].c[q], d), o = c < 0 ? -1 : bodyAt(c); if (o >= 0 && !m[o]) { const float t = now; if (push(o, d, power - 1)) say(k, "Strong arms push both at once.", 1); from(t); } }
         const int r = travel(j, d); if (!r && !s.b[j].gone) say(k, s.b[j].stuck == STUCK_FOR_GOOD ? "@ won't come off the magnet." : "@ can't be pushed any further."); return r;
     }
     bool climb(int i, int d) {
@@ -206,7 +217,8 @@ struct LabSim {
         LBody& b = s.b[i]; if (b.gone || d == opp(b.up)) return 0; if (d != b.up) b.ox = (u8)crossDir(b.oy, d); if (d == b.up) { const Touch t = rest(i); return t.act == N_NONE || t.act == N_FREE ? travel(i, d) : 0; } if (b.stuck) return travel(i, d); if (railed(i, d)) { say(b.kind, "The railing stops @."); return 0; }
         const int q = lnb(b.c[0], d), j = q < 0 ? -1 : bodyAt(q); if (j < 0) { const int r = travel(i, d); return r ? r : climb(i, d); } if (s.b[j].kind == B_GHOST && i == 0) { lose(i); say(0, "The ghost has you."); return 1; }
         if (s.b[j].kind == B_SPIKED && face(s.b[j], opp(d)) == G_SPIKE) { lose(i); say(b.kind, "@ {run|runs} into the spikes.", 1); return 1; } if (i == 0 && tool(TL_STICKS)) { say(0, "You can't push while you are on sticks.", 1); return 0; }
-        const int r = push(j, d, i == 0 && tool(TL_STRONG) ? 2 : 1); if (!r) return climb(i, d); if (!b.gone && r == 1 && bodyAt(q) < 0) travel(i, d); return 1;
+        settle(0); const float t = now; turned = false; const int r = push(j, d, i == 0 && tool(TL_STRONG) ? 2 : 1); if (!r) return climb(i, d); from(t); // you follow in the same moment, and as slowly as it goes round an edge
+        if (!b.gone && r == 1 && bodyAt(q) < 0) { pace = turned ? 0.30f : 0.15f; travel(i, d); pace = 0; } return 1;
     }
     int use() {
         LBody& b = s.b[0]; const int u = b.up, d = crossDir(b.ox, b.oy), q = lnb(b.c[0], d); if (b.gone) return 0; auto open = [&](int x) { return x >= 0 && !solid(x) && bodyAt(x) < 0; }; Set m; rigid(0, m); const Touch t = touch(m, -1);
@@ -239,25 +251,7 @@ struct LabSim {
             for (int c = 0; c < LC; c++) if (s.t[c] == G_EYE && (seen >> s.a[c] & 1)) on |= 1 << s.a[c]; s.on = on; if (!changed) break; snap(0.2f, L_CHANGE); }
     }
 
-    // ---- what has a life of its own takes its turn
-    void life() {
-        const int late = s.hist[0]; for (int i = 1; i < s.nb && !s.dead; i++) if (s.b[i].kind == B_CLONE && !s.b[i].gone && late < 6) { if (go(i, late)) say(B_CLONE, "The clone does what you did three steps ago."); }
-        for (int i = 1; i < s.nb && !s.dead; i++) if (s.b[i].kind == B_GHOST && !s.b[i].gone) { LBody& b = s.b[i]; const vec3 r = lpos(s.b[0].c[0]) - lpos(b.c[0]); int best[3] = { 0, 1, 2 }; const float v[3] = { fabsf(r.x), fabsf(r.y), fabsf(r.z) }; std::sort(best, best + 3, [&](int x, int y) { return v[x] != v[y] ? v[x] > v[y] : x < y; }); const float w[3] = { r.x, r.y, r.z };
-            for (int n = 0; n < 3; n++) { const int ax = best[n]; if (v[ax] < 0.5f) continue; const int d = ax * 2 + (w[ax] < 0), q = lnb(b.c[0], d); if (q < 0 || solid(q)) continue; const int j = bodyAt(q); if (j == 0) { b.c[0] = (u16)q; lose(0); say(B_GHOST, "The ghost has caught you."); snap(0.2f); break; } if (j >= 0) { say(s.b[j].kind, "The ghost can't get past @.", 0); continue; } b.c[0] = (u16)q; if ((d >> 1) != 1) b.ox = (u8)crossDir(YP, d); say(B_GHOST, "The ghost takes a step towards you every time you do something. It touches no ground."); snap(0.12f); break; } }
-        if (R->rot && !s.dead && s.steps > 2) { while (s.ni < s.nt && s.inf[s.trail[s.ni]]) s.ni++; if (s.ni < s.nt) { const int f = s.trail[s.ni], t = s.t[f], j = bodyAt(lnb(f, YP)); if (!t) say(0, "The ground is gone, so the infection can't get any further.", 1); else if (t == G_METAL || t == G_ICE || t == G_THIN || t == G_GLASS || t == G_COALS || t == G_RUBBER || t == G_LODE || t >= G_RAFT) { char x[80]; snprintf(x, sizeof x, "The infection can't grow on %s.", t < G_RAFT ? GN[t] : "machines"); say(0, x, 1); } else if (j > 0) say(s.b[j].kind, "Whatever stands on a tile keeps it clean. @ stops the infection."); else { s.inf[f] = 1; s.ni++; say(0, "The infection follows your trail, one tile each step. An infected tile is deadly."); snap(0.1f, L_CHANGE); } } }
-        bool done[LB] = {}; for (int i = 0; i < s.nb && !s.dead; i++) if (!s.b[i].gone && !done[i] && !light(s.b[i].kind) && !s.b[i].stuck) { if (i == 0 && tool(TL_STICKS)) continue; Set m; rigid(i, m); int f = -1; for (int j = 0; j < s.nb; j++) if (m[j] && !s.b[j].gone) for (int k = 0; k < s.b[j].n; k++) { const int q = lnb(s.b[j].c[k], opp(s.b[j].up)); if (q >= 0 && bodyAt(q) < 0 && s.t[q] == G_BELT) f = q; } if (f < 0) continue; for (int j = 0; j < s.nb; j++) done[j] |= m[j]; if (travel(i, s.a[f])) say(s.b[i].kind, "The belt carries @ one tile each step.", 0); }
-        std::vector<int> rafts; for (int c = 0; c < LC; c++) if (s.t[c] == G_RAFT && s.a[c] < 6) rafts.push_back(c); for (int f : rafts) { const int d = s.a[f], q = lnb(f, d); if (q < 0 || s.t[q] != G_RIVER) continue; for (int i = 0; i < s.nb; i++) if (!s.b[i].gone && s.b[i].n == 1 && lnb(s.b[i].c[0], opp(s.b[i].up)) == f) { const int to = lnb(s.b[i].c[0], d); if (to >= 0 && !solid(to) && bodyAt(to) < 0) { s.b[i].c[0] = (u16)to; say(s.b[i].kind, "@ {ride|rides} along on it.", 0); } } const u8 k = s.ex[f], nf = s.a[q]; s.t[q] = G_RAFT; s.ex[q] = k; s.a[q] = nf; s.t[f] = G_RIVER; s.a[f] = (u8)d; say(k, "The current carries it one tile each step.", 0); snap(0.12f); }
-        for (int c = 0; c < LC && !s.dead; c++) if (s.t[c] == G_FAN) { int q = c; const int d = s.a[c]; for (int n = 0; n < 6; n++) { q = lnb(q, d); if (q < 0 || solid(q)) break; const int j = bodyAt(q); if (j < 0 || s.b[j].kind == B_GHOST) continue; const int k = s.b[j].kind; if (heavy(k)) { say(k, "@ is too heavy for the wind and shelters what is behind it.", 1); break; } if (travel(j, d)) say(k, "The wind blows @ one tile each step."); break; } }
-        for (int i = 0; i < s.nb && !s.dead; i++) if (s.b[i].kind == B_MAGNET && !s.b[i].gone) for (int d = 0; d < 6; d++) { int q = s.b[i].c[0]; for (int n = 1; n <= 3; n++) { q = lnb(q, d); if (q < 0 || solid(q)) break; const int j = bodyAt(q); if (j < 0) continue; if (s.b[j].kind == B_IRON && n > 1 && travel(j, opp(d))) say(B_MAGNET, "@ pulls iron towards it from up to three tiles away.", 1); break; } }
-        for (int i = 0; i < s.nb; i++) if (s.b[i].kind == B_TIED && !s.b[i].gone && !s.b[i].grp && rest(i).act == N_NONE) { const int q = lnb(s.b[i].c[0], YM); if (q < 0 || (!solid(q) && bodyAt(q) < 0)) { say(B_TIED, "@ always falls the same way.", 1); travel(i, YM); } }
-    }
-    void begin(const Room& r) { R = &r; s = r.s0; if (s.nb) { const int f = lnb(s.b[0].c[0], opp(s.b[0].up)); if (f >= 0 && s.t[f]) s.trail[s.nt++] = (u16)f; } std::vector<std::string>* l = log; log = 0; power(); log = l; special = false; }
-    // One key. in: 0 to 5 a direction, 6 wait, 7 use the tool. False: nothing happened and no time went by
-    bool step(int in) {
-        if (s.dead) return false; const LState was = s; bool ok = in == 6; if (in < 6) ok = go(0, in) != 0; else if (in == 7) ok = use() != 0; if (!ok) { const u8 ox = s.b[0].ox; s = was; s.b[0].ox = ox; return false; }
-        if (in == 6 && !tool(TL_STICKS) && !s.b[0].gone && surf(lnb(s.b[0].c[0], opp(s.b[0].up)), s.b[0].up) == G_COALS) { lose(0); say(0, "You waited on the coals.", 1); }
-        s.steps++; if (!s.dead) { power(); life(); s.hist[0] = s.hist[1]; s.hist[1] = s.hist[2]; s.hist[2] = (u8)in; power(); for (int n = 0; n < 2; n++) for (int i = 0; i < s.nb; i++) if (s.b[i].kind == B_TIED && !s.b[i].gone && !s.b[i].grp && rest(i).act == N_NONE) { const int q = lnb(s.b[i].c[0], YM); if (q < 0 || (!solid(q) && bodyAt(q) < 0)) { say(B_TIED, "@ always falls the same way.", 1); travel(i, YM); } } }
-        if (R->rot && !s.b[0].gone) { const int f = lnb(s.b[0].c[0], opp(s.b[0].up)); if (f >= 0 && s.inf[f] && s.t[f]) { lose(0); say(0, "The infection has you."); } } if (s.b[0].gone) s.dead = 1; return true;
-    }
+    // ---- one time step
+    #include "lab_life.h"
 };
 static inline int scriptKey(char c) { switch (c) { case 'X': return XP; case 'x': return XM; case 'Y': return YP; case 'Z': return ZP; case 'z': return ZM; case 'w': return 6; case 'U': return 7; } return -1; }
