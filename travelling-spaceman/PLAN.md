@@ -55,8 +55,8 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 1. **Solid.** Two things can't be in the same tile. (now)
 2. **Faces.** Every face is its own surface, and the face you touch decides what happens. [yes] Not every face is ground. (new:
    today a whole tile is one material)
-3. **Holding.** Ground holds what's on it: rock, the top of a case, hard light and gravity panels that are on. Metal, houses and
-   empty space don't. (now)
+3. **Holding.** Ground holds what's on it: rock, the top of a case, hard light and gravity panels that are on. Houses and
+   empty space don't. Metal holds him but not cargo [yes]. (him on metal is new: today he drifts too)
 4. **Gravity** belongs to each thing. **Free** is the default: ground holds it on any side. **Tied** [yes]: it has one direction that
    is down, and only ground on that side holds it. (free now, tied new)
 5. **Drifting.** A free thing that is pushed and not held keeps going straight until it passes over ground, which catches it, or hits
@@ -74,8 +74,9 @@ What holds until a tool, item, effect or equip changes it (rule 4).
 2. Push one thing one tile, and step after it. (now)
 3. Jump straight up, only where nothing holds him. (now)
 4. Wait. (new)
-5. He can't: pull, push two things in a row, climb a step, turn a thing on the spot, jump off ground, walk on metal or liquid.
-6. On metal he drifts, by the same rule as cargo. (now)
+5. He can't: pull, push two things in a row, climb a step, turn a thing on the spot, jump off ground, stop on ice, walk on liquid.
+6. On metal he walks, round edges too [yes]. [?] He can still jump off it, unlike off ground, and then he drifts. That keeps
+   flying in the game. (new)
 7. A move that's blocked does nothing and takes no time. (now)
 
 **Riding along**
@@ -99,8 +100,8 @@ levels have to be solved again to check them once this is built.)
 default and may have any color or texture. [?] What each does to you, a case and a package:
 
 - **Regular ground** - holds everything. Whatever it looks like on a planet, it never looks like one of the others.
-- **Metal** - holds nothing. You and cargo drift on straight, off the edge and into space.
-- **Ice** - holds, but nothing stops on it. You and cargo slide on, round edges too, until other ground or something in the way.
+- **Metal** - [yes] you walk on it as normal, everything else slides. Cargo keeps going straight, off the edge and into space.
+- **Ice** - [yes] everything slides, you included. It holds, but nothing stops on it. You and cargo slide on, round edges too, until other ground or something in the way.
   Something that slides all the way round to where it began stops there, so a ring of ice can't go on forever.
 - **Dust** - holds, once. When what stands on it leaves, the whole tile crumbles away.
 - **Goo** - holds and sticks. It also stops anything sliding. Getting out takes one extra step or push: the first pulls loose, the
@@ -214,7 +215,7 @@ exactly one of them. [?] What each one does:
 2. **Turntable** - turn a case on the spot. Mirrors, pipes, dice and "this side up" all change.
 3. **Strong arms** - push two in a row. Later three.
 4. **Walking sticks** - [yes] walk through lava, acid and other liquids. [?] They work like stilts: you stand one cell higher, so you
-   can't push what's on the ground, and you can't go round an edge on them. (Keeping your feet on bare metal moves to magnet boots.)
+   can't push what's on the ground, and you can't go round an edge on them.
 5. **Long jump** - leap a gap of one or two cells from heavy floor.
 6. **Ladder** - climb two or three steps, or lay it flat as a bridge. You have to go back and pick it up.
 7. **Grapple hook** - reel yourself to something heavy, or reel something light to you. The first way to pull, so it comes late.
@@ -236,7 +237,8 @@ Rules for them [?]:
 - [?] A second door is visible from the first visit, clearly out of reach, so you remember it when you get the right upgrade.
 - [?] The map shows doors you have seen but not reached, so going back is never a search.
 - One upgrade per planet, from its last customer. The next planets are built with it in mind.
-- These replace the old "samples" idea. Its magnet boots are back as an upgrade: you walk on bare metal, cargo still drifts.
+- These replace the old "samples" idea. Its magnet boots aren't needed, he walks on metal by default. In their place: **ice cleats**,
+  you walk on ice and stop where you like, cargo still slides.
 
 ## Liquids
 
@@ -278,12 +280,12 @@ First planets (you have the stool):
 Second planets (plus ladder, long jump, strong arms):
 - **Shadow Side** - sunlit ground burns, you walk in shadows. Shadow pictures. Lava. Gives the **walking sticks**.
   Opens: the far banks of every river you passed, and a boat-less way across the Comet's water.
-- **Honeycomb** - touching cases stick together. Packing. Goo. Gives **magnet boots**. Opens: the metal rocks on Home Street, which
-  you could only ever drift past.
+- **Honeycomb** - touching cases stick together. Packing. Goo. Gives **ice cleats**. Opens: places on the Comet you could
+  only ever slide past.
 - **Wormholes** - in one hole, out of another, turned. Colored light. Gives the **turntable**. Opens: laser, pipe and dice rocks with
   a second way to line them up.
 
-Third planets (plus sticks, boots, turntable):
+Third planets (plus sticks, cleats, turntable):
 - **Clockwork** - cranks turn slices of the planet. Gears. Acid. Gives **stronger arms** (three in a row).
 - **The Drain** - loose cases fall towards the black hole with each step. Dominoes. Gives the **grapple hook**.
   Opens: something on nearly every planet, because it's the first time you can pull.
