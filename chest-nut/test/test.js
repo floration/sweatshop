@@ -44,8 +44,7 @@ ready.then(async ok => {
   if (scene === 'order') {                              // the loot without its labels, some of it around the crates
     S.wait = 539; for (let i = 0; i < 45; i++) { popAny(); step(1); } step(80);
     props.filter(p => p.solid).forEach((p, i) => { for (const [dx, dy] of [[-0.5, -p.im.height * 0.7], [0.6, -p.im.height * 0.5], [0.2, p.fr / 2 + 6]]) { lay(makeGear(i % 4, 9), 0, 0, true); const g = G[G.length - 1]; g.x = (p.x + dx * p.r - FL) / FW; g.y = (p.y + dy) / H; } });
-    $('toasts').innerHTML = ''; fxWorld('Off');
-    const bared = () => { const labs = G.map(g => g.lab); for (const g of G) g.lab = {}; cx.clearRect(0, 0, W, H); drawDrops(); G.forEach((g, i) => { g.lab = labs[i]; }); requestAnimationFrame(bared); }; requestAnimationFrame(bared);
+    $('toasts').innerHTML = ''; fxWorld('As is'); $('names').click();
   }
   if (scene === 'air') {S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
   if (scene === 'peen' || scene === 'hdpeen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }
@@ -461,6 +460,16 @@ ready.then(async ok => {
       const every = props; props = [p];                // alone, so no other prop stands in the way
       const full = seen(p.y + p.fr / 2 + 20), some = seen(p.y + p.fr / 2 - p.im.height * 0.6 - 10); props = every;
       check(`a ${p.name} hides loot behind it, not in front of it (${some} of ${full} pixels left)`, full > 100 && some < full * 0.8);
+    }
+
+    // labels hidden: nothing is buried and the items themselves can be clicked
+    {
+      S.bag = []; G = []; relabel(); for (let i = 0; i < 200; i++) lay({ t: 'm', id: ITEMS[i % 9].id, n: 1 }, 0, 0, true); step(3);
+      const some = lootOrder().filter(o => o.g).length; $('names').click(); step(2);
+      const all = lootOrder().filter(o => o.g), top = all[all.length - 1].g, px = FL + top.x * FW, py = top.y * H;
+      check(`hiding the labels shows every item (${some}, then ${all.length})`, some < 200 && all.length === 200 && itemAt(px, py) === top && parse(packed()).bare === 1);
+      cv.dispatchEvent(new PointerEvent('pointerdown', at(cv, px, py))); cv.dispatchEvent(new PointerEvent('pointerup', at(cv, 0, 0)));
+      check('and a click picks it up', !G.includes(top) && G.length === 199); $('names').click(); step(2); check('labels come back', !S.bare && labelAt(...(l => [l.x + 5, l.y + 5])(rows.flat()[0].lab)) === rows.flat()[0]);
     }
 
     // moving things with the pointer

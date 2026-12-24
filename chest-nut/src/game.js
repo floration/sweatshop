@@ -24,7 +24,7 @@ function span(ms) {
 // ---------------------------------------------------------------- state
 const fresh = () => ({
   v: 2, wait: START_CHESTS, gold: 2, acc: 0, last: Date.now(), openMs: 0, bestOpen: 0, maxWait: START_CHESTS,
-  bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0,
+  bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0, bare: 0,
   found: {}, shiny: {}, made: {}, tower: [], cm: 0, top: 0,
   popped: 0, goldPopped: 0, smushed: 0, bestHaul: 0, brags: {}, mute: false, since: Date.now(),
   zone: '', been: {}, left: {},      // where you are, where you have been, and what you left on the ground there (atlas.js)
@@ -45,7 +45,7 @@ function parse(txt) {
   f.tower = f.tower.filter(id => Object.hasOwn(PIECE, id));
   f.wait = Math.floor(f.wait);
   f.gold = Math.min(Math.floor(f.gold), f.wait);
-  f.lvl = clamp(Math.floor(f.lvl), 1, 9999); f.filter = Math.floor(f.filter) % 3;
+  f.lvl = clamp(Math.floor(f.lvl), 1, 9999); f.filter = Math.floor(f.filter) % 3; f.bare = f.bare ? 1 : 0;
   const at = f.attr; f.attr = {};
   for (const [k] of ATTRS) f.attr[k] = at[k] > 0 && Number.isFinite(at[k]) ? Math.floor(at[k]) : 0;
   f.ground = f.ground.map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX);
@@ -815,7 +815,7 @@ function footOf(im) {                                    // the lowest row of a 
   return feet.get(im);
 }
 function lootOrder() {
-  const all = G.filter(g => g.t < 1 || g.lab).map(g => ({ g, at: g.t < 0.5 ? 1e9 : g.y * H + footOf(artOf(g.it).img) }));
+  const all = G.filter(g => g.t < 1 || (S.bare ? visible(g.it) : g.lab)).map(g => ({ g, at: g.t < 0.5 ? 1e9 : g.y * H + footOf(artOf(g.it).img) }));
   for (const p of props) if (p.solid) all.push({ p, at: p.y });
   return all.sort((a, b) => a.at - b.at);
 }
@@ -911,7 +911,7 @@ function frame(dt) {
   const hot = mouse.mode !== 'pop' ? labelAt(mouse.x, mouse.y) : null;
   labelFont(); cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
   const h = rowH() - 2, base = Math.round((h + capPx(BIG)) / 2);
-  for (const row of rows) for (const g of row) {
+  if (!S.bare) for (const row of rows) for (const g of row) {
     const l = g.lab, r = rarOf(g.it), col = colorOf(g.it);
     let x = l.x, y = l.y;
     if (l.dx || l.dy) {                                       // sliding over to a closer spot
@@ -929,10 +929,21 @@ function frame(dt) {
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= TX || mobAt(mouse.x, mouse.y) >= 0 ? 'pointer' : 'default';
   if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(FL, 0, FW, H); }   // a gold frame that thins out
 
-  const hid = G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
+  const hid = S.bare ? 0 : G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
   put($('numText'), 'textContent', (S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.') + (hid ? ` / ${hid} drops buried` : ''));
 }
+function itemAt(x, y) {                                  // the nearest item under the mouse, small ones are a bit easier to hit than they look
+  let best = null, low = -1e9;
+  for (const g of G) {
+    if (g.t < 1 || !visible(g.it)) continue;
+    const a = artOf(g.it).img, dx = Math.abs(x - FL - g.x * FW), dy = Math.abs(y - g.y * H);
+    if (dx > Math.max(14, a.width / 2) || dy > Math.max(14, a.height / 2)) continue;
+    const at = g.y * H + footOf(a); if (at >= low) { low = at; best = g; }
+  }
+  return best;
+}
 function labelAt(x, y) {
+  if (S.bare) return itemAt(x, y);
   const row = rows[Math.floor((y - TOP) / rowH())];
   return row && y >= TOP ? row.find(g => x >= g.lab.x && x < g.lab.x + g.lab.w) || null : null;
 }
@@ -965,7 +976,8 @@ cv.addEventListener('pointercancel', letGo);
 cv.addEventListener('pointerleave', () => { mouse.x = -99; hideTip(); });
 addEventListener('blur', letGo);
 $('popAll').onclick = () => { if (chain.on) chain.on = false; else { chain.on = true; chain.t = chain.n = 0; } dirty = true; };
-$('filter').onclick = () => { S.filter = (S.filter + 1) % 3; relabel(); dirty = true; };
+$('names').onclick = () => { S.bare = S.bare ? 0 : 1; hideTip(); dirty = true; save(); };
+$('filter').onclick =() => { S.filter = (S.filter + 1) % 3; relabel(); dirty = true; };
 $('grab').onclick = () => {
   let full = false;
   for (const g of [...G].sort((a, b) => (a.it.t === 'g') - (b.it.t === 'g') || rarOf(b.it) - rarOf(a.it))) {
@@ -1410,7 +1422,8 @@ function showUI(now) {
     showTab();
   }
   put($('popAll'), 'textContent', chain.on ? 'Stop' : 'Pop them all');
-  put($('filter'), 'textContent', ['Showing all', 'Hiding junk', 'Rare and up'][S.filter]);
+  put($('names'), 'textContent', S.bare ? 'Show labels' : 'Hide labels');
+  put($('filter'), 'textContent',['Showing all', 'Hiding junk', 'Rare and up'][S.filter]);
   $('grab').disabled = $('sellFloor').disabled = !G.length;
   if (bagDirty) { showBag(); dirty = true; }
   if (dirty && now - drawnAt > 120) {

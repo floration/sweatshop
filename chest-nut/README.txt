@@ -30,6 +30,8 @@ CONTROLS
   720p          the game as it looks in a 1280 x 720 window, black around it
                 (top of the page). Click again for the whole window
   Labels        click to pick up, or hold and sweep across several
+  Hide labels   only the items, nothing is buried. Click or sweep the items
+                themselves to pick them up. Click again for the labels
   Showing all   loot filter: everything, no junk, rare and up
   Grab good     picks up everything that stacks, then rare or better gear
   Sell rest     sells what is left on the ground

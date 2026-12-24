@@ -81,7 +81,8 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #count { position: absolute; left: calc(var(--den, 0px) + 14px); top: 8px; pointer-events: none; text-shadow: 2px 2px 0 #000000, -1px 0 0 #000000, 0 -1px 0 #000000; }
 #count b { display: block; font-weight: 400; font-size: calc(64px * var(--k)); line-height: 60px; }
 #place { display: block; font-style: normal; font-size: calc(18px * var(--k)); line-height: 16px; color: var(--gold); }
-#acts { position: absolute; right: calc(var(--shaft, 76px) + 22px); top: 12px; }
+#acts { position: absolute; right: calc(var(--shaft, 76px) + 22px); top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+#names { padding: 0 2px; font-size: calc(18px * var(--k)); line-height: 1.1; }
 #floor { position: absolute; left: calc(var(--den, 0px) + 6px); right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
 #floor button { padding-left: 1px; padding-right: 1px; font-size: calc(21px * var(--k)); }
