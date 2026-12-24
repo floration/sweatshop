@@ -100,7 +100,7 @@ struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
 struct WorldPC { float vp[16]; float fog[4]; float cam[4]; float extra[4]; };
 // this frame's light, for sky.frag and world.frag (mirrors shaders/sky.glsl); filled in by daynight.h
 static const int MAXL = 48;
-struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[4], amb[4], moon[4], night[4], aur[4], misc[4], lp[MAXL][4], lc[MAXL][4], cave[2][4]; };
+struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[4], amb[4], moon[4], night[4], aur[4], misc[4], lp[MAXL][4], lc[MAXL][4], cave[4][4]; };
 static Env g_env = {};
 struct BloomPC { float p[4], sun[4], sunCol[4]; }; static BloomPC g_bloom = {};   // sun: where it is on screen (0..1), z: shafts; p[1]: glow strength
 

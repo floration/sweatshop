@@ -397,7 +397,11 @@ static void spawnEnemy(int force = -1) {
         bool clear = true; forTrees(x, z, 2.5f, [&](const Tree& t) { float dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < 2.0f) clear = false; });
         if (clear) break; x += side * 1.7f; z += rnd(-2, 2);
     }
+    const Site* hs = HOLLOW && type != E_SNIPER && (force < 0 || isBoss(type)) ? caveIn(z) : 0; const float hu = hs ? side * rnd(2, caveW(*hs, z) - 7) : 0; if (hs) x = pathX(z) + hu;
     e.pos = V(x, groundH(x, z), z); e.vel = flatv(P.vel) * 0.7f; e.heading = atan2f(fh.x, fh.z); e.alive = true; e.id = g_enemyId++;
+    if (hs) {   // in the hollow glacier they drop in through the ceiling
+        const float top = caveY(z) + caveCeil(hu, caveW(*hs, z), caveH(*hs, z)); e.pos.y = tmax(e.pos.y, tmin(e.pos.y + 13, top - 2.6f * enScale(type))); e.air = true; e.vy = -2;
+        for (int i = 0; i < 14; i++) part(V(x, tmin(top - 0.5f, e.pos.y + 4), z) + rndSphere() * 1.2f, rndSphere() * 3, rnd(0.6f, 1.2f), rnd(0.05f, 0.14f), V(0.70f, 0.90f, 1.0f), 4); if (!g_attract) sfxAt(S_ICE, e.pos, 0.8f, 18, rnd(0.8f, 1.1f)); }
     e.type = type;
     e.lat = (rnd(8, 22) + (e.type == 2 ? 6 : 0)) * side; e.fwd = rnd(-18, 32); e.wob = rnd(0, 10); e.throwT = rnd(1.5f, 3.0f);
     static const vec3 J[6] = { { 0.9f, 0.15f, 0.1f }, { 1.0f, 0.5f, 0.05f }, { 0.55f, 0.2f, 0.75f }, { 0.1f, 0.6f, 0.75f }, { 0.95f, 0.85f, 0.1f }, { 0.9f, 0.3f, 0.55f } };
@@ -665,7 +669,7 @@ static void updatePlayer(float dt, const Input& in) {
     else if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
         // on lake ice the skis still turn but hardly anything holds: you keep going where you were going. A gun fired sideways does the same for a moment
-        const float ice = iceAt(P.pos.x, P.pos.z) ? 1.0f : caveIce(P.pos.x, P.pos.z) ? 0.35f : 0.0f; P.iceK += (ice - P.iceK) * tmin(1.0f, dt * 8);   // (the walls of a cave are only glazed: you can hold an edge on them)
+        const float ice = iceAt(P.pos.x, P.pos.z) ? 1.0f : caveIce(P.pos.x, P.pos.z) ? (caveRiver(siteAt(P.pos.z), P.pos.z) ? 0.75f : 0.35f) : 0.0f; P.iceK += (ice - P.iceK) * tmin(1.0f, dt * 8);   // (the walls of a cave are only glazed: you can hold an edge on them)
  P.slideT = tmax(0.0f, P.slideT - dt);
         const float bite = lerpf(1.0f, tmin(1.0f, 0.15f * GM.ice), P.iceK) * (P.slideT > 0 ? 0.35f : 1.0f);
         float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f);
@@ -789,7 +793,7 @@ hits:
         if (b.id != P.lastBush && dx * dx + dz * dz < 0.7f) { P.lastBush = b.id; snowPuff(V(b.x, b.y + 0.5f, b.z), P.vel * 0.5f, 12, 2, 0.2f); sfxAt(S_PUFF, P.pos, 0.35f, 10, 1.4f); } });
     gateStep(); g_course.t += dt;
     trackStep(P.pos, P.heading, P.ground && !P.grind && P.crashT <= 0, 0, P.trk, P.trkS, P.trkOn);
-    { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract) g_zoneT = 0; g_zone = zn; } g_zoneT += dt; }   // a new stretch of mountain
+    { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract && !HOLLOW) g_zoneT = 0; g_zone = zn; } g_zoneT += dt; }   // a new stretch of mountain
     // combo clock: frozen in the air, as it should be
     if (S.mult > 0 && P.ground && !P.grind && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
     { float s = len(P.vel); if (s > T_MAXSPD) P.vel = P.vel * (T_MAXSPD / s); }   // hard ceiling so nothing can ever run away again
@@ -1081,7 +1085,7 @@ static void updateEnemies(float dt) {
     // more of them the further down you get
     rareSpawns(dt, bossUp); rivalsUpdate(dt, bossUp);
     int alive = 0; for (auto& e : EN) alive += !isRare(e.type) && e.type != E_RIVAL; int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + mins * T_ENPERMIN) * DF.count));
-    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead && !caveIn(P.pos.z + 40, 55)) {   // (nobody steps out of a wall of ice)
+    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead && (deepIn(P.pos.z + 60) || !caveIn(P.pos.z + 40, 55))) {   // (nobody steps out of a wall of ice)
  spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN * (1 - 0.6f * prog)) * rnd(0.7f, 1.3f); }
 }
 

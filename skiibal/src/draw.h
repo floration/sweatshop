@@ -77,15 +77,15 @@ static const FarCell& farFull(int lv, float cs, int gx, int gz) {   // with its 
 static void drawFarSlope(const Cam& cam, vec3 fh, bool cull) {
     const float R0 = VIEWR - 9, SPLIT = 420, R1 = 860, ts = 1.0f / 6.0f; g_kind = K_SNOW;
     for (int lv = 0; lv < 2; lv++) {
-        const float cs = lv ? GC * 6 : GC * 2, in = lv ? SPLIT - 22 : R0, out = lv ? R1 : SPLIT; const int M = (int)(out / cs) + 1, cx = (int)floorf(cam.eye.x / cs), cz = (int)floorf(cam.eye.z / cs);
-        for (int j = -M; j <= M; j++) for (int i = -M; i <= M; i++) {
-            float rx = (cx + i + 0.5f) * cs - cam.eye.x, rz = (cz + j + 0.5f) * cs - cam.eye.z, d2 = rx * rx + rz * rz; if (d2 > out * out || d2 < in * in) continue;
+        const bool deep = deepIn(cam.eye.z); if (deep && lv) break; const float cs = lv ? GC * 6 : GC * 2, in = lv ? SPLIT - 22 : R0, out = lv ? R1 : SPLIT; const int M = (int)(out / cs) + 1, cx = (int)floorf(cam.eye.x / cs), cz = (int)floorf(cam.eye.z / cs);
+        for (int j = -M; j <= M; j++) { const float px = deep ? pathX((cz + j + 0.5f) * cs) : 0; for (int i = -M; i <= M; i++) {
+            if (deep && fabsf((cx + i + 0.5f) * cs - px) > 48) continue; float rx = (cx + i + 0.5f) * cs - cam.eye.x, rz = (cz + j + 0.5f) * cs - cam.eye.z, d2 = rx * rx + rz * rz; if (d2 > out * out || d2 < in * in) continue;
             float d = sqrtf(d2); if (cull && (rx * fh.x + rz * fh.z) / d < g_cullCos - cs * 1.5f / d) continue;
             int gx = cx + i, gz = cz + j; const FarCell &A = farFull(lv, cs, gx, gz), &B = farFull(lv, cs, gx + 1, gz), &C = farFull(lv, cs, gx, gz + 1), &D = farFull(lv, cs, gx + 1, gz + 1);
             const float sink = d < in + 26 ? (lv ? 1.6f : 0.5f) : 0.0f, woods = smooth(T_FARR - 90, T_FARR - 5, d);   // tucked under the finer ground where they meet; past the last tree the ground itself turns to forest
             auto mk = [&](const FarCell& c, int x, int z) { vec3 p = V(x * cs, c.h - sink, z * cs); return mkv(p, p.x * ts, p.z * ts, L_POWDER, mix(cmul(V(0.96f, 0.975f, 1.0f), MT.snow), cmul(V(0.13f, 0.20f, 0.19f), MT.fir), c.wood * woods * 0.92f), 1 - 0.55f * c.wood * T_SHADOWS / 0.6f, c.n, K_SNOW); };
             quadv(mk(A, gx, gz), mk(B, gx + 1, gz), mk(D, gx + 1, gz + 1), mk(C, gx, gz + 1));
-        }
+        } }
     }
 }
 static void drawTerrain(const Cam& cam) {
@@ -97,8 +97,9 @@ static void drawTerrain(const Cam& cam) {
     int gx0 = (int)floorf(cam.eye.x / GC) - N / 2, gz0 = (int)floorf(cam.eye.z / GC) - N / 2;
     vec3 fh = flatv(cam.f); float fl = len(fh); bool cull = fl > 0.35f; if (cull) fh = fh * (1.0f / fl);
     float R2 = VIEWR * VIEWR; const float ts = 1.0f / 6.0f;
-    for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
-        float x0 = (gx0 + i) * GC, z0 = (gz0 + j) * GC, rx = x0 + GC * 0.5f - cam.eye.x, rz = z0 + GC * 0.5f - cam.eye.z, d2 = rx * rx + rz * rz;
+    const bool deep = deepIn(cam.eye.z);   // (inside the hollow glacier only the floor of the cave is there to be seen)
+    for (int j = 0; j < N; j++) { const float px = deep ? pathX((gz0 + j) * GC) : 0; for (int i = 0; i < N; i++) {
+        if (deep && fabsf((gx0 + i) * GC - px) > 45) continue; float x0 = (gx0 + i) * GC, z0 = (gz0 + j) * GC, rx = x0 + GC * 0.5f - cam.eye.x, rz = z0 + GC * 0.5f - cam.eye.z, d2 = rx * rx + rz * rz;
         if (d2 > R2) continue;
         if (cull && d2 > 900) { float d = sqrtf(d2); if ((rx * fh.x + rz * fh.z) / d < g_cullCos - 4.0f / d) continue; }
         const TerrCell &A = terr(gx0 + i, gz0 + j), &B = terr(gx0 + i + 1, gz0 + j), &Cc = terr(gx0 + i, gz0 + j + 1), &D = terr(gx0 + i + 1, gz0 + j + 1);
@@ -106,7 +107,7 @@ static void drawTerrain(const Cam& cam) {
         vec3 pa = V(x0, A.h, z0), pb = V(x0 + GC, B.h, z0), pc = V(x0, Cc.h, z0 + GC), pd = V(x0 + GC, D.h, z0 + GC);
         auto mk = [&](vec3 p, const TerrCell& t) { return mkv(p, (k == 1 ? p.x - t.px : p.x) * ts, p.z * ts, layer, t.c, t.vis, t.n, K_SNOW); };   // (the groomer follows the run)
         quadv(mk(pa, A), mk(pb, B), mk(pd, D), mk(pc, Cc));
-    }
+    } }
     drawFarSlope(cam, fh, cull);
 }
 
@@ -420,7 +421,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     auto visible = [&](float x, float z, float pad, float& dist) { float rx = x - eye.x, rz = z - eye.z; dist = sqrtf(rx * rx + rz * rz); if (dist > VIEWR + pad) return false; if (cull && dist > 12 && (rx * fh.x + rz * fh.z) / dist < g_cullCos - (pad + 4) / dist) return false; return true; };
     const float treeR = tmax((float)VIEWR, tmin(T_FARR, 400.0f));
     g_fireLights = 0; const bool fires = HV.kind == EV_FIRE || !BURNTS.empty();
-    forTrees(eye.x, eye.z, treeR, [&](const Tree& t) {
+    const bool deep = deepIn(eye.z); if (!deep) forTrees(eye.x, eye.z, treeR, [&](const Tree& t) {
         g_char = fires ? treeFire(t.id, t.z) : 0; if (g_char == 1 && !g_felled.count(t.id)) { float fd; if (visible(t.x, t.z, 6, fd)) treeFlames(t, fd, time, cam); else if (fd > VIEWR && fd < treeR && t.z > eye.z) treeFlames(t, fd, time, cam); }
         float d; { float rx = t.x - eye.x, rz = t.z - eye.z, d2 = rx * rx + rz * rz; if (d2 > VIEWR * VIEWR) { d = sqrtf(d2); if (d < treeR && (!cull || (rx * fh.x + rz * fh.z) / d > g_cullCos - 8 / d) && !g_felled.count(t.id)) drawTree(t, d); return; } }   // the woods further down: a few boughs each
         auto it = g_felled.end(); if (!g_felled.empty()) it = g_felled.find(t.id);
@@ -437,14 +438,14 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         if (g_char == 1 && d < 90) for (int i = 0; i < 5; i++) { const vec3 a = rotAxis(V(0, t.h * (0.15f + 0.17f * i), 0), ax, ang) + piv; flame(a, 0.6f, 1.9f, time + i, cam, 1); }
     }, true);
     g_char = 0; drawEvents(cam, time); drawHazards(cam, time);
-    forRocks(eye.x, eye.z, VIEWR, [&](const Rock& r) { float d; if (visible(r.x, r.z, 3, d)) drawRock(r, d); });
+    if (!deep) forRocks(eye.x, eye.z, VIEWR, [&](const Rock& r) { float d; if (visible(r.x, r.z, 3, d)) drawRock(r, d); });
     { int k0 = (int)floorf((eye.z - VIEWR) / SMC), k1 = (int)floorf((eye.z + VIEWR) / SMC); for (int k = k0; k <= k1; k++) { Snowman m; float d; if (snowmanAt(k, m) && !g_deadSnowmen.count(m.id) && visible(m.x, m.z, 2, d)) drawSnowman(m); } }
     { int k0 = (int)floorf((eye.z - VIEWR) / 70), k1 = (int)floorf((eye.z + VIEWR) / 70); for (int k = k0; k <= k1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; float d; if (cabinAt(cx, k, c) && visible(c.x, c.z, 8, d)) { drawCabin(c); drawChimneySmoke(c, time, cam); } } }
     drawTracks(eye);
-    if (T_BRUSH > 0) forBushes(eye.x, eye.z, T_BRUSH, [&](const Bush& b) { float d; if (visible(b.x, b.z, 1, d) && d < T_BRUSH) drawBush(b, d); });
+    if (T_BRUSH > 0 && !deep) forBushes(eye.x, eye.z, T_BRUSH, [&](const Bush& b) { float d; if (visible(b.x, b.z, 1, d) && d < T_BRUSH) drawBush(b, d); });
     forFeatures(eye.z - VIEWR, eye.z + VIEWR, [&](const Feature& f) { drawFeature(f, eye, time); });
     for (int k = (int)floorf((eye.z - VIEWR) / SIGNS); k <= (int)floorf((eye.z + VIEWR) / SIGNS); k++) { Sign s; float d; if (signAt(k, s) && !g_deadSnowmen.count(s.id) && visible(s.x, s.z, 2, d)) drawSign(s); }
-    drawBirds(eye, time); drawBulbs(eye, time);
+    if (!deep) drawBirds(eye, time); drawBulbs(eye, time);
     {   // village lamp posts: dark iron and a warm lamp
         int k0 = (int)floorf((eye.z - VIEWR) / LAMPS), k1 = (int)floorf((eye.z + VIEWR) / LAMPS);
         for (int k = k0; k <= k1; k++) for (int s = -1; s <= 1; s += 2) { Lamp l; float d; if (!lampAt(k, s, l) || !visible(l.x, l.z, 5, d)) continue;
@@ -462,7 +463,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
             for (int s = 0; s < 2; s++) { vec3 e = s ? b : a; obox(e + ax * (s ? 0.01f : -0.01f), ax * 0.01f, V(0, g.r * 0.95f, 0), cross(ax, V(0, 1, 0)) * (g.r * 0.95f), V(0.75f, 0.6f, 0.4f)); }   // cut ends
         }
     }
-    drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
+    if (!deep) drawLift(eye.z - VIEWR, eye.z + VIEWR, eye, time);
     forOvers(eye.z - 2 * OVS, eye.z + 320, [&](const Over& o) { const float ahead = o.z0 - eye.z; if (ahead > 320 || ahead < -200 || (cull && ahead * fh.z < -110)) return; drawOver(o, eye, time); });
     drawFlags(eye.z - VIEWR, eye.z + VIEWR);
     for (int i = 0; i < g_decalN; i++) { const Decal& d = DECALS[i]; float dd; if (visible(d.p.x, d.p.z, 2, dd)) drawDecal(d); }

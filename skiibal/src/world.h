@@ -70,9 +70,10 @@ struct Kicker { float x, z, w, L, H; };
 // the run is also cut into 300 m slots, and some of those are slalom courses: no kickers in there (never in the rollers).
 // The first slot always is one, so you meet the gates straight away
 static const float FSEG = KSEG * 2;
-static bool slalomSlot(int s) { if (s < 0 || T_GATES <= 0) return false; if (s == 0) return true; if (siteOf(s).kind) return false; return h01(s, 31, 801) < T_GATES && zoneK((s + 0.5f) * FSEG, Z_HILLY) < 0.3f; }
+static bool siteTaken(int k) { const Site& s = siteOf(k); return s.kind && !(HOLLOW && k > 1 && s.ch != CH_RIVER); }   // no room for kickers and rails (in the hollow glacier they're down there with you)
+static bool slalomSlot(int s) { if (s < 0 || T_GATES <= 0) return false; if (s == 0) return true; if (HOLLOW) return s > 1 && siteOf(s).ch == CH_PIPE; if (siteOf(s).kind) return false; return h01(s, 31, 801) < T_GATES && zoneK((s + 0.5f) * FSEG, Z_HILLY) < 0.3f; }
 static bool kickerOf(int k, Kicker& o) {
-    if (k < 1 || siteOf(k >> 1).kind || slalomSlot(k >> 1)) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
+    if (k < 1 || siteTaken(k >> 1) || slalomSlot(k >> 1)) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
     if (a < 1 - T_KICKERS && !(zoneK(k * KSEG + 70, Z_HILLY) > 0.5f && a > 0.15f)) return false;   // the rollers get nearly all of theirs
     o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (15 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
 }
@@ -90,7 +91,7 @@ static float kickerAdd(float x, float z) {
 
 // ---------------------------------------------------------------- the ground
 // landH: the slope as if no gorge had ever been cut into it. rawH: the snow and rock itself. groundH: what holds you up (bridges too)
-static float landH(float x, float z) {
+static float landHk(float x, float z, bool kick) {   // kick: with the kickers
     const Site& site = siteAt(z); const float zs = slopeZ(site, z);
     float base = -T_SLOPE * zs - 26 * vn1(zs / 240.0f, 11);
     float px = pathX(z), dx = x - px, adx = fabsf(dx);
@@ -104,25 +105,27 @@ static float landH(float x, float z) {
     float hilly = zoneK(z, Z_HILLY), rocky = zoneK(z, Z_ROCKY), zone = 0;
     if (hilly > 0) zone += hilly * T_ROLLERS * (sinf(z / 13.0f + 0.3f * sinf(x / 23.0f)) + 0.2f * sinf(z / 21.0f + x / 15.0f));   // long waves across the run: hit the crests fast and they throw you
     if (rocky > 0) zone += rocky * 2.4f * (vn2(x / 18.0f, z / 18.0f, 51) - 0.5f);                                               // broken, lumpy ground
-    float rest = valley + bank + roll + wild + mog + zone + kickerAdd(x, z);
-    if (site.kind) rest = lerpf(rest, T_ROLL * 0.5f, siteCalm(site, x, z, adx));
+    const float ramp = kick ? kickerAdd(x, z) : 0;
+    float rest = valley + bank + roll + wild + mog + zone + ramp;
+    if (site.kind) { const float c = siteCalm(site, x, z, adx); rest = lerpf(rest, T_ROLL * 0.5f, c); if (HOLLOW) rest += c * (0.7f * bank + 0.8f * zone + ramp); }   // (down there the floor still has a life of its own)
     if (site.kind == H_CAVE) rest += caveLift(site, z, adx);
     return base + rest;
 }
-static float caveY(float z) { return landH(pathX(z), z); }   // the middle of a cave's floor
+static float landH(float x, float z) { return landHk(x, z, true); }
+static float caveY(float z) { return landHk(pathX(z), z, false); }   // the middle of a cave's floor
 static bool caveSolid(const vec3& p) {   // inside its ice: the walls, the roof, a pillar
     const Site* s = caveIn(p.z); if (!s) return false; const float u = p.x - pathX(p.z), W = caveW(*s, p.z); if (fabsf(u) > W + 6) return false;
-    const float y = p.y - caveY(p.z), H = caveH(*s, p.z); if (y < -2 || y > caveRoof(u, W, H)) return false; if (y > caveCeil(u, W, H)) return true;
-    if (fabsf(p.z - s->z) < 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(*s, i); if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < q.r * q.r) return true; } return false;
+    const float y = p.y - caveY(p.z), H = caveH(*s, p.z); if (y < -2 || y > caveRoof(u, W, H)) return false; if (y > caveCeil(u, W, H)) return !caveHole(*s, p.z, u);
+    if (HOLLOW || fabsf(p.z - s->z) < 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(*s, i); if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < q.r * q.r) return true; } return false;
 }
 // keeps whoever is at p inside a cave: 1 touched a wall, 2 the ceiling, 4 a pillar. r: how wide they are, tall: how tall, into: how fast
 // they went into it. For the last 45 m before the mouth the way narrows towards it, so nobody arrives beside it or above it
 static int caveHold(vec3& p, vec3& v, float r, float tall, float& into) {
-    into = 0; const Site& s = siteAt(p.z); const float dz = p.z - s.z; if (s.kind != H_CAVE || dz < -CAVEF - 45 || dz > CAVEF) return 0; int hit = 0;
-    const float f = clampf((-CAVEF - dz) / 45, 0, 1), px = pathX(p.z), W = caveW(s, p.z), H = caveH(s, p.z), lim = W - 1.0f - r + 34 * f; float u = p.x - px;
+    into = 0; const Site& s = siteAt(p.z); const float dz = p.z - s.z, front = p.z - s.ca + (s.ja ? 1000.0f : 0.0f); if (s.kind != H_CAVE || front < -45 || (!s.jb && p.z > s.cb)) return 0; int hit = 0;
+    const float f = clampf(-front / 45, 0, 1), px = pathX(p.z), W = caveW(s, p.z), H = caveH(s, p.z), lim = W - 1.0f - r + 34 * f; float u = p.x - px;
     if (fabsf(u) > lim) { const float sg = u > 0 ? 1.0f : -1.0f, dp = (pathX(p.z + 0.5f) - pathX(p.z - 0.5f)); const vec3 out = norm(V(-sg, 0, sg * dp)); const float vi = dot(v, out); if (vi < 0) { into = -vi; v = v - out * vi; } u = sg * lim; p.x = px + u; hit |= 1; }
     const float top = caveY(p.z) + (f > 0 ? H * 0.8f : caveCeil(u, W, H)) - tall + 30 * f; if (p.y > top) { p.y = top; const float vy = -0.44f * tmax(v.z, 0.0f) - 1; if (v.y > vy) { into = tmax(into, v.y - vy); v.y = vy; } hit |= f > 0 ? 0 : 2; }
-    if (fabsf(dz) < 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(s, i); const float dx = p.x - q.x, dzz = p.z - q.z, d = sqrtf(dx * dx + dzz * dzz), rr = q.r + r; if (d >= rr) continue; const vec3 out = d > 1e-3f ? V(dx / d, 0, dzz / d) : V(1, 0, 0); p.x += out.x * (rr - d + 0.03f); p.z += out.z * (rr - d + 0.03f); const float vi = dot(v, out); if (vi < 0) { into = -vi; v = v - out * vi; } hit |= 4; }
+    if (HOLLOW || fabsf(dz) < 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(s, i); const float dx = p.x - q.x, dzz = p.z - q.z, d = sqrtf(dx * dx + dzz * dzz), rr = q.r + r; if (d >= rr) continue; const vec3 out = d > 1e-3f ? V(dx / d, 0, dzz / d) : V(1, 0, 0); p.x += out.x * (rr - d + 0.03f); p.z += out.z * (rr - d + 0.03f); const float vi = dot(v, out); if (vi < 0) { into = -vi; v = v - out * vi; } hit |= 4; }
     return hit;
 }
 static float rawH(float x, float z) { const Site& s = siteAt(z); const float h = landH(x, z); return s.kind == H_BRIDGE ? h - gorgeCut(s, x, z) : h; }
@@ -218,7 +221,7 @@ static const float GATEW = 2.9f, RAILH = 0.75f; static const int GATES = 6;
 static Feature g_feat[32];
 static const Feature& featureOf(int k) {
     Feature& f = g_feat[k & 31]; if (f.valid && f.k == k && f.seed == g_seed) return f;
-    f.valid = true; f.k = k; f.seed = g_seed; f.nGate = f.nRail = 0; if (k < 0 || siteOf(k).kind) return f;
+    f.valid = true; f.k = k; f.seed = g_seed; f.nGate = f.nRail = 0; if (k < 0 || siteTaken(k)) return f;
     if (slalomSlot(k)) {   // six gates, swinging from one side of the run to the other
         float s = h01(k, 32, 802) < 0.5f ? -1.0f : 1.0f;
         for (int i = 0; i < GATES; i++) { Gate& g = f.g[f.nGate++]; g.z = k * FSEG + 72 + i * 40; g.x = pathX(g.z) + s * (3.2f + 1.6f * h01(k, 33 + i, 803)); s = -s; }
@@ -245,6 +248,10 @@ static bool featureNear(float x, float z) {
         for (int i = 0; i < f.nRail; i++) { float u, l; railUV(f.r[i], x, z, u, l); if (u > -18 && u < f.r[i].len + 18 && fabsf(l) < 3.4f) hit = true; }
     });
     return hit;
+}
+static bool pillarRoom(float x, float z) {
+    if (z < SSEG + 130) return false; if (featureNear(x - 1.5f, z) || featureNear(x + 1.5f, z)) return false;
+    const int k = (int)floorf((z - 30) / KSEG); for (int kk = k - 1; kk <= k + 1; kk++) { Kicker K; if (kickerOf(kk, K) && z > K.z - K.L - 25 && z < K.z + 45 && fabsf(x - K.x) < K.w + 4) return false; } return true;
 }
 // chevron boards on the outside of the sharp bends, pointing the way round
 static const float SIGNS = 15;

@@ -74,7 +74,7 @@ static void groomStep(Enemy& e, float dt, bool war) {
     const float dx = pathX(e.pos.z + 5) - pathX(e.pos.z), dl = sqrtf(dx * dx + 25);
     const float gap = e.pos.z - P.pos.z, aim = 85 - e.anim * 4.8f; float v = e.vel.z * dl / 5; v +=   /* (along the run: the swinging across mustn't count) */ clampf(clampf(P.vel.z + (aim - gap) * 0.8f, 6, 46) - v, -16 * dt, 16 * dt);
     const float to = war && gap > 0 ? clampf(P.pos.x - pathX(P.pos.z), -9, 9) : e.spot.x, slew = clampf((to - e.lat) * 1.5f, -3.5f, 3.5f); e.lat += slew * dt;
-    if (const Site* cs = caveIn(e.pos.z + 12, 25)) { const float m = caveW(*cs, e.pos.z + 12) - 6; e.lat += clampf(clampf(e.lat, -m, m) - e.lat, -5 * dt, 5 * dt); if (e.pos.z > cs->z - 45 && e.pos.z < cs->z + 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(*cs, i); const float dz = q.z - e.pos.z, qx = q.x - pathX(q.z); if (dz > -5 && dz < 26 && fabsf(qx - e.lat) < 4.6f) e.lat += (e.lat > qx ? 1.0f : -1.0f) * 6 * dt; } }   // round the pillars
+    if (const Site* cs = caveIn(e.pos.z + 12, 25)) { const float m = caveW(*cs, e.pos.z + 12) - 6; e.lat += clampf(clampf(e.lat, -m, m) - e.lat, -5 * dt, 5 * dt); if (HOLLOW || (e.pos.z > cs->z - 45 && e.pos.z < cs->z + 38)) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(*cs, i); const float dz = q.z - e.pos.z, qx = q.x - pathX(q.z); if (dz > -5 && dz < 26 && fabsf(qx - e.lat) < 4.6f) e.lat += (e.lat > qx ? 1.0f : -1.0f) * 6 * dt; } }   // round the pillars
     const vec3 old = e.pos; e.pos.z += v * 5 / dl * dt; e.pos.x = pathX(e.pos.z) + e.lat; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = (e.pos - old) * (1 / tmax(dt, 1e-4f));
     e.heading += wrapAngle(atan2f(e.vel.x, tmax(e.vel.z, 0.5f)) - e.heading) * tmin(1.0f, dt * 4); e.air = false; e.minD -= dt;
     { std::vector<Tree> down; forTrees(e.pos.x, e.pos.z, 4, [&](const Tree& t) { if (hypotf(t.x - e.pos.x, t.z - e.pos.z) < t.r + 2.8f) down.push_back(t); }); for (auto& t : down) fellTree(t, e.vel, false); }
@@ -110,5 +110,6 @@ static void rareSpawns(float dt, bool bossUp) {
     int kinds = 0; for (auto& e : EN) if (isRare(e.type)) kinds |= 1 << e.type; int up = 0; for (int i = E_SLED; i <= E_WOLF; i++) up += (kinds >> i) & 1;
     if (up >= (runProg() > 0.5f ? 2 : 1)) { g_rareT = 3; return; }
     static const int FIRST[5] = { E_WOLF, E_SLED, E_CAT, E_HELI, E_GROOM }; int t = g_rareLast; if (g_rareN < 5) t = FIRST[g_rareN]; else while (t == g_rareLast || (kinds >> t & 1)) t = E_SLED + rand() % 5;
+    if (HOLLOW && t == E_HELI) t = kinds >> E_GROOM & 1 ? E_WOLF : E_GROOM;   // (no flying down there)
     g_rareN++; g_rareLast = t; spawnRare(t); g_rareT = T_RAREGAP * rnd(0.7f, 1.3f) * (1 - 0.35f * runProg());
 }

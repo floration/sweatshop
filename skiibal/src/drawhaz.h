@@ -86,7 +86,7 @@ static void drawRail(const Site& s, const vec3& eye, float time) {
     if (TRN.k == s.k) drawTrain(s, time);
 }
 static void drawHazards(const Cam& cam, float time) {
-    const vec3 eye = cam.eye; for (int k = (int)floorf((eye.z - 170) / SSEG); k <= (int)floorf((eye.z + 330) / SSEG); k++) { const Site& s = siteOf(k); if (!s.kind || s.z < eye.z - 170 || s.z > eye.z + 330) continue; if (s.kind == H_BRIDGE) drawBridge(s, eye, time); else if (s.kind == H_LAKE) drawLake(s, eye); else if (s.kind == H_CAVE) drawCave(s, eye, time); else drawRail(s, eye, time); }
+    const vec3 eye = cam.eye; for (int k = (int)floorf((eye.z - 170) / SSEG); k <= (int)floorf((eye.z + 330) / SSEG); k++) { const Site& s = siteOf(k); if (!s.kind || (HOLLOW ? s.cb <= eye.z - 170 || s.ca >= eye.z + 330 : s.z < eye.z - 170 || s.z > eye.z + 330)) continue; if (s.kind == H_BRIDGE) drawBridge(s, eye, time); else if (s.kind == H_LAKE) drawLake(s, eye); else if (s.kind == H_CAVE) drawCave(s, eye, time); else drawRail(s, eye, time); }
     drawIcicles();
     for (size_t i = 0; i < HOLES.size(); i++) { const Hole& h = HOLES[i]; const u32 id = (u32)(fabsf(h.x) * 31 + fabsf(h.z) * 17); if (h.t < 0) { iceCracks(h.x, h.z, h.r * 1.5f, id, 1, eye); iceDisc(h.x, h.z, h.r, id, eye, true); } else iceCracks(h.x, h.z, h.r * 1.4f, id, clampf(1.15f - h.t / tmax(0.1f, T_ICEFUSE * GM.icefuse), 0.15f, 1), eye); }
 }

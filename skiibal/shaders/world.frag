@@ -40,8 +40,8 @@ void main() {
     uint kind = lk.y & 7u, layer = lk.x; bool cave = lk.y >= 8u; float dist = length(rel); vec3 dir = rel / max(dist, 1e-4);
     float open = 1.0, hall = 0.0; vec3 ambL = g.amb.rgb, keyL = g.keyCol.rgb, aurL = g.aur.rgb, deep = vec3(0.0);
     if (cave) {
-        vec4 cv = abs(rel.z - g.cave[0].z) * g.cave[0].w + (1.0 - g.cave[0].w) * 1e6 < abs(rel.z - g.cave[1].z) * g.cave[1].w + (1.0 - g.cave[1].w) * 1e6 ? g.cave[0] : g.cave[1];
-        float hz = (rel.z - cv.z) / 15.0; open = exp(-max(min(rel.z - cv.x, cv.y - rel.z) - 1.0, 0.0) / 11.0); hall = exp(-hz * hz);
+        vec4 cv = g.cave[0]; float cd = 1e6; for (int i = 0; i < 4; i++) { float d = abs(rel.z - g.cave[i].z); if (g.cave[i].w > 0.0 && d < cd) { cd = d; cv = g.cave[i]; } }
+        float hz = (rel.z - cv.z) / max(cv.w, 1.0); open = exp(-max(min(rel.z - cv.x, cv.y - rel.z) - 1.0, 0.0) / 11.0); hall = exp(-hz * hz);
         vec3 through = (g.amb.rgb + g.keyCol.rgb * 0.8) * vec3(0.42, 0.80, 1.0); deep = through * 0.17 + vec3(0.014, 0.028, 0.044);
         ambL = mix(deep * 1.25 + through * 0.50 * hall, ambL, open); keyL *= open * open; aurL *= open;
     }
@@ -93,6 +93,7 @@ void main() {
             if (kind == 5u && (layer == CLOTH || layer == PUFF || layer == FUR)) ndl = ndl * 0.80 + 0.20;   // and wraps round soft things
             L = ambL * (0.55 + 0.45 * (0.5 + 0.5 * n.y)) * (kind == 3u ? 0.55 + 0.45 * col.a : 1.0) + keyL * max(ndl, 0.0) * vis * cs + aurL * (0.35 + 0.65 * max(n.y, 0.0)) * wave;
             if (kind == 6u) L += (g.amb.rgb * 0.9 + g.keyCol.rgb * 0.9 + g.aur.rgb) * vec3(0.50, 0.86, 1.0) * col.a;   // the day, coming through it
+            if (kind == 5u && cave) L += (deep * 0.8 + vec3(0.10, 0.13, 0.17)) * (0.7 + 0.3 * n.y) * (1.0 - open);   // the glow of the ice all round, so nobody is a black cutout
             if (kind == 5u) L += keyL * (0.20 * max(0.35 - n.y, 0.0) * (0.4 + 0.6 * vis) * cs);   // the snow throws light back up at them
         }
         for (int i = 0; i < int(g.misc.z); i++) {

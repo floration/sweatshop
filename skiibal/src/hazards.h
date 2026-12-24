@@ -85,7 +85,9 @@ static void iceStep(float dt) {
 static void updateHazards(float dt) { trainStep(dt); bridgeStep(dt); iceStep(dt); caveStep(dt); }
 // what's coming up, for the HUD
 static bool hazardLine(char* b, int n, bool& alarm) {
-    alarm = false; const Site& a = siteAt(P.pos.z); const Site& s = a.kind && P.pos.z < a.z + (a.kind == H_LAKE ? LAKEF : a.kind == H_CAVE ? CAVEF : 6) ? a : siteOf(a.k + 1); if (!s.kind) return false; const float d = s.z - P.pos.z - (s.kind == H_LAKE ? LAKEF : s.kind == H_BRIDGE ? GORGEW : s.kind == H_CAVE ? CAVEF : 0); if (d > 190) return false;
+    alarm = false; const Site& a = siteAt(P.pos.z);
+    if (HOLLOW) { const Site& t = siteOf(a.k + (a.kind && P.pos.z > a.ca ? 1 : a.kind ? 0 : 1)); const float d = t.ca - P.pos.z; if (d > (t.ja ? 90 : 190)) return false; snprintf(b, n, "%s %dm", t.ja ? CH_NAMES[t.ch] : "INTO THE GLACIER", (int)d); return true; }
+    const Site& s = a.kind && P.pos.z < a.z + (a.kind == H_LAKE ? LAKEF : a.kind == H_CAVE ? CAVEF : 6) ? a : siteOf(a.k + 1); if (!s.kind) return false; const float d = s.z - P.pos.z - (s.kind == H_LAKE ? LAKEF : s.kind == H_BRIDGE ? GORGEW : s.kind == H_CAVE ? CAVEF : 0); if (d > 190) return false;
     if (s.kind == H_CAVE) { if (d > 0) snprintf(b, n, "ICE CAVE %dm", (int)d); else snprintf(b, n, "ICE CAVE - %dm TO DAYLIGHT", (int)(d + 2 * CAVEF)); return true; }
     if (s.kind == H_BRIDGE) { if (d > 0) snprintf(b, n, "ROTTEN BRIDGE %dm", (int)d); else { snprintf(b, n, "GO!"); alarm = true; } return true; }
     if (s.kind == H_LAKE) { if (d > 0) snprintf(b, n, "FROZEN LAKE %dm", (int)d); else snprintf(b, n, "THIN ICE - KEEP MOVING"); return true; }

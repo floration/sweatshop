@@ -2,7 +2,7 @@
 // because you shot them, riding the walls, and getting out the other end. Included by game.h before the player; drawcave.h draws it.
 #pragma once
 
-static const int NICICLE = 34;                                       // hanging in each cave
+#define NICICLE (HOLLOW ? 56 : 34)                                   // hanging in each cave
 struct Hang { vec3 top; float len, r, h; int key; };                 // h: 0..1, its own random number
 struct Icicle { vec3 p, v; float len, r, shake; int key; bool mine; };   // one that's coming down. p: its top. mine: your doing
 static std::vector<Icicle> ICICLES; static std::vector<int> g_icGone;
@@ -12,7 +12,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power);
 
 static bool hangAt(const Site& s, int i, Hang& h) {   // false if it has come down already
     h.key = s.k * 64 + i; for (int g : g_icGone) if (g == h.key) return false;
-    const float z = s.z - CAVEF + 8 + (i + 0.8f * h01(s.k, i, 921)) * (2 * CAVEF - 16) / NICICLE, W = caveW(s, z), u = (h01(s.k, i, 922) * 2 - 1) * (W - 3.5f), a = h01(s.k, i, 923);
+    const float z = s.ca + 8 + (i + 0.8f * h01(s.k, i, 921)) * (s.cb - s.ca - 16) / NICICLE, W = caveW(s, z), u = (h01(s.k, i, 922) * 2 - 1) * (W - 3.5f), a = h01(s.k, i, 923); if (caveHole(s, z, u)) return false;
     h.len = 1.1f + 2.5f * a * a; h.r = 0.13f + 0.075f * h.len; h.h = h01(s.k, i, 924); h.top = V(pathX(z) + u, caveY(z) + caveCeil(u, W, caveH(s, z)) + 0.1f, z); return true;
 }
 static void dropIcicle(const Hang& h, float shake, bool mine) {
@@ -42,21 +42,24 @@ static void caveKeep(Enemy& e, vec3& vh) {   // the same walls and ceiling for e
     vec3 v = V(vh.x, e.vy, vh.z); float into; if (!caveHold(e.pos, v, 0.45f * enScale(e.type), e.type == E_GROOM ? 5.0f : 2.4f * enScale(e.type), into)) return; vh = V(v.x, 0, v.z); if (e.air) e.vy = tmin(e.vy, v.y);
 }
 static void caveStep(float dt) {
-    g_scrapeT -= dt; const Site& s = siteAt(P.pos.z); const bool cave = s.kind == H_CAVE; const float in = cave ? tmin(P.pos.z - s.z + CAVEF, s.z + CAVEF - P.pos.z) : -99; const bool inside = in > 0, live = !P.dead && g_state == ST_PLAY; g_caveK = smooth(-2, 14, in);
+    g_scrapeT -= dt; const Site& s = siteAt(P.pos.z); const bool cave = s.kind == H_CAVE; const float in = cave ? caveEdge(s, P.pos.z) : -99; const bool inside = in > 0, live = !P.dead && g_state == ST_PLAY; g_caveK = smooth(-2, 14, in);
     if (inside) {
-        if (g_caveOn != s.k) { g_caveOn = s.k; g_caveCrash = false; if (!g_attract) popup("MIND THE ICICLES", V(0.6f, 0.9f, 1.0f), 1); }
+        if (g_caveOn != s.k) {
+            if (HOLLOW && g_caveOn == s.k - 1 && live && P.crashT <= 0) { g_caves++; if (!g_caveCrash) { char b[48]; snprintf(b, sizeof b, "CLEAN THROUGH %s", CH_NAMES[siteOf(g_caveOn).ch]); event(b, 500, C_CYAN, 1); } }
+            if (g_caveOn < 0 && !g_attract) popup("MIND THE ICICLES", V(0.6f, 0.9f, 1.0f), 1);
+            if (HOLLOW && !g_attract) g_zoneT = 0; g_caveOn = s.k; g_caveCrash = false; }
         if (P.crashT > 0) g_caveCrash = true;
         g_dripT -= dt; if (g_dripT <= 0) { g_dripT = rnd(0.25f, 1.1f); sfxAt(S_ICE, P.pos + V(rnd(-9, 9), rnd(0, 6), rnd(-5, 25)), 0.07f, 10, rnd(2.2f, 3.2f)); }
         if (rnd() < 0.22f) part(P.pos + V(rnd(-9, 9), rnd(0.5f, 6), rnd(3, 34)), V(rnd(-.3f, .3f), rnd(-0.5f, -0.1f), 0), rnd(0.8f, 1.6f), rnd(0.015f, 0.03f), V(0.45f, 0.80f, 1.1f), 3);   // ice dust, catching the light
     } else if (g_caveOn >= 0) {
-        if (live && P.pos.z > siteOf(g_caveOn).z + CAVEF && P.crashT <= 0) { g_caves++; event(g_caveCrash ? "OUT OF THE ICE CAVE" : "CLEAN THROUGH THE ICE CAVE", g_caveCrash ? 250 : 800, C_CYAN, g_caveCrash ? 1 : 2); } g_caveOn = -1;
+        if (live && P.pos.z > siteOf(g_caveOn).cb && P.crashT <= 0) { g_caves++; event(g_caveCrash ? "OUT OF THE ICE CAVE" : "CLEAN THROUGH THE ICE CAVE", g_caveCrash ? 250 : 800, C_CYAN, g_caveCrash ? 1 : 2); } g_caveOn = -1;
     }
     // riding the wall: as long as you stay up on it
     if (inside && live && P.ground && P.crashT <= 0 && fabsf(P.pos.x - pathX(P.pos.z)) > caveW(s, P.pos.z) - 3.6f && len(P.vel) > 9) { g_wallT += dt; g_wallM += len(P.vel) * dt; }
     else if (g_wallT > 0) { if (g_wallT > 0.55f && live && P.crashT <= 0) { g_wallRides++; char b[40]; snprintf(b, sizeof b, "WALL RIDE %dm", (int)g_wallM); styleEvent(b, 80 + 14 * (int)tmin(g_wallM, 90.0f), C_CYAN); } g_wallT = g_wallM = 0; }
     // the loose ones let go so as to land about when you get there
     if (live && cave && in > -70 && P.vel.z > 8) for (int i = 0; i < NICICLE; i++) {
-        if (h01(s.k, i, 924) >= T_ICICLES) continue; Hang h; if (!hangAt(s, i, h)) continue; const float dz = h.top.z - P.pos.z; if (dz < 5 || dz > 90) continue;
+        if (h01(s.k, i, 924) >= T_ICICLES * (HOLLOW ? 0.85f : 1.0f)) continue; Hang h; if (!hangAt(s, i, h)) continue; const float dz = h.top.z - P.pos.z; if (dz < 5 || dz > 130) continue;
         const float fall = 0.45f + sqrtf(2 * tmax(1.0f, h.top.y - h.len - groundH(h.top.x, h.top.z)) / GRAV); if (dz < P.vel.z * fall + (h01(s.k, i, 925) - 0.35f) * 14) dropIcicle(h, 0.45f, false); }
     for (size_t i = 0; i < ICICLES.size();) {
         Icicle& c = ICICLES[i]; if (c.shake > 0) { c.shake -= dt; if (rnd() < 0.3f) part(c.p + rndSphere() * 0.3f, V(0, -2, 0), 0.7f, rnd(0.03f, 0.06f), V(0.75f, 0.92f, 1.0f), 4); i++; continue; }

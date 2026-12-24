@@ -65,12 +65,20 @@ Your first shot crashes it into the drop; when things calm down again, a closing
 Mix: the music ducks under the sound effects and the whole lot goes through one limiter, so a gunshot
 over the drop is loud, not distorted. MUSIC tab: duck amount, volumes, how it reacts.
 
-FIVE MOUNTAINS (each keeps its own BEST for every difficulty)
+SIX MOUNTAINS (each keeps its own BEST for every difficulty)
   WHITEPINE       the home mountain: a bit of everything.
   BROKENBACK      red rock, tight walls, a gorge every few hundred metres.
   GLASSWATER      wide, gentle and open, with long frozen lakes. Starts at dawn.
   IRON PASS       villages, larch woods and a working railway.
   THE WIDOWMAKER  steep, starts at dusk, avalanches far more often than anywhere else, and all the hazards below.
+  HOLLOW GLACIER  360 m of open snow, then one ice cave that never ends. It's a string of chambers, and each one you get
+                  through without a wipeout pays (CLEAN THROUGH ...):
+                    THE BLUE HALL      wide, with a few pillars, kickers and rails.
+                    THE PIPE           narrow and round, a slalom course with walls to ride.
+                    THE FROZEN RIVER   the floor is ice: less grip.
+                    THE CATHEDRAL      the tallest, full of pillars; part of the roof has fallen in, so you see the sky.
+                  Skiers and bosses come down through the roof. No helicopters or avalanches in here, but earthquakes
+                  shake the icicles loose.
 What's coming up shows at the top of the screen with its distance.
   GORGE + BRIDGE  the planks start falling in behind you the moment you're on them: don't slow down. A bridge only works
                   once. You can also clear the whole gorge in the air (GORGE JUMP). Falling in hurts and puts you on
@@ -304,7 +312,7 @@ in the air; the bosses), a picture of each as shots\anim_*.png.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 A file named rare.req checks the rare enemies and the events: --feel --rare (a report in feel.log of how hard each one is on an
 autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
-A file named haz.req checks the five mountains: --feel --haz (bridges, lakes, trains, caves, rivals, recoil and gear in numbers, in
+A file named haz.req checks the six mountains: --feel --haz (bridges, lakes, trains, caves, rivals, recoil and gear in numbers, in
 feel.log), then --sky --haz (pictures of them all).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
@@ -314,7 +322,7 @@ world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift pla
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
 rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
-mountains.h  the five mountains and where their gorges, lakes, railways and caves go;  hazards.h / drawhaz.h  what those do, looks
+mountains.h  the six mountains and where their gorges, lakes, railways, caves and the glacier's chambers go;  hazards.h / drawhaz.h  what those do, looks
 cave.h / drawcave.h  the ice caves: icicles, wall rides;  the shell, pillars, crystals and their light
 rival.h   the rival skiers and the contest;  gear.h  every piece of gear and what it changes
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
