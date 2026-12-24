@@ -14,6 +14,8 @@ THEMES
                    The Graveyard, The Catacombs, The Rot, The Ossuary, The Drowned Vault, The Crystal Nerve,
                    The Ironworks, The Sulfur Pits, The Marrow, The Furnace. The deeper, the more dangerous.
                    The bar beside the small map shows how far down you are.
+  The spider holds nothing: its eyes are two gun barrels that follow the mouse. The Nail Gun fires both at once, everything
+  else takes turns between them, and the web comes out of the first (muzzle() in src\game.h, drawBarrel() in src\skull.h).
   Names in the spider theme, in the order used below: Nail Gun, Skull Rocket, Bone Grenade, Spine Drill, Tooth Bomb,
   Coffin Charge, Grave Screw, Web Line, Bone Packer; coffins for crates and lost souls for worms.
   Humans, 3x5 pixels each, 30 to 60 to a cave, hide from the spider in huts, around camp fires and on ledges. They run when it gets close

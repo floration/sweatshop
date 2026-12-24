@@ -33,8 +33,24 @@ static u32 skullColor(char ch) {
     return SPIDER_PAL[3];
 }
 static const float LEG_X[4] = { 5, 10, 14, 18 };
-// foot: where the eight feet are, relative to the body; the first four are on the left
-static void drawSpider(float x, float y, int face, float ang, const float* foot, float dig, float aim, bool blink, bool flash) {
+// Its eyes are two gun barrels that follow the aim, and everything it shoots comes out of them (muzzle() in game.h).
+static const float BARREL = 10; static float g_kick[2];   // kick: 1 when a barrel fires, gone a few ticks later
+// where barrel i leaves its socket. Aiming sideways puts one a little above the other, so that both can be seen
+static void eyeAt(int i, float x, float y, int face, float ang, float aim, float& ex, float& ey) {
+    float u = i ? 4.5f : -3.f, v = -4.2f + (i ? -2.4f : 2.6f) * fabsf(cosf(aim)), ca = cosf(ang * .6f), sa = sinf(ang * .6f); ex = x + (u * ca - v * sa) * face; ey = y - 2 + u * sa + v * ca;
+}
+static void drawBarrel(float x, float y, float a, float kick, bool blink, bool flash) {
+    const u32* S = SPIDER_PAL; float c = cosf(a), s = sinf(a), l = BARREL - kick * 3, up = c >= 0 ? -1.f : 1.f;   // up: which side of it the light falls on
+    auto L = [&](float a0, float b0, float a1, float b1, float th, u32 col) { lineThick(x + a0 * c - b0 * s, y + a0 * s + b0 * c, x + a1 * c - b1 * s, y + a1 * s + b1 * c, th, col); };
+    // dark iron with a glint along it, a bright ring around the muzzle and a black bore
+    circleFill(x, y, 2.9f, S[3]); L(0, 0, l + 1, 0, 5.f, S[3]); L(l - 3, 0, l + 1, 0, 6.8f, S[3]);
+    L(0, 0, l - 1, 0, 3.f, flash ? S[9] : S[6]); L(0, up, l - 1, up, 1.2f, flash ? S[10] : S[2]);
+    L(l - 2, 0, l, 0, 4.8f, flash ? S[11] : S[1]); L(l - 2, up * 1.8f, l, up * 1.8f, 1.2f, flash ? S[11] : S[0]); L(l - 1, 0, l + 1, 0, 2.6f, S[3]);
+    if (!blink) pset(fl0(x + c * (l - .6f)), fl0(y + s * (l - .6f)), S[11]);   // the red point is still in there, down the bore
+    if (kick > .45f) { float fx = x + c * (l + 4), fy = y + s * (l + 4), r = 4.5f * kick; circleFill(fx, fy, r, S[11]); circleFill(fx, fy, r * .6f, S[0]); L(l + 2, 0, l + 5 + 7 * kick, 0, 1.6f, S[0]); }
+}
+// foot: where the eight feet are, relative to the body; the first four are on the left. gun: where the two barrels point
+static void drawSpider(float x, float y, int face, float ang, const float* foot, float dig, float aim, bool blink, bool flash, const float* gun = 0) {
     const u32* S = SPIDER_PAL; const u32 K0 = S[3], BONE = flash ? S[11] : S[0], WORN = flash ? S[10] : S[1], DIM = flash ? S[9] : S[2]; float by = y - 2, ft[16]; memcpy(ft, foot, sizeof ft);
     if (dig >= 0) { int side = cosf(aim) >= 0 ? 4 : 0; for (int i = 0; i < 2; i++) { float a = aim + sinf(dig * TAU + i * PI) * 0.75f, d = 13 + cosf(dig * TAU + i * PI) * 3; int k = side + 3 - i; ft[k * 2] = cosf(a) * d; ft[k * 2 + 1] = sinf(a) * d; } }
     // two bones and a steel joint per leg; the knee is where two circles meet, on the upper side
@@ -59,6 +75,7 @@ static void drawSpider(float x, float y, int face, float ang, const float* foot,
         if (ch == 'e' && blink) ch = 'b';
         pset(ix + i, iy + j, flash && ch != 'k' ? (ch == 'W' ? S[11] : S[9]) : skullColor(ch));
     }
+    for (int i = 0; i < 2; i++) { float ex, ey; eyeAt(i, x, y, face, ang, aim, ex, ey); drawBarrel(ex, ey, gun ? gun[i] : aim, g_kick[i], blink, flash); }
 }
 static void spiderPose(float* f, float t) { for (int i = 0; i < 8; i++) { f[i * 2] = (i < 4 ? -1 : 1) * (LEG_X[i & 3] + sinf(t + i * 2.4f) * 1.5f); f[i * 2 + 1] = 7 - tmax(0.f, sinf(t + i * 2.4f + 1.6f)) * 3 * (t != 0); } }
 

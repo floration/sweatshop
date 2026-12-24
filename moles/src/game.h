@@ -181,16 +181,30 @@ static void tickMole(const Input& in) {
 
 // ---- shots ----
 static float shotSpeed(float p) { return 1.6f + p * 9.4f; }
+// Theme 1: the spider's eyes are its guns. Both barrels point at the cursor; while it hangs, the first follows the web.
+static int g_eye;   // the one that fires next
+static float eyeAim(int i, float& ex, float& ey) {
+    Mole& m = g_me; eyeAt(i, m.x, m.y, m.face, m.ang, g_aim, ex, ey); float d = tmax(dist(m.x, m.y, g_mx, g_my), 60.f), tx = m.x + cosf(g_aim) * d, ty = m.y + sinf(g_aim) * d;
+    if (!i && g_rope.on) { tx = g_rope.x.back(); ty = g_rope.y.back(); } return atan2f(ty - ey, tx - ex);
+}
+// Where a shot leaves barrel i, and its direction. With the barrel stuck in the earth it is the last free spot on the way out
+static float muzzle(int i, float& x, float& y) {
+    float ex, ey, a = eyeAim(i, ex, ey), px = g_me.x, py = g_me.y; x = px; y = py;
+    for (int leg = 0; leg < 2; leg++) { float qx = leg ? ex + cosf(a) * BARREL : ex, qy = leg ? ey + sinf(a) * BARREL : ey; for (int k = 1; k <= 20; k++) { float u = lerpf(px, qx, k / 20.f), v = lerpf(py, qy, k / 20.f); if (g_solid.get(fl(u), fl(v))) return a; x = u; y = v; } px = qx; py = qy; }
+    return a;
+}
+static float fireEye(float& x, float& y) { int i = g_rope.on ? 1 : g_eye; float a = muzzle(i, x, y); g_kick[i] = 1; g_eye ^= 1; return a; }
 static void launch(int kind, float p) {
-    Mole& m = g_me; float c = cosf(g_aim), s = sinf(g_aim), v = shotSpeed(p);
-    Proj q = {}; q.kind = kind; q.x = m.x + c * 8; q.y = m.y + s * 8; q.vx = c * v; q.vy = s * v; q.fuse = kind == W_ACORN ? 120 : kind == W_SEED ? 100 : kind == W_TNT ? 180 : 1200;
+    Mole& m = g_me; float a = g_aim, mx = m.x + cosf(a) * 8, my = m.y + sinf(a) * 8; if (g_theme) a = fireEye(mx, my); float c = cosf(a), s = sinf(a), v = shotSpeed(p);
+    Proj q = {}; q.kind = kind; q.x = mx; q.y = my; q.vx = c * v; q.vy = s * v; q.fuse = kind == W_ACORN ? 120 : kind == W_SEED ? 100 : kind == W_TNT ? 180 : 1200;
     if (g_solid.get(fl(q.x), fl(q.y))) { q.x = m.x; q.y = m.y; }
     g_proj.push_back(q); sfx(S_SHOOT, 1, kind == W_DRILL ? .7f : 1.f);
 }
 static void pepper() {
     Mole& m = g_me; sfx(S_SHOTGUN, .8f); g_shake = tmax(g_shake, 2.5f);
+    float ox[2], oy[2], oa[2]; if (g_theme) for (int i = 0; i < 2; i++) { oa[i] = muzzle(i && !g_rope.on ? 0 : 1, ox[i], oy[i]); g_kick[i && !g_rope.on ? 0 : 1] = 1; }   // both barrels at once
     for (int k = 0; k < 5; k++) {
-        float a = g_aim + (k - 2) * 0.05f + rnd(-.015f, .015f), c = cosf(a), s = sinf(a), x = m.x + c * 6, y = m.y + s * 6;
+        float a = (g_theme ? oa[k & 1] : g_aim) + (k - 2) * 0.05f + rnd(-.015f, .015f), c = cosf(a), s = sinf(a), x = g_theme ? ox[k & 1] : m.x + c * 6, y = g_theme ? oy[k & 1] : m.y + s * 6;
         for (float t = 0; t < 230; t += 1) {
             x += c; y += s; if ((int)t % 16 == k) g_bits.push_back({ x, y, c * 0.4f, s * 0.4f, 7, YELLOW, 1 }); swatShots(x, y, 3.5f);
             int who = enemyAt(x, y, 6); if (who >= 0) { hurtEnemy(g_en[who], 5, c * 0.7f, s * 0.7f - 0.2f); break; } if (g_theme && hitHut(x, y, 1)) break;
@@ -208,8 +222,8 @@ static void useWeapon(const Input& in) {
         break;
     case W_PEPPER: if (in.fire && !g_cool[g_wep]) { pepper(); g_cool[g_wep] = WCOOL[g_wep]; } break;
     case W_TNT: if (in.press && !g_cool[g_wep]) { launch(W_TNT, 0); am--; g_cool[g_wep] = WCOOL[g_wep]; } break;
-    case W_AUGER: if (in.press && !g_auger.on) { g_auger = { true, m.x, m.y, cosf(g_aim), sinf(g_aim), 190 }; am--; } break;
-    case W_ROPE: if (in.press) { if (g_rope.on) g_rope.on = false; else ropeShoot(m); } break;
+    case W_AUGER: if (in.press && !g_auger.on) { float x = m.x, y = m.y, a = g_theme ? fireEye(x, y) : g_aim; g_auger = { true, x, y, cosf(a), sinf(a), 190 }; am--; } break;
+    case W_ROPE: if (in.press) { if (g_rope.on) g_rope.on = false; else { ropeShoot(m); if (g_theme) g_kick[0] = 1; } } break;
     case W_PACK: {
         if (!in.fire) { g_packing = false; break; }
         float d = dist(in.tx, in.ty, m.x, m.y), k = d > REACH ? REACH / d : 1, x = m.x + (in.tx - m.x) * k, y = m.y + (in.ty - m.y) * k;
@@ -428,6 +442,7 @@ static void openCrate(Crate& c) {
 }
 static void tickGame(Input in) {
     g_tick++; Mole& m = g_me; if (m.dead) { float x = in.tx, y = in.ty; in = Input(); in.tx = x; in.ty = y; g_deadT++; }
+    for (float& k : g_kick) k = k < .05f ? 0 : k * .82f;
     for (int& c : g_cool) if (c) c--; if (g_msgT) g_msgT--;
     g_mx = in.tx; g_my = in.ty; g_aim = atan2f(in.ty - m.y, in.tx - m.x);
     if (in.sel >= 0 && in.sel < WEAPONS && in.sel != g_wep) { g_wep = in.sel; g_packing = g_charging = false; g_spent = in.fire; sfx(S_CLICK); }
@@ -465,7 +480,7 @@ static void drawWorld(float time) {
     for (size_t i = 0; i < g_huts.size(); i++) { const Hut& h = g_huts[i]; if (h.hp <= 0 || fogged(h.x, h.y) || fabsf(h.x - sx - W / 2) > W / 2 + 20 || fabsf(h.y - sy - H / 2) > H / 2 + 30) continue; bool lit = false; for (auto& e : g_en) lit |= e.hut == (int)i + 1; drawHut(h, fl(h.x) - sx, fl(h.y) - sy, time + i, lit, true); }
     for (auto& c : g_crates) if (!fogged(c.x, c.y)) drawCrate(c.x - sx, c.y - sy, c.open, time);
     if (g_rope.on) {
-        g_rope.x.push_back(m.x); g_rope.y.push_back(m.y);
+        float hx = m.x, hy = m.y; if (g_theme) { float a = eyeAim(0, hx, hy); hx += cosf(a) * BARREL; hy += sinf(a) * BARREL; } g_rope.x.push_back(hx); g_rope.y.push_back(hy);   // the web comes out of the first barrel
         for (size_t i = 1; i < g_rope.x.size(); i++) { float ax = g_rope.x[i - 1] - sx, ay = g_rope.y[i - 1] - sy, bx = g_rope.x[i] - sx, by = g_rope.y[i] - sy; lineThick(ax, ay, bx, by, 3, INK); lineThick(ax, ay, bx, by, 1.4f, CREAM); }
         g_rope.x.pop_back(); g_rope.y.pop_back(); circleFill(g_rope.x[0] - sx, g_rope.y[0] - sy, 2.6f, MINT);
     }
@@ -482,12 +497,13 @@ static void drawWorld(float time) {
     for (auto& s : g_spits) { circleFill(s.x - sx, s.y - sy, 3.2f, INK); circleFill(s.x - sx, s.y - sy, 2.3f, CYAN); }
     if (!m.dead && !(m.inv && (m.inv / 4 & 1))) {
         float x = floorf(m.x) - sx, y = floorf(m.y) - sy;
-        if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4); }
+        if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } float ex, ey, gun[2] = { eyeAim(0, ex, ey), eyeAim(1, ex, ey) }; drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4, gun); }
         else drawMole(x, y, m.face, m.ang, m.step, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4);
-        if (m.dig < 0 && !(g_wep == W_ROPE && g_rope.on)) drawItem(g_wep, x + cosf(g_aim) * 10, y + 1 + sinf(g_aim) * 10, g_aim, (float)g_tick);
+        if (!g_theme && m.dig < 0 && !(g_wep == W_ROPE && g_rope.on)) drawItem(g_wep, x + cosf(g_aim) * 10, y + 1 + sinf(g_aim) * 10, g_aim, (float)g_tick);
     }
     if (g_auger.on) drawItem(W_AUGER, g_auger.x - sx, g_auger.y - sy, atan2f(g_auger.dy, g_auger.dx), (float)g_tick);
     for (auto& p : g_proj) {
+        if (g_theme && p.kind != 100 && p.age < 3) continue;   // still in the muzzle flash
         float x = p.x - sx, y = p.y - sy; bool fuse = p.kind == W_ACORN || p.kind == W_SEED || p.kind == W_TNT;
         if (p.kind == 100) { circleFill(x, y, 3.2f, INK); circleFill(x, y, 2.2f, YELLOW); }
         else drawItem(p.kind, x, y - (p.kind == W_TNT ? 2 : 0), p.kind == W_TNT ? 0 : fuse ? p.rot : atan2f(p.vy, p.vx), (float)g_tick);
@@ -537,6 +553,7 @@ static void drawHud() {
     if (m.dead) return;
     float x = m.x - g_scrX, y = m.y - g_scrY, c = cosf(g_aim), sn = sinf(g_aim), mx = g_mx - g_scrX, my = g_my - g_scrY;
     static const u32 PW[5] = { WHITE, YELLOW, PEACH, PINK, ROSE };
+    if (g_theme && (g_charging || g_wep == W_AUGER)) { float a = muzzle(g_rope.on ? 1 : g_eye, x, y); c = cosf(a); sn = sinf(a); x -= g_scrX + c * 11; y -= g_scrY + sn * 11; }   // from the barrel that is up next
     if (g_charging) for (int i = 0; i < 14 * g_power; i++) circleFill(x + c * (16 + i * 4), y + sn * (16 + i * 4), 1.5f + i * 0.3f, PW[tmin(4, i / 3)]);
     if (g_wep == W_PACK) { for (int i = 0; i < 60; i++) pset(fl(x + cosf(i * TAU / 60) * REACH), fl(y + sinf(i * TAU / 60) * REACH), WHITE); float d = dist(mx, my, x, y), k = d > REACH ? REACH / d : 1; ring(x + (mx - x) * k, y + (my - y) * k, 6, 1.2f, WHITE); }
     if (g_wep == W_AUGER && !g_auger.on) for (int i = 14; i < 190; i += 7) rectFill(fl(x + c * i), fl(y + sn * i), 2, 2, WHITE);
