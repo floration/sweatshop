@@ -34,7 +34,7 @@ function drawHover() {                                   // the examples, made w
     const im = document.createElement('img'); im.alt = ''; im.src = artOf(it).url; c.append(im); dressHover(c, it);
   }
   for (const c of hoverPage.querySelectorAll('.cell')) {      // as big as in the bag, again when that changes. The tab may not be on the screen yet, so it can't be measured
-    const n = c.dataset.it === 'gem' ? 1 : 2; c.style.removeProperty('--ring'); c.style.setProperty('--glow', torchDots(n * cell, n * cell)); c.style.setProperty('--picw', n * 32 * (cell === 24 ? 0.75 : 1) + 'px');
+    const n = c.dataset.it === 'gem' ? 1 : 2; c.style.removeProperty('--ring'); c.style.setProperty('--picw', n * 32 * (cell === 24 ? 0.75 : 1) + 'px');
   }
 }
 hoverPage.addEventListener('click', e => {

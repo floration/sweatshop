@@ -280,9 +280,9 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 [data-hover=frame] .mark::before { content: ''; background: radial-gradient(farthest-corner, var(--hc), transparent 90%); }
 /* a line around the item's own shape */
 [data-hover=outline] .hov img, .hov[data-hover=outline] img { --w: calc(2px * var(--hs, 1)); filter: drop-shadow(var(--w) 0 0 var(--hc)) drop-shadow(calc(-1 * var(--w)) 0 0 var(--hc)) drop-shadow(0 var(--w) 0 var(--hc)) drop-shadow(0 calc(-1 * var(--w)) 0 var(--hc)); }
-/* firelight from below. It fades out in dots, --glow is a picture of them (torchDots in game.js) */
+/* firelight from below: a smooth glow, never dots, and never as bright as the strength says */
 [data-hover=torch] .hov { --own: #c27638; }
-[data-hover=torch] .mark::before { content: ''; background: radial-gradient(75% 95% at 50% 105%, var(--hc) 30%, #5b2c2d); -webkit-mask: var(--glow, radial-gradient(75% 95% at 50% 105%, #000000, transparent)); mask: var(--glow, radial-gradient(75% 95% at 50% 105%, #000000, transparent)); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
+[data-hover=torch] .mark::before { content: ''; opacity: calc(var(--hs, 1) * .75); background: radial-gradient(75% 95% at 50% 105%, #dcd483, var(--hc) 40%, transparent); box-shadow: 0 0 10px var(--hc); animation: flicker calc(1.3s / var(--hv, 1)) linear infinite; }
 [data-hover=torch] .hov img { filter: brightness(1.1); }
 @keyframes flicker { 0%, 100% { filter: brightness(1); } 13% { filter: brightness(.86); } 21% { filter: brightness(1.04); } 38% { filter: brightness(.92); } 47% { filter: brightness(1.06); } 64% { filter: brightness(.88); } 80% { filter: brightness(1.02); } }
 /* picked up a little, with its shadow left on the stone */
@@ -5118,22 +5118,11 @@ function tipBody(it, worn, keys) {
 }
 // The item under the mouse in the bag or on the doll. How it is marked is up to style.css (.hov) and the Hover tab (hover.js).
 let hov = null;
-const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], dotted = {};
-function torchDots(w, h) {                               // light from below as a 4 x 4 Bayer dither of 2 px dots, a mask for style.css
-  return dotted[w + 'x' + h] ??= (() => {
-    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h;
-    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
-      const light = 1 - Math.hypot((x + 1 - w / 2) / (w * 0.75), (y + 1 - h * 1.05) / (h * 0.95));
-      if (light > (DOTS[(y / 2 % 4) * 4 + x / 2 % 4] + 0.5) / 16) g.fillRect(x, y, 2, 2);
-    }
-    return `url(${c.toDataURL()})`;
-  })();
-}
 function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 ? 0.75 : 1;
   el.classList.add('hov'); el.style.setProperty('--rc', RARITY[rarOf(it)].color);
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
-  if (el.offsetWidth) { el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px'); el.style.setProperty('--glow', torchDots(el.offsetWidth, el.offsetHeight)); }
+  if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);
 }
 function markHover() {
@@ -5964,7 +5953,7 @@ function drawHover() {                                   // the examples, made w
     const im = document.createElement('img'); im.alt = ''; im.src = artOf(it).url; c.append(im); dressHover(c, it);
   }
   for (const c of hoverPage.querySelectorAll('.cell')) {      // as big as in the bag, again when that changes. The tab may not be on the screen yet, so it can't be measured
-    const n = c.dataset.it === 'gem' ? 1 : 2; c.style.removeProperty('--ring'); c.style.setProperty('--glow', torchDots(n * cell, n * cell)); c.style.setProperty('--picw', n * 32 * (cell === 24 ? 0.75 : 1) + 'px');
+    const n = c.dataset.it === 'gem' ? 1 : 2; c.style.removeProperty('--ring'); c.style.setProperty('--picw', n * 32 * (cell === 24 ? 0.75 : 1) + 'px');
   }
 }
 hoverPage.addEventListener('click', e => {
