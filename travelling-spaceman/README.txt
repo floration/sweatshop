@@ -1,15 +1,15 @@
 TRAVELLING SPACEMAN
 ===================
-You are a door-to-door salesman, and the street is made of asteroids. Get to the front door of
-every one, ring, sell something. A happy customer rolls out the red carpet to the neighbors, and
-you walk on. It is one connected world with no level list: 45 doors, side streets, and Head Office
-at the far end, which only sees people with at least 33 sales.
+You are the mailman, and the street is made of asteroids. Get to the front door of every one and
+hand over the mail, which is ninety years late. Whoever gets theirs rolls out the red carpet to the
+neighbors, and you walk on. It is one connected world with no level list: 45 doors, side streets,
+and Head Office at the far end, which only sees people with at least 33 deliveries.
 
 It starts on Doorstep, a small planet with eight doors spread over all six sides. There is nothing
 on it but rock and cases, and all of it is open from the first step, in any order. Each door shows
-one more thing those two can do. Every sale lights a lamp by the way out, and with five of them lit
+one more thing those two can do. Every delivery lights a lamp by the way out, and with five lit
 the red carpet to the route rolls out. The other three doors are there for whoever wants them, now
-or later. "Skip to the route" in the pause menu leaves without any sales.
+or later. "Skip to the route" in the pause menu leaves right away.
 
 It is a sokoban in three dimensions. Every surface of every rock is ground, including the bottom.
 
@@ -38,8 +38,9 @@ WHAT YOU MEET
 -------------
   Houses           every door belongs to one: cottages, town houses, domes, landed rockets. They are
                    solid. You drift into them and cargo stops at them, but they hold nothing.
-                   After a sale the windows light up and the chimney smokes
-  Sample cases     push them, fill grooves with them, stand on them, block light with them
+                   Once the mail is there the windows light up and the chimney smokes
+  Mailboxes        the flag is up until that door has got its mail
+  Cases            push them, fill grooves with them, stand on them, block light with them
   Mirrors          turn a beam. They roll over when they go round an edge, so the angle changes
   Pink glass       splits a beam in two
   Lasers and eyes  an eye that sees light switches on everything of its color. You block light too
@@ -55,8 +56,8 @@ Switches take effect when everything has come to rest.
 FINDING THE NEXT DOOR
 ---------------------
 On the way to a stop its door flashes gold for two seconds, through everything in front of it, and
-after a sale so do all the doors that are open to you. If the door you need is out of view, an arrow
-at the edge of the screen points to it. Once a stop is sold, up to four arrows show where to go on.
+after a delivery so do all the doors that are open to you. If the door you need is out of view, an
+arrow at the edge of the screen points to it. Once a stop has its mail, up to four arrows show where to go on.
 On Doorstep the arrows point to the three closest doors, and the tip is about the closest one. Every
 side of the planet has its own color.
 
@@ -67,7 +68,7 @@ At nine moments of the trip the game stops for a short scene: the first day, the
 the first step into each new neighborhood, and Head Office. His mother calls a lot. Space, Enter or
 a click goes on, Esc skips the scene. Each one comes once per trip, "New route" starts them over.
 
-In between he talks to himself now and then: after a sale, when he gets lost, when you take back a
+In between he talks to himself now and then: after a delivery, when he gets lost, when you take back a
 lot of moves, or when you leave him standing. That never stops the game.
 
 
@@ -77,8 +78,9 @@ CONTROLS
                    camera, so the key that last moved him always goes the way he is facing
   Space            jump, wherever nothing holds you. You land on whatever is overhead
   Z, U, Backspace  take a move back. Hold for more, there is no limit worth mentioning
-  R                start this stop over. With the sale made, it puts you back at the door. On
-                   Doorstep all cases go back to their places, and you to the start. Sales stay
+  R                start this stop over. With the mail delivered, it puts you back at the
+                   door. On Doorstep all cases go back to their places, and you to the start.
+                   What is delivered stays delivered
   H                plays the next right move for you
   Mouse drag       look around (either button)       Wheel   zoom
                    (all the way round, from straight above to straight below)
@@ -86,7 +88,7 @@ CONTROLS
   F                free camera. The spaceman waits while you fly about: mouse looks, WASD flies,
                    Space and Shift go up and down, Q and E roll, wheel sets the speed.
                    F or Esc puts the camera back
-  M, Tab           map. Go straight to any door you have sold to
+  M, Tab           map. Go straight to any door that has its mail
   Esc, P           pause. "Show me how" solves the stop from the start
   F11, Alt+Enter   full screen                       F12     screenshot into shots\
   Gamepad          stick or d-pad walk, right stick look, A jump, B undo, X hint, Y start over,

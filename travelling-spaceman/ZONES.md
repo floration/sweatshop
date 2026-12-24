@@ -104,7 +104,8 @@ Every idea moves only when you move, so undo and the solver keep working.
 
 ## Borrowed from other sokobans
 
-Not built either. What other games do that this one doesn't, turned into something that fits a door-to-door salesman.
+Not built either. What other games do that this one doesn't, turned into something that fits somebody going door to door. (Written when
+he was still a salesman; he is a mailman now, so read "sale" as a delivery.)
 
 More zones:
 

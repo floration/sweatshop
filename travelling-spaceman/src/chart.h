@@ -7,7 +7,7 @@
 
 enum { M_WALK, M_PUSH, M_ROLL, M_RIDE, M_METAL, M_JUMP, M_LASER, M_MIRR, M_BRIDGE, M_PADS, M_DOOR, M_GRAV, M_SPLIT, M_COLS };
 static const char* CHART_COL[M_COLS][2] = { { "Round", "an edge" }, { "Push", "a case" }, { "Case over", "an edge" }, { "Case on", "a case" }, { "Metal,", "drifting" }, { "Jump", "" }, { "Laser", "and eye" }, { "Mirror", "case" }, { "Light", "bridge" }, { "Plate", "" }, { "Light", "door" }, { "Gravity", "panel" }, { "Splitter", "" } };
-static const char* CHART_AREA[NREG] = { "You go round the edge, then your cases do", "Bare metal lets go: drifting and jumping", "Light switches bridges on, mirrors aim it", "Weight on a plate does what light did", "Gravity you can switch on and off", "Split beams, then everything at once", "Only rock and cases. Any order, 5 sales open the road" };
+static const char* CHART_AREA[NREG] = { "You go round the edge, then your cases do", "Bare metal lets go: drifting and jumping", "Light switches bridges on, mirrors aim it", "Weight on a plate does what light did", "Gravity you can switch on and off", "Split beams, then everything at once", "Only rock and cases. Any order, 5 deliveries open the road" };
 
 struct Chart {
     Ui u; int W = 0, H = 0; std::vector<UiV> out; int moves[ND] = {}; u8 use[ND][M_COLS] = {};   // 1: it is there, 2: the level can't be done without it
@@ -42,7 +42,7 @@ struct Chart {
         auto lx = [&](int l) { return X0 + 12 + l * LS; }; const u32 G = area(6); u.line(lx(0), y[NISL], lx(0), y[NTUT], 5, G); for (int k = 0; k < NPD; k++) u.line(lx(0), y[NISL + k], lx(2), y[NISL + k], 4, G);
         for (int j = NTUT; j < NISL; j++) if (last[j]) { u.line(lx(lane[j]), y[j], lx(lane[j]), y[last[j]], 5, area(regionOf(j))); for (int i = j + 1; i < NISL; i++) if (parentOf(i) == j && lane[i] != lane[j]) u.line(lx(lane[j]), y[i], lx(lane[i]), y[i], 5, area(regionOf(j))); }
         int most = 0; for (int i = NTUT; i < NISL; i++) most = tmax(most, lane[i]); LOG("chart: %d lanes", most + 1); if (lx(most) > NX - 20) LOG("chart: the lanes run into the names");
-        for (int e : row) { const float x = e >= NISL ? lx(2) : lx(lane[e]), yy = y[e]; const u32 c = area(e >= NISL ? 6 : regionOf(e)); dot(x, yy, 12, C_INK); dot(x, yy, 9.5f, c); if (e == LAST) u.burst(x, yy, 26, 8, 0.4f, 0, C_GOLD); u.text(NX, yy - 9, 18, STOPS[e].place, C_CREAM); if (e == LAST) u.text(NX, yy + 20, 13, "opens after 33 sales", C_GOLD);
+        for (int e : row) { const float x = e >= NISL ? lx(2) : lx(lane[e]), yy = y[e]; const u32 c = area(e >= NISL ? 6 : regionOf(e)); dot(x, yy, 12, C_INK); dot(x, yy, 9.5f, c); if (e == LAST) u.burst(x, yy, 26, 8, 0.4f, 0, C_GOLD); u.text(NX, yy - 9, 18, STOPS[e].place, C_CREAM); if (e == LAST) u.text(NX, yy + 20, 13, "opens after 33 deliveries", C_GOLD);
             char b[16]; snprintf(b, sizeof b, "%d", moves[e]); u.text(MX + 46, yy - 8, 16, b, fade(C_CREAM, 0.7f), 2); for (int m = 0; m < M_COLS; m++) if (use[e][m]) { const float cx = CX + m * CS + CS / 2; if (!met[m]) u.burst(cx, yy, 27, 8, 0.42f, 0, C_GOLD); dot(cx, yy, 11, met[m] ? C_CREAM : C_ORANGE); if (use[e][m] == 1) dot(cx, yy, 7, C_INK); met[m] = true; } }
         if (Y > H - 20) LOG("chart: the levels don't fit"); LOG("chart: levels %d x %d, %d letters", W, H, (int)out.size() / 6);
     }

@@ -6,7 +6,7 @@ static const char* FROM[F_N] = { "usbTypeF", "Monster's Expedition", "Good Snowm
 struct Feat { const char* name, * what; int from; };
 // stage: 0 start, 1 street, 2 to 4 planets, 5 end, 6 not a place. built: how many of the row, from the left, are in the game now. gives: the last one is an upgrade
 struct Row { int stage; const char* name, * rule; int doors, built; bool gives; Feat f[8]; };
-static const char* STAGES[7] = { "Start", "The street: after 5 sales", "First planets, any order: with the step stool", "Second planets, any order: with all four first upgrades", "Third planets, any order: with all four second upgrades", "The end: with everything", "All through the game" };
+static const char* STAGES[7] = { "Start", "The street: after 5 deliveries", "First planets, any order: with the step stool", "Second planets, any order: with all four first upgrades", "Third planets, any order: with all four second upgrades", "The end: with everything", "All through the game" };
 static const Row ROWS[] = {
     { 0, "Doorstep", "One round planet, only rock and cases", 8, 8, false, {
         { "Round the edge", "Every side is ground", F_YOU }, { "Fill a ditch", "A case makes good floor", F_ME }, { "Case over the edge", "It turns the corner with you", F_ME }, { "Down in the ditch", "Push along the bottom of it", F_ME },
@@ -51,7 +51,7 @@ static const Row ROWS[] = {
         { "Magnet case", "Drags iron along behind it", F_GENTOO }, { "Red and blue", "Alike push apart, unlike snap together", F_YOU }, { "Turn the poles", "Over an edge, and it's the other way", F_ME }, { "Magnetic floor", "Holds iron, lets go of wood", F_ME },
         { "Spring", "Sends a pushed case back", F_GENTOO }, { "Fan", "Blows loose things along a line", F_ME }, { "Stopper", "Whatever slides ends here", F_GENTOO }, { "Remote", "Steer a case instead of yourself", F_PARA } } },
     { 4, "Twin Stars", "Two suns, two of you", 24, 0, true, {
-        { "Two of you", "Both take every step", F_BABA }, { "Out of step", "A wall holds one of you back", F_ME }, { "Twin upside down", "Same key, other floor", F_ME }, { "Both at once", "Two mats, sold in the same step", F_ME },
+        { "Two of you", "Both take every step", F_BABA }, { "Out of step", "A wall holds one of you back", F_ME }, { "Twin upside down", "Same key, other floor", F_ME }, { "Both at once", "Two mats, reached in the same step", F_ME },
         { "Lift each other", "You are a thing to push too", F_ME }, { "Constellation", "Star cases in line join up", F_ME }, { "Tipping rock", "The heavy side goes down", F_ME }, { "The second you", "Come along to older rocks", F_ME } } },
     { 5, "The Grand Bazaar", "Two planets on every rock", 24, 0, false, {
         { "Frozen pipes", "Hollow + Comet", F_ME }, { "Snow in the sun", "Snowfall + Shadow Side", F_ME }, { "Honey magnets", "Honeycomb + Pole Station", F_ME }, { "Dice through holes", "Dustfall + Wormholes", F_ME },
@@ -59,7 +59,7 @@ static const Row ROWS[] = {
     { 5, "Head Office", "The last door, and what comes after", 1, 0, false, {
         { "The long delivery", "One package, all along Home Street", F_YOU }, { "Rocks you know", "Now you can climb, leap and pull", F_YOU }, { "The end", "Of the story, not of the game", F_YOU }, { "Hardest moons", "Opened by the hidden secret", F_EXP } } },
     { 6, "Everywhere", "Not in one place, but always there", 0, 0, false, {
-        { "Return jobs", "Sale, later delivery, later pickup", F_YOU }, { "Secret from the start", "Works in minute one, if you knew", F_EXP }, { "Skip the hard ones", "Two thirds of the doors open the way", F_PARA }, { "Journal", "Writes down each rule you found out", F_GENTOO },
-        { "Hints in steps", "A nudge first, the answer last", F_GENTOO }, { "Redo", "Next to undo, past a restart too", F_GENTOO }, { "Honors", "Extra goals on doors you've sold to", F_GENTOO }, { "Build your own", "A rock editor, checked by the solver", F_GENTOO } } },
+        { "Return jobs", "A letter, later a parcel, then a pickup", F_YOU }, { "Secret from the start", "Works in minute one, if you knew", F_EXP }, { "Skip the hard ones", "Two thirds of the doors open the way", F_PARA }, { "Journal", "Writes down each rule you found out", F_GENTOO },
+        { "Hints in steps", "A nudge first, the answer last", F_GENTOO }, { "Redo", "Next to undo, past a restart too", F_GENTOO }, { "Honors", "Extra goals on doors you've been to", F_GENTOO }, { "Build your own", "A rock editor, checked by the solver", F_GENTOO } } },
 };
 static const int NROWS = sizeof ROWS / sizeof *ROWS;

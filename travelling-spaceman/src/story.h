@@ -8,24 +8,24 @@ struct Line { int who; const char* text; };
 // SC_ZERO to SC_FAR: the first time he sets foot in the neighborhoods 1 to 5
 enum { SC_START, SC_CARPET, SC_ZERO, SC_BEAM, SC_LIGHT, SC_SWING, SC_FAR, SC_OFFICE, SC_END, SC_N };
 static const std::vector<Line> SCENES[SC_N] = {
-    { { W_HIM, "Day one. New hat, new case, and a whole street to sell to." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Mom, I'm at work. Also, I'm wearing a helmet." }, { W_MOM, "So that's a no. What are you selling, anyway?" }, { W_HIM, "Whatever is in the case. Nobody told me." }, { W_MOM, "How exciting! Keep your hat on." } },
+    { { W_HIM, "Day one. New cap, and a whole street waiting for its mail." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Mom, I'm at work. Also, I'm wearing a helmet." }, { W_MOM, "So that's a no. Did they at least give you a nice bag?" }, { W_HIM, "I found one behind the radiator. It's a bit dusty." }, { W_MOM, "How exciting! Keep your cap on." } },
     { { W_HIM, "A red carpet! For me?" }, { W_MOM, "Of course it's for you. How is the weather up there?" }, { W_HIM, "There isn't any, Mom. There is no air." }, { W_MOM, "Then take a scarf." } },
     { { W_HIM, "Shiny. But metal doesn't hold on to anybody." }, { W_HIM, "If I step out there, I don't think I'll stop." }, { W_MOM, "Out where? What are you stepping on?" }, { W_HIM, "Bad signal, Mom! Kssshhh! Bye!" } },
-    { { W_MOM, "What is that humming?" }, { W_HIM, "Lasers. Everybody on this street has one." }, { W_MOM, "Don't you look into them." }, { W_HIM, "I'm selling them mirrors." }, { W_MOM, "Oh, that will make it much better." } },
+    { { W_MOM, "What is that humming?" }, { W_HIM, "Lasers. Everybody on this street has one." }, { W_MOM, "Don't you look into them." }, { W_HIM, "I'm bringing them mirrors. By express mail." }, { W_MOM, "Oh, that will make it much better." } },
     { { W_HIM, "The bridges here are made of light. Sometimes somebody switches them off." }, { W_MOM, "How rude. Who does that?" }, { W_HIM, "So far? Me." } },
     { { W_HIM, "They have a switch for the gravity here." }, { W_MOM, "I told your father those were real!" }, { W_HIM, "And what did he say?" }, { W_MOM, "Not much, dear. He was on the ceiling." } },
-    { { W_HIM, "The end of the street. Head Office can't be far now." }, { W_MOM, "Your boss must be so proud of you." }, { W_HIM, "We've never met. All I ever got was a note. It said: Sell." }, { W_MOM, "Short and clear. I like that." } },
-    { { W_HIM, "Head Office. This is it. Hat straight, tie straight." }, { W_HIM, "Which way is straight?" } },
-    { { W_BOSS, "So you are the one who has been selling our lost property." }, { W_HIM, "Your what?" }, { W_BOSS, "That case. We were wondering where it went. You're promoted!" }, { W_HIM, "Do I get a chair?" }, { W_BOSS, "You get a second street." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Not yet, Mom. I'm coming home for dinner." } },
+    { { W_HIM, "The end of the street. Head Office can't be far now." }, { W_MOM, "Your boss must be so proud of you." }, { W_HIM, "We've never met. All I ever got was a note. It said: Deliver." }, { W_MOM, "Short and clear. I like that." } },
+    { { W_HIM, "Head Office. This is it. Cap straight, tie straight." }, { W_HIM, "Which way is straight?" } },
+    { { W_BOSS, "So you are the one with the missing mailbag." }, { W_HIM, "The what?" }, { W_BOSS, "That bag. We lost it ninety years ago. You're promoted!" }, { W_HIM, "Do I get a chair?" }, { W_BOSS, "You get a second bag." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Not yet, Mom. I'm coming home for dinner." } },
 };
 
 enum { M_IDLE, M_SALE, M_LOSTB, M_UNDO, M_AGAIN, M_KINDS };
 static const std::vector<const char*> MUTTER[M_KINDS] = {
-    { "Take your time. The asteroids aren't going anywhere. Well, they are.", "My nose itches. I'm in a helmet. This is a problem.", "Somebody should sell me a chair.", "They told me not to look down. They didn't say which way that is.", "If I stand still long enough, they'll think I'm a garden gnome." },
-    { "Sold! I had no idea that was in the case.", "Another happy customer. I think. Hard to tell with those eyes.", "They never even asked what it does.", "Mom is going to hear about this one.", "No refunds. I'd never find this place again." },
+    { "Take your time. The asteroids aren't going anywhere. Well, they are.", "My nose itches. I'm in a helmet. This is a problem.", "Nobody ever mails a chair when you need one.", "They told me not to look down. They didn't say which way that is.", "If I stand still long enough, they'll think I'm a garden gnome." },
+    { "Delivered! And only a little bent.", "They look happy. I think. Hard to tell with those eyes.", "Neither snow nor rain. Nobody said anything about vacuum.", "Mom is going to hear about this one.", "The bag never gets any lighter. Then again, nothing does up here." },
     { "I saw my whole life go by. It was mostly doors.", "Let's not tell Mom about that.", "Space is very big. I checked." },
-    { "None of that ever happened.", "I'm walking backwards. Very professional.", "Time travel. They should put that in the brochure." },
-    { "Fresh start. Same hat.", "Let's all pretend I just got here.", "Take two." },
+    { "None of that ever happened.", "I'm walking backwards. Very professional.", "Time travel. The mail has never been this early." },
+    { "Fresh start. Same cap.", "Let's all pretend I just got here.", "Take two." },
 };
 
 // t in lines no wider than w

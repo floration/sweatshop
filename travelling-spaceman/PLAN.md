@@ -20,7 +20,7 @@ putting the stool down, the "one cell higher" view on walking sticks, and shapes
 5. **Visible.** What a thing does, and anything changing it, shows on the thing itself. Never by color alone.
 6. **Undo.** Every action can be undone, a reset after failing too.
 7. **Always solvable.** You can never enter a level or job you can't finish with what you own.
-8. **Nothing lost.** Failing only resets the current level. Upgrades, sold doors and opened paths are yours for good.
+8. **Nothing lost.** Failing only resets the current level. Upgrades, delivered doors and opened paths are yours for good.
 9. **No grind.** No currencies, and never the same solution twice to get further.
 10. **Never in the game:** fighting, Baba Is You word rules, Parabox recursion.
 11. **Any solution counts.** If the job is done, it's done, however you did it and however many steps it took.
@@ -209,22 +209,23 @@ Cut: glass case that breaks (needs counting tiles). Spiked and heavy cases are n
 
 ## What you do
 
-[yes] A travelling salesman in space, going door to door. usbTypeF likes delivering packages, as the idea of the game or as one type of level.
+[yes] A mailman in space, going door to door (usbTypeF, 2026-12-24: "a mailman fits better than a salesperson"). In the game since then:
+cap, mailbag, a mailbox at every door, and his mail is ninety years late because the bag was lost behind a radiator.
 
-Right now every level has the same goal: stand on the doormat. Cases are only tools. [?] The proposal is that every door is a job,
-and there are five kinds:
+Right now every level has the same goal: stand on the doormat and hand over a letter. Cases are only tools. [?] The proposal is that
+every door is a job, and there are five kinds:
 
-1. **Sale** - get yourself to the door. What the game has now.
-2. **Delivery** - get the right parcel onto the doormat, the right way up. Going round an edge turns a parcel, so "this side up" is a puzzle.
-3. **Pickup** - get a parcel from the door out to the carpet. A delivery backwards, with the way out as the problem.
-4. **Hookup** - the customer bought something that needs power. Bring the laser to the house.
+1. **Letter** - get yourself to the door. What the game has now.
+2. **Parcel** - get the right parcel onto the doormat, the right way up. Going round an edge turns a parcel, so "this side up" is a puzzle.
+3. **Pickup** - get a parcel from the door out to the carpet. A parcel job backwards, with the way out as the problem.
+4. **Hookup** - what came in the mail needs power. Bring the laser to the house.
 5. **Moving day** - the customer wants to live somewhere else. Push the whole house to its new lot.
 
-Sale, Delivery and Pickup are the bread and butter [yes], the other two are for variety. The door shows which kind it is before you start.
+Letter, Parcel and Pickup are the bread and butter [yes], the other two are for variety. The door shows which kind it is before you start.
 
 ### Customers come back
 
-[yes] The same door grows with you. First it's just a sale. Later, with an upgrade, you have to deliver a package there. Later still,
+[yes] The same door grows with you. First it's just a letter. Later, with an upgrade, you have to deliver a package there. Later still,
 with more upgrades, you pick a package up from them and take it with you somewhere else.
 
 [?] How it works:
@@ -234,12 +235,12 @@ with more upgrades, you pick a package up from them and take it with you somewhe
 - The package from a pickup is real cargo. On every rock along the way it arrives on the carpet with you, and you have to get it to
   the next carpet too. So rocks you know turn into new puzzles, because now two things have to get across.
 - A trip is 2 to 4 rocks long. Put the package down at any carpet and it waits there, so a trip can't be ruined.
-- The house changes: a sold sign, then the delivered thing stands in the garden, then the lights are on for a regular.
-- A mailbox flag goes up when a customer has a new job and you own what it takes. The map shows the same flag.
+- The house changes: lit windows after the letter, then the delivered thing stands in the garden, then the lights are on for a regular.
+- The mailbox flag (in the game: up until the first letter has come) goes up again when a customer has a new job and you own what it takes. The map shows the same flag.
 - [yes] The number of jobs differs per door. Many have one, some two or three, and a few have more than three.
 - The few with more are the regulars: named customers, one or two per planet, with 4 to 6 jobs that run through the whole game and
   tell a small story. Hookup and Moving day belong mostly to them. Their last job is among the hardest on that planet.
-- Jobs don't have to come in the order sale, delivery, pickup. A door can start with a delivery, or be a pickup only.
+- Jobs don't have to come in the order letter, parcel, pickup. A door can start with a parcel, or be a pickup only.
 
 ## Puzzle types to build with [?]
 
@@ -290,7 +291,7 @@ Rules for them [?]:
   - The solver plays each job with every set of upgrades you could own by then, and reports any that skip the puzzle.
 - Every door can be done with what you own when you first get there. Nobody has to go back to get on.
 - [yes] New solutions lead somewhere new. That is the point of upgrades. A rock's second door opens its own carpet, to places
-  the first door never leads to. The first door doesn't have to stay hard for sales, because its later jobs are the new challenge.
+  the first door never leads to. The first door doesn't have to stay hard for letters, because its later jobs are the new challenge.
 - [?] Where a second door leads: a side street of new rocks, a shortcut between planets, another way into a planet, or an upgrade.
 - [?] A second door is visible from the first visit, clearly out of reach, so you remember it when you get the right upgrade.
 - [?] The map shows doors you have seen but not reached, so going back is never a search.
@@ -307,7 +308,7 @@ They cling to every side of a rock, so a river can run right round it. Lava also
 ## The path
 
 1. **Doorstep** - built. usbTypeF asked for a beginner area based on the bare mechanics. It replaces Sales School (6 small rocks in a row).
-   One planet, 8 doors on its six sides, only rock and cases, open in any order. 5 sales open the way on. What each door teaches:
+   One planet, 8 doors on its six sides, only rock and cases, open in any order. 5 deliveries open the way on. What each door teaches:
    - Front Lawn: walking, and what a mat is for
    - Over the Edge: the other sides are ground too
    - Mind the Gap: a case fills a ditch

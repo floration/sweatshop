@@ -18,7 +18,7 @@ One round planet, only rock and cases.
 - **Side of a case** - Step from it on to a wall. (Claude, built)
 - **Borrowed case** - Bring one from another door. (Monster's Expedition, built)
 
-## The street: after 5 sales
+## The street: after 5 deliveries
 
 ### Home Street
 
@@ -202,7 +202,7 @@ Two suns, two of you.
 - **Two of you** - Both take every step. (Baba Is You)
 - **Out of step** - A wall holds one of you back. (Claude)
 - **Twin upside down** - Same key, other floor. (Claude)
-- **Both at once** - Two mats, sold in the same step. (Claude)
+- **Both at once** - Two mats, reached in the same step. (Claude)
 - **Lift each other** - You are a thing to push too. (Claude)
 - **Constellation** - Star cases in line join up. (Claude)
 - **Tipping rock** - The heavy side goes down. (Claude)
@@ -238,13 +238,13 @@ The last door, and what comes after.
 
 Not in one place, but always there.
 
-- **Return jobs** - Sale, later delivery, later pickup. (usbTypeF)
+- **Return jobs** - A letter, later a parcel, then a pickup. (usbTypeF)
 - **Secret from the start** - Works in minute one, if you knew. (Monster's Expedition)
 - **Skip the hard ones** - Two thirds of the doors open the way. (Patrick's Parabox)
 - **Journal** - Writes down each rule you found out. (Gentoo Rescue)
 - **Hints in steps** - A nudge first, the answer last. (Gentoo Rescue)
 - **Redo** - Next to undo, past a restart too. (Gentoo Rescue)
-- **Honors** - Extra goals on doors you've sold to. (Gentoo Rescue)
+- **Honors** - Extra goals on doors you've been to. (Gentoo Rescue)
 - **Build your own** - A rock editor, checked by the solver. (Gentoo Rescue)
 
 ## Where it comes from
