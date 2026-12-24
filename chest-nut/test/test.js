@@ -158,7 +158,19 @@ ready.then(async ok => {
     await Promise.all([...Object.values(pics), ...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
     step(30); showHero(); held = pulled = of('leather', 4); moveHeld({ clientX: 640, clientY: 420 });
   }
-  if (scene === 'heads' || scene === 'fit') {           // every helmet on its head, and the tab that sets them
+  if (/^drop/.test(scene)) {                       // carrying an item over the bag: the frame where it would land. The extra frames are copies, to see them in every size
+    const of = (g, i) => fromPick(pickable.filter(k => k.startsWith(`l_${g}_`))[i]), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+    S.bag = []; for (const g of ['robe', 'dagger', 'dagger', 'smallshield', 'ring']) stow(S.bag, of(g, 5));
+    const carry = (it, x, y) => { held = it; const r = $('bag').getBoundingClientRect(), [w, h] = sizeOf(it); lastMove = { clientX: r.left + (x + w / 2) * cell, clientY: r.top + (y + h / 2) * cell, target: $('bag') }; artOf(it); moveHeld(lastMove); return $('ghost'); };
+    const show = () => {
+    const more = []; for (const [g, x, y] of [['ring', 7, 0], ['belt', 9, 0], ['bigsword', 10, 2], ['dagger', 8, 3], ['helmet', 5, 5]]) { const c = carry(of(g, 3), x, y).cloneNode(); c.id = 'ghost'; more.push(c); if (g !== 'bigsword') { const n = c.cloneNode(); n.className = 'no'; n.style.top = parseFloat(c.style.top) + (g === 'helmet' ? 2.5 : 1.25) * cell + 'px'; if (g === 'dagger') n.style.left = 9.25 * cell + 'px', n.style.top = c.style.top; more.push(n); } }
+    $('ghost').remove(); held = of('leather', 4); showBag(); carry(held, scene === 'dropno' ? 0 : 3, scene === 'dropno' ? 2 : 1);
+    for (const c of document.querySelectorAll('#stash > #ghost')) c.remove();
+    if (scene === 'drops') $('stash').append(more[0].cloneNode(), ...more);      // next to the bag, which is filled again now and then. The game takes the first one for its own
+    };
+    show(); await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait); setTimeout(show, 600);      // the windows have their final size by then
+  }
+  if (scene === 'heads' || scene === 'fit') {          // every helmet on its head, and the tab that sets them
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), ids = headIds();
     for (const id of ids) { artOf({ t: 'g', id }); pic(wornName(id)); }
     await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);

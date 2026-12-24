@@ -104,7 +104,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 .slot { position: absolute; display: grid; place-items: center; }
 .slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -4px; border: 5px solid; border-image: var(--slot) 5 repeat; pointer-events: none; }
-.slot.fits::after { border-image: var(--slimhot) 10 / 10px repeat; }
+.slot.fits::after { border-image: var(--fitok) 12 / 12px repeat; }      /* the item being carried can go here */
 #doll.moving { outline: 1px dashed #765d5f; outline-offset: 7px; }      /* the dev panel's Slots tab */
 #doll.moving .slot { cursor: move; }
 .slot.chosen { outline: 2px dashed #ffffff; outline-offset: 5px; }
@@ -131,7 +131,11 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #bag .it { position: absolute; pointer-events: none; background: radial-gradient(farthest-corner, var(--rb), transparent 130%); box-shadow: inset 0 0 0 1px var(--rb); }      /* --rb: see backOf in gear.js */
 #bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag .it em { position: absolute; left: 2px; top: 1px; font-size: calc(16px * var(--k)); line-height: 12px; font-style: normal; text-shadow: 1px 0 #000000, -1px 0 #000000, 0 1px #000000, 0 -1px #000000, 1px 1px #000000; }
-#ghost { position: absolute; pointer-events: none; }
+/* where the carried item would land: emerald and gold if it can, ruby and thorns if it can't, and a glow from the glass onto the cells */
+#ghost { position: absolute; pointer-events: none; --glow: #337569; --bar: var(--fitok); }
+#ghost.no { --glow: #bc4042; --bar: var(--fitno); }
+#ghost::before { content: ''; position: absolute; inset: 0; opacity: .5; background: radial-gradient(farthest-corner, transparent 25%, var(--glow)); }
+#ghost::after { content: ''; position: absolute; inset: -4px; border: 12px solid; border-image: var(--bar) 12 / 12px repeat; filter: drop-shadow(0 1px 2px #000000); }
 #held { position: fixed; pointer-events: none; z-index: 8; transform: translate(-50%, -50%); }
 #held.over { z-index: 12; }      /* above the dev panel while it is being pulled out of there */
 body.arm #right { cursor: crosshair; }

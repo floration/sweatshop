@@ -1024,10 +1024,28 @@ def trims():
         def height(d, a, X, Y): h = leaf(X, Y); return s * np.where(h > 0, .9 + h, np.where(leaf(X, Y, .8) > 0, -.6, flat(d, a, X, Y)))
         def bands(d, a, X, Y): c = paint((.7, '#0c0a0b'), (4.3, stone), (4.8, '#141012'), (7.1, gold), (99, '#0c0a0b'))(d / s, a, X, Y); c[leaf(X, Y, .8) > 0] = hexc('#0c0a0b'); on = leaf(X, Y) > 0; c[on] = hexc(gold); c[on & groove(X, Y)] *= .4; return c
         trim(name, N, T, height, bands, solid=lambda X, Y: (np.minimum(np.minimum(X, N - X), np.minimum(Y, N - Y)) < 8 * s) | (leaf(X, Y, .8) > 0))
-    for name, stone, gold in (('rim', '#6e6460', '#ae8246'), ('rimhot', '#8a7e76', '#f0c478'), ('rimoff', '#484042', '#4e4644')):
+    for name, stone, gold in () if 'fit' in WANT else (('rim', '#6e6460', '#ae8246'), ('rimhot', '#8a7e76', '#f0c478'), ('rimoff', '#484042', '#4e4644')):
         cornered(name, 14, 1, stone, gold); cornered(name.replace('rim', 'wee'), 8, 1, stone, gold, bare=True)
         if name != 'rimoff': cornered(name.replace('rim', 'slim'), 10, .7, stone, gold)      # the low buttons of the top bar
     cornered('board', 20, 1.4, '#746a66', '#ae8246')
+    # Where a carried item would go, slice 12: a metal bar with a strip of glass let into it and a cut stone in a claw setting on every corner.
+    # fitok: old gold and emerald, a small gold stud in the middle of the sides. fitno: black iron and ruby, thorns pointing at the item.
+    def setting(name, metal, glass, stone, thorns, T=12):
+        N, P = 64 + 2 * T, 32; at = 5.2
+        def where(X, Y): dx, dy = X - np.where(X < N / 2, at, N - at), Y - np.where(Y < N / 2, at, N - at); return dx, dy, np.hypot(dx, dy)
+        mid = lambda a: np.abs((a + P / 2) % P - P / 2)            # how far from the next stud or thorn
+        def spike(d, a): return np.where((a < 0) | (a > 64), -1, np.where(d > 4.6, (11.8 - d) * .55 - mid(a), -1) if thorns else 3.2 - np.abs(d - 3.6) - mid(a) * .7)      # none in the corner pieces, they would be cut in half
+        def height(d, a, X, Y):
+            dx, dy, r = where(X, Y); h = lip(d, 1.9, 1.2, 1.5) + lip(d, 5.6, 1.1, 1.3) + .7 * lip(d, 3.7, .9, .9); e = spike(d, a); h = np.where(e > 0, 1.2 + 1.2 * np.minimum(e, 1.2), h)
+            t = np.arctan2(np.abs(dy), np.abs(dx)); claw = np.abs(np.sin(2 * t)) < .32
+            return np.where(r < 5.2, np.where(r < 3.1, 2 + 2.2 * np.sqrt(np.clip(1 - (r / 3.3) ** 2, 0, 1)), 1.4 + 1.7 * np.sqrt(np.clip(1 - ((r - 4.1) / 1.1) ** 2, 0, 1)) + claw * .5), h)
+        def bands(d, a, X, Y):
+            dx, dy, r = where(X, Y); c = paint((.7, '#0c0a0b'), (2.9, metal), (4.6, glass), (6.7, metal), (99, '#0c0a0b'))(d, a, X, Y)
+            e = spike(d, a); c[(e > -.7) & (d > .7)] = hexc('#0c0a0b'); c[e > 0] = hexc(metal)
+            c[r < 5.2] = hexc('#0c0a0b'); c[r < 4.9] = hexc(metal); c[r < 3.2] = hexc('#0c0a0b'); g = r < 2.9; k = np.clip(.75 + (dx + dy) * .16, .35, 1.4); c[g] = np.clip(hexc(stone) * k[g][..., None], 0, 1)      # glass is lit from behind: brighter away from the light
+            c[np.hypot(dx + 1.1, dy + 1.1) < .75] = hexc('#ffffff'); return c
+        trim(name, N, T, height, bands, dither=.01, worn=.15, solid=lambda X, Y: (np.minimum(np.minimum(X, N - X), np.minimum(Y, N - Y)) < 7.2) | (where(X, Y)[2] < 5.2) | (spike(np.minimum(np.minimum(X, N - X), np.minimum(Y, N - Y)), np.where(np.minimum(X, N - X) < np.minimum(Y, N - Y), Y, X) - T) > -.7))
+    setting('fitok', '#c89a56', '#23683a', '#46b45e', False); setting('fitno', '#84767a', '#a83034', '#f04444', True)
 def tiles():
     # Walls and plates stay calm: wide soft patches, fine grit, a rare crack. Post processing adds a fifth more contrast on top.
     n = 512; grit = fbm(n, 1.0, 3, 12) - .5; big = fbm(n, 2.8, 4, 2); h = big * 16 + grit * .8 - cracks(n, 5, .006) * 1.6
@@ -1129,7 +1147,7 @@ _some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT or 's
 if 'close' in WANT:               # "-- close mob_lich mob_king": only to check hands and grips, very big, three in a row. Goes to obj/raw_mobs_close.png, the game's art stays as it is
     keep, ART, SS = (ART, SS), OBJ, 5; sheet({k: v for k, v in _some.items() if k.startswith('mob')}, 'mobs_close', .05, lambda k: 1, 384); ART, SS = keep; _some = {}
 if _some: keep_old(k for k in _some if k.startswith('mob')); sheet(_some, 'mobs_some', .05, lambda k: 1, 640)
-if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
+if not WANT or 'frame' in WANT or 'tiles' in WANT or 'fit' in WANT: trims()
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'nodes' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node')}, 'nodes', .05, lambda k: 1, 400)      # just the places on the world map

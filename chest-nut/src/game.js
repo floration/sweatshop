@@ -1119,7 +1119,8 @@ function moveHeld(e) {
     const [w, hh] = sizeOf(held); let [x, y] = bagSpot(e, held);
     x = clamp(x, 0, COLS - w); y = clamp(y, 0, ROWS - hh);
     g.hidden = false;
-    g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px;box-shadow:inset 0 0 0 4px ${blockers(S.bag, held, x, y).length < 2 ? '#8ab350' : '#bc4042'}`;
+    g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px`;
+    g.className = blockers(S.bag, held, x, y).length < 2 ? '' : 'no';      // one item in the way is fine, they swap
   } else g.hidden = true;
 }
 addEventListener('pointermove', e => { lastMove = e; pullOut(e); moveHeld(e); });
