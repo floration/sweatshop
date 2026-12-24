@@ -237,6 +237,8 @@ static int runTests() {
     drawCrate(190, 20, false, 0); drawCrate(190, 46, true, 0); drawMole(190, 80, 1, 0, 0, -1, 0, false, false); writePNG("test_results/50_animals.png", 0, 0, 210, 110, 5);
     // weapons still open the ground
     for (int w = 0; w <= W_TNT; w++) { newGame(4); g_wep = w; int s0 = count(g_solid); for (int i = 0; i < 500; i++) { Input k = aimAt(g_me.x + 60, g_me.y + 30); k.fire = i < 25; k.press = i == 0; tickGame(k); } int gone = s0 - count(g_solid); LOG("%s removed %d pixels", WNAME[w], gone); expect(gone > 30, "weapon opens the ground"); }
+    // explosions all over the map leave scorch marks on earth and none on rock
+    { newGame(4); uint32_t r = 77; for (int i = 0; i < 300; i++) blast(frange(r, 20, WW - 20.f), frange(r, 300, WH - 20.f), 28, 0, 0); int rock = 0; for (int y = 0; y < WH; y++) for (int w = 0; w < RW; w++) rock += popc(g_burn.r[y][w] & g_hard.r[y][w]); expect(count(g_burn) > 1000 && !rock, "rock is never scorched"); }
     // dying and coming back
     { g_me.hp = 1; g_me.inv = 0; bite(5, 0); expect(g_me.dead, "dies"); for (int i = 0; i < 80; i++) tickGame(Input()); respawn(); for (int i = 0; i < 60; i++) tickGame(aimAt(g_me.x + 9, g_me.y)); expect(!g_me.dead && g_me.hp == 100 && !bodyHit(fl(g_me.x), fl(g_me.y)), "back on the surface"); }
     newGame(4); g_seeAll = true; g_mode = M_TITLE; g_curX = 320; g_curY = 160; drawMenu(3); offPalette(); writePNG("test_results/00_title.png", 0, 0, W, H, 2); drawWorld(0); g_mode = M_HELP; drawMenu(0); offPalette(); writePNG("test_results/00_help.png", 0, 0, W, H, 2);

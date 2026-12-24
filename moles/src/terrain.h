@@ -88,7 +88,7 @@ static inline int carveSpan(int y, int x0, int x1) {
 }
 static int carveDisc(float x, float y, float r) { int n = 0; discRows(x, y, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static int carveCapsule(float ax, float ay, float bx, float by, float r) { int n = 0; capsuleRows(ax, ay, bx, by, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
-static void burnDisc(float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m; }); }); }
+static void burnDisc(float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; const u64* h = g_hard.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m & ~h[w]; }); }); }   // rock shows no damage
 
 // The soil fog is a line screen, not dots: this orders pixels (0..63) so that slanted lines fill in one after another.
 static inline int grain(int x, int y) { static const int REV[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; return REV[(x + 2 * y) & 7] * 8 + (bayer8(x, y) >> 3); }
