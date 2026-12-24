@@ -23,13 +23,22 @@ enum { P_SOLID, P_BLEND, P_SKY, P_SHADOW, P_BLOOM, P_POST, P_UI, P_N };
 static u32 crc32b(const u8* d, size_t n, u32 c = 0) { static u32 t[256]; if (!t[1]) for (u32 i = 0; i < 256; i++) { u32 x = i; for (int k = 0; k < 8; k++) x = x & 1 ? 0xedb88320u ^ (x >> 1) : x >> 1; t[i] = x; } c = ~c; for (size_t i = 0; i < n; i++) c = t[(c ^ d[i]) & 255] ^ (c >> 8); return ~c; }
 static void writePng(const char* path, const u8* rgb, int w, int h) {
     std::vector<u8> raw; for (int y = 0; y < h; y++) { raw.push_back(0); raw.insert(raw.end(), rgb + (size_t)y * w * 3, rgb + (size_t)(y + 1) * w * 3); }
-    std::vector<u8> z = { 0x78, 0x01 }; size_t pos = 0; u32 a = 1, b = 0; for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
-    for (;;) { size_t n = tmin<size_t>(65535, raw.size() - pos); bool last = pos + n >= raw.size(); z.push_back(last ? 1 : 0); z.push_back(n & 255); z.push_back((u8)(n >> 8)); z.push_back(~n & 255); z.push_back((~n >> 8) & 255); z.insert(z.end(), raw.begin() + pos, raw.begin() + pos + n); pos += n; if (last) break; }
+    std::vector<u8> z = { 0x78, 0x01 }; u32 a = 1, b = 0; for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    // deflate, one block with the fixed codes: whatever came up in the last 32 KB is written as a pointer back to it
+    u32 acc = 0; int nb = 0; auto put = [&](u32 v, int n) { acc |= v << nb; nb += n; while (nb >= 8) { z.push_back((u8)acc); acc >>= 8; nb -= 8; } }; auto code = [&](u32 v, int n) { u32 r = 0; for (int i = 0; i < n; i++) r |= (v >> i & 1) << (n - 1 - i); put(r, n); };
+    auto sym = [&](int s) { if (s < 144) code(0x30 + s, 8); else if (s < 256) code(0x190 + s - 144, 9); else if (s < 280) code(s - 256, 7); else code(0xC0 + s - 280, 8); };
+    static const int LB[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 }, DB[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+    put(1, 1); put(1, 2); const int N = (int)raw.size(); std::vector<int> seen(1 << 16, -1); auto slot = [&](int p) { return ((raw[p] | raw[p + 1] << 8 | raw[p + 2] << 16 | (u32)raw[p + 3] << 24) * 0x9E3779B1u) >> 16; };
+    for (int p = 0; p < N;) {
+        int best = 0, dist = 0; if (p + 4 <= N) { int& s = seen[slot(p)]; const int row = w * 3 + 1; for (int q : { s, p - row, p - 3 }) if (q >= 0 && q < p && p - q <= 32768) { int n = 0; while (n < 258 && p + n < N && raw[q + n] == raw[p + n]) n++; if (n > best) { best = n; dist = p - q; } } s = p; }
+        if (best < 4) { sym(raw[p++]); continue; } int l = 28, d = 29; while (LB[l] > best) l--; while (DB[d] > dist) d--; sym(257 + l); put(best - LB[l], l < 8 || l == 28 ? 0 : l / 4 - 1); code(d, 5); put(dist - DB[d], d < 4 ? 0 : d / 2 - 1); for (int k = 1; k < best; k += 3) if (p + k + 4 <= N) seen[slot(p + k)] = p + k; p += best;
+    }
+    sym(256); if (nb) put(0, 8 - nb);
     u32 ad = (b << 16) | a; z.push_back(ad >> 24); z.push_back(ad >> 16); z.push_back(ad >> 8); z.push_back(ad); FILE* f = fopen(path, "wb"); if (!f) return;
     auto be = [&](u32 v) { u8 x[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; fwrite(x, 1, 4, f); };
     auto chunk = [&](const char* ty, const u8* d, size_t n) { be((u32)n); fwrite(ty, 1, 4, f); if (n) fwrite(d, 1, n, f); u32 c = crc32b((const u8*)ty, 4); c = crc32b(d, n, c); be(c); };
     const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); u8 ih[13] = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 };
-    chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f);
+    chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); LOG("%d KB: %s", (int)(z.size() / 1024), path); fclose(f);
 }
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)

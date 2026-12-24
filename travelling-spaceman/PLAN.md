@@ -366,6 +366,20 @@ The end:
   know from the first hour, to the last door.
 - **After the end** - the hardest moons.
 
+### Where the remaining pieces go [?]
+
+Drawn in shots/path_plan.png (text in src/chart.h, change it along with this file). These had no place yet:
+
+- Home Street: railings, long cases. The Hollow: moss. Dustfall: spikes. The Comet: one-way flaps.
+- Shadow Side: ghosts. Honeycomb: odd shapes, the infection. Wormholes: clones.
+- Clockwork: belts, gates. The Drain: cases tied to one direction. Twin Stars: magnet cases.
+
+What shots/path_levels.png shows about the 45 doors there are:
+
+- Heavy Sleeper is meant to teach gravity panels, but can be done without them.
+- No level needs a case riding on a case. The Penthouse has it as one of two ways.
+- Only one level has a light door. Jumping is only needed in three, all on Zero Street.
+
 ### Going back
 
 - A return trip never takes longer than a minute: from the map you can jump to any carpet you have stood on.

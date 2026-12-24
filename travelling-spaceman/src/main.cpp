@@ -3,6 +3,7 @@
 #include "scene.h"
 #include "ui.h"
 #include "story.h"
+#include "chart.h"
 #include <thread>
 #include <atomic>
 
@@ -357,6 +358,7 @@ static void shots() {
     char p[600]; snprintf(p, sizeof p, "%sobj\\shots.txt", g_dir); std::string want; FILE* f = fopen(p, "r"); if (f) { char b[400]; while (fgets(b, sizeof b, f)) want += b, want += " "; fclose(f); } auto on = [&](const char* k) { return want.empty() || want.find(k) != std::string::npos; }; char nm[64];
     if (on("lab")) { a.openLab(); LabMode& l = a.lab; l.ans.clear(); run(0.1f); snap("lab_pieces"); for (size_t i = 0; i < l.lab.rooms.size(); i++) { const Room& r = l.lab.rooms[i]; if (r.table == TB_GROUND && r.special && (r.row * 7 + r.col * 3) % 5 < 2) l.a((int)i).v = 1 + (r.row + r.col) % 3; } l.table = TB_GROUND; l.cr = 3; l.cc = 9; run(0.1f); snap("lab_board"); l.table = TB_TOOL; l.cr = 4; l.cc = 20; run(0.1f); snap("lab_tools"); l.ans.clear();
         std::string ks; { char q[600]; snprintf(q, sizeof q, "%sobj\\labrooms.txt", g_dir); FILE* o = fopen(q, "r"); if (o) { char b[300]; int n = 0; while (fgets(b, sizeof b, o)) { char key[200]; int steps = 99; float more = 1.2f; if (sscanf(b, "%199s %d %f", key, &steps, &more) < 1) continue; int at = -1; for (size_t i = 0; i < l.lab.rooms.size(); i++) if (l.lab.rooms[i].key == key) at = (int)i; if (at < 0) { LOG("no lab room %s", key); continue; } l.enter(at); l.yaw = l.yawT; run(0.5f); const std::string& s = l.lab.rooms[at].script; for (int k = 0; k < (int)s.size() && k < steps; k++) { l.finish(); l.act(scriptKey(s[k])); } run(more); snprintf(nm, sizeof nm, "lab_%02d", n++); snap(nm); LOG("%s = %s", nm, key); } fclose(o); } } l.on = false; }
+    if (on("path")) { std::unique_ptr<Chart> c(new Chart); c->u.f = &g_font; c->study(g.W); run(0.1f); FrameIn in; in.g = a.sc.f.g; for (int k = 0; k < 2; k++) { if (k) c->plan(); else c->levels(); in.ui = c->out; if (in.ui.size() > Renderer::MAX_UI) LOG("chart: too many letters"); g_r.shotW = c->W; g_r.shotH = c->H; g_r.dirty = true; g_r.frame(in, 0); snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sshots\\%s.png", g_dir, k ? "path_plan" : "path_levels"); g_r.frame(in, 0); } g_r.shotW = W; g_r.shotH = H; g_r.dirty = true; }
     if (on("title")) { run(1.5f); snap("title"); } a.title = false;
     if (on("story")) for (int k = 0; k < SC_N; k++) { const int isl = k <= SC_CARPET ? 0 : k >= SC_OFFICE ? LAST : NTUT + (k - SC_ZERO + 1) * 6; visit(isl); a.nameT = 9; if (k == SC_CARPET) { for (int j = 0; j < NEED; j++) g.xrung[j] = true; g.rung[0] = true; } if (k == SC_END) { g.rung[isl] = true; g.standAtDoor(isl); } run(0.5f); a.begin(k); for (int n = 0; n < (int)SCENES[k].size(); n++) { a.say(n); run(n ? 2.6f : 3.2f); if (n > 1 && k > SC_START && k != SC_END) continue; snprintf(nm, sizeof nm, "story_%d_%d", k, n); snap(nm); } a.endScene(); if (!k) { run(1.5f); a.mutter(M_IDLE); run(2.2f); snap("story_mutter"); a.chatT = 99; } }
     // the first planet: each door before, halfway and after, then with all of them sold, from above, from outside, and the carpet

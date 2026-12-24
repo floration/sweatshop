@@ -13,7 +13,7 @@ static inline int turnDir(int v, int u, int d) { return v == u ? d : v == opp(u)
 
 enum Tile : u8 { T_EMPTY, T_ROCK, T_METAL, T_GLASS, T_BRIDGE, T_DOOR, T_GRAV, T_ANTI, T_EMIT, T_RECV, T_HOUSE };   // T_HOUSE: where a customer's house stands. In the way of everything, holds nothing
 enum Kind : u8 { I_CRATE, I_MIRROR, I_SPLIT };
-enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256 };
+enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256, OFF_RIDE = 512 };
 
 // PAD: free cells around the rock on every side. Enough to stack all cargo end to end out there and walk round the tip of it.
 static const int PAD = 5, MAXD = 12 + 2 * PAD, MAXC = MAXD * MAXD * MAXD, MAXI = 8, NCH = 3;
@@ -116,7 +116,7 @@ struct Sim {
         lost = false; const State was = s; if (d == opp(s.u)) return false; if (d == s.u &&((off & OFF_JUMP) || heavy(L->nb(s.c, opp(s.u))))) return false;
         if (s.c == L->start.c && s.u == L->start.u && d == L->start.d && L->doors.empty()) return false;   // that is where the carpet you came on lies
         const int q = L->nb(s.c, d), i = q < 0 ? -1 : itemAt(q); if (cargo) { cargo->item = -1; cargo->p.clear(); cargo->ride.clear(); }
-        if (i >= 0) { if (off & OFF_PUSH) return false; const Item a = s.it[i]; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } carry(i, a, d, cargo); }
+        if (i >= 0) { if (off & OFF_PUSH) return false; const Item a = s.it[i]; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } if (!(off & OFF_RIDE)) carry(i, a, d, cargo); }
         if (!travel(-1, d, me)) { if (lost) { s = was; return false; } if (me) me->p.clear(); if (i < 0) return false; }
         power(); return true;
     }

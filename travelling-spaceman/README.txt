@@ -141,7 +141,9 @@ Doorstep it also checks that no door can be had without the cases meant for it.
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
               what to render: title story planet i01 ... i37 islands homes hidden close walk
-              lost flash fly carpet map pause lab
+              lost flash fly carpet map pause lab path
+              path draws two charts: shots\path_levels.png, which level uses what (the solver takes each
+              thing away and looks whether the level can still be done), and shots\path_plan.png
               For lab, obj\labrooms.txt lists rooms: "ground/wooden-case/lava 9" is that room after
               nine steps of its demonstration
 
@@ -157,6 +159,7 @@ FILES
   src\game.h            moving, undo, and what a move looks like
   src\scene.h           what gets drawn, and the camera
   src\story.h           the scenes, what he mutters, speech bubbles and portraits
+  src\chart.h           the planning charts, not part of the game
   src\models.h          every shape, made at startup
   src\render.h          Vulkan
   src\audio.h           a small lounge band and all sounds, worked out live
