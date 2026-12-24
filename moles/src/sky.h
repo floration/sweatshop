@@ -2,7 +2,7 @@
 // The sky of theme 1: a blood red night. It has a palette of its own, SKY_PAL (goochie's nine reds and the white of the moon),
 // and like the spider it is written as finished pixels. Everything big is drawn once into strips that repeat every SKP pixels;
 // a frame only slides them past each other, back to front:
-//   glow and rays, stars, high streaks, moon, far bank, mountains, near bank, hills with a cathedral, dark shelf, hill with trees
+//   glow and rays, stars, high streaks, moon, far bank, mountains, near bank, cliffs with two ruined churches, dark shelf, rocks with trees
 static const uint32_t SKY_PAL[10] = { RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b), PURE };
 static const int SKP = 1280, SBW = W + 64, SBH = H + 112, MOONX = 452, MOONY = 102, MOONR = 92, LIT = 200;
 struct Strip { int h; std::vector<u8> p; void init(int hh) { h = hh; p.assign(SKP * hh, 255); } void set(int x, int y, int v) { if (y >= 0 && y < h) p[y * SKP + ((x % SKP) + SKP) % SKP] = (u8)tclamp(v, 0, 9); } int get(int x, int y) const { return y < 0 || y >= h ? 255 : p[y * SKP + ((x % SKP) + SKP) % SKP]; } };
@@ -48,17 +48,39 @@ static void skySpire(Strip& s, int cx, int y, int half, int h, int col, int rim)
     for (int j = 0; j < 7; j++) s.set(cx, y - h - j, col); for (int i = -2; i <= 2; i++) s.set(cx + i, y - h - 4, col);
 }
 static void cathedral(Strip& s, int x, int y) {   // y: ground
-    const int C = 1, L = 6; skyBox(s, x - 30, y - 34, 66, 50, C, L); for (int j = 0; j < 20; j++) for (int i = -30; i < 36 - j / 3; i++) s.set(x + i, y - 34 - j, j == 19 ? 5 : C);
-    for (int i = 0; i < 5; i++) { skyBox(s, x - 26 + i * 13, y - 40, 3, 56, 0, 5); skySpire(s, x - 25 + i * 13, y - 40, 2, 8, 0, 5); }
-    for (int i = 0; i < 4; i++) for (int j = 0; j < 14; j++) for (int k = 0; k < 4; k++) if (j > 1 || k == 1 || k == 2) s.set(x - 20 + i * 13 + k, y - 24 + j, (j + k) % 5 == 0 ? 6 : 8);
-    skyBox(s, x + 2, y - 60, 9, 12, C, L); skySpire(s, x + 6, y - 60, 5, 34, C, L);
-    for (int t = 0; t < 2; t++) { int tx = x - 48 + t * 22; skyBox(s, tx, y - 74, 15, 90, C, L); skyBox(s, tx - 1, y - 76, 17, 3, 0, L); skyBox(s, tx - 1, y - 44, 17, 2, 0, L); skySpire(s, tx + 7, y - 77, 8, 42 - t * 4, C, L); skySpire(s, tx, y - 77, 1, 9, C, L); skySpire(s, tx + 14, y - 77, 1, 9, C, L); for (int j = 0; j < 16; j++) for (int k = 0; k < 5; k++) if (j > 1 || (k > 0 && k < 4)) s.set(tx + 5 + k, y - 68 + j, k == 2 ? 3 : 7); }
-    skyBox(s, x - 34, y - 54, 9, 70, C, 5); for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) if (i * i + j * j < 19) s.set(x - 30 + i, y - 40 + j, i == 0 || j == 0 || abs(i) == abs(j) ? 4 : 8);
+    // one flat dark shape: all there is to it is its outline, and the sky seen through the two bell towers
+    const int C = 1, FOOT = 22; auto post = [&](int px, int w, int h) { skyBox(s, x + px, y - h, w, h + FOOT, C, C); };
+    // the nave under a steep roof that has fallen in near its end, then the lower choir
+    post(-34, 56, 24); for (int j = 0; j < 17; j++) for (int i = -30 + j / 2; i < 22 - j / 2; i++) if (i < 9 - (int)(hash2(j, 5) & 1) || i > 16 + (int)(hash2(j, 6) & 1) || j < 4 + abs(i - 12)) s.set(x + i, y - 24 - j, C);
+    post(22, 12, 15); for (int j = 0; j < 9; j++) for (int i = 22; i < 34 - j; i++) s.set(x + i, y - 15 - j, C);
+    post(-5, 7, 47); skySpire(s, x - 2, y - 47, 4, 27, C, C);
+    // buttresses that stand free, with the sky under their arches
+    for (int k = 0; k < 2; k++) { int px = 40 + k * 9, h = 21 - k * 8; post(px, 3, h); skySpire(s, x + px + 1, y - h, 1, 5, C, C); int x0 = k ? 42 : 30, y0 = k ? 15 : 19; for (int i = x0; i <= px; i++) for (int j = 0; j < 2; j++) s.set(x + i, y - y0 + (i - x0) * (i - x0) / (k ? 14 : 20) + j, C); }
+    for (int t = 0; t < 2; t++) {
+        int tx = x - 48 + t * 21, h = 60 - t * 5; skyBox(s, tx, y - h, 14, h + FOOT, C, C); skyBox(s, tx - 1, y - h - 2, 16, 3, C, C); skyBox(s, tx - 1, y - 30, 16, 30 + FOOT, C, C); skySpire(s, tx + 7, y - h - 3, 7, 38 - t * 9, C, C); skySpire(s, tx, y - h - 3, 1, 8, C, C); skySpire(s, tx + 13, y - h - 3, 1, 8, C, C);
+        for (int j = 0; j < 13; j++) for (int k = 0; k < 4; k++) if (j > 1 || k == 1 || k == 2) s.p[(y - h + 5 + j) * SKP + (tx + 5 + k + SKP) % SKP] = 255;
+    }
 }
 static const int RH = 260, RTOP[3] = { 130, 150, 150 };   // the strips of the ridges, and the row their middle line is on
-static float ridgeLine(int l, float x) {
-    float k = x * TAU / SKP; return RTOP[l] + (l == 1 ? sinf(k * 2 + 1) * 14 + sinf(k * 5) * 9 + sinf(k * 13) * 2 : sinf(k * 3 + 2) * 16 + sinf(k * 7 + 1) * 7 + sinf(k * 19) * 2);
+static const int CHURCH[2] = { 760, 170 };
+// Broken rock, repeating every SKP pixels: from corner to corner in straight lines, some of them so steep that they are cliffs. -1..1
+static float crag(float x, int step, int seed) {
+    int n = SKP / step; x = fmodf(x + SKP * 2, (float)SKP) / step; int i = (int)x; float t = x - i; u32 h = hash2(i % n + 300, seed); auto at = [&](int c) { return (hash2(c % n, seed + 50) & 1023) / 511.5f - 1; };
+    float w = h & 1 ? .16f : .75f, a = (1 - w) * ((h >> 4 & 255) / 255.f); return lerpf(at(i), at(i + 1), sat((t - a) / w));
 }
+// teeth of rock: some cells of the ridge have one, crooked, up to this high
+static float fang(float x, int step, float high, int seed) {
+    int i = (int)(fmodf(x + SKP, (float)SKP) / step); u32 h = hash2(i + 700, seed); if (h % 5 > 2) return 0;
+    float t = fmodf(x + SKP, (float)SKP) - i * step, l = step * (.16f + (h >> 4 & 15) / 80.f), r = step * (.12f + (h >> 8 & 15) / 110.f), at = l + (step - l - r) * ((h >> 12 & 255) / 255.f), d = t - at; return high * (.45f + (h >> 20 & 255) / 460.f) * sat(d < 0 ? 1 + d / l : 1 - d / r);
+}
+static const int CLIFF = 30;   // how far the rocks with the churches stand out
+static float ridgeLine(int l, float x) {
+    float k = x * TAU / SKP; if (l == 2) return RTOP[2] + 10 + sinf(k * 3 + 2) * 9 + crag(x, 80, 11) * 17 + crag(x, 32, 12) * 11 + crag(x, 10, 13) * 5 + crag(x, 4, 14) * 1.5f - fang(x, 40, 24, 15);
+    float y = RTOP[1] + 8 + sinf(k * 2 + 1) * 8 + crag(x, 64, 21) * 22 + crag(x, 20, 22) * 11 + crag(x, 8, 23) * 5 + crag(x, 4, 24) * 1.5f - fang(x, 40, 40, 25) - fang(x + 13, 20, 16, 26);
+    for (int c : CHURCH) { float d = fabsf(x - (c + 1)) - 54, top = RTOP[1] - CLIFF + crag(x, 8, 23) * 1.5f; if (d <= 0) y = top; else if (d < 30) y = tmin(y, top + d * 1.5f + (d > 5) * 7 + (d > 14) * 9 + crag(x, 8, 27) * 5); }   // each church has a rock of its own, falling off in steps
+    return y;
+}
+static float ridgeFoot(int l, int x, int w) { float y = 0; for (int i = -w; i <= w; i++) y = tmax(y, ridgeLine(l, (float)((x + i + SKP) % SKP))); return y; }   // the lowest ground under something that wide
 static void makeRidges() {
     // far mountains: needles of rock, the back ones first. A crooked crest runs down from each summit, its right side is moonlit
     uint32_t q = 4711; Strip& f = g_ridge[0]; f.init(RH);
@@ -68,10 +90,18 @@ static void makeRidges() {
             for (int x = (int)a; x <= (int)b; x++) { bool lit = x > crest; float v = (lit ? 4.3f : 2.7f) + (row ? 0.7f : 0) + tmin(d / 90, 1.f) * 1.0f; if (lit && x < crest + 2 + d * 0.06f && d < h * 0.8f) v += 1.5f; if (lit && x >= (int)b - 1) v += 1; if (fabsf(vnoise((x - crest) / 7.f + d * 0.06f, d / 26 + ph, 64) - 0.5f) < 0.045f) v -= 0.9f; f.set(ax + x, y, tmin(7, skyDither(v, ax + x + SKP, y, 0.8f))); } }
     }
     for (int l = 1; l < 3; l++) g_ridge[l].init(RH);
-    Strip& m = g_ridge[1]; cathedral(m, 760, (int)ridgeLine(1, 760) + 4); cathedral(m, 170, (int)ridgeLine(1, 170) + 14);
-    for (int l = 1; l < 3; l++) for (int x = 0; x < SKP; x++) { int t = (int)ridgeLine(l, (float)x); for (int y = tmax(0, t); y < RH; y++) { int d = y - t; float v = l == 1 ? (d == 0 ? 5.f : 2.2f - tmin(d / 40.f, 1.f) * 0.9f) : (d == 0 ? 3.f : 0.f); g_ridge[l].set(x, y, skyDither(v, x, y, l == 2 ? 0.f : 0.9f)); } }
-    for (int i = 0; i < 26; i++) { int x = 20 + i * 49 + (int)(xrand(q) % 20), y = (int)ridgeLine(1, (float)x), h = 9 + (int)(xrand(q) % 7); if (abs(x - 760) < 70 || abs(x - 170) < 70) continue; if (xrand(q) & 1) { skyBox(m, x, y - h, 2, h + 3, 1, 5); skyBox(m, x - 3, y - h + 3, 8, 2, 1, 5); } else { skyBox(m, x - 1, y - h + 4, 6, h, 1, 5); skyBox(m, x, y - h + 3, 4, 1, 4, 5); } }
-    Strip& n = g_ridge[2]; for (int i = 0; i < 7; i++) { float x = 60 + i * 183.f + (xrand(q) % 60), y = ridgeLine(2, x); skyBranch(n, x, y + 6, -PI / 2 + frange(q, -0.3f, 0.3f), frange(q, 26, 38), frange(q, 3.4f, 4.6f), 4, 0, q); }
+    Strip& m = g_ridge[1]; for (int c : CHURCH) cathedral(m, c, RTOP[1] - CLIFF + 2);
+    // the cliffs: dark, split from top to bottom, and only what falls away toward the moon has a lit edge
+    for (int l = 1; l < 3; l++) for (int x = 0; x < SKP; x++) {
+        int t = (int)ridgeLine(l, (float)x), next = (int)ridgeLine(l, (float)((x + 1) % SKP)); bool church = false; for (int c : CHURCH) church |= l == 1 && abs(x - c - 1) < 54;
+        for (int y = tmax(0, t); y < RH; y++) {
+            int d = y - t; bool lit = !church && next > t && y < next && (hash2(x, y / 3 + l * 40) & 3); float v = 0;
+            if (l == 1) { float split = skyNoise(x + d * .35f, (float)y, 5, 30, 66), face = skyNoise(x + d * .5f, (float)y, 17, 24, 67); v = 1 + (face > .54f ? 1.3f : 0) + (split > .66f ? .9f : 0) - (split < .34f ? 1 : 0); v = lerpf(v, 1, sat(d / 90.f)); if (church) v = lerpf(1, v, sat((d - 8) / 14.f)); }
+            if (lit) v = l == 1 ? 5.f : 4.f; g_ridge[l].set(x, y, skyDither(v, x, y, l == 2 || lit ? 0.f : 0.5f));
+        }
+    }
+    for (int i = 0; i < 26; i++) { int x = 20 + i * 49 + (int)(xrand(q) % 20), y = (int)ridgeLine(1, (float)x), h = 9 + (int)(xrand(q) % 7), foot = (int)ridgeFoot(1, x + 1, 3) - y; if (abs(x - CHURCH[0]) < 80 || abs(x - CHURCH[1]) < 80 || foot > 7) continue; if (xrand(q) & 1) { skyBox(m, x, y - h, 2, h + foot, 1, 1); skyBox(m, x - 3, y - h + 3, 8, 2, 1, 1); } else { skyBox(m, x - 1, y - h + 4, 6, h - 4 + foot, 1, 1); skyBox(m, x, y - h + 3, 4, 1, 1, 1); } }
+    Strip& n = g_ridge[2]; for (int i = 0; i < 7; i++) { float x = 60 + i * 183.f + (xrand(q) % 60), y = ridgeFoot(2, (int)x, 3); skyBranch(n, x, y + 6, -PI / 2 + frange(q, -0.3f, 0.3f), frange(q, 26, 38), frange(q, 3.4f, 4.6f), 4, 0, q); }
     for (int i = 0; i < 16; i++) { int x = 10 + i * 80 + (int)(xrand(q) % 40), y = (int)ridgeLine(2, (float)x), h = 14 + (int)(xrand(q) % 9); if (xrand(q) & 1) { skyBox(n, x, y - h, 3, h + 4, 0, 4); skyBox(n, x - 4, y - h + 4, 11, 3, 0, 4); } }
 }
 static void makeSky() {
