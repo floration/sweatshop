@@ -7,6 +7,7 @@ static const unsigned char WORLD[] = {
 #include "world.inc"
 };
 #include "gfx.h"
+#include "beauty.h"
 #include "audio.h"
 #include "vk.h"
 #include "pace.h"
@@ -52,7 +53,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && !g_edOn) { if (g_tune) { g_tune = false; setView(); vkComputeViewport(); } else if (g_full) fullscreen(); }
         if (k == VK_F2) { if (g_edOn) { g_tune = true; edPlay(); } else g_tune = !g_tune; U.hot = 0; setView(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
         if (k == VK_F1) { if (g_edOn) edPlay(); else edOpen(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
-        if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute; if (k == 'P') { setSwap(g_swap + 1); sfx(SFX_CLICK); }
+        if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute; if (k == 'O') { g_beauty = !g_beauty; sfx(SFX_CLICK); } if (k == 'P') { setSwap(g_swap + 1); sfx(SFX_CLICK); }
             for (int i = 0; i < SLOT_N; i++) if (k == "CVB"[i] || k == '1' + i) g_padSp[i] = true; if (k == VK_TAB || k == 'I') g_padInv = true; }
         return 0; }
     case WM_KEYUP: { int k = (int)w & 255; U.held[k] = false; if (k == VK_SHIFT) U.shift = false; if (k == VK_CONTROL) U.ctrl = false; return 0; }

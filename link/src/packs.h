@@ -22,7 +22,7 @@ static u32 roomPrint(const Room& r) {
     for (auto& o : r.objs) { for (int v : { o.type, o.x, o.y, o.w, o.h, o.dir, o.tx, o.ty, o.style }) add(v); for (char c : o.room + "|" + o.text) add(c); } return h;
 }
 static void addPacks() {
-    Project q; q.pals = P.pals; if (!loadText(q, std::string((const char*)PACKS, sizeof PACKS))) return; for (auto& a : q.actors) if (P.actor(a.name) < 0) P.actors.push_back(a);
+    Project q; q.pals = P.pals; if (!loadText(q, std::string((const char*)PACKS, sizeof PACKS))) return; loadBeauty(q.rooms); for (auto& a : q.actors) if (P.actor(a.name) < 0) P.actors.push_back(a);
     for (auto& a : q.anims) { bool have = false; for (auto& b : P.anims) have |= b.first == a.first; if (!have) P.anims.push_back(a); }
     // world rooms that have changed since they first went out: a saved world gets the new one if nobody edited the old
     static const struct { const char* n; u32 print; } OLD_ROOMS[] = { { "PALM SANDS", 0x8FC161CB }, { "JUNGLE GATE", 0xAA8A61BE } };

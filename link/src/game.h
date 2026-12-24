@@ -426,7 +426,7 @@ static void drawGame() {
     CX0 = CY0 = 0; CX1 = GW; CY1 = GH; fill(0, 0, GW, GH, 0); int cx = (int)floorf(G.camX), cy = (int)floorf(G.camY) - BAR; if (G.shake) cy += (G.shake >> 1 & 1) ? 1 : -1;
     int ox = G.R.x * 8 - cx, oy = G.R.y * 8 - cy; bool slide = G.mode == M_SLIDE;
     { Clip cl(slide ? 0 : ox, slide ? 0 : oy, slide ? GW : G.R.w * 8, slide ? GH : G.R.h * 8);
-      for (int l = 0; l < 2; l++) { if (slide) drawLayer(G.old, l, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, l, ox, oy); }
+      if (slide) drawGround(G.old, G.old.x * 8 - cx, G.old.y * 8 - cy); drawGround(G.R, ox, oy);
       drawPlanks(ox, oy);
       int px = ox + G.p.x, py = oy + G.p.y; if (slide) { float k = tmin(1.f, G.t / (float)G.slideLen); px = (int)(G.px0 + (G.px1 - G.px0) * k) - cx; py = (int)(G.py0 + (G.py1 - G.py0) * k) - cy; }
       drawRaft(px - G.p.x, py - G.p.y);

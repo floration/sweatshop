@@ -12,5 +12,7 @@ assets/
 src/art.inc
 # rebuilt from the later packs by every build
 src/packs.inc
+# painted over the world map by every build
+src/beauty.inc
 # made from data\world.txt by every build
 src/world.inc

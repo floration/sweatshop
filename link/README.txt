@@ -11,6 +11,7 @@ PLAYING
   Tab or I         inventory
   C, V, B          use the item on slot 1, 2 or 3 (the keys 1, 2, 3 work too)
   P                next whole-game palette (Back on a gamepad)
+  O                the painted look of the world map on and off, to compare it with the plain tiles
   M                sound on and off
   F1               editor
   F2               speed panel: change the numbers while you play (below)
@@ -71,6 +72,17 @@ THE WORLD
   They are on map 10 and are added to whatever world you have, saved ones too, unless rooms with these names are there.
   Edit them like any other. Any warp can win the game: set its EFFECT to YOU WON. tools\world_map.h puts them together.
   Where the game starts is START MAP in the editor's SETTINGS (F1): 2 the beach, 1 the dev map, 0 the village.
+
+THE BEAUTY PASS
+  The world map is painted over so it doesn't look like tiles: every tree, palm, rock and stone is drawn by itself, no
+  two alike, the edges of the sand, grass and water don't follow the grid, and pictures go on from one screen to the
+  next. Still 4 colors in every 8x8. Only the look is different: walls, warps, bushes and saves are the same tiles as before.
+  The editor always shows the plain tiles. A cell you edit there shows its new tile in the game, not the painting; new
+  tile colors don't reach the painted cells. tools\beauty.h and beauty_plants.h paint every room of map 10 anew in each
+  build from what its tiles are (sand, grass, water, cliff, woods, palm, rock...), into src\beauty.inc. It
+  knows the pieces those three rooms are made of; a new kind of piece has to be taught to it (paint(), "read the
+  tiles") or it is painted over with plain ground. To only paint, make a file obj\paint_only and build: the pictures are in
+  test_results\beauty_0.png and on, nothing else is built. Delete the file for a full build.
 
 THE DEV MAP
   Set START MAP to 1 to start here. First comes DEV FIELD, 40 x 22 tiles with a bit of everything: woods,

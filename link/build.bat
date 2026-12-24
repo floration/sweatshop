@@ -50,6 +50,7 @@ if exist obj\look_only cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4267 /wd49
 if exist obj\look_only (type obj\look_build.txt & del obj\look_only & echo LOOKED ONLY, nothing built & exit /b 1)
 cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4267 /wd4996 /Foobj\ /Feobj\bake.exe tools\bake.cpp >obj\bake_build.txt || (type obj\bake_build.txt & echo BUILD FAILED: the art baker did not compile & exit /b 1)
 obj\bake.exe %REGEN% || (echo BUILD FAILED: art bake & exit /b 1)
+if exist obj\paint_only (echo PAINTED ONLY, see test_results\beauty_*.png & exit /b 1)
 :msvcgame
 call :world || exit /b 1
 if exist link.exe del link.exe
