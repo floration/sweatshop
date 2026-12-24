@@ -97,7 +97,7 @@ levels have to be solved again to check them once this is built.)
 ### The grounds
 
 [yes] The list: regular ground, metal, ice, dust, lava, acid, water, spikes, goo, probably some others. Regular ground is the
-default and may have any color or texture. [?] What each does to you, a case and a package:
+default and may have any color or texture. [yes] What each does to you, a case and a package:
 
 - **Regular ground** - holds everything. Whatever it looks like on a planet, it never looks like one of the others.
 - **Metal** - [yes] you walk on it as normal, everything else slides. Cargo keeps going straight, off the edge and into space.
@@ -134,28 +134,44 @@ put sit on a line.
 - **Railing** [yes] - nothing on the ground crosses that line: not you, not cargo, not something sliding. It's low, so light passes over it,
   and so does whatever rides on top of a case, and you on walking sticks.
 - On the rim of a rock it closes that edge: no going round it, and nothing slides off there.
-- [?] The same family: **gate** (a railing a switch opens), **one-way flap** (lets things through in one direction).
+- [yes] The same family: **gate** (a railing a switch opens), **one-way flap** (lets things through in one direction).
 
 ### The blocks [?]
 
-Every block is made of the same few answers: how it's pushed, what its faces are, what light does, what it does to others.
-Unless it says otherwise: one push moves it one tile, all six faces are ground, it blocks light, presses plates, is free, can't be broken.
+A block isn't one of a long list, it's put together from five choices. Learn the choices once and you can read any block:
+**material, faces, what's inside, gravity, shape.** The plain case is: wood, six regular faces, nothing inside, free, one tile.
+Whatever isn't listed works like the plain case. A level uses blocks with one or two choices changed, not five.
 
-In the game now:
-- **Case** - the plain block, nothing special.
-- **Mirror** - turns light. Rolling over an edge changes its angle.
-- **Pink glass** - splits light in two.
+**1. Material** - how it moves, and what it leaves in a liquid
 
-New:
-- **Package** - what a job is about. Has a top. Burns in lava, bursts on spikes, and losing it resets the level.
-- **Metal case** - its faces are metal, so nothing stays standing on it. Carries current.
-- **Tied case** - has a down of its own, shown by a magnet plate and arrows. Its down stays the same when it rolls.
-- **Magnet case** - tied too, but the magnet is on one face, so its down rolls along with it.
-- **Spiked case** - one face or more is spikes. Safe to push from a clean side only.
-- **Ice case** - slides until something stops it. Light goes through.
-- **Honey case** - sticks to cases it touches. The whole shape then counts as one block.
-- **Heavy case** - too heavy to push until you have strong arms.
-- **Glass case** - light goes through. Breaks if it hits something after drifting or falling two tiles or more.
+- **Wood** - the plain case. One push, one tile. Lava turns it to ground, water floats it, acid eats it.
+- **Stone** - too heavy to push without strong arms. Sinks in lava and water, both turn to ground there. Acid eats it.
+- **Metal** - its faces are metal: you can walk on it, cargo on top slides. Carries current to metal it touches. Sinks in lava and
+  water and leaves a metal tile. Acid eats it.
+- **Ice** - slides on any ground but goo until something stops it. Its faces are ice too. Light goes through. In water it freezes that
+  tile to ice, in lava both turn to ground.
+- **Honey** - sticks to every case it touches, and they move as one from then on. Lava melts the honey case and frees the others.
+
+**2. Faces** - any face can be any of the grounds: spikes, moss, goo, a belt and so on. It turns with the block. What counts for
+sliding is the floor a thing stands on, not the face it stands with. Pushing against a spiked face resets the level.
+
+**3. What's inside** - at most one thing
+
+- **Mirror** (now), **pink glass**, splits light (now), **tinted glass**, colors light, **pipe**, bend, straight or T.
+
+**4. Gravity**
+
+- **Free** (now), **tied**: its down never changes, **magnet**: its down is one of its faces and rolls along.
+
+**5. Shape**
+
+- **One tile** (now), **long**: two tiles. Pushed at the end it slides lengthwise, pushed at the side it moves sideways, and over an edge it
+  swings round and lies along the next side. Makes bridges, and stands up as a two tile wall.
+
+**The package** is its own thing: cardboard, always with a "this side up" face. Burns in lava, bursts on spikes, eaten by acid, floats.
+Losing it resets the level.
+
+Cut: glass case that breaks (needs counting tiles). Spiked and heavy cases are now a face and a material.
 
 ### Zones that need care
 
