@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <objidl.h>
 #define A69_BIG
@@ -57,7 +58,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); static const float K[] = {.4f, .5f, .6f, .667f, .75f, .8f, .85f, .9f, .95f, 1, 1.333f, 1.5f, 2}; RECT r = {0, 0, WW, HH}; for (float k : K) { RECT t = {0, 0, (LONG)(WW * k), (LONG)(HH * k)}; AdjustWindowRect(&t, WS_OVERLAPPEDWINDOW, FALSE); if (t.right - t.left <= wa.right - wa.left && t.bottom - t.top <= wa.bottom - wa.top) r = t; } int w = r.right - r.left, h = r.bottom - r.top;
   W_ = CreateWindowA("area69dates", "AREA 69: Dates", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
   loadFont(); if (g_quiet && tuning()) return 0; haveArt = loadPics(); if (haveArt) makeTextures(); rendererInit(hi, W_); volMusic = .35f; musicMood = 1; audioInit(); if (g_quiet) return selfTest();
-  int l = 0; { char p[MAX_PATH + 32]; savePath(p); if (FILE* f = fopen(p, "rb")) { u32 d[2] = {}; if (fread(d, 4, 2, f) == 2) { solved = d[0]; if (d[1] < PUZZLES.size()) l = (int)d[1]; } fclose(f); } } start(l); ShowWindow(W_, SW_SHOW); SetForegroundWindow(W_);
+  loadIt(); start(level); ShowWindow(W_, SW_SHOW); SetForegroundWindow(W_);
   LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
   while (running) {
     MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } if (!running) break;

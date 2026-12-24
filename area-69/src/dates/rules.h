@@ -33,6 +33,8 @@ struct Step { State s; std::string say; int src = -1; std::vector<Hurt> hurt; in
 
 struct Rules {
   const Puzzle* P = 0; State s; std::vector<Step>* log = 0;
+  u8 same[32] = {};      // which cards of the hand and the pile are the same card, by uid - 40: only the order of different ones counts
+  int token(int uid) const { return uid >= 40 && uid < 72 ? same[uid - 40] : 14; }
   struct Late { Unit u; int row, pos; When w; }; std::vector<Late> Q; size_t q0 = 0;
   static int facing(int r) { return 3 - r; }
   static bool mine(int r) { return r >= 2; }
@@ -51,7 +53,7 @@ struct Rules {
   // cards at 0 or less leave together. Their own death effects queue up in reading order, then those who watched.
   void sweep() {
     std::vector<Late> d; for (int r = 0; r < 4; r++) for (int j = 0; j < s.n[r];) if (s.row[r][j].str <= 0) { d.push_back({s.row[r][j], r, j, DEATH}); take(r, j); } else j++;
-    if (d.empty()) return; s.gone += (u8)d.size(); std::string t; for (auto& x : d) { t += (t.empty() ? "" : ", ") + std::string(CARD[x.u.def].name); Q.push_back(x); } note(t + (d.size() > 1 ? " die." : " dies."), -1, {}, 2); std::vector<int> ids; for (auto& x : d) ids.push_back(x.u.uid); stir(WITNESS, ids);
+    if (d.empty()) return; s.gone += (u8)d.size(); std::string t; for (size_t i = 0; i < d.size(); i++) { Q.push_back(d[i]); int c = 0; bool first = true; for (size_t j = 0; j < d.size(); j++) if (d[j].u.def == d[i].u.def) { c++; first &= j >= i; } if (first) t += (t.empty() ? "" : ", ") + std::string(CARD[d[i].u.def].name) + (c > 1 ? " x" + std::to_string(c) : ""); } note(t + (d.size() > 1 ? " die." : " dies."), -1, {}, 2); std::vector<int> ids; for (auto& x : d) ids.push_back(x.u.uid); stir(WITNESS, ids);
     for (size_t k = 0; k < d.size(); k++) for (int r = 0; r < 4; r++) for (int j = 0; j < s.n[r]; j++) if (has(s.row[r][j].def, WITNESS)) Q.push_back({s.row[r][j], r, j, WITNESS});
   }
   static bool has(int def, When w) { return CARD[def].a[0].when == w || CARD[def].a[1].when == w; }
@@ -98,13 +100,18 @@ struct Rules {
   }
   int total() const { int t = 0; for (int r = 2; r < 4; r++) for (int j = 0; j < s.n[r]; j++) t += s.row[r][j].str; return t; }
   int strOf(int card) const { for (int r = 0; r < 4; r++) for (int j = 0; j < s.n[r]; j++) if (s.row[r][j].def == card) return s.row[r][j].str; return 0; }
+  int kept(int card) const { int c = 0; for (int r = 0; r < 4; r++) for (int j = 0; j < s.n[r]; j++) c += s.row[r][j].def == card && s.row[r][j].uid < 40; return c; }      // those that were there from the start
+  static int had(const Puzzle& p, int card) { int c = 0; for (auto& t : p.table) c += t.card == card; return c; }
   bool cleared() const { for (int r = 0; r < 2; r++) for (int j = 0; j < s.n[r]; j++) { bool spare = false; for (auto& g : P->goals) spare |= g.what == G_KEEP && g.card == s.row[r][j].def; if (!spare) return false; } return true; }
-  bool goalMet(const Goal& g) const { return g.what == G_CLEAR ? cleared() : g.what == G_KEEP ? strOf(g.card) > 0 : g.what == G_TOTAL ? total() >= g.k : strOf(g.card) == g.k; }
-  void lostYet() { for (auto& g : P->goals) if ((g.what == G_KEEP || g.what == G_EXACT) && s.over == 0 && !strOf(g.card)) { bool onTable = false; for (auto& t : P->table) onTable |= t.card == g.card; if (onTable) s.over = -1; } }
+  bool goalMet(const Goal& g) const { return g.what == G_CLEAR ? cleared() : g.what == G_KEEP ? kept(g.card) == had(*P, g.card) : g.what == G_TOTAL ? total() >= g.k : strOf(g.card) == g.k; }
+  void lostYet() { for (auto& g : P->goals) if (g.what == G_KEEP && s.over == 0 && kept(g.card) < had(*P, g.card)) s.over = -1; else if (g.what == G_EXACT && s.over == 0 && !strOf(g.card)) { bool onTable = false; for (auto& t : P->table) onTable |= t.card == g.card; if (onTable) s.over = -1; } }
   void all(When w) { std::vector<int> ids; for (int r = 0; r < 4; r++) for (int j = 0; j < s.n[r]; j++) if (has(s.row[r][j].def, w)) ids.push_back(s.row[r][j].uid); for (int id : ids) { int r, p; if (Unit* u = find(id, &r, &p)) { fire(*u, r, p, w, -1); settle(); } } }
   void draw() { for (int k = 0; k < P->draw && s.pile < P->pile.size() && s.nh < HMAX; k++) { const Put& c = P->pile[s.pile]; Unit u = make(c, 60 + s.pile); s.hand[s.nh++] = u; s.pile++; note(std::string("You draw ") + CARD[u.def].name + ".", u.uid, {}, 5); } }
   void begin(const Puzzle& p) {
     P = &p; s = State(); u8 id = 1; for (auto& t : p.table) s.row[t.row][s.n[t.row]++] = make(t, id++); id = 40; for (auto& t : p.hand) s.hand[s.nh++] = make(t, id++); s.plays = (u8)p.plays;
+    bool warm = false; for (auto* v : {&p.table, &p.hand, &p.pile}) for (auto& c : *v) for (auto& a : CARD[c.card].a) warm |= a.when && a.who == HAND;      // then a card that waits in the pile is not the same as one that waits in the hand
+    int nh = (int)p.hand.size(), all = nh + (int)p.pile.size(); auto at = [&](int i) -> const Put& { return i < nh ? p.hand[i] : p.pile[i - nh]; }; auto slot = [&](int i) { return i < nh ? i : i - nh + 20; };
+    for (int i = 0; i < all && i < 13; i++) { int k = i; for (int j = 0; j < i; j++) if (at(j).card == at(i).card && at(j).str == at(i).str && (!warm || i < nh)) { k = j; break; } same[slot(i)] = (u8)(k + 1); }
   }
   bool play(const Move& m) {
     if (s.over) return false;
@@ -119,25 +126,31 @@ struct Rules {
   }
   void moves(std::vector<Move>& o, bool everySlot) {
     o.clear(); std::vector<int> pk; if (s.plays) for (int h = 0; h < s.nh; h++) {
-      bool twin = false; for (int k = 0; k < h; k++) twin |= s.hand[k].def == s.hand[h].def && s.hand[k].str == s.hand[h].str; if (twin) continue; picks(s.hand[h].def, pk); bool talk = CARD[s.hand[h].def].kind == TALK; if (pk.empty()) { if (!talk && need(s.hand[h].def)) continue; pk.push_back(-1); }
+      bool twin = false; for (int k = 0; k < h; k++) twin |= s.hand[k].def == s.hand[h].def && s.hand[k].str == s.hand[h].str && token(s.hand[k].uid) == token(s.hand[h].uid); if (twin) continue; picks(s.hand[h].def, pk); bool talk = CARD[s.hand[h].def].kind == TALK; if (pk.empty()) { if (!talk && need(s.hand[h].def)) continue; pk.push_back(-1); }
       if (!talk) { for (int p : pk) o.push_back({h, -1, 0, p}); continue; } for (int r = 2; r < 4; r++) if (s.n[r] < CAP) for (int j = everySlot ? 0 : s.n[r]; j <= s.n[r]; j++) for (int p : pk) o.push_back({h, r, j, p});
     }
     o.push_back(Move());
   }
-  unsigned long long key() const { unsigned long long h = 1469598103934665603ull; auto f = [&](int v) { h = (h ^ (unsigned)(v & 0xFFFF)) * 1099511628211ull; h ^= h >> 29; }; for (int r = 0; r < 4; r++) { f(300 + s.n[r]); for (int j = 0; j < s.n[r]; j++) { f(s.row[r][j].def); f(s.row[r][j].str); f(s.row[r][j].t << 8 | s.row[r][j].tal); } } unsigned long long hh = 0; for (int j = 0; j < s.nh; j++) { unsigned long long x = (s.hand[j].def * 256ull + (u8)s.hand[j].str + 1) * 0x9E3779B97F4A7C15ull; hh += x ^ x >> 31; } f((int)hh); f((int)(hh >> 16)); f(s.pile); f(s.round); f(s.plays); f(s.gone); return h; }
+  unsigned long long key() const { unsigned long long h = 1469598103934665603ull; auto f = [&](int v) { h = (h ^ (unsigned)(v & 0xFFFF)) * 1099511628211ull; h ^= h >> 29; }; for (int r = 0; r < 4; r++) { f(300 + s.n[r]); for (int j = 0; j < s.n[r]; j++) { f(s.row[r][j].def); f(s.row[r][j].str); f(s.row[r][j].t << 8 | s.row[r][j].tal); } } unsigned long long hh = 0; for (int j = 0; j < s.nh; j++) { unsigned long long x = (s.hand[j].def * 256ull + (u8)s.hand[j].str + 1 + token(s.hand[j].uid) * 65536ull) * 0x9E3779B97F4A7C15ull; hh += x ^ x >> 31; } f((int)hh); f((int)(hh >> 16)); f(s.pile); f(s.round); f(s.plays); f(s.gone); return h; }
 };
 
 // ---------------------------------------------------------------- the solver: every game that can be played from here
 struct Solver {
-  std::map<unsigned long long, std::vector<unsigned long long>> seen; long nodes = 0, limit = 0; bool gaveUp = false, everySlot = true;
-  // all orders of cards (6 bits each, 63 = end the round) that win from here, at most 200 of them
+  std::unordered_map<unsigned long long, std::vector<unsigned long long>> seen; long nodes = 0, limit = 0; bool gaveUp = false, everySlot = true; size_t most = 200;      // most = stop counting here; 2 is enough to know if there is one
+  // all orders of cards (4 bits each, see token(), 15 = end the round) that win from here, up to `most` of them
   const std::vector<unsigned long long>& orders(const Rules& r) {
     unsigned long long k = r.key(); auto f = seen.find(k); if (f != seen.end()) return f->second; std::vector<unsigned long long> out; if (++nodes > limit) { gaveUp = true; static std::vector<unsigned long long> none; return none; }
-    if (r.s.over == 0) { std::vector<Move> mv; Rules t = r; t.log = 0; t.moves(mv, everySlot); for (auto& m : mv) { Rules n = r; n.log = 0; if (!n.play(m)) continue; unsigned long long tok = m.hand < 0 ? 63 : r.s.hand[m.hand].def; if (n.s.over > 0) out.push_back(tok | 0); else if (n.s.over == 0) for (auto x : orders(n)) if (out.size() < 4000) out.push_back(tok | x << 6); if (gaveUp) break; if (out.size() > 400) { std::sort(out.begin(), out.end()); out.erase(std::unique(out.begin(), out.end()), out.end()); if (out.size() > 200) break; } } std::sort(out.begin(), out.end()); out.erase(std::unique(out.begin(), out.end()), out.end()); }
+    if (r.s.over == 0) { std::vector<Move> mv; Rules t = r; t.log = 0; t.moves(mv, everySlot); for (auto& m : mv) { Rules n = r; n.log = 0; if (!n.play(m)) continue; unsigned long long tok = m.hand < 0 ? 15 : r.token(r.s.hand[m.hand].uid); if (n.s.over > 0) out.push_back(tok | 0); else if (n.s.over == 0) for (auto x : orders(n)) if (out.size() < 4000) out.push_back(tok | x << 4); if (gaveUp) break; if (out.size() > (most < 9 ? 1 : 400)) { std::sort(out.begin(), out.end()); out.erase(std::unique(out.begin(), out.end()), out.end()); if (out.size() >= most) break; } } std::sort(out.begin(), out.end()); out.erase(std::unique(out.begin(), out.end()), out.end()); }
     return seen[k] = out;
   }
-  std::map<unsigned long long, char> dead;
+  std::unordered_map<unsigned long long, char> dead;
   bool next(const Rules& r, Move& best) {      // one winning move, if there is any
     if (r.s.over || dead.count(r.key())) return false; if (++nodes > limit) { gaveUp = true; return false; } std::vector<Move> mv; Rules t = r; t.log = 0; t.moves(mv, true); for (auto& m : mv) { Rules n = r; n.log = 0; if (!n.play(m)) continue; Move z; if (n.s.over > 0 || (n.s.over == 0 && next(n, z))) { best = m; return true; } if (gaveUp) return false; } dead[r.key()] = 1; return false;
+  }
+  // how likely somebody wins who plays anything anywhere. That is how hard a date is
+  std::unordered_map<unsigned long long, double> luck;
+  double odds(const Rules& r) {
+    if (r.s.over) return r.s.over > 0; unsigned long long k = r.key(); auto f = luck.find(k); if (f != luck.end()) return f->second; if (++nodes > limit) { gaveUp = true; return 0; }
+    std::vector<Move> mv; Rules t = r; t.log = 0; t.moves(mv, everySlot); double sum = 0; int n = 0; for (auto& m : mv) { Rules x = r; x.log = 0; if (!x.play(m)) continue; n++; sum += odds(x); if (gaveUp) return 0; } return luck[k] = n ? sum / n : 0;
   }
 };

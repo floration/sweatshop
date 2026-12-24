@@ -6,7 +6,11 @@ static const u32 KINDC[4] = {0x5CC4CC, 0xF07858, 0xF0B848, 0xB890C8};      // 3 
 static const char* KINDN[3] = {"Talking point", "Argument", "Joke"}; static const char* TOPICN[5] = {"", "Sweet", "Heated", "Personal", "Dull"}; static const u32 TOPICC[5] = {0, 0xFFA0B8, 0xFF9058, 0xC8A8FF, 0xB8C4CC}; static const char* KEYS = "Space: end round, Z: undo, R: restart"; static bool haveArt = false;
 static const float HANDW = 172; static const int HANDTOP = 893, TIPW = 408;
 static struct { int x = -1, y = -1; bool down = false, press = false, rel = false; int key = 0; } IN_;
-static float now_ = 0, gdt = 0; static bool tooLong = false; static bool anyHot = false; static u32 solved = 0; static int level = 0;
+static float now_ = 0, gdt = 0; static bool tooLong = false; static bool anyHot = false; static unsigned long long solved = 0; static int level = 0;
+// how attracted everybody is to you, in percent, and what that means for the date. The app starts people at about 20, so this does too
+static int att[NBE]; static const int MARK[4] = {20, 50, 80, 100};      // a hard date won lifts them to 50, the next to 80, the easy one to 100
+static int tierFor(int a) { return a >= MARK[2] ? 2 : a >= MARK[1] ? 1 : 0; }
+static int hearts(int a) { return a >= MARK[3] ? 3 : tierFor(a); }
 
 static Rules G; static std::vector<State> UNDO; static std::vector<Step> SHOW; static size_t at = 0; static float stepT = 0; static State view; static std::string said; static float saidT = 0;
 static int sel = -1, hot = -1; static Move put_; static bool aiming = false, dragging = false; static std::string hintS; static float bannerT = 0; static bool judged = false;      // sel = uid of the card being played, hot = uid of the card in the hand under the mouse
@@ -16,15 +20,20 @@ struct Ghost { Spot s; float t; }; static std::vector<Ghost> GHOSTS;
 static bool over(const Box& b, int m = 0) { return IN_.x >= b.x - m && IN_.y >= b.y - m && IN_.x < b.x + b.w + m && IN_.y < b.y + b.h + m; }
 static bool busy() { return at < SHOW.size(); }
 static void savePath(char* p) { GetModuleFileNameA(0, p, MAX_PATH); char* s = strrchr(p, '\\'); strcpy(s ? s + 1 : p, "area69_dates.sav"); }
-static void saveIt() { if (g_quiet) return; char p[MAX_PATH + 32]; savePath(p); if (FILE* f = fopen(p, "wb")) { u32 d[2] = {solved, (u32)level}; fwrite(d, 4, 2, f); fclose(f); } }
+static void saveIt() { if (g_quiet) return; char p[MAX_PATH + 32]; savePath(p); if (FILE* f = fopen(p, "wb")) { u32 v = 0x33443936; fwrite(&v, 4, 1, f); fwrite(&solved, 8, 1, f); fwrite(&level, 4, 1, f); fwrite(att, 4, NBE, f); fclose(f); } }
+static void loadIt() {
+  for (int& a : att) a = MARK[0]; char p[MAX_PATH + 32]; savePath(p); FILE* f = g_quiet ? 0 : fopen(p, "rb"); if (!f) return; u32 v = 0; unsigned long long s = 0; int l = 0, a[NBE]; bool ok = fread(&v, 4, 1, f) == 1 && v == 0x33443936 && fread(&s, 8, 1, f) == 1 && fread(&l, 4, 1, f) == 1 && fread(a, 4, NBE, f) == NBE; fclose(f);
+  if (!ok) return; solved = s; if (l >= 0 && l < (int)PUZZLES.size()) level = l; for (int i = 0; i < NBE; i++) att[i] = std::max(0, std::min(100, a[i]));
+}
 static void drop() { sel = -1; aiming = dragging = false; put_ = Move(); }
 static void say(const std::string& s) { said = s; saidT = 0; }
 static void start(int l) { level = l; G.log = 0; G.begin(PUZZLES[l]); view = G.s; UNDO.clear(); SHOW.clear(); at = 0; SPOT.clear(); GHOSTS.clear(); hintS.clear(); say(PUZZLES[l].brief); bannerT = 0; judged = false; hot = -1; drop(); saveIt(); }
+static void visit(int b) { start(b * 3 + tierFor(att[b])); }      // the date they would go on with you right now
 static void enter() { stepT = 0; const Step& s = SHOW[at]; view = s.s; say(s.say); int k = s.snd; if (k == 1) { sfx(210, 70, .12f, .3f, W_TRI); sfx(1400, 500, .05f, .1f, W_NOISE); } else if (k == 2) sfx(330, 60, .3f, .22f, W_SAW); else if (k == 3) { sfx(620, 930, .12f, .14f, W_SINE); } else if (k == 6) sfx(440, 440, .18f, .12f, W_FM); else if (k == 8) { sfx(1900, 1700, .03f, .09f, W_TRI); sfx(1300, 1200, .03f, .05f, W_NOISE); } else if (k == 9) { sfx(1320, 1310, .5f, .12f, W_SINE); sfx(1980, 1960, .4f, .07f, W_SINE); } else { sfx(160, 90, .06f, .2f, W_TRI); sfx(900, 300, .03f, .06f, W_NOISE); } }
 static void commit(const Move& m) { UNDO.push_back(G.s); SHOW.clear(); judged = false; if (m.hand < 0) { sfx(1760, 1740, .9f, .12f, W_SINE); sfx(2640, 2630, .5f, .05f, W_SINE); } G.log = &SHOW; G.play(m); G.log = 0; at = 0; hintS.clear(); drop(); if (busy()) enter(); else view = G.s; }
 static void undo() { if (UNDO.empty()) return; G.s = UNDO.back(); UNDO.pop_back(); SHOW.clear(); at = 0; view = G.s; hintS.clear(); bannerT = 0; drop(); say("Taken back."); for (auto i = SPOT.begin(); i != SPOT.end();) { bool in = G.find(i->first) != 0; for (int h = 0; h < G.s.nh; h++) in |= G.s.hand[h].uid == i->first; if (in) ++i; else i = SPOT.erase(i); } sfx(500, 700, .05f, .12f, W_TRI); }
 static void hint() {
-  Solver v; v.limit = 600000; Move m; if (v.next(G, m)) { if (m.hand < 0) hintS = "Winnable: end the round."; else hintS = std::string("Winnable: play ") + CARD[G.s.hand[m.hand].def].name + "."; } else hintS = v.gaveUp ? "Too many possibilities to say." : "Lost from here. Undo or restart.";
+  Solver v; v.limit = 600000; Move m; if (v.next(G, m)) { if (m.hand < 0) hintS = "Winnable: end the round."; else { const Unit& u = G.s.hand[m.hand]; bool two = false; for (int i = 0; i < G.s.nh; i++) two |= G.s.hand[i].def == u.def && G.s.hand[i].str != u.str; hintS = std::string("Winnable: play ") + CARD[u.def].name + (two ? " " + std::to_string(u.str) : "") + "."; } } else hintS = v.gaveUp ? "Too many possibilities to say." : "Lost from here. Undo or restart.";
 }
 static int handAt(int uid) { for (int i = 0; i < G.s.nh; i++) if (G.s.hand[i].uid == uid) return i; return -1; }
 static float slotX(int i, int n) { return (i - (n - 1) * .5f) * STEP; }      // rows are always centered
@@ -52,11 +61,20 @@ static bool button(const Box& b, const char* s, bool on, float& lit, bool call =
   bool hv = on && (over(b) || (also && over(*also))); if (hv) anyHot = true; float to = hv ? (IN_.down ? .55f : 1.f) : call ? .5f + .4f * sinf(now_ * 4.5f) : 0; lit += (to - lit) * (1 - expf(-gdt * 14)); touch(b, lit); if (also) touch(*also, lit);
   inkC(b.x + b.w / 2, b.y + (b.h - 17) / 2 + (hv && IN_.down ? 2 : 0), s, on ? hv ? 0xFFFFFF : CREAM : 0x7A6C64, 1, on ? 256 : 170); if (hv && IN_.press) { sClick(); IN_.press = false; return true; } return false;
 }
+static std::string many(int card, int n) { return n == 1 ? std::string(CARD[card].name) : (n == 2 ? "both " : "all " + std::to_string(n) + " ") + CARD[card].name + "s"; }
 static std::string goalText(const Goal& g) {
-  if (g.what == G_CLEAR) { for (auto& k : PUZZLES[level].goals) if (k.what == G_KEEP) for (auto& t : PUZZLES[level].table) if (t.card == k.card && t.row < 2) return std::string("Clear their side, except ") + CARD[k.card].name; return "Clear their side of the table"; }
-  if (g.what == G_KEEP) return std::string("Keep ") + CARD[g.card].name + " alive"; if (g.what == G_TOTAL) return "Your cards add up to " + std::to_string(g.k) + " or more"; return std::string(CARD[g.card].name) + " ends at exactly " + std::to_string(g.k);
+  if (g.what == G_CLEAR) { for (auto& k : PUZZLES[level].goals) if (k.what == G_KEEP) for (auto& t : PUZZLES[level].table) if (t.card == k.card && t.row < 2) return Rules::had(PUZZLES[level], k.card) > 1 ? "Clear the rest of their side" : std::string("Clear their side, except ") + CARD[k.card].name; return "Clear their side of the table"; }
+  if (g.what == G_KEEP) return "Keep " + many(g.card, Rules::had(PUZZLES[level], g.card)) + " alive"; if (g.what == G_TOTAL) return "Your cards add up to " + std::to_string(g.k) + " or more"; return std::string(CARD[g.card].name) + " ends at exactly " + std::to_string(g.k);
 }
-static const char* WHOPIC(const char* who) { static const char* T[][2] = {{"GLORB", "who_glorb"}, {"VESPER", "who_vesper"}, {"MORTIVANE", "who_morty"}, {"STHENO", "who_stheno"}, {"CAPTAIN YTH", "who_yth"}, {"DIONAEA", "who_dionaea"}, {"DALE", "who_dale"}, {"ZIB", "who_zib"}, {"MOLOO", "who_moloo"}, {"BUBO", "who_bubo"}, {"OSSIRA", "who_ossira"}, {"SPINDLE", "who_spindle"}, {"CHESTER", "who_chester"}, {"ORGO", "who_orgo"}}; for (auto& t : T) if (!strcmp(t[0], who)) return t[1]; return ""; }
+static const char* WHOPIC(int puzzle) { return BEINGS[puzzle / 3].pic; }
+// everybody's face, small and round, for the beads
+static const Tex& faceOf(int b) {
+  static Tex T[NBE]; if (T[b].n) return T[b]; const Pic& s = art(BEINGS[b].pic); const int N = 72; Pic p; p.w = p.h = N; p.px.assign(N * N, 0); if (s.w < N) return T[b] = texOf(p);
+  for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { float d = hypotf(x + .5f - N / 2, y + .5f - N / 2), a = std::max(0.f, std::min(1.f, (N / 2 - d) / 5)), k = 1 - .5f * std::max(0.f, d / (N / 2) - .6f) / .4f, u = (x + .5f) * s.w / N - .5f, v = (y + .5f) * s.h / N - .5f; float c[3] = {}; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int X = std::max(0, std::min(s.w - 1, (int)floorf(u) + i)), Y = std::max(0, std::min(s.h - 1, (int)floorf(v) + j)); float w = (i ? u - floorf(u) : 1 - u + floorf(u)) * (j ? v - floorf(v) : 1 - v + floorf(v)); u32 q = s.px[Y * s.w + X]; for (int z = 0; z < 3; z++) c[z] += w * (q >> (16 - 8 * z) & 255); } p.px[y * N + x] = (u32)(a * 255) << 24 | (u32)(c[0] * k) << 16 | (u32)(c[1] * k) << 8 | (u32)(c[2] * k); }
+  return T[b] = texOf(p);
+}
+static Quad square(float x, float y, float r) { return {{x - r, x + r, x + r, x - r}, {y - r, y - r, y + r, y + r}}; }
+static const char* TIERN[3] = {"Hard to get", "Warming up", "Smitten"};
 
 // what a card says, on a slab next to it
 static void tip(const Unit& u, bool theirs, int row, const Quad& q, bool above, const std::vector<std::string>& ask) {
@@ -80,14 +98,17 @@ static void frameDates(float dt) {
   gdt = dt; now_ += dt; saidT += dt; frameNo++; anyHot = false; noClip(); const Puzzle& P = PUZZLES[level]; int key = IN_.key; room(now_);
   // what is happening
   if (busy()) { stepT += dt; float len = SHOW[at].hurt.empty() ? SHOW[at].snd == 2 ? .55f : SHOW[at].snd == 7 ? .45f : SHOW[at].snd == 9 ? .6f : SHOW[at].snd == 8 ? .5f : SHOW[at].snd == 4 ? .5f : .35f : .85f; if (IN_.press || key) { IN_.press = false; key = 0; while (busy()) { if (++at < SHOW.size()) enter(); } } else if (stepT > len && ++at < SHOW.size()) enter(); if (!busy()) view = G.s; }
-  if (!busy() && G.s.over && !judged) { judged = true; if (G.s.over > 0) { solved |= 1u << level; saveIt(); sMatch(); } else sBad(); }
-  bool still = !busy() && !G.s.over, ended = G.s.over && !busy(); if (ended) bannerT += dt; int hs = sel >= 0 ? handAt(sel) : -1; if (hs < 0) drop(); int goTo = -1; const float mx = (float)IN_.x, my = (float)IN_.y; static float LIT[8 + NBEAD];
+  if (!busy() && G.s.over && !judged) { judged = true; if (G.s.over > 0) { solved |= 1ull << level; att[level / 3] = std::max(att[level / 3], MARK[level % 3 + 1]); saveIt(); sMatch(); } else sBad(); }
+  bool still = !busy() && !G.s.over, ended = G.s.over && !busy(); if (ended) bannerT += dt; int hs = sel >= 0 ? handAt(sel) : -1; if (hs < 0) drop(); int goTo = -1; const float mx = (float)IN_.x, my = (float)IN_.y; static float LIT[8 + NBEAD + 3]; const int who = level / 3; int tipB = -1; bool tipH = false;
 
   // the board on the left: who it is and what they want
-  { const Pic& w = art(WHOPIC(P.who)); for (int j = 4; j < w.h - 4; j++) for (int i = 4; i < w.w - 4; i++) { int e = std::min(std::min(i, j), std::min(w.w - 1 - i, w.h - 1 - j)); dot(B_PHOTO.x + i, B_PHOTO.y + j, mixc(0, w.px[j * w.w + i] & 0xFFFFFF, e < 16 ? 90 + e * 8 : 218)); }
-    int x = B_PHOTO.x + B_PHOTO.w + 20, y = B_PHOTO.y + 6; for (auto& l : wrap(P.title, 142)) { ink(x, y, l.c_str(), HILITE); y += 25; } char t[64]; y = B_PHOTO.y + 68; sprintf(t, "Round %d of %d", view.round, P.rounds); ink(x, y, t, CREAM); for (int i = 0; i < P.rounds; i++) ball(x + 12.f + i * 27, y + 38.f, i < view.round ? 11.f : 5.f, i < view.round ? 256 : 110);
+  { const Pic& w = art(WHOPIC(level)); for (int j = 4; j < w.h - 4; j++) for (int i = 4; i < w.w - 4; i++) { int e = std::min(std::min(i, j), std::min(w.w - 1 - i, w.h - 1 - j)); dot(B_PHOTO.x + i, B_PHOTO.y + j, mixc(0, w.px[j * w.w + i] & 0xFFFFFF, e < 16 ? 90 + e * 8 : 218)); }
+    int x = B_PHOTO.x + B_PHOTO.w + 20, y = B_PHOTO.y + 6; auto tl = wrap(P.title, 142); if (tl.size() > 2) tooLong = true; for (auto& l : tl) { if (textW(l.c_str()) > 150) tooLong = true; ink(x, y, l.c_str(), HILITE); y += 25; } char t[64]; y = B_PHOTO.y + 68; sprintf(t, "Round %d of %d", view.round, P.rounds); ink(x, y, t, CREAM); for (int i = 0; i < P.rounds; i++) ball(x + 12.f + i * 27, y + 38.f, i < view.round ? 11.f : 5.f, i < view.round ? 256 : 110);
     y = B_PHOTO.y + B_PHOTO.h + 18; int k = textW(P.who, 2) > B_BOARD.w - 40 ? 1 : 2; inkC(B_BOARD.x + B_BOARD.w / 2, y + (k == 1 ? 8 : 0), P.who, CREAM, k); y += 50; Rules now = G; now.s = view;
-    for (auto& g : P.goals) { bool ok = now.goalMet(g); std::string s = goalText(g); if (g.what == G_TOTAL) s += " (now " + std::to_string(now.total()) + ")"; ball(B_BOARD.x + 32.f, y + 9.f, ok ? 10.f : 5.f, ok ? 256 : 110); for (auto& l : wrap(s, B_BOARD.w - 76)) { ink(B_BOARD.x + 52, y, l.c_str(), ok ? GOOD : CREAM); y += 24; } y += 8; } if (y > B_BOARD.y + B_BOARD.h - 8) tooLong = true; }
+    for (auto& g : P.goals) { bool ok = now.goalMet(g); std::string s = goalText(g); if (g.what == G_TOTAL) s += " (now " + std::to_string(now.total()) + ")"; ball(B_BOARD.x + 32.f, y + 9.f, ok ? 10.f : 5.f, ok ? 256 : 110); for (auto& l : wrap(s, B_BOARD.w - 76)) { ink(B_BOARD.x + 52, y, l.c_str(), ok ? GOOD : CREAM); y += 24; } y += 8; } if (y > B_BOARD.y + B_BOARD.h - 48) tooLong = true;
+    // how much they like you. Until the app is the one to say so, the hearts can be pressed
+    y = B_BOARD.y + B_BOARD.h - 44; char a[32]; sprintf(a, "Attraction %d%%", att[who]); ink(B_BOARD.x + 26, y + 4, a, CREAM); static Tex H_; if (!H_.n) H_ = texOf(art("heart_you")); int n = hearts(att[who]);
+    for (int k = 0; k < 3; k++) { Box b = {B_BOARD.x + 192 + k * 30, y - 6, 30, 34}; bool hv = sel < 0 && over(b); float& l = LIT[8 + NBEAD + k]; l += ((hv ? 1.f : 0.f) - l) * (1 - expf(-dt * 14)); if (hv) { anyHot = tipH = true; } float cx = b.x + 15.f, cy = b.y + 17.f, r = 16 + 2 * l; quad(H_, square(cx + 2, cy + 3, r), 130, 0, 0); quad(H_, square(cx, cy, r), 256, k < n ? 140 + (int)(40 * l) : 58 + (int)(40 * l)); if (hv && IN_.press) { IN_.press = false; sClick(); att[who] = k < n ? MARK[k] : MARK[k + 1]; goTo = who * 3 + tierFor(att[who]); } } }
 
   // pointing: what would happen if the mouse was clicked now
   bool ready = false; Move m; std::vector<int> pk; int ghostR = -1, ghostP = 0; const Unit su = hs >= 0 ? G.s.hand[hs] : Unit(); const Def* sd = hs >= 0 ? &CARD[su.def] : 0; int rowAt = -1; V2 tb = toTable(mx, my); if (my < HANDTOP || (sd && my < HANDTOP + 20)) for (int r = 0; r < 4; r++) if (fabsf(tb.y - ROWY[r]) < .77f && fabsf(tb.x) < LANE + .15f) rowAt = r;
@@ -138,7 +159,9 @@ static void frameDates(float dt) {
   else if (ready && still && (pk.empty() || m.pick >= 0)) { Rules t = G; t.log = 0; if (t.play(m)) for (auto& e : SPOT) { int id = e.first, a = -999, b = -999; if (Unit* q = G.find(id)) a = q->str; else if (id == su.uid && sd->kind == TALK) a = su.str; else continue; if (Unit* q = t.find(id)) b = q->str; if (a == b) continue; V2 c = mid(e.second.q); if (b == -999) badge(c.x, c.y + 20, "DIES", BAD); else badge(c.x, c.y + 20, (b > a ? "+" : "") + std::to_string(b - a), b > a ? GOOD : BAD); } }
 
   // which date, the bell and the small keys
-  for (int i = 0; i < (int)PUZZLES.size() && i < NBEAD; i++) { const Box& b = B_BEAD[i]; bool hv = over(b), done = solved >> i & 1, me = i == level; if (hv) anyHot = true; float& l = LIT[8 + i]; l += ((hv ? 1.f : me ? .8f : 0) - l) * (1 - expf(-dt * 14)); touch(b, l); char t[8]; sprintf(t, "%d", i + 1); inkC(b.x + b.w / 2, b.y + b.h / 2 - 9, t, me ? 0xFFFFFF : done ? GOOD : hv ? CREAM : SOFT); if (hv && IN_.press) { goTo = i; IN_.press = false; sClick(); } }
+  for (int i = 0; i < NBE && i < NBEAD; i++) {
+    const Box& b = B_BEAD[i]; bool hv = over(b), me = i == who; if (hv) { anyHot = true; if (!sd) tipB = i; } float& l = LIT[8 + i]; l += ((hv ? 1.f : me ? .8f : 0) - l) * (1 - expf(-dt * 14)); touch(b, l); float cx = b.x + b.w / 2.f, cy = b.y + b.h / 2.f; quad(faceOf(i), square(cx, cy, 17 + 2 * l), 256, me ? 150 : 84 + (int)(50 * l));
+    int won = (int)(solved >> i * 3 & 7), n = (won & 1) + (won >> 1 & 1) + (won >> 2); for (int k = 0; k < n; k++) ball(cx + (k - (n - 1) * .5f) * 11, cy + 18, 5); if (hv && IN_.press) { goTo = i * 3 + tierFor(att[i]); IN_.press = false; sClick(); } }
   bool bUndo = button(B_UNDO, "UNDO", !UNDO.empty(), LIT[0]) || key == 'Z', bAgain = button(B_AGAIN, "RESTART", true, LIT[1]) || key == 'R', bHint = button(B_STUCK, "STUCK?", still, LIT[2]) || (still && key == 'H'), bEnd = button(B_SIGN, "END ROUND", still, LIT[3], still && !G.s.plays, &B_BELL) || (still && key == VK_SPACE);
 
   // one line at the top: what just happened, or an answer
@@ -151,9 +174,13 @@ static void frameDates(float dt) {
     else if (overPile) { int h = 62 + left * 28, w = 372, x = WW - w - 14, y = (int)std::min(pq.y[0], pq.y[1]) - h - 22; slab(x, y, w, h); char t[48]; sprintf(t, P.draw ? "Next, %d a round:" : "These are never drawn:", P.draw); ink(x + 24, y + 18, t, SOFT); for (int i = 0; i < left; i++) { const Put& c = P.pile[view.pile + i]; ink(x + 24, y + 48 + i * 28, std::to_string(c.str).c_str(), CREAM); ink(x + 58, y + 48 + i * 28, CARD[c.card].name, KINDC[CARD[c.card].kind]); } }
   }
 
-  if (ended) { bool w = G.s.over > 0; float t = std::min(1.f, bannerT * 3.5f); t = t * (2 - t); rect(0, 0, WW, HH, 0x060308, (int)(70 * t)); const int bw = 860, bh = 254, x = (WW - bw) / 2, y = 812 + (int)(90 * (1 - t)), cx = WW / 2; slab(x, y, bw, bh, 0, 0, (int)(256 * t), "slab"); if (t > .9f) { const char* big = w ? "THAT WENT WELL" : "THAT WAS AWKWARD"; if (textW(big, 3) > bw - 50) tooLong = true; inkC(cx, y + 40, big, w ? GOOD : BAD, 3); inkC(cx, y + 118, w ? (std::string(P.who) + " would like to see you again.").c_str() : "Look at what happened, take it back, or start over.", CREAM);
+  // whose bead that is, and what the hearts are for
+  if (tipB >= 0) { const Box& b = B_BEAD[tipB]; const int t = tierFor(att[tipB]), w = 330, h = 116, x = B_BEAD[0].x - w - 14, y = b.y - 8; char a[64]; slab(x, y, w, h); ink(x + 22, y + 16, BEINGS[tipB].name, HILITE); sprintf(a, "Attraction %d%%: %s", att[tipB], TIERN[t]); ink(x + 22, y + 46, a, CREAM); if (textW(a) > w - 40) tooLong = true; bool dn = solved >> (tipB * 3 + t) & 1; std::string s = std::string(PUZZLES[tipB * 3 + t].title) + (dn ? ", done" : ""); ink(x + 22, y + 74, s.c_str(), dn ? GOOD : SOFT); if (textW(s.c_str()) > w - 40) tooLong = true; }
+  if (tipH) { auto L = wrap("The more they like you, the easier the date. Click a heart to try their other dates.", 380); int y = B_BOARD.y + B_BOARD.h - 62; slab(B_BOARD.x + B_BOARD.w + 12, y, 420, 36 + (int)L.size() * 25); for (size_t i = 0; i < L.size(); i++) ink(B_BOARD.x + B_BOARD.w + 34, y + 20 + (int)i * 25, L[i].c_str(), CREAM); }
+
+  if (ended) { bool w = G.s.over > 0; float t = std::min(1.f, bannerT * 3.5f); t = t * (2 - t); rect(0, 0, WW, HH, 0x060308, (int)(70 * t)); const int bw = 860, bh = 254, x = (WW - bw) / 2, y = 812 + (int)(90 * (1 - t)), cx = WW / 2; slab(x, y, bw, bh, 0, 0, (int)(256 * t), "slab"); if (t > .9f) { const char* big = w ? "THAT WENT WELL" : "THAT WAS AWKWARD"; if (textW(big, 3) > bw - 50) tooLong = true; inkC(cx, y + 40, big, w ? GOOD : BAD, 3); inkC(cx, y + 118, w ? (std::string(P.who) + (level % 3 == 2 ? " can't get enough of you." : " likes you more now. The next date is easier.")).c_str() : "Look at what happened, take it back, or start over.", CREAM);
       auto key_ = [&](int kx, const char* s, u32 c) { Box b = {kx, y + 172, 230, 56}; bool hv = over(b); if (hv) anyHot = true; slab(b.x, b.y, b.w, b.h, c, hv ? 250 : 190); inkC(b.x + b.w / 2, b.y + 19, s, hv ? 0xFFFFFF : CREAM); if (hv && IN_.press) { sClick(); IN_.press = false; return true; } return false; };
-      if (w) { if (level + 1 < (int)PUZZLES.size()) { if (key_(cx - 115, "NEXT DATE", 0x3E8A40) || (bannerT > .5f && key == VK_RETURN)) goTo = level + 1; } else inkC(cx, y + 190, "That was the last one for now.", SOFT); } else { if (key_(cx - 246, "UNDO", 0x2F7A82)) bUndo = true; if (key_(cx + 16, "RESTART", 0x9A4030)) bAgain = true; } } }
+      if (w) { int nb = (who + 1) % NBE; bool again = level % 3 < 2, ret = bannerT > .5f && key == VK_RETURN; if (again) { if (key_(cx - 246, "SEE AGAIN", 0x3E8A40) || ret) goTo = who * 3 + tierFor(att[who]); if (key_(cx + 16, "SOMEONE ELSE", 0x2F7A82)) goTo = nb * 3 + tierFor(att[nb]); } else if (key_(cx - 115, "SOMEONE ELSE", 0x3E8A40) || ret) goTo = nb * 3 + tierFor(att[nb]); } else { if (key_(cx - 246, "UNDO", 0x2F7A82)) bUndo = true; if (key_(cx + 16, "RESTART", 0x9A4030)) bAgain = true; } } }
 
   // the mouse: click or drag a card, click a place in a row, click a target
   if (still && IN_.press && goTo < 0) {

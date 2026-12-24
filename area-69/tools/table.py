@@ -17,7 +17,7 @@ def ray(x, y, z=0.): v = RR * (x - SW / 2) / FOC + UU * (SH / 2 - y) / FOC - NN;
 ROWS = (2.4, .87, -.87, -2.4); CARDH = FH / FW; STEP = 1.07; LANE = 4.95
 # places on the screen: x, y, w, h
 BOARD = (24, 150, 316, 372); PHOTO = (46, 172, 118, 118); BELL = (1668, 458, 190, 150); SIGN = (1656, 622, 214, 50)
-UNDO = (1656, 262, 214, 50); AGAIN = (1656, 320, 214, 50); STUCK = (1656, 378, 214, 50); BEADS = [(1650 + 45 * (i % 5), 122 + 45 * (i // 5), 42, 42) for i in range(15)]; PILE = (6.0, -2.6)
+UNDO = (1656, 262, 214, 50); AGAIN = (1656, 320, 214, 50); STUCK = (1656, 378, 214, 50); BEADS = [(1632 + 45 * (i % 6), 122 + 45 * (i // 6), 42, 42) for i in range(18)]; PILE = (6.0, -2.6)
 
 def upright(o, x, y, z=0, s=1, turn=0): o.matrix_world = At(x, y, z) @ Rot(turn, 'Z') @ Rot(90, 'X') @ Matrix.Scale(s, 4); return o
 def facing(o, box, wide, cy, z=.15, tilt=0):          # turned to the camera, so that `wide` clay units fill the box. cy = middle of the thing in the clay
@@ -145,7 +145,7 @@ def scene():
     lamp((.3, .9, 8.6), (1, .8, .56), 2900, .5, LAMPS, 'SPOT', (0, -.35, 0), spot_size=math.radians(82), spot_blend=1.0); lamp((9, -9, 7), (.4, .58, 1), 480, 3, LAMPS, 'AREA', (2, 0, 0)); lamp((-6, 9.5, 1), (.35, .6, .55), 260, 1, LAMPS); lamp((5, 9, 2), (.8, .35, .2), 200, 1, LAMPS); lamp((0, 4.6, 3.2), (1, .7, .5), 90, .6, LAMPS)
     for b in (UNDO, AGAIN, STUCK, SIGN, BELL, *BEADS): c = ray(b[0] + b[2] / 2, b[1] + b[3] / 2, .2)[0]; t = c + NN * 1.1; lamp(t, (1, .74, .4), 5 if b[2] < 60 else 16, .1, TOUCH, 'SPOT', c, spot_size=math.radians(44 if b[2] < 60 else 84), spot_blend=.8)
     bg = next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND'); s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.image_settings.color_mode = 'RGB'
-    box = (1628, 104, 1900, 262) if 'beads' in WANT else None      # -- scene beads: only the corner with the date buttons, put into the pictures that are there
+    box = (1618, 104, 1912, 262) if 'beads' in WANT else None      # -- scene beads: only the corner with the date buttons, put into the pictures that are there
     if box: s.render.use_border = True; s.render.use_crop_to_border = False; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = box[0] / SW, box[2] / SW, 1 - box[3] / SH, 1 - box[1] / SH
     def go(n, *on):                                    # with names after the --, only those passes: -- scene fire touch white
         if box and n == 'white': return
@@ -179,7 +179,7 @@ def pack():
         a = get('ui_' + n, h); rgb = a[..., :3] * a[..., 3:]; f = a[..., 3:].copy()            # color bled past the edge, so the JPEG has no dark rim
         for r in (1, 2, 4, 8): s_, f_ = soft(rgb, r), soft(f, r); rgb = np.where(a[..., 3:] > .98, a[..., :3], s_ / np.maximum(f_, 1e-3) * np.minimum(f_ * 50, 1)) if r == 8 else rgb
         jpg(n, rgb, 93); jpg(n + '_a', a[..., 3], 92)
-    for n in ('glorb', 'vesper', 'morty', 'stheno', 'yth', 'dionaea', 'dale', 'zib', 'moloo', 'bubo', 'ossira', 'spindle', 'chester', 'orgo'):
+    for n in ('glorb', 'vesper', 'morty', 'stheno', 'yth', 'dionaea', 'dale', 'zib', 'moloo', 'bubo', 'ossira', 'spindle', 'chester', 'orgo', 'ophan', 'tktk', 'obb', 'dibdab'):
         a = load(os.path.join(RAW, n + '_idle.png')); ys, xs = np.where(a[..., 3] > .5); w = int((xs.max() - xs.min()) * .86); cx = (xs.min() + xs.max()) // 2; y0 = max(0, ys.min() - w // 14); x0 = max(0, min(a.shape[1] - w, cx - w // 2)); a = a[y0:y0 + w, x0:x0 + w]; h, w = a.shape[:2]; N = PHOTO[2]; iy, ix = (np.arange(N * 4) * h // (N * 4)), (np.arange(N * 4) * w // (N * 4)); a = a[iy][:, ix].reshape(N, 4, N, 4, 4).mean((1, 3)); y, x = np.mgrid[-1:1:N * 1j, -1:1:N * 1j]; bg = np.array((.20, .13, .16)) * np.clip(1.3 - np.hypot(x, y), .25, 1)[..., None]; jpg('who_' + n, bg * (1 - a[..., 3:]) + a[..., :3] * a[..., 3:], 93)
     at = 8 + 32 * len(items); head = b'A69J' + struct.pack('<I', len(items)); body = b''
     for n, d in items: head += struct.pack('<24sII', n.encode(), at + len(body), len(d)); body += d
