@@ -48,21 +48,40 @@ Undo takes back one whole step, waiting included. Undo and the camera are not ac
 
 What holds until a tool, item, effect or equip changes it (rule 4).
 
-1. One push moves a thing one tile.
-2. Every face of a thing is its own surface: ground, metal, liquid, spikes or something else. [yes] Not every face is ground.
-   The face you touch decides what happens, no matter what the rest of the thing is made of.
-3. Gravity belongs to each thing, not to the place. Everything, you included, is one of two kinds, and it shows on the thing itself.
-   - **Free**: every heavy face holds it, whichever way it points. Rock, the top of a case, hard light and gravity panels that are on.
-   - **Tied** [yes]: it has one direction that is down, like a magnet pulled to one side. Only faces against that pull hold it.
-   [yes] Cargo can be tied while you are free. A level can also tie everything, you included.
-4. Whatever isn't held moves in a straight line until something stops or catches it: free things drift on, tied things fall
-   their own way. If nothing is in the way it's gone.
-5. Going over an edge: a free thing goes round the corner, and cargo turns with it. A tied thing falls.
-6. Cargo is solid. It blocks you, other cargo and light, and you can stand on it.
-7. Light goes straight until something solid stops it or a mirror turns it.
-8. What you set loose comes to rest before the next step. See the order of a time step above.
-9. He pushes one thing at a time, never pulls, never climbs a step, can't walk on bare metal and only jumps where nothing
-   holds him.
+"Now" marks what src/sim.h does today, "new" what would have to be built.
+
+**Physics: how the world works, for everything in it**
+
+1. **Solid.** Two things can't be in the same tile. (now)
+2. **Faces.** Every face is its own surface, and the face you touch decides what happens. [yes] Not every face is ground. (new:
+   today a whole tile is one material)
+3. **Holding.** Ground holds what's on it: rock, the top of a case, hard light and gravity panels that are on. Metal, houses and
+   empty space don't. (now)
+4. **Gravity** belongs to each thing. **Free** is the default: ground holds it on any side. **Tied** [yes]: it has one direction that
+   is down, and only ground on that side holds it. (free now, tied new)
+5. **Drifting.** A free thing that is pushed and not held keeps going straight until it passes over ground, which catches it, or hits
+   something, which it lands on. (now)
+6. **At rest stays at rest.** If the ground under a free thing goes away it hangs there until something moves it. A tied thing falls
+   at once. (free now, tied new)
+7. **Edges.** A free thing goes round the corner and turns with it. A tied thing falls. (free now, tied new)
+8. **Lost.** What leaves the level is gone until undo or reset. (now)
+9. **Light** goes straight. Anything solid stops it, you included. Mirrors turn it, pink glass splits it. (now)
+10. **Switches.** Eyes want light, plates want anything standing on them. A color is on when all its eyes and plates are satisfied. (now)
+
+**Behavior: what he can do without tools**
+
+1. Walk one tile, on any ground, round any edge. (now)
+2. Push one thing one tile, and step after it. (now)
+3. Jump straight up, only where nothing holds him. (now)
+4. Wait. (new)
+5. He can't: pull, push two things in a row, climb a step, turn a thing on the spot, jump off ground, walk on metal or liquid.
+6. On metal he drifts, by the same rule as cargo. (now)
+7. A move that's blocked does nothing and takes no time. (now)
+
+**Open**
+
+- Does a thing standing on a case ride along when the case moves? Today it doesn't: the case slides out and the thing hangs there.
+  Proposed: it rides along, because ground holds. The 43 levels would have to be solved again to check them.
 
 ### The blocks [?]
 
