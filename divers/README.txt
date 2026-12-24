@@ -80,7 +80,8 @@ Pulling while tumbling means line twists and a penalty.
 The camera is mounted on his back and rolls and pitches with him; it swings upright again once the canopy is out.
 It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
-you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. You can see it fly.
+you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
+then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly.
 Under the canopy an arrow at the edge of the screen shows which way to turn when the next gate or the target is out of sight.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
