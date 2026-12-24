@@ -49,7 +49,8 @@ exactly one of them. [?] What each one does:
 1. **Step stool** - carry it, put it down, climb one step. It's a thing on the ground, so it can also block, bridge or get lost.
 2. **Turntable** - turn a case on the spot. Mirrors, pipes, dice and "this side up" all change.
 3. **Strong arms** - push two in a row. Later three.
-4. **Walking sticks** - keep your feet on bare metal. Cargo still drifts.
+4. **Walking sticks** - [yes] walk through lava, acid and other liquids. [?] They work like stilts: you stand one cell higher, so you
+   can't push what's on the ground, and you can't go round an edge on them. (Keeping your feet on bare metal moves to magnet boots.)
 5. **Long jump** - leap a gap of one or two cells from heavy floor.
 6. **Ladder** - climb two or three steps, or lay it flat as a bridge. You have to go back and pick it up.
 7. **Grapple hook** - reel yourself to something heavy, or reel something light to you. The first way to pull, so it comes late.
@@ -64,6 +65,17 @@ Rules for them [?]:
 - The solver runs every level with every pair, so a tool that breaks a level is found before anybody plays it.
 - One upgrade per planet, from its last customer. The next planets are built with it in mind.
 - These replace the old "samples" idea. Its spring and magnet boots can come back as extra upgrades.
+
+## Liquids
+
+[yes] Lava, acid and other liquids you can't walk through without the walking sticks. [?] Each one treats cargo differently:
+
+- **Lava** - burns up parcels. A sample case sinks and cools into a stepping stone, so it costs you the case.
+- **Acid** - eats metal and leaves everything else alone. Push a metal case in and it's gone, which is sometimes what you want.
+- **Water** - cases float on it and a current carries them along, round edges too.
+- **Goo** - whatever goes in stays stuck until something pushes it from behind.
+
+They cling to every side of a rock, so a river can run right round it. Lava also glows, and lasers pass over all of them.
 
 ## The path
 
