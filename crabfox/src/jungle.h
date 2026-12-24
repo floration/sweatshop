@@ -147,10 +147,11 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
                 for (int q = 0; q < 4; q++) ellip(o, xfAt(p + V(cosf(rot) * q * .2f, .18f + q * .07f, sinf(rot) * q * .2f)), V(0, 0, 0), V(.34f - q * .07f, .2f - q * .03f, .34f - q * .07f), 7, 3, V(1, .8f, .62f) * (q & 1 ? .9f : 1.0f), V(.85f, .6f, .45f));
             } } });
         jEach(L, 9, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .15f) continue; float x = sd * (26 + jr(k, sd, 2) * 10);
-            jPalm(o, V(x, hf(x, z - scroll) - .3f, z + jr(k, sd, 3) * 5), 14 + jr(k, sd, 4) * 6, .3f + jr(k, sd, 5) * .2f, (sd > 0 ? PI : 0) + (jr(k, sd, 6) - .5f) * .8f, time, (u32)(k * 7 + sd + 50)); } });
+            float hr = jr(k, sd, 4), h = hr < .3f ? 7 + hr * 13 : hr < .75f ? 12 + (hr - .3f) * 15 : 20 + (hr - .75f) * 28;   // goochie: varied heights: stubby young ones, middling ones, a few that tower
+            jPalm(o, V(x, hf(x, z - scroll) - .3f, z + jr(k, sd, 3) * 5), h, (.3f + jr(k, sd, 5) * .2f) * tmin(1.0f, 17 / h), (sd > 0 ? PI : 0) + (jr(k, sd, 6) - .5f) * .8f, time, (u32)(k * 7 + sd + 50)); } });
         // goochie: no tall round-topped trees here, a palm grove up the hills instead, leaning every which way
         jEach(L, 13, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) for (int j = 0; j < 2; j++) { int q = sd * (j + 2); float x = sd * (42 + j * 24 + jr(k, q, 7) * 22), zz = z + (jr(k, q, 8) - .5f) * 10;
-            jPalm(o, V(x, hf(x, zz - scroll) - .4f, zz), 15 + jr(k, q, 9) * 10, .12f + jr(k, q, 10) * .3f, jr(k, q, 11) * 6.28f, time, (u32)(k * 11 + q + 90)); } });
+            jPalm(o, V(x, hf(x, zz - scroll) - .4f, zz), 9 + jr(k, q, 9) * jr(k, q, 12) * 12 + jr(k, q, 9) * 14, .12f + jr(k, q, 10) * .3f, jr(k, q, 11) * 6.28f, time, (u32)(k * 11 + q + 90)); } });
         jEach(L, 110, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * 23;   // a hut on stilts out over the shallows
             for (int i = 0; i < 4; i++) limb(o, JI, V(x + (i & 1 ? 2.2f : -2.2f), SY - 1.5f, z + (i & 2 ? 2.2f : -2.2f)), V(x + (i & 1 ? 2.2f : -2.2f), SY + 3.2f, z + (i & 2 ? 2.2f : -2.2f)), .18f, .18f, V(.42f, .3f, .2f));
             box(o, JI, V(x, SY + 3.3f, z), V(3.2f, .2f, 3.2f), V(.55f, .4f, .26f)); box(o, JI, V(x, SY + 5, z), V(2.3f, 1.6f, 2.3f), V(.72f, .56f, .34f));
