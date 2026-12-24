@@ -51,7 +51,7 @@ static const Stop STOPS[ND] = {
     // the doors of Doorstep
     { 0, "Front Lawn", "Old Mr. Near", "a postcard from next door", "My first mail in years! And it came all that way." },
     { 0, "Over the Edge", "Professor Brink", "a parachute", "Not that I need one. Rock never lets go." },
-    { 0, "Mind the Gap", "Miss Bridges", "a plank", "Until now I used other people's suitcases." },
+    { 0, "Mind the Gap", "Miss Bridges", "a plank", "Until now I used other people's crates." },
     { 0, "Step Up", "Mr. Ledger", "a stepladder", "You came up here on WHAT?" },
     { 0, "The Ditch", "Digby Trench", "rubber boots", "Everybody walks past it. You climbed right in." },
     { 0, "Double Wide", "The Broads", "a very long rug", "It almost reaches." },

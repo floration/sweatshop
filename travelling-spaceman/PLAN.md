@@ -155,7 +155,7 @@ Whatever isn't listed works like the plain case. A level uses blocks with one or
 
 **1. Material** - how it moves, and what it leaves in a liquid
 
-- **Wood** - the plain case. One push, one tile. Lava turns it to ground, water floats it, acid eats it.
+- **Wood** - [yes] the plain case, a wooden crate. One push, one tile. Lava turns it to ground, water floats it, acid eats it.
 - **Stone** - too heavy to push without strong arms. Sinks in lava and water, both turn to ground there. Acid eats it.
 - **Metal** - its faces are metal: you can walk on it, cargo on top slides. Carries current to metal it touches. Sinks in lava and
   water and leaves a metal tile. Acid eats it.

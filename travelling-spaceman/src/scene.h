@@ -4,6 +4,7 @@
 #include <algorithm>
 
 enum { K_TERRAIN, K_PLAIN, K_GLOW, K_GLASS, K_DOOR, K_PANEL, K_PAD, K_LIGHT, K_CARPET, K_VISOR, K_MIRROR, K_BEAM, K_MAT, K_CRATE, K_FIG, K_RING, K_ROOF, K_WALL };
+static const vec3 WOOD = { 0.80f, 0.53f, 0.27f };   // what cases are made of, unless something else is said
 struct Look { vec3 rock, chalk, sa, sb, sc; };
 static const Look LOOKS[NREG] = {
     { V(0.80f, 0.40f, 0.24f), V(0.96f, 0.66f, 0.42f), V(0.030f, 0.022f, 0.085f), V(0.085f, 0.035f, 0.110f), V(0.42f, 0.13f, 0.27f) },
@@ -140,8 +141,16 @@ struct Scene {
         if (map) return; const float a = time * 0.05f + 2.4f; const vec3 q = L.pos(pcell(L, 4, 4, 4)) + V(cosf(a) * 19, sinf(a * 0.7f) * 9, sinf(a) * 19); const Aff M = mul(T, mul(moveTo(q), spinY(time * 0.1f))); auto moon = [&](const Aff& A, float x, float y, float z, vec3 c) { draw(g_mesh[M_BALL], scaled(A, x, y, z), c, 0, K_PLAIN, V(0, 0, 0), false, false); };
         moon(M, 2.6f, 2.6f, 2.6f, V(0.80f, 0.76f, 0.72f)); for (int k = 0; k < 7; k++) { const vec3 d = norm(V(cosf(k * 2.4f), sinf(k * 1.7f) * 0.8f, sinf(k * 2.4f))); const float r = 0.35f + 0.13f * (k % 4); moon(mul(M, frame(d * 1.24f, d, norm(cross(d, V(0.3f, 0.9f, 0.2f))))), r * 1.6f, 0.16f, r * 1.6f, V(0.62f, 0.58f, 0.58f)); }
     }
+    // a wooden crate, s wide: planks, a frame of twelve beams in front of them, and a brace across each of its four sides. C: its middle
+    void crate(const Aff& C, float s, vec3 c) {
+        const float w = 0.15f * s, r = (s - w) * 0.5f; const vec3 grain = c * 0.42f, fr = c * 0.80f; draw(g_mesh[M_BOX], scaled(C, s * 0.90f, s * 0.90f, s * 0.90f), c, 0, K_CRATE, grain);
+        // the corners belong to the upright beams, the others fit in between: nothing lies in the same place twice
+        auto beam = [&](vec3 o, vec3 y, vec3 z, float l, float a, float b, int n) { draw(g_mesh[M_SBOX], scaled(mul(C, frame(o, y, z)), a, l, b), fr * (0.92f + 0.05f * (n * 7 % 4)), 1, K_CRATE, grain * 0.85f); };
+        for (int q = 0; q < 4; q++) { const float a = q & 1 ? r : -r, b = q & 2 ? r : -r; beam(V(a, 0, b), V(0, 1, 0), V(0, 0, 1), s, w, w, q); beam(V(0, a, b), V(1, 0, 0), V(0, 0, 1), s - 2 * w, w, w, q + 1); beam(V(a, b, 0), V(0, 0, 1), V(0, 1, 0), s - 2 * w, w, w, q + 2); }
+        for (int q = 0; q < 4; q++) { const Aff F = spinY(q * PI / 2); const vec3 n = F.z; beam(n * (s * 0.455f), norm(F.x + F.y), n, (s - 2 * w) * 1.40f, w * 0.85f, s * 0.05f, q); }
+    }
     void item(const Aff& M, const Item& m, float fadeK = 1) { // M: middle of its cell, turned with it. The plate leans in the island's own directions
-        const float s = 0.84f * fadeK; const vec3 brass = V(0.98f, 0.72f, 0.28f); if (m.k == I_CRATE) { const vec3 u = dirv(m.u), a = dirv((m.u + 2) % 6); Aff C = mul(M, frame(V(0, 0, 0), u, a)); draw(g_mesh[M_SBOX], scaled(shift(C, 0, -0.07f, 0), s, s, s), V(0.62f, 0.27f, 0.16f), 0, K_CRATE, V(0.26f, 0.13f, 0.10f)); part(M_CYL, mul(shift(C, 0, -0.07f + s * 0.53f, 0), mul(spinX(0), scaleBy(1, 1, 1))), 0.07f * fadeK, 0.04f, 0.26f * fadeK, V(0.16f, 0.10f, 0.10f), 0.3f); return; }
+        const float s = 0.84f * fadeK; const vec3 brass = V(0.98f, 0.72f, 0.28f); if (m.k == I_CRATE) { const vec3 u = dirv(m.u), a = dirv((m.u + 2) % 6); crate(shift(mul(M, frame(V(0, 0, 0), u, a)), 0, -0.07f, 0), s, WOOD); return; }
         int a, b; planeDirs(m.pl, a, b); const vec3 A = dirv(a), B = dirv(b), n = norm(A + B), c = norm(cross(A, B)), t = cross(c, n); const vec3 col = m.k == I_MIRROR ? V(0.20f, 0.42f, 0.66f) : V(0.86f, 0.40f, 0.56f); const vec3 o = dirv(m.u) * -0.07f; const Aff C = shift(M, o.x, o.y, o.z);
         for (int ax = 0; ax < 3; ax++) for (int q = 0; q < 4; q++) { float p[3], z[3]; p[ax] = 0; p[(ax + 1) % 3] = (q & 1 ? 0.5f : -0.5f) * (s - 0.07f); p[(ax + 2) % 3] = (q & 2 ? 0.5f : -0.5f) * (s - 0.07f); z[ax] = s; z[(ax + 1) % 3] = z[(ax + 2) % 3] = 0.075f; draw(g_mesh[M_SBOX], scaled(shift(C, p[0], p[1], p[2]), z[0], z[1], z[2]), col, 0.3f, K_PLAIN); }
         for (int q = 0; q < 8; q++) part(M_BALL, shift(C, (q & 1 ? 0.5f : -0.5f) * (s - 0.07f), (q & 2 ? 0.5f : -0.5f) * (s - 0.07f), (q & 4 ? 0.5f : -0.5f) * (s - 0.07f)), 0.13f * fadeK, 0.13f * fadeK, 0.13f * fadeK, brass, 0.6f);

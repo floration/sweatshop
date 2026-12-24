@@ -49,12 +49,12 @@ struct LabMode {
     static Quat slerp(Quat a, Quat b, float t) { float c = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z; if (c < 0) { c = -c; b = { -b.w, -b.x, -b.y, -b.z }; } float p = 1 - t, q = t; if (c < 0.9995f) { const float o = acosf(c), s = sinf(o); p = sinf(p * o) / s; q = sinf(q * o) / s; } Quat r = { a.w * p + b.w * q, a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q }; const float l = sqrtf(r.w * r.w + r.x * r.x + r.y * r.y + r.z * r.z); return { r.w / l, r.x / l, r.y / l, r.z / l }; }
     static Quat turnOf(const LBody& b) { return quat(dirv(b.ox), dirv(b.oy), cross(dirv(b.ox), dirv(b.oy))); }
     void surface(Scene& sc, int g, const Aff& A, vec3 tint, int dir = 0, float on = 0) { sc.draw(g_mesh[M_BOX], A, tint, 0, 18, V((float)g, (float)dir, on)); }
-    void crate(Scene& sc, const Aff& C, float s, vec3 c) { sc.draw(g_mesh[M_SBOX], Scene::scaled(C, s, s, s), c, 0, K_CRATE, c * 0.45f); }
+    void crate(Scene& sc, const Aff& C, float s, vec3 c) { sc.crate(C, s, c); }
     // one block. C: its middle, turned with it. q: which of its tiles, for the long ones
     void block(Scene& sc, int k, const Aff& C, float s, float spin) {
-        const vec3 brass = V(0.98f, 0.72f, 0.28f), wood = V(0.62f, 0.27f, 0.16f), iron = V(0.55f, 0.60f, 0.66f); auto body = [&](vec3 c, float gloss, int mesh = M_RBOX, bool blend = false) { sc.draw(g_mesh[mesh], Scene::scaled(C, s, s, s), c, gloss, 19, V((float)k, 0, 0), blend); };
+        const vec3 brass = V(0.98f, 0.72f, 0.28f), iron = V(0.55f, 0.60f, 0.66f); auto body = [&](vec3 c, float gloss, int mesh = M_RBOX, bool blend = false) { sc.draw(g_mesh[mesh], Scene::scaled(C, s, s, s), c, gloss, 19, V((float)k, 0, 0), blend); };
         switch (k) {
-        case B_WOOD: crate(sc, C, s, wood); break;
+        case B_WOOD: crate(sc, C, s, WOOD); break;
         case B_PACKAGE: body(V(0.80f, 0.60f, 0.38f), 0, M_SBOX); break;
         case B_STONE: body(V(0.50f, 0.48f, 0.52f), 0); for (int i = 0; i < 4; i++) sc.part(M_BALL, Scene::shift(C, (i & 1 ? 0.27f : -0.25f) * s, (i & 2 ? 0.22f : -0.24f) * s, (i % 3 - 1) * 0.30f * s), 0.44f * s, 0.46f * s, 0.44f * s, V(0.47f, 0.45f, 0.49f)); break;
         case B_IRON: body(iron, 0.7f, M_SBOX); for (int i = 0; i < 8; i++) sc.part(M_BALL, Scene::shift(C, (i & 1 ? 0.47f : -0.47f) * s * 0.92f, (i & 2 ? 0.47f : -0.47f) * s * 0.92f, (i & 4 ? 0.47f : -0.47f) * s * 0.92f), 0.16f * s, 0.16f * s, 0.16f * s, V(0.40f, 0.44f, 0.50f), 0.7f); break;

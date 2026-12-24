@@ -40,7 +40,7 @@ WHAT YOU MEET
                    solid. You drift into them and cargo stops at them, but they hold nothing.
                    Once the mail is there the windows light up and the chimney smokes
   Mailboxes        the flag is up until that door has got its mail
-  Cases            push them, fill grooves with them, stand on them, block light with them
+  Wooden cases     push them, fill grooves with them, stand on them, block light with them
   Mirrors          turn a beam. They roll over when they go round an edge, so the angle changes
   Pink glass       splits a beam in two
   Lasers and eyes  an eye that sees light switches on everything of its color. You block light too
