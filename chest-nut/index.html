@@ -22,7 +22,7 @@ body {
   min-width: 1280px;
   font: calc(24px * var(--k))/calc(4px + 24px * var(--z)) Game, Georgia, serif; letter-spacing: var(--ls);
   background: #161314 var(--t_slab); color: var(--cream);
-  display: flex; flex-direction: column; overflow: hidden;
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
 }
 /* the 720p button: a box in the middle of the window, black around it (setFrame in game.js). isolation keeps the frames above the body's background */
 html.framed { overflow: auto; background: #000000; }
@@ -88,6 +88,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #field, #ground { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #count { position: absolute; left: calc(var(--den, 0px) + 14px); top: 8px; pointer-events: none; text-shadow: 2px 2px 0 #000000, -1px 0 0 #000000, 0 -1px 0 #000000; }
 #count b { display: block; font-weight: 400; font-size: calc(64px * var(--k)); line-height: 60px; }
+#place { display: block; font-style: normal; font-size: calc(18px * var(--k)); line-height: 16px; color: var(--gold); }
 #acts { position: absolute; right: calc(var(--shaft, 76px) + 22px); top: 12px; }
 #floor { position: absolute; left: calc(var(--den, 0px) + 6px); right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
@@ -342,6 +343,72 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev [data-page=post] .pick { grid-template-columns: 96px 1fr; margin: 2px 0; }
 #dev select { min-width: 0; font: inherit; padding: 2px 4px; color: #edf5f4; background: #303842; border: 1px solid #5b6073; }
 
+/* the World and Loot tabs */
+#dev.slim { width: 392px; }
+#dev .field { flex: none; grid-template-columns: 84px 1fr; }
+#dev input[type=text], #dev input[type=number] { min-width: 0; width: 100%; font: inherit; padding: 4px 6px; color: #edf5f4; background: #161314; border: 1px solid #5b6073; user-select: text; -webkit-user-select: text; }
+#dev [data-page=world] { --big: 1; }
+#dev [data-page=world] h4 { display: flex; align-items: center; gap: 8px; }
+#dev [data-page=world] h4 button { padding: 1px 8px; font-size: 12px; }
+#dev [data-page=world] .racks button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
+#dev .loot { display: grid; grid-template-columns: 190px 1fr; gap: 12px; min-height: 0; flex: 0 1 auto; }
+#dev .loot .list { min-height: 0; }
+#dev .side button { flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 6px; background: #2b2223; text-align: left; }
+#dev .side button:hover { background: #453624; }
+#dev .side span { min-width: 0; }
+#dev .side small { display: block; font-size: 12px; line-height: 15px; color: #abb0be; overflow: hidden; text-overflow: ellipsis; }
+#dev .main { gap: 14px; padding-right: 6px; }
+#dev .main section { display: flex; flex-direction: column; gap: 5px; }
+#dev .main h4 { margin: 0; }
+#dev .main .row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 0 0 6px; background: #2b2223; }
+#dev .main .row > :nth-last-child(4) { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dev .main .row > button:nth-last-child(4) { background: none; text-decoration: underline; padding: 5px 0; }
+#dev .main .row img { flex: none; width: 28px; height: 28px; object-fit: contain; }
+#dev .main .row input { flex: none; width: 70px; }
+#dev .main .row output { flex: none; width: 46px; }
+#dev .main .caps select { flex: 1; }
+#dev .times span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+#dev .times input { width: 54px; }
+#dev .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 3px; }
+#dev .goods button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 4px 2px; white-space: normal; background: #2b2223; text-align: center; }
+#dev .goods button:hover { background: #453624; }
+#dev .goods button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
+#dev .goods img { max-width: 64px; max-height: 64px; min-height: 32px; object-fit: contain; }
+#dev .goods small { font-size: 12px; line-height: 14px; color: #ced4da; }
+#dev .goods p { grid-column: 1 / -1; }
+
+/* the world map: a sheet in the window frame over everything else, atlas.js */
+#atlas { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; }
+#atlasVeil { position: absolute; inset: 0; background: #000000; opacity: .6; }
+#chart { position: relative; isolation: isolate; width: 820px; height: min(540px, 100% - 64px); }
+#chart::before { content: ''; position: absolute; inset: -22px; z-index: -2; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; box-shadow: 0 0 40px #000000; }
+#atlasPaper { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+#roads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#roads line { stroke-linecap: round; }
+#roads .bed { stroke: #161314; stroke-width: 8; }
+#roads .line { stroke: #878ba3; stroke-width: 2.5; }
+#roads .next.line { stroke: #765d5f; }
+#roads .dark.line { stroke: #4b3b40; }
+#places button { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; color: #edf5f4; text-shadow: 0 2px 0 #000000, 0 -2px 0 #000000, 2px 0 0 #000000, -2px 0 0 #000000, 1px 1px 0 #000000, -1px 1px 0 #000000, 1px -1px 0 #000000, -1px -1px 0 #000000, 0 3px 3px #000000; }
+#places button::before { display: none; }
+#places button:hover, #places button:active { padding: 0; }
+#places button:hover { color: #ffffff; }
+#places i { position: absolute; inset: 0; background: var(--orb); border-radius: 50%; box-shadow: 0 0 0 1px #000000, 1px 3px 6px #000000; }
+#places button:hover:not(.shut) i { filter: brightness(1.25); }
+#places .here i::before { content: ''; position: absolute; inset: -16px; background: var(--nodehere); }
+#places .here { color: var(--gold); }
+#places .shut { color: #af9280; cursor: default; }
+#places .chosen i::after { content: ''; position: absolute; inset: -5px; border: 2px dashed #ffffff; border-radius: 50%; }
+#places span { position: absolute; line-height: 24px; transform: translate(-50%, -50%); pointer-events: none; }
+#places button:focus-visible { outline: none; } #places button:focus-visible i { outline: 2px solid #c27638; outline-offset: 3px; }
+#chartHint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: calc(20px * var(--k)); color: #2b2223; pointer-events: none; }
+#chartClose { position: absolute; isolation: isolate; right: 26px; top: 24px; }
+/* while the World tab is open: at the right, next to the panel, and the game around it can still be used */
+#atlas.edit { justify-content: flex-end; padding-right: 26px; pointer-events: none; }
+#atlas.edit #atlasVeil { display: none; }
+#atlas.edit #chart { pointer-events: auto; }
+#atlas.edit #places button { cursor: grab; touch-action: none; }
+
 /* post processing, see fx.js */
 .fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #fx-dither, #fx-grain { image-rendering: pixelated; }
@@ -360,6 +427,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 <body>
 <header>
   <h1><img id="logo" alt=""> Chest Nut</h1>
+  <button id="mapBtn" aria-pressed="false" title="World map (M)">Map</button>
   <div id="next"><i><b id="nextBar"></b></i><div id="when"><span id="nextText">Next chest 1:00</span><div id="open">Tab open 0m</div></div></div>
   <div id="levers">
     <button id="more">+100 chests</button>
@@ -402,7 +470,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   <section id="yard" aria-label="Monsters, loot on the ground, and the chest tower">
     <canvas id="ground"></canvas>
     <canvas id="field"></canvas>
-    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
+    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span><i id="place"></i></div>
     <div id="away" role="status"></div>
     <div id="toasts" role="status"></div>
     <div id="acts"><button id="popAll" class="go">Pop them all</button></div>
@@ -424,6 +492,10 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   </div></aside>
   <div id="crest"></div><canvas id="maw"></canvas><canvas id="maw2" hidden></canvas>
 </main>
+<div id="atlas" hidden>
+  <div id="atlasVeil"></div>
+  <div id="chart" role="dialog" aria-label="World map"><canvas id="atlasPaper"></canvas><svg id="roads" aria-hidden="true"></svg><div id="places"></div><p id="chartHint"></p><button id="chartClose">Close</button></div>
+</div>
 <div id="tip" hidden></div>
 <img id="held" alt="" hidden>
 <div id="asleep" hidden><p>Chest Nut is open in another tab. That one gets the chests.</p><button id="wake">Use this tab instead</button></div>
@@ -536,19 +608,20 @@ function applyDev() {
 
 const devEl = document.createElement('div');
 devEl.id = 'dev'; devEl.hidden = true;
-devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><span></span><button data-x>Close</button></div>
+devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button><span></span><button data-x>Close</button></div>
   <div class="page" data-page="fonts"><div class="list" tabindex="0" aria-label="Fonts"></div>
   <label>Size <input type="range" min="0.7" max="1.6" step="0.05" data-k="size"><output></output></label>
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
   <div class="caps"><button data-c="0">As typed</button><button data-c="2">Small caps</button><button data-c="1">All caps</button></div>
   <div class="caps"><button data-copy>Copy my pick</button><button data-reset>Reset</button></div>
   <p>Right click a setting to put it back to the default. Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
-  <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="chests" hidden></div><div class="page" data-page="mobs" hidden></div><div class="page" data-page="maps" hidden></div><div class="page" data-page="ui" hidden></div><div class="page" data-page="head" hidden></div><div class="page" data-page="slots" hidden></div>`;       // filled in by fx.js, picks.js, racks.js, maps.js, notes.js, heads.js and slots.js
+  <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="chests" hidden></div><div class="page" data-page="mobs" hidden></div><div class="page" data-page="maps" hidden></div><div class="page" data-page="ui" hidden></div><div class="page" data-page="head" hidden></div><div class="page" data-page="slots" hidden></div><div class="page" data-page="world" hidden></div><div class="page" data-page="loot" hidden></div>`;       // filled in by fx.js, picks.js, racks.js, maps.js, notes.js, heads.js and slots.js
 document.body.append(devEl);
 const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
 function devGo(page) {
   for (const p of devEl.querySelectorAll('.page')) p.hidden = p.dataset.page !== page;
-  devEl.classList.toggle('broad', ['items', 'chests', 'mobs', 'maps', 'ui'].includes(page)); if (page === 'ui') loadUI(); if (page === 'maps') drawMaps(); if (page === 'mobs') drawMobs(); devEl.classList.toggle('mid', page === 'head'); if (page === 'items') loadPicks(); if (page === 'head') setTimeout(openHead); if (page === 'slots') drawSlots();
+  setTimeout(followDev); devEl.classList.toggle('slim', page === 'world');
+  devEl.classList.toggle('broad', ['items', 'chests', 'mobs', 'maps', 'ui', 'loot'].includes(page)); if (page === 'ui') loadUI(); if (page === 'maps') drawMaps(); if (page === 'mobs') drawMobs(); devEl.classList.toggle('mid', page === 'head'); if (page === 'items') loadPicks(); if (page === 'head') setTimeout(openHead); if (page === 'slots') drawSlots();
   for (const b of devEl.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === page);
   devEl.querySelector('.bar span').style.visibility = page === 'fonts' ? '' : 'hidden';     // still pushes Close to the edge
 }
@@ -585,7 +658,7 @@ async function choose(f) {
   DEV.font = f.id; saveDev(); drawDev();
   devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
 }
-function toggleDev(on = devEl.hidden) { devEl.hidden = !on; setTimeout(showHero); if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
+function toggleDev(on = devEl.hidden) { devEl.hidden = !on; setTimeout(showHero); setTimeout(followDev); if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
 fontPage.addEventListener('input', e => { DEV[e.target.dataset.k] = +e.target.value; applyDev(); saveDev(); drawDev(); });
 const DEV_START = { size: 1, space: 0, caps: 0 };
 fontPage.addEventListener('contextmenu', e => {        // right click puts a setting back, on the list of fonts the font
@@ -2300,6 +2373,10 @@ const FILES = {
 'mob_worm':'iVBORw0KGgoAAAANSUhEUgAAAFkAAABeCAMAAAB/0EglAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAAJAElEQVR42rWZyXrjOBKEAZ/5PH2ai1uHmQZAfX0kFlJ6jAI3+NEnMgFS1EKZrumByrIsiT8DkYGFLPH1w/b5efCL4sfk6/X/Q776jw//D5Mv3Lz7h8mX0oKXUvrL/0S+XDfY6/V6wePqMxqn+H2yp8bGErIovl7CJQRvG38AvasZnfY+hAW6Nsj3zofvZe+SrbX+prYwWfeVW/gOvV9Ba8MWeg3oAJ7xuGbl36D3yd6FUDR6CgW8gTv063pI9T45ZDAjuhPQwV9+dYHNP4IW78B8ONkb4y9nG9vF2Oa6Zjhe/U6eSS9UUcoMyCqpdIrR24wu+f4NMpUKBnSxc0qlPp4SWoxdSqppu441v0eLffAV5BijVkK1MUKzjvEM5elXjCV6V+9/Ss6KSTNkKjXFE8gjPac04b2lin4f/ZocaCCDLVVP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',
 'mob_wraith':'iVBORw0KGgoAAAANSUhEUgAAAFoAAABoCAMAAABGxBeWAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAAKkElEQVR42rWZS3bjOBJFsQAvo7NOdY28hmaRAOHsrB4CBCmPUnl0uic1EwmA1NL7RQD8ybJTLrugtD78XD4+BAIBpri8p8kKr3sPFu8AV9Tk34CuMrn5dHQ1oz9ddQb/fWhm289FV9VqiPxU9I78uWi5Q8tPRMu96jvZd6HDNfvT0EEubPkO2eLOzLFE9f1scb/TYUO+h/1zNDDXvfh5aBCrkluC3znexR2i0cq5vaMnf44OSTMbwvB72feorhicPS/vHjfi5+TZBmuVPL1jTP4cnXQ2VnGTC7tpPoxmslVa12g6CT8x+6PoJHqsc5tGmWV/XDWTVa3zq65X9gfR1Uxe2sR+f4Jqpmhdr696YtnNp6BVzapnR+qaHbEfR5/Qh1rrKZGnCWh25BNUS8mKf/3HhPc/fy/+nCbFjtiPobPVui6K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',
 'mobhurt_colossus':'iVBORw0KGgoAAAANSUhEUgAAAFoAAAC2CAMAAABu8GrJAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAAY0UlEQVR42rWb7XbbOJKGKcmJrYTqnm37zOTP3kx6e8cBKSk/BYJ0rsEkSJ+1CFCXvu9bACnKyaTj6QkcJ4o+HhYLhfoClJz+fNze3p7+jZH8ELprfxK6K639Oeinp2PV2Z+B7rq+6nv3E9DdU9dz/Ax0IP8b7D9FWxvI5U/Qde1+ltSnSO7NC7v5U1v/c3Qkv7CR/njs/gSe/Ci5d/rl05X7T6H7r541/zG0+0lo8xLtevPX0NVZ6Jn99f8JqfvINpqCX6DNX5Q6SOycdnP7C+jeFH8J7TywGBByUsCkob+EBrk/DzeiMaeY19dLjYA1PtyDdwyKddCtnoR2cifuNWg4uP6pm9bwZHoYhM30Qalfhd7xk8f9GLBGRVBC5wLKxQXUv1Lq3e4kd9+8kJqmZ3o3d4XTXfyorncnSFi6xkYDoX2Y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',
+'node':'iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAMAAAApWqozAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAACyElEQVR42q2VQXKjMBBFtUnNUVyFS8AdAEmwY2XL2JmlLTgBQa3k6PMbjIHElcrUTO/sev7+anV/iY+/KPHPsPZa/wTWHqU8aK5vYa39kOd5MSjm/WdcbNG877MCpBrLf1IXawdA87sBrUd8Sy+wVmt04p1ya1qsTjZMKI1lDPGHwq86Ix5sn6mR9J7IkmEe+NCzly2s+eyFPpEnE0JVlVUwxkIdfawfTsSdfcO/Na/GW1OWZZoe0nTkAzxfLjM9wxm+gKoV5SGJuZI4Kcsg8PWJtRcY5xi0PlfGVmks45tzbneNpUzKEITROncTPcGe2YZsdZDSRaj9Pup2+F0JK2hhscA8D4DJhlTKLhprH0VdG7O2QE+KqSNiumac7mRtGcs2yvuMKwftYplWIQAuFvguXCXsIZsrarsbGwnaq3yj7E5ky9FElvUzzUbScESz4WOBnbZkU+nyRZilW3QER1Qw7SeYR8CpYEUCx2s427c3mVTWeN+OJ2SYeB7D8SvcAo4rOjLsFxjKBudru6+wsICVavTDhqoxB2hG1208OwmYjmrcyvmA6GQwIpW3rssfaB4pwGkwlleYPlYwBVPGcTtL8y26YidlaSx5rX7rFVw7ETAZkI4eLAsnFQnvnXpdw6oWgUcDrttpOjB6NwhjbLFu58sa1rUW3A+5a9vWjbW7SnlgYfT49ayXeUbzalxVCfo2oe6qitGExVw0v1bzPEnfafC3K2Z/H6cw8Y6FM5PwvFYYD14WY3hVpkoOZfCGOErOL/SxgeltqHUVyGBdkyQ5YGHJm1JluK+XhjZRMNo+kxHGcBaIgADBPfdYKnc606eQQTUvtdIALSeSPb77rB8AX+666/ji4vTUhJUOgYa+x9k4msyTYJzTkON8TGmOPmoa8zRyV/VIU3oeuQ+aNrGrv3kmuMxz9MkDRGv6R0+b/tnT9v9e2D/tOt9EvDqMYwAAAABJRU5ErkJggg==',
+'nodehere':'iVBORw0KGgoAAAANSUhEUgAAAEwAAABMCAMAAADwSaEZAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAADgklEQVR42u2Y3XKjMAyFc2ULCUt5r0J4JT/6HplmCwWM6TCze1Fumknoh/4sHfHIN16PX9jXZXojjKc7LbMbYXojjFX1f4KV/49E5ixTszmn9DOYxhiZZRDAdByk/I38E1iEQSLlYy/9UD4MQ7QxNcIWSQsmCpSwkV9sM9rw9SJ+VLPsfWOILFl6pRgDRfKgIXjg9ZIHtel9V67DCi4QIjMaQlbiBJvKpUoqg5fdVFDG9ZipqD2D3wSDuCDePw1pToXOyQkqfJIA8SrATRbiEvS+wBPSl5sFc89gxVEWC14Texnrk5hK0r+prsLMWOAoH9aTO5t6f+QpLOKmGKSr1CZohkzzeAZDgcMuYa6dwSEppT7rVIdFVCF87KR+ot1T3OKZqME4c7COz/qDezrmUWswr9X4PGehRsR7yLfOtIK5exS7rqV3JZ0k95oOYMowDCXZxCoF2WdGD9i3DFFlphYnZ9PUTysfuIkfe5ZGw/zZ8rE+cUsYSnpg5lZYEvjZv45gQ5Z2VjENze0gAW6YXILpsCrcVTbdsAuwF47oEQwhU9ue3hpMx1Xdrt1cZ7qh1DAobBcGdaJ0EaaZ9mA+z8TsqmXJ6EsiPT5BPoYwEi9aZpzAQnOew1NgPsUKzK7D3DIr3W3hpniHuhwzwBYK6bE8HkiAXoTl5eH8VhrXLLNS5/swVKDRhaLFozkrHx0nwF6XYJL5AGY4uleCRoQ2b/uw7MfWpgswdHihw06bywS74qV1R7BIvbT7SdYJ0dEMCEXeTNJYFxDPanbQaaMmn4TaaFqEYTnxQdFi6I89mro2VQdF7vK4bsxreeCPQQ4aaM/gw5q6mnARnzd0btuzqBuiqgoaxEc16Ul9QPG6g98M2wpkyeMp7Rlix7ph7WjaqBBfVItbLCzaTsUNzEjNZebxWh7DE02etsp9CyPfBUFDOY77LgYIpRd5qz+D+ZqEcLgqwXax8ZUCQu+iq+wq0zlsxJn6lK227PAvio5iD3tg12ZnatvKqlCmzYdr6rIf+gTy/Q7bVFE2SMCs9qYq7N0EUhE4fe8z65M3L3cakID3XVpX20uVyd7ehzJT5/XOl6kIE/nbHt+wVsM4HuaETu/Ied1UdFJl4WcuOSD3E9s0goaYpdr7kgqs+JxevlIjq0jGOG49u/6SRBvVURtMb4Td+mIpN6rTfwCTO2G/72mX1x810YH7xTWO6AAAAABJRU5ErkJggg==',
+'nodehome':'iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAMAAAApWqozAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAACzUlEQVR42q2VTXObMBBA5YNJJ3FoJif+T4x2I4pd31CM3bNySnsDtHJ+encFNrhx+jHpesYew+OxYleLev2HUB+GgeNvYADvwcMQv4UZ1fky77z3l3B1ji6bps21ZlS74YrLMEDeNDmMobU+p0cYvKDIZ6leb4kg5qSntBrZfl1kLRGhDdbK3zNajd4lAJKQzFuLzLO9a7Q70Wri3WBgUBlziB+FGKz3enNyq4FtJYdVgNCTMYyN8t3u6D7CDbNPBlWEDreLHlfshq24R5jX0QGUj1j03rS5Kg7Rr9AEPjuoe9gzW6+oGLzNXXpV9O6ADB/VKrJSq7W3bDWZWTRX6Tqdh++ZuLGik1r1ZebnSyi3No9FcpdKzF9esoyPoAJ43oyw9MKKrORgskS8/Fl/ffnBtAms1ssR5ixcSXFNJklu0kinn9eszg6qsrGQI+w8oWQ4sH18XrM6Mxj8CEu/uy5IFofITmjJAysuo5Y8ehjcvuDaHdK7G4GvOeSa23TFZlt5eOZlDTCA06oS86MxBcdsJl+FCQc22zMzP0i3CZXULjNFeQq+mTx5YrP2gzmq8xAXyCXhFD5x8M/CyKHY2M6PRWEYYhNl2Rem7pP7e4GD9EewcudvE5g2DjHCC76/wDfXZRFbVdYHsJ+a3QZJRXO5KpMkYXgVeynQE8P17gRjzCM+6WyxKjmN5H7GZqmSr6TL9jWM/cxtuEROxGSL6zKaZ6XAxhPxdNjOJ/0Mgxo5j8KYWw4TM/Z0kA2338FkW7G5zcmiNdI7pyAKLZehnm9fz2Bo8pwMojIn1KjK+AfncF7D2SiQ3aJrCv0wkF41Faq4j93TDn4ZMhz13DnGkYgbNlqbjgB3W3gzvvpZyI3NAylUgXzbtHG7vR1fR5p533X7fds+dHH2bQkuj9w+pCG11/0fujxyR3oS9N4wv4j/4QX0LvrBV9v/e8P+BFmZ5CKKBmp0AAAAAElFTkSuQmCC',
+'nodeoff':'iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAMAAAApWqozAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAACJUlEQVR42q2VUW7cMAxEebeiFaHt/otyL5Aj2BapHr1D2bKFrL1I0RLIAsm+jMkRNabff1H0z7AG1a/AIWhBgfZ6C6uWdV0X/BS9wEc4lLLO3wBu0rv8NQzVeV43hJlFg9dI06A7zwtQERZnQWsoP0aaTt3t4UIkBtqMmEGXgaZjtGXBn3NCD8Jkxv7JWubvJ01dF/N8BDyZKcYaa40EfTN/XO407bqrsk6/pCSqR0U0g/OZpq69w2VR40ycYh2rtSOwhE8YwqvKI/KjfirzxkOnaXc4cBaV+lLsloSPE27C+lCJ9YpWPx3mEw4h22sT25Qp6N4H7ecRxFK9hpt2OmEoJ6FLuLp/qslGGAd2DZvD+HqD2wIE41hv+sAKBPU+HG67KHILkxPSYf/FpN7A5vDUYcESwcj4BsY+SvcZ/2q3A27KeXejnRHsvIPdjWnq1vkF0js7OHoTo7L3oelGuDisXdnpAO8vpKNSKSw587Gie9cX7uGrBfBTjn3edoXtZUa0GxFOMuUTbl37Zfm00gTNteByPvNwB13ZA4ZYKQ6yVn3H+LkJ9yjgNuPE3gob0iAiBCTqivhQ2dkjZMBwfuJGEBIJyYXMiLrMBVP/7OwZXx5vEkqAqWYxkpQF0adQzvk1GJslLfGQTqVndM4nO0Yubyfpd0E9Dz3MgOp1mIN2XvApPtdWt68J3goTpgayvH0BuXOcEJ/uIX/l1XbB/aeX5l39AR1MZJ4KEqaLAAAAAElFTkSuQmCC',
 'o_coin':'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAAAv0lEQVR42u2SSw7DIAxEs6lUMR56L75XytFrcNI0jUi2WdQrQE8zY5tpvqjpD9wTAHwrIA2BRjggjyxMQokBkD8e5woqMQDYgerBoYU34LyLyvQ7B3uvDiJ6KhQ5ALDwMbbTEUidqIREsnQZvTqfV2BJXyCBZDTg4Xq3FtIyUEIA1GDp1q0KxSTJJELkpI5uB+Sl+z5F/9RVSLOoW4aZ/qXhrQqSBDRgy1BsRabQlqlAVSDvJ4miPuqF72Vef7k3t4+GzkgICUAAAAAASUVORK5CYII=',
 'o_more':'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAAAzklEQVR42oXTXRKEIAgAYC/BrEAvnbEDxNFXhUyRioed2fiWH92SuAD3Pfl8DX4Gmq8RA+iAQgDwUWHIhwA+ANyAbpGiAkT3lGldkegNwAXWFmxA00GFoUD7eAClQusRnKTtr+kAtAV0hBi0X9sItUvOGIB+CowZybUYJ2DOmXkbQf8faAc+87bvmwP9JosooMQAWHfocaIDYpdoIWUGFfMWhKhKBCvg6bIasC0KsNNy4If9FI/DAdEWSHg9eAAvr16UnwDRknYvDskHiOIPbH9WHPwSYJ4AAAAASUVORK5CYII=',
 'o_redo':'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAABg1BMVEUrIiNbLC2MNji8QELHcVjRo23c1IPTtWrLlVHCdjiYYTFvSytFNiRhTid+ZSqafS2smEa9tGDPz3mtwWWKs1BopTxJfS0rVh0MLg4WRhkhXSUrdTBOj1VyqXmVw557spNgoohGkX0zdWkgWFYNPEIbSlYqV2o4ZX5PgJhlm7F8tstnmL1Sea89W6ExR4AmM14aHz06KlNbNWh7QH6eYZLBgabkorrSf6PAW4yuOHWHLmBhI0o6GTVnIkCVK0zCNFfQYn/dkKfrvs/t9fTO1NqrsL6Hi6NbYHMwOEIBCxIWExQ4KiFaQC98VzyLbUyZg1uomWuRiLSEdqV4Y5drUYhTQHE7MFkjH0I2KjBLO0BhTE92XV+SeHCvkoDLrZG/lpOzf5SnaJaKU4NtPnBQKV02LkxBPmBNT3VYX4lre5t+l66Rs8B+pqpqmZNXjH1HcWg4V1IoPD0ySzhEXT5XbkRpgEqGl2SjrX3AxJf////U1NSqqqqAgIBVVVUrKysAAAAAAAAS76NeAAAAgXRSTlP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wCSyONPAAABj0lEQVR42qWTS26DMBCGvYyAmwRs3yFUDYZ0Ww9eFwI+QSUGcvSOHxBaJaqq/khs5pv3mN1+EfsbgF7PANzpAYBvDQICieyXBn8C2B4ubGZKKaahTlLA7wB51fVSSUGSRKV6TROAaUJUiyiCOCGwFsKCfUImi01cVDMRsAOM3tlJoiKgXQFjzLna+Recc6FiCA9QAu5tubcX+cC5nKnnCEwIMcBn7v2vZQgRAWNwqyDPORHCUgiqArQH0LRz7LC01lIKMY40jhmyAJhDqkIJR/vRlT0BdhS9VIdL7YE2bZYIvAru9G4HN9AszUIKYCqkOFJqN4Sh7F0KXccaqOFQZG47V2N/eqGVVMz3ycKmYhHjaeyv9DOCi2XeBkVAaIPzsTyd7NBxV4KGHRBHyYXsOkHuLsN5A25u7IqHHQj/E5XS+r5Nt3xQocXVTv53wBOopIh26f1hf3JEJDUoSTcnyazq1b4dLUCSgEF3tUqrJmng59lD1gBdDvrLzzb7/uFQ1JY+koZnT087wX8e7wN9AfEDezDPufGuAAAAAElFTkSuQmCC',
@@ -2650,7 +2727,7 @@ const pic = name => {
   if (!pics[name]) throw new Error('no art called ' + name);
   return pics[name];
 };
-for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull'])
+for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull', 'node', 'nodeoff', 'nodehome', 'nodehere'])
   document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);
 
 function nearest(r, g, b) {
@@ -2763,8 +2840,11 @@ const MOB_KINDS = Object.entries({
 { const rest = MOB_LOOKS.filter(l => !MOB_KINDS.some(k => k.looks.includes(l))); if (rest.length) MOB_KINDS.push({ name: 'Others', looks: rest }); }
 const kindOfMob = l => MOB_KINDS.find(k => k.looks.includes(l));
 // First a category, then one of it, so a big category doesn't crowd out the rest.
+// Only what the zone has (world.js). If all of that is switched off, anything that isn't. Where there are few of them they come back sooner.
 function newMob(near) {
-  const all = MOB_LOOKS.filter(l => !mobOff.has(l)), on = all.length > 1 ? all.filter(l => l !== BOSS) : all, free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length > 1 ? on.filter(l => l !== near[near.length - 1]) : on.length ? on : MOB_LOOKS;
+  const here = hereOf(ZONE.now.mobs, mobOff), all = here.length ? here : hereOf(MOB_LOOKS, mobOff), on = all.length > 1 ? all.filter(l => l !== BOSS) : all;
+  near = near.slice(-Math.max(1, Math.ceil(on.length * 0.6)));
+  const free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length > 1 ? on.filter(l => l !== near[near.length - 1]) : on.length ? on : MOB_LOOKS;
   const kinds = MOB_KINDS.map(k => k.looks.filter(l => from.includes(l))).filter(k => k.length), kind = kinds[Math.floor(Math.random() * kinds.length)];
   return kind[Math.floor(Math.random() * kind.length)];
 }
@@ -2791,7 +2871,8 @@ const MAP = { now: MAPS[0] }, propOff = new Set();      // where we are, and the
 const mapOf = k => MAPS.find(m => m.floor === k || m.props.some(p => p.name === k));
 // Any look that is switched on, but not one of the last few in the stack again.
 function newLook(near) {
-  const on = CHEST_LOOKS.filter(l => l !== GOLDEN && !chestOff.has(l)), free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length ? on : ['0'];
+  const here = hereOf(ZONE.now.chests, chestOff), on = here.length ? here : hereOf(CHEST_LOOKS, chestOff).filter(l => l !== GOLDEN), last = near.slice(-Math.floor(on.length / 2) || near.length);
+  const free = on.filter(l => !last.includes(l)), from = free.length ? free : on.length ? on : ['0'];
   return from[Math.floor(Math.random() * from.length)];
 }
 
@@ -3065,15 +3146,15 @@ let notes = {}, notesGone = null, noteFor = '';      // notesGone: what Clear th
 const canNote = k => FILES[k] || UI_PARTS.some(p => 'ui:' + p[0] === k);
 
 // The UI tab. Parts of the screen: name, where it is. Those that aren't always there have no place.
-const UI_PARTS = [['Top bar', 'header'], ['Title', 'h1'], ['Next chest potion', '#next'], ['Top buttons', '#levers'],
+const UI_PARTS = [['Top bar', 'header'], ['Title', 'h1'], ['Next chest potion', '#next'], ['Top buttons', '#levers'], ['Map button', '#mapBtn'], ['World map', '#chart'],
   ['Character window', '#left'], ['Character tabs', 'nav'], ['Portrait', '#me'], ['XP skull', '#skull'], ['Attributes', '#attrs'], ['Character stats', '#sheet'], ['E-peen tab', '#peen'], ['Brags tab', '#brags'],
   ['Inventory window', '#right'], ['Worn gear', '#doll'], ['Bag', '#bag'], ['Inventory buttons', '#tools'], ['Chest tower', '#maw'], ['Monster column', '#maw2'],
   ['World', '#yard'], ['Chest counter', '#count'], ['Pop them all', '#acts'], ['World buttons', '#floor'], ['Loot labels', ''], ['Item tooltip', ''], ['Messages', ''], ['Welcome back message', ''], ['Brag card', ''], ['Dev window', '#dev'], ['Something else', '']];
 const UI_NAMES = { frame: 'Window frame', rim: 'Button rim', rimhot: 'Button rim, mouse over', rimoff: 'Button rim, off', wee: 'Tiny button rim', weehot: 'Tiny button rim, mouse over', weeoff: 'Tiny button rim, off', rope: 'Slot rim', board: 'Item info rim', t_board: 'Item info stone', t_plate: 'Button stone', t_plateoff: 'Button stone, off', t_ember: 'Red button stone', t_slab: 'Background stone', t_cell40: 'Dev cells', t_bag20: 'Bag cells', t_page: 'Paper',
-  crest: 'Inventory skull', maw: 'Tower skull', pelvis: 'Tower bottom', gargoyle: 'Gargoyle', skull: 'XP skull, empty', skullfull: 'XP skull, full', vial: 'Potion, empty', vialfull: 'Potion, full',
+  node: 'Map place', nodeoff: 'Map place, not visited', nodehome: 'Map place, home', nodehere: 'Map place, you are here', crest: 'Inventory skull', maw: 'Tower skull', pelvis: 'Tower bottom', gargoyle: 'Gargoyle', skull: 'XP skull, empty', skullfull: 'XP skull, full', vial: 'Potion, empty', vialfull: 'Potion, full',
   reaper: 'Reaper', reaperbare: 'Reaper, no hood', reaperhead: 'Reaper head', shelf: 'Tower shelf', graves: 'Graves', brag_on: 'Brag, done', brag_off: 'Brag, locked', o_coin: 'Gold',
   mobhurt_colossus: 'Colossus, cracked' };
-const UI_KINDS = [['Frames and stone', /^(frame|rim|wee|rope|board|t_)/], ['Ornaments', /^(crest|maw|pelvis|vert|garg|skull|vial)/], ['Character', /^(reaper|shelf|graves|brag_|v_|o_coin)/], ['Boss', /^mobhurt/], ['Gear from chests', /^g_/], ['Trinkets and orbs', /^[io]_/], ['Other', /./]];
+const UI_KINDS = [['Frames and stone', /^(frame|rim|wee|rope|board|t_)/], ['Ornaments', /^(node|crest|maw|pelvis|vert|garg|skull|vial)/], ['Character', /^(reaper|shelf|graves|brag_|v_|o_coin)/], ['Boss', /^mobhurt/], ['Gear from chests', /^g_/], ['Trinkets and orbs', /^[io]_/], ['Other', /./]];
 const uiArt = Object.keys(FILES).filter(k => !/^(l|mob|wee|weehurt|p)_|^chest|^t_floor|^small|small$|^t_bag1/.test(k)), uiPage = devEl.querySelector('[data-page=ui]');      // small ones are the same thing for narrow windows
 const uiKindOf = k => UI_KINDS.find(u => u[1].test(k))[0], uiName = k => UI_NAMES[k] || (k[0] === 'g' && BASE[k.slice(2)] || ITEMS.find(i => 'i_' + i.id === k) || k[0] === 'o' && ORB[k.slice(2)] || {}).name || (/^vert\d/.test(k) ? 'Spine ' + (+k[4] + 1) : /^v_/.test(k) ? k[2].toUpperCase() + k.slice(3) + ' potion' : k);
 let uiKind = '';
@@ -3532,12 +3613,12 @@ const BASES = [
 const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 
 // Everything in the dev panel's Items tab (picks.js) can be pulled into the game too: what you can wear is
-// plain gear, the rest are common trinkets. They are not in BASES or ITEMS, so chests never drop them.
+// plain gear, the rest are common trinkets. They are not in BASES or ITEMS, so chests only drop them where a loot set names them (world.js).
 const PICK_KIND = { dagger: 'weapon', sword: 'weapon', bigsword: 'weapon', leather: 'body', metal: 'body', robe: 'body', helmet: 'head', ring: 'ring', amulet: 'neck', belt: 'belt', shoes: 'feet', smallshield: 'off', largeshield: 'off' };
 for (const [g, , w, h] of PICK_GROUPS) for (const id of pickable) if (id.startsWith(`l_${g}_`)) {
   const name = pickName(id).replace(/(^| )[a-z]/g, c => c.toUpperCase()), kind = PICK_KIND[g];
   if (kind) BASE[id] = { id, name, kind, w, h };
-  else ITEM[id] = { id, name, rar: 0, flavor: 'Fell out of the dev panel.', url: url(id), w, h };
+  else ITEM[id] = { id, name, rar: 0, flavor: 'Worth exactly what it looks like.', url: url(id), w, h };
 }
 const fromPick = id => BASE[id] ? { t: 'g', id, n: 1, r: 0, a: [], s: 0, l: 1 } : { t: 'm', id, n: 1 };
 
@@ -3638,6 +3719,142 @@ function dressUp(g, gear) {
 }
 function wearOn(g, gear) { g.clearRect(0, 0, 136, 168); dressUp(g, gear); }     // just the gear, on its own canvas over the portrait
 
+// The world: zones as nodes on a map, and what falls out of which chest. The World and Loot tabs of the dev panel
+// (worlddev.js) edit it, their Copy button gives all of it as one text that can go in here as it is (readWorld).
+//
+// nodes  id, name, x y (0 to 1 on the paper), map (one of MAPS in art.js), mobs and chests (looks, an empty list means any),
+//        to (ids it has a road to, one direction is enough), home (where a new game starts, there is only one)
+// sets   loot tables. how: 'pick' takes min to max of the items, their chances are weights and nothing comes twice;
+//        'each' rolls every item by itself, its chance is percent. items: [key, chance], keys are explained at lootKey
+// chests what a chest has inside: how 'pick' takes one of its sets, 'each' rolls every set by itself. sets: [set id, chance]
+//        A chest that isn't listed has the everyday set.
+const EVERYDAY = 'everyday';
+const WORLD_START = {
+  nodes: [
+    { id: 'cellar', name: 'The Cellar', x: 0.15, y: 0.79, map: 'dungeon', home: 1, to: ['woods'], mobs: ['rat', 'skeleton', 'spider', 'slime', 'roach', 'centipede', 'archer', 'bannerman', 'headless'], chests: ['0', '1', '2', '3', 'crate', 'keg', 'trunk', 'strongbox', 'mimic', 'wicker'] },
+    { id: 'woods', name: 'Crooked Woods', x: 0.27, y: 0.6, map: 'forest', to: ['nest', 'graves'], mobs: ['treant', 'mushroom', 'werewolf', 'troll', 'stag', 'moth', 'briar', 'fern', 'ivy', 'mandrake', 'ladybug'], chests: ['1', '2', 'rooted', 'wicker', 'thorns', 'trunk', 'crate'] },
+    { id: 'nest', name: 'Too Many Legs', x: 0.13, y: 0.41, map: 'spider', to: [], mobs: ['spider', 'centipede', 'roach', 'scarab', 'mantis', 'phasmid', 'antlion', 'corpsebug', 'cordyceps', 'termite'], chests: ['spider', 'ribcage', 'chained', 'thorns', '3', 'flesh'] },
+    { id: 'graves', name: 'Foggy Graves', x: 0.41, y: 0.47, map: 'mist', to: ['jail', 'bog'], mobs: ['ghoul', 'wraith', 'skeleton', 'lich', 'headless', 'necromancer', 'bannerman', 'mummy', 'corpsebug', 'belladonna'], chests: ['coffin', 'ossuary', 'grimoire', 'cathedral', '1', 'sarcophagus'] },
+    { id: 'jail', name: 'Overcrowded Jail', x: 0.53, y: 0.26, map: 'prison', to: ['peak', 'temple'], mobs: ['executioner', 'butcher', 'bruiser', 'rat', 'ghoul', 'skeleton', 'pikeman', 'headless', 'crossbowman'], chests: ['chained', 'strongbox', 'spiked', 'crate', 'crusted', 'ribcage'] },
+    { id: 'peak', name: 'Frozen Assets', x: 0.35, y: 0.16, map: 'snow', to: [], mobs: ['cryomancer', 'troll', 'werewolf', 'bruiser', 'legionary', 'halberdier', 'golem', 'wraith'], chests: ['frozen', 'marble', '3', 'geode', 'strongbox', 'runestone'] },
+    { id: 'bog', name: 'Bog Standard', x: 0.52, y: 0.7, map: 'swamp', to: ['river'], mobs: ['slime', 'mosquito', 'angler', 'fly', 'worm', 'lotus', 'pitcher', 'flytrap', 'sundew', 'dragonfly', 'ghoul'], chests: ['drowned', 'sunken', 'kraken', 'rooted', 'crusted', '2'] },
+    { id: 'river', name: 'Blood River', x: 0.72, y: 0.79, map: 'blood', to: [], mobs: ['butcher', 'demon', 'beholder', 'ghoul', 'bloodroot', 'rafflesia', 'worm', 'berserker', 'mosquito'], chests: ['flesh', 'demon', 'ribcage', 'ossuary', 'spiked', 'chained'] },
+    { id: 'temple', name: 'Temple of Meh', x: 0.7, y: 0.43, map: 'temple', to: ['furnace'], mobs: ['crusader', 'gladiator', 'wizard', 'king', 'golem', 'minotaur', 'samurai', 'legionary', 'assassin'], chests: ['cathedral', 'marble', 'runestone', 'royal', 'lacquer', 'grimoire', 'clockwork'] },
+    { id: 'furnace', name: 'The Furnace', x: 0.86, y: 0.2, map: 'lava', to: [], mobs: ['demon', 'hellhound', 'pyromancer', 'golem', 'minotaur', 'berserker', 'firefly', 'colossus'], chests: ['molten', 'boiling', 'melting', 'dragon', 'demon', 'spiked'] },
+  ],
+  sets: [
+    { id: EVERYDAY, name: 'Everyday loot', how: 'pick', min: 1, max: 1, items: [['m*', 46], ['g*', 38], ['o*', 8], ['c', 8]] },
+    { id: 'armory', name: 'Armory', how: 'pick', min: 1, max: 2, items: [['g*weapon', 30], ['g*off', 20], ['g*body', 20], ['g*head', 15], ['g*hands', 8], ['g*feet', 7]] },
+    { id: 'pantry', name: 'Pantry', how: 'pick', min: 1, max: 3, items: [['l_food_ham_leg', 10], ['l_food_moldy_bread', 25], ['l_food_cheese_wheel', 12], ['l_food_ale_mug', 18], ['l_food_rat_on_a_stick', 15], ['l_food_stew', 10], ['l_food_onion', 20], ['l*spice', 15]] },
+    { id: 'gems', name: 'Gem pouch', how: 'pick', min: 1, max: 3, items: [['l_gem_ruby_round', 12], ['l_gem_emerald_step', 12], ['l_gem_sapphire_oval', 12], ['l_gem_diamond_round', 4], ['l_gem_black_diamond', 1], ['l_gem_rough_diamonds', 8], ['l_gem_amethyst_cluster', 20], ['l_gem_geode', 20]] },
+    { id: 'bones', name: 'Bone pile', how: 'pick', min: 1, max: 3, items: [['l_skull_old', 25], ['l_skull_cracked', 20], ['l_skull_no_jaw', 15], ['l_body_femur', 25], ['l_body_one_rib', 20], ['l_body_vertebra', 15], ['l_skull_gold', 2]] },
+    { id: 'parts', name: 'Monster parts', how: 'pick', min: 1, max: 2, items: [['l_monster_demon_heart', 6], ['l_monster_demon_horns', 10], ['l_monster_zombie_arm', 25], ['l_monster_goblin_ear', 25], ['l_monster_mimic_teeth', 12], ['l_monster_spider_eyes', 20], ['l_monster_dragon_tooth', 4]] },
+    { id: 'alchemist', name: 'Alchemist', how: 'each', min: 1, max: 1, items: [['l_vial_healing_round', 45], ['l_vial_mana_round', 35], ['l_vial_poison', 25], ['l*dust', 30], ['o*', 10]] },
+    { id: 'treasury', name: 'Treasury', how: 'each', min: 1, max: 1, items: [['c', 100], ['g*ring', 35], ['g*neck', 20], ['l_coin_gold_crown', 15], ['l_ingot_gold_bars', 10], ['l*jewel', 10]] },
+  ],
+  chests: {
+    '4': { how: 'pick', sets: [[EVERYDAY, 70], ['treasury', 30]] },
+    _keg: { how: 'pick', sets: [[EVERYDAY, 60], ['pantry', 40]] }, _crate: { how: 'pick', sets: [[EVERYDAY, 70], ['pantry', 30]] }, _wicker: { how: 'pick', sets: [[EVERYDAY, 70], ['pantry', 30]] },
+    _strongbox: { how: 'pick', sets: [[EVERYDAY, 60], ['treasury', 15], ['armory', 25]] }, _chained: { how: 'pick', sets: [[EVERYDAY, 65], ['armory', 35]] }, _spiked: { how: 'pick', sets: [[EVERYDAY, 65], ['armory', 35]] }, _dragon: { how: 'pick', sets: [[EVERYDAY, 60], ['armory', 25], ['treasury', 15]] },
+    _geode: { how: 'pick', sets: [[EVERYDAY, 60], ['gems', 40]] }, _marble: { how: 'pick', sets: [[EVERYDAY, 75], ['gems', 25]] }, _royal: { how: 'pick', sets: [[EVERYDAY, 65], ['gems', 15], ['treasury', 20]] },
+    _coffin: { how: 'pick', sets: [[EVERYDAY, 65], ['bones', 35]] }, _ossuary: { how: 'pick', sets: [[EVERYDAY, 55], ['bones', 45]] }, _ribcage: { how: 'pick', sets: [[EVERYDAY, 60], ['bones', 40]] },
+    _mimic: { how: 'pick', sets: [[EVERYDAY, 60], ['parts', 40]] }, _demon: { how: 'pick', sets: [[EVERYDAY, 60], ['parts', 40]] }, _flesh: { how: 'pick', sets: [[EVERYDAY, 60], ['parts', 40]] }, _spider: { how: 'pick', sets: [[EVERYDAY, 60], ['parts', 40]] },
+    _grimoire: { how: 'pick', sets: [[EVERYDAY, 65], ['alchemist', 35]] }, _boiling: { how: 'pick', sets: [[EVERYDAY, 65], ['alchemist', 35]] }, _runestone: { how: 'pick', sets: [[EVERYDAY, 65], ['alchemist', 35]] },
+  },
+};
+
+// ---- what an entry of a loot set stands for
+//   m*  any trinket by rarity    m:fork  one trinket        o*  any orb    o:redo  one orb    c  gold
+//   g*  any gear by rarity       g*ring  gear of one kind   g:plng  one piece of gear, with bonuses
+//   l*gem  any item of a group in the Items tab             l_gem_geode  one of them (what you can wear gets bonuses too)
+const GEAR_NAMES = { weapon: 'weapon', off: 'off hand', head: 'headgear', neck: 'amulet', body: 'body armor', hands: 'gloves', feet: 'boots', belt: 'belt', ring: 'ring' };
+const LOOT_KEYS = {};      // key: { name, pic, group }, in the order the Loot tab shows them
+LOOT_KEYS['m*'] = { name: 'Any trinket', pic: 'i_' + ITEMS[0].id, group: 'Anything' };
+LOOT_KEYS['g*'] = { name: 'Any gear', pic: 'g_shiv', group: 'Anything' };
+LOOT_KEYS['o*'] = { name: 'Any orb', pic: 'o_redo', group: 'Anything' };
+LOOT_KEYS.c = { name: 'Gold', pic: 'o_coin', group: 'Anything' };
+for (const k of KINDS) LOOT_KEYS['g*' + k] = { name: 'Any ' + GEAR_NAMES[k], pic: 'g_' + BASES.find(b => b.kind === k).id, group: 'Anything' };
+for (const [g, name] of PICK_GROUPS) { const one = pickable.find(k => k.startsWith(`l_${g}_`)); if (one) LOOT_KEYS['l*' + g] = { name: 'Any of ' + name.toLowerCase(), pic: one, group: 'Anything' }; }
+for (const o of ORBS) LOOT_KEYS['o:' + o.id] = { name: o.name, pic: 'o_' + o.id, group: 'Orbs' };
+for (const i of ITEMS) LOOT_KEYS['m:' + i.id] = { name: i.name, pic: 'i_' + i.id, group: 'Trinkets' };
+for (const b of BASES) LOOT_KEYS['g:' + b.id] = { name: b.name, pic: 'g_' + b.id, group: 'Gear' };
+for (const [g, name] of PICK_GROUPS) for (const k of pickable) if (k.startsWith(`l_${g}_`)) LOOT_KEYS[k] = { name: nameOf(fromPick(k)), pic: k, group: name };
+
+// ---- the world in use: the one above, or what the dev panel made of it in this browser
+const WORLD_KEY = 'chestnut.world', WORLD = { nodes: [], sets: [], chests: {} };
+// Anything odd in a stored or pasted world is dropped. null if there is no world in it at all.
+function readWorld(o) {
+  if (!o || !Array.isArray(o.nodes) || !Array.isArray(o.sets) || !o.chests || typeof o.chests !== 'object') return null;
+  const text = (v, n) => typeof v === 'string' ? v.replace(/[<>&"]/g, '').slice(0, n) : '', num = (v, a, b, d) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d, how = v => v === 'each' ? 'each' : 'pick';
+  const look = (all, l) => all.includes(l) ? l : all.includes('_' + l) ? '_' + l : null, looks = (v, all) => [...new Set((Array.isArray(v) ? v : []).map(l => look(all, l)).filter(Boolean))];
+  const ids = a => { const seen = new Set(); return a.filter(n => n && text(n.id, 40) && !seen.has(n.id) && seen.add(n.id)); };
+  const nodes = ids(o.nodes).map(n => ({ id: text(n.id, 40), name: text(n.name, 40) || 'Nowhere', x: num(n.x, 0, 1, 0.5), y: num(n.y, 0, 1, 0.5), map: MAPS.some(m => m.id === n.map) ? n.map : MAPS[0].id, home: n.home ? 1 : 0, to: Array.isArray(n.to) ? [...new Set(n.to)] : [], mobs: looks(n.mobs, MOB_LOOKS), chests: looks(n.chests, CHEST_LOOKS.filter(l => l !== GOLDEN)) }));
+  if (!nodes.length) return null;
+  const all = new Set(nodes.map(n => n.id)), home = nodes.find(n => n.home) || nodes[0];
+  for (const n of nodes) { n.to = n.to.filter(t => all.has(t) && t !== n.id); n.home = n === home ? 1 : 0; }
+  const pairs = (a, ok) => (Array.isArray(a) ? a : []).filter(p => Array.isArray(p) && ok(p[0])).filter((p, i, l) => l.findIndex(q => q[0] === p[0]) === i).map(p => [p[0], num(p[1], 0, 1000, 0)]);
+  const sets = ids(o.sets).map(s => { const min = Math.round(num(s.min, 0, 10, 1)); return { id: text(s.id, 40), name: text(s.name, 40) || 'Loot', how: how(s.how), min, max: Math.max(min, Math.round(num(s.max, 0, 10, 1))), items: pairs(s.items, k => Object.hasOwn(LOOT_KEYS, k)) }; });
+  if (!sets.some(s => s.id === EVERYDAY)) sets.unshift(structuredClone(WORLD_START.sets[0]));
+  const chests = {};
+  for (const k of Object.keys(o.chests)) { const l = look(CHEST_LOOKS, k), c = o.chests[k]; if (l && c) chests[l] = { how: how(c.how), sets: pairs(c.sets, id => sets.some(s => s.id === id)) }; }
+  return { nodes, sets, chests };
+}
+const worldText = w => JSON.stringify({ nodes: w.nodes, sets: w.sets, chests: w.chests });
+const WORLD_CLEAN = worldText(readWorld(WORLD_START));
+Object.assign(WORLD, JSON.parse(WORLD_CLEAN));
+try { const w = readWorld(JSON.parse(localStorage.getItem(WORLD_KEY))); if (w) Object.assign(WORLD, w); } catch {}
+
+const nodeOf = id => WORLD.nodes.find(n => n.id === id), homeNode = () => WORLD.nodes.find(n => n.home) || WORLD.nodes[0];
+const ZONE = { now: homeNode() };
+const roadsOf = n => WORLD.nodes.filter(o => o !== n && (n.to.includes(o.id) || o.to.includes(n.id)));
+
+// ---- who and what turns up here: the zone's list without what the Chests and Monsters tabs have switched off. If nothing is
+// left of it, whatever is switched on comes, so "Only this one" in those tabs works everywhere.
+const hereOf = (list, off) => list.filter(l => !off.has(l));
+
+// ---- opening a chest
+const LOOT_NONE = { how: 'pick', sets: [] };
+const chestLoot = look => WORLD.chests[look] || (WORLD.sets.some(s => s.id === EVERYDAY) ? { how: 'pick', sets: [[EVERYDAY, 100]] } : LOOT_NONE);
+// Which of [thing, chance] come out. pick: exactly n different ones, chances are weights. each: every one by itself, in percent.
+function draw(list, how, n = 1) {
+  if (how === 'each') return list.filter(p => Math.random() * 100 < p[1]).map(p => p[0]);
+  const left = list.filter(p => p[1] > 0), out = [];
+  while (n-- > 0 && left.length) {
+    let t = Math.random() * left.reduce((a, p) => a + p[1], 0), i = left.findIndex(p => (t -= p[1]) < 0);
+    if (i < 0) i = left.length - 1;
+    out.push(left.splice(i, 1)[0][0]);
+  }
+  return out;
+}
+const drawSet = s => draw(s.items, s.how, s.min + Math.floor(Math.random() * (s.max - s.min + 1)));
+const openKeys = look => { const c = chestLoot(look); return draw(c.sets, c.how).flatMap(id => drawSet(WORLD.sets.find(s => s.id === id))); };
+// How often one entry comes out, 0 to 1. Picking several without repeats has no short formula, so that one is counted.
+function oddsIn(list, how, min = 1, max = min) {
+  const sum = list.reduce((a, p) => a + p[1], 0);
+  if (how === 'each') return list.map(p => Math.min(1, p[1] / 100));
+  if (!sum) return list.map(() => 0);
+  if (min === 1 && max === 1) return list.map(p => p[1] / sum);
+  const odds = list.map(() => 0), live = list.filter(p => p[1] > 0).length;
+  for (let n = Math.max(1, min); n <= max; n++) {
+    const part = 1 / (max - min + 1);
+    if (n >= live) { list.forEach((p, i) => { if (p[1] > 0) odds[i] += part; }); continue; }
+    const runs = 4000,seen = list.map(() => 0);
+    let seed = 7; const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;      // always the same, so the numbers on show don't flicker
+    for (let r = 0; r < runs; r++) {
+      const gone = new Set(); let left = sum;
+      for (let k = 0; k < n; k++) {
+        let t = rand() * left, last = -1;
+        for (let i = 0; i < list.length; i++) { if (gone.has(i) || !list[i][1]) continue; last = i; if ((t -= list[i][1]) < 0) break; }
+        gone.add(last); left -= list[last][1]; seen[last]++;
+      }
+    }
+    seen.forEach((c, i) => { odds[i] += c / runs * part; });
+  }
+  const same = {};      // equal chances have equal odds, whatever the counting says
+  list.forEach((p, i) => { (same[p[1]] ||= []).push(odds[i]); });
+  return list.map(p => same[p[1]].reduce((a, b) => a + b) / same[p[1]].length);
+}
+
 const $ = id => document.getElementById(id);
 const KEY = 'chestnut.save', OWNER = 'chestnut.owner';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3667,6 +3884,7 @@ const fresh = () => ({
   bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0,
   found: {}, shiny: {}, made: {}, tower: [], cm: 0, top: 0,
   popped: 0, goldPopped: 0, smushed: 0, bestHaul: 0, brags: {}, mute: false, since: Date.now(),
+  zone: '', been: {}, left: {},      // where you are, where you have been, and what you left on the ground there (atlas.js)
 });
 let S = fresh(), missed = 0, active = true;
 let held = null;          // the item on the cursor
@@ -3688,6 +3906,8 @@ function parse(txt) {
   const at = f.attr; f.attr = {};
   for (const [k] of ATTRS) f.attr[k] = at[k] > 0 && Number.isFinite(at[k]) ? Math.floor(at[k]) : 0;
   f.ground = f.ground.map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX);
+  const left = f.left; f.left = {};      // a zone that is gone by now gives back what was lying in it
+  for (const [z, all] of Object.entries(left)) { const its = (Array.isArray(all) ? all : []).map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX); if (!its.length) continue; if (nodeOf(z) && z !== f.zone) f.left[z] = its; else f.ground.push(...its); }
   const loose = [], bag = f.bag.map(cleanItem).filter(Boolean), gear = f.gear;
   f.bag = []; f.gear = {};
   for (const s in SLOTS) { const it = cleanItem(gear[s]); if (it && it.t === 'g' && BASE[it.id].kind === SLOTS[s][1]) f.gear[s] = it; }
@@ -3970,24 +4190,30 @@ function roll(weights) {
 }
 const WEIGHTS = RARITY.map(r => r.weight);
 const rollRar = (gold, extra = 1) => roll((gold ? GOLD_WEIGHTS : WEIGHTS).map((w, i) => w * ((1 + stats().luck / 100) * extra) ** (i * 0.5)));
-function trinket(r) {
-  const m = pick(BY_RAR[r]);
+function trinket(r, m = pick(BY_RAR[r])) {
   S.found[m.id] = (S.found[m.id] || 0) + 1;
   if (!S.shiny[m.id] && Math.random() < SHINY_CHANCE) { S.shiny[m.id] = 1; toast('Shiny! ' + m.name, m.rar, m.url); }
   return { t: 'm', id: m.id, n: 1 };
 }
-function rollDrop(gold) {
-  const k = roll([46, 38, 8, 8]);
-  if (k === 2) return { t: 'o', id: ORBS[roll(ORBS.map(o => o.weight))].id, n: 1 };
-  if (k === 3) return { t: 'c', id: 'coin', n: Math.ceil((5 + rnd(20)) * (1 + S.lvl * 0.15) * (gold ? 8 : 1) * (1 + stats().greed * 0.02)) };
-  const r = rollRar(gold);
-  return k ? makeGear(r, S.lvl) : trinket(r);
+// One entry of a loot set (the keys are explained in world.js) becomes a real item.
+function lootItem(key, gold) {
+  const id = key.slice(2), gear = id => makeGear(rollRar(gold), S.lvl, id);
+  if (key === 'c') return { t: 'c', id: 'coin', n: Math.ceil((5 + rnd(20)) * (1 + S.lvl * 0.15) * (gold ? 8 : 1) * (1 + stats().greed * 0.02)) };
+  if (key === 'm*') return trinket(rollRar(gold));
+  if (key === 'g*') return gear();
+  if (key === 'o*') return { t: 'o', id: ORBS[roll(ORBS.map(o => o.weight))].id, n: 1 };
+  if (key.startsWith('g*')) return gear(pick(BASES.filter(b => b.kind === id)).id);
+  if (key.startsWith('m:')) return trinket(ITEM[id].rar, ITEM[id]);
+  if (key.startsWith('g:')) return gear(id);
+  if (key.startsWith('o:')) return { t: 'o', id, n: 1 };
+  const one = key.startsWith('l*') ? pick(pickable.filter(k => k.startsWith(`l_${id}_`))) : key;
+  return BASE[one] ? gear(one) : { t: 'm', id: one, n: 1 };
 }
-function loot(gold, x, y) {
+const rollLoot = look => openKeys(look).map(k => lootItem(k, look === GOLDEN));
+function loot(gold, x, y, look) {
   S.wait--; S.popped++;
   if (gold) { S.gold--; S.goldPopped++; }
-  for (let n = Math.random() * 100 < stats().dbl ? 2 : 1; n--;) {
-    const it = rollDrop(gold);
+  for (let n = Math.random() * 100 < stats().dbl ? 2 : 1; n--;) for (const it of rollLoot(look)) {
     lay(it, x, y);
     if (!haul.best || rarOf(it) > rarOf(haul.best)) haul.best = it;
   }
@@ -4002,7 +4228,7 @@ function showHaul() {
   const h = haul;
   haul = newHaul();
   checkBrags(); save();
-  if (h.n >= 10) banner(`Popped ${fmt(h.n)}<br>Best: <span style="color:${RARITY[rarOf(h.best)].color}">${nameOf(h.best)}</span>`);
+  if (h.n >= 10) banner(`Popped ${fmt(h.n)}<br>` + (h.best ? `Best: <span style="color:${RARITY[rarOf(h.best)].color}">${nameOf(h.best)}</span>` : 'All empty'));
 }
 
 function toast(text, rar, url) {
@@ -4244,7 +4470,7 @@ function fillDen() {
   let tall = dens.reduce((n, m) => n + tallOf(m), 0);
   while (tall < H + 130) {
     const top = dens[dens.length - 1], m = { y: 0, vy: top ? top.vy : 0, pal: newMob(dens.map(m => m.pal)), jig: 0, hp: BOSS_HITS };
-    if (denCount++ % 12 === 2 && !mobOff.has(BOSS) && !dens.some(o => o.pal === BOSS)) m.pal = BOSS;
+    if (denCount++ % 12 === 2 && !mobOff.has(BOSS) && (!ZONE.now.mobs.length || ZONE.now.mobs.includes(BOSS)) && !dens.some(o => o.pal === BOSS)) m.pal = BOSS;
     m.y = Math.min(0, top ? top.y : 0) - tallOf(m); dens.push(m); tall += tallOf(m);
   }
 }
@@ -4310,7 +4536,7 @@ function pop(i) {
   const x = MID(), y = clamp(c.y + CH / 2, mouth, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
     bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(bitsOf(c.pal)), t: 0.4 + rnd(0.5) });
-  loot(c.pal === GOLDEN, x, y);
+  loot(c.pal === GOLDEN, x, y, c.pal);
   fill();
   return true;
 }
@@ -4709,7 +4935,7 @@ addEventListener('pointermove', e => { lastMove = e; pullOut(e); moveHeld(e); })
 let lastMove = null;
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { setArm(null); if (held) { if (held !== pulled) keep(held); held = null; $('held').hidden = true; bagDirty = true; } }
-  if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) popAny(); }
+  if (e.code === 'Space' && !e.target.closest('button, textarea, select, input:not([type=range])') && (!ATLAS.open || ATLAS.edit)) { e.preventDefault(); if (!e.repeat) popAny(); }
 });
 $('sell').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
 $('use').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
@@ -4984,7 +5210,8 @@ $('imp').onclick = () => {
 };
 $('wipe').onclick = () => { if (confirm('Throw away every item and your whole e-peen?')) { S = fresh(); restart(); } };
 function restart() {
-  chain.on = false; haul = newHaul(); stack = []; setArm(null); cachedStats = null;
+  chain.on = false; haul = newHaul(); setArm(null); cachedStats = null;
+  arrive(); drawBack(); drawMaps(); crowd(); drawAtlas();
   unpackGround(); relabel(); save(); dirty = bagDirty = true; showMute(); tick();
 }
 
@@ -5041,7 +5268,7 @@ function loop(now) {
 }
 function start() {
   store.set(OWNER, me);
-  load();
+  load(); arrive();
   $('logo').src = url('small0');
   $('coinPic').src = url('o_coin');
   resize();
@@ -5065,6 +5292,101 @@ function start() {
   requestAnimationFrame(loop);
 }
 const ready = Promise.all([devReady, artReady]).then(([ok]) => { layPage(); start(); return ok; });
+
+// Going from zone to zone, and the map you do it on. What the zones are is in world.js, the World tab (worlddev.js) moves
+// them around on this same map. What you leave on the ground stays in its zone (S.left) until you come back.
+const ATLAS = { open: false, edit: false, w: 0, h: 0, hot: '' }, ATLAS_X = 62, ATLAS_Y = 54;      // the margin around the outermost nodes
+
+const canGo = n => n === ZONE.now || !!S.been[n.id] || roadsOf(n).some(o => S.been[o.id]);
+function arrive() {              // the save says where you are, or it is a new one
+  const n = nodeOf(S.zone) || homeNode();
+  ZONE.now = n; ZONE.map = n.map; S.zone = n.id; S.been[n.id] = 1;
+  MAP.now = MAPS.find(m => m.id === n.map); if (mapShown) mapShown = MAP.now.id;
+  put($('place'), 'textContent', n.name);
+}
+function crowd() {               // new chests and monsters come down
+  stack = []; dens = []; bits.length = 0; denCount = denShake = 0; fill(); fillDen();
+}
+function travel(id, free) {      // free: the dev panel goes anywhere
+  const n = nodeOf(id);
+  if (!n || n === ZONE.now || !(free || canGo(n))) return false;
+  chain.on = false; letGo(); mouse.x = -99; hideTip(); haul = newHaul();
+  const rest = G.map(g => ({ ...g.it, gx: +g.x.toFixed(3), gy: +g.y.toFixed(3) }));
+  if (rest.length) S.left[S.zone] = rest; else delete S.left[S.zone];
+  S.zone = n.id; arrive();
+  drawBack(); drawMaps();
+  G = []; for (const it of S.left[n.id] || []) lay(it, 0, 0, true);
+  delete S.left[n.id];
+  relabel(); crowd(); dirty = true; save();
+  note(120, 60, 0.35, 0.4, 'sawtooth'); note(330, 495, 0.4, 0.12, 'triangle', 0.12);
+  banner(n.name, 3500);
+  return true;
+}
+
+const atlasSpot = n => [Math.round(ATLAS_X + n.x * (ATLAS.w - ATLAS_X * 2)), Math.round(ATLAS_Y + n.y * (ATLAS.h - ATLAS_Y * 2))];
+// The name goes beside, under or over its node, wherever it covers the least: roads, other places and names that are there already.
+// Gives the middle of the text, measured from the node.
+function nameSpot(n, wide, roads, names) {
+  const [x, y] = atlasSpot(n), tall = 24, out = n === ZONE.now ? 40 : 30, w = wide / 2;
+  let best = null, least = 1e9;
+  for (const [dx, dy, dislike] of [[out + w, 0, 0], [-out - w, 0, 1], [0, out + 12, 2], [0, -out - 12, 3], [w + 14, out + 6, 4], [-w - 14, out + 6, 4], [w + 14, -out - 6, 5], [-w - 14, -out - 6, 5]]) {
+    const l = x + dx - w - 4, r = x + dx + w + 4, t = y + dy - tall / 2, b = y + dy + tall / 2; let bad = dislike;
+    if (l < 24 || r > ATLAS.w - 24 || t < 24 || b > ATLAS.h - 40) bad += 1000;
+    for (const [a, c, u, v] of roads) for (let i = 0; i <= 60; i++) { const px = a + (u - a) * i / 60, py = c + (v - c) * i / 60; if (px > l && px < r && py > t - 4 && py < b + 4) bad += 8; }
+    for (const o of WORLD.nodes) { const [u, v] = atlasSpot(o), far = o === ZONE.now ? 38 : 24; if (o !== n && u + far > l && u - far < r && v + far > t && v - far < b) bad += 150; }
+    for (const [q, s, k, m] of names) if (q < r && k > l && s < b && m > t) bad += 200;
+    if (bad < least) { least = bad; best = [dx, dy, [l, t, r, b]]; }
+  }
+  names.push(best[2]);
+  return best;
+}
+const atlasFont = document.createElement('canvas').getContext('2d');
+function drawAtlas() {
+  if (!ATLAS.open) return;
+  const c = $('atlasPaper'), w = $('chart').clientWidth, h = $('chart').clientHeight;
+  if (c.width !== w || c.height !== h) drawPage(c, w, h);
+  ATLAS.w = w; ATLAS.h = h;
+  const known = n => ATLAS.edit || !!S.been[n.id], lines = [];
+  for (const [i, n] of WORLD.nodes.entries()) for (const o of WORLD.nodes.slice(i + 1)) if (roadsOf(n).includes(o)) lines.push([...atlasSpot(n), ...atlasSpot(o), known(n) && known(o) ? 'known' : known(n) || known(o) ? 'next' : 'dark']);
+  $('roads').setAttribute('viewBox', `0 0 ${w} ${h}`);
+  $('roads').innerHTML = ['bed', 'line'].flatMap(k => lines.map(([x, y, u, v, how]) => `<line class="${k} ${how}" x1="${x}" y1="${y}" x2="${u}" y2="${v}"/>`)).join('');
+  atlasFont.font = gameFont(24); atlasFont.letterSpacing = DEV.space + 'px';
+  const focus = document.activeElement?.dataset?.node, names = [];
+  $('places').innerHTML = WORLD.nodes.map(n => {
+    const [x, y] = atlasSpot(n), here = n === ZONE.now, go = ATLAS.edit || canGo(n), art = n.home && known(n) ? 'nodehome' : known(n) ? 'node' : 'nodeoff', [dx, dy] = nameSpot(n, atlasFont.measureText(cased(n.name)).width, lines, names);
+    return `<button data-node="${n.id}" class="${here ? ' here' : ''}${go ? '' : ' shut'}${ATLAS.edit && n.id === WD.node ? ' chosen' : ''}" style="left:${x}px;top:${y}px;--orb:var(--${art})"${here ? ' aria-current="location"' : ''}><i></i><span style="left:${Math.round(22 + dx)}px;top:${Math.round(22 + dy)}px">${n.name}</span></button>`;
+  }).join('');
+  if (focus) $('places').querySelector(`[data-node="${focus}"]`)?.focus();
+  hintAtlas();
+}
+function hintAtlas(id = ATLAS.hot) {
+  ATLAS.hot = id;
+  const n = nodeOf(id), rest = n && n !== ZONE.now && S.left[id]?.length;
+  put($('chartHint'), 'textContent', ATLAS.edit ? WD.link ? 'Click a place to build or tear down a road.' : 'Drag the places around.' : !n ? 'Click a place to go there.' : n === ZONE.now ? 'You are here.' : !canGo(n) ? 'You have to go somewhere next to it first.' : rest ? `You left ${rest} thing${rest > 1 ? 's' : ''} on the ground there.` : S.been[id] ? 'You have been there.' : 'You have never been there.');
+}
+function openAtlas(on = !ATLAS.open, edit = false) {
+  ATLAS.open = on; ATLAS.edit = on && edit; ATLAS.hot = '';
+  $('atlas').hidden = !on; $('atlas').classList.toggle('edit', ATLAS.edit); $('mapBtn').setAttribute('aria-pressed', on);
+  hideTip();
+  if (on) { chain.on = false; letGo(); drawAtlas(); }
+}
+$('mapBtn').onclick = e => { openAtlas(!ATLAS.open); if (e.detail) e.currentTarget.blur(); };
+$('chartClose').onclick = () => { if (ATLAS.edit) WD.map = false; openAtlas(false); if (WD.map === false) drawWorld(); };
+$('atlasVeil').onclick = () => openAtlas(false);
+$('places').addEventListener('click', e => {
+  const id = e.target.closest('[data-node]')?.dataset.node;
+  if (!id || ATLAS.edit) return;
+  if (id === ZONE.now.id) return openAtlas(false);
+  if (travel(id)) openAtlas(false); else { hintAtlas(id); note(160, 120, 0.12, 0.2, 'square'); }
+});
+$('places').addEventListener('pointerover', e => hintAtlas(e.target.closest('[data-node]')?.dataset.node || ''));
+$('places').addEventListener('focusin', e => hintAtlas(e.target.closest('[data-node]')?.dataset.node || ''));
+new ResizeObserver(() => drawAtlas()).observe($('chart'));
+addEventListener('keydown', e => {
+  if (e.target.matches?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || !active) return;
+  if (e.key === 'Escape' && ATLAS.open && !ATLAS.edit) openAtlas(false);
+  if (e.code === 'KeyM' && !e.repeat && !ATLAS.edit) openAtlas();
+});
 
 // How each helmet sits on the skull in the portrait, and the dev panel's Head tab to change it.
 // One line per helmet, just as the tab's Copy button writes them, so its text can be pasted in here:
@@ -5418,6 +5740,205 @@ addEventListener('keydown', e => {
   moveSlot(SL.sel, x + way[0] * k, y + way[1] * k);
 });
 drawSlots();
+
+// The World tab of the dev panel: the zones on the map, how they look and who lives there. The Loot tab: loot sets and which
+// chests have them. Both change WORLD (world.js) and the running game right away, and stay in this browser.
+const WD = { node: '', link: false, map: true, show: 'mobs', look: '0', set: EVERYDAY, group: 'Anything', find: '', undo: [], last: '' };
+const worldPage = devEl.querySelector('[data-page=world]'), lootPage = devEl.querySelector('[data-page=loot]');
+const worldOpen = () => !devEl.hidden && !worldPage.hidden, lootOpen = () => !devEl.hidden && !lootPage.hidden;
+const plain = (v, n = 40) => v.replace(/[<>&"]/g, '').slice(0, n), nodeAt = () => nodeOf(WD.node) || ZONE.now, setAt = () => WORLD.sets.find(s => s.id === WD.set) || WORLD.sets[0];
+const freeId = (word, all) => { let i = 1; while (all.some(a => a.id === word + i)) i++; return word + i; };
+const flip = (list, v) => { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); };
+
+worldPage.innerHTML = `<div class="caps"><button data-addnode>New place</button><button data-link>Roads</button><button data-dropnode>Delete</button><button data-goto>Go there</button></div>
+  <label class="field">Name <input type="text" data-name maxlength="40"></label>
+  <label class="field">Background <select data-ground>${MAPS.map(m => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
+  <div class="caps"><button data-home>Start here</button><button data-chart>Map</button></div>
+  <div class="caps"><button data-show="mobs"></button><button data-show="chests"></button></div>
+  <p data-count></p>
+  <div class="list"><div data-in="mobs">${MOB_KINDS.map(k => `<h4>${k.name}<button data-kindof="${k.name}">All</button></h4><div class="racks mobs">${k.looks.map(l => `<button data-mob="${l}" aria-label="${mobName(l)}"><img alt="" src="${url('mob' + l)}"><small>${mobName(l)}</small></button>`).join('')}</div>`).join('')}</div>
+  <div data-in="chests"><div class="racks">${CHEST_LOOKS.filter(l => l !== GOLDEN).map(l => `<button data-chest="${l}" aria-label="${chestName(l)}"><img alt="" src="${url('chest' + l)}"><small>${chestName(l)}</small></button>`).join('')}</div></div></div>
+  <div class="caps"><button data-undo>Undo</button><button data-fresh="nodes">Reset map</button><button data-out="nodes">Copy map</button></div>`;
+lootPage.innerHTML = `<div class="loot"><div class="list side">${CHEST_LOOKS.map(l => `<button data-chest="${l}"><img alt="" src="${url('small' + l)}"><span>${chestName(l)}<small></small></span></button>`).join('')}</div>
+  <div class="list main"><section data-part="chest"></section><section data-part="sets"></section><section data-part="set"></section>
+  <section><h4>Add items to it</h4><label class="field">Search <input type="text" data-find placeholder="sword, ruby, bread"></label><div class="kinds">${[...new Set(Object.values(LOOT_KEYS).map(k => k.group))].map(g => `<button data-group="${g}">${g}</button>`).join('')}</div><div class="goods"></div></section></div></div>
+  <div class="caps"><button data-undo>Undo</button><button data-fresh="loot">Reset loot</button><button data-out="loot">Copy loot</button></div>`;
+
+// ---- every change goes through here. word: what is being typed or dragged, so that is one step to undo and not fifty
+function worldEdit(change, word = '') {
+  const was = worldText(WORLD);
+  change();
+  if (worldText(WORLD) === was) return;
+  if (!word || word !== WD.last) { WD.undo.push(was); if (WD.undo.length > 200) WD.undo.shift(); }
+  WD.last = word;
+  worldChanged(word);
+}
+function worldChanged(word) {
+  const t = worldText(WORLD);
+  try { if (t === WORLD_CLEAN) localStorage.removeItem(WORLD_KEY); else localStorage.setItem(WORLD_KEY, t); } catch {}
+  for (const z in S.left) if (!nodeOf(z)) { for (const it of S.left[z]) { delete it.gx; delete it.gy; lay(it, 0, 0, true); } delete S.left[z]; }      // its zone is gone, so it lands here
+  const now = nodeOf(S.zone);
+  if (!now) travel(homeNode().id, true);
+  else {
+    ZONE.now = now;
+    if (now.map !== ZONE.map) { arrive(); drawBack(); drawMaps(); relabel(); } else put($('place'), 'textContent', now.name);
+    if (now.mobs.length) dens.forEach((m, i) => { if (!now.mobs.includes(m.pal)) { m.pal = newMob(dens.slice(0, i).map(o => o.pal)); m.hp = BOSS_HITS; } });
+    if (now.chests.length) stack.forEach((c, i) => { if (c.pal !== GOLDEN && !now.chests.includes(c.pal)) c.pal = newLook(stack.slice(Math.max(0, i - 6), i).map(o => o.pal)); });
+  }
+  save(); drawAtlas(); drawWorld(); drawLoot(word);
+}
+function worldBack(t) { const w = readWorld(JSON.parse(t)); for (const k of ['nodes', 'sets', 'chests']) WORLD[k] = w[k]; }
+function worldKeys(page) {       // the row at the bottom of both tabs
+  page.addEventListener('focusout', () => { WD.last = ''; });
+  page.addEventListener('click', e => {
+    const b = e.target.closest('button'), d = b && b.dataset; if (!d) return;
+    if ('undo' in d && WD.undo.length) { worldBack(WD.undo.pop()); WD.last = ''; worldChanged(); }
+    if (d.fresh) worldEdit(() => { const w = JSON.parse(WORLD_CLEAN); if (d.fresh === 'nodes') WORLD.nodes = w.nodes; else { WORLD.sets = w.sets; WORLD.chests = w.chests; } });
+    if (d.out) {
+      const t = `Chest Nut ${d.out === 'nodes' ? 'map' : 'loot'}\n` + JSON.stringify(d.out === 'nodes' ? { nodes: WORLD.nodes } : { sets: WORLD.sets, chests: WORLD.chests }), old = b.textContent;
+      const done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = old; }, 1500); };
+      navigator.clipboard ? navigator.clipboard.writeText(t).then(done, () => prompt('Copy this:', t)) : prompt('Copy this:', t);
+    }
+  });
+}
+worldKeys(worldPage); worldKeys(lootPage);
+const worldFoot = page => {
+  const clean = JSON.parse(WORLD_CLEAN), same = page === worldPage ? JSON.stringify(WORLD.nodes) === JSON.stringify(clean.nodes) : JSON.stringify([WORLD.sets, WORLD.chests]) === JSON.stringify([clean.sets, clean.chests]);
+  page.querySelector('[data-undo]').disabled = !WD.undo.length; page.querySelector('[data-fresh]').disabled = same;
+};
+const fillIn = (el, v) => { if (document.activeElement !== el || WD.last === '') { if (el.value !== String(v)) el.value = v; } };      // not under somebody's fingers
+
+// ---- the World tab
+function followDev() {           // the panel was opened, closed or turned to another tab
+  const want = worldOpen() && WD.map;
+  if (want && !ATLAS.edit) openAtlas(true, true); else if (!want && ATLAS.edit) openAtlas(false);
+  drawWorld(); drawLoot();
+}
+function drawWorld() {
+  if (!worldOpen()) return;
+  const n = nodeAt(), q = s => worldPage.querySelector(s), list = n[WD.show]; WD.node = n.id;
+  fillIn(q('[data-name]'), n.name); q('[data-ground]').value = n.map;
+  q('[data-link]').setAttribute('aria-pressed', WD.link); q('[data-home]').setAttribute('aria-pressed', !!n.home); q('[data-chart]').setAttribute('aria-pressed', WD.map);
+  q('[data-dropnode]').disabled = WORLD.nodes.length < 2; q('[data-goto]').disabled = n === ZONE.now;
+  for (const [k, name] of [['mobs', 'Monsters'], ['chests', 'Chests']]) { const b = q(`[data-show="${k}"]`); b.setAttribute('aria-pressed', WD.show === k); b.textContent = `${name}: ${n[k].length || 'any'}`; q(`[data-in="${k}"]`).hidden = WD.show !== k; }
+  q('[data-count]').textContent = list.length ? `Only these ${list.length} turn up here.` + (WD.show === 'chests' ? ' Golden ones always can.' : '') : `None picked, so any ${WD.show === 'mobs' ? 'monster' : 'chest'} can turn up here.`;
+  for (const b of worldPage.querySelectorAll('[data-mob]')) { b.setAttribute('aria-pressed', n.mobs.includes(b.dataset.mob)); if (!b.firstChild.style.width) b.firstChild.style.width = pic('mob' + b.dataset.mob).width + 'px'; }
+  for (const b of worldPage.querySelectorAll('[data-chest]')) b.setAttribute('aria-pressed', n.chests.includes(b.dataset.chest));
+  for (const b of worldPage.querySelectorAll('[data-kindof]')) b.textContent = looksOf(b.dataset.kindof).every(l => n.mobs.includes(l)) ? 'None' : 'All';
+  worldFoot(worldPage);
+}
+function pickNode(id) { WD.node = id; drawWorld(); drawAtlas(); }
+worldPage.addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b && b.dataset, n = nodeAt(); if (!d) return;
+  if (d.show) { WD.show = d.show; worldPage.querySelector('.list').scrollTop = 0; drawWorld(); }
+  if ('link' in d) { WD.link = !WD.link; drawWorld(); drawAtlas(); }
+  if ('chart' in d) { WD.map = !WD.map; followDev(); }
+  if ('goto' in d) { travel(n.id, true); drawWorld(); drawAtlas(); }
+  if ('home' in d) worldEdit(() => { for (const o of WORLD.nodes) o.home = o === n ? 1 : 0; });
+  if (d.mob) worldEdit(() => flip(n.mobs, d.mob));
+  if (d.chest) worldEdit(() => flip(n.chests, d.chest));
+  if (d.kindof) worldEdit(() => { const of = looksOf(d.kindof), all = of.every(l => n.mobs.includes(l)); n.mobs = n.mobs.filter(l => !of.includes(l)); if (!all) n.mobs.push(...of); });
+  if ('addnode' in d) worldEdit(() => {      // next to the chosen one with a road to it, where there is room
+    let at = [0.5, 0.5], far = -1;
+    for (let i = 0; i < 48; i++) { const a = i / 16 * Math.PI * 2, r = 0.16 + Math.floor(i / 16) * 0.08, p = [n.x + Math.cos(a) * r, n.y + Math.sin(a) * r * 1.5]; if (p.some(v => v < 0.02 || v > 0.98)) continue; const f = Math.min(0.2, ...WORLD.nodes.map(o => Math.hypot(o.x - p[0], (o.y - p[1]) / 1.5))); if (f > far + 0.001) { far = f; at = p; } }
+    const id = freeId('zone', WORLD.nodes); WORLD.nodes.push({ id, name: 'New place', x: +at[0].toFixed(3), y: +at[1].toFixed(3), map: n.map, home: 0, to: [n.id], mobs: [], chests: [] }); WD.node = id;
+  });
+  if ('dropnode' in d && WORLD.nodes.length > 1) worldEdit(() => {
+    WORLD.nodes = WORLD.nodes.filter(o => o !== n); for (const o of WORLD.nodes) o.to = o.to.filter(t => t !== n.id);
+    if (n.home) WORLD.nodes[0].home = 1; WD.node = '';
+  });
+});
+worldPage.addEventListener('input', e => {
+  const n = nodeAt();
+  if ('name' in e.target.dataset) worldEdit(() => { n.name = plain(e.target.value).trim() || 'Nowhere'; }, 'name ' + n.id);
+  if ('ground' in e.target.dataset) worldEdit(() => { n.map = e.target.value; });
+});
+let nodeDrag = null;             // on the map itself, only while the tab is open
+$('chart').addEventListener('pointerdown', e => {
+  if (!ATLAS.edit || e.button) return;
+  const id = e.target.closest('[data-node]')?.dataset.node; if (!id) return;
+  e.preventDefault();
+  if (WD.link) {
+    const a = nodeAt(), b = nodeOf(id);
+    if (a === b) return;
+    worldEdit(() => { if (roadsOf(a).includes(b)) { a.to = a.to.filter(t => t !== b.id); b.to = b.to.filter(t => t !== a.id); } else a.to.push(b.id); });
+    return;
+  }
+  const n = nodeOf(id); nodeDrag = { id, x: e.clientX, y: e.clientY, from: [n.x, n.y], going: false, word: 'drag ' + performance.now() }; pickNode(id);
+});
+addEventListener('pointermove', e => {
+  const d = nodeDrag; if (!d) return;
+  if (!(e.buttons & 1) || !ATLAS.edit || !nodeOf(d.id)) { nodeDrag = null; return; }
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (!d.going && Math.hypot(dx, dy) < 4) return;
+  d.going = true;
+  worldEdit(() => { const n = nodeOf(d.id); n.x = +clamp(d.from[0] + dx / (ATLAS.w - ATLAS_X * 2), 0, 1).toFixed(3); n.y = +clamp(d.from[1] + dy / (ATLAS.h - ATLAS_Y * 2), 0, 1).toFixed(3); }, d.word);
+});
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { nodeDrag = null; });
+
+// ---- the Loot tab
+const percent = v => v <= 0 ? '0%' : v < 0.001 ? '<0.1%' : v < 0.0995 ? (v * 100).toFixed(1) + '%' : Math.round(v * 100) + '%';
+const chanceRow = (kind, id, pic, name, chance, i) => `<div class="row"${kind === 'item' ? ` title="${name}"` : ''}>${pic ? `<img alt="" src="${url(pic)}">` : ''}<${kind === 'set' ? `button data-set="${id}"` : 'span'}>${name}</${kind === 'set' ? 'button' : 'span'}><input type="number" min="0" max="1000" step="any" data-chance="${kind}" data-id="${id}" value="${chance}" aria-label="Chance of ${name}"><output data-odds="${kind}${i}"></output><button data-out-of="${kind}" data-id="${id}" aria-label="Take out ${name}">x</button></div>`;
+const howRow = (kind, how, one, each) => `<div class="caps"><button data-how="${kind} pick" aria-pressed="${how === 'pick'}">${one}</button><button data-how="${kind} each" aria-pressed="${how === 'each'}">${each}</button></div>`;
+function drawOdds() {            // only the numbers, so typing a chance isn't interrupted
+  const c = chestLoot(WD.look), s = setAt(), show = (kind, all) => all.forEach((v, i) => { const o = lootPage.querySelector(`[data-odds="${kind}${i}"]`); if (o) o.textContent = percent(v); });
+  show('set', oddsIn(c.sets, c.how)); show('item', oddsIn(s.items, s.how, s.min, s.max));
+}
+function drawLoot(word = '') {
+  if (!lootOpen()) return;
+  const c = chestLoot(WD.look), s = setAt(), part = n => lootPage.querySelector(`[data-part=${n}]`); WD.set = s.id;
+  for (const b of lootPage.querySelectorAll('.side [data-chest]')) {
+    const of = chestLoot(b.dataset.chest).sets.map(p => WORLD.sets.find(x => x.id === p[0]).name);
+    b.setAttribute('aria-pressed', b.dataset.chest === WD.look); put(b.querySelector('small'), 'textContent', of.length ? of.join(', ') : 'Empty');
+  }
+  worldFoot(lootPage);
+  if (/^(chance|setname|times)/.test(word)) { drawOdds(); if (word.startsWith('setname')) for (const b of lootPage.querySelectorAll(`[data-set="${s.id}"]`)) b.textContent = s.name; return; }
+  part('chest').innerHTML = `<h4>${chestName(WD.look)} chest</h4>${howRow('chest', c.how, 'Pick one set', 'Roll every set')}
+    ${c.sets.map(([id, n], i) => chanceRow('set', id, '', WORLD.sets.find(x => x.id === id).name, n, i)).join('') || '<p>No loot sets, so it is always empty.</p>'}
+    <div class="caps"><select data-attach aria-label="Attach a loot set"><option value="">Attach a loot set</option>${WORLD.sets.filter(x => !c.sets.some(p => p[0] === x.id)).map(x => `<option value="${x.id}">${x.name}</option>`).join('')}</select><button data-usual${WORLD.chests[WD.look] ? '' : ' disabled'}>Only everyday loot</button></div>`;
+  part('sets').innerHTML = `<h4>Loot sets</h4><div class="kinds">${WORLD.sets.map(x => `<button data-set="${x.id}" aria-pressed="${x === s}">${x.name}</button>`).join('')}<button data-newset>+ New</button></div>`;
+  const used = CHEST_LOOKS.filter(l => chestLoot(l).sets.some(p => p[0] === s.id));
+  part('set').innerHTML = `<label class="field">Name <input type="text" data-setname maxlength="40" value="${s.name}"></label>${howRow('set', s.how, 'Pick some items', 'Roll every item')}
+    ${s.how === 'pick' ? `<label class="field times">Picks <span><input type="number" min="0" max="10" data-times="min" value="${s.min}" aria-label="At least"> to <input type="number" min="0" max="10" data-times="max" value="${s.max}" aria-label="At most"> different items</span></label>` : '<p>Every item has its own percent chance to drop. That can be several, or none.</p>'}
+    ${s.items.map(([k, n], i) => chanceRow('item', k, LOOT_KEYS[k].pic, LOOT_KEYS[k].name, n, i)).join('') || '<p>Nothing in it yet. Click items below to add them.</p>'}
+    <p>In ${used.length === CHEST_LOOKS.length ? 'every chest' : used.length ? used.length + ` chest${used.length > 1 ? 's' : ''}: ` + used.slice(0, 8).map(chestName).join(', ') + (used.length > 8 ? '...' : '') : 'no chest yet'}.</p>
+    <div class="caps"><button data-copyset>Duplicate set</button><button data-dropset${s.id === EVERYDAY ? ' disabled' : ''}>Delete set</button></div>`;
+  drawGoods(); drawOdds();
+}
+function drawGoods() {
+  const words = WD.find.toLowerCase().split(/\s+/).filter(Boolean), has = new Set(setAt().items.map(p => p[0])), most = 140;
+  const all = Object.entries(LOOT_KEYS).filter(([, k]) => words.length ? words.every(w => (k.name + ' ' + k.group).toLowerCase().includes(w)) : k.group === WD.group);
+  for (const b of lootPage.querySelectorAll('[data-group]')) b.setAttribute('aria-pressed', !words.length && b.dataset.group === WD.group);
+  lootPage.querySelector('.goods').innerHTML = all.slice(0, most).map(([k, v]) => `<button data-good="${k}" aria-pressed="${has.has(k)}"><img alt="" src="${url(v.pic)}"><small>${v.name}</small></button>`).join('') + (all.length > most ? `<p>And ${all.length - most} more, search for something narrower.</p>` : all.length ? '' : '<p>Nothing is called that.</p>');
+}
+const ownChest = () => WORLD.chests[WD.look] ||= structuredClone(chestLoot(WD.look));      // the first change gives a chest a list of its own
+lootPage.addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b && b.dataset, s = setAt(); if (!d) return;
+  if (d.chest) { WD.look = d.chest; drawLoot(); lootPage.querySelector('.main').scrollTop = 0; }
+  if (d.set) { WD.set = d.set; drawLoot(); }
+  if (d.group) { WD.group = d.group; WD.find = lootPage.querySelector('[data-find]').value = ''; drawGoods(); }
+  if (d.how) { const [what, how] = d.how.split(' '); worldEdit(() => { (what === 'chest' ? ownChest() : s).how = how; }); }
+  if (d.outOf === 'set') worldEdit(() => { const c = ownChest(); c.sets = c.sets.filter(p => p[0] !== d.id); });
+  if (d.outOf === 'item') worldEdit(() => { s.items = s.items.filter(p => p[0] !== d.id); });
+  if (d.good) worldEdit(() => { if (s.items.some(p => p[0] === d.good)) s.items = s.items.filter(p => p[0] !== d.good); else s.items.push([d.good, 10]); });
+  if ('usual' in d) worldEdit(() => { delete WORLD.chests[WD.look]; });
+  if ('newset' in d) worldEdit(() => { const id = freeId('set', WORLD.sets); WORLD.sets.push({ id, name: 'New set', how: 'pick', min: 1, max: 1, items: [] }); WD.set = id; });
+  if ('copyset' in d) worldEdit(() => { const id = freeId('set', WORLD.sets); WORLD.sets.push({ ...structuredClone(s), id, name: plain(s.name.slice(0, 35) + ' copy') }); WD.set = id; });
+  if ('dropset' in d && s.id !== EVERYDAY) worldEdit(() => {
+    WORLD.sets = WORLD.sets.filter(x => x !== s); WD.set = EVERYDAY;
+    for (const l in WORLD.chests) { const c = WORLD.chests[l], had = c.sets.length; c.sets = c.sets.filter(p => p[0] !== s.id); if (had && !c.sets.length) delete WORLD.chests[l]; }      // it had nothing else: back to everyday loot
+  });
+});
+lootPage.addEventListener('input', e => {
+  const t = e.target, d = t.dataset, s = setAt(), num = (a, b) => clamp(parseFloat(t.value) || 0, a, b);
+  if ('find' in d) { WD.find = t.value; drawGoods(); }
+  if (d.chance === 'set') worldEdit(() => { const p = ownChest().sets.find(p => p[0] === d.id); if (p) p[1] = num(0, 1000); }, `chance ${WD.look} ${d.id}`);
+  if (d.chance === 'item') worldEdit(() => { const p = s.items.find(p => p[0] === d.id); if (p) p[1] = num(0, 1000); }, `chance ${s.id} ${d.id}`);
+  if ('setname' in d) worldEdit(() => { s.name = plain(t.value).trim() || 'Loot'; }, 'setname ' + s.id);
+  if (d.times) worldEdit(() => { s[d.times] = Math.round(num(0, 10)); if (d.times === 'min') s.max = Math.max(s.min, s.max); else s.min = Math.min(s.min, s.max); }, `times ${s.id} ${d.times}`);
+  if (d.times) lootPage.querySelector(`[data-times="${d.times === 'min' ? 'max' : 'min'}"]`).value = s[d.times === 'min' ? 'max' : 'min'];
+});
+lootPage.addEventListener('change', e => { if ('attach' in e.target.dataset && e.target.value) { const id = e.target.value; worldEdit(() => { ownChest().sets.push([id, 25]); }); WD.set = id; drawLoot(); } });
 
 </script>
 </body>

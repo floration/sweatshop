@@ -27,6 +27,7 @@ const fresh = () => ({
   bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0,
   found: {}, shiny: {}, made: {}, tower: [], cm: 0, top: 0,
   popped: 0, goldPopped: 0, smushed: 0, bestHaul: 0, brags: {}, mute: false, since: Date.now(),
+  zone: '', been: {}, left: {},      // where you are, where you have been, and what you left on the ground there (atlas.js)
 });
 let S = fresh(), missed = 0, active = true;
 let held = null;          // the item on the cursor
@@ -48,6 +49,8 @@ function parse(txt) {
   const at = f.attr; f.attr = {};
   for (const [k] of ATTRS) f.attr[k] = at[k] > 0 && Number.isFinite(at[k]) ? Math.floor(at[k]) : 0;
   f.ground = f.ground.map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX);
+  const left = f.left; f.left = {};      // a zone that is gone by now gives back what was lying in it
+  for (const [z, all] of Object.entries(left)) { const its = (Array.isArray(all) ? all : []).map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX); if (!its.length) continue; if (nodeOf(z) && z !== f.zone) f.left[z] = its; else f.ground.push(...its); }
   const loose = [], bag = f.bag.map(cleanItem).filter(Boolean), gear = f.gear;
   f.bag = []; f.gear = {};
   for (const s in SLOTS) { const it = cleanItem(gear[s]); if (it && it.t === 'g' && BASE[it.id].kind === SLOTS[s][1]) f.gear[s] = it; }
@@ -330,24 +333,30 @@ function roll(weights) {
 }
 const WEIGHTS = RARITY.map(r => r.weight);
 const rollRar = (gold, extra = 1) => roll((gold ? GOLD_WEIGHTS : WEIGHTS).map((w, i) => w * ((1 + stats().luck / 100) * extra) ** (i * 0.5)));
-function trinket(r) {
-  const m = pick(BY_RAR[r]);
+function trinket(r, m = pick(BY_RAR[r])) {
   S.found[m.id] = (S.found[m.id] || 0) + 1;
   if (!S.shiny[m.id] && Math.random() < SHINY_CHANCE) { S.shiny[m.id] = 1; toast('Shiny! ' + m.name, m.rar, m.url); }
   return { t: 'm', id: m.id, n: 1 };
 }
-function rollDrop(gold) {
-  const k = roll([46, 38, 8, 8]);
-  if (k === 2) return { t: 'o', id: ORBS[roll(ORBS.map(o => o.weight))].id, n: 1 };
-  if (k === 3) return { t: 'c', id: 'coin', n: Math.ceil((5 + rnd(20)) * (1 + S.lvl * 0.15) * (gold ? 8 : 1) * (1 + stats().greed * 0.02)) };
-  const r = rollRar(gold);
-  return k ? makeGear(r, S.lvl) : trinket(r);
+// One entry of a loot set (the keys are explained in world.js) becomes a real item.
+function lootItem(key, gold) {
+  const id = key.slice(2), gear = id => makeGear(rollRar(gold), S.lvl, id);
+  if (key === 'c') return { t: 'c', id: 'coin', n: Math.ceil((5 + rnd(20)) * (1 + S.lvl * 0.15) * (gold ? 8 : 1) * (1 + stats().greed * 0.02)) };
+  if (key === 'm*') return trinket(rollRar(gold));
+  if (key === 'g*') return gear();
+  if (key === 'o*') return { t: 'o', id: ORBS[roll(ORBS.map(o => o.weight))].id, n: 1 };
+  if (key.startsWith('g*')) return gear(pick(BASES.filter(b => b.kind === id)).id);
+  if (key.startsWith('m:')) return trinket(ITEM[id].rar, ITEM[id]);
+  if (key.startsWith('g:')) return gear(id);
+  if (key.startsWith('o:')) return { t: 'o', id, n: 1 };
+  const one = key.startsWith('l*') ? pick(pickable.filter(k => k.startsWith(`l_${id}_`))) : key;
+  return BASE[one] ? gear(one) : { t: 'm', id: one, n: 1 };
 }
-function loot(gold, x, y) {
+const rollLoot = look => openKeys(look).map(k => lootItem(k, look === GOLDEN));
+function loot(gold, x, y, look) {
   S.wait--; S.popped++;
   if (gold) { S.gold--; S.goldPopped++; }
-  for (let n = Math.random() * 100 < stats().dbl ? 2 : 1; n--;) {
-    const it = rollDrop(gold);
+  for (let n = Math.random() * 100 < stats().dbl ? 2 : 1; n--;) for (const it of rollLoot(look)) {
     lay(it, x, y);
     if (!haul.best || rarOf(it) > rarOf(haul.best)) haul.best = it;
   }
@@ -362,7 +371,7 @@ function showHaul() {
   const h = haul;
   haul = newHaul();
   checkBrags(); save();
-  if (h.n >= 10) banner(`Popped ${fmt(h.n)}<br>Best: <span style="color:${RARITY[rarOf(h.best)].color}">${nameOf(h.best)}</span>`);
+  if (h.n >= 10) banner(`Popped ${fmt(h.n)}<br>` + (h.best ? `Best: <span style="color:${RARITY[rarOf(h.best)].color}">${nameOf(h.best)}</span>` : 'All empty'));
 }
 
 function toast(text, rar, url) {
@@ -604,7 +613,7 @@ function fillDen() {
   let tall = dens.reduce((n, m) => n + tallOf(m), 0);
   while (tall < H + 130) {
     const top = dens[dens.length - 1], m = { y: 0, vy: top ? top.vy : 0, pal: newMob(dens.map(m => m.pal)), jig: 0, hp: BOSS_HITS };
-    if (denCount++ % 12 === 2 && !mobOff.has(BOSS) && !dens.some(o => o.pal === BOSS)) m.pal = BOSS;
+    if (denCount++ % 12 === 2 && !mobOff.has(BOSS) && (!ZONE.now.mobs.length || ZONE.now.mobs.includes(BOSS)) && !dens.some(o => o.pal === BOSS)) m.pal = BOSS;
     m.y = Math.min(0, top ? top.y : 0) - tallOf(m); dens.push(m); tall += tallOf(m);
   }
 }
@@ -670,7 +679,7 @@ function pop(i) {
   const x = MID(), y = clamp(c.y + CH / 2, mouth, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
     bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(bitsOf(c.pal)), t: 0.4 + rnd(0.5) });
-  loot(c.pal === GOLDEN, x, y);
+  loot(c.pal === GOLDEN, x, y, c.pal);
   fill();
   return true;
 }
@@ -1069,7 +1078,7 @@ addEventListener('pointermove', e => { lastMove = e; pullOut(e); moveHeld(e); })
 let lastMove = null;
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { setArm(null); if (held) { if (held !== pulled) keep(held); held = null; $('held').hidden = true; bagDirty = true; } }
-  if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) popAny(); }
+  if (e.code === 'Space' && !e.target.closest('button, textarea, select, input:not([type=range])') && (!ATLAS.open || ATLAS.edit)) { e.preventDefault(); if (!e.repeat) popAny(); }
 });
 $('sell').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
 $('use').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
@@ -1344,7 +1353,8 @@ $('imp').onclick = () => {
 };
 $('wipe').onclick = () => { if (confirm('Throw away every item and your whole e-peen?')) { S = fresh(); restart(); } };
 function restart() {
-  chain.on = false; haul = newHaul(); stack = []; setArm(null); cachedStats = null;
+  chain.on = false; haul = newHaul(); setArm(null); cachedStats = null;
+  arrive(); drawBack(); drawMaps(); crowd(); drawAtlas();
   unpackGround(); relabel(); save(); dirty = bagDirty = true; showMute(); tick();
 }
 
@@ -1401,7 +1411,7 @@ function loop(now) {
 }
 function start() {
   store.set(OWNER, me);
-  load();
+  load(); arrive();
   $('logo').src = url('small0');
   $('coinPic').src = url('o_coin');
   resize();

@@ -12,6 +12,7 @@
 <body>
 <header>
   <h1><img id="logo" alt=""> Chest Nut</h1>
+  <button id="mapBtn" aria-pressed="false" title="World map (M)">Map</button>
   <div id="next"><i><b id="nextBar"></b></i><div id="when"><span id="nextText">Next chest 1:00</span><div id="open">Tab open 0m</div></div></div>
   <div id="levers">
     <button id="more">+100 chests</button>
@@ -54,7 +55,7 @@
   <section id="yard" aria-label="Monsters, loot on the ground, and the chest tower">
     <canvas id="ground"></canvas>
     <canvas id="field"></canvas>
-    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
+    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span><i id="place"></i></div>
     <div id="away" role="status"></div>
     <div id="toasts" role="status"></div>
     <div id="acts"><button id="popAll" class="go">Pop them all</button></div>
@@ -76,6 +77,10 @@
   </div></aside>
   <div id="crest"></div><canvas id="maw"></canvas><canvas id="maw2" hidden></canvas>
 </main>
+<div id="atlas" hidden>
+  <div id="atlasVeil"></div>
+  <div id="chart" role="dialog" aria-label="World map"><canvas id="atlasPaper"></canvas><svg id="roads" aria-hidden="true"></svg><div id="places"></div><p id="chartHint"></p><button id="chartClose">Close</button></div>
+</div>
 <div id="tip" hidden></div>
 <img id="held" alt="" hidden>
 <div id="asleep" hidden><p>Chest Nut is open in another tab. That one gets the chests.</p><button id="wake">Use this tab instead</button></div>

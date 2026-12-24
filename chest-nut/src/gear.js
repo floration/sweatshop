@@ -47,12 +47,12 @@ const BASES = [
 const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 
 // Everything in the dev panel's Items tab (picks.js) can be pulled into the game too: what you can wear is
-// plain gear, the rest are common trinkets. They are not in BASES or ITEMS, so chests never drop them.
+// plain gear, the rest are common trinkets. They are not in BASES or ITEMS, so chests only drop them where a loot set names them (world.js).
 const PICK_KIND = { dagger: 'weapon', sword: 'weapon', bigsword: 'weapon', leather: 'body', metal: 'body', robe: 'body', helmet: 'head', ring: 'ring', amulet: 'neck', belt: 'belt', shoes: 'feet', smallshield: 'off', largeshield: 'off' };
 for (const [g, , w, h] of PICK_GROUPS) for (const id of pickable) if (id.startsWith(`l_${g}_`)) {
   const name = pickName(id).replace(/(^| )[a-z]/g, c => c.toUpperCase()), kind = PICK_KIND[g];
   if (kind) BASE[id] = { id, name, kind, w, h };
-  else ITEM[id] = { id, name, rar: 0, flavor: 'Fell out of the dev panel.', url: url(id), w, h };
+  else ITEM[id] = { id, name, rar: 0, flavor: 'Worth exactly what it looks like.', url: url(id), w, h };
 }
 const fromPick = id => BASE[id] ? { t: 'g', id, n: 1, r: 0, a: [], s: 0, l: 1 } : { t: 'm', id, n: 1 };
 

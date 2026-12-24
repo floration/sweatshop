@@ -14,7 +14,7 @@ body {
   min-width: 1280px;
   font: calc(24px * var(--k))/calc(4px + 24px * var(--z)) Game, Georgia, serif; letter-spacing: var(--ls);
   background: #161314 var(--t_slab); color: var(--cream);
-  display: flex; flex-direction: column; overflow: hidden;
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
 }
 /* the 720p button: a box in the middle of the window, black around it (setFrame in game.js). isolation keeps the frames above the body's background */
 html.framed { overflow: auto; background: #000000; }
@@ -80,6 +80,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #field, #ground { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #count { position: absolute; left: calc(var(--den, 0px) + 14px); top: 8px; pointer-events: none; text-shadow: 2px 2px 0 #000000, -1px 0 0 #000000, 0 -1px 0 #000000; }
 #count b { display: block; font-weight: 400; font-size: calc(64px * var(--k)); line-height: 60px; }
+#place { display: block; font-style: normal; font-size: calc(18px * var(--k)); line-height: 16px; color: var(--gold); }
 #acts { position: absolute; right: calc(var(--shaft, 76px) + 22px); top: 12px; }
 #floor { position: absolute; left: calc(var(--den, 0px) + 6px); right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
@@ -333,6 +334,72 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev output { min-height: 18px; }
 #dev [data-page=post] .pick { grid-template-columns: 96px 1fr; margin: 2px 0; }
 #dev select { min-width: 0; font: inherit; padding: 2px 4px; color: #edf5f4; background: #303842; border: 1px solid #5b6073; }
+
+/* the World and Loot tabs */
+#dev.slim { width: 392px; }
+#dev .field { flex: none; grid-template-columns: 84px 1fr; }
+#dev input[type=text], #dev input[type=number] { min-width: 0; width: 100%; font: inherit; padding: 4px 6px; color: #edf5f4; background: #161314; border: 1px solid #5b6073; user-select: text; -webkit-user-select: text; }
+#dev [data-page=world] { --big: 1; }
+#dev [data-page=world] h4 { display: flex; align-items: center; gap: 8px; }
+#dev [data-page=world] h4 button { padding: 1px 8px; font-size: 12px; }
+#dev [data-page=world] .racks button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
+#dev .loot { display: grid; grid-template-columns: 190px 1fr; gap: 12px; min-height: 0; flex: 0 1 auto; }
+#dev .loot .list { min-height: 0; }
+#dev .side button { flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 6px; background: #2b2223; text-align: left; }
+#dev .side button:hover { background: #453624; }
+#dev .side span { min-width: 0; }
+#dev .side small { display: block; font-size: 12px; line-height: 15px; color: #abb0be; overflow: hidden; text-overflow: ellipsis; }
+#dev .main { gap: 14px; padding-right: 6px; }
+#dev .main section { display: flex; flex-direction: column; gap: 5px; }
+#dev .main h4 { margin: 0; }
+#dev .main .row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 0 0 6px; background: #2b2223; }
+#dev .main .row > :nth-last-child(4) { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dev .main .row > button:nth-last-child(4) { background: none; text-decoration: underline; padding: 5px 0; }
+#dev .main .row img { flex: none; width: 28px; height: 28px; object-fit: contain; }
+#dev .main .row input { flex: none; width: 70px; }
+#dev .main .row output { flex: none; width: 46px; }
+#dev .main .caps select { flex: 1; }
+#dev .times span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+#dev .times input { width: 54px; }
+#dev .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 3px; }
+#dev .goods button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 4px 2px; white-space: normal; background: #2b2223; text-align: center; }
+#dev .goods button:hover { background: #453624; }
+#dev .goods button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
+#dev .goods img { max-width: 64px; max-height: 64px; min-height: 32px; object-fit: contain; }
+#dev .goods small { font-size: 12px; line-height: 14px; color: #ced4da; }
+#dev .goods p { grid-column: 1 / -1; }
+
+/* the world map: a sheet in the window frame over everything else, atlas.js */
+#atlas { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; }
+#atlasVeil { position: absolute; inset: 0; background: #000000; opacity: .6; }
+#chart { position: relative; isolation: isolate; width: 820px; height: min(540px, 100% - 64px); }
+#chart::before { content: ''; position: absolute; inset: -22px; z-index: -2; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; box-shadow: 0 0 40px #000000; }
+#atlasPaper { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+#roads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#roads line { stroke-linecap: round; }
+#roads .bed { stroke: #161314; stroke-width: 8; }
+#roads .line { stroke: #878ba3; stroke-width: 2.5; }
+#roads .next.line { stroke: #765d5f; }
+#roads .dark.line { stroke: #4b3b40; }
+#places button { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; color: #edf5f4; text-shadow: 0 2px 0 #000000, 0 -2px 0 #000000, 2px 0 0 #000000, -2px 0 0 #000000, 1px 1px 0 #000000, -1px 1px 0 #000000, 1px -1px 0 #000000, -1px -1px 0 #000000, 0 3px 3px #000000; }
+#places button::before { display: none; }
+#places button:hover, #places button:active { padding: 0; }
+#places button:hover { color: #ffffff; }
+#places i { position: absolute; inset: 0; background: var(--orb); border-radius: 50%; box-shadow: 0 0 0 1px #000000, 1px 3px 6px #000000; }
+#places button:hover:not(.shut) i { filter: brightness(1.25); }
+#places .here i::before { content: ''; position: absolute; inset: -16px; background: var(--nodehere); }
+#places .here { color: var(--gold); }
+#places .shut { color: #af9280; cursor: default; }
+#places .chosen i::after { content: ''; position: absolute; inset: -5px; border: 2px dashed #ffffff; border-radius: 50%; }
+#places span { position: absolute; line-height: 24px; transform: translate(-50%, -50%); pointer-events: none; }
+#places button:focus-visible { outline: none; } #places button:focus-visible i { outline: 2px solid #c27638; outline-offset: 3px; }
+#chartHint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: calc(20px * var(--k)); color: #2b2223; pointer-events: none; }
+#chartClose { position: absolute; isolation: isolate; right: 26px; top: 24px; }
+/* while the World tab is open: at the right, next to the panel, and the game around it can still be used */
+#atlas.edit { justify-content: flex-end; padding-right: 26px; pointer-events: none; }
+#atlas.edit #atlasVeil { display: none; }
+#atlas.edit #chart { pointer-events: auto; }
+#atlas.edit #places button { cursor: grab; touch-action: none; }
 
 /* post processing, see fx.js */
 .fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }

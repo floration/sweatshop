@@ -104,19 +104,20 @@ function applyDev() {
 
 const devEl = document.createElement('div');
 devEl.id = 'dev'; devEl.hidden = true;
-devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><span></span><button data-x>Close</button></div>
+devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><button data-go="items">Items</button><button data-go="chests">Chests</button><button data-go="mobs">Monsters</button><button data-go="maps">Maps</button><button data-go="ui">UI</button><button data-go="head">Head</button><button data-go="slots">Slots</button><button data-go="world">World</button><button data-go="loot">Loot</button><span></span><button data-x>Close</button></div>
   <div class="page" data-page="fonts"><div class="list" tabindex="0" aria-label="Fonts"></div>
   <label>Size <input type="range" min="0.7" max="1.6" step="0.05" data-k="size"><output></output></label>
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
   <div class="caps"><button data-c="0">As typed</button><button data-c="2">Small caps</button><button data-c="1">All caps</button></div>
   <div class="caps"><button data-copy>Copy my pick</button><button data-reset>Reset</button></div>
   <p>Right click a setting to put it back to the default. Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
-  <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="chests" hidden></div><div class="page" data-page="mobs" hidden></div><div class="page" data-page="maps" hidden></div><div class="page" data-page="ui" hidden></div><div class="page" data-page="head" hidden></div><div class="page" data-page="slots" hidden></div>`;       // filled in by fx.js, picks.js, racks.js, maps.js, notes.js, heads.js and slots.js
+  <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="chests" hidden></div><div class="page" data-page="mobs" hidden></div><div class="page" data-page="maps" hidden></div><div class="page" data-page="ui" hidden></div><div class="page" data-page="head" hidden></div><div class="page" data-page="slots" hidden></div><div class="page" data-page="world" hidden></div><div class="page" data-page="loot" hidden></div>`;       // filled in by fx.js, picks.js, racks.js, maps.js, notes.js, heads.js and slots.js
 document.body.append(devEl);
 const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
 function devGo(page) {
   for (const p of devEl.querySelectorAll('.page')) p.hidden = p.dataset.page !== page;
-  devEl.classList.toggle('broad', ['items', 'chests', 'mobs', 'maps', 'ui'].includes(page)); if (page === 'ui') loadUI(); if (page === 'maps') drawMaps(); if (page === 'mobs') drawMobs(); devEl.classList.toggle('mid', page === 'head'); if (page === 'items') loadPicks(); if (page === 'head') setTimeout(openHead); if (page === 'slots') drawSlots();
+  setTimeout(followDev); devEl.classList.toggle('slim', page === 'world');
+  devEl.classList.toggle('broad', ['items', 'chests', 'mobs', 'maps', 'ui', 'loot'].includes(page)); if (page === 'ui') loadUI(); if (page === 'maps') drawMaps(); if (page === 'mobs') drawMobs(); devEl.classList.toggle('mid', page === 'head'); if (page === 'items') loadPicks(); if (page === 'head') setTimeout(openHead); if (page === 'slots') drawSlots();
   for (const b of devEl.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === page);
   devEl.querySelector('.bar span').style.visibility = page === 'fonts' ? '' : 'hidden';     // still pushes Close to the edge
 }
@@ -153,7 +154,7 @@ async function choose(f) {
   DEV.font = f.id; saveDev(); drawDev();
   devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
 }
-function toggleDev(on = devEl.hidden) { devEl.hidden = !on; setTimeout(showHero); if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
+function toggleDev(on = devEl.hidden) { devEl.hidden = !on; setTimeout(showHero); setTimeout(followDev); if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
 fontPage.addEventListener('input', e => { DEV[e.target.dataset.k] = +e.target.value; applyDev(); saveDev(); drawDev(); });
 const DEV_START = { size: 1, space: 0, caps: 0 };
 fontPage.addEventListener('contextmenu', e => {        // right click puts a setting back, on the list of fonts the font

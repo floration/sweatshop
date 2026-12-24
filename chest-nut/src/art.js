@@ -14,7 +14,7 @@ const pic = name => {
   if (!pics[name]) throw new Error('no art called ' + name);
   return pics[name];
 };
-for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull'])
+for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'wee', 'weehot', 'weeoff', 'rope', 'board', 't_slab', 't_board', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag12', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull', 'node', 'nodeoff', 'nodehome', 'nodehere'])
   document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);
 
 function nearest(r, g, b) {
@@ -127,8 +127,11 @@ const MOB_KINDS = Object.entries({
 { const rest = MOB_LOOKS.filter(l => !MOB_KINDS.some(k => k.looks.includes(l))); if (rest.length) MOB_KINDS.push({ name: 'Others', looks: rest }); }
 const kindOfMob = l => MOB_KINDS.find(k => k.looks.includes(l));
 // First a category, then one of it, so a big category doesn't crowd out the rest.
+// Only what the zone has (world.js). If all of that is switched off, anything that isn't. Where there are few of them they come back sooner.
 function newMob(near) {
-  const all = MOB_LOOKS.filter(l => !mobOff.has(l)), on = all.length > 1 ? all.filter(l => l !== BOSS) : all, free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length > 1 ? on.filter(l => l !== near[near.length - 1]) : on.length ? on : MOB_LOOKS;
+  const here = hereOf(ZONE.now.mobs, mobOff), all = here.length ? here : hereOf(MOB_LOOKS, mobOff), on = all.length > 1 ? all.filter(l => l !== BOSS) : all;
+  near = near.slice(-Math.max(1, Math.ceil(on.length * 0.6)));
+  const free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length > 1 ? on.filter(l => l !== near[near.length - 1]) : on.length ? on : MOB_LOOKS;
   const kinds = MOB_KINDS.map(k => k.looks.filter(l => from.includes(l))).filter(k => k.length), kind = kinds[Math.floor(Math.random() * kinds.length)];
   return kind[Math.floor(Math.random() * kind.length)];
 }
@@ -155,6 +158,7 @@ const MAP = { now: MAPS[0] }, propOff = new Set();      // where we are, and the
 const mapOf = k => MAPS.find(m => m.floor === k || m.props.some(p => p.name === k));
 // Any look that is switched on, but not one of the last few in the stack again.
 function newLook(near) {
-  const on = CHEST_LOOKS.filter(l => l !== GOLDEN && !chestOff.has(l)), free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length ? on : ['0'];
+  const here = hereOf(ZONE.now.chests, chestOff), on = here.length ? here : hereOf(CHEST_LOOKS, chestOff).filter(l => l !== GOLDEN), last = near.slice(-Math.floor(on.length / 2) || near.length);
+  const free = on.filter(l => !last.includes(l)), from = free.length ? free : on.length ? on : ['0'];
   return from[Math.floor(Math.random() * from.length)];
 }

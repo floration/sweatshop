@@ -19,8 +19,11 @@ ready.then(async ok => {
   if (post) { fxPreset(post); if (scene === 'fx0') { devGo('post'); toggleDev(true); } }
   const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
   if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
+  const cellar = homeNode(), noLists = () => { cellar.mobs = []; cellar.chests = []; WORLD.chests = {}; crowd(); };      // most tests want every monster and chest there is, and one thing in each chest
+  if (scene === 'self' || scene === 'many') noLists();
+  if (scene === 'zonego') travel('bog', true);
   if (/^map_/.test(scene)) goMap(scene.slice(4));
-  if (/^map/.test(scene) || post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
+  if (/^(map|zone|loot)/.test(scene) ||post || world || ['many','huge', 'few', 'framed', 'framedlow', 'thin','wide', 'tip', 'hover', 'fonts', 'hd', 'hdlow', 'hdmid', 'hdtip'].includes(scene)) {
     if (/^framed/.test(scene)) $('frame720').click();
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
@@ -34,7 +37,11 @@ ready.then(async ok => {
       showTip(S.bag.find(i => i.t === 'm'), innerWidth - 330, 560, 'Right click: use');
     }
   }
-  if (scene === 'air') { S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
+  if (scene === 'zonemap' || scene === 'zonelow') { for (const z of ['woods', 'graves', 'jail']) travel(z, true); $('away').classList.remove('on'); openAtlas(); hintAtlas('temple'); }
+  if (scene === 'zonenew') { openAtlas(); hintAtlas('woods'); }
+  if (scene === 'zonedev') { WD.node = 'temple'; devGo('world'); toggleDev(true); }
+  if (/^loot/.test(scene)) { WD.look = scene === 'lootdev' ? '_strongbox' : '_geode'; WD.set = scene === 'lootdev' ? 'armory' : 'gems'; WD.group = scene === 'lootdev' ? 'Anything' : 'Gems'; devGo('loot'); toggleDev(true); if (scene === 'lootlow') setTimeout(() => { lootPage.querySelector('.main').scrollTop = 1e5; }); }
+  if (scene === 'air') {S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
   if (scene === 'peen' || scene === 'hdpeen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }
   if (scene === 'brags') { S.popped = 1234; checkBrags(); click('brags'); }
   if (scene === 'card') { S.cm = 72000; S.lvl = 31; S.popped = 4210; S.maxWait = 539; dress();
@@ -494,12 +501,70 @@ ready.then(async ok => {
     }
     rush = 0;
 
+    {   // the world: zones, travel, loot tables and the two tabs that edit them
+      worldBack(WORLD_CLEAN); S = fresh(); S.mute = true; S.wait = 500; S.gold = 0; G = []; cachedStats = null; restart();
+      const near = (a, b, d) => Math.abs(a - b) < d, count = (n, f) => { const c = {}; for (let i = 0; i < n; i++) for (const k of f()) c[k] = (c[k] || 0) + 1; return c; };
+      const lost = [], bad = readWorld(WORLD_START); WORLD_START.nodes.forEach((n, i) => { if (n.mobs.length !== bad.nodes[i].mobs.length || n.chests.length !== bad.nodes[i].chests.length || n.mobs.length < 6 || n.chests.length < 5) lost.push(n.name); });
+      WORLD_START.sets.forEach((s, i) => { if (s.items.length !== bad.sets[i].items.length) lost.push(s.name); }); for (const l in WORLD_START.chests) if (bad.chests[l]?.sets.length !== WORLD_START.chests[l].sets.length) lost.push(l);
+      const seen = new Set([homeNode()]); for (const n of seen) for (const o of roadsOf(n)) seen.add(o);
+      check(`${WORLD.nodes.length} zones, all can be reached, every name in the lists exists` + (lost.length ? ': ' + lost : ''), !lost.length && seen.size === WORLD.nodes.length && new Set(WORLD.nodes.map(n => n.map)).size === WORLD.nodes.length);
+      check('a new game starts at home', ZONE.now.id === 'cellar' && MAP.now.id === 'dungeon' && S.zone === 'cellar' && $('place').textContent === 'The Cellar');
+      const fits = () => stack.every(c => c.pal === GOLDEN || ZONE.now.chests.includes(c.pal)) && dens.every(m => ZONE.now.mobs.includes(m.pal)) && stack.length > 5 && (!den || dens.length > 2);
+      let ok = fits(); lay({ t: 'm', id: 'fork', n: 3 }, 0, 0, true); lay({ t: 'o', id: 'redo', n: 1 }, 0, 0, true); const x = G[0].x;
+      openAtlas(true); const node = id => $('places').querySelector(`[data-node="${id}"]`); check('the map opens, far places are shut', !$('atlas').hidden && $('places').children.length === WORLD.nodes.length && node('jail').classList.contains('shut') && !node('woods').classList.contains('shut'));
+      node('jail').click(); check('no road, no travel', S.zone === 'cellar' && ATLAS.open && $('chartHint').textContent.includes('next to it'));
+      node('woods').click(); check('click a place to go there', ok && S.zone === 'woods' && !ATLAS.open && MAP.now.id === 'forest' && !G.length && S.left.cellar.length === 2 && fits());
+      const back = parse(packed()); check('zone and loot left behind are saved', back.zone === 'woods' && back.been.cellar === 1 && back.left.cellar.length === 2 && back.left.cellar[0].n === 3);
+      ok = !travel('jail') && travel('graves') && travel('jail') && travel('cellar'); check('been there: go back from anywhere, the loot is still there', ok && G.length === 2 && near(G[0].x, x, 0.002) && !S.left.cellar);
+      for (const n of WORLD.nodes) { travel(n.id, true); for (let i = 0; i < 40; i++) { popAny(); frame(0.05); } if (!fits() || MAP.now.id !== n.map) lost.push(n.name); }
+      check('every zone only has its own monsters and chests' + (lost.length ? ', not ' + lost : ''), !lost.length); travel('furnace', true); dens = []; denCount = 0; fillDen(); check('the boss waits in the Furnace', !den || dens.some(m => m.pal === BOSS)); travel('cellar', true); dens = []; denCount = 0; fillDen(); check('and nowhere else', !dens.some(m => m.pal === BOSS));
+      { const boxes = []; openAtlas(true); for (const s of $('places').querySelectorAll('span, i')) boxes.push([s, s.getBoundingClientRect()]); const c = $('chart').getBoundingClientRect(), hit = boxes.filter(([s, r]) => r.left < c.left || r.right > c.right || r.top < c.top || r.bottom > c.bottom || boxes.some(([t, q]) => t.parentNode !== s.parentNode && r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom)).map(([s]) => s.parentNode.textContent);
+        check('names on the map are inside the paper and off each other' + (hit.length ? ': ' + hit : ''), !hit.length); openAtlas(false); }
+
+      // loot tables
+      const n = 20000, day = count(n, () => openKeys('0')); check(`plain chests still drop what they did (${['m*', 'g*', 'o*', 'c'].map(k => (day[k] / n * 100).toFixed(1)).join(' ')})`, near(day['m*'] / n, 0.46, 0.02) && near(day['g*'] / n, 0.38, 0.02) && near(day['o*'] / n, 0.08, 0.01) && near(day.c / n, 0.08, 0.01));
+      WORLD.sets.push({ id: 'a', name: 'A', how: 'pick', min: 2, max: 3, items: [['m:fork', 3], ['o:redo', 1], ['c', 1], ['g:plng', 1]] }, { id: 'b', name: 'B', how: 'each', min: 1, max: 1, items: [['l_gem_geode', 25], ['g*head', 60]] });
+      const set = id => WORLD.sets.find(s => s.id === id), got = count(n, () => drawSet(set('a'))), said = oddsIn(set('a').items, 'pick', 2, 3), sum = Object.values(got).reduce((a, b) => a + b) / n;
+      check(`picking 2 to 3 of 4: ${sum.toFixed(2)} each time, never twice, the chances on show are true (${said.map(v => v.toFixed(2))})`, near(sum, 2.5, 0.03) && set('a').items.every(([k], i) => near(got[k] / n, said[i], 0.03)) && [...Array(500)].every(() => { const d = drawSet(set('a')); return new Set(d).size === d.length && d.length > 1 && d.length < 4; }));
+      const each = count(n, () => drawSet(set('b'))); check('every item on its own chance', near(each.l_gem_geode / n, 0.25, 0.015) && near(each['g*head'] / n, 0.6, 0.015));
+      WORLD.chests['0'] = { how: 'pick', sets: [['a', 30], ['b', 10]] }; const sets = count(n, () => draw(chestLoot('0').sets, 'pick')); check('a chest picks its sets by chance', near(sets.a / n, 0.75, 0.02));
+      WORLD.chests['0'] = { how: 'each', sets: [['a', 100], ['b', 100]] }; check('or rolls them all', openKeys('0').length >= 2); WORLD.chests['0'] = { how: 'pick', sets: [] }; G = []; relabel(); for (let i = 0; i < 12; i++) { stack[0].pal = '0'; pop(0); } haul.at = -1e9; frame(0.01); check('an empty chest drops nothing and breaks nothing', !G.length && $('away').textContent.includes('All empty'));
+      const junk = []; for (const k in LOOT_KEYS) { const it = lootItem(k, false); if (!cleanItem(it) || !nameOf(it) || !FILES[LOOT_KEYS[k].pic]) junk.push(k); }
+      check(`all ${Object.keys(LOOT_KEYS).length} things can be put in a loot set` + (junk.length ? ', not ' + junk : ''), !junk.length);
+      check('broken worlds are mended', readWorld({ nodes: [{ id: 'q', name: '<b>x', x: 9, map: 'nope', to: ['q', 'zz'], mobs: ['nobody', 'rat'] }], sets: [{ id: 's', items: [['nothing', 5], ['c', -3]] }], chests: { _nope: {}, _keg: { sets: [['gone', 5], ['s', 5]] } } }).nodes[0].name === 'bx' && !readWorld({}) && !readWorld(null));
+
+      // the World tab
+      worldBack(WORLD_CLEAN); worldChanged(); WD.undo = []; toggleDev(true); devGo('world'); followDev(); const q = s => worldPage.querySelector(s), type = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+      const drag = (id, dx, dy) => { const e = node(id), r = e.getBoundingClientRect(), p = (t, x, y, b) => new PointerEvent(t, { bubbles: true, cancelable: true, clientX: r.left + 22 + x, clientY: r.top + 22 + y, button: 0, buttons: b, pointerId: 1 }); e.dispatchEvent(p('pointerdown', 0, 0, 1)); for (let i = 1; i <= 5; i++) dispatchEvent(p('pointermove', dx * i / 5, dy * i / 5, 1)); dispatchEvent(p('pointerup', dx, dy, 0)); };
+      const w0 = nodeOf('woods').x; drag('woods', 40, -30); check('a node can be dragged, one step to undo', ATLAS.edit && WD.node === 'woods' && near(nodeOf('woods').x, w0 + 40 / (ATLAS.w - ATLAS_X * 2), 0.003) && WD.undo.length === 1 && S.zone === 'cellar');
+      type(q('[data-name]'), 'Nice'); type(q('[data-name]'), 'Nicer <b>'); check('and renamed', nodeOf('woods').name === 'Nicer b' && node('woods').textContent === 'Nicer b' && WD.undo.length === 2);
+      pickNode('cellar'); type(q('[data-ground]'), 'desert'); check('its background follows right away', MAP.now.id === 'desert' && nodeOf('cellar').map === 'desert');
+      q('[data-mob="_king"]').click(); check('monsters are ticked', nodeOf('cellar').mobs.includes('_king') && q('[data-mob="_king"]').getAttribute('aria-pressed') === 'true'); q('[data-kindof="Plants"]').click(); ok = looksOf('Plants').every(l => nodeOf('cellar').mobs.includes(l)); q('[data-kindof="Plants"]').click(); ok &&= !nodeOf('cellar').mobs.some(l => looksOf('Plants').includes(l));
+      q('[data-show="chests"]').click(); for (const l of [...nodeOf('cellar').chests]) if (l !== '0') q(`[data-chest="${l}"]`).click(); check('chests too, the tower follows', ok && nodeOf('cellar').chests.join() === '0' && stack.every(c => c.pal === '0' || c.pal === GOLDEN));
+      q('[data-link]').click(); const road = () => roadsOf(nodeOf('cellar')).some(o => o.id === 'temple'), tap = id => node(id).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, buttons: 1 })); tap('temple'); ok = road(); tap('temple'); check('roads can be built and torn down', ok && !road()); q('[data-link]').click();
+      const many = WORLD.nodes.length; q('[data-addnode]').click(); const made = WD.node; ok = WORLD.nodes.length === many + 1 && roadsOf(nodeOf(made)).length === 1; q('[data-goto]').click(); ok &&= S.zone === made; lay({ t: 'm', id: 'fork', n: 1 }, 0, 0, true); travel('woods', true); pickNode(made); q('[data-dropnode]').click(); check('places come and go, loot in a deleted one lands at your feet', ok && !nodeOf(made) && !S.left[made] && G.some(g => g.it.id === 'fork'));
+      pickNode('woods'); q('[data-dropnode]').click(); check('delete the one you are in and you are home', S.zone === 'cellar' && ZONE.now.id === 'cellar'); q('[data-undo]').click(); check('undo brings it back', !!nodeOf('woods'));
+      check('edits are kept', readWorld(JSON.parse(localStorage.getItem(WORLD_KEY))).nodes.length === many); let text = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); q('[data-out]').click(); check('Copy map gives all of it', text.startsWith('Chest Nut map\n{') && JSON.parse(text.slice(14)).nodes.length === many);
+      q('[data-fresh]').click(); check('reset brings the first map back', worldText(WORLD) === WORLD_CLEAN && !localStorage.getItem(WORLD_KEY) && MAP.now.id === 'dungeon');
+
+      // the Loot tab
+      devGo('loot'); followDev(); check('the map closes with its tab', !ATLAS.open); const l = s => lootPage.querySelector(s); l('.side [data-chest="0"]').click(); check('a chest without a list of its own shows everyday loot', l('[data-part=chest]').textContent.includes('Everyday loot') && l('[data-odds=set0]').textContent === '100%');
+      l('[data-attach]').value = 'gems'; l('[data-attach]').dispatchEvent(new Event('change', { bubbles: true })); type(l('[data-chance=set][data-id=gems]'), '300'); check('attach a second set and give it a chance', WORLD.chests['0'].sets.join('|') === 'everyday,100|gems,300' && l('[data-odds=set1]').textContent === '75%' && WD.set === 'gems');
+      l('[data-newset]').click(); const mine = WD.set; type(l('[data-setname]'), 'Junk drawer'); type(l('[data-find]'), 'ruby round'); ok = l('.goods').children.length === 1; l('[data-good]').click(); type(l('[data-find]'), ''); l('[data-group=Orbs]').click(); l('[data-good="o:yolo"]').click();
+      type(l('[data-chance=item][data-id="o:yolo"]'), '30'); const m = set(mine); check(`a new set takes items from the list (${l('[data-odds=item0]').textContent} ${l('[data-odds=item1]').textContent})`, ok && m.name === 'Junk drawer' && m.items.join('|') === 'l_gem_ruby_round,10|o:yolo,30' && l('[data-odds=item1]').textContent === '75%');
+      type(l('[data-times=min]'), '2'); check('two of two is always both', m.min === 2 && m.max === 2 && l('[data-odds=item0]').textContent === '100%'); l('[data-how="set each"]').click(); check('or each by itself', m.how === 'each' && l('[data-odds=item0]').textContent === '10%' && !l('[data-times]'));
+      l('[data-out-of=item][data-id="o:yolo"]').click(); ok = m.items.length === 1; l('[data-dropset]').click(); ok &&= !set(mine); WD.set = 'gems'; drawLoot(); l('[data-dropset]').click(); check('sets can be deleted, chests let go of them', ok && !set('gems') && !Object.values(WORLD.chests).some(c => c.sets.some(p => p[0] === 'gems')));
+      l('[data-out]').click(); check('Copy loot gives all of it', !JSON.parse(text.slice(15)).sets.some(s => s.id === 'gems')); l('[data-fresh]').click(); check('reset brings the first tables back', worldText(WORLD) === WORLD_CLEAN);
+      { const s = Object.assign(document.createElement('input'), { type: 'text' }); lootPage.append(s); const had = S.wait; s.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })); s.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', code: 'KeyM', bubbles: true })); check('typing doesn\'t pop chests or open the map', S.wait === had && !ATLAS.open); s.remove(); }
+      delete navigator.clipboard; devGo('fonts'); toggleDev(false); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', key: 'm' })); ok = ATLAS.open; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('M opens the map, Escape closes it', ok && !ATLAS.open);
+    }
+
     // pacing: tab open 8 hours a day, wears whatever makes the number go up
     S = fresh(); S.mute = true; G = []; cachedStats = null; const out = [];
     for (let day = 1; day <= 30; day++) {
       for (let i = (day === 1 ? 100 : 0) + 480; i--;) {
-        const it = rollDrop(Math.random() < GOLD_CHANCE); gainXp(10);
-        if (it.t === 'c') S.coins += it.n; else if (it.t === 'm') stow(S.bag, it);
+        gainXp(10);
+        for (const it of rollLoot(Math.random() < GOLD_CHANCE ? GOLDEN : '0')) if (it.t === 'c') S.coins += it.n; else if (it.t === 'm') stow(S.bag, it);
         else if (it.t === 'g') { const s = slotFor(it), o = S.gear[s], a = peen(); S.gear[s] = it; cachedStats = null; if (peen() < a) { if (o) S.gear[s] = o; else delete S.gear[s]; cachedStats = null; } }
       }
       S.attr.girth += S.pts; S.pts = 0; cachedStats = null; S.top = Math.max(S.top, peen());

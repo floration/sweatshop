@@ -14,14 +14,18 @@ THE SCREEN
             hit one and it bursts, but it drops nothing. Always the same size as
             the chest tower: both are big from about 1400 wide, small below that.
             Nothing rearranges: a window under 1280 wide scrolls sideways.
-            The Colossus, twice as tall, is the third one and then every twelfth:
-            it takes 12 hits and cracks open halfway
+            The Colossus, twice as tall, lives in The Furnace. There it is the third
+            one and then every twelfth: it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels
   Tower     the chests, one wide, standing next to the inventory
   Right     what you wear, and a 12 x 8 bag where gear takes up real space
 
 CONTROLS
   Tower         click a chest, or hold for faster and faster (Space pops one)
+  Map           the world map (top of the page, or M; Escape closes it). Click a
+                place next to one you have been to and you are there, places you
+                know are always open. Every zone has its own ground, monsters
+                and chests. What you leave on the ground waits for you there
   +100 chests   puts another 100 on the stack, no waiting (top of the page)
   720p          the game as it looks in a 1280 x 720 window, black around it
                 (top of the page). Click again for the whole window
@@ -66,18 +70,30 @@ ART, FONT AND COLORS
   on the skull: move either one, put the skull behind, in the openings or in
   front, and brush away parts of it. Changes stay in that browser. Copy gives one
   line per helmet that goes into the list at the top of src\heads.js as it is.
+  Its World tab edits the zones on the world map: drag them, name them, pick the
+  background, tick the monsters and chests that turn up there (none ticked means
+  any), build roads (Roads, then click a place), add and delete places. "Start
+  here" is where a new game begins.
+  Its Loot tab edits what chests drop. A loot set is a list of items with a chance
+  each; it picks a few of them, or rolls every one by itself. A chest has one or
+  more sets with a chance each, and picks one or rolls them all. Chests without a
+  list of their own have Everyday loot. The percentages next to the chances are
+  what really comes out. Entries like "Any gear" or "Any of gems" roll one of many.
+  Both stay in that browser. Copy map and Copy loot give text that goes into
+  WORLD_START in src\world.js. The map itself is in src\atlas.js, the tabs in
+  src\worlddev.js, the places on it are "-- nodes" in tools\render.py.
   Its Slots tab lets you drag the equipment slots around in the inventory. Copy
   positions gives one line per slot, the x and y for SLOTS in src\gear.js.
   Its Chests tab shows all 39 chests the tower is made of. Click one to keep it
   out of the tower, "Only this one" in its note fills the tower with it. The first
   five are in tools\render.py, 34 more in tools\chests_more.py ("-- chests" draws
-  them all, "-- chest_coffin chest_mimic" just those). They only look different.
+  them all, "-- chest_coffin chest_mimic" just those). What is in them is up to the Loot tab.
   Everything molten uses the liquid in tools\molten.py ("-- lava" draws all items
   with lava on them): it is sculpted with real thickness, never drawn as lines.
   Its Monsters tab does the same for the 81 monsters and can hide their column.
   Its Maps tab has 14 maps (dungeon, snow field, forest, jungle, swamp, lava dungeon,
   desert, prison, spider's lair, blood river, pyramid, temple, oasis, misty graveyard)
-  and the 155 props that stand on them. Pick one at the top to go there, click a prop
+  and the 155 props that stand on them. Pick one at the top to look at it, click a prop
   to keep it off the ground. The grounds are in tools\maps.py ("-- floors" or
   "-- floor_snow"), the props in tools\scenery.py and scenery2.py ("-- scenery",
   "-- map_snow" or "-- p_snow_pine"; add "draft" for a quick look). What stands

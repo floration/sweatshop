@@ -661,8 +661,27 @@ def pelvisjewel():
         slab([(-.24, .06), (-.1, .24), (.04, .24), (-.2, -.08)], 'white', .02, .47, 0)
         for k in range(4): a = math.radians(45 + 90 * k); path([(.68 * math.cos(a), .68 * math.sin(a), .16), (.55 * math.cos(a), .55 * math.sin(a), .32), (.46 * math.cos(a), .46 * math.sin(a), .36)], .075, 'bronze', .04)
     sub(setting, jewel)
+# The places on the world map: a socket of worn steel. Empty and black where you haven't been, a lit blue stone where you
+# have, a small house in green light for home. nodehere is the gold sun that lies around the one you are in.
+def socket(mat='steel', r=.5):
+    ball(0, 0, r * .98, 'black', -.3, (1, 1, .25)); ring(0, 0, r, .115, mat, 0); ring(0, 0, r - .1, .04, 'blackiron', .07)
+    for k in range(4): a = math.radians(45 + 90 * k); ball(r * math.cos(a), r * math.sin(a), .085, mat, .1, (1, 1, .7), .02)
+@ui(44, 44)
+def u_nodeoff(): socket('iron')
+@ui(44, 44)
+def u_node():
+    socket(); ball(0, 0, .39, 'blue', -.1, (1, 1, .3)); ring(0, 0, .31, .05, 'blue', .0); ball(0, 0, .29, 'ice', -.02, (1, 1, .5)); ball(0, 0, .2, 'bolt', .06, (1, 1, .5))      # it glows from the middle
+@ui(44, 44)
+def u_nodehome():
+    socket(); ball(0, 0, .4, 'emerald', -.2, (1, 1, .4)); box(0, -.12, .34, .28, 'wood', .22, .1, .02); slab([(-.29, .0), (0, .31), (.29, .0)], 'gold', .3, .12, .03); box(0, -.17, .1, .17, 'flame2', .04, .24, 0)
+@ui(76, 76)
+def u_nodehere():
+    ring(0, 0, .74, .055, 'relic', 0); ring(0, 0, .86, .03, 'relic', 0)
+    for k in range(16):
+        a = 2 * math.pi * k / 16; L = 1.12 if k % 2 == 0 else .98; c, s, w = math.cos(a), math.sin(a), .085 if k % 2 == 0 else .05
+        slab([(.8 * c - w * s, .8 * s + w * c), (L * c, L * s), (.8 * c + w * s, .8 * s - w * c)], 'relic', .08, .02, .015)
 @ui(176, 72)
-def u_crest():        # a winged skull for the top of a panel
+def u_crest():      # a winged skull for the top of a panel
     for s in (-1, 1):
         for i in range(6):
             a = math.radians(12 + i * 13); L = 2.55 - i * .32
@@ -1061,7 +1080,8 @@ if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
-if 'garg' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
+if 'nodes' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node')}, 'nodes', .05, lambda k: 1, 400)      # just the places on the world map
+if 'garg' in WANT:sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 for _n in ('maps.py', 'scenery.py', 'scenery2.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))      # the other maps
