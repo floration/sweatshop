@@ -120,8 +120,22 @@ static void work(int k, double secs, u32 seed) {
     }
     std::lock_guard<std::mutex> l(g_mu); g_best[k].tries += tries;
 }
+// finds a place for every customer's house, see HOMES in levels.h
+static int homes() {
+    static Island L, H; Search S; FILE* f = fopen("src/homes.inc", "wb"); if (!f) return 1; fprintf(f, "// written by gen.cpp: edge of the mat, cells\n"); const size_t LIM = 4000000;
+    for (int i = 0; i < NISL; i++) {
+        if (!loadIsland(i, L, false)) { printf("island %d is broken\n", i); return 1; } const int e0 = S.run(L, L.s0, 0, LIM), len0 = e0 < 0 ? -1 : (int)S.path(e0).size(); bool need[9]; for (int k = 0; k < 9; k++) need[k] = S.run(L, L.s0, 1 << k, LIM) < 0;
+        struct Try { float s; int d, n; bool air; }; std::vector<Try> t; const int u = L.mat.u; for (int d = 0; d < 6; d++) { if ((d >> 1) == (u >> 1)) continue; const int q = L.nb(L.mat.c, d), q2 = q < 0 ? -1 : L.nb(q, u), b = q < 0 ? -1 : L.nb(q, opp(u)); const float side = d == opp(L.start.d) ? 0 : d == L.start.d ? 3.0f : 1.5f; /* best with the door towards the camera as it stands on arrival */ if (q2 < 0 || b < 0) continue;
+            if (L.t[q]) { if (L.t[q] == T_ROCK || L.t[q] == T_METAL) t.push_back({ 9 + side, d, 0, false }); continue; } if (L.t[q2]) continue; bool taken = q == L.start.c || q2 == L.start.c; for (int k = 0; k < L.s0.n; k++) taken |= L.s0.it[k].c == q || L.s0.it[k].c == q2; for (const Spot& p : L.pads) taken |= p.c == q || p.c == q2; const u8 bt = L.t[b]; if (taken || (bt && bt != T_ROCK && bt != T_METAL)) continue;
+            for (int n = 2; n; n--) t.push_back({ (n == 1 ? 4.0f : 0) + (bt ? 0 : 1.0f) + side, d, n, !bt }); }
+        std::sort(t.begin(), t.end(), [](const Try& a, const Try& b) { return a.s < b.s; }); int pick = -1; std::string why;
+        for (size_t k = 0; k < t.size() && pick < 0; k++) { H = L; const char* no = 0; if (!putHome(H, t[k].d, t[k].n)) continue; const int e = S.run(H, H.s0, 0, LIM); if (e < 0 || (int)S.path(e).size() != len0) no = "way"; if (!no && !(i == 0) && !corridor(H, H.start.c, H.start.u, H.start.d)) no = "entry"; for (const Spot& x : H.exits) if (!no && !corridor(H, x.c, x.u, x.d)) no = "exit";
+            if (!no) { State dr = H.s0; dr.c = H.mat.c; S.run(H, (dr.u = H.mat.u, dr), OFF_PUSH, 200000, true); for (const Spot& x : H.exits) { bool ok = false; for (const State& z : S.st) ok |= z.c == x.c && z.u == x.u; if (!ok) no = "walk"; } } for (int q = 0; q < 9 && !no; q++) if (need[q] && S.run(H, H.s0, 1 << q, LIM) >= 0) no = "rule"; if (no) { why += " "; why += no; } else pick = (int)k; }
+        if (pick < 0) { fprintf(f, "{ -1, 0 },\n"); printf("island %2d  NO PLACE of %d:%s\n", i, (int)t.size(), why.c_str()); } else { fprintf(f, "{ %d, %d },\n", t[pick].d, t[pick].n); printf("island %2d  dir %d cells %d%s  (refused:%s)\n", i, t[pick].d, t[pick].n, t[pick].air ? " over the edge" : "", why.c_str()); } fflush(stdout);
+    } fclose(f); return 0;
+}
 int main(int ac, char** av) {
-    SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); const double total = ac > 1 ? atof(av[1]) : 60; const int lo = ac > 2 ? atoi(av[2]) : 0, hi = ac > 3 ? atoi(av[3]) : 99; const bool again = ac > 4; const int TH = 9; std::vector<int> job;
+    SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); const double total = ac > 1 ? atof(av[1]) : 60; const int lo = ac > 2 ? atoi(av[2]) : 0, hi = ac > 3 ? atoi(av[3]) : 99; const bool again = ac > 4; const int TH = 9; std::vector<int> job; if (ac > 4 && av[4][0] == 'h') return homes();
     if (ac > 4 && av[4][0] == 'c') { // only looks at what is there: can it be solved, and does it still need its rules?
         Search S; static const char* RN[9] = { "pushing", "cargo round edges", "you round edges", "jumping", "mirrors", "power", "drifting", "splitters", "gravity panels" };
         for (int k = 0; k < NSPEC; k++) for (const GenIsl& q : GEN) if (q.slot == SPECS[k].slot) { static Island L; if (!parseIsland(q.text, L)) { printf("slot %2d broken\n", q.slot); continue; } widen(L); const int e = S.run(L, L.s0, 0, 4000000); printf("slot %2d  moves %3d", q.slot, e < 0 ? -1 : (int)S.path(e).size()); for (int n : SPECS[k].need) if (n) { const int m = S.run(L, L.s0, n, 4000000); if (m >= 0) { int b = 0; while (!(n >> b & 1)) b++; printf("  WITHOUT %s: %d", RN[b], (int)S.path(m).size()); } } printf("\n"); }

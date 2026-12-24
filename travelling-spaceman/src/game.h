@@ -49,7 +49,7 @@ struct Game {
     void standAtDoor(int i) { put(i, W.isl[i].mat); const int e = doorDir(i); stand(i, W.isl[i].mat.u, opp(e)); busy = false; }
     bool open(int to) const { return rung[W.link[to].from] && (to != LAST || sales() >= LAST_NEEDS); }
     // the door stands at that edge of the mat where it is least in the way
-    int doorDir(int i) const { const Island& L = W.isl[i]; int best = 0, bs = 99; for (int d = 0; d < 6; d++) { if ((d >> 1) == (L.mat.u >> 1)) continue; const int q = L.nb(L.mat.c, d); int s = 5; if (q >= 0 && L.t[q]) s = 0; else if (q >= 0) { const int f = L.nb(q, opp(L.mat.u)); s = f < 0 || !L.t[f] ? 2 : 5; for (int k = 0; k < L.s0.n; k++) if (L.s0.it[k].c == q) s = 6; } if (s < bs) { bs = s; best = d; } } return best; }
+    int doorDir(int i) const { const Island& L = W.isl[i]; if (L.hd >= 0) return L.hd; int best = 0, bs = 99; for (int d = 0; d < 6; d++) { if ((d >> 1) == (L.mat.u >> 1)) continue; const int q = L.nb(L.mat.c, d); int s = 5; if (q >= 0 && L.t[q]) s = 0; else if (q >= 0) { const int f = L.nb(q, opp(L.mat.u)); s = f < 0 || !L.t[f] ? 2 : 5; for (int k = 0; k < L.s0.n; k++) if (L.s0.it[k].c == q) s = 6; } if (s < bs) { bs = s; best = d; } } return best; }
     void snap() { Snap s; memcpy(s.st, st, sizeof st); s.w = w; s.vu = vu; s.vf = vf; s.face = face; undo.push_back(s); if (undo.size() > 6000) undo.erase(undo.begin(), undo.begin() + 1000); }
     void tell(const char* s) { say = s; sayT = 0; }
     void sound(int s, float g = 1, float l = 0.3f) { if (au) au->play(s, g, l); }

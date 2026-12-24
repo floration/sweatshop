@@ -11,7 +11,7 @@ static inline vec3 dirv(int d) { return V((float)DV[d][0], (float)DV[d][1], (flo
 // the quarter turn that carries direction u to direction d, applied to direction v
 static inline int turnDir(int v, int u, int d) { return v == u ? d : v == opp(u) ? opp(d) : v == d ? opp(u) : v == opp(d) ? u : v; }
 
-enum Tile : u8 { T_EMPTY, T_ROCK, T_METAL, T_GLASS, T_BRIDGE, T_DOOR, T_GRAV, T_ANTI, T_EMIT, T_RECV };
+enum Tile : u8 { T_EMPTY, T_ROCK, T_METAL, T_GLASS, T_BRIDGE, T_DOOR, T_GRAV, T_ANTI, T_EMIT, T_RECV, T_HOUSE };   // T_HOUSE: where a customer's house stands. In the way of everything, holds nothing
 enum Kind : u8 { I_CRATE, I_MIRROR, I_SPLIT };
 enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256 };
 
@@ -30,7 +30,7 @@ struct State { u16 c; u8 u, n; Item it[MAXI]; };
 struct Spot { u16 c; u8 u, d; };              // a cell, which way is up there, and a direction (or a channel)
 struct Island {
     int n[3] = { 0, 0, 0 }; u8 t[MAXC], arg[MAXC];
-    std::vector<Spot> pads, recv, emit, exits; Spot start = {}, mat = {}; State s0 = {};
+    std::vector<Spot> pads, recv, emit, exits; Spot start = {}, mat = {}; State s0 = {}; int hd = -1;   // hd: which edge of the mat the door is on
     int cells() const { return n[0] * n[1] * n[2]; }
     int at(int x, int y, int z) const { return (z * n[1] + y) * n[0] + x; }
     void xyz(int c, int* p) const { p[0] = c % n[0]; p[1] = c / n[0] % n[1]; p[2] = c / n[0] / n[1]; }
@@ -60,7 +60,7 @@ struct Sim {
                 Ray r = st[--ns]; int c = r.c, d = r.d, from = c;
                 for (;;) {
                     if (--budget < 0) break; const int q = L->nb(c, d); if (q < 0) { if (rec) rec->push_back({ (u16)from, (u16)c, (u8)d, true }); break; } c = q; const u8 t = L->t[c]; bool stop = false;
-                    if (t == T_RECV) { for (size_t i = 0; i < L->recv.size(); i++) if (L->recv[i].c == c) lit |= 1u << i; stop = true; } else if (t == T_ROCK || t == T_METAL || t == T_GRAV || t == T_ANTI || t == T_EMIT || s.c == c) stop = true;
+                    if (t == T_RECV) { for (size_t i = 0; i < L->recv.size(); i++) if (L->recv[i].c == c) lit |= 1u << i; stop = true; } else if (t == T_ROCK || t == T_METAL || t == T_GRAV || t == T_ANTI || t == T_EMIT || t == T_HOUSE || s.c == c) stop = true;
                     if (stop) { if (rec) rec->push_back({ (u16)from, (u16)c, (u8)d, false }); break; }
                     const int i = itemAt(c); if (i < 0) continue; const Item& m = s.it[i]; int o = -1;
                     if ((m.k == I_MIRROR && !(off & OFF_MIRROR)) || m.k == I_SPLIT) o = reflect(m.pl, d);
@@ -111,9 +111,9 @@ static void widen(Island& L) {
 }
 
 // ---- islands as text:"nx ny nz cells P.. M.. I.. Q.. X.."
-static const char* CHARS = ".#=o123abcABCDEFuvwxyzRST";
-static inline void tileOf(char ch, u8& t, u8& a) { t = T_EMPTY; a = 0; const char* p = strchr(CHARS, ch); const int i = p ? (int)(p - CHARS) : 0; if (i < 4) t = (u8)i; else if (i < 7) { t = T_BRIDGE; a = i - 4; } else if (i < 10) { t = T_DOOR; a = i - 7; } else if (i < 13) { t = T_GRAV; a = i - 10; } else if (i < 16) { t = T_ANTI; a = i - 13; } else if (i < 22) { t = T_EMIT; a = i - 16; } else { t = T_RECV; a = i - 22; } }
-static inline char charOf(u8 t, u8 a) { static const int B[10] = { 0, 1, 2, 3, 4, 7, 10, 13, 16, 22 }; return CHARS[B[t] + (t < T_BRIDGE ? 0 : a)]; }
+static const char* CHARS = ".#=o123abcABCDEFuvwxyzRSTH";
+static inline void tileOf(char ch, u8& t, u8& a) { t = T_EMPTY; a = 0; const char* p = strchr(CHARS, ch); const int i = p ? (int)(p - CHARS) : 0; if (i < 4) t = (u8)i; else if (i < 7) { t = T_BRIDGE; a = i - 4; } else if (i < 10) { t = T_DOOR; a = i - 7; } else if (i < 13) { t = T_GRAV; a = i - 10; } else if (i < 16) { t = T_ANTI; a = i - 13; } else if (i < 22) { t = T_EMIT; a = i - 16; } else if (i < 25) { t = T_RECV; a = i - 22; } else t = T_HOUSE; }
+static inline char charOf(u8 t, u8 a) { static const int B[11] = { 0, 1, 2, 3, 4, 7, 10, 13, 16, 22, 25 }; return CHARS[B[t] + (t < T_BRIDGE ? 0 : a)]; }
 
 static std::string islandText(const Island& L) {
     char b[80]; snprintf(b, sizeof b, "%d %d %d ", L.n[0], L.n[1], L.n[2]); std::string s = b; for (int c = 0; c < L.cells(); c++) s += charOf(L.t[c], L.arg[c]);

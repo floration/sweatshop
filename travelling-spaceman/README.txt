@@ -30,6 +30,9 @@ You can push one thing at a time, never pull, and never climb a step.
 
 WHAT YOU MEET
 -------------
+  Houses           every door belongs to one: cottages, town houses, domes, landed rockets. They are
+                   solid. You drift into them and cargo stops at them, but they hold nothing.
+                   After a sale the windows light up and the chimney smokes
   Sample cases     push them, fill grooves with them, stand on them, block light with them
   Mirrors          turn a beam. They roll over when they go round an edge, so the angle changes
   Pink glass       splits a beam in two
@@ -87,9 +90,12 @@ through the real game code and undoes it again. If one island can't be solved, t
 
   gen.req     put "480 0 99" in it and build.bat looks for better islands for 480 seconds instead
               (first and last island; add "again" to forget the old ones, "missing" for empty slots,
-              "check" to only test the ones there are, after changing the rules)
+              "check" to only test the ones there are, after changing the rules).
+              "0 0 99 homes" finds a place for every house again, needed after islands change: only
+              where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title i00 ... i42 islands close walk lost flash fly carpet map pause
+              what to render: title i00 ... i42 islands homes hidden close walk
+              lost flash fly carpet map pause
 
 
 FILES
@@ -98,6 +104,7 @@ FILES
   src\search.h          the solver
   src\levels.h          who lives where, and the islands made by hand
   src\islands.inc       the islands found by gen.cpp
+  src\homes.inc         where the houses stand, found by gen.cpp
   src\world.h           fits all islands into one space, each turned to meet its carpet
   src\game.h            moving, undo, and what a move looks like
   src\scene.h           what gets drawn, and the camera

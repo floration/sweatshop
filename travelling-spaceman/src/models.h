@@ -4,7 +4,7 @@
 #include "world.h"
 
 struct Mesh { u32 first = 0, count = 0; };
-enum Shape { M_RBOX, M_SBOX, M_BOX, M_BALL, M_CYL, M_CONE, M_RING, M_DISC, M_PLATE, M_TUBE, M_ARCH, M_SHAPES };
+enum Shape { M_RBOX, M_SBOX, M_BOX, M_BALL, M_CYL, M_CONE, M_RING, M_DISC, M_PLATE, M_TUBE, M_ARCH, M_GABLE, M_HIP, M_NOSE, M_SHAPES };
 static Mesh g_mesh[M_SHAPES], g_land[NISL];
 
 struct Builder {
@@ -42,6 +42,11 @@ struct Builder {
         mk(M_TUBE, [&] { lathe({ V(0.5f, -0.5f, 0), V(0.5f, 0.5f, 0) }, 12, false); });
         // a round-topped door leaf, one wide, one and a half tall, standing on the ground
         mk(M_ARCH, [&] { std::vector<vec3> o = { V(-0.5f, 0, 0), V(0.5f, 0, 0), V(0.5f, 1.0f, 0) }; for (int i = 1; i < 16; i++) { float a = PI * i / 16; o.push_back(V(0.5f * cosf(a), 1.0f + 0.5f * sinf(a), 0)); } o.push_back(V(-0.5f, 1.0f, 0)); const vec3 c = V(0, 0.7f, 0), z = V(0, 0, 0.5f), n = V(0, 0, 1); for (size_t i = 0; i < o.size(); i++) { vec3 a = o[i], b = o[(i + 1) % o.size()], e = norm(V(b.y - a.y, a.x - b.x, 0)); tri(c + z, a + z, b + z, n, n, n); tri(c - z, a - z, b - z, n * -1, n * -1, n * -1); tri(a - z, b - z, b + z, e, e, e); tri(a - z, b + z, a + z, e, e, e); } });
+        // for the houses, all standing on the ground: the triangle under a pitched roof, a roof with four slopes cut off flat, and the nose of a rocket
+        auto quad = [&](vec3 a, vec3 b, vec3 c, vec3 d, vec3 n) { n = norm(n); tri(a, b, c, n, n, n); tri(a, c, d, n, n, n); };
+        mk(M_GABLE, [&] { const vec3 z = V(0, 0, 0.5f), l = V(-0.5f, 0, 0), r = V(0.5f, 0, 0), t = V(0, 1, 0), n = V(0, 0, 1); tri(l + z, r + z, t + z, n, n, n); tri(l - z, r - z, t - z, n * -1, n * -1, n * -1); quad(l - z, l + z, t + z, t - z, V(-1, 0.5f, 0)); quad(r - z, r + z, t + z, t - z, V(1, 0.5f, 0)); });
+        mk(M_HIP, [&] { const float T = 0.33f; for (int s = -1; s <= 1; s += 2) { quad(V(s * 0.5f, 0, -0.5f), V(s * 0.5f, 0, 0.5f), V(s * T, 1, T), V(s * T, 1, -T), V((float)s, 0.5f - T, 0)); quad(V(-0.5f, 0, s * 0.5f), V(0.5f, 0, s * 0.5f), V(T, 1, s * T), V(-T, 1, s * T), V(0, 0.5f - T, (float)s)); } quad(V(-T, 1, -T), V(T, 1, -T), V(T, 1, T), V(-T, 1, T), V(0, 1, 0)); });
+        mk(M_NOSE, [&] { std::vector<vec3> p; for (int i = 0; i <= 14; i++) { const float t = i / 14.0f; p.push_back(V(0.5f * (1 - powf(t, 1.9f)), t, 0)); } lathe(p, 32, true); });
         for (int i = 0; i < NISL; i++) { g_land[i] = begin(); land(W.isl[i]); end(g_land[i]); }
     }
 };

@@ -98,4 +98,11 @@ static bool handIsland(int i, Island& L) {
     return false;
 }
 static bool isHand(int i) { return i == 0 || i == 1 || i == 6 || i == 7 || i == 12 || i == 18 || i == 24; }
-static bool loadIsland(int i, Island& L) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = tutorIsland(i, L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); return ok; }
+// ---- the houses. dir: which edge of the mat the door is on (-1: not decided), cells: how much room the house takes up, 0 to 2 cells high.
+// "gen.exe 0 0 99 homes" picks them: a house may only stand where the shortest way to the door stays just as long, no rule becomes optional and every way out stays open
+struct Home { int dir, cells; };
+static const Home HOMES[] = {
+#include "homes.inc"
+};
+static bool putHome(Island& L, int dir, int cells) { L.hd = dir; int c = L.nb(L.mat.c, dir); for (int k = 0; k < cells; k++) { if (c < 0 || L.t[c]) return false; L.t[c] = T_HOUSE; L.arg[c] = 0; c = L.nb(c, L.mat.u); } return true; }
+static bool loadIsland(int i, Island& L, bool home = true) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = tutorIsland(i, L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); if (ok && home && i < (int)(sizeof HOMES / sizeof *HOMES) && HOMES[i].dir >= 0) ok = putHome(L, HOMES[i].dir, HOMES[i].cells); return ok; }

@@ -9,16 +9,16 @@ layout(location = 3) in vec3 ln;
 layout(location = 4) in vec2 dt;
 layout(location = 5) flat in int id;
 layout(location = 0) out vec4 o;
-const int K_TERRAIN = 0, K_PLAIN = 1, K_GLOW = 2, K_GLASS = 3, K_DOOR = 4, K_PANEL = 5, K_PAD = 6, K_LIGHT = 7, K_CARPET = 8, K_VISOR = 9, K_MIRROR = 10, K_BEAM = 11, K_MAT = 12, K_CRATE = 13, K_FIG = 14, K_RING = 15;
+const int K_TERRAIN = 0, K_PLAIN = 1, K_GLOW = 2, K_GLASS = 3, K_DOOR = 4, K_PANEL = 5, K_PAD = 6, K_LIGHT = 7, K_CARPET = 8, K_VISOR = 9, K_MIRROR = 10, K_BEAM = 11, K_MAT = 12, K_CRATE = 13, K_FIG = 14, K_RING = 15, K_ROOF = 16, K_WALL = 17;
 float shadow(vec3 p, vec3 n) { vec4 q = g.sh * vec4(p + n * 0.05, 1.0); if (any(greaterThan(abs(q.xy), vec2(0.98)))) return 1.0; vec2 u = q.xy * 0.5 + 0.5; float s = 0.0, px = 1.0 / 2048.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += textureLod(shadowMap, vec3(u + vec2(x, y) * px * 1.1, q.z + 0.0012), 0.0); return s / 9.0; }
 float fil(float d) { float a = fwidth(d) * 0.75 + 1e-4; return 1.0 - smoothstep(-a, a, d); }
 float box2(vec2 p, vec2 b, float r) { vec2 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
 void main() {
-    Inst I = inst[id]; int kd = int(I.misc.x + 0.001); float fo = clamp((I.misc.x - float(kd)) / 0.9, 0.0, 1.0); /* fo: 0 on the island you are on, 1 on all the others */ float time = g.cam.w; vec3 n = normalize(wn), v = normalize(g.cam.xyz - wp); if (!gl_FrontFacing && dot(n, v) < 0.0 && kd != K_TERRAIN) n = -n; bool map = g.rx.w > 0.5;
+    Inst I = inst[id]; float keep = floor((I.misc.x + 0.001) / 32.0); I.misc.x -= keep * 32.0; float low = keep > 0.5 ? -0.30 : 0.72; keep = keep > 0.5 ? (9.0 - keep) / 8.0 : 1.0; /* houses (1 to 9) are cut down to a low wall, but only while they hide him; keep: 0 for one that doesn't */ int kd = int(I.misc.x + 0.001); float fo = clamp((I.misc.x - float(kd)) / 0.9, 0.0, 1.0); /* fo: 0 on the island you are on, 1 on all the others */ float time = g.cam.w; vec3 n = normalize(wn), v = normalize(g.cam.xyz - wp); if (!gl_FrontFacing && dot(n, v) < 0.0 && kd != K_TERRAIN) n = -n; bool map = g.rx.w > 0.5;
     // other islands never get in the way: nothing of them is drawn nearer than the spaceman, and they are never seen from inside
     if (fo > 0.01) { if (kd == K_TERRAIN && !gl_FrontFacing && fo > 0.5) discard; float z = dot(g.cam.xyz - wp, g.rz.xyz) / max(g.fix_.x, 0.1); if (z < mix(0.0, mix(0.84, 0.90, h12(floor(gl_FragCoord.xy))), fo)) discard; }
     // whatever stands between the camera and the spaceman is cut open
-    if (g.man.w > 0.0 && kd != K_FIG && kd != K_VISOR && kd != K_BEAM) { vec3 ab = g.cam.xyz - g.man.xyz; float t = dot(wp - g.man.xyz, ab) / dot(ab, ab), hi = dot(wp - g.man.xyz, g.up.xyz); if (t > 0.02 && hi > 0.72) { float d = length(wp - g.man.xyz - ab * t), r = mix(1.7, 3.6, min(t * 1.6, 1.0)) * g.man.w; float th = h12(floor(gl_FragCoord.xy)); if (d < r - 0.22 * th) discard; } }
+    if (g.man.w > 0.0 && kd != K_FIG && kd != K_VISOR && kd != K_BEAM) { vec3 ab = g.cam.xyz - g.man.xyz; float t = dot(wp - g.man.xyz, ab) / dot(ab, ab), hi = dot(wp - g.man.xyz, g.up.xyz); if (t > 0.02 && hi > low) { float d = length(wp - g.man.xyz - ab * t), r = mix(1.7, 3.6, min(t * 1.6, 1.0)) * g.man.w * keep; float th = h12(floor(gl_FragCoord.xy)); if (d < r - 0.22 * th) discard; } }
     vec3 alb = I.tint.rgb, glow = vec3(0.0); float gloss = I.tint.a, ao = 1.0, alpha = 1.0; vec3 l = g.sun.xyz; vec3 a = abs(ln); vec2 f; // f: 0..1 across one cell's face
     vec3 cellp = lp + 0.5; if (a.y > a.x && a.y > a.z) f = cellp.xz; else if (a.x > a.z) f = cellp.zy; else f = cellp.xy;
     if (kd == K_TERRAIN) {
@@ -45,6 +45,15 @@ void main() {
     } else if (kd == K_CARPET) { // the red carpet your customers roll out
         vec2 u = lp.xz; float e = abs(u.x); alb = mix(I.tint.rgb, I.misc.yzw, fil(abs(e - 0.36) - 0.025)); alb *= 0.88 + 0.24 * vn(lp * vec3(60.0, 1.0, 60.0)); float dm = abs(u.x) + abs(fract(u.y + 0.5) - 0.5); alb = mix(alb, I.misc.yzw, fil(abs(dm - 0.15) - 0.018) * 0.85);
     } else if (kd == K_MAT) { vec2 u = lp.xz; alb = mix(I.tint.rgb, I.misc.yzw, fil(abs(box2(u, vec2(0.36, 0.25), 0.05)) - 0.018)); float t = abs(u.x) * 0.9 + abs(u.y) * 1.4; float s = max(abs(u.x) * 3.0 + abs(u.y) * 0.75, 0.0), s2 = abs(u.x) * 0.75 + abs(u.y) * 3.0; alb = mix(alb, I.misc.yzw, fil(min(s, s2) - 0.16)); alb *= 0.84 + 0.32 * vn(lp * vec3(70.0, 1.0, 70.0)); }
+    else if (kd == K_ROOF || kd == K_WALL) { // houses. Measured in cells, not in parts, so boards and tiles are the same size everywhere
+        vec3 sz = vec3(length(vec3(I.w[0].x, I.w[1].x, I.w[2].x)), length(vec3(I.w[0].y, I.w[1].y, I.w[2].y)), length(vec3(I.w[0].z, I.w[1].z, I.w[2].z))), q = lp * sz; int st = int(I.misc.y + 0.5);
+        if (kd == K_ROOF) { // rounded tiles in staggered rows. y: 0 for a slab whose x goes downhill, 1 for a roof that stands up
+            float r = (st == 0 ? q.x : -q.y) * 8.0 + 20.0, s = (st == 0 || a.x > a.z ? q.z : q.x) * 7.0; if (st == 0 ? a.y > 0.5 : a.y < 0.8) { float row = floor(r), v = fract(r), w = s + 0.5 * mod(row, 2.0) + 40.0, k = fract(w) * 2.0 - 1.0, e = v - (0.62 + 0.36 * (1.0 - k * k)); vec2 id2 = vec2(floor(w), row); if (e > 0.0) id2 = vec2(floor(w + 0.5) + 0.5, row + 1.0); alb *= 0.86 + 0.26 * h12(id2 + 3.0); alb *= 1.0 - 0.38 * (1.0 - smoothstep(0.0, 0.20, abs(e))) * step(0.0, e) - 0.22 * fil(abs(e) - 0.02); } gloss = 0.12;
+        } else { // y: 0 plaster, 1 boards, 2 bricks, 3 riveted plates
+            float h = q.y + sz.y * 0.5 * step(-0.001, 0.5 - abs(lp.y)), t = a.x > a.z ? q.z : q.x; bool side = a.y < 0.5; alb *= 0.95 + 0.10 * vn(q * 14.0);
+            if (side && st == 1) { float b = fract(h * 7.0 + 0.02); alb *= 0.94 + 0.10 * b; alb *= 1.0 - 0.32 * fil(b - 0.07); } else if (side && st == 2) { float r = h * 10.0, row = floor(r), w = t * 5.0 + 0.5 * mod(row, 2.0) + 20.0; vec2 m = abs(vec2(fract(w), fract(r)) - 0.5); float mo = max(fil(0.455 - m.x), fil(0.40 - m.y)); alb *= 0.82 + 0.34 * h12(vec2(floor(w), row) + 7.0); alb = mix(alb, vec3(0.80, 0.74, 0.66), mo * 0.7); } else if (side && st == 3) { float b = fract(h * 2.6); alb *= 1.0 - 0.35 * fil(b - 0.035); gloss = 0.35; }
+            ao *= mix(0.62, 1.0, smoothstep(-0.02, 0.30, h));
+        } }
     else if (kd == K_RING) { float r = length(lp.xz); alb = I.tint.rgb; glow = alb * I.misc.y; }
     vec3 N = n; float nl = max(dot(N, l), 0.0), sh = nl > 0.0 && !map ? shadow(wp, N) : 1.0; vec3 r = reflect(-v, N); float fr = pow(1.0 - max(dot(N, v), 0.0), 4.0);
     if (kd == K_BEAM) { float e = 1.0 - abs(dot(normalize(wn), v)); float core = pow(1.0 - e, 2.0); o = vec4(mix(I.tint.rgb, vec3(1.0), 0.45 * core) * I.misc.y * (0.92 + 0.08 * sin(time * 40.0)), I.tint.a * mix(0.25, 1.0, core) * (1.0 - 0.75 * fo)); return; }
