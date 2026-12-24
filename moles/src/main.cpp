@@ -4,6 +4,7 @@
 #include "terrain.h"
 #include "draw.h"
 #include "skull.h"
+#include "sky.h"
 #include "audio.h"
 #include "game.h"
 #include "vk.h"

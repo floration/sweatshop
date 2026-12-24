@@ -130,32 +130,3 @@ static void drawItemB(int w, float x, float y, float a, float t) {
     case W_PACK: for (int p = 0; p < 2; p++) { L(-6, 3, 6, 3, p ? 3.f : 5.f, p ? 5 : 0); L(-4, -1, 5, -1, p ? 3.f : 5.f, p ? 6 : 0); } O(-6, 2, 1.8f, 7); O(-6, 4, 1.6f, 7); O(6, 2, 1.8f, 6); O(6, 4, 1.6f, 5); O(5, -2, 1.8f, 7); O(5, 0, 1.6f, 6); O(-4, -2, 1.8f, 7); O(-4, 0, 1.6f, 6); break;
     }
 }
-
-// ---- sky: a night with a big moon over rows of graves ----
-static void drawSkyB(int camx, int camy, float time) {
-    static const u32 B[5] = { TK(0), TK(1), TK(2), TK(3), TK(4) }; int up = (int)(camy * 0.35f) + 1100;
-    for (int y = 0; y < H; y++) { int yy = y + up; float t = tclamp((yy - 1070) / 88.f, 0.f, 3.999f); int k = (int)t, f = (int)((t - k - 0.25f) / 0.75f * 65); for (int x = 0; x < W; x++) FB[y * W + x] = B[k + (bayer8(x, yy) < f)]; }
-    int sx = (int)(camx * 0.03f), sy = (int)(camy * 0.12f);
-    for (int j = 0; j < 14; j++) for (int i = 0; i < 24; i++) { uint32_t h = hash2(i + 70, j + 9); int x = i * 30 + (h & 31) - sx, y = j * 16 + (h >> 8 & 15) - sy - 20; if ((h >> 16 & 3) == 0) continue; bool big = (h >> 20 & 7) == 0; int tw = (int)(time * 2 + (h >> 12 & 63)) % 9; pset(x, y, tw ? big ? TK(7) : TK(4) : TK(3)); if (big && tw) { pset(x - 1, y, TK(4)); pset(x + 1, y, TK(4)); pset(x, y - 1, TK(4)); pset(x, y + 1, TK(4)); } }
-    float mx = 455.5f - sx, my = 92.5f - sy, R = 40; glow(mx, my, 92, TK(4), 0.75f);
-    static const float CR_[7][3] = { { -14, -12, 9 }, { 12, -18, 6 }, { 16, 8, 10 }, { -10, 14, 7 }, { -26, 4, 5 }, { 2, 0, 4 }, { 4, 26, 5 } }; static const u32 MOON[5] = { TK(3), TK(4), TK(5), TK(6), TK(7) };
-    for (int j = -(int)R; j <= R; j++) for (int i = -(int)R; i <= R; i++) {
-        float d2 = (float)(i * i + j * j); if (d2 > R * R) continue; float nz = sqrtf(1 - d2 / (R * R)), v = 0.42f + 0.62f * (-i / R * 0.45f - j / R * 0.45f + nz * 0.7f);
-        for (auto& c : CR_) { float dx = i - c[0], dy = j - c[1], q = sqrtf(dx * dx + dy * dy) / c[2]; if (q < 1) v -= 0.20f - 0.16f * (dx + dy) / c[2] * q; else if (q < 1.2f) v += 0.10f * (dx + dy < 0 ? -1.f : 1.f); }
-        pset((int)mx + i, (int)my + j, ramp(MOON, 5, v, i + 64, j + 64));
-    }
-    for (int i = 0; i < CLOUDS; i++) {   // thin clouds, three shades darker than by day
-        uint32_t h = hash2(i, 31); const Cloud& c = g_clouds[i]; float near_ = 0.4f + 0.6f * i / (CLOUDS - 1); int cx = fl0(fmodf(i * 397 % 1060 + h % 60 + time * 4 * near_ - camx * 0.12f * near_ + 10600, 1060.f)) - 250, cy = fl0((h >> 10) % 70 + 40 + (1 - near_) * 70 - camy * 0.2f - c.h * 0.2f);
-        for (int y = tmax(0, -cy); y < c.h && cy + y < H; y++) for (int x = tmax(0, -cx); x < c.w && cx + x < W; x++) if (u32 p = c.px[y * c.w + x]) { int q = shadeOf(p) - 3; if (q > 0 || (x + y & 1)) FB[(cy + y) * W + cx + x] = TK(tmax(q, 1)); }
-    }
-    static const float PX[3] = { 0.12f, 0.24f, 0.42f }; static const int HP[3] = { P_SCAN, P_DIAG, P_CROSS };
-    for (int l = 0; l < 3; l++) {
-        int off = (int)(camx * PX[l]), base = 3 - l; auto top = [&](int wx) { float q = wx + l * 777.f; return (int)(196 + l * 44 - sinf(q * 0.011f) * 17 - sinf(q * 0.027f + l) * 9 - sinf(q * 0.0043f + 2) * 22) - (int)(camy * (0.3f + l * 0.15f)); };
-        for (int x = 0; x < W; x++) { int wx = x + off, t0 = top(wx); for (int y = tmax(0, t0); y < H; y++) { int d = y - t0; FB[y * W + x] = d < 1 ? TK(base + 1) : pattern(HP[l], wx, d + 64, 0) == 1 ? TK(base - 1) : TK(base); } }
-        int step = 26 + l * 16, hh = 5 + l * 4; for (int g = off / step - 1; g <= (off + W) / step + 1; g++) {   // graves along the ridge
-            uint32_t h = hash2(g, l + 40); if ((h & 3) == 0) continue; int wx = g * step + (h >> 4) % step, x = wx - off, y = top(wx) + 2, w = 1 + l, k = hh + (h >> 12) % 4;
-            if (h >> 8 & 1) { rectFill(x - w / 2, y - k - 2, w, k + 3, TK(base)); rectFill(x - w / 2 - 2 - l, y - k + 1, w + 4 + 2 * l, w, TK(base)); rectFill(x - w / 2, y - k - 2, 1, k, TK(base + 1)); }
-            else { rectFill(x - 2 - l, y - k + 2, 5 + 2 * l, k, TK(base)); rectFill(x - 1 - l, y - k + 1, 3 + 2 * l, 1, TK(base + 1)); }
-        }
-    }
-}

@@ -29,6 +29,8 @@ THEMES
   The ten palettes are PAL8 in src\theme.h, one line per layer, darkest to lightest. Everything in a layer, menus and HUD
   included, is drawn in shades 0-7 and gets that layer's colors last. The spider is
   the exception: SPIDER_PAL in the same file, white, two bone tones and nine reds, the same in every layer.
+  The sky (src\sky.h) has its own ten colors too, SKY_PAL: nine reds and the white of the crescent moon. Four layers of
+  clouds, three of land, stars, bats and embers slide past each other at their own speeds; clouds near the moon light up.
   Fonts: Unbalanced for the mole hill, Double Homicide for the skull spider, both 16px without smoothing (initFont in
   src\draw.h). They are baked in from assets\ by build.bat; delete src\font_*.inc to bake them again.
 
@@ -92,6 +94,6 @@ FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD
   src\draw.h     font, sprites, sky, ground, fog    src\main.cpp window, input, menus
   src\plants.h   the giant carrots and mushrooms    src\theme.h  the ten palettes and layer names
-  src\skull.h    spider theme: player, enemies, items, sky     src\bones.h  spider theme: graves, trees, fossils
+  src\skull.h    spider theme: player, enemies, items; src\sky.h its sky     src\bones.h  spider theme: graves, trees, fossils
   src\humans.h   spider theme: humans, their rockets, grenades and camps
   src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter
