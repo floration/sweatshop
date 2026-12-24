@@ -50,21 +50,20 @@ static void glyphs(int x, int y, const char* s, u32 c, int k) {
     }
 }
 // y is the top of the capitals, which are 8 pixels tall in Unbalanced and 11 in Double Homicide
-static void text(int x, int y, const char* s, u32 c, int k = 1) { glyphs(x + k, y + k, s, INK, k); glyphs(x, y, s, c, k); }
+// All text has a hard shadow down to the right and never an outline: bright red in the spider theme, the same in every layer.
+// The mole's 22 colors have no red, so there it is the dark one
+static u32 textShadow() { return g_theme ? SPIDER_PAL[11] : INK; }
+static void text(int x, int y, const char* s, u32 c, int k = 1) {
+    if (g_theme && c >> 24) c = TK(7);   // only a layer's lightest color stands out against the red
+    glyphs(x + k, y + k, s, textShadow(), k); glyphs(x, y, s, c, k); }
 static void textC(int cx, int y, const char* s, u32 c, int k = 1) { text(cx - textW(s, k) / 2, y, s, c, k); }
-// text over the world gets an outline all the way round
-static void textO(int cx, int y, const char* s, u32 c, int k = 1) {
-    int x = cx - textW(s, k) / 2, o = g_theme ? (k + 1) / 2 : k;   // a full pixel of outline would close the gaps in Double Homicide's big letters
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) glyphs(x + i * o, y + j * o, s, INK, k);
-    glyphs(x, y, s, c, k);
-}
 // the big title: the letters are windows onto a stack of color bars that keeps rolling, one color per scanline pair
 static void titleBars(int cx, int y, const char* s, int k, float time) {
     static const u32 BAR[16] = { WHITE, YELLOW, YELLOW, CREAM, PEACH, PEACH, PINK, ROSE, ORCHID, PURPLE, INDIGO, BLUE, AZURE, SKY, CYAN, CYAN };
-    int x = cx - textW(s, k) / 2; textO(cx, y, s, INK, k); glyphs(x + k, y + k, s, INK, k); const PixFont& f = g_pf; y -= f.top * k;
+    int x = cx - textW(s, k) / 2; glyphs(x + k, y + k, s, textShadow(), k); const PixFont& f = g_pf; y -= f.top * k;
     for (; *s; s++) {
         int ch = *s - 32; if (ch < 0 || ch > 94) continue;
-        for (int r = 0; r < f.h * k; r++) { u32 c = BAR[(r / 2 + (int)(time * 7)) & 15]; for (u32 m = f.rows[ch][r / k]; m; m &= m - 1) rectFill(x + ctz(m) * k, y + r, k, 1, c); }
+        for (int r = 0; r < f.h * k; r++) { u32 c = BAR[(r / 2 + (int)(time * 7)) & 15]; if (g_theme) c = TK(5 + shadeOf(c) * 3 / 8); for (u32 m = f.rows[ch][r / k]; m; m &= m - 1) rectFill(x + ctz(m) * k, y + r, k, 1, c); }
         x += f.adv[ch] * k;
     }
 }

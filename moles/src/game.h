@@ -489,8 +489,8 @@ static void drawWorld(float time) {
         if (e.kind >= ENEMIES) { if (!e.hut) drawHuman(e, fl(x), fl(y)); continue; }
         if (e.hang && e.kind == E_SPIDER) rectFill(fl(x) - 1, fl(y - e.thread), 1, (int)e.thread, WHITE);
         drawCritter(e.kind, x, y + (e.hang && e.kind == E_SPIDER ? sinf(time * 2 + e.hx) : 0), e.face, e.ang, e.kind == E_BAT && e.state == IDLE ? time * 30 : e.step * 2, e.state == IDLE || e.hang, e.flash > 2);
-        if (e.state == ALERT) textO(fl(x), fl(y) - 22, "!", g_tick & 4 ? PINK : YELLOW);
-        if (e.state == IDLE && e.kind == E_WEASEL) textO(fl(x) + 12 + (int)(sinf(time * 2) * 2), fl(y) - 18, "z", SKY);
+        if (e.state == ALERT) textC(fl(x), fl(y) - 22, "!", g_tick & 4 ? PINK : YELLOW);
+        if (e.state == IDLE && e.kind == E_WEASEL) textC(fl(x) + 12 + (int)(sinf(time * 2) * 2), fl(y) - 18, "z", SKY);
         if (e.hp < EK[e.kind].hp) { int w = 18, f = tmax(1, e.hp * (w - 2) / EK[e.kind].hp); rectFill(fl(x) - w / 2, fl(y) - 14, w, 4, INK); rectFill(fl(x) - w / 2 + 1, fl(y) - 13, f, 2, PINK); }
     }
     for (auto& c : g_caves) if (c.lift && c.lift <= LIFT_TICKS) drawFog(sx, sy, time, &c);
@@ -508,7 +508,7 @@ static void drawWorld(float time) {
         float x = p.x - sx, y = p.y - sy; bool fuse = p.kind == W_ACORN || p.kind == W_SEED || p.kind == W_TNT;
         if (p.kind == 100) { circleFill(x, y, 3.2f, INK); circleFill(x, y, 2.2f, YELLOW); }
         else drawItem(p.kind, x, y - (p.kind == W_TNT ? 2 : 0), p.kind == W_TNT ? 0 : fuse ? p.rot : atan2f(p.vy, p.vx), (float)g_tick);
-        if (fuse) textO(fl(x), fl(y) - 20, fmt("%d", (p.fuse + 59) / 60).c_str(), YELLOW);
+        if (fuse) textC(fl(x), fl(y) - 20, fmt("%d", (p.fuse + 59) / 60).c_str(), YELLOW);
     }
     for (auto& b : g_bits) rectFill(fl(b.x) - sx, fl(b.y) - sy, b.size, b.size, b.c);
     for (auto& b : g_booms) {
@@ -520,14 +520,14 @@ static void drawWorld(float time) {
         if (t < 0.5f) ring(x, y, b.r * (1 + t), 2, b.t & 2 ? YELLOW : WHITE, 1 - t);
     }
     for (auto& s : g_shots) if (s.life > 0) drawShot(s, sx, sy);
-    for (auto& p : g_pops) textO(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
+    for (auto& p : g_pops) textC(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
     if (g_theme) paintWorld(sx, sy);
 }
 static int slotX(int i) { return W / 2 - WEAPONS * 15 + i * 30; }
 static void drawHud() {
-    Mole& m = g_me; barBox(8, 8, 152, 13); int w = m.hp * 150 / 100; if (w > 0) { rectFill(9, 9, w, 11, m.hp > 30 || g_tick / 10 & 1 ? PINK : WHITE); rectBlend(9, 13, w, 3, PURPLE, 0.25f); rectBlend(9, 16, w, 4, PURPLE, 0.5f); } textO(84, 10, fmt("%d", m.hp).c_str(), WHITE);
-    std::string s = fmt("Caves %d of %d", g_cleared, (int)g_caves.size()); textO(W - 8 - textW(s.c_str()) / 2, 10, s.c_str(), YELLOW); int dm = tmax(0, (fl(m.y) - fl(g_homeY)) / 10); s = fmt("%d m deep", dm); textO(W - 8 - textW(s.c_str()) / 2, 25, s.c_str(), WHITE);
-    if (g_msgT) textO(W / 2, 46, g_msg, g_msgT > 140 && (g_msgT & 2) ? WHITE : YELLOW);
+    Mole& m = g_me; barBox(8, 8, 152, 13); int w = m.hp * 150 / 100; if (w > 0) { rectFill(9, 9, w, 11, m.hp > 30 || g_tick / 10 & 1 ? PINK : WHITE); rectBlend(9, 13, w, 3, PURPLE, 0.25f); rectBlend(9, 16, w, 4, PURPLE, 0.5f); } textC(84, 10, fmt("%d", m.hp).c_str(), WHITE);
+    std::string s = fmt("Caves %d of %d", g_cleared, (int)g_caves.size()); textC(W - 8 - textW(s.c_str()) / 2, 10, s.c_str(), YELLOW); int dm = tmax(0, (fl(m.y) - fl(g_homeY)) / 10); s = fmt("%d m deep", dm); textC(W - 8 - textW(s.c_str()) / 2, 25, s.c_str(), WHITE);
+    if (g_msgT) textC(W / 2, 46, g_msg, g_msgT > 140 && (g_msgT & 2) ? WHITE : YELLOW);
     int y0 = H - 34;
     for (int i = 0; i < WEAPONS; i++) {
         int x = slotX(i); bool sel = i == g_wep, has = g_ammo[i] != 0; barBox(x, y0, 29, 29); if (sel) { rectFill(x + 1, y0 + 1, 27, 27, PURPLE); rectBlend(x + 1, y0 + 1, 27, 27, GRAPE, 0.5f); rectLine(x, y0, 29, 29, YELLOW); }
@@ -536,8 +536,8 @@ static void drawHud() {
         text(x + 3, y0 + 3, fmt("%d", i + 1).c_str(), sel ? YELLOW : BLUE);
         if (g_ammo[i] > 0) { s = fmt("%d", g_ammo[i]); text(x + 27 - textW(s.c_str()), y0 + 18, s.c_str(), WHITE); }
     }
-    textO(W / 2, y0 - 13, (g_theme ? WNAME_B : WNAME)[g_wep], WHITE);
-    barBox(8, H - 16, 150, 11); int dw = g_dirt * 148 / DIRT_MAX; for (int j = 0; j < 9; j++) for (int i = 0; i < dw; i++) pset(9 + i, H - 15 + j, g_theme ? TK((packedB(i, j + 40) & 7) + 1) : LAYER[L_PACKED].col[pattern(P_BRICK, i, j, 0)]); textO(8 + textW("Dirt") / 2, H - 28, "Dirt", CREAM);
+    textC(W / 2, y0 - 13, (g_theme ? WNAME_B : WNAME)[g_wep], WHITE);
+    barBox(8, H - 16, 150, 11); int dw = g_dirt * 148 / DIRT_MAX; for (int j = 0; j < 9; j++) for (int i = 0; i < dw; i++) pset(9 + i, H - 15 + j, g_theme ? TK((packedB(i, j + 40) & 7) + 1) : LAYER[L_PACKED].col[pattern(P_BRICK, i, j, 0)]); textC(8 + textW("Dirt") / 2, H - 28, "Dirt", CREAM);
     // small map: a dot is a 24x24 block, brightness from its popcount
     // (the tall map shows only the part around the spider, with a gauge of all ten layers beside it)
     int mw = WW / 24, mh = 1536 / 24, mx0 = W - mw - 8, my0 = H - mh - 8, j0 = tclamp(fl(m.y) / 24 - mh / 2, 0, WH / 24 - mh); barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
