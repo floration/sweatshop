@@ -79,16 +79,18 @@ static void nook(const Made& q, Mold& out, bool fine) {
     auto wood = [&](int i) { return A * (.80f + .34f * spot(i, 1, 1, sd)); };
     if (what == NK_LEDGE) { // shelves of rock one over the other, wider than they are high
         const int k = tmax(1, tmin(many, 6));
+        vec3 top = V(0, 0, 0), wide = top; // of the highest one
         for (int i = 0; i < k; i++) {
             const float w = .5f * r(.6f, 1), d = .22f * T * r(.6f, 1.1f), h = .075f * T * r(.7f, 1.2f), x = r(-.5f, .5f) * (1 - w), y = .10f * T + i * .15f * T + r(-.02f, .02f);
             const int blocks = 5;
+            top = V(x, y + h * .62f, -d * .3f), wide = V(w * .55f, 0, d * .22f);
             for (int j = 0; j < blocks; j++) { // broken blocks of one layer, the longest in the middle
                 const float s = (j + .5f) / blocks * 2 - 1, end = sqrtf(1 - .8f * s * s), R0 = r(.8f, 1.25f), R1 = r(.75f, 1.2f), R2 = r(.7f, 1.2f), dy = r(-.25f, .25f) * h, yaw = r(-.35f, .35f);
                 if (!fine && (j & 1)) continue;
                 againstWall(m, V(x + s * w * .86f, y + dy, 0), V(w * .34f * R0 * (fine ? 1 : 1.6f), h * R1, d * end * R2), yaw, r, fine ? 16 : 7, fine ? 10 : 5, rough, stoneCol);
             }
         }
-        for (int i = 0; i < (fine ? 9 : 2); i++) rockAt(m, V(r(-.35f, .35f), .10f * T + (k - 1) * .17f * T + .06f, -r(.03f, .12f)), V(.03f, .024f, .03f) * r(.7f, 1.6f), r(0, 6), r, fine ? 8 : 4, fine ? 5 : 3, rough, stoneCol);
+        for (int i = 0; i < (fine ? 9 : 2); i++) rockAt(m, top + V(wide.x * r(-1, 1), 0, wide.z * r(-1, 1)), V(.03f, .024f, .03f) * r(.7f, 1.6f), r(0, 6), r, fine ? 8 : 4, fine ? 5 : 3, rough, stoneCol);
     } else if (what == NK_RIB) { // stands out of the wall from the floor up, gets lost further up
         const int k = tmax(1, tmin(many, 5));
         for (int i = 0; i < k; i++) {
@@ -210,20 +212,21 @@ static void nook(const Made& q, Mold& out, bool fine) {
             const vec3 col = mix(C, B, r(0, .5f));
             orb(m, V(cosf(i * GOLD) * e, .012f + s * .8f, sinf(i * GOLD) * e), s, fine ? 10 : 5, fine ? 7 : 3, [&](vec3 d) { return col * (.82f + .18f * d.y); });
         }
-    } else if (what == NK_POPCORN) { // knobs on little stems, crowded like coral
-        plate(m, .46f, .05f, fine ? 24 : 9, sd, A, A);
-        const int n = fine ? many * 5 : many;
+    } else if (what == NK_POPCORN) { // knobs shoulder to shoulder, right out of the rock: nothing under them, the rock is there already
+        const int n = fine ? many * 6 : many * 2;
         for (int i = 0; i < n; i++) {
-            const float e = sqrtf((i + .4f) / n) * .46f, a = i * GOLD, s = r(.022f, .055f) * T * (fine ? 1 : 1.5f) * (1.1f - e), h = r(.03f, .13f) * (1.2f - 1.6f * e);
-            const vec3 d = norm(UP + round_(a) * (e * 1.5f)), p = round_(a) * e + UP * .02f, col = mix(A, B, r(.2f, 1));
-            m.glow = lit && i % 3 == 0;
-            if (fine) hose(m, { p, p + d * h }, { s * .5f }, 4, A * .85f, false);
-            orb(m, p + d * h, s, fine ? 7 : 4, fine ? 5 : 3, [&](vec3 k) { return col * (.78f + .24f * dot(k, d)); });
+            const float e = sqrtf((i + .4f) / n), a = i * GOLD + r(-.2f, .2f), k = e * .34f * (1 + 1.1f * bumpy(round_(a), 1.4f, sd)), s = r(.022f, .056f) * T * (fine ? 1 : 1.6f) * (1.2f - .55f * e), h = s * r(-.1f, .7f) + .07f * T * (1 - e * e) * (.5f + bumpy(round_(a) * e, 3, sd + 1));
+            const vec3 d = norm(UP + round_(a) * e), p = round_(a) * k + UP * tmax(0.0f, h), col = mix(A, B, r(.1f, 1));
+            m.glow = lit && i % 5 == 0;
+            orb(m, p, s, fine ? 8 : 5, fine ? 5 : 4, [&](vec3 q) { return col * (.72f + .28f * dot(q, d)); });
+            if (fine && i % 3 == 0) orb(m, p + d * (s * .85f), s * .6f, 7, 4, [&](vec3 q) { return mix(col, B, .5f) * (.80f + .22f * dot(q, d)); });
             m.glow = false;
         }
+        flatFoot(m);
     } else if (what == NK_TWIST) { // helictites: they do not care which way is down
-        plate(m, .24f, .05f, fine ? 20 : 8, sd, A, B);
         const int n = tmin(many, 30);
+        for (int i = 0; i < (fine ? n : 5); i++) // the crust they come out of
+            orb(m, round_(i * GOLD + 1) * (sqrtf(i / (float)n) * .19f), r(.014f, .034f) * T, fine ? 7 : 5, 4, [&](vec3 q) { return A * (.72f + .26f * q.y); });
         for (int i = 0; i < n; i++) {
             vec3 d = norm(round_(i * GOLD) * r(.2f, 1.1f) + UP * r(.5f, 1)), p = round_(i * GOLD) * (sqrtf(i / (float)n) * .20f) + UP * .02f;
             const float L = r(.2f, .55f) * (i ? 1 : 1.2f), R = r(.008f, .016f) * T;
@@ -237,6 +240,7 @@ static void nook(const Made& q, Mold& out, bool fine) {
             const vec3 col = mix(A, B, r());
             worm(m, l, { R * 1.6f, R, R * .8f, R * .2f }, fine ? 6 : 3, fine ? 22 : 7, [&](float t, float, vec3, vec3) { return mix(col, B, t); });
         }
+        flatFoot(m);
     } else if (what == NK_FLOWERS) { // gypsum, pressed out of the rock like paste
         const int heads = tmax(1, tmin(many, 12));
         for (int h = 0; h < heads; h++) {
@@ -484,7 +488,16 @@ static void nook(const Made& q, Mold& out, bool fine) {
         const vec3 F = V(0, 0, -1);
         const float off = -.012f;
         auto deep = [&](float x, float y) { return .02f - .035f * (1 - powf(tmin(1.0f, sqrtf(x * x / .27f + (y - .4f) * (y - .4f) / .17f)), 2)) - .02f * bumpy(V(x * 3, y * 3, 0), 1, sd); };
-        net(m, fine ? 40 : 12, fine ? 14 : 6, true, F, [&](float u, float t) { const float a = 2 * PI * u, k = (1 - t) * (1 + .16f * bumpy(round_(a), 1.6f, sd)); const float x = cosf(a) * .5f * k, y = .4f + sinf(a) * .39f * k; return V(x, y, deep(x, y)); }, [&](float, float, vec3 p, vec3) { return A * (.84f + .30f * noise(p * 9.0f + V(40, 40, 40), sd)); });
+        // A slab broken out of a wall. Where there is a wall already only the paint shows, and that is shaders/paint.glsl; so it is on this one.
+        // The hands made of triangles are for blocks and for models that go somewhere else
+        float brk[9];
+        for (float& b : brk) b = r(.90f, 1.08f);
+        auto edge = [&](float a) { float k = 1.12f; for (int i = 0; i < 9; i++) { const float c = cosf(a - i * 2 * PI / 9); if (c > .2f) k = tmin(k, brk[i] / c); } return k; };
+        auto rim = [&](float u, float k) { const float a = 2 * PI * u; k *= edge(a); return V(cosf(a) * .54f * k, .4f + sinf(a) * .42f * k, 0); };
+        auto stoneAt = [&](float, float, vec3 p, vec3) { return A * (.84f + .30f * noise(p * 9.0f + V(40, 40, 40), sd)); };
+        net(m, fine ? 54 : 18, fine ? 14 : 6, true, F, [&](float u, float t) { const vec3 p = rim(u, 1 - t); return V(p.x, p.y, deep(p.x, p.y)); }, stoneAt);
+        net(m, fine ? 54 : 18, 3, true, BODY, [&](float u, float t) { const vec3 p = rim(u, 1 - .10f * t); return V(p.x, p.y, lerpf(deep(p.x, p.y), .16f, t)); }, stoneAt);
+        net(m, 18, 2, true, V(0, 0, 1), [&](float u, float t) { const vec3 p = rim(u, .9f * (1 - t)); return V(p.x, p.y, .16f); }, stoneAt);
         auto on = [&](float x, float y) { return V(x, y, deep(x, y) + off * (fine ? 1 : 1.6f)); };
         auto dab = [&](float x, float y, float s, vec3 c) { for (int k = 0; k < 6; k++) m.tri(on(x, y), on(x + cosf(k * PI / 3) * s, y + sinf(k * PI / 3) * s), on(x + cosf((k + 1) * PI / 3) * s, y + sinf((k + 1) * PI / 3) * s), c, F); };
         auto stroke = [&](float x0, float y0, float x1, float y1, float w, vec3 c) {
@@ -499,11 +512,6 @@ static void nook(const Made& q, Mold& out, bool fine) {
             for (int f = 0; f < 4; f++) stroke(x + (f - 1.5f) * .018f * k, y + .02f * k, x + (f - 1.5f) * .030f * k, y + (f == 0 || f == 3 ? .075f : .092f) * k, .0075f * k, c);
             stroke(x + g * .026f * k, y - .01f * k, x + g * .068f * k, y + .022f * k, .008f * k, c);
         }
-        for (int i = 0; i < 30; i++) {
-            const float a = i * .42f, s = .010f + i * .0024f;
-            stroke(.26f + cosf(a) * s, .60f + sinf(a) * s, .26f + cosf(a + .42f) * (s + .0024f), .60f + sinf(a + .42f) * (s + .0024f), .005f, C);
-        }
-        for (int i = 0; i < 9; i++) dab(-.24f + i * .045f, .66f + .015f * sinf(i * .9f), .010f, B);
     }
     putDown(m, out, v[NO_SIZE], sd);
 }
@@ -515,8 +523,9 @@ static int stone(const Made& q) { // 1: a piece of the rock around it, 2: what w
     }
     if (q.kind != K_NOOK) return 0;
     switch ((int)q.v[NO_WHAT]) {
-    case NK_LEDGE: case NK_RIB: case NK_RUBBLE: case NK_SLABS: case NK_PENDANT: case NK_CRUST: case NK_COLUMNS: return 1;
-    case NK_FALL: case NK_BROKEN: case NK_MOUND: return 2;
+    case NK_LEDGE: case NK_RIB: case NK_RUBBLE: case NK_GRAVEL: case NK_SLABS: case NK_PENDANT: case NK_CRUST: case NK_COLUMNS: case NK_NICHE: return 1;
+    case NK_FALL: case NK_BROKEN: case NK_MOUND: case NK_PEARLS: return 2;
+    case NK_POPCORN: case NK_TWIST: return q.v[NO_GLOW] > .5f ? 0 : 2;
     }
     return 0;
 }

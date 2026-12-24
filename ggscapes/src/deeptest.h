@@ -137,8 +137,51 @@ static void deepScenes() {
     shot("deep_above", false);
     A.size(1600, 900, 1);
 }
-static void deepTest(bool models, bool scenes, bool rules) {
-    const bool all = !models && !scenes && !rules;
+static void deepWalls() { // what is on the walls, from as close as one gets
+    A.size(1280, 720, 1);
+    static const struct { int cave; const char* what; } LOOK[] = { { 0, "red hands" }, { 0, "cave popcorn" }, { 0, "helictites" }, { 0, "gravel" }, { 0, "rock ledge" }, { 1, "cave crystals" }, { 1, "glowing popcorn" } };
+    for (auto& k : LOOK) {
+        A.show(deepScene(CAVES[k.cave]));
+        A.time = 30;
+        settle();
+        const Live* l = A.at(0, 0);
+        if (!l) continue;
+        const TileData& d = *l->see;
+        const grow::Preset* pr = grow::preset(k.what);
+        const grow::Made want = grow::madeOf(*pr);
+        int found = 0, bare = 0, n = 0;
+        for (size_t i = 0; i < d.parts.size(); i++) {
+            const Part& p = d.parts[i];
+            grow::Made q;
+            if (!lib().m[p.mesh].grown || !grow::parse(lib().m[p.mesh].name, q) || q.kind != want.kind || q.v[0] != want.v[0]) continue;
+            const Xf m = partXf(p);
+            const bool art = paintingOf(p.mesh).is;
+            const vec3 o = norm(art || !strcmp(k.what, "rock ledge") ? m.z : m.y);
+            n++;
+            bare += art && l->in[i].misc[2] < -3.5f;
+            if (o.y > .75f && strcmp(k.what, "gravel")) continue;
+            const vec3 aim = art ? mul(m, paintingOf(p.mesh).mid) : p.p, eye = aim + norm(o + V(0, .15f, 0)) * 3.6f;
+            if (eye.x < 4 || eye.z < 4 || eye.x > 508 || eye.z > 508 || d.ground(eye.x, eye.z) > eye.y - .7f || d.roofAt(eye.x, eye.z) < eye.y + .7f) continue;
+            if (found++ >= (art ? 5 : 2)) continue;
+            const vec3 to = norm(aim - eye);
+            A.cam = camAt(aim, yawOf(to), pitchOf(to), len(aim - eye));
+            A.airy = false;
+            A.reframe = false;
+            A.noteT = 0;
+            settle();
+            A.reframe = false;
+            std::string file = std::string("deep_wall_") + k.what + std::to_string(found);
+            for (char& c : file) c = c == ' ' ? '_' : c;
+            shot(file.c_str(), false);
+        }
+        CHECK(found, "%d x %s, %d of them seen from the front", n, k.what, found);
+        if (bare || !strcmp(k.what, "red hands")) CHECK(bare * 10 >= n * 8, "  %d of %d are paint on the rock, the others have a slab", bare, n);
+    }
+    A.size(1600, 900, 1);
+}
+static void deepTest(bool models, bool scenes, bool rules, bool walls) {
+    if (walls) deepWalls();
+    const bool all = !models && !scenes && !rules && !walls;
     if (all || rules) deepRules();
     if (all || models) airSheet(-3, grow::K_NOOK, "deep_nooks_");
     if (all) airSheet(-2, 0, "deep_models_");

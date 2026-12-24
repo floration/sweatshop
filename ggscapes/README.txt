@@ -159,6 +159,9 @@ CAVES
   36 objects under "cave walls and floors": ledges, buttresses, rubble, slabs, hanging rock, flowstone falls, cave pearls and
   popcorn, helictites, gypsum flowers, fungi, roots, lava crust and columns, torches, boards, barrels, sacks, pipes, chains,
   skulls, a candle niche, egg sacs and red hands. All six caves are full of them.
+  Red hands is a cave painting: sprayed and printed hands with a spiral and dots, or an aurochs. On a wall or on the ground it
+  is only paint, in the rock itself, with its cracks and grain showing through, and nothing else grows over it. Anywhere else
+  it comes on a slab of its own. In a cave, stones take on the color of the ground they lie on.
 
 UNDER WATER
   Five to start from: the coral reef, the kelp forest, the bottom of the sea, where the ships lie, the sunken city.

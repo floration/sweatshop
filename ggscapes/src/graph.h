@@ -1697,13 +1697,20 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         const Field& U = rf && v[16] > .5f && v[16] < 1.5f ? *rf : H; // how steep it is where it holds on
         const bool wall = v[16] > 3.5f;
         if (!wall && (roll >= chance || norm(V(U[t.p - 1] - U[t.p + 1], 2 * GCELL, U[t.p - e.n] - U[t.p + e.n])).y < steep)) return false;
-        const float gx = clampf(t.x / GCELL, 0, GN - .001f), gz = clampf(t.z / GCELL, 0, GN - .001f), fx = gx - (int)gx, fz = gz - (int)gz; // the way TileData::ground does it
+        const float gx = clampf(t.x / GCELL, 0, GN - .001f), gz = clampf(t.z / GCELL, 0, GN - .001f);
+        float fx = gx - (int)gx, fz = gz - (int)gz; // the way TileData::ground does it
         const float* c = &H[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
         t.y = fx + fz <= 1 ? c[0] + (c[1] - c[0]) * fx + (c[e.n] - c[0]) * fz : c[e.n + 1] + (c[e.n] - c[e.n + 1]) * (1 - fx) + (c[1] - c[e.n + 1]) * (1 - fz);
-        if (wall) { // the triangle it is on. A wall is higher than it is wide from above, so more grow in a patch of it
-            const bool one = fx + fz <= 1;
-            t.n = norm(V(one ? c[0] - c[1] : c[e.n] - c[e.n + 1], GCELL, one ? c[0] - c[e.n] : c[1] - c[e.n + 1]));
+        const bool one = fx + fz <= 1;
+        if (wall || rf) t.n = norm(V(one ? c[0] - c[1] : c[e.n] - c[e.n + 1], GCELL, one ? c[0] - c[e.n] : c[1] - c[e.n + 1])); // the triangle it is on
+        if (rf && v[16] < .5f && v[9] > .5f && t.n.y < steep - .04f) return false; // the corner next to it may be level, but this is a wall
+        if (wall) { // a wall is higher than it is wide from above, so more grow in a patch of it
             if (t.n.y > (v[9] > .5f ? .74f : .55f) || roll >= chance * tmin(3.5f, 1 / tmax(.1f, t.n.y))) return false;
+            // toward the middle of that triangle: past its edge the wall bends away, and things would stand in the air or stick in the rock
+            const float at = one ? 1 / 3.0f : 2 / 3.0f, ux = lerpf(fx, at, .6f), uz = lerpf(fz, at, .6f);
+            fx = ux, fz = uz;
+            t.x = ((int)gx + ux) * GCELL, t.z = ((int)gz + uz) * GCELL;
+            t.y = one ? c[0] + (c[1] - c[0]) * ux + (c[e.n] - c[0]) * uz : c[e.n + 1] + (c[e.n] - c[e.n + 1]) * (1 - ux) + (c[1] - c[e.n + 1]) * (1 - uz);
         }
         if (rf) {
             const float* r1 = &(*rf)[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
@@ -1711,7 +1718,7 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
             const std::shared_ptr<Field> mk = g.n[ri].in[1] >= 0 ? e.get(g.n[ri].in[1]) : std::shared_ptr<Field>();
             const bool sky_ = mk && (*mk)[t.p] > .1f;
             t.room = sky_ && (*mk)[t.p] > .45f ? 1e4f : top - t.y;
-            if (t.room < 1.2f) return false; // solid rock
+            if (t.room < (wall ? 1.7f : 1.2f)) return false; // solid rock
             if (v[16] > .5f && v[16] < 2.5f) {
                 if (sky_) return false;
                 if (v[16] < 1.5f) t.y = top;
@@ -1728,6 +1735,11 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
     };
     std::vector<char> state(g.n.size(), 0); // 1: at it, 2: done
     std::vector<Eval::Places> stand(g.n.size());
+    std::vector<std::pair<vec3, float>> arts; // where something is painted on a wall, and how large
+    auto paints = [&](const Kinds& k) {
+        grow::Made q;
+        return k.a[0] && grow::parse(lib().m[k.a[0]->pieces[0].mesh].name, q) && q.kind == grow::K_NOOK && (int)q.v[grow::NO_WHAT] == grow::NK_HANDS;
+    };
     std::function<void(int)> place = [&](int i) {
         const Node& q = g.n[i];
         if (state[i] || q.type != N_SCATTER || q.off) return;
@@ -1744,6 +1756,7 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         const int per = tmax(1, (int)(TILE / v[1] + .5f));
         const float away = v[5];
         const int holds = (int)v[16];
+        const bool isArt = holds == ON_WALL && paints(kd);
         float tall[3] = { 0, 0, 0 }; // how high each of them is, where there is a roof to hit
         bool down[3] = { false, false, false }; // made hanging already: a lamp, a stalactite. Anything else is turned over
         float back[3] = { 0, 0, 0 };            // how far each reaches behind its middle: on a wall that is where it touches
@@ -1797,7 +1810,7 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 } else if (holds == ON_ROOF && down[kinds[which % 3] ? which % 3 : 0]) at.t.y -= high * size;
                 else if (holds == ON_ROOF) at.x = -at.x, at.y = -at.y;
                 else if (v[9] > 0 && holds != ON_WATER) {
-                    vec3 up = norm(mix(V(0, 1, 0), nor[t.k], v[9])), f = norm(cross(up, at.x));
+                    vec3 up = norm(mix(V(0, 1, 0), rf && holds == ON_GROUND ? t.n : nor[t.k], v[9])), f = norm(cross(up, at.x));
                     at.z = f * -1.0f;
                     if (dot(at.z, turnXf(V(0, 0, 0), t.yaw, 0, 0).z) < 0) at.z = -at.z;
                     at.y = up;
@@ -1806,6 +1819,14 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 const float dk = 1 + (t.shade - .5f) * .7f * v[13], h2 = (t.hue - .5f) * .35f * v[13];
                 const vec3 tint = V(v[10] * dk * (1 + h2), v[11] * dk, v[12] * dk * (1 - h2));
                 AssetP a = kinds[which % 3] ? kinds[which % 3] : kinds[0];
+                if ((holds == ON_WALL || (!arts.empty() && holds == ON_GROUND)) && !a->pieces.empty()) { // nothing grows over a painting
+                    const vec3 c = at.t + at.y * (high * size * .5f);
+                    const float r = tmin(lib().m[a->pieces[0].mesh].reach * size, 2.5f) * .7f;
+                    bool hides = false;
+                    for (auto& k : arts) hides = hides || len(k.first - c) < k.second + r;
+                    if (hides) continue;
+                    if (isArt) arts.push_back(std::make_pair(c, r));
+                }
                 if (turns) {
                     const float share = clampf((*turns)[t.p], 0, 1), luck = hash2((int)(which & 0xffff), 9, 78) % 1000 / 1000.0f;
                     const int w = which % 3, st = tmax(0, tmin(4, (int)floorf(share * 4 + .5f + (share > .02f && share < .98f ? luck - .5f : 0))));
@@ -1915,6 +1936,8 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         GroundV v = { o.h[k], 14, 0, packSn(nor[k].x, nor[k].z), packCol(col[k]) };
         o.gpu[k] = v;
     }
+    for (size_t i = 0; i < g.n.size(); i++) // paintings first: the rest keeps away from them
+        if (g.n[i].type == N_SCATTER && !g.n[i].off && (int)g.n[i].v[16] == ON_WALL && paints(kindsOf(g.n[i]))) place((int)i);
     for (size_t i = 0; i < g.n.size(); i++) place((int)i);
     for (size_t i = 0; i < g.n.size(); i++) {
         const Node& q = g.n[i];

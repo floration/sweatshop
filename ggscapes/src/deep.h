@@ -2,6 +2,8 @@
 // Like everything in air.h, whoever swims or flies is where the time says.
 #pragma once
 
+#pragma optimize("st", off) // once for a model or a tile: small rather than fast
+#pragma optimize("gs", on)
 // ---- light from things that glow
 struct GlowIn { // of one model
     vec3 at = { 0, 0, 0 }, col = { 0, 0, 0 };
@@ -63,8 +65,60 @@ static int stoneOf(int mesh) { // 1: a piece of the rock around it, 2: dripstone
     k.first = d.gen;
     k.second = 0;
     grow::Made q;
-    if (d.grown && grow::parse(d.name, q)) k.second = grow::stone(q);
+    if (d.grown && grow::parse(d.name, q)) k.second = grow::stone(q), k.second |= k.second && q.kind == grow::K_NOOK ? 4 : 0; // 4: small, and all of it rock
     return k.second;
+}
+
+// The color a stone has to be dyed with to look like a piece of what it lies on. st: what stoneOf says
+static vec3 likeGround(const TileData& d, const Part& p, int st) {
+    static std::vector<std::pair<u32, vec3>> all; // what color each model is by itself
+    if (all.size() <= (size_t)p.mesh) all.resize(p.mesh + 256, std::make_pair(~0u, V(0, 0, 0)));
+    auto& k = all[p.mesh];
+    if (k.first != lib().m[p.mesh].gen) {
+        k.first = lib().m[p.mesh].gen;
+        const grow::Verts v = grow::vertsOf(p.mesh);
+        vec3 sum = V(0, 0, 0);
+        float n = 0;
+        for (u32 i = 0; i < v.n; i += 3) {
+            const vec3 c = V(v.p[i].c[0], v.p[i].c[1], v.p[i].c[2]) * (1 / 255.0f);
+            if (c.x + c.y + c.z > .45f || !n) sum += c, n++;
+        }
+        k.second = sum * (1 / tmax(n, 1.0f));
+    }
+    if (glowIn(p.mesh).area > 1e-5f || d.gpu.empty()) return p.tint;
+    const int i = tmin(GN, tmax(0, (int)(p.p.z / GCELL + .5f))) * GW + tmin(GN, tmax(0, (int)(p.p.x / GCELL + .5f)));
+    const bool up = !d.roofGpu.empty() && d.roofGpu[i].h - p.p.y < p.p.y - d.gpu[i].h;
+    const u32 g = up ? d.roofGpu[i].color : d.gpu[i].color;
+    if (g >> 24 < 128) return p.tint;
+    const float luck = .92f + .16f * (p.seed * .618f - floorf(p.seed * .618f)), much = st & 4 ? .85f : .5f;
+    auto f = [&](u32 ground, float own, float was) { return lerpf(was, clampf((ground & 255) / 255.0f / tmax(own, .05f), .15f, 1.8f) * luck, much); };
+    return V(f(g, k.second.x, p.tint.x), f(g >> 8, k.second.y, p.tint.y), f(g >> 16, k.second.z, p.tint.z));
+}
+static const Painting& paintingOf(int mesh) {
+    static std::deque<Painting> all;
+    while (all.size() <= (size_t)mesh) all.emplace_back();
+    Painting& k = all[mesh];
+    const MeshDef& d = lib().m[mesh];
+    if (k.gen == d.gen) return k;
+    k.gen = d.gen;
+    k.is = d.grown && grow::parse(d.name, k.q) && k.q.kind == grow::K_NOOK && (int)k.q.v[grow::NO_WHAT] == grow::NK_HANDS;
+    if (!k.is) return k;
+    const grow::Verts v = grow::vertsOf(mesh);
+    vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
+    for (u32 i = 0; i < v.n; i++) lo = V(tmin(lo.x, v.p[i].p[0]), tmin(lo.y, v.p[i].p[1]), tmin(lo.z, v.p[i].p[2])), hi = V(tmax(hi.x, v.p[i].p[0]), tmax(hi.y, v.p[i].p[1]), tmax(hi.z, v.p[i].p[2]));
+    k.mid = V((lo.x + hi.x) * .5f, (lo.y + hi.y) * .5f, hi.z);
+    k.size = tmax(.01f, hi.x - lo.x);
+    return k;
+}
+static bool onRock(const TileData& d, const Part& p) { // there is ground right behind that painting and none in front: then only the paint is drawn, on the ground itself
+    const Painting& k = paintingOf(p.mesh);
+    if (!k.is || d.h.empty()) return false;
+    const Xf m = partXf(p);
+    const vec3 c = mul(m, k.mid), o = norm(m.z);
+    const float R = k.size * len(m.x) * .5f;
+    if (o.y > .8f) return fabsf(d.ground(c.x, c.z) - c.y) < R;
+    const vec3 b = c - o * R, a = c + o * R;
+    return d.ground(b.x, b.z) > b.y && d.ground(a.x, a.z) < a.y;
 }
 
 // ---- where they live
@@ -153,6 +207,7 @@ static void deepReady(Live& l) {
                 l.glims.push_back(g);
             }
 }
+#pragma optimize("", on)
 template <class F> static long long litKey(F at) { // which tiles the light of one comes from
     unsigned long long key = 1;
     for (int z = -1; z <= 1; z++)

@@ -435,7 +435,7 @@ static void rockLook(Mk& m, int roof, RockLook k) {
     m.color(roof, 16, k.vein);
 }
 static int bits(Mk& m, const char* label, const char* what, int mask, int held, float often, float every, float groups, float least, float most, float sinks, float leans, float seed, vec3 tint = { 1, 1, 1 }) { // small stuff that keeps out of nobody's way
-    return m.scatter(label, (std::string("grown:") + what).c_str(), mask, { { 0, often }, { 1, every }, { 2, groups }, { 3, held == ON_WALL ? 90.0f : 48.0f }, { 4, held == ON_GROUND ? 1.0f : 0.0f }, { 5, 0 }, { 6, least }, { 7, most }, { 8, sinks }, { 9, leans }, { 10, tint.x }, { 11, tint.y }, { 12, tint.z }, { 13, .25f }, { 14, seed }, { 16, (float)held } });
+    return m.scatter(label, (std::string("grown:") + what).c_str(), mask, { { 0, often }, { 1, every }, { 2, groups }, { 3, held == ON_WALL ? 90.0f : held == ON_GROUND ? 34.0f : 48.0f }, { 4, held == ON_GROUND ? 1.0f : 0.0f }, { 5, 0 }, { 6, least }, { 7, most }, { 8, sinks }, { 9, leans }, { 10, tint.x }, { 11, tint.y }, { 12, tint.z }, { 13, .25f }, { 14, seed }, { 16, (float)held } });
 }
 static void rockWork(Mk& m, int open_, int edge, u32 rock, float seed, float big) { // the rock itself: what sticks out of walls and roof, and what fell from them
     const vec3 c = rgb(rock), was = rgb(0x887862), t = V(clampf(c.x / was.x, .1f, 1), clampf(c.y / was.y, .1f, 1), clampf(c.z / was.z, .1f, 1));
@@ -446,8 +446,8 @@ static void rockWork(Mk& m, int open_, int edge, u32 rock, float seed, float big
     bits(m, "hanging rock", "hanging rock", -1, ON_ROOF, .6f, 4.5f, .3f, .4f * big, 1.3f * big, .15f, 0, seed + 4, t);
     bits(m, "rubble at the walls", "rubble heap", edge, ON_GROUND, .7f, 4.5f, .2f, .4f * big, 1.2f * big, .08f, .8f, seed + 5, t);
     bits(m, "slabs from the roof", "fallen slabs", open_, ON_GROUND, .5f, 13, .4f, .5f * big, 1.3f * big, .1f, .8f, seed + 6, t);
-    bits(m, "loose stones", "loose stones", -1, ON_GROUND, .6f, 4, .4f, .35f, 1.2f, .04f, .9f, seed + 7, t);
-    bits(m, "gravel", "gravel", -1, ON_GROUND, .6f, 3.5f, .4f, .6f, 1.5f, .01f, 1, seed + 8, t);
+    m.g.n[bits(m, "loose stones", "loose stones", -1, ON_GROUND, .6f, 4, .4f, .35f, 1.2f, .04f, .9f, seed + 7, t)].v[3] = 30;
+    m.g.n[bits(m, "gravel", "gravel", -1, ON_GROUND, .6f, 3, .4f, .5f, 1, .015f, 1, seed + 8, t)].v[3] = 22; // it does not stay on anything steeper
 }
 struct RoofLook {
     float dark, lamp, dust, damp, thick;

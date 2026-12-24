@@ -873,6 +873,17 @@ static std::vector<float> roofOf(const TileData& d);
 static void deepReady(Live& l);
 static float motionOf(int mesh, float scale);
 static int stoneOf(int mesh);
+static vec3 likeGround(const TileData& d, const Part& p, int st);
+struct Painting { // a model that is a painting: its middle, how large, and its colors
+    u32 gen = ~0u;
+    bool is = false;
+    vec3 mid;
+    float size;
+    grow::Made q;
+};
+static const Painting& paintingOf(int mesh);
+static bool onRock(const TileData& d, const Part& p);
+static float in24(vec3 c) { return (float)((int)(clampf(c.x, 0, 1) * 255 + .5f) << 16 | (int)(clampf(c.y, 0, 1) * 255 + .5f) << 8 | (int)(clampf(c.z, 0, 1) * 255 + .5f)); } // a color as one number
 static void ready(Live& l, const Scene& s, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>()) { // have: it was styled and put in blocks already
     l.see = have && have->block == s.lay.block && have->dressed == styleKey(s) ? have : shownOf(s, l.d, l.tx, l.tz);
     const TileData& d = *l.see;
@@ -885,7 +896,11 @@ static void ready(Live& l, const Scene& s, const std::shared_ptr<TileData>& have
         Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, motionOf(i < d.src.size() && p.mat == MAT_VOX ? d.src[i] : p.mesh, 1), p.tex, p.seed } };
         if (lib().m[p.mesh].earth && p.mat == MAT_MODEL) q.misc[1] = lib().m[p.mesh].earth * 1000.0f, q.misc[2] = lib().m[p.mesh].mid;
         if (p.mat == MAT_MODEL && !d.roof.empty() && d.rough > 0)
-            if (const int st = stoneOf(p.mesh)) q.misc[2] = (float)-st;
+            if (const int st = stoneOf(p.mesh)) {
+                const vec3 c = likeGround(d, p, st);
+                q.misc[2] = (float)-(st & 3), q.tint[0] = c.x, q.tint[1] = c.y, q.tint[2] = c.z;
+            }
+        if (p.mat == MAT_MODEL && paintingOf(p.mesh).is) q.misc[2] = onRock(d, p) ? -4.0f : -3.0f, q.misc[3] = in24(V(paintingOf(p.mesh).q.c[0].x * p.tint.x, paintingOf(p.mesh).q.c[0].y * p.tint.y, paintingOf(p.mesh).q.c[0].z * p.tint.z));
         if (d.dressed && style::isBit(p.mat == MAT_VOX && i < d.src.size() ? d.src[i] : p.mesh)) q.tint[3] = 0; // it has the colors of its style already
         l.in[i] = q;
         vec3 c = p.p;
@@ -1128,6 +1143,20 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
         n.r[3] += ox;
         n.r[11] += oz;
         if (p.bound <= 0) continue;
+        if (n.misc[2] < -2.5f && p.mat == MAT_MODEL) { // a painting: the rock itself is drawn with it on. -4: and no slab
+            const Painting& k = paintingOf(p.mesh);
+            const float s = len(V(n.r[0], n.r[4], n.r[8]));
+            FrameDesc::Mark a = { d2, {} };
+            for (int r = 0; r < 3; r++) {
+                const float* m = n.r + r * 4;
+                a.v[0][r] = m[0] * k.mid.x + m[1] * k.mid.y + m[2] * k.mid.z + m[3];
+                a.v[1][r] = m[0] / s, a.v[2][r] = m[1] / s;
+            }
+            a.v[0][3] = k.size * s / 1.12f;
+            a.v[3][0] = in24(k.q.c[1]), a.v[3][1] = in24(k.q.c[2]), a.v[3][2] = (float)(k.q.seed % 911 + (int)p.seed), a.v[3][3] = k.q.v[grow::NO_MANY];
+            f.marks.push_back(a);
+            if (n.misc[2] < -3.5f) continue;
+        }
         float turn = p.mat == MAT_VOX ? .36f / p.tex : k.grown ? tmax(p.bound * .012f, .004f) : .13f; // a grown one can be a daisy or a redwood. Blocks get bigger once they are smaller than three pixels
         f.add(k.far_ >= 0 && (d2 * px * px > turn * turn || d2 > dim * dim || murk > d.see * .6f) ? k.far_ : p.mesh, n);
     }

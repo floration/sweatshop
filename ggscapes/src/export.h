@@ -512,6 +512,7 @@ static void clipTri(const vec3* t, const std::vector<vec3>& outline, std::vector
 
 // Everything in one tile as a model file. Trees, cars, lamps, rocks and roofs stay separate, named objects that share their meshes;
 // walls and ledges are merged, with every window as real geometry. Lit things are unlit white-hot materials, so an engine can find them.
+static bool onRock(const TileData& d, const Part& p); // deep.h: a painting with a wall behind it
 static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface& surf, int wraps, float thick, float night, int groundRes, u32* tris) {
     Glb g;
     const Library& l = lib();
@@ -590,8 +591,10 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                     const size_t no = &p0 - t.parts.data();
                     const bool dye = !t.dye.empty() && l.m[no < t.src.size() ? t.src[no] : p.mesh].name.compare(0, 11, "grow:token/"); // those have the colors of their style
                     grow::Verts mv = grow::vertsOf(p.mesh);
+                    const bool onlyPaint = p0.mat == MAT_MODEL && onRock(t, p0);
                     for (u32 i = 0; i + 2 < mv.n; i += 3) {
                         const Vtx* v = mv.p + i;
+                        if (onlyPaint && (v->n[0] || v->n[1])) continue; // not the slab it is on
                         vec3 q[3], n = norm(V(v->n[0], v->n[1], v->n[2])), c = V(v->c[0], v->c[1], v->c[2]) * (1 / 255.0f);
                         for (int k = 0; k < 3; k++) q[k] = V(v[k].p[0], v[k].p[1], v[k].p[2]);
                         if (dot(cross(q[1] - q[0], q[2] - q[0]), n) < 0) std::swap(q[1], q[2]);

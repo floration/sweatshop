@@ -15,6 +15,7 @@ layout(location=10) flat in int which;
 layout(location=0) out vec4 o;
 #include "globe.glsl"
 #include "rock.glsl"
+#include "paint.glsl"
 #include "planetnear.glsl"
 void main() {
     float d = length(rel), px = d*v.misc.y;
@@ -24,12 +25,16 @@ void main() {
     float flies = misc.y;              // 1: it is in the air, and nothing settles on it
     vec3 own = c.rgb, veins = vec3(0);
     g_wet = 0.5;
-    if (mat == 0 && misc.z < -0.5 && fl.x < 0.5 && v.rock.y > 0.0) { // stone in a cave: the rock of its walls goes on over it. stoneOf in src/deep.h
+    if (mat == 0 && misc.z < -2.5) {   // a painting that stands somewhere by itself, on a slab of rock
+        vec3 base = un24(misc.w);
+        float a = noise3(lp*2.3 + 20.0), b = noise3(lp*9.0 + 50.0), e = noise3(lp*31.0 + 90.0);
+        own = v.mark[0].x > 0.5 ? painted(base*(0.62 + 0.34*a + 0.26*b + 0.16*e), base, wp, T, px, 0.0) : c.rgb;
+    } else if (mat == 0 && misc.z < -0.5 && fl.x < 0.5 && v.rock.y > 0.0) { // stone in a cave: the rock of its walls goes on over it. stoneOf in src/deep.h
         Stone k = stoneAt(wp, T, c.rgb, px, misc.z < -1.5 ? RO_DRIP : int(v.rock.x + 0.5), v.rock.y*(misc.z < -1.5 ? 0.9 : 0.8)*(styled() ? 1.0 - 0.8*v.st[0].x : 1.0));
         N = v.surf.x < 0.0 ? k.n : normalize(N + k.n - T);
         g_face = T;
         T = k.n;
-        own = k.c;
+        own = v.mark[0].x > 0.5 ? painted(k.c, c.rgb, wp, normalize(tn), px, g_crack) : k.c;
         veins = k.glow;
         g_wet = k.wet;
     }

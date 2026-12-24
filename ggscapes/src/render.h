@@ -55,6 +55,10 @@ struct FrameDesc {
         float v[8][4] = {};
         std::vector<Inst> sq; // the squares it is made of this time
     } globe;
+    struct Mark { // a painting on the rock: paint.glsl
+        float d2, v[4][4];
+    };
+    std::vector<Mark> marks;
     void add(int mesh, const Inst& q) {
         if (mesh >= (int)inst.size()) inst.resize(mesh + 1); // grown since this frame began
         inst[mesh].push_back(q);
@@ -66,6 +70,7 @@ struct FrameDesc {
         tiles.clear();
         seen.clear();
         fx.clear();
+        marks.clear();
         globe.on = false;
         memset(globe.v, 0, sizeof globe.v);
         globe.sq.clear();
@@ -169,6 +174,7 @@ struct HdrChain { // a picture in linear light with ever smaller ones for haze, 
     }
 };
 struct Renderer {
+    static const int MARKS = 16; // paintings on the rock at once: the nearest ones
     static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 3804, ATLAS_H = 16352;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 200000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
@@ -191,7 +197,7 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4], globe[8][4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4], globe[8][4], mark[MARKS * 4 + 1][4];
     };
     static const size_t INFO = (size_t)GW * GW * 12; // bytes for each tile in caves: see deep.glsl
     VkInstance inst;
@@ -1025,6 +1031,12 @@ struct Renderer {
         memcpy(u.st, f.st, sizeof u.st);
         memcpy(u.rock, f.rock, sizeof u.rock);
         if (f.globe.on) memcpy(u.globe, f.globe.v, sizeof u.globe);
+        for (const FrameDesc::Mark& m : f.marks) {
+            int no = 0;
+            for (const FrameDesc::Mark& o : f.marks) no += o.d2 < m.d2 || (o.d2 == m.d2 && &o < &m);
+            if (no < MARKS) memcpy(u.mark[no * 4 + 1], m.v, sizeof m.v);
+        }
+        u.mark[0][0] = (float)tmin((int)f.marks.size(), (int)MARKS);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {

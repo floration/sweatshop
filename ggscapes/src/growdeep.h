@@ -148,6 +148,9 @@ static void plate(Mold& m, float R, float h, int n, u32 seed, vec3 a, vec3 b) { 
         },
         [&](float, float, vec3 p, vec3) { return mix(a, b, patch(p * (1 / R), 2.5f, seed + 7, 1)) * .85f; });
 }
+static void flatFoot(Mold& m) { // cut off level where the rock begins it grows out of
+    for (Vtx& t : m.v) t.p[1] = tmax(t.p[1], 0.0f);
+}
 static void speleo(const Made& q, Mold& out, bool fine) {
     const float* v = q.v;
     const int what = (int)v[SO_WHAT], many = (int)v[SO_MANY];
@@ -172,7 +175,6 @@ static void speleo(const Made& q, Mold& out, bool fine) {
                 m.glow = false;
             }
         }
-        plate(m, wide + R * 1.9f, .06f * tmin(T, 1.5f), fine ? 28 : 10, sd, A, B);
         if (what == SP_TITES) upsideDown(m);
     } else if (what == SP_COLUMN) {
         const float R = .13f * T;
@@ -272,10 +274,14 @@ static void speleo(const Made& q, Mold& out, bool fine) {
             const float a = i * GOLD + sd * .7f, e = sqrtf((i + .3f) / many), L = i ? r(.35f, .95f) * (1 - .35f * e) : 1;
             const vec3 d = norm(round_(a) * (.25f + 1.1f * e * r(.5f, 1.2f)) + UP * r(.55f, 1));
             m.glow = lit && i % 4 == 1;
-            shard(m, round_(a) * (e * .30f * S) + UP * .02f, d, L, .062f * T * r(.55f, 1.1f) * (.6f + .4f * L), mix(A, B, r(0, .5f)), mix(B, V(1, 1, 1), r(0, .4f)), r(0, 3));
+            shard(m, round_(a) * (e * .30f * S) - d * .04f, d, L, .062f * T * r(.55f, 1.1f) * (.6f + .4f * L), mix(A, B, r(0, .5f)), mix(B, V(1, 1, 1), r(0, .4f)), r(0, 3));
         }
         m.glow = false;
-        plate(m, .34f * S + .14f, .09f, fine ? 28 : 9, sd, C, C * .7f);
+        for (int i = 0; i < (fine ? 26 : 8); i++) { // stubs around the big ones, where a plate would only cover up the rock
+            const float a = i * GOLD + 1, e = r(.15f, 1.1f);
+            shard(m, round_(a) * (e * .32f * S), norm(round_(a) * r(.2f, 1.1f) + UP), r(.05f, .16f), .03f * T * r(.5f, 1.1f), mix(A, C, r(0, .6f)), B, r(0, 3));
+        }
+        flatFoot(m);
     } else if (what == SP_WORMS) {
         const int n = many * 3, beads = fine ? tmin(9, 260 / n + 2) : 1;
         for (int i = 0; i < n; i++) {
@@ -291,7 +297,6 @@ static void speleo(const Made& q, Mold& out, bool fine) {
             hose(m, { p + V(-.012f, .006f, 0) * T, p + V(.014f, .008f, .004f) * T }, { .006f * T, .003f * T }, fine ? 5 : 3, A, true); // and the worm itself
         }
         m.glow = false;
-        plate(m, .56f * S, .02f, fine ? 24 : 8, sd, C, C * .75f);
         upsideDown(m);
     } else if (what == SP_ROOTS) {
         std::function<void(vec3, vec3, float, float, int)> go = [&](vec3 p, vec3 d, float L, float R, int depth) {

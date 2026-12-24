@@ -19,6 +19,7 @@ layout(set=0,binding=0) uniform View {
     vec4 st[13];          // the style, see src/style.h: how much color, tones, wrap, rim | shine, faces, shiver, surface | how strong, on, ink, how large | shade | rim | 8 colors
     vec4 rock, vein;      // rock.glsl
     vec4 globe, gx, gy, gz, gair, cityM, cityX, cityY; // the Earth, 1 to 1,000: planet.glsl
+    vec4 mark[65];        // paintings on the rock: paint.glsl
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
 const float PI = 3.14159265;

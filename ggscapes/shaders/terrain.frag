@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
 #include "rock.glsl"
+#include "paint.glsl"
 layout(push_constant) uniform P { vec4 off; vec4 cut; vec4 water; } p;
 layout(location=0) in vec3 rel;
 layout(location=1) in vec2 txz;
@@ -173,8 +174,10 @@ void main() {   // src/export.h paints the same ground into a texture
     vec3 spot = mix(vec3(0.90,0.80,0.52), vec3(0.62,0.36,0.22), smoothstep(0.40,0.62,land.z));                                 // petals in the open, dead leaves in the woods
     c = mix(c, spot, near_*wild*(1.0-cliff)*(1.0-own.a)*step(0.986, hash(ivec3(ivec2(floor(txz*5.0))&4095, 12)))*0.7);
     c = mix(c, vec3(0.84,0.78,0.62), 0.8*town*(smoothstep(3.25-aa,3.3,r)-smoothstep(3.5,3.55+aa,r)));
-    vec3 V = rel/max(d,1e-4), lit = vec3(0);
-    if (rocky > 0.02) {
+    vec3 V = rel/max(d,1e-4), lit = vec3(0), way = t;
+    g_crack = 0.0;
+    if (rocky <= 0.02) plain = c;
+    else {
         Stone k = stoneAt(P, t, plain, px, int(v.rock.x + 0.5), rocky);
         n = v.surf.x < 0.0 ? k.n : normalize(n + k.n - t);
         g_face = t;
@@ -183,6 +186,7 @@ void main() {   // src/export.h paints the same ground into a texture
         lit = k.glow;
         g_wet = k.wet;
     }
+    if (v.mark[0].x > 0.5 && p.off.y < 0.5) c = painted(c, plain, P, way, px, g_crack);
     wetOrDark(P, rel, t, V);
     if (g_rock) {                      // the roof is off: this is what the walls are made of
         o = vec4(throughAir(BARE*(0.85 + 0.2*tex + 0.15*med)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), away(d));

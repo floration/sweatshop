@@ -104,12 +104,23 @@ static int shaders(const char* out) {
         size_t n;
     } ALL[16] = { { S0, sizeof S0 }, { S1, sizeof S1 }, { S2, sizeof S2 }, { S3, sizeof S3 }, { S4, sizeof S4 }, { S5, sizeof S5 }, { S6, sizeof S6 }, { S7, sizeof S7 }, { S8, sizeof S8 }, { S9, sizeof S9 }, { S10, sizeof S10 }, { S11, sizeof S11 }, { S12, sizeof S12 }, { S13, sizeof S13 }, { S14, sizeof S14 }, { S15, sizeof S15 } };
     std::vector<u8> raw;
-    for (auto& a : ALL) raw.insert(raw.end(), (const u8*)a.p, (const u8*)a.p + a.n);
+    std::vector<u32> size;
+    for (auto& a : ALL) { // without the names of things and other notes for people (instructions 3 to 8), which no driver reads
+        std::vector<u32> w(a.p, a.p + 5);
+        for (size_t i = 5; i < a.n / 4;) {
+            const size_t len = a.p[i] >> 16, op = a.p[i] & 65535;
+            if (!len || i + len > a.n / 4) die("that is not a shader");
+            if (op < 3 || op > 8) w.insert(w.end(), a.p + i, a.p + i + len);
+            i += len;
+        }
+        raw.insert(raw.end(), (const u8*)w.data(), (const u8*)(w.data() + w.size()));
+        size.push_back((u32)w.size() * 4);
+    }
     const std::vector<u8> tight = squeezed(raw);
     FILE* f = fopen(out, "wb");
     if (!f) die("cannot write");
     fprintf(f, "static const uint32_t SHADER_SIZE[16] = {");
-    for (auto& a : ALL) fprintf(f, "%u,", (u32)a.n);
+    for (u32 n : size) fprintf(f, "%u,", n);
     fprintf(f, "};\n");
     put(f, "SHADERS", tight);
     fclose(f);

@@ -2762,7 +2762,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("voxels")) voxTest();
     if (has("universe")) ubxTest();
     if (has("waves")) waveTest();
-    if (has("deep")) deepTest(has("models"), has("scenes"), has("rules"));
+    if (has("deep")) deepTest(has("models"), has("scenes"), has("rules"), has("walls"));
     if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
     if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
