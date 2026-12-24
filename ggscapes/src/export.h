@@ -544,6 +544,7 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                 const MeshDef& d = l.m[p.mesh];
                 if (d.name == "block") { // a wall, a ledge, a sign
                     vec3 hs = p.s * .5f, tint = p.mat == MAT_NEON ? p.tint * .3f : p.tint;
+                    if (!t.dye.empty()) tint = dyed(t.dye.data(), t.dyeMuch, tint);
                     auto at = [&](vec3 q) { return mul(m, V(q.x / p.s.x, q.y / p.s.y, q.z / p.s.z)); };
                     for (int f = 0; f < 6; f++) {
                         int ax = f >> 1;
@@ -586,6 +587,8 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                 auto it = kinds.find({ p.mesh, key });
                 if (it == kinds.end()) {
                     Geo a, b;
+                    const size_t no = &p0 - t.parts.data();
+                    const bool dye = !t.dye.empty() && l.m[no < t.src.size() ? t.src[no] : p.mesh].name.compare(0, 11, "grow:token/"); // those have the colors of their style
                     grow::Verts mv = grow::vertsOf(p.mesh);
                     for (u32 i = 0; i + 2 < mv.n; i += 3) {
                         const Vtx* v = mv.p + i;
@@ -593,6 +596,7 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
                         for (int k = 0; k < 3; k++) q[k] = V(v[k].p[0], v[k].p[1], v[k].p[2]);
                         if (dot(cross(q[1] - q[0], q[2] - q[0]), n) < 0) std::swap(q[1], q[2]);
                         if (v->c[3] < 128) c = V(c.x * (key & 255), c.y * (key >> 8 & 255), c.z * (key >> 16)) * (1 / 25.0f); // the rest keeps its own color
+                        if (dye && v->n[3] <= 64) c = dyed(t.dye.data(), t.dyeMuch, c);
                         (v->n[3] > 64 ? b : a).tri(q, n, c);
                     }
                     std::string pr;
@@ -625,7 +629,8 @@ static std::vector<u8> buildGlb(const TileData& t, const Cut& cut, const Surface
             vec3 q[3], n = V(v[i].n[0], v[i].n[1], v[i].n[2]) * (1 / 127.0f);
             for (int k = 0; k < 3; k++) q[k] = V(v[i + k].p[0], v[i + k].p[1], v[i + k].p[2]) - mid;
             if (dot(cross(q[1] - q[0], q[2] - q[0]), n) < 0) std::swap(q[1], q[2]);
-            solid.tri(q, n, V(v[i].c[0], v[i].c[1], v[i].c[2]) * (1 / 255.0f));
+            const vec3 c = V(v[i].c[0], v[i].c[1], v[i].c[2]) * (1 / 255.0f);
+            solid.tri(q, n, t.dye.empty() ? c : dyed(t.dye.data(), t.dyeMuch, c));
         }
     }
     std::string pr;

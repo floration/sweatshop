@@ -37,6 +37,7 @@ struct FrameDesc {
     float orb[MAXORB][6][4], sunSize = 1, sunStrength = 1, eclipse = 0;
     float wx[4][4] = {}; // weather: see common.glsl
     float cave[2][4] = {}, sea[3][4] = {}, slots[28] = {}; // under a roof and under water: deep.glsl
+    float st[13][4] = {}, px[4][4] = { {}, {}, { 1 }, { 0, 1, 1, 0 } }; // how the light and the finished picture are styled: style.h
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
     bool roundStars = false; // where there is no air
@@ -181,7 +182,7 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4];
     };
     static const size_t INFO = (size_t)GW * GW * 12; // bytes for each tile in caves: see deep.glsl
     VkInstance inst;
@@ -472,7 +473,7 @@ struct Renderer {
         ds.depthWriteEnable = write;
         ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL; // 1 is at the eye, 0 is infinitely far
         VkPipelineColorBlendAttachmentState ba = {};
-        ba.colorWriteMask = 15;
+        ba.colorWriteMask = scene && blend ? 7 : 15; // how far away it is stays that of what lies behind
         if (blend) {
             ba.blendEnable = VK_TRUE;
             ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -664,7 +665,7 @@ struct Renderer {
         thumb.ds = newSet(dslTex);
         dsUi = newSet(dslTex);
         plScene = newLayout(dslScene, sizeof(TileDraw));
-        plPost = newLayout(dslTex, 32);
+        plPost = newLayout(dslTex, 112);
         plUi = newLayout(dslTex, 16);
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
         sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -954,6 +955,7 @@ struct Renderer {
         memcpy(u.cave, f.cave, sizeof u.cave);
         memcpy(u.sea, f.sea, sizeof u.sea);
         memcpy(u.slots, f.slots, sizeof u.slots);
+        memcpy(u.st, f.st, sizeof u.st);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {
@@ -1060,20 +1062,23 @@ struct Renderer {
         bar(c, t.color.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         return nb;
     }
-    void post(VkCommandBuffer c, Target& t, int x, int y, int w, int h, bool pixels) {
+    void post(VkCommandBuffer c, const FrameDesc& f, Target& t, int x, int y, int w, int h, bool pixels) {
         port(c, x, y, w, h);
-        float pc[8] = { (float)x, (float)y, (float)t.w, (float)t.h, t.w / (float)w, pixels ? 1.0f : 0.0f, 0, 0 };
+        float pc[28] = { (float)x, (float)y, (float)t.w, (float)t.h, t.w / (float)w, pixels ? 1.0f : 0.0f, (float)h, f.st[2][1] };
         if (t.w == w * 2) pc[4] = 2;
+        memcpy(pc + 8, f.px, sizeof f.px);
+        pc[24] = f.time;
+        pc[25] = (float)w;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost);
         vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &t.ds, 0, 0);
-        vkCmdPushConstants(c, plPost, PC, 0, 32, pc);
+        vkCmdPushConstants(c, plPost, PC, 0, sizeof pc, pc);
         vkCmdDraw(c, 3, 1, 0, 0);
     }
     void record(VkCommandBuffer c, int res, const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels) {
         VkDeviceSize at = f ? scene(c, res, *f, view) : 0;
         bar(c, final_.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         begin(c, final_.v, 0, W, H, false);
-        if (f) post(c, view, x, y, w, h, pixels);
+        if (f) post(c, *f, view, x, y, w, h, pixels);
         VkDeviceSize nb = ui.size() * sizeof(UiV);
         if (nb && at + nb <= DYN) {
             memcpy(dyn[res].p + at, ui.data(), (size_t)nb);
@@ -1170,7 +1175,7 @@ struct Renderer {
             scene(c, FIF, f, thumb);
             bar(c, atlas.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             begin(c, atlas.v, 0, ATLAS_W, ATLAS_H, true);
-            post(c, thumb, x, y, w, h, false);
+            post(c, f, thumb, x, y, w, h, false);
             vkCmdEndRendering(c);
             bar(c, atlas.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         });

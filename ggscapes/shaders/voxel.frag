@@ -26,7 +26,7 @@ void main() {   // src/voxel.h has the same colors for exports
     g_slack = 0.6 + B*1.5;
     wetOrDark(P+ vec3(p.off.x, 0, p.off.z), rel, t, V);
     if (g_rock && !roof) {
-        o = vec4(throughAir(vec3(0.155,0.140,0.135)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), 1);
+        o = vec4(throughAir(vec3(0.155,0.140,0.135)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), away(d));
         return;
     }
     bool side = abs(t.y) < 0.5;
@@ -55,6 +55,7 @@ void main() {   // src/voxel.h has the same colors for exports
     c *= 1.0 + (fine - 0.5)*0.09*det;                                       // each block has a grain of 8 x 8
     vec2 e = min(f, 1.0-f)*B;
     c *= 1.0 - 0.16*det*(1.0 - smoothstep(0.02*B, 0.02*B + px, min(e.x,e.y)));
+    c = surfaceOf(c, P, t, px, g_shine);
     vec2 wp = v.surf.x < 0.0 ? rel.xz + v.cam.xz + v.walk.xz : txz;
     vec2 mid = wp - txz + (vec2(cell) + 0.5)*B;                             // a block has snow on it or it does not
     float white = (side ? settled(1.0, mid)*lip : settled(t.y, mid))*(roof ? 0.0 : g_out), wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0)*g_out;
@@ -69,5 +70,5 @@ void main() {   // src/voxel.h has the same colors for exports
         c = mix(c, air(R), clamp(pool*(0.22 + 0.60*fr) + 0.25*wet*fr*(1.0-pool), 0.0, 0.9));
         c += v.pal[4].rgb*pow(max(dot(R, v.sun.xyz), 0.0), 160.0)*pool*0.8*(1.0 - v.wx[2].w)*(1.0 - v.pal[0].w)*g_sun;
     }
-    o = vec4(throughAir(c + g_shine, V, d, haze(d)), 1);
+    o = vec4(throughAir(finish(c, n, t, V) + g_shine, V, d, haze(d)), away(d));
 }

@@ -35,7 +35,7 @@ void roofOf(vec3 P, vec3 V, float d, float px) { // the underside of a cave's ro
     c *= 1.0 - 0.35*v.cave2.y*smoothstep(0.45, 0.75, a);           // where water runs down it is darker
     wetOrDark(P, rel, t, V);
     c = c*daylight(n, t, v.env.y - 26.0*v.env.w)*1.05 + g_shine;
-    o = vec4(throughAir(c, V, d, haze(d)), 1);
+    o = vec4(throughAir(c, V, d, haze(d)), away(d));
 }
 void clearWater(vec3 V, float d, float px) { // only what the surface adds: what lies in it has the color of the water already
     if (p.cut.w > 0.5) {
@@ -100,7 +100,8 @@ void main() {   // src/export.h paints the same ground into a texture
     c = mix(c, rock, smoothstep(0.84,0.70,up+0.08*(med-0.5)));
     c = mix(c, pave*(0.9+0.15*tx2), smoothstep(0.52,0.66,land.y+0.12*(med-0.5))*smoothstep(0.7,0.85,up));
     c = mix(c, own.rgb, own.a);
-    c *= 0.84 + 0.18*tex + 0.14*tx2;
+    float grain = styled() ? 1.0 - 0.85*v.st[0].x : 1.0; // a style has a surface of its own
+    c *= mix(1.0, 0.84 + 0.18*tex + 0.14*tx2, grain);
     if (p.water.w > 0.5) {             // a sheet of water or lava, over the ground it hides
         if (deep < -0.4) discard;
         vec3 wc = vec3(mod(p.water.y, 2.0), floor(p.water.y*0.5)/255.0, p.water.z), V = rel/max(d,1e-4), N = normalize(nrm);
@@ -109,7 +110,7 @@ void main() {   // src/export.h paints the same ground into a texture
             float a = pn(txz/8.0 + tm*0.02, 64, 21), b = pn(txz/2.0 - tm*0.03, 256, 22), e = pn(txz*2.0, 1024, 23), k = smoothstep(0.42, 0.62, a*0.6 + b*0.3 + e*0.1 + 0.10*sin(tm*0.6 + a*9.0));
             vec3 hot = mix(wc*0.42, min(wc*1.15 + vec3(0.12,0.10,0.04), vec3(1.0)), k);
             hot = mix(hot, vec3(1.0,0.93,0.70)*max(wc + 0.25, vec3(0.6)), smoothstep(0.75, 1.0, k)*smoothstep(1.2, 0.0, dd)*0.7);
-            o = vec4(throughAir(hot, V, d, haze(d)*0.8), 1);
+            o = vec4(throughAir(hot, V, d, haze(d)*0.8), away(d));
             return;
         }
         float w1 = pn(txz/4.0 + vec2(tm*0.10, tm*0.06), 128, 31) - 0.5, w2 = pn(txz/4.0 + vec2(-tm*0.07, tm*0.11) + 17.0, 128, 32) - 0.5, w3 = pn(txz*2.0 + vec2(tm*0.6, -tm*0.5), 1024, 33) - 0.5, w4 = pn(txz*2.0 + vec2(-tm*0.5, -tm*0.6) + 9.0, 1024, 34) - 0.5;
@@ -117,6 +118,7 @@ void main() {   // src/export.h paints the same ground into a texture
         vec3 R = reflect(V, normalize(N + vec3(w1*0.10 + w3*0.09*calm, 0.0, w2*0.10 + w4*0.09*calm) + dropsOn(txz, px)));
         if (v.surf.x < 0.0) R.y = abs(R.y);
         float fr = 0.06 + 0.80*pow(1.0 - max(dot(-V, N), 0.0), 4.0), gl = max(dot(R, v.sun.xyz), 0.0);
+        if (styled()) fr *= 1.0 - 0.6*v.st[0].x; // more of its own color, less of the sky's
         vec3 body = mix(c*mix(vec3(1.0), wc, 0.35), wc*(0.92 + 0.10*tex), 1.0 - exp(-dd*0.55));
         wetOrDark(P, rel, vec3(0,1,0), V);
         body *= daylight(N, tn, v.env.y - 40.0*v.env.w)*1.05;
@@ -137,7 +139,7 @@ void main() {   // src/export.h paints the same ground into a texture
             glint *= in_*g_sun;
         }
         body = mix(body, above, fr) + glint;
-        o = vec4(throughAir(body, V, d, haze(d)), 1);
+        o = vec4(throughAir(body, V, d, haze(d)), away(d));
         return;
     }
     float r = land.x, town = smoothstep(0.35,0.5,land.y);
@@ -150,18 +152,20 @@ void main() {   // src/export.h paints the same ground into a texture
     c *= 1.0 - 0.22*near_*max(walk, smoothstep(0.60,0.70,land.y)*step(5.4,r)*0.8)*step(min(gm.x,gm.y), 0.045);                 // paving, slab by slab
     c = mix(c, vec3(0.70,0.66,0.60), kerb*town);
     c *= 1.0 - 0.13*step(0.80, hash(ivec3(ivec2(floor(txz*0.5))&255, 11)))*(1.0-step(3.2,r))*near_;                            // mended asphalt
-    c *= mix(1.0, 0.86 + 0.28*hash(ivec3(ivec2(floor(txz*vec2(9.0,3.0)))&8191, 13)), near_*wild*(1.0-cliff));
+    c *= mix(1.0, 0.86 + 0.28*hash(ivec3(ivec2(floor(txz*vec2(9.0,3.0)))&8191, 13)), near_*wild*(1.0-cliff)*grain);
     vec3 spot = mix(vec3(0.90,0.80,0.52), vec3(0.62,0.36,0.22), smoothstep(0.40,0.62,land.z));                                 // petals in the open, dead leaves in the woods
     c = mix(c, spot, near_*wild*(1.0-cliff)*(1.0-own.a)*step(0.986, hash(ivec3(ivec2(floor(txz*5.0))&4095, 12)))*0.7);
     c = mix(c, vec3(0.84,0.78,0.62), 0.8*town*(smoothstep(3.25-aa,3.3,r)-smoothstep(3.5,3.55+aa,r)));
     vec3 V = rel/max(d,1e-4);
     wetOrDark(P, rel, t, V);
     if (g_rock) {                      // the roof is off: this is what the walls are made of
-        o = vec4(throughAir(BARE*(0.85 + 0.2*tex + 0.15*med)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), 1);
+        o = vec4(throughAir(BARE*(0.85 + 0.2*tex + 0.15*med)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), away(d));
         return;
     }
     vec2 wp = v.surf.x < 0.0 ? rel.xz + v.cam.xz + v.walk.xz : txz; // so that it does not end at the edge of a tile
     float white = settled(t.y, wp)*(1.0 - 0.45*(1.0-smoothstep(3.0-aa,3.6+aa,r))*step(v.wx[0].w, 0.85))*g_out, wet = v.wx[1].z*(1.0 - white)*max(t.y, 0.0)*g_out;
+    c = surfaceOf(c, vec3(txz.x, wy, txz.y), t, px, g_shine);
+    n = facing(n, rel);
     c = mix(c, SNOW*(0.95 + 0.05*tex + 0.03*med), white);
     c *= 1.0 - 0.38*wet;
     c *= daylight(n, t, v.env.y - 26.0*v.env.w)*1.05;
@@ -173,5 +177,5 @@ void main() {   // src/export.h paints the same ground into a texture
         c = mix(c, air(R), clamp(pool*(0.30 + 0.65*fr) + 0.30*wet*fr*(1.0-pool), 0.0, 0.9));
         c += v.pal[4].rgb*pow(max(dot(R, v.sun.xyz), 0.0), 160.0)*pool*0.8*(1.0 - v.wx[2].w)*(1.0 - v.pal[0].w)*g_sun;
     }
-    o = vec4(throughAir(c + g_shine, V, d, haze(d)), 1);
+    o = vec4(throughAir(finish(c, n, t, V) + g_shine, V, d, haze(d)), away(d));
 }

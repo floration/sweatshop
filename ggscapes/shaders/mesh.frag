@@ -16,13 +16,13 @@ layout(location=0) out vec4 o;
 #include "globe.glsl"
 void main() {
     float d = length(rel), px = d*v.misc.y;
-    vec3 N = normalize(n), T = normalize(tn), V = rel/max(d,1e-4);
+    vec3 N = facing(normalize(n), rel), T = normalize(tn), V = rel/max(d,1e-4);
     int mat = int(misc.x + 0.5), sd = int(misc.w);
     g_sun = sunlit(rel);
     float flies = misc.y;              // 1: it is in the air, and nothing settles on it
     wetOrDark(wp, rel, T, V);
     if (misc.y > 7999.5 && c.a < 0.995) {
-        o = vec4(throughAir(globe(lp/(2.0*fl.yzw), V, N, T, wp.y), V, d, haze(d)), 1);
+        o = vec4(throughAir(globe(lp/(2.0*fl.yzw), V, N, T, wp.y), V, d, haze(d)), away(d));
         return;
     }
     vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = c.rgb, glow = vec3(0);
@@ -120,10 +120,11 @@ void main() {
             float fade = smoothstep(-hs.y, -hs.y*0.1, lp.y);
             ivec2 p2 = ivec2(gl_FragCoord.xy);
             if (f*0.75 + 0.35*fade < 0.40 + 0.32*hash(ivec3(p2&3, 1))) discard;
-            o = vec4(throughAir(mix(vec3(0.62,0.74,0.78), vec3(1.0,0.93,0.85), f), V, d, haze(d)), 1);
+            o = vec4(throughAir(mix(vec3(0.62,0.74,0.78), vec3(1.0,0.93,0.85), f), V, d, haze(d)), away(d));
             return;
         }
-        if (fl.x > 0.5) { o = vec4(throughAir(c.rgb*1.15, V, d, haze(d)*0.6), 1); return; }
+        if (fl.x > 0.5) { o = vec4(throughAir(c.rgb*1.15, V, d, haze(d)*0.6), away(d)); return; }
+        if (mat != 4) q = surfaceOf(q, lp + 64.0, ln, px, glow);
         if (mat != 4 && mat != 3 && v.wx[0].w + v.wx[1].z > 0.0 && flies < 0.5) {
             float white = settled(T.y, rel.xz + v.cam.xz + v.walk.xz)*g_out, wet = v.wx[1].z*(1.0 - white)*smoothstep(-0.2, 0.7, T.y)*g_out;
             q = mix(q, SNOW, white)*(1.0 - 0.30*wet);
@@ -131,5 +132,6 @@ void main() {
         }
         q = mat == 4 ? c.rgb : q*L + g_shine;
     }
-    o = vec4(throughAir(q + glow, V, d, haze(d)), 1);
+    if (mat != 4) q = finish(q, N, T, V);
+    o = vec4(throughAir(q + glow, V, d, haze(d)), away(d));
 }

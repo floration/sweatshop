@@ -20,12 +20,13 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   755 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   784 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
             and under water, spaceships, moon bases, asteroids and alien life, industry, energy,
-            factories, homes, geometry, Fort Worth and the Earth), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            factories, homes, geometry, Fort Worth and the Earth, what the styles are made with), shapes, plants and stones, 46 things from hangtown, and the ones you make
+  Styles    32 looks to turn any land into, after it has grown (see below)
   Saved     what you kept
 
 WAYS TO LAY A LAND OUT
@@ -35,6 +36,22 @@ WAYS TO LAY A LAND OUT
              (on a torus a standing land is outside and a hanging one is inside the tube)
   Set piece  a square or round piece cut out of a tile; pick the spot on the little map.
              A saved piece is stored stone for stone, so it never changes.
+
+STYLES (the Styles tab)
+  The last step after a land has grown: click a card and the ground is reshaped, trees and stones are swapped, things are
+  put about, and colors, light, sky and picture follow. The land underneath is kept, so "as it is" brings it back.
+  Games                    Team Fortress 2, Minecraft, Halo, Mario Galaxy, The Wind Waker, Breath of the Wild, Borderlands,
+                           PlayStation, Nintendo 64, Game Boy, Obra Dinn, LEGO, Journey, Firewatch, Limbo, Okami, Tron, Yoshi's yarn
+  From the other projects  moles, Grim Troop, ggcanvas, chest-nut, GOOCHIE 64, ascii
+  Made of something else   low poly, claymation, cut paper, comic book, candy, gingerbread night, vaporwave, blueprint
+  They are in the spirit of those games: every model and color is ggscapes' own, nothing is taken out of a game.
+  Knobs     on the right, above "sky", while a style is on: ground, trees and things, colors ("colors from" borrows another
+            style's), light, surface, picture (ink lines, paint, glow, few colors, dither, dots, printing, grain)
+  Minecraft and LEGO switch the blocks on by themselves, and off again when you leave them.
+  Works with every layout, the tools, undo and saving. Exported models have the new shapes and colors, but not what is done to
+  the picture (ink, dither, letters, light in bands).
+  Cities and caves keep their shape, and so does the ground of an endless land with roads. Picture skies stay as they are,
+  and clear water keeps its color.
 
 VOXELS (V, or "voxels" in the panel on the right)
   Turns any land or object into blocks of 1, 2, 4 or 8 m: the ground becomes columns with flat tops, roads are painted
@@ -349,7 +366,7 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth style, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -384,6 +401,8 @@ SOURCE
                        the ready-made ones; src\worldworks.h their five worlds
   src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
   src\growearth.h      the Earth; src\earth.cpp unpacks its maps and the shaders; shaders\globe.glsl draws its surface
+  src\style.h          the stylizer: a finished tile in, a restyled one out; src\styles.inc the styles, one entry each;
+                       src\growtoken.h and .inc the pieces they use; shaders\style.glsl and post.frag light and picture
   src\plants.h         the fixed plants, stones and shapes
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out

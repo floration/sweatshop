@@ -707,3 +707,4 @@ static void caveGear(const Made& q, Mold& out, bool fine) {
 #include "growsolid.h"
 #include "growcowtown.h"
 #include "growearth.h"
+#include "growtoken.h"

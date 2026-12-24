@@ -16,6 +16,7 @@ layout(set=0,binding=0) uniform View {
     vec4 wx[4];           // weather: weather.glsl
     vec4 cave, cave2, sea, seaCol, seaCut; // deep.glsl
     vec4 slots[7];        // where the 5 x 5 tiles around the eye are kept
+    vec4 st[13];          // the style, see src/style.h: how much color, tones, wrap, rim | shine, faces, shiver, surface | how strong, on, ink, how large | shade | rim | 8 colors
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
 const float PI = 3.14159265;
@@ -125,11 +126,23 @@ vec3 skyCol(vec3 d) {
 float haze(float d) { return 1.0 - exp(-pow(d/v.env.x, 2.3)); }
 // n: the normal where it stands, t: the same normal before the land was bent. The warm light comes from the cloud side.
 #ifndef NO_DEEP
+float tones(float k) { // light in steps, with edges a pixel or two soft
+    float b = v.st[0].y, q = clamp(k,0.0,1.0)*b, i = floor(q), e = clamp(fwidth(q)*1.5, 0.02, 0.4);
+    return clamp((i + smoothstep(1.0 - e, 1.0, q - i) + 0.35)/(b + 0.35), 0.0, 1.0);
+}
 vec3 daylight(vec3 n, vec3 t, float y) {
-    float up = t.y*v.env.w;
-    vec3 a = max(dot(n,v.sun.xyz),0.0)*v.pal[7].rgb*g_sun*g_sunC + ((0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w))*g_open;
+    float up = t.y*v.env.w, k = max(dot(n,v.sun.xyz),0.0), lit = g_sun;
+    if (v.st[2].y > 0.5) {
+        float w = dot(n,v.sun.xyz)*0.5 + 0.5;
+        k = mix(k, w*w, v.st[0].z);
+        if (v.st[0].y > 0.5) k = tones(k);
+        lit = v.st[0].y > 0.5 ? smoothstep(0.45, 0.55, g_sun) : g_sun;
+    }
+    vec3 a = k*v.pal[7].rgb*lit*g_sunC + ((0.5-0.5*up)*v.pal[8].rgb + (0.5+0.5*up)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w))*g_open;
     if (v.bodies.w > 0.5)
         for (int i = 0; i < int(v.bodies.x + 0.5); i++) a += max(dot(n, v.orb[i*6].xyz), 0.0)*v.orb[i*6+1].rgb*v.orb[i*6+2].w*g_sunC*(v.cave.x > 0.5 ? g_open : 1.0);
+    if (v.st[2].y > 0.5) a *= 0.84*mix(vec3(1), mix(v.st[3].rgb*2.0 + 0.30, vec3(1.04), clamp(k*lit*1.6, 0.0, 1.0)), v.st[3].w);
     return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, (v.env.y - y)*v.env.w)) + g_glow;
 }
 #endif
+#include "style.glsl"

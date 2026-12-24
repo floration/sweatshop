@@ -92,5 +92,5 @@ void main() {
     tn = N;
     nrm = N;
     rel = bend(vec3(at.x + p.off.x, at.y, at.z + p.off.z), nrm) - v.cam.xyz;
-    gl_Position = none ? vec4(0,0,0,1) : v.vp*vec4(rel,1);
+    gl_Position = none ? vec4(0,0,0,1) : shiver(v.vp*vec4(rel,1));
 }

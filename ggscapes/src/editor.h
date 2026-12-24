@@ -335,7 +335,7 @@ bool App::pickThing(float mx, float my, vec3* where) {
                 k = hitPart(*l->d, from, d, deep, cut);
                 if (k >= 0 && !(l->see->parts[k].bound <= 0)) k = -1;
             }
-            if (k < 0) continue;
+            if (k < 0 || k >= (int)l->d->parts.size()) continue; // the style put it there: it goes with the style
             const Part& p = l->d->parts[k];
             q.on = true;
             q.tx = l->tx;

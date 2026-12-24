@@ -523,8 +523,11 @@ static void collect(const TileData& t, const Cut& cut, float thick, Cells& o) {
         if (p.bound <= 0 || !cut.has(p.ax, p.az, p.ar * .8f)) continue;
         const grow::Verts v = grow::vertsOf(p.mesh);
         if (p.mat != MAT_VOX && wiry(v)) continue;
+        const size_t no = &p - t.parts.data();
+        const bool dye = !t.dye.empty() && lib().m[no < t.src.size() ? t.src[no] : p.mesh].name.compare(0, 11, "grow:token/");
         dots(v.p, v.n, partXf(p), u * .7f, [&](vec3 at, vec3 nn, float, vec3 col, bool own, bool) {
             if (!own) col = V(col.x * p.tint.x, col.y * p.tint.y, col.z * p.tint.z);
+            if (dye) col = dyed(t.dye.data(), t.dyeMuch, col);
             at = at - nn * tmin(u * .3f, p.mat == MAT_VOX ? .5f / p.tex : u);
             o.set((int)floorf(at.x / u), (int)floorf(at.y / u), (int)floorf(at.z / u), col);
         });

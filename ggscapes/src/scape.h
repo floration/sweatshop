@@ -127,6 +127,9 @@ struct TileData {
     float dark, lamp, mist, damp;        // how dark it is without a light, how strong the one you carry is, dust in the air, how wet the rock
     float see, deepDark;                 // water one can look into: how far, and how deep down the daylight ends. see 0: a painted sheet
     std::vector<Life> life;
+    u32 dressed;           // more than 0: style.h has been over it, and this says how
+    std::vector<vec3> dye; // the eight colors of that style, for whoever writes the models into a file
+    float dyeMuch;
     float roofAt(float x, float z) const {
         if (roof.empty()) return NO_ROOF;
         float gx = clampf(x / GCELL, 0, GN - .001f), gz = clampf(z / GCELL, 0, GN - .001f);
@@ -170,6 +173,9 @@ struct TileData {
         roofGpu.clear();
         roofCol.clear();
         life.clear();
+        dye.clear();
+        dressed = 0;
+        dyeMuch = 0;
         dark = lamp = mist = damp = see = 0;
         deepDark = 60;
     }
@@ -209,6 +215,26 @@ static u32 packCol(vec3 c, float a = 1) {
     return q(c.x) | q(c.y) << 8 | q(c.z) << 16 | q(a) << 24;
 }
 static vec3 unCol(u32 c) { return V((c & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c >> 16 & 255) / 255.0f); }
+// Whatever has the color of grass gets the grass of a style, and so on: grass, leaves, dry grass, earth and wood, stone, snow, shadow, and
+// what stands out. shaders/common.glsl does the same
+static vec3 dyed(const vec3* to, float much, vec3 c) {
+    const float hi = tmax(c.x, tmax(c.y, c.z)), lo = tmin(c.x, tmin(c.y, c.z)), d = hi - lo, s = hi > 0 ? d / hi : 0, lum = c.x * .3f + c.y * .59f + c.z * .11f;
+    float h = 0;
+    if (d > 1e-4f) h = hi == c.x ? (c.y - c.z) / d : hi == c.y ? 2 + (c.z - c.x) / d : 4 + (c.x - c.y) / d;
+    if (h < -.35f) h += 6;
+    const float grey = 1 - smooth(.10f, .24f, s), col = 1 - grey, dark = 1 - smooth(.10f, .22f, hi), b0 = smooth(.55f, .80f, h), b1 = smooth(.95f, 1.25f, h), b2 = smooth(2.7f, 3.1f, h), up = smooth(.62f, .80f, lum),
+                vivid = smooth(.68f, .85f, s) * smooth(.5f, .7f, hi), tall = smooth(.22f, .42f, lum);
+    const float w[8] = { col * b1 * (1 - b2) * tall, col * b1 * (1 - b2) * (1 - tall), col * b0 * (1 - b1), col * (1 - b0) * (1 - vivid), grey * (1 - up), grey * up, 0, col * ((1 - b0) * vivid + b2) };
+    static const float REF[8] = { .42f, .24f, .50f, .34f, .42f, .82f, .08f, .45f };
+    vec3 o = V(0, 0, 0);
+    for (int i = 0; i < 8; i++) {
+        const float a = i == 6 ? dark : w[i] * (1 - dark);
+        vec3 t = to[i] * clampf(lum / REF[i], .78f, 1.22f);
+        if (i == 7) t = mix(t, c, .5f);
+        o += t * a;
+    }
+    return mix(c, o, much);
+}
 static u32 packSn(float a, float b) {
     return (u32)(u16)(int16_t)lrintf(clampf(a, -1, 1) * 32767) | (u32)(u16)(int16_t)lrintf(clampf(b, -1, 1) * 32767) << 16;
 }

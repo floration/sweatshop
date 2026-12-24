@@ -104,7 +104,7 @@ struct Pop {
     std::vector<PopCol> cols;
     std::function<void(int)> pick;
 };
-enum { TAB_LANDS, TAB_SKIES, TAB_OBJECTS, TAB_SAVED };
+enum { TAB_LANDS, TAB_SKIES, TAB_OBJECTS, TAB_STYLES, TAB_SAVED, TAB_N };
 enum { LOOK_SMOOTH, LOOK_CRISP, LOOK_PIXELS };
 struct Keep { // a file in saved\.
     std::string file, name;
@@ -118,7 +118,7 @@ struct App {
     Cam cam;
     FrameDesc f;
     int W, H, tab, look, version, vpX, vpY, vpW, vpH, hdrShown;
-    float k, scroll[4], scrollR, contentL, contentR, time, fps;
+    float k, scroll[TAB_N],scrollR, contentL, contentR, time, fps;
     bool panels, edges, reframe, grid;
     std::vector<std::unique_ptr<Live>> live;
     std::shared_ptr<TileData> baked; // the exact geometry a saved piece came with
@@ -466,7 +466,7 @@ struct App {
             if (!d->gpu.empty() && (slot = freeSlot(false)) < 0) return;
             l.d = d;
             l.serial = ++serials;
-            ready(l, s.lay.block);
+            ready(l, s);
             if (slot >= 0) {
                 if (l.slot >= 0) slotAge[l.slot] = tick;
                 l.slot = slot;
@@ -491,10 +491,11 @@ struct App {
     Cast casts[3];
     void recasts() {
         const float B = s.lay.block;
+        const u32 want_ = styleKey(s);
         auto put = [&](Live& l, const std::shared_ptr<TileData>& have) {
             int slot = -1;
             if (!l.d->gpu.empty() && (slot = freeSlot(false)) < 0) return;
-            ready(l, B, have);
+            ready(l, s, have);
             if (slot >= 0) {
                 if (l.slot >= 0) slotAge[l.slot] = tick;
                 l.slot = slot;
@@ -506,12 +507,12 @@ struct App {
         for (Cast& c : casts) {
             if (!c.f.valid() || c.f.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
             std::shared_ptr<TileData> t = c.f.get();
-            if (t->block == B)
+            if (t->block == B && t->dressed == want_)
                 for (auto& l : live)
                     if (l->recast && !l->stale && l->d == c.from) put(*l, t);
             c.from.reset();
         }
-        if (B <= 0) {
+        if (B <= 0 && !want_) {
             for (auto& l : live)
                 if (l->recast && !l->stale) put(*l, std::shared_ptr<TileData>());
             return;
@@ -529,9 +530,12 @@ struct App {
             if (!best) break;
             std::shared_ptr<TileData> d = best->d;
             c.from = d;
-            c.f = std::async(std::launch::async, [d, B] {
+            const Scene q = s;
+            const int tx = best->tx, tz = best->tz;
+            c.f = std::async(std::launch::async, [d, q, tx, tz] {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-                return vox::tile(*d, B);
+                auto t = shownOf(q, d, tx, tz);
+                return t == d ? std::make_shared<TileData>(*d) : t;
             });
         }
     }
@@ -582,7 +586,7 @@ struct App {
             l->raw = q.out;
             l->d = d;
             l->serial = ++serials;
-            ready(*l, s.lay.block, d == q.out || d == q.out->laid ? q.blocks : std::shared_ptr<TileData>());
+            ready(*l, s, d == q.out || d == q.out->laid ? q.blocks : std::shared_ptr<TileData>());
             if (slot >= 0) r.setSlot(slot, *l->see);
             for (size_t i = live.size(); i-- > 0;)
                 if (live[i]->tx == q.tx && live[i]->tz == q.tz) drop(i);
@@ -743,7 +747,76 @@ struct App {
         thumbOf[j.slot] = key;
         w.add(j);
     }
-    void drawThumbOf(int slot, const Scene& of, const TileData* d) {
+    static Cam styleCam(const TileData& d) { // by the water, with some trees in front of it
+        Cam best = camAt(V(256, d.ground(256, 256) + 3, 256), .5f, -.24f, 60);
+        float most = -1e9f;
+        for (int i = 0; i < 1600; i++) {
+            const u32 q = hash2(i, 5, 881);
+            const vec3 at = V(110 + (q & 255) / 255.0f * 292, 0, 110 + (q >> 8 & 255) / 255.0f * 292);
+            const float g = d.ground(at.x, at.z);
+            if (d.water > g) continue;
+            const Cam c = camAt(V(at.x, g + 3, at.z), (q >> 16 & 63) / 64.0f * 2 * PI, -.2f, 52);
+            const float over = c.p.y - tmax(d.ground(c.p.x, c.p.z), d.water);
+            if (over < 5) continue;
+            const vec3 f = norm(V(at.x - c.p.x, 0, at.z - c.p.z));
+            float score = 0;
+            for (int k = 0; k < 24; k++) { // a lake further on
+                const float far_ = 55 + (k % 6) * 14.0f, side = (k / 6 - 1.5f) * .3f * far_, x = c.p.x + f.x * far_ - f.z * side, z = c.p.z + f.z * far_ + f.x * side;
+                score += d.ground(x - TILE * floorf(x / TILE), z - TILE * floorf(z / TILE)) < d.water ? 1.2f : 0;
+            }
+            score = tmin(score, 14.0f);
+            float trees = 0;
+            for (const Part& p : d.parts) {
+                const float dx = p.ax - c.p.x, dz = p.az - c.p.z, a = dx * f.x + dz * f.z, b = fabsf(dz * f.x - dx * f.z);
+                if (a < 0 || a > 110 || b > a * .8f + 4) continue;
+                if (style::classOf(p.mesh) != style::C_TREE) continue;
+                if (a < 20 && b < 9) score -= 8; // in the way
+                trees += a < 70 ? 1 : .3f;
+            }
+            score += tmin(trees, 16.0f);
+            if (score > most) most = score, best = c;
+        }
+        return best;
+    }
+    static std::string styleCard(int i) { return "style" + std::to_string(i); }
+    // All styles are shown on one land. It is grown once, by the first of them; the others are put on it on the side, one after the other
+    std::shared_ptr<TileData> styleLand;
+    std::future<std::shared_ptr<TileData>> styleCast;
+    int styleNow = 0;
+    Cam styleFrom;
+    Scene styleScene(int i) {
+        Scene q = firstScene();
+        int p = 0;
+        for (int j = 0; j < worlds::NSTART; j++)
+            if (!strcmp(worlds::STARTS[j].name, "rolling hills")) p = j;
+        setLand(q, 2, p, 4242);
+        q.sky = skyDefault(worlds::skyOf(2, p));
+        q.style = style::def(i);
+        q.lay.block = style::all()[i].block;
+        return q;
+    }
+    void styleThumbs() {
+        if (!styleLand) return needThumb(styleCard(0), styleScene(0));
+        if (styleCast.valid()) {
+            if (styleCast.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            auto t = styleCast.get();
+            drawThumbOf(place(styleCard(styleNow)), styleScene(styleNow), styleLand.get(), t, &styleFrom);
+            drawn[styleCard(styleNow)] = true;
+            return;
+        }
+        for (int i = 1; i < style::count(); i++) {
+            if (drawn[styleCard(i)] || place(styleCard(i)) < 0) continue;
+            styleNow = i;
+            auto d = styleLand;
+            const Scene q = styleScene(i);
+            styleCast = std::async(std::launch::async, [d, q] {
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                return shownOf(q, d, 0, 0);
+            });
+            return;
+        }
+    }
+    void drawThumbOf(int slot, const Scene& of, const TileData* d, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>(), const Cam* from = 0) {
         FrameDesc t;
         int cx = slot % ACROSS * 292 + 2, cy = slot / ACROSS * 170 + 2;
         Picture mine_; // the one in the window makes room for a moment
@@ -768,6 +841,7 @@ struct App {
         q.sky = skyAt(of, c.p, [&](int, int) { return d; });
         if (d && !q.kind && !GENS[q.land.gen].graph && !isCity(q.land.gen) && q.lay.mode != LAY_PIECE && q.lay.mode != LAY_SURFACE) c = camAt(V(256, q.hang() ? 44.0f : 10.0f, 256), .55f, q.hang() ? .26f : -.34f, 185);
         if (!d) c = camAt(V(0, 40, 0), q.sky.n ? .26f : q.sky.v[SK_AZ] * PI / 180 - .28f, q.sky.n ? .2f : .10f, 1);
+        if (from) c = *from;
         setFrame(t, q, c, 288 / 166.0f, 55, 20, d);
         if (!d) {
             t.above = q.sky.v[SK_CLOUD] > 0;
@@ -777,7 +851,8 @@ struct App {
         if (d) {
             l.slot = Renderer::SLOTS - 1;
             l.d = std::make_shared<TileData>(*d);
-            ready(l, q.lay.block);
+            l.tx = l.tz = 0;
+            ready(l, q, have);
             r.now([](VkCommandBuffer) {});
             if (!d->gpu.empty()) r.setSlot(l.slot, *l.see);
             const bool alone = q.kind || q.lay.mode == LAY_PIECE;
@@ -807,10 +882,13 @@ struct App {
     void thumbs() { // at most one a frame
         Job j;
         if (w.take(j, 1)) {
-            drawThumbOf(j.slot, j.s, j.out.get());
+            const bool first = thumbOf[j.slot] == styleCard(0);
+            if (first) styleLand = j.out, styleFrom = styleCam(*j.out);
+            drawThumbOf(j.slot, j.s, j.out.get(), std::shared_ptr<TileData>(), first ? &styleFrom : 0);
             drawn[thumbOf[j.slot]] = true;
             return;
         }
+        if (tab == TAB_STYLES) return styleThumbs();
         Scene q = firstScene();
         if (tab == TAB_SKIES)
             for (int i = 0; i < SKY_COUNT + (int)g_pics.size(); i++) {
@@ -901,8 +979,9 @@ struct App {
         if (!cube) {
             ubxTick();
             if (land && !s.baked && s.graph && skyUse(s) != grownFor) changed(); // the sky is another one, and the land looks at it
-            if (blockWas != s.lay.block) { // by a button, by undo or by a file
+            if (blockWas != s.lay.block || styleWas != styleKey(s)) { // by a button, by undo or by a file
                 blockWas = s.lay.block;
+                styleWas = styleKey(s);
                 if (blockWas > 0) lastBlock = blockWas;
                 for (auto& l : live) l->recast = true;
             }
@@ -934,6 +1013,7 @@ struct App {
         if (cube) {
             cubeView(f.view, cubeSide);
             f.sunPower = 4;
+            style::fill(f, seen.style, seen.sky.id >= SKY_PIC, false);
         }
         bool lines_ = edges && !cube;
         Cut cut = land ? cutOf(s.lay) : Cut();
@@ -1169,6 +1249,7 @@ struct App {
         setFrame(t, q, c, 2, 60, time);
         t.equirect = true;
         t.sunPower = 4;
+        style::fill(t, q.style, q.sky.id >= SKY_PIC, false);
         r.drawFloat(t, sw, sh, rgb);
         if (!t.hdr)
             for (float& x : rgb) x = powf(tmax(x, 0.0f), 2.2f);
@@ -1238,6 +1319,7 @@ struct App {
                 cubeView(f.view, i);
                 f.bright = true;
                 f.sunPower = 4;
+                style::fill(f, q.style, q.sky.id >= SKY_PIC, false);
             }
             bool bent = f.hdr && f.bright;
             r.drawHalf(f, n * 2, n * 2, [&](const u16* p) { cubeTake(c, i, p, bent); });
@@ -1383,8 +1465,8 @@ struct App {
         ui.noClip();
         ui.rect(0, 0, LW, (float)H, PANEL);
         ui.write(M, 36 * K, "ggscapes", TITLE, INK);
-        static const char* const T[4] = { "Lands", "Skies", "Objects", "Saved" };
-        int t = ui.segments("tab", M, 52 * K, LW - 2 * M, 26 * K, T, 4, tab);
+        static const char* const T[TAB_N] = { "Lands", "Skies", "Objects", "Styles", "Saved" };
+        int t = ui.segments("tab", M, 52 * K, LW - 2 * M, 26 * K, T, TAB_N, tab);
         if (t >= 0) {
             tab = t;
             sure.clear();
@@ -1562,6 +1644,23 @@ struct App {
                     setObject(q, i);
                     show(q);
                 }
+                next();
+            }
+            done();
+        } else if (tab == TAB_STYLES) {
+            y += 14 * K;
+            ui.wrap(M, y, LW - 2 * M - 10 * K, "Turns whatever is on show into another style after it has grown. Its knobs are on the right.", SMALL, SOFT, 14 * K);
+            y -= 4 * K;
+            for (int i = 0; i < style::count(); i++) {
+                const std::string nm = style::all()[i].name, key = styleCard(i);
+                const char* head = i == 1 ? "games" : nm == "moles" ? "from the other projects" : nm == "low poly" ? "made of something else" : 0;
+                if (head) {
+                    done();
+                    ui.heading(M, y, LW - 2 * M - 8 * K, head);
+                    y += 5 * K;
+                }
+                pos(x);
+                if (card(key, x, y, cw, key, nm, s.style.id == i, false) == 1) setStyle(i);
                 next();
             }
             done();
@@ -1773,6 +1872,7 @@ struct App {
                 y += 28 * K;
             }
         }
+        if (s.style.id) styleRows(x, y, w1);
         ui.heading(x, y, w1, "sky");
         ui.write(x, y + 14 * K, skyName(s.sky.id), BODY, SOFT);
         y += 22 * K;
@@ -1930,9 +2030,33 @@ struct App {
         y += 34 * K;
     }
     float blockWas = 0, lastBlock = 2; // what the tiles were put in, and what V switches on
+    u32 styleWas = 0;
     void setBlocks(float b) {
         s.lay.block = b;
         if (b > 0) lastBlock = b;
+    }
+    void setStyle(int i) {
+        const float had = style::all()[s.style.id].block, b = style::all()[i].block;
+        s.style = style::def(i);
+        if (b > 0) setBlocks(b);
+        else if (had > 0 && s.lay.block == had) setBlocks(0); // the blocks came with the style that goes
+    }
+    void styleRows(float x, float& y, float w1) {
+        const float K = k;
+        const style::Def& d = style::all()[s.style.id];
+        const StyleR def = style::def(s.style.id);
+        ui.heading(x, y, w1, d.name);
+        y += 13 * K;
+        ui.wrap(x, y, w1, d.about, SMALL, SOFT, 14 * K);
+        const float bw = floorf((w1 - 6 * K) / 2);
+        if (ui.button("stylereset", x, y - 6 * K, bw, 24 * K, "Reset knobs")) s.style = def;
+        if (ui.button("styleoff", x + bw + 6 * K, y - 6 * K, w1 - bw - 6 * K, 24 * K, "Style off")) return setStyle(0);
+        y += 24 * K;
+        for (int i = 0; i < ST_N; i++) {
+            const style::KnobS& q = style::knob(i);
+            if (q.group) ui.heading(x, y, w1, q.group);
+            ui.slider(std::string("st") + q.name, x, y, w1, q.name, s.style.v[i], q.lo, q.hi, q.step, def.v[i], q.words);
+        }
     }
     void blockRows(float x, float& y, float w1) {
         const float K = k;
@@ -2317,6 +2441,7 @@ static void checks() {
 #include "workstest.h"
 #include "cowtowntest.h"
 #include "earthtest.h"
+#include "styletest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2538,7 +2663,8 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         A.scan();
         Scene s = firstScene();
         A.show(s);
-        for (int t = 0; t < 4; t++) allThumbs(t);
+        for (int t = 0; t < TAB_N; t++) allThumbs(t);
+        CHECK(A.cell.size() < App::CARDS, "room for %d cards, %d of them taken", (int)App::CARDS, (int)A.cell.size());
         A.tab = TAB_LANDS;
         shot("ui_lands", true);
         A.scroll[TAB_LANDS] = 2200;
@@ -2624,6 +2750,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
+    if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

@@ -68,9 +68,10 @@ void main() {
     ln = nrm.xyz;
     c = vec4(col.rgb*mix(k.tint.rgb, vec3(1), step(0.5, col.a)), col.a);
     if (globe) c.rgb = k.tint.rgb;     // the shader knows the color better
+    else if (styled() && k.tint.w > 0.5) c.rgb = dyed(c.rgb);
     misc = k.misc;
     which = gl_InstanceIndex;
     fl = vec4(nrm.w, s*0.5);
     upright = k.r1.y < 0.0 ? -1.0 : 1.0;
-    gl_Position = v.vp*vec4(rel,1);
+    gl_Position = shiver(v.vp*vec4(rel,1));
 }

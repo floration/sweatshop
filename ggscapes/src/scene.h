@@ -5,6 +5,7 @@
 #include "export.h"
 #include "edits.h"
 #include "voxel.h"
+#include "style.h"
 #include "weather.h"
 #include "gen_fortworth.h"
 #include <condition_variable>
@@ -151,6 +152,7 @@ struct Scene {
     Recipe land = {};
     Layout lay;
     SkyR sky = {};
+    StyleR style = {}; // what it is turned into when it has grown: style.h
     int obj = 0;
     u32 objSeed = 7;
     float objV[6] = {};
@@ -167,7 +169,29 @@ static bool sameGrowth(const Scene& a, const Scene& b) { // would the same land 
     return a.kind == b.kind && !memcmp(&a.land, &b.land, sizeof a.land) && a.obj == b.obj && a.objSeed == b.objSeed && !memcmp(a.objV, b.objV, sizeof a.objV) && a.objHang == b.objHang && a.baked == b.baked && a.graph == b.graph && a.asset == b.asset &&
            (a.lay.mode == LAY_ENDLESS) == (b.lay.mode == LAY_ENDLESS);
 }
-static bool sameScene(const Scene& a, const Scene& b) { return sameGrowth(a, b) && a.edits == b.edits && sameLay(a.lay, b.lay) && !memcmp(&a.sky, &b.sky, sizeof a.sky); }
+static bool sameScene(const Scene& a, const Scene& b) { return sameGrowth(a, b) && a.edits == b.edits && sameLay(a.lay, b.lay) && !memcmp(&a.sky, &b.sky, sizeof a.sky) && !memcmp(&a.style, &b.style, sizeof a.style); }
+static style::Where styleWhere(const Scene& s, int tx, int tz) {
+    bool lanes = s.kind || isCity(s.land.gen) || (s.edits && !s.edits->roads.empty()); // roads are built for the ground they lie on
+    if (s.graph)
+        for (const Node& q : s.graph->n) lanes = lanes || (q.type == N_ROADS && !q.off);
+    const bool endless = !s.kind && s.lay.mode == LAY_ENDLESS;
+    return { tx, tz, endless, !s.kind && !isCity(s.land.gen) && !(endless && lanes), !lanes && s.graph && !s.baked };
+}
+static u32 styleKey(const Scene& s) { // and what else the tiles have to be styled again for
+    const style::Where w = styleWhere(s, 0, 0);
+    const u32 k = style::key(s.style);
+    return k ? k ^ (w.endless ? 0x1230u : 0) ^ (w.shape ? 0x45600u : 0) ^ (w.high ? 0x780000u : 0) : 0;
+}
+static std::shared_ptr<TileData> styledOf(const Scene& s, const std::shared_ptr<TileData>& d, int tx, int tz) {
+    if (!s.style.id) return d;
+    auto t = style::tile(*d, s.style, styleWhere(s, tx, tz));
+    t->dressed = styleKey(s);
+    return t;
+}
+static std::shared_ptr<TileData> shownOf(const Scene& s, const std::shared_ptr<TileData>& d, int tx, int tz) { // what is drawn of a tile
+    auto t = styledOf(s, d, tx, tz);
+    return s.lay.block > 0 ? vox::tile(*t, s.lay.block) : t;
+}
 static void setLand(Scene& s, int gen, int preset, u32 seed) {
     s.land = recipeOf(gen, preset, GENS[gen].graph ? 0 : seed); // seed 0 is the very place from the game
     s.graph = GENS[gen].graph ? worlds::graphOf(gen, preset) : GraphP();
@@ -181,6 +205,7 @@ static Scene firstScene() {
     Scene s;
     s.land = recipeOf(0, 4, 4242);
     s.sky = skyDefault(0);
+    s.style = style::def(0);
     setObject(s, 0);
     return s;
 }
@@ -361,6 +386,12 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
         char c[40];
         for (float x : s.sky.u) snprintf(c, sizeof c, "%.6g ", x), o += c;
         o += "\n";
+    }
+    if (s.style.id) { // by name: the list may grow
+        o += std::string("style=") + style::all()[s.style.id].name + "\n";
+        for (int i = 0; i < ST_N; i++)
+            if (i == ST_HUES) o += std::string("style.") + style::knob(i).name + "=" + style::names()[(int)s.style.v[i]] + "\n";
+            else put(std::string("style.") + style::knob(i).name, s.style.v[i]);
     }
     for (int i = 0; i < SK_N; i++) put(std::string("sky.") + SKY_KNOB[i], s.sky.v[i]);
     o += std::string("object=") + hangtown::object(s.obj).name + "\n";
@@ -598,6 +629,18 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
         } else if (!k.compare(0, 4, "sky.")) {
             for (int i = 0; i < SK_N; i++)
                 if (k.substr(4) == SKY_KNOB[i]) s.sky.v[i] = clampf(f, skyLo(i), skyHi(i));
+        } else if (k == "style") {
+            for (int i = 1; i < style::count(); i++)
+                if (v == style::all()[i].name) s.style = style::def(i);
+        } else if (!k.compare(0, 6, "style.") && s.style.id) {
+            for (int i = 0; i < ST_N; i++) {
+                const style::KnobS& q = style::knob(i);
+                if (k.substr(6) != q.name) continue;
+                if (i == ST_HUES) {
+                    for (int j = 0; j < style::count(); j++)
+                        if (v == style::names()[j]) s.style.v[i] = (float)j;
+                } else if (f == f) s.style.v[i] = clampf(q.step >= 1 ? floorf(f + .5f) : f, q.lo, q.hi);
+            }
         } else if (!k.compare(0, 7, "layout.")) {
             std::string w = k.substr(7);
             Layout& l = s.lay;
@@ -709,7 +752,7 @@ struct Job {
     int version, tx, tz, slot;
     Scene s;
     std::shared_ptr<TileData> out;
-    std::shared_ptr<TileData> blocks; // the same in blocks, as long as nothing was done to it by hand
+    std::shared_ptr<TileData> blocks; // the same in its style and in blocks, as long as nothing was done to it by hand
     std::vector<u8> px;
     std::vector<vec3> range;
 };
@@ -739,7 +782,7 @@ struct Workers {
                         growScene(j.s, j.tx, j.tz, *j.out);
                         if (j.kind == 1) j.out = withEdits(j.s, j.out, j.tx, j.tz);
                         else layNow(j.s, *j.out, j.tx, j.tz);
-                        if (j.s.lay.block > 0) j.blocks = vox::tile(j.out->laid ? *j.out->laid : *j.out, j.s.lay.block);
+                        if (j.s.lay.block > 0 || j.s.style.id) j.blocks = shownOf(j.s, j.out->laid ? j.out->laid : j.out, j.tx, j.tz);
                     }
                     k.lock();
                     busy--;
@@ -819,8 +862,8 @@ struct Live { // a grown tile, ready to draw
 static std::vector<float> roofOf(const TileData& d);
 static void deepReady(Live& l);
 static float motionOf(int mesh, float scale);
-static void ready(Live& l, float block, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>()) { // have: it was put in blocks already
-    l.see = block <= 0 ? l.d : have && have->block == block ? have : vox::tile(*l.d, block);
+static void ready(Live& l, const Scene& s, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>()) { // have: it was styled and put in blocks already
+    l.see = have && have->block == s.lay.block && have->dressed == styleKey(s) ? have : shownOf(s, l.d, l.tx, l.tz);
     const TileData& d = *l.see;
     l.in.resize(d.parts.size());
     l.mid.resize(d.parts.size());
@@ -830,6 +873,7 @@ static void ready(Live& l, float block, const std::shared_ptr<TileData>& have = 
         Xf m = partXf(p);
         Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, motionOf(i < d.src.size() && p.mat == MAT_VOX ? d.src[i] : p.mesh, 1), p.tex, p.seed } };
         if (lib().m[p.mesh].earth && p.mat == MAT_MODEL) q.misc[1] = lib().m[p.mesh].earth * 1000.0f, q.misc[2] = lib().m[p.mesh].mid;
+        if (d.dressed && style::isBit(p.mat == MAT_VOX && i < d.src.size() ? d.src[i] : p.mesh)) q.tint[3] = 0; // it has the colors of its style already
         l.in[i] = q;
         vec3 c = p.p;
         if (p.mat == MAT_ROCK) c += m.y * -.5f;
@@ -1246,6 +1290,7 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
     f.base = groundLevel(s, d);
     f.ledge = 1;
     if (!s.kind) f.surf = Surface::of(s.lay, f.base, hang);
+    style::fill(f, s.style, s.sky.id >= SKY_PIC, true);
 }
 static void addPlinth(FrameDesc& f, float block) {
     Inst n = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, { 1, 1, 1, 1 }, { (float)(block > 0 ? MAT_VOX : MAT_MODEL), 0, block > 0 ? 1 / block : .9f, 5 } };

@@ -34,5 +34,5 @@ void main() {
     }
     wy = h;
     rel = bend(vec3(txz.x + p.off.x, h, txz.y + p.off.z), nrm) - v.cam.xyz;
-    gl_Position = v.vp*vec4(rel,1);
+    gl_Position = shiver(v.vp*vec4(rel,1));
 }
