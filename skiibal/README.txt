@@ -79,7 +79,12 @@ What's coming up shows at the top of the screen with its distance.
                   are open already. Stomps, hard landings and rockets break it too.
   RAILWAY         bells and red lights mean a train. Beat it, brake, or jump it: there's always a low flat car, and a high
                   enough jump comes down on the roof (OFF THE ROOF). Being hit costs a lot of health.
-They're as dangerous for everybody else as for you. EVENTS tab: how often, damage, how fast bridges fall and trains run.
+  ICE CAVE        the run goes through a glacier for 164 m, on every mountain (GLASSWATER has the most). Loose icicles drop as
+                  you arrive; shoot any of them down onto whoever is underneath (ICICLED), or put a rocket in the roof. The
+                  sides are bare ice you can ride up (WALL RIDE), the pillars in the big hall are solid. An avalanche goes
+                  over the top (SAFE UNDER THE ICE), and coming out without a wipeout pays (CLEAN THROUGH THE ICE CAVE).
+They're as dangerous for everybody else as for you. EVENTS tab: how often, damage, how fast bridges fall and trains run,
+how much an icicle hurts, how many are loose, how bright the crystals glow.
 
 RIVALS
 Now and then somebody turns up who only wants to out-ski you: INGRID, THE DUKE, MOTOKO, BIG SVEN, ZARA or OLD PAVEL. For 45
@@ -299,7 +304,7 @@ in the air; the bosses), a picture of each as shots\anim_*.png.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 A file named rare.req checks the rare enemies and the events: --feel --rare (a report in feel.log of how hard each one is on an
 autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
-A file named haz.req checks the five mountains: --feel --haz (bridges, lakes, trains, rivals, recoil and gear in numbers, in
+A file named haz.req checks the five mountains: --feel --haz (bridges, lakes, trains, caves, rivals, recoil and gear in numbers, in
 feel.log), then --sky --haz (pictures of them all).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
@@ -309,7 +314,8 @@ world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift pla
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
 rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
-mountains.h  the five mountains and where their gorges, lakes and railways go;  hazards.h / drawhaz.h  what those do, looks
+mountains.h  the five mountains and where their gorges, lakes, railways and caves go;  hazards.h / drawhaz.h  what those do, looks
+cave.h / drawcave.h  the ice caves: icicles, wall rides;  the shell, pillars, crystals and their light
 rival.h   the rival skiers and the contest;  gear.h  every piece of gear and what it changes
 daynight.h  the clock, sun, moon, light colours and lamps;  skybake.cpp  the sky from UniverseBox
 ranges.cpp  the mountains on the horizon: raised, eroded and surveyed into a panorama that sky.frag lights

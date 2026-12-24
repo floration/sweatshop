@@ -100,7 +100,7 @@ struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
 struct WorldPC { float vp[16]; float fog[4]; float cam[4]; float extra[4]; };
 // this frame's light, for sky.frag and world.frag (mirrors shaders/sky.glsl); filled in by daynight.h
 static const int MAXL = 48;
-struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[4], amb[4], moon[4], night[4], aur[4], misc[4], lp[MAXL][4], lc[MAXL][4]; };
+struct Env { float camR[4], camU[4], camF[4], sun[4], sunCol[4], key[4], keyCol[4], amb[4], moon[4], night[4], aur[4], misc[4], lp[MAXL][4], lc[MAXL][4], cave[2][4]; };
 static Env g_env = {};
 struct BloomPC { float p[4], sun[4], sunCol[4]; }; static BloomPC g_bloom = {};   // sun: where it is on screen (0..1), z: shafts; p[1]: glow strength
 
@@ -502,7 +502,8 @@ static inline u8 cb8(float v) { v = clampf(v, 0, 1); return (u8)(v * 255 + 0.5f)
 // what the next vertices are (see world.frag): K_LIT faces its normal to the light, K_PLAIN just takes the light around it, K_GLOW shines
 // by itself, K_FIR a fir bough (alpha = how much sun gets in), K_SNOW the ground (alpha = how much sun reaches it),
 // K_BODY people and what they carry: like K_LIT, but what it's made of shows (metal and lenses reflect, cloth doesn't), and alpha is the sun again
-enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW, K_BODY };
+// K_ICE glacier ice (uv in metres, alpha = how much daylight comes through it). K_CAVE is added to any of them inside an ice cave
+enum { K_LIT, K_PLAIN, K_GLOW, K_FIR, K_SNOW, K_BODY, K_ICE, K_CAVE = 8 };
 static bool g_body = false; static float g_vis = 1;   // inside a Body everything lit is K_BODY, with this much sun on it
 struct Body { bool was; float wv; Body(float vis) { was = g_body; wv = g_vis; g_body = true; g_vis = vis; } ~Body() { g_body = was; g_vis = wv; } };
 static int g_kind = K_LIT; static vec3 g_nrm = { 0, 1, 0 }; static float g_shine = 0;   // g_shine > 0: everything drawn glows, this bright

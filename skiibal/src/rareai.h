@@ -49,13 +49,15 @@ static void heliStep(Enemy& e, float dt, bool war, vec3 pf, vec3 pr) {
     const bool off = e.anim > (war ? 75.0f : 40.0f) && e.mode == 0 && e.windT <= 0; e.air = true;
     vec3 at = P.pos + pf * (off ? 260.0f : 22.0f) + pr * (12 * sinf(e.wob * 0.55f)); { const float px = pathX(at.z); at.x = clampf(at.x, px - 16, px + 16); }
     at.y = groundH(at.x, at.z) + (off ? 90.0f : 8.5f + 1.2f * sinf(e.wob * 0.9f));
+    if (caveIn(at.z, 50) || caveIn(e.pos.z, 30)) at.y += 27;   // up over the top of an ice cave, and it waits for you to come out
+    if (caveIn(P.pos.z, 4) || caveIn(e.pos.z, 4)) { war = false; e.windT = 0; e.mode = 0; }
     vec3 corr = (at - e.pos) * 0.9f; const float cl = len(corr); if (cl > 30) corr = corr * (30 / cl);
     vec3 want = flatv(P.vel) + corr; want.y += P.ground ? P.vel.y : e.vel.y * 0.7f; vec3 dv = want - e.vel; const float dl = len(dv), acc = 24 * dt; if (dl > acc) dv = dv * (acc / dl);
-    e.vel = e.vel + dv; e.pos = e.pos + e.vel * dt; const float gy = groundH(e.pos.x, e.pos.z); if (e.pos.y < gy + 5) { e.pos.y = gy + 5; e.vel.y = tmax(e.vel.y, 0.0f); }
+    e.vel = e.vel + dv; e.pos = e.pos + e.vel * dt; const Site* cs = caveIn(e.pos.z, 14); const float gy = groundH(e.pos.x, e.pos.z) + (cs ? caveH(*cs, e.pos.z) + 4 : 0); if (e.pos.y < gy + 5) { e.pos.y = gy + 5; e.vel.y = tmax(e.vel.y, 0.0f); }
     const vec3 to = P.pos - e.pos, F = V(sinf(e.heading), 0, cosf(e.heading)), R = V(F.z, 0, -F.x), a = dv * (1 / tmax(dt, 1e-4f)); const float d = len(to);
     const vec3 face = off ? e.vel : to; e.heading += wrapAngle(atan2f(face.x, face.z) - e.heading) * tmin(1.0f, dt * 3);
     e.pit += (clampf(-0.07f - dot(a, F) * 0.012f, -0.35f, 0.25f) - e.pit) * tmin(1.0f, dt * 2.5f); e.rol += (clampf(dot(a, R) * 0.018f, -0.38f, 0.38f) + 0.3f * e.flinch * sinf(e.anim * 30) - e.rol) * tmin(1.0f, dt * 2.5f);
-    if (e.pos.y - gy < 18 && rnd() < 0.5f) { const float q = rnd(0, 2 * PI); vec3 s = e.pos + V(cosf(q), 0, sinf(q)) * rnd(2, 6); s.y = groundH(s.x, s.z) + 0.3f; part(s, V(cosf(q), 0.2f, sinf(q)) * rnd(6, 12) + e.vel * 0.4f, rnd(0.4f, 0.8f), rnd(0.2f, 0.5f), V(0.95f, 0.97f, 1.0f), 1); }   // what the rotor blows up
+    if (!cs && e.pos.y - gy < 18 && rnd() < 0.5f) { const float q = rnd(0, 2 * PI); vec3 s = e.pos + V(cosf(q), 0, sinf(q)) * rnd(2, 6); s.y = groundH(s.x, s.z) + 0.3f; part(s, V(cosf(q), 0.2f, sinf(q)) * rnd(6, 12) + e.vel * 0.4f, rnd(0.4f, 0.8f), rnd(0.2f, 0.5f), V(0.95f, 0.97f, 1.0f), 1); }   // what the rotor blows up
     if (e.hp < e.maxHp * 0.5f && rnd() < 0.35f) part(rigAt(rareRig(e), 0, 2.2f, -1.4f), e.vel * 0.5f + V(0, 1.5f, 0), rnd(0.8f, 1.5f), rnd(0.3f, 0.6f), V(0.20f, 0.19f, 0.19f), 6);
     if (e.mode == 1) { e.modeT -= dt; if (e.modeT <= 0) { e.mode = 0; e.cur = 1; e.volley = 14; e.windT = 0.02f; } }
     if (e.windT > 0) { e.windT -= dt; if (e.windT <= 0) {
@@ -72,6 +74,7 @@ static void groomStep(Enemy& e, float dt, bool war) {
     const float dx = pathX(e.pos.z + 5) - pathX(e.pos.z), dl = sqrtf(dx * dx + 25);
     const float gap = e.pos.z - P.pos.z, aim = 85 - e.anim * 4.8f; float v = e.vel.z * dl / 5; v +=   /* (along the run: the swinging across mustn't count) */ clampf(clampf(P.vel.z + (aim - gap) * 0.8f, 6, 46) - v, -16 * dt, 16 * dt);
     const float to = war && gap > 0 ? clampf(P.pos.x - pathX(P.pos.z), -9, 9) : e.spot.x, slew = clampf((to - e.lat) * 1.5f, -3.5f, 3.5f); e.lat += slew * dt;
+    if (const Site* cs = caveIn(e.pos.z + 12, 25)) { const float m = caveW(*cs, e.pos.z + 12) - 6; e.lat += clampf(clampf(e.lat, -m, m) - e.lat, -5 * dt, 5 * dt); if (e.pos.z > cs->z - 45 && e.pos.z < cs->z + 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(*cs, i); const float dz = q.z - e.pos.z, qx = q.x - pathX(q.z); if (dz > -5 && dz < 26 && fabsf(qx - e.lat) < 4.6f) e.lat += (e.lat > qx ? 1.0f : -1.0f) * 6 * dt; } }   // round the pillars
     const vec3 old = e.pos; e.pos.z += v * 5 / dl * dt; e.pos.x = pathX(e.pos.z) + e.lat; e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = (e.pos - old) * (1 / tmax(dt, 1e-4f));
     e.heading += wrapAngle(atan2f(e.vel.x, tmax(e.vel.z, 0.5f)) - e.heading) * tmin(1.0f, dt * 4); e.air = false; e.minD -= dt;
     { std::vector<Tree> down; forTrees(e.pos.x, e.pos.z, 4, [&](const Tree& t) { if (hypotf(t.x - e.pos.x, t.z - e.pos.z) < t.r + 2.8f) down.push_back(t); }); for (auto& t : down) fellTree(t, e.vel, false); }

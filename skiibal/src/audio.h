@@ -147,7 +147,7 @@ struct Audio {
     void run() { _mm_setcsr(_mm_getcsr() | 0x8040);   /* flush denormals to zero on this thread: decaying filters never crawl */ while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
     // three buses: the beds (wind, skis), the music, the sound effects. The music ducks under the effects, then everything goes
     // through one peak limiter (instant attack, ~150 ms release) instead of being squashed and clipped all the time
-    float duckEnv = 0, limG = 1; volatile float duckAmt = 0.45f;
+    float duckEnv = 0, limG = 1; volatile float duckAmt = 0.45f; volatile float cave = 0; float caveCur = 0, rv[4][7200] = {}, rvLp[4] = {}; unsigned rvAt = 0;   // cave: how deep in an ice cave you are, 0..1
     void mixInto(short* o) {
         static float bed[N * 2], mus[N * 2], fx[N * 2]; float sp = speed, cv = carve, og = onGround, mv = musicVol;
         for (int i = 0; i < N; i++) {
@@ -164,6 +164,9 @@ struct Audio {
             for (; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), x = s[p] + (s[p + 1] - s[p]) * fr; v.zl += (x - v.zl) * v.lp; fx[i * 2] += v.zl * v.l; fx[i * 2 + 1] += v.zl * v.r; v.pos += v.rate; }
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
+        // in an ice cave everything rings: four short echoes feeding back into themselves, a little darker each time round, swapped left and right
+        { static const int D[4] = { 3547, 4421, 5717, 7103 }; const float to = cave; for (int i = 0; i < N; i++) { caveCur += (to - caveCur) * 0.0002f; const float x = (fx[i * 2] + fx[i * 2 + 1]) * 0.5f * caveCur; float o_[4], sum = 0; for (int q = 0; q < 4; q++) { o_[q] = rv[q][rvAt % D[q]]; rvLp[q] += (o_[q] - rvLp[q]) * 0.42f; sum += rvLp[q]; }
+              for (int q = 0; q < 4; q++) rv[q][rvAt % D[q]] = x + (rvLp[q] - sum * 0.5f) * 0.80f; rvAt = (rvAt + 1) & 0x3fffffff; fx[i * 2] += (o_[0] + o_[2]) * 0.34f; fx[i * 2 + 1] += (o_[1] + o_[3]) * 0.34f; } }
         float vol = volume * 1.2f, da = duckAmt;   // (1.2: the old bus curve's make-up gain, kept so nothing got quieter)
         for (int i = 0; i < N; i++) {
             float fl = fx[i * 2], fr = fx[i * 2 + 1], e = tmax(fabsf(fl), fabsf(fr)); duckEnv += (e - duckEnv) * (e > duckEnv ? 0.01f : 0.00025f);

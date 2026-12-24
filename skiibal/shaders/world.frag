@@ -5,6 +5,7 @@
 //        3 fir boughs (cut out by the texture's alpha; alpha = how much sun gets in), 4 snow (alpha = how much of the sun reaches it).
 //        For 0..2 alpha scales the fog.
 //        5 people and what they carry (alpha = how much of the sun reaches them): the layer says what it's made of.
+//        6 glacier ice (uv in metres; alpha = how much daylight comes through it). 8 is added to any of them inside an ice cave.
 // Alpha out is how much a pixel glows (see bloom.frag).
 #include "sky.glsl"
 layout(set = 0, binding = 0) uniform sampler2DArray tex;
@@ -31,14 +32,32 @@ vec3 drifts(vec2 w) {
     return vec3(h, s.x * 0.34 - s.y * 0.36, s.x * 0.13 + s.y * 0.95);
 }
 
+// glacier ice is scooped into shallow bowls by the wind, with sharp ridges between them
+float scoops(vec2 p) { return abs(vnoise(p) * 2.0 - 1.0) * 0.62 + abs(vnoise(p * 2.3 + 7.0) * 2.0 - 1.0) * 0.26 + vnoise(p * 0.31 + 3.0) * 0.5; }
+
 void main() {
-    uint kind = lk.y, layer = lk.x; float dist = length(rel); vec3 dir = rel / max(dist, 1e-4);
+    // kinds with 8 added are inside an ice cave: daylight only comes in at its two ends and through the thin roof of its hall
+    uint kind = lk.y & 7u, layer = lk.x; bool cave = lk.y >= 8u; float dist = length(rel); vec3 dir = rel / max(dist, 1e-4);
+    float open = 1.0, hall = 0.0; vec3 ambL = g.amb.rgb, keyL = g.keyCol.rgb, aurL = g.aur.rgb, deep = vec3(0.0);
+    if (cave) {
+        vec4 cv = abs(rel.z - g.cave[0].z) * g.cave[0].w + (1.0 - g.cave[0].w) * 1e6 < abs(rel.z - g.cave[1].z) * g.cave[1].w + (1.0 - g.cave[1].w) * 1e6 ? g.cave[0] : g.cave[1];
+        float hz = (rel.z - cv.z) / 15.0; open = exp(-max(min(rel.z - cv.x, cv.y - rel.z) - 1.0, 0.0) / 11.0); hall = exp(-hz * hz);
+        vec3 through = (g.amb.rgb + g.keyCol.rgb * 0.8) * vec3(0.42, 0.80, 1.0); deep = through * 0.17 + vec3(0.014, 0.028, 0.044);
+        ambL = mix(deep * 1.25 + through * 0.50 * hall, ambL, open); keyL *= open * open; aurL *= open;
+    }
     vec4 tx = texture(tex, vec3(uv, float(layer))); if (tx.a < 0.5) discard;
     vec3 c = tx.rgb * col.rgb; float glow = 0.0, fogA = kind >= 3u ? 1.0 : col.a;
     if (kind == 2u) {
         c *= 3.0; float m = max(c.r, max(c.g, c.b)); glow = clamp(m - 0.55, 0.0, 1.0) * mix(0.35, 0.85, g.amb.w); fogA *= 0.55;   // lights carry through the haze
     } else {
-        vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz + pc.extra.xz; float vis = kind >= 3u ? col.a : 1.0, ice = 0.0, snowy = kind == 4u ? 1.0 : 0.0;
+        vec3 n = normalize(nrm + vec3(0.0, 1e-4, 0.0)), L; vec2 w = rel.xz + pc.cam.xz + pc.extra.xz; float vis = kind >= 3u ? col.a : 1.0, ice = 0.0, snowy = kind == 4u ? 1.0 : 0.0; vec3 spark = vec3(0.0);
+        if (kind == 6u) {   // glacier ice: blue where it's deep, pale along the ridges, with old bubbles, cracks and bands of grit in it
+            vis = 1.0; float nearK = 1.0 / (1.0 + dist * dist / 1600.0); vec2 q = uv * vec2(0.42, 0.30), e = vec2(0.12, 0.0);
+            float h = scoops(q), ha = scoops(q + e.xy), hb = scoops(q + e.yx); vec3 t = normalize(abs(n.z) < 0.9 ? vec3(0.0, 0.0, 1.0) - n * n.z : vec3(1.0, 0.0, 0.0) - n * n.x), b = cross(t, n);
+            float wd = 0.012 + dist * 0.0008, crack = smoothstep(wd * 2.2, wd * 0.4, abs(vnoise(uv * vec2(0.23, 0.11) + 11.0) - 0.5)) * min(1.0, 0.03 / wd), grit = smoothstep(0.60, 0.80, vnoise(vec2(uv.x * 1.25 + vnoise(uv * 0.2) * 1.5, uv.y * 0.045)));
+            c = mix(vec3(0.10, 0.36, 0.52), vec3(0.62, 0.88, 0.97), smoothstep(0.25, 1.05, h + 0.35 * (vnoise(uv * 3.1) - 0.5) * nearK)) * col.rgb; c = mix(c, vec3(0.82, 0.95, 1.0), crack * 0.55); c = mix(c, vec3(0.13, 0.17, 0.20), grit * 0.42);
+            n = normalize(n + (b * (ha - h) + t * (hb - h)) / 0.12 * 0.34 * nearK); ice = 1.0;
+        }
         if (kind == 4u) {
             float nearK = 1.0 / (1.0 + dist * dist / 900.0); vec2 slope = vec2(0.0); float tone = 0.0;
             if (layer == CORD) {   // groomed: uv is metres / 6 across and along the run, so the machine's lines follow the bends
@@ -57,7 +76,7 @@ void main() {
             n = normalize(n - vec3(slope.x, 0.0, slope.y));
             c *= vec3(0.885, 0.90, 0.925) * (1.0 + tone);
             // where it's too steep to hold snow the rock comes through, in ragged bands
-            float bare = smoothstep(0.20, 0.27, 1.0 - nrm.y + (vnoise(w * 0.42) - 0.5) * 0.16 + (vnoise(w * 1.9) - 0.5) * 0.07);
+            float bare = smoothstep(0.20, 0.27, 1.0 - nrm.y + (vnoise(w * 0.42) - 0.5) * 0.16 + (vnoise(w * 1.9) - 0.5) * 0.07); if (cave) bare = 0.0;
             if (bare > 0.0) { float y = rel.y + pc.cam.y; c = mix(c, mix(vec3(0.23, 0.22, 0.25), vec3(0.44, 0.41, 0.41), vnoise(vec2(y * 1.3, (w.x + w.y) * 0.22)) * 0.7 + 0.3 * vnoise(w * 3.1)) * vec3(pc.extra.y, 1.0, pc.extra.w), bare); snowy = 1.0 - bare; }
             if (dist > 200.0) c *= mix(1.0, 0.45 + 1.1 * vnoise(w * 0.21), clamp(1.0 - col.g, 0.0, 1.0));   // far woods are ragged, not a flat tint
         } else if (kind == 0u && (layer == ROCK || layer == BARK)) {   // snow settles on whatever faces up
@@ -67,17 +86,19 @@ void main() {
         }
         // the clouds' shadows slide over the slope
         float cs = 1.0; if (kind != 1u && g.keyCol.w > 0.01) cs = 1.0 - 0.52 * g.keyCol.w * smoothstep(0.50, 0.74, vnoise(w * 0.0065 + vec2(g.misc.x * 0.020, g.misc.x * 0.008)) * 0.72 + vnoise(w * 0.021 + g.misc.x * 0.026) * 0.28) * (1.0 - g.amb.w);
-        if (kind == 1u) L = (g.amb.rgb * 0.92 + g.keyCol.rgb * 0.45 + g.aur.rgb) / vec3(0.739, 0.785, 0.897);
+        if (kind == 1u) L = (ambL * 0.92 + keyL * 0.45 + aurL) / vec3(0.739, 0.785, 0.897);
         else {
             float wave = 0.75 + 0.25 * sin(g.misc.x * 0.6 + w.x * 0.03 + w.y * 0.021), ndl = dot(n, g.key.xyz);
             if (kind == 3u) ndl = ndl * 0.65 + 0.35;   // light gets in among the needles
             if (kind == 5u && (layer == CLOTH || layer == PUFF || layer == FUR)) ndl = ndl * 0.80 + 0.20;   // and wraps round soft things
-            L = g.amb.rgb * (0.55 + 0.45 * (0.5 + 0.5 * n.y)) * (kind == 3u ? 0.55 + 0.45 * col.a : 1.0) + g.keyCol.rgb * max(ndl, 0.0) * vis * cs + g.aur.rgb * (0.35 + 0.65 * max(n.y, 0.0)) * wave;
-            if (kind == 5u) L += g.keyCol.rgb * (0.20 * max(0.35 - n.y, 0.0) * (0.4 + 0.6 * vis) * cs);   // the snow throws light back up at them
+            L = ambL * (0.55 + 0.45 * (0.5 + 0.5 * n.y)) * (kind == 3u ? 0.55 + 0.45 * col.a : 1.0) + keyL * max(ndl, 0.0) * vis * cs + aurL * (0.35 + 0.65 * max(n.y, 0.0)) * wave;
+            if (kind == 6u) L += (g.amb.rgb * 0.9 + g.keyCol.rgb * 0.9 + g.aur.rgb) * vec3(0.50, 0.86, 1.0) * col.a;   // the day, coming through it
+            if (kind == 5u) L += keyL * (0.20 * max(0.35 - n.y, 0.0) * (0.4 + 0.6 * vis) * cs);   // the snow throws light back up at them
         }
         for (int i = 0; i < int(g.misc.z); i++) {
             vec3 v = g.lp[i].xyz - rel; float r = g.lp[i].w, d2 = dot(v, v); if (d2 > r * r) continue;
             float d = sqrt(d2), a = 1.0 - d / r; L += g.lc[i].rgb * (a * a * (kind == 1u ? 0.7 : 0.35 + 0.65 * max(dot(n, v / max(d, 1e-3)), 0.0)));
+            if (ice > 0.0) spark += g.lc[i].rgb * (a * pow(max(dot(n, normalize(v / max(d, 1e-3) - dir)), 0.0), 38.0));   // wet ice glints at every lamp
         }
         // the lamp on your helmet
         float cone = smoothstep(0.80, 0.975, dot(dir, g.camF.xyz)), reach = 1.0 / (1.0 + dist * dist / 900.0);
@@ -86,22 +107,27 @@ void main() {
         if (kind == 5u) {
             vec3 m = sheen(layer); float rim = pow(1.0 - clamp(dot(n, -dir), 0.0, 1.0), 4.0);
             if (m.x > 0.0) {
-                float worn = 0.35 + 0.95 * tx.g; vec3 r = reflect(dir, n), hv = normalize(g.key.xyz - dir), snow = g.amb.rgb * 0.80 + g.keyCol.rgb * 0.45 * (0.4 + 0.6 * vis);
-                vec3 e = mix(snow, hazeCol(normalize(vec3(r.x, max(r.y, 0.02), r.z))), smoothstep(-0.12, 0.12, r.y)); if (layer == METAL) e *= 0.35 + 0.65 * bare / max(max(bare.r, max(bare.g, bare.b)), 0.02);   // (gold mirrors gold)
-                c = c * (1.0 - m.z * 0.45) + e * (m.z * worn * (0.32 + 0.68 * rim)) + g.keyCol.rgb * (m.x * worn * pow(max(dot(n, hv), 0.0), m.y) * vis * cs);
-            } else c += (g.amb.rgb * 0.35 + g.keyCol.rgb * 0.20 * vis) * bare * rim;   // light catching the fluff at the edges
+                float worn = 0.35 + 0.95 * tx.g; vec3 r = reflect(dir, n), hv = normalize(g.key.xyz - dir), snow = ambL * 0.80 + keyL * 0.45 * (0.4 + 0.6 * vis);
+                vec3 e = mix(snow, mix(ambL * vec3(0.6, 0.9, 1.0), hazeCol(normalize(vec3(r.x, max(r.y, 0.02), r.z))), open), smoothstep(-0.12, 0.12, r.y)); if (layer == METAL) e *= 0.35 + 0.65 * bare / max(max(bare.r, max(bare.g, bare.b)), 0.02);   // (gold mirrors gold)
+                c = c * (1.0 - m.z * 0.45) + e * (m.z * worn * (0.32 + 0.68 * rim)) + keyL * (m.x * worn * pow(max(dot(n, hv), 0.0), m.y) * vis * cs);
+            } else c += (ambL * 0.35 + keyL * 0.20 * vis) * bare * rim;   // light catching the fluff at the edges
             c = soft(c, 0.70, 0.28);
+        }
+        if (kind == 6u) {
+            float fr = pow(1.0 - clamp(abs(dot(n, -dir)), 0.0, 1.0), 3.5); vec3 hv = normalize(g.key.xyz - dir); c += mix(ambL * vec3(0.55, 0.9, 1.0), hazeCol(vec3(dir.x, 0.15, dir.z)), open) * fr * 0.45;
+            c += spark * 0.75 + keyL * (0.6 * pow(max(dot(n, hv), 0.0), 60.0)) + vec3(0.85, 0.95, 1.0) * g.aur.w * cone * reach * 0.55 * pow(max(dot(n, -dir), 0.0), 26.0); c = soft(c, 0.70, 0.28);
         }
         if (kind == 4u) {
             // looking towards a low sun, snow shines
-            vec3 hv = normalize(g.key.xyz - dir); c += g.keyCol.rgb * (0.30 * pow(max(dot(n, hv), 0.0), 22.0) * vis * cs * snowy);
-            if (ice > 0.0) { vec3 r = reflect(dir, n); float fr = 0.10 + 0.75 * pow(1.0 - clamp(dot(n, -dir), 0.0, 1.0), 4.0); c = mix(c, hazeCol(normalize(vec3(r.x, max(r.y, 0.03), r.z))), fr * ice) + g.keyCol.rgb * (1.4 * pow(max(dot(n, hv), 0.0), 160.0) * vis * cs * ice); }   // it mirrors the sky
+            vec3 hv = normalize(g.key.xyz - dir); c += keyL * (0.30 * pow(max(dot(n, hv), 0.0), 22.0) * vis * cs * snowy);
+            if (ice > 0.0) { vec3 r = reflect(dir, n); float fr = 0.10 + 0.75 * pow(1.0 - clamp(dot(n, -dir), 0.0, 1.0), 4.0); c = mix(c, mix(ambL * vec3(0.5, 0.85, 1.0), hazeCol(normalize(vec3(r.x, max(r.y, 0.03), r.z))), open), fr * ice) + spark * ice * 0.8 + keyL * (1.4 * pow(max(dot(n, hv), 0.0), 160.0) * vis * cs * ice); }   // it mirrors the sky
             c = soft(c, 0.66, 0.33);
             // and it glitters where the light catches it
-            if (dist < 45.0) { vec3 q = floor((rel + pc.cam.xyz) * 14.0); float s = hash12(q.xz + floor(dot(dir, vec3(31.0, 17.0, 23.0)))); if (s > 0.9955) { float k = (1.0 - dist / 45.0) * vis * snowy; c += g.keyCol.rgb * k * 1.1 + g.aur.rgb * k; } }
+            if (dist < 45.0) { vec3 q = floor((rel + pc.cam.xyz) * 14.0); float s = hash12(q.xz + floor(dot(dir, vec3(31.0, 17.0, 23.0)))); if (s > 0.9955) { float k = (1.0 - dist / 45.0) * vis * snowy; c += keyL * k * 1.1 + aurL * k; } }
         }
     }
     vec3 fc = hazeCol(dir) + g.sunCol.rgb * 0.22 * exp(-acos(clamp(dot(dir, g.sun.xyz), -1.0, 1.0)) * 4.5) * smoothstep(-3.0, 0.5, g.sun.w); fc = veil(fc, 1.12 - 0.45 * max(dir.y, 0.0));
+    fc = mix(deep, fc, open);   // (the air in a cave is as dark as the cave)
     float d = dist * pc.fog.w, f = (1.0 - exp(-d * d)) * fogA;
     c = mix(c, fc, f); c += (hash12(gl_FragCoord.xy + fract(g.misc.x) * 61.0) - 0.5) / 220.0;
     o = vec4(clamp(c, 0.0, 1.0), glow * (1.0 - f * 0.5));

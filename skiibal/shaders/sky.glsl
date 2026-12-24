@@ -14,6 +14,7 @@ layout(set = 0, binding = 2, std140) uniform G {
     vec4 misc;                 // time, how far the stars have turned, number of lights, the ranges fading in once they're surveyed (0..1)
     vec4 lp[MAXL];             // point lights: position from the eye, radius
     vec4 lc[MAXL];             // colour
+    vec4 cave[2];              // the two nearest ice caves: where each begins and ends down the slope (from the eye), the middle of its hall, w: there is one
 } g;
 layout(set = 0, binding = 3) uniform sampler2DArray lut;
 const float PI = 3.14159265;

@@ -392,6 +392,7 @@ static void spawnEnemy(int force = -1) {
     if (force >= 0) type = force;
     int side = rnd() < 0.5f ? -1 : 1; float ahead = isBoss(type) ? rnd(70, 95) : type == E_SNIPER ? rnd(150, 190) : type == E_BLOCKER ? rnd(110, 140) : rnd(-5, 85);
     vec3 at = P.pos + fh * ahead; float z = at.z; float x = pathX(z) + side * (type == E_SNIPER ? rnd(24, 34) : rnd(32, 50));
+    if (const Site* s = caveIn(z, 30)) x = pathX(z) + side * (caveW(*s, z) - 2.0f);   // in a cave there's nowhere else
     for (int tries = 0; tries < 8; tries++) {   // not inside a trunk
         bool clear = true; forTrees(x, z, 2.5f, [&](const Tree& t) { float dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < 2.0f) clear = false; });
         if (clear) break; x += side * 1.7f; z += rnd(-2, 2);
@@ -597,6 +598,7 @@ static void gateStep() {
         if (g_course.hit == f.nGate && !g_attract) { styleEvent("CLEAN COURSE", (int)(T_GATEPTS * 20), C_GOLD, 3); g_au.ui(S_STREAK, 0.5f); g_fovKick = tmin(T_FOVKICKMAX, g_fovKick + 5); }
     }
 }
+#include "cave.h"   // icicles, wall rides
 static void updatePlayer(float dt, const Input& in) {
     P.aliveT += dt; P.hurtT += dt; P.railCd = tmax(0.0f, P.railCd - dt); P.treeLean = tmax(0.0f, P.treeLean - dt * 0.3f);
     if (P.stumbleT > 0) P.stumbleT -= dt; else P.stumbleK = tmax(0.0f, P.stumbleK - dt * 4);
@@ -663,7 +665,8 @@ static void updatePlayer(float dt, const Input& in) {
     else if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
         // on lake ice the skis still turn but hardly anything holds: you keep going where you were going. A gun fired sideways does the same for a moment
-        const bool ice = iceAt(P.pos.x, P.pos.z); P.iceK += ((ice ? 1.0f : 0.0f) - P.iceK) * tmin(1.0f, dt * 8); P.slideT = tmax(0.0f, P.slideT - dt);
+        const float ice = iceAt(P.pos.x, P.pos.z) ? 1.0f : caveIce(P.pos.x, P.pos.z) ? 0.35f : 0.0f; P.iceK += (ice - P.iceK) * tmin(1.0f, dt * 8);   // (the walls of a cave are only glazed: you can hold an edge on them)
+ P.slideT = tmax(0.0f, P.slideT - dt);
         const float bite = lerpf(1.0f, tmin(1.0f, 0.15f * GM.ice), P.iceK) * (P.slideT > 0 ? 0.35f : 1.0f);
         float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f);
         P.heading += in.steer * turn * dt * (1 - 0.65f * P.stumbleK);   // stumbling: the edges barely bite
@@ -724,6 +727,7 @@ static void updatePlayer(float dt, const Input& in) {
     }
 hits:
     gorgeRescue();
+    { float into; const int t = caveHold(P.pos, P.vel, 0.4f, 2.5f, into); if (t) { const float h = groundH(P.pos.x, P.pos.z); if (P.ground || P.pos.y < h) P.pos.y = h; caveTouch(t, into); } }
     // things you can hit. Every one of them is solid all the time: you're pushed back out and lose the speed going into it
     // (only the first hit while upright is a crash)
     { bool tumbling = P.crashT > 0 || P.dead;
@@ -957,7 +961,7 @@ static void updateEnemies(float dt) {
         if (e.burnT > 0) e.lean = sinf(e.anim * 19) * 0.45f; else if (e.flinch > 0) e.lean += sinf(e.anim * 40) * e.flinch * 0.5f;
         float oldH = groundH(e.pos.x, e.pos.z);
         if (!e.air) { const Site& s = siteAt(e.pos.z); if (s.kind == H_BRIDGE && e.pos.z > s.z - GORGEW - 5 && e.pos.z < s.z - GORGEW - 2.5f && len(vh) > 17 && gorgeCut(s, e.pos.x, s.z) > 5) { float y; if (!deckAt(e.pos.x, s.z - GORGEW + 2, y) || brGone(s.k)) { e.air = true; e.vy = e.dhdt + 7.5f; e.pos.y = oldH + 0.03f; } } }   // no bridge under him: he jumps it, if he's quick enough
-        e.pos.x += vh.x * dt; e.pos.z += vh.z * dt; e.vel.x = vh.x; e.vel.z = vh.z;
+        e.pos.x += vh.x * dt; e.pos.z += vh.z * dt; caveKeep(e, vh); e.vel.x = vh.x; e.vel.z = vh.z;
         float h = groundH(e.pos.x, e.pos.z), dhdt = (h - oldH) / dt;
         if (!e.air) { if (dhdt < e.dhdt - GRAV * dt * 2.5f && len(vh) > 12) { e.air = true; e.vy = e.dhdt; e.pos.y = oldH + e.vy * dt; } else { e.pos.y = h; e.vy = dhdt; } e.dhdt = tmin(dhdt, 7.0f); }   // (the side of a kicker is a step, not a launch pad)
         if (e.air) { e.vy -= GRAV * dt; e.pos.y += e.vy * dt; if (e.pos.y <= h && !inGorge(e.pos.x, e.pos.y, e.pos.z)) { e.pos.y = h; e.air = false; e.dhdt = tmin(dhdt, 7.0f); if (len(e.pos - P.pos) < 60) snowPuff(e.pos, e.vel * 0.3f, 8, 1.5f); } }
@@ -1077,7 +1081,8 @@ static void updateEnemies(float dt) {
     // more of them the further down you get
     rareSpawns(dt, bossUp); rivalsUpdate(dt, bossUp);
     int alive = 0; for (auto& e : EN) alive += !isRare(e.type) && e.type != E_RIVAL; int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + mins * T_ENPERMIN) * DF.count));
-    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead) { spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN * (1 - 0.6f * prog)) * rnd(0.7f, 1.3f); }
+    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead && !caveIn(P.pos.z + 40, 55)) {   // (nobody steps out of a wall of ice)
+ spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN * (1 - 0.6f * prog)) * rnd(0.7f, 1.3f); }
 }
 
 // ---------------------------------------------------------------- snowballs, gibs, particles
@@ -1090,6 +1095,7 @@ static void updateBalls(float dt) {
         if (!P.dead && len(dd) < 0.85f + b.rad) { snowPuff(cp, P.vel * 0.8f, 18, 3, 0.25f); hurtPlayer(b.dmg, "COMBO SPLATTED"); stumble(b.kind == 2 ? 1.0f : b.kind == 1 ? 0.5f : 0.3f, b.v - P.vel); dead = true; }
         if (!dead && !b.whiz && len(b.p - pc) < 4.5f && dot(b.v - P.vel, pc - b.p) < 0) { b.whiz = true; sfxAt(S_WHIZ, b.p, 0.5f, 4); }
         if (!dead && b.p.y < meshH(b.p.x, b.p.z) + b.rad * 0.5f) { snowPuff(b.p, V(0, 1, 0), b.kind == 2 ? 40 : 6, b.kind == 2 ? 5.0f : 2.0f); if (len(b.p - pc) < 40) sfxAt(S_SNOWHIT, b.p, 0.35f, 6, 1.3f); dead = true; }
+        if (!dead && caveSolid(b.p)) { snowPuff(old, V(0, -1, 0), b.kind == 2 ? 30 : 6, 2.0f); dead = true; }
         if (!dead) forTrees(b.p.x, b.p.z, 2, [&](const Tree& tr) { if (dead) return; float dx = b.p.x - tr.x, dz = b.p.z - tr.z; if (dx * dx + dz * dz < tr.r * tr.r && b.p.y < tr.y + tr.h) { dead = true; snowPuff(b.p, V(0, 0, 0), 8, 2); } });
         if (b.life <= 0) dead = true;
         if (dead) { BALLS[i] = BALLS.back(); BALLS.pop_back(); } else i++;
@@ -1109,7 +1115,7 @@ static void updateFx(float dt) {
         g.bleed -= dt * 0.25f;
         if (g.life <= 0 || P.pos.z - g.p.z > 170 || fabsf(P.pos.x - g.p.x) > 250) { GIBS[i] = GIBS.back(); GIBS.pop_back(); } else i++;
     }
-    if (rnd() < 0.3f * tmin(1.0f, T_SNOWFX)) {   // spindrift: the wind drags loose snow along the ground
+    if (rnd() < 0.3f * tmin(1.0f, T_SNOWFX) && !caveIn(P.pos.z + 25, 25)) {   // spindrift: the wind drags loose snow along the ground
         vec3 a = P.pos + V(rnd(-28, 24), 0, rnd(2, 48)); a.y = groundH(a.x, a.z) + rnd(0.05f, 0.35f); float s = (groundH(a.x + 2, a.z + 0.6f) - groundH(a.x, a.z)) / 2;
         part(a, V(6, 6 * s + 0.9f, 1.8f), rnd(0.8f, 1.6f), rnd(0.03f, 0.08f), V(0.97f, 0.98f, 1.0f), 1);
     }
@@ -1135,11 +1141,11 @@ static void updateFx(float dt) {
 static bool rayTerrain(vec3 o, vec3 d, float maxT, float& tHit) {
     float t = 0.3f, step = 1.0f;
     for (; t < maxT; t += step) {
-        vec3 p = o + d * t; if (p.y < groundH(p.x, p.z)) {
-            float a = t - step, b = t; for (int i = 0; i < 10; i++) { float m = (a + b) * 0.5f; vec3 qq = o + d * m; if (qq.y < groundH(qq.x, qq.z)) b = m; else a = m; }
+        vec3 p = o + d * t; if (p.y < groundH(p.x, p.z) || caveSolid(p)) {
+            float a = t - step, b = t; for (int i = 0; i < 10; i++) { float m = (a + b) * 0.5f; vec3 qq = o + d * m; if (qq.y < groundH(qq.x, qq.z) || caveSolid(qq)) b = m; else a = m; }
             tHit = b; return true;
         }
-        step = 0.8f + t * 0.012f;
+        step = tmin(0.8f + t * 0.012f, caveIn(p.z, 6) ? 1.1f : 99.0f);   // (short steps past ice, so nothing thin is stepped over)
     }
     return false;
 }
@@ -1174,6 +1180,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     for (size_t i = 0; i < BALLS.size();) { float t = raySphere(eye, dir, BALLS[i].p, 0.55f); if (t >= 0 && t < block) { snowPuff(BALLS[i].p, V(0, 0, 0), 25, 4, 0.3f); sfxAt(S_PUFF, BALLS[i].p, 0.7f, 15); BALLS[i] = BALLS.back(); BALLS.pop_back(); sniped = true; if (!g_attract) event("SNOWBALL SNIPED", 90, C_WHITE); } else i++; }
     { int k = (int)floorf(eye.z / SMC); for (int kk = k - 2; kk <= k + 6; kk++) { Snowman m; if (!snowmanAt(kk, m) || g_deadSnowmen.count(m.id)) continue; float t = raySphere(eye, dir, V(m.x, m.y + 0.9f, m.z), 0.75f);
         if (t >= 0 && t < block) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 1, m.z), dir * 6, 60, 5, 0.4f); for (int i = 0; i < 3; i++) part(V(m.x, m.y + 1.4f, m.z), dir * 5 + rndSphere() * 4 + V(0, 4, 0), 3, 0.1f, V(1, 0.45f, 0.05f), 4); sfxAt(S_PUFF, V(m.x, m.y, m.z), 0.8f, 20); if (!g_attract) event("SNOWMAN", 40, C_WHITE); sniped = true; } } }
+    if (caveShot(eye, dir, hits.empty() ? block : tmin(block, hits[0].t))) sniped = true;   // down comes an icicle
     int n = (int)hits.size(), nBoss = 0, cr0 = g_cracks; const bool flipping = flippingNow();
     for (int i = 0; i < n; i++) {
         Enemy& e = *hits[i].e; bool head = hits[i].head; float dist = hits[i].t; bool eAir = e.air;
@@ -1254,6 +1261,7 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
     std::sort(hits, hits + nh, [](const Hit& a, const Hit& b) { return a.t < b.t; }); if (T_MGPIERCE < 0.5f && nh > 1) nh = 1;
     float stop = nh > 0 && T_MGPIERCE < 0.5f ? hits[0].t : block;
     for (size_t i = 0; i < BALLS.size();) { float t = raySphere(eye, dir, BALLS[i].p, 0.55f); if (t >= 0 && t < stop) { snowPuff(BALLS[i].p, V(0, 0, 0), 20, 4, 0.3f); sfxAt(S_PUFF, BALLS[i].p, 0.6f, 15); BALLS[i] = BALLS.back(); BALLS.pop_back(); if (!g_attract) event("SNOWBALL SNIPED", 90, C_WHITE); } else i++; }
+    caveShot(eye, dir, nh ? tmin(stop, hits[0].t) : stop);
     vec3 end = eye + dir * stop;
     if (rnd() < 0.55f) { Tracer tr = { muzzle, end, 0.08f }; TRACERS.push_back(tr); }
     int kills = 0;
@@ -1296,7 +1304,7 @@ static void boomFx(vec3 at, float X) {   // the bang itself, X times the size of
 }
 static void explode(vec3 at, Enemy* direct) {
     if (iceAt(at.x, at.z) && at.y < groundH(at.x, at.z) + 2) { Hole h = { at.x, at.z, 3.6f, 0.02f, 0 }; HOLES.push_back(h); }   // a hole in the lake
-    boomFx(at, T_EXPLFX); const float KR = T_RPGRAD;   // the kill radius
+    caveBoom(at, 15); boomFx(at, T_EXPLFX); const float KR = T_RPGRAD;   // the kill radius
     int n = 0, cr0 = g_cracks; bool any = false;
     for (auto& e : EN) {
         if (!e.alive) continue; vec3 d = e.pos + V(0, 1, 0) - at; float l = len(d);
@@ -1332,7 +1340,7 @@ static void updateRockets(float dt) {
     for (size_t i = 0; i < ROCKETS.size();) {
         Rocket& r = ROCKETS[i]; r.life -= dt; r.age += dt; r.v.y -= 1.2f * dt; vec3 old = r.p; r.p = r.p + r.v * dt;
         if (r.age > 0.12f) { if (rnd() < 0.9f * T_SMOKE) part(old, r.v * 0.05f + rndSphere() * 0.6f, rnd(0.6f, 1.2f), rnd(0.1f, 0.18f), V(0.85f, 0.85f, 0.87f), 6); part(old, r.v * 0.2f, 0.06f, 0.12f, V(1.7f, 1.0f, 0.4f), 5); }
-        bool boom = r.life <= 0 || r.p.y < groundH(r.p.x, r.p.z); Enemy* direct = 0;
+        const bool rock = caveSolid(r.p); if (rock) r.p = old; bool boom = rock || r.life <= 0 || r.p.y < groundH(r.p.x, r.p.z); Enemy* direct = 0;
         if (!boom) forTrees(r.p.x, r.p.z, 2, [&](const Tree& t) { float dx = r.p.x - t.x, dz = r.p.z - t.z; if (dx * dx + dz * dz < (t.r + 0.15f) * (t.r + 0.15f) && r.p.y < t.y + t.h * 0.85f) boom = true; });
         if (!boom) for (auto& e : EN) { if (!e.alive) continue; float sc = enScale(e.type); vec3 c = e.pos + V(0, 1.0f * sc, 0);
             vec3 seg = r.p - old; float sl = dot(seg, seg); float t = sl > 1e-6f ? clampf(dot(c - old, seg) / sl, 0, 1) : 0; float md = len(old + seg * t - c); if (md < T_RPGFUSE * sc) { boom = true; if (md < 1.8f * sc || e.air) direct = &e; /* the fuse goes off ~2 m out, so "direct" is whoever set it off up close (or anyone flying) */ r.p = old + seg * t; break; } }   // proximity fuse

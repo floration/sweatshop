@@ -5,7 +5,7 @@
 #include "game.h"
 #include "daynight.h"
 
-#define FOGK (T_FOG * (1 + T_STORMFOG * g_storm + 0.8f * g_smokeK) / 430.0f)
+#define FOGK (T_FOG * (1 + (T_STORMFOG * g_storm + 0.8f * g_smokeK) * (1 - 0.85f * g_caveK)) / 430.0f)
 #define VIEWR T_VIEWR
 static float g_zoomFov = 22; static vec3 g_deye;   // g_deye: where the camera is, for choosing how much detail things get
 
@@ -37,7 +37,8 @@ struct FarCell { int gx, gz; bool valid, dens; float h, wood; vec3 n; }; static 
 static std::vector<TerrCell> g_terr(256 * 256);
 // shadows follow the sun: every few degrees it moves, the snow is re-shaded a few hundred spots per frame
 static vec3 g_shadeSun = { 0, 1, 0 }; static int g_shadeVer = 0, g_shadeBudget = 0;
-static void clearCaches() { for (auto& t : g_terr) t.valid = false; for (auto& l : g_far) { l.resize(256 * 256); for (auto& c : l) c.valid = false; } for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; for (auto& o : g_over) o.valid = false; clearSites(); g_trkN = g_trkAt = 0; }
+static void clearCaveMesh();   // (drawcave.h)
+static void clearCaches() { clearCaveMesh(); for (auto& t : g_terr) t.valid = false; for (auto& l : g_far) { l.resize(256 * 256); for (auto& c : l) c.valid = false; } for (auto& s : g_treeCache) s.valid = false; for (auto& s : g_bushCache) s.valid = false; for (auto& f : g_feat) f.valid = false; for (auto& o : g_over) o.valid = false; clearSites(); g_trkN = g_trkAt = 0; }
 // how much of the sun something is blocking here, 0..1: trees and cabins throw a long soft shadow away from it, rocks a small one
 static float shadeAt(float x, float z) {
     float open = 1, fl = tmax(0.05f, len(V(g_shadeSun.x, 0, g_shadeSun.z))); vec3 sd = V(-g_shadeSun.x / fl, 0, -g_shadeSun.z / fl); float tanE = tmax(0.12f, g_shadeSun.y / fl), LM = tanE < 0.45f ? 21.0f : 14.0f;   // long shadows when it's low
@@ -57,7 +58,7 @@ static const TerrCell& terr(int gx, int gz) {
         vec3 base = adx < 16 ? V(1.0f, 1.0f, 1.0f) : mix(V(0.97f, 0.98f, 1.0f), V(0.84f, 0.89f, 0.98f), smooth(22, 40, adx));
         if (ka > 0.05f) base = V(0.90f, 0.94f, 1.0f);
         t.c = cmul(base, MT.snow);   // (world.frag carves the drifts and grooves, and shows rock where it's steep)
- t.n = n; t.ver = g_shadeVer - 1; t.k = iceAt(x, z) ? 3 : ka > 0.05f ? 2 : adx < 15 ? 1 : 0; g_shadeBudget++;
+ t.n = n; t.ver = g_shadeVer - 1; t.k = iceAt(x, z) || caveIce(x, z) ? 3 : ka > 0.05f ? 2 : adx < 15 ? 1 : 0; g_shadeBudget++;
     }
     if (t.ver != g_shadeVer && g_shadeBudget > 0) { g_shadeBudget--; t.ver = g_shadeVer; t.vis = T_SHADOWS > 0 ? 1 - tmin(1.0f, shadeAt(gx * GC, gz * GC) * T_SHADOWS * 1.5f) : 1; }   // (in shadow only the blue of the sky is left)
     return t;
@@ -407,6 +408,7 @@ static void drawDecal(const Decal& d) {
 
 #include "models_rare.h"   // snowmobile, helicopter, piste basher, leopard, wolves
 #include "drawevents.h"    // avalanche, fire, meteors, boulders, wrecks
+#include "drawcave.h"      // ice caves
 #include "drawhaz.h"       // bridges, holes in the ice, the railway
 
 // ---------------------------------------------------------------- the whole world
@@ -502,12 +504,15 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         bill(p.p, s, col, cam.r, cam.u);
     }
     for (auto& t : TRACERS) { Shine sh(1.6f); float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
+    const bool nearCave = caveIn(eye.z, 25) != 0;
     // snowfall: flakes live in a box round your head, so at speed they stream past
     if (!g_flakesInit) { g_flakesInit = true; for (auto& f : g_flakes) f = eye + V(rnd(-20, 20), rnd(-10, 14), rnd(-20, 20)); }
     for (int i = 0, nf = tmin(2000, (int)(T_FLAKES * (1 + 2 * g_storm))); i < nf; i++) {
         vec3& f = g_flakes[i]; f = f + (V(sinf(time * 0.7f + i) * 0.6f + 0.8f, -1.3f, 0.3f) + V(13 + 4 * sinf(time * 0.9f), -3, -4) * g_storm) * dt; vec3 r = f - eye;
         if (r.x < -20) f.x += 40; if (r.x > 20) f.x -= 40; if (r.y < -10) f.y += 24; if (r.y > 14) f.y -= 24; if (r.z < -20) f.z += 40; if (r.z > 20) f.z -= 40;
-        if (g_storm > 0.25f && (i & 1)) { const vec3 v = V(13 + 4 * sinf(time * 0.9f), -4, -4) - P.vel * 0.8f; ribbon(f, f + v * (0.024f * g_storm), 0.032f, V(1, 1, 1), eye, 0); continue; }   // in a whiteout it comes at you in streaks
+        if (g_storm > 0.25f && (i & 1)) { if (nearCave && underIce(f.x, f.y, f.z)) continue; const vec3 v = V(13 + 4 * sinf(time * 0.9f), -4, -4) - P.vel * 0.8f; ribbon(f, f + v * (0.024f * g_storm), 0.032f, V(1, 1, 1), eye, 0); continue; }   // in a whiteout it comes at you in streaks
+        if (nearCave && underIce(f.x, f.y, f.z)) continue;
         bill(f, 0.035f,g_smokeK > 0.1f && i % 3 == 0 ? V(0.30f, 0.28f, 0.28f) : V(1, 1, 1), cam.r, cam.u);   // (ash in it, near a fire)
     }
+    caveTint(eye);
 }

@@ -8,7 +8,7 @@ struct Car { float off, len, top; int kind; };   // off: how far its front is be
 static struct TrainS { int k; float dir, x, v, snd, bell; int n; Car car[10]; bool horn, done, near_; float aim; } TRN = { -1 };
 static const float TRAINHW = 1.6f;
 static int g_hazTold = -1, g_deckOn = -1, g_iceTold = -1; static float g_iceX = 0, g_iceZ = 0, g_iceT = 0, g_iceCd = 0; static int g_gorgeFalls = 0, g_iceFalls = 0, g_trainHits = 0, g_gorgeJumps = 0, g_bridges = 0, g_trainPast = 0;
-static void resetHazards() { TRN = TrainS(); TRN.k = -1; HOLES.clear(); g_brGone.clear(); g_brK = -1; g_hazTold = g_deckOn = g_iceTold = -1; g_iceCd = 0; g_gorgeFalls = g_iceFalls = g_trainHits = g_gorgeJumps = g_bridges = g_trainPast = 0; }
+static void resetHazards() { TRN = TrainS(); TRN.k = -1; HOLES.clear(); g_brGone.clear(); g_brK = -1; g_hazTold = g_deckOn = g_iceTold = -1; g_iceCd = 0; g_gorgeFalls = g_iceFalls = g_trainHits = g_gorgeJumps = g_bridges = g_trainPast = 0; resetCave(); }
 
 static float trainLen() { return TRN.n ? TRN.car[TRN.n - 1].off + TRN.car[TRN.n - 1].len : 0; }
 static void startTrain(const Site& s, float eta) {
@@ -82,10 +82,11 @@ static void iceStep(float dt) {
     const float dx = P.pos.x - g_iceX, dz = P.pos.z - g_iceZ, d2 = dx * dx + dz * dz; if (d2 > 49 || g_iceT > 0.9f) { if (g_iceTold != s.k) g_iceTold = s.k; g_iceX = P.pos.x; g_iceZ = P.pos.z; g_iceT = 0; Hole h = { P.pos.x, P.pos.z, rnd(1.7f, 2.6f), T_ICEFUSE * GM.icefuse, s.k }; HOLES.push_back(h); if (HOLES.size() > 60) HOLES.erase(HOLES.begin()); sfxAt(S_ICE, P.pos, 0.35f, 12, rnd(0.9f, 1.4f)); }
     if (g_iceCd <= 0 && P.crashT <= 0 && holeAt(P.pos.x, P.pos.z)) { g_iceCd = 1.2f; g_iceFalls++; popup("THROUGH THE ICE", C_RED, 2); iceHoleFx(P.pos.x, P.pos.z, 1.5f); hurtPlayer(T_ICEDMG, "COMBO FROZEN"); sfxAt(S_ICE, P.pos, 1.0f, 15, 0.6f); if (P.dead) return; vec3 f = V(sinf(P.heading), 0, cosf(P.heading)); P.vel = f * tmax(9.0f, len(P.vel) * 0.45f) + V(0, 5.5f, 0); P.pos.y += 0.1f; P.ground = false; P.airT = 0; P.flip = 0; P.grabT = 0; }
 }
-static void updateHazards(float dt) { trainStep(dt); bridgeStep(dt); iceStep(dt); }
+static void updateHazards(float dt) { trainStep(dt); bridgeStep(dt); iceStep(dt); caveStep(dt); }
 // what's coming up, for the HUD
 static bool hazardLine(char* b, int n, bool& alarm) {
-    alarm = false; const Site& a = siteAt(P.pos.z); const Site& s = a.kind && P.pos.z < a.z + (a.kind == H_LAKE ? LAKEF : 6) ? a : siteOf(a.k + 1); if (!s.kind) return false; const float d = s.z - P.pos.z - (s.kind == H_LAKE ? LAKEF : s.kind == H_BRIDGE ? GORGEW : 0); if (d > 190) return false;
+    alarm = false; const Site& a = siteAt(P.pos.z); const Site& s = a.kind && P.pos.z < a.z + (a.kind == H_LAKE ? LAKEF : a.kind == H_CAVE ? CAVEF : 6) ? a : siteOf(a.k + 1); if (!s.kind) return false; const float d = s.z - P.pos.z - (s.kind == H_LAKE ? LAKEF : s.kind == H_BRIDGE ? GORGEW : s.kind == H_CAVE ? CAVEF : 0); if (d > 190) return false;
+    if (s.kind == H_CAVE) { if (d > 0) snprintf(b, n, "ICE CAVE %dm", (int)d); else snprintf(b, n, "ICE CAVE - %dm TO DAYLIGHT", (int)(d + 2 * CAVEF)); return true; }
     if (s.kind == H_BRIDGE) { if (d > 0) snprintf(b, n, "ROTTEN BRIDGE %dm", (int)d); else { snprintf(b, n, "GO!"); alarm = true; } return true; }
     if (s.kind == H_LAKE) { if (d > 0) snprintf(b, n, "FROZEN LAKE %dm", (int)d); else snprintf(b, n, "THIN ICE - KEEP MOVING"); return true; }
     const bool train = TRN.k == s.k && TRN.x > -TRN.v * 8 && TRN.x - trainLen() < s.hw; snprintf(b, n, train ? "TRAIN! CROSSING %dm" : "RAILWAY CROSSING %dm", (int)tmax(0.0f, d)); alarm = train; return true;

@@ -48,7 +48,7 @@ static void envBegin(float t) {
     { const float dim = 1 - tmin(0.9f, 0.85f * g_storm + 0.45f * g_smokeK); g_keyCol = g_keyCol * dim; disc = disc * dim; amb = mix(amb, V(amb.y, amb.y, amb.y) * 1.12f, g_storm * 0.7f); }   // the sun doesn't get through a whiteout, and smoke dulls it
     auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; }; Env& e = g_env;
     put(e.sun, g_sunDir, g_sunEl); put(e.sunCol, disc, au); put(e.key, g_sun, g_storm); put(e.keyCol, g_keyCol, T_CLOUDS); put(e.amb, amb, g_night); put(e.moon, g_moonDir, moonK);
-    put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * g_lamps); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
+    put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * tmax(g_lamps, 0.8f * g_caveK)); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
     g_lights.clear();
 }
 // after drawing: the camera, the lights that matter most from here, and where the sun is on screen for its rays

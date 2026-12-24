@@ -106,7 +106,24 @@ static float landH(float x, float z) {
     if (rocky > 0) zone += rocky * 2.4f * (vn2(x / 18.0f, z / 18.0f, 51) - 0.5f);                                               // broken, lumpy ground
     float rest = valley + bank + roll + wild + mog + zone + kickerAdd(x, z);
     if (site.kind) rest = lerpf(rest, T_ROLL * 0.5f, siteCalm(site, x, z, adx));
+    if (site.kind == H_CAVE) rest += caveLift(site, z, adx);
     return base + rest;
+}
+static float caveY(float z) { return landH(pathX(z), z); }   // the middle of a cave's floor
+static bool caveSolid(const vec3& p) {   // inside its ice: the walls, the roof, a pillar
+    const Site* s = caveIn(p.z); if (!s) return false; const float u = p.x - pathX(p.z), W = caveW(*s, p.z); if (fabsf(u) > W + 6) return false;
+    const float y = p.y - caveY(p.z), H = caveH(*s, p.z); if (y < -2 || y > caveRoof(u, W, H)) return false; if (y > caveCeil(u, W, H)) return true;
+    if (fabsf(p.z - s->z) < 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(*s, i); if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < q.r * q.r) return true; } return false;
+}
+// keeps whoever is at p inside a cave: 1 touched a wall, 2 the ceiling, 4 a pillar. r: how wide they are, tall: how tall, into: how fast
+// they went into it. For the last 45 m before the mouth the way narrows towards it, so nobody arrives beside it or above it
+static int caveHold(vec3& p, vec3& v, float r, float tall, float& into) {
+    into = 0; const Site& s = siteAt(p.z); const float dz = p.z - s.z; if (s.kind != H_CAVE || dz < -CAVEF - 45 || dz > CAVEF) return 0; int hit = 0;
+    const float f = clampf((-CAVEF - dz) / 45, 0, 1), px = pathX(p.z), W = caveW(s, p.z), H = caveH(s, p.z), lim = W - 1.0f - r + 34 * f; float u = p.x - px;
+    if (fabsf(u) > lim) { const float sg = u > 0 ? 1.0f : -1.0f, dp = (pathX(p.z + 0.5f) - pathX(p.z - 0.5f)); const vec3 out = norm(V(-sg, 0, sg * dp)); const float vi = dot(v, out); if (vi < 0) { into = -vi; v = v - out * vi; } u = sg * lim; p.x = px + u; hit |= 1; }
+    const float top = caveY(p.z) + (f > 0 ? H * 0.8f : caveCeil(u, W, H)) - tall + 30 * f; if (p.y > top) { p.y = top; const float vy = -0.44f * tmax(v.z, 0.0f) - 1; if (v.y > vy) { into = tmax(into, v.y - vy); v.y = vy; } hit |= f > 0 ? 0 : 2; }
+    if (fabsf(dz) < 38) for (int i = 0; i < CPILLARS; i++) { const Pillar q = cavePillar(s, i); const float dx = p.x - q.x, dzz = p.z - q.z, d = sqrtf(dx * dx + dzz * dzz), rr = q.r + r; if (d >= rr) continue; const vec3 out = d > 1e-3f ? V(dx / d, 0, dzz / d) : V(1, 0, 0); p.x += out.x * (rr - d + 0.03f); p.z += out.z * (rr - d + 0.03f); const float vi = dot(v, out); if (vi < 0) { into = -vi; v = v - out * vi; } hit |= 4; }
+    return hit;
 }
 static float rawH(float x, float z) { const Site& s = siteAt(z); const float h = landH(x, z); return s.kind == H_BRIDGE ? h - gorgeCut(s, x, z) : h; }
 static float groundH(float x, float z) { const float h = rawH(x, z); float y; return deckAt(x, z, y) && y > h ? y : h; }

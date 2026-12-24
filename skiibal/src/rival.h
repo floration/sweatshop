@@ -72,7 +72,7 @@ static void rivalStep(Enemy& e, float dt) {
     }
     // a trunk stops anybody
     if (e.fallT <= 0) forTrees(e.pos.x, e.pos.z, 2, [&](const Tree& t) { if (e.fallT <= 0 && hypotf(t.x - e.pos.x, t.z - e.pos.z) < t.r + 0.35f && e.pos.y < t.y + t.h * 0.8f) { e.fallT = 1.6f; e.bail = false; e.flipV = e.spinV = 0; e.nFlip = e.nSpin = 0; fellTree(t, vh, false); vh = vh * 0.5f; } });
-    e.pos.x += vh.x * dt; e.pos.z += vh.z * dt; e.vel.x = vh.x; e.vel.z = vh.z; const float h = groundH(e.pos.x, e.pos.z), dhdt = (h - oldH) / dt;
+    e.pos.x += vh.x * dt; e.pos.z += vh.z * dt; caveKeep(e, vh); e.vel.x = vh.x; e.vel.z = vh.z; const float h = groundH(e.pos.x, e.pos.z), dhdt = (h - oldH) / dt;
     if (!e.air) {
         bool off = dhdt < e.dhdt - (GRAV + 6) * dt && sp > 12, pop = e.popT <= 0 && e.fallT <= 0 && sp > 15 && dhdt < 3; const Site& s = siteAt(e.pos.z); if (s.kind == H_BRIDGE && e.pos.z > s.z - GORGEW - 5 && e.pos.z < s.z - GORGEW - 1.5f && !g_brGone.empty() && brGone(s.k)) pop = off = true;
         const bool over = !off && e.fallT <= 0 && sp > 12 && trainAhead(e.pos, sp); if (over) pop = true;   // a train in the way: over it

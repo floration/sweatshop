@@ -48,7 +48,7 @@ struct Patch { vec3 p; float r; };
 static const float PATCHS = 26;
 static bool firePatch(int k, Patch& o) {
     if (HV.kind != EV_FIRE || k < 0) return false; const float z = HV.z + 35 + k * PATCHS; if (z > HV.z1 - 15 || z > HV.z + HV.t * 75) return false;
-    const float x = pathX(z) + (h01((int)z, k, 9093) - 0.5f) * 20; o.p = V(x, groundH(x, z), z); o.r = 1.7f + 1.3f * h01((int)z, k, 9094); return true;
+    if (caveIn(z, 8)) return false; const float x = pathX(z) + (h01((int)z, k, 9093) - 0.5f) * 20; o.p = V(x, groundH(x, z), z); o.r = 1.7f + 1.3f * h01((int)z, k, 9094); return true;
 }
 
 // ---------------------------------------------------------------- starting and stopping
@@ -81,9 +81,11 @@ static void updateEvents(float dt) {
     if (g_attract) return; updateWrecks(dt); float storm = 0, smoke = 0; const float vz = tmax(P.vel.z, 0.0f), prog = runProg(); const bool live = !P.dead && g_state == ST_PLAY;
     if (HV.kind < 0) {
         bool boss = false; for (auto& e : EN) boss |= e.alive && isBoss(e.type);
-        if (live && !boss && T_EVGAP > 0) { g_evT -= dt; if (g_evT <= 0) { static int last = -1; int k = (int)((g_seed >> 4) + g_evN * 2) % EV_COUNT; if (g_evN >= EV_COUNT) do k = rand() % EV_COUNT; while (k == last); if (g_mtn && last != MT.ev && (!g_evN || rnd() < 0.6f)) k = MT.ev;   /* what this mountain is known for */ if (T_EVONLY > 0) k = (int)T_EVONLY - 1; last = k; startEvent(k); } }
+        if (live && !boss && T_EVGAP > 0 && !caveIn(P.pos.z + 30, 40)) { g_evT -= dt; if (g_evT <= 0) { static int last = -1; int k = (int)((g_seed >> 4) + g_evN * 2) % EV_COUNT; if (g_evN >= EV_COUNT) do k = rand() % EV_COUNT; while (k == last); if (g_mtn && last != MT.ev && (!g_evN || rnd() < 0.6f)) k = MT.ev;   /* what this mountain is known for */ if (T_EVONLY > 0) k = (int)T_EVONLY - 1; last = k; startEvent(k); } }
     }
     HV.t += dt; HV.cd -= dt; HV.snd -= dt; HV.hurtCd -= dt;
+    const Site* cave = caveIn(P.pos.z);   // an ice cave is the one place it can't reach you: it goes over the top
+    if (HV.kind == EV_AVAL && cave && live && !HV.caught && P.pos.z > cave->z - CAVEF + 8 && HV.z > cave->z - CAVEF - 14) { g_shake = tmax(g_shake, 1.4f); sfxAt(S_RUMBLE, P.pos + V(0, 12, 0), 1.6f, 45, 0.7f); for (int i = 0; i < 40; i++) part(P.pos + V(rnd(-8, 8), rnd(5, 8), rnd(-2, 22)), V(0, -2, P.vel.z * 0.4f), rnd(0.6f, 1.3f), rnd(0.04f, 0.10f), V(0.80f, 0.93f, 1.0f), 4); endEvent("SAFE UNDER THE ICE", 1500); }
     if (HV.kind == EV_AVAL) {   // it gains on you when you're well ahead, so you always hear it; from close in it's a fair race
         const float gap = P.pos.z - HV.z, base = T_AVALSPD + 4 * prog; const bool done = HV.t > HV.dur;
         const float want = HV.caught ? tmax(38.0f, vz + 14) : done ? 0.0f : gap > 45 ? tmax(base, vz + 6) : base; HV.sp += clampf(want - HV.sp, -12 * dt, 14 * dt); HV.z += HV.sp * dt;
@@ -108,15 +110,16 @@ static void updateEvents(float dt) {
         if (P.pos.z > HV.z1 + 12) endEvent(HV.burned ? "OUT OF THE FIRE" : "NOT EVEN SINGED", HV.burned ? 700 : 1500); else if (HV.t > HV.dur) endEvent(0, 0);
     } else if (HV.kind == EV_METEOR) {
         if (HV.t > HV.dur) { if (METEORS.empty()) endEvent(HV.burned ? "SHOWER OVER" : "NOT A SCRATCH", HV.burned ? 500 : 1100); }
-        else if (HV.cd <= 0 && HV.t > 1.0f) {
+        else if (HV.cd <= 0 && HV.t > 1.0f && !caveIn(P.pos.z + vz * 2.1f, 24)) {
             HV.cd = T_METRATE * rnd(0.6f, 1.4f); Meteor m; m.T = 2.1f; m.t = 0; m.r = rnd(0.7f, 1.7f); const float z = P.pos.z + vz * m.T + rnd(-9, 18); vec3 to = V(pathX(z) + (P.pos.x - pathX(P.pos.z)) * 0.7f + rnd(-10, 10), 0, z);
             if (rnd() < 0.25f && !EN.empty()) { const Enemy& e = EN[rand() % EN.size()]; if (e.type != E_HELI && len(e.pos - P.pos) < 90) to = e.pos + flatv(e.vel) * m.T; }   // some of them have their eye on somebody else
-            to.y = groundH(to.x, to.z); m.to = to; m.from = to + V(rnd(-50, 50), 150, rnd(60, 130)); METEORS.push_back(m); sfxAt(S_FALLING, to + V(0, 4, 0), 0.7f, 35, rnd(0.95f, 1.1f)); }
+            to.y = groundH(to.x, to.z); if (const Site* s = caveIn(to.z)) to.y = tmax(to.y, caveY(to.z) + caveRoof(clampf(to.x - pathX(to.z), -18, 18), caveW(*s, to.z), caveH(*s, to.z))); m.to = to; m.from = to + V(rnd(-50, 50), 150, rnd(60, 130)); METEORS.push_back(m); sfxAt(S_FALLING, to + V(0, 4, 0), 0.7f, 35, rnd(0.95f, 1.1f)); }
     } else if (HV.kind == EV_STORM) {
         storm = HV.t < HV.dur - 2 ? 1.0f : 0.0f; if (!P.ground && !P.dead) P.vel.x += 3.0f * sinf(HV.t * 0.6f) * dt; if (HV.t > HV.dur) endEvent("THROUGH THE WHITEOUT", 700);
     } else if (HV.kind == EV_QUAKE) {
         const float k = smooth(0, 1, HV.t) * (1 - smooth(HV.dur - 1.5f, HV.dur, HV.t)); g_shake = tmax(g_shake, 0.75f * k); if (HV.snd <= 0) { HV.snd = 0.5f; g_au.ui(S_RUMBLE, 0.8f * k + 0.05f, rnd(0.6f, 0.75f)); }
-        if (HV.cd <= 0 && HV.t < HV.dur - 1.5f) { HV.cd = 0.42f; wildFell(P.pos.z + vz * 1.2f, P.pos.z + vz * 1.2f + 60, false); if (++HV.hops % 3 == 0) {
+        if (HV.cd <= 0 && HV.t < HV.dur - 1.5f) { HV.cd = 0.42f; wildFell(P.pos.z + vz * 1.2f, P.pos.z + vz * 1.2f + 60, false); if (cave && HV.hops % 2 == 0) { Hang h; if (hangAt(*cave, rand() % NICICLE, h) && fabsf(h.top.z - P.pos.z) < 60) dropIcicle(h, 0.5f, false); }   // (in a cave it's the ceiling that comes down)
+            if (++HV.hops % 3 == 0 && !caveIn(P.pos.z + vz * 2, 20)) {
             Roller r = {}; r.t = 0; r.r = rnd(0.9f, 1.7f); r.seed = (u32)rand() | 1u; const float T = rnd(1.7f, 2.6f), s = rnd() < 0.5f ? -1.0f : 1.0f, z = P.pos.z + vz * T + rnd(-3, 5), x0 = pathX(z) + 27 * s, x1 = P.pos.x - pathX(P.pos.z) + pathX(z) + rnd(-5, 5); r.v = V((x1 - x0) / T, 0, 2.5f); r.p = V(x0, 0, z - 2.5f * T); ROLLERS.push_back(r); } }
         if (HV.t > HV.dur) endEvent("STILL STANDING", 800);
     }
