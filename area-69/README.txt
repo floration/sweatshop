@@ -89,7 +89,8 @@ BUILDING
 
 FONTS
   Everything on a display is in Samsung CRT TV (extremely close to) 3x by Aximen, free to use. It is drawn dot for dot;
-  assets/crt.ttf.z is the font file packed by tools/font.py.
+  assets/crt.ttf.z is the font file packed by tools/font.py. It dims a little on the scanlines and has a phosphor glow:
+  SCAN_DIM, HALO_NEAR and HALO_FAR in src/canvas.h.
   The buttons, the plates and the whole card game are in 256 Bytes by Ray Larabie (Typodermic), CC0.
   Letters are drawn on their own layer: at twice the resolution of the picture in
   the app, and at 1920 x 1080 in the dates, see src/canvas.h.

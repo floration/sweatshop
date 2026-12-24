@@ -87,10 +87,22 @@ static Pic shrink(const Pic& s, int sx, int sy, int sw, int sh, int w, int h) {
 // ---------------------------------------------------------------- letters, on the text layer
 // Two faces: 256 Bytes with smooth edges for titles, cards and what is printed on the metal, and a TV font for everything on a display.
 // The TV font is made of dots 1/32 em wide and 3/32 tall, so it is drawn at 32 pixels and whole multiples, dot for dot.
-struct Glyph { int w = 0, h = 0, ox = 0, oy = 0, adv = 0; std::vector<u8> a; };
+struct Glyph { int w = 0, h = 0, ox = 0, oy = 0, adv = 0; std::vector<u8> a; int pad = 0; std::vector<u8> halo; };      // halo: the letter blurred, pad pixels bigger on every side
 enum { BYTES, TV };
 static struct Face { bool ok = false; Glyph g[4][95]; } FT[2];      // sizes 1 to 4
 static int TYPE = BYTES;      // the face text() writes in
+static const int SCAN_DIM = 212;      // TV letters on the dark rows of a display, of 256
+static const float HALO_NEAR = .42f, HALO_FAR = .60f;      // phosphor glow of TV letters: a tight one and a wide one
+static void makeHalo(Glyph& g, int k) {
+  const int P = g.pad = 9 + 3 * k, W = g.w + 2 * P, H = g.h + 2 * P; std::vector<float> sum(W * H), a(W * H), b(W * H);
+  for (int pass = 0; pass < 2; pass++) {
+    const float s = (pass ? 3.4f : 1.2f) * (1 + .35f * k), gain = pass ? HALO_FAR : HALO_NEAR; std::vector<float> f(P + 1); float t = 0; for (int i = 0; i <= P; i++) { f[i] = expf(-i * i / (2 * s * s)); t += i ? 2 * f[i] : f[i]; } for (auto& v : f) v /= t;
+    std::fill(a.begin(), a.end(), 0.f); for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) a[(y + P) * W + x + P] = g.a[y * g.w + x];
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float v = 0; for (int i = -P; i <= P; i++) if (x + i >= 0 && x + i < W) v += a[y * W + x + i] * f[abs(i)]; b[y * W + x] = v; }
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float v = 0; for (int i = -P; i <= P; i++) if (y + i >= 0 && y + i < H) v += b[(y + i) * W + x] * f[abs(i)]; sum[y * W + x] += v * gain; }
+  }
+  g.halo.resize(W * H); for (int i = 0; i < W * H; i++) g.halo[i] = (u8)std::min(255.f, sum[i] + .5f);
+}
 #ifdef A69_BIG
 static const int EM = 23;
 #else
@@ -110,6 +122,7 @@ static void loadFont(int which = BYTES) {
       Glyph& g = F.g[k][c]; GLYPHMETRICS m = {}; DWORD n = GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, 0, 0, &one); if (n == GDI_ERROR) { F.ok = false; continue; } g.adv = m.gmCellIncX; if (!n || !c) continue;
       std::vector<u8> b(n); GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, n, b.data(), &one); g.w = m.gmBlackBoxX; g.h = m.gmBlackBoxY; g.ox = m.gmptGlyphOrigin.x; g.oy = m.gmptGlyphOrigin.y; g.a.resize(g.w * g.h); int row = (g.w + 3) & ~3;
       for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) if ((size_t)(y * row + x) < b.size()) g.a[y * g.w + x] = (u8)(255 * powf(std::min<int>(b[y * row + x], 64) / 64.f, .8f) + .5f);
+      if (which == TV) makeHalo(g, k);
     }
     SelectObject(dc, of); DeleteObject(f);
   }
@@ -121,8 +134,13 @@ static int text(int x, int y, const char* s, u32 c, int glow = 0, int k = 1, int
   k = std::max(1, std::min(k, 4)); int X = x * TS, base = y * TS + baseOf(k); u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255; if (TYPE == TV) { u32 m = std::max(1u, std::max(cr, std::max(cg, cb))), to = std::min(255u, m * 21 / 16); cr = cr * to / m; cg = cg * to / m; cb = cb * to / m; }      // its strokes are hair thin, so they burn a bit brighter, in the same hue
   for (; *s; s++) {
     if (*s < 32 || *s > 126) continue; const Glyph& g = FT[TYPE].g[k - 1][*s - 32];
-    for (int j = 0; j < g.h; j++) { int py = base - g.oy + j; if (py < CL.y0 * TS || py >= CL.y1 * TS) continue; TROW[py / TS] = 1;
-      for (int i = 0; i < g.w; i++) { int px = X + g.ox + i; if (px < CL.x0 * TS || px >= CL.x1 * TS) continue; u32 v = g.a[j * g.w + i]; if (!v) continue; v = (v + (v >> 7)) * a >> 8; u32& t = TXT[py * WW * TS + px]; t = fadeT(t, 256 - v) + ((v * 255 >> 8) << 24 | (cr * v >> 8) << 16 | (cg * v >> 8) << 8 | cb * v >> 8);
+    if (!g.halo.empty()) {      // light only: it is added to what is there and covers nothing
+      const int P = g.pad, W = g.w + 2 * P, H = g.h + 2 * P, x0 = X + g.ox - P, y0 = base - g.oy - P, i0 = std::max(0, CL.x0 * TS - x0), i1 = std::min(W, CL.x1 * TS - x0);
+      for (int j = std::max(0, CL.y0 * TS - y0); j < std::min(H, CL.y1 * TS - y0); j++) { int py = y0 + j; TROW[py / TS] = 1; u32 dim = (py / TS & 1 ? SCAN_DIM : 256) * a >> 8; const u8* h = &g.halo[j * W]; u32* t = TXT + py * WW * TS + x0;
+        for (int i = i0; i < i1; i++) { u32 v = h[i] * dim >> 8; if (!v) continue; u32 o = t[i], r = (o >> 16 & 255) + (cr * v >> 8), q = (o >> 8 & 255) + (cg * v >> 8), b = (o & 255) + (cb * v >> 8); t[i] = (o & 0xFF000000) | std::min(r, 255u) << 16 | std::min(q, 255u) << 8 | std::min(b, 255u); } }
+    }
+    for (int j = 0; j < g.h; j++) { int py = base - g.oy + j; if (py < CL.y0 * TS || py >= CL.y1 * TS) continue; TROW[py / TS] = 1; const u32 lit = TYPE == TV && (py / TS & 1) ? SCAN_DIM : 256;      // the dark rows of scan()
+      for (int i = 0; i < g.w; i++) { int px = X + g.ox + i; if (px < CL.x0 * TS || px >= CL.x1 * TS) continue; u32 v = g.a[j * g.w + i]; if (!v) continue; v = (v + (v >> 7)) * a >> 8; u32& t = TXT[py * WW * TS + px]; t = fadeT(t, 256 - v) + ((v * 255 >> 8) << 24 | (cr * v * lit >> 16) << 16 | (cg * v * lit >> 16) << 8 | cb * v * lit >> 16);
         u32& p = PX[(py / TS) * WW + px / TS]; u32 gl = glow * v >> 8; if (gl > p >> 24) p = (p & 0xFFFFFF) | gl << 24; } }
     X += g.adv;
   }
