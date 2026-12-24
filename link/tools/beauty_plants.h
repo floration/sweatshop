@@ -25,6 +25,14 @@
         else if (!wet && seed / 7 % 3 == 0) stamp(O, { ".###..", "#322#.", "#2211#", ".####." }, seed / 3 % 2 ? x + 12 : x - 3, y + 12);
     }
 
+    // one stone of a wall, w x h from its middle: seven straight sides, light above, dark below, like those in the wall behind it
+    void boulder(float cx, float cy, float w, float h, Rng& r) {
+        float a[7], cut[7], t0 = r.in(0, .9f); for (int i = 0; i < 7; i++) { a[i] = t0 + i * .8976f + r.in(-.16f, .16f); cut[i] = r.in(.86f, 1); }
+        for (int y = (int)(cy - h) - 1; y <= (int)(cy + h) + 1; y++) for (int x = (int)(cx - w) - 1; x <= (int)(cx + w) + 1; x++) {
+            float m = 9, nx = 0, ny = 0; for (int i = 0; i < 7; i++) { float c = cosf(a[i]), s = sinf(a[i]), e = (cut[i] - ((x - cx) / w * c + (y - cy) / h * s)) / sqrtf(c * c / (w * w) + s * s / (h * h)); if (e < m) { m = e; nx = c; ny = s; } }
+            if (m < 0) continue; float face = -(nx * .45f + ny * .9f); O.set(x, y, m < 1 ? K : face > .3f && m < 2.1f ? B3 : face < -.25f && m < 3.3f ? B1 : B2); }
+    }
+
     // ---- leaves: a crown is a handful of round bunches, each with its light, its body and its shadow ----
     struct Lobe { int x, y, r; };
     // tone 2 in the light, 1 between, 0 in the shade
@@ -68,10 +76,10 @@
         inked(O, t);
     }
     void palm(int x, int y, u32 seed) {
-        Rng r(seed); int side = r.n(2) ? 1 : -1, lean = 2 + r.n(4), by = y + 29, ty = y + 8 + r.n(3), h = by - ty; auto tx = [&](int j) { float k = j / (float)h; return x + 15 - side * 2 + (int)roundf(side * lean * k * k); };
+        Rng r(seed); int side = r.n(2) ? 1 : -1, lean = 2 + r.n(4), by = y + 29, ty = y + 9 + r.n(3), h = by - ty; auto tx = [&](int j) { float k = j / (float)h; return x + 15 - side * 2 + (int)roundf(side * lean * k * k); };
         for (int j = 0; j <= h; j++) { int w = j < 2 ? 5 : 4, X = tx(j) - (j < 2); O.set(X - 1, by - j, K); O.set(X + w, by - j, K); for (int i = 0; i < w; i++) O.set(X + i, by - j, j % 4 == 0 || i == w - 1 ? B1 : B2); }
         int cx = tx(h) + 1, cy = ty; float v = r.in(-.12f, .12f), l0 = (float)r.n(3);
-        frond(cx, cy, -2.2f + v, 13, .25f, true); frond(cx, cy, -.95f + v, 13, .25f, true); frond(cx, cy + 1, 3.4f + v, 13 + l0 / 2, .55f, false); frond(cx, cy + 1, -.25f + v, 15 - l0 / 2, .55f, false); frond(cx, cy + 2, 2.55f + v, 11, .42f, false); frond(cx, cy + 2, .6f + v, 11, .42f, false);
+        frond(cx, cy, -2.35f + v, 11, .3f, true); frond(cx, cy, -.8f + v, 11, .3f, true); frond(cx, cy + 1, 3.4f + v, 13 + l0 / 2, .55f, false); frond(cx, cy + 1, -.25f + v, 15 - l0 / 2, .55f, false); frond(cx, cy + 2, 2.55f + v, 11, .42f, false); frond(cx, cy + 2, .6f + v, 11, .42f, false);
         stamp(O, seed % 2 ? Art{ ".##.##.", "#32#32#", "#21#21#", ".##.##." } : Art{ "..##...", ".#32##.", ".#21#2#", "..####." }, cx - 3, cy);
         stamp(O, seed % 3 ? Art{ "...#.......#...", ".##h#..##.#h##.", "#hmm##hh##hmmd#", ".#dmm#mmm#mmd#.", "..#dmmmdmmmd#..", "...#########..." } : Art{ "..#....#....##.", ".#h#..#h#..#h#.", ".#mh##hm#.#hm#.", "..#dm#mm##mmd#.", "...#dmmdmmdd#..", "....########..." }, tx(0) - 6, by - 4);
     }
