@@ -130,6 +130,11 @@ const TAB_GROUPS = { vial: 'food', food: 'food', spice: 'food', scroll: 'food', 
 const TAB_ITEMS = { batt: 'food', pebb: 'food', duck: 'food', dice: 'food', soup: 'food', sock: 'odd', sok2: 'odd', rcpt: 'odd', key: 'odd', marb: 'odd', tape: 'odd', disc: 'odd', eye: 'odd', trop: 'odd', crwn: 'odd', gnut: 'odd' };
 const tabOf = it => it.t === 'g' ? 'gear' : it.t === 'o' ? 'food' : (it.id.startsWith('l_') ? TAB_GROUPS[it.id.split('_')[1]] : TAB_ITEMS[it.id]) || 'mats';
 
+// What is behind an item in the bag and the slots: [its glow under the mouse, the color that is always there]. Gear has the colors of
+// its rarity, consumables are white and only while the mouse is on them, everything else that fills one cell is blue.
+const BLUE_BACK = ['#5279af', '#26335e'], WHITE_BACK = ['#edf5f4', 'transparent'];
+const backOf = it => tabOf(it) === 'food' ? WHITE_BACK : it.t !== 'g' && sizeOf(it).join() === '1,1' ? BLUE_BACK : [colorOf(it), RARITY[rarOf(it)].back];
+
 // Items out of a save file: anything odd is thrown away.
 function cleanItem(o) {
   if (!o || typeof o !== 'object') return null;

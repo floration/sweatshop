@@ -110,7 +110,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 /* right: gear on top, bag below */
 #doll { position: relative; width: calc(var(--u) * 10); height: calc(var(--u) * 6); margin: 30px 0 13px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
-.slot::before { content: ''; position: absolute; inset: 0; background: var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
+.slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -4px; border: 5px solid; border-image: var(--slot) 5 repeat; pointer-events: none; }
 .slot.fits::after { border-image: var(--slimhot) 10 / 10px repeat; }
 #doll.moving { outline: 1px dashed #765d5f; outline-offset: 7px; }      /* the dev panel's Slots tab */
@@ -136,7 +136,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--stone) 0 0 / calc(var(--c) * 8); image-rendering: pixelated; }
 :root { --stone: var(--t_bag16); --pic1: 1; }      /* the stone of the cells and how big the art in them is drawn, for the bag and for the dev panel */
 @media (min-width: 1700px) and (min-height: 900px) { :root { --stone: var(--t_bag20); } }
-#bag .it { position: absolute; pointer-events: none; }      /* no color behind it until the mouse is over it, see .hov. The same goes for the slots */
+#bag .it { position: absolute; pointer-events: none; background: radial-gradient(farthest-corner, var(--rb), transparent 130%); box-shadow: inset 0 0 0 1px var(--rb); }      /* --rb: see backOf in gear.js */
 #bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag .it em { position: absolute; left: 2px; top: 1px; font-size: calc(16px * var(--k)); line-height: 12px; font-style: normal; text-shadow: 1px 0 #000000, -1px 0 #000000, 0 1px #000000, 0 -1px #000000, 1px 1px #000000; }
 #ghost { position: absolute; pointer-events: none; }
@@ -261,7 +261,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
    .mark::before is under the picture, .mark::after over it. --own: the marker's own color, --hs strength, --hv speed, all from the Hover tab. */
 @property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .hov { --hc: var(--own, #d3b56a); }
-[data-hcolor=rarity] .hov { --hc: var(--rc); }      /* the color of the item's name */
+[data-hcolor=rarity] .hov { --hc: var(--rc); }      /* the item's own color, see backOf in gear.js */
 [data-hcolor=own] .hov { --core: #dcd483; }      /* the torch burns yellow in the middle, but only in its own color */
 [data-hcolor=gold] .hov { --hc: #d3b56a; }
 [data-hcolor=bone] .hov { --hc: #cbad91; }
@@ -3818,7 +3818,7 @@ drawNotes();      // all tabs but UI are there now
 
 // Everything you can find, build and brag about.
 // Colors: only ones from tools/palette.txt. The build stops on any other.
-const RARITY = [   // back: the glow under it on the ground and at the top of its description
+const RARITY = [   // back: what is behind it in the bag, under it on the ground and at the top of its description
   { name: 'junk',      color: '#af9280', back: '#382a21', weight: 58 },
   { name: 'decent',    color: '#8ab350', back: '#164619', weight: 26 },
   { name: 'rare',      color: '#7cb6cb', back: '#0d3c42', weight: 11 },
@@ -4072,6 +4072,11 @@ const TABS = [['gear', 'Equipment', 'tabgear'], ['mats', 'Materials', 'tabmats']
 const TAB_GROUPS = { vial: 'food', food: 'food', spice: 'food', scroll: 'food', card: 'odd', book: 'odd', cube: 'odd', doll: 'odd', coin: 'odd' };
 const TAB_ITEMS = { batt: 'food', pebb: 'food', duck: 'food', dice: 'food', soup: 'food', sock: 'odd', sok2: 'odd', rcpt: 'odd', key: 'odd', marb: 'odd', tape: 'odd', disc: 'odd', eye: 'odd', trop: 'odd', crwn: 'odd', gnut: 'odd' };
 const tabOf = it => it.t === 'g' ? 'gear' : it.t === 'o' ? 'food' : (it.id.startsWith('l_') ? TAB_GROUPS[it.id.split('_')[1]] : TAB_ITEMS[it.id]) || 'mats';
+
+// What is behind an item in the bag and the slots: [its glow under the mouse, the color that is always there]. Gear has the colors of
+// its rarity, consumables are white and only while the mouse is on them, everything else that fills one cell is blue.
+const BLUE_BACK = ['#5279af', '#26335e'], WHITE_BACK = ['#edf5f4', 'transparent'];
+const backOf = it => tabOf(it) === 'food' ? WHITE_BACK : it.t !== 'g' && sizeOf(it).join() === '1,1' ? BLUE_BACK : [colorOf(it), RARITY[rarOf(it)].back];
 
 // Items out of a save file: anything odd is thrown away.
 function cleanItem(o) {
@@ -5376,15 +5381,15 @@ $('tabs').onclick = e => {
 
 function showBag() {
   bagDirty = false;
-  const rc = it => RARITY[rarOf(it)].color;
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.bag === S.tab);
   $('bag').innerHTML = onTab().map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
-    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
+    return `<div class="it" style="--rb:${backOf(it)[1]};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
     d.innerHTML = (it ? `<img src="${artOf(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
+    d.style.setProperty('--rb', it ? backOf(it)[1] : 'transparent');
     d.classList.toggle('fits', !!held && goesIn(held, s));
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
@@ -5409,7 +5414,7 @@ function tipBody(it, worn, keys) {
 let hov = null;
 function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 ? 0.75 : 1;
-  el.classList.add('hov'); el.style.setProperty('--rc', colorOf(it));
+  el.classList.add('hov'); el.style.setProperty('--rc', backOf(it)[0]);
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
   if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);

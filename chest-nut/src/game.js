@@ -1137,15 +1137,15 @@ $('tabs').onclick = e => {
 
 function showBag() {
   bagDirty = false;
-  const rc = it => RARITY[rarOf(it)].color;
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.bag === S.tab);
   $('bag').innerHTML = onTab().map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
-    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
+    return `<div class="it" style="--rb:${backOf(it)[1]};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
     d.innerHTML = (it ? `<img src="${artOf(it).url}" alt="${nameOf(it)}">` : '') + `<span>${SLOTS[s][0]}</span>`;
+    d.style.setProperty('--rb', it ? backOf(it)[1] : 'transparent');
     d.classList.toggle('fits', !!held && goesIn(held, s));
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
@@ -1170,7 +1170,7 @@ function tipBody(it, worn, keys) {
 let hov = null;
 function dressHover(el, it) {                           // what the markers need to know about an item
   const im = artOf(it).img, shrunk = cell === 24 ? 0.75 : 1;
-  el.classList.add('hov'); el.style.setProperty('--rc', colorOf(it));
+  el.classList.add('hov'); el.style.setProperty('--rc', backOf(it)[0]);
   el.style.setProperty('--pic', `url(${artOf(it).url})`); el.style.setProperty('--picw', im.width * shrunk + 'px');
   if (el.offsetWidth) el.style.setProperty('--ring', Math.round(Math.min(el.offsetWidth, el.offsetHeight) * 1.2) + 'px');
   const m = document.createElement('i'); m.className = 'mark'; el.prepend(m);

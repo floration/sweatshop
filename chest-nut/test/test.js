@@ -59,6 +59,7 @@ ready.then(async ok => {
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), of = pickable.map(fromPick).filter(it => tabOf(it) === scene.slice(3));
     dress(); if (scene === 'baggear') ['ring1', 'ring4', 'ring6', 'ring9'].forEach((s, i) => { S.gear[s] = of.filter(it => it.id.startsWith('l_amulet_'))[i * 5]; }); stuff(); for (let i = 0; i < 46; i++) stow(S.bag, of[Math.floor(i * of.length / 46)]); for (const it of S.bag) artOf(it);
     await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait); openTab(scene.slice(3)); showBag();
+    if (scene !== 'baggear') { const r = $('bag').getBoundingClientRect(); $('bag').dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 3.5 * cell, clientY: r.top + 1.5 * cell, bubbles: true })); }
   }
   if (scene === 'order') {                            // the loot without its labels, some of it around the crates
     S.wait = 539; for (let i = 0; i < 45; i++) { popAny(); step(1); } step(80);
@@ -543,12 +544,15 @@ ready.then(async ok => {
       { const b = all.find(b => b.dataset.look === 'torch'), s = getComputedStyle(b.querySelector('.mark'), '::before'); check(`starts with torchlight, smooth and dim (${s.opacity})`, HOVER_START.look === 'torch' && s.maskImage === 'none' && +s.opacity < HV.strength * 0.8); }
       {
         const el = document.createElement('div'), glow = it => { el.className = ''; el.replaceChildren(); dressHover(el, it); const s = getComputedStyle(el.querySelector('.mark'), '::before').boxShadow; return s; }, was = HV.look; setHover({ look: 'torch' }); $('right').append(el);
-        const all = [...RARITY.map((_, r) => ({ t: 'g', id: 'cone', n: 1, r, a: [] })), { t: 'o', id: ORBS[0].id, n: 1 }], rgb = c => `rgb(${[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ')})`, bad = all.filter(it => !glow(it).startsWith(rgb(colorOf(it))));
-        el.remove(); setHover({ look: was }); check('items glow in the color of their name' + (bad.length ? ': not ' + bad.map(colorOf) : ''), HOVER_START.color === 'rarity' && !bad.length);
+        const all = [...RARITY.map((_, r) => ({ t: 'g', id: 'cone', n: 1, r, a: [] })), { t: 'o', id: ORBS[0].id, n: 1 }], rgb = c => `rgb(${[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ')})`, bad = all.filter(it => !glow(it).startsWith(rgb(it.t === 'o' ? '#edf5f4' : colorOf(it))));
+        el.remove(); setHover({ look: was }); check('gear glows in the color of its name, consumables white' + (bad.length ? ': not ' + bad.map(colorOf) : ''), HOVER_START.color === 'rarity' && !bad.length);
       }
       {
-        const gear = S.gear, bag = S.bag, looks = r => { S.gear = { head: { t: 'g', id: 'cone', n: 1, r, a: [] } }; S.bag = []; stow(S.bag, { t: 'g', id: 'cone', n: 1, r, a: [], s: 0, l: 1 }); openTab('gear'); showBag(); return [getComputedStyle(slotEls.head, '::before'), getComputedStyle($('bag').querySelector('.it'))].map(s => s.backgroundImage.length + s.backgroundColor + s.boxShadow).join(); };
-        check('no item color behind anything until the mouse is over it', new Set(RARITY.map((_, r) => looks(r))).size === 1); S.gear = gear; S.bag = bag; showBag();
+        const gear = S.gear, bag = S.bag, look = it => { S.gear = { head: { t: 'g', id: 'cone', n: 1, r: 2, a: [] } }; S.bag = []; stow(S.bag, it); openTab(tabOf(it)); showBag(); return $('bag').querySelector('.it').style.getPropertyValue('--rb'); };
+        const hats = RARITY.map((r, i) => look({ t: 'g', id: 'cone', n: 1, r: i, a: [], s: 0, l: 1 }) === r.back), slot = slotEls.head.style.getPropertyValue('--rb') === RARITY[2].back, small = pickable.map(fromPick).filter(it => it.t === 'm' && sizeOf(it).join() === '1,1');
+        const food = small.filter(it => tabOf(it) === 'food').concat({ t: 'o', id: ORBS[0].id, n: 1 }), rest = small.filter(it => tabOf(it) !== 'food');
+        check(`gear has its color behind it, ${rest.length} small things are blue, ${food.length} consumables have nothing`, slot && hats.every(v => v) && rest.length > 100 && food.length > 20 && rest.every(it => backOf(it)[1] === '#26335e') && food.every(it => backOf(it)[1] === 'transparent') && look(rest[0]) === '#26335e' && look(food[0]) === 'transparent');
+        S.gear = gear; S.bag = bag; openTab('gear'); showBag();
       }
       all[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); check('right click puts the marker back', HV.look === HOVER_START.look && JSON.parse(localStorage.getItem(HOVER_KEY)).look === HV.look); devGo('fonts');
     }
