@@ -119,9 +119,23 @@ default and may have any color or texture. [?] What each does to you, a case and
 Liquids lie one tile deep in the rock. Whatever is pushed onto one goes in. Losing a package always resets the level.
 Walking sticks cross all three liquids and goo, but not spikes.
 
-Others to think about [?]: **belt** (moves what's on it one tile per time step), **spring** (throws what lands on it straight up),
-**turner** (turns what's on it a quarter), **sunlit** (burns you but not cargo, gone in the shade), **glass** (regular ground that
-lets light through).
+- **Belt** (probably yes) - moves what's on it one tile per time step, the way its arrows point.
+
+Not grounds [yes], but still in the game some other way [?]:
+
+- **Sunlight** is light, not ground. It falls from one side on everything, burns you, and stops at whatever is in the way.
+- **Turner** is a machine, like eyes and plates: a turntable set in the rock, worked by a switch, that turns what stands on it a quarter.
+
+### Edges: things between two tiles
+
+Railings are usbTypeF's idea, not final. They fit rule 1: everything still fills a tile and moves tile by tile, a railing only sits on the
+line where two tiles meet. [?] If it's in, rule 1 becomes "Everything is a tile on a 3D grid, or sits on the line between two tiles."
+
+- **Railing** - nothing on the ground crosses that line: not you, not cargo, not something sliding. It's low, so light passes over it,
+  and so does whatever rides on top of a case, and you on walking sticks.
+- On the rim of a rock it closes that edge: no going round it, and nothing slides off there.
+- [?] The same family: **gate** (a railing a switch opens), **one-way flap** (lets things through in one direction).
+- [?] A case can have a railing on one edge of a face. It turns with the case.
 
 ### The blocks [?]
 
