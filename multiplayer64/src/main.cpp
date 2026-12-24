@@ -651,7 +651,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 static float pz; pz = damp(pz, !spectating && me.aiming ? 1.0f : 0.0f, 14, dt); float zm = 1 - .18f * pz; buildView(F.view[0], cam, yaw, pit, roll, tx * zm, ty * zm, false); F.view[1] = F.view[0]; F.flash = 0; for (size_t i = 0; i < G.flashes.size(); i++) { float d = len(G.dlt(G.flashes[i].p, cam)); if (d < 3) F.flash = tmax(F.flash, expf(-G.flashes[i].age * 35)); }
                 if (!spectating && me.scoped && g_scopeF > .7f) { F.scope = true; F.scopeX = R.W * (cfg.scopeSide ? .73f : .5f); F.scopeY = R.H * (cfg.scopeSide ? .47f : .5f); sct = R.SR * ty / (R.H * .5f) / g_zoom; vec3 sw = G.autoplay ? V(0, 0, 0) : G.swayOf(me); buildView(F.view[1], G.eye(me), me.yaw + sw.x, me.pitch + sw.y, 0, sct, sct, true); F.snow = tmax(0.0f, 1 - g_scopeF) * 1.5f; }
                 if (md == MODE_FIST) F.view[0].cam.y = F.view[1].cam.y = tmax(F.view[0].cam.y, .25f);   /* never look from under the acid */
-                bool eyes = spectating && g_spec >= 0 && g_specFps; g_hideWho = eyes ? g_spec : -1; g_handWho = eyes ? g_spec : G.me;
+                bool eyes = spectating && g_spec >= 0 && g_specFps; g_hideWho = eyes ? g_spec : -1; g_handWho = eyes ? g_spec : G.me; g_shotsOf = spectating ? g_spec : G.me;
                 S.world(F, G, !spectating || eyes, sct); if (me.alive) S.hands(F, me, cam, g_bobT, g_bobA, g_lagY, g_lagP, g_scopeF, cfg.scopeSide != 0); else if (eyes) S.hands(F, G.pl[g_spec], cam, 0, 0, 0, 0, 0, cfg.scopeSide != 0);
             }
             g_black = tmax(0.0f, g_black - dt * 1.4f); F.black = tmax(F.black, g_black); if (dying) F.black = tmax(F.black, smooth(DEATHCAM - .6f, DEATHCAM, me.deadT));   // the death cam fades out, then spectating fades in

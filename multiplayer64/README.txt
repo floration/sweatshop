@@ -96,12 +96,11 @@ PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under
 PANOPTIK  A bullet hell in a huge white room: clean panel floor, white fog, and a ring of laser cages with one
          player in each, only the neon edges showing, so everybody can watch everybody. No weapons. Shots come in
          off the walls of your cage, each marked by a short telegraph, and one touch kills. A cage's shots never
-         leave it. A dead player's cage goes grey. The colours:
-           red     fired straight at you
-           orange  fired ahead of you, where you're running
-           blue    fired at you, but the aim freezes a moment before the shot
-           pink    the patterns: curtains with a gap, low lines to jump, fans, combs, a sweeping hose,
-                   spirals, closing rings and pinwheels
+         leave it, and you only see your own (or those of whoever you're watching once you're dead).
+         A dead player's cage goes grey. Every ball is red. Some are aimed, and show a thin line first: straight
+         at you, ahead of you where you're running, or at you with the aim freezing a moment before the shot
+         (the line goes solid, with a pip). The rest come in patterns: curtains with a gap, low lines to jump,
+         fans, combs, a sweeping hose, spirals, closing rings and pinwheels.
          Everybody gets the same patterns at the same moment (only the aimed shots differ, since they aim at
          you), and it keeps getting faster and thicker until nobody can dodge it. Last one alive wins.
 

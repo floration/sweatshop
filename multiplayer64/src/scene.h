@@ -8,7 +8,8 @@ static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eye
 static float g_ropeGap = .05f;   // metres between the rope's beads (settings)
 static void scaleXf(Xf& m, float s) { m.x = m.x * s; m.y = m.y * s; m.z = m.z * s; }
 // Where something is from the eye, as the picture sees it: the ski run tilted back down the hill, the potark cube's nearest copy.
-static int g_hideWho = -1;   // the body the camera is inside (spectating through someone's eyes); -1: your own
+static int g_shotsOf = -1;   // panoptik: the one player whose shots are drawn (you, or whoever you're watching)
+static int g_hideWho = -1;  // the body the camera is inside (spectating through someone's eyes); -1: your own
 static float g_tilt = 0, g_cubeL = 0; static bool g_billTrees = false; static float g_fogStart = 0;
 static vec3 g_copyOff = { 0, 0, 0 };   // potark: which copy of the cube is being drawn
 static bool g_gl = false;              // towers: everybody carries the grenade launcher
@@ -248,7 +249,6 @@ struct Scene {
     // PANOPTIK: the cages (nothing but their twelve neon edges), the shots, their telegraphs and aim lines. The room is white, so everything
     // that glows is painted in its own solid colour with a soft stain of it around, not added to the light: adding to white shows nothing
     static vec3 neonCol(int i) { static const vec3 C[8] = { { 1, .04f, .10f }, { 0, .78f, .70f }, { .05f, .80f, .12f }, { 1, .05f, .80f }, { 1, .72f, 0 }, { .05f, .25f, 1 }, { 1, .42f, 0 }, { .50f, .06f, 1 } }; return C[i & 7]; }
-    static vec3 shotCol(int aim) { static const vec3 C[4] = { { .92f, .03f, .42f }, { 1, .06f, .04f }, { 1, .45f, 0 }, { .03f, .30f, 1 } }; return C[aim & 3]; }   // pattern pink, straight at you red, ahead of you orange, frozen aim blue
     void neon(FrameDesc& f, const ViewDesc& v, vec3 a, vec3 b, vec3 col, float al, float w, float halo) {
         const int N = 8; vec3 hot = mix(col, V(1, 1, 1), .72f * tmin(1.0f, halo * 2)); for (int s = 0; s < N; s++) {
             vec3 p = mix(a, b, s / (float)N), q = mix(a, b, (s + 1) / (float)N); float dp = len(p), dq = len(q); if (dp > g_far * 1.2f || (dot(p, v.f) < 0 && dot(q, v.f) < 0)) continue;
@@ -269,10 +269,13 @@ struct Scene {
             if (on) { vec3 m = vrel(g.cageOut(k, V(0, 0, 0)), cam); if (len(m) < g_far) for (int e = 0; e < 4; e++) {   // the bottom tubes light the floor either side of them
                 static const int E[4][2] = { { 0, 1 }, { 1, 5 }, { 5, 4 }, { 4, 0 } }; vec3 a = c[E[e][0]], b = c[E[e][1]], o = norm(cross(V(0, 1, 0), b - a)) * .75f; float aa = .20f * fogCpu(v, len((a + b) * .5f), 1.2f); a.y = b.y = -cam.y + .01f;
                 for (int s = -1; s <= 1; s += 2) { vec3 oo = o * (float)s, cc = col * aa; tri(f.fx[0], a, b, b + oo, cc, cc, V(0, 0, 0), aa, aa, 0); tri(f.fx[0], a, b + oo, a + oo, cc, V(0, 0, 0), V(0, 0, 0), aa, 0, 0); } } }
-            if (who < 0) continue; const std::vector<Game::CShot>& L = g.cshots[who]; float T0 = g.cageT;
-            for (size_t j = 0; j < L.size(); j++) {
-                const Game::CShot& s = L[j]; if (T0 < s.t0 - s.warn) continue; vec3 lp = Game::shotAt(s, T0), wp = g.cageOut(k, lp), r = vrel(wp, cam); float d = len(r); if (d > g_far || d < .12f) continue;
-                vec3 sc = shotCol(s.aim); float e = fogCpu(v, d, 1.4f), px = d * v.ty / (H_ * .5f), R = tmax(s.r, px * 1.3f);
+        }
+        if (g_shotsOf >= 0 && g_shotsOf < MAXP) {   // the balls, after every cage and far to near, so nothing behind one is painted over it. Only yours: nobody sees anyone else's
+            int k = g.cageOf[g_shotsOf]; const std::vector<Game::CShot>& L = g.cshots[g_shotsOf]; float T0 = g.cageT;
+            static std::vector<std::pair<float, int>> ord; ord.clear(); for (size_t j = 0; j < L.size(); j++) ord.push_back(std::make_pair(-len(vrel(g.cageOut(k, Game::shotAt(L[j], T0)), cam)), (int)j)); std::sort(ord.begin(), ord.end());
+            for (size_t j = 0; j < ord.size(); j++) {
+                const Game::CShot& s = L[ord[j].second]; if (T0 < s.t0 - s.warn) continue; vec3 lp = Game::shotAt(s, T0), wp = g.cageOut(k, lp), r = vrel(wp, cam); float d = len(r); if (d > g_far || d < .12f) continue;
+                const vec3 sc = V(1, .05f, .04f); float e = fogCpu(v, d, 1.4f), px = d * v.ty / (H_ * .5f), R = tmax(s.r, px * 1.3f);
                 if (s.out >= 0) { float q = 1 - clampf((T0 - s.out) / .16f, 0, 1); disc(f.fx[0], v, r, s.r + (1 - q) * .45f, 0, sc * (q * .5f * e), q * .5f * e); continue; }   // swallowed by the wall
                 if (T0 < s.t0) {   // the telegraph: a stain of its colour soaking into the wall and a bead swelling in the middle of it
                     float q = 1 - (s.t0 - T0) / s.warn, a = e * (.25f + .5f * q); if (visible(v, r, .8f)) { disc(f.fx[0], v, r, .65f - .30f * q, 0, sc * a, a); disc(f.fx[0], v, r, tmax(R * q, px), 3, sc * e, e); }

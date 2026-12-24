@@ -37,12 +37,12 @@ static vec3 shotAt(const CShot& s, float t) {
 }
 void cageVolley(int track, int n, float t, bool live) {   // track 0: the guns that aim at you. track 1: the patterns
     u32 r = (roundSeed ^ ((u32)(n * 2 + track) * 747796405u)) * 2654435761u + 977u; if (!r) r = 1; rnd32(r); rnd32(r);
-    float h = cageHeat(t), sp = T(T_C_SPEED) * (1 + .28f * tmin(h, 7.0f)), warn = tmax(.35f, T(T_C_WARN) * (1 - .07f * h)), S = cageS; std::vector<CShot> out; u32 id = (u32)(n * 2 + track) * 512u;
-    auto put = [&](float at, vec3 p, float y, vec3 v, float w, int aim) { CShot s = {}; s.p = V(p.x, y, p.z); s.v = v; s.t0 = t + warn + at; s.warn = warn; s.w = w; s.r = .15f; s.sp = len(v); s.out = -1; s.id = id++; s.aim = (u8)aim; s.lockT = t + warn - T(T_C_FREEZE); out.push_back(s); };
+    float h = cageHeat(t), sp = T(T_C_SPEED) * (1 + .22f * tmin(h, 7.0f)), slow = clampf(5 / T(T_C_SPEED), .5f, 2), warn = tmax(.35f, T(T_C_WARN) * (1 - .07f * h)), S = cageS; std::vector<CShot> out; u32 id = (u32)(n * 2 + track) * 512u;
+    auto put = [&](float at, vec3 p, float y, vec3 v, float w, int aim) { CShot s = {}; s.p = V(p.x, y, p.z); s.v = v; s.t0 = t + warn + at * slow; /* slower balls, longer waits: a pattern keeps its shape */ s.warn = warn; s.w = w; s.r = .15f; s.sp = len(v); s.out = -1; s.id = id++; s.aim = (u8)aim; s.lockT = t + warn - T(T_C_FREEZE); out.push_back(s); };
     vec3 p, d; const float D2R = PI / 180;
     if (track == 0) {
         int guns = 1 + (h > 1.4f) + (h > 3.0f), burst = 1 + (h > .7f) + (h > 2.2f), aim = AIM_AT + (int)(rnd32(r) % 3);
-        for (int g = 0; g < guns; g++) { cageEdge(rnd01(r) * 4, p, d); float y = 1.0f + rnd01(r) * 1.4f, k = aim == AIM_FREEZE ? 1.9f : 1.35f; for (int b = 0; b < burst; b++) put(b * .13f, p, y, d * (sp * k), 0, aim); }
+        for (int g = 0; g < guns; g++) { cageEdge(rnd01(r) * 4, p, d); float y = 1.0f + rnd01(r) * 1.4f, k = aim == AIM_FREEZE ? 1.6f : 1.3f; for (int b = 0; b < burst; b++) put(b * .13f, p, y, d * (sp * k), 0, aim); }
     } else {
         int kinds = h < .35f ? 4 : 8, kind = (int)(rnd32(r) % kinds); if (kind == cageLastB) kind = (kind + 1) % kinds; cageLastB = kind; float gw = tmax(1.5f, 3.0f - .45f * h), u0 = rnd01(r) * 4, sg = rnd01(r) < .5f ? -1.0f : 1.0f; int side = (int)(rnd32(r) & 3);
         if (kind == 0) {   // a curtain across the room with one gap in it, then another with the gap moved a little
@@ -58,7 +58,7 @@ void cageVolley(int track, int n, float t, bool live) {   // track 0: the guns t
             int N = 38 + (int)tmin(20.0f, h * 6); cageEdge(u0, p, d); for (int k = 0; k < N; k++) put(k * .06f, p, 1.1f, turnY(d, sg * 72 * D2R * sinf(k * .17f)) * sp, 0, 0);
         } else if (kind == 5) {   // a spiral: the muzzle runs round the walls firing inward at a slant, and later on the shots curl too
             int N = 46 + (int)tmin(26.0f, h * 8); float sl = sg * (16 + 20 * rnd01(r)) * D2R, curl = h > .7f ? sg * .35f : 0.0f;
-            for (int k = 0; k < N; k++) { cageEdge(u0 + sg * k * 5.2f / N, p, d); vec3 in = norm(V(-p.x, 0, -p.z)); put(k * 2.8f / N, p, 1.1f, turnY(in, sl) * sp, curl, 0); }
+            for (int k = 0; k < N; k++) { cageEdge(u0 + sg * k * 5.2f / N, p, d); vec3 in = norm(V(-p.x, 0, -p.z)); put(k * 2.8f / N, p, 1.1f, turnY(in, sl) * sp, curl / slow, 0); }
         } else if (kind == 6) {   // all four walls close in on the middle at once. Get out through the gap
             int N = (int)(4 * S / .9f); float gu = gw * 1.45f / S; for (int k = 0; k < N; k++) { float u = 4.0f * k / N, e = fabsf(u - u0); if (tmin(e, 4 - e) < gu * .5f) continue; cageEdge(u, p, d); put(0, p, 1.1f, V(-p.x, 0, -p.z) * (sp / (S * .5f)), 0, 0); }
         } else {   // a pinwheel: four hoses in the corners turning together

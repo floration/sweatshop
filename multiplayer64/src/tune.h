@@ -166,7 +166,7 @@ static Param P[T_COUNT] = {
     { "gap between cages (next)", 1.5f, 1.5f, 0, 10, .5f, "%.1f", G_CAGE, true },
     { "move speed",          6, 6, 2, 12, .25f, "%.2f", G_CAGE, true },
     { "your hitbox radius",  .16f, .16f, .02f, .5f, .02f, "%.2f", G_CAGE, true },   // smaller than you look, as in any bullet hell
-    { "shot speed",          5, 5, 1, 20, .25f, "%.2f", G_CAGE, true },   // at the start; it climbs with the heat
+    { "ball speed",          3, 3, 1, 20, .25f, "%.2f", G_CAGE, true },   // at the start; it climbs with the heat
     { "shots x",             1, 1, .2f, 5, .1f, "%.1f", G_CAGE, true },
     { "ramp s",              30, 30, 5, 200, 5, "%.0f", G_CAGE, true },   // seconds per step of heat
     { "telegraph s",         .65f, .65f, .2f, 2, .05f, "%.2f", G_CAGE, true },
