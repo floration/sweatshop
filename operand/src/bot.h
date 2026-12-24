@@ -65,7 +65,22 @@ struct Bot {
         }
         return best > -1e8f;
     }
+    // for the checks in tests.h only: the same head with slower hands. Whatever there is no time for is lost, and wanted again later
+    float cpm = 0, purse = 0; // commands a minute, 0: as many as it likes
+    u32 dice = 1;
     void think(Sim& sim, std::vector<Cmd>& out_) {
+        const size_t from = out_.size();
+        mind(sim, out_);
+        if (cpm <= 0) return;
+        purse = tmin(purse + cpm / 60 * DT, tmax(1.0f, cpm / 60 * 1.5f));
+        while (out_.size() > from && out_.size() - from > (size_t)purse) {
+            const size_t k = from + (rnd32(dice) >> 8) % (out_.size() - from);
+            if (out_[k].type == C_LEAVE) return;
+            out_.erase(out_.begin() + k);
+        }
+        purse -= (float)(out_.size() - from);
+    }
+    void mind(Sim& sim, std::vector<Cmd>& out_) {
         s = &sim, o = &out_;
         Player& P = sim.pl[me];
         if (!P.alive || sim.over) return;

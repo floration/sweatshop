@@ -46,7 +46,11 @@ CONTROLS
                     Shift+click places another one.
   Alt + Q E R T     Overclock, Mend, Scan, Barrage (paid with charge)
   F1 idle hauler    F2 army    F3 all that trains    F4 Halls (twice: jump)
+  Ctrl+F2           only the army that is in the picture
   0 to 9            groups: Ctrl sets, Shift adds, twice jumps there
+  N                 half of the selection, those nearest to the crosshair
+                    Shift+N: the other half
+  Y                 one kind out of the selection, then the next, then all
   Space             to the last message
   Tab               free pointer, to click the card and the map
   M                 big map          Enter   chat (online)
@@ -58,7 +62,11 @@ CONTROLS
   R3 all of that kind, L3 last message, Start pause.
 
 GOOD TO KNOW
-  With nothing selected (double click bare ground, or Esc) the panel at the bottom
+  Quick hands are safe: keys and clicks count in the order they were made, each
+  with the view and the Shift or Ctrl of its moment. A key pressed before the
+  mouse button is up already goes to what was just clicked, and picking anything
+  puts away a building you were about to place.
+  With nothing selected (double click bare ground) the panel at the bottom
   shows what every building is making and which ones stand idle. Click to pick one.
   Pointing at a Hall or Refinery tells how many haulers work there. The supply
   number turns amber when three or fewer places are left.

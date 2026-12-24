@@ -318,7 +318,10 @@ inline void App::menus(const Keys& key) {
                 { "The same keys", "Train, with a building selected. Shift: five" },
                 { "H", "Cancel the last one in the queue" },
                 { "F1 F2 F3 F4", "Idle hauler, army, everything that trains, Halls" },
+                { "Ctrl+F2", "Only the army that is in the picture" },
                 { "1 to 0", "Groups. Ctrl sets, Shift adds, twice jumps there" },
+                { "N, Shift+N", "Half of them, nearest to the crosshair; the other half" },
+                { "Y", "One kind out of the selection, the next, all again" },
                 { "Space", "To the last message" },
                 { "Alt + Q E R T", "Overclock, Mend, Scan, Barrage" },
                 { "Tab", "Free pointer, to click the card and the map" },
@@ -327,7 +330,7 @@ inline void App::menus(const Keys& key) {
                 { "F11, F12", "Fullscreen, screenshot" },
             };
             float yy = y0;
-            for (auto& l : L1) u.text(x + 36 * S, yy, T_TEXT, AMB, l[0]), u.text(x + 256 * S, yy, T_TEXT, INK, l[1]), yy += 36 * S;
+            for (auto& l : L1) u.text(x + 36 * S, yy, T_TEXT, AMB, l[0]), u.text(x + 256 * S, yy, T_TEXT, INK, l[1]), yy += 32 * S;
             u.text(x + 800 * S, y0, T_BIG, INK, "Gamepad (player 2)");
             static const char* G[][2] = { { "Sticks", "fly, look" }, { "Triggers", "down, up" }, { "A", "select, hold to sweep" }, { "X", "go, attack, dig" }, { "Y", "attack towards" }, { "B", "cancel" }, { "RB", "build menu" }, { "Hold LB + cross, A", "the card" }, { "LB + X Y B, R3", "the four powers" }, { "Cross", "army, training, idle, Halls" }, { "R3", "all of that kind" }, { "L3", "last message" } };
             yy = y0 + 44 * S;

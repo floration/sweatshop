@@ -105,6 +105,35 @@ static void runBots(const char* cmd) {
         }
     }
 }
+// how much quick hands are worth: "apm <skill> <commands a minute> <the other's, 0 as many as it likes> <pairs> <first seed>".
+// Both bots think alike. Every land is played twice with the slow hands on the other side, so place and style cancel out
+static void runApm(const char* cmd) {
+    int sk = 3, ca = 30, cb = 0, n = 6, sd = 1;
+    sscanf(strstr(cmd, "apm") + 3, "%d %d %d %d %d", &sk, &ca, &cb, &n, &sd);
+    static Match m;
+    const DWORD t0 = GetTickCount();
+    int games = 0, won = 0, draws = 0;
+    double did[2] = {}, mined[2] = {}, killed[2] = {}, mins = 0;
+    for (int k = 0; k < n * 2 && GetTickCount() - t0 < 330000; k++) {
+        const int slow = k & 1, th = (sd + k / 2) * 4 % NTHEME;
+        m.init(botSetup(th, sd + k / 2, sk, sk));
+        m.bot[slow].cpm = (float)ca, m.bot[1 - slow].cpm = (float)cb;
+        Sim& s = m.s;
+        while (!s.over && s.now() < MATCH_END + 60 && GetTickCount() - t0 < 370000) m.run({});
+        if (!s.over) break; // out of time: this one does not count
+        const float t = s.now() / 60;
+        games++, mins += t;
+        if (s.winner < 0) draws++;
+        else won += s.winner == slow;
+        for (int q = 0; q < 2; q++) {
+            const Player& P = s.pl[q ? 1 - slow : slow];
+            did[q] += P.cmds / t, mined[q] += P.mined / t, killed[q] += P.kills / t;
+        }
+        LOG("   %s seed %d, limit on P%d: %d:%02d %s, %.0f v %.0f a minute", THEMES[th].name, sd + k / 2, slow, (int)s.now() / 60, (int)s.now() % 60, s.winner < 0 ? "draw" : s.winner == slow ? "WON" : "lost", s.pl[slow].cmds / t, s.pl[1 - slow].cmds / t);
+    }
+    const double g = tmax(1, games);
+    LOG("APM %s limit %d v %d: won %d of %d (%d draws) = %.0f%%, really %.0f v %.0f a minute, mined %.0f v %.0f, killed %.0f v %.0f a minute, %.1f min on average", SKILL[sk], ca, cb, won, games, draws, (won + draws * .5) * 100 / g, did[0] / g, did[1] / g, mined[0] / g, mined[1] / g, killed[0] / g, killed[1] / g, mins / g);
+}
 static void runLands() { // does every land let everybody through
     static World w;
     for (int t = 0; t < NTHEME; t++) {
@@ -199,8 +228,7 @@ struct Robot {
     void step(int n = 1, float dt = 1 / 30.0f, bool draw = false) {
         for (int i = 0; i < n; i++) {
             A.frame(dt, K, R.W, R.H);
-            memset(K.hit, 0, sizeof K.hit), memset(K.mbHit, 0, sizeof K.mbHit);
-            K.mx = K.my = 0, K.wheel = 0, K.typed[0] = 0, K.moved = false, K.pad.hit = 0;
+            K.next(), K.pad.hit = 0;
             if (draw) R.draw(A.f);
         }
     }
@@ -212,15 +240,16 @@ struct Robot {
     }
     void key(int k, bool ctrl = false, bool shift = false) {
         K.down[VK_CONTROL] = ctrl, K.down[VK_SHIFT] = shift;
-        K.hit[k] = true;
+        K.keyDown(k);
         step();
+        K.keyUp(k);
         K.down[VK_CONTROL] = K.down[VK_SHIFT] = false;
         step();
     }
     void click(int b = 0) {
-        K.mb[b] = K.mbHit[b] = true;
+        K.btnDown(b);
         step();
-        K.mb[b] = false;
+        K.btnUp(b);
         step();
     }
     void ready() { // until loading is over
@@ -372,12 +401,12 @@ static void shotsHud(const char* cmd) {
     b.step(3);
     b.K.mx = -300, b.K.my = -150;
     b.step();
-    b.K.mb[0] = b.K.mbHit[0] = true;
+    b.K.btnDown(0);
     b.step();
     b.K.mx = 700, b.K.my = 300;
     b.step(2);
     shot("i_box");
-    b.K.mb[0] = false;
+    b.K.btnUp(0);
     b.step(2);
     LOG("box: %d selected, first %s", (int)s.sel.size(), s.sel.empty() ? "-" : DEF[sm.get(s.sel[0])->kind].name);
     shot("j_boxed");
@@ -412,6 +441,301 @@ static void shotsHud(const char* cmd) {
         shot("m_result");
     }
     LOG("validation errors: %d", g_validationErrors);
+    a.end();
+}
+// quick hands: the same jobs typed faster and faster, with fingers that overlap and a mouse that does not wait. Every order that comes out
+// is compared with what was meant. A stroke is a key or a button; it comes "gap" milliseconds after the one before
+struct Hands {
+    enum { KD, KU, MD, MU, LOOK };
+    struct Ev {
+        float t;
+        int what, k;
+        float x, y;
+    };
+    Robot& b;
+    App& A;
+    Seat& s;
+    std::vector<Ev> ev;
+    std::vector<Cmd> got;
+    float t = 0, gap = 100, yaw = 0, pit = 0; // where the script looks, against the start
+    int strokes = 0;
+    char trace[1700] = "";
+    Hands(Robot& r) : b(r), A(r.A), s(r.A.seat[0]) {}
+    float count() const { return .00002f * A.cfg.sens * (A.cfg.fov / 60.0f); }
+    void key(int k, int mod = 0) {
+        t += gap, strokes++;
+        if (mod) ev.push_back({ t - tmin(25.0f, gap * .4f), KD, mod, 0, 0 });
+        ev.push_back({ t, KD, k, 0, 0 });
+        ev.push_back({ t + 60, KU, k, 0, 0 });
+        if (mod) ev.push_back({ t + tmin(20.0f, gap * .3f), KU, mod, 0, 0 });
+    }
+    void turn(float y, float p, float from, float to) { // to a direction, in steps of 4 ms
+        const int n = tmax(1, (int)((to - from) / 4));
+        const float dx = (y - yaw) / count() / n, dy = -(p - pit) / count() / n;
+        for (int i = 0; i < n; i++) ev.push_back({ from + (to - from) * (i + .5f) / n, LOOK, 0, dx, dy });
+        yaw = y, pit = p;
+    }
+    void look(float y, float p) { turn(y, p, t + gap * .1f, t + gap * .95f); } // on the way to the next stroke
+    void click(int btn, float slide = 0) {
+        t += gap, strokes++;
+        ev.push_back({ t, MD, btn, 0, 0 });
+        ev.push_back({ t + 70, MU, btn, 0, 0 });
+        if (slide != 0) turn(yaw + slide * count(), pit, t + 1, t + 60);
+    }
+    void toward(vec3 p, float& y, float& q) const { // which way the camera has to turn for this
+        const vec3 up = A.m->s.w.upAt(s.pos), d = p - A.f.view[0].cam, fl = norm(World::flat(d, up));
+        y = -atan2f(dot(cross(s.f, fl), up), dot(s.f, fl));
+        q = asinf(clampf(dot(norm(d), up), -1, 1)) - s.pitch;
+    }
+    bool hits(float y, float q, vec3& p) const { // what lies there
+        const vec3 up = A.m->s.w.upAt(s.pos), f = rotAxis(s.f, up, -y);
+        return A.m->s.w.ray(A.f.view[0].cam, norm(f * cosf(s.pitch + q) + up * sinf(s.pitch + q)), 200, p);
+    }
+    void start(vec3 at, float gap_, int phase) {
+        ev.clear(), got.clear(), trace[0] = 0;
+        s.mode = MD_NONE, s.menu = false, s.drag = false, s.sel.clear(), s.clickAt = -9, s.lastGroup = -1, s.alerts.clear();
+        for (float& q : s.keyAt) q = -9;
+        A.jump(s, at, true);
+        b.step(14, .1f);
+        Player& P = A.m->s.pl[s.player];
+        P.ore = P.grain = P.flux = 9000, P.charge = 100;
+        t = phase * 3.7f, gap = gap_, yaw = pit = 0, strokes = 0;
+    }
+    void play(int fps) {
+        std::stable_sort(ev.begin(), ev.end(), [](const Ev& x, const Ev& y) { return x.t < y.t; });
+        A.spy = &got;
+        size_t i = 0;
+        const float dt = 1000.0f / fps, end = (ev.empty() ? 0 : ev.back().t) + 300;
+        for (float now_ = dt; now_ < end; now_ += dt) {
+            for (; i < ev.size() && ev[i].t < now_; i++) {
+                const Ev& e = ev[i];
+                if (e.what == KD) b.K.keyDown(e.k);
+                if (e.what == KU) b.K.keyUp(e.k);
+                if (e.what == MD) b.K.btnDown(e.k);
+                if (e.what == MU) b.K.btnUp(e.k);
+                if (e.what == LOOK) b.K.mx += e.x, b.K.my += e.y;
+            }
+            const bool any = b.K.nev > 0;
+            b.step(1, dt / 1000);
+            if (any && strlen(trace) < 1500) {
+                Ent* on = A.m->s.get(s.pointed);
+                snprintf(trace + strlen(trace), 100, " [%.0f: %d selected, mode %d, ground %d, on %s, %d orders]", now_, (int)s.sel.size(), s.mode, s.hasAt, on ? DEF[on->kind].name : "-", (int)(got.size() + A.out.size()));
+            }
+        }
+        A.spy = 0;
+        got.erase(std::remove_if(got.begin(), got.end(), [&](const Cmd& c) { return c.type == C_CAM || c.player != s.player; }), got.end());
+    }
+    static bool same(std::vector<u32> x, std::vector<u32> y) {
+        std::sort(x.begin(), x.end()), std::sort(y.begin(), y.end());
+        return x == y;
+    }
+};
+static void handsTest() {
+    static App a;
+    static Renderer r;
+    openApp(a, r, 1280, 720, 5);
+    Robot b(a, r);
+    a.preset(0);
+    a.lob.theme = 0, a.lob.seed = 3;
+    a.play(a.lob);
+    b.ready();
+    Seat& s = a.seat[0];
+    Sim& sm = a.m->s;
+    for (int p = 0; p < 2; p++) sm.pl[p].bot = true, sm.pl[p].skill = 2;
+    a.speed = 16;
+    while (sm.now() < 60 * 6.5f && !sm.over) b.step(1, .05f);
+    a.speed = 1;
+    for (int p = 0; p < 2; p++) sm.pl[p].bot = false;
+    for (Ent& e : sm.e) // nobody disturbs
+        if (isUnit(e.kind) && e.owner == 1) e.hp = -1;
+    // the army stands in the open, well apart, in three groups
+    vec3 home = V(0, 0, 0), face = sm.pl[s.player].camF;
+    std::vector<Ent*> army;
+    for (Ent& e : sm.e) {
+        if (e.kind == B_HALL && e.owner == s.player && dot(home, home) < 1) home = e.p;
+        if (isUnit(e.kind) && e.kind != U_HAULER && e.owner == s.player && !sm.air(e)) army.push_back(&e);
+    }
+    b.step(20);
+    const vec3 up = sm.w.upAt(home), side = norm(cross(up, face));
+    if (army.size() > 9) army.resize(9);
+    std::vector<vec3> spot;
+    for (int i = 0; i < 4000 && spot.size() < army.size(); i++) {
+        const float an = i * 2.4f, d = 12 + i * .02f;
+        const int c = sm.w.nearestOpen(sm.w.ground(home + face * (cosf(an) * d) + side * (sinf(an) * d)), 6);
+        if (c < 0) continue;
+        bool free_ = true;
+        for (vec3 q : spot) free_ &= len(q - sm.w.cpos[c]) > 7;
+        if (free_) spot.push_back(sm.w.cpos[c]);
+    }
+    for (size_t i = 0; i < army.size() && i < spot.size(); i++) army[i]->p = army[i]->was = spot[i], army[i]->nq = 0;
+    std::vector<u32> grp[3], unit, all_;
+    for (size_t i = 0; i < army.size(); i++) grp[i % 3].push_back(army[i]->id), unit.push_back(army[i]->id), all_.push_back(army[i]->id);
+    Ent *bar = 0, *other = 0;
+    for (Ent& e : sm.e)
+        if (e.owner == s.player && sm.done(e)) {
+            if (e.kind == B_BARRACKS) bar = &e;
+            if (e.kind == B_FACTORY || e.kind == B_AIRFIELD) other = &e;
+        }
+    LOG("hands: %d soldiers, barracks %d, factory %d", (int)army.size(), bar != 0, other != 0);
+    if (army.size() < 6 || !bar || !other) return;
+    const u32 barId = bar->id, otherId = other->id;
+    Hands h(b);
+    enum { TRAIN, FIVE, SETGROUP, FARMS, GO, AIMED, PICKKEY, PICKHOUSE, FLICK, MIND, SKY, JOBS };
+    static const char* NAME[JOBS] = { "train: F3 Q Q Q E E", "five at once: F3 Shift+Q", "set a group: Ctrl+5", "two farms: B E click, B E click", "three groups go: 1 right click, 2 .., 3 ..", "three groups attack: 1 Q, 2 Q, 3 Q", "click a soldier, then R", "click the Barracks, then Q", "click while the mouse still moves", "B E, changed my mind: 1 right click", "just over the horizon: 1 Q" };
+    static const int GAP[5] = { 250, 150, 100, 70, 45 };
+    const int N = 10, tick0 = sm.tick;
+    int why[JOBS] = {};
+    for (int fps : { 60, 30 }) {
+        LOG("%d pictures a second. Right orders out of %d tries, at 250 / 150 / 100 / 70 / 45 ms a stroke (240 / 400 / 600 / 860 / 1330 strokes a minute):", fps, N);
+        for (int j = 0; j < JOBS; j++) {
+            char l[160];
+            int o = 0, strokes = 0;
+            for (int gi = 0; gi < 5; gi++) {
+                int good = 0;
+                for (int n = 0; n < N; n++) {
+                    sm.tick = tick0; // or the world comes apart before we are through
+                    for (size_t i = 0; i < unit.size(); i++) // back to their places
+                        if (Ent* e = sm.get(unit[i])) e->p = e->was = spot[i], e->nq = 0, e->tgt = 0;
+                    for (Ent& e : sm.e)
+                        if (isBuilding(e.kind) && e.owner == s.player && !sm.done(e)) e.hp = -2; // the sites of the last try
+                        else if (isBuilding(e.kind) && e.owner == s.player) e.nqueue = 0;
+                        else if (e.kind == U_HAULER && e.owner == s.player)
+                            for (int i = 0; i < e.nq; i++)
+                                if (e.q[i].type == O_BUILD) e.nq = 0;
+                    for (int g = 0; g < 3; g++) s.group[g + 1] = grp[g];
+                    s.group[5].clear();
+                    Ent* u = sm.get(unit[n % unit.size()]);
+                    if (!u) continue;
+                    s.high = s.highWant = j == FARMS ? 30.0f : 18.0f;
+                    h.start(j == PICKHOUSE ? sm.get(barId)->p : j == PICKKEY || j == FLICK ? u->p : home, (float)GAP[gi], n);
+                    const std::vector<Cmd>& c = h.got;
+                    float y, q;
+                    if (j == TRAIN) {
+                        h.key(VK_F3), h.key('Q'), h.key('Q'), h.key('Q'), h.key('E'), h.key('E');
+                        h.play(fps);
+                        int k[2] = {};
+                        for (const Cmd& e : c) k[0] += e.type == C_TRAIN && e.k == U_RIFLE, k[1] += e.type == C_TRAIN && e.k == U_LANCER;
+                        good += k[0] == 3 && k[1] == 2;
+                    } else if (j == FIVE) {
+                        h.key(VK_F3), h.key('Q', VK_SHIFT);
+                        h.play(fps);
+                        good += c.size() == 5;
+                    } else if (j == SETGROUP) {
+                        s.sel = all_;
+                        h.key('5', VK_CONTROL);
+                        h.play(fps);
+                        good += h.same(s.group[5], all_);
+                    } else if (j == FARMS) {
+                        vec3 at[2];
+                        float yy[2], qq[2];
+                        int k = 0;
+                        for (int i = 0; i < 1600 && k < 2; i++) {
+                            const float ty = (i & 1 ? 1 : -1) * (i % 80) * .04f, tq = .38f - (i / 80) * .035f;
+                            vec3 p;
+                            if (!h.hits(ty, tq, p) || sm.canPlace(B_FARM, sm.snap(B_FARM, p), s.player) || (k && len(p - at[0]) < 13)) continue;
+                            at[k] = p, yy[k] = ty, qq[k] = tq, k++;
+                        }
+                        if (k < 2) {
+                            if (!n) LOG("  no room for two farms");
+                            continue;
+                        }
+                        for (int i = 0; i < 2; i++) h.key('B'), h.key('E'), h.look(yy[i], qq[i]), h.click(0);
+                        h.play(fps);
+                        bool ok = c.size() == 2;
+                        for (int i = 0; ok && i < 2; i++) ok = c[i].type == C_BUILD && c[i].k == B_FARM && len(c[i].p - at[i]) < 3;
+                        good += ok;
+                    } else if (j == GO || j == AIMED) {
+                        vec3 at[3];
+                        bool ok = true;
+                        for (int i = 0; i < 3; i++) {
+                            const float ty = -.35f + .3f * ((i + n) % 3), tq = -.06f - .1f * i;
+                            ok &= h.hits(ty, tq, at[i]);
+                            h.key('1' + i), h.look(ty, tq);
+                            if (j == GO) h.click(1);
+                            else h.key('Q');
+                        }
+                        h.play(fps);
+                        ok &= c.size() == 3;
+                        for (int i = 0; ok && i < 3; i++) ok = h.same(c[i].ids, grp[i]) && len(c[i].p - at[i]) < 3.5f && (j == GO || c[i].type == C_AMOVE);
+                        if (!ok && why[j]++ < 2) {
+                            LOG("    not right at %d ms: %d orders, wanted %d %d %d soldiers", GAP[gi], (int)c.size(), (int)grp[0].size(), (int)grp[1].size(), (int)grp[2].size());
+                            for (const Cmd& e : c) LOG("      type %d, group %d, %d soldiers, from the three places %.1f %.1f %.1f, target %u", e.type, h.same(e.ids, grp[0]) ? 1 : h.same(e.ids, grp[1]) ? 2 : h.same(e.ids, grp[2]) ? 3 : 0, (int)e.ids.size(), len(e.p - at[0]), len(e.p - at[1]), len(e.p - at[2]), e.t);
+                            LOG("     %s", h.trace);
+                        }
+                        good += ok;
+                    } else if (j == PICKKEY || j == PICKHOUSE || j == FLICK) {
+                        Ent* e = j == PICKHOUSE ? sm.get(barId) : u;
+                        s.sel.clear();
+                        if (j == PICKHOUSE) s.sel.push_back(otherId);
+                        else
+                            for (u32 id : all_)
+                                if (id != u->id) s.sel.push_back(id);
+                        h.toward(j == PICKHOUSE ? e->p + sm.w.upAt(e->p) * 2.0f : sm.middle(*e), y, q);
+                        h.look(y, q);
+                        h.click(0, j == FLICK ? (n & 1 ? 70.0f : -70.0f) : 0.0f);
+                        if (j != FLICK) h.key(j == PICKHOUSE ? 'Q' : 'R');
+                        h.play(fps);
+                        if (j == FLICK) good += s.sel.size() == 1 && s.sel[0] == u->id;
+                        else good += c.size() == 1 && c[0].type == (j == PICKHOUSE ? C_TRAIN : C_HOLD) && c[0].ids.size() == 1 && c[0].ids[0] == e->id && (j != PICKHOUSE || c[0].k == U_RIFLE);
+                    } else if (j == MIND) {
+                        h.key('B'), h.key('E'), h.key('1'), h.look(.2f, 0), h.click(1);
+                        h.play(fps);
+                        good += c.size() == 1 && h.same(c[0].ids, grp[0]) && c[0].type != C_BUILD;
+                    }
+                    else if (j == SKY) {
+                        vec3 p;
+                        float tq = -.1f;
+                        while (tq < .6f && h.hits(0, tq, p)) tq += .01f;
+                        h.key('1'), h.look(0, tq + .08f), h.key('Q');
+                        h.play(fps);
+                        good += c.size() == 1 && c[0].type == C_AMOVE && h.same(c[0].ids, grp[0]);
+                    }
+                    strokes = h.strokes;
+                }
+                o += snprintf(l + o, sizeof l - o, " %2d", good);
+            }
+            LOG("  %-46s %d strokes: %s", NAME[j], strokes, l);
+        }
+    }
+    // the keys that take selections apart
+    h.start(home, 100, 0);
+    s.sel = all_;
+    b.key('N');
+    const std::vector<u32> one = s.sel;
+    b.key('N', false, true);
+    std::vector<u32> both = one;
+    both.insert(both.end(), s.sel.begin(), s.sel.end());
+    LOG("N: %d of %d, the other half %d, together everybody: %s", (int)one.size(), (int)all_.size(), (int)s.sel.size(), h.same(both, all_) ? "yes" : "NO");
+    s.sel.clear();
+    a.choose(s, all_, false);
+    char ks[200] = "";
+    for (int i = 0; i < 5; i++) {
+        b.key('Y');
+        snprintf(ks + strlen(ks), 36, " %d %s,", (int)s.sel.size(), DEF[sm.get(s.sel[0])->kind].name);
+    }
+    LOG("Y five times:%s", ks);
+    b.key(VK_F2);
+    const int whole = (int)s.sel.size();
+    b.key(VK_F2, true);
+    LOG("F2: %d, Ctrl+F2: %d", whole, (int)s.sel.size());
+    { // the panel at the bottom: every button of it, one after the other
+        for (Ent& e : sm.e)
+            if (isBuilding(e.kind) && e.owner == s.player) e.nqueue = 0;
+        s.sel.clear();
+        b.key(VK_TAB);
+        int hit = 0;
+        const App::Rect q = a.selRect(s);
+        for (float x = q.x; x < q.x + q.w; x += 30 * a.S) {
+            s.sel.clear();
+            b.K.cx = x, b.K.cy = q.y + q.h - 40 * a.S;
+            b.step(2);
+            b.click();
+            b.step(12);
+            hit += s.sel.size() == 1 && isBuilding(sm.get(s.sel[0])->kind);
+        }
+        LOG("panel of idle buildings: %d clicks picked one", hit);
+        b.key(VK_TAB);
+    }
     a.end();
 }
 // two copies of a match fed the same way have to stay the same, and so do host and guest over a real connection
@@ -562,6 +886,8 @@ static int runTests(const char* cmd) {
     if (has(cmd, "menus")) shotsMenus();
     if (has(cmd, "hud")) shotsHud(cmd);
     if (has(cmd, "bots")) runBots(cmd);
+    if (has(cmd, "apm")) runApm(cmd);
+    if (has(cmd, "hands")) handsTest();
     if (has(cmd, "lands")) runLands();
     if (has(cmd, "models")) shotsModels(cmd);
     if (has(cmd, "world")) shotsWorld(cmd);

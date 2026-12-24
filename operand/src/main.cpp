@@ -85,7 +85,7 @@ static bool g_focus = true, g_captured, g_clipped, g_quit, g_resized;
 static void clearInput() {
     memset(K.down, 0, sizeof K.down);
     memset(K.mb, 0, sizeof K.mb);
-    K.mx = K.my = 0;
+    K.mx = K.my = 0, K.nev = 0;
 }
 static void capture(bool hide, bool keep) { // hide: the mouse turns the view. keep: it is shown, but may not leave the window
     if (GetForegroundWindow() != g_wnd) hide = keep = false;
@@ -148,19 +148,19 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
             return 0;
         }
         int k = (int)wp & 255;
-        if (!(lp & (1 << 30))) K.hit[k] = true;
+        if (!(lp & (1 << 30))) K.keyDown(k);
         K.down[k] = true;
         if (m == WM_SYSKEYDOWN && wp == VK_RETURN) K.hit[VK_RETURN] = false, K.hit[VK_F11] = true;
         return 0;
     }
     case WM_KEYUP:
-    case WM_SYSKEYUP: K.down[wp & 255] = false; return 0;
-    case WM_LBUTTONDOWN: K.mb[0] = K.mbHit[0] = true; return 0;
-    case WM_LBUTTONUP: K.mb[0] = false; return 0;
-    case WM_RBUTTONDOWN: K.mb[1] = K.mbHit[1] = true; return 0;
-    case WM_RBUTTONUP: K.mb[1] = false; return 0;
-    case WM_MBUTTONDOWN: K.mb[2] = K.mbHit[2] = true; return 0;
-    case WM_MBUTTONUP: K.mb[2] = false; return 0;
+    case WM_SYSKEYUP: K.keyUp((int)wp & 255); return 0;
+    case WM_LBUTTONDOWN: K.btnDown(0); return 0;
+    case WM_LBUTTONUP: K.btnUp(0); return 0;
+    case WM_RBUTTONDOWN: K.btnDown(1); return 0;
+    case WM_RBUTTONUP: K.btnUp(1); return 0;
+    case WM_MBUTTONDOWN: K.btnDown(2); return 0;
+    case WM_MBUTTONUP: K.btnUp(2); return 0;
     case WM_MOUSEWHEEL: K.wheel += GET_WHEEL_DELTA_WPARAM(wp); return 0;
     case WM_MOUSEMOVE: {
         const float x = (float)(short)LOWORD(lp), y = (float)(short)HIWORD(lp);
@@ -304,9 +304,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     QueryPerformanceFrequency(&fq);
     QueryPerformanceCounter(&t0);
     while (!g_quit && !P.quit) {
-        memset(K.hit, 0, sizeof K.hit);
-        memset(K.mbHit, 0, sizeof K.mbHit);
-        K.mx = K.my = 0, K.wheel = 0, K.typed[0] = 0, K.moved = false;
+        K.next();
         MSG m;
         while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) {
             if (m.message == WM_QUIT) g_quit = true;

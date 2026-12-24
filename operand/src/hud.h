@@ -594,6 +594,10 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
                 if (j.done < 0) {
                     u.icon(j.e->kind, s.player, x, y, z, { .55f, .55f, .55f, .8f });
                     u.sym(IC_IDLE, x + z - 21 * S, y + 2 * S, 19 * S, AMB);
+                    if (h == 2) {
+                        choose(s, { j.e->id }, false);
+                        break;
+                    }
                     continue;
                 }
                 if (j.what >= Q_UP) u.sym(IC[(j.what - Q_UP) & 3], x + 8 * S, y + 6 * S, z - 16 * S);

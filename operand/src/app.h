@@ -24,6 +24,32 @@ struct Keys { // one frame of what the hands did
     char typed[32];
     bool moved;
     Pad pad;
+    struct Ev { // a stroke, with what was held and where the mouse was at that moment. Several fit into one frame, in the right order
+        u8 k, btn; // btn: 0 a key, 1 a mouse button goes down, 2 it comes up
+        bool ctrl, shift, alt, left, mid;
+        float mx, my, cx, cy;
+    } ev[40];
+    int nev;
+    void push(int k, int btn) {
+        if (nev < 40) ev[nev++] = { (u8)k, (u8)btn, down[VK_CONTROL], down[VK_SHIFT], down[VK_MENU], mb[0], mb[2], mx, my, cx, cy };
+    }
+    void keyDown(int k) {
+        hit[k] = down[k] = true;
+        if (k != VK_SHIFT && k != VK_CONTROL && k != VK_MENU && k != 'W' && k != 'A' && k != 'S' && k != 'D') push(k, 0);
+    }
+    void keyUp(int k) { down[k] = false; }
+    void btnDown(int b) {
+        mb[b] = mbHit[b] = true;
+        if (b < 2) push(b, 1);
+    }
+    void btnUp(int b) {
+        mb[b] = false;
+        if (b < 2) push(b, 2);
+    }
+    void next() { // a new frame begins
+        memset(hit, 0, sizeof hit), memset(mbHit, 0, sizeof mbHit);
+        mx = my = 0, wheel = 0, typed[0] = 0, moved = false, nev = 0;
+    }
 };
 
 enum { MD_NONE, MD_PLACE, MD_TARGET };
@@ -58,6 +84,10 @@ struct Seat { // one person at this PC, or somebody looking on
     float pitch = -.6f, high = 17, highWant = 17, lvl = 0, cx = 0, cy = 0;
     std::vector<u32> sel, group[10];
     int lastGroup = -1, mode = MD_NONE, what = 0;
+    std::vector<u32> whole, part, rest; // Y: what the kinds are taken from, and the kind taken last. N: the other half
+    bool dragShift = false, dragCtrl = false;
+    u32 dragOn = 0; // what was under the crosshair when the button went down
+    float dragAt = -9;
     float groupAt = -9, clickAt = -9, keyAt[8] = { -9, -9, -9, -9, -9, -9, -9, -9 };
     u32 clickOn = 0, pointed = 0;
     vec3 dragDir = { 0, 0, 1 }, at = { 0, 0, 0 }, ray = { 0, 0, 1 }, lastAlert = { 0, 0, 0 };
@@ -483,7 +513,7 @@ struct App {
             return (x ? x->kind : 0) > (y ? y->kind : 0);
         });
         s.menu = false;
-        if (s.mode == MD_TARGET) s.mode = MD_NONE;
+        s.mode = MD_NONE; // also a building that was about to be placed: whoever picks something has changed their mind
         cue(SN_SELECT, .28f, s.sel.size() > 1 ? .85f : 1);
     }
 
@@ -528,7 +558,7 @@ struct App {
                 return;
             }
         }
-        order(s, C_MOVE, t && isUnit(t->kind) ? t->p : p, 0, shift);
+        order(s, C_MOVE, p, 0, shift); // the ground, also behind one of our own: a soldier in front must not catch it
     }
     void power(Seat& s, int k) {
         if (s.player < 0 || !m->s.pl[s.player].alive) return;
@@ -567,6 +597,19 @@ struct App {
             return;
         }
         std::vector<u32> crew = pickKind(s, s.sel, [](int k) { return k == U_HAULER; });
+        // ground that somebody is already on the way to, or that was clicked a moment ago
+        auto close_ = [&](int k, vec3 q) { return len(q - p) < (DEF[k].radius + DEF[s.what].radius) * .92f; };
+        bool twice = false;
+        for (const Cmd& c : out) twice |= c.type == C_BUILD && c.player == s.player && close_(c.k, c.p);
+        for (Ent& e : sm.e) {
+            if (e.kind != U_HAULER || !mine(s, e) || (!shift && std::find(crew.begin(), crew.end(), e.id) != crew.end())) continue;
+            for (int i = 0; i < e.nq; i++) twice |= e.q[i].type == O_BUILD && close_(e.q[i].k, e.q[i].p);
+        }
+        if (twice) {
+            alert(s, 20, BAD, .5f, "Something is to be built there already");
+            cue(SN_NO);
+            return;
+        }
         bool chosen = !crew.empty();
         if (!chosen) { // whoever is near does it
             std::vector<std::pair<float, u32>> l;
@@ -644,6 +687,7 @@ struct App {
             return;
         }
         std::vector<u32> bs = pickKind(s, s.sel, isBuilding), us = pickKind(s, s.sel, isUnit);
+        if (c.act >= A_AMOVE && c.act <= A_DEPLOY) s.mode = MD_NONE;
         switch (c.act) {
         case A_MENU:
             s.menu = !s.menu;
@@ -704,39 +748,58 @@ struct App {
     struct Act { // what they want, from whichever device
         float lookX = 0, lookY = 0, goX = 0, goZ = 0, wheel = 0;
         bool selHit = false, selDown = false, smart = false, ctrl = false, shift = false, alt = false, amove = false, cancel = false, same = false;
+        bool kinds = false, half = false, stroke = false; // stroke: one key or click, not the whole frame
         int slot = -1, group = -1, power = -1, jumpTo = -1; // jumpTo: 0 idle, 1 army, 2 production, 3 halls, 4 alert
         bool cursor = false, map = false;
     };
-    Act fromKeys(Seat& s, const Keys& k, float dt) {
+    void aimAct(Seat& s, Act& a, float mx, float my, float cx, float cy, bool mid_) {
+        const float q = .00002f * cfg.sens * (cfg.fov / 60.0f);
+        if (!s.cursor || mid_) a.lookX = mx * q, a.lookY = -my * q * (cfg.invert ? -1 : 1);
+        s.cx = s.cursor ? cx : s.x + s.w * .5f, s.cy = s.cursor ? cy : s.y + s.h * .5f;
+    }
+    Act fromStroke(Seat& s, const Keys::Ev& e, float mx, float my) { // mx, my: how far the mouse went since the stroke before
+        Act a;
+        a.stroke = true;
+        a.ctrl = e.ctrl, a.shift = e.shift, a.alt = e.alt, a.selDown = e.left;
+        aimAct(s, a, mx, my, e.cx, e.cy, e.mid);
+        if (e.btn) {
+            a.selHit = e.btn == 1 && e.k == 0, a.smart = e.btn == 1 && e.k == 1;
+            return a;
+        }
+        a.cursor = e.k == VK_TAB, a.map = e.k == 'M', a.kinds = e.k == 'Y', a.half = e.k == 'N';
+        for (int i = 0; i < 12; i++) {
+            if (e.k != CARDKEY[i]) continue;
+            if (!e.alt) a.slot = i;
+            else if (i < 4) a.power = i;
+        }
+        if (e.k >= '0' && e.k <= '9') a.group = e.k - '0';
+        if (e.k >= VK_F1 && e.k <= VK_F4) a.jumpTo = e.k - VK_F1;
+        if (e.k == VK_SPACE) a.jumpTo = 4;
+        return a;
+    }
+    void hands(Seat& s, View& v, const Keys& k, float dt) { // stroke after stroke, each with the view it was made in, then the rest of the frame
+        float mx = 0, my = 0;
+        for (int i = 0; i < k.nev; i++) {
+            const Keys::Ev& e = k.ev[i];
+            act(s, v, fromStroke(s, e, e.mx - mx, e.my - my), 0);
+            mx = e.mx, my = e.my;
+        }
+        act(s, v, fromKeys(s, k, k.mx - mx, k.my - my, dt), dt);
+    }
+    Act fromKeys(Seat& s, const Keys& k, float mx, float my, float dt) { // what is held down
         Act a;
         a.shift = k.down[VK_SHIFT], a.ctrl = k.down[VK_CONTROL], a.alt = k.down[VK_MENU];
-        const float q = .00002f * cfg.sens * (cfg.fov / 60.0f);
-        const bool turn = !s.cursor || k.mb[2];
-        if (turn) a.lookX = k.mx * q, a.lookY = -k.my * q * (cfg.invert ? -1 : 1);
-        else if (cfg.edge && !s.over) { // pointer at the edge
+        aimAct(s, a, mx, my, k.cx, k.cy, k.mb[2]);
+        if (s.cursor && !k.mb[2] && cfg.edge && !s.over) { // pointer at the edge
             const float e = 5, r = 1.5f * dt;
             if (k.cx < s.x + e) a.lookX -= r;
             if (k.cx > s.x + s.w - e - 1) a.lookX += r;
             if (k.cy < s.y + e) a.lookY += r * .7f;
             if (k.cy > s.y + s.h - e - 1) a.lookY -= r * .7f;
         }
-        s.cx = s.cursor ? k.cx : s.x + s.w * .5f, s.cy = s.cursor ? k.cy : s.y + s.h * .5f;
         a.wheel = k.wheel / 120.0f;
-        a.selHit = k.mbHit[0], a.selDown = k.mb[0], a.smart = k.mbHit[1];
-        a.cursor = k.hit[VK_TAB], a.map = k.hit['M'];
-        if (typing) return a;
+        a.selDown = k.mb[0];
         a.goX = (float)(k.down['D'] || k.down[VK_RIGHT]) - (k.down['A'] || k.down[VK_LEFT]), a.goZ = (float)(k.down['W'] || k.down[VK_UP]) - (k.down['S'] || k.down[VK_DOWN]);
-        if (a.alt) {
-            for (int i = 0; i < 4; i++)
-                if (k.hit[(int)CARDKEY[i]]) a.power = i;
-        } else
-            for (int i = 0; i < 12; i++)
-                if (k.hit[(int)CARDKEY[i]]) a.slot = i;
-        for (int i = 0; i < 10; i++)
-            if (k.hit['0' + i]) a.group = i;
-        for (int i = 0; i < 4; i++)
-            if (k.hit[VK_F1 + i]) a.jumpTo = i;
-        if (k.hit[VK_SPACE]) a.jumpTo = 4;
         return a;
     }
     Act fromPad(Seat& s, const Pad& p, float dt) {
@@ -810,8 +873,11 @@ struct App {
         s.pointed = 0;
         s.hasAt = false;
         if (s.over) return;
-        s.hasAt = sm.w.ray(v.cam, s.ray, 420, s.at);
-        const float far_ = s.hasAt ? dot(s.at - v.cam, s.ray) : 420, slack = 16 * S * 2 * v.ty / v.h;
+        const bool land = sm.w.ray(v.cam, s.ray, 420, s.at);
+        s.hasAt = land;
+        const vec3 down = -sm.w.upAt(v.cam);
+        for (int i = 1; i <= 10 && !s.hasAt; i++) s.hasAt = sm.w.ray(v.cam, norm(s.ray + down * (i * .022f)), 420, s.at); // just over the horizon: the horizon is meant
+        const float far_ = land ? dot(s.at - v.cam, s.ray) : 420, slack = 16 * S * 2 * v.ty / v.h;
         float best = 1;
         for (Ent& e : sm.e) {
             if (!e.kind || !shows(s, e)) continue;
@@ -831,9 +897,9 @@ struct App {
                 if (Ent* r = sm.get(t->link))
                     if (shows(s, *r)) s.pointed = r->id;
     }
-    void click(Seat& s, const View& v, const Act& a) {
+    void click(Seat& s, const View& v, const Act& a, u32 on) {
         Sim& sm = m->s;
-        Ent* t = sm.get(s.pointed);
+        Ent* t = sm.get(on);
         const bool twice = t && s.clickOn == t->id && now - s.clickAt < .38f;
         const bool again = !t && !s.clickOn && now - s.clickAt < .38f;
         s.clickAt = now, s.clickOn = t ? t->id : 0;
@@ -889,7 +955,51 @@ struct App {
         else if (!crew.empty()) choose(s, crew, add);
         else if (!houses.empty() && ripe.empty()) choose(s, houses, add);
     }
-    void go(Seat& s, int where) { // F1 to F4 and space
+    void letGo(Seat& s, const View& v, Act a) { // the left button came up, or the next key was quicker than the finger on it
+        s.drag = false;
+        a.shift |= s.dragShift, a.ctrl |= s.dragCtrl;
+        float r[4];
+        bool sweep = s.dragBox && boxRect(s, v, r);
+        if (sweep && s.dragOn && now - s.dragAt < .2f && tmin(r[2] - r[0], r[3] - r[1]) < 40 * S) sweep = false; // a quick click by a hand that had not stopped yet
+        if (sweep) box(s, v, a.shift);
+        else click(s, v, a, s.dragOn);
+    }
+    void kinds(Seat& s) { // of what is selected only one kind, then the next, then everybody again
+        if (s.sel.empty()) return;
+        if (s.whole.empty() || s.part != s.sel) s.whole = s.sel, s.part.clear();
+        prune(s.whole, s);
+        std::vector<int> l;
+        for (u32 id : s.whole) {
+            const int k = m->s.get(id)->kind;
+            if (std::find(l.begin(), l.end(), k) == l.end()) l.push_back(k);
+        }
+        if (l.size() < 2) return;
+        size_t at = 0;
+        if (!s.part.empty() && s.part.size() < s.whole.size()) at = std::find(l.begin(), l.end(), (int)m->s.get(s.part[0])->kind) - l.begin() + 1;
+        std::vector<u32> o;
+        for (u32 id : s.whole)
+            if (at >= l.size() || m->s.get(id)->kind == l[at]) o.push_back(id);
+        choose(s, o, false);
+        s.part = s.sel;
+    }
+    void half(Seat& s, bool other) { // the half nearest to where you look; with Shift those that were left out
+        if (other) {
+            prune(s.rest, s);
+            if (s.rest.empty()) return;
+            const std::vector<u32> o = s.rest;
+            s.rest = s.sel;
+            choose(s, o, false);
+            return;
+        }
+        std::vector<u32> us = pickKind(s, s.sel, isUnit);
+        if (us.size() < 2 || !s.hasAt) return;
+        std::stable_sort(us.begin(), us.end(), [&](u32 a, u32 b) { return len(m->s.get(a)->p - s.at) < len(m->s.get(b)->p - s.at); });
+        const size_t n = (us.size() + 1) / 2;
+        s.rest.assign(us.begin() + n, us.end());
+        us.resize(n);
+        choose(s, us, false);
+    }
+    void go(Seat& s, int where, bool near_ = false) { // F1 to F4 and space. near_: only those in the picture
         const bool twice = where < 8 && now - s.keyAt[where] < .4f;
         s.keyAt[where] = now;
         auto idle = [](const Ent& e) { return e.kind == U_HAULER && !e.nq; };
@@ -917,8 +1027,17 @@ struct App {
                 alert(s, 23 + where, DIM, 1, where == 1 ? "There is no army yet" : where == 2 ? "Nothing makes troops yet: build a Barracks" : "There is no Hall");
                 return;
             }
+            if (near_) {
+                const View& v = f.view[&s - seat];
+                l.erase(std::remove_if(l.begin(), l.end(), [&](u32 id) {
+                    float x, y;
+                    const vec3 p = mid(*m->s.get(id));
+                    return !proj(v, p, x, y) || x < s.x || x > s.x + s.w || y < s.y || y > s.y + s.h || len(p - v.cam) > 200;
+                }), l.end());
+                if (l.empty()) return;
+            }
             choose(s, l, false);
-            if (twice) jump(s, where == 1 ? middleOf(l) : m->s.get(l[s.hallAt++ % l.size()])->p);
+            if (twice && !near_) jump(s, where == 1 ? middleOf(l) : m->s.get(l[s.hallAt++ % l.size()])->p);
         }
     }
     void group(Seat& s, int g, const Act& a) {
@@ -997,10 +1116,20 @@ struct App {
             }
             if (a.smart && alive) smart(s, p, 0, a.ctrl, a.shift);
         }
-        if (a.jumpTo >= 0 && (s.player >= 0 || a.jumpTo == 4)) go(s, a.jumpTo);
+        if (s.drag && a.stroke && (a.slot >= 0 || a.group >= 0 || a.power >= 0 || a.jumpTo >= 0 || a.kinds || a.half || a.smart)) letGo(s, v, a), fillCard(s);
+        // pressing twice only counts with nothing in between
+        const bool else_ = a.slot >= 0 || a.power >= 0 || a.selHit || a.smart;
+        if (else_ || a.jumpTo >= 0) s.lastGroup = -1;
+        for (int i = 0; i < 8; i++)
+            if (else_ || a.group >= 0 || (a.jumpTo >= 0 && a.jumpTo != i)) s.keyAt[i] = -9;
+        if (a.jumpTo >= 0 && (s.player >= 0 || a.jumpTo == 4)) go(s, a.jumpTo, a.ctrl && !s.pad);
         if (a.group >= 0) group(s, a.group, a);
+        if (a.kinds) kinds(s);
+        if (a.half) half(s, a.shift);
+        if (a.kinds || a.half || a.group >= 0 || a.jumpTo >= 0) fillCard(s);
         if (a.slot >= 0 && alive) press(s, a.slot, a.shift, !s.pad), fillCard(s);
         if (a.power >= 0 && alive) power(s, a.power);
+        if (alive && !s.over && !s.hasAt && !s.sel.empty() && ((a.smart && !s.mode) || a.amove || (a.slot >= 0 && !s.pad && s.card[a.slot].act == A_AMOVE))) alert(s, 25, BAD, .5f, "There is only sky there"), cue(SN_NO);
         // the left button: place, aim, or pick up
         if (s.over) {
             if (!a.selDown) s.drag = false;
@@ -1010,18 +1139,14 @@ struct App {
                 if (s.hasAt) order(s, s.what, s.at, 0, a.shift);
                 if (!a.shift) s.mode = MD_NONE;
             } else
-                s.drag = true, s.dragBox = false, s.dragDir = s.ray;
+                s.drag = true, s.dragBox = false, s.dragDir = s.ray, s.dragOn = s.pointed, s.dragAt = now, s.dragShift = a.shift, s.dragCtrl = a.ctrl;
         }
         if (s.drag) {
             float r[4];
             if (boxRect(s, v, r) && (r[2] - r[0] > 12 * S || r[3] - r[1] > 12 * S)) s.dragBox = true;
-            if (!a.selDown) {
-                s.drag = false;
-                if (s.dragBox) box(s, v, a.shift);
-                else click(s, v, a);
-            }
+            if (!a.selDown) letGo(s, v, a);
         }
-        if (!s.over && a.same) click(s, v, a);
+        if (!s.over && a.same) click(s, v, a, s.pointed);
         if (!s.over && a.smart) {
             if (s.mode) s.mode = MD_NONE, cue(SN_CLICK, .3f, .6f);
             else if (s.hasAt && alive) smart(s, s.at, s.pointed, a.ctrl, a.shift);
@@ -1136,7 +1261,9 @@ struct App {
         if (lob.kind[p] == SL_HUMAN && lob.name[p][0] && !(m && m->s.pl[p].bot)) return lob.name[p];
         return COLNAME[p];
     }
+    std::vector<Cmd>* spy = 0; // for the checks in tests.h: every order that reached the match
     void oneTick(const std::vector<Cmd>& c) {
+        if (spy) spy->insert(spy->end(), c.begin(), c.end());
         m->run(c);
         hear();
         if (online && m->s.tick % TPS == 0) net.sum(m->s.tick, m->s.sum());
@@ -1364,12 +1491,16 @@ struct App {
             f.nviews = seats;
             for (int i = 0; i < seats; i++) {
                 Seat& s = seat[i];
+                if (!attract && live && overAt < 0 && !i) {
+                    hands(s, f.view[i], k, dt);
+                    continue;
+                }
                 Act a;
                 if (attract) { // drift along
                     a.goZ = .10f, a.lookX = dt * .05f;
                     if (s.high > 30) s.highWant = 24;
                 } else if (live && overAt < 0 && page == PG_PLAY)
-                    a = i ? fromPad(s, k.pad, dt) : fromKeys(s, k, dt);
+                    a = fromPad(s, k.pad, dt);
                 else if (overAt >= 0)
                     a.lookX = dt * .06f;
                 act(s, f.view[i], a, dt);
