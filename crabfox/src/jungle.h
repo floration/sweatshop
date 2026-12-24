@@ -271,11 +271,28 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         jEach(L, 30, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * (20 + jr(k, 0, 4) * 22); if (edge(x, z - scroll) < 1.5f) return; vec3 b = V(x, hf(x, z - scroll), z);   // a smoking vent
             sprite(g, b + V(0, .5f, 0), 3, G_SOFT, V(1, .4f, .1f), .6f);
             for (int i = 0; i < 7; i++) { float f = fmodf(time * .25f + i / 7.0f + k * .13f, 1.0f); sphere(o, b + V(sinf(i + time) * f * 2, f * 22, -f * 4), (.8f + f * 3.5f) * smooth(0, .15f, f), mix(V(.12f, .1f, .1f), V(.3f, .27f, .27f), f), M_LIT); } });
-        { vec3 vb = V(30, SY - 6, -380);   // the volcano ahead, erupting
-          spike(o, JI, vb, vb + V(0, 95, 0), 95, 12, V(.16f, .11f, .11f), M_LIT, false);
-          sprite(g, vb + V(0, 95, 0), 22, G_SOFT, V(1, .4f, .1f), .9f); sprite(g, vb + V(0, 98, 0), 10, G_SOFT, V(1, .85f, .4f), .8f);
-          for (int i = 0; i < 4; i++) { float a = -.8f + i * .5f; beam(g, vb + V(0, 94, 0), vb + V(sinf(a) * 60, 94 - 70, -cosf(a) * 10), 4, V(1, .45f, .1f), .55f, cam); }
-          for (int i = 0; i < 12; i++) { float f = fmodf(time * .08f + i / 12.0f, 1.0f); sprite(g, vb + V(f * 50, 100 + f * 90, 0), 16 + f * 44, G_SOFT, mix(V(.9f, .30f, .10f), V(.40f, .13f, .12f), f), .22f * smooth(0, .1f, f) * (1 - f)); } }   // its plume, lit from below
+        // goochie: a real volcano ahead, not a pyramid: flanks that sweep up steeper and steeper to a wide broken crater, ridges and
+        // gullies down them, lava spilling over the rim and winding down, a fountain of it out of the top. Near enough to show through the haze
+        { const vec3 vb = V(14, SY - 4, -215); const float VH = 70;
+          auto P = [&](float a, float u) { float ca = cosf(a), sa = sinf(a), gully = cnNoise(ca * 5 + 20, sa * 5 + 9 + u * .8f) - .5f, lump = cnNoise(ca * 11 + 3, sa * 11 + 30 + u * 5) - .5f;
+              float w = 1 - u, r = 17 + 20 * w + 62 * w * w * w; r *= 1 + gully * (.30f + .25f * w) + lump * .12f;
+              float rim = (cnNoise(ca * 4 + 40, sa * 4 + 40) - .5f) * 13 + (cnNoise(ca * 12 + 7, sa * 12 + 7) - .5f) * 5;   // the broken edge of the crater
+              return vb + V(ca * r, VH * u + rim * smooth(.72f, 1, u), sa * r); };
+          const int NA = 44, NU = 13; static JV ring[2][NA + 1];
+          for (int j = 0; j <= NU; j++) { JV* r = ring[j & 1]; float u = j / (float)NU; for (int i = 0; i <= NA; i++) { float a = -.35f + (PI + .7f) * i / NA; vec3 p = P(a, u);
+                  vec3 n = norm(cross(P(a, u + .02f) - P(a, u - .02f), P(a + .03f, u) - P(a - .03f, u))); if (n.x * cosf(a) + n.z * sinf(a) < 0) n = n * -1.0f;
+                  float s = cnNoise(cosf(a) * 9 + 5, u * 9 + sinf(a) * 9); r[i].p = p; r[i].n = n; r[i].c = mix(mix(V(.20f, .14f, .14f), V(.40f, .29f, .27f), s), V(.80f, .24f, .07f), smooth(.80f, 1, u) * .75f); }   // the rim glows with what's inside
+              if (j) { JV* q = ring[(j - 1) & 1]; for (int i = 0; i < NA; i++) { const JV* v[6] = { &q[i], &q[i + 1], &r[i + 1], &q[i], &r[i + 1], &r[i] }; for (const JV* k : v) vtxN(o, k->p, k->n, k->c, M_LIT); } } }
+          static const float SA[5] = { 1.05f, 1.62f, 2.25f, .45f, 2.85f }, SL[5] = { .62f, .06f, .38f, .50f, .58f };   // lava streams: where round the rim, how far down they get (u)
+          for (int s = 0; s < 5; s++) { const int NS = 16; vec3 pl, pr; for (int i = 0; i <= NS; i++) { float f = i / (float)NS, u = 1 - f * (1 - SL[s]), a = SA[s] + (sinf(f * 7 + s * 2) * .09f + (cnNoise(f * 6, s * 5.0f) - .5f) * .22f) * f, w = (.055f + .02f * sinf(f * 11 + s)) * (1 - .55f * f) * (f > .85f ? (1 - f) / .15f : 1.0f);
+                  vec3 out = V(cosf(a), .5f, sinf(a)) * 2.4f, L2 = P(a - w, u) + out, R2 = P(a + w, u) + out;
+                  if (i) { float hot = .5f + .5f * sinf(f * 16 - time * 1.6f + s); vec3 c = mix(mix(V(1, .30f, .05f), V(1, .66f, .20f), hot), V(.62f, .09f, .02f), f * .7f); vec3 n = V(0, 0, 1);
+                      vtxN(o, pl, n, c, M_EMIT); vtxN(o, pr, n, c, M_EMIT); vtxN(o, R2, n, c, M_EMIT); vtxN(o, pl, n, c, M_EMIT); vtxN(o, R2, n, c, M_EMIT); vtxN(o, L2, n, c, M_EMIT); }
+                  pl = L2; pr = R2; } }
+          vec3 top = vb + V(0, VH, 0); sprite(g, top, 17, G_SOFT, V(1, .36f, .08f), .55f); sprite(g, top + V(0, 1, 0), 8, G_SOFT, V(1, .7f, .25f), .5f);
+          for (int i = 0; i < 46; i++) { float T = 2.2f + jr(i, 0, 70), t = fmodf(time + jr(i, 1, 70) * T, T), a = jr(i, 2, 70) * 6.28f, sp = 3 + jr(i, 3, 70) * 9, y = (17 + jr(i, 4, 70) * 13) * t - 11 * t * t;   // the fountain
+              sprite(g, top + V(cosf(a) * sp * t, y, sinf(a) * sp * t), .9f + .6f * jr(i, 5, 70), G_SOFT, mix(V(1, .75f, .30f), V(1, .22f, .04f), t / T), 1 - t / T * .6f); }
+          for (int i = 0; i < 12; i++) { float f = fmodf(time * .08f + i / 12.0f, 1.0f); sprite(g, vb + V(f * 28, VH + 4 + f * 52, 0), 9 + f * 25, G_SOFT, mix(V(.9f, .30f, .10f), V(.40f, .13f, .12f), f), .22f * smooth(0, .1f, f) * (1 - f)); } }   // its plume, lit from below
         for (int i = 0; i < 160; i++) { float x = (jr(i, 0, 5) - .5f) * 90, z = -5 - jr(i, 1, 5) * 200, f = fmodf(time * (.3f + jr(i, 2, 5) * .4f) + jr(i, 3, 5), 1.0f);   // embers rising
             sprite(g, V(x + sinf(time * 2 + i) * 1.5f, SY + f * 28, z), .22f + .2f * jr(i, 4, 5), G_SOFT, mix(V(1, .9f, .4f), V(1, .3f, .05f), f), 1 - f); }
         for (int i = 0; i < 5; i++) jLight(F, V(0, SY + 2, -i * 30.0f), 34, V(1, .4f, .1f) * 1.6f);
