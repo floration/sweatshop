@@ -16,8 +16,8 @@ struct UiV { float x, y, u, v; u32 c; float k, a, b; };
 struct SceneU { float vp[16], ivp[16], sh[2][16], cam[4], sunD[4], sunC[4], skyC[4], gndC[4], fogC[4], wind[4], misc[4]; };
 struct Inst { float m[12]; float a[4], b[4]; };
 struct GBuf { VkBuffer b = 0; VkDeviceMemory m = 0; u8* p = 0; VkDeviceSize size = 0; };
-struct Draw { int pipe; VkBuffer vb, ib; u32 first, count, inst, ninst; };   // pipe 0 solid, 1 leaves. vb 0: the static buffer, ib 0: no indices
-struct FrameIn { SceneU u; std::vector<Inst> inst; std::vector<Draw> main, sh[2]; Mesh leaf, fx; std::vector<UiV> ui; float time = 0, expo = 1, black = 0, blur = 0, tired = 0, hurt = 0; int w = 1, h = 1, gfx = GFX_HIGH; };
+struct Draw { int pipe; VkBuffer vb, ib; u32 first, count, inst, ninst; };   // pipe 0 solid, 1 leaves, 2 the light on wood that still needs work. vb 0: the static buffer, ib 0: no indices
+struct FrameIn { SceneU u; std::vector<Inst> inst; std::vector<Draw> main, sh[2]; Mesh leaf, fx; std::vector<UiV> ui; float time = 0, expo = 1, black = 0, blur = 0, tired = 0, hurt = 0, glow = 0; int w = 1, h = 1, gfx = GFX_HIGH; };
 
 static u32 crc32b(const u8* d, size_t n, u32 c = 0) {
     static u32 t[256]; if (!t[1]) for (u32 i = 0; i < 256; i++) { u32 x = i; for (int k = 0; k < 8; k++) x = x & 1 ? 0xedb88320u ^ (x >> 1) : x >> 1; t[i] = x; }
@@ -58,7 +58,7 @@ struct Renderer {
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkExtent2D ext; std::vector<VkImage> scImg; std::vector<VkImageView> scView; std::vector<VkSemaphore> semDone; bool dirty = false, headless = false, canGrab = false;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0; u64 frameNo = 0; GBuf dyn[FIF], uiB[FIF], ub[FIF], ib[FIF], stat, stage, fontS, atlasS, readback; std::vector<std::pair<GBuf, u64>> dead;
     Img fontI, atlasI, shadow = {}, ms = {}, dz = {}, dr = {}, scene = {}, air = {}, comp = {}, own = {}, bl[BL] = {}; bool uploaded = false; char shotPath[512] = ""; VkQueryPool qp = 0; float gpuMs[4] = {}; /* shadows, scene, air, the rest */ std::vector<VkBufferImageCopy> atlasRg;
-    VkPipelineLayout pl; VkDescriptorSetLayout dsl, dsl1; VkDescriptorPool dpool; VkDescriptorSet ds[FIF], dsAir, dsComp, dsPost, dsBl[BL + 1]; VkSampler samp, sampA, sampS; VkPipeline pSky, pMesh, pLeaf, pShadow, pFx, pAir, pComp, pDown, pUp, pPost, pUi; Font font; VkSampleCountFlagBits SC = VK_SAMPLE_COUNT_4_BIT; int level = -1; /* of QUAL; -1: none yet, the first frame sets it */
+    VkPipelineLayout pl; VkDescriptorSetLayout dsl, dsl1; VkDescriptorPool dpool; VkDescriptorSet ds[FIF], dsAir, dsComp, dsPost, dsBl[BL + 1]; VkSampler samp, sampA, sampS; VkPipeline pSky, pMesh, pLeaf, pShadow, pFx, pAir, pComp, pDown, pUp, pPost, pUi, pGlow[2]; Font font; VkSampleCountFlagBits SC = VK_SAMPLE_COUNT_4_BIT; int level = -1; /* of QUAL; -1: none yet, the first frame sets it */
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) { for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i; fatal("No suitable GPU memory type"); return 0; }
     GBuf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool host = true) {
@@ -149,9 +149,10 @@ struct Renderer {
         dsAir = alloc(dsl1); dsComp = alloc(dsl1); dsPost = alloc(dsl1); for (auto& s : dsBl) s = alloc(dsl1);
         VkPushConstantRange pr3 = { VF, 0, sizeof(Push) }; VkDescriptorSetLayout sl[2] = { dsl, dsl1 }; VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr3; li.setLayoutCount = 2; li.pSetLayouts = sl; VKC(vkCreatePipelineLayout(dev, &li, 0, &pl));
 #define SPV(n) spv_##n, sizeof spv_##n
-        PD d[11] = { { SPV(full_vert), SPV(sky_frag), 0, 1, 0, SF, true, false }, { SPV(mesh_vert), SPV(mesh_frag), 1, 2, 0, SF, true, false }, { SPV(leaf_vert), SPV(leaf_frag), 1, 2, 0, SF, true, true }, { SPV(shadow_vert), SPV(shadow_frag), 1, 3, 0, SF, false, false }, { SPV(fx_vert), SPV(fx_frag), 1, 1, 1, SF, true, false },
-            { SPV(full_vert), SPV(air_frag), 0, 0, 0, SF, false, false }, { SPV(full_vert), SPV(comp_frag), 0, 0, 0, SF, false, false }, { SPV(full_vert), SPV(bloom_frag), 0, 0, 0, SF, false, false }, { SPV(full_vert), SPV(bloom_frag), 0, 0, 3, SF, false, false }, { SPV(full_vert), SPV(post_frag), 0, 0, 0, scFmt, false, false }, { SPV(ui_vert), SPV(ui_frag), 2, 0, 2, scFmt, false, false } };
-        VkPipeline* pp[11] = { &pSky, &pMesh, &pLeaf, &pShadow, &pFx, &pAir, &pComp, &pDown, &pUp, &pPost, &pUi }; for (int i = 0; i < 11; i++) { *pp[i] = 0; if (d[i].msaa) sceneP.push_back({ d[i], pp[i] }); else *pp[i] = makePipe(d[i]); } dirty = true; /* the first frame makes the rest, once the saved setting is known */
+        PD d[13] = { { SPV(full_vert), SPV(sky_frag), 0, 1, 0, SF, true, false }, { SPV(mesh_vert), SPV(mesh_frag), 1, 2, 0, SF, true, false }, { SPV(leaf_vert), SPV(leaf_frag), 1, 2, 0, SF, true, true }, { SPV(shadow_vert), SPV(shadow_frag), 1, 3, 0, SF, false, false }, { SPV(fx_vert), SPV(fx_frag), 1, 1, 1, SF, true, false },
+            { SPV(full_vert), SPV(air_frag), 0, 0, 0, SF, false, false }, { SPV(full_vert), SPV(comp_frag), 0, 0, 0, SF, false, false }, { SPV(full_vert), SPV(bloom_frag), 0, 0, 0, SF, false, false }, { SPV(full_vert), SPV(bloom_frag), 0, 0, 3, SF, false, false }, { SPV(full_vert), SPV(post_frag), 0, 0, 0, scFmt, false, false }, { SPV(ui_vert), SPV(ui_frag), 2, 0, 2, scFmt, false, false },
+            { SPV(glow_vert), SPV(glow_frag), 1, 1, 1, SF, true, false }, { SPV(glow_vert), SPV(glow_frag), 1, 0, 1, SF, true, false } };
+        VkPipeline* pp[13] = { &pSky, &pMesh, &pLeaf, &pShadow, &pFx, &pAir, &pComp, &pDown, &pUp, &pPost, &pUi, &pGlow[0], &pGlow[1] }; for (int i = 0; i < 13; i++) { *pp[i] = 0; if (d[i].msaa) sceneP.push_back({ d[i], pp[i] }); else *pp[i] = makePipe(d[i]); } dirty = true; /* the first frame makes the rest, once the saved setting is known */
     }
     void setLevel(int l) { // everything the graphics setting changes on this side: samples, shadow maps, size of the picture
         VKC(vkDeviceWaitIdle(dev)); level = l; const Quality& k = QUAL[l]; const VkSampleCountFlags can = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts; SC = can & k.msaa ? (VkSampleCountFlagBits)k.msaa : VK_SAMPLE_COUNT_4_BIT; /* every card can do 4 */
@@ -205,7 +206,7 @@ struct Renderer {
         stamp(1); // the scene
         bar(c, ms.i, UL, CL, CO, CW, CO, CW); bar(c, scene.i, UL, CL, CO | FS, CW, CO, CW); bar(c, dz.i, UL, ZL, DT, DW, DT, DW, DA); bar(c, dr.i, UL, ZL, FS | DT | CO, 0, DT | CO, DW | CW, DA);
         begin(c, ms.v, ms.w, ms.h, VK_ATTACHMENT_LOAD_OP_DONT_CARE, scene.v, dz.v, dr.v, 0); for (int p = 0; p < 2; p++) { pipe(p ? pLeaf : pMesh); for (const Draw& d : in.main) if (d.pipe == p) draw(d); } if (nl) { Draw d = { 1, dyn[fr].b, 0, 0, (u32)nl, 0, 1 }; draw(d); }
-        pipe(pSky); vkCmdDraw(c, 3, 1, 0, 0); if (nf) { pipe(pFx); Draw d = { 1, dyn[fr].b, 0, (u32)nl, (u32)nf, 0, 1 }; draw(d); } vkCmdEndRendering(c); bar(c, scene.i, CL, RL, CO, CW, FS, SR); bar(c, dr.i, ZL, RL, DT | CO, DW | CW, FS, SR, DA);
+        pipe(pSky); vkCmdDraw(c, 3, 1, 0, 0); if (nf) { pipe(pFx); Draw d = { 1, dyn[fr].b, 0, (u32)nl, (u32)nf, 0, 1 }; draw(d); } if (in.glow > 0) for (int k = 0; k < 2; k++) { pipe(pGlow[k]); push((float)k, in.glow, 0, 0); for (const Draw& d : in.main) if (d.pipe == 2) draw(d); } vkCmdEndRendering(c); bar(c, scene.i, CL, RL, CO, CW, FS, SR); bar(c, dr.i, ZL, RL, DT | CO, DW | CW, FS, SR, DA);
         stamp(2); // light in the air, then put together
         auto full = [&](Img& t, VkPipeline p, VkDescriptorSet s, float a, float b, float d, float e) { bar(c, t.i, UL, CL, FS | CO, 0, CO, CW); begin(c, t.v, t.w, t.h, VK_ATTACHMENT_LOAD_OP_DONT_CARE); pipe(p); set1(s); push(a, b, d, e); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); bar(c, t.i, CL, RL, CO, CW, FS, SR); };
         full(air, pAir, dsAir, 0, 0, 0, 0); full(comp, pComp, dsComp, 0, 0, 0, 0); stamp(3); for (int i = 0; i < BL; i++) { Img& s = i ? bl[i - 1] : comp; full(bl[i], pDown, dsBl[i], 1.0f / s.w, 1.0f / s.h, i ? 1.0f : 0.0f, 1); }

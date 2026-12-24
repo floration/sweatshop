@@ -15,6 +15,7 @@ CONTROLS
   1 to 6, wheel       hatchet, axe, maul, bow saw, tree saw, chainsaw
   Tab or B            catalog: buy tools
   M                   map of what still stands or lies
+  H                   light up every log on the ground that still needs work, through trees and hills. Again: off
   Esc                 rest: settings, title screen
   F11 or Alt+Enter    full screen
   F12                 screenshot into shots\
