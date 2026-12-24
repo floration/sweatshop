@@ -59,8 +59,9 @@ vec3 waterCol(vec3 d) {
 }
 
 // two layers of twinkling stars
+float starsOn = 1.0;   // 0 while a sky is being painted without them (sunsetSky)
 vec3 starPts(vec3 d) {
-    vec3 c = vec3(0.0);
+    vec3 c = vec3(0.0); if (starsOn < 0.5) return c;
     for (int L = 0; L < 2; L++) {
         float sc = L == 0 ? 55.0 : 120.0;
         vec3 p = d * sc; ivec3 ip = ivec3(floor(p)); vec3 f = p - vec3(ip);
@@ -125,8 +126,8 @@ vec3 mangoSky(vec3 d) {
     float h = d.y, t = v.cam.w;
     vec3 c = mix(v.fogCol.rgb, v.skyTop.rgb, smoothstep(0.02, 0.60, h));
     vec3 S = normalize(vec3(-0.34, 0.62, -1.0)); float a = max(dot(d, S), 0.0);
-    vec2 r = vec2(d.x / max(-d.z, 0.2) + 0.34, 0.78 - d.y / max(-d.z, 0.2)); float an = r.x / max(r.y, 0.08);
-    float ray = vnoise(vec2(an * 5.0 + t * 0.03, 1.5), 101) * 0.6 + vnoise(vec2(an * 13.0 - t * 0.05, 4.5), 102) * 0.4;
+    vec2 r = vec2(d.x / max(-d.z, 0.2) + 0.34, 0.78 - d.y / max(-d.z, 0.2)); float an = r.x / max(r.y, 0.08), fine = smoothstep(0.10, 0.45, r.y);   // the narrow rays fade out where they'd get thinner than a texel
+    float ray = vnoise(vec2(an * 4.0 + t * 0.03, 1.5), 101) * 0.6 + mix(0.5, vnoise(vec2(an * 8.0 - t * 0.05, 4.5), 102), fine) * 0.4; ray = mix(0.55, ray, smoothstep(0.04, 0.28, r.y));
     float veil = fbm3(vec2(d.x * 2.2 + t * 0.02, h * 3.4 - t * 0.01), 103);
     c = mix(c, vec3(0.93, 0.90, 0.62), smoothstep(0.45, 0.80, veil) * 0.38 * smoothstep(0.0, 0.12, h));
     c += vec3(0.95, 0.80, 0.32) * (pow(a, 9.0) * 0.32 + smoothstep(0.48, 0.80, ray) * pow(a, 4.0) * 0.30);
@@ -157,7 +158,7 @@ vec3 sunTint() {
     float k = v.ext.w; if (k > 5.5) return vec3(0.0);   // the other islands' skies meet the ground in the plain fog colour
     return k < 0.5 ? vec3(1.0, 0.45, 0.25) : k < 1.5 ? vec3(0.6, 0.20, 0.03) : k < 2.5 ? vec3(0.30, 0.26, 0.14) : k < 3.5 ? vec3(0.42, 0.36, 0.08) : vec3(0.85, 0.50, 0.14);
 }
-vec3 sunsetSky(vec3 d) {
+vec3 skyRaw(vec3 d) {
     float kind = v.ext.w;   // 0 the sunset, 1 ash, 2 day, 3 mango haze, 4 mackerel, 5 the night with the Milky Way, 6.. the other islands (skies.glsl)
     if (kind > 5.5) return islandSky(d, kind);
     if (kind > 0.5 && kind < 4.5) return kind < 1.5 ? ashSky(d) : kind < 2.5 ? daySky(d) : kind < 3.5 ? mangoSky(d) : mackerelSky(d);
@@ -169,7 +170,7 @@ vec3 sunsetSky(vec3 d) {
         vec3 M = normalize(vec3(0.40, 0.25, -1.0)), rx = normalize(cross(vec3(0.0, 1.0, 0.0), M)), ry = cross(M, rx);
         vec2 q = vec2(dot(d, rx), dot(d, ry)) / 0.115; float r = length(q);
         if (dot(d, M) > 0.0) {
-            moonM = smoothstep(1.0, 0.97, r) * v.ext.z;
+            moonM = smoothstep(1.04, 0.93, r) * v.ext.z;
             float sea = smoothstep(0.42, 0.68, vnoise(q * 1.9 + 5.3, 61) * 0.7 + vnoise(q * 4.6 + 2.0, 62) * 0.3);
             float pit = smoothstep(0.62, 0.85, vnoise(q * 7.5 + 11.0, 63));
             vec3 body = mix(vec3(0.90, 0.95, 1.0), vec3(0.56, 0.66, 0.84), sea) - pit * 0.10; body *= 1.0 - 0.28 * r * r * r;
@@ -200,6 +201,18 @@ vec3 sunsetSky(vec3 d) {
         cl = mix(cl, vec3(0.20, 0.31, 0.60), v.ext.y);   // night: moonlit blue
         c = mix(c, cl, m * mix(0.75, 0.5, v.ext.y) * (1.0 - moonM));   // (they pass behind the moon: across it they'd look like stripes)
     }
+    return c;
+}
+// goochie: the level skies read as if from a small texture: painted on a coarse grid of texels (about 120 to the height of the
+// screen, so shapes in a sky need edges at least 0.012 soft, fixed to the sky) and filtered between them, a little crisper than plain bilinear. Stars stay points, put back on top
+vec3 sunsetSky(vec3 d) {
+    if (v.ext.w < 0.5 || d.z > -0.3) return skyRaw(d);
+    const float TX = 0.01167;vec2 g = d.xy / -d.z / TX - 0.5, i = floor(g), f = clamp((g - i - 0.5) * 1.7 + 0.5, 0.0, 1.0);
+    starsOn = 0.0; vec3 q[4];
+    for (int k = 0; k < 4; k++) q[k] = skyRaw(normalize(vec3((i + vec2(k & 1, k >> 1) + 0.5) * TX, -1.0)));
+    vec3 c = mix(mix(q[0], q[1], f.x), mix(q[2], q[3], f.x), f.y);
+    vec3 raw0 = vec3(0.0); starsOn = 1.0; vec3 st = v.ext.x > 0.001 ? starPts(d) + starPts(d * 1.6) + starPts(d * 1.7) : vec3(0.0);
+    if (st.x + st.y + st.z > 0.02) { vec3 on = skyRaw(d); starsOn = 0.0; raw0 = skyRaw(d); starsOn = 1.0; c += on - raw0; }   // with every sky's own way of hiding them behind cloud
     return c;
 }
 float voidAmt() { return v.misc.z; }   // 1 inside the loading box between levels
