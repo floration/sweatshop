@@ -800,6 +800,55 @@ function unbury(dt) {
   for (const g of wait) if (!place(g) && ++miss > 12) break;
 }
 
+// Loot is drawn from the back to the front: whatever touches the ground further down the screen is nearer and covers the rest.
+// Crates and other solid props take part in that. They are already in the picture below, so one that stands in front of an item
+// just cuts its own shape out of the loot. Things on their way up fly over everything and take their place once they come down.
+const feet = new Map();
+function footOf(im) {                                    // the lowest row of a picture that has something in it, from its middle
+  if (im.complete === false) return im.height / 2;       // a dev panel picture that is still loading
+  if (!feet.has(im)) {
+    const s = blank(im.width, im.height).getContext('2d'); s.drawImage(im, 0, 0);
+    const a = s.getImageData(0, 0, im.width, im.height).data; let i = a.length - 1;
+    while (i > 0 && a[i] < 128) i -= 4;
+    feet.set(im, Math.floor(i / 4 / im.width) + 1 - im.height / 2);
+  }
+  return feet.get(im);
+}
+function lootOrder() {
+  const all = G.filter(g => g.t < 1 || g.lab).map(g => ({ g, at: g.t < 0.5 ? 1e9 : g.y * H + footOf(artOf(g.it).img) }));
+  for (const p of props) if (p.solid) all.push({ p, at: p.y });
+  return all.sort((a, b) => a.at - b.at);
+}
+function flightOf(g) {                                   // where it is right now, and how high up (0 to 1)
+  const gx = FL + g.x * FW, gy = g.y * H, t = g.t, lift = t < 1 ? Math.sin(t * Math.PI) : 0;
+  return t < 1 ? [g.sx + (gx - g.sx) * t, g.sy + (gy - g.sy) * t - lift * 170, lift] : [gx, gy, 0];
+}
+function drawDrops() {
+  const all = lootOrder();
+  // the shadows first: they lie on the bare ground, under all loot, and the props cut them away as well
+  cx.save(); cx.beginPath(); cx.rect(FL, 0, FW, H); cx.clip(); cx.fillStyle = '#000000';
+  for (const { g } of all) if (g) {                       // small and faint while it is up in the air
+    const a = artOf(g.it).img, [x, y, lift] = flightOf(g);
+    cx.globalAlpha = 0.6 - 0.45 * lift; cx.beginPath();
+    cx.ellipse(x + 4, y + lift * 170 + a.height * 0.36, a.width * (0.5 - 0.2 * lift), a.width * (0.25 - 0.1 * lift), 0, 0, 7); cx.fill();
+  }
+  cx.restore();
+  for (const { g, p } of all) {
+    if (p) {
+      cx.globalCompositeOperation = 'destination-out'; cx.drawImage(p.im, Math.round(p.x - p.r), Math.round(p.y + p.fr / 2 - p.im.height)); cx.globalCompositeOperation = 'source-over';
+      continue;
+    }
+    const a = artOf(g.it).img, gx = FL + g.x * FW, gy = g.y * H, [x, y] = flightOf(g), r = rarOf(g.it);
+    if (g.t >= 1 && r >= 4) {                                   // light beam on the really good stuff
+      const w = 9 + Math.sin(performance.now() / 200 + g.spin) * 3;
+      for (const [k, c] of [[1, RARITY[r].back], [0.45, RARITY[r].color]]) {
+        cx.fillStyle = c; cx.beginPath(); cx.moveTo(gx, gy - 260 * (0.4 + 0.6 * k)); cx.lineTo(gx + w * k, gy); cx.lineTo(gx - w * k, gy); cx.fill();
+      }
+    }
+    cx.drawImage(a, Math.round(x - a.width / 2), Math.round(y - a.height / 2));
+  }
+}
+
 function frame(dt) {
   fill();
   if (chain.on) {
@@ -819,28 +868,11 @@ function frame(dt) {
   ux.drawImage(back, 0, 0);
   drawFog();
 
-  // things lying on the ground, then the ones in the air
-  for (const g of [...G]) {
-    if (g.t < 1) {
-      g.t = Math.min(1, g.t + dt / 0.55);
-      if (g.t >= 1) landed(g);
-    }
-    if (g.t >= 1 && !g.lab) continue;
-    const a = artOf(g.it).img, gx = FL + g.x * FW, gy = g.y * H, t = g.t;
-    const x = t < 1 ? g.sx + (gx - g.sx) * t : gx, y = t < 1 ? g.sy + (gy - g.sy) * t - Math.sin(t * Math.PI) * 170 : gy;
-    const r = rarOf(g.it);
-    if (t >= 1 && r >= 4) {                                   // light beam on the really good stuff
-      const w = 9 + Math.sin(performance.now() / 200 + g.spin) * 3;
-      for (const [k, c] of [[1, RARITY[r].back], [0.45, RARITY[r].color]]) {
-        cx.fillStyle = c; cx.beginPath(); cx.moveTo(gx, gy - 260 * (0.4 + 0.6 * k)); cx.lineTo(gx + w * k, gy); cx.lineTo(gx - w * k, gy); cx.fill();
-      }
-    }
-    const lift = t < 1 ? Math.sin(t * Math.PI) : 0;             // its shadow on the ground, small and faint while it is up in the air
-    ux.globalAlpha = 0.6 - 0.45 * lift; ux.fillStyle = '#000000'; ux.beginPath();
-    ux.ellipse(x + 4, y + lift * 170 + a.height * 0.36, a.width * (0.5 - 0.2 * lift), a.width * (0.25 - 0.1 * lift), 0, 0, 7); ux.fill(); ux.globalAlpha = 1;
-    cx.drawImage(a, Math.round(x - a.width / 2), Math.round(y - a.height / 2));
+  for (const g of [...G]) if (g.t < 1) {
+    g.t = Math.min(1, g.t + dt / 0.55);
+    if (g.t >= 1) landed(g);
   }
-
+  drawDrops();
   drawDen(dt);
   // chests
   const over = mouse.x >= TX && !chain.on ? chestAt(mouse.y) : -1;

@@ -41,6 +41,12 @@ ready.then(async ok => {
   if (scene === 'zonenew') { openAtlas(); hintAtlas('woods'); }
   if (scene === 'zonedev') { WD.node = 'temple'; devGo('world'); toggleDev(true); }
   if (/^loot/.test(scene)) { WD.look = scene === 'lootdev' ? '_strongbox' : '_geode'; WD.set = scene === 'lootdev' ? 'armory' : 'gems'; WD.group = scene === 'lootdev' ? 'Anything' : 'Gems'; devGo('loot'); toggleDev(true); if (scene === 'lootlow') setTimeout(() => { lootPage.querySelector('.main').scrollTop = 1e5; }); }
+  if (scene === 'order') {                              // the loot without its labels, some of it around the crates
+    S.wait = 539; for (let i = 0; i < 45; i++) { popAny(); step(1); } step(80);
+    props.filter(p => p.solid).forEach((p, i) => { for (const [dx, dy] of [[-0.5, -p.im.height * 0.7], [0.6, -p.im.height * 0.5], [0.2, p.fr / 2 + 6]]) { lay(makeGear(i % 4, 9), 0, 0, true); const g = G[G.length - 1]; g.x = (p.x + dx * p.r - FL) / FW; g.y = (p.y + dy) / H; } });
+    $('toasts').innerHTML = ''; fxWorld('Off');
+    const bared = () => { const labs = G.map(g => g.lab); for (const g of G) g.lab = {}; cx.clearRect(0, 0, W, H); drawDrops(); G.forEach((g, i) => { g.lab = labs[i]; }); requestAnimationFrame(bared); }; requestAnimationFrame(bared);
+  }
   if (scene === 'air') {S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
   if (scene === 'peen' || scene === 'hdpeen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }
   if (scene === 'brags') { S.popped = 1234; checkBrags(); click('brags'); }
@@ -443,6 +449,18 @@ ready.then(async ok => {
       const spots = () => rows.flat().map(g => [g.lab.x, g.lab.y]).join(' '), rest = spots(); settle(); check('then they stay put', spots() === rest);
       const pet = near[15]; mouse.x = pet.lab.x + 5; mouse.y = pet.lab.y + 5; const px = pet.lab.x, py = pet.lab.y;
       near.slice(8, 13).forEach(lift); step(40); check('the label under the mouse waits', pet.lab.x === px && pet.lab.y === py); mouse.x = -99;
+    }
+
+    // what lies nearer covers what lies behind it, whichever fell first, and crates cover what is behind them
+    {
+      G = []; relabel(); const put = (id, x, y) => { lay({ t: 'm', id, n: 1 }, 0, 0, true); const g = G[G.length - 1]; g.x = x; g.y = y; return g; };
+      const near = put(ITEMS[0].id, 0.5, 0.6), back = put(ITEMS[1].id, 0.5, 0.58), mid = put(ITEMS[0].id, 0.51, 0.59); step(3);
+      check('loot is drawn from back to front', lootOrder().filter(o => o.g).map(o => [near, back, mid].indexOf(o.g)).join() === '1,2,0');
+      near.t = 0.3; check('what flies up is over everything', lootOrder().pop().g === near); near.t = 1;
+      const p = props.find(p => p.solid && p.im.height > 40 && p.y > 150 && p.y < H * 0.9), seen = y => { G = []; relabel(); put(ITEMS[0].id, (p.x - FL) / FW, y / H); step(2); cx.clearRect(0, 0, W, H); drawDrops(); const d = cx.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; };
+      const every = props; props = [p];                // alone, so no other prop stands in the way
+      const full = seen(p.y + p.fr / 2 + 20), some = seen(p.y + p.fr / 2 - p.im.height * 0.6 - 10); props = every;
+      check(`a ${p.name} hides loot behind it, not in front of it (${some} of ${full} pixels left)`, full > 100 && some < full * 0.8);
     }
 
     // moving things with the pointer
