@@ -125,6 +125,8 @@ struct TileData {
     std::vector<GroundV> roofGpu;        // the same for the card, with the edges of the holes pulled up
     std::vector<u32> roofCol;            // and in blocks
     float dark, lamp, mist, damp;        // how dark it is without a light, how strong the one you carry is, dust in the air, how wet the rock
+    float rock, rough, veins, moss, veinGlow; // what the rock is, and how much there is to see on it from close by: shaders/rock.glsl
+    vec3 veinCol;
     float see, deepDark;                 // water one can look into: how far, and how deep down the daylight ends. see 0: a painted sheet
     std::vector<Life> life;
     u32 dressed;           // more than 0: style.h has been over it, and this says how
@@ -177,6 +179,8 @@ struct TileData {
         dressed = 0;
         dyeMuch = 0;
         dark = lamp = mist = damp = see = 0;
+        rock = rough = veins = moss = veinGlow = 0;
+        veinCol = V(.8f, .78f, .7f);
         deepDark = 60;
     }
     float ground(float x, float z) const {

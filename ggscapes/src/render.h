@@ -37,6 +37,7 @@ struct FrameDesc {
     float orb[MAXORB][6][4], sunSize = 1, sunStrength = 1, eclipse = 0;
     float wx[4][4] = {}; // weather: see common.glsl
     float cave[2][4] = {}, sea[3][4] = {}, slots[28] = {}; // under a roof and under water: deep.glsl
+    float rock[2][4] = {}; // and what the rock is like: rock.glsl
     float st[13][4] = {}, px[4][4] = { {}, {}, { 1 }, { 0, 1, 1, 0 } }; // how the light and the finished picture are styled: style.h
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
@@ -182,7 +183,7 @@ struct Renderer {
         VkDescriptorSet ds;
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4];
     };
     static const size_t INFO = (size_t)GW * GW * 12; // bytes for each tile in caves: see deep.glsl
     VkInstance inst;
@@ -956,6 +957,7 @@ struct Renderer {
         memcpy(u.sea, f.sea, sizeof u.sea);
         memcpy(u.slots, f.slots, sizeof u.slots);
         memcpy(u.st, f.st, sizeof u.st);
+        memcpy(u.rock, f.rock, sizeof u.rock);
         memcpy(ubo[res].p, &u, sizeof u);
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {

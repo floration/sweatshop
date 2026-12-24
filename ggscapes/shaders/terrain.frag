@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
+#include "rock.glsl"
 layout(push_constant) uniform P { vec4 off; vec4 cut; vec4 water; } p;
 layout(location=0) in vec3 rel;
 layout(location=1) in vec2 txz;
@@ -23,6 +24,16 @@ void roofOf(vec3 P, vec3 V, float d, float px) { // the underside of a cave's ro
     vec3 n = normalize(nrm), t = normalize(tn), g = cross(dFdx(rel), dFdy(rel));
     if (dot(g, n) < 0.0) g = -g;
     if (dot(g, rel) > 0.0 || land.x > 0.5) discard; // from above one looks through it, and where there is a hole
+    float much = v.rock.y*(styled() ? 1.0 - 0.8*v.st[0].x : 1.0);
+    if (much > 0.02 && p.off.y < 0.5) {
+        Stone k = stoneAt(P, t, own.rgb, px, int(v.rock.x + 0.5), much);
+        n = v.surf.x < 0.0 ? k.n : normalize(n + k.n - t);
+        g_wet = k.wet;
+        g_face = t;
+        wetOrDark(P, rel, k.n, V);
+        o = vec4(throughAir(k.c*daylight(n, k.n, v.env.y - 26.0*v.env.w)*1.05 + g_shine + k.glow, V, d, haze(d)), away(d));
+        return;
+    }
     vec3 q = P*vec3(1.0, 0.8, 1.0);
     float a = noise3(q/6.3), b = noise3(q/1.9 + 5.0), e = noise3(q*2.1 + 9.0), k = 1.0 - smoothstep(0.02, 0.12, px), s = 0.35;
     vec3 gr = vec3(noise3((q + vec3(s,0,0))/1.9 + 5.0), noise3((q + vec3(0,s,0))/1.9 + 5.0), noise3((q + vec3(0,0,s))/1.9 + 5.0)) - b;
@@ -101,6 +112,12 @@ void main() {   // src/export.h paints the same ground into a texture
     c = mix(c, pave*(0.9+0.15*tx2), smoothstep(0.52,0.66,land.y+0.12*(med-0.5))*smoothstep(0.7,0.85,up));
     c = mix(c, own.rgb, own.a);
     float grain = styled() ? 1.0 - 0.85*v.st[0].x : 1.0; // a style has a surface of its own
+    float rocky = 0.0;                 // in a cave: bare rock that is worked out from close by
+    if (v.cave.x > 0.5 && v.rock.y > 0.0 && p.water.w < 0.5 && p.off.y < 0.5) {
+        Spot s = spotAt(P.xz);
+        if (s.h < 9e4) rocky = v.rock.y*grain*(1.0 - smoothstep(0.4, 0.9, s.hole));
+    }
+    vec3 plain = c;
     c *= mix(1.0, 0.84 + 0.18*tex + 0.14*tx2, grain);
     if (p.water.w > 0.5) {             // a sheet of water or lava, over the ground it hides
         if (deep < -0.4) discard;
@@ -156,7 +173,16 @@ void main() {   // src/export.h paints the same ground into a texture
     vec3 spot = mix(vec3(0.90,0.80,0.52), vec3(0.62,0.36,0.22), smoothstep(0.40,0.62,land.z));                                 // petals in the open, dead leaves in the woods
     c = mix(c, spot, near_*wild*(1.0-cliff)*(1.0-own.a)*step(0.986, hash(ivec3(ivec2(floor(txz*5.0))&4095, 12)))*0.7);
     c = mix(c, vec3(0.84,0.78,0.62), 0.8*town*(smoothstep(3.25-aa,3.3,r)-smoothstep(3.5,3.55+aa,r)));
-    vec3 V = rel/max(d,1e-4);
+    vec3 V = rel/max(d,1e-4), lit = vec3(0);
+    if (rocky > 0.02) {
+        Stone k = stoneAt(P, t, plain, px, int(v.rock.x + 0.5), rocky);
+        n = v.surf.x < 0.0 ? k.n : normalize(n + k.n - t);
+        g_face = t;
+        t = k.n;
+        c = k.c;
+        lit = k.glow;
+        g_wet = k.wet;
+    }
     wetOrDark(P, rel, t, V);
     if (g_rock) {                      // the roof is off: this is what the walls are made of
         o = vec4(throughAir(BARE*(0.85 + 0.2*tex + 0.15*med)*(0.6 + 0.6*max(v.pal[9].g, 0.2)), V, d, haze(d)), away(d));
@@ -177,5 +203,5 @@ void main() {   // src/export.h paints the same ground into a texture
         c = mix(c, air(R), clamp(pool*(0.30 + 0.65*fr) + 0.30*wet*fr*(1.0-pool), 0.0, 0.9));
         c += v.pal[4].rgb*pow(max(dot(R, v.sun.xyz), 0.0), 160.0)*pool*0.8*(1.0 - v.wx[2].w)*(1.0 - v.pal[0].w)*g_sun;
     }
-    o = vec4(throughAir(finish(c, n, t, V) + g_shine, V, d, haze(d)), away(d));
+    o = vec4(throughAir(finish(c, n, t, V) + g_shine + lit, V, d, haze(d)), away(d));
 }

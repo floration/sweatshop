@@ -20,7 +20,7 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   784 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   820 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
@@ -151,7 +151,14 @@ CAVES
   Any land becomes a cave with the Cave roof node (purple): plug in how high the roof is and, if you like, where it has holes.
   Its knobs: how thick, how dark, the lamp you carry, dust in the air, how wet the walls are. Lava, crystals, lanterns, fires
   and glow worms light what is around them. Seen from outside, or as a set piece, the roof is left off.
-  A scatter has "stands, hangs from the roof, or reaches from the floor to the roof".
+  A scatter has "stands, hangs from the roof, or reaches from the floor to the roof", and "on the walls and cliffs": flat against
+  them, or with "leans" at 1 growing straight out of them. That one works on cliffs under the open sky too.
+  The rock itself has knobs on the same node: which kind (limestone, lava, crystal, hewn, sandstone, ice), how rough, how many
+  veins, their color and glow, moss and lichen. It covers walls, floor, roof and every loose rock: layers, cracks, flowstone,
+  wet streaks, pebbles and puddles. Rough at 0 brings back the plain rock.
+  36 objects under "cave walls and floors": ledges, buttresses, rubble, slabs, hanging rock, flowstone falls, cave pearls and
+  popcorn, helictites, gypsum flowers, fungi, roots, lava crust and columns, torches, boards, barrels, sacks, pipes, chains,
+  skulls, a candle niche, egg sacs and red hands. All six caves are full of them.
 
 UNDER WATER
   Five to start from: the coral reef, the kelp forest, the bottom of the sea, where the ships lie, the sunken city.
@@ -403,6 +410,8 @@ SOURCE
   src\deep.h           light in caves, clear water, and who lives there; shaders\deep.glsl draws both
   src\growdeep.h       cave things; src\growreef.h corals and plants; src\growsea.h animals and wrecks; src\growdeeps.inc the
                        ready-made ones
+  src\growcave.h       what covers the walls and floors of caves; src\growcave.inc the ready-made ones; shaders\rock.glsl the
+                       rock from close by
   src\growflora.h      flowers; src\growbush.h bushes, climbers, cacti and what lies on the ground; src\growfloras.inc the
                        ready-made ones
   src\growspace.h      spacecraft, moon bases, asteroids and alien life; src\growspace.inc the ready-made ones; src\worldspace.h

@@ -915,10 +915,11 @@ static const Kind KINDS[] = {
     { "cowtown", "Fort Worth", "The landmarks of Fort Worth at their true height, and the garages, storefronts, ranch houses and longhorns between them.", KNOBS(COWTOWN), { "walls", "roof, glass, second color", "trim, third color" }, cowtown },
     { "earth", "Earth", "The Earth from measured maps: 127.42 m across, 1 to 100,000. Everest is 9 cm high on it, the deepest sea 11 cm deep. Raise the mountains to see more of them.", KNOBS(EARTH), { "wood of the stand", "brass of the stand", "not used" }, earth },
     { "token", "style piece", "What the styles put into a land: trees of balls, cones and cubes, coins, stars, pipes, light towers and crates.", KNOBS(TOKEN), { "color", "second color", "third color, light" }, token },
+    { "nook", "cave detail", "What makes the walls and the floor of a cave: ledges, buttresses, rubble, flowstone, fungi, roots, torches, boards. Scatter it with \"held by\" on the walls.", KNOBS(NOOK), { "stone, wood", "second color", "light, third color" }, nook },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_TOKEN + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_NOOK + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1171,11 +1172,12 @@ static const Preset PRESETS[] = {
 #include "growcowtown.inc"
 #include "growearth.inc"
 #include "growtoken.inc"
+#include "growcave.inc"
 };
-static const char* const WAVES[22][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+static const char* const WAVES[23][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
                                                   { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
                                                   { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" },
-                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" }, { "ball tree", "pieces of the styles" } }; // where each begins, its heading
+                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" }, { "ball tree", "pieces of the styles" }, { "rock ledge", "cave walls and floors" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;
@@ -1383,6 +1385,11 @@ static int meshOf(const Made& q0, bool* fresh = 0) {
     if (id < 0) return 0; // 65000 models in one sitting
     lib().m[id].far_ = list(nameOf(q, false), b);
     if (q.kind == K_FLOWER) lib().m[id].tiny = tmin(q.v[FO_HEAD], .2f);
+    if (q.kind == K_NOOK) { // small stuff goes where it is no more than a speck
+        const int w = (int)q.v[NO_WHAT];
+        const float k = w == NK_GRAVEL ? .030f : w == NK_SHROOMS || w == NK_POPCORN || w == NK_TWIST || w == NK_PEARLS || w == NK_FLOWERS ? .07f : w == NK_RUBBLE || w == NK_BROKEN ? .11f : 0;
+        lib().m[id].tiny = q.v[NO_SIZE] * k;
+    }
     if (fresh) *fresh = true;
     return id;
 }

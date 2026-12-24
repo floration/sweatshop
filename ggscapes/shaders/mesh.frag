@@ -14,18 +14,30 @@ layout(location=9) flat in float upright;
 layout(location=10) flat in int which;
 layout(location=0) out vec4 o;
 #include "globe.glsl"
+#include "rock.glsl"
 void main() {
     float d = length(rel), px = d*v.misc.y;
     vec3 N = facing(normalize(n), rel), T = normalize(tn), V = rel/max(d,1e-4);
     int mat = int(misc.x + 0.5), sd = int(misc.w);
     g_sun = sunlit(rel);
     float flies = misc.y;              // 1: it is in the air, and nothing settles on it
+    vec3 own = c.rgb, veins = vec3(0);
+    g_wet = 0.5;
+    if (mat == 0 && misc.z < -0.5 && fl.x < 0.5 && v.rock.y > 0.0) { // stone in a cave: the rock of its walls goes on over it. stoneOf in src/deep.h
+        Stone k = stoneAt(wp, T, c.rgb, px, misc.z < -1.5 ? RO_DRIP : int(v.rock.x + 0.5), v.rock.y*(misc.z < -1.5 ? 0.9 : 0.8)*(styled() ? 1.0 - 0.8*v.st[0].x : 1.0));
+        N = v.surf.x < 0.0 ? k.n : normalize(N + k.n - T);
+        g_face = T;
+        T = k.n;
+        own = k.c;
+        veins = k.glow;
+        g_wet = k.wet;
+    }
     wetOrDark(wp, rel, T, V);
     if (misc.y > 7999.5 && c.a < 0.995) {
         o = vec4(throughAir(globe(lp/(2.0*fl.yzw), V, N, T, wp.y), V, d, haze(d)), away(d));
         return;
     }
-    vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = c.rgb, glow = vec3(0);
+    vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = own, glow = veins;
     bool side = abs(ln.y) < 0.5;
     float u = abs(ln.x) > 0.5 ? lp.z : lp.x, hu = abs(ln.x) > 0.5 ? hs.z : hs.x;
     if (mat == 1 && side) {            // facade: windows, floor bands, corner piers. src/export.h builds the same windows for models

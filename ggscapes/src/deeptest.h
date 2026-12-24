@@ -140,6 +140,7 @@ static void deepScenes() {
 static void deepTest(bool models, bool scenes, bool rules) {
     const bool all = !models && !scenes && !rules;
     if (all || rules) deepRules();
-    if (all || models) airSheet(-2, 0, "deep_models_");
+    if (all || models) airSheet(-3, grow::K_NOOK, "deep_nooks_");
+    if (all) airSheet(-2, 0, "deep_models_");
     if (all || scenes) deepScenes();
 }

@@ -9,6 +9,8 @@ vec3 g_sunC = vec3(1);     // what is left of the sunlight
 float g_open = 1.0;        // and of the light from everywhere
 vec3 g_glow = vec3(0);     // light from close by
 vec3 g_shine = vec3(0);    // and what a wet wall throws back of it
+float g_wet = 1.0;         // how wet that wall is
+vec3 g_face = vec3(0);     // which way it looks without its bumps, if it has any
 float g_deep = 0.0;        // meters under water
 float g_out = 1.0;         // rain and snow get here
 bool g_rock = false;       // inside the rock: only seen when the roof is off
@@ -79,8 +81,10 @@ bool inCut(vec2 p) {
 }
 void headLamp(vec3 rel, vec3 N, vec3 V) { // the light you carry
     float d2 = dot(rel, rel), cone = smoothstep(0.55, 0.95, dot(V, v.fwd.xyz)), at = v.cave.z*(0.25 + 0.75*cone)/(1.0 + d2/420.0);
-    g_glow += vec3(1.0, 0.90, 0.74)*1.6*at*(0.25 + 0.75*max(dot(N, -V), 0.0));
-    g_shine += vec3(1.0, 0.94, 0.84)*at*pow(max(dot(N, -V), 0.0), 24.0)*v.cave2.y*0.5;
+    vec3 L = normalize(-V + v.right.xyz*0.42 + v.up.xyz*0.50); // held up and to one side, or nothing would throw a shadow
+    float k = max(dot(N, L), 0.0);
+    g_glow += vec3(1.0, 0.90, 0.74)*1.6*at*(0.14 + 0.98*k);
+    g_shine += vec3(1.0, 0.94, 0.84)*at*pow(max(dot(N, normalize(L - V)), 0.0), 36.0)*v.cave2.y*0.55*g_wet;
 }
 float indoors(vec2 p) { // how much of the sky is mirrored here
     if (v.cave.x < 0.5) return 1.0;
@@ -106,10 +110,17 @@ void wetOrDark(vec3 p, vec3 rel, vec3 N, vec3 V) { // before daylight(): p where
         if (v.cave.z > 0.0 && v.sea.w > 1.5) headLamp(rel, N, V);
         return;
     }
-    Spot s = spotAt(p.xz + N.xz*2.6), s0 = spotAt(p.xz);
+    Spot s = spotAt(p.xz + (dot(g_face, g_face) > 0.5 ? g_face.xz : N.xz)*2.6), s0 = spotAt(p.xz);
     if (s0.h < 9e4 && p.y > s0.h + g_slack && s0.hole < 0.3) g_rock = true;
     if (s.h < min(s0.h, p.y + 0.8)) s = s0;           // that was into the wall
     g_glow = s.light*(0.72 + 0.28*abs(N.y));
+    float lum = dot(s.light, vec3(0.34));
+    if (lum > 0.012) {                                // where does it come from? Where it gets brighter
+        vec2 g = vec2(dot(spotAt(p.xz + vec2(2.5, 0.0)).light, vec3(0.34)), dot(spotAt(p.xz + vec2(0.0, 2.5)).light, vec3(0.34))) - dot(s0.light, vec3(0.34));
+        float sure = clamp(length(g)*5.0/(lum + 0.05), 0.0, 1.0), k = dot(N, normalize(vec3(g.x, 0.30*length(g) + 1e-4, g.y)));
+        g_glow *= mix(1.0, 0.52 + 0.85*max(k, 0.0) + 0.12*k, sure);
+        g_shine += s.light*pow(max(k, 0.0), 14.0)*sure*0.16*v.cave2.y*g_wet;
+    }
     if (s.h < 9e4) {
         g_open *= mix(v.cave.y, 1.0, s.open);
         g_sun *= through(p);

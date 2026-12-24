@@ -26,8 +26,8 @@ struct SkyIn { // what the nodes are told about the sky, 0 to 1 each
     float v[SR_N] = {};
     float az = .44f, el = .5f, wx = -.87f, wz = -.49f; // where the sun is, and where the wind comes from
 };
-static const int NP = 20;
-enum { ON_GROUND, ON_ROOF, ON_BOTH, ON_WATER }; // where a scattered thing is fixed: it hangs from a roof, reaches from the floor up to it, or floats
+static const int NP = 22;
+enum { ON_GROUND, ON_ROOF, ON_BOTH, ON_WATER, ON_WALL }; // where a scattered thing is fixed: it hangs from a roof, reaches from the floor up to it, floats, or sticks out of a wall
 enum { LI_SHOAL, LI_REEF, LI_TUNA, LI_SHARK, LI_MANTA, LI_TURTLE, LI_WHALE, LI_JELLY, LI_SQUID, LI_BATS, LI_GLOW, LI_BUBBLES, LI_SPECKS, LI_DRIPS, LI_N };
 struct NodeDef {
     const char *id, *name, *about;
@@ -54,7 +54,8 @@ static const char* const WEATHER_KINDS[] = { "Clear", "Fair", "Wisps", "Cloudy",
 static const char* const AGAIN_KINDS[] = { "in place of the first", "added to the first", "the higher of the two", "the lower of the two", "the two multiplied" };
 static const char* const YESNO[] ={ "no", "yes" };
 static const char* const WATERS[] = { "above and below", "only above", "only below" };
-static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof", "floats on the water" };
+static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof", "floats on the water", "on the walls and cliffs" };
+static const char* const ROCKS[] = { "limestone", "lava", "full of crystals", "cut by hand", "sandstone", "ice" }; // the same as in shaders/rock.glsl
 static const char* const LIVES[LI_N] = { "silver fish, in shoals", "reef fish", "tuna", "sharks", "manta rays", "sea turtles", "whales", "jellyfish", "squid", "bats", "glowing specks", "bubbles", "drifting specks", "dripping water" };
 static const char* const* groundNames() {
     static std::vector<const char*> v;
@@ -114,7 +115,7 @@ static const NodeDef NODES[N_COUNT] = {
       { .40f, .47f, .24f, .58f, .53f, .28f, 1, .3f, 5 }, {} },
     { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own. Size goes from the smallest at 0 to the largest at 1. Turns into: at 1 they are another object, and in between something of both.", F_OUT, 3, { "mask", "size", "turns into" }, 17,
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "water", 0, 2, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
-        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "held by", 0, 3, 1, 0 } },
+        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "held by", 0, 4, 1, 0 } },
       { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1, 0, 0 }, { 0, 0, 0, 0, WATERS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, HOLDS } },
     { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 6,
       { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED, { "more traffic", 0, 1, .01f, 0 } }, { 5, .3f, .8f, .5f, 1, 0 }, {} },
@@ -130,10 +131,11 @@ static const NodeDef NODES[N_COUNT] = {
       { 256, 1, 20, 40, 1, .7f, 1, 1 }, { 0, 0, 0, 0, 0, 0, YESNO } },
     { "weather", "Weather", "The weather where the mask is 1. It comes up as you get there and goes when you leave; elsewhere it is the sky you chose.", F_OUT, 1, { "where" }, 2,
       { { "kind", 0, 14, 1, 0 }, { "how much", 0, 1, .01f, 0 } }, { 9, 1 }, { WEATHER_KINDS } },
-    { "roof", "Cave roof", "Puts a roof over the land, so that it is a cave. Height in meters, like World. Where the ground is higher than the roof there is solid rock. Holes: 1 where the sky looks in.", F_OUT, 2, { "height", "holes" }, 13,
+    { "roof", "Cave roof", "Puts a roof over the land, so that it is a cave. Height in meters, like World. Where the ground is higher than the roof there is solid rock. Holes: 1 where the sky looks in. The rock knobs also go for the walls and the floor.", F_OUT, 2, { "height", "holes" }, 21,
       { { "times", 0, 200, .01f, "roof" }, { "raise, m", -500, 500, .1f, 0 }, { "#rock", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#rock in patches", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "thickness at the holes, m", 0, 60, .5f, 0 },
-        { "how dark", 0, 1, .01f, "light" }, { "your lamp", 0, 2, .01f, 0 }, { "dust in the air", 0, 1, .01f, 0 }, { "damp", 0, 1, .01f, 0 } },
-      { 1, 0, .40f, .36f, .32f, .30f, .27f, .25f, 8, .8f, .6f, .3f, .3f }, {} },
+        { "how dark", 0, 1, .01f, "light" }, { "your lamp", 0, 2, .01f, 0 }, { "dust in the air", 0, 1, .01f, 0 }, { "damp", 0, 1, .01f, 0 },
+        { "kind of rock", 0, 5, 1, "rock up close" }, { "how rough", 0, 1.5f, .01f, 0 }, { "veins", 0, 1, .01f, 0 }, { "#veins", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "moss and lichen", 0, 1, .01f, 0 }, { "veins glow", 0, 1, .01f, 0 } },
+      { 1, 0, .40f, .36f, .32f, .30f, .27f, .25f, 8, .8f, .6f, .3f, .3f, 0, .9f, .25f, .82f, .78f, .70f, .15f, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ROCKS } },
     { "life", "Creatures", "Who swims or flies about where the mask is 1. Fish need clear water in World.", F_OUT, 1, { "where" }, 9,
       { { "who", 0, LI_N - 1, 1, 0 }, { "how many", 0, 60, 1, 0 }, { "size", .2f, 6, .01f, 0 }, { "how high up", 0, 1, .01f, 0 }, { "speed", 0, 4, .01f, 0 }, { "#color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, P_SEED },
       { LI_SHOAL, 5, 1, .5f, 1, 1, 1, 1, 1 }, { LIVES } },
@@ -1608,6 +1610,12 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         o.lamp = q.v[10];
         o.mist = q.v[11];
         o.damp = q.v[12];
+        o.rock = q.v[13];
+        o.rough = q.v[14];
+        o.veins = q.v[15];
+        o.veinCol = V(q.v[16], q.v[17], q.v[18]);
+        o.moss = q.v[19];
+        o.veinGlow = q.v[20];
         const vec3 a = V(q.v[2], q.v[3], q.v[4]), b = V(q.v[5], q.v[6], q.v[7]);
         auto up = [&](int p) { return R[p] + q.v[8] * smooth(0, .5f, M[p]); };
         for (int z = 0; z < GW; z++)
@@ -1646,6 +1654,7 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         float x, z, size, yaw, shade, hue, y, room = 1e4f; // room: how far up the roof is
         u32 which;
         int k, p; // the corner it stands at, here and among the numbers
+        vec3 n = V(0, 1, 0); // on a wall: which way that looks
     };
     struct Kinds {
         AssetP a[3];
@@ -1686,10 +1695,16 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         float chance = v[0] * thin * m[t.p];
         if (v[2] > 0) chance *= lerpf(1, 2.4f * smooth(.46f, .62f, e.layered(0, (endless ? (tx + dx) * TILE : 0) + t.x, (endless ? (tz + dz) * TILE : 0) + t.z, 56, 56, 3, .6f, ss + 9)), v[2]);
         const Field& U = rf && v[16] > .5f && v[16] < 1.5f ? *rf : H; // how steep it is where it holds on
-        if (roll >= chance || norm(V(U[t.p - 1] - U[t.p + 1], 2 * GCELL, U[t.p - e.n] - U[t.p + e.n])).y < steep) return false;
+        const bool wall = v[16] > 3.5f;
+        if (!wall && (roll >= chance || norm(V(U[t.p - 1] - U[t.p + 1], 2 * GCELL, U[t.p - e.n] - U[t.p + e.n])).y < steep)) return false;
         const float gx = clampf(t.x / GCELL, 0, GN - .001f), gz = clampf(t.z / GCELL, 0, GN - .001f), fx = gx - (int)gx, fz = gz - (int)gz; // the way TileData::ground does it
         const float* c = &H[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
         t.y = fx + fz <= 1 ? c[0] + (c[1] - c[0]) * fx + (c[e.n] - c[0]) * fz : c[e.n + 1] + (c[e.n] - c[e.n + 1]) * (1 - fx) + (c[1] - c[e.n + 1]) * (1 - fz);
+        if (wall) { // the triangle it is on. A wall is higher than it is wide from above, so more grow in a patch of it
+            const bool one = fx + fz <= 1;
+            t.n = norm(V(one ? c[0] - c[1] : c[e.n] - c[e.n + 1], GCELL, one ? c[0] - c[e.n] : c[1] - c[e.n + 1]));
+            if (t.n.y > (v[9] > .5f ? .74f : .55f) || roll >= chance * tmin(3.5f, 1 / tmax(.1f, t.n.y))) return false;
+        }
         if (rf) {
             const float* r1 = &(*rf)[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
             const float top = lerpf(lerpf(r1[0], r1[1], fx), lerpf(r1[e.n], r1[e.n + 1], fx), fz);
@@ -1702,7 +1717,7 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 if (v[16] < 1.5f) t.y = top;
             }
         } else if (v[16] > .5f && v[16] < 2.5f) return false;
-        if (v[16] > 2.5f) { // on the water, where it is deep enough
+        if (v[16] > 2.5f && !wall) { // on the water, where it is deep enough
             if (o.water <= NO_WATER * .5f || t.y > o.water - .25f) return false;
             t.room -= o.water - t.y;
             t.y = o.water;
@@ -1731,15 +1746,18 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         const int holds = (int)v[16];
         float tall[3] = { 0, 0, 0 }; // how high each of them is, where there is a roof to hit
         bool down[3] = { false, false, false }; // made hanging already: a lamp, a stalactite. Anything else is turned over
-        for (int k = 0; k < 3 && rf; k++) {
+        float back[3] = { 0, 0, 0 };            // how far each reaches behind its middle: on a wall that is where it touches
+        for (int k = 0; k < 3 && (rf || holds == ON_WALL); k++) {
             if (!kinds[k]) continue;
             grow::Made how;
             down[k] = kinds[k]->pieces.size() == 1 && grow::parse(lib().m[kinds[k]->pieces[0].mesh].name, how) && grow::hangs(how);
             for (const Piece& p : kinds[k]->pieces) {
                 const grow::Verts mv = grow::vertsOf(p.mesh);
                 float top = 0;
-                for (u32 j = 0; j < mv.n; j++) top = tmax(top, mv.p[j].p[1]);
+                float rear = 0;
+                for (u32 j = 0; j < mv.n; j++) top = tmax(top, mv.p[j].p[1]), rear = tmin(rear, mv.p[j].p[2]);
                 tall[k] = tmax(tall[k], p.p.y + top * p.s.y);
+                back[k] = tmin(back[k], p.p.z + rear * p.s.z);
             }
         }
         for (int cz = 0; cz < per; cz++)
@@ -1747,8 +1765,8 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 Sprout t;
                 if (!sprout(q, *m, sizes.get(), kd.thin, 0, 0, cx, cz, t)) continue;
                 const u32 which = t.which;
-                const float x = t.x, z = t.z, high = rf ? tall[kinds[which % 3] ? which % 3 : 0] : 0;
-                if (high > 0 && holds != ON_BOTH && high * t.size > t.room * .92f) { // it has to fit in
+                const float x = t.x, z = t.z, high = rf || holds == ON_WALL ? tall[kinds[which % 3] ? which % 3 : 0] : 0;
+                if (high > 0 && holds != ON_BOTH && !(holds == ON_WALL && v[9] > .5f) && high * t.size > t.room * .92f) { // it has to fit in
                     t.size = t.room * .92f / high;
                     if (t.size < v[6] * .45f) continue;
                 }
@@ -1765,7 +1783,18 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 if (lift > 0 && v[4] > 1.5f) lift = tmin(lift, tmax(0.0f, o.water - t.y - 1.5f * size)); // it stays in the water
                 if (lift > 0) lift = tmin(lift, t.room * .8f);
                 Xf at = turnXf(V(x, t.y + (lift - (holds == ON_WATER ? 0 : v[8] * size)) * hold, z), t.yaw, 0, 0);
-                if (holds == ON_ROOF && down[kinds[which % 3] ? which % 3 : 0]) at.t.y -= high * size;
+                if (holds == ON_WALL) { // flat against it, or with "leans" standing straight out of it
+                    const int w = kinds[which % 3] ? which % 3 : 0;
+                    const float k = clampf(v[9], 0, 1), turn = k > .5f ? t.yaw : (t.yaw - PI) * .05f;
+                    const vec3 n = t.n, wu = norm(V(0, 1, 0) - n * n.y), y0 = norm(mix(wu, n, k)), z1 = mix(n, -wu, k), z0 = norm(z1 - y0 * dot(z1, y0)), x0 = cross(y0, z0);
+                    if (k <= .5f && high * size > 1.5f) { // as high as it is, there has to be wall behind it
+                        const vec3 b = V(x, t.y, z) + y0 * (high * size * .85f) - n * 1.5f;
+                        if (n.y > .42f || H[e.at(tmax(0, tmin(GN, (int)(b.x / GCELL + .5f))), tmax(0, tmin(GN, (int)(b.z / GCELL + .5f))))] < b.y) continue;
+                    }
+                    if (k > .5f) at.y = y0, at.x = x0 * cosf(turn) + z0 * sinf(turn), at.z = z0 * cosf(turn) - x0 * sinf(turn);
+                    else at.z = z0, at.x = x0 * cosf(turn) + y0 * sinf(turn), at.y = y0 * cosf(turn) - x0 * sinf(turn);
+                    at.t = V(x, t.y, z) - n * (size * (v[8] + back[w] * (1 - k))) - at.y * (down[w] ? high * size : 0);
+                } else if (holds == ON_ROOF && down[kinds[which % 3] ? which % 3 : 0]) at.t.y -= high * size;
                 else if (holds == ON_ROOF) at.x = -at.x, at.y = -at.y;
                 else if (v[9] > 0 && holds != ON_WATER) {
                     vec3 up = norm(mix(V(0, 1, 0), nor[t.k], v[9])), f = norm(cross(up, at.x));

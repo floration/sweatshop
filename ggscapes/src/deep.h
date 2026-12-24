@@ -54,6 +54,19 @@ static float motionOf(int mesh, float scale) {
     return k.second;
 }
 
+static int stoneOf(int mesh) { // 1: a piece of the rock around it, 2: dripstone. mesh.frag then goes on with the rock over it
+    static std::vector<std::pair<u32, int>> all;
+    if (all.size() <= (size_t)mesh) all.resize(mesh + 256, std::make_pair(~0u, 0));
+    auto& k = all[mesh];
+    const MeshDef& d = lib().m[mesh];
+    if (k.first == d.gen) return k.second;
+    k.first = d.gen;
+    k.second = 0;
+    grow::Made q;
+    if (d.grown && grow::parse(d.name, q)) k.second = grow::stone(q);
+    return k.second;
+}
+
 // ---- where they live
 static const char* const WHO[LI_N][3] = { { "silver fish", 0, 0 }, { "clownfish", "blue tang", "butterflyfish" }, { "tuna", 0, 0 }, { "reef shark", "reef shark", "hammerhead shark" }, { "manta ray", 0, 0 }, { "sea turtle", 0, 0 }, { "humpback whale", 0, 0 },
                                           { "moon jellyfish", "moon jellyfish", "lion's mane jellyfish" }, { "squid", 0, 0 }, { "bat", 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
@@ -330,6 +343,8 @@ static void addDeep(FrameDesc& f, const Scene& s, float reach, int lines, const 
         f.cave[0][1] = lerpf(.55f, .02f, clampf(d.dark, 0, 1));
         f.cave[0][3] = d.mist;
         f.cave[1][1] = d.damp;
+        const float k[2][4] = { { d.rock, d.rough, d.veins, d.moss }, { d.veinCol.x, d.veinCol.y, d.veinCol.z, d.veinGlow } };
+        if (!d.roof.empty()) memcpy(f.rock, k, sizeof k);
         if (in && !d.roof.empty()) {
             const int i = (int)(wz / GCELL) * GW + (int)(wx / GCELL);
             inside = v.cam.y < d.roof[i] + .5f && v.cam.y > d.ground(wx, wz) - 1;

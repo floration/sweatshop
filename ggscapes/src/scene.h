@@ -443,8 +443,8 @@ static bool saveScape(const std::string& path, const std::string& name, const Sc
             b.insert(b.end(), t.begin(), t.end());
         }
         if (bake->see > 0 || !bake->roof.empty()) {
-            char q[200];
-            const int k = snprintf(q, sizeof q, "cave=%d %.6g %.6g %.6g %.6g %.6g %.6g\n", (int)!bake->roof.empty(), bake->dark, bake->lamp, bake->mist, bake->damp, bake->see, bake->deepDark);
+            char q[400];
+            const int k = snprintf(q, sizeof q, "cave=%d %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g\n", (int)!bake->roof.empty(), bake->dark, bake->lamp, bake->mist, bake->damp, bake->see, bake->deepDark, bake->rock, bake->rough, bake->veins, bake->moss, bake->veinGlow, bake->veinCol.x, bake->veinCol.y, bake->veinCol.z);
             b.insert(b.end(), q, q + k);
         }
         Cut c = cutOf(s.lay);
@@ -575,7 +575,9 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             }
             if (m.f.size() == (size_t)AirMask::N * AirMask::N) bake.life.push_back(m);
         } else if (k == "cave") {
-            if (sscanf(v.c_str(), "%d %f %f %f %f %f %f", &roofed, &bake.dark, &bake.lamp, &bake.mist, &bake.damp, &bake.see, &bake.deepDark) != 7) return false;
+            if (sscanf(v.c_str(), "%d %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &roofed, &bake.dark, &bake.lamp, &bake.mist, &bake.damp, &bake.see, &bake.deepDark, &bake.rock, &bake.rough, &bake.veins, &bake.moss, &bake.veinGlow, &bake.veinCol.x, &bake.veinCol.y, &bake.veinCol.z) < 7) return false; // older files end after the seventh
+            bake.rock = clampf(bake.rock, 0, 5);
+            bake.rough = clampf(bake.rough, 0, 1.5f);
             bake.deepDark = tmax(1.0f, bake.deepDark);
         } else if (k == "water") {
             int g;
@@ -862,6 +864,7 @@ struct Live { // a grown tile, ready to draw
 static std::vector<float> roofOf(const TileData& d);
 static void deepReady(Live& l);
 static float motionOf(int mesh, float scale);
+static int stoneOf(int mesh);
 static void ready(Live& l, const Scene& s, const std::shared_ptr<TileData>& have = std::shared_ptr<TileData>()) { // have: it was styled and put in blocks already
     l.see = have && have->block == s.lay.block && have->dressed == styleKey(s) ? have : shownOf(s, l.d, l.tx, l.tz);
     const TileData& d = *l.see;
@@ -873,6 +876,8 @@ static void ready(Live& l, const Scene& s, const std::shared_ptr<TileData>& have
         Xf m = partXf(p);
         Inst q = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { p.tint.x, p.tint.y, p.tint.z, 1 }, { (float)p.mat, motionOf(i < d.src.size() && p.mat == MAT_VOX ? d.src[i] : p.mesh, 1), p.tex, p.seed } };
         if (lib().m[p.mesh].earth && p.mat == MAT_MODEL) q.misc[1] = lib().m[p.mesh].earth * 1000.0f, q.misc[2] = lib().m[p.mesh].mid;
+        if (p.mat == MAT_MODEL && !d.roof.empty() && d.rough > 0)
+            if (const int st = stoneOf(p.mesh)) q.misc[2] = (float)-st;
         if (d.dressed && style::isBit(p.mat == MAT_VOX && i < d.src.size() ? d.src[i] : p.mesh)) q.tint[3] = 0; // it has the colors of its style already
         l.in[i] = q;
         vec3 c = p.p;

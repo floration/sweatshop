@@ -17,6 +17,7 @@ layout(set=0,binding=0) uniform View {
     vec4 cave, cave2, sea, seaCol, seaCut; // deep.glsl
     vec4 slots[7];        // where the 5 x 5 tiles around the eye are kept
     vec4 st[13];          // the style, see src/style.h: how much color, tones, wrap, rim | shine, faces, shiver, surface | how strong, on, ink, how large | shade | rim | 8 colors
+    vec4 rock, vein;      // rock.glsl
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
 const float PI = 3.14159265;

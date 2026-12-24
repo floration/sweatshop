@@ -708,3 +708,4 @@ static void caveGear(const Made& q, Mold& out, bool fine) {
 #include "growcowtown.h"
 #include "growearth.h"
 #include "growtoken.h"
+#include "growcave.h"

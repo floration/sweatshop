@@ -417,10 +417,37 @@ static GraphP fromSpec(const Spec& s) {
 
 // ---- caves and water, piece by piece
 static int caveWall(Mk& m, float chance, float size, float seed) { // 1 in the rock, 0 in the open
-    return m.node(N_SMOOTH, "worn by water", { { 0, 7 } }, m.node(N_SPREAD, "rock closes in", { { 0, chance }, { 1, 6 }, { 3, seed } }, m.node(N_NOISE, "where it is likely", { { 1, size }, { 2, 3 }, { 5, .2f }, { 6, .84f }, { 7, seed } })));
+    return m.node(N_MATH, "nooks and corners", {}, m.node(N_SMOOTH, "worn by water", { { 0, 7 } }, m.node(N_SPREAD, "rock closes in", { { 0, chance }, { 1, 6 }, { 3, seed } }, m.node(N_NOISE, "where it is likely", { { 1, size }, { 2, 3 }, { 5, .2f }, { 6, .84f }, { 7, seed } }))),
+                  m.node(N_NOISE, "uneven rock", { { 0, 2 }, { 1, 16 }, { 2, 3 }, { 5, -.11f }, { 6, .13f }, { 7, seed + 40 } }));
 }
 static int caveFloor(Mk& m, int wall, float lo, float hi, float up) {
-    return m.node(N_MATH, "floor and walls", {}, m.node(N_LEVELS, "walls", { { 0, .2f }, { 1, .75f }, { 3, up } }, wall), m.node(N_NOISE, "floor", { { 1, 64 }, { 2, 4 }, { 5, lo }, { 6, hi }, { 7, 3 } }));
+    return m.node(N_MATH, "floor and walls", {}, m.node(N_LEVELS, "walls", { { 0, .2f }, { 1, .75f }, { 3, up } }, wall), m.node(N_NOISE, "floor", { { 1, 64 }, { 2, 5 }, { 3, .54f }, { 5, lo }, { 6, hi }, { 7, 3 } }));
+}
+struct RockLook { // the last knobs of a Cave roof: what the rock is like from close by
+    int kind;
+    float rough, veins;
+    u32 vein;
+    float moss, glow;
+};
+static void rockLook(Mk& m, int roof, RockLook k) {
+    float* v = m.g.n[roof].v;
+    v[13] = (float)k.kind, v[14] = k.rough, v[15] = k.veins, v[19] = k.moss, v[20] = k.glow;
+    m.color(roof, 16, k.vein);
+}
+static int bits(Mk& m, const char* label, const char* what, int mask, int held, float often, float every, float groups, float least, float most, float sinks, float leans, float seed, vec3 tint = { 1, 1, 1 }) { // small stuff that keeps out of nobody's way
+    return m.scatter(label, (std::string("grown:") + what).c_str(), mask, { { 0, often }, { 1, every }, { 2, groups }, { 3, held == ON_WALL ? 90.0f : 48.0f }, { 4, held == ON_GROUND ? 1.0f : 0.0f }, { 5, 0 }, { 6, least }, { 7, most }, { 8, sinks }, { 9, leans }, { 10, tint.x }, { 11, tint.y }, { 12, tint.z }, { 13, .25f }, { 14, seed }, { 16, (float)held } });
+}
+static void rockWork(Mk& m, int open_, int edge, u32 rock, float seed, float big) { // the rock itself: what sticks out of walls and roof, and what fell from them
+    const vec3 c = rgb(rock), was = rgb(0x887862), t = V(clampf(c.x / was.x, .1f, 1), clampf(c.y / was.y, .1f, 1), clampf(c.z / was.z, .1f, 1));
+    bits(m, "stacked ledges", "stacked ledges", -1, ON_WALL, .55f, 5, .3f, .45f * big, 1.15f * big, .10f, 0, seed, t);
+    bits(m, "ledges", "rock ledge", -1, ON_WALL, .55f, 3.5f, .2f, .3f * big, .95f * big, .08f, 0, seed + 1, t);
+    bits(m, "buttresses", "row of buttresses", edge, ON_WALL, .6f, 8, .2f, .5f * big, 1.2f * big, .15f, 0, seed + 2, t);
+    bits(m, "one buttress", "rock buttress", edge, ON_WALL, .6f, 6, .2f, .5f * big, 1.3f * big, .15f, 0, seed + 3, t);
+    bits(m, "hanging rock", "hanging rock", -1, ON_ROOF, .6f, 4.5f, .3f, .4f * big, 1.3f * big, .15f, 0, seed + 4, t);
+    bits(m, "rubble at the walls", "rubble heap", edge, ON_GROUND, .7f, 4.5f, .2f, .4f * big, 1.2f * big, .08f, .8f, seed + 5, t);
+    bits(m, "slabs from the roof", "fallen slabs", open_, ON_GROUND, .5f, 13, .4f, .5f * big, 1.3f * big, .1f, .8f, seed + 6, t);
+    bits(m, "loose stones", "loose stones", -1, ON_GROUND, .6f, 4, .4f, .35f, 1.2f, .04f, .9f, seed + 7, t);
+    bits(m, "gravel", "gravel", -1, ON_GROUND, .6f, 3.5f, .4f, .6f, 1.5f, .01f, 1, seed + 8, t);
 }
 struct RoofLook {
     float dark, lamp, dust, damp, thick;
@@ -885,7 +912,8 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.paint("floor", -1, 0x86745c, 0x6a5c4c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
           m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 32 }, { 2, 48 } }, h), 0x75644f, 0x94806a, 5);
           m.paint("wet clay", m.node(N_BAND, "by the water", { { 0, -300 }, { 1, -2 }, { 2, .6f } }, h), 0x5c4c3c, 0x6c5a44, 6);
-          caveRoof(m, wall, 13, 31, 34, -1, 0x7c6b56, 0x9c876c, { .93f, 1, .35f, .55f, 8 });
+          m.paint("iron in the clay", m.node(N_NOISE, "stains", { { 1, 40 }, { 2, 3 }, { 5, -1.6f }, { 6, 1.9f }, { 7, 61 } }), 0x8c5a34, 0x9c7448, 7, .4f);
+          rockLook(m, caveRoof(m, wall, 13, 31, 34, -1, 0x7c6b56, 0x9c876c, { .90f, 1, .35f, .6f, 8 }), { 0, 1, .22f, 0xe8dcc4, .10f, 0 });
           m.scatter("columns", "grown:dripstone column", open_, { { 0, .6f }, { 1, 32 }, { 2, .4f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, .8f }, { 7, 1.5f }, { 8, .15f }, { 14, 2 }, { 16, 2 } });
           m.scatter("great stalagmites", "grown:great stalagmite", open_, { { 0, .5f }, { 1, 24 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, .5f }, { 7, 1.2f }, { 14, 3 } });
           m.scatter("great stalactites", "grown:great stalactite", open_, { { 0, .6f }, { 1, 20 }, { 2, .4f }, { 3, 38 }, { 4, 0 }, { 5, 2 }, { 6, .5f }, { 7, 1.3f }, { 14, 4 }, { 16, 1 } });
@@ -900,6 +928,21 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.scatter("somebody was here", "grown:campfire", open_, { { 0, .5f }, { 1, 128 }, { 2, 0 }, { 3, 14 }, { 5, 3 }, { 6, 1 }, { 7, 1 }, { 8, 0 }, { 13, 0 }, { 14, 13 } });
           m.scatter("lanterns", "grown:cave lantern", open_, { { 0, .5f }, { 1, 57 }, { 2, 0 }, { 3, 20 }, { 5, 1 }, { 6, 1 }, { 7, 1.2f }, { 8, 0 }, { 13, 0 }, { 14, 14 } });
           m.scatter("old bones", "grown:old bones", open_, { { 0, .4f }, { 1, 100 }, { 2, 0 }, { 3, 16 }, { 5, 2 }, { 6, .8f }, { 7, 1.1f }, { 9, 1 }, { 14, 15 } });
+          rockWork(m, open_, edge, 0x86745c, 100, 1);
+          bits(m, "flowstone falls", "flowstone fall", edge, ON_WALL, .7f, 9, .2f, .5f, 1.5f, .04f, 0, 110);
+          bits(m, "curtains on the walls", "stone curtain", -1, ON_WALL, .45f, 6, .5f, .4f, 1.1f, .3f, 0, 111);
+          bits(m, "popcorn", "cave popcorn", -1, ON_WALL, .6f, 2.5f, .7f, .6f, 1.8f, .02f, 1, 112);
+          bits(m, "twisted straws", "helictites", -1, ON_WALL, .4f, 3.5f, .8f, .6f, 1.6f, .02f, 1, 113);
+          bits(m, "stone flowers", "gypsum flowers", -1, ON_WALL, .35f, 4, .9f, .5f, 1.3f, .02f, 1, 114);
+          bits(m, "broken stalactites", "broken stalactites", open_, ON_GROUND, .55f, 7, .4f, .4f, 1.3f, .02f, 1, 115);
+          bits(m, "small stalagmites", "stalagmites", -1, ON_GROUND, .5f, 4, .7f, .15f, .5f, .04f, 0, 116);
+          bits(m, "small stalactites", "stalactites", -1, ON_ROOF, .55f, 3.5f, .6f, .2f, .7f, 0, 0, 117);
+          bits(m, "cave pearls", "cave pearls", open_, ON_GROUND, .4f, 9, .8f, .6f, 1.5f, .02f, .9f, 118);
+          bits(m, "clay", "clay mound", open_, ON_GROUND, .5f, 12, .4f, .5f, 1.4f, .02f, .8f, 119);
+          bits(m, "pale mushrooms", "little cave mushrooms", open_, ON_GROUND, .4f, 6, .9f, .4f, 1.1f, .02f, .5f, 120);
+          bits(m, "hands on the wall", "red hands", edge, ON_WALL, .6f, 24, 0, .7f, 1.2f, .04f, 0, 121);
+          bits(m, "candles", "candle niche", edge, ON_WALL, .5f, 26, 0, .7f, 1.1f, .06f, 0, 122);
+          bits(m, "egg sacs", "egg sacs", -1, ON_WALL, .4f, 14, .9f, .5f, 1.2f, .02f, 1, 123);
           lives(m, "bats", LI_BATS, open_, 7, 1, .7f, 1, 0xffffff);
           lives(m, "it drips", LI_DRIPS, open_, 40, 1, .5f, 1, 0xffffff);
           lives(m, "dust", LI_SPECKS, -1, 12, 1, .5f, 1, 0xd8ccb8);
@@ -910,7 +953,8 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           sea(m, h, 0x4c4660, -2.4f, 0x3078c0, 34, 60);
           m.paint("floor", -1, 0x4f4a66, 0x6a5c7c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
           m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 32 }, { 2, 48 } }, h), 0x3c3850, 0x564a6c, 5);
-          caveRoof(m, wall, 12, 27, 32, -1, 0x453f5a, 0x5c4c74, { .85f, .6f, .3f, .4f, 8 });
+          rockLook(m, caveRoof(m, wall, 12, 27, 32, -1, 0x453f5a, 0x5c4c74, { .85f, .7f, .3f, .5f, 8 }), { 2, 1, .45f, 0x60a8f0, 0, .55f });
+          rockWork(m, open_, edge, 0x544c6c, 100, 1);
           m.scatter("giant crystals", "grown:giant selenite", open_, { { 0, .6f }, { 1, 37 }, { 2, .2f }, { 3, 40 }, { 4, 0 }, { 5, 4 }, { 6, .6f }, { 7, 1.5f }, { 9, .5f }, { 14, 2 } });
           m.scatter("giant crystals above", "grown:giant selenite", open_, { { 0, .5f }, { 1, 43 }, { 2, .2f }, { 3, 60 }, { 4, 0 }, { 5, 3 }, { 6, .5f }, { 7, 1.1f }, { 14, 3 }, { 16, 1 } });
           m.scatter("blue crystals", "grown:cave crystals", edge, { { 0, .7f }, { 1, 11 }, { 2, .4f }, { 3, 60 }, { 4, 0 }, { 5, 1 }, { 6, .5f }, { 7, 1.6f }, { 9, .8f }, { 14, 4 } });
@@ -919,6 +963,17 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.scatter("geodes", "grown:open geode", open_, { { 0, .5f }, { 1, 26 }, { 2, .3f }, { 3, 30 }, { 5, 2 }, { 6, .7f }, { 7, 2 }, { 9, .5f }, { 14, 7 } });
           m.scatter("blue geodes", "grown:blue geode", open_, { { 0, .4f }, { 1, 30 }, { 2, .3f }, { 3, 30 }, { 5, 2 }, { 6, .7f }, { 7, 1.8f }, { 9, .5f }, { 14, 8 } });
           m.scatter("soda straws", "grown:soda straws", -1, { { 0, .5f }, { 1, 9 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .7f }, { 7, 1.5f }, { 10, .85f }, { 11, .85f }, { 12, 1 }, { 14, 9 }, { 16, 1 } });
+          bits(m, "crystals out of the walls", "cave crystals", -1, ON_WALL, .6f, 4, .6f, .35f, 1.4f, .02f, 1, 110);
+          bits(m, "pink ones", "cave crystals", -1, ON_WALL, .5f, 5, .8f, .3f, 1.1f, .02f, 1, 111, V(1, .45f, .85f));
+          bits(m, "clear ones", "giant selenite", -1, ON_WALL, .4f, 11, .4f, .2f, .6f, .02f, 1, 112);
+          bits(m, "small crystals", "cave crystals", -1, ON_GROUND, .6f, 4, .7f, .15f, .5f, .02f, .9f, 113);
+          bits(m, "geodes in the walls", "blue geode", -1, ON_WALL, .5f, 8, .5f, .5f, 1.5f, .4f, 0, 114);
+          bits(m, "purple geodes", "open geode", -1, ON_WALL, .5f, 8, .5f, .5f, 1.5f, .4f, 0, 115);
+          bits(m, "glowing popcorn", "glowing popcorn", -1, ON_WALL, .5f, 4, .8f, .6f, 1.6f, .02f, 1, 116);
+          bits(m, "stone flowers", "gypsum flowers", -1, ON_WALL, .45f, 3.5f, .8f, .6f, 1.7f, .02f, 1, 117);
+          bits(m, "twisted straws", "helictites", -1, ON_WALL, .45f, 3.5f, .7f, .6f, 1.8f, .02f, 1, 118);
+          bits(m, "pearls", "cave pearls", open_, ON_GROUND, .5f, 9, .7f, .6f, 1.6f, .02f, .9f, 119);
+          bits(m, "glowing mushrooms", "little glowing mushrooms", open_, ON_GROUND, .45f, 6, .9f, .5f, 1.4f, .02f, .5f, 120);
           lives(m, "sparks", LI_GLOW, open_, 16, 1, .5f, .6f, 0x90c8ff);
           lives(m, "it drips", LI_DRIPS, open_, 20, 1, .5f, 1, 0xffffff);
           lives(m, "dust", LI_SPECKS, -1, 10, 1, .5f, 1, 0xb8b8e0);
@@ -932,7 +987,8 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.paint("floor", -1, 0x776c58, 0x5c5546, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
           m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 34 }, { 2, 50 } }, h), 0x75695a, 0x5c5a48, 5);
           m.paint("moss", green, 0x44702c, 0x6c8c3a, 6, .35f);
-          caveRoof(m, wall, 25, 42, 44, hole, 0x7c705e, 0x5c6248, { .60f, .85f, .75f, .5f, 9 });
+          int edge = m.node(N_BAND, "along the walls", { { 0, .06f }, { 1, .4f }, { 2, .06f } }, wall);
+          rockLook(m, caveRoof(m, wall, 25, 42, 44, hole, 0x7c705e, 0x5c6248, { .60f, .85f, .75f, .6f, 9 }), { 0, 1, .12f, 0xe0d8c0, .55f, 0 });
           m.scatter("trees under the holes", "grown:oak", hole, { { 0, .7f }, { 1, 14 }, { 2, 0 }, { 3, 40 }, { 5, 3 }, { 6, .5f }, { 7, 1 }, { 14, 2 } });
           m.scatter("tree ferns", "grown:tree fern", green, { { 0, .7f }, { 1, 9 }, { 2, .3f }, { 3, 45 }, { 5, 1 }, { 6, .7f }, { 7, 1.5f }, { 14, 3 } });
           m.scatter("big leaves", "grown:big leaves", green, { { 0, .7f }, { 1, 4.5f }, { 2, .3f }, { 3, 45 }, { 5, 0 }, { 6, .6f }, { 7, 1.4f }, { 14, 4 } });
@@ -951,6 +1007,19 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.scatter("an old god", "grown:stone idol", green, { { 0, .5f }, { 1, 100 }, { 2, 0 }, { 3, 16 }, { 5, 3 }, { 6, 1 }, { 7, 1.6f }, { 14, 12 } });
           m.scatter("arches", "grown:natural arch", dark_, { { 0, .5f }, { 1, 110 }, { 2, 0 }, { 3, 20 }, { 5, 5 }, { 6, .9f }, { 7, 1.3f }, { 8, .15f }, { 14, 13 } });
           m.scatter("glow worms", "grown:glow worms", dark_, { { 0, .5f }, { 1, 14 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 14, 14 }, { 16, 1 } });
+          rockWork(m, dark_, edge, 0x776c58, 100, 1.4f);
+          bits(m, "flowstone falls", "flowstone fall", edge, ON_WALL, .6f, 11, .2f, .8f, 2.2f, .04f, 0, 110);
+          bits(m, "roots down the walls", "roots on the wall", lit, ON_WALL, .8f, 3.5f, .3f, .6f, 2.2f, .02f, 0, 111);
+          bits(m, "ivy on the walls", "hanging ivy", lit, ON_WALL, .8f, 3.5f, .3f, .7f, 2.2f, .05f, 0, 112);
+          bits(m, "ferns on the walls", "forest fern", lit, ON_WALL, .8f, 2.5f, .3f, .6f, 1.4f, .05f, .6f, 113);
+          bits(m, "moss on the walls", "moss cushions", lit, ON_WALL, .8f, 2, .3f, .5f, 1.6f, .05f, 1, 114);
+          bits(m, "shelf fungi", "shelf fungus", -1, ON_WALL, .5f, 4, .7f, .6f, 1.8f, .03f, 0, 115);
+          bits(m, "glowing fungi", "glowing shelf fungus", dark_, ON_WALL, .5f, 5, .8f, .6f, 1.8f, .03f, 0, 116);
+          bits(m, "glowing mushrooms", "little glowing mushrooms", dark_, ON_GROUND, .5f, 5, .8f, .6f, 1.7f, .02f, .5f, 117);
+          bits(m, "pale mushrooms", "little cave mushrooms", green, ON_GROUND, .5f, 5, .6f, .5f, 1.5f, .02f, .5f, 118);
+          bits(m, "popcorn", "cave popcorn", dark_, ON_WALL, .5f, 3.5f, .7f, .7f, 2, .02f, 1, 119);
+          bits(m, "small stalagmites", "stalagmites", dark_, ON_GROUND, .5f, 5, .7f, .2f, .6f, .04f, 0, 120);
+          bits(m, "small moss", "moss cushions", lit, ON_GROUND, .6f, 3, .4f, .5f, 1.6f, .03f, .8f, 121);
           lives(m, "bats", LI_BATS, open_, 6, 1, .75f, 1, 0xffffff);
           lives(m, "fireflies", LI_GLOW, green, 16, 1, .2f, 1, 0xd8f080);
           lives(m, "it drips", LI_DRIPS, open_, 20, 1, .5f, 1, 0xffffff);
@@ -967,7 +1036,16 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.paint("crust", -1, 0x2c2726, 0x4a413e, 2, 0, crack);
           m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 32 }, { 2, 48 } }, h), 0x3c3230, 0x54403a, 5);
           m.paint("hot by the lava", m.node(N_BAND, "near the lava", { { 0, -300 }, { 1, -1.2f }, { 2, 1 } }, h), 0xd84c18, 0x5c2818, 8, .3f);
-          caveRoof(m, wall, 13, 22, 30, -1, 0x3a302e, 0x50403a, { .9f, .5f, .5f, .1f, 8 });
+          int edge = m.node(N_BAND, "along the walls", { { 0, .06f }, { 1, .45f }, { 2, .06f } }, wall);
+          rockLook(m, caveRoof(m, wall, 13, 22, 30, -1, 0x4a3e3a, 0x64504a, { .78f, .95f, .4f, .25f, 8 }), { 1, 1.1f, .38f, 0xff6a1c, 0, .9f });
+          rockWork(m, floor_, edge, 0x4c403c, 100, 1);
+          bits(m, "lava columns", "lava columns", edge, ON_GROUND, .6f, 6, .3f, .6f, 1.8f, .06f, .2f, 110, V(1.0f, .95f, .92f));
+          bits(m, "broken crust", "broken lava crust", floor_, ON_GROUND, .6f, 5, .3f, .5f, 1.4f, .04f, .9f, 111);
+          bits(m, "hot crust", "hot lava crust", m.node(N_BAND, "close to the lava", { { 0, -1.7f }, { 1, .1f }, { 2, .5f } }, h), ON_GROUND, .8f, 4, .2f, .5f, 1.3f, .06f, .9f, 112);
+          bits(m, "drips on the walls", "lava drips", -1, ON_WALL, .5f, 4, .4f, .6f, 1.8f, .3f, 0, 113);
+          bits(m, "burnt stumps", "stalagmites", -1, ON_GROUND, .5f, 5, .6f, .2f, .9f, .04f, 0, 114, V(.42f, .37f, .36f));
+          bits(m, "burnt teeth", "stalactites", -1, ON_ROOF, .6f, 3.5f, .5f, .2f, .8f, 0, 0, 115, V(.42f, .37f, .36f));
+          bits(m, "skulls", "heap of skulls", floor_, ON_GROUND, .4f, 40, 0, .7f, 1.2f, .02f, .8f, 116);
           m.scatter("lava drips", "grown:lava drips", floor_, { { 0, .6f }, { 1, 7 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .6f }, { 7, 1.6f }, { 14, 2 }, { 16, 1 } });
           m.scatter("burnt stalactites", "grown:great stalactite", floor_, { { 0, .5f }, { 1, 17 }, { 2, .3f }, { 3, 40 }, { 4, 0 }, { 5, 2 }, { 6, .3f }, { 7, .8f }, { 10, .42f }, { 11, .36f }, { 12, .36f }, { 14, 3 }, { 16, 1 } });
           m.scatter("columns", "grown:dripstone column", floor_, { { 0, .5f }, { 1, 37 }, { 2, .3f }, { 3, 40 }, { 5, 3 }, { 6, .9f }, { 7, 1.6f }, { 8, .15f }, { 10, .42f }, { 11, .36f }, { 12, .36f }, { 14, 4 }, { 16, 2 } });
@@ -985,7 +1063,8 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.paint("silt", -1, 0xa89c7c, 0x7c745c, 2, .3f, m.node(N_NOISE, "patches", { { 0, 1 }, { 1, 43 }, { 7, 5 } }));
           m.paint("walls", m.node(N_SLOPE, "walls", { { 1, 34 }, { 2, 50 } }, h), 0x9c907c, 0x746c5c, 5);
           m.paint("green where it is light", lit, 0x5c7c48, 0x7c8c54, 6, .5f);
-          caveRoof(m, wall, 3, 15, 40, hole, 0x9c907c, 0x6c6c58, { .7f, .9f, .4f, .8f, 10 });
+          int edge = m.node(N_BAND, "along the walls", { { 0, .06f }, { 1, .45f }, { 2, .06f } }, wall);
+          rockLook(m, caveRoof(m, wall, 3, 15, 40, hole, 0x9c907c, 0x6c6c58, { .7f, .9f, .4f, .8f, 10 }), { 0, 1, .15f, 0xf0e8d4, .30f, 0 });
           m.scatter("columns", "grown:dripstone column", open_, { { 0, .6f }, { 1, 26 }, { 2, .4f }, { 3, 40 }, { 4, 0 }, { 5, 3 }, { 6, 1 }, { 7, 1.8f }, { 8, .15f }, { 14, 2 }, { 16, 2 } });
           m.scatter("great stalactites", "grown:great stalactite", open_, { { 0, .6f }, { 1, 17 }, { 2, .3f }, { 3, 40 }, { 4, 0 }, { 5, 2 }, { 6, .7f }, { 7, 1.7f }, { 14, 3 }, { 16, 1 } });
           m.scatter("stalactites", "grown:stalactites", -1, { { 0, .6f }, { 1, 9 }, { 2, .5f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .7f }, { 7, 1.8f }, { 14, 4 }, { 16, 1 } });
@@ -996,6 +1075,17 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.scatter("whom they threw in", "grown:old bones", open_, { { 0, .4f }, { 1, 74 }, { 2, 0 }, { 3, 30 }, { 4, 2 }, { 5, 2 }, { 6, .8f }, { 7, 1 }, { 9, 1 }, { 14, 9 } });
           m.scatter("olms", "grown:olm", open_, { { 0, .5f }, { 1, 17 }, { 2, .5f }, { 3, 25 }, { 4, 2 }, { 5, 0 }, { 6, .9f }, { 7, 1.4f }, { 8, -.1f }, { 14, 10 } });
           m.scatter("glow worms", "grown:glow worms", m.node(N_CHANGE, "where no light gets to", {}, lit), { { 0, .5f }, { 1, 16 }, { 2, .7f }, { 3, 40 }, { 4, 0 }, { 5, 0 }, { 6, .8f }, { 7, 1.6f }, { 14, 11 }, { 16, 1 } });
+          rockWork(m, open_, edge, 0x9c907c, 100, 1.2f);
+          for (int i = (int)m.g.n.size() - 4; i < (int)m.g.n.size(); i++) m.g.n[i].v[4] = 0; // down there too
+          bits(m, "flowstone falls", "flowstone fall", -1, ON_WALL, .6f, 8, .3f, .6f, 1.8f, .04f, 0, 110);
+          bits(m, "curtains on the walls", "stone curtain", -1, ON_WALL, .5f, 6, .4f, .5f, 1.3f, .3f, 0, 111);
+          bits(m, "popcorn", "cave popcorn", -1, ON_WALL, .6f, 3, .7f, .7f, 2, .02f, 1, 112);
+          bits(m, "twisted straws", "helictites", -1, ON_WALL, .4f, 4, .8f, .7f, 1.8f, .02f, 1, 113);
+          bits(m, "roots down the walls", "roots on the wall", lit, ON_WALL, .8f, 4, .3f, .8f, 2.4f, .02f, 0, 114);
+          bits(m, "small stalactites", "stalactites", -1, ON_ROOF, .6f, 4, .5f, .25f, .9f, 0, 0, 115);
+          m.g.n[bits(m, "small stalagmites", "stalagmites", -1, ON_GROUND, .5f, 4.5f, .6f, .25f, .9f, .04f, 0, 116)].v[4] = 0;
+          m.g.n[bits(m, "broken stalactites", "broken stalactites", open_, ON_GROUND, .5f, 7, .4f, .6f, 1.6f, .02f, 1, 117)].v[4] = 0;
+          m.g.n[bits(m, "skulls", "heap of skulls", hole, ON_GROUND, .6f, 21, 0, .8f, 1.3f, .02f, .8f, 118)].v[4] = 0;
           lives(m, "small fish", LI_SHOAL, open_, 14, 1, .6f, .7f, 0xffffff);
           lives(m, "bubbles", LI_BUBBLES, open_, 8, 1, .5f, 1, 0xffffff);
           lives(m, "what drifts in it", LI_SPECKS, -1, 20, 1, .5f, .6f, 0xd8f0ec);
@@ -1014,6 +1104,8 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           int rf = m.node(N_ROOF, "the roof", { { 9, .92f }, { 10, 1 }, { 11, .5f }, { 12, .25f } }, m.node(N_MATH, "comes down at the walls", { { 0, 1 } }, vault, m.node(N_LEVELS, "how far down", { { 0, .15f }, { 1, .8f }, { 3, 16 } }, wall)));
           m.color(rf, 2, 0x6a5a4a);
           m.color(rf, 5, 0x84705a);
+          rockLook(m, rf, { 3, 1, .34f, 0xe8b040, .05f, .10f });
+          int foot = m.node(N_BAND, "along the walls", { { 0, .04f }, { 1, .55f }, { 2, .05f } }, wall);
           m.roads("rails", "grown:railway", track, { { 0, 6 }, { 1, .4f }, { 2, 1 }, { 3, 1 }, { 4, 3 } });
           m.g.n.back().off = true; // the look of a real railway is too wide in here: the short track lies about instead
           m.scatter("props", "grown:mine support", track, { { 0, .9f }, { 1, 8 }, { 2, 0 }, { 3, 20 }, { 5, 3 }, { 6, 1 }, { 7, 1.1f }, { 8, 0 }, { 13, .2f }, { 14, 2 } });
@@ -1029,6 +1121,19 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
           m.scatter("cobwebs", "grown:cobweb", floor_, { { 0, .5f }, { 1, 9 }, { 2, .4f }, { 3, 50 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 14, 12 }, { 16, 1 } });
           m.scatter("spiders", "grown:cave spider", floor_, { { 0, .5f }, { 1, 21 }, { 2, .4f }, { 3, 30 }, { 5, 0 }, { 6, .7f }, { 7, 1.6f }, { 8, 0 }, { 9, 1 }, { 14, 13 } });
           m.scatter("ladders", "grown:wooden ladder", inHall, { { 0, .4f }, { 1, 26 }, { 2, 0 }, { 3, 14 }, { 5, 1 }, { 6, 1 }, { 7, 1.4f }, { 8, 0 }, { 14, 14 } });
+          rockWork(m, inHall, foot, 0x75624c, 100, .5f);
+          bits(m, "boards against the wall", "wall of boards", -1, ON_WALL, .6f, 6, .4f, .7f, 1.1f, .02f, 0, 110);
+          bits(m, "pipes and lamps", "pipes and cable", -1, ON_WALL, .5f, 7, .4f, .7f, 1.1f, .01f, 0, 111);
+          bits(m, "torches", "wall torch", -1, ON_WALL, .5f, 14, 0, .8f, 1.1f, .01f, 0, 112);
+          bits(m, "gold in the walls", "gold vein", -1, ON_WALL, .5f, 5, .5f, .3f, 1, .25f, 1, 113);
+          bits(m, "chains", "chains on the wall", inHall, ON_WALL, .5f, 13, 0, .8f, 1.2f, 0, 0, 114);
+          bits(m, "barrels", "barrels", foot, ON_GROUND, .5f, 13, .4f, .7f, 1, .01f, .6f, 115);
+          bits(m, "sacks", "sacks", foot, ON_GROUND, .5f, 14, .4f, .7f, 1, .02f, .7f, 116);
+          bits(m, "webs on the walls", "cobweb", -1, ON_WALL, .5f, 6, .4f, .5f, 1.4f, .05f, .6f, 117);
+          bits(m, "egg sacs", "egg sacs", -1, ON_WALL, .4f, 9, .8f, .5f, 1.1f, .02f, 1, 118);
+          bits(m, "fungi", "shelf fungus", -1, ON_WALL, .45f, 6, .7f, .4f, 1, .03f, 0, 119);
+          bits(m, "spoil", "rubble heap", foot, ON_GROUND, .6f, 5, .3f, .3f, .9f, .05f, .8f, 120);
+          bits(m, "dripping roof", "soda straws", -1, ON_ROOF, .5f, 5, .7f, .2f, .5f, 0, 0, 121);
           lives(m, "bats", LI_BATS, inHall, 3, 1, .7f, 1, 0xffffff);
           lives(m, "it drips", LI_DRIPS, floor_, 10, 1, .5f, 1, 0xffffff);
           lives(m, "dust", LI_SPECKS, -1, 24, 1, .5f, 1, 0xf0d8b0);
