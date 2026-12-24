@@ -1,4 +1,5 @@
 # What is on the cards of a date: twenty-seven clay sculptures, one per card, each in front of its own clay wall.
+# The wall is heavily cracked, the thing itself is smooth clay with only a few faint creases (crack in make).
 #   blender -b -P tools/props.py [-- draft] [-- name name ...]     -> obj/raw/card_<name>.png, and obj/cards.png, a sheet of all of them
 # The order of NAMES is the order of the cards in src/dates/cards.h. tools/table.py puts them into frames and packs them.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
@@ -173,8 +174,8 @@ def _():
     def heart(x, y, z):
         X, Y = np.abs(x) / .98, (y + .76) / .98; q = np.maximum(X + Y, 0) * .5; a = np.hypot(X - .25, Y - .75) - .3536; b = np.sqrt(np.minimum(X ** 2 + (Y - 1) ** 2, (X - q) ** 2 + (Y - q) ** 2)) * np.sign(X - Y); d = np.where(X + Y > 1, a, b) * .98; e = np.abs(z) - .08
         return np.sqrt(np.maximum(d + .24, 0) ** 2 + np.maximum(e, 0) ** 2) + np.minimum(np.maximum(d + .24, e), 0) - .27
-    Zin((.02, 1.36, 0), lambda: Zap(heart, (-1.2, -1.1, -.4), (1.2, .95, .4), '#d8283c', .04, wet=.3), tilt=-5); P = [(.06, 2.1), (-.14, 1.78), (.16, 1.5), (-.12, 1.16), (.1, .9), (-.0, .4)]
-    for a, b in zip(P[:-1], P[1:]): Zt([(*a, .1), (*b, .1)], .06, '#30040c', .012, 1, flat=9, op='cut', skin=0)
+    Zin((.02, 1.36, 0), lambda: Zap(heart, (-1.2, -1.1, -.4), (1.2, .95, .4), '#d8283c', .04, wet=.3), tilt=-5); P = [(.05, 1.9, .27), (-.1, 1.73, .34), (.12, 1.5, .36), (-.11, 1.2, .36), (.08, .96, .34), (.02, .74, .27)]      # torn down the front, held by the stitches
+    Zt(P, [.015, .05, .06, .06, .045, .012], '#30040c', .015, 1, op='cut', skin=0)
     for x, y, a in ((.0, 1.64, 24), (.02, 1.33, -26), (-.02, 1.04, 20)): r = math.radians(a); Zt([(x - .2 * math.cos(r), y - .2 * math.sin(r), .32), (x, y, .38), (x + .2 * math.cos(r), y + .2 * math.sin(r), .32)], .032, BONE, .01, skin=0); [Zb((x + e * .2 * math.cos(r), y + e * .2 * math.sin(r), .31), .045, '#6a0c1c', .01, skin=0) for e in (-1, 1)]
     [Zx((.5, 1.62, .34), (.22, .08, .03), '#e0b080', .01, (-8, 14, a), skin=.3) for a in (38, -52)]
     def knife(): Zt([(0, .16, 0), (0, .62, 0)], [.075, .09], '#3a2a24', .015, wet=.3); Zt([(-.2, .12, 0), (.2, .12, 0)], .06, GOLD, .015, wet=.5); Zp([(-.1, .1), (.1, .1), (.08, -.4), (0, -.62), (-.08, -.4)], .03, '#c0c8d0', k=.01, wet=.8, skin=0); Zb((0, .68, 0), .1, GOLD, .015, wet=.5)
@@ -249,7 +250,7 @@ def _():                                               # the back of every card:
     Zin((0, 1.42, -.05), lambda: Zap(heart, (-1, -.9, -.35), (1, .75, .35), '#9a2438', .04, wet=.4)); Zeye((0, 1.44, .06), .34, '#c8962c', '#7a1a2c', M_(), 1, white='#e0d6b4', pupil=(.14, .42), ir=.58, fat=1.14)
 
 def make(n):
-    f, c0, c1, skin, rim, rim2, k = WHO[n]; studio(FW, FH, 1 if DRAFT else 2, 24 if DRAFT else 128, rim, rim2, amb=.3, transparent=False, view=2.0, cy=1.4); wall(c0, c1, NAMES.index(n)); o = sculpt(f, skin, **k); shoot(os.path.join(RAW, f'card_{n}.png'))
+    f, c0, c1, skin, rim, rim2, k = WHO[n]; studio(FW, FH, 1 if DRAFT else 2, 24 if DRAFT else 72, rim, rim2, amb=.3, transparent=False, view=2.0, cy=1.4); wall(c0, c1, NAMES.index(n)); o = sculpt(f, skin, crack=.15, **k); shoot(os.path.join(RAW, f'card_{n}.png'))
 if __name__ == '__main__':
     todo = [n for n in NAMES if n in WANT] or NAMES
     for n in todo: print('THING', n, flush=True); make(n)

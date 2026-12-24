@@ -180,7 +180,7 @@ def claymat():
     L.new(g_.outputs['Color'], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 1
     return m
 
-def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, flecks=('#b08a50', '#5a6a72')):       # runs f, returns a mesh object
+def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, flecks=('#b08a50', '#5a6a72'), crack=1.):       # runs f, returns a mesh object. crack: 1 = old cracked lumps, near 0 = smooth thumbed clay with a crease here and there
     t0 = time.time(); W.boil = 0; n = np.ceil((W.hi - W.lo) / W.step).astype(int) + 1; W.D = np.full(n, 1, np.float32); W.C = np.zeros((*n, 5), np.float32); W.M = Matrix.Identity(4)
     f(); W.boil = boil; st = W.step
     g, F = nets(); e = 1.2
@@ -191,12 +191,12 @@ def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, fle
     c = sample(W.C, g); col, wet, sk = c[:, :3], np.clip(c[:, 3], 0, 4), np.clip(c[:, 4], 0, 1); hot = np.clip(wet - 1, 0, 3)
     s = skin(p, nrm) * sk + noise(p, .7) * .004 * (wet < .9)
     if knead:                                          # pressed together from many bits: creases, facets, and other clays worked in
-        gap, num = cells(p * (1, .8, 1) + .05 * noise(p, 2.1, 2)[:, None], 4.4); g2, n2 = cells(p, 10, 1); cr = np.exp(-(gap / (.08 + .04 * noise(p, 1.1, 0).clip(-1, 1))) ** 2) * np.clip(noise(p, .75, 1) * .9 + .3, 0, 1); s = s + knead * sk * ((num - .5) * .012 - cr * .026 - np.exp(-(g2 / .14) ** 2) * .006)
-        for h_, v in zip(flecks, (noise(p, 1.5, 1) * .7 + (num - .5) * 1.1, noise(p, 1.3, 2) * .7 + (n2 - .5) * 1.1)): t_ = (np.clip((v - .75) * 2.2, 0, 1) * .6 * knead * sk)[:, None]; col = col * (1 - t_) + np.array(lin(h_)) * t_
+        gap, num = cells(p * (1, .8, 1) + .05 * noise(p, 2.1, 2)[:, None], 4.4); g2, n2 = cells(p, 10, 1); cr = np.exp(-(gap / (.08 + .04 * noise(p, 1.1, 0).clip(-1, 1))) ** 2) * np.clip(noise(p, .75, 1) * .9 + .3 - (1 - crack) * .7, 0, 1) * (.4 + .6 * crack); s = s + knead * sk * (((num - .5) * .012 - np.exp(-(g2 / .14) ** 2) * .006) * crack ** 1.5 - cr * .026 + (1 - crack) * noise(p, .45, 2) * .007)
+        for h_, v in zip(flecks, (noise(p, 1.5, 1) * .7 + (num - .5) * 1.1 * crack, noise(p, 1.3, 2) * .7 + (n2 - .5) * 1.1 * crack)): t_ = (np.clip((v - .75) * 2.2, 0, 1) * (.2 + .4 * crack) * knead * sk)[:, None]; col = col * (1 - t_) + np.array(lin(h_)) * t_
     else: cr, num = 0, .5
     dig = 1 - np.clip(sample(W.D, g + nrm * .09 / st) / .09, 0, 1); out = np.clip(-sample(W.D, g - nrm * .07 / st) / .07, 0, 1)
     k = (1 + mottle * np.clip(noise(p, .55, 2), -2, 2) * .5 * (.3 + .7 * sk)) * (1 - wash * np.clip(dig * 1.5, 0, 1)) * (1 + brush * (1 - out) * (wet < .9)) * (1 + 9 * np.clip(s, -.05, .05))
-    k = k * (1 - .42 * knead * cr * sk) * (1 + (num - .5) * .22 * knead * sk)
+    k = k * (1 - .42 * knead * cr * sk) * (1 + (num - .5) * .22 * knead * sk * crack)
     k = k * (1 - .2 * np.clip(noise(p, .95, 0) * .8, 0, 1) * sk); glow = col * hot[:, None] * 1.6
     gray = col @ np.array([.3, .55, .15]); col = col + (gray[:, None] - col) * (.2 * (hot < .1))[:, None]
     col = np.clip(col * np.where(hot > .1, 1, k)[:, None] * 1.02, 0, 1); p = p + nrm * s[:, None]
