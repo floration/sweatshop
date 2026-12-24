@@ -53,12 +53,17 @@ CONTROLS
   R                start this stop over. With the sale made, it puts you back at the door
   H                plays the next right move for you
   Mouse drag       look around (either button)       Wheel   zoom
-  Q, E             turn the view a quarter
+                   (all the way round, from straight above to straight below)
+  Q, E             turn the view a quarter           C       straighten the view
+  F                free camera. The spaceman waits while you fly about: mouse looks, WASD flies,
+                   Space and Shift go up and down, Q and E roll, wheel sets the speed.
+                   F or Esc puts the camera back
   M, Tab           map. Go straight to any door you have sold to
   Esc, P           pause. "Show me how" solves the stop from the start
   F11, Alt+Enter   full screen                       F12     screenshot into shots\
   Gamepad          stick or d-pad walk, right stick look, A jump, B undo, X hint, Y start over,
-                   bumpers turn, Back map, Start pause
+                   bumpers turn, Back map, Start pause. Press the right stick for the free camera
+                   (triggers go up and down, bumpers roll), the left stick to straighten the view
 
 The trip is saved in travelling-spaceman.sav next to the exe, cargo and all.
 
@@ -78,7 +83,7 @@ through the real game code and undoes it again. If one island can't be solved, t
               (first and last island; add "again" to forget the old ones, "missing" for empty slots,
               "check" to only test the ones there are, after changing the rules)
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title i00 ... i36 islands close walk lost flash carpet map pause
+              what to render: title i00 ... i36 islands close walk lost flash fly carpet map pause
 
 
 FILES
