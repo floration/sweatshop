@@ -6,9 +6,10 @@
 #include "levels.h"
 #include "font.h"
 #include "audio.h"
+#include <string>
 
-struct Input { float mx = 0, my = 0, wheel = 0; bool lmb = false, rmb = false, lp = false, rp = false, shift = false; bool key[256] = {}, kp[256] = {}; };
-enum { MODE_MENU, MODE_PLAY };
+struct Input { float mx = 0, my = 0, wheel = 0; bool lmb = false, rmb = false, lp = false, rp = false, shift = false; bool key[256] = {}, kp[256] = {}; char typed[32] = {}; int nTyped = 0; };
+enum { MODE_MENU, MODE_PLAY, MODE_EDIT };
 struct Drip { v2 p, v; int tank; };
 
 static const float SHIMMER_THR = 0.55f, LIGHT_GAIN = 0.5f, WIN_HOLD = 1.2f;
@@ -22,6 +23,14 @@ struct Game {
     int hover = -1, drag = -1, dragMode = 0, hoverBtn = -1, hoverCard = -1; v2 dragOff = { 0, 0 }; float rotA0 = 0, rotM0 = 0, stirT = 0, rotAcc = 0;
     float ox = 0, oy = 0, ppu = 1, uiS = 2; int W = 1, H = 1;
     std::vector<c3> pv; std::vector<Drip> drips; Audio* au = nullptr; char savePath[512] = "caustica.sav";
+    // hand-made benches (editor.h fills these in): custom = playing one, testing = playing the one open in the editor
+    bool custom = false, testing = false; std::string cname, chint; float padL = 0, padR = 0, padT = 0, padB = 0;
+    virtual ~Game() {}
+    virtual void reloadCustom() {}
+    virtual void leaveCustom() {}
+    virtual void customSolved() {}
+    virtual void editCurrent() {}
+    virtual void mineTab(const Input&, FrameDesc&, float) {}
 
     void init(Audio* a) { au = a; B_title(title); loadSave(); }
     // the save is "unlocked mask" (the first 32 benches, as older versions wrote it) and then one 0/1 per bench
@@ -44,10 +53,12 @@ struct Game {
         int left = 0; for (int k = i - 1; k >= 0 && LEVELS[k].chapter == LEVELS[i].chapter; k--) if (!isSolved(k)) left++; return left <= 1;
     }
     void reset() { solved = false; winT = solvedT = 0; hover = drag = -1; drips.clear(); fade = 0; mode = MODE_PLAY; w.build(); pv.assign(w.probes.size(), C(0, 0, 0)); }
-    void load(int i) { cur = i; sandbox = false; w = World(); LEVELS[i].build(w); reset(); }
-    void loadSandbox() { sandbox = true; w = World(); B_sandbox(w); reset(); }
-    void layout(int ww, int hh) {
-        W = ww; H = hh; ppu = tmin(W / BW, H / BH); ox = (W - BW * ppu) * 0.5f; oy = (H - BH * ppu) * 0.5f; uiS = tmax(2.0f, floorf(H / 360.0f));
+    void load(int i) { cur = i; sandbox = custom = testing = false; w = World(); LEVELS[i].build(w); reset(); }
+    void loadSandbox() { sandbox = true; custom = testing = false; w = World(); B_sandbox(w); reset(); }
+    void restart() { if (custom) reloadCustom(); else if (sandbox) loadSandbox(); else load(cur); }
+    void layout(int ww, int hh) {   // in the editor the bench shrinks to make room for the panels around it
+        W = ww; H = hh; bool e = mode == MODE_EDIT; float l = e ? padL : 0, t = e ? padT : 0, aw = W - l - (e ? padR : 0), ah = H - t - (e ? padB : 0);
+        ppu = tmin(aw / BW, ah / BH); ox = l + (aw - BW * ppu) * 0.5f; oy = t + (ah - BH * ppu) * 0.5f; uiS = tmax(2.0f, floorf(H / 360.0f));
     }
     v2 S(v2 p) const { return P(ox + p.x * ppu, oy + p.y * ppu); }
     v2 toW(float x, float y) const { return P((x - ox) / ppu, (y - oy) / ppu); }
@@ -138,7 +149,7 @@ struct Game {
         if (mode == MODE_PLAY && &W_ == &w && !sandbox) {
             if (goals && okc == goals) winT += dt; else winT = tmax(0.0f, winT - dt * 2);
             if (!solved && winT >= WIN_HOLD) {
-                solved = true; solvedT = 0; done[cur] = 1; save();
+                solved = true; solvedT = 0; if (custom) customSolved(); else { done[cur] = 1; save(); }
                 if (sounds && au) { const float a[] = { 523.3f, 659.3f, 784.0f, 1046.5f, 1318.5f }; for (int k = 0; k < 5; k++) au->bell(a[k], 0.14f, -0.6f + k * 0.3f); }
             }
         }
@@ -147,15 +158,19 @@ struct Game {
     void tick(float dt) { time += dt; simWorld(w, dt, false); w.build(); View v = { 0, 0, 1, 0, false }; traceWorld(w, v, nullptr, pv); evaluate(w, dt, false); }
 
     // ------------------------------------------------------------ interaction
-    int pick(v2 m) {
+    int pick(v2 m, bool all = false) {   // all: the editor may grab anything, a player only what the bench lets move
         int best = -1; float bd = 1e9f;
         for (int i = 0; i < (int)w.objs.size(); i++) {
-            const Obj& o = w.objs[i]; if (!(o.flags & (F_MOVE | F_ROT | F_LEVEL | F_STIR | F_SWAP | F_TOGGLE))) continue;
+            const Obj& o = w.objs[i]; if (!all && !(o.flags & (F_MOVE | F_ROT | F_LEVEL | F_STIR | F_SWAP | F_TOGGLE))) continue;
             v2 lp = rotv(m - o.pos, -o.ang); bool in = false; float d = len(m - o.pos);
             switch (o.kind) {
             case K_LENS: in = fabsf(lp.x) < (o.c > 0 ? o.b * 0.5f : o.b + 0.1f) + 0.35f && fabsf(lp.y) < o.a * 0.5f + 0.2f; break;
             case K_PRISM: in = len(lp) < o.a * 0.62f; break;
-            case K_RECT: case K_GRIN: in = fabsf(lp.x) < o.a * 0.5f + 0.3f && fabsf(lp.y) < o.b * 0.5f + 0.3f; break;
+            case K_SENSOR: in = d < o.pr + 0.3f; d *= 0.5f; break;
+            case K_ICE: in = fabsf(m.x - o.pos.x) < o.a * 0.5f + 0.1f && m.y < o.pos.y + 0.1f && m.y > o.pos.y - o.b - 0.1f; break;
+            case K_ROPE: in = fabsf(m.x - o.pos.x) < 0.4f && m.y > o.pos.y - 0.2f && m.y < o.pos.y + o.a; break;
+            case K_FIBER: d = 1e9f; for (size_t k = 0; k + 1 < o.path.size(); k++) { v2 a = xf(o, o.path[k]), s = xf(o, o.path[k + 1]) - a; float t = clampf(dot(m - a, s) / tmax(dot(s, s), 1e-6f), 0, 1); d = tmin(d, len(m - a - s * t)); } in = d < o.b + 0.35f; break;
+            case K_SHUTTER: case K_RECT: case K_GRIN: in = fabsf(lp.x) < o.a * 0.5f + 0.3f && fabsf(lp.y) < o.b * 0.5f + 0.3f; break;
             case K_BALL: in = len(lp) < o.a + 0.25f; break;
             case K_FLUOR: in = len(lp) < o.a + 0.3f; break;
             case K_ARC: in = lp.x > -0.7f && lp.x < 0.6f && fabsf(lp.y) < o.a * sinf(o.b) + 0.2f; break;
@@ -264,7 +279,7 @@ struct Game {
     }
 
     // ------------------------------------------------------------ frame
-    void toMenu() { mode = MODE_MENU; fade = 0; if (!sandbox && cur >= 0 && cur < NUM_LEVELS) menuTab = LEVELS[cur].chapter; else menuTab = NUM_CHAPTERS; if (au) au->click(800, 0.08f); }
+    void toMenu() { mode = MODE_MENU; fade = 0; if (custom) menuTab = NUM_CHAPTERS + 1; else if (!sandbox && cur >= 0 && cur < NUM_LEVELS) menuTab = LEVELS[cur].chapter; else menuTab = NUM_CHAPTERS; if (au) au->click(800, 0.08f); }
     void frame(const Input& in, float dt, FrameDesc& fd) {
         time += dt; fade = tmin(1.0f, fade + dt * 2.5f); fd.clear(); layout(W, H);
         fd.time = time; fd.ox = ox; fd.oy = oy; fd.ppu = ppu; fd.boardW = BW; fd.exposure = 1.7f; fd.fade = 0.25f + 0.75f * smooth(0, 1, fade); fd.vignette = 0.9f; fd.tint = C(0.03f, 0.036f, 0.048f); fd.grid = 0.5f;
@@ -274,13 +289,13 @@ struct Game {
             simWorld(title, dt, false); title.build(); std::vector<c3> tp; title.traceAll(v, &fd.rays, tp);
             fd.exposure = 1.35f; drawWorld(title, fd, false); drawMenu(in, fd); return;
         }
-        if (in.kp[VK_ESCAPE]) { toMenu(); return; }
-        if (in.kp['R']) { if (sandbox) loadSandbox(); else load(cur); if (au) au->noise(500, 0.4f, 0.15f); return; }
+        if (in.kp[VK_ESCAPE]) { if (custom) leaveCustom(); else toMenu(); return; }
+        if (in.kp['R']) { restart(); if (au) au->noise(500, 0.4f, 0.15f); return; }
         if (in.kp['H']) showHelp = !showHelp;
-        if (!sandbox && in.kp['N'] && isOpen(cur + 1)) { load(cur + 1); return; }
-        if (!sandbox && in.kp['P'] && cur > 0) { load(cur - 1); return; }
-        hudButtons(in);
-        if (solved) { solvedT += dt; if (solvedT > 0.6f && ((in.lp && hoverBtn < 0) || in.kp[VK_RETURN] || in.kp[VK_SPACE])) { if (cur + 1 < NUM_LEVELS) load(cur + 1); else toMenu(); return; } }
+        if (!sandbox && !custom && in.kp['N'] && isOpen(cur + 1)) { load(cur + 1); return; }
+        if (!sandbox && !custom && in.kp['P'] && cur > 0) { load(cur - 1); return; }
+        hudButtons(in); if (mode != MODE_PLAY) return;
+        if (solved) { solvedT += dt; if (solvedT > 0.6f && ((in.lp && hoverBtn < 0) || in.kp[VK_RETURN] || in.kp[VK_SPACE])) { if (custom) leaveCustom(); else if (cur + 1 < NUM_LEVELS) load(cur + 1); else toMenu(); return; } }
         if (sandbox) sandboxKeys(in);
         interact(in, dt);
         simWorld(w, dt, true);
@@ -487,11 +502,11 @@ struct Game {
 
     // ------------------------------------------------------------ hud + menu
     struct Btn { float x0, y0, x1, y1; const char* label; };
-    Btn btns[2]; Btn pal[PAL_N];
+    Btn btns[3]; int nBtn = 2; Btn pal[PAL_N];
     void hudButtons(const Input& in) {
         float s = uiS, h = 7 * s + 12 * s / 3; float y = 10 * s / 3; float x = W - 10 * s / 3;
-        const char* l[2] = { "MENU", "RESET" }; hoverBtn = -1;
-        for (int i = 0; i < 2; i++) { float ww = textW(l[i], s) + 8 * s; btns[i] = { x - ww, y, x, y + h, l[i] }; x -= ww + 3 * s;
+        const char* l[3] = { testing ? "EDITOR" : "MENU", "RESET", custom ? "EDIT" : "EDIT A COPY" }; hoverBtn = -1; nBtn = testing ? 2 : 3;
+        for (int i = 0; i < nBtn; i++) { float ww = textW(l[i], s) + 8 * s; btns[i] = { x - ww, y, x, y + h, l[i] }; x -= ww + 3 * s;
             if (in.mx >= btns[i].x0 && in.mx <= btns[i].x1 && in.my >= btns[i].y0 && in.my <= btns[i].y1) hoverBtn = i; }
         if (sandbox) {
             float sm = smallS(), bw = 0; for (int i = 0; i < PAL_N; i++) bw = tmax(bw, textW(PAL[i], sm)); bw += 6 * sm; float bh = 7 * sm + 5 * sm, py = 36 * s;
@@ -499,13 +514,14 @@ struct Game {
                 if (in.mx >= pal[i].x0 && in.mx <= pal[i].x1 && in.my >= pal[i].y0 && in.my <= pal[i].y1) hoverBtn = 100 + i; }
             if (in.lp && hoverBtn >= 100 && drag < 0) { spawn(hoverBtn - 100, toW(in.mx + bw + 3 * ppu, in.my), toW(in.mx, in.my)); hoverBtn = -1; return; }
         }
-        if (in.lp && hoverBtn == 0) toMenu();
-        if (in.lp && hoverBtn == 1) { if (sandbox) loadSandbox(); else load(cur); if (au) au->noise(500, 0.4f, 0.15f); }
+        if (in.lp && hoverBtn == 2) { editCurrent(); return; }
+        if (in.lp && hoverBtn == 0) { if (testing) leaveCustom(); else toMenu(); }
+        if (in.lp && hoverBtn == 1) { restart(); if (au) au->noise(500, 0.4f, 0.15f); }
     }
     void drawHud(const Input& in, FrameDesc& fd) {
         std::vector<LV>& U = fd.ui; float s = uiS; char b[160];
         if (mode != MODE_PLAY) return;
-        for (int i = 0; i < 2; i++) { Btn& B = btns[i]; bool hv = hoverBtn == i; quad(U, B.x0, B.y0, B.x1, B.y1, hv ? C(0.2f, 0.3f, 0.4f) : C(0.05f, 0.06f, 0.08f), 0.85f); line(U, P(B.x0, B.y1), P(B.x1, B.y1), s * 0.67f, C(0.5f, 0.75f, 1), hv ? 1 : 0.4f); text(U, (B.x0 + B.x1) * 0.5f, B.y0 + 6 * s / 3, s, B.label, C(0.85f, 0.93f, 1), 1, 1); }
+        for (int i = 0; i < nBtn; i++) { Btn& B = btns[i]; bool hv = hoverBtn == i; quad(U, B.x0, B.y0, B.x1, B.y1, hv ? C(0.2f, 0.3f, 0.4f) : C(0.05f, 0.06f, 0.08f), 0.85f); line(U, P(B.x0, B.y1), P(B.x1, B.y1), s * 0.67f, C(0.5f, 0.75f, 1), hv ? 1 : 0.4f); text(U, (B.x0 + B.x1) * 0.5f, B.y0 + 6 * s / 3, s, B.label, C(0.85f, 0.93f, 1), 1, 1); }
         float sm = smallS();
         if (sandbox) {
             text(U, 12 * s / 3, 10 * s / 3, s * 2, "SANDBOX", C(0.55f, 0.8f, 1), 1);
@@ -518,25 +534,27 @@ struct Game {
             }
             (void)in; return;
         }
-        snprintf(b, sizeof b, "%02d", cur + 1); text(U, 12 * s / 3, 10 * s / 3, s * 2, b, C(0.55f, 0.8f, 1), 1);
-        text(U, 12 * s / 3 + textW(b, s * 2) + 4 * s, 10 * s / 3 + 3.5f * s, s, LEVELS[cur].name, C(0.92f, 0.96f, 1), 1);
+        if (custom) snprintf(b, sizeof b, "#"); else snprintf(b, sizeof b, "%02d", cur + 1);
+        float nx = 12 * s / 3 + textW(b, s * 2) + 4 * s; text(U, 12 * s / 3, 10 * s / 3, s * 2, b, C(0.55f, 0.8f, 1), 1);
+        text(U, nx, 10 * s / 3 + 3.5f * s, s, custom ? cname.c_str() : LEVELS[cur].name, C(0.92f, 0.96f, 1), 1);
         int goals = 0, okc = 0; for (auto& o : w.objs) if (o.kind == K_SENSOR && !(o.flags & F_NOGOAL)) { goals++; if (o.ok) okc++; }
-        snprintf(b, sizeof b, "%s %s   EYES OPEN %d/%d", CHAPTER_NUM[LEVELS[cur].chapter], CHAPTER_NAME[LEVELS[cur].chapter], okc, goals);
-        text(U, 12 * s / 3 + textW("00", s * 2) + 4 * s, 10 * s / 3 + 3.5f * s + 10 * s, s * 0.67f, b, okc == goals ? C(1, 0.9f, 0.5f) : C(0.6f, 0.7f, 0.8f), 0.9f);
+        if (custom) snprintf(b, sizeof b, "%s   EYES OPEN %d/%d", testing ? "TESTING" : "HAND-MADE BENCH", okc, goals);
+        else snprintf(b, sizeof b, "%s %s   EYES OPEN %d/%d", CHAPTER_NUM[LEVELS[cur].chapter], CHAPTER_NAME[LEVELS[cur].chapter], okc, goals);
+        text(U, nx, 10 * s / 3 + 3.5f * s + 10 * s, s * 0.67f, b, okc == goals ? C(1, 0.9f, 0.5f) : C(0.6f, 0.7f, 0.8f), 0.9f);
         float bw = W * 0.2f, bx = (W - bw) * 0.5f, by = 6 * s / 3, f = clampf(winT / WIN_HOLD, 0, 1);
         if (f > 0 || solved) { quad(U, bx, by, bx + bw, by + s, C(0.05f, 0.06f, 0.08f), 0.8f); quad(U, bx, by, bx + bw * (solved ? 1 : f), by + s, C(1, 0.9f, 0.55f), 0.95f); }
         if (showHelp) {
             float cy = H - 7 * sm - 2 * s;
-            text(U, W * 0.5f, cy - 10 * sm, s * 0.67f, LEVELS[cur].hint, C(0.75f, 0.85f, 0.95f), 0.9f, 1);
-            text(U, W * 0.5f, cy, s * 0.67f, "LEFT-DRAG MOVE   RIGHT-DRAG / WHEEL / Q E TURN   SHIFT FINE   R RESET   H HIDE HELP   ESC MENU", C(0.45f, 0.55f, 0.65f), 0.8f, 1);
+            text(U, W * 0.5f, cy - 10 * sm, s * 0.67f, custom ? chint.c_str() : LEVELS[cur].hint, C(0.75f, 0.85f, 0.95f), 0.9f, 1);
+            text(U, W * 0.5f, cy, s * 0.67f, testing ? "ESC BACK TO THE EDITOR   R RESET   CTRL-DRAG MOVES AN EYE   C ON AN EYE: ASK FOR HALF THE LIGHT IT SEES NOW" : "LEFT-DRAG MOVE   RIGHT-DRAG / WHEEL / Q E TURN   SHIFT FINE   R RESET   H HIDE HELP   ESC MENU", C(0.45f, 0.55f, 0.65f), 0.8f, 1);
         }
         if (solved) {
-            bool last = cur + 1 >= NUM_LEVELS, chEnd = !last && LEVELS[cur + 1].chapter != LEVELS[cur].chapter;
+            bool last = !custom && cur + 1 >= NUM_LEVELS, chEnd = !custom && !last && LEVELS[cur + 1].chapter != LEVELS[cur].chapter;
             float a = clampf(solvedT * 2, 0, 1); quad(U, 0, H * 0.4f, (float)W, H * 0.6f, C(0, 0.01f, 0.02f), 0.55f * a);
             glowDisc(fd.glow, P(W * 0.5f, H * 0.47f), W * 0.25f, C(0.25f, 0.2f, 0.1f) * a);
             if (chEnd) snprintf(b, sizeof b, "%s COMPLETE", CHAPTER_NAME[LEVELS[cur].chapter]); else snprintf(b, sizeof b, "%s", last ? "EVERY EYE IS OPEN" : "LIGHT CAUGHT");
             text(U, W * 0.5f, H * 0.43f, s * 3, b, C(1, 0.93f, 0.7f), a, 1);
-            const char* sub = last ? "THANK YOU FOR PLAYING. CLICK FOR THE MENU" : (chEnd ? "CLICK TO OPEN THE NEXT CHAPTER" : "CLICK FOR THE NEXT BENCH");
+            const char* sub = testing ? "IT CAN BE SOLVED. CLICK TO GO BACK TO THE EDITOR" : custom ? "CLICK FOR THE LIST OF BENCHES" : last ? "THANK YOU FOR PLAYING. CLICK FOR THE MENU" : (chEnd ? "CLICK TO OPEN THE NEXT CHAPTER" : "CLICK FOR THE NEXT BENCH");
             text(U, W * 0.5f, H * 0.43f + 30 * s, s, sub, C(0.75f, 0.85f, 1), a * (0.6f + 0.4f * sinf(time * 3)), 1);
         }
         (void)in;
@@ -548,8 +566,8 @@ struct Game {
         text(U, W * 0.5f, ty, s * 4, "CAUSTICA", C(0.9f, 0.97f, 1), 1, 1);
         text(U, W * 0.5f, ty + 36 * s, s, "A PUZZLE BENCH OF GLASS, WATER AND LIGHT", C(0.6f, 0.8f, 0.95f), 0.9f, 1);
         // chapter tabs
-        const int NT = NUM_CHAPTERS + 1; char tl[NT][40]; float tw[NT], total = 0, gap = 4 * s;
-        for (int t = 0; t < NT; t++) { if (t < NUM_CHAPTERS) snprintf(tl[t], 40, "%s  %s", CHAPTER_NUM[t], CHAPTER_NAME[t]); else snprintf(tl[t], 40, "SANDBOX"); tw[t] = textW(tl[t], s) + 12 * s; total += tw[t] + (t ? gap : 0); }
+        const int NT = NUM_CHAPTERS + 2; char tl[NT][40]; float tw[NT], total = 0, gap = 4 * s;
+        for (int t = 0; t < NT; t++) { if (t < NUM_CHAPTERS) snprintf(tl[t], 40, "%s  %s", CHAPTER_NUM[t], CHAPTER_NAME[t]); else snprintf(tl[t], 40, "%s", t == NUM_CHAPTERS ? "SANDBOX" : "MY BENCHES"); tw[t] = textW(tl[t], s) + 12 * s; total += tw[t] + (t ? gap : 0); }
         if (total > W * 0.96f) {   // too narrow for every name: only the open chapter keeps its name
             total = 0; for (int t = 0; t < NT; t++) { if (t < NUM_CHAPTERS && t != menuTab) snprintf(tl[t], 40, "%s", CHAPTER_NUM[t]); tw[t] = textW(tl[t], s) + 12 * s; total += tw[t] + (t ? gap : 0); }
         }
@@ -578,7 +596,8 @@ struct Game {
                 if (done) disc(U, P(x + cw - 6 * s, y + ch * 0.5f), 2 * s, C(1, 0.85f, 0.4f), 1, 12);
             }
             if (in.lp && hoverCard >= 0) { load(hoverCard); if (au) au->bell(659.3f, 0.12f); }
-        } else {
+        } else if (menuTab > NUM_CHAPTERS) mineTab(in, fd, tyy + th);
+        else {
             text(U, W * 0.5f, tyy + th + 6 * s, s * 0.67f, "AN EMPTY BENCH AND EVERY PART IN THE GAME. NO EYES TO PLEASE.", C(0.6f, 0.75f, 0.9f), 0.85f, 1);
             float cw = W * 0.3f, ch = 30 * s, x = (W - cw) * 0.5f, y = H * 0.45f; bool hv = in.mx >= x && in.mx <= x + cw && in.my >= y && in.my <= y + ch;
             quad(U, x, y, x + cw, y + ch, hv ? C(0.12f, 0.2f, 0.3f) : C(0.03f, 0.04f, 0.06f), 0.9f); line(U, P(x, y + ch), P(x + cw, y + ch), s * 0.67f, C(0.4f, 0.65f, 1), hv ? 1 : 0.6f);

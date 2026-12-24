@@ -1,7 +1,6 @@
 // CAUSTICA - a puzzle bench of glass, water and light. Raw C++17 + Vulkan + Win32, no libraries.
 // main.cpp: the window, input, the frame loop, and --selftest (headless: solves every bench, writes screenshots).
-#include "game.h"
-#include <string>
+#include "editor.h"
 #include <windowsx.h>
 
 static FILE* g_log = 0;
@@ -38,6 +37,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (m == WM_SYSKEYDOWN && w == VK_F4) break;
         if (m == WM_SYSKEYDOWN) return 0;
         return 0;
+    case WM_CHAR: if (g_in.nTyped < (int)sizeof g_in.typed && w < 127) g_in.typed[g_in.nTyped++] = (char)w; return 0;
     case WM_KEYUP: case WM_SYSKEYUP: if (w < 256) g_in.key[w] = false; return 0;
     case WM_KILLFOCUS: memset(g_in.key, 0, sizeof g_in.key); g_in.lmb = g_in.rmb = false; return 0;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(LoadCursor(0, IDC_ARROW)); return TRUE; } break;
@@ -48,8 +48,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static void exeDir(char* out, size_t n) { GetModuleFileNameA(0, out, (DWORD)n); char* s = strrchr(out, '\\'); if (s) s[1] = 0; else out[0] = 0; }
 
 // ---------------------------------------------------------------- self-test
-static void present(Game& g, FrameDesc& fd) {   // draws the current state without advancing it
-    Input none; g.layout(g.W, g.H); fd.clear(); g.fade = 1; fd.time = g.time; fd.ox = g.ox; fd.oy = g.oy; fd.ppu = g.ppu; fd.boardW = BW; fd.exposure = 1.7f; fd.fade = 1; fd.vignette = 0.9f; fd.tint = C(0.03f, 0.036f, 0.048f); fd.grid = 0.5f;
+static void present(Studio& g, FrameDesc& fd) {   // draws the current state without advancing it
+    Input none; if (g.mode == MODE_EDIT) { g.fade = 1; g.studioFrame(none, 1 / 60.0f, fd); return; }
+    g.layout(g.W, g.H); fd.clear(); g.fade = 1; fd.time = g.time; fd.ox = g.ox; fd.oy = g.oy; fd.ppu = g.ppu; fd.boardW = BW; fd.exposure = 1.7f; fd.fade = 1; fd.vignette = 0.9f; fd.tint = C(0.03f, 0.036f, 0.048f); fd.grid = 0.5f;
     View v = { g.ox, g.oy, g.ppu, LIGHT_GAIN, true };
     if (g.mode == MODE_MENU) { g.title.build(); std::vector<c3> tp; g.title.traceAll(v, &fd.rays, tp); fd.exposure = 1.35f; g.drawWorld(g.title, fd, false); g.drawMenu(none, fd); return; }
     g.w.build(); g.w.traceAll(v, &fd.rays, g.pv); g.hoverBtn = -1; g.hudButtons(none); g.drawWorld(g.w, fd, true); g.drawHud(none, fd);
@@ -69,7 +70,58 @@ static void playSolution(Game& g, int i, int skip, float stageT, float lastT) {
 // The self-test runs as single-threaded, low-priority processes side by side: one per chapter, then SPARES more that
 // check whether every move of a solution is needed. This one starts them (never more than half of the PC's
 // cores at once), waits, and joins their reports into selftest.txt.
-static const int FIRST_NEW = 29, SPARES = 6, SHARDS = NUM_CHAPTERS + SPARES;
+static const int FIRST_NEW = 29, SPARES = 6, TRIPS = 3, SHARDS = NUM_CHAPTERS + SPARES + TRIPS + 1;
+// Two kinds of parts test the editor: TRIPS of them turn every bench into text and back and solve the result, and the last
+// one builds, tests, shares and deletes a bench with a pretend mouse and keyboard (and a pretend clipboard).
+struct Hand {
+    Studio& g; FrameDesc& fd; Input in; std::string bad;
+    void go(int n = 1) { for (int i = 0; i < n; i++) { g.studioFrame(in, 1 / 60.0f, fd); in.lp = in.rp = false; in.wheel = 0; in.nTyped = 0; memset(in.kp, 0, sizeof in.kp); } }
+    void at(v2 p) { in.mx = p.x; in.my = p.y; } void atW(v2 p) { at(g.S(p)); }
+    void press() { go(); in.lp = in.lmb = true; go(); in.lmb = false; go(2); }
+    bool to(const char* l) { go(); for (auto& s : g.spots) if (!strcmp(s.l, l)) { at(s.p); return true; } bad += std::string("  no control called ") + l + "\n"; return false; }
+    void click(const char* l) { if (to(l)) press(); } void clickW(v2 p) { atW(p); press(); }
+    void drag(v2 a, v2 b) { atW(a); go(); in.lp = in.lmb = true; go(); for (int i = 1; i <= 8; i++) { atW(lerpv(a, b, i / 8.0f)); go(); } in.lmb = false; go(2); }
+    void key(int k, bool ctrl = false) { in.key[VK_CONTROL] = ctrl; in.kp[k] = true; go(); in.key[VK_CONTROL] = false; go(); }
+    void type(const char* t) { for (; *t; t++) { in.typed[0] = *t; in.nTyped = 1; go(); } }
+    void want(bool ok, const char* what) { if (!ok) bad += std::string("  FAILED ") + what + "\n"; }
+};
+static void wipe(const std::string& dir) {   // only ever given the self-test's own scratch folder
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((dir + "\\*.*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return;
+    do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileA((dir + "\\" + fd.cFileName).c_str()); } while (FindNextFileA(h, &fd)); FindClose(h);
+}
+static int tripTest(Studio& g, FILE* out, int part) {
+    int bad = 0, n = 0; for (int i = part; i < NUM_LEVELS; i += TRIPS) {
+        n++; g.load(i); std::string t = "CAUSTICA BENCH 1\nname X\nhint Y\n" + partsText(g.w.objs), nm, h; std::vector<Obj> v; bool pr; bool ok = parseBench(t, nm, h, pr, v), same = ok && partsText(v) == partsText(g.w.objs);
+        if (ok) { g.w.objs = v; g.reset(); playSolution(g, i, -1, 16, 25); } if (!ok || !same || !g.solved) { bad++; fprintf(out, "  FAILED L%02d %s as text: parsed %d, same text %d, solved %d\n", i + 1, LEVELS[i].name, ok, same, (int)g.solved); }
+        // damaged text (a bad paste) must never hang or crash: it is refused, or gives a bench that still runs
+        for (int k = 0; k < 6; k++) { std::string d = t; for (int q = 0; q < 12; q++) { size_t p = 40 + (size_t)(rnd() * (d.size() - 41)); d[p] = "0123456789-.= ;,\n"[(int)(rnd() * 16.99f)]; } if (parseBench(d, nm, h, pr, v)) { g.w = World(); g.w.objs = v; g.reset(); for (int q = 0; q < 4; q++) g.tick(1 / 60.0f); } }
+    }
+    fprintf(out, "%s editor text part %d: %d of %d benches failed the round trip\n", bad ? "FAIL" : "PASS", part, bad, n); return bad;
+}
+static int handTest(Studio& g, Renderer& r, FILE* out, const char* dir) {
+    FrameDesc fd; Hand h{ g, fd }; auto shot = [&](const char* n) { snprintf(r.shotPath, sizeof r.shotPath, "%s\\%s.png", dir, n); r.draw(fd); };
+    g.fakeClip = true; g.mode = MODE_MENU; g.menuTab = NUM_CHAPTERS + 1; h.go(); h.click("NEW BENCH"); h.want(g.mode == MODE_EDIT && g.w.objs.size() == 1, "new bench");
+    h.click("NAME"); for (int i = 0; i < 10; i++) h.type("\b"); h.type("test one\r"); h.want(g.cname == "TEST ONE" && !g.typing, "typing a name");
+    h.click("LAMP"); h.clickW(P(4, 5)); h.click("EYE"); h.clickW(P(16, 12)); h.click("MIRROR"); h.clickW(P(10, 5)); h.want(g.w.objs.size() == 4 && !g.placing && g.sel == 3 && len(g.w.objs[3].pos - P(10, 5)) < 0.01f, "placing three parts");
+    if (g.w.objs.size() != 4) { fprintf(out, "%s", h.bad.c_str()); return 1; }
+    h.drag(P(4 - 0.4f, 5), P(5 - 0.4f, 6)); h.want(len(g.w.objs[1].pos - P(5, 6)) < 0.01f, "dragging a part"); h.key('Z', true); h.want(len(g.w.objs[1].pos - P(4, 5)) < 0.01f, "undo"); h.key('Y', true); h.want(len(g.w.objs[1].pos - P(5, 6)) < 0.01f, "redo"); h.key('Z', true);
+    h.clickW(P(10, 5)); h.want(g.sel == 3, "selecting"); if (h.to("LENGTH")) { h.in.wheel = 3; h.go(3); } h.want(fabsf(g.w.objs[3].a - 2.5f) < 0.01f, "the wheel on a slider");
+    if (h.to("LENGTH")) { h.in.lp = h.in.lmb = true; h.go(); h.in.mx += 40; h.go(); h.in.lmb = false; h.go(2); } h.want(g.w.objs[3].a > 6 && g.w.objs[3].a < 10, "dragging a slider"); h.key('Z', true); h.want(fabsf(g.w.objs[3].a - 2.5f) < 0.01f, "undoing a slider");
+    { std::vector<Studio::Hnd> hs; g.sel = 3; g.handles(hs); bool f = false; for (auto& x : hs) if (x.k == Studio::H_ENDA && x.i == 1) { h.drag(x.p, x.p + P(1, 1)); f = true; break; } h.want(f && g.w.objs[3].a > 3.5f && fabsf(g.w.objs[3].ang - 45 * DEG) < 4 * DEG, "dragging an end"); h.key('Z', true); }
+    h.click("GATE"); h.clickW(P(25, 8)); h.click("OPENED BY"); h.clickW(P(16, 12)); h.want(g.w.objs.size() == 5 && g.w.objs[4].link == 2, "linking a gate to an eye"); h.key(VK_DELETE); h.want(g.w.objs.size() == 4, "removing a part");
+    h.clickW(P(10, 5)); h.go(20); shot("editor_new"); std::string before = partsText(g.w.objs);
+    h.click("TEST"); h.want(g.testing && g.mode == MODE_PLAY && !g.solved, "starting a test"); h.go(60); h.want(!g.solved, "not solved at the start"); h.drag(P(10, 5), P(16, 5)); h.go(150); h.want(g.solved, "solving it in the test"); shot("editor_test"); h.clickW(P(16, 16)); h.want(g.mode == MODE_EDIT && g.proved && partsText(g.w.objs) == before, "returning with the bench unchanged and proved");
+    std::string f1 = g.file; h.click("COPY"); h.click("PASTE"); h.want(partsText(g.w.objs) == before && g.file != f1 && g.proved, "copy and paste"); h.click("DELETE"); h.click("SURE?"); h.want(g.mode == MODE_MENU, "deleting");
+    h.go(2); h.want(g.list.size() == 1 && g.list[0].name == "TEST ONE" && g.list[0].proved, "the list after deleting one of two"); h.click("EDIT"); h.want(g.mode == MODE_EDIT && partsText(g.w.objs) == before, "opening a saved bench"); h.click("GRID 0.25"); h.click("GRID 0.5"); h.want(g.snapI == 0, "the grid button"); g.snapI = 2;
+    // every part: place it, look at its panel, take it away again
+    for (int i = 0; i < EP_N; i++) { size_t n = g.w.objs.size(); h.click(EP[i]); h.clickW(P(22, 7)); h.want(g.w.objs.size() == n + 1 && g.sel == (int)n, EP[i]); h.go(2); h.key(VK_DELETE); h.want(g.w.objs.size() == n, "removing it"); }
+    h.key(VK_ESCAPE); h.key(VK_ESCAPE); h.want(g.mode == MODE_MENU, "leaving"); h.go(2); { float x = g.W * 0.2f, y = 0; for (auto& s : g.spots) if (!strcmp(s.l, "EDIT")) y = s.p.y; h.at(P(x, y)); h.press(); } h.want(g.mode == MODE_PLAY && g.custom && !g.testing, "playing a saved bench");
+    h.drag(P(10, 5), P(16, 5)); h.go(150); h.want(g.solved, "solving a saved bench"); h.clickW(P(16, 16)); h.go(2); h.want(g.mode == MODE_MENU && g.list.size() == 1 && g.list[0].solved, "the solved mark");
+    // copies of campaign benches, for the pictures
+    int pics[4] = { 11, 24, 40, NUM_LEVELS - 1 }; for (int k = 0; k < 4; k++) { g.load(pics[k]); g.editCurrent(); size_t n = g.w.objs.size(); h.want(n > 1, "editing a copy"); int best = 0; for (int i = 0; i < (int)n; i++) if (g.w.objs[i].flags & F_MOVE) best = i; if (k == 1) for (int i = 0; i < (int)n; i++) if (g.w.objs[i].kind == K_TANK) best = i; g.saveFile(); g.sel = best; h.at(P(0, 0)); h.go(30); char b[32]; snprintf(b, sizeof b, "editor_copy%d", k + 1); shot(b); if (k == 3) { g.sel = -1; h.go(3); shot("editor_none"); } }
+    h.key(VK_ESCAPE); h.go(40); h.want(g.list.size() == 5, "five benches in the list"); shot("editor_list");
+    fprintf(out, "%s%s editor by hand\n", h.bad.c_str(), h.bad.empty() ? "PASS" : "FAIL"); return h.bad.empty() ? 0 : 1;
+}
 static int selftestAll(const char* dir) {
     char exe[MAX_PATH], path[600]; GetModuleFileNameA(0, exe, MAX_PATH); DWORD codes[SHARDS]; int fails = 0, next = 0, live = 0;
     const int most = tmax(1, tmin(SHARDS, (int)std::thread::hardware_concurrency() / 2)); HANDLE h[SHARDS]; int id[SHARDS];
@@ -93,7 +145,12 @@ static int selftestAll(const char* dir) {
 static int selftest(HINSTANCE hi, const char* dir, int shard) {
     DWORD t0 = GetTickCount(); std::vector<u8> sheetA, sheetB; std::string notes; int tested = 0; g_maxThreads = 1;
     char path[600]; snprintf(path, sizeof path, "%s\\part%d.txt", dir, shard); FILE* out = fopen(path, "w"); if (!out) return 2;
-    Game g; snprintf(g.savePath, sizeof g.savePath, "%s\\selftest%d.sav", dir, shard); g.init(nullptr); g.unlocked = NUM_LEVELS;
+    Studio g; snprintf(g.savePath, sizeof g.savePath, "%s\\selftest%d.sav", dir, shard); g.init(nullptr); g.unlocked = NUM_LEVELS; g.benchDir = std::string(dir) + "\\benches";
+    if (shard >= NUM_CHAPTERS + SPARES) {
+        int bad = 0; if (shard < SHARDS - 1) bad = tripTest(g, out, shard - NUM_CHAPTERS - SPARES);
+        else { wipe(g.benchDir + "\\deleted"); wipe(g.benchDir); Renderer r; r.init(0, hi, false, 1600, 900); g.W = r.W; g.H = r.H; bad = handTest(g, r, out, dir); vkDeviceWaitIdle(r.dev); r.shutdown(); }
+        fprintf(out, "part %d took %.1f s\n", shard, (GetTickCount() - t0) / 1000.0); fclose(out); return bad ? 1 : 0;
+    }
     if (shard >= NUM_CHAPTERS) {   // is every part of a solution needed? play it again with each move left out
         int at = 0, spare = 0;
         for (int i = FIRST_NEW; i < NUM_LEVELS; i++) {
@@ -167,7 +224,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_hwnd = CreateWindowA("caustica", "CAUSTICA", WS_OVERLAPPEDWINDOW | WS_VISIBLE, (sw - (rc.right - rc.left)) / 2, (sh - (rc.bottom - rc.top)) / 2, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
     Renderer r; r.init(g_hwnd, hi, true, 0, 0);
     Audio au; au.init();
-    Game g; snprintf(g.savePath, sizeof g.savePath, "%scaustica.sav", dir); g.init(&au);
+    Studio g; snprintf(g.savePath, sizeof g.savePath, "%scaustica.sav", dir); g.benchDir = std::string(dir) + "benches"; g.init(&au);
     FrameDesc fd; LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     for (;;) {
         MSG msg; bool quit = false; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) quit = true; TranslateMessage(&msg); DispatchMessageA(&msg); }
@@ -177,9 +234,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_in.shift = g_in.key[VK_SHIFT];
         RECT cr; GetClientRect(g_hwnd, &cr); if (cr.right <= 0 || cr.bottom <= 0) { Sleep(30); continue; }
         g.W = r.W; g.H = r.H; if (r.dirty || (int)cr.right != r.W || (int)cr.bottom != r.H) { r.dirty = true; }
-        g.frame(g_in, dt, fd); r.draw(fd);
-        g_in.lp = g_in.rp = false; g_in.wheel = 0; memset(g_in.kp, 0, sizeof g_in.kp);
+        g.studioFrame(g_in, dt, fd); r.draw(fd);
+        g_in.lp = g_in.rp = false; g_in.wheel = 0; g_in.nTyped = 0; memset(g_in.kp, 0, sizeof g_in.kp);
     }
-    if (g.quit) DestroyWindow(g_hwnd);
+    g.finish(); if (g.quit) DestroyWindow(g_hwnd);
     au.shutdown(); r.shutdown(); return 0;
 }

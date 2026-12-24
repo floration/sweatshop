@@ -97,6 +97,26 @@ SANDBOX
   X / Delete removes the part under the cursor, T switches a lamp on or off, C changes colour (lamps, filters,
   eyes, crystals) or liquid (tanks). Drag a tank by its base to move it.
 
+BENCH EDITOR
+  MY BENCHES in the menu makes, pastes and lists your own benches. EDIT A COPY (top right on any bench, and in the
+  sandbox) opens that bench in the editor; the original is never changed.
+  Left: 26 kinds of part. Click one, then click the bench (Shift-click places several).
+  Bench: click selects, drag moves, right-drag / wheel / Q E turns. Blue squares resize, the round knob turns, the amber
+  squares set how far the player may move a part (flatten the area for a rail), green ones set the water level or where
+  a hanging part lands.
+  Right: everything about the selected part. Drag a bar, or use the wheel for exact steps; click a choice for the next
+  one, right-click for the one before. Gates, switch mirrors, ice and ropes have a PICK... row: click it, then the eye,
+  tank or part it belongs to. THE PLAYER MAY decides what can be moved or turned in play.
+  SEES NOW shows the light on an eye; ASK FOR HALF OF THAT sets a fair threshold from it.
+  TEST (Space) plays the bench. Solving it marks it as proved until its parts change. While testing, Ctrl-drag moves an
+  eye and C over an eye makes it ask for half the light it sees at that moment, so you can solve first and place the
+  eyes where the light ended up, even after ice has melted or a rope has burned.
+  COPY puts the bench on the clipboard as text; PASTE (in the editor or in MY BENCHES) turns such text into a bench.
+  Keys: Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D duplicate, Ctrl+C / Ctrl+V copy and paste the whole bench, Del or X
+  remove, arrows nudge, G grid, Tab next part, Shift no snapping, Esc deselect, then menu.
+  Benches are saved as you go, one text file each, in benches\ next to the exe. DELETE moves a bench to
+  benches\deleted\.
+
 The first two benches of every chapter are open from the start, and each one you solve opens another, so you can leave
 one bench per chapter unsolved and still go on.
 
@@ -124,7 +144,9 @@ Building
   caustica.exe --selftest [folder] runs headless: it loads every bench, checks it starts unsolved, applies a known
   solution, checks it is solved, exercises every sandbox part, and writes a report and screenshots to the folder
   (default test_results). Chapters run side by side as separate processes. For benches 30 to 65 it also replays the
-  solution with each move left out, and lists any move that turns out not to matter. build.bat does this automatically when a file named obj\selftest exists.
+  solution with each move left out, and lists any move that turns out not to matter. For the editor it turns all 65
+  benches into text and back and solves the result, tries damaged text, and builds, tests, shares and deletes a bench
+  with a simulated mouse and keyboard. build.bat does this automatically when a file named obj\selftest exists.
 
 Source
   src\world.h    objects, outlines with smooth normals, the photon tracer (incl. graded-index marching and
@@ -133,6 +155,7 @@ Source
   src\levels2.h  benches 30 to 65
   src\game.h     interaction, ripples, ice, candles, gates, crystals, rope, sand, relays, sweeping lamps, eyes,
                  the sandbox, drawing, chapter menu
+  src\editor.h   the bench editor, benches as text, the MY BENCHES tab
   src\render.h   Vulkan: photon lines into a float buffer, composite + bloom, glass and HUD on top
   src\font.h     "Waterline", the hand-made pixel font (each letter's lower half is refracted)
   src\audio.h    waveOut synth: glass bells, splashes, plips, a quiet drone

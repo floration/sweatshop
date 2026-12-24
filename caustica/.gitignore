@@ -3,3 +3,4 @@
 caustica.exe
 obj/
 test_results/
+benches/
