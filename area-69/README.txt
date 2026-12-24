@@ -1,6 +1,6 @@
 AREA 69
 =======
-The only dating app cleared for contact. Twelve aliens, monsters and otherworldly beings, all sculpted in clay, inside a
+The only dating app cleared for contact. Eighteen aliens, monsters and otherworldly beings, all sculpted in clay, inside a
 biomechanical media player skin from about 2001. You have ten nights to find a plus one for the Gala.
 
 Run area69_prebuilt.exe (Windows, a GPU with Vulkan). Nothing to install.
@@ -43,10 +43,12 @@ BUILDING
   for balance, and pictures of every page in obj\.
 
   The art is in assets\art.bin, made by Blender scripts and only needed again when you change it:
-    blender -b -P tools/cast.py      the twelve beings and you, six moods each (slow)
+    blender -b -P tools/cast.py      the eighteen beings and you, six moods each (slow)
     blender -b -P tools/places.py    the eight places
     blender -b -P tools/skin.py      the chassis; also writes src/layout.h
     blender -b -P tools/pack.py      packs all of it into assets/
+
+  tools/guests.py and src/guests.h hold the second batch of six singles.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
   src/game.h    the rules

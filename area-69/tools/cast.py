@@ -12,7 +12,7 @@ def being(name, skin=lumpy, rim=(1, .4, .15), rim2=(.35, .5, 1), **k):
 DARK, GUM, TONG = '#12080c', '#7a2830', '#a8404a'
 sph = lambda x, y, R=1: math.sqrt(max(0, R * R - x * x - y * y))
 
-@being('zib', wash=.5, rim=(.3, 1, .5))
+@being('zib', knead=.55, flecks=('#8a9a70', '#9a7a78'), wash=.5, rim=(.3, 1, .5))
 def _(m):                                              # a grey in a turtleneck
     s0, s1, wool, wool2 = '#a3a8a0', '#878d88', '#8c4a2c', '#6e3720'
     Zt([(-1.25, -.4, -.1), (-.8, .26, -.05), (0, .5, -.1), (.8, .26, -.05), (1.25, -.4, -.1)], [.3, .29, .3, .29, .3], wool, .1); Zb((0, -.05, 0), (.86, .62, .5), wool, .12)
@@ -36,7 +36,7 @@ def _(m):                                              # a grey in a turtleneck
         else: b = .05 if m.love else -.045 if m.mad else .012; Zt([(-.13, -.25 + b, .36), (0, -.25 - b * .4, .43), (.13, -.25 + b, .36)], .014, DARK, .012, op='cut', skin=0)
     Zin((0, 1.58, .08), head, turn=-6 + m.turn, nod=3, tilt=-6 + m.tilt)
 
-@being('vesper', skin=fluff, wash=.5, brush=.7, rim=(1, .6, .2))
+@being('vesper', skin=fluff, knead=.35, wash=.5, brush=.7, rim=(1, .6, .2))
 def _(m):                                              # a moth
     c0, c1, w0, w1, w2 = '#dccfb4', '#b59d7c', '#8a6848', '#4c3428', '#c9a878'
     for s in (-1, 1):
@@ -63,7 +63,7 @@ def _(m):                                              # a moth
         Zt(L, .022, '#5c3a2c', .01, 2, skin=0, wet=.4)
     Zin((0, 1.42, .2), head, turn=6 + m.turn, nod=2, tilt=5 + m.tilt, s=1.12)
 
-@being('glorb', skin=lumpy, wash=.3, brush=.25, mottle=.25, rim=(.5, 1, .2))
+@being('glorb', skin=lumpy, knead=.12, wash=.3, brush=.25, mottle=.25, rim=(.5, 1, .2))
 def _(m):                                              # a slime and what it has eaten
     g0, g1, g2 = '#66883a', '#8ca348', '#455f2c'; o = dict(wet=.93, skin=.5)
     Zb((0, .5, 0), (1.1, .95, .82), g0, .15, **o); Zb((-.1, 1.2, .0), (.8, .78, .66), g0, .2, **o); Zb((-.22, 1.75, 0), (.46, .4, .42), g1, .2, **o); Zb((.62, 1.25, -.1), (.36, .4, .36), g0, .15, **o)
@@ -114,7 +114,7 @@ def _(m):                                              # a lich king
         Zin((.0, .6, -.1), crown, tilt=-5, nod=6)
     Zin((0, 1.5, .1), head, turn=8 + m.turn, nod=3, tilt=-4 + m.tilt, s=1.04)
 
-@being('yth', skin=warts, wash=.6, brush=.6, mottle=.4, rim=(.2, .9, .8), rim2=(.3, .4, 1))
+@being('yth', skin=warts, knead=.7, flecks=('#6a5a86', '#8a9a50'), wash=.6, brush=.6, mottle=.4, rim=(.2, .9, .8), rim2=(.3, .4, 1))
 def _(m):                                              # something from the trench in a captain's coat
     s0, s1, s2, k0, k1, br = '#4d8a80', '#77aa92', '#2f5c5c', '#27344a', '#182234', '#c09440'
     Zcloth([(.92, .56, .42), (.68, 1.0, .5), (.2, 1.08, .58), (-.4, 1.12, .62)], k0, folds=5, amp=.03, k=.06, skin=.1)
@@ -165,7 +165,7 @@ def _(m):                                              # be not afraid
         for i in range(7): a = math.radians(40 + i * 16.7); h = .43 * 1.14 * (max(m.up, .1) + .1); Zt([c + (math.cos(a) * .47, math.sin(a) * .34 + .05, .5 - .1 * abs(i - 3) * .3), c + (math.cos(a) * .62, math.sin(a) * .52 + .06, .6 - .1 * abs(i - 3) * .3)], [.022, .006], '#6a4a30', .01, 2, skin=0)
     for x, y, r in ((-.95, .35, .05), (.98, .5, .04), (.9, 2.6, .045), (-1.05, 2.3, .035)): Zb((x, y, .3), r, '#ffd070', .01, skin=0, wet=1.9)
 
-@being('stheno', skin=scaly, wash=.6, brush=.45, mottle=.25, rim=(.6, 1, .3), rim2=(1, .3, .7))
+@being('stheno', skin=scaly, knead=.3, wash=.6, brush=.45, mottle=.25, rim=(.6, 1, .3), rim2=(1, .3, .7))
 def _(m):                                              # a gorgon who is considerate enough to wear sunglasses
     s0, s1, sn, sn2, cl = '#8ba06c', '#6f8656', '#4c7a44', '#a8a04c', '#b9ae98'
     Zt([(-1.05, -.4, -.1), (-.82, .42, -.08), (-.4, .72, -.08), (0, .78, -.08), (.4, .72, -.08), (.82, .42, -.08), (1.05, -.4, -.1)], [.2, .22, .19, .2, .19, .22, .2], s0, .1, skin=.5); Zb((0, .2, -.02), (.66, .6, .36), s0, .12, skin=.4)
@@ -202,7 +202,7 @@ def _(m):                                              # a gorgon who is conside
         Zt([(-.07, .17 + dy, .57 + dz), (0, .19 + dy, .59 + dz), (.07, .17 + dy, .57 + dz)], .022, '#2a1218', .01, skin=0, wet=.8)
     Zin((0, 1.5, .08), head, turn=7 + m.turn, nod=2, tilt=-4 + m.tilt, s=.94)
 
-@being('tktk', skin=lumpy, wash=.6, brush=.5, mottle=.35, rim=(1, .5, .2), rim2=(.4, 1, .5))
+@being('tktk', skin=lumpy, knead=.7, flecks=('#b08a40', '#4c7a68'), wash=.6, brush=.5, mottle=.35, rim=(1, .5, .2), rim2=(.4, 1, .5))
 def _(m):                                              # a mantis with pearls
     g0, g1, g2 = '#82903f', '#abab62', '#525c2e'
     for s in (-1, 1): Zp([(s * .1, .75), (s * .5, .68), (s * .74, .1), (s * .8, -.4), (s * .1, -.4)], .04, g2, (0, 0, -.35), k=.03, skin=.5, bow=lambda x, y: .2 - .5 * x * x)
@@ -231,7 +231,7 @@ def _(m):                                              # a mantis with pearls
         if m.open > .5: Zb((0, -.42, .3), (.05, .06, .08), DARK, .015, op='cut', skin=0)
     Zin((0, 1.68, .12), head, turn=9 + m.turn, nod=5, tilt=8 + m.tilt * 1.3, s=1.16)
 
-@being('dionaea', skin=lumpy, wash=.55, brush=.55, mottle=.3, rim=(1, .4, .6), rim2=(.5, 1, .4))
+@being('dionaea', skin=lumpy, knead=.6, flecks=('#a89a4c', '#7a4a48'), wash=.55, brush=.55, mottle=.3, rim=(1, .4, .6), rim2=(.5, 1, .4))
 def _(m):                                              # a flytrap in a pot
     g0, g1, p0, p1 = '#6d8240', '#4c5f32', '#a03c4a', '#7c2030'; tc, tc2 = '#a8603c', '#8a4a2c'
     Zap(lambda x, y, z: np.maximum(np.hypot(x, z) - (.5 + .24 * (y + .3)), np.maximum(-.4 - y, y - .4)) * .95, (-.75, -.4, -.75), (.75, .4, .75), tc, .03, skin=.4); Zr((0, .4, 0), .68, .085, tc2, .03, (90, 0, 0), skin=.4); Zb((0, .42, 0), (.6, .1, .6), '#3a2a20', .03)
@@ -256,7 +256,7 @@ def _(m):                                              # a flytrap in a pot
     Zin((0, 1.88, -.52), lambda: trap(o, 1), turn=-9 + m.turn, nod=9 - 6 * m.mad, tilt=6 + m.tilt * 1.3, s=1.12)
     if m.love: [Zt([(x, y, z), (x, y + .13, z + .02)], .02, '#6a8a40', .01, skin=0) or [Zb((x + math.cos(a) * .06, y + .16 + math.sin(a) * .06, z + .03), .042, '#e8b8c4', .01, skin=0) for a in np.arange(5) * 1.257] and Zb((x, y + .16, z + .06), .035, '#e0b040', .01, skin=0) for x, y, z in ((-.3, 2.42, .2), (.22, 2.5, .15), (.0, 2.4, .5))]
 
-@being('obb', skin=rocky, wash=.7, brush=.6, mottle=.45, rim=(1, .35, .1), rim2=(.4, .5, .9))
+@being('obb', skin=rocky, knead=1, flecks=('#a87a50', '#5c6a5c'), wash=.7, brush=.6, mottle=.45, rim=(1, .35, .1), rim2=(.4, .5, .9))
 def _(m):                                              # four and a half billion years old
     r0, r1, r2, lava, moss = '#8a817c', '#6e6662', '#a39a90', '#ff7a1c', '#5f7440'; q = random.Random(6); G = 1.9 if not m.love else 2.6
     Zb((0, .55, -.25), (.75, .6, .3), lava, .04, skin=0, wet=G)      # what is inside
@@ -278,7 +278,7 @@ def _(m):                                              # four and a half billion
         Zt([(.2, .95, .1), (.26, 1.14, .12), (.22 + .04 * m.love, 1.32, .16)], .018, '#6a8a3c', .01, skin=0); f = np.array((.22 + .04 * m.love, 1.34, .19)); [Zb(f + (math.cos(a) * .075, math.sin(a) * .075, 0), (.05, .026, .02), '#ece6d4', .008, (0, 0, math.degrees(a)), skin=0) for a in np.arange(9) * 2 * math.pi / 9]; Zb(f + (0, 0, .02), .04, '#e0a830', .008, skin=0)
     Zin((0, 1.24, .1), head, turn=-8 + m.turn, nod=3, tilt=3 + m.tilt * .8, s=1.1)
 
-@being('dale', skin=fur, wash=.55, brush=.85, mottle=.35, rim=(1, .55, .25), rim2=(.4, .55, 1))
+@being('dale', skin=fur, knead=.4, wash=.55, brush=.85, mottle=.35, rim=(1, .55, .25), rim2=(.4, .55, 1))
 def _(m):                                              # a werewolf in a flannel shirt
     f0, f1, f2, sh = '#665448', '#a89070', '#382c28', '#74302a'
     Zcloth([(.86, .5, .4), (.66, .96, .5), (.2, 1.08, .56), (-.4, 1.12, .6)], sh, folds=5, amp=.035, k=.06, skin=.08)
@@ -326,7 +326,10 @@ def _(m):                                              # a mimic
     Zt(T, [.2, .2, .19, .17, .14, .06], '#b04a58', .03, 6, flat=.55, skin=0, wet=.85); Zt([(x, y, z + .1) for x, y, z in T[1:]], .018, '#7a2432', .02, 5, op='paint', skin=0, wet=.8)
     Zx((-.36, .72, .7), (.13, .17, .05), au, .015, skin=0, wet=.7, rnd=.03); Zb((-.36, .76, .75), (.035, .035, .05), DARK, .01, op='cut', skin=0); Zt([(-.36, .74, .75), (-.36, .64, .75)], .016, DARK, .01, op='cut', skin=0)
 
-@being('you', wash=.5, brush=.4, rim=(.4, .7, 1), rim2=(1, .5, .3))
+from guests import enter
+enter(being)
+
+@being('you', knead=.3, wash=.5, brush=.4, rim=(.4, .7, 1), rim2=(1, .5, .3))
 def _(m):                                              # the human
     w0, w1, w2, au = '#d6d2c6', '#a8a498', '#6a6860', '#c87a2c'
     Zt([(-1.2, -.4, -.05), (-.9, .4, -.05), (0, .62, -.1), (.9, .4, -.05), (1.2, -.4, -.05)], [.36, .35, .4, .35, .36], w0, .1, skin=.7); Zb((0, .1, 0), (.86, .64, .52), w0, .12, skin=.7)

@@ -142,6 +142,13 @@ def rocky(p, n): return noise(p, .9) * .022 + noise(p, 2.4, 1) * .012 - np.exp(-
 def scaly(p, n):
     u = p[:, 0] * 9.5 + p[:, 2] * 5; v = p[:, 1] * 9.5; r = np.floor(v); a = (u + .5 * (r % 2)) % 1 - .5; b = v - r; return np.clip(1 - (a * a * 2.6 + (1 - b) ** 2 * .9), 0, 1) * .03 - .012 + noise(p, .7) * .008
 
+def cells(p, s, k=0):                                  # cracked into lumps: distance to the nearest crack, and a random number per lump
+    q = p * s + k * 17.3 + .22 * np.stack([noise(p, .9, i) for i in range(3)], 1); i = np.floor(q); a = np.full(len(p), 9.); b = a.copy(); num = np.zeros(len(p))
+    for o in np.ndindex(3, 3, 3):
+        c = i + np.array(o) - 1; h = [np.mod(np.sin(c @ np.array(v)) * 43758.5453, 1) for v in ((127.1, 311.7, 74.7), (269.5, 183.3, 246.1), (113.5, 271.9, 124.6))]; d = np.sqrt(sum((c[:, j] + .15 + .7 * h[j] - q[:, j]) ** 2 for j in range(3)))
+        near = d < a; b = np.where(near, a, np.minimum(b, d)); num = np.where(near, h[0], num); a = np.where(near, d, a)
+    return b - a, num
+
 def nets():                                            # surface nets
     D = W.D; I = D < 0; n = np.array(D.shape) - 1; cnt = np.zeros(n, np.int8)
     for q in range(8): a, b, c = q & 1, q >> 1 & 1, q >> 2 & 1; cnt += I[a:n[0] + a, b:n[1] + b, c:n[2] + c]
@@ -167,13 +174,13 @@ def claymat():
     r = N.new('ShaderNodeMapRange'); r.inputs['To Min'].default_value = .6; r.inputs['To Max'].default_value = .1; L.new(c.outputs['Alpha'], r.inputs['Value']); L.new(r.outputs[0], p.inputs['Roughness']); p.inputs['Specular IOR Level'].default_value = .5
     # thumbprints: fine curved ridges, only here and there
     wv = N.new('ShaderNodeTexWave'); wv.wave_type = 'RINGS'; wv.inputs['Scale'].default_value = 8; wv.inputs['Distortion'].default_value = 5; wv.inputs['Detail'].default_value = 0; wv.inputs['Detail Scale'].default_value = .6; L.new(geo.outputs['Object'], wv.inputs['Vector'])
-    t2 = N.new('ShaderNodeTexNoise'); t2.inputs['Scale'].default_value = 2.6; L.new(geo.outputs['Object'], t2.inputs['Vector']); mk = N.new('ShaderNodeMapRange'); mk.inputs['From Min'].default_value = .52; mk.inputs['From Max'].default_value = .66; mk.inputs['To Max'].default_value = .16; L.new(t2.outputs[0], mk.inputs['Value'])
+    t2 = N.new('ShaderNodeTexNoise'); t2.inputs['Scale'].default_value = 2.6; L.new(geo.outputs['Object'], t2.inputs['Vector']); mk = N.new('ShaderNodeMapRange'); mk.inputs['From Min'].default_value = .52; mk.inputs['From Max'].default_value = .66; mk.inputs['To Max'].default_value = .07; L.new(t2.outputs[0], mk.inputs['Value'])
     mu = N.new('ShaderNodeMath'); mu.operation = 'MULTIPLY_ADD'; L.new(wv.outputs[1], mu.inputs[0]); L.new(mk.outputs[0], mu.inputs[1]); L.new(t.outputs[0], mu.inputs[2])
     b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = .4; b.inputs['Distance'].default_value = .05; L.new(mu.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal'])
     L.new(g_.outputs['Color'], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 1
     return m
 
-def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0):       # runs f, returns a mesh object
+def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, flecks=('#b08a50', '#5a6a72')):       # runs f, returns a mesh object
     t0 = time.time(); W.boil = 0; n = np.ceil((W.hi - W.lo) / W.step).astype(int) + 1; W.D = np.full(n, 1, np.float32); W.C = np.zeros((*n, 5), np.float32); W.M = Matrix.Identity(4)
     f(); W.boil = boil; st = W.step
     g, F = nets(); e = 1.2
@@ -183,8 +190,13 @@ def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0):       # runs 
     p = g * st + W.lo; grad = np.stack([sample(W.D, g + np.eye(3)[i] * e) - sample(W.D, g - np.eye(3)[i] * e) for i in range(3)], 1); nrm = grad / np.maximum(np.linalg.norm(grad, axis=1, keepdims=True), 1e-6)
     c = sample(W.C, g); col, wet, sk = c[:, :3], np.clip(c[:, 3], 0, 4), np.clip(c[:, 4], 0, 1); hot = np.clip(wet - 1, 0, 3)
     s = skin(p, nrm) * sk + noise(p, .7) * .004 * (wet < .9)
+    if knead:                                          # pressed together from many bits: creases, facets, and other clays worked in
+        gap, num = cells(p * (1, .8, 1) + .05 * noise(p, 2.1, 2)[:, None], 4.4); g2, n2 = cells(p, 10, 1); cr = np.exp(-(gap / (.08 + .04 * noise(p, 1.1, 0).clip(-1, 1))) ** 2) * np.clip(noise(p, .75, 1) * .9 + .3, 0, 1); s = s + knead * sk * ((num - .5) * .012 - cr * .026 - np.exp(-(g2 / .14) ** 2) * .006)
+        for h_, v in zip(flecks, (noise(p, 1.5, 1) * .7 + (num - .5) * 1.1, noise(p, 1.3, 2) * .7 + (n2 - .5) * 1.1)): t_ = (np.clip((v - .75) * 2.2, 0, 1) * .6 * knead * sk)[:, None]; col = col * (1 - t_) + np.array(lin(h_)) * t_
+    else: cr, num = 0, .5
     dig = 1 - np.clip(sample(W.D, g + nrm * .09 / st) / .09, 0, 1); out = np.clip(-sample(W.D, g - nrm * .07 / st) / .07, 0, 1)
     k = (1 + mottle * np.clip(noise(p, .55, 2), -2, 2) * .5 * (.3 + .7 * sk)) * (1 - wash * np.clip(dig * 1.5, 0, 1)) * (1 + brush * (1 - out) * (wet < .9)) * (1 + 9 * np.clip(s, -.05, .05))
+    k = k * (1 - .42 * knead * cr * sk) * (1 + (num - .5) * .22 * knead * sk)
     k = k * (1 - .2 * np.clip(noise(p, .95, 0) * .8, 0, 1) * sk); glow = col * hot[:, None] * 1.6
     gray = col @ np.array([.3, .55, .15]); col = col + (gray[:, None] - col) * (.2 * (hot < .1))[:, None]
     col = np.clip(col * np.where(hot > .1, 1, k)[:, None] * 1.02, 0, 1); p = p + nrm * s[:, None]

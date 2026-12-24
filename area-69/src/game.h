@@ -31,23 +31,26 @@ struct Game {
     for (int i = 0; i < NB; i++) if (c[i].st == ST_PENDING) { if (chance(60)) { match(i, false); n.push_back(std::string(CAST[i].name) + " liked you back while you slept."); } else { c[i].st = ST_PASSED; n.push_back(std::string(CAST[i].name) + " read your profile and did not reply."); } }
     fill(); return n;
   }
+  void write(const char* path, float vol, float mus, int nb = NB) const; bool read(const char* path, float& vol, float& mus);
   int order(int who, int step, int slot) const { static const int P[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}; return P[(u32)(who * 7919 + step * 104729 + runs * 31 + 13) * 2654435761u >> 16 & 0xFFF ? ((u32)(who * 7919 + step * 104729 + runs * 31 + 13) * 2654435761u >> 16) % 6 : 0][slot]; }
 };
 static std::string savePath() { char p[MAX_PATH]; GetModuleFileNameA(0, p, MAX_PATH); std::string s = p; return s.substr(0, s.find_last_of("\\/") + 1) + "area69.sav"; }
-static void saveGame(const Game& g, float vol, float mus) {
-  if (g_quiet) return; FILE* f = fopen(savePath().c_str(), "wb"); if (!f) return;
+void Game::write(const char* path, float vol, float mus, int nb) const {
+  const Game& g = *this; FILE* f = fopen(path, "wb"); if (!f) return;
   fprintf(f, "AREA69 1\n%u %d %d %d %d %d %d %d %d %d %d %.3f %.3f\n%s\n%d", g.seed, g.day, g.charge, g.likes, g.loved, g.doomed, g.partner, g.runs, g.started, g.over, g.firstLike, vol, mus, g.handle.c_str(), (int)g.queue.size()); for (int q : g.queue) fprintf(f, " %d", q); fprintf(f, "\n");
-  for (auto& c : g.c) { fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", c.st, c.step, c.chem, c.dates, c.eq[0], c.eq[1], c.eq[2], c.eq[3], c.eq[4], c.lock, c.band, c.dir, c.talked, c.unread, (int)c.log.size()); for (auto& m : c.log) fprintf(f, "%d%s\n", m.who, m.s.c_str()); }
+  for (int i = 0; i < nb; i++) { auto& c = g.c[i]; fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", c.st, c.step, c.chem, c.dates, c.eq[0], c.eq[1], c.eq[2], c.eq[3], c.eq[4], c.lock, c.band, c.dir, c.talked, c.unread, (int)c.log.size()); for (auto& m : c.log) fprintf(f, "%d%s\n", m.who, m.s.c_str()); }
   fclose(f);
 }
-static bool loadGame(Game& out, float& vol, float& mus) {
-  FILE* f = fopen(savePath().c_str(), "rb"); if (!f) return false; Game g; char ln[2048]; int st = 0, ov = 0, fl = 0, n = 0; bool ok = false;
+bool Game::read(const char* path, float& vol, float& mus) {
+  Game& out = *this; FILE* f = fopen(path, "rb"); if (!f) return false; Game g; char ln[2048]; int st = 0, ov = 0, fl = 0, n = 0; bool ok = false;
   auto get = [&]() { if (!fgets(ln, sizeof ln, f)) return false; ln[strcspn(ln, "\r\n")] = 0; return true; };
   do {
     if (!get() || strcmp(ln, "AREA69 1") || !get()) break; float v, m; if (sscanf(ln, "%u %d %d %d %d %d %d %d %d %d %d %f %f", &g.seed, &g.day, &g.charge, &g.likes, &g.loved, &g.doomed, &g.partner, &g.runs, &st, &ov, &fl, &v, &m) != 13) break; g.started = st; g.over = ov; g.firstLike = fl;
     if (!get()) break; g.handle = ln; if (!get()) break; char* p = ln; n = strtol(p, &p, 10); for (int i = 0; i < n && i < NB; i++) { int q = strtol(p, &p, 10); if (q >= 0 && q < NB) g.queue.push_back(q); }
-    ok = g.partner >= -1 && g.partner < NB && g.seed; for (auto& c : g.c) { int u = 0; n = 0; if (!get() || sscanf(ln, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &c.st, &c.step, &c.chem, &c.dates, &c.eq[0], &c.eq[1], &c.eq[2], &c.eq[3], &c.eq[4], &c.lock, &c.band, &c.dir, &c.talked, &u, &n) != 15 || c.band < -1 || c.band > 4 || c.step < 0) { ok = false; break; } c.unread = u; for (int& e : c.eq) e = std::max(0, std::min(6, e)); for (int i = 0; i < n; i++) { if (!get() || !ln[0]) { ok = false; break; } c.log.push_back({std::max(0, std::min(2, ln[0] - '0')), ln + 1}); } if (!ok) break; }
+    ok = g.partner >= -1 && g.partner < NB && g.seed; for (auto& c : g.c) { int u = 0; n = 0; if (&c - g.c >= 12 && !get()) break; if ((&c - g.c < 12 && !get()) || sscanf(ln, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &c.st, &c.step, &c.chem, &c.dates, &c.eq[0], &c.eq[1], &c.eq[2], &c.eq[3], &c.eq[4], &c.lock, &c.band, &c.dir, &c.talked, &u, &n) != 15 || c.band < -1 || c.band > 4 || c.step < 0) { ok = false; break; } c.unread = u; for (int& e : c.eq) e = std::max(0, std::min(6, e)); for (int i = 0; i < n; i++) { if (!get() || !ln[0]) { ok = false; break; } c.log.push_back({std::max(0, std::min(2, ln[0] - '0')), ln + 1}); } if (!ok) break; }
     if (ok) { vol = v; mus = m; out = g; }
   } while (0);
   fclose(f); return ok;
 }
+static void saveGame(const Game& g, float vol, float mus) { if (!g_quiet) g.write(savePath().c_str(), vol, mus); }
+static bool loadGame(Game& g, float& vol, float& mus) { return g.read(savePath().c_str(), vol, mus); }
