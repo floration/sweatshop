@@ -18,6 +18,12 @@ Details of every zone are in ZONES.md.
 9. **No grind.** No currencies, and never the same solution twice to get further.
 10. **Never in the game:** fighting, Baba Is You word rules, Parabox recursion.
 
+[?] Proposed, waiting for an answer:
+
+11. **Any solution counts.** If the job is done, it's done, however you did it and however many steps it took.
+12. **Free to leave.** You can walk away from any level at any time, and nothing you do in one level can ruin another.
+13. **Taught first.** Every new thing is met on its own, somewhere simple, before a hard level uses it.
+
 ### One time step, in order [?]
 
 1. You act: walk, push, jump, use a tool, or wait.
