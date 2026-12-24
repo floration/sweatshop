@@ -77,14 +77,19 @@ exactly one of them. [?] What each one does:
 Rules for them [?]:
 
 - Two kinds. Body upgrades (strong arms, long jump, walking sticks) and tools you place or use (stool, ladder, turntable, hook).
-- The sample case has room for two. You pick them at the carpet and can swap there freely, so it's a choice and not a pile of power.
+- Carry two or keep everything: usbTypeF says it depends on how well the world can be designed. So design for keeping everything,
+  and fall back to two only if a small test area shows it doesn't hold. What makes keeping everything work:
+  - Most upgrades move you, not the package. You can jump a gap or wade through lava, the package can't. Later jobs stay hard.
+  - Every upgrade has a clear limit: a gap too wide, a step too high, no edges on sticks, no footing for the hook on metal.
+  - Upgrades get in each other's way: on sticks you can't push, a placed ladder blocks a push.
+  - Places are built around two or three upgrades together, not one obstacle per upgrade like a lock and its key.
+  - The solver plays each job with every set of upgrades you could own by then, and reports any that skip the puzzle.
 - Every door can be done with what you own when you first get there. Nobody has to go back to get on.
 - [yes] New solutions lead somewhere new. That is the point of upgrades. A rock's second door opens its own carpet, to places
   the first door never leads to. The first door doesn't have to stay hard for sales, because its later jobs are the new challenge.
 - [?] Where a second door leads: a side street of new rocks, a shortcut between planets, another way into a planet, or an upgrade.
 - [?] A second door is visible from the first visit, clearly out of reach, so you remember it when you get the right upgrade.
 - [?] The map shows doors you have seen but not reached, so going back is never a search.
-- The solver runs every level with every pair, so a tool that breaks a level is found before anybody plays it.
 - One upgrade per planet, from its last customer. The next planets are built with it in mind.
 - These replace the old "samples" idea. Its spring and magnet boots can come back as extra upgrades.
 
