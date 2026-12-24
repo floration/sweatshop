@@ -108,17 +108,13 @@ Not built either. What other games do that this one doesn't, turned into somethi
 
 More zones:
 
-26. **The Rulebook** (Baba Is You) - signs on cargo spell the rules of the place.
-    - Rule: push words together: ROCK HOLDS, METAL DRIFTS, CASE HOLDS. Break a line and it stops being true.
-    - Grows: switch gravity off under your own feet; make glass hold; a word that has to go round an edge to be read.
-    - Fits because the whole game already runs on one small table of what holds and what drifts.
-27. **Floor Samples** (Void Stranger) - you sell flooring here, and carry one piece.
+26. **Floor Samples** (Void Stranger) - you sell flooring here, and carry one piece.
     - Rule: pick up the tile in front of you, put it down somewhere else. One at a time.
     - Grows: rock, metal and pulling tiles in the same pocket; taking the floor from under a case; leaving yourself a way back.
-28. **Customs** (Stephen's Sausage Roll) - every case needs its stamps.
+27. **Customs** (Stephen's Sausage Roll) - every case needs its stamps.
     - Rule: a case has six faces and each has to land on a stamp pad exactly once. Twice ruins it.
     - Grows: going round edges to turn a case; pads on walls and ceilings; two cases sharing pads.
-29. **Snowfall** (A Good Snowman Is Hard To Build) - loose snow on dark rock.
+28. **Snowfall** (A Good Snowman Is Hard To Build) - loose snow on dark rock.
     - Rule: a snowball grows as it rolls over snow and leaves the ground bare. Doors want one of the right size.
     - Grows: stacking small on large; bare ground as the safe road; a ball grown too big for the way out.
 
@@ -147,17 +143,18 @@ For the whole game:
 
 More zones:
 
-30. **The Colony** (Gentoo Rescue) - customers who won't stay at home, on ice.
+29. **The Colony** (Gentoo Rescue) - customers who won't stay at home, on ice.
     - Rule: you send them, they slide until something stops them. Each has to end up at a door of their own color.
     - Grows: they are each other's walls; one that has to leave the rock altogether; colored light only some can cross.
-31. **The Long Customer** (Snakebird) - a worm that lives all along a rock.
+30. **The Long Customer** (Snakebird) - a worm that lives all along a rock.
     - Rule: it is as long as it has eaten, holds on while any part of it touches rock, and drifts off when none does.
     - Grows: being a bridge, going round an edge while still hanging on to the last one, two worms.
 
 What Gentoo Rescue's players grumbled about, to stay clear of: items that feel random next to each other, late levels where a dozen
 things go off in an order nobody can follow, and not seeing what the big puzzle around the levels wants from you.
 
-Left out on purpose: rooms inside boxes (Patrick's Parabox), because SOKOBANBAN is already about that.
+Left out on purpose: pushing words around to change the rules (Baba Is You), usbTypeF doesn't want to go there; and rooms inside
+boxes (Patrick's Parabox), because SOKOBANBAN is already about that.
 
 ## The sky
 
