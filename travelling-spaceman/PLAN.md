@@ -165,8 +165,23 @@ sliding is the floor a thing stands on, not the face it stands with. Pushing aga
 
 **5. Shape**
 
-- **One tile** (now), **long**: two tiles. Pushed at the end it slides lengthwise, pushed at the side it moves sideways, and over an edge it
-  swings round and lies along the next side. Makes bridges, and stands up as a two tile wall.
+[yes] Long blocks are in, and usbTypeF is open to other shapes such as pentominoes. [?] How any shape works:
+
+- It's one solid piece. A push moves all of it one tile, or nothing if any tile of it is blocked.
+- It's held as long as one of its tiles stands on ground that holds it. So it can stick out over an edge, and that's a bridge.
+- Once none of its tiles has ground, it swings round the edge as a whole. Lying flat it ends up flat on the next side. Standing up it
+  ends up sticking out sideways like a shelf. If there's no room for the swing, the push is blocked.
+- Pushing never turns it on the spot. Two things turn it: a turner, and going round a corner of the rock. Over three sides that meet
+  in a corner and back to where it began, it has turned a quarter. That's only possible in 3D.
+- Pushing never stands it up either. It stands when it drifts end first into something and lands on it.
+- Each of its tiles counts by itself for plates, light and ground. Cases stuck together with honey follow these same rules.
+
+Sets, from easy to hard:
+
+- **Long** (2) and **straight three** and **corner** (3) - bridges and hooks, on any rock from the first planets on.
+- **The seven Soma pieces** (3 or 4 tiles, some of them bent in all three directions) - together they make a 3x3x3 cube. The big Packing
+  puzzle: collect the pieces on one planet, then pack them into the van.
+- **Pentominoes** (12 pieces of 5) - need room, so only on large planets. For packing floors and filling outlines.
 
 **The package** is its own thing: cardboard, always with a "this side up" face. Burns in lava, bursts on spikes, eaten by acid, floats.
 Losing it resets the level.
