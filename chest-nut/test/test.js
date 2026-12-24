@@ -152,13 +152,14 @@ ready.then(async ok => {
     for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'],['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
     for (const g of ['robe', 'book', 'sword', 'dagger', 'largeshield', 'gem', 'jewel', 'card', 'scroll', 'skull', 'vial', 'food', 'monster']) stow(S.bag, of(g, 5));
     for (const g of ['robe', 'helmet', 'book', 'skull', 'vial']) lay(of(g, 9), 0, 0, true);
-    for (const g of G) artOf(g.it); showBag(); showHero();
+    for (const g of G) artOf(g.it);
+    showBag(); showHero();
     await Promise.all([...Object.values(pics), ...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
     step(30); showHero(); held = pulled = of('leather', 4); moveHeld({ clientX: 640, clientY: 420 });
   }
   if (scene === 'heads' || scene === 'fit') {           // every helmet on its head, and the tab that sets them
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), ids = headIds();
-    for (const id of ids) artOf({ t: 'g', id });
+    for (const id of ids) { artOf({ t: 'g', id }); pic(wornName(id)); }
     await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);
     if (scene === 'heads') {
       const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start';
@@ -166,8 +167,24 @@ ready.then(async ok => {
       document.body.append(d);
     } else {
       S.gear.head = fromPick('l_helmet_crown'); $('headBtn').click(); await new Promise(r => setTimeout(r, 50));
-      ED.mode = 'hide'; ED.size = 7; ED.drag = { hide: 1 }; brushHead([6, 50], [24, 58]); ED.drag = null; ED.at = [24, 58]; showHero();
+      ED.mode = 'hide'; ED.size = 7; ED.drag = { hide: 1 }; brushHead([5, 38], [18, 44]); ED.drag = null; ED.at = [18, 44]; showHero();
     }
+  }
+  if (/^worn\d/.test(scene)) {           // everything that can be worn, on you: armor, then weapons, then off hands
+    const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), kind = { worn1: 'body', worn2: 'weapon', worn3: 'off' }[scene], ids = Object.keys(BASE).filter(id => BASE[id].kind === kind);
+    for (const id of ids) pic(wornName(id));
+    await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start';
+    for (const id of ids) { const c = blank(136, 168); drawHero(c.getContext('2d'), { [kind]: { t: 'g', id } }); d.append(c); }
+    document.body.append(d);
+  }
+  if (scene === 'grips') {               // hands close up, six times the size
+    const ids = ['plng', 'self', 'axe', 'bow', 'rod', 'shov', 'l_sword_viking', 'l_dagger_kris', 'l_bigsword_greatsword', 'l_sword_katana'], wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+    for (const id of [...ids, 'l_metal_full_plate', 'l_robe_monk']) pic(wornName(id));
+    await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start';
+    ids.forEach((id, i) => { const c = blank(136, 168), v = blank(360, 480), g = v.getContext('2d'); drawHero(c.getContext('2d'), { weapon: { t: 'g', id }, ...(i % 3 ? { body: { t: 'g', id: i % 3 > 1 ? 'l_robe_monk' : 'l_metal_full_plate' } } : {}) }); g.imageSmoothingEnabled = false; g.drawImage(c, 16, 60, 60, 80, 0, 0, 360, 480); d.append(v); });
+    document.body.append(d);
   }
   if (scene === 'slots') { dress(); stuff(); SL.sel = 'ring4'; devGo('slots'); toggleDev(true); showBag(); step(5); }
   if (scene === 'gear') {
@@ -186,11 +203,12 @@ ready.then(async ok => {
         for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const h = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (d[i + 3] < 255 || !known.has(h)) odd.add(what + ' ' + h); }
       };
       const extra = {}, wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);      // the dev items, which the game itself doesn't load
-      await Promise.all(pickable.map(k => { extra[k] = new Image(); extra[k].src = url(k); return extra[k].decode(); })); clearInterval(wait);
+      await Promise.all(Object.keys(FILES).filter(isLate).map(k => { extra[k] = new Image(); extra[k].src = url(k); return extra[k].decode(); })); clearInterval(wait);
       fxWorld('As is'); scan('ground', back); fxWorld('Darker');      // as painted; the sliders may darken it to anything
       for (const k in FILES) { const p = extra[k] || pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
       PIECES.forEach(p => ['shelf', 'items'].forEach(k => scan(p.id, segment(p.id, k))));
       drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', sky);
+      { const bare = Object.keys(BASE).filter(id => /^(body|head|weapon|off)$/.test(BASE[id].kind) && !FILES[wornName(id)]); check('everything you can wear has a picture on you' + (bare.length ? ': not ' + bare.slice(0, 8).join(', ') : ''), !bare.length); }
       check('all art is on the palette' + (odd.size ? ': ' + [...odd].slice(0, 8).join(', ') : ''), !odd.size);
     }
     for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
@@ -249,12 +267,13 @@ ready.then(async ok => {
       check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
     }
     {
-      const old = S.gear, look = gear => { S.gear = gear; showHero(); return $('body').toDataURL(); }, hat = id => ({ head: makeGear(0, 1, id) });
+      const old = S.gear, look = gear => { S.gear = gear; showHero(); return $('worn').toDataURL(); }, hat = id => ({ head: makeGear(0, 1, id) });
       const hood = look({}), hats = BASES.filter(b => b.kind === 'head').map(b => look(hat(b.id))), off = look({});
-      check('any helmet takes the hood down, taking it off puts it back', hats.length === 4 && hats.every(h => h !== hood && h === hats[0]) && off === hood);
+      check('any helmet takes the hood down, taking it off puts it back', hats.length === 4 && new Set([hood, ...hats]).size === 5 && off === hood);
+      check('head changes from before there was a body get smaller with the skull', smallerHead('cone item 0,-24 skull 4,8 behind mask *') === 'cone item 0,-18 skull 3,6 behind mask *');
       const all = headIds(), round = headLine('x', { ix: -3, iy: 4, x: 5, y: -6, lay: 'front', mask: '12z5z01' });
       check(`every one of ${all.length} helmets has a head setting`, all.every(id => HEADS[id]) && Object.keys(HEADS).every(id => all.includes(id)) && headLine(...readHead(round)) === round);
-      const m = new Uint8Array(HEAD_W * HEAD_H).map((_, i) => i % 97 < 40 || i > 3000 ? 1 : 0); check('head masks survive copying', openMask(packMask(m)).join() === m.join() && openMask('*').every(v => v) && packMask(openMask('-')) === '-');
+      const m = new Uint8Array(HEAD_W * HEAD_H).map((_, i) => i % 97 < 40 || i > 1600 ? 1 : 0); check('head masks survive copying', openMask(packMask(m)).join() === m.join() && openMask('*').every(v => v) && packMask(openMask('-')) === '-');
       S.gear = hat('cone'); $('headBtn').click(); openHead();
       const to = (x, y, more) => { const r = headView.getBoundingClientRect(), k = r.width / VIEW; return { clientX: r.left + (x - VIEW_X) * k, clientY: r.top + y * k, pointerId: 1, bubbles: true, button: 0, ...more }; };
       const send = (type, ...a) => headView.dispatchEvent(new PointerEvent(type, to(...a))), was = headOf('cone'), press = q => headPage.querySelector(q).click(); headView.setPointerCapture = () => {};
@@ -410,7 +429,7 @@ ready.then(async ok => {
         press('[data-noteclear]'); ok = !notesOf().length; press('[data-noteclear]'); ok &&= notesOf().length === 2; press('[data-noteclear]'); check('notes can be cleared and put back', ok && !notesOf().length && !denPage.querySelector('.noted'));
         devGo('ui'); const names = [...uiPage.querySelectorAll('[data-note]')].map(b => b.textContent), odd = uiArt.filter(k => uiName(k) === k || uiKindOf(k) === 'Other'), gone = UI_PARTS.filter(p => p[1] && !document.querySelector(p[1]));
         check(`the UI tab has ${names.length} things, all with a name and a place` + (odd.length || gone.length ? ': ' + odd + gone : ''), names.length === uiArt.length + UI_PARTS.length && !odd.length && !gone.length);
-        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee)|small$|^t_bag1/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
+        const left = Object.keys(FILES).filter(k => !devEl.querySelector(`[data-note="${k}"]`) && !/^(small|wee|w_)|small$|^t_bag1/.test(k)); check('every picture can have a note' + (left.length ? ': ' + left : ''), !left.length);
         openNote('ui:Bag'); type('darker'); ok = !spotBox.hidden && Math.abs(spotBox.getBoundingClientRect().width - $('bag').getBoundingClientRect().width) < 1; openNote('');
         devGo('items'); openNote('l_helmet_dragon'); type('more teeth'); openNote(''); devGo('chests'); openNote('chest_mimic'); type('bigger tongue'); devEl.querySelector('[data-go=fonts]').click();
         check('items, chests and UI are in the same prompt, changing tabs closes the box', ok && !noteFor && spotBox.hidden && notePrompt() === 'Chest Nut changes (3), leave everything else as it is:\nItems\n- dragon (l_helmet_dragon): more teeth\nChests\n- Mimic (chest_mimic): bigger tongue\nUI\n- Bag: darker');

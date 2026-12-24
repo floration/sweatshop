@@ -1122,13 +1122,13 @@ if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}
 _some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
 if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
 for _n in ('mobs.py', 'mobs2.py', 'boss.py', 'skeletons.py', 'insects.py', 'plants.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+_f = os.path.join(ROOT, 'tools', 'avatar.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))      # you and what you wear
 if not WANT or 'mobs' in WANT: sheet(MOBS, 'mobs', .05, lambda k: 1, 1000)
 _some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT or 'skeletons' in WANT and k.split('_')[1] in SKELETONS or 'insects' in WANT and k.split('_')[1] in INSECTS or 'plants' in WANT and k.split('_')[1] in PLANTS}      # "-- mob_ghoul mob_troll": just those, "-- skeletons", "-- insects", "-- plants": that category
 if 'close' in WANT:               # "-- close mob_lich mob_king": only to check hands and grips, very big, three in a row. Goes to obj/raw_mobs_close.png, the game's art stays as it is
     keep, ART, SS = (ART, SS), OBJ, 5; sheet({k: v for k, v in _some.items() if k.startswith('mob')}, 'mobs_close', .05, lambda k: 1, 384); ART, SS = keep; _some = {}
 if _some: keep_old(k for k in _some if k.startswith('mob')); sheet(_some, 'mobs_some', .05, lambda k: 1, 640)
 if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
-if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'nodes' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('node')}, 'nodes', .05, lambda k: 1, 400)      # just the places on the world map

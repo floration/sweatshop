@@ -7,7 +7,9 @@ counts them: (101) chest nut, (102) chest nut... Forget about it, keep browsing,
 notice it says (539), go pop them all.
 
 THE SCREEN
-  Left      you, in a hood: level, attributes, bonuses. The tabs with the e-peen
+  Left      you, a skeleton from head to foot, wearing your armor, helmet,
+            weapon and off hand (tools\avatar.py puts them on): level,
+            attributes, bonuses. The tabs with the e-peen
             monument and the brags are hidden for now (nav in src\page.html;
             they need a wider #left, and their shots back in tools\build.ps1)
   Monsters  a second column, left of the ground. On trial, only there to look at:
@@ -53,6 +55,8 @@ ART, FONT AND COLORS
   renders onto the palette and saves them in art\. The build embeds art\ as is,
   so Blender is only needed to change a picture:
     blender -b -P tools\render.py -- items   (or chests, ui, props, tiles, floor)
+  New armor, helmets, weapons and shields also need a picture of them being worn:
+    blender -b -P tools\render.py -- w_<item>   (or worn for all, me for the body)
   The ground is one tilted tile plus props (crates, barrels, rocks, dirt), which
   scatter() in src\game.js spreads out for any window size.
   Items that would stick out of their cells are shrunk to fit. "-- refit wear"
