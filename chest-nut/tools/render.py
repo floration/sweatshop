@@ -1118,10 +1118,11 @@ if 'skulls' in WANT:              # just to look at while sculpting, big and at 
 if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEMS[k][0] == 32 else 1)
 isbox = lambda k: k.startswith(('chest', 'small'))
 _f = os.path.join(ROOT, 'tools', 'chests_more.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
-if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
+for _n in ('mobs.py', 'mobs2.py', 'boss.py', 'skeletons.py', 'insects.py', 'plants.py', 'mimic.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)      # after the monsters, one of them is a chest
 _some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
+if _some and 'close' in WANT: keep, ART, SS = (ART, SS), OBJ, 8; sheet({k: v for k, v in _some.items() if k.startswith('chest')}, 'chests_close', .06, lambda k: 1, 384); ART, SS = keep; _some = {}      # "-- close chest_mimic": big, only to look at
 if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
-for _n in ('mobs.py', 'mobs2.py', 'boss.py', 'skeletons.py', 'insects.py', 'plants.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 _f = os.path.join(ROOT, 'tools', 'avatar.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))      # you and what you wear
 if not WANT or 'mobs' in WANT: sheet(MOBS, 'mobs', .05, lambda k: 1, 1000)
 _some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT or 'skeletons' in WANT and k.split('_')[1] in SKELETONS or 'insects' in WANT and k.split('_')[1] in INSECTS or 'plants' in WANT and k.split('_')[1] in PLANTS}      # "-- mob_ghoul mob_troll": just those, "-- skeletons", "-- insects", "-- plants": that category

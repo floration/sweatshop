@@ -64,13 +64,7 @@ def _():      # full already
     box(0, .02, 2.12, .1, 'darkwood', 1.3, 0, .03)
     for i, z in enumerate((.48, .22, -.06, -.34)): y = .14 + .05 * i; rod((-.84, y, z), (.84, y, z), .09, 'oldbone' if i % 2 else 'bone'); [ball(s * .88, y + d, .12, 'oldbone' if i % 2 else 'bone', z) for s in (-1, 1) for d in (-.05, .06)]
     [Hchain((s * .5, .2, .58), (s * .5, .0, .68), 'iron', 3, .07) for s in (-1, 1)]
-@Hchest('mimic')
-def _():      # leave it alone
-    Hplanks('wood'); [box(x, -.45, .16, .82, 'blackiron', 1.28, 0, .03) for x in (-.96, .96)]; box(0, -.82, 2.14, .1, 'blackiron', 1.3, 0, .03); box(0, -.02, 1.92, .16, 'black', 1.14, 0, 0); box(0, -.05, 1.7, .1, 'flesh', .9, .06, .04)
-    [rod((x, -.12, .56), (x + .02, .14 + .05 * (i % 2), .62), .085, 'tooth', .008) for i, x in enumerate(np.linspace(-.86, .86, 9))]
-    sub(At(0, .1, -.55) @ Rot(-13, 'X') @ At(0, 0, .55), lambda: (Qhalf(.6, .45, 2.04, 'wood', 0, .06), [Qhalf(.645, .49, .16, 'blackiron', x, .06, 14) for x in (-.96, .96)], box(0, .06, 2.12, .1, 'blackiron', 1.28, 0, .03), [rod((x, .03, .58), (x, -.22 - .05 * (i % 2), .62), .085, 'tooth', .008) for i, x in enumerate(np.linspace(-.76, .76, 8))],
-        [sub(At(0, .34, .5) @ Rot(-38, 'X'), lambda: (slab([(s * .16, -.13), (s * .3, -.17), (s * .62, -.02), (s * .7, .15), (s * .42, .06)], 'black', .06, .06, 0), path(bend([(s * .1, -.12, .06), (s * .4, .09, .1), (s * .76, .2, .04)]), .06, 'darkwood', .035))) for s in (-1, 1)]))
-    path(bend([(.12, -.04, .5), (.16, -.02, .72), (.2, -.26, .78), (.16, -.5, .76), (.24, -.66, .8)]), .16, 'meat', .1)
+# the mimic is a monster, it is in mimic.py
 @Hchest('strongbox', 88)
 def _():
     box(0, -.4, 1.96, .88, 'slate', 1.16, 0, .04); box(0, .13, 2.04, .26, 'slate', 1.24, 0, .05); [box(x, -.4, .2, .9, 'worn tin', 1.24, 0, .03) for x in (-.93, .93)]; box(0, -.8, 2.08, .16, 'worn tin', 1.28, 0, .03); box(0, .02, 2.1, .1, 'worn tin', 1.3, 0, .02)
