@@ -50,8 +50,8 @@ g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -o %NAME%.exe src/ma
 goto done
 :gen
 set /p ARGS=<gen.req
-obj\gen.exe %ARGS% || (echo SEARCH FAILED & exit /b 1)
 del gen.req
+obj\gen.exe %ARGS% || (echo SEARCH FAILED & exit /b 1)
 echo SEARCH DONE
 exit /b 0
 :shaderfail

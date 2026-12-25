@@ -11,12 +11,13 @@ static const Row ROWS[] = {
     { 0, "Doorstep", "One round planet, only rock and crates", 8, 8, false, {
         { "Round the edge", "Every side is ground", F_YOU }, { "Fill a ditch", "A crate makes good floor", F_ME }, { "Crate over the edge", "It turns the corner with you", F_ME }, { "Down in the ditch", "Push along the bottom of it", F_ME },
         { "Crate as a floor", "Walk on it, push another across", F_EXP }, { "Move a stack", "What stands on a crate rides along", F_YOU }, { "Side of a crate", "Step from it on to a wall", F_ME }, { "Borrowed crate", "Bring one from another door", F_EXP } } },
-    { 1, "Home Street", "What there is now, one piece at a time", 37, 8, false, {
+    { 1, "Home Street", "First, on plain ground, six streets", 64, 5, false, {
+        { "Fence", "Between two tiles, nothing gets past", F_YOU }, { "Parcel", "Bring it to the mat, don't lose it", F_YOU }, { "Long crate", "Sticks out over an edge as a bridge", F_YOU }, { "Plate", "Weight switches things", F_ME }, { "Gate", "A fence with a switch", F_YOU } } },
+    { 1, "Home Street", "Then metal, light and gravity", 31, 7, false, {
         { "Metal", "Crates drift. So do you, until that is changed", F_YOU }, { "Jump", "Push off where nothing holds you", F_YOU }, { "Laser and eye", "Light switches things", F_YOU }, { "Mirror crate", "Roll it over an edge to turn it", F_ME },
-        { "Light bridge, light door", "There or not, as the light says", F_YOU }, { "Plate", "Weight switches things", F_ME }, { "Gravity panel", "Pulls only while it's on", F_YOU }, { "Splitter", "One beam in, two out", F_ME } } },
-    { 1, "Home Street", "What gets added here, on new side streets", 12, 0, true, {
-        { "Package", "Bring it to the mat, don't lose it", F_YOU }, { "This side up", "Edges turn it, so mind the way", F_ME }, { "Railing", "Between two tiles, nothing gets past", F_YOU }, { "Gate", "A railing with a switch", F_YOU },
-        { "Wait", "Let the world move without you", F_YOU }, { "Long crate", "Sticks out over an edge as a bridge", F_YOU }, { "Second door", "Another solution, another street", F_EXP }, { "Step stool", "Climb one step", F_YOU } } },
+        { "Light bridge, light door", "There or not, as the light says", F_YOU }, { "Gravity panel", "Pulls only while it's on", F_YOU }, { "Splitter", "One beam in, two out", F_ME } } },
+    { 1, "Home Street", "What still gets added, on side streets", 6, 0, true, {
+        { "This side up", "Edges turn it, so mind the way", F_ME }, { "Wait", "Let the world move without you", F_YOU }, { "Second door", "Another solution, another street", F_EXP }, { "Step stool", "Climb one step", F_YOU } } },
     { 2, "The Hollow", "You are inside, and walls become floor", 24, 0, true, {
         { "Walk up walls", "Right round, over the ceiling", F_YOU }, { "Pipes", "Join bends from the tank to the house", F_ME }, { "Pipes round edges", "Roll a bend to turn it in 3D", F_ME }, { "Leak", "An open end floods what's below", F_ME },
         { "Moss", "You slide, crates stay put", F_YOU }, { "Way outside", "Through a hole, where edges are normal", F_ME }, { "Bell crates", "Space them to play the doorbell tune", F_ME }, { "Ladder", "Two steps up, or flat as a bridge", F_YOU } } },

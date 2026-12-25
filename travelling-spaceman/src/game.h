@@ -27,7 +27,7 @@ static void traceAt(const Island& L, const Trace& tr, float t, int roll, vec3& a
 
 struct Where { int isl = 0, link = -1, k = 0; };   // on an island, or k steps along the walkway to island `link`
 struct Snap { State st[NISL]; Where w; int vu, vf, face; };
-struct Ghost { vec3 p, d; Item it; Aff rot; float t; int isl; };
+struct Ghost { vec3 p, d; Item it; Aff rot; float t; int isl; bool in; };   // in: a parcel that is being taken into the house
 enum Event { E_NONE, E_REFUSED, E_MOVED };
 
 struct Game {
@@ -47,14 +47,19 @@ struct Game {
     Spot spot() const { Spot s = { st[w.isl].c, st[w.isl].u, 0 }; return s; }
     void refresh(int i) { Sim q; q.L = &W.isl[i]; q.s = st[i]; q.power(); pw[i] = q.pw; }
     void fresh(int i) { st[i] = W.isl[i].s0; st[i].c = GONE; refresh(i); }
-    void put(int i, const Spot& s) { w.isl = i; w.link = -1; w.k = 0; st[i].c = s.c; st[i].u = s.u; Sim q; q.L = &W.isl[i]; q.s = st[i]; for (int k = 0; k < st[i].n; k++) if (st[i].it[k].c == s.c) { const State a = W.isl[i].s0; for (int j = 0; j < a.n; j++) st[i].it[j] = a.it[j]; break; } refresh(i); seen[i] = true; }
+    void put(int i, const Spot& s) { w.isl = i; w.link = -1; w.k = 0; st[i].c = s.c; st[i].u = s.u; Sim q; q.L = &W.isl[i]; q.s = st[i]; for (int k = 0; k < st[i].n; k++) if (W.isl[i].on(st[i].it[k], s.c)) { const State a = W.isl[i].s0; for (int j = 0; j < a.n; j++) st[i].it[j] = a.it[j]; noParcel(i); break; } refresh(i); seen[i] = true; }
+    void noParcel(int i) { if (i && rung[i]) for (int k = 0; k < st[i].n; k++) if (st[i].it[k].k == I_PARCEL) takeAway(st[i].it[k]); }   // they have it already
+    static void takeAway(Item& m) { m.c = GONE; m.u = m.l = 0; }
     void start() { memset(xrung, 0, sizeof xrung); for (float& d : door) d = 0; for (int i = 0; i < NISL; i++) { rung[i] = seen[i] = false; roll[i] = 0; fresh(i); for (int k = 0; k < NCH; k++) lev[i][k] = (float)(pw[i] >> k & 1); } undo.clear(); ghosts.clear(); busy = lost = false; black = 0; moves = 0; put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); arrived = 0; justRung = -1; }
     // looks the way that local direction d points on island i
     void stand(int i, int u, int d) { vu = W.pl[i].map[u]; vf = face = faceAfter = W.pl[i].map[d]; if ((vf >> 1) == (vu >> 1)) { vf = face = faceAfter = (vu + 2) % 6; } off = { 1, 0, 0, 0 }; }
     void standAtDoor(int i) { if (i == 0) { /* where he first set foot: never behind a ditch he can't get back over */ put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); busy = false; return; } put(i, W.isl[i].mat); const int e = doorDir(i); stand(i, W.isl[i].mat.u, opp(e)); busy = false; }
-    bool open(int to) const { return rung[W.link[to].from] && (to != LAST || sales() >= LAST_NEEDS); }
+    bool keys() const { for (int k : KEYS) if (!rung[k]) return false; return true; }
+    bool open(int to) const { return rung[W.link[to].from] && (to != LAST || sales() >= LAST_NEEDS) && (to != SORTING || keys()); }
+    // why a carpet doesn't come although the door it starts from has its mail
+    std::string whyShut(int to) const { char b[120]; if (to == LAST) { snprintf(b, sizeof b, "Head Office sees nobody with fewer than %d deliveries.", LAST_NEEDS); return b; } for (int k : KEYS) if (!rung[k]) { snprintf(b, sizeof b, "The Sorting Yard opens after your delivery to %s, %s.", STOPS[k].place, REGION[regionOf(k)]); return b; } return ""; }
     // the door stands at that edge of the mat where it is least in the way
-    int doorDir(int i) const { const Island& L = W.isl[i]; if (L.hd >= 0) return L.hd; int best = 0, bs = 99; for (int d = 0; d < 6; d++) { if ((d >> 1) == (L.mat.u >> 1)) continue; const int q = L.nb(L.mat.c, d); int s = 5; if (q >= 0 && L.t[q]) s = 0; else if (q >= 0) { const int f = L.nb(q, opp(L.mat.u)); s = f < 0 || !L.t[f] ? 2 : 5; for (int k = 0; k < L.s0.n; k++) if (L.s0.it[k].c == q) s = 6; } if (s < bs) { bs = s; best = d; } } return best; }
+    int doorDir(int i) const { const Island& L = W.isl[i]; if (L.hd >= 0) return L.hd; int best = 0, bs = 99; for (int d = 0; d < 6; d++) { if ((d >> 1) == (L.mat.u >> 1)) continue; const int q = L.nb(L.mat.c, d); int s = 5; if (q >= 0 && L.t[q]) s = 0; else if (q >= 0) { const int f = L.nb(q, opp(L.mat.u)); s = f < 0 || !L.t[f] ? 2 : 5; for (int k = 0; k < L.s0.n; k++) if (L.on(L.s0.it[k], q)) s = 6; } if (s < bs) { bs = s; best = d; } } return best; }
     void snap() { Snap s; memcpy(s.st, st, sizeof st); s.w = w; s.vu = vu; s.vf = vf; s.face = face; undo.push_back(s); if (undo.size() > 6000) undo.erase(undo.begin(), undo.begin() + 1000); }
     void tell(const char* s) { say = s; sayT = 0; }
     void sound(int s, float g = 1, float l = 0.3f) { if (au) au->play(s, g, l); }
@@ -72,7 +77,7 @@ struct Game {
         if (busy) return E_NONE; if (d == opp(vu)) return refuse(d); const bool jump = d == vu; if (!jump) face = faceAfter = d; walking = false;
         if (w.link >= 0) { const Link& k = W.link[w.link]; const int s = d == k.d ? 1 : d == opp(k.d) ? -1 : 0; if (!s) return refuse(d); snap(); const vec3 a = k.at((float)w.k); w.k += s; const vec3 b = k.at((float)w.k); if (w.k == 0) { const Spot e = k.exit; put(k.from, e); arrived = k.from; } else if (w.k == k.len) { const int to = k.to; put(to, W.isl[to].start); arrived = to; } return walk(a, b, true); }
         const int i = w.isl; const Island& L = W.isl[i]; const int ld = W.pl[i].back[d]; const State& s = st[i];
-        for (int c = 1; c < NISL; c++) { const Link& k = W.link[c]; if (k.from != i || s.c != k.exit.c || s.u != k.exit.u || ld != k.exit.d || !rung[i]) continue; if (!open(c)) { char b[80]; snprintf(b, sizeof b, "Head Office sees nobody with fewer than %d deliveries.", LAST_NEEDS); tell(b); return refuse(d); } snap(); st[i].c = GONE; refresh(i); w.link = c; w.k = 1; return walk(k.at(0), k.at(1), true); }
+        for (int c = 1; c < NISL; c++) { const Link& k = W.link[c]; if (k.from != i || s.c != k.exit.c || s.u != k.exit.u || ld != k.exit.d || !rung[i]) continue; if (!open(c)) { tell(whyShut(c).c_str()); return refuse(d); } snap(); st[i].c = GONE; refresh(i); w.link = c; w.k = 1; return walk(k.at(0), k.at(1), true); }
         if (i > 0 && s.c == L.start.c && s.u == L.start.u && ld == L.start.d) { snap(); const Link& k = W.link[i]; st[i].c = GONE; refresh(i); w.link = i; w.k = k.len - 1; return walk(k.at((float)k.len), k.at((float)k.len - 1), true); }
         Sim q; q.L = &L; q.s = s; q.power(); before = s; const int u0 = s.u; if (!q.step(ld, &me, &cargo)) { if (!q.lost) return refuse(d);
             lost = busy = true; animIsl = i; t = 0; turns.clear(); knocks.clear(); dur = tmax(traceLen(me) + 0.7f,cargo.item >= 0 ? traceLen(cargo) + 0.3f : 0); if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); sound(S_LOST); return E_MOVED; } snap(); moves++; st[i] = q.s; animIsl = i; busy = true; t = 0; turns.clear(); knocks.clear();
@@ -89,12 +94,14 @@ struct Game {
         for (int i = 0; i < NISL; i++) { for (int k = 0; k < NCH; k++) lev[i][k] = damp(lev[i][k], (float)(pw[i] >> k & 1), 9, dt); roll[i] = i && open(i) ? tmin(1.0f, roll[i] + dt * 0.9f) : 0; } for (int e = 0; e < ND; e++) door[e] = damp(door[e], sold(e) ? 1.0f : 0.0f, 3.2f, dt);
     }
     void landed() {
-        if (lost) { lost = false; me.p.clear(); cargo.p.clear(); cargo.item = -1; tell("Lost in space! Back to where you jumped."); return; }
-        const int i = animIsl; if (cargo.item >= 0 && cargo.gone) { Ghost g; vec3 p, up; Quat q; traceAt(W.isl[i], cargo, 99, 0, p, q, up); const Aff A = W.pl[i].aff(); g.p = xpt(A, p); g.d = dirv(W.pl[i].map[cargo.d]); g.it = before.it[cargo.item]; g.rot = mul(A, qaff(q)); g.rot.o = V(0, 0, 0); g.t = 0; g.isl = i; ghosts.push_back(g); }
-        const u8 was = pw[i]; refresh(i); if (pw[i] & ~was) sound(S_ON); else if (was & ~pw[i]) sound(S_OFF); for (int k = 0; !i && k < NPD; k++) { const Spot& m = W.isl[0].doors[k]; if (st[0].c != m.c || st[0].u != m.u || xrung[k]) continue; xrung[k] = true; justRung = NISL + k; sound(S_BELL); if (!rung[0] && planetSales() >= NEED) { rung[0] = true; sound(S_CARPET); } } if (i && st[i].c == W.isl[i].mat.c && st[i].u == W.isl[i].mat.u && !rung[i]) { rung[i] = true; justRung = i; sound(S_BELL); sound(S_CARPET); }
+        if (lost) { lost = false; tell(me.gone ? "Lost in space! Back to where you jumped." : "The parcel is lost in space! Back to where it was."); me.p.clear(); me.gone = false; cargo.p.clear(); cargo.item = -1; return; }
+        const int i = animIsl; if (cargo.item >= 0 && cargo.gone) { Ghost g; g.in = false; vec3 p, up; Quat q; traceAt(W.isl[i], cargo, 99, 0, p, q, up); p += qrot(q, cargo.mid); const Aff A = W.pl[i].aff(); g.p = xpt(A, p); g.d = dirv(W.pl[i].map[cargo.d]); g.it = before.it[cargo.item]; g.rot = mul(A, qaff(q)); g.rot.o = V(0, 0, 0); g.t = 0; g.isl = i; ghosts.push_back(g); }
+        const u8 was = pw[i]; refresh(i); if (pw[i] & ~was) sound(S_ON); else if (was & ~pw[i]) sound(S_OFF); for (int k = 0; !i && k < NPD; k++) { const Spot& m = W.isl[0].doors[k]; if (st[0].c != m.c || st[0].u != m.u || xrung[k]) continue; xrung[k] = true; justRung = NISL + k; sound(S_BELL); if (!rung[0] && planetSales() >= NEED) { rung[0] = true; sound(S_CARPET); } }
+        if (!i) return; Sim z; z.L = &W.isl[i]; z.s = st[i]; const int k = z.delivered(); if (!rung[i] && z.won()) { rung[i] = true; justRung = i; sound(S_BELL); sound(S_CARPET); } if (!rung[i] && z.L->parcel() && st[i].c == z.L->mat.c && st[i].u == z.L->mat.u) tell("They are waiting for their parcel, not for you.");
+        if (k >= 0) { Item& m = st[i].it[k]; const Spot o = doorSpot(i); Ghost g; const Aff A = W.pl[i].aff(); g.p = cellPos(i, m.c); g.d = dirv(W.pl[i].map[o.d]); g.it = m; g.rot = A; g.rot.o = V(0, 0, 0); g.t = 0; g.isl = i; g.in = true; ghosts.push_back(g); takeAway(m); refresh(i); }
     }
     bool back() { if (busy && lost) { finishAnim(); return true; } if (undo.empty()) return false; finishAnim(); const Snap& s = undo.back(); memcpy(st, s.st, sizeof st); w = s.w; vu = s.vu; vf = s.vf; face = faceAfter = s.face; undo.pop_back(); for (int i = 0; i < NISL; i++) refresh(i); turns.clear(); off = { 1, 0, 0, 0 }; ghosts.clear(); sound(S_UNDO); return true; }
-    void restart() { if (w.link >= 0) return; finishAnim(); snap(); const int i = w.isl; st[i] = W.isl[i].s0; if (rung[i]) standAtDoor(i); else { put(i, W.isl[i].start); stand(i, W.isl[i].start.u, opp(W.isl[i].start.d)); } sound(S_RESET); }
+    void restart() { if (w.link >= 0) return; finishAnim(); snap(); const int i = w.isl; st[i] = W.isl[i].s0; noParcel(i); if (rung[i]) standAtDoor(i); else { put(i, W.isl[i].start); stand(i, W.isl[i].start.u, opp(W.isl[i].start.d)); } sound(S_RESET); }
 
     // the spaceman right now, in the world: middle of his cell, up, forward
     void pose(vec3& at, vec3& up, vec3& fwd) const {

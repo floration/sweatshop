@@ -6,9 +6,14 @@
 // Island 0 is Doorstep, the planet where it all starts: one place with NPD doors, open in any order. After NEED of them the carpet to the route rolls out.
 // Everything about the route (parents below, islands.inc, gen.cpp) counts from the first stop after it, so an island's number is NTUT + its slot.
 // Doors are numbered like the islands they are on, and the ones on the planet come after all of those: NISL, NISL + 1... There is no door 0.
-static const int NTUT = 1, NISL = NTUT + 37, NREG = 7, LAST = NTUT + 36, NPD = 8, ND = NISL + NPD, NEED = 5, LAST_NEEDS = NEED + 28;
+// Slots 0 to 5 (Regolith Row) and 37 to 94 are the first area, with nothing but ground, crates, parcels, plates, long crates and fences. The other old slots, 6 to 36,
+// come after it. So islands are not in the order you meet them: that is what inOrder() is for. Every island comes after the one its carpet leads from.
+static const int NTUT = 1, NOLD = 37, NNEW = 58, NISL = NTUT + NOLD + NNEW, NREG = 12, LAST = NTUT + 36, NPD = 8, ND = NISL + NPD, NEED = 5, LAST_NEEDS = NEED + 70;
+static const int STREET[6] = { 37, 47, 58, 69, 80, 95 };   // the first slots of the new streets, and where they end
+static const int SORTING = NTUT + 80, KEYS[3] = { NTUT + 52, NTUT + 63, NTUT + 74 };   // the last street opens after one door on each of the three before it
+static inline int inOrder(int k) { return k < NTUT + 6 ? k : k < NTUT + 6 + NNEW ? k - 6 + NOLD : k - NNEW; }
 struct Stop { int parent; const char* place, * who, * mail, * line; };   // mail: what he brings them. line: what they say to it. The bag was lost for ninety years, so all of it is a bit late
-static const char* REGION[NREG] = { "Regolith Row", "Zero Street", "Beam Boulevard", "Hard Light Heights", "Swing Shift", "The Far End", "Where it all starts" };
+static const char* REGION[NREG] = { "Regolith Row", "Zero Street", "Beam Boulevard", "Hard Light Heights", "Swing Shift", "The Far End", "Where it all starts", "Picket Lane", "Parcel Park", "Long Acre", "Gatehouse Green", "The Sorting Yard" };
 static const Stop STOPS[ND] = {
     { 0, "Doorstep", "eight neighbors", "nothing", "" },
     { -1, "The Underside", "Mrs. Oblate", "one doormat", "WELCOME? That is a strong word. I'll take it." },
@@ -17,13 +22,13 @@ static const Stop STOPS[ND] = {
     { 2, "Pebble Court", "Old Regina Lith", "a rock, by airmail", "Finally, something for the garden." },
     { 2, "Six Sides", "Dee Cagon", "wallpaper, eleven rolls", "Which wall is the ceiling again?" },
     { 4, "Brick End", "Mason", "a letter, forty pages", "Finally, something to put under the paperweight." },
-    { 3, "The Slipway", "Captain Slick", "non-slip socks", "Where were you ninety years ago?" },
+    { 87, "The Slipway", "Captain Slick", "non-slip socks", "Where were you ninety years ago?" },
     { 6, "Upstairs Neighbor", "Lofty", "a ladder", "Down is up. Up is down. Return to sender." },
     { 7, "Air Hockey", "Puck and Mallet", "a vacuum cleaner", "Works everywhere! There is nothing on the carpet." },
     { 7, "Drift Inn", "The Night Manager", "a postcard from a guest", "Wish I could have stopped. They all write that." },
     { 9, "Loose Change", "Penny Orbit", "a bank statement", "My savings keep floating." },
     { 9, "Weightless Watchers", "Slim", "bathroom scales", "Zero! It says zero! It works!" },
-    { 4, "Vanity Rock", "Miss Speculum", "a second mirror", "Now I can see the back of the first one." },
+    { 89, "Vanity Rock", "Miss Speculum", "a second mirror", "Now I can see the back of the first one." },
     { 12, "Red Dot Lane", "Mr. Whiskers", "a laser pointer", "I have been chasing this for years." },
     { 13, "Bounce House", "Ray", "sunglasses, size nine", "I only reflect on Sundays." },
     { 13, "Periscope Park", "Admiral Bend", "a kaleidoscope", "Twelve enemy ships. Very pretty ones." },
@@ -48,6 +53,7 @@ static const Stop STOPS[ND] = {
     { 33, "Rust Belt", "Orion's Tailor", "a belt, three stars", "He keeps losing them." },
     { 32, "Quiet Corner", "Shh", "earplugs", "(They nod.)" },
     { 34, "Head Office", "Your Boss", "an empty bag", "You delivered them all? By hand? We have e-mail now, you know." },
+#include "area.inc"
     // the doors of Doorstep
     { 0, "Front Lawn", "Old Mr. Near", "a postcard from next door", "My first mail in years! And it came all that way." },
     { 0, "Over the Edge", "Professor Brink", "a parachute", "Not that I need one. Rock never lets go." },
@@ -58,7 +64,7 @@ static const Stop STOPS[ND] = {
     { 0, "The Penthouse", "Miss Story", "an elevator bell", "Ding! Now all I need is the elevator." },
     { 0, "Out of Reach", "The Hermit", "a catalog", "I moved all the way out here to get away from those." },
 };
-static inline int regionOf(int i) { return i < NTUT ? 6 : i == LAST ? 5 : (i - NTUT) / 6; }
+static inline int regionOf(int i) { if (i < NTUT) return 6; if (i == LAST) return 5; const int s = i - NTUT; if (s < NOLD) return s / 6; int r = 0; while (s >= STREET[r + 1]) r++; return 7 + r; }
 static inline int parentOf(int i) { return i < NTUT ? -1 : i == NTUT ? 0 : STOPS[i].parent + NTUT; }
 
 struct GenIsl { int slot; float score; const char* text; };
@@ -66,16 +72,22 @@ static const GenIsl GEN[] = {
 #include "islands.inc"
     { -1, 0, "" } };
 
+// what a piece of cargo is called in Hand and in gen.cpp
+static inline Item cargo(int k, int c, int u, int d) { Item m = { (u16)c, (u8)u, 0, (u8)I_CRATE, 0 }; if (k == 3 || k == 4) { m.pl = (u8)d; m.k = (u8)(k - 2); } if (k == 8) m.k = I_PARCEL; if (k == 9) m.l = (u8)(d + 1); return m; }
+
 // ---- made by hand: boxes in any coordinates, cropped at the end
 struct Hand {
-    static const int G = 26, O = 6; u8 t[G][G][G] = {}, a[G][G][G] = {}; struct P { int k, x, y, z, u, d; }; std::vector<P> p;
+    static const int G = 26, O = 6; u8 t[G][G][G] = {}, a[G][G][G] = {}; struct P { int k, x, y, z, u, d; }; std::vector<P> p; struct R { int a, k, lo[3], hi[3], v; }; std::vector<R> r;
+    // fences in the plane where axis a is k (between the cells k - 1 and k), all round the rock unless a box says where. With a channel: turns part of one into a gate
+    void fence(int a, int k, int x0 = -5, int y0 = -5, int z0 = -5, int x1 = 18, int y1 = 18, int z1 = 18, int gate = -1) { R q = { a, k, { x0, y0, z0 }, { x1, y1, z1 }, gate < 0 ? F_FENCE : F_GATE + gate }; r.push_back(q); }
     void box(char ch, int x0, int y0, int z0, int x1, int y1, int z1) { for (int z = z0; z <= z1; z++) for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) tileOf(ch, t[z + O][y + O][x + O], a[z + O][y + O][x + O]); }
-    void put(int k, int x, int y, int z, int u, int d) { P q = { k, x, y, z, u, d }; p.push_back(q); }   // k: 0 start, 1 door, 2 crate, 3 mirror (d: plate), 4 splitter, 5 plate (d: channel)
+    void put(int k, int x, int y, int z, int u, int d) { P q = { k, x, y, z, u, d }; p.push_back(q); }   // k: 0 start, 1 door, 2 crate, 3 mirror (d: plate), 4 splitter, 5 plate (d: channel), 8 parcel, 9 long crate (d: which way the other cell is, a positive direction)
     bool build(Island& L) {
         L = Island(); int lo[3] = { 99, 99, 99 }, hi[3] = { -1, -1, -1 }; for (int z = 0; z < G; z++) for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) if (t[z][y][x]) { int q[3] = { x, y, z }; for (int i = 0; i < 3; i++) { lo[i] = tmin(lo[i], q[i]); hi[i] = tmax(hi[i], q[i]); } }
         for (int i = 0; i < 3; i++) { lo[i]--; hi[i]++; L.n[i] = hi[i] - lo[i] + 1; if (L.n[i] > MAXD) return false; }
         for (int c = 0; c < L.cells(); c++) { int q[3]; L.xyz(c, q); L.t[c] = t[q[2] + lo[2]][q[1] + lo[1]][q[0] + lo[0]]; L.arg[c] = a[q[2] + lo[2]][q[1] + lo[1]][q[0] + lo[0]]; }
-        for (const P& q : p) { const Spot s = { (u16)L.at(q.x + O - lo[0], q.y + O - lo[1], q.z + O - lo[2]), (u8)q.u, (u8)q.d }; if (q.k == 0) L.start = s; else if (q.k == 1) L.mat = s; else if (q.k == 5) L.pads.push_back(s); else L.s0.it[L.s0.n++] = { s.c, s.u, (u8)(q.k == 2 ? 0 : q.d), (u8)(q.k - 2), 0 }; }
+        for (const P& q : p) { const Spot s = { (u16)L.at(q.x + O - lo[0], q.y + O - lo[1], q.z + O - lo[2]), (u8)q.u, (u8)q.d }; if (q.k == 0) L.start = s; else if (q.k == 1) L.mat = s; else if (q.k == 5) L.pads.push_back(s); else L.s0.it[L.s0.n++] = cargo(q.k, s.c, q.u, q.d); }
+        for (const R& q : r) { int a[3], b[3]; for (int i = 0; i < 3; i++) { a[i] = q.lo[i] + O - lo[i]; b[i] = q.hi[i] + O - lo[i]; } if (!railPlane(L, q.a, q.k + O - lo[q.a], a, b, q.v, q.v >= F_GATE)) return false; }
         L.s0.c = L.start.c; L.s0.u = L.start.u; L.index(); L.exits = findExits(L, 4); return true;
     }
 };
@@ -129,9 +141,14 @@ static bool handIsland(int i, Island& L) {
     if (i == 12) { h.box('#', 0, 0, 0, 6, 0, 6); h.box('u', 0, 1, 3, 0, 1, 3); h.box('R', 3, 1, 0, 3, 1, 0); h.box('1', 7, 0, 3, 8, 0, 3); h.box('#', 9, 0, 2, 11, 0, 4); h.put(0, 5, 1, 6, YP, ZP); h.put(3, 3, 1, 4, YP, planeOf(XP, ZP)); h.put(1, 10, 1, 3, YP, 0); return h.build(L); }
     if (i == 18) { h.box('#', 0, 0, 0, 4, 1, 4); h.put(5, 1, 2, 1, YP, 0); h.put(2, 2, 2, 2, YP, 0); h.box('1', 5, 1, 2, 6, 1, 2); h.box('#', 7, 0, 1, 9, 1, 3); h.put(0, 2, 2, 4, YP, ZP); h.put(1, 9, 2, 1, YP, 0); return h.build(L); }
     if (i == 24) { h.box('#', 0, 0, 0, 4, 1, 4); h.put(5, 1, 2, 2, YP, 0); h.put(2, 2, 2, 1, YP, 0); h.box('A', 5, 1, 2, 7, 1, 2); h.box('=', 6, 1, 3, 6, 1, 4); h.box('#', 5, 0, 7, 7, 1, 8); h.put(0, 2, 2, 4, YP, ZP); h.put(1, 5, 2, 8, YP, 0); return h.build(L); }
+    // the first door of each new street shows its piece and nothing else
+    if (i == 37) { h.box('#', 0, 0, 0, 4, 1, 6); h.fence(2, 4, 0, 2, 4, 4, 3, 4); h.put(0, 2, 2, 0, YP, ZM); h.put(1, 2, 2, 5, YP, 0); return h.build(L); }   // a fence across the top only: go round by the side
+    if (i == 47) { h.box('#', 0, 0, 0, 4, 1, 6); h.put(0, 2, 2, 0, YP, ZM); h.put(8, 2, 2, 2, YP, 0); h.put(1, 3, 2, 5, YP, 0); return h.build(L); }   // push it along, then once from the side
+    if (i == 58) { h.box('#', 0, 0, 0, 4, 2, 2); h.box('#', 1, 1, 3, 3, 1, 3); h.box('#', 0, 0, 4, 4, 2, 6); h.put(0, 1, 3, 0, YP, ZM); h.put(9, 1, 3, 1, YP, XP); h.put(1, 3, 3, 5, YP, 0); return h.build(L); }   // over the edge in one piece, and it fills the ditch
+    if (i == 69) { h.box('#', 0, 0, 0, 4, 1, 6); h.fence(2, 4); h.fence(2, 4, 2, 1, 4, 2, 3, 4, 0); h.put(5, 1, 2, 2, YP, 0); h.put(2, 2, 2, 2, YP, 0); h.put(0, 2, 2, 0, YP, ZM); h.put(1, 2, 2, 5, YP, 0); return h.build(L); }   // fenced all the way round, and the gate wants a crate on the plate
     return false;
 }
-static bool isHand(int i) { return i == 0 || i == 1 || i == 6 || i == 7 || i == 12 || i == 18 || i == 24; }
+static bool isHand(int i) { return i == 0 || i == 1 || i == 6 || i == 7 || i == 12 || i == 18 || i == 24 || i == 37 || i == 47 || i == 58 || i == 69; }
 // ---- the houses. dir: which edge of the mat the door is on (-1: not decided), cells: how much room the house takes up, 0 to 2 cells high.
 // "gen.exe 0 0 99 homes" picks them: a house may only stand where the shortest way to the door stays just as long, no rule becomes optional and every way out stays open
 struct Home { int dir, cells; };
@@ -139,4 +156,5 @@ static const Home HOMES[] = {
 #include "homes.inc"
 };
 static bool putHome(Island& L, int dir, int cells) { L.hd = dir; int c = L.nb(L.mat.c, dir); for (int k = 0; k < cells; k++) { if (c < 0 || L.t[c]) return false; L.t[c] = T_HOUSE; L.arg[c] = 0; c = L.nb(c, L.mat.u); } return true; }
-static bool loadIsland(int i, Island& L, bool home = true) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = planetRock(L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); if (ok && slot < 0) { planetHomes(L); return true; } if (ok && home && i < (int)(sizeof HOMES / sizeof *HOMES) && HOMES[i].dir >= 0) ok = putHome(L, HOMES[i].dir, HOMES[i].cells); return ok; }
+static const bool DRAFT = true;
+static bool loadIsland(int i, Island& L, bool home = true) { bool ok = false; const int slot = i - NTUT; if (slot < 0) ok = planetRock(L); else if (isHand(slot)) ok = handIsland(slot, L); else for (const GenIsl& g : GEN) if (g.slot == slot) { ok = parseIsland(g.text, L); break; } if (DRAFT && !ok) ok = handIsland(1, L); if (ok) for (int a : L.n) ok &= a + 2 * (PAD - 1) <= MAXD; if (ok) widen(L); if (ok && slot < 0) { planetHomes(L); return true; } if (ok && home && i < (int)(sizeof HOMES / sizeof *HOMES) && HOMES[i].dir >= 0) ok = putHome(L, HOMES[i].dir, HOMES[i].cells); return ok; }

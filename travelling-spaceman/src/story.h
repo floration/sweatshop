@@ -5,8 +5,8 @@
 
 enum { W_HIM, W_MOM, W_BOSS };
 struct Line { int who; const char* text; };
-// SC_ZERO to SC_FAR: the first time he sets foot in the neighborhoods 1 to 5
-enum { SC_START, SC_CARPET, SC_ZERO, SC_BEAM, SC_LIGHT, SC_SWING, SC_FAR, SC_OFFICE, SC_END, SC_N };
+// SC_ZERO to SC_FAR: the first time he sets foot in the neighborhoods 1 to 5. SC_PICKET to SC_SORT: the same for 7 to 11, which come first but were added last
+enum { SC_START, SC_CARPET, SC_ZERO, SC_BEAM, SC_LIGHT, SC_SWING, SC_FAR, SC_OFFICE, SC_END, SC_PICKET, SC_PARCEL, SC_LONG, SC_GATES, SC_SORT, SC_N };
 static const std::vector<Line> SCENES[SC_N] = {
     { { W_HIM, "Day one. New cap, and a whole street waiting for its mail." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Mom, I'm at work. Also, I'm wearing a helmet." }, { W_MOM, "So that's a no. Did they at least give you a nice bag?" }, { W_HIM, "I found one behind the radiator. It's a bit dusty." }, { W_MOM, "How exciting! Keep your cap on." } },
     { { W_HIM, "A red carpet! For me?" }, { W_MOM, "Of course it's for you. How is the weather up there?" }, { W_HIM, "There isn't any, Mom. There is no air." }, { W_MOM, "Then take a scarf." } },
@@ -17,6 +17,11 @@ static const std::vector<Line> SCENES[SC_N] = {
     { { W_HIM, "The end of the street. Head Office can't be far now." }, { W_MOM, "Your boss must be so proud of you." }, { W_HIM, "We've never met. All I ever got was a note. It said: Deliver." }, { W_MOM, "Short and clear. I like that." } },
     { { W_HIM, "Head Office. This is it. Cap straight, tie straight." }, { W_HIM, "Which way is straight?" } },
     { { W_BOSS, "So you are the one with the missing mailbag." }, { W_HIM, "The what?" }, { W_BOSS, "That bag. We lost it ninety years ago. You're promoted!" }, { W_HIM, "Do I get a chair?" }, { W_BOSS, "You get a second bag." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Not yet, Mom. I'm coming home for dinner." } },
+    { { W_HIM, "Fences. In space. Who are they keeping out?" }, { W_MOM, "Mailmen, dear. It was the same with your uncle." }, { W_HIM, "I'll go around." } },
+    { { W_HIM, "This one is too big for the bag." }, { W_MOM, "Then lift with your knees!" }, { W_HIM, "I'm pushing it, Mom." }, { W_MOM, "Then push with your knees!" } },
+    { { W_HIM, "Who builds a crate two tiles long?" }, { W_MOM, "Somebody with a very long thing." }, { W_HIM, "Good point, Mom." } },
+    { { W_HIM, "The gate opens when I stand on this plate. And shuts when I walk to the gate." }, { W_MOM, "Have you tried being in two places?" }, { W_HIM, "Every single day." } },
+    { { W_HIM, "The Sorting Yard. Ninety years of mail, and nobody sorted it." }, { W_MOM, "Just like your room." }, { W_HIM, "Mom. I moved out." }, { W_MOM, "Your room didn't." } },
 };
 
 enum { M_IDLE, M_SALE, M_LOSTB, M_UNDO, M_AGAIN, M_KINDS };

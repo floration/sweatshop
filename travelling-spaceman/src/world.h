@@ -18,15 +18,15 @@ struct World {
     bool build() {
         for (int i = 0; i < NISL; i++) if (!loadIsland(i, isl[i])) { char b[64]; snprintf(b, sizeof b, "island %d is missing or broken", i); err = b; return false; }
         for (int a = 0; a < 6; a++) pl[0].map[a] = pl[0].back[a] = a; pl[0].o[0] = pl[0].o[1] = pl[0].o[2] = 0; box[0] = boxOf(0, pl[0]); std::vector<Spot> used[NISL];
-        for (int i = 1; i < NISL; i++) {
-            const int f = parentOf(i); const Island& A = isl[f], & B = isl[i]; int bestLen = 99; Place bp = {}; Link bk;
+        for (int nth = 1; nth < NISL; nth++) { // in the order you meet them, so the one before is always there already
+            const int i = inOrder(nth); const int f = parentOf(i); const Island& A = isl[f], & B = isl[i]; int bestLen = 99; Place bp = {}; Link bk;
             for (const Spot& e : A.exits) {
                 bool taken = false; for (const Spot& s : used[f]) taken |= s.c == e.c && s.d == e.d && s.u == e.u; if (taken) continue;
                 Link k; k.from = f; k.to = i; k.exit = e; k.d = pl[f].map[e.d]; k.u = pl[f].map[e.u]; pl[f].cell(A, e.c, k.p); Place P; const int su = B.start.u, sd = B.start.d, st = crossDir(su, sd), wd = opp(k.d), wt = crossDir(k.u, wd);
                 P.map[su] = k.u; P.map[opp(su)] = opp(k.u); P.map[sd] = wd; P.map[opp(sd)] = opp(wd); P.map[st] = wt; P.map[opp(st)] = opp(wt); for (int d = 0; d < 6; d++) P.back[P.map[d]] = d;
                 for (int n = 5; n < bestLen && n < 60; n++) {
                     k.len = n; P.o[0] = P.o[1] = P.o[2] = 0; int w[3]; P.cell(B, B.start.c, w); for (int a = 0; a < 3; a++) P.o[a] = k.p[a] + DV[k.d][a] * n - w[a]; const BoxI b = boxOf(i, P), l = lineOf(k); bool bad = false;
-                    for (int j = 0; j < i && !bad; j++) { bad |= b.hits(box[j], 3); if (j != f) bad |= l.hits(box[j], 2); if (j) bad |= lineOf(link[j]).hits(b, 2) || lineOf(link[j]).hits(l, 1); } if (!bad) { bestLen = n; bp = P; bk = k; break; }
+                    for (int m = 0; m < nth && !bad; m++) { const int j = inOrder(m); bad |= b.hits(box[j], 3); if (j != f) bad |= l.hits(box[j], 2); if (j) bad |= lineOf(link[j]).hits(b, 2) || lineOf(link[j]).hits(l, 1); } if (!bad) { bestLen = n; bp = P; bk = k; break; }
                 }
             }
             if (bestLen > 60) { char b[80]; snprintf(b, sizeof b, "no room for island %d beside island %d (%d ways out)", i, f, (int)A.exits.size()); err = b; return false; }

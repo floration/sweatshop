@@ -2,14 +2,27 @@ TRAVELLING SPACEMAN
 ===================
 You are the mailman, and the street is made of asteroids. Get to the front door of every one and
 hand over the mail, which is ninety years late. Whoever gets theirs rolls out the red carpet to the
-neighbors, and you walk on. It is one connected world with no level list: 45 doors, side streets,
-and Head Office at the far end, which only sees people with at least 33 deliveries.
+neighbors, and you walk on. It is one connected world with no level list: 103 doors, side streets,
+and Head Office at the far end, which only sees people with at least 75 deliveries.
 
 It starts on Doorstep, a small planet with eight doors spread over all six sides. There is nothing
 on it but rock and crates, and all of it is open from the first step, in any order. Each door shows
 one more thing those two can do. Every delivery lights a lamp by the way out, and with five lit
 the red carpet to the route rolls out. The other three doors are there for whoever wants them, now
 or later. "Skip to the route" in the pause menu leaves right away.
+
+The first 72 doors are one area on plain ground, with nothing but crates, parcels, plates, long
+crates and fences:
+  Doorstep          8  crates and edges
+  Regolith Row      6  the same on small rocks. Its side streets lead to the next ones
+  Picket Lane      10  fences
+  Parcel Park      11  parcels. They want the parcel on the mat, not you
+  Long Acre        11  long crates
+  Gatehouse Green  11  plates, and gates that open while something is on them
+  The Sorting Yard 15  all of it together. Opens once you delivered to one certain door in Parcel
+                       Park, Long Acre and Gatehouse Green each
+Each new thing gets a door of its own first that shows nothing else. The other 31 doors, with
+metal, lasers and gravity panels, come after the Sorting Yard.
 
 It is a sokoban in three dimensions. Every surface of every rock is ground, including the bottom.
 
@@ -41,6 +54,15 @@ WHAT YOU MEET
                    Once the mail is there the windows light up and the chimney smokes
   Mailboxes        the flag is up until that door has got its mail
   Wooden crates    push them, fill grooves with them, stand on them, block light with them
+  Parcels          move like crates, but the customer is waiting for this one. It has to get on to
+                   the mat; standing there yourself is not enough. If a step would lose it in space,
+                   that step is taken back
+  Long crates      two tiles in one piece. One end on the ground holds all of it, so it can stick
+                   out over an edge. With no end on the ground it swings round the edge
+  Fences           stand on the line between two tiles and run on round the corners of a rock.
+                   Neither you nor cargo gets past. What stands on a crate goes over them
+  Gates            a fence that opens while its plate is held down. It has as many lamps as the
+                   plate has dots, so you can tell them apart without the colors
   Mirrors          turn a beam. They roll over when they go round an edge, so the angle changes
   Pink glass       splits a beam in two
   Lasers and eyes  an eye that sees light switches on everything of its color. You block light too
@@ -64,7 +86,7 @@ side of the planet has its own color.
 
 WHO TALKS
 ---------
-At nine moments of the trip the game stops for a short scene: the first day, the first red carpet,
+At fourteen moments of the trip the game stops for a short scene: the first day, the first red carpet,
 the first step into each new neighborhood, and Head Office. His mother calls a lot. Space, Enter or
 a click goes on, Esc skips the scene. Each one comes once per trip, "New route" starts them over.
 
@@ -103,7 +125,7 @@ THE TEST LAB
 "Test lab" on the title screen is where it gets decided what goes into the game. It has one tiny
 room for every pair of things: every ground, block, machine, tool and light with every other. Each
 room says in a line what happens, you try it, and answer yes, no or maybe, or leave a note. Nothing
-in the lab changes the 45 doors, they still play by the rules above.
+in the lab changes the 103 doors, they still play by the rules above.
 
   Board            pick a room with the mouse or the arrow keys, Enter opens it, Q and E turn the
                    page. G switches between only the rooms where something special happens and every
@@ -142,7 +164,7 @@ Doorstep it also checks that no door can be had without the crates meant for it.
               "0 0 99 homes" finds a place for every house again, needed after islands change: only
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
-              what to render: title story planet i01 ... i37 islands homes hidden close walk
+              what to render: title story planet i01 ... i95 islands homes hidden close walk
               lost flash fly carpet map pause lab path
               path draws the charts: shots\path_levels.png, which level uses what (the solver takes each
               thing away and looks whether the level can still be done), and shots\path_plan.png and
@@ -156,6 +178,7 @@ FILES
   src\sim.h             the rules
   src\search.h          the solver
   src\levels.h          who lives where, Doorstep, and the islands made by hand
+  src\area.inc          who lives on the new streets of the first area
   src\islands.inc       the islands found by gen.cpp
   src\homes.inc         where the houses stand, found by gen.cpp
   src\world.h           fits all islands into one space, each turned to meet its carpet

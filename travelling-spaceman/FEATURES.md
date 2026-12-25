@@ -22,27 +22,32 @@ One round planet, only rock and crates.
 
 ### Home Street
 
-What there is now, one piece at a time.
+First, on plain ground, six streets.
+
+- **Fence** - Between two tiles, nothing gets past. (usbTypeF, built)
+- **Parcel** - Bring it to the mat, don't lose it. (usbTypeF, built)
+- **Long crate** - Sticks out over an edge as a bridge. (usbTypeF, built)
+- **Plate** - Weight switches things. (Claude, built)
+- **Gate** - A fence with a switch. (usbTypeF, built)
+
+### Home Street
+
+Then metal, light and gravity.
 
 - **Metal** - Crates drift. So do you, until that is changed. (usbTypeF, built)
 - **Jump** - Push off where nothing holds you. (usbTypeF, built)
 - **Laser and eye** - Light switches things. (usbTypeF, built)
 - **Mirror crate** - Roll it over an edge to turn it. (Claude, built)
 - **Light bridge, light door** - There or not, as the light says. (usbTypeF, built)
-- **Plate** - Weight switches things. (Claude, built)
 - **Gravity panel** - Pulls only while it's on. (usbTypeF, built)
 - **Splitter** - One beam in, two out. (Claude, built)
 
 ### Home Street
 
-What gets added here, on new side streets.
+What still gets added, on side streets.
 
-- **Package** - Bring it to the mat, don't lose it. (usbTypeF)
 - **This side up** - Edges turn it, so mind the way. (Claude)
-- **Railing** - Between two tiles, nothing gets past. (usbTypeF)
-- **Gate** - A railing with a switch. (usbTypeF)
 - **Wait** - Let the world move without you. (usbTypeF)
-- **Long crate** - Sticks out over an edge as a bridge. (usbTypeF)
 - **Second door** - Another solution, another street. (Monster's Expedition)
 - **Step stool**, upgrade - Climb one step. (usbTypeF)
 

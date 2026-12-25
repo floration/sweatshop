@@ -1,6 +1,6 @@
 # Travelling Spaceman: the plan (draft)
 
-No new levels get built until this is settled. Marks: [yes] decided by usbTypeF, [?] proposed, waiting for an answer.
+Built so far: the first area, 72 doors (see "The path"). Nothing after it gets built until this is settled. Marks: [yes] decided by usbTypeF, [?] proposed, waiting for an answer.
 Details of every zone are in ZONES.md.
 
 **The test lab** (title screen of the game) has a tiny room for every pair of pieces. usbTypeF answers yes, no or maybe per room, and
@@ -318,13 +318,22 @@ They cling to every side of a rock, so a river can run right round it. Lava also
    - The Penthouse: two ways up. Move a stack in one piece, or walk from the side of a crate on to a wall
    - Out of Reach: no crate of its own. The one from Step Up can be brought round. Works from the first minute, if you know how
    - Drifting and jumping are no longer taught here. The first metal rocks of Home Street do that.
-2. [?] **Home Street** - the 37 doors there are now, on small rocks. Some become deliveries. Teaches everything that holds everywhere.
-3. [?] **First planets**, in any order - The Hollow, Dustfall, The Comet.
-4. [?] **Second planets**, in any order - Shadow Side, Honeycomb, Wormholes.
-5. [?] **Third planets**, in any order - Clockwork, The Drain, Twin Stars.
-6. [?] **The Grand Bazaar** - everything mixed.
-7. [?] **Head Office** - moves here from the end of Home Street. The last door.
-8. [?] **After the end** - the hidden secret opens the hardest moons.
+2. [yes] **The first area** - built. usbTypeF: "begin with a total area of 60-80 levels that only uses default ground, boxes, packages,
+   switches, 2 long blocks, and fences". 72 doors: Doorstep (8), then Home Street on small rocks. Read as: long blocks are two tiles long.
+   - Regolith Row (6): crates and edges. Was there before
+   - Picket Lane (10): fences
+   - Parcel Park (11): parcels, never with a fence, because you can come here before you have seen one
+   - Long Acre (11): long crates, some with fences
+   - Gatehouse Green (11): plates and gates. Gates are fences that open, because without metal and light there was nothing else to switch
+   - The Sorting Yard (15): all of it. Opens after one certain door in each of the three streets before, so nothing in it is new
+   - A lost parcel: the step is taken back, like when he gets lost himself. "This side up" isn't in yet
+3. [?] **The rest of Home Street** - the 31 older doors with metal, light and gravity panels. They now come after the Sorting Yard.
+4. [?] **First planets**, in any order - The Hollow, Dustfall, The Comet.
+5. [?] **Second planets**, in any order - Shadow Side, Honeycomb, Wormholes.
+6. [?] **Third planets**, in any order - Clockwork, The Drain, Twin Stars.
+7. [?] **The Grand Bazaar** - everything mixed.
+8. [?] **Head Office** - moves here from the end of Home Street. The last door.
+9. [?] **After the end** - the hidden secret opens the hardest moons.
 
 - [yes] Each zone has its own special thing and 20 to 30 levels. The Hollow (inside) and Dustfall (blocks that fade) are usbTypeF's.
 - [yes] Larger planets as well as rocks. [?] One zone is one planet, with small rocks as its moons.
@@ -378,10 +387,9 @@ planet texts above where they differ. New in it:
 - Eight things for each place, one new one about every third door, so each can be taught by itself (rule 13).
 - Nothing in it rewrites rules with words or puts rooms into boxes. From Baba Is You and Patrick's Parabox only how objects behave.
 
-What shots/path_levels.png shows about the 45 doors there are:
+What shots/path_levels.png shows about the older doors:
 
 - Heavy Sleeper is meant to teach gravity panels, but can be done without them.
-- No level needs a crate riding on a crate. The Penthouse has it as one of two ways.
 - Only one level has a light door. Jumping is only needed in three, all on Zero Street.
 
 ### Going back
@@ -390,13 +398,13 @@ What shots/path_levels.png shows about the 45 doors there are:
   Only while carrying a package do you have to go rock by rock.
 - Each new upgrade opens about ten places at once, spread over at least two older areas.
 
-- [?] Ten planets first, about 250 levels on top of the 45. The other zones in ZONES.md wait until those are good.
+- [?] Ten planets first, about 250 levels on top of the 103. The other zones in ZONES.md wait until those are good.
 
 ## Features for the whole game
 
 - [yes] Second doors: another solution on the same ground, mostly reached with an upgrade, leading somewhere new
 - [?] Playable hints instead of "next move"
-- [yes] Silly story scenes at turning points, and he talks to you. First version built (src/story.h): 9 scenes, his mother calls,
+- [yes] Silly story scenes at turning points, and he talks to you. First version built (src/story.h): 14 scenes, his mother calls,
   the boss only turns up at the end. usbTypeF's idea; who calls and every line are proposals
 - [?] Notebook of what you have found out
 - [?] Honors on finished doors

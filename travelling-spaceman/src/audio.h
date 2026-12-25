@@ -9,10 +9,13 @@
 enum Snd { S_STEP, S_WRAP, S_SLIDE, S_LAND, S_PUSH, S_BUMP, S_BELL, S_ON, S_OFF, S_UNDO, S_JUMP, S_PICK, S_OK, S_CARPET, S_LOST, S_RESET, S_TALK, S_TALK_MOM, S_TALK_BOSS, S_PHONE };
 struct Song { int bpm, key; const char* roots; const char* minor; const char* bass; const char* bong; const char* vib; float swing; u32 seed; };
 // roots: semitones over the key, one per bar. minor: which bars are minor. bass: r root, f fifth, o octave, t third
-static const Song SONGS[7] = {
+static const Song SONGS[12] = {   // one for each region of levels.h
     { 104, 53, "0092570", "0011010", "r...f...r..of...", "x..x..x.x..x.xx.", "x..x..x...x..x..", 0.20f, 11 }, { 84, 58, "0550733", "0110011", "r.......f.....o.", "x.....x...x.x...", "x.....x.....x...", 0.10f, 29 },
     { 122, 50, "0385030", "1001101", "r..r..f.r..r..o.", "x.xx.xx.x.xx.x.x", "..x..x..x..x..x.", 0.05f, 47 }, { 96, 55, "0495274", "0101110", "r...o...f...t...", "x..x....x..x..x.", "x.x...x.x.x...x.", 0.24f, 63 },
-    { 112, 48, "0035800", "1111001", "r.r...f.r.r...t.", "xx.x.x..xx.x.x.x", "x...x..x....x..x", 0.14f, 85 }, { 90, 51, "0858103", "1000101", "r.....r.f.......", "x...x..x....x...", "x..x.....x..x...", 0.12f, 101 }, { 76, 53, "0072570", "0011010", "r.......f.......", "................", "x.....x...x.....", 0.0f, 7 } };
+    { 112, 48, "0035800", "1111001", "r.r...f.r.r...t.", "xx.x.x..xx.x.x.x", "x...x..x....x..x", 0.14f, 85 }, { 90, 51, "0858103", "1000101", "r.....r.f.......", "x...x..x....x...", "x..x.....x..x...", 0.12f, 101 }, { 76, 53, "0072570", "0011010", "r.......f.......", "................", "x.....x...x.....", 0.0f, 7 },
+    { 108, 55, "0545097", "0100010", "r...f.r.o...f...", "x...x.x.x...x.xx", "..x...x.x...x...", 0.22f, 131 }, { 116, 52, "0905250", "0101100", "r..o..f...r.f...", "x.x..xx.x.x..x..", "x...x.x...x...x.", 0.16f, 149 },
+    { 80, 48, "0573050", "0001010", "r.........f...o.", "x.....x.....x...", "x...x.......x...", 0.06f, 173 }, { 100, 57, "0385700", "1000011", "r.f...r...t.f...", "x..xx...x..xx...", "x..x....x.x...x.", 0.18f, 191 },
+    { 126, 53, "0257090", "0110010", "r.f.r.o.r.f.t.f.", "xx.x.xx.xx.x.xx.", "x.x..x..x.x..x..", 0.08f, 211 } };
 
 struct Audio {
     enum { V_VIBE, V_BASS, V_ORGAN, V_THER, V_BONGO, V_SHAKE, V_BELL, V_THUD, V_WOOSH, V_PLUCK, V_BUZZ };
@@ -71,5 +74,5 @@ struct Audio {
         LeaveCriticalSection(&cs);
     }
     // renders a stretch of every song and checks that it is neither silent nor clipped
-    bool test(std::string& why) { setup(); short o[N * 2]; for (int s = 0; s < 7; s++) { if (strlen(SONGS[s].roots) != 7 || strlen(SONGS[s].minor) != 7 || strlen(SONGS[s].bass) != 16 || strlen(SONGS[s].bong) != 16 || strlen(SONGS[s].vib) != 16) { why = "a song has the wrong length"; return false; } want = song = s; step = -1; v.clear(); int pk = 0; double sum = 0; for (int i = 0; i < 6000; i++) { mix(o); for (short x : o) { pk = tmax(pk, abs((int)x)); sum += (double)x * x; } } char b[80]; snprintf(b, sizeof b, "song %d: peak %d, loudness %.0f\n", s, pk, sqrt(sum / (6000.0 * N * 2))); why += b; if (pk < 2500 || pk > 31500) return false; } return true; }
+    bool test(std::string& why) { setup(); short o[N * 2]; for (int s = 0; s < 12; s++) { if (strlen(SONGS[s].roots) != 7 || strlen(SONGS[s].minor) != 7 || strlen(SONGS[s].bass) != 16 || strlen(SONGS[s].bong) != 16 || strlen(SONGS[s].vib) != 16) { why = "a song has the wrong length"; return false; } want = song = s; step = -1; v.clear(); int pk = 0; double sum = 0; for (int i = 0; i < 6000; i++) { mix(o); for (short x : o) { pk = tmax(pk, abs((int)x)); sum += (double)x * x; } } char b[80]; snprintf(b, sizeof b, "song %d: peak %d, loudness %.0f\n", s, pk, sqrt(sum / (6000.0 * N * 2))); why += b; if (pk < 2500 || pk > 31500) return false; } return true; }
 };
