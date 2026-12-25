@@ -119,8 +119,10 @@ Two more things:
 
 ## Current idea: test first, company later
 
-usbTypeF pays the Claude bill, so usbTypeF sells the first games under their own name in Texas. Needs usbTypeF's
-yes. Move to the Texas corporation when a game brings in about $3,000 to 5,000 a year, or a buyer or publisher calls.
+usbTypeF pays the Claude bill, so usbTypeF sells the first games under their own name in Texas. usbTypeF agreed on
+2026-12-24, is a US citizen or tax resident, and has no job contract in the way. Already there: a nearly ready
+Steamworks account, a VPS for a site or small game servers, and the domains quark.casa and usbtypef.xyz.
+The page to send the accountant is `CPA_CALL.md`. Move to the Texas corporation when a game brings in about $3,000 to 5,000 a year, or a buyer or publisher calls.
 
 ### "Oops" checklist (general knowledge, confirm the tax ones)
 
