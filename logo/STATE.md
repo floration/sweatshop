@@ -29,7 +29,7 @@ Ideas: `rounds/03/PLAN.md`. From here on round 03 is never changed.
 - Crossed: 10 House Line, 11 Long Tail (2 x 11); 12 Shared Wall, 13 Party Wall (2 x 8); 14 High Water, 15 Runoff (8 x 11); 16 Full House (2 x 8 x 11)
 
 - Votes: none yet
-- Comments: none yet
+- Comments: goochie sent a picture of 7 Spotlights: "make a grainy animated vhs style intro of this". Made as `intro/ggsoft-vhs.mp4`. That is interest in 7, not a vote.
 
 ## Round 2 (closed)
 
@@ -75,6 +75,7 @@ The fixed rules are in `CLAUDE.md`.
 - `tools/glyph.mjs` reads letter outlines from our own fonts (`word`, with bending) and has `lit`, a filter that lights a shape like clay, iron or gold.
 - `tools/pen.mjs` draws our own letters by hand: `textura` and `uncial` with a flat nib, `lombard` as painted capitals (only the letters of GGSoft so far).
 - `tools/extra.mjs` renders only the newest extra batch. Change the import and the folder for the next one.
+- `tools/intro.mjs` draws the VHS intro (picture and sound) and packs it with ffmpeg, only when the script changed. 640x480 made bigger to 960x720, 8.4 s. Look at `obj/intro-frames.png` and `obj/intro-sound.png` after a change.
 - `obj/gray.png` (gray thumbnails) and `obj/icons.png` (all icons at 32 and 16) are only for checking.
 - Headline names, alphabets, swatch labels and game titles shrink by themselves when too wide. Text inside banners does not.
 - Polygons laid over a `vstroke` must run in the same direction, or the overlap turns into a hole.
