@@ -308,6 +308,7 @@ static void testSets() {   // ggtexture inside ggmap: making and saving sets, ev
     { ggtex::Set n2 = ggtex::recolor(g_sets[si].set, 1); std::string t = ggtex::text(n2); Sleep(30); writeFile(setPath("t_acid"), t.data(), t.size()); Sleep(1050); step1(); check(ggtex::text(g_sets[si].set) == t, "a set saved from ggtexture comes in by itself"); genWait(); }
     TD.name = "t_two"; TD.own = "t_two"; check(deleteSet() && !exists(setPath("t_two")), "delete"); g_expSets = true; setGame(F_VALVE, G_Q1); g_view = "All"; newDoc(); LOG("     texture sets took %.1f s", (nowMs() - t0) / 1000);
 }
+#include "testgrow.h"
 static int runTest() {
-    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; testSolids(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testCd(); testSets(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
+    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt(); testSolids(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCd(); testSets(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
 }

@@ -2,7 +2,6 @@
 #pragma once
 
 static const int NETSIDE = 206; static int g_swinH = 0;   // g_swinH: height of the live stairs window, 0 when it is not there
-static const double NETHIGH = 8, NETDEEP = 16;   // steps of new designs
 static int netW() { return std::max(470, std::min(1000, (ui.w - RIGHTW) * 56 / 100)); }
 static bool overNet(int mx, int my) { return netOpen() && !A.play && mx < netW() && my >= TOPH && my < ui.h - BOTH; }
 static void stairApply(Stair& q, const StairOpt& o, double hi, double de) { bool was3 = q.o.under == SU_TRI, now3 = o.under == SU_TRI; stairSetOpt(q, o, hi, de); int side = q.part[SP_SIDE].t.mat, ca = caulkMat(); if (was3 && !now3 && q.part[SP_BACK].t.mat == ca) q.part[SP_BACK].t.mat = side; if (!was3 && now3) { q.part[SP_FSIDE].t.mat = ca; if (q.part[SP_BACK].t.mat == side) q.part[SP_BACK].t.mat = ca; } }

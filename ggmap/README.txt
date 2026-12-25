@@ -53,8 +53,24 @@ In the flat views cuts go all the way through.
 
 STAIRS
 ------
-K draws stairs: the floor plan, then the height. R turns them. They are built the usual way, one triangular brush per step and one
-big caulked triangle that fills the rest down to the ground, and they stay live until you say otherwise:
+K draws stairs. With "Grow mode" on the left (the default) you sketch them:
+Click             where they start (the middle of the first step). Then they grow after the pointer in whole steps of the size on
+                  the left, 8 high and 16 deep unless you change it. The height follows from the number of steps
+R                 turns them. Shift+R or arrow right the other way
+1                 sets the flight down, the next one goes left. 1 again: right, and so on
+2, 3              sets it down and splits into two or three. A new piece is as long as the one before until you move the pointer
+Arrow up, down    the running flight goes up, level or down
+Shift+click       sets it down and goes straight on, for longer sketches. Backspace takes the last piece back
+Click, E          builds them. Esc drops the sketch
+Afterwards click any flight of the stairs to pick it. Pull the white square to change its length, click the arrow next to it for up
+or down. The keys: arrow up and down add and take a step, PgUp and PgDn go up, level, down, arrow left and right pick another
+flight, Esc lets go. The window has the same, plus its width, "Grow on" to keep drawing from the end of that flight, and Remove.
+What comes after a flight moves along. Works for stairs from the designer too, and the designer opens these.
+
+Grow mode off: draw the floor plan, then the height. R turns them.
+
+Either way they are built as usual, one triangular brush per step and one big caulked triangle that fills the rest down to the
+ground, and they stay live until you say otherwise:
 Dots on the box   drag them to make the stairs longer, wider or higher. Steps are added and removed as needed
 Window            shows one step. Click its tread, riser or side, pick a texture, and every step gets it. Scale, shift, turn, or
                   Fit U and Fit V, which keep filling the step after a resize. "Step U +" shifts the texture a bit more on each step
@@ -72,7 +88,8 @@ Side walls        run at the angle of the stairs. Rail height is their height at
 Lock angle        every step keeps its height and depth, and resizing only adds or removes whole steps. Pull the stairs longer
                   and they also get higher along the same slope, and the other way round. The opposite end stays in place.
                   The window then has fields for the number of steps and the size of one. If the last tread was deeper than
-                  the others, it gets the same size. Also in the settings for new stairs: they are locked once drawn
+                  the others, it gets the same size. Also in the settings for new stairs drawn as a box: they are locked once
+                  drawn. Sketched stairs always are
 Finalize          turns them into plain brushes, each on its own
 Moving, turning, flipping, cloning and copying keep them live. Cutting into them makes plain brushes of them, undo brings the
 live ones back. "Whole units" picks a number of steps that puts the corners on whole units when there is one close by, so stairs
