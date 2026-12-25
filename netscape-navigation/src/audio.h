@@ -4,12 +4,28 @@
 #include <mmsystem.h>
 static const int SR = 44100;
 enum { WV_SINE, WV_TRI, WV_SAW, WV_NOISE, WV_SQR, WV_FM, WV_DUAL };
-struct Voice { float f0, f1, dur, vol, atk, t, ph, lp; int wave; bool on; };
+struct Voice { float f0, f1, dur, vol, atk, t, ph, lp; int wave; bool on, room; };   // room: made by the television itself, not by its loudspeakers
+static volatile bool g_speakers = true;                    // they are in the television, so they go off with it
 static Voice g_vo[48]; static CRITICAL_SECTION g_acs; static volatile float g_vol = .6f; static volatile u64 g_tune = 0; static volatile int g_tuneStyle = 0; static bool g_mute = false;
 static u32 g_an = 77777; static inline float nrnd() { g_an ^= g_an << 13; g_an ^= g_an >> 17; g_an ^= g_an << 5; return (g_an >> 8) * (2.f / 16777216.f) - 1; }
-static void sfx(float f0, float f1, float dur, float vol, int wave, float delay = 0, float atk = .003f) { if (g_quiet) return; EnterCriticalSection(&g_acs); int p = 0; float old = -9; for (int i = 0; i < 48; i++) { if (!g_vo[i].on) { p = i; break; } float a = g_vo[i].t / g_vo[i].dur; if (a > old) { old = a; p = i; } } g_vo[p] = { f0, f1, dur, vol, atk, -delay, 0, 0, wave, true }; LeaveCriticalSection(&g_acs); }
+static void sfx(float f0, float f1, float dur, float vol, int wave, float delay = 0, float atk = .003f, bool room = false) { if (g_quiet) return; EnterCriticalSection(&g_acs); int p = 0; float old = -9; for (int i = 0; i < 48; i++) { if (!g_vo[i].on) { p = i; break; } float a = g_vo[i].t / g_vo[i].dur; if (a > old) { old = a; p = i; } } g_vo[p] = { f0, f1, dur, vol, atk, -delay, 0, 0, wave, true, room }; LeaveCriticalSection(&g_acs); }
 static void hush() { if (g_quiet) return; EnterCriticalSection(&g_acs); for (auto& v : g_vo) v.on = false; LeaveCriticalSection(&g_acs); }
 static void sClick() { sfx(1500, 700, .018f, .1f, WV_SQR); sfx(3000, 900, .012f, .08f, WV_NOISE); }
+static void sPower(bool on) {   // the switch, and what the tube does after it
+    auto room = [](float f0, float f1, float dur, float vol, int wave, float delay, float atk = .002f) { sfx(f0, f1, dur, vol, wave, delay, atk, true); };
+    room(2600, 700, .022f, .34f, WV_NOISE, 0);
+    room(340, 130, .035f, .20f, WV_SQR, 0);
+    room(1900, 600, .016f, .16f, WV_NOISE, .085f);
+    if (on) {   // the coil around the tube that takes old magnetism away: a thump, and a hum that dies down
+        room(95, 42, .20f, .62f, WV_SINE, .16f);
+        room(120, 119, 1.25f, .26f, WV_TRI, .16f, .01f);
+        room(60, 60, 1.0f, .34f, WV_SINE, .16f, .01f);
+    } else {    // the voltage leaves the glass: a soft crackle, and the line transformer runs down
+        room(6500, 1800, .55f, .13f, WV_NOISE, .04f, .02f);
+        room(9000, 1500, .22f, .012f, WV_SINE, .01f);
+        room(70, 45, .09f, .22f, WV_SINE, .02f);
+    }
+}
 static void sDing() { sfx(880, 880, .5f, .16f, WV_FM); sfx(1108, 1108, .45f, .08f, WV_SINE, .01f); }
 static void sErr() { sfx(196, 190, .35f, .2f, WV_FM); sfx(207, 200, .35f, .12f, WV_TRI); }
 static void sMail() { sfx(784, 784, .18f, .14f, WV_FM); sfx(1046, 1046, .18f, .14f, WV_FM, .12f); sfx(1318, 1318, .4f, .14f, WV_FM, .24f); }
@@ -39,7 +55,8 @@ struct Midi {
 };
 static void mixAudio(short* o, int n) {
     static Midi M; EnterCriticalSection(&g_acs); for (int s = 0; s < n; s++) {
-        float acc = M.next() * .62f; for (auto& v : g_vo) { if (!v.on) continue; v.t += 1.f / SR; if (v.t < 0) continue; float k = v.t / v.dur; if (k >= 1) { v.on = false; continue; } float f = v.f0 * powf(v.f1 / v.f0, k), env = v.wave == WV_DUAL ? std::min(1.f, std::min(v.t, v.dur - v.t) * 200) : (v.t < v.atk ? v.t / v.atk : 1.f) * (1 - k) * (1 - k), x; v.ph += f / SR; float p = v.ph - floorf(v.ph); switch (v.wave) { case WV_SINE: case WV_DUAL: x = sinf(p * 6.2832f); break; case WV_TRI: x = 4 * fabsf(p - .5f) - 1; break; case WV_SAW: x = (p * 2 - 1) * .7f; break; case WV_SQR: x = p < .5f ? .5f : -.5f; break; case WV_FM: x = sinf(v.ph * 6.2832f + 2.2f * (1 - k) * sinf(v.ph * 12.6f)); break; default: v.lp += (nrnd() - v.lp) * std::min(1.f, f / SR * 6.28f); x = v.lp * 2; } acc += x * env * v.vol; }
+        static float speakers = 1; speakers += ((g_speakers ? 1.f : 0.f) - speakers) * .001f;
+        float acc = M.next() * .62f * speakers; for (auto& v : g_vo) { if (!v.on) continue; v.t += 1.f / SR; if (v.t < 0) continue; float k = v.t / v.dur; if (k >= 1) { v.on = false; continue; } float f = v.f0 * powf(v.f1 / v.f0, k), env = v.wave == WV_DUAL ? std::min(1.f, std::min(v.t, v.dur - v.t) * 200) : (v.t < v.atk ? v.t / v.atk : 1.f) * (1 - k) * (1 - k), x; v.ph += f / SR; float p = v.ph - floorf(v.ph); switch (v.wave) { case WV_SINE: case WV_DUAL: x = sinf(p * 6.2832f); break; case WV_TRI: x = 4 * fabsf(p - .5f) - 1; break; case WV_SAW: x = (p * 2 - 1) * .7f; break; case WV_SQR: x = p < .5f ? .5f : -.5f; break; case WV_FM: x = sinf(v.ph * 6.2832f + 2.2f * (1 - k) * sinf(v.ph * 12.6f)); break; default: v.lp += (nrnd() - v.lp) * std::min(1.f, f / SR * 6.28f); x = v.lp * 2; } acc += x * env * v.vol * (v.room ? 1 : speakers); }
         acc *= g_mute ? 0 : g_vol * 1.4f; acc = acc / (1 + fabsf(acc)); o[s * 2] = o[s * 2 + 1] = (short)(acc * 30000);
     } LeaveCriticalSection(&g_acs);
 }

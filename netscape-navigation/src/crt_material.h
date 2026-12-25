@@ -4,7 +4,7 @@
 // The same fields in the same order as "uniform Mat" in shaders/crt_common.glsl, which explains each of them
 struct CrtMat {
     float win[4], pic[4], tube[4], arc[4], beam[4], mask[4], glow[4], conv[4], sync[4], sig[4], keep[4], power[4], cab[4], seed[4];
-    float lamp[4], show[4], qual[4], look[4], plastic[4], wear[4], room[4], res[4], sky[4], pane[4], air[4];
+    float lamp[4], show[4], qual[4], look[4], plastic[4], wear[4], room[4], res[4], sky[4], pane[4], air[4], scan[4], guns[4];
 };
 static void set4(float* to, float a, float b, float c, float d) { to[0] = a; to[1] = b; to[2] = c; to[3] = d; }
 
@@ -44,7 +44,10 @@ static CrtMat crtMaterial(const CrtMoment& f, Rng& rng) {
     set4(m.glow, TV.halation, TV.halo_ring, TV.phosphor_gray * .01f, TV.glass_tint);
 
     // beam and mask
-    set4(m.beam, TV.spot_dark, TV.spot_bright, TV.brightness, TV.gamma);
+    const TubeBeam b = powerBeam(f.now);
+    set4(m.scan, b.w, b.h, b.spot, (float)b.state);
+    set4(m.guns, b.gun[0], b.gun[1], b.gun[2], 0);
+    set4(m.beam, TV.spot_dark * b.blur, TV.spot_bright * b.blur, TV.brightness, TV.gamma);
     set4(m.mask, (float)f.mask, floorf(share * TV.mask_size + .5f), TV.mask_depth, f.mask == 1 ? 1.f : 0.f);
     const float miss = TV.convergence * SW / 1024;                 // the guns miss by the same distance on the glass, whatever they paint
     set4(m.conv, .30f * miss, -.10f * miss, -.27f * miss, .12f * miss);
@@ -65,13 +68,13 @@ static CrtMat crtMaterial(const CrtMoment& f, Rng& rng) {
     }
 
     // the cabinet, and the room around it. The light that has bounced off the walls comes from both the lamp and the window
-    const float cw = std::min(hw, TUBE_ASP + .46f);
-    set4(m.cab, cw, std::min(hh, 1.155f), .035f, cw > TUBE_ASP + .34f ? 1.f : 0.f);
+    const float cw = cabinetHalf(hw);
+    set4(m.cab, cw, std::min(hh, 1.155f), .035f, cabinetWide(cw) ? 1.f : 0.f);
     set4(m.plastic, TV.yellowing, TV.roughness, TV.scratches, TV.dust * .01f);
     set4(m.wear, TV.dirt, TV.rim_gloss, TV.smears, 0);
     const Daylight day = dayNow();
     const float lamp = TV.lamp * day.lamp, wi = TV.window, walls = .6f * lamp;
-    set4(m.room, lamp, TV.power_light, 0, 0);
+    set4(m.room, lamp, powerLed(f.now) ? TV.power_light : 0, 0, 0);
     set4(m.sky, day.sky[0] * wi, day.sky[1] * wi, day.sky[2] * wi, day.shade);
     set4(m.pane, day.pane[0] * wi, day.pane[1] * wi, day.pane[2] * wi, day.soft);
     set4(m.air, walls + .4f * wi * day.air[0], walls + .4f * wi * day.air[1], walls + .4f * wi * day.air[2], 0);

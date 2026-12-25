@@ -30,6 +30,11 @@ CONTROLS
   F11, Alt+Enter   full screen
   Ctrl + Alt       lets the mouse out of the television; a click on the picture takes
                    it back. Alt+Tab lets it go too. Control Panel, Mouse turns this off
+  Power button     on the television, down right. Push the mouse against the right edge of
+                   the picture next to it for a moment and it slips out to the button.
+                   Off, the computer goes on, but the screen is dark and the speakers
+                   are silent. When the window is too narrow for the button, click the
+                   power light under the screen (Ctrl + Alt first)
   In games         arrows or WASD, and Space
   Apple Eater      arrows, WASD or the phone's 2 4 6 8, Enter to choose, Esc back
   Minefinder       one click. Right-click plants a flag, F2 is a new field
@@ -80,8 +85,8 @@ BUILDING
   With the word crt in that file it only tests the television, with scenes only its hard
   cases (dark, bright, colorful, contrasty, fast, odd windows), with settings only its
   sliders (every one at both ends), with modes only the three sizes of the desktop (what
-  fits, where lines and colors sit, whether the pointer can leave), with look only the
-  icons.
+  fits, where lines and colors sit, whether the pointer can leave), with power only the
+  power button, with look only the icons.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
@@ -89,6 +94,9 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
   crt_params.h     every adjustable property in one table: name, normal value, limits,
                    label. A new row is a field, a slider, a line in tv.txt and a test
   crt_tube.h       the shape of the glass, for the mouse
+  crt_power.h      the power button: the picture falls together to a line and a spot, and
+                   comes back slowly while the cathodes get warm
+  door.h           the way of the mouse from the glass to that button
   crt_daylight.h   the light in the room by the hour: the table DAY, and when the lamp is on
   crt_material.h   turns the properties into the numbers the shaders read
   crt_targets.h    the pictures, the passes and what each pass reads

@@ -55,7 +55,7 @@ static Daylight dayNow() { return dayAt(floorf(g_crtHour * 20 + .01f) / 20); }
 
 // Changes whenever a baked setting or the light of the day does
 static u64 crtBakeKey() {
-    u64 key = tvBakeKey();
+    u64 key = tvBakeKey() ^ (powerLed(crtClock()) ? 0 : 0x5bd1e995);
     const Daylight d = dayNow();
     u32 bits[sizeof d / 4];
     memcpy(bits, &d, sizeof d);

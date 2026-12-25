@@ -27,6 +27,8 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 sky;     // light that comes through the window; how much of it throws shadows
     vec4 pane;    // the window itself, as the glass mirrors it; how soft those shadows are
     vec4 air;     // light that has bounced off the walls and comes from everywhere
+    vec4 scan;    // size of the picture across and down (1 = normal), radius of the spot in picture heights; 0 normal, 1 it falls together, 2 no beam
+    vec4 guns;    // current of the red, green and blue gun
 } m;
 layout(set = 0, binding = 1) uniform sampler2D texA;
 layout(set = 0, binding = 2) uniform sampler2D texB;

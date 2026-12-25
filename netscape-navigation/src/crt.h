@@ -2,6 +2,7 @@
 //
 //   crt_params.h     every look that can be adjusted, in one table, and tv.txt
 //   crt_tube.h       the shape of the glass, for the mouse
+//   crt_power.h      the power button: the picture falls together, and comes back
 //   crt_daylight.h   the time of day -> the light in the room
 //   crt_material.h   settings -> the numbers the shaders read
 //   crt_targets.h    pictures, passes, pipelines
@@ -29,6 +30,7 @@ static double g_crtNow = -1;                               // the self test's ow
 
 #include "crt_params.h"
 #include "crt_tube.h"
+#include "crt_power.h"
 #include "crt_daylight.h"
 #include "crt_material.h"
 #include "crt_targets.h"
@@ -98,7 +100,10 @@ static void crtTiming(VkCommandBuffer cb) {
 // so nobody sees the light of the day move on.
 static int crtBakeNow(double now) {
     const u64 key = crtBakeKey();
-    if (key != C.bakedFor) { C.calm = now - C.changedAt > 2; C.bakedFor = key; C.baked = 0; C.changedAt = now; }
+    static bool led = true;                                // the power light alone never needs the quick sample
+    const bool ledChanged = led != powerLed(now);
+    led = powerLed(now);
+    if (key != C.bakedFor) { C.calm = ledChanged || now - C.changedAt > 2; C.bakedFor = key; C.baked = 0; C.changedAt = now; }
     const int good = std::max(2, C.q);
     if (C.baked >= good) return 0;
     const bool settled = g_crtNow >= 0 || C.calm || now - C.changedAt > .25;
@@ -135,7 +140,7 @@ static VkRect2D crtGlassRect(VkExtent2D e) {               // nothing to do for 
 }
 // V.pic holds the desktop and can be read; dst is ready to be drawn into
 static void crtRecord(VkCommandBuffer cb, VkImageView dst, VkExtent2D e) {
-    const double now = g_crtNow >= 0 ? g_crtNow : nowMs() / 1000;
+    const double now = crtClock();
     crtTiming(cb);
     crtResize(e, now);
     int parts = g_crtParts;

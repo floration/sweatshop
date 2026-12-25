@@ -394,14 +394,70 @@ static void modeTests() {
     }
     for (auto& w : WINS) w->dead = true; setRes(was); g_crtMask = mask; g_crtCable = cable; g_crt = true; g_crtQual = 3;
 }
-static void television(HINSTANCE hi, bool scenes = false, bool settings = false, bool modes = false) {
+// The power button: where it is, how the pointer gets there, and what the tube does. Pictures: power_off_0100.png = 100 ms after the click
+static bool g_onlyPower = false;                           // "power" in obj\autotest
+static void doorTest(int w, int h) {
+    const str n = " at " + num(w) + " x " + num(h);
+    const Spot s = powerSpot(w, h);
+    const int bx = (int)((s.x0 + s.x1) / 2), by = (int)((s.y0 + s.y1) / 2);
+    check(s.x1 < w && s.y1 < h && onPower(w, h, bx, by) && !onPower(w, h, bx, by - (int)(s.y1 - s.y0) * 2), "the button can be clicked" + n);
+    if (!s.side) return;
+    Door d; RECT r; double t = 1000;
+    int x = w, y = by; intoPic(w, h, x, y);                // pushed against the right edge, next to the button
+    check(!doorTick(d, w, h, x, y, false, t, r), "the door is shut at first" + n);
+    check(!doorTick(d, w, h, x, y, false, t + 50, r) && doorTick(d, w, h, x, y, false, t + 200, r) && r.right > bx, "it opens when pushed" + n);
+    check(doorTick(d, w, h, bx, by, false, t + 220, r) && by > r.top && by < r.bottom && r.bottom - r.top < h / 4, "it leads only to the button" + n);
+    check(!doorTick(d, w, h, w / 2, by, false, t + 240, r), "back on the glass it shuts" + n);
+    int far_ = w, high = h / 4; intoPic(w, h, far_, high); d = Door();
+    for (int i = 0; i < 40; i++) check(!doorTick(d, w, h, far_, high, false, t + i * 20, r), "no way out elsewhere" + n);
+    for (int i = 0; i < 40; i++) check(!doorTick(d, w, h, x, y, true, t + i * 20, r), "no way out while something is dragged" + n);
+}
+static void powerTest(const Px& desk) {
+    for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 1920, 1080 }, POINT{ 3840, 2160 }, POINT{ 1000, 750 }, POINT{ 500, 900 } }) doorTest(z.x, z.y);
+    const int W = 1707, H = 960;
+    const Spot s = powerSpot(W, H);
+    const Px before = tv(desk, W, H, 60);
+    float ox, oy, sw, sh; fitPicture(W, H, ox, oy, sw, sh);
+    const int cx = (int)(ox + sw / 2), cy = (int)(oy + sh / 2), ledX = (int)(s.x0 + s.x1) / 2, ledY = (int)(s.y0 + s.y1) / 2 + (int)(.088f * sh / 2);
+    auto middle = [&](const Px& o) { return area(o, W, cx - 4, cy - 4, 8, 8).l(); };
+    auto upper = [&](const Px& o) { return area(o, W, cx - 200, cy - 300, 400, 100).l(); };
+    auto led = [&](const Px& o) { return area(o, W, ledX - 3, ledY - 3, 6, 6).l(); };
+    auto run = [&](const char* name, std::initializer_list<int> at) {   // pictures so many ms after the click
+        const double t0 = g_crtNow; Px o; std::vector<Px> all;
+        powerPress(t0);
+        for (int ms : at) {
+            while (g_crtNow < t0 + ms / 1000. - 1e-6) o = tv(desk, W, H, 1);
+            char b[64]; snprintf(b, sizeof b, "%s_%04d", name, ms); savePart(b, o, W, 0, 0, W, H, 1); all.push_back(o);
+            if (ms >= 200 && ms <= 2000 && tvOff()) savePart((str(b) + "_spot").c_str(), o, W, cx - 100, cy - 60, 200, 120, 4);
+            LOGT("%s after %4d ms: middle %.4f, above it %.4f, power light %.3f", name, ms, middle(o), upper(o), led(o));
+        }
+        return all;
+    };
+    const auto off = run("power_off", { 34, 67, 100, 150, 200, 300, 500, 1000, 1500, 2000, 3000, 5200 });
+    check(tvOff() && upper(off[3]) < upper(before) * .25 && middle(off[3]) > .7, "the picture falls together to something bright");
+    check(middle(off[6]) > .7 && middle(off[11]) < .01 && upper(off[11]) < .02, "a spot stays for a moment, then it is dark");
+    check(led(before) > led(off[11]) * 2, "the power light goes out");
+    const auto on = run("power_on", { 200, 700, 1300, 2000, 3000, 4500, 12200 });
+    check(!tvOff() && middle(on[0]) < .02 && led(on[0]) > led(off[11]) * 2, "at first only the power light is on");
+    check(upper(on[2]) < upper(on[3]) && upper(on[3]) < upper(on[5]), "the picture comes slowly");
+    double diff = 0; for (size_t i = 0; i < before.size(); i++) diff = std::max(diff, fabs(lum(before[i]) - lum(on[6][i])));
+    LOGT("switched off and on again, a dot differs by at most %.3f", diff);
+    check(fabs(upper(on[6]) / upper(before) - 1) < .02, "then it is as it was");
+    // off and on again at once: the cathodes are still hot
+    run("power_quick", { 500 }); const auto quick = run("power_again", { 800 }); check(upper(quick[0]) > upper(before) * .8, "a hot tube is back at once");
+    // and off while it is still warming up
+    POWER.heat = 0; POWER.at = g_crtNow; for (int i = 0; i < 20; i++) tv(desk, W, H, 1); run("power_cold", { 200 }); check(POWER.level < .2, "a cold tube has no bright spot");
+    POWER.on = true; POWER.at = -1e9; POWER.heat = POWER.level = 1; tv(desk, W, H, 30);
+}
+static void television(HINSTANCE hi,bool scenes = false, bool settings = false, bool modes = false) {
     WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = hi; wc.lpszClassName = L"netnav_test"; RegisterClassW(&wc); HWND hw = CreateWindowW(L"netnav_test", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1280, 960, 0, 0, hi, 0); { const double a = nowMs(); vkrInit(hi, hw); LOGT("the graphics card is ready after %.0f ms", nowMs() - a); }
     for (int f = 0; f < 2; f++) { g_crt = !f; double wait = 0, show = 0, worst = 0, gpu = 0; int n = 0; for (int i = 0; i < 120; i++) { double a = nowMs(); if (!vkrReady()) continue; double b = nowMs(); vkrFrame(g_scr.data()); double c = nowMs(); vkQueueWaitIdle(V.q); gpu += nowMs() - c; n++; wait += b - a; show += c - b; worst = std::max(worst, c - b); Sleep(3); } vkDeviceWaitIdle(V.dev); n = std::max(1, n); LOGT("showing a picture (%s): mode %s, %.2f ms after painting, worst %.2f ms; the graphics card needs %.2f ms; %.2f ms of waiting before the mouse is read (%d pictures)", f ? "flat" : "television", V.mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : V.mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate" : "fifo", show / n, worst, gpu / n, wait / n, n); }
     // somebody drags the edge of the window, switches the television off and on, and lets go
     { int shown = 0; for (int i = 0; i < 40; i++) { g_crt = i % 13 != 5; SetWindowPos(hw, 0, 0, 0, 500 + i * 23, 900 - i * 13, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); V.dirty = true; for (int k = 0; k < 2; k++) if (vkrReady()) { vkrFrame(g_scr.data()); shown++; } } vkDeviceWaitIdle(V.dev); const long long b = C.bakes; g_crt = true; for (int i = 0; i < 40; i++) { if (vkrReady()) vkrFrame(g_scr.data()); Sleep(10); } vkDeviceWaitIdle(V.dev); LOGT("dragging the window: %d pictures, and %d good ones of the cabinet afterwards", shown, (int)(C.bakes - b)); check(shown >= 60 && C.baked == std::max(2, C.q), "the window can be dragged"); }
     g_crtQual = 3; g_crtNow = 100; const Px desk = g_scr; const Px white((size_t)SW * SH, 0xFFFFFF), black((size_t)SW * SH, 0);
     auto usual = [] { g_crt = true; g_crtMask = 1; g_crtCable = true; g_crtQual = 3; };   // the desktop sets these from what is chosen in Display
-    usual(); GS.qual = 3; if (modes || !(scenes || settings)) { modeTests(); usual(); g_crtNow = 200; if (modes) { g_crtNow = -1; return; } }
+    usual(); if (g_onlyPower || !(modes || scenes || settings)) { powerTest(desk); usual(); g_crtNow = 150; if (g_onlyPower) { g_crtNow = -1; return; } }
+    GS.qual = 3; if (modes || !(scenes || settings)) { modeTests(); usual(); g_crtNow = 200; if (modes) { g_crtNow = -1; return; } }
     settingsTest(desk, white); tubeWindowTest(); usual(); g_crtNow = 300; if (settings) { g_crtNow = -1; return; }
     sceneTests(desk, white, black); if (scenes) { g_crtNow = -1; return; }
     // flat is the untouched picture
@@ -450,7 +506,7 @@ static void bootTest() {
 }
 static int runTest(HINSTANCE hi) {
     CreateDirectoryA("test_results", 0); g_log = fopen("test_results\\test.log", "w"); if (!g_log) return 1; g_test = true; double t0 = nowMs(); g_clockFixed = 19 * 3600 + 42 * 60; GS.res = NMODE - 1;   // the size most of these tests were written for
-    bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; tube_ = scenes || settings || modes || strstr(b, "crt"); }
+    bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; g_onlyPower = strstr(b, "power") != nullptr; tube_ = g_onlyPower || scenes || settings || modes || strstr(b, "crt"); }
     if (tube_) {   // "crt" in obj\autotest: only the television
         while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); if (modes) deskSizes(); g_online = true; browse("www.hamster2000.com"); IN_.mx = 600; IN_.my = 500; frames(60); if (Nav* n = findW<Nav>()) { n->x = 120; n->y = 20; n->w = 720; n->h = 560; } showW<DisplayWin>()->tab = 2; WINS.back()->x = 470; WINS.back()->y = 210; frames(3); POOL.wait(); shot("tv_desk"); television(hi, scenes, settings, modes); POOL.stop(); LOGT("%s, only the television, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
     }
