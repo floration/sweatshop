@@ -14,7 +14,7 @@ static X3 onArc(const X3& f, float R, float x, float z) { const float a = x / R;
 
 // ---------------------------------------------------------------- chains
 static float claspSize(float s) { return clampf(.55f + s * 1.6f, .62f, 1.2f); }
-static bool capped(int style) { return style == CH_ROPE || style == CH_BEAD || style == CH_SNAKE || style == CH_BOX || style == CH_HERRING || style == CH_WHEAT || style == CH_TENNIS || style == CH_PANTHER; }   // chains without open links end in a cap with a loop on it
+static bool capped(int style) { return style == CH_ROPE || style == CH_BEAD || style == CH_SNAKE || style == CH_BOX || style == CH_HERRING || style == CH_WHEAT || style == CH_TENNIS || style == CH_PANTHER || style == CH_FILI || style == CH_VINE; }   // chains without open links end in a cap with a loop on it
 static bool soldered(int c) { return c == CC_BOX || c == CC_FOLD; }   // these sit right on the chain, without rings between
 static vec2 claspReach(int c, int style, float s) {   // from the middle of the clasp to where the chain ends, to the left and to the right
     static const float L[NCC] = { .685f, .455f, .85f, .30f, .47f, .46f, .50f, .42f, .59f, .34f, .04f }, R[NCC] = { .72f, .47f, .34f, .46f, .47f, .46f, .50f, .42f, .46f, .34f, .04f }; const float q = claspSize(s), j = soldered(c) || c == CC_SLIDE ? 0 : .17f * q + (capped(style) ? .12f : 0); return V2(L[c] * q + j, R[c] * q + j);
@@ -78,7 +78,7 @@ static void earBack(const X3& S, float x, float y, float z, float up) {   // the
 
 // ---------------------------------------------------------------- the back of a brooch
 static void pinBack(const X3& S, float yc, float R) {
-    MB& B = JB.B; const Mat metal = B.t; const int c = JW.strap; const float L = tmax(R * .92f, .78f); const X3 f = { S.x * -1.f, S.y, S.z * -1.f, S.pt(V(0, yc, 0)) }; JB.clasp = f.p; JB.span = tmax(2.4f, L * 3.0f); B.at(f); const bool two = c == PC_TWO; B.box(V(0, 0, -.045f), V(L, two ? .20f : .075f, .032f), .015f); if (two) B.box(V(0, 0, -.06f), V(.12f, .3f, .03f), .015f);
+    MB& B = JB.B; const Mat metal = B.t; const int c = JW.strap; const float L = tmax(R * .92f, JW.style >= BR_DRAGON ? .50f : .78f);   /* hidden behind the stone, where the shape has gaps */ const X3 f = { S.x * -1.f, S.y, S.z * -1.f, S.pt(V(0, yc, 0)) }; JB.clasp = f.p; JB.span = tmax(2.4f, L * 3.0f); B.at(f); const bool two = c == PC_TWO; B.box(V(0, 0, -.045f), V(L, two ? .20f : .075f, .032f), .015f); if (two) B.box(V(0, 0, -.06f), V(.12f, .3f, .03f), .015f);
     if (c == PC_MAGNET) { B.box(V(0, 0, .155f), V(L * .86f, .17f, .035f), .03f); { const NotMetal skip; B.use(mat(V(.42f, .42f, .44f), .16f, 1, K_METAL)); for (int i = -1; i <= 1; i++) { X3 g = { f.x, f.z, f.y * -1.f, f.pt(V(i * L * .52f, 0, 0)) }; B.at(g); B.cyl(.125f, .075f, .225f, 32, .015f); } B.use(metal); } B.at(xid()); return; }
     const float H = .145f; for (int e = two ? -1 : 0; e <= (two ? 1 : 0); e += 2) { const float y = two ? e * .15f : 0, x0 = -L + .06f, x1 = L - .07f;
         for (int k = -1; k <= 1; k += 2) B.box(V(x0, y + k * .070f, .06f), V(.050f, .014f, .115f), .008f); if (c == PC_SAFETY) for (int i = -1; i <= 1; i++) B.torus(V(x0, y + i * .036f, H), V(0, 1, 0), .058f, .018f, 20); else B.rod(V(x0, y - .05f, H), V(x0, y + .05f, H), .042f, .042f, 14); B.rod(V(x0, y - .095f, H), V(x0, y + .095f, H), .020f, .020f, 10);

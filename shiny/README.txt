@@ -98,7 +98,15 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 rings, Cuban links, a diver's watch and so on) that you can change from there. Then the metal, the shape of
                 the band or the kind of piece, width, thickness, whether the width stays even all round, and ring size.
                 Necklaces hang at their true length, from a choker to the navel. Necklaces and bracelets have separate
-                lists of 15 links. Everything that has to close has a list of clasps, and picking one turns the piece round
+                lists of links, 19 and 18. "In the style of" at the bottom redoes whatever piece you have as Art Nouveau,
+                Gothic, punk, Persian or Slavic work; pick the same style again for another variation, and "Surprise me"
+                then stays in that style. What the styles are made of can also be picked piece by piece:
+                  Art Nouveau  bands of whiplash vines, a vine frame round the stone, leafy vine links, a dragonfly brooch
+                  Gothic       bands of window tracery, a frame of pointed arches, a rose window brooch
+                  Punk         spikes and studs, a frame of spikes, safety pins as links and as a brooch
+                  Persian      arabesque bands, a frame of onion arches, a sunburst (shamsa) brooch
+                  Slavic       filigree bands and frames of twisted wire and grains, filigree beads, a firebird brooch
+                With an inlay the openings of the frames, brooches and crowns are filled with enamel or stone. Everything that has to close has a list of clasps, and picking one turns the piece round
                 to show it. "The clasp" at the bottom does the same, "The front" goes back:
                   chains      lobster claw, spring ring, toggle, box with a safety, fold-over, magnetic, barrel screw,
                               S-hook, hook and ring, carabiner, sliding bead (also pendants, waist chains and anklets)
@@ -112,12 +120,13 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 packs them in round, or lays princess cuts and baguettes with small round ones where they no longer fit;
                 the spaced arrangement gives every stone its own rim. An inlay fills the windows of open faces (opal,
                 enamel, turquoise...), and a short message puts one letter on each tooth
-                Crowns and tiaras come in 16 shapes. Tiaras: points, arches, halo of rays, scrolls, lattice, lotus petals,
-                leaves, stars, peacock fans, a row of jewels, hearts. Crowns, which go all the way round: royal with arches
-                and an orb, fleur-de-lis, castle, pointed, gothic. Each takes five ways to share out the heights, any number
+                Crowns and tiaras come in 22 shapes. Tiaras: points, arches, halo of rays, scrolls, lattice, lotus petals,
+                leaves, stars, peacock fans, a row of jewels, hearts, whiplash irises, kokoshnik, briar roses. Crowns, which
+                go all the way round: royal with arches and an orb, fleur-de-lis, castle, pointed, gothic, cathedral, spiked
+                with chains, Persian. Each takes five ways to share out the heights, any number
                 of shapes from 3 up, and sliders for height and wire
   Engrave page  19 surfaces (brushed, bark, dragon scales, basket weave, molten, moon craters, damascus...), your own message
-                outside or hidden inside, 17 patterns, 19 emblems (one is a sigil drawn from the letters of your message),
+                outside or hidden inside, 28 patterns, 27 emblems (one is a sigil drawn from the letters of your message),
                 cut into the metal or left standing, blackened or filled with enamel, gold, stone or glow, seven layouts of
                 inlay, and how deep the texture and the engraving go. It is real depth: it hides and shades itself
   Stones page   what the piece carries (your stone, an engraved plate in 11 shapes, or nothing), claws or bezels, halos, what
@@ -131,7 +140,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 take, and velvet inside a crown in seven colors
   Shapes page   for crowns and tiaras: change single shapes. Click one on the piece, or on the plan seen from above, to pick
                 it; click it again to take it out or put it back (Delete and right click do the same). A shape can also be
-                taller or shorter than the rest, or swapped for one of the other 15. "Left and right alike" changes both
+                taller or shorter than the rest, or swapped for one of the other 21. "Left and right alike" changes both
                 sides together, "Every other out" thins the row, "Undo all changes" brings everything back
   Big, Small, 2nd and 3rd at the top right say which stones the materials shelf changes. The panel weighs the metal and the
   stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
