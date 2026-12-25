@@ -312,6 +312,12 @@ static void holdTest(int w, int h) {
     check(!out && !moved, "the pointer stays on the glass at " + num(w) + " x " + num(h));
 }
 static void modeTests() {
+    // the window of a new start: it fits on the screen, and the whole cabinet fits into it
+    for (auto& s : { POINT{ 1366, 728 }, POINT{ 1280, 984 }, POINT{ 1920, 1040 }, POINT{ 2560, 1400 }, POINT{ 3440, 1400 }, POINT{ 3840, 2120 }, POINT{ 1080, 1880 } }) {
+        int w, h; startSize(s.x, s.y, true, w, h); CrtMoment f = {}; f.w = (float)w; f.h = (float)h; f.quality = 3; Rng g(1); const CrtMat m = crtMaterial(f, g); LOGT("on a screen with %d x %d the game starts with %d x %d; the cabinet takes %.0f%% of the width", (int)s.x, (int)s.y, w, h, m.cab[0] / m.qual[2] * 100);
+        check(w <= s.x - 20 && h <= s.y - 50 && h > 500, "the first window fits on the screen"); check(m.cab[3] == 1 && m.cab[0] > TUBE_ASP + .459f && m.cab[0] < m.qual[2] - .01f, "the whole cabinet is in the first window");
+        if (s.x == 1920) { const Px o = tv(g_scr, w, h, 30); savePart("first_window", o, w, 0, 0, w, h, 1); }
+    }
     const bool cable = g_crtCable; const int mask = g_crtMask, was = GS.res; static const u32 Z[][2] = { { 1280, 960 }, { 1676, 1257 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } };
     for (float r : { 4.f, 5.8f, 30.f }) { TV.tube_radius = r; for (auto& z : Z) holdTest(z[0], z[1]); holdTest(500, 900); g_crt = false; holdTest(1280, 960); g_crt = true; } TV = TvParams();
     for (int r = 0; r < NMODE; r++) {
