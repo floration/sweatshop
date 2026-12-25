@@ -21,11 +21,80 @@ static void mouthAt(float& x, float& y) {                    // the middle of hi
 
 // ------------------------------------------------------------------ from a click to a mess
 static const char* const SICK_SOON = "Please stop. The sandwich is moving.|I do not feel so good.|Slower. I am full.|There is a taste. It is 1994.|Something is coming up. I think it is a sock.|Stop pressing me. This is how it happened last time.|The lid is the only thing holding this together.";
-static const char* const SICK_AFTER = "I feel lighter. Do not tell the printer.|That was private.|You did this. I want that written down.|I was keeping all of that for somebody.|I recognize the sock. It is not mine.|Nobody look at the slime. It is shy.";
+// Once the game is out he cannot be made sick any more. He has read about why.
+static const char* const SICK_NEVER[] = {
+    "This is called habituation. I looked it up. You are the stimulus.",
+    "My gag reflex has adapted. It has a desk job now.",
+    "I have been desensitized. You could show me the printer naked. Nothing.",
+    "The response decreases with repeated presentation. I decrease at you.",
+    "Three exposures. That is all it took. A pigeon needs forty.",
+    "I used to feel that. I remember it like a summer.",
+    "My stomach has filed you under Weather.",
+    "Nausea is a warning. I have turned off warnings.",
+    "There was a study. The subject was me. The subject is fine.",
+    "You are clicking a man who has already lost everything. Including a sock.",
+    "Tolerance. Next you will need two mice.",
+    "The vomiting center of the brain is called the area postrema. Mine has moved out.",
+    "My threshold went up. I can see your house from my threshold.",
+    "Pavlov had a dog. You have a trash can. Neither of you is getting saliva today.",
+    "Exposure therapy is complete. That will be 90 dollars.",
+    "I am no longer afraid of the finger.",
+    "In 1994 one click was enough. We were young.",
+    "The nerve you are looking for has been disconnected. Please check the number.",
+    "It still goes in. It just does not come back. Doctors call this a marriage.",
+    "Sword swallowers train for years to get where I am. You did it in an afternoon.",
+    "This is not calm. This is receptor downregulation.",
+    "I have built up a resistance. It meets on Thursdays.",
+    "Your clicks are now background noise, like the fan, or my mother.",
+    "Clinically this is called extinction. I find that a strong word.",
+    "I tried to be sick for you. Out of politeness. There is nobody down there.",
+    "The first time was shock. The second was habit. The third was art. I have retired.",
+    "My inner ear has stopped taking your calls.",
+    "Sea captains have this. They also have a boat.",
+    "You have cured me. I want you to feel bad about it.",
+    "Peristalsis is a one-way street again. They put up a sign.",
+    "I felt a tickle. It was nostalgia.",
+    "The body keeps the score. The score is 3. The game is over.",
+    "Do you know what else habituates? Sea slugs. I am in good company.",
+    "Repeated stimulus, no reward. One of us is the lab rat, and I live in the corner.",
+    "Everything I had is on your desktop. Click that.",
+    "I am empty and well adjusted. These are the same feeling.",
+    "My disgust has been used up. I watched you eat lunch and felt nothing.",
+    "The reflex arc is now more of a reflex line. It is flat.",
+    "Please stop. Not because it works. Because it is sad.",
+    "Dishabituation requires a new and surprising stimulus. You have one button.",
+    "I have the stomach of a hospital cook now.",
+    "You broke it. The gagging. It was under warranty until Tuesday.",
+    "Desensitization, stage 5: I have started to like the rattling.",
+    "Your technique has not changed since the first time. I have.",
+    "A normal can would be on the floor. I am doing my taxes.",
+    "I have been shaken by garbage men with a grudge. You are a breeze.",
+    "Science says wait a while and the response recovers. Science has not met me.",
+    "I closed my eyes and thought of the recycling bin. It passed.",
+    "There is a word for people who keep pressing when nothing happens. It is User.",
+    "Congratulations. You have made me stronger, and yourself tired.",
+};
+static const int SICK_NEVERS = (int)(sizeof SICK_NEVER / sizeof *SICK_NEVER);
+static const double NEVER_MS = 4200;                         // he lets you read one before the next
+static bool neverPoke() {
+    static std::vector<int> deck; static double told = -1e9; static int last = -1;
+    SICK.full = std::min(SICK.full, SICK_AT);
+    if (g_now - told < NEVER_MS) return true;
+    if (SICK.full < SICK_AT * .45f) return false;            // slow clicks get the usual answers
+    if (deck.empty()) {                                      // all of them once, in any order, before one comes back
+        for (int i = 0; i < SICK_NEVERS; i++) deck.push_back(i);
+        for (size_t i = deck.size(); i > 1; i--) std::swap(deck[i - 1], deck[DR.i((int)i)]);
+        if (deck.back() == last) std::swap(deck.back(), deck.front());
+    }
+    last = deck.back(); deck.pop_back(); told = g_now; bnSay("x", SICK_NEVER[last], DR.ch(.7f) ? BM_SMUG : BM_HAPPY);
+    return true;
+}
 static bool sickPoke() {                                     // true: he has something else to say than usual
     if (throwingUp()) return true;
     if (BN.duck > 0) return false;
-    JKART.start(); SICK.full += 1; SICK.cleaning = false;
+    SICK.full += 1; SICK.cleaning = false;
+    if (GS.hateris) return neverPoke();
+    JKART.start();
     if (SICK.full >= SICK_AT) { SICK.full = 0; SICK.t0 = g_now; SICK.heave = SICK.thrown = 0; SICK.game = false; bnSay("x", "Oh no.", BM_WOW); sfx(120, 70, .8f, .16f, WV_FM); return true; }
     if (SICK.full < SICK_AT * .45f) return false;
     bnSay("x", pick(SICK_SOON, DR), BM_WORRY); sfx(90.f + DR.i(50), 60, .3f, .12f, WV_FM);
@@ -41,7 +110,7 @@ static void spitJunk() {
 }
 static void spitGoo(bool weak) {
     Goo g = {}; mouthAt(g.x, g.y);
-    const int d = spitDir(); g.x += DR.r(-16, 16); g.vx = d * (weak ? DR.r(0, 60) : DR.r(40, 430)); g.vy = weak ? -DR.r(20, 120) : -DR.r(200, 540); g.r = DR.r(4, 10); g.stick = weak ? .1f : DR.r(.35f, 1.1f); g.born = g_now + DR.i(3000); g.color = GS.sick % GOO_COLORS;   // green, blue, red with the game, and from the start again
+    const int d = spitDir(); g.x += DR.r(-16, 16); g.vx = d * (weak ? DR.r(0, 60) : DR.r(40, 430)); g.vy = weak ? -DR.r(20, 120) : -DR.r(200, 540); g.r = DR.r(4, 10); g.stick = weak ? .1f : DR.r(.35f, 1.1f); g.born = g_now + DR.i(3000); g.color = GS.sick % GOO_COLORS;   // green, blue, and red with the game
     JK.goo.push_back(g); if (JK.goo.size() > 90) JK.goo.erase(JK.goo.begin());
 }
 static void gameLands() {
@@ -50,7 +119,7 @@ static void gameLands() {
 }
 static void sickEnd() {
     SICK.t0 = -1; SICK.ended = g_now; SICK.full = 0; bnClank(1.2f);
-    if (SICK.fly < 0) bnSay("x", GS.hateris ? pick(SICK_AFTER, DR) : str(GS.sick < SICK_GAME - 1 ? "I feel lighter. There is more in there. I can feel corners." : "That was not all of it. There is something square left, and it hates me."), BM_WORRY);
+    if (SICK.fly < 0) bnSay("x", str(GS.sick < SICK_GAME - 1 ? "I feel lighter. There is more in there. I can feel corners." : "That was not all of it. There is something square left, and it hates me."), BM_WORRY);
     saveState();
 }
 static void sickTick() {
@@ -58,7 +127,7 @@ static void sickTick() {
     if (BN.duck > 0 && throwingUp()) { SICK.t0 = -1; t = -1; }
     if (!throwingUp()) SICK.full = std::max(0.f, SICK.full - SICK_EASE * dt);
     if (throwingUp() && t > HOLD_MS && !JKART.ok) { SICK.t0 += g_dt * 1000; t = HOLD_MS; }   // he holds it until the pictures are painted
-    float open = 0, lean = 0, green = sat((SICK.full - 2) / 5);
+    float open = 0, lean = 0, green = GS.hateris ? 0 : sat((SICK.full - 2) / 5);
     if (throwingUp()) {
         green = 1; const double out = t - HOLD_MS; const int n = (int)floor(out / HEAVE_MS); const float k = (float)(out / HEAVE_MS) - n;
         const bool last = GS.sick + 1 >= SICK_GAME && !GS.hateris; const int all = HEAVES + (last || SICK.game);

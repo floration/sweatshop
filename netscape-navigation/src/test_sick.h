@@ -1,5 +1,6 @@
 // test_sick.h - part of the self test: Binny is clicked until he throws up, three times, and Hateris is played by a bot
 #pragma once
+#include <set>
 
 // The computer starts in the size that was saved, so nobody has moved him yet: he must be on the screen in all of them
 static void cornerTest() {
@@ -58,8 +59,19 @@ static void sickTest() {
     check(BN.say >= 0 && !BN.opt.empty() && BN.opt[0].act == "hateris", "he offers the game");
     g_timing = true; { double sum = 0; for (int i = 0; i < 60; i++) { const double a = nowMs(); T_ += 8; desktop(T_); sum += nowMs() - a; } LOGT("painting the mess %.2f ms", sum / 60); check(sum / 60 < 6, "slow: the mess"); } g_timing = false; Sleep(60);
     away(); frames(400); shot("sick_cleaning"); frames(900); check(JK.v.empty() && JK.goo.empty(), "in the end he puts everything back: " + num((int)JK.v.size()) + " and " + num((int)JK.goo.size()) + " left");
+    {   // now that the game is out nothing makes him sick, and he has something to say about it
+        std::set<str> said, known(SICK_NEVER, SICK_NEVER + SICK_NEVERS); int other = 0; float most = 0;
+        for (int i = 0; i < 5000 && (int)said.size() < SICK_NEVERS; i++) {
+            click(3); if (throwingUp()) break; most = std::max(most, SICK.green);
+            if (known.count(BN.text)) { if (said.insert(BN.text).second && said.size() == 1) { away(); frames(130); shot("sick_never"); crop("sick_never_big", SW - 280, SH - 250, 280, 230, 2); SICK.full = SICK_AT; } } else if (!said.empty()) other++;
+        }
+        LOGT("he said %d of %d lines about not being sick, and something else %d times", (int)said.size(), SICK_NEVERS, other);
+        check(!throwingUp() && JK.v.empty() && GS.sick == 3 && most < .05f, "he cannot be made sick again"); check((int)known.size() == SICK_NEVERS && (int)said.size() == SICK_NEVERS && !other, "every line comes up");
+        away(); str longest; for (auto& s : known) if (s.size() > longest.size()) longest = s;
+        const int r = GS.res; GS.res = 0; frames(3); bnSay("x", longest, BM_SMUG); frames(150); shot("sick_never_640"); GS.res = r; bnQuiet(); frames(3); SICK.full = 0;
+    }
     // on the smallest desktop, and from the left side
-    const int was = GS.res; GS.res = 0; frames(3); BN.x = 70; frames(3); GS.sick = 0;
+    const int was = GS.res; GS.res = 0; frames(3); BN.x = 70; frames(3); GS.sick = GS.hateris = 0;
     for (int i = 0; i < 40 && !throwingUp(); i++) click(3);
     IN_.mx = 420; IN_.my = 200; frames(75); shot("sick_640_left"); while (throwingUp()) frames(1); frames(60); GS.res = was; frames(3); BN.x = homeX; BN.y = homeY; JK.v.clear(); JK.goo.clear(); GS.hateris = 1; GS.sick = 3; bnQuiet(); frames(2);
 }

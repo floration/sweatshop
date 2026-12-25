@@ -51,7 +51,7 @@ CONTROLS
   Binny gets sick when he is clicked fast for a few seconds. What comes out can be
   kicked around with a fast mouse. After a while he puts it back; a right-click on him
   makes him do it at once. The slime is green, then blue, then red. With the red,
-  Hateris comes out too and stays.
+  Hateris comes out too and stays. After that he is used to it and only talks.
 
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
