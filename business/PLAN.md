@@ -117,6 +117,38 @@ Two more things:
   write, record, select and arrange yourselves are protected better. So put real human work into each release,
   keep a record of it, and treat the name and brand as valuable.
 
+## Current idea: test first, company later
+
+usbTypeF pays the Claude bill, so usbTypeF sells the first games under their own name in Texas. Needs usbTypeF's
+yes. Move to the Texas corporation when a game brings in about $3,000 to 5,000 a year, or a buyer or publisher calls.
+
+### "Oops" checklist (general knowledge, confirm the tax ones)
+
+**Before the first sale**
+- [ ] One US CPA call. Main question: does our setup count as a partnership? Two people building and sharing
+      profit can be one without signing anything. That means its own yearly return, late penalties per partner per
+      month, and US tax filings for goochie.
+- [ ] Written agreement worded with that in mind: no profit sharing during the test, what happens to the rights,
+      and what each gets when a company starts. A loose "we split 50/50" note could itself point to a partnership.
+- [ ] Ask the CPA how to show this is a business and not a hobby. Hobby costs can't be deducted, so sales would be
+      taxed without subtracting tokens. usbTypeF also owes about 15% self-employment tax on profit.
+- [ ] goochie: check the day job contract for side work and ownership clauses.
+- [ ] Repo private, or paid games moved out of it.
+- [ ] License saved for every font, sound, model and picture in the game being sold.
+- [ ] Name searched on Steam, USPTO and EUIPO.
+- [ ] Honest AI answers on the store forms.
+- [ ] itch set to "Collected by itch.io", so itch handles VAT.
+- [ ] Separate bank account. Invoices saved.
+- [ ] Both have a copy of the source, and a plan for store logins if one person disappears.
+
+**Stop and ask before**
+- paying goochie anything, or goochie paying for things
+- signing with a publisher, buyer or investor
+- hiring or paying a freelancer (get the rights in writing)
+- selling directly on our own site
+- using a real brand, person or someone else's characters
+- either of you moving country
+
 ## Launch plan
 
 1. **Pick one game.** My pick is BREAK IT: the pitch is obvious in a five-second clip. HEARTWOOD is second.
