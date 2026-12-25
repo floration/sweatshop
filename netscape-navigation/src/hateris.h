@@ -1,6 +1,7 @@
 // hateris.h - Hateris. The game with the falling pieces, except that somebody who hates you made the pieces.
 // Each one is rolled at random in a field of 4 x 4 and must have a gap in it, or it is thrown away and rolled again.
 #pragma once
+#include "hatead.h"
 
 static const char* const DUMB_NAMES = "The Regret|Gary|Left Gary|Wet Corner|The Landlord|Two Chairs|Bad Tooth|Stairs (broken)|Cousin of L|Not a T|The Divorce|Half a Table|Tuesday|A Comb|Soup|The Fence|Dial-up|Ex-square|Gravel|Debbie|Some Holes|My Knee|The Parking Lot|Almost|Two Friends (fighting)|Cheese|The Committee|A Mistake|Hotel Balcony|S, but worse|Uncle|Loose Change|The Reason|Dental Plan|Yes and No|This Again";
 struct Dumb {
@@ -43,7 +44,8 @@ struct HatePit {   // the rules, without a window
 struct HaterisWin : Win {
     enum { READY, PLAY, FLASH, OVER };
     const int C = SH >= 600 ? 24 : 19;                       // the size of a cell
-    HatePit pit; int st = READY; bool paused = false, best = false, hard = false, turnHeld = false, sideHeld[2] = {}; float fall = 0, tst = 0, side[2] = {}; str note = "They do not fit. Nobody said they fit.";
+    HatePit pit; int st = READY; bool paused = false, best = false, hard = false, turnHeld = false, sideHeld[2] = {}; float fall = 0, tst = 0, side[2] = {}; str note = "You liked the old recipe. We changed it. You are welcome.";
+    const HateAd ad{ HatePit::BW * C, HatePit::BH * C };
     HaterisWin() { title = "Hateris"; icon = "hateris"; w = HatePit::BW * C + 174; h = HatePit::BH * C + 64; }
     ~HaterisWin() { memset(HELD, 0, sizeof HELD); }
     void fresh() { pit.start(DR); st = PLAY; paused = best = false; fall = tst = 0; hard = HELD[VK_DOWN] || HELD['S']; note = "This one is called " + pit.cur.name + "."; GS.hatePlays++; }
@@ -100,7 +102,7 @@ struct HaterisWin : Win {
             for (int y = 0; y < HatePit::BH; y++) for (int x = 0; x < HatePit::BW; x++) { const int v = pit.cell[y][x]; if (!v) continue; const bool done = st == FLASH && std::find(pit.full.begin(), pit.full.end(), y) != pit.full.end(); if (done && fmodf(tst, .12f) < .06f) fillB(X + x * C, Y + y * C, C, C, 0xFFFFFF); else block(X + x * C, Y + y * C, C, y >= gray ? 7 : v - 1); }
             if (st == PLAY && !blind) { const int g = pit.landing(); for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.cur.on(x, y)) { const int a = X + (pit.px + x) * C, b = Y + (g + y) * C; for (int i = 0; i < C - 1; i += 2) { dot1(a + i, b, ID); dot1(a + i, b + C - 2, ID); dot1(a, b + i, ID); dot1(a + C - 2, b + i, ID); } } }
             if (st == PLAY) for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.cur.on(x, y)) block(X + (pit.px + x) * C, Y + (pit.py + y) * C, C, pit.cur.c);
-            if (st == READY) box(X, Y, { "Hateris", "", "Every piece is wrong.", "", "Press Enter" });
+            if (st == READY) ad.draw(X, Y, g_now);
             else if (st == OVER && tst > .8f) box(X, Y, { "It is full", "", num(pit.score) + (best ? " points. A record!" : " points"), pit.lines ? num(pit.lines) + (pit.lines == 1 ? " row. One." : " rows, somehow") : str("0 rows. Normal."), "", "Enter: again" });
             else if (paused) box(X, Y, { "Paused", "", "They are still like that." }); else if (!act && st == PLAY) ditherB(X, Y, W, H, 0);
         }

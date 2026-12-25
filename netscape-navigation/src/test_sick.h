@@ -86,7 +86,7 @@ static void haterisTest() {
     LOGT("Hateris: a careful bot fills %.1f rows with %.0f pieces a game, and at least one in %d of %d games", rows / (double)N, pieces / (double)N, some, N);
     check(some > N / 2, "a row is possible");    GS.hateris = 1; IN_.mx = 5; IN_.my = 500; for (auto& i : icons()) if (!strcmp(i.s, "Hateris")) i.f(); frames(3);
     HaterisWin* w = findW<HaterisWin>(); check(w != nullptr, "Hateris opens"); if (!w) return;
-    shot("hateris_title"); key(VK_RETURN); frames(2); check(w->st == HaterisWin::PLAY, "Enter starts it");
+    shot("hateris_title"); for (int i = 1; i <= 3; i++) { frames(80); crop(("hateris_ad_" + num(i)).c_str(), w->x, w->y, w->w, w->h, 2); } key(VK_RETURN); frames(2); check(w->st == HaterisWin::PLAY, "Enter starts it");
     const int x0 = w->pit.px; key(VK_LEFT); frames(1); check(w->pit.px == x0 - 1, "left"); key(VK_RIGHT); key(VK_RIGHT); frames(1); check(w->pit.px == x0 + 1, "right, twice"); const u16 m = w->pit.cur.m; key(VK_UP); frames(1); check(w->pit.cur.m != m, "up turns");
     key('P'); frames(1); const int y0 = w->pit.py; frames(60); check(w->pit.py == y0, "a pause is a pause"); shot("hateris_pause"); key('P'); frames(1); key(VK_SPACE); frames(1); check(w->pit.pieces == 2, "Space drops it");
     for (int i = 0; i < 9 && w->st == HaterisWin::PLAY; i++) { HatePit& p = w->pit; const Dumb nx = p.next; hateBot(p); if (p.over) break; w->piece(); (void)nx; } frames(12); shot("hateris_play"); crop("hateris_big", w->x, w->y, w->w, w->h, 2);
@@ -94,5 +94,5 @@ static void haterisTest() {
     for (int x = 0; x < HatePit::BW; x++) w->pit.cell[HatePit::BH - 1][x] = (u8)(1 + x % 7); w->pit.score = w->pit.lines = 0; key(VK_SPACE); frames(2); check(w->st == HaterisWin::FLASH, "a full row flashes"); shot("hateris_row"); frames(20); check(w->pit.lines == 1 && w->pit.score == 100, "and is gone");
     int cap = 0; while (w->st != HaterisWin::OVER && cap++ < 400) { if (w->st == HaterisWin::PLAY) key(VK_SPACE); frames(1); } frames(45); check(w->st == HaterisWin::OVER && GS.hateTop >= 100, "it ends, and the best score is kept"); shot("hateris_over");
     key(VK_RETURN); frames(1); check(w->st == HaterisWin::PLAY && !w->pit.score, "again"); w->dead = true; bnQuiet(); frames(2);
-    const int was = GS.res; GS.res = 0; frames(3); w = showW<HaterisWin>(); frames(3); check(SW == 640 && w->x >= 0 && w->y >= 0 && w->y + w->h <= SH - BAR, "Hateris fits on the smallest desktop"); w->fresh(); frames(20); shot("hateris_640"); w->dead = true; frames(2); GS.res = was; frames(3);
+    const int was = GS.res; GS.res = 0; frames(3); w = showW<HaterisWin>(); frames(3); check(SW == 640 && w->x >= 0 && w->y >= 0 && w->y + w->h <= SH - BAR, "Hateris fits on the smallest desktop"); shot("hateris_title_640"); crop("hateris_ad_640", w->x, w->y, w->w, w->h, 2); w->fresh(); frames(20); shot("hateris_640"); w->dead = true; frames(2); GS.res = was; frames(3);
 }
