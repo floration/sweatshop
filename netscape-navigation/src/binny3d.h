@@ -6,7 +6,7 @@
 enum { M3_STEEL, M3_INSIDE, M3_EYE, M3_LID, M3_BROW };
 enum { P3_BODY, P3_TOP, P3_EYEL, P3_EYER };
 struct B3Mesh { int part, mat; std::vector<Bv> p, n, wp, wn; std::vector<int> t; };
-struct B3Pose { float top = 0, open = 1, gx = 0, gy = 0, yaw = 0, lean = 0, sq = 1, hop = 0, ly = 0, lt = 0, lc = 0, ry = 0, rt = 0, rc = 0, duck = 0, dx = 0; };
+struct B3Pose { float top = 0, open = 1, gx = 0, gy = 0, yaw = 0, lean = 0, sq = 1, hop = 0, ly = 0, lt = 0, lc = 0, ry = 0, rt = 0, rc = 0, duck = 0, dx = 0, sick = 0; };
 static const int B3W = 190, B3H = 216, B3OX = 95, B3OY = 138, B3S = 200; static const float B3K = 47;
 static std::vector<B3Mesh> B3M; static size_t g_b3fixed = 0; static u32 B3C[B3W * B3H]; static u8 B3A[B3W * B3H]; static float B3Z[B3W * B3H], B3L[B3S * B3S];
 static Bv b3sub(Bv a, Bv b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; } static float b3dot(Bv a, Bv b) { return a.x * b.x + a.y * b.y + a.z * b.z; } static Bv b3cross(Bv a, Bv b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
@@ -54,6 +54,10 @@ static void b3render(const B3Pose& P) {
             case M3_INSIDE: { float k = m.part == P3_TOP ? .30f : .06f + .34f * sat((w.y - .35f) / .8f); col = steel(k * (.5f + .7f * env(r)), 16); break; }
             case M3_BROW: { float k = floorf(sat(.05f + .10f * d + .55f * s) * 7 + .5f) / 7; col = mixu(0x040406, 0xC8D0DC, k); break; }
             default: { float k = floorf(sat(.30f + (sh ? 0 : .85f * d)) * 9 + .5f) / 9; col = mixu(0x66708C, 0xFFFFFF, k); float gz = P.gx, gh = P.gy, u = (o.x - gz) / .43f, v = (o.y - gh) / .40f; if (o.z > 0) { if (u * u + v * v < 1) col = u * .5f - v > .62f ? 0x30384C : 0x05060A; u = (o.x - gz + .17f) / .15f; v = (o.y - gh - .16f) / .12f; if (u * u + v * v < 1) col = 0xFFFFFF; } } }
+            if (P.sick > 0 && (m.mat == M3_STEEL || m.mat == M3_LID)) {   // green in the face
+                const u32 l = (col >> 16 & 255) * 3 + (col >> 8 & 255) * 5 + (col & 255) * 2, g = l / 10;
+                col = mixu(col, g * 150 / 255 << 16 | std::min(255u, g * 235 / 255 + 8) << 8 | g * 88 / 255, P.sick * (m.mat == M3_LID ? .95f : .62f));
+            }
             B3C[at_] = col; }); }
 }
 static void b3draw(int X, int Y, const B3Pose& want, double now) {   // a new picture 12 times a second, and only if something moved. It takes 7 ms, so a thread draws it and the mouse never waits for Binny

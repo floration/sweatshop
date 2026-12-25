@@ -44,6 +44,13 @@ CONTROLS
   Plomp Season     click shoots a gumball, right-click, Space or R reloads. The
                    edges of the picture, arrows or A and D look around. 80 seconds.
                    Far away is worth more. Some of the scenery can be shot too
+  Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
+                   starts again. Every piece has a gap in it. It is not on the desktop
+                   at first: Binny has eaten it
+
+  Binny gets sick when he is clicked fast for a few seconds. What comes out can be
+  kicked around with a fast mouse. After a while he puts it back; a right-click on him
+  makes him do it at once. The third time, Hateris comes out too and stays.
 
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
@@ -84,7 +91,7 @@ BUILDING
   cases (dark, bright, colorful, contrasty, fast, odd windows), with settings only its
   sliders (every one at both ends), with modes only the three sizes of the desktop (what
   fits, where lines and colors sit, whether the pointer can leave), with power only the
-  power button, with look only the icons.
+  power button, with look only the icons, with sick only Binny's stomach and Hateris.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
@@ -153,6 +160,9 @@ WHERE THINGS ARE
   src\mine.h       Minefinder, one mine and one click
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
   src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery
+  src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
+  src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
+  src\trash.h      what comes out: the 3D models of the trash, the slime, how it falls
   src\boot.h       the boot screen: a 3D door on a cloud, painted while the BIOS counts
   src\icons98.h    the icons: 32 x 32 (and 16 x 16) dots in the 16 VGA colors, with
                    checkerboard shades. A new icon is one row in SET98
