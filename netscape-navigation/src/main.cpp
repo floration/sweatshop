@@ -1,0 +1,43 @@
+// NETSCAPE NAVIGATION - a 1997 computer with the whole internet behind it
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <windowsx.h>
+#include <atomic>
+#include <cstdarg>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include "gfx.h"
+#include "vk.h"
+#include "test.h"
+
+static HWND g_hwnd; static int g_mx = -1, g_my = -1; static bool g_full = false; static RECT g_rc; static bool g_min = false;
+static void fullscreen() { static LONG st = 0; g_full = !g_full; if (g_full) { GetWindowRect(g_hwnd, &g_rc); st = GetWindowLongW(g_hwnd, GWL_STYLE); MONITORINFO mi = { sizeof mi }; GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi); SetWindowLongW(g_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED); } else { SetWindowLongW(g_hwnd, GWL_STYLE, st); SetWindowPos(g_hwnd, 0, g_rc.left, g_rc.top, g_rc.right - g_rc.left, g_rc.bottom - g_rc.top, SWP_FRAMECHANGED | SWP_NOZORDER); } }
+static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+    case WM_DESTROY: g_exit = true; return 0; case WM_CLOSE: g_exit = true; return 0; case WM_SIZE: V.dirty = true; g_min = w == SIZE_MINIMIZED; return 0; case WM_ERASEBKGND: return 1;
+    case WM_MOUSEMOVE: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); return 0; case WM_LBUTTONDBLCLK: IN_.dbl = true; [[fallthrough]]; case WM_LBUTTONDOWN: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); IN_.press = IN_.down = true; SetCapture(h); return 0; case WM_LBUTTONUP: IN_.down = false; IN_.rel = true; ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); IN_.rpress = true; return 0; case WM_MOUSEWHEEL: { static int acc = 0; acc += GET_WHEEL_DELTA_WPARAM(w); IN_.wheel += acc / WHEEL_DELTA; acc %= WHEEL_DELTA; return 0; }
+    case WM_KEYDOWN: if (w == VK_F11) { if (!(l & (1 << 30))) fullscreen(); return 0; } if (w < 256) { bool rep = (l & (1 << 30)) != 0; HELD[w] = true; if (!(rep && w == VK_SPACE)) IN_.keys.push_back((int)w); } return 0; case WM_SYSKEYDOWN: if (w == VK_RETURN) { fullscreen(); return 0; } break; case WM_KEYUP: if (w < 256) HELD[w] = false; return 0; case WM_CHAR: if ((w >= 32 && w < 127) || w == 8) IN_.ch += (char)w; return 0;
+    case WM_KILLFOCUS: memset(HELD, 0, sizeof HELD); IN_.down = false; return 0; case WM_CAPTURECHANGED: return 0;
+    case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(LoadCursor(0, g_cursor == 1 ? IDC_HAND : g_cursor == 2 ? IDC_IBEAM : g_cursor == 3 ? IDC_WAIT : IDC_ARROW)); return TRUE; } break;
+    } return DefWindowProcW(h, m, w, l);
+}
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); wchar_t ex[1024]; GetModuleFileNameW(0, ex, 1024); g_dir = ex; g_dir = g_dir.substr(0, g_dir.find_last_of(L'\\')); bool test = strstr(cmd, "--test") != nullptr; g_quiet = test; loadFonts(test ? L"obj\\nofonts" : g_dir + L"\\fonts"); initTrends(); bnStart(); audioInit(); if (test) { int r = runTest(hi); ExitProcess(r); }
+    loadState(); LARGE_INTEGER q; QueryPerformanceCounter(&q); DR = Rng((u64)q.QuadPart ^ (u64)time(0) << 20); POOL.start(clampv((int)std::thread::hardware_concurrency() / 2, 2, 8));
+    WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"netnav"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); float k = std::min(1.f, std::min((wa.right - wa.left) / 1340.f, (wa.bottom - wa.top) / 1030.f)); if ((wa.bottom - wa.top) > 1500) k = 1.4f; RECT r = { 0, 0, (LONG)(1280 * k), (LONG)(960 * k) }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
+    g_hwnd = CreateWindowW(L"netnav", L"NETSCAPE NAVIGATION", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + std::max(0, (int)(wa.bottom - wa.top - wh) / 2), ww, wh, 0, 0, hi, 0); vkrInit(hi, g_hwnd); ShowWindow(g_hwnd, SW_SHOW); g_boot = g_now = nowMs(); double t0 = nowMs(); helperEvent("start", "");
+    while (!g_exit) {
+        MSG m; while (PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } if (g_exit) break; RECT c; GetClientRect(g_hwnd, &c); int x = g_mx, y = g_my; if (c.right > 0 && c.bottom > 0) toPic((float)c.right, (float)c.bottom, x, y); IN_.mx = clampv(x, 0, SW - 1); IN_.my = clampv(y, 0, SH - 1); int oc = g_cursor; desktop(nowMs()); if (oc != g_cursor) { POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
+        g_time = (float)((nowMs() - t0) / 1000); g_on = std::min(1.f, g_time / .8f); if (g_min) { Sleep(30); continue; } double f0 = nowMs(); vkrFrame(g_scr.data()); if (nowMs() - f0 < 2) Sleep(4);
+    }
+    saveState(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
+}

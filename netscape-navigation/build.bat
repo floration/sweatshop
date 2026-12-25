@@ -1,0 +1,76 @@
+@echo off
+rem Builds netnav.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
+setlocal
+cd /d "%~dp0"
+if not exist obj mkdir obj
+if not exist src\spv mkdir src\spv
+if not exist src\geo mkdir src\geo
+if not exist assets\fonts mkdir assets\fonts
+if not exist vkheaders\vulkan\vulkan_core.h if exist ..\beamr\vkheaders xcopy /e /i /q /y ..\beamr\vkheaders vkheaders >nul
+if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
+rem The picture generator is ggeocities. A copy is kept in src\geo so this folder builds on its own; delete src\geo to take the newest one.
+for %%f in (base bgs2 clip clip2 clip3 draw fills2 gen gif kinds2 motifs renders sig sigdata solid solids2 styles styles2 styles3) do if not exist src\geo\%%f.h copy /y ..\ggeocities\src\%%f.h src\geo\%%f.h >nul
+if not exist src\geo\gen.h (echo BUILD FAILED: src\geo is missing & exit /b 1)
+rem Its lettering fonts. WantedPoster and Postmark (580 KB) are left out to keep the exe small.
+set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround VelvetRope SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit NameTile FlatBit PotatoStamp CutPaper TornPaper HighNoon DearFriend CrossStitch Thornbush VarsityBlock Lollipop KowloonRain Blueprint PokerChip GrandLobby Kingsmark"
+for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" copy /y "..\ggeocities\assets\fonts\%%f.ttf" "assets\fonts\%%f.ttf" >nul
+break > obj\fonts.rc
+for %%f in (%FONTS%) do echo %%f RCDATA "assets/fonts/%%f.ttf">> obj\fonts.rc
+for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
+set "GLSLC="
+if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
+if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
+if not defined GLSLC goto compiler
+echo Compiling shaders
+for %%f in (shaders\*.vert shaders\*.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+)
+:compiler
+where cl >nul 2>nul && goto msvc
+set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+if not exist "%VSI%\vswhere.exe" goto gcc
+set "VS="
+for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if not defined VS goto gcc
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+where cl >nul 2>nul || goto gcc
+:msvc
+echo Building with Visual C++
+call :unlock netnav.exe
+rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
+cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fenetnav.exe src\main.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib
+goto done
+:gcc
+where g++ >nul 2>nul || goto none
+echo Building with g++
+call :unlock netnav.exe
+windres -I . obj\fonts.rc -O coff -o obj\fonts.res || goto done
+g++ -std=c++17 -O2 -static -mwindows -Isrc -Ivkheaders -o netnav.exe src/main.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm
+goto done
+:unlock
+rem a running copy keeps its exe locked, but Windows still lets it be renamed
+if not exist "%~1" exit /b 0
+del /q "%~1" >nul 2>nul
+if exist "%~1" move /y "%~1" "obj\%~n1.running%RANDOM%.exe" >nul 2>nul
+exit /b 0
+:shaderfail
+echo BUILD FAILED: shader did not compile
+exit /b 1
+:none
+echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
+exit /b 1
+:done
+if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+if not exist netnav.exe (echo BUILD FAILED: no netnav.exe & exit /b 1)
+rem Developer self test: only when obj\autotest exists (obj\ is never committed). No window, no sound; pictures and a log go to test_results\.
+if not exist obj\autotest goto ship
+start "" /wait /low netnav.exe --test
+if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
+if exist test_results\test.log type test_results\test.log
+:ship
+call :unlock netnav_prebuilt.exe
+copy /y netnav.exe netnav_prebuilt.exe >nul || (echo BUILD FAILED: could not copy netnav_prebuilt.exe & exit /b 1)
+for %%s in (netnav_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
+echo BUILD OK
+exit /b 0

@@ -1,0 +1,57 @@
+NETSCAPE NAVIGATION
+===================
+It is 1997. You have a new computer with GGsoft DoorWays 97 on it, a modem, and a
+trash can named Binny who wants to help. Go look at the internet.
+
+Run netnav_prebuilt.exe. Nothing to install. Needs a graphics driver with Vulkan 1.3.
+
+
+THE INTERNET
+  Any address works. Type one and somebody has already made that page: the same
+  address always gives the same page. Every picture is a real gif, rolled by the
+  generator from ../ggeocities to fit what the page is about.
+  There are home pages, shops, clubs, museums, diaries, webrings, a search engine,
+  forums, an auction house, quizzes, chat rooms, mail, pop-ups and shareware.
+  Every game has level 1. The rest is in the mail.
+
+  Somewhere out there is the last page of the internet. Read STARLA.TXT.
+
+
+CONTROLS
+  Mouse            everything. Double-click icons, drag windows by their title
+  Right-click      a picture: keep it, save it as a real .gif, use it as wallpaper
+                   the desktop or Binny: more things
+  Wheel            scroll
+  Enter            go to the address, send, post, order
+  Backspace        one page back
+  F5               reload
+  F11, Alt+Enter   full screen
+  In games         arrows or WASD, and Space
+
+  Pictures you keep go on your own home page. Build it in the Page Maker; visitors
+  come by themselves and sign the guestbook.
+  The Control Panel has the line speed, volume, music, monitor and wallpaper.
+
+
+FILES IT MAKES (next to the exe)
+  netnav.sav       everything you kept. Delete it to get a new computer
+  gifs\            pictures you saved
+
+
+BUILDING
+  build.bat        needs the Visual Studio Build Tools (C++), or g++. It builds
+                   netnav.exe and copies it to netnav_prebuilt.exe. The Vulkan SDK
+                   is only needed to change the shaders.
+  Self test: make an empty file obj\autotest and build. It reads 1500 pages, wins
+  the games with a bot, and leaves pictures in test_results\. No window, no sound.
+
+
+WHERE THINGS ARE
+  src\words.h      everything the internet says. Add a row and it shows up on pages,
+                   in forums, chat, mail and search
+  src\site.h       turns an address into a page; the special places are in here
+  src\games.h      the six shareware engines
+  src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
+  src\binny.h      Binny: his looks, moods and advice (BN_TIPS is a plain list)
+  src\geo\         a copy of the ggeocities gif generator
+  src\font_dialtone.h  Dialtone, the interface font, drawn for this game
