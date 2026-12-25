@@ -47,7 +47,46 @@ static void walkWeb() {   // read the web without looking at the pictures
     check(!wrong && pics > 2000, num(wrong) + " of " + num(pics) + " linked pictures do not match their site");
     LOGT("read %d pages with %d links, %d dead, in %.1f s; %d linked pictures, %d wrong", n, (int)nl, dead, (nowMs() - t0) / 1000, pics, wrong);
 }
+// The letters under the blogs belong to their post, and a guest may only write about what really is on the site
+static void lettersAndGuests() {
+    int letters = 0, answers = 0;
+    std::map<str, int> said;
+    for (auto& w : webSites()) if (!w.ad) {
+        check(guestLines(w.url).size() >= 6, "guests of " + w.url);
+        for (auto& p : w.posts) {
+            check(p.letters.size() >= 6 && !p.letters[0].answer, w.url + ": letters under " + p.title);
+            for (auto& l : p.letters) { letters++; answers += l.answer; check(!l.who.empty() && !l.t.empty(), w.url + ": an empty letter"); if (l.t.size() > 25) check(!said[l.t]++, "said twice: " + l.t); }
+        }
+    }
+    // one answer for each row of the list it belongs to
+    auto rows = [](const char* section, const char* list) { const size_t a = guestLines(section).size(), b = split(list, '|').size(); check(a == b, str("guestbooks.txt: ") + section + " has " + num((int)a) + " lines for " + num((int)b) + " rows"); };
+    for (auto& t : TOPICS) rows(t.name, t.facts);
+    rows("about", ABOUT); rows("diary", DIARY); rows("poems", POEMS); rows("gallery", CAPTIONS); rows("shop", PRODUCTS); rows("top", TOP_THINGS); rows("rules", CLUB_RULES); rows("museum", MUSEUM_FIGS); rows("opening", OPENINGS);
+    for (const char* k : { "meeting", "construction", "research", "files", "background", "music", "counter", "button", "ring", "job", "place", "anything", "home.compuswerve.net/~starla97" }) check(guestLines(k).size() >= 2, str("guestbooks.txt: ") + k);
+
+    auto bare = [](const str& s) { str o; for (char c : lower(s)) if (c > ' ') o += c; return o; };
+    int sites = 0, guests = 0, quoting = 0, idle = 0, lost = 0;
+    std::vector<str> urls;
+    for (int t = 0; t < NTOPIC; t++) for (int i = 0; i < RINGN; i += 3) urls.push_back(lowUrl(t, i));
+    for (auto& w : webSites()) if (!w.ad) urls.push_back(w.url);
+    for (auto& u : urls) {
+        const Site s = siteOf(u); sites++;
+        str t; std::vector<str> L, all;
+        for (const char* k : { "", "/about.html", "/gallery.html", "/diary.html", "/poems.html", "/files.html", "/notes.html" }) { allText(makeDoc(u + k)->b, t, L); forget(); }
+        t = bare(t);
+        const auto v = guestsOf(s); check(v.size() >= 9, "only " + num((int)v.size()) + " guests on " + u);
+        for (auto& g : v) {
+            guests++; idle += g.what.empty(); quoting += g.what.size() > 1;
+            check(!has(g.t, "{"), "a gap in: " + g.t);
+            check(std::find(all.begin(), all.end(), g.t) == all.end(), "twice on " + u + ": " + g.t); all.push_back(g.t);
+            if (g.what.size() > 1 && !has(t, bare(g.what).c_str()) && ++lost < 20) check(false, "not on " + u + ": " + g.what);
+        }
+    }
+    check(!lost, num(lost) + " guests write about things that are not there"); check(idle * 5 <= guests, "most guests write about the site");
+    LOGT("%d letters, %d of them answers. %d guests on %d sites: %d quote something that is there, %d write about the page, %d only say hello", letters, answers, guests, sites, quoting, guests - quoting - idle, idle);
+}
 static void writtenSites() {   // web\*.txt, and what is made of it
+    lettersAndGuests();
     str disk; std::vector<str> files; WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA("web\\*.txt", &fd); if (h != INVALID_HANDLE_VALUE) { do files.push_back(fd.cFileName); while (FindNextFileA(h, &fd)); FindClose(h); } std::sort(files.begin(), files.end());
     for (auto& f : files) if (FILE* q = fopen(("web\\" + f).c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, q)) > 0) disk.append(b, k); fclose(q); disk += "\n"; }
     disk = swapAll(disk, "\r", ""); const str in = webText(); check(in == disk && in.size() > 50000, "the text in the exe is the text in the folder"); for (char c : in) if ((u8)c > 126 || ((u8)c < 32 && c != '\n')) { check(false, "only plain letters in web\\*.txt"); break; }
@@ -63,7 +102,8 @@ static void writtenSites() {   // web\*.txt, and what is made of it
     Rng g(12); int bad = 0; for (int i = 0; i < 400; i++) { str u; PicP p = adPic(g, u, i & 1); bad += !fits(p, u); forget(); } check(!bad, num(bad) + " of 400 ads do not match");
     // the sheet: button, banner, and the name of the place they lead to
     auto d = std::make_shared<Doc>(); d->title = "sheet"; Pg p(d); Rng r(5); p.left().beg(-100, 3); for (int i = 0; i < 24; i++) { const str u = i < 8 ? webPick(r, true).url : i < 14 ? webPick(r, false).url : i < 18 ? str(SPECIALS[r.i(12)].url) : lowUrl(r.i(NTOPIC), r.i(RINGN)); if (i) p.row(); p.cell(100).pic(linkPic(KD_BUTTON, u), u); p.cell(480).pic(linkPic(KD_BANNER, u), u); p.cell(0).t("<b>" + siteOf(u).title + "</b><br><small>" + u + "</small>"); } p.end(); docShot("sheet", d, "buttons and banners", 2200);
-    pageShot("blog", "www.scanlinemonk.net", 2600); pageShot("blog2", "www.crumbtray.com", 2600); pageShot("post", "www.scanlinemonk.net/log/1", 3600); pageShot("post2", "www.thermalpaste.org/log/4", 4600); pageShot("post3", "www.palette256.com/log/4", 4600); pageShot("ad", "www.downloadmoreram.net"); pageShot("ad2", "www.singlegnomes.com"); pageShot("notes", lowUrl(31, 2) + "/notes.html", 2600);
+    pageShot("blog", "www.scanlinemonk.net", 2600); pageShot("blog2", "www.crumbtray.com", 2600); pageShot("post", "www.scanlinemonk.net/log/1", 3600); pageShot("post2", "www.thermalpaste.org/log/4", 4600); pageShot("post3", "www.palette256.com/log/4", 4600); { int n = 0; for (int kind : { SK_HOME, SK_SHOP, SK_CLUB, SK_BUILD }) for (int t = 5; t < NTOPIC; t++) if (siteOf(lowUrl(t, kind)).kind == kind) { pageShot(("guests" + num(n)).c_str(), lowUrl(t, kind) + "/guestbook.html"); pageShot(("guests" + num(n++) + "_home").c_str(), lowUrl(t, kind), 2000); break; } pageShot("guests_blog", "www.humfilter.net/guestbook.html"); }
+    pageShot("ad", "www.downloadmoreram.net"); pageShot("ad2", "www.singlegnomes.com"); pageShot("notes", lowUrl(31, 2) + "/notes.html", 2600);
 }
 static void key(int k) { IN_.keys.push_back(k); if (k == VK_SPACE) IN_.ch += ' '; }
 // every icon, large: test_results\icons.png, icons2.png, icons_small.png. And each one must keep to the 16 colors

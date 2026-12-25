@@ -8,18 +8,37 @@
 //   # heading      | code or drawing, spaces are kept      - bullet      > quote
 //   + a table row ; next cell ; next cell      $ something to order | 9.95
 //   everything else is a paragraph, with <b> <i> <small> and {address|label}
+//
+// letters.txt has what readers write under the posts:
+//   === www.address.com          then   >>> 2   for the letters under post number 2 (the oldest is 1), and in there
+//   name | text                  a letter                > name | text      an answer to the one above it
+// guestbooks.txt has what visitors write into guestbooks, see src\guests.h:
+//   ~~~ section                  one line for each guest. The section is a subject from words.h, an address, or a part of a site
 #pragma once
 #include "pack.h"
 #include "state.h"
 
-struct WebPost { str date, title, mood, body; };
+struct WebLetter { str who, t; bool answer; };
+struct WebPost { str date, title, mood, body; std::vector<WebLetter> letters; };
 struct WebSite { str url, title, b1, b2, line, motifs, trend, topic, owner, words, intro; bool ad = false; u32 col[4] = {}; int cols = 0; std::vector<WebPost> posts; };
 
 static std::vector<str> cells(const str& s, char d) { std::vector<str> o(1); for (char c : s) if (c == d) o.push_back(""); else o.back() += c; return o; }   // like split, but an empty cell counts
 static str webText() { const std::vector<u8> d = packed(L"WEB", L"ZTEXT"); return str(d.begin(), d.end()); }
+static std::map<str, std::vector<str>> g_guestLines;       // filled by webSites
 static const std::vector<WebSite>& webSites() {
     static std::vector<WebSite> v; if (!v.empty()) return v; size_t at = 0;
+    std::vector<str>* guests = nullptr;                    // the section of a guestbook we are in
+    int under = -1;                                        // the post whose letters we are reading
     for (auto& l : split(webText(), '\n')) {
+        if (l.compare(0, 4, "~~~ ") == 0) { guests = &g_guestLines[trim(l.substr(4))]; continue; }
+        if (l.compare(0, 4, "=== ") == 0) guests = nullptr, under = -1;
+        if (guests) { if (!trim(l).empty()) guests->push_back(trim(l)); continue; }
+        if (l.compare(0, 4, ">>> ") == 0) { under = atoi(l.c_str() + 4) - 1; continue; }
+        if (under >= 0) {
+            const bool answer = l.compare(0, 2, "> ") == 0; const size_t bar = l.find(" | ");
+            if (bar != str::npos && at < v.size() && under < (int)v[at].posts.size()) v[at].posts[under].letters.push_back({ trim(l.substr(answer ? 2 : 0, bar - (answer ? 2 : 0))), trim(l.substr(bar + 3)), answer });
+            continue;
+        }
         if (l.compare(0, 4, "=== ") == 0) { const str u = trim(l.substr(4)); for (at = 0; at < v.size() && v[at].url != u; at++) {} if (at == v.size()) { v.push_back({}); v[at].url = u; } continue; }
         if (v.empty()) continue;
         WebSite& s = v[at];
@@ -38,6 +57,7 @@ static const std::vector<WebSite>& webSites() {
     }
     return v;
 }
+static const std::vector<str>& guestLines(const str& section) { static const std::vector<str> none; webSites(); auto it = g_guestLines.find(section); return it == g_guestLines.end() ? none : it->second; }
 static const WebSite* webAt(const str& root) { static std::map<str, const WebSite*> m; if (m.empty()) for (auto& s : webSites()) m[s.url] = &s; auto it = m.find(root); return it == m.end() ? nullptr : it->second; }
 static const WebSite& webPick(Rng& g, bool ad) { std::vector<const WebSite*> c; for (auto& s : webSites()) if (s.ad == ad) c.push_back(&s); return *c[g.i((int)c.size())]; }
 static int wordsIn(const str& s) { int n = 0; bool in = false; for (char c : s) { const bool w = c > ' '; n += w && !in; in = w; } return n; }

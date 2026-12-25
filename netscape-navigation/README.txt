@@ -136,6 +136,11 @@ WHERE THINGS ARE
                    linkPic() makes every picture that leads to another site
   web\*.txt        the blogs and the companies behind the ads, as plain text. Add a
                    site or a post there and build; the format is explained in src\web.h
+  web\letters.txt  the letters under each blog post: they are about that post and answer
+                   each other. A new post needs its own
+  web\guestbooks.txt  what guests write, one line for each thing a site can show
+  src\guests.h     picks the things on a site, for its pages and for its guests, so a
+                   guest only writes about what is really there
   src\web.h        reads those texts and sets their pages
   src\pack.h       unpacks the fonts and texts, which tools\pack.ps1 puts into the exe
   src\games.h      the six shareware engines
