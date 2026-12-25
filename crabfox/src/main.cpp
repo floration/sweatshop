@@ -1251,13 +1251,14 @@ static void runShots() {
                 if (jungleGround(lk)) { for (int k = 0; k < 90; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); G.en.clear(); G.bu.clear(); G.pa.clear(); G.pils.clear(); G.bannerT = 0; G.comms.clear(); G.dodgeRng = 77 + c;
                     int have[2] = { 0, 0 }; for (int i = 0; i < 60 && G.pils.size() < 3; i++) { u32 was = G.dodgeRng; G.addDodge(G.pils.empty() ? 1 : G.pils.size() == 1 ? 3 : 0, 0); int kd = (int)(hashf(G.pils.back().seed, 2, 5) * 2) & 1; if (G.pils.size() < 3 && have[kd]) { G.pils.pop_back(); rnd32(G.dodgeRng); (void)was; continue; } have[kd]++; }
                     for (size_t i = 0; i < G.pils.size(); i++) G.pils[i].p.z = i == 0 ? -19.0f : i == 1 ? -24.0f : -90.0f;
+                    if (lk == 1) for (int i = 0; i < 4000; i++) { bool wet = false; for (const Pillar& q : G.pils) if (lagoonWet(q.p.x, q.p.z - G.scroll, 2.4f)) wet = true; if (!wet) break; G.scroll += 1; }   // set down on dry sand, as in the game
                     F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); char nm[64]; snprintf(nm, sizeof nm, "0z%d_dodge_%s", lk, JUNGLE_LOOK_SLUG[lk]); shot(nm); }
-                startGame(); G.god = true; G.startScripted(&IL); int hits = 0, tight = 0; size_t most = 0; bool pic = !jungleGround(lk); std::vector<u32> seen; G.god = false; G.invuln = 0;
+                startGame(); G.god = true; G.startScripted(&IL); int hits = 0, tight = 0, wetN = 0; size_t most = 0; bool pic = !jungleGround(lk); std::vector<u32> seen; G.god = false; G.invuln = 0;
                 for (int f = 0; f < 60 * 100 && G.phase != PH_OUT && G.phase != PH_LOAD; f++) { Input in = botInput(f / 60.0f, cx, cy); G.hp = 3; G.alive = true; G.update(1 / 60.0f, in); most = tmax(most, G.pils.size());
                     for (const Pillar& q : G.pils) { if (q.hit) { bool old = false; for (u32 s : seen) if (s == q.seed) old = true; if (!old) { seen.push_back(q.seed); hits++; } } }
-                    for (const Pillar& q : G.pils) { int row = 0; for (const Pillar& p : G.pils) if (fabsf(p.p.z - q.p.z) < 12) row++; if (row > 2) tight++; }
+                    for (const Pillar& q : G.pils) { int row = 0; for (const Pillar& p : G.pils) if (fabsf(p.p.z - q.p.z) < 12) row++; if (row > 2) tight++; if (lk == 1 && fabsf(q.p.z) < .4f && lagoonWet(q.p.x, q.p.z - G.scroll, 1.8f)) { wetN += jungleDodgeKind(q.seed); /* only palms mind; a sea stack may */ LOG("DODGE wet: %s at x %.1f, map z %.1f", jungleDodgeKind(q.seed) ? "palms" : "sea stack", q.p.x, q.p.z - G.scroll); } }
                     if (!pic && !G.pils.empty() && G.scriptT > 25 && !G.en.empty() && G.pils[0].p.z > -48 && G.pils[0].p.z < -30) { pic = true; F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); char nm[64]; snprintf(nm, sizeof nm, "0z%d_dodge_%s_play", lk, JUNGLE_LOOK_SLUG[lk]); shot(nm); } }
-                LOG("DODGE %s: look %d, %d to dodge, bot hit %d, rows over two %d, %zu at once, %.0f s%s", IL.name, lk, G.dodgeN, hits, tight, most, G.scriptT, tight || jungleGround(lk) != (G.dodgeN > 0) ? "  <-- WRONG" : ""); }
+                LOG("DODGE %s: look %d, %d to dodge, bot hit %d, rows over two %d, in water %d, %zu at once, %.0f s%s", IL.name, lk, G.dodgeN, hits, tight, wetN, most, G.scriptT, tight || wetN || jungleGround(lk) != (G.dodgeN > 0) ? "  <-- WRONG" : ""); }
             startGame(); G.god = false; }
         {   // goochie: every level on the desert, snow, city, cloud and space islands, loaded as the map loads it, two to a picture
             static LevelDef IL; int held = 0, last = 31;

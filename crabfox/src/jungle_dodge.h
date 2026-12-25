@@ -3,12 +3,13 @@
 #pragma once
 
 static bool jungleGround(int look) { return look == 1 || look == 2 || look == 4 || look == 5 || look == 6; }
+static int jungleDodgeKind(u32 seed) { return (int)(hashf(seed, 2, 5) * 2) & 1; }   // each look has two kinds
 // how tall one stands above the water: shots pass over it
 static float jungleDodgeTop(int look, u32 seed) { float h = hashf(seed, 1, 5); return look == 1 ? 16 + h * 5 : look == 2 ? 26 + h * 5 : look == 4 ? 17 + h * 6 : look == 5 ? 17 + h * 6 : 18 + h * 6; }
 
 // base: its foot. r: how wide it counts as (the shape fills just that at the heights the crab flies). top: how tall
 static void jungleDodge(std::vector<Vtx>& o, std::vector<Vtx>& g, int look, vec3 base, float r, float top, u32 seed, bool brk, float flash, float t, vec3 cam) {
-    size_t s0 = o.size(); int kind = (int)(hashf(seed, 2, 5) * 2) & 1; auto H = [&](int i, int j) { return hashf(seed, i, 100 + j); };
+    size_t s0 = o.size(); int kind = jungleDodgeKind(seed); auto H = [&](int i, int j) { return hashf(seed, i, 100 + j); };
     float dz = clampf((base.z - .5f) / 3.5f, 0, 1); dz = dz * dz * (3 - 2 * dz);   // melts away once it has passed you
     float ga = (1 - dz) * smooth(-RUN_Z_DODGE, -RUN_Z_DODGE + 90, base.z);
     switch (look) {
@@ -54,9 +55,16 @@ static void jungleDodge(std::vector<Vtx>& o, std::vector<Vtx>& g, int look, vec3
             jBush(o, base + V(0, y, 0), .9f, V(.32f, .54f, .24f), seed % 31);
         } break;
     case 5:
-        if (kind) {   // basalt: six-sided columns packed together, broken off at different heights, lava showing between them
-            for (int k = 0; k < 9; k++) { float a = k ? k * PI / 4 + .2f : 0, d = k ? r * .74f : 0, h = top * (k ? .74f + .22f * H(k, 1) : 1); vec3 c = V(.30f, .25f, .25f) * (k & 1 ? .62f + .2f * H(k, 2) : 1.0f + .3f * H(k, 2)); prism(o, base + V(cosf(a) * d, -1, sinf(a) * d), h, r * .40f, 6, .2f + k, c); }
-            for (int k = 0; k < 4; k++) { float x = (k & 1 ? .30f : -.34f) * r, y0 = .5f + k * 3.3f + H(k, 5), y1 = y0 + 1.6f + H(k, 6) * 1.6f; beam(g, base + V(x, y0, r * 1.14f), base + V(x, y1, r * 1.14f), .10f + len(base - cam) * .0018f, V(1, .40f, .07f), .8f * ga, cam); }   // hot seams between them
+        if (kind) {   // goochie: the same jagged black rock as the other one, but forked: two horns with lava welling up between them and running down the front
+            const float fork = top * .56f, tall = H(0, 7) < .5f ? -1.0f : 1.0f; float y = -.8f;
+            for (int i = 0; y < fork && i < 7; i++) { float hh = 2.6f + H(i, 1) * .9f, w = r * (i ? 1.10f : 1.5f); iRock(o, base + V((H(i, 2) - .5f) * .3f, y + hh * .5f, 0), V(w, hh * .9f, w), seed + i * 3, i & 1 ? V(.27f, .22f, .22f) : V(.19f, .16f, .17f), V(.36f, .28f, .26f), .8f, 7, 5); y += hh * .9f; }
+            for (int s = -1; s <= 1; s += 2) { const float end = s == tall ? top : top * .82f; float yy = y - 1.2f; int i = 0;
+                for (; yy < end - 2.6f && i < 5; i++) { float hh = 2.2f + H(i + 10, 1) * .7f, u = (yy - y) / tmax(1.0f, top - y), w = r * (.62f - .2f * u); iRock(o, base + V(s * r * (.56f + .30f * u), yy + hh * .5f, 0), V(w, hh * .9f, w), seed + 40 + i * 3 + s, i & 1 ? V(.27f, .22f, .22f) : V(.20f, .17f, .18f), V(.36f, .28f, .26f), .8f, 7, 5); yy += hh * .85f; }
+                spike(o, JI, base + V(s * r * .82f, yy - .5f, 0), base + V(s * r * 1.05f, end, 0), r * .42f, 6, V(.22f, .18f, .18f), M_LIT, false, false); }
+            sprite(g, base + V(0, y + .4f, r * .5f), 1.7f, G_SOFT, V(1, .50f, .12f), .8f * ga);
+            const float wd = .19f + len(base - cam) * .002f; vec3 p = base + V(0, y + .2f, r * 1.06f); const int NS = 9;   // the lava: one stream winding down, two thin ones splitting off it
+            for (int k = 1; k <= NS; k++) { float u = k / (float)NS; vec3 q = base + V((H(k, 4) - .5f) * r * 1.0f, (y + .2f) * (1 - u) + .2f, r * 1.06f); beam(g, p, q, wd * (1.25f - .4f * u), V(1, .46f, .09f), .95f * ga, cam);
+                if (k == 3 || k == 6) { float s = q.x < base.x ? 1.0f : -1.0f; vec3 a = q; for (int j = 0; j < 3; j++) { vec3 b = V(base.x + clampf(a.x - base.x + s * (.25f + .3f * H(k + j, 6)), -r * .75f, r * .75f), a.y - 1.0f, a.z); beam(g, a, b, wd * .7f, V(1, .38f, .06f), .85f * ga, cam); a = b; } } p = q; }
         } else {   // a jagged black spire, split, the cracks running with lava
             float y = -.8f; for (int i = 0; y < top - 3 && i < 9; i++) { float hh = 3 + H(i, 1), w = r * (i ? 1.12f - .28f * y / top : 1.45f); iRock(o, base + V((H(i, 2) - .5f) * .3f, y + hh * .5f, 0), V(w, hh * .9f, w), seed + i * 3, i & 1 ? V(.27f, .22f, .22f) : V(.19f, .16f, .17f), V(.36f, .28f, .26f), .8f, 7, 5); y += hh * .9f; }
             spike(o, JI, base + V(0, y - .6f, 0), base + V(.3f, top, 0), r * .75f, 6, V(.22f, .18f, .18f), M_LIT, false, false);

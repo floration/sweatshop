@@ -112,7 +112,7 @@ roll won't get you through rock. 40 rows, about 75 s.
 After level 2 you go round again (level 3 is the Coral Deep, harder).
 JUNGLE ISLAND's ground levels (all but the two above the canopy) have a few things standing in the way,
 one or two at a time every 8 to 11 seconds: palm clumps and sea stacks on the beach, a river giant or a
-mossy rock at the falls, carved columns and totems at the temple, basalt and lava-cracked spires at the
+mossy rock at the falls, carved columns and totems at the temple, single and forked lava-cracked spires at the
 volcano, crystals and dripstone in the grotto. They work like the pillars: steer round, no rolling or
 shooting through, a hit costs a shell. At least two of the four slots are always open, and they're in the
 same places each time. Put a PILLAR ROW in one of these levels in the editor and only your own rows appear,

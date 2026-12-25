@@ -111,6 +111,10 @@ static void jCrystal(std::vector<Vtx>& o, vec3 b, vec3 dir, float h, float r, ve
         vtxN(o, q0, n, cs * 1.15f, M_EMIT); vtxN(o, q1, n, cs * 1.15f, M_EMIT); vtxN(o, tip, n, ct, M_EMIT); }
 }
 
+// Palm Beach's pools: 0 sand .. 1 a pool, at x and map z m. lagoonWet: is there water anywhere round a foot `r` wide?
+static float lagoonPool(float x, float m) { return smooth(.58f, .72f, cnNoise(x * .055f + 11, m * .028f)) * (1 - smooth(22, 30, fabsf(x))); }
+static bool lagoonWet(float x, float m, float r) { for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (lagoonPool(x + i * r, m + j * r) > .03f) return true; return false; }
+
 // ---- the looks
 static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec3 cam) {
     std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow; JLook L = { scroll, time, cam };
@@ -118,7 +122,7 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
     switch (look) {
     case 1: {   // PALM BEACH LAGOON (goochie: sand, not sea): a rippled sand floor down the middle, oasis-style clear turquoise
                 // pools in it, starfish, shells, sand dollars and coconuts lying about; palms, stilt huts and jungle hills each side
-        auto pool = [&](float x, float m) { return smooth(.58f, .72f, cnNoise(x * .055f + 11, m * .028f)) * (1 - smooth(22, 30, fabsf(x))); };   // 0 sand .. 1 a pool
+        auto pool = [&](float x, float m) { return lagoonPool(x, m); };
         auto hf = [&](float x, float m) { float ax = fabsf(x); return SY - .3f + .18f * sinf(m * .9f + sinf(x * .15f) * 1.5f) - pool(x, m) * .9f
             + smooth(26, 36, ax) * 1.6f + smooth(36, 75, ax) * (4 + 7 * cnNoise(m * .02f, ax * .03f + (x < 0 ? 7 : 0))); };
         auto cf = [&](float x, float m, float y) { (void)y; float ax = fabsf(x), rip = .5f + .5f * sinf(m * .9f + sinf(x * .15f) * 1.5f), pk = pool(x, m);
@@ -150,7 +154,8 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
             } } });
         jEach(L, 9, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .15f) continue; float x = sd * (26 + jr(k, sd, 2) * 10);
             float hr = jr(k, sd, 4), h = hr < .3f ? 7 + hr * 13 : hr < .75f ? 12 + (hr - .3f) * 15 : 20 + (hr - .75f) * 28;   // goochie: varied heights: stubby young ones, middling ones, a few that tower
-            jPalm(o, V(x, hf(x, z - scroll) - .3f, z + jr(k, sd, 3) * 5), h, (.3f + jr(k, sd, 5) * .2f) * tmin(1.0f, 17 / h), (sd > 0 ? PI : 0) + (jr(k, sd, 6) - .5f) * .8f, time, (u32)(k * 7 + sd + 50)); } });
+            const float pz = z + jr(k, sd, 3) * 5; while (fabsf(x) < 32 && lagoonWet(x, pz - scroll, 1.8f)) x += sd * 1.0f;   // goochie: never standing in a pool, up onto the sand instead
+            jPalm(o, V(x, hf(x, pz - scroll) - .3f, pz), h, (.3f + jr(k, sd, 5) * .2f) * tmin(1.0f, 17 / h), (sd > 0 ? PI : 0) + (jr(k, sd, 6) - .5f) * .8f, time, (u32)(k * 7 + sd + 50)); } });
         // goochie: no tall round-topped trees here, a palm grove up the hills instead, leaning every which way
         jEach(L, 13, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) for (int j = 0; j < 2; j++) { int q = sd * (j + 2); float x = sd * (42 + j * 24 + jr(k, q, 7) * 22), zz = z + (jr(k, q, 8) - .5f) * 10;
             jPalm(o, V(x, hf(x, zz - scroll) - .4f, zz), 9 + jr(k, q, 9) * jr(k, q, 12) * 12 + jr(k, q, 9) * 14, .12f + jr(k, q, 10) * .3f, jr(k, q, 11) * 6.28f, time, (u32)(k * 11 + q + 90)); } });

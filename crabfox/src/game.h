@@ -434,7 +434,7 @@ struct Game {
     }
     static float slotX(int k) { return -PX + (k + .5f) * SLOT_W; }
     void spawnRow(const Row& r) {
-        for (int k = 0; k < SLOTS; k++) if (r.kind[k]) { Pillar q; q.p = V(slotX(k), SEA_Y, -RUN_Z); q.r = PILLAR_R; q.brk = r.kind[k] == 2; q.hp = q.maxhp = 5.0f + loop * 2; q.flash = 0; q.hit = false; q.seed = rnd32(g_rng); if (jungleGround(look)) q.top = jungleDodgeTop(look, q.seed); pils.push_back(q); }
+        for (int k = 0; k < SLOTS; k++) if (r.kind[k]) { Pillar q; q.p = V(slotX(k), SEA_Y, -RUN_Z); q.r = PILLAR_R; q.brk = r.kind[k] == 2; q.hp = q.maxhp = 5.0f + loop * 2; q.flash = 0; q.hit = false; q.seed = rnd32(g_rng); if (look == 1 && lagoonWet(q.p.x, q.p.z - scroll, 2.4f)) stackSeed(q); if (jungleGround(look)) q.top = jungleDodgeTop(look, q.seed); pils.push_back(q); }
     }
     // goochie: a few things to steer round on the jungle's ground levels. One or two at a time, well apart, the same ones every
     // time you play a level. Never more than two of the four slots, so there's always a wide way through. A level with
@@ -446,12 +446,15 @@ struct Game {
         dodgeRng = 2166136261u; for (const char* c = script->name; *c; c++) dodgeRng = (dodgeRng ^ (u8)*c) * 16777619u; dodgeRng |= 1; for (int i = 0; i < 8; i++) rnd32(dodgeRng);
         dodgeNext = t0 + 3 + rnd01(dodgeRng) * 2;
     }
-    void addDodge(int k, float z) { Pillar q; q.p = V(slotX(k) + (rnd01(dodgeRng) - .5f) * 1.2f, SEA_Y, -RUN_Z - z); q.r = PILLAR_R; q.brk = false; q.hp = q.maxhp = 5; q.flash = 0; q.hit = false; q.seed = rnd32(dodgeRng); q.top = jungleDodgeTop(look, q.seed); pils.push_back(q); dodgeN++; }
+    void addDodge(int k, float z) { Pillar q; q.p = V(slotX(k) + (rnd01(dodgeRng) - .5f) * 1.2f, SEA_Y, -RUN_Z - z); q.r = PILLAR_R; q.brk = false; q.hp = q.maxhp = 5; q.flash = 0; q.hit = false; q.seed = rnd32(dodgeRng); q.top = jungleDodgeTop(look, q.seed); if (look == 1) dryDodge(q); pils.push_back(q); dodgeN++; }
+    // goochie: Palm Beach's stand on dry sand: further along until clear of the pools (nudged sideways a little too)
+    void dryDodge(Pillar& q) const { const float x0 = q.p.x, z0 = q.p.z; for (int i = 0; i <= 45; i++) for (int s = 0; s < 3; s++) { float x = x0 + (s == 0 ? 0 : s == 1 ? .8f : -.8f), z = z0 - i * 2; if (!lagoonWet(x, z - scroll, 3.2f)) { q.p.x = x; q.p.z = z; return; } } stackSeed(q); }
+    static void stackSeed(Pillar& q) { while (jungleDodgeKind(q.seed)) q.seed = q.seed * 16777619u + 1; }   // the sea stack rather than palms, for a spot in the water
     void updateDodge() {
         if (scriptT < dodgeNext) return; dodgeNext = scriptT + 7.5f + rnd01(dodgeRng) * 4;
-        if (scriptT > script->length - 9.5f) { dodgeNext = 1e9f; return; }   // it would only get here after the end
+        if (scriptT > script->length - (look == 1 ? 11.5f : 9.5f)) { dodgeNext = 1e9f; return; }   // it would only get here after the end
         bool no[SLOTS] = {}; int open = 0;   // not on top of a jellyfish formation (those turn up 100 nearer, a moment later)
-        for (const LvEvent& e : script->ev) if (e.type == EV_JELLY && e.t > scriptT - .5f && e.t < scriptT + 3.2f) for (int k = 0; k < SLOTS; k++) if (fabsf(slotX(k) - e.x) < PILLAR_R + (e.a == 2 ? 3.4f : 2.4f)) no[k] = true;
+        for (const LvEvent& e : script->ev) if (e.type == EV_JELLY && e.t > scriptT - .5f && e.t < scriptT + (look == 1 ? 4.5f : 3.2f)) for (int k = 0; k < SLOTS; k++) if (fabsf(slotX(k) - e.x) < PILLAR_R + (e.a == 2 ? 3.4f : 2.4f)) no[k] = true;
         for (int k = 0; k < SLOTS; k++) if (!no[k]) open++;
         if (!open) { dodgeNext = scriptT + 2; return; }
         float roll = rnd01(dodgeRng); int a = 0; for (int i = 0; i < 40; i++) { a = (int)(rnd01(dodgeRng) * SLOTS) & 3; if (rnd01(dodgeRng) < .5f) a = 1 + (a & 1); if (!no[a] && (a != dodgeLast || open == 1)) break; }   // mostly toward the middle, so you do have to move
