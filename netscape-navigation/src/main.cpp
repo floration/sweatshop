@@ -45,8 +45,8 @@ static HCURSOR pointer() {
     RECT c; POINT p; if (!mouseAt(c, p)) return LoadCursor(0, IDC_ARROW); const float w = (float)c.right, h = (float)c.bottom;
     if (!SV.on && !IN_.down && onPower(w, h, p.x, p.y)) return LoadCursor(0, IDC_HAND);
     if (tvOff()) return LoadCursor(0, IDC_ARROW);
-    if (!SV.on && (!GRAB.held || GRAB.door.open) && !IN_.down && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
-    float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, sh / SH);
+    if (!SV.on && (!GRAB.held || GRAB.door.open) && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
+    float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, sh / SH, w, h, p.x, p.y);
 }
 static bool pressedPower(LPARAM l) {
     RECT c; GetClientRect(g_hwnd, &c);

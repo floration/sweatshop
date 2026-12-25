@@ -41,10 +41,87 @@ static std::vector<u32> curZoom(const CurImg& m, float z, int& n) {
         if (a > .004f) o[(size_t)j * n + i] = (u32)(sat(a) * 255 + .5f) << 24 | (u32)(r / a + .5f) << 16 | (u32)(g / a + .5f) << 8 | (u32)(b / a + .5f); }
     return o;
 }
-static HCURSOR osCursor(int kind, int look, int frame, bool turned, float zoom) {
-    if (kind == CU_NONE) return nullptr; const int z32 = clampv((int)(zoom * 32 + .5f), 16, 255); const float z = z32 / 32.f; static std::map<int, HCURSOR> had; if (look != 3) frame %= GLASS; int key = ((((frame * 2 + turned) * 256 + z32) * 8 + look) * 16) + kind; auto it = had.find(key); if (it != had.end()) return it->second; CurImg m = curImg(kind, look, frame, turned); int n; const std::vector<u32> pic = curZoom(m, z, n);
-    BITMAPV5HEADER h = {}; h.bV5Size = sizeof h; h.bV5Width = n; h.bV5Height = -n; h.bV5Planes = 1; h.bV5BitCount = 32; h.bV5Compression = BI_BITFIELDS; h.bV5RedMask = 0xFF0000; h.bV5GreenMask = 0xFF00; h.bV5BlueMask = 0xFF; h.bV5AlphaMask = 0xFF000000; void* px = nullptr; HDC dc = GetDC(0); HBITMAP col = CreateDIBSection(dc, (BITMAPINFO*)&h, DIB_RGB_COLORS, &px, 0, 0); ReleaseDC(0, dc); if (!col) return LoadCursor(0, IDC_ARROW);
-    memcpy(px, pic.data(), pic.size() * 4); std::vector<u8> no((size_t)(n + 15) / 16 * 2 * n, 0); HBITMAP mask = CreateBitmap(n, n, 1, 1, no.data()); ICONINFO ii = { FALSE, (DWORD)std::max(0.f, turned ? (m.hx + 1) * z - 1 : m.hx * z), (DWORD)std::max(0.f, turned ? (m.hy + 1) * z - 1 : m.hy * z), mask, col }; HCURSOR c = (HCURSOR)CreateIconIndirect(&ii); DeleteObject(col); DeleteObject(mask); if (!c) return LoadCursor(0, IDC_ARROW); had[key] = c; return c;
+struct CurPic { std::vector<u32> p; int n = 0, hx = 0, hy = 0; };   // n x n dots of the monitor, and the one that points
+static CurPic curPic(int kind, int look, int frame, bool turned, float z) {
+    const CurImg m = curImg(kind, look, frame, turned);
+    CurPic o;
+    o.p = curZoom(m, z, o.n);
+    o.hx = (int)std::max(0.f, turned ? (m.hx + 1) * z - 1 : m.hx * z);
+    o.hy = (int)std::max(0.f, turned ? (m.hy + 1) * z - 1 : m.hy * z);
+    return o;
+}
+// The pointer is part of the picture, so it ends where the picture ends and never lies on the cabinet. x, y: where it points to, in a window
+// of w x h dots. False: all of it is on the picture, and nothing was cut off
+static bool curCut(CurPic& c, float w, float h, int x, int y) {
+    if (!g_crt) return false;
+    float ox, oy, sw, sh;
+    fitPicture(w, h, ox, oy, sw, sh);
+    const int left = x - c.hx, top = y - c.hy, STEP = 8, g = c.n / STEP + 2;
+    // How many dots it is to the edge of the picture, at every 8th dot. The glass is so smooth that the rest lies between
+    std::vector<float> side((size_t)g * g), level((size_t)g * g);   // to the left or right one, and to the upper or lower one
+    float least = 1e9f;
+    for (int j = 0; j < g; j++) for (int i = 0; i < g; i++) {
+        float a, b;
+        onPic(w, h, left + i * STEP, top + j * STEP, a, b);
+        const float r = (1 - fabsf(a)) * sw * .5f, s = (1 - fabsf(b)) * sh * .5f;
+        side[(size_t)j * g + i] = r; level[(size_t)j * g + i] = s;
+        least = std::min({ least, r, s });
+    }
+    if (least > 1) return false;
+    bool any = false;
+    for (int j = 0; j < c.n; j++) for (int i = 0; i < c.n; i++) {
+        u32& d = c.p[(size_t)j * c.n + i];
+        if (!d) continue;
+        const float u = (i % STEP) / (float)STEP, v = (j % STEP) / (float)STEP;
+        const size_t cell = (size_t)(j / STEP) * g + i / STEP;
+        auto here = [&](const std::vector<float>& m) { const float* r = &m[cell]; return (r[0] * (1 - u) + r[1] * u) * (1 - v) + (r[g] * (1 - u) + r[g + 1] * u) * v; };
+        const float in = sat(std::min(here(side), here(level)) + .5f);
+        const u32 alpha = (u32)((d >> 24) * in + .5f);
+        d = alpha ? alpha << 24 | (d & 0xFFFFFF) : 0;
+        any |= alpha != 0;
+    }
+    if (!any) c.p[0] = 0x01000000;                         // Windows takes a picture without any alpha for a solid one
+    return true;
+}
+static HCURSOR curMake(const CurPic& c);
+static HCURSOR osCursor(int kind, int look, int frame, bool turned, float zoom, float w = 0, float h = 0, int x = 0, int y = 0) {
+    if (kind == CU_NONE) return nullptr;
+    const int z32 = clampv((int)(zoom * 32 + .5f), 16, 255);
+    if (look != 3) frame %= GLASS;
+    const int key = ((((frame * 2 + turned) * 256 + z32) * 8 + look) * 16) + kind;
+    static std::map<int, std::pair<CurPic, HCURSOR>> had;
+    auto it = had.find(key);
+    if (it == had.end()) {
+        const CurPic c = curPic(kind, look, frame, turned, z32 / 32.f);
+        const HCURSOR made = curMake(c);
+        if (!made) return LoadCursor(0, IDC_ARROW);
+        it = had.emplace(key, std::make_pair(c, made)).first;
+    }
+    if (w <= 0) return it->second.second;
+    // At the edge every place needs a picture of its own. The last few are kept, because Windows may still be showing one of them
+    static struct { int key, x, y; float w, h; u64 tube; HCURSOR c; } cut[4] = {};
+    static int turn = 0;
+    const u64 tube = tvBakeKey();
+    for (auto& q : cut) if (q.c && q.key == key && q.x == x && q.y == y && q.w == w && q.h == h && q.tube == tube) return q.c;
+    CurPic c = it->second.first;
+    if (!curCut(c, w, h, x, y)) return it->second.second;
+    const HCURSOR made = curMake(c);
+    if (!made) return it->second.second;
+    auto& q = cut[turn = (turn + 1) % 4];
+    if (q.c) DestroyCursor(q.c);
+    q = { key, x, y, w, h, tube, made };
+    return made;
+}
+static HCURSOR curMake(const CurPic& c) {
+    const int n = c.n;
+    BITMAPV5HEADER h = {}; h.bV5Size = sizeof h; h.bV5Width = n; h.bV5Height = -n; h.bV5Planes = 1; h.bV5BitCount = 32; h.bV5Compression = BI_BITFIELDS; h.bV5RedMask = 0xFF0000; h.bV5GreenMask = 0xFF00; h.bV5BlueMask = 0xFF; h.bV5AlphaMask = 0xFF000000; void* px = nullptr; HDC dc = GetDC(0); HBITMAP col = CreateDIBSection(dc, (BITMAPINFO*)&h, DIB_RGB_COLORS, &px, 0, 0); ReleaseDC(0, dc); if (!col) return nullptr;
+    memcpy(px, c.p.data(), c.p.size() * 4);
+    std::vector<u8> no((size_t)(n + 15) / 16 * 2 * n, 0);
+    HBITMAP mask = CreateBitmap(n, n, 1, 1, no.data());
+    ICONINFO ii = { FALSE, (DWORD)c.hx, (DWORD)c.hy, mask, col };
+    const HCURSOR made = (HCURSOR)CreateIconIndirect(&ii);
+    DeleteObject(col); DeleteObject(mask);
+    return made;
 }
 // pointer trails, for people who lose things
 static void curTrails(int x, int y, int kind, int look, double now, bool turned) {

@@ -412,7 +412,37 @@ static void doorTest(int w, int h) {
     for (int i = 0; i < 40; i++) check(!doorTick(d, w, h, far_, high, false, t + i * 20, r), "no way out elsewhere" + n);
     for (int i = 0; i < 40; i++) check(!doorTick(d, w, h, x, y, true, t + i * 20, r), "no way out while something is dragged" + n);
 }
+// The pointer at every edge of the picture: nothing of it may lie on the cabinet. Pictures: edge_1707_0.png and so on
+static void edgeTest(const Px& desk, int w, int h, bool pictures) {
+    float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh);
+    const float zoom = floorf(sh / SH * 32 + .5f) / 32;
+    Px o; if (pictures) o = tv(desk, w, h, 30);
+    int over = 0, kept = 0, cuts = 0, places = 0; double ms = 0;
+    for (int kind : { CU_ARROW, CU_HAND, CU_WAIT }) for (int side = 0; side < 4; side++) for (int k = 0; k <= 20; k++) {
+        int x = side == 0 ? w : side == 1 ? 0 : (int)(ox + sw * k / 20), y = side == 2 ? h : side == 3 ? 0 : (int)(oy + sh * k / 20);
+        intoPic(w, h, x, y); places++;
+        const CurPic whole = curPic(kind, 0, 0, false, zoom); CurPic c = whole;
+        const double t = nowMs(); cuts += curCut(c, w, h, x, y); ms += nowMs() - t;
+        for (int j = 0; j < c.n; j++) for (int i = 0; i < c.n; i++) {
+            const int X = x - c.hx + i, Y = y - c.hy + j; const u32 a = c.p[(size_t)j * c.n + i] >> 24, b = whole.p[(size_t)j * c.n + i] >> 24;
+            const bool deep = inPic(w, h, X - 2, Y) && inPic(w, h, X + 2, Y) && inPic(w, h, X, Y - 2) && inPic(w, h, X, Y + 2);
+            bool touches = false;                          // the edge is one dot soft, round the corner too
+            if (a > 1) for (int q = 0; q < 9; q++) touches |= inPic(w, h, X - 1 + q % 3, Y - 1 + q / 3);
+            if (a > 1 && !touches) over++;
+            if (deep && a != b) kept++;
+        }
+        if (pictures && kind == CU_ARROW && side < 3 && k == (side == 2 ? 6 : 10)) {
+            Px q = o; CurPic near_ = whole; const int nx = x - (side == 0 ? 7 : 0), ny = y - (side == 2 ? 9 : 0); curCut(near_, w, h, nx, ny);
+            for (int j = 0; j < c.n; j++) for (int i = 0; i < c.n; i++) { const int X = nx - c.hx + i, Y = ny - c.hy + j; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const u32 s = near_.p[(size_t)j * c.n + i]; u32& d = q[(size_t)Y * w + X]; d = mixu(d, s & 0xFFFFFF, (s >> 24) / 255.f); }
+            savePart(("edge_" + num(w) + "_" + num(side)).c_str(), q, w, clampv(nx - 70, 0, w - 160), clampv(ny - 50, 0, h - 110), 160, 110, 6);
+        }
+    }
+    LOGT("pointer at the edge of %d x %d: cut off at %d of %d places, %d dots on the cabinet, %d dots missing on the picture, %.3f ms each", w, h, cuts, places, over, kept, ms / places);
+    check(cuts > places / 3 && !over && !kept, "the pointer ends where the picture ends at " + num(w) + " x " + num(h));
+}
 static void powerTest(const Px& desk) {
+    for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 3840, 2160 }, POINT{ 500, 900 } }) edgeTest(desk, z.x, z.y, z.x == 1707);
+    { const HCURSOR a = osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 850, 480), b = osCursor(CU_ARROW, 0, 0, false, 1.2f), c = osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 1420, 480); check(a == b && c && c != a && c == osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 1420, 480), "Windows gets the cut pointer"); }
     for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 1920, 1080 }, POINT{ 3840, 2160 }, POINT{ 1000, 750 }, POINT{ 500, 900 } }) doorTest(z.x, z.y);
     const int W = 1707, H = 960;
     const Spot s = powerSpot(W, H);
