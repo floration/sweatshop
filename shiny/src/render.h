@@ -92,7 +92,7 @@ struct Renderer {
     double accFirst; bool accFresh; u32 accKey, accScene, accSeed; double accRays;  // the traced stone's running average: accK is the newer image, accN the frames it has held still
     static const int TROWS = 6, TBINS = 32; static const VkDeviceSize TBYTES = TROWS * TBINS * 4; VkDescriptorSetLayout dslAcc; Img tacc[2], phot; VkFormat photF; Buf tal, talR[FIF]; u32 talGen[FIF], gen; bool canTable; VkPipeline pPhoton, pTable; double tally[TROWS][TBINS];   // the table view: its running average, this frame's photons, and where they ended up, by wavelength (rows as in photon.vert)
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize VBYTES = 48 * 1024 * 1024, GBYTES = 256 * 1024, PBYTES = 512 * 1024;
+    static const VkDeviceSize VBYTES = 64 * 1024 * 1024, GBYTES = 256 * 1024, PBYTES = 512 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) { for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i; fatal("No suitable GPU memory type"); return 0; }
     Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool read = false) {   // read: the CPU reads it back, which is very slow unless the memory is cached
