@@ -5,7 +5,9 @@ Send this ahead of the call. Fill in the [brackets] first, and keep the filled-i
 ## Who we are
 
 - **Person A:** US tax resident living in Texas. No day job contract that claims side projects. Pays the running costs.
-- **Person B:** lives in Austria and is tax resident there. [Confirm: no US citizenship or green card.]
+- **Person B:** lives in Austria and is tax resident there. Not a US citizen, but married to one. No job contract
+  that limits side projects. [Confirm: no green card. How does the spouse file: separately, or jointly with an
+  election to treat B as a US resident?]
 - We make PC games and small creative tools together as a side project, using AI tools heavily. No sales so far.
 - Costs: an AI subscription, [amount] a month, plus $100 per game on Steam, a server and domains.
 - Expected sales in the first year: unknown, possibly close to zero.
@@ -29,7 +31,7 @@ Send this ahead of the call. Fill in the [brackets] first, and keep the filled-i
 6. What would you charge for form 1120 with form 5472, and would you review one we prepared ourselves?
 7. When should we issue shares, given the QSBS (section 1202) holding period for A?
 8. How do we move games and the Steam account into the corporation without a tax bill?
-9. Does B's unpaid work from Austria cause any US filing?
+9. Does B's unpaid work from Austria cause any US filing, and does the US citizen spouse change anything?
 
 ## Have ready
 

@@ -134,7 +134,10 @@ The page to send the accountant is `CPA_CALL.md`. Move to the Texas corporation 
       and what each gets when a company starts. A loose "we split 50/50" note could itself point to a partnership.
 - [ ] Ask the CPA how to show this is a business and not a hobby. Hobby costs can't be deducted, so sales would be
       taxed without subtracting tokens. usbTypeF also owes about 15% self-employment tax on profit.
-- [ ] goochie: check the day job contract for side work and ownership clauses.
+- [x] goochie: no job contract limits on side work.
+- [ ] goochie is married to a US citizen. Check how the spouse files US taxes. A joint return with goochie treated
+      as a US resident would make goochie's worldwide income taxable in the US and change parts of this plan.
+      A green card would too.
 - [ ] Repo private, or paid games moved out of it.
 - [ ] License saved for every font, sound, model and picture in the game being sold.
 - [ ] Name searched on Steam, USPTO and EUIPO.
