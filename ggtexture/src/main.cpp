@@ -29,10 +29,17 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM a, LPARAM l) {
     return DefWindowProcW(w, m, a, l);
 }
 
+// self tests only: a crash is written to the log and ends with a positive exit code, which build.bat can see
+static LONG WINAPI crashLog(EXCEPTION_POINTERS* e) {
+    char* base = (char*)GetModuleHandleW(0); LOG("FAIL  crashed: code %08X at exe+%llX", (unsigned)e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - base));
+    void* st[24]; int n = CaptureStackBackTrace(0, 24, st, 0); for (int i = 0; i < n; i++) LOG("      from exe+%llX", (unsigned long long)((char*)st[i] - base)); ExitProcess(3);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
     bool test = strstr(cmd, "--test") != nullptr; wchar_t ex[1024]; GetModuleFileNameW(0, ex, 1024); std::string dir = narrow(ex); dir = dir.substr(0, dir.find_last_of('\\')); A.dir = dir;
     bool win = strstr(cmd, "--wintest") != nullptr; if (win) { test = false; A.noShell = true; g_log = fopen("test_results\\window.log", "w"); }
     if (test) { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); CreateDirectoryW(L"test_results", 0); g_log = fopen("test_results\\test.log", "w"); }
+    if (test || win) SetUnhandledExceptionFilter(crashLog);
     if (!loadPixFont()) LOG("the UI font did not load"); if (!test) loadUserFonts(dir + "\\fonts"); if (test) return runTest();
     typedef BOOL(WINAPI * DpiFn)(HANDLE); if (DpiFn f = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext")) f((HANDLE)-4);
     WNDCLASSW wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); wc.hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION); wc.lpszClassName = L"ggtexture"; RegisterClassW(&wc);

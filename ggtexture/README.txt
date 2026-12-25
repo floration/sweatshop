@@ -5,18 +5,22 @@ in them. Everything is computed on a torus, so whichever edges you ask to tile w
 
 THEMES
   Sci-fi is the first one: machined hull modules with deep chamfers, pockets, grilles and rolls, plus acid design symbols and
-  small industrial decals, with fifteen color schemes. The first five (Bulkhead, Gunmetal, Rack, Blackbox, Clay) suit it best.
+  small industrial decals, with twenty color schemes. The first ten (Bulkhead to Interface) suit it best.
   A set holds: wall, wall_b, floor, ceiling, graphic, trim (tiles across only), pillar (tiles down only), lights.
   Generate set      eight new textures
   Reroll texture    only the one you are editing
   Design (right side)   how a texture is built: Cross brace, Truss, Shoulder bands, Core module, Columns, Spine, Channel, Rack,
-                        Grating, Sign, or the older Plate grid. New variation draws the same design again with other proportions.
+                        Grating, Sign, Strapped hull (ribs, straps, hazard strips), Lockers (a dense wall of cabinets),
+                        Exposed pipes (posts, beams, braces, pipes), Console (screens, keys, knobs), Interface (flat graphic
+                        plates with holo foil), or the older Plate grid. New variation draws the same design again with other
+                        proportions. The colors made for the last five: Strapped, Foundry, Ivory, Cockpit, Interface.
   Elements marked "Keep on reroll" stay.
 
 EDITING
-  Left panel: symbols (50, some grow a new shape for every "Shape number"), letters (8 faces, any text), trims (13), insets (14),
-  shapes (11), panels, lines and bolts. Click one, then click in the texture to place it, or drag to give it a size.
-  Finishes for symbols, letters and lines: painted, engraved, raised, chrome, glowing, satin (only the gloss changes).
+  Left panel: symbols (59, some grow a new shape for every "Shape number"), letters (10 faces, any text), trims (13), insets (14),
+  shapes (13), panels, lines and bolts. Click one, then click in the texture to place it, or drag to give it a size.
+  Finishes for symbols, letters and lines: painted, engraved, raised, chrome, glowing, satin (only the gloss changes), holo foil.
+  The Pipe shape has three routes (slanted jog, square jog, elbow); the Cyber plate has a new outline for every Shape number.
   Shapes are what the modules are made of: a flat face at any height, a raised or sunken relief, or just a cut line, with
   chamfered, rounded, soft, stepped or coved edges and an optional seam around them.
   Mirror (above the texture, and on every element) keeps the copies left/right, up/down or both in step while you edit one.

@@ -12,7 +12,8 @@ enum SymKind {
     SY_PLANET, SY_ORBITS, SY_SMILEY, SY_MELT, SY_TARGET, SY_REGMARK, SY_BRACKETS, SY_TREFOIL, SY_TRIRING, SY_FLOWER,
     SY_DAISY, SY_ASTERISK, SY_CHEVRONS, SY_ARROW, SY_LONGARROW, SY_SPIN, SY_BARCODE, SY_MATRIX, SY_CHECKER, SY_CHECKBALL,
     SY_WARPGRID, SY_TUNNEL, SY_FLOORGRID, SY_HALFTONE, SY_DOTBALL, SY_WAVES, SY_SPIRAL, SY_INFINITY, SY_EYE, SY_BOLT,
-    SY_BUTTERFLY, SY_HEXNUT, SY_BLOB, SY_HAZARD, SY_LOADBAR, SY_PLUSES, SY_HELIX, SY_DIAL, SY_YIN, SY_CIRCUIT, SY_COUNT
+    SY_BUTTERFLY, SY_HEXNUT, SY_BLOB, SY_HAZARD, SY_LOADBAR, SY_PLUSES, SY_HELIX, SY_DIAL, SY_YIN, SY_CIRCUIT,
+    SY_SEGBAR, SY_PINS, SY_RINGS, SY_LADDER, SY_DOTGRID, SY_ORB, SY_SMOKE, SY_CELLS, SY_FUNNEL, SY_COUNT
 };
 struct SymInfo { const char* name; int n; float w; float aspect; };   // default count, weight, width/height
 static const SymInfo SYM[SY_COUNT] = {
@@ -25,8 +26,11 @@ static const SymInfo SYM[SY_COUNT] = {
     { "Warp grid", 9, .3f, 1 }, { "Tunnel", 7, .5f, 1 }, { "Floor grid", 10, .3f, 1.8f }, { "Halftone", 12, .5f, 1 }, { "Dot ball", 12, .5f, 1 },
     { "Waves", 6, .4f, 1.6f }, { "Spiral", 4, .5f, 1 }, { "Infinity", 1, .4f, 2.1f }, { "Eye", 1, .4f, 1.7f }, { "Bolt", 1, .5f, .7f },
     { "Butterfly", 1, .4f, 1.2f }, { "Hex nut", 6, .45f, 1 }, { "Liquid", 5, .5f, 1.3f }, { "Hazard block", 5, .5f, 2.5f }, { "Load bar", 10, .7f, 6 },
-    { "Pluses", 4, .35f, 1 }, { "Helix", 4, .4f, 2.6f }, { "Dial", 36, .4f, 1 }, { "Yin", 1, .4f, 1 }, { "Circuit", 5, .35f, 1.2f }
+    { "Pluses", 4, .35f, 1 }, { "Helix", 4, .4f, 2.6f }, { "Dial", 36, .4f, 1 }, { "Yin", 1, .4f, 1 }, { "Circuit", 5, .35f, 1.2f },
+    { "Segments", 14, .5f, 7 }, { "Pin row", 4, .5f, 2.6f }, { "Ring dial", 1, .5f, 1 }, { "Node ladder", 10, .5f, 3 }, { "Dot grid", 10, .4f, 1.5f },
+    { "Dither orb", 44, .5f, 1 }, { "Dither smoke", 56, .5f, 1.4f }, { "Cells", 6, .4f, 1.6f }, { "Wormhole", 20, .4f, 1.2f }
 };
+static float bayer(int x, int y) { static const u8 B[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; return (B[(y & 3) * 4 + (x & 3)] + .5f) / 16; }
 
 struct Blade { static const int N = 18; float x[3], y[3], w; vec3 p[N + 1]; float x0, y0, x1, y1; };
 struct SymCtx { int kind, n; float w, asp; std::vector<Blade> bl; std::vector<vec3> bx; };
@@ -144,6 +148,20 @@ static bool symIn(const SymCtx& c, float x, float y) {
     case SY_CIRCUIT: {
         float t = .02f + w * .06f, X = x * c.asp; int i = 0; for (auto& b : c.bx) { float y0 = -.85f + 1.7f * (i + .5f) / c.bx.size(), k = b.z * .8f / c.bx.size() * (1), x0 = -c.asp + .1f, x1 = b.x * c.asp, x2 = x1 + fabsf(k), x3 = b.y * c.asp; float y1 = clampf(y0 + k, -.9f, .9f); if (x3 < x2) x3 = x2 + .05f;
             if (segD(X, y, x0, y0, x1, y0) < t || segD(X, y, x1, y0, x2, y1) < t || segD(X, y, x2, y1, x3, y1) < t) { if (len2(X - x3, y - y1) > t * 1.2f) return true; } float e = len2(X - x3, y - y1); if (e < t * 2.6f && e > t * 1.2f) return true; if (len2(X - x0, y - y0) < t * 2.2f) return true; i++; } return false; }
+    case SY_SEGBAR: { if (fabsf(x) >= 1 || fabsf(y) >= 1) return false; float u = (x + 1) / 2 * n; int i = (int)u; if (y < -.05f) return !(fractf(u) < .16f && i > 0 && hashf(i, n, 17) < .55f); if (y < .25f) return false; if (y < .25f + .16f) return true; return fractf(u * 3) < .14f + w * .28f; }
+    case SY_PINS: { if (fabsf(x) >= 1 || fabsf(y) >= 1) return false; float u = (x + 1) / 2 * n, X = (fractf(u) - .5f) * 2 * c.asp / n; if (y < -.72f) return fractf(u * 1.5f + .3f) > .1f; if (y < -.58f) return false; if (y < -.3f) return fractf(u) > .07f; float t = .02f + w * .05f, R = .2f, d = len2(X, y - .78f); return (fabsf(X) < t && y < .58f) || (d < R && d > R - t * 2); }
+    case SY_RINGS: { if (r > 1) return false; if (r > .95f || (r > .8f && r < .84f)) return true; float t = fabsf(wrapf(a + PI * .75f + PI, 2 * PI) - PI); return r > .36f && r < .36f + .1f + w * .3f && t > .22f; }
+    case SY_LADDER: { if (fabsf(x) >= 1 || fabsf(y) >= 1) return false; float cell = 2 * c.asp / n, X = (fractf((x + 1) / 2 * n) - .5f) * cell, R = std::min(.24f, cell * .46f); return len2(X, fabsf(y) - (1 - R)) < R || (fabsf(X) < R * (.35f + w * .6f) && fabsf(y) < 1 - R) || (fabsf(fabsf(y) - (1 - R)) < R * .25f && fabsf(x) < 1 - cell * .5f / c.asp); }
+    case SY_DOTGRID: { if (fabsf(x) >= 1 || fabsf(y) >= 1) return false; float m = std::max(1.f, floorf(n / c.asp + .5f)), u = fractf((x + 1) / 2 * n) - .5f, v = fractf((y + 1) / 2 * m) - .5f; return len2(u, v) < .1f + w * .3f; }
+    case SY_ORB: case SY_SMOKE: {   // one bit shading on a coarse grid of square dots
+        float m = std::max(2.f, floorf(n / c.asp + .5f)), u = (x + 1) / 2 * n, v = (y + 1) / 2 * m; if (u < 0 || v < 0 || u >= n || v >= m) return false; int i = (int)u, j = (int)v; float X = (i + .5f) / n * 2 - 1, Y = (j + .5f) / m * 2 - 1, R = len2(X, Y), k;
+        if (c.kind == SY_ORB) { if (R > .98f) return false; float z = sqrtf(1 - R * R); k = std::max(0.f, X * -.5f + Y * -.55f + z * .67f); k = k * k * 1.15f + .22f * sat((R - .8f) * 5) * sat(X + Y); }
+        else { float an = atan2f(Y * 1.1f - .1f, X), q = tnoise(X * 3 + 20, Y * 3 + 20, 64, 64, 71) * 2, f = 1 - fabsf(tnoise((an + PI) / (2 * PI) * 22 + q, R * 2.4f + 9, 22, 64, 72) * 2 - 1); k = powf(f, 2.6f) * sat(1.25f - R) + .75f * sat(.42f - R + q * .1f) * tnoise(X * 7 + 9, Y * 7 + 9, 64, 64, 73) * 1.7f; }
+        return k * (.6f + w * .9f) > bayer(i, j); }
+    case SY_CELLS: {   // a web of uneven cells
+        if (fabsf(x) >= 1 || fabsf(y) >= 1) return false; float u = (x + 1) / 2 * n, v = (y + 1) / 2 * n / c.asp, d1 = 9, d2 = 9; int I = (int)floorf(u), J = (int)floorf(v); for (int j = J - 2; j <= J + 2; j++) for (int i = I - 2; i <= I + 2; i++) { float d = len2(u - i - .1f - .8f * hashf(i + 9, j + 9, 81), v - j - .1f - .8f * hashf(i + 9, j + 9, 82)); if (d < d1) { d2 = d1; d1 = d; } else d2 = std::min(d2, d); } return d2 - d1 < .05f + w * .3f; }
+    case SY_FUNNEL: {   // a grid pulled down into a hole
+        if (fabsf(x) >= 1 || fabsf(y) >= 1) return false; float X = x * c.asp - .12f, Y = (y - .1f) * 1.7f, R = len2(X, Y); float hole = .2f; Y -= .55f * expf(-R * 2.2f); R = len2(X, Y); if (R < hole) return false; float g = .03f + w * .13f, q = (R - hole) * 5 + 1.1f * logf(R / hole), f = fabsf(fractf(q + .5f) - .5f), an = atan2f(Y, X) / (2 * PI) * n, h = fabsf(fractf(an + .5f) - .5f) * R * 2 * PI / n; return f < g * std::min(1.f, .4f + R) * 1.6f || h < g * .13f * (.5f + R); }
     }
     return false;
 }
@@ -164,9 +182,12 @@ static const char* skel(char ch) {
     return "";
 }
 static void skelSpan(char ch, float& x0, float& x1) { x0 = 0; x1 = 4; if (strchr("I.,:!'|", ch)) { x0 = x1 = 2; } else if (strchr("()[]-+\"*", ch)) { x0 = 1; x1 = 3; } else if (ch == '1') { x0 = 1; x1 = 2; } else if (ch == ' ') { x0 = 0; x1 = 1.6f; } }
-enum Face { FA_ORBIT, FA_CHAMFER, FA_STENCIL, FA_THORN, FA_MATRIX, FA_INLINE, FA_SLICE, FA_PIXEL, FA_BUILTIN };
+enum Face { FA_ORBIT, FA_CHAMFER, FA_STENCIL, FA_THORN, FA_MATRIX, FA_INLINE, FA_SLICE, FA_TALL, FA_WIDE, FA_PIXEL, FA_BUILTIN };
 struct FaceInfo { std::string name; std::wstring gdi; int px; };   // px > 0: a pixel font drawn at that size
-static std::vector<FaceInfo> g_faces = { { "Orbit", L"", 0 }, { "Chamfer", L"", 0 }, { "Stencil", L"", 0 }, { "Thorn", L"", 0 }, { "Matrix", L"", 0 }, { "Inline", L"", 0 }, { "Slice", L"", 0 }, { "Pixel", L"", 12 } };
+static std::vector<FaceInfo> g_faces = { { "Orbit", L"", 0 }, { "Chamfer", L"", 0 }, { "Stencil", L"", 0 }, { "Thorn", L"", 0 }, { "Matrix", L"", 0 }, { "Inline", L"", 0 }, { "Slice", L"", 0 }, { "Tall", L"", 0 }, { "Wide", L"", 0 }, { "Pixel", L"", 12 } };
+// how wide a face draws the grid, and the space between letters in grid steps
+static float faceStretch(int f) { return f == FA_TALL ? .3f : f == FA_WIDE ? 1.8f : 1.f; }
+static float faceGap(int f, float wt, float spacing) { return f == FA_TALL ? (wt + .32f + spacing * 2) / .3f : f == FA_WIDE ? (wt * 1.05f + .5f + spacing * 4) / 1.8f : .8f + wt * .55f + spacing * 4; }
 
 static std::string ttfFace(const u8* d, size_t N) {   // family name out of a font file
     auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; if (N < 12) return "";
@@ -194,20 +215,22 @@ static void loadUserFonts(const std::string& dir) {
 
 struct Stroke { float ax, ay, bx, by; bool ca, cb; float cx, u; };   // caps at a / b, glyph centre
 struct TextArt { std::vector<Stroke> s; std::vector<vec3> dots; float w = 0; };
-static float textUnits(const std::string& t, float gap) { float w = 0; for (size_t i = 0; i < t.size(); i++) { float a, b; skelSpan((char)toupper((u8)t[i]), a, b); w += b - a; if (i + 1 < t.size()) w += gap; } return w; }
+// the tall face gives busy letters more room, or their strokes would fill them up
+static float letterK(int face, char ch) { if (face != FA_TALL) return 1; return strchr("MW", ch) ? 2.7f : strchr("N#&@%", ch) ? 2.f : strchr("KXVY", ch) ? 1.35f : 1.f; }
+static float textUnits(const std::string& t, float gap, int face) { float w = 0; for (size_t i = 0; i < t.size(); i++) { float a, b; char ch = (char)toupper((u8)t[i]); skelSpan(ch, a, b); w += (b - a) * letterK(face, ch); if (i + 1 < t.size()) w += gap; } return w; }
 static float textAspect(const std::string& t, int face, float weight, float spacing);
 
 // strokes of a whole line in pixels: kx, ky are the size of a grid step
 static void buildText(const std::string& t, int face, float gap, float kx, float ky, float half, float ox, float oy, TextArt& out) {
     float pen = 0;
     for (char raw : t) {
-        char ch = (char)toupper((u8)raw); float x0, x1; skelSpan(ch, x0, x1); const char* p = skel(ch); float cx = ox + (pen + (x1 - x0) / 2) * kx;
+        char ch = (char)toupper((u8)raw); float x0, x1; skelSpan(ch, x0, x1); const char* p = skel(ch); const float lk = letterK(face, ch); float cx = ox + (pen + (x1 - x0) * lk / 2) * kx;
         while (*p) {
-            std::vector<vec3> v; while (*p && *p != ',') { if (*p == ' ') { p++; continue; } v.push_back(vec3(ox + (pen + p[0] - '0' - x0) * kx, oy + (p[1] - '0') * ky, 0)); p += 2; } if (*p == ',') p++;
+            std::vector<vec3> v; while (*p && *p != ',') { if (*p == ' ') { p++; continue; } v.push_back(vec3(ox + (pen + (p[0] - '0' - x0) * lk) * kx, oy + (p[1] - '0') * ky, 0)); p += 2; } if (*p == ',') p++;
             bool closed = v.size() > 2 && v.front().x == v.back().x && v.front().y == v.back().y; std::vector<vec3> q;
             bool sharp = face == FA_THORN; int m = (int)v.size(); int steps = face == FA_CHAMFER || face == FA_SLICE ? 1 : 6;
             for (int i = 0; i < m; i++) {
-                bool corner = (i > 0 && i < m - 1) || closed; if (corner && strchr("BDEFLPR", ch) && v[i].x < ox + pen * kx + kx * .1f) corner = false;   // square stems keep D apart from O
+                bool corner = (i > 0 && i < m - 1) || closed; if (corner && strchr("BDEFLPR", ch) && v[i].x < ox + pen * kx + kx * .1f) corner = false; if (face == FA_TALL && strchr("NMW", ch)) corner = false;   // square stems keep D apart from O
                 if (sharp || !corner) { q.push_back(v[i]); continue; }
                 if (closed && i == m - 1) break; vec3 a = i ? v[i - 1] : v[m - 2], c = v[i], b = v[i + 1]; float la = len2(a.x - c.x, a.y - c.y), lb = len2(b.x - c.x, b.y - c.y), R = std::min(std::min(la, lb) * .5f, std::max(half * 1.5f, std::min(kx, ky) * 1.05f));
                 vec3 s = c + (a - c) * (R / std::max(la, 1e-3f)), e = c + (b - c) * (R / std::max(lb, 1e-3f)); for (int k = 0; k <= steps; k++) { float f = (float)k / steps, g = 1 - f; q.push_back(s * (g * g) + c * (2 * f * g) + e * (f * f)); if (steps == 1) continue; }
@@ -216,7 +239,7 @@ static void buildText(const std::string& t, int face, float gap, float kx, float
             if (q.size() == 1) q.push_back(q[0]);
             for (size_t i = 0; i + 1 < q.size(); i++) { Stroke s = { q[i].x, q[i].y, q[i + 1].x, q[i + 1].y, !closed && i == 0, !closed && i + 2 == q.size(), cx, 0 }; out.s.push_back(s); }
         }
-        pen += x1 - x0 + gap;
+        pen += (x1 - x0) * lk + gap;
     }
     out.w = pen - gap;
 }
@@ -276,7 +299,7 @@ static bool gdiText(const std::string& t, const FaceInfo& f, GdiText& o) {
 static bool faceIsGdi(int f) { return f >= FA_PIXEL && f < (int)g_faces.size(); }
 static float textAspect(const std::string& t, int face, float weight, float spacing) {   // natural width / height of a line
     if (t.empty()) return 1; if (faceIsGdi(face)) { GdiText g; return gdiText(t, g_faces[face], g) ? (float)g.w / g.h : 1.f; }
-    float wt = .4f + weight * 1.6f; return (textUnits(t, .8f + wt * .55f + spacing * 4) + wt) / (6 + wt);
+    float wt = .4f + weight * 1.6f; return (textUnits(t, faceGap(face, wt, spacing), face) * faceStretch(face) + wt) / (6 + wt);
 }
 
 // ---------------------------------------------------------------- making and caching stamps
@@ -288,7 +311,7 @@ static void stampCover(const StampKey& k, Stamp& st, std::vector<float>& cov) {
     if (!k.text) { sc.kind = k.kind; sc.n = k.n; sc.w = k.w; sc.asp = asp; symPrep(sc); in = [&](float x, float y) { return symIn(sc, x / iw * 2 - 1, y / ih * 2 - 1); }; }
     else if (faceIsGdi(k.kind)) { if (!gdiText(k.s, g_faces[k.kind], gt)) return; pix = g_faces[k.kind].px > 0; in = [&](float x, float y) { float u = x / iw * gt.w, v = y / ih * gt.h; if (u < 0 || v < 0 || u >= gt.w || v >= gt.h) return false; if (pix) return gt.a[(size_t)(int)v * gt.w + (int)u] > 127; u -= .5f; v -= .5f; int x0 = (int)floorf(u), y0 = (int)floorf(v); auto g = [&](int X, int Y) { return X < 0 || Y < 0 || X >= gt.w || Y >= gt.h ? 0.f : gt.a[(size_t)Y * gt.w + X] / 255.f; }; float fx = u - x0, fy = v - y0; return lerpf(lerpf(g(x0, y0), g(x0 + 1, y0), fx), lerpf(g(x0, y0 + 1), g(x0 + 1, y0 + 1), fx), fy) > .5f; }; }
     else {
-        float wt = .4f + k.w * 1.6f, gap = .8f + wt * .55f + k.gap * 4; ky = ih / (6 + wt); half = ky * wt / 2; float un = textUnits(k.s, gap); float kx = un > .01f ? std::max(.5f, (iw - 2 * half) / un) : ky; buildText(k.s, k.kind, gap, kx, ky, half, half, half, ta);
+        float wt = .4f + k.w * 1.6f, gap = faceGap(k.kind, wt, k.gap); ky = ih / (6 + wt); half = ky * wt / 2; float un = textUnits(k.s, gap, k.kind); float kx = un > .01f ? std::max(.5f, (iw - 2 * half) / un) : ky; buildText(k.s, k.kind, gap, kx, ky, half, half, half, ta);
         if (k.kind == FA_MATRIX) {   // light the dots of a 5 by 7 lamp grid that the skeleton touches
             TextArt sk; float pen = 0; for (char raw : k.s) { char ch = (char)toupper((u8)raw); float x0, x1; skelSpan(ch, x0, x1); TextArt g; buildText(std::string(1, ch), FA_THORN, gap, 1, 1, .1f, 0, 0, g); for (int j = 0; j < 7; j++) for (int i = (int)x0; i <= (int)x1; i++) { float d = 9; for (auto& s : g.s) d = std::min(d, segD((float)i - x0, (float)j, s.ax, s.ay, s.bx, s.by)); if (d < .45f) ta.dots.push_back(vec3(half + (pen + i - x0) * kx, half + j * ky, 0)); } pen += x1 - x0 + gap; }
             float R = std::min(std::min(kx, ky) * .47f, std::max(half, ky * .2f)); in = [&ta, R](float x, float y) { for (auto& d : ta.dots) if ((x - d.x) * (x - d.x) + (y - d.y) * (y - d.y) < R * R) return true; return false; };

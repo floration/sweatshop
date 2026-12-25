@@ -3,11 +3,11 @@
 #pragma once
 #include "base.h"
 
-enum ShapeKind { SH_BOX, SH_PILL, SH_SHOULDER, SH_WAIST, SH_TRI, SH_WEDGE, SH_ARCH, SH_CROSS, SH_ELL, SH_KEYED, SH_FRAME, SH_COUNT };
-static const char* SHAPE_NAME[SH_COUNT] = { "Block", "Pill", "Shoulder", "Waist", "Triangle", "Wedge", "Arch", "Cross", "Bracket", "Keyed plate", "Ring frame" };
+enum ShapeKind { SH_BOX, SH_PILL, SH_SHOULDER, SH_WAIST, SH_TRI, SH_WEDGE, SH_ARCH, SH_CROSS, SH_ELL, SH_KEYED, SH_FRAME, SH_PIPE, SH_CYBER, SH_COUNT };
+static const char* SHAPE_NAME[SH_COUNT] = { "Block", "Pill", "Shoulder", "Waist", "Triangle", "Wedge", "Arch", "Cross", "Bracket", "Keyed plate", "Ring frame", "Pipe", "Cyber plate" };
 // what the two free sliders of each kind mean; null: not used
-static const char* SHAPE_A[SH_COUNT] = { "Corner cut", nullptr, "Middle", "Middle", nullptr, "Top width", "Arch", "Arm width", "Thickness", "Tooth depth", "Thickness" };
-static const char* SHAPE_B[SH_COUNT] = { nullptr, nullptr, "End height", "Waist height", nullptr, "Foot", nullptr, "Arm height", "Corner cut", "Tooth size", "Corner cut" };
+static const char* SHAPE_A[SH_COUNT] = { "Corner cut", nullptr, "Middle", "Middle", nullptr, "Top width", "Arch", "Arm width", "Thickness", "Tooth depth", "Thickness", "Pipe width", "Corner cut" };
+static const char* SHAPE_B[SH_COUNT] = { nullptr, nullptr, "End height", "Waist height", nullptr, "Foot", nullptr, "Arm height", "Corner cut", "Tooth size", "Corner cut", "Bend at", "Notches" };
 enum ShapeOp { OP_LEVEL, OP_RELIEF, OP_LINE, OP_COUNT };
 static const char* OP_NAME[OP_COUNT] = { "Flat at a height", "Raise or sink", "Cut line" };
 enum EdgeKind { EG_CHAMFER, EG_ROUND, EG_SOFT, EG_STEP, EG_COVE, EG_COUNT };
@@ -28,7 +28,7 @@ static float edgeP(float d, float b, int kind) {
 
 struct Poly {
     struct P { float x, y, r; }; struct Seg { float ax, ay, dx, dy, il; }; struct Arc { float cx, cy, r, bx, by, cs, ux, uy, vx, vy; };
-    std::vector<P> p; std::vector<Seg> s; std::vector<Arc> a; bool pill = false, ring = false; float hx = 0, hy = 0, th = 0;
+    std::vector<P> p; std::vector<Seg> s; std::vector<Arc> a; bool pill = false, ring = false, stroke = false; float hx = 0, hy = 0, th = 0;
     void add(float x, float y, float r) { if (!p.empty() && fabsf(p.back().x - x) + fabsf(p.back().y - y) < .02f) return; p.push_back({ x, y, r }); }
     void close() {   // rounds corners: every corner becomes an arc that shortens its two sides
         while (p.size() > 1 && fabsf(p.back().x - p[0].x) + fabsf(p.back().y - p[0].y) < .02f) p.pop_back(); int n = (int)p.size(); std::vector<P> in(n), out(n);
@@ -40,12 +40,21 @@ struct Poly {
         }
         for (int i = 0; i < n; i++) { P A = out[i], B = in[(i + 1) % n]; float dx = B.x - A.x, dy = B.y - A.y, l = dx * dx + dy * dy; s.push_back({ A.x, A.y, dx, dy, l > 1e-6f ? 1 / l : 0 }); }
     }
+    void path(float half) {   // the points are the middle line of a pipe instead of an outline; bends are rounded by their radius
+        stroke = true; th = half; std::vector<P> q; int n = (int)p.size();
+        for (int i = 0; i < n; i++) {
+            if (i == 0 || i == n - 1 || p[i].r < .5f) { q.push_back(p[i]); continue; } P A = p[i - 1], B = p[i], C = p[i + 1]; float la = len2(A.x - B.x, A.y - B.y), lb = len2(C.x - B.x, C.y - B.y), R = std::min(B.r, std::min(la, lb) * .49f); if (R < .5f) { q.push_back(B); continue; }
+            float ax = B.x + (A.x - B.x) * R / la, ay = B.y + (A.y - B.y) * R / la, cx = B.x + (C.x - B.x) * R / lb, cy = B.y + (C.y - B.y) * R / lb; for (int k = 0; k <= 8; k++) { float t = k / 8.f, u = 1 - t; q.push_back({ ax * u * u + 2 * B.x * u * t + cx * t * t, ay * u * u + 2 * B.y * u * t + cy * t * t, 0 }); }
+        }
+        for (size_t i = 0; i + 1 < q.size(); i++) { float dx = q[i + 1].x - q[i].x, dy = q[i + 1].y - q[i].y, l = dx * dx + dy * dy; s.push_back({ q[i].x, q[i].y, dx, dy, l > 1e-6f ? 1 / l : 0 }); }
+    }
     float dist(float x, float y) const {
         if (pill) { float r = std::min(hx, hy), qx = std::max(fabsf(x) - hx + r, 0.f), qy = std::max(fabsf(y) - hy + r, 0.f); return len2(qx, qy) + std::min(std::max(fabsf(x) - hx + r, fabsf(y) - hy + r), 0.f) - r; }
         float m = 1e30f; bool in = false; for (auto& q : s) { float px = x - q.ax, py = y - q.ay, t = sat((px * q.dx + py * q.dy) * q.il), ex = px - q.dx * t, ey = py - q.dy * t; m = std::min(m, ex * ex + ey * ey); }
+        if (stroke) return sqrtf(m) - th;
         for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) if ((p[i].y > y) != (p[j].y > y) && x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x) in = !in;
         m = sqrtf(m);
-        for (auto& q : a) { float vx = x - q.cx, vy = y - q.cy, l = len2(vx, vy); if (vx * q.bx + vy * q.by < q.cs * l) continue; m = std::min(m, fabsf(l - q.r)); if (l > q.r && vx * q.ux + vy * q.uy < q.r && vx * q.vx + vy * q.vy < q.r) in = !in; }
+        for (auto& q : a) { float vx = x - q.cx, vy = y - q.cy, l = len2(vx, vy); if (vx * q.bx + vy * q.by < q.cs * l - .01f) continue; m = std::min(m, fabsf(l - q.r)); if (in && l > q.r && vx * q.ux + vy * q.uy < q.r + .01f && vx * q.vx + vy * q.vy < q.r + .01f) in = false; else if (!in && l > q.r && vx * q.ux + vy * q.uy < q.r - .01f && vx * q.vx + vy * q.vy < q.r - .01f) in = true; }
         float d = in ? -m : m; if (ring) d = std::max(d, -d - th); return d;
     }
 };
@@ -66,6 +75,16 @@ static Poly makePoly(int kind, float w, float h, float A, float B, float round, 
         int n = std::max(1, std::min(teeth, 8)); float t = hx * A * .5f, s = h / n, g = s * lerpf(.15f, .6f, B) * .5f, k = std::min(t * .5f, g * .5f);
         P.add(-hx, -hy, r); P.add(hx, -hy, r); for (int i = 0; i < n; i++) { float c = -hy + (i + .5f) * s; P.add(hx, c - g, r); P.add(hx - t, c - g + k, r); P.add(hx - t, c + g - k, r); P.add(hx, c + g, r); }
         P.add(hx, hy, r); P.add(-hx, hy, r); for (int i = n - 1; i >= 0; i--) { float c = -hy + (i + .5f) * s; P.add(-hx, c + g, r); P.add(-hx + t, c + g - k, r); P.add(-hx + t, c - g + k, r); P.add(-hx, c - g, r); } break; }
+    case SH_PIPE: {   // teeth picks the route: 1 a slanted jog, 2 a square jog, 3 one elbow
+        float R = std::max(1.f, m * clampf(A, .02f, 1)), y = hy - R, bx = lerpf(-hx, hx, clampf(B, .05f, .95f)); if (y < .5f) { P.add(-hx, 0, 0); P.add(hx, 0, 0); }
+        else if (teeth >= 3) { float x1 = hx - R; P.add(-hx, -y, 0); P.add(x1, -y, r); P.add(x1, hy, 0); } else { float k = teeth == 2 ? 0 : std::min(y, std::min(bx + hx, hx - bx) * .95f); P.add(-hx, -y, 0); P.add(bx - k, -y, r); P.add(bx + k, y, r); P.add(hx, y, 0); }
+        if (runX) { P.p.front().x -= 96; P.p.back().x += 96; } P.path(R); return P; }
+    case SH_CYBER: {   // a plate with uneven corner cuts, notches and steps grown from the number in teeth
+        Rng q((u32)teeth * 7919u + 11); float cut[4], v = 0; for (float& c : cut) { float k = q.f(); c = m * A * (k < .4f ? .22f : k < .75f ? .5f : 1.f) * .9f; } static const float DX[4] = { 1, 0, -1, 0 }, DY[4] = { 0, 1, 0, -1 }; const float OX[4] = { -hx, hx, hx, -hx }, OY[4] = { -hy, -hy, hy, hy };
+        for (int i = 0; i < 4; i++) {
+            float L = i & 1 ? h : w, a = cut[(i + 3) & 3] + v, b = L - cut[i], len = b - a, dp = std::min(m * B * q.range(.08f, .24f), len * .16f); auto at = [&](float u, float in) { P.add(OX[i] + DX[i] * u - DY[i] * in, OY[i] + DY[i] * u + DX[i] * in, r); }; v = 0; at(a, 0); float k = q.f(), p0 = a + len * q.range(.15f, .5f), wd = std::max(dp * 2.6f, len * q.range(.12f, .32f));
+            if (dp > 1.5f && len > dp * 5) { if (k < .5f) { at(p0, 0); at(p0 + dp, dp); at(p0 + wd - dp, dp); at(p0 + wd, 0); } else if (k < .8f && i < 3 && b - dp > a) { at(p0, 0); at(p0 + dp, dp); v = dp; } } at(b, v);
+        } break; }
     case SH_FRAME: box(m * B); P.ring = true; P.th = std::max(2.f, m * A); break;
     default: box(m * A * .998f); break;
     }

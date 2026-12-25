@@ -15,6 +15,11 @@ static const PalDef SF_PALS[] = { //  plate    second    dark      recess    acc
     { "Rack",        { 0x575B68, 0xA6A39A, 0x2D3038, 0x0D0E12, 0xE39B1E, 0xE8B53A, 0xE9ECF0, 0x25E8F2 }, { .12f, .8f, .1f } },
     { "Blackbox",    { 0x34363D, 0x595B63, 0x1C1D22, 0x08090B, 0xD8322B, 0xE9B91F, 0xD5D8E0, 0xDCE6F5 }, { .15f, .55f, .1f } },
     { "Clay",        { 0x9496A6, 0x9092A2, 0x7C7E90, 0x3A3C4C, 0x888A9B, 0x8D8FA0, 0x7F8193, 0xA2A4B4 }, {} },
+    { "Strapped",    { 0xDADCDF, 0xA9AEB5, 0x3A3D42, 0x121316, 0xE2A900, 0xF5CE12, 0x1B1C1F, 0xF4F3EE }, { 0, .55f } },
+    { "Foundry",     { 0x77716B, 0x625D58, 0x3B3835, 0x141312, 0xC25A26, 0xC9A45C, 0x1D1B19, 0xF0DDBE }, { .25f, .35f, .1f } },
+    { "Ivory",       { 0xCBC8B8, 0xA9A698, 0x55544C, 0x16171A, 0x9C3B22, 0xD8A62B, 0x24241F, 0xF7F1DA }, { .15f, .4f, .2f } },
+    { "Cockpit",     { 0x8AAAB0, 0x6C8C98, 0x3A4660, 0x17162A, 0xEB6E3C, 0xE9B24A, 0x1A1930, 0x8FF3E2 }, {} },
+    { "Interface",   { 0xB2B3B8, 0xC9CACE, 0x2B2B2E, 0x0B0B0A, 0x0E0E0D, 0x7F8087, 0x0C0C0B, 0xE9EAEE }, {} },
     { "Lab white",  { 0xD9DCDE, 0xBFC5CA, 0x3C4249, 0x1A1D21, 0xFF5A1F, 0x2A6BFF, 0x15171A, 0xFFE3B8 } },
     { "Acid",        { 0xD3D7D2, 0xB4BBB4, 0x2F3431, 0x141714, 0xB4F000, 0xFF2FA0, 0x0F110F, 0xC6FF3A } },
     { "Lilac",       { 0xD2D0E2, 0xB2AFCE, 0x3D3956, 0x1A1728, 0x7A3DFF, 0xFF6FCF, 0x17142A, 0xD0B0FF } },
@@ -32,7 +37,7 @@ static Elem mk(int type, int kind, float x, float y, float w, float h) {   // an
     switch (type) {
     case ET_PANEL: e.color = C_ALT; e.corner = 14; e.style = CS_CHAMFER; e.depth = 5; e.bevel = 4; break;
     case ET_INSET: { static const int CN[IK_COUNT] = { 1, 7, 9, 12, 10, 3, 12, 7, 14, 1, 6, 10, 12, 15 }; e.count = CN[kind]; e.color = kind == IK_LIGHT || kind == IK_SCREEN ? C_GLOW : C_RECESS; e.corner = kind == IK_FAN ? std::min(w, h) / 2 : 14; e.depth = kind >= IK_FINS ? 14.f : 9.f; e.bevel = 4; e.rim = 7; break; }
-    case ET_SHAPE: e.color = C_PLATE; e.count = 3; e.depth = 10; e.bevel = 8; e.corner = 4; e.rim = 3; e.weight = kind == SH_FRAME || kind == SH_ELL ? .22f : kind == SH_ARCH ? .9f : kind == SH_BOX || kind == SH_WEDGE ? .3f : .5f; e.gap = kind == SH_FRAME || kind == SH_ELL ? .3f : kind == SH_WEDGE ? 0 : .55f; break;
+    case ET_SHAPE: e.color = C_PLATE; e.count = 3; e.depth = 10; e.bevel = 8; e.corner = 4; e.rim = 3; e.weight = kind == SH_FRAME || kind == SH_ELL ? .22f : kind == SH_ARCH ? .9f : kind == SH_BOX || kind == SH_WEDGE ? .3f : .5f; e.gap = kind == SH_FRAME || kind == SH_ELL ? .3f : kind == SH_WEDGE ? 0 : .55f; if (kind == SH_PIPE) { e.count = 1; e.weight = .3f; e.gap = .5f; e.edge = EG_ROUND; e.bevel = 26; e.corner = 40; e.depth = 24; e.rim = 2; } if (kind == SH_CYBER) { e.count = 5; e.gap = .7f; } break;
     case ET_TRIM: { static const int CN[TK_COUNT] = { 1, 1, 1, 4, 1, 1, 16, 24, 16, 40, 12, 16, 12 }; static const int CC[TK_COUNT] = { C_RECESS, C_ALT, C_ALT, C_ALT, C_ACCENT, C_ACCENT, C_ACCENT, C_ACCENT, C_GLOW, C_INK, C_DARK, C_ALT, C_DARK }; e.count = CN[kind]; e.color = CC[kind]; e.depth = 5; e.bevel = 4; break; }
     case ET_SYMBOL: e.count = SYM[kind].n; e.weight = SYM[kind].w; e.color = C_INK; e.depth = 4; e.bevel = 4; break;
     case ET_TEXT: e.color = C_INK; e.weight = .4f; e.depth = 3; e.bevel = 3; break;

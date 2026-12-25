@@ -16,8 +16,8 @@ struct Plate { float x, y, w, h; int tone, detail; float lift, shade; };
 
 enum ElemType { ET_PANEL, ET_INSET, ET_TRIM, ET_SYMBOL, ET_TEXT, ET_LINE, ET_BOLTS, ET_SHAPE, ET_COUNT };
 static const char* TYPE_NAME[ET_COUNT] = { "Panel", "Inset", "Trim", "Symbol", "Lettering", "Line", "Bolts", "Shape" };
-enum Finish { FI_PAINT, FI_ENGRAVE, FI_RAISE, FI_CHROME, FI_GLOW, FI_SATIN, FI_COUNT };
-static const char* FINISH_NAME[FI_COUNT] = { "Painted", "Engraved", "Raised", "Chrome", "Glowing", "Satin" };
+enum Finish { FI_PAINT, FI_ENGRAVE, FI_RAISE, FI_CHROME, FI_GLOW, FI_SATIN, FI_HOLO, FI_COUNT };
+static const char* FINISH_NAME[FI_COUNT] = { "Painted", "Engraved", "Raised", "Chrome", "Glowing", "Satin", "Holo foil" };
 
 enum PanelKind { PK_RAISED, PK_OUTLINE, PK_STEPPED, PK_HATCH, PK_COUNT };
 static const char* PANEL_NAME[PK_COUNT] = { "Raised plate", "Cut line", "Stepped plate", "Hatch" };
@@ -25,8 +25,8 @@ enum InsetKind { IK_FLAT, IK_SLATS, IK_RIBS, IK_PERF, IK_HEX, IK_LIGHT, IK_SCREE
 static const char* INSET_NAME[IK_COUNT] = { "Recess", "Vent slats", "Ribs", "Perforated", "Hex mesh", "Light panel", "Screen", "Fan", "Cooling fins", "Roll", "Cables", "Cut slots", "Cut holes", "Cut grille" };
 enum TrimKind { TK_GROOVE, TK_RIDGE, TK_RAILS, TK_PIPE, TK_STRIPE, TK_TWIN, TK_HAZARD, TK_CHEVRONS, TK_LED, TK_TICKS, TK_TEETH, TK_RIVETS, TK_SLOTS, TK_COUNT };
 static const char* TRIM_NAME[TK_COUNT] = { "Groove", "Ridge", "Rails", "Pipe", "Stripe", "Twin stripe", "Hazard", "Chevron tape", "LED line", "Ruler", "Teeth", "Rivet band", "Slots" };
-enum LineKind { LK_PLAIN, LK_DOTS, LK_DASHED, LK_ELBOW, LK_FRAME, LK_BLOCK, LK_COUNT };
-static const char* LINE_NAME[LK_COUNT] = { "Line", "Callout", "Dashes", "Elbow", "Frame", "Block" };
+enum LineKind { LK_PLAIN, LK_DOTS, LK_DASHED, LK_ELBOW, LK_FRAME, LK_BLOCK, LK_HAZARD, LK_COUNT };
+static const char* LINE_NAME[LK_COUNT] = { "Line", "Callout", "Dashes", "Elbow", "Frame", "Block", "Hazard strip" };
 enum BoltKind { BK_ROW, BK_CORNERS, BK_RING, BK_COUNT };
 static const char* BOLT_NAME[BK_COUNT] = { "Bolt row", "Four bolts", "Bolt ring" };
 

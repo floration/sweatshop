@@ -29,8 +29,13 @@ static void screwAt(const Ctx& c, Px& p, float x, float y, float r, vec3 col) {
 }
 static vec3 metalC(const Ctx& c) { return mix(c.pal->c[C_ALT], vec3(.55f, .57f, .6f), .6f); }
 
+// rainbow foil: a fan of color around the middle of squarish pieces, slanted streaks along the others
+static vec3 holoC(const Elem& e, float x, float y) {
+    float m = std::max(e.w, e.h), u = x / m, v = y / m, t, s; if (m < 1.7f * std::min(e.w, e.h)) { t = atan2f(v + .06f, u - .04f) / (2 * PI) * 2; s = .5f + .5f * sinf(2 * PI * (t * 2 + .15f)); } else { t = u * 1.5f + v * 1.1f; s = .5f + .5f * sinf(2 * PI * (t * 1.6f + .1f)); }
+    vec3 k(.5f + .5f * cosf(2 * PI * t), .5f + .5f * cosf(2 * PI * (t - .33f)), .5f + .5f * cosf(2 * PI * (t - .67f))); return mix(vec3(.56f, .55f, .6f), k * .62f + vec3(.3f), .2f + .75f * s * s);
+}
 // paint, carve, raise, chrome, light or gloss a shape given by a distance
-static void finish(const Ctx& c, const Elem& e, Px& p, float d, float maxIn, float halo, float soft) {
+static void finish(const Ctx& c, const Elem& e, Px& p, float d, float maxIn, float halo, float soft, float lx = 0, float ly = 0) {
     vec3 col = c.pal->c[e.color]; float a = cov(c, d); if (e.color == C_GLOW && e.finish == FI_PAINT) col = mix(col, vec3(.92f, .92f, .9f), .94f);   // as paint, the glow color is a near white
     // solid shapes bridge seams, steps and gaps in the plating instead of sagging into them; inside a deep inset they stay down there
     if ((e.finish == FI_CHROME || e.finish == FI_RAISE) && a > 0 && fabsf(p.h) < 8) { p.h *= 1 - a; p.gap *= 1 - a; }
@@ -43,6 +48,7 @@ static void finish(const Ctx& c, const Elem& e, Px& p, float d, float maxIn, flo
         float r = std::max(1.f, std::min(maxIn, e.bevel * 5)), k = sat(-soft / r), dome = sqrtf(std::max(0.f, 1 - (1 - k) * (1 - k))); put(p, mix(vec3(.9f, .91f, .94f), col, .16f), a, .07f, 1); p.h += (e.depth * 1.6f) * dome * a; break; }
     case FI_GLOW: { if (d > 0 && halo > 0) { float g = sat(1 - d / halo); p.em = p.em + col * (g * g * g * .3f); } if (a > 0) { put(p, mix(col, vec3(1), .25f), a, .3f); p.em = p.em + mix(col, vec3(1), .18f) * a; p.h -= e.depth * .4f * bevelP(d, e.bevel); } break; }
     case FI_SATIN: if (a > 0) { p.col = p.col * (1 - .055f * a); p.ro = lerpf(p.ro, .12f, a); } break;
+    case FI_HOLO: a *= 1 - .92f * p.gap; if (a > 0) { put(p, holoC(e, lx, ly), a, .2f, .3f); p.h += .4f * a; } break;
     }
 }
 
@@ -68,7 +74,8 @@ static void shadeShape(const Ctx& c, const Elem& e, Px& p, float d) {
     float a = cov(c, d); if (a <= 0) return;
     if (!e.bare) put(p, P.c[e.color], a, lerpf(.46f, .36f, P.m[e.color]), P.m[e.color]);
     float t = edgeP(d - .3f, e.bevel, e.edge);
-    if (e.op == OP_LEVEL) { p.gap *= 1 - a; p.h = lerpf(p.h, e.depth, t); } else p.h += e.depth * t;
+    if (e.op == OP_LEVEL && e.kind == SH_PIPE) { p.gap *= 1 - a; p.h = lerpf(p.h, std::max(p.h, e.depth - e.bevel * (1 - t)), a); }   // round whatever it runs over
+    else if (e.op == OP_LEVEL) { p.gap *= 1 - a; p.h = lerpf(p.h, e.depth, t); } else p.h += e.depth * t;
 }
 // vents cut straight into whatever surface they lie on
 static void shadeCuts(const Ctx& c, const Elem& e, Px& p, float x, float y) {
@@ -147,6 +154,7 @@ static float lineD(const Elem& e, float x, float y) {
     case LK_DASHED: { float s = e.w / std::max(1, e.count), f = (fractf((x + hx) / s) - .5f) * s; return std::max(boxD(x, y, hx, t, 0, CS_ROUND), fabsf(f) - s * .3f); }
     case LK_ELBOW: { float k = std::min(2 * (hy - t), e.w * .6f), yt = -hy + t, yb = yt + k; float r = t * 2.6f; float a = segD(x, y, -hx + r, yb, -hx + r + hx * .3f, yb) - t, b = segD(x, y, -hx + r + hx * .3f, yb, -hx + r + hx * .3f + k, yt) - t, g = segD(x, y, -hx + r + hx * .3f + k, yt, hx - t, yt) - t; return std::min(std::min(a, b), std::min(g, len2(x + hx - r, y - yb) - r)); }
     case LK_FRAME: { float d = boxD(x, y, hx, hy, e.corner, e.style); return std::max(d, -d - 2 * t); }
+    case LK_HAZARD: { float s = e.w / std::max(1, e.count), f = fractf((x + hx + y) / s); return std::max(boxD(x, y, hx, hy, e.corner, e.style), (fabsf(f - .5f) - .25f) * s * .7071f); }
     default: return boxD(x, y, hx, hy, e.corner, e.style);
     }
 }
@@ -155,7 +163,7 @@ struct Draw { const Elem* e; StampP st; std::shared_ptr<Poly> poly; float x, y, 
 static float elemMargin(const Elem& e) { return e.type == ET_SHAPE ? e.rim + 3 : e.finish == FI_GLOW ? 28.f : 4.f; }
 static bool evenShape(const Elem& e, int axes) {   // does it look the same when mirrored left-right (1), up-down (2) or both (3) in place?
     if (e.type == ET_TEXT || e.type == ET_SYMBOL || e.type == ET_TRIM) return true; if (wrapf(e.rot + .5f, 90) >= 1) return axes == 3 || (e.type == ET_SHAPE && e.kind == SH_PILL && fabsf(e.w - e.h) < .5f); if (e.type != ET_SHAPE) return true;
-    bool turned = fabsf(wrapf(e.rot, 180) - 90) < 1; int local = axes == 3 || !turned ? axes : 3 - axes; if (e.kind == SH_TRI || e.kind == SH_ELL) return false; return e.kind == SH_WEDGE ? local == 1 : e.kind == SH_ARCH ? local == 2 : true;
+    bool turned = fabsf(wrapf(e.rot, 180) - 90) < 1; int local = axes == 3 || !turned ? axes : 3 - axes; if (e.kind == SH_TRI || e.kind == SH_ELL || e.kind == SH_PIPE || e.kind == SH_CYBER) return false; return e.kind == SH_WEDGE ? local == 1 : e.kind == SH_ARCH ? local == 2 : true;
 }
 
 static void boxBlur(const std::vector<float>& in, std::vector<float>& out, int w, int h, int r, bool wx, bool wy) {
@@ -228,10 +236,10 @@ static void compose(const Tex& t, const Pal& pal, float S, Maps& M, float ox = 0
                         case ET_PANEL: shadePanel(c, e, p, lx, ly); break;
                         case ET_INSET: shadeInset(c, e, p, lx, ly); break;
                         case ET_BOLTS: shadeBolts(c, e, p, lx, ly); break;
-                        case ET_LINE: finish(c, e, p, lineD(e, lx, ly), std::max(1.f, e.kind == LK_BLOCK ? std::min(e.w, e.h) / 2 : e.rim / 2), d.halo, lineD(e, lx, ly)); break;
+                        case ET_LINE: finish(c, e, p, lineD(e, lx, ly), std::max(1.f, e.kind == LK_BLOCK ? std::min(e.w, e.h) / 2 : e.rim / 2), d.halo, lineD(e, lx, ly), lx, ly); break;
                         default: if (d.st) {
                             const Stamp& s = *d.st; float u = e.w / (s.w - 2 * s.pad), v = e.h / (s.h - 2 * s.pad), sx = (lx + e.w / 2) / u + s.pad, sy = (ly + e.h / 2) / v + s.pad; if (sx < 0 || sy < 0 || sx > s.w || sy > s.h) break;
-                            float q = std::min(u, v); finish(c, e, p, stampAt(s, s.d, sx, sy) * q, s.maxIn * q, std::min(d.halo, s.pad * q * .95f), e.finish == FI_CHROME ? stampAt(s, s.soft, sx, sy) * q : 0); } break;
+                            float q = std::min(u, v); finish(c, e, p, stampAt(s, s.d, sx, sy) * q, s.maxIn * q, std::min(d.halo, s.pad * q * .95f), e.finish == FI_CHROME ? stampAt(s, s.soft, sx, sy) * q : 0, lx, ly); } break;
                         }
                         if (chip > 0) { p.col = mix(p.col, c0, chip); p.ro = lerpf(p.ro, r0, chip); p.me = lerpf(p.me, m0, chip); }
                     }

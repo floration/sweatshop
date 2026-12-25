@@ -31,7 +31,7 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock ggtexture.exe
-cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggtexture.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib
+cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggtexture.exe src\main.cpp /link /MAP:obj\ggtexture.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
@@ -56,12 +56,17 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 if not exist ggtexture.exe (echo BUILD FAILED: no ggtexture.exe & exit /b 1)
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). No window; pictures and a log go to test_results\.
 if not exist obj\autotest goto ship
+rem a crash can end with a negative exit code, which "if errorlevel 1" does not notice, so the last line of the log must be there too
+set "BAD="
 start "" /wait /low ggtexture.exe --test
-if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
-findstr /v "rendered" test_results\test.log
+if not "%errorlevel%"=="0" set "BAD=1"
+findstr /v "rendered picture" test_results\test.log
+findstr /c:"ALL CHECKS PASSED" test_results\test.log >nul || set "BAD=1"
 start "" /wait /low ggtexture.exe --wintest
-if errorlevel 1 echo THE WINDOW TEST REPORTED A FAILURE
+if not "%errorlevel%"=="0" set "BAD=1"
 findstr /v "rendered" test_results\window.log
+findstr /c:"WINDOW TEST PASSED" test_results\window.log >nul || set "BAD=1"
+if defined BAD (echo BUILD FAILED: the self test did not pass & exit /b 1)
 :ship
 call :unlock ggtexture_prebuilt.exe
 copy /y ggtexture.exe ggtexture_prebuilt.exe >nul || (echo BUILD FAILED: could not copy ggtexture_prebuilt.exe & exit /b 1)

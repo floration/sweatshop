@@ -65,6 +65,7 @@ static inline u32 hash2(int x, int y, u32 s) { u32 h = (u32)x * 374761393u + (u3
 static inline float hashf(int x, int y, u32 s) { return (hash2(x, y, s) & 0xFFFFFF) * (1.f / 16777216.f); }
 // value noise that repeats every px by py cells
 static float tnoise(float x, float y, int px, int py, u32 seed) {
+    px = std::max(1, px); py = std::max(1, py);   // small pictures ask for less than one cell
     int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
     int x0 = ((ix % px) + px) % px, x1 = (x0 + 1) % px, y0 = ((iy % py) + py) % py, y1 = (y0 + 1) % py;
     return lerpf(lerpf(hashf(x0, y0, seed), hashf(x1, y0, seed), fx), lerpf(hashf(x0, y1, seed), hashf(x1, y1, seed), fx), fy);
