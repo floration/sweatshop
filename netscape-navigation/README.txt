@@ -34,7 +34,8 @@ CONTROLS
 
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
-  The Control Panel has the line speed, volume, music, monitor and wallpaper.
+  The Control Panel has the line speed, volume, music, monitor, wallpaper
+  and mouse pointer (four looks, and trails).
 
 
 FILES IT MAKES (next to the exe)
@@ -58,6 +59,7 @@ WHERE THINGS ARE
   src\apple.h      Apple Eater, the snake game with one row
   src\mine.h       Minefinder, one mine and one click
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
+  src\cursor.h     the mouse pointers, drawn dot by dot
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
   src\binny.h      Binny: his moods and advice (BN_TIPS is a plain list).
                    His first look is stashed here: set BN_LOOK to 1 for it

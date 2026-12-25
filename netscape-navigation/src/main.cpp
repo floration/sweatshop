@@ -20,6 +20,7 @@
 
 static HWND g_hwnd; static int g_mx = -1, g_my = -1; static bool g_full = false; static RECT g_rc; static bool g_min = false;
 static void fullscreen() { static LONG st = 0; g_full = !g_full; if (g_full) { GetWindowRect(g_hwnd, &g_rc); st = GetWindowLongW(g_hwnd, GWL_STYLE); MONITORINFO mi = { sizeof mi }; GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi); SetWindowLongW(g_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED); } else { SetWindowLongW(g_hwnd, GWL_STYLE, st); SetWindowPos(g_hwnd, 0, g_rc.left, g_rc.top, g_rc.right - g_rc.left, g_rc.bottom - g_rc.top, SWP_FRAMECHANGED | SWP_NOZORDER); } }
+static HCURSOR pointer() { RECT c; GetClientRect(g_hwnd, &c); float ox, oy, sw = SW, sh = SH; if (c.right > 0 && c.bottom > 0) fitPicture((float)c.right, (float)c.bottom, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, clampv((int)(sh / SH + .5f), 1, 6)); }
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_DESTROY: g_exit = true; return 0; case WM_CLOSE: g_exit = true; return 0; case WM_SIZE: V.dirty = true; g_min = w == SIZE_MINIMIZED; return 0; case WM_ERASEBKGND: return 1;
@@ -27,7 +28,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_RBUTTONDOWN: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); IN_.rpress = true; return 0; case WM_MOUSEWHEEL: { static int acc = 0; acc += GET_WHEEL_DELTA_WPARAM(w); IN_.wheel += acc / WHEEL_DELTA; acc %= WHEEL_DELTA; return 0; }
     case WM_KEYDOWN: if (w == VK_F11) { if (!(l & (1 << 30))) fullscreen(); return 0; } if (w < 256) { bool rep = (l & (1 << 30)) != 0; HELD[w] = true; if (!(rep && w == VK_SPACE)) IN_.keys.push_back((int)w); } return 0; case WM_SYSKEYDOWN: if (w == VK_RETURN) { fullscreen(); return 0; } break; case WM_KEYUP: if (w < 256) HELD[w] = false; return 0; case WM_CHAR: if ((w >= 32 && w < 127) || w == 8) IN_.ch += (char)w; return 0;
     case WM_KILLFOCUS: memset(HELD, 0, sizeof HELD); IN_.down = false; return 0; case WM_CAPTURECHANGED: return 0;
-    case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(LoadCursor(0, g_cursor == 1 ? IDC_HAND : g_cursor == 2 ? IDC_IBEAM : g_cursor == 3 ? IDC_WAIT : IDC_ARROW)); return TRUE; } break;
+    case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(pointer()); return TRUE; } break;
     } return DefWindowProcW(h, m, w, l);
 }
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
@@ -36,7 +37,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"netnav"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); float k = std::min(1.f, std::min((wa.right - wa.left) / 1340.f, (wa.bottom - wa.top) / 1030.f)); if ((wa.bottom - wa.top) > 1500) k = 1.4f; RECT r = { 0, 0, (LONG)(1280 * k), (LONG)(960 * k) }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
     g_hwnd = CreateWindowW(L"netnav", L"NETSCAPE NAVIGATION", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + std::max(0, (int)(wa.bottom - wa.top - wh) / 2), ww, wh, 0, 0, hi, 0); vkrInit(hi, g_hwnd); ShowWindow(g_hwnd, SW_SHOW); g_boot = g_now = nowMs(); double t0 = nowMs(); helperEvent("start", "");
     while (!g_exit) {
-        MSG m; while (PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } if (g_exit) break; RECT c; GetClientRect(g_hwnd, &c); int x = g_mx, y = g_my; if (c.right > 0 && c.bottom > 0) toPic((float)c.right, (float)c.bottom, x, y); IN_.mx = clampv(x, 0, SW - 1); IN_.my = clampv(y, 0, SH - 1); int oc = g_cursor; desktop(nowMs()); if (oc != g_cursor) { POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
+        MSG m; while (PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } if (g_exit) break; RECT c; GetClientRect(g_hwnd, &c); int x = g_mx, y = g_my; if (c.right > 0 && c.bottom > 0) toPic((float)c.right, (float)c.bottom, x, y); IN_.mx = clampv(x, 0, SW - 1); IN_.my = clampv(y, 0, SH - 1); static HCURSOR oc = 0; desktop(nowMs()); HCURSOR nc = pointer(); if (oc != nc) { oc = nc; POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
         g_time = (float)((nowMs() - t0) / 1000); g_on = std::min(1.f, g_time / .8f); if (g_min) { Sleep(30); continue; } double f0 = nowMs(); vkrFrame(g_scr.data()); if (nowMs() - f0 < 2) Sleep(4);
     }
     saveState(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
