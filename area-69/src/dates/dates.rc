@@ -1,3 +1,4 @@
 1 RCDATA "../../assets/dates.bin"
 1 ICON "../../assets/icon.ico"
 2 RCDATA "../../assets/256_bytes.otf"
+3 RCDATA "../../assets/fonts.bin"

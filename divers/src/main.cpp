@@ -63,7 +63,7 @@ static Input readInput() {
     in.pitch = (down('W') || down(VK_UP) ? 1.0f : 0.0f) - (down('S') || down(VK_DOWN) ? 1.0f : 0.0f);
     in.roll = (down('E') ? 1.0f : 0.0f) - (down('Q') ? 1.0f : 0.0f); in.actHeld = down(VK_SPACE);
     in.act = edge(VK_SPACE); in.confirm = edge(VK_RETURN); in.back = edge(VK_ESCAPE); in.pause = edge(VK_ESCAPE) || edge('P');
-    in.up = edge(VK_UP) || edge('W'); in.down = edge(VK_DOWN) || edge('S'); in.left = edge(VK_LEFT) || edge('A'); in.right = edge(VK_RIGHT) || edge('D'); in.retry = edge('R');
+    in.up = edge(VK_UP) || edge('W'); in.down = edge(VK_DOWN) || edge('S'); in.left = edge(VK_LEFT) || edge('A'); in.right = edge(VK_RIGHT) || edge('D'); in.retry = edge('R'); in.wear = edge('1') || edge(VK_NUMPAD1) ? 1 : edge('2') || edge(VK_NUMPAD2) ? 2 : 0;
     in.tuck = down(VK_SHIFT) || g_rmb; in.flyBack = edge('F') || g_mmb; in.dodge = edge('Z') ? -1 : edge('C') ? 1 : g_side; g_mmb = false; g_side = 0;      // aerials: right button, wheel button and side buttons on the mouse
     if (g_xget) { XINPUT_STATE s; if (g_xget(0, &s) == ERROR_SUCCESS) { const XINPUT_GAMEPAD& p = s.Gamepad; WORD b = p.wButtons, e = b & ~g_padPrev; g_padPrev = b;
         float lx = p.sThumbLX / 32767.0f, ly = p.sThumbLY / 32767.0f; if (fabsf(lx) > 0.2f) in.steer = clampf(in.steer + lx, -1, 1); if (fabsf(ly) > 0.2f) in.pitch = clampf(in.pitch + ly, -1, 1);
@@ -73,7 +73,7 @@ static Input readInput() {
         float rx = p.sThumbRX / 32767.0f, ry = p.sThumbRY / 32767.0f; if (fabsf(rx) > 0.2f) in.mx = rx; if (fabsf(ry) > 0.2f) in.my = ry;     // -1..1 here, the loop makes it a turn per second
         in.tuck |= (b & XINPUT_GAMEPAD_X) != 0; in.flyBack |= (e & XINPUT_GAMEPAD_Y) != 0; if (e & XINPUT_GAMEPAD_LEFT_THUMB) in.dodge = -1; if (e & XINPUT_GAMEPAD_RIGHT_THUMB) in.dodge = 1;
         in.actHeld |= (b & XINPUT_GAMEPAD_A) != 0; in.act |= (e & XINPUT_GAMEPAD_A) != 0; in.back |= (e & XINPUT_GAMEPAD_B) != 0; in.pause |= (e & XINPUT_GAMEPAD_START) != 0; in.retry |= (e & XINPUT_GAMEPAD_Y) != 0;
-        in.up |= (e & XINPUT_GAMEPAD_DPAD_UP) != 0; in.down |= (e & XINPUT_GAMEPAD_DPAD_DOWN) != 0; in.left |= (e & XINPUT_GAMEPAD_DPAD_LEFT) != 0; in.right |= (e & XINPUT_GAMEPAD_DPAD_RIGHT) != 0; } }
+        if (e & XINPUT_GAMEPAD_DPAD_UP) in.wear = 1; if (e & XINPUT_GAMEPAD_DPAD_DOWN) in.wear = 2; in.up |= (e & XINPUT_GAMEPAD_DPAD_UP) != 0; in.down |= (e & XINPUT_GAMEPAD_DPAD_DOWN) != 0; in.left |= (e & XINPUT_GAMEPAD_DPAD_LEFT) != 0; in.right |= (e & XINPUT_GAMEPAD_DPAD_RIGHT) != 0; } }
     memcpy(g_prev, g_keys, sizeof g_keys);
     return in;
 }
@@ -151,10 +151,10 @@ static void runShots(Renderer& R, Game& G) {
 }
 
 // the flight model on its own, one check per behavior in uploads/tracking.txt
-static void physTests() {
-    Phys P; Body b; Fly f; const float D = 180 / PI; vec3 calm = V(0, 0, 0); float dt = 1.0f / 120; auto rest = [&]() { memset(&f, 0, sizeof f); }; auto fly = [&](float sec, vec3 wind) { int n = (int)(sec / dt + 0.5f); float jump = 0; for (int i = 0; i < n; i++) { vec3 v = b.vel; b.step(P, f, wind, dt); jump = tmax(jump, len(b.vel - v) / dt); } return jump; };
+static void physTests(bool suit = false) {
+    Phys P; if (suit) wearSuit(P); Body b; Fly f; const float D = 180 / PI; vec3 calm = V(0, 0, 0); float dt = 1.0f / 120; auto rest = [&]() { memset(&f, 0, sizeof f); }; auto fly = [&](float sec, vec3 wind) { int n = (int)(sec / dt + 0.5f); float jump = 0; for (int i = 0; i < n; i++) { vec3 v = b.vel; b.step(P, f, wind, dt); jump = tmax(jump, len(b.vel - v) / dt); } return jump; };
     auto say = [&](const char* n) { LOG("  %-34s across %5.1f  down %5.1f m/s  heading of travel %6.1f, body %6.1f  pitch %6.1f roll %6.1f", n, len2d(b.vel), -b.vel.y, len2d(b.vel) > 0.1f ? yawOf(b.vel) * D : 0, b.yaw * D, b.pitch * D, b.roll * D); };
-    LOG("physics"); rest(); b.reset(calm, calm, 0); fly(3, calm); say("1 neutral, 3 s"); fly(27, calm); say("1 neutral, 30 s");
+    LOG(suit ? "physics, tracking suit" : "physics"); rest(); b.reset(calm, calm, 0); fly(3, calm); say("1 neutral, 3 s"); fly(27, calm); say("1 neutral, 30 s");
     f.track = true; for (int i = 0; i < 6; i++) { float j = fly(i ? 2.0f : 1.0f, calm); char n[40]; snprintf(n, sizeof n, "2 tracking, %d s (max %.1f m/s2)", i * 2 + 1, j); say(n); } fly(15, calm); say("2 tracking, settled");
     LOG("    the same with 60 and 240 steps a second:"); Body keep = b; for (float h : { 1 / 60.0f, 1 / 240.0f }) { dt = h; b.reset(calm, V(0, -50, 0), 0); fly(8, calm); say(""); } dt = 1.0f / 120; b = keep;
     f.track = false; for (int i = 0; i < 4; i++) { fly(1.5f, calm); char n[40]; snprintf(n, sizeof n, "3 let go, %.1f s", (i + 1) * 1.5f); say(n); }
@@ -329,6 +329,8 @@ static void hitTests(Game& G) {
         LOG("   trees: %d places, solid just inside the leaves in %.0f%%, free 0.6 m outside in %.0f%%, 1.2 m outside in %.0f%% (or it is the next tree); houses: solid air at %d of %d corners", m, in * 100.0f / tmax(m, 1), clear * 100.0f / tmax(m, 1), far1 * 100.0f / tmax(m, 1), hb, hn); }
 }
 
+#include "suittests.h"
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; }
     bool shots = strstr(cmd, "--shots") != 0;
@@ -345,8 +347,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.init(0.8f); if (shots) { A.volume = 0; }
     G.init(&A, &R); if (shots) { A.volume = 0; }
     if (!shots && G.set.fullscreen) setFullscreen(true);
-    if (shots) { { Settings s; s.viewH = G.set.viewH; s.viewV = G.set.viewV; G.set = s; } { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "aero", 4)) { if (what[4] != 'p') { physTests(); aeroPhys(); aeroGame(G); } aeroShots(R, G); LOG("only the aerials"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } }
-        guideTests(G); guideShots(R, G); { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "guide", 5)) { LOG("only the guide"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } } physTests(); aeroPhys(); aeroGame(G); aeroShots(R, G); hitTests(G); exitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); exitShots(R, G); shadowShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
+    if (shots) { { Settings s; s.viewH = G.set.viewH; s.viewV = G.set.viewV; G.set = s; } { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "suit", 4)) { if (what[4] != 'p') { physTests(); suitPhys(); if (what[4] != 'n') suitGame(G); } if (what[4] != 'n') suitShots(R, G); LOG("only the suit"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "aero", 4)) { if (what[4] != 'p') { physTests(); aeroPhys(); aeroGame(G); } aeroShots(R, G); LOG("only the aerials"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } }
+        guideTests(G); guideShots(R, G); { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "guide", 5)) { LOG("only the guide"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } } physTests(); aeroPhys(); aeroGame(G); aeroShots(R, G); hitTests(G); exitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); exitShots(R, G); shadowShots(R, G); suitPhys(); suitGame(G); suitShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;
     while (pump()) {
         QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; dt = clampf(dt, 0, 0.1f);
@@ -363,8 +365,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         float sens = 0.0007f * G.set.mouse, flip = G.set.flipY ? -1.0f : 1.0f; in.mx = g_rawx * sens + in.mx * 1.2f * dt; in.my = (-g_rawy * sens + in.my * 1.2f * dt) * flip; g_rawx = g_rawy = 0;
         if (G.viewOn) { vi.steer = in.steer; vi.pitch = in.pitch; vi.spin = in.act; vi.back = in.back; G.viewerTick(dt, vi); G.render(fd, dt); R.draw(fd); acc = 0; Sleep(1); continue; }
         // fixed-step simulation; the edge-triggered inputs only go to the first step
-        static Input pend; pend.mx += in.mx; pend.my += in.my; pend.flyBack |= in.flyBack; if (in.dodge) pend.dodge = in.dodge; pend.act |= in.act; pend.click |= in.click; pend.back |= in.back; pend.up |= in.up; pend.down |= in.down; pend.left |= in.left; pend.right |= in.right; pend.confirm |= in.confirm; pend.retry |= in.retry; pend.pause |= in.pause;
-        acc += dt; while (acc >= STEP) { Input use = in; use.mx = pend.mx; use.my = pend.my; use.flyBack = pend.flyBack; use.dodge = pend.dodge; use.act = pend.act; use.click = pend.click; use.back = pend.back; use.up = pend.up; use.down = pend.down; use.left = pend.left; use.right = pend.right; use.confirm = pend.confirm; use.retry = pend.retry; use.pause = pend.pause;
+        static Input pend; pend.mx += in.mx; pend.my += in.my; pend.flyBack |= in.flyBack; if (in.dodge) pend.dodge = in.dodge; if (in.wear) pend.wear = in.wear; pend.act |= in.act; pend.click |= in.click; pend.back |= in.back; pend.up |= in.up; pend.down |= in.down; pend.left |= in.left; pend.right |= in.right; pend.confirm |= in.confirm; pend.retry |= in.retry; pend.pause |= in.pause;
+        acc += dt; while (acc >= STEP) { Input use = in; use.mx = pend.mx; use.my = pend.my; use.flyBack = pend.flyBack; use.dodge = pend.dodge; use.wear = pend.wear; use.act = pend.act; use.click = pend.click; use.back = pend.back; use.up = pend.up; use.down = pend.down; use.left = pend.left; use.right = pend.right; use.confirm = pend.confirm; use.retry = pend.retry; use.pause = pend.pause;
             memset(&pend, 0, sizeof pend); G.update(STEP, use); acc -= STEP; }
         if (G.settingsDirty) { G.settingsDirty = false; setFullscreen(G.set.fullscreen); }
         if (G.quitReq) break;

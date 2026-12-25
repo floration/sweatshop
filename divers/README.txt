@@ -43,6 +43,21 @@ THE EXIT
   behind you, so turn back before you track.
 
 
+SLICK OR TRACKING SUIT
+----------------------
+  On the edge, before the click, 1 puts him in the slick (orange) and 2 in the tracking suit (blue). The game remembers it, and
+  keeps best scores for each. The slick is the diver as he always was.
+  The suit fills with air and carries him: settled he goes as fast across but falls a quarter slower.
+                              slick        tracking suit
+    across / down, m/s        44 / 40      44 / 30
+    glide, at the flattest    1.1          1.5
+    first 900 m down          540 m out    840 m out
+    box / dive, m/s           55 / 85      49 / 80
+  What it costs: he turns about a third slower and rolls and nods a fifth slower, slides through a turn, takes longer to get into the track, and
+  can't dive as fast. Push the nose down and most of the extra glide is gone; pull it up level and he stalls like in the slick.
+  He holds steadier, and the guide knows what he wears: aggressive lines run lower and stay with the mountain longer.
+
+
 AERIALS
 -------
   Tricks need no mode, you just fly them. Hold the right mouse button to roll up into a tuck, and give a direction with it:
@@ -76,7 +91,7 @@ THE BALANCING ACT
   comes after. Turn toward one and it becomes the main one.
   PATH STYLE in the options: NORMAL keeps a margin, AGGRESSIVE takes you lower over the ground and along the cliffs.
   Under 32 m over the ground every second is worth points. Trees and ground end the jump.
-  A full track glides about 1.1 at best, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
+  A full track glides about 1.1 at best in the slick, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
   After the last ring fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
   (223 km/h) the canopy slams open: line twists, no steering for a few seconds, and a penalty.
   Under canopy, fly through the pink gates, then land on the target. Hold Space to flare about
@@ -97,6 +112,7 @@ CONTROLS
   Right mouse or Shift     hold to tuck. With W / S a flip, with A / D or Q / E a roll. Let go to open up and stop
   F or wheel button        over onto his back, and back again. A click also takes him home, into the track
   Z / C or side buttons    dodge left / right
+  1 / 2                    on the edge: slick / tracking suit
   Space                    pull, and (hold) flare for landing. On the edge the same as a click
   F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
                            aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume. F1 again goes back
@@ -106,7 +122,7 @@ CONTROLS
   F11 or Alt+Enter         fullscreen
   Gamepad (XInput)         left stick spin / dive / slow, RT the same as a click, LT slow down, right stick pitch and heading,
                            LB / RB roll, A lines/pull/flare, X tuck (left stick for the direction), Y back flying,
-                           press the left / right stick to dodge, B back, Start pause
+                           press the left / right stick to dodge, D-pad up / down on the edge for slick / tracking suit, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
 SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
@@ -143,6 +159,8 @@ Under the canopy an arrow at the edge of the screen shows which way to turn when
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
 again at the start of every jump. Delete the file to get everything back.
+The tracking suit is the same body under the same forces with 34 other numbers (SUIT in src\physics.h). In physics.cfg those start
+with suit_, and any other name works with suit_ in front too. If your physics.cfg is older than the suit you can add such lines yourself.
 
 
 SPRITE VIEWER (for development)

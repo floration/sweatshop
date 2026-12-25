@@ -10,6 +10,7 @@ static const float ROUTE_ST = 6;
 struct Routes {
     static const int HALF = 110, NB = 2 * HALF + 1; static constexpr float ST = ROUTE_ST;
     const World* w = 0; int NA = 0; std::vector<float> gnd, top; std::vector<float> lowB[LINES], lowY[LINES]; std::vector<signed char> flow[2]; std::vector<float> safe[2]; float windK() const { return 1 + dot(w->L->wind, w->out) / 44; }
+    bool suit = false; float glide(float drop) const { return trackGlide(drop, suit); }      // what he wears decides how flat a way down can be
     struct Pin { float a, y; };      // a ring the low line still has to go through
 
     float G(int i, int j) const { return gnd[clampi(i, NA - 1) * NB + clampi(j, NB - 1)]; }
@@ -31,9 +32,9 @@ struct Routes {
         if (own && w->tall) for (int i = 0; i < n; i++) { int j = (int)floorf(b[i] / ST) + HALF, q = clampi(i0 + i, NA - 1) * NB; const std::vector<float>& S = safe[low]; need[i] = tmax(S[q + clampi(j, NB - 1)], S[q + clampi(j + 1, NB - 1)]); }
         if (pins) for (const Pin& p : *pins) for (int i = tmax(0, (int)((p.a - a0) / ST) - 1); i < n && i * ST + a0 < p.a + 2 * ST; i++) need[i] = tmax(need[i], p.y - (i * ST + a0 - p.a) * 0.9f);
         if (floor) for (int i = 0; i < n; i++) if (i * ST > turn) need[i] = tmax(need[i], pick(*floor, a0 + i * ST, 0) - 5);
-        if (soon) { int h = tmin(n - 1, (int)(330 / ST)); float v = need[h] - 1; for (int i = h - 1; i >= 0; i--) { float db = b[i + 1] - b[i]; v = tmax(need[i] - 1, v + sqrtf(ST * ST + db * db) / tmax(eff * trackGlide(w->topY - v), 0.35f)); } *soon = v; }
+        if (soon) { int h = tmin(n - 1, (int)(330 / ST)); float v = need[h] - 1; for (int i = h - 1; i >= 0; i--) { float db = b[i + 1] - b[i]; v = tmax(need[i] - 1, v + sqrtf(ST * ST + db * db) / tmax(eff * glide(w->topY - v), 0.35f)); } *soon = v; }
         y = need; float stop = w->outAt(w->D_LOW + 60);
-        for (int i = n - 2; i >= 0; i--) { float a = a0 + i * ST; if (a > stop || a < 120) continue; float db = b[i + 1] - b[i], ds = sqrtf(ST * ST + db * db), bend = i > 6 && i + 6 < n ? fabsf(b[i + 6] - 2 * b[i] + b[i - 6]) / (6 * ST) : 0; y[i] = tmax(y[i], y[i + 1] + ds / tmax((eff - tmin(0.25f * bend, 0.12f)) * trackGlide(w->topY - y[i + 1]), 0.35f)); }
+        for (int i = n - 2; i >= 0; i--) { float a = a0 + i * ST; if (a > stop || a < 120) continue; float db = b[i + 1] - b[i], ds = sqrtf(ST * ST + db * db), bend = i > 6 && i + 6 < n ? fabsf(b[i + 6] - 2 * b[i] + b[i - 6]) / (6 * ST) : 0; y[i] = tmax(y[i], y[i + 1] + ds / tmax((eff - tmin(0.25f * bend, 0.12f)) * glide(w->topY - y[i + 1]), 0.35f)); }
         for (int i = 1; i < n; i++) if (a0 + i * ST > 150) y[i] = tmax(y[i], y[i - 1] - ST / (own ? 0.62f : 0.42f));      // head down he hardly steers
         std::vector<float> S; auto blur = [&](std::vector<float>& v, int r) { S = v; for (int i = r; i + r < n; i++) { float t = 0; for (int k = -r; k <= r; k++) t += S[i + k]; v[i] = t / (2 * r + 1); } };
         blur(y, 3); std::vector<float> lack(n); for (int pass = 0; pass < 2; pass++) { for (int i = 0; i < n; i++) { float t = 0; for (int k = tmax(0, i - 3); k <= tmin(n - 1, i + 3); k++) t = tmax(t, need[k] - 1.5f - y[k]); lack[i] = t; } blur(lack, 3); for (int i = 0; i < n; i++) y[i] += lack[i]; }
@@ -47,7 +48,7 @@ struct Routes {
             for (int i = 0; i < NA; i++) for (int j = 0; j < NB; j++) { float g = -1e9f, t = -1e9f; for (int p = -1; p <= 1; p++) for (int q = -1; q <= 1; q++) { g = tmax(g, G(i + p, j + q)); t = tmax(t, T(i + p, j + q)); } for (int q = -2; q <= 2; q += 4) { g = tmax(g, G(i, j + q) - 6); t = tmax(t, T(i, j + q) - 4); }      // nobody flies a new line to the meter, so what stands beside it counts too
                 float d = W.topY - g; safe[m][i * NB + j] = tmax(g + clear, t + over) + (low ? 12.0f : 34.0f) * (1 - smooth(430, 700, d)) + 52 * smooth(end - 252, end, d); }
             for (int i = NA - 1; i >= 0; i--) for (int j = 0; j < NB; j++) { float& n = N[i * NB + j]; n = safe[m][i * NB + j]; if (i >= stop || i + 3 >= NA) continue; float best = 1e9f, take = 0; int go = 0;
-                for (int k = -1; k <= 1; k++) { int q = j + k; if (q < 3 || q > NB - 4) continue; float y = N[(i + 3) * NB + q], y0 = y + ST * (k ? 3.17f : 3.0f) / tmax((low ? 0.94f : 0.93f) * wind * trackGlide(W.topY - y), 0.35f), c = y0 + (k ? 0.6f : 0.0f) - (low && wallBy(i + 3, q) ? 5.0f : 0.0f) + 0.15f * tmax(0.0f, T(i + 3, q) - G(i + 3, q) - 2); if (c < best) { best = c; take = y0; go = k; } }
+                for (int k = -1; k <= 1; k++) { int q = j + k; if (q < 3 || q > NB - 4) continue; float y = N[(i + 3) * NB + q], y0 = y + ST * (k ? 3.17f : 3.0f) / tmax((low ? 0.94f : 0.93f) * wind * glide(W.topY - y), 0.35f), c = y0 + (k ? 0.6f : 0.0f) - (low && wallBy(i + 3, q) ? 5.0f : 0.0f) + 0.15f * tmax(0.0f, T(i + 3, q) - G(i + 3, q) - 2); if (c < best) { best = c; take = y0; go = k; } }
                 if (best > 1e8f) { go = j < NB / 2 ? 1 : -1; take = n + 400; } n = tmax(n, take); flow[m][i * NB + j] = (signed char)go; } }
         // the paths again, for the aggressive guide: pulled over to the rocks beside them and as low as it goes
         for (int k = 0; k < LINES; k++) { int n = (int)((W.aLow + 150) / ST); std::vector<float>& B = lowB[k]; B.resize(n); for (int i = 0; i < n; i++) B[i] = W.pathB(k, i * ST);
@@ -57,7 +58,7 @@ struct Routes {
                 std::vector<float> D(n); float o = O; for (int i = 0; i < n; i++) { D[i] = (o - O) * ST; o = clampf(o + 0.33f * go[i * NO + clampi((int)(o + 0.5f), NO - 1)], 0, NO - 1); }
                 for (int p = 0; p < 2; p++) { std::vector<float> S = D; for (int i = 6; i + 6 < n; i++) { float t = 0; for (int q = -6; q <= 6; q++) t += S[i + q]; D[i] = t / 13; } } for (int i = 0; i < n; i++) B[i] += D[i]; }
             heights(B, 0, true, lowY[k], pins[k].empty() ? 0 : &pins[k]);
-            float mean = 0, wall = 0, die = 0; int c = 0; for (int i = 90; i < n - 60; i++) { int j = (int)floorf(B[i] / ST + HALF + 0.5f); float h = lowY[k][i] - G(i, j), s = ST / tmax(lowY[k][i] - lowY[k][i + 1], 0.01f); mean += h; wall += wallBy(i, j); if (h < 40 && s > 0.9f * trackGlide(W.topY - lowY[k][i])) die++; c++; }
+            float mean = 0, wall = 0, die = 0; int c = 0; for (int i = 90; i < n - 60; i++) { int j = (int)floorf(B[i] / ST + HALF + 0.5f); float h = lowY[k][i] - G(i, j), s = ST / tmax(lowY[k][i] - lowY[k][i + 1], 0.01f); mean += h; wall += wallBy(i, j); if (h < 40 && s > 0.9f * glide(W.topY - lowY[k][i])) die++; c++; }
             c = tmax(c, 1); LOG("  path %d, aggressive: %.0f m over the ground on average, a wall beside it for %.0f%% of the way, at full glide and under 40 m for %.0f%%", k, mean / c, wall * 100 / c, die * 100 / c); }
     }
 

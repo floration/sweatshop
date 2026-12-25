@@ -67,13 +67,13 @@ struct Band { float end, glide; };                   // the tall cliff's steps: 
 // what a full track from a standing start glides at, by how far he has fallen, every 5 m
 struct TrackGlide {
     float g[400];
-    TrackGlide() {
-        Phys P; Body b; Fly f; memset(&f, 0, sizeof f); f.track = true; b.reset(V(0, 0, 0), V(0, 0, -3), 0); int i = 0;
+    TrackGlide(bool suit) {
+        Phys P; if (suit) wearSuit(P); Body b; Fly f; memset(&f, 0, sizeof f); f.track = true; b.reset(V(0, 0, 0), V(0, 0, -3), 0); int i = 0;
         while (i < 400) { b.step(P, f, V(0, 0, 0), 1 / 60.0f); while (i < 400 && -b.pos.y > i * 5) g[i++] = len2d(b.vel) / tmax(-b.vel.y, 1.0f); }
     }
     float at(float drop) const { return g[(int)clampf(drop / 5, 0, 399)]; }
 };
-static float trackGlide(float drop) { static const TrackGlide T; return T.at(drop); }
+static float trackGlide(float drop, bool suit = false) { static const TrackGlide T(false), S(true); return (suit ? S : T).at(drop); }      // the mountains are built around the slick one
 
 struct World {
     const Level* L; float targetY, topY; std::vector<Building> blds;
