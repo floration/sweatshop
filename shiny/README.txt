@@ -247,7 +247,7 @@ Every piece has to be structurally sound, as if it were really soldered together
 - Measure on the finished metal, not in the flat drawing. A headband stretches the drawing, a band curves away behind flat things.
 - It has to hold with every choice: any number and size of shapes, every opening, tip, gallery and kind of headwear.
 - Parts 26 to 29 check this (src\heldtest.h) and run in every self-test, whatever "only" says: about 1,700 mixed pieces, looking
-  for parts that touch nothing and for wire ends that stop in the air. The number wrong has to be 0 before anything goes out.
+  for parts not joined to the rest and for wire ends that stop in the air. Only curls and spikes may end freely. The number wrong has to be 0 before anything goes out.
 - Look at a close-up of whatever was added or changed as well.
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
