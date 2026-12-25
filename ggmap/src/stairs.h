@@ -8,9 +8,9 @@ enum { SU_TRI, SU_SOLID, SU_SLAB, SU_OPEN, SU_COUNT };
 static const char* const SUN[SU_COUNT] = { "Triangles + filler", "Solid blocks", "Sloped slab", "Open steps" };
 enum { SC_STRAIGHT, SC_LEFT, SC_RIGHT, SC_COUNT };
 static const char* const SCN[SC_COUNT] = { "Straight", "90 degrees left", "90 degrees right" };
-struct StairOpt { bool byHeight = true; int count = 8; double rise = 16; bool shortFirst = false, topTread = true, whole = true; int under = SU_TRI; double thick = 16, border = 0, rail = 16; bool lock = false; int curve = SC_STRAIGHT; double width = 64, deep = 16; };   // lock: count steps of a fixed size, the box follows from them. width: of curved stairs. deep: of locked curved steps, along their middle
+struct StairOpt { bool byHeight = true; int count = 8; double rise = 16; bool shortFirst = false, topTread = true, whole = true; int under = SU_TRI; double thick = 16, border = 0, rail = 16; bool lock = false; int curve = SC_STRAIGHT; double width = 64, deep = 16; int ell = 0; };   // ell: a landing and the same stairs again on top, 1 to the left, 2 to the right. lock: count steps of a fixed size, the box follows from them. width: of curved stairs. deep: of locked curved steps, along their middle
 struct StairPart { FaceTex t; bool fitU = false, fitV = false; double repU = 1, repV = 1, stepU = 0, stepV = 0; };   // t is measured from the nose of the step (sides: from the whole staircase), so every step gets the same picture
-struct StairPiece { int kind, step, side = 0; };   // kind 0: a step, 1: the filler below, 2: a side wall. side: which wall, for curves
+struct StairPiece { int kind, step, side = 0, flight = 0; };   // kind 0: a step, 1: the filler below, 2: a side wall, 3: the landing of an L. side: which wall, for curves. flight 1: the upper half of an L
 struct Stair {
     V3 O, R{ 1, 0, 0 }, S{ 0, 1, 0 }, U{ 0, 0, 1 }; double L = 0, W = 0, H = 0;   // low front corner, then run, across (to the left), up. Curves start along the run too
     StairOpt o; bool sheet = true; StairPart part[SP_COUNT]; std::vector<BrushP> made; std::vector<StairPiece> kinds; bool dirty = true;   // made: the brushes as they were last built, to notice edits
@@ -82,38 +82,50 @@ static bool stairResize(Stair& s, int k, double d) {
     if (stairSteps(s, k)) { int n = stairMore(s, k, d); if (!n) return false; StairPlan p = stairPlan(s); V3 end = stairEnd(s); s.o.count = p.N + n; stairFit(s, p.r, p.t); if (k == 0 || k == 4 || k == (s.o.curve == SC_RIGHT ? 3 : 2)) s.O = s.O + end - stairEnd(s); return true; }   // the other end stays where it is
     double& e = k < 2 ? s.L : k < 4 ? s.W : s.H; if (e + d < 1) return false; e += d; if (!(k & 1)) s.O = s.O + stairN(s, k) * d; s.dirty = true; return true;
 }
-static void stairFix(Stair& s) { if (dot(cross(s.R, s.S), s.U) < 0) { s.O = s.O + s.S * s.W; s.S = -s.S; if (s.o.curve) s.o.curve = SC_LEFT + SC_RIGHT - s.o.curve; } }   // right-handed, so textures are never mirrored
+static void stairFix(Stair& s) { if (dot(cross(s.R, s.S), s.U) < 0) { s.O = s.O + s.S * s.W; s.S = -s.S; if (s.o.curve) s.o.curve = SC_LEFT + SC_RIGHT - s.o.curve; if (s.o.ell) s.o.ell = 3 - s.o.ell; } }   // right-handed, so textures are never mirrored
 static void stairMove(Stair& s, const Mat& m) {
     double a = s.L * s.W, c = s.o.curve ? stairArc(s) : 1; s.O = m.pt(s.O); V3 r = m.dir(s.R) * s.L, q = m.dir(s.S) * s.W, u = m.dir(s.U) * s.H; s.R = norm(r); s.S = norm(q); s.U = norm(u); s.L = cleanD(len(r)); s.W = cleanD(len(q)); s.H = cleanD(len(u)); stairFix(s); s.dirty = true;
     if (s.o.curve && fabs(s.L * s.W / a - 1) > 1e-6) { s.o.width *= sqrt(s.L * s.W / a); s.o.deep *= stairArc(s) / c; }
 }
 static V3 stairLocal(const Stair& s, V3 n) { return V3(dot(n, s.R), dot(n, s.S), dot(n, s.U)); }
+static int stairEll(const Stair& s) { return s.o.curve ? 0 : s.o.ell; }
+struct StairAxes { V3 O, R, S; };
+static StairAxes stairAxes(const Stair& s, int flight) {   // the upper half of an L starts behind the landing, which is as deep as the stairs are wide
+    if (!flight || !stairEll(s)) return { s.O, s.R, s.S }; if (s.o.ell == 1) return { s.O + s.R * (s.L + s.W) + s.S * s.W + s.U * s.H, s.S, -s.R }; return { s.O + s.R * s.L + s.U * s.H, -s.S, s.R };
+}
+static StairPiece facing(const Stair& s, StairPiece k, V3 nw) { if (k.kind == 3 && dot(nw, s.R) > .99) k.flight = 1; return k; }   // the far side of the landing goes on along the upper half
 
 // ---- one step's textures, for all steps ----
 static int caulkMat() { return std::max(0, matFind("tools/nodraw")); }
 static V3 stairNl(const Stair& s, const StairPlan& p, StairPiece k, V3 nw) {   // which way a side looks, in the axes of the stairs. For curves: as if they were straight. Zero: a cut inside a wall
-    V3 n = stairLocal(s, nw), r; if (!p.curve) return n; if (fabs(n.z) > 1 - 1e-9) return V3(0, 0, n.z > 0 ? 1 : -1); if (fabs(n.z) > 1e-7) return k.kind == 0 ? V3(.7, 0, -.7) : V3(-.7, 0, .7);
+    StairAxes ax = stairAxes(s, facing(s, k, nw).flight); V3 n(dot(nw, ax.R), dot(nw, ax.S), dot(nw, s.U)), r; if (!p.curve) return n; if (fabs(n.z) > 1 - 1e-9) return V3(0, 0, n.z > 0 ? 1 : -1); if (fabs(n.z) > 1e-7) return k.kind == 0 ? V3(.7, 0, -.7) : V3(-.7, 0, .7);
     static const int E[4][2] = { { 3, 0 }, { 1, 2 }, { 0, 1 }, { 2, 3 } }; static const V3 D[4] = { V3(-1, 0, 0), V3(1, 0, 0), V3(0, -1, 0), V3(0, 1, 0) }; double best = 1 - 1e-6; for (int i = 0; i < 4; i++) { V3 e = ringPt(p, k, E[i][1]) - ringPt(p, k, E[i][0]); if (len(e) < 1e-6) continue; double d = dot(norm(V3(e.y, -e.x, 0)), n); if (d > best + 1e-9) { best = d; r = D[i]; } } return r;
 }
 static int partOf(const Stair& s, const StairPlan& p, StairPiece k, V3 nw) {
     V3 n = stairNl(s, p, k, nw); if (p.curve) { bool end = n.x < -.99 ? k.step == 0 : k.step == p.T - 1; if (len(n) < .5) return SP_HIDDEN; if (fabs(n.x) > .99) { if (k.kind == 2) return end ? SP_WALL : SP_HIDDEN; if (k.kind == 1 && (n.x < 0 || !end)) return SP_HIDDEN; if (k.kind == 0 && p.tri && n.x > 0) return end ? SP_BACK : SP_HIDDEN; } }
+    if (stairEll(s)) {
+        bool full = p.tri || s.o.under == SU_SOLID;   // reaches the ground
+        if (k.kind == 3) { V3 q = stairLocal(s, nw); if (q.z > .9) return SP_TREAD; if (q.z < -.9) return SP_BACK; if (q.x < -.99) return p.T < p.N ? SP_RISER : SP_HIDDEN; bool in = (s.o.ell == 1 ? q.y : -q.y) > .99; double rail = std::max(0., s.o.rail) + 1e-6; if (p.bw > 0 && (in ? full && p.first - p.r + rail < 0 : p.T < p.N && rail < p.r)) return SP_SIDE; /* a low wall leaves a bit of it in sight */ if (in ? full : p.bw > 0) return SP_HIDDEN; return p.tri ? SP_FSIDE : SP_SIDE; }
+        if (k.kind == 1 && (n.x < -.99 || (n.x > .99 && !k.flight))) return SP_HIDDEN; if (k.kind == 0 && !k.flight && n.x > .99 && k.step == p.T - 1 && (full || p.T == p.N)) return SP_HIDDEN;
+    }
     if (fabs(n.y) > .99) return k.kind == 0 ? SP_SIDE : k.kind == 1 ? SP_FSIDE : SP_WALL; if (k.kind == 2) return SP_WALL; if (n.z > .5 && fabs(n.x) < 1e-6) return SP_TREAD; if (k.kind == 1) return n.z > 1e-9 ? SP_HIDDEN : SP_BACK;
     if (n.x < -.99) return SP_RISER; if (p.tri || (s.o.under == SU_SOLID && n.x > .99 && k.step < p.T - 1)) return SP_HIDDEN; return SP_BACK;
 }
 static bool partAuto(int part, V3 n) { return part == SP_BACK || (part == SP_WALL && fabs(n.y) <= .99); }   // surfaces that only take the texture and its size
 static V3 partN(int part) { return part == SP_TREAD ? V3(0, 0, 1) : part == SP_RISER ? V3(-1, 0, 0) : part == SP_BACK ? V3(1, 0, 0) : V3(0, -1, 0); }
 static Mat partFrame(const Stair& s, const StairPlan& p, int part, StairPiece k, bool left) {
-    Mat m; m.x = s.R; m.y = s.S; m.z = s.U; m.t = s.O; bool nose = part == SP_TREAD || part == SP_RISER, own = nose || (part == SP_SIDE && !s.sheet); if (own) m.t = m.t + s.U * (p.first + p.r * k.step);
-    if (!p.curve) { if (own) m.t = m.t + s.S * p.bw + s.R * (p.t * k.step); return m; } auto dir = [&](V3 v) { return s.R * v.x + s.S * v.y; };
+    const StairAxes ax = stairAxes(s, k.flight); Mat m; m.x = ax.R; m.y = ax.S; m.z = s.U; m.t = ax.O; bool nose = part == SP_TREAD || part == SP_RISER, own = nose || (part == SP_SIDE && !s.sheet && k.kind != 3); if (own) m.t = m.t + s.U * (k.kind == 3 ? s.H : p.first + p.r * k.step);
+    if (!p.curve) { if (own) m.t = m.t + ax.S * p.bw + ax.R * (k.kind == 3 ? s.L : p.t * k.step); else if (k.flight && stairEll(s)) m.t = m.t - s.U * s.H - ax.R * (left == (s.o.ell == 2) ? s.L + 2 * s.W : s.L); return m; }   // sheets run on around the corner
+    auto dir = [&](V3 v) { return s.R * v.x + s.S * v.y; };
     if (nose) { V3 a = ringPt(p, k, 0); m.y = norm(dir(ringPt(p, k, 3) - a)); m.x = cross(m.y, m.z); m.t = m.t + dir(a); return m; }
     int a = left ? 3 : 0, b = left ? 2 : 1; if (len(ringPt(p, k, b) - ringPt(p, k, a)) < 1e-6) { left = !left; a = 3 - a; b = 3 - b; } V3 v = ringPt(p, k, a); m.x = norm(dir(ringPt(p, k, b) - v)); m.y = cross(m.z, m.x); m.t = m.t + dir(v); if (!own) m.t = m.t - m.x * p.ring[(k.kind == 2 ? k.side * 2 : 1) + left][k.step].z; return m;   // sheets run on around the curve
 }
 static FaceTex partTex(const Stair& s, const StairPlan& p, StairPiece k, V3 nw, int part) {
-    V3 n = stairNl(s, p, k, nw); bool hid = part == SP_HIDDEN, own = hid || partAuto(part, n); Mat m = partFrame(s, p, hid ? SP_BACK : part, k, !own && n.y > .99); V3 nf(dot(nw, m.x), dot(nw, m.y), dot(nw, m.z));
+    k = facing(s, k, nw); V3 n = stairNl(s, p, k, nw); bool hid = part == SP_HIDDEN, own = hid || partAuto(part, n); Mat m = partFrame(s, p, hid ? SP_BACK : part, k, !own && n.y > .99); V3 nf(dot(nw, m.x), dot(nw, m.y), dot(nw, m.z));
     FaceTex t; if (hid) { t.mat = caulkMat(); faceProject(t, nf, 1); transformTex(t, inverse(m)); return t; } const StairPart& q = s.part[part]; t = q.t;
     if (own) { double a = len(t.U), b = len(t.V); faceProject(t, nf, 1); t.U = t.U * a; t.V = t.V * b; } else { if (n.y > .99) { t.U = -t.U; t.uo = -t.uo; } t.uo += q.stepU * k.step; t.vo += q.stepV * k.step; } transformTex(t, inverse(m)); return t;
 }
-static FaceTex partPull(const Stair& s, const StairPlan& p, StairPiece k, V3 nw, int part, FaceTex t) { V3 n = stairNl(s, p, k, nw); transformTex(t, partFrame(s, p, part, k, n.y > .99)); const StairPart& q = s.part[part]; t.uo -= q.stepU * k.step; t.vo -= q.stepV * k.step; if (n.y > .99) { t.U = -t.U; t.uo = -t.uo; } return t; }   // the way back
+static FaceTex partPull(const Stair& s, const StairPlan& p, StairPiece k, V3 nw, int part, FaceTex t) { k = facing(s, k, nw); V3 n = stairNl(s, p, k, nw); transformTex(t, partFrame(s, p, part, k, n.y > .99)); const StairPart& q = s.part[part]; t.uo -= q.stepU * k.step; t.vo -= q.stepV * k.step; if (n.y > .99) { t.U = -t.U; t.uo = -t.uo; } return t; }   // the way back
 static void partReset(StairPart& q, int part, int mat, double scale) {
     int keep = (int)q.t.contents; q = StairPart(); q.t.contents = (u32)keep; q.t.mat = mat; double d = 1 / scale; q.t.U = part == SP_TREAD || part == SP_RISER ? V3(0, -d, 0) : V3(d, 0, 0); q.t.V = part == SP_TREAD ? V3(-d, 0, 0) : V3(0, 0, -d); if (part == SP_BACK) q.t.U = V3(0, d, 0);
 }
@@ -126,11 +138,13 @@ static void stairPieces(const Stair& s, std::vector<Brush>& out, std::vector<Sta
         if (volume(q) < 1e-3) return;
         for (auto& f : q.f) {
             int part = partOf(s, p, k, f.p.n); StairPiece fk = k; if (k.kind == 1 && part == SP_TREAD) fk.step = p.T - 1; f.t = partTex(s, p, fk, f.p.n, part); if (part == SP_HIDDEN || partAuto(part, stairNl(s, p, k, f.p.n))) continue;
-            const StairPart& c = s.part[part]; if (!c.fitU && !c.fitV) continue; UVBox b; double low = part == SP_RISER ? p.first + p.r * k.step - (k.step ? p.r : p.first) : -1e30; for (int i : f.idx) { V3 v = q.v[i]; double z = dot(v - s.O, s.U); if (z < low) v = v + s.U * (low - z); b.add(f.t.u(v), f.t.v(v)); }   // of a riser only the part that shows counts
+            const StairPart& c = s.part[part]; if (!c.fitU && !c.fitV) continue; UVBox b; double low = part != SP_RISER ? -1e30 : k.kind == 3 ? s.H - p.r : p.first + p.r * k.step - (k.step ? p.r : p.first); const V3 on = stairAxes(s, k.flight).O;
+            if (k.kind == 3 && part == SP_TREAD) for (int i = 0; i < 4; i++) { V3 v = s.O + s.R * (s.L + (i & 1) * p.t) + s.S * (i & 2 ? s.W - p.bw : p.bw) + s.U * s.H; b.add(f.t.u(v), f.t.v(v)); }   // a landing repeats what fits on a tread
+            else for (int i : f.idx) { V3 v = q.v[i]; double z = dot(v - on, s.U); if (z < low) v = v + s.U * (low - z); b.add(f.t.u(v), f.t.v(v)); }   // of a riser only the part that shows counts
             const Material& m = g_mats[f.t.mat]; if (c.fitU && b.w() > 1e-9) { double g = m.w * c.repU / b.w(); f.t.U = f.t.U * g; f.t.uo = (f.t.uo - b.u0) * g; } if (c.fitV && b.h() > 1e-9) { double g = m.h * c.repV / b.h(); f.t.V = f.t.V * g; f.t.vo = (f.t.vo - b.v0) * g; }
         } out.push_back(q); ks.push_back(k);
     };
-    auto bottom = [&](double top) { return s.o.under == SU_SOLID ? 0 : s.o.under == SU_SLAB ? std::max(0., top - p.r - s.o.thick) : std::max(0., top - s.o.thick); };
+    auto bottom = [&](double top, double lo = 0) { return s.o.under <= SU_SOLID ? lo : s.o.under == SU_SLAB ? std::max(lo, top - p.r - s.o.thick) : std::max(lo, top - s.o.thick); };
 
     if (p.curve) {   // every step is a slice of the ring. Its slanted underside goes through the front edge and the corner at the back that is farther away, so all of it stays flat
         auto put = [&](V3 v, double z) { return s.O + s.R * v.x + s.S * v.y + s.U * z; };
@@ -147,15 +161,25 @@ static void stairPieces(const Stair& s, std::vector<Brush>& out, std::vector<Sta
         return;
     }
 
-    V3 b0 = s.O + s.S * p.bw, w = s.S * (s.W - 2 * p.bw); auto at = [&](double x, double z) { return b0 + s.R * x + s.U * z; };
-    auto add = [&](const std::vector<V3>& o, V3 dir, int kind, int step) { Brush q; if (prismBrush(o, dir, FaceTex(), 1, q)) keep(q, StairPiece{ kind, step }); };
+    const int ell = stairEll(s); const double rail = std::max(0., s.o.rail), k = p.r / p.t, z0 = p.first - p.r + rail, z1 = z0 + k * (s.L - p.rem);
+    for (int fl = 0; fl < (ell ? 2 : 1); fl++) {   // the upper half of an L is the same again, but it reaches down to the same ground
+    const StairAxes ax = stairAxes(s, fl); const double lo = fl ? -s.H : 0; V3 b0 = ax.O + ax.S * p.bw, w = ax.S * (s.W - 2 * p.bw); auto at = [&](double x, double z) { return b0 + ax.R * x + s.U * z; };
+    auto add = [&](const std::vector<V3>& o, V3 dir, int kind, int step) { Brush q; if (prismBrush(o, dir, FaceTex(), 1, q)) keep(q, StairPiece{ kind, step, 0, fl }); };
     for (int i = 0; i < p.T; i++) {
         double x0 = p.t * i, x1 = i == p.T - 1 && !p.tri ? s.L : p.t * (i + 1), top = p.first + p.r * i; if (p.tri) { add({ at(x0, top - p.r), at(x1, top), at(x0, top) }, w, 0, i); continue; }
-        double bot = bottom(top); add({ at(x0, bot), at(x1, bot), at(x1, top), at(x0, top) }, w, 0, i);
+        double bot = bottom(top, lo); add({ at(x0, bot), at(x1, bot), at(x1, top), at(x0, top) }, w, 0, i);
     }
-    if (p.tri) { double h = p.r * p.T, x = p.t * p.T; std::vector<V3> o = { at(0, 0), at(s.L, 0), at(s.L, h) }; if (p.rem > 1e-6) o.push_back(at(x, h)); add(o, w, 1, 0); }
+    if (p.tri) { double h = p.r * p.T, x = p.t * p.T; std::vector<V3> o = { at(0, lo), at(s.L, lo), at(s.L, h) }; if (p.rem > 1e-6) o.push_back(at(x, h)); if (fl) o.push_back(at(0, 0)); add(o, w, 1, 0); }
     if (p.bw > 0) {   // the walls run parallel to the steps, the rail height counts from the line through their inner corners: one step height is flush with the front edges
-        double k = p.r / p.t, z0 = p.first - p.r + std::max(0., s.o.rail), x0 = z0 < 0 ? -z0 / k : 0, x1 = s.L - p.rem, z1 = z0 + k * x1;
-        if (z1 > 1e-6) for (int i = 0; i < 2; i++) { V3 a = i ? s.O + s.S * (s.W - p.bw) : s.O; std::vector<V3> o = { a + s.R * x0, a + s.R * s.L, a + s.R * s.L + s.U * z1 }; if (p.rem > 1e-6) o.push_back(a + s.R * x1 + s.U * z1); if (z0 > 1e-6) o.push_back(a + s.U * z0); add(o, s.S * p.bw, 2, i); }
+        double x0 = z0 < lo ? (lo - z0) / k : 0;
+        if (z1 > lo + 1e-6) for (int i = 0; i < 2; i++) { V3 a = i ? ax.O + ax.S * (s.W - p.bw) : ax.O; std::vector<V3> o = { a + ax.R * x0 + s.U * lo, a + ax.R * s.L + s.U * lo, a + ax.R * s.L + s.U * z1 }; if (p.rem > 1e-6) o.push_back(a + ax.R * (s.L - p.rem) + s.U * z1); if (z0 > lo + 1e-6) o.push_back(a + s.U * z0); add(o, ax.S * p.bw, 2, i); }
     }
+    }
+    if (!ell) return;
+
+    // the landing, and with side walls the two walls around its outer corner and a post on the inner one
+    auto box = [&](const StairAxes& ax, double xa, double xb, double ya, double yb, double za, double zb, StairPiece k) { if (xb - xa < 1e-6 || yb - ya < 1e-6 || zb - za < 1e-6) return; V3 o = ax.O + ax.S * ya; Brush q; if (prismBrush({ o + ax.R * xa + s.U * za, o + ax.R * xb + s.U * za, o + ax.R * xb + s.U * zb, o + ax.R * xa + s.U * zb }, ax.S * (yb - ya), FaceTex(), 1, q)) keep(q, k); };
+    const StairAxes a0 = stairAxes(s, 0), a1 = stairAxes(s, 1); const bool left = ell == 1; const double hw = s.H + rail, bw = p.bw; box(a0, s.L, s.L + s.W - bw, left ? bw : 0, left ? s.W : s.W - bw, bottom(s.H), s.H, { 3, p.T }); if (bw <= 0) return;
+    { double run = (hw - z1) / k, end = s.L + s.W; V3 a = s.O + s.S * (left ? 0 : s.W - bw); auto pt = [&](double x, double z) { return a + s.R * x + s.U * z; }; std::vector<V3> o = { pt(s.L, 0), pt(end, 0) }; if (run > 1e-6 && run < s.W - 1e-6) { o.push_back(pt(end, hw)); o.push_back(pt(s.L + run, hw)); } else o.push_back(pt(end, std::min(hw, z1 + k * s.W))); if (z1 > 1e-6) o.push_back(pt(s.L, z1)); Brush q; if (prismBrush(o, s.S * bw, FaceTex(), 1, q)) keep(q, { 2, left ? 0 : 1 }); }   // goes on rising if the landing is itself a step up
+    box(a1, bw - s.W, 0, left ? 0 : s.W - bw, left ? bw : s.W, -s.H, rail, { 2, left ? 0 : 1, 0, 1 }); box(a1, -bw, 0, left ? s.W - bw : 0, left ? s.W : bw, 0, rail, { 2, left ? 1 : 0, 0, 1 });
 }

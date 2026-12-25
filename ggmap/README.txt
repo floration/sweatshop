@@ -64,6 +64,9 @@ Shape             straight, or a 90 degree turn to the left or right. The box is
                   "Stair width" says how wide the steps are. Everything else works the same. A curve can not have one big
                   triangle under it, so every step gets its own caulked piece of filler. Step depth is measured along the
                   middle. With the angle locked, the turn gets wider as steps are added
+L-shaped          for straight stairs: adds a landing, as deep as the stairs are wide, and the same stairs again on top of it,
+                  turned by 90 degrees to the left or right. The landing and the filler under the upper half reach down to the
+                  ground, so nothing is open. The box and its sizes are those of the lower half, the upper half follows
 Side walls        run at the angle of the stairs. Rail height is their height at the first step: the height of one step makes
                   them flush with the front edges of all steps, more makes them stick out
 Lock angle        every step keeps its height and depth, and resizing only adds or removes whole steps. Pull the stairs longer
