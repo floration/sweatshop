@@ -31,6 +31,9 @@ CONTROLS
   Minefinder       one click. Right-click plants a flag, F2 is a new field
   Spider Solitaire drag cards, double-click sends one home, right-click sends all
                    that can go, Backspace undoes, F2 deals. Avoid the spiders
+  Plomp Season     click shoots a gumball, right-click, Space or R reloads. The
+                   edges of the picture, arrows or A and D look around. 80 seconds.
+                   Far away is worth more. Some of the scenery can be shot too
 
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
@@ -59,6 +62,8 @@ WHERE THINGS ARE
   src\apple.h      Apple Eater, the snake game with one row
   src\mine.h       Minefinder, one mine and one click
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
+  src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery
+  src\bootlogo.h   twenty boot screens to choose from (not used by the game yet)
   src\cursor.h     the mouse pointers, drawn dot by dot
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
   src\binny.h      Binny: his moods and advice (BN_TIPS is a plain list).

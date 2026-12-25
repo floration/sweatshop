@@ -1,7 +1,7 @@
 // cursor.h - the mouse pointers, drawn dot by dot. They are handed to Windows as real cursors, so they never lag behind the hand.
 #pragma once
 
-enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_N };
+enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_N };
 static const char* const MOUSE_NAMES[] = { "White", "Black", "Steel", "Rainbow" }; static const int NMOUSE = 4, CUS = 32, GLASS = 11;
 struct CurImg { u32 p[CUS * CUS]; int hx, hy; };   // 0 is see-through, everything else has 0xFF on top
 static u32 hueOf(float h) { auto f = [&](float o) { float k = h + o; k -= floorf(k); return (int)(255 * sat(fabsf(k * 6 - 3) - 1)); }; return (u32)(f(0) << 16 | f(2 / 3.f) << 8 | f(1 / 3.f)); }
@@ -19,6 +19,7 @@ static CurImg curImg(int kind, int look, int frame, bool turned) {
     case CU_HAND: put(HAND, 0, 0); o.hx = 5; break; case CU_TEXT: put(TEXT, 4, 1); o.hx = 7; o.hy = 9; break;
     case CU_WAIT: glass(WAIT, 10, 5, 13, 22, 3, std::min(frame % GLASS, 7)); o.hx = o.hy = 16; if (frame % GLASS > 7) { char q[CUS][CUS]; memcpy(q, g, sizeof q); float a = (frame % GLASS - 7) * TAU / 8, c = cosf(a), s = sinf(a); for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) { float x = i - 16.f, y = j - 15.5f; int u = (int)floorf(x * c + y * s + 16.5f), v = (int)floorf(-x * s + y * c + 16.f); g[j][i] = u >= 0 && v >= 0 && u < CUS && v < CUS ? q[v][u] : 0; } } break;
     case CU_SIZE: for (int j = 0; j < 15; j++) for (int i = 0; i < 15; i++) if (i + j < 7 || i + j > 21 || (abs(i - j) < 2 && i + j > 5 && i + j < 23)) g[j + 1][i + 1] = 'X'; o.hx = o.hy = 8; break;
+    case CU_AIM: for (int j = 0; j < 31; j++) for (int i = 0; i < 31; i++) { int a = i - 15, b = j - 15, q = a * a + b * b; bool tick = (abs(a) < 2 || abs(b) < 2) && q > 40 && q < 215; if ((q > 78 && q < 146) || tick) g[j][i] = 'X'; if ((q > 95 && q < 126) || ((!a || !b) && q > 50 && q < 190)) g[j][i] = '.'; if (q < 6) g[j][i] = q < 2 ? '.' : 'X'; } o.hx = o.hy = 15; break;
     case CU_BUSY: put(ARROW, 0, 0); glass(MINI, 13, 6, 9, 12, 1, std::min(frame % GLASS, 7)); break;
     case CU_BITTEN: put(ARROW, 0, 0); for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) if (g[j][i] == '.' && j > 4 && j < 15) g[j][i] = 'p'; for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) { int r = i * i + j * j, x = 8 + i, y = 8 + j; if (r > 18) continue; g[y][x] = r > 11 ? 'X' : (i == j && abs(i) == 1) ? 'X' : r > 5 ? 'p' : 'r'; } break;
     default: put(ARROW, 0, 0); }
