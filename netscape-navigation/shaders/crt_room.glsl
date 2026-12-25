@@ -45,16 +45,17 @@ bool thing(vec3 eye, vec3 dir, out Look o) {
     rough += 0.10 * noise(q.xy * 70.0 + q.z * 40.0);
     float s = clamp(thingShadow(q + n * 0.004, KEY, 0.6, 7.0), 0.0, 1.0), up = 0.5 - 0.5 * n.y, ao = 1.0; for (int k = 1; k <= 4; k++) { float r = 0.018 * float(k); ao -= max(r - things(q + n * r).x, 0.0) * 5.0 / float(k); } ao = clamp(ao, 0.15, 1.0);
     o.lit = o.color * (KEYCOLOR * max(dot(n, KEY), 0.0) * s * 0.50 + SKYCOLOR * mix(0.05, 0.13, up) * ao) * m.lamp.w;
-    o.lit += (KEYCOLOR * shine(n, v, KEY, rough, f0) * s * 0.95 + SKYCOLOR * shine(n, v, normalize(vec3(-0.55, -0.35, 0.75)), rough * 0.8, f0) * 0.30 * ao) * m.lamp.w;
+    o.lit += (KEYCOLOR * shine(n, v, KEY, rough, f0) * s * 0.95 + SKYCOLOR * shine(n, v, SKY, rough * 0.8, f0) * 0.30 * ao) * m.lamp.w;
     o.rim = 0.0; o.lamps = fromScreen(q, n, v, 1.0) + 0.006 * ao; return true;
 }
 Look behind(vec3 eye, vec3 dir) {                                            // the wall, and the desk in front of it
     float tw = (WALL - eye.z) / dir.z, td = dir.y > 0.0 ? (DESK - eye.y) / dir.y : 1e3; bool desk = td < tw; vec3 q = eye + dir * min(tw, td); Look o;
     float beside = max(abs(q.x) - m.cab.x, 0.0), corner = 1.0 - 0.45 * exp(-beside * 7.0) - 0.30 * exp(-(desk ? q.z - WALL : DESK - q.y) * 9.0);   // dark where the cabinet and the wall keep the light away
+    float front = desk && q.z > FACE ? exp(-(q.z - FACE) * 5.0) * smoothstep(0.10, -0.05, abs(q.x) - m.cab.x) : 0.0, near = desk && q.z > FACE ? 1.0 + 2.0 * exp(-(q.z - FACE) * 1.5) : 1.0; corner *= 1.0 - 0.75 * front;   // the desk in front of the cabinet: dark where they touch, and close to the screen
     if (desk) { float g = noise(vec2(q.x * 3.0, q.z * 46.0)) * 0.6 + noise(vec2(q.x * 11.0, q.z * 190.0)) * 0.4; o.color = mix(vec3(0.20, 0.095, 0.042), vec3(0.34, 0.175, 0.080), g); }
     else { float s = smoothstep(0.42, 0.46, abs(fract(q.x * 5.0) - 0.5)); o.color = mix(vec3(0.30, 0.33, 0.29), vec3(0.37, 0.39, 0.33), s) * (0.93 + 0.10 * noise(q.xy * 90.0)); }   // striped wallpaper
     float fall = exp(-dot(q.xy - vec2(-1.6, -0.9), q.xy - vec2(-1.6, -0.9)) * 0.22), side = 1.0 - 0.6 * smoothstep(0.0, 0.35, q.x - m.cab.x) * smoothstep(0.55, 0.15, q.x - m.cab.x);
     o.lit = o.color * (KEYCOLOR * 0.26 * fall * side + SKYCOLOR * 0.030) * corner * m.lamp.w; o.rim = 0.0;
-    o.lamps = vec4(q.x < 0.0 ? 0.034 : 0.022, q.x < 0.0 ? 0.022 : 0.034, q.x < 0.0 ? 0.034 : 0.022, q.x < 0.0 ? 0.022 : 0.034) * corner;      // the screen lights the room in front of it, and the room lights the wall
+    o.lamps = vec4(q.x < 0.0 ? 0.034 : 0.022, q.x < 0.0 ? 0.022 : 0.034, q.x < 0.0 ? 0.034 : 0.022, q.x < 0.0 ? 0.022 : 0.034) * corner * near;     // the screen lights the room in front of it, and the room lights the wall
     return o;
 }

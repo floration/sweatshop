@@ -1,9 +1,11 @@
 // The shape of the television: one height map for the glass, the bezel and the cabinet. Used by crt_bake.frag and crt_bakeglass.frag.
 const float FACE = -0.035;                                                   // the front of the cabinet is this far behind the middle of the glass
 const vec3 KEY = vec3(-0.40, -0.66, 0.64);                                   // toward the lamp in the room (length 1), up left
+const vec3 SKY = vec3(0.62, -0.30, 0.725);                                   // toward the window, up right
 const vec3 KEYCOLOR = vec3(1.0, 0.91, 0.78), SKYCOLOR = vec3(0.72, 0.84, 1.0);   // a warm lamp, a cool window
 
 float box(vec2 p, vec2 h, float r) { vec2 d = abs(p) - h + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
+float cabinetBox(vec2 p) { return box(p - vec2(0, min(0.0, 1.109 - m.cab.y)), m.cab.xy, m.cab.z); }   // it stands on the desk, which only a tall window shows
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 
 // the bezel goes down to the glass, and the glass is deeper in the corners, so the slope is wider there
@@ -23,7 +25,7 @@ float height(vec2 p) {
     float deep = FACE - gz, w = slopeWidth(gz), t = clamp(d / w, 0.0, 1.0);
     float h = gz + deep * (1.0 - pow(1.0 - t, 1.9)) - 0.014 * smoothstep(0.0065, 0.004, d);                       // a rounded slope, and at its foot the gap around the glass
     h += 0.0045 * exp(-pow((d - w - 0.005) / 0.0055, 2.0));                                                      // a bead where the slope meets the front
-    float e = clamp(1.0 + box(p, m.cab.xy, m.cab.z) / 0.030, 0.0, 1.0); h -= 0.030 * (1.0 - sqrt(max(1.0 - e * e, 0.0)));   // round outside edges
+    float e = clamp(1.0 + cabinetBox(p) / 0.030, 0.0, 1.0); h -= 0.030 * (1.0 - sqrt(max(1.0 - e * e, 0.0)));   // round outside edges
     if (m.cab.w > 0.5) { Side s = sides(p);
         h -= 0.012 * smoothstep(0.0055, 0.0015, s.seam);
         h -= 0.006 * smoothstep(0.004, -0.004, s.area);                                                          // the grille lies a little deeper than the front

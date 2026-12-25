@@ -71,9 +71,20 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 if not exist netnav.exe (echo BUILD FAILED: no netnav.exe & exit /b 1)
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). No window, no sound; pictures and a log go to test_results\.
 if not exist obj\autotest goto ship
+rem With the word valid in it, the Vulkan SDK's validation layer watches every call and writes to test_results\validation.log
+if exist test_results\validation.log del /q test_results\validation.log
+findstr /c:"valid" obj\autotest >nul && for /d %%d in ("C:\VulkanSDK\*") do (
+  set "VK_LAYER_PATH=%%d\Bin"
+  set "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation"
+  set "VK_LAYER_VALIDATE_SYNC=1"
+  set "VK_LAYER_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG"
+  set "VK_LAYER_REPORT_FLAGS=error,warn,perf,info"
+  set "VK_LAYER_LOG_FILENAME=test_results\validation.log"
+)
 start "" /wait /low netnav.exe --test
 if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
 if exist test_results\test.log type test_results\test.log
+if exist test_results\validation.log (echo VALIDATION: & type test_results\validation.log)
 :ship
 call :unlock netnav_prebuilt.exe
 copy /y netnav.exe netnav_prebuilt.exe >nul || (echo BUILD FAILED: could not copy netnav_prebuilt.exe & exit /b 1)

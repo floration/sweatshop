@@ -61,7 +61,9 @@ BUILDING
                    is only needed to change the shaders.
   Self test: make an empty file obj\autotest and build. It reads 1500 pages, wins
   the games with a bot, and leaves pictures in test_results\. No window, no sound.
-  With the word crt in that file it only tests the television, with look only the icons.
+  With the word crt in that file it only tests the television, with scenes only its hard
+  cases (dark, bright, colorful, contrasty, fast, odd windows), with look only the icons.
+  Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
 THE TELEVISION (src\crt.h, shaders\crt_*)

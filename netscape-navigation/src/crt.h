@@ -90,11 +90,11 @@ static void crtMaterial(CrtMat& m, VkExtent2D e, float dt, float dtLight, int ba
     S(m.glow, .060f, .30f, .0024f, .32f);
     // the faults of the tube: the guns, the phosphor (time constants in seconds) and the power supply
     static Rng r(9797); const double t = C.last; auto wave = [&](double hz) { return (float)sin(fmod(t * hz, 1.) * 6.283185307); };
-    S(m.conv, .30f, -.10f, -.27f, .12f); S(m.keep, expf(-dt / .0085f), expf(-dt / .0100f), expf(-dt / .0065f), C.held ? expf(-dt / .055f) : 0);
+    S(m.conv, .30f, -.10f, -.27f, .12f); S(m.keep, expf(-dt / .0092f), expf(-dt / .0098f), expf(-dt / .0084f), C.held ? expf(-dt / .055f) : 0);
     S(m.power, 1 + .0022f * wave(9.7) + .0030f * wave(.41) + .0025f * (r.f() - .5f), .008f, (float)fmod(t * .11, 1.), g_on * g_on);
     // the faults of the cable, which can be replaced by a good one in Display, Monitor
     if (g_crtCable) { S(m.sync, .11f, .16f, .9f, (float)fmod(t * 1.3, 6.283185307)); S(m.sig, .016f, .030f, 11.f, .055f); }
-    const float hw = e.width / sh, hh = e.height / sh, cw = std::min(hw, TUBE_ASP + .46f); S(m.cab, cw, hh, .035f, cw > TUBE_ASP + .34f ? 1.f : 0.f);
+    const float hw = e.width / sh, hh = e.height / sh, cw = std::min(hw, TUBE_ASP + .46f); S(m.cab, cw, std::min(hh, 1.155f), .035f, cw > TUBE_ASP + .34f ? 1.f : 0.f);
     S(m.seed, r.f(), r.f(), r.f(), r.f());
     // light on the surroundings: the bezel follows the screen within 55 ms, the room within a tenth of a second
     const bool known = C.held; S(m.lamp, known ? 1 - expf(-dtLight / .055f) : 1, known ? 1 - expf(-dtLight / .100f) : 1, known ? 1.f : 0.f, 1);
