@@ -5,9 +5,9 @@
 
 enum { K_WONDER = 47 }; // its place among the kinds
 static const char* const WONDERS[] = { "travertine pools", "basalt columns", "hot spring", "sulfur chimneys", "geyser", "hoodoos", "fairy chimneys", "frozen waterfall", "shatter cones", "canal lock", "tetrapods", "storm barrier", "stepwell", "dry dock", "skybridge", "bunker", "temple in the rock", "maze", "quarry blocks", "canal boat",
-                                         "seed vault", "torii", "tunnel", "pyramid", "obelisk", "spiral tower", "treehouse", "hanging monastery", "ziggurat", "dolmen", "standing stones", "amphitheater", "burial mound", "domed tomb", "dish on legs", "dish in a hollow", "infinity pool", "sea fort", "artificial reef", "ruined factory", "grain elevator", "intake tower", "bell-mouth spillway", "sunken plaza", "sluice", "pavilion", "arched bridge", "mud brick houses" };
+                                         "seed vault", "torii", "tunnel", "pyramid", "obelisk", "spiral tower", "treehouse", "hanging monastery", "ziggurat", "dolmen", "standing stones", "amphitheater", "burial mound", "domed tomb", "dish on legs", "dish in a hollow", "infinity pool", "sea fort", "artificial reef", "ruined factory", "grain elevator", "intake tower", "bell-mouth spillway", "sunken plaza", "sluice", "pavilion", "arched bridge", "mud brick houses", "tunnel lining" };
 enum { WN_POOLS, WN_BASALT, WN_SPRING, WN_SULFUR, WN_GEYSER, WN_HOODOO, WN_FAIRY, WN_ICE, WN_SHATTER, WN_LOCK, WN_TETRA, WN_BARRIER, WN_WELL, WN_DOCK, WN_SKYWAY, WN_BUNKER, WN_TEMPLE, WN_MAZE, WN_BLOCKS, WN_BOAT,
-       WN_VAULT, WN_TORII, WN_TUNNEL, WN_PYRAMID, WN_OBELISK, WN_SPIRAL, WN_TREEHOUSE, WN_HANGING, WN_ZIGGURAT, WN_DOLMEN, WN_MENHIR, WN_AMPHI, WN_TUMULUS, WN_MAUSOLEUM, WN_DISH, WN_BOWL, WN_INFINITY, WN_FORT, WN_REEF, WN_RUIN, WN_ELEVATOR, WN_INTAKE, WN_SPILL, WN_PLAZA, WN_SLUICE, WN_PAVILION, WN_MOONBRIDGE, WN_ADOBE, WN_N };
+       WN_VAULT, WN_TORII, WN_TUNNEL, WN_PYRAMID, WN_OBELISK, WN_SPIRAL, WN_TREEHOUSE, WN_HANGING, WN_ZIGGURAT, WN_DOLMEN, WN_MENHIR, WN_AMPHI, WN_TUMULUS, WN_MAUSOLEUM, WN_DISH, WN_BOWL, WN_INFINITY, WN_FORT, WN_REEF, WN_RUIN, WN_ELEVATOR, WN_INTAKE, WN_SPILL, WN_PLAZA, WN_SLUICE, WN_PAVILION, WN_MOONBRIDGE, WN_ADOBE, WN_LINING, WN_N };
 enum { WO_WHAT, WO_SIZE, WO_MANY, WO_WIDE, WO_ROUGH, WO_LIT };
 static const Knob WONDER[] = {
     { "what", 0, WN_N - 1, 1, 0, WONDERS },

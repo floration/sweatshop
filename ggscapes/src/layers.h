@@ -158,6 +158,7 @@ static void growLayer(Eval& e, const Node& q, const Field& H, bool endless, int 
             p.s = p.tint = V(1, 1, 1);
             p.bound = lib().m[*h].reach;
             p.seed = 1;
+            p.tex = 4; // the grain the ground has
             p.ax = x0, p.az = z0, p.ar = -.001f; // belongs to a layer: roads and wires below neither clear it away nor take it along
             o.parts.push_back(p);
         }

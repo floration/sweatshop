@@ -218,12 +218,16 @@ WONDERS OF NATURE AND GREAT WORKS (Lands, under "start here", at the end)
              arrays of telescopes), the reservoir, the ornamental lake, infinity pools, amphitheaters
   Ancient    the pyramids, ziggurats, temples in the jungle, dolmens and menhirs, the valley of tombs
   By the sea the artificial reef (dive in), the lagoon
-  95 objects under "wonders of nature" and "great works" in Objects go with them, all of one kind with knobs for what it is,
+  99 objects under "wonders of nature" and "great works" in Objects go with them, all of one kind with knobs for what it is,
   size, how many, width, how rough, and lights or steam.
   Every one is a board of ordinary nodes, to change or to take apart. A World node's water that glows and is blue is living
   light: it shines along the shore and on the waves. Any other glowing water is lava.
   A road or power line clears what stands in its way, a whole dam too: lead it well around large things. It runs through
   tunnel portals and torii, though, and under a "Layer above" with whatever stands on that.
+  Tunnels    "tunnel portal", "twin tunnel portals" and "railway tunnel portal" go at both ends of a "stone tunnel", "concrete
+             tunnel" or "railway tunnel", which are 160 m long and lit inside ("how many" is its length, 5 m each). Roads that
+             run through one do not dig up the hill over it. "road with traffic" is as wide as their roadway. Under 0.5,
+             "rough" makes them concrete; a width under 0.9 makes them for a railway.
 
 SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the last four; Objects under the same names)
   Skiing     "ski slopes" and "the ski jump". Chairlifts and gondola lifts are laid like power lines, with the Road tool or an

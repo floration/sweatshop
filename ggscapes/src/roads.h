@@ -342,7 +342,7 @@ static bool overRoad(const Part& p) { // made for a road to go through it
     if (q.kind == grow::K_PISTE) return (int)q.v[grow::PI_WHAT] == grow::PI_STATION; // the lift starts in it
     if (q.kind != grow::K_WONDER) return false;
     const int w = (int)q.v[grow::WO_WHAT];
-    return w == grow::WN_TUNNEL || w == grow::WN_TORII;
+    return w == grow::WN_TUNNEL || w == grow::WN_LINING || w == grow::WN_TORII;
 }
 
 #include "wires.h"
@@ -360,6 +360,36 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
     auto H = [&](float x, float z) { // the ground as it is now
         if (wrap > 0) x -= wrap * floorf(x / wrap), z -= wrap * floorf(z / wrap);
         return o.ground(x, z) * up;
+    };
+    struct Bore { // a tunnel that stands here: a road in it leaves the hill round it alone
+        vec3 c, x, z;
+        float z0, z1, w;
+    };
+    std::vector<Bore> bores;
+    std::map<int, int> known;
+    for (const Part& p : o.parts) {
+        auto it = known.find(p.mesh);
+        if (it == known.end()) {
+            grow::Made q;
+            const std::string& nm = lib().m[p.mesh].name;
+            const bool is = !nm.compare(0, 9, "grow:wond") && grow::parse(nm, q) && q.kind == grow::K_WONDER;
+            it = known.insert({ p.mesh, !is ? 0 : (int)q.v[grow::WO_WHAT] == grow::WN_LINING ? 1 : (int)q.v[grow::WO_WHAT] == grow::WN_TUNNEL ? 2 : 0 }).first;
+        }
+        if (!it->second) continue;
+        const grow::Verts v = grow::vertsOf(p.mesh);
+        float hx = 0, hz = 0;
+        for (u32 i = 0; i < v.n; i++) hx = tmax(hx, fabsf(v.p[i].p[0])), hz = tmax(hz, fabsf(v.p[i].p[2]));
+        const Xf m = partXf(p);
+        bores.push_back({ p.p, m.x, m.z, -hz * p.s.z, (it->second == 2 ? .19f : 1.0f) * hz * p.s.z, (it->second == 2 ? hx - 8.5f : hx) * p.s.x });
+    }
+    auto inHill = [&](float x, float z) { // 0 in the hill beside a tunnel
+        float k = 1;
+        for (const Bore& b : bores) {
+            const vec3 q = V(x - b.c.x, 0, z - b.c.z);
+            const float l = dot(q, b.z), w = fabsf(dot(q, b.x));
+            if (l > b.z0 - .5f && l < b.z1 && w < ROAD_REACH + 20) k = tmin(k, 1 - smooth(b.w, b.w + .5f, w));
+        }
+        return k;
     };
     bool dug = false;
     for (size_t ri = 0; ri < roads.size(); ri++) {
@@ -392,6 +422,7 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
         const float fw = 2 * GCELL;
         auto delta = [&](int x, int z, float h, float* s) {
             float X = x * GCELL, Z = z * GCELL, e = byHand || !L.endless ? 1e9f : tmin(tmin(X, TILE - X), tmin(Z, TILE - Z)), k = carve(f, X, Z, h, wrap, e, s) - h;
+            if (k != 0 && !bores.empty()) k *= inHill(X, Z);
             if (k == 0) return 0.0f;
             float by = guard(o.flows, me, X, Z, wrap); // the neighbor may not know about those that were there first
             return k * (e < 24 ? lerpf(1, by, smooth(0, 24, tmax(e, 0.0f))) : by);

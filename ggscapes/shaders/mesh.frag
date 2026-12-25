@@ -126,7 +126,8 @@ void main() {
         }
         if (mat == 0 && misc.z > 0.0 && misc.y < 7999.5) {
             float a = hash(ivec3(floor(lp*misc.z)+4096.0)), b = hash(ivec3(floor(lp*misc.z*0.31)+4096.0));
-            q *= 0.82 + 0.22*a + 0.14*b;
+            float f = 1.0 - smoothstep(0.3, 1.2, px*misc.z); // too small to be seen: only what they are together
+            q *= 0.82 + 0.22*mix(0.5, a, f) + 0.14*mix(0.5, b, 1.0 - smoothstep(0.3, 1.2, px*misc.z*0.31));
         }
         if (mat == 7) {                // built of blocks: src/voxel.h. misc.z of them to a meter
             vec3 g = lp*misc.z, m = g - ln*0.5;

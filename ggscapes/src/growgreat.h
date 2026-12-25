@@ -104,6 +104,7 @@ static void gableRoof(Yard& y, float x0, float x1, float z0, float z1, float h, 
         y.m.tri(V(g ? x1 : x0, h, z0), V(g ? x1 : x0, h, z1), V(g ? x1 : x0, h + up, z), wall, EX * (g ? 1.0f : -1.0f));
     }
 }
+#include "growtunnel.h"
 
 // ---- all of them
 static void great(Yard& y, int what, int many, float W, float rough, u32 sd, bool& built) {
@@ -170,32 +171,11 @@ static void great(Yard& y, int what, int many, float W, float rough, u32 sd, boo
             }
         }
     } else if (what == WN_TUNNEL) { // through instead of over
-        const int t = tmin(many, 2);
-        const float half = 4.6f * W, spring = 2.6f, gap = 2.4f, H = spring + half + 3, X = t * (half + gap * .5f) + 3, L = 14;
-        for (int g = -1; g <= 1; g += 2) {
-            slab(y, g * t * (half + gap * .5f), g * X, 0, H, -1, 1, A);
-            const vec3 a = V(g * X, 0, -1), b = V(g * (X + 6), 0, -10), in = norm(V(-g * 9.0f, 0, -6)), h0 = UP * H, h1 = UP * 2.2f;
-            m.quad(a, b, b + h1, a + h0, A * .92f, in), m.quad(a - in, b - in, b - in + h1, a - in + h0, A * .7f, -in), m.quad(a + h0, b + h1, b + h1 - in, a + h0 - in, B, UP), m.quad(b, b - in, b - in + h1, b + h1, A, V(0, 0, -1));
-            slab(y, g * (X - .9f), g * (X + .4f), 0, H + 1.2f, -1.5f, 1.1f, B);
-        }
-        slab(y, -X - .4f, X + .4f, H, H + .7f, -1.6f, 1.2f, B * 1.04f);
-        for (int k = 0; k < y.n(110, 0); k++) { // the stones in the wall are not all the same
-            const float x = (roundf(r(-X + 1.8f, X - 1.8f) / 1.3f) + .5f) * 1.3f, h = roundf(r(0, H - .8f) / .62f) * .62f;
-            bool free_ = fabsf(x) < X - 1.6f;
-            for (int i = 0; i < t; i++) { const float cx = (i - (t - 1) * .5f) * (2 * half + gap); free_ = free_ && (fabsf(x - cx) > half + 1.9f || (h > spring && len(V(x - cx, h + .3f - spring, 0)) > half + 2.0f)); }
-            if (free_) slab(y, x - .62f, x + .62f, h + .03f, h + .58f, -1.05f, -.9f, A * r(.80f, 1.10f));
-        }
-        for (int i = 0; i < t; i++) {
-            const float cx = (i - (t - 1) * .5f) * (2 * half + gap);
-            archWall(y, cx, cx - half - gap * .5f, cx + half + gap * .5f, 0, H, half, spring, -1, 1, A, A * .6f);
-            const int n = y.n(17, 0);
-            for (int k = 0; k < n; k++) { const float a = PI * (k + .5f) / n, h = k == n / 2 ? .85f : .55f; const vec3 d = V(cosf(a), sinf(a), 0), s = V(-d.y, d.x, 0); brick(m, V(cx, spring, -1.02f) + d * (half + h), s * (PI * (half + h) * .47f / n), d * h, EZ * (k == n / 2 ? .34f : .22f), B * r(.9f, 1.06f)); }
-            auto tube = [&](float R, float u, float z) { if (u < .14f) return V(cx - R, spring * u / .14f, z); if (u > .86f) return V(cx + R, spring * (1 - u) / .14f, z); const float a = PI * (1 - (u - .14f) / .72f); return V(cx + R * cosf(a), spring + R * sinf(a), z); };
-            net(m, y.n(24, 9), y.n(5, 2), false, -UP, [&](float u, float k) { return tube(half, u, 1 + L * k); }, [&](float, float k, vec3, vec3) { return mix(V(.34f, .32f, .30f), V(.10f, .095f, .09f), powf(k, .6f)); });
-            net(m, y.n(16, 7), 1, false, UP, [&](float u, float k) { return tube(half + .6f, u, 1 + L * k); }, [&](float, float, vec3, vec3) { return A * .5f; });
-            slab(y, cx - half, cx + half, -.3f, .02f, -4, 1 + L, V(.20f, .20f, .21f));
-            for (int k = 0; k < y.n(6, 2); k++) for (int g = -1; g <= 1; g += 2) { m.glow = y.lit; slab(y, cx + g * half * .62f - .16f, cx + g * half * .62f + .16f, spring + half * .74f, spring + half * .74f + .1f, 1.6f + k * L / y.n(6, 2), 2.7f + k * L / y.n(6, 2), y.lit ? V(1, .80f, .48f) : STEEL); m.glow = false; }
-        }
+        built = false;
+        portal(y, tmin(many, 2), W, rough, sd);
+    } else if (what == WN_LINING) { // 5 m for each of them, to go between two portals
+        built = false;
+        bored(y, 0, 5.2f * W, 2.6f, many * -2.5f, many * 5.0f, rough >= .5f, W < .9f, 15, 15, sd);
     } else if (what == WN_PYRAMID) { // one block after the other, for twenty years
         built = false;
         const int n = tmax(5, many), cap = y.lit ? (int)(n * .84f) : n;

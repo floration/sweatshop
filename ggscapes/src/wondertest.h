@@ -184,6 +184,29 @@ static void wonderScenes(int half) { // nine pictures to a sheet, a row for each
     flush();
     A.size(1600, 900, 1);
 }
+static void boreTest() { // "bores": the tunnels, as somebody on the road sees them
+    A.show(deepScene("mountain tunnels"));
+    A.time = 30;
+    settle();
+    static const Look AT[] = {
+        { "road", 0, 256, 13.2f, 352, 0, -.02f, 40 }, { "side", 0, 256, 14, 352, .75f, -.10f, 30 }, { "close", 0, 253, 14, 353, .35f, .06f, 11 }, { "inside", 0, 256, 13, 300, .05f, 0, 20 }, { "mouth", 0, 256, 12.6f, 340, 0, .02f, 16 },
+        { "highway", 0, 400, 14, 352, .25f, -.04f, 42 }, { "bore", 0, 394, 13, 300, .05f, 0, 20 }, { "rail", 0, 110, 13.5f, 352, -.3f, -.03f, 34 }, { "north", 0, 256, 14, 160, PI + .3f, -.04f, 36 }, { "above", 0, 300, 24, 340, -.4f, -.3f, 110 },
+    };
+    for (const Look& q : AT) {
+        A.cam = camAt(V(q.x, q.y, q.z), q.yaw, q.pitch, q.dist);
+        A.airy = A.reframe = false;
+        A.noteT = 0;
+        settle();
+        A.reframe = false;
+        shot((std::string("bore_") + q.name).c_str(), false);
+    }
+    for (const char* n : { "tunnel portal", "twin tunnel portals", "railway tunnel portal", "stone tunnel", "concrete tunnel", "railway tunnel" }) {
+        const grow::VtxP a = grow::growNow(grow::madeOf(*grow::preset(n)), true), b = grow::growNow(grow::madeOf(*grow::preset(n)), false);
+        vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
+        for (const Vtx& t : *a) lo = V(tmin(lo.x, t.p[0]), tmin(lo.y, t.p[1]), tmin(lo.z, t.p[2])), hi = V(tmax(hi.x, t.p[0]), tmax(hi.y, t.p[1]), tmax(hi.z, t.p[2]));
+        CHECK(a->size() / 3 < 20000 && b->size() / 3 < 3000, "%s: %d triangles, %d from afar, %.2f wide %.2f high %.2f deep", n, (int)a->size() / 3, (int)b->size() / 3, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
+    }
+}
 static void wonderTest(bool models, bool scenes, bool rules, int half) {
     const bool all = !models && !scenes && !rules;
     if (all || rules) wonderRules();

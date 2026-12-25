@@ -76,17 +76,17 @@ put [grown:lotus] 0:.6 1:7 2:.6 3:90 4:0 5:1 6:.7 7:1.3 8:0 16:3 (wet)
 plain=noise 'the valleys' 1:128 2:2 5:9.7 6:10.4 7:3
 hills0=noise 'mountains' 1:200 2:6 3:.46 5:40 6:112 7:6
 hills=math 'nowhere too low for a tunnel' 0:4 1:56 2:14 (hills0)
-ridge=line 'they lie across' 1:160 2:24 4:0 d:0,256,512,256
-h0=blend 'mountains between two valleys' (plain hills ridge)
+ridge=line 'they lie across' 1:136 2:40 4:0 d:0,256,512,256
+h0=formula 'mountains, and their foot is where the portals are' [max(a, min(b, 20.7 + (94.5 - abs(512 * fract(z / 512) - 256)) * (.8 + .9 * noise(x / 38, z / 38))))] (plain hills)
 t1=line 'under the first road' 1:13 2:1 4:0 d:256,0,256,512
 t2=line 'under the highway' 1:25 2:1 4:0 d:400,0,400,512
 t3=line 'under the railway' 1:13 2:1 4:0 d:110,0,110,512
-s1=spot 'room before it' 0:256 1:369 2:16 3:1 4:1
-s2=spot 'room before it' 0:256 1:143 2:16 3:1 4:1
-s3=spot 'room before it' 0:400 1:375 2:22 3:1 4:1
-s4=spot 'room before it' 0:400 1:137 2:22 3:1 4:1
-s5=spot 'room before it' 0:110 1:369 2:16 3:1 4:1
-s6=spot 'room before it' 0:110 1:143 2:16 3:1 4:1
+s1=spot 'room before it' 0:256 1:369 2:17.2 3:1 4:1
+s2=spot 'room before it' 0:256 1:143 2:17.2 3:1 4:1
+s3=spot 'room before it' 0:400 1:375 2:23.2 3:1 4:1
+s4=spot 'room before it' 0:400 1:137 2:23.2 3:1 4:1
+s5=spot 'room before it' 0:110 1:369 2:17.2 3:1 4:1
+s6=spot 'room before it' 0:110 1:143 2:17.2 3:1 4:1
 a1=math 'bored' 0:4 (t1 t2)
 bore=math 'all three' 0:4 (a1 t3)
 b1=math 'cut away' 0:4 (s1 s2)
@@ -98,29 +98,34 @@ all=math 'dug' 0:4 (bore b5)
 h=blend 'down to the road' 1:10 (h0 - all)
 world 2:#5c7840 (h)
 paint 'meadow' 0:#5c8438 3:#84984c 8:2
-steep=slope 'cliffs' 1:28 2:44 (h)
+steep=slope 'cliffs' 1:40 2:55 (h)
 paint 'rock' 0:#8c847c 3:#6c665e 7:.3 8:5 (steep)
 top=band 'too high for grass' 0:78 1:400 2:12 (h)
 paint 'bare tops' 0:#9c968c 3:#7c766e 7:.4 8:6 (top)
-in=line 'as long as the tunnels' 1:188 2:1 4:0 d:0,256,512,256
-o1=line 'as wide as the roads dig' 1:90 2:1 4:0 d:256,0,256,512
-o2=line 'as wide as the roads dig' 1:104 2:1 4:0 d:400,0,400,512
-o3=line 'as wide as the roads dig' 1:90 2:1 4:0 d:110,0,110,512
+in=line 'as long as the tunnels' 1:189 2:1 4:0 d:0,256,512,256
+o1=line 'a little wider than the bore' 1:17 2:1 4:0 d:256,0,256,512
+o2=line 'a little wider than both bores' 1:29 2:1 4:0 d:400,0,400,512
+o3=line 'a little wider than the bore' 1:17 2:1 4:0 d:110,0,110,512
 o4=math 'over them' 0:4 (o1 o2)
 o5=math 'over them' 0:4 (o4 o3)
 lid=math 'only inside the mountain' 0:2 (o5 in)
 thick=formula 'down to the road, but not in the tunnels' [max(1.5, a - 8 - 10.4 * b)] (h0 bore)
-top0=formula 'just over the ground' [a + .3] (h0)
-layer 'the mountain over the road' 3:0 4:1 5:0 6:.7 7:#64843c 10:#8c8470 13:#948c84 (top0 thick lid)
-place 'south' [grown:tunnel portal] 0:256 1:349 4:9.72 6:3 8:16
-place 'north' [grown:tunnel portal] 0:256 1:163 2:180 4:9.72 6:3 8:16
-place 'of the highway' [grown:twin tunnel portals] 0:400 1:349 4:9.72 6:3 8:22
-place 'of the highway' [grown:twin tunnel portals] 0:400 1:163 2:180 4:9.72 6:3 8:22
-place 'of the railway' [grown:tunnel portal] 0:110 1:349 4:9.72 6:3 8:16 9:.86 10:.8 11:.76
-place 'of the railway' [grown:tunnel portal] 0:110 1:163 2:180 4:9.72 6:3 8:16 9:.86 10:.8 11:.76
-r1=lane 'the old road' [grown:country road] 1:.4 d:256,2,256,510
-r2=lane 'one way' [grown:country road] 1:.7 d:394,2,394,510
-r3=lane 'the other' [grown:country road] 1:.7 d:406,2,406,510
+top0=formula 'just over the ground, and up to the portals' [max(a + .12, 20.4)] (h0)
+layer 'the mountain over the road' 3:0 4:1 5:0 6:.7 7:#78ac49 10:#acc663 13:#a69e93 (top0 thick lid)
+set 'light on the way in' [sky:sun direction] 2:.86
+place 'south' [grown:tunnel portal] 0:256 1:348.66 4:9.67 6:3 8:16
+place 'north' [grown:tunnel portal] 0:256 1:163.34 2:180 4:9.67 6:3 8:16
+place 'and between them' [grown:stone tunnel] 0:256 1:256 4:9.67 6:3 8:0
+place 'of the highway' [grown:twin tunnel portals] 0:400 1:348.71 4:9.67 6:3 8:22
+place 'of the highway' [grown:twin tunnel portals] 0:400 1:163.29 2:180 4:9.67 6:3 8:22
+place 'one bore' [grown:concrete tunnel] 0:394 1:256 4:9.67 6:3 8:0
+place 'and the other' [grown:concrete tunnel] 0:406 1:256 4:9.67 6:3 8:0
+place 'of the railway' [grown:railway tunnel portal] 0:110 1:348.63 4:9.67 6:3 8:16
+place 'of the railway' [grown:railway tunnel portal] 0:110 1:163.37 2:180 4:9.67 6:3 8:16
+place 'and between them' [grown:railway tunnel] 0:110 1:256 4:9.67 6:3 8:0
+r1=lane 'the old road' [grown:road with traffic] 1:.4 d:256,2,256,510
+r2=lane 'one way' [grown:road with traffic] 1:.7 d:394,2,394,510
+r3=lane 'the other' [grown:road with traffic] 1:.7 d:406,2,406,510
 r4=lane 'the railway' [grown:railway with a train] d:110,2,110,510
 n1=near 'off the roads' 0:1 1:8 2:3 (all)
 gr=slope 'where trees hold' 0:1 1:30 2:42 (h)
