@@ -17,7 +17,7 @@ struct Being {
   Talk chat[4]; Talk date[4];
   const char *atLove, *atHate, *atOther, *good, *meh, *bad, *steady, *gala, *doom;
 };
-static const int NB = 48;
+static const int NB = 60;
 static const Being CAST[NB] = {
 {"zib", "ZIB", "Grey, he/him", "340", "39 light years", "someone gentle", "Abductions coordinator (desk job). I collect human forks. I have 611. I am told this is a lot. Loud people make my head hurt, and it is most of me. Please do not threaten me, I will believe you.",
  BIT(HUMANS) | BIT(SNACKS) | BIT(MUSIC), P_CRATER, P_DINER, P_ROOF, {5, 2, 1, 0, 4}, 1.7f,

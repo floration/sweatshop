@@ -486,6 +486,7 @@ struct Start {
     const char* name;
     int sky;
     void (*make)(Mk& m);
+    const char* text; // or as text: worldwonder.h
 };
 static const Start IN_BLOOM[] = {
     { "a sea of flowers", 31,
@@ -573,6 +574,7 @@ static const Start IN_BLOOM[] = {
 #include "worldworks.h"
 #include "worldround.h"
 #include "worldnodes.h"
+#include "worldwonder.h"
 static const Start STARTS[] = { // files know them by their number: new ones go to the end
     { "a blank sheet", 21, [](Mk& m) { m.world(m.node(N_VALUE, "flat", { { 0, 0 } }), 0xb9b7ad); } },
     { "rolling hills", 10,
@@ -1311,8 +1313,9 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
     OUT_OF_NODES[2],
     OUT_OF_NODES[3],
 };
-static const int NSTART = sizeof STARTS / sizeof STARTS[0];
-static int cityStart() { return NSTART - 4; } // the one with a city in it
+static const int NFIRST = sizeof STARTS / sizeof STARTS[0], NWONDER = sizeof WONDERFUL / sizeof WONDERFUL[0], NSTART = NFIRST + NWONDER; // and then those: new ones go to the end of WONDERFUL
+static const Start& startOf(int i) { return i < NFIRST ? STARTS[i] : WONDERFUL[i - NFIRST]; }
+static int cityStart() { return NFIRST - 4; } // the one with a city in it
 
 // ---- into the catalog
 struct Group {
@@ -1335,7 +1338,7 @@ static void addAll() {
     s->name = "start here";
     s->project = "ggscapes";
     s->first = -1;
-    for (const Start& q : STARTS) s->names.push_back(q.name);
+    for (int i = 0; i < NSTART; i++) s->names.push_back(startOf(i).name);
     put(s.get(), OWN);
     groups().push_back(std::move(s));
     for (int i = 0; i < NSPEC;) {
@@ -1361,14 +1364,15 @@ static GraphP graphOf(int gen, int preset) { // built once
     if (!g) {
         if (isStart(gen)) {
             Mk m;
-            STARTS[preset].make(m);
+            if (startOf(preset).make) startOf(preset).make(m);
+            else fromText(m, startOf(preset).text);
             g = m.done();
         } else
             g = fromSpec(SPECS[groups()[gen - 2]->first + preset]);
     }
     return g;
 }
-static int skyOf(int gen, int preset) { return isStart(gen) ? STARTS[preset].sky : SPECS[groups()[gen - 2]->first + preset].sky; }
+static int skyOf(int gen, int preset) { return isStart(gen) ? startOf(preset).sky : SPECS[groups()[gen - 2]->first + preset].sky; }
 } // namespace worlds
 #ifdef _MSC_VER
 #pragma optimize("", on)

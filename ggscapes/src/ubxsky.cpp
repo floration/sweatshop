@@ -4,7 +4,14 @@
 #include "ubxsky.h"
 #include "ubx/host/config.h"
 #include "ubx/core/sky.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // it reads settings: small rather than fast
+#pragma optimize("gs", on)
+#endif
 #include "../universebox_src/src/config.cpp"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include <math.h>
 #include <string.h>
 #include <thread>

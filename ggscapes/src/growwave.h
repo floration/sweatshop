@@ -24,7 +24,7 @@ static vec3 chrome(vec3 n, vec3 sky, vec3 ground) { // what polished metal shows
     if (y > .02f) return mix(mix(sky, V(1, 1, 1), .85f), sky * .75f, smooth(.02f, .9f, y));
     return mix(ground * .22f, ground, smooth(.0f, .9f, -y));
 }
-template <class C> static void orb(Mold& m, vec3 c, float r, int n, int rows, const C& col) {
+static void orb(Mold& m, vec3 c, float r, int n, int rows, const Fun<vec3(vec3)>& col) {
     auto D = [&](int i, int j) {
         const float t = PI * (j / (float)rows - .5f), a = 2 * PI * i / n;
         return V(cosf(t) * cosf(a), sinf(t), cosf(t) * sinf(a));
@@ -47,7 +47,7 @@ template <class C> static void orb(Mold& m, vec3 c, float r, int n, int rows, co
             }
         }
 }
-template <class C> static void donut(Mold& m, vec3 c, vec3 x, vec3 y, float R, float r, int n, int k, const C& col) {
+static void donut(Mold& m, vec3 c, vec3 x, vec3 y, float R, float r, int n, int k, const Fun<vec3(vec3)>& col) {
     const vec3 z = cross(x, y);
     auto at = [&](int i, int j, vec3& nn) {
         const vec3 d = x * cosf(2 * PI * i / n) + y * sinf(2 * PI * i / n);

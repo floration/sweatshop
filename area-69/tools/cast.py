@@ -333,8 +333,8 @@ def _(m):                                              # a mimic
     Zt(T, [.2, .2, .19, .17, .14, .06], '#b04a58', .03, 6, flat=.55, skin=0, wet=.85); Zt([(x, y, z + .1) for x, y, z in T[1:]], .018, '#7a2432', .02, 5, op='paint', skin=0, wet=.8)
     Zx((-.36, .72, .7), (.13, .17, .05), au, .015, skin=0, wet=.7, rnd=.03); Zb((-.36, .76, .75), (.035, .035, .05), DARK, .01, op='cut', skin=0); Zt([(-.36, .74, .75), (-.36, .64, .75)], .016, DARK, .01, op='cut', skin=0)
 
-import guests, crowd
-guests.enter(being); crowd.enter(being)
+import guests, crowd, aliens
+guests.enter(being); crowd.enter(being); aliens.enter(being)
 
 @being('you', knead=.3, wash=.5, brush=.4, rim=(.4, .7, 1), rim2=(1, .5, .3))
 def _(m):                                              # the human
@@ -358,7 +358,7 @@ SIZE = (312, 352)
 if __name__ == '__main__':
     names = [w for w in WANT if w in WHO] or list(WHO); moods = [w for w in WANT if w in MOODS] or (['idle'] if DRAFT else MOODS); ss = 1 if DRAFT else 2
     for n in names:
-        f, skin, rim, rim2, kw = WHO[n]; studio(*SIZE, ss, 24 if DRAFT else 64, rim, rim2)
+        f, skin, rim, rim2, kw = WHO[n]; studio(*SIZE, ss, 24 if DRAFT else 36, rim, rim2)
         for k in moods:
             if n == 'you' and k not in ('idle', 'blink'): continue
             m = Mood(k); o = sculpt(lambda: f(m), skin, boil=m.boil, **kw); shoot(os.path.join(RAW, f'{n}_{k}.png')); drop(o)

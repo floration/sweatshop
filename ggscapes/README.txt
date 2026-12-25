@@ -311,8 +311,23 @@ IN THE AIR
   let a scatter node do it with "floats up to, m". Those stay where you put them.
 
 NODES (N, for "start here" and the other projects' lands)
-  Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
-  click the board, to add a node there. Every node shows a small picture of what it gives.
+  Every node shows a small picture of what it gives. Rest the mouse on a node, a dot or a wire to read what it is.
+  Adding      Tab, a double click or a right click on the board opens the list: type a few letters, Enter takes the
+              first. All the longer lists can be searched like that, and the arrow keys work in them.
+  Wires       drag from the dot on the right of a node to a dot on the left of another, or the other way round. What fits
+              stays bright and the wire jumps to the nearest dot. Let go on nothing to add a node there. Click a dot for
+              a list of what goes there. Right click a dot on the left to pull its wire out.
+              Dots for things are red-brown, dots for numbers are black: they do not go into each other.
+  In between  double click a wire, or drop a loose node on it. The others move over to make room.
+  Several     Shift and drag draws a frame, Shift and a click adds one or takes one out, Ctrl+A takes all. Drag one and
+              all go along. They line up with their neighbors as you drag; hold Ctrl for no snapping.
+  Right click a node for its menu: switch off, rename, wires off, numbers back, choose all that leads to it, and so on.
+  On the land "Show on the land" (L) colors the ground by what the chosen node gives, dark blue for its lowest and yellow
+              for its highest, with nothing standing in the way. Click through the nodes to see each. A node that only
+              ends somewhere (Paint, Scatter) shows its mask. A model exported meanwhile has these colors too.
+  Keys        Ctrl+C / X / V / D  copy, cut, paste at the mouse, double        Del  delete       M   off and on
+              F  look at the chosen ones (mouse on the board)                  F2   rename       L   on the land
+  Wheel zooms, drag moves the board, pull its upper edge to make it taller (double click there: as it was).
   Blue    makes something: noise, cells, waves, stamps, path, ramp, number, game ground, exact spot, exact line,
           whole city, real Earth
   Green   changes it: warp, levels, curve, terraces, smooth, rain, crumble, steepness, between,
@@ -325,7 +340,6 @@ NODES (N, for "start here" and the other projects' lands)
   Teal    the sky and the look: this sky, turn a sky knob, sky color, sun or planet, this style, layout
   "Game ground" is the ground of one of the other projects, so they can be mixed with each other.
   Surprise me changes a few things at random; undo brings it back.
-  Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate. Wheel zooms the board.
   Whatever you plug together still loops and still joins its neighbors.
 
 EVERYTHING OUT OF NODES

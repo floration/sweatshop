@@ -24,10 +24,13 @@ Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
 THE EXIT
 --------
-  He stands on the end of the plank. Turn him to the path you want, then look at the circle: a line sweeps across it, click
-  to stop it, then one sweeps up and down, click to stop that one too, and he pushes off. Where the two lines cross is how
-  well he does it. The target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: a
-  strong push, on heading, +200. In the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
+  He stands on the end of the plank, or on the base cliff right on the rock at the edge.
+  Turn him to the path you want, look where the green spot in the circle is, and click: he jumps. The exit happens while he
+  does it. As he crouches and pushes a line shoots across the circle, and as he leaps out another one drops through it. Each
+  passes once and takes half of the jump, about half a second. Click each one as it crosses the green; the first sets how he
+  pushes off, the second how he lies in the air. One you don't stop runs through to the far side, and that is ugly. The
+  target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: on heading, +200. In
+  the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
   right or left of the target he turns and rolls that way, above it he tips over backwards, below it he goes over his
   head, and the farther off, the weaker the push and the longer it takes him to get it under control. The wall is right
   behind you, so turn back before you track.
@@ -56,7 +59,7 @@ THE BALANCING ACT
 
 CONTROLS
 --------
-  Left click               on the edge: stop the line (twice, then he jumps). In freefall: from the box into the track, and back
+  Left click               on the edge: jump, then once for each line. In freefall: from the box into the track, and back
   Mouse                    on the edge: turn. While tracking or diving: up / down pitches, left / right turns the heading
   Q / E                    roll (freefall): tap to carve, hold to go over and tumble, let go to recover
   A / D or Left / Right    spin (freefall) / steer (canopy)
@@ -71,7 +74,7 @@ CONTROLS
                            LB / RB roll, A lines/pull/flare, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
-SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
+SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
 They live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 
@@ -93,6 +96,10 @@ It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
 then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly.
+His shadow falls on the mountain, the trees and the ground he stands on: the ground shader looks up along the light and checks whether his
+sprite, as the light sees it, is in the way, so it is always the pose he is in. It gets sharper and closer the lower he is. On the
+edge the light is the sun. In the air the sun would put it behind his back, so there the light comes from over his shoulder and the
+shadow runs down the slope beside him, drawn up to twice its size while it is far off. The canopy has one too.
 Under the canopy an arrow at the edge of the screen shows which way to turn when the next gate or the target is out of sight.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
@@ -134,7 +141,7 @@ Output: divers.exe, copied to divers_prebuilt.exe on success.
 If the Vulkan SDK's glslc is installed, shaders\*.vert/frag are recompiled into src\spv\*.inc
 (embedded SPIR-V); otherwise the committed .inc files are used. Vulkan headers are vendored in
 vkheaders\. No other libraries: vulkan-1.dll and XInput are loaded at runtime, sound goes through
-winmm, and every sound and the music are synthesised at startup.
+winmm, and every sound is synthesised at startup.
 
 Developer self-test: create an empty file obj\autotest and build.bat runs "divers.exe --shots",
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots

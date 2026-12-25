@@ -112,7 +112,7 @@ static void can(Yard& y, vec3 a, vec3 b, float R, vec3 col, int rings = 3) { // 
 struct Sec { // one cross section of a hull: where, half as wide, half as high, how far up, and how round (.3 a box, 1 round, 2 a diamond)
     float z, w, h, y, e;
 };
-template <class CF> static void hullOf(Mold& m, const std::vector<Sec>& s, int n, int each, const CF& C) {
+static void hullOf(Mold& m, const std::vector<Sec>& s, int n, int each, const Dye& C) {
     const int S = (int)s.size() - 1;
     net(
         m, n, S * each, true, BODY,

@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <algorithm>
 #include "earth.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 #include "earthdata.inc"
 #include "earthfine.inc"
 #include "spv/packed.inc"

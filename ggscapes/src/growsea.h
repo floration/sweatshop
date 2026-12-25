@@ -22,7 +22,7 @@ static Slice sliceAt(const std::vector<Slice>& r, float z) {
     for (float Slice::*q : { &Slice::y, &Slice::w, &Slice::up, &Slice::dn }) o.*q = a.*q * (2 * t3 - 3 * t2 + 1) + slope(i, q) * d * (t3 - 2 * t2 + t) + b.*q * (3 * t2 - 2 * t3) + slope(i + 1, q) * d * (t3 - t2);
     return o;
 }
-template <class CF> static void loft(Mold& m, const std::vector<Slice>& r, int n, int rows, const CF& C, float e = 1) { // C(z, up -1 to 1, p, n)
+static void loft(Mold& m, const std::vector<Slice>& r, int n, int rows, const Dye& C, float e = 1) { // C(z, up -1 to 1, p, n)
     const float z0 = r.front().z, z1 = r.back().z;
     net(
         m, n, rows, true, BODY,
@@ -34,7 +34,7 @@ template <class CF> static void loft(Mold& m, const std::vector<Slice>& r, int n
         [&](float u, float, vec3 p, vec3 nn) { return C(p.z, sinf(2 * PI * u), p, nn); });
 }
 // A fin or a wing: from root to tip between its front and its back edge. N: across it. C(t, front 1 to back -1)
-template <class CF> static void blade(Mold& m, const std::vector<vec3>& front, const std::vector<vec3>& back, vec3 N, const std::vector<float>& thick, int nu, int nv, const CF& C) {
+static void blade(Mold& m, const std::vector<vec3>& front, const std::vector<vec3>& back, vec3 N, const std::vector<float>& thick, int nu, int nv, const Skin& C) {
     net(
         m, nu, nv, true, BODY,
         [&](float u, float v) {
@@ -96,7 +96,7 @@ struct Sea { // one animal in the making
         const vec3 h = p + d * (r * .38f) + UP * (r * .30f), k = V(r, r, r) * .10f;
         m.box(h - k, h + k, V(.95f, .97f, 1));
     }
-    template <class CF> void along(const std::vector<Slice>& r, float z0, float z1, float h, float g, const std::vector<float>& shape, const CF& C) const { // a long fin on the back (g 1) or the belly (g -1)
+    void along(const std::vector<Slice>& r, float z0, float z1, float h, float g, const std::vector<float>& shape, const Skin& C) const { // a long fin on the back (g 1) or the belly (g -1)
         std::vector<vec3> root, edge;
         const int n = pick(9, 5, 3);
         for (int i = 0; i <= n; i++) {
@@ -107,14 +107,14 @@ struct Sea { // one animal in the making
         }
         blade(m, root, edge, V(1, 0, 0), { .004f, .006f, .003f }, pick(8, 4, 4), n, [&](float t, float f) { return C(t, .5f - .5f * f); });
     }
-    template <class CF> void tail(float z0, float z1, float y, float h, float fork, float root, const CF& C, bool lies = false, float low = 1) const { // two lobes
+    void tail(float z0, float z1, float y, float h, float fork, float root, const Skin& C, bool lies = false, float low = 1) const { // two lobes
         for (int two = 0; two < 2; two++) {
             const float g = two ? -low : 1, d = z1 - z0;
             auto P = [&](float a, float b, float z) { return lies ? V(g * a, y + b, z) : V(0, y + g * a, z); };
             blade(m, { P(root, 0, z0), P(h * .55f, 0, z0 + d * .55f), P(h, 0, z1 - d * .06f) }, { P(0, 0, z0 + d * .12f), P(h * .30f, 0, z1 - fork * d * .72f), P(h * .98f, 0, z1) }, lies ? UP : V(1, 0, 0), { root * .55f + .004f, .005f, .001f }, pick(8, 4, 4), pick(8, 3, 2), C);
         }
     }
-    template <class CF> void pair(vec3 p, vec3 reach, vec3 sweep, float chord, float thick, const CF& C) const { // a fin on either side. p: front of its root
+    void pair(vec3 p, vec3 reach, vec3 sweep, float chord, float thick, const Skin& C) const { // a fin on either side. p: front of its root
         const vec3 tip = p + reach + sweep, mid = p + reach * .55f + sweep * .28f, z = V(0, 0, 1);
         const std::vector<vec3> f = { p, mid, tip }, b = { p + z * chord, mid + z * (chord * .80f) + sweep * .10f, tip + z * (chord * .14f) };
         const vec3 N = norm(cross(reach + V(1e-5f, 0, 0), z));

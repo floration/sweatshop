@@ -6,6 +6,30 @@ layout(location = 2) in float vFog;
 layout(location = 3) flat in int vMat;
 layout(location = 4) in vec3 vWorld;
 layout(location = 0) out vec4 o;
+layout(set = 0, binding = 1, std430) readonly buffer Spr { uint pal[256]; uint px[]; } S;   // the sprites, see sprite.frag
+
+float solid(vec2 uv) {   // is there any of him at this place of the picture
+    ivec2 t = ivec2(floor(uv * 128.0)); if (any(lessThan(t, ivec2(0))) || any(greaterThan(t, ivec2(127)))) return 0.0;
+    uint at = (uint(U.shR.w) * 128u + uint(t.y)) * 128u + uint(t.x); return (S.px[at >> 2] >> ((at & 3u) * 8u) & 255u) != 0u ? 1.0 : 0.0;
+}
+// how much of the light he and his canopy keep from p. The farther away he is, the softer the edge
+float shadow(vec3 p, vec3 n) {
+    vec3 L = U.shL.xyz; if (U.shO.w <= 0.0 || dot(n, L) <= 0.0) return 0.0;
+    float t = dot(U.shO.xyz - p, L), s = 0.0;
+    if (t > 0.35 && t < U.shD.w) {
+        vec3 q = p + L * t - U.shO.xyz; vec2 uv = vec2(dot(q, U.shR.xyz), dot(q, U.shD.xyz));
+        if (all(greaterThan(uv, vec2(-0.3))) && all(lessThan(uv, vec2(1.3)))) {
+            float b = min(t * 0.005 * length(U.shR.xyz), 0.12);
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += solid(uv + vec2(x, y) * b) / 9.0;
+        }
+    }
+    if (U.shL.w > 0.5) {
+        vec3 up = normalize(cross(U.caS.xyz, U.caF.xyz)); float d = dot(L, up), k = abs(d) > 0.05 ? dot(U.caC.xyz - p, up) / d : -1.0;
+        if (k > 0.8 && k < U.shD.w + 12.0) { vec3 q = p + L * k - U.caC.xyz; vec2 a = abs(vec2(dot(q, U.caS.xyz), dot(q, U.caF.xyz))), e = k * 0.005 * vec2(length(U.caS.xyz), length(U.caF.xyz)) + 0.02;
+            a = 1.0 - smoothstep(1.0 - e, 1.0 + e, a); s = max(s, a.x * a.y); }
+    }
+    return s * U.shO.w;
+}
 
 float h21(vec2 t) {
     uvec2 q = uvec2(ivec2(t) + 32768);
@@ -18,7 +42,7 @@ float vn(vec2 p) {
 }
 
 void main() {
-    vec3 c = vCol;
+    vec3 c = vCol, gn = cross(dFdx(vWorld), dFdy(vWorld)); if (dot(gn, U.cam.xyz - vWorld) < 0.0) gn = -gn;
     int m = vMat & 127;
     vec2 uv = vUv;
     vec2 t = floor(uv);                 // texel
@@ -78,6 +102,7 @@ void main() {
     } else if (m == 15) {               // checker
         c *= (mod(t.x + t.y, 2.0) < 1.0) ? 1.0 : 0.7;
     }
+    if (vMat < 128 && m != 14) c *= 1.0 - shadow(vWorld, gn);
     c = mix(c, U.fogCol.rgb, vFog);
     o = vec4(psx(c, gl_FragCoord.xy), 1.0);
 }

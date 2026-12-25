@@ -464,6 +464,10 @@ static int flying(int mesh, float bound, float B, float& b) {
 }
 
 // ---- MagicaVoxel: models of at most 256 blocks a side, put together in a scene, and one palette for all of them
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 struct Cells {
     float u = 1;
     std::unordered_map<u64, u32> c;
@@ -698,4 +702,7 @@ static std::vector<u8> build(const TileData& t, const Cut& cut, float thick, flo
     if (count) *count = c.c.size();
     return voxFile(c, models);
 }
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 } // namespace vox

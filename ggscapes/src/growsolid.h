@@ -208,7 +208,7 @@ static void solidFaces(const Look& k, const std::vector<Face>& f, float pointed,
     }
     k.m.glow = false;
 }
-template <class PF> static void loopOf(const Look& k, const PF& P, float R, int n, int rows, int parts) { // a tube along a line that ends where it began
+static void loopOf(const Look& k, const Fun<vec3(float)>& P, float R, int n, int rows, int parts) { // a tube along a line that ends where it began
     std::vector<vec3> p(rows + 1), x(rows + 1), y(rows + 1);
     for (int i = 0; i <= rows; i++) p[i] = P(i % rows / (float)rows);
     vec3 d0 = V(0, 0, 0);

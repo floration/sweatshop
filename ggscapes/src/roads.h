@@ -5,6 +5,10 @@
 // Heights in here are counted away from the ground (times up), so the same sums also work on a ceiling.
 #pragma once
 #include "assets.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast, and so is what comes after it in edits.h
+#pragma optimize("gs", on)
+#endif
 
 using grow::Sam;
 static u32 coat(u32 under, u32 over) { // one color with a strength over another

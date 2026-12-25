@@ -1,4 +1,4 @@
-// The rules: ten nights, six charges a night, forty-eight beings. No drawing in here, so the self test can play it too.
+// The rules: ten nights, six charges a night, sixty beings. No drawing in here, so the self test can play it too.
 #pragma once
 enum { ST_NEW, ST_PASSED, ST_PENDING, ST_MATCHED, ST_STEADY, ST_GHOSTED, ST_DOOMED };
 enum { THEM, ME, SYS };
@@ -10,7 +10,9 @@ struct Game {
   u32 rnd() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
   bool chance(int pct) { return (int)(rnd() % 100) < pct; }
   int shared(int i) const { int n = 0; for (int b = likes & CAST[i].likes; b; b &= b - 1) n++; return n; }
-  void fill() { queue.clear(); std::vector<int> v; for (int i = 0; i < NB; i++) if (c[i].st == ST_NEW || c[i].st == ST_PASSED) v.push_back(i); for (size_t i = v.size(); i > 1; i--) std::swap(v[i - 1], v[rnd() % i]); std::stable_sort(v.begin(), v.end(), [&](int a, int b) { return c[a].st < c[b].st; }); for (int i : v) if (queue.size() < 5) queue.push_back(i); }
+  static bool alien(int i) { return i == 0 || (i >= 12 && i < 18) || i >= 48; }   // from space, not out of a fairy tale
+  // new faces first, and two aliens for every monster as long as there are any
+  void fill() { queue.clear(); std::vector<int> v; for (int i = 0; i < NB; i++) if (c[i].st == ST_NEW || c[i].st == ST_PASSED) v.push_back(i); for (size_t i = v.size(); i > 1; i--) std::swap(v[i - 1], v[rnd() % i]); std::stable_sort(v.begin(), v.end(), [&](int a, int b) { return c[a].st < c[b].st; }); while (queue.size() < 5 && !v.empty()) { bool want = queue.size() % 3 != 2; size_t k = 0; while (k < v.size() && c[v[k]].st == c[v[0]].st && alien(v[k]) != want) k++; if (k >= v.size() || c[v[k]].st != c[v[0]].st) k = 0; queue.push_back(v[k]); v.erase(v.begin() + k); } }
   void begin() { int l = likes, r = runs; auto lo = loved, d = doomed; std::string h = handle; u32 s = seed; *this = Game(); seed = s ? s : 1; handle = h; likes = l; loved = lo; doomed = d; runs = r; started = true; fill(); }
   void match(int i, bool beam) { Chat& k = c[i]; k.st = ST_MATCHED; k.chem = 20 + 8 * shared(i) + (beam ? 6 : 0); k.log.push_back({SYS, "You and " + std::string(CAST[i].name) + " are in contact."}); k.log.push_back({THEM, CAST[i].chat[0].line}); k.unread = true; }
   void next() { if (!queue.empty()) queue.erase(queue.begin()); }

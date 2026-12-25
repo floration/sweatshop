@@ -17,10 +17,16 @@ struct World {
     static BoxI lineOf(const Link& k) { BoxI b; for (int a = 0; a < 3; a++) { int x = k.p[a] + DV[k.d][a], y = k.p[a] + DV[k.d][a] * (k.len - 1); b.lo[a] = tmin(x, y); b.hi[a] = tmax(x, y); } return b; }
     bool build() {
         for (int i = 0; i < NISL; i++) if (!loadIsland(i, isl[i])) { char b[64]; snprintf(b, sizeof b, "island %d is missing or broken", i); err = b; return false; }
-        for (int a = 0; a < 6; a++) pl[0].map[a] = pl[0].back[a] = a; pl[0].o[0] = pl[0].o[1] = pl[0].o[2] = 0; box[0] = boxOf(0, pl[0]); std::vector<Spot> used[NISL];
+        // the first arrangement can leave somebody with a very long carpet. Then a few others are tried, and the one with the shortest longest carpet stays
+        int best = -1, bestLen = 1 << 30; for (int v = 0; v < 40 && bestLen > 14; v++) if (arrange(v) && longest < bestLen) { best = v; bestLen = longest; } if (best < 0 || !arrange(best)) return false;
+        for (int i = 0; i < NISL; i++) { vec3 a = V((float)box[i].lo[0], (float)box[i].lo[1], (float)box[i].lo[2]), b = V((float)box[i].hi[0], (float)box[i].hi[1], (float)box[i].hi[2]); mid[i] = (a + b) * 0.5f; rad[i] = len(b - a) * 0.5f + 1; } return true;
+    }
+    // v: which of a neighbor's ways out are tried first, from the Sorting Yard on. Everything before that always hangs in the same place
+    bool arrange(int v) {
+        longest = 0; for (int a = 0; a < 6; a++) pl[0].map[a] = pl[0].back[a] = a; pl[0].o[0] = pl[0].o[1] = pl[0].o[2] = 0; box[0] = boxOf(0, pl[0]); std::vector<Spot> used[NISL];
         for (int nth = 1; nth < NISL; nth++) { // in the order you meet them, so the one before is always there already
             const int i = inOrder(nth); const int f = parentOf(i); const Island& A = isl[f], & B = isl[i]; int bestLen = 99; Place bp = {}; Link bk;
-            for (const Spot& e : A.exits) {
+            const size_t ways = A.exits.size(), turn = nth >= NTUT + 6 + SORTING - NTUT - NOLD ? (size_t)(v * (i + 3) + v / 4) : 0; for (size_t w0 = 0; w0 < ways; w0++) { const Spot& e = A.exits[(w0 + turn) % ways];
                 bool taken = false; for (const Spot& s : used[f]) taken |= s.c == e.c && s.d == e.d && s.u == e.u; if (taken) continue;
                 Link k; k.from = f; k.to = i; k.exit = e; k.d = pl[f].map[e.d]; k.u = pl[f].map[e.u]; pl[f].cell(A, e.c, k.p); Place P; const int su = B.start.u, sd = B.start.d, st = crossDir(su, sd), wd = opp(k.d), wt = crossDir(k.u, wd);
                 P.map[su] = k.u; P.map[opp(su)] = opp(k.u); P.map[sd] = wd; P.map[opp(sd)] = opp(wd); P.map[st] = wt; P.map[opp(st)] = opp(wt); for (int d = 0; d < 6; d++) P.back[P.map[d]] = d;
@@ -31,7 +37,6 @@ struct World {
             }
             if (bestLen > 60) { char b[80]; snprintf(b, sizeof b, "no room for island %d beside island %d (%d ways out)", i, f, (int)A.exits.size()); err = b; return false; }
             pl[i] = bp; link[i] = bk; box[i] = boxOf(i, bp); used[f].push_back(bk.exit); longest = tmax(longest, bestLen);
-        }
-        for (int i = 0; i < NISL; i++) { vec3 a = V((float)box[i].lo[0], (float)box[i].lo[1], (float)box[i].lo[2]), b = V((float)box[i].hi[0], (float)box[i].hi[1], (float)box[i].hi[2]); mid[i] = (a + b) * 0.5f; rad[i] = len(b - a) * 0.5f + 1; } return true;
+        } return true;
     }
 };

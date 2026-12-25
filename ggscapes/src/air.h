@@ -213,6 +213,10 @@ static void addWeather(FrameDesc& f, const SkyR& s, const AirLand& land, const L
 }
 
 // ---- who flies about
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 struct Flyer { // a model that knows where its propellers are
     int mesh = 0;
     float bound = 1, speed = 40, tall = 0;
@@ -478,3 +482,6 @@ static void addAir(FrameDesc& f, const Scene& s, float reach, int lines, const s
     if (f.cave[1][0] < .5f && f.sea[0][3] < 1.5f) addWeather(f, k, land, s.lay.mode == LAY_PIECE ? &s.lay : 0); // neither in a cave nor under water: see addDeep, which comes first
     addTraffic(f, s, land, reach, lines);
 }
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif

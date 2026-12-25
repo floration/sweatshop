@@ -2,6 +2,10 @@
 // in SkyR::v, so it is saved, undone and carried over like the rest. shaders/weather.glsl draws the clouds, air.h everything that moves.
 #pragma once
 #include "worlds.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast; scene.h goes on like that
+#pragma optimize("gs", on)
+#endif
 
 enum { FALL_NOTHING, FALL_RAIN, FALL_SNOW, FALL_HAIL, FALL_SAND, FALL_ASH, FALL_EMBERS, FALL_PETALS, FALL_LEAVES, FALL_FLIES, FALL_N };
 static const char* const FALLS[FALL_N] = { "nothing", "rain", "snow", "hail", "sand", "ash", "embers", "petals", "leaves", "fireflies" };

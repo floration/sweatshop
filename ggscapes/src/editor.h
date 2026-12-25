@@ -667,36 +667,112 @@ void App::openPop(float x, float y, std::vector<PopCol> cols, std::function<void
     pop.wide = 128;
     pop.x = x;
     pop.y = y;
+    pop.mx = ui.in.x;
+    pop.my = ui.in.y;
     pop.cols.clear();
+    pop.find.clear();
+    pop.at = -1;
+    pop.atCol = 0;
+    pop.tell = nullptr;
     pop.pick = f1;
     for (PopCol& c : cols) // long ones go on in the next column
         for (size_t i = 0; i < c.items.size(); i += 22) {
             PopCol q;
             q.name = i ? "" : c.name;
+            q.fam = c.fam;
             q.items.assign(c.items.begin() + i, c.items.begin() + tmin(c.items.size(), i + 22));
             pop.cols.push_back(q);
         }
 }
+static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55), hex(0x4B4A8C), hex(0x8C4A2E), hex(0x2E6B6B) };
+static std::string small_(std::string t) {
+    for (char& c : t) c = (char)tolower(c);
+    return t;
+}
 void App::drawPop() {
     const float K = k, cw = pop.wide * K, rh = 19 * K;
-    size_t rows = 1;
-    for (const PopCol& c : pop.cols) rows = tmax(rows, c.items.size());
-    float w1 = cw * pop.cols.size() + 12 * K, h1 = rh * rows + 32 * K, x = clampf(pop.x, 4 * K, tmax(4 * K, W - w1 - 4 * K)), y = clampf(pop.y, 4 * K, tmax(4 * K, H - h1 - 4 * K));
+    size_t rows = 1, all = 0;
+    for (const PopCol& c : pop.cols) rows = tmax(rows, c.items.size()), all += c.items.size();
+    const bool search = all > 12;
+    const float top = (search ? 54 : 26) * K, foot = pop.tell ? 66 * K : 0;
+    const float w1 = tmax(cw * pop.cols.size(), pop.tell ? 340 * K : 0) + 12 * K, h1 = top + rh * rows + 6 * K + foot;
+    const float x = clampf(pop.x, 4 * K, tmax(4 * K, W - w1 - 4 * K)), y = clampf(pop.y, 4 * K, tmax(4 * K, H - h1 - 4 * K));
+    bool typed = false;
+    if (search)
+        for (int c : ui.in.chars) {
+            if (c == 8 && !pop.find.empty()) pop.find.pop_back(), typed = true;
+            if (((c > 32 && c < 127) || (c == 32 && !pop.find.empty())) && pop.find.size() < 24) pop.find += (char)c, typed = true;
+        }
+    std::vector<PopCol> found;
+    if (!pop.find.empty()) { // whatever it is in: a name that starts with it first, then a word in one, then any part, then what is said about them
+        const std::string f1 = small_(pop.find);
+        std::vector<std::pair<int, std::pair<int, int>>> hits;
+        for (size_t c = 0; c < pop.cols.size(); c++)
+            for (size_t i = 0; i < pop.cols[c].items.size(); i++) {
+                const std::string n = small_(pop.cols[c].items[i].first);
+                const size_t p = n.find(f1);
+                int rank = p == 0 ? 0 : n.find(" " + f1) != std::string::npos ? 1 : p != std::string::npos ? 2 : -1;
+                if (rank < 0 && f1.size() > 2 && pop.tell && small_(pop.tell(pop.cols[c].items[i].second)).find(f1) != std::string::npos) rank = 3;
+                if (rank >= 0) hits.push_back(std::make_pair(rank, std::make_pair((int)c, (int)i)));
+            }
+        std::stable_sort(hits.begin(), hits.end(), [](const std::pair<int, std::pair<int, int>>& a, const std::pair<int, std::pair<int, int>>& b) { return a.first < b.first; });
+        for (size_t i = 0; i < hits.size(); i++) {
+            if (i % rows == 0) found.push_back(PopCol());
+            const std::pair<int, int> h = hits[i].second;
+            found.back().fams.push_back(pop.cols[h.first].fam);
+            found.back().items.push_back(pop.cols[h.first].items[h.second]);
+        }
+    }
+    const std::vector<PopCol>& cols = pop.find.empty() ? pop.cols : found;
+    if (typed) pop.atCol = 0, pop.at = pop.find.empty() || found.empty() ? -1 : 0;
+    if (!cols.empty()) { // the arrows
+        const int d = ui.in.key(VK_DOWN) - ui.in.key(VK_UP), e = ui.in.key(VK_RIGHT) - ui.in.key(VK_LEFT), n = (int)cols.size();
+        if ((d || e) && pop.at < 0) pop.at = pop.atCol = 0;
+        else if (d) {
+            pop.at += d;
+            if (pop.at < 0) pop.atCol = (pop.atCol + n - 1) % n, pop.at = (int)cols[pop.atCol].items.size() - 1;
+            else if (pop.at >= (int)cols[pop.atCol].items.size()) pop.atCol = (pop.atCol + 1) % n, pop.at = 0;
+        } else if (e) {
+            pop.atCol = (pop.atCol + n + e) % n;
+            pop.at = tmin(pop.at, (int)cols[pop.atCol].items.size() - 1);
+        }
+    }
     ui.noClip();
     ui.rect(x + 3 * K, y + 3 * K, w1, h1, INK, .25f);
     ui.rect(x, y, w1, h1, PANEL);
     ui.frame(x, y, w1, h1, K, INK);
+    if (search) {
+        ui.rect(x + 6 * K, y + 6 * K, w1 - 12 * K, 22 * K, WHITE);
+        ui.frame(x + 6 * K, y + 6 * K, w1 - 12 * K, 22 * K, K, pop.find.empty() ? RULE : MARK);
+        ui.write(x + 13 * K, ui.mid(y + 6 * K, 22 * K, BODY), pop.find.empty() ? "type to find one" : pop.find + "_", BODY, pop.find.empty() ? SOFT : INK);
+        if (!pop.find.empty() && found.empty()) ui.write(x + 12 * K, y + top + 13 * K, "nothing like that in here", BODY, SOFT);
+    }
     int got = -1;
-    for (size_t c = 0; c < pop.cols.size(); c++) {
+    const bool moved = ui.in.x != pop.mx || ui.in.y != pop.my;
+    pop.mx = ui.in.x;
+    pop.my = ui.in.y;
+    for (size_t c = 0; c < cols.size(); c++) {
         float px = x + 6 * K + c * cw;
-        ui.write(px + 6 * K, y + 18 * K, pop.cols[c].name, BODY, SOFT);
-        for (size_t i = 0; i < pop.cols[c].items.size(); i++) {
-            float py = y + 26 * K + i * rh;
-            bool o = ui.over(px, py, cw, rh);
+        ui.write(px + 6 * K, y + top - 8 * K, cols[c].name, BODY, SOFT, 0, cw - 8 * K);
+        for (size_t i = 0; i < cols[c].items.size(); i++) {
+            float py = y + top + i * rh;
+            if (ui.over(px, py, cw, rh) && (moved || (pop.at < 0 && pop.find.empty()))) pop.at = (int)i, pop.atCol = (int)c;
+            const bool o = pop.at == (int)i && pop.atCol == (int)c;
             if (o) ui.rect(px, py, cw, rh, INK);
-            ui.write(px + 6 * K, ui.mid(py, rh, BODY), pop.cols[c].items[i].first, BODY, o ? WHITE : INK, 0, cw - 10 * K);
-            if (ui.hit("pop" + std::to_string(c) + "_" + std::to_string(i), px, py, cw, rh)) got = pop.cols[c].items[i].second;
+            const int fam = cols[c].fams.empty() ? cols[c].fam : cols[c].fams[i];
+            if (fam >= 0) ui.rect(px, py + 3 * K, 3 * K, rh - 6 * K, FAM[fam]);
+            ui.write(px + 7 * K, ui.mid(py, rh, BODY), cols[c].items[i].first, BODY, o ? WHITE : INK, 0, cw - 11 * K);
+            if (ui.hit("pop" + std::to_string(c) + "_" + std::to_string(i), px, py, cw, rh)) got = cols[c].items[i].second;
         }
+    }
+    const bool there = pop.atCol < (int)cols.size() && pop.at >= 0 && pop.at < (int)cols[pop.atCol].items.size();
+    if (there && ui.in.key(VK_RETURN)) got = cols[pop.atCol].items[pop.at].second;
+    if (pop.tell) {
+        float ty = y + h1 - foot + 14 * K;
+        ui.rect(x + 6 * K, y + h1 - foot, w1 - 12 * K, K, RULE);
+        ui.clip(x, y, w1, h1 - 2 * K);
+        ui.wrap(x + 12 * K, ty, w1 - 24 * K, there ? pop.tell(cols[pop.atCol].items[pop.at].second) : "Arrows and Enter choose too.", SMALL, there ? INK : SOFT, 13 * K);
+        ui.noClip();
     }
     bool away = ui.in.pressed && !ui.over(x, y, w1, h1);
     if (got >= 0) {
@@ -780,10 +856,14 @@ void App::sketches() {
     sketching = true;
     w.add(j);
 }
-void App::fitBoard() {
+void App::fitBoard(bool chosen) {
     if (!s.graph || s.graph->n.empty()) return;
+    regroup();
+    chosen = chosen && !group.empty();
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
-    for (const Node& q : s.graph->n) {
+    for (size_t i = 0; i < s.graph->n.size(); i++) {
+        if (chosen && !inGroup((int)i)) continue;
+        const Node& q = s.graph->n[i];
         x0 = tmin(x0, q.x);
         x1 = tmax(x1, q.x + NW);
         y0 = tmin(y0, q.y);
@@ -793,23 +873,284 @@ void App::fitBoard() {
     boardY = (y0 + y1) * .5f;
     boardZ = clampf(tmin(boardW / k / (x1 - x0 + 40), (boardH / k - 34) / (y1 - y0 + 24)), .42f, 1);
 }
-void App::addNodeMenu(float mx, float my, float gx, float gy, int from) {
-    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "goes into the world", "land, sky and things", "things to build", "sky and layout" };
+// ---- choosing several, and what can be done with them
+void App::regroup() { // node is set from many places: whoever chose one there chose only that one
+    const size_t n = s.graph ? s.graph->n.size() : 0;
+    if (node >= (int)n) node = -1;
+    if (node == groupOf && n == groupN) return;
+    group.clear();
+    if (node >= 0) group.push_back(node);
+    groupOf = node;
+    groupN = n;
+}
+bool App::inGroup(int i) const { return std::find(group.begin(), group.end(), i) != group.end(); }
+void App::choose(int i, bool more) {
+    regroup();
+    if (!more) group.clear();
+    if (i >= 0) {
+        auto it = std::find(group.begin(), group.end(), i);
+        if (it == group.end()) group.push_back(i);
+        else group.erase(it);
+    }
+    node = groupOf = group.empty() ? -1 : group.back();
+}
+void App::chooseAll() {
+    choose(-1, false);
+    for (int i = 0; i < (int)s.graph->n.size(); i++) choose(i, true);
+}
+void App::chooseAlong(bool up) { // everything that feeds them, or everything they feed
+    regroup();
+    const Graph& g = *s.graph;
+    for (size_t had = 0; had != group.size();) {
+        had = group.size();
+        for (int i = 0; i < (int)g.n.size(); i++)
+            for (int a : g.n[i].in)
+                if (a >= 0 && inGroup(up ? i : a) && !inGroup(up ? a : i)) choose(up ? a : i, true);
+    }
+}
+void App::switchGroup() {
+    regroup();
+    if (!s.graph || group.empty()) return;
+    bool any = false;
+    for (int i : group) any = any || (!s.graph->n[i].off && s.graph->n[i].type != N_WORLD);
+    editGraph([&](Graph& g) {
+        for (int i : group)
+            if (g.n[i].type != N_WORLD) g.n[i].off = any;
+    });
+}
+void App::rename() {
+    if (!s.graph || node < 0) return;
+    choose(node, false);
+    scrollR = 0;
+    ui.next = "nlabel" + std::to_string(node);
+    ui.nextText = s.graph->n[node].label;
+}
+static void settleIn(Graph& g, size_t first) { // new ones go down until they lie on none of the others
+    for (int go = 0; go < 60; go++) {
+        float down = 0;
+        for (size_t i = first; i < g.n.size(); i++)
+            for (size_t j = 0; j < first; j++)
+                if (fabsf(g.n[i].x - g.n[j].x) < NW + 6 && fabsf(g.n[i].y - g.n[j].y) < NH + 6) down = tmax(down, g.n[j].y + NH + 14 - g.n[i].y);
+        if (down <= 0) return;
+        for (size_t i = first; i < g.n.size(); i++) g.n[i].y += down;
+    }
+}
+static void wedge(Graph& g, int a, int me, int to) { // it went in between those two: whatever is further right makes room
+    const float from = g.n[a].x + NW + 20, edge = g.n[to].x;
+    if (edge <= g.n[a].x) return;
+    g.n[me].x = tmax(from, tmin(g.n[me].x, edge - NW - 20));
+    const float need = g.n[me].x + NW + 20 - edge;
+    for (int i = 0; i < (int)g.n.size() && need > 0; i++)
+        if (i != me && g.n[i].x > edge - 1) g.n[i].x += need;
+}
+Lift App::lift() {
+    Lift c;
+    regroup();
+    if (!s.graph) return c;
+    std::vector<int> o = group;
+    std::sort(o.begin(), o.end());
+    for (int i : o)
+        if (s.graph->n[i].type != N_WORLD) c.n.push_back(s.graph->n[i]), c.from.push_back(i);
+    for (const Node& q : s.graph->n) c.kinds.push_back(q.type);
+    c.own = s.graph->own;
+    return c;
+}
+void App::putDown(const Lift& c, float dx, float dy) {
+    if (c.n.empty() || !s.graph) return;
+    const int first = (int)s.graph->n.size();
+    editGraph([&](Graph& g) {
+        for (Node q : c.n) {
+            q.x += dx, q.y += dy;
+            for (int& i : q.in) {
+                if (i < 0) continue;
+                auto it = std::find(c.from.begin(), c.from.end(), i);
+                if (it != c.from.end()) i = first + (int)(it - c.from.begin()); // a wire between two of them
+                else if (i >= first || i >= (int)c.kinds.size() || g.n[i].type != c.kinds[i]) i = -1; // from outside: only if that is still there
+            }
+            for (const std::string* w2 : { &q.what, &q.into })
+                for (const AssetP& a : c.own) {
+                    bool has = w2->compare(0, 6, "asset:") || a->name != w2->substr(6);
+                    for (const AssetP& b : g.own) has = has || b->name == a->name;
+                    if (!has) g.own.push_back(a);
+                }
+            g.n.push_back(q);
+        }
+        settleIn(g, first);
+    });
+    choose(-1, false);
+    for (int i = first; i < (int)s.graph->n.size(); i++) choose(i, true);
+}
+void App::copyNodes() { putDown(lift(), 24, NH + 14); }
+void App::deleteNode() {
+    regroup();
+    if (!s.graph || group.empty()) return;
+    std::vector<int> o = group;
+    std::sort(o.rbegin(), o.rend());
+    choose(-1, false);
+    editGraph([&](Graph& g) {
+        for (int i : o)
+            if (o.size() == 1 || g.n[i].type != N_WORLD) g.erase(i);
+    });
+}
+bool App::join(int from, int to, int slot) {
+    const Graph& g = *s.graph;
+    Graph test = g;
+    if (test.plug(from, to, slot)) {
+        editGraph([&](Graph& e) { e.plug(from, to, slot); });
+        choose(to, false);
+        return true;
+    }
+    if (test.weave(from, to, slot) >= 0) { // it closes a circle
+        editGraph([&](Graph& e) { e = test; });
+        choose((int)test.n.size() - 1, false);
+        say("that closes a circle, so there is a Round again node in it now: it says how often they go round");
+        return true;
+    }
+    const bool thing = NODES[g.n[from].type].fam == F_THING;
+    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : !feeds(g.n[from].type) ? "nothing comes out of that one" : thing != wantsThing(g.n[to].type, slot) ? (thing ? "that wants a number, and this is a thing" : "a thing goes in there, not a number") : ends(NODES[g.n[from].type].fam) && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that one cannot follow itself");
+    return false;
+}
+void App::nodeMenu(float mx, float my) {
+    regroup();
+    if (group.empty()) return;
+    const Node q = s.graph->n[node];
+    const bool one = group.size() == 1, world = one && q.type == N_WORLD;
+    PopCol c;
+    c.name = one ? std::string(q.title()) : std::to_string(group.size()) + " nodes";
+    auto add = [&](const char* t, int i) { c.items.push_back(std::make_pair(std::string(t), i)); };
+    if (!world) add("Duplicate", 0), add(q.off ? "Switch on" : "Switch off", 1);
+    if (one) add("Rename", 2);
+    if (one && shineNode(node) >= 0) add(shine ? "Stop showing it on the land" : "Show it on the land", 3);
+    add("Pull its wires off", 4);
+    add("Numbers back to the start", 5);
+    add("Choose all that leads to it", 6);
+    add("Choose all it leads to", 7);
+    add("Look at it", 8);
+    add("Delete", 9);
+    openPop(mx, my, { c }, [this](int a) {
+        regroup();
+        if (!s.graph || group.empty()) return;
+        if (a == 0) copyNodes();
+        else if (a == 1) switchGroup();
+        else if (a == 2) rename();
+        else if (a == 3) shine = !shine;
+        else if (a == 6 || a == 7) chooseAlong(a == 6);
+        else if (a == 8) fitBoard(true);
+        else if (a == 9) deleteNode();
+        else
+            editGraph([&](Graph& g) {
+                for (int i : group) {
+                    if (a == 5) memcpy(g.n[i].v, NODES[g.n[i].type].def, sizeof g.n[i].v);
+                    else
+                        for (int& w2 : g.n[i].in) w2 = -1;
+                }
+                if (a == 4)
+                    for (Node& q1 : g.n)
+                        for (int& w2 : q1.in)
+                            if (w2 >= 0 && inGroup(w2)) w2 = -1;
+            });
+    });
+    pop.wide = 190;
+}
+void App::wireMenu(float mx, float my, int to, int slot) {
+    const float gx = (mx - boardPX) / (boardZ * k) + boardX, gy = (my - boardPY) / (boardZ * k) + boardY;
+    PopCol c;
+    c.name = "this wire";
+    c.items = { { "Put a node in between", 0 }, { "Take it out", 1 } };
+    openPop(mx, my, { c }, [=](int a) {
+        if (!s.graph || to >= (int)s.graph->n.size()) return;
+        if (a) editGraph([&](Graph& g) { g.n[to].in[slot] = -1; });
+        else if (s.graph->n[to].in[slot] >= 0) addNodeMenu(mx, my, gx - NW * .5f, gy - NH * .5f, s.graph->n[to].in[slot], to, slot);
+    });
+    pop.wide = 170;
+}
+
+// ---- a node on the land: what it gives, as a color
+int App::shineNode(int i) const { // the one whose numbers are shown for it, or -1
+    if (!s.graph || i < 0 || i >= (int)s.graph->n.size()) return -1;
+    const std::vector<Node>& n = s.graph->n;
+    if (ends(NODES[n[i].type].fam)) { // it gives nothing, so what tells it where
+        if (!NODES[n[i].type].nIn || wantsThing(n[i].type, 0)) return -1;
+        i = n[i].in[0];
+    }
+    return i < 0 || NODES[n[i].type].fam == F_THING || ends(NODES[n[i].type].fam) ? -1 : i;
+}
+static const vec3 SHINE_LO = { .08f, .17f, .38f }, SHINE_HI = { 1, .84f, .36f };
+GraphP App::shineGraph() const { // the same land under one more coat of paint, with nothing standing on it
+    if (!s.graph || lit >= (int)s.graph->n.size()) return s.graph;
+    auto g = std::make_shared<Graph>(*s.graph);
+    std::vector<char> used(g->n.size(), 0);
+    for (const Node& q : g->n)
+        for (int i : q.in)
+            if (i >= 0) used[i] = 1;
+    for (size_t i = 0; i < used.size(); i++)
+        if (!used[i] && (isStand(g->n[i].type) || g->n[i].type == N_LIFE)) g->n[i].off = true;
+    Node l = newNode(N_LEVELS), p = newNode(N_PAINT);
+    l.v[0] = litLo;
+    l.v[1] = tmax(litHi, litLo + 1e-3f);
+    l.in[0] = lit;
+    memcpy(p.v, &SHINE_LO, 12);
+    memcpy(p.v + 3, &SHINE_HI, 12);
+    p.v[6] = 1;
+    p.v[7] = 0;
+    p.v[8] = 99;
+    p.in[1] = (int)g->n.size();
+    g->n.push_back(l);
+    g->n.push_back(p);
+    return g;
+}
+void App::shineTick() {
+    if (baked || s.baked) {
+        lit = -1;
+        return;
+    }
+    const int now = shine && nodes && panels && !s.kind ? shineNode(node) : -1;
+    bool news = now != lit;
+    if (now >= 0 && sketched && sketchOf == s.graph && now < (int)ranges.size() && (news || litOf != s.graph)) {
+        const vec3 r = ranges[now];
+        litOf = s.graph;
+        if (news || fabsf(r.x - litLo) + fabsf(r.y - litHi) > .06f * tmax(litHi - litLo, .001f)) litLo = r.x, litHi = r.y, news = true;
+    }
+    if (!news) return;
+    lit = now;
+    changed();
+}
+void App::tipBox(float x, float top, float bottom, const std::string& head, const std::string& text) {
+    const float K = k, w1 = 256 * K;
+    float h1 = 0;
+    ui.wrap(0, h1, w1 - 16 * K, text, SMALL, INK, 13 * K, false);
+    h1 += 32 * K;
+    float y = bottom + 6 * K;
+    if (y + h1 > H - 4 * K) y = tmax(4 * K, top - 6 * K - h1);
+    x = clampf(x, 4 * K, W - w1 - 4 * K);
+    ui.noClip();
+    ui.rect(x + 2 * K, y + 2 * K, w1, h1, INK, .25f);
+    ui.rect(x, y, w1, h1, WHITE);
+    ui.frame(x, y, w1, h1, K, INK);
+    ui.write(x + 8 * K, y + 17 * K, head, BODY, INK, 0, w1 - 16 * K);
+    float ty = y + 32 * K;
+    ui.wrap(x + 8 * K, ty, w1 - 16 * K, text, SMALL, SOFT, 13 * K);
+}
+// from: it is fed by that one. to, slot: it feeds that one. Both: it goes in between
+void App::addNodeMenu(float mx, float my, float gx, float gy, int from, int to, int slot) {
+    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "into the world", "links", "things to build", "sky and layout" };
     if (!s.graph) return;
-    auto goesIn = [this, from](int type) { // is there an input it fits into?
+    auto goesIn = [=](int type) { // is there an input it fits into?
         Graph t = *s.graph;
         t.n.push_back(newNode(type));
-        return t.slotFor(from, (int)t.n.size() - 1) >= 0;
+        const int me = (int)t.n.size() - 1;
+        return (from < 0 || t.slotFor(from, me) >= 0) && (to < 0 || t.fits(me, to, slot));
     };
     std::vector<PopCol> cols;
     for (int f1 = 0; f1 < F_COUNT; f1++) {
         PopCol c;
         c.name = F[f1];
+        c.fam = f1;
         for (int i = 0; i < N_COUNT; i++)
-            if (NODES[i].fam == f1 && (from < 0 || goesIn(i)) && !(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
+            if (NODES[i].fam == f1 && ((from < 0 && to < 0) || goesIn(i)) && !(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
         if (!c.items.empty()) cols.push_back(c);
     }
-    openPop(mx, my, cols, [this, gx, gy, from](int t) {
+    openPop(mx, my, cols, [=](int t) {
         editGraph([&](Graph& g) {
             Node n = newNode(t, gx, gy);
             if (t == N_SKYIS) n.what = nameOfSky(s.sky.id); // as it is now
@@ -820,11 +1161,15 @@ void App::addNodeMenu(float mx, float my, float gx, float gy, int from) {
                 memcpy(n.v, v, sizeof v);
             }
             g.n.push_back(n);
-            const int to = (int)g.n.size() - 1;
-            if (from >= 0) g.plug(from, to, g.slotFor(from, to));
+            const int me = (int)g.n.size() - 1;
+            if (from >= 0) g.plug(from, me, g.slotFor(from, me));
+            if (to >= 0) g.plug(me, to, slot);
+            if (from >= 0 && to >= 0) wedge(g, from, me, to);
+            settleIn(g, me);
         });
-        node = (int)s.graph->n.size() - 1;
+        choose((int)s.graph->n.size() - 1, false);
     });
+    pop.tell = [](int i) { return std::string(NODES[i].about); };
 }
 void App::linkMenu(float mx, float my) { // ready-made ones: see links.h
     std::vector<PopCol> cols;
@@ -847,6 +1192,7 @@ void App::linkMenu(float mx, float my) { // ready-made ones: see links.h
         fitNext = true;
         say(links::LINKS[i].about);
     });
+    pop.tell = [](int i) { return std::string(links::LINKS[i].about); };
     pop.wide = 190;
 }
 void App::mutate() { // the same nodes, with other numbers in them
@@ -1061,6 +1407,12 @@ void App::board(float x, float y, float w1, float h1) {
     ui.noClip();
     ui.rect(x, y, w1, h1, PANEL2);
     ui.rect(x, y, w1, K, INK);
+    const bool edge = ui.over(x, y - 3 * K, w1, 7 * K); // pull its upper edge up or down
+    if (edge && ui.in.pressed) ui.active = "boardedge";
+    if (edge && ui.in.dbl) boardPart = .52f;
+    else if (ui.active == "boardedge" && ui.in.down) boardPart = clampf((H - 26 * K - ui.in.y) / (H - 66 * K), .25f, .86f);
+    if (edge || ui.active == "boardedge") ui.rect(x, y - K, w1, 3 * K, MARK);
+    boardHot = false;
     if (!s.graph || s.kind) {
         ui.write(x + w1 * .5f, y + h1 * .5f, s.kind ? "Nodes belong to a land. Choose one under Lands." : "This land is grown by a program of its own. As nodes it is one node, with room for everything else round it.", BODY, SOFT, 1, w1 - 20 * K);
         if (!s.kind && !s.baked && ui.button("asnodes2", x + w1 * .5f - 80 * K, y + h1 * .5f + 14 * K, 160 * K, 24 * K, "Open as nodes")) asNodes();
@@ -1070,16 +1422,21 @@ void App::board(float x, float y, float w1, float h1) {
         fitBoard();
         fitNext = false;
     }
+    regroup();
     const Graph g = *s.graph;
+    const int count = (int)g.n.size();
+    if (wireFrom >= count || wireTo >= count) wireFrom = wireTo = -1;
     float bar = 30 * K, by = y + 4 * K, bx = x + 8 * K;
-    bool overBar = ui.over(x, y, w1, bar);
     float z = boardZ * K, cx = x + w1 * .5f, cy = y + bar + (h1 - bar) * .5f;
     auto SX = [&](float a) { return cx + (a - boardX) * z; };
     auto SY = [&](float a) { return cy + (a - boardY) * z; };
     auto GX = [&](float a) { return (a - cx) / z + boardX; };
     auto GY = [&](float a) { return (a - cy) / z + boardY; };
     ui.clip(x, y + bar, w1, h1 - bar);
-    bool in = ui.over(x, y + bar, w1, h1 - bar);
+    boardPX = cx;
+    boardPY = cy;
+    const bool in = boardHot = ui.over(x, y + bar, w1, h1 - bar);
+    const float mx = ui.in.x, my = ui.in.y;
     if (in && ui.in.wheel != 0) { // closer, toward the mouse
         float ax = GX(ui.in.x), ay = GY(ui.in.y);
         boardZ = clampf(boardZ * powf(1.13f, ui.in.wheel), .3f, 1.6f);
@@ -1092,23 +1449,30 @@ void App::board(float x, float y, float w1, float h1) {
     for (float a = floorf(GY(y) / grid) * grid; SY(a) < y + h1; a += grid) ui.rect(x, SY(a), w1, K, RULE, .45f);
     auto inY = [&](const Node& q, int i) { return SY(q.y) + (NODES[q.type].nIn > 3 ? 27 + i * 14 : 33 + i * 20) * z; };
     auto outY = [&](const Node& q) { return SY(q.y) + 54 * z; };
-    auto wire = [&](float x0, float y0, float x1, float y1, Col c, float t) {
+    auto along = [&](float x0, float y0, float x1, float y1, auto f1) { // piece by piece down a wire
         float px = x0, py = y0, d = tmax(30 * z, fabsf(x1 - x0) * .5f);
         for (int i = 1; i <= 18; i++) {
-            float u = i / 18.0f, a = (1 - u) * (1 - u) * (1 - u), b = 3 * u * (1 - u) * (1 - u), e = 3 * u * u * (1 - u), f1 = u * u * u, nx = a * x0 + b * (x0 + d) + e * (x1 - d) + f1 * x1, ny = a * y0 + b * y0 + e * y1 + f1 * y1;
-            ui.line(px, py, nx, ny, t, c);
+            float u = i / 18.0f, a = (1 - u) * (1 - u) * (1 - u), b = 3 * u * (1 - u) * (1 - u), e = 3 * u * u * (1 - u), c = u * u * u, nx = a * x0 + b * (x0 + d) + e * (x1 - d) + c * x1, ny = a * y0 + b * y0 + e * y1 + c * y1;
+            f1(px, py, nx, ny);
             px = nx;
             py = ny;
         }
     };
-    for (size_t i = 0; i < g.n.size(); i++)
-        for (int q = 0; q < NODES[g.n[i].type].nIn; q++) {
-            int a = g.n[i].in[q];
-            if (a < 0) continue;
-            bool lit = (int)i == node || a == node;
-            const bool round_ = comesBack(g.n[i].type, q); // the way back of a circle
-            wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), lit ? MARK : round_ ? hex(0x4B4A8C) : SOFT, (lit || round_ ? 2.4f : 1.7f) * K);
-        }
+    auto wire = [&](float x0, float y0, float x1, float y1, Col c, float t) {
+        along(x0, y0, x1, y1, [&](float a, float b, float e, float f1) { ui.line(a, b, e, f1, t, c); });
+    };
+    auto nearest = [&](float px, float py, float far_, int& to, int& slot, auto may) { // the wire that comes closest to a place
+        to = slot = -1;
+        for (int i = 0; i < count; i++)
+            for (int q = 0; q < NODES[g.n[i].type].nIn; q++) {
+                const int a = g.n[i].in[q];
+                if (a < 0 || !may(a, i, q)) continue;
+                along(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), [&](float x0, float y0, float x1, float y1) {
+                    const float ex = x1 - x0, ey = y1 - y0, t = clampf(((px - x0) * ex + (py - y0) * ey) / tmax(ex * ex + ey * ey, 1e-6f), 0, 1), qx = x0 + ex * t - px, qy = y0 + ey * t - py, l = sqrtf(qx * qx + qy * qy);
+                    if (l < far_) far_ = l, to = i, slot = q;
+                });
+            }
+    };
     // what is under the mouse, topmost first
     int over = -1, overIn = -1, overOut = -1, overSlot = -1;
     float pr = tmax(8 * K, 9 * z);
@@ -1117,12 +1481,22 @@ void App::board(float x, float y, float w1, float h1) {
             const Node& q = g.n[i];
             const NodeDef& d = NODES[q.type];
             if (feeds(q.type) && overOut < 0 && over < 0 && fabsf(ui.in.x - SX(q.x + NW)) < pr && fabsf(ui.in.y - outY(q)) < pr) overOut = i;
+            float close = pr; // from afar the dots stand so near each other that it has to be the nearest
             for (int a = 0; a < d.nIn; a++)
-                if (overIn < 0 && over < 0 && fabsf(ui.in.x - SX(q.x)) < pr && fabsf(ui.in.y - inY(q, a)) < pr) overIn = i, overSlot = a;
+                if ((overIn < 0 || overIn == i) && over < 0 && fabsf(ui.in.x - SX(q.x)) < pr && fabsf(ui.in.y - inY(q, a)) < close) close = fabsf(ui.in.y - inY(q, a)), overIn = i, overSlot = a;
             if (over < 0 && ui.over(SX(q.x), SY(q.y), NW * z, NH * z)) over = i;
         }
+    int onTo = -1, onSlot = -1;
+    const bool bare = over < 0 && overIn < 0 && overOut < 0;
+    if (in && bare && ui.active.empty()) nearest(mx, my, 7 * K, onTo, onSlot, [](int, int, int) { return true; });
     if (in && ui.in.pressed) {
-        if (overOut >= 0) {
+        boardMoved = false;
+        downX = mx;
+        downY = my;
+        wireTo = -1;
+        if (ui.in.dbl && onTo >= 0) addNodeMenu(mx, my, GX(mx) - NW * .5f, GY(my) - NH * .5f, g.n[onTo].in[onSlot], onTo, onSlot);
+        else if (ui.in.dbl && bare) addNodeMenu(mx, my, GX(mx), GY(my), -1);
+        else if (overOut >= 0) {
             wireFrom = overOut;
             ui.active = "wire";
         } else if (overIn >= 0 && g.n[overIn].in[overSlot] >= 0) { // take the end of this wire
@@ -1130,60 +1504,140 @@ void App::board(float x, float y, float w1, float h1) {
             int a = overIn, b = overSlot;
             editGraph([&](Graph& e) { e.n[a].in[b] = -1; });
             ui.active = "wire";
+        } else if (overIn >= 0) { // from here back to whatever is to feed it
+            wireTo = overIn;
+            wireSlot = overSlot;
+            wireFrom = -1;
+            ui.active = "wire";
         } else if (over >= 0) {
-            node = over;
-            ui.active = "node";
-            dragX = GX(ui.in.x) - g.n[over].x;
-            dragY = GY(ui.in.y) - g.n[over].y;
+            if (ui.in.shift || !inGroup(over)) choose(over, ui.in.shift);
+            else { // one of several: the others come along
+                group.erase(std::find(group.begin(), group.end(), over));
+                group.push_back(over);
+                node = groupOf = over;
+            }
+            if (ui.in.dbl && my < SY(g.n[over].y) + tmax(19 * z, 14 * K)) rename();
+            else if (inGroup(over)) ui.active = "node";
+            dragX = GX(mx) - g.n[over].x;
+            dragY = GY(my) - g.n[over].y;
         } else {
-            ui.active = "board";
-            node = -1;
-            dragX = GX(ui.in.x);
-            dragY = GY(ui.in.y);
+            ui.active = ui.in.shift ? "box" : "board";
+            dragX = GX(mx);
+            dragY = GY(my);
         }
     }
     if (in && ui.in.rpressed) {
-        if (over >= 0) node = over;
-        else addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y), -1);
+        if (overIn >= 0 && g.n[overIn].in[overSlot] >= 0) {
+            const int a = overIn, b = overSlot;
+            editGraph([&](Graph& e) { e.n[a].in[b] = -1; });
+        } else if (over >= 0) {
+            if (!inGroup(over)) choose(over, false);
+            nodeMenu(mx, my);
+        } else if (onTo >= 0) wireMenu(mx, my, onTo, onSlot);
+        else addNodeMenu(mx, my, GX(mx), GY(my), -1);
     }
-    if (ui.active == "node" && ui.in.down && node >= 0) {
-        float nx = floorf(GX(ui.in.x) - dragX + .5f), ny = floorf(GY(ui.in.y) - dragY + .5f);
-        if (nx != g.n[node].x || ny != g.n[node].y) editGraph([&](Graph& e) { e.n[node].x = nx, e.n[node].y = ny; }, false);
+    if (ui.in.down && fabsf(mx - downX) + fabsf(my - downY) > 5 * K) boardMoved = true;
+    const bool moving = ui.active == "node", boxing = ui.active == "box", wiring = ui.active == "wire" && (wireFrom >= 0 || wireTo >= 0);
+    if ((moving || boxing || wiring) && boardMoved && ui.in.down) { // at the edges the board goes along
+        const float v = 420 * K / z / clampf(fps, 20, 240), m = 20 * K;
+        boardX += ((mx > x + w1 - m) - (mx < x + m)) * v;
+        boardY += ((my > y + h1 - m) - (my < y + bar + m)) * v;
     }
-    if (ui.active == "board" && ui.in.down) {
-        boardX += dragX - GX(ui.in.x);
-        boardY += dragY - GY(ui.in.y);
-    }
-    if (ui.active == "wire" && wireFrom >= 0) {
-        if (ui.in.released) {
-            int to = overIn >= 0 ? overIn : over, slot = overIn >= 0 ? overSlot : -1;
-            if (to >= 0 && slot < 0) { // dropped on the node: the first free place
-                slot = to == wireFrom ? 0 : tmax(0, g.slotFor(wireFrom, to));
+    float lineX = 1e9f, lineY = 1e9f; // it stands in line with another one there
+    int dropTo = -1, dropSlot = -1;   // the wire a node would go into if it were let go here
+    if (moving && boardMoved && node >= 0 && node < count) {
+        float nx = floorf(GX(mx) - dragX + .5f), ny = floorf(GY(my) - dragY + .5f), sx = 7 * K / z, sy = sx, ax = nx, ay = ny;
+        if (ui.in.down) {
+            for (int i = 0; i < count && !ui.in.ctrl; i++) {
+                const Node& q = g.n[i];
+                if (inGroup(i) || SX(q.x) > x + w1 || SX(q.x + NW) < x || SY(q.y) > y + h1 || SY(q.y + NH) < y) continue;
+                if (fabsf(q.x - nx) < sx) sx = fabsf(q.x - nx), ax = lineX = q.x;
+                if (fabsf(q.y - ny) < sy) sy = fabsf(q.y - ny), ay = lineY = q.y;
             }
-            if (to >= 0 && to != wireFrom) {
-                Graph test = g;
-                if (test.plug(wireFrom, to, slot)) {
-                    int a = wireFrom;
-                    editGraph([&](Graph& e) { e.plug(a, to, slot); });
-                    node = to;
-                } else if (test.weave(wireFrom, to, slot) >= 0) { // it closes a circle
-                    editGraph([&](Graph& e) { e = test; });
-                    node = (int)test.n.size() - 1;
-                    say("that closes a circle, so there is a Round again node in it now: it says how often they go round");
-                } else
-                    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : (NODES[g.n[wireFrom].type].fam == F_THING) != wantsThing(g.n[to].type, slot) ? (wantsThing(g.n[to].type, slot) ? "a thing goes in there, not a number" : "that wants a number, and this is a thing") : NODES[g.n[wireFrom].type].fam == F_OUT && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that one cannot follow itself");
-            } else if (to < 0 && in)
-                addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y) - 40, wireFrom);
-            wireFrom = -1;
+            const float dx = ax - g.n[node].x, dy = ay - g.n[node].y;
+            if (dx || dy)
+                editGraph([&](Graph& e) {
+                    for (int i : group) e.n[i].x += dx, e.n[i].y += dy;
+                }, false);
+        }
+        bool idle = group.size() == 1; // a loose one can be dropped right onto a wire
+        for (int i = 0; i < count; i++)
+            for (int a : g.n[i].in) idle = idle && (a < 0 || (i != node && a != node));
+        if (idle) nearest(SX(g.n[node].x + NW * .5f), SY(g.n[node].y + NH * .5f), 44 * z, dropTo, dropSlot, [&](int a, int to, int q) { return g.slotFor(a, node) >= 0 && g.fits(node, to, q); });
+        if (ui.in.released && dropTo >= 0) {
+            Graph t = g;
+            const int a = g.n[dropTo].in[dropSlot];
+            if (t.plug(a, node, t.slotFor(a, node)) && t.plug(node, dropTo, dropSlot)) {
+                wedge(t, a, node, dropTo);
+                editGraph([&](Graph& e) { e = t; });
+            }
+        }
+    } else if (moving && ui.in.released && !ui.in.shift)
+        choose(node, false);
+    if (ui.active == "board") {
+        if (ui.in.down) {
+            boardX += dragX - GX(mx);
+            boardY += dragY - GY(my);
+        } else if (ui.in.released && !boardMoved)
+            choose(-1, false);
+    }
+    if (boxing && ui.in.released) {
+        const float x0 = tmin(dragX, GX(mx)), x1 = tmax(dragX, GX(mx)), y0 = tmin(dragY, GY(my)), y1 = tmax(dragY, GY(my));
+        for (int i = 0; i < count; i++)
+            if (!inGroup(i) && g.n[i].x < x1 && g.n[i].x + NW > x0 && g.n[i].y < y1 && g.n[i].y + NH > y0) choose(i, true);
+    }
+    // a wire in hand: what it could go to lights up, and it jumps to the closest of those
+    int aimTo = -1, aimSlot = 0;
+    const int hand = wireFrom >= 0 ? wireFrom : wireTo;
+    std::vector<char> can;
+    auto may = [&](int from, int to, int slot) { return g.fits(from, to, slot) && (comesBack(g.n[to].type, slot) || !wantsThing(g.n[to].type, slot) || !g.uses(from, to)); };
+    if (wiring) {
+        can.assign(count, 0);
+        can[hand] = 1;
+        float best = 26 * K;
+        auto close = [&](float px, float py, int i, int slot) {
+            const float l = sqrtf((mx - px) * (mx - px) + (my - py) * (my - py));
+            can[i] = 1;
+            if (l < best) best = l, aimTo = i, aimSlot = slot;
+        };
+        for (int i = 0; i < count; i++) {
+            if (wireFrom < 0) {
+                if (may(i, wireTo, wireSlot)) close(SX(g.n[i].x + NW), outY(g.n[i]), i, wireSlot);
+            } else
+                for (int a = 0; a < NODES[g.n[i].type].nIn; a++)
+                    if (may(wireFrom, i, a)) close(SX(g.n[i].x), inY(g.n[i], a), i, a);
+        }
+        if (over >= 0 && over != hand && over != aimTo && best > pr) aimTo = over, aimSlot = wireFrom < 0 ? wireSlot : tmax(0, g.slotFor(wireFrom, over)); // dropped on the node itself: the first free place
+        else if (aimTo < 0 && wireFrom >= 0 && overIn >= 0 && overIn != hand) aimTo = overIn, aimSlot = overSlot;
+        else if (aimTo < 0 && wireFrom < 0 && overOut >= 0 && overOut != hand) aimTo = overOut;
+        if (ui.in.released) {
+            const bool still = !boardMoved;
+            if (still && (wireFrom < 0 || overOut == wireFrom)) { // only clicked: a list of what goes there
+                if (wireFrom < 0) addNodeMenu(mx, my, g.n[wireTo].x - NW - 40, g.n[wireTo].y, -1, wireTo, wireSlot);
+                else addNodeMenu(mx, my, g.n[wireFrom].x + NW + 40, g.n[wireFrom].y, wireFrom);
+            } else if (aimTo >= 0) {
+                if (wireFrom < 0) join(aimTo, wireTo, wireSlot);
+                else join(wireFrom, aimTo, aimSlot);
+            } else if (in && over < 0) {
+                if (wireFrom < 0) addNodeMenu(mx, my, GX(mx) - NW, GY(my) - 54, -1, wireTo, wireSlot);
+                else addNodeMenu(mx, my, GX(mx), GY(my) - 40, wireFrom);
+            }
         }
     }
-    static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55), hex(0x4B4A8C), hex(0x8C4A2E), hex(0x2E6B6B) };
-    for (int i = 0; i < (int)g.n.size(); i++) {
+    for (int i = 0; i < count; i++)
+        for (int q = 0; q < NODES[g.n[i].type].nIn; q++) {
+            int a = g.n[i].in[q];
+            if (a < 0) continue;
+            const bool here = (onTo == i && onSlot == q) || (dropTo == i && dropSlot == q), bright = here || inGroup(i) || inGroup(a);
+            const bool round_ = comesBack(g.n[i].type, q); // the way back of a circle
+            wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), bright ? MARK : round_ ? hex(0x4B4A8C) : SOFT, (here ? 4 : bright || round_ ? 2.4f : 1.7f) * K);
+        }
+    for (int i = 0; i < count; i++) {
         const Node& q = g.n[i];
         const NodeDef& d = NODES[q.type];
         float nx = SX(q.x), ny = SY(q.y), w2 = NW * z, h2 = NH * z, th = tmax(19 * z, 14 * K);
         if (nx > x + w1 || ny > y + h1 || nx + w2 < x || ny + h2 < y) continue;
-        bool on = i == node;
+        bool on = inGroup(i);
         ui.rect(nx + 2 * K, ny + 2 * K, w2, h2, INK, .18f);
         ui.rect(nx, ny, w2, h2, q.off ? PANEL2 : PANEL);
         ui.rect(nx, ny, w2, th, q.off ? SOFT : FAM[d.fam]);
@@ -1198,29 +1652,45 @@ void App::board(float x, float y, float w1, float h1) {
             ui.rect(px, py, ps, ps, WATER);
         float lw = w2 - ps - 18 * z;
         for (int a = 0; a < d.nIn; a++) {
-            float iy = inY(q, a), rr = 4.5f * tmax(z, .7f * K);
-            bool full = q.in[a] >= 0, o = overIn == i && overSlot == a;
-            ui.rect(nx - rr, iy - rr, rr * 2, rr * 2, o ? MARK : full ? INK : WHITE);
-            ui.frame(nx - rr, iy - rr, rr * 2, rr * 2, K, o ? MARK : INK);
+            const bool fits_ = wiring && wireFrom >= 0 && may(wireFrom, i, a), full = q.in[a] >= 0, o = wiring ? (wireFrom < 0 ? wireTo == i && wireSlot == a : aimTo == i && aimSlot == a) : overIn == i && overSlot == a;
+            const float iy = inY(q, a), rr = (fits_ || o ? 6 : 4.5f) * tmax(z, .7f * K);
+            const Col ink = wantsThing(q.type, a) ? FAM[F_THING] : INK; // things and numbers do not go into each other
+            ui.rect(nx - rr, iy - rr, rr * 2, rr * 2, o ? MARK : full ? ink : fits_ ? LAND : WHITE);
+            ui.frame(nx - rr, iy - rr, rr * 2, rr * 2, K, o || fits_ ? MARK : ink);
             if (boardZ > .55f && (d.nIn < 4 || 14 * z > 12.5f * K || (full && (!a || q.in[a - 1] < 0)))) ui.write(nx + 9 * z, ui.mid(iy - 8 * z, 16 * z, SMALL), d.in[a], SMALL, full ? INK : SOFT, 0, lw);
         }
         if (!d.nIn && boardZ > .55f) ui.write(nx + 7 * z, ny + 40 * z, q.type == N_SKYIS || q.type == N_STYLE || q.type == N_THING ? whatName(q.what) : d.names[0] && q.type != N_GROUND ? std::string(d.names[0][(int)q.v[0]]) : std::string(), SMALL, SOFT, 0, lw);
         if (q.type == N_AGAIN && !q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, std::to_string((int)q.v[0]) + (q.v[0] > 1.5f ? " times" : " time"), SMALL, INK, 0, lw);
         if (q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, "off", SMALL, MARK);
         if (feeds(q.type)) {
-            float oy = outY(q), rr = 4.5f * tmax(z, .7f * K);
-            ui.rect(nx + w2 - rr, oy - rr, rr * 2, rr * 2, overOut == i || wireFrom == i ? MARK : INK);
+            const bool fits_ = wiring && wireFrom < 0 && can[i] && i != hand, o = wiring ? wireFrom == i || (wireFrom < 0 && aimTo == i) : overOut == i;
+            float oy = outY(q), rr = (fits_ || o ? 6 : 4.5f) * tmax(z, .7f * K);
+            ui.rect(nx + w2 - rr, oy - rr, rr * 2, rr * 2, o ? MARK : fits_ ? LAND : d.fam == F_THING ? FAM[F_THING] : INK);
+            if (fits_) ui.frame(nx + w2 - rr, oy - rr, rr * 2, rr * 2, K, MARK);
         }
-        ui.frame(nx, ny, w2, h2, on ? 2 * K : K, on ? MARK : over == i ? INK : SOFT);
+        ui.frame(nx, ny, w2, h2, on || (wiring && aimTo == i) ? 2 * K : K, on || (wiring && aimTo == i) ? MARK : over == i ? INK : SOFT);
+        if (i == lit) ui.frame(nx - 3 * K, ny - 3 * K, w2 + 6 * K, h2 + 6 * K, 2 * K, hex(0xE0A93A)); // the land shows this one
+        if (wiring && boardMoved && !can[i]) ui.rect(nx, ny, w2, h2, PANEL2, .66f);
     }
-    if (ui.active == "wire" && wireFrom >= 0 && wireFrom < (int)g.n.size()) wire(SX(g.n[wireFrom].x + NW), outY(g.n[wireFrom]), ui.in.x, ui.in.y, MARK, 2.4f * K);
+    if (wiring) {
+        const bool snug = aimTo >= 0 && can[aimTo];
+        if (wireFrom >= 0) wire(SX(g.n[hand].x + NW), outY(g.n[hand]), snug ? SX(g.n[aimTo].x) : mx, snug ? inY(g.n[aimTo], aimSlot) : my, MARK, 2.4f * K);
+        else wire(snug ? SX(g.n[aimTo].x + NW) : mx, snug ? outY(g.n[aimTo]) : my, SX(g.n[hand].x), inY(g.n[hand], wireSlot), MARK, 2.4f * K);
+    }
+    if (lineX < 1e8f) ui.rect(SX(lineX), y, K, h1, MARK, .7f);
+    if (lineY < 1e8f) ui.rect(x, SY(lineY), w1, K, MARK, .7f);
+    if (boxing) {
+        const float x0 = tmin(SX(dragX), mx), y0 = tmin(SY(dragY), my), bw = fabsf(SX(dragX) - mx), bh = fabsf(SY(dragY) - my);
+        ui.rect(x0, y0, bw, bh, MARK, .12f);
+        ui.frame(x0, y0, bw, bh, K, MARK);
+    }
+    if (wiring && ui.in.released) wireFrom = wireTo = -1;
     // the row of buttons
     ui.noClip();
-    (void)overBar;
     ui.rect(x, y + K, w1, bar - K, PANEL);
     ui.rect(x, y + bar - K, w1, K, RULE);
-    auto b = [&](const char* id, const char* label, float bw) {
-        bool q = ui.button(id, bx, by, bw * K, 22 * K, label);
+    auto b = [&](const char* id, const char* label, float bw, bool on = false) {
+        bool q = ui.button(id, bx, by, bw * K, 22 * K, label, on);
         bx += (bw + 5) * K;
         return q;
     };
@@ -1232,8 +1702,27 @@ void App::board(float x, float y, float w1, float h1) {
     }
     if (b("nfit", "See all", 62)) fitBoard();
     if (b("nmut", "Surprise me", 90)) mutate();
-    ui.write(bx + 8 * K, ui.mid(by, 22 * K, SMALL), "Drag from the right edge of a node to the left edge of another. Drop a wire on nothing to add a node there.", SMALL, SOFT, 0, x + w1 - bx - 76 * K);
+    if (b("nshow", "Show on the land", 132, shine)) {
+        shine = !shine;
+        if (shine && shineNode(node) < 0) say("choose a node, and the land shows what it gives");
+    }
+    const std::string hint = wiring ? "The bright ones take it. Let go on nothing to add a node there." : group.size() > 1 ? std::to_string(group.size()) + " chosen. Drag moves them, Ctrl+D doubles them, Del deletes them." : dropTo >= 0 ? "Let go and it goes into that wire." : "Tab adds a node. Drag or click the dots. Right click for more.";
+    ui.write(bx + 8 * K, ui.mid(by, 22 * K, SMALL), hint, SMALL, SOFT, 0, x + w1 - bx - 76 * K);
     if (ui.button("nclose", x + w1 - 64 * K, by, 56 * K, 22 * K, "Close")) nodes = false;
+    // what the mouse rests on
+    long long key = !in || pop.on || ui.in.down || !ui.editing.empty() ? -1 : overOut >= 0 ? 10000 + overOut : overIn >= 0 ? 100000 + overIn * 8 + overSlot : over >= 0 ? (inGroup(over) ? -1 : 20000 + over) : onTo >= 0 ? 200000 + onTo * 8 + onSlot : -1;
+    if (key != restKey) restKey = key, restSince = now_();
+    if (key < 0 || now_() - restSince < .5) return;
+    if (overOut >= 0) tipBox(mx - 20 * K, my - 12 * K, my + 14 * K, std::string("out of ") + g.n[overOut].title(), "Drag it to where it goes, or click for a list of what it could go into.");
+    else if (overIn >= 0) {
+        const int a = g.n[overIn].in[overSlot];
+        const std::string wants = wantsThing(g.n[overIn].type, overSlot) ? "A thing goes in here" : "A number goes in here";
+        tipBox(mx - 20 * K, my - 12 * K, my + 14 * K, NODES[g.n[overIn].type].in[overSlot], a >= 0 ? std::string("Comes from ") + g.n[a].title() + ". Drag it off, or right click to pull it out." : wants + ". Drag from here back to one, or click for a list of what fits.");
+    } else if (over >= 0) {
+        const Node& q = g.n[over];
+        tipBox(SX(q.x), SY(q.y), SY(q.y + NH), q.label.empty() ? std::string(q.title()) : q.label + ": " + NODES[q.type].name, NODES[q.type].about);
+    } else
+        tipBox(mx - 20 * K, my - 12 * K, my + 14 * K, std::string(g.n[g.n[onTo].in[onSlot]].title()) + " to " + g.n[onTo].title(), "Double click to put a node in between, right click to take it out.");
 }
 // What one node can be told, in the panel on the right.
 void App::nodeRows(int i, float x, float& y, float w1) {
@@ -1377,21 +1866,54 @@ void App::nodeRows(int i, float x, float& y, float w1) {
 }
 void App::nodePanel(float x, float& y, float w1) {
     const float K = k;
+    regroup();
     const Node q = s.graph->n[node];
     const NodeDef& d = NODES[q.type];
+    if (group.size() > 1) {
+        ui.heading(x, y, w1, std::to_string(group.size()) + " nodes");
+        y += 13 * K;
+        ui.wrap(x, y, w1, "Drag one of them on the board and all of them go along. Shift and a click takes one out or adds one.", SMALL, SOFT, 14 * K);
+        const char* const T[5] = { "Duplicate them", "Switch them off or on", "Choose all that leads to them", "Delete them", "Back to the whole land" };
+        int hit = -1;
+        for (int i = 0; i < 5; i++, y += 29 * K)
+            if (ui.button(std::string("ng") + T[i], x, y, w1, 24 * K, T[i])) hit = i;
+        if (hit == 0) copyNodes();
+        if (hit == 1) switchGroup();
+        if (hit == 2) chooseAlong(true);
+        if (hit == 3) deleteNode();
+        if (hit == 4) choose(-1, false);
+        return;
+    }
     ui.heading(x, y, w1, d.name);
     y += 13 * K;
     ui.wrap(x, y, w1, d.about, SMALL, SOFT, 14 * K);
     std::string nm = q.label;
     if (ui.field("nlabel" + std::to_string(node), x, y - 4 * K, w1, 24 * K, nm, "a name of your own for it")) editGraph([&](Graph& g) { g.n[node].label = nm; }, false);
     y += 26 * K;
-    if (sketched && sketchOf == s.graph && node < (int)ranges.size()) {
-        char b[100];
+    if (sketched && node < (int)ranges.size() && node < 640) { // its picture, larger than on the board
+        const float ps = 92 * K, tx = x + ps + 9 * K, u = (node % 32) * (float)SK / Renderer::ATLAS_W, v = (SKETCH_Y + node / 32 * SK) / (float)Renderer::ATLAS_H;
+        const Col c = { 1, 1, 1 };
+        y += 4 * K;
+        ui.quad(x, y, x + ps, y + ps, u, v, u + SK / (float)Renderer::ATLAS_W, v + SK / (float)Renderer::ATLAS_H, 2, c, 1);
+        ui.frame(x, y, ps, ps, K, SOFT);
+        float ty = y;
         if ((!ends(d.fam) && d.fam != F_THING) || q.type == N_WORLD) {
-            snprintf(b, sizeof b, "goes from %.4g to %.4g around here", ranges[node].x, ranges[node].y);
-            ui.write(x, y + 12 * K, b, SMALL, SOFT);
-            y += 18 * K;
+            char b[100];
+            snprintf(b, sizeof b, "from %.4g to %.4g", ranges[node].x, ranges[node].y);
+            ui.write(tx, y + 13 * K, "around here it goes", SMALL, SOFT, 0, w1 - ps - 9 * K);
+            ui.write(tx, y + 29 * K, b, BODY, INK, 0, w1 - ps - 9 * K);
+            ty = y + 36 * K;
         }
+        if (shineNode(node) >= 0) {
+            ui.toggle("nshine", tx, ty, w1 - ps - 9 * K, "show on the land", shine);
+            if (lit >= 0) {
+                const Col a = Ui::col(SHINE_LO), b = Ui::col(SHINE_HI);
+                ui.shade(tx, ty + 4 * K, w1 - ps - 9 * K, 8 * K, a, b, b, a);
+                ui.write(tx, ty + 25 * K, Ui::num(litLo, .01f), SMALL, SOFT);
+                ui.write(x + w1, ty + 25 * K, Ui::num(litHi, .01f), SMALL, SOFT, 2);
+            }
+        }
+        y += ps + 6 * K;
     }
     bool on = !q.off;
     if (q.type != N_WORLD && ui.toggle("non", x, y, w1, d.nIn && !ends(d.fam) && q.type != N_PRINT ? "on (off lets its input straight through)" : "on", on)) editGraph([&](Graph& g) { g.n[node].off = !on; });
@@ -1409,21 +1931,8 @@ void App::nodePanel(float x, float& y, float w1) {
             openAsset(a, "");
             return;
         }
-    if (copy) copyNode(node);
+    if (copy) copyNodes();
     if (del) deleteNode();
-}
-void App::copyNode(int i) {
-    Node c = s.graph->n[i];
-    c.x += 24;
-    c.y += NH + 14;
-    editGraph([&](Graph& g) { g.n.push_back(c); });
-    node = (int)s.graph->n.size() - 1;
-}
-void App::deleteNode() {
-    if (node < 0 || !s.graph || node >= (int)s.graph->n.size()) return;
-    int i = node;
-    node = -1;
-    editGraph([&](Graph& g) { g.erase(i); });
 }
 
 // ---- the other panels
@@ -2077,20 +2586,25 @@ void App::keys(const Input& in) {
         if (in.key('Z')) step(in.shift ? 1 : -1);
         if (in.key('Y')) step(1);
         if (in.key('S')) save();
-        bool nd = nodes && !s.kind && s.graph && node >= 0 && node < (int)s.graph->n.size();
-        if (in.key('C') && nd) clip = s.graph->n[node], clipOn = true;
-        if (in.key('V') && nodes && clipOn && !s.kind && s.graph) {
-            Node c = clip;
-            c.x = clip.x += 24;
-            c.y = clip.y += 24;
-            for (int& i : c.in)
-                if (i >= (int)s.graph->n.size()) i = -1;
-            editGraph([&](Graph& g) { g.n.push_back(c); });
-            node = (int)s.graph->n.size() - 1;
+        const bool board_ = nodes && !s.kind && s.graph, nd = board_ && node >= 0 && node < (int)s.graph->n.size();
+        if (in.key('A') && board_) chooseAll();
+        if ((in.key('C') || in.key('X')) && nd) {
+            clip = lift();
+            if (in.key('X') && !clip.n.empty()) deleteNode();
+        }
+        if (in.key('V') && board_ && !clip.n.empty()) {
+            float dx = 24, dy = 24;
+            if (boardHot) { // the middle of them goes to the mouse
+                float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                for (const Node& q : clip.n) x0 = tmin(x0, q.x), x1 = tmax(x1, q.x + NW), y0 = tmin(y0, q.y), y1 = tmax(y1, q.y + NH);
+                dx = floorf((in.x - boardPX) / (boardZ * k) + boardX - (x0 + x1) * .5f);
+                dy = floorf((in.y - boardPY) / (boardZ * k) + boardY - (y0 + y1) * .5f);
+            }
+            putDown(clip, dx, dy);
         }
         if (in.key('D')) {
             if (s.kind && s.asset) copyPiece();
-            else if (nd && s.graph->n[node].type != N_WORLD) copyNode(node);
+            else if (nd) copyNodes();
             else if (!s.kind && tool == T_PICK) copyChosen();
         }
         return;
@@ -2112,7 +2626,20 @@ void App::keys(const Input& in) {
         else setTool(T_LOOK);
     }
     if (in.key('P') && !s.kind) setTool(T_ROAD);
-    if (in.key('F')) frameIt();
+    const bool board_ = nodes && !s.kind && s.graph;
+    if (in.key(VK_TAB) && board_) {
+        const float mx = boardHot ? in.x : boardPX - 200 * k, my = boardHot ? in.y : boardPY - 100 * k;
+        addNodeMenu(mx, my, (mx - boardPX) / (boardZ * k) + boardX, (my - boardPY) / (boardZ * k) + boardY, -1);
+        return;
+    }
+    if (in.key('M') && board_) switchGroup();
+    if (in.key('L') && board_) {
+        shine = !shine;
+        if (shine && shineNode(node) < 0) say("choose a node, and the land shows what it gives");
+    }
+    if (in.key(VK_F2) && board_ && node >= 0) rename();
+    if (in.key('F') && boardHot) fitBoard(true);
+    else if (in.key('F')) frameIt();
     if (in.key('V')) setBlocks(s.lay.block > 0 ? 0 : lastBlock);
     if (in.key('H')) panels = !panels;
     if (in.key('N') && !s.kind) nodes = !nodes, fitNext = nodes;

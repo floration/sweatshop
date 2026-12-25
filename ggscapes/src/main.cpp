@@ -101,12 +101,22 @@ struct Sel { // a thing that was picked: where it stands, and which of the place
 struct PopCol {
     std::string name;
     std::vector<std::pair<std::string, int>> items;
+    int fam = -1;          // a family of nodes, for its color
+    std::vector<int> fams; // or one for each: what a search found
 };
 struct Pop {
     bool on = false, fresh = false;
-    float x = 0, y = 0, wide = 128;
+    float x = 0, y = 0, wide = 128, mx = 0, my = 0;
     std::vector<PopCol> cols;
     std::function<void(int)> pick;
+    std::function<std::string(int)> tell; // what one of them is, to read before taking it
+    std::string find;                     // what was typed to find one
+    int at = -1, atCol = 0;               // the one the arrows are on
+};
+struct Lift { // nodes that were copied, with the wires between them
+    std::vector<Node> n;
+    std::vector<int> from, kinds; // where they were on their board, and what else was there
+    std::vector<AssetP> own;
 };
 enum { TAB_LANDS, TAB_SKIES, TAB_OBJECTS, TAB_STYLES, TAB_SAVED, TAB_N };
 enum { LOOK_SMOOTH, LOOK_CRISP, LOOK_PIXELS };
@@ -161,16 +171,24 @@ struct App {
     Cam landCam = {};
     int piece = -1, gizmo = 0;
     Piece grabbed = {};
-    bool nodes = false, fitNext = true, sketched = false, sketching = false, clipOn = false;
+    bool nodes = false, fitNext = true, sketched = false, sketching = false;
+    bool boardHot = false, boardMoved = false, shine = false; // the mouse is over the board; it went somewhere since it was pressed; the chosen node is shown on the land
+    float boardPart = .52f, boardPX = 0, boardPY = 0, downX = 0, downY = 0, litLo = 0, litHi = 1;
+    int lit = -1, groupOf = -1, wireTo = -1, wireSlot = 0; // lit: the node the land is colored by right now
+    size_t groupN = 0;
+    std::vector<int> group; // all that are chosen, node among them
+    GraphP litOf;
+    long long restKey = -1; // what the mouse rests on, and since when
+    double restSince = 0;
     int node = -1, wireFrom = -1, sketchMode = 0, sketchX = 0, sketchZ = 0;
     u32 sketchSeed = 0;
     std::vector<float> sketchSky;
     float boardX = 0, boardY = 0, boardZ = 1, boardW = 800, boardH = 300, dragX = 0, dragY = 0;
     GraphP sketchOf;
     std::vector<vec3> ranges;
-    Node clip = {};
+    Lift clip;
     Pop pop;
-    static const int SKETCH_Y = 14960, ACROSS = 13, CARDS = 88 * ACROSS; // 88 rows of 13 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, ACROSS = 15, CARDS = 88 * ACROSS; // 88 rows of 15 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -201,8 +219,24 @@ struct App {
     void drawPop();
     void choosePiece(float x, float y, std::function<void(std::string)> f1, bool meshesOnly = false);
     void sketches();
-    void fitBoard();
-    void addNodeMenu(float mx, float my, float gx, float gy, int from);
+    void fitBoard(bool chosen = false);
+    void addNodeMenu(float mx, float my, float gx, float gy, int from, int to = -1, int slot = 0);
+    void nodeMenu(float mx, float my);
+    void wireMenu(float mx, float my, int to, int slot);
+    void regroup();
+    bool inGroup(int i) const;
+    void choose(int i, bool more);
+    void chooseAll();
+    void chooseAlong(bool up);
+    void switchGroup();
+    void rename();
+    Lift lift();
+    void putDown(const Lift& c, float dx, float dy);
+    bool join(int from, int to, int slot);
+    int shineNode(int i) const;
+    GraphP shineGraph() const;
+    void shineTick();
+    void tipBox(float x, float top, float bottom, const std::string& head, const std::string& text);
     void linkMenu(float mx, float my);
     void mutate();
     void board(float x, float y, float w1, float h1);
@@ -212,7 +246,7 @@ struct App {
     AssetP thingOf(int i);
     void asNodes();
     void nodePanel(float x, float& y, float w1);
-    void copyNode(int i);
+    void copyNodes();
     void deleteNode();
     void toolRows(float x, float& y, float w1);
     void worldRows(float x, float& y, float w1);
@@ -633,6 +667,7 @@ struct App {
         j.tz = tz;
         j.slot = -1;
         j.s = s;
+        if (lit >= 0) j.s.graph = shineGraph();
         asked.push_back(std::make_pair(tx, tz));
         if (baked) {
             j.out = baked;
@@ -810,7 +845,7 @@ struct App {
         Scene q = firstScene();
         int p = 0;
         for (int j = 0; j < worlds::NSTART; j++)
-            if (!strcmp(worlds::STARTS[j].name, "rolling hills")) p = j;
+            if (!strcmp(worlds::startOf(j).name, "rolling hills")) p = j;
         setLand(q, 2, p, 4242);
         q.sky = skyDefault(worlds::skyOf(2, p));
         q.style = style::def(i);
@@ -1166,6 +1201,10 @@ struct App {
         folder("saved");
         Live* l = at(0, 0);
         bool piece = !s.kind && s.lay.mode == LAY_PIECE;
+        if (piece && lit >= 0) { // it keeps its own colors, not those that show a node
+            shine = false;
+            shineTick();
+        }
         if (piece && (!l || l->version != version)) {
             say("still growing, try again in a moment");
             return;
@@ -1419,7 +1458,8 @@ struct App {
         vpX = (int)LW;
         vpY = (int)TH;
         vpW = tmax(16, W - (int)(LW + RW));
-        int below = panels && nodes ? (int)((H - TH - BH) * .52f) : 0;
+        int below = panels && nodes ? (int)((H - TH - BH) * boardPart) : 0;
+        if (!below) boardHot = false;
         vpH = tmax(16, H - (int)(TH + BH) - below);
         Input real = ui.in;
         if (pop.on) { // a list is open: nothing under it feels the mouse
@@ -1447,6 +1487,7 @@ struct App {
         }
         bool in = ui.in.x >= vpX && ui.in.y >= vpY && ui.in.x < vpX + vpW && ui.in.y < vpY + vpH;
         if (pop.on) drawPop();
+        shineTick();
         ui.captured = !in || !ui.active.empty() || onTool || wasPop || pop.on;
     }
     // One card: a picture, a name, and whether it is the one on show. Returns 1 for a click, 2 for its cross.
@@ -2480,6 +2521,7 @@ static void checks() {
 #include "floratest.h"
 #include "spacetest.h"
 #include "workstest.h"
+#include "wondertest.h"
 #include "cowtowntest.h"
 #include "earthtest.h"
 #include "styletest.h"
@@ -2791,6 +2833,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
     if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
+    if (has("wonder")) wonderTest(has("models"), has("scenes"), has("rules"), has("lowhalf") ? 0 : has("highhalf") ? 1 : -1);
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));
@@ -2870,7 +2913,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_KEYDOWN:
-        if ((lp & 0x40000000) && wp != 'Z' && wp != 'Y' && wp != VK_OEM_4 && wp != VK_OEM_6) return 0;
+        if ((lp & 0x40000000) && wp != 'Z' && wp != 'Y' && wp != VK_OEM_4 && wp != VK_OEM_6 && (wp < VK_LEFT || wp > VK_DOWN)) return 0;
         if (wp == VK_F12) A.note = "shot";
         g_in.keys.push_back((int)wp);
         return 0;
@@ -2991,7 +3034,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if ((g_hold == 1 && !g_in.down) || (g_hold == 2 && !g_in.rdown) || (g_hold == 3 && !mid)) g_hold = 0;
         Input mv = g_in;
         if (!inside) mv.wheel = 0;
-        if (g_focus) A.move(mv, g_hold == 1, g_hold == 2, g_hold == 3, g_dx, g_dy, dt, !A.ui.editing.empty());
+        if (g_focus) A.move(mv, g_hold == 1, g_hold == 2, g_hold == 3, g_dx, g_dy, dt, !A.ui.editing.empty() || A.pop.on);
         A.thumbs();
         A.target();
         A.build(A.vpW / (float)A.vpH, A.r.view.h);

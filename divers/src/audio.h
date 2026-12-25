@@ -1,20 +1,18 @@
 // audio.h - everything is synthesised at startup. Beds (wind roar, plane engine, canopy flutter) are generated live
-// in the mixer from parameters the game sets each frame; music is sequenced live from synthesised instruments:
-// a breakbeat-ish drum kit, a sub bass, an FM electric piano and a glassy square lead, in the 32-bit lounge style.
+// in the mixer from parameters the game sets each frame. There is no music.
 #pragma once
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_RING, S_GOLD, S_MISS, S_GATE, S_DEPLOY, S_HARD, S_LAND, S_THUD, S_SPLASH, S_CHEER, S_BEEP, S_UI, S_UI2, S_JUMP, S_MEDAL, S_TALLY, S_GREEN,
-           I_KICK, I_SNARE, I_HAT, I_BASS, I_EP, I_LEAD, I_PAD, S_COUNT };
+enum Snd { S_RING, S_GOLD, S_MISS, S_GATE, S_DEPLOY, S_HARD, S_LAND, S_THUD, S_SPLASH, S_CHEER, S_BEEP, S_UI, S_UI2, S_JUMP, S_MEDAL, S_TALLY, S_GREEN, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; int delay; };
-    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume, musicVol; u32 r;
-    volatile float windK, windHi, engineK, flutterK, musicK; volatile int song;
-    float w1, w2, w3, wl, enPh, en2, flPh, gust; int curSong; double musT, nextT; int stepN;
+    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume; u32 r;
+    volatile float windK, windHi, engineK, flutterK;
+    float w1, w2, w3, wl, enPh, en2, flPh, gust;
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 300.0f); snd[id][i] *= e / pk; } }
@@ -42,57 +40,12 @@ struct Audio {
         make(S_MEDAL, 1.8f, [&](float t) { const float NT[5] = { 72, 76, 79, 84, 88 }; float s = 0; for (int k = 0; k < 5; k++) { float u = t - k * 0.09f; if (u > 0) s += bellish(u, mtof(NT[k]), k == 4 ? 1.8f : 5); } return s; });
         make(S_TALLY, 0.05f, [&](float t) { return sinf(2 * PI * 1900 * t) * expf(-t * 90); });
         make(S_GREEN, 0.5f, [&](float t) { return (sinf(2 * PI * 660 * t) + sinf(2 * PI * 990 * t) * 0.5f) * (t < 0.2f || (t > 0.28f && t < 0.48f) ? 1.0f : 0.0f) * 0.6f; });
-        // instruments
-        a = 0; make(I_KICK, 0.4f, [&](float t) { a += (48 + 140 * expf(-t * 28)) / RATE; return sinf(2 * PI * a) * expf(-t * 9) + n() * expf(-t * 300) * 0.3f; });
-        a = b = 0; make(I_SNARE, 0.28f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (a - b) * 0.1f; return (a - b) * expf(-t * 14) * 1.2f + sinf(2 * PI * 200 * t) * expf(-t * 25) * 0.5f; });
-        a = 0; make(I_HAT, 0.06f, [&](float t) { float x = n(); a += (x - a) * 0.7f; return (x - a) * expf(-t * 60); });
-        make(I_BASS, 0.9f, [&](float t) { float f = 55; return (sinf(2 * PI * f * t + 0.6f * sinf(2 * PI * f * t) * expf(-t * 6))) * tmin(1.0f, t * 300) * expf(-t * 2.2f); });
-        make(I_EP, 1.6f, [&](float t) { float f = 220; return (sinf(2 * PI * f * t + 1.4f * sinf(2 * PI * f * t) * expf(-t * 3)) + 0.2f * sinf(2 * PI * f * 4 * t) * expf(-t * 12)) * tmin(1.0f, t * 400) * expf(-t * 1.6f); });
-        a = 0; make(I_LEAD, 0.5f, [&](float t) { float f = 440; float v = 1 + 0.006f * sinf(t * 30) * smooth(0.1f, 0.3f, t); float sq = fmodf(f * v * t, 1.0f) < 0.3f ? 1.0f : -1.0f; a += (sq - a) * 0.12f; return a * expf(-t * 3) * tmin(1.0f, t * 200); });
-        { float p1 = 0, p2 = 0, p3 = 0; a = 0; make(I_PAD, 2.5f, [&](float t) { p1 += 220 * 1.003f / RATE; p2 += 220 * 0.997f / RATE; p3 += 110 / RATE; float s = (p1 - floorf(p1)) + (p2 - floorf(p2)) + 0.5f * (p3 - floorf(p3)) - 1.25f; a += (s - a) * 0.04f; return a * smooth(0.0f, 0.6f, t) * (1 - smooth(1.6f, 2.5f, t)); }); }
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
 
-    // ------------------------------------------------------------ the music
-    void note(int id, float midi, float base, float g, float delay, float pan = 0) { float k = g * musicVol * musicK; if (k < 0.002f) return; addLocked(id, k * sqrtf(0.5f * (1 - pan)) * 1.4f, k * sqrtf(0.5f * (1 + pan)) * 1.4f, mtof(midi) / base, delay); }
-    float stepLen() const { static const float BPM[3] = { 92, 124, 100 }; return 60.0f / BPM[curSong % 3] / 4.0f; }
-    void playStep(int st, float dly) {
-        int s = st % 16, bar = st / 16, pbar = bar % 4, phrase = (bar / 4) % 4;
-        const float BA = 55, EP = 220, LE = 440, PA = 220;
-        // chords as (root, third, fifth, seventh) above the key
-        static const int CH[3][4][4] = { { { 0, 3, 7, 10 }, { -4, 0, 3, 7 }, { -7, -3, 0, 4 }, { -2, 2, 5, 9 } },     // Dm9 vibe: i  VI  iv(maj)  VII
-                                         { { 0, 4, 7, 11 }, { -3, 0, 4, 7 }, { 5, 9, 12, 16 }, { 7, 11, 14, 17 } },     // bright: I  vi  IV  V
-                                         { { 0, 3, 7, 10 }, { 5, 8, 12, 15 }, { -2, 2, 5, 9 }, { 3, 7, 10, 14 } } };   // dusky: i  iv  VII  III
-        int sg = curSong % 3, key = sg == 0 ? 50 : sg == 1 ? 53 : 48; const int* c = CH[sg][pbar];
-        u32 seed = (u32)(sg * 1000 + phrase * 100 + pbar * 20 + s);
-        // drums: a light two-step break
-        static const int K0[16] = { 1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0 }, K1[16] = { 1,0,0,1, 0,0,1,0, 0,0,1,0, 0,1,0,0 };
-        const int* K = sg == 1 ? K1 : K0;
-        if (K[s]) note(I_KICK, 69, 440, 0.5f, dly);
-        if (s == 4 || s == 12) note(I_SNARE, 69, 440, sg == 0 ? 0.16f : 0.24f, dly);
-        if (s % 2 == 0 || (sg == 1 && hashf((int)seed, 1, 9) < 0.4f)) note(I_HAT, 69, 440, s % 4 == 2 ? 0.11f : 0.06f, dly, 0.3f);
-        // bass
-        static const int B0[16] = { 1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,1 }, B1[16] = { 1,0,1,0, 0,0,1,0, 1,0,0,1, 0,0,1,0 };
-        const int* B = sg == 1 ? B1 : B0;
-        if (B[s]) note(I_BASS, (float)(key - 12 + c[0] + (s == 15 ? 7 : 0)), BA, 0.55f, dly);
-        // electric piano comping
-        if (s == 0 || s == 6 || (sg != 0 && s == 10)) for (int k = 0; k < 4; k++) note(I_EP, (float)(key + 12 + c[k]), EP, 0.09f, dly + k * 0.008f, -0.25f);
-        if (s == 0 && pbar == 0) for (int k = 0; k < 3; k++) note(I_PAD, (float)(key + c[k]), PA, 0.08f, dly, 0.1f);
-        // lead: pentatonic wandering, only in the later phrases
-        static const int SC[5] = { 0, 3, 5, 7, 10 };
-        float h = hashf((int)seed, 3, 77);
-        if (phrase >= 1 && (s % 2 == 0) && h < (sg == 1 ? 0.45f : 0.3f)) { int deg = (int)(hashf((int)seed, 9, 78) * 8); int nt = key + 24 + (deg >= 5 ? 12 + SC[deg - 5] : SC[deg]); note(I_LEAD, (float)nt, LE, 0.07f, dly, 0.3f); note(I_LEAD, (float)nt, LE, 0.03f, dly + stepLen() * 3, -0.4f); }
-    }
-    void sequence() {
-        if (song != curSong) { curSong = song; stepN = 0; nextT = musT + 0.05; }
-        double end = musT + (double)N / RATE; float sl = stepLen(); float swing = 0.14f;
-        while (nextT < end) { float dly = (float)(nextT - musT); if (dly < 0) dly = 0; playStep(stepN, dly); stepN++; nextT = musT + dly + sl * ((stepN % 2) ? (1 + swing) : (1 - swing)); }
-        musT = end;
-    }
     void mixInto(short* o) {
         static float m[N * 2];
-        EnterCriticalSection(&cs); sequence(); LeaveCriticalSection(&cs);
         float wk = windK, wh = windHi, ek = engineK, fk = flutterK;
         for (int i = 0; i < N; i++) {
             // wind: two band-limited noises, brighter and louder with speed, with slow gusting
@@ -113,8 +66,8 @@ struct Audio {
         LeaveCriticalSection(&cs);
         float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.5f) * 1.2f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
     }
-    void init(float vol, float mus) {
-        ok = false; volume = vol; musicVol = mus; quit = false; windK = windHi = engineK = flutterK = 0; musicK = 1; song = 0; curSong = -1; w1 = w2 = w3 = wl = enPh = en2 = flPh = gust = 0; musT = nextT = 0; stepN = 0;
+    void init(float vol) {
+        ok = false; volume = vol; quit = false; windK = windHi = engineK = flutterK = 0; w1 = w2 = w3 = wl = enPh = en2 = flPh = gust = 0;
         InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }

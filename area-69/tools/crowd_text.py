@@ -1,11 +1,11 @@
-# The third batch's profiles and conversations: tools/crowd_a.txt, _b, _c -> src/crowd.h.   blender -b -P tools/crowd_text.py
+# The third batch's profiles and conversations: tools/crowd_a.txt, _b, _c, _d (the aliens) -> src/crowd.h.   blender -b -P tools/crowd_text.py
 #   @id|NAME|kind|age|away|seeks|voice pitch|three interests|home love hate|taste: warmth weird flirt menace jokes
 #   the profile text, then eight blocks (four chats, four moments of a date):  ? line   + good / reaction   = okay / reaction   - bad / reaction
 #   L at the place they love  H hate  O other  g good  m so-so  b bad  s going steady  G the Gala  D doom
 import os, re
-T = os.path.dirname(os.path.abspath(__file__)); out = ['// Made by tools/crowd_text.py from tools/crowd_a.txt, crowd_b.txt and crowd_c.txt, change it there.']; n = 0; bad = 0
+T = os.path.dirname(os.path.abspath(__file__)); out = ['// Made by tools/crowd_text.py from tools/crowd_a.txt, crowd_b.txt, crowd_c.txt and crowd_d.txt, change it there.']; n = 0; bad = 0
 q = lambda s: '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
-for f in 'abc':
+for f in 'abcd':
     text = open(os.path.join(T, f'crowd_{f}.txt'), encoding='utf-8').read()
     for ch in sorted(set(text)):
         if ch != '\n' and not 32 <= ord(ch) < 127: print('LETTER', f, repr(ch)); bad += 1
