@@ -60,6 +60,18 @@ if not exist obj\autotest goto ship
 start "" /wait /low ggmap.exe --test
 if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
 if exist test_results\test.log type test_results\test.log
+rem Cocaine Diesel's own compiler, if a copy of the game is around: both have to make the same map out of the same text
+set "CDG=..\leftovers\cocainediesel"
+if not exist "%CDG%\dieselmap.exe" goto window
+for %%m in (relay switchyard) do if exist "%CDG%\base\maps\%%m.map" copy /y "%CDG%\base\maps\%%m.map" test_results\%%m_official.map >nul
+for %%m in (cd relay switchyard) do if exist test_results\%%m_official.map (
+  if exist test_results\%%m_official.cdmap del /q test_results\%%m_official.cdmap
+  "%CDG%\dieselmap.exe" test_results\%%m_official.map <nul
+)
+start "" /wait /low ggmap.exe --cdcheck
+if errorlevel 1 echo THE COCAINE DIESEL CHECK REPORTED A FAILURE
+if exist test_results\cdcheck.log type test_results\cdcheck.log
+:window
 start "" /wait /low ggmap.exe --wintest
 if errorlevel 1 echo THE WINDOW TEST REPORTED A FAILURE
 if exist test_results\window.log type test_results\window.log

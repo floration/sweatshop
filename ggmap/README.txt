@@ -74,14 +74,32 @@ Pick the family in the top bar, and the game next to it:
   Quake 3 / Warsow               .map, classic lines or brushDef
   Doom 3 / Quake 4               .map with brushDef3
   Half-Life 2 / Source VMF       .vmf
+  Cocaine Diesel                 .map for dieselmap, plus the finished .cdmap the game loads
 Save writes that file and a .ggm next to it. The .ggm keeps groups, hotspots and hidden brushes, so open that one to go on
 working. All of the formats can be opened too, and opening one and saving as another converts it. The first time ggmap saves
 over a map it did not make, it keeps the old one as .bak. Every two minutes unsaved work goes to autosave.ggm.
 
-Each game has a small entity list built in. Load the .fgd or .def of your game or mod for the full one.
+Each game has a small entity list built in. Load the .fgd, .def or .ent of your game or mod for the full one.
 Clip, sky, trigger, water and the other tool textures get the usual name of the picked game. Liquid and sky names differ from
 game to game, so check those.
 
+COCAINE DIESEL
+--------------
+Pick it on an empty map and you get a gladiator map with two spawns. For a bomb map, remove the gametype key of the world and
+add spawn_bomb_attacking, spawn_bomb_defending, a bomb_site, and a plant_area that targets it. "Check the map" in the Map tab
+says what is missing.
+Entities tab: all entities of the game with their keys (point at one for what it does) and their flags as checkboxes. Triggers
+and plant areas get the trigger texture when you tie brushes to them.
+Save writes the .map, and the .cdmap unless you turn that off in the top bar. Put the .cdmap in the game's base/maps folder.
+A .cdmap opens as well, as long as it is unpacked: for .cdmap.zst use zstd -d first.
+Textures: editor/ holds the special ones (clip, playerclip, weaponclip, ladder, door, wallbangable, glass, trigger). For the
+others point ggmap at the game's textures folder, the names in the map have to be the ones the game knows. Water, hint and
+origin brushes are left out, the game has nothing like them. editor/door has the right collision, but the game has no picture for
+it, so use a normal texture on doors that should look good. Times such as wait are in milliseconds.
+
+
+LIMITS
+------
 What it does not do: vertex colors, several UV layers, open meshes (a brush is always closed and convex), curve editing.
 Quake 3 patches in a map you open are written back untouched but not shown. Source displacements become flat brushes. Textures
 inside .pak, .pk3 or .vpk files have to be unpacked first.
@@ -91,7 +109,7 @@ BUILDING
 --------
 Run build.bat. It needs the Visual Studio Build Tools (C++), or g++. With the Vulkan SDK installed the shaders are compiled
 again, otherwise the ones in src\spv are used. Make a file obj\autotest to run the self test after the build; pictures and a
-log go to test_results.
+log go to test_results. If ..\leftovers\cocainediesel has the game's dieselmap.exe, the test also compares the .cdmaps of both.
 
 The feature list follows Anvil Level Design by Alex Hetherington, a Blender add-on, and the controls follow the Reflex Arena
 editor. All code here is our own.

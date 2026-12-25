@@ -47,9 +47,9 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM a, LPARAM l) {
 }
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
-    bool test = strstr(cmd, "--test") != nullptr, win = strstr(cmd, "--wintest") != nullptr; wchar_t ex[1024]; GetModuleFileNameW(0, ex, 1024); std::string dir = narrow(ex); dir = dir.substr(0, dir.find_last_of('\\')); A.dir = dir; CoInitializeEx(0, COINIT_APARTMENTTHREADED);
-    if (test || win) { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); CreateDirectoryW(L"test_results", 0); A.noShell = true; g_hidden = true; g_log = fopen(win ? "test_results\\window.log" : "test_results\\test.log", "w"); A.dir = dir + "\\test_results"; }
-    if (!loadPixFont()) LOG("FAIL the UI font did not load"); if (test) return runTest();
+    bool cd = strstr(cmd, "--cdcheck") != nullptr, test = cd || strstr(cmd, "--test") != nullptr, win = strstr(cmd, "--wintest") != nullptr; wchar_t ex[1024]; GetModuleFileNameW(0, ex, 1024); std::string dir = narrow(ex); dir = dir.substr(0, dir.find_last_of('\\')); A.dir = dir; CoInitializeEx(0, COINIT_APARTMENTTHREADED);
+    if (test || win) { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); CreateDirectoryW(L"test_results", 0); A.noShell = true; g_hidden = true; g_log = fopen(cd ? "test_results\\cdcheck.log" : win ? "test_results\\window.log" : "test_results\\test.log", "w"); A.dir = dir + "\\test_results"; }
+    if (!loadPixFont()) LOG("FAIL the UI font did not load"); if (test) return cd ? runCdCheck() : runTest();
     typedef BOOL(WINAPI * DpiFn)(HANDLE); if (DpiFn f = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext")) f((HANDLE)-4);
     WNDCLASSW wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION); wc.lpszClassName = L"ggmap"; RegisterClassW(&wc);
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int w = std::min(1680, (int)(wa.right - wa.left)), h = std::min(1000, (int)(wa.bottom - wa.top)); HWND hw = CreateWindowW(L"ggmap", L"ggmap", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, inst, 0); A.hwnd = hw;
