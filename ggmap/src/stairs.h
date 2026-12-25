@@ -6,7 +6,7 @@ enum { SP_TREAD, SP_RISER, SP_SIDE, SP_FSIDE, SP_BACK, SP_WALL, SP_COUNT, SP_HID
 static const char* const SPN[SP_COUNT] = { "Tread", "Riser", "Side", "Filler", "Back", "Walls" };
 enum { SU_TRI, SU_SOLID, SU_SLAB, SU_OPEN, SU_COUNT };
 static const char* const SUN[SU_COUNT] = { "Triangles + filler", "Solid blocks", "Sloped slab", "Open steps" };
-struct StairOpt { bool byHeight = true; int count = 8; double rise = 16; bool shortFirst = false, topTread = true, whole = true; int under = SU_TRI; double thick = 16, border = 0, rail = 16; };
+struct StairOpt { bool byHeight = true; int count = 8; double rise = 16; bool shortFirst = false, topTread = true, whole = true; int under = SU_TRI; double thick = 16, border = 0, rail = 16; bool lock = false; };   // lock: count steps of a fixed size, the box follows from them
 struct StairPart { FaceTex t; bool fitU = false, fitV = false; double repU = 1, repV = 1, stepU = 0, stepV = 0; };   // t is measured from the nose of the step (sides: from the whole staircase), so every step gets the same picture
 struct StairPiece { int kind, step; };   // kind 0: a step, 1: the filler below, 2: a side wall
 struct Stair {
@@ -19,7 +19,7 @@ static bool wholeD(double v) { return fabs(v - floor(v + .5)) < 1e-6; }
 static bool axisV(V3 v) { for (int i = 0; i < 3; i++) if (fabs(fabs(v[i]) - 1) < 1e-9) return true; return false; }
 static StairPlan stairPlan(const Stair& s) {
     StairPlan p; const StairOpt& o = s.o; p.tri = o.under == SU_TRI; p.bw = std::min(std::max(0., o.border), s.W * .45); double rise = std::max(1., o.rise);
-    p.N = std::max(1, std::min(256, o.byHeight ? (int)std::min(1e6, ceil(s.H / rise - 1e-6)) : o.count)); bool grid = o.whole && axisV(s.R) && axisV(s.U), sf = o.byHeight && o.shortFirst && !p.tri && p.N > 1 && s.H > rise * (p.N - 1);
+    p.N = std::max(1, std::min(256, o.byHeight && !o.lock ? (int)std::min(1e6, ceil(s.H / rise - 1e-6)) : o.count)); bool grid = o.whole && !o.lock && axisV(s.R) && axisV(s.U), sf = o.byHeight && !o.lock && o.shortFirst && !p.tri && p.N > 1 && s.H > rise * (p.N - 1);
     if (grid && o.byHeight && !sf && wholeD(s.H) && !wholeD(s.H / p.N)) for (int n = p.N + 1; n <= std::min(256, p.N + std::max(2, p.N / 2)); n++) if (wholeD(s.H / n)) { p.N = n; break; }   // a few more steps, if that gives them a whole height
     p.T = o.topTread ? p.N : std::max(1, p.N - 1); p.r = sf ? rise : s.H / p.N; p.first = sf ? s.H - rise * (p.N - 1) : p.r; p.t = s.L / p.T;
     if (grid && wholeD(s.L) && !wholeD(p.t)) { double f = floor(s.L / p.T + 1e-6), re = s.L - f * p.T; if (f >= 1 && re < f) { p.t = f; p.rem = re; } }   // what is left over goes to the last tread
@@ -31,7 +31,18 @@ static V3 stairN(const Stair& s, int k) { V3 a = k < 2 ? s.R : k < 4 ? s.S : s.U
 static double stairLen(const Stair& s, int k) { return k < 2 ? s.L : k < 4 ? s.W : s.H; }
 static V3 stairMid(const Stair& s, int k) { return s.O + s.R * (s.L * .5) + s.S * (s.W * .5) + s.U * (s.H * .5) + stairN(s, k) * (stairLen(s, k) * .5); }
 static Plane stairSide(const Stair& s, int k) { Plane p; p.n = stairN(s, k); p.d = dot(p.n, stairMid(s, k)); return p; }
-static bool stairResize(Stair& s, int k, double d) { double& e = k < 2 ? s.L : k < 4 ? s.W : s.H; if (e + d < 1) return false; e += d; if (!(k & 1)) s.O = s.O + stairN(s, k) * d; s.dirty = true; return true; }
+// Locked angle: every step keeps its height and depth, so the box only grows and shrinks by whole steps, along the slope
+static void stairFit(Stair& s, double rise, double deep) { s.H = cleanD(s.o.count * rise); s.L = cleanD((s.o.topTread ? s.o.count : std::max(1, s.o.count - 1)) * deep); s.dirty = true; }
+static void stairLock(Stair& s) { s.o.lock = false; StairPlan p = stairPlan(s); s.o.lock = true; s.o.count = p.N; stairFit(s, p.r, p.t); }
+static void stairUnlock(Stair& s) { int n = s.o.count; double r = s.H / n; s.o.lock = false; s.dirty = true; if (stairPlan(s).N != n) s.o.rise = r; if (stairPlan(s).N != n) s.o.byHeight = false; }   // looks the same at first
+static void stairSetOpt(Stair& s, const StairOpt& o, double rise, double deep) { bool was = s.o.lock; s.o = o; s.dirty = true; if (o.lock && !was) stairLock(s); else if (was && !o.lock) stairUnlock(s); else if (o.lock) stairFit(s, rise, deep); }
+static bool stairSteps(const Stair& s, int k) { return s.o.lock && (k < 2 || k > 3); }
+static int stairMore(const Stair& s, int k, double d) { StairPlan p = stairPlan(s); double n = floor(d / (k < 2 ? p.t : p.r) + .5); int lo = std::min(p.N, s.o.topTread ? 1 : 2); return (int)std::max((double)(lo - p.N), std::min((double)(256 - p.N), n)); }   // how many steps a pull by d adds
+static double stairSnap(const Stair& s, int k, double d) { StairPlan p = stairPlan(s); return stairMore(s, k, d) * (k < 2 ? p.t : p.r); }
+static bool stairResize(Stair& s, int k, double d) {
+    if (stairSteps(s, k)) { int n = stairMore(s, k, d); if (!n) return false; StairPlan p = stairPlan(s); double l = s.L, h = s.H; s.o.count = p.N + n; stairFit(s, p.r, p.t); if (!(k & 1)) s.O = s.O + s.R * (l - s.L) + s.U * (h - s.H); return true; }   // the other end stays where it is
+    double& e = k < 2 ? s.L : k < 4 ? s.W : s.H; if (e + d < 1) return false; e += d; if (!(k & 1)) s.O = s.O + stairN(s, k) * d; s.dirty = true; return true;
+}
 static void stairFix(Stair& s) { if (dot(cross(s.R, s.S), s.U) < 0) { s.O = s.O + s.S * s.W; s.S = -s.S; } }   // right-handed, so textures are never mirrored
 static void stairMove(Stair& s, const Mat& m) { s.O = m.pt(s.O); V3 r = m.dir(s.R) * s.L, q = m.dir(s.S) * s.W, u = m.dir(s.U) * s.H; s.R = norm(r); s.S = norm(q); s.U = norm(u); s.L = cleanD(len(r)); s.W = cleanD(len(q)); s.H = cleanD(len(u)); stairFix(s); s.dirty = true; }
 static V3 stairLocal(const Stair& s, V3 n) { return V3(dot(n, s.R), dot(n, s.S), dot(n, s.U)); }

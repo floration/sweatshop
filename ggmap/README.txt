@@ -60,6 +60,10 @@ Window            shows one step. Click its tread, riser or side, pick a texture
                   Fit U and Fit V, which keep filling the step after a resize. "Step U +" shifts the texture a bit more on each step
 In the 3D view    painting any single step (Shift+M, Alt+click, T, the Face tab) also changes all of them
 Settings          step height or step count, whole units, side walls, and other builds: solid blocks, sloped slab, open steps
+Lock angle        every step keeps its height and depth, and resizing only adds or removes whole steps. Pull the stairs longer
+                  and they also get higher along the same slope, and the other way round. The opposite end stays in place.
+                  The window then has fields for the number of steps and the size of one. If the last tread was deeper than
+                  the others, it gets the same size. Also in the settings for new stairs: they are locked once drawn
 Finalize          turns them into plain brushes, each on its own
 Moving, turning, flipping, cloning and copying keep them live. Cutting into them makes plain brushes of them, undo brings the
 live ones back. "Whole units" picks a number of steps that puts the corners on whole units when there is one close by, so stairs
