@@ -43,16 +43,16 @@ static void stSize(bool first) {
 static int g_dsGem = -1;
 static void designControls(float x, float y, float w) {   // shared by new pieces and replacement stones
     auto cyc = [&](int v, int d, int n, auto ok) { do v = (v + d + n) % n; while (!ok(v)); return v; }; bool full = O.type != T_REPLACE; int d; const float RH = 60;
-    if (O.type == T_OWN) { if ((d = stepper(x, y, w, "MAKE A", P.pendant ? "Pendant" : "Ring"))) { P.pendant ^= 1; O.pendant = P.pendant; } y += RH; }
+    static const char* MAKE[2] = { "Ring", "Pendant" }; if (O.type == T_OWN) { if ((d = chooser(x, y, w, "MAKE A", MAKE[P.pendant ? 1 : 0], P.pendant ? 1 : 0, 2, MAKE))) { P.pendant ^= 1; O.pendant = P.pendant; } y += RH; }
     if (full) {
-        if ((d = stepper(x, y, w, "METAL", METALS[P.metal].name))) P.metal = cyc(P.metal, d, NMETAL, [](int v) { return METALS[v].tier <= SV.up[U_METAL]; }); y += RH;
-        if (!P.pendant) { if ((d = stepper(x, y, w, "BAND", PROF_NAME[P.profile]))) P.profile = cyc(P.profile, d, NPROF, [](int) { return true; }); y += RH; }
-        if ((d = stepper(x, y, w, "SETTING", SET_NAME[P.setting]))) P.setting = cyc(P.setting, d, NSET, [](int) { return true; }); y += RH;
+        if ((d = chooser(x, y, w, "METAL", METALS[P.metal].name, P.metal, NMETAL, [](int i) { return Opt(METALS[i].tier <= SV.up[U_METAL] ? METALS[i].name : 0, METALS[i].c); }))) P.metal = cyc(P.metal, d, NMETAL, [](int v) { return METALS[v].tier <= SV.up[U_METAL]; }); y += RH;
+        if (!P.pendant) { if ((d = chooser(x, y, w, "BAND", PROF_NAME[P.profile], P.profile, NPROF, PROF_NAME))) P.profile = cyc(P.profile, d, NPROF, [](int) { return true; }); y += RH; }
+        if ((d = chooser(x, y, w, "SETTING", SET_NAME[P.setting], P.setting, NSET, SET_NAME))) P.setting = cyc(P.setting, d, NSET, [](int) { return true; }); y += RH;
     }
-    if ((d = stepper(x, y, w, "STONE", GEMS[P.gem].name, lerpc(C(GEMS[P.gem].tint.x, GEMS[P.gem].tint.y, GEMS[P.gem].tint.z), CREAM, .35f)))) P.gem = cyc(P.gem, d, NGEM, [](int v) { return GEMS[v].tier <= SV.up[U_GEM]; }); y += RH;
+    if ((d = chooser(x, y, w, "STONE", GEMS[P.gem].name, P.gem, NGEM, [](int i) { return Opt(GEMS[i].tier <= SV.up[U_GEM] ? GEMS[i].name : 0, GEMS[i].tint); }, lerpc(C(GEMS[P.gem].tint.x, GEMS[P.gem].tint.y, GEMS[P.gem].tint.z), CREAM, .35f)))) P.gem = cyc(P.gem, d, NGEM, [](int v) { return GEMS[v].tier <= SV.up[U_GEM]; }); y += RH;
     if (full) {
-        if ((d = stepper(x, y, w, "CUT", CUT_NAME[P.cut]))) P.cut = cyc(P.cut, d, NCUT, [](int v) { return v <= cutsKnown(); }); y += RH;
-        static const char* SS[3] = { "Small", "Medium", "Large" }; int s = P.rg < .33f ? 0 : P.rg < .39f ? 1 : 2; if ((d = stepper(x, y, w, "STONE SIZE", SS[s]))) { s = (s + d + 3) % 3; P.rg = s == 0 ? .30f : s == 1 ? .36f : .43f; } y += RH;
+        if ((d = chooser(x, y, w, "CUT", CUT_NAME[P.cut], P.cut, NCUT, [](int i) { return Opt(i <= cutsKnown() ? CUT_NAME[i] : 0); }))) P.cut = cyc(P.cut, d, NCUT, [](int v) { return v <= cutsKnown(); }); y += RH;
+        static const char* SS[3] = { "Small", "Medium", "Large" }; int s = P.rg < .33f ? 0 : P.rg < .39f ? 1 : 2; if ((d = chooser(x, y, w, "STONE SIZE", SS[s], s, 3, SS))) { s = (s + d + 3) % 3; P.rg = s == 0 ? .30f : s == 1 ? .36f : .43f; } y += RH;
     }
 }
 static void stDesign(bool first) {
@@ -61,7 +61,7 @@ static void stDesign(bool first) {
     U.panel(20, 70, 300, O.type == T_OWN ? 470.f : O.type == T_REPLACE ? 110.f : 410.f); U.textf(170, 84, 15, 1, BRASS, "The drawing"); designControls(40, 112, 260); std::vector<Want> w; float m = designMatch(O, P, &w); if (w.size()) { float h = 44 + w.size() * 24.f; U.panel(workW() - 330, 70, 320, h); U.textf(workW() - 314, 84, 13, 0, BRASS, "%s asked for", O.who); for (size_t i = 0; i < w.size(); i++) { float yy = 112 + i * 24.f; if (w[i].ok) { U.line(workW() - 312, yy + 6, workW() - 308, yy + 11, 2.4f, GOOD); U.line(workW() - 308, yy + 11, workW() - 300, yy, 2.4f, GOOD); } else U.ring(workW() - 306, yy + 6, 5, 1.5f, BAD); U.textf(workW() - 290, yy, 13, 0, w[i].ok ? CREAM : WARN, "%s", w[i].s); } }
     U.panel(midX() - 290, 686, 620, 144); U.textf(midX() + 20, 700, 13, 1, DIM, "%s", GEMS[P.gem].fact); U.textf(midX() + 20, 722, 13, 1, DIM, "%s", CUT_FACT[P.cut]); int c = workCost(O, P); U.textf(midX() + 20, 750, 16, 1, SV.money >= c ? CREAM : BAD, "Materials $%d     Pays up to $%d", c, fullPay(O, P));
     if (button(midX() - 110, 778, 260, 44, SV.money >= c ? "Order the materials" : "Too expensive for now", SV.money >= c, true) && !WK.done) { SV.money -= c; O.cost += c; A.play(S_CASH, .3f); finish(O.type == T_OWN ? 100 : 25 + 75 * m, O.type == T_OWN ? "All yours" : m > .99f ? "Just what was asked for" : "Not quite the brief"); }
-    hint("Design the piece. The arrows change each part; the customer's wishes are on the right.");
+    hint("Design the piece. Click a part to see every choice, or step through with the arrows; the customer's wishes are on the right.");
 }
 // ================================================================ melt and pour
 static struct { float T, melted, burn, tilt, fill, splash, y0, spill; int phase; } ML;

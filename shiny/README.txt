@@ -90,6 +90,8 @@ The Skin tab coats the outside:
   Silver, gold or colored foil, or black paint   behind the stone, on every facet that faces down
 The Mix tab invents a material: how hard it bends light, its fire, whether it splits every ray in two, its color, whether it
   glows under black light, and what is inside. It becomes the last one on the Lab grown shelf.
+Every setting with arrows opens a list of all its options when you click its name. The list stays open so you can try them one
+after another; click elsewhere or press Esc to close it. The bench's design sheet works the same way.
 "In jewelry" sets the stone you are looking at, with its cut, hollow and skin, into a finished piece:
   Piece page    ring, pendant, earrings, bracelet, brooch, tiara, necklace, cuff, chain bracelet, body jewelry, grill or watch.
                 "Designs to start from" steps through finished ideas for each (signets, sigil rings, message bands, men's

@@ -133,6 +133,30 @@ static bool button(float x, float y, float w, float h, const char* t, bool on = 
     float sz = tmin(h * .36f, 16.f); while (Ui::width(t, sz) > w - 12 && sz > 7) sz -= .5f; U.textf(x + w / 2, y + (h - sz) / 2, sz, 1, on ? CREAM : fade(DIM, .6f), "%s", t); if (hit) A.play(S_CLICK, .3f); return hit;
 }
 static int stepper(float x, float y, float w, const char* label, const char* val, Col vc = CREAM) { U.textf(x, y + 3, 10, 0, DIM, "%s", label); int r = 0; if (button(x, y + 19, 30, 30, "<")) r = -1; if (button(x + w - 30, y + 19, 30, 30, ">")) r = 1; U.box(x + 34, y + 19, w - 68, 30, 6, C(0, 0, 0, .3f)); float sz = 14; while (Ui::width(val, sz) > w - 76) sz -= .5f; U.textf(x + w / 2, y + 34 - sz / 2, sz, 1, vc, "%s", val); return r; }
+// A chooser is a stepper whose middle can be clicked: every option then stands in a list beside it. The list stays open so options can
+// be tried one after another, until a click elsewhere, Esc, or its row disappearing closes it. It gets the pointer before anything under it.
+struct Opt { const char* n; Col c; Opt(const char* s) : n(s), c(C(0, 0, 0, 0)) {} Opt(const char* s, vec3 v) : n(s), c(C(v.x, v.y, v.z)) {} };   // a name, null for one that is not on offer, and perhaps a color to show with it
+template<class N> static Opt optName(const N& f, int i) { if constexpr (std::is_invocable_v<N, int>) return f(i); else return Opt(f[i]); }
+static struct { bool open, seen, over, down; std::string id, shut; std::vector<std::string> name; std::vector<Col> c; std::vector<int> ix; int cur, pick = -1, hot = -1, rows = 1; float x, y, w, h, cw; } LIST; static bool g_picked;   // g_picked: the last chooser answered with a pick from the list
+static const float LISTROW = 25;
+static void listInput() {
+    LIST.pick = LIST.hot = -1; LIST.over = LIST.seen = false; LIST.shut.clear(); if (!I.l) LIST.down = false; if (!LIST.open) return; const bool in = I.x >= LIST.x && I.x < LIST.x + LIST.w && I.y >= LIST.y && I.y < LIST.y + LIST.h;
+    if (!in) { if (I.lh) { LIST.open = false; LIST.shut = LIST.id; } return; } if (I.l && !I.lh && !LIST.down) return; LIST.over = true; if (I.lh) LIST.down = true;
+    const float fx2 = I.x - LIST.x - 10, fy = I.y - LIST.y - 10; if (fx2 >= 0 && fy >= 0) { const int col = (int)(fx2 / LIST.cw), row = (int)(fy / LISTROW), k = col * LIST.rows + row; if (row < LIST.rows && fx2 < LIST.w - 20 && k < (int)LIST.name.size()) LIST.hot = k; } if (I.lh && LIST.hot >= 0) { LIST.pick = LIST.ix[LIST.hot]; A.play(S_CLICK, .3f); }
+    const int none = -9999; I = Input(); I.x = I.y = (float)none;
+}
+static void listDraw() {
+    if (!LIST.open) return; if (!LIST.seen) { LIST.open = false; return; } if (LIST.over) g_uiHot = true; U.panel(LIST.x, LIST.y, LIST.w, LIST.h, C(.045f, .07f, .066f, .985f));
+    for (int k = 0; k < (int)LIST.name.size(); k++) { const float x = LIST.x + 10 + (k / LIST.rows) * LIST.cw, y = LIST.y + 10 + (k % LIST.rows) * LISTROW; const bool on = LIST.ix[k] == LIST.cur, dot = LIST.c[k].a > 0; if (on || k == LIST.hot) U.box(x + 1, y + 1, LIST.cw - 2, LISTROW - 2, 5, on ? C(.55f, .40f, .16f) : C(.17f, .25f, .23f)); if (dot) { U.disc(x + 14, y + LISTROW / 2, 6.5f, C(1, 1, 1, .25f)); U.disc(x + 14, y + LISTROW / 2, 5.5f, LIST.c[k]); } U.textf(x + (dot ? 28 : 10), y + (LISTROW - 13) / 2, 13, 0, CREAM, "%s", LIST.name[k].c_str()); }
+}
+template<class N> static int chooser(float x, float y, float w, const char* label, const char* val, int cur, int n, const N& name, Col vc = CREAM) {   // like stepper, but may answer with a jump of any size: from cur to the option picked
+    const float bx = x + 34, by = y + 19, bw = w - 68; const bool in = I.x >= bx && I.x < bx + bw && I.y >= by && I.y < by + 30, was = LIST.open && LIST.id == label; if (in) g_uiHot = true; int r = 0; g_picked = false;
+    U.textf(x, y + 3, 10, 0, DIM, "%s", label); if (button(x, by, 30, 30, "<")) r = -1; if (button(x + w - 30, by, 30, 30, ">")) r = 1; U.box(bx, by, bw, 30, 6, in || was ? C(.17f, .25f, .23f, .8f) : C(0, 0, 0, .3f)); if (in || was) U.frame(bx, by, bw, 30, 6, 1.2f, fade(BRASS, was ? 1.f : .7f)); float sz = 14; while (Ui::width(val, sz) > w - 104 && sz > 7) sz -= .5f; U.textf(x + w / 2, y + 34 - sz / 2, sz, 1, vc, "%s", val);
+    const float cx = bx + bw - 10, cy = by + 15; const Col cc = fade(BRASS, in || was ? 1.f : .6f); U.line(cx - 3.5f, cy - 2, cx, cy + 2, 1.5f, cc); U.line(cx, cy + 2, cx + 3.5f, cy - 2, 1.5f, cc);
+    if (in && I.lh && LIST.shut != label) { LIST.open = true; LIST.id = label; LIST.pick = LIST.hot = -1; A.play(S_CLICK, .3f); } if (!LIST.open || LIST.id != label) return r;
+    LIST.seen = true; LIST.cur = cur; if (LIST.pick >= 0) { r = LIST.pick - cur; LIST.cur = LIST.pick; LIST.pick = -1; g_picked = true; } LIST.name.clear(); LIST.c.clear(); LIST.ix.clear(); float tw = 60; bool dots = false; for (int i = 0; i < n; i++) { const Opt o = optName(name, i); if (!o.n || !o.n[0]) continue; LIST.name.push_back(o.n); LIST.c.push_back(o.c); LIST.ix.push_back(i); dots |= o.c.a > 0; tw = tmax(tw, Ui::width(o.n, 13)); }
+    const int k = (int)LIST.name.size(), cols = tmax(1, (k + 26) / 27); LIST.rows = tmax(1, (k + cols - 1) / cols); LIST.cw = tw + (dots ? 40 : 22); LIST.w = cols * LIST.cw + 20; LIST.h = LIST.rows * LISTROW + 20; LIST.x = x + w + 22; if (LIST.x + LIST.w > U.W - 8) LIST.x = tmax(8.f, U.W - 8 - LIST.w); LIST.y = clampf(by + 15 - LIST.h / 2, 16, tmax(16.f, 730 - LIST.h)); return r;
+}
 static void meter(float x, float y, float w, float h, float v, float lo, float hi, const char* label, Col c = BRASS) {   // lo..hi is the sweet spot, all 0..1
     U.box(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, C(0, 0, 0, .55f)); if (hi > lo) U.box(x + w * lo, y, w * (hi - lo), h, 3, C(.30f, .62f, .42f, .75f)); float q = clampf(v, 0, 1); U.box(x, y + h * .28f, tmax(w * q, h * .44f), h * .44f, h * .22f, c); U.box(x + w * q - 2, y - 4, 4, h + 8, 2, CREAM); if (label) U.textf(x, y - 20, 11, 0, CREAM, "%s", label);
 }
