@@ -30,11 +30,9 @@ CONTROLS
   F11, Alt+Enter   full screen
   Ctrl + Alt       lets the mouse out of the television; a click on the picture takes
                    it back. Alt+Tab lets it go too. Control Panel, Mouse turns this off
-  Power button     on the television, down right. Push the mouse against the right edge of
-                   the picture next to it for a moment and it slips out to the button.
-                   Off, the computer goes on, but the screen is dark and the speakers
-                   are silent. When the window is too narrow for the button, click the
-                   power light under the screen (Ctrl + Alt first)
+  F12              the power button of the television, off and on. Off, the computer goes
+                   on, but the screen is dark and the speakers are silent. After
+                   Ctrl + Alt the button itself can be clicked too
   In games         arrows or WASD, and Space
   Apple Eater      arrows, WASD or the phone's 2 4 6 8, Enter to choose, Esc back
   Minefinder       one click. Right-click plants a flag, F2 is a new field
@@ -96,7 +94,6 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
   crt_tube.h       the shape of the glass, for the mouse
   crt_power.h      the power button: the picture falls together to a line and a spot, and
                    comes back slowly while the cathodes get warm
-  door.h           the way of the mouse from the glass to that button
   crt_daylight.h   the light in the room by the hour: the table DAY, and when the lamp is on
   crt_material.h   turns the properties into the numbers the shaders read
   crt_targets.h    the pictures, the passes and what each pass reads

@@ -394,23 +394,13 @@ static void modeTests() {
     }
     for (auto& w : WINS) w->dead = true; setRes(was); g_crtMask = mask; g_crtCable = cable; g_crt = true; g_crtQual = 3;
 }
-// The power button: where it is, how the pointer gets there, and what the tube does. Pictures: power_off_0100.png = 100 ms after the click
+// The power button: where it is, and what the tube does. Pictures: power_off_0100.png = 100 ms after the click
 static bool g_onlyPower = false;                           // "power" in obj\autotest
-static void doorTest(int w, int h) {
+static void buttonTest(int w, int h) {
     const str n = " at " + num(w) + " x " + num(h);
     const Spot s = powerSpot(w, h);
     const int bx = (int)((s.x0 + s.x1) / 2), by = (int)((s.y0 + s.y1) / 2);
     check(s.x1 < w && s.y1 < h && onPower(w, h, bx, by) && !onPower(w, h, bx, by - (int)(s.y1 - s.y0) * 2), "the button can be clicked" + n);
-    if (!s.side) return;
-    Door d; RECT r; double t = 1000;
-    int x = w, y = by; intoPic(w, h, x, y);                // pushed against the right edge, next to the button
-    check(!doorTick(d, w, h, x, y, false, t, r), "the door is shut at first" + n);
-    check(!doorTick(d, w, h, x, y, false, t + 50, r) && doorTick(d, w, h, x, y, false, t + 200, r) && r.right > bx, "it opens when pushed" + n);
-    check(doorTick(d, w, h, bx, by, false, t + 220, r) && by > r.top && by < r.bottom && r.bottom - r.top < h / 4, "it leads only to the button" + n);
-    check(!doorTick(d, w, h, w / 2, by, false, t + 240, r), "back on the glass it shuts" + n);
-    int far_ = w, high = h / 4; intoPic(w, h, far_, high); d = Door();
-    for (int i = 0; i < 40; i++) check(!doorTick(d, w, h, far_, high, false, t + i * 20, r), "no way out elsewhere" + n);
-    for (int i = 0; i < 40; i++) check(!doorTick(d, w, h, x, y, true, t + i * 20, r), "no way out while something is dragged" + n);
 }
 // The pointer at every edge of the picture: nothing of it may lie on the cabinet. Pictures: edge_1707_0.png and so on
 static void edgeTest(const Px& desk, int w, int h, bool pictures) {
@@ -443,7 +433,7 @@ static void edgeTest(const Px& desk, int w, int h, bool pictures) {
 static void powerTest(const Px& desk) {
     for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 3840, 2160 }, POINT{ 500, 900 } }) edgeTest(desk, z.x, z.y, z.x == 1707);
     { const HCURSOR a = osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 850, 480), b = osCursor(CU_ARROW, 0, 0, false, 1.2f), c = osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 1420, 480); check(a == b && c && c != a && c == osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 1420, 480), "Windows gets the cut pointer"); }
-    for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 1920, 1080 }, POINT{ 3840, 2160 }, POINT{ 1000, 750 }, POINT{ 500, 900 } }) doorTest(z.x, z.y);
+    for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 1920, 1080 }, POINT{ 3840, 2160 }, POINT{ 1000, 750 }, POINT{ 500, 900 } }) buttonTest(z.x, z.y);
     const int W = 1707, H = 960;
     const Spot s = powerSpot(W, H);
     const Px before = tv(desk, W, H, 60);

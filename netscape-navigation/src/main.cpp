@@ -17,7 +17,6 @@
 #include "clock.h"
 #include "gfx.h"
 #include "vk.h"
-#include "door.h"
 #include "test.h"
 
 static HWND g_hwnd; static int g_mx = -1, g_my = -1; static bool g_full = false; static RECT g_rc; static bool g_min = false;
@@ -25,33 +24,37 @@ static void fullscreen() { static LONG st = 0; g_full = !g_full; if (g_full) { G
 
 // The pointer belongs to the 1997 computer, so it lives on the glass: while it is held it can not leave the picture. Ctrl + Alt or
 // another program lets it go, a click on the picture takes it back. A pointer that is hidden by a screen saver never leaves the window.
-// The one way out is the door to the power button (door.h). While the television is off nothing is held.
-static struct { bool held = false, let = false, clip = false; RECT set = {}, got = {}; Door door; } GRAB;
+// While the television is off (F12) nothing is held.
+static struct { bool held = false, let = false, clip = false; RECT set = {}, got = {}; } GRAB;
 static bool mouseAt(RECT& c, POINT& p) { return GetClientRect(g_hwnd, &c) && c.right > 0 && c.bottom > 0 && GetCursorPos(&p) && ScreenToClient(g_hwnd, &p); }
 static void clipTo(const RECT* r) {   // only when it changes: every call wakes the window up
     if (!r) { if (GRAB.clip) ClipCursor(0); GRAB.clip = false; return; } RECT now; GetClipCursor(&now); if (GRAB.clip && EqualRect(r, &GRAB.set) && EqualRect(&now, &GRAB.got)) return; GRAB.clip = ClipCursor(r) != 0; GRAB.set = *r; GetClipCursor(&GRAB.got);
 }
-static void letGo() { GRAB.held = false; GRAB.door = Door(); clipTo(nullptr); }
+static void letGo() { GRAB.held = false; clipTo(nullptr); }
 static void hold() {
-    RECT c; POINT p; static bool was = false; if (GetForegroundWindow() != g_hwnd || g_min || tvOff() || !mouseAt(c, p)) { letGo(); GRAB.let = false; } else {
+    RECT c; POINT p; static int was = 0; if (GetForegroundWindow() != g_hwnd || g_min || tvOff() || !mouseAt(c, p)) { letGo(); GRAB.let = false; } else {
         const float w = (float)c.right, h = (float)c.bottom; const bool ours = PtInRect(&c, p) != 0; if (!GS.keepIn || GRAB.let) GRAB.held = false; else if (!GRAB.held && ours && inPic(w, h, p.x, p.y)) GRAB.held = true;
-        RECT way;
-        if (GRAB.held && doorTick(GRAB.door, w, h, p.x, p.y, IN_.down, nowMs(), way)) { MapWindowPoints(g_hwnd, 0, (POINT*)&way, 2); clipTo(&way); }
-        else if (GRAB.held) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); RECT r = { (LONG)ox, (LONG)oy, (LONG)(ox + sw), (LONG)(oy + sh) }; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); int x = p.x, y = p.y; if (!inPic(w, h, x, y)) { intoPic(w, h, x, y); POINT q = { x, y }; ClientToScreen(g_hwnd, &q); SetCursorPos(q.x, q.y); g_mx = x; g_my = y; } }   // the rectangle does most of it, this does the round corners
+        if (GRAB.held) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); RECT r = { (LONG)ox, (LONG)oy, (LONG)(ox + sw), (LONG)(oy + sh) }; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); int x = p.x, y = p.y; if (!inPic(w, h, x, y)) { intoPic(w, h, x, y); POINT q = { x, y }; ClientToScreen(g_hwnd, &q); SetCursorPos(q.x, q.y); g_mx = x; g_my = y; } }   // the rectangle does most of it, this does the round corners
         else if (SV.on && (ours || GRAB.clip)) { RECT r = c; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); } else clipTo(nullptr); }
-    if (was != GRAB.held) was = GRAB.held, SetWindowTextW(g_hwnd, GRAB.held ? L"NETSCAPE NAVIGATION - Ctrl + Alt lets the mouse go" : L"NETSCAPE NAVIGATION");
+    const int title = tvOff() ? 2 : GRAB.held ? 1 : 0;
+    static const wchar_t* const TITLES[] = { L"NETSCAPE NAVIGATION", L"NETSCAPE NAVIGATION - Ctrl + Alt lets the mouse go, F12 is the power button", L"NETSCAPE NAVIGATION - F12 turns the monitor on" };
+    if (was != title) { was = title; SetWindowTextW(g_hwnd, TITLES[title]); }
 }
 static HCURSOR pointer() {
     RECT c; POINT p; if (!mouseAt(c, p)) return LoadCursor(0, IDC_ARROW); const float w = (float)c.right, h = (float)c.bottom;
     if (!SV.on && !IN_.down && onPower(w, h, p.x, p.y)) return LoadCursor(0, IDC_HAND);
     if (tvOff()) return LoadCursor(0, IDC_ARROW);
-    if (!SV.on && (!GRAB.held || GRAB.door.open) && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
+    if (!SV.on && !GRAB.held && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
     float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, sh / SH, w, h, p.x, p.y);
+}
+static void power() {
+    if (!g_crt || TV.show_cabinet < .5f) return;           // the flat monitor has no button
+    powerPress(crtClock()); g_speakers = POWER.on; sPower(POWER.on);
 }
 static bool pressedPower(LPARAM l) {
     RECT c; GetClientRect(g_hwnd, &c);
     if (c.right <= 0 || c.bottom <= 0 || !onPower((float)c.right, (float)c.bottom, GET_X_LPARAM(l), GET_Y_LPARAM(l))) return false;
-    powerPress(crtClock()); g_speakers = POWER.on; sPower(POWER.on);
+    power();
     return true;
 }
 static bool clicked(LPARAM l) {   // false: that was the cabinet, or a screen that is off, and nobody is home there
@@ -63,7 +66,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEMOVE: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); return 0; case WM_LBUTTONDBLCLK: case WM_LBUTTONDOWN: if (pressedPower(l) || !clicked(l)) return 0; if (m == WM_LBUTTONDBLCLK) IN_.dbl = true; IN_.press = IN_.down = true; SetCapture(h); return 0; case WM_LBUTTONUP: IN_.down = false; IN_.rel = true; ReleaseCapture(); return 0;
     case WM_RBUTTONDOWN: if (clicked(l)) IN_.rpress = true; return 0; case WM_MOUSEWHEEL: { static int acc = 0; acc += GET_WHEEL_DELTA_WPARAM(w); IN_.wheel += acc / WHEEL_DELTA; acc %= WHEEL_DELTA; return 0; }
     case WM_ENTERMENULOOP: case WM_ENTERSIZEMOVE: letGo(); return 0; case WM_SYSCOMMAND: if ((w & 0xFFF0) == SC_KEYMENU && !l) return 0; break;   // Alt alone would stop everything and wait for a menu that does not exist
-    case WM_KEYDOWN: if (w == VK_F11) { if (!(l & (1 << 30))) fullscreen(); return 0; } if (w == VK_CONTROL && GetKeyState(VK_LMENU) < 0) { GRAB.let = true; letGo(); } if (w < 256) { bool rep = (l & (1 << 30)) != 0; HELD[w] = true; if (!(rep && w == VK_SPACE)) IN_.keys.push_back((int)w); } return 0; case WM_SYSKEYDOWN: if (w == VK_RETURN) { fullscreen(); return 0; } if (w == VK_CONTROL || (w == VK_MENU && GetKeyState(VK_CONTROL) < 0)) { if (GetKeyState(VK_LMENU) < 0) { GRAB.let = true; letGo(); } } break;   // the left Alt: AltGr is Ctrl + the right one, and types an @
+    case WM_KEYDOWN: if (w == VK_F11) { if (!(l & (1 << 30))) fullscreen(); return 0; } if (w == VK_F12) { if (!(l & (1 << 30))) power(); return 0; } if (w == VK_CONTROL && GetKeyState(VK_LMENU) < 0) { GRAB.let = true; letGo(); } if (w < 256) { bool rep = (l & (1 << 30)) != 0; HELD[w] = true; if (!(rep && w == VK_SPACE)) IN_.keys.push_back((int)w); } return 0; case WM_SYSKEYDOWN: if (w == VK_RETURN) { fullscreen(); return 0; } if (w == VK_CONTROL || (w == VK_MENU && GetKeyState(VK_CONTROL) < 0)) { if (GetKeyState(VK_LMENU) < 0) { GRAB.let = true; letGo(); } } break;   // the left Alt: AltGr is Ctrl + the right one, and types an @
     case WM_KEYUP: if (w < 256) HELD[w] = false; return 0; case WM_CHAR: if ((w >= 32 && w < 127) || w == 8) IN_.ch += (char)w; return 0;
     case WM_KILLFOCUS: letGo(); memset(HELD, 0, sizeof HELD); IN_.down = false; return 0; case WM_CAPTURECHANGED: return 0;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(pointer()); return TRUE; } break;

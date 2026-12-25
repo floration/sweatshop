@@ -139,6 +139,12 @@ static void intoPic(float w, float h, int& x, int& y) {
     if (inPic(w, h, x, y)) return; float ox, oy, sw, sh, a, b; fitPicture(w, h, ox, oy, sw, sh); onPic(w, h, x, y, a, b); const float ta = clampv(a, -1 + 3 / sw, 1 - 3 / sw), tb = clampv(b, -1 + 3 / sh, 1 - 3 / sh); float p = ta, q = tb;
     if (g_crt) for (int i = 0; i < 12; i++) { float u, v; tubeAt(p * TUBE_ASP, q, u, v); p = clampv(p + ta - u, -1.f, 1.f); q = clampv(q + tb - v, -1.f, 1.f); } x = (int)floorf(ox + (p * .5f + .5f) * sw); y = (int)floorf(oy + (q * .5f + .5f) * sh);
 }
+// Is the power button there? Only a pointer that was let go gets that far; everybody else presses F12
+static bool onPower(float w, float h, int x, int y) {
+    if (!g_crt || TV.show_cabinet < .5f || inPic(w, h, x, y)) return false;
+    const Spot s = powerSpot(w, h);
+    return x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1;
+}
 
 static void record(VkCommandBuffer cb, Vkr::Frame& f, const u32* px, VkImage dst, VkImageView dv, VkExtent2D e) {
     if (V.pw != SW || V.ph != SH) { vkrDesktop(); crtDesktop(); }
