@@ -27,8 +27,12 @@ Why it fits:
   you personally each year, even if the money never leaves the company. goochie would need a US tax number
   and a US tax return, and the LLC would have to withhold US tax on goochie's share.
 - **S corporation:** not allowed with a shareholder who is a nonresident foreigner.
-- **Austrian GmbH or FlexCo:** EUR 10,000 capital (at least 5,000 paid in), a EUR 500 minimum tax per year even
-  with no profit, formal accounts, and a nasty yearly US form (5471) for usbTypeF.
+- **Austrian GmbH or FlexCo:** workable, but heavier. EUR 10,000 capital (at least 5,000 paid in, which the company
+  can spend), a EUR 500 minimum tax per year even with no profit, 23% on profit, double-entry books and public
+  yearly accounts. My guess is EUR 2,000 to 4,500 a year in running costs. goochie as managing director may owe
+  SVS social insurance even unpaid. (confirm) usbTypeF gets US foreign-company rules: form 5471 at least when
+  buying in (yearly if US owners hold over 50%), a possible PFIC problem if income counts as passive, and no
+  QSBS break. (confirm) The upside: no doubt about where it is managed if goochie runs it.
 - **Delaware, Wyoming or Estonia:** Delaware and Wyoming still mean registering in Texas, so you pay twice.
   Estonia adds a third country.
 - **One of you sells privately:** the cheapest way to test. But all the income is that person's, there is no
