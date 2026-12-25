@@ -207,11 +207,12 @@ static void buildText(const std::string& t, int face, float gap, float kx, float
             bool closed = v.size() > 2 && v.front().x == v.back().x && v.front().y == v.back().y; std::vector<vec3> q;
             bool sharp = face == FA_THORN; int m = (int)v.size(); int steps = face == FA_CHAMFER || face == FA_SLICE ? 1 : 6;
             for (int i = 0; i < m; i++) {
-                bool corner = (i > 0 && i < m - 1) || closed; if (sharp || !corner) { q.push_back(v[i]); continue; }
+                bool corner = (i > 0 && i < m - 1) || closed; if (corner && strchr("BDEFLPR", ch) && v[i].x < ox + pen * kx + kx * .1f) corner = false;   // square stems keep D apart from O
+                if (sharp || !corner) { q.push_back(v[i]); continue; }
                 if (closed && i == m - 1) break; vec3 a = i ? v[i - 1] : v[m - 2], c = v[i], b = v[i + 1]; float la = len2(a.x - c.x, a.y - c.y), lb = len2(b.x - c.x, b.y - c.y), R = std::min(std::min(la, lb) * .5f, std::max(half * 1.5f, std::min(kx, ky) * 1.05f));
                 vec3 s = c + (a - c) * (R / std::max(la, 1e-3f)), e = c + (b - c) * (R / std::max(lb, 1e-3f)); for (int k = 0; k <= steps; k++) { float f = (float)k / steps, g = 1 - f; q.push_back(s * (g * g) + c * (2 * f * g) + e * (f * f)); if (steps == 1) continue; }
             }
-            if (closed && !sharp) q.push_back(q.front());
+            if (closed && !sharp && (q.back().x != q.front().x || q.back().y != q.front().y || q.size() < 2)) q.push_back(q.front());
             if (q.size() == 1) q.push_back(q[0]);
             for (size_t i = 0; i + 1 < q.size(); i++) { Stroke s = { q[i].x, q[i].y, q[i + 1].x, q[i + 1].y, !closed && i == 0, !closed && i + 2 == q.size(), cx, 0 }; out.s.push_back(s); }
         }

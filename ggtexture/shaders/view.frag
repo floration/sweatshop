@@ -23,11 +23,37 @@ Mat sampleSlot(int s, vec2 uv, vec2 dx, vec2 dy) {
 }
 float ggx(float nh, float ro) { float a2 = ro * ro; a2 *= a2; float d = nh * nh * (a2 - 1.) + 1.; return min(6., a2 / (4. * d * d + 1e-4)); }
 
-vec3 flatLit(Mat m) {
+vec3 envStudio(vec3 r) { return mix(vec3(.17, .18, .2), vec3(1., 1.02, 1.06), smoothstep(0., 1., (r.y * .5 + .38) / .85)); }
+// ---- relief: heights in texture units from the height map; directions that do not tile end in nothing
+#define HT(i) textureLod(tx[i * 3 + 2], uv, lod).a
+float heightAt(int s, vec2 p, float lod) {
+    vec2 uv = p / pc.size; if (((pc.flags & 1) == 0 && (uv.x < 0. || uv.x > 1.)) || ((pc.flags & 2) == 0 && (uv.y < 0. || uv.y > 1.))) return -200.;
+    float h; if (s == 0) h = HT(0); else if (s == 1) h = HT(1); else if (s == 2) h = HT(2); else if (s == 3) h = HT(3); else if (s == 4) h = HT(4); else if (s == 5) h = HT(5); else if (s == 6) h = HT(6); else h = HT(7); return (h - .50196) * 128.;
+}
+float shadow(int s, vec2 p, float h, vec3 L, float lod) {   // L: x right, y up, z out of the wall
+    vec2 d = vec2(L.x, -L.y) / max(length(L.xy), 1e-3); float k = L.z / max(length(L.xy), 1e-3), occ = 0., r = 1.6;
+    for (int i = 0; i < 18; i++) { occ = max(occ, (heightAt(s, p + d * r, lod) - h - r * k - .4) / (1.5 + r * .3)); r = r * 1.2 + .6; } return 1. - clamp(occ, 0., 1.);
+}
+vec3 flatLit(Mat m, float sh) {
     vec3 L = normalize(vec3(cos(pc.ang) * .75, sin(pc.ang) * .75, .8)), V = vec3(0, 0, 1), H = normalize(L + V); float nl = max(0., dot(m.n, L));
     vec3 F = mix(vec3(.04), m.al, m.me), r = m.n * (2. * m.n.z) - V;
-    vec3 c = m.al * (1. - m.me) * (.42 * m.ao + .95 * nl * mix(1., m.ao, .5)) + F * ggx(max(0., dot(m.n, H)), m.ro) * nl + env(r) * F * (m.ao * (1. - m.ro * .65)) + m.em * 1.25;
+    vec3 c = m.al * (1. - m.me) * (.4 * m.ao * (1. + .45 * m.n.y) + .92 * nl * sh * mix(1., m.ao, .35)) + F * ggx(max(0., dot(m.n, H)), m.ro) * nl * sh + envStudio(r) * F * (m.ao * (.4 + .6 * sh) * (1.25 - m.ro * .6)) + m.em * 1.25;
     return sqrt(clamp(c, 0., 1.));
+}
+// ---- the texture as an endless wall seen at an angle, with real depth: the view ray is walked through the height map
+vec3 wall(vec2 fc) {
+    vec2 q = (fc - pc.vp.xy - pc.vp.zw * .5) / pc.vp.w; float cy = cos(pc.cam.x), sy = sin(pc.cam.x), cp = cos(pc.cam.y), sp = sin(pc.cam.y), dist = pc.cam.z;
+    vec3 back = vec3(sy * cp, sp, cy * cp), tg = vec3(pc.pan.x, -pc.pan.y, 0), eye = tg + back * dist, ri = normalize(cross(vec3(0, 1, 0), back)), up = cross(back, ri), rd = normalize(-back + (ri * q.x - up * q.y) * pc.fov);
+    vec3 bg = vec3(.12, .125, .135); if (rd.z > -.02) return bg;
+    const float TOPH = 40., LOWH = -50.; const int N = 36; vec3 p = eye + rd * ((TOPH - eye.z) / rd.z), st = rd * ((LOWH - TOPH) / rd.z / float(N)); float t0 = length(p - eye), px = t0 * pc.fov / pc.vp.w * .6, cs = abs(rd.z), lod = log2(max(1., px / sqrt(cs)));
+    float hp = 0., zp = TOPH; vec3 a = p; int i = 0; for (; i < N; i++) { float h = heightAt(pc.slot, vec2(p.x, -p.y), lod); if (h >= p.z) { hp = h; break; } a = p; zp = p.z - h; p += st; }
+    if (i > 0 && i < N) { vec3 lo = a, hi = p; for (int k = 0; k < 5; k++) { vec3 m = (lo + hi) * .5; if (heightAt(pc.slot, vec2(m.x, -m.y), lod) >= m.z) hi = m; else lo = m; } p = hi; }
+    vec2 tp = vec2(p.x, -p.y), uv = tp / pc.size; if (((pc.flags & 1) == 0 && (uv.x < 0. || uv.x > 1.)) || ((pc.flags & 2) == 0 && (uv.y < 0. || uv.y > 1.))) return bg;
+    vec3 g = abs(rd - vec3(0, 0, rd.z)) / cs; vec2 w = vec2(px) * (1. + vec2(g.x, g.y)) / pc.size; Mat m = sampleSlot(pc.slot, uv, vec2(w.x, 0), vec2(0, w.y));
+    vec3 V = -rd, N3 = m.n, lp = tg + normalize(vec3(cos(pc.ang) * .8, sin(pc.ang) * .8, .85)) * dist * .95, ld = lp - p, L = normalize(ld), H = normalize(L + V); float nl = max(0., dot(N3, L)), at = 1.45 / (.45 + dot(ld, ld) / (dist * dist) * .75), sh = shadow(pc.slot, tp, p.z, L, lod);
+    vec3 F0 = mix(vec3(.04), m.al, m.me), F = F0 + (max(vec3(1. - m.ro), F0) - F0) * pow(1. - max(0., dot(N3, V)), 5.), R = reflect(rd, N3);
+    vec3 c = m.al * (1. - m.me) * (.26 * m.ao * (1. + .5 * N3.y) + .8 * nl * sh * at * mix(1., m.ao, .3)) + F * ggx(max(0., dot(N3, H)), max(m.ro, .14)) * nl * sh * at * 1.3 + envStudio(R) * F * m.ao * (1.2 - m.ro * .7) * mix(.35, 1., at / 1.8) + m.em * 1.35;
+    float r2 = length(p - eye) / dist; c = mix(c, c * .25 + bg * bg * .4, smoothstep(1.6, 5., r2)); return sqrt(clamp(c / (1. + c * .18) * 1.1, 0., 1.));
 }
 vec3 view2d(vec2 fc) {
     vec3 bg = vec3(.135, .142, .138); vec2 p = pc.pan + (fc - pc.vp.xy - pc.vp.zw * .5) / pc.zoom, uv = p / pc.size; vec2 g = vec2(1. / pc.zoom) / pc.size;
@@ -37,7 +63,7 @@ vec3 view2d(vec2 fc) {
     if (pc.mode == 0) { if (c != ivec2(0)) dim = .34; } else if (pc.count > 0 && (c.x < 0 || c.y < 0 || c.x >= pc.count || c.y >= pc.count)) return bg;
     if (!tx_) uv.x = clamp(uv.x, .5 / pc.size.x, 1. - .5 / pc.size.x); if (!ty_) uv.y = clamp(uv.y, .5 / pc.size.y, 1. - .5 / pc.size.y);
     Mat m = sampleSlot(pc.slot, uv, vec2(g.x, 0), vec2(0, g.y)); vec3 r;
-    if (pc.map == 0) r = flatLit(m); else if (pc.map == 1) r = sqrt(m.al); else if (pc.map == 2) r = m.n * .5 + .5; else if (pc.map == 3) r = vec3(m.h); else if (pc.map == 4) r = vec3(m.ro); else if (pc.map == 5) r = vec3(m.me); else if (pc.map == 6) r = vec3(m.ao); else r = sqrt(m.em);
+    if (pc.map == 0) r = flatLit(m, shadow(pc.slot, uv * pc.size, (m.h - .50196) * 128., normalize(vec3(cos(pc.ang) * .75, sin(pc.ang) * .75, .8)), log2(max(1., 1. / pc.zoom)))); else if (pc.map == 1) r = sqrt(m.al); else if (pc.map == 2) r = m.n * .5 + .5; else if (pc.map == 3) r = vec3(m.h); else if (pc.map == 4) r = vec3(m.ro); else if (pc.map == 5) r = vec3(m.me); else if (pc.map == 6) r = vec3(m.ao); else r = sqrt(m.em);
     return mix(bg, r, dim);
 }
 
@@ -67,7 +93,7 @@ vec3 corridor(vec2 fc) {
 void main() {
     vec2 fc = gl_FragCoord.xy; vec3 c = vec3(0); vec4 u = texelFetch(ui, ivec2(fc) / pc.uik, 0); vec2 l = fc - pc.vp.xy;
     if (u.a < 1. && l.x >= 0. && l.y >= 0. && l.x < pc.vp.z && l.y < pc.vp.w) {
-        if (pc.mode == 2) c = (corridor(fc + vec2(-.25, -.12)) + corridor(fc + vec2(.12, -.25)) + corridor(fc + vec2(.25, .12)) + corridor(fc + vec2(-.12, .25))) * .25; else c = view2d(fc);
+        if (pc.mode == 2) c = (corridor(fc + vec2(-.25, -.12)) + corridor(fc + vec2(.12, -.25)) + corridor(fc + vec2(.25, .12)) + corridor(fc + vec2(-.12, .25))) * .25; else if (pc.mode == 3) c = (wall(fc + vec2(-.25, -.12)) + wall(fc + vec2(.12, -.25)) + wall(fc + vec2(.25, .12)) + wall(fc + vec2(-.12, .25))) * .25; else c = view2d(fc);
     }
     o = vec4(mix(c, u.rgb, u.a), 1);
 }

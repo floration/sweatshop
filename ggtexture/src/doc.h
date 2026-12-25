@@ -1,10 +1,11 @@
 // doc.h - what a texture is made of: plating (the base panels), a stack of elements on top, and a set of eight that share colors
 #pragma once
 #include "stamp.h"
+#include "shape.h"
 
 enum ColorSlot { C_PLATE, C_ALT, C_DARK, C_RECESS, C_ACCENT, C_ACCENT2, C_INK, C_GLOW, C_COUNT };
 static const char* COLOR_NAME[C_COUNT] = { "Plate", "Second plate", "Dark plate", "Recess", "Accent", "Accent 2", "Ink", "Glow" };
-struct Pal { vec3 c[C_COUNT]; };
+struct Pal { vec3 c[C_COUNT]; float m[C_COUNT] = {}; };   // m: how much bare metal each color is
 
 enum CornerStyle { CS_ROUND, CS_CHAMFER, CS_DIAGONAL, CS_NOTCH, CS_COUNT };
 static const char* CORNER_NAME[CS_COUNT] = { "Round", "Chamfer", "Diagonal", "Notch" };
@@ -13,15 +14,15 @@ enum PlateDetail { PD_NONE, PD_LINE, PD_SCREWS, PD_STEP, PD_LINESCREWS, PD_PINST
 static const char* DETAIL_NAME[PD_COUNT] = { "Plain", "Inner line", "Screws", "Raised middle", "Line + screws", "Pinstripe" };
 struct Plate { float x, y, w, h; int tone, detail; float lift, shade; };
 
-enum ElemType { ET_PANEL, ET_INSET, ET_TRIM, ET_SYMBOL, ET_TEXT, ET_LINE, ET_BOLTS, ET_COUNT };
-static const char* TYPE_NAME[ET_COUNT] = { "Panel", "Inset", "Trim", "Symbol", "Lettering", "Line", "Bolts" };
+enum ElemType { ET_PANEL, ET_INSET, ET_TRIM, ET_SYMBOL, ET_TEXT, ET_LINE, ET_BOLTS, ET_SHAPE, ET_COUNT };
+static const char* TYPE_NAME[ET_COUNT] = { "Panel", "Inset", "Trim", "Symbol", "Lettering", "Line", "Bolts", "Shape" };
 enum Finish { FI_PAINT, FI_ENGRAVE, FI_RAISE, FI_CHROME, FI_GLOW, FI_SATIN, FI_COUNT };
 static const char* FINISH_NAME[FI_COUNT] = { "Painted", "Engraved", "Raised", "Chrome", "Glowing", "Satin" };
 
 enum PanelKind { PK_RAISED, PK_OUTLINE, PK_STEPPED, PK_HATCH, PK_COUNT };
 static const char* PANEL_NAME[PK_COUNT] = { "Raised plate", "Cut line", "Stepped plate", "Hatch" };
-enum InsetKind { IK_FLAT, IK_SLATS, IK_RIBS, IK_PERF, IK_HEX, IK_LIGHT, IK_SCREEN, IK_FAN, IK_COUNT };
-static const char* INSET_NAME[IK_COUNT] = { "Recess", "Vent slats", "Ribs", "Perforated", "Hex mesh", "Light panel", "Screen", "Fan" };
+enum InsetKind { IK_FLAT, IK_SLATS, IK_RIBS, IK_PERF, IK_HEX, IK_LIGHT, IK_SCREEN, IK_FAN, IK_FINS, IK_ROLL, IK_CABLES, IK_GRATE, IK_HOLES, IK_GRILLE, IK_COUNT };
+static const char* INSET_NAME[IK_COUNT] = { "Recess", "Vent slats", "Ribs", "Perforated", "Hex mesh", "Light panel", "Screen", "Fan", "Cooling fins", "Roll", "Cables", "Cut slots", "Cut holes", "Cut grille" };
 enum TrimKind { TK_GROOVE, TK_RIDGE, TK_RAILS, TK_PIPE, TK_STRIPE, TK_TWIN, TK_HAZARD, TK_CHEVRONS, TK_LED, TK_TICKS, TK_TEETH, TK_RIVETS, TK_SLOTS, TK_COUNT };
 static const char* TRIM_NAME[TK_COUNT] = { "Groove", "Ridge", "Rails", "Pipe", "Stripe", "Twin stripe", "Hazard", "Chevron tape", "LED line", "Ruler", "Teeth", "Rivet band", "Slots" };
 enum LineKind { LK_PLAIN, LK_DOTS, LK_DASHED, LK_ELBOW, LK_FRAME, LK_BLOCK, LK_COUNT };
@@ -34,12 +35,14 @@ struct Elem {
     int type = ET_PANEL, kind = 0; float x = 0, y = 0, w = 128, h = 128, rot = 0;
     int finish = FI_PAINT, color = C_ACCENT, style = CS_ROUND, count = 6, face = 0; float depth = 4, bevel = 4, corner = 12, rim = 6, weight = .5f, gap = 0;
     bool vert = false, flip = false, lock = false; char text[48] = "";
+    int op = 0, edge = 0, mirror = 0; bool bare = false;   // shapes: what they do and their edge; mirror: 1 left-right, 2 up-down, 3 both; bare: keeps the color below
 };
 static float trimLen(const Elem& e, int W, int H) { return (float)(e.vert ? H : W); }
 
 struct Tex {
     std::string name = "texture"; int role = 0, w = 1024, h = 1024; bool tileX = true, tileY = true;
     u32 seed = 1; int cols = 4, rows = 4; float merge = .6f, uneven = .5f, gap = 5, bevel = 4, corner = 10; int style = CS_CHAMFER; float variety = .5f, wear = .12f, density = .6f;
+    int layout = 0;   // 0: a grid of plates, otherwise one of the theme's module layouts
     std::vector<Plate> plates; std::vector<Elem> el;
 };
 struct Set { int theme = 0; u32 seed = 1; Pal pal; std::vector<Tex> t; };
@@ -52,6 +55,7 @@ static std::vector<float> cutLine(Rng& r, float len, int n, float uneven) {
     return out;
 }
 static void genPlates(Tex& t) {
+    if (t.layout) { t.plates.assign(1, Plate{ 0, 0, (float)t.w, (float)t.h, C_PLATE, PD_NONE, 0, 0 }); return; }
     Rng r(t.seed * 31u + 7); t.cols = std::max(1, std::min(t.cols, t.w / 48)); t.rows = std::max(1, std::min(t.rows, t.h / 48));
     std::vector<float> xs = cutLine(r, (float)t.w, t.cols, t.uneven), ys = cutLine(r, (float)t.h, t.rows, t.uneven); int C = t.cols, R = t.rows; std::vector<u8> used(C * R, 0); std::vector<int> order(C * R); for (int i = 0; i < C * R; i++) order[i] = i;
     for (int i = C * R - 1; i > 0; i--) std::swap(order[i], order[r.i(i + 1)]);
@@ -71,23 +75,24 @@ static void genPlates(Tex& t) {
 // ---- files: plain text, one thing per line
 static std::string saveText(const Set& s) {
     std::string o; char b[640]; auto add = [&](const char* f, ...) { va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); o += b; };
-    add("ggtexture 1\nset %d %u\n", s.theme, s.seed); for (auto& c : s.pal.c) add("color %.4f %.4f %.4f\n", c.x, c.y, c.z);
+    add("ggtexture 1\nset %d %u\n", s.theme, s.seed); for (auto& c : s.pal.c) add("color %.4f %.4f %.4f\n", c.x, c.y, c.z); o += "metal"; for (float m : s.pal.m) add(" %.3f", m); o += "\n";
     for (auto& t : s.t) {
         add("texture %d %d %d %d %d %u %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %s\n", t.role, t.w, t.h, t.tileX, t.tileY, t.seed, t.cols, t.rows, t.style, t.merge, t.uneven, t.gap, t.bevel, t.corner, t.variety, t.wear, t.density, t.name.c_str());
+        if (t.layout) add("layout %d\n", t.layout);
         for (auto& p : t.plates) add("plate %.3f %.3f %.3f %.3f %d %d %.3f %.4f\n", p.x, p.y, p.w, p.h, p.tone, p.detail, p.lift, p.shade);
-        for (auto& e : t.el) add("elem %d %d %.3f %.3f %.3f %.3f %.3f %d %d %d %d %.3f %.3f %.3f %.3f %.3f %.3f %d %d %d \"%s\" %s\n", e.type, e.kind, e.x, e.y, e.w, e.h, e.rot, e.finish, e.color, e.style, e.count, e.depth, e.bevel, e.corner, e.rim, e.weight, e.gap, e.vert, e.flip, e.lock, g_faces[std::max(0, std::min(e.face, (int)g_faces.size() - 1))].name.c_str(), e.text);
+        for (auto& e : t.el) { add("elem %d %d %.3f %.3f %.3f %.3f %.3f %d %d %d %d %.3f %.3f %.3f %.3f %.3f %.3f %d %d %d \"%s\" %s\n", e.type, e.kind, e.x, e.y, e.w, e.h, e.rot, e.finish, e.color, e.style, e.count, e.depth, e.bevel, e.corner, e.rim, e.weight, e.gap, e.vert, e.flip, e.lock, g_faces[std::max(0, std::min(e.face, (int)g_faces.size() - 1))].name.c_str(), e.text); if (e.op || e.edge || e.mirror || e.bare) add("more %d %d %d %d\n", e.op, e.edge, e.mirror, e.bare); }
     }
     return o;
 }
 static void cleanElem(Elem& e, int W, int H) {   // keeps values from a damaged file (or a wild drag) inside sane limits
     auto ok = [](float& v, float a, float b, float d) { if (!(v == v)) v = d; v = clampf(v, a, b); };
-    static const int KN[ET_COUNT] = { PK_COUNT, IK_COUNT, TK_COUNT, SY_COUNT, 1, LK_COUNT, BK_COUNT };
+    static const int KN[ET_COUNT] = { PK_COUNT, IK_COUNT, TK_COUNT, SY_COUNT, 1, LK_COUNT, BK_COUNT, SH_COUNT };
     e.type = std::max(0, std::min(e.type, ET_COUNT - 1)); e.kind = std::max(0, std::min(e.kind, KN[e.type] - 1)); e.finish = std::max(0, std::min(e.finish, FI_COUNT - 1)); e.color = std::max(0, std::min(e.color, C_COUNT - 1)); e.style = std::max(0, std::min(e.style, CS_COUNT - 1));
     e.count = std::max(1, std::min(e.count, 128)); e.face = std::max(0, std::min(e.face, (int)g_faces.size() - 1)); ok(e.w, 4, (float)W, 64); ok(e.h, 4, (float)H, 64); ok(e.x, 0, (float)W, 0); ok(e.y, 0, (float)H, 0); ok(e.rot, -3600, 3600, 0); e.rot = wrapf(e.rot, 360);
-    ok(e.depth, 0, 24, 4); ok(e.bevel, .5f, 32, 4); ok(e.corner, 0, 512, 8); ok(e.rim, 0, 64, 6); ok(e.weight, 0, 1, .5f); ok(e.gap, 0, 1, 0);
+    ok(e.depth, e.type == ET_SHAPE ? -48.f : 0.f, 48, 4); ok(e.bevel, .5f, 64, 4); e.op = std::max(0, std::min(e.op, OP_COUNT - 1)); e.edge = std::max(0, std::min(e.edge, EG_COUNT - 1)); e.mirror &= 3; ok(e.corner, 0, 512, 8); ok(e.rim, 0, 64, 6); ok(e.weight, 0, 1, .5f); ok(e.gap, 0, 1, 0);
 }
 static bool loadText(const std::string& s, Set& out) {
-    if (s.compare(0, 11, "ggtexture 1") != 0) return false; Set S; S.pal = out.pal; size_t at = 0; int nc = 0;
+    if (s.compare(0, 11, "ggtexture 1") != 0) return false; Set S; S.pal = out.pal; for (float& m : S.pal.m) m = 0; size_t at = 0; int nc = 0;
     while (at < s.size()) {
         size_t e = s.find('\n', at); if (e == std::string::npos) e = s.size(); std::string l = s.substr(at, e - at); at = e + 1; if (!l.empty() && l.back() == '\r') l.pop_back();
         int tx, ty, n = 0;
@@ -98,7 +103,10 @@ static bool loadText(const std::string& s, Set& out) {
             t.tileX = tx != 0; t.tileY = ty != 0; t.name = n < (int)l.size() ? l.substr(n) : "texture"; for (auto& ch : t.name) if (strchr("\\/:*?\"<>|", ch)) ch = '_'; auto pw = [](int v) { return v >= 256 && v <= 2048 && !(v & (v - 1)); }; if (!pw(t.w) || !pw(t.h)) return false; t.style = std::max(0, std::min(t.style, CS_COUNT - 1)); t.role = std::max(0, std::min(t.role, 7));
             t.gap = clampf(t.gap, 0, 32); t.bevel = clampf(t.bevel, .5f, 32); t.corner = clampf(t.corner, 0, 128); if (S.t.size() < 8) S.t.push_back(t); continue;
         }
+        if (l.compare(0, 6, "metal ") == 0) { float* m = S.pal.m; sscanf(l.c_str(), "metal %f %f %f %f %f %f %f %f", m, m + 1, m + 2, m + 3, m + 4, m + 5, m + 6, m + 7); for (float& v : S.pal.m) v = v == v ? sat(v) : 0; continue; }
         if (S.t.empty()) continue; Tex& t = S.t.back();
+        if (l.compare(0, 7, "layout ") == 0) { t.layout = std::max(0, std::min(atoi(l.c_str() + 7), 63)); continue; }
+        if (l.compare(0, 5, "more ") == 0) { int b = 0; if (!t.el.empty()) { Elem& q = t.el.back(); if (sscanf(l.c_str(), "more %d %d %d %d", &q.op, &q.edge, &q.mirror, &b) == 4) q.bare = b != 0; cleanElem(q, t.w, t.h); } continue; }
         if (l.compare(0, 6, "plate ") == 0) { Plate p; if (sscanf(l.c_str(), "plate %f %f %f %f %d %d %f %f", &p.x, &p.y, &p.w, &p.h, &p.tone, &p.detail, &p.lift, &p.shade) == 8 && t.plates.size() < 2000) { p.tone = std::max(0, std::min(p.tone, C_COUNT - 1)); p.detail = std::max(0, std::min(p.detail, PD_COUNT - 1)); p.x = clampf(p.x, 0, (float)t.w); p.y = clampf(p.y, 0, (float)t.h); p.w = clampf(p.w, 1, (float)t.w); p.h = clampf(p.h, 1, (float)t.h); t.plates.push_back(p); } continue; }
         if (l.compare(0, 5, "elem ") == 0) {
             Elem q; int v = 0, f = 0, k = 0; char face[80] = ""; int g = sscanf(l.c_str(), "elem %d %d %f %f %f %f %f %d %d %d %d %f %f %f %f %f %f %d %d %d \"%79[^\"]\" %n", &q.type, &q.kind, &q.x, &q.y, &q.w, &q.h, &q.rot, &q.finish, &q.color, &q.style, &q.count, &q.depth, &q.bevel, &q.corner, &q.rim, &q.weight, &q.gap, &v, &f, &k, face, &n);

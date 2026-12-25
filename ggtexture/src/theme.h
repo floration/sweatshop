@@ -4,13 +4,18 @@
 #include "doc.h"
 
 struct Role { const char* name; int w, h; bool tx, ty; };
-struct PalDef { const char* name; u32 c[C_COUNT]; };
-struct Theme { const char* name; const Role* roles; const PalDef* pals; int npal; const char* const* words; int nword; void (*dress)(Tex&, Rng&); void (*plating)(Tex&, Rng&); };
+struct PalDef { const char* name; u32 c[C_COUNT]; float m[C_COUNT]; };   // m: how metallic each color is
+struct Theme { const char* name; const char* const* layouts; int nlayout; const Role* roles; const PalDef* pals; int npal; const char* const* words; int nword; void (*dress)(Tex&, Rng&); void (*plating)(Tex&, Rng&); };
 
 // ------------------------------------------------------------------ SCI-FI
 static const Role SF_ROLES[8] = { { "wall", 1024, 1024, true, true }, { "wall_b", 1024, 1024, true, true }, { "floor", 1024, 1024, true, true }, { "ceiling", 1024, 1024, true, true }, { "graphic", 1024, 1024, true, true }, { "trim", 1024, 256, true, false }, { "pillar", 256, 1024, false, true }, { "lights", 512, 512, true, true } };
 static const PalDef SF_PALS[] = { //  plate    second    dark      recess    accent    accent2   ink       glow
-    { "Lab white",   { 0xD9DCDE, 0xBFC5CA, 0x3C4249, 0x1A1D21, 0xFF5A1F, 0x2A6BFF, 0x15171A, 0xFFE3B8 } },
+    { "Bulkhead",    { 0xC6C8CC, 0xA3A7AD, 0x34373E, 0x0E1013, 0xC9252F, 0xF2B51B, 0x1A1C20, 0xF4F1EA }, {} },
+    { "Gunmetal",    { 0x9A9792, 0x7D7B78, 0x2A2C30, 0x0B0C0E, 0xE8741C, 0xE9E5DC, 0xECE8E0, 0xFFE2B4 }, { .72f, .8f, .1f } },
+    { "Rack",        { 0x575B68, 0xA6A39A, 0x2D3038, 0x0D0E12, 0xE39B1E, 0xE8B53A, 0xE9ECF0, 0x25E8F2 }, { .12f, .8f, .1f } },
+    { "Blackbox",    { 0x34363D, 0x595B63, 0x1C1D22, 0x08090B, 0xD8322B, 0xE9B91F, 0xD5D8E0, 0xDCE6F5 }, { .15f, .55f, .1f } },
+    { "Clay",        { 0x9496A6, 0x9092A2, 0x7C7E90, 0x3A3C4C, 0x888A9B, 0x8D8FA0, 0x7F8193, 0xA2A4B4 }, {} },
+    { "Lab white",  { 0xD9DCDE, 0xBFC5CA, 0x3C4249, 0x1A1D21, 0xFF5A1F, 0x2A6BFF, 0x15171A, 0xFFE3B8 } },
     { "Acid",        { 0xD3D7D2, 0xB4BBB4, 0x2F3431, 0x141714, 0xB4F000, 0xFF2FA0, 0x0F110F, 0xC6FF3A } },
     { "Lilac",       { 0xD2D0E2, 0xB2AFCE, 0x3D3956, 0x1A1728, 0x7A3DFF, 0xFF6FCF, 0x17142A, 0xD0B0FF } },
     { "Deep",        { 0x4C535B, 0x3C424A, 0x24282E, 0x0E1013, 0x00E0C6, 0xFF4D3D, 0xE6EBEF, 0x58F5FF } },
@@ -26,7 +31,8 @@ static Elem mk(int type, int kind, float x, float y, float w, float h) {   // an
     Elem e; e.type = type; e.kind = kind; e.x = x; e.y = y; e.w = w; e.h = h;
     switch (type) {
     case ET_PANEL: e.color = C_ALT; e.corner = 14; e.style = CS_CHAMFER; e.depth = 5; e.bevel = 4; break;
-    case ET_INSET: { static const int CN[IK_COUNT] = { 1, 7, 9, 12, 10, 3, 12, 7 }; e.count = CN[kind]; e.color = kind == IK_LIGHT || kind == IK_SCREEN ? C_GLOW : C_RECESS; e.corner = kind == IK_FAN ? std::min(w, h) / 2 : 14; e.depth = 9; e.bevel = 4; e.rim = 7; break; }
+    case ET_INSET: { static const int CN[IK_COUNT] = { 1, 7, 9, 12, 10, 3, 12, 7, 14, 1, 6, 10, 12, 15 }; e.count = CN[kind]; e.color = kind == IK_LIGHT || kind == IK_SCREEN ? C_GLOW : C_RECESS; e.corner = kind == IK_FAN ? std::min(w, h) / 2 : 14; e.depth = kind >= IK_FINS ? 14.f : 9.f; e.bevel = 4; e.rim = 7; break; }
+    case ET_SHAPE: e.color = C_PLATE; e.count = 3; e.depth = 10; e.bevel = 8; e.corner = 4; e.rim = 3; e.weight = kind == SH_FRAME || kind == SH_ELL ? .22f : kind == SH_ARCH ? .9f : kind == SH_BOX || kind == SH_WEDGE ? .3f : .5f; e.gap = kind == SH_FRAME || kind == SH_ELL ? .3f : kind == SH_WEDGE ? 0 : .55f; break;
     case ET_TRIM: { static const int CN[TK_COUNT] = { 1, 1, 1, 4, 1, 1, 16, 24, 16, 40, 12, 16, 12 }; static const int CC[TK_COUNT] = { C_RECESS, C_ALT, C_ALT, C_ALT, C_ACCENT, C_ACCENT, C_ACCENT, C_ACCENT, C_GLOW, C_INK, C_DARK, C_ALT, C_DARK }; e.count = CN[kind]; e.color = CC[kind]; e.depth = 5; e.bevel = 4; break; }
     case ET_SYMBOL: e.count = SYM[kind].n; e.weight = SYM[kind].w; e.color = C_INK; e.depth = 4; e.bevel = 4; break;
     case ET_TEXT: e.color = C_INK; e.weight = .4f; e.depth = 3; e.bevel = 3; break;
@@ -95,11 +101,16 @@ static void sfFill(Tex& t, Rng& r, const Plate& p) {   // something that suits t
         }
     }
 }
+#include "hull.h"
+
 static void sfPlating(Tex& t, Rng& r) {
+    t.layout = hullLayout(t.role, r);
     static const int CO[8] = { 4, 3, 4, 4, 2, 4, 1, 2 }, RO[8] = { 4, 5, 4, 3, 2, 1, 4, 2 }; t.cols = CO[t.role]; t.rows = RO[t.role]; if (t.role < 2) { t.cols += r.i(2); t.rows += r.i(2); }
     t.merge = t.role == 2 ? .35f : .65f; t.uneven = t.role == 2 || t.role == 7 ? .15f : .55f; t.gap = t.role == 2 ? 6.f : 5.f; t.bevel = 4; t.corner = t.role == 2 ? 16.f : r.range(8, 20); t.wear = t.role == 2 ? .2f : .12f; t.density = t.role == 2 ? .4f : t.role == 4 ? .5f : .65f; if (t.role == 7) t.merge = 0;
+    if (t.layout) { t.gap = 3; t.bevel = 3; t.corner = 0; t.wear = t.role == 2 ? .3f : .16f; t.density = .6f; }
 }
 static void sfDress(Tex& t, Rng& r) {
+    if (t.layout) { Hull(t, r).run(); return; }
     const float W = (float)t.w, H = (float)t.h; auto line = [&](bool vert) { std::vector<float> v; for (auto& p : t.plates) v.push_back(vert ? p.x : p.y); return v.empty() ? 0.f : v[r.i((int)v.size())]; };
     auto trim = [&](int kind, bool vert, float at, float th) { Elem e = mk(ET_TRIM, kind, vert ? at : 0, vert ? 0 : at, 64, th); e.vert = vert; if (kind == TK_LED) e.style = CS_ROUND; float L = vert ? H : W; e.count = std::max(1, (int)(e.count * L / 1024 + .5f)); addEl(t, e); };
     switch (t.role) {
@@ -125,7 +136,7 @@ static void sfDress(Tex& t, Rng& r) {
 }
 
 static const Theme THEMES[] = {
-    { "Sci-fi", SF_ROLES, SF_PALS, (int)(sizeof SF_PALS / sizeof *SF_PALS), SF_WORDS, (int)(sizeof SF_WORDS / sizeof *SF_WORDS), sfDress, sfPlating },
+    { "Sci-fi", LAYOUT_NAME, LY_COUNT, SF_ROLES, SF_PALS, (int)(sizeof SF_PALS / sizeof *SF_PALS), SF_WORDS, (int)(sizeof SF_WORDS / sizeof *SF_WORDS), sfDress, sfPlating },
 };
 static const int NTHEME = (int)(sizeof THEMES / sizeof *THEMES);
 
@@ -136,5 +147,5 @@ static void dressTex(const Theme& th, Tex& t, u32 seed) {   // new details; lock
 static void makeTex(const Theme& th, Tex& t, int role, u32 seed, int style) {
     t = Tex(); const Role& R = th.roles[role]; t.name = R.name; t.role = role; t.w = R.w; t.h = R.h; t.tileX = R.tx; t.tileY = R.ty; t.seed = seed * 13u + role * 7u + 1; t.style = style; Rng r(t.seed); th.plating(t, r); genPlates(t); dressTex(th, t, t.seed);
 }
-static void setPalette(Set& s, int i) { const Theme& th = THEMES[s.theme]; for (int k = 0; k < C_COUNT; k++) s.pal.c[k] = hexc(th.pals[i].c[k]); }
+static void setPalette(Set& s, int i) { const Theme& th = THEMES[s.theme]; for (int k = 0; k < C_COUNT; k++) { s.pal.c[k] = hexc(th.pals[i].c[k]); s.pal.m[k] = th.pals[i].m[k]; } }
 static void makeSet(Set& s, int theme, u32 seed) { s.theme = theme; s.seed = seed; Rng r(seed); int style = r.i(CS_COUNT); s.t.resize(8); for (int i = 0; i < 8; i++) makeTex(THEMES[theme], s.t[i], i, seed, style); }

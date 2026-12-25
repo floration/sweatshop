@@ -4,25 +4,32 @@ Makes sets of tileable game textures. Pick a theme, generate eight matching text
 in them. Everything is computed on a torus, so whichever edges you ask to tile will meet. Run ggtexture_prebuilt.exe.
 
 THEMES
-  Sci-fi is the first one: clean paneling, acid design symbols, technical lettering, trims and insets, with ten color schemes.
+  Sci-fi is the first one: machined hull modules with deep chamfers, pockets, grilles and rolls, plus acid design symbols and
+  small industrial decals, with fifteen color schemes. The first five (Bulkhead, Gunmetal, Rack, Blackbox, Clay) suit it best.
   A set holds: wall, wall_b, floor, ceiling, graphic, trim (tiles across only), pillar (tiles down only), lights.
   Generate set      eight new textures
   Reroll texture    only the one you are editing
-  New plates / New details (right side)   just the panels, or just what sits on them. Elements marked "Keep on reroll" stay.
+  Design (right side)   how a texture is built: Cross brace, Truss, Shoulder bands, Core module, Columns, Spine, Channel, Rack,
+                        Grating, Sign, or the older Plate grid. New variation draws the same design again with other proportions.
+  Elements marked "Keep on reroll" stay.
 
 EDITING
-  Left panel: symbols (50, some grow a new shape for every "Shape number"), letters (8 faces, any text), trims (13), insets (8),
-  panels, lines and bolts. Click one, then click in the texture to place it, or drag to give it a size.
+  Left panel: symbols (50, some grow a new shape for every "Shape number"), letters (8 faces, any text), trims (13), insets (14),
+  shapes (11), panels, lines and bolts. Click one, then click in the texture to place it, or drag to give it a size.
   Finishes for symbols, letters and lines: painted, engraved, raised, chrome, glowing, satin (only the gloss changes).
+  Shapes are what the modules are made of: a flat face at any height, a raised or sunken relief, or just a cut line, with
+  chamfered, rounded, soft, stepped or coved edges and an optional seam around them.
+  Mirror (above the texture, and on every element) keeps the copies left/right, up/down or both in step while you edit one.
   Click an element to select it: drag to move, square handles to resize, pink handle to rotate, everything else on the right.
   Click an empty plate to change its color, detail and height.
   Tiles across / Tiles down: turn either direction on or off. An edge that does not tile gets closed plates instead.
-  Set colors: click a swatch to mix your own; the whole set follows.
+  Set colors: click a swatch to mix your own; the whole set follows. "Bare metal" turns that color from paint into metal.
 
 VIEWS
   1  Edit           the texture, with its repeats dimmed around it
   2  Tile preview   endless, or 2 x 2 up to 8 x 8, with an optional line on every seam
-  3  Corridor       the whole set in a room; drag to look, WASD or the wheel to walk
+  3  Wall           an endless wall seen at an angle, with real depth and shadows; drag to turn, right drag to slide, wheel to zoom
+  4  Corridor       the whole set in a room; drag to look, WASD or the wheel to walk
   The Lit / Color / Normal / Height / Rough / Metal / AO / Glow buttons show each map, tiled too.
 
 KEYS AND MOUSE
@@ -49,4 +56,5 @@ BUILDING
   the Vulkan SDK installed it also recompiles shaders\ into src\spv\. Raw C++17 and Vulkan, no libraries.
   src\stamp.h    symbols and lettering as distance fields      src\theme.h   themes: colors, words, recipes
   src\compose.h  turns elements into maps                      src\app.h     the editor
+  src\hull.h     the module designs                            src\shape.h   the outlines shapes are cut from
   src\doc.h      what a texture consists of, .ggt files        src\test.h    self test (runs when obj\autotest exists)

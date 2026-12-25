@@ -38,10 +38,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
     WNDCLASSW wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); wc.hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION); wc.lpszClassName = L"ggtexture"; RegisterClassW(&wc);
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int w = std::min(1600, (int)(wa.right - wa.left)), h = std::min(960, (int)(wa.bottom - wa.top)); HWND hw = CreateWindowW(L"ggtexture", L"ggtexture", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, inst, 0); A.hwnd = hw;
     if (!vkInit(hw)) { MessageBoxA(hw, ("ggtexture needs Vulkan.\n\n" + g_vkErr).c_str(), "ggtexture", MB_ICONERROR); return 1; }
-    appInit(1, freshSeed()); if (!win) ShowWindow(hw, SW_SHOW); MSG msg; int frames = 0;
+    appInit(0, freshSeed()); if (!win) ShowWindow(hw, SW_SHOW); MSG msg; int frames = 0;
     for (;;) {
         if (win) {   // self test of the real window and swapchain, never shown: resize it, send it messages, then close it
-            A.wantFrame = true; frames++; if (frames == 15) SetWindowPos(hw, 0, 0, 0, 1300, 760, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 25) { PostMessageW(hw, WM_KEYDOWN, '2', 0); PostMessageW(hw, WM_KEYUP, '2', 0); } if (frames == 30) { PostMessageW(hw, WM_KEYDOWN, '3', 0); PostMessageW(hw, WM_KEYUP, '3', 0); }
+            A.wantFrame = true; frames++; if (frames == 15) SetWindowPos(hw, 0, 0, 0, 1300, 760, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 25) { PostMessageW(hw, WM_KEYDOWN, '2', 0); PostMessageW(hw, WM_KEYUP, '2', 0); } if (frames == 30) { PostMessageW(hw, WM_KEYDOWN, '4', 0); PostMessageW(hw, WM_KEYUP, '4', 0); }
             if (frames == 40) { check(A.mode == MO_ROOM, "the window takes keys"); check(V.ok && !V.imgs.empty() && V.ext.width < 1300 && g_vkErr.empty(), "the swapchain follows a resize"); check(!appBusy(), "a whole set renders in the window"); LOG(g_bad ? "WINDOW TEST FAILED" : "WINDOW TEST PASSED"); break; }
         }
         // idle until something happens; a click and its release always land in separate frames
