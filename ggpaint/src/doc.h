@@ -68,7 +68,7 @@ static inline bool isGrassSrc(u32 f) { return isGrassFx(f) || ((f & 255) == FX_B
 // paint put down after the grass next to it: no blade sways over it
 static inline bool grassBlocked(u32 f) {
     int id = (int)(f & 255);
-    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || id == FX_NEON || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
+    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || id == FX_NEON || id == FX_NEON2 || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
 }
 static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassSrc(f)) return true; return false; }
 static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
@@ -147,22 +147,60 @@ static u32 boltPx(u32 c, u32 f, float t) {
     return RGBA(q(CR(c) / 255.f + (br - CR(c) / 255.f) * a), q(CG(c) / 255.f + (bg - CG(c) / 255.f) * a), q(CB(c) / 255.f + (bb - CB(c) / 255.f) * a), CA(c) + (int)((255 - CA(c)) * a));
 }
 // neon signs (see shaders/fx.glsl)
-static inline u32 neonPack(u32 tint, int q, int phase, bool bad) {
-    return FX_NEON | (u32)tclamp(q, 0, 63) << 8 | (u32)((CR(tint) * 31 + 127) / 255) << 14 | (u32)((CG(tint) * 31 + 127) / 255) << 19 | (u32)((CB(tint) * 31 + 127) / 255) << 24
-         | (u32)(phase & 3) << 29 | (bad ? 1u << 31 : 0u);
+// The paints neon tubes are drawn with, exactly as the screen shader gets them (u.neon in screen.frag): colour, background
+// (both 0xRRGGBB), shader id | scale - 1 << 8, second colour RGB565 | pattern << 16; flicker speed, faulty, how white-hot
+// the middle is, stroke seed. Shared by every picture and only ever added to, so copies, undo and pasting just work; a
+// .ggp stores the ones it uses.
+struct NeonRec { float v[2][4]; };
+static const int MAX_NEON = 256;
+static std::vector<NeonRec> g_neonRecs;
+static int neonRecAdd(const NeonRec& r) {   // its number (the same paint is only kept once; with the table full, the closest one there is)
+    for (size_t i = 0; i < g_neonRecs.size(); i++) if (!memcmp(&g_neonRecs[i], &r, sizeof r)) return (int)i;
+    if ((int)g_neonRecs.size() < MAX_NEON) { g_neonRecs.push_back(r); return (int)g_neonRecs.size() - 1; }
+    auto diff = [](float a, float b) { int x = (int)a, y = (int)b; return abs((x >> 16) - (y >> 16)) + abs((x >> 8 & 255) - (y >> 8 & 255)) + abs((x & 255) - (y & 255)); };
+    int best = 0, bd = 1 << 30;
+    for (int i = 0; i < MAX_NEON; i++) {
+        const NeonRec& o = g_neonRecs[i];
+        int d = diff(o.v[0][0], r.v[0][0]) + diff(o.v[0][1], r.v[0][1]) + (o.v[0][2] != r.v[0][2] ? 5000 : 0) + (o.v[0][3] != r.v[0][3] ? 300 : 0) + (int)(fabsf(o.v[1][0] - r.v[1][0]) * 60) + (o.v[1][1] != r.v[1][1] ? 800 : 0) + (o.v[1][2] != r.v[1][2] ? 400 : 0);
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
 }
+static inline bool isNeon(u32 f) { return (f & 255) == FX_NEON || (f & 255) == FX_NEON2; }
 static inline int neonQ(u32 f) { return (int)(f >> 8 & 63); }
-static u32 neonLit(u32 c, u32 f, float v) {   // the pixel with the sign at brightness v
-    fxs::vec3 tint((f >> 14 & 31) / 31.f, (f >> 19 & 31) / 31.f, (f >> 24 & 31) / 31.f); float q = (float)neonQ(f);
+static inline int neonIdx(u32 f) { return (int)(f >> 14 & 255); }
+static inline u32 neonPack(int q, int rec, int phase, bool back, int along) {
+    return FX_NEON2 | (u32)tclamp(q, 0, 63) << 8 | (u32)(rec & 255) << 14 | (u32)(phase & 3) << 22 | (back ? 1u << 24 : 0u) | (u32)(along / 2 & 127) << 25;
+}
+static u32 neonShade(const NeonRec& r, u32 f, int x, int y, float t) {   // the paint's own colour at the pixel
+    auto un = [](float v) { u32 k = (u32)v; return RGBA((int)(k >> 16 & 255), (int)(k >> 8 & 255), (int)(k & 255), 255); };
+    if (f >> 24 & 1) return un(r.v[0][1]);
+    u32 a = un(r.v[0][0]), w = (u32)r.v[0][2], w2 = (u32)r.v[0][3], id = w & 255; if (!id) return a;
+    u32 fw = id | (f >> 25 & 127) * 2 << 8 | (u32)r.v[1][3] << 16 | (w >> 8) << 24;
+    if (fxs::fxScrollId((int)id)) fw = id | (w2 & 0xFFFF) << 8 | (w2 >> 16) << 24;
+    else if (fxs::fxTwoColor((int)id)) fw = id | (w2 & 0xFFFF) << 8 | (w >> 8) << 24;
+    return fxEval(a, fw, x, y, fxs::fxStep(t, 60.f) / 60.f);
+}
+static u32 neonPx(u32 c, u32 f, int x, int y, float t, bool still = false) {   // still: its light without the flicker
+    fxs::vec3 tint; float q = (float)neonQ(f), v, hot = 0.82f;
     auto b = [](float k) { return (int)lroundf(tclamp(k, 0.f, 1.f) * 255); };
-    if (q < 15.5f) { fxs::vec3 o = fxs::neonTube(tint, q, v); return RGBA(b(o.x), b(o.y), b(o.z), CA(c)); }
+    if ((f & 255) == FX_NEON) {
+        tint = fxs::vec3((f >> 14 & 31) / 31.f, (f >> 19 & 31) / 31.f, (f >> 24 & 31) / 31.f);
+        v = still ? 0.93f : fxs::neonLight((float)(f >> 29 & 3), (float)(f >> 31), (float)x, (float)y, t);
+    } else {
+        if (neonIdx(f) >= (int)g_neonRecs.size()) return c;
+        const NeonRec& r = g_neonRecs[neonIdx(f)]; u32 k = neonShade(r, f, x, y, t);
+        tint = fxs::vec3(CR(k) / 255.f, CG(k) / 255.f, CB(k) / 255.f);
+        float m = tmax(tint.x, tmax(tint.y, tint.z)); if (m > 0.02f) tint = tint * (1.f / m);   /* dark paint gives little light */
+        hot = r.v[1][2]; v = m * (still ? 0.93f : fxs::neonLight2((float)(f >> 22 & 3), r.v[1][1], r.v[1][0], (float)x, (float)y, t));
+    }
+    if (q < 15.5f) { fxs::vec3 o = fxs::neonTube(tint, q, v, hot); return RGBA(b(o.x), b(o.y), b(o.z), CA(c)); }
     float a = fxs::neonGlow(q, v);
     if (CA(c) == 0) return RGBA(b(tint.x), b(tint.y), b(tint.z), b(a));
     fxs::vec3 o = fxs::raysOver(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), tint, a);
     return RGBA(b(o.x), b(o.y), b(o.z), CA(c) + (int)((255 - CA(c)) * a));
 }
-static u32 neonPx(u32 c, u32 f, int x, int y, float t) { return neonLit(c, f, fxs::neonLight((float)(f >> 29 & 3), (float)(f >> 31), (float)x, (float)y, t)); }
-static u32 neonBake(u32 c, u32 f) { return neonLit(c, f, 0.93f); }   // its light, still (where something else keeps the pixel's fx)
+static u32 neonBake(u32 c, u32 f, int x, int y) { return neonPx(c, f, x, y, 0.f, true); }   // its light, still (where something else keeps the pixel's fx)
 // flames (see shaders/fx.glsl): under colour RGB444, height above the base / 2, full height / 4, empty flag
 static inline int flameH(u32 f) { return (int)((f >> 20) & 63) * 2; }
 static inline int flameFull(u32 f) { return (int)((f >> 26) & 31) * 4; }
@@ -259,7 +297,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     if ((f & 255) == FX_RAYS) return raysPx(c, f, x, y, t);
     if ((f & 255) == FX_EYE) return eyePx(c, f, t);
     if ((f & 255) == FX_BOLT) return boltPx(c, f, t);
-    if ((f & 255) == FX_NEON) return neonPx(c, f, x, y, t);
+    if (isNeon(f)) return neonPx(c, f, x, y, t);
     if ((f & 255) == FX_WIRE) return rgb(fxs::wireColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)(f >> 8 & 0xFFFF), (float)(f >> 24) * 8.f, t), CA(c));
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);

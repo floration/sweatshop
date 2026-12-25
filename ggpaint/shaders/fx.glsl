@@ -104,7 +104,8 @@ FXFN float vnoiseY(vec2 p, float py) {
 // how hot the flame is at pixel (x, y), h above its base, in a flame H tall, at time t (loops: the noise rises a
 // whole number of periods per loop)
 FXFN float flameHeat(float x, float y, float h, float H, float t) {
-    float n = vnoiseY(vec2(x * 0.09, y * 0.07 + t * 3.0), 3.0 * FX_LOOP) * 0.6 + vnoiseY(vec2(x * 0.21, y * 0.17 + t * 6.0), 6.0 * FX_LOOP) * 0.4;
+    float tq = mod(floor(t * 60.0 + 0.001), 60.0 * FX_LOOP) / 60.0;   /* wrapped 60ths: exactly the same one loop later, no edge pixel flips from rounding */
+    float n = vnoiseY(vec2(x * 0.09, y * 0.07 + tq * 3.0), 3.0 * FX_LOOP) * 0.6 + vnoiseY(vec2(x * 0.21, y * 0.17 + tq * 6.0), 6.0 * FX_LOOP) * 0.4;
     float u = h / max(H, 1.0);
     return n * 1.4 + 0.32 - u * 1.35;
 }
@@ -211,10 +212,39 @@ FXFN float neonLight(float ph, float bad, float x, float y, float t) {
     }
     return clamp(v, 0.0, 1.0);
 }
-FXFN vec3 neonTube(vec3 tint, float q, float v) {   // the glass: a white-hot middle, the gas's colour at its sides; grey-tinted when it's out
+// Neon with a pattern / shader paint and a flicker speed: fx = 213 | q << 8 | paint record 0..255 << 14 | phase 0..3 << 22 |
+// background pixel of the pattern << 24 | distance along the tube / 2 (7 bits) << 25. The records (colours, shader,
+// flicker) are a table: g_neonRecs in doc.h, u.neon in screen.frag. FX_NEON (212) is what the first version drew.
+// neonRate: how many stutters a loop each speed setting gives. bad = the tube also cuts out in bursts.
+#define FX_NEON2 213
+FXFN float neonRate(float sp) {
+    if (sp < 4.5) return floor(sp + 0.5);
+    if (sp < 5.5) return 6.0;
+    if (sp < 6.5) return 8.0;
+    if (sp < 7.5) return 12.0;
+    if (sp < 8.5) return 16.0;
+    return sp < 9.5 ? 20.0 : 24.0;
+}
+FXFN float neonLight2(float ph, float bad, float sp, float x, float y, float t) {
+    float n = neonRate(sp); if (n < 0.5) return 0.95;   /* speed 0: a steady light */
+    float tq = fxStep(t, 60.0) / 60.0, tw = tq * FX_W;
+    float v = 0.94 + 0.045 * sin(tw * (floor(n / 4.0) + 1.0) + ph * 1.9) + 0.04 * sin(tw * (floor(n / 2.0) + 3.0) + x * 0.021 + y * 0.015 + ph * 2.7);
+    v = v - 0.03 * hash21(vec2(fxStep(t, 12.0), ph + 11.0));
+    float len = FX_LOOP / n, c = floor(tq / len), s = tq - c * len - hash21(vec2(c, ph + 60.0)) * max(0.0, len - 0.25);   /* one stutter in each slice of the loop */
+    if (s >= 0.0 && s < 0.09) v = v * 0.74;
+    if (s >= 0.15 && s < 0.2) v = v * 0.86;
+    if (bad > 0.5) {
+        float len2 = FX_LOOP / (floor(n / 2.0) + 1.0), c2 = floor(tq / len2), s2 = tq / len2 - c2 - hash21(vec2(c2, ph + 80.0)) * 0.5;
+        float hz = n > 11.0 ? 20.0 : 12.0;
+        if (s2 >= 0.0 && s2 < 0.5 && hash21(vec2(fxStep(t, hz), ph + 40.0)) < 0.55) v = v * 0.08;
+    }
+    return clamp(v, 0.0, 1.0);
+}
+// hot: how white the middle of the glass is (less for a patterned or shaded tube, so its paint shows)
+FXFN vec3 neonTube(vec3 tint, float q, float v, float hot) {   // the glass: a white-hot middle, the gas's colour at its sides; grey-tinted when it's out
     float k = q / 15.0, core = clamp(1.15 - k * 1.55, 0.0, 1.0);
     core = core * core * (3.0 - 2.0 * core);
-    vec3 lit = mix(tint * (1.0 - 0.22 * k * k), vec3(1.0), core * 0.82);
+    vec3 lit = mix(tint * (1.0 - 0.22 * k * k), vec3(1.0), core * hot);
     vec3 cold = tint * 0.25 + vec3(0.14 + 0.16 * core);
     return mix(cold, lit, v);
 }

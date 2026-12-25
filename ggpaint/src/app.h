@@ -896,18 +896,15 @@ static std::vector<OptItem> buildOptions() {
     case T_BALLOON:
         adjust(bx, sz, 8, 300, "Balloon size"); break;
     case T_NEON:
-        for (int k = 0; k < 2; k++)   // a whole glowing wave; the same wave with a dead stretch in it
-            v.push_back({ row(ax, 2, k), g_neonBad == k, [k](const IRect& r, bool on) {
-                optBg(r, on); int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
-                for (int x = -14; x <= 14; x++) {
-                    int y = (int)lroundf(sinf(x * 0.42f) * 5.f); bool dead = k == 1 && x > -4 && x < 7;
-                    fillRect(cx + x - 1, cy + y - 2, 3, 5, dead ? HEX(0x606060) : HEX(0xFF30B0));
-                }
-                for (int x = -14; x <= 14; x++) {
-                    int y = (int)lroundf(sinf(x * 0.42f) * 5.f); bool dead = k == 1 && x > -4 && x < 7;
-                    fillRect(cx + x, cy + y - 1, 1, 2, dead ? HEX(0x909090) : HEX(0xFFFFFF));
-                }
-            }, [k]() { g_neonBad = k; }, NEON_MODE_NAMES[k] });
+        adjust(ax, &g_neonSpeed, 0, 10, "Flicker speed, 0 (steady light) to 10 (frantic)");
+        v.push_back({ mkRect(ax, y0 + 42, IW, 22), g_neonBad != 0, [](const IRect& r, bool on) {   /* a glowing wave with a dead stretch in it */
+            optBg(r, on); int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+            for (int pass = 0; pass < 2; pass++) for (int x = -14; x <= 14; x++) {
+                int y = (int)lroundf(sinf(x * 0.42f) * 5.f); bool dead = x > -4 && x < 7;
+                if (!pass) fillRect(cx + x - 1, cy + y - 2, 3, 5, dead ? HEX(0x606060) : HEX(0xFF30B0));
+                else fillRect(cx + x, cy + y - 1, 1, 2, dead ? HEX(0x909090) : HEX(0xFFFFFF));
+            }
+        }, []() { g_neonBad = !g_neonBad; }, "Faulty: it also cuts out in bursts, like a sign on its last legs (more often at a higher flicker speed)" });
         adjust(bx, sz, 2, 60, "Tube thickness"); break;
     case T_TERMITES:
         adjust(ax, &g_termiteCount, 1, 40, "Termites per click");
@@ -2917,13 +2914,15 @@ static void wireMove(float cx, float cy, bool shift) {
 
 // ---------------------------------------------------------------- neon sign ----------------------------------------------------------------
 // Freehand glass tubing (the mouse's path resampled and smoothed by wireBuildPath). Every pixel keeps its distance to
-// the tube's middle: inside it's the glass, outside the light it throws on the picture. The pixels are FX_NEON, so the
-// light hums and stutters live (fx.glsl). As with the wire, the part of the path that can't change any more is kept
-// and only the end near the mouse is redone on each move. When you let go the tube gets its two dark end caps.
+// the tube's middle: inside it's the glass, outside the light it throws on the picture. The pixels are FX_NEON2, so the
+// light flickers live (fx.glsl), and both the glass and the glow are in the colour the picked pattern and shader give
+// at that pixel (the paint is a record in g_neonRecs, doc.h). As with the wire, the part of the path that can't change
+// any more is kept and only the end near the mouse is redone on each move. The tube's ends are plain round glass
+// (goochie: no end caps).
 struct NeonPart { std::vector<float> d, along; std::vector<u32> px; };   // distance to the tube, how far along it, the pixels touched
 static NeonPart g_nnKept, g_nnTail;
 static std::vector<u32> g_nnChanged;
-static int g_nnDone = 0, g_nnPhase = 0; static u32 g_nnCol = 0; static float g_nnX0 = 0, g_nnY0 = 0;
+static int g_nnDone = 0, g_nnPhase = 0, g_nnRec = 0; static u32 g_nnCol = 0; static float g_nnX0 = 0, g_nnY0 = 0;
 static bool neonMine() { return g_act.on && g_act.what == "Neon Sign"; }
 static float neonR() { return tmax(0.8f, g_neonSize / 2.f); }
 static float neonGlowW() { return tmin(90.f, 8.f + neonR() * 3.2f); }
@@ -2955,16 +2954,19 @@ static void neonComposite(size_t i) {   // one pixel: the "before" picture with 
     L.col[i] = c0; L.fx[i] = f0;
     float d = tmin(g_nnKept.d[i], g_nnTail.d[i]); if (d >= r + glow) return;
     int x = (int)(i % W), y = (int)(i / W); if (selAt(x, y) < 128) return;
-    if (d <= r) { L.col[i] = g_nnCol; L.fx[i] = neonPack(g_nnCol, tmin(15, (int)lroundf(d / r * 15.f)), g_nnPhase, g_neonBad != 0); return; }
+    const Paint& P = g_act.pa; bool back = !fxs::fxScrollId(P.fxId) && !patBit(P.pattern, floorDiv(x, P.scale), floorDiv(y, P.scale));
+    if (back && !CA(P.color2)) return;   // the pattern's gaps are see-through: no glass and no light there
+    int along = (int)(g_nnKept.d[i] <= g_nnTail.d[i] ? g_nnKept.along[i] : g_nnTail.along[i]);
+    if (d <= r) { L.col[i] = back ? withA(P.color2, 255) : g_nnCol; L.fx[i] = neonPack(tmin(15, (int)lroundf(d / r * 15.f)), g_nnRec, g_nnPhase, back, along); return; }
     static const int B4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };   /* dithered, so the falloff has no rings */
     int q = 64 - (int)floorf(48.f * (1.f - (d - r) / glow) + (B4[(y & 3) * 4 + (x & 3)] + .5f) / 16.f);
     if (q > 63) return;
-    q = tmax(16, q); u32 f = neonPack(g_nnCol, q, g_nnPhase, g_neonBad != 0);
-    if (id0 == FX_NEON) {   // another tube's: its glass stays in front; where two glows meet the stronger one lives, the other is baked in
+    q = tmax(16, q); u32 f = neonPack(q, g_nnRec, g_nnPhase, back, along);
+    if (isNeon(f0)) {   // another tube's: its glass stays in front; where two glows meet the stronger one lives, the other is baked in
         int q0 = neonQ(f0); if (q0 <= 15) return;
-        if (q0 <= q) { L.col[i] = neonBake(c0, f); return; }
-        L.col[i] = neonBake(c0, f0);
-    } else if (id0 && id0 != FX_OVER) { L.col[i] = neonBake(c0, f); return; }   // animated paint keeps moving, lit up
+        if (q0 <= q) { L.col[i] = neonBake(c0, f, x, y); return; }
+        L.col[i] = neonBake(c0, f0, x, y);
+    } else if (id0 && id0 != FX_OVER) { L.col[i] = neonBake(c0, f, x, y); return; }   // animated paint keeps moving, lit up
     L.fx[i] = f;
 }
 static void neonTouch(const std::vector<u32>& V, IRect& box) {
@@ -2984,27 +2986,23 @@ static void neonReset() {   // forget the stroke so far (its pixels go back to "
     std::vector<u32> a = g_nnKept.px, b = g_nnTail.px; neonClear(g_nnKept); neonClear(g_nnTail); g_nnDone = 0;
     IRect box; neonTouch(a, box); neonTouch(b, box); if (!box.empty()) layerTouch(*g_act.L, box);
 }
-static void neonFinish() {   // the end caps: dark rubber boots with a metal collar (a loop that closes on itself has none)
-    if (!neonMine()) return;
-    Layer& L = *g_act.L; const int W = g_doc.w, n = (int)g_wrPX.size(); const float r = neonR(), len = (float)(n - 1), cap = r * 1.4f + 2.f, w = r + 0.6f;
-    float gx = g_wrPX[n - 1] - g_wrPX[0], gy = g_wrPY[n - 1] - g_wrPY[0];
-    if (len > cap * 4.f && gx * gx + gy * gy > (2 * r + 3) * (2 * r + 3)) {
-        IRect box;
-        for (auto* P : { &g_nnKept, &g_nnTail }) for (u32 i : P->px) {
-            float dk = g_nnKept.d[i], dt = g_nnTail.d[i], d = tmin(dk, dt); if (d > w) continue;
-            float al = dk <= dt ? g_nnKept.along[i] : g_nnTail.along[i], e = tmin(al, len - al); if (e > cap) continue;
-            int x = (int)(i % W), y = (int)(i / W); if (selAt(x, y) < 128) continue;
-            float k = d / w; L.fx[i] = 0; box.add(x, y);
-            L.col[i] = e > cap - tmax(1.f, r * 0.35f) ? mixCol(HEX(0xE8E8F0), HEX(0x70707C), k) : mixCol(HEX(0x4C4C56), HEX(0x141418), k);
-        }
-        if (!box.empty()) { g_act.dirty.add(box); layerTouch(L, box); }
+static void neonFinish() { neonClear(g_nnKept); neonClear(g_nnTail); }
+static int neonRecord() {   // the picked colours, pattern, shader and flicker as a record
+    const Paint& P = g_act.pa; NeonRec r = {};
+    auto rgb = [](u32 c) { return (float)((u32)CR(c) << 16 | (u32)CG(c) << 8 | (u32)CB(c)); };
+    bool plain = !P.pattern && !P.fxId, two = fxTwoColorId(P.fxId);
+    r.v[0][0] = rgb(g_nnCol); r.v[1][0] = (float)g_neonSpeed; r.v[1][1] = g_neonBad ? 1.f : 0.f; r.v[1][2] = plain ? 0.82f : 0.4f;
+    if (P.pattern) r.v[0][1] = rgb(P.color2);
+    if (P.fxId) {
+        r.v[0][2] = (float)(P.fxId | (tclamp(P.scale, 1, 128) - 1) << 8); r.v[1][3] = (float)(P.seed & 0xC0);   /* a few seeds, so strokes share records */
+        if (two) r.v[0][3] = (float)((CR(P.color2) >> 3) << 11 | (CG(P.color2) >> 2) << 5 | CB(P.color2) >> 3 | (fxs::fxScrollId(P.fxId) ? P.pattern : 0) << 16);
     }
-    neonClear(g_nnKept); neonClear(g_nnTail);
+    return neonRecAdd(r);
 }
 static void neonDown(int btn, float cx, float cy) {
     selCommit(); actBegin("Neon Sign"); g_nnX0 = cx; g_nnY0 = cy; g_wrRaw = { cx, cy };
     neonClear(g_nnKept); neonClear(g_nnTail); g_nnDone = 0;
-    g_nnCol = neonTint(btn == 1 ? g_bg : g_fg); g_nnPhase = (g_nnPhase + 1) & 3;   /* each tube flickers at its own moment */
+    setupPaint(btn); g_nnCol = neonTint(g_act.pa.color); g_nnRec = neonRecord(); g_nnPhase = (g_nnPhase + 1) & 3;   /* each tube flickers at its own moment */
     neonRender(cx, cy);
 }
 static void neonMove(float cx, float cy, bool shift) {
@@ -3743,7 +3741,7 @@ static bool ballDrop(int btn, float cx, float cy) {
         u32 under = 0;
         if (id == FX_RAYS) L.col[i] = raysBake(L.col[i], f);   // the light stays (still) under the ball
         if (id == FX_EYE) L.col[i] = eyePx(L.col[i], f, 0.f);  // so does a googly eye (its pupil stops)
-        if (id == FX_NEON) L.col[i] = neonBake(L.col[i], f);   // and a neon sign (lit, not flickering)
+        if (isNeon(f)) L.col[i] = neonBake(L.col[i], f, x, y);  // and a neon sign (lit, not flickering)
         if (id == FX_BALL) under = f & 0xFFFE0000u;
         else if (isGrassFx(f)) under = (u32)BALL_U_GRASS << 17 | (u32)(grassH(f) / 2 & 63) << 24;
         else if (id >= 1 && id <= FX_COUNT) under = (u32)id << 17 | (f >> 8 & 255) << 24;   /* keeps its stroke distance */
@@ -4588,6 +4586,7 @@ static void appUpdate() {
     U.misc[0] = (float)g_scale; U.misc[1] = g_grid ? 1.f : 0.f; U.misc[2] = 8;
     int nb = tmin((int)g_doc.balls.size(), MAX_BALLS); U.misc[3] = (float)nb;
     if (nb) memcpy(U.ball, g_doc.balls.data(), (size_t)nb * sizeof(BallRow));
+    if (!g_neonRecs.empty()) memcpy(U.neon, g_neonRecs.data(), g_neonRecs.size() * sizeof(NeonRec));
     for (int p = 0; p < 96 && p < NPATTERNS; p++) for (int k = 0; k < 4; k++) { const u8* P = PATTERNS[p]; int r0 = p ? P[2 * k] : 255, r1 = p ? P[2 * k + 1] : 255; U.pat[p][k] = (float)(r0 | r1 << 8); }
     for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = (i < (int)g_doc.layers.size() && g_doc.layers[i]->grass) ? 1.f : 0.f; U.layer[i][2] = U.layer[i][3] = 0; }
 }

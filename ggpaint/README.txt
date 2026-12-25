@@ -74,12 +74,13 @@ snapped to 15 degree steps. While you draw, the finished part of the wire is com
 the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
 
 Neon Sign (the pink heart, last in the toolbox): draw with a glowing glass tube in the foreground colour
-(right-click: the background colour). The middle is white-hot, the glow lights up whatever is round it, and
-the ends get dark caps unless the tube closes into a loop. Colours are always lit at full brightness, so a
-dark colour gives its bright version and black gives neon's own red-orange. Shift draws a straight tube
-snapped to 15 degrees. The light hums gently and stutters for an instant now and then, each tube at its own
-moment; the second option makes a faulty tube that also cuts out in bursts. It keeps animating in the
-picture, is kept in the .ggp and loops seamlessly in a GIF. The other option is the tube's thickness.
+(right-click: the background colour). The middle is white-hot and the glow lights up whatever is round it. Both
+the glass and the glow use the picked pattern and shader (at the brush's pattern / shader scale): the pattern's
+gaps glow in the background colour, dark ones hardly glow and see-through ones stay see-through. The foreground
+colour is always lit at full brightness, so a dark colour gives its bright version and black gives neon's own
+red-orange. Shift draws a straight tube snapped to 15 degrees. Options: flicker speed from 0 (a steady light) to
+10 (frantic), a faulty tube that also cuts out in bursts, and the tube's thickness. Each tube flickers at its own
+moment. It keeps animating in the picture, is kept in the .ggp and loops seamlessly in a GIF.
 
 Balloons (the red balloon): click to put one there in the foreground colour, right-click
 for the background colour. Each bobs up and down on its own beat, floating over every layer, and stays until
