@@ -58,6 +58,8 @@ struct Config {
         practice
             [8]; // bit w: weapon w. beat: campaigns won with it. found/secrets: secret bosses seen/beaten. practice[l]: weapons that cleared level l in a campaign
     RunSave run;
+    int dailyDate;
+    long long dailyBest; // dailyDate: yyyymmdd of today's city, dailyBest: your best there
 };
 static Config cfg = { 1.0f, 70, 80, 60, 30, 1, 1, 540, 0, {}, {}, 1, 0, 0, 0, {}, {} };
 static char g_dir[MAX_PATH];
@@ -108,6 +110,7 @@ static void loadFrom(const char* p) {
                 if (sscanf(v, "%d %lld", &i, &b) == 2 && i >= 0 && i < 9) cfg.lvBest[i] = b;
             }
             if (!strcmp(k, "unlocks")) sscanf(v, "%d %d %d %d", &cfg.weapons, &cfg.beat, &cfg.found, &cfg.secrets);
+            if (!strcmp(k, "daily")) sscanf(v, "%d %lld", &cfg.dailyDate, &cfg.dailyBest);
             if (!strcmp(k, "practice")) {
                 int i = -1, m = 0;
                 if (sscanf(v, "%d %d", &i, &m) == 2 && i >= 0 && i < 8) cfg.practice[i] = m & 31;
@@ -149,6 +152,7 @@ static bool saveTo(const char* p) {
     fprintf(f, "unlocks %d %d %d %d\n", cfg.weapons, cfg.beat, cfg.found, cfg.secrets);
     for (int i = 0; i < 8; i++)
         if (cfg.practice[i]) fprintf(f, "practice %d %d\n", i, cfg.practice[i]);
+    if (cfg.dailyDate) fprintf(f, "daily %d %lld\n", cfg.dailyDate, cfg.dailyBest);
     const RunSave& r = cfg.run;
     if (r.on) {
         fprintf(f, "run %d %d %u %lld %lld %lld %.2f %.1f %.1f %.0f %.1f %.2f %d %lld %d %d %d %u %d", r.level, r.weapon, r.seed,
@@ -347,11 +351,98 @@ static void arrive() {
 }
 static Best g_mine;
 static bool g_auto; // g_mine: where the current run stands in the best list. g_auto: the autopilot is playing, so nothing counts
+// Today's city: one seed a day, the same for everyone. Your best try at it is kept as a ghost you race on the next one.
+static bool g_daily;
+static std::vector<GhostPt> g_ghost, g_rec;
+static long long g_ghostScore;
+static int g_recLevel = -1;
+static float g_recNext;
+static int today() {
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    return st.wYear * 10000 + st.wMonth * 100 + st.wDay;
+}
+static u32 dailySeed() {
+    return hash2(today(), 77, 0x5eedu) % 999983 + 1;
+}
+struct GhostHead {
+    char magic[4];
+    int date;
+    long long score;
+    u32 n;
+};
+static void ghostPath(char* o) {
+    snprintf(o, MAX_PATH, "%shangtown_ghost.dat", g_dir);
+}
+static void loadGhost() {
+    g_ghost.clear();
+    g_ghostScore = 0;
+    char p[MAX_PATH];
+    ghostPath(p);
+    FILE* f = fopen(p, "rb");
+    if (!f) return;
+    GhostHead h;
+    if (fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, "HTG1", 4) && h.date == today() && h.n < 2000000) {
+        g_ghost.resize(h.n);
+        if (h.n && fread(g_ghost.data(), sizeof(GhostPt), h.n, f) != h.n)
+            g_ghost.clear();
+        else
+            g_ghostScore = h.score;
+    }
+    fclose(f);
+}
+static void saveGhost() {
+    if (g_noSave) return;
+    char p[MAX_PATH];
+    ghostPath(p);
+    FILE* f = fopen(p, "wb");
+    if (!f) return;
+    GhostHead h = { { 'H', 'T', 'G', '1' }, today(), G.score, (u32)g_rec.size() };
+    fwrite(&h, sizeof h, 1, f);
+    if (h.n) fwrite(g_rec.data(), sizeof(GhostPt), h.n, f);
+    fclose(f);
+}
+static void dailyDone() { // the run is over: if it's your best today, it becomes the ghost
+    int d = today();
+    if (cfg.dailyDate != d) {
+        cfg.dailyDate = d;
+        cfg.dailyBest = 0;
+    }
+    if (G.score <= cfg.dailyBest) return;
+    cfg.dailyBest = G.score;
+    saveGhost();
+    g_ghost = g_rec;
+    g_ghostScore = G.score;
+    for (int q = 1; q >= 0; q--)
+        if (!g_note[q][0]) {
+            snprintf(g_note[q], 96, "your best in today's city");
+            break;
+        }
+}
+static void recordGhost() {
+    if (!g_daily || G.dead) return;
+    if (G.level != g_recLevel) {
+        g_recLevel = G.level;
+        g_recNext = 0;
+    }
+    if (G.levelT >= g_recNext) {
+        GhostPt q = { G.level, G.levelT, G.p.pos };
+        g_rec.push_back(q);
+        g_recNext = G.levelT + .1f;
+    }
+}
 static void begin(u32 seed, int from) {
     if (!(cfg.weapons >> g_weapon & 1) && !g_anyWeapon) g_weapon = W_REVOLVER;
     G.start(seed, from, g_run, g_weapon, g_secretPick);
     G.secretMask = cfg.secrets;
     g_mine = Best();
+    g_rec.clear();
+    g_recLevel = -1;
+    g_recNext = 0;
+    if (g_daily)
+        loadGhost();
+    else
+        g_ghost.clear();
     g_rank = -1;
     g_note[0][0] = g_note[1][0] = 0;
     LOG("start: %s, %s, level %d",
@@ -370,6 +461,7 @@ static bool savedRun() {
 } // is the saved campaign this one?
 // Writes the score down. Safe to call as often as you like: a run has one line in the list, and a later call replaces it.
 static void record() {
+    if (g_daily && G.run == RUN_CAMPAIGN) dailyDone();
     if (G.run == RUN_PRACTICE) {
         int l = G.level;
         g_rank = -1;
@@ -400,7 +492,8 @@ static void record() {
     saveCfg();
 }
 static void saveRun() { // at a gate: the campaign can be carried on from here
-    if (G.run != RUN_CAMPAIGN || G.level >= LEVELS || g_auto) return;
+    if (G.run != RUN_CAMPAIGN || G.level >= LEVELS || g_auto || g_daily)
+        return; // today's city is one sitting: it never replaces the campaign you can carry on
     RunSave r = {};
     r.on = 1;
     r.level = G.level;
@@ -434,6 +527,8 @@ static void leave() { // walking away from a run that isn't over: its score stil
 }
 static void carryOn() {
     RunSave r = cfg.run;
+    g_daily = false;
+    g_ghost.clear();
     g_run = RUN_CAMPAIGN;
     g_weapon = r.weapon;
     g_from = 0;
@@ -567,7 +662,7 @@ static void again() {
         g_run = RUN_PRACTICE;
         g_from = G.level;
     }
-    begin(newSeed(), g_from);
+    begin(g_daily && g_run == RUN_CAMPAIGN ? dailySeed() : newSeed(), g_from);
 }
 static void menu() {
     enum { RESUME, PLAY, AGAIN, SETTINGS, TITLE, QUIT, CARRY, PICK, NEXTLV };
@@ -909,19 +1004,30 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
     // what to play
     float my = wy + wh + 8 * k;
     bool endless = cfg.beat != 0;
-    static const char* MB[2] = { "campaign", "endless" };
+    static const char* MB[3] = { "campaign", "endless", "today" };
     float bx = x0;
-    for (int b = 0; b < 2; b++) {
+    static char dinfo[96];
+    {
+        char n[32];
+        brief(n, cfg.dailyBest);
+        if (cfg.dailyDate == today() && cfg.dailyBest > 0)
+            snprintf(dinfo, sizeof dinfo, "best today %s. race its ghost", n);
+        else
+            snprintf(dinfo, sizeof dinfo, "the same city all day. race your best try");
+    }
+    for (int b = 0; b < 3; b++) {
         float bw = Ui::width(MB[b], 2 * k) + 16.0f * k;
-        bool ok = b == 0 || endless, on = in(bx, my, bw, 20 * k);
-        hover(10 + b, on);
-        bool hot = g_pick == 10 + b;
+        bool ok = b != 1 || endless, on = in(bx, my, bw, 20 * k);
+        int hid = b == 2 ? 13 : 10 + b;
+        hover(hid, on);
+        bool hot = g_pick == hid;
         u.rect(bx, my, bw, 20.0f * k, !ok ? C(.07f, .10f, .14f, .90f) : hot ? PAPER : LIP);
         u.text(bx + 8 * k, my + 4 * k, ok ? MB[b] : "???", ok ? INK : fade(DUSK, .7f), 2 * k, false);
         if (hot)
-            info = b == 0 ? "all eight levels and their bosses. die and it's over"
-                   : ok   ? "one map that never ends. a boss every second threat level"
-                          : "beat the campaign to open it";
+            info = b == 0   ? "all eight levels and their bosses. die and it's over"
+                   : b == 2 ? dinfo
+                   : ok     ? "one map that never ends. a boss every second threat level"
+                            : "beat the campaign to open it";
         if (on && g_mbHit[0]) {
             if (ok)
                 go = b;
@@ -930,6 +1036,7 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
         }
         bx += bw + gp;
     }
+    if (g_uiCheck && bx + Ui::width("5 of 5 weapons", k) > x0 + tw) g_uiOut++;
     {
         int got = 0;
         for (int w = 0; w < W_COUNT; w++) got += cfg.weapons >> w & 1;
@@ -1014,13 +1121,24 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
         last = prev;
         at = g_t;
     }
-    if (!g_uiCheck && g_t - at > .3f)
-        G.makeWorld(g_menuSeed + prev * 7919, prev); // the world you are about to get, grown once you rest on it
+    if (!g_uiCheck && g_t - at > .3f) {
+        if (g_pick == 13)
+            G.makeWorld(dailySeed(), 0);
+        else
+            G.makeWorld(g_menuSeed + prev * 7919, prev);
+    } // the world you are about to get, grown once you rest on it
     if (go < 0 || g_uiCheck) return;
     A.ui(S_UI, .3f, 1.4f);
     if (go == 12) {
         g_sc = SC_TITLE;
         g_sel = 0;
+        return;
+    }
+    g_daily = go == 2;
+    if (g_daily) {
+        g_run = RUN_CAMPAIGN;
+        g_from = 0;
+        begin(dailySeed(), 0);
         return;
     }
     if (go == 0) {
@@ -1335,6 +1453,13 @@ static void hud() {
         u.rect(floorf(cx + sinf(a) * H * .40f) - 2 * k, floorf(cy - cosf(a) * H * .36f) - 2 * k, 5.0f * k, 5.0f * k, LIME);
         u.rect(floorf(cx + sinf(a) * H * .40f) - k, floorf(cy - cosf(a) * H * .36f) - k, 3.0f * k, 3.0f * k, INK);
     } // something dangerous is behind you
+    if (G.trickT > 0 && G.trickShow >= 0) {
+        float a = tmin(1.0f, G.trickT * 2.5f);
+        if (G.chain > 1)
+            u.textf(cx, cy + 23 * k, fade(LIME, a), k, 1, "%s  x%d", TNAME[G.trickShow], G.chain);
+        else
+            u.textf(cx, cy + 23 * k, fade(LIME, a), k, 1, "%s", TNAME[G.trickShow]);
+    } // the trick you just pulled, and how long the chain is
     y = cy + 34 * k;
     for (int i = (int)G.pops.size() - 1; i >= 0; i--) {
         Pop& o = G.pops[i];
@@ -2230,7 +2355,8 @@ static int selfTest(int only) {
                 }
             }
             ck(wide[1][1] > old[1] * 1.6f && wide[2][1] > wide[1][1] && wide[3][1] > old[1] && wide[2][2] < 5,
-               "shots forgive: a gnat 20, 40, 80 m away is hit within %.1f, %.1f, %.1f m by the rifle, %.1f, %.1f, %.1f by the revolver, "
+               "shots forgive: a gnat 20, 40, 80 m away is hit within %.1f, %.1f, %.1f m by the rifle, %.1f, %.1f, %.1f by the "
+               "revolver, "
                "%.1f, %.1f, %.1f by a pellet (its body alone: %.1f, %.1f, %.1f)",
                wide[1][0], wide[1][1], wide[1][2], wide[2][0], wide[2][1], wide[2][2], wide[3][0], wide[3][1], wide[3][2], old[0],
                old[1], old[2]);
@@ -3095,6 +3221,72 @@ static int selfTest(int only) {
             ck(right == 10, "every level asks for its own music (%d of 10)", right);
         }
     }
+    if (part(2)) {
+        { // the rope catches on corners and comes free again; tricks chain; a fallen boss slows time
+            G.start(4242, 0);
+            G.spawnT = 1e9f;
+            Cmd c = {};
+            bool fine = true;
+            for (int i = 0; i < 60 * 120; i++) {
+                G.p.hp = 1e6f;
+                G.autopilot(c, 1 / 60.0f, .9f);
+                G.update(c, 1 / 60.0f);
+                if (!(G.p.rope == G.p.rope) || G.p.nWrap < 0 || G.p.nWrap > 8 || (G.p.nWrap && !G.p.hooked)) fine = false;
+            }
+            ck(fine && G.wrapsMade > 0 && G.unwraps > 0, "the rope bends round corners and comes free: %d bends, %d freed",
+               G.wrapsMade, G.unwraps);
+            ck(G.tricks > 0 && G.chainBest >= 2, "tricks: %d in two minutes, longest chain %d", G.tricks, G.chainBest);
+            G.start(4242, 0);
+            G.spawnT = 1e9f;
+            G.flow = 1;
+            G.p.ground = false;
+            long long s0 = G.score, p0 = G.purse;
+            G.trick(T_WALL);
+            G.trick(T_SLING);
+            G.trick(T_SLING);
+            bool ch = G.chain == 2 && G.score > s0 && G.purse == p0;
+            G.p.hp = 100;
+            G.p.invuln = 0;
+            G.hurt(5, G.eye() + V(0, 0, 5), "a test");
+            ck(ch && G.chain == 0, "a chain grows on new tricks, pays score not money, and a hit ends it");
+            G.start(4242, 0);
+            G.spawnT = 1e9f;
+            G.spawnBoss(E_MOTHER);
+            int bi = -1;
+            for (size_t i = 0; i < G.en.size(); i++)
+                if (G.en[i].type == E_MOTHER) bi = (int)i;
+            if (bi >= 0) {
+                G.en[bi].warp = 0;
+                G.damage(bi, 1e9f, G.en[bi].pos, V(0, 0, 1));
+            }
+            ck(bi >= 0 && G.slowT > 0 && G.slowK() < .3f, "time slows for a moment when a boss falls");
+        }
+        { // today's city: one seed for the whole day, and a ghost that is found again at the right moment
+            u32 s1 = dailySeed(), s2 = dailySeed();
+            std::vector<GhostPt> gh;
+            for (int l = 0; l < 2; l++)
+                for (int i = 0; i < 50; i++) {
+                    GhostPt q = { l, i * .1f, V(100 + i * 2.0f, 10 + l * 20.0f, 100) };
+                    gh.push_back(q);
+                }
+            static FrameDesc fd;
+            fd.view.cam = V(100, 10, 90);
+            fd.view.r = V(1, 0, 0);
+            fd.view.u = V(0, 1, 0);
+            fd.view.f = V(0, 0, 1);
+            fd.view.tx = fd.view.ty = .7f;
+            S.H_ = 720;
+            size_t n0 = fd.fx.size();
+            S.ghost(fd, gh, 1, 2.05f);
+            size_t n1 = fd.fx.size();
+            S.ghost(fd, gh, 1, 9.0f);
+            S.ghost(fd, gh, 2, 1.0f);
+            size_t n2 = fd.fx.size();
+            fd.fx.clear();
+            ck(s1 == s2 && s1 > 0 && n1 > n0 && n2 == n1,
+               "today's city keeps one seed, and its ghost shows only while it was on that level");
+        }
+    }
     float took = (GetTickCount() - began) / 1000.0f;
     if (bad)
         LOG("SELFTEST: %d FAILED (part %d, %.0f s)", bad, only, took);
@@ -3473,7 +3665,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 c.pitch = g_pitch;
             }
             bool was = G.dead;
-            G.update(c, dt);
+            G.update(c, dt * G.slowK());
+            G.slowT = tmax(0.0f, G.slowT - dt);
+            recordGhost();
             if (G.dead && !was) {
                 if (!autop) {
                     record();
@@ -3554,6 +3748,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 S.rope(F, G, h);
             }
             S.motes(F, G, g_fovK);
+            if (g_daily && G.run == RUN_CAMPAIGN) S.ghost(F, g_ghost, G.level, G.levelT);
             if (g_sc == SC_PLAY && !G.dead) hud();
             if (g_sc == SC_SHOP || g_sc == SC_NEXT)
                 shop();
