@@ -22,11 +22,12 @@ static bool over(const Box& b, int m = 0) { return IN_.x >= b.x - m && IN_.y >= 
 static bool busy() { return at < SHOW.size(); }
 static Box pageBox(int k) { const int n = (NBE + NBEAD - 1) / NBEAD, x = (B_BEAD[0].x + B_BEAD[5].x + B_BEAD[5].w) / 2; return {x - n * 17 + k * 34, B_BEAD[0].y - 34, 34, 32}; }      // the little balls over the beads
 static void savePath(char* p) { GetModuleFileNameA(0, p, MAX_PATH); char* s = strrchr(p, '\\'); strcpy(s ? s + 1 : p, "area69_dates.sav"); }
-static void saveIt() { if (g_quiet) return; char p[MAX_PATH + 32]; savePath(p); if (FILE* f = fopen(p, "wb")) { u32 v[2] = {0x33443937, NBE}; fwrite(v, 4, 2, f); fwrite(&level, 4, 1, f); fwrite(att, 4, NBE, f); fwrite(won_, 1, NBE, f); fclose(f); } }
+static void saveIt() { if (g_quiet) return; char p[MAX_PATH + 32]; savePath(p); if (FILE* f = fopen(p, "wb")) { u32 v[2] = {0x33443938, NBE}; fwrite(v, 4, 2, f); fwrite(&level, 4, 1, f); fwrite(att, 4, NBE, f); fwrite(won_, 1, NBE, f); fclose(f); } }
 static void loadIt() {
-  for (int& a : att) a = MARK[0]; char p[MAX_PATH + 32]; savePath(p); FILE* f = g_quiet ? 0 : fopen(p, "rb"); if (!f) return; u32 v = 0; unsigned long long s = 0; int l = 0; u32 n = 18; std::vector<int> a(NBE, MARK[0]); std::vector<u8> w(NBE); bool ok = fread(&v, 4, 1, f) == 1 && (v == 0x33443937 || v == 0x33443936);      // the older kind of file knew eighteen beings
-  if (v == 0x33443937) ok = ok && fread(&n, 4, 1, f) == 1 && n <= NBE && fread(&l, 4, 1, f) == 1 && fread(a.data(), 4, n, f) == n && fread(w.data(), 1, n, f) == n; else { ok = ok && fread(&s, 8, 1, f) == 1 && fread(&l, 4, 1, f) == 1 && fread(a.data(), 4, n, f) == n; for (u32 i = 0; i < n; i++) w[i] = (u8)(s >> i * 3 & 7); } fclose(f);
-  if (!ok) return; if (l >= 0 && l < (int)PUZZLES.size()) level = l; for (int i = 0; i < NBE; i++) { att[i] = std::max(0, std::min(100, a[i])); won_[i] = w[i] & 7; }
+  for (int& a : att) a = MARK[0]; char p[MAX_PATH + 32]; savePath(p); FILE* f = g_quiet ? 0 : fopen(p, "rb"); if (!f) return; u32 v = 0; unsigned long long s = 0; int l = 0; u32 n = 18; std::vector<int> a(NBE, MARK[0]); std::vector<u8> w(NBE); bool ok = fread(&v, 4, 1, f) == 1 && (v >= 0x33443936 && v <= 0x33443938);      // the older kind of file knew eighteen beings
+  if (v != 0x33443936) ok = ok && fread(&n, 4, 1, f) == 1 && n <= NBE && fread(&l, 4, 1, f) == 1 && fread(a.data(), 4, n, f) == n && fread(w.data(), 1, n, f) == n; else { ok = ok && fread(&s, 8, 1, f) == 1 && fread(&l, 4, 1, f) == 1 && fread(a.data(), 4, n, f) == n; for (u32 i = 0; i < n; i++) w[i] = (u8)(s >> i * 3 & 7); } fclose(f);
+  if (!ok) return; if (v != 0x33443938) for (int i = 0; i < NBE; i++) { a[i] = std::min(a[i], MARK[1]); w[i] &= 1; }      // from before the medium and easy dates were made anew: those are still to be won
+  if (l >= 0 && l < (int)PUZZLES.size()) level = l; for (int i = 0; i < NBE; i++) { att[i] = std::max(0, std::min(100, a[i])); won_[i] = w[i] & 7; }
 }
 static void drop() { sel = -1; peek = false; aiming = dragging = false; put_ = Move(); }
 static void say(const std::string& s) { said = s; saidT = 0; }

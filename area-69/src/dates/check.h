@@ -2,7 +2,7 @@
 #pragma once
 static void titles();
 static bool tuning() {
-  if (guide()) return true;
+  if (guide() || growing()) return true;
   FILE* f = fopen("obj\\tune", "r"); if (!f) return false; int n, secs = 60; TF = fopen("obj\\tune.txt", "w"); std::vector<int> w; if (fscanf(f, "%d", &secs) == 1) while (fscanf(f, "%d", &n) == 1) if (n >= 0 && n < (int)PUZZLES.size()) w.push_back(n); fclose(f); for (int i = 0; i < (int)PUZZLES.size(); i++) { bool rough = w.size() > 0; for (int k : w) if (k / 3 == i / 3) rough = false; for (auto* v : {&PUZZLES[i].table, &PUZZLES[i].hand, &PUZZLES[i].pile}) for (auto& c : *v) rough |= !c.str; if (!rough) fprintf(TF, "DONE %d D %.2f %s, %s\n", i, hardness(PUZZLES[i], 300000), PUZZLES[i].who, PUZZLES[i].title); } fflush(TF); titles(); tuneAll(w, secs); fclose(TF); return true;
 }
 static void png(const char* path, const std::vector<uint8_t>& px, u32 w, u32 h) {
@@ -52,7 +52,7 @@ static int selfTest() {
   TF = fopen("obj\\test_dates.txt", "w"); if (!TF) return 1; if (!FT[BYTES].ok) bad("font"); if (!haveArt) bad("the pictures did not load"); if (LIGHT.empty()) bad("no light on the cards"); for (int i = 0; i < C_COUNT; i++) { char n[8]; sprintf(n, "c%02d", i); if (art(n).w != FACEW || art(n).h != FACEH) bad(std::string("no picture for ") + CARD[i].name); } for (auto& b : BEINGS) if (art(b.pic).w != B_PHOTO.w) bad(std::string("no portrait of ") + b.name); if (PUZZLES.size() != NBE * 3) bad("everybody needs a bead and three dates"); loadIt();
   { char w[16] = {}; if (FILE* f = fopen("obj\\autotest_dates", "r")) { fgets(w, sizeof w, f); fclose(f); } if (!strncmp(w, "fonts", 5)) { fontTest(); fprintf(TF, fails ? "FONT TEST FAILED %d\n" : "FONT TEST OK\n", fails); fclose(TF); return fails; } }
   int twins = 0; for (int i = 0; i < (int)PUZZLES.size(); i++) { const Puzzle& p = PUZZLES[i]; if (strcmp(p.who, BEINGS[i / 3].name)) bad(std::string("wrong place for ") + p.title); bool two = false; for (auto* v : {&p.table, &p.hand}) for (size_t a = 0; a < v->size(); a++) for (size_t b = 0; b < a; b++) two |= (*v)[a].card == (*v)[b].card; twins += two; } fprintf(TF, "%d of %d dates have more than one of the same card\n", twins, (int)PUZZLES.size());
-  labTests(); mixTests(); titles();
+  labTests(); mixTests(); titles(); for (int i = 0; i < (int)PUZZLES.size(); i++) if (i % 3) { Rules r; r.begin(PUZZLES[i]); Thinker t; if (t.greedy(r)) bad(std::string("the biggest hit every round wins: ") + PUZZLES[i].title); }
   HZ = 15; double harder = 0; for (int i = 0; i < (int)PUZZLES.size(); i++) {
     const Puzzle& p = PUZZLES[i]; DWORD t = GetTickCount(); unsigned long long one = 0; Rate q = rate(p, 3000000, true, &one); fprintf(TF, "%d %s: %d orders win, %d cards, first move right %d of %d, %lu ms: %s\n", i + 1, p.title, (int)q.orders, q.cards, q.firsts, q.all, GetTickCount() - t, spell(p, one).c_str()); fflush(TF); if (q.orders != 1) { bad("must have exactly one order"); continue; } trace(p, true); double hd = hardness(p, i % 3 ? 4000000 : 300000); fprintf(TF, "   hardness %.2f\n", hd); if (i % 3 && hd >= harder - .1) bad(std::string("not easier than the one before: ") + p.title); harder = hd;
     int sl = 0; for (auto* v : {&p.table, &p.hand, &p.pile}) for (auto& c : *v) sl += slow(c.card) || c.card == C_INSIDE || Rules::has(c.card, WITNESS); if (i % 3 == 0 && (p.rounds < 6 || sl < 3)) bad(std::string("a hard date takes its time: ") + p.title); if (i % 3 && p.rounds > PUZZLES[i - 1].rounds) bad(std::string("more rounds than the harder one: ") + p.title);

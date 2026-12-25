@@ -1,181 +1,181 @@
 # What makes each date tick, for tools/guide.py. One line per date, in the order of src/dates/puzzles.h. Checked against the solver's own solutions.
 1|Make them trample each other. Always drag a card that has to squeeze past as many others as possible. Old Grudge must be dead before you put The Long Game down, or it gets shot. Then Compliment first and Inside Joke second, so the +2 gets doubled too: 5, 7, 14.
-2|Move the lone deep talk card INTO the crowd first. With one more card in the row, Excuse Me hits three cards instead of two.
-3|Dad Joke first, it leaves a 2 and a 1. Your first Follow-Up hits for 1 and the second for 2, so take the 1 first.
+2|Move the deep talk card INTO the crowd first, then squeeze it past all three. The same card gets swept back to the right, past the two that are left. Follow-Up only picks up a 1, because you need it for the Punchline.
+3|Keeping Score has to be on the table before the Dad Joke. It counts five hurt cards and takes 5 off the biggest one the same round. The two Follow-Ups then hit for 2 and 3, in that order.
 4|Do nothing in round 1 and wait for the big Slow Burn. Once its fuse is through, the leftover card is ammo: doubled to 10, Punchline throws it at the phone. The small Slow Burn finishes deep talk on its own in the same round. Hold That Thought is a decoy.
-5|Two fuses, but only the first has time to burn down. Cut to the Chase sets off the second. Both leftover Slow Burns survive the explosion, so Follow-Up counts three cards.
-6|Move one suitcase next to the others, then pop the smallest. It takes the next one along, and that one the next. Name Drop picks up the last.
+5|Two fuses and one Cut to the Chase. The small Slow Burns die in the explosion, so only Honest Opinion is there when Follow-Up comes. It hits for 2, and Honest has just taken the 1 that was too much.
+6|Don't pop the big suitcase yourself. Line three of them up in deep talk, then Keep It Light takes 1 off everybody there: the small one goes, it takes the next, and that one takes the rest.
 7|Never let Hot Take die. Callback fires its Death effect twice for free. The Long Game does the rest at 8, then gets thrown at Needs Attention for exactly the last 8 points.
 8|Every Hot Take goes off twice: first Callback (pretend it died), then Punchline (it really dies). Start with the deep talk one, so Needs Attention is down to 4 when you throw the second Hot Take, a 4, at it.
-9|Icebreaker goes in DEEP talk, where it takes 1 off, exactly one Weather. Honest kills the phone and stays in small talk, so Follow-Up counts two.
+9|The elephant is on your side. Every round it tramples the others and hits a little less, because there are fewer of them. You only help it along, and Closing Argument is for the elephant itself, an 8 by then.
 10|Speaking Of skips the pile and brings The Long Game in time. Little Crush doubles every round and hides behind a wall, so the job is keeping it small: break the wall early and shave it down every single round. Emotional Baggage blowing up next to it helps.
 11|Use the therapy the "wrong" way around: the weak Therapy 2 goes on the Personal baggage, where it counts double. A strong 5 is wasted at half on a Heated card, and the other 5 is saved for the phone. Closing Argument goes last, with four dead cards behind it.
-12|Speaking Of jumps over the Dad Joke to Honest Opinion and makes it a 6. My Ex feeds the Weather when it dies, which leaves it at exactly 6.
+12|White Lie goes first, so that Speaking Of and the Dad Joke double it to 4. Speaking Of is there for a Honest Opinion of 6, which is exactly what the Weather has after My Ex fed it.
 13|Kill Little Crush in round 1, before it doubles. Boost Childhood Story just so it survives the silences. Pass in round 3. The Long Game has to go in deep talk, and it limps through the damage only because you double it at 2.
-14|The Cheat Sheet is a trap: don't take what you want, take Agree to Disagree OUT OF THE WAY. That way Long Rant is drawn in round 2 and has three rounds to tick. Agree is never played.
-15|Two Long Rants in small talk do the slow work. The phone grows, so Honest Opinion hits it in between, in round 2.
+14|Closing Argument is a 5 and three dead cards make it an 8, which is what the big silence has. One of the three is your own Honest Opinion: put it in small talk and let the silence have it. The Big Question is a 2 in deep talk.
+15|Cold Feet will shoot whatever stands in small talk, so let it have the first Long Rant. The second one comes after that. The phone has to go in round 2, while it is a 6.
 16|Eye Contact goes in deep talk in round 1 and grows 2 a round. Double it, let Get Real add one more, and it is a 19 by the time you throw it at the phone. Everything else just clears the small stuff around it.
-17|Position again. Love Triangle goes between the Mixed Signals and the Icebreaker and adds up both. Watch out for the Mixed Signals: in deep talk they take 1 from every neighbor each round.
-18|Drag Loaded Question past everybody first, then drag a card past IT. It blows up while your side is still empty.
+17|Low Blow first, while all three are neighbors. Then build the seat for Love Triangle: Mixed Signals with a plus 2 on one side, the Icebreaker on the other, 8 + 2. It gets a point from its neighbor and is thrown as a 3.
+18|Everything has to end up at 5 or less for one Dad Joke. Drag the 13 past both of them, drag Loaded Question past them again, then sweep the big one. The Cheesy Line is a decoy.
 19|Move Old Grudge away from the dog, so Dad Joke can hit it. Then the twist: Inside Joke goes on the Compliment, not on The Long Game. Old Grudge always shoots your strongest card, so the fat Compliment takes the bullet.
 20|Build in deep talk, away from the silence. Overshare goes first, while nobody sits next to it. Childhood Story sits between two cards. The Compliment goes to small talk to die, because Gossip gets +2 for that.
-21|The simple one: only walls can be picked until the walls are gone, and only the two 5s are big enough for them. The 3 is for the Weather.
+21|The ex in deep talk is not behind a wall, and it is the strongest. So the Grudge and the big Honest take care of it first. After that the Grudge has grown and hits the walls as well. The small Honest finishes the last one.
 22|Aim Old Grudge. It always shoots the strongest card, so decide who that is: Callback on My Ex boosts the others and pulls its fire. Double the Grudge, pass in round 5, and kill one ex last so the other gets boosted to exactly what the Grudge hits for.
-23|Take Follow-Up out early with Speaking Of (it becomes a 6). Use it to finish My Ex, then throw it. Needs Attention has eaten its way back up to exactly 6 by then.
-24|Dad Joke pops the baggage, and the baggage takes My Ex along. Name Drop comes before Follow-Up, so Follow-Up counts two cards.
+23|Speaking Of has to wait. In round 3 it finds the 2, not the Follow-Up, because that one is in your hand already. Everything is worn down to a last point, and Get Real pops the baggage, which takes the other two.
+24|Drag Loaded Question past the others, so that they are weak enough for the Dad Joke. The baggage goes along and finishes the big ex. Name Drop comes last, for the ex in deep talk, which Follow-Up left at 2.
 25|Leave Little Crush alone for two rounds: 5, 10, 20. Funny Story brings the first Punchline a round early to throw it. Then throw Funny Story too. Closing Argument last.
-26|Closing Argument is a 1 now and a 4 later, so hold it to the very end. Until then, clear small talk by popping the baggage. Warm-Up is a decoy, it never gets played.
-27|Kill the small one first, before the others feed it. The deep one grows to exactly 5, which is what your argument is.
+26|Warm-Up feeds your whole hand every round, so play the cards in the order they need it: the Dad Joke is a 7 by round 4, and Closing Argument a 10 in round 5. Therapy Speak counts double on the baggage.
+27|Kill the small one first, or they feed each other. Little Crush has nothing to hit, it is only there so that both Follow-Ups count one card more.
 28|White Lie doubles with EVERY card you play. Keep it burning with both Hold That Thoughts and play one card each round: 1, 2, 4, 8, and Cut to the Chase itself makes it 16 as it sets it off. The phone is left for Closing Argument.
-29|Put the two Childhood Stories next to each other and a Compliment on both ends. Everybody has a neighbor to boost. All in deep talk, where the silence can't reach.
-30|A Sweeping Statement needs somebody to push past. Do the card with two neighbors first, then the one with one. The 1 left over is for Follow-Up.
+29|Grow a flower and throw it. The Compliment goes on the Childhood Story, and the Story feeds the Compliment twice: a 5, exactly the phone. Everything grows in deep talk, away from the silence. Low Blow for the other two can wait.
+30|Sweep the first card past two, then the second past one. The small Sweeping goes first, where the bonus is bigger. Honest before Follow-Up, so Follow-Up counts two.
 31|Let The Bill work for you: it kills your own Hot Take, and Hot Take explodes in their face. Afterthought pulls Punchline up from the bottom of the pile. Keep putting down cards for The Bill to chew on.
 32|The two Bills hit your strongest card, so let them kill Hot Take for you. Callback it first in round 1, so it goes off twice.
-33|Move the Weather in WITH the dogs. Cheesy Line hurts everybody except Sweet cards, and dogs are Sweet, so the dogs get boosted by the thing that kills the rest.
+33|Get the phone out from between the dogs, so that everything bad is in deep talk. Both Cheesy Lines go there. The small one first, while Keeping Score is watching: two hurt cards are the 2 that are missing on the Weather.
 34|Engine building. Little Crush sits right next to a Childhood Story, so it grows a bit before it doubles, every round. Chemistry gives it +4. In Sync comes last, right next to Little Crush, and copies its whole last jump of 33. Save the Date is timed for the same round.
-35|Seat everybody right: Chemistry goes between Save the Date and In Sync, so both Sweet cards get +4. When Save the Date goes off, In Sync echoes it. Love Triangle sits down between the two fattest cards and hits for 22.
-36|Backhanded Compliment is a minus 2 in deep talk, so use it on the phone right now. In round 2 it would be a 4. Get Real can wait for the 1 in small talk.
+35|The Bill always hits your strongest, so In Sync is there to be hit. Chemistry sits between it and the Story. Keep It Light gives all three of them one more, and In Sync goes along with every boost. Then Love Triangle sits down between the two fat ones and hits for 18.
+36|The phone is a 2 only now, so Backhanded Compliment goes first. Keeping Score wants to see somebody get hurt, and the Humblebrag in deep talk does that every round. Get Real is a decoy, it would help the Weather.
 37|Inside Joke on White Lie doubles the CARD (4 to 8), and the tally doubles on its own. So White Lie hits twice: once when its time is up, once when you throw it. The dog is safe in deep talk, so both Cheesy Lines go on the phone.
 38|Read the topics. Cheesy Line boosts the dog, Therapy Speak counts double on Walls Up. White Lie in deep talk is both a time bomb and the 6 that Love Triangle borrows. Pet Peeve is a decoy.
-39|Pop the baggage, it kills one card and hurts the other. Compliment your Follow-Up to 5 and throw it.
+39|The first Compliment has to go to one of THEM, so make it the baggage, their strongest: that is an 8. Chemistry next to the Compliment is a plus 4 because it is Sweet, so that one is an 8 as well. Throw it, and the explosion takes both Weathers.
 40|Old Grudge shoots your strongest card, so always have something for it to shoot. The Honest Opinions are bodyguards: the last Slow Burn only survives because one of them is standing next to it. Pass in round 3.
-41|Pull the small Dad Joke early, so the big one is drawn in time. Small one first, big one second. Funny Story stays on the table, so Follow-Up hits for 2.
-42|Take out the one in deep talk first, before it gets fed. After that both Dad Jokes go on small talk, and Needs Attention is at exactly 3 for the second.
+41|One Funny Story is only there to bring a Dad Joke early. Both Dad Jokes go before Follow-Up, the small one first. Then Follow-Up counts two and is thrown as a 7. The second Funny Story is never played.
+42|Love Triangle hits for whoever sits next to it, and that is the 4 you just put down. After that both Dad Jokes go on small talk, and their Eye Contact shrinks away by itself.
 43|Keep It Light only looks friendly: it pops the phone in deep talk for you. Callback aims Loaded Question at your own spent Slow Burn, so that it dies one round later and counts for Closing Argument.
-44|One explosion too many for your Story. So move the last Loaded Question to deep talk, opposite an empty row, and let it blow up there. Compliment the Story before you start.
-45|Compliment the Story before you touch anything: 7 survives two explosions, 5 doesn't. It also gives Follow-Up the third card it needs.
+44|Low Blow and Honest first, but don't pop anything yet. Then the smallest Dad Joke sets them all off. One bag survives with 2, and in small talk My Two Cents is only 1. So move it to deep talk.
+45|Compliment the BOMB: it has to survive the first stampede, because two explosions in one round are too much for your cards. Then you drag it past the elephant and the elephant sets it off. The Story lives.
 46|Cheat Sheet takes Inside Joke, the bottom card. The Long Game goes first and Slow Burn a round later, so both go off in the same round.
 47|A race between two fuses. Hold That Thought on theirs, then Cut to the Chase on yours, and theirs dies with a round left on the clock. The phone is for Follow-Up.
-48|Take Gossip with the Cheat Sheet and never play it. It is only blocking the two cards you need. Agree to Disagree then comes in round 2 and Dad Joke in round 3.
+48|Take the Gossip with the Cheat Sheet and never play it, it only blocks the pile. Then Keeping Score has to come one round before Follow-Up: the baggage takes its hit, the Weather takes the explosion, and those are the two points.
 49|Kill Little Crush right now, before it doubles. Receipts pulls an argument early, and later it is ammo itself: doubled to 8, thrown at the 8.
-50|Receipts pulls Agree to Disagree a round early. With two cards dead, Closing Argument is exactly the 6 you need for the ex. The card called Keeping Score is a decoy, and so is Excuse Me.
-51|Put Childhood Story down first, so it works for all three rounds. Save the Date next to it a round later goes off exactly at the end. All in deep talk, where the silence can't reach.
+50|Receipts gets Agree to Disagree while the phone is small. Humblebrag in deep talk bites the ex three times, and Closing Argument is a 6 with two dead cards. Your own Keeping Score and Excuse Me are decoys.
+51|All in deep talk, away from the silence. Agree to Disagree has to stop Cold Feet in round 2, before it goes off. The Compliment goes on Save the Date in the last round and still counts.
 52|Get the Wingman away from its friends, it softens every hit next to it. Change of Subject sends it to deep talk, and Old Grudge finishes it in the very last round. Until then the Grudge keeps the phone down.
 53|Move the big Weather into the stampede. Every elephant has to walk past one more card every round, so everybody takes more damage, including the elephants.
-54|Send the elephant to the wrong end of the row. It walks right back and tramples everybody a second time. Use the second Excuse Me on the pair, so the bigger one gets hit.
+54|The elephant does nearly everything, you only set the others up for it. Drag the seven to the front past two cards, then the next one. Little Crush in round 3 is only a body, so that Follow-Up counts two.
 55|Backhanded Compliment only hurts in deep talk and Low Blow only in small talk. So hit the silence first, THEN move it over, and let Low Blow catch all three in one row. Little Crush does the phone.
-56|Agree to Disagree on the wall also hits the phone behind it. Follow-Up pops what is left of the wall, so you can finally pick the phone, and now it is exactly 5. The deep wall waits for the 4.
-57|Walls keep you from picking the OTHERS. The wall itself can be dragged, so drag it over the Weather.
-58|Butterflies in deep talk next to the Humblebrag: it is there to feed it. Kill only one card before they go off, every death costs you a point. The fat Humblebrag gets thrown.
-59|Eye Contact is just a body here. Honest on the phone in round 2, and the ex must be the last one, so it has nobody left to boost.
-60|Don't kill the baggage, only chip it. Then the Dad Joke pops it, and hit plus explosion takes the Weather too.
+56|The Grudge hits every round and always the strongest, so the walls and the phone come down together. Break the small talk wall in round 4, not earlier. The last Follow-Up makes room so that the Grudge can take the deep wall.
+57|Slow Burn in round 2 so it goes off in round 3 and takes the wall with it. Until then you work on deep talk. The phone is out in the open for the last round, and Honest Opinion is a 6. Excuse Me is a decoy.
+58|Cold Feet loses 2 for every boost, and their own phone boosts itself. Humblebrag in deep talk works the whole time and survives the little that is left. Butterflies never do anything, they are ammo for the phone. The dead ones make Closing Argument a 3.
+59|The phone goes now, while it is a 1. Eye Contact in SMALL talk kills itself, and that is what you want: two dead cards make Closing Argument the 5 for the Weather. The Callback is a decoy, it would only make them stronger.
+60|Two Humblebrags. Theirs sits in small talk and grows, yours goes in deep talk and takes that right back every round. Pet Peeve is worth 4 because it is a Dull card, and Name Drop pops the baggage at the very end.
 61|Humblebrag stays in small talk, where it grows. Plus 2 first, double after, then throw a 21. The ex goes to deep talk early, so its boost has nobody to land on.
-62|The Big Question in deep talk, for 2 on both. Honest pops the baggage, and the explosion plus one death make Closing Argument exactly the 6 you need.
-63|Both in the deep row. My Two Cents on the baggage first, for 2: then the Dad Joke pops it and the explosion takes care of the phone.
-64|Get everything small before you start growing. Get Real and Low Blow squash their Little Crush right after it doubled, then your own Little Crush takes the phone with 20.
-65|Sweep the phone first, past one card, then Dad Joke hits all four. That leaves a 1 for Follow-Up and a 4, which is what Closing Argument is worth by then.
-66|Low Blow gets the lonely 2 in small talk. In deep talk it would only make them stronger. The Dad Joke doesn't care about walls.
+62|Closing Argument goes FIRST, on the phone, before it grows out of reach. Then the baggage in two bites. Keeping Score is there for The Big Question, which hurts two cards at once and breaks the wall.
+63|Don't let the phone run away: the Grudge hits it every round because it is the strongest. The Dad Joke is for 1 on all three. The Grudge then takes the baggage, and that takes the Weather.
+64|Low Blow in deep talk is a plus 1 for your own Grudge. Put the phone in with the two crows, so the Dad Joke hits all three. The Grudge jumps from one to the next, always the strongest. Closing Argument on the phone comes last, and the Grudge ends the last crow in the same round.
+65|Follow-Up is for 1 on the phone, that is exactly what the Dad Joke needs a round later. Sweep the bigger Weather next to the small one, so that Agree to Disagree for 1 gets both. Closing Argument has four dead cards by then.
+66|Low Blow in small talk, then move the Weather over to the others, and one Dad Joke gets all of them. The Sweeping Statement passes nobody, and a 2 is enough. Follow-Up is a decoy.
 67|Save the Date feeds the Humblebrag, and Keep It Light gives both one more because they sit in small talk, while everything of theirs in deep talk loses one. Same card, good for you twice.
-68|Cheat Sheet for the bottom card: Long Rant now means three rounds of ticking. It wears down the silence and the Weather, and Closing Argument only has to do 4.
-69|Use Follow-Up, then throw it, a 5. The ex must die last, and in deep talk Backhanded Compliment is exactly minus 2.
+68|Closing Argument goes FIRST, on the phone, before it grows. Then the wall in deep talk in two bites: My Two Cents is a 2 there, and Honest for 1 does the rest. The Weather is for Agree to Disagree and a Follow-Up for 2.
+69|Follow-Up only hits for 1, it is there to be thrown. A Backhanded Compliment on your own card in small talk is a plus 2, so it goes at the phone as a 6. The Cheesy Line gets deep talk, nobody there is Sweet.
 70|Double Eye Contact early and throw it at the crush. Agree to Disagree leaves a 1, and the last trick is to move that 1 into small talk, where Get Real takes it away. In deep talk it would have grown.
-71|Two fuses, one Cut to the Chase, 8 damage to everybody. Loaded Question is left at 2 and Follow-Up counts three cards. It explodes, but you are done by then.
-72|Set off the bomb first, when you have only one card to lose. Sweep the phone past the Weather, the +1 for passing is exactly what is missing.
+71|Two fuses, one Cut to the Chase, 8 to everybody. Follow-Up counts three cards. Everything is left at 1, and Get Real cleans up both sides of the table, but theirs is empty first.
+72|The Sweeping Statement passes nobody and still does 3. Humblebrag comes one round before Follow-Up and takes Loaded Question down by 1 twice. It blows up last, and you are done.
 73|Fetch the Dad Joke before the phones grow. White Lie comes late, with two more cards after it, so it goes off for 4 in the last round. Humblebrag in deep talk pinches the Weather twice.
-74|Funny Story pulls the Dad Joke only to get rid of it: now Agree to Disagree comes a round earlier. The Dad Joke is never played, and Funny Story itself, a 4, gets thrown.
-75|Speaking Of makes Honest Opinion a 4. Hit the wall in the middle with Agree to Disagree and you get both neighbors too. The phone is left at 3.
+74|Funny Story is only there to clear the Dad Joke out of the pile, so Agree to Disagree comes early. Chemistry next to Follow-Up is a plus 4, and then it is thrown for exactly 8.
+75|Speaking Of right away, for a Honest Opinion of 4. Slow Burn in round 2 and Agree to Disagree on the wall in round 3 hit in the same round. The phone is left at exactly 4. Follow-Up is never needed.
 76|Old Grudge gets the plus 2 in round 2 and keeps slapping Little Crush down every time it doubles. Slow Burn goes off once and is thrown right after, a 4 thanks to Keep It Light.
-77|The boosted Honest Opinion (4) plus a Follow-Up for 2 is exactly the Weather in deep talk. Dad Joke takes care of small talk and ignores the wall.
-78|Agree to Disagree goes on the baggage in the middle: 4 to everybody plus the explosion. Name Drop before Follow-Up, so there are two cards to count.
+77|Speaking Of gets a Honest Opinion of 6 for the Weather. The Dad Joke doesn't care about the wall. Then the last bit of the baggage: it takes 2 off the phone, and with three dead cards Closing Argument is exactly the 4 that is left.
+78|Pop Loaded Question first, while you have only one card to lose. Agree to Disagree goes in the middle, so the baggage dies and hits the other two again. Pet Peeve is worth 4 on the phone.
 79|Therapy Speak is double on walls. Their Eye Contact grows in deep talk and SHRINKS in small talk, so drag it out of there. Old Grudge has been wearing it down all along.
-80|Receipts gets you Therapy Speak, which counts double on the wall (8). Then don't kill the last two one by one: Honest and Follow-Up together pop the baggage, and that takes the Weather.
-81|Two in small talk, one in deep talk. My Two Cents does 2 in deep talk, Low Blow does 2 in small talk and hits the neighbor as well. Swap them and you are one short.
+80|Their Eye Contact loses 1 every round by itself, so leave it for last. Therapy Speak is double on the wall. Then pop the baggage, Honest takes the last 1, and Follow-Up counts three.
+81|Everything in small talk loses a point every round, and Low Blow breaks the wall there. Slow Burn in round 3 is just in time. Follow-Up takes the Weather in deep talk before that, and counts two cards.
 82|Slap Little Crush every round or it runs away. The explosion of Loaded Question knocks The Long Game down to 7, and 7 is exactly what Little Crush has left.
-83|Get Real first, so the Dad Joke kills two of them and the last one is left with 1. The Weather in deep talk got a point stronger from it, but it is exactly a thrown Follow-Up.
-84|Dad Joke on the deep row while the phone is small, then Follow-Up for the last 1 there. Get Real is for the 1 in small talk.
+83|The Grudge switches targets as you go. Keep the phone small with a thrown Follow-Up so Get Real can kill it, and leave deep talk for the Dad Joke at the end. In deep talk Get Real gives them a point, and 2 is still enough.
+84|The elephant tramples its own friends. Agree to Disagree goes on the elephant and hits the phone too. Therapy Speak is double on the elephant, because it is Personal, and that is its whole 8. Get Real is a decoy.
 85|Cut the fuse right away, that kills the Grudge while it is small. Keeping Score comes late and sees Get Real hurt exactly two cards, which is what the Weather has left.
-86|Use up your Slow Burn before Cold Feet goes off, then it can only kill an empty shell. Honest Opinion before Follow-Up, because Follow-Up needs somebody to count.
-87|Hit the phone first, it is the only one that grows. Then Dad Joke leaves a single 1 for Follow-Up.
+86|Slow Burn has to be on the table before Cold Feet goes off, and their own phone makes Cold Feet weaker every round. Everything is worn down to a last point then, and Get Real sweeps the whole table, yours too.
+87|The phone grows by 2 and Humblebrag in deep talk takes 1 back. Follow-Up also goes in deep talk, for 2. When the Dad Joke comes, the phone is at exactly 6. Get Real is never played.
 88|Slow Burn takes Little Crush before it grows. After that your own cards are supposed to die: Mixed Signals kills The Big Question, Keep It Light kills Mixed Signals, and Closing Argument counts them.
-89|Low Blow on Loaded Question also hits the phone and the Weather next to it. Keep It Light goes last, for the 1 in deep talk: earlier it would boost everything else.
-90|Keep It Light takes 1 off everything in deep talk, so the Weather dies and the phone is at exactly 4 next round, for your Honest Opinion. Loaded Question got bigger, but Follow-Up counts two cards.
+89|Low Blow on Loaded Question in round 1 gets its neighbor too, before you have anything on the table. Two dead cards make Closing Argument the 8 for the phone. Mixed Signals are only there so that Follow-Up counts two. Keep It Light takes the last 1 in deep talk.
+90|Keep It Light for deep talk, and it feeds your Grudge too. Honest goes on the phone at exactly 3. In the last round Follow-Up only takes the small one, the Grudge finishes Loaded Question.
 91|Old Grudge does the steady work and Little Crush saves up for the phone. Throw it at 24: the Wingman next to the phone takes one off, and 23 is still enough. Closing Argument ends the Wingman itself.
-92|Save the dog by boosting it. Cheesy Line hurts the wall and boosts the dog to 3, so the dog survives the Agree to Disagree that finishes the wall right next to it.
-93|Dad Joke on the row with only ONE card, it is exactly 4. Agree to Disagree on the wall also takes 2 off the Weather, which leaves the 3 for Honest Opinion.
+92|The wall protects the dog from being picked, and nothing protects it from the Grudge except being small. The Cheesy Line boosts it by 1, so it survives the Dad Joke. Therapy Speak is double on the wall. The Grudge does all of the rest.
+93|Mixed Signals in deep talk pinches the Weather next to it every round. So get the lonely one in small talk down first, with everything small you have. After three rounds the whole deep row is at 4 or less, for the Dad Joke. Overshare is a decoy.
 94|Plus 1 at the right moment: Low Blow is a BOOST in deep talk, so use it on your own Little Crush just before it doubles. Backhanded Compliment does the same for the Grudge in small talk.
-95|You never play what Receipts pulls. You pull it so that Dad Joke and Punchline come a round earlier. Then throw the Follow-Up.
-96|Humblebrag in deep talk takes 1 off their strongest every round, and together with Get Real that is exactly what the Dad Joke leaves. In small talk it would only admire itself.
+95|Receipts only pulls an argument to get it out of the way. The Dad Joke at 6 in round 2 kills two, and the ex feeds the last phone. After that it is Honest, Follow-Up for 3, and Follow-Up thrown.
+96|Humblebrag in deep talk eats half of what the phone grows. Slow Burn in round 2 goes off in the same round as Get Real, 5 off all three. The phone and the ex are both low enough for the Dad Joke then.
 97|Nothing to do in round 2, so let Eye Contact grow until Inside Joke comes. Low Blow would be a boost in deep talk, but you need it in small talk, on the phone and the Weather.
-98|Drag the 7 from the right end over all the others and then don't touch it again until the end: Closing Argument is worth exactly 7 by then.
-99|The wall has to go before you can touch Loaded Question, and Loaded Question has to go last, because it blows up your cards.
+98|Everybody a point smaller first with Get Real. Then the phone runs: swept to the right for 8, and squeezed all the way back to the left past four cards, for 4 each. Closing Argument has four dead cards by then, and the phone is an 8.
+99|Slow Burn is laid first and breaks the wall a round later, and Needs Attention feeds on both deaths to exactly 4. That is what Honest is. Loaded Question goes last, it blows up your side.
 100|Backhanded Compliment kills their Little Crush in deep talk while it is still a 2. After that you have time: Compliment and Get Real both go into Eye Contact, and it gets thrown as a 12.
-101|Name Drop is used, boosted and thrown, all on the Weather. Then My Two Cents pops the baggage in the middle for just 1, and that takes the ex and the Weather with it.
-102|The Big Question asks for 2 in deep talk. Then Low Blow HELPS them by 1, on purpose: the baggage has to be the strongest one so that Name Drop pops it and it takes both neighbors along.
+101|The Backhanded Compliment is a plus 2 for your own Grudge, right in round 2. Name Drop is played and then thrown. The baggage goes last: it takes the ex, the ex feeds the big Weather once more, and the Grudge is a 10 by then.
+102|Name Drop hits their Eye Contact, because that is the strongest. Drag Loaded Question to the end of the row. The Big Question in DEEP talk is a 2, it pops the baggage and that finishes the row. Low Blow is for the last 2.
 103|Slow Burn is a 2 opposite a silence, it would be dead before it goes off. Inside Joke is there to keep it ALIVE, nothing more. Closing Argument is an 8 at the end.
-104|The silence, the Weather and your own Mixed Signals all have 1 left: Get Real kills three at once, and Closing Argument counts them all.
-105|Honest on the phone in round 1. My Two Cents ends the silence for 1. The last Weather is in deep talk, and Keep It Light is a minus 1 there.
+104|White Lie next to Mixed Signals gets a point back every round, so the silence can't kill it. Two cards after it make the tally 4. Closing Argument is a 6 with three dead cards. Gossip is a decoy.
+105|Keep It Light first, in deep talk that is a minus 1 for three cards, and the Dad Joke is a 4. Then Hot Take: you want it to die. The silence kills it for you, and it blows up in the silence's face.
 106|Butterflies give 5 to the Humblebrag, but only if nobody dies before they go off, so the Dad Joke may hurt but not kill. Get Real then pops the baggage, and that softens the phone.
-107|Take the Dad Joke with the Cheat Sheet and never use it. It is only in the way of the two good cards. The elephant wears down the phone by itself.
-108|You have a Cheesy Line and a dog in the wrong row. So move the Weather AWAY from the dog and hit it over there. Chip it by 1 first, so 5 is enough.
+107|Fetch Well, Actually right away, the pile is slow. The elephant and the phone are alone, so the elephant hits it every round. Keep your bigger cards: Closing Argument is for the elephant, a 6 plus the two dead ones. Keep It Light is a decoy.
+108|Bring the Weather in deep talk over to the other row, away from the dog. Before that you only keep the phone small. The Cheesy Line then hits all three. It would have boosted the dog.
 109|Old Grudge works alone. Little Crush sits in deep talk next to it, so Get Real makes both of them bigger, and one point before a doubling is worth two after it.
-110|Receipts pulls an argument you won't use, so the Dad Joke comes a round earlier. It pops one bag and the phone goes along. Name Drop before Follow-Up, for three cards to count.
-111|The best looking card, Name Drop 5, is the one you take and never play. It only blocks Honest Opinion. Then pop the baggage and it takes the Weather.
+110|Receipts for the timing. Use the little 1 on the phone, so that Agree to Disagree plus the explosion are exactly enough for it. Two dead cards then make Closing Argument a 3 for the last bag. Name Drop stays in your hand.
+111|Take Name Drop with the Cheat Sheet, before the Gossip gets in the way. The phone has to go in round 2, when it is a 4. Then pop the baggage, and it takes the last two points of the Weather.
 112|The Bill always hits your strongest, so Receipts is there to be hit. White Lie next to Mixed Signals in small talk survives because it gets a plus 1 every round. It goes off for 4 on all three.
-113|The Bill never gets to hit you, because you never put anything on the table. Three hits on everybody and it is left with exactly 6, and so is Closing Argument.
-114|My Two Cents is only 1 in small talk, but on the phone in round 1 it makes it small enough for Agree to Disagree on the one in the middle. The other one cleans up.
+113|Three hits on all of them, and in the right order: Low Blow, The Big Question, then Agree to Disagree while the phone is exactly 6. The Bill kills your question, and that dead card counts for Closing Argument.
+114|The elephant walks over all three every round. My Two Cents go on the two big Weathers, not on the phone. In round 3 Agree to Disagree on the elephant leaves it at 5, for your argument. Therapy Speak is a decoy.
 115|Eye Contact right away, and leave it alone for five rounds. They feed on deaths, so both have to go in the same round: move the phone next to them, and one Agree to Disagree for 1 hits all three.
-116|Keep Speaking Of for round 3. The Actually is for Needs Attention, right now. Therapy Speak gets the phone at exactly 5, and then you fetch Honest Opinion as a 6 for the 6.
-117|Chip Needs Attention by 1, so the Dad Joke kills it and Loaded Question at the same time and nobody is left to grow.
+116|Follow-Up only takes 1 off the phone, and that is what Therapy Speak needs. Speaking Of has to wait until the Dad Joke is out and Honest is next, it makes it an 8. Needs Attention gets one bite and is exactly the 6 of your argument.
+117|Get the big Weather to the front and past the other two, so that all four are at 4 or less. Loaded Question goes with the others, and then it does not matter whom it hits.
 118|Their Humblebrag grows in small talk and bites in deep talk. Move it anyway: Keep It Light and Closing Argument can only finish it there. Use the Dad Joke for 1 on the Wingman, Keep It Light does the rest.
-119|Low Blow breaks the wall and hurts the phone behind it. Then move the baggage next to the Weather and pop it with My Two Cents.
-120|Chip the baggage first, so that Low Blow doesn't just hurt it but pops it. Everybody takes 2 and then 2 more, and Name Drop gets the last 1.
+119|Low Blow on the wall opens the row. Honest on the phone right after, when it is a 5. Mixed Signals only helps them in small talk, so move it to deep talk: it kills the baggage there, and the baggage kills it.
+120|White Lie has to survive two bites from the Humblebrag, so nothing else goes next to it before Name Drop. The Name Drop hits the Humblebrag and sets the tally to 4. The explosion takes the phone. My Two Cents is a 2 in deep talk.
 121|Sweeping Statement and Slow Burn get the phone together in round 2. Humblebrag pinches Loaded Question every round, and you need all of it: Get Real makes it one stronger, and the last point falls in the last second.
-122|Everything ends up in deep talk, where The Big Question is worth 2. So kill the phone, move both of the others over, and ask.
-123|The 3 before the 4. With the small Dad Joke first only one card dies and Needs Attention gets one bite. The other way around it gets two and survives.
+122|Low Blow in deep talk is a plus 1, so use it on your own Grudge. Then move BOTH the phone and the Weather to deep talk, one after the other. The Big Question is a 2 there and ends them both, and the Grudge has a free shot at Loaded Question.
+123|Your Follow-Up goes to DEEP talk, away from Cold Feet. Hot Take goes in small talk to die there: Cold Feet shoots it, and it takes 3 off all four of them. The small Dad Joke goes before the big one.
 124|One plus 1 for Little Crush in deep talk, just before the doubling: 12 becomes 13 becomes 26. That is why you pass and wait for Get Real. The Slow Burn comes later, or the silence eats it.
 125|Receipts is only there to take one card out of the queue, then it dies. Every round from there is a hit on the silence, and the last 2 hits both of them.
-126|Eye Contact in deep talk grows by 2 a round, so play it now and throw it in round 3. Dad Joke takes the small row in between.
+126|Move the baggage in with the two phones, and pop it with the Dad Joke: 5 plus 2 is exactly what they have by then. Eye Contact grows in deep talk the whole time, a 7 for the Weather. The decoy is Cut to the Chase.
 127|Cold Feet disarms itself, everything around it keeps getting boosted. All of them are in small talk, so everything that hits a whole row or a neighborhood counts three times. My Two Cents is never needed.
-128|Two Icebreakers in deep talk, for 1 each, are exactly Cold Feet's last 2. Honest first, on the phone, and the Dad Joke in between.
-129|You have nobody to compliment, so you have to compliment one of THEM. Pick the one the Dad Joke kills anyway. Then two cards are on your side and Follow-Up hits for 2.
+128|Icebreaker goes in DEEP talk, where it takes 1 off and Cold Feet can't reach it. Cold Feet loses 2 every round to their own phone. Get Real leaves the phone at 5 and Cold Feet at 2, and both of your last cards are exactly that.
+129|You have to compliment one of them, so pick the smallest. The Dad Joke kills it anyway. Everything of yours goes in deep talk, so that Follow-Up counts three, and 3 is what the Dad Joke leaves of the big Weather.
 130|White Lie doubles with every card you play. Cut to the Chase doubles it once more and sets it off at 4 in round 3. The elephant tramples the others on its own.
-131|The silence would eat the Slow Burn, so cut its fuse: silence gone. Keep It Light breaks a wall that has only 1 in deep talk, and My Two Cents does 2 behind it.
-132|Agree to Disagree on the wall hits the phone behind it too. That leaves exactly 3 for Honest Opinion. The 1 goes first because that is all your 1 can do.
+131|There are three hits on the silence and Keeping Score sees them. Keep It Light makes it stronger first, that is the price for the wall and the Weather. Everything of yours goes in deep talk where the silence can't reach. Cut to the Chase is a decoy.
+132|One point on the wall first, so Agree to Disagree breaks it for exactly 5. Humblebrag in deep talk holds the phone down, and when the phone is gone it takes the Weather in the last second.
 133|Old Grudge gets doubled in round 3. Split the two big ones over two rows: Keep It Light would help the Weather in small talk, in deep talk it takes one off.
-134|Receipts for the timing again, the argument is never played. Blow up Loaded Question while both of your cards are 5s, so they survive it.
-135|The Big Question in SMALL talk, only for 1, because that kills the phone before it grows. Get Real finishes Loaded Question.
+134|Receipts pulls Low Blow, which hits all three from the middle while they are together. After that it is only counting: the Dad Joke, Honest on Loaded Question, and Agree to Disagree for the last 2 of both. Name Drop is a decoy.
+135|Everything is set up for one explosion: Loaded Question hurts all four of your cards, and Keeping Score counts them. That makes a 4 for the Weather. So Follow-Up comes last, and the Compliment keeps The Big Question alive.
 136|Keep It Light and Get Real cancel out, so it matters what sits where when: Get Real first, while Keeping Score is watching, and Keep It Light late, to take one off the deep Loaded Question. Slow Burn does the row.
-137|Long Rant first, every round it ticks is worth three points. Then only the phone needs work. Closing Argument leaves the last 1s to the rant.
-138|The Dad Joke goes to small talk right away, while the phone is still a 3. Honest plus a Follow-Up for 2 is the 5 in deep talk.
+137|Long Rant first, it is worth a point off everybody every round. Honest Opinion goes in DEEP talk, where the silence can't make it smaller, because you throw it as a 5 later. Four dead cards make the 1 on Closing Argument a 5.
+138|Move the Weather in with the other two before the Dad Joke. Honest chips the phone right away, so it is at exactly 6. The last Weather keeps a 1 for Follow-Up.
 139|Cheat Sheet takes the top card away, so Closing Argument comes a round earlier, while the phone is still exactly a 5. You never play what you took. After that double Eye Contact and throw it.
-140|Funny Story gets the Dad Joke for deep talk, wall or not. Needs Attention grows to exactly 5, for Honest Opinion. Closing Argument gets the wall.
-141|Long Rant and The Big Question both go in deep talk, that is where everybody is. The question does 2 there and catches the phone in time.
+140|Funny Story is a 7, and it is there to be thrown at the wall. The Grudge keeps the phone and Needs Attention down in turns. The Dad Joke goes on deep talk in round 3. Three cards in the pile are never needed.
+141|All of them sit in one row, and Long Rant hits all of them every round. Drag the silence past the other three. The Big Question in deep talk is a 2, and that has to be the last one. Their Mixed Signals help you.
 142|Their Eye Contact in small talk loses 1 every round, all by itself. Move the wall OUT, then Low Blow reaches it and the phone. Therapy Speak is double on the wall. The phone is last, in two hits.
-143|The Big Question in deep talk breaks the wall and leaves the phone at exactly 4 for Honest. Loaded Question before the ex, or the ex makes it bigger.
-144|Drag the wall itself. Swept past Loaded Question it takes 6, and that is all it has.
+143|The Big Question in deep talk breaks the wall, then Closing Argument gets the phone at exactly 4. Loaded Question goes before the ex, or the ex would make it stronger. Chemistry is a decoy.
+144|Humblebrag in deep talk pinches the strongest every round, four times in all. The first two are for the wall, so that Honest gets it at exactly 6. Loaded Question comes last, and the pinch in the last second ends the Weather.
 145|White Lie, Dad Joke, then cut the fuse: that third card doubles it to exactly the 4 you need. The silence is worn down in deep talk, 2 from The Big Question and 1 from Keep It Light.
-146|Honest, then pop the little bag next to the phone, and the phone is at exactly 6. So is Closing Argument.
-147|One point on the phone first, so it is a 3 when Agree to Disagree comes. Follow-Up does its job and dies, that is fine.
+146|The phone gets everything. Honest takes the Weather away first. Slow Burn pops the baggage in the round when the phone is at its biggest, and Closing Argument has two dead cards. That is an 8, exactly.
+147|All of your cards go in deep talk, the silence can't reach them there. Overshare is a bad card and hurts your own Honest, but Follow-Up needs a third card on the table. Inside Joke would only be in the way.
 148|Butterflies next to Little Crush: 16 plus 5 is the 21 that kills the phone. Agree to Disagree hits all three for that, but must not kill any of them, or the Butterflies give less.
-149|Icebreaker is only 1 in deep talk, but it is what puts the phone in range of a Closing Argument without any bonus. Low Blow goes last and gets the ex and the Weather together.
-150|Agree to Disagree on the wall takes the Weather behind it down to 1. Follow-Up gets the 1, then you throw it.
+149|The phone is a 3 only in round 1. Icebreaker takes a point off the ex and is then thrown. Its own death and the phone make Closing Argument a 5. That leaves 2 and 2 for Low Blow.
+150|The Dad Joke is a 1, and it goes first, because the wall has to be at 6 when Agree to Disagree comes, and the Weather at 7. The Grudge gets the big ones in turns and has the last shot in deep talk.
 151|Two fuses for the same round: The Long Game in small talk in round 1, Slow Burn in deep talk in round 2. The Long Game is then thrown. The Slow Burn dies in the end, and that is the last dead card Closing Argument needs.
-152|Cheat Sheet for Long Rant at the bottom of the pile, so it can tick for three rounds. The rant does nearly everything, you only pick who gets the extra hit.
-153|Keep It Light first: it makes the small row stronger, but it gets the phone down to exactly 4 for Honest. The Dad Joke is big enough for the rest anyway.
+152|Cheat Sheet for Long Rant, the last card of the pile, so it can tick for four rounds. It takes a point off everybody each time. Follow-Up in round 4 counts three. The rant finishes the last two.
+153|Hot Take goes in deep talk and dies from your own Keep It Light, so it blows up there. The phone is then at exactly 4 for Honest, minus one round of growing. The Dad Joke takes the small row at the end. Name Drop is a decoy.
 154|Low Blow first, on all three. Closing Argument then has to go on Little Crush, bonus or not. Eye Contact takes the plus 1 from Get Real and does the phone, and the ex is left with exactly 1.
-155|Receipts looks like a helper but it is a 5 you can throw. Chip the ex to 5 with Follow-Up first.
-156|Low Blow for Loaded Question while you have nothing on the table that it could hit. My Two Cents is 2 on the deep wall, and then the Weather can be picked.
+155|Receipts only makes the Dad Joke come a round earlier. Both phones are at 6 and 7 then, and it is a 7. The ex is alone after that: Honest, a Follow-Up for 3, and the Follow-Up thrown for 4.
+156|White Lie doubles with every card you play after it, and you play two: that is a 4. Low Blow goes first, so that Loaded Question is at exactly that. The wall in deep talk has to go before the Weather can be picked.
 157|Mixed Signals next to Little Crush in small talk: a plus 1 before every doubling makes it 30 instead of 16. The wall moves next to the others so that one Low Blow kills it and hurts the Weather.
-158|Funny Story fetches the Dad Joke. It breaks the deep wall and leaves the phone behind it at exactly 5. Needs Attention eats two dead cards and grows to exactly 5 for Closing Argument.
-159|Honest twice on the phone: once played, once thrown. The Dad Joke takes the other row whenever, nothing grows there.
+158|Move Needs Attention in with the others, then the Dad Joke hits four. Funny Story gets it a round early. Agree to Disagree takes Eye Contact and hurts the phone, and three dead cards make Closing Argument an 8. Honest is a decoy.
+159|Honest hits the phone for 6, gets a plus 2 as your own card in small talk, and is thrown for 8. The Dad Joke for the small row can wait, nobody grows there.
 160|Save the Date next to Eye Contact, both in deep talk: plus 2 every round, plus 3 once. The ex is last and in deep talk, so Backhanded Compliment is exactly the 2 it needs.
-161|Two fuses, one Cut to the Chase, 8 damage. Both of your Slow Burns are big enough to survive the explosion, so Follow-Up counts three.
-162|Honest becomes a 6 with Speaking Of, exactly the Weather. Agree to Disagree on the wall gets the phone behind it.
+161|Two fuses, one Cut to the Chase. The elephant wears the Weather in deep talk down all alone, you only have to wait. Mixed Signals is a body, so that Follow-Up counts four, and that is the elephant.
+162|Slow Burn in round 2, then Agree to Disagree on the wall in round 3: both hit together, 7 for everybody. The phone is left with 6 and Speaking Of has made Honest a 7. Follow-Up and the Actually are decoys.
 163|Dad Joke, then Closing Argument on the phone before it recovers. The Weather goes to deep talk so Keep It Light takes one off instead of adding one, and the same card makes the Slow Burn a 4 to throw.
-164|Humblebrag in deep talk takes 1 off their strongest every round. Closing Argument goes early, on the phone, and the wall alone in deep talk is a job for My Two Cents.
-165|Honest takes the phone down to 1 right away, so the Dad Joke still catches it a round later. Get Real does both of the 1s in small talk.
+164|Closing Argument goes FIRST, on the phone, bonus or not. After that nothing of yours needs to hit hard: Humblebrag in deep talk and the Grudge hit the strongest every round. The Dad Joke comes last, and then all three fall in one go.
+165|Cold Feet will shoot, so let it hit Honest, which has done its job. The Cheesy Line gets the phone, there is nobody Sweet in deep talk. Drag the silence past the other two, then all three have 4.
 166|Old Grudge switches targets every round, so the phone and the big Weather come down together. Pass in round 2. Long Rant is worth more dead, thrown for 1, because Closing Argument counts it.
-167|The Big Question is only worth 1 in small talk but it hits all three. Get Real then kills the silence before your Long Rant comes, and your own dead question counts for Closing Argument.
-168|One chip on the phone so the Dad Joke gets it, then a fresh Honest in the last round. Play it earlier and the silence makes it too small.
+167|Lose your cards on purpose. The Big Question and Name Drop die from the silence, and with four dead cards Closing Argument is an 11, which is what the phone has. The Backhanded Compliment would make the phone stronger. Long Rant takes the last 1.
+168|Overshare hurts your own Honest, and that is fine, you only need bodies: Follow-Up counts three. The Dad Joke pops the baggage and the baggage gets the phone and the silence.
 169|The Dad Joke feeds the Gossip, and then the Gossip gets thrown. Low Blow is a plus 1 in deep talk, so it goes on your own Old Grudge. That makes the last hit fit.
-170|Follow-Up comes out of the pile as a 7. Pop the ex, which feeds Needs Attention, and it lands on exactly 7. Throw the Follow-Up.
-171|Agree to Disagree goes on the end of the row, so only ONE Weather dies and Needs Attention gets one bite. Then the Dad Joke is exactly enough.
+170|The Sweeping Statement passes nobody, but 2 off the phone is what the Dad Joke needs. Speaking Of waits until Follow-Up has left the pile. Then Honest does 3, and is thrown for 3, at the Wingman without friends.
+171|The elephant tramples the others every round. Compliment the WEATHER, not Needs Attention: if it dies early, Needs Attention gets a bite and is a point too strong for the Dad Joke. The Big Question is a decoy.
 172|Feed Closing Argument. Honest goes to deep talk on purpose, so the silence kills it: five dead, 5 + 5 = 10, and that is exactly what the silence has left.
-173|Two fuses, one Cut to the Chase. That leaves a 2 for Follow-Up. The weak Slow Burn is only there to go off.
-174|The Dad Joke goes to deep talk and ignores the wall. Honest is only a 1, and it leaves exactly 1. Then Follow-Up has two cards to count.
+173|Two fuses for 8, then one point from The Big Question, and Follow-Up counts four cards for the last 4 of Loaded Question. The big Slow Burn has to be the first one.
+174|Hot Take goes in deep talk with 1, right in front of the silence, which kills it. The explosion breaks the wall and the silence. Before that you have a free round for the Dad Joke. Then a 1 for Honest and a 2 for Follow-Up.
 175|Excuse Me past both of them, then the Dad Joke, then Closing Argument for exactly 2: their Little Crush has to die before it runs off. Yours gets plus 2 before it doubles and is a 24 in the end.
-176|Pull the argument for the timing. Then blow up Loaded Question, it takes Receipts and leaves you with Name Drop for the 2 in deep talk.
-177|Low Blow in small talk, then move what is left over to the others. Now one Dad Joke gets all of them.
+176|Receipts gets the argument out of the pile, and the argument keeps the phone small. Then the Dad Joke and Agree to Disagree wear down both at once. The explosion takes Receipts, so Name Drop has to come after it.
+177|Get everything into one row. Low Blow has to come while the Weather is still in small talk, and then it goes over. Squeeze it past the other two, and the Dad Joke is a 7. Cut to the Chase is a decoy.
 178|The phone dies in round 1. Move the wall out of deep talk, otherwise Get Real makes it stronger. The elephant is there to die from Get Real, one more for Closing Argument, and Humblebrag pinches the last Weather.
-179|The Weather stands alone in deep talk. Move it next to the ex, and Low Blow hits all three at once.
-180|Follow-Up kills the 1 and is then thrown at the phone, which is at exactly 5 by now.
+179|Honest breaks the wall and is thrown at the phone right away. Two dead cards make Closing Argument the 6 it needs. Then move the last Weather next to the ex, and Low Blow gets both.
+180|Follow-Up hits for 1 and is thrown for 6, that is the phone. Keeping Score comes before Honest: one hurt card is one point on the tally, and one point is all the last Weather has.

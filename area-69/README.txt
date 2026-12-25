@@ -46,6 +46,7 @@ DATES (work in progress, its own program for now)
   100%. The faces on the right pick who you see (18 to a page: the wheel, or the
   little balls above them, turns the page), the balls under them count the dates you have won with them. Until the app
   and the dates are one game you can click the hearts on the board to change the attraction and try any of the three.
+  The easy ones take 4 rounds, the medium ones 5 (a few 4), and taking the biggest hit every round never wins one of them.
   The hard ones take 6 or 7 rounds and are about time: countdowns, and numbers that grow or double every round, on both sides.
 
   The table has four rows, two of theirs and two of yours: deep talk and small talk. Small talk is opposite small talk,
@@ -98,6 +99,9 @@ DATES (work in progress, its own program for now)
   With obj\autotest_dates the build solves every date, fails any that doesn't have exactly one winning order of cards or that
   isn't easier than the one before it, any hard one with less than 6 rounds or 3 cards that grow or wait, and plays them all through with the mouse. Copies of a card with the same number count as
   the same card. Hardness is how rarely somebody who plays anything anywhere would win: 2 is one in 100, 4 one in 10000.
+  Nobody should win by just playing whatever does the most right now: src/dates/grow.h makes dates harder (a round and a card or
+  two more, sometimes one you never need) and throws away all that can be won like that. Put "75" and lines like "4 3.75 4.7" (date from
+  0, lowest and highest hardness) in obj\grow, build with obj\autotest_dates, then blender -b -P tools/grow.py writes them to puzzles.h.
   To find numbers for a new date, put it in puzzles.h with 0 for every number and -1 for their rows, and make a file obj\tune
   with "45 9" in it (seconds, then date numbers from 0): it writes what it finds to obj\tune.txt. Delete it afterwards.
 
