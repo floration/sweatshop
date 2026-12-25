@@ -1,7 +1,8 @@
 // Every card. {name, kind, topic, the text on it, {what it does, and a second thing}, whom it may be pointed at, wall?, clock}
 // An ability reads: when, what, to whom, by how much, the number if that is FLAT, and then the topics it hits twice, half, or
-// boosts instead. A clock reads: rounds until ZERO, the tally it starts with, what changes the tally, and by how much. The number
-// on a card itself is set by each puzzle. A new card is one name here, one line below and a sculpture in tools/props.py; if a text
+// boosts instead. A clock reads: rounds until ZERO, the tally it starts with, what changes the tally, and by how much.
+// MATH takes the number in small talk, then after the topics the one in deep talk, and true if the row of the one who gets it counts.
+// The number on a card itself is set by each puzzle. A new card is one name here, one line below and a sculpture in tools/props.py; if a text
 // is too long for its slab the self test complains.
 #pragma once
 enum { C_FOLLOW, C_STORY, C_COMPLIMENT, C_HOTTAKE, C_RANT, C_NAMEDROP, C_OVERSHARE, C_HONEST, C_WARMUP, C_GOSSIP,
@@ -10,7 +11,8 @@ enum { C_FOLLOW, C_STORY, C_COMPLIMENT, C_HOTTAKE, C_RANT, C_NAMEDROP, C_OVERSHA
        C_EXCUSE, C_ELEPHANT, C_SWEEPING, C_SLOWBURN, C_SAVEDATE, C_CUT, C_HOLD, C_SCORE, C_BUTTERFLIES, C_WHITELIE, C_COLDFEET,
        C_CHEMISTRY, C_INSYNC, C_WINGMAN, C_TRIANGLE, C_PEEVE, C_THERAPY, C_CHEESY,
        C_CRUSH, C_GRUDGE, C_INSIDE, C_LONGGAME,
-       C_SPEAKING, C_RECEIPTS, C_FUNNY, C_CHEAT, C_AFTER, C_COUNT };
+       C_SPEAKING, C_RECEIPTS, C_FUNNY, C_CHEAT, C_AFTER,
+       C_ICE, C_EYES, C_MIXED, C_BIGQ, C_HUMBLE, C_CENTS, C_LOWBLOW, C_LIGHT, C_REAL, C_BACKHAND, C_COUNT };
 static const Def CARD[C_COUNT] = {
   {"Follow-Up", TALK, SWEET, "Deploy: damage an enemy by the number of cards in this row.", {{DEPLOY, HIT, PICK, INROW}}},
   {"Childhood Story", TALK, PERSONAL, "Round end: boost the cards next to it by 1.", {{END, LIFT, NEXTTO, FLAT, 1}}},
@@ -73,4 +75,15 @@ static const Def CARD[C_COUNT] = {
   {"Funny Story", TALK, SWEET, "Deploy: pull the next joke out of the draw pile.", {{DEPLOY, PULL, NEXTJOKE}}},
   {"Cheat Sheet", JOKE, NONE, "Pull any card you like out of the draw pile.", {{DEPLOY, PULL, ANYPILE}}},
   {"Afterthought", TALK, PERSONAL, "Countdown 2: pull the last card out of the draw pile and boost it by 3.", {{ZERO, PULL, BOTTOM, FLAT, 3}}, FOE, false, {2}},
+  // plus and minus, and it depends on the row
+  {"Icebreaker", TALK, SWEET, "Deploy, any card: +2 if this is in small talk, -1 if this is in deep talk.", {{DEPLOY, MATH, PICK, FLAT, 2, NONE, NONE, NONE, -1}}, ANY},
+  {"Eye Contact", TALK, SWEET, "Round end, itself: -1 in small talk, +2 in deep talk.", {{END, MATH, SELF, FLAT, -1, NONE, NONE, NONE, 2}}},
+  {"Mixed Signals", TALK, HEATED, "Round end, the cards next to it: +1 in small talk, -1 in deep talk.", {{END, MATH, NEXTTO, FLAT, 1, NONE, NONE, NONE, -1}}},
+  {"The Big Question", TALK, PERSONAL, "Deploy, the whole opposite row: -1 in small talk, -2 in deep talk.", {{DEPLOY, MATH, FACING, FLAT, -1, NONE, NONE, NONE, -2}}},
+  {"Humblebrag", TALK, DULL, "Round end: +1 to itself in small talk, -1 to their strongest card in deep talk.", {{END, MATH, SELF, FLAT, 1}, {END, MATH, TOPFOE, FLAT, 0, NONE, NONE, NONE, -1}}},
+  {"My Two Cents", ARG, NONE, "Any card: -1 if it is in small talk, -2 if it is in deep talk.", {{DEPLOY, MATH, PICK, FLAT, -1, NONE, NONE, NONE, -2, true}}, ANY},
+  {"Low Blow", ARG, NONE, "Any card and those next to it: -2 in small talk, +1 in deep talk.", {{DEPLOY, MATH, PICKNEXT, FLAT, -2, NONE, NONE, NONE, 1, true}}, ANY},
+  {"Keep It Light", JOKE, NONE, "Every card on the table: +1 in small talk, -1 in deep talk.", {{DEPLOY, MATH, EVERYONE, FLAT, 1, NONE, NONE, NONE, -1, true}}},
+  {"Get Real", JOKE, NONE, "Every card on the table: -1 in small talk, +1 in deep talk.", {{DEPLOY, MATH, EVERYONE, FLAT, -1, NONE, NONE, NONE, 1, true}}},
+  {"Backhanded Compliment", JOKE, NONE, "Any card: +2 if it is in small talk, -2 if it is in deep talk.", {{DEPLOY, MATH, PICK, FLAT, 2, NONE, NONE, NONE, -2, true}}, ANY},
 };

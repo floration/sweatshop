@@ -38,6 +38,16 @@ static void labTests() {
     { Lab l({}, {{C_FUNNY, 1, 0}, {C_CHEAT, 1, 0}, {C_CHEAT, 1, 0}}, 9, pile); l.play(C_FUNNY, SY); l.play(C_CHEAT, -1, 0, 64); l.holds("Funny Story and Cheat Sheet", {{C_CHEAT, 1, 0}, {C_CUT, 1, 0}, {W, 5, 0}}); std::vector<int> o; l.r.picks(C_CHEAT, o); if (o.size() != 3) bad("Cheat Sheet offers cards that are gone"); }
     { Lab l({}, {{C_AFTER, 1, 0}}, 9, pile); l.play(C_AFTER, SY); l.end(); l.holds("Afterthought waits", {}); l.end(); l.holds("Afterthought", {{W, 8, 0}}); }
     { Lab l({}, {{C_CHEAT, 1, 0}, {C_CUT, 1, 0}}); std::vector<Move> mv; l.r.moves(mv, true); if (mv.size() != 1) bad("Cheat Sheet without a pile can still be played"); } }
+  const int DY = DEEP_Y;      // plus and minus: the row counts
+  { Lab l({{W, 5, ST}, {W, 5, SY}}, {{C_ICE, 1, 0}, {C_ICE, 1, 0}}); l.play(C_ICE, SY, 0, 2); l.is("Icebreaker in small talk", SY, "1 7"); l.play(C_ICE, DY, 0, 1); l.is("Icebreaker in deep talk", ST, "4"); }
+  { Lab l({{C_EYES, 3, SY}, {C_EYES, 3, DY}, {C_EYES, 1, ST}}, {}); l.end(); l.is("Eye Contact, small", SY, "2"); l.is("Eye Contact, deep", DY, "5"); l.is("Eye Contact dies of it", ST, ""); if (l.r.s.gone != 1) bad("Eye Contact must count as dead"); }
+  { Lab l({{W, 4, SY}, {C_MIXED, 2, SY}, {W, 4, SY}, {W, 9, SY}, {W, 1, DY}, {C_MIXED, 2, DY}, {W, 4, DY}}, {}); l.end(); l.is("Mixed Signals, small", SY, "5 2 5 9"); l.is("Mixed Signals, deep", DY, "2 3"); }
+  { Lab l({{W, 5, ST}, {C_WINGMAN, 5, ST}, {W, 5, DT}, {C_WINGMAN, 5, DT}}, {{C_BIGQ, 1, 0}, {C_BIGQ, 1, 0}}); l.play(C_BIGQ, SY); l.is("The Big Question, small, and Wingman", ST, "5 4"); l.play(C_BIGQ, DY); l.is("The Big Question, deep, and Wingman", DT, "4 3"); }
+  { Lab l({{C_HUMBLE, 2, SY}, {C_HUMBLE, 2, DY}, {W, 5, ST}, {W, 7, DT}}, {}); l.end(); l.is("Humblebrag, small", SY, "3"); l.is("Humblebrag, deep", DY, "2"); l.is("Humblebrag hits the strongest", DT, "6"); l.is("and only that", ST, "5"); }
+  { Lab l({{W, 5, ST}, {W, 5, DT}, {W, 9, DY}}, {{C_CENTS, 1, 0}, {C_CENTS, 1, 0}, {C_SCORE, 2, 0}}); l.play(C_SCORE, SY); l.play(C_CENTS, -1, 0, 1); l.play(C_CENTS, -1, 0, 2); l.is("My Two Cents, small", ST, "4"); l.is("My Two Cents, deep", DT, "3"); l.tally("a minus is damage", 42, 2); }
+  { Lab l({{W, 5, ST}, {W, 2, ST}, {W, 5, ST}, {W, 5, ST}, {W, 5, DT}, {C_COLDFEET, 5, DT}}, {{C_LOWBLOW, 1, 0}, {C_LOWBLOW, 1, 0}}); l.play(C_LOWBLOW, -1, 0, 2); l.is("Low Blow, small", ST, "3 3 5"); l.play(C_LOWBLOW, -1, 0, 5); l.is("Low Blow, deep", DT, "6 6"); l.tally("a plus is a boost", 6, 4); }
+  { Lab l({{W, 5, ST}, {W, 1, DT}, {W, 5, DT}, {W, 5, SY}, {C_INSYNC, 5, SY}, {W, 5, DY}}, {{C_LIGHT, 1, 0}, {C_REAL, 1, 0}}); l.play(C_LIGHT); l.is("Keep It Light", ST, "6"); l.is("Keep It Light, deep", DT, "4"); l.is("Keep It Light and In Sync", SY, "6 7"); l.is("Keep It Light, yours", DY, "4"); l.play(C_REAL); l.is("Get Real", ST, "5"); l.is("Get Real, deep", DT, "5"); l.is("Get Real, no echo of a minus", SY, "5 6"); l.is("Get Real, yours", DY, "5"); }
+  { Lab l({{W, 5, ST}, {W, 2, DY}}, {{C_BACKHAND, 1, 0}, {C_BACKHAND, 1, 0}}); l.play(C_BACKHAND, -1, 0, 1); l.is("Backhanded Compliment, small", ST, "7"); l.play(C_BACKHAND, -1, 0, 2); l.is("Backhanded Compliment, deep", DY, ""); }
 }
 // every card with every other: random tables, random moves, and the rules must hold after each of them
 static void mixTests() {

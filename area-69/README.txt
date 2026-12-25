@@ -67,6 +67,9 @@ DATES (work in progress, its own program for now)
   Tally       the green pebble on some cards with a clock: how hard it will go off. It changes with what happens until then.
   Passing     cards that push past others do more damage the more cards they pass.
   Next to     directly to the left or right in the same row.
+  Plus, minus Icebreaker, Eye Contact, Mixed Signals, The Big Question, Humblebrag, My Two Cents, Low Blow, Keep It Light, Get Real
+              and Backhanded Compliment only ever add or take 1 or 2, but how much and which of the two depends on the row: the
+              row the card is in, or the row of the card you point it at. A plus is a boost, a minus is damage.
   Pulling     Speaking Of, Receipts, Funny Story, Cheat Sheet and Afterthought take a card out of the draw pile early: the next
               talking point, argument or joke, any one you like, or the last one. The rest of the pile keeps its order.
   Growing     Little Crush doubles at the end of every round, Old Grudge hits and gets 1 stronger, Inside Joke doubles any card,
@@ -81,7 +84,7 @@ DATES (work in progress, its own program for now)
                         the tricks themselves are in tools/tricks.txt
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
-  tools/props.py        the 54 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
+  tools/props.py        the 64 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
   tools/table.py        the room, the table, the frames. Packs everything into assets/dates.bin and writes the camera and
                         every place on the table to src/dates/board.h. blender -b -P tools/table.py [-- draft] [-- ui scene pack]
                         (ui badges: only the clock and the tally, scene beads: only the date buttons)

@@ -9,12 +9,13 @@ enum Topic { NONE, SWEET, HEATED, PERSONAL, DULL };        // what a talking poi
 enum When { NEVER, DEPLOY, DEATH, START, END, WITNESS, HURT, RAISED, PLAYED, ECHO_, ZERO };
 // REPLAY = run the picked card's death effect without it dying. SLIDE = to an end of its row: k -1 left, 1 right, 0 the far one.
 // WIND = change its countdown. PULL = take a card out of the draw pile, whichever comes up first of its kind, and boost it by k
-enum Do { HIT, LIFT, KILL, MOVE, REPLAY, SLIDE, WIND, PULL };
-enum Who { SELF, PICK, PICKNEXT, PICKROW, ROWMATES, NEXTTO, FACING, TOPFOE, HAND, PASSEDBY, NEXTTALK, NEXTARG, NEXTJOKE, BOTTOM, ANYPILE };      // PASSEDBY = whoever the last SLIDE went past. The last five are cards in the draw pile, ANYPILE = the player says which
+// MATH = k in small talk and `deep` in deep talk, plus is a boost, minus is damage. Whose row counts: the card's own, or with `its` that of whoever gets it
+enum Do { HIT, LIFT, KILL, MOVE, REPLAY, SLIDE, WIND, PULL, MATH };
+enum Who { SELF, PICK, PICKNEXT, PICKROW, ROWMATES, NEXTTO, FACING, TOPFOE, HAND, EVERYONE, PASSEDBY, NEXTTALK, NEXTARG, NEXTJOKE, BOTTOM, ANYPILE };      // PASSEDBY = whoever the last SLIDE went past. The last five are cards in the draw pile, ANYPILE = the player says which
 // GONE = the card's own number + every card that has died. PASSED = how many the last SLIDE went past. NEXTSUM = the numbers next to it
 enum Num { FLAT, POWER, INROW, INFACING, GONE, PICKED, TALLY, PASSED, POWERPASSED, NEXTSUM };
 enum Side { FOE, OWN, ANY };
-struct Ability { When when = NEVER; Do act = HIT; Who who = SELF; Num num = FLAT; int k = 0; Topic twice = NONE, half = NONE, flip = NONE; };      // flip = boosts these instead
+struct Ability { When when = NEVER; Do act = HIT; Who who = SELF; Num num = FLAT; int k = 0; Topic twice = NONE, half = NONE, flip = NONE; int deep = 0; bool its = false; };      // flip = boosts these instead
 static const int TWOFOLD = 1000;
 struct Clock { int rounds = 0, tally = 0; When on = NEVER; int by = 0; };      // on, by: what changes the tally, and how
 struct Def { const char* name; Kind kind; Topic topic; const char* text; Ability a[2]; Side side = FOE; bool wall = false; Clock clock; int guard = 0; };      // guard = taken off every hit on its neighbors
@@ -73,6 +74,8 @@ struct Rules {
     for (auto& h : e) { Unit* x = find(h.uid); x->str = (signed char)std::min(99, x->str + h.by); note(std::string(CARD[x->def].name) + " goes along: +" + std::to_string(h.by) + ".", x->uid, {h}, 3); stir(RAISED, {h.uid}); }
   }
   int guard(int uid) { int r, p, g = 0; if (find(uid, &r, &p)) for (int k : {p - 1, p + 1}) if (k >= 0 && k < s.n[r]) g += CARD[s.row[r][k].def].guard; return g; }
+  static bool deep(int r) { return r == DEEP_T || r == DEEP_Y; }
+  int sum(const Ability& a, int uid, int r) { int R = r; if (a.its) find(uid, &R); int d = deep(R) ? a.deep : a.k; return d < 0 ? std::min(0, d + guard(uid)) : d; }
   static int worth(const Ability& a, const Unit& t, int v) { Topic q = CARD[t.def].topic; return q == NONE ? v : q == a.twice ? v * 2 : q == a.half ? v / 2 : v; }
   // a countdown is over: once, and then it is a card like any other
   void ring(int uid) { int r, p; Unit* x = find(uid, &r, &p); if (!x || x->t) return; Unit u = *x; note(std::string(CARD[u.def].name) + ": time is up.", uid, {}, 9); fire(u, r, p, ZERO, -1); if ((x = find(uid))) x->tal = 0; }
@@ -95,16 +98,17 @@ struct Rules {
       else if (a.who == PICKROW) { if (pick >= 100) for (int j = 0; j < s.n[pick - 100]; j++) add(pick - 100, j); } else if (a.who == ROWMATES) { if (r >= 0) for (int j = 0; j < s.n[r]; j++) if (s.row[r][j].uid != u.uid) add(r, j); }
       else if (a.who == PASSEDBY) { for (int id : passed) if (Unit* x = find(id)) T.push_back(x); } else if (a.who == NEXTTO) { add(r, p - 1); add(r, here ? p + 1 : p); } else if (a.who == FACING) { if (r >= 0) for (int j = 0; j < s.n[facing(r)]; j++) add(facing(r), j); }
       else if (a.who == TOPFOE) { bool m = r < 0 || mine(r); Unit* b = 0; for (int R = m ? 0 : 2; R < (m ? 2 : 4); R++) for (int j = 0; j < s.n[R]; j++) if (!b || s.row[R][j].str > b->str) b = &s.row[R][j]; if (b) T.push_back(b); }
+      else if (a.who == EVERYONE) { for (int R = 0; R < 4; R++) for (int j = 0; j < s.n[R]; j++) add(R, j); }
       else if (a.who == HAND) { if (!s.nh) continue; for (int j = 0; j < s.nh; j++) s.hand[j].str += (signed char)v; std::vector<Hurt> h; for (int j = 0; j < s.nh; j++) h.push_back({s.hand[j].uid, v}); note(std::string(CARD[u.def].name) + ": your hand gets +" + std::to_string(v) + ".", u.uid, h, 3); continue; }
       if (T.empty()) continue; std::string nm = CARD[u.def].name, tn = T.size() == 1 ? std::string(CARD[T[0]->def].name) : std::to_string(T.size()) + " cards"; if (T.size() == 1 && T[0]->uid == u.uid) tn = "itself";
       if (a.act == MOVE) { Unit x = *pk; if (s.n[pr ^ 1] >= CAP) continue; take(pr, pp); put(pr ^ 1, s.n[pr ^ 1], x); note(nm + ": " + tn + " goes to " + ((pr ^ 1) == DEEP_T || (pr ^ 1) == DEEP_Y ? "deep talk." : "small talk."), u.uid, {}, 4); continue; }
       if (a.act == SLIDE) { int R = 0, J = 0; Unit x = *T[0]; find(x.uid, &R, &J); int e = s.n[R] - 1, to = a.k < 0 ? 0 : a.k > 0 ? e : J > e - J ? 0 : e; for (int j = std::min(J, to); j <= std::max(J, to); j++) if (j != J) passed.push_back(s.row[R][j].uid); if (x.uid == u.uid && passed.empty()) continue; take(R, J); put(R, to, x); note(nm + (x.uid == u.uid ? " walks" : ": " + tn + " goes") + " past " + std::to_string(passed.size()) + (passed.size() == 1 ? " card." : " cards."), u.uid, {}, 4); continue; }
       if (a.act == WIND) { Unit* x = T[0]; x->t = (u8)std::max(0, std::min(9, x->t + a.k)); note(nm + ": " + tn + (x->t ? " has " + std::to_string(x->t) + (x->t == 1 ? " round left." : " rounds left.") : " goes off now."), u.uid, {}, 4); if (!x->t) Q.push_back({*x, 0, 0, ZERO}); continue; }
       if (a.act == REPLAY) { Unit x = *pk; note(nm + ": " + tn + " acts as if it died.", u.uid, {}, 4); fire(x, pr, pp, DEATH, -1); continue; }
-      if (a.act == KILL) v = 99; if (v <= 0) continue; std::vector<Hurt> h, up; std::vector<int> hurt;
-      for (auto t : T) { int d = worth(a, *t, v); if (a.act == KILL) d = -t->str; else if (a.act == HIT && !(a.flip && CARD[t->def].topic == a.flip)) d = -std::max(0, d - guard(t->uid)); h.push_back({t->uid, d}); if (d > 0) up.push_back(h.back()); if (d < 0 && a.act == HIT) hurt.push_back(t->uid); }
+      if (a.act == KILL) v = 99; if (a.act == MATH) v = a.its ? 1 : abs(deep(r) ? a.deep : a.k); if (v <= 0) continue; std::vector<Hurt> h, up; std::vector<int> hurt;
+      for (auto t : T) { int d = worth(a, *t, v); if (a.act == MATH) d = sum(a, t->uid, r); else if (a.act == KILL) d = -t->str; else if (a.act == HIT && !(a.flip && CARD[t->def].topic == a.flip)) d = -std::max(0, d - guard(t->uid)); h.push_back({t->uid, d}); if (d > 0) up.push_back(h.back()); if (d < 0 && a.act != KILL) hurt.push_back(t->uid); }
       bool same = true; for (size_t i = 0; i < T.size(); i++) { T[i]->str = (signed char)std::max(-99, std::min(99, T[i]->str + h[i].by)); same &= h[i].by == h[0].by; } bool rose = a.act == LIFT || (same && h[0].by > 0);
-      note(nm + (rose ? " boosts " : a.act == KILL ? " ends " : " hits ") + tn + (a.act == KILL || !same ? "." : (rose ? " by " : " for ") + std::to_string(abs(h[0].by)) + "."), u.uid, h, rose ? 3 : 1); if (!hurt.empty()) stir(HURT, hurt); lifted(up); if (a.act != LIFT) sweep();
+      note(!same && a.act == MATH ? nm + " changes " + tn + "." : nm + (rose ? " boosts " : a.act == KILL ? " ends " : " hits ") + tn + (a.act == KILL || !same ? "." : (rose ? " by " : " for ") + std::to_string(abs(h[0].by)) + "."), u.uid, h, rose ? 3 : 1); if (!hurt.empty()) stir(HURT, hurt); lifted(up); if (a.act != LIFT) sweep();
     }
   }
   int total() const { int t = 0; for (int r = 2; r < 4; r++) for (int j = 0; j < s.n[r]; j++) t += s.row[r][j].str; return t; }
