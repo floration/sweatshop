@@ -43,6 +43,24 @@ THE EXIT
   behind you, so turn back before you track.
 
 
+AERIALS
+-------
+  Tricks need no mode, you just fly them. Hold the right mouse button to roll up into a tuck, and give a direction with it:
+  W front flip, S back flip, A / D or Q / E barrel roll. Rolled up small he spins faster, stretched out he slows down, so
+  the whole trick is when you let go: open up a little before he is around and he stops belly down on his heading.
+  F flips him over onto his back and home again. Back flying steers like a track, just looser and flatter. Staying close to the
+  ground that way pays more than twice as much.
+  CLEAN STOP pays half as much again, a SLOPPY one a quarter, tumbling pays nothing and ends the streak. More turns in one go
+  pay more, the same trick over and over pays less.
+  The lower you are when you do it the more it pays, up to 5 times, and every trick that is not sloppy counts toward the same
+  streak as the rings.
+  TRICK EXIT: hold W (front flip) or S (gainer) when the first line stops and he goes over right off the edge, for as long as you
+  hold it. The exit game still decides: from an ugly exit there is no clean flip, and a perfect one pays double.
+  SWOOP: dive steeply for a second or two, then pull the nose up. For about a second the speed carries him almost flat.
+  NEAR MISS: a tree or rock within 4 m of him pays, closer pays more.
+  DODGE: Z / C throws him about 5 m to the left or right in a second. Then he needs a second before the next one.
+
+
 THE BALANCING ACT
 -----------------
   In the box position you fall straight down, and straight down is rock. Click right after the
@@ -76,6 +94,9 @@ CONTROLS
   A / D or Left / Right    turn him (on the edge) / spin (freefall) / steer (canopy)
   W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
   S or Down                spread out and slow down (freefall) / brakes (canopy)
+  Right mouse or Shift     hold to tuck. With W / S a flip, with A / D or Q / E a roll. Let go to open up and stop
+  F or wheel button        over onto his back, and back again. A click also takes him home, into the track
+  Z / C or side buttons    dodge left / right
   Space                    pull, and (hold) flare for landing. On the edge the same as a click
   F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
                            aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume. F1 again goes back
@@ -84,7 +105,8 @@ CONTROLS
   R                        retry the zone, after landing or on the results screen
   F11 or Alt+Enter         fullscreen
   Gamepad (XInput)         left stick spin / dive / slow, RT the same as a click, LT slow down, right stick pitch and heading,
-                           LB / RB roll, A lines/pull/flare, B back, Start pause
+                           LB / RB roll, A lines/pull/flare, X tuck (left stick for the direction), Y back flying,
+                           press the left / right stick to dodge, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
 SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
@@ -104,6 +126,9 @@ back belly down in a second or two.
 Going into the track takes 0.6 s at terminal speed and up to 2.6 s right after the jump, by how much air there is to hold
 him (track_time and track_time_slow in physics.cfg), so he eases over instead of pitching past where you point him. Head down, Q / E rolls him around his own length and he stays in control.
 Pulling while tumbling means line twists and a penalty.
+Rolled up his weight sits closer together, so the same swing turns him faster: nothing sets the spin, it comes from the throw of his
+arms and what the air leaves of it. His way from one position to the next (src\poses.h) sets his size, his weight and his picture
+together, and he can turn around anywhere on that way. The numbers are in physics.cfg: tuck_, flip_, twist_, back_, dodge_ and swoop_.
 The camera is mounted on his back and rolls and pitches with him. The faster he goes, the wider the lens, the closer he is and
 the more exactly it lies the way he lies, until his feet almost touch the bottom of the picture. It swings upright again once the canopy is out.
 It always rattles a little in freefall, more the faster the air goes by.
@@ -127,7 +152,7 @@ zone and the camera swings around him; the game shows whichever of the prerender
   Drag, arrows/WASD, stick  swing the camera
   Wheel, + / -              zoom (at 1.0 one sprite pixel is one game pixel)
   Space                     keep turning
-  T                         play all poses, from standing on the edge to the track, and back
+  T                         play all poses, from standing on the edge to the track, then the aerials, and back
   B / N, POSE slider        one pose back / on
   1 2 3 4 5 6               front, his left, back, his right, top, bottom
   Q / E                     previous / next sprite, looked at straight on
@@ -161,11 +186,13 @@ Developer self-test: create an empty file obj\autotest and build.bat runs "diver
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots
 to test_results\.
 
-Clay art: tools\clay_diver.py (with clay_box.py, the poses, and clay_sprites.py, the pictures) sculpts and renders the
+Clay art: tools\clay_diver.py (with clay_box.py, the poses, clay_aero.py, the ones for the aerials, and clay_sprites.py, the pictures) sculpts and renders the
 diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 15 poses (frames:0,7 for some)
   blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
-  blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc, sheets into renders\
+  blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into obj\pack.raw, sheets into renders\
+  blender -b -P tools/clay_diver.py -- sculpt:aero aerocheck aerostrips draft      the aerials: clay, what runs into what, every change
+The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
-Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

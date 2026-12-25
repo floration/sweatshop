@@ -152,7 +152,7 @@ def hand_matrix(s):
 
 # ---------------------------------------------------------------- poses: hanging under the canopy here, the freefall box position and its sprites in clay_box.py
 STAND = dict(name='body', box=False, lo=(-.52, -.02, -.34), hi=(.52, 1.94, .32), EL=EL, WR=WR, leg=[(.092, .94, -.005), (.114, .72, .045), (.126, .50, .075), (.131, .32, .015), (.134, .15, -.04)], pad=(.128, .505, .128), padrot=0)
-for _n in ('clay_box.py', 'clay_sprites.py'):
+for _n in ('clay_box.py', 'clay_aero.py', 'clay_sprites.py'):
     with open(os.path.join(ROOT, 'tools', _n), encoding='utf8') as _s: exec(compile(_s.read(), _n, 'exec'))
 
 # ---------------------------------------------------------------- body, harness and container in one lump
@@ -228,11 +228,13 @@ def body(P=STAND):
     r.mesh('risers', lambda p, n, c: noise(p, 14, 2) * .0009)
 
 # ---------------------------------------------------------------- sneakers, in a finer lump of their own
-def shoes(box=False):
+def shoes(box=False, one=0, name=None):    # one: only that side, unbent and around its own ankle
+    global BOXFOOT
+    if one: BOXFOOT = (0, 0, 0, 0)
     if box: c = np.array([At(q * BOXFOOT[0], *BOXFOOT[1:3]) @ Ro(BOXFOOT[3], 0, 0) @ Vector((x, y, z)) for q in (-1, 1) for x in (-.085, .085) for y in (-.135, .055) for z in (-.105, .20)]); b = Lump(c.min(0), c.max(0), .002)
     else: b = Lump((-.23, -.03, -.17), (.23, .175, .18), .002)
     U, SO, GUM = '#4b4e55', '#ddd6c8', '#8a6a4a'
-    for s in (-1, 1):                               # own space: ankle at 0, toes toward z, the big toe on the -s side
+    for s in ((one,) if one else (-1, 1)):          # own space: ankle at 0, toes toward z, the big toe on the -s side
         b.M = At(s * BOXFOOT[0], *BOXFOOT[1:3]) @ Ro(BOXFOOT[3], 0, 0) if box else At(s * .134, .125, -.045) @ Ro(20, s * 8, 0)
         b.tube([(0, -.004, -.004), (0, -.04, .012), (s * .001, -.060, .080), (-s * .005, -.066, .130)], [.035, .046, .042, .034], U, .015); b.ball((0, -.045, -.032), (.036, .044, .036), U, .015)
         # the footprint: round heel, narrow arch, wide ball, rounded toe that leans inward
@@ -252,11 +254,11 @@ def shoes(box=False):
         b.tube([(0, .008, .030), (0, -.012, .054), (0, -.026, .078)], [.016, .017, .015], '#5c6068', .006)                       # tongue
         for i in range(4): t = i / 3; b.tube([(-.027, -.020 - .022 * t, .042 + .043 * t), (0, .006 - .029 * t, .053 + .043 * t), (.027, -.020 - .022 * t, .042 + .043 * t)], .0044, SO, .002)
         for q in (-1, 1): b.tube([(q * .040, -.045, -.030), (q * .046, -.062, .015), (q * .043, -.040, .058)], .007, SUIT, .003, op='paint')
-    b.mesh('boxshoes' + TAG if box else 'shoes', lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002, arch if box else None)
+    b.mesh(name or ('boxshoes' + TAG if box else 'shoes'), lambda p, n, c: noise(p, 16, 1) * .0009 + noise(p, 50, 2) * .0002, arch if box and not one else None)
 
 # ---------------------------------------------------------------- head: an open helmet, goggles, a grown up face
 def head(box=False):
-    h = Lump((-.15, -.20, -.23 if box else -.17), (.15, .175, .16), .0022); S = dict(wet=.25); K = SKIN
+    h = Lump((-.15, -.20, -.23 if box else -.17), (.15, .175, .16), .003 if box and POSE >= FIRST else .0022); S = dict(wet=.25); K = SKIN
     if box: back = min(1, max(0, math.degrees(-BOXHEAD.to_euler().x) / 52)); h.tube([(0, -.050, -.020 * back), (0, -.095, -.012 - .063 * back), tuple(BOXHEAD.inverted() @ Vector(BOXNECK))], [.056, .057, .062], K, .02, **S)      # head thrown back: the neck comes out behind
     else: h.tube([(0, -.075, -.012), (0, -.18, -.03)], [.056, .062], K, .02, **S)
     h.ball((0, .02, -.008), (.077, .102, .097), K, .02, **S); h.ball((0, -.045, .030), (.058, .066, .060), K, .03, **S); h.tube([(-.056, -.045, .0), (-.044, -.083, .035), (0, -.100, .062), (.044, -.083, .035), (.056, -.045, .0)], [.018, .018, .019, .018, .018], K, .02, **S)
@@ -442,7 +444,7 @@ PARTS = {'body': body, 'shoes': shoes,'head': head, 'hand': lambda: (hand(-1), h
 want = next((a for a in ARGS if a.startswith('sculpt')), '')
 for k, f in (*PARTS.items(), *BOXPARTS.items()):
     if want == 'sculpt' or k in want[7:].split(','): t0 = time.time(); f(); print('SCULPT', k, f'{time.time() - t0:.1f} s', flush=True)
-boxjobs()
+boxjobs(); aerojobs()
 if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail', 'risers', 'feet')):
     LIGHTS, CAM = scene(); load('body'); load('shoes');load('risers'); load('head', At(0, 1.665, .012) @ Ro(4, 0, 0)); load('hand_r', hand_matrix(-1)); load('hand_l', hand_matrix(1)); load('slider'); load('canopy'); end = lines(); flush('lines'); load('pilot', At(*end))
     if 'whole' in ARGS: c = (0, 2.98, -.1); P = [shot('whole ' + v, v, c if v != 'top' else (0, 3, -1.0), 6.5 if v != 'top' else 6.5, 1000, 1000) for v in VIEWS]; save('clay_whole', grid([P[:2], P[2:]]))

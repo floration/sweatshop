@@ -1,24 +1,27 @@
-// sprites.h - the prerendered clay diver: 8 poses from the box position to the track and 7 from standing on the edge to the box, each seen from 12 around by 7 high, picked by where the camera is.
+// sprites.h - the prerendered clay diver: 8 poses from the box position to the track, 7 from standing on the edge to the box and the aerials with everything in between, each seen from 12 around by 7 high, picked by where the camera is.
 // The pictures come from tools/clay_diver.py (sprites pack). To the renderer a sprite is a flat card in the world, the
 // nearest view on it, turned so the diver's up stays up on screen.
 #pragma once
-#include "base.h"
+#include "poses.h"
 #include "sprites_box.inc"
+#include "sprcodec.h"
+#include <atomic>
+#include <thread>
+#define SPR_RES 200      // sprites.bin inside the exe, see divers.rc
 
 // everything the sprite shader reads: 256 colors, then every view at 128, 64 and 32 pixels, one byte a pixel, 0 = see through
 static std::vector<u32> buildSpriteData() {
     const int P = SPR_PX, N = SPR_N * SPR_FRAMES; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
     out[0] = N;   // color 0 is never drawn, so its place tells the shader how many views there are
     for (int i = 1; i < 256; i++) out[i] = SPR_PAL[i][0] | SPR_PAL[i][1] << 8 | (u32)SPR_PAL[i][2] << 16;
-    const size_t total = sizeof SPR_DATA; size_t at = 0; auto next = [&]() -> int { if (at >= total) return 0; int b = SPR_DATA[at / 4] >> (at % 4 * 8) & 255; at++; return b; };
-    for (int row = 0; row < N * P; row++) { u8* d = px + (size_t)row * P; int x = 0; while (x < P && at < total) { x += next(); int n = next(); for (int i = 0; i < n; i++) { int v = next(); if (x < P) d[x] = (u8)v; x++; } } }
+    HRSRC h = FindResourceA(0, MAKEINTRESOURCEA(SPR_RES), MAKEINTRESOURCEA(10)); HGLOBAL g = h ? LoadResource(0, h) : 0; const u8* bin = g ? (const u8*)LockResource(g) : 0; if (!bin || !sprUnpack(bin, SizeofResource(0, h), px, SPR_N, P, SPR_FRAMES, SPR_PAL)) out[0] = 0;
     // smaller copies for when he is far away: average four pixels, then the closest color of the palette
     std::vector<u8> lut(32768); for (int c = 0; c < 32768; c++) { int r = (c >> 10) * 8 + 4, g = (c >> 5 & 31) * 8 + 4, b = (c & 31) * 8 + 4, bd = 1 << 30; for (int i = 1; i < 256; i++) { int dr = r - SPR_PAL[i][0], dg = g - SPR_PAL[i][1], db = b - SPR_PAL[i][2], d = dr * dr + dg * dg + db * db; if (d < bd) { bd = d; lut[c] = (u8)i; } } }
     u8* src = px; int S = P;
     for (int lod = 0; lod < 2; lod++) { u8* dst = src + (size_t)N * S * S; int H = S / 2;
-        for (int f = 0; f < N; f++) for (int y = 0; y < H; y++) for (int x = 0; x < H; x++) { int r = 0, g = 0, b = 0, n = 0;
+        std::atomic<int> todo{ 0 }; std::vector<std::thread> T; for (int k = 0; k < 6; k++) T.emplace_back([&] { for (int f; (f = todo++) < N;) for (int y = 0; y < H; y++) for (int x = 0; x < H; x++) { int r = 0, g = 0, b = 0, n = 0;
             for (int k = 0; k < 4; k++) { u8 v = src[((size_t)f * S + y * 2 + (k >> 1)) * S + x * 2 + (k & 1)]; if (v) { r += SPR_PAL[v][0]; g += SPR_PAL[v][1]; b += SPR_PAL[v][2]; n++; } }
-            dst[((size_t)f * H + y) * H + x] = n >= 2 ? lut[(r / n >> 3) << 10 | (g / n >> 3) << 5 | (b / n >> 3)] : 0; }
+            dst[((size_t)f * H + y) * H + x] = n >= 2 ? lut[(r / n >> 3) << 10 | (g / n >> 3) << 5 | (b / n >> 3)] : 0; } }); for (auto& t : T) t.join();
         src = dst; S = H; }
     return out;
 }
@@ -48,6 +51,25 @@ static float sprWorst(const bool* use) {
 
 // which pose of the change from box (0) to track (1)
 static int sprFrame(float pose) { return (int)(clampf(pose, 0, 1) * (SPR_MOVE - 1) + 0.5f); }
+// the picture for where he is between two positions. Neighbors on the way are neighbors in the pictures too
+static int sprKey(int k) { return k == K_BOX ? 0 : k == K_TRACK ? SPR_MOVE - 1 : k == K_PUSH ? SPR_MOVE + 4 :
+#ifdef SPR_AERIALS
+    SPR_KEYS[k];
+#else
+    0;
+#endif
+}
+static int sprBetween(int a, int b, int& first) {   // how many pictures lie between them and the first one, counted from the lower key
+    if (a > b) { int t = a; a = b; b = t; } if (a == K_BOX && b == K_TRACK) { first = 1; return SPR_MOVE - 2; }
+#ifdef SPR_AERIALS
+    for (const auto& l : SPR_LINKS) if (l[0] == a && l[1] == b) { first = l[2]; return l[3]; } else if (l[0] == b && l[1] == a) { first = l[2] + l[3] - 1; return -l[3]; }
+#endif
+    first = 0; return 0;
+}
+static int sprWalk(const Walk& w) {
+    if (w.a == w.b) return sprKey(w.a); int first, n = sprBetween(w.a, w.b, first), m = n < 0 ? -n : n, d = n < 0 ? -1 : 1; float t = w.a < w.b ? w.t : 1 - w.t; int i = (int)(t * (m + 1) + 0.5f), lo = tmin(w.a, w.b), hi = tmax(w.a, w.b);
+    return i <= 0 ? sprKey(lo) : i > m ? sprKey(hi) : first + d * (i - 1);
+}
 // all poses in the order they happen: the exit, the box, the track. They are stored with the exit last
 static int sprInOrder(int k) { return k < SPR_EXIT ? SPR_MOVE + k : k - SPR_EXIT; }
 // how he is turned in exit pose n when he faces h, and where his belly is when he stands on the point toe
