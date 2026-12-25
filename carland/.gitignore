@@ -6,3 +6,4 @@ test_results/
 *.sav
 *.tmp
 uploads/
+ghosts/

@@ -50,10 +50,18 @@ LIVING WITH A CAR (src/car.h, src/trade.h, src/life.h)
   Work        J: DELIVERY, TRUCKING, TOWING, AMBULANCE and FIRE CREW. No truck of your own? You get one on hire for 70% of
               the pay. Each kind pays 6% more per job done, up to 20 jobs.
 
+GHOSTS AND POSTCARDS (src/ghost.h, src/main.cpp)
+  Ghosts      Your best run in each BLITZ is recorded and saved to ghosts\. Next time a see-through car drives it with you,
+              and the race panel shows how many seconds ahead (-) or behind (+) you are.
+  Postcards   P (or COPY POSTCARD in the pause menu) puts the world's seed, the spot you're at, which way you're facing and
+              the time of day on the clipboard as one line of text. OPEN POSTCARD on the title screen goes there. If it's
+              from another world you visit in your own car, nothing there is saved, and GO HOME takes you back.
+
 WEATHER AND TRAFFIC (src/weather.h, src/life.h)
   Clear, cloudy, rain, storm, snow and fog follow on from each other every few minutes (SETTINGS > WEATHER turns it off).
   Rain wets the road, a storm floods the dips (hit one fast and you aquaplane), and snow settles and has to melt. The
-  puddles and snow you see are the ones the tyres feel. Traffic slows down for it.
+  puddles and snow you see are the ones the tyres feel. Traffic slows down for it. It never rains in the desert: there
+  the wind blows up dust storms instead.
   Roads are busiest around 8 am and 5 pm (with GRAPHICS on NORMAL; RETRO is always night). Drivers have accidents, more
   on bad roads: they block the lane, others go round, and an ambulance or fire engine drives there and clears it up.
   From three stars the police also lay spike strips ahead of you.
@@ -166,6 +174,7 @@ CONTROLS
   H                 horn (the siren in an ambulance or fire engine)
   J                 work: pick a job, or end your shift
   T (hold)          fit the spare when you're stopped with a flat
+  P                 copy a postcard of where you are
   Esc               pause / settings
   F11 / Alt+Enter   fullscreen
   Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A handbrake, B nitro, X enter, RB reset,
@@ -334,8 +343,8 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs the self test, in fifteen parts, five at a time
-  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, cars, details, life; plain --shots
+  Developer test: create obj\autotest and build.bat runs the self test, in sixteen parts, five at a time
+  ("carland.exe --shots=roads", race, motorway, fleet, police, checkpoints, town, map, lands, worlds, stunts, garage, cars, details, life, ghosts; plain --shots
   does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot, three police chases,
   drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. Name parts in
   obj\autotest (say: details) to run only those: that one is enough after adding plants, props and other small things.

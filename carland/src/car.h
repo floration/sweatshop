@@ -512,6 +512,8 @@ struct Car {
     float engineK() const { return (0.3f + 0.7f * smooth(0, 0.8f, part[PT_ENGINE])) * (0.85f + 0.15f * part[PT_GEARBOX]) * (1 - 0.5f * clampf((temp - 112) / 25, 0, 1)); }
     vec3 hitch() const { return p + qrot(q, V(0, HITCH_Y - st.cgH, HITCH_Z)); }
     quat trailerQ() const { vec3 f = norm(fwdOfYaw(trYaw) + V(0, trSlope, 0)); return basisQ(f, trUp - f * dot(trUp, f)); }
+    vec3 pp; quat pq, pvq; float pTrYaw;   // the pose before the last physics step, so drawing can blend between steps
+    void savePrev() { pp = p; pq = q; pvq = vq; pTrYaw = trYaw; }
     void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; towM = 0; repair(); }
     void repair() { hp = 100; nd = 0; for (int i = 0; i < PT_COUNT; i++) part[i] = 1; temp = 84; pullDir = 0; }
     void reset(vec3 pos, float yawR) {
