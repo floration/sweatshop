@@ -3,3 +3,5 @@ obj/
 test_results/
 ggmusic.sav
 ggmusic_bounce_*.wav
+ggmusic_bounce_*.mid
+ggmusic.sav.tmp

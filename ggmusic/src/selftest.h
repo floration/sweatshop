@@ -66,7 +66,7 @@ static void selftest() {
     tool(T_HAND); u8 was = S.cell[0][20][12]; stroke(10, 10, 15, 10); check(S.cell[0][25][12] == was, "the hand slides the page");
     tool(T_FILL); memset(S.cell[0], 0, sizeof S.cell[0]); g_pat = 8; g_colr[0] = I_KEYS; g_fx = 0; cellAt(5, 5); press(); release(); check(painted(0) == 16 * 15, "filling with stabs"); shot("15_fill"); g_pat = 0;
     click(LW - RIGHTW + 5 + 26 + 12, MENUH + 4 + 11 + 220 + 11 + 12); check(S.moment == 1 && painted(1) == 240, "page 2 starts as a copy");
-    for (int p = 0; p < 6; p++) for (int k = 0; k < 12; k++) for (int b = 0; b < 4; b++) { S.path = p; S.key = k; for (int r = 1; r < ROWS; r++) if (noteFor(S, I_KEYS, b, r) <= noteFor(S, I_KEYS, b, r - 1) || noteFor(S, I_BASS, b, r) <= noteFor(S, I_BASS, b, r - 1)) { check(false, "higher rows are higher notes"); fprintf(tlog, "      path %d key %d bar %d row %d\n", p, k, b, r); } }
+    for (int p = 0; p < 6 + 28 * 2; p++) for (int k = 0; k < 12; k++) for (int b = 0; b < 4; b++) { S.path = tmin(p, 6); S.key = k; if (p >= 6) { S.mineScale = (p - 6) % 4; S.mine[b] = (p - 6) / 4 % 7; S.mineSev = (p - 6) / 28; } for (int r = 1; r < ROWS; r++) if (noteFor(S, I_KEYS, b, r) <= noteFor(S, I_KEYS, b, r - 1) || noteFor(S, I_BASS, b, r) <= noteFor(S, I_BASS, b, r - 1)) { check(false, "higher rows are higher notes"); fprintf(tlog, "      path %d key %d bar %d row %d\n", p, k, b, r); } }
     // the record press, and other window sizes
     defaultSong(); g_pressedAt = -100; g_show = true; g_bouncing = true; memset(&g_job, 0, sizeof g_job); g_job.progress = 0.55f; g_job.head = 1.1f; g_job.bar = 2; g_job.playing = 1; g_job.ff = 6; tick(3); shot("16_pressing"); g_bouncing = false; g_show = false;
     TW = 1920; TH = 1080; at(900, 500); shot("17_1080p"); TW = 1084; TH = 681; shot("18_smallest"); TW = 2560; TH = 1440; shot("19_1440p"); TW = 1280; TH = 720;
@@ -89,5 +89,27 @@ static void selftest() {
     // an old ring song
     OldS3 o; memset(&o, 0, sizeof o); o.magic = 0x334D4747u; o.ntr = 2; o.bpm = 100; o.tr[0].inst = I_KICK; o.tr[0].on[0][0] = 1; o.tr[0].vol = 1; o.tr[1].inst = I_KEYS; o.tr[1].on[0][4] = 1; o.tr[1].val[0][4] = 2; o.tr[1].vol = 1;
     std::vector<u8> d((u8*)&o, (u8*)&o + sizeof o); check(fromRings(d) && songOk(S) && S.cell[0][0][1] && S.cell[0][52][16], "a song from the ring days loads");
+    // your own mood: made by right-clicking a chord, then its scale and sevenths
+    blankSong(); S.path = 1; at(CVX + 20 * CELL, CVY - 10); tick(); press(true); release();
+    check(S.path == 6 && S.mine[0] == 0 && S.mine[1] == 6 && S.mine[2] == 3 && S.mineSev, "right-clicking a chord makes the mood your own");
+    click(95, MENUH + 86 + 80 + 44 + 11 + 63 + 10); check(S.mineScale == 1, "the scale of your own mood"); doUndo(); doUndo(); check(S.path == 1, "undo gives the old mood back");
+    S.path = 6; g_rng = 99; dream(0); shot("20_mine"); TW = 1100; TH = 680; shot("21_mine_smallest"); TW = 1280; TH = 720; tick();
+    // song codes
+    dream(2); S.mute[I_HAT] = 1; S.loose = 0.4f; S.chain = 1; S.moment = 2; Song back; std::string code = songCode(S); fprintf(tlog, "song code for two dreamed pages: %d letters\n", (int)code.size());
+    check(parseCode(("look at this " + code + " !").c_str(), back) && !memcmp(back.cell, S.cell, sizeof S.cell) && back.path == 6 && back.mute[I_HAT] && back.chain && back.moment == 2 && fabsf(back.loose - 0.4f) < 0.003f, "a song code brings the song back");
+    { std::string c = code; c[60] = c[60] == 'A' ? 'B' : 'A'; check(!parseCode(c.c_str(), back), "a mistyped code is refused"); check(!parseCode(code.substr(0, code.size() / 2).c_str(), back), "half a code is refused"); check(!parseCode("GGM2:", back), "an empty code is refused"); }
+    // saves: this version's, and the one from before there was a mood of your own
+    { Song was = S; check(writeSong("test_results\\test.sav"), "the song saves"); blankSong(); check(readSong("test_results\\test.sav") && !memcmp(&S, &was, sizeof S), "and loads back the same");
+      Song v4 = was; v4.magic = SONG_MAGIC4; v4.path = 3; FILE* f = fopen("test_results\\test4.sav", "wb"); if (f) { fwrite(&v4, offsetof(Song, mine), 1, f); fclose(f); }
+      blankSong(); check(readSong("test_results\\test4.sav") && S.path == 3 && S.magic == SONG_MAGIC && !memcmp(S.cell, was.cell, sizeof S.cell) && S.mine[1] == 5, "a song from the version before loads"); }
+    // painting on one page while the chain plays another, and a bomb that stays on the page it was lit on
+    blankSong(); dream(0); dream(1); S.chain = 1; g_vis = g_playing = true; g_head = 4; g_bar = 1; g_pm = 0; S.moment = 0; tick();
+    click(LW - RIGHTW + 5 + 26 + 12, MENUH + 4 + 11 + 220 + 11 + 12); check(S.moment == 1 && g_pin && g_pm == 0, "turning the page while the chain plays"); at(600, 200); shot("22_chain_edit");
+    tool(T_BOMB); cellAt(24, 14); press(); release(); Song lit = S; click(LW - RIGHTW + 5 + 12, MENUH + 4 + 11 + 220 + 11 + 12); check(S.moment == 0 && !g_pin, "back to following the chain");
+    tick(100); check(bombs.empty() && !memcmp(S.cell[0], lit.cell[0], sizeof S.cell[0]) && memcmp(S.cell[1], lit.cell[1], sizeof S.cell[1]), "a bomb goes off on its own page"); g_vis = g_playing = false; tick();
+    // the MIDI file beside the WAV: a header, then as many whole tracks as it says
+    { std::vector<u8> d(1 << 20); FILE* f = fopen("test_results\\bounce.mid", "rb"); size_t n = f ? fread(d.data(), 1, d.size(), f) : 0; if (f) fclose(f); size_t at_ = 14; int trk = 0;
+      while (at_ + 8 <= n && !memcmp(&d[at_], "MTrk", 4)) { at_ += 8 + (d[at_ + 4] << 24 | d[at_ + 5] << 16 | d[at_ + 6] << 8 | d[at_ + 7]); trk++; }
+      fprintf(tlog, "MIDI: %d bytes, %d tracks\n", (int)n, trk); check(n > 14 && !memcmp(&d[0], "MThd", 4) && at_ == n && trk == d[11] && trk > 3, "a MIDI file goes with the WAV"); }
     fprintf(tlog, "%s: %d failed\n", tfails ? "SELFTEST FAILED" : "SELFTEST OK", tfails); fclose(tlog);
 }

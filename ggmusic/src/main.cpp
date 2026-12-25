@@ -1,5 +1,5 @@
 // ggmusic - a paint program where the picture is the song. Left to right is time, bottom to top is low to high, the colour is
-// the instrument, the pattern is the rhythm and the shader paint is the effect. Raw Win32 + Vulkan + waveOut.
+// the instrument, the pattern is the rhythm and the shader paint is the effect. Raw Win32 + Vulkan + WASAPI.
 #include "base.h"
 #include "render.h"
 #include "synth.h"
@@ -13,10 +13,13 @@ static HWND g_hwnd;
 static bool g_quit, g_test;
 static char g_dir[MAX_PATH];
 static double g_time;
+static bool g_songReady;
+static void saveSong();
 
 void fatal(const char* fmt, ...) {
     char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
     if (g_test) { FILE* f = fopen("test_results\\fatal.txt", "wb"); if (f) { fputs(b, f); fclose(f); } ExitProcess(1); }
+    if (g_songReady) saveSong(); // whatever went wrong, keep the song
     MessageBoxA(0, b, "ggmusic", MB_ICONERROR); ExitProcess(1);
 }
 
@@ -104,8 +107,11 @@ static double lastSoft;
 static void snap() { undoS.push_back(S); if (undoS.size() > 300) undoS.erase(undoS.begin()); redoS.clear(); }
 static void snapSoft() { if (g_time - lastSoft > 0.7) snap(); lastSoft = g_time; }
 static bool stopGrowing;
-static void doUndo() { if (undoS.empty()) return; stopGrowing = true; redoS.push_back(S); S = undoS.back(); undoS.pop_back(); A.setMoment(S.moment); }
-static void doRedo() { if (redoS.empty()) return; undoS.push_back(S); S = redoS.back(); redoS.pop_back(); A.setMoment(S.moment); }
+// g_pm: the page being heard. With CHAIN playing it can differ from the one on screen, once you turn to another to paint on it.
+static bool g_playing, g_vis, g_rec; static float g_head, g_level, g_col; static int g_bar, g_pm; static bool g_pin;
+static void syncMoment() { if (S.chain && g_vis) g_pin = S.moment != g_pm; else { g_pin = false; A.setMoment(S.moment); } }
+static void doUndo() { if (undoS.empty()) return; stopGrowing = true; redoS.push_back(S); S = undoS.back(); undoS.pop_back(); syncMoment(); }
+static void doRedo() { if (redoS.empty()) return; undoS.push_back(S); S = redoS.back(); redoS.pop_back(); syncMoment(); }
 
 static u32 g_rng = 0x2545F491u;
 static float rf() { return rnd01(g_rng); }
@@ -152,13 +158,24 @@ static void dream(int m) {
     bassDots(bass, mkCell(I_BASS, fx(0.2f)), 5); chordDots(ch, mkCell(bedI, fx(0.2f)), HOMEROW[I_PAD] + ri(2)); arpDots(arp, mkCell(arpI, fx(0.4f)), 17); tuneDots(tune, mkCell(I_BELL, fx(0.4f)), 21); tuneDots(tune2, mkCell(I_BELL, fx(0.4f)), 21);
     for (int b = 0; b < 4; b++) { lay(m, ch, b * 16, 0); lay(m, b == 3 ? beat2 : beat, b * 16, 0); lay(m, bass, b * 16, 0); if (b != 0 || rf() < 0.5f) lay(m, arp, b * 16, 0); lay(m, b & 1 ? tune2 : tune, b * 16, 0); }
 }
+static void mineDefaults(Song& t) { static const int M0[4] = { 0, 5, 3, 4 }; for (int k = 0; k < 4; k++) t.mine[k] = M0[k]; t.mineScale = 0; t.mineSev = 0; }
 static void blankSong() {
     memset(&S, 0, sizeof S); S.magic = SONG_MAGIC; S.bpm = 92; S.key = 9; S.path = 2; S.swing = 0.2f; S.warm = 0.75f; S.space = 0.45f; S.master = 0.8f; S.dust = 0.08f;
     for (int i = 0; i < I_COUNT; i++) { S.vol[i] = 0.8f; S.tone[i] = 0.5f; }
+    mineDefaults(S);
 }
 static void defaultSong() { blankSong(); g_rng = 7777; dream(0); g_rng = (u32)GetTickCount() | 1; }
 static void savePath(char* out, const char* name) { snprintf(out, MAX_PATH, "%s\\%s", g_dir, name); }
-static void saveSong() { if (g_test) return; char p[MAX_PATH]; savePath(p, "ggmusic.sav"); FILE* f = fopen(p, "wb"); if (!f) return; fwrite(&S, sizeof S, 1, f); fclose(f); }
+// written to a temporary file first and then swapped in, so a crash halfway through never leaves a broken save
+static bool writeSong(const char* p) {
+    char t[MAX_PATH + 8]; snprintf(t, sizeof t, "%s.tmp", p); FILE* f = fopen(t, "wb"); if (!f) return false;
+    size_t ok = fwrite(&S, sizeof S, 1, f); if (fclose(f) != 0) ok = 0;
+    return ok == 1 && MoveFileExA(t, p, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+static Song g_saved; static double g_saveAt = -1;
+static void saveSong() { if (g_test) return; char p[MAX_PATH]; savePath(p, "ggmusic.sav"); if (writeSong(p)) memcpy(&g_saved, &S, sizeof S); g_saveAt = -1; }
+// a couple of seconds after anything changes, so a crash or a power cut costs almost nothing
+static void autosave() { if (memcmp(&S, &g_saved, sizeof S) == 0) g_saveAt = -1; else if (g_saveAt < 0) g_saveAt = g_time + 2; else if (g_time > g_saveAt) saveSong(); }
 
 // ---- songs from when ggmusic was rings with beads on them: three save formats, all brought to the last one, then painted
 struct OldT1 { int inst, muted; float vol, tone; u8 on[16], val[16]; int lastVal; };
@@ -193,17 +210,24 @@ static bool fromRings(const std::vector<u8>& d) {
     return true;
 }
 static bool songOk(const Song& t) {
-    if (t.magic != SONG_MAGIC || t.path < 0 || t.path > 5 || t.key < 0 || t.key > 11 || t.bpm < 40 || t.bpm > 220 || t.moment < 0 || t.moment >= MOMENTS) return false;
+    if (t.magic != SONG_MAGIC || t.path < 0 || t.path >= NPATH || t.key < 0 || t.key > 11 || t.bpm < 40 || t.bpm > 220 || t.moment < 0 || t.moment >= MOMENTS) return false;
     for (int m = 0; m < MOMENTS; m++) for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) if (cellInst(t.cell[m][c][r]) >= I_COUNT) return false;
-    return true;
+    for (int k = 0; k < 4; k++) if (t.mine[k] < 0 || t.mine[k] > 6) return false;
+    return t.mineScale >= 0 && t.mineScale < 4;
 }
-static bool loadSong() {
-    char p[MAX_PATH]; savePath(p, "ggmusic.sav"); FILE* f = fopen(p, "rb"); if (!f) return false;
+static bool readSong(const char* p) {
+    FILE* f = fopen(p, "rb"); if (!f) return false;
     std::vector<u8> d; u8 b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.insert(d.end(), b, b + n); fclose(f);
     if (d.size() < 4) return false;
-    if (d.size() == sizeof(Song)) memcpy(&S, d.data(), sizeof S); else if (!fromRings(d)) return false;
+    u32 mg; memcpy(&mg, d.data(), 4);
+    if (d.size() == sizeof(Song)) memcpy(&S, d.data(), sizeof S);
+    else if (d.size() == offsetof(Song, mine) && mg == SONG_MAGIC4) { blankSong(); memcpy(&S, d.data(), d.size()); S.magic = SONG_MAGIC; }
+    else if (!fromRings(d)) return false;
     return songOk(S);
 }
+static bool loadSong() { char p[MAX_PATH]; savePath(p, "ggmusic.sav"); return readSong(p); }
+
+#include "code.h"
 
 // ------------------------------------------------------------------ widgets
 static int activeId;
@@ -267,7 +291,6 @@ static const char* TOOLTIP[T_COUNT] = {
 enum { ID_CANVAS = 1, ID_RULER, ID_TOOL = 100, ID_OPT = 130, ID_MENU = 160, ID_COL = 200, ID_PAT = 230, ID_FX = 260, ID_LAYER = 300, ID_VOL = 330, ID_TONE = 350, ID_PAGE = 400, ID_SET = 420, ID_PATH = 440, ID_KEY = 460, ID_MISC = 500 };
 static int g_tool = T_PENCIL, g_lastTool = T_PENCIL, g_size = 3, g_stamp, g_colr[2] = { I_KEYS, -1 }, g_pat, g_fx;
 static Dots g_stampDots;
-static bool g_playing, g_vis, g_rec; static float g_head, g_level, g_col; static int g_bar;
 static u8 curV(int btn) { return g_colr[btn] < 0 ? 0 : mkCell(g_colr[btn], g_fx); }
 
 // ------------------------------------------------------------------ the canvas picture (also hangs in the show)
@@ -346,7 +369,7 @@ static void canvas(float dt) {
         if ((in.lp || in.rp) && activeId == 0) {
             activeId = ID_CANVAS; int b = in.lp ? 0 : 1; u8 v = curV(b);
             if (g_tool == T_PICK) { u8 q = S.cell[M][hc][hr]; if (q) { g_colr[b] = cellInst(q); g_fx = cellFx(q); if (!b) g_tool = g_lastTool; } else g_colr[1] = -1; newStamp(); }
-            else if (g_tool == T_BOMB) { Bomb q = { cellX(hc), cellY(hr), 0, 2.5f + g_size }; bombs.push_back(q); A.preview(I_HAT, 28, FX_FIRE, 0.5f); }
+            else if (g_tool == T_BOMB) { Bomb q = { cellX(hc), cellY(hr), 0, 2.5f + g_size, M }; bombs.push_back(q); A.preview(I_HAT, 28, FX_FIRE, 0.5f); }
             else {
                 snap(); K.on = true; K.btn = b; K.m = M; K.c0 = K.lc = hc; K.r0 = K.lr = hr; K.base = S; K.acc = 0;
                 if (g_tool == T_FILL) { floodFill(hc, hr, v); K.on = false; }
@@ -403,7 +426,7 @@ static void canvas(float dt) {
     // ---- drawing
     float cw = (float)(COLS * CELL), ch = (float)(ROWS * CELL), e = (float)CELL;
     g.rect(CVX - 2, CVY - 2, cw + 4, ch + 4, BLK); g.rect(CVX, CVY, cw, ch, WHT);
-    drawPicture(CVX, CVY, CELL, M, g_vis ? g_col : -1);
+    drawPicture(CVX, CVY, CELL, M, g_vis && g_pm == M ? g_col : -1);
     if (Z.on || (K.on && g_tool == T_SELECT)) {
         int x0 = tmin(Z.x0, Z.x1), x1 = tmax(Z.x0, Z.x1), y0 = tmin(Z.y0, Z.y1), y1 = tmax(Z.y0, Z.y1); if (K.on && K.acc > 0) { x0 += K.lc - K.c0; x1 += K.lc - K.c0; y0 += K.lr - K.r0; y1 += K.lr - K.r0; }
         float X0 = CVX + x0 * e, X1 = CVX + (x1 + 1) * e, Y0 = CVY + (ROWS - 1 - y1) * e, Y1 = CVY + (ROWS - y0) * e; int ph = (int)(g_time * 12) & 7;
@@ -416,7 +439,7 @@ static void canvas(float dt) {
         g.ellipse(CVX + (G.d[G.i].c + 0.5f) * e, CVY + (ROWS - 0.5f - y) * e, 16 * (1 + sq), 16 * (1 - sq), 0, ICOL[G.ball], 0, WHT, cellFx(G.d[0].v));
         g.eye(CVX + (G.d[G.i].c + 0.2f) * e, CVY + (ROWS - 0.7f - y) * e, 5, 1, 0, 0); g.eye(CVX + (G.d[G.i].c + 0.9f) * e, CVY + (ROWS - 0.7f - y) * e, 5, 1, 0, 0);
     }
-    for (const Bomb& b : bombs) drawBomb(b.x, b.y, b.t, 1.4f);
+    for (const Bomb& b : bombs) if (b.m == M) drawBomb(b.x, b.y, b.t, 1.4f);
     // the tool's outline or ghost
     if (held && g_tool == T_SPOOK) {
         float x = CVX + (P.x + 0.5f) * e, y = CVY + (ROWS - 0.5f - P.y) * e, j = sinf((float)g_time * 47); g.icon(floorf(x - 16 + j), floorf(y - 32), IC_SPOOK, 2);
@@ -444,7 +467,13 @@ static void toggleFull() {
         SetWindowPos(g_hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     }
 }
-static void play(bool p, int col = 0) { g_playing = p; A.setPlay(p, col); }
+static void play(bool p, int col = 0) { g_playing = p; g_pin = false; if (p) A.setMoment(S.moment); A.setPlay(p, col); }
+static void copyCode() { say(toClipboard(songCode(S)) ? "Song code copied. Paste it to a friend: they copy it and press Paste code" : "Could not reach the clipboard"); }
+static void pasteCode() {
+    Song t; std::string c = fromClipboard();
+    if (!parseCode(c.c_str(), t)) { say(c.find(CODEHEAD) == std::string::npos ? "No song code on the clipboard: copy one first" : "That song code is broken. Was all of it copied?"); return; }
+    snap(); stopGrowing = true; Z.on = false; memcpy(&S, &t, sizeof S); syncMoment(); say("Song code loaded. Ctrl+Z goes back.");
+}
 static void openShow() { g_show = true; g_showAuto = false; if (!g_playing) play(true); }
 static void doDream() { snap(); dream(S.moment); say("Dreamed up a new page. Ctrl+Z to go back."); }
 static void doBounce() {
@@ -457,7 +486,9 @@ static const float LEFTW = 130, RIGHTW = 112, MENUH = 20, PALH = 98, STATH = 20;
 static void menuBar() {
     g.rect(0, 0, LW, MENUH, FACE); g.rect(0, MENUH - 1, LW, 1, GRY); float x = 4; int i = ID_MENU;
     if (menuItem(i++, x, "New", "New: a blank page (this page only)")) { snap(); memset(S.cell[S.moment], 0, sizeof S.cell[0]); say("Blank page. Ctrl+Z brings the old one back."); }
-    if (menuItem(i++, x, "Save WAV..", "Save WAV: record the song next to the exe, with a show while it presses")) doBounce();
+    if (menuItem(i++, x, "Save WAV..", "Save WAV: record the song next to the exe, and a MIDI file, with a show while it presses")) doBounce();
+    if (menuItem(i++, x, "Copy code", "Copy code: the whole song as a line of text to paste to a friend (Ctrl+C)")) copyCode();
+    if (menuItem(i++, x, "Paste code", "Paste code: load a song code from the clipboard (Ctrl+V)")) pasteCode();
     g.rect(x + 3, 4, 1, 12, GRY); x += 8;
     if (menuItem(i++, x, "Undo", "Undo (Ctrl+Z)", !undoS.empty())) doUndo();
     if (menuItem(i++, x, "Redo", "Redo (Ctrl+Y)", !redoS.empty())) doRedo();
@@ -495,7 +526,16 @@ static void leftPanel() {
     static const char* PN[6] = { "Dawn", "Drift", "Dusk", "Night", "Bloom", "Haze" };
     static const char* PT[6] = { "Dawn: bright and hopeful", "Drift: warm sevenths", "Dusk: minor, wistful", "Night: deep minor sevenths", "Bloom: floating, dreamy", "Haze: smoky, two chords" };
     for (int k = 0; k < 6; k++) if (button(ID_PATH + k, 3.0f + k % 2 * 62, y + k / 2 * 21, 60, 20, PN[k], S.path == k, PT[k]) && S.path != k) { snap(); S.path = k; }
-    y += 70; char kb[24]; snprintf(kb, sizeof kb, "Key: %s", NOTENAME[S.key]); g.text(4, y, 1, kb, BLK); y += 11;
+    if (button(ID_PATH + 6, 3, y + 63, 60, 20, "Mine", S.path == 6, "Mine: your own chords. Right-click the chord bar over the page to change them") && S.path != 6) { snap(); S.path = 6; }
+    {   // the scale of your own chords, and sevenths on or off
+        static char tip[128]; snprintf(tip, sizeof tip, "Mine uses the %s scale, sevenths %s. Click: next scale. Right-click: sevenths", SCALENAME[S.mineScale & 3], S.mineSev ? "on" : "off");
+        if (S.path != 6) g.text(95, y + 70, 1, "Your own", GRY, 1);
+        else {
+            if (over(65, y + 63, 60, 20) && free_(ID_PATH + 7) && in.rp) { snap(); S.mineSev ^= 1; say(S.mineSev ? "Sevenths on" : "Sevenths off"); }
+            if (button(ID_PATH + 7, 65, y + 63, 60, 20, SCALENAME[S.mineScale & 3], S.mineSev != 0, tip)) { snap(); S.mineScale = (S.mineScale + 1) & 3; }
+        }
+    }
+    y += 91; char kb[24]; snprintf(kb, sizeof kb, "Key: %s", NOTENAME[S.key]); g.text(4, y, 1, kb, BLK); y += 11;
     static const int WK[7] = { 0, 2, 4, 5, 7, 9, 11 }, BKK[5] = { 1, 3, 6, 8, 10 }; static const float BX[5] = { 12, 29, 63, 80, 97 };
     int hk = -1; g.rect(3, y, 121, 44, BLK);
     if (over(3, y, 121, 44) && free_(ID_KEY)) { hk = WK[(int)clampf((MX - 4) / 17, 0, 6)]; if (MY < y + 26) for (int k = 0; k < 5; k++) if (MX >= 4 + BX[k] && MX < 4 + BX[k] + 10) hk = BKK[k]; hint = "Key: every note moves with it"; if (in.lp) { activeId = ID_KEY; snap(); S.key = hk; A.preview(I_BELL, 15, 0, 0.8f); } }
@@ -504,7 +544,7 @@ static void leftPanel() {
     y += 54;
     if (button(ID_MISC + 2, 3, y, 122, 26, "Dream a page", false, "Dream: let ggmusic paint a whole new page", IC_DREAM)) doDream();
     if (button(ID_MISC + 3, 3, y + 28, 122, 26, "The show", false, "Watch the band play your picture (Tab)", IC_SHOW)) openShow();
-    if (button(ID_MISC + 4, 3, y + 56, 122, 26, "Save WAV", false, "Record it to a WAV next to the exe. With Chain on, every page in turn", IC_SAVE)) doBounce();
+    if (button(ID_MISC + 4, 3, y + 56, 122, 26, "Save WAV", false, "Record it to a WAV and a MIDI file next to the exe. With Chain on, every page in turn", IC_SAVE)) doBounce();
 }
 
 static void meter(int id, float x, float y, float w, float& v, Col c, const char* tip) {
@@ -516,7 +556,7 @@ static void rightPanel() {
     float x = LW - RIGHTW, y = MENUH + 4; g.rect(x, MENUH, RIGHTW, LH - MENUH, FACE); g.rect(x, MENUH, 1, LH - MENUH - PALH - STATH, WHT);
     g.text(x + 6, y, 1, "Colors", BLK); g.text(x + 106, y, 1, "loud / bright", GRY, 2); y += 11; g.down(x + 5, y, 102, 211);
     for (int i = 0; i < I_COUNT; i++) {
-        float ry = y + 1 + i * 21; static char t1[I_COUNT][48], t2[I_COUNT][48], t3[I_COUNT][48]; Hit h = hitOf(i, g_col, S.moment, g_vis, 0.1f);
+        float ry = y + 1 + i * 21; static char t1[I_COUNT][48], t2[I_COUNT][48], t3[I_COUNT][48]; Hit h = hitOf(i, g_col, g_pm, g_vis, 0.1f);
         snprintf(t1[i], 48, "%s: click the eye to hush or wake it", NAMES[i]); snprintf(t2[i], 48, "%s: how loud", NAMES[i]); snprintf(t3[i], 48, "%s: dark to bright", NAMES[i]);
         if (g_colr[0] == i) g.rect(x + 5, ry - 1, 102, 21, NAVY);
         if (button(ID_LAYER + i, x + 6, ry, 22, 19, 0, false, t1[i], S.mute[i] ? IC_SHUT : IC_EYE)) { snap(); S.mute[i] ^= 1; }
@@ -529,11 +569,13 @@ static void rightPanel() {
         char b[4] = { (char)('1' + m), 0 }; bool used = momentUsed(S, m); float bx = x + 5 + m * 26;
         if (over(bx, y, 24, 24) && in.rp && activeId == 0 && m != S.moment) { snap(); memset(S.cell[m], 0, sizeof S.cell[m]); say("Page emptied. Ctrl+Z puts it back."); }
         if (button(ID_PAGE + m, bx, y, 24, 24, b, S.moment == m, used ? "Turn to this page. Right-click empties it" : "An empty page: click to start it as a copy of this one") && m != S.moment) {
-            snap(); if (!used) { memcpy(S.cell[m], S.cell[S.moment], sizeof S.cell[m]); say("This page starts as a copy. Now change it up."); } S.moment = m; A.setMoment(m); Z.on = false;
+            snap(); if (!used) { memcpy(S.cell[m], S.cell[S.moment], sizeof S.cell[m]); say("This page starts as a copy. Now change it up."); } S.moment = m; Z.on = false; syncMoment();
+            if (S.chain && g_vis && (used || !g_pin)) say(g_pin ? "Paint here while the chain plays on. Click the framed page to follow it again" : "Following the chain again");
         }
+        if (S.chain && g_vis && m == g_pm) g.frame(bx + 1, y + 1, 22, 22, NAVY); // the one the chain is playing
         if (used) g.rect(bx + 17, y + 4, 3, 3, C(0.9f, 0, 0));
     }
-    y += 26; if (button(ID_PAGE + 8, x + 5, y, 102, 20, S.chain ? "Chain: on" : "Chain: off", S.chain != 0, "Chain: play every page that has paint on it, one after the other")) { snap(); S.chain ^= 1; }
+    y += 26; if (button(ID_PAGE + 8, x + 5, y, 102, 20, S.chain ? "Chain: on" : "Chain: off", S.chain != 0, "Chain: play every page that has paint on it, one after the other")) { snap(); S.chain ^= 1; g_pin = false; A.setMoment(S.moment); }
     y += 30; char v[16]; float bpm = (float)S.bpm;
     snprintf(v, sizeof v, "%d", S.bpm); if (slider(ID_SET, x + 6, y, 100, bpm, 60, 180, "Speed", v, "How fast it plays, in beats per minute")) S.bpm = (int)(bpm + 0.5f);
     struct { float* p; const char* n; const char* t; } Q[6] = { { &S.swing, "Swing", "Off-beats lean back" }, { &S.loose, "Loose", "Played by a person: late, soft, sometimes forgotten" }, { &S.warm, "Bright", "The whole mix, muffled to clear" }, { &S.space, "Echo", "In your ear to down a well" }, { &S.dust, "Dust", "Old tape: wobble, crackle, hiss" }, { &S.master, "Volume", "Everything, louder or softer" } };
@@ -592,13 +634,21 @@ static void statusBar() {
 
 static void ruler() {
     float y = CVY - 18, e = (float)CELL; bool hov = over(CVX, y, COLS * e, 15) && free_(ID_RULER);
-    if (hov) { hint = "The chords. Click to play from here"; if (in.lp) { activeId = ID_RULER; play(true, (int)clampf((MX - CVX) / e, 0, COLS - 1)); } }
+    if (hov) { 
+        int b = (int)clampf((MX - CVX) / (16 * e), 0, 3), d = in.rp ? 1 : in.wheel > 0 ? 1 : in.wheel < 0 ? -1 : 0;
+        hint = S.path == 6 ? "The chords. Click to play from here. Right-click or scroll changes a chord" : "The chords. Click to play from here. Right-click or scroll changes a chord, and the mood becomes your own (Mine)";
+        if (d && activeId == 0) {
+            if (in.rp) snap(); else snapSoft();
+            if (S.path != 6) { const PathDef P = pathOf(S); for (int k = 0; k < 4; k++) S.mine[k] = P.roots[k]; S.mineScale = P.scale; S.mineSev = P.sev; S.path = 6; say("These chords are your own now: Mine"); }
+            S.mine[b] = (S.mine[b] + d + 7) % 7; for (int k = 0; k < 3; k++) A.preview(I_KEYS, 15 + k * 2, 0, 0.6f);
+        }
+        if (in.lp) { activeId = ID_RULER; play(true, (int)clampf((MX - CVX) / e, 0, COLS - 1)); } }
     for (int b = 0; b < 4; b++) {
-        bool on = g_vis && (g_bar & 3) == b; float x = CVX + b * 16 * e; g.up(x, y, 16 * e, 15); if (on) g.rect(x + 1, y + 1, 16 * e - 3, 12, NAVY);
+        bool on = g_vis && g_pm == S.moment && (g_bar & 3) == b; float x = CVX + b * 16 * e; g.up(x, y, 16 * e, 15); if (on) g.rect(x + 1, y + 1, 16 * e - 3, 12, NAVY);
         g.text(floorf(x + 8 * e), y + 4, 1, chordName(S, b).c_str(), on ? WHT : BLK, 1); for (int k = 1; k < 4; k++) g.rect(x + k * 4 * e, y + 10, 1, 4, on ? WHT : GRY);
     }
     // a smiley walks along the top as the playhead, hopping on every beat
-    if (g_vis) { float hop = fabsf(sinf(fmodf(g_head, 4) / 4 * PI)) * 7; g.icon(floorf(CVX + g_col * e - 7), floorf(y - 1 - hop), IC_SMILEY); }
+    if (g_vis && g_pm == S.moment) { float hop = fabsf(sinf(fmodf(g_head, 4) / 4 * PI)) * 7; g.icon(floorf(CVX + g_col * e - 7), floorf(y - 1 - hop), IC_SMILEY); }
 }
 
 static void jam(int idx) {
@@ -616,10 +666,14 @@ static void frame(float dt, float W, float H) {
     CVX = floorf(LEFTW + (LW - LEFTW - RIGHTW - COLS * CELL) / 2); CVY = MENUH + 22;
 
     bool ctrl = keyDown(VK_CONTROL), shift = keyDown(VK_SHIFT);
-    for (int k : in.keys) {
+    for (int kk : in.keys) {
+        // jamming goes by where the key sits (its scan code), so the home row works the same on any keyboard layout
+        int k = kk & 0xFFFF, sc = kk >> 16 & 0x1FF;
         if (k == VK_SPACE) play(!g_playing);
         if (ctrl && k == 'Z') { if (shift) doRedo(); else doUndo(); }
         if (ctrl && k == 'Y') doRedo();
+        if (ctrl && k == 'C') copyCode();
+        if (ctrl && k == 'V') pasteCode();
         if (ctrl && k == 'A') { g_tool = T_SELECT; Z.on = true; Z.x0 = Z.y0 = 0; Z.x1 = COLS - 1; Z.y1 = ROWS - 1; }
         if (!ctrl && k >= '0' && k <= '9') { g_colr[0] = (k - '0' + 9) % 10; newStamp(); }
         if (!ctrl && k == 'X') { std::swap(g_colr[0], g_colr[1]); newStamp(); }
@@ -628,20 +682,21 @@ static void frame(float dt, float W, float H) {
         if (k == VK_F11) toggleFull();
         if (k == VK_TAB) { if (g_show) { g_show = false; g_showAuto = false; } else openShow(); }
         if (k == VK_ESCAPE) { if (g_show) { g_show = false; g_showAuto = false; } else Z.on = false; }
-        static const int JK[10] = { 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', VK_OEM_1 };
-        if (!ctrl) for (int j = 0; j < 10; j++) if (k == JK[j]) jam(j);
+        if (!ctrl && sc >= 0x1E && sc <= 0x27) jam(sc - 0x1E); // A to ; on a US keyboard
     }
     in.keys.clear();
     if (!g_test) {
         int pm; bool ap; A.where(g_head, g_bar, ap, pm); g_vis = A.ok && ap && g_playing;
-        if (g_vis && S.chain && pm != S.moment && pm >= 0 && pm < MOMENTS) S.moment = pm;
-    }
+        g_pm = g_vis && pm >= 0 && pm < MOMENTS ? pm : S.moment;
+        if (!g_vis || !S.chain) g_pin = false;
+        if (g_vis && S.chain && !g_pin) S.moment = g_pm; // follow the chain, unless you've turned to a page to paint on it
+    } else if (!g_pin) g_pm = S.moment;
     g_col = (g_bar & 3) * STEPS + g_head;
 
     // a WAV finishing: ding, confetti, and (if the show opened for it) back to the canvas a little later
     if (g_bouncing && g_job.done) {
         WaitForSingleObject(g_job.th, 2000); CloseHandle(g_job.th); g_bouncing = false; g_pressedAt = g_time;
-        char m[160]; snprintf(m, sizeof m, g_job.ok ? "Saved %s" : "Could not write %s", g_bounceName); say(m); confetti(640, 200, 120, 300);
+        char m[160]; snprintf(m, sizeof m, g_job.ok ? "Saved %s (and a .mid)" : "Could not write %s", g_bounceName); say(m); confetti(640, 200, 120, 300);
         for (int k = 0; k < 3; k++) A.preview(I_BELL, 20 + k * 2, 0, 0.7f);
         if (g_showAuto) g_showExitAt = g_time + 3.2;
     }
@@ -675,8 +730,8 @@ static void frame(float dt, float W, float H) {
     if (!in.ldown && !in.rdown) activeId = 0;
     in.lp = in.lr = in.rp = in.rr = false; in.wheel = 0;
 
-    A.setSong(S);
-    static const Col BACK[6][2] = { { C(1, 0.75f, 0.35f), C(1, 0.55f, 0.55f) }, { C(0.3f, 0.75f, 0.75f), C(0.15f, 0.45f, 0.7f) }, { C(0.6f, 0.25f, 0.6f), C(0.3f, 0.12f, 0.45f) }, { C(0.1f, 0.15f, 0.5f), C(0.03f, 0.03f, 0.2f) }, { C(1, 0.6f, 0.85f), C(0.65f, 0.55f, 1) }, { C(0.35f, 0.5f, 0.3f), C(0.18f, 0.3f, 0.25f) } };
+    A.setSong(S); autosave();
+    static const Col BACK[NPATH][2] = { { C(1, 0.75f, 0.35f), C(1, 0.55f, 0.55f) }, { C(0.3f, 0.75f, 0.75f), C(0.15f, 0.45f, 0.7f) }, { C(0.6f, 0.25f, 0.6f), C(0.3f, 0.12f, 0.45f) }, { C(0.1f, 0.15f, 0.5f), C(0.03f, 0.03f, 0.2f) }, { C(1, 0.6f, 0.85f), C(0.65f, 0.55f, 1) }, { C(0.35f, 0.5f, 0.3f), C(0.18f, 0.3f, 0.25f) }, { C(1, 0.9f, 0.5f), C(0.2f, 0.6f, 0.55f) } };
     Push& pc = g_push; memset(&pc, 0, sizeof pc); pc.res[0] = W; pc.res[1] = H; pc.res[2] = (float)fmod(g_time, 3600.0); pc.res[3] = g.s; Col a = BACK[S.path][0], b = BACK[S.path][1];
     pc.skyTop[0] = a.r; pc.skyTop[1] = a.g; pc.skyTop[2] = a.b; pc.skyBot[0] = b.r; pc.skyBot[1] = b.g; pc.skyBot[2] = b.b; pc.sun[0] = block; pc.sun[1] = clampf(g_level * 3, 0, 1) - 0.3f;
     if (!g_test) R.frame(g.v, pc);
@@ -685,6 +740,8 @@ static void frame(float dt, float W, float H) {
 static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CLOSE: g_quit = true; return 0;
+    case WM_QUERYENDSESSION: saveSong(); return TRUE;
+    case WM_ENDSESSION: if (w) saveSong(); return 0;
     case WM_SIZE: R.dirty = true; return 0;
     case WM_GETMINMAXINFO: { MINMAXINFO* mm = (MINMAXINFO*)l; mm->ptMinTrackSize.x = 1100; mm->ptMinTrackSize.y = 720; return 0; }
     case WM_MOUSEMOVE: in.px = (float)GET_X_LPARAM(l); in.py = (float)GET_Y_LPARAM(l); return 0;
@@ -693,7 +750,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_RBUTTONDOWN: SetCapture(h); in.rdown = true; in.rp = true; return 0;
     case WM_RBUTTONUP: in.rdown = false; in.rr = true; if (!in.ldown) ReleaseCapture(); return 0;
     case WM_MOUSEWHEEL: in.wheel += GET_WHEEL_DELTA_WPARAM(w) / 120.0f; return 0;
-    case WM_KEYDOWN: if (!(l & (1 << 30)) || w == 'Z' || w == 'Y') in.keys.push_back((int)w); return 0;
+    case WM_KEYDOWN: if (!(l & (1 << 30)) || w == 'Z' || w == 'Y') in.keys.push_back((int)(w & 0xFFFF) | (int)(l >> 16 & 0x1FF) << 16); return 0;
     case WM_KILLFOCUS: in.ldown = in.rdown = false; in.lr = in.rr = true; return 0;
     }
     return DefWindowProcA(h, m, w, l);
@@ -705,7 +762,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_test = strstr(cmd, "--selftest") != 0;
     SetProcessDPIAware();
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) *s = 0; }
+    flushDenormals();
     if (g_test || !loadSong()) defaultSong();
+    memcpy(&g_saved, &S, sizeof S); g_pm = S.moment; g_songReady = true;
     g_rng = g_test ? 4242 : (u32)GetTickCount() | 1; newStamp();
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "ggmusic"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
