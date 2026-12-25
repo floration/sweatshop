@@ -200,7 +200,7 @@ static void hitParticles(int i, int inst, float cx, float fy, float k, Hit h) {
 }
 
 // ------------------------------------------------------------------ the bomb (after ggpaint's)
-struct Bomb { float x, y, t, size; };
+struct Bomb { float x, y, t, size; int m; };
 static std::vector<Bomb> bombs;
 static float g_shake;
 static void drawBomb(float x, float y, float t, float k) {
@@ -216,26 +216,27 @@ static void drawBomb(float x, float y, float t, float k) {
 }
 static void explode(const Bomb& b) {
     // the paint inside the blast is thrown outward from the bang: most of it lands somewhere else on the canvas, the rest is gone
-    snap(); const Song was = S; const int M = S.moment; int hitN = 0; float bc = (b.x - CVX) / CELL - 0.5f, br = ROWS - 0.5f - (b.y - CVY) / CELL;
+    snap(); const Song was = S; const int M = b.m; int hitN = 0; float bc = (b.x - CVX) / CELL - 0.5f, br = ROWS - 0.5f - (b.y - CVY) / CELL;
     for (int pass = 0; pass < 2; pass++) for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) {
         u8 v = was.cell[M][c][r]; float dx = c - bc, dy = r - br, d = sqrtf(dx * dx + dy * dy); if (!v || d > b.size) continue;
         if (!pass) { hitN++; S.cell[M][c][r] = 0; continue; }
         float k = 1 / tmax(d, 0.5f), push = (b.size - d) * pr(0.5f, 1.3f) + 1; Col col = ICOL[cellInst(v)];
-        if (rnd01(prng) < 0.5f) addPart(PK_DEBRIS, cellX(c), cellY(r), dx * k * pr(200, 500), -dy * k * pr(200, 500) - pr(150, 350), pr(0.8f, 1.4f), CELL * 0.4f, col, cellFx(v));
+        if (M == S.moment && rnd01(prng) < 0.5f) addPart(PK_DEBRIS, cellX(c), cellY(r), dx * k * pr(200, 500), -dy * k * pr(200, 500) - pr(150, 350), pr(0.8f, 1.4f), CELL * 0.4f, col, cellFx(v));
         int nc = (int)floorf(c + dx * k * push + 0.5f), nr = (int)floorf(r + dy * k * push + 0.5f);
         if (rnd01(prng) < 0.8f && nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS && !S.cell[M][nc][nr]) S.cell[M][nc][nr] = v;
     }
+    A.preview(I_KICK, 0, FX_FIRE, 1.2f); A.preview(I_CLAP, 8, FX_FIRE, 1.0f); A.preview(I_SHAKER, 14, FX_NONE, 1.0f);
+    say(hitN ? "KABOOM! Notes everywhere. Ctrl+Z if you miss them." : "KABOOM! It missed everything.");
+    if (M != S.moment) return; // it went off on a page you've turned away from: heard, not seen
     for (int n = 0; n < 14; n++) addPart(PK_SMOKE, b.x + pr(-20, 20), b.y + pr(-20, 20), pr(-90, 90), pr(-110, 40), pr(0.8f, 1.6f), pr(10, 22), C(0.4f, 0.4f, 0.4f));
     for (int n = 0; n < 24; n++) addPart(PK_SPARK, b.x, b.y, pr(-500, 500), pr(-600, 200), pr(0.3f, 0.8f), pr(2, 4), C(1, pr(0.5f, 0.9f), 0.2f));
     addPart(PK_WAVE, b.x, b.y, 0, 0, 0.45f, 4, C(1, 1, 1)); addPart(PK_WAVE, b.x, b.y, 0, 0, 0.6f, 1, C(1, 1, 1));
     g_shake = 1;
-    A.preview(I_KICK, 0, FX_FIRE, 1.2f); A.preview(I_CLAP, 8, FX_FIRE, 1.0f); A.preview(I_SHAKER, 14, FX_NONE, 1.0f);
-    say(hitN ? "KABOOM! Notes everywhere. Ctrl+Z if you miss them." : "KABOOM! It missed everything.");
 }
 static void updateBombs(float dt) {
     for (size_t i = 0; i < bombs.size();) {
         Bomb& b = bombs[i]; b.t += dt;
-        if (rnd01(prng) < dt * 40) addPart(PK_SPARK, b.x + 4 + (1 - clampf(b.t / 1.4f, 0, 1)) * 7, b.y - 18 - (1 - clampf(b.t / 1.4f, 0, 1)) * 12, pr(-60, 60), pr(-120, -20), 0.35f, 1.6f, C(1, 0.8f, 0.3f));
+        if (b.m == S.moment && rnd01(prng) < dt * 40) addPart(PK_SPARK, b.x + 4 + (1 - clampf(b.t / 1.4f, 0, 1)) * 7, b.y - 18 - (1 - clampf(b.t / 1.4f, 0, 1)) * 12, pr(-60, 60), pr(-120, -20), 0.35f, 1.6f, C(1, 0.8f, 0.3f));
         if (b.t >= 1.4f) { Bomb c = b; bombs[i] = bombs.back(); bombs.pop_back(); explode(c); continue; }
         i++;
     }
@@ -269,7 +270,7 @@ static void drawRecordPress(float prog, bool done, float barF) {
 static void drawShow(float W, float H) {
     bool bounce = g_bouncing || g_time - g_pressedAt < 3.0;
     bool jobDone = !g_bouncing;
-    float head = g_head; int bar = g_bar, m = S.moment; bool playing = g_vis; float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
+    float head = g_head; int bar = g_bar, m = g_pm; bool playing = g_vis; float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
     if (g_bouncing) { head = g_job.head; bar = g_job.bar; m = g_job.moment; playing = g_job.playing != 0; stepSec /= tmax(1.0f, (float)g_job.ff); }
     float beat = playing ? fmodf(head, 4.0f) / 4.0f : fmodf((float)g_time * 0.4f, 1.0f), col = (bar & 3) * STEPS + head;
     if (playing) { int cyc = bar / 4; if (bar % 4 == 0 && head < 1 && cyc != lastCycle) { lastCycle = cyc; if (cyc > 0) confetti(640, 120, 60, 500); } }
@@ -312,9 +313,9 @@ static void drawShow(float W, float H) {
 
 // the band standing under the canvas while you paint: x0..x1 is the strip, fy the floor
 static void miniBand(float x0, float x1, float fy, float k, float beat) {
-    int who[I_COUNT], n = bandOf(S.moment, who); float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f, gap = tmin(130.0f, (x1 - x0) / tmax(n, 1)), mid = (x0 + x1) / 2;
+    int who[I_COUNT], n = bandOf(g_pm, who); float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f, gap = tmin(130.0f, (x1 - x0) / tmax(n, 1)), mid = (x0 + x1) / 2;
     for (int i = 0; i < n; i++) {
-        float cx = mid + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(who[i], g_col, S.moment, g_vis, stepSec);
+        float cx = mid + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(who[i], g_col, g_pm, g_vis, stepSec);
         drawChar(i, who[i], cx, fy, k, h, beat, h.fx, false); hitParticles(who[i], who[i], cx, fy, k, h);
     }
 }

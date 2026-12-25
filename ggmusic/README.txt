@@ -26,14 +26,20 @@ TOOLS (left button paints the front color, right button the back one, which star
   Drain              Hold it over notes and they drip down the scale.
 
 AROUND THE CANVAS
-  Chord bar (top)    The chords. Click to play from there.
+  Chord bar (top)    The chords. Click to play from there. Right-click or scroll over one to change it: the mood becomes
+                     Mine, your own four chords.
+  Copy / Paste code  The whole song as one line of text. Paste it to a friend, they copy it and press Paste code.
   Menu               New, Undo, Redo, Flip H (plays backwards), Flip V (upside-down tune), Repeat bar 1, Dream...
                      The flips only touch the selection if there is one.
   Left               Play, Record, the Mood (chord progression), the Key, Dream a page, The show, Save WAV.
+                     With Mine picked, the button beside it changes its scale, and right-clicking that adds sevenths.
   Right              Each color's eye (hush or wake it), loudness and brightness. Four Pages: clicking an empty one
-                     starts it as a copy, right-click empties one. Chain plays every page in turn. Then Speed, Swing,
-                     Loose (played by a person), Bright, Echo, Dust (old tape) and Volume.
+                     starts it as a copy, right-click empties one. Chain plays every page in turn, and you
+                     can turn to another page and paint there while it does (the framed page is the one you hear).
+                     Then Speed, Swing, Loose (played by a person), Bright, Echo, Dust (old tape) and Volume.
   Save WAV           Writes ggmusic_bounce_N.wav next to the exe: the page twice, or every page with Chain on.
+                     A ggmusic_bounce_N.mid with the same notes goes beside it, one track per color, for other music
+                     programs.
 
 THE BAND
   Every color on the page has a googly-eyed band member under the canvas who plays along, wearing its shader paint.
@@ -45,19 +51,21 @@ KEYS
   X                    swap front and back colors
   [ ] or the wheel     tool size (the wheel also moves sliders)
   A S D F G H J K L ;  jam in the current color. With Record on and the song playing, it gets painted in.
+                       (The home row, whatever letters your keyboard has there.)
   Ctrl+Z / Ctrl+Y      undo / redo
+  Ctrl+C / Ctrl+V      copy the song code / load one from the clipboard
   Ctrl+A / Del         select everything / wipe the selection
   Tab                  the show (Esc leaves it)
   F11                  full screen
 
-The song is saved to ggmusic.sav next to the exe when you quit. Songs from the older ring version are painted onto the
-canvas when they load.
+The song saves itself to ggmusic.sav next to the exe a couple of seconds after every change, and when you quit. Songs
+from the older ring version are painted onto the canvas when they load.
 
 BUILD
   build.bat finds Visual Studio (or the Build Tools) through vswhere, falling back to g++, and builds ggmusic.exe, then
   copies it to ggmusic_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into
   src\spv\. Otherwise the committed SPIR-V is used. Needs a GPU and driver with Vulkan 1.3.
-  Plain C++17 with Win32, Vulkan (vulkan-1.dll loaded at runtime) and waveOut. No libraries.
+  Plain C++17 with Win32, Vulkan (vulkan-1.dll loaded at runtime) and WASAPI, with waveOut as the fallback. No libraries.
   Every sound is synthesised live in src\synth.h. The font is ggmusic's own hand-drawn "Tubeway" (src\font_tubeway.h).
   The tool icons are derived from ggpaint's. If obj\autotest exists, build.bat also runs ggmusic.exe --selftest, which
   drives the interface offscreen and writes screenshots and a log to test_results\.
