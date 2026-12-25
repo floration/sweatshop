@@ -6,11 +6,12 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Two modes, on the tabs at the top or with M: Web gifs, and Signatures, a wall of
-early 2000s forum signatures, userbars and avatars.
+Three modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+early 2000s forum signatures, userbars and avatars; and Screensavers, a wall of
+screensavers that run full screen or become real .scr files.
 
 THE WALL
-  M                    web gifs or signatures
+  M                    web gifs, signatures or screensavers
   Space or ROLL 100    new wall
   Backspace / Ctrl+Z   back to the previous wall (keeps 12)
   Left click           open a gif's knobs
@@ -85,11 +86,35 @@ SIGNATURES
                 devices, any motif or 3D object), 36 backdrops, lights, 27
                 overlays, Japanese, 16 title looks, frames, movements.
 
+SCREENSAVERS
+  F or Full screen     run the selected one on every monitor. Any key, a click or
+                       moving the mouse ends it.
+  Save .scr            writes a real Windows screensaver to screensavers\. It is a
+                       copy of this program with the recipe at the end (8 MB) and
+                       needs nothing else.
+  Install              the same, and opens the Windows screensaver settings with
+                       it picked
+  Save, Copy           the preview as a gif
+  36 kinds      flying things, flyby, starfield, mystify, curves, 3D pipes, 3D
+                maze, 3D text, 3D shapes, marquee, bouncing logo, code rain,
+                fireworks, aquarium, plasma, fire, tunnel, kaleidoscope, flower
+                box, lava lamp, snowfall, pond, meltdown, sliding tiles,
+                spotlight, life, fractal, spirograph, clock, flyover, worms,
+                night city, slideshow, defrag, balls, desert island. Most have
+                three or four versions, 126 in all.
+  Knobs         the 48 web styles, motifs, words, fonts and backgrounds where a
+                kind uses them, plus how many, how big, pace, trails, resolution
+                (120 to 480 lines, shown as big square pixels) and monitor:
+                scanlines, curved tube, glow, snowy reception, color bleed.
+  The desktops that melt or get eaten are made up. It never looks at yours, and
+  the defrag does not touch your drive.
+
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
   Windows colors, grays, 1-bit, or the colors of an old home computer. LZW.
   Transparency is on or off per pixel, with the fringe you got from a wrong matte
-  if you want it. Eight dithers. 1 to 24 frames at 1 to 25 per second.
+  if you want it. Eight dithers. 1 to 24 frames at 1 to 25 per second
+  (screensaver previews up to 48).
   Weight limit: 4 to 50 KB. A gif that is too heavy loses its dither, then
   colors, then every other frame, until it fits. Load times are for 28.8k.
 
@@ -104,9 +129,12 @@ BUILD
   src\gen.h      recipes, dice, layouts (more in kinds2.h)
   src\sigdata.h  signature styles, words and everything there is to be a fan of
   src\sig.h      the signatures; renders.h has the faces, mechs, cars and gear
+  src\saverdata.h  the screensavers with their options; saverroll.h has the dice,
+                 savers.h and savers2.h the screensavers themselves
+  src\player.h   the full screen window and .scr files
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
-  winbgs solids kinds styles strip files ui sigs sigfiles) and puts pictures and a log in
-  test_results\.
+  winbgs solids kinds styles strip files ui sigs sigfiles savers) and puts pictures
+  and a log in test_results\.
