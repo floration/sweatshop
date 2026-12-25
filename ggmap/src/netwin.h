@@ -15,9 +15,31 @@ static bool netOpts(int x, int& y, int w, StairOpt& o, double* rise, double* dee
     c |= ui.num(x, y, h2, "Walls", o.border, 1, 0, 256, "Width of the side walls, 0 for none. They go around the landings too"); if (o.border > 0) c |= ui.num(x + h2 + 6, y, h2, "Rail", o.rail, 1, 0, 256, "Height of the walls above the steps and landings"); y += 19; return c;
 }
 
+static void frameNet(int id) { V3 a(1e30, 1e30, 1e30), b = -a; for (int i : groupB(id)) { a = vmin(a, M.br[i]->mn); b = vmax(b, M.br[i]->mx); } if (a.x < b.x) frameBox(a, b); A.wantFrame = true; }   // the camera sees all of it
+
+// ---- saved designs: a project with nothing but the stairs in it, in the stairs folder next to the exe ----
+static std::vector<std::string> g_designs; static struct { std::string name, own, asked; } DS;   // own: the design that is open, saving replaces it without asking. asked: the next Save replaces that one
+static std::string designPath(const std::string& n) { return A.dir + "\\stairs\\" + n + ".ggstairs"; }
+static void listDesigns() { g_designs.clear(); WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(widen(A.dir + "\\stairs\\*.ggstairs").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return; do { std::string s = narrow(fd.cFileName); if (s.size() > 9 && lower(s.substr(s.size() - 9)) == ".ggstairs") g_designs.push_back(s.substr(0, s.size() - 9)); } while (FindNextFileW(h, &fd)); FindClose(h); std::sort(g_designs.begin(), g_designs.end(), [](const std::string& a, const std::string& b) { return lower(a) < lower(b); }); }
+static std::string designName(const std::string& s) { std::string n; for (char c : s) n += isalnum((u8)c) || (u8)c > 127 || c == '_' || c == '-' || c == ' ' ? c : '_'; while (!n.empty() && n.back() == ' ') n.pop_back(); while (!n.empty() && n[0] == ' ') n.erase(0, 1); return n; }
+static bool saveDesign(int id, const std::string& name) {
+    std::string n = designName(name); if (n.empty()) { say("Give the design a name first"); return false; } if (!M.stairs.count(id) || M.stairs[id].net.empty()) return false; const std::string f = designPath(n);
+    if (exists(f) && lower(n) != lower(DS.own) && lower(n) != lower(DS.asked)) { DS.asked = n; say("There is already a design called %s. Save again to replace it", n.c_str()); return false; }
+    CreateDirectoryW(widen(A.dir + "\\stairs").c_str(), 0); const Stair& s = M.stairs[id]; std::string t = "ggmap 1\n" + stairText(1, s, s.O) + "ent 0 0 0 0 0 0 worldspawn\n"; if (!writeFile(f + ".tmp", t.data(), t.size()) || !MoveFileExW(widen(f + ".tmp").c_str(), widen(f).c_str(), MOVEFILE_REPLACE_EXISTING)) { DeleteFileW(widen(f + ".tmp").c_str()); say("Could not write the design"); return false; }
+    DS.name = DS.own = n; DS.asked.clear(); listDesigns(); say("Saved the design %s", n.c_str()); return true;
+}
+static bool readDesign(const std::string& name, Stair& s) { std::vector<u8> d; Map m; LoadInfo li; if (!readFile(designPath(name), d) || !parseGgm(std::string((const char*)d.data(), d.size()), m, li, false)) return false; for (auto& q : m.stairs) if (q.second.net.size() > 1) { s = q.second; return true; } return false; }
+static bool loadDesign(int id, const std::string& name) {   // starts where the open one starts, and in the same direction
+    Stair n; if (!M.stairs.count(id) || M.stairs[id].net.size() < 2) return false; if (!readDesign(name, n)) { say("The design %s could not be read", name.c_str()); return false; }
+    pushUndo("load design"); Stair& q = M.stairs[id]; const StairNode a = q.net[0], b = n.net[0]; V3 at = q.O + q.R * a.x + q.S * a.y + q.U * a.z, d0 = netDir(n, 0, 1), d1 = netDir(q, 0, 1); double c = dot(d0, d1), sn = d0.x * d1.y - d0.y * d1.x; if (fabs(sn) < 1e-9) { sn = 0; c = c < 0 ? -1 : 1; } if (fabs(c) < 1e-9) { c = 0; sn = sn < 0 ? -1 : 1; }
+    for (auto& k : n.net) { double x = k.x - b.x, y = k.y - b.y; k.x = x * c - y * sn; k.y = x * sn + y * c; k.z -= b.z; } n.O = at; n.R = q.R; n.S = q.S; n.U = q.U; n.sheet = q.sheet; n.made = q.made; n.kinds = q.kinds; netBox(n); q = n; stairSync(true); frameNet(id);
+    DS.name = DS.own = name; DS.asked.clear(); ND.sel = (int)n.net.size() - 1; ND.fit = true; A.wantFrame = true; say("Loaded the design %s", name.c_str()); return true;
+}
+static bool deleteDesign(const std::string& name) { std::string n = designName(name), f = designPath(n); if (n.empty() || !exists(f)) { say(g_designs.empty() ? "There are no saved designs" : "Pick or type the design to delete"); return false; } if (!MoveFileExW(widen(f).c_str(), widen(f + ".deleted").c_str(), MOVEFILE_REPLACE_EXISTING)) { say("Could not delete the design"); return false; } DS = {}; listDesigns(); say("Deleted the design %s. The stairs in the map stay", n.c_str()); return true; }
+
 static void openNet(int id) {   // turns any live stairs into designed ones and shows them
-    if (!M.stairs.count(id)) return; if (M.stairs[id].net.empty()) { pushUndo("stairs designer"); netFrom(M.stairs[id]); stairSync(true); } ND.id = id; ND.sel = (int)M.stairs[id].net.size() - 1; ND.drag = 0; ND.fit = true; ND.start = Stair(); g_swinH = 0; if (A.tool != T_SELECT) setTool(T_SELECT); A.look = false; if (A.view) setView(0); A.mode = SM_BRUSH; ui.focus = 0;
-    A.vx = netW(); A.vw = std::max(16, ui.w - netW() - RIGHTW); V3 a(1e30, 1e30, 1e30), b = -a; for (int i : groupB(id)) { a = vmin(a, M.br[i]->mn); b = vmax(b, M.br[i]->mx); } if (a.x < b.x) frameBox(a, b); A.wantFrame = true;
+    if (!M.stairs.count(id)) return; DS = {}; listDesigns(); if (M.stairs[id].net.empty()) { pushUndo("stairs designer"); netFrom(M.stairs[id]); stairSync(true); } ND.id = id; ND.sel = (int)M.stairs[id].net.size() - 1; ND.drag = 0; ND.fit = true; ND.start = Stair(); g_swinH = 0; if (A.tool != T_SELECT) setTool(T_SELECT); A.look = false; if (A.view) setView(0); A.mode = SM_BRUSH; ui.focus = 0;
+    A.vx = netW(); A.vw = std::max(16, ui.w - netW() - RIGHTW); frameNet(id);
 }
 static void newNet() {   // the button: the selected live stairs, or new ones on the floor in front of the camera
     int id = liveStair(); if (id) { openNet(id); return; } V3 at = A.cursor, o, d; if (ortho()) { at = A.orthoC; at.z = A.cursor.z; } else { rayAt(A.vx + A.vw / 2, A.vy + A.vh * .62, o, d); double t; if (rayPlane(o, d, V3(0, 0, 1), A.cursor.z, t) && t < 3000) at = o + d * t; } at = snapV(at, std::max(16., A.grid)); at.z = A.cursor.z;
@@ -39,9 +61,13 @@ static std::string netTrouble(const Stair& s, const StairPlan& p, int* who = nul
 }
 
 static void netWin() {
-    if (!netOpen() || A.play) return; const int id = ND.id, nw = netW(), top = TOPH, hh = ui.h - TOPH - BOTH; Stair s = M.stairs[id]; StairPlan p = stairPlan(s); if (ND.sel >= (int)s.net.size()) ND.sel = (int)s.net.size() - 1; if (ND.sel < 0) ND.sel = 0; const int cx = 6, cy = top + 22, cw = nw - NETSIDE - 16, ch = hh - 22 - 24;
+    if (!netOpen() || A.play) return; const int id = ND.id, nw = netW(), top = TOPH, hh = ui.h - TOPH - BOTH; Stair s = M.stairs[id]; StairPlan p = stairPlan(s); if (ND.sel >= (int)s.net.size()) ND.sel = (int)s.net.size() - 1; if (ND.sel < 0) ND.sel = 0; const int cx = 6, cy = top + 44, cw = nw - NETSIDE - 16, ch = hh - 44 - 24;
     ui.bevel(0, top, nw, hh, false); ui.header(3, top + 3, nw - 6, "Stairs designer    " + stairSays(s)); if (ui.button(nw - 20, top + 4, 16, 13, "x", false, "Close it. The stairs stay live")) { ND.id = 0; ND.drag = 0; A.wantFrame = true; return; }
     auto edit = [&](const char* name, const std::function<void(Stair&)>& fn, bool byRise = false) { pushUndo(name); Stair& q = M.stairs[id]; fn(q); netDone(q, byRise); A.wantFrame = true; };
+
+    // saved designs
+    { const int y = top + 22, wl = 108, ws = 42, wd = 48, we = cw - wl - ws - wd - 9; if (ui.over(cx, y, we, 17)) ui.tip = "Name of this design"; if (ui.edit(cx, y, we, DS.name, true, "Design name")) DS.asked.clear(); int x = cx + we + 3; if (ui.button(x, y, ws, 17, "Save", false, "Keeps this design in the stairs folder, for any map")) saveDesign(id, DS.name); x += ws + 3;
+      std::vector<std::string> v = g_designs; const int n = (int)v.size(); v.push_back(n ? "My designs..." : "None saved yet"); int r = ui.drop(x, y, wl, 17, v, n, "Loads a saved design. It starts where these stairs start, in the same direction"); x += wl + 3; if (r >= 0 && r < n) { loadDesign(id, std::string(v[r])); return; } if (ui.button(x, y, wd, 17, "Delete", false, "Deletes the saved design with this name. The stairs in the map stay")) deleteDesign(DS.name); }
 
     // the paper: north is up as long as the stairs stand upright
     const bool up = s.U.z > .999; const V3 P = up ? V3(1, 0, 0) : s.R, Q = up ? V3(0, 1, 0) : s.S; auto world = [&](const Stair& q, double x, double y) { return q.O + q.R * x + q.S * y; };

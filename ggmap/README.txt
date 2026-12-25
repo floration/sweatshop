@@ -98,6 +98,10 @@ Move the rest     changing a landing takes everything after it along. Ctrl while
 Under it          landings and flights are filled down to the ground. Where they cross above another flight they stay open below,
                   "Thickness" thick. Can be set for each one
 Delete            over the plan: removes the flight and what comes after it. Esc or Done closes the designer
+Saved designs     the row above the plan. Type a name and Save, then pick it from "My designs..." in any map. A loaded design
+                  replaces the open one, starts at the same place and in the same direction, and brings its settings and textures.
+                  Saving under the name of another design asks for a second click. The files are in the stairs folder next to
+                  the exe (.ggstairs), so they can be copied and shared. Delete only renames the file to .deleted
 Landings take the shape their flights need, so everything is sealed. The bar below the plan says when flights run into each other,
 have no room for their steps or leave less than 72 units of headroom; click it to go there. All of it is one set of live stairs:
 one texture for all steps, undo, Finalize, projects and export work as above. Flights at odd angles can not have all corners on
