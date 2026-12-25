@@ -79,7 +79,7 @@ DATES (work in progress, its own program for now)
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
   F1  dev menu with a font picker: one font for the text, one for titles and buttons, one for the numbers, or the same for all. Every
       font is brought to about the size of the usual one, Size changes that. Up and down flip through the fonts, left and right change
-      the size, CAPS writes everything in capitals, and the menu can be dragged out of the way. The table keeps working behind it. The choice is kept in
+      the size, CAPS writes everything in capitals, RESET goes back to Chekharda in capitals, and the menu can be dragged out of the way. The table keeps working behind it. The choice is kept in
       area69_dates_fonts.sav next to the exe, which is plain text.
 
   src/dates/dev.h       the dev menu. Its fonts are in assets/fonts.bin; to add one see tools/font.py
@@ -140,7 +140,8 @@ FONTS
   Everything on a display is in Samsung CRT TV (extremely close to) 3x by Aximen, free to use. It is drawn dot for dot;
   assets/crt.ttf.z is the font file packed by tools/font.py. It dims a little on the scanlines and has a phosphor glow:
   SCAN_DIM, HALO_NEAR and HALO_FAR in src/canvas.h.
-  The buttons, the plates and the whole card game are in 256 Bytes by Ray Larabie (Typodermic), CC0.
+  The card game is in Chekharda by Evgeniy Agasyants, in capitals (DEFNAME and DEFCAPS in src/dates/dev.h).
+  The buttons and the plates of the app are in 256 Bytes by Ray Larabie (Typodermic), CC0.
   The dev menu of the dates also has Bigdex, Jreeng and Virus Killer by Khurasan (Bigdex is free for personal use only), Suplexmentary
   Comic NC by NipCen, Canted FX by Nils Cordes (CC BY-SA 4.0), Loosey Sans by Darko Kuzmanovic, Chekharda by Evgeniy Agasyants,
   Ambambo by Art vs Accounting and VTC Scream It Loud by the Vigilante Typeface Corporation.
