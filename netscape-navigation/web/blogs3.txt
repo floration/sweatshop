@@ -1,0 +1,412 @@
+=== www.scanlinemonk.net
+--- 1997-12-09 05:48 | The complete geometry of my monitor, with a ruler | 71 volts
+This is the long one. I have taken four days off for it. At work I said that it is my back, and since Tuesday that is also true.
+The question was simple. When a program draws a circle, <b>is it a circle?</b> I put a circle of 400 dots on the screen, I put a ruler on the glass, and I measured: 151 millimeters wide, 148 high. It was an egg. I have been looking at eggs since 1994. I have made decisions based on them.
+# 1. Why it can not be right
+The glass is round and the picture is flat. The beam swings from one point in the neck, so at the edge it has further to go, and at the corner further again. Left alone, a square comes out like a pillow that somebody has sat on. The people who built this knew it, so they bend the current the other way. It is one mistake leaning on another mistake. Do not bump it.
+| distance to the middle of the glass   298 mm
+| distance to the corner                341 mm
+| difference                             43 mm
+| distance from the corner to my nose     9 mm
+# 2. The grid
+I drew a grid of 16 x 12 lines and I measured every crossing. 221 crossings, two numbers each. The ruler is steel. The guy from the shop says you should not put a steel ruler on a tube. I put a sock on the ruler. Then I could not read the ruler. I cut a window into the sock.
++ Region ; Average error, mm ; Worst ; My voice
++ Middle ; 0.2 ; 0.4 ; normal
++ Left edge ; 0.9 ; 1.6 ; quiet
++ Right edge ; 0.8 ; 1.4 ; quiet
++ Top ; 1.1 ; 1.9 ; I was singing
++ Bottom left corner ; 2.7 ; <b>4.1</b> ; no voice
+Four point one. In the bottom left corner there is a place where the lines go down and do not come up at the same place. I have put my finger on it. It is not warm. It is <b>less</b> warm.
+# 3. The seventeen controls
+On the front are five buttons. That is for guests. On the inside there are seventeen, behind a sticker, and the sticker says something about a warranty in six languages, and I have peeled it off with steam and kept it.
+- HSIZE, VSIZE, HPOS, VPOS: everybody knows those. They are the four walls
+- PIN: how much somebody has sat on the pillow
+- TRAP: whether the top is wider than the bottom. Mine was. I took it personally
+- KEY, TILT, BOW: they do almost the same thing, and they know that, and they hate it
+- LIN: turns the time between the lines into a matter of opinion
+- One with no name, painted shut with red paint
+You turn PIN and the left edge gets straight. The top edge lies down like a dog. You turn TRAP, the top gets up, and now HSIZE is wrong. I have drawn a map of who changes whom. It has 17 points and 61 arrows. My niece colored it in. She asked where the exit is.
+# 4. The log
+| Tue 20:00  average error 1.14. Dry shirt. Optimism
+| Tue 23:30  0.96
+| Wed 04:10  0.81. My arm lives behind the monitor now
+| Wed 13:00  0.77. Ate a sandwich with the plastic screwdriver
+| Thu 01:15  0.52!!! Do not breathe
+| Thu 01:16  a truck. 0.88
+| Thu 01:17  went down to the street. No truck
+| Thu 19:40  0.49. It wants to be 0.49
+| Fri 03:00  0.44
+| Fri 05:20  0.44
+| Fri 05:21  sun on the case. The case grows. 0.60
+You see what the enemy is. It is not the coil. It is <b>temperature</b>. The picture is 0.7 millimeters larger when the tube is warm, and it needs 90 minutes for that, and I give off heat too, I sit 11 centimeters away. When I lean in to read the ruler, the circle opens a little. As if it were glad.
+# 5. The painted one
+I said on Tuesday that I would not touch it. On Friday at 5:40 I scratched off the red paint with my thumbnail. I turned it by the width of a hair.
+Nothing happened. I turned it back.
+Upstairs, somebody walked across the room, stopped, and <b>walked back</b>.
+# 6. Result
+The circle is 150.0 by 150.0. I have checked it from three sides and once with the light off, by touch. It is the only one in this street. I sat in front of it for an hour with a glass of water, and I did not measure anything, and the sweat dried on my back and pulled a bit, like a very light hand.
+Then I started a game to celebrate. The game runs in 320 x 200. That is a <b>different mode</b>. It has its own seventeen numbers. They are all wrong.
+=== www.thermalpaste.org
+--- 1997-12-14 04:21 | Water cooling, or: how I became a radiator | submerged
+Water carries heat 24 times better than air. I read that sentence at 10 in the evening and at half past ten I was in the bathroom with a tape measure.
+Everybody will tell you that water and computers do not go together. <b>I</b> am mostly water, and I am in there up to the elbow every night. So far it has only gone wrong eleven times.
+# Parts
+- One block of copper, from a man who sells roofs
+- Pump: out of a fountain with a little boy. The boy is still on it. He does his part
+- 9 meters of hose, for aquariums
+- One radiator from a small car. The car did not need it any more. The owner thought that it did
+- The bathtub
+- 14 hose clamps. You will think that 8 is enough
+# The block
+The copper needs a channel, so that the water comes close to the processor and has time to talk to it. I drilled it by hand. 11 holes from the side, then you close them with solder, and the water has to go in a zigzag. For this you heat the block to 230 degrees in a kitchen without a hood. It was a warm night, so I had already taken off what one can take off. I will only say: apron.
+| thickness under the channel    2.0 mm
+| thickness, second try          1.2 mm
+| thickness, third try           0.6 mm. You can hear it think
+| fourth try                     a colander
+I use number three.
+# How much heat is it really?
+The processor makes 17 watts. That is nothing. That is one weak light bulb. The tub holds 140 liters. I calculated how long it takes until my processor has made my bath one degree warmer.
+| 140 kg x 4186 J = 586,040 J per degree
+| 586,040 / 17 W  = 34,473 seconds
+| = 9 hours 34 minutes
+So if I turn on the computer on Friday after work, then I can take a bath on <b>Tuesday</b>. I wrote this on the tiles with a wax pencil and stood in front of it and thought: they have been stealing this from us. All those computers in all those offices. All those baths.
+# First run
++ Time ; Processor, C ; Tub, C ; Floor
++ 21:00 ; 24 ; 19.0 ; dry
++ 21:30 ; 26 ; 19.0 ; dry
++ 23:00 ; 26 ; 19.1 ; one drop
++ 23:05 ; 26 ; 19.1 ; it was from me
++ 02:00 ; 27 ; 19.4 ; dry
++ 03:10 ; 27 ; 19.5 ; <b>not from me</b>
+26 degrees. TWENTY-SIX. I have never seen that number on this machine, apart from the morning, before I turn it on. I held my cheek to the block. It was like a cat's nose. I set the jumper to 250. 28 degrees. There is no jumper for 266, I made one from a paper clip. 29 degrees. The E stayed an E.
+# The leak
+It was clamp number 9. Water does not drip straight down. It travels <b>along</b> the hose, to the lowest point, hangs there, and looks around. The lowest point was above the power supply. I had put it there because of the cable. I am not going to talk about the cable.
+I saw the drop. I knew exactly what I had to do: pull the plug. But then the compiling would have stopped, and it was at 94 percent. So I held my hand under it. A drop every 6 seconds. The palm holds about 80. That is 8 minutes, then you have to change hands, and between the hands there is a moment in which <b>nobody is there</b>.
+I did this from 03:10 to 04:15. My arm was shaking and it ran down to my elbow and from the elbow to the sock. That is a good way for it to go. I have now made it official, with a piece of string from the clamp to a bucket.
+# The next step
+The weak point is the car radiator, it needs a fan, and the fan makes noise. But I thought about it in the tub (Tuesday). What has a big surface, is wet, and gives away 100 watts without any noise? What stands around in here all day <b>anyway</b>?
+I have wound the last 4 meters of hose around my chest, under the shirt. 27 degrees, no fan. I feel every program start. When it is compiling I get warm around the heart.
+I can not go further from the desk than 1.5 meters. I had not planned to.
+=== www.irq-seven.com
+--- 1997-12-03 03:33 | Plug and Play: an incident report | re-enumerated
+On November 30 I installed a card that says <b>Plug and Play</b> on the box. Both of these words are wrong. I am writing everything down in order, because there is going to be an investigation, and I am going to be the one who does it.
+# Background
+In the old days you moved a jumper, and then the card was on interrupt 5, and it stayed there until you died. Now the cards <b>talk to each other</b>. At every start, before you see anything, they are asked one after the other: what do you want? What could you live with? And then somebody deals them out. I was not invited to that.
+# How they are asked
+I read the standard. The computer does not know how many cards there are or what they are called. So it calls into the dark: everybody whose number starts with a 1, say something. Every card has a number with 72 digits. If two answer at once, then the one that was a 0 hears that somebody else is there, and it is quiet, and it waits.
+| "who has a 1 here?"      0x55, 0xAA from the dark
+| "and then a 0?"          silence
+| "and then a 1?"          0x55, 0xAA
+| ... 72 times
+| "you are number 1. Sleep."
+| "who else is there?"
+Until nobody answers any more. It is called <b>isolation</b>. That is really the word they used. I read it under the desk with the flashlight and I had to turn it off for a minute.
+# Timeline
++ Time ; What Linda did ; What the computer did
++ 19:00 ; inserted the card (network) ; found new hardware
++ 19:04 ; restarted ; found new hardware: a mouse
++ 19:10 ; said "that is not a mouse" ; mouse installed
++ 19:15 ; restarted ; the sound card is now on 11
++ 19:40 ; put the sound card back on 5 ; the network card has gone to 5
++ 20:30 ; took the network card out ; found new hardware
++ 20:31 ; looked into the case ; <b>there was nothing new in there</b>
++ 22:00 ; made tea ; restarted. By itself
++ 22:01 ; did not drink the tea ; "Unknown Device"
+# Unknown Device
+In the list of devices is one with a yellow question mark. It uses interrupt 9, one address, and no memory. I removed the cards one after the other to see when it goes away. TV card. Sound card. Scanner. Modem. At 1 o'clock there was only the graphics card left, and the carpet was full of cards, all with the contacts up, and I was kneeling in between in my nightshirt, and it was so hot next to the power supply that my glasses slid down each time I bent forward.
+The question mark was still there.
+I took out the graphics card. Now of course I could not see if it was still there. I put my hand on the case. <b>It was.</b>
+# Interview
+I asked Mort. He said that it is probably the power management on the board. I asked Mort if he has it too. He was silent. Then he said "I never open that list". I asked Ulf. He has two.
+I called the hotline of the manufacturer. I was on hold for 50 minutes with a song. The man asked if I have tried the driver disk. I said, a driver for what? He said, "for the unknown device". <b>I said, so you know about it.</b> He then put me through to somebody else. It was the same song but from the beginning.
+# The settlement
+You can click on a device and then on "Disable in this hardware profile". I did that on the question mark. It asked: are you sure? I have never been asked this by a computer in that way. I looked at it for a long time, and I pressed No.
+This is the arrangement now:
+| IRQ 3   modem
+| IRQ 4   mouse
+| IRQ 5   sound card, on weekdays
+| IRQ 7   see all the other entries
+| IRQ 9   it
+| IRQ 10  scanner
+| IRQ 11  network, TV, and sound card on the weekend
+| IRQ 12  empty. I have offered it. It does not want to move
+Everything has worked since then. The printer is printing, the sound has no crackle, the network is <b>faster than the box says</b>. In the evening, before I shut down, I open the list and look if the question mark is there. It is.
+I have clicked on Properties once. Under "Device status" it says: This device is working properly.
+=== www.defragdiary.net
+--- 1997-12-20 06:40 | I have sorted all of my files by hand | contiguous
+The program puts the pieces of a file together. That is good. But where does it put the files? <b>Anywhere.</b> It pushes everything to the left like somebody who gets visitors in five minutes. I open the calculator, and the arm has to go over the entire disk for it, past my taxes, past the photos from the lake, and back. I hear it. Everyone can hear it. Trrrk.
+So I did it by hand. With a sector editor and a list. 11,204 files.
+# The fast side
+A disk turns 5,400 times a minute, on the outside as well as on the inside. But the outside is longer. So more data goes by the head there. I have measured it.
++ Cylinder ; MB per second ; Feeling
++ 0 (outside) ; 7.9 ; wind
++ 800 ; 6.8 ; bicycle
++ 1600 ; 5.4 ; stairs
++ 2400 (inside) ; 4.1 ; soup
+Outside is the <b>good neighborhood</b>. Who may live there? You have to decide that. Nobody who sells you a computer tells you that you will have to decide that.
+# The order
+First I thought: by size. Then: by date. I spent the first week with the alphabet, I am not proud of it. The right order is <b>the order in which they are needed</b>. So I wrote down for 9 days what the disk does. For every start of a program there is a line.
+| 08:01:11  WIN.COM
+| 08:01:12  HIMEM.SYS
+| 08:01:12  a font
+| 08:01:13  a font
+| 08:01:13  the same font
+| 08:01:14  HAMSTER.WAV   (why)
+| 08:01:14  a font
+Between WIN.COM and the desktop it opens 214 files, and 90 of them are the same 30 fonts. I asked myself what it is looking for in there. I then looked in there as well. It is the letter A, mostly.
+# The work
+Moving one file: write down its clusters. Find a free place. Copy. Change the table. Change the <b>second</b> table, which is a copy of the first in case the first one dies. Change the entry in the folder. Read everything back. 4 minutes, if my hands are dry. They were not dry. The editor asks "Write sector? Y/N" and the Y was so wet by December that I had to press it with a pencil.
+- Day 1: 40 files. My eyes see hexadecimal in the wallpaper
+- Day 6: 900 files. I calculate the change from the bakery in clusters
+- Day 11: typed a 7 instead of an 8. The taxes and the hamster are now <b>one file</b>
+- Day 12: taken apart again. Almost all of the hamster was deductible
+- Day 23: 7,000 files. I am at the fonts. They are all in a row and they are so quiet
+- Day 31: the last one. It was README.TXT. I had never read it. "Thank you for choosing"
+- Day 31, later: I have to go for a walk
+# Before and after
++ What ; Before ; After
++ Starting up ; 61 s ; 38 s
++ Calculator ; 0.9 s ; 0.2 s
++ Noise ; trrrk trrk trrrrk ; <b>tk</b>
++ My neck ; turns ; does not turn
+Tk. One single tk. I invited three people to hear it. Duane came, he had a hose on. We turned off the lamp and the refrigerator. I started the computer. There was the tk. Nobody said anything. Duane wiped his eyes, or it was his forehead, with him that is one movement.
+# What nobody has asked
+All the gaps are at the end now. 311 megabytes, in one piece, the whole inside of the disk, empty. It has never been like that. I looked at it in the editor. Zeros, zeros, zeros. I scrolled for half an hour. And then, very far inside, almost at the axle, there it was, and I know for certain that I did not move it there:
+| 00000  4F 48 20 48 49                 OH HI
+Yesterday I installed a game, and now everything is wrong again. I have ordered more pencils.
+=== www.baudhaus.org
+--- 1997-12-11 02:06 | I was connected for 9 days and this is what I heard | on hold
+On average a call to my provider lasts for 2 hours and 11 minutes. Then the line drops. They say "it happens". I wanted to know <b>what</b> happens. So I decided to stay connected until I know. I took nine days off. I put a chair next to the junction box in the hallway.
+# Preparation
+- Modem on a cooling rack, for cakes
+- Second modem next to it, not connected, for company
+- 30 liters of water, 4 for me
+- A note on the phone: DO NOT PICK UP. A note on the note: THIS MEANS YOU, MOM
+- S10=255, that is 25.5 seconds without a carrier. We do not give up on each other so easily
+- Something that keeps on sending, so that they do not think I am asleep. I send the word "still"
+# Log
+| Day 1  00:00  connected. 31,200. Hello
+| Day 1  14:20  28,800. It has stepped back a little. That is okay
+| Day 2  03:12  retrain. Two seconds of scream. We are all right
+| Day 2  19:00  a click. Someone in the building has picked up
+| Day 2  19:00  breathing
+| Day 2  19:01  I say "Mom". A man says "no"
+| Day 3  11:45  rain. 26,400
+| Day 3  12:10  more rain. 24,000. I hold an umbrella over the box
+| Day 4  02:06  one ring. ONE. That is not possible, the line is busy
+| Day 5  02:06  one ring
+| Day 6  02:05  I am sitting ready
+| Day 6  02:06  one ring
+# What is 02:06?
+You can not call a busy line. The exchange plays the busy tone to the other one and does not tell you. But I hear a half ring, 25 Hz, very soft, a tremble rather than a sound. The coffee gets a circle in it. Every night. 02:06.
+I looked in my old logs. 1,140 calls, and I have the time of every single drop. I made a line for each hour and a dot for each time that I was left.
++ Hour ; Dropped calls
++ 22 to 23 ; 61
++ 23 to 24 ; 58
++ 0 to 1 ; 49
++ 1 to 2 ; 44
++ 2 to 3 ; <b>317</b>
++ 3 to 4 ; 40
+317. And I had always thought that it was because of me.
+# The test tone
+A woman at the telephone company told me. Not on the first call. On the seventh one, she was new. At night a machine goes over <b>every line in the city</b>, one after the other. It puts a voltage on, measures whether something is broken, and moves on. It takes a quarter of a second. It has done that since 1971. 40,000 lines, always in the same order. I am at 02:06.
+So every night somebody asks each one of us: is everything still in order with you? And every night my modem had thought that it was somebody trying to get in, and hung up.
+I sat on the floor of the hallway for a while after that. It is a nice cool floor. I was quite wet in the face.
+# What I changed
+One register. S14. It says how short a gap has to be so that you overlook it. I put it at 300 milliseconds.
+| Day 7  02:06  one ring. We stayed
+| Day 8  02:06  one ring. We stayed
+| Day 9  02:06  I had my hand on the cable. I felt it go by
+On day 9 at noon I hung up on my own. ATH. It is the first time in my life that I have been the one. The carrier went up a bit at the end, <b>like a question</b>, and then I heard the room, and in the room the second modem, the one that is not connected to anything. Its light was on.
+Since then my calls are 14 hours long, on average. I go to bed at two. I wait six minutes. Then I sleep.
+Marlene from the bakery is at 02:41. I have told her. She was quiet, then she said that this explains the cat.
+=== www.crumbtray.com
+--- 1997-12-18 04:04 | The toaster computer, a full report | connected
+People write to me: Bernie, why do you not simply control the current with the PC? <b>I have.</b> I have been doing it since the 2nd of November. I was silent about it because of the insurance. Now the insurance knows and I can speak.
+# The idea
+A toaster has one decision, and it makes it at the end: enough. My idea is that it should make 120 decisions in every second. The mains goes up and down 60 times a second, so it passes zero 120 times. At zero you can turn something off without a spark. If I leave out every fourth hill, I have 75 percent of a toaster. Nobody has ever had 75 percent of a toaster.
+# The circuit
+- One triac, as big as a thumbnail, 25 amperes
+- One optical coupler. The computer sends <b>light</b> to the toaster, and they never touch each other. It is like with my cousin
+- The printer port. Pin 2 is slot one, pin 3 is slot two
+- A sensor over the bread: a red LED and an eye that sees how much red comes back
+- A fuse. A second fuse. A bucket of sand
+| 10 OUT 888, 1            : REM heat
+| 20 B = INP(889) AND 248  : REM look
+| 30 IF B < G THEN 60      : REM brown enough?
+| 40 FOR I = 1 TO D : NEXT
+| 50 GOTO 10
+| 60 OUT 888, 0 : BEEP : REM I stand up
+I sat 30 centimeters away with the keyboard on my knees. An element at 600 degrees shines on you like a small, personal sun. My front was toast and my back was in November. I turned around every ten minutes. I had set a beep for that too.
+# Learning to see brown
+The eye gives a number from 0 to 255. White bread is 212. Black is 9. In between I did not know anything. So I made <b>256 slices</b>. One for each number. I nailed them to the wall of the hallway in order, from the door to the bathroom.
++ Number ; What it is
++ 212 ; bread
++ 180 ; bread that has been told something
++ 141 ; the hotel
++ 118 ; <b>golden</b>
++ 96 ; my father
++ 60 ; you scrape it and say nothing
++ 9 ; the shape of a slice
+You can walk through that hallway and it is like a day. In the morning by the door it is light, and when you get to the bathroom it is night. Birds came in. I have a screen on the window now. In summer it will be difficult.
+# Slice 118
+You should not heat at full power to the end. The outside gets there before the inside has understood it. So: 100 percent until the surface is dry (the number goes <b>up</b> a little, wet bread is darker, nobody knows this). Then 60. Then, from 130, down to 35 percent, so slowly that it comes to 118 and stops there by itself, like a boat at a pier.
+| second   0   100%   201
+| second  40   100%   214   dry!
+| second  75    60%   180
+| second 110    60%   141   do not talk to me now
+| second 140    35%   125
+| second 163    35%   119
+| second 171     0%   118
+171 seconds. I took it out. It was the same from one edge to the other, there was no top and no bottom. It looked like a drawing of toast. I held it up to the lamp and I was dripping on it, so I held it away from me. I did not eat it. I could not have. I have put it into the freezer, next to the wedding cake, there is a lot of room in there again.
+# The incident
+On December 12 I wrote a mail while a slice was in. The mail had an attachment. I printed the attachment.
+<b>The printer port.</b> I had pulled the printer out for the toaster. So for four minutes the toaster got a birthday invitation from my niece, 38 kilobytes, a clown with balloons, pin 2 and pin 3. It turned itself on and off about nine thousand times. The light in the whole street went with it.
+I stood there with the sand and I did not throw it. The slice came out. I put it under the lamp, in a certain light, at an angle, you can see <b>a balloon</b>.
+It has its own nail. It is between 141 and 118.
+=== www.rollerlint.com
+--- 1997-12-07 02:50 | A full service of one mouse, 61 steps | spotless
+Many of you write to me: Phyllis, I have cleaned the ball and it still jumps. What did you clean it with? <b>Your shirt.</b> Of course it still jumps. Below is the whole procedure. It takes me 5 hours. I know it by heart, and I have done it with a fever.
+# Before you begin
+Wash your hands. Dry them. Wait ten minutes. Look at them. They are already wet again, is that not so? It does not stop. It is the reason for everything that is on this website. I use flour. Some use chalk. A man in Tasmania works with his feet.
+- A white cloth, that nobody else in the family knows about
+- Tweezers, pointed. Tweezers, flat
+- Alcohol, 90 percent. 70 leaves water. Water is where it starts
+- 40 cotton swabs
+- A lamp from the left
+- A dish for the screws. They are only two and they roll <b>towards the heating</b>
+# Steps 1 to 20: the ball
+The ball weighs 32.6 grams. It is steel with a skin of rubber. New, it is 22.00 millimeters thick. It wears off, on your side, in your direction. After two years it is no longer a ball, and it knows where you live.
++ Axis ; Millimeters
++ New ; 22.00
++ Mine, front to back ; 21.94
++ Mine, left to right ; <b>21.81</b>
++ My sister's ; 21.99. She does not do anything
+Do not boil it. In 1995 I boiled it. It took on the smell of the potatoes and then every document had it as well.
+# Steps 21 to 44: the rollers
+You do not scratch. Scratching makes a groove, and next month the groove is full. You put the swab on the roller, and turn the roller, <b>not the swab</b>. At some point the ring gives up. It is a quiet feeling, about 4 grams. It loosens at one end, and then you can lift it off, whole. I hold my breath from step 31 to step 38. I practiced that in the tub.
+| step 31   breathe in
+| step 33   the ring opens
+| step 35   it is off. It is hanging on the tweezers. It moves
+| step 36   it moves because of my pulse
+| step 38   in the bag. Breathe out AWAY from the bag
+Once I breathed out in the wrong direction. That was August 1996. It is still somewhere in this room.
+# Steps 45 to 58: the inside
+Two screws. One is under the sticker with the serial number. The other one is under the foot, and they want you to be ashamed. If you open it, there are two small wheels with holes, 36 of them. Light goes through the holes. In 19 of my mice there was a <b>hair</b> in the wheel. A hair in the hole is a hole that is not there. The pointer then stops for a moment, always at the same spot, and you think: what is there? What does it want to show me?
+I have entered all of the spots. If you put all 19 screens on top of each other, then it is a bit to the left of the Start button. I have nothing to say about this yet.
+# Steps 59 to 61
+Close it. Put the ball in. Move the mouse in one slow circle.
+It is hard to describe. There is <b>nothing between you and it</b>. You think "over there" and it is already over there. For the first evening I just moved it around. I drew nothing. I had a wrist like a girl of 19. I felt how the sweat came at the base of my thumb, one very small drop, and how it thought about where to go.
+Then I took my hand away and I put a glass cover over the mouse, one for cheese. I use the keyboard now.
+The mouse is clean. It has been clean for 34 days. I look at it when I eat.
+=== www.nullterminated.com
+--- 1997-12-23 05:05 | I wrote an editor to write the editor | recursive
+In January I wanted to change one line in a program. The editor took 3 seconds to open. In 3 seconds a man can think of a lot of things. I thought: <b>I could write my own.</b> It is December. I have not changed the line yet.
+# January: the text is an array
+You put the text in one long row of characters. When someone types a letter at the front, everything behind it has to move over by one. For a letter to my mother, that is fine. For a file of one megabyte it moves a million characters, for one "a". I could feel it. I typed "a" and I felt how a million people stood up and sat down one chair further.
+# March: the gap
+Here is a trick from 1970-something. You leave a <b>gap</b> in the middle of the text, exactly where the cursor is. If you type, you type into the gap. Nobody has to stand up. Only if the cursor moves does the gap move with it.
+| Dear Mother, I am[..............] fine
+| Dear Mother, I am n[.............] fine
+| Dear Mother, I am no[............] fine
+| Dear Mother, I am not[...........] fine
+It is so simple that I had to walk through the corridor. There is a hole in everything you write, and the hole is always exactly <b>where you are</b>. I explained it to the night guard. He took off his cap.
+# May: undo
+Undo is a list of everything you have done, backwards. But if you undo something and then type something different, then the old future is gone. They all do that, all editors! They just throw it away! So I keep it. Mine does not have a list, it has a <b>tree</b>. Each time you change your mind, a branch grows.
++ Month ; Branches ; Which one am I on
++ May ; 40 ; 40
++ June ; 2,210 ; 2,207
++ July ; 19,004 ; I had it on a note, the note was wet
++ August ; 60,000 ; there is one in which the editor is finished
+I have seen it. Branch 41,877. Everything worked in it. I pressed one key to look at it more closely, and that was a <b>change</b>.
+# September: the cursor
+The cursor blinks. How fast? 530 milliseconds is normal. I did not know that I would lose September to this. At 530 it is a clock. At 600 it is somebody asleep. At 480 it wants something. The room is 9 square meters and has no window and the computer is the heater. I sat in it with a wet cloth on my head and tapped along on the table, and in the end I built it so that it looks at how fast you type and then <b>blinks a bit slower than you</b>. It calms you down. It calmed me down so much that I slept until Thursday.
+# November: it can open itself
+On November 2, at 04:14, my editor was good enough to edit the editor. I closed the old one. I did not need it any more. I typed the first line, in it, about it, and it stood there in itself. I had goosebumps on goosebumps.
+| ed: open "ed.c"
+| ed: 14,208 lines
+| ed: line 1: /* ed.c, Mort 1997. Do not open this in ed */
+I do not remember writing that comment.
+There was a bug on line 9,000. If you scroll past line 9,000 it deletes the line that you are not looking at. I had to repair it with the editor that <b>has</b> the bug. So you can never look away. I scrolled for six hours with my finger on the glass on the line that I wanted to keep. In the end I had fixed it, and 212 other lines were gone, and it was faster than before.
+# December
+It opens in 0.02 seconds. I press the key and it is there before I have let go of the key. Before I have thought "oh". I have never been so close to the machine. Yesterday I opened the program from January, went to the line that I wanted to change, and looked at it.
+| x = x + 1;
+It was right. <b>It had always been right.</b>
+I put a space behind it. Now it is saved.
+=== www.humfilter.net
+--- 1997-12-16 03:27 | The tape with nothing on it | saturated
+I bought ten empty tapes in October. I recorded nothing on them. Not "I did not record anything on them". I pressed Record, with no microphone, no cable, and the input turned down to zero, and I recorded <b>nothing</b>, for 45 minutes on each side. Then I listened to it. I would like to talk about what is on it.
+# What should be on it
+A tape is rust on plastic. Very small magnets. On an empty tape they point in all directions, and when they go past the head, it sounds like <i>shhhh</i>. This is not a fault. It is a million small opinions. You can calculate how loud it is.
+| tape, 3.81 mm wide, 4.76 cm per second
+| particles per second under the head:  about 80,000,000
+| expected noise                       -52 dB
+| measured noise                       -52 dB
+| measured noise, minute 31            -49 dB
+# Minute 31
+At minute 31 it is a little louder. It goes on for eleven seconds. I played it to my husband, he did not hear anything. I played it to my daughter (40 cents). She said: "It is somebody who is <b>about to</b> say something".
+So I recorded nothing on the second tape. Minute 31. On the third one. Minute 31. For the fourth tape I went into the car, drove 40 kilometers out into a field, and recorded nothing there, off the battery, with the windows closed. It was 6 in the evening. It was so close in there that the windows ran. Minute 31: nothing. I mean, nothing! I had never been so relieved.
+I then noticed that the recorder had eaten the tape at minute 28.
+# Everything I excluded
++ Suspect ; Test ; Result
++ Refrigerator ; turned off ; still there, and now also milk
++ Heating ; turned off ; still there
++ Husband ; at his mother's ; still there
++ Tape brand ; three others ; still there
++ Recorder ; borrowed one from Duane ; still there. The recorder was damp
++ Me ; <b>was not in the room</b> ; -
+I did not write anything for the last one, because I have to explain it. How do you test this? If you are not in the room, somebody else has to press Record. I built a machine from an alarm clock and a spoon. I put it in the living room, and I went to my sister for the night. She lives 12 kilometers away. I did not sleep. I lay there on the sofa bed, on that plastic that they put under it, and I stuck to it, and I listened as hard as I could in the direction of my living room.
+In the morning I drove home and rewound. Minute 31.
+<b>Nothing.</b> -52 dB from the beginning to the end.
+# So it is me
+I am 3 dB. For eleven seconds. After half an hour of sitting still. I sat down again with a stethoscope, a stopwatch, and a tape.
+| minute 0    breath every 4 seconds. Heart 71
+| minute 10   breath every 6 seconds. Heart 64
+| minute 20   breath every 9 seconds. A drop on my nose. I let it
+| minute 30   heart 58
+| minute 31   I notice that I am comfortable. I SIT UP
+| minute 31   the chair
+The chair! It is the chair! At minute 31 I notice that I have relaxed, and I sit up, because I am supposed to be paying attention, and the chair has a spring, and the spring sings at 50 Hz, and it goes into the floor, the table, the recorder. All of the ten tapes. Eleven seconds of a woman who is <b>catching herself</b>.
+# What I did about it
+I oiled the spring. Then I recorded nothing, one last time. 45 minutes, -52 dB, with me in the room. It is the best thing I have ever made. I have it on in the car.
+There is only one place on it. You have to turn it up all the way and it is at minute 31. There is no sound there. But there is a bit <b>less</b> of everything, for eleven seconds, like when someone in the next room stops doing what they were doing.
+I oiled it. I know that I did.
+=== www.palette256.com
+--- 1997-12-19 04:33 | Teal: an investigation | cyan, slightly afraid
+There is a color on your desktop. It is behind everything. You have looked at it longer than at your children. <b>008080.</b> Who has chosen that?
+I have written to nine companies. Eight did not answer. One of them wrote: "It is the default". I have printed it out. It is on my refrigerator, on teal paper.
+# 1. The arithmetic
+The first sixteen colors were made with four wires. Red, green, blue, and one for "brighter". With this you can make black, white, two grays, six loud ones and six dark ones. Nobody has chosen them. They are what falls out when you turn on <b>switches</b>.
+| 0 0 0 0   black
+| 0 0 1 1   teal       <- green and blue on, bright off
+| 0 1 0 1   purple
+| 0 1 1 0   brown      <- somebody intervened here
+Look at the brown. According to the wires it would be a dark yellow, like something in a hospital. An engineer looked at it and put an extra part in the monitor, only for this one color, to make it into a brown. <b>One man, one part, for brown.</b> And then he looked at teal. And he did nothing. He nodded. I think about that nod all the time.
+# 2. My experiment
+I painted the room. All of it. Ceiling, floor, the door, the inside of the door frame. I went to the shop with a floppy disk and they had no computer, so I carried the <b>monitor</b> to the shop. It is 4 kilometers. It weighs 19 kilos. It was raining, then it was not raining and I was still wet.
+The man mixed it for 3 hours. We had to turn off the light in the shop. When it was right we both knew. He asked me what it was for. I said, "for behind everything".
+# 3. Diary of the room
+- Day 1: it smells. I love it
+- Day 2: I set the monitor so that the edge of the desktop meets the wall. When I half close my eyes there is no monitor
+- Day 4: the icons are floating in the room
+- Day 5: I wanted to put my cup on one
+- Day 7: I went out to buy bread. <b>Everything outside is pink.</b> The snow was pink, the bus, a policeman
+- Day 8: I have stayed inside
+- Day 11: my own arm is the wrong color. Everything that is not teal has begun to look like an error message
+- Day 12: my sister was here. She stood in the door. She said "oh, Ingrid". She had a red coat on and I had to look at the floor. The floor was good
+# 4. Measurement
+I held my white card against the wall every day and wrote down which color I <b>saw</b>.
++ Day ; Real color ; What I see
++ 1 ; FFFFFF ; FFFFFF
++ 4 ; FFFFFF ; FFF0F0
++ 8 ; FFFFFF ; FFCCCC
++ 12 ; FFFFFF ; FF9999
++ 14 ; FFFFFF ; I did not find the card
+My eye takes the teal out. It thinks that this is the light now. It calculates it away, a bit more every day, to do me a favor. On the 14th day I sat in the middle of the room, it was 29 degrees because you can not open a window that has been painted shut, and I saw that the wall was <b>gray</b>. Completely gray. I had made so much of it that it was gone.
+# 5. So I understand it now
+This is why they took it. It is not a color, it is the <b>one that you stop seeing first</b>. They did not want you to look at it. Think about what that means. Something has been behind everything for years, and it was chosen so that you do not notice it.
+I got up and I went to the wall and put my ear to it. It was cool. It was very smooth. I left the print of a cheek there, a bit shiny.
+# 6. Afterwards
+I have painted over it. White, two coats. It took three days for the snow to be white again. My sister brought soup. It was tomato. We both looked into it for quite a while.
+On the desktop I have set a different one, 336699. It is all right. But in the evening, if the lamp is off and I turn off the computer, then for about half a second there is a rectangle on the white wall.
+You know which one.

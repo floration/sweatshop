@@ -1,0 +1,294 @@
+=== www.crumbtray.com
+kind blog
+title The Crumb Tray
+button CRUMB / TRAY
+line TOAST IS ENGINEERING
+motif toaster,flame,cheese
+trend atomic age
+topic Toasters
+owner Bernie
+colors F6E8C8 301808 A03010 C08040
+words toaster bread bimetal browning heating element nichrome bagel
+intro This is not a page about breakfast. Breakfast people, please leave. This is about nichrome wire, 0.4 millimeters, 11 ohms, glowing at 600 degrees two fingers away from something soft.
+--- 1997-05-11 05:50 | There is no timer in your toaster | golden
+You believe that the knob is minutes. I also believed this, I was 29. Then I opened one.
+Inside is a strip of two metals that hate each other. Brass grows more than steel when it gets warm. They are glued together, so the strip can only do one thing: <b>bend</b>. When it is bent far enough, it lets go of the spring. The knob moves the spring. The toaster does not measure time. It measures <b>how much two metals can stand</b>.
+# Why the second slice is always lighter
+The strip is still warm from the first one. It is already half bent. It is already half done with you. I have measured it.
++ Slice ; Seconds ; Brown, 0 to 10
++ 1 ; 142 ; 6.0
++ 2, at once ; 88 ; 3.1
++ 3, at once ; 71 ; 2.2
++ 2, after 9 minutes ; 141 ; 6.0
+Nine minutes. That is how long you must wait to eat the same toast twice. I eat alone, it is the only way to keep the numbers clean.
+# The brown
+Brown is not a color, it is a <b>reaction</b>. Sugar and protein, above 140 degrees, make about 600 new substances, and one of them is the smell that wakes up the whole house. At 180 it is over. Then it is only carbon and a mistake. So all of toast happens in 40 degrees, and in the last eleven seconds.
+I stand over it for the last eleven seconds. I put my face where the heat comes out. My eyebrows are 4 millimeters shorter on the left, I was looking at slot two.
+--- 1997-08-22 02:15 | A mathematical model of one slice | crisp
+Take a slice, 12 millimeters. Cut it, in your head, into 12 layers. Each layer gives heat to the next one. Water leaves at 100 degrees, and it takes so much heat with it that a layer <b>can not get hotter until it is dry</b>. This is why the inside is soft. The inside is a swamp that is defending itself.
+I wrote it as a program. It runs since Tuesday.
+| 100 FOR T = 0 TO 180
+| 110 FOR L = 2 TO 11
+| 120 N(L) = H(L) + K * (H(L-1) - 2 * H(L) + H(L+1))
+| 130 IF W(L) > 0 AND N(L) > 100 THEN W(L) = W(L) - 1 : N(L) = 100
+| 140 NEXT L
+| 150 PRINT T, H(1), W(6)
+| 160 IF H(1) > 180 THEN PRINT "OPEN THE WINDOW"
+| 170 NEXT T
+# The model against the kitchen
++ Second ; Model ; Real slice
++ 30 ; 71 C ; 69 C
++ 60 ; 100 C ; 100 C
++ 90 ; 104 C ; 101 C
++ 120 ; 139 C ; 141 C
++ 150 ; 188 C ; <b>window</b>
+I measured the inside with five needles. It is hard to put five needles into a slice while it is working. You have to talk to it. The kitchen was at 38 degrees, I had the oven on as well because I wanted the walls to stop <b>stealing heat</b>.
+# What the model does not know
+It is always right except at 04:00. At 04:00 the real slice is 6 seconds faster. I have checked the mains: at night, when everybody sleeps, nobody uses the current, and the voltage goes up from 226 to 234. Browning goes with the <b>square</b> of it.
+So your best toast is not at breakfast. It is in the middle of the night, when nobody is taking any. I have not told anybody. If everyone gets up at four for it, it will be gone.
+--- 1997-10-30 03:03 | The bagel button is a lie, part 6 | charred
+Part 1 to 5 were removed because of a letter. I have read the letter by the light of the element.
+A bagel has a cut side and a round side. You want the cut side brown and the round side only warm. So the bagel button should turn off the outer wires. I opened eleven toasters that have a bagel button and followed the cable <b>with my finger</b>.
++ Toaster ; Outer wires off? ; What the button does
++ 1 to 4 ; no ; adds 20 seconds
++ 5 ; no ; a light
++ 6 ; no ; nothing. It is a button
++ 7 ; yes!! ; what it says
++ 8, 9 ; no ; adds 20 seconds and a light
++ 10 ; I do not know ; the glue was still wet
++ 11 ; no wires at all ; it was a radio
+One in eleven. And I had to put number 7 back together, and I had one screw left, and now <b>it is also a lie</b>.
+# People who have stopped talking to me
+- The shop
+- The other shop
+- A man named Clyde who said it was "just a button, Bernie"
+I could smell my sleeve while I wrote this. It is always the left one.
+=== www.rollerlint.com
+kind blog
+title Roller Lint
+button ROLLER / LINT
+line CLEAN YOUR BALL
+motif pcmouse,labmouse,magnifier
+trend office clipart
+topic Computers
+owner Phyllis
+colors F4F4EC 202028 703090 A0A0B0
+words mouse ball lint cleaning pointer pad dpi wrist
+intro Turn your mouse around. Open the little door. Look at the rollers. That gray ring is you.
+--- 1997-04-27 22:10 | The lint has layers | fuzzy
+Inside of the mouse are three rollers. Two of them count, and one only pushes. Around each one grows a gray ring, and when it is thick enough the pointer begins to jump, and people buy a new mouse. <b>They throw the ring away.</b> They throw away a year.
+I take it off with tweezers in one piece, and I look at it under the microscope. Like a tree.
+| outside   blue fiber        sweater, birthday, October
+|           skin              mine
+|           skin              not mine
+|           crumb             rye
+|           something shiny   August. I had glitter for one day
+|           wax               candle. The power was out
+| core      black             it came from the factory with that
+# Not mine
+I live alone. I have used this mouse alone since I bought it. The layer is 40 micrometers thick, and that is about <b>three weeks</b> of somebody else's hand.
+I have asked the plumber, I have asked my niece. I put a hair over the mouse button, like in the movies. In the morning the hair was gone. It was on my cheek, my cheek was on the mouse, I had fallen asleep there. It was very damp under my face.
+So the evidence is not perfect.
+# The archive
+I have 212 rings now. Each one in its own small bag, with the date. People send me theirs. I had one from a bank. It had <b>no layers at all</b>. It was the same gray from the outside to the inside, eleven months, not one crumb. I had to go and stand on the balcony.
+--- 1997-09-20 01:26 | How far did I go this year? | numb
+The rollers count. A wheel with 36 holes, a light, an eye on the other side. Each hole is a click, and there are 400 clicks to an inch. I wrote a small program that sits next to the driver and adds them up. I started it on January 1st and I told nobody.
++ Month ; Meters ; Remarks
++ January ; 9,104 ; resolutions
++ February ; 11,870 ;
++ March ; 12,402 ; solitaire
++ April ; 31,650 ; I found the forums
++ May ; 30,988 ;
++ June ; 1,200 ; the wrist
++ July ; 29,340 ; the other wrist
++ August ; 41,007 ; too hot to sleep
+That is <b>167 kilometers</b>. I have gone to the sea, by hand, and I have not been to the sea.
+# Only to the left
+I looked at the directions too. If you start in the middle and move all day, left and right should be the same. They are not. I am 212 meters <b>further to the left</b> than where I began.
+You see, when I reach the edge of the pad I lift the mouse and put it down again. The computer does not count that. So I am going left on the screen and going back through the air, and nobody knows about the air. 212 meters of it. My hand has been flying around in here since January.
+The palm rest has gone dark. It is not dirt, I have cleaned it. It is a shape, and it fits.
+--- 1997-11-17 04:05 | Pads: a comparative study | squeaky
+A pad has to be rough enough for the ball and smooth enough for the feet. I tested 14 surfaces with a weight, a string and a kitchen scale. It was 31 degrees and the paper kept curling.
++ Surface ; Drag, grams ; Jumps per minute
++ Cloth pad, new ; 21 ; 0.4
++ Cloth pad, six years ; 34 ; 2.0
++ Desk ; 12 ; 9.1
++ Phone book ; 19 ; 1.1
++ Phone book, letter G ; 19 ; 0.0
++ Ham, sliced ; 55 ; I stopped counting
++ My own leg ; 40 ; 3.3
+# The letter G
+The phone book is very good, and at the letter G it is <b>perfect</b>. I tried F, I tried H. I tried another phone book from another town. G. It took me a while. The G pages have the most ink, from Garage and Gas, and ink is a little bit sticky and a little bit greasy, and that is all the ball has ever wanted.
+There is also one name on that page that is printed twice. I do not think it matters for the drag. I have written it on the back of my hand, and in the morning it was on my forehead, the other way around.
+=== www.nullterminated.com
+kind blog
+title Null Terminated
+button NULL / TERMINATED
+line OFF BY ONE SINCE 1991
+motif bomb,skull,microchip
+trend hacker
+topic Computers
+owner Mort
+colors 101018 D8D8E8 60D0FF 505070
+words programming c code malloc memory leak pointer bug compiler debugger
+intro I write C in a room without a window. The compiler is the last one here who tells me the truth. It takes her four minutes.
+--- 1997-03-16 03:40 | I am writing my own malloc | fragmented
+malloc gives you memory. free takes it back. They came with the compiler, and somebody else wrote them, and <b>I do not know that person</b>. So on Friday I started to write my own. I took the weekend for it. That was 14 months ago.
+# Version 1
+Never free anything.
+| char heap[4000000]; char *top = heap;
+| void *my_malloc(int n)  /* returns top, moves top */
+| void my_free(void *p)   /* no */
+This is the fastest malloc in the world and I was happy for one evening. Then it was full. You can not live like that. I looked around my room.
+# Version 2
+Before each piece I write how big it is. When a piece comes back, I put it on a list. When somebody asks, I walk through the list. After an hour of work the list has 90,000 entries, and all of them are <b>12 bytes</b>, and nobody wants 12 bytes, everyone wants 16.
+| free pieces    91,442
+| free bytes     1,097,304
+| largest piece  12
+| request        16
+| answer         I am sorry
+I have a million bytes and I can not give you sixteen. I read this line to my father on the phone. He was silent, and then he said "that is how it was in the garage, too".
+# Version 9
+Now every piece looks left and right when it is freed, and if a neighbor is free as well, they become one. It is beautiful. It crashes every 40 hours. <b>Only when I am not in the room.</b>
+I put a chair in front of the screen with my jacket on it. 71 hours without a crash. I have told this to a university and they have not called back.
+--- 1997-07-05 04:28 | The bug that only exists when you do not look | uninitialized
+The program crashes. You start the debugger. The program runs. You close the debugger. The program crashes.
+There is a word for this and I will not use it, because a physicist will write to me again.
+# What I know
+- It crashes without the debugger
+- It runs with the debugger
+- It runs if I add a print, <b>any</b> print
+- It runs if I add a print that prints nothing
+- It crashes if I take my hand off the desk. I know. It was the hand, I tried it 30 times. The desk is metal. I was wet, the case was open. I was part of the ground
+So I shipped it with the print.
+| printf("");   /* DO NOT REMOVE. DO NOT ASK. MORT 7/5/97 */
+# Eleven days later
+It is a variable. It is always a variable. I declared it and I never gave it a value, so it had the value of <b>whatever was there before</b>. With the debugger, there was a zero. With the print there was a zero. Without them it was the lower half of an address of a string, and I looked at which string it was.
+| 0x0041F2C0  "Goodbye"
+From a function that nobody has called since 1995. It was still lying there. It had not been cleaned up, because you do not clean, you only <b>stop looking</b>.
+I put "= 0" behind it. Four characters. The program has worked ever since. I miss it.
+I left the print in.
+--- 1997-10-24 02:07 | A list of things that start at zero | signed
+Arrays. Months, but not days. Floors in Europe. The clock. Coordinates. Kindness.
+A list of things that start at one: everything my wife has ever counted.
+I lost this argument over eggs. "Bring eggs 0 to 11", I said, and I meant <b>twelve</b>. She was right to go to her sister, and also there is a hole in the egg box at number 12, I look at it every morning, the box is an array of 12 and she has written behind the end.
+# How many posts does a fence need?
+A fence of 100 meters, one post every 10 meters. You say 10. It is 11. This is the whole of my profession. I have been paid for 16 years for the 11th post.
+| for (i = 0; i <= 10; i++)   /* 11 posts. Good */
+| for (i = 0; i < 10; i++)    /* 10 posts. The cow is on the road */
+| for (i = 1; i < 10; i++)    /* 9 posts. I am sorry about the cow */
+# In the text of this page
+Every string in C ends with a zero that you do not see. If somebody forgets the zero, the computer reads on. It reads through the end of your sentence, and into the next thing, and the next, until by accident it comes to a zero somewhere else. <b>I think about that a lot when I am talking to people.</b> I hear myself going on, the shirt is sticking to the chair, and I am waiting for somebody to have a zero.
+=== www.humfilter.net
+kind blog
+title Hum Filter
+button HUM / FILTER
+line CAN YOU HEAR IT NOW
+motif speaker,oscilloscope,headphones
+trend lab
+topic Ham Radio
+owner Wanda
+colors E0ECE8 0C2028 006070 70A0A0
+words audio hum mains ground loop cable speaker noise tape hiss electricity
+intro There is a hum. It is 50 Hz and it is in everything. I have taken it out of the amplifier, the kitchen and most of the upper floor.
+--- 1997-02-08 23:30 | Ground is a rumor | grounded
+You plug in two devices, and there is a hum. It is because each of them has its own opinion of where <b>zero</b> is. One says here. The other says a bit higher. Between them flows a small current, all day long, around in a circle, and this circle is called a ground loop, and it goes through your music.
+# Breaking the circle
+- Unplugged the CD player: hum
+- Unplugged the tape deck: hum
+- Unplugged the amplifier: <b>hum</b>
+At this point I put down my screwdriver. There was nothing connected. The speakers were not connected. I sat in the dark in my undershirt, with everything unplugged, and it went <i>mmmmmm</i>.
+# Following it
+I made a probe from a coil and an earphone. The hum is loudest at the wall. It is stronger towards the corner. In the corner it goes <b>up</b>.
++ Place ; Loudness ; Note
++ Socket ; 4 ;
++ Corner ; 6 ;
++ Corner, on a chair ; 7 ;
++ Corner, on a table, on a chair ; 9 ;
++ Attic ; 9 ; there is a cable here
++ Attic, holding the cable ; 0 ; <b>zero</b>
+When I hold the cable, it is quiet. In the whole house. My husband shouted from downstairs, "what did you do?". I held it for four hours. It was 44 degrees under the roof and the sweat ran down my arm and into the insulation, and I think it was the insulation that liked it.
+I can not hold it forever. I have asked the family to make a schedule.
+--- 1997-06-30 02:02 | Do cables have a direction? A blind test | directional
+The man in the shop said that a good cable has a direction. There is an arrow on it. The electrons get used to it. The cable cost 180 and I laughed at him, and then I could not sleep.
+# The test
+My daughter turned the cable, or she only made the sound of turning it. She wrote it down. I had a scarf over my eyes. We did 100 rounds in one night. She is 9 and she has great discipline, and she took 25 cents a round.
++ ; I said "right" ; I said "wrong"
++ It was right ; 26 ; 24
++ It was wrong ; 25 ; 25
+51 of 100. This is what a coin does. So there is no direction. That should be the end of the article.
+# It is not the end of the article
+I looked at <b>which</b> ones I got right. The first 50: 25. The next 25: 9. The last 25, after 3 in the morning, when I was tired and the scarf was wet and I had stopped trying: <b>17</b>.
+17 of 25 is one in twenty. If you do this twenty times you will get it once by accident. So I have to do it twenty times. My daughter wants 40 cents now.
+I have put an arrow on all of our cables in the meantime. On the extension cord too. And one on the hose, because it had already got used to it.
+--- 1997-10-13 04:17 | Quiet: a floor plan | hushed
+The house is 118 square meters. I have measured the noise on a grid, one point every 50 centimeters, 472 points, at night, holding my breath. You get about 40 seconds for a point. Between two points you can breathe, if you do it into the pillow.
+| 38 38 37 36 36 35 | kitchen
+| 38 39 37 36 34 33 | (the refrigerator knows I am here)
+| 36 35 35 34 33 31 | hall
+| 35 34 33 31 30 28 |
+| 33 32 31 29 26 24 | bedroom
+| 32 31 29 26 22 19 | <- here
+In the last corner, behind the wardrobe, it is 19 decibels. In a recording studio it is 20. I moved the wardrobe, and I stood there with my face to the wall, and for the first time since the wedding I heard <b>nothing</b>.
+Then I heard that nothing has a sound too. It is high, and it is a bit left of the center. That is my own ear. The nerve is always on. There is no off, I have called about it.
+# Conclusion
+The noise floor is me. I have written this in pencil on the wall, at the place where I measured it. Underneath, somebody else had already written something, in very small letters, from before the wallpaper. It was a number. It was 19.
+=== www.palette256.com
+kind blog
+title Palette 256
+button PALETTE / 256
+line 216 COLORS ARE SAFE
+motif paintpalette,eye,rainbow
+trend memphis
+topic Computers
+owner Ingrid
+colors FFF8EC 281838 C01860 20A0A0
+words color web safe palette dither gif pixels hex monitor
+intro Your screen can show 256 colors. The system takes 20. The browser takes 216. That leaves 20 for you and me. I have been careful with mine.
+--- 1997-05-24 00:15 | I have looked at all 216 safe colors | tinted
+There are 216 colors which look the same on every computer. It is 6 x 6 x 6: six reds, six greens, six blues. 00, 33, 66, 99, CC, FF. They are called <b>safe</b>. I wanted to know what they are safe from.
+So I looked at each one, full screen, in a dark room, for 10 minutes. 36 hours. Sheet over the window, sheet over me.
+# Notes
++ Color ; Minute 1 ; Minute 10
++ 336699 ; an office ; my old office. I can smell the carpet
++ CCCC99 ; nothing ; nothing, but closer
++ FF0000 ; red ; loud. I turned the speakers down, they were off
++ 99CC00 ; a frog ; the frog looks back
++ 663333 ; liver ; I had to stop and drink water
++ CCFFFF ; cold ; I was cold! For ten minutes! In May!
++ 999999 ; gray ; pink, then a door, then gray
+When you look at one color long enough, the eye gets tired of it and shows you the opposite. After CCFFFF the whole apartment was the color of a tongue. I walked around in it. It was wonderful and I had to sit down.
+# How many are really different?
+I laid them out next to each other on the floor, printed. Some you can not tell apart. 000033 and 000000: who are you trying to fool. I count <b>143</b>. The rest are only there so that the cube is full.
+I have written to the browser people that they could have 73 colors back. I offered to come by with the floor.
+--- 1997-08-13 03:20 | Dithering, or: the lie at 72 dots per inch | speckled
+You want orange. You do not have orange. So you put a red dot next to a yellow dot and you step back, and <b>there it is</b>. There is no orange anywhere. You made it, in your head, and you will remember it as orange.
+# Three ways to lie
+| ordered      X . X .    a fence. Honest, in a way
+|              . X . X
+| diffusion    X . . X    each dot tells the next one how wrong it was
+|              . X . .
+| noise        . X X .    a beach
+|              X . . .
+I prefer diffusion. You take the closest color, and the <b>error</b>, what was left over, is given to the neighbors. 7 parts to the right, 3 down and left, 5 down, 1 down and right. Nothing gets lost. Every dot has to live with the mistakes of the dot before it.
+| 7/16 + 3/16 + 5/16 + 1/16 = 1
+I wrote this on the bathroom mirror. When I shower it comes back.
+# By hand
+I wanted to understand it, so I did one picture by hand. 100 x 100, my cat, on graph paper, with a calculator. 10,000 dots. The pencil slipped, my hand was wet, my forearm is gray to the elbow. At row 61 I noticed that I had made a mistake in row 12. And <b>it did not matter</b>. The error had been given to the neighbors, and they had given it to theirs, and forty rows later it was a little bit of fur.
+I put down the pencil and I called my sister. I told her about row 12. She said "it is three in the morning". And then she said "which row?".
+--- 1997-11-26 05:01 | The transparent color | invisible
+In a GIF you may choose one color that is not there. You take it out of the 256, and from then on, wherever it is, you see what is behind it. Everyone picks FF00FF. That pink. Because nobody needs it.
+Except that I looked through 3,000 GIFs with a program, and I made the invisible color <b>visible again</b>.
++ What was in the invisible part ; Pictures
++ Nothing, flat pink ; 2,711
++ The background it was cut from ; 204
++ A different picture ; 61
++ Writing ; 23
++ A window, with a person in it ; 1
+You see, when you say "this color is not there", you do not delete it. It is still in the file. You only promise to look away.
+# Writing
+It was mostly "test", and "asdf", and "kevin was here". One said "is anybody looking at this". It is a divider, a row of small roses. It is on 40,000 pages. I have put it on mine.
+# The window
+I am not going to say which picture it is. It is a dancing banana. Behind the banana, in the pink, is a desk by a window, and somebody sits there with their back to us, and on their screen is a banana.
+I have zoomed in. You know what I did. I counted the pixels of the screen <b>on the screen</b>. It is 3 by 2. In the middle of the upper row is one yellow dot.
+I have closed the curtains. I can feel my pulse in my eyelids. It is, I would say, about 99CC00.

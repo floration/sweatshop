@@ -1,0 +1,353 @@
+=== www.scanlinemonk.net
+kind blog
+title The Scanline Monastery
+button SCANLINE / MONASTERY
+line 60 HZ IS A PRISON
+motif television,eye,oscilloscope
+trend hacker
+topic Computers
+owner Norbert
+colors 06140C 9CF0B0 FFE060 2C7048
+words monitor crt refresh rate scanline tube degauss flyback phosphor
+intro I sit 11 centimeters from the glass. My optician has my photo on the wall. This is a serious technical resource about picture tubes, written by the only man in the building who can hear them.
+--- 1997-10-02 04:12 | I can hear 15,734 Hz and it can hear me | humming
+Every television makes a tone. It comes from the flyback transformer, which moves the beam back to the left side 15,734 times a second. Adults can not hear it. I am 34 and I can hear it through two walls, a floor and Mrs. Petersen.
+I did not ask for this. It started in August, during the heat. I was lying on the kitchen tiles because they are the coldest thing I own, and I noticed that my refrigerator was not the thing that was singing.
+# Measuring it
+I built a pickup from 200 turns of wire on a pill bottle (the pills are finished) and connected it to the sound card. Then I walked through the building at night with a laptop, in socks. I would like to thank everybody who did not open their door.
++ Apartment ; Tone in Hz ; Wife's opinion
++ 1A ; 15,734.2 ; not asked
++ 1B ; 15,733.9 ; not asked
++ 2A (me) ; 15,734.3 ; moved out in June
++ 2B ; 15,734.3 ; see above
++ 3A ; silent ; suspicious
+Look at 2A and 2B. They are <b>the same number</b>. Two televisions in two apartments, built in different years, and they are in step to the first decimal. The manual says this is because they watch the same station. That is exactly what a manual would say.
+# What about 3A
+3A is silent. Nobody has a silent apartment. I put a glass against the ceiling and listened from 01:00 to 03:40. I heard a man breathing, very close to the floor. I believe that he had a glass too.
+# The beat
+Here is the part I can not sleep about. My monitor runs at 31,469 Hz. That is twice the television, plus one. <b>Plus one.</b> So once every second, the monitor and the television come together and agree about something, and I feel it in my teeth.
+| 2 x 15,734.264  = 31,468.53
+| my monitor      = 31,469.5
+| difference      = 0.97 per second
+| my pulse        = 0.97 x 2 per second (sitting)
+I have now moved the desk so that my back is against the wall. The shirt sticks to the paint. If I lean forward it makes a sound, and the sound is a little below 15 kHz, and I am fine with that one.
+Next week: I will turn everything off at the fuse box, one room at a time, and write down which silence is the wrong one.
+--- 1997-10-19 03:51 | Convergence: a diary of 19 hours | sticky
+A color tube has three guns. Red, green, blue. They are supposed to hit the same place. They do not. They never have. You have been looking at three pictures your whole life and nobody told you.
+If you put a white cross on a black screen and move your nose to the glass, you will see it: a little red on the left, a little blue on the right. Now you can not stop seeing it. Welcome. There is no way back and I did try.
+# What you need
+- A plastic screwdriver (NOT metal, see the entry about the curtain)
+- A mirror, so that you can see the front while you are behind it
+- A towel. No. Two towels
+- Somebody who knows where you are
+# The rings
+On the neck of the tube are six magnet rings, in pairs. The first pair moves red against blue. The second pair moves both against green. The third pair is called purity, and I respect it, and I leave it alone.
+You turn the first pair and the center gets better. Then the corners get worse. You fix the corners and the center has moved. The person who designed this had a very quiet house.
+| 09:00  center 0.4 mm off, corners 0.9
+| 11:30  center 0.1, corners 1.6, one towel wet
+| 14:00  center 0.7. I do not know who turned it. I was alone
+| 17:45  corners perfect. The center is now a rainbow
+| 22:10  second towel
+| 04:00  center 0.3, corners 0.8
+So after nineteen hours I have won one tenth of a millimeter. I cried, which is dangerous near 25,000 volts, so I did it in the hall.
+# What I learned
+The error is not in the monitor. I took the mirror to the bathroom, and looked at myself with it, and there was a little red on the left of me and a little blue on the right.
+<b>Update, 05:20:</b> Three people have mailed me that this is my glasses. I have cleaned my glasses. I have cleaned them with the towel. That was a mistake.
+--- 1997-11-08 02:30 | I have degaussed everything I own | magnetic
+A tube collects magnetism, the way a sweater collects cat. Colors go wrong in the corners. So there is a coil around the glass, and when you switch the monitor on, it goes <b>DOONNNG</b> and shakes the magnetism out. It is the best sound a person can buy.
+My monitor has a button for it. You are supposed to wait 20 minutes between presses, because the coil gets hot. I know how hot. I have it written down.
++ Press ; Minutes since the last ; Coil, C ; Me, C
++ 1 ; - ; 24 ; 36.8
++ 2 ; 20 ; 31 ; 36.9
++ 5 ; 12 ; 48 ; 37.2
++ 9 ; 4 ; 71 ; 37.9
++ 14 ; 1 ; 96 ; 38.1
+At press 14 the picture came back so clean that I could see the back of the letters.
+# Then I bought a coil
+You can buy the coil without the monitor. It looks like a steering wheel with a cable. You hold it at the glass, you move in circles, you walk backwards <b>slowly</b>, and you must be 2 meters away before you let go of the switch. If you let go too early, the magnetism stays in whatever you were pointing at. That is physics and I have checked it on several things.
+- The television: better
+- The refrigerator: every magnet fell off at the same time. I screamed
+- The tape collection: I do not want to talk about the tape collection
+- The bank card: it no longer knows me
+- The cat: did not change, but she did not change <b>at me</b>
+- My own head: DO NOT. But also: it is very quiet in there now
+# Corrections from readers
+A Mr. Duane from {www.thermalpaste.org|thermalpaste.org} writes that a head is not ferromagnetic. Duane, with respect: you once put mayonnaise on a processor. We all have our methods.
+I sleep on the coil now. It is still a little warm in the evening, the way a chair is warm when somebody just left it. Nobody just left it. I checked. DOONNNG.
+=== www.thermalpaste.org
+kind blog
+title Thermal Paste Truth
+button THERMAL / PASTE TRUTH
+line APPLY IT THIN. THINNER.
+motif flame,computer,deskfan
+trend metalheart
+topic Computers
+owner Duane
+colors 1C1410 F4DCC0 FF9030 803818
+words heatsink cooling cpu overclock fan temperature mhz paste
+intro It is 41 degrees in this room and 39 of them are me. I test thermal compound. Nobody pays me. I have not worn a shirt with buttons since the spring.
+--- 1997-09-14 02:48 | Nineteen pastes, ranked, including toothpaste | glistening
+Between the processor and the heatsink there is a gap. You can not see it. You can not feel it. But <b>air lives in it</b>, and air is the enemy. Paste pushes the air out. The question is which paste, and I have now answered that question with my own hands, nineteen times, in one night, in this chair.
+# Method
+One processor, 200 MHz. One heatsink, sanded flat on a mirror for six hours (I also sanded some of my thumb, it is now a very flat thumb). For each paste: clean, apply, press, wait 20 minutes, run the same loop, read the number. Then wipe my forehead <b>before</b> leaning over the socket. I learned this at paste number 3. Number 3 is not in the list.
++ Paste ; Degrees C ; Remarks
++ White stuff from the shop ; 52.1 ; what cowards use
++ Silver stuff from a man ; 48.7 ; he did not say which man
++ Toothpaste, mint ; 49.9 ; for one hour. Then 80
++ Toothpaste, for smokers ; 50.4 ; the grain is too big
++ Mayonnaise ; 51.0 ; I know. I KNOW
++ Butter ; 53.6 ; smelled wonderful, failed at 02:10
++ Diaper cream ; 50.8 ; zinc oxide. This is not a joke, it is chemistry
++ Lipstick ; 57.2 ; red
++ Nothing ; 71.5 ; the control. I held my breath the whole time
++ Cheese slice ; 88.0 ; the computer turned itself off. It was right to
+# About the mayonnaise
+People are angry about the mayonnaise. Mayonnaise is oil that holds on to water with egg. For about 40 minutes it is <b>better than the white stuff from the shop</b>. After that the water leaves. You are then the owner of an egg.
+# How much
+A grain of rice. Not a bean. Not a pea. When I see a picture of somebody spreading it like jam, I have to walk around the block, and I do not like the block, there is weather on it.
+I have mixed the silver one with the diaper cream. I will not write the ratio on a public page. 47.9 degrees. I sat there and looked at the number until it became light outside, and I do not know if the wet on my face was sweat.
+--- 1997-10-05 23:59 | Air has a direction, and so do I | drafty
+A fan has two sides. On one side the air goes in. On the other side it comes out. Half of the computers in this city have been built by people who <b>did not check</b>.
+Hold a piece of toilet paper to it. If it sticks, that is the inside. If it flies away, that is the outside. If it catches fire, you have a different problem and you should follow it.
+# The box as a lung
+I closed every hole in my case with tape, and then I opened them one after the other, with a stick of incense in my left hand and a thermometer in my mouth because I ran out of hands.
+| front in, back out                53.0 C
+| front in, back out, top out       50.2 C
+| everything out                    58.8 C   (it is trying to be empty)
+| everything in                     61.3 C   (it is trying to be full)
+| side off                          47.5 C
+| side off, big fan, window open    39.9 C
+| side off, big fan, window open, me out of the room   36.1 C
+Read the last line again. <b>I am 3.8 degrees.</b> The biggest source of heat in my system is the operator.
+# Reducing the operator
+- Haircut. All of it. Minus 0.4
+- Sitting further away with a longer cable. Minus 0.9
+- Breathing out to the left. Minus 0.3
+- Feet in a bucket. Minus 1.1, but see below about the bucket
+The bucket was under the desk. The power strip was also under the desk. I had a system for that, and the system was that I would remember.
+I am typing this from a different outlet.
+# The hallway
+The apartment has a direction too. Warm air wants to go to the hall. So I took the door off, and I put the large fan where the door was, and now there is a wind in here day and night and it goes <b>from the past into the hall</b>. The neighbors have started to hang their laundry at my entrance. We do not speak. It dries in 40 minutes.
+--- 1997-11-21 05:33 | 200 to 233 MHz: a log | dripping
+You move one jumper. It is a piece of plastic the size of a tooth. It is the difference between the computer they sold you and the computer that is really in there. Mine is really a 233. I have always known it. I could tell from the way it waited.
+| 19:00  jumper moved. My hand is shaking so I use the other hand
+| 19:01  the other hand is also mine
+| 19:04  BIOS says 233. I say it back
+| 19:20  desktop. 54 C. Shirt off
+| 20:15  compiling. 58 C. Socks off
+| 21:40  61 C. Cold can of soda on the heatsink
+| 21:55  drank the soda. Do not drink the soda, it is a component
+| 23:10  63 C. The letter E is sometimes a 5
+| 00:30  it 5rased a fil5 but I n5v5r lik5d that fil5
+| 02:00  bag of frozen peas. 41 C!!!
+| 02:45  bag of peas
+| 03:30  warm peas. 64 C
+| 04:05  the screen went blue, then I did
+# Voltage
+You can give it more voltage. 2.8 is normal. At 2.9 it stops making mistakes. At 3.0 it starts to <b>smell of ambition</b>. At 3.2 I heard a tick, not from the board, from the wall behind the board, and I went back to 2.9 and apologized to everyone.
+# Result
+It is stable at 225. It says 225 and I feel 233. Everything opens 12 percent faster. I have timed the calculator: it opens in 0.41 seconds and it used to be 0.46. I have opened it about nine hundred times this week. I have nothing to calculate.
+My mother called and asked if I am eating. I am. Peas.
+=== www.irq-seven.com
+kind blog
+title IRQ 7: The Blog
+button IRQ 7 / DO NOT INTERRUPT
+line THERE ARE NOT ENOUGH
+motif microchip,warning,phone
+trend win95
+topic Computers
+owner Linda
+colors E8E4D8 141414 0000C0 808080
+words interrupt dma config.sys sound card conflict drivers memory dos
+intro A PC has sixteen interrupts. I have seventeen devices. This page is about what I had to do.
+--- 1997-08-30 01:07 | Sixteen chairs, seventeen guests | cornered
+When a device wants something, it pulls on a wire. The wire is called an interrupt request. There are sixteen of them, 0 to 15, and most were taken before you were born.
+| IRQ 0   timer            (untouchable)
+| IRQ 1   keyboard         (I have tried to live without it)
+| IRQ 2   leads to 8-15    (a door, not a room)
+| IRQ 3   modem
+| IRQ 4   mouse
+| IRQ 5   sound card
+| IRQ 6   floppy
+| IRQ 7   printer. OR IS IT
+| IRQ 8   clock
+| IRQ 9   "free"           (it is NOT free, it is 2 in a coat)
+| IRQ 10  scanner
+| IRQ 11  network
+| IRQ 12  other mouse      (do not ask)
+| IRQ 13  math
+| IRQ 14  disk
+| IRQ 15  other disk
+Now I bought a TV card. Where should it sit? You see the problem. I saw it too, at 1 in the morning, under a desk, with a flashlight in my mouth and a jumper stuck to my forearm. I found it there the next day, in the shower. It had left a mark, a very small 8.
+# Two devices on one wire
+You <b>can</b> put two devices on one interrupt. They will take turns answering for each other. My printer now prints a page when I receive a phone call. Not every time! It is only when the phone call is bad.
+I have kept the pages. There are 41. They all have one line at the top, and the line is
+| ~~~~r     r~  r r~~
+My brother says that it is noise. My brother has a Macintosh.
+# What I did
+I removed the clock. IRQ 8. Nobody talks about this. The computer does not need to know what time it is, <b>I</b> need to know, and I have a window. The TV card took the chair at once, like it had been standing behind it.
+It has now been the 30th of August for eleven weeks. The mail program thinks I am very punctual.
+--- 1997-10-11 03:15 | My CONFIG.SYS, explained line by line | conventional
+People ask to see my CONFIG.SYS. This is it. I know it by heart. I said it at a funeral once, quietly, because I did not know the other text.
+| DEVICE=C:\DOS\HIMEM.SYS /TESTMEM:OFF
+It wants to test the memory at every start. I turned that off. You do not wake somebody up to ask if they are asleep.
+| DEVICE=C:\DOS\EMM386.EXE NOEMS X=C800-CBFF I=B000-B7FF
+The X is a place where nothing may go. I found it by hand. When something is loaded at C800, the disk light blinks twice, <b>waits</b>, and blinks a third time. I do not know what lives there. I excluded it and we have not spoken since.
+| BUFFERS=17,0
+Everyone says 20 or 30. I tried them all, 1 to 99, with a stopwatch, in the week that everybody else was at the lake. It is 17.
+| FILES=43
+See above.
+| DOS=HIGH,UMB
+| LASTDRIVE=G
+There is no G. I leave it open the way some people set an extra plate.
+| DEVICEHIGH=C:\CD\CDROM.SYS /D:GARY
+You can name the CD drive anything you want. I did not name it this. It was in the file when I bought the computer.
+| STACKS=9,256
+Do not touch the stacks.
+# The number
+With this I have <b>634,880 bytes</b> of conventional memory free, from 655,360. My friend Mort of {www.nullterminated.com|nullterminated.com} has 636 K, but he does not have a mouse and you can see it in his face.
+I have moved the keyboard driver above the line. I have moved the mouse above the line. Last week I had a dream in which I was above the line, and it was cool there, and dry, and there was room.
+I woke up and the pillow was wet and I understood that COUNTRY.SYS has a smaller version.
+--- 1997-11-29 04:44 | The sound card thinks it is a printer | interrupted
+It began with a crackle. In the left speaker, every time I moved the mouse to the <b>right</b>. Not to the left. I moved it to the left for two days, and I got around the room that way, but at some point you run out of desk.
+# Address 220, IRQ 5, DMA 1
+Say it with me. 220, 5, 1. If you were ever young, you know these numbers. Every game asked for them. I have forgotten my wedding day (it was a Saturday) but if you wake me at night I will say 220, 5, 1.
+This card was at 220, <b>7</b>, 1. Seven is the printer. So for a year, every sound I have heard in this house was also, a little bit, a document.
+# I printed the sound
+What would you have done? I sent the start-up chord to LPT1. The printer thought about it for a while. Then it pulled in a sheet and printed 58 pages. Most are only garbage. On page 31 there is a word.
+I am not going to write here what the word is. It has five letters. I have shown it to Doris from the third floor and she read a different word, but <b>also with five letters</b>.
+# How it was fixed
+- Moved the jumper from 7 to 5
+- The crackle stopped
+- The printer is now silent. More than before
+- At 04:20 the speakers printed something
+Yes, I know how I have written that. I have read it again and I am leaving it.
+=== www.defragdiary.net
+kind blog
+title Defrag Diary
+button DEFRAG / DIARY
+line WATCH THE LITTLE SQUARES
+motif floppy,hourglass,cd
+trend 8-bit
+topic Computers
+owner Ulf
+colors 000050 E0E8FF 70FFFF 4060C0
+words disk cluster sector defragment hard drive bad sectors backup floppy
+intro A file is not in one place. It is in pieces, all over the disk, and the disk runs back and forth all day to pretend it is not. I can not live like that.
+--- 1997-07-26 06:02 | Cluster 48,211 | blue, then a different blue
+One blue square is 32 clusters. There are 2,048 squares on the screen. I started at 21:00 on Friday, with a bowl of ice, to watch all of them.
+Most people start the program and go away. They go to the <b>lake</b>. Then they come back and it says 100 percent and they feel that something was done for them. Nothing was done for you. You were at the lake.
+# Hour by hour
+| 21:00   0%   18 percent fragmented. I feel 18 percent fragmented
+| 22:40   4%   it reads three, it writes three. It breathes
+| 00:15   9%   I breathe with it now
+| 01:30   9%   I have touched the glass. "Contents changed. Restarting."
+| 01:31   0%   I am not going to write what I said
+| 04:00  11%   ice is water. Water is on the desk. Moved the mouse
+| 04:00   0%   MOVED THE MOUSE
+| 04:01        sitting on my hands
+| 09:30  44%   the sun is on the back of my neck. I let it
+| 13:10  71%   my hands are asleep. Good. One of us should be
+# The one that would not move
+There was one square near the bottom that never changed. A little red mark in it. Everything moved around it, like water around a stone. I calculated its number with a ruler: <b>cluster 48,211</b>.
+I looked it up with a sector editor. It belongs to no file. It is not marked as free. It contains this, and then 4,000 zeros:
+| 00000  4F 48 20 48 49                 OH HI
+I want to be honest with you. I closed the editor, and I turned the monitor away, and I sat in the kitchen, and I said "oh hi" back, once, to nobody. The disk light went on.
+# 100 percent
+It finished on Sunday, 06:02. The blue was all together, from the left to the right, no gap, and I felt my shoulders come down for the first time since we got the CD-ROM. I looked at it for a long time.
+Then I saved a text file about it, and now it is fragmented.
+--- 1997-09-03 05:15 | Bad sectors I have known | flaky
+A bad sector is a place on the disk that forgets. The program marks it with a B and nobody goes there any more. I think that is cruel, so I have kept a list.
++ Sector ; Found ; What it forgot
++ 1,204,551 ; March ; the end of a letter to my landlord
++ 1,204,552 ; March ; the landlord's answer
++ 77,310 ; May ; one frame of a dancing hamster. He limps now
++ 2,000,000 ; June ; nothing. It is only a very round number
++ 612 ; August ; the letter Q, in every font
+# They are neighbors
+You see that the first two are next to each other. A bad sector is <b>catching</b>. The arm of the disk touches something, picks up a piece of dust, carries it one step, and puts it down. I know the feeling. I had to vacuum the inside of my sleeves.
+The arm floats 50 nanometers over the disk. A fingerprint is 3,000 nanometers high. If the disk were a football field, then your fingerprint would be <b>your mother's house</b>. Think about that before you open the case with your damp hands. Mine have been damp since April. I wear freezer bags.
+# Low-level format
+There is a program that writes to each sector ten times and reads it back ten times. 5A, A5, 5A, A5. It takes 31 hours for 1.2 GB. I read along. Somebody has to be the second reader.
+At hour 26 it said that 1,204,551 is <b>good again</b>. After six months! It gave me back a piece of the letter. I had written "and furthermore the ceiling". I do not know how that sentence went on. I looked at the ceiling. It is lower than I remembered.
+--- 1997-11-02 02:22 | A backup of the backup | redundant
+Rule one: if it is not in two places, it does not exist. I have thought about rule one a lot, and I have found the hole in it. If it is in <b>two</b> places and they are different, which one is me?
+So you need three. Then two can outvote one. But what if two are wrong together? Then five. I am at eleven.
+# The rotation
+- A, B, C: disks in the desk. Monday, Tuesday, the other days
+- D, E: in the freezer, in a bag, next to Duane's peas (long story, he does not have a door)
+- F: at my aunt's. She thinks it is a coaster
+- G: buried. I will not say where, only that the gnome knows
+- H to K: copies of G, made before G was buried, because after it would be difficult
+1.2 GB is 853 floppy disks. One disk takes 2 minutes and 10 seconds. That is 31 hours of pushing something into a slot when it asks for it. I do it on the first weekend of each month. My thumb has its own shape now. I can feel when a disk is about to fail: <b>it is slightly friendlier</b>.
+# The test
+A backup that was not tested is a wish. So on Saturday I erased everything. The real disk. All of it. I typed FORMAT C: and I put my forehead on the desk, and left a wet print there, which I have photographed.
+Then: disk 1. Disk 2. Disk 3. At 03:00, disk 412. At 14:00, disk 611.
+Disk 612 could not be read. It is the one with Q on it.
+I had H to K. <b>H to K had the same error, in the same place</b>, because they are copies, that is what a copy is. I drove to my aunt. There was a ring on it from a cup of tea. It worked at the first attempt.
+Everything is back, 853 of 853. I have the feeling that one thing is missing, but I can not say what it is, and I have now compared the lists four times.
+=== www.baudhaus.org
+kind blog
+title Baudhaus
+button BAUD / HAUS
+line PLEASE HANG UP. PLEASE
+motif modem,phone,speaker
+trend bauhaus
+topic Baud Rates
+owner Trish
+colors F0E6D0 181818 B01818 2050A0
+words modem handshake dialup noise init string protocol phone line carrier
+intro I have been listening to modems for nine years. At first they were noise. Then they were music. Now they are gossip.
+--- 1997-06-18 00:40 | I wrote down the handshake by ear | carrier
+You all hang up after the dial tone or you put a pillow on it. I turn it <b>up</b>. I have recorded 1,140 handshakes and I wrote one of them down, all 21 seconds, and it took me from Easter until now.
+# Movement by movement
+| 0.0 s   dial tone       350 + 440 Hz. An A, and an F that is tired
+| 1.2 s   the number      every digit is two tones. I hear 5 as brown
+| 5.4 s   ringing         other end is asleep
+| 9.1 s   2100 Hz         "I AM A MACHINE." Flips over every 450 ms
+| 12.6 s  V.8             "what are you?" "what are YOU?"
+| 14.0 s  line probing    21 tones at once: they feel the walls of the line
+| 15.5 s  training        this is the scream. It is not a scream
+| 20.8 s  silence         they turn the speaker off HERE
+What a coincidence that the speaker turns off <b>exactly</b> when they start talking.
+There is a command against that. M2. The speaker stays on. Nobody uses it. I have used it since 1993. After the handshake it sounds like rain on a tent, and you sit in the tent, and it is close and hot in the tent, and somebody outside of the tent is reading a list.
+# The scream
+In the training part, one modem sends a known noise and the other one compares what arrives to what it expected. Then it knows how <b>your</b> phone line bends every sound. It makes an exact copy of the damage, upside down, and puts it on top. The result is silence.
+I read this in the standard, page 38, on the bus, and I missed my stop, and the next stop. Two strangers meet for two seconds, scream, and each one learns the shape of everything between them. My sister and I have not managed this since 1988.
+# Can I do it myself?
+I can do the first part. I can whistle 2100 Hz. I called my own computer from a phone booth and whistled, and it answered me. It asked what I was. I ran out of breath. It was 34 degrees in the booth, the glass was fogged, there was a man waiting, and I had no answer to the question.
+--- 1997-08-09 03:33 | My init string is 71 characters long | handshaking
+Yours is ATZ. That means "forget everything and be normal". I do not judge you. I am only telling you what mine is.
+| AT&F1E1V1Q0X4M2L3&C1&D2&K3S0=0S7=90S10=70S11=38S36=7+MS=11,1,300,33600
+Let me take you through the good neighborhoods.
+- <b>S11=38</b>: how long each dial tone lasts, in milliseconds. The exchange needs 50. Mine accepts 38 if I ask on a dry day
+- <b>S10=70</b>: how long the carrier may be gone before we hang up. 7 seconds. I have been left for longer than that
+- <b>S7=90</b>: how long to wait for an answer. I would wait longer. The register does not go higher than 255, I have checked, I have written to them
+- <b>M2L3</b>: speaker on, always, loud
+# S11, night by night
++ S11 ; Dials that worked ; Seconds saved
++ 95 ; 50 of 50 ; 0
++ 60 ; 50 of 50 ; 0.8
++ 45 ; 49 of 50 ; 1.1
++ 38 ; 44 of 50 ; 1.25
++ 37 ; 2 of 50 ; 1.27
++ 36 ; I reached a bakery ; -
+The bakery opens at 3 for the bakers. A woman said "hello?" and behind her was an oven, and I could hear how warm it was. I did not hang up at once. I should say that I now call the bakery sometimes. I use 38. If it is a dry day, I get the internet. If it is a <b>humid</b> day, I get Marlene.
+# Total
+I save 1.25 seconds on each call, and I call 11 times a day. In nine years that is 12 and a half hours. I have spent about 2,000 hours on the string. But those are different hours. Those were mine.
+--- 1997-11-14 01:58 | Line noise has a grammar | listening
+If your line is bad, letters come in that nobody has sent. You know them. A curly bracket, an x, a tilde. You delete them. <b>I have 4 megabytes of them.</b>
+# Counting
+I left two modems connected for eleven nights. Nobody typed. One was in the kitchen and one in the bedroom, and the line went through the city and back. I held a towel under my arms so that I would not drip on the log.
++ Letter ; Times ; Expected
++ ~ ; 9,120 ; 1,900
++ r ; 4,411 ; 1,900
++ x ; 4,020 ; 1,900
++ q ; 0 ; 1,900
+Not a single q in eleven nights. Ulf from {www.defragdiary.net|Defrag Diary} has also lost his Q. We have never met. I have written to him and I got the answer "h i Trish, what is a  ?" with a gap in it.
+# After a tilde
+After a tilde there is often an r. After an r there is <b>never</b> a second tilde in the same second, unless it is Tuesday. Linda has pages from her printer, and on them is
+| ~~~~r     r~  r r~~
+I put her pages next to my log. I needed the whole floor. I crawled around on it with a pencil, my knees stuck to the paper, and at 4 in the morning I found her line in <b>my</b> file. Night six. 03:12 to 03:13. The same letters, the same gaps.
+The telephone company sent a man. He was very friendly. He said there is water in the junction box, and it conducts better when it is warm, and that this is why it is worse in summer. I asked him why the water knows Linda. He looked at the floor, all of it, and he said that he had to go back to the car for a tool.
+He did not take the car. He left it here. It is still here.

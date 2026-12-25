@@ -69,7 +69,7 @@ struct Pic { Recipe r; int w = 0, h = 0; str alt; std::shared_ptr<Gif> g; bool q
 typedef std::shared_ptr<Pic> PicP;
 static struct Pool {
     std::mutex m; std::condition_variable cv; std::vector<PicP> jobs; std::vector<std::thread> th; bool quit = false; int busy = 0; std::map<u64, PicP> all;
-    void start(int n) { for (int i = 0; i < n; i++) th.emplace_back([this] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); for (;;) { PicP p; { std::unique_lock<std::mutex> l(m); cv.wait(l, [this] { return quit || !jobs.empty(); }); if (quit) return; p = jobs.back(); jobs.pop_back(); busy++; } auto g = std::make_shared<Gif>(makeGif(p->r, 0)); { std::lock_guard<std::mutex> l(m); p->g = g; p->queued = false; busy--; } } }); }
+    void start(int n) { quit = false; for (int i = 0; i < n; i++) th.emplace_back([this] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); for (;;) { PicP p; { std::unique_lock<std::mutex> l(m); cv.wait(l, [this] { return quit || !jobs.empty(); }); if (quit) return; p = jobs.back(); jobs.pop_back(); busy++; } auto g = std::make_shared<Gif>(makeGif(p->r, 0)); { std::lock_guard<std::mutex> l(m); p->g = g; p->queued = false; busy--; } } }); }
     void stop() { { std::lock_guard<std::mutex> l(m); quit = true; } cv.notify_all(); for (auto& t : th) t.join(); th.clear(); }
     PicP get(const Recipe& r) {
         u64 k = hashStr(r.text + "|" + r.text2); for (int v : r.v) k = (k ^ (u64)(v + 7)) * 1099511628211ull; k ^= k >> 31; std::lock_guard<std::mutex> l(m); auto& q = all[k]; if (!q) { q = std::make_shared<Pic>(); q->r = r; Size s = recipeSize(r); q->w = s.w; q->h = s.h; } PicP o = q; if (!o->g && !o->queued) { o->queued = true; jobs.push_back(o); cv.notify_one(); }
@@ -91,11 +91,12 @@ static void blitTo(const Gif& g, int fr, int x, int y, int w, int h, bool flip =
 }
 static void tileGif(const Gif& g, int fr, Box a, int ox, int oy) { ClipTo c(a); int x0 = a.x - imod(ox, g.w), y0 = a.y - imod(oy, g.h); for (int y = y0; y < a.y + a.h; y += g.h) for (int x = x0; x < a.x + a.w; x += g.w) blit(g, fr, x, y); }
 
-struct Roll { int kind = KD_ICON, trend = -1, motif = -1, motif2 = -1, size = -1, layout = -1, bg = -1, solid = -1; str text, text2; bool own = false; };
+struct Roll { int kind = KD_ICON, trend = -1, motif = -1, motif2 = -1, size = -1, layout = -1, bg = -1, solid = -1, pal = -1; str text, text2; bool own = false, plain = false; };   // plain: a picture of the motif that anybody can recognize
 static PicP rollPic(Rng& g, const Roll& o) {
     RollOpts q; std::fill(q.kinds.begin(), q.kinds.end(), (u8)0); q.kinds[o.kind] = 1; q.mode = kindMode(o.kind); if (o.trend >= 0 && (o.trend >= NWEB) == (q.mode == 1)) { std::fill(q.trends.begin(), q.trends.end(), (u8)0); q.trends[o.trend] = 1; } if (!o.text.empty()) q.words = { upper(o.text) };
     Recipe r = rollRecipe(q, g); if (!o.text2.empty()) r.text2 = upper(o.text2); if (o.size >= 0) r[R_SIZE] = std::min(o.size, fieldCount(r, R_SIZE) - 1); if (o.layout >= 0) r[R_LAYOUT] = std::min(o.layout, fieldCount(r, R_LAYOUT) - 1); if (o.bg >= 0) r[R_BG] = o.bg;
     if (o.motif >= 0 && !fanKind(r)) { r[R_MOTIF] = o.motif; if (o.motif2 >= 0) r[R_MOTIF2] = o.motif2; if (o.kind == KD_ICON3D) r[R_SOLID] = SH_MOTIF; if (o.kind == KD_FACE) { r[R_RENDER] = RN_MOTIF; } if (g.ch(.75f) || o.own) r[R_TINT] = TM_OWN; }
+    if (o.pal >= 0) r[R_PAL] = o.pal; if (o.plain) { r[R_LOOK] = F_CLIP; r[R_PIX] = 0; if (r[R_PALM] != PM_WEB) r[R_PALM] = PM_ADAPT; r[R_COLORS] = std::max(r[R_COLORS], at(COLORS, 32)); }
     if (o.solid >= 0) r[R_SOLID] = o.solid; for (int k = 0; k < R_N; k++) r[k] = clampv(r[k], 0, fieldCount(r, k) - 1); return POOL.get(r);
 }
 static int trendId(const char* n) { for (int i = 0; i < NWEB; i++) if (TR[i].name == n) return i; return 0; }

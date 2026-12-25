@@ -17,9 +17,9 @@ if not exist src\geo\gen.h (echo BUILD FAILED: src\geo is missing & exit /b 1)
 rem Its lettering fonts. WantedPoster and Postmark (580 KB) are left out to keep the exe small.
 set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround VelvetRope SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit NameTile FlatBit PotatoStamp CutPaper TornPaper HighNoon DearFriend CrossStitch Thornbush VarsityBlock Lollipop KowloonRain Blueprint PokerChip GrandLobby Kingsmark"
 for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" copy /y "..\ggeocities\assets\fonts\%%f.ttf" "assets\fonts\%%f.ttf" >nul
-break > obj\fonts.rc
-for %%f in (%FONTS%) do echo %%f RCDATA "assets/fonts/%%f.ttf">> obj\fonts.rc
 for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
+rem Fonts and the long texts in web\ go into the exe deflated, which saves 2 MB.
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack.ps1 "%FONTS%" || (echo BUILD FAILED: could not pack the fonts and texts & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

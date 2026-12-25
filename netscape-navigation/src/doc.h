@@ -3,7 +3,7 @@
 #include "gfx.h"
 
 enum { IN_TEXT, IN_PIC, IN_BR, IN_FIELD, IN_BTN };
-struct Inl { int k = IN_TEXT; str s, href; int f = TF_TIMES, px = 16; bool b = false, i = false, u = false, blink = false; u32 col = 0; PicP pic; int w = 0, field = -1, border = 0; };
+struct Inl { int k = IN_TEXT; str s, href; int f = TF_TIMES, px = 16; bool b = false, i = false, u = false, blink = false, pre = false; u32 col = 0; PicP pic; int w = 0, field = -1, border = 0; };
 enum { BK_FLOW, BK_HR, BK_TABLE, BK_GAP, BK_MARQ };
 struct Blk; struct Cel { std::vector<Blk> b; int w = 0; int bg = -1; };
 struct Blk { int k = BK_FLOW, al = 0; std::vector<Inl> in; std::vector<std::vector<Cel>> rows; int w = 0, h = 0, pad = 4, bw = 0; u32 bc = 0x808080; };
@@ -21,6 +21,7 @@ struct Pg {
     Blk& flow() { auto& o = out(); if (o.empty() || o.back().k != BK_FLOW || o.back().al != al) { Blk n; n.al = al; o.push_back(n); } return o.back(); }
     Inl& put(Inl n) { n.href = href; n.f = f; n.px = px; n.b = b; n.i = i; n.u = u; n.blink = bl; n.col = href.empty() ? col : 0xFFFFFFFF; auto& v = flow().in; v.push_back(n); return v.back(); }
     void raw(const str& s) { if (!s.empty()) { Inl n; n.s = s; put(n); } }
+    Pg& code(const str& s) { const int of = f, op = px; f = TF_COURIER; px = 14; Inl n; n.s = s; n.pre = true; put(n); f = of; px = op; return *this; }   // one line of a listing: never broken, every space counts
     Pg& br(int n = 1) { while (n--) { Inl q; q.k = IN_BR; put(q); } return *this; }
     // <b> <i> <u> <big> <small> <blink> <br> <c=RRGGBB> and {address|label}
     Pg& t(const str& s) {
@@ -64,6 +65,7 @@ static int layFlow(const Blk& b, int x, int y, int w, std::vector<Dr>& out) {
         if (n.k == IN_PIC) { int e = n.border * 2; add({ DR_PIC, 0, 0, n.pic->w + e, n.pic->h + e, &n, "", 0 }, n.pic->h + e, 0, space ? sw : 0); space = false; continue; }
         if (n.k == IN_FIELD) { add({ DR_FIELD, 0, 0, n.w, 22, &n, "", 0 }, 16, 6, space ? sw : 0); space = false; continue; }
         if (n.k == IN_BTN) { add({ DR_BTN, 0, 0, textW(UI(), n.s) + 20, 22, &n, "", 0 }, 16, 6, space ? sw : 4); space = false; continue; }
+        if (n.pre) { add({ DR_TEXT, 0, 0, textW(F, n.s), F.h, &n, n.s, 0 }, F.asc, F.h - F.asc, 0); space = false; continue; }
         size_t p = 0; const str& s = n.s; while (p < s.size()) { if (s[p] == ' ') { space = true; p++; continue; } size_t e = s.find(' ', p); if (e == str::npos) e = s.size(); str wd = s.substr(p, e - p); p = e;
             while (textW(F, wd) > w && wd.size() > 4) { size_t k = wd.size() - 1; while (k > 1 && textW(F, wd.substr(0, k)) > w) k--; add({ DR_TEXT, 0, 0, textW(F, wd.substr(0, k)), F.h, &n, wd.substr(0, k), 0 }, F.asc, F.h - F.asc, space ? sw : 0); wd = wd.substr(k); space = false; }
             add({ DR_TEXT, 0, 0, textW(F, wd), F.h, &n, wd, 0 }, F.asc, F.h - F.asc, space ? sw : 0); space = false; }

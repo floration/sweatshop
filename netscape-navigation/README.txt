@@ -12,6 +12,8 @@ THE INTERNET
   generator from ../ggeocities to fit what the page is about.
   There are home pages, shops, clubs, museums, diaries, webrings, a search engine,
   forums, an auction house, quizzes, chat rooms, mail, pop-ups and shareware.
+  Ten technical blogs have long posts by people who should be asleep; Yeehaw! lists
+  them under Long reads. Every button, banner and ad looks like the site it opens.
   Every game has level 1. The rest is in the mail.
 
   Somewhere out there is the last page of the internet. Read STARLA.TXT.
@@ -64,8 +66,10 @@ BUILDING
   build.bat        needs the Visual Studio Build Tools (C++), or g++. It builds
                    netnav.exe and copies it to netnav_prebuilt.exe. The Vulkan SDK
                    is only needed to change the shaders.
-  Self test: make an empty file obj\autotest and build. It reads 1500 pages, wins
-  the games with a bot, and leaves pictures in test_results\. No window, no sound.
+  Self test: make an empty file obj\autotest and build. It reads 1700 pages, checks
+  that every picture with a link matches its site, wins the games with a bot, and
+  leaves pictures in test_results\. No window, no sound. With the word web in that
+  file it only tests the internet.
   With the word crt in that file it only tests the television, with scenes only its hard
   cases (dark, bright, colorful, contrasty, fast, odd windows), with settings only its
   sliders (every one at both ends), with look only the icons.
@@ -114,7 +118,12 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
 WHERE THINGS ARE
   src\words.h      everything the internet says. Add a row and it shows up on pages,
                    in forums, chat, mail and search
-  src\site.h       turns an address into a page; the special places are in here
+  src\site.h       turns an address into a page; the special places are in here.
+                   linkPic() makes every picture that leads to another site
+  web\*.txt        the blogs and the companies behind the ads, as plain text. Add a
+                   site or a post there and build; the format is explained in src\web.h
+  src\web.h        reads those texts and sets their pages
+  src\pack.h       unpacks the fonts and texts, which tools\pack.ps1 puts into the exe
   src\games.h      the six shareware engines
   src\apple.h      Apple Eater, the snake game with one row
   src\mine.h       Minefinder, one mine and one click
