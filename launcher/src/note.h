@@ -1,6 +1,7 @@
 // The note window: the game's frozen frame with things you can pick on it, the game's files, and the note itself.
 #pragma once
 #include "draw.h"
+#include "look.h"
 
 static Str g_toast; static ULONGLONG g_toastAt;
 static const char* HOTKEYS[] = {"F8", "F9", "Pause", "Ctrl+Shift+P"};
@@ -23,18 +24,18 @@ static void place(HWND e, RECT r, HFONT f, bool show = true) {
   if (((GetWindowLongW(e, GWL_STYLE) & WS_VISIBLE) != 0) != show) ShowWindow(e, show ? SW_SHOWNA : SW_HIDE);
 }
 
-struct Item { bool file = false; RECT r = {}; int sx = 0, sy = 0, level = -1; Str path, label; RepoFile src; std::shared_ptr<Gdiplus::Bitmap> mask, thumb; };
+struct Item { int id = 0; bool busy = false; std::vector<std::shared_ptr<Shape>> shapes; int shape = -1, choice = 0; std::vector<Option> found; Str drawn, drawnMore; bool file = false; RECT r = {}; int sx = 0, sy = 0, level = -1; Str path, label; RepoFile src; std::shared_ptr<Gdiplus::Bitmap> mask, thumb; };
 struct NoteWin {
   HWND wnd = 0; Ui u; HWND eNote = 0, eName = 0, eFind = 0; HBRUSH paper = 0, dark = 0;
   Str id, folder, title, sha; Image frame; std::shared_ptr<Gdiplus::Bitmap> frameBm, shown; int shownW = 0; Picker pick;
   std::vector<Item> items; int sel = -1, tab = 0, scroll = 0, listScroll = 0; bool dragging = false, moved = false; POINT from = {}, to = {}; RECT view = {}, imgRect = {};
   std::vector<RepoFile> files, shownFiles; Str find; int preview = -1; bool setting = false; int rowsTall = 0;
-  std::function<void()> onClose;
-  enum { H_TAB = 1, H_ITEM, H_DROP, H_SEND, H_LATER, H_BACK, H_FILE, H_ADDFILE, H_PLAY, H_FOLDER };
+  std::function<void()> onClose; std::shared_ptr<Look> look; int busy = 0, sendAfter = 0, nextId = 1;      // busy: how many answers from the workers are still to come
+  enum { H_TAB = 1, H_ITEM, H_DROP, H_SEND, H_LATER, H_BACK, H_FILE, H_ADDFILE, H_PLAY, H_FOLDER, H_NEXT };
 
   bool open() const { return wnd != 0; }
-  void show(const Str& gid, const Str& gfolder, const Str& gtitle, const Image& f, HMONITOR mon) {
-    if (wnd) DestroyWindow(wnd);
+  void show(const Str& gid, const Str& gfolder, const Str& gtitle, const Image& f, HMONITOR mon, std::shared_ptr<Look> lk = nullptr) {
+    if (wnd) close(); look = lk; busy = sendAfter = 0;
     id = gid; folder = gfolder; title = gtitle; frame = f; items.clear(); sel = -1; scroll = listScroll = 0; find.clear(); preview = -1; shown.reset(); dragging = false;
     frameBm.reset(); if (!frame.empty()) { frameBm = asBitmap(frame); pick.load(frame); }
     tab = frame.empty() ? 1 : 0; sha.clear(); files.clear();
@@ -54,8 +55,40 @@ struct NoteWin {
       wnd = CreateWindowExW(WS_EX_TOPMOST, L"SweatshopNote", t.c_str(), WS_POPUP | WS_CLIPCHILDREN, m.left, m.top, m.right - m.left, m.bottom - m.top, 0, 0, GetModuleHandleW(0), this);
     }
     ShowWindow(wnd, SW_SHOW); SetForegroundWindow(wnd); UpdateWindow(wnd); SetFocus(eNote);
+    if (look) ask(0, nullptr);
   }
-  void close() { if (wnd) DestroyWindow(wnd); }
+  void close() { if (!wnd) return; if (sendAfter) { busy = 0; save(sendAfter == 1); } DestroyWindow(wnd); }
+
+  // ---- what the click landed on, from the game itself ----
+  void ask(int id, std::shared_ptr<Shape> s) {
+    busy++; auto l = look; HWND w = wnd; push([l, w, id, s] { auto* p = new Pick; p->id = id; p->look = l; if (id && s) l->read(*s, *p); else if (l->waitSource()) { Lock k(l->m); l->needState(); } if (!PostMessageW(w, WM_APP_LOOK, 0, (LPARAM)p)) delete p; });
+  }
+  void answer(Pick* p) {
+    if (p->look != look) return; busy--; for (auto& i : items) if (i.id && i.id == p->id) { i.busy = false; i.found = p->found; i.drawn = p->drawn; i.drawnMore = p->detail; i.choice = 0; }
+    if (!busy && sendAfter) { bool s = sendAfter == 1; sendAfter = 0; save(s); } InvalidateRect(wnd, 0, FALSE);
+  }
+  // Everything that could be meant by a click, nearest first: the shape on top, flat ones under it, the line it's in, its whole draw, then the same for the 3D scene underneath.
+  bool trace(Item& i, POINT a) {
+    if (!look || !look->cap.ok) return false; double top = 0; for (bool world : {false, true}) for (int l = 0; l < 3; l++) { auto s = std::make_shared<Shape>(); if (!hitTest(look->cap, a.x + 0.5, a.y + 0.5, frame.w, frame.h, world, *s)) break; growShape(look->cap, *s, l); if (!s->area) continue; bool dup = false; for (auto& o : i.shapes) dup |= o->draw == s->draw && o->area == s->area; if (dup) continue; i.shapes.push_back(s); if (!l && !world) { int ix, iy; toImage(look->cap, look->cap.j["images"].a[s->img], a.x + 0.5, a.y + 0.5, frame.w, frame.h, ix, iy); for (auto& b : under(look->cap, *s, ix, iy)) i.shapes.push_back(b); } }
+    if (i.shapes.empty()) return false; i.shape = 0; auto part = [](const Shape& s) { return s.area / ((double)s.w * s.h); }; top = part(*i.shapes[0]); if (top > 0.4) for (size_t k = 1; k < i.shapes.size(); k++) if (part(*i.shapes[k]) < 0.3) { i.shape = (int)k; break; }
+    return true;
+  }
+  void useShape(Item& i) {
+    auto& s = *i.shapes[i.shape]; auto& im = look->cap.j["images"].a[s.img]; std::vector<uint8_t> m((size_t)pick.w * pick.h, 0); double x0, y0, x1, y1; toWindow(look->cap, im, s.x0, s.y0, frame.w, frame.h, x0, y0); toWindow(look->cap, im, s.x1 + 1, s.y1 + 1, frame.w, frame.h, x1, y1);
+    i.r = {max<LONG>(0, (LONG)floor(x0)), max<LONG>(0, (LONG)floor(y0)), min<LONG>(frame.w, (LONG)ceil(x1)), min<LONG>(frame.h, (LONG)ceil(y1))};
+    for (int y = 0; y < pick.h; y++) for (int x = 0; x < pick.w; x++) { int ix, iy; if (toImage(look->cap, im, (x + 0.5) * pick.k, (y + 0.5) * pick.k, frame.w, frame.h, ix, iy) && s.mask[(size_t)iy * s.w + ix]) m[(size_t)y * pick.w + x] = 1; }
+    paintMask(i, m); i.id = nextId++; i.busy = true; i.found.clear(); i.drawn.clear(); i.drawnMore.clear(); ask(i.id, i.shapes[i.shape]);
+  }
+  Str contextText() {
+    Str o = title + " (" + folder + ")" + (sha.empty() ? "" : ", exe " + sha) + "\n"; { Lock l(g_cat.m); o += "Repo at " + g_cat.commit + "\n"; } SYSTEMTIME t; GetLocalTime(&t); o += fmt("%04d-%02d-%02d %02d:%02d:%02d, window %dx%d\n\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, frame.w, frame.h);
+    Str n = trim(editText(eNote)); if (!n.empty()) o += "THE NOTE\n" + n + "\n\n";
+    for (size_t k = 0; k < items.size(); k++) { Item& i = items[k]; Str nm = trim(i.label); o += fmt("PICK %d", (int)k + 1) + (nm.empty() ? "" : ": " + nm) + "\n"; if (i.file) { o += "File " + i.path + "\n\n"; continue; }
+      o += fmt("On screen at %d,%d, %dx%d (%d.png)\n", (int)i.r.left, (int)i.r.top, (int)(i.r.right - i.r.left), (int)(i.r.bottom - i.r.top), (int)k + 1); if (!i.drawnMore.empty()) o += "\nHow it was drawn\n" + i.drawnMore;
+      if (i.found.empty()) o += i.shapes.empty() ? "\nNo separate shape was drawn there, so this pick goes by colour.\n" : "\nNo object in the game's memory stood at that spot.\n";
+      else for (size_t q = 0; q < i.found.size(); q++) { auto& f = i.found[(i.choice + q) % i.found.size()]; o += (q ? "\nAlso near that spot\n" : "\nThe object in the game's memory that stands there\n") + f.detail; } o += "\n"; }
+    if (look) { if (look->cap.ok) o += "EVERYTHING DRAWN IN THIS FRAME\n" + look->drawList() + "\n"; if (!look->why.empty()) o += look->why + "\n\n"; o += "THE GAME'S STATE\n" + (busy || look->stateText.empty() ? Str("Nothing in its memory could be recognised for certain.\n") : look->stateText); }
+    o += "\nObjects are matched to clicks by position, and named with the source in the repo. If the game was built from other source, fields can be off.\n"; return o;
+  }
   void filter() { shownFiles.clear(); Str q = lower(find); for (auto& f : files) if (q.empty() || lower(f.path).find(q) != Str::npos) shownFiles.push_back(f); scroll = 0; preview = shownFiles.empty() ? -1 : min(preview, (int)shownFiles.size() - 1); }
 
   // frame pixels <-> window pixels
@@ -64,8 +97,11 @@ struct NoteWin {
   RECT toView(RECT r) const { float z = zoom(); return {(LONG)(imgRect.left + r.left * z), (LONG)(imgRect.top + r.top * z), (LONG)(imgRect.left + r.right * z), (LONG)(imgRect.top + r.bottom * z)}; }
 
   void regrow(Item& i) {
-    std::vector<uint8_t> m; int area; i.r = pick.grow(i.sx, i.sy, i.level, m, area); int w = pick.w, h = pick.h;
-    i.r.right = min<LONG>(i.r.right, frame.w); i.r.bottom = min<LONG>(i.r.bottom, frame.h);
+    std::vector<uint8_t> m; int area; i.r = pick.grow(i.sx, i.sy, i.level, m, area);
+    i.r.right = min<LONG>(i.r.right, frame.w); i.r.bottom = min<LONG>(i.r.bottom, frame.h); paintMask(i, m);
+  }
+  void paintMask(Item& i, const std::vector<uint8_t>& m) {
+    int w = pick.w, h = pick.h;
     auto b = std::make_shared<Gdiplus::Bitmap>(w, h, PixelFormat32bppPARGB); Gdiplus::BitmapData d; Gdiplus::Rect all(0, 0, w, h);
     if (b->LockBits(&all, Gdiplus::ImageLockModeWrite, PixelFormat32bppPARGB, &d) == Gdiplus::Ok) {
       for (int y = 0; y < h; y++) { uint32_t* o = (uint32_t*)((BYTE*)d.Scan0 + y * d.Stride);
@@ -84,12 +120,16 @@ struct NoteWin {
     for (size_t k = 0; k < items.size(); k++) {
       Item& i = items[k]; Str n = trim(i.label); o += "\n" + std::to_string(k + 1) + ". " + (n.empty() ? "" : n + ": ");
       if (i.file) o += "`" + i.path + "`"; else o += "on screen at " + std::to_string(i.r.left) + "," + std::to_string(i.r.top) + ", " + std::to_string(i.r.right - i.r.left) + "x" + std::to_string(i.r.bottom - i.r.top) + " (" + std::to_string(k + 1) + ".png)";
+      if (!i.found.empty()) o += "\n   " + i.found[i.choice].brief; if (!i.drawn.empty()) o += "\n   drawn with " + i.drawn;
     }
+    // whatever room Discord leaves goes to the objects' own fields; context.txt has all of it
+    int left = 0; for (auto& i : items) left += !i.found.empty(); for (size_t k = 0; k < items.size(); k++) if (!items[k].found.empty()) {
+      int room = (1900 - (int)utf8Len(o)) / left--; if (room < 160) break; Str d = replaceAll(items[k].found[items[k].choice].dump, "```", "~~~"); if ((int)d.size() > room - 40) { d = d.substr(0, room - 60); d = d.substr(0, d.rfind('\n')) + "\n  ... more in context.txt"; } o += "\n```\n" + std::to_string(k + 1) + ". " + d + "\n```"; }
     return trim(o);
   }
   bool blank() { return items.empty() && trim(editText(eNote)).empty(); }
   void save(bool send) {
-    if (blank()) return;
+    if (blank()) return; if (busy) { sendAfter = send ? 1 : 2; say("Reading the game's memory first"); return; }
     std::vector<NoteFile> out;
     if (!frame.empty()) {
       Gdiplus::Bitmap b(frame.w, frame.h, PixelFormat32bppRGB); Ui t; { Gdiplus::Graphics g(&b); g.DrawImage(frameBm.get(), 0, 0, frame.w, frame.h); marks(g, 1, 0, 0, max(1.f, frame.w / 1280.f), false); }
@@ -100,6 +140,7 @@ struct NoteWin {
         out.push_back({std::to_string(k + 1) + ".png", encode(c, false)});
       }
     }
+    if (look) out.push_back({"context.txt", contextText()});
     if (saveNote(folder, title, message(), out).empty()) { say("Couldn't save the note in " + utf8(homePath("notes"))); return; }
     items.clear(); select(-1); SetWindowTextW(eNote, L""); SetFocus(eNote);
     if (send && !hookFor(folder).empty()) { say("Sending"); sendWaiting(false); } else say("Saved. It's in your notes");
@@ -124,7 +165,7 @@ struct NoteWin {
     int x = pad;
     const char* tabs[2] = {"Screen", "Game files"};
     for (int i = frame.empty() ? 1 : 0; i < 2; i++) { int w = u.buttonW(tabs[i]); RECT r = R(x, u.px(12), w, u.px(32)); if (tab == i) u.box(r, col::cardHi); u.button(r, tabs[i], H_TAB, i, 2); if (tab == i) u.rect(R(x + u.px(12), r.bottom, w - u.px(24), u.px(2)), col::hot); x += w + u.px(8); }
-    u.text(R(x + u.px(8), u.px(12), left - x - pad, u.px(32)), tab == 0 ? "Click a thing to pick it, scroll to grow or shrink the pick, or drag a box" : "Pick the picture, sound or shader the note is about", F_SMALL, col::dim);
+    u.text(R(x + u.px(8), u.px(12), left - x - pad, u.px(32)), tab == 0 ? look && look->cap.ok ? "Click a thing to see what it is in the game, scroll to pick more or less, or drag a box" : "Click a thing to pick it, scroll to grow or shrink the pick, or drag a box" : "Pick the picture, sound or shader the note is about", F_SMALL, col::dim);
     view = {pad, top, left - pad, H - pad};
     if (tab == 0) paintScreen(); else paintFiles();
     paintPaper(R(left, 0, pw, H));
@@ -174,11 +215,17 @@ struct NoteWin {
       if (b) u.picture(*b, inset(t, u.px(2)), false, true);
       RECT d = R(q.right - u.px(32), q.top + (q.bottom - q.top - u.px(26)) / 2, u.px(26), u.px(26));
       Str name = trim(i.label); if (name.empty()) name = i.file ? baseName(i.path) : "Unnamed";
-      u.hit(q, H_ITEM, n); u.text(R(t.right + u.px(8), q.top, d.left - t.right - u.px(12), q.bottom - q.top), std::to_string(n + 1) + ". " + name, F_BODY, col::paperInk);
+      u.hit(q, H_ITEM, n); Str sub = i.busy ? "Looking in the game's memory" : !i.found.empty() ? i.found[i.choice].brief : i.drawn; int half_ = (q.bottom - q.top) / 2;
+      if (sub.empty()) u.text(R(t.right + u.px(8), q.top, d.left - t.right - u.px(12), q.bottom - q.top), std::to_string(n + 1) + ". " + name, F_BODY, col::paperInk);
+      else { u.text(R(t.right + u.px(8), q.top + u.px(2), d.left - t.right - u.px(12), half_), std::to_string(n + 1) + ". " + name, F_BODY, col::paperInk); u.text(R(t.right + u.px(8), q.top + half_ - u.px(2), d.left - t.right - u.px(12), half_), sub, F_SMALL, col::paperDim); }
       u.text(d, "\xC3\x97", F_HEAD, u.over(d) ? 0xC03A1E : col::paperDim, DT_SINGLELINE | DT_CENTER | DT_VCENTER); u.hit(d, H_DROP, n);
     }
     y += seen * rh; bool named = sel >= 0;
-    if (named) { u.text(R(x, y, w, u.px(20)), "What " + std::to_string(sel + 1) + " is called", F_SMALL, col::paperDim); y += u.px(22); RECT b = R(x, y, w, u.px(34)); u.box(b, 0xFBF5E6, 4); u.frame(b, 0xCDBF9E, 4); place(eName, inset(b, u.px(8)), u.font[F_BODY]); y += u.px(44); }
+    if (named) { u.text(R(x, y, w, u.px(20)), "What " + std::to_string(sel + 1) + " is called", F_SMALL, col::paperDim); y += u.px(22); RECT b = R(x, y, w, u.px(34)); u.box(b, 0xFBF5E6, 4); u.frame(b, 0xCDBF9E, 4); place(eName, inset(b, u.px(8)), u.font[F_BODY]); y += u.px(44);
+      Item& i = items[sel]; if (!i.found.empty() || !i.drawn.empty() || (!i.file && look && !look->why.empty())) {
+        Str t = i.drawn.empty() ? look->why + " This pick goes by colour." : i.found.empty() ? "Drawn with " + i.drawn + ". No object in memory stands at that spot" : i.found[i.choice].dump; int h = min((int)u.height(t, F_SMALL, w - u.px(16)), max(0, min((int)u.px(150), foot - y - u.px(130))));
+        if (h > u.px(16)) { RECT b = R(x, y, w, h + u.px(10)); u.box(b, 0xE3D8BD, 4); u.text(R(x + u.px(8), y + u.px(5), w - u.px(16), h), t, F_SMALL, col::paperInk, DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS); y += h + u.px(18); }
+        if (i.found.size() > 1) { RECT b = R(x, y, w, u.px(28)); u.box(b, u.over(b) ? 0xD3C6A6 : 0xE3D8BD); u.text(b, "Not it? Next match (" + std::to_string(i.choice + 1) + " of " + std::to_string(i.found.size()) + ")", F_SMALL, col::paperInk, DT_SINGLELINE | DT_CENTER | DT_VCENTER); u.hit(b, H_NEXT); y += u.px(36); } } }
     else place(eName, R(0, 0, 10, 10), u.font[F_BODY], false);
     RECT b = R(x, y, w, max(u.px(60), foot - u.px(14) - y)); u.box(b, 0xFBF5E6, 4); u.frame(b, 0xCDBF9E, 4); place(eNote, inset(b, u.px(10)), u.font[F_BODY]);
     bool on = !blank(); int half = (w - u.px(8)) / 2;
@@ -195,6 +242,7 @@ struct NoteWin {
     case H_DROP: drop(h.arg); break;
     case H_SEND: save(true); break;
     case H_LATER: save(false); break;
+    case H_NEXT: if (sel >= 0 && !items[sel].found.empty()) items[sel].choice = (items[sel].choice + 1) % (int)items[sel].found.size(); break;
     case H_BACK: close(); return;
     case H_FOLDER: makeDirs(homePath("notes")); ShellExecuteW(0, L"open", homePath("notes").c_str(), 0, 0, SW_SHOWNORMAL); break;
     case H_FILE: preview = h.arg; break;
@@ -233,6 +281,7 @@ struct NoteWin {
       if (dragging) {
         dragging = false; ReleaseCapture(); Item i;
         if (moved) { POINT a = toFrame({min(from.x, to.x), min(from.y, to.y)}), b = toFrame({max(from.x, to.x), max(from.y, to.y)}); i.r = {a.x, a.y, b.x + 1, b.y + 1}; thumb(i); }
+        else if (trace(i, toFrame(from))) useShape(i);
         else { POINT a = toFrame(from); i.sx = min(pick.w - 1, (int)(a.x / pick.k)); i.sy = min(pick.h - 1, (int)(a.y / pick.k)); i.level = pick.best(i.sx, i.sy); 
           std::vector<uint8_t> m2; int area = 0; pick.grow(i.sx, i.sy, i.level, m2, area);
           if (area > pick.w * pick.h / 5) { int b = max(24, max(frame.w, frame.h) / 20); i.level = -1; i.r = {max<LONG>(0, a.x - b), max<LONG>(0, a.y - b), min<LONG>(frame.w, a.x + b), min<LONG>(frame.h, a.y + b)}; thumb(i); }   // that's the background: a box around the click says more
@@ -244,12 +293,14 @@ struct NoteWin {
     case WM_MOUSEWHEEL: {
       int d = GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1; ScreenToClient(h, &p); RECT c; GetClientRect(h, &c);
       if (p.x > view.right) listScroll -= d; else if (tab == 1) scroll -= d * 3;
+      else if (sel >= 0 && items[sel].shape >= 0) { Item& i = items[sel]; int n = max(0, min((int)i.shapes.size() - 1, i.shape + d)); if (n != i.shape) { i.shape = n; useShape(i); } }
       else if (sel >= 0 && items[sel].level >= 0) { int n = max(0, min(11, items[sel].level + d)); if (n != items[sel].level) { items[sel].level = n; regrow(items[sel]); } }
       InvalidateRect(h, 0, FALSE); return 0; }
     case WM_APP_READY: if (w == 1) { Str* s = (Str*)l; playSound(*s); delete s; } return 0;
+    case WM_APP_LOOK: { Pick* k = (Pick*)l; answer(k); delete k; return 0; }
     case WM_CLOSE: close(); return 0;
     case WM_DESTROY: mciSendStringW(L"close snd", 0, 0, 0); return 0;
-    case WM_NCDESTROY: SetWindowLongPtrW(h, GWLP_USERDATA, 0); wnd = 0; u.hits.clear(); if (onClose) onClose(); return 0;
+    case WM_NCDESTROY: SetWindowLongPtrW(h, GWLP_USERDATA, 0); wnd = 0; u.hits.clear(); if (look) { look->stop = true; look.reset(); } if (onClose) onClose(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
   }

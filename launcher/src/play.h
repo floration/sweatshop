@@ -30,10 +30,11 @@ static HWND gameWindow(const Running& r) {
   return f.best;
 }
 
+static void placeProbe(const Str& id);      // look.h
 static Str launch(const Game& g) {
   WStr exe = gameFile(g.id);
   if (g.web) return (INT_PTR)ShellExecuteW(0, L"open", exe.c_str(), 0, dirOf(exe).c_str(), SW_SHOWNORMAL) > 32 ? "" : "Windows couldn't open the page";
-  STARTUPINFOW si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi = {};
+  placeProbe(g.id); STARTUPINFOW si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi = {};
   WStr cmd = L"\"" + exe + L"\"";
   HANDLE job = CreateJobObjectW(0, 0);
   if (!CreateProcessW(exe.c_str(), &cmd[0], 0, 0, FALSE, CREATE_SUSPENDED, 0, dirOf(exe).c_str(), &si, &pi)) {
@@ -69,7 +70,7 @@ static std::unique_ptr<Gdiplus::Bitmap> asBitmap(const Image& i) {
   return std::unique_ptr<Gdiplus::Bitmap>(new Gdiplus::Bitmap(i.w, i.h, i.w * 4, PixelFormat32bppRGB, (BYTE*)i.px.data()));
 }
 static bool allBlack(const Image& i) { for (size_t k = 0; k < i.px.size(); k += 97) if (i.px[k] & 0xF8F8F8) return false; return true; }
-static Image grab(HWND w) {
+static Image grab(HWND w, bool held = false) {      // held: the game is standing still and can't answer, so only the screen is any use
   Image im; RECT c; if (!w || !GetClientRect(w, &c) || c.right < 8 || c.bottom < 8) return im;
   POINT o = {0, 0}; ClientToScreen(w, &o);
   im.w = c.right; im.h = c.bottom; im.px.resize((size_t)im.w * im.h);
@@ -80,8 +81,8 @@ static Image grab(HWND w) {
   // the screen first: it's what the player saw. Only a window that's behind something needs asking for its own picture.
   bool front = GetForegroundWindow() == w;
   if (front) { BitBlt(dc, 0, 0, im.w, im.h, scr, o.x, o.y, SRCCOPY | CAPTUREBLT); take(); }
-  if (!front || allBlack(im)) { if (PrintWindow(w, dc, 1 | 2 /*client only, full content*/)) take(); }
-  if (allBlack(im)) { BitBlt(dc, 0, 0, im.w, im.h, scr, o.x, o.y, SRCCOPY | CAPTUREBLT); take(); }
+  if (!held && (!front || allBlack(im))) { if (PrintWindow(w, dc, 1 | 2 /*client only, full content*/)) take(); }
+  if (held ? !front : allBlack(im)) { BitBlt(dc, 0, 0, im.w, im.h, scr, o.x, o.y, SRCCOPY | CAPTUREBLT); take(); }
   SelectObject(dc, old); DeleteObject(bm); DeleteDC(dc); ReleaseDC(0, scr);
   return im;
 }
@@ -117,7 +118,7 @@ static std::shared_ptr<Gdiplus::Bitmap> decode(const Str& d) {
 
 // ---- picking a thing by clicking on it ----
 // Works on a shrunken copy. Grows outward from the click while neighbours look alike, at twelve strengths; the wheel
-// walks through them. It only knows colours: it can't tell which file or object in the game drew those pixels.
+// walks through them. Only used where the probe has nothing to say, because it only knows colours.
 struct Picker {
   int w = 0, h = 0; float k = 1; std::vector<uint32_t> px;
   void load(const Image& s) {

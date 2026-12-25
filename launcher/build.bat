@@ -14,15 +14,18 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock launcher.exe
-rc /nologo /i src /fo obj\launcher.res src\launcher.rc || goto fail
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ /Felauncher.exe src\main.cpp obj\launcher.res /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib gdiplus.lib gdi32.lib user32.lib shell32.lib ole32.lib advapi32.lib winmm.lib || goto fail
+rem probe.dll goes inside the launcher, so it comes first
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4267 /wd4996 /LD /Ivkheaders /Foobj\ /Feobj\probe.dll src\probe\probe.cpp /link user32.lib || goto fail
+rc /nologo /i src /i obj /fo obj\launcher.res src\launcher.rc || goto fail
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Felauncher.exe src\main.cpp obj\launcher.res /link /SUBSYSTEM:WINDOWS winhttp.lib bcrypt.lib gdiplus.lib gdi32.lib user32.lib shell32.lib ole32.lib advapi32.lib winmm.lib || goto fail
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock launcher.exe
-windres src\launcher.rc -I src obj\launcher.o || goto fail
-g++ -std=c++17 -O2 -s -static -mwindows -municode -Isrc -o launcher.exe src/main.cpp obj/launcher.o -lwinhttp -lbcrypt -lgdiplus -lgdi32 -luser32 -lshell32 -lole32 -ladvapi32 -lwinmm -luuid || goto fail
+g++ -std=c++17 -O2 -s -static -shared -Ivkheaders -o obj/probe.dll src/probe/probe.cpp || goto fail
+windres src\launcher.rc -I src -I obj obj\launcher.o || goto fail
+g++ -std=c++17 -O2 -s -static -mwindows -municode -Isrc -Ivkheaders -o launcher.exe src/main.cpp obj/launcher.o -lwinhttp -lbcrypt -lgdiplus -lgdi32 -luser32 -lshell32 -lole32 -ladvapi32 -lwinmm -luuid || goto fail
 goto done
 :unlock
 rem A running launcher keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

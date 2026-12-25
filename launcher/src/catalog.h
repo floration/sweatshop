@@ -4,7 +4,7 @@
 
 static const char* REPO = "floration/sweatshop";
 static const char* SELF_PATH = "launcher/launcher_prebuilt.exe";
-enum { WM_APP_REFRESH = WM_APP + 1, WM_APP_READY, WM_APP_RESTART, WM_APP_TOAST };
+enum { WM_APP_REFRESH = WM_APP + 1, WM_APP_READY, WM_APP_RESTART, WM_APP_TOAST, WM_APP_LOOK };
 static HWND g_main;
 static void refresh() { if (g_main) PostMessageW(g_main, WM_APP_REFRESH, 0, 0); }
 static void toast(const Str& s) { if (g_main) PostMessageW(g_main, WM_APP_TOAST, 0, (LPARAM) new Str(s)); }

@@ -49,7 +49,7 @@ static size_t utf8Len(const Str& s) { size_t n = 0; for (unsigned char c : s) n 
 static Str postNote(const Note& n) {
   Str url = hookFor(n.folder); if (url.empty()) return "No Discord link set up for #" + n.folder;
   std::vector<NoteFile> files; size_t total = 0;
-  for (const char* f : {"screen.jpg", "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png"}) {
+  for (const char* f : {"screen.jpg", "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png", "context.txt"}) {
     NoteFile x; x.name = f; if (readFile(n.dir + L"\\" + wide(f), x.data) && !x.data.empty() && total + x.data.size() < 7500000) { total += x.data.size(); files.push_back(x); }
   }
   Str text = n.text; if (utf8Len(text) > 1950) { files.push_back({"note.txt", text}); text = "**" + n.title + "**: long note, see note.txt"; }

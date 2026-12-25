@@ -23,21 +23,42 @@ FREEZING A GAME
 
 Press F8 while playing (Settings has other keys). The game stops completely and its last frame opens:
 
-  click          pick the thing under the mouse
-  wheel          make the pick bigger or smaller
+  click          pick the thing under the mouse, and look up what it is inside the game
+  wheel          pick more or less: the thing, the line of text it's in, everything drawn with it, what lies under it
   drag           pick a box
+  Not it?        shows the next object that could be meant
   Game files     search the game's own pictures, sounds and shaders in the repo and add one to the note
   Ctrl+Enter     send
   F8 or Esc      back to the game
 
-Clicking the background gives a box around that spot instead. A click picks by colour in the frozen picture. It can't tell which file or object drew it, so if you know the
-file, add it from Game files. An online match goes on without you while the game is frozen.
+An online match goes on without you while the game is frozen.
+
+
+WHAT A CLICK FINDS OUT
+
+1. What drew it. The launcher puts a small vulkan-1.dll (src\probe) beside the game's exe. It passes everything on to
+   the real one. When you press F8 it draws one frame a second time into a hidden picture that says for each pixel
+   which draw, triangle and copy it belongs to. So the outline is the real shape, and the shaders, positions, colours
+   and settings behind it are known.
+2. What it is. With the game frozen, the launcher reads its memory and looks for the object that stands where the
+   shape was drawn. The game's own source, from this repo, says how each struct is laid out, so you get
+   Game.objs[12] with every field by name.
+3. The game's state. The big structs that hold the whole game are read out the same way.
+
+It's a match by position, so it can be wrong. "its place is 0.4 away" tells how far off it was, and Not it? goes to the
+next one. Fields are only right when the exe was built from the source in the repo. Some things have no object: ground,
+menus, decoration that's made up as it's drawn. Flat games often keep other coordinates than they draw with, so there you
+get the shape and the state but seldom the object. Games that paint the whole picture themselves and show it as one
+image only give their state, and there a click picks by colour.
+
+Settings has a switch (Look inside games) that turns this off and takes the dll away again.
 
 
 NOTES
 
 A note is saved on your PC first (Sweatshop\notes), then posted with the picture, your marks on it and a close-up
-of each pick. If sending fails it's kept and tried again every ten minutes.
+of each pick. The message has the note and the main facts about each pick. context.txt, attached to it, has everything:
+all fields, the draw, the source of the struct, every draw of the frame and the game's state. If sending fails it's kept and tried again every ten minutes.
 
 Where notes go is set by Discord webhook links, in Settings:
 
@@ -55,7 +76,7 @@ the launcher updates itself. Only pass that copy to people who should be able to
 
 BUILD
 
-build.bat finds Visual Studio Build Tools (or g++), builds, runs the self-test and copies the result to
+build.bat finds Visual Studio Build Tools (or g++), builds the probe and the launcher around it, runs the self-test and copies the result to
 launcher_prebuilt.exe. Plain C++ and Windows' own libraries, no others. It draws with GDI instead of Vulkan, so
 it still opens on a PC where a game's graphics don't.
 

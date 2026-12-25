@@ -1,6 +1,7 @@
 // Building a private copy with channel links in it, and the self-test (--selftest), which works offline.
 #pragma once
 #include "note.h"
+#include <typeinfo>
 
 static int stampExe(const Str& links, const Str& out) {
   Str me, t; std::map<Str, Str> v; if (!readFile(exePath(), me) || !readFile(wide(links), t)) return 1;
@@ -24,5 +25,10 @@ static int selfTest() {
   Image im; im.w = 200; im.h = 100; im.px.assign(20000, 0xFF203040); for (int y = 30; y < 60; y++) for (int x = 50; x < 90; x++) im.px[y * 200 + x] = 0xFFE0C020;
   Picker p; p.load(im); std::vector<uint8_t> m; int a; RECT r = p.grow(60, 40, p.best(60, 40), m, a); is("clicking picks the whole shape and only it", r.left == 50 && r.top == 30 && r.right == 90 && r.bottom == 60 && a == 1200);
   { auto b = asBitmap(im); Str png = encode(*b, false), jpg = encode(*b, true); auto d = decode(png); is("pictures save and load", d && d->GetWidth() == 200 && jpg.size() > 100 && (uint8_t)jpg[0] == 0xFF); }
+  { Types t; t.addSource("a.h", "enum Kind { K_A, K_B = 4, K_C };\nstatic const int N = 3; // three\nstruct vec3 { float x, y, z; };\nstruct Foe { struct Leg { short a; double b; }; Kind kind; bool up; vec3 pos; Leg legs[N * 2]; std::string name; Foe* next = nullptr; std::vector<int> bits; int hp() const { return 3; } char tag[5]; };\nstatic std::vector<Foe> g_foes;"); t.finish(); auto* f = t.find("Foe");
+    is("structs are laid out as the compiler does it", f && f->size == 192 && f->f.size() == 8 && f->f[2].off == 8 && f->f[3].off == 24 && f->f[4].off == 120 && f->f[7].off == 184 && t.globals.size() == 1 && t.done["Kind"]->names[5] == "K_C");
+    struct Leg { short a; double b; }; struct Foe { int kind; bool up; float pos[3]; Leg legs[6]; std::string name; Foe* next; std::vector<int> bits; char tag[5]; }; static std::vector<Foe> foes(5); for (int i = 0; i < 5; i++) { Foe& o = foes[i]; o = Foe(); o.kind = 4; o.pos[0] = 811.5f + i * 40; o.pos[1] = 3; o.pos[2] = -97.25f; o.name = "gnasher " + std::to_string(i); o.bits = {i, 7}; }
+    t.gnu = Str(typeid(int).name()) == "i"; Memory m; m.gnu = t.gnu; std::vector<Pt> pt = {{{891.4, 3.1, -97.2}, 1, "the shape", false}}; if (sizeof(Foe) == 192 && m.open(GetCurrentProcessId())) { auto r = findObjects(m, t, pt, {}); bool ok = false; Str b; if (!r.empty()) { b = describeObject(m, t, r[0], 0); ok = r[0].at == (uint64_t)&foes[2] && r[0].index == 2 && r[0].count == 5 && b.find("kind = K_B (4)") != Str::npos && b.find("name = \"gnasher 2\"") != Str::npos && b.find("g_foes") != Str::npos; } is("an object is found in memory by where it stands, and named", ok); if (!ok) log += b + "\n"; } }
+  is("the probe is packed in", probeDll().size() > 50000);
   log += bad ? "SOME FAILED\n" : "ALL OK\n"; writeFile(homePath("selftest.txt"), log); return bad;
 }

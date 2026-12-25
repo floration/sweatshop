@@ -4,7 +4,7 @@
 #include "test.h"
 
 enum { V_GAMES, V_NOTES, V_SETTINGS };
-enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE };
+enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE, H_LOOK };
 enum { HK_PAUSE = 1 };
 static const char* PIC_DIR = "launcher/pics/";
 
@@ -117,6 +117,7 @@ struct App {
     label("Your name", "Shown on the notes you send."); RECT e = R(x, y, u.px(300), u.px(36)); u.box(e, col::card); place(eName, inset(e, u.px(9)), u.font[F_BODY]); y += u.px(56);
     label("Pause key", "Freezes the game you're playing and opens the note. Press it again to go back."); u.button(R(x, y, u.px(150), u.px(36)), hotkeyName(), H_HOTKEY); y += u.px(56);
     label("Updates", "Checks every ten minutes while the launcher is open."); Str a = g_set.get("auto_update", "1") == "1" ? "Games update by themselves" : "Games wait for you to update"; u.button(R(x, y, u.buttonW(a), u.px(36)), a, H_AUTO); u.button(R(x + u.buttonW(a) + u.px(8), y, u.buttonW("Check now"), u.px(36)), "Check now", H_CHECK); y += u.px(56);
+    label("Look inside games", "Finds the real object behind a click, by watching what the game draws and reading its memory while it is frozen. Counts from the next start of a game."); Str li = looking() ? "On" : "Off"; u.button(R(x, y, u.px(150), u.px(36)), li, H_LOOK); y += u.px(56);
     int own = 0; bool all = false; { Lock l(g_set.m); for (auto& k : g_set.v) if (startsWith(k.first, "hook.")) { if (k.first == "hook.*") all = true; else own++; } }
     label("Discord", (own ? "Linked to " + std::to_string(own) + (own == 1 ? " channel. " : " channels. ") : Str()) + (all ? "Notes without their own channel go to the shared one. " : "") +
       "Paste a channel's webhook link to send every note there, or folder=link to send one game's notes to its own channel. In Discord: Edit Channel, Integrations, Webhooks. Anyone who has the link can post there, so it stays in your settings on this PC.");
@@ -131,7 +132,7 @@ struct App {
   }
   void start(const Str& id) {
     auto g = find_(id); if (!g) return; Game c; { Lock l(g_cat.m); c = *g; } if (running(id)) return;
-    Str e = launch(c); if (!e.empty()) { say(e); return; }
+    if (looking() && !c.web) wantSource(c.folder, c.id); Str e = launch(c); if (!e.empty()) { say(e); return; }
     if (!c.web) { hotkey(); SetTimer(wnd, 1, 500, 0); }
     InvalidateRect(wnd, 0, FALSE);
   }
@@ -148,11 +149,15 @@ struct App {
     if (!r) return;
     if (r->paused) { thaw(*r); InvalidateRect(wnd, 0, FALSE); return; }
     r->wnd = gameWindow(*r); if (r->wnd && GetForegroundWindow() == wnd) { SetForegroundWindow(r->wnd); Sleep(250); }
-    Image f = grab(r->wnd); if (f.empty()) { say("Couldn't see the game's window"); return; }
+    Asked a; if (looking()) a = askProbe(*r); Image f = grab(r->wnd, a.held); if (f.empty()) { release(a); say("Couldn't see the game's window"); return; }
     Str rid = r->id; HWND gw = r->wnd; HMONITOR mon = MonitorFromWindow(gw, MONITOR_DEFAULTTONEAREST);
-    freeze(*r); if (!r->paused) { say("Windows wouldn't let the launcher pause this one"); }
+    freeze(*r); release(a); if (!r->paused) { say("Windows wouldn't let the launcher pause this one"); }
+    std::shared_ptr<Look> look; if (looking()) {
+      look = std::make_shared<Look>(); look->src = wantSource(r->folder, r->id); look->fw = f.w; look->fh = f.h; if (a.held) look->cap.load(lookFile()); DeleteFileW(lookFile().c_str());
+      if (!look->cap.ok) look->why = a.pid ? "The game drew no frame while the launcher was waiting, so there's no list of what it drew." : "This game doesn't draw in a way the launcher can follow."; else if (look->cap.j["images"].a.empty()) look->why = "This game paints its whole picture itself and hands over the finished frame.";
+      auto pids = jobPids(r->job); DWORD pid = a.pid ? a.pid : pids.empty() ? 0 : pids.back(); look->hasMem = pid && look->mem.open(pid); }
     g_note.onClose = [this, rid, gw] { if (auto* q = running(rid)) thaw(*q); if (IsWindow(gw)) SetForegroundWindow(gw); InvalidateRect(wnd, 0, FALSE); };
-    g_note.show(rid, r->folder, r->title, f, mon); InvalidateRect(wnd, 0, FALSE);
+    g_note.show(rid, r->folder, r->title, f, mon, look); InvalidateRect(wnd, 0, FALSE);
   }
   void tick() {        // has a game been closed?
     for (size_t i = 0; i < g_run.size(); i++) if (!g_run[i].paused && jobPids(g_run[i].job).empty()) { CloseHandle(g_run[i].job); g_run.erase(g_run.begin() + i--); hotkey(); InvalidateRect(wnd, 0, FALSE); }
@@ -167,11 +172,12 @@ struct App {
     case H_FREEZE: toggle(sel); break;
     case H_NOTE: if (g) { if (running(sel)) toggle(sel); else { g_note.onClose = nullptr; g_note.show(g->id, g->folder, g->title, Image(), 0); } } break;
     case H_FOLDER: ShellExecuteW(0, L"open", dirOf(gameFile(sel)).c_str(), 0, 0, SW_SHOWNORMAL); break;
-    case H_REMOVE: if (g) { DeleteFileW(gameFile(sel).c_str()); Str s = localSha(sel); { Lock l(g_cat.m); g->have = s; g->error.clear(); } say(s.empty() ? "Removed. Its saves are still in the folder" : "It's still in use, so it wasn't removed"); } break;
+    case H_REMOVE: if (g) { DeleteFileW(gameFile(sel).c_str()); DeleteFileW((dirOf(gameFile(sel)) + L"\\vulkan-1.dll").c_str()); Str s = localSha(sel); { Lock l(g_cat.m); g->have = s; g->error.clear(); } say(s.empty() ? "Removed. Its saves are still in the folder" : "It's still in use, so it wasn't removed"); } break;
     case H_VIEW: view = h.arg; if (view == V_NOTES) notes = listNotes(); if (view == V_SETTINGS) { filling = true; SetWindowTextW(eName, wide(g_set.get("name")).c_str()); filling = false; } break;
     case H_ALL: { std::vector<std::shared_ptr<Game>> t; { Lock l(g_cat.m); for (auto& x : g_cat.games) if ((!x->installed() || x->stale()) && !x->job) t.push_back(x); } for (auto& x : t) enqueue(x, false); break; }
     case H_CHECK: { { Lock l(g_pics.m); std::set<Str> k; for (auto& a : g_pics.asked) if (g_pics.have.count(a)) k.insert(a); g_pics.asked = k; } check(); break; }
     case H_HOTKEY: { int i = 0; while (hotkeyName() != HOTKEYS[i]) i++; g_set.set("hotkey", HOTKEYS[(i + 1) % 4]); hotkey(); break; }
+    case H_LOOK: g_set.set("look_inside", looking() ? "0" : "1"); break;
     case H_AUTO: g_set.set("auto_update", g_set.get("auto_update", "1") == "1" ? "0" : "1"); break;
     case H_ADDHOOK: { Str t = trim(editText(eHook)); if (isHook(t)) t = "*=" + t; if (importHooks(t)) { SetWindowTextW(eHook, L""); say("Linked"); sendWaiting(true); } else say("That isn't a Discord webhook link"); break; }
     case H_CLEARHOOKS: { { Lock l(g_set.m); for (auto i = g_set.v.begin(); i != g_set.v.end();) if (startsWith(i->first, "hook.")) i = g_set.v.erase(i); else ++i; } g_set.save(); say("Discord links removed"); break; }
