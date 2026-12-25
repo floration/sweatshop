@@ -187,6 +187,7 @@ struct MeshBuilder {
           mat(.52f, .44f, .40f, 0); box(-1.06f, .985f, -1.06f, 1.06f, 1.0f, 1.06f); mat(.30f, .25f, .24f, 0); box(-1.03f, .975f, -1.03f, 1.03f, .986f, 1.03f);
           mat(.21f, .18f, .18f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f + PI * .25f; box(cosf(a) * 1.0f - .08f, 0, sinf(a) * 1.0f - .08f, cosf(a) * 1.0f + .08f, .975f, sinf(a) * 1.0f + .08f); } }
         end(M_TOWER);
+        begin(M_BLOCK); mat(1, 1, 1, 0); box(-1, 0, -1, 1, 1, 1); end(M_BLOCK);   // footprint -1..1, y 0..1, scaled when drawn
         begin(M_LAUNCHER);   // a fat break-open grenade launcher: drum, short wide tube, folding stock. Origin at the grip, muzzle toward -z
         mat(.13f, .14f, .12f, 0); cyl(V(0, .04f, -.12f), V(0, .04f, -.62f), .045f, .045f, 8); mat(.05f, .05f, .05f, 0); cyl(V(0, .04f, -.62f), V(0, .04f, -.625f), .032f, .032f, 8);
         mat(.20f, .17f, .10f, 0); cyl(V(0, .02f, -.02f), V(0, .02f, -.14f), .075f, .075f, 8); mat(.08f, .08f, .08f, 0); for (int i = 0; i < 6; i++) { float a = i * PI / 3; box(sinf(a) * .07f - .01f, .02f + cosf(a) * .07f - .01f, -.13f, sinf(a) * .07f + .01f, .02f + cosf(a) * .07f + .01f, -.03f); }

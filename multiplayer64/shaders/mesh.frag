@@ -16,6 +16,8 @@ void main() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));   // murk's own heat values
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.w < -0.5) {   // blackout's walls, pillars and ceiling (-1) and its crates (-2)
+        built = true; vec3 wp = v.cam.xyz + rel, q = misc.w < -1.5 ? planks(lp, wp, N, c.rgb) : concrete(wp, N), sp, li = darkLights(rel, N, 14.0, sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + sp*0.05), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
     if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog
         o = vec4(mix(c.rgb*(misc.y - 9.0), skyCol(rel/d), fogAmt(rel, 1.6)), 1); return; }
     if (misc.y < -4.5) {   // punchbowl's sudden death: a boxing glove lit up like a hot coal, pulsing, with a white-hot rim. -5 just starting, -6 full
@@ -38,6 +40,9 @@ void main() {
         float gl = clamp((fl.x*127.0 - 24.0)/36.0, 0.0, 1.0), tick = misc.y > 0.0 ? mod(floor(v.cam.w*8.0), 64.0)*7.0 : 0.0; vec3 p = lp*34.0, p2 = lp*24.0 + tick;
         vec3 dent = vec3(lump(p), lump(p.yzx + 40.0), lump(p.zxy + 90.0)) - 0.5, boil = vec3(lump(p2), lump(p2.yzx + 40.0), lump(p2.zxy + 90.0)) - 0.5;
         N = normalize(N + dent*0.75 + boil*0.22); float m = lump(lp*70.0), dl = daylight(N); vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42));
+        if (dark()) {   // blackout: no daylight to rim him with, only whatever flash he's caught in
+            vec3 sp, li = darkLights(rel, N, mix(5.0, 24.0, gl), sp), q = c.rgb*(0.86 + 0.32*m)*(li*4.0 + dl*1.4) + sp*(0.10 + 0.40*gl) + li*c.rgb*pow(1.0 - max(dot(N, V_), 0.0), 3.0);
+            o = vec4(mix(expose(q), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
         vec3 q = c.rgb*(0.86 + 0.32*m)*dl + c.rgb*lights(rel, N)*4.0;
         q += (0.02 + 0.10*gl)*max(dl, 0.0)*pow(max(dot(reflect(-V_, N), L), 0.0), mix(5.0, 22.0, gl)) + c.rgb*0.30*pow(1.0 - max(dot(N, V_), 0.0), 3.0);   // the shine on rubber, a faint soft edge
         if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));

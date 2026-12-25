@@ -8,6 +8,7 @@ layout(set=0,binding=0) uniform View {
     vec4 lc[8];
     vec4 env;           // x: map (0 hills, 1 frost/snow, 2 the potark cube), y: lightning lighting up the fog, z: slope tilt, w: vertex jitter (pixels)
     vec4 ex;            // x: fog start (m), y: the map's size (512, or 256 for murk and skiibal), zw: target size in pixels
+    vec4 men[8];        // blackout: everyone who can throw a shadow, feet relative to eye, w their height (0: nobody)
 } v;
 #define WORLD (v.ex.y)
 #define CELL (v.ex.y / 256.0)
@@ -19,6 +20,7 @@ const float TRAIN_SPEED = 22.0, TRAIN_X = 256.0;           // must match game.h
 bool lot() { return v.env.x > 5.5 && v.env.x < 6.5; }      // 6: poplot - an endless parking lot under a pale grey overcast
 bool tox() { return v.env.x > 6.5 && v.env.x < 7.5; }      // 7: punchbowl - an island in a glowing acid pool (surface at y = 0), deep purple fog, deep blue sky
 bool room() { return v.env.x > 7.5 && v.env.x < 8.5; }     // 8: panoptik - a huge white room, white fog (v.lc[0].w: its sudden death, 0..1)
+bool dark() { return v.env.x > 8.5 && v.env.x < 9.5; }     // 9: blackout - a sealed concrete room, no light but the lamps and muzzle flashes in lp/lc (v.lc[0].w: a faint glow for the dead, 0..1)
 vec3 roomTint() { return mix(vec3(1.0), vec3(1.0, 0.80, 0.79), v.lc[0].w * (0.45 + 0.35*sin(v.cam.w*5.0))); }   // sudden death: the light throbs red
 bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
@@ -54,7 +56,7 @@ vec3 skyCol(vec3 d) {
         vec3 c = h > 0.0 ? mix(vec3(0.95, 0.55, 0.38), vec3(0.20, 0.13, 0.36), smoothstep(0.0, 0.7, h)) : mix(vec3(0.95, 0.55, 0.38), vec3(0.10, 0.08, 0.20), smoothstep(0.0, 0.6, -h));
         return c + v.env.y * vec3(0.6);
     }
-    if (night()) return vec3(0.0);
+    if (night() || dark()) return vec3(0.0);
     if (tox()) return mix(vec3(0.200, 0.055, 0.340), vec3(0.150, 0.045, 0.300), smoothstep(0.0, 0.5, abs(h)));   // the fog; sky.frag puts the blue above it
     if (room()) return mix(vec3(0.925, 0.940, 0.955), vec3(0.870, 0.895, 0.925), smoothstep(0.0, 0.9, abs(h))) * roomTint();
     if (hell()) {   // smoke lit from below: orange-red at the horizon, near black overhead
@@ -103,9 +105,50 @@ float fogAmt(vec3 rel, float scale) {
     float dens = cube() ? 1.0 : mix(1.14, 0.88, smoothstep(-14.0, 14.0, v.cam.y + rel.y*0.5)) * (1.0 + 0.10*bank);
     return 1.0 - exp(-pow(d * dens / (v.fog.x * scale), 1.7));
 }
+// ---- blackout's shadows. Everything standing in the room fills whole one-metre cells, and the height samples under it carry its height
+// (-0.1 mm a metre, see dark.inl), so a ray to the light only has to step through the cells between: exact, and hard-edged like a real flash
+float boxShade(vec3 a, vec3 b) {   // world space. 1: a sees b
+    vec2 d = b.xz - a.xz; d = mix(d, vec2(1e-5), lessThan(abs(d), vec2(1e-5))); ivec2 c = ivec2(floor(a.xz)), st = ivec2(sign(d)); vec2 inv = 1.0/d, tD = abs(inv), tM = (vec2(c) + max(vec2(st), 0.0) - a.xz)*inv; float t = 0.0;
+    for (int i = 0; i < 72; i++) {
+        float t1 = min(min(tM.x, tM.y), 1.0), top = -1e4*max(max(hAt(c), hAt(c + ivec2(1,0))), max(hAt(c + ivec2(0,1)), hAt(c + ivec2(1,1))));   // a cell is filled only if all four of its corners are
+        if (top > 0.2 && min(mix(a.y, b.y, t), mix(a.y, b.y, t1)) < top) return 0.0;
+        if (t1 >= 1.0) return 1.0; t = t1; if (tM.x < tM.y) { c.x += st.x; tM.x += tD.x; } else { c.y += st.y; tM.y += tD.y; }
+    }
+    return 1.0; }
+float menShade(vec3 rel, vec3 L) {   // people: a head on shoulders on legs, softer the further the shadow falls
+    float s = 1.0; vec3 d = L - rel; float dd = max(dot(d.xz, d.xz), 1e-4);
+    for (int i = 0; i < 8; i++) {
+        float h = v.men[i].w; if (h <= 0.0) break; vec3 m = v.men[i].xyz; vec2 p = rel.xz - m.xz; if (dot(p, p) < 0.30 && rel.y > m.y + 0.04 && rel.y < m.y + h + 0.3) continue;   // nobody shades themselves
+        float t = clamp(-dot(p, d.xz)/dd, 0.0, 1.0), y = (rel.y + d.y*t - m.y)/h, soft = 0.012 + 0.10*t; if (y < -0.02 || y > 1.02) continue;
+        float hd = (y - 0.90)/0.10, r = max(0.13*sqrt(max(0.0, 1.0 - hd*hd)), y > 0.84 ? 0.0 : y > 0.48 ? 0.26*sqrt(clamp((0.84 - y)/0.07, 0.0, 1.0)) : 0.17); if (r < 0.01) continue; s *= smoothstep(r - soft, r + soft, length(p + d.xz*t)); }
+    return s; }
+bool built = false;   // set for the room itself, whose surfaces lie right on the shadow cells; anything else that close to the eye is in your hands, and never sits inside a pillar
+vec3 expose(vec3 c) { float m = max(c.r, max(c.g, c.b)); if (m < 1e-4) return c; float k = 1.25*(1.0 - exp(-m*0.95)); return mix(c*(k/m), vec3(k), 0.35*smoothstep(1.2, 5.0, m)); }   // a flash up close burns out like film, without going neon
+vec3 darkLights(vec3 rel, vec3 n, float gl, out vec3 sp) {   // every light with its shadows, a breath of bounce off the walls, and the shine (gl: how tight)
+    vec3 s = vec3(0.0), V_ = -normalize(rel), a = v.cam.xyz + rel*(built ? 1.0 : mix(0.15, 1.0, smoothstep(0.6, 1.2, length(rel)))) + n*(built ? 0.08 : 0.04); sp = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d), k = max(0.0, 1.0 - l/v.lp[i].w); k *= k; if (k*max(v.lc[i].r, v.lc[i].g) < 0.003) continue; d /= max(l, 1e-3);
+        float vis = boxShade(a, v.cam.xyz + v.lp[i].xyz); if (vis > 0.0) vis *= menShade(rel, v.lp[i].xyz);
+        s += v.lc[i].rgb*k*(vis*(0.10 + 0.90*max(0.0, dot(n, d))) + 0.055); if (gl > 0.0) sp += v.lc[i].rgb*k*vis*pow(max(dot(reflect(-V_, n), d), 0.0), gl); }
+    return s; }
+vec3 concrete(vec3 wp, vec3 n) {   // cast in panels, bolt holes and all, with institutional green up to the chest
+    bool up = abs(n.y) > 0.5; vec2 q = up ? wp.xz : abs(n.x) > 0.5 ? wp.zy : wp.xy, pn = up ? vec2(2.0) : vec2(2.0, 1.4);
+    float big = vnoise(q*0.45, 256, 61), med = vnoise(q*2.1, 256, 62), run = up ? med : vnoise(vec2(q.x*5.0, q.y*0.35), 256, 63), gr = hash(ivec3(ivec2(floor(q*24.0)) & 4095, 64));
+    vec3 c = vec3(0.40, 0.39, 0.37)*(0.62 + 0.36*big + 0.20*med + 0.10*gr); c *= 1.0 - 0.28*smoothstep(0.55, 0.80, run*0.6 + big*0.4);
+    vec2 e = 0.5 - abs(fract(q/pn) - 0.5); e *= pn; float seam = 1.0 - smoothstep(0.012, 0.030, min(e.x, e.y)); c *= 1.0 - 0.55*seam;
+    vec2 hole = abs(e - vec2(0.36, 0.34)); if (!up) c *= 1.0 - 0.75*(1.0 - smoothstep(0.028, 0.040, length(hole)));
+    if (!up && wp.y < 1.24) { float chip = step(0.70, vnoise(q*3.7, 256, 65)*0.6 + vnoise(q*11.0, 256, 66)*0.4 + (wp.y < 0.12 ? 0.18 : 0.0)); vec3 p = wp.y > 1.16 ? vec3(0.09, 0.10, 0.09) : vec3(0.16, 0.27, 0.21)*(0.80 + 0.30*big + 0.08*gr); c = mix(p, c, chip); }
+    return c; }
+vec3 planks(vec3 p, vec3 wp, vec3 n, vec3 c) {   // blackout's crates: rough boards, a different one every hand's width. p: in the crate's own space, 1.3 m a side
+    bool up = abs(n.y) > 0.5, lip = c.r < 0.36; vec2 q = up ? p.xz : vec2(abs(n.x) > 0.5 ? p.z : p.x, p.y); float w = lip ? 9.0 : 0.186, id = floor(q.y/w), f = fract(q.y/w)*w; int k = (int(id) + 40)*7 + (up ? 3 : abs(n.x) > 0.5 ? 1 : 2) + int(floor(wp.x*0.25) + floor(wp.z*0.25)*13.0)*31;
+    float tone = hash(ivec3(k, 70, 1)), grain = vnoise(vec2(q.x*3.0 + tone*40.0, q.y*46.0), 256, 71), blot = vnoise(wp.xz*1.3 + wp.y, 256, 72);
+    vec3 b = mix(vec3(0.33, 0.245, 0.165), vec3(0.27, 0.22, 0.17), tone)*(lip ? 0.62 : 0.70 + 0.35*tone)*(0.62 + 0.50*grain)*(0.75 + 0.4*blot);
+    if (!lip) { b *= 1.0 - 0.80*(1.0 - smoothstep(0.004, 0.011, min(f, w - f))); vec2 nl = vec2(abs(abs(q.x) - 0.56), abs(f - w*0.5) - 0.045); b *= 1.0 - 0.7*(1.0 - smoothstep(0.007, 0.012, length(nl))); }   // the gaps, and two nails at each end
+    return b; }
 vec3 lights(vec3 rel, vec3 n) {
+    if (dark()) { vec3 sp; return darkLights(rel, n, 0.0, sp); }
     vec3 s = vec3(0);
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
-float daylight(vec3 n) { return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
+float daylight(vec3 n) { if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

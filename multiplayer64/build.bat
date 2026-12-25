@@ -82,6 +82,8 @@ echo Self-test
 del /q obj\t_*.bmp obj\sheet_*.png obj\cage_*.png 2>nul
 for /f "usebackq" %%m in ("obj\autotest") do (
   if /i "%%m"=="simcage" (start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log & findstr "SIM" obj\simcage.log
+  ) else if /i "%%m"=="simdark" (start "" /wait /b /low obj\multiplayer64.exe --simdark --mute --log simdark.log & findstr "SIM" obj\simdark.log
+  ) else if /i "%%m"=="flashes" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode blackout --flashshots --size 800x450 --seconds 60 --shot t_flashes --log t_flashes.log & findstr /c:"validation" obj\t_flashes.log
   ) else if /i "%%m"=="pose" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --posetest --lines 450 --size 800x450 --shot t_pose --log t_pose.log & findstr /c:"validation" obj\t_pose.log
   ) else if /i "%%m"=="cageend" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode panoptik --cageend --size 800x450 --seconds 26 --shot t_cageend --log t_cageend.log & findstr /c:"validation" /c:"cageend" obj\t_cageend.log
   ) else (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode %%m --size 800x450 --seconds 20 --shotevery 150 --shot t_%%m --log t_%%m.log & findstr /c:"validation" obj\t_%%m.log)

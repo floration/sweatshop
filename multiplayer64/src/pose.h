@@ -11,7 +11,8 @@ static bool g_rpg = false;                                  // skiibal: everybod
 static bool g_knife = false;                                // moons: everybody throws knives
 static bool g_fist = false;                                 // punchbowl: floating boxing gloves, and the toxic pool
 static bool g_cage = false;                                 // panoptik: the white room, laser cages, empty hands
-static float g_tilt = 0;                                    // the ski run tilted back down the hill
+static bool g_dark = false;                                 // blackout: no light but the muzzle flashes
+static float g_tilt = 0;                                  // the ski run tilted back down the hill
 static const float FOREARM = .25f, ANKLE = .075f;           // elbow to wrist, ankle to the sole
 
 // Two-bone reach: elbow or knee position for a limb from a toward c, bending toward pole.

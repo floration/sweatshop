@@ -33,6 +33,7 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            MOONS      the moons shrink to half size under your feet, and knives throw twice as fast
            PUNCHBOWL  the gloves glow, and knockback is tripled
            PANOPTIK   the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
+           BLACKOUT   red emergency lamps strobe the room, one corner after another, faster and faster
          Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
@@ -104,6 +105,14 @@ PANOPTIK  A bullet hell in a huge white room: clean panel floor, white fog, and 
          fans, combs, a sweeping hose, spirals, closing rings and pinwheels.
          Everybody gets the same patterns at the same moment (only the aimed shots differ, since they aim at
          you), and it keeps getting faster and thicker until nobody can dodge it. Last one alive wins.
+BLACKOUT  A sealed concrete room with pillars, short walls and crates, 16 m across for 2 players and 2 m bigger for
+         each one more. The lights are on for two seconds, then they go out for good, and only then can anyone
+         shoot. Six-shot revolvers, one bullet kills. The only light is muzzle flashes: every shot lights the whole
+         room for a moment, with real shadows of the pillars, the crates and the people, and shows everyone where
+         you are. Eyes don't glow in here. Nobody is told where you are, but running can be heard; crouch to go
+         quietly. The bots play fair: they only see what a flash lights up, and otherwise go by gunshots and footsteps.
+         When it's over the lights come back on. Once you're dead you can see a little in the dark, but only when
+         playing with bots: online the dead stay in the dark too, so they can't tip anyone off.
 
 CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your class. Bots only, offline)
          Murk's map, 4 v 4: green (you and three bots) against red (four bots). No instagib here:
@@ -140,7 +149,7 @@ In MURK there's no barbed wire, stakes or acid within 14 m of any start, and not
 In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All nine games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All ten games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 The body is a hazmat soldier sculpted in clay: hood, gas mask with two glowing lenses, filter can, tanks,
 gauntlets, a torn coat tail, about 8,000 triangles, 4,000 of them in the gas mask. He's animated on twos like claymation (twelve poses to a stride):
 walking, running, leaning, jumping, landing, crouching, crawling, breathing, with his hands on what he holds.
@@ -148,7 +157,7 @@ walking, running, leaning, jumping, landing, crouching, crawling, breathing, wit
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons, punchbowl, panoptik) plays only that game
+Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons, punchbowl, panoptik, blackout) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -177,6 +186,8 @@ PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the grou
          crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
 PANOPTIK  wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
          coming from where you aren't looking.
+BLACKOUT  wasd move, shift run, space jump, c crouch, left fire, right aim, r reload. The ticks in the corner are
+         your six rounds, amber while you reload.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
          (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its
@@ -194,7 +205,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL, PANOPTIK.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL, PANOPTIK, BLACKOUT.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -220,12 +231,13 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
-src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
+src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK, src/dark.inl is BLACKOUT, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
-(panoptik with bots, no window), cageend (panoptik won early, for the confetti), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
+(panoptik with bots, no window), cageend (panoptik won early, for the confetti), simdark (blackout with bots, no window),
+flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running

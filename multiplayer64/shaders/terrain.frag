@@ -10,6 +10,11 @@ void main() {
     ivec2 t = ivec2(floor(wxz*8.0)) & (W*8 - 1); float tex = mix(hash(ivec3(t, 3)), 0.5, smoothstep(6.0, 30.0, d));
     ivec2 t2 = ivec2(floor(wxz*2.0)) & (W*2 - 1); float tex2 = mix(hash(ivec3(t2, 5)), 0.5, smoothstep(15.0, 60.0, d));
     if (thermal()) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,n).r*0.15), 1); return; }
+    if (dark()) {   // blackout: a poured floor, damp in patches, so a flash skids across it
+        built = true; n = vec3(0.0, 1.0, 0.0); vec3 wp = v.cam.xyz + rel, c = concrete(wp, n)*0.72, sp; float w = vnoise(wxz*0.55, 128, 67)*0.65 + vnoise(wxz*1.9, 256, 68)*0.35, wet = smoothstep(0.52, 0.66, w);
+        vec3 nn = normalize(n + vec3(tex2 - 0.5, 0.0, tex - 0.5)*0.05*(1.0 - wet)), li = darkLights(rel, nn, mix(10.0, 90.0, wet), sp); c *= 1.0 - 0.45*wet;
+        o = vec4(mix(expose(c*li*3.0 + c*daylight(n) + sp*(0.05 + 0.75*wet)), vec3(0.0), fogAmt(rel, 1.0)), 1); return;
+    }
     if (hell()) {   // a lava sea: slow rivers of melt between cooling black crust
         float tt = v.cam.w; float h = vnoise(wxz/8.0 + vec2(tt*0.030, tt*0.018), 64, 11)*0.6 + vnoise(wxz/2.0 - vec2(tt*0.07, -tt*0.05), 256, 12)*0.4;
         vec3 rock = vec3(0.075, 0.035, 0.03) * (0.7 + 0.5*tex) * daylight(n);

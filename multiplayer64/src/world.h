@@ -22,6 +22,7 @@ enum MeshId {
     M_CAR_FLAT, M_CAR_BOX, M_CAR_TANK, M_CAR_GOND, M_CAR_HOP, M_CRATE, M_BAT, M_CACTUS, M_TPOLE,
     M_SEDAN, M_HATCH, M_LAMP, M_BALLOON, M_KNIFE, M_MOON, M_SMG, M_GLOVE, M_SNOWBALL,
     M_FIST, M_PALM, M_BOOT, M_VARM2,   // more of the clay soldier: a closed hand, an open one, the foot, and in first person the hand under a barrel
+    M_BLOCK,   // blackout: a plain unit box, scaled to size; the shader makes it concrete
     M_COUNT
 };
 
