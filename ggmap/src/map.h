@@ -1,7 +1,7 @@
 // map.h - the document: brushes, entities, groups, undo, and the lists of entity classes per game
 #pragma once
 #include "stairs.h"
-#include "pipes.h"
+#include "pipepatch.h"
 
 struct Ent { std::string cls; std::vector<std::pair<std::string, std::string>> kv; V3 org; bool point = false, sel = false, hidden = false; int group = 0; std::string raw; int rawFam = -1; };   // raw: patches kept as text
 typedef std::shared_ptr<Ent> EntP;

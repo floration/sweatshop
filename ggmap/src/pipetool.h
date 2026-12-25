@@ -29,6 +29,10 @@ static bool pipeBoxes() {   // every selected box becomes a joint. The shortest 
     pipeWeld(p); if (p.s.empty()) { say("Those boxes are all in the same place"); return false; } pushUndo("connect boxes"); pipeEat(bs); clearSel(); int id = M.nextGroup++; M.pipes[id] = p; stairSync(true); dropEmptyBrushEnts(); if (A.tool != T_SELECT) setTool(T_SELECT); A.mode = SM_BRUSH; PP.id = 0; LAST.kind = 0;
     const Pipe& q = M.pipes[id]; say(pipeTight(q) ? "Connected %d boxes. The red ones are too close together for pipes this thick" : "Connected %d boxes. Click a pipe to change its radius, drag the boxes to move them", (int)n); return true;
 }
+static bool pipeCubes() {   // whether nothing but boxes is selected that look like joints, not like walls or floors
+    int n = 0; for (auto& e : M.en) if (e->sel && e->point) return false; for (int i : selB()) { const Brush& b = *M.br[i]; const V3 z = b.mx - b.mn; if (!isBox(b) || std::max(z.x, std::max(z.y, z.z)) > 4 * std::min(z.x, std::min(z.y, z.z))) return false; n++; } return n > 1;
+}
+static void pipeStart(bool patch) { if (pipeCubes()) { g_pipe.patch = patch; pipeBoxes(); return; } setTool(T_PIPE); g_pipe.patch = patch; }
 
 // ---- drawing ----
 static bool piping() { return A.tool == T_PIPE && W.step > 0; }
@@ -76,7 +80,7 @@ static V3 pipeRim(const Pipe& p, int s, V3& w) { V3 a = p.j[p.s[s].a], b = p.j[p
 static void pipeOverlay() {
     if (A.play || M.pipes.empty()) return; const bool tool = A.tool == T_PIPE; const int live = livePipe(); if (!tool && (A.tool != T_SELECT || A.mode != SM_BRUSH || !live)) return;
     for (auto& q : M.pipes) { if (!tool && q.first != live) continue; const Pipe& p = q.second; if (tool && p.j.size() > 400) continue; for (size_t j = 0; j < p.j.size(); j++) { const bool bad = j < p.bad.size() && p.bad[j], on = pipeOn() && PP.joint == (int)j; u32 c = bad ? C_BAD : on ? C_WHITE : C_NEW; pipeCube(p.j[j], pipeBig(p, (int)j), c); pipeHandle(p.j[j], c, on); if (bad && q.first == live) label3(p.j[j] + A.up * (18 * pixelAt(p.j[j])), "too close", C_BAD); } }
-    if (!pipeOn() || PP.seg < 0) return; const Pipe& p = M.pipes[PP.id]; auto ix = groupB(PP.id); for (size_t k = 0; k < ix.size() && k < p.bits.size(); k++) if (p.bits[k].seg == PP.seg) edges3(*M.br[ix[k]], C_WHITE); V3 w, r = pipeRim(p, PP.seg, w); seg2((p.j[p.s[PP.seg].a] + p.j[p.s[PP.seg].b]) * .5, r, C_WHITE); pipeHandle(r, C_WHITE, true); if (D.kind == DR_PRAD) label3(r + A.up * (18 * pixelAt(r)), "radius " + UI::fmt(p.s[PP.seg].r));
+    if (!pipeOn() || PP.seg < 0) return; const Pipe& p = M.pipes[PP.id]; auto ix = groupB(PP.id); if (p.pat) curveLines(PP.id, C_WHITE, PP.seg); else for (size_t k = 0; k < ix.size() && k < p.bits.size(); k++) if (p.bits[k].seg == PP.seg) edges3(*M.br[ix[k]], C_WHITE); V3 w, r = pipeRim(p, PP.seg, w); seg2((p.j[p.s[PP.seg].a] + p.j[p.s[PP.seg].b]) * .5, r, C_WHITE); pipeHandle(r, C_WHITE, true); if (D.kind == DR_PRAD) label3(r + A.up * (18 * pixelAt(r)), "radius " + UI::fmt(p.s[PP.seg].r));
 }
 static bool pipeGrab(V3 o, V3 d) {
     const int id = livePipe(); if (!id || A.mode != SM_BRUSH) return false; const Pipe& p = M.pipes[id]; if (!ui.in.ctrl && pipeOn() && PP.seg >= 0) { V3 w, r = pipeRim(p, PP.seg, w); if (distTo(r) < 9) { if (g_vpress) { dragBegin(DR_PRAD, r, o); D.h = Hit(); D.st = id; D.sd = PP.seg; D.q.x = w; D.sBase = onLine(r, w, o, d); } return true; } }

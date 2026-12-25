@@ -5,10 +5,12 @@
 enum { PP_OUT, PP_IN, PP_END, PP_COUNT, PP_HID = PP_COUNT };
 static const char* const PPN[PP_COUNT] = { "Outside", "Inside", "Ends" };
 struct PipeSeg { int a = 0, b = 0; double r = 16; };
-struct PipeOpt { int sides = 12; bool hollow = false; double wall = 4; bool closed = false; double bend = 2; int cuts = 3; double collar = 0; };   // bend: how wide turns are, in radii. cuts: miters of a 90 degree turn. collar: how far the rings at the joints stick out
+struct PipeOpt { int sides = 12; bool hollow = false; double wall = 4; bool closed = false; double bend = 2; int cuts = 3; double collar = 0; bool patch = false; int arcs = 4; };   // patch: curved surfaces instead of brushes, arcs of them around. bend: how wide turns are, in radii. cuts: miters of a 90 degree turn. collar: how far the rings at the joints stick out
 struct PipeTex { int mat = 0; u32 contents = 0, flags = 0; int value = 0; double su = 2, sv = 2, ou = 0, ov = 0; bool turn = false, seam = true; };   // su, sv: texels per unit, U runs around. seam: stretched a little so that it repeats a whole number of times around
 struct PipeBit { int seg = -1, joint = -1; std::vector<u8> part; };   // what a brush belongs to, and what each of its sides is
-struct Pipe { std::vector<V3> j; std::vector<PipeSeg> s; PipeOpt o; PipeTex t[PP_COUNT]; std::vector<BrushP> made; std::vector<PipeBit> bits; std::vector<char> bad; bool dirty = true; };   // bad: joints without enough room
+struct PatchV { V3 p; double u = 0, v = 0; };
+struct Patch { int w = 0, h = 0, mat = 0, part = 0, seg = -1, joint = -1, value = 0, fine = 6; u32 contents = 0, flags = 0; std::vector<PatchV> c; const PatchV& at(int i, int k) const { return c[(size_t)i * h + k]; } };   // a curved surface: w x h control points, column by column, u and v in whole pictures. fine: into how many flat pieces a curve is drawn
+struct Pipe { std::vector<V3> j; std::vector<PipeSeg> s; PipeOpt o; PipeTex t[PP_COUNT]; std::vector<BrushP> made; std::vector<PipeBit> bits; std::vector<char> bad; bool dirty = true; std::shared_ptr<std::vector<Patch>> pat; };   // bad: joints without enough room. pat: the curved version. Its brushes stay in the map too: for picking, walking into, and games without curves
 
 struct PipeBend { bool on = false, flat = true; double phi = 0, T = 0, B = 0, R = 0, lo = 0, want = 0; int n = 1; };   // T: from the joint to where the turn starts, B: radius of the turn
 struct PipeChain { std::vector<int> j, s; bool closed = false; };
@@ -153,4 +155,4 @@ static int pipeDegree(const Pipe& p, int j) { int n = 0; for (auto& s : p.s) n +
 static double pipeBig(const Pipe& p, int j) { double r = 0; for (auto& s : p.s) if (s.a == j || s.b == j) r = std::max(r, s.r); return r > 0 ? r : 8; }
 static void pipeMove(Pipe& p, const Mat& m) { for (V3& v : p.j) v = m.pt(v); double k = cbrt(fabs(det(m))); if (fabs(k - 1) > 1e-6) for (auto& s : p.s) s.r *= k; p.dirty = true; }
 static void pipeTextures(Pipe& p, int mat, double scale) { for (auto& t : p.t) { t = PipeTex(); t.mat = mat; t.su = t.sv = 1 / scale; } }
-static void pipeSane(PipeOpt& o) { auto in = [](double v, double a, double b, double d) { return v >= a && v <= b ? v : d; }; o.sides = std::max(3, std::min(32, o.sides)); o.wall = in(o.wall, .5, 4096, 4); o.bend = in(o.bend, 1, 64, 2); o.cuts = std::max(1, std::min(16, o.cuts)); o.collar = in(o.collar, 0, 256, 0); }
+static void pipeSane(PipeOpt& o) { auto in = [](double v, double a, double b, double d) { return v >= a && v <= b ? v : d; }; o.sides = std::max(3, std::min(32, o.sides)); o.wall = in(o.wall, .5, 4096, 4); o.bend = in(o.bend, 1, 64, 2); o.cuts = std::max(1, std::min(16, o.cuts)); o.collar = in(o.collar, 0, 256, 0); o.arcs = o.arcs >= 6 ? 8 : 4; }
