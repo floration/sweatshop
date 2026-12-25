@@ -318,14 +318,31 @@ def enter(being_):
         Zb((0, .35, .0), (.52, .66, .42), f0, .1); Zb((0, .8, .1), (.42, .3, .34), f1, .1); up = .08 * m.love + .06 * m.open
         for s in (-1, 1):
             for j, (kx, ky, ex, ey, ez) in enumerate(((1.12, 1.95, 1.18, 1.2, .1), (1.18, 1.35, 1.16, .5, .3))): a = .08 * m.mad * (1 - j) + .06 * m.love; P = [(s * .4, .85 - j * .2, .0), (s * .8, (ky + .85) / 2 + .1, .02), (s * kx, ky + a, .06), (s * (ex + .03), (ky + ey) / 2, .14), (s * ex, ey, ez)]; Zt(P, [.09, .075, .07, .055, .02], f0, .03, 5); [Zb(np.array(p), .085, st, .04, op='paint') for p in (curve(P, 5)[7], curve(P, 5)[14])]
-            P = [(s * .4, .6, .18), (s * .84, .34, .34), (s * .42, .6 + up, .6)]; Zt(P, [.1, .085, .07], f1, .04); paw((s * .39, .59 + up, .67), (-s * .05, 0, 1), (-s * .66, -.75, 0), f1, s, .82, 'grip', n=3)
-        for s in (-1, 1): Zt([(s * .52, .32 + up, .86), (-s * .16, .92 + up, .92 + s * .03)], .024, '#c8b48c', .008, 1, skin=0, wet=.5); Zb((s * .54, .3 + up, .86), .045, '#8a6a3c', .01, skin=0)
-        for r in range(8): [Zt([(-.36 + c * .09, .4 + up - r * .075, .86), (-.315 + c * .09, .36 + up - r * .075, .89), (-.27 + c * .09, .4 + up - r * .075, .86)], .03, wool if (r // 2) % 2 == 0 else '#d0b890', .008, 2, skin=0) for c in range(8)]
+        # she knits like people do: needles low and nearly flat, held from above with the first finger along them, the points crossing in the
+        # middle, the stitches sitting on both needles and the work hanging from them, the yarn running over a finger
+        def pin(s, x): return np.array((s * x, .705 + up - .42 * (x + .1), .93 - .13 * x + .012 * s))      # a point on her needle, x from the middle outward
+        for s in (-1, 1):
+            Zt([pin(s, .92), pin(s, -.17), pin(s, -.24)], [.022, .022, .006], '#d0c09a', .006, 1, skin=0, wet=.5); Zb(pin(s, .93), .045, '#8a6a3c', .008, skin=0, wet=.3)
+            T = unit(pin(1, 0) - pin(1, 1)); u = np.array((-.1, .2, 1)); u = unit(u - T * (u @ T)); g = pin(s, .53); reach(s, [(.42, .62, .12), (.94, .24, .28), (.5, .5, .5)], [.12, .1, .07], f1, u, np.cross(u, T), f1, 'knit', .9, skin=.3, fat=.92, long=1.05, grab=(g, (0, .2, .11)))
+        for c in range(9):
+            x = (c - 4) * .078; s = 1 if x >= 0 else -1; p = pin(s, abs(x)); w_ = .034 if c != 4 else .04
+            Zr(p, .036, .014, wool, .005, (-math.degrees(math.asin(-.39 * -1)), s * 97, 0), skin=0)      # the loop on the needle
+            Zb(p + (0, -.035, -.03), (.05, .05, .02), wool, .008, skin=0)      # no gaps to look through under the loops
+            for r in range(10): y = p[1] - .07 - r * .066 - .02 * abs(x) * 0; zz = p[2] - .02 - .012 * min(r, 4); col = wool if (r // 2) % 2 == 0 else '#d0b890'; Zb((x, y + .012, zz - .014), (.05, .045, .02), col, .008, skin=0); [Zt([(x + q_ * w_, y + .045, zz), (x + q_ * .012, y - .022, zz + .008)], [.024, .021], col, .006, 1, skin=0) for q_ in (-1, 1)]
+        tip = pin(-1, -.1); Zt([tip + (0, .03, 0), pin(-1, .2) + (0, .07, .05), pin(-1, .4) + (0, .075, .1), pin(-1, .66) + (0, -.06, .1), (-.7, .1, .9), (-.66, -.2, .86)], .014, wool, .005, 5, skin=0)
         def head():
-            Zb((0, .08, 0), (.54, .48, .46), f1, .08); Zb((0, .38, -.06), (.36, .22, .34), f0, .1); q = random.Random(3); [Zt([(x, .5, .0), (x * 1.3 + q.uniform(-.05, .05), .68, .06), (x * 1.5, .74 + q.uniform(-.04, .06), .16)], [.07, .05, .01], f0, .03) for x in (-.24, -.12, 0, .12, .24)]
+            Zb((0, .08, 0), (.54, .48, .46), f1, .08); Zb((0, .38, -.06), (.36, .22, .34), f0, .1); q = random.Random(3); [Zt([(x, .48, .0), (x * 1.25 + q.uniform(-.03, .03), .64, .0), (x * 1.7 + q.uniform(-.04, .04), .78 + q.uniform(-.05, .07), -.03)], [.05, .032, .006], f0, .03, skin=.4) for x in (-.27, -.19, -.1, -.02, .07, .16, .25)]
             for s in (-1, 1):
-                Zeye((s * .18, .04, .34), .165, '#7a3a8a', f2, m, s, white='#dcd0c0', pupil=(.4, .4), ir=.72, fat=1.16, skin=.3); Zeye((s * .42, .12, .2), .105, '#7a3a8a', f2, m, s, white='#dcd0c0', pupil=(.4, .4), ir=.72, fat=1.18, look=(s * .15, 0), skin=.3)
-                Zeye((s * .15, .32, .32), .075, '#7a3a8a', f2, m, s, white='#dcd0c0', pupil=(.45, .45), ir=.75, fat=1.2, skin=.3); Zeye((s * .33, .36, .2), .06, '#7a3a8a', f2, m, s, white='#dcd0c0', pupil=(.45, .45), ir=.75, fat=1.2, skin=.3)
+                # every eye looks straight out of the head, in a smooth rim of its own
+                def big(): Zb((0, 0, -.05), .19, f2, .03, skin=0); Zr((0, 0, -.01), .186, .026, '#1a1020', .006, skin=0, wet=.3); Zeye((0, 0, 0), .17, '#8a3f9c', f2, m, s, white='#f4ecdc', pupil=(.42, .42), ir=.74, fat=1.13, skin=0)
+                Zin((s * .19, .05, .37), big, turn=s * 6)
+                for x, y, z, r, turn, nod in ((.425, .11, .27, .1, 44, 0), (.15, .345, .36, .085, 14, -24), (.335, .335, .27, .07, 40, -24)):      # the small ones are shiny beads, no white: at this size it only smears
+                    def bead(r=r):
+                        Zr((0, 0, 0), r * 1.02, .024, '#1a1020', .012, skin=0, wet=.92)
+                        if m.up < -.9: Zb((0, 0, 0), r, f2, .008, skin=0, wet=.92); Zt([(-r * .8, .01, r * .55), (0, -.012, r), (r * .8, .01, r * .55)], .009, '#0c060e', .01, op='paint', skin=0); return
+                        Zb((0, 0, 0), r, '#5c2470', .006, skin=0, wet=1); Zb((s * -.1 * r + m.lx * r, m.ly * r, r), (r * .5, r * .5, r * .7), '#060308', .014, op='paint', skin=0, wet=1)
+                        if m.love or m.mad: lidcap((0, 0, 0), r * 1.16, .25 if m.love else .3, -s * m.slant, f2, 1, skin=0, wet=.92)
+                    Zin((s * x, y, z), bead, turn=s * turn, nod=nod)
                 o = .06 * m.open + .05 * m.mad; Zt([(s * .13, -.22, .34), (s * (.17 + o), -.36, .42), (s * (.06 + o), -.52, .42)], [.1, .085, .012], f2, .03, skin=.5); Zt([(s * (.15 + o), -.42, .43), (s * (.05 + o), -.55, .43)], [.045, .008], '#c89060', .01, skin=0, wet=.6)
             b = .03 * m.love - .03 * m.mad; Zt([(-.09, -.2 + b, .43), (0, -.22 - b, .46), (.09, -.2 + b, .43)], .018 + .045 * m.open, DARK, .012, op='cut', skin=0)
         Zin((0, 1.42, .22), head, turn=-7 + m.turn, nod=3, tilt=-5 + m.tilt, s=1.14)

@@ -70,7 +70,7 @@ def examine(f, m):
         # what it holds
         mine = [p for p in PRIMS if p[0] and p[0][0] == H['id']]; loose = [p for p in PRIMS if p[0] is None]; palm = ('palm', H['palm'], .06 * z)
         if H['grab'] is not None: g = np.array([H['grab']], float); mine = mine + [p for p in loose if away(p, g)[0] < .03 * z and max(np.linalg.norm(p[2][:3, :3] @ (np.array(p[4], float) - np.array(p[3], float))), 0) < 2.2]
-        must = H['hold'] or H['grab'] is not None or H['pose'] in ('grip', 'pinch', 'tea')
+        must = H['hold'] or H['grab'] is not None or H['pose'] in ('grip', 'pinch', 'tea', 'knit')
         if must:
             def gaps(ps): return {name: min(float((away(p, P) - r).min()) for p in ps) for name, P, r in parts + [palm]}
             if not mine: ok = [p for p in loose if len([1 for v in gaps([p]).values() if v < .02]) >= 2 and gaps([p])['thumb'] < .04]; mine = ok
