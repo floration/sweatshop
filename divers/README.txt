@@ -6,7 +6,8 @@ dithered 15-bit colour, 240 lines blown up with big square pixels.
 
 Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
 glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest, take its rings, get
-clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each, and a sixth that is 6000 m with no rings at all:
+clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each, and two
+very long ones with no rings at all:
 
   1 PATCHWORK VALLEY   pines over the farms, wide paths, light wind
   2 RED WALL           an autumn forest under red rock at golden hour
@@ -18,6 +19,10 @@ clear of the trees, pull, fly your canopy through the gates and flare onto the t
                        into the paths, cliff bands drop away under you, and some plateaus are flatter than you can
                        glide, so save height before them (the guide does). In the open woods the trees stand far enough
                        apart to fly between them. About 100 seconds of freefall, points for staying close to the ground
+  7 LONG SHELF         6500 m, no rings, no gates, and much flatter. Over and over: a cliff drops away, then a shelf that is
+                       flatter than you can glide closes in under you and you have to make it over its edge, then a long
+                       run almost exactly as steep as your best track. Ravines beside the paths are the other way
+                       through a shelf. About 130 seconds of freefall
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
@@ -47,7 +52,11 @@ THE BALANCING ACT
   gold ones are small and worth double, the faster you go the more they pay, and rings in a row build up to x3.
   The guide in the middle shows the best angle for the path you are over: the cross is where you point, the diamond is
   where you should. Move the mouse toward the diamond until it sits on the cross and turns green. The words say how many
-  degrees are missing. It shows while you track and can be turned off in SETTINGS.
+  degrees are missing. It shows while you track and can be turned off in the options (F1).
+  Small diamonds with an arrow are other ways you could track to, left and right of the main one. Blue: from here it
+  should go all the way down, if you turn cleanly. Orange: clear for the next few seconds, but you may not outfly what
+  comes after. Turn toward one and it becomes the main one.
+  PATH STYLE in the options: NORMAL keeps a margin, AGGRESSIVE takes you lower over the ground and along the cliffs.
   Under 32 m over the ground every second is worth points. Trees and ground end the jump.
   A full track glides about 1.1 at best, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
   After the last ring fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
@@ -68,6 +77,8 @@ CONTROLS
   W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
   S or Down                spread out and slow down (freefall) / brakes (canopy)
   Space                    pull, and (hold) flare for landing. On the edge the same as a click
+  F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
+                           aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume. F1 again goes back
   F3                       show the physics: speeds, forces, body angles, wind
   Esc or P                 pause menu (resume, restart jump, settings, quit to menu)
   R                        retry the zone, after landing or on the results screen
@@ -77,7 +88,7 @@ CONTROLS
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
 SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
-They live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
+These and the F1 options live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 
 FREEFALL PHYSICS
@@ -157,4 +168,4 @@ diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into src\sprites_box.inc, sheets into renders\
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the five mountains, their paths and forests), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc (the views themselves), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
