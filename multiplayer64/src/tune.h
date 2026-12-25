@@ -4,7 +4,7 @@
 #include "base.h"
 
 enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_TRAIN, G_LOT, G_MOON, G_FIST, G_CAGE, G_DARK, G_COUNT };
-static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL", "SPIRES", "FREIGHT", "POPLOT", "MOONS", "PUNCHBOWL", "PANOPTIK", "BLACKOUT" };
+static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POPLOT", "MOONS", "PUNCHBOWL", "PANOPTIK", "BLACKOUT" };
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
 
 enum PId {
@@ -30,8 +30,8 @@ static Param P[T_COUNT] = {
     { "spawn grace s",       1, 1, .25f, 5, .25f, "%.2f", G_ALL, true },
     { "sudden death after s", 30, 30, 5, 900, 5, "%.0f", G_ALL, true },   // past a game's time limit: never
     { "pool: murk",         1, 1, 0, 1, 1, "%.0f", G_ALL, true },
-    { "pool: potark",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
-    { "pool: skiibal",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: infinigib",     1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: slope",         1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: spires",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: freight",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: poplot",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },

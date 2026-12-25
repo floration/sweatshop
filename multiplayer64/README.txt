@@ -25,8 +25,8 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
          flash up for two seconds, then the clock stays red:
            MURK       a thunderstorm: ten times the lightning, three drones per player instead of one, driving
                       rain, and a black sky tearing past with sheet lightning going off inside it
-           POTARK     the rail gun reloads 4x faster
-           SKIIBAL    giant snowballs roll and hop down the hill faster than anyone can ski, smashing trees and
+           INFINIGIB  the rail gun reloads 4x faster
+           SLOPE      giant snowballs roll and hop down the hill faster than anyone can ski, smashing trees and
                       rocks and flattening skiers. A new one every 1.5 s; each rolls for 20 s, then falls apart
            SPIRES     the ground shakes and the spires sink into the lava, some a little faster than others
            FREIGHT    bats hit twice as hard, and a crosswind swings from side to side (it shoves you in the air)
@@ -40,12 +40,12 @@ MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, d
          Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
          mindfuck-sp's 2D sprite baked from the G17 model, with its fire, lock-back, reload and draw frames),
          skis and a grapple, as in murk.
-         The map is 256 x 256 m (wrapping); skiibal's loop is 256 m too. The other games keep 512 m.
+         The map is 256 x 256 m (wrapping); slope's loop is 256 m too. The other games keep 512 m.
          Lightning winds up for 4 s; standing near where it's about to land, your screen washes
          white-teal and fizzes with static, stronger the closer you are and the nearer the hit.
-POTARK   Instagib rails in a cube that wraps on all six sides. You see endless copies of the arena,
+INFINIGIB  Instagib rails in a cube that wraps on all six sides. You see endless copies of the arena,
          and shots carry on through the walls. Fly in six degrees of freedom; one hit kills.
-SKIIBAL  An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
+SLOPE    An endless slope that loops (only ever downhill) under murk's frost look: snow, ice crystals,
          billboard pine trees, rocks and kickers. Rocket launchers only, infinite ammo: rockets fly
          straight, carry your own speed and blow up on whatever they touch.
          No flips. Hitting a tree, rock or crystal at speed kills you, but a rocket blows them
@@ -79,7 +79,7 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          moment the last balloon pops (or the time runs out), and most points takes the star.
          Everyone starts in a tight ring.
 MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the stars in a 170 m
-         cube that loops on every side, like potark's. Out of any moon's pull, space boosts you
+         cube that loops on every side, like infinigib's. Out of any moon's pull, space boosts you
          forward where you look instead of up. Everyone starts standing on their own moon,
          plus a handful of bigger and smaller stepping-stone moons between them. Get within about 10 m
          of a moon's surface and its gravity pulls you down onto it and turns you upright on it; walk
@@ -138,19 +138,19 @@ CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your cla
            soldier  100 hp. MP5, fully automatic (20 a bullet), three frag grenades that go off on
                     whatever they touch, and a jetpack (hold space in the air). The jetpack only starts
                     refilling once you're back on the ground, after a short moment.
-           tank     200 hp. Skiibal's rocket launcher and a rail gun (150, 3 s to recharge). Walks at
+           tank     200 hp. Slope's rocket launcher and a rail gun (150, 3 s to recharge). Walks at
                     6 u/s. Space is a leap that flings you high and far: the screen shakes when you
                     land, and whoever you land on dies.
          Rockets, grenades and drones: 200 on a direct hit, otherwise 100 falling to 0 at the edge of
          the blast. Your own blasts hurt you half as much. No friendly fire. Lightning, drones, acid
          and wire are still out there; health creeps back after 4 s without being hurt.
 Spawns: in every game but POPLOT and PUNCHBOWL players start as far apart as the map allows, counting the wrap-around
-(Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
+(Murk's map and Infinigib's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 In MURK there's no barbed wire, stakes or acid within 14 m of any start, and nothing solid within 4 m.
-In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
+In SLOPE each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All ten games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All ten games use the same bodies, ragdolls, gibs and blood (in Infinigib the dead float).
 The body is a hazmat soldier sculpted in clay: hood, gas mask with two glowing lenses, filter can, tanks,
 gauntlets, a torn coat tail, about 8,000 triangles, 4,000 of them in the gas mask. He's animated on twos like claymation (twelve poses to a stride):
 walking, running, leaning, jumping, landing, crouching, crawling, breathing, with his hands on what he holds.
@@ -158,7 +158,7 @@ walking, running, leaning, jumping, landing, crouching, crawling, breathing, wit
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons, punchbowl, panoptik, blackout) plays only that game
+Command line: --solo --mode poplot (or murk, infinigib, slope, spires, freight, moons, punchbowl, panoptik, blackout) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -169,9 +169,9 @@ HUD: kept bare; text is an amber LCD readout with a slight glow (the match-intro
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
          e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,
          shift in the scope holds your breath, t thermal colours, v scope position.
-POTARK   mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e roll,
+INFINIGIB  mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e roll,
          shift boost, left rail gun, right zoom.
-SKIIBAL  mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
+SLOPE    mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire (hold to keep firing).
 FREIGHT  wasd move, shift run, space jump (again in the air to double jump), left swing the bat,
          e grapple as in murk (space reels in). It only bites the train (the ground going by
@@ -206,7 +206,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL, PANOPTIK, BLACKOUT.
+A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL, PANOPTIK, BLACKOUT.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -231,7 +231,8 @@ Run build.bat. It finds Visual Studio (Build Tools are enough) with vswhere, fal
 compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPIR-V is kept in src/spv,
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
-The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
+The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, INFINIGIB and SLOPE
+(which the code still calls potark and skiibal, their first names),
 src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK, src/dark.inl is BLACKOUT, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
