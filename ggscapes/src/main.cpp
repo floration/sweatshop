@@ -188,7 +188,7 @@ struct App {
     std::vector<vec3> ranges;
     Lift clip;
     Pop pop;
-    static const int SKETCH_Y = 14960, ACROSS = 13, CARDS = 88 * ACROSS; // 88 rows of 13 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, ACROSS = 15, CARDS = 88 * ACROSS; // 88 rows of 15 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -845,7 +845,7 @@ struct App {
         Scene q = firstScene();
         int p = 0;
         for (int j = 0; j < worlds::NSTART; j++)
-            if (!strcmp(worlds::STARTS[j].name, "rolling hills")) p = j;
+            if (!strcmp(worlds::startOf(j).name, "rolling hills")) p = j;
         setLand(q, 2, p, 4242);
         q.sky = skyDefault(worlds::skyOf(2, p));
         q.style = style::def(i);
@@ -2521,6 +2521,7 @@ static void checks() {
 #include "floratest.h"
 #include "spacetest.h"
 #include "workstest.h"
+#include "wondertest.h"
 #include "cowtowntest.h"
 #include "earthtest.h"
 #include "styletest.h"
@@ -2832,6 +2833,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
     if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
+    if (has("wonder")) wonderTest(has("models"), has("scenes"), has("rules"), has("lowhalf") ? 0 : has("highhalf") ? 1 : -1);
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));

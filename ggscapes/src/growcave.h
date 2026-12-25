@@ -34,7 +34,7 @@ struct Broken { // a rock with flat faces: a ball that planes have been cut from
         return k;
     }
 };
-template <class CF> static void rockAt(Mold& m, vec3 c, vec3 R, float yaw, Rng& r, int n, int rows, float rough, const CF& col, float rear = 1e9f) {
+static void rockAt(Mold& m, vec3 c, vec3 R, float yaw, Rng& r, int n, int rows, float rough, const Fun<vec3(vec3, vec3)>& col, float rear = 1e9f) {
     const Broken b(r, 12, .50f);
     const u32 sd = (u32)(r() * 1e6f);
     const float ca = cosf(yaw), sa = sinf(yaw);
@@ -51,7 +51,7 @@ template <class CF> static void rockAt(Mold& m, vec3 c, vec3 R, float yaw, Rng& 
         },
         [&](float, float, vec3 p, vec3 nn) { return col(p, nn); });
 }
-template <class CF> static void againstWall(Mold& m, vec3 c, vec3 R, float yaw, Rng& r, int n, int rows, float rough, const CF& col) { rockAt(m, c, R, yaw, r, n, rows, rough, col, .03f); } // cut off flat where the wall begins
+static void againstWall(Mold& m, vec3 c, vec3 R, float yaw, Rng& r, int n, int rows, float rough, const Fun<vec3(vec3, vec3)>& col) { rockAt(m, c, R, yaw, r, n, rows, rough, col, .03f); } // cut off flat where the wall begins
 static void chip(Mold& m, vec3 c, float R, Rng& r, vec3 col) { // eight faces are enough for something so small
     const float a = r(0, 6.28f);
     vec3 e[6];

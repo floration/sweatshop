@@ -1,0 +1,141 @@
+// wondertest.h - self-tests for wonders of nature, great works, and their worlds written as text. Included by main.cpp.
+// "wonder" does everything; "wonder rules", "wonder models"; "wonder scenes" with "lowhalf" or "highhalf" for every other world.
+#pragma once
+
+static void wonderRules() {
+    for (const grow::Preset& p : grow::PRESETS) {
+        if (p.kind != grow::K_WONDER) continue;
+        const grow::Made q = grow::madeOf(p);
+        const double t0 = now_();
+        const grow::VtxP a = grow::growNow(q, true), b = grow::growNow(q, false);
+        LOG("  %-28s %6d triangles, %4d from afar, %.0f ms", p.name, (int)a->size() / 3, (int)b->size() / 3, (now_() - t0) * 1000);
+        const int w = (int)p.v[grow::WO_WHAT]; // of some there is only ever one
+        CHECK(a->size() / 3 < 20000 && (int)b->size() / 3 < (w == grow::WN_WELL || w == grow::WN_MAZE || w == grow::WN_BASALT ? 4600 : 3000),"%s is light enough", p.name);
+    }
+    for (int w = 0; w < grow::WN_N; w++) {
+        bool there = false;
+        for (const grow::Preset& p : grow::PRESETS) there = there || (p.kind == grow::K_WONDER && (int)p.v[0] == w);
+        CHECK(there, "one of the ready-made ones shows %s", grow::WONDERS[w]);
+    }
+    for (int i = worlds::NFIRST; i < worlds::NSTART; i++) {
+        const char* name = worlds::startOf(i).name;
+        const int bad0 = worlds::g_badLines;
+        const Graph& g = *worlds::graphOf(2, i);
+        int unknown = 0, idle = 0, nothing = 0;
+        for (size_t k = 0; k < g.n.size(); k++) {
+            const Node& q = g.n[k];
+            if ((isStand(q.type) || isLane(q.type)) && !q.what.compare(0, 6, "grown:") && !grow::preset(q.what.substr(6).c_str())) unknown++, LOG("  nobody knows %s", q.what.c_str());
+            if (q.type == N_FORMULA && !formulaOf(q.what).bad.empty()) unknown++, LOG("  this is no formula: %s", q.what.c_str());
+            bool used = ends(NODES[q.type].fam);
+            for (const Node& o : g.n)
+                for (int s : o.in) used = used || s == (int)k;
+            if (!used) idle++, LOG("  nobody uses \"%s\"", q.title());
+        }
+        TileData d;
+        const double t0 = now_();
+        growGraph(g, 3, false, 0, 0, d, skyInOf(skyDefault(worlds::skyOf(2, i))));
+        const double took = (now_() - t0) * 1000;
+        std::map<std::string, int> seen;
+        for (const Part& p : d.parts) seen[grow::label(lib().m[p.mesh].name)]++;
+        std::string all;
+        for (auto& s : seen) all += (all.empty() ? "" : ", ") + s.first + " " + std::to_string(s.second);
+        float lo = 1e9f, hi = -1e9f;
+        for (float h : d.h) lo = tmin(lo, h), hi = tmax(hi, h);
+        LOG("  %s", all.c_str());
+        nothing = d.parts.empty();
+        CHECK(worlds::g_badLines == bad0 && !unknown && !idle && !nothing && d.parts.size() < 60000, "%s: %d nodes, %d things in %.0f ms, from %.0f to %.0f m, %d lines wrong, %d unknown, %d idle", name, (int)g.n.size(), (int)d.parts.size(), took, lo, hi, worlds::g_badLines - bad0, unknown, idle);
+    }
+}
+static void wonderScenes(int half) { // nine pictures to a sheet, a row for each world: all of it, and twice from nearby
+    const int W = 800, H = 450;
+    A.size(W, H, 1);
+    A.r.sizeWindow(W, H);
+    A.nodes = A.panels = A.grid = false;
+    std::vector<u8> sheet((size_t)W * H * 27, 0);
+    int no3 = half == 1 ? 50 : 0, n = 0;
+    auto flush = [&] {
+        if (n) savePng(g_dir + "test_results\\wonder_sheet_" + std::to_string(no3++) + ".png", W * 3, H * 3, 3, 8, sheet.data(), W * 9);
+        n = 0;
+        std::fill(sheet.begin(), sheet.end(), (u8)0);
+    };
+    auto add = [&](const char* name) {
+        A.noteT = 0;
+        memset((void*)&A.ui.in, 0, offsetof(Input, chars));
+        A.ui.in.x = A.ui.in.y = -100;
+        A.ui.begin(A.ui.in);
+        A.draw();
+        A.ui.write(8, 18, name, BODY, INK);
+        A.target();
+        settle();
+        const u8* b = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, false);
+        for (int j = 0; j < H; j++)
+            for (int i = 0; i < W; i++)
+                for (int c = 0; c < 3; c++) sheet[(((size_t)(n / 3 * H + j)) * W * 3 + n % 3 * W + i) * 3 + c] = b[(j * W + i) * 4 + c];
+        if (++n == 9) flush();
+    };
+    for (int i = worlds::NFIRST; i < worlds::NSTART; i++) {
+        const int no = i - worlds::NFIRST;
+        if (half >= 0 && (no >= worlds::NWONDER / 2) != (half == 1)) continue;
+        const Scene s = deepScene(worlds::startOf(i).name);
+        A.show(s);
+        A.time = 30;
+        settle();
+        add(worlds::startOf(i).name);
+        const Live* l = A.at(0, 0);
+        if (!l) continue;
+        const TileData& d = *l->d;
+        vec3 at = V(256, 0, 256);
+        float most = -1, big = 20;
+        for (const Part& p : d.parts) { // the wonders themselves, with others round them
+            grow::Made q;
+            if (!grow::parse(lib().m[p.mesh].name, q) || q.kind != grow::K_WONDER || p.p.x < 60 || p.p.z < 60 || p.p.x > 452 || p.p.z > 452) continue;
+            float score = tmin(p.bound, 60.0f) * .05f;
+            u32 kinds = 0;
+            for (const Part& o : d.parts) {
+                grow::Made w;
+                if (len(V(o.p.x - p.p.x, 0, o.p.z - p.p.z)) > 45 || !grow::parse(lib().m[o.mesh].name, w) || w.kind != grow::K_WONDER) continue;
+                const u32 bit = 1u << ((int)w.v[0] % 32);
+                score += kinds & bit ? .15f : 2;
+                kinds |= bit;
+            }
+            if (score > most) most = score, at = p.p, big = tmax(12.0f, p.bound);
+        }
+        if (most < 0) { // none of them: the largest thing, or else the lowest place
+            const Part* w = 0;
+            for (const Part& p : d.parts)
+                if (p.bound > 45 && lib().m[p.mesh].name.compare(0, 4, "laid") && (!w || p.bound > w->bound)) w = &p;
+            for (const Part& p : d.parts)
+                if (grow::label(lib().m[p.mesh].name) == "great dam") LOG("  the dam: at %.0f %.0f %.0f, size %.2f, %.1f m round, its mesh %.1f", p.p.x, p.p.y, p.p.z, p.s.x, p.bound, lib().m[p.mesh].reach);
+            float low = 1e9f;
+            for (int z = 60; z < 452 && !w; z += 4)
+                for (int x = 60; x < 452; x += 4)
+                    if (d.ground(x, z) < low) low = d.ground(x, z), at = V(x, 0, z), big = 40;
+            if (w) at = w->p, big = w->bound, LOG("  %s: %s at %.0f %.0f %.0f, %.0f m round", worlds::startOf(i).name, grow::label(lib().m[w->mesh].name).c_str(), w->p.x, w->p.y, w->p.z, w->bound);
+        }
+        at.y = tmax(d.ground(at.x, at.z), d.water > -1e4f ? d.water : -1e9f);
+        for (int k = 0; k < 2; k++) {
+            float best = -1;
+            for (int t = 0; t < 16; t++) {
+                const Cam c = camAt(at + V(0, big * .25f, 0), .7f + t * PI / 8, k ? -.14f : -.42f, big * (k ? 1.5f : 3.0f));
+                const float gx = clampf(c.p.x, 1, 510), gz = clampf(c.p.z, 1, 510);
+                float room = d.roof.empty() ? tmin(c.p.y - d.ground(gx, gz) - 2, 14.0f) : tmin(c.p.y - d.ground(gx, gz) - 1, d.roofAt(gx, gz) - c.p.y - 1);
+                for (int a = 1; a < 12; a++) { const vec3 p = mix(c.p, at + V(0, big * .35f, 0), a / 14.0f); if (p.x > 1 && p.z > 1 && p.x < 510 && p.z < 510 && d.ground(p.x, p.z) > p.y) room -= 8; }
+                for (const Part& o : d.parts) { const float e = len(o.p - c.p) - o.bound * .7f; if (e < 5) room -= 3; }
+                if (room > best || !t) best = room, A.cam = c;
+            }
+            A.airy = A.reframe = false;
+            A.noteT = 0;
+            settle();
+            A.reframe = false;
+            add("");
+        }
+    }
+    flush();
+    A.size(1600, 900, 1);
+}
+static void wonderTest(bool models, bool scenes, bool rules, int half) {
+    const bool all = !models && !scenes && !rules;
+    if (all || rules) wonderRules();
+    if (all || models) airSheet(-3, grow::K_WONDER, "wonder_models_");
+    if (all || scenes) wonderScenes(half);
+}

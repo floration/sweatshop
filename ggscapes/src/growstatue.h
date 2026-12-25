@@ -101,7 +101,7 @@ static float pill(vec3 p, vec3 a, vec3 b, float ra, float rb) {
 }
 // f(p, y): how far p is from the surface. y is the height it is asked for, which stays the same when the slope around one point is felt.
 // paint(p, n, open): its color; open: 1 out in the open, 0 deep in a fold. slack: how wrong f may be
-template <class F, class C> static void clay(Mold& m, vec3 lo, vec3 hi, float cell, float feel, float slack, const F& f, const C& paint) {
+static void clay(Mold& m, vec3 lo, vec3 hi, float cell, float feel, float slack, const Fun<float(vec3, float)>& f, const Fun<vec3(vec3, vec3, float)>& paint) {
     const int nx = tmin(190, (int)((hi.x - lo.x) / cell) + 2), ny = tmin(190, (int)((hi.y - lo.y) / cell) + 2), nz = tmin(190, (int)((hi.z - lo.z) / cell) + 2), B = 4;
     std::vector<float> d((size_t)nx * ny * nz);
     auto at = [&](int i, int j, int k) { return ((size_t)k * ny + j) * nx + i; };
@@ -159,7 +159,7 @@ template <class F, class C> static void clay(Mold& m, vec3 lo, vec3 hi, float ce
                 }
 }
 // The same with about this many triangles: a rough one is counted first
-template <class F, class C> static void clayOf(Mold& m, vec3 lo, vec3 hi, int want, float rough, float feel, float slack, const F& f, const C& paint) {
+static void clayOf(Mold& m, vec3 lo, vec3 hi, int want, float rough, float feel, float slack, const Fun<float(vec3, float)>& f, const Fun<vec3(vec3, vec3, float)>& paint) {
     Mold probe;
     clay(probe, lo, hi, rough, feel, slack, f, [](vec3, vec3, float) { return V(1, 1, 1); });
     const float have = tmax(60.0f, probe.v.size() / 3.0f);

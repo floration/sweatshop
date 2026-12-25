@@ -3,6 +3,10 @@
 #include "roads.h"
 #include <map>
 #include <mutex>
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast; things.h comes next and sets it back
+#pragma optimize("gs", on)
+#endif
 
 struct Print {
     static const int N = 128;

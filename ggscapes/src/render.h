@@ -179,7 +179,7 @@ struct HdrChain { // a picture in linear light with ever smaller ones for haze, 
 #endif
 struct Renderer {
     static const int MARKS = 16; // paintings on the rock at once: the nearest ones
-    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 3804, ATLAS_H = 16352;
+    static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 4388, ATLAS_H = 16352;
     static const u32 MAX_INST = 240000, MAX_EXTRA = 200000;
     static const u32 POOL = 3000000; // corners of grown models that can be on the card at once
     static const VkDeviceSize DYN = 8 << 20;

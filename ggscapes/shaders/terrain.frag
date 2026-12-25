@@ -124,7 +124,8 @@ void main() {   // src/export.h paints the same ground into a texture
         if (deep < -0.4) discard;
         vec3 wc = vec3(mod(p.water.y, 2.0), floor(p.water.y*0.5)/255.0, p.water.z), V = rel/max(d,1e-4), N = normalize(nrm);
         float tm = v.cam.w, dd = max(deep, 0.0);
-        if (p.water.w > 1.5) {
+        bool alive = p.water.w > 1.5 && wc.b > wc.r + 0.2; // blue water that glows is no lava: something lives in it, and lights up where waves break
+        if (p.water.w > 1.5 && !alive) {
             float a = pn(txz/8.0 + tm*0.02, 64, 21), b = pn(txz/2.0 - tm*0.03, 256, 22), e = pn(txz*2.0, 1024, 23), k = smoothstep(0.42, 0.62, a*0.6 + b*0.3 + e*0.1 + 0.10*sin(tm*0.6 + a*9.0));
             vec3 hot = mix(wc*0.42, min(wc*1.15 + vec3(0.12,0.10,0.04), vec3(1.0)), k);
             hot = mix(hot, vec3(1.0,0.93,0.70)*max(wc + 0.25, vec3(0.6)), smoothstep(0.75, 1.0, k)*smoothstep(1.2, 0.0, dd)*0.7);
@@ -157,7 +158,12 @@ void main() {   // src/export.h paints the same ground into a texture
             glint *= in_*g_sun;
         }
         body = mix(body, above, fr) + glint;
-        o = vec4(throughAir(body, V, d, haze(d)), away(d));
+        if (alive) {
+            float roll = sin(dd*2.6 + tm*0.8 + w1*7.0 + (pn(txz/16.0, 32, 35) - 0.5)*9.0), crest = smoothstep(0.55, 1.0, roll)*smoothstep(3.6, 0.3, dd);
+            float bits = 0.55 + 0.9*pn(txz*2.0 + vec2(tm*0.2, 0.0), 1024, 36), swirl = smoothstep(0.58, 0.80, pn(txz/8.0 + tm*0.015, 64, 37))*smoothstep(12.0, 1.0, dd);
+            body += wc/max(wc.b, 0.1)*vec3(1.0, 1.15, 1.0)*bits*(1.15*edge + 0.95*crest + 0.16*swirl) + vec3(0.30, 0.55, 0.55)*edge*edge*bits*0.6;
+        }
+        o =vec4(throughAir(body, V, d, haze(d)), away(d));
         return;
     }
     float r = land.x, town = smoothstep(0.35,0.5,land.y);

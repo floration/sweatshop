@@ -8,7 +8,7 @@ static const vec3 BODY = { 0, 0, 0 };                                           
 
 // ---- tools
 // A soft skin over a grid of points: P(u, v), both from 0 to 1. round: u goes all the way round. out: which way it looks, or BODY
-template <class PF, class CF> static void net(Mold& m, int nu, int nv, bool round, vec3 out, const PF& P, const CF& C) {
+static void net(Mold& m, int nu, int nv, bool round, vec3 out, const Skin& P, const Dye& C) {
     const int w = nu + 1;
     const bool body = round && len(out) < .01f;
     std::vector<vec3> p((size_t)w * (nv + 1)), n(p.size()), c(p.size()), mid(nv + 1, V(0, 0, 0));
@@ -61,7 +61,7 @@ static float onLine(const std::vector<float>& p, float t) {
     return lerpf(p[i], p[i + 1], f - i);
 }
 // Something round along a line, as thick as r says from end to end. C(t, angle, p, n)
-template <class CF> static void worm(Mold& m, const std::vector<vec3>& line, const std::vector<float>& r, int n, int rows, const CF& C, float flat = 1) {
+static void worm(Mold& m, const std::vector<vec3>& line, const std::vector<float>& r, int n, int rows, const Dye& C, float flat = 1) {
     std::vector<vec3> c(rows + 1), x(rows + 1), y(rows + 1);
     for (int j = 0; j <= rows; j++) c[j] = onLine(line, j / (float)rows);
     for (int j = 0; j <= rows; j++) {
@@ -714,3 +714,4 @@ static void caveGear(const Made& q, Mold& out, bool fine) {
 #include "growearth.h"
 #include "growtoken.h"
 #include "growcave.h"
+#include "growwonder.h"

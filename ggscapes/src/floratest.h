@@ -22,7 +22,7 @@ static void floraWorlds() { // is everything known, and does what floats lie on 
     int wrong = 0;
     for (int i = 0; i < worlds::NSTART; i++)
         for (const Node& q : worlds::graphOf(2, i)->n)
-            if (q.type == N_SCATTER && !q.what.compare(0, 6, "grown:") && !grow::preset(q.what.substr(6).c_str())) wrong++, LOG("  %s: nobody knows %s", worlds::STARTS[i].name, q.what.c_str());
+            if (q.type == N_SCATTER && !q.what.compare(0, 6, "grown:") && !grow::preset(q.what.substr(6).c_str())) wrong++, LOG("  %s: nobody knows %s", worlds::startOf(i).name, q.what.c_str());
     CHECK(!wrong, "every plant in the worlds of our own is known");
     for (const char* name : { GARDENS[0], GARDENS[1], GARDENS[2], "rolling hills", "the old wood", "a village" }) {
         TileData d;

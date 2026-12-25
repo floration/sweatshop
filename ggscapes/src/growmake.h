@@ -88,7 +88,7 @@ static void bottle(Yard& y, vec3 o, float H, vec3 col, vec3 cap) {
     if (y.fine) turned(y.m, o + UP * (H * .2f), UP, { { 0, H * .154f, WHITISH }, { H * .26f, H * .154f, WHITISH } }, 9);
 }
 
-template <class PF, class CF> static void checks(Mold& m, int nu, int nv, int each, vec3 out, const PF& P, const CF& C) { // cloth in squares with sharp edges. C(i, j): the color of a square, each of them each x each bits
+static void checks(Mold& m, int nu, int nv, int each, vec3 out, const Skin& P, const Fun<vec3(int, int)>& C) { // cloth in squares with sharp edges. C(i, j): the color of a square, each of them each x each bits
     const float du = 1.0f / (nu * each), dv = 1.0f / (nv * each);
     auto N = [&](int i, int j) {
         const float u = clampf(i * du, 0, 1), v = clampf(j * dv, 0, 1);

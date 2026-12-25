@@ -53,6 +53,17 @@ static float noise(vec3 p, u32 s) { // 0 to 1
 static vec3 round_(float a) { return V(cosf(a), 0, sinf(a)); }
 static const float GOLD = 2.399963f;
 static const vec3 UP = { 0, 1, 0 };
+// A function for the length of a call. The tools that ask for a shape or a color take one of these, so that each tool is compiled once and
+// not again for everything that is made with it: that is half a megabyte
+template <class S> struct Fun;
+template <class R, class... A> struct Fun<R(A...)> {
+    const void* o;
+    R (*f)(const void*, A...);
+    template <class F> Fun(const F& g) : o(&g), f([](const void* p, A... a) -> R { return (*(const F*)p)(a...); }) {}
+    R operator()(A... a) const { return f(o, a...); }
+};
+typedef Fun<vec3(float, float)> Skin;               // where it is, or a color, at (u, v)
+typedef Fun<vec3(float, float, vec3, vec3)> Dye;    // the color at (u, v), at this place, looking that way
 
 // ---- a tree. Points of light fill the shape of the crown; every bit of branch grows toward the light that is nearest to it, and light
 // that has been reached is used up. Forks, bare insides and crowded twigs all come out of that. Branches are as thick as what they carry
@@ -913,10 +924,11 @@ static const Kind KINDS[] = {
     { "earth", "Earth", "The Earth from measured maps: 127.42 m across, 1 to 100,000. Everest is 9 cm high on it, the deepest sea 11 cm deep. Raise the mountains to see more of them.", KNOBS(EARTH), { "wood of the stand", "brass of the stand", "not used" }, earth },
     { "token", "style piece", "What the styles put into a land: trees of balls, cones and cubes, coins, stars, pipes, light towers and crates.", KNOBS(TOKEN), { "color", "second color", "third color, light" }, token },
     { "nook", "cave detail", "What makes the walls and the floor of a cave: ledges, buttresses, rubble, flowstone, fungi, roots, torches, boards. Scatter it with \"held by\" on the walls.", KNOBS(NOOK), { "stone, wood", "second color", "light, third color" }, nook },
+    { "wonder", "wonder", "What people travel far to see: travertine, basalt, geysers, hoodoos, frozen falls. And what people dug, cut and poured: locks, storm barriers, stepwells, dry docks, temples in the rock, mazes.", KNOBS(WONDER), { "stone, paint", "second color", "third color" }, wonder },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_NOOK + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_WONDER + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1170,11 +1182,12 @@ static const Preset PRESETS[] = {
 #include "growearth.inc"
 #include "growtoken.inc"
 #include "growcave.inc"
+#include "growwonder.inc"
 };
-static const char* const WAVES[23][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+static const char* const WAVES[25][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
                                                   { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
                                                   { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" },
-                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" }, { "ball tree", "pieces of the styles" }, { "rock ledge", "cave walls and floors" } }; // where each begins, its heading
+                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" }, { "ball tree", "pieces of the styles" }, { "rock ledge", "cave walls and floors" }, { "travertine pools", "wonders of nature" }, { "canal lock", "great works" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;
