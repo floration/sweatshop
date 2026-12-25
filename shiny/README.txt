@@ -129,6 +129,10 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 fills the openings (drops, jewels with a halo, 25 inlays, stones packed edge to edge, flowers), what runs
                 along the wires (stones, pearls, beads, twisted wire), what tops the points, which color the larger jewels
                 take, and velvet inside a crown in seven colors
+  Shapes page   for crowns and tiaras: change single shapes. Click one on the piece, or on the plan seen from above, to pick
+                it; click it again to take it out or put it back (Delete and right click do the same). A shape can also be
+                taller or shorter than the rest, or swapped for one of the other 15. "Left and right alike" changes both
+                sides together, "Every other out" thins the row, "Undo all changes" brings everything back
   Big, Small, 2nd and 3rd at the top right say which stones the materials shelf changes. The panel weighs the metal and the
   stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
 "Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
