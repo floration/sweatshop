@@ -59,13 +59,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
     MSG msg; int frames = 0; double last = nowMs(); std::string title;
     for (;;) {
         if (win) { A.wantFrame = true; frames++; if (frames == 15) SetWindowPos(hw, 0, 0, 0, 1300, 800, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 25) { PostMessageW(hw, WM_KEYDOWN, '2', 0); PostMessageW(hw, WM_KEYUP, '2', 0); } if (frames == 40) { check(A.mode == SM_FACE, "the window takes keys"); check(V.ok && !V.imgs.empty() && V.ext.width < 1300 && g_vkErr.empty(), "the swapchain follows a resize"); LOG(g_bad ? "WINDOW TEST FAILED" : "WINDOW TEST PASSED"); break; } }
-        if (!win && !(wantsFrames() && inFront()) && !A.wantFrame) MsgWaitForMultipleObjects(0, 0, FALSE, A.status.empty() ? 1000 : 250, QS_ALLINPUT);
+        static double drawn = 0; const bool drift = !win && skyMoves() && inFront(); const int due = std::max(0, 33 - (int)(nowMs() - drawn));   // a moving sky gets 30 pictures a second
+        if (!win && !(wantsFrames() && inFront()) && !A.wantFrame && !(drift && !due)) MsgWaitForMultipleObjects(0, 0, FALSE, drift ? due : A.status.empty() ? 1000 : 250, QS_ALLINPUT);
+        if (drift && nowMs() - drawn >= 32) A.wantFrame = true;
         genPoll();
         // a click and its release always land in separate frames
         bool quit = false; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) { quit = true; break; } TranslateMessage(&msg); DispatchMessageW(&msg); if (ui.in.press || ui.in.release || ui.in.rpress) break; } if (quit) break;
         if (g_ask) { g_ask = false; if (okToDrop()) { saveConfig(); keepPointer(false); DestroyWindow(hw); continue; } }
         if (IsIconic(hw)) { keepPointer(false); Sleep(30); continue; } if (!A.status.empty() && nowMs() - A.statusT > 5000) A.wantFrame = true;
-        double now = nowMs(); keepPointer(captured()); if (!A.wantFrame && !(wantsFrames() && inFront())) { last = now; continue; } double dt = std::min(.1, (now - last) / 1000); last = now; A.wantFrame = false; Input& in = ui.in; if (!win) { in.shift = GetKeyState(VK_SHIFT) < 0; in.ctrl = GetKeyState(VK_CONTROL) < 0; in.alt = GetKeyState(VK_MENU) < 0; }
+        double now = nowMs(); keepPointer(captured()); if (!A.wantFrame && !(wantsFrames() && inFront())) { last = now; continue; } double dt = std::min(.1, (now - last) / 1000); last = drawn = now; A.wantFrame = false; Input& in = ui.in; if (!win) { in.shift = GetKeyState(VK_SHIFT) < 0; in.ctrl = GetKeyState(VK_CONTROL) < 0; in.alt = GetKeyState(VK_MENU) < 0; }
         RECT r; GetClientRect(hw, &r); bool clicked = in.press || in.release || !in.keys.empty() || in.wheel; bool ok = r.right > 0 && r.bottom > 0 && appFrame(r.right, r.bottom, uiScale(r.bottom), dt); in.press = in.release = in.rpress = in.rrelease = false; in.wheel = in.dx = in.dy = 0; in.keys.clear(); in.chars.clear(); if (clicked || !ok) A.wantFrame = true; keepPointer(captured());
         if (!ok) { if (!g_vkErr.empty()) { genStop(); if (win) { LOG("FAIL %s", g_vkErr.c_str()); return 1; } std::string g = ggmText(false, V3()); writeFile(A.dir + "\\autosave.ggmap", g.data(), g.size()); keepPointer(false); MessageBoxA(hw, (g_vkErr + "\n\nThe map was kept in autosave.ggmap.").c_str(), "ggmap", MB_ICONERROR); return 1; } Sleep(10); }
         std::string t = (A.path.empty() ? "untitled" : leaf(A.path)) + (g_unsaved ? " *" : "") + " - ggmap"; if (t != title) { title = t; SetWindowTextW(hw, widen(t).c_str()); }

@@ -2,12 +2,12 @@
 #pragma once
 #include "vk.h"
 #include "ui.h"
-#include "game.h"
+#include "sky.h"
 
 enum Tool { T_SELECT, T_BOX, T_CYL, T_PRISM, T_STAIRS, T_CUTBOX, T_CUTCYL, T_CUTPRISM, T_CLIP, T_ENTITY, T_PREFAB, T_COUNT };
 enum SelMode { SM_BRUSH, SM_FACE, SM_VERT };
 enum Tab { TAB_TEX, TAB_FACE, TAB_ENT, TAB_PREFAB, TAB_MAP, TAB_COUNT };
-enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT, MO_SETS, MO_AUTO, MO_SETTINGS, MO_MODELS };
+enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT, MO_SETS, MO_AUTO, MO_SETTINGS, MO_MODELS, MO_SKY };
 static const char* const VIEWN[7] = { "3D", "Top", "Bottom", "Front", "Back", "Right", "Left" };
 
 struct App {
@@ -67,12 +67,12 @@ static void drawModel(const Model& md, const Ent& e, const std::string& file, u3
     }
 }
 static void buildScene() {
-    for (auto& e : M.en) if (!e->hidden) entModels(*e); /* reads new ones first, that can move the material table */ size_t corners = 0;
+    for (auto& e : M.en) if (!e->hidden) entModels(*e); /* reads new ones first, that can move the material table */ size_t corners = 0; skyList(); SS.used.clear(); const bool sky = g_skyOn && !ortho(); const int cur = sky ? skyCurrent() : -1; SS.back = skyUse(cur);
     A.builtRev = g_rev; A.gridDirty = false; SceneMap by; A.wire.clear();
     for (auto& bp : M.br) {
         const Brush& b = *bp; if (b.hidden) continue; bool trig = M.en[b.ent]->cls.compare(0, 8, "trigger_") == 0;
         for (auto& f : b.f) {
-            if (!g_mats[f.t.mat].loaded) loadMat(f.t.mat); const Material& m = g_mats[f.t.mat]; auto& o = by[{ trig || glassMat(m), f.t.mat }]; u32 tint = 0; if (f.sel) tint = rgb(0xFF7A5C, 105); else if (b.sel) tint = rgb(0xE0503A, 78); else if (A.showFixed && hotOf(f.t.mat)) tint = f.t.fixed ? rgb(0x3FA0FF, 120) : rgb(0x40C060, 70); else if (badTex(b, f)) tint = rgb(0xFF00FF, 160);
+            if (!g_mats[f.t.mat].loaded) loadMat(f.t.mat); const Material& m = g_mats[f.t.mat]; const int show = sky && isSkyFace(f) ? skyUse(skyOfFace(f, cur)) : -1; if (show >= 0 && !A.play && !b.sel) for (size_t i = 0; i < f.idx.size(); i++) { A.wire.push_back(lvert(b.v[f.idx[i]], rgb(0x9CC4DE, 80))); A.wire.push_back(lvert(b.v[f.idx[(i + 1) % f.idx.size()]], rgb(0x9CC4DE, 80))); } auto& o = by[{ show >= 0 ? 2 + show : trig || glassMat(m), show >= 0 ? A.white : f.t.mat }]; u32 tint = 0; if (f.sel) tint = rgb(0xFF7A5C, 105); else if (b.sel) tint = rgb(0xE0503A, 78); else if (A.showFixed && hotOf(f.t.mat)) tint = f.t.fixed ? rgb(0x3FA0FF, 120) : rgb(0x40C060, 70); else if (badTex(b, f)) tint = rgb(0xFF00FF, 160);
             double u0 = floor(f.t.u(b.v[f.idx[0]]) / m.w), v0 = floor(f.t.v(b.v[f.idx[0]]) / m.h); WVert w[3]; for (size_t i = 0; i < f.idx.size(); i++) { V3 p = b.v[f.idx[i]]; WVert q = wvert(p, f.p.n, f.t.u(p) / m.w - u0, f.t.v(p) / m.h - v0, tint); if (i == 0) w[0] = q; else if (i == 1) w[1] = q; else { w[2] = q; o.insert(o.end(), w, w + 3); if (m.two) { WVert r[3] = { w[0], w[2], w[1] }; for (auto& z : r) for (float& x : z.n) x = -x; o.insert(o.end(), r, r + 3); } w[1] = q; } }
         }
         if (A.view) { u32 c = b.sel ? rgb(0xFF5A44) : b.ent ? rgb(0x7FA8E0) : rgb(0xD8D6CC, 190); for (auto& f : b.f) for (size_t i = 0; i < f.idx.size(); i++) { int p = f.idx[i], q = f.idx[(i + 1) % f.idx.size()]; if (p < q) { A.wire.push_back(lvert(b.v[p], c)); A.wire.push_back(lvert(b.v[q], c)); } } }
@@ -82,7 +82,7 @@ static void buildScene() {
         V3 a, b; entBox(*ep, a, b); const EntClass* c = classOf(ep->cls); u32 t = ep->sel ? rgb(0xFF4A34) : rgb(c ? c->col : 0xB0B0B0); if (!ms.empty()) { for (auto q : ms) drawModel(*q, *ep, file, t, by); u32 lc = rgb(c ? c->col : 0xB0B0B0, 130); for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) { int u = (k + 1) % 3, v = (k + 2) % 3; V3 p, q; p[k] = a[k]; q[k] = b[k]; p[u] = q[u] = i & 1 ? b[u] : a[u]; p[v] = q[v] = i & 2 ? b[v] : a[v]; A.wire.push_back(lvert(p, lc)); A.wire.push_back(lvert(q, lc)); } continue; } auto& o = by[{ 0, A.white }]; Brush bb = boxBrush(a, b, FaceTex(), 1); for (auto& f : bb.f) for (size_t i = 2; i < f.idx.size(); i++) for (int k : { 0, (int)i - 1, (int)i }) o.push_back(wvert(bb.v[f.idx[k]], f.p.n, 0, 0, t));
         double y = entAngle(*ep) * DPI / 180; V3 m = (a + b) * .5, d(cos(y), sin(y), 0), s(-d.y, d.x, 0); double r = std::max(b.x - a.x, 16.) * .9; u32 w = rgb(0xFFF6D8); if (!getKey(*ep, "angle").empty() || !getKey(*ep, "angles").empty()) for (V3 q : { m, m + d * (r * .7) + s * (r * .22), m + d * (r * .7) - s * (r * .22) }) { A.wire.push_back(lvert(q, w)); A.wire.push_back(lvert(m + d * r, w)); }
     }
-    A.wv.clear(); A.batches.clear(); for (auto& p : by) { Batch b; b.mat = p.first.second; b.clear_ = p.first.first != 0; b.first = (u32)A.wv.size(); b.count = (u32)p.second.size(); A.wv.insert(A.wv.end(), p.second.begin(), p.second.end()); A.batches.push_back(b); }
+    skyDone(); A.wv.clear(); A.batches.clear(); for (auto& p : by) { Batch b; b.mat = p.first.second; b.clear_ = p.first.first == 1; b.sky = p.first.first - 2; b.first = (u32)A.wv.size(); b.count = (u32)p.second.size(); A.wv.insert(A.wv.end(), p.second.begin(), p.second.end()); A.batches.push_back(b); }
     A.gridFirst = (int)A.wv.size(); V3 n, s, t, c; double R; if (A.view) { n = -A.fwd; s = A.right; t = A.up; c = A.orthoC + A.fwd * (30000 - dot(A.orthoC, A.fwd)); R = 60000; } else { n = V3(0, 0, 1); s = V3(1, 0, 0); t = V3(0, 1, 0); c = V3(snapTo(A.pos.x, 1024), snapTo(A.pos.y, 1024), A.gridZ); R = 12288; }
     V3 q[4] = { c - s * R - t * R, c + s * R - t * R, c + s * R + t * R, c - s * R + t * R }; for (int i : { 0, 1, 2, 0, 2, 3 }) A.wv.push_back(wvert(q[i], n, 0, 0, 0)); A.wv.resize(A.wv.size() + 6);   // room for the drawing grid
 }

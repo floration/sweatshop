@@ -34,6 +34,24 @@ Models            entities show the model the game gives them. For the ones with
 "Load again" reads everything once more after you changed files. ggmap changes nothing in there, only exported texture sets go there.
 
 
+SKIES
+-----
+"Pick a sky" on the left lists the skies of the picked game with a small picture of each. Click one and the map has it, the 3D view
+shows it right away through the sky faces and wherever there is nothing. The right button still looks around next to the window.
+On the selection  turns the selected faces or brushes into sky. New ones can also get the texture tools/sky
+Show the sky      off: sky faces show their plain texture (also the "Sky" checkbox on the left)
+Moving            clouds drift and layers turn as in the game
+Where the pick goes, and what is drawn:
+Quake 3, Warsow, Warfork    the sky shader on all sky faces: its box far away, then its cloud layers with their blending, scrolling,
+                            scaling, turning, stretching, waves and turbulence, at the height the shader gives
+Doom 3, Quake 4             the material on all sky faces, its cube map only
+Quake 1                     the sky texture on all sky faces with its two layers, or six pictures from gfx/env into the sky key
+Quake 2                     the sky key of worldspawn, with skyrotate and skyaxis
+GoldSrc, Half-Life 2        the skyname key of worldspawn
+Cocaine Diesel              nothing to pick, the game has one sky for all maps. ggmap draws its own version of it
+
+
+
 BRUSHES
 -------
 Click            select. Ctrl adds or removes. Dragging from an empty spot draws a rubber band
@@ -239,7 +257,7 @@ LIMITS
 ------
 What it does not do: vertex colors, several UV layers, open meshes (a brush is always closed and convex), curve editing.
 Quake 3 patches in a map you open are written back untouched but not shown. Source displacements become flat brushes.
-Shaders are shown as one still picture, without moving or layered stages. Models do not play animations.
+Shaders other than skies are shown as one still picture, without moving or layered stages. Models do not play animations.
 
 
 BUILDING
