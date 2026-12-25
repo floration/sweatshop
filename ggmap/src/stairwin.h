@@ -2,7 +2,7 @@
 #pragma once
 
 static int g_spart = SP_TREAD; static const int SWINW = 236;
-static bool overStairWin(int mx, int my) { int x = ui.w - RIGHTW - SWINW - 8, y = TOPH + 8; return g_swinH && mx >= x && my >= y && mx < x + SWINW && my < y + g_swinH; }
+static bool overStairWin(int mx, int my) { int x = ui.w - RIGHTW - SWINW - 8, y = TOPH + 8, h = std::max(g_swinH, g_pwinH); return h && mx >= x && my >= y && mx < x + SWINW && my < y + h; }
 
 // A small picture of brushes seen along a direction (in the axes of the stairs). Returns the part under the pointer.
 static int stairPic(int x, int y, int w, int h, const Stair& s, const std::vector<Brush>& bs, const std::vector<StairPiece>& ks, V3 look, int sel) {

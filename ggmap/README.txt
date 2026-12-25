@@ -79,6 +79,7 @@ Ctrl+C X V A      copy, cut, paste at the cursor, select all
 DRAWING AND CUTTING
 -------------------
 B N P K           box, cylinder, prism, stairs. Drag or click the floor plan, move for the height, click
+U                 pipes, see below. Shift+U connects the selected boxes with pipes
 Shift+B N P       the same shapes cut out of the brushes they touch (or only out of the selected ones)
 Hold Shift        while drawing the floor plan: a turned box, first the side, then the width
 Q                 clip along a line. R picks what stays, E does it
@@ -174,6 +175,30 @@ Landings take the shape their flights need, so everything is sealed. The bar bel
 have no room for their steps or leave less than 72 units of headroom; click it to go there. All of it is one set of live stairs:
 one texture for all steps, undo, Finalize, projects and export work as above. Flights at odd angles can not have all corners on
 whole units, so leave "Whole units" in the top bar off when exporting those.
+
+
+PIPES
+-----
+Pipes run from box to box. Where they turn they get a bend, where they split a fitting, and where the radius changes a cone.
+Connect boxes     draw a few boxes, select them, Shift+U or "Pipe boxes" on the left. The boxes turn into joints and each is
+                  connected along the shortest way. The size of a box sets how thick its pipe is
+U                 draws pipes by hand: click joint after joint. The wheel changes the radius of the next piece, Alt goes up and down,
+                  Shift stays on one axis. Click a pipe or a joint to branch off or to connect to it, Ctrl+click makes a box a joint.
+                  Backspace takes the last piece back, E or Esc ends it
+Afterwards        click any piece of a pipe to pick it. Pull the white square for its radius, or arrow up and down. Arrow left and
+                  right pick the next piece, Delete removes it
+Joints            drag the yellow boxes, Alt for up and down. Click one to pick it, then Ctrl+click another to put a pipe between
+                  them, also to close a ring. Any number of pipes can meet at a joint
+Window            the radius ("Use for all" copies it to every piece), "Add a joint" in the middle of a piece, "Branch off", the
+                  place of a joint in numbers, and the textures for the outside, the inside and the ends
+Sides             how round the pipes are
+Bend, Cuts        how wide the turns are, and into how many pieces they are cut. Few cuts make fewer brushes
+Rings             flanges at the ends of the pieces, 0 for none
+Hollow            open pipes with a wall, open through all bends and splits, so big ones can be walked through. "Lids" closes the ends
+Finalize          turns them into plain brushes
+A red box means the pipes there are too short or thick, so the bend or fitting has no room. Move the joint or make them thinner. Faces between the pieces are caulk. Like stairs they stay live when moved, turned, cloned and saved in a project, and cutting
+into them makes plain brushes of them. Copies of a prefab are always plain brushes. Few corners of a pipe are on whole units, so
+leave "Whole units" in the top bar off when exporting.
 
 
 TEXTURES

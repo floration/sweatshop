@@ -200,7 +200,7 @@ static void testNet() {
     } check(!bad && cases > 60, "designer: %d random ones too (%d wrong, %d had flights in each other's way)", cases, bad, skipped);
 
     // by hand: the button, the + signs, dragging, the wheel, the fields
-    newDoc(); A.look = false; A.grid = 16; A.snap = true; chooseMat(gray); setTool(T_SELECT); step1(); step1(); clickUi(80, 158); step1(); check(netOpen() && M.stairs.size() == 1, "designer: the button makes stairs and opens it"); if (!netOpen()) { g_wantNet = true; step1(); step1(); } int id = ND.id;
+    newDoc(); A.look = false; A.grid = 16; A.snap = true; chooseMat(gray); setTool(T_SELECT); step1(); step1(); clickUi(80, 178); step1(); check(netOpen() && M.stairs.size() == 1, "designer: the button makes stairs and opens it"); if (!netOpen()) { g_wantNet = true; step1(); step1(); } int id = ND.id;
     // the usual steps, and up or down
     { const int x = netW() - NETSIDE - 4, w = NETSIDE - 4, h2 = (w - 4) / 2, h3 = (w - 4) / 3, yw = TOPH + 22 + 24 + 18 + 19 + 19 + 23 + 18 + 19 + 20, yg = yw + 22 + 15 + 17; auto steps = [&](const char* what) { const Stair& s = M.stairs[id]; StairPlan p = stairPlan(s); bool ok = s.o.lock; for (size_t i = 1; i < s.net.size(); i++) ok &= p.fl[i].flat || (fabs(p.fl[i].r - 8) < 1e-9 && fabs(p.fl[i].t - 16) < 1e-6); check(ok, "designer: %s, all steps are 16 deep and 8 high", what); }; auto z = [&](int i) { const Stair& s = M.stairs[id]; return s.O.z + s.net[i].z; };
       steps("new stairs"); const double z0 = z(0); ND.sel = 1; step1(); check(M.stairs[id].net[1].z == 64 && netRun(M.stairs[id], 1) == 128, "designer: 8 steps to start with"); size_t un = g_undo.size(); clickUi(x + 2 * h3 + 24, yw + 8); step1(); check(z(0) == z0 && z(1) == z0 - 64 && g_undo.size() == un + 1 && ND.down, "designer: the Down button (%g to %g)", z(0), z(1)); steps("down");
@@ -314,6 +314,7 @@ static void testSets() {   // ggtexture inside ggmap: making and saving sets, ev
 #include "testgame.h"
 #include "testsky.h"
 #include "testtheme.h"
+#include "testpipe.h"
 static int runTest() {
-    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt(); testSolids(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
+    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt(); testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
 }
