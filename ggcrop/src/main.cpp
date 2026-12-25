@@ -10,6 +10,7 @@
 #endif
 #include "media.h"
 #include "decode.h"
+#include "encode.h"
 #include <shellapi.h>
 #include <commdlg.h>
 #include <windowsx.h>
@@ -28,11 +29,11 @@ struct App {
     HFONT font[2] = {}; int adv[2][128] = {};
     std::shared_ptr<Movie> m; std::unique_ptr<Player> pl;
     std::thread loader, saver; std::shared_ptr<Movie> loading; bool busyLoad = false, saving = false;
-    std::atomic<int> permille{ 0 }; std::atomic<bool> cancel{ false }; bool saveOk = false; std::wstring outPath, saveErr;
+    std::atomic<int> permille{ 0 }, pass{ 0 }; bool discord = false; FitInfo fit_; int64_t limit = kDiscordLimit; std::atomic<bool> cancel{ false }; bool saveOk = false; std::wstring outPath, saveErr;
     int cur = 0, S = 0, E = 0, sel = 0;     // sel: what the arrow keys move. 0 playhead, 1 start, 2 end
     double v0 = 0, v1 = 1;                  // visible part of the timeline, in frames
     int drag = -1, hot = -1; double panAt = 0; std::wstring note; bool bad = false;
-    RECT rView{}, rLine{}, rPlay{}, rExport{};
+    RECT rView{}, rLine{}, rPlay{}, rExport{}, rDiscord{};
 
     // ---- text, one pixel = one or two screen pixels, never smoothed
     void fonts() {
@@ -65,6 +66,7 @@ struct App {
         int by = H - 44 * sc, bh2 = 28 * sc;
         rPlay = { g, by, g + 64 * sc, by + bh2 };
         rExport = { W - g - 96 * sc, by, W - g, by + bh2 };
+        rDiscord = { rExport.left - 8 * sc - 136 * sc, by, rExport.left - 8 * sc, by + bh2 };
         if (bw != W || bh != H) {
             if (bmp) { SelectObject(dc, oldBmp); DeleteObject(bmp); }
             if (!dc) dc = CreateCompatibleDC(0);
@@ -138,14 +140,19 @@ struct App {
         }
 
         button(rPlay, pl->playing ? L"Stop" : L"Play", hot == 3, true);
-        if (saving) {
-            rect(rExport.left, rExport.top, rExport.right, rExport.bottom, cBtn); rect(rExport.left, rExport.top, rExport.left + (rExport.right - rExport.left) * permille / 1000, rExport.bottom, cSel);
-            std::wstring s = L"Cancel"; text(0, (rExport.left + rExport.right - textW(0, s)) / 2, rExport.top + 7 * sc, s, cInk);
-        } else button(rExport, L"Export", hot == 4, true);
+        for (int k = 0; k < 2; k++) {
+            const RECT& q = k ? rDiscord : rExport;
+            if (saving && discord == (k == 1)) {        // the button that was pressed turns into progress and Cancel
+                rect(q.left, q.top, q.right, q.bottom, cBtn); rect(q.left, q.top, q.left + (q.right - q.left) * permille / 1000, q.bottom, cSel);
+                GdiFlush(); std::wstring s = L"Cancel"; text(0, (q.left + q.right - textW(0, s)) / 2, q.top + 7 * sc, s, cInk); GdiFlush();
+            } else button(q, k ? L"Save for Discord" : L"Export", hot == (k ? 6 : 4), !saving);
+        }
         int x = rPlay.right + 16 * sc, y = rPlay.top + 7 * sc; std::wstring len = L"Length " + clock(m->timeOf(E + 1 > m->frames() - 1 ? m->frames() : E + 1) - m->timeOf(S));
         swprintf(b, 96, L"  %d frame%ls", E - S + 1, E == S ? L"" : L"s"); len += b;
-        text(0, x, y, len, cInk); x += textW(0, len) + 24 * sc;
-        if (!note.empty()) text(0, x, y, fit(0, note, rExport.left - 16 * sc - x), bad ? cRed : cDim);
+        std::wstring say = note; if (saving && discord) { if (pass < 2) say = L"Encoding"; else { swprintf(b, 96, L"Fitting the size, pass %d", (int)pass); say = b; } }
+        int end = rDiscord.left - 16 * sc, nx = x + textW(0, len) + 24 * sc;
+        if (!say.empty() && nx + textW(0, say) > end) nx = x; else text(0, x, y, fit(0, len, end - x), cInk);     // no room for both: the news wins
+        if (!say.empty()) text(0, nx, y, fit(0, say, end - nx), bad ? cRed : cDim);
         GdiFlush();
     }
     void redraw() { InvalidateRect(wnd, 0, 0); }
@@ -196,21 +203,26 @@ struct App {
         if (t >= pl->until) { halt(); f = playEnd; redraw(); }
         if (f != cur) { cur = f; pl->show(f); if (cur >= v1 && drag < 0) { double w = v1 - v0; v0 = cur; v1 = v0 + w; clampView(); } redraw(); }
     }
-    void save() {
+    void save(bool forDiscord = false) {
         if (!m || saving) return;
         halt(); size_t sl = m->path.find_last_of(L"\\/"), dot = m->path.find_last_of(L'.');
         if (dot == std::wstring::npos || (sl != std::wstring::npos && dot < sl)) dot = m->path.size();
-        std::wstring base = m->path.substr(0, dot) + L"_cut", ext = m->mkv || dot == m->path.size() ? L".mp4" : m->path.substr(dot);
+        discord = forDiscord; std::wstring base = m->path.substr(0, dot) + (discord ? L"_discord" : L"_cut"), ext = discord || m->mkv || dot == m->path.size() ? L".mp4" : m->path.substr(dot);
         outPath = base + ext; for (int i = 2; GetFileAttributesW(outPath.c_str()) != INVALID_FILE_ATTRIBUTES; i++) outPath = base + std::to_wstring(i) + ext;
-        saving = true; cancel = false; permille = 0; note.clear(); bad = false; saveErr.clear(); int s = S, e = E;
-        saver = std::thread([this, s, e] { try { saveOk = exportCut(*m, s, e, outPath, permille, cancel, saveErr); } catch (...) { saveOk = false; saveErr = L"Export failed."; } PostMessageW(wnd, WM_SAVED, 0, 0); });
+        saving = true; cancel = false; permille = 0; pass = 0; fit_ = FitInfo(); note.clear(); bad = false; saveErr.clear(); int s = S, e = E;
+        saver = std::thread([this, s, e] { CoInitializeEx(0, COINIT_MULTITHREADED); if (discord) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            try { saveOk = discord ? exportFit(*m, s, e, outPath, limit, permille, pass, cancel, saveErr, fit_) : exportCut(*m, s, e, outPath, permille, cancel, saveErr); } catch (...) { saveOk = false; saveErr = L"Export failed."; }
+            CoUninitialize(); PostMessageW(wnd, WM_SAVED, 0, 0); });
         redraw();
     }
-    void saved() { saver.join(); saving = false; bad = !saveOk && !cancel; note = saveOk ? L"Saved " + outPath.substr(outPath.find_last_of(L"\\/") + 1) : saveErr; redraw(); }
+    void saved() { saver.join(); saving = false; bad = !saveOk && !cancel; note = saveOk ? L"Saved " + outPath.substr(outPath.find_last_of(L"\\/") + 1) : saveErr;
+        if (saveOk && discord) { wchar_t b[96]; bool mb = fit_.size >= 1000000; swprintf(b, 96, mb ? L", %.1f MB%ls" : L", %.0f KB%ls", mb ? ceil(fit_.size / 1e5) / 10 : ceil(fit_.size / 1e3), fit_.mutedAudio ? L", no sound: Windows can't decode it" : L""); note += b; }
+        redraw();
+    }
 
     int hit(int x, int y) {
         POINT p = { x, y }; if (!m) return -1;
-        if (PtInRect(&rPlay, p)) return 3; if (PtInRect(&rExport, p)) return 4;
+        if (PtInRect(&rPlay, p)) return 3; if (PtInRect(&rExport, p)) return 4; if (PtInRect(&rDiscord, p)) return 6;
         if (y >= rLine.top - 8 * sc && y < rLine.bottom + 8 * sc) {
             int a = abs(x - (xOf(S) - 3 * sc)), b = abs(x - (xOf(E + 1) + 3 * sc)), g = 8 * sc;
             if (a <= g && a <= b) return 1; if (b <= g) return 2;
@@ -251,7 +263,7 @@ struct App {
         case WM_PAINT: { PAINTSTRUCT ps; HDC d = BeginPaint(wnd, &ps); render(); BitBlt(d, 0, 0, W, H, dc, 0, 0, SRCCOPY); EndPaint(wnd, &ps); return 0; }
         case WM_LBUTTONDOWN:
             if (!m) { if (!busyLoad) pick(); return 0; }
-            { int h = hit(x, y); if (h == 3) togglePlay(); else if (h == 4) { if (saving) cancel = true; else save(); } else if (h >= 0) { SetCapture(wnd); drag = h; if (h == 0) dragTo(x); else go(h == 1 ? S : E, h); } }
+            { int h = hit(x, y); if (h == 3) togglePlay(); else if (h == 4 || h == 6) { if (!saving) save(h == 6); else if (discord == (h == 6)) cancel = true; } else if (h >= 0) { SetCapture(wnd); drag = h; if (h == 0) dragTo(x); else go(h == 1 ? S : E, h); } }
             return 0;
         case WM_MBUTTONDOWN: if (m && hit(x, y) >= 0) { SetCapture(wnd); drag = 5; panAt = fOf(x); } return 0;
         case WM_MOUSEMOVE: if (drag >= 0) dragTo(x); else { int h = hit(x, y); if (h != hot) { hot = h; redraw(); } } return 0;

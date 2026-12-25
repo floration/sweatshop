@@ -125,6 +125,7 @@ struct Axis {
 };
 
 inline void resizePlane(const uint8_t* s, int pitch, int step, int sw, int sh, uint8_t* d, int dw, int dh) {
+    if (sw == dw && sh == dh) { for (int y = 0; y < sh; y++) { const uint8_t* r = s + (size_t)y * pitch; uint8_t* o = d + (size_t)y * dw; if (step == 1) memcpy(o, r, dw); else for (int x = 0; x < dw; x++) o[x] = r[(size_t)x * step]; } return; }
     Axis X, Y; X.make(sw, dw); Y.make(sh, dh);
     std::vector<uint8_t> tmp((size_t)dw * sh);
     for (int y = 0; y < sh; y++) {
@@ -155,24 +156,56 @@ inline void shownSize(const Track& t, double& w, double& h) {
     if (turns(t) & 1) std::swap(w, h);
 }
 
-inline bool samplePic(IMFSample* s, IMFMediaType* mt, int outW, int outH, int turn, Pic& pic) {
-    Ref<IMFMediaBuffer> mb; if (FAILED(s->GetBufferByIndex(0, mb.out()))) return false;
+// a decoded frame, opened for reading: 8 bits a value, bp bytes apart (10-bit frames give their upper byte)
+struct Planes {
+    Ref<IMFMediaBuffer> mb; Ref<IMF2DBuffer> b2; bool two = false, locked = false; const uint8_t* y = 0, * uv = 0; int pitch = 0, bp = 1, w = 0, h = 0;
+    ~Planes() { if (locked) { if (two) b2->Unlock2D(); else mb->Unlock(); } }
+    bool lock(IMFSample* s, IMFMediaType* mt);
+};
+inline bool Planes::lock(IMFSample* s, IMFMediaType* mt) {
+    if (FAILED(s->GetBufferByIndex(0, mb.out()))) return false;
     GUID g; mt->GetGUID(MF_MT_SUBTYPE, &g); bool ten = g == MFVideoFormat_P010;
     UINT32 cw = 0, ch = 0; MFGetAttributeSize(mt, MF_MT_FRAME_SIZE, &cw, &ch);
-    int w = cw, h = ch, planeH = ch, ox = 0, oy = 0;
+    int planeH = ch, ox = 0, oy = 0; w = cw; h = ch;
     MFVideoArea ar; if (SUCCEEDED(mt->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE, (UINT8*)&ar, sizeof ar, 0)) && ar.Area.cx > 0 && ar.Area.cy > 0) { ox = ar.OffsetX.value & ~1; oy = ar.OffsetY.value & ~1; w = ar.Area.cx; h = ar.Area.cy; }
     Ref<IMFDXGIBuffer> dx; if (SUCCEEDED(mb->QueryInterface(__uuidof(IMFDXGIBuffer), (void**)dx.out()))) {
         Ref<ID3D11Texture2D> tx; if (SUCCEEDED(dx->GetResource(__uuidof(ID3D11Texture2D), (void**)tx.out()))) { D3D11_TEXTURE2D_DESC d; tx->GetDesc(&d); planeH = d.Height; }
     }
-    Ref<IMF2DBuffer> b2; BYTE* p = 0; LONG pitch = 0; bool two = SUCCEEDED(mb->QueryInterface(__uuidof(IMF2DBuffer), (void**)b2.out())) && SUCCEEDED(b2->Lock2D(&p, &pitch));
-    if (!two) { DWORD len = 0; if (FAILED(mb->Lock(&p, 0, &len))) return false; pitch = MFGetAttributeUINT32(mt, MF_MT_DEFAULT_STRIDE, cw * (ten ? 2 : 1)); if (len < (DWORD)pitch * planeH * 3 / 2) { mb->Unlock(); return false; } }
-    int bw = turn & 1 ? outH : outW, bh = turn & 1 ? outW : outH, bp = ten ? 2 : 1, hi = ten ? 1 : 0;
+    BYTE* p = 0; LONG pt = 0; two = SUCCEEDED(mb->QueryInterface(__uuidof(IMF2DBuffer), (void**)b2.out())) && SUCCEEDED(b2->Lock2D(&p, &pt));
+    if (!two) { DWORD len = 0; if (FAILED(mb->Lock(&p, 0, &len))) return false; pt = MFGetAttributeUINT32(mt, MF_MT_DEFAULT_STRIDE, cw * (ten ? 2 : 1)); if (len < (DWORD)pt * planeH * 3 / 2) { mb->Unlock(); return false; } }
+    locked = true; pitch = pt; bp = ten ? 2 : 1; int hi = ten ? 1 : 0;
+    y = p + (size_t)oy * pitch + ox * bp + hi;
+    uv = p + (size_t)pitch * planeH + (size_t)(oy / 2) * pitch + ox * bp + hi;
+    return true;
+}
+
+// for the encoder: resized and upright, still in the source's own colours
+inline bool sampleNV12(IMFSample* s, IMFMediaType* mt, int outW, int outH, int turn, std::vector<uint8_t>& nv) {
+    Planes q; if (!q.lock(s, mt)) return false;
+    nv.resize((size_t)outW * outH * 3 / 2); int bw = turn & 1 ? outH : outW, bh = turn & 1 ? outW : outH;
+    std::vector<uint8_t> P[3];
+    auto put = [&](const std::vector<uint8_t>& a, int w, int h, uint8_t* d, int step) {     // w, h: before turning
+        int W = turn & 1 ? h : w, H = turn & 1 ? w : h;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int X = x, Z = y; if (turn == 1) { X = W - 1 - y; Z = x; } else if (turn == 2) { X = W - 1 - x; Z = H - 1 - y; } else if (turn == 3) { X = y; Z = H - 1 - x; }
+            d[(size_t)Z * outW + (size_t)X * step] = a[(size_t)y * w + x];
+        }
+    };
+    if (!turn) resizePlane(q.y, q.pitch, q.bp, q.w, q.h, nv.data(), bw, bh);
+    else { P[0].resize((size_t)bw * bh); resizePlane(q.y, q.pitch, q.bp, q.w, q.h, P[0].data(), bw, bh); put(P[0], bw, bh, nv.data(), 1); }
+    for (int c = 1; c < 3; c++) { P[c].resize((size_t)(bw / 2) * (bh / 2)); resizePlane(q.uv + (c - 1) * q.bp, q.pitch, 2 * q.bp, (q.w + 1) / 2, (q.h + 1) / 2, P[c].data(), bw / 2, bh / 2); put(P[c], bw / 2, bh / 2, nv.data() + (size_t)outW * outH + c - 1, 2); }
+    return true;
+}
+
+inline bool samplePic(IMFSample* s, IMFMediaType* mt, int outW, int outH, int turn, Pic& pic) {
+    int bw = turn & 1 ? outH : outW, bh = turn & 1 ? outW : outH, h;
     std::vector<uint8_t> Y((size_t)bw * bh), U(Y.size()), V(Y.size());
-    resizePlane(p + (size_t)oy * pitch + ox * bp + hi, pitch, bp, w, h, Y.data(), bw, bh);
-    const uint8_t* uv = p + (size_t)pitch * planeH + (size_t)(oy / 2) * pitch + ox * bp + hi;
-    resizePlane(uv, pitch, 2 * bp, (w + 1) / 2, (h + 1) / 2, U.data(), bw, bh);
-    resizePlane(uv + bp, pitch, 2 * bp, (w + 1) / 2, (h + 1) / 2, V.data(), bw, bh);
-    if (two) b2->Unlock2D(); else mb->Unlock();
+    {
+        Planes q; if (!q.lock(s, mt)) return false; h = q.h;
+        resizePlane(q.y, q.pitch, q.bp, q.w, q.h, Y.data(), bw, bh);
+        resizePlane(q.uv, q.pitch, 2 * q.bp, (q.w + 1) / 2, (q.h + 1) / 2, U.data(), bw, bh);
+        resizePlane(q.uv + q.bp, q.pitch, 2 * q.bp, (q.w + 1) / 2, (q.h + 1) / 2, V.data(), bw, bh);
+    }
     UINT32 mat = MFGetAttributeUINT32(mt, MF_MT_YUV_MATRIX, 0); bool full = MFGetAttributeUINT32(mt, MF_MT_VIDEO_NOMINAL_RANGE, 0) == MFNominalRange_0_255;
     double kr = .2126, kb = .0722; if (mat == MFVideoTransferMatrix_BT601 || (!mat && h < 720)) { kr = .299; kb = .114; } else if (mat == 4 || mat == 5) { kr = .2627; kb = .0593; }
     double ys = full ? 1 : 255.0 / 219, cs = full ? 1 : 255.0 / 224; int yo = full ? 0 : 16;

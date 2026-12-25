@@ -20,13 +20,14 @@ static void savePng(const char* path, const uint32_t* px, int w, int h) {
     if (FILE* f = fopen(path, "wb")) { fwrite(o.b.data(), 1, o.b.size(), f); fclose(f); }
 }
 
-enum { TN = 200, TW = 640, TH = 360 };
+enum { TN = 200 };
 // 200 frames at 29.97, a key frame every 60, B-frames, and a short beep at every 20th frame
-static bool makeClip(const wchar_t* path, bool frag) {
+// grain adds moving noise, for files that are heavy
+static bool makeClip(const wchar_t* path, bool frag, int TN = ::TN, int TW = 640, int TH = 360, int rate = 1500000, bool grain = false) {
     Ref<IMFAttributes> at; MFCreateAttributes(at.out(), 2); at->SetGUID(MF_TRANSCODE_CONTAINERTYPE, frag ? MFTranscodeContainerType_FMPEG4 : MFTranscodeContainerType_MPEG4); at->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, 1);
     Ref<IMFSinkWriter> w; if (FAILED(MFCreateSinkWriterFromURL(path, 0, at.p, w.out()))) return false;
     Ref<IMFMediaType> o, i, ao, ai; DWORD vs, as;
-    MFCreateMediaType(o.out()); o->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video); o->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264); o->SetUINT32(MF_MT_AVG_BITRATE, 1500000); o->SetUINT32(MF_MT_INTERLACE_MODE, 2); o->SetUINT32(MF_MT_MPEG2_PROFILE, 100);
+    MFCreateMediaType(o.out()); o->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video); o->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264); o->SetUINT32(MF_MT_AVG_BITRATE, rate); o->SetUINT32(MF_MT_INTERLACE_MODE, 2); o->SetUINT32(MF_MT_MPEG2_PROFILE, 100);
     MFSetAttributeSize(o.p, MF_MT_FRAME_SIZE, TW, TH); MFSetAttributeRatio(o.p, MF_MT_FRAME_RATE, 30000, 1001); MFSetAttributeRatio(o.p, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
     MFCreateMediaType(i.out()); i->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video); i->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12); i->SetUINT32(MF_MT_INTERLACE_MODE, 2); i->SetUINT32(MF_MT_DEFAULT_STRIDE, TW);
     MFSetAttributeSize(i.p, MF_MT_FRAME_SIZE, TW, TH); MFSetAttributeRatio(i.p, MF_MT_FRAME_RATE, 30000, 1001); MFSetAttributeRatio(i.p, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
@@ -37,7 +38,7 @@ static bool makeClip(const wchar_t* path, bool frag) {
     auto send = [&](DWORD st, const void* d, DWORD n, int64_t t, int64_t dur) { Ref<IMFMediaBuffer> b; Ref<IMFSample> s; BYTE* p; MFCreateMemoryBuffer(n, b.out()); b->Lock(&p, 0, 0); memcpy(p, d, n); b->Unlock(); b->SetCurrentLength(n); MFCreateSample(s.out()); s->AddBuffer(b.p); s->SetSampleTime(t); s->SetSampleDuration(dur); return SUCCEEDED(w->WriteSample(st, s.p)); };
     std::vector<uint8_t> f(TW * TH * 3 / 2); std::vector<int16_t> a; int64_t apos = 0; double fd = 1001 / 30000.;
     for (int n = 0; n < TN; n++) {
-        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) f[y * TW + x] = y < 80 ? ((n >> x / 80 & 1) ? 220 : 30) : (uint8_t)(60 + ((x + n * 4) / 32 + y / 32 & 1) * 90);
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) f[y * TW + x] = y < TH * 2 / 9 ? ((n >> x * 8 / TW & 1) ? 220 : 30) : (uint8_t)(60 + ((x + n * 4) / 32 + y / 32 & 1) * 90 + (grain ? (((x + n * 7) * 7919u ^ (y + n * 3) * 104729u) * 2654435761u >> 28) : 0));
         std::fill(f.begin() + TW * TH, f.end(), 128);
         if (!send(vs, f.data(), (DWORD)f.size(), llround(n * fd * 1e7), llround(fd * 1e7))) return false;
         int64_t to = llround((n + 1) * fd * 48000); a.clear();
@@ -126,16 +127,60 @@ static void webPage() {
         "const seek=(v,t)=>new Promise(r=>{v.onseeked=()=>setTimeout(r,200);v.currentTime=t});"
         "async function go(name,b){const v=document.createElement('video');v.muted=true;v.preload='auto';document.body.append(v);document.title='loading '+name;await new Promise((r,e)=>{v.onloadeddata=r;v.onerror=()=>e(v.error.message);v.src='data:video/mp4;base64,'+b});"
         "const f=num(v);await seek(v,0.01);const a=num(v);await seek(v,0.51);const m=num(v);await seek(v,v.duration-0.01);const z=num(v);return `RESULT ${name}: ${v.duration.toFixed(3)} s, opens on ${f}, at 0.01 s ${a}, at 0.51 s ${m}, last ${z}`}\n";
-    struct { const wchar_t* s; const char* n; int a, b; } c[] = { { L"test_results\\clip.mp4", "mp4 cut 53-107", 53, 107 }, { L"test_results\\clip.mkv", "mkv cut 70-130", 70, 130 }, { L"test_results\\frag.mp4", "fragmented cut 119-150", 119, 150 } };
+    struct { const wchar_t* s; const char* n; int a, b; } c[] = { { L"test_results\\clip.mp4", "mp4 cut 53-107", 53, 107 }, { L"test_results\\clip.mkv", "mkv cut 70-130", 70, 130 }, { L"test_results\\frag.mp4", "fragmented cut 119-150", 119, 150 }, { L"test_results\\fit_web.mp4", "discord 70-130", 0, -1 } };
     std::string run = "(async()=>{";
     for (auto& k : c) {
-        Movie m; if (!openMovie(m, k.s)) continue; std::atomic<int> p{ 0 }; std::atomic<bool> x{ false }; std::wstring e; const wchar_t* o = L"test_results\\web.mp4"; DeleteFileW(o); if (!exportCut(m, k.a, k.b, o, p, x, e)) continue;
+        Movie m; if (!openMovie(m, k.s)) continue; std::atomic<int> p{ 0 }; std::atomic<bool> x{ false }; std::wstring e; const wchar_t* o = L"test_results\\web.mp4"; DeleteFileW(o); if (k.b < 0) o = k.s; else if (!exportCut(m, k.a, k.b, o, p, x, e)) continue;
         InFile f; f.open(o); Bytes d((size_t)f.size); f.read(0, d.data(), d.size()); std::string b; static const char* A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         for (size_t i = 0; i < d.size(); i += 3) { uint32_t v = d[i] << 16 | (i + 1 < d.size() ? d[i + 1] << 8 : 0) | (i + 2 < d.size() ? d[i + 2] : 0); b += A[v >> 18]; b += A[v >> 12 & 63]; b += i + 1 < d.size() ? A[v >> 6 & 63] : '='; b += i + 2 < d.size() ? A[v & 63] : '='; }
         run += "try{L.push(await go('" + std::string(k.n) + "','" + b + "'))}catch(e){L.push('RESULT error '+e)}\n";
     }
     h += run + "L.forEach(x=>console.log(x));console.log('RESULT done')})()</script>";
     if (FILE* f = fopen("test_results\\web.html", "wb")) { fwrite(h.data(), 1, h.size(), f); fclose(f); }
+}
+
+// average picture difference between the source and an encoded cut, in dB (40 = hard to see, 30 = visible)
+static double likeness(const Movie& a, int S, int step, const Movie& b) {
+    VideoDec x(a), y(b); if (!x.open(false) || !y.open(false)) return 0; double w, h; shownSize(b.vt(), w, h); int W = (int)w, H = (int)h, n = 0; double sum = 0;
+    x.next = keyFor(a.vt(), a.vt().vis0 + S); y.next = 0; Pic p, q; Ref<IMFSample> s; int rx = -1, k = 0;
+    for (int i = 0; i < b.frames(); i++) {
+        int g; while ((g = y.step(s, k)) != 1 || k < b.vt().vis0 + i) if (g == 2 || g < 0) return n ? sum / n : 0; bool use = i % 5 == 0; if (use) samplePic(s.p, y.d.type.p, W, H, 0, q);
+        while (rx < a.vt().vis0 + S + i * step) { g = x.step(s, k); if (g == 1) rx = k; if (g == 2 || g < 0) return n ? sum / n : 0; }
+        if (!use) continue; samplePic(s.p, x.d.type.p, W, H, turns(a.vt()), p);
+        double e = 0; for (size_t j = 0; j < p.px.size(); j++) for (int c = 0; c < 24; c += 8) { int d = (int)(p.px[j] >> c & 255) - (int)(q.px[j] >> c & 255); e += d * d; }
+        e /= p.px.size() * 3; sum += e > 1e-3 ? 10 * log10(65025 / e) : 78; n++;
+    }
+    return n ? sum / n : 0;
+}
+static bool fitTest(const wchar_t* src, int S, int E, int64_t limit, bool numbered, bool copy, int turn = 0, const wchar_t* keep = 0) {
+    Movie m; if (!openMovie(m, src)) { check(false, "opens %ls", src); return false; } if (E < 0) E = m.frames() - 1;
+    if (turn) { Out o; o.u32(0); o.u32(0x10000); o.u32(0); o.u32(0xffff0000); o.zero(16); o.u32(0x40000000); memcpy(m.tracks[m.v].matrix, o.b.data(), 36); }
+    const wchar_t* op = keep ? keep : L"test_results\\fit.mp4"; DeleteFileW(op); std::atomic<int> pm{ 0 }, ps{ 0 }; std::atomic<bool> cn{ false }; std::wstring err; FitInfo f; DWORD t = GetTickCount();
+    bool ok = exportFit(m, S, E, op, limit, pm, ps, cn, err, f, copy); double took = (GetTickCount() - t) / 1000.; say("  passes %s", f.log.c_str());
+    if (!ok) { check(false, "%ls %d-%d under %lld: %ls", src, S, E, limit, err.c_str()); return false; }
+    int64_t size = fileSize(op); Movie k; ok = openMovie(k, op); double want = m.timeOf(E + 1 >= m.frames() ? m.frames() : E + 1) - m.timeOf(S);
+    check(ok && size > 0 && size <= limit && size == f.size, "%ls %d-%d: %lld of %lld bytes (%.1f%%), %d pass(es), %.1f s, %s", src, S, E, size, limit, size * 100. / limit, f.passes, took, f.copied ? "copied" : "encoded"); if (!ok) return false;
+    double w, h; shownSize(k.vt(), w, h); int st = f.copied ? 1 : f.plan.step, n = (E - S) / st + 1; double len = k.timeOf(k.frames());
+    say("  info    %.0fx%.0f, %.1f fps, picture %lld kbit/s (cap %lld), sound %d kbit/s, likeness %.1f dB", w, h, k.frames() / len, f.plan.rate / 1000, f.plan.cap / 1000, f.plan.audio / 1000, likeness(m, S, st, k));
+    check(k.frames() == n && fabs(len - want) < .002 && fabs(k.timeOf(0)) < .002, "  %d frames of %d, %.3f s of %.3f", k.frames(), n, len, want);
+    if (m.a >= 0) { check(k.a >= 0, "  has sound"); }
+    if (numbered) { auto v = numbers(k, false); bool all = (int)v.size() == n; for (int i = 0; all && i < n; i++) all = v[i] == ((S + i * st) & 255); if (!all) { auto src_ = numbers(m, false); std::string l; int c = 0; for (int i = 0; i < (int)v.size(); i++) if (v[i] != ((S + i * st) & 255) && c++ < 12) l += " " + std::to_string((S + i * st) & 255) + "=" + std::to_string(v[i]) + "(source " + std::to_string(src_[S + i * st]) + ")"; say("  wrong: %d%s", c, l.c_str()); }
+        check(all, "  starts on %d, ends on %d", v.empty() ? -1 : v[0], v.empty() ? -1 : v.back());
+        auto b0 = beeps(m), b = beeps(k); double off = 0; int c = 0; for (double q : b) { double best = 9; for (double u : b0) best = std::min(best, fabs(u - m.timeOf(S) - q)); if (q > .025) { off = std::max(off, best); c++; } } check(off < .005 && (c || want < .7), "  sound in place (%d beeps, worst %.1f ms)", c, off * 1000); }
+    if (!keep) DeleteFileW(op); return true;
+}
+static void discordTest(const wchar_t* clip, const wchar_t* mkv) {
+    say("discord");
+    fitTest(clip, 53, 170, 300000, true, false); fitTest(clip, 0, -1, 170000, true, false);
+    fitTest(L"..\\murk\\test_results\\murk_gameplay.mp4", 33, -1, 2000000, false, false); fitTest(L"..\\logo\\intro\\ggsoft-vhs.mp4", 10, 400, 1500000, false, false);
+    fitTest(mkv, 70, 130, kDiscordLimit, true, true, 0, L"test_results\\fit_web.mp4");
+    fitTest(clip, 60, 130, kDiscordLimit, true, true);
+    fitTest(clip, 20, 90, 400000, false, false, 1);
+    { Movie m; openMovie(m, clip); std::atomic<int> a{ 0 }, b{ 0 }; std::atomic<bool> c{ false }; std::wstring e; FitInfo f; bool no = !exportFit(m, 0, 199, L"test_results\\no.mp4", 100000, a, b, c, e, f) && GetFileAttributesW(L"test_results\\no.mp4") == INVALID_FILE_ATTRIBUTES; check(no, "refuses the impossible: %ls", e.c_str());
+      c = true; no = !exportFit(m, 0, 199, L"test_results\\no.mp4", 300000, a, b, c, e, f, false) && GetFileAttributesW(L"test_results\\no.mp4") == INVALID_FILE_ATTRIBUTES; check(no, "cancels: %ls", e.c_str()); }
+    const wchar_t* big = L"test_results\\big.mp4"; bool made = makeClip(big, false, 900, 1920, 1080, 24000000, true); check(made, "made a heavy clip, %lld bytes", fileSize(big));
+    fitTest(big, 7, -1, kDiscordLimit, true, true); fitTest(big, 7, 400, kDiscordLimit, true, true);
+    DeleteFileW(big);
 }
 
 static void pump(App& a, int ms, bool untilPic) {
@@ -149,9 +194,12 @@ static int selfTest() {
     const wchar_t* clip = L"test_results\\clip.mp4", * frag = L"test_results\\frag.mp4", * mkv = L"test_results\\clip.mkv";
     check(makeClip(clip, false), "made the clip"); check(makeClip(frag, true), "made the fragmented clip");
     { Movie m; if (openMovie(m, clip) && m.a >= 0) makeMkv(m, mkv); }
-    cutTest(clip, true); cutTest(frag, true); cutTest(mkv, true);
+    char part[8] = ""; if (FILE* f = fopen("obj\\autotest", "r")) { fscanf(f, "%7s", part); fclose(f); }     // "discord" leaves the plain cuts out
+    bool cuts = strcmp(part, "discord") != 0;
+    if (cuts) { cutTest(clip, true); cutTest(frag, true); cutTest(mkv, true); }
     const wchar_t* real[] = { L"..\\general\\breakdance\\breakdance.mp4", L"..\\logo\\intro\\ggsoft-vhs.mp4", L"..\\murk\\test_results\\murk_gameplay.mp4", L"..\\duel\\shots\\duel_zap.mp4" };
-    for (auto r : real) if (GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) cutTest(r, false);
+    for (auto r : real) if (cuts && GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) cutTest(r, false);
+    discordTest(clip, mkv);
     { Movie m; bool no = !openMovie(m, L"build.bat"); check(no, "refuses a file that is no video: %ls", m.err.c_str()); }
     webPage();
 
@@ -176,6 +224,9 @@ static int selfTest() {
         a.zoom(.1, a.xOf(130)); pump(a, 200, false); a.go(129, 2); pump(a, 2000, true); shot(a, "test_results\\zoom.png");
         DeleteFileW(L"test_results\\clip_cut.mp4"); SendMessageW(a.wnd, WM_KEYDOWN, VK_RETURN, 0); pump(a, 300, false); pump(a, 5000, true);
         { Movie k; bool ok = openMovie(k, L"test_results\\clip_cut.mp4"); check(ok && k.frames() == 83, "exports next to the source (%d frames)", k.frames()); } shot(a, "test_results\\saved.png"); DeleteFileW(L"test_results\\clip_cut.mp4");
+        DeleteFileW(L"test_results\\clip_discord.mp4"); a.limit = 230000; LPARAM on = MAKELPARAM((a.rDiscord.left + a.rDiscord.right) / 2, a.rDiscord.top + 5); SendMessageW(a.wnd, WM_LBUTTONDOWN, 0, on);
+        for (int i = 0; i < 400 && a.saving && a.permille < 400; i++) pump(a, 5, false); shot(a, "test_results\\encoding.png"); pump(a, 60000, true);
+        { Movie k; bool ok = openMovie(k, L"test_results\\clip_discord.mp4"); check(ok && k.frames() == 83 && fileSize(L"test_results\\clip_discord.mp4") <= a.limit, "the Discord button (%d frames, %ls)", k.frames(), a.note.c_str()); } shot(a, "test_results\\discord.png"); DeleteFileW(L"test_results\\clip_discord.mp4");
         SetWindowPos(a.wnd, 0, 0, 0, 700, 500, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); pump(a, 3000, true); shot(a, "test_results\\small.png");
         for (auto r : real) if (GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) { a.open(r); pump(a, 15000, true); check(a.m && a.pl && !a.pl->dead && a.pl->pic(), "previews %ls (gpu %d)", r, a.pl ? a.pl->hw : 0); }
         shot(a, "test_results\\real.png");
