@@ -2,12 +2,12 @@
 #pragma once
 #include "vk.h"
 #include "ui.h"
-#include "formats.h"
+#include "game.h"
 
 enum Tool { T_SELECT, T_BOX, T_CYL, T_PRISM, T_STAIRS, T_CUTBOX, T_CUTCYL, T_CUTPRISM, T_CLIP, T_ENTITY, T_PREFAB, T_COUNT };
 enum SelMode { SM_BRUSH, SM_FACE, SM_VERT };
 enum Tab { TAB_TEX, TAB_FACE, TAB_ENT, TAB_PREFAB, TAB_MAP, TAB_COUNT };
-enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT, MO_SETS, MO_AUTO };
+enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT, MO_SETS, MO_AUTO, MO_SETTINGS, MO_MODELS };
 static const char* const VIEWN[7] = { "3D", "Top", "Bottom", "Front", "Back", "Right", "Left" };
 
 struct App {
@@ -51,25 +51,35 @@ static void setView(int v) {
 static void frameBox(V3 a, V3 b) { V3 c = (a + b) * .5; double r = std::max(64., len(b - a) * .5); if (A.view) { A.orthoC = c; A.orthoZ = std::max((b - a).x, std::max((b - a).y, (b - a).z)) * 1.3 / std::max(100, std::min(A.vw, A.vh)); if (A.orthoZ < .02) A.orthoZ = 1; } else { camAxes(); A.pos = c - A.fwd * (r * 2.1); } A.wantFrame = true; }
 
 // ---- triangles ----
-static bool glassMat(const Material& m) { return m.tool && m.name != "tools/sky" && m.name != "tools/nodraw" && m.name != "tools/lava"; }
+static bool glassMat(const Material& m) { return m.glass || m.tool && m.name != "tools/sky" && m.name != "tools/nodraw" && m.name != "tools/lava"; }
 static LVert lvert(V3 p, u32 c) { return { { (float)p.x, (float)p.y, (float)p.z }, c }; }
 static void line3(V3 a, V3 b, u32 c) { A.lv.push_back(lvert(a, c)); A.lv.push_back(lvert(b, c)); }
 static void poly3(const std::vector<V3>& w, u32 c) { for (size_t i = 0; i < w.size(); i++) line3(w[i], w[(i + 1) % w.size()], c); }
 static void edges3(const Brush& b, u32 c) { for (auto& f : b.f) for (size_t i = 0; i < f.idx.size(); i++) { int a = f.idx[i], e = f.idx[(i + 1) % f.idx.size()]; if (a < e) line3(b.v[a], b.v[e], c); } }
 static void box3(V3 a, V3 b, u32 c) { for (int i = 0; i < 4; i++) { double x = i & 1 ? b.x : a.x, y = i & 2 ? b.y : a.y; line3(V3(x, y, a.z), V3(x, y, b.z), c); x = i & 1 ? b.x : a.x; double z = i & 2 ? b.z : a.z; line3(V3(x, a.y, z), V3(x, b.y, z), c); y = i & 1 ? b.y : a.y; line3(V3(a.x, y, z), V3(b.x, y, z), c); } }
 static WVert wvert(V3 p, V3 n, double u, double v, u32 t) { return { { (float)p.x, (float)p.y, (float)p.z }, { (float)n.x, (float)n.y, (float)n.z }, { (float)u, (float)v }, t }; }
+typedef std::map<std::pair<int, int>, std::vector<WVert>> SceneMap;
+static void drawModel(const Model& md, const Ent& e, const std::string& file, u32 col, SceneMap& by) {
+    const Mat t = entMat(e), in = inverse(t); const bool mir = det(t) < 0; const u32 sel = rgb(0xE0503A, 110); std::vector<std::pair<std::string, std::string>> swap; for (auto& k : e.kv) if (k.first.compare(0, 6, "_remap") == 0) { size_t q = k.second.find(';'); if (q != std::string::npos) swap.push_back({ lower(noExt(slashes(k.second.substr(0, q)))), k.second.substr(q + 1) }); }
+    for (size_t i = 0; i < md.s.size(); i++) {
+        const MSurf& s = md.s[i]; int mat = s.mat; for (auto& r : swap) if (r.first == "*" || r.first == lower(noExt(slashes(s.tex)))) { int k = surfMat(file, i, r.second, nullptr); if (k >= 0) mat = k; } if (mat >= 0) loadMat(mat); const bool two = s.two || (mat >= 0 && g_mats[mat].two); auto& o = by[{ mat >= 0 && g_mats[mat].glass, mat >= 0 ? mat : A.white }]; const u32 tint = mat < 0 ? (e.sel ? rgb(0xFF4A34) : col) : e.sel ? sel : 0;
+        for (size_t k = 0; k + 2 < s.v.size(); k += 3) { WVert w[3]; for (int c = 0; c < 3; c++) { const MV& v = s.v[k + c]; V3 n(v.n[0], v.n[1], v.n[2]); w[c] = wvert(t.pt(V3(v.p[0], v.p[1], v.p[2])), norm(V3(dot(in.x, n), dot(in.y, n), dot(in.z, n))), v.uv[0], v.uv[1], tint); } if (mir) std::swap(w[1], w[2]); o.insert(o.end(), w, w + 3); if (two) { std::swap(w[1], w[2]); for (auto& q : w) for (float& x : q.n) x = -x; o.insert(o.end(), w, w + 3); } }
+    }
+}
 static void buildScene() {
-    A.builtRev = g_rev; A.gridDirty = false; std::map<std::pair<int, int>, std::vector<WVert>> by; A.wire.clear();
+    for (auto& e : M.en) if (!e->hidden) entModels(*e); /* reads new ones first, that can move the material table */ size_t corners = 0;
+    A.builtRev = g_rev; A.gridDirty = false; SceneMap by; A.wire.clear();
     for (auto& bp : M.br) {
         const Brush& b = *bp; if (b.hidden) continue; bool trig = M.en[b.ent]->cls.compare(0, 8, "trigger_") == 0;
         for (auto& f : b.f) {
             if (!g_mats[f.t.mat].loaded) loadMat(f.t.mat); const Material& m = g_mats[f.t.mat]; auto& o = by[{ trig || glassMat(m), f.t.mat }]; u32 tint = 0; if (f.sel) tint = rgb(0xFF7A5C, 105); else if (b.sel) tint = rgb(0xE0503A, 78); else if (A.showFixed && hotOf(f.t.mat)) tint = f.t.fixed ? rgb(0x3FA0FF, 120) : rgb(0x40C060, 70); else if (badTex(b, f)) tint = rgb(0xFF00FF, 160);
-            double u0 = floor(f.t.u(b.v[f.idx[0]]) / m.w), v0 = floor(f.t.v(b.v[f.idx[0]]) / m.h); WVert w[3]; for (size_t i = 0; i < f.idx.size(); i++) { V3 p = b.v[f.idx[i]]; WVert q = wvert(p, f.p.n, f.t.u(p) / m.w - u0, f.t.v(p) / m.h - v0, tint); if (i == 0) w[0] = q; else if (i == 1) w[1] = q; else { w[2] = q; o.insert(o.end(), w, w + 3); w[1] = q; } }
+            double u0 = floor(f.t.u(b.v[f.idx[0]]) / m.w), v0 = floor(f.t.v(b.v[f.idx[0]]) / m.h); WVert w[3]; for (size_t i = 0; i < f.idx.size(); i++) { V3 p = b.v[f.idx[i]]; WVert q = wvert(p, f.p.n, f.t.u(p) / m.w - u0, f.t.v(p) / m.h - v0, tint); if (i == 0) w[0] = q; else if (i == 1) w[1] = q; else { w[2] = q; o.insert(o.end(), w, w + 3); if (m.two) { WVert r[3] = { w[0], w[2], w[1] }; for (auto& z : r) for (float& x : z.n) x = -x; o.insert(o.end(), r, r + 3); } w[1] = q; } }
         }
         if (A.view) { u32 c = b.sel ? rgb(0xFF5A44) : b.ent ? rgb(0x7FA8E0) : rgb(0xD8D6CC, 190); for (auto& f : b.f) for (size_t i = 0; i < f.idx.size(); i++) { int p = f.idx[i], q = f.idx[(i + 1) % f.idx.size()]; if (p < q) { A.wire.push_back(lvert(b.v[p], c)); A.wire.push_back(lvert(b.v[q], c)); } } }
     }
-    for (auto& ep : M.en) if (ep->point && !ep->hidden) {
-        V3 a, b; entBox(*ep, a, b); const EntClass* c = classOf(ep->cls); u32 t = ep->sel ? rgb(0xFF4A34) : rgb(c ? c->col : 0xB0B0B0); auto& o = by[{ 0, A.white }]; Brush bb = boxBrush(a, b, FaceTex(), 1); for (auto& f : bb.f) for (size_t i = 2; i < f.idx.size(); i++) for (int k : { 0, (int)i - 1, (int)i }) o.push_back(wvert(bb.v[f.idx[k]], f.p.n, 0, 0, t));
+    for (auto& ep : M.en) if (!ep->hidden) {
+        std::string file; auto ms = entModels(*ep, &file); for (auto q : ms) corners += q->count; if (corners > 1200000) ms.clear(); /* enough for one picture, the rest are boxes */ if (!ep->point) { for (auto q : ms) drawModel(*q, *ep, file, rgb(0xB0B0B0), by); continue; }
+        V3 a, b; entBox(*ep, a, b); const EntClass* c = classOf(ep->cls); u32 t = ep->sel ? rgb(0xFF4A34) : rgb(c ? c->col : 0xB0B0B0); if (!ms.empty()) { for (auto q : ms) drawModel(*q, *ep, file, t, by); u32 lc = rgb(c ? c->col : 0xB0B0B0, 130); for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) { int u = (k + 1) % 3, v = (k + 2) % 3; V3 p, q; p[k] = a[k]; q[k] = b[k]; p[u] = q[u] = i & 1 ? b[u] : a[u]; p[v] = q[v] = i & 2 ? b[v] : a[v]; A.wire.push_back(lvert(p, lc)); A.wire.push_back(lvert(q, lc)); } continue; } auto& o = by[{ 0, A.white }]; Brush bb = boxBrush(a, b, FaceTex(), 1); for (auto& f : bb.f) for (size_t i = 2; i < f.idx.size(); i++) for (int k : { 0, (int)i - 1, (int)i }) o.push_back(wvert(bb.v[f.idx[k]], f.p.n, 0, 0, t));
         double y = entAngle(*ep) * DPI / 180; V3 m = (a + b) * .5, d(cos(y), sin(y), 0), s(-d.y, d.x, 0); double r = std::max(b.x - a.x, 16.) * .9; u32 w = rgb(0xFFF6D8); if (!getKey(*ep, "angle").empty() || !getKey(*ep, "angles").empty()) for (V3 q : { m, m + d * (r * .7) + s * (r * .22), m + d * (r * .7) - s * (r * .22) }) { A.wire.push_back(lvert(q, w)); A.wire.push_back(lvert(m + d * r, w)); }
     }
     A.wv.clear(); A.batches.clear(); for (auto& p : by) { Batch b; b.mat = p.first.second; b.clear_ = p.first.first != 0; b.first = (u32)A.wv.size(); b.count = (u32)p.second.size(); A.wv.insert(A.wv.end(), p.second.begin(), p.second.end()); A.batches.push_back(b); }

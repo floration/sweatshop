@@ -3,7 +3,7 @@
 #include "autotex.h"
 
 static std::string ggtextureExe() { std::string d = dirOf(A.dir); for (const char* n : { "\\ggtexture\\ggtexture_prebuilt.exe", "\\ggtexture\\ggtexture.exe" }) if (exists(d + n)) return d + n; return ""; }
-static std::string askGameDir() { std::string p = askFolder(widen(GAMEDIR[g_save.game].ask).c_str()); if (p.empty()) return ""; g_gameDir[g_save.game] = gameFolder(g_save.game, p); setWadFiles(); saveConfig(); return g_gameDir[g_save.game]; }
+static std::string askGameDir() { std::string p = askFolder(widen(GAMEDIR[g_save.game].ask).c_str()); if (p.empty()) return ""; g_gameDir[g_save.game] = gameFolder(g_save.game, p); setWadFiles(); saveConfig(); useGame(g_save.game); g_collRev++; return g_gameDir[g_save.game]; }
 static void openSetWin(const std::string& name = "") { if (!name.empty() && exists(setPath(name))) { if (TD.own != name) loadSet(name); } else if (!TD.set) { TD.px = defaultPx(); TD.seed = newSeed(); TD.name = "scifi_" + std::to_string(TD.seed); draftMake(); } A.modal = MO_SETS; A.look = false; }
 static void openAuto() { if (setFind(AT.set) < 0 || !exists(setPath(AT.set))) { AT.set.clear(); const int g = g_mats[A.mat].gset; if (g >= 0) AT.set = g_sets[g].name; else for (auto& s : g_sets) if (exists(setPath(s.name))) { AT.set = s.name; break; } } A.modal = MO_AUTO; A.look = false; }
 

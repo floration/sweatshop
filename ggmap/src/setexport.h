@@ -5,8 +5,6 @@
 #include <atomic>
 
 struct ExSet { ggtex::Set set; std::string name, dir; int px = 512, game = G_Q1; std::vector<std::string> files, wads; };
-struct GameDir { const char* subs; const char* ask; };   // subs: folders to look for when somebody picks the folder of the game itself
-static const GameDir GAMEDIR[G_COUNT] = { { "id1", "Quake 1: the id1 folder, or the folder of your mod" }, { "baseq2", "Quake 2: the baseq2 folder, the one with pak0.pak" }, { "valve", "Half-Life: the valve folder, or the folder of your mod" }, { "baseq3", "Quake 3: the baseq3 folder" }, { "basewsw", "Warsow: the basewsw folder" }, { "base", "Doom 3: the base folder" }, { "q4base", "Quake 4: the q4base folder" }, { "hl2", "Source: the folder with gameinfo.txt" }, { "base", "Cocaine Diesel: the base folder" } };
 
 static void makeDirs(const std::string& p) { for (size_t k = 0; (k = p.find('\\', k + 1)) != std::string::npos;) CreateDirectoryW(widen(p.substr(0, k)).c_str(), 0); CreateDirectoryW(widen(p).c_str(), 0); }
 static std::string setWad(const std::string& dir, const std::string& set) { return dir + "\\" + set + ".wad"; }
@@ -68,7 +66,7 @@ static bool writeVtf(const std::string& f, int w, int h, const Pix& px, int fmt,
 static bool setOwned(const std::string& dir) { return !exists(dir) || exists(dir + "\\set.ggt"); }
 static std::string exportSet(const ExSet& e, const std::function<void(const std::string&)>& tell, const std::atomic<bool>& stop) {
     static std::set<std::string> ours; auto bak = [&](const std::string& f) { if (exists(f) && !ours.count(f)) CopyFileW(widen(f).c_str(), widen(f + ".bak").c_str(), TRUE); ours.insert(f); };
-    const int g = e.game; const bool wad = g == G_Q1 || g == G_HL, id4 = g == G_D3 || g == G_Q4, src = g == G_HL2, q3 = g == G_Q3 || g == G_WSW; if (!exists(e.dir)) return "The folder " + e.dir + " is gone"; const std::string td = e.dir + (src ? "\\materials\\" : "\\textures\\") + e.name;
+    const int g = e.game; const bool wad = g == G_Q1 || g == G_HL, id4 = g == G_D3 || g == G_Q4, src = g == G_HL2, q3 = q3Like(g); if (!exists(e.dir)) return "The folder " + e.dir + " is gone"; const std::string td = e.dir + (src ? "\\materials\\" : "\\textures\\") + e.name;
     PalMap pm; if (wad || g == G_Q2) { if (!gamePal(e.dir, g == G_Q2, pm.pal)) return "Quake 2 keeps its colors in pak0.pak, and there is none in " + e.dir + ". Pick the baseq2 folder"; if (g == G_Q1) { pm.bright = 224; pm.hi = 254; } if (g == G_Q2) pm.hi = 254; pm.reset(); }
     if (!wad) { if (!setOwned(td)) return "There already is a folder " + td + " with other textures. Save the set under another name"; makeDirs(td); std::string t = ggtex::text(e.set); if (!writeFile(td + "\\set.ggt", t.data(), t.size())) return "Could not write into " + td; }
     std::string script = "// " + e.name + ", made by ggmap\n", rad; std::vector<u8> w; std::vector<std::array<u32, 2>> lumps; if (wad) { w.resize(12); memcpy(w.data(), g == G_HL ? "WAD3" : "WAD2", 4); } const auto& li = ggtex::list(e.set); bool ok = true; int lights = 0;

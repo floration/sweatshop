@@ -27,7 +27,7 @@ static bool genBusy() { if (!g_gen) return false; std::lock_guard<std::mutex> l(
 static void genStop() { if (!g_gen) return; { std::lock_guard<std::mutex> l(g_gen->m); g_gen->stop = true; g_gen->q.clear(); } g_gen->cv.notify_all(); if (g_gen->th.joinable()) g_gen->th.join(); g_gen = nullptr; }
 
 // ---- sets that are saved, and so have textures in the Textures tab ----
-static std::string g_gameDir[G_COUNT]; static bool g_expSets = true;   // g_expSets: Export writes the sets of the map as well
+static bool g_expSets = true;   // g_expSets: Export writes the sets of the map as well
 static std::string setsDir() { return A.dir + "\\sets"; }
 static std::string setPath(const std::string& n) { return setsDir() + "\\" + n + ".ggt"; }
 static std::string cleanName(const std::string& s, size_t most) { std::string n; for (char c : s) { c = (char)tolower((u8)c); n += (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '_'; } while (!n.empty() && n.back() == '_') n.pop_back(); while (!n.empty() && n[0] == '_') n.erase(0, 1); return n.substr(0, most); }   // letters every one of the games takes
@@ -83,7 +83,6 @@ static void genPoll() {
 static void genWait() { while (genBusy()) { genPoll(); Sleep(5); } }
 
 // ---- to the games ----
-static std::string gameFolder(int game, const std::string& picked) { std::string p = picked; while (!p.empty() && (p.back() == '\\' || p.back() == '/')) p.pop_back(); std::string s = p + "\\" + GAMEDIR[game].subs; return !p.empty() && exists(s) ? s : p; }
 static std::string gameDirFor(const std::string& map) {   // the picked folder, else the one the map lies in
     const int g = g_save.game; if (!g_gameDir[g].empty() && exists(g_gameDir[g])) return g_gameDir[g]; std::string d = dirOf(map); for (int up = 0; up < 2 && !d.empty(); up++, d = dirOf(d)) if (lower(d.substr(d.find_last_of('\\') + 1)) == "maps") return dirOf(d); return "";
 }

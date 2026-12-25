@@ -17,9 +17,26 @@ F                 go to the selection
 F1                all keys
 
 
+GAME FOLDERS (SETTINGS)
+-----------------------
+"Settings" in the top bar has one folder per game: Quake 1, Quake 2, GoldSrc, Quake 3, Warsow, Warfork, Doom 3, Quake 4,
+Half-Life 2, Cocaine Diesel. Type or browse to it (the folder of the game itself is fine, ggmap finds id1, baseq3, basewf and so on
+in it), or let "Find installed games" look through your Steam libraries. The game picked in the top bar is the one that is loaded:
+Textures          out of .pak, .pk3, .pk4, .vpk and .wad files and loose folders, archives in the order the game uses. In the Textures
+                  tab under "From the game". For Quake 1 also those inside its maps, an export puts the used ones into
+                  <map>_tex.wad
+Shaders           .shader, .mtr, .vmt and .cdmaterial files: which picture to show, see-through, holes, two sides, not solid
+Entities          the .def, .ent or .fgd in the game's folder, for Doom 3 and Quake 4 the .def files of the game. Another list can be
+                  set below the folders. Without any there is a small built-in one
+Models            entities show the model the game gives them. For the ones with a model key, "Pick a model" in the Entities tab lists
+                  all models of the game. Reads MD3, MD2, MDL (Quake, Half-Life, Source), MD5, ASE, OBJ, LWO, IQM and GLB. They stand
+                  still. "Show models" turns them off
+"Load again" reads everything once more after you changed files. ggmap changes nothing in there, only exported texture sets go there.
+
+
 BRUSHES
 -------
-Click             select. Ctrl adds or removes. Dragging from an empty spot draws a rubber band
+Click            select. Ctrl adds or removes. Dragging from an empty spot draws a rubber band
 Drag              move at the same height. Alt moves up and down
 White line        point near an edge of a selected brush: the white line shows which side a drag will resize
 Shift             holds on to the selection, also when you point past it
@@ -173,7 +190,8 @@ export brings the sets it uses along if they are missing or out of date.
   Quake 1             <set>.wad in Quake's own colors. The map names the WAD, so the compiler finds it
   GoldSrc             <set>.wad with 256 colors per texture, and <set>.rad for the lamps (give it to the compiler with -lights)
   Quake 2             .wal and .tga. Needs the game's colors, from pak0.pak in the folder. Lamps give light
-  Quake 3, Warsow     .tga and a shader file, with glow, also entered in shaderlist.txt
+  Quake 3, Warsow,    .tga and a shader file, with glow, also entered in shaderlist.txt
+  Warfork
   Doom 3, Quake 4     color, normal, shine and glow pictures with a material file
   Half-Life 2         .vtf and .vmt with normal maps, and <set>.rad for the lamps
   Cocaine Diesel      .png files in textures/<set>
@@ -188,7 +206,7 @@ Ctrl+E            exports the map for the game. Live stairs are plain brushes in
 Pick the family for the export in the top bar, and the game next to it:
   Quake 1 / Quake 2 / GoldSrc    classic .map
   Valve 220                      .map with texture axes, keeps every mapping
-  Quake 3 / Warsow               .map, classic lines or brushDef
+  Quake 3, Warsow, Warfork       .map, classic lines or brushDef
   Doom 3 / Quake 4               .map with brushDef3
   Half-Life 2 / Source VMF       .vmf
   Cocaine Diesel                 .map for dieselmap, plus the finished .cdmap the game loads
@@ -196,7 +214,9 @@ All of the formats can be opened too, and opening one and exporting as another c
 file it did not make, it keeps the old one as .bak. Every two minutes unsaved work goes to autosave.ggmap. Projects from before
 this were called .ggm, they still open.
 
-Each game has a small entity list built in. Load the .fgd, .def or .ent of your game or mod for the full one.
+Quake 3, Warsow and Warfork maps look alike. ggmap tells them apart by the weapons and items in them, and keeps the picked game when
+there are none.
+Each game has a small entity list built in. Set the game's folder in the Settings for the full one, or load a .fgd, .def or .ent.
 Clip, sky, trigger, water and the other tool textures get the usual name of the picked game. Liquid and sky names differ from
 game to game, so check those.
 
@@ -210,7 +230,7 @@ and plant areas get the trigger texture when you tie brushes to them.
 Export writes the .map, and the .cdmap unless you turn that off in the top bar. Put the .cdmap in the game's base/maps folder.
 A .cdmap opens as well, as long as it is unpacked: for .cdmap.zst use zstd -d first.
 Textures: editor/ holds the special ones (clip, playerclip, weaponclip, ladder, door, wallbangable, glass, trigger). For the
-others point ggmap at the game's textures folder, the names in the map have to be the ones the game knows. Water, hint and
+others set the game's folder in the Settings, the names in the map have to be the ones the game knows. Water, hint and
 origin brushes are left out, the game has nothing like them. editor/door has the right collision, but the game has no picture for
 it, so use a normal texture on doors that should look good. Times such as wait are in milliseconds.
 
@@ -218,8 +238,8 @@ it, so use a normal texture on doors that should look good. Times such as wait a
 LIMITS
 ------
 What it does not do: vertex colors, several UV layers, open meshes (a brush is always closed and convex), curve editing.
-Quake 3 patches in a map you open are written back untouched but not shown. Source displacements become flat brushes. Textures
-inside .pak, .pk3 or .vpk files have to be unpacked first.
+Quake 3 patches in a map you open are written back untouched but not shown. Source displacements become flat brushes.
+Shaders are shown as one still picture, without moving or layered stages. Models do not play animations.
 
 
 BUILDING

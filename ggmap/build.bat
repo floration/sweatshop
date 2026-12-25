@@ -46,7 +46,7 @@ echo Building with Visual C++
 call :unlock ggmap.exe
 set "MODULE=cl /nologo /c /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ggtex.obj src\ggtex.cpp"
 %MODULE% || (call :oldmodule && %MODULE%) || goto modulefail
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggmap.exe src\main.cpp obj\ggtex.obj /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib ole32.lib windowscodecs.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggmap.exe src\main.cpp obj\ggtex.obj /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib ole32.lib windowscodecs.lib advapi32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
@@ -54,7 +54,7 @@ echo Building with g++
 call :unlock ggmap.exe
 set "MODULE=g++ -c -std=c++17 -O2 -ffast-math -Isrc -o obj/ggtex.o src/ggtex.cpp"
 %MODULE% || (call :oldmodule && %MODULE%) || goto modulefail
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ggmap.exe src/main.cpp obj/ggtex.o -lgdi32 -luser32 -lshell32 -lcomdlg32 -lole32 -lwindowscodecs -luuid
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ggmap.exe src/main.cpp obj/ggtex.o -lgdi32 -luser32 -lshell32 -lcomdlg32 -lole32 -lwindowscodecs -luuid -ladvapi32
 goto done
 :unlock
 rem a running copy keeps its exe locked, but Windows still lets it be renamed

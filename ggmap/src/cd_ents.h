@@ -153,7 +153,7 @@ static std::vector<EntClass> parseEnt(const std::string& s) {
         if (tag[0] == '/') { if (tag == "/point" || tag == "/group") open = false; key = -1; continue; }
         std::map<std::string, std::string> at; for (size_t k = ne; k < t.size();) { while (k < t.size() && (u8)t[k] <= 32) k++; size_t eq = t.find('=', k); if (eq == std::string::npos) break; std::string n = plain(t.substr(k, eq - k)); size_t b = t.find_first_of("\"'", eq); if (b == std::string::npos) break; size_t z = t.find(t[b], b + 1); if (z == std::string::npos) break; at[n] = plain(t.substr(b + 1, z - b - 1)); k = z + 1; }
         if (tag == "point" || tag == "group") {
-            EntClass c; c.name = at["name"]; c.point = tag == "point"; double v[6]; if (sscanf(at["color"].c_str(), "%lf %lf %lf", v, v + 1, v + 2) == 3) { u32 r = 0; for (int i = 0; i < 3; i++) r = r << 8 | (u32)(std::max(0., std::min(1., v[i])) * 255 + .5); c.col = r; }
+            EntClass c; c.name = at["name"]; c.point = tag == "point"; c.model = slashes(at["model"]); double v[6]; if (sscanf(at["color"].c_str(), "%lf %lf %lf", v, v + 1, v + 2) == 3) { u32 r = 0; for (int i = 0; i < 3; i++) r = r << 8 | (u32)(std::max(0., std::min(1., v[i])) * 255 + .5); c.col = r; }
             if (sscanf(at["box"].c_str(), "%lf %lf %lf %lf %lf %lf", v, v + 1, v + 2, v + 3, v + 4, v + 5) == 6) { c.mn = V3(v[0], v[1], v[2]); c.mx = V3(v[3], v[4], v[5]); } out.push_back(c); open = !closed; key = -1; continue;
         }
         if (!open || at["key"].empty()) continue; EntKey k; k.key = at["key"]; k.label = at["name"]; k.def = at["value"]; if (tag == "flag") k.bit = std::max(0, std::min(31, atoi(at["bit"].c_str()))); out.back().keys.push_back(k); key = closed ? -1 : (int)out.back().keys.size() - 1;
