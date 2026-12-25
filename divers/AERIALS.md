@@ -13,21 +13,26 @@ Asked for by goochie, 2026-12-24. Restore point: "before-aerials-2" in CHECKPOIN
 - [x] 6. FEEL: swoop, near miss, dodge
 
 Tests: `aero` in obj\autotest runs only the aerials (src/aerotests.h) and their screenshots, `aerop` only the screenshots (a*.png).
-Until the new pictures are packed the game shows the nearest old pose (box) for the new ones.
+All 96 poses are packed (5952 pictures, src/sprites.bin).
 
 ## Clay
 
 Order: sculpt:aero, aerocheck, aerokeys / aeroclose / aerostrips draft (look!), sprites (resumable, 62 views a pose), pack (writes
 obj/pack.raw and sprites_box.inc), then build.bat packs src/sprites.bin from it.
 
-- [ ] tools/clay_aero.py: poses tuck, back, dodge, start, catch, pull and the edges between them
-- [ ] looked at every key pose, hands and clipping
-- [ ] looked at a strip of every transition
-- [ ] all sprites rendered (obj/clay/move/<name>_<view>.npy, picks up where it stopped)
-- [ ] packed into the game, no popping (test counts jumps between frames that are not neighbors)
+- [x] tools/clay_aero.py: poses tuck, back, dodge, start, catch, pull and the edges between them
+- [x] looked at every key pose, hands and clipping
+- [x] looked at a strip of every transition
+- [x] all sprites rendered (obj/clay/move/<name>_<view>.npy, picks up where it stopped)
+- [x] packed into the game, no popping (test counts jumps between frames that are not neighbors)
 
 ## Last
 
-- [x] (before the new pictures) full self test, rings, physics tests
-- [ ] README.txt, ../README.md
-- [ ] pictures of every new pose and a strip of each transition sent
+- [x] full self test, rings, physics tests
+- [x] README.txt, ../README.md
+- [x] pictures of every new pose and a strip of each transition sent
+
+## Left for later
+
+- [ ] played by a person: nobody has flown it with real hands yet, the numbers come from the bot and the tests
+- [ ] the canopy and landing figure is still the old box-built one
