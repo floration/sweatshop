@@ -30,10 +30,10 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
                       rocks and flattening skiers. A new one every 1.5 s; each rolls for 20 s, then falls apart
            SPIRES     the ground shakes and the spires sink into the lava, some a little faster than others
            FREIGHT    bats hit twice as hard, and a crosswind swings from side to side (it shoves you in the air)
-           POPLOT     every balloon is worth double, but they come loose and rise away
+           POP-A-LOT  every balloon is worth double, but they come loose and rise away
            MOONS      the moons shrink to half size under your feet, and knives throw twice as fast
            PUNCHBOWL  the gloves glow, and knockback is tripled
-           PANOPTIK   the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
+           HOTBOX     the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
            BLACKOUT   red emergency lamps strobe the room, one corner after another, faster and faster
          Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
@@ -69,7 +69,7 @@ FREIGHT  (the train is a ring: run off the back and you're on the front, and you
          catches along the swing and up, and in the air the slipstream pushes you toward the back.
          Fall off the train and the ground takes you; whoever batted you last gets the kill.
          Telegraph poles, saguaros, rocks and scrub, sleepers and dust all stream past.
-POPLOT   A parking lot that repeats forever under a light grey fog: painted stalls, a few parked
+POP-A-LOT  A parking lot that repeats forever under a light grey fog: painted stalls, a few parked
          cars, tall street lanterns every 32 m throwing cones of light. 500 balloons float in one big
          cloud right above where everyone starts: white 1 point, red 5, teal 10 (70:30:10), and the
          better ones sit higher (white low, red in the middle, teal up top), plus one shiny sparkly
@@ -95,7 +95,7 @@ PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under
          front of you: punches from the front (50 degrees to either side) don't move you, but from the side or behind they do, and you
          walk slower. No health: only the acid kills, and whoever hit you last gets the kill.
          The AFR-32 palette pull is off here, because that palette has no purple.
-PANOPTIK  A bullet hell in a huge white room: clean panel floor, white fog, and a ring of laser cages with one
+HOTBOX   A bullet hell in a huge white room: clean panel floor, white fog, and a ring of laser cages with one
          player in each, only the neon edges showing, so everybody can watch everybody. No weapons. Shots come in
          off the walls of your cage, each marked by a short telegraph, and one touch kills. A cage's shots never
          leave it, and you only see your own (or those of whoever you're watching once you're dead).
@@ -144,7 +144,7 @@ CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your cla
          Rockets, grenades and drones: 200 on a direct hit, otherwise 100 falling to 0 at the edge of
          the blast. Your own blasts hurt you half as much. No friendly fire. Lightning, drones, acid
          and wire are still out there; health creeps back after 4 s without being hurt.
-Spawns: in every game but POPLOT and PUNCHBOWL players start as far apart as the map allows, counting the wrap-around
+Spawns: in every game but POP-A-LOT and PUNCHBOWL players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Infinigib's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 In MURK there's no barbed wire, stakes or acid within 14 m of any start, and nothing solid within 4 m.
 In SLOPE each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
@@ -158,7 +158,7 @@ walking, running, leaning, jumping, landing, crouching, crawling, breathing, wit
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode poplot (or murk, infinigib, slope, spires, freight, moons, punchbowl, panoptik, blackout) plays only that game
+Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hotbox, blackout) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -177,7 +177,7 @@ FREIGHT  wasd move, shift run, space jump (again in the air to double jump), lef
          e grapple as in murk (space reels in). It only bites the train (the ground going by
          won't take it), and the slipstream doesn't push you while you're on the line. Bots jump and
          double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
-POPLOT   wasd move, shift run, space jump, hold left to fire the SMG, r reload.
+POP-A-LOT  wasd move, shift run, space jump, hold left to fire the SMG, r reload.
 SPIRES   wasd move, space jump (again in the air to double jump, hold it in the air for the jetpack, wasd steers),
          shift ski, left fire (hold to keep firing). The thin line under the crosshair is the jetpack's fuel.
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
@@ -185,7 +185,7 @@ MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (w
 PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
          jump), c crouch, left punch, hold right to block (only while the glove is home). Two lines under the
          crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
-PANOPTIK  wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
+HOTBOX   wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
          coming from where you aren't looking.
 BLACKOUT  wasd move, shift run, space jump, c crouch, left fire, right aim, r reload. The ticks in the corner are
          your six rounds, amber while you reload.
@@ -206,7 +206,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL, PANOPTIK, BLACKOUT.
+A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HOTBOX, BLACKOUT.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -232,13 +232,13 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, INFINIGIB and SLOPE
-(which the code still calls potark and skiibal, their first names),
-src/fist.inl is PUNCHBOWL, src/cage.inl is PANOPTIK, src/dark.inl is BLACKOUT, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
+(some comments still use first names: potark is infinigib, skiibal slope, poplot pop-a-lot, panoptik hotbox),
+src/fist.inl is PUNCHBOWL, src/cage.inl is HOTBOX, src/dark.inl is BLACKOUT, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
-(panoptik with bots, no window), cageend (panoptik won early, for the confetti), simdark (blackout with bots, no window),
+(hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used

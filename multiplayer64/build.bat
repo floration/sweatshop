@@ -75,7 +75,7 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem linked in obj\ first, so a copy of the game left running doesn't block the build
 copy /y obj\multiplayer64.exe multiplayer64.exe >nul 2>nul || echo note: multiplayer64.exe is in use (the game is running), only the prebuilt was updated
 copy /y obj\multiplayer64.exe multiplayer64_prebuilt.exe >nul || (echo BUILD FAILED: could not copy multiplayer64_prebuilt.exe & exit /b 1)
-rem Self-test, only when obj\autotest exists. It lists what to run, a word a line: simcage (panoptik played by bots, no window, obj\simcage.log),
+rem Self-test, only when obj\autotest exists. It lists what to run, a word a line: simcage (hotbox played by bots, no window, obj\simcage.log),
 rem pose (the soldier in every pose), or a game's name (20 s of it played by bots, hidden and muted). Pictures end up in obj\sheet_*.png, four to a sheet
 if not exist obj\autotest goto ok
 echo Self-test
@@ -85,7 +85,7 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   ) else if /i "%%m"=="simdark" (start "" /wait /b /low obj\multiplayer64.exe --simdark --mute --log simdark.log & findstr "SIM" obj\simdark.log
   ) else if /i "%%m"=="flashes" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode blackout --flashshots --size 800x450 --seconds 60 --shot t_flashes --log t_flashes.log & findstr /c:"validation" obj\t_flashes.log
   ) else if /i "%%m"=="pose" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --posetest --lines 450 --size 800x450 --shot t_pose --log t_pose.log & findstr /c:"validation" obj\t_pose.log
-  ) else if /i "%%m"=="cageend" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode panoptik --cageend --size 800x450 --seconds 26 --shot t_cageend --log t_cageend.log & findstr /c:"validation" /c:"cageend" obj\t_cageend.log
+  ) else if /i "%%m"=="cageend" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode hotbox --cageend --size 800x450 --seconds 26 --shot t_cageend --log t_cageend.log & findstr /c:"validation" /c:"cageend" obj\t_cageend.log
   ) else (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode %%m --size 800x450 --seconds 20 --shotevery 150 --shot t_%%m --log t_%%m.log & findstr /c:"validation" obj\t_%%m.log)
 )
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1600,900; $g=[Drawing.Graphics]::FromImage($s); for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,800*($j %% 2),450*[int][Math]::Floor($j/2),800,450); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name.Substring(2),($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"

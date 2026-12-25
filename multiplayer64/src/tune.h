@@ -4,7 +4,7 @@
 #include "base.h"
 
 enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_TRAIN, G_LOT, G_MOON, G_FIST, G_CAGE, G_DARK, G_COUNT };
-static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POPLOT", "MOONS", "PUNCHBOWL", "PANOPTIK", "BLACKOUT" };
+static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POP-A-LOT", "MOONS", "PUNCHBOWL", "HOTBOX", "BLACKOUT" };
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
 
 enum PId {
@@ -34,10 +34,10 @@ static Param P[T_COUNT] = {
     { "pool: slope",         1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: spires",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: freight",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
-    { "pool: poplot",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: pop-a-lot",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: moons",         1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: punchbowl",     1, 1, 0, 1, 1, "%.0f", G_ALL, true },
-    { "pool: panoptik",      1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: hotbox",     1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: blackout",      1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "bot aim error x",    3, 3, .2f, 10, .1f, "%.1f", G_ALL, true },
     { "bot reaction x",      2.5f, 2.5f, .2f, 8, .1f, "%.1f", G_ALL, true },
