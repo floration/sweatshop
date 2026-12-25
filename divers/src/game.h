@@ -557,6 +557,9 @@ struct Game {
         sx = W * 0.5f + dot(r, cR) / (z * tx) * W * 0.5f; sy = H * 0.5f - dot(r, cU) / (z * ty) * H * 0.5f; return true;
     }
 
+    float rushing() const { return smooth(25, 78, len(vel)); }      // 0 off the edge, most of the way in a good track, 1 with the nose far down
+    // where his feet are on the screen, 0 the middle, 1 the bottom edge, seen from back meters behind him and over meters above, looking down that much more than he lies
+    float feetAt(float over, float back, float down, float lens) const { float d = sqrtf(over * over + back * back), a = atan2f(over, back) + down; return (over / back + (sinf(tmin(a, PI * 0.5f)) + 0.30f) / d) / lens; }
     void camera(float dt) {
         vec3 h = dirFrom(yaw, 0), up = V(0, 1, 0); vec3 want, look; float spd = len(vel); float fovT = 0.75f;
         if (spyOn) { camPos = spyC; setBasis(norm(spyAt - spyC)); ty = spyMan ? 0.36f : 0.6f; tx = ty * W / (float)H; return; }
@@ -566,19 +569,22 @@ struct Game {
         }
         if (ph == P_LEDGE) { want = h * -2.5f + up * 3.7f + V(-h.z, 0, h.x) * 0.8f; look = h * 6.5f - up * 7.6f; if (world.tall) { want = h * -0.6f + up * 4.6f + V(-h.z, 0, h.x) * 0.4f; look = h * 4.2f - up * 5.0f; } camOff = want; lookOff = look; camPos = pos + camOff; setBasis(norm(pos + lookOff - camPos)); tx = 0.8f * W / (float)H; ty = 0.8f; return; }
         if (ph == P_FREE) {   // mounted behind his back, so it rolls and pitches with him: looking almost straight down in the box, out ahead in a track
+            float fast = rushing();      // the faster he is, the wider the lens, the closer he comes and the stiffer it follows how he lies
             vec3 rideR = cross(rideF, rideU), e = cross(rideF, body.F) + cross(rideU, body.U) + cross(rideR, body.R); float l = len(e);
-            if (l > 1e-5f) { float a = atan2f(l, dot(rideF, body.F) + dot(rideU, body.U) + dot(rideR, body.R) - 1) * (1 - expf(-8 * smooth(0, 1.0f, jumpT) * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
+            if (l > 1e-5f) { float a = atan2f(l, dot(rideF, body.F) + dot(rideU, body.U) + dot(rideR, body.R) - 1) * (1 - expf(-lerpf(8, 20, fast) * smooth(0, 1.0f, jumpT) * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
                 rideF = norm(Body::turned(rideF, e, ca, sa)); rideU = Body::turned(rideU, e, ca, sa); rideU = norm(rideU - rideF * dot(rideU, rideF)); }
             float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), nose = asinf(clampf(rideF.y, -1, 1));
-            down = lerpf(down, 0.12f, body.ease());      // in a track it looks along his body, only a little under his nose
-            rideDown = damp(rideDown, clampf(down, 0.05f, tmax(1.53f + nose, 0.05f)), 6, dt);      // with his nose far down it looks along him instead of under him
+            down = lerpf(down, lerpf(0.12f, 0, fast), body.ease());      // in a track it looks along his body, a little under his nose while he is slow, right along it at full speed
+            rideDown = damp(rideDown, clampf(down, 0.0f, tmax(1.53f + nose, 0.0f)), lerpf(6, 11, fast), dt);      // with his nose far down it looks along him instead of under him
             float c = cosf(rideDown), s = sinf(rideDown); vec3 f = rideF * c - rideU * s, u = rideF * s + rideU * c;
-            want = f * -3.2f + u * 0.95f; look = want + f * 20; camUp = u; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
+            fovT = lerpf(0.72f, 1.02f, fast); float back = lerpf(3.2f, 1.6f, fast), over = 0.95f, lo = 0.2f, hi = 1.6f;
+            for (int i = 0; i < 12; i++) { over = (lo + hi) * 0.5f; if (feetAt(over, back, rideDown, ty) < 0.93f) lo = over; else hi = over; }      // as high over him as puts his feet just inside the bottom of the picture
+            over = lerpf(0.95f, over, fast); want = f * -back + u * over; look = want + f * 20; camUp = u; }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
         if (ph != P_FREE) camUp = norm(camUp + (up + cR * 0.02f - camUp) * (1 - expf(-4 * dt)));      // swings upright under the canopy
         float k = 1 - expf(-9 * dt), ko = ph == P_FREE ? 1 - expf(-lerpf(9, 60, smooth(0.3f, 1.5f, jumpT)) * dt) : k; camOff = camOff + (want - camOff) * ko; lookOff = lookOff + (look - lookOff) * ko;
-        vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.12f : 0);
+        vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.06f : 0);
         if (sk > 0) sh = V(sinf(now * 61) * sk, sinf(now * 47 + 1) * sk, sinf(now * 53 + 2) * sk);
         // the air never lets the camera sit still, however well he flies: a small rattle that grows with his airspeed and comes in gusts
         float buf = ph == P_FREE ? smooth(12, 65, len(body.air)) * (0.7f + 0.3f * sinf(now * 1.9f) * sinf(now * 3.1f + 1)) : 0; auto rattle = [&](float f, float p) { return 0.6f * sinf(now * f + p) + 0.4f * sinf(now * f * 1.73f + p * 2); };

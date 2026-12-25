@@ -244,7 +244,10 @@ static void exitShots(Renderer& R, Game& G) {
     FrameDesc fd; const float dt = 1.0f / 60; G.botOn = true; char nm[32]; Input in; memset(&in, 0, sizeof in); G.buildLevel(NLEVELS - 1); G.lv = NLEVELS - 1; G.startJump(); G.phT = 1; for (int i = 0; i < 25; i++) { G.update(dt, in); G.render(fd, dt); } shot(R, G, fd, "x0_line_across");
     auto run = [&](bool spy, const char* pre) { G.startJump(); G.phT = 3; if (spy) { G.spyOn = G.spyMan = true; vec3 t = G.toes(); G.spyAt = t + V(0, 0.9f, 0) + G.world.out * 0.6f; G.spyC = G.spyAt + G.world.side * 4.4f + G.world.out * 1.6f + V(0, 0.6f, 0); }
         for (int i = 0, k = 0; i < 80; i++) { Input b = G.botInput(); b.steer = 0; b.track = false; G.update(dt, b); G.render(fd, dt); if (i % 8 == 4) { snprintf(nm, sizeof nm, "%s%c_push", pre, 'a' + k++); shot(R, G, fd, nm); } } LOG("  the bot's exit: %s, off by %.2f", G.exitName(), G.exMiss); };
-    run(false, "x1"); run(true, "x2");
+    run(false, "x1"); run(true, "x2"); G.spyOn = G.spyMan = false;
+    for (int j = 0; j < 3; j++) {   // the camera against speed: a flat track, a steep one, the box
+        G.startJump(); G.launch(0, 0); G.pos.y += 3000; G.phT = 1; const float when[4] = { 1.5f, 5, 9, 14 }; int k = 0; Input q; memset(&q, 0, sizeof q); while (k < 4) { q.track = j < 2; q.my = j == 1 && G.jumpT > 1 && G.jumpT < 3 ? -0.012f : 0; G.update(dt, q); G.render(fd, dt);
+            if (G.jumpT > when[k]) { snprintf(nm, sizeof nm, "w%d%c_speed", j, 'a' + k); k++; shot(R, G, fd, nm); LOG("  %s: %.0f km/h, lens %.2f, he is %.2f m off, his feet at %.2f, his nose at %.0f and the camera at %.0f degrees", nm, len(G.vel) * 3.6f, G.ty, len(G.camPos - G.pos), G.feetAt(dot(G.camPos - G.pos, G.cU), -dot(G.camPos - G.pos, G.cF), G.rideDown, G.ty), asinf(G.body.F.y) * 57.3f, asinf(G.cF.y) * 57.3f); } } }
     G.spyOn = G.spyMan = false; const float M[3][2] = { { 0, 0 }, { 0.9f, 0.3f }, { -0.3f, -0.9f } };
     for (int j = 0; j < 3; j++) { G.startJump(); G.phT = 1; for (int i = 0; i < 30; i++) { G.update(dt, in); G.render(fd, dt); } G.exX = G.tgX + M[j][0]; G.exY = G.tgY + M[j][1]; G.launch(M[j][0], M[j][1]); for (int i = 0; i <= 80; i++) { G.update(dt, in); G.render(fd, dt); if (i == 12 || i == 40 || i == 80) { snprintf(nm, sizeof nm, "x%d_after_%02d", 3 + j, i); shot(R, G, fd, nm); } } }
 }
