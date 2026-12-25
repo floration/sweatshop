@@ -6,21 +6,23 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Five modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Six modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
-low-res photos of people and places that do not exist; and Smileys, a wall of
-animated forum and messenger emoticons.
+low-res photos of people and places that do not exist; Smileys, a wall of
+animated forum and messenger emoticons; and Icons, a wall of old desktop icons
+that save as real .ico files.
 
 THE WALL
-  M                    web gifs, signatures, screensavers, digicam, smileys
+  M                    web gifs, signatures, screensavers, digicam, smileys, icons
   Space or ROLL 100    new wall
   Backspace / Ctrl+Z   back to the previous wall (keeps 12)
   Left click           open a gif's knobs
   Right click          keep a gif: it survives the next rolls
   Wheel, PgUp, PgDn    scroll
-  Z                    1x or 2x (smileys go up to 4x and start at 3x)
-  P                    page background: stars, black, white, gray, a rolled tile
+  Z                    1x or 2x (smileys and icons go up to 4x and start at 3x)
+  P                    page background: stars, black, white, gray, desktop teal, a
+                       rolled tile
 On the left: which styles and kinds are in the dice (right-click one for only
 that), your own words separated by commas, and the tech limits: select boxes for
 weight, colors, palette, dither and speed (click for the list, or scroll). In
@@ -153,6 +155,28 @@ SMILEYS
                 and lettering, and select boxes for size, ball, color, extras and
                 movement
 
+ICONS
+  Save                 writes three files to icons\: a real Windows .ico with 16, 32
+                       and 48 pixel versions, a .gif, and for moving icons an .ani
+                       that works as a mouse pointer. To use one: right-click a
+                       folder or shortcut, Properties, Change Icon.
+  13 kinds      one thing, with a helper, folders, documents, programs, transfers,
+                drives, machines, disks, messages, lettering, status, users. 114
+                layouts in all: a thing on a folder, in a window, inside a monitor,
+                flying over to another thing, crossed out, on a floppy and so on.
+  Things        161 drawn for this in eight groups (computers, paper, tools, sound
+                and film, signs, people, household, clip art), plus the 452 motifs
+                of the web gifs
+  12 systems    Windows 3.1, 95 and 98, the millennium look, 1984 black and white,
+                System 7, four grays, Workbench, handheld, CGA, DOS shell, and one
+                that is only red. Each has its own palette, outline and dither.
+  Knobs         28 paints, 5 sizes from 16 to 64, 19 things on top (shortcut arrow,
+                sharing hand, padlock, zipper, cobweb), selected, disabled and other
+                states, shadows, 9 movements, how full a status icon is
+  Names         every icon gets a made-up file name, like PIZZA~1.EXE or Uninstall
+                Teddy. "Names" on the left writes it under the icons. Your own words
+                go into names and lettering.
+
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
   Windows colors, grays, 1-bit, or the colors of an old home computer. LZW.
@@ -183,10 +207,13 @@ BUILD
   src\smiledata.h  every smiley part, mood and character, as short drawing strings;
                  smileroll.h has the dice, smiley.h draws, smilescenes.h has the
                  scenes, pairs, gangs and signs
+  src\icondata.h  every icon object, layout, overlay and system, as short drawing
+                 strings (explained at the top); iconroll.h has the dice and the
+                 names, icons.h draws and writes .ico and .ani
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
-  smilewall smilefiles) and puts pictures and a log in test_results\.
+  smilewall smilefiles icobj icomp icwall icfile) and puts pictures and a log in test_results\.
