@@ -205,5 +205,8 @@ ggtexture is a module: every build takes the newest files from ..\ggtexture\src 
 src\ggtex.cpp, so do not edit that copy. New themes and designs made there are in ggmap after its next build. If the newest version
 does not compile, the build says so and uses the last one that did. Without a ..\ggtexture folder the copy is used as it is.
 
+The grid lines (shaders\world.frag) follow "The Best Darn Grid Shader (Yet)" by Ben Golus:
+https://bgolus.medium.com/the-best-darn-grid-shader-yet-727f9278b9d8
+
 The feature list follows Anvil Level Design by Alex Hetherington, a Blender add-on, and the controls follow the Reflex Arena
 editor. All code here is our own.
