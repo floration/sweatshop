@@ -82,5 +82,8 @@ static void stairPieces(const Stair& s, std::vector<Brush>& out, std::vector<Sta
         double bot = s.o.under == SU_SOLID ? 0 : s.o.under == SU_SLAB ? std::max(0., top - p.r - s.o.thick) : std::max(0., top - s.o.thick); add({ at(x0, bot), at(x1, bot), at(x1, top), at(x0, top) }, w, 0, i);
     }
     if (p.tri) { double h = p.r * p.T, x = p.t * p.T; std::vector<V3> o = { at(0, 0), at(s.L, 0), at(s.L, h) }; if (p.rem > 1e-6) o.push_back(at(x, h)); add(o, w, 1, 0); }
-    if (p.bw > 0) for (int i = 0; i < 2; i++) { V3 a = i ? s.O + s.S * (s.W - p.bw) : s.O; add({ a, a + s.R * s.L, a + s.R * s.L + s.U * (s.H + s.o.rail), a + s.U * (p.first + s.o.rail) }, s.S * p.bw, 2, i); }
+    if (p.bw > 0) {   // the walls run parallel to the steps, the rail height counts from the line through their inner corners: one step height is flush with the front edges
+        double k = p.r / p.t, z0 = p.first - p.r + std::max(0., s.o.rail), x0 = z0 < 0 ? -z0 / k : 0, x1 = s.L - p.rem, z1 = z0 + k * x1;
+        if (z1 > 1e-6) for (int i = 0; i < 2; i++) { V3 a = i ? s.O + s.S * (s.W - p.bw) : s.O; std::vector<V3> o = { a + s.R * x0, a + s.R * s.L, a + s.R * s.L + s.U * z1 }; if (p.rem > 1e-6) o.push_back(a + s.R * x1 + s.U * z1); if (z0 > 1e-6) o.push_back(a + s.U * z0); add(o, s.S * p.bw, 2, i); }
+    }
 }
