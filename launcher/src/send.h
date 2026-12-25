@@ -1,0 +1,84 @@
+// Notes: saved on this PC first, then posted to Discord through a channel webhook, and retried if that fails.
+#pragma once
+#include "play.h"
+
+static bool isHook(const Str& u) {
+  for (const char* p : {"https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/", "https://ptb.discord.com/api/webhooks/", "https://canary.discord.com/api/webhooks/"})
+    if (startsWith(u, p) && u.size() < 400 && u.find_first_of(" \"\r\n") == Str::npos) return true;
+  const char* t = getenv("SWEATSHOP_TEST_HOOK"); return t && startsWith(u, t);     // the self-test's stand-in for Discord
+}
+// A game's own channel if there's a link for it, otherwise the one link that takes everything.
+static Str hookFor(const Str& folder, bool* own = nullptr) {
+  Str u = g_set.get("hook." + folder); if (own) *own = !u.empty();
+  return u.empty() ? g_set.get("hook.*") : u;
+}
+static Str whereTo(const Str& folder) { bool own; Str u = hookFor(folder, &own); return u.empty() ? "" : own ? "#" + folder : "Discord"; }
+static int importHooks(const Str& text) {
+  std::map<Str, Str> v; Settings::parse(text, v); int n = 0;
+  for (auto& k : v) if (isHook(k.second)) { { Lock l(g_set.m); g_set.v["hook." + k.first] = k.second; } n++; }
+  if (n) g_set.save();
+  return n;
+}
+
+struct NoteFile { Str name, data; };
+struct Note { WStr dir; Str folder, title, when, text; bool sent = false; };
+static std::mutex g_sendLock;
+
+static Str stamp() { SYSTEMTIME t; GetLocalTime(&t); char b[64]; snprintf(b, 64, "%04d-%02d-%02d %02d.%02d.%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); return b; }
+static WStr saveNote(const Str& folder, const Str& title, const Str& text, const std::vector<NoteFile>& files) {
+  Str when = stamp(); WStr d = homePath("notes/" + when + " " + folder); for (int i = 2; exists(d); i++) d = homePath("notes/" + when + " " + folder + " " + std::to_string(i));
+  bool ok = true; for (auto& f : files) ok &= writeFile(d + L"\\" + wide(f.name), f.data);
+  ok &= writeFile(d + L"\\note.txt", text);
+  return ok && writeFile(d + L"\\about.txt", "folder=" + folder + "\ntitle=" + title + "\nwhen=" + when + "\nsent=0\n") ? d : L"";
+}
+static std::vector<Note> listNotes() {
+  std::vector<Note> o; WIN32_FIND_DATAW f; WStr root = homePath("notes"); HANDLE h = FindFirstFileW((root + L"\\*").c_str(), &f);
+  if (h == INVALID_HANDLE_VALUE) return o;
+  do {
+    Note n; n.dir = root + L"\\" + f.cFileName; Str a; if (f.cFileName[0] == '.' || !readFile(n.dir + L"\\about.txt", a)) continue;
+    std::map<Str, Str> v; Settings::parse(a, v); n.folder = v["folder"]; n.title = v["title"]; n.when = v["when"]; n.sent = v["sent"] == "1";
+    readFile(n.dir + L"\\note.txt", n.text); o.push_back(n);
+  } while (FindNextFileW(h, &f));
+  FindClose(h);
+  std::sort(o.begin(), o.end(), [](const Note& a, const Note& b) { return a.when > b.when; });
+  return o;
+}
+
+static size_t utf8Len(const Str& s) { size_t n = 0; for (unsigned char c : s) n += c >= 0xF0 ? 2 : (c & 0xC0) != 0x80; return n; }
+// Returns "" when it went through.
+static Str postNote(const Note& n) {
+  Str url = hookFor(n.folder); if (url.empty()) return "No Discord link set up for #" + n.folder;
+  std::vector<NoteFile> files; size_t total = 0;
+  for (const char* f : {"screen.jpg", "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png"}) {
+    NoteFile x; x.name = f; if (readFile(n.dir + L"\\" + wide(f), x.data) && !x.data.empty() && total + x.data.size() < 7500000) { total += x.data.size(); files.push_back(x); }
+  }
+  Str text = n.text; if (utf8Len(text) > 1950) { files.push_back({"note.txt", text}); text = "**" + n.title + "**: long note, see note.txt"; }
+  Str who = g_set.get("name"); Str bound = "sweatshop" + std::to_string(GetTickCount64()) + "x" + std::to_string(rand());
+  Str js = "{\"content\":\"" + jsonEsc(text) + "\",\"username\":\"" + jsonEsc((who.empty() ? Str("someone") : who) + " (launcher)") + "\",\"allowed_mentions\":{\"parse\":[]}}";
+  Str b = "--" + bound + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n" + js + "\r\n";
+  for (size_t i = 0; i < files.size(); i++)
+    b += "--" + bound + "\r\nContent-Disposition: form-data; name=\"files[" + std::to_string(i) + "]\"; filename=\"" + files[i].name + "\"\r\nContent-Type: application/octet-stream\r\n\r\n" + files[i].data + "\r\n";
+  b += "--" + bound + "--\r\n";
+  for (int tries = 0;; tries++) {
+    Reply r = http("POST", url + (url.find('?') == Str::npos ? "?wait=true" : "&wait=true"), "Content-Type: multipart/form-data; boundary=" + bound + "\r\n", b);
+    if (r.ok()) return "";
+    if (r.status == 429 && tries < 3) { double s = atof(r.retryAfter.c_str()); Sleep((DWORD)(min(20.0, max(1.0, s)) * 1000)); continue; }
+    if (r.status == 404 || r.status == 401) return "That Discord link was deleted. Put a new one in Settings";
+    if (r.status == 413) return "The pictures are too big for Discord";
+    return r.error.empty() ? "Discord answered " + std::to_string(r.status) : r.error;
+  }
+}
+// Everything not sent yet goes out, oldest first. A note counts as sent only once Discord has said so.
+static void sendWaiting(bool quiet) {
+  push([quiet] {
+    Lock l(g_sendLock); auto notes = listNotes(); int ok = 0; Str err, last;
+    for (size_t i = notes.size(); i-- > 0;) {
+      Note& n = notes[i]; if (n.sent || hookFor(n.folder).empty()) continue;
+      Str e = postNote(n); if (!e.empty()) { err = e; continue; }
+      writeFile(n.dir + L"\\about.txt", "folder=" + n.folder + "\ntitle=" + n.title + "\nwhen=" + n.when + "\nsent=1\n"); ok++; last = whereTo(n.folder);
+    }
+    if (!err.empty() && !quiet) toast("Not sent, but the note is saved. " + err);
+    else if (ok) toast(ok == 1 ? "Sent to " + last : "Sent " + std::to_string(ok) + " notes");
+    refresh();
+  });
+}
