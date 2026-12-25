@@ -1,12 +1,10 @@
 // ui.h - a small immediate mode interface drawn into an RGBA picture (alpha 0 shows the 3D view), text in Determination at 12px
 #pragma once
-#include "base.h"
+#include "theme.h"
 
 static const u8 FONT_TTF[] = {
 #include "font_determination.inc"
 };
-static constexpr u32 rgb(u32 h, u32 a = 255) { return (h >> 16 & 255) | (h & 0xFF00) | (h & 255) << 16 | a << 24; }
-static const u32 U_FACE = rgb(0xC6C3BB), U_LITE = rgb(0xF2F0EA), U_SHADE = rgb(0x8B887F), U_EDGE = rgb(0x3B3A36), U_INK = rgb(0x161512), U_DIM = rgb(0x5E5B53), U_PAPER = rgb(0xFBFAF5), U_ON = rgb(0xE3D9B4), U_TITLE = rgb(0x37474D), U_WHITE = rgb(0xFFFFFF), U_SEL = rgb(0x9C3B2C);
 
 static std::string ttfFace(const u8* d, size_t N) {   // family name out of a font file
     auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; if (N < 12) return ""; std::wstring face; int best = 0; u32 nt = b16(4);
@@ -46,14 +44,14 @@ struct UI {
     void circle(double x, double y, double r, u32 c) { int n = std::max(12, (int)(r * 7)); for (int i = 0; i < n; i++) { double a = i * 6.2831853 / n; dot((int)floor(x + cos(a) * r + .5), (int)floor(y + sin(a) * r + .5), c); } }
     static int textW(const std::string& s) { int n = 0; for (char ch : s) { int c = (u8)ch - 32; if (c >= 0 && c < 95) n += g_pf.adv[c]; } return n > 0 ? n - 1 : 0; }
     int text(int x, int y, const std::string& s, u32 c = U_INK, int maxW = 9999) { int x0 = x; for (char ch : s) { int k = (u8)ch - 32; if (k < 0 || k >= 95) continue; if (x + g_pf.adv[k] - x0 > maxW + 1) break; for (int j = 0; j < 20; j++) if (u32 m = g_pf.rows[k][j]) for (int i = 0; i < 32; i++) if (m >> i & 1) dot(x + i, y + j - g_pf.top, c); x += g_pf.adv[k]; } return x; }   // y: top of the capitals
-    void label(int x, int y, const std::string& s, u32 c = U_WHITE) { rect(x - 3, y - 3, textW(s) + 6, 15, rgb(0x14171A, 215)); text(x, y, s, c); }
+    void label(int x, int y, const std::string& s, u32 c = U_WHITE) { rect(x - 3, y - 3, textW(s) + 6, 15, (U_LABEL & 0xFFFFFF) | 215u << 24); text(x, y, s, c); }
     int para(int x, int y, int maxW, const std::string& s, u32 c = U_INK) { std::string l, wd; auto put = [&]() { if (!l.empty()) { text(x, y, l, c); y += 14; } l.clear(); }; for (size_t i = 0; i <= s.size(); i++) { if (i == s.size() || s[i] == ' ' || s[i] == '\n') { if (!l.empty() && textW(l + " " + wd) > maxW) put(); l += (l.empty() ? "" : " ") + wd; wd.clear(); if (i < s.size() && s[i] == '\n') { if (l.empty()) y += 7; put(); } } else wd += s[i]; } put(); return y; }
     bool over(int x, int y, int rw, int rh) const { return !blocked && in.mx >= x && in.my >= y && in.mx < x + rw && in.my < y + rh && in.mx >= cx0 && in.my >= cy0 && in.mx < cx1 && in.my < cy1; }
     static int idOf(int x, int y) { return y * 8192 + x + 1; }
     bool hit(int x, int y, int rw, int rh) { if (!in.press || !over(x, y, rw, rh)) return false; active = idOf(x, y); return true; }
 
     bool button(int x, int y, int bw, int bh, const std::string& s, bool on = false, const char* t = nullptr, const char* key = nullptr) {
-        bool ho = over(x, y, bw, bh), dn = on || (active == idOf(x, y) && in.down); bevel(x, y, bw, bh, dn, on ? U_ON : ho && !active ? rgb(0xD4D1C9) : U_FACE); int o = dn ? 1 : 0; if (key) { text(x + 6 + o, y + (bh - 9) / 2 + o, s, U_INK, bw - 8); text(x + bw - 6 - textW(key) + o, y + (bh - 9) / 2 + o, key, U_DIM); } else text(x + std::max(2, (bw - textW(s)) / 2) + o, y + (bh - 9) / 2 + o, s, U_INK, bw - 3); if (ho && t) tip = t; return hit(x, y, bw, bh);
+        bool ho = over(x, y, bw, bh), dn = on || (active == idOf(x, y) && in.down); bevel(x, y, bw, bh, dn, on ? U_ON : ho && !active ? U_HOVER : U_FACE); int o = dn ? 1 : 0; const u32 ink = on ? U_ONINK : U_INK; if (key) { text(x + 6 + o, y + (bh - 9) / 2 + o, s, ink, bw - 8); text(x + bw - 6 - textW(key) + o, y + (bh - 9) / 2 + o, key, on ? U_ONDIM : U_DIM); } else text(x + std::max(2, (bw - textW(s)) / 2) + o, y + (bh - 9) / 2 + o, s, ink, bw - 3); if (ho && t) tip = t; return hit(x, y, bw, bh);
     }
     void header(int x, int y, int bw, const std::string& s) { rect(x, y, bw, 15, U_TITLE); text(x + 5, y + 3, s, U_WHITE, bw - 8); }
     bool toggle(int x, int y, int bw, const std::string& s, bool& v, const char* t = nullptr) { bool c = hit(x, y, bw, 15); if (c) v = !v; bevel(x, y + 1, 13, 13, true, U_PAPER); if (v) { line(x + 3, y + 7, x + 5, y + 9, U_INK, 2); line(x + 5, y + 9, x + 9, y + 4, U_INK, 2); } text(x + 18, y + 3, s, U_INK, bw - 18); if (t && over(x, y, bw, 15)) tip = t; return c; }
@@ -65,20 +63,20 @@ struct UI {
     int drop(int x, int y, int bw, int bh, const char* const* names, int n, int cur, const char* t = nullptr) { std::vector<std::string> v; for (int i = 0; i < n; i++) v.push_back(names[i]); return drop(x, y, bw, bh, v, cur, t); }
     void endDrop() {   // drawn last, on top of everything
         if (!dropId) return; blocked = false; noClip(); const int R = 15; int n = (int)dropItems.size(), rows = std::max(1, std::min(n, (h - 40) / R)), th = rows * R + 2, x = std::max(0, std::min(dropX, w - dropW)), y = dropY + th > h ? std::max(0, h - th) : dropY; dropTop = std::max(0, std::min(n - rows, dropTop - in.wheel * 3));
-        rect(x + 3, y + 3, dropW, th, rgb(0, 110)); rect(x, y, dropW, th, U_PAPER); frame(x, y, dropW, th, U_EDGE); for (int i = dropTop; i < std::min(n, dropTop + rows); i++) { int cy = y + 1 + (i - dropTop) * R; bool ho = over(x, cy, dropW, R); if (ho) rect(x + 1, cy, dropW - 2, R, U_TITLE); else if (i == dropCur) rect(x + 1, cy, dropW - 2, R, U_ON); text(x + 6, cy + 3, dropItems[i], ho ? U_WHITE : U_INK, dropW - 10); if (ho && in.press && dropAge > 0) { dropResId = dropId; dropRes = i; dropId = 0; active = -1; return; } }
-        if (rows < n) { int bh = th * rows / n; rect(x + dropW - 4, y + 1 + (th - 2 - bh) * dropTop / (n - rows), 3, bh, U_SHADE); } if ((in.press && dropAge > 0) || in.key(VK_ESCAPE)) { dropId = 0; active = -1; } dropAge++;
+        rect(x + 3, y + 3, dropW, th, rgb(0, 110)); rect(x, y, dropW, th, U_PAPER); frame(x, y, dropW, th, U_EDGE); for (int i = dropTop; i < std::min(n, dropTop + rows); i++) { int cy = y + 1 + (i - dropTop) * R; bool ho = over(x, cy, dropW, R); if (ho) rect(x + 1, cy, dropW - 2, R, U_TITLE); else if (i == dropCur) rect(x + 1, cy, dropW - 2, R, U_ON); text(x + 6, cy + 3, dropItems[i], ho ? U_WHITE : i == dropCur ? U_ONINK : U_INK, dropW - 10); if (ho && in.press && dropAge > 0) { dropResId = dropId; dropRes = i; dropId = 0; active = -1; return; } }
+        if (rows < n) { int bh = th * rows / n; rect(x + dropW - 4, y + 1 + (th - 2 - bh) * dropTop / (n - rows), 3, bh, U_GHOST); } if ((in.press && dropAge > 0) || in.key(VK_ESCAPE)) { dropId = 0; active = -1; } dropAge++;
     }
     // a text box. True when the text was changed and is final (Enter, Tab or a click elsewhere); live: true on every key
     bool edit(int x, int y, int bw, std::string& s, bool live = false, const char* ghost = nullptr) {
         int id = idOf(x, y); bool done = false; if (in.press && over(x, y, bw, 17)) { active = id; if (focus != id) { focus = id; buf = s; } } else if (in.press && focus == id) { focus = 0; if (buf != s) { s = buf; done = true; } }
         if (focus == id) { bool ch = false; for (char c : in.chars) { if (c == 8) { if (!buf.empty()) buf.pop_back(), ch = true; } else if (c == 22) { if (OpenClipboard(0)) { if (HANDLE hd = GetClipboardData(CF_TEXT)) if (const char* q = (const char*)GlobalLock(hd)) { for (; *q; q++) if (*q >= 32 && *q < 127) buf += *q; GlobalUnlock(hd); } CloseClipboard(); ch = true; } } else if (c >= 32 && c < 127 && c != '"') buf += c, ch = true; } if (live && ch) { s = buf; done = true; } if (in.key(VK_RETURN) || in.key(VK_TAB)) { focus = 0; if (buf != s) { s = buf; done = true; } } else if (in.key(VK_ESCAPE)) focus = 0; }
-        bevel(x, y, bw, 17, true, U_PAPER); const std::string& show = focus == id ? buf : s; size_t k = 0; if (focus == id) while (k < show.size() && textW(show.substr(k)) > bw - 12) k++; if (show.empty() && ghost && focus != id) text(x + 5, y + 4, ghost, U_SHADE, bw - 8); int e = text(x + 5, y + 4, show.substr(k), U_INK, bw - 8); if (focus == id) rect(e + 1, y + 3, 1, 11, U_INK); return done;
+        bevel(x, y, bw, 17, true, U_PAPER); const std::string& show = focus == id ? buf : s; size_t k = 0; if (focus == id) while (k < show.size() && textW(show.substr(k)) > bw - 12) k++; if (show.empty() && ghost && focus != id) text(x + 5, y + 4, ghost, U_GHOST, bw - 8); int e = text(x + 5, y + 4, show.substr(k), U_INK, bw - 8); if (focus == id) rect(e + 1, y + 3, 1, 11, U_INK); return done;
     }
     static std::string fmt(double v) { char b[40]; double r = floor(v * 1000 + .5) / 1000; snprintf(b, sizeof b, "%.3f", fabs(r) < 1e-9 ? 0. : r); std::string s = b; while (s.back() == '0') s.pop_back(); if (s.back() == '.') s.pop_back(); return s; }
     bool num(int x, int y, int bw, const char* name, double& v, double step, double lo = -1e9, double hi = 1e9, const char* t = nullptr) {   // type a number, or roll the wheel over it
         int lw = name[0] ? textW(name) + 6 : 0; text(x, y + 4, name, U_DIM); std::string s = fmt(v); bool ch = false; int bx = x + lw, w2 = bw - lw; if (over(x, y, bw, 17)) { if (t) tip = t; if (in.wheel && focus != idOf(bx, y)) { v = std::max(lo, std::min(hi, v + step * in.wheel)); ch = true; s = fmt(v); in.wheel = 0; } } if (edit(bx, y, w2, s)) { char* e; double q = strtod(s.c_str(), &e); if (e != s.c_str()) { v = std::max(lo, std::min(hi, q)); ch = true; } } return ch;
     }
     bool numI(int x, int y, int bw, const char* name, int& v, int lo, int hi, const char* t = nullptr) { double d = v; if (!num(x, y, bw, name, d, 1, lo, hi, t)) return false; v = (int)floor(d + .5); return true; }
-    void scrollbar(int x, int y, int bh, int total, int view, int& pos) { int mx = std::max(0, total - view); pos = std::max(0, std::min(mx, pos)); bevel(x, y, 11, bh, true, rgb(0xB4B1A8)); if (!mx) return; int th = std::max(16, bh * view / total), id = idOf(x, y); if (hit(x, y, 11, bh)) active = id; if (active == id && in.down) pos = std::max(0, std::min(mx, (in.my - y - th / 2) * mx / std::max(1, bh - th))); bevel(x, y + (bh - th) * pos / mx, 11, th, false); }
+    void scrollbar(int x, int y, int bh, int total, int view, int& pos) { int mx = std::max(0, total - view); pos = std::max(0, std::min(mx, pos)); bevel(x, y, 11, bh, true, U_TRACK); if (!mx) return; int th = std::max(16, bh * view / total), id = idOf(x, y); if (hit(x, y, 11, bh)) active = id; if (active == id && in.down) pos = std::max(0, std::min(mx, (in.my - y - th / 2) * mx / std::max(1, bh - th))); bevel(x, y + (bh - th) * pos / mx, 11, th, false); }
 };
 static UI ui;

@@ -34,6 +34,12 @@ Models            entities show the model the game gives them. For the ones with
 "Load again" reads everything once more after you changed files. ggmap changes nothing in there, only exported texture sets go there.
 
 
+THEMES
+------
+"Look" at the bottom of the Settings has the colors of the interface: Stone (the first look), Plum, Midnight, Coal, Moss, Lilac and
+Ice. Click one and it is there, ggmap remembers it. To make another one, add a row to THEMES in src\theme.h and build.
+
+
 SKIES
 -----
 "Pick a sky" on the left lists the skies of the picked game with a small picture of each. Click one and the map has it, the 3D view
