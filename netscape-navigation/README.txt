@@ -46,6 +46,8 @@ CONTROLS
   with a cheap or a good cable, or a flat screen that changes nothing. Quality: Auto
   starts high and goes down by itself when the graphics card is too slow. HDR is used
   when Windows has it switched on for the monitor, and then has a check box here.
+  Adjust... opens a slider for every property of the tube, the cable, the cabinet and
+  the room. The wheel moves a slider in small steps, a right-click makes it normal.
   The screen saver starts after one quiet minute. There are 36 kinds. Pick one in
   Display, press Test to see it at once, and move the mouse or press a key to end it.
 
@@ -53,6 +55,9 @@ CONTROLS
 FILES IT MAKES (next to the exe)
   netnav.sav       everything you kept. Delete it to get a new computer
   gifs\            pictures you saved
+  tv.txt           the settings of the television as text, with an explanation and
+                   the limits of each. Edit it while the game runs: it changes as
+                   soon as you save. Delete it before a start for a normal one
 
 
 BUILDING
@@ -62,11 +67,22 @@ BUILDING
   Self test: make an empty file obj\autotest and build. It reads 1500 pages, wins
   the games with a bot, and leaves pictures in test_results\. No window, no sound.
   With the word crt in that file it only tests the television, with scenes only its hard
-  cases (dark, bright, colorful, contrasty, fast, odd windows), with look only the icons.
+  cases (dark, bright, colorful, contrasty, fast, odd windows), with settings only its
+  sliders (every one at both ends), with look only the icons.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
-THE TELEVISION (src\crt.h, shaders\crt_*)
+THE TELEVISION (src\crt*.h, shaders\crt_*)
+  crt_params.h     every adjustable property in one table: name, normal value, limits,
+                   label. A new row is a field, a slider, a line in tv.txt and a test
+  crt_tube.h       the shape of the glass, for the mouse
+  crt_material.h   turns the properties into the numbers the shaders read
+  crt_targets.h    the pictures, the passes and what each pass reads
+  crt.h            one frame, in order
+  crt_window.h     the window with the sliders
+  The normal values are those of a well kept set of 1997, and the limits end where
+  glass, phosphor and electronics would no longer behave like that.
+
   The desktop goes through these passes, all in linear light, 16 bit float:
     signal     the cable: lines that start early or late, ringing, ghosts, noise
     phosphor   red, green and blue fade at their own speed; remembers the last frame
@@ -82,14 +98,15 @@ THE TELEVISION (src\crt.h, shaders\crt_*)
                own color times the light of the screen
     output     bloom and exposure, then SDR (sRGB) or HDR (scRGB, 1 = 80 nits)
   The eye, the room lamp and the things never move, so everything expensive about them
-  is worked out only once for each window size: bake (shape, plastic, scratches, dust,
+  is worked out only once for each window size, and again when a property marked BAKED
+  changes: bake (shape, plastic, scratches, dust,
   shadows, ambient occlusion, how much light of each lamp arrives) and bakeglass
   (Fresnel reflections, smears, tint). Light, lamps and spill run at most 80 times a
   second. Low quality has no bloom, wider scan lines and fewer light updates.
   The test log lists what each part costs in each quality and at three sizes.
-  Screen, glass and frame are separate and can be switched off (g_crtParts).
-  Every number is in crtMaterial(). The shape of the tube is in tubeAt(), once in
-  crt.h for the mouse and once in crt_common.glsl for the picture: change both.
+  Screen, glass and frame are separate; glass and frame have a switch of their own.
+  The shape of the tube is in tubeAt(), once in crt_tube.h for the mouse and once in
+  crt_common.glsl for the picture: change both.
   A scan line needs 2.4 dots of the window. On a 4K screen each of the 768 rows has
   its own line; on smaller ones two or three rows share one, so text stays readable.
 

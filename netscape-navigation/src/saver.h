@@ -47,6 +47,7 @@ static int stepper(int x, int y, int lw, int w, const str& label, const str& val
 static bool tick(int x, int y, const str& s, bool on, bool round_ = false) {   // a check box, or a round one where only one can be on
     const Box b = { x - 2, y - 2, 24 + textW(UI(), s), 18 }; if (round_) { for (int j = -6; j <= 6; j++) for (int i = -6; i <= 6; i++) { int q = i * i + j * j; if (q <= 40) dot1(x + 6 + i, y + 7 + j, q > 28 ? (i + j < 0 ? U_LO : U_HI) : q < 7 && on ? U_INK : U_PAPER); } } else { bevel(x, y, 13, 13, true, U_PAPER); if (on) for (int k = 0; k < 7; k++) fillB(x + 3 + k, y + (k < 3 ? 5 + k : 9 - k), 1, 3, U_INK); } ut(x + 20, y + 2, s); if (hot(b) && IN_.press) { sClick(); return true; } return false;
 }
+#include "crt_window.h"
 static void tube(int x, int y, int w, int h) {   // the monitor around a preview; x, y is the corner of its glass
     fillB(x + w / 2 - 34, y + h + 14, 68, 12, U_LO); bevel(x + w / 2 - 58, y + h + 24, 116, 10, false); bevel(x - 14, y - 14, w + 28, h + 32, false); bevel(x - 3, y - 3, w + 6, h + 6, true, 0); fillB(x + w - 8, y + h + 8, 6, 4, 0x40C050);
 }
@@ -65,6 +66,7 @@ struct DisplayWin : Win {
             tube(gx, gy, 256, 192); for (int y = 0; y < 192; y++) for (int x = 0; x < 256; x++) { static const u32 B[] = { 0xD8D8D8, 0xD8D030, 0x30C8D0, 0x38C040, 0xC840C0, 0xD03830, 0x3040C8, 0x181818 }; u32 q = y < 140 ? B[x / 32] : mixu(0, 0xFFFFFF, (x / 16) / 15.f); if (GS.crt) { float u = x / 128.f - 1, v = y / 96.f - 1; q = mixu(q, 0, sat((y & 1 ? .32f : 0) + .3f * (u * u + v * v) * .5f)); if (powf(fabsf(u), 9) + powf(fabsf(v), 9) > .93f) q = 0; } dot1(gx + x, gy + y, q); }
             const int tx = p.x + 124; if (tick(tx, p.y + 292, "Old and heavy (a real tube)", GS.crt != 0, true)) { GS.crt = 1; saveState(); } if (tick(tx, p.y + 398, "Flat, from the future", !GS.crt, true)) { GS.crt = 0; saveState(); }
             if (V.hdr.on || (V.wide && !GS.hdr)) if (tick(p.x + p.w - 86, p.y + 398, "HDR", GS.hdr != 0)) { GS.hdr = !GS.hdr; saveState(); }
+            if (GS.crt && button(p.x + p.w - 112, p.y + 288, 96, 24, "Adjust...")) { sClick(); showW<TubeWin>(); }
             if (GS.crt) { static const char* const M[] = { "Dots", "Stripes", "Slots" }; for (int i = 0; i < 3; i++) if (tick(tx + 24 + i * 80, p.y + 317, M[i], GS.mask == i, true)) { GS.mask = i; saveState(); } if (tick(tx + 24, p.y + 342, "The cheap cable that came with it", GS.cable != 0)) { GS.cable = !GS.cable; saveState(); }
                 static const char* const Q[] = { "Auto", "Low", "Medium", "High" }; ut(tx + 24, p.y + 369, "Quality"); for (int i = 0, x = tx + 78; i < 4; x += 32 + textW(UI(), Q[i]), i++) if (tick(x, p.y + 367, Q[i], GS.qual == i, true)) { GS.qual = i; saveState(); } }
         }

@@ -28,9 +28,14 @@ echo Compiling shaders
 for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
-rem These two run once per window size and call the same functions in many places. -O copies them into every one of those, 100 KB of it.
+rem These two run once per window size and call the same functions in many places. -O copies them into every one of those, 100 KB of it,
+rem so they get only the optimizations that make code smaller.
+for %%d in ("%GLSLC%") do set "SDKBIN=%%~dpd"
+set "SMALLER=--strip-debug --eliminate-dead-functions --eliminate-local-single-block --eliminate-local-single-store --ssa-rewrite --ccp --simplify-instructions --redundancy-elimination --eliminate-dead-code-aggressive --cfg-cleanup --compact-ids"
 for %%f in (shaders\crt_bake.frag shaders\crt_bakeglass.frag) do (
-  "%GLSLC%" --target-env=vulkan1.3 -O0 -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+  "%GLSLC%" --target-env=vulkan1.3 -O0 -o "obj\%%~nf.spv" "%%f" || goto shaderfail
+  "%SDKBIN%spirv-opt.exe" --target-env=vulkan1.3 %SMALLER% "obj\%%~nf.spv" -o "obj\%%~nf.small.spv" || goto shaderfail
+  powershell -NoProfile -Command "$b = [IO.File]::ReadAllBytes('obj\%%~nf.small.spv'); $w = for ($i = 0; $i -lt $b.Length; $i += 4) { [BitConverter]::ToUInt32($b, $i) }; [IO.File]::WriteAllText('src\spv\%%~nxf.inc', '{' + ($w -join ',') + '}')" || goto shaderfail
 )
 :compiler
 where cl >nul 2>nul && goto msvc

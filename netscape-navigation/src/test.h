@@ -69,19 +69,151 @@ static void sceneTests(const Px& desk, const Px& white, const Px& black) {
     // fast cuts between all of them: what is left of the bright one in the dark one, and what the room does meanwhile
     { tv(white, W, H, 60); str s; for (int i = 0; i < 8; i++) { auto o = tv(stars, W, H, 1); if (i == 0) { savePart("button", o, W, 1720, 830, 110, 75, 10); savePart("mug", o, W, 0, 960, 200, 120, 6); } if (i == 2) { const Rgb q = area(o, W, 860, 440, 200, 130); check(q.c[1] < 1.35 * std::max(q.c[0], q.c[2]), "the dark after a white picture is not green"); } if (i == 2) savePart("cut_3", o, W, 0, 0, W, H, 1); char b[40]; snprintf(b, sizeof b, " %.4f", area(o, W, 860, 440, 200, 130).l()); s += b; } LOGT("a cut from white to dark, the middle of the screen in the next pictures:%s", s.c_str()); double last = 0, step = 0; for (int i = 0; i < 90; i++) { auto o = tv(S[(i / 3) % S.size()].p, W, H, 1); const double a = area(o, W, 1790, 1010, 60, 50).l(); if (i > 6) step = std::max(step, fabs(a / last - 1)); last = a; } LOGT("20 cuts a second: the duck changes by at most %.1f%% from picture to picture", step * 100); check(step < .06, "the room stays calm"); }
 }
-static void television(HINSTANCE hi, bool scenes = false) {
+// Where on the desktop does the mouse think it is, when it points at a dot that lights up in the window?
+static void mouseTest(u32 W, u32 H, const str& where) {
+    const Px black((size_t)SW * SH, 0);
+    for (int k = 0; k < 5; k++) {
+        const int dx = k == 0 ? 512 : k & 1 ? 40 : 980, dy = k == 0 ? 384 : k < 3 ? 30 : 735;
+        Px dot = black;
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) dot[(size_t)(dy + y) * SW + dx + x] = 0xFFFFFF;
+        C.held = false; const auto on = tv(dot, W, H, 1);
+        C.held = false; const auto off = tv(black, W, H, 1);
+        double sx = 0, sy = 0, sum = 0;
+        for (u32 y = 0; y < H; y++) for (u32 x = 0; x < W; x++) {
+            const double l = lum(on[(size_t)y * W + x]) - lum(off[(size_t)y * W + x]);
+            if (l > .1) { sx += l * x; sy += l * y; sum += l; }
+        }
+        int x = (int)(sx / std::max(sum, 1e-9) + .5), y = (int)(sy / std::max(sum, 1e-9) + .5);
+        toPic((float)W, (float)H, x, y);
+        check(sum > 0 && abs(x - dx) <= 2 && abs(y - dy) <= 2, "the mouse is where it looks at " + where + ": " + num(x) + " " + num(y) + " and not " + num(dx) + " " + num(dy));
+    }
+}
+// Every setting of the television at both ends: it must do something, stay a picture, and bake only when it has to.
+// test_results\settings_1.png and _2.png show them in the order of the table, lowest and highest next to each other.
+static void settingsTest(const Px& desk, const Px& white) {
+    const u32 W = 1280, H = 960; const int TW = 240, TH = 180, COLS = 8, ROWS = 6;
+    const VkFormat oldFormat = V.fmt; const HdrInfo oldHdr = V.hdr;
+    V.hdr.on = true; V.hdr.white = 80; V.hdr.peak = 1000; vkrFormat(VK_FORMAT_R16G16B16A16_SFLOAT);
+    TV = TvParams();
+
+    // the same moment and the same chance every time, just after a white picture, so that only the setting can make a difference.
+    // The left side is black: that is where the last faint glow can be seen
+    std::vector<uint16_t> h;
+    Px after = desk;
+    for (int y = 0; y < SH; y++) for (int x = 0; x < 200; x++) after[(size_t)y * SW + x] = y < 12 && x & 16 ? 0xFFFFFF : 0;   // and stripes in the first lines, to see them bend
+    auto look = [&] {
+        g_crtNow = 200; C.held = false; C.rng = Rng(9797);
+        for (int i = 0; i < 7; i++) { g_crtNow += 1 / 60.; vkrShot(i < 3 ? white.data() : after.data(), W, H, &h); }
+        std::vector<float> o((size_t)W * H * 3);
+        for (size_t i = 0; i < (size_t)W * H; i++) for (int c = 0; c < 3; c++) o[i * 3 + c] = halfOf(h[i * 4 + c]);
+        return o;
+    };
+    std::vector<Px> sheet(2, Px((size_t)TW * COLS * TH * ROWS, 0));
+    auto paste = [&](const std::vector<float>& a, int n) {
+        Px& s = sheet[n / (COLS * ROWS)]; n %= COLS * ROWS;
+        const int f = W / TW;                              // 5.3 rounded down: the edges are cut off a little
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) {
+            u32 q = 0;
+            for (int c = 0; c < 3; c++) {
+                float v = 0;
+                for (int j = 0; j < f; j++) for (int i = 0; i < f; i++) v += a[((size_t)(y * f + j + 30) * W + x * f + i + 40) * 3 + c] / (f * f);
+                q = q << 8 | (u32)(255 * powf(sat(v), 1 / 2.2f) + .5f);
+            }
+            s[(size_t)(n / COLS * TH + y) * TW * COLS + n % COLS * TW + x] = q;
+        }
+    };
+    const auto normal = look();
+    check(look() == normal, "the same moment gives the same picture");
+    int n = 0; str line;
+    for (auto& p : TV_LIST) for (int end = 0; end < 2; end++, n++) {
+        const float v = end ? p.high : p.low;
+        if (C.bakedFor != tvBakeKey()) look();             // the setting before this one was baked: back to the normal pictures first
+        const long long bakes = C.bakes;
+        p.value() = v;
+        const auto a = look();
+        double diff = 0; bool fine = true;
+        for (size_t i = 0; i < a.size(); i++) { fine &= a[i] >= 0 && a[i] < 1e8f; diff += fabsf(a[i] - normal[i]) / a.size(); }
+        char b[96]; snprintf(b, sizeof b, "  %s %s %.5f", p.name, end ? "high" : "low", diff); line += b;
+        if (n % 6 == 5 || n == TV_COUNT * 2 - 1) { LOGT("changes:%s", line.c_str()); line.clear(); }
+        const bool same = v == p.normal;
+        check(fine, str("a real picture with ") + p.name + (end ? " high" : " low"));
+        check(same ? diff == 0 : diff > 1e-6, str(p.name) + " does something");
+        check((C.bakes > bakes) == (p.kind != LIVE && !(same && end == 0)) || same, str(p.name) + " bakes only when it has to");
+        paste(a, n);
+        p.value() = p.normal;
+    }
+    check(look() == normal, "everything back to normal is normal");
+    for (int all = 0; all < 2; all++) {                    // all of them at once
+        for (auto& p : TV_LIST) p.value() = p.kind == SWITCH ? 1 : all ? p.high : p.low;
+        bool fine = true;
+        for (float a : look()) fine &= a >= 0 && a < 1e8f;
+        check(fine, "a real picture with everything at its limit");
+    }
+    TV = TvParams(); V.hdr = oldHdr; vkrFormat(oldFormat); C.held = false;
+    for (int i = 0; i < 2; i++) writePng(i ? L"test_results\\settings_2.png" : L"test_results\\settings_1.png", sheet[i].data(), TW * COLS, TH * ROWS);
+
+    // three televisions somebody could make with it
+    { TV.yellowing = 1.6f; TV.scratches = 3; TV.dust = 1.2f; TV.dirt = .6f; TV.smears = 1.5f; TV.noise = .03f; TV.ghost = .06f; savePart("set_attic", tv(desk, 1920, 1080), 1920, 0, 0, 1920, 1080, 1);
+      TV = TvParams(); TV.lamp = 0; TV.window = .1f; TV.exposure = 1.2f; savePart("set_night", tv(desk, 1920, 1080), 1920, 0, 0, 1920, 1080, 1);
+      TV = TvParams(); TV.tube_radius = 25; TV.corner_radius = .015f; TV.glass_reflection = .2f; TV.yellowing = TV.dust = TV.scratches = TV.dirt = 0; TV.smears = 0; savePart("set_new", tv(desk, 1920, 1080), 1920, 0, 0, 1920, 1080, 1); TV = TvParams();
+      savePart("set_normal", tv(desk, 1920, 1080), 1920, 0, 0, 1920, 1080, 1); }
+    for (float r : { 4.f, 30.f }) { TV.tube_radius = r; mouseTest(1280, 960, "radius " + num((int)r)); }
+    TV = TvParams();
+
+    // tv.txt
+    TvParams a; int k = 0;
+    for (auto& p : TV_LIST) if (++k % 3) p.value(a) = p.kind == SWITCH ? 0 : strtof(tvNumber(p, p.low + (p.high - p.low) * .37f).c_str(), nullptr);
+    const TvParams b = tvRead(tvWrite(a)), d = tvRead(tvWrite(TvParams())), normals;
+    check(!memcmp(&a, &b, sizeof a), "tv.txt brings every setting back");
+    check(!memcmp(&d, &normals, sizeof d), "a fresh tv.txt is normal");
+    const TvParams odd = tvRead("noise = 0,02\r\n ghost=99 (what)\nlamp = -3\nbloom = nan\nwobble = much\nturbo = 1\n# yoke = 0.02\nshow_glass = 0");
+    check(fabsf(odd.noise - .02f) < 1e-6f && odd.ghost == .10f && odd.lamp == 0 && odd.bloom == 0 && odd.wobble == normals.wobble && odd.yoke == normals.yoke && odd.show_glass == 0, "tv.txt with mistakes in it");
+    const std::wstring path = L"test_results\\tv.txt";
+    DeleteFileW(path.c_str());
+    tvOpen(path); check(g_tvFile.stamp.dwLowDateTime != 0, "tv.txt is made at the first start");
+    Sleep(30); { const str s = "lamp = 0.5\n"; writeFile(path, std::vector<u8>(s.begin(), s.end())); }
+    tvWatch(1e9); check(TV.lamp == .5f, "a change of tv.txt is seen at once");
+    TV = TvParams(); tvSave(); g_tvFile.path.clear();
+}
+// The window with the sliders, used with the mouse
+static void tubeWindowTest() {
+    for (auto& w : WINS) w->dead = true;
+    frames(2);
+    TubeWin* t = showW<TubeWin>(); t->x = 200; t->y = 120; frames(2);
+    auto mouse = [](int x, int y, bool down) { IN_.press = down && !IN_.down; IN_.down = down; IN_.mx = x; IN_.my = y; frames(1); };
+    const int x0 = t->x + 4 + TubeWin::LIST + 20 + 178, y0 = t->y + 24 + 10 + 14;
+    for (int g = 0; g < TG_N; g++) {
+        mouse(t->x + 40, t->y + 24 + 8 + 4 + g * 20 + 10, true); mouse(t->x + 40, t->y + 46 + g * 20, false);
+        check(t->group == g, str("the page ") + TV_GROUPS[g]);
+        int rows = 0; for (auto& p : TV_LIST) rows += p.group == g;
+        check(rows > 0 && 10 + rows * TubeWin::ROW <= t->h - 28 - 58, str("everything fits on the page ") + TV_GROUPS[g]);
+        for (auto& p : TV_LIST) {
+            check(textW(UIB(), p.label) < 174, str("the label fits: ") + p.label);
+            check(textW(UI(), p.what) + 8 < t->w - 36, str("the explanation fits: ") + p.name);
+        }
+        mouse(x0 - 60, y0, false); shot(("tube_" + num(g)).c_str());
+    }
+    t->group = TG_CABLE; mouse(x0 + 5, y0, false);
+    mouse(x0 + 60, y0, true); mouse(x0 + 400, y0 + 200, true); check(TV.noise == .040f, "a slider goes to its end and no further");
+    mouse(x0 + 80, y0, true); mouse(x0 + 80, y0, false); check(TV.noise > .015f && TV.noise < .025f, "a slider follows the mouse");
+    mouse(x0 - 60, y0, false); IN_.rpress = true; frames(1); check(TV.noise == TvParams().noise, "a right click makes it normal");
+    TV.ghost = .1f; TV.lamp = 0; t->reset(TG_CABLE); check(TV.ghost == TvParams().ghost && TV.lamp == 0, "one page back to normal");
+    t->reset(-1); check(TV.lamp == 1, "everything back to normal");
+    t->dead = true; frames(2);
+}
+static void television(HINSTANCE hi, bool scenes = false, bool settings = false) {
     WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = hi; wc.lpszClassName = L"netnav_test"; RegisterClassW(&wc); HWND hw = CreateWindowW(L"netnav_test", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1280, 960, 0, 0, hi, 0); { const double a = nowMs(); vkrInit(hi, hw); LOGT("the graphics card is ready after %.0f ms", nowMs() - a); }
     for (int f = 0; f < 2; f++) { g_crt = !f; double wait = 0, show = 0, worst = 0, gpu = 0; int n = 0; for (int i = 0; i < 120; i++) { double a = nowMs(); if (!vkrReady()) continue; double b = nowMs(); vkrFrame(g_scr.data()); double c = nowMs(); vkQueueWaitIdle(V.q); gpu += nowMs() - c; n++; wait += b - a; show += c - b; worst = std::max(worst, c - b); Sleep(3); } vkDeviceWaitIdle(V.dev); n = std::max(1, n); LOGT("showing a picture (%s): mode %s, %.2f ms after painting, worst %.2f ms; the graphics card needs %.2f ms; %.2f ms of waiting before the mouse is read (%d pictures)", f ? "flat" : "television", V.mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : V.mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate" : "fifo", show / n, worst, gpu / n, wait / n, n); }
     // somebody drags the edge of the window, switches the television off and on, and lets go
     { int shown = 0; for (int i = 0; i < 40; i++) { g_crt = i % 13 != 5; SetWindowPos(hw, 0, 0, 0, 500 + i * 23, 900 - i * 13, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); V.dirty = true; for (int k = 0; k < 2; k++) if (vkrReady()) { vkrFrame(g_scr.data()); shown++; } } vkDeviceWaitIdle(V.dev); const long long b = C.bakes; g_crt = true; for (int i = 0; i < 40; i++) { if (vkrReady()) vkrFrame(g_scr.data()); Sleep(10); } vkDeviceWaitIdle(V.dev); LOGT("dragging the window: %d pictures, and %d good ones of the cabinet afterwards", shown, (int)(C.bakes - b)); check(shown >= 60 && C.baked == std::max(2, C.q), "the window can be dragged"); }
     g_crtQual = 3; g_crtNow = 100; const Px desk = g_scr; const Px white((size_t)SW * SH, 0xFFFFFF), black((size_t)SW * SH, 0);
+    auto usual = [] { g_crt = true; g_crtMask = 1; g_crtCable = true; g_crtQual = 3; };   // the desktop sets these from what is chosen in Display
+    usual(); settingsTest(desk, white); tubeWindowTest(); usual(); g_crtNow = 300; if (settings) { g_crtNow = -1; return; }
     sceneTests(desk, white, black); if (scenes) { g_crtNow = -1; return; }
     // flat is the untouched picture
     { g_crt = false; auto o = vkrShot(desk.data(), SW, SH); check(o == desk, "the flat monitor changes nothing"); g_crt = true; }
     static const struct { u32 w, h; const char* n; } S[] = { { 1280, 960, "crt" }, { 1920, 1080, "crt_1080" }, { 3840, 2160, "crt_4k" }, { 800, 600, "crt_small" }, { 2560, 1080, "crt_wide" } };
-    for (auto& s : S) { auto o = tv(desk, s.w, s.h); savePart(s.n, o, s.w, 0, 0, s.w, s.h, 1);
-        // the mouse: a white dot on the desktop must light up where toPic() says it is
-        for (int k = 0; k < 5; k++) { const int dx = k == 0 ? 512 : k & 1 ? 40 : 980, dy = k == 0 ? 384 : k < 3 ? 30 : 735; Px d = black; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) d[(size_t)(dy + y) * SW + dx + x] = 0xFFFFFF; C.held = false; auto q = tv(d, s.w, s.h, 1); C.held = false; auto q0 = tv(black, s.w, s.h, 1); double sx = 0, sy = 0, sw = 0; for (u32 y = 0; y < s.h; y++) for (u32 x = 0; x < s.w; x++) { double l = lum(q[(size_t)y * s.w + x]) - lum(q0[(size_t)y * s.w + x]); if (l > .1) { sx += l * x; sy += l * y; sw += l; } } int x = (int)(sx / std::max(sw, 1e-9) + .5), y = (int)(sy / std::max(sw, 1e-9) + .5); toPic((float)s.w, (float)s.h, x, y); check(sw > 0 && abs(x - dx) <= 2 && abs(y - dy) <= 2, str("the mouse is where it looks at ") + s.n + ": " + num(x) + " " + num(y) + " and not " + num(dx) + " " + num(dy)); } }
+    for (auto& s : S) { auto o = tv(desk, s.w, s.h); savePart(s.n, o, s.w, 0, 0, s.w, s.h, 1); mouseTest(s.w, s.h, s.n); }
     // the three parts stand on their own
     { const char* const N[] = { "part_screen", "part_glass", "part_frame" }; for (int i = 0; i < 3; i++) { g_crtParts = 1 << i; auto o = tv(desk, 1920, 1080, 2); savePart(N[i], o, 1920, 0, 0, 1920, 1080, 1); } g_crtParts = CRT_ALL; }
     { auto o = tv(desk, 1920, 1080); savePart("crt_zoom", o, 1920, 420, 40, 320, 200, 4); savePart("crt_corner", o, 1920, 240, 860, 320, 220, 4); const int was = g_crtMask; for (int k = 0; k < 3; k++) { g_crtMask = k; auto a = tv(desk, 1920, 1080); savePart(("mask_" + num(k)).c_str(), a, 1920, 440, 60, 240, 150, 5); a = tv(desk, 3840, 2160); savePart(("mask_4k_" + num(k)).c_str(), a, 3840, 1000, 130, 240, 150, 5); } g_crtMask = was; }
@@ -101,9 +233,9 @@ static void television(HINSTANCE hi, bool scenes = false) {
 }
 static int runTest(HINSTANCE hi) {
     CreateDirectoryA("test_results", 0); g_log = fopen("test_results\\test.log", "w"); if (!g_log) return 1; g_test = true; double t0 = nowMs();
-    bool look = false, tube_ = false, scenes = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; tube_ = scenes || strstr(b, "crt"); }
+    bool look = false, tube_ = false, scenes = false, settings = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; tube_ = scenes || settings || strstr(b, "crt"); }
     if (tube_) {   // "crt" in obj\autotest: only the television
-        while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); g_online = true; browse("www.hamster2000.com"); IN_.mx = 600; IN_.my = 500; frames(60); if (Nav* n = findW<Nav>()) { n->x = 120; n->y = 20; n->w = 720; n->h = 560; } showW<DisplayWin>()->tab = 2; WINS.back()->x = 470; WINS.back()->y = 210; frames(3); POOL.wait(); shot("tv_desk"); television(hi, scenes); POOL.stop(); LOGT("%s, only the television, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
+        while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); g_online = true; browse("www.hamster2000.com"); IN_.mx = 600; IN_.my = 500; frames(60); if (Nav* n = findW<Nav>()) { n->x = 120; n->y = 20; n->w = 720; n->h = 560; } showW<DisplayWin>()->tab = 2; WINS.back()->x = 470; WINS.back()->y = 210; frames(3); POOL.wait(); shot("tv_desk"); television(hi, scenes, settings); POOL.stop(); LOGT("%s, only the television, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
     }
     if (look) {   // "look" in obj\autotest: only the icons and the windows, in a few seconds
         while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); iconSheets(); shot("desk"); bnQuiet(); auto shut = [] { for (auto& w : WINS) w->dead = true; frames(2); };

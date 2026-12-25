@@ -1,4 +1,4 @@
-// What every pass of the television shares: the materials (struct CrtMat in src/crt.h, same order), the pictures it may
+// What every pass of the television shares: the materials (struct CrtMat in src/crt_material.h, same order), the pictures it may
 // read, and the shape of the tube. Lengths are in half screen heights: the picture is 2 tall, the middle is 0, 0, y goes down,
 // z comes toward the viewer and is 0 where the glass is closest.
 layout(set = 0, binding = 0, std140) uniform Mat {
@@ -16,9 +16,13 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 power;   // brightness of the supply now, depth of the hum bar, where the bar is; warm-up 0..1
     vec4 cab;     // half size of the cabinet, radius of its corners, 1 when there is room for loudspeakers
     vec4 seed;    // four random numbers, new every frame
-    vec4 lamp;    // how much of the new light goes into the light picture, and into the four lamps; 1 when the lamps are known; brightness of the lamp in the room
+    vec4 lamp;    // how much of the new light goes into the light picture, and into the four lamps; 1 when the lamps are known; strength of the light of the screen on its surroundings
     vec4 show;    // exposure, bloom, white of an HDR monitor in units of 80 nits (0 = an ordinary monitor), its brightest value
     vec4 qual;    // quality 1..3, samples across one dot of the baked pictures, half width of the window, 1 = without the glass
+    vec4 look;    // darker corners, shadow of the damper wires, how much a white picture pulls the supply down; reflection of the glass (1 = no coating)
+    vec4 plastic; // yellowing, roughness, scratches, part of the surface with a speck of dust on it
+    vec4 wear;    // dirt in the corners, how much the bezel mirrors, smears on the glass
+    vec4 room;    // brightness of the lamp, of the window, and of the light that bounces around
 } m;
 layout(set = 0, binding = 1) uniform sampler2D texA;
 layout(set = 0, binding = 2) uniform sampler2D texB;
@@ -34,7 +38,7 @@ vec2 fromMiddle(vec2 frag) { return (frag - m.win.zw - m.pic.xy * 0.5) / (m.pic.
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-// From a place in the window to a place on the picture, -1..1. tubeAt() in src/crt.h does the same for the mouse: change both.
+// From a place in the window to a place on the picture, -1..1. tubeAt() in src/crt_tube.h does the same for the mouse: change both.
 // The eye looks at a sphere from the distance tube.y; the glass touches the window in the middle. The picture is painted at
 // even angles from the middle of that sphere, so it gets narrower toward the edges and its sides bulge. The yoke adds its own error.
 vec3 onGlass(vec2 p) {                                    // where the line of sight meets the sphere, seen from its middle, length 1
