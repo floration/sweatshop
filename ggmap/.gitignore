@@ -1,0 +1,8 @@
+ggmap.exe
+obj/
+test_results/
+anvil_ref/
+ggmap.cfg
+autosave.ggm
+textures/
+prefabs/

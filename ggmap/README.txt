@@ -1,0 +1,97 @@
+GGMAP
+=====
+A level editor for Quake style games. You build with solid brushes on a grid, looking around in 3D the way the Reflex Arena
+editor does it, and save for the game you want. Windows, Vulkan, no installation: start ggmap_prebuilt.exe.
+
+
+GETTING AROUND
+--------------
+Tab               look around with the mouse / free the mouse for the panels
+W A S D           fly, Space and C go up and down
+Wheel             flying speed while looking, zoom otherwise
+Right button      hold to look around while the mouse is free
+Middle button     pan the flat views
+Numpad 7 1 3      top, front and right view, with Ctrl the opposite side. Numpad 5 goes back to 3D
+F                 go to the selection
+0                 walk around in the map, 0 again to go on editing
+F1                all keys
+
+
+BRUSHES
+-------
+Click             select. Ctrl adds or removes. Dragging from an empty spot draws a rubber band
+Drag              move at the same height. Alt moves up and down
+White line        point near an edge of a selected brush: the white line shows which side a drag will resize
+Shift             holds on to the selection, also when you point past it
+V                 vertices: drag the dots, Alt up and down. The small dots move whole edges
+G                 clone, a step closer to you and a step up
+Backspace         delete
+Z, X              undo, redo
+R                 turn 90 degrees. Arrows, PgUp and PgDn nudge by one grid step
+J                 hide the selection, or show everything when nothing is selected
+L                 select everything that touches. Shift+L: everything with the same texture
+[ ]               grid size. Ctrl+G snapping, Alt+G grid on faces, Shift+X moves the cursor and the floor grid
+I                 edge lengths
+Ctrl+C X V A      copy, cut, paste at the cursor, select all
+
+
+DRAWING AND CUTTING
+-------------------
+B N P K           box, cylinder, prism, stairs. Drag or click the floor plan, move for the height, click
+Shift+B N P       the same shapes cut out of the brushes they touch (or only out of the selected ones)
+Hold Shift        while drawing the floor plan: a turned box, first the side, then the width
+Q                 clip along a line. R picks what stays, E does it
+E or Enter        the next obvious step. It is shown in the bottom line:
+                    after a box: turns it into a room
+                    after a cut that goes past the brush: lines it with walls, a corridor
+                    two selected faces: a bridge between them
+                    brushes that fit together: one brush
+                    after placing two prefabs: another one, the same step further
+In the flat views cuts go all the way through.
+
+
+TEXTURES
+--------
+M                 current texture on the selection. Shift+M: only on the side under the pointer
+2                 select faces. Drag a selected face to push or pull it
+Alt+click         paints the last picked face onto this one. The texture runs on around corners
+Alt+right click   picks texture and mapping
+Shift+Alt+click   stretches it to fit. Ctrl+Alt+click copies the mapping but not the texture
+T                 lays an edge of the texture along an edge of the face. Arrows pick the texture edge, F and Shift+F
+                  fit it, R resets the scale
+Shift+T           a frame to drag, scale and turn the texture. Ctrl snaps to pixels, Shift keeps the proportions
+H                 hotspots: every face takes the piece of a trim sheet that fits it best. Shift+H fixes a face
+
+Textures tab: add a folder (PNG, JPG, BMP, TGA, WAL, VTF, WAD), or drop it on the window. Right click makes a favorite.
+A textures folder next to the exe is read at the start. The Hotspots button opens the editor that cuts a texture into pieces.
+
+
+SAVING
+------
+Pick the family in the top bar, and the game next to it:
+  Quake 1 / Quake 2 / GoldSrc    classic .map
+  Valve 220                      .map with texture axes, keeps every mapping
+  Quake 3 / Warsow               .map, classic lines or brushDef
+  Doom 3 / Quake 4               .map with brushDef3
+  Half-Life 2 / Source VMF       .vmf
+Save writes that file and a .ggm next to it. The .ggm keeps groups, hotspots and hidden brushes, so open that one to go on
+working. All of the formats can be opened too, and opening one and saving as another converts it. The first time ggmap saves
+over a map it did not make, it keeps the old one as .bak. Every two minutes unsaved work goes to autosave.ggm.
+
+Each game has a small entity list built in. Load the .fgd or .def of your game or mod for the full one.
+Clip, sky, trigger, water and the other tool textures get the usual name of the picked game. Liquid and sky names differ from
+game to game, so check those.
+
+What it does not do: vertex colors, several UV layers, open meshes (a brush is always closed and convex), curve editing.
+Quake 3 patches in a map you open are written back untouched but not shown. Source displacements become flat brushes. Textures
+inside .pak, .pk3 or .vpk files have to be unpacked first.
+
+
+BUILDING
+--------
+Run build.bat. It needs the Visual Studio Build Tools (C++), or g++. With the Vulkan SDK installed the shaders are compiled
+again, otherwise the ones in src\spv are used. Make a file obj\autotest to run the self test after the build; pictures and a
+log go to test_results.
+
+The feature list follows Anvil Level Design by Alex Hetherington, a Blender add-on, and the controls follow the Reflex Arena
+editor. All code here is our own.
