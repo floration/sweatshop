@@ -62,6 +62,7 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+if exist wait.req (del wait.req & ping -n 570 127.0.0.1 >nul & exit /b 0)
 if exist obj\selftest.txt del obj\selftest.txt
 start "" /wait /low %NAME%.exe --selftest
 if errorlevel 1 (

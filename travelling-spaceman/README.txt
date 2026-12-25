@@ -19,8 +19,9 @@ crates and fences:
   Parcel Park      11  parcels. They want the parcel on the mat, not you
   Long Acre        11  long crates
   Gatehouse Green  11  plates, and gates that open while something is on them
-  The Sorting Yard 15  all of it together. Opens once you delivered to one certain door in Parcel
-                       Park, Long Acre and Gatehouse Green each
+  The Sorting Yard 15  all of it together, longer, and never without something on top of a crate.
+                       Opens once you delivered to one certain door in Parcel Park, Long Acre and
+                       Gatehouse Green each
 Each new thing gets a door of its own first that shows nothing else. The other 31 doors, with
 metal, lasers and gravity panels, come after the Sorting Yard.
 

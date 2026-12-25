@@ -325,7 +325,9 @@ They cling to every side of a rock, so a river can run right round it. Lava also
    - Parcel Park (11): parcels, never with a fence, because you can come here before you have seen one
    - Long Acre (11): long crates, some with fences
    - Gatehouse Green (11): plates and gates. Gates are fences that open, because without metal and light there was nothing else to switch
-   - The Sorting Yard (15): all of it. Opens after one certain door in each of the three streets before, so nothing in it is new
+   - The Sorting Yard (15): all of it. Opens after one certain door in each of the three streets before, so nothing in it is new.
+     usbTypeF: "crate on a crate should exist in the sorting yard more; maybe not more puzzles but longer and more creative puzzles". So every
+     level there is impossible without stacking (a crate that only fills a ditch doesn't count) or without carrying something on a crate
    - A lost parcel: the step is taken back, like when he gets lost himself. "This side up" isn't in yet
 3. [?] **The rest of Home Street** - the 31 older doors with metal, light and gravity panels. They now come after the Sorting Yard.
 4. [?] **First planets**, in any order - The Hollow, Dustfall, The Comet.

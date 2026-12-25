@@ -15,7 +15,7 @@ static inline int turnDir(int v, int u, int d) { return v == u ? d : v == opp(u)
 enum Tile : u8 { T_EMPTY, T_ROCK, T_METAL, T_GLASS, T_BRIDGE, T_DOOR, T_GRAV, T_ANTI, T_EMIT, T_RECV, T_HOUSE };   // T_HOUSE: where a customer's house stands. In the way of everything, holds nothing
 enum Kind : u8 { I_CRATE, I_MIRROR, I_SPLIT, I_PARCEL };   // I_PARCEL: a crate like any other, only that the customer is waiting for it and not for him
 static inline bool leans(int k) { return k == I_MIRROR || k == I_SPLIT; }   // has a plate inside that turns with it
-enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256, OFF_RIDE = 512, OFF_FENCE = 1024 /* no fences at all */, OFF_LONG = 2048, OFF_CRATE = 4096 /* long, or plain crates can't be pushed */ };
+enum Off { OFF_PUSH = 1, OFF_IWRAP = 2, OFF_PWRAP = 4, OFF_JUMP = 8, OFF_MIRROR = 16, OFF_POWER = 32, OFF_GLIDE = 64, OFF_SPLIT = 128, OFF_GRAV = 256, OFF_RIDE = 512, OFF_FENCE = 1024 /* no fences at all */, OFF_LONG = 2048, OFF_CRATE = 4096 /* long, or plain crates can't be pushed */, OFF_STACK = 8192 /* nothing can be pushed on to a tower, see piled() */ };
 
 // PAD: free cells around the rock on every side. Enough to stack all cargo end to end out there and walk round the tip of it.
 static const int PAD = 5, MAXD = 12 + 2 * PAD, MAXC = MAXD * MAXD * MAXD, MAXI = 8, NCH = 3;
@@ -164,12 +164,15 @@ struct Sim {
         for (int r = 0; r < s.n; r++) if (r != i && go[r]) { s.it[r] = to[r]; if (tr) tr->ride.push_back({ r, rel[r] }); }
     }
 
+    // Does it stand on other cargo that sticks out of the ground? One that only fills a ditch, with rock on two sides or more, doesn't count
+    bool piled(int i) const { const Item& m = s.it[i]; if (m.c == GONE) return false; const int c[2] = { m.c, L->far_(m) }; for (int q : c) { const int f = q < 0 ? -1 : L->nb(q, opp(m.u)), k = f < 0 ? -1 : itemAt(f); if (k < 0 || k == i) continue; int walls = 0; for (int d = 0; d < 6; d++) if ((d >> 1) != (m.u >> 1)) { const int w = L->nb(f, d); walls += w >= 0 && solid(w); } if (walls < 2) return true; } return false; }
+
     // One key press. d is a direction of the island; straight up means pushing off the floor.
     bool step(int d, Trace* me = 0, Trace* cargo = 0) {
         lost = false; const State was = s; if (me) { me->p.clear(); me->gone = false; } if (d == opp(s.u)) return false; if (d == s.u &&((off & OFF_JUMP) || heavy(L->nb(s.c, opp(s.u))))) return false;
         if (s.c == L->start.c && s.u == L->start.u && d == L->start.d && L->doors.empty()) return false;   // that is where the carpet you came on lies
         const int q = L->nb(s.c, d), i = q < 0 || shut(s.c, d) ? -1 : itemAt(q); if (cargo) { cargo->item = -1; cargo->p.clear(); cargo->ride.clear(); }
-        if (i >= 0) { const Item a = s.it[i]; if ((off & OFF_PUSH) || ((off & OFF_LONG) && a.l) || ((off & OFF_CRATE) && !a.l && a.k == I_CRATE)) return false; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } if (a.k == I_PARCEL && s.it[i].c == GONE) { s = was; lost = true; return false; } if (!(off & OFF_RIDE)) carry(i, a, d, cargo); }
+        if (i >= 0) { const Item a = s.it[i]; if ((off & OFF_PUSH) || ((off & OFF_LONG) && a.l) || ((off & OFF_CRATE) && !a.l && a.k == I_CRATE)) return false; if (!travel(i, d, cargo)) { if (cargo) cargo->item = -1; return false; } if (a.k == I_PARCEL && s.it[i].c == GONE) { s = was; lost = true; return false; } if (!(off & OFF_RIDE)) carry(i, a, d, cargo); if ((off & OFF_STACK) && piled(i)) { s = was; return false; } }
         if (!travel(-1, d, me)) { if (lost) { s = was; return false; } if (me) me->p.clear(); if (i < 0) return false; }
         power(); return true;
     }
