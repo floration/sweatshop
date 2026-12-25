@@ -20,7 +20,12 @@ def gob(m, y, z, w, lip, n=0, back=.16, gape=.11, r=.05, up=False, deep=False): 
     Zt(P, [r * .7 + h * .4, r + h, r + h * 1.1, r + h, r * .7 + h * .4], lip, .04)
     if deep: Zb((0, y - b * .3, z - .02), (w * .74, h * 1.05, .3), '#1c080e', .02, op='cut', skin=0, wet=.3)      # on a big belly the tubes below would leave shells
     else: [Zt([(x * .92, yy, zz + dz) for x, yy, zz in P], [h * .4, h, h * 1.1, h, h * .4], '#2a0c12', .02, op='cut', skin=0, wet=.4) for dz in (.05, -.07)]
-    if n: Zteeth([(x * .8, yy - h * (.9 if not up else -.9), zz - .015) for x, yy, zz in P], n, .055 + h * .5, way=-1 if up else 1, r=.034, seed=n)
+    if n:                                              # every tooth is rooted in the lip where it stands, or it comes out through the chin
+        W.tag = (0, 'teeth', 8); q = random.Random(n); m_ = np.array(W.M); u = -1 if up else 1
+        for t in np.linspace(-.72, .72, n):
+            i = t * 2 + 2; yy, zz = np.interp(i, range(5), [p[1] for p in P]), np.interp(i, range(5), [p[2] for p in P]); hl = np.interp(i, range(5), [h * .4, h, h * 1.1, h, h * .4]); e = np.array((t * w, yy - u * hl * .85, zz - .02)); l = min(.05 + h * .45, hl * 1.6) * q.uniform(.75, 1.1)
+            Zt([e - (0, u * .008, 0), e + (q.uniform(-.015, .015), u * l, 0)], [.026, .006], '#e6d9ae', .01, skin=0, wet=.4); W.teeth.append(m_[:3, :3] @ (e - (0, u * .02, 0)) + m_[:3, 3])
+        W.tag = None
     if m.open > .5: Zb((0, y - h * .8, z - .06), (w * .45, h * .45, .1), '#a8404a', .02, skin=0, wet=.6)
 def coin(p, r, col=GOLD, rot=(0, 0, 0), mid=None): Zb(p, (r, r, r * .4), col, .015, rot, skin=.2, wet=.45); Zr((p[0], p[1], p[2] + r * .3), r * .72, r * .16, col, .012, rot, skin=.1, wet=.5); mid and Zb((p[0], p[1], p[2] + r * .38), r * .36, mid, .01, skin=0, wet=.7)
 

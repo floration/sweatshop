@@ -110,6 +110,11 @@ BUILDING
   blender -b -P tools/crowd_text.py turns that into src/crowd.h. New ones go at the end, saved games count on the order.
   Hands come from tools/hands.py: twenty poses (point, pinch, grip, thumb, claw ...) that can hold things. Run it on its
   own for a sheet of all of them (obj/raw/hands.png). Give every being its own gesture.
+  Quality check, needed before tools/pack.py will pack anything:
+    blender -b -P tools/check.py              fingers all there, thumb on the right side, held things held, nothing clipping or floating
+    blender -b -P tools/check.py -- look      every hand cut out large (obj/check_hands_N.png), to look at
+    blender -b -P tools/check.py -- broken    tests the check with hands that are wrong on purpose
+  It measures hands, what they hold and loose pieces. Other clipping has to be caught by looking at the whole figure.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
   src/game.h    the rules

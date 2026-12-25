@@ -26,7 +26,7 @@ def ZE(rx=0, ry=0, rz=0): return Rot(ry, 'Y') @ Rot(rx, 'X') @ Rot(rz, 'Z')
 def lin(h): return [(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))]
 
 class W: pass
-W = W(); W.step = .024 if DRAFT else .0145; W.lo = np.array([-1.5, -.2, -1.05]); W.hi = np.array([1.5, 3.02, 1.25]); W.D = W.C = None; W.M = Matrix.Identity(4); W.boil = 0.0
+W = W(); W.step = .024 if DRAFT else .0145; W.lo = np.array([-1.5, -.2, -1.05]); W.hi = np.array([1.5, 3.02, 1.25]); W.D = W.C = None; W.M = Matrix.Identity(4); W.boil = 0.0; W.tag = None; W.hands = []; W.teeth = []      # tag and hands: what check.py looks at
 
 _a = np.random.default_rng(5); _f = np.fft.fftfreq(64) * 64; _q = np.sqrt(_f[:, None, None] ** 2 + _f[None, :, None] ** 2 + _f[None, None] ** 2); ZN = []
 for _i in range(3): _s = np.real(np.fft.ifftn(np.fft.fftn(_a.standard_normal((64, 64, 64))) * np.where(_q < 2, 0, 1 / np.maximum(_q, 1) ** 1.6))); ZN.append((_s / _s.std()).astype(np.float32))

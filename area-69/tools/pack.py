@@ -5,6 +5,9 @@ import os, sys, struct, zlib; sys.path.insert(0, os.path.dirname(os.path.abspath
 from clay import *
 from cast import WHO, MOODS
 from places import PLACE
+from check import passed
+if not passed() and 'unchecked' not in WANT:
+    print('NOT PACKED: the sculptures have changed since their last clean check. Run tools/check.py, then look at tools/check.py -- look'); sys.exit(1)
 
 QUALITY = 66      # with 60 beings this keeps area69_prebuilt.exe just under 8 MB
 AS = os.path.join(ROOT, 'assets'); os.makedirs(AS, exist_ok=True); OUT = []
