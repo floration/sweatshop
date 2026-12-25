@@ -121,6 +121,8 @@ const L = {
   },
 };
 
+export { id, n2, tx, grad, rect, glint, glow, outline, rnd, CHROME };
+
 export default function (shot, root) {
   const css = Object.entries(FONTS).map(([n, d]) => `@font-face{font-family:${n};src:url("${pathToFileURL(join(root, '../../fonts/ttf', d, n + '-Bold.ttf')).href}")}`).join('');
   const W = 4 * CW + 40, H = 4 * CH + 30; let b = '';
