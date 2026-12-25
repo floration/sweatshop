@@ -29,7 +29,9 @@ THE EXIT
   does it. As he crouches and pushes a line shoots across the circle, and as he leaps out another one drops through it. Each
   passes once and takes half of the jump, about half a second. Click each one as it crosses the green; the first sets how he
   pushes off, the second how he lies in the air. One you don't stop runs through to the far side, and that is ugly. The
-  target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: on heading, +200. In
+  target starts near the middle, somewhere else each time, and never sits still: a line counts by where the target is when
+  you click it. If the first one was off, he is wobbling, and the target shakes harder for the second.
+  On the green is a PERFECT exit: on heading, +200. In
   the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
   right or left of the target he turns and rolls that way, above it he tips over backwards, below it he goes over his
   head, and the farther off, the weaker the push and the longer it takes him to get it under control. The wall is right
