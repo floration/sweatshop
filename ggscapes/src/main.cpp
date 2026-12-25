@@ -8,6 +8,7 @@
 #endif
 #include "cubemap.h"
 #include "links.h"
+#include "tracks.h"
 #include "ui.h"
 #include <future>
 #include <shellapi.h>
@@ -186,6 +187,14 @@ struct App {
     float boardX = 0, boardY = 0, boardZ = 1, boardW = 800, boardH = 300, dragX = 0, dragY = 0;
     GraphP sketchOf;
     std::vector<vec3> ranges;
+    int wires = tracks::CURVED;      // how they run on the board
+    bool waysRough = false;          // a node was dragged past them since
+    std::vector<tracks::Path> ways, square; // by node and place it goes into, unless they are curved. square: before their corners were cut
+    std::vector<float> waysFor;      // what they were worked out for
+    void setWires(int i);
+    void loadWires();
+    void wiresMenu(float mx, float my);
+    void layWires(const Graph& g);
     Lift clip;
     Pop pop;
     static const int SKETCH_Y = 14960, ACROSS = 18, CARDS = 88 * ACROSS; // 88 rows of 18 pictures, then the nodes' own
@@ -2838,6 +2847,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));
     if (has("nodes")) nodeTest(has("scenes"), has("rules"));
+    if (has("tracks")) trackTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);
@@ -2974,6 +2984,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.r.init(g_wnd, hi, validate);
     ShowWindow(g_wnd, SW_SHOW);
     A.scan();
+    A.loadWires();
     A.w.start(tmax(1, tmin(3, (int)std::thread::hardware_concurrency() / 4)));
     double last = now_(), fpsT = last;
     int frames = 0;

@@ -259,6 +259,123 @@ static void nodeScenes() {
         A.show(firstScene());
     }
 }
+// ---- the wires of the board, at right angles and like a subway map: on every ready-made board
+static void trackTest() {
+    int wires = 0, astray = 0, crooked = 0, behind = 0, onTop = 0, cutBehind = 0, bends = 0, most = 0;
+    double slow = 0;
+    for (int w = 0; w < GENS[2].nPresets; w++) {
+        const Graph& g = *worlds::graphOf(2, w);
+        most = tmax(most, (int)g.n.size());
+        const double t0 = now_();
+        const std::vector<tracks::Path> p = waysOf(g, tracks::MANHATTAN);
+        slow = tmax(slow, (now_() - t0) * 1000);
+        const std::vector<tracks::Path> q = waysOf(g, tracks::SUBWAY);
+        const tracks::Router r = routerFor(g);
+        std::vector<tracks::Seg> laid;
+        int hid = 0, over = 0;
+        for (int i = 0; i < (int)g.n.size(); i++)
+            for (int s = 0; s < NODES[g.n[i].type].nIn; s++) {
+                const int a = g.n[i].in[s];
+                if (a < 0) continue;
+                wires++;
+                for (const tracks::Path* t : { &p[i * NI + s], &q[i * NI + s] }) {
+                    const bool sub = t != &p[i * NI + s];
+                    if (t->size() < 2 || fabsf((*t)[0].x - g.n[a].x - NW) + fabsf((*t)[0].y - g.n[a].y - OUT_Y) + fabsf(t->back().x - g.n[i].x) + fabsf(t->back().y - g.n[i].y - dotY(g.n[i].type, s)) > .05f) {
+                        astray++;
+                        continue;
+                    }
+                    bool hit = false;
+                    for (size_t e = 0; e + 1 < t->size(); e++) {
+                        const tracks::Pt u = (*t)[e], v = (*t)[e + 1];
+                        const float dx = fabsf(v.x - u.x), dy = fabsf(v.y - u.y);
+                        crooked += !(dx < .03f || dy < .03f || (sub && fabsf(dx - dy) < .05f));
+                        for (const tracks::Box& b : r.boxes) hit = hit || tracks::cuts(u, v, b, -.5f);
+                    }
+                    (sub ? cutBehind : behind) += hit;
+                    hid += hit && !sub;
+                    if (!sub) bends += (int)t->size() - 2;
+                }
+                tracks::Router one;
+                one.lay(p[i * NI + s], a);
+                for (const tracks::Seg& e : one.laid) {
+                    bool on = false;
+                    for (const tracks::Seg& f : laid)
+                        if (f.net != a && f.level == e.level) on = on || (e.level ? fabsf(e.a.y - f.a.y) < 1 && tmin(e.b.x, f.b.x) - tmax(e.a.x, f.a.x) > 2 : fabsf(e.a.x - f.a.x) < 1 && tmin(e.b.y, f.b.y) - tmax(e.a.y, f.a.y) > 2);
+                    over += on;
+                }
+                laid.insert(laid.end(), one.laid.begin(), one.laid.end());
+            }
+        onTop += over;
+        if (hid || over) LOG("  %s: %d nodes, %d wires behind one, %d pieces on top of another wire", GENS[2].presets[w], (int)g.n.size(), hid, over);
+    }
+    CHECK(!astray && !crooked, "%d wires on %d boards end at their dots (%d do not) and run straight, up or at 45 degrees (%d pieces do not), %.1f bends each", wires, GENS[2].nPresets, astray, crooked, bends / (float)tmax(1, wires));
+    CHECK(behind * 50 <= wires && cutBehind * 50 <= wires, "they go round the nodes: %d go behind one, %d with their corners cut", behind, cutBehind);
+    CHECK(onTop * 25 <= wires, "wires out of different nodes keep apart: %d pieces lie on another", onTop);
+    CHECK(slow < 60, "the largest board has %d nodes, the slowest takes %.1f ms", most, slow);
+    { // the other way round, side by side, and straight on
+        for (int k = 0; k < 4; k++) {
+            Graph g;
+            g.n = { newNode(N_NOISE, 0, 0), newNode(N_WARP, k == 0 ? -300.0f : k == 1 ? 0.0f : k == 2 ? NW + 6 : NW + 60, k == 1 ? 200.0f : k == 3 ? OUT_Y - dotY(N_WARP, 0) : 0.0f) };
+            g.n[1].in[0] = 0;
+            const tracks::Path p = waysOf(g, tracks::SUBWAY)[NI];
+            bool clear = p.size() > 1;
+            const tracks::Router r = routerFor(g);
+            for (size_t e = 0; e + 1 < p.size(); e++)
+                for (const tracks::Box& b : r.boxes) clear = clear && !tracks::cuts(p[e], p[e + 1], b, -.5f);
+            static const char* const HOW[4] = { "to one further left", "to one below it", "to one that nearly touches it", "straight on" };
+            CHECK(clear && (k < 3 || p.size() == 2), "%s: %d points, round both of them", HOW[k], (int)p.size());
+        }
+    }
+    int big = 0;
+    { // one node dragged across the largest board
+        for (int w = 0; w < GENS[2].nPresets; w++)
+            if (worlds::graphOf(2, w)->n.size() > worlds::graphOf(2, big)->n.size()) big = w;
+        Graph g = *worlds::graphOf(2, big);
+        std::vector<tracks::Path> sq, was = waysOf(g, tracks::SUBWAY, &sq);
+        int mine = 0, moved = 0, loose = 0;
+        double worst = 0;
+        const int me = g.find(N_WORLD);
+        for (int k = 0; k < 12; k++) {
+            g.n[me].x -= 40, g.n[me].y += 17;
+            const std::vector<tracks::Path> before = sq;
+            const double t0 = now_();
+            const std::vector<tracks::Path> p = waysOf(g, tracks::SUBWAY, &sq, true);
+            worst = tmax(worst, (now_() - t0) * 1000);
+            for (int i = 0; i < (int)g.n.size(); i++)
+                for (int s = 0; s < NODES[g.n[i].type].nIn; s++) {
+                    const int a = g.n[i].in[s];
+                    if (a < 0) continue;
+                    const tracks::Path &q = p[i * NI + s], &q0 = before[i * NI + s], &q1 = sq[i * NI + s];
+                    loose += q.size() < 2 || fabsf(q[0].x - g.n[a].x - NW) + fabsf(q.back().y - g.n[i].y - dotY(g.n[i].type, s)) > .05f;
+                    if (i == me || a == me) mine++;
+                    else moved += q0.size() != q1.size() || memcmp(q0.data(), q1.data(), q0.size() * sizeof(tracks::Pt)) != 0;
+                }
+        }
+        CHECK(mine && !moved && !loose && worst < 16, "dragging a node: its own %d wires follow, %d others move, %d come loose, %.1f ms at worst", mine / 12, moved, loose, worst);
+    }
+    for (int w = 0; w < GENS[2].nPresets; w++)
+        if (worlds::graphOf(2, w)->n.size() > worlds::graphOf(2, big)->n.size()) big = w;
+    A.size(1600, 900, 1);
+    A.nodes = A.panels = true;
+    A.boardPart = .8f;
+    for (int i = 0; i < 3; i++) {
+        A.show(deepScene(i == 0 ? "a city as nodes" : i == 1 ? "round and round" : GENS[2].presets[big]));
+        A.node = i == 0 ? 3 : -1;
+        settle();
+        for (int st = 0; st < tracks::STYLES; st++) {
+            A.setWires(st);
+            A.fitNext = true;
+            A.noteT = 0;
+            const std::string file = "tracks_" + std::to_string(i) + "_" + tracks::NAMES[st];
+            shot(file.c_str(), true);
+            shot(file.c_str(), true);
+        }
+    }
+    A.setWires(tracks::CURVED);
+    A.boardPart = .52f;
+    A.nodes = false;
+    A.node = -1;
+}
 static void nodeTest(bool scenes, bool rules) {
     if (rules || !scenes) nodeRules();
     if (scenes || !rules) nodeScenes();

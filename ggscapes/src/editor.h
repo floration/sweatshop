@@ -826,7 +826,83 @@ static std::string whatName(const std::string& w) {
 }
 
 // ---- the board of nodes
-static const float NW = 152, NH = 90;
+static const float NW = 152, NH = 90, OUT_Y = 54;
+static float dotY(int type, int slot) { return NODES[type].nIn > 3 ? 27 + slot * 14.0f : 33 + slot * 20.0f; } // from the top of the node
+static tracks::Router routerFor(const Graph& g) {
+    tracks::Router r;
+    for (const Node& q : g.n) r.boxes.push_back({ q.x, q.y, q.x + NW, q.y + NH });
+    r.prepare();
+    return r;
+}
+// The way of every wire: node * NI + the place it goes into. square: as they were, with their corners. keep: those that still fit stay
+static std::vector<tracks::Path> waysOf(const Graph& g, int style, std::vector<tracks::Path>* square = 0, bool keep = false) {
+    std::vector<tracks::Path> o(g.n.size() * NI);
+    keep = keep && square && square->size() == o.size();
+    std::vector<std::pair<float, int>> all;
+    for (int i = 0; i < (int)g.n.size(); i++)
+        for (int s = 0; s < NODES[g.n[i].type].nIn; s++)
+            if (g.n[i].in[s] >= 0) {
+                const Node &a = g.n[g.n[i].in[s]], &b = g.n[i];
+                all.push_back(std::make_pair(fabsf(b.x - a.x - NW) + fabsf(b.y + dotY(b.type, s) - a.y - OUT_Y), i * NI + s));
+            }
+    std::sort(all.begin(), all.end()); // the short ones go straight there, the long ones find their way round them
+    tracks::Router r = routerFor(g);
+    for (int fresh = keep ? 0 : 1; fresh < 2; fresh++)
+        for (auto& w : all) {
+            const int i = w.second / NI, s = w.second % NI, a = g.n[i].in[s];
+            const tracks::Pt from = { g.n[a].x + NW, g.n[a].y + OUT_Y }, to = { g.n[i].x, g.n[i].y + dotY(g.n[i].type, s) };
+            tracks::Path& p = o[w.second];
+            if (!fresh) {
+                const tracks::Path& q = (*square)[w.second];
+                if (q.size() < 2 || fabsf(q[0].x - from.x) + fabsf(q[0].y - from.y) + fabsf(q.back().x - to.x) + fabsf(q.back().y - to.y) > .05f) continue;
+                p = q;
+            } else if (p.empty()) p = r.route(from, to, a, a, i);
+            else continue;
+            r.lay(p, a);
+        }
+    if (square) *square = o;
+    if (style == tracks::SUBWAY)
+        for (tracks::Path& p : o)
+            if (p.size() > 2) p = r.cut(p);
+    return o;
+}
+void App::layWires(const Graph& g) {
+    if (wires == tracks::CURVED) return;
+    std::vector<float> now = { (float)wires };
+    for (const Node& q : g.n) {
+        now.push_back(q.x), now.push_back(q.y), now.push_back((float)q.type);
+        for (int a : q.in) now.push_back((float)a);
+    }
+    const bool held = ui.active == "node" && ui.in.down; // while a node is dragged only its own wires move, the others wait until it is let go
+    if (now == waysFor && (held || !waysRough)) return;
+    ways = waysOf(g, wires, &square, held);
+    waysRough = held;
+    waysFor.swap(now);
+}
+void App::setWires(int i) { // it stays like that the next time
+    wires = i;
+    if (g_test) return;
+    if (FILE* f1 = open_(g_dir + "ggscapes.cfg", "w")) {
+        fprintf(f1, "wires=%s\n", tracks::NAMES[i]);
+        fclose(f1);
+    }
+}
+void App::loadWires() {
+    FILE* f1 = open_(g_dir + "ggscapes.cfg", "r");
+    if (!f1) return;
+    char ln[80];
+    while (fgets(ln, sizeof ln, f1))
+        for (int i = 0; i < tracks::STYLES; i++)
+            if (!strncmp(ln, "wires=", 6) && !strncmp(ln + 6, tracks::NAMES[i], strlen(tracks::NAMES[i]))) wires = i;
+    fclose(f1);
+}
+void App::wiresMenu(float mx, float my) {
+    PopCol c;
+    c.name = "how the wires run";
+    for (int i = 0; i < tracks::STYLES; i++) c.items.push_back(std::make_pair(std::string(tracks::NAMES[i]), i));
+    openPop(mx, my, { c }, [this](int i) { setWires(i); });
+    pop.wide = 170;
+}
 void App::sketches() {
     Job j;
     if (w.take(j, 2)) {
@@ -1056,13 +1132,17 @@ void App::wireMenu(float mx, float my, int to, int slot) {
     const float gx = (mx - boardPX) / (boardZ * k) + boardX, gy = (my - boardPY) / (boardZ * k) + boardY;
     PopCol c;
     c.name = "this wire";
-    c.items = { { "Put a node in between", 0 }, { "Take it out", 1 } };
+    c.items = { { "Put a node in between", 0 }, { "Take it out", 1 }, { "Curved, Manhattan, Subway...", 2 } };
     openPop(mx, my, { c }, [=](int a) {
+        if (a == 2) {
+            wiresMenu(mx, my);
+            return;
+        }
         if (!s.graph || to >= (int)s.graph->n.size()) return;
         if (a) editGraph([&](Graph& g) { g.n[to].in[slot] = -1; });
         else if (s.graph->n[to].in[slot] >= 0) addNodeMenu(mx, my, gx - NW * .5f, gy - NH * .5f, s.graph->n[to].in[slot], to, slot);
     });
-    pop.wide = 170;
+    pop.wide = 200;
 }
 
 // ---- a node on the land: what it gives, as a color
@@ -1447,8 +1527,9 @@ void App::board(float x, float y, float w1, float h1) {
     float grid = 40 * (boardZ < .6f ? 2 : 1);
     for (float a = floorf(GX(x) / grid) * grid; SX(a) < x + w1; a += grid) ui.rect(SX(a), y, K, h1, RULE, .45f);
     for (float a = floorf(GY(y) / grid) * grid; SY(a) < y + h1; a += grid) ui.rect(x, SY(a), w1, K, RULE, .45f);
-    auto inY = [&](const Node& q, int i) { return SY(q.y) + (NODES[q.type].nIn > 3 ? 27 + i * 14 : 33 + i * 20) * z; };
-    auto outY = [&](const Node& q) { return SY(q.y) + 54 * z; };
+    auto inY = [&](const Node& q, int i) { return SY(q.y) + dotY(q.type, i) * z; };
+    auto outY = [&](const Node& q) { return SY(q.y) + OUT_Y * z; };
+    layWires(g);
     auto along = [&](float x0, float y0, float x1, float y1, auto f1) { // piece by piece down a wire
         float px = x0, py = y0, d = tmax(30 * z, fabsf(x1 - x0) * .5f);
         for (int i = 1; i <= 18; i++) {
@@ -1461,16 +1542,36 @@ void App::board(float x, float y, float w1, float h1) {
     auto wire = [&](float x0, float y0, float x1, float y1, Col c, float t) {
         along(x0, y0, x1, y1, [&](float a, float b, float e, float f1) { ui.line(a, b, e, f1, t, c); });
     };
+    auto onDot = [&](tracks::Pt p) { return tracks::Pt{ floorf(SX(p.x)) + .5f, floorf(SY(p.y)) + .5f }; };
+    auto track = [&](const tracks::Path& p, Col c, float t) { // straight pieces, each as much longer as its corners need to be filled
+        for (size_t i = 0; i + 1 < p.size(); i++) {
+            tracks::Pt a = onDot(p[i]), b = onDot(p[i + 1]);
+            const float ex = b.x - a.x, ey = b.y - a.y, l = sqrtf(ex * ex + ey * ey);
+            if (l < .5f) continue;
+            const float dx = ex / l, dy = ey / l;
+            auto more = [&](size_t u, size_t v) { // half the thickness times the tangent of half the turn
+                const float fx = p[v].x - p[u].x, fy = p[v].y - p[u].y, m = tmax(sqrtf(fx * fx + fy * fy), 1e-4f), cs = clampf((fx * dx + fy * dy) / m, -.5f, 1);
+                return t * .5f * sqrtf((1 - cs) / (1 + cs));
+            };
+            const float m0 = i ? more(i - 1, i) : 0, m1 = i + 2 < p.size() ? more(i + 1, i + 2) : 0;
+            ui.line(a.x - dx * m0, a.y - dy * m0, b.x + dx * m1, b.y + dy * m1, t, c);
+        }
+    };
     auto nearest = [&](float px, float py, float far_, int& to, int& slot, auto may) { // the wire that comes closest to a place
         to = slot = -1;
         for (int i = 0; i < count; i++)
             for (int q = 0; q < NODES[g.n[i].type].nIn; q++) {
                 const int a = g.n[i].in[q];
                 if (a < 0 || !may(a, i, q)) continue;
-                along(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), [&](float x0, float y0, float x1, float y1) {
+                auto look = [&](float x0, float y0, float x1, float y1) {
                     const float ex = x1 - x0, ey = y1 - y0, t = clampf(((px - x0) * ex + (py - y0) * ey) / tmax(ex * ex + ey * ey, 1e-6f), 0, 1), qx = x0 + ex * t - px, qy = y0 + ey * t - py, l = sqrtf(qx * qx + qy * qy);
                     if (l < far_) far_ = l, to = i, slot = q;
-                });
+                };
+                if (wires == tracks::CURVED) along(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), look);
+                else {
+                    const tracks::Path& p = ways[i * NI + q];
+                    for (size_t e = 0; e + 1 < p.size(); e++) look(SX(p[e].x), SY(p[e].y), SX(p[e + 1].x), SY(p[e + 1].y));
+                }
             }
     };
     // what is under the mouse, topmost first
@@ -1624,13 +1725,19 @@ void App::board(float x, float y, float w1, float h1) {
             }
         }
     }
+    for (int pass = 0; pass < 2; pass++) // the bright ones over the others
     for (int i = 0; i < count; i++)
         for (int q = 0; q < NODES[g.n[i].type].nIn; q++) {
             int a = g.n[i].in[q];
             if (a < 0) continue;
             const bool here = (onTo == i && onSlot == q) || (dropTo == i && dropSlot == q), bright = here || inGroup(i) || inGroup(a);
             const bool round_ = comesBack(g.n[i].type, q); // the way back of a circle
-            wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), bright ? MARK : round_ ? hex(0x4B4A8C) : SOFT, (here ? 4 : bright || round_ ? 2.4f : 1.7f) * K);
+            if (bright != (pass == 1)) continue;
+            if (wires != tracks::CURVED) {
+                const bool sub = wires == tracks::SUBWAY; // every line has the color of where it starts
+                const int fam = NODES[g.n[a].type].fam;
+                track(ways[i * NI + q], bright ? MARK : round_ ? hex(0x4B4A8C) : sub && fam != F_OUT ? FAM[fam] : SOFT, (here ? 4.4f : sub ? 3 : bright || round_ ? 2.4f : 1.7f) * K);
+            } else wire(SX(g.n[a].x + NW), outY(g.n[a]), SX(g.n[i].x), inY(g.n[i], q), bright ? MARK : round_ ? hex(0x4B4A8C) : SOFT, (here ? 4 : bright || round_ ? 2.4f : 1.7f) * K);
         }
     for (int i = 0; i < count; i++) {
         const Node& q = g.n[i];
@@ -1674,7 +1781,13 @@ void App::board(float x, float y, float w1, float h1) {
     }
     if (wiring) {
         const bool snug = aimTo >= 0 && can[aimTo];
-        if (wireFrom >= 0) wire(SX(g.n[hand].x + NW), outY(g.n[hand]), snug ? SX(g.n[aimTo].x) : mx, snug ? inY(g.n[aimTo], aimSlot) : my, MARK, 2.4f * K);
+        if (wires != tracks::CURVED) {
+            const tracks::Router r1 = routerFor(g);
+            const tracks::Pt m = { GX(mx), GY(my) }, from = wireFrom >= 0 ? tracks::Pt{ g.n[hand].x + NW, g.n[hand].y + OUT_Y } : snug ? tracks::Pt{ g.n[aimTo].x + NW, g.n[aimTo].y + OUT_Y } : m;
+            const tracks::Pt to = wireFrom < 0 ? tracks::Pt{ g.n[hand].x, g.n[hand].y + dotY(g.n[hand].type, wireSlot) } : snug ? tracks::Pt{ g.n[aimTo].x, g.n[aimTo].y + dotY(g.n[aimTo].type, aimSlot) } : m;
+            const tracks::Path p = r1.route(from, to, hand, wireFrom >= 0 ? hand : snug ? aimTo : -1, wireFrom < 0 ? hand : snug ? aimTo : -1);
+            track(wires == tracks::SUBWAY ? r1.cut(p) : p, MARK, (wires == tracks::SUBWAY ? 3 : 2.4f) * K);
+        } else if (wireFrom >= 0) wire(SX(g.n[hand].x + NW), outY(g.n[hand]), snug ? SX(g.n[aimTo].x) : mx, snug ? inY(g.n[aimTo], aimSlot) : my, MARK, 2.4f * K);
         else wire(snug ? SX(g.n[aimTo].x + NW) : mx, snug ? outY(g.n[aimTo]) : my, SX(g.n[hand].x), inY(g.n[hand], wireSlot), MARK, 2.4f * K);
     }
     if (lineX < 1e8f) ui.rect(SX(lineX), y, K, h1, MARK, .7f);
@@ -1706,7 +1819,8 @@ void App::board(float x, float y, float w1, float h1) {
         shine = !shine;
         if (shine && shineNode(node) < 0) say("choose a node, and the land shows what it gives");
     }
-    const std::string hint = wiring ? "The bright ones take it. Let go on nothing to add a node there." : group.size() > 1 ? std::to_string(group.size()) + " chosen. Drag moves them, Ctrl+D doubles them, Del deletes them." : dropTo >= 0 ? "Let go and it goes into that wire." : "Tab adds a node. Drag or click the dots. Right click for more.";
+    if (bx + 128 * K < x + w1 - 66 * K && b("nwires", (std::string("Wires: ") + tracks::NAMES[wires]).c_str(), 128)) wiresMenu(bx - 133 * K, by + 24 * K); // no room: it is in the menu of a wire too
+    const std::string hint = wiring ? "The bright ones take it. Let go on nothing to add a node there." : group.size() > 1 ? std::to_string(group.size()) + " chosen. Drag moves them, Ctrl+D doubles them, Del deletes them." : dropTo >= 0 ? "Let go and it goes into that wire." : "Tab adds a node. Right click for more.";
     ui.write(bx + 8 * K, ui.mid(by, 22 * K, SMALL), hint, SMALL, SOFT, 0, x + w1 - bx - 76 * K);
     if (ui.button("nclose", x + w1 - 64 * K, by, 56 * K, 22 * K, "Close")) nodes = false;
     // what the mouse rests on

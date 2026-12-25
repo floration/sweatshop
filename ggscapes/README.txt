@@ -350,6 +350,9 @@ NODES (N, for "start here" and the other projects' lands)
               stays bright and the wire jumps to the nearest dot. Let go on nothing to add a node there. Click a dot for
               a list of what goes there. Right click a dot on the left to pull its wire out.
               Dots for things are red-brown, dots for numbers are black: they do not go into each other.
+  How they run  "Wires" over the board, or right click a wire: Curved, Manhattan (right angles) or Subway (corners cut at 45
+              degrees, each line in the color of the node it starts from). The last two go round the nodes and keep wires
+              of different nodes apart. It is remembered in ggscapes.cfg next to the program.
   In between  double click a wire, or drop a loose node on it. The others move over to make room.
   Several     Shift and drag draws a frame, Shift and a click adds one or takes one out, Ctrl+A takes all. Drag one and
               all go along. They line up with their neighbors as you drag; hold Ctrl for no snapping.
@@ -525,6 +528,7 @@ SOURCE
   src\style.h          the stylizer: a finished tile in, a restyled one out; src\styles.inc the styles, one entry each;
                        src\growtoken.h and .inc the pieces they use; shaders\style.glsl and post.frag light and picture
   src\plants.h         the fixed plants, stones and shapes
+  src\tracks.h         how the wires of the node board find their way (self-test: tracks)
   src\editor.h         tools, node board, object editor
   src\cubemap.h        the sides of a cubemap and its files; src\export.h everything else that goes out
   src\voxel.h          a finished tile once more in blocks, and .vox files; shaders\voxel.vert draws the columns
