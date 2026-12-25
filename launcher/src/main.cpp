@@ -5,19 +5,29 @@
 #include "install.h"
 
 enum { V_GAMES, V_NOTES, V_SETTINGS };
-enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE, H_LOOK };
+enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_HIDE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE, H_LOOK };
 enum { HK_PAUSE = 1 };
 static const char* PIC_DIR = "launcher/pics/";
 
 struct App {
   HWND wnd = 0; Ui u; HWND eFind = 0, eName = 0, eHook = 0; HBRUSH dark = 0;
-  int view = V_GAMES, tab = 0, scroll = 0, detail = 0, detailMax = 0, notesScroll = 0; Str sel, find; bool filling = false, hkOk = false;
+  int view = V_GAMES, tab = 0, scroll = 0, detail = 0, detailMax = 0, notesScroll = 0; Str sel, find; bool anyHidden = false, filling = false, hkOk = false;
   RECT list = {}; std::vector<Game> rows; std::vector<Note> notes; std::map<Str, RepoFile> pics; Str picsFor;
 
+  static bool hidden(const Str& id) { return !g_set.get("hide." + id).empty(); }
+  void hide(Str id) {      // or show again; the selection moves to the next one, so several can go in a row
+    bool on = !hidden(id); size_t i = 0; while (i < rows.size() && rows[i].id != id) i++;
+    if (sel == id && i < rows.size() && rows.size() > 1) { sel = rows[i + 1 < rows.size() ? i + 1 : i - 1].id; detail = 0; g_set.set("last", sel); }
+    g_set.set("hide." + id, on ? "1" : ""); say(on ? "Hidden. Find it under Hidden" : "Back in the list");
+  }
+
   std::vector<Game> snapshot(int* stale = 0, int* have = 0, size_t* missing = 0) {
-    Lock l(g_cat.m); std::vector<Game> o; Str q = lower(find); if (stale) *stale = *have = 0, *missing = 0;
+    Lock l(g_cat.m); std::vector<Game> o; Str q = lower(find); bool& any = anyHidden; any = false; if (stale) *stale = *have = 0, *missing = 0;
+    for (auto& g : g_cat.games) any |= hidden(g->id);
+    if (!any && tab == 3) tab = 0;
     for (auto& g : g_cat.games) {
-      if (stale) { *stale += g->stale(); *have += g->installed(); if (!g->installed() || g->stale()) *missing += g->size; }
+      bool off = any && hidden(g->id); if (stale && off) *have += g->installed(); else if (stale) { *stale += g->stale(); *have += g->installed(); if (!g->installed() || g->stale()) *missing += g->size; }
+      if (off != (tab == 3)) continue;
       if (tab == 1 && !g->installed()) continue;
       if (tab == 2 && !g->stale() && !g->job) continue;
       if (!q.empty() && lower(g->title + " " + g->folder).find(q) == Str::npos) continue;
@@ -43,8 +53,8 @@ struct App {
     u.rect(R(0, 0, side, H), col::side);
     u.text(R(pad, u.px(14), side - pad * 2, u.px(40)), "SWEATSHOP", F_BIG, col::text);
     RECT f = R(pad, u.px(64), side - pad * 2, u.px(36)); u.box(f, col::card); place(eFind, inset(f, u.px(9)), u.font[F_BODY]);
-    Str tabs[3] = {"All", "On this PC", stale ? "Updates (" + std::to_string(stale) + ")" : "Updates"}; int x = pad - u.px(8);
-    for (int i = 0; i < 3; i++) { int w = u.width(tabs[i], F_BOLD) + u.px(20); RECT r = R(x, u.px(108), w, u.px(30)); u.text(r, tabs[i], F_BOLD, tab == i ? col::text : u.over(r) ? col::text : col::dim, DT_SINGLELINE | DT_CENTER | DT_VCENTER); if (tab == i) u.rect(R(x + u.px(10), r.bottom, w - u.px(20), u.px(2)), col::hot); u.hit(r, H_TAB, i); x += w; }
+    Str tabs[4] = {"All", "On this PC", stale ? "Updates (" + std::to_string(stale) + ")" : "Updates", "Hidden"}; int x = pad - u.px(8);
+    for (int i = 0; i < 3 + anyHidden; i++) { int w = u.width(tabs[i], F_BOLD) + u.px(20); RECT r = R(x, u.px(108), w, u.px(30)); u.text(r, tabs[i], F_BOLD, tab == i ? col::text : u.over(r) ? col::text : col::dim, DT_SINGLELINE | DT_CENTER | DT_VCENTER); if (tab == i) u.rect(R(x + u.px(10), r.bottom, w - u.px(20), u.px(2)), col::hot); u.hit(r, H_TAB, i); x += w; }
     int foot = u.px(96); list = {0, u.px(148), side, H - foot}; paintList();
     u.rect(R(0, H - foot, side, 1), col::line);
     Str st; bool busy = false; int jobs = 0; { Lock l(g_cat.m); st = g_cat.status; busy = g_cat.checking; for (auto& g : g_cat.games) jobs += g->job != 0; }
@@ -89,6 +99,7 @@ struct App {
     else if (g.job) { int bw = u.px(200); RECT r = R(bx, y, bw, bh); u.box(r, col::card); if (g.progress > 0.02f) u.box(R(bx, y, max(u.px(12), (int)(bw * g.progress)), bh), 0x8A4620); u.text(r, g.job == 1 ? "Waiting" : "Downloading " + std::to_string((int)(g.progress * 100)) + "%", F_BOLD, col::text, DT_SINGLELINE | DT_CENTER | DT_VCENTER); bx += bw + u.px(8); }
     else btn(!g.installed() ? "Get and play" : g.stale() ? "Update and play" : "Play", H_PLAY, 1);
     btn("Write a note", H_NOTE, 0); if (g.installed()) btn("Folder", H_FOLDER, 0); if (g.installed() && !run && !g.job) btn("Remove", H_REMOVE, 0);
+    btn(hidden(g.id) ? "Show in list" : "Hide", H_HIDE, 0);
     y += bh + u.px(12);
     if (run && !run->paused) { u.text(R(x, y, w, u.px(24)), hkOk ? "Press " + hotkeyName() + " in the game to freeze it and write a note" : hotkeyName() + " is taken by another program. Pick another key in Settings", F_BODY, hkOk ? col::good : col::bad); y += u.px(30); }
     if (!g.error.empty()) { u.text(R(x, y, w, u.px(24)), g.error, F_BODY, col::bad); y += u.px(30); }
@@ -174,8 +185,9 @@ struct App {
     case H_NOTE: if (g) { if (running(sel)) toggle(sel); else { g_note.onClose = nullptr; g_note.show(g->id, g->folder, g->title, Image(), 0); } } break;
     case H_FOLDER: ShellExecuteW(0, L"open", dirOf(gameFile(sel)).c_str(), 0, 0, SW_SHOWNORMAL); break;
     case H_REMOVE: if (g) { DeleteFileW(gameFile(sel).c_str()); DeleteFileW((dirOf(gameFile(sel)) + L"\\vulkan-1.dll").c_str()); Str s = localSha(sel); { Lock l(g_cat.m); g->have = s; g->error.clear(); } say(s.empty() ? "Removed. Its saves are still in the folder" : "It's still in use, so it wasn't removed"); } break;
+    case H_HIDE: if (g) hide(sel); break;
     case H_VIEW: view = h.arg; if (view == V_NOTES) notes = listNotes(); if (view == V_SETTINGS) { filling = true; SetWindowTextW(eName, wide(g_set.get("name")).c_str()); filling = false; } break;
-    case H_ALL: { std::vector<std::shared_ptr<Game>> t; { Lock l(g_cat.m); for (auto& x : g_cat.games) if ((!x->installed() || x->stale()) && !x->job) t.push_back(x); } for (auto& x : t) enqueue(x, false); break; }
+    case H_ALL: { std::vector<std::shared_ptr<Game>> t; { Lock l(g_cat.m); for (auto& x : g_cat.games) if ((!x->installed() || x->stale()) && !x->job && !hidden(x->id)) t.push_back(x); } for (auto& x : t) enqueue(x, false); break; }
     case H_CHECK: { { Lock l(g_pics.m); std::set<Str> k; for (auto& a : g_pics.asked) if (g_pics.have.count(a)) k.insert(a); g_pics.asked = k; } check(); break; }
     case H_HOTKEY: { int i = 0; while (hotkeyName() != HOTKEYS[i]) i++; g_set.set("hotkey", HOTKEYS[(i + 1) % 4]); hotkey(); break; }
     case H_LOOK: g_set.set("look_inside", looking() ? "0" : "1"); break;
@@ -210,6 +222,9 @@ struct App {
     case WM_LBUTTONDOWN: SetFocus(h); u.down = u.at(p); return 0;
     case WM_LBUTTONUP: { Hit x = u.at(p); if (x.id && x.id == u.down.id && x.arg == u.down.arg) click(x); u.down.id = 0; return 0; }
     case WM_LBUTTONDBLCLK: { Hit x = u.at(p); if (x.id == H_ROW) { click(x); if (!running(sel)) play(sel); } else u.down = x; return 0; }
+    case WM_RBUTTONUP: { Hit x = u.at(p); if (x.id != H_ROW || x.arg >= (int)rows.size()) return 0;
+      Str id = rows[x.arg].id; HMENU menu = CreatePopupMenu(); AppendMenuW(menu, MF_STRING, 1, hidden(id) ? L"Show in list" : L"Hide"); ClientToScreen(h, &p);
+      if (TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, 0) == 1) hide(id); DestroyMenu(menu); return 0; }
     case WM_MOUSEWHEEL: { int d = GET_WHEEL_DELTA_WPARAM(w); ScreenToClient(h, &p); if (p.x < list.right) scroll -= d * u.px(54) * 2 / 120; else if (view == V_GAMES) detail = max(0, min(detailMax, detail - d * u.px(80) / 120)); else if (view == V_NOTES) notesScroll -= d > 0 ? 1 : -1; u.mouse = p; InvalidateRect(h, 0, FALSE); return 0; }
     case WM_HOTKEY: toggle(""); return 0;
     case WM_TIMER: if (w == 1) tick(); else if (w == 2) { KillTimer(h, 2); InvalidateRect(h, 0, FALSE); if (g_note.open()) InvalidateRect(g_note.wnd, 0, FALSE); } else if (w == 3) { bool due; { Lock l2(g_cat.m); due = GetTickCount64() - g_cat.lastCheck > 600000; } if (due) { check(); sendWaiting(true); } } return 0;
