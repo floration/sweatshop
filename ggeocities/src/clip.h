@@ -4,10 +4,17 @@
 
 static float W(float t) { return sinf(TAU * t); }
 static float K(float t) { return cosf(TAU * t); }
+enum { TM_OWN, TM_STYLE, TM_MONO, TM_TWO, TM_CUT, TM_HUE, TM_WASH, TM_NEG, TM_NIGHT, TM_WARM, TM_COLD, TM_COUNT };   // where a motif gets its colors from
+static const char* const TM_NAMES[] = { "its own", "the palette", "one color", "two-tone", "cut-out", "hue shifted", "washed out", "negative", "night", "warm light", "cold light" };
+static_assert(sizeof TM_NAMES / sizeof *TM_NAMES == TM_COUNT, "a color mode has no name");
 struct G {
-    Cv* cv; M23 m; float S = 3, t = 0; int fill = F_CLIP, seed = 0; bool tint = false; C4 pal[6]; float ow = 3; std::vector<M23> st;
+    Cv* cv; M23 m; float S = 3, t = 0; int fill = F_CLIP, seed = 0; bool tint = false; int tm = TM_OWN; float hue = 0; C4 pal[6]; float ow = 3; std::vector<M23> st;
     C4 col(u32 h) const {
-        C4 c = hex(h); if (!tint) return c; float l = lum(c); if (l < .09f) return pal[5]; if (l > .93f) return mixc(pal[4], { 1, 1, 1, 1 }, .35f);
+        C4 c = hex(h); float l = lum(c); const C4 white = { 1, 1, 1, 1 }; C4 key = lum(pal[1]) < .15f ? pal[3] : pal[1];
+        switch (tm) {
+        case TM_OWN: return c; case TM_HUE: return hueShift(c, hue); case TM_WASH: return mixc(c, white, .5f); case TM_NEG: return { 1 - c.r, 1 - c.g, 1 - c.b, 1 }; case TM_NIGHT: return mixc(mulc(c, .55f), { .1f, .15f, .5f, 1 }, .35f); case TM_WARM: return mixc(c, { 1, .5f, .1f, 1 }, .3f); case TM_COLD: return mixc(c, { .1f, .5f, 1, 1 }, .3f);
+        case TM_MONO: return l < .5f ? mixc(mulc(key, .15f), key, l * 2) : mixc(key, white, (l - .5f) * 1.7f); case TM_CUT: return key; case TM_TWO: return l < .09f ? pal[5] : l > .93f ? white : l > .5f ? pal[3] : pal[1];
+        } if (l < .09f) return pal[5]; if (l > .93f) return mixc(pal[4], { 1, 1, 1, 1 }, .35f);
         C4 q[4] = { pal[1], pal[2], pal[3], pal[4] }; std::sort(q, q + 4, [](const C4& a, const C4& b) { return lum(a) < lum(b); }); int i = clampv((int)(l * 3.2f + ((h >> 3 ^ h >> 13) & 1) * .9f), 0, 3); return q[i];
     }
     void push() { st.push_back(m); } void pop() { m = st.back(); st.pop_back(); }
@@ -15,7 +22,7 @@ struct G {
     void rot(float turns) { float c = cosf(turns * TAU), s = sinf(turns * TAU); m = mulm(m, { c, s, -s, c, 0, 0 }); }
     void sc(float x, float y) { m = mulm(m, { x, 0, 0, y, 0, 0 }); }
     void about(float x, float y, float turns, float sx = 1, float sy = 1) { mv(x, y); rot(turns); sc(sx, sy); mv(-x, -y); }
-    Sty sty(u32 h) const { Sty s; s.fill = fill; s.a = col(h); s.b = mulc(s.a, .55f); s.ink = pal[5]; if (lum(s.ink) > .35f && fill != F_DITHER) s.ink = mulc(s.ink, .2f); s.t = t; s.S = S; s.seed = seed; s.motif = true; memcpy(s.pal, pal, sizeof pal); s.ow = fill == F_CLIP || fill == F_GEL || fill == F_CHROME || fill == F_GOLD || fill == F_LIQUID || fill == F_CRAYON || fill == F_GLITTER || fill == F_DITHER || fill == F_HOLO ? ow : fill == F_INK ? ow * 1.6f : fill == F_BEVEL ? ow * .55f : 0; if (fill == F_LINE) s.b = pal[0]; if (fill == F_NEON) { float l = lum(s.a); if (l < .3f) s.a = mixc(s.a, pal[3], .6f); } return s; }
+    Sty sty(u32 h) const { Sty s; s.fill = fill; s.a = col(h); s.b = mulc(s.a, .55f); s.ink = pal[5]; if (lum(s.ink) > .35f && fill != F_DITHER) s.ink = mulc(s.ink, .2f); s.t = t; s.S = S; s.seed = seed; s.motif = true; memcpy(s.pal, pal, sizeof pal); s.ow = fill == F_CLIP || fill == F_GEL || fill == F_CHROME || fill == F_GOLD || fill == F_LIQUID || fill == F_CRAYON || fill == F_GLITTER || fill == F_DITHER || fill == F_HOLO || fill > F_STATIC ? ow : fill == F_INK ? ow * 1.6f : fill == F_BEVEL ? ow * .55f : 0; if (fill == F_LINE) s.b = pal[0]; if (fill == F_NEON) { float l = lum(s.a); if (l < .3f) s.a = mixc(s.a, pal[3], .6f); } return s; }
     C4 last = { 0, 0, 0, 1 }; u32 lastHex = 0;   // what the previous part was painted with, so marks on top of it stay visible in small palettes
     void p(const Path& q, u32 h) { Sty s = sty(h); if (fill == F_FLAT && tint && fabsf(lum(s.a) - lum(s.ink)) > .12f) s.ow = ow * .75f; last = s.a; lastHex = h; paintPath(*cv, q, m, s); }
     void p(const char* d, u32 h) { p(svg(d), h); }
@@ -95,7 +102,7 @@ MO(cone) { g.p("M10 84H90L94 96H6Z", 0xE05808); g.p("M42 8H58L78 86H22Z", 0xFF70
 MO(pointhand) { float x = 6 * W(t); g.push(); g.mv(x, 0); g.r(0, 38, 18, 44, 0x3050C0, 2); g.r(14, 41, 10, 38, 0xFFFFFF, 2); g.p("M24 42L42 36Q48 26 56 22Q64 22 62 30L58 38H92Q100 40 99 45Q98 51 90 51H64Q72 54 69 60Q73 65 67 70Q69 78 58 78H36L24 76Z", 0xFFD0A8); g.ln("M50 51H66M50 60H69M50 69H66", 1.8f, 0x804020); g.pop(); }
 MO(arrow) { float x = 7 * W(t); g.push(); g.mv(x, 0); g.p("M8 36H50V14L92 50L50 86V64H8Z", 0xE81818); g.pop(); }
 MO(cursor) { bool c = t > .5f && t < .7f; g.push(); if (c) g.about(50, 50, 0, .9f, .9f); g.p("M24 6V80L42 64L54 92L67 86L55 59H78Z", 0xFFFFFF); g.pop(); if (c) g.ln("M14 4L6 -2M10 18H1M30 0V-6", 3, 0xFF3020); }
-MO(peace) { g.push(); g.about(50, 50, t); g.p(stroke(pEll(50, 50, 38, 38), 10, true), 0x9040E0); g.p(stroke(svg("M50 14V86M50 50L25 76M50 50L75 76"), 9), 0x9040E0); g.pop(); }
+MO(peace) { g.push(); g.about(50, 50, .07f * W(t)); g.p(stroke(pEll(50, 50, 38, 38), 10, true), 0x9040E0); g.p(stroke(svg("M50 14V86M50 50L25 76M50 50L75 76"), 9), 0x9040E0); g.pop(); }
 MO(yinyang) { g.push(); g.about(50, 50, t); g.c(50, 50, 44, 0xFFFFFF); g.flat(svg("M50 6C-8 8 -8 92 50 94C22 92 22 52 50 50C78 48 78 8 50 6Z"), 0x000000); g.flat(pEll(50, 28, 6, 6), 0x000000); g.flat(pEll(50, 72, 6, 6), 0xFFFFFF); g.pop(); }
 MO(anarchy) { g.push(); g.about(50, 50, .01f * W(t * 2)); g.p(stroke(pEll(50, 52, 36, 36), 8, true), 0xE01020); g.p(stroke(svg("M18 96L52 4L82 98M10 66L94 58"), 8), 0xE01020); g.pop(); }
 MO(envelope) { float o = .5f - .5f * K(t); g.p("M8 38L50 6L92 38Z", 0xD8D0B0); g.push(); g.mv(0, 14 - 26 * o); g.r(20, 22, 60, 44, 0xFFFFFF); g.ln("M28 32H72M28 41H72M28 50H56", 2.4f, 0x4060D0); g.pop(); g.p("M8 38L50 68L92 38V92H8Z", 0xF8F0D0); g.ln("M8 92L40 62M92 92L60 62", 1.8f, 0x807040); }
@@ -160,9 +167,3 @@ MO(pixelsword) { static const char* A[] = { "........xx", ".......xWx", "......x
 MO(brain) { g.push(); g.about(50, 50, 0, 1 + .04f * W(t), 1 - .04f * W(t)); g.p("M50 14C36 4 20 10 20 24C6 26 4 46 14 54C10 70 26 82 38 76C42 84 50 84 50 78C50 84 58 84 62 76C74 82 90 70 86 54C96 46 94 26 80 24C80 10 64 4 50 14Z", 0xF090A8); g.ln("M50 14V78M20 24Q32 24 32 34M14 54Q28 46 34 54M38 76Q32 64 42 60M80 24Q68 24 68 34M86 54Q72 46 66 54M62 76Q68 64 58 60M38 18Q46 26 40 34M62 18Q54 26 60 34", 2.4f, 0xA03858); g.pop(); }
 MO(marble_bust) { g.p("M20 98Q22 80 42 76L42 64H60V76Q80 80 82 98Z", 0xE8E8F0); g.p("M30 32Q28 6 54 6Q78 8 74 34Q74 46 70 54Q68 68 54 70Q40 70 36 56L30 46Z", 0xF0F0F8); g.p("M26 38Q18 6 52 2Q84 2 80 32Q70 18 56 22Q40 24 36 34L34 48Q26 46 26 38Z", 0xD0D0E0); g.ln("M46 38H54M62 38H69", 2.4f, 0x7878A0); g.ln("M59 40L62 50H57", 1.8f, 0x7878A0); g.ln("M54 59Q59 57 65 59", 2.2f, 0x7878A0); if (t > .75f) for (int i = 0; i < 3; i++) g.flat(pRect(28.f + 10 * hashf(i, (int)(t * 16), 1), 20.f + i * 18, 50, 4), i & 1 ? 0xFF50C0 : 0x40E8F0); }
 #undef MO
-struct Motif { const char* name; void (*fn)(G&, float); };
-#define M_(n) { #n, m_##n }
-static const Motif MOTIFS[] = { M_(skull), M_(flame), M_(torch), M_(candle), M_(smiley), M_(sadface), M_(eye), M_(heart), M_(brokenheart), M_(rose), M_(star), M_(shootingstar), M_(bolt), M_(bomb), M_(boom), M_(butterfly), M_(bat), M_(spider), M_(ghost), M_(pumpkin), M_(alien), M_(ufo), M_(rocket), M_(saturn), M_(moon), M_(sun), M_(cloud), M_(palm), M_(cactus), M_(mushroom), M_(flower), M_(clover), M_(cherry), M_(pizza), M_(burger), M_(coffee), M_(martini), M_(icecream), M_(fish), M_(dolphin), M_(duck), M_(frog), M_(cat), M_(wolf), M_(snake), M_(crown), M_(gem), M_(key), M_(lock), M_(trophy), M_(clock), M_(hourglass), M_(bulb), M_(siren), M_(trafficlight), M_(barricade), M_(digger), M_(cone), M_(pointhand), M_(arrow), M_(cursor), M_(peace), M_(yinyang), M_(anarchy), M_(envelope), M_(mailbox), M_(phone), M_(computer), M_(floppy), M_(cd), M_(cassette), M_(boombox), M_(guitar), M_(notes), M_(microphone), M_(discoball), M_(lavalamp), M_(dice), M_(eightball), M_(globe), M_(gear), M_(saw), M_(dagger), M_(sigil), M_(thornstar), M_(tribal), M_(orbit), M_(target), M_(barcode), M_(asterisk), M_(blobflower), M_(squiggles), M_(bauhaus), M_(spiral), M_(lips), M_(sunglasses), M_(wings), M_(wizard), M_(crystalball), M_(scroll), M_(guestbook), M_(television), M_(camera), M_(film), M_(cellphone), M_(ribbon), M_(robot), M_(orbitring), M_(dna), M_(bubbles), M_(leaf), M_(bone), M_(coffin), M_(chain), M_(windowicon), M_(warning), M_(handshake), M_(piechart), M_(money), M_(at), M_(pixelheart), M_(invader), M_(pixelsword), M_(brain), M_(marble_bust) };
-#undef M_
-static const int NMOTIF = (int)(sizeof MOTIFS / sizeof *MOTIFS);
-static int motifId(const std::string& n) { for (int i = 0; i < NMOTIF; i++) if (n == MOTIFS[i].name) return i; return -1; }

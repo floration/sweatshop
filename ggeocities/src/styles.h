@@ -2,15 +2,20 @@
 // To add one, copy a row; every name is looked up when the program starts and the self test reports the ones that do not exist.
 #pragma once
 #include "solid.h"
+#include "motifs.h"
+#include "styles3.h"
 
-enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE, KD_POSTER, KD_BUTTON, KD_BANNER, KD_BLINKIE, KD_STAMP, KD_DIVIDER, KD_COUNTER, KD_POPUP, KD_BULLET, KD_TILE, KD_COUNT };
-static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D object", "sticker", "badge", "picture", "poster", "button", "banner", "blinkie", "stamp", "divider", "hit counter", "popup", "bullet", "background" };
-enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_COUNT };
-static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick" };
-enum { MV_STILL, MV_BOUNCE, MV_PULSE, MV_SHAKE, MV_SWING, MV_FLIP, MV_SPIN, MV_BLINK, MV_LWAVE, MV_LHOP, MV_LSPIN, MV_LTYPE, MV_LJITTER, MV_LPOP, MV_LDROP, MV_HUE, MV_GLITCH, MV_COUNT };
-static const char* const MV_NAMES[] = { "still", "bounce", "pulse", "shake", "swing", "flip", "spin", "blink", "wave", "hopping letters", "spinning letters", "typing", "nervous letters", "popping letters", "falling in", "hue cycle", "glitch" };
-enum { DC_NONE, DC_SPARKLE, DC_STARS, DC_HEARTS, DC_SNOW, DC_BUBBLES, DC_SCAN, DC_ORBIT, DC_CONFETTI, DC_FLARE, DC_COUNT };
-static const char* const DC_NAMES[] = { "none", "sparkles", "stars", "hearts", "snow", "bubbles", "scanlines", "orbiting dots", "confetti", "lens flare" };
+enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE, KD_POSTER, KD_BUTTON, KD_BANNER, KD_BLINKIE, KD_STAMP, KD_DIVIDER, KD_COUNTER, KD_POPUP, KD_BULLET, KD_TILE, KD_LOADER, KD_WEBRING, KD_AVATAR, KD_TICKET, KD_CARD, KD_COUNT };
+static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D object", "sticker", "badge", "picture", "poster", "button", "banner", "blinkie", "stamp", "divider", "hit counter", "popup", "bullet", "background", "loading bar", "web ring", "avatar", "ticket", "trading card" };
+enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_COUNT };
+static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps" };
+enum { MV_STILL, MV_BOUNCE, MV_PULSE, MV_SHAKE, MV_SWING, MV_FLIP, MV_SPIN, MV_BLINK, MV_LWAVE, MV_LHOP, MV_LSPIN, MV_LTYPE, MV_LJITTER, MV_LPOP, MV_LDROP, MV_HUE, MV_GLITCH,
+       MV_FLOAT, MV_ROCK, MV_ZOOM, MV_SLIDE, MV_JELLY, MV_VFLIP, MV_STEP, MV_BEAT, MV_LROLL, MV_LSWING, MV_LSIZE, MV_LSCATTER, MV_LCHASE, MV_LSPREAD, MV_VHS, MV_RGB, MV_PIXEL, MV_RIPPLE, MV_STROBE, MV_FADE, MV_WIPE, MV_MELT, MV_FLAG, MV_COUNT };
+static const char* const MV_NAMES[] = { "still", "bounce", "pulse", "shake", "swing", "flip", "spin", "blink", "wave", "hopping letters", "spinning letters", "typing", "nervous letters", "popping letters", "falling in", "hue cycle", "glitch",
+    "float", "rock", "zoom in", "slide past", "jelly", "vertical flip", "step spin", "heartbeat", "rolling letters", "shaking letters", "size wave", "scatter", "chasing letters", "spreading letters", "vhs", "rgb split", "pixelate", "ripple", "strobe", "fade in and out", "wipe", "melt", "flag wave" };
+enum { DC_NONE, DC_SPARKLE, DC_STARS, DC_HEARTS, DC_SNOW, DC_BUBBLES, DC_SCAN, DC_ORBIT, DC_CONFETTI, DC_FLARE, DC_RAIN, DC_EMBERS, DC_LEAVES, DC_NOTES, DC_MONEY, DC_PETALS, DC_SMOKE, DC_FIREFLY, DC_FLIES, DC_SCRATCH, DC_VIGNETTE, DC_DATE, DC_REC, DC_NEW, DC_LASER, DC_SHINE, DC_GRAIN, DC_COUNT };
+static const char* const DC_NAMES[] = { "none", "sparkles", "stars", "hearts", "snow", "bubbles", "scanlines", "orbiting dots", "confetti", "lens flare", "rain", "embers", "leaves", "notes", "money", "petals", "smoke", "fireflies", "flies", "film scratches", "vignette", "date stamp", "REC", "NEW! tag", "laser", "shine", "grain" };
+static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT && sizeof BR_NAMES / sizeof *BR_NAMES == BR_COUNT && sizeof MV_NAMES / sizeof *MV_NAMES == MV_COUNT && sizeof DC_NAMES / sizeof *DC_NAMES == DC_COUNT, "a kind, border, motion or extra has no name");
 
 struct TrendDef { const char *name, *pals, *fonts, *fills, *looks, *mats, *motifs, *bgs, *borders, *motions, *decos, *kinds, *words; float tint, pix, warp; };
 static const TrendDef TREND_DEFS[] = {
@@ -110,10 +115,11 @@ static const TrendDef TREND_DEFS[] = {
     { "motorsport", "101010 E02010 F0F0F0 FFC000 FFFFFF 000000|E8E8E8 1030A0 E02010 101010 FFFFFF 000000|FFC000 101010 E02010 FFFFFF FFFFFF 000000",
       "apexline,nitroburst,voidrunner,hardpoint,impact", "fire,chrome,checker,gradient,bevel,flat", "clipart,bevel,flat", "chrome,checker,lava,plastic", "flame,skull,bolt,eightball,dice,gear,cone,trophy,wolf,star,tribal,snake,trafficlight,clock", "checker,steel,fire,stripes,solid", "hazard,thick,bevel", "shake,still,wave,pulse", "none,sparkles,lens flare", "word art,3D letters,sticker,divider,badge,button,clipart",
       "TURBO|NITRO|V8|REDLINE|PIT STOP|FAST|HORSEPOWER|DRIFT|FULL THROTTLE|FINISH|WINNER|BURNOUT|LAP 3|XTREME", .4f, 0, .4f },
+#include "styles2.h"
 };
 static const int NTREND = (int)(sizeof TREND_DEFS / sizeof *TREND_DEFS);
 struct Pal { C4 c[6]; int trend; std::string name; };
-struct Trend { std::string name; int pal0 = 0, npal = 0; std::vector<int> fonts, fills, looks, mats, motifs, bgs, borders, motions, decos, kinds; std::vector<std::string> words; };
+struct Trend { std::string name; int pal0 = 0, npal = 0; std::vector<int> fonts, fills, looks, mats, motifs, kin, bgs, borders, motions, decos, kinds; std::vector<std::string> words; };
 static std::vector<Trend> TR; static std::vector<Pal> PALS; static int g_badNames = 0; static std::string g_badList;
 static std::vector<std::string> split(const std::string& s, char d) { std::vector<std::string> o; std::string c; for (char k : s) { if (k == d) { if (!c.empty()) o.push_back(c); c.clear(); } else c += k; } if (!c.empty()) o.push_back(c); return o; }
 static std::string trim(const std::string& s) { size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n"); return a == std::string::npos ? "" : s.substr(a, b - a + 1); }
@@ -122,7 +128,11 @@ static void initTrends() {
     std::vector<const char*> mn; for (auto& m : MOTIFS) mn.push_back(m.name);
     for (int i = 0; i < NTREND; i++) {
         const TrendDef& d = TREND_DEFS[i]; Trend t; t.name = d.name; t.pal0 = (int)PALS.size(); for (auto& p : split(d.pals, '|')) { Pal q; auto h = split(p, ' '); for (int k = 0; k < 6; k++) q.c[k] = hex(k < (int)h.size() ? (u32)strtoul(h[k].c_str(), 0, 16) : 0); q.trend = i; q.name = t.name + " " + std::to_string(++t.npal); PALS.push_back(q); }
-        for (auto& f : split(d.fonts, ',')) { int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { static const char* const sys = "arial arialblack arialitalic times timesbold timesitalic courier comicsans impact verdana georgia tahoma"; if (!strstr(sys, f.c_str())) { g_badNames++; g_badList += f + " "; } } } if (t.fonts.empty()) t.fonts.push_back(0);
-        t.fills = lookup(d.fills, F_NAMES, F_COUNT); t.looks = lookup(d.looks, F_NAMES, F_COUNT); t.mats = lookup(d.mats, MT_NAMES, MT_COUNT); t.motifs = lookup(d.motifs, mn.data(), NMOTIF); std::string bg = d.bgs; size_t sp = bg.find(",space"); if (sp != std::string::npos) bg.erase(sp, 6); t.bgs = lookup(bg.c_str(), B_NAMES, B_COUNT); t.borders = lookup(d.borders, BR_NAMES, BR_COUNT); t.motions = lookup(d.motions, MV_NAMES, MV_COUNT); t.decos = lookup(d.decos, DC_NAMES, DC_COUNT); t.kinds = lookup(d.kinds, KD_NAMES, KD_COUNT); t.words = split(d.words, '|'); TR.push_back(t);
+        for (auto& f : split(d.fonts, ',')) { int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { static const char* const sys = "arial arialblack arialitalic times timesbold timesitalic courier comicsans impact verdana georgia tahoma consolas centurygothic"; if (!strstr(sys, f.c_str())) { g_badNames++; g_badList += f + " "; } } } if (t.fonts.empty()) t.fonts.push_back(0);
+        t.fills = lookup(d.fills, F_NAMES, F_COUNT); t.looks = lookup(d.looks, F_NAMES, F_COUNT); t.mats = lookup(d.mats, MT_NAMES, MT_COUNT); t.motifs = lookup(d.motifs, mn.data(), NMOTIF); std::string bg = d.bgs; size_t sp = bg.find(",space"); if (sp != std::string::npos) bg.erase(sp, 6); t.bgs = lookup(bg.c_str(), B_NAMES, B_COUNT); t.borders = lookup(d.borders, BR_NAMES, BR_COUNT); t.motions = lookup(d.motions, MV_NAMES, MV_COUNT); t.decos = lookup(d.decos, DC_NAMES, DC_COUNT); t.kinds = lookup(d.kinds, KD_NAMES, KD_COUNT); t.words = split(d.words, '|');
+        const ExtraDef* x = nullptr; for (auto& e : EXTRA_DEFS) if (t.name == e.name) x = &e; if (!x) { g_badNames++; g_badList += "extra:" + t.name + " "; t.kin = t.motifs; TR.push_back(t); continue; }
+        for (auto& s : split(x->subjects, ',')) { int c = -1; for (int k = 0; k < CT_COUNT; k++) if (s == std::string("@") + CAT_NAMES[k]) c = k; if (c < 0) { g_badNames++; g_badList += s + " "; } for (int k = 0; k < NMOTIF; k++) if (MOTIFS[k].cat == c) t.kin.push_back(k); }
+        for (int k : lookup(x->bgs, B_NAMES, B_COUNT)) t.bgs.push_back(k); for (int k : lookup(x->fills, F_NAMES, F_COUNT)) { t.fills.push_back(k); if (i & 1) t.looks.push_back(k); } TR.push_back(t);
     }
+    for (auto* p : LOOSE_PALS) { auto a = split(p, ':'); auto h = split(a[1], ' '); Pal q; for (int k = 0; k < 6; k++) q.c[k] = hex((u32)strtoul(h[k].c_str(), 0, 16)); q.trend = -1; q.name = a[0]; PALS.push_back(q); }
 }

@@ -3,10 +3,18 @@
 #include "base.h"
 
 struct Gif { int w = 0, h = 0, delay = 10, ncol = 0, trans = -1; std::vector<u32> pal; std::vector<std::vector<u8>> fr; std::vector<u8> file; };
-enum { PM_ADAPT, PM_WEB, PM_VGA, PM_GRAY, PM_1BIT, PM_COUNT };
-static const char* const PM_NAMES[] = { "adaptive", "web-safe 216", "Windows 16", "grayscale", "1-bit" };
-enum { DI_NONE, DI_PATTERN, DI_DIFFUSE, DI_NOISE, DI_COUNT };
-static const char* const DI_NAMES[] = { "none", "pattern", "diffusion", "noise" };
+enum { PM_ADAPT, PM_WEB, PM_VGA, PM_GRAY, PM_1BIT, PM_MAC16, PM_CGA, PM_CGA2, PM_C64, PM_ZX, PM_PASTEL, PM_HANDHELD, PM_SEPIA, PM_AMBER, PM_GREEN, PM_CYANO, PM_HEAT, PM_DUO, PM_NEG, PM_POSTER, PM_COUNT };
+static const char* const PM_NAMES[] = { "adaptive", "web-safe 216", "Windows 16", "grayscale", "1-bit", "Macintosh 16", "CGA pink", "CGA red", "C64", "Spectrum", "8-bit pastel", "handheld green", "sepia", "amber screen", "green screen", "cyanotype", "heat map", "duotone", "negative", "posterized" };
+enum { DI_NONE, DI_PATTERN, DI_DIFFUSE, DI_NOISE, DI_COARSE, DI_DOTS, DI_LINES, DI_DIAG, DI_ATKIN, DI_COUNT };
+static const char* const DI_NAMES[] = { "none", "pattern", "diffusion", "noise", "coarse pattern", "newspaper dots", "scanlines", "diagonal", "atkinson" };
+static_assert(sizeof PM_NAMES / sizeof *PM_NAMES == PM_COUNT && sizeof DI_NAMES / sizeof *DI_NAMES == DI_COUNT, "a palette or dither has no name");
+// the palettes from here on are really a filter: every color is replaced by what it would be on that screen or paper
+static u32 toneMap(u32 c, int mode) {
+    if (mode == PM_NEG) return c ^ 0xFFFFFF; if (mode == PM_POSTER) { u32 o = c & 0xFF000000u; for (int k = 0; k < 24; k += 8) o |= (((c >> k & 255) * 3 + 127) / 255 * 85) << k; return o; }
+    float l = ((c >> 16 & 255) * .3f + (c >> 8 & 255) * .59f + (c & 255) * .11f) / 255; std::vector<u32> r;
+    switch (mode) { case PM_HANDHELD: r = { 0x0F380F, 0x306230, 0x8BAC0F, 0x9BBC0F }; l = floorf(std::min(l, .99f) * 4) / 3; break; case PM_SEPIA: r = { 0x281408, 0xA07040, 0xFFF0D0 }; break; case PM_AMBER: r = { 0x080400, 0xB06000, 0xFFC040 }; break; case PM_GREEN: r = { 0x000800, 0x108830, 0x80FF90 }; break; case PM_CYANO: r = { 0x082050, 0x3070B0, 0xF0F8FF }; break; case PM_HEAT: r = { 0x100040, 0x9010A0, 0xF04020, 0xFFD020, 0xFFFFE0 }; break; default: r = { 0x2010A0, 0xF04080, 0xFFF0C0 }; }
+    float q = clampv(l, 0.f, 1.f) * (r.size() - 1); int i = std::min((int)q, (int)r.size() - 2); q -= i; u32 o = c & 0xFF000000u; for (int k = 0; k < 24; k += 8) o |= (u32)((r[i] >> k & 255) * (1 - q) + (r[i + 1] >> k & 255) * q + .5f) << k; return o;
+}
 static const u8 BAYER[8][8] = { { 0, 32, 8, 40, 2, 34, 10, 42 }, { 48, 16, 56, 24, 50, 18, 58, 26 }, { 12, 44, 4, 36, 14, 46, 6, 38 }, { 60, 28, 52, 20, 62, 30, 54, 22 }, { 3, 35, 11, 43, 1, 33, 9, 41 }, { 51, 19, 59, 27, 49, 17, 57, 25 }, { 15, 47, 7, 39, 13, 45, 5, 37 }, { 63, 31, 55, 23, 61, 29, 53, 21 } };
 
 // frames of 0xAARRGGBB where alpha is only ever 0 or 255
@@ -16,6 +24,11 @@ static std::vector<u32> makePalette(const Frames& fr, int n, int mode) {
     if (mode == PM_WEB) { for (int r = 0; r < 6; r++) for (int g = 0; g < 6; g++) for (int b = 0; b < 6; b++) pal.push_back(r * 51 << 16 | g * 51 << 8 | b * 51); return pal; }
     if (mode == PM_VGA) return { 0, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0xFF0000, 0x00FF00, 0xFFFF00, 0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF };
     if (mode == PM_1BIT) return { 0, 0xFFFFFF };
+    if (mode == PM_MAC16) return { 0xFFFFFF, 0xFCF305, 0xFF6402, 0xDD0806, 0xF20884, 0x4600A5, 0x0000D4, 0x02ABEA, 0x1FB714, 0x006411, 0x562C05, 0x90713A, 0xC0C0C0, 0x808080, 0x404040, 0 };
+    if (mode == PM_CGA) return { 0, 0x55FFFF, 0xFF55FF, 0xFFFFFF }; if (mode == PM_CGA2) return { 0, 0x55FF55, 0xFF5555, 0xFFFF55 };
+    if (mode == PM_C64) return { 0, 0xFFFFFF, 0x883932, 0x67B6BD, 0x8B3F96, 0x55A049, 0x40318D, 0xBFCE72, 0x8B5429, 0x574200, 0xB86962, 0x505050, 0x787878, 0x94E089, 0x7869C4, 0x9F9F9F };
+    if (mode == PM_ZX) return { 0, 0x0000D7, 0xD70000, 0xD700D7, 0x00D700, 0x00D7D7, 0xD7D700, 0xD7D7D7, 0x0000FF, 0xFF0000, 0xFF00FF, 0x00FF00, 0x00FFFF, 0xFFFF00, 0xFFFFFF };
+    if (mode == PM_PASTEL) return { 0x2C1E50, 0x5A4A8A, 0xFFFFFF, 0xFFD1DC, 0xFF9CC2, 0xF0707C, 0xFFB38A, 0xFFE9A0, 0xC8F0A8, 0x7FD6A8, 0x8FE3F0, 0x7FB2F0, 0xB39DF0, 0xE4C1F9, 0xC9C5D8, 0x8E88A8 };
     if (mode == PM_GRAY) { int k = std::min(n, 32); for (int i = 0; i < k; i++) { int v = i * 255 / std::max(1, k - 1); pal.push_back(v << 16 | v << 8 | v); } return pal; }
     struct Bin { float r, g, b, n; }; std::vector<Bin> acc(32768, Bin{ 0, 0, 0, 0 });
     for (auto& f : fr) for (u32 c : f) if (c >> 24) { Bin& q = acc[(c >> 19 & 31) << 10 | (c >> 11 & 31) << 5 | (c >> 3 & 31)]; q.r += c >> 16 & 255; q.g += c >> 8 & 255; q.b += c & 255; q.n++; }
@@ -34,21 +47,26 @@ static void lzw(std::vector<u8>& f, const std::vector<u8>& px, int mcs) {
     z.put(cur, bits); if (next == 1 << bits && bits < 12) bits++; z.put(eoi, bits); if (z.nb) z.out.push_back((u8)z.acc);
     f.push_back((u8)mcs); for (size_t i = 0; i < z.out.size(); i += 255) { size_t n = std::min<size_t>(255, z.out.size() - i); f.push_back((u8)n); f.insert(f.end(), z.out.begin() + i, z.out.begin() + i + n); } f.push_back(0);
 }
+static float ditherAt(int d, int x, int y) {   // threshold in 0..1
+    static const u8 C4x4[4][4] = { { 12, 5, 6, 13 }, { 4, 0, 1, 7 }, { 11, 3, 2, 8 }, { 15, 10, 9, 14 } }, C2[2][2] = { { 0, 2 }, { 3, 1 } };
+    switch (d) { case DI_PATTERN: return BAYER[y & 7][x & 7] / 64.f; case DI_NOISE: return hashf(x, y, 5); case DI_COARSE: return (C2[y & 1][x & 1] + .5f) / 4; case DI_DOTS: return (C4x4[y & 3][x & 3] + .5f) / 16; case DI_LINES: return (y * 2 % 3 + .5f) / 3; case DI_DIAG: return ((x + y) % 4 + .5f) / 4; } return .5f;
+}
 static Gif encodeGif(const Frames& fr, int w, int h, int delay, int colors, int mode, int dither) {
+    if (mode >= PM_HANDHELD) { Frames q = fr; for (auto& f : q) for (u32& c : f) if (c >> 24) c = toneMap(c, mode); return encodeGif(q, w, h, delay, colors, PM_ADAPT, dither); }
     Gif g; g.w = w; g.h = h; g.delay = delay; bool tr = false; for (auto& f : fr) for (u32 c : f) if (!(c >> 24)) { tr = true; break; }
     g.pal = makePalette(fr, std::max(1, colors - (tr ? 1 : 0)), mode);
     int np = (int)g.pal.size(); std::vector<short> near_(262144, -1); auto pick = [&](int r, int gg, int b) { r = clampv(r, 0, 255); gg = clampv(gg, 0, 255); b = clampv(b, 0, 255); short& q = near_[(r >> 2) << 12 | (gg >> 2) << 6 | (b >> 2)]; if (q < 0) { int bd = 1 << 30; for (int k = 0; k < np; k++) { int x = r - (int)(g.pal[k] >> 16 & 255), y = gg - (int)(g.pal[k] >> 8 & 255), z = b - (int)(g.pal[k] & 255), d = 3 * x * x + 5 * y * y + 2 * z * z; if (d < bd) { bd = d; q = (short)k; } } } return (int)q; };
-    float amp = mode == PM_1BIT ? 255.f : mode == PM_WEB ? 51.f : mode == PM_VGA ? 110.f : clampv(300.f / cbrtf((float)np) - 34, 6.f, 110.f);
+    float amp = mode == PM_1BIT ? 255.f : mode == PM_WEB ? 51.f : mode == PM_CGA || mode == PM_CGA2 ? 170.f : mode == PM_VGA || mode >= PM_MAC16 ? 110.f : clampv(300.f / cbrtf((float)np) - 34, 6.f, 110.f);
     for (auto& f : fr) {
-        std::vector<u8> o((size_t)w * h); std::vector<float> e0((w + 2) * 3, 0.f), e1((w + 2) * 3, 0.f);
+        std::vector<u8> o((size_t)w * h); std::vector<float> e0((w + 4) * 3, 0.f), e1((w + 4) * 3, 0.f), e2((w + 4) * 3, 0.f); const bool dif = dither == DI_DIFFUSE || dither == DI_ATKIN;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 u32 c = f[(size_t)y * w + x]; if (!(c >> 24)) { o[(size_t)y * w + x] = 255; continue; } float v[3] = { (float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(c & 255) };
-                if (dither == DI_PATTERN || dither == DI_NOISE) { float k = ((dither == DI_PATTERN ? BAYER[y & 7][x & 7] / 64.f : hashf(x, y, 5)) - .5f) * amp; for (float& q : v) q += k; } if (dither == DI_DIFFUSE) for (int k = 0; k < 3; k++) v[k] += clampv(e0[(x + 1) * 3 + k], -90.f, 90.f);
+                if (dither && !dif) { float k = (ditherAt(dither, x, y) - .5f) * amp; for (float& q : v) q += k; } if (dif) for (int k = 0; k < 3; k++) v[k] += clampv(e0[(x + 1) * 3 + k], -90.f, 90.f);
                 int k = pick((int)(v[0] + .5f), (int)(v[1] + .5f), (int)(v[2] + .5f)); o[(size_t)y * w + x] = (u8)k;
-                if (dither == DI_DIFFUSE) { float p[3] = { (float)(g.pal[k] >> 16 & 255), (float)(g.pal[k] >> 8 & 255), (float)(g.pal[k] & 255) }; for (int q = 0; q < 3; q++) { float e = v[q] - p[q]; e0[(x + 2) * 3 + q] += e * 7 / 16; e1[x * 3 + q] += e * 3 / 16; e1[(x + 1) * 3 + q] += e * 5 / 16; e1[(x + 2) * 3 + q] += e / 16; } }
+                if (dif) { float p[3] = { (float)(g.pal[k] >> 16 & 255), (float)(g.pal[k] >> 8 & 255), (float)(g.pal[k] & 255) }; for (int q = 0; q < 3; q++) { float e = v[q] - p[q]; if (dither == DI_ATKIN) { e /= 8; e0[(x + 2) * 3 + q] += e; e0[(x + 3) * 3 + q] += e; e1[x * 3 + q] += e; e1[(x + 1) * 3 + q] += e; e1[(x + 2) * 3 + q] += e; e2[(x + 1) * 3 + q] += e; continue; } e0[(x + 2) * 3 + q] += e * 7 / 16; e1[x * 3 + q] += e * 3 / 16; e1[(x + 1) * 3 + q] += e * 5 / 16; e1[(x + 2) * 3 + q] += e / 16; } }
             }
-            e0.swap(e1); std::fill(e1.begin(), e1.end(), 0.f);
+            e0.swap(e1); e1.swap(e2); std::fill(e2.begin(), e2.end(), 0.f);
         }
         g.fr.push_back(o);
     }
