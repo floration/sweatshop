@@ -4,7 +4,7 @@
 #include "models.h"
 
 // ------------------------------------------------------------------ upgrades. Cost grows by `grow` each level.
-enum Up { U_JUMP, U_RATE, U_DMG, U_MOVE, U_REACH, U_REEL, U_HP, U_LEECH, U_DASH, U_SPLIT, U_MAG, U_ARMOR, U_COUNT };
+enum Up { U_JUMP, U_RATE, U_DMG, U_MOVE, U_ROPE, U_WIRE, U_HP, U_PET, U_DASH, U_SPLIT, U_BOUNCE, U_THROW, U_COUNT };
 struct UpDef {
     const char* name;
     const char* what;
@@ -15,22 +15,24 @@ struct UpDef {
 static const UpDef UPS[U_COUNT] = {
     // priced to run out around the last stage, not the third
     { "air jump", "+1 jump in mid-air", 900, 3.0f, 3 },
-    { "fire rate", "+18% attack speed", 700, 1.58f, 10 },
+    { "fire rate", "+18% speed, bigger magazine", 700, 1.58f, 10 },
     { "damage", "+25% with every weapon", 700, 1.5f, 12 },
     { "move speed", "+12% run, air and swing speed", 500, 1.75f, 6 },
-    { "rope reach", "+16 m of line", 500, 1.9f, 4 },
-    { "reel", "+30% pull while you hold space", 600, 1.9f, 4 },
-    { "health", "+25 max health", 700, 1.58f, 10 },
-    { "leech", "+1 health for every kill", 1500, 2.1f, 5 },
+    { "rope", "+16 m of line, reels 30% faster", 700, 2.0f, 4 },
+    { "live wire", "your rope burns what it touches", 1200, 2.1f, 4 },
+    { "health", "+25 health, 5% less damage taken", 700, 1.62f, 10 },
+    { "sidekick", "a tame gnat that shoots for you", 1500, 2.6f, 3 },
     { "air dash", "shift to dash, recharges faster", 1500, 2.5f, 3 },
     { "burst rounds", "shots splash, blasts hit wider", 2000, 2.3f, 4 },
-    { "magazine", "more rounds, shells or missiles", 500, 1.8f, 5 },
-    { "armour", "-10% damage taken", 1200, 2.0f, 5 },
+    { "ricochet", "shots jump to the next enemy", 1500, 2.3f, 4 },
+    { "slingshot", "let go of a hooked enemy to hurl it", 1000, 2.3f, 3 },
 };
 
-// One weapon a run. The revolver is yours from the start; each of the others is guarded by a secret boss that only shows itself
-// to someone who has beaten the campaign with the weapon before it.
+// One weapon a run. The revolver is yours from the start; the others are yours for good the first time you clear a stage of the
+// campaign, with whatever weapon, and dying afterwards doesn't take them back.
 enum Weapon { W_REVOLVER, W_RIFLE, W_SHIELD, W_MISSILE, W_SHOTGUN, W_COUNT };
+static const int UNLOCK_AT[W_COUNT] = { 0, 1, 2, 3, 5 }, ENDLESS_AT = 4; // how many stages you have to clear
+static const int SECRET_PURSE = 1500; // every run starts with this much for each secret boss you have beaten
 static const char* WNAME[W_COUNT] = { "revolver", "rifle", "shield", "missiles", "shotgun" };
 // Ordinary enemies come in the order the levels introduce them. Each has a boss version that ends its level; the bell's is the keeper.
 enum EType {
@@ -56,6 +58,8 @@ enum EType {
     E_MAW,
     E_DRONE,
     E_MINE,
+    E_CAR,
+    E_THIEF,
     E_TYPES
 };
 static const int REGULAR = 8, SECRETS = 4;
@@ -107,12 +111,43 @@ static const EDef EDEF[E_TYPES] = {
       1 },
     { "drone", M_GNAT, 30, .60f, .75f, 40, 5, false, false, "", E_DRONE, false, 1.6f, .7f, 1.7f },
     { "mine", M_MINE, 6, .75f, 1.00f, 10, 16, false, true, "", E_MINE, false, 1, 1, 1 },
+    { "car", M_CAR, 40, 1.9f, 1.25f, 200, 18, false, false, "", E_CAR, false, 1, 1, 1 },
+    { "thief", M_WASP, 240, 1.1f, 1.9f, 1500, 0, true, false, "the thief: it only runs. bring it down before it's gone", E_THIEF,
+      false, 2.4f, 1.6f, .5f },
 };
 
 // ------------------------------------------------------------------ levels. Each is a district (THEMES in land.h) that brings in one new enemy
-// Every stage is four threat levels of a minute each: its boss after the second, and after the fourth its boss again with the last
-// stage's beside it. Threat holds still while a boss is alive, and carries on from one stage to the next.
+// Every stage is a short script of acts, and no two scripts are alike. Threat goes up after each act and carries on from one stage
+// to the next.
 static const int LEVELS = 8, ENDLESS = 8, SECRET = 9, STEP_SECS = 60;
+// HUNT: stay alive while they come. RACE: fly through the rings. CHASE: catch the thief. BEACON: stay close to it until it burns.
+// BOSS: this stage's. DUO: this stage's with the last one's.
+enum ActKind { A_HUNT, A_RACE, A_CHASE, A_BEACON, A_BOSS, A_DUO };
+// Things the city does to everybody in it. EV_ANY: one of them, picked by the world's seed.
+enum Event { EV_NONE, EV_METEOR, EV_TRAFFIC, EV_GALE, EV_DARK, EV_COUNT, EV_ANY = EV_COUNT };
+static const char* EVNAME[EV_COUNT] = { "", "meteor shower", "rush hour", "gale", "blackout" };
+static const char* EVTIP[EV_COUNT] = { "", "leave the marks. they hurt enemies too", "dodge it, shoot it, or hook a ride",
+                                       "hang on to something", "only they still glow" };
+struct ActDef {
+    int kind, ev;
+    float secs;
+};
+static const int MAX_ACTS = 5, RINGS = 8;
+struct StageDef {
+    int n;
+    ActDef a[MAX_ACTS];
+};
+static const StageDef STAGES[LEVELS] = {
+    { 3, { { A_HUNT, EV_NONE, 40 }, { A_RACE, EV_NONE, 55 }, { A_BOSS, EV_NONE, 0 } } },
+    { 3, { { A_HUNT, EV_NONE, 25 }, { A_HUNT, EV_TRAFFIC, 45 }, { A_BOSS, EV_NONE, 0 } } },
+    { 3, { { A_CHASE, EV_NONE, 45 }, { A_HUNT, EV_METEOR, 45 }, { A_BOSS, EV_NONE, 0 } } },
+    { 4, { { A_HUNT, EV_NONE, 20 }, { A_BEACON, EV_NONE, 25 }, { A_BOSS, EV_NONE, 0 }, { A_HUNT, EV_ANY, 35 } } },
+    { 4, { { A_HUNT, EV_NONE, 25 }, { A_BOSS, EV_NONE, 0 }, { A_HUNT, EV_TRAFFIC, 40 }, { A_RACE, EV_NONE, 50 } } },
+    { 4, { { A_HUNT, EV_GALE, 45 }, { A_CHASE, EV_NONE, 45 }, { A_BEACON, EV_ANY, 25 }, { A_BOSS, EV_NONE, 0 } } },
+    { 3, { { A_HUNT, EV_DARK, 45 }, { A_RACE, EV_DARK, 50 }, { A_DUO, EV_NONE, 0 } } },
+    { 4, { { A_HUNT, EV_METEOR, 40 }, { A_BEACON, EV_GALE, 25 }, { A_HUNT, EV_ANY, 40 }, { A_DUO, EV_NONE, 0 } } },
+};
+static const float BEACON_R = 32, PURSE_K = 1.35f; // PURSE_K: stages are short, so what you can spend comes in faster than score
 struct LevelDef {
     int threat, purse;
 };
@@ -134,7 +169,12 @@ struct Enemy {
     int mode, link;
     float modeT, open, aux;
     bool revived;
-}; // revived: called back by its twin, so it has already been paid for
+    float flung;
+}; // revived: called back by its twin, so it has already been paid for. flung: hurled off the end of your rope for this much longer
+struct Meteor {
+    vec3 from, at, n;
+    float t, dur;
+}; // comes up out of the clouds and lands at `at` when t reaches dur
 struct Bolt {
     vec3 p, v;
     float life, dmg, size, home;
@@ -252,7 +292,12 @@ struct Game {
     int wardens;
     int tipQ[4], tipN;
     float tipT;
-    int run, secret, intro, introSpawns, bossSeq, secretMask, secretShown, steps, bossesAlive, phase, bossTip;
+    std::vector<Meteor> meteors;
+    int act, ev, ringN, thief, evLast, petN; // act: where we are in the stage's script. ev: what the city is doing right now
+    bool actOn;
+    float actT, evT, evNext, dark, gust, windT, charge, wireT, petFire[3]; // charge: how far the beacon is lit
+    vec3 ringPos, ringNext, ringDir, beaconPos, windDir, windOff, petPos[3];
+    int run, secret, intro, introSpawns, bossSeq, secretMask, secretShown, steps, bossesAlive, bossTip;
     float bossTipT; // secretMask: which secret bosses you have beaten (they join endless)
     float stall;
     bool bossDue; // stall: how long threat has been held still by a boss or an open gate. bossDue: endless owes you a boss
@@ -290,6 +335,17 @@ struct Game {
         chainT = trickT = slowT = 0;
         lastKillT = -9;
         chainPts = 0;
+        petN = 0;
+        clearActs();
+    }
+    void clearActs() {
+        act = ringN = 0;
+        ev = evLast = EV_NONE;
+        thief = -1;
+        actOn = false;
+        actT = evT = evNext = dark = gust = windT = charge = wireT = 0;
+        ringPos = ringNext = ringDir = beaconPos = windDir = windOff = V(0, 0, 0);
+        meteors.clear();
     }
     vec3 eye() const { return p.pos + V(0, 1.62f, 0); }
     vec3 mid() const { return p.pos + V(0, 1.0f, 0); }
@@ -302,7 +358,7 @@ struct Game {
     }
     float maxHp() const { return 100.0f + 25 * up[U_HP]; }
     int magSize() const {
-        return p.weapon == W_REVOLVER ? 6 + up[U_MAG] : p.weapon == W_SHOTGUN ? 5 + up[U_MAG] : 30 + 10 * up[U_MAG];
+        return p.weapon == W_REVOLVER ? 6 + up[U_RATE] / 2 : p.weapon == W_SHOTGUN ? 5 + up[U_RATE] / 2 : 30 + 5 * up[U_RATE];
     }
     // Nobody clicks faster than about six times a second. Past that, fire rate makes each revolver round hit harder instead.
     float revRaw() const { return .26f / (1 + .18f * soft(U_RATE)); }
@@ -310,41 +366,43 @@ struct Game {
     float revDmg() const { return dmg() * 3.3f * revGap() / revRaw(); }
     // The shield has no trigger or magazine, so those upgrades do something else for it.
     float lungeTime() const { return tmax(.30f, 1.5f * 7.5f / rateRaw()); }
-    float guardK() const { return (1 + .30f * soft(U_MAG)) * 110 * eDmg(); }
+    float guardK() const { return (1 + .15f * soft(U_RATE)) * 110 * eDmg(); }
     const char* upName(int u) const {
         if (p.weapon == W_SHIELD) {
             if (u == U_RATE) return "shield arm";
-            if (u == U_MAG) return "guard";
             if (u == U_SPLIT) return "shockwave";
+            if (u == U_BOUNCE) return "arc";
         }
         return UPS[u].name;
     }
     const char* upWhat(int u) const {
         if (p.weapon == W_SHIELD) {
-            if (u == U_RATE) return "harder rams, faster lunges";
-            if (u == U_MAG) return "+30% blocked before it breaks";
+            if (u == U_RATE) return "harder rams, a tougher guard";
             if (u == U_SPLIT) return "rams hit everything close by";
+            if (u == U_BOUNCE) return "rams jump to the next enemy";
         }
+        if (p.weapon == W_MISSILE && u == U_BOUNCE) return "blasts jump to the next enemy";
         return UPS[u].what;
     }
     float pumpGap() const { return tmax(.18f, .78f / (1 + .15f * soft(U_RATE))); }
-    int rack() const { return 4 + up[U_MAG]; }
+    int rack() const { return 4 + up[U_RATE] / 2; }
     float rateRaw() const { return 7.5f * (1 + .18f * up[U_RATE]); }
     float rate() const { return tmin(rateRaw(), 30.0f); }
     float dmg() const { return 12 * (1 + .25f * up[U_DMG]) * rateRaw() / rate(); }
     float moveK() const { return 1 + .12f * soft(U_MOVE); }
-    float reach() const { return tmin(84.0f + 16 * soft(U_REACH), 200.0f); }
-    float reelK() const { return 1 + .30f * soft(U_REEL); }
-    float reloadTime() const { return 1.25f / (1 + .15f * soft(U_MAG)); }
+    float reach() const { return tmin(84.0f + 16 * soft(U_ROPE), 200.0f); }
+    float reelK() const { return 1 + .30f * soft(U_ROPE); }
+    float reloadTime() const { return 1.25f / (1 + .075f * soft(U_RATE)); }
     float dashTime() const {
         return .45f + 1.75f * powf(.72f, up[U_DASH] - 1.0f);
     } // never shorter than twice the time a dash protects you
-    float armor() const { return powf(.9f, (float)up[U_ARMOR]); }
+    float armor() const { return powf(.95f, (float)up[U_HP]); }
     bool uncapped() const { return run == RUN_ENDLESS; }
     static bool isBoss(int t) { return EDEF[t].boss; }
     float mult() const { return 1 + floorf(flow * 4) / 4; }
-    int cost(int u) const {
-        int n = up[u], m = UPS[u].max;
+    int cost(int u) const { return costAt(u, up[u]); }
+    static int costAt(int u, int n) {
+        int m = UPS[u].max;
         double c = UPS[u].cost * pow((double)UPS[u].grow, tmin(n, m)) * pow(1.18, tmax(0, n - m));
         return c > 2e9 ? 2000000000 : (int)(c / 10) * 10;
     }
@@ -410,7 +468,7 @@ struct Game {
         level = lv;
         makeWorld(runSeed + lv * 7919, lv);
         steps = 0;
-        phase = 0;
+        clearActs();
         introSpawns = 0;
         bossesAlive = 0;
         if (lv == ENDLESS) {
@@ -512,10 +570,7 @@ struct Game {
         purse -= c;
         spent += c;
         up[u]++;
-        if (u == U_MAG) {
-            p.ammo += p.weapon == W_RIFLE ? 10 : 1;
-            p.missiles++;
-        }
+        if (u == U_HP) p.hp = tmin(maxHp(), p.hp + 25);
         ui(S_BUY, .4f);
         LOG("%.0fs bought %s %d for %d", now, UPS[u].name, up[u], c);
         return true;
@@ -664,7 +719,11 @@ struct Game {
                         .5f) *
                   10;
         score += pts;
-        purse += (int)(pts / mult() / 10 + .5f) * 10;
+        purse += (int)(pts / mult() * PURSE_K / 10 + .5f) * 10;
+        if (e.type == E_CAR) // full of fuel: whatever flies next to it goes too
+            for (size_t q = 0; q < en.size(); q++)
+                if (q != i && !en[q].dead && en[q].type != E_CAR && len(delta(center(en[q]), e.pos)) < 7 + EDEF[en[q].type].rad)
+                    damage(q, isBoss(en[q].type) ? en[q].maxHp * .03f : 70 * eHp(), en[q].pos, V(0, 0, 0));
         if (pts)
             pop(e.elite || k.big ? V(1, .68f, .26f) : V(.99f, .95f, .86f), k.big, "+%d %s%s", pts, e.elite ? "elite " : "",
                 k.name);
@@ -690,7 +749,6 @@ struct Game {
                 pop(V(.74f, 1, .22f), 1, "new: %s", EDEF[intro - 1].name);
             }
         }
-        if (up[U_LEECH]) p.hp = tmin(maxHp(), p.hp + up[U_LEECH]);
         int n = boss ? (e.revived ? 3 : 12) : k.big ? 4 : rnd() < (e.minion ? .12f : .34f) ? 1 : 0;
         if (p.hp < maxHp() * .35f && !boss) n++;
         for (int q = 0; q < n; q++) {
@@ -761,6 +819,7 @@ struct Game {
                 if (k != i && !en[k].dead && len(delta(center(en[k]), c)) < R + EDEF[en[k].type].rad)
                     damage(k, q * (.2f + .12f * up[U_SPLIT]), c, d);
         }
+        if (up[U_BOUNCE]) arcs(c, (int)i, q * .6f, up[U_BOUNCE]);
         if (en[i].dead) {
             p.vel = p.vel * 1.06f + V(0, 2, 0);
             flow = tmin(5.0f, flow + .08f);
@@ -771,14 +830,48 @@ struct Game {
         }
         p.jumps = 0;
     }
+    // Jumps from enemy to enemy, n times, weaker each time. skip: the one it starts from.
+    void arcs(vec3 from, int skip, float amt, int n) {
+        int done[8], nd = 0;
+        n = tmin(n, 6);
+        if (skip >= 0) done[nd++] = skip;
+        for (int k = 0; k < n; k++) {
+            int best = -1;
+            float bl = 16 + 2.0f * tmin(n, 4);
+            for (size_t i = 0; i < en.size(); i++) {
+                if (en[i].dead || en[i].warp > .35f || en[i].type == E_CAR || en[i].type == E_MINE) continue;
+                bool had = false;
+                for (int q = 0; q < nd; q++) had = had || done[q] == (int)i;
+                float L = had ? 1e9f : len(delta(center(en[i]), from));
+                if (L < bl && land.sees(from, center(en[i]))) {
+                    bl = L;
+                    best = (int)i;
+                }
+            }
+            if (best < 0) return;
+            vec3 d = delta(center(en[best]), from), to = from + d;
+            Trail t = { from, to, 0, .12f, 2 };
+            trails.push_back(t);
+            spark(to, -norm(d), 4, V(1, .9f, .5f), 7);
+            damage(best, amt, to, norm(d));
+            done[nd++] = best;
+            from = to;
+            amt *= .75f;
+        }
+    }
     void blast(vec3 at) {
         float R = 5.2f + .7f * soft(U_SPLIT);
         boom(at, 1.5f);
+        int hit = -1;
         for (size_t i = 0; i < en.size(); i++)
             if (!en[i].dead) {
                 float L = tmax(0.0f, len(delta(center(en[i]), at)) - EDEF[en[i].type].rad);
-                if (L < R) damage(i, dmg() * 6.0f * (1 - .5f * L / R), at, norm(delta(center(en[i]), at)));
+                if (L < R) {
+                    hit = (int)i;
+                    damage(i, dmg() * 6.0f * (1 - .5f * L / R), at, norm(delta(center(en[i]), at)));
+                }
             }
+        if (up[U_BOUNCE]) arcs(at - norm(delta(at, eye())) * .5f, hit, dmg() * 3.0f, up[U_BOUNCE]);
         vec3 d = delta(mid(), at);
         float L = len(d);
         if (L < R) {
@@ -793,7 +886,7 @@ struct Game {
         float bs = 1e9f;
         for (size_t i = 0; i < en.size(); i++) {
             const Enemy& e = en[i];
-            if (e.dead || e.warp > 0 || e.type == E_MINE) continue;
+            if (e.dead || e.warp > 0 || e.type == E_MINE || e.type == E_CAR) continue;
             vec3 v = delta(center(e), o);
             float L = len(v);
             if (L > range || L < .5f) continue;
@@ -963,7 +1056,7 @@ struct Game {
     // How far past an enemy's body a shot may go by and still count, in metres. Kinds: 1 rifle, 2 revolver, 3 a shotgun pellet.
     static float nearMiss(int kind, float L, int type) {
         float w = kind == 2 ? .75f + .026f * L : kind == 3 ? .30f + .008f * L : .60f + .020f * L;
-        return tmin(w * (type == E_MINE || EDEF[type].boss ? .5f : 1), L * .2f);
+        return tmin(w * (type == E_MINE || type == E_CAR || EDEF[type].boss ? .5f : 1), L * .2f);
     }
     // Who a shot along this line hits, or -1. Whatever is dead on the line comes first; if that is nobody, the closest near miss that
     // you can see. best is the distance to the wall going in and to the hit coming out, at is where it lands.
@@ -1028,6 +1121,9 @@ struct Game {
                 if ((int)i != who && !en[i].dead && len(delta(center(en[i]), at)) < R + EDEF[en[i].type].rad)
                     damage(i, amt * (.2f + .12f * up[U_SPLIT]) * (kind == 3 ? .35f : 1), at, d);
         }
+        // off an enemy it jumps on; off a wall it finds one enemy, if there is one near
+        if (up[U_BOUNCE] && (who >= 0 || wall) && (kind != 3 || rnd() < .34f))
+            arcs(at - d * .3f, who, amt * .6f, who >= 0 ? up[U_BOUNCE] : 1);
     }
     vec3 spread(float s) { return V(rndGauss(), rndGauss(), rndGauss()) * s; }
     void shoot() { // rifle: fast, light, forgiving
@@ -1153,6 +1249,15 @@ struct Game {
             p.vel.y += 2.2f;
             ui(S_LETGO, .25f);
             if (s > 28) trick(T_SLING);
+            if (up[U_THROW] && p.hookEnemy >= 0) // slingshot: it goes where you look
+                for (size_t i = 0; i < en.size(); i++) {
+                    Enemy& e = en[i];
+                    if (e.id != p.hookEnemy || e.dead || e.warp > 0 || isBoss(e.type) || e.type == E_CAR) continue;
+                    e.vel = look() * 58;
+                    e.flung = 1.6f;
+                    e.link = 0;
+                    ui(S_DASH, .45f, .8f);
+                }
         }
         p.hooked = p.flying = p.reeling = false;
         p.nWrap = 0;
@@ -1225,6 +1330,81 @@ struct Game {
                 unwraps++;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ what some upgrades do on their own
+    void liveWire(float dt) { // everything the line passes through takes a jolt, several times a second
+        wireT -= dt;
+        if (wireT > 0) return;
+        wireT = .15f;
+        vec3 a = mid(), r = delta(p.anchor, a);
+        float R = 1.2f + .4f * soft(U_WIRE), LL = tmax(dot(r, r), .01f);
+        for (size_t i = 0; i < en.size(); i++) {
+            Enemy& e = en[i];
+            if (e.dead || e.warp > .35f || e.type == E_CAR) continue;
+            vec3 c = delta(center(e), a);
+            float t = clampf(dot(c, r) / LL, 0, 1);
+            if (len(c - r * t) > R + EDEF[e.type].rad) continue;
+            vec3 at = a + r * t;
+            spark(at, V(0, 0, 0), 5, V(.5f, .8f, 1.2f), 9);
+            damage(i, dmg() * .30f * up[U_WIRE], at, V(0, 0, 0));
+        }
+    }
+    void pets(float dt) { // sidekicks fly beside you and shoot at whatever is nearest
+        int n = tmin(up[U_PET], 3);
+        for (int i = 0; i < n; i++) {
+            static const float SIDE[3] = { .95f, -.95f, PI }; // at the edges of your view, never in the middle of it
+            vec3 want = eye() + dirFrom(p.yaw + SIDE[i] + .08f * sinf(now * 1.3f + i), 0) * 2.8f + V(0, .7f + .2f * sinf(now * 2.3f + i), 0);
+            if (i >= petN) {
+                petPos[i] = want;
+                petFire[i] = .5f + .2f * i;
+            }
+            vec3 d = delta(want, petPos[i]);
+            petPos[i] = len(d) > 25 ? canon(want) : canon(petPos[i] + d * (1 - expf(-14 * dt)));
+            petFire[i] -= dt;
+            if (petFire[i] > 0) continue;
+            petFire[i] = .2f;
+            int best = -1;
+            float bl = 60;
+            for (size_t k = 0; k < en.size(); k++) {
+                if (en[k].dead || en[k].warp > 0 || en[k].type == E_CAR || en[k].type == E_MINE) continue;
+                float L = len(delta(center(en[k]), petPos[i]));
+                if (L < bl && land.sees(petPos[i], center(en[k]))) {
+                    bl = L;
+                    best = (int)k;
+                }
+            }
+            if (best < 0) continue;
+            petFire[i] = .6f;
+            vec3 to = delta(center(en[best]), petPos[i]);
+            Trail t = { petPos[i], petPos[i] + to, 0, .08f, 3 };
+            trails.push_back(t);
+            snd(S_BOLT, petPos[i], .25f, 12, 1.7f);
+            damage(best, dmg() * .8f * (1 + .25f * tmax(0, up[U_PET] - 3)), petPos[i] + to, norm(to));
+        }
+        petN = n;
+    }
+    // Hurled off the rope: flies until it meets something, and both are sorry.
+    bool tumble(size_t i, float dt) {
+        Enemy& e = en[i];
+        if (e.flung <= 0) return false;
+        e.flung -= dt;
+        float L = len(e.vel) * dt, rad = EDEF[e.type].rad;
+        vec3 d = norm(e.vel), c = center(e);
+        Hit h;
+        bool hit = e.flung <= 0 || land.cast(c, d, L + rad, h);
+        for (size_t q = 0; q < en.size() && !hit; q++)
+            if (q != i && !en[q].dead && en[q].warp <= 0 && len(delta(center(en[q]), c)) < rad + EDEF[en[q].type].rad + 1.2f) hit = true;
+        e.pos = canon(e.pos + d * L);
+        e.face = norm(e.face + right() * (dt * 14));
+        if (!hit) return true;
+        e.flung = 0;
+        c = center(e);
+        boom(c, 1.4f);
+        float amt = dmg() * 6 * up[U_THROW];
+        for (size_t q = 0; q < en.size(); q++)
+            if (!en[q].dead && (q == i || len(delta(center(en[q]), c)) < 6.5f + EDEF[en[q].type].rad)) damage(q, amt, c, d);
+        return true;
     }
 
     // ------------------------------------------------------------------ you
@@ -1354,13 +1534,22 @@ struct Game {
             float rs = p.reeling ? 17 * reelK() : 2.5f;
             p.rope = tmin(p.rope, tmax(2.2f, L));
             p.rope = tmax(2.2f, p.rope - rs * dt);
+            bool tow = he >= 0 && en[he].type == E_CAR; // a car doesn't notice you: swing under it and go where it goes
+            if (up[U_WIRE]) liveWire(dt);
             if (L > p.rope) {
-                float out = -dot(p.vel, d);
+                float out = -dot(tow ? p.vel - en[he].vel : p.vel, d);
                 if (out > 0) p.vel += d * out;
                 float tight = tmin(L - p.rope, rs * dt * 2 + (L - p.rope) * .3f);
                 p.vel += d * (tight * 2.0f);
             }
-            if (he >= 0) {
+            if (tow) {
+                if (L < 3.6f) { // reeled all the way in: off the top of it
+                    p.vel = en[he].vel + V(0, 13, 0);
+                    letGo(false);
+                }
+            } else if (he >= 0 && en[he].dead)
+                letGo(false);
+            else if (he >= 0) {
                 Enemy& e = en[he];
                 {
                     vec3 rv = p.vel - e.vel;
@@ -1622,10 +1811,32 @@ struct Game {
             e.shield = (e.type == E_KING || e.type == E_SWARM) && e.mode != 1;
             return;
         }
+        if (tumble(i, dt)) return;
         const EDef& k = EDEF[e.type];
         vec3 c = center(e), to = delta(mid(), c);
         float L = len(to);
         vec3 d = to * (1 / tmax(L, .01f));
+        if (e.type == E_CAR) { // drives its lane and stops for nobody
+            e.ramT = tmax(0.0f, e.ramT - dt);
+            e.vel = e.aim * 27;
+            e.pos = canon(e.pos + e.vel * dt);
+            e.face = e.aim;
+            if (L < 2.6f && e.ramT <= 0 && !dead && p.hookEnemy != e.id) {
+                e.ramT = 1;
+                hurt(k.dmg * eDmg(), c, "a car");
+                p.vel = e.vel * 1.1f + V(0, 8, 0);
+            }
+            for (size_t q = 0; q < en.size(); q++)
+                if (!en[q].dead && en[q].type != E_CAR && en[q].type != E_MINE && !isBoss(en[q].type) && en[q].warp <= 0 &&
+                    len(delta(center(en[q]), c)) < 2 + EDEF[en[q].type].rad)
+                    damage(q, 90 * eHp(), c, e.aim);
+            Hit h;
+            if (e.age > 9 || land.cast(c, e.aim, 3, h)) {
+                e.dead = true;
+                if (e.age <= 9) boom(c, 1.2f);
+            }
+            return;
+        }
         bool see = L < 150 && land.sees(c, mid());
         e.blind = see ? 0 : e.blind + dt;
         float pace = ePace() * (e.elite ? 1.2f : 1), dm = k.dmg * eDmg() * (e.elite ? 1.35f : 1);
@@ -1745,6 +1956,15 @@ struct Game {
                 return;
             }
         }
+        if (e.type == E_THIEF) { // away from you, round whatever is in the way, slower when it thinks it has lost you
+            vec3 away = -d, flat = norm(V(away.x, 0, away.z)), sd = V(-flat.z, 0, flat.x);
+            vec3 want = flat + sd * (.8f * sinf(e.age * .9f + e.seed)) + V(0, (14 - e.pos.y) * .02f + .25f * sinf(e.age * 1.7f), 0);
+            Hit h;
+            if (land.cast(c, norm(want), 26, h)) want = want + h.n * (1.6f * (1 - h.t / 30)) + sd * (sinf(e.seed) > 0 ? .8f : -.8f);
+            goal = norm(want) * 60;
+            maxV = L < 30 ? 27.0f : L < 60 ? 22.0f : 12.0f;
+            acc = 44;
+        }
         if (e.type == E_SHEARS) { // goes for the rope, not for you
             e.fire -= dt;
             if (p.hooked && e.fire <= 0) {
@@ -1830,7 +2050,8 @@ struct Game {
             vec3 cen = V(0, 0, 0);
             int m = 0;
             for (size_t q = 0; q < en.size() && m < 3 + (e.elite ? 2 : 0); q++)
-                if (q != i && !en[q].dead && en[q].type != E_MINE && EDEF[en[q].type].base != E_SHEPHERD && !isBoss(en[q].type)) {
+                if (q != i && !en[q].dead && en[q].type != E_MINE && en[q].type != E_CAR && en[q].type != E_THIEF &&
+                    EDEF[en[q].type].base != E_SHEPHERD && !isBoss(en[q].type)) {
                     vec3 o = delta(center(en[q]), c);
                     if (len(o) < 38) {
                         en[q].shield = true;
@@ -1951,7 +2172,7 @@ struct Game {
         }
         if (q.y < -55) e.vel.y += 30 * dt;
         e.pos = canon(q);
-        vec3 fw = k.base == E_WASP || k.base == E_SOWER           ? (len(e.vel) > .5f ? norm(e.vel) : d)
+        vec3 fw = k.base == E_WASP || k.base == E_SOWER || k.base == E_THIEF ? (len(e.vel) > .5f ? norm(e.vel) : d)
                   : e.type == E_HORNET                            ? e.aim
                   : e.type == E_FURNACE && e.mode                 ? dirFrom(e.aim.x, e.aim.y)
                   : e.type == E_SHEARS && p.hooked && e.fire <= 0 ? e.aim
@@ -1997,7 +2218,7 @@ struct Game {
         return norm(ahead(m, t));
     } // muzzle: shots start this far out from the centre
     float power() const {
-        return (1 + .25f * soft(U_DMG)) * sqrtf(1 + .18f * soft(U_RATE)) * (1 + .08f * up[U_SPLIT]);
+        return (1 + .25f * soft(U_DMG)) * sqrtf(1 + .18f * soft(U_RATE)) * (1 + .08f * up[U_SPLIT]) * (1 + .08f * up[U_PET]);
     } // how hard you hit, against a fresh start
     float bossHpK() const {
         return powf(power(), .75f) * (uncapped() ? sqrtf(eHp()) : 1 + .03f * (threat - 1));
@@ -2761,6 +2982,239 @@ struct Game {
         ui(S_LEVEL, .4f, 1 + .02f * threat);
         LOG("%.0fs level %d threat %d: score %lld, hp %.0f/%.0f, kills %d", now, level + 1, threat, score, p.hp, maxHp(), kills);
     }
+    // ------------------------------------------------------------------ what the city does
+    void startEvent(int kind, float secs) {
+        ev = kind;
+        evT = secs;
+        evNext = 1.5f;
+        if (!kind) return;
+        evLast = kind;
+        float a = rnd(-PI, PI);
+        windDir = V(sinf(a), 0, cosf(a));
+        windT = 12;
+        pop(V(1, .68f, .26f), 1, "%s", EVNAME[kind]);
+        pop(V(.99f, .95f, .86f), 0, "%s", EVTIP[kind]);
+        ui(S_LEVEL, .4f, .7f);
+        LOG("%.0fs event: %s for %.0f s", now, EVNAME[kind], secs);
+    }
+    int anyEvent(u32 salt) const {
+        int k = 1 + hash2(runSeed, level + 31, salt) % (EV_COUNT - 1);
+        return k == evLast ? 1 + k % (EV_COUNT - 1) : k;
+    }
+    void convoy() { // five cars nose to tail down a lane that is clear from end to end and passes close to you
+        for (int k = 0; k < 40; k++) {
+            float a = rnd(-PI, PI), b = a + PI + rnd(-.35f, .35f);
+            vec3 q = p.pos + V(sinf(a) * 100, 0, cosf(a) * 100), d = V(sinf(b), 0, cosf(b)), s = V(d.z, 0, -d.x);
+            q.y = clampf(p.pos.y + rnd(-4, 10), -20, 40);
+            Hit h;
+            bool ok = land.freeAt(q, 3);
+            for (int c = 0; c < 4 && ok; c++)
+                ok = !land.cast(canon(q - d * 66 + s * (c & 1 ? 2.2f : -2.2f) + V(0, c & 2 ? 1.6f : -1.6f, 0)), d, 250, h);
+            if (!ok) continue;
+            for (int c = 0; c < 5; c++)
+                if (spawnAt(E_CAR, q - d * (c * 15.0f), d * 27, true)) {
+                    en.back().warp = .7f;
+                    en.back().aim = en.back().face = d;
+                }
+            snd(S_WARP, q, .5f, 60, .5f);
+            return;
+        }
+    }
+    void meteor() {
+        bool mine = rnd() < .3f; // some of them are meant for you, if you keep going the way you are going
+        float a = rnd(-PI, PI), r = mine ? rnd(0, 2) : 34 * sqrtf(rnd());
+        vec3 aim = p.pos + V(p.vel.x, 0, p.vel.z) * 1.8f + V(sinf(a) * r, mine ? 1.0f : 8.0f, cosf(a) * r), from = aim + V(rnd(-45, 45), 0, rnd(-45, 45));
+        from.y = CLOUDS + 10;
+        vec3 d = norm(aim - from);
+        Hit h;
+        if (!land.cast(canon(from), d, 260, h)) return;
+        Meteor m = { from, from + d * h.t, h.n, 0, h.t / 62 };
+        meteors.push_back(m);
+    }
+    void tickMeteors(float dt) {
+        for (size_t i = 0; i < meteors.size();) {
+            Meteor& m = meteors[i];
+            float was = m.t;
+            m.t += dt;
+            vec3 a = m.from + (m.at - m.from) * (was / m.dur), b = m.from + (m.at - m.from) * tmin(1.0f, m.t / m.dur);
+            vec3 r = b - a, w = delta(mid(), a);
+            float t = clampf(dot(w, r) / tmax(dot(r, r), 1e-4f), 0, 1);
+            if (len(w - r * t) < 2.8f && !dead) {
+                m.at = a; // flew right into you: it goes off here
+                m.t = m.dur;
+            }
+            if (m.t < m.dur) {
+                i++;
+                continue;
+            }
+            vec3 at = canon(m.at + m.n * .5f);
+            meteors[i] = meteors.back();
+            meteors.pop_back();
+            boom(at, 2.4f);
+            float L = len(delta(mid(), at));
+            if (L < 8 && !dead) {
+                hurt(20 * eDmg() * (1 - L / 11), at, "a meteor", true);
+                p.vel += norm(delta(mid(), at)) * 14;
+            }
+            for (size_t q = 0; q < en.size(); q++)
+                if (!en[q].dead && len(delta(center(en[q]), at)) < 9 + EDEF[en[q].type].rad)
+                    damage(q, isBoss(en[q].type) ? en[q].maxHp * .04f : 90 * eHp(), at, V(0, 0, 0));
+        }
+    }
+    void tickEvent(float dt) {
+        if (ev && (evT -= dt) <= 0) ev = EV_NONE;
+        dark = damp(dark, ev == EV_DARK ? 1.0f : 0.0f, 1.6f, dt);
+        gust = damp(gust, ev == EV_GALE ? .65f + .35f * sinf(now * 1.1f) : 0.0f, 2, dt);
+        evNext -= dt;
+        if (ev == EV_METEOR && evNext <= 0) {
+            evNext = rnd(.35f, .8f);
+            meteor();
+        }
+        if (ev == EV_TRAFFIC && evNext <= 0) {
+            evNext = rnd(3.0f, 4.5f);
+            if (countWhere(E_CAR, -1) < 16) convoy();
+        }
+        if (ev == EV_GALE && (windT -= dt) <= 0) {
+            windT = 12;
+            float a = atan2f(windDir.x, windDir.z) + (rnd() < .5f ? 1.0f : -1.0f) * rnd(1.2f, 2.4f);
+            windDir = V(sinf(a), 0, cosf(a));
+            pop(V(1, .68f, .26f), 0, "the wind turns");
+        }
+        if (gust > .02f) { // pushes towards its own speed, so it never adds up without end
+            windOff += windDir * (30 * gust * dt);
+            vec3 w = windDir * (tmax(0.0f, 24 * gust - dot(p.vel, windDir)) * .7f * dt);
+            if (!p.ground) p.vel += w;
+            for (size_t i = 0; i < en.size(); i++)
+                if (en[i].type != E_CAR && en[i].type != E_LANCER && !isBoss(en[i].type)) en[i].vel += windDir * (9 * gust * dt);
+        }
+        tickMeteors(dt);
+    }
+
+    // ------------------------------------------------------------------ a stage is a script of acts
+    ActDef actNow() const {
+        ActDef a = STAGES[level < LEVELS ? level : 0].a[tmin(act, MAX_ACTS - 1)];
+        if (a.ev == EV_ANY) a.ev = 1 + hash2(runSeed, level + 31, act) % (EV_COUNT - 1);
+        return a;
+    }
+    float actFrac() const { // how far along this act is, 0 to 1
+        ActDef a = actNow();
+        if (a.kind == A_RACE) return ringN / (float)RINGS;
+        if (a.kind == A_BEACON) return clampf(charge, 0, 1);
+        return a.secs > 0 ? clampf(actT / a.secs, 0, 1) : 0;
+    }
+    bool target(vec3& at) const { // where this act wants you
+        if (gate) {
+            at = gatePos;
+            return true;
+        }
+        if (level >= LEVELS || !actOn) return false;
+        int k = actNow().kind;
+        if (k == A_RACE) at = ringPos;
+        if (k == A_BEACON) at = beaconPos;
+        if (k == A_CHASE) {
+            int t = find(thief);
+            if (t < 0) return false;
+            at = en[t].pos;
+        }
+        return k == A_RACE || k == A_BEACON || k == A_CHASE;
+    }
+    bool openSpot(vec3 from, vec3 dir, float turn, float lo, float hi, float rad, vec3& out) {
+        float a0 = atan2f(dir.x, dir.z);
+        for (int k = 0; k < 200; k++) {
+            float w = 1 + k / 60, a = a0 + rnd(-turn, turn) * w, L = rnd(lo, hi) / (1 + k / 90 * .4f);
+            vec3 q = from + V(sinf(a) * L, 0, cosf(a) * L);
+            q.y = clampf(from.y + rnd(-14, 16), 2, 34);
+            if (!land.freeAt(q, rad) || (k < 150 && !land.sees(from, q))) continue;
+            out = canon(q);
+            return true;
+        }
+        out = canon(from + V(0, from.y > 20 ? -12.0f : 12.0f, 0));
+        return false;
+    }
+    void nextRing() {
+        ringPos = ringNext;
+        ringDir = norm(ringDir * .3f + norm(delta(ringPos, p.pos)));
+        openSpot(ringPos, ringDir, .75f, 40, 58, 6.5f, ringNext);
+    }
+    void reward(int pts, const char* what) { // finishing something pays like kills do, and heals a little
+        int v = (int)(pts * ePay() / 10 + .5f) * 10;
+        score += v;
+        purse += (long long)(v * PURSE_K);
+        p.hp = tmin(maxHp(), p.hp + maxHp() * .15f);
+        pop(V(1, .68f, .26f), 1, "%s +%d", what, v);
+        ui(S_LEVEL, .5f, 1.4f);
+        LOG("%.0fs %s: +%d after %.0f s, %d rings", now, what, v, actT, ringN);
+    }
+    bool beginAct() { // false: no room for it right now, ask again
+        ActDef a = actNow();
+        vec3 f = dirFrom(p.yaw, 0);
+        if (a.kind == A_BOSS || a.kind == A_DUO) {
+            if (!spawnBoss(E_MOTHER + level)) return false;
+            if (a.kind == A_DUO && level) spawnBoss(E_MOTHER + level - 1);
+        } else if (a.kind == A_CHASE) {
+            if (!spawn(E_THIEF, false)) return false;
+            thief = en.back().id;
+            pop(V(1, .68f, .26f), 1, "stop, thief");
+        } else if (a.kind == A_RACE) {
+            ringN = 0;
+            ringDir = f;
+            openSpot(p.pos + V(0, 3, 0), f, .8f, 35, 50, 6.5f, ringNext);
+            nextRing();
+            pop(V(1, .68f, .26f), 1, "race: through the rings");
+        } else if (a.kind == A_BEACON) {
+            charge = 0;
+            openSpot(p.pos + V(0, 3, 0), f, 1.6f, 50, 85, 9, beaconPos);
+            pop(V(1, .68f, .26f), 1, "light the beacon");
+            pop(V(.99f, .95f, .86f), 0, "stay close to it");
+        }
+        startEvent(a.ev, a.ev ? tmax(a.secs, 30.0f) + 15 : 0);
+        actT = 0;
+        LOG("%.0fs level %d act %d: kind %d", now, level + 1, act + 1, a.kind);
+        return true;
+    }
+    bool actDone(bool fight, float dt) {
+        ActDef a = actNow();
+        if (a.kind == A_BOSS || a.kind == A_DUO) return !fight;
+        if (!fight) actT += dt;
+        if (a.kind == A_HUNT) return actT >= a.secs;
+        if (a.kind == A_RACE) {
+            if (len(delta(ringPos, mid())) < 7) {
+                ringN++;
+                spark(ringPos, V(0, 0, 0), 30, V(1, .7f, .3f), 16);
+                ui(S_ORB, .5f, 1 + .07f * ringN);
+                flow = tmin(5.0f, flow + .1f);
+                if (ringN >= RINGS) {
+                    reward(1200, "all the rings");
+                    return true;
+                }
+                nextRing();
+            }
+            if (actT < a.secs) return false;
+            if (ringN) reward(90 * ringN, "out of time");
+            return true;
+        }
+        if (a.kind == A_CHASE) {
+            int t = find(thief);
+            if (t < 0) {
+                reward(600, "got it back");
+                return true;
+            }
+            if (actT < a.secs) return false;
+            en[t].dead = true;
+            boom(en[t].pos, .6f);
+            pop(V(1, .55f, .4f), 1, "it got away");
+            return true;
+        }
+        bool in = len(delta(beaconPos, mid())) < BEACON_R;
+        charge = clampf(charge + (in ? dt / a.secs : actT < 60 ? -dt * .15f / a.secs : 0), 0, 1);
+        if (charge < 1) return false;
+        boom(beaconPos, 2);
+        for (size_t q = 0; q < en.size(); q++) // it burns everything near it
+            if (!en[q].dead && !isBoss(en[q].type) && len(delta(center(en[q]), beaconPos)) < BEACON_R + 10)
+                damage(q, 80 * eHp(), beaconPos, V(0, 0, 0));
+        reward(900, "the beacon burns");
+        return true;
+    }
     void director(float dt) {
         levelT += dt;
         int alive = 0, by[E_TYPES] = {};
@@ -2772,40 +3226,31 @@ struct Game {
             if (isBoss(en[i].type)) bossesAlive++;
         }
         bool fight = bossesAlive > 0;
-        if (!fight) threatT += dt;
+        tickEvent(dt);
+        if (!fight && level >= ENDLESS) threatT += dt;
+        int kind = level < LEVELS && !gate ? actNow().kind : -1;
         float was = stall;
-        stall = fight || gate ? stall + dt : 0;
+        stall = fight || gate || (kind == A_BEACON && actT > 50) ? stall + dt : 0;
         if (was < 60 && stall >= 60)
             pop(V(1, .55f, .4f), 0,
                 gate ? "the gate is waiting. kills pay less and less" : "finish it. small kills pay less and less");
         if (level == ENDLESS && threatT >= STEP_SECS && !fight && !bossDue) {
             stepThreat();
             bossDue = threat % 2 == 0;
+            if (!bossDue) startEvent(anyEvent(threat), 40);
         }
         if (bossDue && !fight && endlessBosses()) bossDue = false;
-        if (level < ENDLESS && !gate) { // minute one, minute two, boss, minute three, minute four, the last fight, the gate
-            if (phase == 2 && !fight) {
-                stepThreat();
-                phase = 3;
-            } else if (phase == 5 && !fight)
-                openGate();
-            else if (phase != 2 && phase != 5 && threatT >= STEP_SECS && !fight) {
-                threatT = 0;
-                if (phase == 0 || phase == 3) {
+        if (kind >= 0) {
+            if (!actOn)
+                actOn = beginAct();
+            else if (actDone(fight, dt)) {
+                actOn = false;
+                if (act + 1 >= STAGES[level].n) {
+                    ev = EV_NONE;
+                    openGate();
+                } else {
+                    act++;
                     stepThreat();
-                    phase++;
-                } else if (phase == 1) {
-                    if (spawnBoss(E_MOTHER + level))
-                        phase = 2;
-                    else
-                        threatT = STEP_SECS;
-                } else if (phase == 4) {
-                    if (spawnBoss(E_MOTHER + level)) {
-                        if (level > 0) spawnBoss(E_MOTHER + level - 1);
-                        phase = 5;
-                        bossOut = true;
-                    } else
-                        threatT = STEP_SECS;
                 }
             }
         }
@@ -2822,10 +3267,11 @@ struct Game {
         }
         spawnT -= dt;
         int cap = level == SECRET ? 3 : tmin(4 + threat * 2 / 3, 20);
+        if (kind == A_RACE || kind == A_CHASE) cap = tmax(3, cap / 2);
         if (fight && level != SECRET) cap = level == ENDLESS ? 6 : 5;
         if (spawnT > 0 || alive - bossesAlive >= cap) return;
-        // Stage one would be gnats and nothing else, so its second minute lets in wasps, and after the boss some of them come gold.
-        int pool = level == 0         ? (phase ? 2 : 1)
+        // Stage one would be gnats and nothing else, so its second act lets in wasps.
+        int pool = level == 0         ? (act ? 2 : 1)
                    : level < ENDLESS  ? level + 1
                    : level == ENDLESS ? intro
                                       : REGULAR,
@@ -2855,8 +3301,7 @@ struct Game {
         float q = rnd() * tot;
         int t = 0;
         while (t < REGULAR - 1 && (q -= w[t]) > 0) t++;
-        if (w[t] > 0 && spawn(t, rnd() < (level == 0 && phase >= 3 ? .15f : clampf((threat - 5) * .022f, 0, .35f))) &&
-            t == newest)
+        if (w[t] > 0 && spawn(t, rnd() < clampf((threat - 5) * .022f, 0, .35f)) && t == newest)
             introSpawns++;
     }
 
@@ -2897,6 +3342,7 @@ struct Game {
             vec3 n;
             int e;
             aimOk = !p.hooked && findHook(eye(), look(), aimPt, n, e);
+            if (up[U_PET]) pets(dt);
             director(dt);
         } else {
             deadT += dt;
@@ -3024,7 +3470,7 @@ struct Game {
         for (int u = 0; u < U_COUNT; u++)
             if (!maxed(u) && purse >= cost(u)) canBuy = true;
         if (au) {
-            au->speed = clampf(len(p.vel) / 42, 0, 1);
+            au->speed = tmax(clampf(len(p.vel) / 42, 0, 1), gust * .9f);
             au->reel = p.reeling ? 1.0f : 0;
             int near_n = 0;
             for (size_t i = 0; i < en.size(); i++) near_n += en[i].type != E_MINE && len(delta(en[i].pos, p.pos)) < 60;
@@ -3048,11 +3494,12 @@ struct Game {
         int t = -1;
         float bd = 1e9f;
         for (size_t i = 0; i < en.size(); i++)
-            if (!en[i].dead && en[i].warp <= 0) {
+            if (!en[i].dead && en[i].warp <= 0 && en[i].type != E_CAR) {
                 vec3 d = delta(center(en[i]), eye());
                 float L = len(d), s = L *
                                       (en[i].type == E_WASP                                 ? .5f
                                        : en[i].type == E_SHEPHERD || en[i].type == E_SHEARS ? .6f
+                                       : en[i].type == E_THIEF                              ? .3f
                                        : en[i].type == E_MINE                               ? 2.5f
                                                                                             : 1) *
                                       (en[i].shield ? 1.6f : 1);
@@ -3078,7 +3525,9 @@ struct Game {
         }
         c.fwd = 1;
         c.side = sinf(now * .9f) * .6f;
-        vec3 gd = gate ? delta(gatePos, mid()) : V(0, 0, 0);
+        vec3 aimAt = V(0, 0, 0);
+        bool gate = target(aimAt); // from here on: anywhere this act wants us, not only the gate
+        vec3 gd = gate ? delta(aimAt, mid()) : V(0, 0, 0);
         if (gate) {
             vec3 g2 = norm(V(gd.x, 0, gd.z));
             float b = wrapAngle(yawOf(g2) - c.yaw);

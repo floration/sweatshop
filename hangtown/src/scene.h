@@ -24,6 +24,7 @@ struct GhostPt {
 
 struct Scene {
     int H_;
+    float dark = 0; // blackout: how far the street lamps are down
     float px(const ViewDesc& v, float d) { return d * v.ty / (H_ * .5f); }
     float clear(float d) { return expf(-powf(d / HAZE_D, 2.3f)); }
     static void quad(std::vector<FxV>& o, vec3 a, vec3 b, vec3 c, vec3 d, float shape, vec3 col, float al) {
@@ -76,13 +77,96 @@ struct Scene {
         for (size_t i = 0; i < l.lamps.size(); i++) {
             vec3 r = delta(l.lamps[i], v.cam);
             float d = len(r);
-            if (d < 130 && visible(v, r, 2)) disc(f.fx, v, r, 1.1f, 0, V(.42f, .28f, .12f) * clear(d), 0);
+            if (d < 130 && visible(v, r, 2)) disc(f.fx, v, r, 1.1f, 0, V(.42f, .28f, .12f) * (clear(d) * (1 - .97f * dark)), 0);
         }
         for (size_t i = 0; i < l.beacons.size(); i++) {
             vec3 r = delta(l.beacons[i], v.cam);
             float d = len(r), b = fmodf(f.time * .7f + i * .37f, 1.0f) < .18f ? 1.0f : .15f;
             if (d < 230 && visible(v, r, 2)) {
                 disc(f.fx, v, r, tmax(.35f, px(v, d) * 1.5f), 0, V(1.3f, .25f, .20f) * (b * clear(d * .8f)), 0);
+            }
+        }
+    }
+    static vec3 carTint(float seed) {
+        static const vec3 T[5] = { V(.95f, .35f, .25f), V(.95f, .80f, .40f), V(.45f, .70f, .80f), V(.85f, .82f, .75f), V(.40f, .42f, .50f) };
+        return T[(int)(seed * 7) % 5] * 1.2f;
+    }
+    // A circle in the air, drawn as short strokes. n: which way it faces.
+    void circle(FrameDesc& f, vec3 c, vec3 n, float r, float w, vec3 col, int N, float dash) {
+        vec3 u = norm(cross(n, fabsf(n.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), q = cross(n, u);
+        for (int i = 0; i < N; i++) {
+            float a = 2 * PI * i / N, b = 2 * PI * (i + dash) / N;
+            vec3 pa = c + (u * cosf(a) + q * sinf(a)) * r, pb = c + (u * cosf(b) + q * sinf(b)) * r;
+            line(f.fx, pa, pb, tmax(w, px(f.view, len(pa))), tmax(w, px(f.view, len(pb))), col, 0, 1);
+        }
+    }
+    void column(FrameDesc& f, vec3 c, float w, vec3 col) {
+        line(f.fx, c - V(0, 120, 0), c, w, w, col, 0, 1);
+        line(f.fx, c, c + V(0, 90, 0), w, w, col, 0, 1);
+    }
+    void acts(FrameDesc& f, const Game& g) { // rings, the beacon, meteors, your sidekicks, your lamp in a blackout
+        const ViewDesc& v = f.view;
+        for (const Meteor& m : g.meteors) {
+            float t = clampf(m.t / m.dur, 0, 1);
+            vec3 way = m.at - m.from, at = canon(m.from + way * t), c = delta(at, v.cam), d = norm(way);
+            float L = len(c);
+            Xf x = xfLook(canon(at - d * 1.2f), yawOf(d), pitchOf(d) + PI / 2);
+            x.x = rotAxis(x.x, d, f.time * 5);
+            x.z = rotAxis(x.z, d, f.time * 5);
+            f.inst[0][M_ROCK0].push_back(makeInst(scaled(x, V(1.1f, 2.4f, 1.1f)), V(.75f, .40f, .28f), MAT_ROCK, .25f, 0, m.dur));
+            line(f.fx, c - d * 16, c, .1f, 1.5f, V(1.3f, .42f, .12f), 0, 1);
+            line(f.fx, c - d * 7, c, .1f, .8f, V(1.5f, 1.0f, .5f), 0, 1);
+            disc(f.fx, v, c, tmax(3.0f, px(v, L) * 4), 0, V(1.1f, .38f, .12f), 0);
+            vec3 hit = delta(canon(m.at), v.cam) + m.n * .4f; // where it will land: the circle shrinks onto the spot
+            float k = .35f + .65f * t;
+            for (int i = 0; i < 12; i++) { // and the way there, so you can see one that is going to go through you
+                vec3 a = c + (hit - c) * (i / 12.0f), b = c + (hit - c) * ((i + .55f) / 12.0f);
+                line(f.fx, a, b, tmax(.05f, px(v, len(a)) * .8f), tmax(.05f, px(v, len(b)) * .8f), V(1.1f, .22f, .08f) * k, 0, 1);
+            }
+            circle(f, hit, m.n, 8, .10f, V(1.2f, .25f, .10f) * k, 28, .55f);
+            circle(f, hit, m.n, 8 * (1 - t), .06f, V(1.4f, .5f, .2f) * k, 20, 1);
+            disc(f.fx, v, hit, 5, 0, V(.5f, .10f, .04f) * k, 0);
+            if (f.lights.size() < 8 && L < 70) {
+                Light l = { c, 22, V(1.1f, .5f, .2f) };
+                f.lights.push_back(l);
+            }
+        }
+        for (int i = 0; i < g.petN; i++) {
+            vec3 c = delta(g.petPos[i], v.cam);
+            Xf x = xfLook(g.petPos[i], g.p.yaw, g.p.pitch * .5f);
+            f.inst[0][M_GNAT].push_back(makeInst(scaled(x, V(.28f, .28f, .28f)), V(.7f, .95f, 1.5f), MAT_MODEL, 0, 3, 0));
+            disc(f.fx, v, c * .97f, .16f, 0, V(.20f, .45f, .80f), 0);
+        }
+        if (g.dark > .05f && f.lights.size() < 8) { // enough to see the wall you are about to hit
+            Light l = { v.f * 9, 34, V(.40f, .36f, .29f) * g.dark };
+            f.lights.push_back(l);
+        }
+        if (!g.actOn || g.gate || g.level >= LEVELS) return;
+        int kind = g.actNow().kind;
+        float pu = .5f + .5f * sinf(f.time * 4);
+        if (kind == A_RACE)
+            for (int q = 0; q < 2; q++) { // the one to go through, and a fainter one after it
+                if (q && g.ringN + 1 >= RINGS) break;
+                vec3 at = q ? g.ringNext : g.ringPos, c = delta(at, v.cam), n = q ? delta(g.ringNext, g.ringPos) : g.ringDir;
+                float k = q ? .35f : 1;
+                n = norm(n);
+                circle(f, c, n, 6.5f, .30f, V(1.3f, .72f, .24f) * k, 40, 1);
+                circle(f, c, n, 5.4f, .12f, V(.9f, .45f, .14f) * (k * (.5f + .5f * pu)), 24, .5f);
+                disc(f.fx, v, c, 6, 0, V(.35f, .20f, .07f) * k, 0);
+                if (!q) column(f, c, .7f + len(c) * .006f, V(.50f, .30f, .11f));
+            }
+        if (kind == A_BEACON) {
+            vec3 c = delta(g.beaconPos, v.cam);
+            bool in = len(delta(g.beaconPos, g.mid())) < BEACON_R;
+            float q = g.charge;
+            column(f, c, .8f + 1.6f * q + len(c) * .006f, V(.62f, .36f, .12f) * (.5f + .7f * q));
+            disc(f.fx, v, c, 1.6f + 4 * q + .4f * pu, 0, V(1.3f, .75f, .28f) * (.5f + .5f * q), 0);
+            for (int i = 0; i < 3; i++) // three rings round it make a ball: inside it, it fills
+                circle(f, c, i == 0 ? V(0, 1, 0) : i == 1 ? V(cosf(f.time * .3f), 0, sinf(f.time * .3f)) : V(-sinf(f.time * .3f), 0, cosf(f.time * .3f)),
+                       BEACON_R, .08f, V(1.0f, .58f, .20f) * (in ? .9f : .4f), 56, in ? 1.0f : .5f);
+            if (f.lights.size() < 8 && len(c) < 90) {
+                Light l = { c, 40, V(.9f, .55f, .2f) * (.3f + .7f * q) };
+                f.lights.push_back(l);
             }
         }
     }
@@ -112,17 +196,30 @@ struct Scene {
             }
             if (visible(v, rel, 3 * s))
                 f.inst[0][k.mesh].push_back(makeInst(m,
-                                                     e.elite ? V(2.3f, 1.2f, .9f) : V(k.tr, k.tg, k.tb) * (e.open > 0 ? 1.6f : 1),
+                                                     e.type == E_CAR ? carTint(e.seed)
+                                                     : e.elite       ? V(2.3f, 1.2f, .9f)
+                                                                     : V(k.tr, k.tg, k.tb) * (e.open > 0 ? 1.6f : 1),
                                                      MAT_MODEL, e.flash * .8f, 3.0f, 0));
             vec3 c = delta(g.center(e), v.cam);
             float dc = len(c);
-            vec3 lamp = c + e.face * (k.rad * .5f);
+            if (e.type == E_CAR) { // headlamps in front, a red pair behind: which way it is going reads from far off
+                vec3 s = norm(cross(e.face, V(0, 1, 0))) * .75f;
+                for (int q = -1; q <= 1; q += 2) {
+                    vec3 a = c + e.face * 2.3f + s * (float)q, b = c - e.face * 2.3f + s * (float)q;
+                    disc(f.fx, v, a, tmax(.6f, px(v, dc) * 2.2f), 0, V(1.2f, 1.0f, .65f) * expf(-dc / 200), 0);
+                    disc(f.fx, v, b, tmax(.4f, px(v, dc) * 1.8f), 0, V(1.0f, .16f, .10f) * expf(-dc / 200), 0);
+                    line(f.fx, a, a + e.face * 7, .15f, 1.0f, V(.22f, .18f, .11f), 0, 1);
+                }
+                continue;
+            }
+            vec3 lamp =c + e.face * (k.rad * .5f);
             vec3 lc = e.type == E_MINE       ? V(1.0f, .30f, .14f) * (.4f + .6f * (fmodf(e.age, .9f) < .15f || e.charge > 0))
                       : k.base == E_SHEPHERD ? V(.25f, .65f, .95f)
                       : e.type >= E_TWIN && e.type <= E_MAW ? (e.type == E_STORM   ? V(.45f, .80f, .95f)
                                                                : e.type == E_SWARM ? V(.95f, .42f, .20f)
                                                                                    : V(.70f, .40f, .95f)) *
                                                                   (e.open > 0 ? 2.0f : 1)
+                      : e.type == E_THIEF ? V(1.4f, 1.0f, .25f)
                       : e.type == E_DRONE ? V(.90f, .40f, .20f)
                       : e.elite           ? V(.95f, .42f, .10f)
                                           : V(.50f, .85f, .12f);
@@ -298,6 +395,10 @@ struct Scene {
             float la = len(pr), lb = len(q), wa = tmax(tmin(.016f, la * .0045f), px(v, la) * .65f),
                   wb = tmax(tmin(.016f, lb * .0045f), px(v, lb) * .65f);
             line(f.fx, pr, q, wa, wb, (i & 1) ? V(.97f, .70f, .30f) : V(.34f, .22f, .14f), 1, 2);
+            if (g.up[U_WIRE] && p.hooked) { // live wire: it crackles
+                float fl = .35f + .65f * ((hash2(i, (int)(g.now * 24), 9) & 255) / 255.0f), w2 = .05f + .025f * g.soft(U_WIRE);
+                line(f.fx, pr, q, tmax(tmin(w2, la * .012f), wa * 2.5f), tmax(tmin(w2, lb * .012f), wb * 2.5f), V(.25f, .55f, 1.1f) * fl, 0, 1);
+            }
             pr = q;
         }
         for (int b = p.nWrap - 1; b >= 0; b--) { // the rest of the line, bent round each corner it caught on, back to the hook
@@ -357,14 +458,14 @@ struct Scene {
             vec3 h =
                 V((hash2(i, 1, 5) & 65535) / 65536.0f, (hash2(i, 2, 5) & 65535) / 65536.0f, (hash2(i, 3, 5) & 65535) / 65536.0f) *
                 B;
-            vec3 r = h - v.cam;
+            vec3 r = h + g.windOff - v.cam;
             r.x -= B * floorf(r.x / B + .5f);
             r.y -= B * floorf(r.y / B + .5f);
             r.z -= B * floorf(r.z / B + .5f);
             float d = len(r);
             if (d < 1.5f || d > B * .5f) continue;
             float a = amt * smooth(B * .5f, B * .25f, d);
-            line(f.fx, r, r + g.p.vel * .020f, .012f, .012f, V(1, .95f, .88f) * (a * .55f), a * .25f, 1);
+            line(f.fx, r, r + (g.p.vel - g.windDir * (30 * g.gust)) * (.020f + .03f * g.gust), .012f, .012f, V(1, .95f, .88f) * (a * .55f), a * .25f, 1);
         }
     }
     vec3 hands(FrameDesc& f, const Game& g, float bobT, float bobA, float lagY, float lagP,

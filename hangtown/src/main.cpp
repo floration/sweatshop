@@ -86,6 +86,19 @@ static void readRun(const char* v) {
     r.on = 1;
     cfg.run = r;
 }
+static int stagesDone() { // how far you have ever got: the number of stages cleared in a campaign, with any weapon
+    int n = 0;
+    for (int i = 0; i < 8; i++)
+        if (cfg.practice[i]) n = i + 1;
+    return cfg.beat ? LEVELS : n;
+}
+static bool endlessOpen() {
+    return stagesDone() >= ENDLESS_AT;
+}
+static void giveWeapons() {
+    for (int w = 0; w < W_COUNT; w++)
+        if (stagesDone() >= UNLOCK_AT[w]) cfg.weapons |= 1 << w;
+}
 static void loadFrom(const char* p) {
     FILE* f = fopen(p, "r");
     if (!f) return;
@@ -93,7 +106,13 @@ static void loadFrom(const char* p) {
     int nb = 0;
     while (fgets(l, sizeof l, f))
         if (sscanf(l, "%63s %511[^\r\n]", k, v) == 2) {
-            if (!strcmp(k, "run")) readRun(v);
+            if (!strcmp(k, "run2")) readRun(v);
+            if (!strcmp(k, "run")) { // from when the upgrades were others: hand back everything spent on them
+                readRun(v);
+                cfg.run.purse += cfg.run.spent;
+                cfg.run.spent = 0;
+                memset(cfg.run.up, 0, sizeof cfg.run.up);
+            }
 #define I(x)                                                                                                                     \
     if (!strcmp(k, #x)) cfg.x = atoi(v);
             I(fov)
@@ -119,6 +138,7 @@ static void loadFrom(const char* p) {
 #undef I
     fclose(f);
     cfg.sens = clampf(cfg.sens, .05f, 10);
+    giveWeapons();
     if (cfg.run.on && !(cfg.weapons >> cfg.run.weapon & 1)) cfg.run.on = 0;
     cfg.fov = (int)clampf((float)cfg.fov, 50, 95);
     cfg.volume = (int)clampf((float)cfg.volume, 0, 100);
@@ -155,7 +175,7 @@ static bool saveTo(const char* p) {
     if (cfg.dailyDate) fprintf(f, "daily %d %lld\n", cfg.dailyDate, cfg.dailyBest);
     const RunSave& r = cfg.run;
     if (r.on) {
-        fprintf(f, "run %d %d %u %lld %lld %lld %.2f %.1f %.1f %.0f %.1f %.2f %d %lld %d %d %d %u %d", r.level, r.weapon, r.seed,
+        fprintf(f, "run2 %d %d %u %lld %lld %lld %.2f %.1f %.1f %.0f %.1f %.2f %d %lld %d %d %d %u %d", r.level, r.weapon, r.seed,
                 r.score, r.purse, r.spent, r.hp, r.now, r.air, r.dist, r.top, r.bestFlow, r.kills, r.mine.score, r.mine.threat,
                 r.mine.kills, r.mine.secs, r.mine.seed, r.mine.stage);
         for (int i = 0; i < U_COUNT; i++) fprintf(f, " %d", r.up[i]);
@@ -435,6 +455,8 @@ static void begin(u32 seed, int from) {
     if (!(cfg.weapons >> g_weapon & 1) && !g_anyWeapon) g_weapon = W_REVOLVER;
     G.start(seed, from, g_run, g_weapon, g_secretPick);
     G.secretMask = cfg.secrets;
+    if (g_run != RUN_PRACTICE && !g_daily) // today's city starts everybody level
+        for (int s = 0; s < SECRETS; s++) G.purse += (cfg.secrets >> s & 1) * SECRET_PURSE;
     g_mine = Best();
     g_rec.clear();
     g_recLevel = -1;
@@ -566,11 +588,9 @@ static Screen cleared() {
         return SC_DONE;
     }
     if (l == SECRET) {
-        int was = cfg.weapons;
+        if (!(cfg.secrets >> G.secret & 1)) snprintf(g_note[0], 96, "+%d at the start of every run", SECRET_PURSE);
         cfg.secrets |= 1 << G.secret;
         cfg.found |= 1 << G.secret;
-        cfg.weapons |= 1 << (G.secret + 1);
-        if (cfg.weapons != was) snprintf(g_note[0], 96, "the %s is yours", WNAME[G.secret + 1]);
         saveCfg();
         record();
         endRun();
@@ -581,15 +601,19 @@ static Screen cleared() {
         record();
         return SC_DONE;
     }
+    int had = cfg.weapons;
+    bool open = endlessOpen();
     cfg.practice[l] |= 1 << w;
+    giveWeapons();
+    for (int q = 0; q < W_COUNT; q++)
+        if ((cfg.weapons & ~had) >> q & 1) snprintf(g_note[0], 96, "the %s is yours", WNAME[q]);
+    if (!open && endlessOpen()) snprintf(g_note[1], 96, "endless is open");
     record();
     if (l < LEVELS - 1) {
         saveRun();
         return SC_NEXT;
     }
-    bool firstWin = !cfg.beat;
     cfg.beat |= 1 << w;
-    if (firstWin) snprintf(g_note[1], 96, "endless is open");
     if (w < SECRETS && !(cfg.secrets >> w & 1)) {
         cfg.found |= 1 << w;
         G.secret = w;
@@ -724,6 +748,13 @@ static void menu() {
                 u.text(x, y, g_note[q], LIME, k);
                 y += 10 * k;
             }
+        if (!done && G.run == RUN_CAMPAIGN) // the next thing to come back for
+            for (int w = 1; w < W_COUNT; w++)
+                if (!(cfg.weapons >> w & 1)) {
+                    u.textf(x, y, LIP, k, 0, "clear level %d for the %s", UNLOCK_AT[w], WNAME[w]);
+                    y += 10 * k;
+                    break;
+                }
         y += 6 * k;
     } else {
         y = floorf(H * .08f);
@@ -934,10 +965,7 @@ static void menu() {
     u.whole();
 }
 
-static const char* const HINTS[W_COUNT] = { "", "beat the campaign with the revolver, then go down",
-                                            "beat the campaign with the rifle, then go down",
-                                            "beat the campaign with the shield, then go down",
-                                            "beat the campaign with the missiles, then go down" };
+static const char* const LOCKED = "clear that level in any campaign. it stays yours";
 static void
 pick() { // choose a weapon you own, then a campaign, endless, a secret fight, or a level you've cleared with that weapon
     Ui u = { &F.ui, R.W, R.H };
@@ -969,42 +997,36 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
     int chars = (int)((ww - 12 * k) / (6 * k));
     for (int w = 0; w < W_COUNT; w++) {
         float x = x0 + w * (ww + gp);
-        bool own = cfg.weapons >> w & 1, found = w > 0 && (cfg.found >> (w - 1) & 1), on = in(x, wy, ww, wh);
+        bool own = cfg.weapons >> w & 1, on = in(x, wy, ww, wh);
         hover(100 + w, on);
         bool sel = g_weapon == w, hot = g_pick == 100 + w;
         u.rect(x, wy, ww, wh, sel ? C(.17f, .24f, .30f, .96f) : hot ? C(.11f, .15f, .19f, .94f) : C(.07f, .10f, .14f, .90f));
         u.within(x, wy, ww, wh);
         if (sel) u.rect(x, wy, ww, 2.0f * k, LIP);
-        u.text(x + 6 * k, wy + 5 * k, own || found ? WNAME[w] : "???", own ? PAPER : fade(DUSK, .8f), k);
+        u.text(x + 6 * k, wy + 5 * k, WNAME[w], own ? PAPER : fade(DUSK, .8f), k);
         if (g_uiCheck && Ui::width(WNAME[w], k) + 12 * k > ww) g_uiOut++;
         int ln = 0;
         if (own) {
             if (cfg.beat >> w & 1) ln = u.wrap(x + 6 * k, wy + 15 * k, "campaign beaten", chars, 8.0f * k, LIME, k);
-        } else if (found) {
-            snprintf(t, sizeof t, "guarded by %s", EDEF[E_TWIN + w - 1].name);
+        } else {
+            snprintf(t, sizeof t, "clear level %d", UNLOCK_AT[w]);
             ln = u.wrap(x + 6 * k, wy + 15 * k, t, chars, 8.0f * k, LIP, k);
-        } else
-            ln = u.wrap(x + 6 * k, wy + 15 * k, "still hidden", chars, 8.0f * k, fade(DUSK, .6f), k);
+        }
         if (g_uiCheck && ln > 2) g_uiOut++;
         u.whole();
-        if (hot)
-            info = own     ? (sel ? "your weapon for the next run" : "click to take it")
-                   : found ? "click to fight for it, with the weapon you have picked"
-                           : HINTS[w];
+        if (hot) info = !own ? LOCKED : sel ? "your weapon for the next run" : "click to take it";
         if (on && g_mbHit[0]) {
             if (own) {
                 g_weapon = w;
                 A.ui(S_UI, .3f, 1.2f);
-            } else if (found) {
-                go = 20 + w - 1;
             } else
                 A.ui(S_NO, .3f);
         }
     }
     // what to play
     float my = wy + wh + 8 * k;
-    bool endless = cfg.beat != 0;
-    static const char* MB[3] = { "campaign", "endless", "today" };
+    bool endless = endlessOpen(), hollow = g_weapon < SECRETS && (cfg.found >> g_weapon & 1);
+    static const char* MB[4] = { "campaign", "endless", "today", "hollow" };
     float bx = x0;
     static char dinfo[96];
     {
@@ -1015,10 +1037,12 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
         else
             snprintf(dinfo, sizeof dinfo, "the same city all day. race your best try");
     }
-    for (int b = 0; b < 3; b++) {
+    static char hinfo[96];
+    if (hollow) snprintf(hinfo, sizeof hinfo, "straight down to %s, with the %s", EDEF[E_TWIN + g_weapon].name, WNAME[g_weapon]);
+    for (int b = 0; b < (hollow ? 4 : 3); b++) {
         float bw = Ui::width(MB[b], 2 * k) + 16.0f * k;
         bool ok = b != 1 || endless, on = in(bx, my, bw, 20 * k);
-        int hid = b == 2 ? 13 : 10 + b;
+        int hid = b >= 2 ? 11 + b : 10 + b;
         hover(hid, on);
         bool hot = g_pick == hid;
         u.rect(bx, my, bw, 20.0f * k, !ok ? C(.07f, .10f, .14f, .90f) : hot ? PAPER : LIP);
@@ -1026,8 +1050,9 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
         if (hot)
             info = b == 0   ? "all eight levels and their bosses. die and it's over"
                    : b == 2 ? dinfo
+                   : b == 3 ? hinfo
                    : ok     ? "one map that never ends. a boss every second threat level"
-                            : "beat the campaign to open it";
+                            : "clear level 4 of the campaign to open it";
         if (on && g_mbHit[0]) {
             if (ok)
                 go = b;
@@ -1036,8 +1061,8 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
         }
         bx += bw + gp;
     }
-    if (g_uiCheck && bx + Ui::width("5 of 5 weapons", k) > x0 + tw) g_uiOut++;
-    {
+    if (g_uiCheck && bx - gp > x0 + tw) g_uiOut++;
+    if (bx + Ui::width("5 of 5 weapons", k) <= x0 + tw) {
         int got = 0;
         for (int w = 0; w < W_COUNT; w++) got += cfg.weapons >> w & 1;
         snprintf(t, sizeof t, "%d of %d weapons", got, (int)W_COUNT);
@@ -1092,8 +1117,7 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
         u.whole();
     }
     if (g_uiCheck) {
-        for (int w = 1; w < W_COUNT; w++)
-            if (Ui::width(HINTS[w], k) + bw + 6 * k > tw) g_uiOut++;
+        if (Ui::width(LOCKED, k) + bw + 6 * k > tw || Ui::width(hinfo, k) + bw + 6 * k > tw) g_uiOut++;
         if (Ui::width("one map that never ends. a boss every second threat level", k) + bw + 6 * k > tw) g_uiOut++;
         if (gy + 14 * k > H) g_uiOut++;
     }
@@ -1111,10 +1135,7 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
     }
     if (g_hit[VK_RETURN] || g_hit[VK_SPACE]) go = 0;
     if (g_hit[VK_ESCAPE]) go = 12;
-    int prev = g_pick >= 0 && g_pick < LEVELS                                                 ? g_pick
-               : g_pick == 11                                                                 ? ENDLESS
-               : g_pick >= 101 && g_pick < 100 + W_COUNT && (cfg.found >> (g_pick - 101) & 1) ? SECRET
-                                                                                              : 0;
+    int prev = g_pick >= 0 && g_pick < LEVELS ? g_pick : g_pick == 11 ? ENDLESS : g_pick == 14 && hollow ? SECRET : 0;
     static int last = -1;
     static float at;
     if (prev != last) {
@@ -1153,7 +1174,7 @@ pick() { // choose a weapon you own, then a campaign, endless, a secret fight, o
     } else {
         g_run = RUN_SECRET;
         g_from = SECRET;
-        g_secretPick = go - 20;
+        g_secretPick = g_weapon;
     }
     begin(g_menuSeed, g_from);
 }
@@ -1381,38 +1402,50 @@ static void hud() {
             if (nb < 4) bl[nb++] = (int)i;
         }
     if (G.level < ENDLESS) {
-        float q = clampf(((G.phase > 2 ? G.phase - 1 : G.phase) + (boss >= 0 ? 0 : G.threatT / STEP_SECS)) / 4, 0, 1);
-        int left = (int)ceilf(STEP_SECS - G.threatT);
+        const StageDef& sd = STAGES[G.level];
+        ActDef a = G.actNow();
+        int left = tmax(0, (int)ceilf(a.secs - G.actT)), after = G.act + 1 < sd.n ? sd.a[G.act + 1].kind : -1;
+        float q = G.gate ? 1 : clampf((G.act + (G.actOn ? G.actFrac() : 0)) / sd.n, 0, 1), far_ = len(delta(G.beaconPos, G.mid()));
         if (G.gate)
             u.textf(cx, m, LIP, k, 1, "swing to the gate  %.0f m", len(delta(G.gatePos, G.mid())));
         else if (boss >= 0)
             u.textf(cx, m, LIME, k, 1, "bring it down");
-        else if (G.phase == 1)
+        else if (a.kind == A_RACE)
+            u.textf(cx, m, left < 10 ? HURT : LIP, k, 1, "ring %d of %d  %d:%02d", tmin(G.ringN + 1, RINGS), RINGS, left / 60, left % 60);
+        else if (a.kind == A_CHASE)
+            u.textf(cx, m, left < 10 ? HURT : LIP, k, 1, "catch the thief  %d:%02d", left / 60, left % 60);
+        else if (a.kind == A_BEACON && far_ < BEACON_R)
+            u.textf(cx, m, LIP, k, 1, "stay close  %d%%", (int)(G.charge * 100));
+        else if (a.kind == A_BEACON)
+            u.textf(cx, m, LIP, k, 1, "to the beacon  %.0f m", far_);
+        else if (a.kind == A_HUNT && after == A_DUO && G.level)
+            u.textf(cx, m, PAPER, k, 1, "%s and %s in %d:%02d", EDEF[E_MOTHER + G.level].name, EDEF[E_MOTHER + G.level - 1].name,
+                    left / 60, left % 60);
+        else if (a.kind == A_HUNT && (after == A_BOSS || after == A_DUO))
             u.textf(cx, m, PAPER, k, 1, "%s in %d:%02d", EDEF[E_MOTHER + G.level].name, left / 60, left % 60);
-        else if (G.phase == 4) {
-            if (G.level)
-                u.textf(cx, m, PAPER, k, 1, "%s and %s in %d:%02d", EDEF[E_MOTHER + G.level].name,
-                        EDEF[E_MOTHER + G.level - 1].name, left / 60, left % 60);
-            else
-                u.textf(cx, m, PAPER, k, 1, "%s again in %d:%02d", EDEF[E_MOTHER].name, left / 60, left % 60);
-        } else
-            u.textf(cx, m, PAPER, k, 1, "%s", THEMES[G.level].name);
+        else
+            u.textf(cx, m, PAPER, k, 1, "stay alive  %d:%02d", left / 60, left % 60);
         u.rect(cx - tw / 2, m + 10 * k, tw, 3.0f * k, fade(INK, .55f));
         u.rect(cx - tw / 2, m + 10 * k, tw * q, 3.0f * k, LIP);
+        for (int i = 1; i < sd.n; i++) u.rect(floorf(cx - tw / 2 + tw * i / sd.n), m + 9 * k, (float)k, 5.0f * k, INK);
         ty = m + 17 * k;
     }
     if (G.level == SECRET) {
         if (G.gate) u.textf(cx, m, LIP, k, 1, "swing to the gate  %.0f m", len(delta(G.gatePos, G.mid())));
     } else {
-        bool fill = true;
         u.textf(cx, ty, G.threatFlash > 0 && ((int)(G.threatFlash * 12) & 1) ? LIME : fade(PAPER, .85f), k, 1,
-                G.level == ENDLESS && boss < 0 ? (G.threat % 2 ? "threat %d   a boss at the next" : "threat %d") : "threat %d",
-                G.threat);
-        u.rect(cx - tw / 2, ty + 9 * k, tw, 2.0f * k, fade(INK, .55f));
-        if (fill && boss < 0) u.rect(cx - tw / 2, ty + 9 * k, tw * clampf(G.threatT / STEP_SECS, 0, 1), 2.0f * k, LIME);
+                G.ev                                              ? "threat %d   %s"
+                : G.level == ENDLESS && boss < 0 && G.threat % 2 ? "threat %d   a boss at the next"
+                                                                  : "threat %d",
+                G.threat, EVNAME[G.ev]);
+        if (G.level == ENDLESS) {
+            u.rect(cx - tw / 2, ty + 9 * k, tw, 2.0f * k, fade(INK, .55f));
+            if (boss < 0) u.rect(cx - tw / 2, ty + 9 * k, tw * clampf(G.threatT / STEP_SECS, 0, 1), 2.0f * k, LIME);
+        }
     }
-    if (G.gate) {
-        vec3 d = delta(G.gatePos, F.view.cam);
+    vec3 goal;
+    if (G.target(goal)) {
+        vec3 d = delta(goal, F.view.cam);
         float x, yy;
         bool on = project(d, x, yy) && x > 10 * k && x < W - 10 * k && yy > 10 * k && yy < H - 10 * k;
         if (!on) {
@@ -1618,6 +1651,15 @@ static void setSky(int level, float threat) {
     }
     for (int i = 0; i < 10; i++) F.pal[i] = mix(SKIES[a].c[i], SKIES[b].c[i], t);
     F.night = lerpf(SKIES[a].night, SKIES[b].night, t);
+    S.dark = G.running ? G.dark : 0;
+    if (S.dark > 0) { // blackout: the sky goes nearly out and every window with it
+        static const float K[10] = { .16f, .22f, .12f, .14f, .30f, .14f, .20f, .16f, .20f, .20f };
+        for (int i = 0; i < 10; i++) {
+            float g = dot(F.pal[i], V(.3f, .55f, .15f));
+            F.pal[i] = mix(F.pal[i], mix(F.pal[i], V(g * .75f, g * .95f, g * 1.35f), .7f) * K[i], S.dark);
+        }
+        F.night = lerpf(F.night, -1.1f, S.dark);
+    }
 }
 static void buildView(vec3 cam, float yaw, float pitch, float roll, float fov) {
     ViewDesc& v = F.view;
@@ -1716,12 +1758,7 @@ static void econTest() {
                     for (int u = 0; u < U_COUNT; u++) own += G.up[u];
                     long long left = 0;
                     for (int u = 0; u < U_COUNT; u++) {
-                        int keep = G.up[u];
-                        while (G.up[u] < UPS[u].max) {
-                            left += G.cost(u);
-                            G.up[u]++;
-                        }
-                        G.up[u] = keep;
+                        for (int n = G.up[u]; n < UPS[u].max; n++) left += G.costAt(u, n);
                     }
                     if (own >= total && !maxedAt) maxedAt = G.level + 1;
                     LOG("econ %.2f run %d: stage %d done at %.0f s, earned %lld, owns %d of %d levels, damage %d, %lld still to "
@@ -1937,8 +1974,8 @@ static int selfTest(int only) {
                 }
                 G.update(c, 1 / 60.0f);
             }
-            ck(G.kills == 1 && G.score >= 100 && G.purse == G.score, "the rifle kills and pays (%lld points, %d shots)", G.score,
-               G.shots);
+            ck(G.kills == 1 && G.score >= 100 && G.purse > G.score && G.purse <= G.score * PURSE_K + 10,
+               "the rifle kills and pays (%lld points, %lld to spend, %d shots)", G.score, G.purse, G.shots);
             float a = G.eHp(), b = G.eDmg();
             G.threat = 10;
             ck(G.eHp() > a * 1.8f && G.eDmg() > b * 1.4f, "threat 10: enemies have x%.1f health and hit x%.1f as hard", G.eHp(),
@@ -2272,7 +2309,6 @@ static int selfTest(int only) {
             G.start(4242, 0, RUN_CAMPAIGN, W_SHIELD);
             float r0 = G.ramDamage(30), g0 = G.guardK();
             G.up[U_RATE] = 3;
-            G.up[U_MAG] = 2;
             G.up[U_SPLIT] = 2;
             vec3 q = openAir(12);
             G.p.pos = q;
@@ -2280,7 +2316,7 @@ static int selfTest(int only) {
             G.spawnAt(E_GNAT, q + V(6, 0, 0), V(0, 0, 0), false);
             float h = G.en[1].hp;
             G.ram(0, V(1, 0, 0), 20);
-            ck(G.ramDamage(30) > r0 * 1.2f && G.guardK() > g0 * 1.5f && G.en[1].hp < h,
+            ck(G.ramDamage(30) > r0 * 1.2f && G.guardK() > g0 * 1.4f && G.en[1].hp < h,
                "every upgrade does something for the shield");
         }
         {
@@ -2294,7 +2330,6 @@ static int selfTest(int only) {
             float a = dps(W_REVOLVER), b = dps(W_RIFLE);
             G.up[U_RATE] = 10;
             G.up[U_DMG] = 12;
-            G.up[U_MAG] = 5;
             float c = dps(W_REVOLVER), d = dps(W_RIFLE);
             G.p.weapon = W_REVOLVER;
             best = 1 / G.revGap();
@@ -2410,7 +2445,7 @@ static int selfTest(int only) {
                 if (i % 30 == 0)
                     for (size_t e = 0; e < G.en.size(); e++) G.en[e].dead = true;
             }
-            ck(G.seen[E_GNAT] && G.seen[E_WASP] && !G.seen[E_SOWER], "stage one has wasps in its second minute");
+            ck(G.seen[E_GNAT] && G.seen[E_WASP] && !G.seen[E_SOWER], "stage one has wasps from its second act");
         }
         { // leaving, saving, carrying on
             Config keep = cfg;
@@ -2431,7 +2466,7 @@ static int selfTest(int only) {
             leave();
             a = a && cfg.best[0].score == 8000 && !cfg.best[1].score;
             G.up[U_DMG] = 4;
-            G.up[U_ARMOR] = 2;
+            G.up[U_HP] = 2;
             G.purse = 1234;
             G.p.hp = 71;
             G.cleared = true;
@@ -2445,7 +2480,7 @@ static int selfTest(int only) {
             G.start(1, 0);
             g_mine = Best();
             if (cfg.run.on) carryOn();
-            b = b && g_sc == SC_NEXT && G.score == 8000 && G.purse == 1234 && G.up[U_DMG] == 4 && G.up[U_ARMOR] == 2 &&
+            b = b && g_sc == SC_NEXT && G.score == 8000 && G.purse == 1234 && G.up[U_DMG] == 4 && G.up[U_HP] == 2 &&
                 fabsf(G.p.hp - 71) < .1f && G.kills == 7 && G.runSeed == 777 && G.level == 2 && G.p.weapon == W_RIFLE;
             G.enter(3);
             G.score = 9000;
@@ -2500,21 +2535,31 @@ static int selfTest(int only) {
                 G.start(4242, lvl);
                 Cmd c = {};
                 G.spawnT = 1e9f;
-                G.phase = 4;
-                G.threatT = STEP_SECS;
-                G.p.hp = 1e6f;
-                G.update(c, 1 / 60.0f);
-                int want = lvl ? 2 : 1, got = G.countWhere(E_MOTHER + lvl, -1) + (lvl ? G.countWhere(E_MOTHER + lvl - 1, -1) : 0);
-                bool b = got == want && !G.gate;
-                for (size_t q = 0; q < G.en.size(); q++)
-                    if (Game::isBoss(G.en[q].type)) {
-                        G.en[q].warp = 0;
-                        G.en[q].shield = false;
-                        G.en[q].open = 1;
-                        G.damage(q, 1e9f, G.en[q].pos, V(1, 0, 0));
+                const StageDef& sd = STAGES[lvl];
+                int want = 0, got = 0, t0 = G.threat;
+                for (int i = 0; i < sd.n; i++) want += sd.a[i].kind == A_BOSS ? 1 : sd.a[i].kind == A_DUO ? 2 : 0;
+                for (int i = 0; i < 60 * 400 && !G.gate; i++) { // do what every act asks for, the quick way
+                    G.p.hp = 1e6f;
+                    int k2 = G.actNow().kind;
+                    if (G.actOn && k2 == A_RACE && i % 60 == 0) G.p.pos = G.ringPos - V(0, 1, 0);
+                    if (G.actOn && k2 == A_BEACON) G.p.pos = G.beaconPos - V(0, 1, 0);
+                    int th = G.actOn && k2 == A_CHASE ? G.find(G.thief) : -1;
+                    if (th >= 0) {
+                        G.en[th].warp = 0;
+                        G.damage(th, 1e9f, G.en[th].pos, V(1, 0, 0));
                     }
-                G.update(c, 1 / 60.0f);
-                G.update(c, 1 / 60.0f);
+                    for (size_t q = 0; q < G.en.size(); q++)
+                        if (Game::isBoss(G.en[q].type) && !G.en[q].dead) {
+                            got++;
+                            G.en[q].warp = 0;
+                            G.en[q].shield = false;
+                            G.en[q].open = 1;
+                            G.damage(q, 1e9f, G.en[q].pos, V(1, 0, 0));
+                        }
+                    G.update(c, 1 / 60.0f);
+                }
+                bool b = got == want && G.threat == t0 + sd.n - 1;
+                LOG("  level %d: %d acts in %.0f s with nobody to fight, threat %d to %d", lvl + 1, sd.n, G.levelT, t0, G.threat);
                 bool g = G.gate;
                 long long s0 = G.score;
                 G.p.pos = G.gatePos - V(0, 1, 0);
@@ -2530,52 +2575,133 @@ static int selfTest(int only) {
                 }
             }
             ck(good == LEVELS && carry,
-               "every level ends with its boss and the one before it, then the gate; upgrades come with you (%d of %d)", good,
-               LEVELS);
+               "every level plays through all its acts and bosses to the gate; upgrades come with you (%d of %d)", good, LEVELS);
         }
-        { // a stage, minute by minute
-            G.start(4242, 1);
-            G.spawnT = 1e9f;
-            Cmd c = {};
-            auto run = [&](float secs) {
+        { // the city's events
+            const float DT = 1 / 60.0f;
+            int land_ = 0, hits = 0, cars = 0, carHit = 0, foes = 0, sane = 1;
+            for (int kind = EV_METEOR; kind < EV_COUNT; kind++) {
+                G.start(4242, 3);
+                G.spawnT = 1e9f;
+                vec3 q = openAir(14);
+                G.actOn = G.beginAct();
+                G.startEvent(kind, 40);
+                float drift = 0, dk = 0;
+                size_t had = 0;
+                for (int i = 0; i < 60 * 38; i++) {
+                    G.actT = 0;
+                    G.p.hp = 1e6f;
+                    G.p.pos = q;
+                    G.p.vel = V(0, 0, 0);
+                    G.p.ground = false;
+                    G.p.invuln = 0;
+                    if (i % 120 == 0 && kind == EV_METEOR) {
+                        for (size_t e = 0; e < G.en.size(); e++) G.en[e].dead = true;
+                        G.spawnAt(E_SOWER, q + V(rnd(-9, 9), 7, rnd(-9, 9)), V(0, 0, 0), true);
+                        G.en.back().fire = 99;
+                    }
+                    G.update(Cmd(), DT);
+                    drift = tmax(drift, len(V(G.p.vel.x, 0, G.p.vel.z)));
+                    dk = tmax(dk, G.dark);
+                    if (kind == EV_METEOR) {
+                        land_ += G.meteors.size() < had;
+                        had = G.meteors.size();
+                        hits += G.p.hp < 1e6f;
+                        foes = G.kills;
+                    }
+                    if (kind == EV_TRAFFIC) {
+                        cars = tmax(cars, G.countWhere(E_CAR, -1));
+                        carHit += G.p.hp < 1e6f;
+                    }
+                }
+                for (int i = 0; i < 60 * 8; i++) {
+                    G.actT = 0;
+                    G.p.hp = 1e6f;
+                    G.p.pos = q;
+                    G.update(Cmd(), DT);
+                }
+                if (G.ev || G.dark > .05f || G.gust > .05f || !G.meteors.empty()) sane = 0;
+                if (kind == EV_GALE && drift < .1f) sane = 0;
+                if (kind == EV_DARK && dk < .9f) sane = 0;
+            }
+            ck(sane && land_ > 15 && hits > 0 && hits < 40 && foes > 0,
+               "events start and stop; standing still under a meteor shower: %d land, %d hurt you, %d enemies killed", land_, hits,
+               foes);
+            ck(cars >= 5, "rush hour brings convoys (%d cars at once, hit %d times standing still)", cars, carHit);
+        }
+        { // each new upgrade does what it says
+            const float DT = 1 / 60.0f;
+            vec3 q;
+            auto fresh = [&](int weapon) {
+                G.start(4242, 0, RUN_CAMPAIGN, weapon);
+                G.spawnT = 1e9f;
+                q = openAir(16);
+                G.p.pos = q;
+                G.p.ground = false;
+            };
+            auto still = [&](float secs) {
                 for (int i = 0; i < (int)(secs * 60); i++) {
                     G.p.hp = 1e6f;
-                    G.update(c, 1 / 60.0f);
+                    G.p.pos = q;
+                    G.p.vel = V(0, 0, 0);
+                    Cmd c = {};
+                    c.hook = G.p.hooked;
+                    G.update(c, DT);
                 }
             };
-            auto bosses = [&]() {
-                int n = 0;
-                for (size_t q = 0; q < G.en.size(); q++) n += Game::isBoss(G.en[q].type);
-                return n;
-            };
-            auto killAll = [&]() {
-                for (size_t q = 0; q < G.en.size(); q++)
-                    if (Game::isBoss(G.en[q].type)) {
-                        G.en[q].warp = 0;
-                        G.en[q].shield = false;
-                        G.en[q].open = 1;
-                        G.damage(q, 1e9f, G.en[q].pos, V(1, 0, 0));
-                    }
-                G.update(c, 1 / 60.0f);
-            };
-            int t0 = G.threat;
-            run(61);
-            int t1 = G.threat;
-            run(60);
-            int b1 = bosses(), tb = G.threat;
-            run(40);
-            int t2 = G.threat;
-            killAll();
-            int t3 = G.threat;
-            run(61);
-            int t4 = G.threat;
-            run(60);
-            int b2 = bosses();
-            killAll();
-            run(.1f);
-            bool gate = G.gate;
-            ck(t0 == 5 && t1 == 6 && b1 == 1 && tb == 6 && t2 == 6 && t3 == 7 && t4 == 8 && b2 == 2 && gate,
-               "a stage: threat %d, %d, boss (held at %d), %d, %d, two bosses, gate", t0, t1, t2, t3, t4);
+            fresh(W_RIFLE);
+            G.up[U_PET] = 1;
+            G.spawnAt(E_BELL, q + V(12, 0, 0), V(0, 0, 0), true);
+            still(4);
+            bool pet = G.en.empty() || G.en[0].hp < G.en[0].maxHp;
+            fresh(W_RIFLE);
+            G.up[U_BOUNCE] = 1;
+            G.spawnAt(E_GNAT, q + V(12, 0, 0), V(0, 0, 0), true);
+            G.spawnAt(E_GNAT, q + V(14, 4, 0), V(0, 0, 0), true);
+            G.arcs(G.center(G.en[0]), 0, 10, 1);
+            bool ric = G.en[1].hp < G.en[1].maxHp && G.en[0].hp == G.en[0].maxHp;
+            fresh(W_RIFLE);
+            G.up[U_THROW] = 1;
+            G.spawnAt(E_GNAT, q + G.look() * 5, V(0, 0, 0), true);
+            G.en[0].hp = G.en[0].maxHp = 5000;
+            G.p.hooked = true;
+            G.p.hookEnemy = G.en[0].id;
+            G.p.anchor = G.en[0].pos;
+            G.letGo(true);
+            bool fl = G.en[0].flung > 0 && len(G.en[0].vel) > 50;
+            vec3 from = G.en[0].pos;
+            still(2);
+            bool thr = fl && !G.en.empty() && G.en[0].hp < 5000 && G.en[0].flung <= 0;
+            float flew = G.en.empty() ? 0 : len(delta(G.en[0].pos, from));
+            fresh(W_RIFLE);
+            G.up[U_WIRE] = 1;
+            G.spawnAt(E_BELL, q + V(0, 5, 0), V(0, 0, 0), true);
+            G.p.hooked = true;
+            G.p.hookEnemy = -1;
+            G.p.anchor = q + V(0, 15, 0);
+            G.p.rope = 15;
+            for (int i = 0; i < 20; i++) G.liveWire(DT);
+            bool wire = G.en[0].hp < G.en[0].maxHp;
+            fresh(W_RIFLE);
+            G.spawnAt(E_CAR, q + V(0, 6, 0), G.look() * 27, true);
+            G.en[0].aim = norm(V(G.look().x, 0, G.look().z));
+            G.p.hooked = true;
+            G.p.hookEnemy = G.en[0].id;
+            G.p.anchor = G.center(G.en[0]);
+            G.p.rope = 6;
+            float tow = 0;
+            for (int i = 0; i < 90; i++) {
+                Cmd c = {};
+                c.hook = true;
+                c.yaw = G.p.yaw;
+                G.p.hp = 1e6f;
+                G.update(c, DT);
+                tow = tmax(tow, len(V(G.p.vel.x, 0, G.p.vel.z)));
+            }
+            ck(pet && ric && thr && wire && tow > 15,
+               "new upgrades: sidekick shoots %d, ricochet jumps %d, slingshot hurls and smashes %d (%.0f m), live wire burns %d; a car "
+               "tows you at %.0f m/s",
+               pet, ric, thr, flew, wire, tow);
         }
         { // bosses: each one does its thing for half a minute without breaking anything, and each can be brought down
             int fine = 0, acted = 0;
@@ -2781,16 +2907,23 @@ static int selfTest(int only) {
             ck(dot(G.p.vel, G.look()) < -8 && G.trails.size() >= 9,
                "the shotgun throws nine pellets and you backwards (%.0f m/s)", -dot(G.p.vel, G.look()));
         }
-        { // what each win unlocks
+        { // what each stage and each win unlocks
             Config keep = cfg;
             g_noSave = true;
             cfg.weapons = 1;
             cfg.beat = cfg.found = cfg.secrets = 0;
             memset(cfg.practice, 0, sizeof cfg.practice);
             memset(cfg.best, 0, sizeof cfg.best);
-            G.start(4242, 3, RUN_CAMPAIGN, W_REVOLVER);
-            G.cleared = true;
-            Screen a = cleared();
+            bool steps = !endlessOpen();
+            static const int HAVE[5] = { 3, 7, 15, 15, 31 };
+            Screen a = SC_NEXT;
+            for (int lv = 0; lv < 5; lv++) {
+                G.start(4242, lv, RUN_CAMPAIGN, W_REVOLVER);
+                G.cleared = true;
+                if (cleared() != SC_NEXT) a = SC_DONE;
+                if (cfg.weapons != HAVE[lv] || endlessOpen() != (lv >= 3)) steps = false;
+            }
+            ck(steps, "clearing stages 1, 2, 3 and 5 gives the rifle, shield, missiles and shotgun; stage 4 opens endless");
             G.start(4242, 7, RUN_CAMPAIGN, W_REVOLVER);
             G.cleared = true;
             Screen b = cleared();
@@ -2798,7 +2931,7 @@ static int selfTest(int only) {
             G.enter(SECRET);
             G.cleared = true;
             Screen d = cleared();
-            bool rifle = cfg.weapons == 3 && cfg.secrets == 1 && d == SC_DONE;
+            bool rifle = cfg.secrets == 1 && d == SC_DONE && g_note[0][0];
             G.start(4242, 7, RUN_CAMPAIGN, W_REVOLVER);
             G.cleared = true;
             Screen e2 = cleared();
@@ -2806,7 +2939,7 @@ static int selfTest(int only) {
             G.cleared = true;
             Screen f2 = cleared();
             ck(a == SC_NEXT && cfg.practice[3] == 1 && found && rifle && e2 == SC_DONE && f2 == SC_DONE && cfg.found == 1,
-               "the revolver's campaign finds the twins, the twins give the rifle; a weapon's level unlocks its practice");
+               "the revolver's campaign finds the twins, the twins pay into every run; a weapon's level unlocks its practice");
             cfg = keep;
         }
         {
@@ -3006,7 +3139,7 @@ static int selfTest(int only) {
                             if (sc == 18) cfg.found = 3;
                             if (sc <= 18) {
                                 g_sc = SC_PICK;
-                                for (int hv = -1; hv < 13; hv++) {
+                                for (int hv = -1; hv < 15; hv++) {
                                     g_pick = hv;
                                     pick();
                                 }
@@ -3507,6 +3640,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         G.threat = atoi(val("--threat", "1"));
     }
     if (arg("--rich")) G.purse += 5000;
+    if (arg("--act")) G.act = (int)clampf((float)atoi(val("--act", "1")) - 1, 0, G.level < LEVELS ? STAGES[G.level].n - 1 : 0);
+    if (arg("--act") || arg("--event")) G.actOn = G.level < LEVELS && G.beginAct();
+    if (arg("--event")) G.startEvent((int)clampf((float)atoi(val("--event", "1")), 0, EV_COUNT - 1), 60);
+    if (arg("--kit")) // some of everything
+        for (int u = 0; u < U_COUNT; u++) G.up[u] = tmin(3, UPS[u].max);
     if (arg("--gate")) G.openGate();
     if (arg("--next")) {
         g_noSave = true;
@@ -3743,11 +3881,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             S.world(F, G.land);
             S.enemies(F, G);
             S.gate(F, G);
+            S.acts(F, G);
             if (!G.dead) {
                 vec3 h = S.hands(F, G, bt, g_bobA, g_lagY, g_lagP, g_hookF);
                 S.rope(F, G, h);
             }
-            S.motes(F, G, g_fovK);
+            S.motes(F, G, tmin(1.6f, g_fovK + 1.4f * G.gust));
             if (g_daily && G.run == RUN_CAMPAIGN) S.ghost(F, g_ghost, G.level, G.levelT);
             if (g_sc == SC_PLAY && !G.dead) hud();
             if (g_sc == SC_SHOP || g_sc == SC_NEXT)

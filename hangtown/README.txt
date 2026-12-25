@@ -21,7 +21,7 @@ rifle     hold to fire. fast and forgiving.
 shield    hits as hard as you are going: double the speed, four times the damage. Hook something and reel into it.
           Kill it and you fly straight through. Stops shots from the front, best while you hold fire. Fire also lunges.
           Rings, beams, dives and bites are only halved, and blocking wears the guard down: at zero it breaks for a moment.
-          Fire rate, burst rounds and magazine become harder rams, a shockwave and a tougher guard.
+          Fire rate, burst rounds and ricochet become harder rams and a tougher guard, a shockwave, and an arc to the next enemy.
 missiles  lock on to whatever is near the crosshair, chase it and explode. Aim at your feet to launch yourself.
 shotgun   nine pellets, short range, and it throws you backwards. Point it down and fly.
 Aim is forgiving: a shot that passes close to an enemy you can see still hits it, most of all with the revolver.
@@ -29,13 +29,31 @@ What is right under the crosshair always comes first. How close is close enough:
 Every upgrade that says damage or attack speed counts for all of them. The revolver stops at six shots a second;
 attack speed past that goes into the damage of each round.
 
+UPGRADES
+air jump, move speed, air dash    what they say
+fire rate      also a bigger magazine and a faster reload     damage     with every weapon
+rope           longer, and reels faster                       health     and 5% less damage each time
+live wire      your rope burns whatever it passes through     ricochet   shots jump on to the next enemy
+sidekick       a tame gnat that flies beside you, shooting       burst rounds   shots splash, blasts hit wider
+slingshot      let go of a hooked enemy and it flies where you look, and smashes into whatever it meets
+
 THE CAMPAIGN
-Eight stages, one life, one weapon. Each stage brings in one new enemy and its boss. A stage is four threat levels of a
-minute each: its boss arrives after the second minute, and after the fourth it comes back with the last stage's boss
-beside it. Bring them down and a gate opens. Threat holds still while a boss is alive. Die anywhere and the run is over.
+Eight stages, one life, one weapon. Each stage brings in one new enemy and its boss, and no two are built the same way.
+A stage is three or four acts out of these. After the last one a gate opens. Threat goes up after each act.
+  hunt      stay alive until the clock runs out
+  race      eight rings against the clock. running out of time costs you only the bonus
+  chase     a golden thief that runs and never fights. bring it down before it gets away
+  beacon    stay within 32 m of it until it burns. it drains slowly while you are away. when it goes, it takes them with it
+  boss      this stage's boss. stages 7 and 8 end with the last stage's boss beside it
+And sometimes the city joins in, on them as well as on you:
+  meteor shower   they come up out of the clouds. a red line shows the way, a shrinking ring the spot. some are meant for you
+  rush hour       convoys of flying cars. dodge them, shoot them (they blow up), or hook one and be towed
+  gale            the wind carries you, and turns now and then. on the rope or on your feet you hold better
+  blackout        no sky, no windows, no lamps. only they still glow
+Die anywhere and the run is over.
 The campaign is saved at every gate: leave, and the title screen offers to carry on from there. Dying ends that too.
 Leaving any run early still counts its score.
-  1 the neighbourhood: gnat         the gnat mother     her ring of young, then she's open (wasps join in minute two)
+  1 the neighbourhood: gnat         the gnat mother     her ring of young, then she's open (wasps join in the second act)
   2 old town: wasp                  the hornet          dives where you're going; make it hit a wall
   3 the park: sower                 the gardener        armoured; fences your path with mines; its own mines hurt it
   4 the works: lancer               the furnace         a beam that goes all the way round; vents every two turns
@@ -48,15 +66,17 @@ rings only hurt near their own plane: go over or under. Their health keeps up wi
 Touch the ground and your multiplier is x1. Your score gets the multiplier; your spending money doesn't.
 
 WEAPONS AND WHAT THEY UNLOCK
-You start with the revolver: one click, one heavy shot, six to a cylinder. Beat the campaign with it and something
-under the root wakes up. Beat that and you get the rifle. Beat the campaign with the rifle and the next one wakes,
-and so on: revolver, rifle, shield, missiles, shotgun. Each secret boss can be fought again from the weapon screen
-once you've found it. The shotgun kicks you backwards: point it down and fly.
-Winning any campaign opens endless. Clearing a level in a campaign lets you practise it with that weapon.
+You start with the revolver. Clear stage 1 of a campaign, with anything, and the rifle is yours for good, even if you die
+a minute later. Stage 2 gives the shield, stage 3 the missiles, stage 5 the shotgun. Stage 4 opens endless.
+Clearing a level in a campaign lets you practise it with that weapon.
+Beat the whole campaign with the revolver, rifle, shield or missiles and something under the root wakes up: a secret boss
+for each. Beat it and every run after that (not today's city, not practice) starts with 1500 more to spend. Once found,
+it can be fought again with "hollow" on the weapon screen.
 
 ENDLESS
 One map. Pick a weapon. It starts with gnats. Every second threat level a boss comes, and once it's down the next
 enemy joins in, until everyone is there. Then the secret bosses you've beaten, then more than one boss at a time.
+In between, the city throws one of its events at you.
 Upgrades have no limit here.
 
 WHO LIVES THERE
@@ -66,8 +86,8 @@ WHO LIVES THERE
 HOW IT SCORES
 Kills pay points times your flow. Flow grows while you are moving through the air and drops to nothing the moment you touch the ground.
 Everything you earn counts as score and can also be spent. Spending never lowers the score.
-Threat goes up every minute: more of them, tougher, harder hitting. It holds still during a boss fight.
-Drag out a boss fight, or loiter at an open gate, for more than a minute and small kills pay less and less, down to nothing.
+Threat goes up after every act (every minute in endless): more of them, tougher, harder hitting.
+Drag out a boss fight or a beacon, or loiter at an open gate, for more than a minute and small kills pay less and less, down to nothing.
 Falling through the clouds costs 22 health, then the updraft throws you back up.
 When a boss falls, time slows for a moment.
 
@@ -98,7 +118,9 @@ land.h world growth and collision   dress.h street furniture, balconies, roofs, 
 models.h building tools and bosses   models_world.h scenery   models_enemy.h enemies   models_gear.h weapons, arm and hook
 game.h rope, combat, upgrades   audio.h sound   jungle.h music   leads.h lead instruments
 scene.h drawing   render.h Vulkan   main.cpp window, menus, HUD, tests
-Numbers worth tweaking are at the top of game.h: UPS (upgrades), EDEF (enemies and bosses) and LV (levels).
+Numbers worth tweaking are at the top of game.h: UPS (upgrades), EDEF (enemies and bosses), STAGES (what each stage is made
+of, act by act), UNLOCK_AT (which stage gives which weapon), PURSE_K (how fast money comes in) and LV (levels).
+hangtown.exe --play --level 3 --act 2 starts at an act, --event 1 to 4 starts an event, --kit gives some of every upgrade.
 Boss behaviour is in bossBrain() in game.h. Unlocks are cleared() in main.cpp.
 THEMES in land.h shapes the districts, styleOf in jungle.h the music.
 hangtown.exe --hidden --tour takes 57 pictures of places and models into test_results (the folder has to exist) without

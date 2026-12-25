@@ -29,6 +29,6 @@ vec3 skyCol(vec3 d) {
 float haze(float d) { return 1.0 - exp(-pow(d/v.env.x, 2.3)); }
 vec3 lights(vec3 rel, vec3 n) { vec3 s = vec3(0); for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d), a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb*a*a*(0.3 + 0.7*max(0.0, dot(n, d/max(l,1e-3)))); } return s; }
 vec3 daylight(vec3 n, float y) {   // warm light comes UP off the clouds; the tops of things are the shady side
-    vec3 a = max(dot(n,SUN),0.0)*v.pal[7].rgb + (0.5-0.5*n.y)*v.pal[8].rgb + (0.5+0.5*n.y)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(1.0-0.5*v.pal[0].w);
+    vec3 a = max(dot(n,SUN),0.0)*v.pal[7].rgb + (0.5-0.5*n.y)*v.pal[8].rgb + (0.5+0.5*n.y)*v.pal[9].rgb + vec3(0.10,0.11,0.13)*(v.pal[0].w < 0.0 ? 1.0+0.8*v.pal[0].w : 1.0-0.5*v.pal[0].w);
     return a * mix(0.70, 1.0, smoothstep(-6.0, 40.0, v.env.y - y));
 }
