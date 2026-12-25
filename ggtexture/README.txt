@@ -1,19 +1,29 @@
 ggtexture
 =========
-Makes sets of tileable game textures. Pick a theme, generate eight matching textures, then move, add, restyle or delete anything
-in them. Everything is computed on a torus, so whichever edges you ask to tile will meet. Run ggtexture_prebuilt.exe.
+Makes sets of tileable game textures. Pick a theme, generate a matching set, then move, add, restyle or delete anything in it. Everything is computed on a torus, so whichever edges you ask to tile will meet. Run ggtexture_prebuilt.exe.
 
 THEMES
   Sci-fi is the first one: machined hull modules with deep chamfers, pockets, grilles and rolls, plus acid design symbols and
   small industrial decals, with twenty color schemes. The first ten (Bulkhead to Interface) suit it best.
-  A set holds: wall, wall_b, floor, ceiling, graphic, trim (tiles across only), pillar (tiles down only), lights.
-  Generate set      eight new textures
+  A set holds several variants of every piece; Size (top bar) says how many:
+                      small  medium  large                       small  medium  large
+    walls               1      4       6     ceilings              1      3       5
+    tech walls          1      4       5     graphics              1      3       5
+    almost clean walls  3      6      10     trims (across only)   1      4       8
+    clean wall          1      1       1     pillars (down only)   1      4       8
+    floors              1      4       7     lights                1      4       8
+  Changing the size keeps the textures that are already there. All together 12, 37 or 63 textures.
+  Clean and almost clean walls are for filling in between the busy ones. They share one plating and are equal, pixel for pixel,
+  along their edges, so within a set they go next to each other in any order. New plating changes it on all of them at once.
+  Generate set      a whole new set
   Reroll texture    only the one you are editing
+  Add variant       one more of the kind you are editing        Remove   takes it out (Undo brings it back)
   Design (right side)   how a texture is built: Cross brace, Truss, Shoulder bands, Core module, Columns, Spine, Channel, Rack,
                         Grating, Sign, Strapped hull (ribs, straps, hazard strips), Lockers (a dense wall of cabinets),
                         Exposed pipes (posts, beams, braces, pipes), Console (screens, keys, knobs), Interface (flat graphic
-                        plates with holo foil), or the older Plate grid. New variation draws the same design again with other
-                        proportions. The colors made for the last five: Strapped, Foundry, Ivory, Cockpit, Interface.
+                        plates with holo foil), Deck plates (six quiet floors), Almost clean (14 kinds of small detail), Clean,
+                        Emblem (one huge symbol), or the older Plate grid. Trims, pillars and lights have eight designs each. New variation draws the same design again with other
+                        proportions. Colors made for Strapped hull to Interface, in order: Strapped, Foundry, Ivory, Cockpit, Interface.
   Elements marked "Keep on reroll" stay.
 
 EDITING
@@ -41,6 +51,7 @@ KEYS AND MOUSE
   Ctrl+Z, Ctrl+Y      undo, redo                 Ctrl+D                 copy the selection
   Delete              delete                     Esc                    put the tool away / deselect
   [ and ]             one layer down / up        arrows                 nudge (Shift: further)
+  Page Up, Page Down  previous, next texture     wheel on the strip     scroll through the set
   F                   fit the view               Ctrl+O, Ctrl+S         open, save a set (.ggt)
   Ctrl + and Ctrl -   big or small interface     Ctrl+wheel on a slider small steps
   While placing:      Ctrl keeps the tool for the next one, Shift lays a trim vertically

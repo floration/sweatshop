@@ -8,7 +8,7 @@
 enum Mode { MO_EDIT, MO_TILE, MO_ROOM, MO_WALL };
 static const int MODE_ORDER[4] = { MO_EDIT, MO_TILE, MO_WALL, MO_ROOM };   // as shown, and keys 1 to 4
 static const char* MIRROR_NAME[4] = { "Off", "Left-right", "Up-down", "Both ways" };
-static const int TOP = 28, VBAR = 24, LEFTW = 236, RIGHTW = 264, STRIP = 122, TH = 84;
+static const int TOP = 28, VBAR = 24, LEFTW = 236, RIGHTW = 264, STRIP = 142, TH = 84;
 static const char* MAP_NAME[8] = { "Lit", "Color", "Normal", "Height", "Rough", "Metal", "AO", "Glow" };
 static const int SIZES[][2] = { { 1024, 1024 }, { 512, 512 }, { 256, 256 }, { 2048, 1024 }, { 1024, 2048 }, { 1024, 512 }, { 512, 1024 }, { 1024, 256 }, { 256, 1024 }, { 2048, 256 }, { 256, 2048 }, { 2048, 2048 } };
 
@@ -16,7 +16,8 @@ struct Thumb { int w = 0, h = 0; std::vector<u32> p; };
 struct App {
     int mirror = 0, msx = 1, msy = 1, dsx = 1, dsy = 1; float wall[3] = { .62f, .1f, 1500 };   // mirroring for new elements; which mirror image is being dragged; the angled view: turn, tilt, distance
     Set set; int palIdx = 0, cur = 0, sel = -1, plate = -1, mode = MO_EDIT, map = 0, tab = 0, tool = -1, swatch = -1, tiles = 0; bool seams = false, snap = true; Elem proto; int newFinish = FI_PAINT, newColor = C_INK, face = FA_THORN; char newText[48] = "SECTOR 07";
-    Maps maps[8]; bool dirty[8], up[8]; Thumb th[8]; bool changed = false, live = true; Set committed; std::vector<Set> undo, redo; float panX = 512, panY = 512, zoom = .6f, ang = 2.2f; bool fit = true; float cam[4] = { -.7f, 1.75f, -13.f, .13f }, pitch = .08f; int scrollLib = 0, scrollLay = 0;
+    int size = 1, scrollSet = 0, shown = -1, last[32] = {};   // size of the next set; the strip: how far it is scrolled, what it last scrolled to; the variant last looked at of every role
+    bool dirty[MAXT] = {}; Thumb th[MAXT]; bool changed = false; Set committed; std::vector<Set> undo, redo; float panX = 512, panY = 512, zoom = .6f, ang = 2.2f; bool fit = true; float cam[4] = { -.7f, 1.75f, -13.f, .13f }, pitch = .08f; int scrollLib = 0, scrollLay = 0;
     int drag = 0, hx = 0, hy = 0; float dx = 0, dy = 0; Elem start; int lx = 0, ly = 0; bool moved = false; std::string status; double statusT = 0; int exScale = 1; bool dx_ = false; int exAt = -1, exEnd = 0; std::string exDir, dir; HWND hwnd = 0; bool noShell = false; std::map<int, Thumb> icons; int vx = 0, vy = 0, vw = 1, vh = 1; int seedN = 0; bool wantFrame = true;
     Tex& T() { return set.t[cur]; }
     Elem* E() { return sel >= 0 && sel < (int)T().el.size() ? &T().el[sel] : nullptr; }
@@ -25,28 +26,53 @@ static UI ui;
 
 static void say(const std::string& s) { A.status = s; A.statusT = nowMs(); }
 static void mark(int i = -1) { A.dirty[i < 0 ? A.cur : i] = true; A.changed = true; }
-static void markAll() { for (int i = 0; i < 8; i++) mark(i); }
+static int setN() { return (int)A.set.t.size(); }
+static void markAll() { for (int i = 0; i < setN(); i++) mark(i); }
 static void deselect() { A.sel = A.plate = -1; A.drag = 0; }
+static void selectTex(int i) { A.cur = std::max(0, std::min(i, setN() - 1)); A.last[A.T().role & 31] = A.cur; deselect(); A.tool = -1; A.fit = true; ui.focus = 0; }
+static int roleTex(int role, int nth = 0) {   // the variant of a role last looked at, or the nth one after it; -1 when the set has none
+    std::vector<int> v; int at = 0; for (int i = 0; i < setN(); i++) if (A.set.t[i].role == role) { if (A.last[role & 31] == i) at = (int)v.size(); v.push_back(i); } return v.empty() ? -1 : v[(at + nth) % v.size()];
+}
 static u32 freshSeed() { LARGE_INTEGER c; QueryPerformanceCounter(&c); return (u32)(c.QuadPart ^ (c.QuadPart >> 17)) % 99999 + 1; }
 
 static void makeThumb(const Maps& m, Thumb& t, int size, float ang) {
     float k = (float)size / std::max(m.w, m.h); t.w = std::max(8, (int)(m.w * k)); t.h = std::max(8, (int)(m.h * k)); t.p.resize(t.w * t.h);
     for (int y = 0; y < t.h; y++) for (int x = 0; x < t.w; x++) { vec3 s(0); const int N = 4; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { int X = std::min(m.w - 1, (int)((x + (i + .5f) / N) * m.w / t.w)), Y = std::min(m.h - 1, (int)((y + (j + .5f) / N) * m.h / t.h)); size_t q = (size_t)Y * m.w + X; s = s + litPixel(m.a[q], m.b[q], m.c[q], ang, (i + j) & 1 ? 1.f : shadowAt(m, X, Y, ang)); } s = s * (1.f / (N * N)); t.p[y * t.w + x] = packRGBA(s.x, s.y, s.z, 1); }
 }
-static void renderTex(int i) { double t0 = nowMs(); compose(A.set.t[i], A.set.pal, 1, A.maps[i]); const u32* d[3] = { A.maps[i].a.data(), A.maps[i].b.data(), A.maps[i].c.data() }; if (V.ok) uploadTex(i, A.maps[i].w, A.maps[i].h, d); makeThumb(A.maps[i], A.th[i], TH, A.ang); A.dirty[i] = false; LOG("rendered %s in %.0f ms (%d elements)", A.set.t[i].name.c_str(), nowMs() - t0, (int)A.set.t[i].el.size()); }
+static void renderTex(int i) { double t0 = nowMs(); static Maps m; compose(A.set.t[i], A.set.pal, 1, m); const u32* d[3] = { m.a.data(), m.b.data(), m.c.data() }; if (V.ok && !uploadTex(i, m.w, m.h, d)) say("Out of video memory: try a smaller set"); makeThumb(m, A.th[i], TH, A.ang); A.dirty[i] = false; LOG("rendered %s in %.0f ms (%d elements)", A.set.t[i].name.c_str(), nowMs() - t0, (int)A.set.t[i].el.size()); }
 
 // ---- undo: a copy of the set each time an edit is finished
 static void commit() { if (!A.changed) return; A.undo.push_back(A.committed); if (A.undo.size() > 100) A.undo.erase(A.undo.begin()); A.redo.clear(); A.committed = A.set; A.changed = false; }
+static bool sameTex(const Set& old, int i) { if (i >= (int)old.t.size()) return false; Set a, b; a.t.push_back(old.t[i]); b.t.push_back(A.set.t[i]); return saveText(a) == saveText(b); }
 static void restore(std::vector<Set>& from, std::vector<Set>& to) {
     commit(); if (from.empty()) return; Set old = A.set; to.push_back(old); A.set = from.back(); from.pop_back(); A.committed = A.set; bool pal = memcmp(&old.pal, &A.set.pal, sizeof(Pal)) != 0;
-    for (int i = 0; i < 8; i++) { Set a, b; a.t.push_back(old.t[i]); b.t.push_back(A.set.t[i]); if (pal || saveText(a) != saveText(b)) A.dirty[i] = true; } deselect(); if (pal) A.icons.clear();
+    for (int i = 0; i < setN(); i++) if (pal || !sameTex(old, i)) A.dirty[i] = true; A.cur = std::min(A.cur, setN() - 1); if (old.t.size() != A.set.t.size()) A.fit = true; deselect(); if (pal) A.icons.clear();
 }
-static void newSet(u32 seed) { makeSet(A.set, A.set.theme, seed); markAll(); deselect(); char b[64]; snprintf(b, sizeof b, "Set %u", seed); say(b); }
+static int nthOfRole(int at) { int n = 0; for (int i = 0; i < at; i++) n += A.set.t[i].role == A.set.t[at].role; return n; }
+static void reselect(int role, int nth) { int f = firstOf(A.set, role); if (f < 0) { selectTex(0); return; } int i = f; for (int k = f; k < setN() && nth >= 0; k++) if (A.set.t[k].role == role) { i = k; nth--; } selectTex(i); }   // after a set was replaced: the same piece again
+static void newSet(u32 seed) { int role = A.T().role, nth = nthOfRole(A.cur); makeSet(A.set, A.set.theme, seed, A.size); markAll(); reselect(role, nth); char b[64]; snprintf(b, sizeof b, "Set %u, %d textures", seed, setN()); say(b); }
+static void resizeSet(int size) {   // more or fewer variants of the same set; what is already there stays as it is
+    Set old = A.set; int role = A.T().role, nth = nthOfRole(A.cur); A.size = size; makeSet(A.set, old.theme, old.seed, size); int seen[32] = {};
+    for (auto& t : A.set.t) { int want = seen[t.role & 31]++, k = 0; for (auto& o : old.t) if (o.role == t.role && k++ == want) { t = o; break; } }
+    for (int i = 0; i < setN(); i++) if (!sameTex(old, i)) mark(i); A.changed = true; reselect(role, nth); char b[64]; snprintf(b, sizeof b, "%d textures", setN()); say(b);
+}
+static void addVariant() {   // one more of what is being edited, behind the others of its kind
+    if (setN() >= MAXT) { say("The set is full"); return; } const Theme& th = THEMES[A.set.theme]; const Tex c = A.T(); int n = 0, at = A.cur; for (int i = 0; i < setN(); i++) if (A.set.t[i].role == c.role) { n++; at = i; } at++;
+    Tex t; if (c.role < th.nrole) { makeTex(th, t, c.role, freshSeed(), c.style, n, c.base); } else { t = c; redoTex(th, t, freshSeed(), true); } std::string base = c.role < th.nrole ? th.roles[c.role].name : c.name; int k = 1; do t.name = base + "_" + std::to_string(k++); while (nameTaken(A.set, t.name));
+    A.set.t.insert(A.set.t.begin() + at, t); const int m = setN(); std::rotate(V.tex + at * 3, V.tex + (m - 1) * 3, V.tex + m * 3); std::rotate(A.th + at, A.th + m - 1, A.th + m); std::rotate(A.dirty + at, A.dirty + m - 1, A.dirty + m); V.descDirty = true; A.th[at] = Thumb(); mark(at); selectTex(at);
+}
+static void removeTex() {
+    if (setN() < 2) { say("A set needs at least one texture"); return; } const int m = setN(), at = A.cur, role = A.T().role; A.set.t.erase(A.set.t.begin() + at); std::rotate(V.tex + at * 3, V.tex + (at + 1) * 3, V.tex + m * 3); std::rotate(A.th + at, A.th + at + 1, A.th + m); std::rotate(A.dirty + at, A.dirty + at + 1, A.dirty + m); A.dirty[m - 1] = false; V.descDirty = true; A.changed = true; selectTex(at < setN() && A.set.t[at].role == role ? at : std::max(0, at - 1));
+}
+static bool sharedPlating(const Tex& t) { return t.layout == LY_PLAIN || t.layout == LY_CLEAN || t.layout == LY_EMBLEM; }
+static void newPlating() { const u32 b = freshSeed(); for (int i = 0; i < setN(); i++) { Tex& t = A.set.t[i]; if (sharedPlating(t)) { t.base = b; dressTex(THEMES[A.set.theme], t, t.seed); mark(i); } } deselect(); }
 static void applyPalette(int i) { A.palIdx = i; setPalette(A.set, i); markAll(); A.icons.clear(); }
 
 // ---- export
-static void exportTex(const Tex& t, const std::string& dir) {
-    float S = (float)A.exScale; while (std::max(t.w, t.h) * S > 4096) S /= 2; Maps m; compose(t, A.set.pal, S, m); size_t n = (size_t)m.w * m.h; std::string base = dir + "\\" + t.name; std::atomic<int> bad(0);
+static std::string exportName(int i) { std::string n = A.set.t[i].name; for (int k = 0; k < i; k++) if (_stricmp(A.set.t[k].name.c_str(), n.c_str()) == 0) return n + "_no" + std::to_string(i + 1); return n; }   // two textures may have the same name, their files may not
+static void exportTex(int index, const std::string& dir) {
+    const Tex& t = A.set.t[index];
+    float S = (float)A.exScale; while (std::max(t.w, t.h) * S > 4096) S /= 2; Maps m; compose(t, A.set.pal, S, m); size_t n = (size_t)m.w * m.h; std::string base = dir + "\\" + exportName(index); std::atomic<int> bad(0);
     parallelFor(9, 1, [&](int a, int b) { for (int k = a; k < b; k++) {
         static const char* N[9] = { "color", "normal", "height", "rough", "metal", "ao", "glow", "orm", "lit" }; int ch = k == 2 || k == 3 || k == 4 || k == 5 ? 1 : 3, bits = k == 2 ? 16 : 8; std::vector<u8> o(n * ch * bits / 8);
         for (size_t i = 0; i < n; i++) { u8* q = &o[i * ch * bits / 8]; u32 A0 = m.a[i], B = m.b[i], C = m.c[i];
@@ -66,14 +92,14 @@ static void startExport(int a, int b) {
     if (GetFileAttributesW(widen(A.exDir).c_str()) == INVALID_FILE_ATTRIBUTES) { say("Could not create " + A.exDir); return; } writeFile(A.exDir + "\\set.ggt", saveText(A.set).data(), saveText(A.set).size()); A.exAt = a; A.exEnd = b;
 }
 static void stepExport() {
-    if (A.exAt < 0) return; std::string old = A.status; A.status.clear(); exportTex(A.set.t[A.exAt], A.exDir); bool err = !A.status.empty(); A.exAt++; if (err) { A.exAt = -1; return; }
+    if (A.exAt < 0) return; A.exEnd = std::min(A.exEnd, setN()); if (A.exAt >= A.exEnd) { A.exAt = -1; return; } A.status.clear(); exportTex(A.exAt, A.exDir); bool err = !A.status.empty(); A.exAt++; if (err) { A.exAt = -1; return; }
     if (A.exAt >= A.exEnd) { A.exAt = -1; say("Exported to " + A.exDir); if (!A.noShell) ShellExecuteW(0, L"open", widen(A.exDir).c_str(), 0, 0, SW_SHOWNORMAL); } else { char b[64]; snprintf(b, sizeof b, "Exporting %d of %d", A.exAt + 1, A.exEnd); say(b); }
 }
 static void fileDialog(bool save) {
     wchar_t f[1024] = L""; std::wstring d = widen(A.dir + "\\sets"); CreateDirectoryW(d.c_str(), 0); if (save) swprintf(f, 1024, L"set_%u.ggt", A.set.seed); OPENFILENAMEW o = { sizeof o }; o.hwndOwner = A.hwnd; o.lpstrFilter = L"Texture sets (*.ggt)\0*.ggt\0"; o.lpstrFile = f; o.nMaxFile = 1024; o.lpstrInitialDir = d.c_str(); o.lpstrDefExt = L"ggt"; o.Flags = OFN_NOCHANGEDIR | OFN_HIDEREADONLY | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     if (!(save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return; std::string p = narrow(f);
     if (save) { std::string s = saveText(A.set); say(writeFile(p, s.data(), s.size()) ? "Saved " + p : "Could not save " + p); }
-    else { std::vector<u8> b; Set s = A.set; if (readFile(p, b) && loadText(std::string(b.begin(), b.end()), s)) { s.theme = std::max(0, std::min(s.theme, NTHEME - 1)); A.set = s; A.icons.clear(); markAll(); deselect(); say("Opened " + p); } else say("That is not a ggtexture set"); }
+    else { std::vector<u8> b; Set s = A.set; if (readFile(p, b) && loadText(std::string(b.begin(), b.end()), s)) { s.theme = std::max(0, std::min(s.theme, NTHEME - 1)); A.set = s; A.icons.clear(); markAll(); selectTex(0); say("Opened " + p); } else say("That is not a ggtexture set"); }
 }
 
 // ---- geometry between the screen and the texture
@@ -153,9 +179,12 @@ static void elemProps(int x, int& y, int w) {
 static void texProps(int x, int& y, int w) {
     Tex& t = A.T(); const int R = 18, h2 = (w - 4) / 2; bool ch = false, re = false; ui.header(x, y, w, "Texture"); y += 19; char nm[32]; snprintf(nm, sizeof nm, "%s", t.name.c_str()); if (ui.field(x, y, h2 + 10, nm, 32)) { std::string s = nm; for (auto& c : s) if (strchr("\\/:*?<>|", c)) c = '_'; if (!s.empty()) { t.name = s; A.changed = true; } }
     std::vector<std::string> sz; int cs = -1; for (int i = 0; i < 12; i++) { char b[32]; snprintf(b, sizeof b, "%d x %d", SIZES[i][0], SIZES[i][1]); sz.push_back(b); if (t.w == SIZES[i][0] && t.h == SIZES[i][1]) cs = i; } int d = ui.drop(x + h2 + 14, y, h2 - 10, 19, "", sz, cs); if (d >= 0) { float kx = (float)SIZES[d][0] / t.w, ky = (float)SIZES[d][1] / t.h; t.w = SIZES[d][0]; t.h = SIZES[d][1]; for (auto& e : t.el) { e.x *= kx; e.y *= ky; cleanElem(e, t.w, t.h); } re = true; A.fit = true; } y += 23;
-    if (ui.button(x, y, h2, 20, "Tiles across", t.tileX, "Left and right edges meet")) { t.tileX = !t.tileX; re = true; } if (ui.button(x + h2 + 4, y, h2, 20, "Tiles down", t.tileY, "Top and bottom edges meet")) { t.tileY = !t.tileY; re = true; } y += 26;
-    ui.header(x, y, w, "Layout"); y += 19; const Theme& th = THEMES[A.set.theme]; if ((d = ui.drop(x, y, w, 18, "Design", th.layouts, th.nlayout, std::min(t.layout, th.nlayout - 1))) >= 0) { t.layout = d; t.gap = d ? 3.f : 5; t.bevel = d ? 3.f : 4; t.corner = d ? 0.f : 12; genPlates(t); dressTex(th, t, freshSeed()); deselect(); A.scrollLay = 0; ch = true; } y += 24;
-    if (t.layout) { ch |= ui.slider(x, y, h2, "Edge gap", t.gap, 0, 24, 1, 0); ch |= ui.slider(x + h2 + 4, y, h2, "Wear", t.wear, 0, 1, .02f, 2); y += R; ch |= ui.slider(x, y, h2, "Decals", t.density, 0, 1, .05f, 2); y += R + 2; if (ui.button(x, y, h2, 20, "New variation", false, "The same design with new proportions, parts and decals; kept elements stay")) { t.seed = freshSeed(); dressTex(th, t, t.seed); deselect(); ch = true; } if (ui.button(x + h2 + 4, y, h2, 20, "Clear details")) { t.el.clear(); deselect(); ch = true; } y += 26; if (re) { genPlates(t); A.plate = -1; ch = true; } if (ch) mark(); return; }
+    if (ui.button(x, y, h2, 20, "Tiles across", t.tileX, "Left and right edges meet")) { t.tileX = !t.tileX; re = true; } if (ui.button(x + h2 + 4, y, h2, 20, "Tiles down", t.tileY, "Top and bottom edges meet")) { t.tileY = !t.tileY; re = true; } y += 23;
+    if (ui.button(x, y, h2, 20, "Add variant", false, "One more texture of this kind, matching the set")) { addVariant(); return; } if (ui.button(x + h2 + 4, y, h2, 20, "Remove", false, "Take this texture out of the set (Undo brings it back)")) { removeTex(); return; } y += 26;
+    ui.header(x, y, w, "Layout"); y += 19; const Theme& th = THEMES[A.set.theme]; const char* const* own = th.designs(t); const int now = !own ? std::min(t.layout, th.nlayout - 1) : t.layout ? 1 + t.var % (th.ndesign - 1) : 0;
+    if ((d = ui.drop(x, y, w, 18, "Design", own ? own : th.layouts, own ? th.ndesign : th.nlayout, now)) >= 0) { t.layout = own ? (d ? LY_BANDS : 0) : d; if (own && d) t.var = d - 1; if (sharedPlating(t)) t.wear = .1f; t.gap = d ? 3.f : 5; t.bevel = d ? 3.f : 4; t.corner = d ? 0.f : 12; genPlates(t); dressTex(th, t, freshSeed()); deselect(); A.scrollLay = 0; ch = true; } y += 24;
+    if (t.layout) { ch |= ui.slider(x, y, h2, "Edge gap", t.gap, 0, 24, 1, 0); ch |= ui.slider(x + h2 + 4, y, h2, "Wear", t.wear, 0, 1, .02f, 2); y += R; ch |= ui.slider(x, y, h2, "Decals", t.density, 0, 1, .05f, 2); if (sharedPlating(t) && ui.button(x + h2 + 4, y - 1, h2, 17, "New plating", false, "New base plates for every clean wall of the set, so they keep fitting together")) { newPlating(); return; } y += R + 2;
+        if (ui.button(x, y, h2, 20, "New variation", false, t.layout == LY_CLEAN ? "A clean wall is only plating: use New plating" : sharedPlating(t) ? "Something else on the same plating; kept elements stay" : "The same design with new proportions, parts and decals; kept elements stay") && t.layout != LY_CLEAN) { redoTex(th, t, freshSeed(), false); deselect(); ch = true; } if (ui.button(x + h2 + 4, y, h2, 20, "Clear details")) { t.el.clear(); deselect(); ch = true; } y += 26; if (re) { genPlates(t); A.plate = -1; ch = true; } if (ch) mark(); return; }
     re |= ui.sliderI(x, y, h2, "Columns", t.cols, 1, std::min(12, t.w / 48)); re |= ui.sliderI(x + h2 + 4, y, h2, "Rows", t.rows, 1, std::min(12, t.h / 48)); y += R; re |= ui.slider(x, y, h2, "Merge", t.merge, 0, 1, .05f, 2); re |= ui.slider(x + h2 + 4, y, h2, "Uneven", t.uneven, 0, 1, .05f, 2); y += R; re |= ui.slider(x, y, h2, "Variety", t.variety, 0, 1, .05f, 2); ch |= ui.slider(x + h2 + 4, y, h2, "Wear", t.wear, 0, 1, .02f, 2); y += R; ch |= ui.slider(x, y, h2, "Gap", t.gap, 0, 24, 1, 0); ch |= ui.slider(x + h2 + 4, y, h2, "Bevel", t.bevel, .5f, 20, .5f, 1); y += R; ch |= ui.slider(x, y, h2, "Corner", t.corner, 0, 64, 1, 0); if ((d = ui.drop(x + h2 + 4, y, h2, 15, "", CORNER_NAME, CS_COUNT, t.style)) >= 0) { t.style = d; ch = true; } y += R + 3;
     if (ui.button(x, y, h2, 20, "New plates")) { t.seed = freshSeed(); re = true; } if (ui.button(x + h2 + 4, y, h2, 20, "New details", false, "Rerolls everything on top except kept elements")) { dressTex(THEMES[A.set.theme], t, freshSeed()); deselect(); ch = true; } y += 23; ch |= ui.slider(x, y, h2, "Busyness", t.density, 0, 1, .05f, 2); if (ui.button(x + h2 + 4, y - 1, h2, 17, "Clear details")) { t.el.clear(); deselect(); ch = true; } y += 23;
     if (A.plate >= 0 && A.plate < (int)t.plates.size() && !re) { Plate& p = t.plates[A.plate]; ui.header(x, y, w, "Selected plate"); y += 19; swatches(x, y, w, p.tone, ch); y += 22; if ((d = ui.drop(x, y, w, 18, "Detail", DETAIL_NAME, PD_COUNT, p.detail)) >= 0) { p.detail = d; ch = true; } y += 21; ch |= ui.slider(x, y, h2, "Lift", p.lift, -6, 12, .5f, 1); ch |= ui.slider(x + h2 + 4, y, h2, "Shade", p.shade, -.3f, .3f, .01f, 2); y += R + 5; }
@@ -172,18 +201,27 @@ static void rightPanel(int x0, int y0, int h) {
 static void topBar(int W) {
     ui.rect(0, 0, W, TOP, U_BG); ui.rect(0, TOP - 1, W, 1, U_LINE); ui.rect(0, 0, 86, TOP - 1, U_DARK); ui.text(10, 9, "ggtexture", U_HI); int x = 94, d; std::vector<std::string> v; for (int i = 0; i < NTHEME; i++) v.push_back(THEMES[i].name); if ((d = ui.drop(x, 4, 120, 20, "Theme", v, A.set.theme)) >= 0 && d != A.set.theme) { A.set.theme = d; applyPalette(0); newSet(freshSeed()); } x += 124;
     const Theme& th = THEMES[A.set.theme]; v.clear(); for (int i = 0; i < th.npal; i++) v.push_back(th.pals[i].name); if (A.palIdx < 0) v.push_back("Custom"); if ((d = ui.drop(x, 4, 150, 20, "Colors", v, A.palIdx < 0 ? th.npal : A.palIdx)) >= 0 && d < th.npal) applyPalette(d); x += 158;
-    if (ui.button(x, 4, 96, 20, "Generate set", false, "Eight new matching textures")) newSet(freshSeed()); x += 100; if (ui.button(x, 4, 110, 20, "Reroll texture", false, "Only the one being edited; kept elements stay")) { Tex& t = A.T(); t.seed = freshSeed(); genPlates(t); dressTex(th, t, t.seed); deselect(); mark(); } x += 118;
+    if ((d = ui.drop(x, 4, 98, 20, "Size", SIZE_NAME, NSIZE, A.size)) >= 0 && d != A.size) resizeSet(d); if (ui.over(x, 4, 98, 20)) ui.tip = "How many variants of every piece a set has"; x += 102;
+    if (ui.button(x, 4, 96, 20, "Generate set", false, "A whole new matching set")) newSet(freshSeed()); x += 100; if (ui.button(x, 4, 110, 20, "Reroll texture", false, "Only the one being edited; kept elements stay")) { Tex& t = A.T(); if (t.layout == LY_CLEAN) newPlating(); else { redoTex(th, t, freshSeed(), true); deselect(); mark(); } } x += 118;
     if (ui.button(x, 4, 46, 20, "Undo", false, "Ctrl+Z")) restore(A.undo, A.redo); x += 49; if (ui.button(x, 4, 46, 20, "Redo", false, "Ctrl+Y")) restore(A.redo, A.undo); x += 54;
-    if (ui.button(x, 4, 46, 20, "Open", false, "Ctrl+O")) { if (!A.noShell) fileDialog(false); ui.in = Input(); } x += 49; if (ui.button(x, 4, 46, 20, "Save", false, "Ctrl+S")) { if (!A.noShell) fileDialog(true); ui.in = Input(); } x += 54; if (ui.button(x, 4, 104, 20, "Export texture", false, "All maps of this texture as PNG") && A.exAt < 0) startExport(A.cur, A.cur + 1); x += 107; if (ui.button(x, 4, 78, 20, "Export set", false, "All maps of all eight textures as PNG") && A.exAt < 0) startExport(0, 8);
+    if (ui.button(x, 4, 46, 20, "Open", false, "Ctrl+O")) { if (!A.noShell) fileDialog(false); ui.in = Input(); } x += 49; if (ui.button(x, 4, 46, 20, "Save", false, "Ctrl+S")) { if (!A.noShell) fileDialog(true); ui.in = Input(); } x += 54; if (ui.button(x, 4, 104, 20, "Export texture", false, "All maps of this texture as PNG") && A.exAt < 0) startExport(A.cur, A.cur + 1); x += 107; if (ui.button(x, 4, 78, 20, "Export set", false, "All maps of the whole set as PNG") && A.exAt < 0) startExport(0, setN());
 }
 static void viewBar(int x, int y, int w) {
     ui.rect(x, y, w, VBAR, U_BG2); ui.rect(x, y + VBAR - 1, w, 1, U_LINE); static const char* MN[4] = { "Edit", "Tile preview", "Wall", "Corridor" }; static const int MW[4] = { 44, 88, 44, 66 }; static const char* MT[4] = { "1", "2 - the texture repeated", "3 - the texture as a wall, at an angle", "4 - the whole set in a room" }; int bx = x + 6; for (int i = 0; i < 4; i++) { if (ui.button(bx, y + 3, MW[i], 18, MN[i], A.mode == MODE_ORDER[i], MT[i])) { A.mode = MODE_ORDER[i]; A.fit = true; A.tool = -1; } bx += MW[i] + 2; } bx += 10;
     if (A.mode != MO_ROOM && A.mode != MO_WALL) { for (int i = 0; i < 8; i++) { int bw = UI::textW(MAP_NAME[i]) + 12; if (ui.button(bx, y + 3, bw, 18, MAP_NAME[i], A.map == i)) A.map = i; bx += bw + 1; } bx += 9; }
     if (A.mode == MO_TILE) { static const char* TN[8] = { "Endless", "2 x 2", "3 x 3", "4 x 4", "5 x 5", "6 x 6", "7 x 7", "8 x 8" }; int d = ui.drop(bx, y + 3, 86, 18, "", TN, 8, A.tiles); if (d >= 0) { A.tiles = d; A.fit = true; } bx += 92; ui.toggle(bx, y + 4, 90, "Show seams", A.seams); }
-    else if (A.mode == MO_EDIT) { ui.toggle(bx, y + 4, 60, "Snap", A.snap); int d = ui.drop(bx + 66, y + 3, 126, 18, "Mirror", MIRROR_NAME, 4, A.mirror); if (d >= 0) A.mirror = d; } else if (A.mode == MO_WALL) ui.text(bx, y + 8, "Drag to turn, right drag to slide, wheel to zoom", U_DIM); else ui.text(bx, y + 8, "Drag to look, WASD to walk", U_DIM);
+    else if (A.mode == MO_EDIT) { ui.toggle(bx, y + 4, 60, "Snap", A.snap); int d = ui.drop(bx + 66, y + 3, std::max(70, std::min(126, x + w - bx - 70)), 18, "Mirror", MIRROR_NAME, 4, A.mirror); if (d >= 0) A.mirror = d; } else if (A.mode == MO_WALL) ui.text(bx, y + 8, "Drag to turn, right drag to slide, wheel to zoom", U_DIM); else ui.text(bx, y + 8, "Drag to look, WASD to walk", U_DIM);
 }
 static void strip(int x, int y, int w) {
-    ui.rect(x, y, w, STRIP, U_BG); ui.rect(x, y, w, 1, U_LINE); int s = std::min(TH + 16, (w - 8) / 8); for (int i = 0; i < 8; i++) { int bx = x + 6 + i * s; bool on = i == A.cur, ho = ui.over(bx, y + 6, s - 4, STRIP - 12); ui.rect(bx, y + 6, s - 4, STRIP - 12, on ? U_HI : ho ? U_WHITE : U_BG2); ui.frame(bx, y + 6, s - 4, STRIP - 12, on ? U_INK : U_LINE); Thumb& t = A.th[i]; if (t.w) { ui.clip(bx + 1, y + 7, s - 6, STRIP - 14); ui.image(bx + (s - 4 - t.w) / 2, y + 10 + (TH - t.h) / 2, t.w, t.h, t.p.data()); ui.noClip(); } ui.text(bx + 6, y + STRIP - 19, A.set.t[i].name.c_str(), U_INK, s - 14); if (ui.hit(bx, y + 6, s - 4, STRIP - 12) && i != A.cur) { A.cur = i; deselect(); A.tool = -1; A.fit = true; ui.focus = 0; } }
+    ui.rect(x, y, w, STRIP, U_BG); ui.rect(x, y, w, 1, U_LINE); const Theme& th = THEMES[A.set.theme]; int tx = x + 6, left = 0; ui.clip(x, y, w, STRIP);
+    for (int o = 0; o < th.nrole; o++) { const int role = th.order[o], f = roleTex(role); if (f < 0) continue; int bw = UI::textW(th.roles[role].tab) + 12; if (ui.button(tx, y + 5, bw, 17, th.roles[role].tab, A.T().role == role) && A.T().role != role) selectTex(f); tx += bw + 2; }
+    for (int i = 0; i < setN(); i++) left += A.dirty[i]; if (left > 1) { char b[48]; snprintf(b, sizeof b, "Rendering, %d to go", left); int bw = UI::textW(b); if (tx + 8 + bw < x + w - 6) ui.text(x + w - 8 - bw, y + 9, b, U_DIM); }
+    const int y0 = y + 26, ch = STRIP - 36, vis = w - 12; auto cell = [&](const Tex& t) { return std::max(std::max((int)(t.w * (float)TH / std::max(t.w, t.h)), UI::textW(t.name.c_str())), 40) + 12; }; int full = 0, c0 = 0, c1 = 0; for (int i = 0; i < setN(); i++) { int c = cell(A.set.t[i]); if (i == A.cur) { c0 = full; c1 = full + c; } full += c + 3; }
+    if (A.shown != A.cur) { A.shown = A.cur; if (c0 - 40 < A.scrollSet) A.scrollSet = c0 - 40; if (c1 + 40 > A.scrollSet + vis) A.scrollSet = c1 + 40 - vis; } if (ui.over(x, y, w, STRIP) && ui.in.wheel) A.scrollSet -= ui.in.wheel * 120; A.scrollSet = std::max(0, std::min(A.scrollSet, std::max(0, full - vis)));
+    int bx = x + 6 - A.scrollSet, go = -1; for (int i = 0; i < setN(); i++) {
+        const int c = cell(A.set.t[i]); if (bx + c > x && bx < x + w) { ui.clip(x + 6, y0, vis, ch); bool on = i == A.cur, ho = ui.over(bx, y0, c, ch); ui.rect(bx, y0, c, ch, on ? U_HI : ho ? U_WHITE : U_BG2); ui.frame(bx, y0, c, ch, on ? U_INK : U_LINE); Thumb& t = A.th[i]; if (t.w) ui.image(bx + (c - t.w) / 2, y0 + 4 + (TH - t.h) / 2, t.w, t.h, t.p.data()); ui.text(bx + (c - UI::textW(A.set.t[i].name.c_str())) / 2, y0 + 92, A.set.t[i].name.c_str()); if (ui.hit(bx, y0, c, ch)) go = i; } bx += c + 3;
+    }
+    ui.clip(x, y, w, STRIP); if (full > vis) { int bw = std::max(30, vis * vis / full); ui.rect(x + 6 + (vis - bw) * A.scrollSet / std::max(1, full - vis), y + STRIP - 7, bw, 3, U_DIM); } ui.noClip(); if (go >= 0 && go != A.cur) { selectTex(go); A.shown = go; }
 }
 
 static void corners(const Elem& e, float* px, float* py) { float r = e.rot * PI / 180, c = cosf(r), s = sinf(r); for (int i = 0; i < 4; i++) { float x = (i == 1 || i == 2 ? 1 : -1) * e.w / 2, y = (i >= 2 ? 1 : -1) * e.h / 2; toScr(e.x + x * c - y * s, e.y + x * s + y * c, px[i], py[i]); } }
@@ -233,7 +271,7 @@ static void viewport() {
 
 static void shortcuts() {
     Input& in = ui.in; if (ui.focus || ui.dropId) return; bool c = in.ctrl; if (c && in.key('Z')) restore(in.shift ? A.redo : A.undo, in.shift ? A.undo : A.redo); if (c && in.key('Y')) restore(A.redo, A.undo); if (c && in.key('D')) dupSel(); if (in.key(VK_DELETE) || in.key(VK_BACK)) deleteSel(); if (in.key(VK_ESCAPE)) { if (A.tool >= 0) A.tool = -1; else deselect(); } if (in.key(VK_OEM_4)) moveLayer(-1); if (in.key(VK_OEM_6)) moveLayer(1);
-    if (c && in.key('S') && !A.noShell) { fileDialog(true); ui.in = Input(); return; } if (c && in.key('O') && !A.noShell) { fileDialog(false); ui.in = Input(); return; } if (!c) for (int i = 0; i < 4; i++) if (in.key('1' + i)) { A.mode = MODE_ORDER[i]; A.fit = true; A.tool = -1; } if (!c && in.key('F')) A.fit = true;
+    if (c && in.key('S') && !A.noShell) { fileDialog(true); ui.in = Input(); return; } if (c && in.key('O') && !A.noShell) { fileDialog(false); ui.in = Input(); return; } if (!c) for (int i = 0; i < 4; i++) if (in.key('1' + i)) { A.mode = MODE_ORDER[i]; A.fit = true; A.tool = -1; } if (!c && in.key('F')) A.fit = true; if (in.key(VK_PRIOR)) selectTex((A.cur + setN() - 1) % setN()); if (in.key(VK_NEXT)) selectTex((A.cur + 1) % setN());
     if (Elem* e = A.E()) { float s = in.shift ? 16.f : 2.f, X = 0, Y = 0; if (in.key(VK_LEFT)) X = -s; if (in.key(VK_RIGHT)) X = s; if (in.key(VK_UP)) Y = -s; if (in.key(VK_DOWN)) Y = s; if (X || Y) { e->x += X; e->y += Y; wrapPos(*e); mark(); } }
     if (A.mode == MO_ROOM && !c) { static double last = 0; double now = nowMs(); float v = (float)std::min(now - last, 50.0) * .005f, f = 0, s = 0; last = now; if (in.held['W']) f = v; if (in.held['S']) f = -v; if (in.held['A']) s = -v; if (in.held['D']) s = v; if (f || s) A.wantFrame = true; A.cam[0] = clampf(A.cam[0] + sinf(A.cam[3]) * f + cosf(A.cam[3]) * s, -1.9f, 1.9f); A.cam[2] = clampf(A.cam[2] + cosf(A.cam[3]) * f - sinf(A.cam[3]) * s, -19, 19); }
 }
@@ -245,9 +283,11 @@ static bool appFrame(int w, int h, int k, std::vector<u32>* shot = nullptr) {
     if (!ui.tip.empty()) { int tw = UI::textW(ui.tip.c_str()) + 10, x = std::max(2, std::min(ui.in.mx + 12, W - tw - 2)), y = std::min(ui.in.my + 18, H - 20); ui.rect(x, y, tw, 17, U_DARK); ui.text(x + 5, y + 4, ui.tip.c_str(), U_WHITE); }
     else if (!A.status.empty() && (nowMs() - A.statusT < 6000 || A.exAt >= 0)) { int tw = UI::textW(A.status.c_str()) + 12, y = A.vy + A.vh - 24; ui.rect(A.vx + 6, y, tw, 18, U_DARK); ui.text(A.vx + 12, y + 5, A.status.c_str(), U_WHITE); }
     ui.endDrop(); if (!ui.in.down && !ui.focus) commit();
-    if (A.dirty[A.cur]) renderTex(A.cur); else for (int i = 0; i < 8; i++) if (A.dirty[i]) { renderTex(i); break; }
-    Tex& t = A.T(); PushC p = {}; p.vp[0] = (float)A.vx * k; p.vp[1] = (float)A.vy * k; p.vp[2] = (float)A.vw * k; p.vp[3] = (float)A.vh * k; p.pan[0] = A.panX; p.pan[1] = A.panY; p.zoom = A.zoom * k; p.ang = A.ang; p.size[0] = (float)t.w; p.size[1] = (float)t.h; p.mode = A.mode; p.map = A.map; p.slot = A.cur; p.flags = (t.tileX ? 1 : 0) | (t.tileY ? 2 : 0); p.count = A.tiles ? A.tiles + 1 : 0; p.uik = k; memcpy(p.cam, A.cam, sizeof p.cam); p.pitch = A.pitch; p.fov = 1.f; if (A.mode == MO_WALL) for (int i = 0; i < 3; i++) p.cam[i] = A.wall[i];
+    static const int BR[14] = { R_WALL, R_TECH, R_FLOOR, R_CEILING, R_GRAPHIC, R_TRIM, R_PILLAR, R_LIGHTS, -1, R_PLAIN, R_PLAIN, R_CLEAN, R_WALL, R_TECH }, BN[14] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1 };   // what the shader's 14 slots hold: the corridor's pieces, and the texture being edited
+    for (int i = 0; i < 14; i++) { int b = BR[i] < 0 ? A.cur : roleTex(BR[i], BN[i]); if (b < 0) b = roleTex(R_WALL, BN[i]); V.bind[i] = b < 0 ? A.cur : b; }
+    if (A.dirty[A.cur]) renderTex(A.cur); else if (!ui.in.down && !ui.in.rdown) { int k = -1; if (A.mode == MO_ROOM) for (int b : V.bind) if (A.dirty[b]) { k = b; break; } for (int i = 0; i < setN() && k < 0; i++) if (A.dirty[i]) k = i; if (k >= 0) renderTex(k); }
+    Tex& t = A.T(); PushC p = {}; p.vp[0] = (float)A.vx * k; p.vp[1] = (float)A.vy * k; p.vp[2] = (float)A.vw * k; p.vp[3] = (float)A.vh * k; p.pan[0] = A.panX; p.pan[1] = A.panY; p.zoom = A.zoom * k; p.ang = A.ang; p.size[0] = (float)t.w; p.size[1] = (float)t.h; p.mode = A.mode; p.map = A.map; p.slot = 8; p.flags = (t.tileX ? 1 : 0) | (t.tileY ? 2 : 0); p.count = A.tiles ? A.tiles + 1 : 0; p.uik = k; memcpy(p.cam, A.cam, sizeof p.cam); p.pitch = A.pitch; p.fov = 1.f; if (A.mode == MO_WALL) for (int i = 0; i < 3; i++) p.cam[i] = A.wall[i];
     bool ok = vkFrame(ui.px.data(), W, H, w, h, p, shot); stepExport(); return ok;
 }
-static bool appBusy() { if (A.exAt >= 0 || ui.dropResId || !V.ok) return A.exAt >= 0 || ui.dropResId; for (bool d : A.dirty) if (d) return true; return false; }
-static void appInit(int palette, u32 seed) { for (int i = 0; i < 8; i++) A.dirty[i] = true; A.set.theme = 0; A.palIdx = palette; setPalette(A.set, palette); makeSet(A.set, 0, seed); A.committed = A.set; A.changed = false; }
+static bool appBusy() { if (A.exAt >= 0 || ui.dropResId || !V.ok) return A.exAt >= 0 || ui.dropResId; for (int i = 0; i < setN(); i++) if (A.dirty[i]) return true; return false; }
+static void appInit(int palette, u32 seed) { A.set.theme = 0; A.palIdx = palette; setPalette(A.set, palette); makeSet(A.set, 0, seed, A.size); markAll(); selectTex(0); A.committed = A.set; A.changed = false; }

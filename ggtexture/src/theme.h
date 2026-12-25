@@ -1,14 +1,19 @@
-// theme.h - a theme is a name, some palettes, a word bank and the recipes for its eight textures.
+// theme.h - a theme is a name, some palettes, a word bank and the recipes for its textures.
 // To add one: write its tables and a dress function like the sci-fi ones below, then add a row to THEMES.
 #pragma once
 #include "doc.h"
 
-struct Role { const char* name; int w, h; bool tx, ty; };
+enum { NSIZE = 3 }; static const char* const SIZE_NAME[NSIZE] = { "Small", "Medium", "Large" };
+struct Role { const char* name; const char* tab; int w, h; bool tx, ty; int n[NSIZE]; };   // n: how many variants a set of each size gets
 struct PalDef { const char* name; u32 c[C_COUNT]; float m[C_COUNT]; };   // m: how metallic each color is
-struct Theme { const char* name; const char* const* layouts; int nlayout; const Role* roles; const PalDef* pals; int npal; const char* const* words; int nword; void (*dress)(Tex&, Rng&); void (*plating)(Tex&, Rng&); };
+struct Theme { const char* name; const char* const* layouts; int nlayout; const Role* roles; int nrole; const int* order; const PalDef* pals; int npal; const char* const* words; int nword; void (*dress)(Tex&, Rng&); void (*plating)(Tex&, Rng&, int); const char* const* (*designs)(const Tex&); int ndesign; };   // order: roles as shown; designs: for textures with a design list of their own
 
 // ------------------------------------------------------------------ SCI-FI
-static const Role SF_ROLES[8] = { { "wall", 1024, 1024, true, true }, { "wall_b", 1024, 1024, true, true }, { "floor", 1024, 1024, true, true }, { "ceiling", 1024, 1024, true, true }, { "graphic", 1024, 1024, true, true }, { "trim", 1024, 256, true, false }, { "pillar", 256, 1024, false, true }, { "lights", 512, 512, true, true } };
+enum { R_WALL, R_TECH, R_FLOOR, R_CEILING, R_GRAPHIC, R_TRIM, R_PILLAR, R_LIGHTS, R_PLAIN, R_CLEAN, R_COUNT };   // files store these numbers
+static const Role SF_ROLES[R_COUNT] = {
+    { "wall", "Walls", 1024, 1024, true, true, { 1, 4, 6 } }, { "wall_tech", "Tech walls", 1024, 1024, true, true, { 1, 4, 5 } }, { "floor", "Floors", 1024, 1024, true, true, { 1, 4, 7 } }, { "ceiling", "Ceilings", 1024, 1024, true, true, { 1, 3, 5 } }, { "graphic", "Graphics", 1024, 1024, true, true, { 1, 3, 5 } },
+    { "trim", "Trims", 1024, 256, true, false, { 1, 4, 8 } }, { "pillar", "Pillars", 256, 1024, false, true, { 1, 4, 8 } }, { "lights", "Lights", 512, 512, true, true, { 1, 4, 8 } }, { "wall_plain", "Almost clean", 1024, 1024, true, true, { 3, 6, 10 } }, { "wall_clean", "Clean", 1024, 1024, true, true, { 1, 1, 1 } } };
+static const int SF_ORDER[R_COUNT] = { R_WALL, R_TECH, R_PLAIN, R_CLEAN, R_FLOOR, R_CEILING, R_GRAPHIC, R_TRIM, R_PILLAR, R_LIGHTS };
 static const PalDef SF_PALS[] = { //  plate    second    dark      recess    accent    accent2   ink       glow
     { "Bulkhead",    { 0xC6C8CC, 0xA3A7AD, 0x34373E, 0x0E1013, 0xC9252F, 0xF2B51B, 0x1A1C20, 0xF4F1EA }, {} },
     { "Gunmetal",    { 0x9A9792, 0x7D7B78, 0x2A2C30, 0x0B0C0E, 0xE8741C, 0xE9E5DC, 0xECE8E0, 0xFFE2B4 }, { .72f, .8f, .1f } },
@@ -108,11 +113,11 @@ static void sfFill(Tex& t, Rng& r, const Plate& p) {   // something that suits t
 }
 #include "hull.h"
 
-static void sfPlating(Tex& t, Rng& r) {
-    t.layout = hullLayout(t.role, r);
-    static const int CO[8] = { 4, 3, 4, 4, 2, 4, 1, 2 }, RO[8] = { 4, 5, 4, 3, 2, 1, 4, 2 }; t.cols = CO[t.role]; t.rows = RO[t.role]; if (t.role < 2) { t.cols += r.i(2); t.rows += r.i(2); }
+static void sfPlating(Tex& t, Rng& r, int v) {
+    t.layout = hullLayout(t.role, t.base, v, t.var);
+    static const int CO[R_COUNT] = { 4, 3, 4, 4, 2, 4, 1, 2, 4, 4 }, RO[R_COUNT] = { 4, 5, 4, 3, 2, 1, 4, 2, 4, 4 }; t.cols = CO[t.role]; t.rows = RO[t.role]; if (t.role < 2) { t.cols += r.i(2); t.rows += r.i(2); }
     t.merge = t.role == 2 ? .35f : .65f; t.uneven = t.role == 2 || t.role == 7 ? .15f : .55f; t.gap = t.role == 2 ? 6.f : 5.f; t.bevel = 4; t.corner = t.role == 2 ? 16.f : r.range(8, 20); t.wear = t.role == 2 ? .2f : .12f; t.density = t.role == 2 ? .4f : t.role == 4 ? .5f : .65f; if (t.role == 7) t.merge = 0;
-    if (t.layout) { t.gap = 3; t.bevel = 3; t.corner = 0; t.wear = t.role == 2 ? .3f : .16f; t.density = .6f; }
+    if (t.layout) { t.gap = 3; t.bevel = 3; t.corner = 0; t.wear = t.role == 2 ? .3f : t.role == R_PLAIN || t.role == R_CLEAN ? .1f : .16f; t.density = .6f; }
 }
 static void sfDress(Tex& t, Rng& r) {
     if (t.layout) { Hull(t, r).run(); return; }
@@ -141,7 +146,7 @@ static void sfDress(Tex& t, Rng& r) {
 }
 
 static const Theme THEMES[] = {
-    { "Sci-fi", LAYOUT_NAME, LY_COUNT, SF_ROLES, SF_PALS, (int)(sizeof SF_PALS / sizeof *SF_PALS), SF_WORDS, (int)(sizeof SF_WORDS / sizeof *SF_WORDS), sfDress, sfPlating },
+    { "Sci-fi", LAYOUT_NAME, LY_COUNT, SF_ROLES, R_COUNT, SF_ORDER, SF_PALS, (int)(sizeof SF_PALS / sizeof *SF_PALS), SF_WORDS, (int)(sizeof SF_WORDS / sizeof *SF_WORDS), sfDress, sfPlating, pieceDesigns, NPIECE + 1 },
 };
 static const int NTHEME = (int)(sizeof THEMES / sizeof *THEMES);
 
@@ -149,8 +154,16 @@ static const int NTHEME = (int)(sizeof THEMES / sizeof *THEMES);
 static void dressTex(const Theme& th, Tex& t, u32 seed) {   // new details; locked elements stay
     std::vector<Elem> keep; for (auto& e : t.el) if (e.lock) keep.push_back(e); t.el.clear(); Rng r(seed * 17u + t.role * 101u + 3); th.dress(t, r); for (auto& e : keep) t.el.push_back(e); for (auto& e : t.el) cleanElem(e, t.w, t.h);
 }
-static void makeTex(const Theme& th, Tex& t, int role, u32 seed, int style) {
-    t = Tex(); const Role& R = th.roles[role]; t.name = R.name; t.role = role; t.w = R.w; t.h = R.h; t.tileX = R.tx; t.tileY = R.ty; t.seed = seed * 13u + role * 7u + 1; t.style = style; Rng r(t.seed); th.plating(t, r); genPlates(t); dressTex(th, t, t.seed);
+static void makeTex(const Theme& th, Tex& t, int role, u32 seed, int style, int v = 0, u32 base = 0) {   // v: which variant of the role; base: the seed of the set it belongs to
+    t = Tex(); const Role& R = th.roles[role]; t.name = R.name; t.role = role; t.w = R.w; t.h = R.h; t.tileX = R.tx; t.tileY = R.ty; t.base = base ? base : seed; t.seed = seed * 13u + role * 7u + 1 + v * 7919u; t.style = style; Rng r(t.seed); th.plating(t, r, v); genPlates(t); dressTex(th, t, t.seed);
 }
+static void redoTex(const Theme& th, Tex& t, u32 seed, bool other) {   // the same design again, or for strips, pillars and lamps another one if asked
+    t.seed = seed; if (other || !th.designs(t)) t.var = (t.var + 1 + seed % 6) % 840; genPlates(t); dressTex(th, t, seed);
+}
+static int firstOf(const Set& s, int role) { for (int i = 0; i < (int)s.t.size(); i++) if (s.t[i].role == role) return i; return -1; }
+static bool nameTaken(const Set& s, const std::string& n, int but = -1) { for (int i = 0; i < (int)s.t.size(); i++) if (i != but && _stricmp(s.t[i].name.c_str(), n.c_str()) == 0) return true; return false; }
 static void setPalette(Set& s, int i) { const Theme& th = THEMES[s.theme]; for (int k = 0; k < C_COUNT; k++) { s.pal.c[k] = hexc(th.pals[i].c[k]); s.pal.m[k] = th.pals[i].m[k]; } }
-static void makeSet(Set& s, int theme, u32 seed) { s.theme = theme; s.seed = seed; Rng r(seed); int style = r.i(CS_COUNT); s.t.resize(8); for (int i = 0; i < 8; i++) makeTex(THEMES[theme], s.t[i], i, seed, style); }
+static void makeSet(Set& s, int theme, u32 seed, int size = 1) {
+    const Theme& th = THEMES[theme]; s.theme = theme; s.seed = seed; Rng r(seed); int style = r.i(CS_COUNT); s.t.clear();
+    for (int o = 0; o < th.nrole; o++) { const int role = th.order[o], n = th.roles[role].n[size]; for (int v = 0; v < n; v++) { Tex t; makeTex(th, t, role, seed, style, v); if (th.roles[role].n[NSIZE - 1] > 1) t.name += "_" + std::to_string(v + 1); s.t.push_back(t); } }
+}

@@ -2,8 +2,15 @@
 // heights, with only a few small decals. Coordinates are for a 1024 x 1024 module and scale to the texture.
 #pragma once
 
-enum Layout { LY_GRID, LY_CROSS, LY_TRUSS, LY_BANDS, LY_CORE, LY_COLUMNS, LY_SPINE, LY_CHANNEL, LY_RACK, LY_GRATING, LY_SIGN, LY_STRAPS, LY_LOCKERS, LY_EXPOSED, LY_CONSOLE, LY_INTERFACE, LY_COUNT };
-static const char* LAYOUT_NAME[LY_COUNT] = { "Plate grid", "Cross brace", "Truss", "Shoulder bands", "Core module", "Columns", "Spine", "Channel", "Rack", "Grating", "Sign", "Strapped hull", "Lockers", "Exposed pipes", "Console", "Interface" };
+enum Layout { LY_GRID, LY_CROSS, LY_TRUSS, LY_BANDS, LY_CORE, LY_COLUMNS, LY_SPINE, LY_CHANNEL, LY_RACK, LY_GRATING, LY_SIGN, LY_STRAPS, LY_LOCKERS, LY_EXPOSED, LY_CONSOLE, LY_INTERFACE, LY_FLOOR, LY_PLAIN, LY_CLEAN, LY_EMBLEM, LY_COUNT };
+static const char* LAYOUT_NAME[LY_COUNT] = { "Plate grid", "Cross brace", "Truss", "Shoulder bands", "Core module", "Columns", "Spine", "Channel", "Rack", "Grating", "Sign", "Strapped hull", "Lockers", "Exposed pipes", "Console", "Interface", "Deck plates", "Almost clean", "Clean", "Emblem" };
+// strips, pillars and lamps have designs of their own; Tex::var says which one
+static const char* const TRIM_DESIGN[] = { "Plate grid", "Vent", "Hazard", "Cables", "Light tubes", "Pipes", "Clean rail", "Equipment", "Louvers" };
+static const char* const PILLAR_DESIGN[] = { "Plate grid", "Light", "Slats", "Roll", "Pipes", "Lattice", "Clean", "Segments", "Equipment" };
+static const char* const LAMP_DESIGN[] = { "Plate grid", "Three tubes", "Panel", "Dome", "One tube", "Cross", "Four squares", "Ring", "Behind bars" };
+enum { NPIECE = 8, NFLOOR = 6, NPLAIN = 14 };
+static int pieceOf(const Tex& t) { return t.role == 5 || (t.role != 6 && t.role != 7 && t.w >= t.h * 3) ? 1 : t.role == 6 || t.h >= t.w * 3 ? 2 : t.role == 7 ? 3 : 0; }
+static const char* const* pieceDesigns(const Tex& t) { switch (pieceOf(t)) { case 1: return TRIM_DESIGN; case 2: return PILLAR_DESIGN; case 3: return LAMP_DESIGN; default: return nullptr; } }
 enum { MX = 1, MY = 2, MB = 3 };
 
 struct Hull {
@@ -322,26 +329,130 @@ struct Hull {
     }
 
     void trimPiece() {   // 1024 x 256 strip: a rail, a row of equipment, a lower rail
-        unit(1024, 256); int k = pickOf(r, { RW_VENT, RW_HAZARD, RW_CABLES, RW_GLOW, RW_GLOW }); lv(SH_BOX, 512, 128, 1024, 256, 0, 0, 0, 0, 1, EG_CHAMFER, 0, r.chance(.3f) ? C_ALT : C_PLATE); { Elem e = mk(ET_TRIM, TK_RIDGE, 0, 24 * sy, 64, 44 * sy); e.depth = 14; e.bevel = 10; e.color = C_PLATE; addEl(t, e); e.y = 233 * sy; e.h = 40 * sy; e.color = C_DARK; addEl(t, e); }
-        for (int i = 0; i < 8; i++) slot(64 + i * 128.f, 24, 46, 11, 0, 0); row(k, 50, 160); groove(false, 212, 5); hazard(512, 233, 940, 16, pickOf(r, { C_ACCENT, C_GLOW }), 0); groove(true, 0, 5);
+        unit(1024, 256); const int k = t.var % NPIECE, low = k == 5 ? 3 : r.i(4); lv(SH_BOX, 512, 128, 1024, 256, 0, 0, 0, 0, 1, EG_CHAMFER, 0, r.chance(.3f) ? C_ALT : C_PLATE); { Elem e = mk(ET_TRIM, TK_RIDGE, 0, 24 * sy, 64, 44 * sy); e.depth = 14; e.bevel = 10; e.color = C_PLATE; addEl(t, e); e.y = 233 * sy; e.h = 40 * sy; e.color = C_DARK; addEl(t, e); }
+        const float c = 130; if (k != 5) for (int i = 0; i < 8; i++) slot(64 + i * 128.f, 24, 46, 11, 0, 0);
+        switch (k) {
+        case 0: row(RW_VENT, 50, 160); break; case 1: row(RW_HAZARD, 50, 160); break; case 2: row(RW_CABLES, 50, 160); break; case 3: row(RW_GLOW, 50, 160); break;
+        case 4: {   // pipes in an open duct, held by brackets
+            lv(SH_BOX, 512, c, 1024, 150, 0, 0, 0, -40, 6, EG_STEP, 0, C_RECESS); float y = 62; int n = r.chance(.5f) ? 3 : 4; for (int i = 0; i < n; i++) { float rad = (n == 3 ? 21 : 15) * r.range(.75f, 1.1f), p = 136.f / n; lv(SH_BOX, 512, y + (i + .5f) * p, 1024, 2 * rad, 0, 0, 0, -36 + rad * 1.9f, rad, EG_ROUND, 0, pickOf(r, { C_PLATE, C_ALT, C_ALT, C_DARK })); }
+            int b = pickOf(r, { 2, 3, 4 }); for (int i = 0; i < b; i++) { float x = (i + .5f) * 1024 / b; lv(SH_BOX, x, c, 52, 158, .2f, 0, 3, 11, 7, EG_CHAMFER, 0, r.chance(.5f) ? C_DARK : C_ALT, 2); for (float q : { -56.f, 56.f }) screw(x, c + q, 6, 0); } break; }
+        case 5: { float h = r.range(70, 120); lv(SH_BOX, 512, c, 1024, h, 0, 0, 0, r.chance(.5f) ? -9.f : 8.f, 9, EG_CHAMFER, 0, r.chance(.5f) ? C_ALT : C_PLATE); break; }   // nothing but its profile
+        case 6: { ink = C_INK; int n = pickOf(r, { 4, 5, 6 }); float w = 1024.f / n; for (int i = 0; i < n; i++) { lv(SH_BOX, (i + .5f) * w, c, w - 10, 150, .1f, 0, 3, 4, 6, EG_CHAMFER, 0, -1, 2); part((i + .5f) * w, c, w - 52, 112); } break; }
+        default: { int n = pickOf(r, { 4, 5 }); float w = 1024.f / n; for (int i = 0; i < n; i++) { lv(SH_BOX, (i + .5f) * w, c, w - 34, 122, .22f, 0, 4, 8, 7, EG_CHAMFER, 0, r.chance(.3f) ? C_ALT : -1, 2); louver((i + .5f) * w, c, w - 74, 74, 0, 0); screw(i * w, c, 7, 0, true); } break; }
+        }
+        groove(false, 212, 5); if (low == 0) hazard(512, 233, 940, 16, pickOf(r, { C_ACCENT, C_GLOW }), 0); else if (low == 1) for (int i = 0; i < 8; i++) block(64 + i * 128.f, 233, 84, 10, C_GLOW, 0, 4, FI_GLOW); else if (low == 2) for (int i = 0; i < 16; i++) screw(32 + i * 64.f, 233, 5, 0); groove(true, 0, 5);
     }
     void pillarPiece() {   // 256 x 1024
-        unit(256, 1024); { Elem e = mk(ET_TRIM, TK_RIDGE, 20 * sx, 0, 64, 36 * sx); e.vert = true; e.depth = 14; e.bevel = 10; e.color = C_PLATE; addEl(t, e); e.x = 236 * sx; addEl(t, e); } int dark = r.chance(.6f) ? C_DARK : C_ALT;
-        lv(SH_SHOULDER, 128, 512, 1024, 168, .52f, .62f, 4, 12, 8, EG_CHAMFER, 0, dark, 3, 90); cut(SH_SHOULDER, 128, 512, 1024, 132, .5f, .54f, 3, 0, 90); lv(SH_BOX, 128, 512, 92, 330, .3f, 0, 4, 3, 7, EG_CHAMFER, 0, C_PLATE, 2); int k = r.i(3);
+        unit(256, 1024); { Elem e = mk(ET_TRIM, TK_RIDGE, 20 * sx, 0, 64, 36 * sx); e.vert = true; e.depth = 14; e.bevel = 10; e.color = C_PLATE; addEl(t, e); e.x = 236 * sx; addEl(t, e); } const int kind = t.var % NPIECE;
+        if (kind == 3) {   // pipes running up an open shaft
+            lv(SH_BOX, 128, 512, 172, 1024, 0, 0, 0, -40, 6, EG_STEP, 0, C_RECESS); int n = r.chance(.5f) ? 2 : 3; for (int i = 0; i < n; i++) { float rad = 80.f / n * r.range(.72f, .95f); lv(SH_BOX, 128 + (i - (n - 1) * .5f) * 164 / n, 512, 2 * rad, 1024, 0, 0, 0, std::min(12.f, -37 + rad * 1.7f), rad, EG_ROUND, 0, pickOf(r, { C_PLATE, C_ALT, C_ALT, C_DARK })); }
+            int b = pickOf(r, { 2, 3, 4 }); for (int i = 0; i < b; i++) { float y = (i + .5f) * 1024 / b; lv(SH_BOX, 128, y, 186, 62, .24f, 0, 3, 22, 7, EG_CHAMFER, 0, C_DARK, 2); screw(128 - 66, y, 6, MX); } return;
+        }
+        if (kind == 4) {   // lattice mast
+            lv(SH_BOX, 128, 512, 172, 1024, 0, 0, 0, -36, 6, EG_STEP, 0, C_RECESS); int n = pickOf(r, { 4, 5, 6 }); float h = 1024.f / n, a = atan2f(h - 20, 164) * 180 / PI, l = len2(h - 20, 164); bool x = r.chance(.5f);
+            for (int i = 0; i < n; i++) { float y = (i + .5f) * h; lv(SH_BOX, 128, y, l, 26, 0, 0, 2, -4, 6, EG_CHAMFER, 0, C_ALT, 0, i & 1 && !x ? 180 - a : a); if (x) lv(SH_BOX, 128, y, l, 26, 0, 0, 2, -1, 6, EG_CHAMFER, 0, C_ALT, 0, 180 - a); } for (int i = 0; i < n; i++) { lv(SH_BOX, 128, i * h, 176, 34, .2f, 0, 2, 7, 6, EG_CHAMFER, 0, -1, 2); screw(128 - 66, i * h, 5, MX); } return;
+        }
+        if (kind == 5) { lv(SH_BOX, 128, 512, r.range(90, 140), 1024, 0, 0, 0, r.chance(.5f) ? 9.f : -10.f, 9, EG_CHAMFER, 0, r.chance(.6f) ? C_ALT : C_PLATE); groove(false, 0, 5); return; }   // clean
+        if (kind == 6) {   // a stack of blocks
+            int n = pickOf(r, { 3, 4, 5 }); float h = 1024.f / n; int hot = r.i(n); for (int i = 0; i < n; i++) { float y = (i + .5f) * h; lv(SH_BOX, 128, y, 184, h - 14, .24f, 0, 4, 12, 9, EG_CHAMFER, 0, i & 1 ? C_ALT : C_PLATE, 3); lv(SH_BOX, 128, y, 118, h - 84, .3f, 0, 4, -2, 6, EG_CHAMFER, 0, C_DARK); screws(128, y, 160, h - 38, 6, 0); if (i == hot) block(128, y, 14, h - 140, C_GLOW, 0, 6, FI_GLOW); else slot(128, y, h * .34f, 14, 90, 0); } return;
+        }
+        if (kind == 7) { ink = C_INK; int n = pickOf(r, { 4, 5 }); float h = 1024.f / n; lv(SH_BOX, 128, 512, 178, 1024, 0, 0, 0, 3, 5, EG_CHAMFER, 0, C_ALT); for (int i = 0; i < n; i++) { lv(SH_BOX, 128, (i + .5f) * h, 164, h - 12, .1f, 0, 3, 9, 5, EG_CHAMFER, 0, C_PLATE, 2); part(128, (i + .5f) * h, 126, h - 54); } return; }
+        int dark = r.chance(.6f) ? C_DARK : C_ALT;
+        lv(SH_SHOULDER, 128, 512, 1024, 168, .52f, .62f, 4, 12, 8, EG_CHAMFER, 0, dark, 3, 90); cut(SH_SHOULDER, 128, 512, 1024, 132, .5f, .54f, 3, 0, 90); lv(SH_BOX, 128, 512, 92, 330, .3f, 0, 4, 3, 7, EG_CHAMFER, 0, C_PLATE, 2); const int k = kind;
         if (k == 0) ins(IK_LIGHT, 128, 512, 34, 270, 1, 17, 6, 9, 0); else if (k == 1) ins(IK_SLATS, 128, 512, 66, 280, 14, 6, 4, 12, 0); else { ins(IK_ROLL, 128, 512, 260, 60, 1, 10, 0, 22, 0, 90); }
-        lv(SH_BOX, 128, 0, 160, 90, .4f, 0, 4, 18, 8, EG_CHAMFER, 0, -1, 3); hazard(128, 0, 110, 22, C_ACCENT, 0); lv(SH_BOX, 128, 160, 60, 110, .3f, 0, 3, 4, 6, EG_CHAMFER, MY, C_RECESS); ins(IK_FINS, 128, 160, 50, 96, 5, 2, 0, 12, MY); screws(128, 160, 84, 150, 5, MY); slot(68, 330, 90, 12, 90, MB); if (on(.7f)) text(code().c_str(), 128, 512 + 206, 86, 18, dark == C_DARK ? C_GLOW : C_INK, FA_CHAMFER, .7f);
+        lv(SH_BOX, 128, 0, 160, 90, .4f, 0, 4, 18, 8, EG_CHAMFER, 0, -1, 3); hazard(128, 0, 110, 22, C_ACCENT, 0); lv(SH_BOX, 128, 160, 60, 110, .3f, 0, 3, 4, 6, EG_CHAMFER, MY, C_RECESS); ins(IK_FINS, 128, 160, 50, 96, 5, 2, 0, 12, MY); screws(128, 160, 84, 150, 5, MY); slot(68, 330, 90, 12, 90, MB); if (on(.7f)) text(code().c_str(), 128, 512 + 206, 86, 18, C_INK, FA_CHAMFER, .7f);
     }
     void lightPiece() {   // 512 x 512
-        unit(512, 512); lv(SH_BOX, 256, 256, 484, 484, .3f, 0, 4, 10, 8, EG_CHAMFER, 0, -1, 3); lv(SH_BOX, 0, 0, 120, 120, .5f, 0, 3, 16, 7, EG_CHAMFER, 0, C_ALT, 2); screw(0, 0, 9, 0); slot(74, 74, 40, 11, 315, MB); int k = r.i(3); lv(SH_BOX, 256, 256, 404, 404, .26f, 0, 4, 0, 8, EG_CHAMFER, 0, C_DARK, 0);
-        if (k == 0) for (int i = 0; i < 3; i++) ins(IK_LIGHT, 256, 256 + (i - 1) * 116.f, 340, 78, 1, 39, 8, 12, 0); else if (k == 1) { ins(IK_LIGHT, 256, 256, 356, 356, 4, 40, 10, 14, 0); lv(SH_BOX, 256, 256, 380, 30, .5f, 0, 2, 9, 6, EG_CHAMFER, 0, -1, 2); } else { ins(IK_LIGHT, 256, 256, 330, 330, 1, 165, 14, 14, 0); lv(SH_PILL, 256, 256, 130, 130, 0, 0, 0, 12, 14, EG_ROUND, 0, C_DARK, 2); }
+        unit(512, 512); lv(SH_BOX, 256, 256, 484, 484, .3f, 0, 4, 10, 8, EG_CHAMFER, 0, -1, 3); lv(SH_BOX, 0, 0, 120, 120, .5f, 0, 3, 16, 7, EG_CHAMFER, 0, C_ALT, 2); screw(0, 0, 9, 0); slot(74, 74, 40, 11, 315, MB); const int k = t.var % NPIECE; lv(SH_BOX, 256, 256, 404, 404, .26f, 0, 4, 0, 8, EG_CHAMFER, 0, C_DARK, 0);
+        if (k == 0) for (int i = 0; i < 3; i++) ins(IK_LIGHT, 256, 256 + (i - 1) * 116.f, 340, 78, 1, 39, 8, 12, 0); else if (k == 1) { ins(IK_LIGHT, 256, 256, 356, 356, 4, 40, 10, 14, 0); lv(SH_BOX, 256, 256, 380, 30, .5f, 0, 2, 9, 6, EG_CHAMFER, 0, -1, 2); }
+        else if (k == 3) { bool v = r.chance(.5f); ins(IK_LIGHT, 256, 256, 350, 96, 1, 48, 12, 14, 0, v ? 90.f : 0.f); for (float q : { 124.f }) for (int i = 0; i < 3; i++) slot(v ? 256 - q : 160 + i * 96.f, v ? 160 + i * 96.f : 256 - q, 60, 14, v ? 90.f : 0.f, v ? MX : MY); }
+        else if (k == 4) { ins(IK_LIGHT, 256, 256, 360, 84, 1, 10, 9, 14, 0); ins(IK_LIGHT, 256, 256, 360, 84, 1, 10, 9, 14, 0, 90); lv(SH_BOX, 256, 256, 124, 124, .5f, 0, 3, 12, 8, EG_CHAMFER, 0, -1, 2); screw(256, 256, 12, 0); screw(116, 116, 7, MB); }
+        else if (k == 5) { ins(IK_LIGHT, 164, 164, 150, 150, 1, r.chance(.5f) ? 24.f : 75.f, 9, 14, MB); lv(SH_BOX, 256, 256, 56, 56, 0, 0, 3, 10, 7, EG_CHAMFER, 0, C_ALT, 2, 45); }
+        else if (k == 6) { ins(IK_LIGHT, 256, 256, 370, 370, 1, 185, 12, 14, 0); lv(SH_PILL, 256, 256, 236, 236, 0, 0, 0, 11, 12, EG_ROUND, 0, C_PLATE, 3); lv(SH_PILL, 256, 256, 150, 150, 0, 0, 0, 2, 8, EG_CHAMFER, 0, C_DARK); ins(IK_HOLES, 256, 256, 92, 92, 6, 0, 0, 10, 0); }
+        else if (k == 7) { ins(IK_LIGHT, 256, 256, 360, 360, 1, 30, 10, 18, 0); bool v = r.chance(.5f); for (int i = 0; i < 5; i++) { float p = 256 + (i - 2) * 64.f; lv(SH_BOX, v ? p : 256, v ? 256 : p, 372, 20, 0, 0, 3, 9, 6, EG_CHAMFER, 0, C_ALT, 0, v ? 90.f : 0.f); } }
+        else { ins(IK_LIGHT, 256, 256, 330, 330, 1, 165, 14, 14, 0); lv(SH_PILL, 256, 256, 130, 130, 0, 0, 0, 12, 14, EG_ROUND, 0, C_DARK, 2); }
         slot(256, 24, 90, 11, 0, MY); slot(24, 256, 90, 11, 90, MX);
     }
 
+    // ---- walls to fill a level with. The plating comes from Tex::base alone, so all of a set's clean and almost clean walls are
+    // the same along their edges and go next to each other in any order; whatever is added stays MARGIN away from the edge.
+    enum { MARGIN = 98 };
+    void seam(float x, float y, float len, bool vert) { rel(SH_BOX, x, y, len, 5, 0, 0, 0, -9, 2, EG_STEP, 0, C_RECESS, vert ? 90.f : 0.f); }
+    std::vector<Cell> plating() {
+        Rng b(t.base * 29u + 11); const int k = b.i(6), alt = b.i(3); const bool raised = b.chance(.6f); std::vector<Cell> o;
+        switch (k) {
+        case 0: o = { { 0, 0, 1024, 1024 } }; break;
+        case 1: o = { { 0, 0, 1024, 512 }, { 0, 512, 1024, 512 } }; break;
+        case 2: { float y = b.chance(.5f) ? 704.f : 640.f; o = { { 0, 0, 1024, y }, { 0, y, 1024, 1024 - y } }; break; }
+        case 3: o = { { 0, 0, 512, 512 }, { 512, 0, 512, 512 }, { 0, 512, 512, 512 }, { 512, 512, 512, 512 } }; break;
+        case 4: o = { { 0, 0, 1024, 512 }, { 512, 512, 1024, 512 } }; break;   // like bricks: the lower plate lies across the edge
+        default: { float w = b.chance(.5f) ? 384.f : 320.f; o = { { 0, 0, w, 1024 }, { w, 0, 1024 - w, 1024 } }; break; }
+        }
+        for (size_t i = 0; i < o.size(); i++) { Cell& c = o[i]; bool second = alt == 0 && i == o.size() - 1 && o.size() > 1; if (raised || second) lv(SH_BOX, c.x + c.w / 2, c.y + c.h / 2, c.w - 16, c.h - 16, 40 / std::min(c.w, c.h), 0, 3, raised ? 3.f : 0.f, 5, EG_CHAMFER, 0, second ? C_ALT : -1); }
+        groove(false, 0, 5); if (k == 1 || k == 3 || k == 4) groove(false, 512, 5); if (k == 2) groove(false, o[0].h, 5); if (k == 4) { seam(0, 256, 512, true); seam(512, 768, 512, true); } else groove(true, 0, 5); if (k == 3) groove(true, 512, 5); if (k == 5) groove(true, o[0].w, 5);
+        if (k == 4) o.pop_back(); return o;
+    }
+    // a spot for something of at most w by h inside a plate; w and h become what fits there
+    void place(const Cell& c, float& w, float& h, float& x, float& y) { float fw = c.w - 2 * MARGIN, fh = c.h - 2 * MARGIN; w = std::min(w, fw); h = std::min(h, fh); static const float P[4] = { 0, 0, -.42f, .42f }; x = c.x + c.w / 2 + P[r.i(4)] * (fw - w); y = c.y + c.h / 2 + P[r.i(4)] * (fh - h); }
+    void detail(const Cell& c, int k) {
+        float w = 300, h = 100, x, y; auto at = [&](float W, float H) { w = W; h = H; place(c, w, h, x, y); };
+        switch (k) {
+        case 0: at(r.range(200, 340), r.range(70, 110)); louver(x, y, w, h, 0, 0); break;
+        case 1: at(170, 170); symbol(x, y, std::min(w, h), pickOf(r, { FI_PAINT, FI_PAINT, FI_ENGRAVE }), C_INK); break;
+        case 2: at(r.range(190, 270), r.range(150, 210)); lv(SH_CYBER, x, y, w, h, .5f, .6f, 3, 9, 6, EG_CHAMFER, 0, r.chance(.4f) ? C_ALT : -1, 3, 0, 1 + r.i(100)); slot(x + w * .26f, y, h * .42f, 10, 90, 0); hatch(x - w * .14f, y, w * .3f, std::min(26.f, h * .2f), 5, 0); break;
+        case 3: at(380, 110); text(code().c_str(), x, y - h * .14f, w, h * .62f, C_INK, pickOf(r, { FA_CHAMFER, FA_WIDE, FA_STENCIL }), .7f); text(sfSerial(r).c_str(), x, y + h * .36f, w * .5f, h * .18f, C_INK, FA_ORBIT, .5f); break;
+        case 4: { bool v = c.h > c.w || (c.h > 560 && r.chance(.35f)); at(v ? 64.f : r.range(300, 460), v ? r.range(300, 460) : 64.f); lv(SH_PILL, x, y, v ? h : w, 64, 0, 0, 0, 8, 7, EG_CHAMFER, 0, C_DARK, 3, v ? 90.f : 0.f); ins(IK_LIGHT, x, y, (v ? h : w) - 28, 34, 1, 17, 4, 8, 0, v ? 90.f : 0.f); break; }
+        case 5: { at(r.range(190, 300), r.range(120, 190)); int n = std::max(2, (int)(h / 44)); for (int i = 0; i < n; i++) bump(x, y + (i - (n - 1) * .5f) * h / n, w, 0, 0); break; }
+        case 6: { float dx = c.w / 2 - MARGIN - 24, dy = c.h / 2 - MARGIN - 24, X = c.x + c.w / 2, Y = c.y + c.h / 2; for (float q : { -1.f, 1.f }) for (float p : { -1.f, 1.f }) if (dy > 20 && dx > 20) slot(X + q * dx, Y + p * dy, 58, 13, q == p ? 315.f : 45.f, 0); break; }
+        case 7: at(r.range(300, 430), r.range(180, 280)); lv(SH_BOX, x, y, w, h, .22f, 0, 4, 10, 8, EG_CHAMFER, 0, r.chance(.5f) ? C_ALT : C_PLATE, 3); screws(x, y, w - 28, h - 28, 6, 0); break;
+        case 8: at(r.range(340, 560), r.range(100, 170)); lv(SH_BOX, x, y, w, h, r.chance(.5f) ? .5f : .95f, 0, 6, -15, 16, EG_CHAMFER, 0, r.chance(.5f) ? C_ALT : -1); break;
+        case 9: at(r.range(240, 360), 84); strip(x, y - h * .16f, w, h * .46f, 0, 0); if (on(.7f)) textL(sfSerial(r).c_str(), x - w / 2, y + h * .34f, w * .5f, h * .2f, C_INK, FA_CHAMFER, .6f); break;
+        case 10: at(r.range(260, 380), 120); lv(SH_BOX, x, y, w, h, .3f, 0, 4, -30, 7, EG_STEP, 0, C_RECESS, 3); ins(IK_ROLL, x, y, w - 36, std::min(66.f, h * .56f), 1, 10, 0, 24, 0); break;
+        case 11: at(210, 76); lv(SH_BOX, x, y, w, h, .4f, 0, 4, -14, 7, EG_CHAMFER, 0, C_DARK, 2.5f); lv(SH_WAIST, x, y, w * .84f, h * .56f, .7f, .5f, 3, 12, 7, EG_ROUND, 0, C_ALT, 2); break;
+        case 12: at(150, 70); caution(x, y, w); if (w > 120) screw(x - w * .5f - 22, y, 6, 0); break;
+        default: at(r.range(180, 300), r.range(80, 130)); ins(IK_HOLES, x, y, w, h, (int)(w / 17), 0, 0, 12, 0, 0, -1, .4f); break;
+        }
+    }
+    void plain() {   // almost clean: one thing on it, now and then a second small one on another plate
+        std::vector<Cell> o = plating(); int at = r.i((int)o.size()), k = t.var % NPLAIN; detail(o[at], k); if (o.size() > 1 && on(.4f)) { static const int SMALL[5] = { 3, 9, 11, 12, 1 }; int q = SMALL[r.i(5)]; if (q != k) detail(o[(at + 1 + r.i((int)o.size() - 1)) % o.size()], q); }
+    }
+    void emblem() {   // one huge symbol on a plate mounted on the same plating
+        plating(); lv(SH_BOX, 512, 512, 836, 836, .14f, 0, 6, 10, 8, EG_CHAMFER, 0, C_PLATE, 4); if (r.chance(.6f)) screws(512, 512, 780, 780, 8, 0); const int k = sfHeroSym(r), f = pickOf(r, { FI_CHROME, FI_PAINT, FI_HOLO, FI_ENGRAVE, FI_RAISE }); const bool word = r.chance(.75f); Elem e = sfSymbol(r, k, 512, word ? 440.f : 512.f, 640, word ? 540.f : 660.f); e.finish = f; e.color = f == FI_RAISE ? C_DARK : r.chance(.6f) ? C_INK : C_ACCENT; e.depth = e.bevel = f == FI_CHROME ? 11.f : 6.f; put(e, 0);
+        if (word) text(SF_WORDS[r.i((int)(sizeof SF_WORDS / sizeof *SF_WORDS))], 512, 812, 600, 92, C_INK, pickOf(r, { FA_TALL, FA_WIDE, FA_CHAMFER, FA_STENCIL }), .55f);
+    }
+    void deck() {   // floors to walk on: quieter than the gratings
+        const int k = t.var % NFLOOR;
+        auto tile = [&](float x, float y, float w, float h, float cut, int mir, int color) { lv(SH_BOX, x, y, w - 10, h - 10, cut, 0, 3, 4, 6, EG_CHAMFER, mir, color, 0); };
+        if (k == 0) {   // tread plate
+            const int n = 5; const float p = 512.f / n; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) rel(SH_PILL, (i + .5f) * p, (j + .5f) * p, p * .62f, 15, 0, 0, 0, 5, 6, EG_ROUND, MB, -1, (i + j) & 1 ? 45.f : 135.f); groove(true, 0, 6); groove(false, 0, 6); groove(true, 512, 6); groove(false, 512, 6);
+        } else if (k == 1) {   // long planks with staggered joints
+            int n = pickOf(r, { 4, 4, 5 }); float h = 1024.f / n; for (int i = 0; i < n; i++) { float x = (i & 1 ? 512.f : 0.f) + (i % 3) * 64, y = (i + .5f) * h; lv(SH_BOX, x + 512, y, 1012, h - 10, 20 / h, 0, 3, 4, 6, EG_CHAMFER, 0, i == 1 ? C_ALT : -1); for (float q : { -34.f, 34.f }) for (float v : { -.28f, .28f }) screw(x + q, y + v * h, 7, 0); notch(x + 512, y, 90, 14, 0); }
+        } else if (k == 2) {   // a perforated walkway between solid plates
+            for (int i = 0; i < 2; i++) { tile(130, 256 + i * 512.f, 260, 512, .14f, MX, i ? C_ALT : -1); lv(SH_BOX, 512, 256 + i * 512.f, 500, 500, .06f, 0, 3, -5, 5, EG_CHAMFER, 0, C_ALT, 0); ins(IK_HOLES, 512, 256 + i * 512.f, 440, 440, 24, 0, 0, 12, 0, 0, -1, .4f); screw(60, 60 + i * 512.f, 7, MX); screw(60, 452 + i * 512.f, 7, MX); } if (r.chance(.6f)) { Elem e = mk(ET_TRIM, TK_HAZARD, 262 * sx, 0, 64, 20 * sx); e.vert = true; e.count = 28; e.color = C_ACCENT2; for (float q : { 262.f, 762.f }) { e.x = q * sx; addEl(t, e); } }
+        } else if (k == 3) {   // eight-sided tiles with small squares between them
+            tile(256, 256, 508, 508, .5f, MB, -1); int c = r.chance(.5f) ? C_DARK : C_ALT; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { lv(SH_BOX, i * 512.f, j * 512.f, 156, 156, 0, 0, 3, 3, 6, EG_CHAMFER, 0, c, 0, 45); screw(i * 512.f, j * 512.f, 9, 0); } if (r.chance(.6f)) for (float q : { -110.f, 110.f }) for (float v : { -110.f, 110.f }) screw(256 + q, 256 + v, 6, MB, true);
+        } else if (k == 4) {   // big plates with drains
+            bool v = r.chance(.5f); float at = 512; for (int i = 0; i < 2; i++) { float a = 256 + i * 512.f; if (v) tile(a, 512, 440, 1024, .08f, 0, i ? C_ALT : -1); else tile(512, a, 1024, 440, .08f, 0, i ? C_ALT : -1); for (int j = 0; j < 4; j++) { float b = 128 + j * 256.f, c = i * at; ins(IK_GRATE, v ? c : b, v ? b : c, 226, 44, 14, 0, 0, 14, 0, v ? 90.f : 0.f); } screws(v ? a : 512, v ? 512 : a, v ? 380.f : 940.f, v ? 940.f : 380.f, 8, 0); }
+        } else { int n = pickOf(r, { 2, 2, 3 }); float p = 1024.f / n; bool scr = r.chance(.5f); int odd = r.i(n * n + 3); for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { tile((i + .5f) * p, (j + .5f) * p, p, p, .06f, 0, j * n + i == odd ? C_ALT : -1); if (scr) screws((i + .5f) * p, (j + .5f) * p, p - 70, p - 70, 7, 0); } }   // clean
+    }
+
     void run() {
-        if (t.role == 5 || (t.role < 5 && t.w >= t.h * 3)) { trimPiece(); return; } if (t.role == 6 || t.h >= t.w * 3) { pillarPiece(); return; } if (t.role == 7) { lightPiece(); return; } unit(1024, 1024);
+        switch (pieceOf(t)) { case 1: trimPiece(); return; case 2: pillarPiece(); return; case 3: lightPiece(); return; } unit(1024, 1024);
+        switch (t.layout) { case LY_FLOOR: deck(); return; case LY_PLAIN: plain(); return; case LY_CLEAN: plating(); return; case LY_EMBLEM: emblem(); return; }
         switch (t.layout) { case LY_CROSS: cross(); break; case LY_TRUSS: truss(); break; case LY_BANDS: bands(r.i(3)); break; case LY_CORE: corners(pickOf(r, { 2, 3, 3 })); break; case LY_COLUMNS: columns(); break; case LY_SPINE: spine(); break; case LY_CHANNEL: channel(); break; case LY_RACK: rack(); break; case LY_GRATING: grating(); break; case LY_STRAPS: straps(); break; case LY_LOCKERS: lockers(); break; case LY_EXPOSED: exposed(); break; case LY_CONSOLE: console(); break; case LY_INTERFACE: interface_(); break; default: bands(4); break; }
     }
 };
-static int hullLayout(int role, Rng& r) {
-    switch (role) { case 0: return pickOf(r, { LY_CROSS, LY_TRUSS, LY_BANDS, LY_CORE, LY_COLUMNS, LY_CHANNEL, LY_STRAPS, LY_STRAPS, LY_STRAPS, LY_LOCKERS }); case 1: return pickOf(r, { LY_RACK, LY_RACK, LY_SPINE, LY_LOCKERS, LY_LOCKERS, LY_CONSOLE, LY_CONSOLE, LY_EXPOSED, LY_EXPOSED }); case 2: return pickOf(r, { LY_GRATING, LY_GRATING, LY_CROSS }); case 3: return pickOf(r, { LY_COLUMNS, LY_BANDS, LY_CORE, LY_TRUSS, LY_STRAPS, LY_EXPOSED, LY_EXPOSED }); default: return pickOf(r, { LY_SIGN, LY_INTERFACE }); }
+// which design variant v of a role gets: every set shuffles the role's designs and deals them out, so none repeats before all were used
+static int hullLayout(int role, u32 base, int v, int& var) {
+    std::vector<int> d; auto all = [&](int ly, int n) { for (int i = 0; i < n; i++) d.push_back(ly | i << 8); };
+    switch (role) {
+    case 0: d = { LY_CROSS, LY_TRUSS, LY_BANDS, LY_CORE, LY_COLUMNS, LY_CHANNEL, LY_STRAPS }; break;
+    case 1: d = { LY_RACK, LY_SPINE, LY_LOCKERS, LY_CONSOLE, LY_EXPOSED }; break;
+    case 2: d = { LY_GRATING }; all(LY_FLOOR, NFLOOR); break;
+    case 3: d = { LY_COLUMNS, LY_BANDS, LY_CORE, LY_TRUSS, LY_STRAPS, LY_EXPOSED }; break;
+    case 4: d = { LY_SIGN, LY_INTERFACE, LY_EMBLEM }; break;
+    case 8: all(LY_PLAIN, NPLAIN); break; case 9: d = { LY_CLEAN }; break;
+    default: all(LY_BANDS, NPIECE); break;   // strips, pillars and lamps only look at var
+    }
+    Rng r(base * 7u + role * 131u + 5); for (int i = (int)d.size() - 1; i > 0; i--) std::swap(d[i], d[r.i(i + 1)]); int k = d[v % d.size()]; var = k >> 8; return k & 255;
 }

@@ -49,7 +49,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
     for (;;) {
         if (win) {   // self test of the real window and swapchain, never shown: resize it, send it messages, then close it
             A.wantFrame = true; frames++; if (frames == 15) SetWindowPos(hw, 0, 0, 0, 1300, 760, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 25) { PostMessageW(hw, WM_KEYDOWN, '2', 0); PostMessageW(hw, WM_KEYUP, '2', 0); } if (frames == 30) { PostMessageW(hw, WM_KEYDOWN, '4', 0); PostMessageW(hw, WM_KEYUP, '4', 0); }
-            if (frames == 40) { check(A.mode == MO_ROOM, "the window takes keys"); check(V.ok && !V.imgs.empty() && V.ext.width < 1300 && g_vkErr.empty(), "the swapchain follows a resize"); check(!appBusy(), "a whole set renders in the window"); LOG(g_bad ? "WINDOW TEST FAILED" : "WINDOW TEST PASSED"); break; }
+            if (frames >= 40 && (!appBusy() || frames == 200)) { check(A.mode == MO_ROOM, "the window takes keys"); check(V.ok && !V.imgs.empty() && V.ext.width < 1300 && g_vkErr.empty(), "the swapchain follows a resize"); check(!appBusy(), "a whole set renders in the window"); LOG(g_bad ? "WINDOW TEST FAILED" : "WINDOW TEST PASSED"); break; }
         }
         // idle until something happens; a click and its release always land in separate frames
         bool busy = appBusy() || A.wantFrame; if (!busy) MsgWaitForMultipleObjects(0, 0, FALSE, A.status.empty() ? 1000 : 250, QS_ALLINPUT);

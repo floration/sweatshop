@@ -1,4 +1,4 @@
-// doc.h - what a texture is made of: plating (the base panels), a stack of elements on top, and a set of eight that share colors
+// doc.h - what a texture is made of: plating (the base panels), a stack of elements on top, and a set of textures that share colors
 #pragma once
 #include "stamp.h"
 #include "shape.h"
@@ -43,8 +43,10 @@ struct Tex {
     std::string name = "texture"; int role = 0, w = 1024, h = 1024; bool tileX = true, tileY = true;
     u32 seed = 1; int cols = 4, rows = 4; float merge = .6f, uneven = .5f, gap = 5, bevel = 4, corner = 10; int style = CS_CHAMFER; float variety = .5f, wear = .12f, density = .6f;
     int layout = 0;   // 0: a grid of plates, otherwise one of the theme's module layouts
+    int var = 0; u32 base = 1;   // var: which version of a design; base: the plating shared by all clean and almost clean walls of a set
     std::vector<Plate> plates; std::vector<Elem> el;
 };
+static const int MAXT = 96;   // textures in one set
 struct Set { int theme = 0; u32 seed = 1; Pal pal; std::vector<Tex> t; };
 
 // ---- base panels: an uneven grid whose cells grow into bigger plates, across the edges too when that direction tiles
@@ -78,7 +80,7 @@ static std::string saveText(const Set& s) {
     add("ggtexture 1\nset %d %u\n", s.theme, s.seed); for (auto& c : s.pal.c) add("color %.4f %.4f %.4f\n", c.x, c.y, c.z); o += "metal"; for (float m : s.pal.m) add(" %.3f", m); o += "\n";
     for (auto& t : s.t) {
         add("texture %d %d %d %d %d %u %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %s\n", t.role, t.w, t.h, t.tileX, t.tileY, t.seed, t.cols, t.rows, t.style, t.merge, t.uneven, t.gap, t.bevel, t.corner, t.variety, t.wear, t.density, t.name.c_str());
-        if (t.layout) add("layout %d\n", t.layout);
+        if (t.layout) add("layout %d %d %u\n", t.layout, t.var, t.base);
         for (auto& p : t.plates) add("plate %.3f %.3f %.3f %.3f %d %d %.3f %.4f\n", p.x, p.y, p.w, p.h, p.tone, p.detail, p.lift, p.shade);
         for (auto& e : t.el) { add("elem %d %d %.3f %.3f %.3f %.3f %.3f %d %d %d %d %.3f %.3f %.3f %.3f %.3f %.3f %d %d %d \"%s\" %s\n", e.type, e.kind, e.x, e.y, e.w, e.h, e.rot, e.finish, e.color, e.style, e.count, e.depth, e.bevel, e.corner, e.rim, e.weight, e.gap, e.vert, e.flip, e.lock, g_faces[std::max(0, std::min(e.face, (int)g_faces.size() - 1))].name.c_str(), e.text); if (e.op || e.edge || e.mirror || e.bare) add("more %d %d %d %d\n", e.op, e.edge, e.mirror, e.bare); }
     }
@@ -100,12 +102,12 @@ static bool loadText(const std::string& s, Set& out) {
         if (l.compare(0, 6, "color ") == 0) { if (nc < C_COUNT) { vec3 c; if (sscanf(l.c_str(), "color %f %f %f", &c.x, &c.y, &c.z) == 3) S.pal.c[nc++] = c; } continue; }
         if (l.compare(0, 8, "texture ") == 0) {
             Tex t; if (sscanf(l.c_str(), "texture %d %d %d %d %d %u %d %d %d %f %f %f %f %f %f %f %f %n", &t.role, &t.w, &t.h, &tx, &ty, &t.seed, &t.cols, &t.rows, &t.style, &t.merge, &t.uneven, &t.gap, &t.bevel, &t.corner, &t.variety, &t.wear, &t.density, &n) < 17) return false;
-            t.tileX = tx != 0; t.tileY = ty != 0; t.name = n < (int)l.size() ? l.substr(n) : "texture"; for (auto& ch : t.name) if (strchr("\\/:*?\"<>|", ch)) ch = '_'; auto pw = [](int v) { return v >= 256 && v <= 2048 && !(v & (v - 1)); }; if (!pw(t.w) || !pw(t.h)) return false; t.style = std::max(0, std::min(t.style, CS_COUNT - 1)); t.role = std::max(0, std::min(t.role, 7));
-            t.gap = clampf(t.gap, 0, 32); t.bevel = clampf(t.bevel, .5f, 32); t.corner = clampf(t.corner, 0, 128); if (S.t.size() < 8) S.t.push_back(t); continue;
+            t.tileX = tx != 0; t.tileY = ty != 0; t.name = n < (int)l.size() ? l.substr(n) : "texture"; for (auto& ch : t.name) if (strchr("\\/:*?\"<>|", ch)) ch = '_'; auto pw = [](int v) { return v >= 256 && v <= 2048 && !(v & (v - 1)); }; if (!pw(t.w) || !pw(t.h)) return false; t.style = std::max(0, std::min(t.style, CS_COUNT - 1)); t.role = std::max(0, std::min(t.role, 31)); t.base = S.seed;
+            t.gap = clampf(t.gap, 0, 32); t.bevel = clampf(t.bevel, .5f, 32); t.corner = clampf(t.corner, 0, 128); if ((int)S.t.size() >= MAXT) return false; S.t.push_back(t); continue;
         }
         if (l.compare(0, 6, "metal ") == 0) { float* m = S.pal.m; sscanf(l.c_str(), "metal %f %f %f %f %f %f %f %f", m, m + 1, m + 2, m + 3, m + 4, m + 5, m + 6, m + 7); for (float& v : S.pal.m) v = v == v ? sat(v) : 0; continue; }
         if (S.t.empty()) continue; Tex& t = S.t.back();
-        if (l.compare(0, 7, "layout ") == 0) { t.layout = std::max(0, std::min(atoi(l.c_str() + 7), 63)); continue; }
+        if (l.compare(0, 7, "layout ") == 0) { sscanf(l.c_str(), "layout %d %d %u", &t.layout, &t.var, &t.base); t.layout = std::max(0, std::min(t.layout, 63)); t.var = std::max(0, std::min(t.var, 9999)); continue; }
         if (l.compare(0, 5, "more ") == 0) { int b = 0; if (!t.el.empty()) { Elem& q = t.el.back(); if (sscanf(l.c_str(), "more %d %d %d %d", &q.op, &q.edge, &q.mirror, &b) == 4) q.bare = b != 0; cleanElem(q, t.w, t.h); } continue; }
         if (l.compare(0, 6, "plate ") == 0) { Plate p; if (sscanf(l.c_str(), "plate %f %f %f %f %d %d %f %f", &p.x, &p.y, &p.w, &p.h, &p.tone, &p.detail, &p.lift, &p.shade) == 8 && t.plates.size() < 2000) { p.tone = std::max(0, std::min(p.tone, C_COUNT - 1)); p.detail = std::max(0, std::min(p.detail, PD_COUNT - 1)); p.x = clampf(p.x, 0, (float)t.w); p.y = clampf(p.y, 0, (float)t.h); p.w = clampf(p.w, 1, (float)t.w); p.h = clampf(p.h, 1, (float)t.h); t.plates.push_back(p); } continue; }
         if (l.compare(0, 5, "elem ") == 0) {
@@ -114,5 +116,5 @@ static bool loadText(const std::string& s, Set& out) {
             cleanElem(q, t.w, t.h); if (t.el.size() < 1000) t.el.push_back(q);
         }
     }
-    if (S.t.size() != 8) return false; out = S; return true;
+    if (S.t.empty()) return false; out = S; return true;
 }
