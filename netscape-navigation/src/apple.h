@@ -43,7 +43,7 @@ struct AppleWin : Win {
         case AS_PLAY: case AS_BITE: {
             if (st == AS_BITE) mid(1, eaten >= APPLES ? "No apples left" : "Ouch!"); else if (noT > 0) mid(1, noKey == 2 ? "There is no up" : "No down either"); else { str q = num(score); while (q.size() < 4) q = "0" + q; ut(2, 1, q, 1); }
             const int y = 24; row(y); if (st == AS_PLAY || fmodf(tst, .3f) < .17f) snake(y, sn, dir); if (apple >= 0) { int x = 2 + apple * ACELL; dot1(x + 1, y, 1); dot1(x, y + 1, 1); dot1(x + 2, y + 1, 1); dot1(x + 1, y + 2, 1); dot1(x + 2, y - 1, 1); } if (st == AS_BITE) mid(34, "B" + why.substr(5)); break; }
-        case AS_OVER: mid(1, "Game over!", true); mid(17, "Score: " + num(score)); mid(32, best ? "Top score!" : eaten >= APPLES ? "All " + num(APPLES) + " eaten" : num(APPLES - eaten) + " left"); break; }
+        case AS_OVER: mid(1, "Game over!", true); mid(17, "Score: " + num(score)); if (best) mid(32, "Top score!"); else if (eaten < APPLES) mid(32, num(APPLES - eaten) + " left"); break; }
         SF = old;
     }
     static void slab(Box b, int r, u32 a, u32 z) { for (int j = 0; j < b.h; j++) { int k = j < r ? r - j : j >= b.h - r ? j - (b.h - r) + 1 : 0, i = k ? r - (int)sqrtf((float)std::max(0, r * r - k * k)) : 0; fillB(b.x + i, b.y + j, b.w - 2 * i, 1, mixu(a, z, (float)j / b.h)); } }
