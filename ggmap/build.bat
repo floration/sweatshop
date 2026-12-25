@@ -6,6 +6,18 @@ cd /d "%~dp0"
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
 if not exist src\base.h if exist ..\ggtexture\src\base.h copy /y ..\ggtexture\src\base.h src\base.h >nul
+rem ggtexture is developed in its own project. Its newest headers are pulled in here on every build; the committed copy in
+rem src\ggtexture is for building without that project. If the newest one does not fit, the copy that worked last is used.
+if not exist obj mkdir obj
+if exist obj\ggtexture_last rmdir /s /q obj\ggtexture_last
+set "GGT=..\ggtexture\src"
+if not exist "%GGT%\compose.h" goto pulled
+if exist src\ggtexture\compose.h xcopy /e /i /q /y src\ggtexture obj\ggtexture_last >nul
+if not exist src\ggtexture mkdir src\ggtexture
+for %%f in ("%GGT%\*.h") do if /i not "%%~nxf"=="app.h" if /i not "%%~nxf"=="ui.h" if /i not "%%~nxf"=="vk.h" if /i not "%%~nxf"=="test.h" copy /y "%%f" src\ggtexture\ >nul
+echo Pulled in the newest ggtexture
+:pulled
+if not exist src\ggtexture\compose.h (echo BUILD FAILED: src\ggtexture is missing & exit /b 1)
 if not exist assets mkdir assets
 if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
 if not exist src\font_determination.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_determination.inc', ([IO.File]::ReadAllBytes('assets\determination.ttf') -join ','))"
@@ -32,13 +44,17 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock ggmap.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggmap.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib ole32.lib windowscodecs.lib
+set "MODULE=cl /nologo /c /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ggtex.obj src\ggtex.cpp"
+%MODULE% || (call :oldmodule && %MODULE%) || goto modulefail
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggmap.exe src\main.cpp obj\ggtex.obj /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib ole32.lib windowscodecs.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock ggmap.exe
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ggmap.exe src/main.cpp -lgdi32 -luser32 -lshell32 -lcomdlg32 -lole32 -lwindowscodecs -luuid
+set "MODULE=g++ -c -std=c++17 -O2 -ffast-math -Isrc -o obj/ggtex.o src/ggtex.cpp"
+%MODULE% || (call :oldmodule && %MODULE%) || goto modulefail
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ggmap.exe src/main.cpp obj/ggtex.o -lgdi32 -luser32 -lshell32 -lcomdlg32 -lole32 -lwindowscodecs -luuid
 goto done
 :unlock
 rem a running copy keeps its exe locked, but Windows still lets it be renamed
@@ -46,6 +62,15 @@ if not exist "%~1" exit /b 0
 del /q "%~1" >nul 2>nul
 if exist "%~1" move /y "%~1" "obj\%~n1.running%RANDOM%.exe" >nul 2>nul
 exit /b 0
+:oldmodule
+if not exist obj\ggtexture_last\compose.h exit /b 1
+echo WARNING: the newest ggtexture does not fit into src\ggtex.cpp, building with the copy from before
+rmdir /s /q src\ggtexture
+xcopy /e /i /q /y obj\ggtexture_last src\ggtexture >nul
+exit /b 0
+:modulefail
+echo BUILD FAILED: the ggtexture module did not compile
+exit /b 1
 :shaderfail
 echo BUILD FAILED: shader did not compile
 exit /b 1

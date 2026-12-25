@@ -124,6 +124,35 @@ Textures tab: add a folder (PNG, JPG, BMP, TGA, WAL, VTF, WAD), or drop it on th
 A textures folder next to the exe is read at the start. The Hotspots button opens the editor that cuts a texture into pieces.
 
 
+TEXTURE SETS
+------------
+ggtexture is built into ggmap. "Texture sets" in the Textures tab makes whole sets of matching textures: walls, plain walls, floors,
+ceilings, trims, pillars and a trim sheet.
+Look              theme, colors, how many textures, and a number: the same number always gives the same set
+Right click       on one texture: another version of only that one
+Save set          under the name you type. From then on its textures are in the Textures tab, in every map. The files are in the sets
+                  folder next to the exe (.ggt). Delete only renames the file to .deleted. Projects remember which sets they use
+Size in the map   pixels of one wall texture, and how many units it covers. More pixels later: the map looks the same, only sharper
+Trim sheet        one texture with strips and panels in all sizes. Its hotspots come with it, so H fits any side to it at once
+Drop a .ggt       on the window to open it. Sets saved in ggtexture itself are in the list too. When a set in the sets folder is
+                  changed in ggtexture and saved, ggmap shows the change right away
+
+"Texture the map" puts a set on the selection, or on the whole map when nothing is selected. Walls, floors and ceilings get the
+matching textures and line up across brushes, edges and small sides get trims, pillars and pieces of the trim sheet, live stairs get
+one step that repeats. Press it again for another try, one undo takes it back. Tool textures, glass and fixed sides stay.
+
+"Export this set" writes the textures for the picked game. Pick the game's folder once. With "Also with every map export" on, a map
+export brings the sets it uses along if they are missing or out of date.
+  Quake 1             <set>.wad in Quake's own colors. The map names the WAD, so the compiler finds it
+  GoldSrc             <set>.wad with 256 colors per texture, and <set>.rad for the lamps (give it to the compiler with -lights)
+  Quake 2             .wal and .tga. Needs the game's colors, from pak0.pak in the folder. Lamps give light
+  Quake 3, Warsow     .tga and a shader file, with glow, also entered in shaderlist.txt
+  Doom 3, Quake 4     color, normal, shine and glow pictures with a material file
+  Half-Life 2         .vtf and .vmt with normal maps, and <set>.rad for the lamps
+  Cocaine Diesel      .png files in textures/<set>
+Names in Quake 1 and GoldSrc can only have 15 letters, so textures get shorter ones there.
+
+
 SAVING AND EXPORTING
 --------------------
 Ctrl+S            saves the project as .ggmap: live stairs, groups, hotspots, hidden brushes, all of it still editable
@@ -171,6 +200,10 @@ BUILDING
 Run build.bat. It needs the Visual Studio Build Tools (C++), or g++. With the Vulkan SDK installed the shaders are compiled
 again, otherwise the ones in src\spv are used. Make a file obj\autotest to run the self test after the build; pictures and a
 log go to test_results. If ..\leftovers\cocainediesel has the game's dieselmap.exe, the test also compares the .cdmaps of both.
+
+ggtexture is a module: every build takes the newest files from ..\ggtexture\src into src\ggtexture and compiles them through
+src\ggtex.cpp, so do not edit that copy. New themes and designs made there are in ggmap after its next build. If the newest version
+does not compile, the build says so and uses the last one that did. Without a ..\ggtexture folder the copy is used as it is.
 
 The feature list follows Anvil Level Design by Alex Hetherington, a Blender add-on, and the controls follow the Reflex Arena
 editor. All code here is our own.

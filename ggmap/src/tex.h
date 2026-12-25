@@ -1,6 +1,7 @@
 // tex.h - the material table: built-in textures, and loaders for PNG/JPG/BMP (Windows), TGA, WAD2/WAD3, WAL and VTF
 #pragma once
 #include "geo.h"
+#include "ggtex.h"
 #include <wincodec.h>
 #include <set>
 
@@ -8,7 +9,11 @@ struct Pic { int w = 0, h = 0; std::vector<u32> px; };   // RGBA
 struct Material {
     std::string name, file, folder; int w = 64, h = 64; bool loaded = false, missing = false, builtin = false, tool = false, alpha = false, nearest = false; int tint = 0; Pic pic; std::vector<u32> thumb;   // thumb: 64 x 64
     float rough = .8f, metal = 0, emit = 0; int gpu = -1; bool dirty = true; int wadOff = -1, wadLen = 0;
+    int gset = -1, gtex = -1; std::string wad, wadFile;   // drawn by ggtexture: which set and texture, and its name and file when it goes into a WAD
 };
+struct TSet { std::string name; ggtex::Set set; int px = 512; double units = 256; std::vector<int> mats; std::vector<std::string> files, wads; u64 stamp = 0; };   // px: pixels of a wall tile, units: its size in the map
+static std::vector<TSet> g_sets; static std::vector<std::pair<std::string, int>> g_fileSets;   // g_fileSets: sets named in the project that was read last, with their pixels
+static void (*g_setLoad)(int) = nullptr;   // asks for the picture of a set texture, it arrives later
 static std::vector<Material> g_mats; static std::map<std::string, int> g_matIx; static bool g_nearest = false;
 static std::string lower(std::string s) { for (char& c : s) c = (char)tolower((u8)c); return s; }
 static void setPic(Material& m, Pic&& p) {
@@ -64,12 +69,12 @@ static bool readVtf(const std::string& path, Pic& out) {
     else for (size_t i = 0; i < n; i++) { int r, g, b, a = 255; if (fmt == 0) { r = s[0]; g = s[1]; b = s[2]; a = s[3]; s += 4; } else if (fmt == 1) { a = s[0]; b = s[1]; g = s[2]; r = s[3]; s += 4; } else if (fmt == 11) { a = s[0]; r = s[1]; g = s[2]; b = s[3]; s += 4; } else if (fmt == 12 || fmt == 16) { b = s[0]; g = s[1]; r = s[2]; if (fmt == 12) a = s[3]; s += 4; } else if (fmt == 2) { r = s[0]; g = s[1]; b = s[2]; s += 3; } else { b = s[0]; g = s[1]; r = s[2]; s += 3; } out.px[i] = r | g << 8 | b << 16 | (u32)a << 24; } return true;
 }
 static std::string extOf(const std::string& p) { size_t k = p.find_last_of('.'); return k == std::string::npos ? "" : lower(p.substr(k + 1)); }
-static void loadMat(int i) { Material& m = g_mats[i]; if (m.loaded) return; Pic p; std::string e = extOf(m.file); bool ok = m.wadOff >= 0 ? readWadTex(m, p) : e == "tga" ? readTga(m.file, p) : e == "wal" ? readWal(m.file, p) : e == "vtf" ? readVtf(m.file, p) : readWic(m.file, p); if (!ok) { m.missing = true; p.w = p.h = 64; p.px.resize(4096); for (int k = 0; k < 4096; k++) p.px[k] = ((k % 64 / 16) ^ (k / 64 / 16)) & 1 ? 0xFFB000B0u : 0xFF201020u; } setPic(m, std::move(p)); }
+static void loadMat(int i) { Material& m = g_mats[i]; if (m.loaded) return; if (m.gset >= 0 && g_setLoad) { g_setLoad(i); return; } Pic p; std::string e = extOf(m.file); bool ok = m.wadOff >= 0 ? readWadTex(m, p) : e == "tga" ? readTga(m.file, p) : e == "wal" ? readWal(m.file, p) : e == "vtf" ? readVtf(m.file, p) : readWic(m.file, p); if (!ok) { m.missing = true; p.w = p.h = 64; p.px.resize(4096); for (int k = 0; k < 4096; k++) p.px[k] = ((k % 64 / 16) ^ (k / 64 / 16)) & 1 ? 0xFFB000B0u : 0xFF201020u; } setPic(m, std::move(p)); }
 
 // ---- table ----
 static int matFind(const std::string& n) { auto it = g_matIx.find(lower(n)); return it == g_matIx.end() ? -1 : it->second; }
 static int matAdd(const std::string& name, const std::string& file, const std::string& folder) {   // file empty: a name nobody has a picture for
-    int k = matFind(name); if (k >= 0) { Material& m = g_mats[k]; if (!file.empty() && !m.builtin && m.file != file) { m.file = file; m.folder = folder; m.loaded = false; m.missing = false; m.wadOff = -1; m.dirty = true; } return k; }
+    int k = matFind(name); if (k >= 0) { Material& m = g_mats[k]; if (!file.empty() && !m.builtin && m.gset < 0 && m.file != file) { m.file = file; m.folder = folder; m.loaded = false; m.missing = false; m.wadOff = -1; m.dirty = true; } return k; }
     Material m; m.name = name; m.file = file; m.folder = folder; g_mats.push_back(m); k = (int)g_mats.size() - 1; g_matIx[lower(name)] = k; if (file.empty()) loadMat(k); return k;
 }
 static int matGet(const std::string& n) { int k = matFind(n); return k >= 0 ? k : matAdd(n, "", "(missing)"); }
@@ -77,7 +82,7 @@ static std::string matNameFor(const std::string& root, const std::string& path) 
     std::string p = path.substr(0, path.find_last_of('.')), l = lower(p); size_t cut = root.size() + 1; for (const char* k : { "\\textures\\", "\\materials\\" }) { size_t q = l.rfind(k); if (q != std::string::npos) { cut = q + strlen(k); break; } } p = p.substr(std::min(cut, p.size())); for (char& c : p) if (c == '\\') c = '/'; else if (c == ' ') c = '_'; return p;
 }
 static int addWad(const std::string& path) {
-    FILE* f = _wfopen(widen(path).c_str(), L"rb"); if (!f) return 0; char id[4]; int n = 0, off = 0, added = 0; if (fread(id, 1, 4, f) == 4 && !memcmp(id, "WAD", 3) && fread(&n, 4, 1, f) == 1 && fread(&off, 4, 1, f) == 1 && n > 0 && n < 65536) { fseek(f, off, SEEK_SET); struct E { int pos, disk, size; char type, comp; short pad; char name[16]; }; std::vector<E> e(n); if (fread(e.data(), 32, n, f) == (size_t)n) for (auto& x : e) { if (x.comp || (x.type != 0x43 && x.type != 0x44)) continue; char nm[17] = {}; memcpy(nm, x.name, 16); int before = (int)g_mats.size(), k = matAdd(nm, path, path.substr(path.find_last_of('\\') + 1)); if (g_mats[k].builtin) continue; g_mats[k].wadOff = x.pos; g_mats[k].wadLen = x.disk; if (k >= before) added++; } } fclose(f); return added;
+    FILE* f = _wfopen(widen(path).c_str(), L"rb"); if (!f) return 0; char id[4]; int n = 0, off = 0, added = 0; if (fread(id, 1, 4, f) == 4 && !memcmp(id, "WAD", 3) && fread(&n, 4, 1, f) == 1 && fread(&off, 4, 1, f) == 1 && n > 0 && n < 65536) { fseek(f, off, SEEK_SET); struct E { int pos, disk, size; char type, comp; short pad; char name[16]; }; std::vector<E> e(n); if (fread(e.data(), 32, n, f) == (size_t)n) for (auto& x : e) { if (x.comp || (x.type != 0x43 && x.type != 0x44)) continue; char nm[17] = {}; memcpy(nm, x.name, 16); bool ours = false; for (auto& m : g_mats) ours |= !m.wad.empty() && m.wad == lower(nm); if (ours) continue; /* written from a set that is here anyway */ int before = (int)g_mats.size(), k = matAdd(nm, path, path.substr(path.find_last_of('\\') + 1)); if (g_mats[k].builtin) continue; g_mats[k].wadOff = x.pos; g_mats[k].wadLen = x.disk; if (k >= before) added++; } } fclose(f); return added;
 }
 static int addTexFolder(const std::string& root, const std::string& dir, int depth = 0) {
     int n = 0; WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(widen(dir + "\\*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE || depth > 8) { if (h != INVALID_HANDLE_VALUE) FindClose(h); return 0; }

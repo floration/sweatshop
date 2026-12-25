@@ -7,7 +7,7 @@
 enum Tool { T_SELECT, T_BOX, T_CYL, T_PRISM, T_STAIRS, T_CUTBOX, T_CUTCYL, T_CUTPRISM, T_CLIP, T_ENTITY, T_PREFAB, T_COUNT };
 enum SelMode { SM_BRUSH, SM_FACE, SM_VERT };
 enum Tab { TAB_TEX, TAB_FACE, TAB_ENT, TAB_PREFAB, TAB_MAP, TAB_COUNT };
-enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT };
+enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT, MO_SETS, MO_AUTO };
 static const char* const VIEWN[7] = { "3D", "Top", "Bottom", "Front", "Back", "Right", "Left" };
 
 struct App {
@@ -76,7 +76,7 @@ static void buildScene() {
     A.gridFirst = (int)A.wv.size(); V3 n, s, t, c; double R; if (A.view) { n = -A.fwd; s = A.right; t = A.up; c = A.orthoC + A.fwd * (30000 - dot(A.orthoC, A.fwd)); R = 60000; } else { n = V3(0, 0, 1); s = V3(1, 0, 0); t = V3(0, 1, 0); c = V3(snapTo(A.pos.x, 1024), snapTo(A.pos.y, 1024), A.gridZ); R = 12288; }
     V3 q[4] = { c - s * R - t * R, c + s * R - t * R, c + s * R + t * R, c - s * R + t * R }; for (int i : { 0, 1, 2, 0, 2, 3 }) A.wv.push_back(wvert(q[i], n, 0, 0, 0)); A.wv.resize(A.wv.size() + 6);   // room for the drawing grid
 }
-static bool syncTextures() { for (size_t i = 0; i < A.batches.size(); i++) { Material& m = g_mats[A.batches[i].mat]; if (!m.dirty) continue; if (!uploadTex(A.batches[i].mat, m.w, m.h, m.pic.px.data(), g_nearest || m.nearest)) return false; m.dirty = false; } return true; }
+static bool syncTextures() { for (size_t i = 0; i < A.batches.size(); i++) { loadMat(A.batches[i].mat); Material& m = g_mats[A.batches[i].mat]; if (!m.dirty) continue; if (!uploadTex(A.batches[i].mat, m.w, m.h, m.pic.px.data(), g_nearest || m.nearest)) return false; m.dirty = false; } return true; }
 
 // ---- picking ----
 struct Hit { double t = 1e30; int b = -1, f = -1, e = -1; V3 p, n; bool any() const { return b >= 0 || e >= 0; } };
