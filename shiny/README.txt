@@ -230,7 +230,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Twenty-six hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirty hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
@@ -239,5 +239,16 @@ obj\hollow does the same for the search through hollow stones (about two and a h
 Parts 21 to 23 check that the metal holds the stones (src\heldtest.h): about 3,400 pieces with every setting, cut, band, crown
 and grill. Each stone is pushed a little sideways, up and down, and has to run into metal every way it is pushed. Metal deep inside
 a stone, stones inside each other and parts of a piece that touch nothing are failures too. Part 24 takes close-ups of settings.
+
+GUIDELINE: NOTHING FLOATS
+Every piece has to be structurally sound, as if it were really soldered together. This goes for everything added from now on:
+- Every wire, post, strut and leg runs into other metal at both ends. No post ends in the air under a peak.
+- Every stone, pearl, plate and pane is carried by something: a wire behind it, a post, a pin, a link or the band.
+- Measure on the finished metal, not in the flat drawing. A headband stretches the drawing, a band curves away behind flat things.
+- It has to hold with every choice: any number and size of shapes, every opening, tip, gallery and kind of headwear.
+- Parts 26 to 29 check this (src\heldtest.h) and run in every self-test, whatever "only" says: about 1,700 mixed pieces, looking
+  for parts that touch nothing and for wire ends that stop in the air. The number wrong has to be 0 before anything goes out.
+- Look at a close-up of whatever was added or changed as well.
+As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

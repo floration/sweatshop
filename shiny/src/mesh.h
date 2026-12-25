@@ -9,6 +9,8 @@ static const Mat STEEL = { { .56f, .57f, .58f }, .24f, 1, 0, K_METAL }, DARKSTEE
 
 struct MB {
     std::vector<Vtx>* o; X3 m; Mat t; std::vector<size_t>* parts = 0;   // parts: where each closed shape begins, if anybody wants to weigh them
+    struct End { vec3 a, b; float r; size_t from, to; int line; const char* file; }; std::vector<End>* ends = 0;   // ends: every end of a rod that has to be soldered to something, for the self test. a: the end, b: the way back along the rod. from, to: its own corners. line, file: which code made it
+    void joins(vec3 a, vec3 b, float r0, float r1, size_t from, int line = __builtin_LINE(), const char* file = __builtin_FILE()) { if (!ends) return; a = m.pt(a); b = m.pt(b); if (r0 > r1 * .5f) ends->push_back({ a, b, r0, from, o->size(), line, file }); if (r1 > r0 * .5f) ends->push_back({ b, a, r1, from, o->size(), line, file }); }   // an end that runs to a point is meant to stand free
     void part() { if (parts) parts->push_back(o->size()); }
     void at(const X3& x) { m = x; } void use(const Mat& q) { t = q; }
     static u8 un(float f) { return (u8)(clampf(f, 0, 1) * 255 + .5f); }
@@ -39,7 +41,7 @@ struct MB {
         for (int i = 0; i + 1 < n; i++) { float l1 = l + len(p[i + 1] - p[i]); for (int k = 0; k < seg; k++) { auto Q = [&](int j, int kk, float ll) { float t0 = kk * TAU / seg; vec3 nn = A[j] * cosf(t0) + B[j] * sinf(t0); return mk(p[j] + nn * r[j], nn, ll, t0 * .1f); }; quad(Q(i, k, l), Q(i, k + 1, l), Q(i + 1, k + 1, l1), Q(i + 1, k, l1)); } l = l1; }
         if (caps) { for (int e = 0; e < 2; e++) { int j = e ? n - 1 : 0; vec3 d = norm(e ? p[n - 1] - p[n - 2] : p[0] - p[1]); for (int k = 0; k < seg; k++) { auto Q = [&](int kk) { float t0 = kk * TAU / seg; return mk(p[j] + (A[j] * cosf(t0) + B[j] * sinf(t0)) * r[j], d, 0, 0); }; tri(mk(p[j], d, 0, 0), Q(k), Q(k + 1)); } } sphere(p[0], r[0], 8); sphere(p[n - 1], r[n - 1], 8); }   // the flat ends hide in the round ones, but a weight can only be worked out for a closed surface
     }
-    void rod(vec3 a, vec3 b, float r0, float r1, int seg = 12, bool caps = true) { vec3 p[2] = { a, b }; float r[2] = { r0, r1 }; tube(p, 2, r, seg, caps); }
+    void rod(vec3 a, vec3 b, float r0, float r1, int seg = 12, bool caps = true, int line = __builtin_LINE(), const char* file = __builtin_FILE()) { vec3 p[2] = { a, b }; float r[2] = { r0, r1 }; const size_t from = o->size(); tube(p, 2, r, seg, caps); joins(a, b, r0, r1, from, line, file); }
     void torus(vec3 c, vec3 ax, float R, float r, int seg = 40) { vec3 u = norm(cross(ax, fabsf(ax.y) > .8f ? V(1, 0, 0) : V(0, 1, 0))), v = cross(ax, u); std::vector<vec3> p(seg + 1); std::vector<float> q(seg + 1, r); for (int i = 0; i <= seg; i++) { float t0 = i * TAU / seg; p[i] = c + u * (cosf(t0) * R) + v * (sinf(t0) * R); } tube(p.data(), seg + 1, q.data(), 8, false); }
 };
 // light and smoke: billboards facing the camera
