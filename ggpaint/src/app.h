@@ -1786,7 +1786,7 @@ static void balloonPlace(int btn, float cx, float cy) {
     u32 c = btn == 1 ? g_bg : g_fg; if (!CA(c)) c = HEX(0xE02030);   // a see-through colour: a red one
     Balloon b = {}; b.x = cx; b.y = cy; b.r = tmax(4.f, g_balloonSize / 2.f); b.phase = rndf() * BALLOON_TAU; b.col = withA(c, 255); b.seed = (u32)(rndf() * 1e9f);
     b.col2 = btn == 1 ? g_fg : g_bg; if (g_fx || g_pattern) b.paint = (u32)(g_fx & 255) | (u32)(g_pattern & 255) << 8 | (u32)(tclamp(g_fxScale, 1, 128) - 1) << 16;
-    DocShape before = captureShape(); g_doc.balloons.push_back(b); pushShapeUndo("Balloon", before);
+    DocShape before = captureShape(); b.born = balloonBorn(); g_doc.balloons.push_back(b); pushShapeUndo("Balloon", before);
 }
 // pop every balloon touching the circle (x, y, rad) as it is right now; rubber shreds fly off on screen
 static int balloonsPopCircle(float x, float y, float rad) {
@@ -2209,7 +2209,13 @@ static void pbLookAround(float x, float y, float reach) {
     }
 }
 static const PbBalloon* pbBalloonAt(float x, float y) {
-    for (auto& k : g_pbNear) { float u = (x - k.cx) / k.r, v = (y - k.cy) / (k.r * 1.18f); if (u * u + v * v <= 1.f) return &k; }
+    for (auto& k : g_pbNear) {
+        float u = (x - k.cx) / k.r, v = (y - k.cy) / (k.r * 1.18f); if (u * u + v * v > 1.f) continue;
+        if (g_act.on && !g_act.so.empty() && x >= 0 && y >= 0 && x < g_doc.w && y < g_doc.h) {   // something was painted in front of the balloon there: it lands on that
+            const u32 o = g_act.so[(size_t)y * g_doc.w + (size_t)x]; if (ovCov(o) >= 32 && ovNewer(o, g_doc.balloons[k.i].born)) return nullptr;
+        }
+        return &k;
+    }
     return nullptr;
 }
 static void pbPut(int where, int x, int y, int v, u8 s) {
@@ -3889,7 +3895,7 @@ struct Plane {
     std::vector<float> path; std::vector<float> segLen; float len = 0, d = 0, size = 10, ex = 1, ey = 0;
     float x = 0, y = 0, dx = 1, dy = 0; bool flying = true; float emitAt = 0;
     LayerP L; Paint pa; u32 seed = 1;
-    std::vector<u32> sc, sf; std::vector<u8> cov; IRect dirty;   // the layer before the plane, the contrail's coverage
+    std::vector<u32> sc, sf, so; std::vector<u8> cov; IRect dirty;   // the layer before the plane, the contrail's coverage
 };
 static std::vector<Plane> g_planes; static std::vector<float> g_planePath; static bool g_planeDrag = false;
 static const float PLANE_SPEED = 260.f;   // canvas px per second
@@ -3923,7 +3929,7 @@ static void planeLaunch(int btn) {
         float l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l > 0.5f) { p.ex = (bx - ax) / l; p.ey = (by - ay) / l; }
     }
     planeAt(p, 0, p.x, p.y, p.dx, p.dy);
-    p.sc = p.L->col; p.sf = p.L->fx; p.cov.assign(p.sc.size(), 0);
+    frontOpen(*p.L); p.sc = p.L->col; p.sf = p.L->fx; p.so = p.L->ov; p.cov.assign(p.sc.size(), 0);
     g_planes.push_back(std::move(p));
 }
 static bool planeLayerOk(const Plane& p) {
@@ -3931,37 +3937,46 @@ static bool planeLayerOk(const Plane& p) {
     for (auto& l : g_doc.layers) if (l == p.L) return true;
     return false;
 }
+// are there balloons for the plane's paint to go in front of?
+static bool planeFront(Plane& p, bool shareAct) {
+    if (!frontOpen(*p.L)) return false;
+    if (p.so.size() != p.sc.size()) p.so.assign(p.sc.size(), 0);   // the first balloon came after take-off
+    if (shareAct && g_act.so.size() != p.sc.size()) g_act.so.assign(p.sc.size(), 0);
+    return true;
+}
+// one pixel of the plane's paint, covering v
+static inline void planePut(Plane& p, int x, int y, int v, u8 s, bool shareAct, bool front) {
+    const size_t i = (size_t)y * g_doc.w + x; if (v <= p.cov[i]) return;
+    p.cov[i] = (u8)v; Layer& L = *p.L;
+    u32 c = p.sc[i], f = p.sf[i], pc, pf; paintAt(p.pa, x, y, s, pc, pf); blendInto(c, f, pc, pf, v);
+    L.col[i] = c; L.fx[i] = f;
+    if (front) { FrontPx fp = frontPrev(p.so[i], p.sc[i], x, y); frontBlend(fp, pc, v); L.ov[i] = frontPack(fp, g_doc.gen, p.so[i] && frontLight(f)); }
+    if (shareAct) { g_act.sc[i] = c; g_act.sf[i] = f; if (front) g_act.so[i] = L.ov[i]; }
+}
 static void planePuff(Plane& p, const Puff& q) {   // a soft, slightly ragged round puff, painted straight into the layer
     if (!planeLayerOk(p)) return;
     Layer& L = *p.L; const int W = g_doc.w;
     bool shareAct = g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size();   // a stroke in progress paints over it
     IRect box = mkRect((int)floorf(q.x - q.r), (int)floorf(q.y - q.r), (int)ceilf(2 * q.r) + 2, (int)ceilf(2 * q.r) + 2).clipped(W, g_doc.h);
     if (box.empty()) return;
+    const bool front = planeFront(p, shareAct);
     for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
         float ddx = x + .5f - q.x, ddy = y + .5f - q.y, dd = (ddx * ddx + ddy * ddy) / (q.r * q.r); if (dd >= 1) continue;
         int v = (int)(tclamp((1.f - dd) * 1.8f - bombHash(x, y, p.seed) * 0.35f, 0.f, 1.f) * 255) * selAt(x, y) / 255;
-        size_t i = (size_t)y * W + x; if (v <= p.cov[i]) continue;
-        p.cov[i] = (u8)v;
-        u32 c = p.sc[i], f = p.sf[i], pc, pf; paintAt(p.pa, x, y, q.s, pc, pf); blendInto(c, f, pc, pf, v);
-        L.col[i] = c; L.fx[i] = f;
-        if (shareAct) { g_act.sc[i] = c; g_act.sf[i] = f; }
+        planePut(p, x, y, v, q.s, shareAct, front);
     }
-    p.dirty.add(box); layerTouch(L, box);
+    p.dirty.add(box); layerTouch(L, box, false);
     if (shareAct) recompose(box);
 }
 // a hard-edged disc of the plane's paint (for the crash splatter), straight into its layer like the puffs
 static void planeDisc(Plane& p, float cx, float cy, float r, u8 s, IRect& box) {
     if (r <= 0.05f) return;
-    Layer& L = *p.L; const int W = g_doc.w;
-    bool shareAct = g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size();
+    const int W = g_doc.w;
+    bool shareAct = g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size(); const bool front = planeFront(p, shareAct);
     IRect b = mkRect((int)floorf(cx - r) - 1, (int)floorf(cy - r) - 1, (int)ceilf(2 * r) + 3, (int)ceilf(2 * r) + 3).clipped(W, g_doc.h);
     for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
         int v = (int)(tclamp(r - hypotf(x + .5f - cx, y + .5f - cy) + 0.5f, 0.f, 1.f) * 255) * selAt(x, y) / 255;
-        size_t i = (size_t)y * W + x; if (v <= p.cov[i]) continue;
-        p.cov[i] = (u8)v;
-        u32 c = p.sc[i], f = p.sf[i], pc, pf; paintAt(p.pa, x, y, s, pc, pf); blendInto(c, f, pc, pf, v);
-        L.col[i] = c; L.fx[i] = f;
-        if (shareAct) { g_act.sc[i] = c; g_act.sf[i] = f; }
+        planePut(p, x, y, v, s, shareAct, front);
     }
     box.add(b);
 }
@@ -3989,15 +4004,15 @@ static void planeSplatter(Plane& p, float cx, float cy) {
         planeDisc(p, ox + cosf(a) * d, oy + sinf(a) * d, R * (0.04f + 0.1f * rndf() * rndf()), s, box);
     }
     box = box.clipped(g_doc.w, g_doc.h);
-    if (!box.empty()) { p.dirty.add(box); layerTouch(*p.L, box); if (g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size()) recompose(box); }
+    if (!box.empty()) { p.dirty.add(box); layerTouch(*p.L, box, false); if (g_act.on && g_act.L == p.L && g_act.sc.size() == p.sc.size()) recompose(box); }
 }
 static void planeDone(Plane& p) {   // one undo step for the whole contrail, touching only the pixels it covered
     if (!planeLayerOk(p) || p.dirty.empty()) return;
-    IRect r = p.dirty.clipped(g_doc.w, g_doc.h); const int W = g_doc.w;
+    IRect r = p.dirty.clipped(g_doc.w, g_doc.h); const int W = g_doc.w; const bool front = !p.so.empty() && p.so.size() == p.L->ov.size();
     for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
-        size_t i = (size_t)y * W + x; if (!p.cov[i]) { p.sc[i] = p.L->col[i]; p.sf[i] = p.L->fx[i]; }
+        size_t i = (size_t)y * W + x; if (!p.cov[i]) { p.sc[i] = p.L->col[i]; p.sf[i] = p.L->fx[i]; if (front) p.so[i] = p.L->ov[i]; }
     }
-    pushPixelUndo("Bottle Rocket", p.L, r, p.sc, p.sf);
+    pushPixelUndo("Bottle Rocket", p.L, r, p.sc, p.sf, p.so);
 }
 static void planeStep(Plane& p, float dt) {
     float nd = p.d + PLANE_SPEED * dt, back = planeLength(p) * 0.42f;
@@ -4159,10 +4174,10 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
         if (g_sel.on && selAt(px, py) > 0) {
             if (!g_sel.floating) {
                 selLift(g_selTransparent, g_bg);
-                if (mods & MOD_CTRL) { g_sel.baseC = g_sel.undoC; g_sel.baseF = g_sel.undoF; g_sel.what = "Copy selection"; }
+                if (mods & MOD_CTRL) { g_sel.baseC = g_sel.undoC; g_sel.baseF = g_sel.undoF; g_sel.baseO = g_sel.undoO; g_sel.what = "Copy selection"; }
             } else if (mods & MOD_CTRL) {   // drop a copy here and keep dragging another
                 IRect cur = mkRect(g_sel.x, g_sel.y, g_sel.w, g_sel.h).clipped(g_doc.w, g_doc.h);
-                for (int y = cur.y0; y < cur.y1; y++) { size_t i = (size_t)y * g_doc.w + cur.x0; memcpy(&g_sel.baseC[i], &g_sel.L->col[i], cur.w() * 4); memcpy(&g_sel.baseF[i], &g_sel.L->fx[i], cur.w() * 4); }
+                for (int y = cur.y0; y < cur.y1; y++) { size_t i = (size_t)y * g_doc.w + cur.x0; memcpy(&g_sel.baseC[i], &g_sel.L->col[i], cur.w() * 4); memcpy(&g_sel.baseF[i], &g_sel.L->fx[i], cur.w() * 4); if (!g_sel.baseO.empty() && g_sel.baseO.size() == g_sel.L->ov.size()) memcpy(&g_sel.baseO[i], &g_sel.L->ov[i], cur.w() * 4); }
             }
             TS.selMode = 3; TS.grabX = cx - g_sel.x; TS.grabY = cy - g_sel.y; return;
         }
@@ -4712,5 +4727,6 @@ static void appUpdate() {
     if (nb) memcpy(U.ball, g_doc.balls.data(), (size_t)nb * sizeof(BallRow));
     if (!g_neonRecs.empty()) memcpy(U.neon, g_neonRecs.data(), g_neonRecs.size() * sizeof(NeonRec));
     for (int p = 0; p < 96 && p < NPATTERNS; p++) for (int k = 0; k < 4; k++) { const u8* P = PATTERNS[p]; int r0 = p ? P[2 * k] : 255, r1 = p ? P[2 * k + 1] : 255; U.pat[p][k] = (float)(r0 | r1 << 8); }
-    for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = (i < (int)g_doc.layers.size() && g_doc.layers[i]->grass) ? 1.f : 0.f; U.layer[i][2] = U.layer[i][3] = 0; }
+    for (int i = 0; i < 64; i++) { float o = 0; if (i < (int)g_doc.layers.size()) { Layer& L = *g_doc.layers[i]; o = L.visible ? L.opacity : 0; } U.layer[i][0] = o; U.layer[i][1] = (i < (int)g_doc.layers.size() && g_doc.layers[i]->grass) ? 1.f : 0.f; U.layer[i][2] = i < (int)g_doc.layers.size() && !g_doc.layers[i]->ov.empty() ? 1.f : 0.f; U.layer[i][3] = 0; }
+    for (auto& l : g_doc.layers) if (l->visible && !l->ov.empty()) U.layer[0][3] = 1;   // something may be in front of the balloons
 }

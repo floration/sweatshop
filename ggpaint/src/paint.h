@@ -122,6 +122,7 @@ struct Selection {
     bool floating = false; LayerP L; std::vector<u32> fc, ff;
     std::vector<u32> baseC, baseF;   // the layer without the lifted pixels
     std::vector<u32> undoC, undoF;   // the layer before the lift
+    std::vector<u32> baseO, undoO;   // the same for Layer::ov (empty without balloons)
     IRect touched;
     std::string what;
 };
@@ -168,6 +169,7 @@ struct Action {
     bool on = false;
     LayerP L;
     std::vector<u32> sc, sf;            // the layer before this action
+    std::vector<u32> so;                // and its Layer::ov (only when there are balloons; empty = nothing to be in front of)
     std::vector<u8> covA, covB, sdist;  // canvas sized, zero outside 'dirty'
     IRect dirty;                        // everything touched so far
     IRect last;                         // what the previous shape preview covered
@@ -185,7 +187,7 @@ static Action g_act;
 static void actBegin(const std::string& what, int mode = PM_PAINT) {
     Action& A = g_act;
     A.on = true; A.what = what; A.mode = mode; A.L = g_doc.layers[g_doc.active];
-    A.sc = A.L->col; A.sf = A.L->fx;
+    A.sc = A.L->col; A.sf = A.L->fx; if (frontOpen(*A.L)) A.so = A.L->ov; else A.so.clear();
     size_t n = (size_t)g_doc.w * g_doc.h;
     if (A.covA.size() != n) { A.covA.assign(n, 0); A.covB.assign(n, 0); A.sdist.assign(n, 0); }
     A.dirty = IRect(); A.last = IRect(); A.opacity = 1; A.skins.clear(); A.balloons0.clear();
@@ -205,6 +207,50 @@ static inline void blendInto(u32& dc, u32& df, u32 c, u32 f, int cov) {
     if (sa * 2 >= k) df = f;
     dc = RGBA((CR(c) * sa + CR(dc) * k) / oa, (CG(c) * sa + CG(dc) * k) / oa, (CB(c) * sa + CB(dc) * k) / oa, oa);
 }
+// ---- keeping track of what's in front of the balloons (Layer::ov, see doc.h) ----
+struct FrontPx { float cv = 0, r = 0, g = 0, b = 0; };   // how much new paint is on the pixel (0..1), and its colour
+// what's in front there already. Paint older than the topmost balloon there doesn't count: it's behind that one
+static FrontPx frontPrev(u32 o, u32 col, int x, int y) {
+    FrontPx p; if (!ovGen(o)) return p;
+    if (ovGen(o) != g_doc.gen) for (auto& b : g_doc.balloons) if (b.born > ovGen(o) && balloonBox(b).has(x, y)) return p;
+    p.cv = ovCov(o) / 63.f; const u32 c = ovCov(o) == 63 ? col : ovRgb(o); p.r = CR(c); p.g = CG(c); p.b = CB(c); return p;
+}
+static inline void frontAdd(FrontPx& p, u32 c, float a) {   // paint c over it, covering a (0..1)
+    if (a <= 0) return;
+    const float n = a + (1 - a) * p.cv, k = a / n; p.r += (CR(c) - p.r) * k; p.g += (CG(c) - p.g) * k; p.b += (CB(c) - p.b) * k; p.cv = n;
+}
+static inline u32 frontPack(const FrontPx& p, u32 gen, bool keep = false) {   // keep: remember the gen even with no cover
+    const int cv = p.cv <= 0 ? 0 : tclamp((int)lroundf(p.cv * 63), 1, 63); if (!cv && !keep) return 0;
+    auto q = [](float v) { return (u32)tclamp((int)lroundf(v * 31 / 255), 0, 31); };
+    return gen | (u32)cv << 11 | q(p.b) << 17 | q(p.g) << 22 | q(p.r) << 27;
+}
+// one blendInto of colour c with coverage cov, as seen by the paint in front
+static inline void frontBlend(FrontPx& p, u32 c, int cov) { if (CA(c)) frontAdd(p, c, CA(c) * cov / 65025.f); else p.cv *= 1 - cov / 255.f; }
+// Every tool that changes pixels in its own way ends up here (layerTouch): whatever it changed in r goes in front.
+static void frontTouch(Layer& L, const IRect& r0) {
+    Action& A = g_act; if (!A.on || A.L.get() != &L || A.so.empty() || A.so.size() != L.col.size() || A.sc.size() != L.col.size() || L.ov.size() != L.col.size()) return;
+    const IRect r = r0.clipped(g_doc.w, g_doc.h); if (r.empty()) return;
+    const bool burn = A.what == "Torch";   // only cooks what's there: that stays where it is
+    const bool glows = A.what == "Laser" || A.what == "God Rays" || A.what == "Neon Sign"; const int W = g_doc.w; const u32 gen = g_doc.gen;
+    parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = r.x0; x < r.x1; x++) {
+        const size_t i = (size_t)y * W + x; const u32 c = L.col[i], f = L.fx[i], c0 = A.sc[i], f0 = A.sf[i], o = A.so[i];
+        if ((c == c0 && f == f0) || (burn && c)) { L.ov[i] = o; continue; }
+        FrontPx p = frontPrev(o, c0, x, y);
+        if (CA(c) < CA(c0)) {   // rubbed out: the paint that was in front gets thinner, nothing new comes
+            p.cv *= CA(c) / (float)CA(c0); L.ov[i] = frontPack(p, ovGen(o), o && c && frontLight(f)); continue;
+        }
+        const u32 id = f & 255;
+        if (f != f0 && (frontLight(f) || id == FX_BALL || id == FX_FLAME)) { L.ov[i] = frontPack(p, gen, true); continue; }   // light, or something that comes and goes: what's under it is as it was
+        if (CA(c0) == 0) frontAdd(p, c, CA(c) / 255.f);
+        else if (glows && f == f0) {   // light mixed into the colour: how much, and which colour, at the very least
+            auto part = [](int n, int b) { return n > b ? (n - b) / (255.f - b) : n < b ? (b - n) / (float)b : 0.f; };
+            const float a = tmax(part(CR(c), CR(c0)), tmax(part(CG(c), CG(c0)), part(CB(c), CB(c0))));
+            auto un = [&](int n, int b) { return tclamp((int)lroundf(b + (n - b) / tmax(a, 1e-3f)), 0, 255); };
+            frontAdd(p, RGBA(un(CR(c), CR(c0)), un(CG(c), CG(c0)), un(CB(c), CB(c0)), 255), a);
+        } else frontAdd(p, c, 1.f);
+        L.ov[i] = frontPack(p, gen, frontLight(f));
+    } });
+}
 static inline int colorDist(u32 a, u32 b) { return tmax(tmax(abs(CR(a) - CR(b)), abs(CG(a) - CG(b))), tmax(abs(CB(a) - CB(b)), abs(CA(a) - CA(b)))); }
 
 static void recompose(const IRect& r0) {
@@ -212,22 +258,29 @@ static void recompose(const IRect& r0) {
     IRect r = r0.clipped(g_doc.w, g_doc.h); if (r.empty()) return;
     Layer& L = *A.L; int W = g_doc.w;
     float gdx = A.gx1 - A.gx0, gdy = A.gy1 - A.gy0, glen2 = tmax(gdx * gdx + gdy * gdy, 1e-6f);
+    const bool front = !A.so.empty() && A.so.size() == L.ov.size();
+    // paintballs stick to the balloons they hit, and what misses lands behind them (as goochie wanted): only where there's already
+    // something in front does their paint stay in front too
+    const bool behind = A.what == "Paintball";
     parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) {
         for (int x = r.x0; x < r.x1; x++) {
             size_t i = (size_t)y * W + x;
             u32 c = A.sc[i], f = A.sf[i];
+            if (front) L.ov[i] = A.so[i];
             if (!(A.covA[i] | A.covB[i])) { L.col[i] = c; L.fx[i] = f; continue; }
+            FrontPx fp; bool hit = false; const bool trk = front && (!behind || A.so[i]); if (trk) fp = frontPrev(A.so[i], c, x, y);
+            auto blend = [&](u32 pc, u32 pf, int cov) { blendInto(c, f, pc, pf, cov); if (trk && cov > 0) { frontBlend(fp, pc, cov); hit = true; } };
             int sel = selAt(x, y);
             int a = A.covA[i] * sel / 255, b = A.covB[i] * sel / 255;
             if (A.opacity < 1) { a = (int)(a * A.opacity); b = (int)(b * A.opacity); }
-            if (b) { u32 pc, pf; paintAt(A.pb, x, y, A.sdist[i], pc, pf); blendInto(c, f, pc, pf, b); }
+            if (b) { u32 pc, pf; paintAt(A.pb, x, y, A.sdist[i], pc, pf); blend(pc, pf, b); }
             if (a) {
                 switch (A.mode) {
-                case PM_ERASE: { int na = CA(c) * (255 - a) / 255; c = na ? withA(c, na) : 0; if (!na) f = 0; break; }
-                case PM_REPLACE: if (colorDist(c, A.replaceFrom) <= A.replaceTol) { u32 pc, pf; paintAt(A.pa, x, y, A.sdist[i], pc, pf); blendInto(c, f, pc, pf, a); } break;
+                case PM_ERASE: { int na = CA(c) * (255 - a) / 255; c = na ? withA(c, na) : 0; if (!na) f = 0; if (trk) { frontBlend(fp, 0, a); hit = true; } break; }
+                case PM_REPLACE: if (colorDist(c, A.replaceFrom) <= A.replaceTol) { u32 pc, pf; paintAt(A.pa, x, y, A.sdist[i], pc, pf); blend(pc, pf, a); } break;
                 case PM_CLONE: {
                     int sx = x + A.cloneDx, sy = y + A.cloneDy;
-                    if (sx >= 0 && sy >= 0 && sx < W && sy < g_doc.h) { size_t j = (size_t)sy * W + sx; blendInto(c, f, A.sc[j], A.sf[j], a); }
+                    if (sx >= 0 && sy >= 0 && sx < W && sy < g_doc.h) { size_t j = (size_t)sy * W + sx; blend(A.sc[j], A.sf[j], a); }
                     break;
                 }
                 case PM_GRADIENT: {
@@ -237,16 +290,18 @@ static void recompose(const IRect& r0) {
                     u32 c0 = A.pa.color, c1 = A.pa.color2;
                     u32 gc = RGBA((int)lroundf(CR(c0) + (CR(c1) - CR(c0)) * t), (int)lroundf(CG(c0) + (CG(c1) - CG(c0)) * t), (int)lroundf(CB(c0) + (CB(c1) - CB(c0)) * t), (int)lroundf(CA(c0) + (CA(c1) - CA(c0)) * t));
                     u32 gf = A.pa.fxId ? fxPack2(A.pa.fxId, (u32)A.pa.fxId | (u32)((int)(t * 255) & 255) << 8 | (u32)A.pa.seed << 16 | fxScaleBits(A.pa.scale), c1) : 0;
-                    blendInto(c, f, gc, gf, a);
+                    blend(gc, gf, a);
                     break;
                 }
-                default: { u32 pc, pf; paintAt(A.pa, x, y, A.sdist[i], pc, pf); blendInto(c, f, pc, pf, a); }
+                default: { u32 pc, pf; paintAt(A.pa, x, y, A.sdist[i], pc, pf); blend(pc, pf, a); }
                 }
             }
             L.col[i] = c; L.fx[i] = f;
+            // rubbing out brings nothing to the front, it only thins what's there: that keeps its place
+            if (hit) L.ov[i] = frontPack(fp, behind || A.mode == PM_ERASE ? ovGen(A.so[i]) : g_doc.gen, A.so[i] && frontLight(f));
         }
     } });
-    layerTouch(L, r);
+    layerTouch(L, r, false);
 }
 // Tools that move pixels around (pixel sort, drain, twirl, bomb) must not move a bouncy ball's markers: a ball only
 // shows on the pixels marked as its own, so shuffling them punched holes in it. Here the markers go back where they
@@ -283,7 +338,7 @@ static void markOverGrass(IRect r) {
             any = true;
         }
     }
-    if (any) layerTouch(L, r);
+    if (any) layerTouch(L, r, false);
 }
 // end the action: record undo for everything it touched
 static void actEnd() {
@@ -294,16 +349,16 @@ static void actEnd() {
     if (!r.empty()) {
         // shrink to pixels that really changed
         IRect ch;
-        std::mutex m;
+        std::mutex m; const bool front = !A.so.empty() && A.so.size() == A.L->ov.size();   // (white painted on white still hides a balloon)
         parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) {
-            IRect o; for (int y = ya; y < yb; y++) for (int x = r.x0; x < r.x1; x++) { size_t i = (size_t)y * g_doc.w + x; if (A.L->col[i] != A.sc[i] || A.L->fx[i] != A.sf[i]) o.add(x, y); }
+            IRect o; for (int y = ya; y < yb; y++) for (int x = r.x0; x < r.x1; x++) { size_t i = (size_t)y * g_doc.w + x; if (A.L->col[i] != A.sc[i] || A.L->fx[i] != A.sf[i] || (front && A.L->ov[i] != A.so[i])) o.add(x, y); }
             if (!o.empty()) { std::lock_guard<std::mutex> l(m); ch.add(o); }
         });
-        if (!ch.empty()) { pushPixelUndo(A.what, A.L, ch, A.sc, A.sf); pushed = true; }
+        if (!ch.empty()) { pushPixelUndo(A.what, A.L, ch, A.sc, A.sf, A.so); pushed = true; }
         clearCov(r);
     }
     if (!A.skins.empty()) { pushSkinUndo(A.what, A.L, A.balloons0, pushed); A.skins.clear(); A.balloons0.clear(); }
-    A.on = false; A.L.reset(); A.sc.clear(); A.sf.clear(); A.sc.shrink_to_fit(); A.sf.shrink_to_fit();
+    A.on = false; A.L.reset(); A.sc.clear(); A.sf.clear(); A.sc.shrink_to_fit(); A.sf.shrink_to_fit(); std::vector<u32>().swap(A.so);
 }
 // throw the action away (restore the snapshot)
 static void actCancel() {
@@ -312,7 +367,7 @@ static void actCancel() {
     for (int y = r.y0; y < r.y1; y++) { size_t o = (size_t)y * g_doc.w + r.x0; memcpy(&A.L->col[o], &A.sc[o], r.w() * 4); memcpy(&A.L->fx[o], &A.sf[o], r.w() * 4); }
     if (!r.empty()) { layerTouch(*A.L, r); clearCov(r); }
     if (!A.skins.empty()) { g_doc.balloons = A.balloons0; A.skins.clear(); A.balloons0.clear(); }
-    A.on = false; A.L.reset();
+    A.on = false; A.L.reset(); A.so.clear();
 }
 // the action's paint on balloon number bal, lx, ly pixels from its middle (coverage v 0..255), like covMax + recompose
 static void skinPaint(int bal, int lx, int ly, int v, u8 s) {
@@ -643,6 +698,7 @@ static void selLift(bool transparent, u32 key) {
     auto& S = g_sel; if (!S.on || S.floating) return;
     S.L = g_doc.layers[g_doc.active]; Layer& L = *S.L;
     S.undoC = L.col; S.undoF = L.fx; S.baseC = L.col; S.baseF = L.fx;
+    if (frontOpen(L)) { S.undoO = L.ov; S.baseO = L.ov; } else { S.undoO.clear(); S.baseO.clear(); }
     S.fc.assign((size_t)S.w * S.h, 0); S.ff.assign((size_t)S.w * S.h, 0);
     for (int y = 0; y < S.h; y++) for (int x = 0; x < S.w; x++) {
         size_t k = (size_t)y * S.w + x, i = (size_t)(S.y + y) * g_doc.w + (S.x + x); int m = S.m[k]; if (!m) continue;
@@ -650,6 +706,7 @@ static void selLift(bool transparent, u32 key) {
         if (transparent && colorDist(c, key) <= 2) { S.m[k] = 0; continue; }
         S.fc[k] = withA(c, CA(c) * m / 255); S.ff[k] = L.fx[i];
         int na = CA(c) * (255 - m) / 255; S.baseC[i] = na ? withA(c, na) : 0; if (!na) S.baseF[i] = 0;
+        if (!S.baseO.empty() && S.baseO[i]) { FrontPx p = frontPrev(S.baseO[i], c, S.x + x, S.y + y); p.cv *= 1 - m / 255.f; S.baseO[i] = frontPack(p, ovGen(S.baseO[i]), na && frontLight(L.fx[i])); }
     }
     S.floating = true; S.touched = mkRect(S.x, S.y, S.w, S.h); S.what = "Move"; g_selGen++;
 }
@@ -657,16 +714,21 @@ static void selLift(bool transparent, u32 key) {
 static void selStamp(const IRect& clearOld) {
     auto& S = g_sel; if (!S.floating) return; Layer& L = *S.L; int W = g_doc.w;
     IRect o = clearOld.clipped(g_doc.w, g_doc.h);
-    if (!o.empty()) parRows(o.y0, o.y1, o.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) { size_t i = (size_t)y * W + o.x0; memcpy(&L.col[i], &S.baseC[i], o.w() * 4); memcpy(&L.fx[i], &S.baseF[i], o.w() * 4); } });
+    const bool front = !S.baseO.empty() && S.baseO.size() == L.ov.size();
+    if (!o.empty()) parRows(o.y0, o.y1, o.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) { size_t i = (size_t)y * W + o.x0; memcpy(&L.col[i], &S.baseC[i], o.w() * 4); memcpy(&L.fx[i], &S.baseF[i], o.w() * 4); if (front) memcpy(&L.ov[i], &S.baseO[i], o.w() * 4); } });
     IRect n = mkRect(S.x, S.y, S.w, S.h).clipped(g_doc.w, g_doc.h);
     if (!n.empty()) parRows(n.y0, n.y1, n.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) {
         for (int x = n.x0; x < n.x1; x++) {
             size_t k = (size_t)(y - S.y) * S.w + (x - S.x), i = (size_t)y * W + x;
             u32 c = S.baseC[i], f = S.baseF[i]; blendInto(c, f, S.fc[k], S.ff[k], 255);
             L.col[i] = c; L.fx[i] = f;
+            if (front) {
+                L.ov[i] = S.baseO[i];
+                if (CA(S.fc[k])) { FrontPx p = frontPrev(S.baseO[i], S.baseC[i], x, y); frontAdd(p, S.fc[k], CA(S.fc[k]) / 255.f); L.ov[i] = frontPack(p, g_doc.gen, frontLight(f)); }
+            }
         }
     } });
-    IRect u = o; u.add(n); S.touched.add(u); layerTouch(L, u);
+    IRect u = o; u.add(n); S.touched.add(u); layerTouch(L, u, false);
 }
 static void selMoveTo(int nx, int ny) {
     auto& S = g_sel; if (!S.floating) return;
@@ -676,9 +738,9 @@ static void selCommit() {
     auto& S = g_sel; if (!S.floating) return;
     IRect r = S.touched.clipped(g_doc.w, g_doc.h);
     bool sameSize = S.L->col.size() == S.undoC.size();
-    if (!r.empty() && sameSize) pushPixelUndo(S.what, S.L, r, S.undoC, S.undoF);
+    if (!r.empty() && sameSize) pushPixelUndo(S.what, S.L, r, S.undoC, S.undoF, S.undoO);
     g_selGen++; S.floating = false; S.L.reset(); S.fc.clear(); S.ff.clear(); S.baseC.clear(); S.baseF.clear(); S.undoC.clear(); S.undoF.clear();
-    S.baseC.shrink_to_fit(); S.baseF.shrink_to_fit(); S.undoC.shrink_to_fit(); S.undoF.shrink_to_fit();
+    S.baseC.shrink_to_fit(); S.baseF.shrink_to_fit(); S.undoC.shrink_to_fit(); S.undoF.shrink_to_fit(); std::vector<u32>().swap(S.baseO); std::vector<u32>().swap(S.undoO);
 }
 // float some pixels (paste) at (x,y) on the active layer
 static void selPasteFloat(const std::vector<u32>& c, const std::vector<u32>& f, int w, int h, int x, int y) {
@@ -686,6 +748,7 @@ static void selPasteFloat(const std::vector<u32>& c, const std::vector<u32>& f, 
     auto& S = g_sel; S.on = true; S.x = x; S.y = y; S.w = w; S.h = h; S.m.assign((size_t)w * h, 255);
     for (size_t i = 0; i < c.size(); i++) if (!CA(c[i])) S.m[i] = 0;
     S.L = g_doc.layers[g_doc.active]; S.undoC = S.L->col; S.undoF = S.L->fx; S.baseC = S.L->col; S.baseF = S.L->fx;
+    if (frontOpen(*S.L)) { S.undoO = S.L->ov; S.baseO = S.L->ov; } else { S.undoO.clear(); S.baseO.clear(); }
     S.fc = c; S.ff = f; S.floating = true; S.touched = IRect(); S.what = "Paste"; g_selGen++;
     selStamp(IRect()); selBuildEdges();
 }

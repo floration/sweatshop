@@ -294,7 +294,7 @@ struct FileDialog : Dialog {
             for (auto& b : g_doc.balloons) {   // balloons float over the picture, as they do in the saved file
                 IRect r = balloonBox(b);
                 for (int y = tmax(r.y0, y0); y < tmin(r.y1, y0 + prevH); y++) for (int x = tmax(r.x0, x0); x < tmin(r.x1, x0 + prevW); x++) {
-                    u32 c = balloonPx(b, (float)g_fxTime, x + .5f, y + .5f); if (c) prevPx[(size_t)(y - y0) * prevW + x - x0] = c;
+                    u32 c = balloonPx(b, (float)g_fxTime, x + .5f, y + .5f); if (c) prevPx[(size_t)(y - y0) * prevW + x - x0] = frontOver(g_doc, x, y, (float)g_fxTime, c, b.born);
                 }
             }
             ditherFlat(prevPx, prevW, prevH, g_dith);

@@ -684,6 +684,48 @@ static void balloonTests() {
             g_doc = keepDoc; g_undo = keepUndo; for (auto& l : g_doc.layers) { l->gpuSlot = -1; l->gpuDirty = mkRect(0, 0, g_doc.w, g_doc.h); } afterDocChange(); frames(2);
         }
         saveImageFile("test_results/68_balloon_splats.png", g_doc, 0.f, e5); remove("test_results/balloon_splats.gif"); saveImageFile("test_results/balloon_splats.gif", g_doc, 0.f, e5);
+        // goochie: "lightning draws behind balloons if you lay it down, make sure that every new tool use is drawn in front of what's already on the canvas"
+        {
+            const u32 RED = HEX(0xE02030), BLUE = HEX(0x2040D0); g_fx = 0; g_pattern = 0; g_fxScale = 1;
+            auto balloonAt = [&](float x, float y, u32 c, int size) { int t = g_tool; setTool(T_BALLOON); g_balloonSize = size; u32 k = g_fg; g_fg = c; toolDown(0, x, y, false); toolUp(0, x, y); g_fg = k; setTool(t); };
+            auto drag = [&](float x0, float y0, float x1, float y1) { toolDown(0, x0, y0, false); for (int k = 1; k <= 12; k++) toolMove(x0 + (x1 - x0) * k / 12, y0 + (y1 - y0) * k / 12); toolUp(0, x1, y1); finishPending(); };
+            // how many pixels of the balloon in the middle something else shows on
+            auto over = [&](const std::vector<u32>& f, float t) { int n = 0; const Balloon& q = g_doc.balloons.back(); IRect r = balloonBox(q).clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { u32 c = balloonPx(q, t, x + .5f, y + .5f); if (c && f[(size_t)y * g_doc.w + x] != c) n++; } return n; };
+            struct Try { const char* name; int tool; int least; };
+            const Try tries[] = { { "pencil", T_PENCIL, 40 }, { "brush", T_BRUSH, 500 }, { "calligraphy", T_CALLIG, 100 }, { "marker", T_MARKER, 300 }, { "line", T_LINE, 200 }, { "rectangle", T_RECT, 300 }, { "gradient", T_GRADIENT, 3000 },
+                                  { "lightning", T_LIGHTNING, 300 }, { "neon", T_NEON, 500 }, { "red arrow", T_ARROW, 100 }, { "wire", T_WIRE, 60 }, { "god rays", T_RAYS, 500 }, { "eyes", T_EYES, 100 }, { "grass", T_GRASS, 60 }, { "fill", T_FILL, 3000 } };
+            const int brush0 = g_brushSize, line0 = g_lineWidth; g_brushSize = 24; g_lineWidth = 8; std::string bad, got; std::vector<u32> f0, f1, f2, f3;
+            for (auto& k : tries) {
+                docNew(300, 220, HEX(0xF4F0E0)); afterDocChange(); g_undo.clear(); g_redo.clear(); g_fg = BLUE; g_bg = HEX(0xFFFFFF);
+                balloonAt(150, 100, RED, 120); flatten(g_doc, f0, 0.4f); setTool(k.tool);
+                if (k.tool == T_RECT) drag(120, 70, 180, 130); else if (k.tool == T_FILL || k.tool == T_RAYS) { toolDown(0, 150, 100, false); toolUp(0, 150, 100); } else drag(60, 104, 240, 96);
+                frames(1); int n = 0; for (int q = 0; q < 16; q++) { flatten(g_doc, f1, q / 8.f + 0.03f); n = tmax(n, over(f1, q / 8.f + 0.03f)); }   // lightning only shows when it flashes
+                size_t steps = g_undo.size(); flatten(g_doc, f1, 0.4f); int was = over(f0, 0.4f); got += fmt(" %s %d", k.name, n);
+                if (was || n < k.least) bad += fmt(" %s(%d px)", k.name, n);
+                while (g_undo.size() > 1) cmdUndo(); flatten(g_doc, f2, 0.4f); if (f2 != f0) bad += fmt(" %s(undo)", k.name);
+                while (!g_redo.empty()) cmdRedo(); flatten(g_doc, f2, 0.4f); if (f2 != f1 || g_undo.size() != steps) bad += fmt(" %s(redo)", k.name);
+                std::vector<u8> gg; ggpEncode(g_doc, gg); Doc bk; std::string er; if (ggpDecode(gg, bk, er)) { for (auto& l : bk.layers) l->grass = k.tool == T_GRASS;   /* (the upload to the graphics card finds this out) */ flatten(bk, f3, 0.4f); } else f3.clear(); if (f3 != f1) bad += fmt(" %s(ggp)", k.name);
+                docFlip(true); docFlip(true); frames(1); flatten(g_doc, f3, 0.4f); if (f3 != f1) bad += fmt(" %s(flip)", k.name); cmdUndo(); cmdUndo();
+                if (k.tool == T_LIGHTNING) g_fxTime = 1.0 - (g_btSeed & 7) * 0.125 + 0.1;
+                agree(k.tool == T_LIGHTNING ? "70_front_lightning.png" : "70_front_other.png");
+                balloonAt(150, 100, HEX(0x20B040), 120); flatten(g_doc, f3, 0.4f); if (over(f3, 0.4f)) bad += fmt(" %s(a newer balloon isn't in front)", k.name);
+            }
+            check(bad.empty(), fmt("front: what you paint goes in front of the balloons, a balloon placed later in front of that:%s%s%s", got.c_str(), bad.empty() ? "" : "; WRONG:", bad.c_str()).c_str());
+            // paint of the picture's own colour counts too, the eraser leaves the balloon, a dragged selection goes over it
+            docNew(300, 220, HEX(0xFFFFFF)); afterDocChange(); g_undo.clear(); g_redo.clear(); balloonAt(150, 100, RED, 120); flatten(g_doc, f0, 0.4f);
+            setTool(T_BRUSH); g_fg = HEX(0xFFFFFF); drag(60, 100, 240, 100); flatten(g_doc, f1, 0.4f); const int white = over(f1, 0.4f); const bool step = g_undo.size() == 2; cmdUndo(); flatten(g_doc, f2, 0.4f);
+            check(white > 1500 && step && f2 == f0, fmt("front: white on white still covers the balloon (%d px), undo brings it back", white).c_str());
+            setTool(T_ERASER); drag(60, 100, 240, 100); flatten(g_doc, f1, 0.4f); check(!over(f1, 0.4f), "front: the eraser leaves the balloon alone"); cmdUndo();
+            selPasteFloat(std::vector<u32>(40 * 40, BLUE), std::vector<u32>(40 * 40, 0), 40, 40, 5, 5); selMoveTo(130, 80); flatten(g_doc, f1, 0.4f); const int held = over(f1, 0.4f); selMoveTo(5, 5); flatten(g_doc, f1, 0.4f); const int away = over(f1, 0.4f); selMoveTo(130, 80); selCommit(); flatten(g_doc, f1, 0.4f); const int put = over(f1, 0.4f); deselect(); cmdUndo(); flatten(g_doc, f2, 0.4f);
+            check(held == 1600 && !away && put == 1600 && f2 == f0, fmt("front: a pasted piece goes over the balloon while it's held (%d px) and once it's put down (%d px)", held, put).c_str());
+            // a picture to look at
+            docNew(480, 300, HEX(0x283048)); afterDocChange(); g_undo.clear(); g_redo.clear(); const u32 bc[4] = { RED, HEX(0xF0C020), HEX(0x20B040), HEX(0x30A0F0) };
+            for (int k = 0; k < 4; k++) balloonAt(70.f + k * 112, 90, bc[k], 90);
+            g_fg = HEX(0x80C0FF); setTool(T_LIGHTNING); drag(10, 60, 470, 110); g_fg = HEX(0xFF40A0); setTool(T_NEON); drag(20, 130, 230, 60); g_fg = HEX(0xFFFFFF); setTool(T_BRUSH); drag(270, 60, 450, 125);
+            balloonAt(390, 160, HEX(0xF07020), 80); setTool(T_PENCIL); g_fxTime = 1.0 - (g_btSeed & 7) * 0.125 + 0.1; agree("71_front_app.png");
+            shotCrop("71_front.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI(480) - cxToUI(0)) * g_scale, (cyToUI(300) - cyToUI(0)) * g_scale, 2);
+            g_brushSize = brush0; g_lineWidth = line0;
+        }
         g_balloonSize = 40; g_pbMode = 1; g_pbSize = 40;
     }
     setTool(T_PENCIL); g_fg = HEX(0x000000);

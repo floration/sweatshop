@@ -14,7 +14,7 @@ layout(binding = 3, std140) uniform U {
     vec4 canvas;   // canvas w, h, layer count, swatch count
     vec4 clip;     // canvas viewport x0,y0,x1,y1 in window px
     vec4 misc;     // ui scale, grid on, checker size, unused
-    vec4 layer[64];// x = opacity (0 = hidden), y = 1 if the layer has swaying grass
+    vec4 layer[64];// x = opacity (0 = hidden), y = 1 if the layer has swaying grass, z = 1 if some of it may be in front of balloons; layer[0].w = 1 if any layer's z is
     Sw sw[80];     // shader swatches: rect x0,y0,x1,y1 (window px); info = id, base rgb
     vec4 ball[2560];   // 512 bouncy balls x 5 rows (see ballEval)
     vec4 pat[96];      // the 96 patterns, 2 rows per 16 bits (row 2k low byte, 2k+1 high byte); pattern 0 is solid
@@ -23,8 +23,9 @@ layout(binding = 3, std140) uniform U {
 } u;
 
 // the balloons (vkBalloons in vk.h): which tile lists which, and each one's place right now, colours, paint and splats
-struct Bal { vec4 p; uvec4 c; uvec4 s; };   // p: middle x, y, radius, phase; c: colour, second colour, paint, seed; s: where its splats start + 1 (0 = none), half width, half height, their radius
+struct Bal { vec4 p; uvec4 c; uvec4 s; };   // p: middle x, y, radius, phase; c: colour, second colour, paint, seed (0..255) | when it was placed << 8; s: where its splats start + 1 (0 = none), half width, half height, their radius
 layout(binding = 4, std430) readonly buffer BalBuf { uvec4 grid; Bal bal[256]; uint list[]; } bb;   // grid: tile size, tiles across, down, how many balloons
+layout(binding = 6) uniform sampler2DArray layFr;   // Layer::ov
 layout(binding = 5, std430) readonly buffer SkinBuf { uvec2 px[]; } skins;                          // colour, fx
 
 bool patOn(int pat, vec2 q) {   // the pattern's dot at whole pixel q
@@ -86,19 +87,28 @@ vec3 grassShadeGPU(vec3 c, int id, int qx, int y, float t) {
     vec3 o = fxShade(id, vec2(float(qx), float(y)), t, base / 255.0, s, sd);
     return min(floor(floor(o * 255.0 + 0.5) * k + 0.5), vec3(255.0)) / 255.0;
 }
+// what's in front of the balloons (Layer::ov in doc.h explains the bits)
+uint ovAt(int i, ivec2 ip) { uvec4 b = uvec4(texelFetch(layFr, ivec3(ip, i), 0) * 255.0 + 0.5); return b.x | b.y << 8 | b.z << 16 | b.w << 24; }
+uint gBorn = 0u;      // when the balloon balloonTop found was placed
+int gSrc = 0, gId = 0; bool gSolid = false;   // layerPx: the column the colour came from (grass sways over), the pixel's fx, and if it's a bouncy ball or a flame
+bool ovNewer(uint o) { return (o & 2047u) != 0u && (o & 2047u) >= gBorn; }
 // layer i at pixel ip: swaying grass first (the tallest grass pixel blown onto this spot wins), then the paint itself
-vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
-    vec4 c = texelFetch(layCol, ivec3(ip, i), 0);
+// sub: with alpha, light goes over this colour instead of the layer's
+vec4 layerPx(int i, ivec2 ip, float t, bool grass, vec4 sub) {
+    vec4 c = sub.a > 0.0 ? sub : texelFetch(layCol, ivec3(ip, i), 0);
     vec4 f = texelFetch(layFx, ivec3(ip, i), 0);
     int id = int(f.r * 255.0 + 0.5);
+    gSrc = ip.x; gId = id; gSolid = false;
     float fv = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), fa = floor(f.a * 255.0 + 0.5);
     int under = id == FX_BALL ? int(floor(fv / 512.0)) : 0;   /* a ball marker: what was under the ball */
     if (id == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps (on top of any grass)
         int bi = int(mod(fv, 512.0));
         if (bi < int(u.misc.w)) {
+            gSolid = true;
             vec4 b = ballEval(bi, ip, t); if (b.a > 0.0) return b;
             vec4 o = u.ball[bi * 5 + 4];
             for (int k = 0; k < 3; k++) { int oj = int(o[k]); if (oj < 0 || oj >= int(u.misc.w)) continue; b = ballEval(oj, ip, t); if (b.a > 0.0) return b; }
+            gSolid = false;
         }
     }
     bool src = id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2 || under == BALL_U_GRASS;
@@ -115,7 +125,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
             float qa = floor(qf.a * 255.0 + 0.5);
             float h = (qid == FX_GRASSFX ? mod(floor(qa / 2.0), 64.0) : mod(qa, 64.0)) * 2.0;
             if (grassSway(float(qx), float(ip.y), h, t) != float(-dx) || h <= bestH) continue;
-            bestH = h; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
+            bestH = h; gSrc = qx; bc = texelFetch(layCol, ivec3(qx, ip.y, i), 0);
             if (qid == FX_GRASSFX || qid == FX_GRASSFX2) {
                 int sid = qid == FX_GRASSFX ? int(floor(v / 4096.0) + 16.0 * mod(qa, 2.0)) : int(floor(v / 512.0));
                 if (sid > 0) bc.rgb = grassShadeGPU(bc.rgb, sid, qx, ip.y, t);
@@ -144,7 +154,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         float v = floor(f.g * 255.0 + 0.5) + 256.0 * floor(f.b * 255.0 + 0.5), a = floor(f.a * 255.0 + 0.5);
         float h = (floor(v / 4096.0) + 16.0 * mod(a, 4.0)) * 2.0, H = mod(floor(a / 4.0), 32.0) * 4.0;
         float heat = flameHeat(float(ip.x), float(ip.y), h, H, t);
-        if (heat > FLAME_EDGE) return vec4(flameColor(heat), 1.0);
+        if (heat > FLAME_EDGE) { gSolid = true; return vec4(flameColor(heat), 1.0); }
         return c;   /* the layer keeps the colour under the flame */
     }
     if (id == FX_LASER) {
@@ -241,11 +251,11 @@ vec4 balloonTop(ivec2 ip, float t) {
                 float sy = ky - kh, len = r * 2.6;   /* the string */
                 if (sy < 0.0 || sy > len) continue;
                 float w = 6.2831853 * tq / FX_LOOP * 2.0, sx = sin(sy / max(4.0, r * 0.45) - w + b.p.w) * (r * 0.10) * (sy / len + 0.2);
-                if (abs(dx - sx) <= 0.6) return vec4(vec3(80.0 / 255.0), 1.0);
+                if (abs(dx - sx) <= 0.6) { gBorn = b.c.w >> 8; return vec4(vec3(80.0 / 255.0), 1.0); }
                 continue;
             }
         }
-        l = vec2(ip) - floor(b.p.xy + 0.5); paint = b.c.z; col2 = b.c.y; seed = b.c.w; base = rgb8(b.c.x); id0 = 0; sa = 0.0; sc = 1.0;
+        l = vec2(ip) - floor(b.p.xy + 0.5); paint = b.c.z; col2 = b.c.y; seed = b.c.w; gBorn = seed >> 8; base = rgb8(b.c.x); id0 = 0; sa = 0.0; sc = 1.0;
         bool gap = false;
         if (abs(un) <= 1.0 && abs(v) <= 1.4) {
             if (paint != 0u) {
@@ -312,18 +322,43 @@ void main() {
         ivec2 ip = ivec2(floor(cp));
         if (ip.x >= 0 && ip.y >= 0 && float(ip.x) < u.canvas.x && float(ip.y) < u.canvas.y) {
             vec4 bal = balloonTop(ip, t);
-            if (bal.a > 0.0) { outColor = vec4(mix(bal.rgb, ui.rgb, ui.a), 1.0); return; }   /* the layers behind it don't need drawing */
+            bool fb = bal.a > 0.0;
+            if (fb && u.layer[0].w < 0.5) { outColor = vec4(mix(bal.rgb, ui.rgb, ui.a), 1.0); return; }   /* the layers behind it don't need drawing */
             vec2 ck = floor(fc / (u.misc.z * s));
-            vec3 acc = mod(ck.x + ck.y, 2.0) < 1.0 ? vec3(1.0) : vec3(0.8);
+            vec3 acc = fb ? bal.rgb : mod(ck.x + ck.y, 2.0) < 1.0 ? vec3(1.0) : vec3(0.8);
             int n = int(u.canvas.z);
+            // over a balloon only the paint that's newer than it is drawn (older paint above such paint shows the balloon again):
+            // the same as frontOver in doc.h
             for (int i = 0; i < n; i++) {
                 float op = u.layer[i].x;
                 if (op <= 0.0) continue;
-                vec4 c = layerPx(i, ip, t, u.layer[i].y > 0.5);
+                bool has = fb && u.layer[i].z > 0.5, mine = false, light = false; uint o = 0u; vec4 sub = vec4(0.0);
+                if (has) {
+                    o = ovAt(i, ip); mine = ovNewer(o);
+                    if (mine) {
+                        vec4 f = texelFetch(layFx, ivec3(ip, i), 0); int id = int(f.r * 255.0 + 0.5);
+                        light = id == FX_RAYS || id == FX_BOLT || id == FX_EYE || ((id == FX_NEON || id == FX_NEON2) && mod(floor(f.g * 255.0 + 0.5), 64.0) > 15.5);
+                        if (light) {   /* it shines on the newer paint under it, and on the balloon where that doesn't cover it */
+                            float cv = float(o >> 11 & 63u) / 63.0;
+                            vec4 b = cv < 1.0 ? vec4(vec3(float(o >> 27), float(o >> 22 & 31u), float(o >> 17 & 31u)) / 31.0, 1.0) : texelFetch(layCol, ivec3(ip, i), 0);
+                            sub = vec4(mix(acc, b.rgb, b.a * cv), 1.0);
+                        }
+                    }
+                }
+                vec4 c = layerPx(i, ip, t, u.layer[i].y > 0.5, sub);
                 if (c.a <= 0.0) continue;
+                if (fb) {
+                    if (gSrc != ip.x) { if (!has || !ovNewer(ovAt(i, ivec2(gSrc, ip.y)))) c.rgb = bal.rgb; }   /* grass blown over from next to it */
+                    else if (!mine) c.rgb = bal.rgb;
+                    else {
+                        c.a = float(o >> 11 & 63u) / 63.0;
+                        if (light || gSolid) c.a = 1.0;
+                        else if (c.a < 1.0 && (gId == 0 || gId == FX_OVER)) c.rgb = vec3(float(o >> 27), float(o >> 22 & 31u), float(o >> 17 & 31u)) / 31.0;
+                    }
+                }
                 acc = mix(acc, c.rgb, c.a * op);
             }
-            if (u.misc.y > 0.5 && u.view.z >= 6.0) {
+            if (!fb && u.misc.y > 0.5 && u.view.z >= 6.0) {
                 vec2 fr = cp - vec2(ip);
                 if (fr.x * u.view.z < 1.0 || fr.y * u.view.z < 1.0) acc = mix(acc, vec3(0.5), 0.45);
             }

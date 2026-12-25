@@ -9,7 +9,8 @@ struct Layer {
     bool visible = true;
     float opacity = 1.f;
     std::vector<u32> col, fx;
-    mutable IRect gpuDirty;      // what still has to be sent to the GPU
+    std::vector<u32> ov;         // which paint is in front of which balloons (see "in front of the balloons" below); empty until needed
+    mutable IRect gpuDirty;     // what still has to be sent to the GPU
     mutable int gpuSlot = -1;    // which texture array slot holds it
     int version = 0;             // bumps on every change (thumbnails)
     mutable bool grass = false;  // has swaying grass pixels (found while uploading to the GPU, or set by the Grass tool)
@@ -35,11 +36,13 @@ struct BalloonSkin {
     size_t at(int lx, int ly) const { return (size_t)(ly + hh) * (2 * hw) + (lx + hw); }
 };
 typedef std::shared_ptr<BalloonSkin> SkinP;
-struct Balloon : BalloonBase { SkinP skin; };
+struct Balloon : BalloonBase { SkinP skin; u32 born = 1, spare = 0; };   // born: Doc::gen when it was placed; paint from then on is in front of it
 static const int MAX_BALLOONS = 256;
+static const u32 MAX_GEN = 2047;
 struct Doc {
     int w = 0, h = 0;
     std::vector<Balloon> balloons;
+    u32 gen = 0; bool genUsed = true;   // goes up with each balloon that's placed after something was painted
     std::vector<BallRow> balls;   // pixels with fx FX_BALL | number << 8 show ball number over what's under them
     std::vector<LayerP> layers;  // bottom first
     int active = 0;
@@ -48,13 +51,35 @@ struct Doc {
 };
 static Doc g_doc;
 
-static void layerTouch(Layer& L, const IRect& r) { L.gpuDirty.add(r); L.version++; }
+static void frontTouch(Layer& L, const IRect& r);   // paint.h
+// every tool calls this after changing pixels. front: the tool in progress painted here, so it goes in front of the balloons
+// (false = the caller has seen to that itself)
+static void layerTouch(Layer& L, const IRect& r, bool front = true) { if (front) frontTouch(L, r); L.gpuDirty.add(r); L.version++; }
+// ---- in front of the balloons ----
+// goochie: "make sure that every new tool use is drawn in front of what's already on the canvas". Balloons float over the
+// layers, so each pixel painted while there are balloons remembers (Layer::ov, 0 = nothing):
+// bits 0-10 the doc's gen then (it's in front of balloons born up to that), 11-16 how much of the pixel the new paint covers
+// (0..63), 17-31 the new paint's own colour (RGB555, for its soft edges: the layer only has it mixed with what was there).
+// Where the pixel is light over what's under it (frontLight: lightning, rays..), the cover is that of the paint under the light.
+static inline u32 ovGen(u32 o) { return o & 2047; }
+static inline int ovCov(u32 o) { return (int)(o >> 11 & 63); }
+static inline bool ovNewer(u32 o, u32 born) { return ovGen(o) && ovGen(o) >= born; }
+static inline u32 ovRgb(u32 o) { return RGBA((int)((o >> 27) * 255 / 31), (int)((o >> 22 & 31) * 255 / 31), (int)((o >> 17 & 31) * 255 / 31), 255); }
+static inline bool frontLight(u32 f) { u32 id = f & 255; return id == FX_RAYS || id == FX_BOLT || id == FX_EYE || ((id == FX_NEON || id == FX_NEON2) && (f >> 8 & 63) > 15); }
+// something is about to be painted on L: with balloons about, make room for remembering it. False = no balloons, nothing to do
+static bool frontOpen(Layer& L) {
+    if (g_doc.balloons.empty()) return false;
+    g_doc.genUsed = true; if (!g_doc.gen) g_doc.gen = 1;
+    if (L.ov.size() != L.col.size()) { L.ov.assign(L.col.size(), 0); L.gpuDirty = mkRect(0, 0, g_doc.w, g_doc.h); }
+    return true;
+}
+static u32 balloonBorn() { if (g_doc.genUsed) { g_doc.gen = tmin(g_doc.gen + 1, MAX_GEN); g_doc.genUsed = false; } return g_doc.gen; }
 static LayerP newLayer(int w, int h, const std::string& name, u32 fill = 0) {
     LayerP L = std::make_shared<Layer>(); L->name = name; L->col.assign((size_t)w * h, fill); L->fx.assign((size_t)w * h, 0);
     L->gpuDirty = mkRect(0, 0, w, h); return L;
 }
 static LayerP copyLayer(const Layer& s) {
-    LayerP L = std::make_shared<Layer>(); L->name = s.name; L->visible = s.visible; L->opacity = s.opacity; L->col = s.col; L->fx = s.fx;
+    LayerP L = std::make_shared<Layer>(); L->name = s.name; L->visible = s.visible; L->opacity = s.opacity; L->col = s.col; L->fx = s.fx; L->ov = s.ov;
     L->gpuDirty = mkRect(0, 0, 1 << 30, 1 << 30); return L;
 }
 static Layer& activeLayer() { return *g_doc.layers[g_doc.active]; }
@@ -262,13 +287,17 @@ static bool ballEvalAt(const Doc& d, int bi, int x, int y, float t, u32& out) {
     out = fxEval(A, (u32)id | s << 8 | sd << 16, lx, ly, fxs::fxStep(t, 60.f) / 60.f); return true;   /* the ball's paint on wrapped 60ths too */
 }
 // the same as the screen shader's layerPx: the colour of layer L at (x, y) once the grass has swayed and the balls bounced
-static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
-    size_t i = (size_t)y * d.w + x; u32 c = L.col[i], f = L.fx[i];
+// sub: light over this colour instead of the layer's; from: the column the colour came from (a blade of grass can sway over);
+// solid: a bouncy ball or a flame, which cover the pixel whatever is under them
+static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t, const u32* sub = nullptr, int* from = nullptr, bool* solid = nullptr) {
+    size_t i = (size_t)y * d.w + x; u32 c = sub ? *sub : L.col[i], f = L.fx[i];
     auto rgb = [](fxs::vec3 k, int a) { return RGBA((int)lroundf(tclamp(k.x, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.y, 0.f, 1.f) * 255), (int)lroundf(tclamp(k.z, 0.f, 1.f) * 255), a); };
     if ((f & 255) == FX_BALL) {   // the newest ball here, then up to 3 older ones it overlaps (on top of any grass)
         int bi = ballIdx(f); u32 o;
+        if (solid) *solid = true;
         if (ballEvalAt(d, bi, x, y, t, o)) return o;
         if (bi < (int)d.balls.size()) for (int k = 0; k < 3; k++) if (ballEvalAt(d, (int)d.balls[bi].v[4][k], x, y, t, o)) return o;
+        if (solid) *solid = false;
     }
     if (L.grass && !grassBlocked(f)) {
         float bestH = -1; u32 bc = 0;
@@ -277,7 +306,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
             u32 qf = L.fx[(size_t)y * d.w + qx]; if (!isGrassSrc(qf)) continue;
             float h = (float)grassH(qf);
             if (fxs::grassSway((float)qx, (float)y, h, t) != (float)-dx || h <= bestH) continue;
-            bestH = h; bc = L.col[(size_t)y * d.w + qx];
+            bestH = h; bc = L.col[(size_t)y * d.w + qx]; if (from) *from = qx;
             int sid = grassShader(qf); if (sid) bc = grassShade(bc, sid, qx, y, t);
         }
         if (bestH >= 0) return bc;
@@ -301,7 +330,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     }
     if ((f & 255) == FX_FLAME) {   // as the screen shader
         float heat = fxs::flameHeat((float)x, (float)y, (float)flameH(f), (float)flameFull(f), t);
-        if (heat > FLAME_EDGE) return rgb(fxs::flameColor(heat), 255);
+        if (heat > FLAME_EDGE) { if (solid) *solid = true; return rgb(fxs::flameColor(heat), 255); }
         return c;   // the layer keeps the colour under the flame
     }
     if ((f & 255) == FX_LASER) return rgb(fxs::laserColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)((f >> 8) & 0xFFFF), (float)(f >> 24 & 15), t), CA(c));
@@ -420,6 +449,26 @@ static void balloonTiles(const Doc& d, float t, BalloonTiles& T) {
     T.list.assign(cells + 1, 0); u32 at = (u32)cells + 1; for (size_t k = 0; k < cells; k++) { T.list[k] = at; at += cnt[k]; cnt[k] = T.list[k]; } T.list[cells] = at; T.list.resize(at);
     for (int i = n - 1; i >= 0; i--) touch(i, [&](int k) { T.list[cnt[k]++] = (u32)i; });
 }
+// a balloon's pixel with the paint that's newer than it back on top. An older bit of a layer above such paint still hides it
+// (there the balloon shows). The screen shader's main() does the same.
+static u32 frontOver(const Doc& d, int x, int y, float t, u32 bal, u32 born) {
+    bool any = false; for (auto& l : d.layers) if (l->visible && !l->ov.empty()) any = true;
+    if (!any) return bal;
+    u32 out = bal; const size_t row = (size_t)y * d.w, i = row + x;
+    for (auto& lp : d.layers) {
+        const Layer& L = *lp; if (!L.visible || L.opacity <= 0) continue;
+        auto over = [&](u32 c, float a) { overPx(out, c, (int)lroundf(a * L.opacity * 255)); };
+        u32 o = L.ov.empty() ? 0 : L.ov[i], sub = 0; const bool mine = ovNewer(o, born), light = mine && frontLight(L.fx[i]);
+        if (light) { sub = out; overPx(sub, ovCov(o) == 63 ? L.col[i] : ovRgb(o), ovCov(o) * 255 / 63); }
+        int from = x; bool solid = false; u32 c = layerPxAt(d, L, x, y, t, light ? &sub : nullptr, &from, &solid); if (!CA(c)) continue;
+        if (from != x) { bool n = !L.ov.empty() && ovNewer(L.ov[row + from], born); over(n ? c : bal, CA(c) / 255.f); continue; }   // grass blown over from next to it
+        if (!mine) { over(bal, CA(c) / 255.f); continue; }
+        float cv = ovCov(o) / 63.f; const u32 id = L.fx[i] & 255;
+        if (light || solid) cv = 1; else if (cv < 1 && (id == 0 || id == FX_OVER)) c = ovRgb(o);
+        over(c, cv);
+    }
+    return out;
+}
 static void balloonsOver(const Doc& d, std::vector<u32>& out, float t) {   // on top of the flattened picture (exports)
     if (d.balloons.empty()) return;
     BalloonTiles T; balloonTiles(d, t, T);
@@ -427,7 +476,7 @@ static void balloonsOver(const Doc& d, std::vector<u32>& out, float t) {   // on
         for (int y = ya; y < yb; y++) for (int k = 0; k < T.tx; k++) {
             size_t c = (size_t)(y / T.ts) * T.tx + k; u32 a = T.list[c], b = T.list[c + 1]; if (a == b) continue;
             for (int x = k * T.ts, x1 = tmin(d.w, x + T.ts); x < x1; x++) for (u32 j = a; j < b; j++) {
-                u32 i = T.list[j], p = balloonPxC(d.balloons[i], t, T.cx[i], T.cy[i], x + .5f, y + .5f); if (p) { out[(size_t)y * d.w + x] = p; break; }
+                u32 i = T.list[j], p = balloonPxC(d.balloons[i], t, T.cx[i], T.cy[i], x + .5f, y + .5f); if (p) { out[(size_t)y * d.w + x] = frontOver(d, x, y, t, p, d.balloons[i].born); break; }
             }
         }
     });
@@ -445,7 +494,7 @@ struct LayerRef { LayerP p; std::string name; bool visible; float opacity; };
 struct DocShape { std::vector<LayerRef> refs; int w = 0, h = 0, active = 0; std::vector<BallRow> balls; std::vector<Balloon> balloons; };   // balls: where they were (resizing from the left / top moves them)
 struct UndoStep {
     std::string what; bool structural = false;
-    LayerP layer; IRect r; std::vector<u32> bc, bf, ac, af;
+    LayerP layer; IRect r; std::vector<u32> bc, bf, ac, af, bo, ao;   // colours, fx and (bo, ao: only with balloons about) what's in front
     DocShape before, after;
     bool skins = false; std::vector<Balloon> bb, ab;   // a pixel step that also painted balloons: all of them before and after
     size_t bytes = 0;
@@ -473,16 +522,18 @@ static void undoTrim() {
 static void clearRedo() { for (auto& s : g_redo) g_undoBytes -= s.bytes; g_redo.clear(); }
 
 // record a pixel change: before = the layer's pixels in r before the change (taken from a snapshot of the whole layer)
-static void pushPixelUndo(const std::string& what, const LayerP& L, IRect r, const std::vector<u32>& snapC, const std::vector<u32>& snapF) {
+static void pushPixelUndo(const std::string& what, const LayerP& L, IRect r, const std::vector<u32>& snapC, const std::vector<u32>& snapF, const std::vector<u32>& snapO) {
     r = r.clipped(g_doc.w, g_doc.h); if (r.empty()) return;
     UndoStep s; s.what = what; s.layer = L; s.r = r;
     size_t n = (size_t)r.w() * r.h(); s.bc.resize(n); s.bf.resize(n); s.ac.resize(n); s.af.resize(n);
+    const bool ov = !snapO.empty() && snapO.size() == L->ov.size(); if (ov) { s.bo.resize(n); s.ao.resize(n); }
     for (int y = r.y0; y < r.y1; y++) {
         size_t o = (size_t)y * g_doc.w + r.x0, k = (size_t)(y - r.y0) * r.w();
         memcpy(&s.bc[k], &snapC[o], r.w() * 4); memcpy(&s.bf[k], &snapF[o], r.w() * 4);
         memcpy(&s.ac[k], &L->col[o], r.w() * 4); memcpy(&s.af[k], &L->fx[o], r.w() * 4);
+        if (ov) { memcpy(&s.bo[k], &snapO[o], r.w() * 4); memcpy(&s.ao[k], &L->ov[o], r.w() * 4); }
     }
-    s.bytes = n * 16; g_undoBytes += s.bytes;
+    s.bytes = n * (ov ? 24 : 16); g_undoBytes += s.bytes;
     clearRedo(); g_undo.push_back(std::move(s)); undoTrim();
     g_doc.modified = true;
 }
@@ -505,14 +556,16 @@ static void applyPixels(UndoStep& s, bool after) {
     if (s.r.empty()) return;
     Layer& L = *s.layer; const IRect& r = s.r;
     if (r.x1 > g_doc.w || r.y1 > g_doc.h || L.col.size() != (size_t)g_doc.w * g_doc.h) return;
-    auto& C = after ? s.ac : s.bc; auto& F = after ? s.af : s.bf;
+    auto& C = after ? s.ac : s.bc; auto& F = after ? s.af : s.bf; auto& O = after ? s.ao : s.bo;
+    if (!O.empty() && L.ov.size() != L.col.size()) { L.ov.assign(L.col.size(), 0); L.gpuDirty = mkRect(0, 0, g_doc.w, g_doc.h); }
     // only the pixels this step really changed are written back: the rest of its box may since have been painted
     // by something that finished in between (two planes' contrails, a stroke made while a plane was flying...)
     for (int y = r.y0; y < r.y1; y++) {
         size_t o = (size_t)y * g_doc.w + r.x0, k = (size_t)(y - r.y0) * r.w();
         for (int x = 0; x < r.w(); x++) if (s.bc[k + x] != s.ac[k + x] || s.bf[k + x] != s.af[k + x]) { L.col[o + x] = C[k + x]; L.fx[o + x] = F[k + x]; }
+        if (!O.empty()) for (int x = 0; x < r.w(); x++) if (s.bo[k + x] != s.ao[k + x]) L.ov[o + x] = O[k + x];
     }
-    layerTouch(L, r);
+    layerTouch(L, r, false);
     for (size_t i = 0; i < g_doc.layers.size(); i++) if (g_doc.layers[i] == s.layer) g_doc.active = (int)i;
 }
 static bool doUndo() {
@@ -571,8 +624,13 @@ static void docMergeDown() {
     const Layer& T = *g_doc.layers[a]; LayerP M = copyLayer(*g_doc.layers[a - 1]);
     // goochie: a hidden top layer is merged too (it used to be dropped, losing its paint); the merged layer is
     // visible if either of the two was
+    if (!T.ov.empty() && M->ov.empty()) M->ov.assign(M->col.size(), 0);
     for (size_t i = 0; i < M->col.size(); i++) {
         u32 c = T.col[i]; int sa = (int)lroundf(CA(c) * T.opacity); if (!sa) continue;
+        if (!M->ov.empty()) {   // what's in front of the balloons stays there
+            u32& mo = M->ov[i]; const u32 to = T.ov.empty() ? 0 : T.ov[i];
+            if (to) mo = ovCov(mo) == 63 && ovCov(to) < 63 ? (mo & ~2047u) | ovGen(to) : to; else if (sa >= 128) mo = 0;
+        }
         int da = CA(M->col[i]);
         if (T.fx[i] & 255) { if (sa * 2 >= da * (255 - sa) / 255) M->fx[i] = T.fx[i]; }
         else if (sa >= 128) M->fx[i] = 0;
@@ -590,6 +648,7 @@ static void docTransform(const std::string& what, int nw, int nh, const std::fun
     for (auto& lp : g_doc.layers) {
         LayerP n = std::make_shared<Layer>(); n->name = lp->name; n->visible = lp->visible; n->opacity = lp->opacity;
         n->col.assign((size_t)nw * nh, 0); n->fx.assign((size_t)nw * nh, 0);
+        if (!lp->ov.empty()) n->ov.assign((size_t)nw * nh, 0);
         f(*lp, *n); n->gpuDirty = mkRect(0, 0, nw, nh); lp = n;
     }
     g_doc.w = nw; g_doc.h = nh;
@@ -600,7 +659,7 @@ static void docFlip(bool horiz) {
     docTransform(horiz ? "Flip horizontal" : "Flip vertical", W, H, [&](const Layer& s, Layer& d) {
         parRows(0, H, W, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < W; x++) {
             size_t si = horiz ? (size_t)y * W + (W - 1 - x) : (size_t)(H - 1 - y) * W + x;
-            d.col[(size_t)y * W + x] = s.col[si]; d.fx[(size_t)y * W + x] = s.fx[si];
+            d.col[(size_t)y * W + x] = s.col[si]; d.fx[(size_t)y * W + x] = s.fx[si]; if (!s.ov.empty()) d.ov[(size_t)y * W + x] = s.ov[si];
         } });
     }, [&](Balloon& b) {
         if (!horiz) { b.y = H - b.y; return; }
@@ -616,7 +675,7 @@ static void docRotate(bool right) {
         // by rows of the new picture, in small blocks of columns, so memory is read in order
         parRows(0, W, H, [&](int na, int nb) { for (int x0 = 0; x0 < H; x0 += 64) for (int ny = na; ny < nb; ny++) for (int nx = x0; nx < tmin(H, x0 + 64); nx++) {
             int y = right ? H - 1 - nx : nx, x = right ? ny : W - 1 - ny;
-            d.col[(size_t)ny * H + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * H + nx] = s.fx[(size_t)y * W + x];
+            d.col[(size_t)ny * H + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * H + nx] = s.fx[(size_t)y * W + x]; if (!s.ov.empty()) d.ov[(size_t)ny * H + nx] = s.ov[(size_t)y * W + x];
         } });
     }, [&](Balloon& b) { float x = b.x, y = b.y; b.x = right ? H - y : y; b.y = right ? x : W - x; });
 }
@@ -630,7 +689,7 @@ static void docResizeCanvas(int nw, int nh, u32 bg, int ox = 0, int oy = 0) {
     docTransform("Canvas size", nw, nh, [&](const Layer& s, Layer& d) {
         if (first) { std::fill(d.col.begin(), d.col.end(), bg); first = false; }
         for (int y = tmax(0, -oy); y < H; y++) { int ny = y + oy; if (ny >= nh) break; if (ny < 0) continue;
-            for (int x = tmax(0, -ox); x < W; x++) { int nx = x + ox; if (nx >= nw) break; if (nx < 0) continue; d.col[(size_t)ny * nw + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * nw + nx] = s.fx[(size_t)y * W + x]; } }
+            for (int x = tmax(0, -ox); x < W; x++) { int nx = x + ox; if (nx >= nw) break; if (nx < 0) continue; d.col[(size_t)ny * nw + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * nw + nx] = s.fx[(size_t)y * W + x]; if (!s.ov.empty()) d.ov[(size_t)ny * nw + nx] = s.ov[(size_t)y * W + x]; } }
     });
     if (moved && !g_undo.empty()) { g_undo.back().before.balls = keep.balls; g_undo.back().after.balls = g_doc.balls; g_undo.back().before.balloons = keep.balloons; g_undo.back().after.balloons = g_doc.balloons; }
 }
@@ -643,10 +702,11 @@ static void docScale(int nw, int nh) {
                 int r = 0, g = 0, b = 0, a = 0, n = 0;
                 for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { u32 c = s.col[(size_t)yy * W + xx]; int ca = CA(c); r += CR(c) * ca; g += CG(c) * ca; b += CB(c) * ca; a += ca; n++; }
                 d.col[(size_t)y * nw + x] = a ? RGBA(r / a, g / a, b / a, a / n) : 0;
-                d.fx[(size_t)y * nw + x] = s.fx[(size_t)((y0 + y1) / 2) * W + (x0 + x1) / 2];
+                const size_t mid = (size_t)((y0 + y1) / 2) * W + (x0 + x1) / 2;
+                d.fx[(size_t)y * nw + x] = s.fx[mid]; if (!s.ov.empty()) d.ov[(size_t)y * nw + x] = s.ov[mid];
             } else {                      // growing: nearest neighbour keeps pixel art crisp
                 size_t si = (size_t)(y * H / nh) * W + x * W / nw;
-                d.col[(size_t)y * nw + x] = s.col[si]; d.fx[(size_t)y * nw + x] = s.fx[si];
+                d.col[(size_t)y * nw + x] = s.col[si]; d.fx[(size_t)y * nw + x] = s.fx[si]; if (!s.ov.empty()) d.ov[(size_t)y * nw + x] = s.ov[si];
             }
         } });
     },[&](Balloon& b) { float kx = (float)nw / W, ky = (float)nh / H; b.x *= kx; b.y *= ky; b.r = tmax(2.f, b.r * sqrtf(kx * ky)); });

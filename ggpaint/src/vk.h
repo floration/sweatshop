@@ -47,7 +47,7 @@ struct Vk {
     std::vector<VkImage> imgs; std::vector<VkImageView> views; std::vector<VkFramebuffer> fbs; std::vector<VkSemaphore> done;
     VkRenderPass rp = 0; VkPipelineLayout pl = 0; VkPipeline pipe = 0; VkDescriptorSetLayout dsl = 0; VkDescriptorPool dp = 0; VkDescriptorSet ds = 0;
     VkSampler samp = 0;
-    GpuImg ui, col, fx;
+    GpuImg ui, col, fx, fr;   // fr: Layer::ov, what's in front of the balloons (a single pixel until a layer has any)
     GpuBuf uiStg, layStg, ubo, shot, bal, skin;   // bal: the balloons and their tiles; skin: the paint splattered on them
     size_t maxSsbo = (size_t)128 << 20;
     VkCommandPool cp = 0; VkCommandBuffer cb = 0; VkSemaphore acq = 0; VkFence fence = 0;
@@ -205,16 +205,17 @@ static bool vkInit() {
     smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; smi.maxLod = 0;
     vkCreateSampler(V.dev, &smi, 0, &V.samp);
 
-    VkDescriptorSetLayoutBinding lb[6] = {
+    VkDescriptorSetLayoutBinding lb[7] = {
         { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
         { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
         { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
         { 3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
         { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
-        { 5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
-    VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dli.bindingCount = 6; dli.pBindings = lb;
+        { 5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
+        { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
+    VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dli.bindingCount = 7; dli.pBindings = lb;
     vkCreateDescriptorSetLayout(V.dev, &dli, 0, &V.dsl);
-    VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 } };
+    VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 } };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = 1; dpi.poolSizeCount = 3; dpi.pPoolSizes = ps;
     vkCreateDescriptorPool(V.dev, &dpi, 0, &V.dp);
     VkDescriptorSetAllocateInfo dai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; dai.descriptorPool = V.dp; dai.descriptorSetCount = 1; dai.pSetLayouts = &V.dsl;
@@ -301,7 +302,7 @@ static bool vkBalloons(const Doc& d, float t) {
     u32 g[4] = { (u32)T.ts, (u32)T.tx, (u32)T.ty, (u32)n }; memcpy(V.bal.map, g, 16);
     BalloonGpu* o = (BalloonGpu*)((u8*)V.bal.map + 16); size_t sk = 0;
     for (int i = 0; i < n; i++) {
-        const Balloon& b = d.balloons[i]; BalloonGpu k = { T.cx[i], T.cy[i], b.r, b.phase, b.col, b.col2, b.paint, b.seed, 0, 0, 0, 0.f };
+        const Balloon& b = d.balloons[i]; BalloonGpu k = { T.cx[i], T.cy[i], b.r, b.phase, b.col, b.col2, b.paint, (b.seed & 255) | b.born << 8, 0, 0, 0, 0.f };
         if (b.skin) { k.skin = g_skinAt[sk++]; k.hw = (u32)b.skin->hw; k.hh = (u32)b.skin->hh; k.skinR = b.skin->r; }
         o[i] = k;
     }
@@ -320,23 +321,31 @@ static bool vkEnsure(int uiw, int uih, const Doc& d) {
         vkDeviceWaitIdle(V.dev);
         int cap = 4; while (cap < need) cap *= 2;
         cap = tmin(cap, (int)V.maxLayers);
-        gimgFree(V.col); gimgFree(V.fx); gbufFree(V.layStg);
+        gimgFree(V.col); gimgFree(V.fx); gimgFree(V.fr); gbufFree(V.layStg);
         if (!gimgCreate(V.col, d.w, d.h, cap) || !gimgCreate(V.fx, d.w, d.h, cap)) return vkFail("out of video memory (layers)");
-        size_t stg = tmax((size_t)d.w * d.h * 8, (size_t)4 << 20);
+        size_t stg = tmax((size_t)d.w * d.h * 12, (size_t)4 << 20);
         if (!gbufCreate(V.layStg, stg, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) return vkFail("out of memory (staging)");
         for (auto& l : d.layers) { l->gpuDirty = mkRect(0, 0, d.w, d.h); }
         for (size_t i = 0; i < d.layers.size(); i++) d.layers[i]->gpuSlot = -1;
     }
+    bool front = false; for (auto& l : d.layers) if (!l->ov.empty()) front = true;
+    if (!V.fr.img || (front && (V.fr.w != d.w || V.fr.h != d.h || V.fr.layers != V.col.layers))) {
+        vkDeviceWaitIdle(V.dev); gimgFree(V.fr);
+        if (!gimgCreate(V.fr, front ? d.w : 1, front ? d.h : 1, front ? V.col.layers : 1)) return vkFail("out of video memory (layers)");
+        if (front) for (auto& l : d.layers) if (!l->ov.empty()) l->gpuDirty = mkRect(0, 0, d.w, d.h);
+    }
     if (V.descDirty) {
+        VkDescriptorImageInfo fi = { V.samp, V.fr.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
         VkDescriptorImageInfo ii[3] = { { V.samp, V.ui.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { V.samp, V.col.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { V.samp, V.fx.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
         VkDescriptorBufferInfo bi = { V.ubo.buf, 0, sizeof(UBOData) };
         VkDescriptorBufferInfo sb[2] = { { V.bal.buf, 0, tmin(V.bal.size, V.maxSsbo) }, { V.skin.buf, 0, tmin(V.skin.size, V.maxSsbo) } };
-        VkWriteDescriptorSet w[6] = {};
-        for (int i = 0; i < 6; i++) { w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[i].dstSet = V.ds; w[i].dstBinding = (uint32_t)i; w[i].descriptorCount = 1; }
+        VkWriteDescriptorSet w[7] = {};
+        for (int i = 0; i < 7; i++) { w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[i].dstSet = V.ds; w[i].dstBinding = (uint32_t)i; w[i].descriptorCount = 1; }
         for (int i = 0; i < 3; i++) { w[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[i].pImageInfo = &ii[i]; }
         w[3].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; w[3].pBufferInfo = &bi;
         for (int i = 0; i < 2; i++) { w[4 + i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[4 + i].pBufferInfo = &sb[i]; }
-        vkUpdateDescriptorSets(V.dev, 6, w, 0, 0);
+        w[6].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[6].pImageInfo = &fi;
+        vkUpdateDescriptorSets(V.dev, 7, w, 0, 0);
         V.descDirty = false;
     }
     return true;
@@ -384,7 +393,7 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
                VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     V.ui.init = true;
     // layers: a layer whose slot changed (reordered / added) is uploaded whole
-    std::vector<VkBufferImageCopy> cc, cf; size_t used = 0, cap = V.layStg.size;
+    std::vector<VkBufferImageCopy> cc, cf, co; size_t used = 0, cap = V.layStg.size;
     for (size_t i = 0; i < d.layers.size(); i++) {
         Layer& L = *d.layers[i];
         if (L.gpuSlot != (int)i) { L.gpuDirty = mkRect(0, 0, d.w, d.h); L.gpuSlot = (int)i; }
@@ -392,7 +401,8 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
         IRect R = L.gpuDirty.clipped(d.w, d.h);
         if (R.empty()) { L.gpuDirty = IRect(); continue; }
         // upload as many whole rows as fit this frame; the rest stays dirty for the next frame
-        size_t rowB = (size_t)R.w() * 4; size_t room = cap - used; int rows = (int)tmin((size_t)R.h(), room / (rowB * 2));
+        const bool ov = !L.ov.empty(); const size_t planes = ov ? 3 : 2;
+        size_t rowB = (size_t)R.w() * 4; size_t room = used < cap ? cap - used : 0; int rows = (int)tmin((size_t)R.h(), room / (rowB * planes));
         if (rows <= 0) break;
         IRect part = R; part.y1 = R.y0 + rows;
         u8* base = (u8*)V.layStg.map + used;
@@ -402,12 +412,14 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
             if (!grass) { const u32* fr = &L.fx[(size_t)y * d.w + part.x0]; for (int k = 0; k < part.w(); k++) if (isGrassSrc(fr[k])) { grass = true; break; } }
             memcpy(base + (size_t)(y - part.y0) * rowB, &L.col[(size_t)y * d.w + part.x0], rowB);
             memcpy(base + rowB * rows + (size_t)(y - part.y0) * rowB, &L.fx[(size_t)y * d.w + part.x0], rowB);
+            if (ov) memcpy(base + rowB * rows * 2 + (size_t)(y - part.y0) * rowB, &L.ov[(size_t)y * d.w + part.x0], rowB);
         } });
         L.grass = grass;
         VkBufferImageCopy c = {}; c.bufferOffset = used; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)i, 1 };
         c.imageOffset = { part.x0, part.y0, 0 }; c.imageExtent = { (uint32_t)part.w(), (uint32_t)rows, 1 };
         cc.push_back(c); c.bufferOffset = used + rowB * rows; cf.push_back(c);
-        used += rowB * rows * 2; used = (used + 15) & ~(size_t)15;
+        if (ov) { c.bufferOffset = used + rowB * rows * 2; co.push_back(c); }
+        used += rowB * rows * planes; used = (used + 15) & ~(size_t)15;
         if (rows == R.h()) L.gpuDirty = IRect(); else { L.gpuDirty = R; L.gpuDirty.y0 = part.y1; }
     }
     if (!cc.empty() || !V.col.init) {
@@ -421,6 +433,12 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
         imgBarrier(cb, V.col.img, V.col.layers, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
         imgBarrier(cb, V.fx.img, V.fx.layers, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
         V.col.init = V.fx.init = true;
+    }
+    if (!co.empty() || !V.fr.init) {
+        imgBarrier(cb, V.fr.img, V.fr.layers, V.fr.init ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        if (!co.empty()) vkCmdCopyBufferToImage(cb, V.layStg.buf, V.fr.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)co.size(), co.data());
+        imgBarrier(cb, V.fr.img, V.fr.layers, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        V.fr.init = true;
     }
 
     VkRenderPassBeginInfo rbi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; rbi.renderPass = V.rp; rbi.framebuffer = V.fbs[idx]; rbi.renderArea.extent = V.ext;
