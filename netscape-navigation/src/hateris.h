@@ -1,7 +1,6 @@
 // hateris.h - Hateris. The game with the falling pieces, except that somebody who hates you made the pieces.
 // Each one is rolled at random in a field of 4 x 4 and must have a gap in it, or it is thrown away and rolled again.
 #pragma once
-#include "hatead.h"
 
 static const char* const DUMB_NAMES = "The Regret|Gary|Left Gary|Wet Corner|The Landlord|Two Chairs|Bad Tooth|Stairs (broken)|Cousin of L|Not a T|The Divorce|Half a Table|Tuesday|A Comb|Soup|The Fence|Dial-up|Ex-square|Gravel|Debbie|Some Holes|My Knee|The Parking Lot|Almost|Two Friends (fighting)|Cheese|The Committee|A Mistake|Hotel Balcony|S, but worse|Uncle|Loose Change|The Reason|Dental Plan|Yes and No|This Again";
 struct Dumb {
@@ -41,10 +40,22 @@ struct HatePit {   // the rules, without a window
     int holes() const { int n = 0; for (int x = 0; x < BW; x++) { bool roof = false; for (int y = 0; y < BH; y++) { roof |= cell[y][x] != 0; n += roof && !cell[y][x]; } } return n; }
 };
 
+// one block of a piece, n dots wide; color 7 is a dead one
+static void hateBlock(int x, int y, int n, int c) {
+    static const u32 K[8][3] = { { 0xFF9090, IR, IM }, { 0xFFFFC0, IY, IO }, { 0x90FF90, IG, IE }, { 0x9090FF, IB, IN9 }, { 0xE0FFFF, IC, IT }, { 0xFFB0FF, IP, IU }, { IW, IS, ID }, { IS, ID, 0x404040 } };
+    const int edge = n > 24 ? 4 : n > 16 ? 3 : 2;
+    fillB(x, y, n, n, IK); fillB(x, y, n - 1, n - 1, K[c][1]);
+    for (int i = 0; i < edge; i++) {
+        const int len = n - 1 - i * 2, far_ = n - 2 - i;
+        fillB(x + i, y + i, len, 1, K[c][0]); fillB(x + i, y + i, 1, len, K[c][0]); fillB(x + i, y + far_, len, 1, K[c][2]); fillB(x + far_, y + i, 1, len, K[c][2]);
+    }
+}
+#include "hatead.h"
+
 struct HaterisWin : Win {
     enum { READY, PLAY, FLASH, OVER };
     const int C = SH >= 600 ? 24 : 19;                       // the size of a cell
-    HatePit pit; int st = READY; bool paused = false, best = false, hard = false, turnHeld = false, sideHeld[2] = {}; float fall = 0, tst = 0, side[2] = {}; str note = "You liked the old recipe. We changed it. You are welcome.";
+    HatePit pit; int st = READY; bool paused = false, best = false, hard = false, turnHeld = false, sideHeld[2] = {}; float fall = 0, tst = 0, side[2] = {}; str note = "You liked the old pieces. We changed them. You are welcome.";
     const HateAd ad{ HatePit::BW * C, HatePit::BH * C };
     HaterisWin() { title = "Hateris"; icon = "hateris"; w = HatePit::BW * C + 174; h = HatePit::BH * C + 64; }
     ~HaterisWin() { memset(HELD, 0, sizeof HELD); }
@@ -80,10 +91,6 @@ struct HaterisWin : Win {
         while (st == PLAY && fall >= w8) { fall -= w8; if (!pit.move(0, 1)) land(); }
     }
     // ---- pictures
-    static void block(int x, int y, int n, int c) {
-        static const u32 K[8][3] = { { 0xFF9090, IR, IM }, { 0xFFFFC0, IY, IO }, { 0x90FF90, IG, IE }, { 0x9090FF, IB, IN9 }, { 0xE0FFFF, IC, IT }, { 0xFFB0FF, IP, IU }, { IW, IS, ID }, { IS, ID, 0x404040 } }; const int e = n > 16 ? 3 : 2;
-        fillB(x, y, n, n, IK); fillB(x, y, n - 1, n - 1, K[c][1]); for (int i = 0; i < e; i++) { fillB(x + i, y + i, n - 1 - i * 2, 1, K[c][0]); fillB(x + i, y + i, 1, n - 1 - i * 2, K[c][0]); fillB(x + i, y + n - 2 - i, n - 1 - i * 2, 1, K[c][2]); fillB(x + n - 2 - i, y + i, 1, n - 1 - i * 2, K[c][2]); }
-    }
     void field(int x, int y, const char* s, int v) const { ut(x, y + 4, s); const str t = num(v); bevel(x + 54, y, 78, 20, true, 0); ut(x + 126 - textW(UIB(), t), y + 5, t, IG, true); }
     void box(int X, int Y, const std::vector<str>& l) const { const int bw = std::min(HatePit::BW * C - 12, 176), bh = (int)l.size() * 16 + 18, x = X + (HatePit::BW * C - bw) / 2, y = Y + (HatePit::BH * C - bh) / 2; bevel(x, y, bw, bh, false); for (size_t i = 0; i < l.size(); i++) { const str s = fitText(i ? UI() : UIB(), l[i], bw - 10); ut(x + (bw - textW(i ? UI() : UIB(), s)) / 2, y + 11 + (int)i * 16, s, U_INK, !i); } }
     void run(Box c, bool act) override {
@@ -99,15 +106,15 @@ struct HaterisWin : Win {
         for (int y = 0; y < HatePit::BH; y++) for (int x = 0; x < HatePit::BW; x++) if (!pit.cell[y][x]) dot1(X + x * C + C / 2, Y + y * C + C / 2, 0x404040);
         { ClipTo k({ X, Y, W, H }); const bool blind = paused || !act;   // nobody plans in a pause
             const int gray = st == OVER ? HatePit::BH - (int)(tst * 30) : HatePit::BH;
-            for (int y = 0; y < HatePit::BH; y++) for (int x = 0; x < HatePit::BW; x++) { const int v = pit.cell[y][x]; if (!v) continue; const bool done = st == FLASH && std::find(pit.full.begin(), pit.full.end(), y) != pit.full.end(); if (done && fmodf(tst, .12f) < .06f) fillB(X + x * C, Y + y * C, C, C, 0xFFFFFF); else block(X + x * C, Y + y * C, C, y >= gray ? 7 : v - 1); }
+            for (int y = 0; y < HatePit::BH; y++) for (int x = 0; x < HatePit::BW; x++) { const int v = pit.cell[y][x]; if (!v) continue; const bool done = st == FLASH && std::find(pit.full.begin(), pit.full.end(), y) != pit.full.end(); if (done && fmodf(tst, .12f) < .06f) fillB(X + x * C, Y + y * C, C, C, 0xFFFFFF); else hateBlock(X + x * C, Y + y * C, C, y >= gray ? 7 : v - 1); }
             if (st == PLAY && !blind) { const int g = pit.landing(); for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.cur.on(x, y)) { const int a = X + (pit.px + x) * C, b = Y + (g + y) * C; for (int i = 0; i < C - 1; i += 2) { dot1(a + i, b, ID); dot1(a + i, b + C - 2, ID); dot1(a, b + i, ID); dot1(a + C - 2, b + i, ID); } } }
-            if (st == PLAY) for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.cur.on(x, y)) block(X + (pit.px + x) * C, Y + (pit.py + y) * C, C, pit.cur.c);
+            if (st == PLAY) for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.cur.on(x, y)) hateBlock(X + (pit.px + x) * C, Y + (pit.py + y) * C, C, pit.cur.c);
             if (st == READY) ad.draw(X, Y, g_now);
             else if (st == OVER && tst > .8f) box(X, Y, { "It is full", "", num(pit.score) + (best ? " points. A record!" : " points"), pit.lines ? num(pit.lines) + (pit.lines == 1 ? " row. One." : " rows, somehow") : str("0 rows. Normal."), "", "Enter: again" });
             else if (paused) box(X, Y, { "Paused", "", "They are still like that." }); else if (!act && st == PLAY) ditherB(X, Y, W, H, 0);
         }
         const int R = X + W + 14; ut(R, Y, "Next, sorry:", U_INK, true); const int k = 20; bevel(R, Y + 16, 132, 4 * k + 12, true, 0);
-        if (st != READY) { int a = 4, b = -1, d = 4, e = -1; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.next.on(x, y)) { a = std::min(a, x); b = std::max(b, x); d = std::min(d, y); e = std::max(e, y); } const int ox = R + (132 - (b - a + 1) * k) / 2 - a * k, oy = Y + 16 + (4 * k + 12 - (e - d + 1) * k) / 2 - d * k; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.next.on(x, y)) block(ox + x * k, oy + y * k, k, pit.next.c); ut(R, Y + 112, fitText(UI(), pit.next.name, 132)); }
+        if (st != READY) { int a = 4, b = -1, d = 4, e = -1; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.next.on(x, y)) { a = std::min(a, x); b = std::max(b, x); d = std::min(d, y); e = std::max(e, y); } const int ox = R + (132 - (b - a + 1) * k) / 2 - a * k, oy = Y + 16 + (4 * k + 12 - (e - d + 1) * k) / 2 - d * k; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (pit.next.on(x, y)) hateBlock(ox + x * k, oy + y * k, k, pit.next.c); ut(R, Y + 112, fitText(UI(), pit.next.name, 132)); }
         field(R, Y + 138, "Score", pit.score); field(R, Y + 162, "Rows", pit.lines); field(R, Y + 186, "Level", pit.level()); field(R, Y + 210, "Best", GS.hateTop);
         int y = Y + 246; for (auto& l : wrapText(UI(), note, 134)) { ut(R, y, l); y += 15; }
     }
