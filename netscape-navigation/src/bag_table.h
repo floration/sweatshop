@@ -8,17 +8,55 @@ static const float BALL_R = .5f, FACE_X = 9.3f;              // the middle of hi
 static float bMir(float x) { return 2 * FACE_X - x; }
 static const float WALL_L = .6f, WALL_R = 19.6f, WALL_W = .4f, ARCH_X = 10.1f, ARCH_Y = 11, ARCH_RX = 9.5f, ARCH_RY = 10.4f;
 static const float LANE_X = 17.6f, LANE_MID = 18.45f, PLUNGER_Y = 36.6f, PLUNGER_PULL = 1.75f;
-static const V2 EYE_AT = { 5.65f, 12.8f }, NOSE_AT = { FACE_X, 17.6f }, WING_AT = { 8.25f, 18.3f }, MOUTH_AT = { FACE_X, 24.0f };
+static const V2 EYE_AT = { 5.9f, 12.8f }, NOSE_AT = { FACE_X, 17.6f }, WING_AT = { 8.25f, 18.3f }, MOUTH_AT = { FACE_X, 24.0f };
 static const float EYE_R = 1.55f, NOSE_R = 1.25f, WING_R = .72f, MOUTH_RX = 1.5f, MOUTH_RY = .95f;
-static const V2 STACHE[] = { { 9.3f, 20.35f }, { 8.0f, 20.75f }, { 6.6f, 21.0f }, { 5.3f, 20.85f }, { 4.3f, 20.2f }, { 3.95f, 19.25f }, { 4.4f, 18.55f }, { 5.1f, 18.65f }, { 5.2f, 19.3f } };
+static const V2 STACHE[] = { { 9.3f, 20.35f }, { 8.1f, 20.75f }, { 7.0f, 21.0f }, { 6.05f, 20.85f }, { 5.3f, 20.2f }, { 5.05f, 19.3f }, { 5.4f, 18.6f }, { 6.0f, 18.7f }, { 6.1f, 19.3f } };
 static const int STACHES = 9;
 static const V2 SLING[3] = { { 4.15f, 28.4f }, { 4.15f, 31.5f }, { 6.45f, 33.2f } };
 static const V2 GUIDE[3] = { { 2.5f, 28.0f }, { 2.5f, 32.3f }, { 4.85f, 34.05f } };
-static const V2 JAW[3] = { { 1.0f, 21.5f }, { 2.35f, 23.5f }, { 1.0f, 25.5f } };
 static const V2 FLIP_AT = { 5.2f, 34.6f }; static const float FLIP_L = 3.25f, FLIP_R0 = .5f, FLIP_R1 = .3f, FLIP_REST = .49f, FLIP_UP = -.50f; static const int FLIPS = 9;   // angles below and above the horizontal, and pictures between
 static const float LANES_Y0 = 4.5f, LANES_Y1 = 6.3f; static const float LANE_POST[4] = { 6.22f, 8.27f, 10.33f, 12.38f };
 static const V2 BADGE_AT = { 4.75f, 3.0f }; static const float BADGE_R = .5f;   // a pin on the beret: it stops the ball on its way around the arch, so it drops into O U I
-static const float CHEESE_Y[3] = { 14.6f, 16.5f, 18.4f }; static const float TABAC_Y = 16.8f;
+static const float CHEESE_Y[3] = { 21.4f, 23.2f, 25.0f }; static const float TABAC_Y = 23.2f;
+
+// ---- what is higher than the table: the beret is a deck, a ramp at each temple goes up, and two wireforms bring the ball back down.
+// Heights are those of the floor below the ball
+static const float DECK_Z = 1.2f, RAMPL_X = 4.2f, RAMPL_Y = 13.6f, RAMPR_X = 14.65f, RAMPR_Y = 14.4f, RAMPR_TOP = 11.2f, RAMPR_Z = 2.4f, LANE_TOP = 9.4f;
+static float bRim(float x) { return 9.75f + .012f * (x - FACE_X) * (x - FACE_X); }                 // the edge of the beret
+static float bBack(float x) { return 10.6f - (x - 14.7f) * .379f; }                               // the rail behind the right ramp
+static float bRampL(float y) { return DECK_Z * sat((RAMPL_Y - y) / (RAMPL_Y - 10)); }
+static float bRampR(float y) { return RAMPR_Z * sat((RAMPR_Y - y) / (RAMPR_Y - RAMPR_TOP)); }
+static float bLaneZ(float y) { return DECK_Z * sat((14 - y) / 4.5f); }
+static float bHeight(float x, float y) {
+    if (x > LANE_X) return bLaneZ(y);
+    if (x > RAMPR_X) return y < bBack(x) ? DECK_Z : bRampR(y);
+    if (y < bRim(x)) return DECK_Z;
+    return x < RAMPL_X ? bRampL(y) : 0;
+}
+// A wireform: a smooth line through a few points, cut into short pieces
+struct BagWire {
+    std::vector<V3> p; std::vector<float> at; float all = 0;
+    BagWire(std::initializer_list<V3> l) {
+        const std::vector<V3> k(l); const int n = (int)k.size();
+        for (int i = 0; i + 1 < n; i++) for (int j = 0; j < 12 + (i + 2 == n); j++) {
+            const V3 a = k[std::max(0, i - 1)], b = k[i], c = k[i + 1], d = k[std::min(n - 1, i + 2)]; const float t = j / 12.f;
+            p.push_back((b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * (t * t) + (b * 3 - a - c * 3 + d) * (t * t * t)) * .5f);
+        }
+        for (size_t i = 0; i < p.size(); i++) { if (i) all += len(p[i] - p[i - 1]); at.push_back(all); }
+    }
+    V3 on(float s, V3& dir) const {
+        size_t i = 1; while (i + 1 < p.size() && at[i] < s) i++;
+        dir = norm(p[i] - p[i - 1]); return p[i - 1] + (p[i] - p[i - 1]) * sat((s - at[i - 1]) / (at[i] - at[i - 1]));
+    }
+};
+enum { W_BROW, W_EAR, WIRES };                               // over the forehead, and out of the ear
+static const BagWire& bWire(int i) {
+    static const BagWire W[WIRES] = {
+        { { 16.2f, 11.3f, 2.4f }, { 15.4f, 10.75f, 2.4f }, { 13.0f, 10.8f, 2.38f }, { 9.3f, 10.7f, 2.34f }, { 5.0f, 10.8f, 2.28f }, { 2.2f, 11.6f, 2.2f }, { .45f, 14.2f, 2.1f }, { .1f, 18.5f, 1.9f }, { .2f, 23.4f, 1.65f }, { 1.6f, 26.9f, 1.2f }, { 3.33f, 28.8f, .5f } },
+        { { 20.5f, 15.6f, 2.0f }, { 20.0f, 18.5f, 1.95f }, { 19.3f, 21.5f, 1.85f }, { 18.4f, 24.4f, 1.65f }, { 16.6f, 27.1f, 1.15f }, { bMir(3.33f), 28.8f, .5f } } };
+    return W[i];
+}
+
 static const V3 CIG_A = { 10.9f, 24.05f, 1.2f }, CIG_B = { 16.7f, 21.3f, 2.6f }; static const int CIGS = 6;   // the last picture is only the filter
 static float cigLeft(int n) { return .30f + .70f * (1 - n / (float)(CIGS - 1)); }
 static V3 cigTip(int n) { return CIG_A + (CIG_B - CIG_A) * (cigLeft(n) + .05f); }
@@ -28,7 +66,7 @@ enum { G_EYEL, G_EYER, G_NOSE, G_CHEESE, G_CIG, G_MOUTH, G_TABAC, G_SLINGL, G_SL
 static const int BAG_STATES[G_ALL] = { 2, 2, 2, 8, CIGS, 2, 2, 2, 2, 2, FLIPS, FLIPS, 6 };
 
 // ---- the lamps under the paint
-enum { L_O, L_U, L_I, L_CHEESE, L_ARROW = L_CHEESE + 3, L_TABAC = L_ARROW + 3, L_RANK, L_MULT = L_RANK + 9, L_OUTL = L_MULT + 3, L_INL, L_INR, L_OUTR, L_AGAIN, LAMPS };
+enum { L_O, L_U, L_I, L_CHEESE, L_ARROW = L_CHEESE + 3, L_TABAC = L_ARROW + 3, L_RANK, L_MULT = L_RANK + 9, L_OUTL = L_MULT + 3, L_INL, L_INR, L_OUTR, L_AGAIN, L_RAMPL, L_RAMPR, LAMPS };
 struct BLamp { float x, y, r; u32 c; char s; };
 static const BLamp* bLamps() {
     static BLamp L[LAMPS]; static const bool ok = [] {
@@ -43,6 +81,7 @@ static const BLamp* bLamps() {
         L[L_OUTL] = { 1.68f, 30.0f, .45f, 0xFF5030, 0 }; L[L_INL] = { 3.33f, 30.0f, .40f, 0x60E060, 0 };
         L[L_INR] = { bMir(3.33f), 30.0f, .40f, 0x60E060, 0 }; L[L_OUTR] = { bMir(1.68f), 30.0f, .45f, 0xFF5030, 0 };
         L[L_AGAIN] = { FACE_X, 35.65f, .60f, 0xFFD838, '+' };
+        L[L_RAMPL] = { 2.75f, 15.4f, .60f, 0xFFD838, '^' }; L[L_RAMPR] = { 15.95f, 16.0f, .60f, 0x50C8FF, '^' };
         return true;
     }();
     (void)ok; return L;
@@ -91,12 +130,16 @@ static C4 bScarf(float x, float y, float along) {
     return mixc(hex(0x9C0E1C), hex(0xF03038), .15f + .8f * f);
 }
 static BPaint bagPaint(float x, float y) {
-    C4 c; const float dx = x - FACE_X, rim = 9.75f + .012f * dx * dx, jaw = 28.0f - .047f * dx * dx, collar = 29.3f - .035f * dx * dx;
+    C4 c; const float dx = x - FACE_X, rim = bRim(x), jaw = 28.0f - .047f * dx * dx, collar = 29.3f - .035f * dx * dx;
     if (x > LANE_X) {                                        // the lane is a bottle
         const float u = (x - LANE_MID) / .85f; c = mixc(hex(0x0E3A20), hex(0x2F8A4C), sat(1 - fabsf(u + .15f))); if (y > 10) c = mixc(c, hex(0xC8F0C8), .55f * bInk(u + .55f, .10f));
         if (y > 24 && y < 31) { c = mixc(hex(0xF0E6C8), hex(0xD0C098), sat(fabsf(u))); for (float ly : { 24.4f, 30.6f }) c = mixc(c, hex(0x8A1C28), bInk(y - ly, .10f)); if (y > 25.4f && y < 27.2f && fabsf(u) < .6f) c = hex(0x8A1C28); if (y > 28 && fractf(y * 1.6f) < .35f && fabsf(u) < .55f) c = hex(0x6A5A48); }
         if (y < 10) c = mixc(hex(0x15151E), hex(0x2C2C40), bNoise(x * 6, y * 6, 7));
-    } else if (y < rim) {                                    // wool, with folds that run to the little stalk in the middle
+    } else if (x > RAMPR_X && y > bBack(x) && y < RAMPR_Y) { // the right ramp: a brass plate with arrows
+        const float v = fractf((y - fabsf(x - 16.25f) * .8f) / 1.25f); c = mixc(hex(0xB98A34), hex(0xE8C46C), .3f + .5f * bNoise(x * 14, y * .8f, 55)); if (v < .42f) c = hex(0xB01824);
+    } else if (x < RAMPL_X && y >= rim && y < RAMPL_Y) {     // the left one: the leather band of the beret, let down
+        const float v = fractf((y - fabsf(x - 2.5f) * .8f) / 1.25f); c = mixc(hex(0x3A2418), hex(0x7A5030), bNoise(x * 7, y * 7, 57)); if (v < .34f) c = hex(0xF0C040);
+    } else if (y < rim) {                                   // wool, with folds that run to the little stalk in the middle
         const float a = atan2f(y + 1.5f, x - 9), f = .5f + .5f * sinf(a * 26 + 3 * bNoise(x * .5f, y * .5f, 45)), w = bNoise(x * 12, y * 12, 47);
         c = mixc(hex(0x12121C), hex(0x34364E), .15f + .45f * f * f + .28f * w);
         if (y > rim - .85f) c = mixc(hex(0x3A2418), hex(0x7A5030), sat((y - rim + .85f) * 1.2f) * (.6f + .4f * w));
@@ -129,7 +172,14 @@ static float bagGround(V3 p) {
     const float arch = (hypotf((p.x - ARCH_X) / ARCH_RX, (p.y - ARCH_Y) / ARCH_RY) - 1) * ARCH_RX;
     float edge = std::max(std::max(WALL_L - p.x, p.x - WALL_R), p.y - 40.2f); if (p.y < ARCH_Y) edge = arch;
     const float pit = pEl(p, { MOUTH_AT.x, MOUTH_AT.y, 0 }, { MOUTH_RX, MOUTH_RY, 1.5f });
-    return std::max(std::max(std::max(p.z, -1.6f - p.z), edge), -pit);
+    float d = std::max(p.z, -pit);
+    if (p.y < 15.5f) {                                       // the deck and what leads up to it; the slopes are a little steeper than their distance
+        d = std::min(d, std::max(p.z - DECK_Z, p.x < RAMPR_X ? p.y - bRim(p.x) : std::max(p.y - bBack(p.x), p.x - LANE_X)));
+        d = std::min(d, std::max((p.z - bRampL(p.y)) * .94f, std::max(p.x - RAMPL_X, p.y - RAMPL_Y)));
+        d = std::min(d, std::max((p.z - bRampR(p.y)) * .78f, std::max(std::max(RAMPR_X - p.x, p.x - LANE_X), std::max(p.y - RAMPR_Y, bBack(p.x) - p.y))));
+        d = std::min(d, std::max((p.z - bLaneZ(p.y)) * .95f, LANE_X - p.x));
+    }
+    return std::max(std::max(d, -1.6f - p.z), edge);
 }
 struct BBuild {
     std::vector<BPrim>& v; int grp = -1; u32 when = ~0u; int melt = 0;
@@ -154,7 +204,23 @@ static BScene bagScene() {
     BScene S; S.ground = bagGround; S.paint = bagPaint; BBuild B = { S.v };
     // the rail around the table
     B.wall({ WALL_L, 40 }, { WALL_L, ARCH_Y }, 0, 1.15f, WALL_W, BM_RAIL, .3f); B.wall({ WALL_R, 40 }, { WALL_R, ARCH_Y }, 0, 1.15f, WALL_W, BM_RAIL, .3f);
-    const int N = 30; for (int i = 0; i < N; i++) B.wall(archAt(i / (float)N), archAt((i + 1) / (float)N), 0, 1.15f, WALL_W, BM_RAIL, .3f);
+    const int N = 30; for (int i = 0; i < N; i++) B.wall(archAt(i / (float)N), archAt((i + 1) / (float)N), 0, 2.1f, WALL_W, BM_RAIL, .3f);
+    for (float x : { WALL_L, WALL_R }) B.caps({ x, 14.6f, .7f }, { x, ARCH_Y, 1.75f }, WALL_W, WALL_W, BM_FELT);
+    // the ramps and their rails, the edge behind the right one, and a piping along the beret
+    B.caps({ RAMPL_X, RAMPL_Y, .25f }, { RAMPL_X, 10.1f, DECK_Z + .3f }, .16f, .16f, BM_GOLD); B.caps({ RAMPR_X, RAMPR_Y, .25f }, { RAMPR_X, RAMPR_TOP, RAMPR_Z + .3f }, .16f, .16f, BM_GOLD);
+    B.caps({ RAMPR_X, RAMPR_TOP, RAMPR_Z + .3f }, { RAMPR_X, 10.7f, RAMPR_Z + .3f }, .16f, .16f, BM_GOLD); B.wall({ RAMPR_X, 10.5f }, { LANE_X, 9.5f }, DECK_Z, RAMPR_Z + .1f, .15f, BM_STEEL);
+    for (int i = 0; i < 8; i++) { auto at = [](int k) { const float x = mixf(RAMPL_X, RAMPR_X, k / 8.f); return V3{ x, bRim(x), DECK_Z - .04f }; }; B.caps(at(i), at(i + 1), .10f, .10f, BM_LIP); }
+    // the wireforms: four rails, and a hoop now and then. The ball lies in them
+    for (int w = 0; w < WIRES; w++) {
+        const BagWire& W = bWire(w); const int n = (int)W.p.size(); std::vector<V3> side(n);
+        for (int i = 0; i < n; i++) { const V3 d = W.p[std::min(n - 1, i + 1)] - W.p[std::max(0, i - 1)]; side[i] = norm(V3{ -d.y, d.x, 0 }); }
+        auto rail = [&](int i, float a) { return W.p[i] + V3{ 0, 0, BALL_R } + side[i] * (.60f * sinf(a)) + V3{ 0, 0, -.60f * cosf(a) }; };   // a: around the ball, 0 is below it
+        for (float a : { -1.65f, -.55f, .55f, 1.65f }) for (int i = 0; i + 2 < n; i += 2) B.caps(rail(i, a), rail(i + 2, a), .075f, .075f, BM_STEEL);
+        for (int i = 4; i < n; i += 9) for (int k = 0; k < 6; k++) B.caps(rail(i, -1.65f + k * .55f), rail(i, -1.10f + k * .55f), .085f, .085f, BM_GOLD);
+    }
+    for (float y : { 16.0f, 21.0f }) B.caps({ WALL_L - .3f, y, .9f }, { WALL_L - .1f, y, 1.75f }, .13f, .13f, BM_STEEL);   // and what holds them
+    B.caps({ WALL_R, 18.6f, 1.0f }, { 19.95f, 18.6f, 1.8f }, .13f, .13f, BM_STEEL); B.caps({ LANE_X, 25.4f, .7f }, { 17.75f, 25.4f, 1.4f }, .13f, .13f, BM_STEEL);
+    B.ell({ 20.6f, 15.1f, 1.45f }, { .62f, .62f, .55f }, BM_DARK); B.cyl({ 20.55f, 15.45f }, 1.2f, 1.75f, .72f, BM_GOLD, .1f);   // his ear goes all the way through
     // the beret hangs over the edge, further on the left
     B.melt = 1;
     for (int i = -1; i < 17; i++) {
@@ -171,10 +237,10 @@ static BScene bagScene() {
         B.caps({ x0 + e * .1f, 30.2f, -.6f }, { x0 + e * 1.9f, 34.0f, -.7f }, 1.0f, 1.5f, BM_SHIRT); B.caps({ x0 + e * 1.9f, 34.0f, -.7f }, { x0 + e * 1.7f, 43, -.7f }, 1.5f, 1.3f, BM_SHIRT);
     }
     // the bottle and the plunger, which is its cork
-    B.wall({ LANE_X, 10.9f }, { LANE_X, 40 }, 0, .85f, .15f, BM_GLASS); B.cyl({ LANE_X, 10.9f }, 0, 1.1f, .24f, BM_GOLD);
+    B.wall({ LANE_X, 14 }, { LANE_X, 40 }, 0, .85f, .15f, BM_GLASS); B.wall({ LANE_X, LANE_TOP }, { LANE_X, 14 }, 0, DECK_Z + .7f, .15f, BM_GLASS); B.cyl({ LANE_X, LANE_TOP }, 0, DECK_Z + .95f, .24f, BM_GOLD);
     for (int k = 0; k < 6; k++) { const float y = PLUNGER_Y + PLUNGER_PULL * k / 5; B.part(G_PLUNGER, 1u << k); B.caps({ LANE_MID, y + .52f, .5f }, { LANE_MID, y + 1.5f, .5f }, .52f, .58f, BM_CORK); B.caps({ LANE_MID, y + 1.9f, .5f }, { LANE_MID, 40.6f, .5f }, .14f, .14f, BM_STEEL); } B.part();
-    for (float x : LANE_POST) B.wall({ x, LANES_Y0 }, { x, LANES_Y1 }, 0, .8f, .18f, BM_GOLD, .16f);
-    B.cyl(BADGE_AT, 0, .85f, BADGE_R, BM_GOLD, .14f); B.ell({ BADGE_AT.x, BADGE_AT.y, .85f }, { .30f, .30f, .22f }, BM_TABAC);
+    for (float x : LANE_POST) B.wall({ x, LANES_Y0 }, { x, LANES_Y1 }, DECK_Z, DECK_Z + .8f, .18f, BM_GOLD, .16f);
+    B.cyl(BADGE_AT, DECK_Z, DECK_Z + .85f, BADGE_R, BM_GOLD, .14f); B.ell({ BADGE_AT.x, BADGE_AT.y, DECK_Z + .85f }, { .30f, .30f, .22f }, BM_TABAC);
     bagEye(B, G_EYEL, EYE_AT.x); bagEye(B, G_EYER, bMir(EYE_AT.x));
     // a nose with a history
     B.melt = 2;
@@ -209,7 +275,7 @@ static BScene bagScene() {
     B.part();
     for (int e = 0; e < 2; e++) {
         auto X = [&](V2 q) { return V2{ e ? bMir(q.x) : q.x, q.y }; };
-        for (int i = 0; i < 2; i++) B.wall(X(GUIDE[i]), X(GUIDE[i + 1]), 0, .75f, .15f, BM_STEEL); B.tri(X(JAW[0]), X(JAW[1]), X(JAW[2]), .75f, BM_SKIN, .22f);
+        for (int i = 0; i < 2; i++) B.wall(X(GUIDE[i]), X(GUIDE[i + 1]), 0, .75f, .15f, BM_STEEL);
         for (int f = 0; f < FLIPS; f++) {                    // fresh every morning
             B.part(e ? G_FLIPR : G_FLIPL, 1u << f); const float a = mixf(FLIP_REST, FLIP_UP, f / (float)(FLIPS - 1)); const V2 p = X(FLIP_AT), q = X({ FLIP_AT.x + FLIP_L * cosf(a), FLIP_AT.y + FLIP_L * sinf(a) });
             B.caps({ p.x, p.y, .55f }, { q.x, q.y, .50f }, FLIP_R0, FLIP_R1, BM_BREAD);

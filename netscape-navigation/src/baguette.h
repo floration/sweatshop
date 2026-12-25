@@ -17,7 +17,7 @@ struct BagWin : Win {
     std::shared_ptr<BagArt> art; BagGame b{ DR.next() }; Dots px; std::vector<float> zb; Dots sign; bool loading = true, paused = false, best = false, held[2] = {}, ready = false; float tap[2] = {}, t = 0, musicAt = 0, sayT = 0; int beat = 0; str said;
     struct Puff { float x, y, z, t, turn; }; std::vector<Puff> puffs; float puffAt = 0;
 
-    BagWin() { title = "Face Baguette"; icon = "baguette"; w = VW + PW + 8; h = VH + 48; art = bagArt(VW, VH, PW - 20, TH); }
+    BagWin() { title = "3D Pinball Face Baguette"; icon = "baguette"; w = VW + PW + 8; h = VH + 48; art = bagArt(VW, VH, PW - 20, TH); }
     ~BagWin() { memset(HELD, 0, sizeof HELD); }
     void say(const str& s, float secs = 3.5f) { said = s; sayT = secs; }
     void fresh() { b = BagGame(DR.next()); b.start(); best = paused = false; GS.bagPlays++; say("Hold Space, pull the cork, let go", 6); sfx(300, 900, .12f, .18f, WV_SINE); sfx(1200, 500, .05f, .15f, WV_NOISE); beat = 0; musicAt = 0; }
@@ -34,7 +34,7 @@ struct BagWin : Win {
         case E_CHEESE: sfx(180, 80, .14f, .28f, WV_NOISE); sfx(420, 380, .10f, .14f, WV_SQR); say(pick("The cheese is on the floor.|Five seconds. Pick it up.|That one was from 1983.|It did not bounce.", DR)); break;
         case E_CHEESES: say("Cheese is served! Hit the mouth", 5); for (int i = 0; i < 4; i++) sfx(523.f + i * 131, 523.f + i * 131, .16f, .13f, WV_FM, i * .08f); break;
         case E_FEED: for (int i = 0; i < 4; i++) { sfx(300, 140, .10f, .22f, WV_NOISE, .15f + i * .33f); sfx(120, 90, .08f, .16f, WV_SAW, .15f + i * .33f); } say(e.power > .5f ? pick("With cheese. He is crying a little.|JACKPOT. He has asked for the recipe.", DR) : pick("He is chewing. It is not bread.|Mmm. Steel.|He thinks it is an olive.|He would like some wine with that.", DR), 4); break;
-        case E_SPIT: sfx(500, 1500, .10f, .22f, WV_NOISE); sfx(200, 700, .12f, .18f, WV_SINE); say(pick("Send it back to the kitchen.|Pff.|He has spoken to the chef.", DR)); break;
+        case E_SPIT: sfx(500, 1500, .10f, .22f, WV_NOISE); sfx(200, 700, .12f, .18f, WV_SINE); say(pick("In one end, out the other ear.|He did not taste it.|There is nothing in the way in there.|That ear has been open since 1971.", DR)); break;
         case E_TOOFAST: sfx(2100, 1900, .08f, .16f, WV_FM); say("Too fast. That was a tooth."); break;
         case E_LANE: sfx(988, 988, .10f, .13f, WV_FM); sfx(1319, 1319, .18f, .13f, WV_FM, .07f); break;
         case E_OUI: say(b.mult < 5 ? "Oui. Bonus x" + num(b.mult) : str("Oui oui oui. Bonus x5"), 4); for (int i = 0; i < 6; i++) sfx(659.f * powf(1.122f, (float)i), 659.f * powf(1.122f, (float)i), .12f, .13f, WV_FM, i * .06f); break;
@@ -47,6 +47,10 @@ struct BagWin : Win {
         case E_JOB: for (int i = 0; i < 5; i++) { static const float N[] = { 523, 659, 784, 1046, 1318 }; sfx(N[i], N[i], .22f, .13f, WV_FM, i * .09f); } say(str("You are now: ") + BAG_RANKS[b.rank], 5); break;
         case E_EXTRA: sfx(1046, 1046, .5f, .14f, WV_FM, .5f); say(str("You are now: ") + BAG_RANKS[b.rank] + ". Extra ball!", 5); break;
         case E_TILT: sErr(); say("TILT. He has noticed.", 6); break;
+        case E_DECK: sfx(260, 520, .30f, .14f, WV_NOISE); sfx(784, 1046, .16f, .13f, WV_FM, .1f); say(pick("You are on the beret. Wipe your ball.|It is warm up here.|Now O U I. He is easily convinced.", DR)); break;
+        case E_WIRE: sfx(1500, 2300, 1.1f, .10f, WV_NOISE); for (int i = 0; i < 6; i++) sfx(2100.f + i * 90, 2050.f + i * 90, .05f, .07f, WV_FM, .08f + i * .16f); say(e.power > 1 ? "Again! " + num((int)(5000 * e.power)) : pick("Over the forehead.|He felt that go by.|That wire holds his thoughts together.", DR)); break;
+        case E_WIREEND: sfx(1900, 900, .06f, .14f, WV_FM); sfx(240, 140, .07f, .18f, WV_NOISE); break;
+        case E_DROP: sfx(170, 80, .07f, .08f + .16f * e.power, WV_TRI); sfx(500, 200, .04f, .12f * e.power, WV_NOISE); break;
         case E_ROLL: sfx(1175, 1175, .07f, .10f, WV_FM); break;
         case E_OVER:
             best = b.score > GS.bagTop; GS.bagTop = std::max(GS.bagTop, b.score); GS.bagRank = std::max(GS.bagRank, b.rank); saveState(); helperEvent("baguette", num(b.rank));
@@ -75,10 +79,11 @@ struct BagWin : Win {
     }
     // ---- the picture
     void put(int x, int y, u32 c, float z) { if (x < 0 || y < 0 || x >= VW || y >= VH) return; const size_t i = (size_t)y * VW + x; if (z <= zb[i]) px[i] = c; }
-    void ball(float bx, float by) {
-        float sx, sy, z, X, Y, Z; art->cam.at({ bx + .30f, by + .26f, 0 }, sx, sy, Z); const float r = BALL_R * art->cam.f / Z;
-        for (int j = -(int)r - 1; j <= r + 1; j++) for (int i = -(int)r - 1; i <= r + 1; i++) { const float u = i / r, v = j / (r * .85f); if (u * u + v * v > 1) continue; const int a = (int)sx + i, c = (int)sy + j; if (a < 0 || c < 0 || a >= VW || c >= VH) continue; const size_t q = (size_t)c * VW + a; if (zb[q] > Z - 1.0f) px[q] = mixu(px[q], 0x100810, .55f); }
-        art->cam.at({ bx, by, BALL_R }, X, Y, z); const float R = BALL_R * art->cam.f / z + .35f;
+    void ball(float bx, float by, float bz) {
+        const float low = std::min(bz, b.floorAt(bx, by)), up = bz - low;   // the higher it is, the further away its shadow
+        float sx, sy, z, X, Y, Z; art->cam.at({ bx + .30f + up * .55f, by + .26f + up * .53f, low }, sx, sy, Z); const float r = BALL_R * art->cam.f / Z;
+        for (int j = -(int)r - 1; j <= r + 1; j++) for (int i = -(int)r - 1; i <= r + 1; i++) { const float u = i / r, v = j / (r * .85f); if (u * u + v * v > 1) continue; const int a = (int)sx + i, c = (int)sy + j; if (a < 0 || c < 0 || a >= VW || c >= VH) continue; const size_t q = (size_t)c * VW + a; if (zb[q] > Z - 1.0f && zb[q] < 1e8f) px[q] = mixu(px[q], 0x100810, .55f); }
+        art->cam.at({ bx, by, bz + BALL_R }, X, Y, z); const float R = BALL_R * art->cam.f / z + .35f;
         for (int j = (int)(Y - R) - 1; j <= Y + R + 1; j++) for (int i = (int)(X - R) - 1; i <= X + R + 1; i++) {
             const float u = (i + .5f - X) / R, v = (j + .5f - Y) / R, q = u * u + v * v; if (q > 1) continue; const float n = sqrtf(1 - q), up = -v * .85f + n * .53f;   // polished steel: a bright room above, a table below
             const u32 below = mixu(0x3A2A28, 0xB08C78, sat(q * 1.1f)), above = mixu(0x9098A8, 0xF4F8FF, sat(up * 1.5f)); u32 c = up > .12f ? above : up > -.02f ? 0x181820 : below; const float s = hypotf(u + .36f, v + .42f); if (s < .24f) c = 0xFFFFFF; if (q > .84f) c = mixu(c, 0x101018, .55f);
@@ -111,7 +116,7 @@ struct BagWin : Win {
         const std::vector<BEyeDot>* eyes[2] = { &art->base.eyes, &art->base.eyes };
         for (int g = 0; g < G_ALL; g++) if (const int s = state(g)) { const BPatch& p = art->patch[g][s - 1]; for (auto& d : p.dots) { px[d.at] = d.c; zb[d.at] = d.z; } if (g <= G_EYER) eyes[g] = &p.eyes; }
         for (int e = 0; e < 2; e++) gaze(*eyes[e], e);
-        if (b.st == BagGame::LANE || b.st == BagGame::PLAY) ball(b.x, b.y);
+        if (b.st == BagGame::LANE || b.st == BagGame::PLAY || b.st == BagGame::WIRE) ball(b.x, b.y, b.z);
         smoke(dt);
         int ox = 0, oy = 0; if (b.shook > .75f) { ox = (int)(2 * sinf(t * 70)); oy = 1; }   // a push moves the table a little
         const Box k = meet({ c.x, c.y, VW, VH }, SF->c); for (int y = k.y; y < k.y + k.h; y++) for (int x = k.x; x < k.x + k.w; x++) { const int u = x - c.x - ox, v = y - c.y - oy; SF->p[(size_t)y * SF->w + x] = u >= 0 && v >= 0 && u < VW && v < VH ? px[(size_t)v * VW + u] : 0; }
@@ -146,13 +151,13 @@ struct BagWin : Win {
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar = c.y + 1; auto me = [] { return findW<BagWin>(); };
         if (barWord(c.x + 2, bar, "Game", nx)) openMenu(c.x + 2, bar + 18, { { "New game (F2)", [me] { if (auto* m = me()) if (m->ready) m->fresh(); } }, { "Pause (P)", [me] { if (auto* m = me()) m->paused = !m->paused; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
-        const int hx = nx; if (barWord(hx, bar, "Help", nx)) openMenu(hx, bar + 18, { { "How to play", [] { msg("Face Baguette", "This is Jean-Something. You have three balls and two baguettes.\n\nLeft and right arrow (or Z and /): the baguettes. Hold Space and let go: the cork. Up arrow: push the table, not too often.\n\nDo what he wants and you are promoted. Three cheeses, then the mouth, is a lot of points. When his cigarette is down to the filter, hit the TABAC sign.", "baguette"); } } });
+        const int hx = nx; if (barWord(hx, bar, "Help", nx)) openMenu(hx, bar + 18, { { "How to play", [] { msg("3D Pinball Face Baguette", "This is Jean-Something. You have three balls and two baguettes.\n\nLeft and right arrow (or Z and /): the baguettes. Hold Space and let go: the cork. Up arrow: push the table, not too often.\n\nDo what he wants and you are promoted. The left ramp goes up on his beret, the right one over his forehead. Three cheeses, then the mouth, is a lot of points. When his cigarette is down to the filter, hit the TABAC sign.", "baguette"); } } });
         const Box v = { c.x, c.y + 20, VW, VH };
         if (!art->ok) {
             fillB(c.x, v.y, c.w, VH, 0); const str s = "Waking up the Frenchman"; led(c.x + (c.w - textW(face(TF_UI, 24), s)) / 2, v.y + VH / 2 - 40, s, 0xFFC860);
             const int bw = 300, x = c.x + (c.w - bw) / 2, n = (int)((bw - 8) * std::min(1.f, art->done / (float)std::max(1, (int)art->all))); bevel(x, v.y + VH / 2, bw, 22, true, 0); for (int i = 0; i + 9 <= n; i += 11) fillB(x + 4 + i, v.y + VH / 2 + 4, 9, 14, 0xD88C30); if (hot(v)) g_cursor = CU_BUSY; return;
         }
-        if (loading) { loading = false; sign = art->title.c; { const V3 to = norm({ -.20f, .30f, .92f }); for (auto& e : art->title.eyes) { const float a = dot(e.dir, to); if (a > .93f) sign[e.at] = 0x0A0A10; else if (a > .80f) sign[e.at] = toU(mulc(hex(0x6C98B8), std::min(1.f, .3f + e.shade))); } } const int W = art->tw, H = art->th; loaf(sign, W, H, "FACE", W * 25 / 100, -2, H * 27 / 100); int z = W * 27 / 100; while (z > 12 && textW(face(TF_IMPACT, z), "BAGUETTE") > W - 14) z--; loaf(sign, W, H, "BAGUETTE", W / 2, H - face(TF_IMPACT, z).h - 9, z); }
+        if (loading) { loading = false; sign = art->title.c; { const V3 to = norm({ -.20f, .30f, .92f }); for (auto& e : art->title.eyes) { const float a = dot(e.dir, to); if (a > .93f) sign[e.at] = 0x0A0A10; else if (a > .80f) sign[e.at] = toU(mulc(hex(0x6C98B8), std::min(1.f, .3f + e.shade))); } } const int W = art->tw, H = art->th; loaf(sign, W, H, "3D PINBALL", W * 25 / 100, -4, std::max(18, H * 12 / 100)); loaf(sign, W, H, "FACE", W * 25 / 100, H * 13 / 100, H * 25 / 100); int z = W * 27 / 100; while (z > 12 && textW(face(TF_IMPACT, z), "BAGUETTE") > W - 14) z--; loaf(sign, W, H, "BAGUETTE", W / 2, H - face(TF_IMPACT, z).h - 9, z); }
         ready = true;
         if (act) {
             const bool idle = b.st == BagGame::WAIT || b.st == BagGame::OVER; if (keyHit(VK_F2) || (idle && (keyHit(VK_RETURN) || (IN_.press && hot(v))))) { fresh(); t = 0; }

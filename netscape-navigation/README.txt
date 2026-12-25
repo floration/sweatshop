@@ -44,10 +44,14 @@ CONTROLS
   Plomp Season     click shoots a gumball, right-click, Space or R reloads. The
                    edges of the picture, arrows or A and D look around. 80 seconds.
                    Far away is worth more. Some of the scenery can be shot too
-  Face Baguette    pinball. Left and right arrow (or Z and /, or A and D) move the
+  3D Pinball Face Baguette
+                   Left and right arrow (or Z and /, or A and D) move the
                    baguettes. Hold Space or Down and let go: the cork. Up or X pushes
                    the table, too often is a tilt. P pauses, F2 starts again. Do what
-                   the Frenchman wants and you are promoted. Three cheeses and then the
+                   the Frenchman wants and you are promoted. The left ramp goes up on
+                   the beret, the right one to the wire over his forehead (again
+                   within ten seconds is worth more). What he eats comes out of his
+                   ear. Three cheeses and then the
                    mouth is the jackpot, O U I multiplies the bonus. When only the
                    filter of his cigarette is left, the TABAC sign has a new one
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
@@ -171,7 +175,8 @@ WHERE THINGS ARE
   src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery
   src\baguette.h   Face Baguette: the window, keys, sounds, waltz and the panel
   src\bag_play.h   its rules: how the ball rolls, points, and what he wants (BAG_JOBS)
-  src\bag_table.h  where everything on the table is, its paint and its 3D shapes
+  src\bag_table.h  where everything on the table is, how high (bHeight), the wireforms
+                   (bWire: a list of points each), its paint and its 3D shapes
   src\bag_render.h the renderer that paints the table when the game is opened
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
