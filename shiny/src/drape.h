@@ -4,7 +4,7 @@
 
 static int drapeStyle() { return DRAPE[clampi(JW.slink, 0, NDRAPE - 1)]; }
 static float drapeSize(float total) {   // half the width of the links. Where there are very many of them they are made simpler, and at last a little larger
-    static const float GAP[NCHAIN] = { 2.44f, 0, 1.62f, 0, 1.62f, 2.2f, 1.55f, 5.0f, .66f, 0, 1.0f, 1.45f, 2.5f, 1.32f, 2.36f, 0, 4.7f, 2.05f, 1.85f }, COST[NCHAIN] = { 300, 0, 200, 0, 300, 300, 650, 650, 200, 0, 250, 300, 370, 300, 0, 0, 1500, 560, 300 };
+    static const float GAP[NCHAIN] = { 2.44f, 0, 1.62f, 0, 1.62f, 2.2f, 1.55f, 5.0f, .66f, 0, 1.0f, 1.45f, 2.5f, 1.32f, 2.36f, 0, 4.7f, 2.05f, 1.85f, 5.6f }, COST[NCHAIN] = { 300, 0, 200, 0, 300, 300, 650, 650, 200, 0, 250, 300, 370, 300, 0, 0, 1500, 560, 300, 3000 };
     const int c = drapeStyle(); float s = .045f * JW.sthick; const float many = GAP[c] > 0 ? total * COST[c] / (GAP[c] * s) : 0; g_tiny = many > 160000; if (many > 450000) s *= tmin(1.8f, many / 450000); return s;
 }
 static float drapeLow(float x) {   // where the lower edge of the band is at x in the flat drawing
@@ -30,7 +30,7 @@ struct Drape {   // the work of hanging them
         case 2: f.p = p + dn * (gap + r * 2.0f) + out * .03f; C.jewelAt(5, C.jewel(), V2(0, 0), r * 1.15f, r * 1.8f, PI / 2, 0, 0, &f); if (C.sits) wireTo(C.last.f.pt(V(0, C.last.rim(PI / 2) * .97f, C.last.hg * .8f))); break;
         case 3: case 4: { const vec3 c = p + dn * (gap + r); wireTo(c - dn * (r * .5f)); C.ball(c, r, JW.sfall == 3, 16); break; }
         case 5: { f.p = p + dn * (gap + r * 1.6f); C.starry(V2(0, 0), r * 1.2f, r * 1.7f, r * .42f, r * .40f, 0, &f); wireTo(f.p); break; }
-        default: { const float R = r * 1.55f; f.p = p + dn * (gap + R); const X3 g = { f.x, f.z, f.y * -1.f, f.p }; B.at(g); B.cyl(R, -.022f, .022f, 24, .010f); B.torus(V(0, .020f, 0), V(0, 1, 0), R * .80f, .012f, 24); wireTo(f.pt(V(0, R * .7f, 0))); break; } }
+        default: { const float R = r * 1.55f; f.p = p + dn * (gap + R); coin(f, R, g_row.i); wireTo(f.pt(V(0, R * .85f, 0))); break; } }
         B.at(xid()); B.use(C.metal);
     }
 };

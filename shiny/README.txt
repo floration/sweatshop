@@ -98,7 +98,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 rings, Cuban links, a diver's watch and so on) that you can change from there. Then the metal, the shape of
                 the band or the kind of piece, width, thickness, whether the width stays even all round, and ring size.
                 Necklaces hang at their true length, from a choker to the navel. Necklaces and bracelets have separate
-                lists of links, 19 and 18. "In the style of" at the bottom redoes whatever piece you have as Art Nouveau,
+                lists of links, 20 and 19."In the style of" at the bottom redoes whatever piece you have as Art Nouveau,
                 Gothic, punk, Persian or Slavic work; pick the same style again for another variation, and "Surprise me"
                 then stays in that style. What the styles are made of can also be picked piece by piece:
                   Art Nouveau  bands of whiplash vines, a vine frame round the stone, leafy vine links, a dragonfly brooch
@@ -142,9 +142,17 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 outside or hidden inside, 28 patterns, 27 emblems (one is a sigil drawn from the letters of your message),
                 cut into the metal or left standing, blackened or filled with enamel, gold, stone or glow, seven layouts of
                 inlay, and how deep the texture and the engraving go. It is real depth: it hides and shades itself
-  Stones page   what the piece carries (your stone, an engraved plate in 11 shapes, or nothing), claws or bezels, halos, what
+  Stones page   what the piece carries (your stone, an engraved plate in 11 shapes, a coin, or nothing), claws or bezels, halos, what
                 goes along with it, and for the small stones nine arrangements, ten color patterns out of up to three
                 materials, nine cuts, five ways to set them, how many and how big
+                Coins are struck on both sides, with a beaded border and a milled edge. "Coins show" has 14 pictures:
+                emperor, queen, owl, eagle, ship, sun, skull and bones, old cross, bee, rose, lucky cash (with a real
+                square hole), moon and star, your own emblem, or a hoard that mixes four of them. A big one can be
+                mounted in a rope of wire, beads or a ring with claws. Your message goes round the edge instead of the
+                Latin (on a ring, bracelet, cuff or crown only if "Where" says the plate). Coins can also
+                  be the chain        "Coins" in the lists of links, for necklaces, bracelets, anklets and headwear
+                  dangle              "What dangles": stones, stones ending in a coin, or only coins
+                  hang side by side   on a necklace or waist chain with stones along it, "On the chain" makes them coins
   Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet, its color and its
                 clasp. The case shape is on the Piece page. It keeps your computer's time
   Details page  for headwear: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
@@ -152,7 +160,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 along the wires (stones, pearls, beads, twisted wire), what tops the points, which color the larger jewels
                 take, and velvet inside a crown in seven colors. And chains: from shape to shape in one row or two, one
                 or three rows of swags under the band, a fringe, long strands at the temples, or over the head to a jewel
-                on top (on a headband, to one on the forehead). 18 kinds of links, how long and how heavy they are, and
+                on top (on a headband, to one on the forehead). 19 kinds of links, how long and how heavy they are, and
                 what hangs from them: small stones, pears, pearls, metal balls, stars or coins
   Shapes page   for headwear: change single shapes. Click one on the piece, or on the little plan, to pick
                 it; click it again to take it out or put it back (Delete and right click do the same). A shape can also be
