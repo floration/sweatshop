@@ -104,7 +104,7 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
     lamps      the average of each quarter of it: four lamps for the room
     spill      how much of that light arrives at each place around the glass
     glass      the screen through tinted glass, with the reflections on top
-    frame      cabinet, wall, desk, mug and duck: baked light of the room, plus their
+    frame      cabinet, wall and desk: baked light of the room, plus their
                own color times the light of the screen
     output     bloom and exposure, then SDR (sRGB) or HDR (scRGB, 1 = 80 nits)
   The eye, the room lamp and the things never move, so everything expensive about them

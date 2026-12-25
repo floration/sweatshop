@@ -20,6 +20,7 @@ float noise(vec2 p) {
 float slopeWidth(float gz) { return clamp(0.040 + 0.30 * (FACE - gz - 0.050), 0.036, 0.100); }
 
 struct Side { float seam, slot, area, button; };                             // loudspeakers and power button, only when the window is wide enough
+vec2 buttonAt() { return vec2((ASP + 0.150 + m.cab.x) * 0.5, 0.66); }        // its middle; the power light hangs under it
 Side sides(vec2 p) {
     float inside = ASP + 0.150, mid = (inside + m.cab.x) * 0.5, w = (m.cab.x - inside) * 0.5;
     vec2 q = vec2(abs(p.x) - mid, p.y);
@@ -27,7 +28,7 @@ Side sides(vec2 p) {
     s.seam = abs(abs(p.x) - inside + 0.012);
     s.area = box(q - vec2(0, -0.16), vec2(w - 0.045, 0.66), 0.03);
     s.slot = max((abs(fract(q.y / 0.036) - 0.5) - 0.22) * 0.036, s.area);
-    s.button = p.x > 0.0 ? box(q - vec2(0, 0.66), vec2(min(0.075, w * 0.45), 0.040), 0.016) : 1.0;
+    s.button = p.x > 0.0 ? box(p - buttonAt(), vec2(min(0.075, w * 0.45), 0.040), 0.016) : 1.0;
     return s;
 }
 float height(vec2 p) {

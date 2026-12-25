@@ -33,9 +33,9 @@ float openSky(vec2 p, float h) {
     }
     return clamp(1.0 - hid / 20.0 * 1.25, 0.05, 1.0);
 }
-// the green light under the screen
+// the green light: under the power button, or under the screen when the window is too narrow to show the button
 void powerLight(vec2 p, inout vec3 lit) {
-    vec2 led = p - vec2(ASP * 0.90, 1.0 + m.arc.z + 0.040 + 0.006);
+    vec2 led = p - (m.cab.w > 0.5 ? buttonAt() + vec2(0, 0.082) : vec2(ASP * 0.90, 1.0 + m.arc.z + 0.040 + 0.006));
     float d = box(led, vec2(0.022, 0.0060), 0.004);
     lit = mix(lit, vec3(0.06, 1.7, 0.20) * (0.55 + 0.6 * smoothstep(0.02, 0.0, abs(led.x))), smoothstep(0.0008, -0.0008, d));
     lit += vec3(0.0, 0.10, 0.012) * exp(-max(d, 0.0) * 75.0);
@@ -48,7 +48,6 @@ Look cabinet(vec2 p) {
 
     float ao = openSky(p, h), sh = shadow(p, h), slope = smoothstep(w * 1.05, w * 0.9, d), button = 0.0;
     if (m.cab.w > 0.5) {
-        sh *= mix(1.0, clamp(thingShadow(vec3(p, h + 0.01), KEY, 1.3, 6.0), 0.0, 1.0), step(0.25, p.y));                     // mug and duck
         Side s = sides(p);
         button = smoothstep(0.004, -0.004, s.button);
         float gap = 1.0 - 0.80 * max(smoothstep(0.0040, 0.0008, abs(s.button - 0.007)), smoothstep(0.0050, 0.0010, s.seam));
@@ -98,11 +97,9 @@ void main() {
         vec2 p = fromMiddle(gl_FragCoord.xy - 0.5 + (vec2(k % n, k / n) + 0.5) / float(n));
         vec3 dir = normalize(vec3(p, 0) - eye);
         Look o;
-        if (!thing(eye, dir, o)) {
-            if (cabinetBox(p) > 0.0) o = behind(eye, dir);
-            else if (glassEdge(tubeAt(p)) < 0.0) continue;
-            else o = cabinet(p);
-        }
+        if (cabinetBox(p) > 0.0) o = behind(eye, dir);
+        else if (glassEdge(tubeAt(p)) < 0.0) continue;
+        else o = cabinet(p);
         lit += min(o.lit, vec3(8.0)); color += o.color; rim += o.rim; lamps += o.lamps; cover += 1.0;
     }
     if (cover < 0.5) { o0 = o1 = o2 = vec4(0); return; }

@@ -8,7 +8,7 @@
 //   crt_window.h     the window with the sliders
 //
 //   once for each window size, and when a baked setting changes:
-//     bake (cabinet, room, desk, mug, duck: 3 pictures), bakeglass (half size)
+//     bake (cabinet, wall, desk: 3 pictures), bakeglass (half size)
 //   every frame:
 //     desktop -> signal -> phosphor -> down x5, up x3 -> halo                      at the size of the desktop and smaller
 //                             '--------> screen <--------'                         what the phosphor shows, with beam and mask
