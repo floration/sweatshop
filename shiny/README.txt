@@ -93,7 +93,7 @@ The Mix tab invents a material: how hard it bends light, its fire, whether it sp
 Every setting with arrows opens a list of all its options when you click its name. The list stays open so you can try them one
 after another; click elsewhere or press Esc to close it. The bench's design sheet works the same way.
 "In jewelry" sets the stone you are looking at, with its cut, hollow and skin, into a finished piece:
-  Piece page    ring, pendant, earrings, bracelet, brooch, tiara, necklace, cuff, chain bracelet, body jewelry, grill or watch.
+  Piece page    ring, pendant, earrings, bracelet, brooch, headwear, necklace, cuff, chain bracelet, body jewelry, grill or watch.
                 "Designs to start from" steps through finished ideas for each (signets, sigil rings, message bands, men's
                 rings, Cuban links, a diver's watch and so on) that you can change from there. Then the metal, the shape of
                 the band or the kind of piece, width, thickness, whether the width stays even all round, and ring size.
@@ -120,7 +120,13 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 packs them in round, or lays princess cuts and baguettes with small round ones where they no longer fit;
                 the spaced arrangement gives every stone its own rim. An inlay fills the windows of open faces (opal,
                 enamel, turquoise...), and a short message puts one letter on each tooth
-                Crowns and tiaras come in 22 shapes. Tiaras: points, arches, halo of rays, scrolls, lattice, lotus petals,
+                Headwear comes in five kinds, and every shape and detail works on all of them:
+                  Tiara or crown        an open band, or closed all the way round, depending on the shape
+                  Diadem                the band itself rises to a point in front, with room to engrave, inlay or cover it
+                  Headband              over the top of the head from ear to ear, shown on a round velvet head
+                  Circlet               a slim closed ring worn low on the forehead, with small shapes
+                  Circlet with a drop   dips over the forehead and hangs a jewel there on two fine chains
+                "How many shapes" can also be none, for a plain band. There are 22 shapes. Tiaras: points, arches, halo of rays, scrolls, lattice, lotus petals,
                 leaves, stars, peacock fans, a row of jewels, hearts, whiplash irises, kokoshnik, briar roses. Crowns, which
                 go all the way round: royal with arches and an orb, fleur-de-lis, castle, pointed, gothic, cathedral, spiked
                 with chains, Persian. Each takes five ways to share out the heights, any number
@@ -134,11 +140,11 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 materials, nine cuts, five ways to set them, how many and how big
   Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet, its color and its
                 clasp. The case shape is on the Piece page. It keeps your computer's time
-  Details page  for crowns and tiaras: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
+  Details page  for headwear: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
                 fills the openings (drops, jewels with a halo, 25 inlays, stones packed edge to edge, flowers), what runs
                 along the wires (stones, pearls, beads, twisted wire), what tops the points, which color the larger jewels
                 take, and velvet inside a crown in seven colors
-  Shapes page   for crowns and tiaras: change single shapes. Click one on the piece, or on the plan seen from above, to pick
+  Shapes page   for headwear: change single shapes. Click one on the piece, or on the little plan, to pick
                 it; click it again to take it out or put it back (Delete and right click do the same). A shape can also be
                 taller or shorter than the rest, or swapped for one of the other 21. "Left and right alike" changes both
                 sides together, "Every other out" thins the row, "Undo all changes" brings everything back
