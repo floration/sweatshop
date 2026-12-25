@@ -47,6 +47,7 @@ E or Enter        the next obvious step. It is shown in the bottom line:
                     two selected faces: a bridge between them
                     brushes that fit together: one brush
                     after placing two prefabs: another one, the same step further
+While you draw, a grid lies on the surface you draw on. It covers the shape, fades out past it and grows along with it.
 In the flat views cuts go all the way through.
 
 

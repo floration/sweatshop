@@ -74,7 +74,7 @@ static void buildScene() {
     }
     A.wv.clear(); A.batches.clear(); for (auto& p : by) { Batch b; b.mat = p.first.second; b.clear_ = p.first.first != 0; b.first = (u32)A.wv.size(); b.count = (u32)p.second.size(); A.wv.insert(A.wv.end(), p.second.begin(), p.second.end()); A.batches.push_back(b); }
     A.gridFirst = (int)A.wv.size(); V3 n, s, t, c; double R; if (A.view) { n = -A.fwd; s = A.right; t = A.up; c = A.orthoC + A.fwd * (30000 - dot(A.orthoC, A.fwd)); R = 60000; } else { n = V3(0, 0, 1); s = V3(1, 0, 0); t = V3(0, 1, 0); c = V3(snapTo(A.pos.x, 1024), snapTo(A.pos.y, 1024), A.gridZ); R = 12288; }
-    V3 q[4] = { c - s * R - t * R, c + s * R - t * R, c + s * R + t * R, c - s * R + t * R }; for (int i : { 0, 1, 2, 0, 2, 3 }) A.wv.push_back(wvert(q[i], n, 0, 0, 0));
+    V3 q[4] = { c - s * R - t * R, c + s * R - t * R, c + s * R + t * R, c - s * R + t * R }; for (int i : { 0, 1, 2, 0, 2, 3 }) A.wv.push_back(wvert(q[i], n, 0, 0, 0)); A.wv.resize(A.wv.size() + 6);   // room for the drawing grid
 }
 static bool syncTextures() { for (size_t i = 0; i < A.batches.size(); i++) { Material& m = g_mats[A.batches[i].mat]; if (!m.dirty) continue; if (!uploadTex(A.batches[i].mat, m.w, m.h, m.pic.px.data(), g_nearest || m.nearest)) return false; m.dirty = false; } return true; }
 
