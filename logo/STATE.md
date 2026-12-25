@@ -31,6 +31,8 @@ Ideas: `rounds/03/PLAN.md`. From here on round 03 is never changed.
 - Votes: none yet
 - Comments: goochie sent a picture of 7 Spotlights: "make a grainy animated vhs style intro of this". Made as `intro/ggsoft-vhs.mp4`. That is interest in 7, not a vote.
 
+Side job, a joke and not a concept: goochie asked for "the worst logo ever" (`worst/`, drawn by `tools/worst.mjs`). Nothing in it says anything about taste.
+
 ## Round 2 (closed)
 
 Picks: R1-10 Three Rails and R1-01 Color Bars. Two picks, so: 2 refined, 7 pushed, 7 crossed.
