@@ -52,6 +52,8 @@ WHERE THINGS ARE
   src\site.h       turns an address into a page; the special places are in here
   src\games.h      the six shareware engines
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
-  src\binny.h      Binny: his looks, moods and advice (BN_TIPS is a plain list)
+  src\binny.h      Binny: his moods and advice (BN_TIPS is a plain list).
+                   His first look is stashed here: set BN_LOOK to 1 for it
+  src\binny3d.h    Binny's 90s 3D model and the little renderer that draws it
   src\geo\         a copy of the ggeocities gif generator
   src\font_dialtone.h  Dialtone, the interface font, drawn for this game
