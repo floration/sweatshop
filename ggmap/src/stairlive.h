@@ -14,7 +14,7 @@ static bool sameShape(const Brush& a, const Brush& b) { if (a.f.size() != b.f.si
 static bool sameMapping(const FaceTex& a, const FaceTex& b) { return len(a.U - b.U) < 1e-9 && len(a.V - b.V) < 1e-9 && fabs(a.uo - b.uo) < 1e-6 && fabs(a.vo - b.vo) < 1e-6; }
 static bool sameTex(const FaceTex& a, const FaceTex& b) { return a.mat == b.mat && a.contents == b.contents && a.flags == b.flags && a.value == b.value && a.fixed == b.fixed && sameMapping(a, b); }
 static void stairAdopt(Stair& s, const StairPlan& p, StairPiece k, const Face& f, const FaceTex& old) {
-    V3 n = stairNl(s, p, k, f.p.n); int part = partOf(s, p, k, f.p.n); if (part == SP_HIDDEN) return; if (k.kind == 1 && part == SP_TREAD) k.step = p.T - 1; StairPart& q = s.part[part]; FaceTex t = f.t, was = q.t;
+    V3 n = stairNl(s, p, k, f.p.n); int part = partOf(s, p, k, f.p.n); if (part == SP_HIDDEN) return; if (k.kind == 1 && part == SP_TREAD) k.step = lastStep(s, p, k); StairPart& q = s.part[part]; FaceTex t = f.t, was = q.t;
     if (sameMapping(f.t, old)) copyMapTo(t, was); else if (partAuto(part, n)) { flatten(t, f.p); double a = len(t.U), b = len(t.V); t.U = norm(was.U) * a; t.V = norm(was.V) * b; t.uo = t.vo = 0; } else { t = partPull(s, p, k, f.p.n, part, t); q.fitU = q.fitV = false; } q.t = t;
 }
 static void stairBuild(int id, Stair& s) {

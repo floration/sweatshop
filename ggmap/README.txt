@@ -80,6 +80,30 @@ live ones back. "Whole units" picks a number of steps that puts the corners on w
 window) where they can be seen. Copies of a prefab are always plain brushes.
 
 
+STAIRS DESIGNER
+---------------
+"Stairs designer" on the left (or "Open in the designer" in the window of live stairs) shows the stairs as a plan from above, with
+the 3D view live next to it. Dots are landings, the flights run between them. The number at a landing is its elevation.
++ signs           click one to add a flight, or drag it out to aim it. Left, Straight and Right in the column do the same
+Drag a landing    moves it on the grid. Shift: only longer or shorter, same angle
+Wheel             over a landing: its elevation. Elsewhere: zoom. Drag the empty paper to scroll, F shows everything
+Column            elevation, length, width, turn in degrees and rise as numbers. Turn is measured from the flight before
+Split 2, Split 3  two or three flights go on from the landing. Split angle sets the angle for all of them at once, All long
+                  and All rise their length and height. Every flight still has its own numbers
+Back              a double landing, and back beside the flight before (Shift: on the right)
+Same slope        every flight gets steps of the same size: longer flights go higher, higher ones get longer
+Start from a      L, turn back, splits, a square tower and so on, made from the first flight
+shape
+Move the rest     changing a landing takes everything after it along. Ctrl while dragging does the other thing
+Under it          landings and flights are filled down to the ground. Where they cross above another flight they stay open below,
+                  "Thickness" thick. Can be set for each one
+Delete            over the plan: removes the flight and what comes after it. Esc or Done closes the designer
+Landings take the shape their flights need, so everything is sealed. The bar below the plan says when flights run into each other,
+have no room for their steps or leave less than 72 units of headroom; click it to go there. All of it is one set of live stairs:
+one texture for all steps, undo, Finalize, projects and export work as above. Flights at odd angles can not have all corners on
+whole units, so leave "Whole units" in the top bar off when exporting those.
+
+
 TEXTURES
 --------
 M                 current texture on the selection. Shift+M: only on the side under the pointer
