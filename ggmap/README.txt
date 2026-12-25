@@ -59,6 +59,9 @@ Click             where they start (the middle of the first step). Then they gro
 R                 turns them. Shift+R or arrow right the other way
 1                 sets the flight down, the next one goes left. 1 again: right, and so on
 2, 3              sets it down and splits into two or three. A new piece is as long as the one before until you move the pointer
+4                 sets it down and comes back beside it, over a double landing. 4 again: on the other side
+5                 side walls on and off. While they are on, the wheel changes their height and Shift+wheel their width. Ctrl+wheel
+                  still moves the view
 Arrow up, down    the running flight goes up, level or down
 Shift+click       sets it down and goes straight on, for longer sketches. Backspace takes the last piece back
 Click, E          builds them. Esc drops the sketch
