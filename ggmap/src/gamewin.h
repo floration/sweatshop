@@ -17,7 +17,7 @@ static void themeCards(int x, int y, int w) {   // one small window per theme, d
     }
 }
 static void winSettings() {
-    int x, y; const int W = 900; if (!window(W, 518, "Settings", x, y)) return; const int w = W - 20; static const int ORDER[G_COUNT] = { G_Q1, G_Q2, G_HL, G_Q3, G_WSW, G_WF, G_D3, G_Q4, G_HL2, G_CD };
+    int x, y; const int W = 900; if (!window(W, 518, "Settings", x, y)) return; const int w = W - 20; static const std::vector<int> ORDER = byName(G_COUNT, GAME);
     ui.header(x, y, w, "Game folders"); y += 19; y = ui.para(x, y + 2, w, "ggmap takes the textures, shaders, models and entities of the picked game from here, straight out of its .pak, .pk3, .pk4 and .vpk files. Nothing in there is changed, only exported texture sets go there.", U_DIM) + 5;
     for (int g : ORDER) {
         const bool on = g == g_setRow; if (ui.button(x, y, 112, 19, GAME[g], on, "Click for its entity list below")) g_setRow = g; std::string p = g_gameDir[g]; if (ui.edit(x + 116, y + 1, 470, p, false, GAMEDIR[g].ask)) { g_setRow = g; while (!p.empty() && p.back() == ' ') p.pop_back(); setGameDir(g, p); } if (ui.button(x + 590, y, 60, 19, "Browse", false, GAMEDIR[g].ask)) { g_setRow = g; std::string f = askFolder(widen(GAMEDIR[g].ask).c_str()); if (!f.empty()) setGameDir(g, f); } if (!g_gameDir[g].empty() && ui.button(x + 652, y, 19, 19, "x", false, "Forget this folder")) setGameDir(g, "");
