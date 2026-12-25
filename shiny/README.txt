@@ -102,6 +102,10 @@ The Mix tab invents a material: how hard it bends light, its fire, whether it sp
                 packs them in round, or lays princess cuts and baguettes with small round ones where they no longer fit;
                 the spaced arrangement gives every stone its own rim. An inlay fills the windows of open faces (opal,
                 enamel, turquoise...), and a short message puts one letter on each tooth
+                Crowns and tiaras come in 16 shapes. Tiaras: points, arches, halo of rays, scrolls, lattice, lotus petals,
+                leaves, stars, peacock fans, a row of jewels, hearts. Crowns, which go all the way round: royal with arches
+                and an orb, fleur-de-lis, castle, pointed, gothic. Each takes five ways to share out the heights, any number
+                of shapes from 3 up, and sliders for height and wire
   Engrave page  19 surfaces (brushed, bark, dragon scales, basket weave, molten, moon craters, damascus...), your own message
                 outside or hidden inside, 17 patterns, 19 emblems (one is a sigil drawn from the letters of your message),
                 cut into the metal or left standing, blackened or filled with enamel, gold, stone or glow, seven layouts of
@@ -111,6 +115,10 @@ The Mix tab invents a material: how hard it bends light, its fire, whether it sp
                 materials, nine cuts, five ways to set them, how many and how big
   Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet and its color. The
                 case shape is on the Piece page. It keeps your computer's time
+  Details page  for crowns and tiaras: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
+                fills the openings (drops, jewels with a halo, 25 inlays, stones packed edge to edge, flowers), what runs
+                along the wires (stones, pearls, beads, twisted wire), what tops the points, which color the larger jewels
+                take, and velvet inside a crown in seven colors
   Big, Small, 2nd and 3rd at the top right say which stones the materials shelf changes. The panel weighs the metal and the
   stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
 "Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
