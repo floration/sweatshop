@@ -44,6 +44,8 @@ static bool flatBack(const Proto& p) { return -p.L.zlo < .3f * p.mn; }   // a ro
 static float flatLift(int k, float s) { return flatBack(JB.pr[k]) ? .38f * JB.pr[k].mn * s : 0; }
 static float cupReach(float r, float a) { const Proto& p = JB.pr[protoIx(SCUT[JW.scut], JW.smat)]; return (reachOf(p.L, 0, a) + .17f * p.mn) * r / p.R; }   // how far a small stone in its cup reaches to one side
 static float cupDeep(float r) { const Proto& p = JB.pr[protoIx(SCUT[JW.scut], JW.smat)]; return (flatBack(p) ? .52f * p.mn : .10f * p.mn - p.L.zlo) * r / p.R - r * .06f; }   // and how far down
-static bool smallRound(X3 f, float r, bool cupped) {   // any small stone, in whatever cut and color comes next. Where it would run into another one it is made smaller, and if that does not help it is left out
+static float cupRim(float r) { const Proto& p = JB.pr[protoIx(SCUT[JW.scut], JW.smat)]; return r * .06f + (flatBack(p) ? .38f * p.mn * r / p.R : 0) - .04f * p.mn * r / p.R; }   // and how high over the place it was set at its widest edge is
+static float cupFoot(float r) { const Proto& p = JB.pr[protoIx(SCUT[JW.scut], JW.smat)]; return reachOf(p.L, 0, 0) * p.foot * r / p.R; }   // half the width of the opening underneath
+static bool smallRound(X3 f, float r, bool cupped) {  // any small stone, in whatever cut and color comes next. Where it would run into another one it is made smaller, and if that does not help it is left out
     f.p = f.p + f.z * (r * .06f); const int k = protoIx(SCUT[JW.scut], nextMat()); float s = r / JB.pr[k].R; auto lifted = [&]() { X3 g = f; if (cupped) g.p = g.p + g.z * flatLift(k, s); return g; }; for (int i = 0; clashes(k, lifted(), s * (cupped ? 1.10f : 1.f)); i++) { if (!cupped || i == 3) return false; s *= .82f; } if (cupped) f.p = f.p + f.z * flatLift(k, s); setAt(f, k, s); if (cupped) cup(g_sat); return true; }
 static bool roundCut(int k) { const int c = JB.pr[k].cut; return c == 3 || c == 2; }

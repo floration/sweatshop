@@ -111,7 +111,14 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                   chains      lobster claw, spring ring, toggle, box with a safety, fold-over, magnetic, barrel screw,
                               S-hook, hook and ring, carabiner, sliding bead (also pendants, waist chains and anklets)
                   bracelets   slips on, or hinged with a push button, figure eight, safety chain, fold-over latch or screws
-                  earrings    butterfly, screw or rubber backs, ear wires, lever or omega backs, clip-ons
+                  earrings    "On the ear" lists 19 fastenings, but only those that suit the kind you have:
+                    studs                 butterfly, screw, rubber, flat, squeeze, omega or lever backs, ear wires, and
+                                          clip-ons, screw-ons and magnets for ears that are not pierced
+                    drops, danglers and   ear wires with or without a stopper, kidney wires, lever backs, threader chains,
+                      chandeliers         or a post with any of its backs, clip-ons, screw-ons
+                    hoops and huggies     close in the ear themselves: hinged snap bar, clicker, endless wire in its own
+                                          tube, captive ball, hook and loop. Hoops can also hang from a wire or a post
+                    half hoops            a post with any of its backs, omega backs, clip-ons, screw-ons, magnets
                   brooches    rolling catch, safety pin, open C catch, sliding tube, two pins, magnet
                   watches     five for metal bracelets and five for straps, on the Watch page
                 Rings, cuffs, crowns, grills and piercings need none. Body jewelry: navel, nose, septum, ear cuff, industrial, tunnels, waist chain, anklet
@@ -223,7 +230,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Twenty-five hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Twenty-six hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
