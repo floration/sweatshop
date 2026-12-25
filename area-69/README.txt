@@ -116,7 +116,10 @@ BUILDING
     blender -b -P tools/check.py              fingers all there, thumb on the right side, held things held, nothing clipping or floating
     blender -b -P tools/check.py -- look      every hand cut out large (obj/check_hands_N.png), to look at
     blender -b -P tools/check.py -- broken    tests the check with hands that are wrong on purpose
-  It measures hands, what they hold and loose pieces. Other clipping has to be caught by looking at the whole figure.
+  It measures hands, what they hold and loose pieces, in all six moods. No finger, claw, palm or forearm may come near the
+  body, and no two parts may be apart in one mood and run into each other in another. Contact that is meant (a hand on a hip,
+  crossed arms) is listed with its reason in TOUCH and MEET in check.py. Parts that touch in every mood are not reported,
+  so still look at the whole figure.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
   src/game.h    the rules
