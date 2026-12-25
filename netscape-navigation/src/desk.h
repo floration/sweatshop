@@ -209,6 +209,7 @@ static void doorIcon(int x, int y, bool open) {
         { "KKKKKKKKKKK", "KLKWWWWWWWK", "KLLKWWWWWWK", "KLBLKWWWWWK", "KLBBDKWWWWK", "KLBBDKWWWWK", "KLBBDKWWWWK", "KLBBDKWWWWK", "KLBYYKWWWWK", "KLBYOKWWWWK", "KLBBDKWWWWK", "KLBBDKWWWCK", "KLBDKWWWCCK", "KLDKWWWCCCK", "KDKWWWCCCCK", "KKKKKKKKKKK" } };
     for (int j = 0; j < 16; j++) for (int i = 0; i < 11; i++) { char c = A[open][j][i]; dot1(x + i, y + j, c == 'K' ? 0x14202C : c == 'L' ? 0x7FB0D0 : c == 'B' ? 0x2F6F9F : c == 'D' ? 0x1B4567 : c == 'Y' ? 0xFFD24A : c == 'O' ? 0xB07818 : c == 'C' ? 0xF2D98A : 0xFFF6CC); }
 }
+#include "bootlogo.h"
 static double g_boot = 0;
 static bool booting() {
     double t = g_now - g_boot; if (t > 5200) return false; if (IN_.press || !IN_.keys.empty()) { IN_ = Inp(); g_boot = g_now - 5300; sBoot(); return false; } if (t < 3000) { fillB(0, 0, SW, SH, 0); static const char* const L[] = { "BARN BIOS v4.51, An Energy Spending Computer", "Copyright (C) 1984-97, Two Brothers", "", "PENTIUM-ISH CPU at 166 MHz", "Memory Test:  32768K OK", "", "Detecting mouse ... 1 (wired)", "Detecting modem ... yes, and it is ready", "Detecting friends ... skipped", "", "Starting DoorWays 97..." }; for (int i = 0; i < 11; i++) if (t > 150 + i * 240) { str s = L[i]; if (i == 4 && t < 1700) s = "Memory Test:  " + num((int)((t - 1110) * 40)) + "K"; text(face(TF_UI, 24), 40, 40 + i * 30, s, 0xB8B8B8); } }
