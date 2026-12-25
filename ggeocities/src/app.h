@@ -60,6 +60,7 @@ struct App {
             RollOpts o; o.mode = 1; for (auto& w : split(words, ',')) { std::string t = trim(w); if (!t.empty()) o.words.push_back(t); } Rng g((u64)v * 977 + r[R_SEED] + 1); for (int k = 0; k < R_N; k++) r[k] = clampv(r[k], 0, fieldCount(r, k) - 1); bool was = fanKind(sel->r), now = fanKind(r), said = !lock[R_N]; auto dress = [&](int k) { if (!lock[k] && k != f) rollSigField(r, k, o, g); };
             if (f == R_TREND) { for (int k : SIG_ORDER) if (k != R_KIND && k != R_LAYOUT && k != R_SIZE && k != R_FAN && k != R_SEED && k != R_DELAY && k != R_COLORS && k != R_PALM && k != R_DITHER) dress(k); if (said && !now) rollSigText(r, o, g); }
             else if (f == R_FAN || was != now) { dress(R_RENDER); dress(R_MOTIF); if (said) rollSigText(r, o, g); }
+            if (f == R_KIND && (v == KD_BAR || v == KD_BARS) && v != sel->r[R_KIND]) for (int k : { R_LAYOUT, R_SCENE, R_STRIPE, R_GLOSS, R_CAP, R_CASE }) dress(k);
             if (f == R_SMOVE && v != SM_STILL && FRAMES[r[R_FRAMES]] < 4 && !lock[R_FRAMES]) r[R_FRAMES] = at(FRAMES, 8); return r;
         } if (f == R_TREND) { syncOpt(); RollOpts o; o.words = opt.words; Rng g((u64)v * 977 + r[R_SEED] + 1); for (int k = R_LAYOUT; k <= R_SPIN; k++) if (k != R_SIZE && !lock[k]) rollField(r, k, o, g); if (!lock[R_N]) r.text = rollWord(r, o, g); } for (int k = 0; k < R_N; k++) r[k] = clampv(r[k], 0, fieldCount(r, k) - 1); return r;
     }

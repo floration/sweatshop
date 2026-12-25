@@ -67,6 +67,11 @@ SIGNATURES
                 trance flyer, photoshop brush
   6 kinds       signature, fan signature, userbar, userbar stack, player card,
                 forum avatar
+  Userbars      exactly 350 x 19 with a 1 pixel black border, stacks have no
+                gaps. 12 layouts, 7 stripe patterns, 5 kinds of shine, 6 caption
+                looks. The caption font is the old outlined 5 pixel one; its
+                capitals and small letters are drawn differently, so there is a
+                knob for the case. "mixed" gives every bar in a stack its own.
   Fan of        fake celebs, cars, brands, bands, DJs, games, movies, teams,
                 drinks, gadgets, anime, and habits. All of them are made up.
   Knobs         14 renders (faces, androids, mechs, cars, racers, turntables,

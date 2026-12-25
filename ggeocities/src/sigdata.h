@@ -15,6 +15,16 @@ enum { FR_LINE, FR_BW, FR_CUT, FR_CUT2, FR_BIGCUT, FR_NOTCH, FR_STEP, FR_ROUND, 
 static const char* const FR_NAMES[] = { "hairline", "black and white", "cut corners", "two cut corners", "big cut", "notched", "stepped", "rounded", "bolted plate", "glowing edge", "ticks", "letterbox", "split in two", "none" };
 enum { SM_STILL, SM_SHINE, SM_SCAN, SM_PULSE, SM_BLINK, SM_GLITCH, SM_FLICKER, SM_SCENE, SM_RENDER, SM_ALL, SM_FLASH, SM_TYPE, SM_LETTERS, SM_COUNT };
 static const char* const SM_NAMES[] = { "still", "shine sweep", "scan bar", "light pulses", "readouts blink", "glitch", "title flickers", "backdrop moves", "render moves", "everything moves", "one flash", "title types", "letters light up" };
+// userbars: the stripes and the shine on top, and how the caption is written. "mixed" is for stacks: every bar gets its own
+enum { ST_NONE, ST_THIN, ST_FINE, ST_WHITE, ST_BACK, ST_SCAN, ST_CHECK, ST_STATIC, ST_MIXED, ST_COUNT };
+static const char* const ST_NAMES[] = { "none", "thin lines", "fine lines", "white fine lines", "backward white lines", "scanlines", "checker", "tv static", "mixed" };
+enum { GL_NONE, GL_CURVE, GL_HALF, GL_FADE, GL_TUBE, GL_BEVEL, GL_MIXED, GL_COUNT };
+static const char* const GL_NAMES[] = { "none", "curved shine", "half and half", "soft fade", "glass tube", "raised edge", "mixed" };
+enum { CP_SQUARE, CP_ROUND, CP_SHADOW, CP_SOFT, CP_INVERSE, CP_PLAIN, CP_MIXED, CP_COUNT };
+static const char* const CP_NAMES[] = { "square outline", "round outline", "outline and shadow", "see-through outline", "black, white outline", "no outline", "mixed" };
+enum { CA_SMALL, CA_BIG, CA_FIRST, CA_MIXED, CA_COUNT };
+static const char* const CA_NAMES[] = { "small letters", "capitals", "capital first letters", "mixed" };
+static_assert(sizeof ST_NAMES / sizeof *ST_NAMES == ST_COUNT && sizeof GL_NAMES / sizeof *GL_NAMES == GL_COUNT && sizeof CP_NAMES / sizeof *CP_NAMES == CP_COUNT && sizeof CA_NAMES / sizeof *CA_NAMES == CA_COUNT, "a userbar part has no name");
 enum { FC_CELEBS, FC_CARS, FC_BRANDS, FC_BANDS, FC_DJS, FC_GAMES, FC_MOVIES, FC_TEAMS, FC_DRINKS, FC_GADGETS, FC_ANIME, FC_HABITS, FC_COUNT };
 static const char* const FC_NAMES[] = { "fake celebs", "fake cars", "fake brands", "fake bands", "fake DJs", "fake games", "fake movies", "fake teams", "fake drinks", "fake gadgets", "fake anime", "habits" };
 static_assert(sizeof SC_NAMES / sizeof *SC_NAMES == SC_COUNT && sizeof LI_NAMES / sizeof *LI_NAMES == LI_COUNT && sizeof HU_NAMES / sizeof *HU_NAMES == HU_COUNT && sizeof RN_NAMES / sizeof *RN_NAMES == RN_COUNT && sizeof TI_NAMES / sizeof *TI_NAMES == TI_COUNT && sizeof FR_NAMES / sizeof *FR_NAMES == FR_COUNT && sizeof SM_NAMES / sizeof *SM_NAMES == SM_COUNT && sizeof FC_NAMES / sizeof *FC_NAMES == FC_COUNT, "a signature part has no name");
