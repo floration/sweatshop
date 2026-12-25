@@ -98,7 +98,15 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 rings, Cuban links, a diver's watch and so on) that you can change from there. Then the metal, the shape of
                 the band or the kind of piece, width, thickness, whether the width stays even all round, and ring size.
                 Necklaces hang at their true length, from a choker to the navel. Necklaces and bracelets have separate
-                lists of 15 links. Body jewelry: navel, nose, septum, ear cuff, industrial, tunnels, waist chain, anklet
+                lists of 15 links. Everything that has to close has a list of clasps, and picking one turns the piece round
+                to show it. "The clasp" at the bottom does the same, "The front" goes back:
+                  chains      lobster claw, spring ring, toggle, box with a safety, fold-over, magnetic, barrel screw,
+                              S-hook, hook and ring, carabiner, sliding bead (also pendants, waist chains and anklets)
+                  bracelets   slips on, or hinged with a push button, figure eight, safety chain, fold-over latch or screws
+                  earrings    butterfly, screw or rubber backs, ear wires, lever or omega backs, clip-ons
+                  brooches    rolling catch, safety pin, open C catch, sliding tube, two pins, magnet
+                  watches     five for metal bracelets and five for straps, on the Watch page
+                Rings, cuffs, crowns, grills and piercings need none. Body jewelry: navel, nose, septum, ear cuff, industrial, tunnels, waist chain, anklet
                 Grills sit on a stone cast of both jaws and can be worn on the upper teeth, the lower teeth or both: six,
                 eight or ten caps, open faces, fangs with a wire behind the teeth, or a bridge bar. "Covered in stones"
                 packs them in round, or lays princess cuts and baguettes with small round ones where they no longer fit;
@@ -115,8 +123,8 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
   Stones page   what the piece carries (your stone, an engraved plate in 11 shapes, or nothing), claws or bezels, halos, what
                 goes along with it, and for the small stones nine arrangements, ten color patterns out of up to three
                 materials, nine cuts, five ways to set them, how many and how big
-  Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet and its color. The
-                case shape is on the Piece page. It keeps your computer's time
+  Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet, its color and its
+                clasp. The case shape is on the Piece page. It keeps your computer's time
   Details page  for crowns and tiaras: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
                 fills the openings (drops, jewels with a halo, 25 inlays, stones packed edge to edge, flowers), what runs
                 along the wires (stones, pearls, beads, twisted wire), what tops the points, which color the larger jewels
@@ -196,7 +204,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Twenty hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Twenty-one hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
