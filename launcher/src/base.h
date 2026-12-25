@@ -100,7 +100,7 @@ static WStr exePath() { WStr b(32768, 0); b.resize(GetModuleFileNameW(0, &b[0], 
 static WStr g_home;                                   // everything the launcher keeps lives in here
 static WStr homePath(const Str& p) { return g_home + L"\\" + winPath(p); }
 static void initHome() {
-  wchar_t env[1024];
+  wchar_t env[1024]; if (!g_home.empty()) return;
   if (GetEnvironmentVariableW(L"SWEATSHOP_HOME", env, 1024)) g_home = env;
   else { wchar_t b[MAX_PATH] = L"."; SHGetFolderPathW(0, CSIDL_LOCAL_APPDATA, 0, 0, b); g_home = WStr(b) + L"\\Sweatshop"; }
   makeDirs(g_home);

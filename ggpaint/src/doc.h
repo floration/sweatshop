@@ -24,7 +24,18 @@ static const int MAX_BALLS = 512;
 // (and swaying a little) at its own phase, on the shader loop so GIFs loop seamlessly. Kept in the .ggp, drawn into
 // every export. Laser, fire, the bomb and the drift car pop them.
 // paint: shader id | pattern << 8 | pattern / shader scale - 1 << 16 (0 = plain colour, as in files from before balloons had paints)
-struct Balloon { float x, y, r, phase; u32 col; u32 seed; u32 col2; u32 paint; };   // x, y: middle of the balloon at rest; col2: the pattern's background
+struct BalloonBase { float x, y, r, phase; u32 col; u32 seed; u32 col2; u32 paint; };   // x, y: middle of the balloon at rest; col2: the pattern's background (these 32 bytes are what's in the .ggp)
+// goochie: paintballs splatter on the balloons. What stuck to one: colour + fx per pixel, counted from the balloon's
+// middle (-hw .. hw - 1, -hh .. hh - 1), so it bobs along. Once an action is over its skin is never changed again
+// (the next hit makes a new one), so undo steps and copies can share them. r: the balloon's size when it was painted.
+struct BalloonSkin {
+    float r = 0; int hw = 0, hh = 0; std::vector<u32> col, fx; u32 ver = 0;   // ver goes up whenever paint lands (so the GPU's copy is refreshed)
+    void init(float rr) { r = rr; hw = (int)ceilf(rr) + 1; hh = (int)ceilf(rr * 1.18f) + 1; col.assign((size_t)4 * hw * hh, 0); fx.assign(col.size(), 0); }
+    bool in(int lx, int ly) const { return lx >= -hw && ly >= -hh && lx < hw && ly < hh; }
+    size_t at(int lx, int ly) const { return (size_t)(ly + hh) * (2 * hw) + (lx + hw); }
+};
+typedef std::shared_ptr<BalloonSkin> SkinP;
+struct Balloon : BalloonBase { SkinP skin; };
 static const int MAX_BALLOONS = 256;
 struct Doc {
     int w = 0, h = 0;
@@ -316,7 +327,7 @@ static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
 static const float BALLOON_TAU = 6.2831853f;
 // where its middle is at time t: one bob per shader loop (so a GIF loops), each balloon at its own phase
 static void balloonCenter(const Balloon& b, float t, float& cx, float& cy) {
-    float w = BALLOON_TAU * fmodf(t, (float)FX_LOOP) / (float)FX_LOOP;   /* wrapped first, so a loop later is exactly the same */
+    float w = BALLOON_TAU * (fxs::fxStep(t, 60.f) / 60.f) / (float)FX_LOOP;   /* wrapped 60ths, so a loop later is exactly the same */
     cx = b.x + sinf(w + b.phase * 1.7f + 1.3f) * b.r * 0.07f;
     cy = b.y + sinf(w + b.phase) * b.r * 0.22f;
 }
@@ -333,13 +344,30 @@ static u32 balloonPaint(const Balloon& b, int lx, int ly, float t) {
     u32 f = fxs::fxTwoColor(id) ? c565 << 8 : (u32)((lx * 3 + ly) & 255) << 8 | (b.seed & 255) << 16;
     return fxEval(b.col, (u32)id | f | (u32)(sc - 1) << 24, lx, ly, tq);
 }
-// the balloon's colour at canvas pixel (px, py) (pass the pixel's middle), or 0 where it isn't
-static u32 balloonPx(const Balloon& b, float t, float px, float py) {
-    float cx, cy; balloonCenter(b, t, cx, cy);
+// the splattered paint on it at lx, ly (its number in the skin; false = none), whatever size the balloon was scaled to since
+static bool skinSpot(const Balloon& b, int lx, int ly, size_t& i) {
+    if (!b.skin) return false;
+    const BalloonSkin& S = *b.skin;
+    if (S.r != b.r) { float k = S.r / b.r; lx = (int)floorf((lx + .5f) * k); ly = (int)floorf((ly + .5f) * k); }
+    if (!S.in(lx, ly)) return false;
+    i = S.at(lx, ly); return CA(S.col[i]) > 0;
+}
+// the rubber with the paint that landed on it
+static u32 balloonRubber(const Balloon& b, int lx, int ly, float t) {
+    u32 c = b.paint ? balloonPaint(b, lx, ly, t) : b.col; size_t i;
+    if (!skinSpot(b, lx, ly, i)) return c;
+    u32 p = b.skin->col[i], f = b.skin->fx[i]; int a = CA(p);
+    if (f & 255) p = fxEval(p, f, lx, ly, fxs::fxStep(t, 60.f) / 60.f);
+    if (!c) return a >= 128 ? withA(p, 255) : 0;   /* over a see-through gap of the pattern */
+    overPx(c, p, a); return c;
+}
+// the balloon's colour at canvas pixel (px, py) (pass the pixel's middle), or 0 where it isn't; cx, cy = balloonCenter.
+// On screen the GPU does this (balloonTop in shaders/screen.frag): change both together.
+static u32 balloonPxC(const Balloon& b, float t, float cx, float cy, float px, float py) {
     const float rx = b.r, ry = b.r * 1.18f;
     float u = (px - cx) / rx, v = (py - cy) / ry, d = u * u + v * v;
     u32 c = b.col; bool gap = false;
-    if (b.paint && fabsf(u) <= 1.f && fabsf(v) <= 1.4f) { u32 k = balloonPaint(b, (int)floorf(px) - (int)lroundf(cx), (int)floorf(py) - (int)lroundf(cy), t); if (k) c = k; else gap = true; }   /* the outline, the shine and the knot stay whole over gaps */
+    if ((b.paint || b.skin) && fabsf(u) <= 1.f && fabsf(v) <= 1.4f) { u32 k = balloonRubber(b, (int)floorf(px) - (int)lroundf(cx), (int)floorf(py) - (int)lroundf(cy), t); if (k) c = k; else gap = true; }   /* the outline, the shine and the knot stay whole over gaps */
     auto shade = [](u32 k, float m) { return RGBA(tclamp((int)(CR(k) * m), 0, 255), tclamp((int)(CG(k) * m), 0, 255), tclamp((int)(CB(k) * m), 0, 255), 255); };
     auto mixW = [](u32 k, float a) { return RGBA((int)(CR(k) + (255 - CR(k)) * a), (int)(CG(k) + (255 - CG(k)) * a), (int)(CB(k) + (255 - CB(k)) * a), 255); };
     if (d <= 1.f) {
@@ -357,7 +385,7 @@ static u32 balloonPx(const Balloon& b, float t, float px, float py) {
     // the string, waving as it hangs
     float sy = py - (cy + ry + kh), len = b.r * 2.6f;
     if (sy >= 0 && sy <= len) {
-        float w = BALLOON_TAU * t / (float)FX_LOOP * 2.f;
+        float w = BALLOON_TAU * (fxs::fxStep(t, 60.f) / 60.f) / (float)FX_LOOP * 2.f;
         float sx = cx + sinf(sy / tmax(4.f, b.r * 0.45f) - w + b.phase) * (b.r * 0.10f) * (sy / len + 0.2f);
         if (fabsf(px - sx) <= 0.6f) return HEX(0x505050);
     }
@@ -368,11 +396,44 @@ static IRect balloonBox(const Balloon& b) {
     float rx = b.r * 1.1f + 2, top = b.r * 1.18f + b.r * 0.22f + 2, bottom = b.r * 1.18f + b.r * 0.22f + b.r * 0.16f + 1 + b.r * 2.6f + 2;
     return mkRect((int)floorf(b.x - rx), (int)floorf(b.y - top), (int)ceilf(2 * rx) + 1, (int)ceilf(top + bottom) + 1);
 }
-static void balloonsOver(const Doc& d, std::vector<u32>& out, float t) {   // on top of the flattened picture (exports)
-    for (auto& b : d.balloons) {
-        IRect r = balloonBox(b).clipped(d.w, d.h);
-        for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { u32 c = balloonPx(b, t, x + .5f, y + .5f); if (c) out[(size_t)y * d.w + x] = c; }
-    }
+static u32 balloonPx(const Balloon& b, float t, float px, float py) { float cx, cy; balloonCenter(b, t, cx, cy); return balloonPxC(b, t, cx, cy, px, py); }
+// goochie: lots of balloons were slow. The picture is cut into tiles, each with a list of the balloons that touch it right
+// now, topmost first, so every pixel only looks at the few balloons near it and stops at the first one it hits (a balloon
+// hidden behind another costs nothing). The screen shader and the exports both use these.
+// list: tx * ty + 1 places (where each tile's balloons start in this same list; the next tile's start is the end), then the numbers
+struct BalloonTiles { int ts = 16, tx = 0, ty = 0; std::vector<u32> list; std::vector<float> cx, cy; };
+static void balloonTiles(const Doc& d, float t, BalloonTiles& T) {
+    int n = (int)d.balloons.size(); T.ts = tmax(16, (tmax(d.w, d.h) + 127) / 128); T.tx = (d.w + T.ts - 1) / T.ts; T.ty = (d.h + T.ts - 1) / T.ts;
+    T.cx.resize(n); T.cy.resize(n); for (int i = 0; i < n; i++) balloonCenter(d.balloons[i], t, T.cx[i], T.cy[i]);
+    auto touch = [&](int i, const std::function<void(int)>& fn) {   // every tile balloon i reaches: its body (an ellipse), or the knot and string under it
+        const Balloon& b = d.balloons[i]; float cx = T.cx[i], cy = T.cy[i], rx = b.r, ry = b.r * 1.18f, kh = b.r * 0.16f + 1.f;
+        float sw = tmax(b.r * 0.12f + 1.f, 2.f + kh * 0.7f), sy0 = cy + ry - 1.f, sy1 = cy + ry + kh + b.r * 2.6f, bw = tmax(rx, sw);
+        int x0 = tmax(0, (int)floorf((cx - bw) / T.ts)), x1 = tmin(T.tx - 1, (int)floorf((cx + bw) / T.ts)), y0 = tmax(0, (int)floorf((cy - ry) / T.ts)), y1 = tmin(T.ty - 1, (int)floorf(sy1 / T.ts));
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            float ax = (float)x * T.ts, ay = (float)y * T.ts, bx = ax + T.ts, by = ay + T.ts;
+            float u = (tclamp(cx, ax, bx) - cx) / rx, v = (tclamp(cy, ay, by) - cy) / ry;
+            if (u * u + v * v <= 1.f || (bx >= cx - sw && ax <= cx + sw && by >= sy0 && ay <= sy1)) fn(y * T.tx + x);
+        }
+    };
+    const size_t cells = (size_t)T.tx * T.ty; std::vector<u32> cnt(cells, 0);
+    for (int i = 0; i < n; i++) touch(i, [&](int k) { cnt[k]++; });
+    T.list.assign(cells + 1, 0); u32 at = (u32)cells + 1; for (size_t k = 0; k < cells; k++) { T.list[k] = at; at += cnt[k]; cnt[k] = T.list[k]; } T.list[cells] = at; T.list.resize(at);
+    for (int i = n - 1; i >= 0; i--) touch(i, [&](int k) { T.list[cnt[k]++] = (u32)i; });
+}
+static void balloonsOver(const Doc& d, std::vector<u32>& out, float t, int threads = 1) {   // on top of the flattened picture (exports)
+    if (d.balloons.empty()) return;
+    BalloonTiles T; balloonTiles(d, t, T);
+    auto rows = [&](int first) {
+        for (int y = first; y < d.h; y += threads) for (int k = 0; k < T.tx; k++) {
+            size_t c = (size_t)(y / T.ts) * T.tx + k; u32 a = T.list[c], b = T.list[c + 1]; if (a == b) continue;
+            for (int x = k * T.ts, x1 = tmin(d.w, x + T.ts); x < x1; x++) for (u32 j = a; j < b; j++) {
+                u32 i = T.list[j], p = balloonPxC(d.balloons[i], t, T.cx[i], T.cy[i], x + .5f, y + .5f); if (p) { out[(size_t)y * d.w + x] = p; break; }
+            }
+        }
+    };
+    if (threads <= 1) { rows(0); return; }
+    std::vector<std::thread> th; for (int k = 0; k < threads; k++) th.emplace_back(rows, k);
+    for (auto& x : th) x.join();
 }
 static void flatten(const Doc& d, std::vector<u32>& out, float t) {
     out.assign((size_t)d.w * d.h, 0);
@@ -389,6 +450,7 @@ struct UndoStep {
     std::string what; bool structural = false;
     LayerP layer; IRect r; std::vector<u32> bc, bf, ac, af;
     DocShape before, after;
+    bool skins = false; std::vector<Balloon> bb, ab;   // a pixel step that also painted balloons: all of them before and after
     size_t bytes = 0;
 };
 static std::vector<UndoStep> g_undo, g_redo;
@@ -434,7 +496,16 @@ static void pushShapeUndo(const std::string& what, const DocShape& before) {
     clearRedo(); g_undo.push_back(std::move(s)); undoTrim();
     g_doc.modified = true;
 }
+// paint that landed on balloons: joins the pixel step the same action just made (joined), or is a step of its own
+static void pushSkinUndo(const std::string& what, const LayerP& L, const std::vector<Balloon>& before, bool joined) {
+    if (!joined) { UndoStep s; s.what = what; s.layer = L; clearRedo(); g_undo.push_back(std::move(s)); }
+    UndoStep& s = g_undo.back(); s.skins = true; s.bb = before; s.ab = g_doc.balloons;
+    size_t n = 0; for (size_t i = 0; i < s.ab.size(); i++) if (s.ab[i].skin && (i >= before.size() || s.ab[i].skin != before[i].skin)) n += s.ab[i].skin->col.size() * 8;
+    s.bytes += n; g_undoBytes += n; undoTrim(); g_doc.modified = true;
+}
 static void applyPixels(UndoStep& s, bool after) {
+    if (s.skins) g_doc.balloons = after ? s.ab : s.bb;
+    if (s.r.empty()) return;
     Layer& L = *s.layer; const IRect& r = s.r;
     if (r.x1 > g_doc.w || r.y1 > g_doc.h || L.col.size() != (size_t)g_doc.w * g_doc.h) return;
     auto& C = after ? s.ac : s.bc; auto& F = after ? s.af : s.bf;
@@ -534,7 +605,13 @@ static void docFlip(bool horiz) {
             size_t si = horiz ? (size_t)y * W + (W - 1 - x) : (size_t)(H - 1 - y) * W + x;
             d.col[(size_t)y * W + x] = s.col[si]; d.fx[(size_t)y * W + x] = s.fx[si];
         }
-    }, [&](Balloon& b) { if (horiz) b.x = W - b.x; else b.y = H - b.y; });
+    }, [&](Balloon& b) {
+        if (!horiz) { b.y = H - b.y; return; }
+        b.x = W - b.x; if (!b.skin) return;
+        const BalloonSkin& s = *b.skin; SkinP n = std::make_shared<BalloonSkin>(s);   // the paint on it is mirrored too
+        for (int y = -s.hh; y < s.hh; y++) for (int x = -s.hw; x < s.hw; x++) { n->col[n->at(x, y)] = s.col[s.at(-1 - x, y)]; n->fx[n->at(x, y)] = s.fx[s.at(-1 - x, y)]; }
+        b.skin = n;
+    });
 }
 static void docRotate(bool right) {
     int W = g_doc.w, H = g_doc.h;

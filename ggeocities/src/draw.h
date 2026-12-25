@@ -2,10 +2,19 @@
 #pragma once
 #include "gif.h"
 
-enum { F_CLIP, F_FLAT, F_GRAD, F_BEVEL, F_CHROME, F_GOLD, F_LIQUID, F_GEL, F_NEON, F_LINE, F_INK, F_HALFTONE, F_DITHER, F_GLITTER, F_CRAYON, F_HOLO, F_RAINBOW, F_FIRE, F_ICE, F_BLOOD, F_MARBLE, F_STRIPES, F_CHECK, F_LEOPARD, F_SPACE, F_MATRIX, F_STATIC, F_COUNT };
-static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "chrome", "gold", "liquid metal", "gel", "neon", "line art", "woodcut", "halftone", "1-bit dither", "glitter", "crayon", "hologram", "rainbow", "fire", "ice", "blood", "marble", "stripes", "checker", "leopard", "space", "code rain", "static" };
-enum { B_NONE, B_SOLID, B_GRAD, B_STARS, B_MARBLE, B_CLOUDS, B_GRID, B_CHECKER, B_STRIPES, B_HALFTONE, B_PLASMA, B_BURST, B_STATIC, B_MATRIX, B_BUBBLES, B_SWIRL, B_LEOPARD, B_WATER, B_CIRCUIT, B_CAMO, B_STEEL, B_PAPER, B_GRAPH, B_WARP, B_TUNNEL, B_CONFETTI, B_BRICK, B_FIRE, B_RIBBONS, B_CONTOUR, B_OPART, B_PLAID, B_HEARTS, B_COUNT };
-static const char* const B_NAMES[] = { "none", "solid", "gradient", "stars", "marble", "clouds", "horizon grid", "checker", "stripes", "halftone", "plasma", "sunburst", "tv static", "code rain", "bubbles", "swirl", "leopard", "water", "circuit", "camo", "steel", "paper", "graph paper", "warp speed", "tunnel", "confetti", "bricks", "fire", "ribbons", "contours", "op art", "plaid", "hearts" };
+enum { F_CLIP, F_FLAT, F_GRAD, F_BEVEL, F_CHROME, F_GOLD, F_LIQUID, F_GEL, F_NEON, F_LINE, F_INK, F_HALFTONE, F_DITHER, F_GLITTER, F_CRAYON, F_HOLO, F_RAINBOW, F_FIRE, F_ICE, F_BLOOD, F_MARBLE, F_STRIPES, F_CHECK, F_LEOPARD, F_SPACE, F_MATRIX, F_STATIC,
+       F_DOTS, F_ZIGZAG, F_ZEBRA, F_TIGER, F_CAMO, F_BRICK, F_PLAID, F_HEARTS, F_STARP, F_FLOWERP, F_HONEY, F_HOUND, F_MAZE, F_CIRCUIT, F_WATER, F_PLASMA, F_OPART, F_BARS,
+       F_WOODG, F_STONE, F_COPPER, F_ROSEG, F_SLIME, F_LAVA, F_SUNSET, F_CANDY, F_DFADE, F_MOSAIC, F_GLASS, F_PEARL, F_SCANF, F_XRAY, F_FUR, F_SNOWCAP, F_COUNT };
+static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "chrome", "gold", "liquid metal", "gel", "neon", "line art", "woodcut", "halftone", "1-bit dither", "glitter", "crayon", "hologram", "rainbow", "fire", "ice", "blood", "marble", "stripes", "checker", "leopard", "space", "code rain", "static",
+    "polka dots", "zigzag", "zebra", "tiger", "camo", "bricks", "plaid", "heart print", "star print", "flower print", "honeycomb", "houndstooth", "maze", "circuit", "water", "plasma", "op art", "color bars",
+    "wood", "stone", "copper", "rose gold", "slime", "lava", "sunset", "candy cane", "dithered fade", "mosaic", "stained glass", "pearl", "scanlines", "x-ray", "fur", "snow cap" };
+enum { B_NONE, B_SOLID, B_GRAD, B_STARS, B_MARBLE, B_CLOUDS, B_GRID, B_CHECKER, B_STRIPES, B_HALFTONE, B_PLASMA, B_BURST, B_STATIC, B_MATRIX, B_BUBBLES, B_SWIRL, B_LEOPARD, B_WATER, B_CIRCUIT, B_CAMO, B_STEEL, B_PAPER, B_GRAPH, B_WARP, B_TUNNEL, B_CONFETTI, B_BRICK, B_FIRE, B_RIBBONS, B_CONTOUR, B_OPART, B_PLAID, B_HEARTS,
+       B_DOTS, B_ZIGZAG, B_SCALES, B_HONEY, B_ZEBRA, B_TIGER, B_WOOD, B_SUNSET, B_CITY, B_MOUNT, B_SEA, B_RAIN, B_SNOW, B_LIGHTNING, B_GALAXY, B_MAZE, B_BLOCKS, B_ARGYLE, B_HOUND, B_BARS, B_BULLSEYE, B_MOIRE, B_BASKET, B_STARP, B_TERRAZZO,
+       B_LAVA, B_MEADOW, B_EMBOSS, B_FLOWERP, B_PLATE, B_CURTAIN, B_BOKEH, B_DAMASK, B_BLUEPRINT, B_NOTEBOOK, B_PUZZLE, B_RIPPLES, B_DIGICAMO, B_EYES, B_FENCE, B_DENIM, B_CORK, B_VHS, B_SPOTS, B_LEDS, B_FLOOR, B_KALEIDO, B_COUNT };
+static const char* const B_NAMES[] = { "none", "solid", "gradient", "stars", "marble", "clouds", "horizon grid", "checker", "stripes", "halftone", "plasma", "sunburst", "tv static", "code rain", "bubbles", "swirl", "leopard", "water", "circuit", "camo", "steel", "paper", "graph paper", "warp speed", "tunnel", "confetti", "bricks", "fire", "ribbons", "contours", "op art", "plaid", "hearts",
+    "polka dots", "zigzag", "scales", "honeycomb", "zebra", "tiger", "wood", "sunset sky", "night city", "mountains", "deep sea", "rain", "snowfall", "lightning", "galaxy", "maze", "color noise", "argyle", "houndstooth", "color bars", "bullseye", "moire", "basket weave", "star print", "terrazzo",
+    "lava", "meadow", "embossed tile", "flower print", "diamond plate", "curtain", "bokeh", "damask", "blueprint", "notebook", "jigsaw", "ripples", "pixel camo", "eye print", "chain link", "denim", "cork", "vhs", "spotlights", "led wall", "floor tiles", "kaleidoscope" };
+static_assert(sizeof F_NAMES / sizeof *F_NAMES == F_COUNT && sizeof B_NAMES / sizeof *B_NAMES == B_COUNT, "a fill or background has no name");
 
 struct Sty { int fill = F_FLAT; C4 a = { 1, 1, 1, 1 }, b = { 0, 0, 0, 1 }, ink = { 0, 0, 0, 1 }; float ow = 0, t = 0, S = 3; int seed = 0, pad = 0; bool motif = false; C4 pal[6]; };
 static const C4 FIRE_RAMP[] = { { .25f, 0, 0, 1 }, { .7f, .03f, 0, 1 }, { 1, .25f, 0, 1 }, { 1, .62f, .04f, 1 }, { 1, .93f, .25f, 1 }, { 1, 1, .85f, 1 } };
@@ -13,8 +22,14 @@ static C4 chromeAt(float e, int kind) {
     static const C4 A[] = { { 1, 1, 1, 1 }, { .62f, .76f, .95f, 1 }, { .2f, .36f, .66f, 1 }, { .07f, .08f, .14f, 1 }, { .5f, .4f, .3f, 1 }, { .96f, .88f, .72f, 1 }, { 1, 1, 1, 1 } };
     static const C4 B[] = { { 1, 1, 1, 1 }, { .82f, .85f, .9f, 1 }, { .42f, .46f, .54f, 1 }, { .05f, .06f, .09f, 1 }, { .45f, .48f, .56f, 1 }, { .93f, .95f, .98f, 1 }, { 1, 1, 1, 1 } };
     static const C4 G[] = { { 1, .98f, .8f, 1 }, { 1, .82f, .3f, 1 }, { .72f, .42f, .06f, 1 }, { .24f, .1f, .01f, 1 }, { .75f, .48f, .1f, 1 }, { 1, .86f, .4f, 1 }, { 1, .97f, .75f, 1 } };
-    return ramp(kind == 2 ? G : kind == 1 ? A : B, 7, e);
+    static const C4 U[] = { { 1, .93f, .82f, 1 }, { .97f, .66f, .42f, 1 }, { .66f, .3f, .12f, 1 }, { .22f, .07f, .03f, 1 }, { .68f, .33f, .16f, 1 }, { .98f, .72f, .5f, 1 }, { 1, .92f, .82f, 1 } };
+    static const C4 R[] = { { 1, .96f, .95f, 1 }, { .98f, .78f, .76f, 1 }, { .8f, .46f, .46f, 1 }, { .34f, .12f, .15f, 1 }, { .82f, .5f, .5f, 1 }, { 1, .82f, .78f, 1 }, { 1, .95f, .94f, 1 } };
+    return ramp(kind == 4 ? R : kind == 3 ? U : kind == 2 ? G : kind == 1 ? A : B, 7, e);
 }
+static C4 hueShift(C4 c, float h) {   // turns around the color wheel, keeping brightness
+    float a = h * TAU, k = cosf(a), s = sinf(a), l = lum(c), y = (c.r + c.g + c.b) / 3, q = (1 - k) * y; C4 o = { c.r * k + q + (c.b - c.g) * s * .577f, c.g * k + q + (c.r - c.b) * s * .577f, c.b * k + q + (c.g - c.r) * s * .577f, c.a }; o = satc(o); float m = lum(o); return m > .01f ? satc(mulc(o, 1 + (l / m - 1) * .6f)) : o;
+}
+static C4 bgColor(int k, int x, int y, int W, int H, float t, const C4* pal, int sd);
 static bool matrixBit(int x, int y, int s) { int gx = imod(x, 5), gy = imod(y, 7); if (gx == 4 || gy > 4) return false; int m = gx > 1 ? 3 - gx : gx; return hashf((int)floorf(x / 5.f) * 4 + (hash2((int)floorf(x / 5.f), (int)floorf(y / 7.f), s) & 1 ? gx : m), y, s) < .55f; }
 static float leopard(float x, float y, int px, int py, int s) {   // 0 ground, .5 spot middle, 1 ring
     float best = 9, ang = 0; int ix = (int)floorf(x), iy = (int)floorf(y), id = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cx = imod(ix + i, px), cy = imod(iy + j, py); float dx = ix + i + .2f + .6f * hashf(cx, cy, s) - x, dy = iy + j + .2f + .6f * hashf(cx, cy, s + 1) - y, d = sqrtf(dx * dx + dy * dy * 1.3f); if (d < best) { best = d; ang = atan2f(dy, dx); id = cx * 31 + cy; } }
@@ -30,7 +45,7 @@ static C4 fillColor(const Sty& s, const Reg& r, int x, int y, float d) {
     case F_GRAD: o = mixc(s.a, s.b, v); break;
     case F_CLIP: { normal(r.dmax); float k = r.dmax > 2 * S ? 1.f : .4f; o = mulc(a, 1.13f - .4f * v * k); float hl = -nx * .5f - ny * .8f; if (d > S * .8f && d < S * 1.9f && hl > .75f && r.dmax > 3.5f * S) o = mixc(o, { 1, 1, 1, 1 }, .6f); else if (hl < -.6f && d < r.dmax * .45f && r.dmax > 3 * S) o = mulc(o, .82f); break; }
     case F_BEVEL: { normal(bw); float k = 1 - d / bw, l = (-nx * .6f - ny * .8f) * sat(k * 1.4f); o = mulc(a, 1.02f - .18f * v); o = l > 0 ? mixc(o, { 1, 1, 1, 1 }, l * .75f) : mulc(o, 1 + l * .68f); break; }
-    case F_CHROME: case F_GOLD: { normal(bw); float k = sat(1 - d / bw), e = .1f + v * .72f - ny * k * -.38f + .05f * sinf(u * 9 + TAU * t); o = chromeAt(e, s.fill == F_GOLD ? 2 : s.seed & 1); float gl = fractf(u * .6f + v * .25f - t * 1.f); if (gl < .07f) o = mixc(o, { 1, 1, 1, 1 }, .7f); if (nx * k > .5f) o = mulc(o, .7f); if (s.motif) o = mixc(mulc(o, .3f + .75f * lum(a)), a, .12f); break; }
+    case F_CHROME: case F_GOLD: case F_COPPER: case F_ROSEG: { normal(bw); float k = sat(1 - d / bw), e = .1f + v * .72f - ny * k * -.38f + .05f * sinf(u * 9 + TAU * t); o = chromeAt(e, s.fill == F_GOLD ? 2 : s.fill == F_COPPER ? 3 : s.fill == F_ROSEG ? 4 : s.seed & 1); float gl = fractf(u * .6f + v * .25f - t * 1.f); if (gl < .07f) o = mixc(o, { 1, 1, 1, 1 }, .7f); if (nx * k > .5f) o = mulc(o, .7f); if (s.motif) o = mixc(mulc(o, .3f + .75f * lum(a)), a, .12f); break; }
     case F_LIQUID: { normal(1e9f); float h = d / r.dmax, e = .5f + .5f * sinf(h * 7.f + nx * 2.2f + ny * 3.1f + TAU * t + s.seed); e = e * e * (3 - 2 * e); o = ramp(std::initializer_list<C4>{ { .02f, .02f, .04f, 1 }, { .3f, .32f, .4f, 1 }, { .8f, .84f, .92f, 1 }, { 1, 1, 1, 1 } }.begin(), 4, e); if (e > .35f && e < .7f) o = mixc(o, s.pal[3], .35f); if (d < S * .9f) o = mulc(o, .35f); if (s.motif) o = mulc(o, .45f + .6f * lum(a)); break; }
     case F_GEL: { normal(bw); float edge = sat(1 - d / (r.dmax * .55f + 1)); o = mixc(mulc(a, .72f), mixc(a, { 1, 1, 1, 1 }, .45f), v * v); o = mulc(o, 1 - edge * .35f); float gy = .46f + .05f * cosf((u - .5f) * 5); if (v < gy && d > S * 1.1f) o = mixc(o, { 1, 1, 1, 1 }, .82f - v * 1.1f); if (v > .7f && d > S && d < S * 2.2f && ny < 0) o = mixc(o, { 1, 1, 1, 1 }, .35f); break; }
     case F_NEON: { float k = fabsf(d - S * .9f) / S, fl = hashf((int)(t * 12), s.seed, 3) < .09f ? .45f : 1.f; if (k < .55f) o = mixc(mulc(a, fl), { 1, 1, 1, 1 }, .75f * fl); else { o = mulc(a, sat(1.1f - k * .28f) * fl * .75f); o.a = s.motif ? .9f : .8f; } break; }
@@ -52,6 +67,7 @@ static C4 fillColor(const Sty& s, const Reg& r, int x, int y, float d) {
     case F_SPACE: { float n = pfbm(X * .06f, Y * .06f, 256, 256, s.seed); o = mixc({ .02f, .01f, .1f, 1 }, mixc(s.pal[1], s.pal[3], sat(n * 2 - .6f)), smooth(.42f, .75f, n)); if (hashf(X, Y, s.seed + 3) > .96f) o = mixc(o, { 1, 1, 1, 1 }, fractf(hashf(X, Y, 9) + t) < .6f ? 1.f : .3f); if (d < S * .9f) o = mixc(o, { 1, 1, 1, 1 }, .7f); break; }
     case F_MATRIX: { int cx = (int)floorf(X / 5.f); float hd = fractf(Y / 48.f - t - hashf(cx, 0, s.seed)); o = matrixBit(X, Y, s.seed) ? mixc(mulc(a, .2f + .9f * hd), { 1, 1, 1, 1 }, hd > .92f ? .8f : 0.f) : mulc(a, .1f); break; }
     case F_STATIC: { float n = hashf(X, Y, (int)(t * 16) * 7 + 1); o = { n, n, n, 1 }; break; }
+#include "fills2.h"
     }
     return satc(o);
 }
@@ -62,7 +78,7 @@ static void shade(Cv& cv, const Reg& r, const Sty& s) {
         if (in) cv.put(x + r.x0, y + r.y0, fillColor(s, r, x, y, d)); else if (-d < s.ow) cv.put(x + r.x0, y + r.y0, s.ink); else if (-d < glow) { C4 g = s.a; g.a = powf(1 + d / glow, 1.7f) * .75f; cv.put(x + r.x0, y + r.y0, g); }
     }
 }
-static bool fillNeedsDist(int f) { return !(f == F_FLAT || f == F_GRAD || f == F_RAINBOW || f == F_STRIPES || f == F_CHECK || f == F_LEOPARD || f == F_MATRIX || f == F_STATIC || f == F_HALFTONE || f == F_GLITTER || f == F_CRAYON); }
+static bool fillNeedsDist(int f) { return !(f == F_FLAT || f == F_GRAD || f == F_RAINBOW || f == F_STRIPES || f == F_CHECK || f == F_LEOPARD || f == F_MATRIX || f == F_STATIC || f == F_HALFTONE || f == F_GLITTER || f == F_CRAYON || (f >= F_DOTS && f <= F_BARS) || f == F_LAVA || f == F_SUNSET || f == F_DFADE || f == F_MOSAIC || f == F_SCANF || f == F_SNOWCAP); }
 static void paintPath(Cv& cv, const Path& p, const M23& m, Sty s) { s.pad = (int)(s.ow + 1.5f + (s.fill == F_NEON ? s.S * 4.5f : 0)); Reg r = fillPath(p, m, cv.w, cv.h, s.pad, s.ow > 0 || fillNeedsDist(s.fill)); if (r.ok()) shade(cv, r, s); }
 
 // flames that rise from whatever is in the mask
@@ -111,6 +127,7 @@ static C4 bgColor(int k, int x, int y, int W, int H, float t, const C4* pal, int
     case B_OPART: { float q = u * 6 + .35f * sinf(TAU * (v + t)) + .2f * sinf(TAU * v * 2); return fractf(q) < .5f ? A : M; }
     case B_PLAID: { auto b = [&](int q) { q = imod(q, 24); return q < 8 ? 1.f : q == 12 || q == 18 ? 2.f : 0.f; }; float a = b(x), c = b(y); C4 o = mixc(A, M, ((a == 1) + (c == 1)) * .5f); if (a == 2 || c == 2) o = mixc(o, C, .75f); return ((x + y) & 1) ? o : mulc(o, .93f); }
     case B_HEARTS: { int cs = 16; float yy = (float)y; int row = (int)floorf(yy / cs); float lx = (imod(x + (row & 1) * 8, cs) - 7.5f) / 6.f, ly = (imod(y, cs) - 7.f) / 6.f; ly = -ly; float p = .85f + .2f * sinf(TAU * t + row); lx /= p; ly /= p; float q = lx * lx + ly * ly - .55f; return q * q * q - lx * lx * ly * ly * ly < 0 ? M : A; }
+#include "bgs2.h"
     }
     return { 0, 0, 0, 0 };
 }
@@ -138,7 +155,8 @@ static BOOL CALLBACK resFont(HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR) {
 static int CALLBACK faceSeen(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM l) { *(bool*)l = true; return 0; }
 static void loadFonts(const std::wstring& userDir) {
     EnumResourceNamesW(0, (LPCWSTR)RT_RCDATA, resFont, 0); std::sort(g_fonts.begin(), g_fonts.end(), [](const FontDef& a, const FontDef& b) { return a.name < b.name; });
-    static const struct { const char* n; const wchar_t* f; int w; bool i; } SYS[] = { { "arial", L"Arial", 700, false }, { "arialblack", L"Arial Black", 400, false }, { "arialitalic", L"Arial", 700, true }, { "times", L"Times New Roman", 400, false }, { "timesbold", L"Times New Roman", 700, false }, { "timesitalic", L"Times New Roman", 700, true }, { "courier", L"Courier New", 700, false }, { "comicsans", L"Comic Sans MS", 700, false }, { "impact", L"Impact", 400, false }, { "verdana", L"Verdana", 700, false }, { "georgia", L"Georgia", 700, true }, { "tahoma", L"Tahoma", 700, false } };
+    static const struct { const char* n; const wchar_t* f; int w; bool i; } SYS[] = { { "arial", L"Arial", 700, false }, { "arialblack", L"Arial Black", 400, false }, { "arialitalic", L"Arial", 700, true }, { "times", L"Times New Roman", 400, false }, { "timesbold", L"Times New Roman", 700, false }, { "timesitalic", L"Times New Roman", 700, true }, { "courier", L"Courier New", 700, false }, { "comicsans", L"Comic Sans MS", 700, false }, { "impact", L"Impact", 400, false }, { "verdana", L"Verdana", 700, false }, { "georgia", L"Georgia", 700, true }, { "tahoma", L"Tahoma", 700, false },
+        { "trebuchet", L"Trebuchet MS", 700, false }, { "palatino", L"Palatino Linotype", 700, true }, { "garamond", L"Garamond", 700, false }, { "centurygothic", L"Century Gothic", 700, false }, { "franklin", L"Franklin Gothic Medium", 400, false }, { "lucidaconsole", L"Lucida Console", 400, false }, { "consolas", L"Consolas", 700, false }, { "segoescript", L"Segoe Script", 700, false }, { "segoeprint", L"Segoe Print", 700, false }, { "gabriola", L"Gabriola", 400, false }, { "inkfree", L"Ink Free", 400, false }, { "bahnschrift", L"Bahnschrift", 700, false }, { "sylfaen", L"Sylfaen", 400, false }, { "cambria", L"Cambria", 700, false }, { "georgiaroman", L"Georgia", 700, false }, { "yugothic", L"Yu Gothic", 700, false }, { "msgothic", L"MS Gothic", 400, false }, { "meiryo", L"Meiryo", 700, false } };
     HDC dc = GetDC(0); for (auto& s : SYS) { LOGFONTW lf = {}; lf.lfCharSet = DEFAULT_CHARSET; wcsncpy(lf.lfFaceName, s.f, 31); bool ok = false; EnumFontFamiliesExW(dc, &lf, faceSeen, (LPARAM)&ok, 0); if (ok) g_fonts.push_back({ s.n, s.f, s.w, s.i }); } ReleaseDC(0, dc);
     WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((userDir + L"\\*.*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return;
     do { std::wstring f = fd.cFileName; size_t dot = f.rfind(L'.'); if (dot == std::wstring::npos) continue; std::wstring e = f.substr(dot); if (_wcsicmp(e.c_str(), L".ttf") && _wcsicmp(e.c_str(), L".otf")) continue; std::wstring full = userDir + L"\\" + f; FILE* q = _wfopen(full.c_str(), L"rb"); if (!q) continue; std::vector<u8> d; u8 bf[65536]; size_t n; while ((n = fread(bf, 1, sizeof bf, q)) > 0) d.insert(d.end(), bf, bf + n); fclose(q); std::string face = ttfFace(d.data(), d.size()); if (!face.empty() && AddFontResourceExW(full.c_str(), FR_PRIVATE, 0)) g_fonts.push_back({ "*" + narrow(f.substr(0, dot)), widen(face), 400, false }); } while (FindNextFileW(h, &fd)); FindClose(h);
@@ -164,9 +182,10 @@ static Run shapeText(const std::string& s, int font) {
     if (hi < lo) { lo = -1; hi = 0; xl = 0; xh = 1; } for (auto& g : r.g) g.x -= xl; r.w = std::max(.01f, xh - xl); r.y0 = lo; r.y1 = hi; return r;
 }
 
-enum { LM_NONE, LM_WAVE, LM_BOUNCE, LM_SPIN, LM_TYPE, LM_JITTER, LM_POP, LM_DROP, LM_COUNT };
-enum { WP_NONE, WP_ARCH, WP_BULGE, WP_PINCH, WP_RISE, WP_PERSP, WP_WAVE, WP_SLANT, WP_COUNT };
-static const char* const WP_NAMES[] = { "straight", "arch", "bulge", "pinch", "rise", "perspective", "wavy", "slant" };
+enum { LM_NONE, LM_WAVE, LM_BOUNCE, LM_SPIN, LM_TYPE, LM_JITTER, LM_POP, LM_DROP, LM_ROLL, LM_SWING, LM_SIZE, LM_SCATTER, LM_CHASE, LM_SPREAD, LM_COUNT };
+enum { WP_NONE, WP_ARCH, WP_BULGE, WP_PINCH, WP_RISE, WP_PERSP, WP_WAVE, WP_SLANT, WP_SMILE, WP_FALL, WP_BACK, WP_SHRINK, WP_CRAWL, WP_FLAG, WP_STAIRS, WP_DOME, WP_BOWL, WP_ZIGZAG, WP_BOWTIE, WP_FISHEYE, WP_COUNT };
+static const char* const WP_NAMES[] = { "straight", "arch", "bulge", "pinch", "rise", "perspective", "wavy", "slant", "smile", "falling", "back slant", "shrinking", "opening crawl", "flag", "stairs", "dome", "bowl", "zigzag", "bow tie", "fisheye" };
+static_assert(sizeof WP_NAMES / sizeof *WP_NAMES == WP_COUNT, "a letter shape has no name");
 struct TextOpt { int lm = 0, warp = 0; float stretch = 1.35f, t = 0; int align = 0, lines = 0; };   // lines: 0 picks one or two, whichever comes out bigger
 static bool splitTwo(const std::string& s, std::string& a, std::string& b) { int best = -1; for (int i = 1; i + 1 < (int)s.size(); i++) if (s[i] == ' ' && (best < 0 || abs(2 * i - (int)s.size()) < abs(2 * best - (int)s.size()))) best = i; if (best < 0) return false; a = s.substr(0, best); b = s.substr(best + 1); return true; }
 // letters laid into a box (canvas units), ready to paint
@@ -176,16 +195,21 @@ static Path textPath(const std::string& s, int font, float x, float y, float w, 
         Run a = shapeText(l1, font), b = shapeText(l2, font); float h1 = std::max(.05f, r.y1 - r.y0), k1 = std::min(w / r.w, h / h1), k2 = std::min(w / std::max(a.w, b.w), h / (h1 * 2.15f));
         if (o.lines == 2 || k2 > k1 * 1.25f) { TextOpt q = o; q.lines = 1; Path p = textPath(l1, font, x, y, w, h * .48f, q); p.add(textPath(l2, font, x, y + h * .52f, w, h * .48f, q)); return p; }
     } float rh = std::max(.05f, r.y1 - r.y0); float px = 0, py = 0;
-    if (o.lm == LM_WAVE || o.lm == LM_BOUNCE || o.lm == LM_DROP) py = h * .13f; if (o.lm == LM_POP || o.lm == LM_JITTER) { px = w * .04f; py = h * .07f; } if (o.warp == WP_SLANT) px += h * .12f; x += px; w -= 2 * px; y += py; h -= 2 * py; if (w < 2 || h < 2) return out;
+    if (o.lm == LM_WAVE || o.lm == LM_BOUNCE || o.lm == LM_DROP) py = h * .13f; if (o.lm == LM_POP || o.lm == LM_JITTER) { px = w * .04f; py = h * .07f; } if (o.lm == LM_ROLL || o.lm == LM_SWING || o.lm == LM_SCATTER) { px = w * .04f; py = h * .12f; } if (o.warp == WP_SLANT || o.warp == WP_BACK) px += h * .12f; x += px; w -= 2 * px; y += py; h -= 2 * py; if (w < 2 || h < 2) return out;
     float k = std::min(w / r.w, h / rh), sx = std::min(w / r.w, k * o.stretch), sy = std::min(h / rh, k * o.stretch), ox = x + (o.align < 0 ? 0 : o.align > 0 ? w - r.w * sx : (w - r.w * sx) / 2), oy = y + (h - rh * sy) / 2, W = r.w * sx, H = rh * sy; int n = (int)r.g.size();
     for (int i = 0; i < n; i++) {
-        auto& g = r.g[i]; if (g.p.c.empty()) continue; float ph = (float)i / std::max(1, n), cx = g.x + g.adv / 2, cy = (r.y0 + r.y1) / 2, dx = 0, dy = 0, kx = 1, ky = 1; float q = fractf(o.t - ph * .8f);
-        switch (o.lm) { case LM_WAVE: dy = -sinf(TAU * (o.t - ph)) * .14f * rh; break; case LM_BOUNCE: dy = -fabsf(sinf(TAU * (o.t + ph) * .5f)) * .24f * rh + .12f * rh; break; case LM_SPIN: kx = std::max(.12f, fabsf(cosf(TAU / 2 * (o.t - ph)))); break; case LM_TYPE: if (ph > o.t * 1.35f) continue; break; case LM_JITTER: dx = (hashf(i, (int)(o.t * 12), 1) - .5f) * .09f; dy = (hashf(i, (int)(o.t * 12), 2) - .5f) * .12f * rh; break; case LM_POP: kx = ky = q < .3f ? 1 + .22f * sinf(q / .3f * TAU / 2) : 1; break; case LM_DROP: { float e = sat(o.t * 2.2f - ph); dy = -(1 - e * e) * .5f * rh; if (o.t * 2.2f - ph < -.1f) continue; break; } }
+        auto& g = r.g[i]; if (g.p.c.empty()) continue; float ph = (float)i / std::max(1, n), cx = g.x + g.adv / 2, cy = (r.y0 + r.y1) / 2, dx = 0, dy = 0, kx = 1, ky = 1, an = 0; float q = fractf(o.t - ph * .8f);
+        switch (o.lm) { case LM_WAVE: dy = -sinf(TAU * (o.t - ph)) * .14f * rh; break; case LM_BOUNCE: dy = -fabsf(sinf(TAU * (o.t + ph) * .5f)) * .24f * rh + .12f * rh; break; case LM_SPIN: kx = std::max(.12f, fabsf(cosf(TAU / 2 * (o.t - ph)))); break; case LM_TYPE: if (ph > o.t * 1.35f) continue; break; case LM_JITTER: dx = (hashf(i, (int)(o.t * 12), 1) - .5f) * .09f; dy = (hashf(i, (int)(o.t * 12), 2) - .5f) * .12f * rh; break; case LM_POP: kx = ky = q < .3f ? 1 + .22f * sinf(q / .3f * TAU / 2) : 1; break; case LM_DROP: { float e = sat(o.t * 2.2f - ph); dy = -(1 - e * e) * .5f * rh; if (o.t * 2.2f - ph < -.1f) continue; break; }
+            case LM_ROLL: an = q < .4f ? q / .4f * TAU : 0; break; case LM_SWING: an = .28f * sinf(TAU * (o.t - ph)); break; case LM_SIZE: kx = ky = .8f + .2f * sinf(TAU * (o.t - ph)); break; case LM_CHASE: if (imod(i - (int)(o.t * 4), 4) == 0) { kx = ky = 1.14f; dy = -.06f * rh; } break; case LM_SPREAD: dx = (cx - r.w / 2) * -.35f * (.5f + .5f * cosf(TAU * o.t)); break;
+            case LM_SCATTER: { float e = 1 - smooth(0, .5f, o.t - ph * .25f) + smooth(.9f, 1, o.t); dx = (hashf(i, 1, 5) - .5f) * 1.6f * e; dy = (hashf(i, 2, 5) - .5f) * 1.4f * rh * e; an = (hashf(i, 3, 5) - .5f) * 6 * e; break; } }
         for (auto& c : g.p.c) {
             Ring z; size_t m = c.size(); for (size_t a = 0; a < m; a++) { V2 p = c[a], b = c[(a + 1) % m]; int sub = o.warp ? std::max(1, (int)(std::max(fabsf(b.x - p.x), fabsf(b.y - p.y)) / .07f)) : 1; for (int j = 0; j < sub; j++) { float f = (float)j / sub; z.push_back({ mixf(p.x, b.x, f), mixf(p.y, b.y, f) }); } }
             for (auto& p : z) {
-                float gx = (p.x + g.x - cx) * kx + cx + dx, gy = (p.y - cy) * ky + cy + dy, u = gx / r.w, v = (gy - r.y0) / rh;
-                switch (o.warp) { case WP_ARCH: v = v * .68f + .32f * (1 - sinf(u * TAU / 2)); break; case WP_BULGE: v = .5f + (v - .5f) * (.5f + .5f * sinf(sat(u) * TAU / 2)); break; case WP_PINCH: v = .5f + (v - .5f) * (1 - .5f * sinf(sat(u) * TAU / 2)); break; case WP_RISE: v = v * .7f + .3f * (1 - u); break; case WP_PERSP: v = .5f + (v - .5f) * (.42f + .58f * u); u = u * (.55f + .45f * u); break; case WP_WAVE: v = v * .76f + .12f + .12f * sinf(TAU * (u + o.t)); break; case WP_SLANT: u += (.5f - v) * .24f * H / W; break; }
+                float ax = (p.x + g.x - cx) * kx, ay = (p.y - cy) * ky, ca = cosf(an), sa = sinf(an), gx = ax * ca - ay * sa + cx + dx, gy = ax * sa + ay * ca + cy + dy, u = gx / r.w, v = (gy - r.y0) / rh;
+                switch (o.warp) { case WP_ARCH: v = v * .68f + .32f * (1 - sinf(u * TAU / 2)); break; case WP_BULGE: v = .5f + (v - .5f) * (.5f + .5f * sinf(sat(u) * TAU / 2)); break; case WP_PINCH: v = .5f + (v - .5f) * (1 - .5f * sinf(sat(u) * TAU / 2)); break; case WP_RISE: v = v * .7f + .3f * (1 - u); break; case WP_PERSP: v = .5f + (v - .5f) * (.42f + .58f * u); u = u * (.55f + .45f * u); break; case WP_WAVE: v = v * .76f + .12f + .12f * sinf(TAU * (u + o.t)); break; case WP_SLANT: u += (.5f - v) * .24f * H / W; break;
+                case WP_SMILE: v = v * .68f + .32f * sinf(u * TAU / 2); break; case WP_FALL: v = v * .7f + .3f * u; break; case WP_BACK: u -= (.5f - v) * .24f * H / W; break; case WP_SHRINK: v = .5f + (v - .5f) * (1 - .58f * u); u = 1 - (1 - u) * (.55f + .45f * (1 - u)); break; case WP_CRAWL: u = .5f + (u - .5f) * (.5f + .5f * v); break;
+                case WP_FLAG: v = v * .74f + .13f + .13f * sinf(TAU * (u * 1.5f - o.t)) * sat(u * 1.4f + .2f); break; case WP_STAIRS: v = v * .62f + .38f * (1 - floorf(sat(cx / r.w) * 4.99f) / 4); break; case WP_DOME: v = 1 - (1 - v) * (.5f + .5f * sinf(sat(u) * TAU / 2)); break; case WP_BOWL: v = v * (.5f + .5f * sinf(sat(u) * TAU / 2)); break;
+                case WP_ZIGZAG: v = v * .74f + .26f * fabsf(fractf(u * 2) * 2 - 1); break; case WP_BOWTIE: v = .5f + (v - .5f) * (.45f + .55f * fabsf(u * 2 - 1)); break; case WP_FISHEYE: { float a = u * 2 - 1, k2 = 1 - a * a; u = .5f + .5f * a * (1 + .28f * k2); v = .5f + (v - .5f) * (.62f + .38f * k2); break; } }
                 p = { ox + u * W, oy + v * H };
             }
             out.c.push_back(z);
@@ -193,8 +217,9 @@ static Path textPath(const std::string& s, int font, float x, float y, float w, 
     }
     return out;
 }
-enum { DP_NONE, DP_SHADOW, DP_EXTRUDE, DP_DOUBLE, DP_COUNT };
-static const char* const DP_NAMES[] = { "none", "hard shadow", "extruded", "double outline" };
+enum { DP_NONE, DP_SHADOW, DP_EXTRUDE, DP_DOUBLE, DP_LONG, DP_ECHO, DP_RISO, DP_STICKER, DP_GLOW, DP_UP, DP_DEEP, DP_SOFT, DP_COUNT };
+static const char* const DP_NAMES[] = { "none", "hard shadow", "extruded", "double outline", "long shadow", "echo", "misprint", "sticker edge", "glow", "raised left", "deep block", "dithered shadow" };
+static_assert(sizeof DP_NAMES / sizeof *DP_NAMES == DP_COUNT, "a depth has no name");
 static void paintWord(Cv& cv, const Path& p, Sty s, int depth, C4 side) {
     M23 id; float S = s.S;
     if (s.fill == F_FIRE || s.fill == F_BLOOD) {
@@ -204,5 +229,14 @@ static void paintWord(Cv& cv, const Path& p, Sty s, int depth, C4 side) {
     if (depth == DP_SHADOW) { Sty q = s; q.fill = F_FLAT; q.a = side; q.ink = side; paintPath(cv, p, { 1, 0, 0, 1, 2 * S, 2 * S }, q); }
     if (depth == DP_EXTRUDE) { int n = 4; Sty q = s; q.fill = F_FLAT; q.ink = s.ink; q.a = s.ink; paintPath(cv, p, { 1, 0, 0, 1, (n + .2f) * S, (n + .2f) * S }, q); q.ow = 0; for (int i = n * 2; i >= 1; i--) { q.a = mulc(side, .55f + .45f * (1 - (float)i / (n * 2))); paintPath(cv, p, { 1, 0, 0, 1, i * S / 2, i * S / 2 }, q); } }
     if (depth == DP_DOUBLE) { Sty q = s; q.fill = F_FLAT; q.a = q.ink = s.ink; q.ow = s.ow + 3.2f * S; paintPath(cv, p, id, q); q.a = q.ink = side; q.ow = s.ow + 2.1f * S; paintPath(cv, p, id, q); }
+    if (depth == DP_LONG || depth == DP_DEEP) { int n = depth == DP_LONG ? 12 : 9; Sty q = s; q.fill = F_FLAT; q.ow = 0; for (int i = n; i >= 1; i--) { q.a = depth == DP_LONG ? mulc(side, .5f) : mulc(side, .4f + .5f * (1 - (float)i / n)); paintPath(cv, p, { 1, 0, 0, 1, i * S * .7f, i * S * .7f }, q); } }
+    if (depth == DP_ECHO) for (int i = 3; i >= 1; i--) { Sty q = s; q.fill = F_FLAT; q.a = i & 1 ? side : s.pal[4]; q.ow = s.ow * .7f; paintPath(cv, p, { 1, 0, 0, 1, i * 2 * S, i * 1.6f * S }, q); }
+    if (depth == DP_RISO) { Sty q = s; q.fill = F_FLAT; q.ow = 0; q.a = s.pal[3]; paintPath(cv, p, { 1, 0, 0, 1, -1.6f * S, -1 * S }, q); q.a = side; paintPath(cv, p, { 1, 0, 0, 1, 1.8f * S, 1.2f * S }, q); s.ow = 0; }
+    if (depth == DP_STICKER) { Sty q = s; q.fill = F_FLAT; q.a = q.ink = { .1f, .1f, .12f, 1 }; q.ow = s.ow + 3 * S; paintPath(cv, p, { 1, 0, 0, 1, S * .9f, S * .9f }, q); q.a = q.ink = { 1, 1, 1, 1 }; paintPath(cv, p, id, q); }
+    if (depth == DP_GLOW || depth == DP_SOFT) {
+        bool soft = depth == DP_SOFT; Reg r = fillPath(p, soft ? M23{ 1, 0, 0, 1, 1.6f * S, 1.8f * S } : id, cv.w, cv.h, (int)(5 * S), true);
+        if (r.ok()) for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) { float d = -r.d[(size_t)y * r.w + x] / S; if (d > (soft ? 3.2f : 4.2f)) continue; int X = (int)((x + r.x0) / S), Y = (int)((y + r.y0) / S); if (soft) { if (sat(1 - d / 3.2f) * 64 > BAYER[imod(Y, 8)][imod(X, 8)] + .5f) cv.put(x + r.x0, y + r.y0, { .06f, .06f, .1f, 1 }); } else if (d < 2.6f || ((X + Y) & 1)) cv.put(x + r.x0, y + r.y0, d < 2 ? mixc(side, { 1, 1, 1, 1 }, .35f) : side); }
+    }
+    if (depth == DP_UP) { int n = 4; Sty q = s; q.fill = F_FLAT; q.a = q.ink = s.ink; paintPath(cv, p, { 1, 0, 0, 1, -(n + .2f) * S, (n + .2f) * S }, q); q.ow = 0; for (int i = n * 2; i >= 1; i--) { q.a = mulc(side, .55f + .45f * (1 - (float)i / (n * 2))); paintPath(cv, p, { 1, 0, 0, 1, -i * S / 2, i * S / 2 }, q); } }
     paintPath(cv, p, id, s);
 }

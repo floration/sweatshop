@@ -22,13 +22,19 @@ layout(binding = 3, std140) uniform U {
     vec4 neon[512];    // the neon signs' paints, 2 rows each: colour, background, shader id | scale - 1 << 8, second colour RGB565 | pattern << 16; flicker speed, faulty, how white-hot, seed
 } u;
 
-// a scrolling-pattern paint at p: the foreground where the slid pattern is set, the background (RGB565) elsewhere
-vec3 scrollShade(int id, vec2 p, float t, vec3 base, float c565, int pat) {
-    vec2 q = p - fxScrollShift(id, t);
+// the balloons (vkBalloons in vk.h): which tile lists which, and each one's place right now, colours, paint and splats
+struct Bal { vec4 p; uvec4 c; uvec4 s; };   // p: middle x, y, radius, phase; c: colour, second colour, paint, seed; s: where its splats start + 1 (0 = none), half width, half height, their radius
+layout(binding = 4, std430) readonly buffer BalBuf { uvec4 grid; Bal bal[256]; uint list[]; } bb;   // grid: tile size, tiles across, down, how many balloons
+layout(binding = 5, std430) readonly buffer SkinBuf { uvec2 px[]; } skins;                          // colour, fx
+
+bool patOn(int pat, vec2 q) {   // the pattern's dot at whole pixel q
     float row = mod(q.y, 8.0), col = mod(q.x, 8.0);
     float w = u.pat[clamp(pat, 0, 95)][int(floor(row / 2.0))], rv = mod(floor(w / (mod(row, 2.0) < 0.5 ? 1.0 : 256.0)), 256.0);
-    float bit = mod(floor(rv / exp2(7.0 - col)), 2.0);
-    return bit > 0.5 ? base : fxColor2(mod(c565, 256.0), floor(c565 / 256.0));
+    return mod(floor(rv / exp2(7.0 - col)), 2.0) > 0.5;
+}
+// a scrolling-pattern paint at p: the foreground where the slid pattern is set, the background (RGB565) elsewhere
+vec3 scrollShade(int id, vec2 p, float t, vec3 base, float c565, int pat) {
+    return patOn(pat, p - fxScrollShift(id, t)) ? base : fxColor2(mod(c565, 256.0), floor(c565 / 256.0));
 }
 
 vec3 unpackRGB(float v) { return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0; }
@@ -209,6 +215,72 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
     return c;
 }
 
+vec3 rgb8(uint c) { return vec3(float(c & 255u), float(c >> 8 & 255u), float(c >> 16 & 255u)); }   // 0..255
+// the topmost balloon at pixel ip (alpha 1), or alpha 0. The same as balloonPxC / balloonRubber / balloonPaint in doc.h, in
+// 0..255 steps like the CPU. First it finds the balloon that shows here, looking only at this tile's; the shader paint runs
+// once, for that one, so it doesn't matter how many are piled up behind it.
+vec4 balloonTop(ivec2 ip, float t) {
+    if (bb.grid.w == 0u) return vec4(0.0);
+    uint ti = (uint(ip.y) / bb.grid.x) * bb.grid.y + uint(ip.x) / bb.grid.x, end = bb.list[ti + 1u];
+    float tq = fxStep(t, 60.0) / 60.0, mul = 1.0, sa = 0.0, sc = 1.0;
+    bool hit = false, shine = false;
+    vec2 l = vec2(0.0); vec3 base = vec3(0.0), sk = vec3(0.0); uint paint = 0u, sfx = 0u, col2 = 0u, seed = 0u; int id0 = 0;
+    for (uint k = bb.list[ti]; k < end; k++) {
+        Bal b = bb.bal[bb.list[k]];
+        float r = b.p.z, ry = r * 1.18, dx = float(ip.x) + 0.5 - b.p.x, dy = float(ip.y) + 0.5 - b.p.y, un = dx / r, v = dy / ry, d = un * un + v * v;
+        bool whole = true; shine = false;   /* whole: drawn even over a see-through gap of the pattern */
+        if (d <= 1.0) {
+            float hx = un + 0.38, hy = v + 0.42;
+            if ((1.0 - sqrt(d)) * r < 1.2) mul = 0.45;
+            else if (hx * hx / 0.03 + hy * hy / 0.07 < 1.0) shine = true;
+            else { mul = 1.05 - 0.35 * max(0.0, un * 0.55 + v * 0.85) - 0.15 * d * d; whole = false; }
+        } else {
+            float ky = dy - ry, kh = r * 0.16 + 1.0;
+            if (ky >= -1.0 && ky <= kh && abs(dx) <= 1.0 + ky * 0.7) mul = 0.6;   /* the knot */
+            else {
+                float sy = ky - kh, len = r * 2.6;   /* the string */
+                if (sy < 0.0 || sy > len) continue;
+                float w = 6.2831853 * tq / FX_LOOP * 2.0, sx = sin(sy / max(4.0, r * 0.45) - w + b.p.w) * (r * 0.10) * (sy / len + 0.2);
+                if (abs(dx - sx) <= 0.6) return vec4(vec3(80.0 / 255.0), 1.0);
+                continue;
+            }
+        }
+        l = vec2(ip) - floor(b.p.xy + 0.5); paint = b.c.z; col2 = b.c.y; seed = b.c.w; base = rgb8(b.c.x); id0 = 0; sa = 0.0; sc = 1.0;
+        bool gap = false;
+        if (abs(un) <= 1.0 && abs(v) <= 1.4) {
+            if (paint != 0u) {
+                id0 = int(paint & 255u); sc = float(paint >> 16 & 127u) + 1.0;
+                if (!fxScrollId(id0) && !patOn(int(paint >> 8 & 255u), floor(l / sc))) {   /* between the pattern's dots */
+                    id0 = 0; if (col2 >> 24 > 0u) base = rgb8(col2); else gap = true;
+                }
+            }
+            if (b.s.x != 0u) {
+                float sr = uintBitsToFloat(b.s.w); vec2 sl = sr == r ? l : floor((l + 0.5) * (sr / r));
+                int hw = int(b.s.y), hh = int(b.s.z); ivec2 q = ivec2(sl) + ivec2(hw, hh);
+                if (q.x >= 0 && q.y >= 0 && q.x < 2 * hw && q.y < 2 * hh) {
+                    uvec2 s = skins.px[b.s.x - 1u + uint(q.y * 2 * hw + q.x)];
+                    sa = float(s.x >> 24); sk = rgb8(s.x); sfx = s.y;
+                }
+            }
+        }
+        if (gap) { if (sa >= 128.0) sa = 255.0; else if (whole) sa = 0.0; else continue; }
+        hit = true; break;
+    }
+    if (!hit) return vec4(0.0);
+    float c2 = float((col2 >> 3 & 31u) << 11 | (col2 >> 10 & 63u) << 5 | (col2 >> 19 & 31u));
+    vec3 o = base;
+    for (int pass = sa >= 255.0 ? 1 : 0; pass < (sa > 0.0 ? 2 : 1); pass++) {   // the rubber, then the splat on it (both only where the splat's edge is see-through)
+        vec3 c = pass == 0 ? base : sk; int id = pass == 0 ? id0 : int(sfx & 255u);
+        float lo = pass == 0 ? c2 : float(sfx >> 8 & 65535u), s = mod(lo, 256.0), sd = floor(lo / 256.0), z = pass == 0 ? sc : float(sfx >> 24 & 127u) + 1.0;
+        if (pass == 0 && !fxTwoColor(id)) { s = mod(l.x * 3.0 + l.y, 256.0); sd = float(seed & 255u); }
+        if (fxScrollId(id)) c = floor(scrollShade(id, l, tq, c / 255.0, lo, int(pass == 0 ? paint >> 8 & 127u : sfx >> 24 & 127u)) * 255.0 + 0.5);
+        else if (id > 0 && id <= FX_COUNT) c = floor(clamp(fxShade(id, floor(l / z), tq, c / 255.0, s, sd), 0.0, 1.0) * 255.0 + 0.5);
+        o = pass == 0 ? c : floor((c * sa + o * (255.0 - sa)) / 255.0);
+    }
+    o = shine ? floor(o + (255.0 - o) * 0.8) : min(floor(o * mul), vec3(255.0));
+    return vec4(o / 255.0, 1.0);
+}
+
 void main() {
     vec2 fc = gl_FragCoord.xy;
     float s = u.misc.x;
@@ -239,6 +311,8 @@ void main() {
         vec2 cp = (fc - vec2(u.view.x, u.view.y)) / u.view.z;
         ivec2 ip = ivec2(floor(cp));
         if (ip.x >= 0 && ip.y >= 0 && float(ip.x) < u.canvas.x && float(ip.y) < u.canvas.y) {
+            vec4 bal = balloonTop(ip, t);
+            if (bal.a > 0.0) { outColor = vec4(mix(bal.rgb, ui.rgb, ui.a), 1.0); return; }   /* the layers behind it don't need drawing */
             vec2 ck = floor(fc / (u.misc.z * s));
             vec3 acc = mod(ck.x + ck.y, 2.0) < 1.0 ? vec3(1.0) : vec3(0.8);
             int n = int(u.canvas.z);

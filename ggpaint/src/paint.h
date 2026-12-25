@@ -169,6 +169,9 @@ struct Action {
     int cloneDx = 0, cloneDy = 0;
     float gx0 = 0, gy0 = 0, gx1 = 1, gy1 = 1; bool gradRadial = false;
     std::string what;
+    // balloons this action's paint landed on (paintballs): coverage in each one's own pixels, its skin before and now
+    struct SkinAct { int bal; std::vector<u8> cov; SkinP before, now; };
+    std::vector<SkinAct> skins; std::vector<Balloon> balloons0;   // balloons0: all of them before the first hit
 };
 static Action g_act;
 
@@ -178,7 +181,7 @@ static void actBegin(const std::string& what, int mode = PM_PAINT) {
     A.sc = A.L->col; A.sf = A.L->fx;
     size_t n = (size_t)g_doc.w * g_doc.h;
     if (A.covA.size() != n) { A.covA.assign(n, 0); A.covB.assign(n, 0); A.sdist.assign(n, 0); }
-    A.dirty = IRect(); A.last = IRect(); A.opacity = 1;
+    A.dirty = IRect(); A.last = IRect(); A.opacity = 1; A.skins.clear(); A.balloons0.clear();
 }
 static void clearCov(const IRect& r0) {
     IRect r = r0.clipped(g_doc.w, g_doc.h); Action& A = g_act;
@@ -279,14 +282,15 @@ static void actEnd() {
     Action& A = g_act; if (!A.on) return;
     ballsStay(A.dirty);
     markOverGrass(A.dirty);
-    IRect r = A.dirty.clipped(g_doc.w, g_doc.h);
+    IRect r = A.dirty.clipped(g_doc.w, g_doc.h); bool pushed = false;
     if (!r.empty()) {
         // shrink to pixels that really changed
         IRect ch;
         for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { size_t i = (size_t)y * g_doc.w + x; if (A.L->col[i] != A.sc[i] || A.L->fx[i] != A.sf[i]) ch.add(x, y); }
-        if (!ch.empty()) pushPixelUndo(A.what, A.L, ch, A.sc, A.sf);
+        if (!ch.empty()) { pushPixelUndo(A.what, A.L, ch, A.sc, A.sf); pushed = true; }
         clearCov(r);
     }
+    if (!A.skins.empty()) { pushSkinUndo(A.what, A.L, A.balloons0, pushed); A.skins.clear(); A.balloons0.clear(); }
     A.on = false; A.L.reset(); A.sc.clear(); A.sf.clear(); A.sc.shrink_to_fit(); A.sf.shrink_to_fit();
 }
 // throw the action away (restore the snapshot)
@@ -295,7 +299,26 @@ static void actCancel() {
     IRect r = A.dirty.clipped(g_doc.w, g_doc.h);
     for (int y = r.y0; y < r.y1; y++) { size_t o = (size_t)y * g_doc.w + r.x0; memcpy(&A.L->col[o], &A.sc[o], r.w() * 4); memcpy(&A.L->fx[o], &A.sf[o], r.w() * 4); }
     if (!r.empty()) { layerTouch(*A.L, r); clearCov(r); }
+    if (!A.skins.empty()) { g_doc.balloons = A.balloons0; A.skins.clear(); A.balloons0.clear(); }
     A.on = false; A.L.reset();
+}
+// the action's paint on balloon number bal, lx, ly pixels from its middle (coverage v 0..255), like covMax + recompose
+static void skinPaint(int bal, int lx, int ly, int v, u8 s) {
+    Action& A = g_act; if (!A.on || v <= 0 || bal < 0 || bal >= (int)g_doc.balloons.size()) return;
+    Action::SkinAct* K = nullptr; for (auto& k : A.skins) if (k.bal == bal) K = &k;
+    if (!K) {
+        if (A.skins.empty()) A.balloons0 = g_doc.balloons;
+        Balloon& b = g_doc.balloons[bal]; Action::SkinAct k; k.bal = bal; k.before = std::make_shared<BalloonSkin>(); k.before->init(b.r);
+        BalloonSkin& B = *k.before; size_t i;   // what was on it already, at the balloon's size now
+        if (b.skin) for (int y = -B.hh; y < B.hh; y++) for (int x = -B.hw; x < B.hw; x++) if (skinSpot(b, x, y, i)) { B.col[B.at(x, y)] = b.skin->col[i]; B.fx[B.at(x, y)] = b.skin->fx[i]; }
+        k.now = std::make_shared<BalloonSkin>(B); k.cov.assign(B.col.size(), 0); b.skin = k.now;
+        A.skins.push_back(std::move(k)); K = &A.skins.back();
+    }
+    BalloonSkin& N = *K->now; if (!N.in(lx, ly)) return;
+    size_t i = N.at(lx, ly); if (v > 255) v = 255; if (v <= K->cov[i]) return;
+    K->cov[i] = (u8)v; u32 c = K->before->col[i], f = K->before->fx[i], pc, pf;
+    paintAt(A.pa, lx, ly, s, pc, pf); blendInto(c, f, pc, pf, (int)(v * A.opacity));
+    N.col[i] = c; N.fx[i] = f; N.ver++;
 }
 
 // ---- coverage writers ----

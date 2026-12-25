@@ -335,6 +335,12 @@ static bool bulky(const Part& p) { // a building: it has to stand clear with its
     const std::string& n = lib().m[p.mesh].name;
     return !n.compare(0, 9, "grow:hous") || !n.compare(0, 9, "grow:towe") || !n.compare(0, 9, "grow:wall");
 }
+static bool overRoad(const Part& p) { // made for a road to go through it
+    grow::Made q;
+    if (!grow::parse(lib().m[p.mesh].name, q) || q.kind != grow::K_WONDER) return false;
+    const int w = (int)q.v[grow::WO_WHAT];
+    return w == grow::WN_TUNNEL || w == grow::WN_TORII;
+}
 
 #include "wires.h"
 
@@ -507,12 +513,15 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
     float lx = -1, lz = -1;
     bool out = false;
     o.owner.resize(np, -1);
+    bool layers = false, high = false;
+    for (const Part& p : o.parts) layers = layers || p.ar < 0;
     for (size_t i = 0; i < np; i++) {
         Part& p = o.parts[i];
-        if (o.owner[i] >= -1) { // not a piece of a road that is there already
+        if (o.owner[i] >= -1 && p.ar >= 0) { // not a piece of a road that is there already, nor of a layer over it
             if (p.ax != lx || p.az != lz) {
                 lx = p.ax;
                 lz = p.az;
+                high = layers && lx >= 0 && lz >= 0 && lx <= TILE && lz <= TILE && fabsf(p.p.y - (o.ground(lx, lz) - lift(lx, lz))) > 4; // it stands on such a layer
                 float r = p.ar * (bulky(p) ? .72f : .16f);
                 const std::string& nm = lib().m[p.mesh].name;
                 if (!nm.compare(0, 9, "grow:mach") || !nm.compare(0, 9, "grow:vehi")) r = tmin(p.ar * .6f, 4.5f); // a crane may reach over a road, but not stand on it
@@ -527,10 +536,11 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                     float k = q.r + r;
                     out = out || (q.x - lx) * (q.x - lx) + (q.z - lz) * (q.z - lz) < k * k;
                 }
+                out = out && !high && !overRoad(p);
                 if (out) cleared.push_back(V(lx, p.ar, lz));
             }
             if (out) continue;
-            if (dug) p.p.y += lift(p.ax, p.az);
+            if (dug && !high) p.p.y += lift(p.ax, p.az);
         }
         o.owner[n] = o.owner[i];
         o.parts[n++] = p;

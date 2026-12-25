@@ -9,15 +9,33 @@ static bool isHook(const Str& u) {
 }
 // A game's own channel if there's a link for it, otherwise the one link that takes everything.
 static Str hookFor(const Str& folder, bool* own = nullptr) {
-  Str u = g_set.get("hook." + folder); if (own) *own = !u.empty();
+  Str u = g_set.get("chan." + folder); if (u.empty()) u = g_set.get("hook." + folder); if (own) *own = !u.empty();
   return u.empty() ? g_set.get("hook.*") : u;
 }
-static Str whereTo(const Str& folder) { bool own; Str u = hookFor(folder, &own); return u.empty() ? "" : own ? "#" + folder : "Discord"; }
+static Str channelName(const Str& folder) { return "#" + g_set.get("name." + folder, folder); }      // a channel isn't always called what its folder is
+static Str whereTo(const Str& folder) { bool own; Str u = hookFor(folder, &own); return u.empty() ? "" : own ? channelName(folder) : "Discord"; }
 static int importHooks(const Str& text) {
   std::map<Str, Str> v; Settings::parse(text, v); int n = 0;
-  for (auto& k : v) if (isHook(k.second)) { { Lock l(g_set.m); g_set.v["hook." + k.first] = k.second; } n++; }
+  for (auto& k : v) if (isHook(k.second) && k.first == "directory") { { Lock l(g_set.m); g_set.v["directory"] = k.second; } n++; }
+    else if (isHook(k.second)) { { Lock l(g_set.m); g_set.v["hook." + k.first] = k.second; } n++; }
   if (n) g_set.save();
   return n;
+}
+
+// New channels get their links after a launcher was handed out, and the repo is public, so the list of links lives in one Discord
+// message that a webhook posted. "directory" is that message's address: <webhook link>/messages/<id>. Its links.txt has the
+// same lines as hooks.txt, plus name.folder=channel where the two differ. Whoever adds a channel edits the message.
+static bool readDirectory(const Str& text) {
+  std::map<Str, Str> v, keep; Settings::parse(text, v); int n = 0;
+  for (auto& k : v) { if (startsWith(k.first, "name.")) { if (k.second.size() < 100) keep[k.first] = k.second; } else if (isHook(k.second) && k.first != "directory") { keep[k.first == "*" ? Str("hook.*") : "chan." + k.first] = k.second; n++; } }
+  if (!n) return false; bool same = true;
+  { Lock l(g_set.m); for (auto i = g_set.v.begin(); i != g_set.v.end();) { bool ours = startsWith(i->first, "chan.") || startsWith(i->first, "name."); if (ours && !keep.count(i->first)) { i = g_set.v.erase(i); same = false; } else ++i; } for (auto& k : keep) { Str& s = g_set.v[k.first]; same &= s == k.second; s = k.second; } }
+  if (!same) g_set.save(); return true;
+}
+static bool updateDirectory() {
+  Str d = g_set.get("directory"); if (!isHook(d)) return false; Reply r = http("GET", d); Json j; if (!r.ok() || !parseJson(r.body, j)) return false;
+  for (auto& a : j["attachments"].a) { Str u = a["url"].s; const char* t = getenv("SWEATSHOP_TEST_HOOK"); if (a["filename"].s != "links.txt" || a["size"].n > 1000000 || !(startsWith(u, "https://cdn.discordapp.com/") || startsWith(u, "https://media.discordapp.net/") || (t && startsWith(u, t)))) continue; Reply f = http("GET", u); return f.ok() && readDirectory(f.body); }
+  return readDirectory(j["content"].s);
 }
 
 struct NoteFile { Str name, data; };
@@ -47,7 +65,7 @@ static std::vector<Note> listNotes() {
 static size_t utf8Len(const Str& s) { size_t n = 0; for (unsigned char c : s) n += c >= 0xF0 ? 2 : (c & 0xC0) != 0x80; return n; }
 // Returns "" when it went through.
 static Str postNote(const Note& n) {
-  Str url = hookFor(n.folder); if (url.empty()) return "No Discord link set up for #" + n.folder;
+  Str url = hookFor(n.folder); if (url.empty() && updateDirectory()) url = hookFor(n.folder); if (url.empty()) return "No Discord link set up for #" + n.folder;
   std::vector<NoteFile> files; size_t total = 0;
   for (const char* f : {"screen.jpg", "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png", "context.txt"}) {
     NoteFile x; x.name = f; if (readFile(n.dir + L"\\" + wide(f), x.data) && !x.data.empty() && total + x.data.size() < 7500000) { total += x.data.size(); files.push_back(x); }
@@ -63,6 +81,7 @@ static Str postNote(const Note& n) {
     Reply r = http("POST", url + (url.find('?') == Str::npos ? "?wait=true" : "&wait=true"), "Content-Type: multipart/form-data; boundary=" + bound + "\r\n", b);
     if (r.ok()) return "";
     if (r.status == 429 && tries < 3) { double s = atof(r.retryAfter.c_str()); Sleep((DWORD)(min(20.0, max(1.0, s)) * 1000)); continue; }
+    if ((r.status == 404 || r.status == 401) && !tries && updateDirectory() && hookFor(n.folder) != url) { url = hookFor(n.folder); continue; }
     if (r.status == 404 || r.status == 401) return "That Discord link was deleted. Put a new one in Settings";
     if (r.status == 413) return "The pictures are too big for Discord";
     return r.error.empty() ? "Discord answered " + std::to_string(r.status) : r.error;
@@ -71,7 +90,7 @@ static Str postNote(const Note& n) {
 // Everything not sent yet goes out, oldest first. A note counts as sent only once Discord has said so.
 static void sendWaiting(bool quiet) {
   push([quiet] {
-    Lock l(g_sendLock); auto notes = listNotes(); int ok = 0; Str err, last;
+    Lock l(g_sendLock); updateDirectory(); auto notes = listNotes(); int ok = 0; Str err, last;
     for (size_t i = notes.size(); i-- > 0;) {
       Note& n = notes[i]; if (n.sent || hookFor(n.folder).empty()) continue;
       Str e = postNote(n); if (!e.empty()) { err = e; continue; }

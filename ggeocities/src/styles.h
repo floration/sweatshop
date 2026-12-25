@@ -2,15 +2,22 @@
 // To add one, copy a row; every name is looked up when the program starts and the self test reports the ones that do not exist.
 #pragma once
 #include "solid.h"
+#include "motifs.h"
+#include "styles3.h"
+#include "sigdata.h"
 
-enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE, KD_POSTER, KD_BUTTON, KD_BANNER, KD_BLINKIE, KD_STAMP, KD_DIVIDER, KD_COUNTER, KD_POPUP, KD_BULLET, KD_TILE, KD_COUNT };
-static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D object", "sticker", "badge", "picture", "poster", "button", "banner", "blinkie", "stamp", "divider", "hit counter", "popup", "bullet", "background" };
-enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_COUNT };
-static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick" };
-enum { MV_STILL, MV_BOUNCE, MV_PULSE, MV_SHAKE, MV_SWING, MV_FLIP, MV_SPIN, MV_BLINK, MV_LWAVE, MV_LHOP, MV_LSPIN, MV_LTYPE, MV_LJITTER, MV_LPOP, MV_LDROP, MV_HUE, MV_GLITCH, MV_COUNT };
-static const char* const MV_NAMES[] = { "still", "bounce", "pulse", "shake", "swing", "flip", "spin", "blink", "wave", "hopping letters", "spinning letters", "typing", "nervous letters", "popping letters", "falling in", "hue cycle", "glitch" };
-enum { DC_NONE, DC_SPARKLE, DC_STARS, DC_HEARTS, DC_SNOW, DC_BUBBLES, DC_SCAN, DC_ORBIT, DC_CONFETTI, DC_FLARE, DC_COUNT };
-static const char* const DC_NAMES[] = { "none", "sparkles", "stars", "hearts", "snow", "bubbles", "scanlines", "orbiting dots", "confetti", "lens flare" };
+enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE, KD_POSTER, KD_BUTTON, KD_BANNER, KD_BLINKIE, KD_STAMP, KD_DIVIDER, KD_COUNTER, KD_POPUP, KD_BULLET, KD_TILE, KD_LOADER, KD_WEBRING, KD_AVATAR, KD_TICKET, KD_CARD, KD_SIG, KD_FAN, KD_BAR, KD_BARS, KD_STATS, KD_FACE, KD_COUNT };
+static bool sigKind(int k) { return k >= KD_SIG; }   // the kinds of the signature mode come last
+static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D object", "sticker", "badge", "picture", "poster", "button", "banner", "blinkie", "stamp", "divider", "hit counter", "popup", "bullet", "background", "loading bar", "web ring", "avatar", "ticket", "trading card", "signature", "fan signature", "userbar", "userbar stack", "player card", "forum avatar" };
+enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_COUNT };
+static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps" };
+enum { MV_STILL, MV_BOUNCE, MV_PULSE, MV_SHAKE, MV_SWING, MV_FLIP, MV_SPIN, MV_BLINK, MV_LWAVE, MV_LHOP, MV_LSPIN, MV_LTYPE, MV_LJITTER, MV_LPOP, MV_LDROP, MV_HUE, MV_GLITCH,
+       MV_FLOAT, MV_ROCK, MV_ZOOM, MV_SLIDE, MV_JELLY, MV_VFLIP, MV_STEP, MV_BEAT, MV_LROLL, MV_LSWING, MV_LSIZE, MV_LSCATTER, MV_LCHASE, MV_LSPREAD, MV_VHS, MV_RGB, MV_PIXEL, MV_RIPPLE, MV_STROBE, MV_FADE, MV_WIPE, MV_MELT, MV_FLAG, MV_COUNT };
+static const char* const MV_NAMES[] = { "still", "bounce", "pulse", "shake", "swing", "flip", "spin", "blink", "wave", "hopping letters", "spinning letters", "typing", "nervous letters", "popping letters", "falling in", "hue cycle", "glitch",
+    "float", "rock", "zoom in", "slide past", "jelly", "vertical flip", "step spin", "heartbeat", "rolling letters", "shaking letters", "size wave", "scatter", "chasing letters", "spreading letters", "vhs", "rgb split", "pixelate", "ripple", "strobe", "fade in and out", "wipe", "melt", "flag wave" };
+enum { DC_NONE, DC_SPARKLE, DC_STARS, DC_HEARTS, DC_SNOW, DC_BUBBLES, DC_SCAN, DC_ORBIT, DC_CONFETTI, DC_FLARE, DC_RAIN, DC_EMBERS, DC_LEAVES, DC_NOTES, DC_MONEY, DC_PETALS, DC_SMOKE, DC_FIREFLY, DC_FLIES, DC_SCRATCH, DC_VIGNETTE, DC_DATE, DC_REC, DC_NEW, DC_LASER, DC_SHINE, DC_GRAIN, DC_COUNT };
+static const char* const DC_NAMES[] = { "none", "sparkles", "stars", "hearts", "snow", "bubbles", "scanlines", "orbiting dots", "confetti", "lens flare", "rain", "embers", "leaves", "notes", "money", "petals", "smoke", "fireflies", "flies", "film scratches", "vignette", "date stamp", "REC", "NEW! tag", "laser", "shine", "grain" };
+static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT && sizeof BR_NAMES / sizeof *BR_NAMES == BR_COUNT && sizeof MV_NAMES / sizeof *MV_NAMES == MV_COUNT && sizeof DC_NAMES / sizeof *DC_NAMES == DC_COUNT, "a kind, border, motion or extra has no name");
 
 struct TrendDef { const char *name, *pals, *fonts, *fills, *looks, *mats, *motifs, *bgs, *borders, *motions, *decos, *kinds, *words; float tint, pix, warp; };
 static const TrendDef TREND_DEFS[] = {
@@ -54,7 +61,7 @@ static const TrendDef TREND_DEFS[] = {
       "arial,arialblack,commonground,arialitalic", "flat", "flat", "toon,plastic,checker", "arrow,target,bauhaus,asterisk,clock,eye,globe,star,film,camera", "solid,solid,stripes,halftone", "none,none,thick", "still,falling in,typing,spin", "none", "poster,poster,poster,word art,button,banner,bullet",
       "GRID|NEUE|FORM|11 PT|HELLO|TYPE|A-Z|NORM|KUNST|MUSIK|PLAN|RASTER|1957|OBJECTIVE|SIGN|SPACE", 1, 0, 0 },
     { "risograph", "F4ECD8 FF5048 2060C0 FFC020 FFFCF0 203070|F8F0E0 00A080 FF6080 FFD040 FFFFFF 104848|F0E8E0 F060A0 3050C0 60D0A0 FFFFFF 302060",
-      "potatostamp,newsprint,cutpaper,commonground,castiron,bouncycastle", "halftone,flat,halftone", "halftone,halftone,flat", "toon,stripes", "flower,mushroom,cat,moon,sun,cactus,coffee,palm,frog,cherry,snake,eye,cloud,television", "paper,halftone,solid,confetti", "none,thick,dashes", "swing,bounce,nervous letters,still", "none", "poster,sticker,stamp,clipart,picture,word art",
+      "potatostamp,postmark,cutpaper,commonground,castiron,bouncycastle", "halftone,flat,halftone", "halftone,halftone,flat", "toon,stripes", "flower,mushroom,cat,moon,sun,cactus,coffee,palm,frog,cherry,snake,eye,cloud,television", "paper,halftone,solid,confetti", "none,thick,dashes", "swing,bounce,nervous letters,still", "none", "poster,sticker,stamp,clipart,picture,word art",
       "PRINT|ZINE FAIR|HELLO|TWO COLOR|OVERPRINT|SUNDAY|MADE BY HAND|COPY SHOP|SOY INK|EDITION 50|GOOD DAY|TEXTURE|SLOW", 1, 0, .35f },
     { "psychedelic", "E03060 FFC020 6020A0 20C080 FFF0A0 300830|F07010 3010A0 F0E020 E02080 FFF0C0 180840|208060 FFB0D0 E04010 F0E040 FFFFE0 082818",
       "chrysanthemum,jellybean,gumdrop,revolvingdoor,dumpling,marshmallow", "gradient,rainbow,stripes,flat,marble", "flat,clipart,gradient", "rainbow,stripes,plastic", "mushroom,peace,eye,flower,spiral,sun,yinyang,butterfly,lips,rose,snake,lavalamp,guitar", "op art,swirl,plasma,sunburst,contours", "none,rainbow,thick", "wave,hue cycle,pulse,spin,wave", "none,stars", "poster,word art,picture,sticker,background,badge",
@@ -93,7 +100,7 @@ static const TrendDef TREND_DEFS[] = {
       "hiscore,insertcoin,flatbit,tallbit,gameover", "flat,gradient,stripes,rainbow", "flat,clipart,1-bit dither", "toon,checker", "invader,invader,pixelheart,pixelheart,pixelsword,pixelsword,mushroom,ghost,star,bomb,crown,key,skull,ufo,robot,money", "solid,stars,bricks,checker,horizon grid", "thick,double,none", "bounce,blink,hopping letters,typing,still", "none", "clipart,clipart,word art,divider,hit counter,banner,button",
       "INSERT COIN|GAME OVER|1UP|READY!|HI-SCORE|PLAYER 1|LEVEL UP|PRESS START|BOSS|CONTINUE?|BONUS|COMBO|K.O.|SECRET|WARP", .35f, .9f, 0 },
     { "zine punk", "F0F0E8 000000 E0E020 F02060 FFFFFF 000000|000000 FFFFFF F02060 E0E020 FFFFFF 000000|F0E000 000000 F02060 FFFFFF FFFFFF 000000|FF60A0 000000 FFFFFF E0F020 FFFFFF 000000",
-      "tornpaper,stitchface,postmark,newsprint,clawmark,impact,cutpaper", "flat,halftone,1-bit dither,checker", "1-bit dither,halftone,woodcut", "toon,checker", "anarchy,anarchy,skull,bolt,microphone,guitar,saw,bomb,lips,eye,pointhand,cassette,dagger,warning,bone", "paper,halftone,tv static,solid,checker", "thick,dashes,none", "nervous letters,shake,still,blink", "none", "poster,poster,sticker,stamp,word art,clipart,button",
+      "tornpaper,stitchface,postmark,wantedposter,clawmark,impact,cutpaper", "flat,halftone,1-bit dither,checker", "1-bit dither,halftone,woodcut", "toon,checker", "anarchy,anarchy,skull,bolt,microphone,guitar,saw,bomb,lips,eye,pointhand,cassette,dagger,warning,bone", "paper,halftone,tv static,solid,checker", "thick,dashes,none", "nervous letters,shake,still,blink", "none", "poster,poster,sticker,stamp,word art,clipart,button",
       "NO FUTURE|LOUD|FREE|3 CHORDS|TONIGHT|RIOT|NOT SORRY|DIY|NOISE|XEROX|ISSUE 4|BASEMENT|SOLD OUT|ALL AGES|FAST", 1, .1f, .1f },
     { "atomic age", "20A098 F0E0B8 E05030 F0B030 FFFFF0 182828|F0E0B8 E05030 20A098 303838 FFFFF0 182020|303850 F0B030 60C0B0 E86048 FFF8E0 101420",
       "jazzcellar,midnightrevue,neondiner,chrysanthemum,bouncycastle,revolvingdoor", "flat,gradient,neon,bevel", "flat,clipart,flat", "plastic,toon,chrome", "orbit,orbit,rocket,ufo,saturn,robot,martini,star,television,alien,thornstar,bulb,moon,microphone", "sunburst,stars,solid,confetti,checker", "light bulbs,double,none", "still,swing,pulse,hopping letters", "stars,none,orbiting dots", "sticker,sticker,badge,poster,clipart,3D object,word art",
@@ -110,19 +117,38 @@ static const TrendDef TREND_DEFS[] = {
     { "motorsport", "101010 E02010 F0F0F0 FFC000 FFFFFF 000000|E8E8E8 1030A0 E02010 101010 FFFFFF 000000|FFC000 101010 E02010 FFFFFF FFFFFF 000000",
       "apexline,nitroburst,voidrunner,hardpoint,impact", "fire,chrome,checker,gradient,bevel,flat", "clipart,bevel,flat", "chrome,checker,lava,plastic", "flame,skull,bolt,eightball,dice,gear,cone,trophy,wolf,star,tribal,snake,trafficlight,clock", "checker,steel,fire,stripes,solid", "hazard,thick,bevel", "shake,still,wave,pulse", "none,sparkles,lens flare", "word art,3D letters,sticker,divider,badge,button,clipart",
       "TURBO|NITRO|V8|REDLINE|PIT STOP|FAST|HORSEPOWER|DRIFT|FULL THROTTLE|FINISH|WINNER|BURNOUT|LAP 3|XTREME", .4f, 0, .4f },
+#include "styles2.h"
 };
-static const int NTREND = (int)(sizeof TREND_DEFS / sizeof *TREND_DEFS);
+static const int NWEB = (int)(sizeof TREND_DEFS / sizeof *TREND_DEFS), NTREND = NWEB + NSIG;   // web styles first, then the signature styles
+static const TrendDef& trendDef(int i) { static const TrendDef S = { "signature", "", "", "", "", "", "", "", "", "", "", "", "", .9f, 0, 0 }; return i < NWEB ? TREND_DEFS[i] : S; }
 struct Pal { C4 c[6]; int trend; std::string name; };
-struct Trend { std::string name; int pal0 = 0, npal = 0; std::vector<int> fonts, fills, looks, mats, motifs, bgs, borders, motions, decos, kinds; std::vector<std::string> words; };
+struct Trend { std::string name; int pal0 = 0, npal = 0; std::vector<int> fonts, fills, looks, mats, motifs, kin, bgs, borders, motions, decos, kinds; std::vector<std::string> words; };
 static std::vector<Trend> TR; static std::vector<Pal> PALS; static int g_badNames = 0; static std::string g_badList;
 static std::vector<std::string> split(const std::string& s, char d) { std::vector<std::string> o; std::string c; for (char k : s) { if (k == d) { if (!c.empty()) o.push_back(c); c.clear(); } else c += k; } if (!c.empty()) o.push_back(c); return o; }
 static std::string trim(const std::string& s) { size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n"); return a == std::string::npos ? "" : s.substr(a, b - a + 1); }
 static std::vector<int> lookup(const char* list, const char* const* names, int n) { std::vector<int> o; for (auto& w : split(list, ',')) { int k = -1; for (int i = 0; i < n; i++) if (w == names[i]) k = i; if (k < 0) { g_badNames++; g_badList += w + " "; } else o.push_back(k); } if (o.empty()) o.push_back(0); return o; }
+static void initSigs() {
+    std::vector<const char*> mn; for (auto& m : MOTIFS) mn.push_back(m.name); auto font = [](const std::string& s) { int k = fontId(s); static const char* const sys = "arial arialblack times timesbold timesitalic courier comicsans impact verdana georgia georgiaroman tahoma consolas centurygothic trebuchet bahnschrift franklin segoescript"; if (k < 0 && strstr(sys, s.c_str())) k = std::max(0, fontId(s == "centurygothic" ? "synthskin" : "arial")); if (k < 0) { g_badNames++; g_badList += s + " "; } return std::max(0, k); }; g_jp = -1; for (const char* n : { "yugothic", "msgothic", "meiryo" }) if (g_jp < 0) g_jp = fontId(n);
+    for (int i = 0; i < NSIG; i++) {
+        const SigDef& d = SIG_DEFS[i]; Trend t; t.name = d.name; t.pal0 = (int)PALS.size(); for (auto& p : split(d.pals, '|')) { Pal q; auto h = split(p, ' '); if (h.size() != 6) { g_badNames++; g_badList += "palette:" + t.name + " "; } for (int k = 0; k < 6; k++) q.c[k] = hex(k < (int)h.size() ? (u32)strtoul(h[k].c_str(), 0, 16) : 0); q.trend = NWEB + i; q.name = t.name + " " + std::to_string(++t.npal); PALS.push_back(q); }
+        for (auto& f : split(d.fonts, ',')) t.fonts.push_back(font(f)); t.motifs = t.kin = lookup(d.motifs, mn.data(), NMOTIF); t.words = split(d.words, '|'); t.mats = lookup("chrome,chrome,chrome,glass,plastic,wireframe,x-ray,low poly", MT_NAMES, MT_COUNT); for (auto* v : { &t.fills, &t.looks, &t.borders, &t.motions, &t.decos }) v->push_back(0); t.bgs.push_back(B_GRAD); t.kinds.push_back(KD_SIG); TR.push_back(t);
+        SigStyle s; s.scenes = lookup(d.scenes, SC_NAMES, SC_COUNT); s.lights = lookup(d.lights, LI_NAMES, LI_COUNT); s.huds = lookup(d.huds, HU_NAMES, HU_COUNT); s.renders = lookup(d.renders, RN_NAMES, RN_COUNT); s.titles = lookup(d.titles, TI_NAMES, TI_COUNT); s.frames = lookup(d.frames, FR_NAMES, FR_COUNT); s.moves = lookup(d.moves, SM_NAMES, SM_COUNT); s.kana = d.kana; SIGS.push_back(s);
+    }
+    for (int c = 0; c < FC_COUNT; c++) for (auto& row : split(FAN_ROWS[c], '/')) {
+        size_t b = row.find('|'); Fan f; f.cat = c; f.name = row.substr(0, b); auto w = split(b == std::string::npos ? "" : row.substr(b + 1), ' '); if (w.size() != 4) { g_badNames++; g_badList += "fan:" + row + " "; continue; }
+        f.a = hex((u32)strtoul(w[0].c_str(), 0, 16)); f.b = hex((u32)strtoul(w[1].c_str(), 0, 16)); f.font = font(w[2]); f.body = bodyOf(w[3]); f.motif = f.body < 0 ? motifId(w[3]) : motifId("car"); if (f.motif < 0) { g_badNames++; g_badList += w[3] + " "; f.motif = 0; } FAN_BY[c].push_back((int)FANS.size()); FANS.push_back(f);
+    }
+}
 static void initTrends() {
     std::vector<const char*> mn; for (auto& m : MOTIFS) mn.push_back(m.name);
-    for (int i = 0; i < NTREND; i++) {
+    for (int i = 0; i < NWEB; i++) {
         const TrendDef& d = TREND_DEFS[i]; Trend t; t.name = d.name; t.pal0 = (int)PALS.size(); for (auto& p : split(d.pals, '|')) { Pal q; auto h = split(p, ' '); for (int k = 0; k < 6; k++) q.c[k] = hex(k < (int)h.size() ? (u32)strtoul(h[k].c_str(), 0, 16) : 0); q.trend = i; q.name = t.name + " " + std::to_string(++t.npal); PALS.push_back(q); }
-        for (auto& f : split(d.fonts, ',')) { int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { static const char* const sys = "arial arialblack arialitalic times timesbold timesitalic courier comicsans impact verdana georgia tahoma"; if (!strstr(sys, f.c_str())) { g_badNames++; g_badList += f + " "; } } } if (t.fonts.empty()) t.fonts.push_back(0);
-        t.fills = lookup(d.fills, F_NAMES, F_COUNT); t.looks = lookup(d.looks, F_NAMES, F_COUNT); t.mats = lookup(d.mats, MT_NAMES, MT_COUNT); t.motifs = lookup(d.motifs, mn.data(), NMOTIF); std::string bg = d.bgs; size_t sp = bg.find(",space"); if (sp != std::string::npos) bg.erase(sp, 6); t.bgs = lookup(bg.c_str(), B_NAMES, B_COUNT); t.borders = lookup(d.borders, BR_NAMES, BR_COUNT); t.motions = lookup(d.motions, MV_NAMES, MV_COUNT); t.decos = lookup(d.decos, DC_NAMES, DC_COUNT); t.kinds = lookup(d.kinds, KD_NAMES, KD_COUNT); t.words = split(d.words, '|'); TR.push_back(t);
+        for (auto& f : split(d.fonts, ',')) { int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { static const char* const sys = "arial arialblack arialitalic times timesbold timesitalic courier comicsans impact verdana georgia tahoma consolas centurygothic"; if (!strstr(sys, f.c_str())) { g_badNames++; g_badList += f + " "; } } } if (t.fonts.empty()) t.fonts.push_back(0);
+        t.fills = lookup(d.fills, F_NAMES, F_COUNT); t.looks = lookup(d.looks, F_NAMES, F_COUNT); t.mats = lookup(d.mats, MT_NAMES, MT_COUNT); t.motifs = lookup(d.motifs, mn.data(), NMOTIF); std::string bg = d.bgs; size_t sp = bg.find(",space"); if (sp != std::string::npos) bg.erase(sp, 6); t.bgs = lookup(bg.c_str(), B_NAMES, B_COUNT); t.borders = lookup(d.borders, BR_NAMES, BR_COUNT); t.motions = lookup(d.motions, MV_NAMES, MV_COUNT); t.decos = lookup(d.decos, DC_NAMES, DC_COUNT); t.kinds = lookup(d.kinds, KD_NAMES, KD_COUNT); t.words = split(d.words, '|');
+        const ExtraDef* x = nullptr; for (auto& e : EXTRA_DEFS) if (t.name == e.name) x = &e; if (!x) { g_badNames++; g_badList += "extra:" + t.name + " "; t.kin = t.motifs; TR.push_back(t); continue; }
+        for (auto& s : split(x->subjects, ',')) { int c = -1; for (int k = 0; k < CT_COUNT; k++) if (s == std::string("@") + CAT_NAMES[k]) c = k; if (c < 0) { g_badNames++; g_badList += s + " "; } for (int k = 0; k < NMOTIF; k++) if (MOTIFS[k].cat == c) t.kin.push_back(k); }
+        for (int k : lookup(x->bgs, B_NAMES, B_COUNT)) t.bgs.push_back(k); for (int k : lookup(x->fills, F_NAMES, F_COUNT)) { t.fills.push_back(k); if (i & 1) t.looks.push_back(k); } TR.push_back(t);
     }
+    for (auto* p : LOOSE_PALS) { auto a = split(p, ':'); auto h = split(a[1], ' '); Pal q; for (int k = 0; k < 6; k++) q.c[k] = hex((u32)strtoul(h[k].c_str(), 0, 16)); q.trend = -1; q.name = a[0]; PALS.push_back(q); }
+    initSigs();
 }

@@ -77,6 +77,8 @@ DATES (work in progress, its own program for now)
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
   src/dates/puzzles.h   180 dates, three each               src/dates/table.h   the table and the mouse
+  dates_guide.html      spoilers: every card, every date, its trick and its solution. Made by tools/guide.py (how is written there),
+                        the tricks themselves are in tools/tricks.txt
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
   tools/props.py        the 54 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
@@ -110,6 +112,11 @@ BUILDING
   blender -b -P tools/crowd_text.py turns that into src/crowd.h. New ones go at the end, saved games count on the order.
   Hands come from tools/hands.py: twenty poses (point, pinch, grip, thumb, claw ...) that can hold things. Run it on its
   own for a sheet of all of them (obj/raw/hands.png). Give every being its own gesture.
+  Quality check, needed before tools/pack.py will pack anything:
+    blender -b -P tools/check.py              fingers all there, thumb on the right side, held things held, nothing clipping or floating
+    blender -b -P tools/check.py -- look      every hand cut out large (obj/check_hands_N.png), to look at
+    blender -b -P tools/check.py -- broken    tests the check with hands that are wrong on purpose
+  It measures hands, what they hold and loose pieces. Other clipping has to be caught by looking at the whole figure.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
   src/game.h    the rules

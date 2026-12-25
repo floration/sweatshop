@@ -22,6 +22,7 @@ static int selfTest() {
   is("the list has each exe and web page once, and not the launcher", g_cat.games.size() == 4);
   bool aa = false, bb = false; for (auto& g : g_cat.games) { aa |= g->title == "GRIM AA" && g->about == "A thing that goes"; bb |= g->web && g->needs.size() == 2 && g->size == 10; }
   is("titles and descriptions come from the README", aa); is("web games bring their files but not their tools", bb);
+  { std::map<Str, Str> was = g_set.v; Str h = "https://discord.com/api/webhooks/"; g_set.v = {{"chan.old", h + "1/a"}, {"hook.mine", h + "2/b"}}; bool ok = readDirectory("aa=" + h + "3/c\nname.aa=alpha\nbad=https://example.com/x\n") && hookFor("aa") == h + "3/c" && whereTo("aa") == "#alpha" && hookFor("old").empty() && hookFor("mine") == h + "2/b" && hookFor("bad").empty() && !readDirectory("nothing"); is("new channels are learned, gone ones dropped, your own links kept", ok && !hookFor("aa").empty()); g_set.v = was; g_set.save(); }
   Image im; im.w = 200; im.h = 100; im.px.assign(20000, 0xFF203040); for (int y = 30; y < 60; y++) for (int x = 50; x < 90; x++) im.px[y * 200 + x] = 0xFFE0C020;
   Picker p; p.load(im); std::vector<uint8_t> m; int a; RECT r = p.grow(60, 40, p.best(60, 40), m, a); is("clicking picks the whole shape and only it", r.left == 50 && r.top == 30 && r.right == 90 && r.bottom == 60 && a == 1200);
   { auto b = asBitmap(im); Str png = encode(*b, false), jpg = encode(*b, true); auto d = decode(png); is("pictures save and load", d && d->GetWidth() == 200 && jpg.size() > 100 && (uint8_t)jpg[0] == 0xFF); }

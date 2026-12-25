@@ -815,12 +815,11 @@ static std::vector<OptItem> buildOptions() {
     case T_MARKER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
     case T_BOMB:
         for (int k = 0; k < 4; k++) {
-            static const int bs[4] = { 40, 80, 120, 200 }; int val = bs[k];
+            static const int bs[4] = { 40, 120, 200, 400 }; int val = bs[k], n = bombCount(val);
             v.push_back({ row(ax, 4, k), g_bombSize == val, [k](const IRect& r, bool on) {
-                optBg(r, on); int rr = 2 + k * 2, cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2 + 1; u32 c = on ? C_WHITE : C_DARK;
-                for (int y = -rr; y <= rr; y++) for (int x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) pset(cx + x, cy + y, c);
-                pset(cx + rr - 1, cy - rr, c); pset(cx + rr, cy - rr - 1, c);   // a little fuse
-            }, [val]() { g_bombSize = val; }, fmt("Blast %d px across", val) });
+                optBg(r, on); u32 c = on ? C_WHITE : C_DARK;   // a little round pile with as many dots as bombs
+                for (auto& s : bombRings(bombCount(bs[k]), 4.2f, 0)) fillRect(r.x0 + r.w() / 2 - 1 + (int)lroundf(s.x), r.y0 + r.h() / 2 - 1 + (int)lroundf(s.y), 3, 3, c);
+            }, [val]() { g_bombSize = val; }, fmt(n == 1 ? "Blast %d px across, %d bomb" : "Blast %d px across, a pile of %d bombs", val, n) });
         }
         adjust(bx, sz, 10, 600, "Blast size"); break;
     case T_SHADER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
@@ -1158,7 +1157,6 @@ static void canvasDragEnd() {
     g_panX -= D.ox * g_zoom; g_panY -= D.oy * g_zoom;   // the picture stays where it was on screen; only the edge you dragged moves
     clampPan(); toast(fmt("Canvas size %d x %d", g_doc.w, g_doc.h), 1.5);
 }
-static void drawBalloons();
 static void balloonsHazards();
 static void drawCanvasOverlays() {
     setClip(LY.view);
@@ -1166,7 +1164,6 @@ static void drawCanvasOverlays() {
     {   // the concept's 3 x 3 canvas handles (white with a black centre) around the picture
         for (int i = 0; i < 8; i++) { IRect h = canvasHandle(i); fillRect(h.x0, h.y0, 3, 3, C_WHITE); pset(h.x0 + 1, h.y0 + 1, C_DARK); }
     }
-    drawBalloons();   // over the picture, under the selection outline and tool previews
     if (g_cdrag.handle >= 0) {   // dragging a handle: the new canvas edge as a dotted outline
         const CanvasDrag& D = g_cdrag;
         int ux0 = cxToUI((float)-D.ox), uy0 = cyToUI((float)-D.oy), ux1 = cxToUI((float)(D.nw - D.ox)), uy1 = cyToUI((float)(D.nh - D.oy));
@@ -1804,7 +1801,7 @@ static int balloonsPopCircle(float x, float y, float rad) {
         float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = b.r * g_zoom / g_scale;
         for (int k = 0; k < 26; k++) {
             float a = rndf() * BALLOON_TAU, v = (60 + rndf() * 160) * tmax(1.f, ur / 30.f);
-            u32 bit = balloonPaint(b, (int)(cosf(a) * b.r * 0.6f), (int)(sinf(a) * b.r * 0.7f), (float)g_fxTime); if (!bit) bit = b.col;   /* shreds of the paint it had there */
+            u32 bit = balloonRubber(b, (int)(cosf(a) * b.r * 0.6f), (int)(sinf(a) * b.r * 0.7f), (float)g_fxTime); if (!bit) bit = b.col;   /* shreds of the paint it had there */
             g_parts.push_back({ ux + cosf(a) * ur * 0.6f, uy + sinf(a) * ur * 0.7f, cosf(a) * v, sinf(a) * v - 50, 0.25f + rndf() * 0.35f, k % 5 == 0 ? HEX(0xFFFFFF) : bit });
         }
         g_doc.balloons.erase(g_doc.balloons.begin() + i); n++;
@@ -1817,21 +1814,7 @@ static int balloonsPopSegment(float x0, float y0, float x1, float y1, float rad)
     for (int s = 0; s <= steps && !g_doc.balloons.empty(); s++) { float t = (float)s / steps; n += balloonsPopCircle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, rad); }
     return n;
 }
-static void drawBalloons() {   // over the canvas, sampled per canvas pixel so they look the same as in a saved picture
-    if (g_doc.balloons.empty()) return;
-    float t = (float)g_fxTime;
-    for (auto& b : g_doc.balloons) {
-        IRect cb = balloonBox(b).clipped(g_doc.w, g_doc.h); if (cb.empty()) continue;
-        int ux0 = tmax(LY.view.x0, cxToUI((float)cb.x0)), uy0 = tmax(LY.view.y0, cyToUI((float)cb.y0)), ux1 = tmin(LY.view.x1, cxToUI((float)cb.x1) + 1), uy1 = tmin(LY.view.y1, cyToUI((float)cb.y1) + 1);
-        for (int uy = uy0; uy < uy1; uy++) {
-            float fy = ((uy + .5f) * g_scale - originY()) / g_zoom; if (fy < cb.y0 || fy >= cb.y1) continue;
-            for (int ux = ux0; ux < ux1; ux++) {
-                float fx = ((ux + .5f) * g_scale - originX()) / g_zoom; if (fx < cb.x0 || fx >= cb.x1) continue;
-                u32 c = balloonPx(b, t, floorf(fx) + .5f, floorf(fy) + .5f); if (c) pset(ux, uy, c);
-            }
-        }
-    }
-}
+// (the balloons themselves are drawn by the GPU, straight over the layers: balloonTop in shaders/screen.frag)
 
 // ---- bomb: a lit bomb sits on the picture, the fuse burns down, then it blows the paint apart ----
 struct Bomb { float x, y, t, R; LayerP L; u32 seed; };
@@ -1921,10 +1904,10 @@ static void bombExplode(const Bomb& b) {
     }
     g_blasts.push_back({ cx, cy, 0, R });
 }
-// the bomb on the canvas is the toolbox's own 22 x 22 bomb (SK_TOOL[T_BOMB]) copied pixel for pixel,
-// 1x for a 40 px blast, 2x for 80, 3x for 120 and so on. Its pixels are sorted once into the ball, the wick
-// (dark pixels above the ball) and the spark (the yellow starburst).
-struct BombSprite { std::vector<int> ball, wick, spark; float cx = 11, cy = 14, sx = 0, sy = 0; };
+// the bomb on the canvas is the toolbox's own 22 x 22 bomb (SK_TOOL[T_BOMB]) copied pixel for pixel, always the
+// same size: a bigger blast is a bigger pile of them (bombCount). Its pixels are sorted once into the ball, the
+// wick (dark pixels above the ball) and the spark (the yellow starburst).
+struct BombSprite { std::vector<int> ball, wick, spark; float cx = 11, cy = 14, sx = 0, sy = 0, bw = 14; };
 static const BombSprite& bombSprite() {
     static BombSprite S; static bool done = false; if (done) return S; done = true;
     const u32* px = SK_TOOL[T_BOMB]; if (!px) return S;
@@ -1939,12 +1922,44 @@ static const BombSprite& bombSprite() {
         else { S.ball.push_back(k); x0 = tmin(x0, (float)x); x1 = tmax(x1, x + 1.f); y0 = tmin(y0, (float)y); y1 = tmax(y1, y + 1.f); }
     }
     std::sort(S.wick.begin(), S.wick.end());   // top of the wick first: that end burns away first
-    if (!S.ball.empty()) { S.cx = (x0 + x1) / 2; S.cy = (y0 + y1) / 2; }
+    if (!S.ball.empty()) { S.cx = (x0 + x1) / 2; S.cy = (y0 + y1) / 2; S.bw = x1 - x0; }
     if (!S.spark.empty()) { S.sx = ssx / S.spark.size(); S.sy = ssy / S.spark.size(); }
     return S;
 }
-static int bombIconScale(const Bomb& b) { return tmax(1, (int)lroundf(b.R * 2 / 40.f)); }
-static float bombPixel(const Bomb& b) { return tmax(1.f, bombIconScale(b) * g_zoom / g_scale); }   // UI px per icon pixel
+static float bombPixel() { return tmax(1.f, g_zoom / g_scale); }   // UI px per icon pixel
+// the pile: goochie: "they shouldn't always be distributed evenly and also they should draw back to front". Bombs thrown
+// at random into a circle round the click, some leaning on each other, some with a gap, different every time; none so
+// close that it hides another. Places are in whole icon pixels from the click to the middle of each ball, the furthest
+// back (highest up) first: they drop in and are drawn in that order, so a new one always lands in front.
+static std::vector<PileSpot> bombPile(const Bomb& b) {
+    std::vector<PileSpot> v; int n = bombCount((int)lroundf(b.R * 2)); if (n == 1) { v.push_back({ 0, 0 }); return v; }
+    const float bw = bombSprite().bw, reach = bw * 0.5f * sqrtf((float)n) * 1.02f; float mx = 0, my = 0;
+    for (int k = 0; k < n; k++) {
+        PileSpot best = { 0, 0 }; float bestD = -1, want = bw * (0.55f + 0.45f * bombHash(k, 5, b.seed));   // how near its neighbours this one may lie
+        for (int t = 0; t < 60 && bestD < want; t++) {
+            float a = bombHash(k * 64 + t, 1, b.seed) * 6.2831853f, r = reach * powf(bombHash(k * 64 + t, 2, b.seed), k * 3 < n ? 1.1f : 0.6f), d = 1e9f;   // the first few near the middle, so it's never hollow
+            PileSpot s = { cosf(a) * r, sinf(a) * r }; for (auto& o : v) d = tmin(d, hypotf(o.x - s.x, o.y - s.y));
+            if (d > bestD) { bestD = d; best = s; }
+        }
+        v.push_back(best); mx += best.x / n; my += best.y / n;
+    }
+    for (auto& s : v) { s.x = floorf(s.x - mx + .5f); s.y = floorf(s.y - my + .5f); }
+    std::stable_sort(v.begin(), v.end(), [](const PileSpot& p, const PileSpot& q) { return p.y < q.y; });
+    return v;
+}
+// bomb k of a pile drops in a moment after the one before it and bounces once; false = not there yet
+static bool bombDrop(const Bomb& b, int k, int n, float& dy) {
+    dy = 0; if (k == 0) return true;
+    float t = b.t - k * tmin(0.07f, 0.8f / n); if (t < 0) return false;
+    if (t < 0.14f) { float u = t / 0.14f; dy = -floorf(30 * (1 - u * u)); }
+    else if (t < 0.24f) { float u = (t - 0.14f) / 0.1f; dy = -floorf(12 * u * (1 - u) + .5f); }
+    return true;
+}
+// how much wick bomb k has left: they burn a little unevenly but all run out at the bang
+static float bombLeft(const Bomb& b, int k) {
+    float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
+    return k ? powf(left, 0.75f + 0.6f * bombHash(k, 77, b.seed)) : left;
+}
 static int bombWickLeft(float left) { int n = (int)bombSprite().wick.size(); return tclamp((int)ceilf(left * n), 0, n); }
 // how far the spark has moved down the wick (icon pixels): from the original top of the wick to the top of what's left
 static void bombSparkShift(float left, float& dx, float& dy) {
@@ -1959,11 +1974,12 @@ static void bombsUpdate(double dt) {
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [](const Blast& b) { return b.t > 0.35f; }), g_blasts.end());
     for (size_t i = 0; i < g_bombs.size();) {
         Bomb& b = g_bombs[i]; b.t += (float)dt;
-        // sparks off the burning fuse
-        float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
-        if (left > 0 && rndf() < 0.6f) {
-            float ps = bombPixel(b), bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale, ix, iy; bombTip(left, ix, iy);
-            float tx = bx + (ix + 0.5f - bombSprite().cx) * ps, ty = by + (iy + 0.5f - bombSprite().cy) * ps;
+        // sparks off the burning fuses (a big pile doesn't throw many times more of them)
+        std::vector<PileSpot> pile = bombPile(b); int n = (int)pile.size();
+        for (int k = 0; k < n; k++) {
+            float left = bombLeft(b, k), dy; if (left <= 0 || !bombDrop(b, k, n, dy) || rndf() >= 0.6f * tmin(1.f, 3.f / n)) continue;
+            float ps = bombPixel(), bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale, ix, iy; bombTip(left, ix, iy);
+            float tx = bx + (pile[k].x + ix + 0.5f - bombSprite().cx) * ps, ty = by + (pile[k].y + dy + iy + 0.5f - bombSprite().cy) * ps;
             float a = rndf() * 6.2831853f, v = 30 + rndf() * 60;
             g_parts.push_back({ tx, ty, cosf(a) * v, sinf(a) * v - 40, 0.15f + rndf() * 0.25f, rndf() < 0.5f ? HEX(0xFFE060) : HEX(0xFF8020) });
         }
@@ -1978,18 +1994,28 @@ static void drawBombs() {
         if (b.t < 0.08f) { int rr = (int)(r * 0.8f); for (int y = -rr; y <= rr; y++) for (int x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) pset(ux + x, uy + y, (x * x + y * y) < rr * rr / 3 ? C_WHITE : HEX(0xFFE080)); }
         int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; for (int k = 0; k < 2; k++) pset(ux + (int)lroundf(cosf(a) * (r - k)), uy + (int)lroundf(sinf(a) * (r - k)), k ? HEX(0xFF8000) : HEX(0xFFFFA0)); }
     }
-    for (auto& b : g_bombs) {
-        float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f), ps = bombPixel(b);
-        float ux = (originX() + b.x * g_zoom) / g_scale, uy = (originY() + b.y * g_zoom) / g_scale;
-        bool blink = left < 0.2f && ((int)(g_now * 16) & 1);
+    // every bomb of every pile, back to front (by where it lies, not where it is while dropping), so piles that overlap mix properly
+    std::vector<std::vector<PileSpot>> piles; struct Item { float y; int b, k; }; std::vector<Item> items;
+    for (size_t i = 0; i < g_bombs.size(); i++) {
+        piles.push_back(bombPile(g_bombs[i]));
+        for (size_t k = 0; k < piles[i].size(); k++) items.push_back({ g_bombs[i].y * g_zoom / g_scale + piles[i][k].y * bombPixel(), (int)i, (int)k });
+    }
+    std::stable_sort(items.begin(), items.end(), [](const Item& p, const Item& q) { return p.y < q.y; });
+    {
+      for (const Item& it : items) {
+        const Bomb& b = g_bombs[it.b]; const std::vector<PileSpot>& pile = piles[it.b]; const int k = it.k, n = (int)pile.size();
+        float dy; if (!bombDrop(b, k, n, dy)) continue;
+        float left = bombLeft(b, k), ps = bombPixel();
+        float ux = (originX() + b.x * g_zoom) / g_scale + pile[k].x * ps, uy = (originY() + b.y * g_zoom) / g_scale + (pile[k].y + dy) * ps;
+        bool blink = b.t > BOMB_FUSE * 0.8f && (((int)(g_now * 16) + k) & 1);
         const BombSprite& S = bombSprite(); const u32* spr = SK_TOOL[T_BOMB]; if (!spr) continue;
         auto block = [&](float ix, float iy, u32 c) {   // one icon pixel, blown up
             int x0 = (int)floorf(ux + (ix - S.cx) * ps), y0 = (int)floorf(uy + (iy - S.cy) * ps);
             int x1 = (int)floorf(ux + (ix + 1 - S.cx) * ps), y1 = (int)floorf(uy + (iy + 1 - S.cy) * ps);
             fillRect(x0, y0, tmax(1, x1 - x0), tmax(1, y1 - y0), c);
         };
-        // a white outline one icon pixel wide round the ball and what's left of the wick, part of the sprite: it's
-        // worked out on the unscaled 22 x 22 icon and then blown up with it, so a bigger bomb gets a thicker outline
+        // a white outline one icon pixel wide round the ball and what's left of the wick, part of the sprite:
+        // worked out on the unscaled 22 x 22 icon and zoomed with it (it also keeps the bombs of a pile apart)
         {
             u8 m[24][24] = {};   // icon pixels, shifted by 1 so the outline fits round the edge
             for (int k : S.ball) m[k / 22 + 1][k % 22 + 1] = 1;
@@ -2015,6 +2041,7 @@ static void drawBombs() {
                 block(k % 22 + dx, k / 22 + dy, c);
             }
         }
+      }
     }
 }
 static void pickAt(int x, int y, int btn) {
@@ -2165,19 +2192,55 @@ static void drawDriftCar(int phase) {
 // out with a drop on the end, loose droplets, and a few drips that run down afterwards. Everything from pressing the
 // trigger until the last drip stops is one undo step.
 struct PBall { float sx, sy, tx, ty, t, dur, R; };
-struct PDrip { float x, y, w, len, grown, speed; u8 s; };
+// goochie: "make it so the paintballs splatter on the balloons properly". Wherever a balloon is in the way the paint
+// sticks to it (its skin, see doc.h) and bobs along with it; what misses it lands on the picture behind, which stays
+// clean where the balloon covered it. Drips on a balloon follow its round belly and stop at its bottom edge.
+static const int PB_PICTURE = -1, PB_ANY = -2;   // where paint goes: the picture, whatever is in front there, or (0 and up) that balloon
+struct PDrip { float x, y, w, len, grown, speed; u8 s; int bal; };   // on a balloon x, y count from its middle
+struct PbBalloon { int i; float cx, cy, r; int mx, my; };            // the balloons a splat can reach, topmost first
+static std::vector<PbBalloon> g_pbNear;
+static void pbLookAround(float x, float y, float reach) {
+    g_pbNear.clear();
+    for (int i = (int)g_doc.balloons.size() - 1; i >= 0; i--) {
+        const Balloon& b = g_doc.balloons[i]; PbBalloon k; k.i = i; k.r = b.r; balloonCenter(b, (float)g_fxTime, k.cx, k.cy);
+        if (fabsf(k.cx - x) > b.r + reach || fabsf(k.cy - y) > b.r * 1.18f + reach) continue;
+        k.mx = (int)lroundf(k.cx); k.my = (int)lroundf(k.cy); g_pbNear.push_back(k);
+    }
+}
+static const PbBalloon* pbBalloonAt(float x, float y) {
+    for (auto& k : g_pbNear) { float u = (x - k.cx) / k.r, v = (y - k.cy) / (k.r * 1.18f); if (u * u + v * v <= 1.f) return &k; }
+    return nullptr;
+}
+static void pbPut(int where, int x, int y, int v, u8 s) {
+    if (v <= 0) return;
+    if (where >= 0) { skinPaint(where, x, y, v, s); return; }
+    if (where == PB_ANY && !g_pbNear.empty()) if (const PbBalloon* k = pbBalloonAt(x + .5f, y + .5f)) {
+        if (x >= 0 && y >= 0 && x < g_doc.w && y < g_doc.h) skinPaint(k->i, x - k->mx, y - k->my, tmin(v, 255) * selAt(x, y) / 255, s);
+        return;
+    }
+    covMax(g_act.covA, x, y, v, s);
+}
 static std::vector<PBall> g_pballs; static std::vector<PDrip> g_pdrips;
 static bool g_pbHeld = false; static float g_pbAimX = 0, g_pbAimY = 0, g_pbFireT = 0;
 static const char* PB_ACT = "Paintball";
 static bool pbMine() { return g_act.on && g_act.what == PB_ACT; }
-static void pbDisc(float x, float y, float r, IRect& dirty, u8 s) {
+static void pbDisc(float x, float y, float r, IRect& dirty, u8 s, int where) {
     if (r <= 0.05f) return;
     int x0 = (int)floorf(x - r - 1), x1 = (int)ceilf(x + r + 1), y0 = (int)floorf(y - r - 1), y1 = (int)ceilf(y + r + 1);
     for (int yy = y0; yy <= y1; yy++) for (int xx = x0; xx <= x1; xx++) {
         float d = hypotf(xx + .5f - x, yy + .5f - y), v = tclamp(r - d + 0.5f, 0.f, 1.f);
-        if (v > 0) covMax(g_act.covA, xx, yy, (int)(v * 255), s);
+        if (v > 0) pbPut(where, xx, yy, (int)(v * 255), s);
     }
-    dirty.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+    if (where < 0) dirty.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+}
+// the piece of a drip from a to b px down its run
+static void pbDrip(const PDrip& d, float a, float b, IRect& dirty) {
+    if (d.bal >= (int)g_doc.balloons.size()) return;
+    float ry = d.bal >= 0 ? g_doc.balloons[d.bal].r * 1.18f : 1.f;
+    auto belly = [&](float y) { float v = tclamp(y / ry, -0.98f, 0.98f); return sqrtf(1.f - v * v); };
+    auto xAt = [&](float y) { return d.bal >= 0 ? d.x * belly(d.y + y) / belly(d.y) : d.x; };   // round the balloon like a line of longitude
+    for (float y = a; y <= b; y += 0.5f) pbDisc(xAt(y) + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * y / d.len), dirty, d.s, d.bal);
+    if (d.len - b < 0.3f) pbDisc(xAt(b), d.y + b, d.w * 1.3f, dirty, d.s, d.bal);   // a bulb at the end
 }
 static void pbFire(float tx, float ty, float R) {
     float k = 1.f / tmax(0.25f, g_zoom);   // where it comes from is fixed on screen, whatever the zoom
@@ -2194,7 +2257,7 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     // bottom right, and the splat used to be stretched and thrown that way (up-left) every time. Now it bursts the
     // same in every direction: a lumpy rim with no favourite side, spikes and droplets at evenly random angles.
     float R = b.R, p1 = rndf() * 6.28f, p2 = rndf() * 6.28f, p3 = rndf() * 6.28f;
-    u8 s = (u8)(rndf() * 255);
+    u8 s = (u8)(rndf() * 255); pbLookAround(b.tx, b.ty, R * 4.5f);
     auto edge = [&](float a) {   // the splat's lumpy rim
         return R * (1.f + 0.16f * sinf(3 * a + p1) + 0.1f * sinf(5 * a + p2) + 0.07f * sinf(11 * a + p3));
     };
@@ -2202,7 +2265,7 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     for (int yy = -ext; yy <= ext; yy++) for (int xx = -ext; xx <= ext; xx++) {
         float px = xx + .5f + (b.tx - floorf(b.tx)) - .5f, py = yy + .5f + (b.ty - floorf(b.ty)) - .5f;
         float d = hypotf(px, py), v = tclamp(edge(atan2f(py, px)) - d + 0.5f, 0.f, 1.f);
-        if (v > 0) covMax(g_act.covA, (int)floorf(b.tx) + xx, (int)floorf(b.ty) + yy, (int)(v * 255), s);
+        if (v > 0) pbPut(PB_ANY, (int)floorf(b.tx) + xx, (int)floorf(b.ty) + yy, (int)(v * 255), s);
     }
     dirty.add(mkRect((int)floorf(b.tx) - ext, (int)floorf(b.ty) - ext, 2 * ext + 1, 2 * ext + 1));
     int spikes = 5 + (int)(rndf() * 7);
@@ -2210,20 +2273,25 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     for (int i = 0; i < spikes; i++) {   // spikes of paint all round, tapering, with a drop on the end (spread evenly, jittered)
         float a = a0 + (i + (rndf() - .5f) * 0.8f) * 6.2831853f / spikes, ca = cosf(a), sa = sinf(a);
         float r0 = edge(a) * 0.75f, len = R * (0.4f + 1.9f * rndf() * rndf()), w = R * (0.1f + 0.14f * rndf());
-        int n = (int)ceilf(len); for (int k = 0; k <= n; k++) { float t = (float)k / tmax(1, n); pbDisc(b.tx + ca * (r0 + len * t), b.ty + sa * (r0 + len * t), w * (1.f - 0.8f * t), dirty, s); }
+        int n = (int)ceilf(len); for (int k = 0; k <= n; k++) { float t = (float)k / tmax(1, n); pbDisc(b.tx + ca * (r0 + len * t), b.ty + sa * (r0 + len * t), w * (1.f - 0.8f * t), dirty, s, PB_ANY); }
         float gap = rndf() < 0.5f ? 0.f : w * (1.5f + 2.f * rndf());
-        pbDisc(b.tx + ca * (r0 + len + gap), b.ty + sa * (r0 + len + gap), w * (0.5f + 0.5f * rndf()), dirty, s);
+        pbDisc(b.tx + ca * (r0 + len + gap), b.ty + sa * (r0 + len + gap), w * (0.5f + 0.5f * rndf()), dirty, s, PB_ANY);
     }
     int drops = 4 + (int)(rndf() * 10);
     for (int i = 0; i < drops; i++) {   // loose droplets flung further out
         float a = rndf() * 6.2831853f, d = R * (1.4f + 1.8f * rndf());
-        pbDisc(b.tx + cosf(a) * d, b.ty + sinf(a) * d, R * (0.03f + 0.1f * rndf() * rndf()), dirty, s);
+        pbDisc(b.tx + cosf(a) * d, b.ty + sinf(a) * d, R * (0.03f + 0.1f * rndf() * rndf()), dirty, s, PB_ANY);
     }
     int drips = 1 + (int)(rndf() * 3);
     for (int i = 0; i < drips; i++) {   // drips from the lower part of the splat, run down over the next second or so
         float a = 1.5707963f + (rndf() - .5f) * 1.6f, r = edge(a) * 0.7f;
         PDrip d; d.x = b.tx + cosf(a) * r; d.y = b.ty + sinf(a) * r; d.w = R * (0.1f + 0.1f * rndf()); d.len = R * (0.6f + 2.6f * rndf() * rndf());
-        d.grown = 0; d.speed = 40.f + 120.f * rndf(); d.s = s; g_pdrips.push_back(d);
+        d.grown = 0; d.speed = 40.f + 120.f * rndf(); d.s = s; d.bal = PB_PICTURE;
+        if (const PbBalloon* k = pbBalloonAt(d.x, d.y)) {   // on a balloon: carried along by it, and no further than its bottom edge
+            if (selAt((int)floorf(d.x), (int)floorf(d.y)) < 128) continue;
+            d.bal = k->i; d.x -= k->mx; d.y -= k->my; d.len = tmin(d.len, k->r * 1.18f - d.w - d.y); if (d.len < 2.f) continue;
+        }
+        g_pdrips.push_back(d);
     }
 }
 static void pbFlush() {   // land everything in the air and run every drip to its end, right now
@@ -2231,7 +2299,7 @@ static void pbFlush() {   // land everything in the air and run every drip to it
     IRect dirty;
     for (auto& b : g_pballs) pbSplat(b, dirty);
     g_pballs.clear();
-    for (auto& d : g_pdrips) { for (float y = d.grown; y <= d.len; y += 0.5f) pbDisc(d.x + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * y / d.len), dirty, d.s); pbDisc(d.x, d.y + d.len, d.w * 1.3f, dirty, d.s); }
+    for (auto& d : g_pdrips) pbDrip(d, d.grown, d.len, dirty);
     g_pdrips.clear();
     dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); }
     actEnd();
@@ -2259,8 +2327,8 @@ static void pbFrame(double dt) {
     for (size_t i = 0; i < g_pdrips.size();) {
         PDrip& d = g_pdrips[i]; float before = d.grown;
         d.grown = tmin(d.len, d.grown + d.speed * (float)dt * (0.25f + 0.75f * (1.f - d.grown / d.len)));   // slows as it runs out
-        for (float y = before; y <= d.grown; y += 0.5f) { float t = y / d.len; pbDisc(d.x + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * t), dirty, d.s); }
-        if (d.len - d.grown < 0.3f) { pbDisc(d.x, d.y + d.grown, d.w * 1.3f, dirty, d.s); g_pdrips.erase(g_pdrips.begin() + i); continue; }   // a bulb at the end
+        pbDrip(d, before, d.grown, dirty);
+        if (d.len - d.grown < 0.3f) { g_pdrips.erase(g_pdrips.begin() + i); continue; }
         i++;
     }
     if (!dirty.empty()) { dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); } }

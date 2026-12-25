@@ -302,12 +302,16 @@ static void bmpEncode(const u32* px, int w, int h, std::vector<u8>& o) {
 // "GGPAINT3" is GGPAINT2 (balls always there, maybe 0) followed by the balloons: u32 count, then count x 32 bytes.
 // "GGPAINT4" is GGPAINT3 (balloons always there, maybe 0) followed by the paints of its neon signs: u32 count, then
 // count x (u32 the number its pixels use, 8 floats). They get their numbers in this session's table when loaded.
+// "GGPAINT5" is GGPAINT4 (neon paints always there, maybe 0) followed by the paint splattered on balloons: u32 count,
+// then count x (u32 balloon number, float size, u32 half width, half height); their pixels (colours, then fx words)
+// come after the layers' in the zlib stream.
 static void put32(std::vector<u8>& o, u32 v) { o.push_back((u8)v); o.push_back((u8)(v >> 8)); o.push_back((u8)(v >> 16)); o.push_back((u8)(v >> 24)); }
 static void ggpEncode(const Doc& d, std::vector<u8>& o) {
     std::vector<u8> used(MAX_NEON, 0); u32 nn = 0;
     for (auto& l : d.layers) for (u32 f : l->fx) if ((f & 255) == FX_NEON2 && neonIdx(f) < (int)g_neonRecs.size() && !used[neonIdx(f)]) { used[neonIdx(f)] = 1; nn++; }
-    const bool v4 = nn > 0, v3 = v4 || !d.balloons.empty();
-    o.clear(); const char* m = v4 ? "GGPAINT4" : v3 ? "GGPAINT3" : d.balls.empty() ? "GGPAINT1" : "GGPAINT2"; o.insert(o.end(), m, m + 8);
+    u32 ns = 0; for (auto& b : d.balloons) if (b.skin) ns++;
+    const bool v5 = ns > 0, v4 = v5 || nn > 0, v3 = v4 || !d.balloons.empty();
+    o.clear(); const char* m = v5 ? "GGPAINT5" : v4 ? "GGPAINT4" : v3 ? "GGPAINT3" : d.balls.empty() ? "GGPAINT1" : "GGPAINT2"; o.insert(o.end(), m, m + 8);
     put32(o, (u32)d.w); put32(o, (u32)d.h); put32(o, (u32)d.layers.size()); put32(o, (u32)d.active);
     std::vector<u8> raw;
     for (auto& l : d.layers) {
@@ -317,13 +321,23 @@ static void ggpEncode(const Doc& d, std::vector<u8>& o) {
         raw.insert(raw.end(), (const u8*)l->fx.data(), (const u8*)l->fx.data() + l->fx.size() * 4);
     }
     if (v3 || !d.balls.empty()) { put32(o, (u32)d.balls.size()); const u8* b = (const u8*)d.balls.data(); o.insert(o.end(), b, b + d.balls.size() * sizeof(BallRow)); }
-    if (v3) { put32(o, (u32)d.balloons.size()); const u8* b = (const u8*)d.balloons.data(); o.insert(o.end(), b, b + d.balloons.size() * sizeof(Balloon)); }
+    if (v3) { put32(o, (u32)d.balloons.size()); for (auto& k : d.balloons) { const u8* b = (const u8*)static_cast<const BalloonBase*>(&k); o.insert(o.end(), b, b + sizeof(BalloonBase)); } }
     if (v4) { put32(o, nn); for (int i = 0; i < MAX_NEON; i++) if (used[i]) { put32(o, (u32)i); const u8* b = (const u8*)&g_neonRecs[i]; o.insert(o.end(), b, b + sizeof(NeonRec)); } }
+    if (v5) {
+        put32(o, ns);
+        for (size_t i = 0; i < d.balloons.size(); i++) if (d.balloons[i].skin) {
+            const BalloonSkin& s = *d.balloons[i].skin; u32 rb; memcpy(&rb, &s.r, 4);
+            put32(o, (u32)i); put32(o, rb); put32(o, (u32)s.hw); put32(o, (u32)s.hh);
+            raw.insert(raw.end(), (const u8*)s.col.data(), (const u8*)s.col.data() + s.col.size() * 4);
+            raw.insert(raw.end(), (const u8*)s.fx.data(), (const u8*)s.fx.data() + s.fx.size() * 4);
+        }
+    }
     std::vector<u8> z; zdeflate(raw.data(), raw.size(), z);
     o.insert(o.end(), z.begin(), z.end());
 }
 static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
-    bool v4 = f.size() >= 24 && !memcmp(f.data(), "GGPAINT4", 8);
+    bool v5 = f.size() >= 24 && !memcmp(f.data(), "GGPAINT5", 8);
+    bool v4 = v5 || (f.size() >= 24 && !memcmp(f.data(), "GGPAINT4", 8));
     bool v3 = v4 || (f.size() >= 24 && !memcmp(f.data(), "GGPAINT3", 8));
     bool v2 = v3 || (f.size() >= 24 && !memcmp(f.data(), "GGPAINT2", 8));
     if (f.size() < 24 || (memcmp(f.data(), "GGPAINT1", 8) && !v2)) { err = "not a ggpaint file"; return false; }
@@ -341,8 +355,8 @@ static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
         nd.balls.resize(nb); if (nb) memcpy(nd.balls.data(), &f[p], nb * sizeof(BallRow)); p += nb * sizeof(BallRow);
     }
     if (v3) {
-        u32 nb = g32(); if (nb > (u32)MAX_BALLOONS || p + nb * sizeof(Balloon) > f.size()) { err = "truncated ggpaint file"; return false; }
-        nd.balloons.resize(nb); if (nb) memcpy(nd.balloons.data(), &f[p], nb * sizeof(Balloon)); p += nb * sizeof(Balloon);
+        u32 nb = g32(); if (nb > (u32)MAX_BALLOONS || p + nb * sizeof(BalloonBase) > f.size()) { err = "truncated ggpaint file"; return false; }
+        nd.balloons.resize(nb); for (auto& b : nd.balloons) { memcpy(static_cast<BalloonBase*>(&b), &f[p], sizeof(BalloonBase)); p += sizeof(BalloonBase); }
     }
     std::vector<std::pair<u32, NeonRec>> neon;
     if (v4) {
@@ -354,13 +368,27 @@ static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
             if (k < (u32)MAX_NEON) neon.push_back({ k, r });
         }
     }
+    std::vector<SkinP> skins; size_t skinPx = 0;
+    if (v5) {
+        u32 nb = g32(); if (nb > (u32)nd.balloons.size() || p + nb * 16 > f.size()) { err = "truncated ggpaint file"; return false; }
+        for (u32 i = 0; i < nb; i++) {
+            u32 k = g32(), rb = g32(), hw = g32(), hh = g32(); SkinP s = std::make_shared<BalloonSkin>(); memcpy(&s->r, &rb, 4);
+            if (k >= nd.balloons.size() || !(s->r > 0 && s->r < 1e5f) || !hw || !hh || hw > 8192 || hh > 8192) { err = "corrupt ggpaint data"; return false; }
+            s->hw = (int)hw; s->hh = (int)hh; skinPx += (size_t)4 * hw * hh; nd.balloons[k].skin = s; skins.push_back(s);
+        }
+    }
+    if (p >= f.size()) { err = "truncated ggpaint file"; return false; }
     std::vector<u8> raw; raw.reserve((size_t)w * h * 8 * n);
-    if (!zinflate(&f[p], f.size() - p, raw) || raw.size() < (size_t)w * h * 8 * n) { err = "corrupt ggpaint data"; return false; }
+    if (!zinflate(&f[p], f.size() - p, raw) || raw.size() < (size_t)w * h * 8 * n + skinPx * 8) { err = "corrupt ggpaint data"; return false; }
     size_t o = 0, N = (size_t)w * h;
     for (auto& L : nd.layers) {
         L->col.resize(N); L->fx.resize(N);
         memcpy(L->col.data(), &raw[o], N * 4); o += N * 4; memcpy(L->fx.data(), &raw[o], N * 4); o += N * 4;
         L->gpuDirty = mkRect(0, 0, w, h);
+    }
+    for (auto& s : skins) {
+        size_t m = (size_t)4 * s->hw * s->hh; s->col.resize(m); s->fx.resize(m);
+        memcpy(s->col.data(), &raw[o], m * 4); o += m * 4; memcpy(s->fx.data(), &raw[o], m * 4); o += m * 4;
     }
     if (!neon.empty()) {   // its neon paints join the table; the pixels learn their new numbers
         u32 to[MAX_NEON] = {}; for (auto& k : neon) to[k.first] = (u32)neonRecAdd(k.second);
@@ -405,7 +433,7 @@ static void flattenThreaded(const Doc& d, std::vector<u32>& out, float t) {
     int n = tclamp((int)std::thread::hardware_concurrency(), 1, 32); std::vector<std::thread> th;
     for (int k = 0; k < n; k++) th.emplace_back([&, k]() { for (int y = k; y < d.h; y += n) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true); });
     for (auto& x : th) x.join();
-    balloonsOver(d, out, t);
+    balloonsOver(d, out, t, n);
 }
 struct GifLzw {
     std::vector<u8>& out; std::vector<u8> block; u32 acc = 0; int nb = 0;

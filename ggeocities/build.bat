@@ -5,11 +5,13 @@ cd /d "%~dp0"
 if not exist assets\fonts mkdir assets\fonts
 if not exist obj mkdir obj
 rem Lettering comes from the 260 original fonts in ..\fonts. Copies are kept here so this folder builds on its own.
-set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround WantedPoster VelvetRope Postmark SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit Newsprint NameTile FlatBit PotatoStamp CutPaper TornPaper"
+set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround WantedPoster VelvetRope Postmark SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit NameTile FlatBit PotatoStamp CutPaper TornPaper HighNoon DearFriend CrossStitch Thornbush VarsityBlock Lollipop KowloonRain Blueprint PokerChip GrandLobby Kingsmark"
 for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" for /d %%d in (..\fonts\ttf\*) do if exist "%%d\%%f-Bold.ttf" copy /y "%%d\%%f-Bold.ttf" "assets\fonts\%%f.ttf" >nul
 if not exist assets\fonts\Determination.ttf copy /y ..\ggtexture\assets\determination.ttf assets\fonts\Determination.ttf >nul
+rem Newsprint alone weighed 640 KB, so it was dropped
+if exist assets\fonts\Newsprint.ttf del /q assets\fonts\Newsprint.ttf
 break > obj\fonts.rc
-for %%f in (assets\fonts\*.ttf) do echo %%~nf RCDATA "assets/fonts/%%~nxf">> obj\fonts.rc
+for %%f in (%FONTS% Determination) do echo %%f RCDATA "assets/fonts/%%f.ttf">> obj\fonts.rc
 for %%f in (%FONTS% Determination) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
@@ -23,7 +25,7 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock ggeocities.exe
 rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
-cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ /Feggeocities.exe src\main.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib
+cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ /Feggeocities.exe src\main.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none

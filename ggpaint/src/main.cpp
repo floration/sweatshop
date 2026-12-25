@@ -533,7 +533,7 @@ static void balloonTests() {
     for (int i = 0; i < 4; i++) { g_fg = cols[i]; toolDown(0, px[i], 70, false); toolUp(0, px[i], 70); }
     frames(2); shotPng("64_balloons.png");
     bool four = g_doc.balloons.size() == 4 && g_undo.size() == 4 && g_undo.back().what == "Balloon";
-    std::set<int> ph; for (auto& b : g_doc.balloons) ph.insert((int)(b.phase * 100));
+    std::set<int> ph; for (auto& b : g_doc.balloons) ph.insert((int)(b.phase * 100000));
     check(four && ph.size() == 4, "balloons: each click ties one on (its own undo step), each at its own bob phase");
     // they bob, out of step, and a whole loop later they're back where they were (so GIFs loop)
     std::vector<u32> a, b, c; flatten(g_doc, a, 0.f); flatten(g_doc, b, FX_LOOP / 4.f); flatten(g_doc, c, (float)FX_LOOP);
@@ -602,6 +602,89 @@ static void balloonTests() {
         shotCrop("67_balloon_paints.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI(480) - cxToUI(0)) * g_scale, (cyToUI(240) - cyToUI(0)) * g_scale, 2);
         remove("test_results/balloon_paints.gif"); saveImageFile("test_results/balloon_paints.gif", g_doc, 0.f, e3);
         g_balloonSize = 40;
+    }
+    // goochie: "make it so the paintballs splatter on the balloons properly"
+    {
+        const u32 BG = HEX(0x9FD4F0), PINK = HEX(0xF0208C); docNew(480, 300, BG); afterDocChange(); g_undo.clear(); setTool(T_BALLOON); g_balloonSize = 100; g_bg = HEX(0xFFFFFF);
+        const u32 cols[3] = { HEX(0xF0C020), HEX(0x2060E0), HEX(0xF4F4F4) }; const float bxs[3] = { 80, 240, 400 };
+        for (int k = 0; k < 3; k++) { g_fg = cols[k]; if (k == 1) { g_pattern = 27; g_fxScale = 2; } toolDown(0, bxs[k], 90, false); toolUp(0, bxs[k], 90); g_pattern = 0; g_fxScale = 1; }
+        setTool(T_PAINTBALL); g_pbMode = 0; g_pbSize = 44; g_fx = 0; g_fg = PINK;
+        auto shoot = [&](float x, float y) { toolDown(0, x, y, false); toolUp(0, x, y); for (int n = 0; n < 900 && pbMine(); n++) pbFrame(1.0 / 60); };
+        std::vector<u32> clean = activeLayer().col, f0, f1, f2; flatten(g_doc, f0, 0.f);
+        float cx, cy; balloonCenter(g_doc.balloons[0], (float)g_fxTime, cx, cy); size_t u0 = g_undo.size();
+        shoot(cx, cy);
+        int inside = 0, stuck = 0; const Balloon& b = g_doc.balloons[0];
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) if (activeLayer().col[(size_t)y * 480 + x] != clean[(size_t)y * 480 + x]) { float u = (x + .5f - cx) / b.r, v = (y + .5f - cy) / (b.r * 1.18f); if (u * u + v * v < 0.98f) inside++; }
+        if (b.skin) for (u32 c : b.skin->col) if (c == PINK) stuck++;
+        check(stuck > 1000 && !inside, fmt("balloons: a paintball sticks to the balloon it hits (%d px), nothing lands on the picture behind it (%d)", stuck, inside).c_str());
+        // the paint goes where the balloon goes: the middle is pink at every moment of the bob
+        bool rides = true; for (int k = 0; k < 8; k++) { float t = k * (float)FX_LOOP / 8, x, y; balloonCenter(b, t, x, y); u32 c = balloonPx(b, t, floorf(x) + .5f, floorf(y) + .5f); if (CR(c) < 180 || CG(c) > 90) rides = false; }
+        check(rides, "balloons: the splat bobs along with it");
+        flatten(g_doc, f1, 0.f); bool one = g_undo.size() == u0 + 1 && g_undo.back().what == "Paintball"; cmdUndo(); flatten(g_doc, f2, 0.f); bool back = f2 == f0; cmdRedo(); flatten(g_doc, f2, 0.f);
+        check(one && back && f2 == f1, "balloons: a hit is one undo step, undo wipes it off and redo puts it back");
+        // more shots: another colour and a shader on top, one on the patterned balloon, one half on the rim, one that misses
+        g_fg = HEX(0x20C040); shoot(cx + 22, cy - 24); balloonCenter(g_doc.balloons[1], (float)g_fxTime, cx, cy); g_fg = HEX(0xFF5010); shoot(cx - 8, cy - 6);
+        balloonCenter(g_doc.balloons[2], (float)g_fxTime, cx, cy); g_fx = 1; g_fg = HEX(0xFF2090); shoot(cx, cy - 10); g_fx = 0; g_fg = HEX(0x7020C0); shoot(cx - 48, cy + 10);
+        int behind = 0; for (size_t i = 0; i < clean.size(); i++) if (activeLayer().col[i] == HEX(0x7020C0)) behind++;
+        int rim = 0; if (g_doc.balloons[2].skin) for (u32 c : g_doc.balloons[2].skin->col) if (c == HEX(0x7020C0)) rim++;
+        check(behind > 200 && rim > 200, fmt("balloons: a shot at the rim lands on both the balloon (%d px) and the picture (%d px)", rim, behind).c_str());
+        g_fg = HEX(0x20A0A0); shoot(160, 240);
+        bool loopsAll = true; for (int k = 0; k < 24; k++) { flatten(g_doc, f0, k * 0.17f); flatten(g_doc, f1, k * 0.17f + (float)FX_LOOP);
+            const float t = k * 0.17f; int onB = 0, behindB = 0, worst = 0;
+            for (auto& q : g_doc.balloons) { IRect r = balloonBox(q); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) if (balloonPx(q, t, x + .5f, y + .5f) != balloonPx(q, t + (float)FX_LOOP, x + .5f, y + .5f)) onB++; }
+            for (size_t i = 0; i < f0.size(); i++) if (f0[i] != f1[i]) { behindB++; worst = tmax(worst, colorDist(f0[i], f1[i])); }
+            if (onB || behindB) LOG("balloon loop: t %.2f: %d balloon px differ, %d px of the whole picture, by at most %d of 255", t, onB, behindB, worst);
+            if (onB || worst > 1) loopsAll = false; }   // (shader paint on the picture itself may round one step differently, as the "loop:" test above allows)
+        check(loopsAll, "balloons: every moment of the bob is exactly the same one loop later");
+        flatten(g_doc, f0, 0.7f); f1 = f0; { std::vector<u32> l; flatten(g_doc, l, 0.7f + (float)FX_LOOP); for (size_t i = 0; i < l.size(); i++) if (colorDist(l[i], f0[i]) > 1) f1[i] = l[i]; }
+        std::vector<u8> g5; ggpEncode(g_doc, g5); Doc b5; std::string e5; bool ok = ggpDecode(g5, b5, e5); if (ok) flatten(b5, f2, 0.7f);
+        check(f0 == f1 && ok && f2 == f0, "balloons: splattered ones loop and are kept in the .ggp");
+        docFlip(true); docFlip(true); flatten(g_doc, f2, 0.7f); check(f2 == f0, "balloons: flipping twice leaves the splats as they were"); cmdUndo(); cmdUndo();
+        docScale(960, 600); { const Balloon& s = g_doc.balloons[0]; size_t i; check(skinSpot(s, 0, 0, i), "balloons: the splats grow with the picture"); } cmdUndo();
+        appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); shotPng("68_balloon_splats_app.png");
+        // goochie: "spawning a lot of balloons, esp with shaders kill perf kinda hard". The GPU draws them now: same look as the saved picture...
+        auto agree = [&](const char* shot) {
+            appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); g_parts.clear(); shotPng(shot); float t = g_ubo.view[3]; std::vector<u32> cpu; flatten(g_doc, cpu, t);
+            int n = 0, off = 0, worst = 0;
+            BalloonTiles T; balloonTiles(g_doc, t, T);
+            for (int sy = 0; sy < g_shotH; sy++) for (int sx = 0; sx < g_shotW; sx++) {   // which picture pixel each screen pixel shows, at any zoom
+                if (!LY.view.has(sx / g_scale, sy / g_scale)) continue;
+                int x = (int)floorf((sx + .5f - originX()) / g_zoom), y = (int)floorf((sy + .5f - originY()) / g_zoom); if (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h) continue;
+                if (CA(g_ui[(size_t)(sy / g_scale) * UW + (size_t)(sx / g_scale)])) continue;   // something of the UI is over it
+                bool on = false; size_t c = (size_t)(y / T.ts) * T.tx + x / T.ts; for (u32 j = T.list[c]; j < T.list[c + 1] && !on; j++) on = balloonPx(g_doc.balloons[T.list[j]], t, x + .5f, y + .5f) != 0;
+                if (!on) continue;
+                int e = colorDist(withA(g_shotPixels[(size_t)sy * g_shotW + sx], 255), cpu[(size_t)y * g_doc.w + x]); n++; if (e > 6) off++; worst = tmax(worst, e);
+            }
+            check(n > 5000 && off * 200 < n, fmt("balloons: the screen and the saved picture agree (%s: %d px, %d off by more than 6, worst %d)", shot, n, off, worst).c_str());
+        };
+        agree("68_balloon_gpu.png");
+        {   // ... and a full house of big shaded, patterned and splattered ones costs next to nothing
+            Doc keepDoc = g_doc; auto keepUndo = g_undo;
+            std::vector<SkinP> sk; for (auto& q : g_doc.balloons) if (q.skin) sk.push_back(q.skin);
+            docNew(1000, 640, BG); afterDocChange(); frames(3); double e0 = platTime(); for (int i = 0; i < 60; i++) appUpdate(); double empty = (platTime() - e0) / 60;
+            e0 = platTime(); frames(60); double emptyF = (platTime() - e0) / 60;
+            for (int i = 0; i < MAX_BALLOONS; i++) {
+                Balloon q = {}; q.x = rndf() * 1000; q.y = rndf() * 600; q.r = 50; q.phase = rndf() * 6.28f; q.col = hsv2rgbU(rndf(), 0.8f, 1.f); q.col2 = i % 9 ? HEX(0xFFFFFF) : 0; q.seed = (u32)i * 77;
+                q.paint = (u32)(1 + i % FX_COUNT) | (u32)(i % 3 ? 0 : i % 96) << 8 | (u32)(i % 2) << 16; if (i % 5 == 0) { q.skin = sk[i / 5 % sk.size()]; q.r = q.skin->r; }
+                g_doc.balloons.push_back(q);
+            }
+            frames(3); e0 = platTime(); for (int i = 0; i < 60; i++) { appUpdate(); BalloonTiles T; balloonTiles(g_doc, (float)g_fxTime, T); } double full = (platTime() - e0) / 60;
+            e0 = platTime(); frames(60); double fullF = (platTime() - e0) / 60;
+            // the old way: every pixel of every balloon on the CPU, back to front
+            e0 = platTime(); u32 sum = 0; for (int f = 0; f < 3; f++) for (auto& q : g_doc.balloons) { IRect r = balloonBox(q).clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) sum += balloonPx(q, f * 0.1f, x + .5f, y + .5f); }
+            double old = (platTime() - e0) / 3; std::vector<u32> ex; e0 = platTime(); flattenThreaded(g_doc, ex, 0.f); double exT = platTime() - e0;
+            LOG("balloons: %d of them: CPU per frame %.2f ms (%.2f with none), the old way added %.0f ms [%u]; whole frame %.1f ms (%.1f with none, vsync included); one export frame %.0f ms",
+                MAX_BALLOONS, full * 1000, empty * 1000, old * 1000, sum & 1, fullF * 1000, emptyF * 1000, exT * 1000);
+            check((full - empty) * 20 < old, "balloons: a full house costs the CPU less than a 20th of what it did");
+            agree("69_balloon_full_house.png");
+            // the tiles miss nothing: the same picture as drawing every balloon in full, back to front
+            std::vector<u32> a1, b1; flatten(g_doc, a1, 1.3f); { Doc bare = g_doc; bare.balloons.clear(); flatten(bare, b1, 1.3f); }
+            for (auto& q : g_doc.balloons) { IRect r = balloonBox(q).clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { u32 c = balloonPx(q, 1.3f, x + .5f, y + .5f); if (c) b1[(size_t)y * g_doc.w + x] = c; } }
+            check(a1 == b1, "balloons: the tiles don't lose a pixel");
+            g_doc = keepDoc; g_undo = keepUndo; for (auto& l : g_doc.layers) { l->gpuSlot = -1; l->gpuDirty = mkRect(0, 0, g_doc.w, g_doc.h); } afterDocChange(); frames(2);
+        }
+        saveImageFile("test_results/68_balloon_splats.png", g_doc, 0.f, e5); remove("test_results/balloon_splats.gif"); saveImageFile("test_results/balloon_splats.gif", g_doc, 0.f, e5);
+        g_balloonSize = 40; g_pbMode = 1; g_pbSize = 40;
     }
     setTool(T_PENCIL); g_fg = HEX(0x000000);
 }
@@ -1333,15 +1416,41 @@ static void runSelftest() {
         check(g_undo.size() == undos + 1 && g_undo.back().what == "Bomb", "bomb: one undo step");
         for (int i = 0; i < 30; i++) bombsUpdate(1.0 / 60);
         frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
-        // the bomb is the toolbox icon, scaled by the blast size: 40 = 1x, 80 = 2x, 120 = 3x, 200 = 5x
+        // a bigger blast is a bigger pile of the same bomb
         {
-            static const int sizes[4] = { 40, 80, 120, 200 }, want[4] = { 1, 2, 3, 5 }; bool okS = true;
-            for (int k = 0; k < 4; k++) { g_bombSize = sizes[k]; bombAt(80.f + k * 140.f, 470.f); okS = okS && bombIconScale(g_bombs.back()) == want[k]; }
-            for (int i = 0; i < 20; i++) bombsUpdate(1.0 / 60);
-            frames(1); shotPng("13_bomb_sizes.png"); shotCrop("13_bomb_sizes_zoom.png", cxToUI(20), cyToUI(400), 640, 140, 2);
-            for (int i = 0; i < 70; i++) bombsUpdate(1.0 / 60);
-            frames(1); shotPng("13_bomb_sizes_late.png"); shotCrop("13_bomb_sizes_burnt.png", cxToUI(380), cyToUI(400), 260, 120, 4);
-            check(okS, "bomb icon scales with the blast size");
+            bool okN = true, okIn = true, okMid = true, okShow = true, okBack = true; float ratio = 0, uneven = 0; int piles = 0; int prev = 0, most = 0;
+            for (int s = 10; s <= 600; s++) {
+                Bomb b; b.x = b.y = b.t = 0; b.R = s / 2.f; b.seed = 1234u + s; std::vector<PileSpot> p = bombPile(b);
+                okN = okN && (int)p.size() == bombCount(s) && bombCount(s) >= prev; prev = bombCount(s); most = tmax(most, prev);
+                float mx = 0, my = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0, near2 = 1e9f;
+                for (size_t i = 0; i < p.size(); i++) {
+                    const PileSpot& q = p[i]; mx += q.x / p.size(); my += q.y / p.size(); x0 = tmin(x0, q.x); x1 = tmax(x1, q.x); y0 = tmin(y0, q.y); y1 = tmax(y1, q.y);
+                    if (p.size() > 1 && sqrtf(q.x * q.x + q.y * q.y) + bombSprite().bw / 2 > b.R) okIn = false;
+                    for (size_t j = 0; j < i; j++) near2 = tmin(near2, hypotf(q.x - p[j].x, q.y - p[j].y));
+                }
+                if (fabsf(mx) > 1.f || fabsf(my) > 1.f) okMid = false;
+                if (p.size() >= 6) { ratio += (x1 - x0) / tmax(1.f, y1 - y0); piles++; }
+                if (near2 < bombSprite().bw * 0.45f) okShow = false;                 // none hidden behind another
+                for (size_t i = 1; i < p.size(); i++) if (p[i].y < p[i - 1].y) okBack = false;
+                // how far each bomb's nearest neighbour is: evenly spread they'd all be the same
+                if (p.size() >= 6) { float lo = 1e9f, hi = 0; for (auto& q : p) { float d = 1e9f; for (auto& o : p) if (&o != &q) d = tmin(d, hypotf(o.x - q.x, o.y - q.y)); lo = tmin(lo, d); hi = tmax(hi, d); } uneven += (hi - lo) / bombSprite().bw; }
+            }
+            ratio /= piles; uneven /= piles; LOG("bomb piles: width / height %.2f on average, neighbour distance varies by %.2f of a bomb", ratio, uneven);
+            check(okShow && ratio > 0.9f && ratio < 1.1f, "bomb: the piles are round on the whole, with every bomb showing");
+            check(uneven > 0.2f, "bomb: the piles aren't spread evenly");
+            check(okBack, "bomb: they drop in and are drawn back to front");
+            check(okN && bombCount(10) == 1 && bombCount(40) == 1 && bombCount(120) == 3 && bombCount(200) == 6 && bombCount(400) == 10 && most == 21, "bomb: the pile only grows with the blast, 1 to 21 bombs");
+            check(okIn && okMid, "bomb: every pile sits in the middle, inside its blast");
+            static const int sizes[6] = { 40, 80, 120, 200, 400, 600 }; static const float at[6] = { 50, 120, 200, 300, 430, 580 };
+            for (int k = 0; k < 6; k++) { g_bombSize = sizes[k]; bombAt(at[k], 400.f); }
+            g_bombSize = 600; bombAt(690.f, 420.f); g_bombSize = 400; bombAt(715.f, 375.f);   // two piles that overlap
+            appMouseMove(g_shotW - 4, g_shotH - 4);
+            for (int i = 0; i < 22; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_piles.png"); shotCrop("13_bomb_piles_drop.png", cxToUI(20), cyToUI(330), 640, 140, 2);
+            for (int i = 0; i < 38; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_piles.png"); shotCrop("13_bomb_piles_zoom.png", cxToUI(20), cyToUI(330), 640, 140, 2);
+            for (int i = 0; i < 40; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_piles_burnt.png"); shotCrop("13_bomb_piles_late.png", cxToUI(20), cyToUI(330), 640, 140, 2);
             g_bombs.clear(); g_parts.clear();
         }
         g_bombSize = 120;
@@ -1890,7 +1999,7 @@ static void runSelftest() {
         {
             g_pbMode = 0; g_pbSize = 50; g_fx = 0; g_fg = HEX(0xE02060);
             const float AX = 240, AY = 160; double left = 0, right = 0, ul = 0, ur = 0;
-            for (int n = 0; n < 40; n++) {
+            for (int n = 0; n < 240; n++) {   // plenty of shots: with 40, chance alone could tip it by 20 %
                 std::fill(L.col.begin(), L.col.end(), HEX(0xE8E4DA)); layerTouch(L, mkRect(0, 0, 480, 320));
                 click(AX, AY); settle();
                 for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {

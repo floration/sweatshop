@@ -116,6 +116,8 @@ static void buildGames(const std::vector<RepoFile>& files, const Str& readme, co
     out.push_back(g);
   }
   std::sort(out.begin(), out.end(), [](const std::shared_ptr<Game>& a, const std::shared_ptr<Game>& b) { return lower(a->title) < lower(b->title); });
+  std::set<Str> known; { Lock l(g_cat.m); for (auto& g : g_cat.games) known.insert(g->id); }
+  if (!known.empty()) { std::vector<Str> fresh; for (auto& g : out) if (!known.count(g->id)) fresh.push_back(g->title); if (fresh.size() == 1) toast("New: " + fresh[0]); else if (!fresh.empty()) toast(std::to_string(fresh.size()) + " new projects, starting with " + fresh[0]); }
   // hashing reads whole files, so it happens before the lock is taken
   std::map<Str, Str> have; for (auto& g : out) have[g->id] = localSha(g->id);
   Lock l(g_cat.m);
@@ -173,6 +175,7 @@ static void selfUpdate(const std::vector<RepoFile>& files, const Str& commit) {
     if (!r.ok() || gitSha(r.body.data(), r.body.size()) != f.sha) return;
     WStr old = path + L".old"; DeleteFileW(old.c_str());
     if (!MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+    me.erase(0, payload(me, 0)); r.body += me;      // links stamped onto this copy move to the new one
     if (!writeFile(path, r.body)) { MoveFileExW(old.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING); return; }
     PostMessageW(g_main, WM_APP_RESTART, 0, 0); return;
   }

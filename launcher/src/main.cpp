@@ -2,6 +2,7 @@
 // its screen, and sends notes about them to Discord. See README.txt.
 #include "note.h"
 #include "test.h"
+#include "install.h"
 
 enum { V_GAMES, V_NOTES, V_SETTINGS };
 enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE, H_LOOK };
@@ -67,7 +68,7 @@ struct App {
       RECT t = R(r.left + u.px(8), r.top + u.px(6), u.px(72), u.px(40)); tile(g, t, true);
       Str tag; uint32_t c = col::faint; if (auto* p = running(g.id)) { tag = p->paused ? "Paused" : "Running"; c = col::good; } else if (g.job == 2) { tag = std::to_string((int)(g.progress * 100)) + "%"; c = col::hot; } else if (g.job == 1) { tag = "Waiting"; c = col::hot; } else if (!g.error.empty()) { tag = "Failed"; c = col::bad; } else if (g.stale()) { tag = "Update"; c = col::hot; }
       int tw = tag.empty() ? 0 : u.width(tag, F_SMALL) + u.px(8), tx = t.right + u.px(12), w = r.right - tx - u.px(10);
-      u.text(R(tx, r.top + u.px(6), w, u.px(22)), g.title, F_BOLD, g.installed() ? col::text : col::dim); u.text(R(tx, r.top + u.px(26), w - tw, u.px(18)), "#" + g.folder, F_SMALL, col::faint);
+      u.text(R(tx, r.top + u.px(6), w, u.px(22)), g.title, F_BOLD, g.installed() ? col::text : col::dim); u.text(R(tx, r.top + u.px(26), w - tw, u.px(18)), channelName(g.folder), F_SMALL, col::faint);
       if (tw) u.text(R(r.right - tw - u.px(10), r.top + u.px(26), tw, u.px(18)), tag, F_SMALL, c, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
       RECT h = {r.left, max(r.top, list.top), r.right, min(r.bottom, list.bottom)}; u.hit(h, H_ROW, i);
     }
@@ -81,7 +82,7 @@ struct App {
     int ph = min((int)((m.bottom - m.top) * 0.52f), w * 9 / 16); auto b = pic(g, false);
     RECT p = R(m.left, y, W, ph); if (b) { u.rect(p, 0x0E0C0A); u.picture(*b, p, b->GetWidth() * 1.f / b->GetHeight() > 1.2f); } else tile(g, p, false);
     y += ph + u.px(20); u.text(R(x, y, w, u.px(40)), g.title, F_BIG, col::text); y += u.px(42);
-    Str sub = "#" + g.folder + ", " + mb(g.size) + (g.web ? ", opens in your browser" : ""); u.text(R(x, y, w, u.px(22)), sub, F_SMALL, col::faint); y += u.px(36);
+    Str sub = channelName(g.folder) + ", " + mb(g.size) + (g.web ? ", opens in your browser" : ""); u.text(R(x, y, w, u.px(22)), sub, F_SMALL, col::faint); y += u.px(36);
     auto* run = running(g.id); int bx = x, bh = u.px(42);
     auto btn = [&](const Str& t, int id, int kind, bool on = true) { int bw = u.buttonW(t) + (kind == 1 ? u.px(28) : 0); u.button(R(bx, y, bw, bh), t, id, 0, kind, on); bx += bw + u.px(8); };
     if (run) { btn(run->paused ? "Back to game" : "Pause and pick", H_FREEZE, 1); }
@@ -118,7 +119,7 @@ struct App {
     label("Pause key", "Freezes the game you're playing and opens the note. Press it again to go back."); u.button(R(x, y, u.px(150), u.px(36)), hotkeyName(), H_HOTKEY); y += u.px(56);
     label("Updates", "Checks every ten minutes while the launcher is open."); Str a = g_set.get("auto_update", "1") == "1" ? "Games update by themselves" : "Games wait for you to update"; u.button(R(x, y, u.buttonW(a), u.px(36)), a, H_AUTO); u.button(R(x + u.buttonW(a) + u.px(8), y, u.buttonW("Check now"), u.px(36)), "Check now", H_CHECK); y += u.px(56);
     label("Look inside games", "Finds the real object behind a click, by watching what the game draws and reading its memory while it is frozen. Counts from the next start of a game."); Str li = looking() ? "On" : "Off"; u.button(R(x, y, u.px(150), u.px(36)), li, H_LOOK); y += u.px(56);
-    int own = 0; bool all = false; { Lock l(g_set.m); for (auto& k : g_set.v) if (startsWith(k.first, "hook.")) { if (k.first == "hook.*") all = true; else own++; } }
+    int own = 0; bool all = false; { Lock l(g_set.m); for (auto& k : g_set.v) if (startsWith(k.first, "hook.") || startsWith(k.first, "chan.")) { if (k.first == "hook.*") all = true; else own++; } }
     label("Discord", (own ? "Linked to " + std::to_string(own) + (own == 1 ? " channel. " : " channels. ") : Str()) + (all ? "Notes without their own channel go to the shared one. " : "") +
       "Paste a channel's webhook link to send every note there, or folder=link to send one game's notes to its own channel. In Discord: Edit Channel, Integrations, Webhooks. Anyone who has the link can post there, so it stays in your settings on this PC.");
     e = R(x, y, w - u.px(92), u.px(36)); u.box(e, col::card); place(eHook, inset(e, u.px(9)), u.font[F_BODY]); u.button(R(x + w - u.px(84), y, u.px(84), u.px(36)), "Add", H_ADDHOOK, 0, 1); y += u.px(46);
@@ -180,7 +181,7 @@ struct App {
     case H_LOOK: g_set.set("look_inside", looking() ? "0" : "1"); break;
     case H_AUTO: g_set.set("auto_update", g_set.get("auto_update", "1") == "1" ? "0" : "1"); break;
     case H_ADDHOOK: { Str t = trim(editText(eHook)); if (isHook(t)) t = "*=" + t; if (importHooks(t)) { SetWindowTextW(eHook, L""); say("Linked"); sendWaiting(true); } else say("That isn't a Discord webhook link"); break; }
-    case H_CLEARHOOKS: { { Lock l(g_set.m); for (auto i = g_set.v.begin(); i != g_set.v.end();) if (startsWith(i->first, "hook.")) i = g_set.v.erase(i); else ++i; } g_set.save(); say("Discord links removed"); break; }
+    case H_CLEARHOOKS: { { Lock l(g_set.m); for (auto i = g_set.v.begin(); i != g_set.v.end();) if (startsWith(i->first, "hook.") || startsWith(i->first, "chan.") || startsWith(i->first, "name.") || i->first == "directory") i = g_set.v.erase(i); else ++i; } g_set.save(); say("Discord links removed"); break; }
     case H_SENDALL: say("Sending"); sendWaiting(false); break;
     case H_NOTEDIR: ShellExecuteW(0, L"open", notes[h.arg].dir.c_str(), 0, 0, SW_SHOWNORMAL); break;
     case H_NOTEDEL: {      // to the recycle bin, so a slip can be undone
@@ -232,7 +233,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
   if (arg.size() == 3 && arg[0] == "--stamp") return stampExe(arg[1], arg[2]);
   typedef BOOL(WINAPI * SetDpi)(HANDLE); SetDpi setDpi = (SetDpi)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext");
   if (setDpi) setDpi((HANDLE)-4);     // sharp on every monitor
-  initHome(); g_set.load(); srand(GetTickCount()); CoInitializeEx(0, COINIT_APARTMENTTHREADED);
+  CoInitializeEx(0, COINIT_APARTMENTTHREADED); if ((arg.empty() || arg[0] != "--selftest") && install()) return 0;
+  initHome(); g_set.load(); srand(GetTickCount());
   Gdiplus::GdiplusStartupInput gi; ULONG_PTR tok; Gdiplus::GdiplusStartup(&tok, &gi, 0);
   if (!arg.empty() && arg[0] == "--selftest") return selfTest();
   bool updated = !arg.empty() && arg[0] == "--updated"; g_noSelfUpdate = !arg.empty() && arg[0] == "--no-update";

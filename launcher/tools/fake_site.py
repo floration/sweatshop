@@ -29,6 +29,12 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         from urllib.parse import unquote
         p = unquote(self.path.split("?")[0]).strip("/").split("/")
+        if p[0] == "hook":  # the message that lists the channels' links, from links.txt in HOOK_DIR
+            links = open(os.path.join(hooks, "links.txt"), "rb").read()
+            if p[-1] == "links.txt":
+                return self.reply(200, links)
+            url = "http://127.0.0.1:%d/hook/links.txt" % port
+            return self.reply(200, json.dumps({"content": "", "attachments": [{"filename": "links.txt", "size": len(links), "url": url}]}).encode())
         if p[0] == "repos" and p[3] == "commits":
             return self.reply(200, rev().encode())
         if p[0] == "repos" and p[3:5] == ["git", "trees"]:

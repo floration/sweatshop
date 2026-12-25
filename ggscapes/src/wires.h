@@ -155,7 +155,7 @@ static void layWires(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
     o.owner.resize(np, -1);
     for (size_t i = 0; i < np; i++) {
         const Part p = o.parts[i];
-        if (o.owner[i] >= -1) {
+        if (o.owner[i] >= -1 && p.ar >= 0) {
             if (p.ax != lx || p.az != lz) {
                 lx = p.ax;
                 lz = p.az;

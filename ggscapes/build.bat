@@ -62,8 +62,12 @@ cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4267 /wd4996 /DNOMINMAX /D_WI
 if errorlevel 1 (echo BUILD FAILED: tools\pack.cpp & exit /b 1)
 call :pack || exit /b 1
 if not defined ORIG goto ship1
-rem the tester is a build of its own, so nothing of it ends up in the program
-cl %CLF% %ORIG% /Foobj\test\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%
+rem the tester is a build of its own, so nothing of it ends up in the program. A build that was stopped halfway can still hold its files
+set "TOBJ=obj\test"
+if exist obj\test\main.obj 2>nul (>>obj\test\main.obj call ) || set "TOBJ=obj\test2"
+if not exist %TOBJ% mkdir %TOBJ%
+echo Test objects go to %TOBJ%
+cl %CLF% %ORIG% /Fo%TOBJ%\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 :ship1
 cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%

@@ -4,7 +4,9 @@ SWEATSHOP LAUNCHER
 One window for everything in this repo. It downloads, updates and runs the games, and it can freeze a game
 while you play so you can click on things in the picture, write a note about them and send it to Discord.
 
-Run launcher_prebuilt.exe. Nothing to install. Everything it keeps is in %LOCALAPPDATA%\Sweatshop.
+Run launcher_prebuilt.exe from anywhere. The first time, it makes a Sweatshop folder on your desktop, copies itself in, adds
+a shortcut to the desktop and one to the Start menu, and opens. Games, notes and settings all live in that folder. To
+remove it, delete the folder and the two shortcuts.
 
 
 GAMES
@@ -70,8 +72,12 @@ somebody a launcher that already has the links, put them in hooks.txt (one folde
 
   launcher.exe --stamp hooks.txt sweatshop_private.exe
 
+A new channel needs no new launcher. Post a links.txt with the same lines (plus name.folder=channel where the names differ)
+through a webhook in a private channel, and put directory=<that webhook link>/messages/<message id> in hooks.txt. Edit
+that message when channels change: every launcher reads it when it starts, every ten minutes and before it sends.
+
 It adds the links to the end of a copy. They are copied to that PC's settings on first start, and stay there when
-the launcher updates itself. Only pass that copy to people who should be able to post.
+the launcher updates itself. The updated exe carries them too. Only pass that copy to people who should be able to post.
 
 
 BUILD
