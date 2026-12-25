@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { root, shot, font, capHeight, svg, contrast, f } from './lib.mjs';
 
-const ROUND = '01';
+const ROUND = '02';
 const dir = join(root, 'rounds', ROUND);
 const { default: concepts } = await import(`./round${ROUND}/index.mjs`);
 
@@ -25,7 +25,7 @@ function board(c, bannerFile) {
   const fitJs = `<script>document.fonts.ready.then(()=>{const g={};document.querySelectorAll('.fit').forEach((e,i)=>{const k=e.dataset.g||i;(g[k]=g[k]||[]).push(e)});for(const k in g){const s=Math.min(1,...g[k].map(e=>e.clientWidth/e.scrollWidth));if(s<1)for(const e of g[k])e.style.fontSize=parseFloat(getComputedStyle(e).fontSize)*s*.985+'px'}})</script>`;
   return `<style>${[c.H, c.T].map(font).join('')}body{margin:0;background:${p.bg};color:${p.text};width:1600px;height:1200px;overflow:hidden;position:relative;font-family:'${c.T}'}svg{display:inline-block}</style>` +
     at(56, 40, 200, 130, (c.numFont ? `font-family:'${c.numFont}';` : H) + 'font-size:132px;line-height:130px;white-space:nowrap', c.n) +
-    at(c.n > 9 ? 286 : 186, 52, 820, 50, H + up + 'font-size:42px;line-height:50px;white-space:nowrap', c.name) +
+    at(c.n > 9 ? 286 : 186, 52, 820, 50, H + up + 'font-size:42px;line-height:50px;white-space:nowrap', c.name + (c.from ? `<span style="font:400 22px '${c.T}';text-transform:none;margin-left:22px">${c.from}</span>` : '')) +
     at(c.n > 9 ? 288 : 188, 108, 820, 70, 'font-size:22px;line-height:30px', c.idea) +
     at(60, 208, 1000, 270, 'display:flex;align-items:center', inBox(c.logo(p), 1000, 262)) +
     at(1180, 56, 300, 300, '', svg(160, 160, c.icon(300), `width="300" height="300" style="outline:1.5px solid ${p.text}44"`)) +
