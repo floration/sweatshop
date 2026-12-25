@@ -45,7 +45,7 @@ struct Game {
     std::vector<Tally> tally; float resT; int shown, medal, total; bool newBest, medalPlayed;
     // camera
     vec3 camOff, lookOff, camPos, cR, cU, cF; float tx, ty, shake;
-    vec3 rideF, rideU, camUp; float rideDown; Drone drone; float pipUp; bool spyOn = false, spyMan = false; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
+    vec3 rideF, rideU, camUp; float rideDown; vec3 shLight, shSpot; float shFar; Drone drone; float pipUp; bool spyOn = false, spyMan = false; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
                         // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
     MenuId menu; int sel, setSel, pauseSel; float menuT;
@@ -164,7 +164,7 @@ struct Game {
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = 0; closePts = 0; guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = -17; softPitch = -17 * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
         tracking = false; exS = 0; exT = exX = exY = exPose = exMiss = 0; exLine = -EX_REACH; exitPts = 0; { float a = rnd(0, 2 * PI), r = rnd(0.14f, 0.38f); tgX = cosf(a) * r; tgY = sinf(a) * r; }
-        camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1; A->song = 1; A->musicK = 0.55f;
+        shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1; A->song = 1; A->musicK = 0.55f;
     }
 
     void pop(const char* s, Col c, int sc = 1) { Pop p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.c = c; p.sc = sc; pops.push_back(p); if (pops.size() > 5) pops.erase(pops.begin()); }
@@ -494,6 +494,29 @@ struct Game {
             if (i == 0 || i == 3 || i == 6) for (int fb = -1; fb <= 1; fb += 2) { vec3 lp = cc - Ui * 0.3f + F * (fb * 1.3f * chordK); M.stick(lp, sh[i < 3 ? 0 : i > 3 ? 1 : (fb < 0 ? 0 : 1)], 0.018f, V(0.85f, 0.85f, 0.8f), M_FLAT | M_UNLIT); }
         }
     }
+    // the shadow of him and the canopy. On the edge the light comes from the sun. The sun stands out over the valley, so in
+    // the air his shadow would be on the slope behind his back all the time: there the light swings around behind him instead, to the side so he is
+    // not in front of it and a little steeper than the slope, and the shadow runs ahead beside him and comes closer the lower he flies
+    vec3 sunShadow() const { vec3 s = norm(L().sun), h = flat(s); return s.y > 0.57f ? s : norm(norm(h) * 0.82f + V(0, 0.57f, 0)); }
+    vec3 lightFor() const {
+        if (ph == P_LEDGE || (ph == P_FREE && jumpT < 1.5f)) return sunShadow();
+        float run = 40, drop = world.ground(pos.x, pos.z) - world.ground(pos.x + world.out.x * run, pos.z + world.out.z * run), e = clampf(atan2f(drop, run) + 0.32f, 0.85f, 1.3f), az = dot(L().sun, world.side) > 0 ? 0.75f : -0.75f; return V(0, sinf(e), 0) + (world.side * sinf(az) - world.out * cosf(az)) * cosf(e); }
+    void castShadow(FrameDesc& fd, float dt) {
+        fd.shDark = 0; fd.caOn = false; if (ph == P_TITLE || neverPulled || splashed) return; const Level& lvl = L(); vec3 up = V(0, 1, 0), h = dirFrom(yaw, 0);
+        shLight = norm(shLight + (lightFor() - shLight) * (1 - expf(-(ph == P_FREE ? 1.6f : 1.2f) * dt))); vec3 F = body.F, U = body.U, c = pos; int f = divePic();
+        if (ph == P_LEDGE) { int n = (int)(exPose + 0.5f); c = sprStand(n, toes(), h, F, U); f = SPR_MOVE + n; }
+        else if (ph != P_FREE) { bool down = crashed && ph != P_CANOPY; F = down ? h : up; U = down ? up : -h; c = pos + up * (down ? 0.15f : 1.1f); f = down ? 0 : ph == P_CANOPY ? SPR_MOVE + 4 : SPR_MOVE; }
+        static std::vector<Vtx> v; v.clear(); drawDiverSprite(v, c, F, U, f, c + shLight * 1000, up, 1000); auto P = [&](int i) { return V(v[i].x, v[i].y, v[i].z); };
+        vec3 r = P(1) - P(0), d = P(5) - P(0); fd.shO = P(0); fd.shR = r * (1 / dot(r, r)); fd.shD = d * (1 / dot(d, d)); fd.shPic = (float)(v[0].r + v[0].g * 256); fd.shL = shLight;
+        // only the first ground the light reaches gets the shadow, not a slope on the other side of it
+        float t = 0; vec3 q = c; while (t < 700) { t += 0.4f + t * 0.03f; q = c - shLight * t; if (q.y < world.ground(q.x, q.z)) break; } shFar = t; shSpot = q; fd.shMax = t + 12;
+        // far off it would be a few pixels: up to twice as big, back to its real size as he gets close to the ground
+        if (ph == P_FREE) { float big = 1 + smooth(6, 28, t); vec3 mid = P(0) + (r + d) * 0.5f; fd.shO = mid - (r + d) * (0.5f * big); fd.shR = fd.shR * (1 / big); fd.shD = fd.shD * (1 / big); }
+        fd.shDark = 0.7f * (1 - 0.45f * lvl.night) * (1 - smooth(260, 600, t));
+        if (ph == P_CANOPY) { float k = smooth(0, 1, open); vec3 S = V(cosf(yaw), 0, sinf(yaw)), a = norm(up + S * (bank * 0.45f) - h * (0.12f * brakes)); S = norm(S - a * dot(S, a)); vec3 G = cross(a, S);      // the same as in drawCanopy
+            fd.caOn = true; fd.caC = pos + up * 1.2f + a * lerpf(2.5f, 7.0f, k); fd.caS = S * (1 / lerpf(1.2f, 4.7f, k)); fd.caF = G * (1 / (1.7f * (0.4f + 0.6f * k))); }
+    }
+    int divePic() const { return jumpT < 0.56f ? SPR_MOVE + 4 + (int)tmin(jumpT / 0.2f + 0.2f, 2.0f) : sprFrame(body.pose); }      // the last three exit poses end in the box
     void drawRings(Mesh& M) {
         int nf = nextRing(false), ng = nextRing(true); float pulse = 0.5f + 0.5f * sinf(now * 7);
         for (int i = 0; i < (int)rings.size(); i++) {
@@ -563,13 +586,14 @@ struct Game {
         fd.fogCol = lvl.fog; fd.fogStart = lvl.fogStart; fd.fogEnd = lvl.fogEnd; fd.skyTop = lvl.skyTop; fd.skyHor = lvl.skyHor; fd.sun = lvl.sun; fd.sunCol = lvl.sunCol; fd.amb = lvl.amb; fd.night = lvl.night;
         fd.cloudAlt = lvl.cloudAlt; fd.cloudCover = lvl.cloudCover; fd.snap = set.wobble; fd.dither = set.dither;
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
-        fd.dyn.clear(); fd.spr.clear(); fd.spr2.clear(); fd.pip = false; fd.ui.clear(); Mesh M = { &fd.dyn };
+        fd.dyn.clear(); fd.spr.clear(); fd.spr2.clear(); fd.pip = false; fd.ui.clear(); Mesh M = { &fd.dyn }; fd.shDark = 0;
         if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), sprInOrder(vSlot()), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H }; viewerHud(vu); return; }
         drawRings(M); drawSmokeAndSock(M); if (spyOn && !spyMan) return;
+        castShadow(fd, dt);
         if (ph != P_TITLE) {
             bool landed = ph == P_LANDED || ph == P_RESULTS;
             auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px) { px /= tmax(len(eye - pos), 1.0f);
-                if (ph == P_FREE) drawDiverSprite(out, pos, body.F, body.U, jumpT < 0.56f ? SPR_MOVE + 4 + (int)tmin(jumpT / 0.2f + 0.2f, 2.0f) : sprFrame(body.pose), eye, u, px);      // the last three exit poses end in the box
+                if (ph == P_FREE) drawDiverSprite(out, pos, body.F, body.U, divePic(), eye, u, px);
                 else if (ph == P_LEDGE) { int n = (int)(exPose + 0.5f); vec3 F, U, c = sprStand(n, toes(), dirFrom(yaw, 0), F, U); drawDiverSprite(out, c, F, U, SPR_MOVE + n, eye, u, px); } };      // on the edge he stands on his feet
             card(fd.spr, camPos, cU, H / (2 * ty));
             if (ph != P_RESULTS) {   // the drone and its window. On the edge and early under the canopy it sits higher, over the lines of text

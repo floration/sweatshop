@@ -229,6 +229,15 @@ static void exitTests(Game& G) {
     G.buildLevel(0); G.lv = 0; G.startJump(); int clicks = 0, n = 0; while (G.ph == P_LEDGE && n++ < 1200) { Input in = G.botInput(); clicks += in.click; G.update(dt, in); } Input in; memset(&in, 0, sizeof in); auto wait = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) G.update(dt, in); };
     wait(1); float p0 = G.body.pose; in.click = true; G.update(dt, in); in.click = false; wait(3); float p1 = G.body.pose; in.click = true; G.update(dt, in); in.click = false; wait(1.5f); LOG("  %d clicks to jump, %s, pose %.2f, after a click %.2f, after another %.2f", clicks, G.exitName(), p0, p1, G.body.pose);
 }
+// where his shadow falls: how much of a jump it can be seen, and pictures of it at different distances
+static void shadowShots(Renderer& R, Game& G) {
+    FrameDesc fd; const float dt = 1.0f / 60; G.botOn = true; int pic = 0;
+    for (int l : { NLEVELS - 1, 0, 1 }) { G.buildLevel(l); G.lv = l; G.botLine = 1; G.startJump(); int seen[2] = {}, all[2] = {}, close = 0, got = 0; float next = 0, turn = 0; vec3 was = G.shLight; char nm[32];
+        for (int i = 0; i < 60 * 260 && G.ph != P_LANDED; i++) { Input in = G.botInput(); G.update(dt, in); G.render(fd, dt); if (i % 6 == 0) R.draw(fd); if (i % 30 == 0) pump(); turn = tmax(turn, acosf(clampf(dot(G.shLight, was), -1, 1)) * 180 / PI); was = G.shLight;
+            if (G.ph != P_FREE && G.ph != P_CANOPY) continue; int k = G.ph == P_CANOPY; float x, y; bool on = G.project(G.shSpot, x, y) && x > 0 && x < G.W && y > 0 && y < G.H; all[k]++; seen[k] += on; if (k == 0 && G.shFar < 60) close++;
+            if (on && G.now > next && got < (l == NLEVELS - 1 ? 10 : 4) && (k ? G.shFar < 45 && G.shFar > 4 : G.jumpT > 3 && G.shFar < 45)) { got++; next = G.now + (k ? 1.2f : 7); snprintf(nm, sizeof nm, "y%02d_%s", pic++, k ? "canopy" : "free"); shot(R, G, fd, nm); LOG("  %s: the shadow is %.0f m away, %.0f m up, at %.0f %.0f", nm, G.shFar, G.agl(), x, y); } }
+        LOG("shadow, zone %d: on screen in %d%% of freefall and %d%% under the canopy, closer than 60 m in %d%% of freefall, the light turns %.2f degrees a frame at most", l + 1, seen[0] * 100 / tmax(all[0], 1), seen[1] * 100 / tmax(all[1], 1), close * 100 / tmax(all[0], 1), turn); }
+}
 // him on the edge and the push, from the side, and the circle
 static void exitShots(Renderer& R, Game& G) {
     FrameDesc fd; const float dt = 1.0f / 60; G.botOn = true; char nm[32]; Input in; memset(&in, 0, sizeof in); G.buildLevel(NLEVELS - 1); G.lv = NLEVELS - 1; G.startJump(); G.phT = 1; for (int i = 0; i < 25; i++) { G.update(dt, in); G.render(fd, dt); } shot(R, G, fd, "x0_line_across");
@@ -266,7 +275,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.init(0.8f, 0.5f); if (shots) { A.volume = 0; A.musicVol = 0; }
     G.init(&A, &R); if (shots) { A.volume = 0; A.musicVol = 0; }
     if (!shots && G.set.fullscreen) setFullscreen(true);
-    if (shots) { physTests(); hitTests(G); exitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); exitShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
+    if (shots) { physTests(); hitTests(G); exitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); exitShots(R, G); shadowShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;
     while (pump()) {
         QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; dt = clampf(dt, 0, 0.1f);

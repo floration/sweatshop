@@ -12,6 +12,13 @@ layout(set = 0, binding = 0) uniform View {
     vec4 sun;     // xyz direction to the sun, w ambient
     vec4 sunCol;  // rgb
     vec4 cloud;   // x cloud altitude, y coverage
+    vec4 shO;     // the diver's shadow: his picture as the light sees him. xyz its top left corner, w how dark, 0 for none
+    vec4 shR;     // xyz to the right, one over the picture's width long, w which picture
+    vec4 shD;     // xyz down, the same way, w how far the light gets before it hits the ground
+    vec4 shL;     // xyz toward the light, w the canopy is out
+    vec4 caC;     // the canopy: its middle
+    vec4 caS;     // along its span, one over half of it long
+    vec4 caF;     // along its chord, the same way
 } U;
 
 // the PS1 look: 4x4 ordered dither, then 5 bits a channel
