@@ -26,5 +26,5 @@ export function shot(html, w, h, out) {
 }
 
 // plate.mjs is the picked logo. The rounds are the sheets that led to it.
-for (const m of ['round2', 'round3', 'round4', 'round5', 'plate', 'muted', 'sharp', 'products'])
+for (const m of ['round2', 'round3', 'round4', 'round5', 'plate', 'muted', 'sharp', 'bevel', 'products'])
   if (existsSync(join(root, 'tools', m + '.mjs'))) await (await import(`./${m}.mjs`)).default(shot, root);
