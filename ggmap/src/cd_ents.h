@@ -1,8 +1,9 @@
 // cd_ents.h - the Cocaine Diesel entity list, and a reader for Radiant .ent files (the XML kind that TrenchBroom and NetRadiant use)
 #pragma once
 
-// Same classes and keys as the entities.ent goochie sent, plus path_corner and func_rotating, which the game knows too.
-// The texts are ours, checked against what the game code really does with each key.
+// Same classes and keys as base/dev/trenchbroom/entities.ent of github.com/mikejsavage/cocainediesel (the file goochie sent is the
+// same one), plus path_corner, func_rotating and post_match_camera, which its game code knows too. That repository is the only
+// reference, no fork: the texts are ours, checked against what its source/game really does with each key.
 static const char* const CD_ENT = R"ENT(<classes>
 <group name="worldspawn" color="0 0 0">The world
   <string key="gametype" name="Gametype">gladiator makes this a gladiator map. Empty is a bomb map</string>
@@ -25,8 +26,18 @@ static const char* const CD_ENT = R"ENT(<classes>
 <group name="plant_area" color=".5 .5 0">Where the bomb can be planted
   <target key="target" name="Target">Name of a bomb_site</target>
 </group>
+<point name="misc_capture_area_indicator" color=".5 .5 .5" box="-8 -8 -8 8 8 8">The old name of bomb_site. The game still takes it, carfentanil uses it
+  <targetname key="targetname" name="Name">The trigger_capture_area's target is this name</targetname>
+  <targetname key="deadcam" name="Dead camera">Name of the deadcam that dead players look through</targetname>
+</point>
+<group name="trigger_capture_area" color=".5 .5 0">The old name of plant_area. The game still takes it
+  <target key="target" name="Target">Name of a misc_capture_area_indicator or bomb_site</target>
+</group>
 <point name="deadcam" color="0.5 0.5 0.5" box="-4 -8 -4 4 14 4">Dead players look through this
   <targetname key="targetname" name="Name">The bomb_site's deadcam key is this name</targetname>
+  <angles key="angles" name="Pitch yaw roll">Where it looks</angles>
+</point>
+<point name="post_match_camera" color="0.5 0.5 0.5" box="-4 -8 -4 4 14 4">What everybody sees after the match. Without one the game picks any deadcam
   <angles key="angles" name="Pitch yaw roll">Where it looks</angles>
 </point>
 <point name="jumppad" color="0 .5 0" box="-32 -32 0 32 32 24">A jump pad. Give it a target_position, or a power
@@ -47,11 +58,11 @@ static const char* const CD_ENT = R"ENT(<classes>
   <integer key="dmg" name="Damage">Points each time. 5 when empty</integer>
   <real key="wait" name="Repeat">Milliseconds between hits. 100 when empty</real>
   <sound key="noise" name="Sound">silent for none</sound>
-  <flag key="START_OFF" name="Starts off" bit="0">Has to be triggered first</flag>
+  <flag key="START_OFF" name="Starts off" bit="0">Has to be triggered first, which only works with Toggle on</flag>
   <flag key="TOGGLE" name="Toggle" bit="1">Can be switched on and off</flag>
   <flag key="SILENT" name="Silent" bit="2">No sizzling</flag>
   <flag key="NO_PROTECTION" name="No protection" bit="3">Hurts protected players too</flag>
-  <flag key="SLOW" name="Slow" bit="4">The slower damage rate</flag>
+  <flag key="SLOW" name="Slow" bit="4">Always every 100 milliseconds, whatever Repeat says</flag>
   <flag key="KILL" name="Kills" bit="5">Dead at once</flag>
   <flag key="FALL" name="Fall" bit="6">For pits</flag>
 </group>
@@ -86,6 +97,9 @@ static const char* const CD_ENT = R"ENT(<classes>
   <integer key="dmg" name="Damage">2 when empty</integer>
   <flag key="START_OFF" name="Starts off" bit="0">Waits until triggered</flag>
   <flag key="REVERSE" name="Reverse" bit="1">Turns the other way</flag>
+  <flag key="ROLL" name="Roll" bit="2">Rolls over sideways instead of turning like a carousel</flag>
+  <flag key="PITCH" name="Pitch" bit="3">Tips over forward instead of turning like a carousel</flag>
+  <flag key="TOUCH_PAIN" name="Hurts" bit="4">Hurts whoever touches it while it turns</flag>
 </group>
 <group name="window" color=".5 .5 .5">Glass that breaks when it is shot</group>
 <group name="func_group" color="0 .4375 .7">Only keeps brushes together in the editor. The game sees them as part of the world</group>
@@ -126,12 +140,12 @@ static const char* const CD_ENT = R"ENT(<classes>
   <targetname key="targetname" name="Name">To switch it on and off</targetname>
   <angles key="angles" name="Pitch yaw roll">Way it points without a target</angles>
   <real key="size" name="Width">8 when empty</real>
-  <color key="rgba" name="Color">220 0 0 76 when empty</color>
+  <color key="rgba" name="Color">In the game's own list, but the game does not read it: lasers are always white</color>
   <flag key="START_ON" name="Starts on" bit="0">On from the start</flag>
 </point>
 <point name="shooter" color="1 0 0" box="-8 -8 -8 8 8 8">Fires a weapon every two seconds
   <angles key="angles" name="Pitch yaw roll">Way it shoots</angles>
-  <string key="weapon" name="Weapon">Short name of the weapon</string>
+  <string key="weapon" name="Weapon">Short name of the weapon, like bazooka. In the game's own list, but the original game does not read it yet, so nothing is fired</string>
 </point>
 <point name="speaker_wall" color="1 1 0" box="-32 -32 -16 32 32 16">A speaker. Put the middle on the wall
   <angles key="angles" name="Pitch yaw roll">Way it points</angles>

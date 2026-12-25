@@ -88,8 +88,9 @@ if exist test_results\test.log type test_results\test.log
 rem Cocaine Diesel's own compiler, if a copy of the game is around: both have to make the same map out of the same text
 set "CDG=..\leftovers\cocainediesel"
 if not exist "%CDG%\dieselmap.exe" goto window
-for %%m in (relay switchyard) do if exist "%CDG%\base\maps\%%m.map" copy /y "%CDG%\base\maps\%%m.map" test_results\%%m_official.map >nul
-for %%m in (cd relay switchyard) do if exist test_results\%%m_official.map (
+rem The maps come from github.com/mikejsavage/cocainediesel, cloned to obj\cdsrc. Only the exe is from the build in leftovers: its dieselmap source is the same
+fc /b "%CDG%\source\tools\dieselmap\dieselmap.cpp" obj\cdsrc\source\tools\dieselmap\dieselmap.cpp >nul 2>nul && fc /b "%CDG%\source\gameshared\cdmap.h" obj\cdsrc\source\gameshared\cdmap.h >nul 2>nul && echo DIESELMAP SOURCE IS THAT OF THE REPOSITORY
+for %%m in (cd carfentanil gladiator eight) do if exist test_results\%%m_official.map (
   if exist test_results\%%m_official.cdmap del /q test_results\%%m_official.cdmap
   "%CDG%\dieselmap.exe" test_results\%%m_official.map <nul
 )

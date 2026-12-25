@@ -277,7 +277,10 @@ says what is missing.
 Entities tab: all entities of the game with their keys (point at one for what it does) and their flags as checkboxes. Triggers
 and plant areas get the trigger texture when you tie brushes to them.
 Export writes the .map, and the .cdmap unless you turn that off in the top bar. Put the .cdmap in the game's base/maps folder.
-A .cdmap opens as well, as long as it is unpacked: for .cdmap.zst use zstd -d first.
+A .cdmap opens as well, also packed as .cdmap.zst like the maps that come with the game.
+Everything here follows https://github.com/mikejsavage/cocainediesel, no fork of it: map format, special materials, entities and
+what their keys do. Entities that only a changed build of the game knows are not in the list.
+In that version shooters do not fire yet and lasers are always white, whatever their keys say.
 Textures: editor/ holds the special ones (clip, playerclip, weaponclip, ladder, door, wallbangable, glass, trigger). For the
 others set the game's folder in the Settings, the names in the map have to be the ones the game knows. Water, hint and
 origin brushes are left out, the game has nothing like them. editor/door has the right collision, but the game has no picture for
@@ -295,7 +298,8 @@ BUILDING
 --------
 Run build.bat. It needs the Visual Studio Build Tools (C++), or g++. With the Vulkan SDK installed the shaders are compiled
 again, otherwise the ones in src\spv are used. Make a file obj\autotest to run the self test after the build; pictures and a
-log go to test_results. If ..\leftovers\cocainediesel has the game's dieselmap.exe, the test also compares the .cdmaps of both.
+log go to test_results. For the Cocaine Diesel tests, clone https://github.com/mikejsavage/cocainediesel to obj\cdsrc: its maps have
+to come out the same here as in the repository. If there is a dieselmap.exe in ..\leftovers\cocainediesel, both compile them again.
 
 ggtexture is a module: every build takes the newest files from ..\ggtexture\src into src\ggtexture and compiles them through
 src\ggtex.cpp, so do not edit that copy. New themes and designs made there are in ggmap after its next build. If the newest version

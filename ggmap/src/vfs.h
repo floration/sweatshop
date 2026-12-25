@@ -29,6 +29,8 @@ static bool inflate(const u8* p, size_t n, std::vector<u8>& out, size_t want) {
     } return out.size() == want;
 }
 
+#include "zst.h"
+
 // ---- words out of a script: shaders, entity lists, text models ----
 struct Tok {
     const char* p; const char* e; const char* punct; std::string s; bool quoted = false, nl = false;   // nl: the word starts a new line
@@ -42,14 +44,14 @@ struct Tok {
 };
 
 // ---- the table of files ----
-struct VFile { std::string name; int arch = -1; u64 off = 0; u32 packed = 0, size = 0; u8 how = 0; std::vector<u8> pre; };   // how: 0 as it is, 8 deflated, 1 a .pk3 entry stored plain. pre: first bytes kept in the .vpk directory
+struct VFile { std::string name; int arch = -1; u64 off = 0; u32 packed = 0, size = 0; u8 how = 0; std::vector<u8> pre; };   // how: 0 as it is, 8 deflated, 1 a .pk3 entry stored plain, 9 a loose .zst, listed without that ending. pre: first bytes kept in the .vpk directory
 static struct { std::map<std::string, VFile> f; std::vector<std::string> arch; std::string dir; int archives = 0, broken = 0, loose = 0; } VF;
 
 static bool seekTo(FILE* f, u64 at) { return _fseeki64(f, (long long)at, SEEK_SET) == 0; }
 static u32 le32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24; } static u32 le16(const u8* p) { return p[0] | p[1] << 8; }
 static void vPut(const std::string& name, VFile f) { std::string n = slashes(name); if (n.empty() || n.back() == '/') return; f.name = n; VF.f[lower(n)] = std::move(f); }
 static bool vFrom(const std::string& name, std::vector<u8>& out, u64 from = 0, u64 most = ~0ull) {   // the whole file, or a part of one that is not packed
-    auto it = VF.f.find(lower(name)); if (it == VF.f.end()) return false; const VFile& v = it->second; if (from && v.how == 8) { std::vector<u8> all; if (!vFrom(name, all) || from > all.size()) return false; out.assign(all.begin() + (size_t)from, all.begin() + (size_t)std::min<u64>(all.size(), from + most)); return true; }
+    auto it = VF.f.find(lower(name)); if (it == VF.f.end()) return false; const VFile& v = it->second; if (v.how == 9) { std::vector<u8> z, all; if (v.arch < 0 || !readFile(VF.arch[v.arch], z) || !unzstd(z.data(), z.size(), all) || from > all.size()) return false; out.assign(all.begin() + (size_t)from, all.begin() + (size_t)(from + std::min<u64>(all.size() - from, most))); return true; } if (from && v.how == 8) { std::vector<u8> all; if (!vFrom(name, all) || from > all.size()) return false; out.assign(all.begin() + (size_t)from, all.begin() + (size_t)std::min<u64>(all.size(), from + most)); return true; }
     u64 pre = v.pre.size(), n = pre + v.size; if (from > n) return false; n = std::min(n - from, most); if (n > 1u << 30) return false; if (v.arch < 0) return false; FILE* f = _wfopen(widen(VF.arch[v.arch]).c_str(), L"rb"); if (!f) return false; u64 at = v.off; bool ok = true;
     if (v.how) { u8 h[30]; ok = seekTo(f, at) && fread(h, 1, 30, f) == 30 && le32(h) == 0x04034b50; at += 30 + (u64)le16(h + 26) + le16(h + 28); }
     if (ok && v.how == 8) { std::vector<u8> z(v.packed); ok = seekTo(f, at) && fread(z.data(), 1, z.size(), f) == z.size() && inflate(z.data(), z.size(), out, v.size); if (ok && most < out.size()) out.resize((size_t)most); }
@@ -76,7 +78,7 @@ static bool mountVpk(const std::string& path) {   // <name>_dir.vpk lists what i
 }
 static void mountLoose(const std::string& dir, const std::string& rel, int depth) {
     static const std::set<std::string> SKIP = { "sound", "sounds", "music", "screenshots", "save", "saves", "savegames", "demos", "logs", "levelshots", "video", "videos", "roq", "resource", "bin", "cfg" }; WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(widen(dir + "\\*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return; std::vector<std::string> subs;
-    do { std::string s = narrow(fd.cFileName); if (s.empty() || s[0] == '.') continue; if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (depth < 10 && !(depth == 0 && SKIP.count(lower(s))) && extOf(s) != "pk3dir" && extOf(s) != "pk4dir") subs.push_back(s); continue; } if (++VF.loose > 120000) break; /* surely not the folder of a game */ VFile v; v.arch = (int)VF.arch.size(); v.size = v.packed = fd.nFileSizeLow; VF.arch.push_back(dir + "\\" + s); vPut(rel + s, v); } while (FindNextFileW(h, &fd)); FindClose(h); for (auto& s : subs) if (VF.loose <= 120000) mountLoose(dir + "\\" + s, rel + s + "/", depth + 1);
+    do { std::string s = narrow(fd.cFileName); if (s.empty() || s[0] == '.') continue; if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (depth < 10 && !(depth == 0 && SKIP.count(lower(s))) && extOf(s) != "pk3dir" && extOf(s) != "pk4dir") subs.push_back(s); continue; } if (++VF.loose > 120000) break; /* surely not the folder of a game */ VFile v; v.arch = (int)VF.arch.size(); v.size = v.packed = fd.nFileSizeLow; VF.arch.push_back(dir + "\\" + s); if (extOf(s) == "zst") { v.how = 9; s = noExt(s); if (vHas(rel + s)) continue; } vPut(rel + s, v); } while (FindNextFileW(h, &fd)); FindClose(h); for (auto& s : subs) if (VF.loose <= 120000) mountLoose(dir + "\\" + s, rel + s + "/", depth + 1);
 }
 static void mountDir(const std::string& dir) {   // archives by name, later ones win, and loose files win over all of them: those are the ones being worked on
     std::vector<std::string> a; WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(widen(dir + "\\*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return; do { std::string s = narrow(fd.cFileName), e = extOf(s); if (e == "pk3" || e == "pk2" || e == "pk4" || e == "pak" || e == "pk3dir" || e == "pk4dir" || (e == "vpk" && s.size() > 8 && lower(s.substr(s.size() - 8)) == "_dir.vpk")) a.push_back(s); } while (FindNextFileW(h, &fd)); FindClose(h); std::sort(a.begin(), a.end(), [](const std::string& x, const std::string& y) { return lower(x) < lower(y); });
