@@ -3,10 +3,18 @@
 // sick.h decides when; this file has the models, the slime, and how all of it falls, piles up and gets kicked by the mouse.
 #pragma once
 
-enum { JK_BANANA, JK_PAPER, JK_LETTER, JK_CAN, JK_FISH, JK_CORE, JK_SANDWICH, JK_FLOPPY, JK_SOCK, JK_EGG, JK_KINDS };
+enum { JK_BANANA, JK_PAPER, JK_LETTER, JK_CAN, JK_FISH, JK_CORE, JK_SANDWICH, JK_FLOPPY, JK_SOCK, JK_EGG, JK_BOTTLE, JK_COG, JK_BRASS, JK_SCREW, JK_SPRING, JK_NUT, JK_CONDOM, JK_KINDS };
 static const int JK_SIZE = 42, JK_TURNS = 12;                // dots, and pictures for one full turn
 static const float JK_HALF = 1.18f;                          // half of the picture, in the units of the models
-static const float JK_RADIUS[JK_KINDS] = { 13, 12, 12, 11, 10, 10, 11, 12, 11, 11 };   // how much room each one takes, in dots
+static const float JK_RADIUS[JK_KINDS] = { 13, 12, 12, 11, 10, 10, 11, 12, 11, 11, 11, 14, 10, 9, 10, 9, 11 };   // how much room each one takes, in dots
+static bool jkFlat(int k) { return k == JK_LETTER || k == JK_FLOPPY || k == JK_FISH || k == JK_COG || k == JK_BRASS || k == JK_NUT || k == JK_CONDOM; }   // never seen from the edge
+static bool jkMetal(int k) { return k == JK_CAN || (k >= JK_COG && k <= JK_NUT); }
+// What he brings up depends on the color of the slime: his dinner, then a desk drawer, then parts of something
+static const std::vector<int> JK_MEAL[] = {
+    { JK_BANANA, JK_BANANA, JK_CORE, JK_FISH, JK_SANDWICH, JK_EGG, JK_CAN },
+    { JK_PAPER, JK_PAPER, JK_LETTER, JK_FLOPPY, JK_SOCK, JK_BOTTLE, JK_BOTTLE },
+    { JK_COG, JK_BRASS, JK_SCREW, JK_SCREW, JK_SPRING, JK_SPRING, JK_NUT },
+};
 
 // ------------------------------------------------------------------ the models: how far away, and which part (m)
 static PHit jkBanana(V3 p) {
@@ -70,8 +78,41 @@ static PHit jkEgg(V3 p) {   // half a shell, and what is left in it
     PHit h = { std::max((fabsf(l - .72f) - .035f) * .8f, p.y - .12f - .20f * fabsf(fractf(a) - .5f)) * .8f, l > .72f ? 0 : 1 };
     return pMin(h, { pEl(p, { .05f, -.26f, .05f }, { .36f, .24f, .36f }), 2 });
 }
+static PHit jkBottle(V3 p) {
+    const float r = hypotf(p.x, p.z), s = sat((p.y - .10f) / .36f), wide = .37f - .23f * s * s * (3 - 2 * s);
+    PHit h = { std::max(r - wide, fabsf(p.y) - .98f) * .7f - .02f, p.y > .97f && r < .10f ? 2 : p.y > -.68f && p.y < -.02f ? 1 : 0 };
+    return pMin(h, { std::max(r - .19f, fabsf(p.y - .90f) - .07f) * .9f, r < .10f ? 2 : 0 });
+}
+static PHit jkCog(V3 p, int teeth) {
+    const float r = hypotf(p.x, p.y), tooth = clampv(cosf(atan2f(p.y, p.x) * teeth) * 2.4f, -1.f, 1.f), rim = .80f + .15f * tooth;
+    const float thick = r > .34f && r < .56f ? .07f : .17f;   // a groove between the hub and the rim
+    return { std::max(std::max(r - rim, .17f - r), fabsf(p.z) - thick) * .6f, r > .34f && r < .56f ? 1 : 0 };
+}
+static PHit jkScrew(V3 p) {
+    const float r = hypotf(p.x, p.z), point = .20f * sat((p.y + 1.02f) / .34f), a = atan2f(p.z, p.x);
+    const float thread = std::max(r - point - .055f * sinf(p.y * 30 + a) * sat((.45f - p.y) * 8), std::max(p.y - .70f, -1.02f - p.y));
+    PHit h = { thread * .5f, 0 };
+    const float head = std::max(len(V3{ p.x, (p.y - .60f) * 1.25f, p.z }) - .46f, .60f - p.y), slot = std::max(fabsf(p.x) - .08f, .80f - p.y);
+    return pMin(h, { std::max(head, -slot) * .7f, slot < .02f ? 1 : 0 });
+}
+static PHit jkSpring(V3 p) {   // the nearest winding of one long wire
+    static const float RISE = .36f;
+    const float a = atan2f(p.z, p.x) / TAU, k = floorf(p.y / RISE - a + .5f), y = (k + a) * RISE;
+    return { std::max(hypotf(hypotf(p.x, p.z) - .44f, p.y - y) - .085f, fabsf(p.y) - .92f) * .7f, 0 };
+}
+static PHit jkNut(V3 p) {
+    const float x = fabsf(p.x), y = fabsf(p.y), r = hypotf(p.x, p.y);
+    return { std::max(std::max(std::max(y, x * .866f + y * .5f) - .62f, .33f + .03f * sinf(p.z * 30) - r), fabsf(p.z) - .24f) * .7f, r < .37f ? 1 : 0 };
+}
+static PHit jkCondom(V3 p) {   // still in its foil: a square with a ring in it
+    const float r = hypotf(p.x, p.y), e = std::max(fabsf(p.x), fabsf(p.y)), u = (r - .38f) / .09f;
+    const float thick = .035f + .05f * sat((.66f - e) * 9) + .10f * expf(-u * u);
+    return { std::max(e - .80f + .025f * (fabsf(fractf((p.x + p.y) * 7) - .5f)), fabsf(p.z) - thick) * .5f, e > .64f ? 1 : 0 };
+}
 static PHit jkAt(int k, V3 p) {
     switch (k) {
+    case JK_BOTTLE: return jkBottle(p); case JK_COG: return jkCog(p, 9); case JK_BRASS: { PHit h = jkCog(p * 1.4f, 7); h.d /= 1.4f; return h; }
+    case JK_SCREW: return jkScrew(p); case JK_SPRING: return jkSpring(p); case JK_NUT: return jkNut(p); case JK_CONDOM: return jkCondom(p);
     case JK_BANANA: return jkBanana(p); case JK_PAPER: return jkPaper(p); case JK_LETTER: return jkLetter(p); case JK_CAN: return jkCan(p); case JK_FISH: return jkFish(p);
     case JK_CORE: return jkCore(p); case JK_SANDWICH: return jkSandwich(p); case JK_FLOPPY: return jkFloppy(p); case JK_SOCK: return jkSock(p); default: return jkEgg(p);
     }
@@ -90,6 +131,13 @@ static C4 jkColor(int k, int m, V3 p, float& shine) {
     case JK_SANDWICH: if (m == 2) return hex(0x3C9C28); if (n > .60f) return hex(0x5E9468); return m ? hex(0x9C6428) : hex(0xEAD2A0);
     case JK_FLOPPY: shine = .5f; if (m) return p.x > .02f && p.x < .18f ? hex(0x303848) : hex(0xC8D0D8); if (p.y < .08f && fabsf(p.x) < .52f && p.z > 0) return p.y > -.08f ? hex(0xE03030) : fractf(p.y * 6) < .25f ? hex(0x8890A0) : hex(0xFFFFFF); if (p.z < 0 && hypotf(p.x, p.y + .05f) < .2f) return hex(0xC8D0D8); return hex(0x2A44C0);
     case JK_SOCK: if (p.x > .46f || (p.y > .40f && fractf(p.y * 4.4f) < .5f)) return hex(0xD03048); if (hypotf(p.x + .20f, p.y + .46f) < .20f) return hex(0xD03048); return n > .66f ? hex(0xA8A07C) : hex(0xF0EEE2);
+    case JK_BOTTLE: shine = m == 1 ? .1f : 1; if (m == 2) return hex(0x0C2410); if (m == 1) return fabsf(p.y + .35f) > .27f ? hex(0xC89020) : fabsf(p.x) < .16f && fabsf(p.y + .35f) < .12f ? hex(0xB02020) : hex(0xFFF4D8); return hex(0x2C9040);
+    case JK_COG: shine = .8f; return n > .66f ? hex(0xA0623C) : m ? hex(0x7C8694) : hex(0xBCC6D2);
+    case JK_BRASS: shine = .8f; return m ? hex(0xA87820) : hex(0xECBC48);
+    case JK_SCREW: shine = .9f; return m ? hex(0x505864) : hex(0xC8D0DA);
+    case JK_SPRING: shine = .9f; return hex(0xB4C0D0);
+    case JK_NUT: shine = .7f; return m ? hex(0x5A6270) : n > .64f ? hex(0xA0623C) : hex(0xB0B8C4);
+    case JK_CONDOM: shine = .9f; return m ? (fractf((p.x + p.y) * 7) < .5f ? hex(0x88B0F8) : hex(0x3060C0)) : hex(0x4488F0);
     default: shine = m == 2 ? .8f : .15f; return m == 2 ? hex(0xFFB010) : m == 1 ? hex(0xFFF8EC) : hex(0xE8CDA8);
     }
 }
@@ -100,7 +148,7 @@ static struct JkArt {
     std::vector<JkPic> pic; std::atomic<bool> ok{ false }; bool up = false; double ms = 0;
     const JkPic& at(int kind, float turn) const { const int f = (int)floorf(turn / TAU * JK_TURNS + .5f); return pic[(size_t)kind * JK_TURNS + ((f % JK_TURNS) + JK_TURNS) % JK_TURNS]; }
     static void paint(int k, int f, JkPic& o) {
-        const float turn = f * TAU / JK_TURNS, thin = k == JK_LETTER || k == JK_FLOPPY || k == JK_FISH ? .75f * sinf(turn) : turn, tip = k == JK_LETTER || k == JK_FLOPPY || k == JK_FISH ? .25f : .55f;
+        const float turn = f * TAU / JK_TURNS, thin = jkFlat(k) ? .75f * sinf(turn) : turn, tip = jkFlat(k) ? .25f : .55f;
         const float cz = cosf(turn), sz = sinf(turn), cy = cosf(thin), sy = sinf(thin), cx = cosf(tip), sx = sinf(tip);
         auto own = [&](V3 p) {   // from the picture into the model
             p = { p.x, p.y * cx + p.z * sx, p.z * cx - p.y * sx };
@@ -152,7 +200,7 @@ static void junkStep(float dt) {
         a.vy += JK_PULL * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.turn += a.spin * dt;
         if (a.x < r) { a.x = r; a.vx = fabsf(a.vx) * .5f; } if (a.x > SW - r) { a.x = SW - r; a.vx = -fabsf(a.vx) * .5f; }
         if (a.y > floor_ - r) {
-            if (a.vy > 220 && (a.kind == JK_CAN || a.kind == JK_FLOPPY)) sfx(a.kind == JK_CAN ? 1500.f : 700.f, 500, .06f, .05f, WV_FM);
+            if (a.vy > 220 && (jkMetal(a.kind) || a.kind == JK_FLOPPY || a.kind == JK_BOTTLE)) sfx(a.kind == JK_BOTTLE ? 2300.f : jkMetal(a.kind) ? 1500.f : 700.f, a.kind == JK_BOTTLE ? 1900.f : 500.f, .06f, .05f, WV_FM);
             a.y = floor_ - r; a.vy = a.vy > 70 ? -a.vy * .32f : 0;
             a.vx *= std::max(0.f, 1 - 5 * dt); a.spin += (a.vx / r - a.spin) * std::min(1.f, 14 * dt);
         }

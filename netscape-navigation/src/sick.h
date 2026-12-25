@@ -32,7 +32,10 @@ static bool sickPoke() {                                     // true: he has som
     return true;
 }
 static void spitJunk() {
-    Junk j = {}; j.kind = DR.ch(.24f) ? JK_BANANA : DR.ch(.25f) ? JK_PAPER : DR.i(JK_KINDS); mouthAt(j.x, j.y);
+    static std::vector<int> bag; static int bagOf = -1; const int meal = GS.sick % GOO_COLORS;
+    if (bag.empty() || bagOf != meal) { bag = JK_MEAL[meal]; bagOf = meal; for (size_t i = bag.size(); i > 1; i--) std::swap(bag[i - 1], bag[DR.i((int)i)]); }   // some of everything
+    Junk j = {}; j.kind = bag.back(); bag.pop_back(); mouthAt(j.x, j.y);
+    if (meal == GOO_RED && SICK.heave == HEAVES && SICK.thrown == 9) j.kind = JK_CONDOM;   // only the one
     const int d = spitDir(); j.x += DR.r(-14, 14); j.y += 6; j.vx = d * DR.r(70, 400); j.vy = -DR.r(300, 600); j.turn = DR.r(0, TAU); j.spin = d * DR.r(2, 11); j.born = g_now;
     JK.v.push_back(j); if (JK.v.size() > 80) JK.v.erase(JK.v.begin());
 }

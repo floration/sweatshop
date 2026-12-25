@@ -44,6 +44,7 @@ static void sickTest() {
         }
         LOGT("Binny threw up %d things and %d drops of slime in %.1f s, the slowest frame took %.1f ms", (int)JK.v.size(), (int)JK.goo.size(), (g_now - t0) / 1000, most);
         check(!throwingUp() && GS.sick == turn && JK.v.size() >= 12 && JK.goo.size() >= 20, "he throws up");
+        { int foil = 0, own = 0; for (auto& a : JK.v) { foil += a.kind == JK_CONDOM; if (a.born > t0) for (int k : JK_MEAL[turn - 1]) if (k == a.kind) { own++; break; } } LOGT("%d things of this meal, %d condoms", own, foil); check(foil == (turn == 3) && own >= 12, "other trash every time, and one condom with the last"); }
         check(!JK.goo.empty() && JK.goo.back().color == turn - 1, "a new color every time: green, blue, red");
         check(icons().size() == before + (turn == 3) && (GS.hateris != 0) == (turn == 3), "the game comes out the third time: " + num(turn));
         frames(100); shot(("sick_" + num(turn) + "_after").c_str()); if (turn == 3) { crop("sick_pile", 400, SH - 260, 512, 250, 2); }
