@@ -52,7 +52,7 @@ struct Game {
     std::vector<Tally> tally; float resT; int shown, medal, total; bool newBest, medalPlayed;
     // camera
     vec3 camOff, lookOff, camPos, cR, cU, cF; float tx, ty, shake;
-    vec3 rideF, rideU, camUp; float rideDown; vec3 shLight, shSpot; float shFar; Drone drone; float pipUp; bool spyOn = false, spyMan = false; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
+    vec3 rideF, rideU, camUp; float rideDown; vec3 shLight, shSpot; float shFar; Drone drone; float pipUp; bool spyOn = false, spyMan = false; float edYaw = 0, edPitch = 0, edYawS = 0, edPitchS = 0, edDist = 4, swYaw = 0, swPitch = 0, swDist = 4, swTurn = 0; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
                         // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
     MenuId menu; int sel, setSel, pauseSel; float menuT;
@@ -171,7 +171,7 @@ struct Game {
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = 0; closePts = 0; guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = -17; softPitch = -17 * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
         tracking = false; exS = 0; exSet = false; exT = exX = exY = exPose = exMiss = exHold = 0; exLine = -EX_REACH; exitPts = 0; { float a = rnd(0, 2 * PI), r = rnd(0.10f, 0.34f); tgBX = cosf(a) * r; tgBY = sinf(a) * r; tgT = rnd(0, 60); tgWild = 0; moveTarget(0); }
-        shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1;
+        edYaw = edYawS = yaw; edPitch = edPitchS = world.tall ? -1.0f : -0.85f; edDist = ED_FAR; shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1;
     }
 
     void pop(const char* s, Col c, int sc = 1) { Pop p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.c = c; p.sc = sc; pops.push_back(p); if (pops.size() > 5) pops.erase(pops.begin()); }
@@ -210,8 +210,18 @@ struct Game {
         if (wantLv != builtLv) { rebuildT += dt; if (rebuildT > 0.25f) { buildLevel(wantLv); rebuildT = 0; } } else rebuildT = 0;
     }
     vec3 toes() const { return world.exitSpot() + world.out * 0.88f + V(0, 0.02f, 0); }      // where the balls of his feet are: the end of the plank, or the lip of the tall cliff
+    // the camera on the edge: a sphere around him, looked along yaw and pitch, from anywhere the rock and the plank leave open
+    static constexpr float ED_FAR = 4.2f;
+    vec3 edgeMid() const { return toes() + V(0, 0.92f, 0) - world.out * 0.1f; }
+    vec3 edgeEye(float y, float p, float d) const { return edgeMid() - dirFrom(y, p) * d; }
+    bool edgeRock(vec3 q) const { return q.y < world.ground(q.x, q.z) + 0.3f || world.hitTree(q, 0.3f); }
+    bool edgeBlocked(vec3 q) const { if (edgeRock(q)) return true; if (world.tall) return false; vec3 r = q - world.exitSpot(); float a = dot(r, world.out); return a < 1.2f && a > -5.6f && fabsf(dot(r, world.side)) < 0.95f && r.y < 0.3f && r.y > -0.5f; }
+    void edgeCamera(float dt) {
+        float k = 1 - expf(-22 * dt); edYawS += (edYaw - edYawS) * k; edPitchS += (edPitch - edPitchS) * k; float d = 0.7f; while (d < ED_FAR && !edgeRock(edgeEye(edYawS, edPitchS, d + 0.1f))) d += 0.1f;
+        edDist = d < edDist ? d : damp(edDist, d, 6, dt); camPos = edgeEye(edYawS, edPitchS, edDist); setBasis(dirFrom(edYawS, edPitchS)); ty = 0.8f; tx = ty * W / (float)H; camOff = camPos - pos; lookOff = camOff + cF * 20; }
     void ledgeTick(float dt, const Input& in) {   // toes over the edge: look along the paths, click, and stop the first line while he goes
-        pos = world.exitSpot(); vel = V(0, 0, 0); float o = clampf(wrapAngle(yaw - world.faceYaw) + in.steer * 0.9f * dt + in.mx, -0.8f, 0.8f); yaw = wrapAngle(world.faceYaw + o);
+        pos = world.exitSpot(); vel = V(0, 0, 0); float o = clampf(wrapAngle(yaw - world.faceYaw) + in.steer * 0.9f * dt, -0.8f, 0.8f); yaw = wrapAngle(world.faceYaw + o);
+        edYaw += in.mx; edPitch = clampf(edPitch + in.my, -1.5f, 1.5f); for (int i = 0; i < 160 && edPitch > -1.45f && edgeBlocked(edgeEye(edYaw, edPitch, ED_FAR)); i++) edPitch -= 0.02f;      // the mouse only moves the camera. Rock pushes it up
         moveTarget(dt); if (exS == 0) { if ((in.click || in.act) && phT > 0.3f) { exS = 1; exT = 0; exSet = false; exLine = -EX_REACH; A->play(S_UI2, 0.5f); } return; }
         exT += dt; exLine = exAt(exT);      // down into the crouch, then up and out
         if (!exSet && (in.click || in.act) && exT > 0.08f) { exX = exLine - tgX; exSet = true; A->play(S_UI2, 0.5f, 1.12f); }
@@ -221,6 +231,7 @@ struct Game {
     // off the edge. mx: how far right of the target the first line stopped. He turns and rolls that way, and the worse it is the weaker the push
     void leap(float mx) {
         vec3 h = dirFrom(yaw, 0), F, U, p = sprStand(4, toes(), h, F, U); float q = smooth(EX_PERFECT * 0.7f, 1.0f, fabsf(mx)), x = mx > 0 ? q : -q;
+        { vec3 r = p - edgeEye(edYawS, edPitchS, edDist); swDist = tmax(len(r), 0.3f); swYaw = len2d(r) > 0.05f ? yawOf(flat(r)) : edYawS; swPitch = asinf(clampf(r.y / swDist, -1, 1)); swTurn = wrapAngle(yaw - swYaw); }      // from here the camera swings around behind him
         camOff = camOff - (p - pos); lookOff = lookOff - (p - pos); ph = P_FREE; phT = 0; jumpT = 0; exS = 2; exT = 0; exLine = EX_REACH; pos = p; vel = dirFrom(yaw + x * 0.45f, 0) * lerpf(3.6f, 2.0f, q) + V(0, lerpf(1.3f, 0.6f, q), 0); prevPos = pos;
         body.reset(pos, vel, yaw); body.F = F; body.U = U; body.R = cross(F, U); body.angles(); body.course = yaw; body.daze = 1.7f * sqrtf(q);
         body.w = body.R * -0.9f + V(0, -2.3f * x, 0) + F * (1.5f * x);
@@ -572,7 +583,7 @@ struct Game {
             float a = sinf(now * 0.09f + 0.6f); vec3 c = world.out * (1050 - world.edgeA) + world.side * (a * 620); c.y = world.topY - 770; camPos = c; vec3 at = world.at(260, 0); vec3 f = norm(V(at.x, world.topY - 700, at.z) - c);      // drifting past the wall
             setBasis(f); tx = 0.72f * W / (float)H; ty = 0.72f; return;
         }
-        if (ph == P_LEDGE) { want = h * -2.5f + up * 3.7f + V(-h.z, 0, h.x) * 0.8f; look = h * 6.5f - up * 7.6f; if (world.tall) { want = h * -0.6f + up * 4.6f + V(-h.z, 0, h.x) * 0.4f; look = h * 4.2f - up * 5.0f; } camOff = want; lookOff = look; camPos = pos + camOff; setBasis(norm(pos + lookOff - camPos)); tx = 0.8f * W / (float)H; ty = 0.8f; return; }
+        if (ph == P_LEDGE) { edgeCamera(dt); return; }
         if (ph == P_FREE) {   // mounted behind his back, so it rolls and pitches with him: looking almost straight down in the box, out ahead in a track
             float fast = rushing();      // the faster he is, the wider the lens, the closer he comes and the stiffer it follows how he lies
             vec3 rideR = cross(rideF, rideU), e = cross(rideF, body.F) + cross(rideU, body.U) + cross(rideR, body.R); float l = len(e);
@@ -594,8 +605,12 @@ struct Game {
         // the air never lets the camera sit still, however well he flies: a small rattle that grows with his airspeed and comes in gusts
         float buf = ph == P_FREE ? smooth(12, 65, len(body.air)) * (0.7f + 0.3f * sinf(now * 1.9f) * sinf(now * 3.1f + 1)) : 0; auto rattle = [&](float f, float p) { return 0.6f * sinf(now * f + p) + 0.4f * sinf(now * f * 1.73f + p * 2); };
         vec3 jolt = cR * (rattle(43, 0) * 0.0065f * buf) + cU * (rattle(51, 2) * 0.0085f * buf); sh = sh + cR * (rattle(37, 4) * 0.022f * buf) + cU * (rattle(46, 1) * 0.03f * buf);
-        camPos = pos + camOff + sh; float gc = world.ground(camPos.x, camPos.z) + 1.5f; if (camPos.y < gc) camPos.y = gc;
-        setBasis(norm(norm(pos + lookOff - camPos) + jolt), camUp + cR * (rattle(33, 3) * 0.006f * buf)); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
+        vec3 off = camOff, see = norm(lookOff - camOff), top = camUp; float in = ph == P_FREE ? smooth(0, 0.95f, jumpT) : 1;
+        if (in < 1) {   // off the edge it goes around him, not through him, from wherever the player had it to its place behind his back
+            vec3 r = -want; swTurn += wrapAngle(yaw - swYaw - swTurn); float l = len(r), p1 = atan2f(r.y, dot(r, h)), y = swYaw + swTurn * in, q = lerpf(swPitch, p1, in), fin = smooth(0.6f, 1, in); vec3 d = dirFrom(y, q);
+            off = mix(d * -lerpf(swDist, l, in), want, fin); see = norm(d * (1 - fin) + norm(look - want) * fin); top = norm(mix(dirFrom(y, q + PI * 0.5f), camUp, fin)); }
+        camPos = pos + off + sh; float gc = world.ground(camPos.x, camPos.z) + lerpf(0.3f, 1.5f, in); if (camPos.y < gc) camPos.y = gc;
+        setBasis(norm(see + jolt), top + cR * (rattle(33, 3) * 0.006f * buf)); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
     }
     void setBasis(vec3 f, vec3 u = V(0, 1, 0)) { cF = f; vec3 r = cross(f, u); if (len(r) < 0.05f) r = cR - f * dot(cR, f); cR = norm(r); cU = cross(cR, f); }
 
@@ -681,7 +696,7 @@ struct Game {
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), cyan = C4(0.4f, 0.95f, 1);
         if (ph == P_LEDGE) {
             ui.textf(W * 0.5f, 20, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); ui.text(W * 0.5f, 31, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
-            ui.text(W * 0.5f, H - 46, "A/D OR MOUSE: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); exitHud(ui);
+            ui.text(W * 0.5f, H - 46, "MOUSE: LOOK AROUND   A/D: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); exitHud(ui);
         }
         if (ph == P_FREE || ph == P_CANOPY || ph == P_LANDED) {
             if (ph == P_FREE) exitHud(ui);
