@@ -34,7 +34,7 @@ enum TvKind { LIVE, BAKED, SWITCH };
   P(spot_bright,      TG_BEAM,    LIVE,   0.47f,   0.30f,  0.70f,   "Fat beam",                    "Width of the beam where the picture is bright") \
   P(mask_size,        TG_BEAM,    LIVE,   1.0f,    1.0f,   2.5f,    "Mask size",                   "1 is as fine as the desktop's dots allow, 2 has half as many groups") \
   P(mask_depth,       TG_BEAM,    LIVE,   0.31f,   0.0f,   0.60f,   "Mask depth",                  "How much darker it is between the colors") \
-  P(damper_wires,     TG_BEAM,    LIVE,   0.13f,   0.0f,   0.30f,   "Damper wires",                "The two thin shadows that only a tube with stripes has") \
+  P(damper_wires,     TG_BEAM,    LIVE,   0.0f,    0.0f,   0.30f,   "Damper wires",                "The two thin shadows that only a tube with stripes has") \
   P(convergence,      TG_BEAM,    LIVE,   1.0f,    0.0f,   3.0f,    "Guns that miss",              "How far red and blue drift away from green in the corners") \
   P(corner_falloff,   TG_BEAM,    LIVE,   0.055f,  0.0f,   0.14f,   "Dark corners",                "A beam that lands at an angle makes less light") \
   \
