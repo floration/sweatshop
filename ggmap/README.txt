@@ -51,6 +51,22 @@ While you draw, a grid lies on the surface you draw on. It covers the shape, fad
 In the flat views cuts go all the way through.
 
 
+STAIRS
+------
+K draws stairs: the floor plan, then the height. R turns them. They are built the usual way, one triangular brush per step and one
+big caulked triangle that fills the rest down to the ground, and they stay live until you say otherwise:
+Dots on the box   drag them to make the stairs longer, wider or higher. Steps are added and removed as needed
+Window            shows one step. Click its tread, riser or side, pick a texture, and every step gets it. Scale, shift, turn, or
+                  Fit U and Fit V, which keep filling the step after a resize. "Step U +" shifts the texture a bit more on each step
+In the 3D view    painting any single step (Shift+M, Alt+click, T, the Face tab) also changes all of them
+Settings          step height or step count, whole units, side walls, and other builds: solid blocks, sloped slab, open steps
+Finalize          turns them into plain brushes, each on its own
+Moving, turning, flipping, cloning and copying keep them live. Cutting into them makes plain brushes of them, undo brings the
+live ones back. "Whole units" picks a number of steps that puts the corners on whole units when there is one close by, so stairs
+100 high get 10 steps of 10 instead of 7 of 14.29. The sides of the filler are caulk too: give them a texture (Filler in the
+window) where they can be seen. Copies of a prefab are always plain brushes.
+
+
 TEXTURES
 --------
 M                 current texture on the selection. Shift+M: only on the side under the pointer
@@ -67,18 +83,21 @@ Textures tab: add a folder (PNG, JPG, BMP, TGA, WAL, VTF, WAD), or drop it on th
 A textures folder next to the exe is read at the start. The Hotspots button opens the editor that cuts a texture into pieces.
 
 
-SAVING
-------
-Pick the family in the top bar, and the game next to it:
+SAVING AND EXPORTING
+--------------------
+Ctrl+S            saves the project as .ggmap: live stairs, groups, hotspots, hidden brushes, all of it still editable
+Ctrl+E            exports the map for the game. Live stairs are plain brushes in it, and stay live in the project.
+                  With Shift it asks for another name
+Pick the family for the export in the top bar, and the game next to it:
   Quake 1 / Quake 2 / GoldSrc    classic .map
   Valve 220                      .map with texture axes, keeps every mapping
   Quake 3 / Warsow               .map, classic lines or brushDef
   Doom 3 / Quake 4               .map with brushDef3
   Half-Life 2 / Source VMF       .vmf
   Cocaine Diesel                 .map for dieselmap, plus the finished .cdmap the game loads
-Save writes that file and a .ggm next to it. The .ggm keeps groups, hotspots and hidden brushes, so open that one to go on
-working. All of the formats can be opened too, and opening one and saving as another converts it. The first time ggmap saves
-over a map it did not make, it keeps the old one as .bak. Every two minutes unsaved work goes to autosave.ggm.
+All of the formats can be opened too, and opening one and exporting as another converts it. The first time ggmap writes over a
+file it did not make, it keeps the old one as .bak. Every two minutes unsaved work goes to autosave.ggmap. Projects from before
+this were called .ggm, they still open.
 
 Each game has a small entity list built in. Load the .fgd, .def or .ent of your game or mod for the full one.
 Clip, sky, trigger, water and the other tool textures get the usual name of the picked game. Liquid and sky names differ from
@@ -91,7 +110,7 @@ add spawn_bomb_attacking, spawn_bomb_defending, a bomb_site, and a plant_area th
 says what is missing.
 Entities tab: all entities of the game with their keys (point at one for what it does) and their flags as checkboxes. Triggers
 and plant areas get the trigger texture when you tie brushes to them.
-Save writes the .map, and the .cdmap unless you turn that off in the top bar. Put the .cdmap in the game's base/maps folder.
+Export writes the .map, and the .cdmap unless you turn that off in the top bar. Put the .cdmap in the game's base/maps folder.
 A .cdmap opens as well, as long as it is unpacked: for .cdmap.zst use zstd -d first.
 Textures: editor/ holds the special ones (clip, playerclip, weaponclip, ladder, door, wallbangable, glass, trigger). For the
 others point ggmap at the game's textures folder, the names in the map have to be the ones the game knows. Water, hint and

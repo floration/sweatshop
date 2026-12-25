@@ -1,13 +1,13 @@
 // map.h - the document: brushes, entities, groups, undo, and the lists of entity classes per game
 #pragma once
-#include "tex.h"
+#include "stairs.h"
 
 struct Ent { std::string cls; std::vector<std::pair<std::string, std::string>> kv; V3 org; bool point = false, sel = false, hidden = false; int group = 0; std::string raw; int rawFam = -1; };   // raw: patches kept as text
 typedef std::shared_ptr<Ent> EntP;
 struct Group { std::string prefab; Mat m; };
-struct Map { std::vector<BrushP> br; std::vector<EntP> en; std::map<int, Group> groups; int nextGroup = 1; };
+struct Map { std::vector<BrushP> br; std::vector<EntP> en; std::map<int, Group> groups; std::map<int, Stair> stairs; int nextGroup = 1; };   // stairs: live ones, their brushes carry the same number as group
 
-enum { F_IDTECH2, F_VALVE, F_Q3, F_DOOM3, F_VMF, F_CD, F_COUNT };   // .ggm files store these numbers: only add at the end
+enum { F_IDTECH2, F_VALVE, F_Q3, F_DOOM3, F_VMF, F_CD, F_COUNT };   // .ggmap files store these numbers: only add at the end
 enum { G_Q1, G_Q2, G_HL, G_Q3, G_WSW, G_D3, G_Q4, G_HL2, G_CD, G_COUNT };
 static const char* const FAMILY[F_COUNT] = { "Quake 1 / Quake 2 / GoldSrc", "Valve 220", "Quake 3 / Warsow", "Doom 3 / Quake 4", "Half-Life 2 / Source VMF", "Cocaine Diesel" };
 static const char* const GAME[G_COUNT] = { "Quake 1", "Quake 2", "GoldSrc", "Quake 3", "Warsow", "Doom 3", "Quake 4", "Half-Life 2", "Cocaine Diesel" };

@@ -1,6 +1,6 @@
 // edit.h - what can be done to the selection: moving, cloning, cutting, texturing, grouping, prefabs, checks
 #pragma once
-#include "view.h"
+#include "stairlive.h"
 #include "cd.h"
 
 static double texScale() { return 1 / std::max(1e-6, g_density); }
@@ -19,7 +19,7 @@ static bool selBounds(V3& a, V3& b) { a = V3(1e30, 1e30, 1e30); b = V3(-1e30, -1
 static void mapBounds(V3& a, V3& b) { a = V3(1e30, 1e30, 1e30); b = -a; for (auto& q : M.br) { a = vmin(a, q->mn); b = vmax(b, q->mx); } for (auto& e : M.en) if (e->point) { a = vmin(a, e->org); b = vmax(b, e->org); } if (a.x > b.x) { a = V3(-128, -128, 0); b = V3(128, 128, 128); } }
 
 static void autoHot(const std::vector<int>& bs) { if (!g_hotOpt.autoHot) return; std::vector<FaceRef> f; for (int i : bs) if (i < (int)M.br.size()) for (size_t k = 0; k < M.br[i]->f.size(); k++) f.push_back({ i, (int)k }); hotApply(f, g_density); }
-static void trackGroups(const Mat& m) { std::set<int> gs_; for (auto& b : M.br) if (b->sel && b->group) gs_.insert(b->group); for (auto& e : M.en) if (e->sel && e->group) gs_.insert(e->group); for (int g : gs_) { auto it = M.groups.find(g); if (it != M.groups.end()) it->second.m = mul(m, it->second.m); } }
+static void trackGroups(const Mat& m) { std::set<int> gs_; for (auto& b : M.br) if (b->sel && b->group) gs_.insert(b->group); for (auto& e : M.en) if (e->sel && e->group) gs_.insert(e->group); for (int g : gs_) { auto it = M.groups.find(g); if (it != M.groups.end()) it->second.m = mul(m, it->second.m); auto st = M.stairs.find(g); if (st != M.stairs.end()) stairMove(st->second, m); } }
 static void moveSel(V3 d) { for (int i : selB()) moveBrush(ed(i), d, A.texLock); for (int i : selE()) { Ent& e = edE(i); e.org = e.org + d; } trackGroups(moveMat(d)); g_rev++; }
 static bool transformSel(const Mat& m, const char* name) {
     std::vector<int> bs = selB(); std::vector<Brush> out; for (int i : bs) { Brush b = *M.br[i]; if (!transformBrush(b, m, A.texLock)) { say("That would break a brush, so nothing was changed"); return false; } out.push_back(b); } if (bs.empty() && selE().empty()) return false; pushUndo(name); for (size_t i = 0; i < bs.size(); i++) ed(bs[i]) = out[i];
@@ -31,16 +31,17 @@ static void flipSel(int axis) { Mat m; (axis == 0 ? m.x.x : axis == 1 ? m.y.y : 
 
 static void eraseBrushes(const std::vector<char>& kill) { std::vector<BrushP> k; for (size_t i = 0; i < M.br.size(); i++) if (!kill[i]) k.push_back(M.br[i]); M.br.swap(k); A.vsel.clear(); g_rev++; }
 static void deleteSel() {
-    if (!anySel()) { say("Nothing is selected"); return; } pushUndo("delete"); std::vector<char> k(M.br.size(), 0), e(M.en.size(), 0); int n = 0; for (int i : selB()) { k[i] = 1; n++; } for (int i : selE()) { e[i] = 1; n++; } eraseBrushes(k); dropEntities(e); dropEmptyBrushEnts(); say("Deleted %d", n);
+    if (!anySel()) { say("Nothing is selected"); return; } pushUndo("delete"); wholeStairs(); std::vector<char> k(M.br.size(), 0), e(M.en.size(), 0); int n = 0; for (int i : selB()) { k[i] = 1; n++; } for (int i : selE()) { e[i] = 1; n++; } eraseBrushes(k); dropEntities(e); dropEmptyBrushEnts(); say("Deleted %d", n);
 }
 static void insertMap(const Map& t, const Mat& m, int group, bool sel, bool lock = true) {   // copies the brushes and entities of t into the map
     std::vector<int> to(t.en.size(), 0); for (size_t i = 0; i < t.en.size(); i++) { if (i == 0) continue; Ent e = *t.en[i]; e.sel = sel && e.point; e.group = group; if (e.point) { double y = entAngle(e); V3 d = m.dir(V3(cos(y * DPI / 180), sin(y * DPI / 180), 0)); e.org = m.pt(e.org); if (!getKey(e, "angle").empty()) setKey(e, "angle", num(floor(fmod(atan2(d.y, d.x) * 180 / DPI + 360, 360) + .5))); else if (!getKey(e, "angles").empty()) setKey(e, "angles", "0 " + num(floor(fmod(atan2(d.y, d.x) * 180 / DPI + 360, 360) + .5)) + " 0"); } M.en.push_back(std::make_shared<Ent>(e)); to[i] = (int)M.en.size() - 1; }
-    for (auto& q : t.br) { Brush b = *q; b.ent = to[b.ent]; b.group = group; b.sel = sel; b.hidden = false; for (auto& f : b.f) f.sel = false; if (transformBrush(b, m, lock)) addBrush(b); } g_rev++;
+    std::map<int, int> live; if (!group) for (auto& q : t.stairs) { int id = M.nextGroup++; Stair s = q.second; stairMove(s, m); s.made.clear(); M.stairs[id] = s; live[q.first] = id; }   // stairs stay live, except inside a prefab
+    for (auto& q : t.br) { Brush b = *q; b.ent = to[b.ent]; auto st = live.find(b.group); b.group = st != live.end() ? st->second : group; b.sel = sel; b.hidden = false; for (auto& f : b.f) f.sel = false; if (transformBrush(b, m, lock)) addBrush(b); } g_rev++;
 }
 static bool g_cloneDbg = false;
 static void cloneSel() {   // like Reflex: the copy lands a grid step closer to you and a step up
     if (!anySel()) { say("Select something to clone first"); return; } pushUndo("clone"); V3 a, b; selBounds(a, b); V3 d; double g = std::max(1., A.grid); if (ortho()) d = A.right * g + A.up * g; else { V3 to = eye() - (a + b) * .5; if (fabs(to.x) > fabs(to.y)) d.x = to.x > 0 ? g : -g; else d.y = to.y > 0 ? g : -g; d.z = g; }
-    std::string t = ggmText(true, V3()); Map c; LoadInfo li; parseGgm(t, c, li, false); clearSel(); int grp = 0; { std::set<int> gr; for (auto& q : c.br) gr.insert(q->group); if (gr.size() == 1 && *gr.begin()) { Group ng = M.groups.count(*gr.begin()) ? M.groups[*gr.begin()] : Group(); ng.m = mul(moveMat(d), ng.m); grp = M.nextGroup++; M.groups[grp] = ng; } } insertMap(c, moveMat(d), grp, true, A.texLock); say("Cloned");
+    std::string t = ggmText(true, V3()); Map c; LoadInfo li; parseGgm(t, c, li, false); clearSel(); int grp = 0; { std::set<int> gr; for (auto& q : c.br) gr.insert(q->group); if (gr.size() == 1 && *gr.begin() && !c.stairs.count(*gr.begin())) { Group ng = M.groups.count(*gr.begin()) ? M.groups[*gr.begin()] : Group(); ng.m = mul(moveMat(d), ng.m); grp = M.nextGroup++; M.groups[grp] = ng; } } insertMap(c, moveMat(d), grp, true, A.texLock); say("Cloned");
 }
 static std::string g_clipText;
 static void copySel(bool cut) { if (!anySel()) return; V3 a, b; selBounds(a, b); g_clipText = ggmText(true, snapV(V3((a.x + b.x) / 2, (a.y + b.y) / 2, a.z), A.grid)); if (!A.noShell && OpenClipboard(A.hwnd)) { EmptyClipboard(); if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, g_clipText.size() + 1)) { memcpy(GlobalLock(h), g_clipText.c_str(), g_clipText.size() + 1); GlobalUnlock(h); SetClipboardData(CF_TEXT, h); } CloseClipboard(); } if (cut) deleteSel(); else say("Copied"); }
@@ -60,14 +61,14 @@ static bool mergeHull(const std::vector<int>& bs, Brush& o, bool exact) { if (bs
 static void mergeSel() { auto bs = selB(); Brush o; if (bs.size() < 2) { say("Select two or more brushes to merge"); return; } if (!mergeHull(bs, o, false)) { say("Those brushes can not be merged"); return; } bool ex = mergeHull(bs, o, true); pushUndo("merge"); std::vector<char> k(M.br.size(), 0); for (int i : bs) k[i] = 1; eraseBrushes(k); o.sel = true; addBrush(o); dropEmptyBrushEnts(); say(ex ? "Merged into one brush" : "Merged. A brush has to stay convex, so the gaps between them were filled"); }
 static void intersectSel() { auto bs = selB(); if (bs.size() < 2) { say("Select two or more brushes"); return; } Brush r = *M.br[bs[0]]; for (size_t i = 1; i < bs.size(); i++) { Brush o; if (!intersectBrush(r, *M.br[bs[i]], o)) { say("Those brushes have nothing in common"); return; } r = o; } pushUndo("intersect"); std::vector<char> k(M.br.size(), 0); for (int i : bs) k[i] = 1; eraseBrushes(k); r.sel = true; addBrush(r); dropEmptyBrushEnts(); say("Kept only the shared part"); }
 static bool bridgeFaces(FaceRef a, FaceRef b, Brush& o) { if (a.b == b.b) return false; const Brush &x = *M.br[a.b], &y = *M.br[b.b]; std::vector<V3> p = winding(x, x.f[a.f]), q = winding(y, y.f[b.f]); p.insert(p.end(), q.begin(), q.end()); Brush like; like.f.push_back(x.f[a.f]); like.ent = x.ent; if (!hullBrush(p, nullptr, x.f[a.f].t, texScale(), o)) return false; o.ent = x.ent; return volume(o) > .01; }
-static void groupSel() { if (!anySel()) return; pushUndo("group"); int g = M.nextGroup++; M.groups[g] = Group(); for (int i : selB()) ed(i).group = g; for (int i : selE()) edE(i).group = g; say("Grouped"); }
-static void ungroupSel() { if (!anySel()) return; pushUndo("ungroup"); for (int i : selB()) ed(i).group = 0; for (int i : selE()) edE(i).group = 0; say("Ungrouped"); }
+static void groupSel() { if (!anySel()) return; for (int i : selB()) if (isLive(*M.br[i])) { say("Live stairs can not go into a group. Finalize them first"); return; } pushUndo("group"); int g = M.nextGroup++; M.groups[g] = Group(); for (int i : selB()) ed(i).group = g; for (int i : selE()) edE(i).group = g; say("Grouped"); }
+static void ungroupSel() { if (!anySel()) return; pushUndo("ungroup"); for (int i : selB()) { M.stairs.erase(M.br[i]->group); ed(i).group = 0; } for (int i : selE()) edE(i).group = 0; say("Ungrouped"); }
 static void hideSel() { if (!anySel()) { int n = 0; for (auto& b : M.br) n += b->hidden; for (auto& e : M.en) n += e->hidden; if (!n) return; pushUndo("show"); for (size_t i = 0; i < M.br.size(); i++) if (M.br[i]->hidden) ed(i).hidden = false; for (size_t i = 0; i < M.en.size(); i++) if (M.en[i]->hidden) edE(i).hidden = false; say("Showing everything again"); return; } pushUndo("hide"); for (int i : selB()) { Brush& b = ed(i); b.hidden = true; b.sel = false; } for (int i : selE()) { Ent& e = edE(i); e.hidden = true; e.sel = false; } say("Hidden. Press J with nothing selected to show it again"); }
 
 // ---- textures on faces ----
 static void applyMat(const std::vector<FaceRef>& fs) { if (fs.empty()) return; pushUndo("material"); for (auto& r : fs) { Face& f = ed(r.b).f[r.f]; f.t.mat = A.mat; if (badTex(*M.br[r.b], f)) boxProject(f.t, f.p.n, texScale()); } if (g_hotOpt.autoHot) hotApply(fs, g_density); }
 static void setSrc(const Face& f) { A.src.ok = true; A.src.t = f.t; A.src.p = f.p; }
-static void copyMap(FaceTex& t, const FaceTex& s) { t.U = s.U; t.V = s.V; t.uo = s.uo; t.vo = s.vo; }
+static void copyMap(FaceTex& t, const FaceTex& s) { copyMapTo(t, s); }
 // One tile of the texture as a rectangle (or sheared, a parallelogram) lying in the face
 struct Quad { V3 o, x, y; };
 static bool quadOf(const FaceTex& t0, const Plane& p, V3 c, int w, int h, Quad& q) {

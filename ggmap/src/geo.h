@@ -38,6 +38,7 @@ struct FaceTex { int mat = 0; V3 U, V; double uo = 0, vo = 0; u32 contents = 0, 
 struct Face { Plane p; FaceTex t; std::vector<int> idx; bool sel = false; };   // idx: counterclockwise seen from outside
 struct Brush { std::vector<V3> v; std::vector<Face> f; int ent = 0, group = 0; bool sel = false, hidden = false; V3 mn, mx; };
 typedef std::shared_ptr<Brush> BrushP;
+static void copyMapTo(FaceTex& t, const FaceTex& s) { t.U = s.U; t.V = s.V; t.uo = s.uo; t.vo = s.vo; }
 
 static V3 anyPerp(V3 n) { V3 a = fabs(n.z) < .9 ? V3(0, 0, 1) : V3(1, 0, 0); return norm(cross(a, n)); }
 static V3 newell(const std::vector<V3>& w) { V3 n; for (size_t i = 0; i < w.size(); i++) { V3 a = w[i], b = w[(i + 1) % w.size()]; n = n + cross(a, b); } return n * .5; }
