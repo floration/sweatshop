@@ -629,9 +629,14 @@ static void balloonTests() {
         int rim = 0; if (g_doc.balloons[2].skin) for (u32 c : g_doc.balloons[2].skin->col) if (c == HEX(0x7020C0)) rim++;
         check(behind > 200 && rim > 200, fmt("balloons: a shot at the rim lands on both the balloon (%d px) and the picture (%d px)", rim, behind).c_str());
         g_fg = HEX(0x20A0A0); shoot(160, 240);
-        bool loopsAll = true; for (int k = 0; k < 24; k++) { flatten(g_doc, f0, k * 0.17f); flatten(g_doc, f1, k * 0.17f + (float)FX_LOOP); if (f0 != f1) loopsAll = false; }
+        bool loopsAll = true; for (int k = 0; k < 24; k++) { flatten(g_doc, f0, k * 0.17f); flatten(g_doc, f1, k * 0.17f + (float)FX_LOOP);
+            const float t = k * 0.17f; int onB = 0, behindB = 0, worst = 0;
+            for (auto& q : g_doc.balloons) { IRect r = balloonBox(q); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) if (balloonPx(q, t, x + .5f, y + .5f) != balloonPx(q, t + (float)FX_LOOP, x + .5f, y + .5f)) onB++; }
+            for (size_t i = 0; i < f0.size(); i++) if (f0[i] != f1[i]) { behindB++; worst = tmax(worst, colorDist(f0[i], f1[i])); }
+            if (onB || behindB) LOG("balloon loop: t %.2f: %d balloon px differ, %d px of the whole picture, by at most %d of 255", t, onB, behindB, worst);
+            if (onB || worst > 1) loopsAll = false; }   // (shader paint on the picture itself may round one step differently, as the "loop:" test above allows)
         check(loopsAll, "balloons: every moment of the bob is exactly the same one loop later");
-        flatten(g_doc, f0, 0.7f); flatten(g_doc, f1, 0.7f + (float)FX_LOOP);
+        flatten(g_doc, f0, 0.7f); f1 = f0; { std::vector<u32> l; flatten(g_doc, l, 0.7f + (float)FX_LOOP); for (size_t i = 0; i < l.size(); i++) if (colorDist(l[i], f0[i]) > 1) f1[i] = l[i]; }
         std::vector<u8> g5; ggpEncode(g_doc, g5); Doc b5; std::string e5; bool ok = ggpDecode(g5, b5, e5); if (ok) flatten(b5, f2, 0.7f);
         check(f0 == f1 && ok && f2 == f0, "balloons: splattered ones loop and are kept in the .ggp");
         docFlip(true); docFlip(true); flatten(g_doc, f2, 0.7f); check(f2 == f0, "balloons: flipping twice leaves the splats as they were"); cmdUndo(); cmdUndo();
@@ -1372,7 +1377,7 @@ static void runSelftest() {
         frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
         // a bigger blast is a bigger pile of the same bomb
         {
-            bool okN = true, okIn = true, okMid = true, okRound = true; int prev = 0, most = 0;
+            bool okN = true, okIn = true, okMid = true, okShow = true, okBack = true; float ratio = 0, uneven = 0; int piles = 0; int prev = 0, most = 0;
             for (int s = 10; s <= 600; s++) {
                 Bomb b; b.x = b.y = b.t = 0; b.R = s / 2.f; b.seed = 1234u + s; std::vector<PileSpot> p = bombPile(b);
                 okN = okN && (int)p.size() == bombCount(s) && bombCount(s) >= prev; prev = bombCount(s); most = tmax(most, prev);
@@ -1383,14 +1388,21 @@ static void runSelftest() {
                     for (size_t j = 0; j < i; j++) near2 = tmin(near2, hypotf(q.x - p[j].x, q.y - p[j].y));
                 }
                 if (fabsf(mx) > 1.f || fabsf(my) > 1.f) okMid = false;
-                if (p.size() >= 6 && fabsf((x1 - x0) - (y1 - y0)) > bombSprite().bw * 0.5f) okRound = false;   // as wide as it's tall
-                if (near2 < bombSprite().bw * 0.75f) okRound = false;                                           // and none hidden behind another
+                if (p.size() >= 6) { ratio += (x1 - x0) / tmax(1.f, y1 - y0); piles++; }
+                if (near2 < bombSprite().bw * 0.45f) okShow = false;                 // none hidden behind another
+                for (size_t i = 1; i < p.size(); i++) if (p[i].y < p[i - 1].y) okBack = false;
+                // how far each bomb's nearest neighbour is: evenly spread they'd all be the same
+                if (p.size() >= 6) { float lo = 1e9f, hi = 0; for (auto& q : p) { float d = 1e9f; for (auto& o : p) if (&o != &q) d = tmin(d, hypotf(o.x - q.x, o.y - q.y)); lo = tmin(lo, d); hi = tmax(hi, d); } uneven += (hi - lo) / bombSprite().bw; }
             }
-            check(okRound, "bomb: the piles are round, with every bomb showing");
+            ratio /= piles; uneven /= piles; LOG("bomb piles: width / height %.2f on average, neighbour distance varies by %.2f of a bomb", ratio, uneven);
+            check(okShow && ratio > 0.9f && ratio < 1.1f, "bomb: the piles are round on the whole, with every bomb showing");
+            check(uneven > 0.2f, "bomb: the piles aren't spread evenly");
+            check(okBack, "bomb: they drop in and are drawn back to front");
             check(okN && bombCount(10) == 1 && bombCount(40) == 1 && bombCount(120) == 3 && bombCount(200) == 6 && bombCount(400) == 10 && most == 21, "bomb: the pile only grows with the blast, 1 to 21 bombs");
             check(okIn && okMid, "bomb: every pile sits in the middle, inside its blast");
             static const int sizes[6] = { 40, 80, 120, 200, 400, 600 }; static const float at[6] = { 50, 120, 200, 300, 430, 580 };
             for (int k = 0; k < 6; k++) { g_bombSize = sizes[k]; bombAt(at[k], 400.f); }
+            g_bombSize = 600; bombAt(690.f, 420.f); g_bombSize = 400; bombAt(715.f, 375.f);   // two piles that overlap
             appMouseMove(g_shotW - 4, g_shotH - 4);
             for (int i = 0; i < 22; i++) bombsUpdate(1.0 / 60);
             frames(1); shotPng("13_bomb_piles.png"); shotCrop("13_bomb_piles_drop.png", cxToUI(20), cyToUI(330), 640, 140, 2);

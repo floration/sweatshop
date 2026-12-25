@@ -212,7 +212,7 @@ Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then 
 that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
 of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was
 already there, just moved around, never darkened; the options set the blast size; the bombs
-are always the same size, a bigger blast just drops more of them in a round pile: 1 bomb up to 59 px, 2 from 60, 3 from
+are always the same size, a bigger blast just drops more of them in a loose round pile, back ones first: 1 bomb up to 59 px, 2 from 60, 3 from
 100, 4 from 140, 5 from 170, 6 from 200, 7 from 250, 8 from 300, 10 from 350, 12 from 420, 15 from 480, 18 from
 540 and 21 at 600; the pile goes off as one bang, which is one undo step), Marker (see-through highlighter),
 Twirl (the swirl icon: hold it over the picture and it turns round, most in the middle, fading out to

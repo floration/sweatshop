@@ -1943,11 +1943,24 @@ static const BombSprite& bombSprite() {
     return S;
 }
 static float bombPixel() { return tmax(1.f, g_zoom / g_scale); }   // UI px per icon pixel
-// the pile: a round heap centred on the click, turned differently every time. Places are in whole icon pixels from the
-// click to the middle of each ball, from the middle outward (the order they drop in).
+// the pile: goochie: "they shouldn't always be distributed evenly and also they should draw back to front". Bombs thrown
+// at random into a circle round the click, some leaning on each other, some with a gap, different every time; none so
+// close that it hides another. Places are in whole icon pixels from the click to the middle of each ball, the furthest
+// back (highest up) first: they drop in and are drawn in that order, so a new one always lands in front.
 static std::vector<PileSpot> bombPile(const Bomb& b) {
-    std::vector<PileSpot> v = bombRings(bombCount((int)lroundf(b.R * 2)), bombSprite().bw * 0.94f, b.seed);
-    for (auto& s : v) { s.x = floorf(s.x + .5f); s.y = floorf(s.y + .5f); }
+    std::vector<PileSpot> v; int n = bombCount((int)lroundf(b.R * 2)); if (n == 1) { v.push_back({ 0, 0 }); return v; }
+    const float bw = bombSprite().bw, reach = bw * 0.5f * sqrtf((float)n) * 1.02f; float mx = 0, my = 0;
+    for (int k = 0; k < n; k++) {
+        PileSpot best = { 0, 0 }; float bestD = -1, want = bw * (0.55f + 0.45f * bombHash(k, 5, b.seed));   // how near its neighbours this one may lie
+        for (int t = 0; t < 60 && bestD < want; t++) {
+            float a = bombHash(k * 64 + t, 1, b.seed) * 6.2831853f, r = reach * powf(bombHash(k * 64 + t, 2, b.seed), k * 3 < n ? 1.1f : 0.6f), d = 1e9f;   // the first few near the middle, so it's never hollow
+            PileSpot s = { cosf(a) * r, sinf(a) * r }; for (auto& o : v) d = tmin(d, hypotf(o.x - s.x, o.y - s.y));
+            if (d > bestD) { bestD = d; best = s; }
+        }
+        v.push_back(best); mx += best.x / n; my += best.y / n;
+    }
+    for (auto& s : v) { s.x = floorf(s.x - mx + .5f); s.y = floorf(s.y - my + .5f); }
+    std::stable_sort(v.begin(), v.end(), [](const PileSpot& p, const PileSpot& q) { return p.y < q.y; });
     return v;
 }
 // bomb k of a pile drops in a moment after the one before it and bounces once; false = not there yet
@@ -1997,11 +2010,16 @@ static void drawBombs() {
         if (b.t < 0.08f) { int rr = (int)(r * 0.8f); for (int y = -rr; y <= rr; y++) for (int x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) pset(ux + x, uy + y, (x * x + y * y) < rr * rr / 3 ? C_WHITE : HEX(0xFFE080)); }
         int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; for (int k = 0; k < 2; k++) pset(ux + (int)lroundf(cosf(a) * (r - k)), uy + (int)lroundf(sinf(a) * (r - k)), k ? HEX(0xFF8000) : HEX(0xFFFFA0)); }
     }
-    for (auto& b : g_bombs) {
-      std::vector<PileSpot> pile = bombPile(b); int n = (int)pile.size();
-      std::vector<int> order(n); for (int k = 0; k < n; k++) order[k] = k;
-      std::stable_sort(order.begin(), order.end(), [&](int p, int q) { return pile[p].y < pile[q].y; });
-      for (int k : order) {   // from the top down: the lower ones lie in front, so every fuse shows
+    // every bomb of every pile, back to front (by where it lies, not where it is while dropping), so piles that overlap mix properly
+    std::vector<std::vector<PileSpot>> piles; struct Item { float y; int b, k; }; std::vector<Item> items;
+    for (size_t i = 0; i < g_bombs.size(); i++) {
+        piles.push_back(bombPile(g_bombs[i]));
+        for (size_t k = 0; k < piles[i].size(); k++) items.push_back({ g_bombs[i].y * g_zoom / g_scale + piles[i][k].y * bombPixel(), (int)i, (int)k });
+    }
+    std::stable_sort(items.begin(), items.end(), [](const Item& p, const Item& q) { return p.y < q.y; });
+    {
+      for (const Item& it : items) {
+        const Bomb& b = g_bombs[it.b]; const std::vector<PileSpot>& pile = piles[it.b]; const int k = it.k, n = (int)pile.size();
         float dy; if (!bombDrop(b, k, n, dy)) continue;
         float left = bombLeft(b, k), ps = bombPixel();
         float ux = (originX() + b.x * g_zoom) / g_scale + pile[k].x * ps, uy = (originY() + b.y * g_zoom) / g_scale + (pile[k].y + dy) * ps;
