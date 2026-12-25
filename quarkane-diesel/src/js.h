@@ -1,0 +1,4 @@
+#pragma once
+#include "a.h"
+struct J{B t=0;double n=0;st s;vc<J>a;vc<std::pair<st,J>>o;const J&operator[](const char*k)const{static const J z;fa(x,o)if(x.first==k)return x.second;return z;}const J&operator[](int i)const{static const J z;return i<(int)a.size()&&i>=0?a[i]:z;}explicit operator bool()const{return t!=0;}int i(int d=0)const{return t==1?(int)n:d;}};
+inline J jp(const char*&p){auto ws=[&]{while(*p&&strchr(" \n\r\t,:",*p))p++;};J j;ws();if(*p=='{'){p++;j.t=4;for(;;){ws();if(!*p||*p=='}'){if(*p)p++;break;}J k=jp(p);j.o.push_back({k.s,jp(p)});}}else if(*p=='['){p++;j.t=3;for(;;){ws();if(!*p||*p==']'){if(*p)p++;break;}j.a.push_back(jp(p));}}else if(*p=='"'){p++;j.t=2;while(*p&&*p!='"'){if(*p=='\\')p++;j.s+=*p++;}if(*p)p++;}else if(!strncmp(p,"true",4)){p+=4;j.t=1;j.n=1;}else if(!strncmp(p,"false",5)){p+=5;j.t=1;}else if(!strncmp(p,"null",4))p+=4;else{char*e;j.n=strtod(p,&e);j.t=1;if(e==p)p++;else p=e;}return j;}
