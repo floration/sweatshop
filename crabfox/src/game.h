@@ -174,7 +174,7 @@ static const int SLOTS = 4;
 static const float SLOT_W = 2 * PX / SLOTS, PILLAR_R = 1.15f, CRAB_HW = 1.0f, RUN_Z = 400;
 // where a collectible jelly turns up: d is how far along the level, then it appears far ahead at (x, y)
 struct JSpawn { float d, x, y; };
-struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; };
+struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; float top = PILLAR_TOP; };   // top: how tall, for shots
 struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };   // kind 0 open, 1 stone, 2 breakable
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; bool arc = false; float age = 0, vx = 0, sx = -1e9f, sy = 0; };   // arc: thrown in an arch on screen until it falls off (enemy kill points)
 struct TLight { vec3 p, col; float r, life, max; };
@@ -182,6 +182,8 @@ struct Input { float mx, my; bool fire, roll; vec3 aim; bool fire2 = false, supe
 #include "leveldef.h"   // levels made in the editor: keyframes on a timeline
 #include "jungle.h"   // goochie: concept looks for the jungle island's levels
 #include "islands.h"  // goochie: and a theme for every level of the other islands
+static const float RUN_Z_DODGE = RUN_Z;
+#include "jungle_dodge.h"   // goochie: things to steer round on the jungle's ground levels
 // any creature's model by its kind (the game, and the bestiary's preview). idx staggers their animations; rage: Big Puffdar's anger
 static void drawFoe(std::vector<Vtx>& o, int type, const Xf& x, float time, int idx, float fl, float rage) {
     switch (type) {
@@ -272,6 +274,7 @@ static const Line L_BOSSDEAD[] = { { W_OCTA, "BIG PUFFDAR got popped lmaooo" }, 
 static const Line L_PILLARS[] = { { W_BARN, "Level two, Crabfox. The Pillar Straits. Steer through the gaps between the columns." },
     { W_OCTA, "the cracked orange ones break if you shoot them bestie the grey ones do NOT" }, { W_SHRIMP, "and grab the jellies bro gold medal or its so over" } };
 static const Line L_DEEP2[] = { { W_BARN, "Back to the Coral Deep, Crabfox. They've brought friends this time." }, { W_SHRIMP, "round two lets gooo the puffdars are mad fr" } };
+static const Line L_DODGEHIT[] = { { W_SHRIMP, "bro it was RIGHT THERE" }, { W_OCTA, "that was standing still crabfox" }, { W_BARN, "Eyes front, son. Go round it, not through it." } };   // into something on a jungle level
 static const Line L_PILLARHIT[] = { { W_SHRIMP, "bro hit a WALL in 4k" }, { W_OCTA, "the pillar was standing still crabfox" }, { W_BARN, "It's a rock, son. They don't move. Go round." }, { W_SHRIMP, "you got rock blocked lmao" } };
 static const Line L_BREAK[] = { { W_SHRIMP, "rock got obliterated" }, { W_OCTA, "demolition era" }, { W_SHRIMP, "that pillar is in pieces fr" } };
 static const Line L_FINAL[] = { { W_BARN, "Last stretch! One gap a row, and it's plugged with the cracked stuff. Blast your way through!" } };
@@ -431,7 +434,30 @@ struct Game {
     }
     static float slotX(int k) { return -PX + (k + .5f) * SLOT_W; }
     void spawnRow(const Row& r) {
-        for (int k = 0; k < SLOTS; k++) if (r.kind[k]) { Pillar q; q.p = V(slotX(k), SEA_Y, -RUN_Z); q.r = PILLAR_R; q.brk = r.kind[k] == 2; q.hp = q.maxhp = 5.0f + loop * 2; q.flash = 0; q.hit = false; q.seed = rnd32(g_rng); pils.push_back(q); }
+        for (int k = 0; k < SLOTS; k++) if (r.kind[k]) { Pillar q; q.p = V(slotX(k), SEA_Y, -RUN_Z); q.r = PILLAR_R; q.brk = r.kind[k] == 2; q.hp = q.maxhp = 5.0f + loop * 2; q.flash = 0; q.hit = false; q.seed = rnd32(g_rng); if (jungleGround(look)) q.top = jungleDodgeTop(look, q.seed); pils.push_back(q); }
+    }
+    // goochie: a few things to steer round on the jungle's ground levels. One or two at a time, well apart, the same ones every
+    // time you play a level. Never more than two of the four slots, so there's always a wide way through. A level with
+    // pillar rows of its own from the editor keeps just those.
+    float dodgeNext = 1e9f; u32 dodgeRng = 1; int dodgeLast = -1, dodgeN = 0;
+    void dodgeReset(float t0) {
+        dodgeNext = 1e9f; dodgeLast = -1; dodgeN = 0; if (!script || !jungleGround(look)) return;
+        for (const LvEvent& e : script->ev) if (e.type == EV_PILLARS) return;
+        dodgeRng = 2166136261u; for (const char* c = script->name; *c; c++) dodgeRng = (dodgeRng ^ (u8)*c) * 16777619u; dodgeRng |= 1; for (int i = 0; i < 8; i++) rnd32(dodgeRng);
+        dodgeNext = t0 + 3 + rnd01(dodgeRng) * 2;
+    }
+    void addDodge(int k, float z) { Pillar q; q.p = V(slotX(k) + (rnd01(dodgeRng) - .5f) * 1.2f, SEA_Y, -RUN_Z - z); q.r = PILLAR_R; q.brk = false; q.hp = q.maxhp = 5; q.flash = 0; q.hit = false; q.seed = rnd32(dodgeRng); q.top = jungleDodgeTop(look, q.seed); pils.push_back(q); dodgeN++; }
+    void updateDodge() {
+        if (scriptT < dodgeNext) return; dodgeNext = scriptT + 7.5f + rnd01(dodgeRng) * 4;
+        if (scriptT > script->length - 9.5f) { dodgeNext = 1e9f; return; }   // it would only get here after the end
+        bool no[SLOTS] = {}; int open = 0;   // not on top of a jellyfish formation (those turn up 100 nearer, a moment later)
+        for (const LvEvent& e : script->ev) if (e.type == EV_JELLY && e.t > scriptT - .5f && e.t < scriptT + 3.2f) for (int k = 0; k < SLOTS; k++) if (fabsf(slotX(k) - e.x) < PILLAR_R + (e.a == 2 ? 3.4f : 2.4f)) no[k] = true;
+        for (int k = 0; k < SLOTS; k++) if (!no[k]) open++;
+        if (!open) { dodgeNext = scriptT + 2; return; }
+        float roll = rnd01(dodgeRng); int a = 0; for (int i = 0; i < 40; i++) { a = (int)(rnd01(dodgeRng) * SLOTS) & 3; if (rnd01(dodgeRng) < .5f) a = 1 + (a & 1); if (!no[a] && (a != dodgeLast || open == 1)) break; }   // mostly toward the middle, so you do have to move
+        if (no[a]) return; addDodge(a, 0); dodgeLast = a; if (roll < .6f || open < 2) return;
+        int b = a; for (int i = 0; i < 40 && (b == a || no[b]); i++) b = (int)(rnd01(dodgeRng) * SLOTS) & 3;
+        if (b != a && !no[b]) addDodge(b, roll < .8f ? rnd01(dodgeRng) * 2 : 38 + rnd01(dodgeRng) * 10);   // a pair side by side, or one after the other
     }
     void endLevel() {   // the level's done: tally the jellies, fade out, then into the loading box
         if (phase != PH_PLAY) return;
@@ -534,7 +560,7 @@ struct Game {
         int best_ = -1; float bt = 1e9f; float a = d.x * d.x + d.z * d.z; if (a < 1e-8f) { if (tOut) *tOut = bt; return -1; }
         for (size_t i = 0; i < pils.size(); i++) { const Pillar& q = pils[i]; if (q.p.z > cam.z - 1) continue;
             float ox = o.x - q.p.x, oz = o.z - q.p.z, b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - q.r * q.r, h = b * b - a * c; if (h < 0) continue;
-            float t = (-b - sqrtf(h)) / a; if (t <= 0) continue; float y = o.y + d.y * t; if (y < SEA_Y || y > SEA_Y + PILLAR_TOP) continue;
+            float t = (-b - sqrtf(h)) / a; if (t <= 0) continue; float y = o.y + d.y * t; if (y < SEA_Y || y > SEA_Y + q.top) continue;
             if (t < bt) { bt = t; best_ = (int)i; } }
         if (tOut) *tOut = bt; return best_;
     }
@@ -737,7 +763,7 @@ struct Game {
         for (int i = 0; i < 6; i++) { Debris d; d.p = pp; d.v = V(rnd(-6, 6), rnd(2, 8), rnd(-2, 4)); d.axis = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); d.ang = 0; d.spin = rnd(5, 12); d.life = 1.5f; d.size = .14f; d.col = V(.93f, .32f, .12f); de.push_back(d); }
         for (Bullet& b : bu) if (b.p.z > -16 && b.fade == 0) { spark(b.p, b.col, 2, 3); b.fade = .001f; }   // a breather
         if (hp <= 0) { alive = false; deadT = 0; explode(pp, true, V(1, .4f, .1f)); snd(S_OVER, .8f); if (score > best) best = score; commNow(L_DEAD, NL(L_DEAD)); }
-        else if (hp == 2) commNow(L_LOW, NL(L_LOW)); else if (hurtBy == 1) { chatterCd = 0; chatter(L_PILLARHIT, NL(L_PILLARHIT), .9f); }
+        else if (hp == 2) commNow(L_LOW, NL(L_LOW)); else if (hurtBy == 1) { chatterCd = 0; if (jungleGround(look)) chatter(L_DODGEHIT, NL(L_DODGEHIT), .9f); else chatter(L_PILLARHIT, NL(L_PILLARHIT), .9f); }
         else if (!chatter(L_HURT, NL(L_HURT), .8f) && comms.empty()) { chatterCd = 0; chatter(L_HURT, NL(L_HURT), .5f); }
         hurtBy = 0;
     }
@@ -934,7 +960,7 @@ struct Game {
         // goochie: themes 2..8 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
         // 9.. are the other islands' levels (islands.h)
         look = d->theme >= 2 ? clampi(d->theme - 1, 1, THEME_N - 2) : 0; testProg = -1;
-        script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
+        script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox(); dodgeReset(t0);
     }
     void fireEvent(const LvEvent& e) {
         switch (e.type) {
@@ -959,6 +985,7 @@ struct Game {
         if (!script || demo || intro || phase != PH_PLAY || !alive) return;
         scriptT += dt;
         while (scriptNext < script->ev.size() && script->ev[scriptNext].t <= scriptT) fireEvent(script->ev[scriptNext++]);
+        updateDodge();
         if (phase == PH_PLAY && scriptT >= script->length) { bool any = false; for (const Enemy& e : en) if (e.alive) any = true; if (!any) endLevel(); }   // past the end and nothing left: done
     }
     void spawner(float dt) {
@@ -1233,7 +1260,7 @@ struct Game {
             drawChest(o, g, c.p, CHEST_S, lid, c.flash > 0, time + (c.seed & 255) * .1f, c.state == 0);
             if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
-        for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) if (look >= ISL_LOOK0) islPillar(o, g, look, q.p, q.r, q.seed, q.brk, q.flash, time); else drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
+        for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) if (look >= ISL_LOOK0) islPillar(o, g, look, q.p, q.r, q.seed, q.brk, q.flash, time); else if (jungleGround(look)) jungleDodge(o, g, look, q.p, q.r, q.top, q.seed, q.brk, q.flash, time, cam); else drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
         for (const Pick& k : picks) { if (mystic) break; float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));

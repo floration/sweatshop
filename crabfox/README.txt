@@ -110,6 +110,13 @@ reef rock just takes the hits. Near the end each row has a single way through, a
 gap is plugged with cracked rock you have to blast. Hitting a pillar costs a shell, and a barrel
 roll won't get you through rock. 40 rows, about 75 s.
 After level 2 you go round again (level 3 is the Coral Deep, harder).
+JUNGLE ISLAND's ground levels (all but the two above the canopy) have a few things standing in the way,
+one or two at a time every 8 to 11 seconds: palm clumps and sea stacks on the beach, a river giant or a
+mossy rock at the falls, carved columns and totems at the temple, basalt and lava-cracked spires at the
+volcano, crystals and dripstone in the grotto. They work like the pillars: steer round, no rolling or
+shooting through, a hit costs a shell. At least two of the four slots are always open, and they're in the
+same places each time. Put a PILLAR ROW in one of these levels in the editor and only your own rows appear,
+in that level's look (src\jungle_dodge.h).
 JELLIES: lots of friendly blue jellyfish float in every level, in formations: broken lines (some
 links missing) that drift across the lane, rings facing you, and loose clusters. The Coral Deep has
 10 formations (~70 jellies); in the Pillar Straits most gaps between rows hold one, the lines leading

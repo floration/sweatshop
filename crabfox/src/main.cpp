@@ -1245,6 +1245,20 @@ static void runShots() {
                 R.stackHold = PN[c] == 0; shot(PN[c] ? PN[c] : "held");
                 LOG("island level %s: look %d, %zu enemies at %.1f s", n.name, G.look, G.en.size(), G.time); }
             startGame(); G.god = false; }
+        {   // goochie: things to dodge on the jungle's ground levels: both kinds of each close up, then every level flown by the bot, not cheating
+            static LevelDef IL; const int ND[7] = { 4, 5, 6, 7, 8, 9, 32 }; float cx = 0, cy = 0;
+            for (int c = 0; c < 7; c++) { nodeLevel(g_ow.w, ND[c], IL); startGame(); G.god = true; G.startScripted(&IL); const int lk = G.look;
+                if (jungleGround(lk)) { for (int k = 0; k < 90; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); G.en.clear(); G.bu.clear(); G.pa.clear(); G.pils.clear(); G.bannerT = 0; G.comms.clear(); G.dodgeRng = 77 + c;
+                    int have[2] = { 0, 0 }; for (int i = 0; i < 60 && G.pils.size() < 3; i++) { u32 was = G.dodgeRng; G.addDodge(G.pils.empty() ? 1 : G.pils.size() == 1 ? 3 : 0, 0); int kd = (int)(hashf(G.pils.back().seed, 2, 5) * 2) & 1; if (G.pils.size() < 3 && have[kd]) { G.pils.pop_back(); rnd32(G.dodgeRng); (void)was; continue; } have[kd]++; }
+                    for (size_t i = 0; i < G.pils.size(); i++) G.pils[i].p.z = i == 0 ? -19.0f : i == 1 ? -24.0f : -90.0f;
+                    F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); char nm[64]; snprintf(nm, sizeof nm, "0z%d_dodge_%s", lk, JUNGLE_LOOK_SLUG[lk]); shot(nm); }
+                startGame(); G.god = true; G.startScripted(&IL); int hits = 0, tight = 0; size_t most = 0; bool pic = !jungleGround(lk); std::vector<u32> seen; G.god = false; G.invuln = 0;
+                for (int f = 0; f < 60 * 100 && G.phase != PH_OUT && G.phase != PH_LOAD; f++) { Input in = botInput(f / 60.0f, cx, cy); G.hp = 3; G.alive = true; G.update(1 / 60.0f, in); most = tmax(most, G.pils.size());
+                    for (const Pillar& q : G.pils) { if (q.hit) { bool old = false; for (u32 s : seen) if (s == q.seed) old = true; if (!old) { seen.push_back(q.seed); hits++; } } }
+                    for (const Pillar& q : G.pils) { int row = 0; for (const Pillar& p : G.pils) if (fabsf(p.p.z - q.p.z) < 12) row++; if (row > 2) tight++; }
+                    if (!pic && !G.pils.empty() && G.scriptT > 25 && !G.en.empty() && G.pils[0].p.z > -48 && G.pils[0].p.z < -30) { pic = true; F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); char nm[64]; snprintf(nm, sizeof nm, "0z%d_dodge_%s_play", lk, JUNGLE_LOOK_SLUG[lk]); shot(nm); } }
+                LOG("DODGE %s: look %d, %d to dodge, bot hit %d, rows over two %d, %zu at once, %.0f s%s", IL.name, lk, G.dodgeN, hits, tight, most, G.scriptT, tight || jungleGround(lk) != (G.dodgeN > 0) ? "  <-- WRONG" : ""); }
+            startGame(); G.god = false; }
         {   // goochie: every level on the desert, snow, city, cloud and space islands, loaded as the map loads it, two to a picture
             static LevelDef IL; int held = 0, last = 31;
             for (int c = 10; c <= last; c++) { const WNode& n = g_ow.w.nodes[c];
@@ -1339,8 +1353,8 @@ static void runShots() {
         toTitle(); g_rng = 0x1234567u;
     }
     {   // every comms line has to fit its box (3 lines)
-        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_CHEST, L_CHEST3, L_PILLARS, L_DEEP2, L_PILLARHIT, L_BREAK, L_FINAL, L_JELLY, L_JELLYALL, L_LOAD };
-        const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_CHEST), NL(L_CHEST3), NL(L_PILLARS), NL(L_DEEP2), NL(L_PILLARHIT), NL(L_BREAK), NL(L_FINAL), NL(L_JELLY), NL(L_JELLYALL), NL(L_LOAD) };
+        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_CHEST, L_CHEST3, L_PILLARS, L_DEEP2, L_PILLARHIT, L_DODGEHIT, L_BREAK, L_FINAL, L_JELLY, L_JELLYALL, L_LOAD };
+        const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_CHEST), NL(L_CHEST3), NL(L_PILLARS), NL(L_DEEP2), NL(L_PILLARHIT), NL(L_DODGEHIT), NL(L_BREAK), NL(L_FINAL), NL(L_JELLY), NL(L_JELLYALL), NL(L_LOAD) };
         int bad = 0, total = 0; for (int s = 0; s < (int)(sizeof ns / sizeof ns[0]); s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66, &g_pfNpc).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
         LOG("comms: %d lines, %d too long", total, bad);
     }
