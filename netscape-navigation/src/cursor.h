@@ -1,7 +1,7 @@
 // cursor.h - the mouse pointers, drawn dot by dot. They are handed to Windows as real cursors, so they never lag behind the hand.
 #pragma once
 
-enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_NONE };   // NONE: while a screen saver runs
+enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_NONE };   // NONE: while the computer starts, and while a screen saver runs
 static const char* const MOUSE_NAMES[] = { "White", "Black", "Steel", "Rainbow" }; static const int NMOUSE = 4, CUS = 32, GLASS = 11;
 struct CurImg { u32 p[CUS * CUS]; int hx, hy; };   // 0 is see-through, everything else has 0xFF on top
 static u32 hueOf(float h) { auto f = [&](float o) { float k = h + o; k -= floorf(k); return (int)(255 * sat(fabsf(k * 6 - 3) - 1)); }; return (u32)(f(0) << 16 | f(2 / 3.f) << 8 | f(1 / 3.f)); }

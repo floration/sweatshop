@@ -23,28 +23,29 @@ static HWND g_hwnd; static int g_mx = -1, g_my = -1; static bool g_full = false;
 static void fullscreen() { static LONG st = 0; g_full = !g_full; if (g_full) { GetWindowRect(g_hwnd, &g_rc); st = GetWindowLongW(g_hwnd, GWL_STYLE); MONITORINFO mi = { sizeof mi }; GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi); SetWindowLongW(g_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED); } else { SetWindowLongW(g_hwnd, GWL_STYLE, st); SetWindowPos(g_hwnd, 0, g_rc.left, g_rc.top, g_rc.right - g_rc.left, g_rc.bottom - g_rc.top, SWP_FRAMECHANGED | SWP_NOZORDER); } }
 
 // The pointer belongs to the 1997 computer, so it lives on the glass: while it is held it can not leave the picture. Ctrl + Alt or
-// another program lets it go, a click on the picture takes it back. A pointer that is hidden by a screen saver never leaves the window.
+// another program lets it go, a click on the picture takes it back. A pointer that is hidden, at the start or by a screen saver, never leaves the window.
 // While the television is off (F12) nothing is held.
 static struct { bool held = false, let = false, clip = false; RECT set = {}, got = {}; } GRAB;
 static bool mouseAt(RECT& c, POINT& p) { return GetClientRect(g_hwnd, &c) && c.right > 0 && c.bottom > 0 && GetCursorPos(&p) && ScreenToClient(g_hwnd, &p); }
 static void clipTo(const RECT* r) {   // only when it changes: every call wakes the window up
     if (!r) { if (GRAB.clip) ClipCursor(0); GRAB.clip = false; return; } RECT now; GetClipCursor(&now); if (GRAB.clip && EqualRect(r, &GRAB.set) && EqualRect(&now, &GRAB.got)) return; GRAB.clip = ClipCursor(r) != 0; GRAB.set = *r; GetClipCursor(&GRAB.got);
 }
+static bool unseen() { return SV.on || (g_cursor == CU_NONE && !GRAB.let); }   // the computer starts, or a screen saver runs
 static void letGo() { GRAB.held = false; clipTo(nullptr); }
 static void hold() {
     RECT c; POINT p; static int was = 0; if (GetForegroundWindow() != g_hwnd || g_min || tvOff() || !mouseAt(c, p)) { letGo(); GRAB.let = false; } else {
         const float w = (float)c.right, h = (float)c.bottom; const bool ours = PtInRect(&c, p) != 0; if (!GS.keepIn || GRAB.let) GRAB.held = false; else if (!GRAB.held && ours && inPic(w, h, p.x, p.y)) GRAB.held = true;
         if (GRAB.held) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); RECT r = { (LONG)ox, (LONG)oy, (LONG)(ox + sw), (LONG)(oy + sh) }; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); int x = p.x, y = p.y; if (!inPic(w, h, x, y)) { intoPic(w, h, x, y); POINT q = { x, y }; ClientToScreen(g_hwnd, &q); SetCursorPos(q.x, q.y); g_mx = x; g_my = y; } }   // the rectangle does most of it, this does the round corners
-        else if (SV.on && (ours || GRAB.clip)) { RECT r = c; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); } else clipTo(nullptr); }
+        else if (unseen() && (ours || GRAB.clip)) { RECT r = c; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); } else clipTo(nullptr); }
     const int title = tvOff() ? 2 : GRAB.held ? 1 : 0;
     static const wchar_t* const TITLES[] = { L"NETSCAPE NAVIGATION", L"NETSCAPE NAVIGATION - Ctrl + Alt lets the mouse go, F12 is the power button", L"NETSCAPE NAVIGATION - F12 turns the monitor on" };
     if (was != title) { was = title; SetWindowTextW(g_hwnd, TITLES[title]); }
 }
 static HCURSOR pointer() {
     RECT c; POINT p; if (!mouseAt(c, p)) return LoadCursor(0, IDC_ARROW); const float w = (float)c.right, h = (float)c.bottom;
-    if (!SV.on && !IN_.down && onPower(w, h, p.x, p.y)) return LoadCursor(0, IDC_HAND);
+    if (!unseen() && !IN_.down && onPower(w, h, p.x, p.y)) return LoadCursor(0, IDC_HAND);
     if (tvOff()) return LoadCursor(0, IDC_ARROW);
-    if (!SV.on && !GRAB.held && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
+    if (!unseen() && !GRAB.held && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
     float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, sh / SH, w, h, p.x, p.y);
 }
 static void power() {
@@ -77,6 +78,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     loadState(); setMode(GS.res); tvOpen(g_dir + L"\\tv.txt"); LARGE_INTEGER q; QueryPerformanceCounter(&q); DR = Rng((u64)q.QuadPart ^ (u64)time(0) << 20); POOL.start(clampv((int)std::thread::hardware_concurrency() / 2, 2, 8));
     WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"netnav"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int cw, ch; startSize(wa.right - wa.left, wa.bottom - wa.top, GS.crt, cw, ch);
     RECT r = { 0, 0, cw, ch }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
+    g_cursor = CU_NONE;
     g_hwnd = CreateWindowW(L"netnav", L"NETSCAPE NAVIGATION", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + std::max(0, (int)(wa.bottom - wa.top - wh) / 2), ww, wh, 0, 0, hi, 0); vkrInit(hi, g_hwnd); ShowWindow(g_hwnd, SW_SHOW); g_boot = g_now = nowMs(); double t0 = nowMs(); helperEvent("start", "");
     // Order matters for lag: sleep, wait for the graphics card, and only then read the mouse, paint and show.
     // A quiet desktop is painted once per refresh of the monitor. Input wakes it up at once, up to 250 times a second.
@@ -90,7 +92,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         const int hereX = IN_.mx, hereY = IN_.my;
         bool more = false; MSG m; while (!more && PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); more = m.message == WM_LBUTTONDOWN || m.message == WM_LBUTTONDBLCLK || m.message == WM_LBUTTONUP || m.message == WM_RBUTTONDOWN; } if (g_exit) break; RECT c; GetClientRect(g_hwnd, &c); int x = g_mx, y = g_my; if (c.right > 0 && c.bottom > 0) toPic((float)c.right, (float)c.bottom, x, y); IN_.mx = clampv(x, 0, SW - 1); IN_.my = clampv(y, 0, SH - 1);
         if (tvOff()) { IN_ = Inp(); IN_.mx = hereX; IN_.my = hereY; memset(HELD, 0, sizeof HELD); }   // nobody works on a screen that is off. The computer stays on
-        static HCURSOR oc = 0; desktop(nowMs()); HCURSOR nc = pointer(); if (oc != nc) { oc = nc; POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
+        static HCURSOR oc = (HCURSOR)INVALID_HANDLE_VALUE; desktop(nowMs()); HCURSOR nc = pointer(); if (oc != nc) { oc = nc; POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
         if (!more) break; }
         g_time = (float)((nowMs() - t0) / 1000); g_on = std::min({ 1.f, g_time / .8f, (float)((g_now - g_modeAt) / 350) }); if (show) vkrFrame(g_scr.data());
     }

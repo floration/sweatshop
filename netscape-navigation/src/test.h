@@ -510,7 +510,7 @@ static void bootTest() {
             if (rude && i % 20 == 5) { IN_.press = true; IN_.keys.push_back(VK_SPACE); }
             if (rude && i == 30) T_ += 9000;
             desktop(T_ += 20);
-            if (g_cursor != CU_WAIT) break;
+            if (g_cursor != CU_NONE) break;                  // no pointer until the desktop is there
             seen += 20;
         }
         return seen;
