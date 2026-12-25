@@ -37,8 +37,9 @@ export function shot(html, w, h, out, dep = '') {
 // ---------- fonts, all from ../fonts, which are our own ----------
 const ttf = join(root, '../fonts/ttf'), files = {};
 for (const d of readdirSync(ttf)) for (const n of readdirSync(join(ttf, d))) if (n.endsWith('.ttf')) files[n.slice(0, -4)] = join(ttf, d, n);
+export function fontFile(name) { if (!files[name]) { console.log('NO FONT ' + name); process.exit(1); } return files[name]; }
 export function font(name) {
-  if (!files[name]) { console.log('NO FONT ' + name); process.exit(1); }
+  fontFile(name);
   return `@font-face{font-family:"${name}";src:url("${pathToFileURL(files[name]).href}")}`;
 }
 export function capHeight(name) {

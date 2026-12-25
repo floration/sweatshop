@@ -2,6 +2,15 @@
 
 **Round 3 is open.** Posted 2026-12-25, waiting for five numbers. Do not start round 4 before the vote.
 
+## Extra batch 1 (open, beside round 3)
+
+usbTypeF, 2026-12-25: "come up with some logos that arent scanline or modern goyslop, as just icon and as text".
+Twelve marks, each only an icon and a wordmark, lettered so they don't clash with round 3's numbers. In `rounds/extra-01/`, drawn by `tools/extra.mjs` and `tools/extra01/marks.mjs`.
+
+A Coil (snakes), B First Bug (moth), C Monk (illuminated), D Flash (tattoo), E Double G Ranch (branded leather), F Foundry (cast iron), G Chapel (stained glass), H Enamel (chipped sign), I Boneyard (skull and bones), J Putty (clay), K Signwriter (brush script), L Kustom (pinstriping)
+
+- Picks and comments: none yet. Picked ones join the next round as full concepts, written as X1-A and so on.
+
 ## Round 3
 
 Picks: R2-02 Three Rails, R2-08 Overprint, R2-11 Side B. Three picks, so: 3 refined, 6 pushed, 7 crossed.
@@ -41,6 +50,7 @@ Ideas: `rounds/01/PLAN.md`. Pictures: `rounds/01/`. From here on round 01 is nev
 ## Rules learned from comments
 
 - Everything else from round 1 is out (goochie, "dev null"). Do not bring back its looks: engraving, breakage, blueprint, pixels, chrome, toy blocks, brass plate, cut paper, software boxes, handwriting, faces, maps, art deco, chiseled stone.
+- usbTypeF does not want scan lines, stripes or flat modern logos. goochie keeps picking them, so the next round needs both kinds until they agree.
 - No Atari colors: never red, orange or yellow and blue stripes side by side on cream or black (goochie on R2-11). Stripes come in one color family, or in one color.
 - Out since round 2: signal color bars, test cards, level meters, circuit traces, touching 70s stripes, transit maps, weaving, tiles, letters hanging from a rail, all-rail tall letters, echo trails.
 - What the round 1 survivors share (our reading, not a comment): flat color, square solid letters, strict stripes and bars, old catalog and TV graphics, no illustration inside the letters.
@@ -54,6 +64,7 @@ The fixed rules are in `CLAUDE.md`.
 - `tools/round02/core.mjs` has the letters as center lines and draws true parallel rails along them, each in its own color. Keep strokes under about 0.27 of the height or the G closes up.
 - `tools/round03/core.mjs` is the newest copy: the G ends in a flat cut, plus `area` (clip to letters), `ink` and `lamp` (colors that mix). Copy it for the next round.
 - `numFont` must be the headline or text font of the concept, or the number falls back to a default font.
+- `tools/glyph.mjs` reads letter outlines from our own fonts (`word`, with bending) and has `lit`, a filter that lights a shape like clay, iron or gold.
 - `obj/gray.png` (gray thumbnails) and `obj/icons.png` (all icons at 32 and 16) are only for checking.
 - Headline names, alphabets, swatch labels and game titles shrink by themselves when too wide. Text inside banners does not.
 - Polygons laid over a `vstroke` must run in the same direction, or the overlap turns into a hole.
