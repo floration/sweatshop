@@ -15,7 +15,7 @@ struct Input {
     float steer, pitch, roll; bool actHeld, track; float mx, my;     // mx, my: how far the mouse went since the last step, right and up, in radians
     bool act, click, back, up, down, left, right, confirm, retry, pause;   // edges. click: the left mouse button. track (held) is for the bot and the tests, a player clicks
 };
-struct Settings { int volume = 8, music = 6, mouse = 5; bool flipY = false, guide = true, wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; };
+struct Settings { int volume = 8, mouse = 5; bool flipY = false, guide = true, wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; };
 
 struct Ring { vec3 p, n; float r; bool gold, gate; int state; float flash; int stage, line; float a; };      // three rings a stage, one on each path: any of them counts. state 0 ahead, 1 hit, 2 missed, 3 on a path not taken
 struct Pop { char s[48]; float t; Col c; int sc; };
@@ -112,16 +112,16 @@ struct Game {
         for (int i = 0; i < NLEVELS; i++) { best[i] = 0; bestMedal[i] = 0; }
         char p[600]; snprintf(p, sizeof p, "%sdivers_cliff.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, b, m; while (fscanf(f, "%d %d %d", &i, &b, &m) == 3) if (i >= 0 && i < NLEVELS) { best[i] = b; bestMedal[i] = m; } fclose(f); }
         snprintf(p, sizeof p, "%sdivers.cfg", dataDir); f = fopen(p, "r"); if (f) { char k[32]; int v; while (fscanf(f, "%31s %d", k, &v) == 2) {
-            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "music")) set.music = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "mouse")) set.mouse = (int)clampf((float)v, 1, 10); else if (!strcmp(k, "mouse_flip")) set.flipY = v != 0; else if (!strcmp(k, "guide")) set.guide = v != 0; else if (!strcmp(k, "view_around")) set.viewH = v; else if (!strcmp(k, "view_rows")) set.viewV = v; } fclose(f); }
-        set.volume = (int)clampf((float)set.volume, 0, 10); set.music = (int)clampf((float)set.music, 0, 10);
+            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "mouse")) set.mouse = (int)clampf((float)v, 1, 10); else if (!strcmp(k, "mouse_flip")) set.flipY = v != 0; else if (!strcmp(k, "guide")) set.guide = v != 0; else if (!strcmp(k, "view_around")) set.viewH = v; else if (!strcmp(k, "view_rows")) set.viewV = v; } fclose(f); }
+        set.volume = (int)clampf((float)set.volume, 0, 10);
     }
     void writeSave() {
         if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers_cliff.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int i = 0; i < NLEVELS; i++) fprintf(f, "%d %d %d\n", i, best[i], bestMedal[i]); fclose(f); }
     }
     void writeCfg() {
-        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nmusic %d\nwobble %d\ndither %d\nfullscreen %d\nmouse %d\nmouse_flip %d\nguide %d\nview_around %d\nview_rows %d\n", set.volume, set.music, set.wobble, set.dither, set.fullscreen, set.mouse, set.flipY, set.guide, set.viewH, set.viewV); fclose(f); }
+        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nwobble %d\ndither %d\nfullscreen %d\nmouse %d\nmouse_flip %d\nguide %d\nview_around %d\nview_rows %d\n", set.volume, set.wobble, set.dither, set.fullscreen, set.mouse, set.flipY, set.guide, set.viewH, set.viewV); fclose(f); }
     }
-    void applyAudio() { A->volume = set.volume / 10.0f; A->musicVol = set.music / 10.0f * 0.8f; }
+    void applyAudio() { A->volume = set.volume / 10.0f; }
 
     // ------------------------------------------------------------------ setup
     void init(Audio* a, Renderer* r) {
@@ -152,7 +152,7 @@ struct Game {
             Ring r; memset(&r, 0, sizeof r); r.p = p; r.n = norm(flat(p - prev)); r.r = 18; r.gate = true; r.stage = nFree + i; rings.push_back(r); prev = p;
         }
     }
-    void goTitle() { ph = P_TITLE; phT = 0; menu = MN_MAIN; A->song = 0; A->musicK = 1; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
+    void goTitle() { ph = P_TITLE; phT = 0; menu = MN_MAIN; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
 
     void physFile() { if (botOn) { phys = Phys(); return; } char p[600]; snprintf(p, sizeof p, "%sphysics.cfg", dataDir); savePhys(p); loadPhys(phys, p); }
     void startJump() {
@@ -164,7 +164,7 @@ struct Game {
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = 0; closePts = 0; guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = -17; softPitch = -17 * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
         tracking = false; exS = 0; exT = exX = exY = exPose = exMiss = 0; exLine = -EX_REACH; exitPts = 0; { float a = rnd(0, 2 * PI), r = rnd(0.14f, 0.38f); tgX = cosf(a) * r; tgY = sinf(a) * r; }
-        shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1; A->song = 1; A->musicK = 0.55f;
+        shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1;
     }
 
     void pop(const char* s, Col c, int sc = 1) { Pop p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.c = c; p.sc = sc; pops.push_back(p); if (pops.size() > 5) pops.erase(pops.begin()); }
@@ -273,7 +273,7 @@ struct Game {
         for (Ring& r : rings) if (r.state == 0) r.state = r.gate ? 2 : 3;
         landSink = len(vel); landDist = len2d(pos); ph = P_LANDED; phT = 0; crashed = neverPulled = true; landPts = -500; score += landPts; pos.y = world.ground(pos.x, pos.z); closeNow = 0; twist = open = 0; pullAlt = 0; openSpeed = 0;
         LOG("  hit %s at %.0f m/s, %.0f m out, %.0f m down, t %.1f", tree ? "a tree" : "the ground", landSink, outBy(), world.topY - pos.y, jumpT);
-        pop(tree ? "HIT A TREE -500" : "HIT THE GROUND -500", C4(1, 0.3f, 0.3f), 2); A->play(S_THUD, 1.0f); shake = 1.6f; vel = V(0, 0, 0); A->musicK = 1;
+        pop(tree ? "HIT A TREE -500" : "HIT THE GROUND -500", C4(1, 0.3f, 0.3f), 2); A->play(S_THUD, 1.0f); shake = 1.6f; vel = V(0, 0, 0);
     }
     void passRing(Ring& r, float dd) {
         r.state = 1; r.flash = 1; streak++; bestStreak = tmax(bestStreak, streak); ringsHit++;
@@ -296,7 +296,7 @@ struct Game {
         if (messy) { twist = 3.2f; openPts = -200; pop("PULLED WHILE TUMBLING! LINE TWISTS", C4(1, 0.3f, 0.25f), 1); A->play(S_HARD, 0.8f, 1, 0.9f); shake = 1.5f; }
         else if (openSpeed > OPEN_LIMIT) { twist = 3.2f; openPts = -200; pop("HARD OPENING! LINE TWISTS", C4(1, 0.3f, 0.25f), 1); A->play(S_HARD, 0.8f, 1, 0.9f); shake = 1.5f; }
         else if (openSpeed < 47) { openPts = 100; pop("SOFT OPENING +100", C4(0.5f, 0.9f, 1)); }
-        score += pullPts + openPts; A->musicK = 0.8f;
+        score += pullPts + openPts;
     }
     void canopyTick(float dt, const Input& in) {
         jumpT += dt; prevPos = pos; const Level& lvl = L();
@@ -354,12 +354,12 @@ struct Game {
             else pop("OFF TARGET", C4(0.8f, 0.6f, 0.6f));
         }
         timePts = (int)(tmax(0.0f, L().par - jumpT) * 12);
-        score += landPts + accPts + timePts; vel = V(0, 0, 0); A->musicK = 1;
+        score += landPts + accPts + timePts; vel = V(0, 0, 0);
     }
     void landedTick(float dt, const Input& in) { if (in.retry) { startJump(); return; } if (phT > 3.2f || (phT > 0.8f && in.act)) toResults(); }
     int refScore() const { const Level& l = L(); return l.rings * 420 + (l.rings ? 0 : 800) + l.gates * 150 + 250 + 100 + 300 + 1000 + 700; }
     void toResults() {
-        ph = P_RESULTS; phT = 0; resT = 0; shown = 0; medalPlayed = false; tally.clear(); A->song = 2;
+        ph = P_RESULTS; phT = 0; resT = 0; shown = 0; medalPlayed = false; tally.clear();
         auto add = [&](const char* l, int p) { Tally t; snprintf(t.label, sizeof t.label, "%s", l); t.pts = p; tally.push_back(t); };
         char b[40];
         snprintf(b, sizeof b, "%s EXIT", exitName()); add(b, exitPts);
@@ -408,15 +408,14 @@ struct Game {
                 else quitReq = true; }
             if (in.back) { if (sel == NLEVELS + 2) quitReq = true; else sel = NLEVELS + 2; }
         } else if (menu == MN_SETTINGS) {
-            int n = 9;
+            int n = 8;
             if (in.up) { setSel = (setSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { setSel = (setSel + 1) % n; A->play(S_UI, 0.3f); }
             int dx = (in.right ? 1 : 0) - (in.left ? 1 : 0); bool hit = in.confirm || in.act;
             if (dx || hit) {
                 if (setSel == 0) set.volume = (int)clampf((float)(set.volume + (dx ? dx : 1)), 0, 10) % 11;
-                if (setSel == 1) set.music = (int)clampf((float)(set.music + (dx ? dx : 1)), 0, 10) % 11;
-                if (setSel == 2) set.wobble = !set.wobble; if (setSel == 3) set.dither = !set.dither; if (setSel == 4) { set.fullscreen = !set.fullscreen; settingsDirty = true; }
-                if (setSel == 5) set.mouse = (int)clampf((float)(set.mouse + (dx ? dx : 1)), 1, 10); if (setSel == 6) set.flipY = !set.flipY;
-                if (setSel == 7) set.guide = !set.guide; if (setSel == 8 && hit) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; }
+                if (setSel == 1) set.wobble = !set.wobble; if (setSel == 2) set.dither = !set.dither; if (setSel == 3) { set.fullscreen = !set.fullscreen; settingsDirty = true; }
+                if (setSel == 4) set.mouse = (int)clampf((float)(set.mouse + (dx ? dx : 1)), 1, 10); if (setSel == 5) set.flipY = !set.flipY;
+                if (setSel == 6) set.guide = !set.guide; if (setSel == 7 && hit) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; }
                 applyAudio(); writeCfg(); A->play(S_UI, 0.35f);
             }
             if (in.back) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; A->play(S_UI, 0.3f); }
@@ -711,9 +710,9 @@ struct Game {
     }
     void settingsHud(Ui& ui) {
         if (ph == P_TITLE) ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f));
-        char it[9][40]; snprintf(it[8], 40, "BACK"); snprintf(it[6], 40, "MOUSE UP: NOSE %s", set.flipY ? "DOWN" : "UP"); snprintf(it[7], 40, "ANGLE GUIDE  %s", set.guide ? "ON" : "OFF"); snprintf(it[0], 40, "VOLUME  < %d >", set.volume); snprintf(it[1], 40, "MUSIC  < %d >", set.music); snprintf(it[2], 40, "VERTEX WOBBLE  %s", set.wobble ? "ON" : "OFF");
-        snprintf(it[3], 40, "DITHER  %s", set.dither ? "ON" : "OFF"); snprintf(it[4], 40, "FULLSCREEN  %s", set.fullscreen ? "ON" : "OFF"); snprintf(it[5], 40, "MOUSE SPEED  < %d >", set.mouse);
-        const char* p[9] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8] }; menuList(ui, "SETTINGS", p, 9, setSel);
+        char it[8][40]; snprintf(it[7], 40, "BACK"); snprintf(it[5], 40, "MOUSE UP: NOSE %s", set.flipY ? "DOWN" : "UP"); snprintf(it[6], 40, "ANGLE GUIDE  %s", set.guide ? "ON" : "OFF"); snprintf(it[0], 40, "VOLUME  < %d >", set.volume); snprintf(it[1], 40, "VERTEX WOBBLE  %s", set.wobble ? "ON" : "OFF");
+        snprintf(it[2], 40, "DITHER  %s", set.dither ? "ON" : "OFF"); snprintf(it[3], 40, "FULLSCREEN  %s", set.fullscreen ? "ON" : "OFF"); snprintf(it[4], 40, "MOUSE SPEED  < %d >", set.mouse);
+        const char* p[8] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7] }; menuList(ui, "SETTINGS", p, 8, setSel);
     }
     static const char* medalName(int m) { static const char* N[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "ACE" }; return N[m]; }
     static Col medalCol(int m) { static const Col C[5] = { { 0.6f, 0.6f, 0.6f, 1 }, { 0.85f, 0.5f, 0.25f, 1 }, { 0.8f, 0.85f, 0.95f, 1 }, { 1, 0.82f, 0.2f, 1 }, { 0.5f, 1, 0.95f, 1 } }; return C[m]; }

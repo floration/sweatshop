@@ -272,8 +272,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     static Renderer R; static Audio A; static Game G;
     snprintf(G.dataDir, sizeof G.dataDir, "%s", g_dir);
     R.init(g_wnd, hi, !shots, 240);
-    A.init(0.8f, 0.5f); if (shots) { A.volume = 0; A.musicVol = 0; }
-    G.init(&A, &R); if (shots) { A.volume = 0; A.musicVol = 0; }
+    A.init(0.8f); if (shots) { A.volume = 0; }
+    G.init(&A, &R); if (shots) { A.volume = 0; }
     if (!shots && G.set.fullscreen) setFullscreen(true);
     if (shots) { physTests(); hitTests(G); exitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); exitShots(R, G); shadowShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;

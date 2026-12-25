@@ -72,7 +72,7 @@ CONTROLS
                            LB / RB roll, A lines/pull/flare, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
-SETTINGS has volume, music, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
+SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
 They live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 
@@ -139,7 +139,7 @@ Output: divers.exe, copied to divers_prebuilt.exe on success.
 If the Vulkan SDK's glslc is installed, shaders\*.vert/frag are recompiled into src\spv\*.inc
 (embedded SPIR-V); otherwise the committed .inc files are used. Vulkan headers are vendored in
 vkheaders\. No other libraries: vulkan-1.dll and XInput are loaded at runtime, sound goes through
-winmm, and every sound and the music are synthesised at startup.
+winmm, and every sound is synthesised at startup.
 
 Developer self-test: create an empty file obj\autotest and build.bat runs "divers.exe --shots",
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots
