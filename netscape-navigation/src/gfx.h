@@ -24,11 +24,15 @@ static void dot1(int x, int y, u32 c) { if (SF->c.in(x, y)) SF->p[(size_t)y * SF
 static void lineB(int x, int y, int w, int h, u32 c) { fillB(x, y, w, 1, c); fillB(x, y + h - 1, w, 1, c); fillB(x, y, 1, h, c); fillB(x + w - 1, y, 1, h, c); }
 static void gradB(int x, int y, int w, int h, u32 a, u32 b) { for (int i = 0; i < w; i++) fillB(x + i, y, 1, h, mixu(a, b, (float)i / std::max(1, w - 1))); }
 static void ditherB(int x, int y, int w, int h, u32 c) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) if ((i + j) & 1) dot1(i, j, c); }
-static const u32 U_FACE = 0xC9C5BA, U_HI = 0xF7F5EE, U_LO = 0x8A857A, U_DK = 0x2E2B28, U_INK = 0x101010, U_SEL = 0x1F4E79, U_PAPER = 0xFFFFFF;
+static const u32 U_FACE = 0xC0C0C0, U_HI = 0xFFFFFF, U_LO = 0x808080, U_DK = 0x000000, U_INK = 0x000000, U_SEL = 0x000080, U_PAPER = 0xFFFFFF, U_SOFT = 0xDFDFDF, U_TIP = 0xFFFFE1;   // the colors of 1997
 static void bevel(int x, int y, int w, int h, bool in, u32 f = U_FACE, bool fill = true) {
-    if (fill) fillB(x, y, w, h, f); u32 a = in ? U_LO : U_HI, b = in ? U_HI : U_DK, a2 = in ? U_DK : mixu(f, U_HI, .35f), b2 = in ? mixu(f, U_HI, .2f) : U_LO;
+    if (fill) fillB(x, y, w, h, f); u32 a = in ? U_LO : U_HI, b = in ? U_HI : U_DK, a2 = in ? U_DK : f == U_FACE ? U_SOFT : f, b2 = in ? U_SOFT : U_LO;
     fillB(x, y, w, 1, a); fillB(x, y, 1, h, a); fillB(x, y + h - 1, w, 1, b); fillB(x + w - 1, y, 1, h, b); fillB(x + 1, y + 1, w - 2, 1, a2); fillB(x + 1, y + 1, 1, h - 2, a2); fillB(x + 1, y + h - 2, w - 2, 1, b2); fillB(x + w - 2, y + 1, 1, h - 2, b2);
 }
+static void sink(int x, int y, int w, int h) { fillB(x, y, w, 1, U_LO); fillB(x, y, 1, h, U_LO); fillB(x, y + h - 1, w, 1, U_HI); fillB(x + w - 1, y, 1, h, U_HI); }   // the thin hollow of a status bar
+static void groove(int x, int y, int w) { fillB(x, y, w, 1, U_LO); fillB(x, y + 1, w, 1, U_HI); } static void grooveV(int x, int y, int h) { fillB(x, y, 1, h, U_LO); fillB(x + 1, y, 1, h, U_HI); }
+static void grip(int x, int y, int h) { fillB(x, y, 3, h, U_FACE); fillB(x, y, 3, 1, U_HI); fillB(x, y, 1, h, U_HI); fillB(x + 2, y, 1, h, U_LO); fillB(x, y + h - 1, 3, 1, U_LO); }
+#include "icons98.h"
 
 // ------------------------------------------------------------------ text. The interface uses Dialtone, drawn below; web pages use what every PC had.
 enum { TF_UI, TF_TIMES, TF_ARIAL, TF_COMIC, TF_COURIER, TF_VERDANA, TF_GEORGIA, TF_IMPACT };
@@ -103,12 +107,13 @@ static PicP iconPic(const char* motif, int px = 48, int frames = 8, bool spin = 
 static void drawPic(const PicP& p, int x, int y, double ms, bool moving = true) { if (!p) return; auto g = POOL.ready(p); if (g) blit(*g, moving ? frameOf(*g, ms) : 0, x, y); }
 // the big icons on the desktop and in folders: 32 x 32 dots in 16 colors, shown twice as big
 static const int ICO = 64;
-static void spiderIco(int x, int y, int k, bool step) {   // the clipart spider turns into a blob at this size, so this one is set dot by dot
-    auto d = [&](int a, int b, u32 c) { fillB(x + a * k, y + b * k, k, k, c); }; auto two = [&](int a, int b, u32 c) { d(a, b, c); d(31 - a, b, c); };
-    static const int L[4][6] = { { 12, 10, 8, 6, 6, 1 }, { 12, 11, 6, 9, 1, 5 }, { 12, 12, 5, 14, 2, 21 }, { 12, 13, 8, 18, 6, 28 } };
-    for (int i = 0; i < 4; i++) for (int s = 0; s < 2; s++) { const int* p = L[i] + s * 2, up = step ? (i & 1 ? 1 : -1) : 0, ay = p[1] + (s ? up : 0), by = p[3] + (s ? 0 : up), n = std::max(abs(p[2] - p[0]), abs(by - ay)); for (int j = 0; j <= n; j++) { const int a = p[0] + (int)lroundf((p[2] - p[0]) * (float)j / n), b = ay + (int)lroundf((by - ay) * (float)j / n); two(a, b, 0x0C0A12); two(a + 1, b, s || j > n / 2 ? 0x4A4658 : 0x0C0A12); } }
-    auto ball = [&](float cy, float rx, float ry) { for (int b = 0; b < 32; b++) for (int a = 0; a < 32; a++) { const float u = (a - 15.5f) / rx, v = (b - cy) / ry, q = u * u + v * v, l = (u + .4f) * (u + .4f) + (v + .45f) * (v + .45f); if (q <= 1) d(a, b, q > .72f ? 0x0C0A12 : l < .07f ? 0xB8B4CC : l < .3f ? 0x6C6880 : l < .9f ? 0x3E3A4C : 0x262230); } };
-    ball(20, 6.6f, 7.4f); ball(11, 4.4f, 3.9f); for (int b = 0; b < 6; b++) { static const int W[] = { 3, 2, 1, 1, 2, 3 }; for (int a = 0; a < W[b]; a++) two(15 - a, 18 + b, b < 3 ? 0xF03028 : 0xB81820); } two(14, 12, 0xFF4038); two(12, 11, 0xFF4038); two(14, 15, 0xE8E4D8);
-}
 static PicP smallPic(const char* motif) { static std::map<str, PicP> had; PicP& hit = had[motif]; if (hit) return hit; Recipe r = iconPic(motif, 32)->r; r[R_COLORS] = at(COLORS, 16); return hit = POOL.get(r); }
-static void drawIco(const char* motif, int x, int y, double ms, bool moving) { if (!strcmp(motif, "spider")) { spiderIco(x, y, ICO / 32, moving && fmod(ms, 300) < 150); return; } auto g = POOL.ready(smallPic(motif)); if (g) blitTo(*g, moving ? frameOf(*g, ms) : 0, x, y, ICO, ICO); }
+static u32 vga(u32 c, bool odd) { static const u32 P[] = { IK, IW, IS, ID, IR, IM, IY, IO, IG, IE, IB, IN9, IC, IT, IP, IU }; int best = 0, bd = 1 << 30, r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255), o = odd ? 22 : -22; r += o; g += o; b += o; for (int i = 0; i < 16; i++) { const int x = r - (int)(P[i] >> 16 & 255), y = g - (int)(P[i] >> 8 & 255), z = b - (int)(P[i] & 255), d = 3 * x * x + 4 * y * y + 2 * z * z; if (d < bd) { bd = d; best = i; } } return P[best]; }
+static void drawIco(const char* name, int x, int y, int k = 2, bool sel = false) { put98(ico98(name), 32, x, y, k, sel); }
+// a program somebody made at home: a window with its picture in it, squeezed into the 16 colors
+static void exeIco(const char* motif, int x, int y, int k, bool sel) {
+    static std::map<str, std::vector<u32>> had; auto& v = had[motif]; if (v.empty()) {
+        auto g = POOL.ready(smallPic(motif)); Pen98 p; win98(p, 2, 3, 27, 25); if (!g) { put98(p.out, 32, x, y, k, sel); return; }
+        const auto& f = g->fr[0]; for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) { int n = 0, r = 0, q = 0, b = 0; for (int e = 0; e < 4; e++) { const int c = f[(size_t)(j * 2 + (e >> 1)) * g->w + i * 2 + (e & 1)]; if (c == g->trans || c >= (int)g->pal.size()) continue; n++; r += g->pal[c] >> 16 & 255; q += g->pal[c] >> 8 & 255; b += g->pal[c] & 255; } if (n > 1) p.px(7 + i, 10 + j, vga((u32)(r / n) << 16 | (u32)(q / n) << 8 | (u32)(b / n), (i + j) & 1)); } p.flat(); v.assign(p.out, p.out + 1024); }
+    put98(v.data(), 32, x, y, k, sel);
+}

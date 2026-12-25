@@ -69,6 +69,8 @@ WHERE THINGS ARE
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
   src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery
   src\boot.h       the boot screen: a 3D door on a cloud, painted while the BIOS counts
+  src\icons98.h    the icons: 32 x 32 (and 16 x 16) dots in the 16 VGA colors, with
+                   checkerboard shades. A new icon is one row in SET98
   src\cursor.h     the mouse pointers, drawn dot by dot
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
   src\saver.h      the Control Panel (one row in cats() for each category) and the
