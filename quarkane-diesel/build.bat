@@ -38,6 +38,11 @@ if not exist src\cf.pak (
   cl %Z% /Feobj\mp.exe src\mp.cpp /link ..\general\cocainediesel\libs\zstd\windows-release\zstd.lib cabinet.lib || (echo BUILD FAILED & exit /b 1)
   obj\mp.exe || (echo BUILD FAILED & exit /b 1)
 )
+if exist cl.req del /q src\cl.pak cl.req 2>nul
+if not exist src\cl.pak (
+  cl %Z% /Feobj\cl.exe src\cl.cpp /link cabinet.lib || (echo BUILD FAILED & exit /b 1)
+  obj\cl.exe || (echo BUILD FAILED & exit /b 1)
+)
 if exist unit.req del /q obj\k.obj obj\nanohrtf.obj unit.req 2>nul
 if exist src\k.cpp if not exist obj\k.obj cl %Z% /c /DNOMINMAX /Isrc\ubx src\k.cpp || (echo BUILD FAILED & exit /b 1)
 if not exist obj\nanohrtf.obj cl %Z% /c src\nanohrtf.cpp || (echo BUILD FAILED & exit /b 1)

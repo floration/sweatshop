@@ -19,6 +19,7 @@ layout(binding = 3, std140) uniform U {
     vec4 ball[2560];   // 512 bouncy balls x 5 rows (see ballEval)
     vec4 pat[96];      // the 96 patterns, 2 rows per 16 bits (row 2k low byte, 2k+1 high byte); pattern 0 is solid
     vec4 swScale[20];  // each swatch's pattern magnification (swatch i: swScale[i / 4][i % 4]; 0 = 1x)
+    vec4 neon[512];    // the neon signs' paints, 2 rows each: colour, background, shader id | scale - 1 << 8, second colour RGB565 | pattern << 16; flicker speed, faulty, how white-hot, seed
 } u;
 
 // a scrolling-pattern paint at p: the foreground where the slid pattern is set, the background (RGB565) elsewhere
@@ -95,7 +96,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         }
     }
     bool src = id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2 || under == BALL_U_GRASS;
-    bool blocked = id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
+    bool blocked = id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || id == FX_NEON || id == FX_NEON2 || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
     if (grass && !blocked) {
         float bestH = -1.0; vec4 bc = vec4(0.0);
         for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
@@ -160,6 +161,37 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         bc = mix(bc, vec3(1.0), clamp((a - 0.6) * 2.5, 0.0, 1.0));
         if (c.a <= 0.0) return vec4(bc, a);
         return vec4(mix(c.rgb, bc, a), c.a + (1.0 - c.a) * a);
+    }
+    if (id == FX_NEON || id == FX_NEON2) {   // a neon sign: the glass tube, or its light over what's round it
+        float q = mod(fv, 64.0), v, hot = 0.82;
+        vec3 tint;
+        if (id == FX_NEON) {
+            tint = vec3(mod(floor(fv / 64.0), 32.0), floor(fv / 2048.0), mod(fa, 32.0)) / 31.0;
+            v = neonLight(mod(floor(fa / 32.0), 4.0), floor(fa / 128.0), float(ip.x), float(ip.y), t);
+        } else {   // its paint: neonShade in doc.h
+            int ri = int(mod(floor(fv / 64.0), 256.0));
+            vec4 r0 = u.neon[ri * 2], r1 = u.neon[ri * 2 + 1];
+            float tq = fxStep(t, 60.0) / 60.0, c565 = mod(r0.w, 65536.0);
+            int sid = int(mod(r0.z, 256.0));
+            if (mod(fa, 2.0) > 0.5) tint = unpackRGB(r0.y);
+            else {
+                tint = unpackRGB(r0.x);
+                if (fxScrollId(sid)) tint = scrollShade(sid, vec2(ip), tq, tint, c565, int(floor(r0.w / 65536.0)));
+                else if (sid > 0) {
+                    float s = floor(fa / 2.0) * 2.0, sd = r1.w;
+                    if (fxTwoColor(sid)) { s = mod(c565, 256.0); sd = floor(c565 / 256.0); }
+                    tint = clamp(fxShade(sid, floor(vec2(ip) / (floor(r0.z / 256.0) + 1.0)), tq, tint, s, sd), 0.0, 1.0);
+                }
+            }
+            float m = max(tint.r, max(tint.g, tint.b));   /* dark paint gives little light */
+            if (m > 0.02) tint /= m;
+            hot = r1.z;
+            v = m * neonLight2(floor(fv / 16384.0), r1.y, r1.x, float(ip.x), float(ip.y), t);
+        }
+        if (q < 15.5) return vec4(neonTube(tint, q, v, hot), c.a);
+        float a = neonGlow(q, v);
+        if (c.a <= 0.0) return vec4(tint, a);
+        return vec4(raysOver(c.rgb, tint, a), c.a + (1.0 - c.a) * a);
     }
     if (id == FX_WIRE) return vec4(wireColor(c.rgb, fv, fa * 8.0, t), c.a);   /* heartbeat wire: the beat sweeping along the chrome */
     if (id == FX_EYE) {   // a googly eye: its rim's soft edge over what's under it

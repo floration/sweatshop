@@ -73,8 +73,18 @@ the wire thickness (right, also the mouse wheel); hold Shift for a straight line
 snapped to 15 degree steps. While you draw, the finished part of the wire is committed in steps and only
 the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
 
-Balloons (the red balloon, last in the toolbox): click to put one there in the foreground colour, right-click
-for the background colour. Each bobs up and down on its own beat, floating over every layer, and stays until
+Neon Sign (the pink heart, last in the toolbox): draw with a glowing glass tube in the foreground colour
+(right-click: the background colour). The middle is white-hot and the glow lights up whatever is round it. Both
+the glass and the glow use the picked pattern and shader (at the brush's pattern / shader scale): the pattern's
+gaps glow in the background colour, dark ones hardly glow and see-through ones stay see-through. The foreground
+colour is always lit at full brightness, so a dark colour gives its bright version and black gives neon's own
+red-orange. Shift draws a straight tube snapped to 15 degrees. Options: flicker speed from 0 (a steady light) to
+10 (frantic), a faulty tube that also cuts out in bursts, and the tube's thickness. Each tube flickers at its own
+moment. It keeps animating in the picture, is kept in the .ggp and loops seamlessly in a GIF.
+
+Balloons (the red balloon): click to put one there in the foreground colour, right-click
+for the background colour. It's made with the picked pattern and shader (at the brush's pattern / shader
+scale), which bob along with it; see-through pattern gaps stay see-through. Each bobs up and down on its own beat, floating over every layer, and stays until
 something pops it: the laser's beam, fire (torch, flames or lava), a bomb's blast or the drift car. The
 option sets their size. Placing and popping are undo steps. Balloons are kept in the .ggp and drawn into
 every saved picture; in a GIF they bob and loop seamlessly. Flip, rotate and scale carry them along.

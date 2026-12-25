@@ -22,10 +22,6 @@ struct Ui {
         out->insert(out->end(), v, v + 6);
     }
     void frame(float x, float y, float w, float h, Col c) { rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c); rect(x, y + 1, 1, h - 2, c); rect(x + w - 1, y + 1, 1, h - 2, c); }
-    void panel(float x, float y, float w, float h, float a = 0.72f) {
-        rectV(x, y, w, h, C4(0.05f, 0.07f, 0.14f, a), C4(0.02f, 0.03f, 0.07f, a));
-        frame(x, y, w, h, C4(0.95f, 0.62f, 0.15f, a)); frame(x + 1, y + 1, w - 2, h - 2, C4(0, 0, 0, a * 0.6f));
-    }
     void line(float x0, float y0, float x1, float y1, float th, Col c) {
         float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < 1e-4f) return; float nx = -dy / l * th * 0.5f, ny = dx / l * th * 0.5f;
         quad4(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c);
@@ -36,18 +32,19 @@ struct Ui {
     static int glyphW(const Glyph* g) { return (int)strlen(g->rows[0]); }
     int textW(const char* s, int sc) { int w = 0; for (const char* p = s; *p; p++) { const Glyph* g = findGlyph(*p); w += (g ? glyphW(g) : 3) + 1; } return w > 0 ? (w - 1) * sc : 0; }
     // align: 0 left, 1 centre, 2 right
+    // nothing sits behind the words, so they carry a dark outline and a shadow of their own
     void text(float x, float y, const char* s, int sc, Col c, int align = 0, bool shadow = true) {
         x = floorf(x); y = floorf(y); if (align == 1) x -= floorf(textW(s, sc) * 0.5f); else if (align == 2) x -= textW(s, sc);
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) {
-            float px = x + (pass == 0 ? sc : 0), py = y + (pass == 0 ? sc : 0);
+            float px = x, py = y;
             for (const char* p = s; *p; p++) {
                 const Glyph* g = findGlyph(*p); if (!g) { px += 4 * sc; continue; } int gw = glyphW(g);
                 for (int row = 0; row < 7; row++) {
-                    Col k = c; if (pass == 0) k = C4(0.02f, 0.02f, 0.05f, c.a * 0.85f);
+                    Col k = c; if (pass == 0) k = C4(0.02f, 0.02f, 0.05f, c.a * 0.9f);
                     else if (row < 2) k = C4(c.r * 0.7f + 0.3f, c.g * 0.7f + 0.3f, c.b * 0.7f + 0.3f, c.a);
                     else if (row >= 5) k = C4(c.r * 0.78f, c.g * 0.72f, c.b * 0.7f, c.a);
                     const char* r = g->rows[row]; int run = -1;
-                    for (int i = 0; i <= gw; i++) { bool on = i < gw && r[i] == '#'; if (on && run < 0) run = i; if (!on && run >= 0) { rect(px + run * sc, py + row * sc, (i - run) * sc, sc, k); run = -1; } }
+                    for (int i = 0; i <= gw; i++) { bool on = i < gw && r[i] == '#'; if (on && run < 0) run = i; if (!on && run >= 0) { if (pass) rect(px + run * sc, py + row * sc, (i - run) * sc, sc, k); else rect(px + run * sc - 1, py + row * sc - 1, (i - run) * sc + 1 + sc, 2 * sc + 1, k); run = -1; } }
                 }
                 px += (gw + 1) * sc;
             }

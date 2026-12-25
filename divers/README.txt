@@ -29,7 +29,9 @@ THE EXIT
   does it. As he crouches and pushes a line shoots across the circle, and as he leaps out another one drops through it. Each
   passes once and takes half of the jump, about half a second. Click each one as it crosses the green; the first sets how he
   pushes off, the second how he lies in the air. One you don't stop runs through to the far side, and that is ugly. The
-  target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: on heading, +200. In
+  target starts near the middle, somewhere else each time, and never sits still: a line counts by where the target is when
+  you click it. If the first one was off, he is wobbling, and the target shakes harder for the second.
+  On the green is a PERFECT exit: on heading, +200. In
   the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
   right or left of the target he turns and rolls that way, above it he tips over backwards, below it he goes over his
   head, and the farther off, the weaker the push and the longer it takes him to get it under control. The wall is right
@@ -91,7 +93,8 @@ back belly down in a second or two.
 Going into the track takes 0.6 s at terminal speed and up to 2.6 s right after the jump, by how much air there is to hold
 him (track_time and track_time_slow in physics.cfg), so he eases over instead of pitching past where you point him. Head down, Q / E rolls him around his own length and he stays in control.
 Pulling while tumbling means line twists and a penalty.
-The camera is mounted on his back and rolls and pitches with him; it swings upright again once the canopy is out.
+The camera is mounted on his back and rolls and pitches with him. The faster he goes, the wider the lens, the closer he is and
+the more exactly it lies the way he lies, until his feet almost touch the bottom of the picture. It swings upright again once the canopy is out.
 It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and

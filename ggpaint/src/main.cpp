@@ -575,9 +575,165 @@ static void balloonTests() {
     fireMove(bx, by - 65); balloonsHazards(); TS.btn = -1; actEnd();
     check(n0 == 4 && g_doc.balloons.size() == 3, "balloons: a fast drag doesn't jump over one");
     g_fireMode = 0;
+    // goochie: "make the balloons respect the shader and patterns"
+    {
+        docNew(480, 240, HEX(0x9FD4F0)); afterDocChange(); g_undo.clear(); setTool(T_BALLOON); g_balloonSize = 60; g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        struct Row { int pat, fx, scale; u32 fg, bg; };
+        const Row rows[10] = { { 0, 1, 1, HEX(0xFF2090), HEX(0xFFFFFF) }, { 31, 0, 2, HEX(0xE02030), HEX(0xFFFFFF) }, { 27, 0, 2, HEX(0x2060E0), HEX(0xFFE040) }, { 0, 69, 1, HEX(0x20B040), HEX(0xFFFFFF) }, { 20, 0, 2, HEX(0x202020), 0 },
+                               { 0, 44, 1, HEX(0xFFC020), HEX(0xFFFFFF) }, { 28, 98, 1, HEX(0xFF30A0), HEX(0xFFFFFF) }, { 49, 5, 2, HEX(0xFFC020), HEX(0x602090) }, { 0, 38, 1, HEX(0xFFFFFF), HEX(0xFFFFFF) }, { 0, 0, 1, HEX(0xE02030), HEX(0xFFFFFF) } };
+        for (int k = 0; k < 10; k++) {
+            g_pattern = rows[k].pat; g_fx = rows[k].fx; g_fxScale = rows[k].scale; g_fg = rows[k].fg; g_bg = rows[k].bg;
+            float x = 48.f + (k % 5) * 96, y = 50.f + (k / 5) * 105; toolDown(0, x, y, false); toolUp(0, x, y);
+        }
+        g_pattern = 0; g_fx = 0; g_fxScale = 1; g_bg = HEX(0xFFFFFF);
+        std::string got; bool painted = g_doc.balloons.size() == 10;
+        for (int k = 0; k < 10 && painted; k++) {   // how many different rubber colours each one has, over the loop
+            std::set<u32> cs; const Balloon& b = g_doc.balloons[k];
+            for (int f = 0; f < 4; f++) for (int y = -20; y < 20; y++) for (int x = -20; x < 20; x++) cs.insert(balloonPaint(b, x, y, f * 0.7f));
+            got += fmt(" %d", (int)cs.size()); if (k == 9 ? cs.size() != 1 : cs.size() < 2) painted = false;
+        }
+        check(painted, fmt("balloons: they take the pattern and shader, a plain one stays plain (colors each:%s)", got.c_str()).c_str());
+        std::vector<u32> p0, p1; flatten(g_doc, p0, 0.3f); flatten(g_doc, p1, 0.3f + (float)FX_LOOP);
+        float gx, gy; balloonCenter(g_doc.balloons[4], 0.3f, gx, gy); int see = 0; for (int y = -20; y < 20; y++) for (int x = -20; x < 20; x++) if (p0[(size_t)((int)gy + y) * 480 + (int)gx + x] == HEX(0x9FD4F0)) see++;
+        check(see > 300, fmt("balloons: see-through pattern gaps show the picture behind (%d px)", see).c_str());
+        check(p0 == p1, "balloons: patterned and shaded ones loop too");
+        std::vector<u8> g2; ggpEncode(g_doc, g2); Doc b2; std::string e3; bool ok = ggpDecode(g2, b2, e3); std::vector<u32> p2; if (ok) flatten(b2, p2, 0.3f); check(ok && p2 == p0, "balloons: their paint is kept in the .ggp");
+        appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); shotPng("67_balloon_paints_app.png");
+        shotCrop("67_balloon_paints.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI(480) - cxToUI(0)) * g_scale, (cyToUI(240) - cyToUI(0)) * g_scale, 2);
+        remove("test_results/balloon_paints.gif"); saveImageFile("test_results/balloon_paints.gif", g_doc, 0.f, e3);
+        g_balloonSize = 40;
+    }
     setTool(T_PENCIL); g_fg = HEX(0x000000);
 }
+// goochie: "a neon sign drawing tool, should have subtle animation"
+static void neonTests() {
+    const int W = 480, H = 320;
+    docNew(W, H, HEX(0x1A1420)); afterDocChange(); frames(1);
+    Layer& L = *g_doc.layers[g_doc.active];
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {   // a brick wall at night
+        int row = y / 14, bx = (x + (row & 1) * 16) % 32; bool mortar = y % 14 < 2 || bx < 2; int k = (int)(fxs::hash21(fxs::vec2((float)((x + (row & 1) * 16) / 32), (float)row)) * 14);
+        L.col[(size_t)y * W + x] = mortar ? HEX(0x1C1820) : RGBA(52 + k, 34 + k / 2, 40 + k / 2, 255);
+    }
+    layerTouch(L, mkRect(0, 0, W, H)); frames(1);
+    std::vector<u32> c0 = L.col, f0 = L.fx;
+    g_pattern = 0; g_fx = 0; setTool(T_NEON); g_neonSize = 7; g_neonBad = 0; g_neonSpeed = 1; g_fxScale = 1; g_undo.clear();
+    auto curve = [&](std::function<void(float, float&, float&)> fn, int n) { std::vector<float> p; for (int i = 0; i <= n; i++) { float x, y; fn(i / (float)n, x, y); p.push_back(x); p.push_back(y); } drag(p); };
+    g_fg = HEX(0xFF2090); curve([](float u, float& x, float& y) { float a = u * 6.2831853f, s = sinf(a); x = 240 + 7.6f * 16 * s * s * s; y = 150 - 7.6f * (13 * cosf(a) - 5 * cosf(2 * a) - 2 * cosf(3 * a) - cosf(4 * a)); }, 120);   /* a heart, one closed loop */
+    bool heart = g_undo.size() == 1 && g_undo.back().what == "Neon Sign";    g_fg = HEX(0x20D0FF); curve([](float u, float& x, float& y) { x = 175 + u * 130; y = 140 + 16 * sinf(u * 18.85f); }, 80);          /* a wave across it */
+    int caps = 0; for (size_t i = 0; i < L.col.size(); i++) if (!L.fx[i] && L.col[i] != c0[i]) caps++;
+    g_fg = HEX(0xFFC020); g_neonSize = 5; curve([](float u, float& x, float& y) { x = 60 + u * 360; y = 296 - 10 * sinf(u * 3.14159f); }, 40);
+    g_neonBad = 1; g_fg = HEX(0x40FF60); curve([](float u, float& x, float& y) { x = 30 + u * 60; y = 40 + 50 * u; }, 20); g_neonBad = 0;
+    frames(1);
+    int tube = 0, glow = 0; for (u32 f : L.fx) if (isNeon(f)) (neonQ(f) <= 15 ? tube : glow)++;
+    check(heart && g_undo.size() == 4, "neon: each tube is one undo step");
+    check(tube > 5000 && glow > tube, fmt("neon: glass (%d px) with light round it (%d px)", tube, glow).c_str());
+    check(caps == 0, fmt("neon: no end caps (%d px that aren't light)", caps).c_str());
+    // the screen (GPU) shows what gets saved (CPU)
+    auto agree = [&](const Layer& L, const char* shot) {
+        appMouseMove(g_shotW - 4, g_shotH - 4); frames(1);   /* the brush circle off the picture */
+        g_fxTime = 1.03; shotPng(shot); float t = g_ubo.view[3]; int worst = 0, n = 0;
+        for (int y = 4; y < H - 4; y += 3) for (int x = 4; x < W - 4; x += 3) {
+            int sx = wx(x + .5f), sy = wy(y + .5f); if (sx < 0 || sy < 0 || sx >= g_shotW || sy >= g_shotH || !isNeon(L.fx[(size_t)y * W + x])) continue;
+            if (!LY.view.has(sx / g_scale, sy / g_scale)) continue;
+            u32 a = g_shotPixels[(size_t)sy * g_shotW + sx], b = layerPxAt(g_doc, L, x, y, t); n++;
+            worst = tmax(worst, tmax(abs(CR(a) - CR(b)), tmax(abs(CG(a) - CG(b)), abs(CB(a) - CB(b)))));
+        }
+        check(n > 1000 && worst <= 6, fmt("neon: the screen and the saved picture agree (%s: %d px, worst difference %d)", shot, n, worst).c_str());
+    };
+    agree(L, "65_neon_app.png");
+    {
+        shotCrop("65_neon.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI((float)W) - cxToUI(0)) * g_scale, (cyToUI((float)H) - cyToUI(0)) * g_scale, 2);
+        shotCrop("65_neon_ui.png", 0, 45, 115, 420, 3);
+    }
+    // subtle: it always moves a little, a steady tube never goes out, a faulty one does; the loop closes
+    {
+        auto lum = [&](int x, int y, float t) { u32 c = layerPxAt(g_doc, L, x, y, t); return CR(c) + CG(c) + CB(c); };
+        int hx = -1, hy = 0, bx = -1, by = 0;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 f = L.fx[(size_t)y * W + x]; if (!isNeon(f) || neonQ(f) != 12) continue; if (g_neonRecs[neonIdx(f)].v[1][1] > 0) { bx = x; by = y; } else { hx = x; hy = y; } }
+        int lo = 9999, hi = 0, big = 0, blo = 9999, bhi = 0, last = lum(hx, hy, 0); bool loops = true;
+        for (int k = 0; k < 240; k++) {
+            float t = (k + .5f) / 60.f; int v = lum(hx, hy, t), b = lum(bx, by, t); lo = tmin(lo, v); hi = tmax(hi, v); blo = tmin(blo, b); bhi = tmax(bhi, b);
+            if (abs(v - last) > hi / 10) big++; last = v; if (lum(hx, hy, t + (float)FX_LOOP) != v || lum(bx, by, t + (float)FX_LOOP) != b) loops = false;
+        }
+        check(hx >= 0 && bx >= 0 && hi > lo && lo > hi / 2 && big <= 6, fmt("neon: a steady tube hums subtly (brightness %d..%d, %d jumps a loop)", lo, hi, big).c_str());
+        check(blo < bhi * 2 / 3, fmt(   /* measured at the tube's side, where the unlit glass still has some colour */"neon: a faulty one cuts out (%d..%d)", blo, bhi).c_str());
+        check(loops, "neon: the same again one loop later");
+        // flicker speeds: 0 doesn't move at all, each step up flickers more often, all of them loop; a faulty tube goes out at every speed but 0
+        std::string got; int prev = -1; bool more = true, loop2 = true, outs = true;
+        for (int sp = 0; sp <= 10; sp++) {
+            int dips = (int)fxs::neonRate((float)sp); float lo = 1, hi = 0;
+            for (int k = 0; k < 240; k++) {
+                float t = (k + .5f) / 60.f, v = fxs::neonLight2(1.f, 0.f, (float)sp, 50.f, 50.f, t); lo = tmin(lo, v); hi = tmax(hi, v);
+                if (v != fxs::neonLight2(1.f, 0.f, (float)sp, 50.f, 50.f, t + (float)FX_LOOP)) loop2 = false;
+            }
+            got += fmt(" %d", dips); if (dips <= prev || (sp == 0) != (lo == hi) || (sp > 0 && lo > 0.8f)) more = false; prev = dips;
+            for (int ph = 0; ph < 4; ph++) { int out = 0; for (int k = 0; k < 240; k++) if (fxs::neonLight2((float)ph, 1.f, (float)sp, 50.f, 50.f, (k + .5f) / 60.f) < 0.2f) out++; if ((out > 0) != (sp > 0)) outs = false; }
+        }
+        check(more && loop2, fmt("neon: 11 flicker speeds, 0 steady, each one faster than the last (stutters a loop:%s)", got.c_str()).c_str());
+        check(outs, "neon: a faulty tube goes out at every speed but 0");
+    }
+    std::string er; remove("test_results/neon.gif"); std::vector<u8> gb; int GW = 0, GH = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+    bool gif = saveImageFile("test_results/neon.gif", g_doc, 0.f, er) && readFile("test_results/neon.gif", gb) && gifDecodeTest(gb, GW, GH, fr, dl) && fr.size() > 10 && fr[0] != fr[fr.size() / 3];
+    check(gif, fmt("neon: glows in a GIF (%d frames, %d KB)", (int)fr.size(), (int)gb.size() / 1024).c_str());
+    std::vector<u8> gg; ggpEncode(g_doc, gg); Doc back; check(ggpDecode(gg, back, er) && back.layers[0]->fx == L.fx && back.layers[0]->col == L.col, "neon: saved in the .ggp and read back");
+    // drawn bit by bit or all in one pass, it's the same tube
+    {
+        for (int i = 0; i < 4; i++) cmdUndo();
+        check(g_doc.layers[g_doc.active]->col == c0 && g_doc.layers[g_doc.active]->fx == f0, "neon: undo takes it all away");
+        Layer& M = *g_doc.layers[g_doc.active]; g_neonSize = 9; g_fg = HEX(0x000000);
+        toolDown(0, 60, 200, false); for (int i = 1; i <= 60; i++) neonMove(60 + i * 6.f, 200 + 60 * sinf(i * 0.2f), false);
+        float ex = 60 + 360.f, ey = 200 + 60 * sinf(12.f); neonRender(ex, ey); std::vector<u32> a = M.col, af = M.fx;
+        neonReset(); bool clean = M.col == c0 && M.fx == f0; neonRender(ex, ey);
+        check(clean && a == M.col && af == M.fx, "neon: a long stroke drawn in steps is the same as in one go");
+        check((g_nnCol & 0xFFFFFF) != 0, "neon: black glows red-orange instead of being dark");
+        actCancel(); TS.btn = -1; frames(1);
+        // Esc in the middle leaves nothing behind for the next tube
+        toolDown(0, 100, 100, false); toolUp(0, 100, 100); int dot = 0; for (u32 f : M.fx) if (isNeon(f)) dot++;
+        float R = neonR() + neonGlowW(); check(dot > 60 && dot < 3.2f * R * R, fmt("neon: a click is one round lamp (%d px)", dot).c_str());
+    }
+    // on white and on an empty layer
+    docNew(W, H, HEX(0xFFFFFF)); afterDocChange(); g_neonSize = 8; g_fg = HEX(0xFF2090); drag({ 60, 80, 200, 60, 300, 120, 420, 80 }); g_fg = HEX(0x2050FF); drag({ 60, 180, 420, 180 });
+    { Layer& M = *g_doc.layers[g_doc.active]; for (int y = 220; y < H; y++) for (int x = 0; x < W; x++) M.col[(size_t)y * W + x] = 0; layerTouch(M, mkRect(0, 0, W, H)); }
+    g_fg = HEX(0x30E060); drag({ 60, 270, 240, 250, 420, 270 }); frames(1); shotPng("65_neon_white_app.png");
+    shotCrop("65_neon_white.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI((float)W) - cxToUI(0)) * g_scale, (cyToUI((float)H) - cyToUI(0)) * g_scale, 2);
+    // goochie: "make fill and glow respect pattern and shader"
+    docNew(W, H, HEX(0x14101C)); afterDocChange(); g_undo.clear(); g_neonSize = 11; g_neonSpeed = 3;
+    struct Row { int pat, fx, scale; u32 fg, bg; };
+    const Row rows[6] = { { 0, 1, 1, HEX(0xFF2090), HEX(0xFFFFFF) }, { 26, 0, 2, HEX(0xFF2090), HEX(0x20D0FF) }, { 22, 0, 2, HEX(0xFFC020), HEX(0x000000) },
+                          { 0, 67, 1, HEX(0x40FF60), HEX(0xFF30E0) }, { 28, 98, 1, HEX(0x20D0FF), HEX(0xFFE040) }, { 27, 38, 2, HEX(0xFFFFFF), 0 } };
+    auto tubeAt = [&](int k) { return 30.f + k * 52; };
+    for (int k = 0; k < 6; k++) { g_pattern = rows[k].pat; g_fx = rows[k].fx; g_fxScale = rows[k].scale; g_fg = rows[k].fg; g_bg = rows[k].bg; float y0 = tubeAt(k); curve([y0](float u, float& x, float& y) { x = 40 + u * 400; y = y0 + 7 * sinf(u * 12.566f); }, 60); }
+    g_pattern = 0; g_fx = 0; g_fxScale = 1; g_bg = HEX(0xFFFFFF);
+    Layer& S = *g_doc.layers[g_doc.active]; frames(1); agree(S, "66_neon_paints_app.png");
+    shotCrop("66_neon_paints.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI((float)W) - cxToUI(0)) * g_scale, (cyToUI((float)H) - cyToUI(0)) * g_scale, 2);
+    std::string cols; bool fill = true, light = true, holes = false;
+    for (int k = 0; k < 6; k++) {   // how many clearly different hues the glass and the glow have
+        std::set<int> hue[2];
+        for (int y = tmax(0, (int)tubeAt(k) - 26); y < tmin(H, (int)tubeAt(k) + 26); y++) for (int x = 20; x < 460; x++) {
+            u32 f = S.fx[(size_t)y * W + x]; if (!isNeon(f)) { if (k == 5 && x > 60 && x < 420 && abs(y - (int)tubeAt(k)) < 8) holes = true; continue; }
+            int q = neonQ(f); if (q > 30) continue; u32 c = neonShade(g_neonRecs[neonIdx(f)], f, x, y, 0.5f); hue[q > 15].insert((CR(c) >> 6) << 4 | (CG(c) >> 6) << 2 | CB(c) >> 6);
+        }
+        cols += fmt(" %d/%d", (int)hue[0].size(), (int)hue[1].size()); if (hue[0].size() < 2) fill = false; if (hue[1].size() < 2) light = false;
+    }
+    check(fill && light, fmt("neon: the glass and the glow take the pattern's and shader's colors (colors in glass/glow per tube:%s)", cols.c_str()).c_str());
+    check(holes, "neon: see-through pattern gaps stay see-through");
+    std::vector<u32> t0, t1; flatten(g_doc, t0, 0.f); flatten(g_doc, t1, (float)FX_LOOP); check(t0 == t1, "neon: patterned and shaded tubes loop too");
+    remove("test_results/neon_paints.gif"); saveImageFile("test_results/neon_paints.gif", g_doc, 0.f, er);
+    // a .ggp opened in another session (another table) finds its paints again; pictures with balloons open too
+    {
+        std::vector<NeonRec> keep = g_neonRecs; Balloon bl = {}; bl.x = 40; bl.y = 40; bl.r = 10; g_doc.balloons.push_back(bl);
+        std::string e; bool sv = saveImageFile("test_results/neon.ggp", g_doc, 0.f, e); g_doc.balloons.clear();
+        g_neonRecs.clear(); NeonRec other = {}; other.v[0][0] = 255; neonRecAdd(other); Doc d2; bool ld = loadImageFile("test_results/neon.ggp", d2, e); bool same = ld && d2.balloons.size() == 1;
+        d2.balloons.clear(); std::vector<u32> t2; if (ld) flatten(d2, t2, 0.f);
+        check(sv && same && t2 == t0, "neon: a .ggp with neon and balloons opens in a new session looking the same");
+        g_neonRecs = keep;
+    }
+    // the first version's neon pixels still draw
+    { u32 f = FX_NEON | 5u << 8 | 31u << 14; u32 c = neonPx(HEX(0xFF0000), f, 5, 5, 0.3f); check(CR(c) > 200, "neon: pictures made with the first version still glow"); }
+    g_neonSize = 6; setTool(T_PENCIL); g_fg = HEX(0x000000);
+}
 static void lateTests() {
+    neonTests();
     balloonTests();
     selRotateTest();
     achievementTests();

@@ -258,6 +258,9 @@ static Icon IC_LAVA = { "................", "..kkkkkkkkkkkk..", ".krrooyyyoorrrk
                         "....kRk...krk...", "....kRk....k....", "....krk.........", ".....k..........", "................", "..kkkkkkkkkkkk..", ".kRRrrooorrRRRk.", "..kkkkkkkkkkkk.." };
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
+// neon sign: a heart bent out of one pink tube with a white-hot middle
+static Icon IC_NEON = { "................", "..mmmm....mmmm..", ".mwwwwm..mwwwwm.", "mwmmmmwmmwmmmmwm", "mwm..mmwwmm..mwm", "mwm...mmmm...mwm", "mwm..........mwm", "mwwm........mwwm",
+                        ".mwwm......mwwm.", "..mwwm....mwwm..", "...mwwm..mwwm...", "....mwwmmwwm....", ".....mwwwwm.....", "......mwwm......", ".......mm.......", "................" };
 // termites: a plank of wood with tunnels chewed through it, and a pale termite on it
 static Icon IC_BALLOON = { "....kkkkk.......", "...krrrrrk......", "..krwwrrrrk.....", "..krwrrrrrk.....", "..krrrrrrRk.....", "..krrrrrrRk.....", "..krrrrrRRk.....", "...krrrRRk......",
                            "....krRRk.......", ".....kRk........", "......k.........", ".......k........", "......k.........", ".....k..........", "......k.........", ".......k........" };

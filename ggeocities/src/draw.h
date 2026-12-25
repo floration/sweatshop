@@ -1,0 +1,208 @@
+// draw.h - how things get colored: fills for shapes and letters, backgrounds, flames, fonts and word art
+#pragma once
+#include "gif.h"
+
+enum { F_CLIP, F_FLAT, F_GRAD, F_BEVEL, F_CHROME, F_GOLD, F_LIQUID, F_GEL, F_NEON, F_LINE, F_INK, F_HALFTONE, F_DITHER, F_GLITTER, F_CRAYON, F_HOLO, F_RAINBOW, F_FIRE, F_ICE, F_BLOOD, F_MARBLE, F_STRIPES, F_CHECK, F_LEOPARD, F_SPACE, F_MATRIX, F_STATIC, F_COUNT };
+static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "chrome", "gold", "liquid metal", "gel", "neon", "line art", "woodcut", "halftone", "1-bit dither", "glitter", "crayon", "hologram", "rainbow", "fire", "ice", "blood", "marble", "stripes", "checker", "leopard", "space", "code rain", "static" };
+enum { B_NONE, B_SOLID, B_GRAD, B_STARS, B_MARBLE, B_CLOUDS, B_GRID, B_CHECKER, B_STRIPES, B_HALFTONE, B_PLASMA, B_BURST, B_STATIC, B_MATRIX, B_BUBBLES, B_SWIRL, B_LEOPARD, B_WATER, B_CIRCUIT, B_CAMO, B_STEEL, B_PAPER, B_GRAPH, B_WARP, B_TUNNEL, B_CONFETTI, B_BRICK, B_FIRE, B_RIBBONS, B_CONTOUR, B_OPART, B_PLAID, B_HEARTS, B_COUNT };
+static const char* const B_NAMES[] = { "none", "solid", "gradient", "stars", "marble", "clouds", "horizon grid", "checker", "stripes", "halftone", "plasma", "sunburst", "tv static", "code rain", "bubbles", "swirl", "leopard", "water", "circuit", "camo", "steel", "paper", "graph paper", "warp speed", "tunnel", "confetti", "bricks", "fire", "ribbons", "contours", "op art", "plaid", "hearts" };
+
+struct Sty { int fill = F_FLAT; C4 a = { 1, 1, 1, 1 }, b = { 0, 0, 0, 1 }, ink = { 0, 0, 0, 1 }; float ow = 0, t = 0, S = 3; int seed = 0, pad = 0; bool motif = false; C4 pal[6]; };
+static const C4 FIRE_RAMP[] = { { .25f, 0, 0, 1 }, { .7f, .03f, 0, 1 }, { 1, .25f, 0, 1 }, { 1, .62f, .04f, 1 }, { 1, .93f, .25f, 1 }, { 1, 1, .85f, 1 } };
+static C4 chromeAt(float e, int kind) {
+    static const C4 A[] = { { 1, 1, 1, 1 }, { .62f, .76f, .95f, 1 }, { .2f, .36f, .66f, 1 }, { .07f, .08f, .14f, 1 }, { .5f, .4f, .3f, 1 }, { .96f, .88f, .72f, 1 }, { 1, 1, 1, 1 } };
+    static const C4 B[] = { { 1, 1, 1, 1 }, { .82f, .85f, .9f, 1 }, { .42f, .46f, .54f, 1 }, { .05f, .06f, .09f, 1 }, { .45f, .48f, .56f, 1 }, { .93f, .95f, .98f, 1 }, { 1, 1, 1, 1 } };
+    static const C4 G[] = { { 1, .98f, .8f, 1 }, { 1, .82f, .3f, 1 }, { .72f, .42f, .06f, 1 }, { .24f, .1f, .01f, 1 }, { .75f, .48f, .1f, 1 }, { 1, .86f, .4f, 1 }, { 1, .97f, .75f, 1 } };
+    return ramp(kind == 2 ? G : kind == 1 ? A : B, 7, e);
+}
+static bool matrixBit(int x, int y, int s) { int gx = imod(x, 5), gy = imod(y, 7); if (gx == 4 || gy > 4) return false; int m = gx > 1 ? 3 - gx : gx; return hashf((int)floorf(x / 5.f) * 4 + (hash2((int)floorf(x / 5.f), (int)floorf(y / 7.f), s) & 1 ? gx : m), y, s) < .55f; }
+static float leopard(float x, float y, int px, int py, int s) {   // 0 ground, .5 spot middle, 1 ring
+    float best = 9, ang = 0; int ix = (int)floorf(x), iy = (int)floorf(y), id = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cx = imod(ix + i, px), cy = imod(iy + j, py); float dx = ix + i + .2f + .6f * hashf(cx, cy, s) - x, dy = iy + j + .2f + .6f * hashf(cx, cy, s + 1) - y, d = sqrtf(dx * dx + dy * dy * 1.3f); if (d < best) { best = d; ang = atan2f(dy, dx); id = cx * 31 + cy; } }
+    float r = .4f + .035f * sinf(ang * 5 + id); if (best > r) return 0; if (best > r - .17f && sinf(ang * (2 + id % 2) + id * 2.1f) > -.8f) return 1; return .5f;
+}
+
+static C4 fillColor(const Sty& s, const Reg& r, int x, int y, float d) {
+    float u = (float)(x - s.pad) / std::max(1, r.w - 2 * s.pad), v = (float)(y - s.pad) / std::max(1, r.h - 2 * s.pad), S = s.S; int X = (int)((x + r.x0) / S), Y = (int)((y + r.y0) / S);
+    float nx = 0, ny = 0, bw = std::min(r.dmax, 3.2f * S); auto normal = [&](float w) { if (d < w) { int k = std::max(1, (int)(S * .5f)); nx = r.D(x - k, y) - r.D(x + k, y); ny = r.D(x, y - k) - r.D(x, y + k); float l = sqrtf(nx * nx + ny * ny); if (l > 0) { nx /= l; ny /= l; } } };
+    C4 a = s.a, o = a; float t = s.t;
+    switch (s.fill) {
+    case F_FLAT: break;
+    case F_GRAD: o = mixc(s.a, s.b, v); break;
+    case F_CLIP: { normal(r.dmax); float k = r.dmax > 2 * S ? 1.f : .4f; o = mulc(a, 1.13f - .4f * v * k); float hl = -nx * .5f - ny * .8f; if (d > S * .8f && d < S * 1.9f && hl > .75f && r.dmax > 3.5f * S) o = mixc(o, { 1, 1, 1, 1 }, .6f); else if (hl < -.6f && d < r.dmax * .45f && r.dmax > 3 * S) o = mulc(o, .82f); break; }
+    case F_BEVEL: { normal(bw); float k = 1 - d / bw, l = (-nx * .6f - ny * .8f) * sat(k * 1.4f); o = mulc(a, 1.02f - .18f * v); o = l > 0 ? mixc(o, { 1, 1, 1, 1 }, l * .75f) : mulc(o, 1 + l * .68f); break; }
+    case F_CHROME: case F_GOLD: { normal(bw); float k = sat(1 - d / bw), e = .1f + v * .72f - ny * k * -.38f + .05f * sinf(u * 9 + TAU * t); o = chromeAt(e, s.fill == F_GOLD ? 2 : s.seed & 1); float gl = fractf(u * .6f + v * .25f - t * 1.f); if (gl < .07f) o = mixc(o, { 1, 1, 1, 1 }, .7f); if (nx * k > .5f) o = mulc(o, .7f); if (s.motif) o = mixc(mulc(o, .3f + .75f * lum(a)), a, .12f); break; }
+    case F_LIQUID: { normal(1e9f); float h = d / r.dmax, e = .5f + .5f * sinf(h * 7.f + nx * 2.2f + ny * 3.1f + TAU * t + s.seed); e = e * e * (3 - 2 * e); o = ramp(std::initializer_list<C4>{ { .02f, .02f, .04f, 1 }, { .3f, .32f, .4f, 1 }, { .8f, .84f, .92f, 1 }, { 1, 1, 1, 1 } }.begin(), 4, e); if (e > .35f && e < .7f) o = mixc(o, s.pal[3], .35f); if (d < S * .9f) o = mulc(o, .35f); if (s.motif) o = mulc(o, .45f + .6f * lum(a)); break; }
+    case F_GEL: { normal(bw); float edge = sat(1 - d / (r.dmax * .55f + 1)); o = mixc(mulc(a, .72f), mixc(a, { 1, 1, 1, 1 }, .45f), v * v); o = mulc(o, 1 - edge * .35f); float gy = .46f + .05f * cosf((u - .5f) * 5); if (v < gy && d > S * 1.1f) o = mixc(o, { 1, 1, 1, 1 }, .82f - v * 1.1f); if (v > .7f && d > S && d < S * 2.2f && ny < 0) o = mixc(o, { 1, 1, 1, 1 }, .35f); break; }
+    case F_NEON: { float k = fabsf(d - S * .9f) / S, fl = hashf((int)(t * 12), s.seed, 3) < .09f ? .45f : 1.f; if (k < .55f) o = mixc(mulc(a, fl), { 1, 1, 1, 1 }, .75f * fl); else { o = mulc(a, sat(1.1f - k * .28f) * fl * .75f); o.a = s.motif ? .9f : .8f; } break; }
+    case F_LINE: o = d < S * 1.05f ? a : s.b; break;
+    case F_INK: { normal(1e9f); float sh = nx * .5f + ny * .7f; o = a; int k = imod((int)((x + r.x0 + (y + r.y0) * .6f) / (S * .9f)), 3); if (sh > .2f && d < r.dmax * (.35f + .4f * sh) && k == 0) o = s.ink; if (sh > .75f && d < r.dmax * .22f) o = s.ink; break; }
+    case F_HALFTONE: { float cs = S * 3, gx = (x + r.x0) * .7071f + (y + r.y0) * .7071f, gy = (y + r.y0) * .7071f - (x + r.x0) * .7071f, dx = fractf(gx / cs) - .5f, dy = fractf(gy / cs) - .5f; float q = sat(v * .85f + .1f) * .66f; o = dx * dx + dy * dy < q * q ? (s.motif ? mulc(s.pal[5], 1.f) : s.b) : a; break; }
+    case F_DITHER: { normal(r.dmax); float L = lum(a) * (1.25f - .55f * v) + (-nx * .3f - ny * .35f) * .5f * sat(1 - d / r.dmax); bool on = L > (BAYER[imod(Y, 8)][imod(X, 8)] + .5f) / 64.f; o = on ? mixc(s.pal[4], { 1, 1, 1, 1 }, .3f) : s.ink; break; }
+    case F_GLITTER: { float n = hashf(X, Y, s.seed), ph = hashf(X, Y, s.seed + 1), tw = fractf(ph + t); o = mulc(a, .55f + .75f * n); if (n > .62f && tw < .34f) o = mixc(a, { 1, 1, 1, 1 }, .9f); if (n < .1f && tw > .5f) o = mulc(a, .35f); break; }
+    case F_CRAYON: { float n = pnoise((x + r.x0) / S * .9f + (y + r.y0) / S * .5f, (y + r.y0) / S * .16f - (x + r.x0) / S * .1f, 4096, 4096, s.seed + (int)(t * 3)); o = mixc(a, { 1, 1, 1, 1 }, n > .62f ? .65f : n * .3f); break; }
+    case F_HOLO: { normal(bw); o = hsv(u * .8f + v * .7f + t + nx * .12f, .5f, 1); float b = fractf(u * 1.5f - v + t); if (b < .16f) o = mixc(o, { 1, 1, 1, 1 }, .75f); if (d < S) o = mulc(o, .75f); if (s.motif) o = mulc(o, .35f + .7f * lum(a)); break; }
+    case F_RAINBOW: o = hsv((s.seed & 1 ? u : v) * .9f - t, .95f, 1); if (s.seed & 2) { normal(bw); o = mulc(o, 1 - .35f * (nx * .5f + ny * .7f)); } break;
+    case F_FIRE: { float n = pnoise(X * .18f, Y * .16f + t * 4, 256, 4, s.seed); o = ramp(FIRE_RAMP, 6, .35f + v * .5f + (n - .5f) * .5f); if (d < S) o = mulc(o, .75f); break; }
+    case F_ICE: { normal(bw); float n = pfbm(X * .16f, Y * .16f, 256, 256, s.seed, 3); o = mixc({ .86f, .96f, 1, 1 }, { .22f, .55f, .88f, 1 }, sat(v * .8f + (n - .5f) * 1.6f)); if (fabsf(n - .5f) < .025f) o = { 1, 1, 1, 1 }; float l = -nx * .6f - ny * .8f; if (d < bw * .7f) o = l > 0 ? mixc(o, { 1, 1, 1, 1 }, l * .7f) : mulc(o, 1 + l * .3f); break; }
+    case F_BLOOD: { normal(bw); o = mixc({ .82f, .02f, .03f, 1 }, { .32f, 0, .01f, 1 }, v); float l = -nx * .6f - ny * .8f; if (l > .55f && d > S * .7f && d < S * 1.9f) o = { 1, .72f, .7f, 1 }; break; }
+    case F_MARBLE: { normal(bw); float n = pfbm(X * .07f, Y * .07f, 256, 256, s.seed), k = fabsf(sinf((X * .05f + Y * .03f + n * 3.2f) * 3)); o = mixc(mulc(a, .5f), mixc(a, { 1, 1, 1, 1 }, .55f), powf(k, .45f)); float l = (-nx * .6f - ny * .8f) * sat(1.2f - d / bw); o = l > 0 ? mixc(o, { 1, 1, 1, 1 }, l * .7f) : mulc(o, 1 + l * .6f); break; }
+    case F_STRIPES: o = imod((int)floorf((x + r.x0 + y + r.y0) / (S * 3.5f) - t * 4), 2) ? s.a : s.b; break;
+    case F_CHECK: o = (imod((int)floorf((x + r.x0) / (S * 4) + t * 2), 2) ^ imod((int)floorf((y + r.y0) / (S * 4)), 2)) ? s.a : s.b; break;
+    case F_LEOPARD: { float k = leopard((x + r.x0) / (S * 7), (y + r.y0) / (S * 7), 512, 512, s.seed); o = k == 1 ? hex(0x1A0D05) : k > 0 ? mulc(mixc(a, hex(0xC07020), .5f), .8f) : mixc(a, hex(0xFFD890), .5f); break; }
+    case F_SPACE: { float n = pfbm(X * .06f, Y * .06f, 256, 256, s.seed); o = mixc({ .02f, .01f, .1f, 1 }, mixc(s.pal[1], s.pal[3], sat(n * 2 - .6f)), smooth(.42f, .75f, n)); if (hashf(X, Y, s.seed + 3) > .96f) o = mixc(o, { 1, 1, 1, 1 }, fractf(hashf(X, Y, 9) + t) < .6f ? 1.f : .3f); if (d < S * .9f) o = mixc(o, { 1, 1, 1, 1 }, .7f); break; }
+    case F_MATRIX: { int cx = (int)floorf(X / 5.f); float hd = fractf(Y / 48.f - t - hashf(cx, 0, s.seed)); o = matrixBit(X, Y, s.seed) ? mixc(mulc(a, .2f + .9f * hd), { 1, 1, 1, 1 }, hd > .92f ? .8f : 0.f) : mulc(a, .1f); break; }
+    case F_STATIC: { float n = hashf(X, Y, (int)(t * 16) * 7 + 1); o = { n, n, n, 1 }; break; }
+    }
+    return satc(o);
+}
+static void shade(Cv& cv, const Reg& r, const Sty& s) {
+    bool dist = !r.d.empty(); float glow = s.fill == F_NEON ? s.S * 4.5f : 0;
+    for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) {
+        size_t k = (size_t)y * r.w + x; bool in = r.m[k] != 0; float d = dist ? r.d[k] : in ? 99.f : -99.f;
+        if (in) cv.put(x + r.x0, y + r.y0, fillColor(s, r, x, y, d)); else if (-d < s.ow) cv.put(x + r.x0, y + r.y0, s.ink); else if (-d < glow) { C4 g = s.a; g.a = powf(1 + d / glow, 1.7f) * .75f; cv.put(x + r.x0, y + r.y0, g); }
+    }
+}
+static bool fillNeedsDist(int f) { return !(f == F_FLAT || f == F_GRAD || f == F_RAINBOW || f == F_STRIPES || f == F_CHECK || f == F_LEOPARD || f == F_MATRIX || f == F_STATIC || f == F_HALFTONE || f == F_GLITTER || f == F_CRAYON); }
+static void paintPath(Cv& cv, const Path& p, const M23& m, Sty s) { s.pad = (int)(s.ow + 1.5f + (s.fill == F_NEON ? s.S * 4.5f : 0)); Reg r = fillPath(p, m, cv.w, cv.h, s.pad, s.ow > 0 || fillNeedsDist(s.fill)); if (r.ok()) shade(cv, r, s); }
+
+// flames that rise from whatever is in the mask
+static void flames(Cv& cv, const Reg& r, float t, float S, float H, int seed, const C4* rp = FIRE_RAMP) {
+    int up = (int)(H * 1.3f), y0 = std::max(0, r.y0 - up), h = r.y0 + r.h - y0, off = r.y0 - y0, side = (int)(S * 2), x0 = std::max(0, r.x0 - side), w = std::min(cv.w, r.x0 + r.w + side) - x0; if (w < 1 || h < 1) return; std::vector<float> low((size_t)w * h, 1e6f);
+    for (int x = 0; x < w; x++) { float k = 1e6f; for (int y = h - 1; y >= 0; y--) { int mx = x + x0 - r.x0, my = y - off; bool in = my >= 0 && mx >= 0 && mx < r.w && r.m[(size_t)my * r.w + mx]; k = in ? 0 : k + 1; low[(size_t)y * w + x] = k; } }
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        float X = (x + x0) / S, Y = (y + y0) / S, lw = low[(size_t)y * w + x]; float sway = (pnoise(X * .12f, Y * .14f + t * 2, 256, 2, seed + 5) - .5f) * S * 7 * sat(lw / H); int qx = clampv((int)(x + sway), 0, w - 1); float hh = low[(size_t)y * w + qx]; if (hh > H * 1.4f) continue;
+        float n = pnoise(X * .3f, Y * .2f + t * 4, 256, 4, seed) * .7f + pnoise(X * .6f, Y * .4f + t * 8, 256, 8, seed + 1) * .3f, I = 1 - hh / (H * (.12f + 1.25f * n * n * 1.5f)); if (I < .06f) continue; cv.put(x + x0, y + y0, ramp(rp, 6, sat(I * .95f)));
+    }
+}
+
+// ------------------------------------------------------------------ backgrounds, evaluated once per finished pixel; all of them tile and loop
+static C4 bgColor(int k, int x, int y, int W, int H, float t, const C4* pal, int sd) {
+    float u = (x + .5f) / W, v = (y + .5f) / H; C4 A = pal[0], M = pal[1], N = pal[2], C = pal[3], L = pal[4], I = pal[5]; float cx = (x + .5f - W / 2.f) / H, cy = v - .5f, rad = sqrtf(cx * cx + cy * cy), ang = atan2f(cy, cx) / TAU; int nx = std::max(1, (int)(W / 16.f + .5f)), ny = std::max(1, (int)(H / 16.f + .5f)); auto fb = [&](int f, int s, float ox = 0, float oy = 0) { return pfbm(u * nx * f / 2.f + ox, v * ny * f / 2.f + oy, std::max(1, nx * f / 2), std::max(1, ny * f / 2), sd + s); };
+    switch (k) {
+    case B_SOLID: return A;
+    case B_GRAD: return mixc(M, A, v);
+    case B_STARS: { C4 o = mixc(mulc(A, .25f), mulc(M, .34f), smooth(.52f, .95f, fb(2, 0))); float h = hashf(x, y, sd); if (h > .985f) { float tw = fractf(hashf(x, y, sd + 1) + t); o = mixc(o, h > .995f ? C : hex(0xFFFFFF), tw < .5f ? 1.f : .35f); } return o; }
+    case B_MARBLE: { float n = fb(2, 0); return mixc(mulc(A, .55f), mixc(A, L, .55f), powf(fabsf(sinf((n * 3.4f + .0f) * 5)), .5f)); }
+    case B_CLOUDS: { float n = fb(2, 0, t * std::max(1, nx)); return mixc(mixc(M, A, v * .6f), hex(0xFFFFFF), smooth(.45f, .68f, n)); }
+    case B_GRID: { if (v < .5f) { C4 o = mixc(mulc(A, .5f), M, v * 2 * v * 2); if (hashf(x, y, sd) > .99f) o = L; return o; } float z = .5f / (v - .5f + .004f), gx = fabsf(fractf(cx * z * 1.2f + .5f) - .5f), gz = fabsf(fractf(z * 1.1f + t) - .5f), wd = .03f + .012f * z; return gx > .5f - wd * .9f || gz > .5f - wd ? mixc(C, M, sat(z * .1f)) : mulc(A, .45f); }
+    case B_CHECKER: { float p = std::max(4.f, floorf(H / 8.f)); int c = imod((int)floorf(x / p + t * 2), 2) ^ imod((int)floorf(y / p + t * 2), 2); return c ? A : M; }
+    case B_STRIPES: { int p = std::max(4, H / 6); return imod((int)floorf((x + y) / (float)p - t * 2), 2) ? A : M; }
+    case B_HALFTONE: { float dx = fractf((x + y) / 7.07f) - .5f, dy = fractf((x - y) / 7.07f) - .5f, q = .12f + .6f * (.5f + .5f * sinf(TAU * (v + t))); return dx * dx + dy * dy < q * q * .6f ? M : A; }
+    case B_PLASMA: { float p = sinf(u * TAU + TAU * t) + sinf((v + u) * TAU + 1) + sinf(rad * 9 - TAU * t) + sinf(v * TAU * 2 + 2); C4 r[5] = { A, M, C, N, A }; return ramp(r, 5, fractf(p * .25f + 1)); }
+    case B_BURST: return fractf(ang * 12 + t) < .5f ? A : mixc(M, A, sat(rad * .6f));
+    case B_STATIC: { float n = hashf(x, y, (int)(t * 16) * 13 + 5) * (.75f + .25f * sinf(TAU * (v * 2 - t))); return { n, n, n, 1 }; }
+    case B_MATRIX: { int gx = x / 5; float hd = fractf(v - t - hashf(gx, 0, sd)); return matrixBit(x, y, sd) ? mixc(mulc(M, .15f + .85f * hd * hd), hex(0xFFFFFF), hd > .93f ? .7f : 0.f) : mulc(A, .2f); }
+    case B_BUBBLES: { C4 o = mixc(M, A, v); for (int i = 0; i < 9; i++) { float r = 2 + hashf(i, 1, sd) * H * .12f, bx = hashf(i, 2, sd) * W, by = fractf(hashf(i, 3, sd) - t) * (H + 2 * r) - r, dx = x - bx - 2 * sinf(TAU * t + i), dy = y - by, d = sqrtf(dx * dx + dy * dy); if (d < r) o = d > r - 1.2f ? mixc(o, L, .75f) : dx + dy < -r * .7f ? hex(0xFFFFFF) : mixc(o, L, .22f); } return o; }
+    case B_SWIRL: return fractf(ang * 3 + rad * 2.6f - t) < .5f ? A : M;
+    case B_LEOPARD: { int px = std::max(1, W / 14), py = std::max(1, H / 13); float q = leopard(u * px, v * py, px, py, sd); return q == 1 ? I : q > 0 ? M : A; }
+    case B_WATER: { float a = u * nx, b = v * ny * 1.5f; int q = std::max(1, (int)(ny * 1.5f)); b = v * q; float n = fabsf(pnoise(a, b + t * q, nx, q, sd) - pnoise(a + .5f, b - t * q, nx, q, sd + 1)); return mixc(L, mixc(M, A, fb(2, 4)), smooth(0, .16f, n)); }
+    case B_CIRCUIT: { int cx2 = x / 8, cy2 = y / 8, lx = x % 8, ly = y % 8, cw = std::max(1, W / 8), ch = std::max(1, H / 8); auto e = [&](int a, int b, int d) { return hashf(imod(a, cw), imod(b, ch), sd + d) < .52f; }; bool on = (lx == 4 && (ly <= 4 ? e(cx2, cy2, 0) : e(cx2, cy2 + 1, 0))) || (ly == 4 && (lx <= 4 ? e(cx2, cy2, 1) : e(cx2 + 1, cy2, 1))); int q = abs(lx - 4) + abs(ly - 4); float h = hashf(imod(cx2, cw), imod(cy2, ch), sd + 2); if (h < .25f && q <= 2) return q < 1 ? A : fractf(h * 4 + t) < .3f ? hex(0xFFFFFF) : C; return on ? M : mulc(A, .6f); }
+    case B_CAMO: { float n = fb(2, 0), m = fb(3, 9); return n > .56f ? M : m > .55f ? N : n < .4f ? I : A; }
+    case B_STEEL: { float n = hashf(y, 0, sd) * .5f + hashf(y, x / 14, sd) * .5f; C4 o = mulc(mixc(A, hex(0xC0C4CC), .65f), .72f + .3f * n + .18f * sinf(TAU * u + 1)); return satc(o); }
+    case B_PAPER: { float n = fb(4, 0) * .5f + hashf(x, y, sd) * .5f; return satc(mulc(L, .82f + .2f * n)); }
+    case B_GRAPH: { int p = 10; return x % p == 0 || y % p == 0 ? mixc(A, M, .55f) : A; }
+    case B_WARP: { float a = ang * 90; int i = (int)floorf(a); float h = hashf(imod(i, 90), 0, sd), z = fractf(h * 7 - rad * 1.1f + t); return h > .45f && z < .22f && rad > .05f ? mixc(L, h > .8f ? C : M, z * 3) : mulc(A, .22f); }
+    case B_TUNNEL: { float z = .3f / (rad + .03f) + t * 2; int c = imod((int)floorf(z), 2) ^ imod((int)floorf(ang * 10 + .15f * z), 2); return mulc(c ? M : A, sat(rad * 2.6f)); }
+    case B_CONFETTI: { int cs = 14, gx = x / cs, gy = y / cs, gw = std::max(1, W / cs), gh = std::max(1, H / cs); if (gx >= gw || gy >= gh) return A; float h = hashf(gx, gy, sd), lx = x % cs - 6.5f, ly = y % cs - 6.5f, an = hashf(gx, gy, sd + 1) * TAU + (h > .5f ? 1 : -1) * TAU * t * (h > .8f), rx = lx * cosf(an) - ly * sinf(an), ry = lx * sinf(an) + ly * cosf(an); C4 q[4] = { M, N, C, I }; C4 c = q[hash2(gx, gy, sd + 2) & 3]; int kind = (int)(h * 7); bool on = kind == 0 ? fabsf(rx) < 5 && fabsf(ry) < 1.2f : kind == 1 ? rx * rx + ry * ry < 9 : kind == 2 ? fabsf(sqrtf(rx * rx + ry * ry) - 3.4f) < .9f : kind == 3 ? ry < 3 && ry > -4 && fabsf(rx) < (ry + 4) * .55f : kind == 4 ? fabsf(ry - 2 * sinf(rx * 1.3f)) < 1 && fabsf(rx) < 6 : kind == 5 ? (fabsf(rx) < 1 || fabsf(ry) < 1) && fabsf(rx) < 4 && fabsf(ry) < 4 : false; return on ? c : A; }
+    case B_BRICK: { int bh = 8, bw = 16, r = y / bh, xx = imod(x + (r & 1) * bw / 2, std::max(bw, W / bw * bw)); if (y % bh == 0 || xx % bw == 0) return mulc(L, .7f); return mulc(M, .7f + .25f * hashf(xx / bw, r, sd) + .12f * hashf(x, y, sd) + (y % bh == 1 ? .15f : 0.f)); }
+    case B_FIRE: { float n = pnoise(u * nx * 2, v * 4 + t * 4, nx * 2, 4, sd) * .65f + pnoise(u * nx * 4, v * 8 + t * 8, nx * 4, 8, sd + 1) * .35f; float i = v * 1.25f + n - .85f; return i < .02f ? hex(0x080000) : ramp(FIRE_RAMP, 6, i); }
+    case B_RIBBONS: { C4 o = mixc(L, M, v); for (int i = 0; i < 4; i++) { float yy = .3f + .15f * i + .12f * sinf(TAU * (u + t * (i & 1 ? 1 : -1)) + i * 1.7f), w = .05f + .05f * sinf(TAU * u + i * 2.3f + 1), d = v - yy; if (d > 0 && d < w + .03f) o = mixc(o, i & 1 ? C : hex(0xFFFFFF), .6f * (1 - d / (w + .04f))); } return o; }
+    case B_CONTOUR: { float n = fb(1, 0) * .7f + fb(2, 3) * .3f, q = fractf(n * 11 + t), g = .11f; return q < g ? M : A; }
+    case B_OPART: { float q = u * 6 + .35f * sinf(TAU * (v + t)) + .2f * sinf(TAU * v * 2); return fractf(q) < .5f ? A : M; }
+    case B_PLAID: { auto b = [&](int q) { q = imod(q, 24); return q < 8 ? 1.f : q == 12 || q == 18 ? 2.f : 0.f; }; float a = b(x), c = b(y); C4 o = mixc(A, M, ((a == 1) + (c == 1)) * .5f); if (a == 2 || c == 2) o = mixc(o, C, .75f); return ((x + y) & 1) ? o : mulc(o, .93f); }
+    case B_HEARTS: { int cs = 16; float yy = (float)y; int row = (int)floorf(yy / cs); float lx = (imod(x + (row & 1) * 8, cs) - 7.5f) / 6.f, ly = (imod(y, cs) - 7.f) / 6.f; ly = -ly; float p = .85f + .2f * sinf(TAU * t + row); lx /= p; ly /= p; float q = lx * lx + ly * ly - .55f; return q * q * q - lx * lx * ly * ly * ly < 0 ? M : A; }
+    }
+    return { 0, 0, 0, 0 };
+}
+static void drawBg(Cv& cv, int S, int k, float x0, float y0, float w, float h, float t, const C4* pal, int sd, const Reg* clip = nullptr) {
+    if (k == B_NONE) return; int X0 = (int)(x0 / S), Y0 = (int)(y0 / S), W = std::max(1, (int)(w / S + .5f)), H = std::max(1, (int)(h / S + .5f));
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { C4 c = satc(bgColor(k, x, y, W, H, t, pal, sd)); c.a = 1; for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) { int px = (X0 + x) * S + i, py = (Y0 + y) * S + j; if (clip) { int mx = px - clip->x0, my = py - clip->y0; if (mx < 0 || my < 0 || mx >= clip->w || my >= clip->h || !clip->m[(size_t)my * clip->w + mx]) continue; } cv.put(px, py, c); } }
+}
+
+// ------------------------------------------------------------------ fonts
+struct FontDef { std::string name; std::wstring face; int weight; bool italic; };
+static std::vector<FontDef> g_fonts;
+static int fontId(const std::string& n) { for (size_t i = 0; i < g_fonts.size(); i++) if (g_fonts[i].name == n) return (int)i; return -1; }
+static std::string ttfFace(const u8* d, size_t N) {   // family name out of a font file
+    auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; if (N < 12) return ""; std::wstring face; int best = 0; u32 nt = b16(4);
+    for (u32 i = 0; i < nt; i++) {
+        size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 cnt = b16(t + 2), so = b16(t + 4);
+        for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * k; u32 plat = b16(e), lang = b16(e + 4), nid = b16(e + 6), ln = b16(e + 8); size_t s = t + so + b16(e + 10); if (nid != 1 || s + ln > N) continue; int sc = plat == 3 ? (lang == 0x409 ? 4 : 3) : plat == 0 ? 2 : 1; if (sc <= best) continue; best = sc; face.clear(); if (plat == 1) for (u32 q = 0; q < ln; q++) face.push_back(d[s + q]); else for (u32 q = 0; q + 1 < ln; q += 2) face.push_back((wchar_t)b16(s + q)); }
+    }
+    return narrow(face);
+}
+static BOOL CALLBACK resFont(HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR) {
+    HRSRC r = FindResourceW(m, name, type); if (!r) return TRUE; HGLOBAL h = LoadResource(m, r); const u8* p = (const u8*)LockResource(h); DWORD n = SizeofResource(m, r), cnt = 0; std::string f = ttfFace(p, n); if (f.empty() || !AddFontMemResourceEx((void*)p, n, 0, &cnt)) return TRUE;
+    std::string key; for (const wchar_t* c = name; *c; c++) key += (char)tolower(*c); g_fonts.push_back({ key, widen(f), key == "determination" ? FW_NORMAL : FW_BOLD, false }); return TRUE;
+}
+static int CALLBACK faceSeen(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM l) { *(bool*)l = true; return 0; }
+static void loadFonts(const std::wstring& userDir) {
+    EnumResourceNamesW(0, (LPCWSTR)RT_RCDATA, resFont, 0); std::sort(g_fonts.begin(), g_fonts.end(), [](const FontDef& a, const FontDef& b) { return a.name < b.name; });
+    static const struct { const char* n; const wchar_t* f; int w; bool i; } SYS[] = { { "arial", L"Arial", 700, false }, { "arialblack", L"Arial Black", 400, false }, { "arialitalic", L"Arial", 700, true }, { "times", L"Times New Roman", 400, false }, { "timesbold", L"Times New Roman", 700, false }, { "timesitalic", L"Times New Roman", 700, true }, { "courier", L"Courier New", 700, false }, { "comicsans", L"Comic Sans MS", 700, false }, { "impact", L"Impact", 400, false }, { "verdana", L"Verdana", 700, false }, { "georgia", L"Georgia", 700, true }, { "tahoma", L"Tahoma", 700, false } };
+    HDC dc = GetDC(0); for (auto& s : SYS) { LOGFONTW lf = {}; lf.lfCharSet = DEFAULT_CHARSET; wcsncpy(lf.lfFaceName, s.f, 31); bool ok = false; EnumFontFamiliesExW(dc, &lf, faceSeen, (LPARAM)&ok, 0); if (ok) g_fonts.push_back({ s.n, s.f, s.w, s.i }); } ReleaseDC(0, dc);
+    WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((userDir + L"\\*.*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return;
+    do { std::wstring f = fd.cFileName; size_t dot = f.rfind(L'.'); if (dot == std::wstring::npos) continue; std::wstring e = f.substr(dot); if (_wcsicmp(e.c_str(), L".ttf") && _wcsicmp(e.c_str(), L".otf")) continue; std::wstring full = userDir + L"\\" + f; FILE* q = _wfopen(full.c_str(), L"rb"); if (!q) continue; std::vector<u8> d; u8 bf[65536]; size_t n; while ((n = fread(bf, 1, sizeof bf, q)) > 0) d.insert(d.end(), bf, bf + n); fclose(q); std::string face = ttfFace(d.data(), d.size()); if (!face.empty() && AddFontResourceExW(full.c_str(), FR_PRIVATE, 0)) g_fonts.push_back({ "*" + narrow(f.substr(0, dot)), widen(face), 400, false }); } while (FindNextFileW(h, &fd)); FindClose(h);
+}
+struct Glyph { Path p; float adv = 0; };
+static std::mutex g_gm; static std::map<u32, Glyph> g_gc;
+static float fx(FIXED f) { return f.value + f.fract / 65536.f; }
+static Glyph glyph(int font, wchar_t ch) {
+    std::lock_guard<std::mutex> lk(g_gm); u32 key = (u32)font << 16 | ch; auto it = g_gc.find(key); if (it != g_gc.end()) return it->second; Glyph g; const FontDef& fd = g_fonts[font];
+    HDC dc = CreateCompatibleDC(0); HFONT f = CreateFontW(-1000, 0, 0, 0, fd.weight, fd.italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, 0, fd.face.c_str()); HGDIOBJ of = SelectObject(dc, f); GLYPHMETRICS gm = {}; MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } }; DWORD n = GetGlyphOutlineW(dc, ch, GGO_NATIVE, &gm, 0, 0, &id);
+    if (n != GDI_ERROR) {
+        g.adv = gm.gmCellIncX / 1000.f; std::vector<u8> b(n + 4); if (n && GetGlyphOutlineW(dc, ch, GGO_NATIVE, &gm, n, b.data(), &id) != GDI_ERROR) for (DWORD o = 0; o + sizeof(TTPOLYGONHEADER) <= n;) {
+            auto* h = (TTPOLYGONHEADER*)&b[o]; Ring r; auto P = [&](const POINTFX& q) { return V2{ fx(q.x) / 1000, -fx(q.y) / 1000 }; }; V2 at = P(h->pfxStart); r.push_back(at); DWORD q = o + sizeof(TTPOLYGONHEADER);
+            while (q < o + h->cb) { auto* c = (TTPOLYCURVE*)&b[q]; if (c->wType == TT_PRIM_LINE) for (int i = 0; i < c->cpfx; i++) { at = P(c->apfx[i]); r.push_back(at); } else if (c->wType == TT_PRIM_QSPLINE) for (int i = 0; i + 1 < c->cpfx; i++) { V2 k = P(c->apfx[i]), e = P(c->apfx[i + 1]); if (i + 2 < c->cpfx) e = { (k.x + e.x) / 2, (k.y + e.y) / 2 }; bez2(r, at, k, e, 4); at = e; } else for (int i = 0; i + 2 < c->cpfx; i += 3) { V2 e = P(c->apfx[i + 2]); bez3(r, at, P(c->apfx[i]), P(c->apfx[i + 1]), e, 6); at = e; } q += sizeof(TTPOLYCURVE) + (c->cpfx - 1) * sizeof(POINTFX); }
+            g.p.c.push_back(r); o += h->cb;
+        }
+    }
+    SelectObject(dc, of); DeleteObject(f); DeleteDC(dc); g_gc[key] = g; return g;
+}
+struct Run { struct It { Path p; float x, adv; }; std::vector<It> g; float w = 0, y0 = 0, y1 = 0; };
+static Run shapeText(const std::string& s, int font) {
+    Run r; std::wstring w = widen(s); float x = 0, lo = 1e9f, hi = -1e9f, xl = 1e9f, xh = -1e9f; for (wchar_t c : w) { Glyph g = glyph(font, c); V2 a, b; if (g.p.bounds(a, b)) { lo = std::min(lo, a.y); hi = std::max(hi, b.y); xl = std::min(xl, a.x + x); xh = std::max(xh, b.x + x); } r.g.push_back({ g.p, x, g.adv }); x += g.adv; }
+    if (hi < lo) { lo = -1; hi = 0; xl = 0; xh = 1; } for (auto& g : r.g) g.x -= xl; r.w = std::max(.01f, xh - xl); r.y0 = lo; r.y1 = hi; return r;
+}
+
+enum { LM_NONE, LM_WAVE, LM_BOUNCE, LM_SPIN, LM_TYPE, LM_JITTER, LM_POP, LM_DROP, LM_COUNT };
+enum { WP_NONE, WP_ARCH, WP_BULGE, WP_PINCH, WP_RISE, WP_PERSP, WP_WAVE, WP_SLANT, WP_COUNT };
+static const char* const WP_NAMES[] = { "straight", "arch", "bulge", "pinch", "rise", "perspective", "wavy", "slant" };
+struct TextOpt { int lm = 0, warp = 0; float stretch = 1.35f, t = 0; int align = 0, lines = 0; };   // lines: 0 picks one or two, whichever comes out bigger
+static bool splitTwo(const std::string& s, std::string& a, std::string& b) { int best = -1; for (int i = 1; i + 1 < (int)s.size(); i++) if (s[i] == ' ' && (best < 0 || abs(2 * i - (int)s.size()) < abs(2 * best - (int)s.size()))) best = i; if (best < 0) return false; a = s.substr(0, best); b = s.substr(best + 1); return true; }
+// letters laid into a box (canvas units), ready to paint
+static Path textPath(const std::string& s, int font, float x, float y, float w, float h, const TextOpt& o) {
+    Path out; if (font < 0 || font >= (int)g_fonts.size() || s.empty()) return out; Run r = shapeText(s, font); std::string l1, l2;
+    if (o.lines != 1 && splitTwo(s, l1, l2)) {
+        Run a = shapeText(l1, font), b = shapeText(l2, font); float h1 = std::max(.05f, r.y1 - r.y0), k1 = std::min(w / r.w, h / h1), k2 = std::min(w / std::max(a.w, b.w), h / (h1 * 2.15f));
+        if (o.lines == 2 || k2 > k1 * 1.25f) { TextOpt q = o; q.lines = 1; Path p = textPath(l1, font, x, y, w, h * .48f, q); p.add(textPath(l2, font, x, y + h * .52f, w, h * .48f, q)); return p; }
+    } float rh = std::max(.05f, r.y1 - r.y0); float px = 0, py = 0;
+    if (o.lm == LM_WAVE || o.lm == LM_BOUNCE || o.lm == LM_DROP) py = h * .13f; if (o.lm == LM_POP || o.lm == LM_JITTER) { px = w * .04f; py = h * .07f; } if (o.warp == WP_SLANT) px += h * .12f; x += px; w -= 2 * px; y += py; h -= 2 * py; if (w < 2 || h < 2) return out;
+    float k = std::min(w / r.w, h / rh), sx = std::min(w / r.w, k * o.stretch), sy = std::min(h / rh, k * o.stretch), ox = x + (o.align < 0 ? 0 : o.align > 0 ? w - r.w * sx : (w - r.w * sx) / 2), oy = y + (h - rh * sy) / 2, W = r.w * sx, H = rh * sy; int n = (int)r.g.size();
+    for (int i = 0; i < n; i++) {
+        auto& g = r.g[i]; if (g.p.c.empty()) continue; float ph = (float)i / std::max(1, n), cx = g.x + g.adv / 2, cy = (r.y0 + r.y1) / 2, dx = 0, dy = 0, kx = 1, ky = 1; float q = fractf(o.t - ph * .8f);
+        switch (o.lm) { case LM_WAVE: dy = -sinf(TAU * (o.t - ph)) * .14f * rh; break; case LM_BOUNCE: dy = -fabsf(sinf(TAU * (o.t + ph) * .5f)) * .24f * rh + .12f * rh; break; case LM_SPIN: kx = std::max(.12f, fabsf(cosf(TAU / 2 * (o.t - ph)))); break; case LM_TYPE: if (ph > o.t * 1.35f) continue; break; case LM_JITTER: dx = (hashf(i, (int)(o.t * 12), 1) - .5f) * .09f; dy = (hashf(i, (int)(o.t * 12), 2) - .5f) * .12f * rh; break; case LM_POP: kx = ky = q < .3f ? 1 + .22f * sinf(q / .3f * TAU / 2) : 1; break; case LM_DROP: { float e = sat(o.t * 2.2f - ph); dy = -(1 - e * e) * .5f * rh; if (o.t * 2.2f - ph < -.1f) continue; break; } }
+        for (auto& c : g.p.c) {
+            Ring z; size_t m = c.size(); for (size_t a = 0; a < m; a++) { V2 p = c[a], b = c[(a + 1) % m]; int sub = o.warp ? std::max(1, (int)(std::max(fabsf(b.x - p.x), fabsf(b.y - p.y)) / .07f)) : 1; for (int j = 0; j < sub; j++) { float f = (float)j / sub; z.push_back({ mixf(p.x, b.x, f), mixf(p.y, b.y, f) }); } }
+            for (auto& p : z) {
+                float gx = (p.x + g.x - cx) * kx + cx + dx, gy = (p.y - cy) * ky + cy + dy, u = gx / r.w, v = (gy - r.y0) / rh;
+                switch (o.warp) { case WP_ARCH: v = v * .68f + .32f * (1 - sinf(u * TAU / 2)); break; case WP_BULGE: v = .5f + (v - .5f) * (.5f + .5f * sinf(sat(u) * TAU / 2)); break; case WP_PINCH: v = .5f + (v - .5f) * (1 - .5f * sinf(sat(u) * TAU / 2)); break; case WP_RISE: v = v * .7f + .3f * (1 - u); break; case WP_PERSP: v = .5f + (v - .5f) * (.42f + .58f * u); u = u * (.55f + .45f * u); break; case WP_WAVE: v = v * .76f + .12f + .12f * sinf(TAU * (u + o.t)); break; case WP_SLANT: u += (.5f - v) * .24f * H / W; break; }
+                p = { ox + u * W, oy + v * H };
+            }
+            out.c.push_back(z);
+        }
+    }
+    return out;
+}
+enum { DP_NONE, DP_SHADOW, DP_EXTRUDE, DP_DOUBLE, DP_COUNT };
+static const char* const DP_NAMES[] = { "none", "hard shadow", "extruded", "double outline" };
+static void paintWord(Cv& cv, const Path& p, Sty s, int depth, C4 side) {
+    M23 id; float S = s.S;
+    if (s.fill == F_FIRE || s.fill == F_BLOOD) {
+        Reg r = fillPath(p, id, cv.w, cv.h, 1, false); if (r.ok() && s.fill == F_FIRE) flames(cv, r, s.t, S, std::max(5 * S, r.h * .5f), s.seed);
+        else if (r.ok()) { Path dr; int n = std::max(4, r.w / (int)(S * 7)); for (int i = 0; i < n; i++) { int x = clampv((int)((i + hashf(i, 1, s.seed)) / n * r.w), 0, r.w - 1), y = r.h - 1; while (y > 0 && !r.m[(size_t)y * r.w + x]) y--; if (y < r.h / 3) continue; float ph = fractf(s.t + hashf(i, 2, s.seed)), ln = r.h * (.1f + .3f * hashf(i, 3, s.seed)) * (.55f + .45f * ph), w = S * (1.1f + 1.3f * hashf(i, 4, s.seed)), X = (float)x + r.x0, Y = (float)y + r.y0 - S; Path l; l.c.push_back({ { X, Y }, { X, Y + ln } }); dr.add(stroke(l, w)); dr.add(pEll(X, Y + ln, w * .85f, w * 1.15f, 12)); if (ph > .7f) dr.add(pEll(X, Y + ln + (ph - .7f) * r.h * 1.2f, w * .6f, w * .9f, 10)); } Path q = p; q.add(dr); paintPath(cv, q, id, s); return; }
+    }
+    if (depth == DP_SHADOW) { Sty q = s; q.fill = F_FLAT; q.a = side; q.ink = side; paintPath(cv, p, { 1, 0, 0, 1, 2 * S, 2 * S }, q); }
+    if (depth == DP_EXTRUDE) { int n = 4; Sty q = s; q.fill = F_FLAT; q.ink = s.ink; q.a = s.ink; paintPath(cv, p, { 1, 0, 0, 1, (n + .2f) * S, (n + .2f) * S }, q); q.ow = 0; for (int i = n * 2; i >= 1; i--) { q.a = mulc(side, .55f + .45f * (1 - (float)i / (n * 2))); paintPath(cv, p, { 1, 0, 0, 1, i * S / 2, i * S / 2 }, q); } }
+    if (depth == DP_DOUBLE) { Sty q = s; q.fill = F_FLAT; q.a = q.ink = s.ink; q.ow = s.ow + 3.2f * S; paintPath(cv, p, id, q); q.a = q.ink = side; q.ow = s.ow + 2.1f * S; paintPath(cv, p, id, q); }
+    paintPath(cv, p, id, s);
+}

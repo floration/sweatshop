@@ -36,8 +36,13 @@ struct Game {
     std::vector<Ring> rings; int nFree;
     // the exit: a click starts the jump, and the two lines run while he does it: one across while he crouches and pushes, one up and down while he
     // leaps out into the box. Each passes once, in half of the animation, and a click stops it. Where they cross against the target is how good it was
-    int exS; bool exSet; float exT, exLine, exX, exY, tgX, tgY, exPose, exMiss, exHold; int exitPts;      // exS: 0 he waits, 1 the line across, 2 the other one, 3 done. exSet: the first is stopped. All in radii of the circle, right and up
+    int exS; bool exSet; float exT, exLine, exX, exY, tgX, tgY, tgBX, tgBY, tgT, tgWild, exPose, exMiss, exHold; int exitPts;      // exS: 0 he waits, 1 the line across, 2 the other one, 3 done. exSet: the first is stopped. All in radii of the circle, right and up. exX, exY: how far from the target each line was when it was stopped
     static constexpr float EX_HALF = 0.56f, EX_PERFECT = 0.18f, EX_CLEAN = 0.42f, EX_OFF = 0.75f, EX_REACH = 1.12f;
+    // the target never sits still, so each line is judged by where it is at that click. If the first one was off it shakes harder for the second
+    void moveTarget(float dt) {
+        if (exS > 2) return; tgT += dt; tgWild = damp(tgWild, exS == 2 ? smooth(EX_PERFECT * 0.7f, 0.9f, fabsf(exX)) : 0, 14, dt); float t = tgT, a = 0.13f + 0.06f * tgWild, b = 0.11f * tgWild;
+        tgX = tgBX + a * (0.65f * sinf(t * 5.1f) + 0.35f * sinf(t * 8.3f + 1)) + b * sinf(t * 21 + 2); tgY = tgBY + a * (0.65f * sinf(t * 4.3f + 2) + 0.35f * sinf(t * 9.1f)) + b * sinf(t * 24);
+        float r = sqrtf(tgX * tgX + tgY * tgY); if (r > 0.62f) { tgX *= 0.62f / r; tgY *= 0.62f / r; } }
     float exAt(float t) const { float x = (tmin(t / EX_HALF, 1.0f) * 2 - 1) * EX_REACH; return exS == 2 ? -x : x; }
     // score
     int score, streak, bestStreak, ringsHit, gatesHit, ringPts, gatePts, pullPts, openPts, landPts, accPts, timePts; float pullAlt, openSpeed, landSink, landDist;
@@ -93,8 +98,8 @@ struct Game {
     void viewerHud(Ui& ui) {
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), dim = C4(0.75f, 0.78f, 0.85f); auto deg = [](float a) { int d = (int)floorf(a * 180 / PI + 0.5f); return d < 0 ? d + 360 : d % 360; };
         vec3 d = -cF; float off = acosf(clampf(dot(d, sprDir(vIdx)), -1, 1)) * 180 / PI;
-        ui.panel(6, 6, 122, 56); ui.text(12, 11, "SPRITE VIEWER", 1, orange); ui.textf(12, 23, 1, white, 0, "SPRITE %d/%d", vIdx + 1, SPR_N); ui.textf(12, 34, 1, dim, 0, "AROUND %d  UP %d", deg(vAz), (int)floorf(vEl * 180 / PI + 0.5f)); ui.textf(12, 45, 1, dim, 0, "OFF %.1f  ZOOM %.1f", off, vZoom);
-        ui.panel(6, 66, 122, 99);
+        ui.text(12, 11, "SPRITE VIEWER", 1, orange); ui.textf(12, 23, 1, white, 0, "SPRITE %d/%d", vIdx + 1, SPR_N); ui.textf(12, 34, 1, dim, 0, "AROUND %d  UP %d", deg(vAz), (int)floorf(vEl * 180 / PI + 0.5f)); ui.textf(12, 45, 1, dim, 0, "OFF %.1f  ZOOM %.1f", off, vZoom);
+       
         { int fr = vSlot(); float y = SLY[2], kx = SLX + floorf(SLW * fr / (SPR_FRAMES - 1)); ui.textf(SLX, y - 12, 1, white, 0, "POSE %d/%d", fr + 1, SPR_FRAMES); ui.text(SLX + SLW, y - 12, "B/N", 1, dim, 2);
           ui.rect(SLX, y, SLW, 3, C4(0.02f, 0.03f, 0.07f, 0.9f)); ui.rect(SLX, y, kx - SLX, 3, orange); ui.rect(kx - 2, y - 2, 5, 7, vGrab == 3 ? C4(1, 0.95f, 0.6f) : white); }
         for (int i = 0; i < 2; i++) { int val = i ? set.viewV : set.viewH, top = i ? SPR_ROWS : SPR_AROUND; float y = SLY[i], kx = SLX + floorf(SLW * (val - 1) / (top - 1)); bool hot = vGrab == i + 1;
@@ -165,7 +170,7 @@ struct Game {
         score = streak = bestStreak = ringsHit = gatesHit = ringPts = gatePts = pullPts = openPts = landPts = accPts = timePts = 0; pullAlt = openSpeed = landSink = landDist = 0;
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = 0; closePts = 0; guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = -17; softPitch = -17 * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
-        tracking = false; exS = 0; exSet = false; exT = exX = exY = exPose = exMiss = exHold = 0; exLine = -EX_REACH; exitPts = 0; { float a = rnd(0, 2 * PI), r = rnd(0.14f, 0.38f); tgX = cosf(a) * r; tgY = sinf(a) * r; }
+        tracking = false; exS = 0; exSet = false; exT = exX = exY = exPose = exMiss = exHold = 0; exLine = -EX_REACH; exitPts = 0; { float a = rnd(0, 2 * PI), r = rnd(0.10f, 0.34f); tgBX = cosf(a) * r; tgBY = sinf(a) * r; tgT = rnd(0, 60); tgWild = 0; moveTarget(0); }
         shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1;
     }
 
@@ -207,11 +212,11 @@ struct Game {
     vec3 toes() const { return world.exitSpot() + world.out * 0.88f + V(0, 0.02f, 0); }      // where the balls of his feet are: the end of the plank, or the lip of the tall cliff
     void ledgeTick(float dt, const Input& in) {   // toes over the edge: look along the paths, click, and stop the first line while he goes
         pos = world.exitSpot(); vel = V(0, 0, 0); float o = clampf(wrapAngle(yaw - world.faceYaw) + in.steer * 0.9f * dt + in.mx, -0.8f, 0.8f); yaw = wrapAngle(world.faceYaw + o);
-        if (exS == 0) { if ((in.click || in.act) && phT > 0.3f) { exS = 1; exT = 0; exSet = false; exLine = -EX_REACH; A->play(S_UI2, 0.5f); } return; }
+        moveTarget(dt); if (exS == 0) { if ((in.click || in.act) && phT > 0.3f) { exS = 1; exT = 0; exSet = false; exLine = -EX_REACH; A->play(S_UI2, 0.5f); } return; }
         exT += dt; exLine = exAt(exT);      // down into the crouch, then up and out
-        if (!exSet && (in.click || in.act) && exT > 0.08f) { exX = exLine; exSet = true; A->play(S_UI2, 0.5f, 1.12f); }
+        if (!exSet && (in.click || in.act) && exT > 0.08f) { exX = exLine - tgX; exSet = true; A->play(S_UI2, 0.5f, 1.12f); }
         exPose = exT < 0.28f ? exT / 0.28f * 2 : exT < 0.36f ? 2 : tmin(2 + (exT - 0.36f) / 0.16f * 2, 4.0f);
-        if (exT >= EX_HALF) { if (!exSet) exX = EX_REACH; leap(exX - tgX); }
+        if (exT >= EX_HALF) { if (!exSet) exX = EX_REACH - tgX; leap(exX); }
     }
     // off the edge. mx: how far right of the target the first line stopped. He turns and rolls that way, and the worse it is the weaker the push
     void leap(float mx) {
@@ -233,8 +238,8 @@ struct Game {
     void freeTick(float dt, const Input& in) {
         jumpT += dt; prevPos = pos; const Level& lvl = L(); bool click = in.click;
         if (exS == 2) {   // the second line, until he is in the box. A click a moment too late is not one for the track
-            exT += dt; exLine = exAt(exT); bool hit = (in.click || in.act) && exT > 0.08f; click = false;
-            if (hit || exT >= EX_HALF) { exY = hit ? exLine : -EX_REACH; exHold = hit ? 0 : jumpT + 0.3f; settle(exX - tgX, exY - tgY); } }
+            moveTarget(dt); exT += dt; exLine = exAt(exT); bool hit = (in.click || in.act) && exT > 0.08f; click = false;
+            if (hit || exT >= EX_HALF) { exY = (hit ? exLine : -EX_REACH) - tgY; exHold = hit ? 0 : jumpT + 0.3f; settle(exX, exY); } }
         if (click && jumpT > exHold) { tracking = !tracking; A->play(S_UI, 0.3f, tracking ? 1.3f : 0.9f); } const bool track = (tracking || in.track) && jumpT > 0.5f;      // not before his feet are off the edge
         Fly fly; fly.spin = in.steer; fly.roll = in.roll; fly.dive = tmax(in.pitch, 0.0f); fly.brake = tmax(-in.pitch, 0.0f); fly.track = track; fly.mx = in.mx; fly.my = in.my;
         body.pos = pos; body.vel = vel; body.step(phys, fly, lvl.wind * phys.wind_scale + V(phys.wind_x, phys.wind_y, phys.wind_z), dt); pos = body.pos; vel = body.vel; yaw = body.yaw;
@@ -557,6 +562,9 @@ struct Game {
         sx = W * 0.5f + dot(r, cR) / (z * tx) * W * 0.5f; sy = H * 0.5f - dot(r, cU) / (z * ty) * H * 0.5f; return true;
     }
 
+    float rushing() const { return smooth(25, 78, len(vel)); }      // 0 off the edge, most of the way in a good track, 1 with the nose far down
+    // where his feet are on the screen, 0 the middle, 1 the bottom edge, seen from back meters behind him and over meters above, looking down that much more than he lies
+    float feetAt(float over, float back, float down, float lens) const { float d = sqrtf(over * over + back * back), a = atan2f(over, back) + down; return (over / back + (sinf(tmin(a, PI * 0.5f)) + 0.30f) / d) / lens; }
     void camera(float dt) {
         vec3 h = dirFrom(yaw, 0), up = V(0, 1, 0); vec3 want, look; float spd = len(vel); float fovT = 0.75f;
         if (spyOn) { camPos = spyC; setBasis(norm(spyAt - spyC)); ty = spyMan ? 0.36f : 0.6f; tx = ty * W / (float)H; return; }
@@ -566,19 +574,22 @@ struct Game {
         }
         if (ph == P_LEDGE) { want = h * -2.5f + up * 3.7f + V(-h.z, 0, h.x) * 0.8f; look = h * 6.5f - up * 7.6f; if (world.tall) { want = h * -0.6f + up * 4.6f + V(-h.z, 0, h.x) * 0.4f; look = h * 4.2f - up * 5.0f; } camOff = want; lookOff = look; camPos = pos + camOff; setBasis(norm(pos + lookOff - camPos)); tx = 0.8f * W / (float)H; ty = 0.8f; return; }
         if (ph == P_FREE) {   // mounted behind his back, so it rolls and pitches with him: looking almost straight down in the box, out ahead in a track
+            float fast = rushing();      // the faster he is, the wider the lens, the closer he comes and the stiffer it follows how he lies
             vec3 rideR = cross(rideF, rideU), e = cross(rideF, body.F) + cross(rideU, body.U) + cross(rideR, body.R); float l = len(e);
-            if (l > 1e-5f) { float a = atan2f(l, dot(rideF, body.F) + dot(rideU, body.U) + dot(rideR, body.R) - 1) * (1 - expf(-8 * smooth(0, 1.0f, jumpT) * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
+            if (l > 1e-5f) { float a = atan2f(l, dot(rideF, body.F) + dot(rideU, body.U) + dot(rideR, body.R) - 1) * (1 - expf(-lerpf(8, 20, fast) * smooth(0, 1.0f, jumpT) * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
                 rideF = norm(Body::turned(rideF, e, ca, sa)); rideU = Body::turned(rideU, e, ca, sa); rideU = norm(rideU - rideF * dot(rideU, rideF)); }
             float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), nose = asinf(clampf(rideF.y, -1, 1));
-            down = lerpf(down, 0.12f, body.ease());      // in a track it looks along his body, only a little under his nose
-            rideDown = damp(rideDown, clampf(down, 0.05f, tmax(1.53f + nose, 0.05f)), 6, dt);      // with his nose far down it looks along him instead of under him
+            down = lerpf(down, lerpf(0.12f, 0, fast), body.ease());      // in a track it looks along his body, a little under his nose while he is slow, right along it at full speed
+            rideDown = damp(rideDown, clampf(down, 0.0f, tmax(1.53f + nose, 0.0f)), lerpf(6, 11, fast), dt);      // with his nose far down it looks along him instead of under him
             float c = cosf(rideDown), s = sinf(rideDown); vec3 f = rideF * c - rideU * s, u = rideF * s + rideU * c;
-            want = f * -3.2f + u * 0.95f; look = want + f * 20; camUp = u; fovT = 0.72f + 0.14f * smooth(50, 90, spd); }
+            fovT = lerpf(0.72f, 1.02f, fast); float back = lerpf(3.2f, 1.6f, fast), over = 0.95f, lo = 0.2f, hi = 1.6f;
+            for (int i = 0; i < 12; i++) { over = (lo + hi) * 0.5f; if (feetAt(over, back, rideDown, ty) < 0.93f) lo = over; else hi = over; }      // as high over him as puts his feet just inside the bottom of the picture
+            over = lerpf(0.95f, over, fast); want = f * -back + u * over; look = want + f * 20; camUp = u; }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
         if (ph != P_FREE) camUp = norm(camUp + (up + cR * 0.02f - camUp) * (1 - expf(-4 * dt)));      // swings upright under the canopy
         float k = 1 - expf(-9 * dt), ko = ph == P_FREE ? 1 - expf(-lerpf(9, 60, smooth(0.3f, 1.5f, jumpT)) * dt) : k; camOff = camOff + (want - camOff) * ko; lookOff = lookOff + (look - lookOff) * ko;
-        vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.12f : 0);
+        vec3 sh = V(0, 0, 0); shake = tmax(0.0f, shake - dt); float sk = shake * 0.4f + (ph == P_FREE ? smooth(55, 90, -vel.y) * 0.06f : 0);
         if (sk > 0) sh = V(sinf(now * 61) * sk, sinf(now * 47 + 1) * sk, sinf(now * 53 + 2) * sk);
         // the air never lets the camera sit still, however well he flies: a small rattle that grows with his airspeed and comes in gusts
         float buf = ph == P_FREE ? smooth(12, 65, len(body.air)) * (0.7f + 0.3f * sinf(now * 1.9f) * sinf(now * 3.1f + 1)) : 0; auto rattle = [&](float f, float p) { return 0.6f * sinf(now * f + p) + 0.4f * sinf(now * f * 1.73f + p * 2); };
@@ -631,7 +642,7 @@ struct Game {
         if (label) ui.text(x, y + s + 3, label, 1, c, 1);
     }
     void physHud(Ui& ui) {   // F3: what the air is doing to him
-        const Body& b = body; Col c = C4(0.85f, 0.9f, 0.95f), o = C4(1, 0.65f, 0.15f); float y = 54; ui.panel(6, y, 128, 108); y += 5; const float D = 180 / PI;
+        const Body& b = body; Col c = C4(0.85f, 0.9f, 0.95f), o = C4(1, 0.65f, 0.15f); float y = 54; y += 5; const float D = 180 / PI;
         auto row = [&](const char* n, Col k, const char* f, auto... v) { ui.text(12, y, n, 1, k); ui.textf(128, y, 1, c, 2, f, v...); y += 10; };
         row("ACROSS", o, "%.1f M/S", len2d(vel)); row("DOWN", o, "%.1f M/S", -vel.y); row("AIRSPEED", o, "%.1f M/S", len(b.air)); row("TERMINAL", o, "%.1f M/S", b.terminal);
         row("CONTROL", o, "%d%%", (int)(b.control * 100 + 0.5f)); row("TWIST", C4(1, 0.4f, 0.35f), "%d NM", (int)len(b.torque)); row("P/R/Y", o, "%d/%d/%d", (int)(b.pitch * D), (int)(b.roll * D), (int)(b.yaw * D));
@@ -656,22 +667,25 @@ struct Game {
         ui.rect(cx - r, cy, 2 * r, 1, k(0.6f, 0.7f, 0.85f, 0.25f)); ui.rect(cx, cy - r, 1, 2 * r, k(0.6f, 0.7f, 0.85f, 0.25f));
         float gx = floorf(cx + tgX * r + 0.5f), gy = floorf(cy - tgY * r + 0.5f); ui.disc(gx, gy, EX_CLEAN * r, k(1, 0.75f, 0.2f, 0.25f), 24); ui.ringO(gx, gy, EX_CLEAN * r, 1, k(1, 0.75f, 0.2f, 0.8f), 24); ui.disc(gx, gy, EX_PERFECT * r, k(0.35f, 1, 0.45f, 0.75f), 16);
         if (!exS) return;
-        float lx = floorf(cx + (exS > 1 || exSet ? exX : exLine) * r + 0.5f), ly = floorf(cy - (exS == 2 ? exLine : exY) * r + 0.5f), e = r + 8;
+        auto in1 = [](float v) { return clampf(v, -EX_REACH, EX_REACH); };      // a stopped line stays where it is next to the target and moves with it
+        float lx = floorf(cx + (exS > 1 || exSet ? in1(tgX + exX) : exLine) * r + 0.5f), ly = floorf(cy - (exS == 2 ? exLine : in1(tgY + exY)) * r + 0.5f), e = r + 8;
         ui.rect(lx - 1, cy - e, 3, 2 * e + 1, ink); ui.rect(lx, cy - e, 1, 2 * e + 1, exS > 1 || exSet ? orange : white);
         if (exS > 1) { ui.rect(cx - e, ly - 1, 2 * e + 1, 3, ink); ui.rect(cx - e, ly, 2 * e + 1, 1, exS > 2 ? orange : white); }
-        if (exS > 2) { float d = sqrtf((exX - tgX) * (exX - tgX) + (exY - tgY) * (exY - tgY)); Col c = d < EX_PERFECT ? green : d < EX_CLEAN ? orange : k(1, 0.35f, 0.3f, 1); ui.rect(lx - 3, ly - 3, 7, 7, ink); ui.rect(lx - 2, ly - 2, 5, 5, c); }
+        if (exS > 2) { float d = exMiss; Col c = d < EX_PERFECT ? green : d < EX_CLEAN ? orange : k(1, 0.35f, 0.3f, 1); ui.rect(lx - 3, ly - 3, 7, 7, ink); ui.rect(lx - 2, ly - 2, 5, 5, c); }
     }
     void hud(Ui& ui) {
         if (ph == P_TITLE) { titleHud(ui); return; }
+        if (menu == MN_PAUSE || menu == MN_SETTINGS) {   // a menu stands alone, the numbers would run into it
+            ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.45f)); if (menu == MN_SETTINGS) { settingsHud(ui); return; }
+            const char* it[4] = { "RESUME", "RESTART JUMP", "SETTINGS", "QUIT TO MENU" }; menuList(ui, "PAUSED", it, 4, pauseSel); return; }
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), cyan = C4(0.4f, 0.95f, 1);
         if (ph == P_LEDGE) {
-            ui.panel(W * 0.5f - 110, 14, 220, 30); ui.textf(W * 0.5f, 20, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); ui.text(W * 0.5f, 31, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
+            ui.textf(W * 0.5f, 20, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); ui.text(W * 0.5f, 31, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
             ui.text(W * 0.5f, H - 46, "A/D OR MOUSE: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); exitHud(ui);
         }
         if (ph == P_FREE || ph == P_CANOPY || ph == P_LANDED) {
             if (ph == P_FREE) exitHud(ui);
             // score block
-            ui.panel(6, 6, 104, ph == P_CANOPY ? 42 : 42);
             ui.textf(12, 11, 2, orange, 0, "%d", score);
             if (ph == P_FREE && !nFree) ui.textf(12, 30, 1, closeNow > 0.3f ? cyan : white, 0, "CLOSE %.1f S", closeT);
             else if (ph != P_FREE && !L().gates) ui.textf(12, 30, 1, white, 0, "TARGET %d M", (int)len2d(pos));
@@ -679,11 +693,11 @@ struct Game {
             else ui.textf(12, 30, 1, white, 0, "GATES %d/%d", gatesHit, L().gates);
             // altimeter
             float al = alt(); bool low = ph == P_FREE && !onCourse(); Col ac = low ? ((int)(now * 4) & 1 ? C4(1, 0.25f, 0.2f) : white) : white;
-            ui.panel(W - 112, 6, 106, ph == P_FREE ? 88 : 54); if (ph == P_FREE) { float g = agl(); ui.text(W - 106, 62, "GLIDE", 1, orange); ui.textf(W - 12, 62, 1, white, 2, "%.2f", len2d(vel) / tmax(-vel.y, 1.0f)); ui.text(W - 106, 73, "GROUND", 1, orange); ui.textf(W - 12, 73, 1, g < CLOSE ? cyan : white, 2, "%d M", (int)g);
-                if (closeNow > 0.3f) ui.textf(W * 0.5f, 22, 1, cyan, 1, "CLOSE +%d", closePts); ui.text(W - 106, 51, "ACROSS", 1, orange); ui.textf(W - 12, 51, 1, white, 2, "%d KM/H", (int)(len2d(vel) * 3.6f)); }
-            ui.text(W - 106, 11, "ALT", 1, orange); ui.textf(W - 12, 11, 2, ac, 2, "%d", (int)tmax(0.0f, al)); ui.text(W - 12, 27, "M", 1, orange, 2);
-            if (ph == P_FREE) { float kmh = -vel.y * 3.6f; bool fast = -vel.y > OPEN_LIMIT; ui.text(W - 106, 40, "FALL", 1, orange); ui.textf(W - 12, 40, 1, fast ? C4(1, 0.35f, 0.25f) : C4(0.5f, 1, 0.55f), 2, "%d KM/H", (int)kmh); }
-            else { ui.text(W - 106, 40, "SINK", 1, orange); ui.textf(W - 12, 40, 1, white, 2, "%.1f M/S", tmax(0.0f, -vel.y) + 0.0f); }
+            if (ph == P_FREE) { float g = agl(); ui.text(W - 114, 62, "GLIDE", 1, orange); ui.textf(W - 12, 62, 1, white, 2, "%.2f", len2d(vel) / tmax(-vel.y, 1.0f)); ui.text(W - 114, 73, "GROUND", 1, orange); ui.textf(W - 12, 73, 1, g < CLOSE ? cyan : white, 2, "%d M", (int)g);
+                if (closeNow > 0.3f) ui.textf(W * 0.5f, 22, 1, cyan, 1, "CLOSE +%d", closePts); ui.text(W - 114, 51, "ACROSS", 1, orange); ui.textf(W - 12, 51, 1, white, 2, "%d KM/H", (int)(len2d(vel) * 3.6f)); }
+            ui.text(W - 114, 11, "ALT", 1, orange); ui.textf(W - 12, 11, 2, ac, 2, "%d", (int)tmax(0.0f, al)); ui.text(W - 12, 27, "M", 1, orange, 2);
+            if (ph == P_FREE) { float kmh = -vel.y * 3.6f; bool fast = -vel.y > OPEN_LIMIT; ui.text(W - 114, 40, "FALL", 1, orange); ui.textf(W - 12, 40, 1, fast ? C4(1, 0.35f, 0.25f) : C4(0.5f, 1, 0.55f), 2, "%d KM/H", (int)kmh); }
+            else { ui.text(W - 114, 40, "SINK", 1, orange); ui.textf(W - 12, 40, 1, white, 2, "%.1f M/S", tmax(0.0f, -vel.y) + 0.0f); }
             // timer
             ui.textf(W * 0.5f, 8, 1, white, 1, "%d:%02d", (int)jumpT / 60, (int)jumpT % 60);
             // on-screen markers
@@ -712,12 +726,10 @@ struct Game {
         // popups
         float py = H * 0.3f; for (int i = (int)pops.size() - 1; i >= 0; i--) { const Pop& p = pops[i]; float a = 1 - smooth(1.4f, 2.0f, p.t); float rise = p.t * 6; Col c = p.c; c.a = a; ui.text(W * 0.5f, py - rise, p.s, p.sc, c, 1); py += 9 * p.sc + 3; }
         if (ph == P_RESULTS) resultsHud(ui);
-        if (menu == MN_PAUSE) { ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.45f)); const char* it[4] = { "RESUME", "RESTART JUMP", "SETTINGS", "QUIT TO MENU" }; menuList(ui, "PAUSED", it, 4, pauseSel); }
-        if (menu == MN_SETTINGS) settingsHud(ui);
     }
     void menuList(Ui& ui, const char* title, const char* const* items, int n, int s) {
-        float w = 180, h = 30 + n * 14.0f, x = W * 0.5f - w * 0.5f, y = H * 0.5f - h * 0.5f; ui.panel(x, y, w, h, 0.85f); ui.text(W * 0.5f, y + 7, title, 1, C4(1, 0.65f, 0.15f), 1);
-        for (int i = 0; i < n; i++) { float iy = y + 24 + i * 14.0f; if (i == s) ui.rect(x + 6, iy - 3, w - 12, 13, C4(1, 0.6f, 0.1f, 0.3f)); ui.text(W * 0.5f, iy, items[i], 1, i == s ? C4(1, 0.95f, 0.6f) : C4(0.8f, 0.8f, 0.85f), 1); }
+        float h = 30 + n * 14.0f, y = tmax(H * 0.5f - h * 0.5f, ph == P_TITLE ? 66.0f : 0.0f); ui.text(W * 0.5f, y + 7, title, 1, C4(1, 0.65f, 0.15f), 1);
+        for (int i = 0; i < n; i++) { float iy = y + 24 + i * 14.0f; ui.text(W * 0.5f, iy, items[i], 1, i == s ? C4(1, 0.8f, 0.25f) : C4(0.88f, 0.88f, 0.92f), 1); if (i == s) { float hw = floorf(ui.textW(items[i], 1) * 0.5f) + 6; ui.text(W * 0.5f - hw, iy, ">", 1, C4(1, 0.8f, 0.25f), 2); } }
     }
     void settingsHud(Ui& ui) {
         if (ph == P_TITLE) ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f));
@@ -728,8 +740,8 @@ struct Game {
     static const char* medalName(int m) { static const char* N[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "ACE" }; return N[m]; }
     static Col medalCol(int m) { static const Col C[5] = { { 0.6f, 0.6f, 0.6f, 1 }, { 0.85f, 0.5f, 0.25f, 1 }, { 0.8f, 0.85f, 0.95f, 1 }, { 1, 0.82f, 0.2f, 1 }, { 0.5f, 1, 0.95f, 1 } }; return C[m]; }
     void resultsHud(Ui& ui) {
-        float w = 280, h = 218, x = W * 0.5f - w * 0.5f, y = H * 0.5f - h * 0.5f; ui.panel(x, y, w, h, 0.85f);
-        ui.text(W * 0.5f, y + 8, L().name, 2, C4(1, 0.65f, 0.15f), 1);
+        float w = 280, h = 218, x = W * 0.5f - w * 0.5f, y = H * 0.5f - h * 0.5f;
+        ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.4f)); ui.text(W * 0.5f, y + 8, L().name, 2, C4(1, 0.65f, 0.15f), 1);
         int run = 0;
         for (int i = 0; i < (int)tally.size() && i < shown; i++) { float iy = y + 34 + i * 13.0f; run += tally[i].pts;
             ui.text(x + 10, iy, tally[i].label, 1, C4(0.85f, 0.88f, 0.92f)); ui.textf(x + w - 10, iy, 1, tally[i].pts < 0 ? C4(1, 0.4f, 0.35f) : tally[i].pts > 0 ? C4(0.5f, 1, 0.6f) : C4(0.6f, 0.6f, 0.6f), 2, "%+d", tally[i].pts); }
@@ -746,17 +758,17 @@ struct Game {
         const char* logo = "DIVERS"; int sc = 5; float lw = (float)ui.textW(logo, sc); float lx = W * 0.5f - lw * 0.5f, ly = 18;
         for (int k = 4; k >= 1; k--) ui.text(lx + k, ly + k, logo, sc, C4(0.15f, 0.05f, 0.2f, 0.5f), 0, false);
         ui.text(lx, ly, logo, sc, C4(1, 0.55f, 0.12f), 0, true);
-        ui.text(W * 0.5f, ly + 40, "STEP OFF. SKIM THE TREES. LAND ON THE DOT.", 1, C4(0.95f, 0.95f, 0.9f), 1);
         if (menu == MN_SETTINGS) { settingsHud(ui); return; }
-        float w = 300, x = W * 0.5f - w * 0.5f, y = 68, rowH = 12; int n = NLEVELS + 3; ui.panel(x, y, w, 10 + n * rowH, 0.78f);
+        ui.text(W * 0.5f, ly + 40, "STEP OFF. SKIM THE TREES. LAND ON THE DOT.", 1, C4(0.95f, 0.95f, 0.9f), 1);
+        float w = 300, x = W * 0.5f - w * 0.5f, y = 68, rowH = 12; int n = NLEVELS + 3;
         for (int i = 0; i < n; i++) {
-            float iy = y + 8 + i * rowH; bool s = i == sel; if (s) ui.rect(x + 4, iy - 3, w - 8, rowH - 1, C4(1, 0.6f, 0.1f, 0.3f));
-            Col c = s ? C4(1, 0.95f, 0.6f) : C4(0.8f, 0.82f, 0.88f);
+            float iy = y + 8 + i * rowH; bool s = i == sel; if (s) ui.text(x + 4, iy, ">", 1, C4(1, 0.8f, 0.25f), 2);
+            Col c = s ? C4(1, 0.8f, 0.25f) : C4(0.9f, 0.92f, 0.96f);
             if (i < NLEVELS) { ui.textf(x + 10, iy, 1, c, 0, "%d  %s", i + 1, g_levels[i].name);
                 if (best[i] > 0) { ui.textf(x + w - 26, iy, 1, C4(0.75f, 0.75f, 0.8f), 2, "%d", best[i]); } if (bestMedal[i] > 0) ui.disc(x + w - 15, iy + 3, 4, medalCol(bestMedal[i]), 10); }
             else ui.text(x + 10, iy, i == NLEVELS ? "SETTINGS" : i == NLEVELS + 1 ? "SPRITE VIEWER (DEV)" : "QUIT", 1, c);
         }
-        if (sel < NLEVELS) { const Level& l = g_levels[sel]; float by = y + 14 + n * rowH; ui.panel(x, by, w, 34, 0.7f); ui.text(W * 0.5f, by + 6, l.blurb, 1, C4(0.95f, 0.95f, 0.9f), 1);
+        if (sel < NLEVELS) { const Level& l = g_levels[sel]; float by = y + 14 + n * rowH; ui.text(W * 0.5f, by + 6, l.blurb, 1, C4(0.95f, 0.95f, 0.9f), 1);
             int kts = (int)(len2d(l.wind) * 1.94f + 0.5f); if (!l.rings) ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "CLIFF %d M   NO RINGS   NO GATES   WIND %d KTS", (int)cliffHeight(l), kts); else
             ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "CLIFF %d M   %d RINGS   %d GATES   WIND %d KTS", (int)cliffHeight(l), l.rings, l.gates, kts); }
         ui.text(W * 0.5f, H - 14, "UP/DOWN CHOOSE   SPACE OR ENTER JUMP   ESC QUIT", 1, C4(0.85f, 0.85f, 0.9f), 1);

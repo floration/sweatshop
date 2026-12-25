@@ -23,7 +23,8 @@ static const int MAX_BALLS = 512;
 // goochie: floating balloons. They float over the whole picture (on top of every layer), each bobbing up and down
 // (and swaying a little) at its own phase, on the shader loop so GIFs loop seamlessly. Kept in the .ggp, drawn into
 // every export. Laser, fire, the bomb and the drift car pop them.
-struct Balloon { float x, y, r, phase; u32 col; u32 seed; float pad0, pad1; };   // x, y: middle of the balloon at rest
+// paint: shader id | pattern << 8 | pattern / shader scale - 1 << 16 (0 = plain colour, as in files from before balloons had paints)
+struct Balloon { float x, y, r, phase; u32 col; u32 seed; u32 col2; u32 paint; };   // x, y: middle of the balloon at rest; col2: the pattern's background
 static const int MAX_BALLOONS = 256;
 struct Doc {
     int w = 0, h = 0;
@@ -68,7 +69,7 @@ static inline bool isGrassSrc(u32 f) { return isGrassFx(f) || ((f & 255) == FX_B
 // paint put down after the grass next to it: no blade sways over it
 static inline bool grassBlocked(u32 f) {
     int id = (int)(f & 255);
-    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
+    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || id == FX_NEON || id == FX_NEON2 || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
 }
 static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassSrc(f)) return true; return false; }
 static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
@@ -146,6 +147,61 @@ static u32 boltPx(u32 c, u32 f, float t) {
     if (CA(c) == 0) return RGBA(q(br), q(bg), q(bb), q(a));
     return RGBA(q(CR(c) / 255.f + (br - CR(c) / 255.f) * a), q(CG(c) / 255.f + (bg - CG(c) / 255.f) * a), q(CB(c) / 255.f + (bb - CB(c) / 255.f) * a), CA(c) + (int)((255 - CA(c)) * a));
 }
+// neon signs (see shaders/fx.glsl)
+// The paints neon tubes are drawn with, exactly as the screen shader gets them (u.neon in screen.frag): colour, background
+// (both 0xRRGGBB), shader id | scale - 1 << 8, second colour RGB565 | pattern << 16; flicker speed, faulty, how white-hot
+// the middle is, stroke seed. Shared by every picture and only ever added to, so copies, undo and pasting just work; a
+// .ggp stores the ones it uses.
+struct NeonRec { float v[2][4]; };
+static const int MAX_NEON = 256;
+static std::vector<NeonRec> g_neonRecs;
+static int neonRecAdd(const NeonRec& r) {   // its number (the same paint is only kept once; with the table full, the closest one there is)
+    for (size_t i = 0; i < g_neonRecs.size(); i++) if (!memcmp(&g_neonRecs[i], &r, sizeof r)) return (int)i;
+    if ((int)g_neonRecs.size() < MAX_NEON) { g_neonRecs.push_back(r); return (int)g_neonRecs.size() - 1; }
+    auto diff = [](float a, float b) { int x = (int)a, y = (int)b; return abs((x >> 16) - (y >> 16)) + abs((x >> 8 & 255) - (y >> 8 & 255)) + abs((x & 255) - (y & 255)); };
+    int best = 0, bd = 1 << 30;
+    for (int i = 0; i < MAX_NEON; i++) {
+        const NeonRec& o = g_neonRecs[i];
+        int d = diff(o.v[0][0], r.v[0][0]) + diff(o.v[0][1], r.v[0][1]) + (o.v[0][2] != r.v[0][2] ? 5000 : 0) + (o.v[0][3] != r.v[0][3] ? 300 : 0) + (int)(fabsf(o.v[1][0] - r.v[1][0]) * 60) + (o.v[1][1] != r.v[1][1] ? 800 : 0) + (o.v[1][2] != r.v[1][2] ? 400 : 0);
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+static inline bool isNeon(u32 f) { return (f & 255) == FX_NEON || (f & 255) == FX_NEON2; }
+static inline int neonQ(u32 f) { return (int)(f >> 8 & 63); }
+static inline int neonIdx(u32 f) { return (int)(f >> 14 & 255); }
+static inline u32 neonPack(int q, int rec, int phase, bool back, int along) {
+    return FX_NEON2 | (u32)tclamp(q, 0, 63) << 8 | (u32)(rec & 255) << 14 | (u32)(phase & 3) << 22 | (back ? 1u << 24 : 0u) | (u32)(along / 2 & 127) << 25;
+}
+static u32 neonShade(const NeonRec& r, u32 f, int x, int y, float t) {   // the paint's own colour at the pixel
+    auto un = [](float v) { u32 k = (u32)v; return RGBA((int)(k >> 16 & 255), (int)(k >> 8 & 255), (int)(k & 255), 255); };
+    if (f >> 24 & 1) return un(r.v[0][1]);
+    u32 a = un(r.v[0][0]), w = (u32)r.v[0][2], w2 = (u32)r.v[0][3], id = w & 255; if (!id) return a;
+    u32 fw = id | (f >> 25 & 127) * 2 << 8 | (u32)r.v[1][3] << 16 | (w >> 8) << 24;
+    if (fxs::fxScrollId((int)id)) fw = id | (w2 & 0xFFFF) << 8 | (w2 >> 16) << 24;
+    else if (fxs::fxTwoColor((int)id)) fw = id | (w2 & 0xFFFF) << 8 | (w >> 8) << 24;
+    return fxEval(a, fw, x, y, fxs::fxStep(t, 60.f) / 60.f);
+}
+static u32 neonPx(u32 c, u32 f, int x, int y, float t, bool still = false) {   // still: its light without the flicker
+    fxs::vec3 tint; float q = (float)neonQ(f), v, hot = 0.82f;
+    auto b = [](float k) { return (int)lroundf(tclamp(k, 0.f, 1.f) * 255); };
+    if ((f & 255) == FX_NEON) {
+        tint = fxs::vec3((f >> 14 & 31) / 31.f, (f >> 19 & 31) / 31.f, (f >> 24 & 31) / 31.f);
+        v = still ? 0.93f : fxs::neonLight((float)(f >> 29 & 3), (float)(f >> 31), (float)x, (float)y, t);
+    } else {
+        if (neonIdx(f) >= (int)g_neonRecs.size()) return c;
+        const NeonRec& r = g_neonRecs[neonIdx(f)]; u32 k = neonShade(r, f, x, y, t);
+        tint = fxs::vec3(CR(k) / 255.f, CG(k) / 255.f, CB(k) / 255.f);
+        float m = tmax(tint.x, tmax(tint.y, tint.z)); if (m > 0.02f) tint = tint * (1.f / m);   /* dark paint gives little light */
+        hot = r.v[1][2]; v = m * (still ? 0.93f : fxs::neonLight2((float)(f >> 22 & 3), r.v[1][1], r.v[1][0], (float)x, (float)y, t));
+    }
+    if (q < 15.5f) { fxs::vec3 o = fxs::neonTube(tint, q, v, hot); return RGBA(b(o.x), b(o.y), b(o.z), CA(c)); }
+    float a = fxs::neonGlow(q, v);
+    if (CA(c) == 0) return RGBA(b(tint.x), b(tint.y), b(tint.z), b(a));
+    fxs::vec3 o = fxs::raysOver(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), tint, a);
+    return RGBA(b(o.x), b(o.y), b(o.z), CA(c) + (int)((255 - CA(c)) * a));
+}
+static u32 neonBake(u32 c, u32 f, int x, int y) { return neonPx(c, f, x, y, 0.f, true); }   // its light, still (where something else keeps the pixel's fx)
 // flames (see shaders/fx.glsl): under colour RGB444, height above the base / 2, full height / 4, empty flag
 static inline int flameH(u32 f) { return (int)((f >> 20) & 63) * 2; }
 static inline int flameFull(u32 f) { return (int)((f >> 26) & 31) * 4; }
@@ -242,6 +298,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     if ((f & 255) == FX_RAYS) return raysPx(c, f, x, y, t);
     if ((f & 255) == FX_EYE) return eyePx(c, f, t);
     if ((f & 255) == FX_BOLT) return boltPx(c, f, t);
+    if (isNeon(f)) return neonPx(c, f, x, y, t);
     if ((f & 255) == FX_WIRE) return rgb(fxs::wireColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)(f >> 8 & 0xFFFF), (float)(f >> 24) * 8.f, t), CA(c));
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);
@@ -259,16 +316,30 @@ static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
 static const float BALLOON_TAU = 6.2831853f;
 // where its middle is at time t: one bob per shader loop (so a GIF loops), each balloon at its own phase
 static void balloonCenter(const Balloon& b, float t, float& cx, float& cy) {
-    float w = BALLOON_TAU * t / (float)FX_LOOP;
+    float w = BALLOON_TAU * fmodf(t, (float)FX_LOOP) / (float)FX_LOOP;   /* wrapped first, so a loop later is exactly the same */
     cx = b.x + sinf(w + b.phase * 1.7f + 1.3f) * b.r * 0.07f;
     cy = b.y + sinf(w + b.phase) * b.r * 0.22f;
+}
+// goochie: the rubber's colour lx, ly pixels from the balloon's middle, in the pattern and shader it was made with (they
+// bob along with it); 0 = a see-through gap of the pattern
+static u32 balloonPaint(const Balloon& b, int lx, int ly, float t) {
+    int id = (int)(b.paint & 255), pat = (int)(b.paint >> 8 & 255), sc = (int)(b.paint >> 16 & 127) + 1;
+    if (!b.paint) return b.col;
+    const u32 c565 = (u32)(CR(b.col2) >> 3) << 11 | (u32)(CG(b.col2) >> 2) << 5 | (u32)(CB(b.col2) >> 3);
+    const float tq = fxs::fxStep(t, 60.f) / 60.f;   /* wrapped 60ths: loops exactly */
+    if (fxs::fxScrollId(id)) return fxEval(b.col, (u32)id | c565 << 8 | (u32)(pat & 127) << 24, lx, ly, tq);
+    if (!patBit(pat, (int)floorf((float)lx / sc), (int)floorf((float)ly / sc))) return CA(b.col2) ? withA(b.col2, 255) : 0;   /* the shader paints the pattern's dots, the gaps are background, like the brush */
+    if (!id) return b.col;
+    u32 f = fxs::fxTwoColor(id) ? c565 << 8 : (u32)((lx * 3 + ly) & 255) << 8 | (b.seed & 255) << 16;
+    return fxEval(b.col, (u32)id | f | (u32)(sc - 1) << 24, lx, ly, tq);
 }
 // the balloon's colour at canvas pixel (px, py) (pass the pixel's middle), or 0 where it isn't
 static u32 balloonPx(const Balloon& b, float t, float px, float py) {
     float cx, cy; balloonCenter(b, t, cx, cy);
     const float rx = b.r, ry = b.r * 1.18f;
     float u = (px - cx) / rx, v = (py - cy) / ry, d = u * u + v * v;
-    u32 c = b.col;
+    u32 c = b.col; bool gap = false;
+    if (b.paint && fabsf(u) <= 1.f && fabsf(v) <= 1.4f) { u32 k = balloonPaint(b, (int)floorf(px) - (int)lroundf(cx), (int)floorf(py) - (int)lroundf(cy), t); if (k) c = k; else gap = true; }   /* the outline, the shine and the knot stay whole over gaps */
     auto shade = [](u32 k, float m) { return RGBA(tclamp((int)(CR(k) * m), 0, 255), tclamp((int)(CG(k) * m), 0, 255), tclamp((int)(CB(k) * m), 0, 255), 255); };
     auto mixW = [](u32 k, float a) { return RGBA((int)(CR(k) + (255 - CR(k)) * a), (int)(CG(k) + (255 - CG(k)) * a), (int)(CB(k) + (255 - CB(k)) * a), 255); };
     if (d <= 1.f) {
@@ -276,6 +347,7 @@ static u32 balloonPx(const Balloon& b, float t, float px, float py) {
         if (rim < 1.2f) return shade(c, 0.45f);        // a dark outline
         float hx = u + 0.38f, hy = v + 0.42f;          // the shine, up and left
         if (hx * hx / 0.03f + hy * hy / 0.07f < 1.f) return mixW(c, 0.8f);
+        if (gap) return 0;
         float lit = 1.05f - 0.35f * tmax(0.f, u * 0.55f + v * 0.85f) - 0.15f * d * d;   // darker toward the bottom right
         return shade(c, lit);
     }
