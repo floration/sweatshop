@@ -7,10 +7,10 @@
 #pragma optimize("gs", on)
 #endif
 #include "export.h"
+#include "edits.h"
 #ifdef _MSC_VER
 #pragma optimize("", on)
 #endif
-#include "edits.h"
 #include "voxel.h"
 #ifdef _MSC_VER
 #pragma optimize("st", off)
@@ -34,6 +34,10 @@
 #include <mutex>
 #include <thread>
 
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast, down to the workers
+#pragma optimize("gs", on)
+#endif
 static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength",
                                              "kind of clouds", "cloud thickness", "gloom", "falling", "how much", "fog", "fog height", "lightning", "wet ground", "lying snow", "rainbow", "aurora",
                                              "airplanes", "balloons", "flocks of birds", "how high they fly", "nebula", "nebula color", "shooting stars", "galaxy" };
@@ -1219,6 +1223,10 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
     }
 }
 
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 struct Cam { // where you stand, and how far ahead the point is that you turn around
     vec3 p;
     float yaw, pitch, dist;

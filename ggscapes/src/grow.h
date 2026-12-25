@@ -56,6 +56,10 @@ static const vec3 UP = { 0, 1, 0 };
 
 // ---- a tree. Points of light fill the shape of the crown; every bit of branch grows toward the light that is nearest to it, and light
 // that has been reached is used up. Forks, bare insides and crowded twigs all come out of that. Branches are as thick as what they carry
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast: there is a great deal of this, and each of it runs once for a model
+#pragma optimize("gs", on)
+#endif
 static const char* const CROWNS[] = { "ball", "egg", "cone", "umbrella", "column", "separate heads" };
 static const char* const LEAVES[] = { "none", "clumps", "flat pads", "single leaves", "hanging strands" };
 static const Knob TREE[] = {
@@ -851,10 +855,6 @@ static void column(const Made& q, Mold& m, bool fine) {
     }
 }
 
-#ifdef _MSC_VER
-#pragma optimize("st", off) // small rather than fast: there is a great deal of this, and each of it runs once for a model
-#pragma optimize("gs", on)
-#endif
 #include "growbuild.h"
 #include "growroad.h"
 #include "growwire.h"
@@ -863,9 +863,6 @@ static void column(const Made& q, Mold& m, bool fine) {
 #include "growstatue.h"
 #include "growwave.h"
 #include "growdeep.h"
-#ifdef _MSC_VER
-#pragma optimize("", on)
-#endif
 
 #define KNOBS(a) a, (int)(sizeof a / sizeof a[0])
 static const Kind KINDS[] = {
@@ -1194,10 +1191,6 @@ static const Preset* preset(const std::string& name) {
     return 0;
 }
 static Made roadPoles() { return madeOf(*preset("telephone poles")); }
-#ifdef _MSC_VER
-#pragma optimize("st", off)
-#pragma optimize("gs", on)
-#endif
 #include "growrides.h"
 #ifdef _MSC_VER
 #pragma optimize("", on)

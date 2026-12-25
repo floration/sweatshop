@@ -284,6 +284,145 @@ static void picture(const char* name) { // with whatever is open and under the m
     savePng(g_dir + "test_results\\" + name + ".png", A.W, A.H, 3, 8, rgb.data(), A.W * 3);
     LOG("shot %s", name);
 }
+static u32 growthOf(int) { return paintOf(*A.at(0, 0)->raw) ^ (u32)A.at(0, 0)->raw->hash(); }
+static void boardChecks() { // what the hands do on the board of nodes
+    Scene s = firstScene();
+    setLand(s, 2, 2, 0);
+    s.sky = skyDefault(0);
+    A.show(s);
+    A.dropAll();
+    A.nodes = A.fitNext = true;
+    rest(-50, -50);
+    auto NX = [](float x) { return A.boardPX + (x - A.boardX) * A.boardZ * A.k; };
+    auto NY = [](float y) { return A.boardPY + (y - A.boardY) * A.boardZ * A.k; };
+    auto N = [](int i) -> const Node& { return A.s.graph->n[i]; };
+    auto size = [] { return (int)A.s.graph->n.size(); };
+    auto type = [](const char* t) {
+        for (; *t; t++) {
+            g_ti.chars.push_back(*t);
+            turn();
+        }
+    };
+    auto rclick = [](float x, float y) {
+        g_ti.x = x, g_ti.y = y;
+        g_ti.rpressed = true;
+        turn();
+        turn();
+    };
+    auto look = [](int i) { return growthOf(i); };
+    const u32 plain = look(0);
+    const int er = A.s.graph->find(N_EROSION), from = N(er).in[0], n0 = size();
+    // Tab, a few letters, Enter
+    g_ti.x = A.vpX + 20.0f, g_ti.y = A.vpY + A.vpH + 60.0f;
+    hitKey(VK_TAB);
+    type("terr");
+    picture("board_search");
+    hitKey(VK_RETURN);
+    const int me = size() - 1;
+    CHECK(size() == n0 + 1 && N(me).type == N_TERRACE && A.node == me && !A.pop.on, "typed four letters into the menu, got %s", NODES[N(me).type].name);
+    // let go on a wire, it goes in between
+    A.fitBoard();
+    turn();
+    g_ti.ctrl = true;
+    press(NX(N(me).x + 60), NY(N(me).y + 8));
+    float mx = (N(from).x + NW + N(er).x) * .5f - NW * .5f + 60, my = (N(from).y + 54 + N(er).y + 33) * .5f - NH * .5f + 8;
+    dragTo(NX(mx), NY(my), 12);
+    picture("board_onwire");
+    letGo();
+    g_ti.ctrl = false;
+    CHECK(N(er).in[0] == me && N(me).in[0] == from, "a node let go on a wire goes in between (%d, %d, wanted %d, %d)", N(er).in[0], N(me).in[0], me, from);
+    CHECK(N(me).x >= N(from).x + NW && N(er).x >= N(me).x + NW, "and the others make room for it");
+    picture("board_between");
+    hitKey(VK_DELETE);
+    CHECK(size() == n0 && N(er).in[0] == from, "and out again");
+    A.fitBoard();
+    turn();
+    // the right button pulls a wire out, and the menus
+    rclick(NX(N(er).x), NY(N(er).y + 33));
+    const bool out = N(er).in[0] < 0;
+    hitKey('Z', true);
+    CHECK(out && N(er).in[0] == from, "the right button pulls a wire out, undo puts it back");
+    rclick(NX(N(er).x + 60), NY(N(er).y + 8));
+    const bool menu = A.pop.on;
+    picture("board_nodemenu");
+    hitKey(VK_DOWN);
+    hitKey(VK_DOWN);
+    hitKey(VK_RETURN);
+    const bool off = N(er).off;
+    hitKey('M');
+    CHECK(menu && off && !N(er).off, "a node is switched off from its menu, and on with a key");
+    // a click on an empty dot asks what goes there
+    int to = -1, slot = 1;
+    for (int i = 0; i < size() && to < 0; i++)
+        if (N(i).type == N_SCATTER && N(i).in[1] < 0) to = i;
+    if (to >= 0) {
+        click(NX(N(to).x), NY(N(to).y + 27 + 14 * slot));
+        const bool asked = A.pop.on;
+        type("noise");
+        picture("board_fits");
+        hitKey(VK_RETURN);
+        CHECK(asked && size() == n0 + 1 && N(to).in[slot] == n0 && N(n0).type == N_NOISE, "a click on an empty dot lists what fits, and plugs it in");
+        hitKey('Z', true);
+        // and a wire pulled out of it backward
+        press(NX(N(to).x), NY(N(to).y + 27 + 14 * slot));
+        dragTo(NX(N(from).x + NW) + 6, NY(N(from).y + 54) + 6, 10);
+        picture("board_wire");
+        letGo();
+        CHECK(N(to).in[slot] == from, "a wire can be drawn from the end to the start");
+        hitKey('Z', true);
+    }
+    // several at once
+    A.fitBoard();
+    turn();
+    g_ti.shift = true;
+    press(A.vpX + 3.0f, A.vpY + A.vpH + A.boardH - 3);
+    dragTo(A.vpX + A.vpW - 3.0f, A.vpY + A.vpH + 34.0f, 12);
+    g_ti.shift = false;
+    letGo();
+    const bool all = (int)A.group.size() == n0;
+    picture("board_several");
+    A.fitBoard();
+    turn();
+    const Graph was = *A.s.graph;
+    press(NX(N(er).x + 60), NY(N(er).y + 8));
+    dragTo(g_ti.x + 50, g_ti.y + 30, 8);
+    letGo();
+    bool along = true;
+    for (int i = 0; i < n0; i++) along = along && fabsf(N(i).x - was.n[i].x - (N(er).x - was.n[er].x)) < .1f && fabsf(N(i).y - was.n[i].y - (N(er).y - was.n[er].y)) < .1f;
+    CHECK(all && along && N(er).x > was.n[er].x + 20 && (int)A.group.size() == n0, "a frame takes all %d nodes, and they move together", n0);
+    hitKey('D', true);
+    bool inner = size() == 2 * n0 - 1;
+    for (int i = n0; i < size(); i++)
+        for (int a : N(i).in) inner = inner && (a < 0 || a >= n0 || N(a).type == N_WORLD);
+    CHECK(inner, "copied, they keep the wires among themselves (%d nodes)", size());
+    hitKey(VK_DELETE);
+    CHECK(size() == n0, "and all of the copies go at once");
+    // what a node gives, on the land
+    A.choose(er, false);
+    hitKey('L');
+    rest(-50, -50);
+    const u32 lit = look(0);
+    picture("board_shine");
+    const bool on = A.lit == er;
+    hitKey('L');
+    rest(-50, -50);
+    CHECK(on && lit != plain && A.lit < 0 && look(0) == plain, "a node is shown on the land, and the land is itself again afterward");
+    // resting on one, and a taller board
+    A.fitBoard();
+    A.choose(-1, false);
+    rest(NX(N(er).x + 60), NY(N(er).y + 50));
+    Sleep(600);
+    picture("board_tip");
+    const float part = A.boardPart;
+    press(A.vpX + 300.0f, A.vpY + A.vpH + 1.0f);
+    dragTo(A.vpX + 300.0f, A.vpY + A.vpH - 100.0f, 5);
+    letGo();
+    CHECK(A.boardPart > part + .06f, "its upper edge can be pulled, %.2f to %.2f", part, A.boardPart);
+    A.boardPart = part;
+    A.nodes = false;
+    A.node = -1;
+    g_ti.x = g_ti.y = -50;
+}
 static void editorTest() {
     memset((void*)&g_ti, 0, offsetof(Input, chars));
     A.panels = true;
@@ -508,6 +647,11 @@ static void editorTest() {
     (void)by;
     hitKey(VK_ESCAPE);
     CHECK(open && !A.pop.on, "the menu opens and closes");
+    A.nodes = false;
+    boardChecks();
+    A.show(s);
+    A.nodes = A.fitNext = true;
+    turn();
     A.mutate();
     picture("nodes_surprise");
     A.node = A.s.graph->find(N_SCATTER);

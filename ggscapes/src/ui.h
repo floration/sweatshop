@@ -157,10 +157,10 @@ struct Ui {
         return w;
     }
     float mid(float y, float h, int size) const { return y + (h + font.s[size].cap) * .5f; } // baseline that centers capitals in a row
-    void wrap(float x, float& y, float w, const std::string& t, int size, Col c, float lead) {
+    void wrap(float x, float& y, float w, const std::string& t, int size, Col c, float lead, bool draw = true) { // or only how far down it would go
         std::string ln, word;
         auto flush = [&]() {
-            write(x, y, ln, size, c);
+            if (draw) write(x, y, ln, size, c);
             y += lead;
             ln.clear();
         };

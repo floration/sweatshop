@@ -300,6 +300,10 @@ static void squares(const Ball& b, FrameDesc& f, int lines) {
 }
 
 // ---- places to go to. Cities have how many millions live there, other sights how wide they are in kilometers
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 struct Place {
     const char* name;
     float lat, lon, much;
@@ -432,4 +436,7 @@ static std::string degreesText(float lat, float lon) {
     snprintf(t, sizeof t, "%.2f %s, %.2f %s", fabsf(lat), lat < 0 ? "south" : "north", fabsf(lon), lon < 0 ? "west" : "east");
     return t;
 }
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 }
