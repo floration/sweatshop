@@ -145,6 +145,33 @@ don't cover the yearly accountant, close the company.
 - Quarterly tax prepayments if the company expects to owe $500 or more.
 - Short written minutes of yearly decisions.
 
+### Hours per person per year (estimates, while small and paying nobody)
+
+- **usbTypeF: about 15 to 30 hours.** Bookkeeping about an hour a month, a few hours feeding the accountant, the
+  Texas report, signing things.
+- **goochie: about 2 to 5 hours.** Sign the yearly decisions, confirm what you paid in or received. No US personal
+  return expected while no money comes out. Austria: likely nothing to declare without a dividend. (confirm)
+- It grows with salaries, dividends, contractors or a direct shop that isn't run through a legal reseller.
+
+## If a big sale happens (50/50)
+
+Two ways to sell. All from general knowledge, so (confirm) everything here.
+
+- **Sell the whole company (your shares).** Taxed once, personally. goochie: 27.5% in Austria, normally no US tax.
+  usbTypeF: up to about 23.8%, or possibly far less, see below.
+- **Sell one game out of the company.** The company pays 21% on the gain. If the money stays in, that's all for
+  now. If you pay it out, dividend tax comes on top, so about 40 to 43% in total.
+
+Example, $2M for one game: the company keeps about $1.58M. Paid out, each half is $790k, leaving goochie about
+$573k and usbTypeF about $602k. Selling the shares for $2M instead leaves goochie about $725k.
+
+- **Startup stock break (QSBS, section 1202).** US holders of original C corporation shares can skip federal tax on
+  50% of the gain after 3 years, 75% after 4 and 100% after 5, up to a large cap. Doesn't help goochie. The clock
+  starts when shares are issued, which is the one good reason to file earlier.
+- **Buyers check paperwork.** They want proof the company owns everything: signed rights assignments from both of
+  you, a license for each font and asset, clean books. Put a clause in the shareholder agreement saying how you
+  both approve a sale.
+
 ## Questions for the advisers
 
 **US CPA**
