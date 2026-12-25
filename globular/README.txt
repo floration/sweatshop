@@ -19,14 +19,37 @@ The rest is up to you.
               acid         dissolves what it touches and pays for the whole
                            drop at once (never touches quicksilver)
               the core     a black hole in the middle of the dish. Feed it.
+  Stars     earned by filling the core and gathering the cluster (3 per
+            cluster, plus x5 gloss forever). Spend them in the STARS tab on
+            the Constellation, which is never lost: Lodestar (more essence),
+            Archive (keep apparatus when you distill), Starlit Ink, Comet,
+            Deep Dish and Supernova. Every cluster makes the next core
+            hungrier, so later clusters come round faster than you'd think.
+
+REACTIONS
+
+  Flashpoint  acid that touches something glowing (luciferin, or ink lit by
+              it) detonates and dissolves everything soluble nearby at once
+  Amalgam     quicksilver that brushes a gilded drop steals the gilding
+  Etching     acid that touches a big quicksilver drop splits it into twins
+
+TRIALS
+
+After three distillations the DISTILL tab lists four trials. Entering one
+distills your run as usual and starts the next run under a rule: Dry Hands
+(no hand dripping), Still Water (no stirring at all), Shallow Dish (120 drops
+max) or Lights Out (no motes). Earn 100x the gloss of the run you gave up,
+then distill again to win a permanent reward. You can abandon a trial at any
+time and the run carries on as normal.
 
 Twin merges (two drops of the same size) pay double. Quick merges in a row
 build a chain multiplier. Motes drift through now and then: click one for a
-frenzy, a downpour, a windfall, pearl rain or an early bloom. There are 18
+frenzy, a downpour, a windfall, pearl rain or an early bloom. There are 21
 hidden observations to find in the NOTES tab, each worth +3% gloss.
 
 The game saves to globular.sav next to the exe (every 20 seconds and on exit).
-While it is closed the dish keeps working at a reduced rate, for up to 12 hours.
+While it is closed (or the PC is asleep with it open) the dish keeps working at
+a reduced rate, for up to 12 hours.
 
 
 CONTROLS
@@ -37,11 +60,12 @@ CONTROLS
   Click a card            buy it; Shift-click buys as many as you can afford;
                           hold the button to keep buying
   Mouse wheel             scroll the panel lists
-  1 2 3 4                 Apparatus / Catalysts / Distill / Notes tabs
+  1 2 3 4 5               Apparatus / Catalysts / Distill / Notes / Stars tabs
   M                       mute
   F11 or Alt+Enter        fullscreen (Esc leaves fullscreen)
 
-Distilling and erasing the save both ask you to click twice.
+Distilling, entering or abandoning a trial and erasing the save all ask you
+to click twice.
 
 
 BUILDING
@@ -61,6 +85,7 @@ with Windows 10 and 11.
   src/vk.h        Vulkan renderer (metaball field pass, shape pass, dish shader)
   src/audio.h     the synthesizer: bubble plips, bells, reverb, ambient pad
   src/simtest.cpp headless balance test: a bot plays the real game logic
+                  (args: hours, clusters to gather, 1 to play the trials, seed)
   shaders/post.frag   the dish: Beer-Lambert absorption, refraction, caustics,
                       mirror metal, lensing around the core
 

@@ -33,7 +33,8 @@ static const Col C_PEARL = {0.99f, 0.86f, 0.90f, 1};
 static const Col C_ESS = {0.74f, 0.55f, 1.0f, 1};
 static const Col C_NOTE = {1.0f, 0.78f, 0.42f, 1};
 static const Col C_INKD = {0.09f, 0.11f, 0.17f, 1};
-static const Col TAB_COL[4] = {C_GLOSS, C_PEARL, C_ESS, C_NOTE};
+static const Col C_STAR = {1.0f, 0.80f, 0.50f, 1};
+static const Col TAB_COL[TAB_N] = {C_GLOSS, C_PEARL, C_ESS, C_NOTE, C_STAR};
 
 static const char* F(double v, bool frac = false) {
   static char buf[8][40]; static int i = 0;
@@ -53,11 +54,12 @@ struct Star { float r, a, b, mag, hue, delay; };
 
 struct UI {
   int tab = TAB_AP;
-  int scroll[4] = {};
+  int scroll[TAB_N] = {};
   float mvx = 0, mvy = 0, lastMx = -1, lastMy = -1;
   bool lInDish = false;   // the current left press started in the dish
   int holdId = -1; float holdT = 0, holdRep = 0;
   float distillArm = 0;
+  float trialArm = 0; int trialArmId = -1;
   float wipeArm = 0;
   float flash = 0;
   float pearlPulse = 0, glossPulse = 0, essPulse = 0;
@@ -202,7 +204,7 @@ static void handleEvents() {
         for (int i = 0; i < 5; i++) later(i * 0.06f, pent(10 + i * 2), pent(10 + i * 2), 0.5f, 0.07f, W_BELL);
         for (int i = 0; i < 30; i++) spark(x, y, 300 * L.u, 0.9f, 2.5f * L.u, hsv(G.rng.f(), 0.5f, 1.0f), 0);
         switch (e.a) {
-          case MO_FRENZY: toast(rgba(1, 0.85f, 0.4f), "FRENZY: all gloss x7 for 30 seconds"); break;
+          case MO_FRENZY: toast(rgba(1, 0.85f, 0.4f), "FRENZY: all gloss x7 for %d seconds", (int)frenzyDur(G)); break;
           case MO_DOWNPOUR: toast(C_GLOSS, "DOWNPOUR: pipettes drip 4x as fast for 20 seconds"); break;
           case MO_WINDFALL: toast(C_TEXT, "WINDFALL: +%s gloss", F(e.val)); break;
           case MO_PEARLS: toast(C_PEARL, "PEARL RAIN: +%s pearls", F(e.val)); break;
@@ -218,6 +220,36 @@ static void handleEvents() {
         break;
       case EV_ENDING:
         toast(rgba(1, 0.7f, 0.4f), "The core is full.");
+        break;
+      case EV_FLASH: {
+        float R = e.s * L.k;
+        ring(x, y, R * 0.2f, R * 1.1f, 0.7f, 4 * L.u, rgba(0.75f, 1.0f, 0.45f, 0.9f));
+        ring(x, y, R * 0.1f, R * 0.8f, 0.5f, 2 * L.u, rgba(1.0f, 0.65f, 0.2f, 0.9f));
+        for (int i = 0; i < 40; i++) spark(x, y, 420 * L.u, 0.9f, 2.8f * L.u, G.rng.f() < 0.5f ? rgba(0.7f, 1.0f, 0.4f) : rgba(1.0f, 0.6f, 0.2f), 0);
+        sfx(160, 40, 0.5f, 0.22f, W_SINE, 0.004f);
+        sfx(6000, 900, 0.6f, 0.08f, W_NOISE, 0.01f);
+        later(0.04f, pent(15), pent(15), 0.9f, 0.06f, W_BELL);
+        char s[40]; snprintf(s, 40, "FLASHPOINT x%d +%s", e.a, F(e.val));
+        popup(x, y - 20 * L.u, rgba(0.8f, 1.0f, 0.5f), 22 * L.u, s);
+        ui.flash = std::max(ui.flash, e.a >= 12 ? 0.2f : 0.12f);
+      } break;
+      case EV_AMALGAM:
+        for (int i = 0; i < 10; i++) spark(x, y, 120 * L.u, 0.6f, 2.0f * L.u, rgba(1.0f, 0.9f, 0.55f), 0);
+        sfx(pent(16), pent(16) * 1.01f, 0.5f, 0.06f, W_BELL);
+        popup(x, y - 14 * L.u, rgba(1.0f, 0.9f, 0.6f), 15 * L.u, "AMALGAM");
+        break;
+      case EV_ETCH:
+        ring(x, y, 4 * L.u, R1 * sqrtf(e.s) * L.k * 2.2f, 0.45f, 2 * L.u, rgba(0.85f, 0.88f, 0.95f, 0.8f));
+        for (int i = 0; i < 8; i++) spark(x, y, 160 * L.u, 0.5f, 1.8f * L.u, rgba(1.0f, 0.6f, 0.25f), 0);
+        sfx(3800, 2400, 0.12f, 0.05f, W_TRI);
+        break;
+      case EV_TRIAL:
+        if (e.b == 0) { toast(C_STAR, "Trial begun: %s. %s", TRIAL[e.a].name, TRIAL[e.a].rule); ui.flash = std::max(ui.flash, 0.5f); }
+        else if (e.b == 1) {
+          toast(C_STAR, "Trial complete: %s. %s, forever.", TRIAL[e.a].name, TRIAL[e.a].reward);
+          for (int i = 0; i < 6; i++) later(i * 0.09f, pent(8 + i * 2), pent(8 + i * 2), 1.2f, 0.07f, W_BELL);
+        } else if (e.b == 2) toast(C_DIM, "Trial abandoned: %s. The run carries on as normal.", TRIAL[e.a].name);
+        else toast(rgba(1, 0.6f, 0.5f), "Trial failed: %s. That run fell short of its goal.", TRIAL[e.a].name);
         break;
       case EV_BUY:
         sfx(pent(9), pent(9) * 1.02f, 0.06f, 0.08f, W_TRI); later(0.05f, pent(11), pent(11), 0.09f, 0.07f, W_TRI);
@@ -283,6 +315,7 @@ static void updateEffects(float dt) {
   ui.essPulse = std::max(0.0f, ui.essPulse - dt * 1.5f);
   for (float& c : ui.cardFlash) c = std::max(0.0f, c - dt * 3);
   ui.distillArm = std::max(0.0f, ui.distillArm - dt);
+  ui.trialArm = std::max(0.0f, ui.trialArm - dt);
   ui.wipeArm = std::max(0.0f, ui.wipeArm - dt);
   if (G.totalDrips > 0) ui.titleFade = std::max(0.0f, ui.titleFade - dt * 0.8f);
 }
@@ -320,7 +353,7 @@ static void drawPipettes() {
   float u = L.u;
   for (int i = 0; i < n; i++) {
     float c = cosf(pips[i].ang), s = sinf(pips[i].ang);
-    float fl = clampf(G.pipFlash[i] / 0.25f, 0, 1);
+    float fl = clampf(G.pipFlash[pips[i].kind * PIP_SLOTS + pips[i].slot] / 0.25f, 0, 1);
     float tipR = L.D * 0.945f, baseR = L.D + 34 * u;
     float tx = L.cx + c * tipR, ty = L.cy + s * tipR, bx = L.cx + c * baseR, by = L.cy + s * baseR;
     Col liquid, bulb;
@@ -428,8 +461,15 @@ static void iconEss(float x, float y, float s, Col c) {
   tri(x, y - s, x, y + s, x - s * 0.75f, y, c);
   tri(x, y - s, x + s * 0.75f, y, x, y + s * 0.1f, rgba(1, 1, 1, 0.25f));
 }
+static void iconStar(float x, float y, float s, Col c) {
+  for (int i = 0; i < 5; i++) {
+    float a0 = -PI * 0.5f + i * TAU / 5, a1 = a0 + TAU / 10, am = a0 - TAU / 10;
+    tri(x, y, x + cosf(a0) * s * 1.15f, y + sinf(a0) * s * 1.15f, x + cosf(a1) * s * 0.48f, y + sinf(a1) * s * 0.48f, c);
+    tri(x, y, x + cosf(am) * s * 0.48f, y + sinf(am) * s * 0.48f, x + cosf(a0) * s * 1.15f, y + sinf(a0) * s * 1.15f, c);
+  }
+}
 static void iconFor(int cur, float x, float y, float s, Col c) {
-  if (cur == 0) iconGloss(x, y, s, c); else if (cur == 1) iconPearl(x, y, s, c); else iconEss(x, y, s, c);
+  if (cur == 0) iconGloss(x, y, s, c); else if (cur == 1) iconPearl(x, y, s, c); else if (cur == 2) iconEss(x, y, s, c); else iconStar(x, y, s, c);
 }
 
 // ---------------------------------------------------------------- HUD
@@ -463,7 +503,7 @@ static void drawHud(const Mouse& m) {
     y += 34 * u;
   }
   if (G.stars > 0) {
-    snprintf(buf, 96, "clusters gathered: %d  (x%s gloss)", G.stars, F(pow(5.0, G.stars)));
+    snprintf(buf, 96, "clusters gathered: %d  (x%s gloss)   %d star point%s", G.stars, F(pow(5.0, G.stars)), G.starPts, G.starPts == 1 ? "" : "s");
     text(x, y, buf, 15 * u, rgba(1, 0.8f, 0.5f));
     y += 24 * u;
   }
@@ -476,7 +516,11 @@ static void drawHud(const Mouse& m) {
     text(ex + 11 * u, y + 3 * u, s, 15 * u, c);
     ex += w + 8 * u;
   };
-  if (G.frenzyT > 0) { snprintf(buf, 96, "FRENZY x7  %ds", (int)ceilf(G.frenzyT)); pill(buf, rgba(1, 0.82f, 0.38f), G.frenzyT, 30); }
+  if (G.frenzyT > 0) { snprintf(buf, 96, "FRENZY x7  %ds", (int)ceilf(G.frenzyT)); pill(buf, rgba(1, 0.82f, 0.38f), G.frenzyT, frenzyDur(G)); }
+  if (G.trial >= 0) {
+    snprintf(buf, 96, "TRIAL: %s  %s / %s", TRIAL[G.trial].name, F(G.runGloss), F(G.trialGoal));
+    pill(buf, C_STAR, (float)clampd(G.runGloss / std::max(1.0, G.trialGoal), 0, 1), 1);
+  }
   if (G.downpourT > 0) { snprintf(buf, 96, "DOWNPOUR  %ds", (int)ceilf(G.downpourT)); pill(buf, C_GLOSS, G.downpourT, 20); }
 
   // bottom-left controls
@@ -596,8 +640,10 @@ static void drawFooter(float x, float y, float w, float h) {
       "Bigger critical mass means slower blooms, but richer ones, and more merges on the way up.",
       "Twin merges pay double. Stir equal drops together.",
       "Gloss is lost when you distill. Essence, formulae and observations are forever.",
+      "Acid that touches something glowing does not just dissolve it: it detonates, and eats everything nearby.",
+      "Quicksilver brushing a gilded drop steals the gilding. Acid that touches big quicksilver splits it into twins.",
     };
-    s = tips[((int)(ui.t / 12)) % 7];
+    s = tips[((int)(ui.t / 12)) % 9];
     c = C_DIM;
   }
   textWrap(x + 16 * u, y + 11 * u, s, 14.5f * u, w - 32 * u, c, 1.3f);
@@ -616,6 +662,40 @@ static void scrollBar(float x, float y0, float y1, int first, int vis, int total
   boxS(x, y0 + h * a, 4 * u, h * (b - a), 2 * u, rgba(1, 1, 1, 0.25f));
 }
 
+// a trial row in the distill tab: begin (distills into it), abandon, or shows that it is won
+static void trialCard(int t, float x, float y, float w, float h, const Mouse& m, double essReady) {
+  float u = L.u;
+  bool done = trialDone(G, t), active = G.trial == t, other = G.trial >= 0 && !active;
+  bool can = !done && !other && (active || (essReady >= 1 && !G.ending));
+  bool hov = m.x >= x && m.x < x + w && m.y >= y && m.y < y + h;
+  bool armed = ui.trialArm > 0 && ui.trialArmId == t;
+  Col bg = active ? rgba(0.20f, 0.16f, 0.10f) : C_CARD;
+  if (hov && can) bg = mixc(bg, rgba(0.26f, 0.23f, 0.2f), 0.7f);
+  boxS(x, y, w, h, 9 * u, bg);
+  if (active || (can && !done)) boxS(x, y + 8 * u, 4 * u, h - 16 * u, 2 * u, C_STAR);
+  char buf[200];
+  snprintf(buf, 200, "TRIAL  %s", TRIAL[t].name);
+  const char* tag = done ? "WON" : active ? (armed ? "click to abandon" : "ACTIVE") : other ? "" :
+                    can ? (armed ? "click to confirm" : "distill into it") : "needs 10B to begin";
+  float tw = textW(tag, 14 * u);
+  textFit(x + 16 * u, y + 9 * u, buf, 18 * u, w - tw - 50 * u, done ? C_DIM : C_TEXT, 0, 0.03f);
+  text(x + w - 16 * u, y + 11 * u, tag, 14 * u, done ? C_FAINT : armed ? rgba(1, 0.6f, 0.5f) : C_STAR, 2);
+  snprintf(buf, 200, "%s  Reward: %s.", TRIAL[t].rule, TRIAL[t].reward);
+  textFit(x + 16 * u, y + 35 * u, buf, 13.5f * u, w - 32 * u, C_DIM);
+  if (active) snprintf(buf, 200, "Goal: %s gloss this run (now %s). Distill to finish.", F(G.trialGoal), F(G.runGloss));
+  else if (!done) snprintf(buf, 200, "Goal: %sx the gloss of the run you distill to enter it.", F(TRIAL_GOAL_MUL));
+  else buf[0] = 0;
+  if (buf[0]) textFit(x + 16 * u, y + h - 22 * u, buf, 12.5f * u, w - 32 * u, C_FAINT);
+  if (hov && m.lPressed && can) {
+    if (!armed) { ui.trialArm = 3; ui.trialArmId = t; sfx(pent(6), pent(6), 0.1f, 0.06f, W_TRI); }
+    else {
+      ui.trialArm = 0; ui.trialArmId = -1;
+      if (active) abandonTrial(G);
+      else if (startTrial(G, t)) { g_parts.clear(); g_pops.clear(); }
+    }
+  }
+}
+
 static void drawPanel(const Mouse& m, float dt) {
   float u = L.u;
   float x0 = L.px, w = L.pw;
@@ -631,10 +711,11 @@ static void drawPanel(const Mouse& m, float dt) {
   { char t[32]; fmtTime(G.playTime, t, 32); text(x0 + w - pad, 24 * u, t, 14 * u, C_FAINT, 2); }
 
   // tabs
-  static const char* names[4] = {"APPARATUS", "CATALYSTS", "DISTILL", "NOTES"};
-  bool vis[4] = {true, catTabVisible(G), foTabVisible(G), true};
-  float ty = 62 * u, th = 36 * u, tw = (cw - 3 * 6 * u) / 4;
-  for (int i = 0; i < 4; i++) {
+  static const char* names[TAB_N] = {"APPARATUS", "CATALYSTS", "DISTILL", "NOTES", "STARS"};
+  bool vis[TAB_N] = {true, catTabVisible(G), foTabVisible(G), true, starTabVisible(G)};
+  int ntab = vis[TAB_STAR] ? TAB_N : 4;  // the stars tab only appears once a cluster has been gathered
+  float ty = 62 * u, th = 36 * u, tw = (cw - (ntab - 1) * 6 * u) / ntab;
+  for (int i = 0; i < ntab; i++) {
     float tx = cx + i * (tw + 6 * u);
     bool hov = m.x >= tx && m.x < tx + tw && m.y >= ty && m.y < ty + th;
     bool sel = ui.tab == i;
@@ -647,7 +728,8 @@ static void drawPanel(const Mouse& m, float dt) {
     bool any = false;
     if (i == TAB_AP) for (int k = 0; k < A_N; k++) any |= apVisible(G, k) && G.ap[k] < AP[k].max && G.gloss >= apCost(G, k);
     if (i == TAB_CAT && vis[i]) for (int k = 0; k < C_N; k++) any |= G.cat[k] < CAT[k].max && G.pearls >= catCost(G, k);
-    if (i == TAB_FO && vis[i]) { any = essenceFor(G.runGloss) >= 1; for (int k = 0; k < F_N; k++) any |= foUnlocked(G, k) && G.fo[k] < FO[k].max && G.essence >= foCost(G, k); }
+    if (i == TAB_FO && vis[i]) { any = essenceGain(G) >= 1; for (int k = 0; k < F_N; k++) any |= foUnlocked(G, k) && G.fo[k] < FO[k].max && G.essence >= foCost(G, k); }
+    if (i == TAB_STAR && vis[i]) for (int k = 0; k < N_N; k++) any |= G.con[k] < CON[k].max && G.starPts >= conCost(G, k);
     if (any && !sel) discS(tx + tw - 9 * u, ty + 9 * u, 3.5f * u, TAB_COL[i], 3 * u);
   }
   if (!vis[ui.tab]) ui.tab = TAB_AP;
@@ -713,7 +795,7 @@ static void drawPanel(const Mouse& m, float dt) {
     // the distill card
     float dh = 150 * u, dy = ly0;
     boxS(cx, dy, cw - 10 * u, dh, 10 * u, rgba(0.15f, 0.12f, 0.2f));
-    double e = essenceFor(G.runGloss);
+    double e = essenceGain(G);
     text(cx + 16 * u, dy + 12 * u, "DISTILL", 22 * u, C_ESS, 0, 0.06f);
     textWrap(cx + 16 * u, dy + 42 * u, "Boil the dish down. Gloss, apparatus, pearls and catalysts are lost. Essence is forever: each one is +10% gloss.",
              13.5f * u, cw - 190 * u, C_DIM, 1.3f);
@@ -727,7 +809,7 @@ static void drawPanel(const Mouse& m, float dt) {
       snprintf(buf, 200, "+%s", F(e));
       iconEss(bx + 22 * u, by + 22 * u, 9 * u, C_INKD);
       text(bx + 36 * u, by + 8 * u, buf, 24 * u, C_INKD, 0, 0.05f);
-      text(bx + bw * 0.5f, by + 40 * u, ui.distillArm > 0 ? "click to confirm" : "distill now", 14 * u, C_INKD, 1);
+      text(bx + bw * 0.5f, by + 40 * u, ui.distillArm > 0 ? (G.trial >= 0 && G.runGloss < G.trialGoal ? "fails the trial!" : "click to confirm") : "distill now", 14 * u, C_INKD, 1);
       if (hov && m.lPressed) {
         if (ui.distillArm > 0) { ui.distillArm = 0; distill(G); g_parts.clear(); g_pops.clear(); }
         else { ui.distillArm = 3; sfx(pent(6), pent(6), 0.1f, 0.06f, W_TRI); }
@@ -736,7 +818,10 @@ static void drawPanel(const Mouse& m, float dt) {
       text(bx + bw * 0.5f, by + 14 * u, "not yet", 16 * u, C_FAINT, 1);
       text(bx + bw * 0.5f, by + 36 * u, "needs 10B", 14 * u, C_FAINT, 1);
     }
-    snprintf(buf, 200, "This run: %s gloss.  Next essence at %s.", F(G.runGloss), F(nextEssenceAt(G.runGloss)));
+    if (G.trial >= 0)
+      snprintf(buf, 200, "Trial %s: %s of %s gloss.%s", TRIAL[G.trial].name, F(G.runGloss), F(G.trialGoal),
+               G.runGloss >= G.trialGoal ? "  Goal met: distill to win it." : "  Distilling now would fail it.");
+    else snprintf(buf, 200, "This run: %s gloss.  Next essence at %s.", F(G.runGloss), F(nextEssenceAt(G.runGloss)));
     textFit(cx + 16 * u, dy + dh - 46 * u, buf, 14 * u, cw - 40 * u, C_TEXT);
     snprintf(buf, 200, "Essence %s to spend  |  %s earned in all: +%s%% gloss  |  distilled %d times",
              F(G.essence), F(G.essenceTotal), F(G.essenceTotal * 10), G.distills);
@@ -746,10 +831,12 @@ static void drawPanel(const Mouse& m, float dt) {
     int fv = listRows(fy0, ly1, rowH);
     int ids[F_N], n = 0;
     for (int i = 0; i < F_N; i++) if (foUnlocked(G, i)) ids[n++] = i;
-    int total = n;
+    int nt = trialsVisible(G) ? T_N : 0;
+    int total = n + nt;
     sc = std::max(0, std::min(sc, total - fv));
     for (int r = 0; r < fv && sc + r < total; r++) {
       float y = fy0 + r * rowH;
+      if (sc + r >= n) { trialCard(sc + r - n, cx, y, cw - 10 * u, cardH, m, e); continue; }
       int i = ids[sc + r];
       char d[160], lv[32];
       upDesc(G, TAB_FO, i, d, 160);
@@ -761,6 +848,33 @@ static void drawPanel(const Mouse& m, float dt) {
         if (m.shift) { while (buyFo(G, i) && bought < 1000) bought++; }
         else if (buyFo(G, i)) bought = 1;
         if (bought) ui.cardFlash[40 + i] = 1;
+      }
+    }
+    scrollBar(x0 + w - 10 * u, fy0, ly1 - 8 * u, sc, fv, total);
+  } else if (ui.tab == TAB_STAR) {
+    // the constellation
+    float dh = 96 * u, dy = ly0;
+    boxS(cx, dy, cw - 10 * u, dh, 10 * u, rgba(0.17f, 0.14f, 0.10f));
+    iconStar(cx + 30 * u, dy + 30 * u, 13 * u, C_STAR);
+    snprintf(buf, 200, "%d", G.starPts);
+    text(cx + 52 * u, dy + 12 * u, buf, 30 * u, C_STAR, 0, 0.05f);
+    text(cx + 60 * u + textW(buf, 30 * u), dy + 24 * u, G.starPts == 1 ? "star point" : "star points", 15 * u, C_DIM);
+    snprintf(buf, 200, "Every cluster gathered gives %d star points and x5 gloss. The constellation is never lost.", STARS_PER_CLUSTER);
+    textWrap(cx + 16 * u, dy + 52 * u, buf, 13.5f * u, cw - 40 * u, C_DIM, 1.3f);
+    float fy0 = dy + dh + 10 * u;
+    int fv = listRows(fy0, ly1, rowH);
+    int total = N_N;
+    sc = std::max(0, std::min(sc, total - fv));
+    for (int r = 0; r < fv && sc + r < total; r++) {
+      float y = fy0 + r * rowH;
+      int i = sc + r;
+      char d[160], lv[32];
+      upDesc(G, TAB_STAR, i, d, 160);
+      double c = conCost(G, i);
+      bool maxed = G.con[i] >= CON[i].max;
+      if (CON[i].max > 1) snprintf(lv, 32, "%d / %d", G.con[i], CON[i].max); else snprintf(lv, 32, "%s", maxed ? "owned" : "");
+      if (shopCard(50 + i, cx, y, cw - 10 * u, cardH, CON[i].name, lv, d, c, 3, G.starPts >= c, maxed, G.starPts, C_STAR, m, dt)) {
+        if (buyCon(G, i)) ui.cardFlash[50 + i] = 1;
       }
     }
     scrollBar(x0 + w - 10 * u, fy0, ly1 - 8 * u, sc, fv, total);
@@ -879,8 +993,12 @@ static void drawFinale(const Mouse& m) {
     text(cx, L.H * 0.74f + 118 * u, buf, 15 * u, rgba(0.7f, 0.7f, 0.78f, st), 1);
     if (T > 16) {
       float b = 0.5f + 0.5f * sinf(T * 3);
-      text(cx, L.H * 0.74f + 150 * u, "click to begin again: the dish remembers (gloss x5 for every cluster)", 15 * u, rgba(1, 0.85f, 0.6f, 0.5f + 0.4f * b), 1);
-      if (m.lPressed) { finishEnding(G); g_stars.clear(); toast(rgba(1, 0.8f, 0.5f), "A new dish. Gloss x5, forever."); }
+      text(cx, L.H * 0.74f + 150 * u, "click to begin again: the dish remembers (gloss x5 and star points for every cluster)", 15 * u, rgba(1, 0.85f, 0.6f, 0.5f + 0.4f * b), 1);
+      if (m.lPressed) {
+        finishEnding(G); g_stars.clear();
+        toast(rgba(1, 0.8f, 0.5f), "A new dish. Gloss x5, forever, and %d star points for the constellation.", STARS_PER_CLUSTER);
+        ui.tab = TAB_STAR;
+      }
     }
   }
   (void)e;
