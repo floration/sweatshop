@@ -241,10 +241,22 @@ static void doorIcon(int x, int y, bool open) {
     for (int j = 0; j < 16; j++) for (int i = 0; i < 11; i++) { char c = A[open][j][i]; dot1(x + i, y + j, c == 'K' ? IK : c == 'L' ? IC : c == 'B' ? IB : c == 'D' ? IN9 : c == 'Y' ? IY : c == 'O' ? IO : c == 'C' ? IY : (i + j) & 1 ? IY : IW); }
 }
 #include "boot.h"
+static const double BIOS_MS = 3000, BOOT_MS = 4000;   // how long the BIOS counts, and how long the DoorWays picture always stays
 static double g_boot = 0;
 static bool booting() {
-    double t = g_now - g_boot; if (t > 5200) return false; if (IN_.press || !IN_.keys.empty()) { IN_ = Inp(); g_boot = g_now - 5300; sBoot(); return false; } if (t >= 3000 && !g_bootOk) { g_boot = g_now - 2999; t = 2999; }   // a slow computer: the BIOS stays until the picture is painted
-    if (t < 3000) { fillB(0, 0, SW, SH, 0); static const char* const L[] = { "BARN BIOS v4.51, An Energy Spending Computer", "Copyright (C) 1984-97, Two Brothers", "", "PENTIUM-ISH CPU at 166 MHz", "Memory Test:  32768K OK", "", "Detecting mouse ... 1 (wired)", "Detecting modem ... yes, and it is ready", "Detecting friends ... skipped", "", "Starting DoorWays 97..." }; for (int i = 0; i < 11; i++) if (t > 150 + i * 240) { str s = L[i]; if (i == 4 && t < 1700) s = "Memory Test:  " + num((int)((t - 1110) * 40)) + "K"; text(face(TF_UI, 24), 40, 40 + i * 30, s, 0xB8B8B8); } }
+    // Only time that was really on the screen counts: if the computer hangs for a moment, the boot goes on where it was
+    static double last = 0;
+    const double step = g_now - std::max(last, g_boot);
+    last = g_now;
+    if (step > 100) g_boot += step - 100;
+    double t = g_now - g_boot;
+    if (t > BIOS_MS + BOOT_MS) return false;
+    // a click or a key skips the BIOS, but never the picture
+    if (t < BIOS_MS && (IN_.press || !IN_.keys.empty())) t = BIOS_MS;
+    // a slow computer: the BIOS stays until the picture is painted
+    if (t >= BIOS_MS && !g_bootOk) t = BIOS_MS - 1;
+    g_boot = g_now - t;
+    if (t < BIOS_MS) { fillB(0, 0, SW, SH, 0); static const char* const L[] = { "BARN BIOS v4.51, An Energy Spending Computer", "Copyright (C) 1984-97, Two Brothers", "", "PENTIUM-ISH CPU at 166 MHz", "Memory Test:  32768K OK", "", "Detecting mouse ... 1 (wired)", "Detecting modem ... yes, and it is ready", "Detecting friends ... skipped", "", "Starting DoorWays 97..." }; for (int i = 0; i < 11; i++) if (t > 150 + i * 240) { str s = L[i]; if (i == 4 && t < 1700) s = "Memory Test:  " + num((int)((t - 1110) * 40)) + "K"; text(face(TF_UI, 24), 40, 40 + i * 30, s, 0xB8B8B8); } }
     else { bootShow(); static bool rang = false; if (!rang) { rang = true; sBoot(); } } return true;
 }
 static void post() {   // what a virus does to the finished picture
