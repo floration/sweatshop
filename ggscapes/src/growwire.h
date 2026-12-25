@@ -6,7 +6,7 @@
 enum { K_MAST = 12, K_LINE = 13 }; // their places among the kinds
 static const char* const BUILT[] = { "lattice, three legs", "lattice, four legs", "tube" };
 static const char* const FOOT[] = { "nothing", "cabinet", "hut", "fenced yard" };
-static const char* const POLES[] = { "wooden pole", "concrete pole", "steel tube", "two poles", "lattice pylon" };
+static const char* const POLES[] = { "wooden pole", "concrete pole", "steel tube", "two poles", "lattice pylon", "chairlift", "gondola lift" };
 
 static bool isLine(const Made& q) { return q.kind == K_LINE; }
 static bool isLaid(const Made& q) { return q.kind == K_ROAD || q.kind == K_LINE; }
@@ -268,7 +268,7 @@ enum { LN_H, LN_W, LN_KIND, LN_ARMS, LN_ARM, LN_N, LN_INS, LN_TOP, LN_CABLES, LN
 static const Knob LINE[] = {
     { "height, m", 4, 80, .1f, 0, 0 },
     { "thick at the foot, m", .1f, 16, .01f, 0, 0 },
-    { "stands on", 0, 4, 1, 0, POLES },
+    { "stands on", 0, 6, 1, 0, POLES },
     { "arms", 0, 5, 1, "arms", 0 },
     { "length of an arm, m", .2f, 16, .05f, 0, 0 },
     { "wires on each", 1, 8, 1, 0, 0 },
@@ -396,6 +396,14 @@ static void pole(const Made& q, Mold& m, bool fine, const Post& p, vec3 org, flo
     const vec3 glass = q.c[1];
     for (int i = 0; i < tmax(1, g.arms) * g.n; i++) {
         vec3 h = g.hook(p, up, i, false) - org;
+        if (g.kind > 4) { // a row of rollers under the rope
+            const float R = .13f, l = g.kind == 5 ? .8f : 1.3f;
+            const int k = fine ? 6 : 2;
+            brick(m, h - Y * (R + .10f), S * .05f, Y * .09f, F * l, wood * .8f);
+            bar(m, h - Y * (R + .10f), h - Y * (g.ins + .1f), .07f, 4, wood * .8f);
+            for (int j = 0; j < k; j++) { const vec3 c = h - Y * R + F * lerpf(-l * .9f, l * .9f, j / (k - 1.0f)); m.tube(c - S * .06f, c + S * .06f, R * .92f, R * .92f, fine ? 10 : 5, V(.16f, .16f, .18f)); }
+            continue;
+        }
         if (!g.arms) {
             bar(m, h, h - S * .15f, .03f * thin, 3, metal);
             continue;
@@ -453,6 +461,35 @@ static void strings(const Made& q, Mold& m, bool fine, const Post& A, const Post
         for (int k = k0; k < k1; k++) {
             float u0 = tmax(t0, k / (float)n), u1 = tmin(t1, (k + 1) / (float)n);
             if (u1 > u0) bar(m, at(u0), at(u1), r, 3, q.c[2]);
+        }
+        if (g.kind > 4 && i < w) { // up on the one side, down on the other
+            const bool cabin = g.kind == 6;
+            const int many = tmax(1, (int)(span / (cabin ? 26 : 12)));
+            const vec3 S = V(-f.z, 0, f.x), F = f * (i & 1 ? -1.0f : 1.0f), metal = V(.52f, .55f, .58f), paint = q.c[1];
+            for (int k = 0; k < many; k++) {
+                const float t = (k + .5f) / many;
+                if (t < t0 || t >= t1) continue;
+                const vec3 h = at(t), a = h - F * .22f - Y * .5f;
+                const int nb = fine ? 6 : 3;
+                bar(m, h, a, .045f, nb, metal);
+                if (!cabin) { // a bench with a bar in front
+                    const vec3 b = h - F * .24f - Y * 2.2f, s0 = h - Y * 2.95f + F * .05f;
+                    bar(m, a, b, .045f, nb, metal);
+                    brick(m, s0, S, Y * .05f, F * .24f, paint), brick(m, s0 - F * .25f + Y * .34f, S, Y * .25f, F * .035f, paint);
+                    for (int e = -1; e <= 1; e += 2) {
+                        const vec3 c = S * (1.02f * e);
+                        bar(m, b, b + c, .035f, nb, metal), bar(m, b + c, s0 - F * .22f + c, .035f, nb, metal), bar(m, s0 - F * .22f + c, s0 + F * .24f + c, .03f, nb, metal);
+                        if (fine) bar(m, b + c - Y * .28f, b + c - Y * .30f + F * .62f, .02f, 5, metal), bar(m, s0 + S * (.5f * e) + F * .42f + Y * .36f, s0 + S * (.5f * e) + F * .50f - Y * .42f, .018f, 5, metal), bar(m, s0 + S * (.5f * e - .22f) + F * .50f - Y * .42f, s0 + S * (.5f * e + .22f) + F * .50f - Y * .42f, .02f, 5, metal);
+                    }
+                    if (fine) bar(m, b - S * 1.02f - Y * .30f + F * .62f, b + S * 1.02f - Y * .30f + F * .62f, .022f, 5, metal);
+                    continue;
+                }
+                const vec3 c = h - F * .22f - Y * 2.45f; // room for eight
+                bar(m, h, a, .08f, nb, metal * .45f), bar(m, a, c + Y * .97f, .08f, nb, metal * .45f), brick(m, h, S * .09f, Y * .12f, F * .34f, metal * .45f);
+                brick(m, c - Y * .62f, S * .92f, Y * .42f, F * .98f, paint), brick(m, c + Y * .26f, S * .86f, Y * .48f, F * .92f, V(.14f, .20f, .25f)), brick(m, c + Y * .86f, S * .96f, Y * .12f, F * 1.02f, paint * 1.05f);
+                for (int e = 0; e < 4; e++) brick(m, c + S * (e & 1 ? .87f : -.87f) + F * (e & 2 ? .93f : -.93f) + Y * .26f, S * .05f, Y * .50f, F * .05f, paint);
+                if (fine) brick(m, c - Y * 1.10f, S * .60f, Y * .06f, F * .80f, metal * .6f), brick(m, c + S * .96f - Y * .42f, S * .04f, Y * .26f, F * .34f, metal);
+            }
         }
         if (v[LN_BALLS] > .02f && i == (v[LN_TOP] > .5f ? w : 0)) {
             int nb = tmax(1, tmin(12, (int)(v[LN_BALLS] * span / 12)));

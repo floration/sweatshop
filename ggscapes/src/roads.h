@@ -337,7 +337,10 @@ static bool bulky(const Part& p) { // a building: it has to stand clear with its
 }
 static bool overRoad(const Part& p) { // made for a road to go through it
     grow::Made q;
-    if (!grow::parse(lib().m[p.mesh].name, q) || q.kind != grow::K_WONDER) return false;
+    if (!grow::parse(lib().m[p.mesh].name, q)) return false;
+    if (q.kind == grow::K_SPRAY) return (int)q.v[grow::SY_WHAT] == grow::SY_UNDER || (int)q.v[grow::SY_WHAT] == grow::SY_TRAIN;
+    if (q.kind == grow::K_PISTE) return (int)q.v[grow::PI_WHAT] == grow::PI_STATION; // the lift starts in it
+    if (q.kind != grow::K_WONDER) return false;
     const int w = (int)q.v[grow::WO_WHAT];
     return w == grow::WN_TUNNEL || w == grow::WN_TORII;
 }

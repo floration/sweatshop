@@ -1029,4 +1029,5 @@ put [grown:flower bed] 0:.8 1:9 2:.2 3:14 5:1 6:.8 7:1.1 (g)
 put [grown:four-armed street lamp] 0:.8 1:21 2:0 3:14 5:1 6:1 7:1 8:0 (lot)
 )" },
 #include "worldgreat.inc"
+#include "worldplay.inc"
 };

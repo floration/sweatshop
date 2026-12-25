@@ -925,10 +925,13 @@ static const Kind KINDS[] = {
     { "token", "style piece", "What the styles put into a land: trees of balls, cones and cubes, coins, stars, pipes, light towers and crates.", KNOBS(TOKEN), { "color", "second color", "third color, light" }, token },
     { "nook", "cave detail", "What makes the walls and the floor of a cave: ledges, buttresses, rubble, flowstone, fungi, roots, torches, boards. Scatter it with \"held by\" on the walls.", KNOBS(NOOK), { "stone, wood", "second color", "light, third color" }, nook },
     { "wonder", "wonder", "What people travel far to see: travertine, basalt, geysers, hoodoos, frozen falls. And what people dug, cut and poured: locks, storm barriers, stepwells, dry docks, temples in the rock, mazes.", KNOBS(WONDER), { "stone, paint", "second color", "third color" }, wonder },
+    { "piste", "in the snow", "What stands on a ski slope: lift stations, a lodge, snow cannons, gates, a ski jump, and who comes down it. The lifts themselves are lines: string them over the land with the Road tool or an Exact road.", KNOBS(PISTE), { "paint, coat", "second color", "third color" }, piste },
+    { "art", "sculpture", "For a park: bent steel, a mobile, painted boulders, a mirror bean, a balloon dog, a giant spider, letters to climb on.", KNOBS(ART), { "color", "second color", "third color" }, artwork },
+    { "spray", "graffiti", "Names in real letters, tags and murals, by themselves to put on any wall, or on walls, trains, houses, an underpass and a skate park. Another seed writes something else.", KNOBS(SPRAY), { "paint", "outline, second color", "wall, third color" }, sprayed },
 };
 #undef KNOBS
 static const int NKIND = sizeof KINDS / sizeof KINDS[0];
-static_assert(NKIND == K_WONDER + 1, "these kinds come last, or their numbers have to follow them");
+static_assert(NKIND == K_SPRAY + 1, "these kinds come last, or their numbers have to follow them");
 
 // ---- to start from
 struct Preset {
@@ -1183,11 +1186,12 @@ static const Preset PRESETS[] = {
 #include "growtoken.inc"
 #include "growcave.inc"
 #include "growwonder.inc"
+#include "growplay.inc"
 };
-static const char* const WAVES[25][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
+static const char* const WAVES[28][2] = { { "marble bust", "vaporwave" }, { "wedge sports car", "synthwave" }, { "barber pole", "barber beats" }, { "stalactites", "caves" }, { "brain coral", "under water" },
                                                   { "sunflowers", "flowers" }, { "rose bush", "bushes and climbers" }, { "saguaro", "cacti and succulents" }, { "fallen leaves", "on the ground, in the garden" }, { "chipped granite", "stones, crystals, mushrooms, columns" }, { "cottage", "buildings, roads, machines, in the air" },
                                                   { "moon rocket", "spacecraft" }, { "glass dome", "space bases" }, { "asteroid", "asteroids and alien life" },
-                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" }, { "ball tree", "pieces of the styles" }, { "rock ledge", "cave walls and floors" }, { "travertine pools", "wonders of nature" }, { "canal lock", "great works" } }; // where each begins, its heading
+                                                  { "refinery", "industry" }, { "cooling towers", "energy" }, { "assembly line", "manufacturing" }, { "suburban house", "homes and gardens" }, { "tetrahedron", "geometry" }, { "Tarrant County Courthouse", "Fort Worth" }, { "Earth, 1 to 100,000", "the Earth" }, { "ball tree", "pieces of the styles" }, { "rock ledge", "cave walls and floors" }, { "travertine pools", "wonders of nature" }, { "canal lock", "great works" }, { "chairlift", "on the ski slope" }, { "bent steel plates", "sculptures" }, { "graffiti piece", "graffiti" } }; // where each begins, its heading
 static const int NPRESET = sizeof PRESETS / sizeof PRESETS[0];
 static Made madeOf(const Preset& p, u32 seed = 7) {
     Made q;

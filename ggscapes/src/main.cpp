@@ -2833,7 +2833,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("flora")) floraTest(has("models"), has("scenes"), has("rules"));
     if (has("space")) spaceTest(has("models"), has("scenes"), has("rules"));
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
-    if (has("wonder")) wonderTest(has("models"), has("scenes"), has("rules"), has("lowhalf") ? 0 : has("highhalf") ? 1 : -1);
+    if (has("wonder")) wonderTest(has("models"), has("scenes"), has("rules"), has("lowhalf") ? 0 : has("highhalf") ? 1 : has("newest") ? 2 : -1);
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));

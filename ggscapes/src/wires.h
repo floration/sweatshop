@@ -175,6 +175,7 @@ static void layWires(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                         float dx = wrapped(lx - a.p.x), dz = wrapped(lz - a.p.z), reach = runs[k].q.v[LN_W] * .6f + p.ar * (house ? .72f : .16f);
                         out = out || dx * dx + dz * dz < reach * reach;
                     }
+                out = out && !overRoad(p);
                 if (out) cleared.push_back(V(lx, p.ar, lz));
             }
             if (out) continue;

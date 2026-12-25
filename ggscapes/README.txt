@@ -3,8 +3,8 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          100 worlds made of nodes, six caves, five seas, six in outer space and 52 wonders of nature
-                                and great works (see below) among them, from a blank sheet to a village,
+  Lands     start here          104 worlds made of nodes, six caves, five seas, six in outer space, 52 wonders of nature
+                                and great works and four for skiing, sculptures and graffiti (see below) among them, from a blank sheet to a village,
                                 a refinery, a valley full of power stations, a factory floor, a suburb,
                                 a garden of geometry,
                                 a sea of flowers, a garden with lily ponds, a wood that blooms at night,
@@ -21,12 +21,12 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   917 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   973 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
             and under water, spaceships, moon bases, asteroids and alien life, industry, energy,
-            factories, homes, geometry, Fort Worth and the Earth, what the styles are made with), shapes, plants and stones, 46 things from hangtown, and the ones you make
+            factories, homes, geometry, ski slopes, sculptures, graffiti, Fort Worth and the Earth, what the styles are made with), shapes, plants and stones, 46 things from hangtown, and the ones you make
   Styles    32 looks to turn any land into, after it has grown (see below)
   Saved     what you kept
 
@@ -224,6 +224,18 @@ WONDERS OF NATURE AND GREAT WORKS (Lands, under "start here", at the end)
   light: it shines along the shore and on the waves. Any other glowing water is lava.
   A road or power line clears what stands in its way, a whole dam too: lead it well around large things. It runs through
   tunnel portals and torii, though, and under a "Layer above" with whatever stands on that.
+
+SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the last four; Objects under the same names)
+  Skiing     "ski slopes" and "the ski jump". Chairlifts and gondola lifts are laid like power lines, with the Road tool or an
+             Exact road node, and climb any slope. "lift station" fits the chairlift, "gondola station" the gondola lift: put the
+             first pole 8.5 m (gondolas 10.6 m) in front of its middle. Also a lodge, snow cannons, slalom gates, skiers, a
+             snowboarder, a ski jumper, jumps and rails, a piste map, nets, an igloo, a snowman
+  Sculptures "the sculpture park". Bent steel, a mobile, boulders, rings, a mirror bean, balloon dogs, a giant spider, cubes,
+             pierced stones, walking figures, an arch of chairs, big letters, needles, wind vanes; knobs for how many, how
+             twisted, how thick, a plinth and rust. The mirror bean shows a painted sky and trees, not the land around it
+  Graffiti   "the painted yard". Pieces, bubble letters, chrome, tags and five murals to put on any wall, and things that
+             are painted already: walls, an underpass, houses, a train, a skate park. Another seed writes other words in
+             other colors. The abandoned factory has got some too. The words come from a list, you cannot type your own
 
 FORT WORTH, TEXAS (Lands, under "start here")
   Five places to start: downtown, the Stockyards, the Cultural District, where the forks meet, TCU. All five are the same
@@ -504,6 +516,8 @@ SOURCE
                        the ready-made ones; src\worldworks.h their five worlds
   src\growwonder.h     wonders of nature and great works; src\growwonder.inc the ready-made ones; src\worldwonder.h their
                        worlds, written as text: a line for each node; src\growgreat.h and src\worldgreat.inc the later great works
+  src\growplay.h       skiing, sculptures and graffiti; src\growplay.inc the ready-made ones; src\worldplay.inc their four worlds;
+                       the lifts are in src\growwire.h
   src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
   src\growearth.h      the Earth; src\earth.cpp unpacks its maps and the shaders; shaders\globe.glsl draws its surface
   src\planet.h         the Earth at 1 to 1,000: its ground, which squares of it are drawn, places and towns; src\flight.h getting

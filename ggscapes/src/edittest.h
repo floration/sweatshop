@@ -755,9 +755,9 @@ static void growChecks() {
             }
         vec3 s = hi[0] - lo[0], s2 = hi[1] - lo[1];
         float off = tmax(fabsf(s2.y - s.y) / s.y, fabsf((s2.x + s2.z) - (s.x + s.z)) / (s.x + s.z));
-        const bool wonder = p.kind == grow::K_WONDER; // few stand in a land, and some are as large as a street: the limits of wondertest.h
+        const bool wonder = p.kind >= grow::K_WONDER; // few stand in a land, and some are as large as a street: the limits of wondertest.h
         const int what = (int)p.v[0], most = p.kind == grow::K_STATUE ? 26000 : wonder ? 20000 : 16000;
-        const int afar = !wonder ? 2600 : what == grow::WN_WELL || what == grow::WN_MAZE || what == grow::WN_BASALT ? 4600 : 3000;
+        const int afar = !wonder ? 2600 : p.kind != grow::K_WONDER ? 3000 : what == grow::WN_WELL || what == grow::WN_MAZE || what == grow::WN_BASALT ? 4600 : 3000;
         bool ok = sound(*a) && sound(*b) && vtxHash(*a) == vtxHash(*c) && vtxHash(*a) != vtxHash(*d) && lo[0].y > -.35f * s.y - .3f && lo[0].y < (p.kind == grow::K_TOKEN ? .15f : .1f) * s.y /* stars and little planets hover */ && (int)a->size() / 3 < most && (int)b->size() / 3 < afar && off < .35f;
         LOG("  %s %-20s %5d triangles, %4d from afar, %5.1f ms, %.1f x %.1f x %.1f m, starts at %.2f, afar %.0f%% off in size", ok ? "ok  " : "BAD ", p.name, (int)a->size() / 3, (int)b->size() / 3, ms, s.x, s.y, s.z, lo[0].y, off * 100);
         bad += !ok;

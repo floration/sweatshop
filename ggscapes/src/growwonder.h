@@ -18,6 +18,7 @@ static const Knob WONDER[] = {
     { "steam, water, lights", 0, 1, 1, 0, NOYES },
 };
 static vec3 firstHit(float yaw) { return V(sinf(yaw), 0, -cosf(yaw)); } // 0 looks at whoever stands in front
+static void sprayOver(Yard& y, vec3 o, vec3 X, vec3 out, float W, float H, float much, u32 sd); // graffiti, in growplay.h
 #include "growgreat.h"
 
 static void wonder(const Made& q, Mold& out, bool fine) {

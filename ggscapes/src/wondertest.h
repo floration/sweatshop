@@ -4,14 +4,14 @@
 
 static void wonderRules() {
     for (const grow::Preset& p : grow::PRESETS) {
-        if (p.kind != grow::K_WONDER) continue;
+        if (p.kind < grow::K_WONDER) continue;
         const grow::Made q = grow::madeOf(p);
         const double t0 = now_();
         const grow::VtxP a = grow::growNow(q, true), b = grow::growNow(q, false);
         vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
         for (const Vtx& t : *a) lo = V(tmin(lo.x, t.p[0]), tmin(lo.y, t.p[1]), tmin(lo.z, t.p[2])), hi = V(tmax(hi.x, t.p[0]), tmax(hi.y, t.p[1]), tmax(hi.z, t.p[2]));
         LOG("  %-28s %6d triangles, %4d from afar, %.0f ms, %.1f wide %.1f high %.1f deep", p.name, (int)a->size() / 3, (int)b->size() / 3, (now_() - t0) * 1000, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
-        const int w = (int)p.v[grow::WO_WHAT]; // of some there is only ever one
+        const int w = p.kind == grow::K_WONDER ? (int)p.v[grow::WO_WHAT] : -1; // of some there is only ever one
         CHECK(a->size() / 3 < 20000 && (int)b->size() / 3 < (w == grow::WN_WELL || w == grow::WN_MAZE || w == grow::WN_BASALT ? 4600 : 3000),"%s is light enough", p.name);
     }
     for (int w = 0; w < grow::WN_N; w++) {
@@ -19,6 +19,12 @@ static void wonderRules() {
         for (const grow::Preset& p : grow::PRESETS) there = there || (p.kind == grow::K_WONDER && (int)p.v[0] == w);
         CHECK(there, "one of the ready-made ones shows %s", grow::WONDERS[w]);
     }
+    for (int k = grow::K_PISTE; k <= grow::K_SPRAY; k++)
+        for (int w = 0; w <= (int)grow::KINDS[k].k[0].hi; w++) {
+            bool there = false;
+            for (const grow::Preset& p : grow::PRESETS) there = there || (p.kind == k && (int)p.v[0] == w);
+            CHECK(there, "one of the ready-made ones shows %s", grow::KINDS[k].k[0].words[w]);
+        }
     for (int i = worlds::NFIRST; i < worlds::NSTART; i++) {
         const char* name = worlds::startOf(i).name;
         const int bad0 = worlds::g_badLines;
@@ -80,6 +86,14 @@ static const Look LOOKS[] = {
     { "dolmens and menhirs", 1, 140, 21, 140, .5f, -.12f, 40 },
     { "amphitheaters", 1, 180, 30, 190, 2.9f, -.45f, 80 },
     { "the valley of tombs", 0, 180, 22, 280, .3f, -.16f, 78 },
+    { "ski slopes", 0, 390, 21, 384, -.7f, -.04f, 24 },
+    { "ski slopes", 1, 452, 66, 222, .25f, -.12f, 32 },
+    { "the ski jump", 0, 256, 90, 120, -.9f, -.02f, 120 },
+    { "the ski jump", 1, 256, 73, 170, .5f, .05f, 11 },
+    { "the sculpture park", 0, 256, 13, 200, 2.6f, -.05f, 32 },
+    { "the sculpture park", 1, 285, 9, 268, -.4f, -.14f, 62 },
+    { "the painted yard", 0, 130, 4, 112, .5f, -.28f, 30 },
+    { "the painted yard", 1, 196, 5, 322, 2.7f, -.10f, 30 },
 };
 static void wonderScenes(int half) { // nine pictures to a sheet, a row for each world: all of it, and twice from nearby
     const int W = 800, H = 450;
@@ -87,7 +101,7 @@ static void wonderScenes(int half) { // nine pictures to a sheet, a row for each
     A.r.sizeWindow(W, H);
     A.nodes = A.panels = A.grid = false;
     std::vector<u8> sheet((size_t)W * H * 27, 0);
-    int no3 = half == 1 ? 50 : 0, n = 0;
+    int no3 = half == 2 ? 90 : half == 1 ? 50 : 0, n = 0;
     auto flush = [&] {
         if (n) savePng(g_dir + "test_results\\wonder_sheet_" + std::to_string(no3++) + ".png", W * 3, H * 3, 3, 8, sheet.data(), W * 9);
         n = 0;
@@ -110,7 +124,7 @@ static void wonderScenes(int half) { // nine pictures to a sheet, a row for each
     };
     for (int i = worlds::NFIRST; i < worlds::NSTART; i++) {
         const int no = i - worlds::NFIRST;
-        if (half >= 0 && (no >= worlds::NWONDER / 2) != (half == 1)) continue;
+        if (half == 2 ? no < worlds::NWONDER - 4 : half >= 0 && (no >= worlds::NWONDER / 2) != (half == 1)) continue; // 2: the newest four
         const Scene s = deepScene(worlds::startOf(i).name);
         A.show(s);
         A.time = 30;
@@ -123,12 +137,12 @@ static void wonderScenes(int half) { // nine pictures to a sheet, a row for each
         float most = -1, big = 20;
         for (const Part& p : d.parts) { // the wonders themselves, with others round them
             grow::Made q;
-            if (!grow::parse(lib().m[p.mesh].name, q) || q.kind != grow::K_WONDER || p.p.x < 60 || p.p.z < 60 || p.p.x > 452 || p.p.z > 452) continue;
+            if (!grow::parse(lib().m[p.mesh].name, q) || q.kind < grow::K_WONDER || p.p.x < 60 || p.p.z < 60 || p.p.x > 452 || p.p.z > 452) continue;
             float score = tmin(p.bound, 60.0f) * .05f;
             u32 kinds = 0;
             for (const Part& o : d.parts) {
                 grow::Made w;
-                if (len(V(o.p.x - p.p.x, 0, o.p.z - p.p.z)) > 45 || !grow::parse(lib().m[o.mesh].name, w) || w.kind != grow::K_WONDER) continue;
+                if (len(V(o.p.x - p.p.x, 0, o.p.z - p.p.z)) > 45 || !grow::parse(lib().m[o.mesh].name, w) || w.kind < grow::K_WONDER) continue;
                 const u32 bit = 1u << ((int)w.v[0] % 32);
                 score += kinds & bit ? .15f : 2;
                 kinds |= bit;
@@ -173,6 +187,6 @@ static void wonderScenes(int half) { // nine pictures to a sheet, a row for each
 static void wonderTest(bool models, bool scenes, bool rules, int half) {
     const bool all = !models && !scenes && !rules;
     if (all || rules) wonderRules();
-    if (all || models) airSheet(-3, grow::K_WONDER, "wonder_models_");
+    if (all || models) airSheet(-3, all ? grow::K_WONDER : grow::K_PISTE, "wonder_models_"); // by itself only the newest kinds
     if (all || scenes) wonderScenes(half);
 }

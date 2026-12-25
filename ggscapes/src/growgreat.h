@@ -688,6 +688,7 @@ static void great(Yard& y, int what, int many, float W, float rough, u32 sd, boo
                     continue;
                 }
                 box(x0, x1, 0, 1.6f, .24f, col), box(x0, x1, H - 1.5f, H, .24f, col);
+                if (y.fine && S(i, s + 70) < rough * .4f) sprayOver(y, fromSide(s, (x0 + x1) * .5f, .08f, o + .241f), norm(cross(UP, out)), out, x1 - x0, 1.46f, .55f, sd + i * 7 + s * 90); // others found it since
                 if (y.fine) box(x0, x1, 1.6f, 1.8f, .34f, CONCRETE);
                 const int gx = 5, gy = 5;
                 for (int k = 1; k < gx && y.fine; k++) box(lerpf(x0, x1, k / (float)gx) - .035f, lerpf(x0, x1, k / (float)gx) + .035f, 1.8f, H - 1.5f, .05f, rust * .7f);
