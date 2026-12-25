@@ -1807,7 +1807,7 @@ static int balloonsPopCircle(float x, float y, float rad) {
         float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = b.r * g_zoom / g_scale;
         for (int k = 0; k < 26; k++) {
             float a = rndf() * BALLOON_TAU, v = (60 + rndf() * 160) * tmax(1.f, ur / 30.f);
-            u32 bit = balloonPaint(b, (int)(cosf(a) * b.r * 0.6f), (int)(sinf(a) * b.r * 0.7f), (float)g_fxTime); if (!bit) bit = b.col;   /* shreds of the paint it had there */
+            u32 bit = balloonRubber(b, (int)(cosf(a) * b.r * 0.6f), (int)(sinf(a) * b.r * 0.7f), (float)g_fxTime); if (!bit) bit = b.col;   /* shreds of the paint it had there */
             g_parts.push_back({ ux + cosf(a) * ur * 0.6f, uy + sinf(a) * ur * 0.7f, cosf(a) * v, sinf(a) * v - 50, 0.25f + rndf() * 0.35f, k % 5 == 0 ? HEX(0xFFFFFF) : bit });
         }
         g_doc.balloons.erase(g_doc.balloons.begin() + i); n++;
@@ -2202,19 +2202,55 @@ static void drawDriftCar(int phase) {
 // out with a drop on the end, loose droplets, and a few drips that run down afterwards. Everything from pressing the
 // trigger until the last drip stops is one undo step.
 struct PBall { float sx, sy, tx, ty, t, dur, R; };
-struct PDrip { float x, y, w, len, grown, speed; u8 s; };
+// goochie: "make it so the paintballs splatter on the balloons properly". Wherever a balloon is in the way the paint
+// sticks to it (its skin, see doc.h) and bobs along with it; what misses it lands on the picture behind, which stays
+// clean where the balloon covered it. Drips on a balloon follow its round belly and stop at its bottom edge.
+static const int PB_PICTURE = -1, PB_ANY = -2;   // where paint goes: the picture, whatever is in front there, or (0 and up) that balloon
+struct PDrip { float x, y, w, len, grown, speed; u8 s; int bal; };   // on a balloon x, y count from its middle
+struct PbBalloon { int i; float cx, cy, r; int mx, my; };            // the balloons a splat can reach, topmost first
+static std::vector<PbBalloon> g_pbNear;
+static void pbLookAround(float x, float y, float reach) {
+    g_pbNear.clear();
+    for (int i = (int)g_doc.balloons.size() - 1; i >= 0; i--) {
+        const Balloon& b = g_doc.balloons[i]; PbBalloon k; k.i = i; k.r = b.r; balloonCenter(b, (float)g_fxTime, k.cx, k.cy);
+        if (fabsf(k.cx - x) > b.r + reach || fabsf(k.cy - y) > b.r * 1.18f + reach) continue;
+        k.mx = (int)lroundf(k.cx); k.my = (int)lroundf(k.cy); g_pbNear.push_back(k);
+    }
+}
+static const PbBalloon* pbBalloonAt(float x, float y) {
+    for (auto& k : g_pbNear) { float u = (x - k.cx) / k.r, v = (y - k.cy) / (k.r * 1.18f); if (u * u + v * v <= 1.f) return &k; }
+    return nullptr;
+}
+static void pbPut(int where, int x, int y, int v, u8 s) {
+    if (v <= 0) return;
+    if (where >= 0) { skinPaint(where, x, y, v, s); return; }
+    if (where == PB_ANY && !g_pbNear.empty()) if (const PbBalloon* k = pbBalloonAt(x + .5f, y + .5f)) {
+        if (x >= 0 && y >= 0 && x < g_doc.w && y < g_doc.h) skinPaint(k->i, x - k->mx, y - k->my, tmin(v, 255) * selAt(x, y) / 255, s);
+        return;
+    }
+    covMax(g_act.covA, x, y, v, s);
+}
 static std::vector<PBall> g_pballs; static std::vector<PDrip> g_pdrips;
 static bool g_pbHeld = false; static float g_pbAimX = 0, g_pbAimY = 0, g_pbFireT = 0;
 static const char* PB_ACT = "Paintball";
 static bool pbMine() { return g_act.on && g_act.what == PB_ACT; }
-static void pbDisc(float x, float y, float r, IRect& dirty, u8 s) {
+static void pbDisc(float x, float y, float r, IRect& dirty, u8 s, int where) {
     if (r <= 0.05f) return;
     int x0 = (int)floorf(x - r - 1), x1 = (int)ceilf(x + r + 1), y0 = (int)floorf(y - r - 1), y1 = (int)ceilf(y + r + 1);
     for (int yy = y0; yy <= y1; yy++) for (int xx = x0; xx <= x1; xx++) {
         float d = hypotf(xx + .5f - x, yy + .5f - y), v = tclamp(r - d + 0.5f, 0.f, 1.f);
-        if (v > 0) covMax(g_act.covA, xx, yy, (int)(v * 255), s);
+        if (v > 0) pbPut(where, xx, yy, (int)(v * 255), s);
     }
-    dirty.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+    if (where < 0) dirty.add(mkRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+}
+// the piece of a drip from a to b px down its run
+static void pbDrip(const PDrip& d, float a, float b, IRect& dirty) {
+    if (d.bal >= (int)g_doc.balloons.size()) return;
+    float ry = d.bal >= 0 ? g_doc.balloons[d.bal].r * 1.18f : 1.f;
+    auto belly = [&](float y) { float v = tclamp(y / ry, -0.98f, 0.98f); return sqrtf(1.f - v * v); };
+    auto xAt = [&](float y) { return d.bal >= 0 ? d.x * belly(d.y + y) / belly(d.y) : d.x; };   // round the balloon like a line of longitude
+    for (float y = a; y <= b; y += 0.5f) pbDisc(xAt(y) + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * y / d.len), dirty, d.s, d.bal);
+    if (d.len - b < 0.3f) pbDisc(xAt(b), d.y + b, d.w * 1.3f, dirty, d.s, d.bal);   // a bulb at the end
 }
 static void pbFire(float tx, float ty, float R) {
     float k = 1.f / tmax(0.25f, g_zoom);   // where it comes from is fixed on screen, whatever the zoom
@@ -2231,7 +2267,7 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     // bottom right, and the splat used to be stretched and thrown that way (up-left) every time. Now it bursts the
     // same in every direction: a lumpy rim with no favourite side, spikes and droplets at evenly random angles.
     float R = b.R, p1 = rndf() * 6.28f, p2 = rndf() * 6.28f, p3 = rndf() * 6.28f;
-    u8 s = (u8)(rndf() * 255);
+    u8 s = (u8)(rndf() * 255); pbLookAround(b.tx, b.ty, R * 4.5f);
     auto edge = [&](float a) {   // the splat's lumpy rim
         return R * (1.f + 0.16f * sinf(3 * a + p1) + 0.1f * sinf(5 * a + p2) + 0.07f * sinf(11 * a + p3));
     };
@@ -2239,7 +2275,7 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     for (int yy = -ext; yy <= ext; yy++) for (int xx = -ext; xx <= ext; xx++) {
         float px = xx + .5f + (b.tx - floorf(b.tx)) - .5f, py = yy + .5f + (b.ty - floorf(b.ty)) - .5f;
         float d = hypotf(px, py), v = tclamp(edge(atan2f(py, px)) - d + 0.5f, 0.f, 1.f);
-        if (v > 0) covMax(g_act.covA, (int)floorf(b.tx) + xx, (int)floorf(b.ty) + yy, (int)(v * 255), s);
+        if (v > 0) pbPut(PB_ANY, (int)floorf(b.tx) + xx, (int)floorf(b.ty) + yy, (int)(v * 255), s);
     }
     dirty.add(mkRect((int)floorf(b.tx) - ext, (int)floorf(b.ty) - ext, 2 * ext + 1, 2 * ext + 1));
     int spikes = 5 + (int)(rndf() * 7);
@@ -2247,20 +2283,25 @@ static void pbSplat(const PBall& b, IRect& dirty) {
     for (int i = 0; i < spikes; i++) {   // spikes of paint all round, tapering, with a drop on the end (spread evenly, jittered)
         float a = a0 + (i + (rndf() - .5f) * 0.8f) * 6.2831853f / spikes, ca = cosf(a), sa = sinf(a);
         float r0 = edge(a) * 0.75f, len = R * (0.4f + 1.9f * rndf() * rndf()), w = R * (0.1f + 0.14f * rndf());
-        int n = (int)ceilf(len); for (int k = 0; k <= n; k++) { float t = (float)k / tmax(1, n); pbDisc(b.tx + ca * (r0 + len * t), b.ty + sa * (r0 + len * t), w * (1.f - 0.8f * t), dirty, s); }
+        int n = (int)ceilf(len); for (int k = 0; k <= n; k++) { float t = (float)k / tmax(1, n); pbDisc(b.tx + ca * (r0 + len * t), b.ty + sa * (r0 + len * t), w * (1.f - 0.8f * t), dirty, s, PB_ANY); }
         float gap = rndf() < 0.5f ? 0.f : w * (1.5f + 2.f * rndf());
-        pbDisc(b.tx + ca * (r0 + len + gap), b.ty + sa * (r0 + len + gap), w * (0.5f + 0.5f * rndf()), dirty, s);
+        pbDisc(b.tx + ca * (r0 + len + gap), b.ty + sa * (r0 + len + gap), w * (0.5f + 0.5f * rndf()), dirty, s, PB_ANY);
     }
     int drops = 4 + (int)(rndf() * 10);
     for (int i = 0; i < drops; i++) {   // loose droplets flung further out
         float a = rndf() * 6.2831853f, d = R * (1.4f + 1.8f * rndf());
-        pbDisc(b.tx + cosf(a) * d, b.ty + sinf(a) * d, R * (0.03f + 0.1f * rndf() * rndf()), dirty, s);
+        pbDisc(b.tx + cosf(a) * d, b.ty + sinf(a) * d, R * (0.03f + 0.1f * rndf() * rndf()), dirty, s, PB_ANY);
     }
     int drips = 1 + (int)(rndf() * 3);
     for (int i = 0; i < drips; i++) {   // drips from the lower part of the splat, run down over the next second or so
         float a = 1.5707963f + (rndf() - .5f) * 1.6f, r = edge(a) * 0.7f;
         PDrip d; d.x = b.tx + cosf(a) * r; d.y = b.ty + sinf(a) * r; d.w = R * (0.1f + 0.1f * rndf()); d.len = R * (0.6f + 2.6f * rndf() * rndf());
-        d.grown = 0; d.speed = 40.f + 120.f * rndf(); d.s = s; g_pdrips.push_back(d);
+        d.grown = 0; d.speed = 40.f + 120.f * rndf(); d.s = s; d.bal = PB_PICTURE;
+        if (const PbBalloon* k = pbBalloonAt(d.x, d.y)) {   // on a balloon: carried along by it, and no further than its bottom edge
+            if (selAt((int)floorf(d.x), (int)floorf(d.y)) < 128) continue;
+            d.bal = k->i; d.x -= k->mx; d.y -= k->my; d.len = tmin(d.len, k->r * 1.18f - d.w - d.y); if (d.len < 2.f) continue;
+        }
+        g_pdrips.push_back(d);
     }
 }
 static void pbFlush() {   // land everything in the air and run every drip to its end, right now
@@ -2268,7 +2309,7 @@ static void pbFlush() {   // land everything in the air and run every drip to it
     IRect dirty;
     for (auto& b : g_pballs) pbSplat(b, dirty);
     g_pballs.clear();
-    for (auto& d : g_pdrips) { for (float y = d.grown; y <= d.len; y += 0.5f) pbDisc(d.x + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * y / d.len), dirty, d.s); pbDisc(d.x, d.y + d.len, d.w * 1.3f, dirty, d.s); }
+    for (auto& d : g_pdrips) pbDrip(d, d.grown, d.len, dirty);
     g_pdrips.clear();
     dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); }
     actEnd();
@@ -2296,8 +2337,8 @@ static void pbFrame(double dt) {
     for (size_t i = 0; i < g_pdrips.size();) {
         PDrip& d = g_pdrips[i]; float before = d.grown;
         d.grown = tmin(d.len, d.grown + d.speed * (float)dt * (0.25f + 0.75f * (1.f - d.grown / d.len)));   // slows as it runs out
-        for (float y = before; y <= d.grown; y += 0.5f) { float t = y / d.len; pbDisc(d.x + sinf(y * 0.15f) * 0.4f, d.y + y, d.w * (1.f - 0.35f * t), dirty, d.s); }
-        if (d.len - d.grown < 0.3f) { pbDisc(d.x, d.y + d.grown, d.w * 1.3f, dirty, d.s); g_pdrips.erase(g_pdrips.begin() + i); continue; }   // a bulb at the end
+        pbDrip(d, before, d.grown, dirty);
+        if (d.len - d.grown < 0.3f) { g_pdrips.erase(g_pdrips.begin() + i); continue; }
         i++;
     }
     if (!dirty.empty()) { dirty = dirty.clipped(g_doc.w, g_doc.h); if (!dirty.empty()) { g_act.dirty.add(dirty); recompose(dirty); } }

@@ -88,6 +88,9 @@ scale), which bob along with it; see-through pattern gaps stay see-through. Each
 something pops it: the laser's beam, fire (torch, flames or lava), a bomb's blast or the drift car. The
 option sets their size. Placing and popping are undo steps. Balloons are kept in the .ggp and drawn into
 every saved picture; in a GIF they bob and loop seamlessly. Flip, rotate and scale carry them along.
+Paintballs don't pop them: the paint sticks to the balloon it hits and bobs along with it, dripping down round
+its belly to the bottom edge, while whatever misses the balloon lands on the picture behind (which stays clean
+where the balloon was in the way). Shooting the transparent colour wipes splats off again.
 
 Termites (the plank with tunnels, after the marker): click to let a colony loose on the active layer;
 hold the button to keep more coming out under the cursor. They scuttle through the paint leaving tracks

@@ -603,6 +603,41 @@ static void balloonTests() {
         remove("test_results/balloon_paints.gif"); saveImageFile("test_results/balloon_paints.gif", g_doc, 0.f, e3);
         g_balloonSize = 40;
     }
+    // goochie: "make it so the paintballs splatter on the balloons properly"
+    {
+        const u32 BG = HEX(0x9FD4F0), PINK = HEX(0xF0208C); docNew(480, 300, BG); afterDocChange(); g_undo.clear(); setTool(T_BALLOON); g_balloonSize = 100; g_bg = HEX(0xFFFFFF);
+        const u32 cols[3] = { HEX(0xF0C020), HEX(0x2060E0), HEX(0xF4F4F4) }; const float bxs[3] = { 80, 240, 400 };
+        for (int k = 0; k < 3; k++) { g_fg = cols[k]; if (k == 1) { g_pattern = 27; g_fxScale = 2; } toolDown(0, bxs[k], 90, false); toolUp(0, bxs[k], 90); g_pattern = 0; g_fxScale = 1; }
+        setTool(T_PAINTBALL); g_pbMode = 0; g_pbSize = 44; g_fx = 0; g_fg = PINK;
+        auto shoot = [&](float x, float y) { toolDown(0, x, y, false); toolUp(0, x, y); for (int n = 0; n < 900 && pbMine(); n++) pbFrame(1.0 / 60); };
+        std::vector<u32> clean = activeLayer().col, f0, f1, f2; flatten(g_doc, f0, 0.f);
+        float cx, cy; balloonCenter(g_doc.balloons[0], (float)g_fxTime, cx, cy); size_t u0 = g_undo.size();
+        shoot(cx, cy);
+        int inside = 0, stuck = 0; const Balloon& b = g_doc.balloons[0];
+        for (int y = 0; y < 300; y++) for (int x = 0; x < 480; x++) if (activeLayer().col[(size_t)y * 480 + x] != clean[(size_t)y * 480 + x]) { float u = (x + .5f - cx) / b.r, v = (y + .5f - cy) / (b.r * 1.18f); if (u * u + v * v < 0.98f) inside++; }
+        if (b.skin) for (u32 c : b.skin->col) if (c == PINK) stuck++;
+        check(stuck > 1000 && !inside, fmt("balloons: a paintball sticks to the balloon it hits (%d px), nothing lands on the picture behind it (%d)", stuck, inside).c_str());
+        // the paint goes where the balloon goes: the middle is pink at every moment of the bob
+        bool rides = true; for (int k = 0; k < 8; k++) { float t = k * (float)FX_LOOP / 8, x, y; balloonCenter(b, t, x, y); u32 c = balloonPx(b, t, floorf(x) + .5f, floorf(y) + .5f); if (CR(c) < 180 || CG(c) > 90) rides = false; }
+        check(rides, "balloons: the splat bobs along with it");
+        flatten(g_doc, f1, 0.f); bool one = g_undo.size() == u0 + 1 && g_undo.back().what == "Paintball"; cmdUndo(); flatten(g_doc, f2, 0.f); bool back = f2 == f0; cmdRedo(); flatten(g_doc, f2, 0.f);
+        check(one && back && f2 == f1, "balloons: a hit is one undo step, undo wipes it off and redo puts it back");
+        // more shots: another colour and a shader on top, one on the patterned balloon, one half on the rim, one that misses
+        g_fg = HEX(0x20C040); shoot(cx + 22, cy - 24); balloonCenter(g_doc.balloons[1], (float)g_fxTime, cx, cy); g_fg = HEX(0xFF5010); shoot(cx - 8, cy - 6);
+        balloonCenter(g_doc.balloons[2], (float)g_fxTime, cx, cy); g_fx = 1; g_fg = HEX(0xFF2090); shoot(cx, cy - 10); g_fx = 0; g_fg = HEX(0x7020C0); shoot(cx - 48, cy + 10);
+        int behind = 0; for (size_t i = 0; i < clean.size(); i++) if (activeLayer().col[i] == HEX(0x7020C0)) behind++;
+        int rim = 0; if (g_doc.balloons[2].skin) for (u32 c : g_doc.balloons[2].skin->col) if (c == HEX(0x7020C0)) rim++;
+        check(behind > 200 && rim > 200, fmt("balloons: a shot at the rim lands on both the balloon (%d px) and the picture (%d px)", rim, behind).c_str());
+        g_fg = HEX(0x20A0A0); shoot(160, 240);
+        flatten(g_doc, f0, 0.7f); flatten(g_doc, f1, 0.7f + (float)FX_LOOP);
+        std::vector<u8> g5; ggpEncode(g_doc, g5); Doc b5; std::string e5; bool ok = ggpDecode(g5, b5, e5); if (ok) flatten(b5, f2, 0.7f);
+        check(f0 == f1 && ok && f2 == f0, "balloons: splattered ones loop and are kept in the .ggp");
+        docFlip(true); docFlip(true); flatten(g_doc, f2, 0.7f); check(f2 == f0, "balloons: flipping twice leaves the splats as they were"); cmdUndo(); cmdUndo();
+        docScale(960, 600); { const Balloon& s = g_doc.balloons[0]; size_t i; check(skinSpot(s, 0, 0, i), "balloons: the splats grow with the picture"); } cmdUndo();
+        appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); shotPng("68_balloon_splats_app.png");
+        saveImageFile("test_results/68_balloon_splats.png", g_doc, 0.f, e5); remove("test_results/balloon_splats.gif"); saveImageFile("test_results/balloon_splats.gif", g_doc, 0.f, e5);
+        g_balloonSize = 40; g_pbMode = 1; g_pbSize = 40;
+    }
     setTool(T_PENCIL); g_fg = HEX(0x000000);
 }
 // goochie: "a neon sign drawing tool, should have subtle animation"
