@@ -46,6 +46,8 @@ valley walls, kickers, moguls, bumps, fog, draw distance - the mountain rebuilds
 Drag a slider or use up/down + left/right (shift = fine), right click or backspace puts one back to its
 default (the faint tick on each slider), Q/E or click to change tab, RESET TAB / RESET ALL. Changed values
 show in gold and are saved to skiibal_tune.cfg (delete it to go back to stock).
+A run played with any of the game's own numbers moved (SKIING, WEAPONS, ENEMIES, EVENTS, MOUNTAIN, SCORING) is a TUNED RUN: the
+HUD says so and it doesn't go on the BEST list. The camera, gore, sky, music, fog and draw distance don't count.
 
 MUSIC
 The jungle follows how you're doing: the faster you go and the bigger your score and combo (and the more
@@ -113,6 +115,11 @@ The bars at the bottom show what the whole build does to you. It's kept in skiib
 RECOIL
 Every shot pushes you, on the snow as well as in the air. Fire behind you to speed up, ahead to lose a little, to the side to
 slide across the run, and an RPG at your feet to hop. The minigun is the strongest over time. SKIING tab: snow and air recoil.
+
+DAILY MOUNTAIN
+W / S on the title goes round the six mountains, and after the last comes the DAILY MOUNTAIN: today's date is the seed,
+so it's the same mountain for everyone today - the same bends, trees, kickers and rails, and the same first skiers out of
+the same trees. It has its own BEST for each difficulty, which starts again at midnight.
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
@@ -202,7 +209,7 @@ The rest of the cast:
            a run they come as a pair (BOTH OF THEM): THE YETI (giant, smashes through trees, fanned volleys, a charge, a boulder)
            and THE MOUNTAIN KING (crown and cape, volleys, a charge, a barrage). A health bar up top; they
            don't go down to one shot - rifle 7 (16 to the head), rocket up to 19, saw ~40 a second, the
-           minigun chews, fire burns. Killing one heals you fully and pays a fortune. Each one has a quarter more health
+           minigun chews, fire burns. Killing one heals you fully, pays a fortune, and drops a PERK. Each one has a quarter more health
            than the first; a pair has 70% each.
   ELITES   from 10 minutes in (an ELITES banner), some of them come armoured: steel chest plate, shoulder
            plates, a gold-crested helmet and a gold belt. The first killing blow only cracks the armour
@@ -243,6 +250,15 @@ getting through one pays.
                  Jump them, or go round the end. Skiers who don't look go INTO THE LAVA. No burns at all is NOT EVEN WARM.
 EVENTS tab, "only this event": 1 avalanche, 2 wildfire, 3 meteors, 4 whiteout, 5 earthquake, 6 eruption. How often the
 volcano goes off, how many bombs it throws, how much lava hurts and how many caves are lava caves are sliders too.
+
+BOSS PERKS (not the two you pick as gear)
+Every boss you kill drops a perk: the run stops and you pick one of three (1 2 3 or click). They last the run, most stack:
+  THICK SKIN    +25% max health (x3)        QUICK HANDS   reloads and the bolt 20% faster (x3)
+  DEEP POCKETS  +50% spare ammo, refilled (x2)   BLOODTHIRST  kills heal +5 more (x3)
+  HANG TIME     combo bar 35% longer (x3)   BIG BANG      RPG blast 30% bigger (x2)
+  IRON KNEES    landings hurt far less, land crookeder (x1)   ADRENALINE  +15% points (x3)
+  COLD BLOODED  hits hurt 20% less (x3)     DEEP BREATH   health comes back sooner and 50% faster (x2)
+What you've got shows under the score. ENEMIES tab: switch them off.
 
 DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
   HARD     the game exactly as the sliders have it, but ammo from kills (and what you start with) x0.7.
@@ -302,7 +318,8 @@ Land upright or you wipe out. Coming down while drifting sideways is fine, and t
 exactly where you were looking.
 SPEED PAYS: every point is worth more the faster you're going when you earn it - x1 at 100 km/h rising to
 x2 at 190 km/h (the slope alone won't get you there; the speed boosts from scoring do) (POINTS xN shows above the speedo). SCORING tab has the numbers.
-Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg.
+Health comes back after a few quiet seconds; kills give a little back. Best score is kept in skiibal.cfg, and a record
+counts however the run ends: wiped out, restarted, quit to the title or the window closed.
 
 BUILD NOTES
 build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds skiibal.exe and copies it
@@ -326,7 +343,7 @@ UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
 world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
-game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring
+game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring, the perks bosses drop
 rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
 mountains.h  the six mountains and where their gorges, lakes, railways, caves and the glacier's chambers go;  hazards.h / drawhaz.h  what those do, looks

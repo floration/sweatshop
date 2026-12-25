@@ -162,6 +162,7 @@ TUNE(T_BOSSGAP, "ENEMIES", "boss: at least this long after the last one (s)", 30
 TUNE(T_BOSSHP, "ENEMIES", "boss health (minigun rounds ~0.6 each)", 70, 1, 2000)
 TUNE(T_BOSSDMG, "ENEMIES", "boss snowball damage", 18, 0, 100)
 TUNE(T_BOSSRAM, "ENEMIES", "boss charge damage", 35, 0, 100)
+TUNEI(T_PERKS, "ENEMIES", "pick a perk after each boss (0/1)", 1, 0, 1)
 // ---- the rare ones, and the mountain itself turning on you
 TUNE(T_RAREGAP, "EVENTS", "rare enemies every (s, 0 never)", 55, 0, 600)
 TUNE(T_RAREHP, "EVENTS", "machines: health x", 1, 0.1f, 10)
@@ -288,6 +289,17 @@ TUNE(T_PERFPTS, "SCORING", "perfect landing points", 150, 0, 2000)
 // the air right now, 0..1: a whiteout, and smoke from a wildfire (events.h sets them, daynight.h and the shaders use them)
 static float g_storm = 0, g_smokeK = 0;
 static bool g_tuneWorldDirty = false;
+// does anything that changes the game itself differ from stock? (the camera, the gore, the sound, the sky, the fog and the draw
+// distance don't count: they change how it looks, not how hard it is.) A run played like that doesn't go on the BEST list.
+static bool tunesChanged() {
+    for (auto& t : tunes()) {
+        if (*t.v == t.def) continue;
+        if (!strcmp(t.tab, "CAMERA") || !strcmp(t.tab, "GORE+FX") || !strcmp(t.tab, "MUSIC") || !strcmp(t.tab, "SKY")) continue;
+        if (t.v == &T_FOG || t.v == &T_VIEWR || t.v == &T_LANDMARK) continue;
+        return true;
+    }
+    return false;
+}
 static void saveTunes() {
     FILE* f = fopen("skiibal_tune.cfg", "w"); if (!f) return;
     for (auto& t : tunes()) if (*t.v != t.def) fprintf(f, "%s %.6g\n", t.name, *t.v);
