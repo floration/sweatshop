@@ -109,6 +109,7 @@ sees that the file's hash differs from its own, swaps itself and restarts. There
      set SWEATSHOP_TEST_HOOK=http://127.0.0.1:8099/hook/
      launcher.exe --no-update
 
+   Only one launcher runs at a time, so close the real one first, or this just brings it to the front.
    Without SWEATSHOP_HOME it would install itself over the copy on the desktop. --no-update stops it from swapping
    itself for the one on main. The stand-in serves the last commit, and saves what would be posted in obj\hook.
 4. Commit the source and launcher_prebuilt.exe together and get them on main.
