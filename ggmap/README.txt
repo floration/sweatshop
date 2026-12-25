@@ -36,8 +36,8 @@ Models            entities show the model the game gives them. For the ones with
 
 THEMES
 ------
-"Look" at the bottom of the Settings has the colors of the interface: Stone (the first look), Plum, Midnight, Coal, Moss, Lilac and
-Ice. Click one and it is there, ggmap remembers it. To make another one, add a row to THEMES in src\theme.h and build.
+"Look" at the bottom of the Settings has the colors of the interface: Stone (the first look), Plum, Midnight, Coal, Moss, Lilac,
+Ice and Mono. Click one and it is there, ggmap remembers it. To make another one, add a row to THEMES in src\theme.h and build.
 
 
 SKIES
