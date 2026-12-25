@@ -895,6 +895,20 @@ static std::vector<OptItem> buildOptions() {
         adjust(bx, sz, 4, 126, "Eye size"); break;
     case T_BALLOON:
         adjust(bx, sz, 8, 300, "Balloon size"); break;
+    case T_NEON:
+        for (int k = 0; k < 2; k++)   // a whole glowing wave; the same wave with a dead stretch in it
+            v.push_back({ row(ax, 2, k), g_neonBad == k, [k](const IRect& r, bool on) {
+                optBg(r, on); int cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2;
+                for (int x = -14; x <= 14; x++) {
+                    int y = (int)lroundf(sinf(x * 0.42f) * 5.f); bool dead = k == 1 && x > -4 && x < 7;
+                    fillRect(cx + x - 1, cy + y - 2, 3, 5, dead ? HEX(0x606060) : HEX(0xFF30B0));
+                }
+                for (int x = -14; x <= 14; x++) {
+                    int y = (int)lroundf(sinf(x * 0.42f) * 5.f); bool dead = k == 1 && x > -4 && x < 7;
+                    fillRect(cx + x, cy + y - 1, 1, 2, dead ? HEX(0x909090) : HEX(0xFFFFFF));
+                }
+            }, [k]() { g_neonBad = k; }, NEON_MODE_NAMES[k] });
+        adjust(bx, sz, 2, 60, "Tube thickness"); break;
     case T_TERMITES:
         adjust(ax, &g_termiteCount, 1, 40, "Termites per click");
         adjust(bx, sz, 1, 40, "Tunnel width"); break;
@@ -2901,6 +2915,109 @@ static void wireMove(float cx, float cy, bool shift) {
     wireRender(cx, cy);
 }
 
+// ---------------------------------------------------------------- neon sign ----------------------------------------------------------------
+// Freehand glass tubing (the mouse's path resampled and smoothed by wireBuildPath). Every pixel keeps its distance to
+// the tube's middle: inside it's the glass, outside the light it throws on the picture. The pixels are FX_NEON, so the
+// light hums and stutters live (fx.glsl). As with the wire, the part of the path that can't change any more is kept
+// and only the end near the mouse is redone on each move. When you let go the tube gets its two dark end caps.
+struct NeonPart { std::vector<float> d, along; std::vector<u32> px; };   // distance to the tube, how far along it, the pixels touched
+static NeonPart g_nnKept, g_nnTail;
+static std::vector<u32> g_nnChanged;
+static int g_nnDone = 0, g_nnPhase = 0; static u32 g_nnCol = 0; static float g_nnX0 = 0, g_nnY0 = 0;
+static bool neonMine() { return g_act.on && g_act.what == "Neon Sign"; }
+static float neonR() { return tmax(0.8f, g_neonSize / 2.f); }
+static float neonGlowW() { return tmin(90.f, 8.f + neonR() * 3.2f); }
+static u32 neonTint(u32 c) {   // light can't be dark: the colour at full brightness; black (the default colour) is lit with neon's own red-orange
+    int m = tmax(CR(c), tmax(CG(c), CB(c))); if (m < 24 || !CA(c)) return RGBA(255, 70, 30, 255);
+    return RGBA(CR(c) * 255 / m, CG(c) * 255 / m, CB(c) * 255 / m, 255);
+}
+static void neonClear(NeonPart& P) {
+    size_t n = (size_t)g_doc.w * g_doc.h;
+    if (P.d.size() != n) { P.d.assign(n, 1e9f); P.along.assign(n, 0.f); } else for (u32 i : P.px) P.d[i] = 1e9f;
+    P.px.clear();
+}
+static void neonStamp(NeonPart& P, int a, int b, bool kept) {   // the straight bit of tube between two points of the path
+    const int W = g_doc.w, H = g_doc.h; const float reach = neonR() + neonGlowW();
+    float x0 = g_wrPX[a], y0 = g_wrPY[a], sx = g_wrPX[b] - x0, sy = g_wrPY[b] - y0, l2 = sx * sx + sy * sy;
+    IRect r = mkRect((int)floorf(tmin(x0, x0 + sx) - reach) - 1, (int)floorf(tmin(y0, y0 + sy) - reach) - 1, (int)ceilf(fabsf(sx) + 2 * reach) + 3, (int)ceilf(fabsf(sy) + 2 * reach) + 3).clipped(W, H);
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+        float px = x + .5f - x0, py = y + .5f - y0, t = l2 > 1e-6f ? tclamp((px * sx + py * sy) / l2, 0.f, 1.f) : 0.f;
+        float ex = px - sx * t, ey = py - sy * t, d2 = ex * ex + ey * ey; if (d2 >= reach * reach) continue;
+        size_t i = (size_t)y * W + x; float d = sqrtf(d2), old = P.d[i]; if (d >= old) continue;
+        if (old > 1e8f) P.px.push_back((u32)i);
+        if (kept) g_nnChanged.push_back((u32)i);
+        P.d[i] = d; P.along[i] = a + t * (b - a);
+    }
+}
+static void neonComposite(size_t i) {   // one pixel: the "before" picture with the sign over it
+    Layer& L = *g_act.L; const int W = g_doc.w; const float r = neonR(), glow = neonGlowW();
+    const u32 c0 = g_act.sc[i], f0 = g_act.sf[i]; const int id0 = (int)(f0 & 255);
+    L.col[i] = c0; L.fx[i] = f0;
+    float d = tmin(g_nnKept.d[i], g_nnTail.d[i]); if (d >= r + glow) return;
+    int x = (int)(i % W), y = (int)(i / W); if (selAt(x, y) < 128) return;
+    if (d <= r) { L.col[i] = g_nnCol; L.fx[i] = neonPack(g_nnCol, tmin(15, (int)lroundf(d / r * 15.f)), g_nnPhase, g_neonBad != 0); return; }
+    static const int B4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };   /* dithered, so the falloff has no rings */
+    int q = 64 - (int)floorf(48.f * (1.f - (d - r) / glow) + (B4[(y & 3) * 4 + (x & 3)] + .5f) / 16.f);
+    if (q > 63) return;
+    q = tmax(16, q); u32 f = neonPack(g_nnCol, q, g_nnPhase, g_neonBad != 0);
+    if (id0 == FX_NEON) {   // another tube's: its glass stays in front; where two glows meet the stronger one lives, the other is baked in
+        int q0 = neonQ(f0); if (q0 <= 15) return;
+        if (q0 <= q) { L.col[i] = neonBake(c0, f); return; }
+        L.col[i] = neonBake(c0, f0);
+    } else if (id0 && id0 != FX_OVER) { L.col[i] = neonBake(c0, f); return; }   // animated paint keeps moving, lit up
+    L.fx[i] = f;
+}
+static void neonTouch(const std::vector<u32>& V, IRect& box) {
+    const int W = g_doc.w;
+    for (u32 i : V) { neonComposite(i); box.add((int)(i % W), (int)(i / W)); }
+}
+static void neonRender(float ex, float ey) {
+    wireBuildPath(ex, ey);
+    const int n = (int)g_wrPX.size(), step = 1 + (int)((neonR() + neonGlowW()) / 24.f);
+    std::vector<u32> old = g_nnTail.px; neonClear(g_nnTail); g_nnChanged.clear();
+    while (g_nnDone + step <= (int)g_wrStableU) { neonStamp(g_nnKept, g_nnDone, g_nnDone + step, true); g_nnDone += step; }
+    int k = g_nnDone; do { int e = tmin(n - 1, k + step); neonStamp(g_nnTail, k, e, false); k = e; } while (k < n - 1);
+    IRect box; neonTouch(old, box); neonTouch(g_nnChanged, box); neonTouch(g_nnTail.px, box);
+    if (!box.empty()) { g_act.dirty.add(box); layerTouch(*g_act.L, box); }
+}
+static void neonReset() {   // forget the stroke so far (its pixels go back to "before")
+    std::vector<u32> a = g_nnKept.px, b = g_nnTail.px; neonClear(g_nnKept); neonClear(g_nnTail); g_nnDone = 0;
+    IRect box; neonTouch(a, box); neonTouch(b, box); if (!box.empty()) layerTouch(*g_act.L, box);
+}
+static void neonFinish() {   // the end caps: dark rubber boots with a metal collar (a loop that closes on itself has none)
+    if (!neonMine()) return;
+    Layer& L = *g_act.L; const int W = g_doc.w, n = (int)g_wrPX.size(); const float r = neonR(), len = (float)(n - 1), cap = r * 1.4f + 2.f, w = r + 0.6f;
+    float gx = g_wrPX[n - 1] - g_wrPX[0], gy = g_wrPY[n - 1] - g_wrPY[0];
+    if (len > cap * 4.f && gx * gx + gy * gy > (2 * r + 3) * (2 * r + 3)) {
+        IRect box;
+        for (auto* P : { &g_nnKept, &g_nnTail }) for (u32 i : P->px) {
+            float dk = g_nnKept.d[i], dt = g_nnTail.d[i], d = tmin(dk, dt); if (d > w) continue;
+            float al = dk <= dt ? g_nnKept.along[i] : g_nnTail.along[i], e = tmin(al, len - al); if (e > cap) continue;
+            int x = (int)(i % W), y = (int)(i / W); if (selAt(x, y) < 128) continue;
+            float k = d / w; L.fx[i] = 0; box.add(x, y);
+            L.col[i] = e > cap - tmax(1.f, r * 0.35f) ? mixCol(HEX(0xE8E8F0), HEX(0x70707C), k) : mixCol(HEX(0x4C4C56), HEX(0x141418), k);
+        }
+        if (!box.empty()) { g_act.dirty.add(box); layerTouch(L, box); }
+    }
+    neonClear(g_nnKept); neonClear(g_nnTail);
+}
+static void neonDown(int btn, float cx, float cy) {
+    selCommit(); actBegin("Neon Sign"); g_nnX0 = cx; g_nnY0 = cy; g_wrRaw = { cx, cy };
+    neonClear(g_nnKept); neonClear(g_nnTail); g_nnDone = 0;
+    g_nnCol = neonTint(btn == 1 ? g_bg : g_fg); g_nnPhase = (g_nnPhase + 1) & 3;   /* each tube flickers at its own moment */
+    neonRender(cx, cy);
+}
+static void neonMove(float cx, float cy, bool shift) {
+    if (!neonMine()) return;
+    if (shift) {   // a straight tube from where you started, snapped to 15 degree steps
+        float dx = cx - g_nnX0, dy = cy - g_nnY0, a = roundf(atan2f(dy, dx) / 0.2617994f) * 0.2617994f, l = sqrtf(dx * dx + dy * dy);
+        neonReset(); g_wrRaw = { g_nnX0, g_nnY0 }; neonRender(g_nnX0 + cosf(a) * l, g_nnY0 + sinf(a) * l); return;
+    }
+    size_t n = g_wrRaw.size(); float ddx = cx - g_wrRaw[n - 2], ddy = cy - g_wrRaw[n - 1];
+    if (ddx * ddx + ddy * ddy >= 9.f) { g_wrRaw.push_back(cx); g_wrRaw.push_back(cy); }
+    neonRender(cx, cy);
+}
+
 // ---------------------------------------------------------------- red arrow ----------------------------------------------------------------
 // Drag from one point to another: a fat red arrow, black outlined like the toolbox's, its tip on the second point.
 // With the magnifier option the second point is the middle of a red ring, the arrow's tip touching it from outside,
@@ -3626,6 +3743,7 @@ static bool ballDrop(int btn, float cx, float cy) {
         u32 under = 0;
         if (id == FX_RAYS) L.col[i] = raysBake(L.col[i], f);   // the light stays (still) under the ball
         if (id == FX_EYE) L.col[i] = eyePx(L.col[i], f, 0.f);  // so does a googly eye (its pupil stops)
+        if (id == FX_NEON) L.col[i] = neonBake(L.col[i], f);   // and a neon sign (lit, not flickering)
         if (id == FX_BALL) under = f & 0xFFFE0000u;
         else if (isGrassFx(f)) under = (u32)BALL_U_GRASS << 17 | (u32)(grassH(f) / 2 & 63) << 24;
         else if (id >= 1 && id <= FX_COUNT) under = (u32)id << 17 | (f >> 8 & 255) << 24;   /* keeps its stroke distance */
@@ -3894,6 +4012,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
     if (g_tool == T_WIRE) { wireDown(cx, cy); return; }
+    if (g_tool == T_NEON) { neonDown(btn, cx, cy); return; }
     if (g_tool == T_LIGHTNING) { boltDown(btn, cx, cy); return; }
     if (g_tool == T_ARROW) { arrowDown(cx, cy); return; }
     if (g_tool == T_DRAIN) {
@@ -4008,6 +4127,7 @@ static void toolMove(float cx, float cy) {
     if (g_tool == T_TERMITES) { g_termX = cx; g_termY = cy; return; }
     if (g_tool == T_LASER) { laserMove(cx, cy, shift); return; }
     if (g_tool == T_WIRE) { wireMove(cx, cy, shift); return; }
+    if (g_tool == T_NEON) { neonMove(cx, cy, shift); return; }
     if (g_tool == T_LIGHTNING) { boltMove(cx, cy); return; }
     if (g_tool == T_ARROW) { arrowMove(cx, cy, shift); return; }
     if (g_tool == T_GRASS) { grassAlong(g_grassLX, g_grassLY, cx, cy); g_grassLX = cx; g_grassLY = cy; return; }
@@ -4055,6 +4175,7 @@ static void toolUp(int btn, float cx, float cy) {
     if (g_tool == T_LIGHTNING) { boltUp(cx, cy); return; }
     if (g_tool == T_ARROW) { if (arrowMine()) { arrowMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
     if (g_tool == T_WIRE) { if (wireMine()) { wireMove(cx, cy, (platMods() & MOD_SHIFT) != 0); wireFinish(); actEnd(); } return; }
+    if (g_tool == T_NEON) { if (neonMine()) { neonMove(cx, cy, (platMods() & MOD_SHIFT) != 0); neonFinish(); actEnd(); } return; }
     if (g_tool == T_TERMITES) { g_termHeld = false; return; }   // no more come out; the ones loose keep eating
     if (g_tool == T_FIRE) {   // the torch and the flames end here; poured lava keeps flowing until it runs out
         if (fireMine("Lava")) { g_lavaHeld = false; return; }

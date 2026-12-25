@@ -73,7 +73,15 @@ the wire thickness (right, also the mouse wheel); hold Shift for a straight line
 snapped to 15 degree steps. While you draw, the finished part of the wire is committed in steps and only
 the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
 
-Balloons (the red balloon, last in the toolbox): click to put one there in the foreground colour, right-click
+Neon Sign (the pink heart, last in the toolbox): draw with a glowing glass tube in the foreground colour
+(right-click: the background colour). The middle is white-hot, the glow lights up whatever is round it, and
+the ends get dark caps unless the tube closes into a loop. Colours are always lit at full brightness, so a
+dark colour gives its bright version and black gives neon's own red-orange. Shift draws a straight tube
+snapped to 15 degrees. The light hums gently and stutters for an instant now and then, each tube at its own
+moment; the second option makes a faulty tube that also cuts out in bursts. It keeps animating in the
+picture, is kept in the .ggp and loops seamlessly in a GIF. The other option is the tube's thickness.
+
+Balloons (the red balloon): click to put one there in the foreground colour, right-click
 for the background colour. Each bobs up and down on its own beat, floating over every layer, and stays until
 something pops it: the laser's beam, fire (torch, flames or lava), a bomb's blast or the drift car. The
 option sets their size. Placing and popping are undo steps. Balloons are kept in the .ggp and drawn into

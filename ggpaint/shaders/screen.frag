@@ -95,7 +95,7 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         }
     }
     bool src = id == FX_GRASS || id == FX_GRASSFX || id == FX_GRASSFX2 || under == BALL_U_GRASS;
-    bool blocked = id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
+    bool blocked = id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || id == FX_NEON || (fa >= 128.0 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));   /* painted after the grass */
     if (grass && !blocked) {
         float bestH = -1.0; vec4 bc = vec4(0.0);
         for (int dx = -GRASS_REACH; dx <= GRASS_REACH; dx++) {
@@ -160,6 +160,15 @@ vec4 layerPx(int i, ivec2 ip, float t, bool grass) {
         bc = mix(bc, vec3(1.0), clamp((a - 0.6) * 2.5, 0.0, 1.0));
         if (c.a <= 0.0) return vec4(bc, a);
         return vec4(mix(c.rgb, bc, a), c.a + (1.0 - c.a) * a);
+    }
+    if (id == FX_NEON) {   // a neon sign: the glass tube, or its light over what's round it
+        float q = mod(fv, 64.0);
+        vec3 tint = vec3(mod(floor(fv / 64.0), 32.0), floor(fv / 2048.0), mod(fa, 32.0)) / 31.0;
+        float v = neonLight(mod(floor(fa / 32.0), 4.0), floor(fa / 128.0), float(ip.x), float(ip.y), t);
+        if (q < 15.5) return vec4(neonTube(tint, q, v), c.a);
+        float a = neonGlow(q, v);
+        if (c.a <= 0.0) return vec4(tint, a);
+        return vec4(raysOver(c.rgb, tint, a), c.a + (1.0 - c.a) * a);
     }
     if (id == FX_WIRE) return vec4(wireColor(c.rgb, fv, fa * 8.0, t), c.a);   /* heartbeat wire: the beat sweeping along the chrome */
     if (id == FX_EYE) {   // a googly eye: its rim's soft edge over what's under it

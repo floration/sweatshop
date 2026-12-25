@@ -68,7 +68,7 @@ static inline bool isGrassSrc(u32 f) { return isGrassFx(f) || ((f & 255) == FX_B
 // paint put down after the grass next to it: no blade sways over it
 static inline bool grassBlocked(u32 f) {
     int id = (int)(f & 255);
-    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
+    return id == FX_OVER || id == FX_EYE || id == FX_WIRE || id == FX_BOLT || id == FX_NEON || (f >> 31 && ((id >= 1 && id <= FX_COUNT) || id == FX_LASER || id == FX_MOLTEN));
 }
 static bool layerHasGrass(const Layer& L) { for (u32 f : L.fx) if (isGrassSrc(f)) return true; return false; }
 static inline int grassH(u32 f) { return (f & 255) == FX_GRASSFX ? (int)((f >> 25) & 63) * 2 : (int)((f >> 24) & 63) * 2; }
@@ -146,6 +146,23 @@ static u32 boltPx(u32 c, u32 f, float t) {
     if (CA(c) == 0) return RGBA(q(br), q(bg), q(bb), q(a));
     return RGBA(q(CR(c) / 255.f + (br - CR(c) / 255.f) * a), q(CG(c) / 255.f + (bg - CG(c) / 255.f) * a), q(CB(c) / 255.f + (bb - CB(c) / 255.f) * a), CA(c) + (int)((255 - CA(c)) * a));
 }
+// neon signs (see shaders/fx.glsl)
+static inline u32 neonPack(u32 tint, int q, int phase, bool bad) {
+    return FX_NEON | (u32)tclamp(q, 0, 63) << 8 | (u32)((CR(tint) * 31 + 127) / 255) << 14 | (u32)((CG(tint) * 31 + 127) / 255) << 19 | (u32)((CB(tint) * 31 + 127) / 255) << 24
+         | (u32)(phase & 3) << 29 | (bad ? 1u << 31 : 0u);
+}
+static inline int neonQ(u32 f) { return (int)(f >> 8 & 63); }
+static u32 neonLit(u32 c, u32 f, float v) {   // the pixel with the sign at brightness v
+    fxs::vec3 tint((f >> 14 & 31) / 31.f, (f >> 19 & 31) / 31.f, (f >> 24 & 31) / 31.f); float q = (float)neonQ(f);
+    auto b = [](float k) { return (int)lroundf(tclamp(k, 0.f, 1.f) * 255); };
+    if (q < 15.5f) { fxs::vec3 o = fxs::neonTube(tint, q, v); return RGBA(b(o.x), b(o.y), b(o.z), CA(c)); }
+    float a = fxs::neonGlow(q, v);
+    if (CA(c) == 0) return RGBA(b(tint.x), b(tint.y), b(tint.z), b(a));
+    fxs::vec3 o = fxs::raysOver(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), tint, a);
+    return RGBA(b(o.x), b(o.y), b(o.z), CA(c) + (int)((255 - CA(c)) * a));
+}
+static u32 neonPx(u32 c, u32 f, int x, int y, float t) { return neonLit(c, f, fxs::neonLight((float)(f >> 29 & 3), (float)(f >> 31), (float)x, (float)y, t)); }
+static u32 neonBake(u32 c, u32 f) { return neonLit(c, f, 0.93f); }   // its light, still (where something else keeps the pixel's fx)
 // flames (see shaders/fx.glsl): under colour RGB444, height above the base / 2, full height / 4, empty flag
 static inline int flameH(u32 f) { return (int)((f >> 20) & 63) * 2; }
 static inline int flameFull(u32 f) { return (int)((f >> 26) & 31) * 4; }
@@ -242,6 +259,7 @@ static u32 layerPxAt(const Doc& d, const Layer& L, int x, int y, float t) {
     if ((f & 255) == FX_RAYS) return raysPx(c, f, x, y, t);
     if ((f & 255) == FX_EYE) return eyePx(c, f, t);
     if ((f & 255) == FX_BOLT) return boltPx(c, f, t);
+    if ((f & 255) == FX_NEON) return neonPx(c, f, x, y, t);
     if ((f & 255) == FX_WIRE) return rgb(fxs::wireColor(fxs::vec3(CR(c) / 255.f, CG(c) / 255.f, CB(c) / 255.f), (float)(f >> 8 & 0xFFFF), (float)(f >> 24) * 8.f, t), CA(c));
     if (!CA(c) || !(f & 255)) return c;
     return fxEval(c, f, x, y, t);
@@ -259,7 +277,7 @@ static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
 static const float BALLOON_TAU = 6.2831853f;
 // where its middle is at time t: one bob per shader loop (so a GIF loops), each balloon at its own phase
 static void balloonCenter(const Balloon& b, float t, float& cx, float& cy) {
-    float w = BALLOON_TAU * t / (float)FX_LOOP;
+    float w = BALLOON_TAU * fmodf(t, (float)FX_LOOP) / (float)FX_LOOP;   /* wrapped first, so a loop later is exactly the same */
     cx = b.x + sinf(w + b.phase * 1.7f + 1.3f) * b.r * 0.07f;
     cy = b.y + sinf(w + b.phase) * b.r * 0.22f;
 }
