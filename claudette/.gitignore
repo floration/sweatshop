@@ -3,5 +3,6 @@ obj/
 test_results/
 claudette.cfg
 claudette.sav
+claudette.ghosts
 claudette.log
 claudette_*.png

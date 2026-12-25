@@ -6,7 +6,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_PUTT, S_WALL, S_BUMP, S_CUP, S_SPLASH, S_SAND, S_LAND, S_BOOST, S_TELE, S_OOB, S_UI, S_UI2, S_CHEER, S_JINGLE, S_MEOW, S_CLANK, S_SAD, S_TICK,
+enum Snd { S_PUTT, S_WALL, S_BUMP, S_CUP, S_SPLASH, S_SAND, S_LAND, S_BOOST, S_TELE, S_OOB, S_UI, S_UI2, S_CHEER, S_JINGLE, S_MEOW, S_CLANK, S_SAD, S_TICK, S_CLACK, S_SWAT,
            I_PLUCK, I_BASS, I_BELL, I_ARP, I_KICK, I_SNARE, I_HAT, I_SHAKER, S_COUNT };
 
 struct Audio {
@@ -36,6 +36,8 @@ struct Audio {
         make(S_UI, 0.06f, [&](float t) { return sinf(2 * PI * 880 * t) * expf(-t * 50); });
         make(S_UI2, 0.16f, [&](float t) { float f = t < 0.06f ? 660.0f : 990.0f; return (sinf(2 * PI * f * t) + 0.3f * sinf(4 * PI * f * t)) * expf(-fmodf(t, 0.06f) * 25); });
         make(S_TICK, 0.03f, [&](float t) { return sinf(2 * PI * 1800 * t) * expf(-t * 160); });
+        make(S_CLACK, 0.12f, [&](float t) { return (sinf(2 * PI * 2650 * t) + 0.6f * sinf(2 * PI * 4100 * t) * expf(-t * 40)) * expf(-t * 85) + n() * expf(-t * 600) * 0.5f; });   // ball on ball
+        a = b = 0; make(S_SWAT, 0.22f, [&](float t) { float x = n(); a += (x - a) * (0.35f - t); b += (a - b) * 0.2f; return (a - b) * 2.2f * sinf(PI * tmin(1.0f, t / 0.22f)) + sinf(2 * PI * 140 * t) * expf(-t * 40) * 0.5f; });   // a furry whump
         {   // a crowd: a dozen formant-filtered voices swelling, and claps
             float vf[12], vp[12], lp[12], bp1[12], bp2[12]; for (int k = 0; k < 12; k++) { vf[k] = 140 + 160 * rnd01(r); vp[k] = 0; lp[k] = bp1[k] = bp2[k] = 0; } a = 0;
             make(S_CHEER, 2.6f, [&](float t) { float s = 0; for (int k = 0; k < 12; k++) { vp[k] += (vf[k] * (1 + 0.15f * sinf(t * (3 + k) + k))) / RATE; float saw = (vp[k] - floorf(vp[k])) * 2 - 1; float x = saw * 0.5f + n() * 0.8f; float f = 0.06f + 0.05f * sinf(t * (2 + k * 0.3f) + k); bp1[k] += (x - bp1[k]) * f; bp2[k] += (bp1[k] - bp2[k]) * f; s += (bp1[k] - bp2[k]) * (0.6f + 0.4f * sinf(t * (1.3f + k * 0.2f) + k * 2)); }

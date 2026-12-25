@@ -1,4 +1,4 @@
-// render.h - raw Vulkan 1.3 (after murk / mindfuck-sp). vulkan-1.dll is opened at runtime, so nothing is linked and no SDK is needed.
+// render.h - raw Vulkan 1.3, or 1.2 with the dynamic rendering and synchronization2 extensions (after murk / mindfuck-sp). vulkan-1.dll is opened at runtime, so nothing is linked and no SDK is needed.
 // Per frame: a sun shadow map, the scene into a small HDR target (view depth kept in alpha), then the post pass
 // (ink outlines, grade, dither) with the HUD on top, blown up to the window by a whole number with nearest filtering.
 #pragma once
@@ -10,6 +10,11 @@
 #include "vulkan/vulkan_win32.h"
 #include "base.h"
 #include "shaders_spv.h"
+
+// Paths are kept as UTF-8 and handed to Windows as UTF-16, so the game works from a folder with any name in it.
+static std::wstring widen(const char* s) { int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, 0, 0); std::wstring w(n > 1 ? n - 1 : 0, L'\0'); if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s, -1, &w[0], n); return w; }
+static std::string narrow(const wchar_t* w) { int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, 0, 0, 0, 0); std::string s(n > 1 ? n - 1 : 0, '\0'); if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], n, 0, 0); return s; }
+static FILE* ufopen(const char* path, const char* mode) { return _wfopen(widen(path).c_str(), widen(mode).c_str()); }
 
 struct Vtx { float x, y, z; i8 nx, ny, nz, pad; u8 r, g, b, m; };
 struct UiV { float x, y; float r, g, b, a; };
@@ -27,15 +32,17 @@ struct FrameDesc {
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
 #define VK_INST(X) X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
  X(vkCreateDevice) X(vkGetDeviceProcAddr) X(vkCreateWin32SurfaceKHR) X(vkDestroySurfaceKHR) X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
- X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)
-#define VK_DEV(X) X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) X(vkQueueSubmit2) \
+ X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkEnumerateDeviceExtensionProperties)
+#define VK_DEV(X) X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) \
  X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) X(vkResetCommandPool) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCreateFence) X(vkDestroyFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) \
  X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
  X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) \
- X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer)
+ X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer)
+// core in 1.3, the same functions with a KHR on the end in 1.2
+#define VK_DEV13(X) X(vkQueueSubmit2) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2)
 #define X(n) static PFN_##n n;
-VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
+VK_GLOBAL(X) VK_INST(X) VK_DEV(X) VK_DEV13(X)
 #undef X
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
@@ -52,7 +59,7 @@ struct Renderer {
     Buf ubo[FIF], dyn[FIF], world, readback; u32 worldCount;
     Img color, depth, final_, shadow; int W, H, scale, targetLines;
     VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost; VkPipelineLayout plScene, plPost, plUi; VkSampler samp, sampShadow;
-    VkPipeline pWorld, pSky, pPost, pUi, pShadow; char shotPath[512]; int shotK;
+    VkPipeline pWorld, pSky, pPost, pUi, pShadow; char shotPath[1100]; int shotK; bool force12 = false;
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 8 * 1024 * 1024;
 
@@ -106,8 +113,8 @@ struct Renderer {
 #define X(n) n = (PFN_##n)vkGetInstanceProcAddr_(0, #n);
         VK_GLOBAL(X)
 #undef X
-        u32 ver = VK_API_VERSION_1_0; if (vkEnumerateInstanceVersion) vkEnumerateInstanceVersion(&ver); if (ver < VK_API_VERSION_1_3) fatal("Vulkan 1.3 is needed, the installed runtime is %u.%u.\nUpdate the graphics driver.", VK_API_VERSION_MAJOR(ver), VK_API_VERSION_MINOR(ver));
-        VkApplicationInfo ai = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; ai.pApplicationName = "CLAUDETTE"; ai.apiVersion = VK_API_VERSION_1_3;
+        u32 ver = VK_API_VERSION_1_0; if (vkEnumerateInstanceVersion) vkEnumerateInstanceVersion(&ver); if (ver < VK_API_VERSION_1_2) fatal("Vulkan 1.2 or newer is needed, the installed runtime is %u.%u.\nUpdate the graphics driver.", VK_API_VERSION_MAJOR(ver), VK_API_VERSION_MINOR(ver));
+        VkApplicationInfo ai = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; ai.pApplicationName = "CLAUDETTE"; ai.apiVersion = ver >= VK_API_VERSION_1_3 && !force12 ? VK_API_VERSION_1_3 : VK_API_VERSION_1_2;   // --vulkan12 tries the 1.2 path on a 1.3 driver
         const char* ext[2] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME };
         VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ici.pApplicationInfo = &ai; ici.enabledExtensionCount = 2; ici.ppEnabledExtensionNames = ext;
         VKC(vkCreateInstance(&ici, 0, &inst));
@@ -115,21 +122,33 @@ struct Renderer {
         VK_INST(X)
 #undef X
         VkWin32SurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR }; si.hinstance = hi; si.hwnd = w; VKC(vkCreateWin32SurfaceKHR(inst, &si, 0, &surf));
-        u32 n = 0; vkEnumeratePhysicalDevices(inst, &n, 0); std::vector<VkPhysicalDevice> pds(n + 1); vkEnumeratePhysicalDevices(inst, &n, pds.data()); int best = -1; pd = 0;
+        u32 n = 0; vkEnumeratePhysicalDevices(inst, &n, 0); std::vector<VkPhysicalDevice> pds(n + 1); vkEnumeratePhysicalDevices(inst, &n, pds.data()); int best = -1; pd = 0; bool core13 = false;
         for (u32 i = 0; i < n; i++) {
-            VkPhysicalDeviceProperties p; vkGetPhysicalDeviceProperties(pds[i], &p); if (p.apiVersion < VK_API_VERSION_1_3) continue;
-            VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; f2.pNext = &f13; vkGetPhysicalDeviceFeatures2(pds[i], &f2); if (!f13.dynamicRendering || !f13.synchronization2) continue;
+            VkPhysicalDeviceProperties p; vkGetPhysicalDeviceProperties(pds[i], &p); u32 eff = tmin(p.apiVersion, ai.apiVersion); if (eff < VK_API_VERSION_1_2) continue;
+            bool is13 = false;
+            if (eff >= VK_API_VERSION_1_3) { VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; f2.pNext = &f13; vkGetPhysicalDeviceFeatures2(pds[i], &f2); is13 = f13.dynamicRendering && f13.synchronization2; }
+            if (!is13) {   // Vulkan 1.2: the two extensions this renderer leans on
+                u32 ne = 0; vkEnumerateDeviceExtensionProperties(pds[i], 0, &ne, 0); std::vector<VkExtensionProperties> ex(ne + 1); vkEnumerateDeviceExtensionProperties(pds[i], 0, &ne, ex.data()); bool dr = false, s2 = false;
+                for (u32 e = 0; e < ne; e++) { if (!strcmp(ex[e].extensionName, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME)) dr = true; if (!strcmp(ex[e].extensionName, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME)) s2 = true; }
+                if (!dr || !s2) continue;
+                VkPhysicalDeviceDynamicRenderingFeaturesKHR fd = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR }; VkPhysicalDeviceSynchronization2FeaturesKHR fs = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR }; fd.pNext = &fs;
+                VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; f2.pNext = &fd; vkGetPhysicalDeviceFeatures2(pds[i], &f2); if (!fd.dynamicRendering || !fs.synchronization2) continue; }
             u32 k = 0; vkGetPhysicalDeviceQueueFamilyProperties(pds[i], &k, 0); std::vector<VkQueueFamilyProperties> fp(k + 1); vkGetPhysicalDeviceQueueFamilyProperties(pds[i], &k, fp.data());
             for (u32 j = 0; j < k; j++) { VkBool32 ok = 0; vkGetPhysicalDeviceSurfaceSupportKHR(pds[i], j, surf, &ok); if (!ok || !(fp[j].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
-                int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1; if (score > best) { best = score; pd = pds[i]; qf = j; props = p; } break; }
+                int score = (p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1) * 2 + (is13 ? 1 : 0); if (score > best) { best = score; pd = pds[i]; qf = j; props = p; core13 = is13; } break; }
         }
-        if (!pd) fatal("No graphics card with Vulkan 1.3 found.\nUpdate the graphics driver.");
-        LOG("gpu: %s", props.deviceName); vkGetPhysicalDeviceMemoryProperties(pd, &mp);
+        if (!pd) fatal("No graphics card with Vulkan 1.3 (or 1.2 with dynamic rendering) found.\nUpdate the graphics driver.");
+        LOG("gpu: %s, %s", props.deviceName, core13 ? "Vulkan 1.3" : "Vulkan 1.2 + KHR_dynamic_rendering + KHR_synchronization2"); vkGetPhysicalDeviceMemoryProperties(pd, &mp);
         float pr = 1; VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = qf; qi.queueCount = 1; qi.pQueuePriorities = &pr;
-        VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; f13.dynamicRendering = f13.synchronization2 = VK_TRUE; const char* dx = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-        VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.pNext = &f13; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = &dx; VKC(vkCreateDevice(pd, &di, 0, &dev));
+        VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
+        VkPhysicalDeviceDynamicRenderingFeaturesKHR fd = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR }; VkPhysicalDeviceSynchronization2FeaturesKHR fs = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR }; fd.dynamicRendering = fs.synchronization2 = VK_TRUE; fd.pNext = &fs;
+        const char* dx[3] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME };
+        VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.pNext = core13 ? (void*)&f13 : (void*)&fd; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = core13 ? 1 : 3; di.ppEnabledExtensionNames = dx; VKC(vkCreateDevice(pd, &di, 0, &dev));
 #define X(n) n = (PFN_##n)vkGetDeviceProcAddr(dev, #n); if (!n) fatal("Missing Vulkan function " #n);
         VK_DEV(X)
+#undef X
+#define X(n) n = (PFN_##n)vkGetDeviceProcAddr(dev, core13 ? #n : #n "KHR"); if (!n) fatal("Missing Vulkan function " #n);
+        VK_DEV13(X)
 #undef X
         vkGetDeviceQueue(dev, qf, 0, &q);
         for (int i = 0; i < FIF; i++) {
@@ -278,7 +297,7 @@ struct Renderer {
         std::vector<u8> z; z.push_back(0x78); z.push_back(1); size_t at = 0; u32 a = 1, b = 0; for (u8 x : raw) { a = (a + x) % 65521; b = (b + a) % 65521; }
         while (at < raw.size()) { size_t n = tmin((size_t)65535, raw.size() - at); z.push_back(at + n == raw.size() ? 1 : 0); z.push_back((u8)n); z.push_back((u8)(n >> 8)); z.push_back((u8)~n); z.push_back((u8)(~n >> 8)); z.insert(z.end(), raw.begin() + at, raw.begin() + at + n); at += n; }
         u32 ad = b << 16 | a; for (int k = 3; k >= 0; k--) z.push_back((u8)(ad >> (k * 8)));
-        FILE* f = fopen(path, "wb"); if (!f) return; auto be = [&](u32 v) { u8 q[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; fwrite(q, 1, 4, f); };
+        FILE* f = ufopen(path, "wb"); if (!f) return; auto be = [&](u32 v) { u8 q[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; fwrite(q, 1, 4, f); };
         auto chunk = [&](const char* t, const std::vector<u8>& d) { be((u32)d.size()); std::vector<u8> c(t, t + 4); c.insert(c.end(), d.begin(), d.end()); fwrite(c.data(), 1, c.size(), f); be(crc(c.data(), c.size(), 0)); };
         const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
     }
