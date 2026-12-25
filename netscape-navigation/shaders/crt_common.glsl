@@ -22,7 +22,7 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 look;    // darker corners, shadow of the damper wires, how much a white picture pulls the supply down; reflection of the glass (1 = no coating)
     vec4 plastic; // yellowing, roughness, scratches, part of the surface with a speck of dust on it
     vec4 wear;    // dirt in the corners, how much the bezel mirrors, smears on the glass
-    vec4 room;    // brightness of the lamp, of the window, and of the light that bounces around
+    vec4 room;    // brightness of the lamp, of the window, and of the light that bounces around; brightness of the power light
     vec4 res;     // size of the desktop in dots
 } m;
 layout(set = 0, binding = 1) uniform sampler2D texA;

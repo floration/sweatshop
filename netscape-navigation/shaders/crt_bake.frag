@@ -33,12 +33,30 @@ float openSky(vec2 p, float h) {
     }
     return clamp(1.0 - hid / 20.0 * 1.25, 0.05, 1.0);
 }
-// the green light: under the power button, or under the screen when the window is too narrow to show the button
-void powerLight(vec2 p, inout vec3 lit) {
-    vec2 led = p - (m.cab.w > 0.5 ? buttonAt() + vec2(0, 0.082) : vec2(ASP * 0.90, 1.0 + m.arc.z + 0.040 + 0.006));
-    float d = box(led, vec2(0.022, 0.0060), 0.004);
-    lit = mix(lit, vec3(0.06, 1.7, 0.20) * (0.55 + 0.6 * smoothstep(0.02, 0.0, abs(led.x))), smoothstep(0.0008, -0.0008, d));
-    lit += vec3(0.0, 0.10, 0.012) * exp(-max(d, 0.0) * 75.0);
+// The power light. A green LED of 1997 is a yellowish green chip, cast into cloudy green resin with a round top. n = the plastic there
+const vec3 LEDGREEN = vec3(0.26, 1.0, 0.055);
+void powerLight(vec2 p, vec3 n, vec3 v, inout Look o) {
+    vec2 q = (p - ledAt()) / LED;
+    float r = length(q);
+    if (r > 1.0) {                                                           // light that leaves the dome sideways grazes the plastic and fills the slope of the hole
+        vec3 l = normalize(vec3(-q, 0.40));
+        o.lit += o.color * LEDGREEN * m.room.w * 0.55 * max(dot(n, l), 0.0) / (r * r);
+        if (r * LED < HOLE) { o.color *= 0.10; o.lit *= 0.10; o.rim = 0.0; o.lamps *= 0.1; }                             // the gap between lens and hole
+        return;
+    }
+    float z = sqrt(max(1.0 - r * r, 0.0));
+    vec3 dome = normalize(vec3(q, z + 0.12));
+    // From inside: the dome is a magnifying glass over the chip. Toward its edge the way through the resin is longer, so it is darker and deeper green
+    float chip = exp(-r * r * 9.0), cloud = 0.16 + 0.50 * z * z;
+    vec3 inside = mix(vec3(0.07, 0.80, 0.012), LEDGREEN, z) * cloud + vec3(0.95, 1.55, 0.42) * chip;
+    float collar = 1.0 - 0.45 * smoothstep(0.86, 1.0, r);                    // the foot of the dome sits in the shade of the hole
+    // From outside: resin is green without any light in it, and its smooth top mirrors the lamp and the window
+    o.color = vec3(0.035, 0.150, 0.030);
+    float up = 0.5 - 0.5 * dome.y, edge = 0.04 + 0.50 * pow(1.0 - max(dot(dome, v), 0.0), 5.0);
+    o.lit = inside * collar * m.room.w;
+    o.lit += o.color * (keyLight() * max(dot(dome, KEY), 0.0) * 0.66 + skyLight() * max(dot(dome, SKY), 0.0) * 0.10 + 0.08 * bounced());
+    o.lit += keyLight() * shine(dome, v, KEY, 0.24, 0.045) * 1.55 + skyLight() * shine(dome, v, SKY, 0.20, 0.045) * 0.60 + edge * bounced() * mix(0.10, 0.30, up);
+    o.rim = 0.0;
 }
 Look cabinet(vec2 p) {
     const float E = 0.0011, RUBBER = 0.0055;                                  // RUBBER: how far the seal around the glass goes
@@ -85,7 +103,7 @@ Look cabinet(vec2 p) {
     // sends back, more of it close to the glass
     o.rim = clamp(dot(n.xy, -away) * 1.15, 0.0, 1.0) * mix(0.35, 1.0, ao) * step(RUBBER, d);
     o.lamps = mix(vec2(0.034, 0.010), vec2(0.010, 0.034), smoothstep(-1.6, 1.6, p.x)).xyxy * (0.7 + 0.6 * exp(-max(d - w, 0.0) * 5.0)) * ao;
-    powerLight(p, o.lit);
+    powerLight(p, n, v, o);
     return o;
 }
 void main() {

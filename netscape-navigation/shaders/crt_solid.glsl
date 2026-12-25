@@ -20,7 +20,10 @@ float noise(vec2 p) {
 float slopeWidth(float gz) { return clamp(0.040 + 0.30 * (FACE - gz - 0.050), 0.036, 0.100); }
 
 struct Side { float seam, slot, area, button; };                             // loudspeakers and power button, only when the window is wide enough
-vec2 buttonAt() { return vec2((ASP + 0.150 + m.cab.x) * 0.5, 0.66); }        // its middle; the power light hangs under it
+vec2 buttonAt() { return vec2((ASP + 0.150 + m.cab.x) * 0.5, 0.66); }        // its middle
+// The power light, a round LED in a drilled hole: under the button, or under the screen when the window is too narrow to show the button
+const float LED = 0.0135, HOLE = LED + 0.0016, CHAMFER = 0.0042;             // radius of the lens and of its hole, width of the slope around it
+vec2 ledAt() { return m.cab.w > 0.5 ? buttonAt() + vec2(0, 0.088) : vec2(ASP * 0.90, 1.0 + m.arc.z + 0.021); }
 Side sides(vec2 p) {
     float inside = ASP + 0.150, mid = (inside + m.cab.x) * 0.5, w = (m.cab.x - inside) * 0.5;
     vec2 q = vec2(abs(p.x) - mid, p.y);
@@ -39,6 +42,7 @@ float height(vec2 p) {
     h += 0.0045 * exp(-pow((d - w - 0.005) / 0.0055, 2.0));                                                      // a bead where the slope meets the front
     float e = clamp(1.0 + cabinetBox(p) / 0.030, 0.0, 1.0);
     h -= 0.030 * (1.0 - sqrt(max(1.0 - e * e, 0.0)));                                                            // round outside edges
+    h -= CHAMFER * clamp((HOLE + CHAMFER - length(p - ledAt())) / CHAMFER, 0.0, 1.0);
     if (m.cab.w > 0.5) {
         Side s = sides(p);
         h -= 0.012 * smoothstep(0.0055, 0.0015, s.seam);

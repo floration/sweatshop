@@ -59,6 +59,7 @@ enum TvKind { LIVE, BAKED, SWITCH };
   P(dust,             TG_CABINET, BAKED,  0.28f,   0.0f,   1.2f,    "Dust, %",                     "How much of the plastic has a speck on it") \
   P(dirt,             TG_CABINET, BAKED,  0.32f,   0.0f,   0.60f,   "Dirt in the corners",         "It collects where nobody wipes") \
   P(rim_gloss,        TG_CABINET, LIVE,   0.055f,  0.0f,   0.15f,   "Shine of the bezel",          "How clearly the picture is mirrored in the slope around it") \
+  P(power_light,      TG_CABINET, BAKED,  1.0f,    0.0f,   2.0f,    "Power light",                 "How bright the green LED is. 0 is a dead one") \
   \
   P(lamp,             TG_ROOM,    BAKED,  1.0f,    0.0f,   2.0f,    "Lamp",                        "The warm lamp up left. It makes the shadows") \
   P(window,           TG_ROOM,    BAKED,  1.0f,    0.0f,   2.0f,    "Window",                      "The cool light of the window up right") \

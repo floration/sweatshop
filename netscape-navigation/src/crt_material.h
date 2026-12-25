@@ -69,7 +69,7 @@ static CrtMat crtMaterial(const CrtMoment& f, Rng& rng) {
     set4(m.cab, cw, std::min(hh, 1.155f), .035f, cw > TUBE_ASP + .34f ? 1.f : 0.f);
     set4(m.plastic, TV.yellowing, TV.roughness, TV.scratches, TV.dust * .01f);
     set4(m.wear, TV.dirt, TV.rim_gloss, TV.smears, 0);
-    set4(m.room, TV.lamp, TV.window, .6f * TV.lamp + .4f * TV.window, 0);
+    set4(m.room, TV.lamp, TV.window, .6f * TV.lamp + .4f * TV.window, TV.power_light);
 
     // light of the screen on all of that. The room follows more slowly than the bezel
     auto follow = [&](float ms) { return f.held ? 1 - expf(-f.dtLight * 1000 / ms) : 1.f; };
