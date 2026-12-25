@@ -43,7 +43,9 @@ CONTROLS
   The Control Panel has a window for each kind of setting: Display (screen saver,
   wallpaper, monitor), Mouse, Sounds and Modem.
   Display, Monitor: a real tube with dots, stripes or slots in front of the phosphor,
-  with a cheap or a good cable, or a flat screen that changes nothing.
+  with a cheap or a good cable, or a flat screen that changes nothing. Quality: Auto
+  starts high and goes down by itself when the graphics card is too slow. HDR is used
+  when Windows has it switched on for the monitor, and then has a check box here.
   The screen saver starts after one quiet minute. There are 36 kinds. Pick one in
   Display, press Test to see it at once, and move the mouse or press a key to end it.
 
@@ -66,12 +68,23 @@ THE TELEVISION (src\crt.h, shaders\crt_*)
   The desktop goes through these passes, all in linear light, 16 bit float:
     signal     the cable: lines that start early or late, ringing, ghosts, noise
     phosphor   red, green and blue fade at their own speed; remembers the last frame
-    glow       four small blurs: light that spreads in the glass
+    down, up   a chain of small pictures, for the halation and again for the bloom
+    halo       halation: light that is thrown back by the front of the glass as a ring
     screen     curved tube, three guns that miss a little, scan lines whose width
                depends on the brightness, the mask, the flickering power supply
-    glass      reflections of the room, darker toward the edges
-    frame      the cabinet, a height map lit by the room and by its own screen
-    output     back to the numbers of a real monitor
+    light      48 x 36 colors of what the screen really shows, smoothed over time
+    lamps      the average of each quarter of it: four lamps for the room
+    spill      how much of that light arrives at each place around the glass
+    glass      the screen through tinted glass, with the reflections on top
+    frame      cabinet, wall, desk, mug and duck: baked light of the room, plus their
+               own color times the light of the screen
+    output     bloom and exposure, then SDR (sRGB) or HDR (scRGB, 1 = 80 nits)
+  The eye, the room lamp and the things never move, so everything expensive about them
+  is worked out only once for each window size: bake (shape, plastic, scratches, dust,
+  shadows, ambient occlusion, how much light of each lamp arrives) and bakeglass
+  (Fresnel reflections, smears, tint). Light, lamps and spill run at most 80 times a
+  second. Low quality has no bloom, wider scan lines and fewer light updates.
+  The test log lists what each part costs in each quality and at three sizes.
   Screen, glass and frame are separate and can be switched off (g_crtParts).
   Every number is in crtMaterial(). The shape of the tube is in tubeAt(), once in
   crt.h for the mouse and once in crt_common.glsl for the picture: change both.

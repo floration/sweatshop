@@ -1,6 +1,9 @@
 // site.h - turns any address into a page. The same address always gives the same page.
 #pragma once
 #include "state.h"
+#ifdef _MSC_VER
+#pragma optimize("s", on)   // small instead of fast: a page is written once, when it is opened. games.h turns it off again
+#endif
 
 static str cap(str s) { if (!s.empty()) s[0] = (char)toupper((u8)s[0]); return s; }
 static str titleCase(str s) { bool up = true; for (char& c : s) { if (up) c = (char)toupper((u8)c); up = c == ' ' || c == '-'; } return s; }

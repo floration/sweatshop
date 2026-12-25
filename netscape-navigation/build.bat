@@ -28,6 +28,10 @@ echo Compiling shaders
 for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
+rem These two run once per window size and call the same functions in many places. -O copies them into every one of those, 100 KB of it.
+for %%f in (shaders\crt_bake.frag shaders\crt_bakeglass.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O0 -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+)
 :compiler
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"

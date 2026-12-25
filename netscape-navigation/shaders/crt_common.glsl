@@ -1,5 +1,6 @@
 // What every pass of the television shares: the materials (struct CrtMat in src/crt.h, same order), the pictures it may
-// read, and the shape of the tube. Lengths are in half screen heights: the picture is 2 tall, the middle is 0, 0, y goes down.
+// read, and the shape of the tube. Lengths are in half screen heights: the picture is 2 tall, the middle is 0, 0, y goes down,
+// z comes toward the viewer and is 0 where the glass is closest.
 layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 win;     // window width, height; corner of the picture
     vec4 pic;     // picture width, height in window dots; picture rows per scan line; seconds since the last frame
@@ -7,7 +8,7 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 arc;     // half angles the picture covers across and down; how far the glass goes on past the picture; dispersion of the glass
     vec4 beam;    // width of the beam when dark, when bright (1 = one scan line); brightness; gamma of the gun
     vec4 mask;    // kind (0 dots, 1 grille, 2 slots), width of one RGB group in window dots, depth, damper wires
-    vec4 glow;    // light spread inside the glass, light spread over the whole tube, unlit phosphor, tint of the glass
+    vec4 glow;    // light that spreads inside the glass, light that is thrown back from its front as a ring, unlit phosphor, tint of the glass
     vec4 conv;    // red gun x, y and blue gun x, y: how far they miss in the corners, in picture dots
     vec4 sync;    // line jitter, slow wobble, bent first lines (all in picture dots); phase of the wobble
     vec4 sig;     // noise, ghost, how late the ghost is in picture dots, ringing
@@ -15,15 +16,23 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 power;   // brightness of the supply now, depth of the hum bar, where the bar is; warm-up 0..1
     vec4 cab;     // half size of the cabinet, radius of its corners, 1 when there is room for loudspeakers
     vec4 seed;    // four random numbers, new every frame
+    vec4 lamp;    // how much of the new light goes into the light picture, and into the four lamps; 1 when the lamps are known; brightness of the lamp in the room
+    vec4 show;    // exposure, bloom, white of an HDR monitor in units of 80 nits (0 = an ordinary monitor), its brightest value
+    vec4 qual;    // quality 1..3, samples across one dot of the baked pictures, half width of the window, 1 = without the glass
 } m;
 layout(set = 0, binding = 1) uniform sampler2D texA;
 layout(set = 0, binding = 2) uniform sampler2D texB;
 layout(set = 0, binding = 3) uniform sampler2D texC;
+layout(set = 0, binding = 4) uniform sampler2D texD;
+layout(set = 0, binding = 5) uniform sampler2D texE;
+layout(set = 0, binding = 6) uniform sampler2D texF;
 const vec2 RES = vec2(1024.0, 768.0);
-const float ASP = 4.0 / 3.0;
+const float ASP = 4.0 / 3.0, PI = 3.14159265;
+const vec2 LITBOX = vec2(ASP, 1.0) * 1.03;                 // half size of the part of the window that the light picture covers
 
 vec2 fromMiddle(vec2 frag) { return (frag - m.win.zw - m.pic.xy * 0.5) / (m.pic.y * 0.5); }
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // From a place in the window to a place on the picture, -1..1. tubeAt() in src/crt.h does the same for the mouse: change both.
 // The eye looks at a sphere from the distance tube.y; the glass touches the window in the middle. The picture is painted at
@@ -42,3 +51,4 @@ float glassEdge(vec2 b) {
     vec2 h = vec2(ASP, 1.0) + m.arc.z, d = abs(b * vec2(ASP, 1.0)) - h + m.tube.w;
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - m.tube.w;
 }
+float glassZ(vec2 p) { return m.tube.x * (onGlass(p).z - 1.0); }

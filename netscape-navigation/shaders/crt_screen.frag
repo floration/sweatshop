@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// The screen: the phosphor on the inside of the tube. texA = the phosphor's light, texB = glow near by, texC = glow of the whole tube.
+// The screen: the phosphor on the inside of the tube. texA = the phosphor's light, texB = halation, texC = the four lamps.
 // Three things happen in the order of the real one: the beam writes lines, the mask cuts them into red, green and blue, and the
 // light spreads in the thick glass. All of them keep the average, so a gray field is as bright as without them.
 #include "crt_common.glsl"
@@ -61,10 +61,11 @@ void main() {
     if (m.mask.w > 0.5) { float w = 2.0 / m.pic.y, y = min(abs(b.y + 0.34), abs(b.y - 0.34)); c *= 1.0 - 0.13 * smoothstep(w * 1.3, w * 0.4, y); }   // the two wires that hold the grille
 
     // light that runs around in the glass before it gets out
-    vec2 q = clamp(uv, 0.0, 1.0); c = c * (1.0 - m.glow.x - m.glow.y) + texture(texB, q).rgb * m.glow.x * (0.35 + 0.65 * in_) + texture(texC, q).rgb * m.glow.y;
+    c = c * (1.0 - m.glow.x) + texture(texB, clamp(uv, 0.0, 1.0)).rgb * m.glow.x * (0.45 + 0.55 * in_);
 
-    // The power supply: it flickers, the mains wander through the picture as a faint bar, and a white screen pulls it down a little
-    vec3 g = texture(texC, vec2(0.5)).rgb + texture(texC, vec2(0.2, 0.25)).rgb + texture(texC, vec2(0.8, 0.25)).rgb + texture(texC, vec2(0.2, 0.75)).rgb + texture(texC, vec2(0.8, 0.75)).rgb;
-    c *= m.power.x * (1.0 + m.power.y * sin((uv.y - m.power.z) * 6.28318)) * (1.02 - 0.04 * dot(g, vec3(0.0425, 0.143, 0.0145)));
-    o = vec4(c * m.beam.z * m.power.w + m.glow.z * vec3(0.95, 1.0, 0.97), 1);                    // and the phosphor itself is gray, not black
+    // The power supply: it flickers, the mains wander through the picture as a faint bar, and a white screen pulls it down a little.
+    // Toward the corners the beam lands at an angle and is weaker
+    float load = m.lamp.z > 0.5 ? texture(texC, vec2(0.5)).a : 0.4;
+    c *= m.power.x * (1.0 + m.power.y * sin((uv.y - m.power.z) * 6.28318)) * (1.02 - 0.04 * load) * (1.0 - 0.055 * far);
+    o = vec4(c * m.beam.z * m.power.w, 1);
 }

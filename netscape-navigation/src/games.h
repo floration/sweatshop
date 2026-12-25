@@ -1,6 +1,9 @@
 // games.h - shareware. Six engines, 320 x 240, dressed up with whatever the file name says. Level 1 is free.
 #pragma once
 #include "site.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "audio.h"
 
 static const int GW = 320, GH = 240; static bool HELD[256];

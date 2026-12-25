@@ -23,7 +23,7 @@ static void fullscreen() { static LONG st = 0; g_full = !g_full; if (g_full) { G
 static HCURSOR pointer() { RECT c; GetClientRect(g_hwnd, &c); float ox, oy, sw = SW, sh = SH; if (c.right > 0 && c.bottom > 0) fitPicture((float)c.right, (float)c.bottom, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, clampv((int)(sh / SH + .5f), 1, 6)); }
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
-    case WM_DESTROY: g_exit = true; return 0; case WM_CLOSE: g_exit = true; return 0; case WM_SIZE: V.dirty = true; g_min = w == SIZE_MINIMIZED; return 0; case WM_ERASEBKGND: return 1;
+    case WM_DESTROY: g_exit = true; return 0; case WM_CLOSE: g_exit = true; return 0; case WM_SIZE: V.dirty = true; g_min = w == SIZE_MINIMIZED; return 0; case WM_ERASEBKGND: return 1; case WM_DISPLAYCHANGE: V.look = V.dirty = true; return 0;
     case WM_MOUSEMOVE: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); return 0; case WM_LBUTTONDBLCLK: IN_.dbl = true; [[fallthrough]]; case WM_LBUTTONDOWN: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); IN_.press = IN_.down = true; SetCapture(h); return 0; case WM_LBUTTONUP: IN_.down = false; IN_.rel = true; ReleaseCapture(); return 0;
     case WM_RBUTTONDOWN: g_mx = GET_X_LPARAM(l); g_my = GET_Y_LPARAM(l); IN_.rpress = true; return 0; case WM_MOUSEWHEEL: { static int acc = 0; acc += GET_WHEEL_DELTA_WPARAM(w); IN_.wheel += acc / WHEEL_DELTA; acc %= WHEEL_DELTA; return 0; }
     case WM_KEYDOWN: if (w == VK_F11) { if (!(l & (1 << 30))) fullscreen(); return 0; } if (w < 256) { bool rep = (l & (1 << 30)) != 0; HELD[w] = true; if (!(rep && w == VK_SPACE)) IN_.keys.push_back((int)w); } return 0; case WM_SYSKEYDOWN: if (w == VK_RETURN) { fullscreen(); return 0; } break; case WM_KEYUP: if (w < 256) HELD[w] = false; return 0; case WM_CHAR: if ((w >= 32 && w < 127) || w == 8) IN_.ch += (char)w; return 0;
@@ -40,7 +40,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // A quiet desktop is painted once per refresh of the monitor. Input wakes it up at once, up to 250 times a second.
     timeBeginPeriod(1); double last = 0, hzAt = -1e9, every = 1000 / 60.;
     while (!g_exit) {
-        double now = nowMs(); if (now - hzAt > 2000) { hzAt = now; MONITORINFOEXW mi; mi.cbSize = sizeof mi; DEVMODEW dm = {}; dm.dmSize = sizeof dm; if (GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1) every = 1000. / clampv((int)dm.dmDisplayFrequency, 60, 250); }
+        double now = nowMs(); if (now - hzAt > 2000) { hzAt = now; MONITORINFOEXW mi; mi.cbSize = sizeof mi; DEVMODEW dm = {}; dm.dmSize = sizeof dm; const HMONITOR mon = MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST); static HMONITOR was = mon; if (was != mon) { was = mon; V.look = V.dirty = true; } if (GetMonitorInfoW(mon, &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1) every = 1000. / clampv((int)dm.dmDisplayFrequency, 60, 250); }
         for (double due = last + (g_min ? 30 : every); due - now > .3; now = nowMs()) { if (MsgWaitForMultipleObjectsEx(0, 0, (DWORD)std::max(1., due - now), QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0) { due = std::min(due, last + 4); if (due - nowMs() > .3) Sleep(1); } }
         bool show = !g_min && vkrReady(); last = nowMs();
         // A screen saver hides the pointer, so the pointer stays in the window until it is back. Any movement brings it back.

@@ -63,8 +63,10 @@ struct DisplayWin : Win {
         }
         if (tab == 2) {
             tube(gx, gy, 256, 192); for (int y = 0; y < 192; y++) for (int x = 0; x < 256; x++) { static const u32 B[] = { 0xD8D8D8, 0xD8D030, 0x30C8D0, 0x38C040, 0xC840C0, 0xD03830, 0x3040C8, 0x181818 }; u32 q = y < 140 ? B[x / 32] : mixu(0, 0xFFFFFF, (x / 16) / 15.f); if (GS.crt) { float u = x / 128.f - 1, v = y / 96.f - 1; q = mixu(q, 0, sat((y & 1 ? .32f : 0) + .3f * (u * u + v * v) * .5f)); if (powf(fabsf(u), 9) + powf(fabsf(v), 9) > .93f) q = 0; } dot1(gx + x, gy + y, q); }
-            const int tx = p.x + 124; if (tick(tx, p.y + 292, "Old and heavy (a real tube)", GS.crt != 0, true)) { GS.crt = 1; saveState(); } if (tick(tx, p.y + 372, "Flat, from the future", !GS.crt, true)) { GS.crt = 0; saveState(); }
-            if (GS.crt) { static const char* const M[] = { "Dots", "Stripes", "Slots" }; for (int i = 0; i < 3; i++) if (tick(tx + 24 + i * 80, p.y + 317, M[i], GS.mask == i, true)) { GS.mask = i; saveState(); } if (tick(tx + 24, p.y + 342, "The cheap cable that came with it", GS.cable != 0)) { GS.cable = !GS.cable; saveState(); } }
+            const int tx = p.x + 124; if (tick(tx, p.y + 292, "Old and heavy (a real tube)", GS.crt != 0, true)) { GS.crt = 1; saveState(); } if (tick(tx, p.y + 398, "Flat, from the future", !GS.crt, true)) { GS.crt = 0; saveState(); }
+            if (V.hdr.on || (V.wide && !GS.hdr)) if (tick(p.x + p.w - 86, p.y + 398, "HDR", GS.hdr != 0)) { GS.hdr = !GS.hdr; saveState(); }
+            if (GS.crt) { static const char* const M[] = { "Dots", "Stripes", "Slots" }; for (int i = 0; i < 3; i++) if (tick(tx + 24 + i * 80, p.y + 317, M[i], GS.mask == i, true)) { GS.mask = i; saveState(); } if (tick(tx + 24, p.y + 342, "The cheap cable that came with it", GS.cable != 0)) { GS.cable = !GS.cable; saveState(); }
+                static const char* const Q[] = { "Auto", "Low", "Medium", "High" }; ut(tx + 24, p.y + 369, "Quality"); for (int i = 0, x = tx + 78; i < 4; x += 32 + textW(UI(), Q[i]), i++) if (tick(x, p.y + 367, Q[i], GS.qual == i, true)) { GS.qual = i; saveState(); } }
         }
     }
     void savers(Box p, bool act) {
