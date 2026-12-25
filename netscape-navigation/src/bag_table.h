@@ -84,7 +84,7 @@ static const BLamp* bLamps() {
             L[L_O + i] = { 7.245f + i * 2.055f, 6.92f, .68f, 0xFFD838, "OUI"[i] };
             L[L_CHEESE + i] = { 2.75f, CHEESE_Y[i], .42f, 0xFFB020, 0 };
             L[L_ARROW + i] = { FACE_X, 28.5f - i * .95f, .46f, 0xFF5030, '^' };
-            L[L_MULT + i] = { FACE_X + (i - 1) * 1.6f, 37.45f, .60f, 0x50C8FF, "235"[i] };
+            L[L_MULT + i] = { FACE_X + (i - 1) * 1.6f, 37.18f, .60f, 0x50C8FF, "235"[i] };
         }
         for (int i = 0; i < 9; i++) { const float a = -PI_ / 2 + i * TAU / 9; L[L_RANK + i] = { FACE_X + 1.72f * cosf(a), 31.8f + 1.72f * sinf(a), .36f, i % 3 == 0 ? 0x5C84FFu : i % 3 == 1 ? 0xFFF8E8u : 0xFF4848u, 0 }; }
         L[L_TABAC] = { 15.85f, TABAC_Y, .5f, 0xFF3030, 0 };
@@ -139,6 +139,41 @@ static C4 bScarf(float x, float y, float along) {
     const float f = .5f + .5f * sinf(along * 7 + 2.6f * bNoise(x * .7f, y * .7f, 37));
     return mixc(hex(0x9C0E1C), hex(0xF03038), .15f + .8f * f);
 }
+// ---- his belt: a strap around the belly, the end of it through the buckle and under a keeper, and the loops of his trousers.
+// It is only something to look at, the ball is gone when it gets there. All of it is measured from the middle of the buckle
+static const float BELT_Y = 38.78f, BELT_H = .50f, TAIL_H = .40f, TAIL_X = 4.3f, KEEPER_X = 3.05f;
+static float beltMid(float x) { return BELT_Y - .0055f * (x - FACE_X) * (x - FACE_X); }
+static bool beltLoop(float u, float v) { const float a = fabsf(u); return fabsf(v) < .66f && (fabsf(a - 5.5f) < .24f || fabsf(a - 7.75f) < .24f); }
+static float tailEdge(float u, float v) { return std::max(std::max(-.55f - u, fabsf(v) - TAIL_H), u + fabsf(v) * .9f - TAIL_X); }   // below 0 is on the loose end, which has a point
+static float beltHeight(float x, float y) {
+    const float u = x - FACE_X, v = y - beltMid(x); if (fabsf(v) > .70f || x > LANE_X) return -9;
+    auto pad = [](float edge, float h) { const float k = sat(edge / .12f); return h * sqrtf(1 - (1 - k) * (1 - k)); };   // thick leather with a round edge
+    float h = pad(BELT_H - fabsf(v), .15f); const float tail = -tailEdge(u, v); if (tail > 0) h = std::max(h, .13f + pad(tail, .12f));
+    if (fabsf(u - KEEPER_X) < .17f && fabsf(v) < .56f) h = std::max(h, .22f + pad(std::min(.17f - fabsf(u - KEEPER_X), .56f - fabsf(v)), .13f));
+    if (beltLoop(u, v)) { const float a = fabsf(u), in = .24f - std::min(fabsf(a - 5.5f), fabsf(a - 7.75f)); h = std::max(h, .12f + pad(in, .14f)); }
+    return h;
+}
+static C4 bBelt(float x, float y, C4 under) {                // under: the shirt
+    const float u = x - FACE_X, v = y - beltMid(x), tail = tailEdge(u, v), a = fabsf(u);
+    auto stitch = [&](float d, float along) { return fabsf(d) < .035f && fractf(along * 3.2f) < .62f; };
+    const C4 cloth = mulc(mixc(hex(0x2A3040), hex(0x4A5268), .5f + .5f * sinf((x + y) * 34)), .75f + .5f * bNoise(x * 2, y * 2, 51));
+    if (beltLoop(u, v)) { const float in = std::min(fabsf(a - 5.5f), fabsf(a - 7.75f)); return stitch(in - .15f, y) ? hex(0xC89048) : cloth; }
+    const float grain = bNoise(x * 9, y * 9, 53), crease = bNoise(x * 1.6f, y * 14, 54); C4 hide = mixc(hex(0x4A2410), hex(0x9A5426), .15f + .55f * grain + .3f * crease);
+    if (fabsf(u - KEEPER_X) < .17f && fabsf(v) < .56f) return mulc(hide, .80f);
+    if (tail < 0) {                                          // the loose end, with its holes. He used the third one, before lunch
+        for (int i = 0; i < 4; i++) { const float d = hypotf(u - 1.35f - i * .42f, v); if (d < .085f) return hex(0x0C0604); if (d < .13f) hide = mulc(hide, .6f); }
+        if (fabsf(u - 1.93f) < .03f + .02f * grain && fabsf(v) < .3f) hide = mulc(hide, .72f);   // where the buckle sat for years
+        return stitch(tail + .10f, x + y * .5f) ? hex(0xE8C080) : mulc(hide, 1.08f);
+    }
+    if (fabsf(v) < BELT_H) { hide = mulc(hide, 1 - .45f * smooth(.22f, 0, tail)); return stitch(fabsf(v) - BELT_H + .11f, x) ? hex(0xD8A868) : hide; }
+    if (v > 0) {                                             // the trousers
+        if (stitch(v - .74f, x) || (a > .14f && a < .20f)) return a < .5f ? mulc(cloth, .5f) : hex(0xB07C3C);
+        return mulc(cloth, .55f + .45f * smooth(0, .5f, v - BELT_H));
+    }
+    // the shirt, tucked in: gathers that open upwards, and the shade right above the belt
+    const float near_ = smooth(1.5f, 0, -v - BELT_H), fold = .5f + .5f * sinf(x * 5.2f + 2.2f * bNoise(x * .9f, 3, 58) + u * v * .10f);
+    return mulc(under, (1 - .42f * near_ * fold) * (1 - .35f * smooth(.28f, 0, -v - BELT_H)));
+}
 static BPaint bagPaint(float x, float y) {
     C4 c; const float dx = x - FACE_X, rim = bRim(x), jaw = 28.0f - .047f * dx * dx, collar = 29.3f - .035f * dx * dx;
     if (x > LANE_X) {                                        // the lane is a bottle
@@ -170,8 +205,8 @@ static BPaint bagPaint(float x, float y) {
         const float r = hypotf(dx, y - 31.8f);               // the cockade with his career on it
         if (r < 2.35f) { const float p = .92f + .08f * sinf(atan2f(y - 31.8f, dx) * 28); c = mulc(hex(r < .75f ? 0x2A48B0 : r < 1.2f ? 0xF4F0E6 : 0x9C1828), p); if (r > 1.2f) c = mixc(c, hex(0x18141C), .45f); if (r > 2.2f) c = hex(0xD8A838); }
     }
-    if (y > 38.6f) c = mulc(hex(0x20242C), .8f + .4f * bNoise(x * 8, y * 8, 51));
-    if (y > 38.4f && y < 39.3f && x < LANE_X) { c = mixc(hex(0x2A1810), hex(0x54301C), bNoise(x * 5, y * 9, 53)); if (fabsf(dx) < .85f && !(fabsf(dx) < .5f && fabsf(y - 38.85f) < .2f)) c = hex(0xE0B040); }   // a belt
+    if (x > LANE_X) { if (y > 38.6f) c = mulc(hex(0x20242C), .8f + .4f * bNoise(x * 8, y * 8, 51)); }
+    else if (y > BELT_Y - 2.6f) c = bBelt(x, y, c);
     BPaint o = { c, c, -1 }; const BLamp* L = bLamps();
     for (int i = 0; i < LAMPS; i++) {
         const float u = (x - L[i].x) / L[i].r, v = (y - L[i].y) / L[i].r, d = hypotf(u, v); if (d > 1.18f) continue;
@@ -195,6 +230,8 @@ static float bagGround(V3 p) {
         d = std::min(d, std::max((p.z - bRampR(p.y)) * .75f, right)); d = std::min(d, std::max(std::max(p.z - RAMPR_Z - .35f, -bBend(p.x, p.y)), std::max(right, p.y - BEND_AT.y)));
         d = std::min(d, std::max((p.z - bLaneZ(p.y)) * .95f, LANE_X - p.x));
     }
+    if (p.y > 37.4f && p.z < .5f) d = std::min(d, (p.z - beltHeight(p.x, p.y)) * .5f);
+    else if (p.y > 36.9f) d = std::min(d, std::max(p.z - .36f, .1f));   // near the belt: small steps, so that no ray jumps over it
     return std::max(std::max(d, -1.6f - p.z), edge);
 }
 struct BBuild {
@@ -279,6 +316,14 @@ static BScene bagScene() {
         const float e = s ? 1.f : -1.f, x0 = s ? WALL_R : WALL_L;
         bagEar(B, x0 + e * .35f, 15.4f, e); B.caps({ x0 + e * .15f, 11.0f, .9f }, { x0 + e * .1f, 14.0f, .8f }, .50f, .36f, BM_HAIR);
         B.caps({ x0 + e * .1f, 30.2f, -.6f }, { x0 + e * 1.9f, 34.0f, -.7f }, 1.0f, 1.5f, BM_SHIRT); B.caps({ x0 + e * 1.9f, 34.0f, -.7f }, { x0 + e * 1.7f, 43, -.7f }, 1.5f, 1.3f, BM_SHIRT);
+    }
+    // the buckle: a brass frame with round corners, its bar, and the pin that lies over the frame
+    {
+        const float w = .92f, h = .70f, r = .22f; std::vector<V3> f; auto at = [&](float u, float v, float z) { return V3{ FACE_X + u, BELT_Y + v, z }; };
+        for (int q = 0; q < 4; q++) for (int i = 0; i < 4; i++) { const float a = (q + i / 3.f) * PI_ / 2; f.push_back(at((q == 0 || q == 3 ? 1 : -1) * (w - r) + r * cosf(a), (q < 2 ? 1 : -1) * (h - r) + r * sinf(a), .30f)); }
+        for (size_t i = 0; i < f.size(); i++) B.caps(f[i], f[(i + 1) % f.size()], .125f, .125f, BM_GOLD);
+        B.caps(at(-.42f, -h, .24f), at(-.42f, h, .24f), .08f, .08f, BM_GOLD); B.caps(at(-.46f, 0, .36f), at(.62f, 0, .40f), .085f, .075f, BM_STEEL); B.caps(at(.62f, 0, .40f), at(1.0f, 0, .42f), .075f, .06f, BM_STEEL);
+        B.caps(at(-.42f, -.10f, .30f), at(-.42f, .10f, .30f), .12f, .12f, BM_STEEL);
     }
     // the bottle and the plunger, which is its cork
     B.wall({ LANE_X, 14 }, { LANE_X, 40 }, 0, .85f, .15f, BM_GLASS); B.wall({ LANE_X, LANE_TOP }, { LANE_X, 14 }, 0, DECK_Z + .6f, .15f, BM_GLASS);

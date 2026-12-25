@@ -62,6 +62,7 @@ static void bagTest() {
         const str n = "bag_" + num(MODES[r].w); if (r == NMODE - 1) shot("bag_load"); while (!w->art->ok) Sleep(10); LOGT("Face Baguette at %d: %d x %d, painted in %.1f s", SW, w->w, w->h, w->art->ms / 1000);
         check(SW == MODES[r].w && w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR, "it fits on the desktop"); IN_.mx = 5; IN_.my = 5; frames(40); shot((n + "_title").c_str());
         crop((n + "_big").c_str(), w->x + 4, w->y + 44, w->VW, w->VH * 2 / 3, 2);
+        crop((n + "_belt").c_str(), w->x + 4 + w->VW / 7, w->y + 44 + w->VH * 5 / 6, w->VW * 5 / 7, w->VH / 6, 3);
         crop((n + "_ramps").c_str(), w->x + 4 + w->VW / 7, w->y + 44 + w->VH / 7, w->VW * 5 / 7, w->VH / 4, 3);
         writePng(L"test_results\\" + widen(n) + L"_table.png", w->art->base.c.data(), w->VW, w->VH);
         key(VK_RETURN); frames(2); check(w->b.st == BagGame::LANE, "Enter starts it"); HELD[VK_SPACE] = true; frames(26); check(w->b.pull > .7f, "Space pulls the cork"); if (r == 0) shot((n + "_cork").c_str()); HELD[VK_SPACE] = false; frames(1); check(w->b.vy < -20, "and shoots"); frames(20); shot((n + "_play").c_str());
