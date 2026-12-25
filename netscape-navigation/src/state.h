@@ -19,12 +19,19 @@ static str dec(const str& s) { str o; for (size_t i = 0; i < s.size(); i++) if (
 static str recStr(const Recipe& r) { str o = enc(r.text) + "\t" + enc(r.text2); for (int v : r.v) o += "\t" + num(v); return o; }
 static std::vector<str> tabs(const str& s) { std::vector<str> o(1); for (char c : s) if (c == '\t') o.push_back(""); else o.back() += c; return o; }
 static bool recOf(const std::vector<str>& f, size_t a, Recipe& r) { if (f.size() < a + 2 + R_N) return false; r.text = dec(f[a]); r.text2 = dec(f[a + 1]); for (int i = 0; i < R_N; i++) r.v[i] = atoi(f[a + 2 + i].c_str()); r.v[R_KIND] = clampv(r.v[R_KIND], 0, KD_COUNT - 1); r.v[R_TREND] = clampv(r.v[R_TREND], 0, NTREND - 1); for (int i = 0; i < R_N; i++) r.v[i] = clampv(r.v[i], 0, std::max(1, fieldCount(r, i)) - 1); return true; }
+// The disk can be slow, so a thread of its own writes the file; the last save, when the computer is turned off, waits for it.
+static bool g_saveNow = false;
+static void writeSave(str o) {
+    static std::mutex disk, q; static std::condition_variable cv; static str next; static bool have = false, up = false; auto put = [](const str& s) { std::wstring f = g_dir + L"\\netnav.sav", t = f + L".tmp"; if (writeFile(t, std::vector<u8>(s.begin(), s.end()))) MoveFileExW(t.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING); };
+    if (g_saveNow) { { std::lock_guard<std::mutex> l(q); have = false; } std::lock_guard<std::mutex> d(disk); put(o); return; }
+    { std::lock_guard<std::mutex> l(q); next = std::move(o); have = true; } if (!up) { up = true; std::thread([put] { for (;;) { { std::unique_lock<std::mutex> l(q); cv.wait(l, [] { return have; }); } std::lock_guard<std::mutex> d(disk); str s; { std::lock_guard<std::mutex> l(q); if (!have) continue; have = false; s.swap(next); } put(s); } }).detach(); } cv.notify_one();
+}
 static void saveState() {
     if (g_quiet) return; str o = "netnav 1\n"; auto L = [&](const str& k, const str& v) { o += k + "\t" + v + "\n"; }; L("nick", enc(GS.nick)); L("title", enc(GS.pageTitle)); L("text", enc(GS.pageText));
     L("nums", num(GS.pageTrend) + "\t" + num(GS.pagePaper) + "\t" + num((long long)GS.hits) + "\t" + num(GS.ended) + "\t" + num(GS.serial) + "\t" + num(GS.speed) + "\t" + num(GS.vol) + "\t" + num(GS.music) + "\t" + num(GS.crt) + "\t" + num(GS.pages) + "\t" + num(GS.mailNo) + "\t" + num(GS.started) + "\t" + num(GS.binny) + "\t" + num(GS.metBinny)); L("apple", num(GS.appleTop) + "\t" + num(GS.appleLvl)); { str m = num(GS.mineLvl); for (int i = 0; i < 3; i++) m += "\t" + num(GS.minePlays[i]) + "\t" + num(GS.mineFound[i]); L("mine", m); } L("mouse", num(GS.mouse) + "\t" + num(GS.trails)); L("spider", num(GS.spi[0]) + "\t" + num(GS.spi[1]) + "\t" + num(GS.spi[2])); for (auto& h : GS.hush) L("hush", enc(h)); str p; for (bool b : GS.piece) p += b ? '1' : '0'; L("piece", p); if (GS.hasPaper) L("paper", recStr(GS.paper));
     for (size_t i = 0; i < GS.gifs.size(); i++) L("gif", num(GS.onPage[i]) + "\t" + recStr(GS.gifs[i])); for (auto& g : GS.guests) L("guest", enc(g)); for (auto& m : GS.marks) L("mark", enc(m.first) + "\t" + enc(m.second)); for (auto& q : GS.posts) for (auto& s : q.second) L("post", enc(q.first) + "\t" + enc(s)); for (auto& q : GS.books) for (auto& s : q.second) L("book", enc(q.first) + "\t" + enc(s));
     for (auto& g : GS.games) L("game", enc(g.slug) + "\t" + num(g.beat)); for (auto& m : GS.mail) L("mail", num(m.read) + "\t" + enc(m.from) + "\t" + enc(m.subj) + "\t" + enc(m.body)); int n = 0; for (auto& v : g_visited) if (n++ < 3000) L("seen", enc(v.first));
-    std::wstring f = g_dir + L"\\netnav.sav", t = f + L".tmp"; if (writeFile(t, std::vector<u8>(o.begin(), o.end()))) MoveFileExW(t.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
+    writeSave(std::move(o));
 }
 static Game1 gameOf(const str& slug);
 static void loadState() {

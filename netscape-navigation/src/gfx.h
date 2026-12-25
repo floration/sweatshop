@@ -98,6 +98,7 @@ static PicP rollPic(Rng& g, const Roll& o) {
 static int trendId(const char* n) { for (int i = 0; i < NWEB; i++) if (TR[i].name == n) return i; return 0; }
 // a plain little clipart for icons and game sprites: no style, no surprises
 static PicP iconPic(const char* motif, int px = 48, int frames = 8, bool spin = false) {
-    Recipe r; r[R_KIND] = KD_ICON; const auto& z = kindSizes(KD_ICON); for (int i = 0; i < (int)z.size(); i++) if (z[i].w == px) r[R_SIZE] = i; int m = motifId(motif); r[R_TREND] = trendId("win95"); r[R_PAL] = TR[r[R_TREND]].pal0; r[R_MOTIF] = r[R_MOTIF2] = std::max(0, m); r[R_FRAMES] = at(FRAMES, frames); r[R_DELAY] = at(DELAYS, 12); r[R_COLORS] = at(COLORS, 64); r[R_SEED] = 5; if (spin) { r[R_KIND] = KD_ICON3D; r[R_SIZE] = 3; r[R_SOLID] = SH_MOTIF; } return POOL.get(r);
+    static std::map<std::pair<str, int>, PicP> had; PicP& hit = had[{ motif, px * 256 + frames * 2 + spin }]; if (hit) return hit;
+    Recipe r; r[R_KIND] = KD_ICON; const auto& z = kindSizes(KD_ICON); for (int i = 0; i < (int)z.size(); i++) if (z[i].w == px) r[R_SIZE] = i; int m = motifId(motif); r[R_TREND] = trendId("win95"); r[R_PAL] = TR[r[R_TREND]].pal0; r[R_MOTIF] = r[R_MOTIF2] = std::max(0, m); r[R_FRAMES] = at(FRAMES, frames); r[R_DELAY] = at(DELAYS, 12); r[R_COLORS] = at(COLORS, 64); r[R_SEED] = 5; if (spin) { r[R_KIND] = KD_ICON3D; r[R_SIZE] = 3; r[R_SOLID] = SH_MOTIF; } return hit = POOL.get(r);
 }
 static void drawPic(const PicP& p, int x, int y, double ms, bool moving = true) { if (!p) return; auto g = POOL.ready(p); if (g) blit(*g, moving ? frameOf(*g, ms) : 0, x, y); }

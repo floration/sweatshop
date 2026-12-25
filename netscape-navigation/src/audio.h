@@ -45,7 +45,8 @@ static void mixAudio(short* o, int n) {
 }
 static DWORD WINAPI audioThread(LPVOID) {
     WAVEFORMATEX wf = { WAVE_FORMAT_PCM, 2, SR, SR * 4, 4, 16, 0 }; HANDLE ev = CreateEventA(0, FALSE, FALSE, 0); HWAVEOUT wo; if (waveOutOpen(&wo, WAVE_MAPPER, &wf, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) return 0;
-    const int NBUF = 4, LEN = 900; static short buf[NBUF][LEN * 2]; static WAVEHDR hd[NBUF]; for (int i = 0; i < NBUF; i++) { hd[i].lpData = (LPSTR)buf[i]; hd[i].dwBufferLength = LEN * 4; waveOutPrepareHeader(wo, &hd[i], sizeof(WAVEHDR)); mixAudio(buf[i], LEN); waveOutWrite(wo, &hd[i], sizeof(WAVEHDR)); }
+    const int NBUF = 4, LEN = 480;   // 44 ms in all: a click has to sound like a click
+ static short buf[NBUF][LEN * 2]; static WAVEHDR hd[NBUF]; for (int i = 0; i < NBUF; i++) { hd[i].lpData = (LPSTR)buf[i]; hd[i].dwBufferLength = LEN * 4; waveOutPrepareHeader(wo, &hd[i], sizeof(WAVEHDR)); mixAudio(buf[i], LEN); waveOutWrite(wo, &hd[i], sizeof(WAVEHDR)); }
     for (;;) { WaitForSingleObject(ev, 20); for (int i = 0; i < NBUF; i++) if (hd[i].dwFlags & WHDR_DONE) { mixAudio(buf[i], LEN); waveOutWrite(wo, &hd[i], sizeof(WAVEHDR)); } }
 }
 static void audioInit() { InitializeCriticalSection(&g_acs); if (g_quiet) return; HANDLE h = CreateThread(0, 0, audioThread, 0, 0, 0); if (h) SetThreadPriority(h, THREAD_PRIORITY_HIGHEST); }

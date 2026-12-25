@@ -56,7 +56,9 @@ static void b3render(const B3Pose& P) {
             default: { float k = floorf(sat(.30f + (sh ? 0 : .85f * d)) * 9 + .5f) / 9; col = mixu(0x66708C, 0xFFFFFF, k); float gz = P.gx, gh = P.gy, u = (o.x - gz) / .43f, v = (o.y - gh) / .40f; if (o.z > 0) { if (u * u + v * v < 1) col = u * .5f - v > .62f ? 0x30384C : 0x05060A; u = (o.x - gz + .17f) / .15f; v = (o.y - gh - .16f) / .12f; if (u * u + v * v < 1) col = 0xFFFFFF; } } }
             B3C[at_] = col; }); }
 }
-static void b3draw(int X, int Y, const B3Pose& want, double now) {   // a new picture 12 times a second, and only if something moved
-    static B3Pose last; static double t = -1e9; if (now - t > 80 || now < t) { B3Pose q = want; float* f = &q.top; for (size_t i = 0; i < sizeof q / sizeof(float); i++) f[i] = floorf(f[i] * 64 + .5f) / 64; if (t < -1e8 || memcmp(&q, &last, sizeof q)) { b3render(q); last = q; } t = now; }
-    for (int j = 0; j < B3H; j++) for (int i = 0; i < B3W; i++) { u8 a = B3A[j * B3W + i]; int x = X - B3OX + i, y = Y - B3OY + 64 + j - 64; if (a == 1) dot1(x, y, B3C[j * B3W + i]); else if (a == 2 && ((x + y) & 1)) dot1(x, y, 0x10181C); }
+static void b3draw(int X, int Y, const B3Pose& want, double now) {   // a new picture 12 times a second, and only if something moved. It takes 7 ms, so a thread draws it and the mouse never waits for Binny
+    static B3Pose last, job; static double t = -1e9; static u32 C[B3W * B3H]; static u8 A[B3W * B3H]; static std::mutex m; static std::condition_variable cv; static bool have = false, up = false;
+    if (now - t > 80 || now < t) { B3Pose q = want; float* f = &q.top; for (size_t i = 0; i < sizeof q / sizeof(float); i++) f[i] = floorf(f[i] * 64 + .5f) / 64; if (t < -1e8 || memcmp(&q, &last, sizeof q)) { last = q;
+            if (g_test && !g_timing) { b3render(q); memcpy(C, B3C, sizeof C); memcpy(A, B3A, sizeof A); } else { { std::lock_guard<std::mutex> l(m); job = q; have = true; } if (!up) { up = true; std::thread([] { for (;;) { B3Pose p; { std::unique_lock<std::mutex> l(m); cv.wait(l, [] { return have; }); have = false; p = job; } b3render(p); std::lock_guard<std::mutex> l(m); memcpy(C, B3C, sizeof C); memcpy(A, B3A, sizeof A); } }).detach(); } cv.notify_one(); } } t = now; }
+    std::lock_guard<std::mutex> l(m); for (int j = 0; j < B3H; j++) for (int i = 0; i < B3W; i++) { u8 a = A[j * B3W + i]; int x = X - B3OX + i, y = Y - B3OY + 64 + j - 64; if (a == 1) dot1(x, y, C[j * B3W + i]); else if (a == 2 && ((x + y) & 1)) dot1(x, y, 0x10181C); }
 }

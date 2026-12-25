@@ -36,9 +36,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     loadState(); LARGE_INTEGER q; QueryPerformanceCounter(&q); DR = Rng((u64)q.QuadPart ^ (u64)time(0) << 20); POOL.start(clampv((int)std::thread::hardware_concurrency() / 2, 2, 8));
     WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"netnav"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); float k = std::min(1.f, std::min((wa.right - wa.left) / 1340.f, (wa.bottom - wa.top) / 1030.f)); if ((wa.bottom - wa.top) > 1500) k = 1.4f; RECT r = { 0, 0, (LONG)(1280 * k), (LONG)(960 * k) }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
     g_hwnd = CreateWindowW(L"netnav", L"NETSCAPE NAVIGATION", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + std::max(0, (int)(wa.bottom - wa.top - wh) / 2), ww, wh, 0, 0, hi, 0); vkrInit(hi, g_hwnd); ShowWindow(g_hwnd, SW_SHOW); g_boot = g_now = nowMs(); double t0 = nowMs(); helperEvent("start", "");
+    // Order matters for lag: sleep, wait for the graphics card, and only then read the mouse, paint and show.
+    // A quiet desktop is painted once per refresh of the monitor. Input wakes it up at once, up to 250 times a second.
+    timeBeginPeriod(1); double last = 0, hzAt = -1e9, every = 1000 / 60.;
     while (!g_exit) {
-        MSG m; while (PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } if (g_exit) break; RECT c; GetClientRect(g_hwnd, &c); int x = g_mx, y = g_my; if (c.right > 0 && c.bottom > 0) toPic((float)c.right, (float)c.bottom, x, y); IN_.mx = clampv(x, 0, SW - 1); IN_.my = clampv(y, 0, SH - 1); static HCURSOR oc = 0; desktop(nowMs()); HCURSOR nc = pointer(); if (oc != nc) { oc = nc; POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
-        g_time = (float)((nowMs() - t0) / 1000); g_on = std::min(1.f, g_time / .8f); if (g_min) { Sleep(30); continue; } double f0 = nowMs(); vkrFrame(g_scr.data()); if (nowMs() - f0 < 2) Sleep(4);
+        double now = nowMs(); if (now - hzAt > 2000) { hzAt = now; MONITORINFOEXW mi; mi.cbSize = sizeof mi; DEVMODEW dm = {}; dm.dmSize = sizeof dm; if (GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1) every = 1000. / clampv((int)dm.dmDisplayFrequency, 60, 250); }
+        for (double due = last + (g_min ? 30 : every); due - now > .3; now = nowMs()) { if (MsgWaitForMultipleObjectsEx(0, 0, (DWORD)std::max(1., due - now), QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0) { due = std::min(due, last + 4); if (due - nowMs() > .3) Sleep(1); } }
+        bool show = !g_min && vkrReady(); last = nowMs();
+        for (int part = 0; part < 16 && !g_exit; part++) {   // every press and release is handled where it happened, even when several arrive at once
+        bool more = false; MSG m; while (!more && PeekMessageW(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); more = m.message == WM_LBUTTONDOWN || m.message == WM_LBUTTONDBLCLK || m.message == WM_LBUTTONUP || m.message == WM_RBUTTONDOWN; } if (g_exit) break; RECT c; GetClientRect(g_hwnd, &c); int x = g_mx, y = g_my; if (c.right > 0 && c.bottom > 0) toPic((float)c.right, (float)c.bottom, x, y); IN_.mx = clampv(x, 0, SW - 1); IN_.my = clampv(y, 0, SH - 1); static HCURSOR oc = 0; desktop(nowMs()); HCURSOR nc = pointer(); if (oc != nc) { oc = nc; POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
+        if (!more) break; }
+        g_time = (float)((nowMs() - t0) / 1000); g_on = std::min(1.f, g_time / .8f); if (show) vkrFrame(g_scr.data());
     }
-    saveState(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
+    g_saveNow = true; saveState(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
 }

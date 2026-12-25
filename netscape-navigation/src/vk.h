@@ -22,7 +22,7 @@ static const uint32_t SPV_FRAG[] =
   X(vkCmdDraw) X(vkQueueSubmit) X(vkQueuePresentKHR) X(vkDeviceWaitIdle) X(vkQueueWaitIdle) X(vkCreateBuffer) \
   X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory) X(vkCmdPipelineBarrier) \
   X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCreateSampler) X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) \
-  X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets)
+  X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkGetPhysicalDeviceSurfacePresentModesKHR)
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 static PFN_vkCreateInstance vkCreateInstance;
 #define VKDECL(f) static PFN_##f f;
@@ -34,7 +34,7 @@ struct Vkr {
     VkCommandPool pool; VkSwapchainKHR sc = 0; VkExtent2D ext = { 0, 0 };
     std::vector<VkImage> imgs; std::vector<VkImageView> views; std::vector<VkSemaphore> done; VkImage pic; VkImageView picView;
     struct Frame { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer buf; void* map; } fr[2];
-    int fi = 0; bool dirty = false, fresh = true;
+    int fi = 0; bool dirty = false, fresh = true, got = false; uint32_t idx = 0; VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
 };
 static Vkr V;
 struct PresentPC { float win[2], off[2], size[2], crt, time, bend, on; };
@@ -58,8 +58,10 @@ static void imgBarrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkIm
 static bool createSwapchain() {
     vkDeviceWaitIdle(V.dev); VkSurfaceCapabilitiesKHR caps; VKC(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(V.pd, V.surf, &caps)); VkExtent2D e = caps.currentExtent;
     if (e.width == 0xFFFFFFFF) { RECT rc; GetClientRect(V.hwnd, &rc); e.width = rc.right; e.height = rc.bottom; } if (!e.width || !e.height) return false;
-    uint32_t n = caps.minImageCount + 1; if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount; VkCompositeAlphaFlagBitsKHR ca = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; if (!(caps.supportedCompositeAlpha & ca)) for (uint32_t b = 1; b; b <<= 1) if (caps.supportedCompositeAlpha & b) { ca = (VkCompositeAlphaFlagBitsKHR)b; break; }
-    VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.surface = V.surf; ci.minImageCount = n; ci.imageFormat = V.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; ci.imageExtent = e; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = VK_PRESENT_MODE_FIFO_KHR; ci.clipped = VK_TRUE; ci.oldSwapchain = V.sc;
+    // no queue of old pictures: the newest one replaces whatever is waiting. Only where that does not exist, wait in line, but in the shortest one
+    uint32_t mn = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(V.pd, V.surf, &mn, 0); std::vector<VkPresentModeKHR> pm(mn); vkGetPhysicalDeviceSurfacePresentModesKHR(V.pd, V.surf, &mn, pm.data()); V.mode = VK_PRESENT_MODE_FIFO_KHR; for (auto m : { VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR }) if (std::find(pm.begin(), pm.end(), m) != pm.end()) V.mode = m;
+    uint32_t n = V.mode == VK_PRESENT_MODE_FIFO_KHR ? std::max(2u, caps.minImageCount) : std::max(3u, caps.minImageCount + 1); if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount; VkCompositeAlphaFlagBitsKHR ca = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; if (!(caps.supportedCompositeAlpha & ca)) for (uint32_t b = 1; b; b <<= 1) if (caps.supportedCompositeAlpha & b) { ca = (VkCompositeAlphaFlagBitsKHR)b; break; }
+    VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.surface = V.surf; ci.minImageCount = n; ci.imageFormat = V.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; ci.imageExtent = e; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = V.mode; ci.clipped = VK_TRUE; ci.oldSwapchain = V.sc;
     VkSwapchainKHR ns; VKC(vkCreateSwapchainKHR(V.dev, &ci, 0, &ns)); for (auto s : V.done) vkDestroySemaphore(V.dev, s, 0); for (auto v : V.views) vkDestroyImageView(V.dev, v, 0); V.done.clear(); V.views.clear(); if (V.sc) vkDestroySwapchainKHR(V.dev, V.sc, 0);
     V.sc = ns; V.ext = e; uint32_t cnt_ = 0; vkGetSwapchainImagesKHR(V.dev, V.sc, &cnt_, 0); V.imgs.resize(cnt_); vkGetSwapchainImagesKHR(V.dev, V.sc, &cnt_, V.imgs.data());
     for (uint32_t i = 0; i < cnt_; i++) { VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VkSemaphore s; VKC(vkCreateSemaphore(V.dev, &si, 0, &s)); V.done.push_back(s); VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = V.imgs[i]; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = V.fmt; vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; VkImageView v; VKC(vkCreateImageView(V.dev, &vi, 0, &v)); V.views.push_back(v); }
@@ -110,9 +112,13 @@ static void record(VkCommandBuffer cb, Vkr::Frame& f, const u32* px, VkImage dst
     VkViewport v = { 0, 0, (float)e.width, (float)e.height, 0, 1 }; vkCmdSetViewport(cb, 0, 1, &v); vkCmdSetScissor(cb, 0, 1, &ri.renderArea); vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pipe); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pl, 0, 1, &V.set, 0, 0);
     PresentPC pc = { { (float)e.width, (float)e.height } }; pc.crt = g_crt ? 1.f : 0.f; pc.time = fmodf(g_time * 7.3f, 100.f); pc.bend = g_crt ? g_bend : 0; pc.on = g_on; fitPicture(pc.win[0], pc.win[1], pc.off[0], pc.off[1], pc.size[0], pc.size[1]); vkCmdPushConstants(cb, V.pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRendering(cb);
 }
+// All the waiting happens in here, before the mouse is read; vkrFrame() then shows what was painted without waiting for anything.
+static bool vkrReady() {
+    if (V.got) return true; if (V.dirty || !V.sc) { if (!createSwapchain()) return false; } VkFence both[2] = { V.fr[0].fence, V.fr[1].fence }; vkWaitForFences(V.dev, 2, both, VK_TRUE, UINT64_MAX); VkResult r = vkAcquireNextImageKHR(V.dev, V.sc, UINT64_MAX, V.fr[V.fi].acq, 0, &V.idx);
+    if (r == VK_ERROR_OUT_OF_DATE_KHR) { V.dirty = true; return false; } return V.got = r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
+}
 static void vkrFrame(const u32* px) {
-    if (V.dirty || !V.sc) { if (!createSwapchain()) return; } auto& f = V.fr[V.fi]; vkWaitForFences(V.dev, 1, &f.fence, VK_TRUE, UINT64_MAX); uint32_t idx; VkResult r = vkAcquireNextImageKHR(V.dev, V.sc, UINT64_MAX, f.acq, 0, &idx);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR) { V.dirty = true; return; } if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
+    if (!V.got) return; V.got = false; auto& f = V.fr[V.fi]; const uint32_t idx = V.idx; VkResult r;
     vkResetFences(V.dev, 1, &f.fence); vkResetCommandBuffer(f.cb, 0); VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; vkBeginCommandBuffer(f.cb, &bi); record(f.cb, f, px, V.imgs[idx], V.views[idx], V.ext);
     imgBarrier(f.cb, V.imgs[idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT); vkEndCommandBuffer(f.cb);
     VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO }; si.waitSemaphoreCount = 1; si.pWaitSemaphores = &f.acq; si.pWaitDstStageMask = &ws; si.commandBufferCount = 1; si.pCommandBuffers = &f.cb; si.signalSemaphoreCount = 1; si.pSignalSemaphores = &V.done[idx]; VKC(vkQueueSubmit(V.q, 1, &si, f.fence));

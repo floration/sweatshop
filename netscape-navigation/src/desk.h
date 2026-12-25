@@ -4,7 +4,7 @@
 #include <shellapi.h>
 #include <array>
 
-static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false; static Rng DR(1);
+static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false, g_timing = false; static Rng DR(1);
 struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false; Box old = {}; virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
 static std::vector<std::unique_ptr<Win>> WINS, NEWW; static Win* g_front = nullptr; static Win* g_wd = nullptr; static int g_wdMode = 0, g_wdx = 0, g_wdy = 0;
 template <class T> static T* openW(T* w) { if (w->x < 0) { static int k = 0; k = (k + 1) % 8; w->x = clampv((SW - w->w) / 2 - 60 + k * 22, 4, std::max(4, SW - w->w - 4)); w->y = clampv((SH - 30 - w->h) / 2 - 50 + k * 18, 2, std::max(2, SH - 32 - w->h)); } NEWW.emplace_back(w); g_front = w; return w; }
