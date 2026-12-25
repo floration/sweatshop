@@ -1,8 +1,20 @@
 # State
 
-**Round 2 is open.** Posted 2026-12-25, waiting for five numbers. Do not start round 3 before the vote.
+**Round 3 is open.** Posted 2026-12-25, waiting for five numbers. Do not start round 4 before the vote.
 
-## Round 2
+## Round 3
+
+Picks: R2-02 Three Rails, R2-08 Overprint, R2-11 Side B. Three picks, so: 3 refined, 6 pushed, 7 crossed.
+Ideas: `rounds/03/PLAN.md`. From here on round 03 is never changed.
+
+- Refined: 1 Three Rails (from 2), 2 Overprint (from 8), 3 Side B (from 11, now greens)
+- Pushed: 4 Double Stack, 5 Countdown (from 2); 6 Two Plates, 7 Spotlights (from 8); 8 Dashboard, 9 Home Run (from 11)
+- Crossed: 10 House Line, 11 Long Tail (2 x 11); 12 Shared Wall, 13 Party Wall (2 x 8); 14 High Water, 15 Runoff (8 x 11); 16 Full House (2 x 8 x 11)
+
+- Votes: none yet
+- Comments: none yet
+
+## Round 2 (closed)
 
 Picks: R1-10 Three Rails and R1-01 Color Bars. Two picks, so: 2 refined, 7 pushed, 7 crossed.
 Ideas: `rounds/02/PLAN.md`. From here on round 02 is never changed.
@@ -11,8 +23,9 @@ Ideas: `rounds/02/PLAN.md`. From here on round 02 is never changed.
 - Pushed: 3 Ceiling Rail, 4 Rumpus Room, 5 Copper, 6 Fine Print (from 10); 7 Test Card, 8 Overprint, 9 In The Red (from 1)
 - Crossed, 10 x 1: 10 Color Rails, 11 Side B, 12 Index, 13 Line Plan, 14 Loom, 15 High Rise, 16 Echo
 
-- Votes: none yet
-- Comments: none yet
+- Votes: goochie: 2, 8, 11. usbTypeF: did not vote.
+- Comments: goochie: "2 8 11 are good but 11 is too atari colored"
+- Final picks: 2, 8, 11
 
 ## Round 1 (closed)
 
@@ -28,7 +41,9 @@ Ideas: `rounds/01/PLAN.md`. Pictures: `rounds/01/`. From here on round 01 is nev
 ## Rules learned from comments
 
 - Everything else from round 1 is out (goochie, "dev null"). Do not bring back its looks: engraving, breakage, blueprint, pixels, chrome, toy blocks, brass plate, cut paper, software boxes, handwriting, faces, maps, art deco, chiseled stone.
-- What the two survivors share (our reading, not a comment): flat color, square solid letters, strict stripes and bars, old catalog and TV graphics, no illustration inside the letters.
+- No Atari colors: never red, orange or yellow and blue stripes side by side on cream or black (goochie on R2-11). Stripes come in one color family, or in one color.
+- Out since round 2: signal color bars, test cards, level meters, circuit traces, touching 70s stripes, transit maps, weaving, tiles, letters hanging from a rail, all-rail tall letters, echo trails.
+- What the round 1 survivors share (our reading, not a comment): flat color, square solid letters, strict stripes and bars, old catalog and TV graphics, no illustration inside the letters.
 
 The fixed rules are in `CLAUDE.md`.
 
@@ -37,6 +52,8 @@ The fixed rules are in `CLAUDE.md`.
 - `./build.bat` renders the round named by `ROUND` in `tools/make.mjs` and prints BUILD OK. Unchanged pictures are skipped.
 - Each concept is an entry in `tools/round01/`; a new round gets its own `tools/roundNN/index.mjs`.
 - `tools/round02/core.mjs` has the letters as center lines and draws true parallel rails along them, each in its own color. Keep strokes under about 0.27 of the height or the G closes up.
+- `tools/round03/core.mjs` is the newest copy: the G ends in a flat cut, plus `area` (clip to letters), `ink` and `lamp` (colors that mix). Copy it for the next round.
+- `numFont` must be the headline or text font of the concept, or the number falls back to a default font.
 - `obj/gray.png` (gray thumbnails) and `obj/icons.png` (all icons at 32 and 16) are only for checking.
 - Headline names, alphabets, swatch labels and game titles shrink by themselves when too wide. Text inside banners does not.
 - Polygons laid over a `vstroke` must run in the same direction, or the overlap turns into a hole.
