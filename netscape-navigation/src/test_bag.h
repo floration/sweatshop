@@ -11,6 +11,7 @@ static void bagBalance() {
                 bagBot(b, 1 / 60.f, hold, skill); b.step(1 / 60.f); fast = std::max(fast, hypotf(b.vx, b.vy)); for (auto& e : b.ev) n[e.what]++; b.ev.clear();
                 if (b.st == BagGame::WIRE) continue; out += b.x < 0 || b.x > 20 || b.z < -.01f || b.z > 3 || b.y < 0 || b.y > 41 || b.x != b.x || (b.st == BagGame::PLAY && b.x > LANE_X + .3f && b.y > 12);
             }
+            if (cap > 60 * 600) LOGT("   game %d takes %d s: fed %d times, ball at %.1f %.1f", i, cap / 60, b.fed, b.x, b.y);
             sum += (double)b.score; secs += cap / 60.; stuck += b.stuck; rank += b.rank; all.push_back(b.score);
         }
         std::sort(all.begin(), all.end()); str l; for (int i = 0; i < E_ALL; i++) { char q[64]; snprintf(q, 64, "%s %.1f, ", NAMES[i], n[i] / (double)N); l += q; }
@@ -61,6 +62,7 @@ static void bagTest() {
         const str n = "bag_" + num(MODES[r].w); if (r == NMODE - 1) shot("bag_load"); while (!w->art->ok) Sleep(10); LOGT("Face Baguette at %d: %d x %d, painted in %.1f s", SW, w->w, w->h, w->art->ms / 1000);
         check(SW == MODES[r].w && w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR, "it fits on the desktop"); IN_.mx = 5; IN_.my = 5; frames(40); shot((n + "_title").c_str());
         crop((n + "_big").c_str(), w->x + 4, w->y + 44, w->VW, w->VH * 2 / 3, 2);
+        crop((n + "_ramps").c_str(), w->x + 4 + w->VW / 7, w->y + 44 + w->VH / 7, w->VW * 5 / 7, w->VH / 4, 3);
         writePng(L"test_results\\" + widen(n) + L"_table.png", w->art->base.c.data(), w->VW, w->VH);
         key(VK_RETURN); frames(2); check(w->b.st == BagGame::LANE, "Enter starts it"); HELD[VK_SPACE] = true; frames(26); check(w->b.pull > .7f, "Space pulls the cork"); if (r == 0) shot((n + "_cork").c_str()); HELD[VK_SPACE] = false; frames(1); check(w->b.vy < -20, "and shoots"); frames(20); shot((n + "_play").c_str());
         if (r == NMODE - 1) {

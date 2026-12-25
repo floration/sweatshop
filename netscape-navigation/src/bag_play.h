@@ -36,7 +36,8 @@ struct BagGame {
         segs.push_back({ { WALL_L, 42 }, { WALL_L, ARCH_Y }, WALL_W, .35f, S_WALL }); segs.push_back({ { WALL_R, 42 }, { WALL_R, ARCH_Y }, WALL_W, .35f, S_WALL });
         for (int i = 0; i < 48; i++) segs.push_back({ archAt(i / 48.f), archAt((i + 1) / 48.f), WALL_W, .12f, S_WALL });
         segs.push_back({ { LANE_X, LANE_TOP }, { LANE_X, 42 }, .15f, .35f, S_WALL }); segs.push_back({ { LANE_X, LANE_TOP }, { 19.5f, LANE_TOP - 1.3f }, .08f, .2f, S_GATE });
-        segs.push_back({ { RAMPL_X, RAMPL_Y }, { RAMPL_X, 10.1f }, .14f, .3f, S_WALL }); segs.push_back({ { RAMPR_X, RAMPR_Y }, { RAMPR_X, 10.5f }, .14f, .3f, S_WALL }); segs.push_back({ { RAMPR_X, 10.5f }, { LANE_X, 9.5f }, .15f, .3f, S_WALL });
+        segs.push_back({ { RAMPL_X, RAMPL_Y }, { RAMPL_X, bRim(RAMPL_X) }, .14f, .3f, S_WALL }); segs.push_back({ { RAMPR_X, RAMPR_Y }, { RAMPR_X, BACK_Y }, .14f, .3f, S_WALL });
+        segs.push_back({ { RAMPR_X, BACK_Y }, { LANE_X, LANE_TOP }, .15f, .3f, S_WALL });
         for (int i = 0; i < 8; i++) { const float a = mixf(RAMPL_X, RAMPR_X, i / 8.f), b = mixf(RAMPL_X, RAMPR_X, (i + 1) / 8.f); segs.push_back({ { a, bRim(a) }, { b, bRim(b) }, .08f, .35f, S_WALL, DECK_Z - .3f }); }   // from below the beret is a wall, from above an edge
         for (float px : LANE_POST) segs.push_back({ { px, LANES_Y0 }, { px, LANES_Y1 }, .18f, .5f, S_POST });
         for (int i = 0; i + 1 < STACHES; i++) { const int id = i < CURL_FROM ? S_STACHE : S_CURL; both(STACHE[i], STACHE[i + 1], .20f, .4f, id, id); }
@@ -121,7 +122,7 @@ struct BagGame {
         height(); const float y0 = y; vy += GRAVITY * DT; const float drag = 1 - .05f * DT; vx *= drag; vy *= drag; const float v = hypotf(vx, vy); if (v > FASTEST) { vx *= FASTEST / v; vy *= FASTEST / v; }
         x += vx * DT; y += vy * DT;
         if (st == LANE) { const float floor_ = PLUNGER_Y + PLUNGER_PULL * pull - BALL_R; if (!launched && y > PLUNGER_Y - BALL_R - .05f) { y = floor_; vy = 0; }   // it sits on the cork
-            if (y > floor_) { y = floor_; if (vy > 0) { vy = vy > 4 ? -vy * .25f : 0; if (launched && fabsf(vy) < 1) launched = false; } } if (y < 7.7f) { st = PLAY; } }
+            if (y > floor_) { y = floor_; if (vy > 0) { vy = vy > 4 ? -vy * .25f : 0; if (launched && fabsf(vy) < 1) launched = false; } } if (y < LANE_TOP - 1.7f) { st = PLAY; } }
         for (auto& q : segs) {
             if ((q.id == S_GATE && st == LANE) || z > q.top || (q.id == S_CURL && whip[q.a.x > FACE_X] > .11f)) continue; if (q.id >= S_CHEESE && q.id < S_CHEESE + 3 && down[q.id - S_CHEESE]) continue;
             const float R = q.r + BALL_R; if (x < std::min(q.a.x, q.b.x) - R || x > std::max(q.a.x, q.b.x) + R || y < std::min(q.a.y, q.b.y) - R || y > std::max(q.a.y, q.b.y) + R) continue;
@@ -134,7 +135,7 @@ struct BagGame {
     }
     void over(int l, int pts, int e = E_ROLL) { if (lampT[l] > 0) return; lampT[l] = .8f; add(pts); tell(e); }
     void places(float y0) {   // what the ball rolls over
-        if (y0 < 5.4f && y >= 5.4f) for (int i = 0; i < 3; i++) if (x > LANE_POST[i] && x < LANE_POST[i + 1]) {
+        if (const float mid = (LANES_Y0 + LANES_Y1) / 2; y0 < mid && y >= mid) for (int i = 0; i < 3; i++) if (x > LANE_POST[i] && x < LANE_POST[i + 1]) {
             add(1000); progress(J_LANES); tell(E_LANE); lane[i] = true;
             if (lane[0] && lane[1] && lane[2]) { for (bool& b : lane) b = false; mult = mult == 1 ? 2 : mult == 2 ? 3 : 5; add(10000); tell(E_OUI); }
         }
