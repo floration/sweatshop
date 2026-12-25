@@ -42,6 +42,8 @@ const L = [
   ['Plate', (g, s, bg) => { const m = GW + 36, W = m + SW + 36; return { w: W, h: 144, b: rect(0, 0, W, 144, g) + rect(m, 6, W - m - 6, 132, bg) + at(18, 22, 1, nest(G(0) + G(108), bg, g, R3)) + soft(m + 15, 22, 1, s) }; }],
 ];
 
+export { INK, PAPER, RED, BLUE, GREEN, OCHRE, GRAY, TEAL, BRICK, line, rect, at, nest, R3, R2, i, e, tail, G };
+
 // icons on a 160 tile
 const ICON = [
   (c, bg) => rect(0, 0, 160, 160, bg) + at(25, 25, 1.1, nest(G(0), c, bg, R3)),
