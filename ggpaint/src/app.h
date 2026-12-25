@@ -817,12 +817,8 @@ static std::vector<OptItem> buildOptions() {
         for (int k = 0; k < 4; k++) {
             static const int bs[4] = { 40, 120, 200, 400 }; int val = bs[k], n = bombCount(val);
             v.push_back({ row(ax, 4, k), g_bombSize == val, [k](const IRect& r, bool on) {
-                optBg(r, on); u32 c = on ? C_WHITE : C_DARK; int rows = k + 1;   // a heap 1, 2, 3 or 4 rows high
-                int cx = r.x0 + r.w() / 2, by = r.y0 + r.h() / 2 + rows * 2;
-                for (int j = 0; j < rows; j++) for (int i = 0; i < rows - j; i++) {
-                    int x = cx - (rows - j) * 5 / 2 + i * 5, y = by - 4 - j * 4;
-                    fillRect(x + 1, y, 2, 4, c); fillRect(x, y + 1, 4, 2, c);
-                }
+                optBg(r, on); u32 c = on ? C_WHITE : C_DARK;   // a little round pile with as many dots as bombs
+                for (auto& s : bombRings(bombCount(bs[k]), 4.2f, 0)) fillRect(r.x0 + r.w() / 2 - 1 + (int)lroundf(s.x), r.y0 + r.h() / 2 - 1 + (int)lroundf(s.y), 3, 3, c);
             }, [val]() { g_bombSize = val; }, fmt(n == 1 ? "Blast %d px across, %d bomb" : "Blast %d px across, a pile of %d bombs", val, n) });
         }
         adjust(bx, sz, 10, 600, "Blast size"); break;
@@ -1947,21 +1943,11 @@ static const BombSprite& bombSprite() {
     return S;
 }
 static float bombPixel() { return tmax(1.f, g_zoom / g_scale); }   // UI px per icon pixel
-// the heap: rows of bombs, each lying in the hollows of the row under it, the whole heap centred on the click.
-// Places are in icon pixels from the click to the middle of each ball, bottom row first, middle of a row first.
-struct PileSpot { float x, y; };
+// the pile: a round heap centred on the click, turned differently every time. Places are in whole icon pixels from the
+// click to the middle of each ball, from the middle outward (the order they drop in).
 static std::vector<PileSpot> bombPile(const Bomb& b) {
-    std::vector<PileSpot> v; int n = bombCount((int)lroundf(b.R * 2)), w = 1; while (w * (w + 1) / 2 < n) w++;
-    float sp = bombSprite().bw, step = floorf(sp * 0.8f); int rows = 0;
-    for (int r = 0, leftN = n; leftN > 0; r++, rows++) {
-        int slots = w - r, m = tmin(slots, leftN), first = (slots - m) / 2; leftN -= m;
-        for (int j = 0; j < m; j++) {
-            int i = first + (m - 1) / 2 + ((j & 1) ? (j + 1) / 2 : -(j / 2));   // middle, right, left, right ...
-            float jx = n > 1 ? floorf(bombHash(i, r, b.seed) * 2.99f) - 1 : 0.f;   // not perfectly lined up
-            v.push_back({ floorf((i + r * 0.5f - (w - 1) * 0.5f) * sp) + jx, -r * step });
-        }
-    }
-    float up = floorf((rows - 1) * step * 0.5f); for (auto& s : v) s.y += up;
+    std::vector<PileSpot> v = bombRings(bombCount((int)lroundf(b.R * 2)), bombSprite().bw * 0.94f, b.seed);
+    for (auto& s : v) { s.x = floorf(s.x + .5f); s.y = floorf(s.y + .5f); }
     return v;
 }
 // bomb k of a pile drops in a moment after the one before it and bounces once; false = not there yet
@@ -2013,7 +1999,9 @@ static void drawBombs() {
     }
     for (auto& b : g_bombs) {
       std::vector<PileSpot> pile = bombPile(b); int n = (int)pile.size();
-      for (int k = n - 1; k >= 0; k--) {   // top row first: the lower ones lie in front, so every fuse shows
+      std::vector<int> order(n); for (int k = 0; k < n; k++) order[k] = k;
+      std::stable_sort(order.begin(), order.end(), [&](int p, int q) { return pile[p].y < pile[q].y; });
+      for (int k : order) {   // from the top down: the lower ones lie in front, so every fuse shows
         float dy; if (!bombDrop(b, k, n, dy)) continue;
         float left = bombLeft(b, k), ps = bombPixel();
         float ux = (originX() + b.x * g_zoom) / g_scale + pile[k].x * ps, uy = (originY() + b.y * g_zoom) / g_scale + (pile[k].y + dy) * ps;

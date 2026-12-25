@@ -629,6 +629,8 @@ static void balloonTests() {
         int rim = 0; if (g_doc.balloons[2].skin) for (u32 c : g_doc.balloons[2].skin->col) if (c == HEX(0x7020C0)) rim++;
         check(behind > 200 && rim > 200, fmt("balloons: a shot at the rim lands on both the balloon (%d px) and the picture (%d px)", rim, behind).c_str());
         g_fg = HEX(0x20A0A0); shoot(160, 240);
+        bool loopsAll = true; for (int k = 0; k < 24; k++) { flatten(g_doc, f0, k * 0.17f); flatten(g_doc, f1, k * 0.17f + (float)FX_LOOP); if (f0 != f1) loopsAll = false; }
+        check(loopsAll, "balloons: every moment of the bob is exactly the same one loop later");
         flatten(g_doc, f0, 0.7f); flatten(g_doc, f1, 0.7f + (float)FX_LOOP);
         std::vector<u8> g5; ggpEncode(g_doc, g5); Doc b5; std::string e5; bool ok = ggpDecode(g5, b5, e5); if (ok) flatten(b5, f2, 0.7f);
         check(f0 == f1 && ok && f2 == f0, "balloons: splattered ones loop and are kept in the .ggp");
@@ -1370,13 +1372,21 @@ static void runSelftest() {
         frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
         // a bigger blast is a bigger pile of the same bomb
         {
-            bool okN = true, okIn = true, okMid = true; int prev = 0, most = 0;
+            bool okN = true, okIn = true, okMid = true, okRound = true; int prev = 0, most = 0;
             for (int s = 10; s <= 600; s++) {
                 Bomb b; b.x = b.y = b.t = 0; b.R = s / 2.f; b.seed = 1234u + s; std::vector<PileSpot> p = bombPile(b);
                 okN = okN && (int)p.size() == bombCount(s) && bombCount(s) >= prev; prev = bombCount(s); most = tmax(most, prev);
-                float lo = 0, hi = 0; for (auto& q : p) { lo = tmin(lo, q.x); hi = tmax(hi, q.x); if (p.size() > 1 && sqrtf(q.x * q.x + q.y * q.y) + bombSprite().bw / 2 > b.R) okIn = false; }
-                if (fabsf(lo + hi) > bombSprite().bw + 3) okMid = false;
+                float mx = 0, my = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0, near2 = 1e9f;
+                for (size_t i = 0; i < p.size(); i++) {
+                    const PileSpot& q = p[i]; mx += q.x / p.size(); my += q.y / p.size(); x0 = tmin(x0, q.x); x1 = tmax(x1, q.x); y0 = tmin(y0, q.y); y1 = tmax(y1, q.y);
+                    if (p.size() > 1 && sqrtf(q.x * q.x + q.y * q.y) + bombSprite().bw / 2 > b.R) okIn = false;
+                    for (size_t j = 0; j < i; j++) near2 = tmin(near2, hypotf(q.x - p[j].x, q.y - p[j].y));
+                }
+                if (fabsf(mx) > 1.f || fabsf(my) > 1.f) okMid = false;
+                if (p.size() >= 6 && fabsf((x1 - x0) - (y1 - y0)) > bombSprite().bw * 0.5f) okRound = false;   // as wide as it's tall
+                if (near2 < bombSprite().bw * 0.75f) okRound = false;                                           // and none hidden behind another
             }
+            check(okRound, "bomb: the piles are round, with every bomb showing");
             check(okN && bombCount(10) == 1 && bombCount(40) == 1 && bombCount(120) == 3 && bombCount(200) == 6 && bombCount(400) == 10 && most == 21, "bomb: the pile only grows with the blast, 1 to 21 bombs");
             check(okIn && okMid, "bomb: every pile sits in the middle, inside its blast");
             static const int sizes[6] = { 40, 80, 120, 200, 400, 600 }; static const float at[6] = { 50, 120, 200, 300, 430, 580 };
@@ -1936,7 +1946,7 @@ static void runSelftest() {
         {
             g_pbMode = 0; g_pbSize = 50; g_fx = 0; g_fg = HEX(0xE02060);
             const float AX = 240, AY = 160; double left = 0, right = 0, ul = 0, ur = 0;
-            for (int n = 0; n < 40; n++) {
+            for (int n = 0; n < 240; n++) {   // plenty of shots: with 40, chance alone could tip it by 20 %
                 std::fill(L.col.begin(), L.col.end(), HEX(0xE8E4DA)); layerTouch(L, mkRect(0, 0, 480, 320));
                 click(AX, AY); settle();
                 for (int y = 0; y < 320; y++) for (int x = 0; x < 480; x++) {

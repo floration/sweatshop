@@ -327,7 +327,7 @@ static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
 static const float BALLOON_TAU = 6.2831853f;
 // where its middle is at time t: one bob per shader loop (so a GIF loops), each balloon at its own phase
 static void balloonCenter(const Balloon& b, float t, float& cx, float& cy) {
-    float w = BALLOON_TAU * fmodf(t, (float)FX_LOOP) / (float)FX_LOOP;   /* wrapped first, so a loop later is exactly the same */
+    float w = BALLOON_TAU * (fxs::fxStep(t, 60.f) / 60.f) / (float)FX_LOOP;   /* wrapped 60ths, so a loop later is exactly the same */
     cx = b.x + sinf(w + b.phase * 1.7f + 1.3f) * b.r * 0.07f;
     cy = b.y + sinf(w + b.phase) * b.r * 0.22f;
 }
@@ -385,7 +385,7 @@ static u32 balloonPx(const Balloon& b, float t, float px, float py) {
     // the string, waving as it hangs
     float sy = py - (cy + ry + kh), len = b.r * 2.6f;
     if (sy >= 0 && sy <= len) {
-        float w = BALLOON_TAU * t / (float)FX_LOOP * 2.f;
+        float w = BALLOON_TAU * (fxs::fxStep(t, 60.f) / 60.f) / (float)FX_LOOP * 2.f;
         float sx = cx + sinf(sy / tmax(4.f, b.r * 0.45f) - w + b.phase) * (b.r * 0.10f) * (sy / len + 0.2f);
         if (fabsf(px - sx) <= 0.6f) return HEX(0x505050);
     }
