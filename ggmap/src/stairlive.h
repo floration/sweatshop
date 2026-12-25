@@ -14,8 +14,8 @@ static bool sameShape(const Brush& a, const Brush& b) { if (a.f.size() != b.f.si
 static bool sameMapping(const FaceTex& a, const FaceTex& b) { return len(a.U - b.U) < 1e-9 && len(a.V - b.V) < 1e-9 && fabs(a.uo - b.uo) < 1e-6 && fabs(a.vo - b.vo) < 1e-6; }
 static bool sameTex(const FaceTex& a, const FaceTex& b) { return a.mat == b.mat && a.contents == b.contents && a.flags == b.flags && a.value == b.value && a.fixed == b.fixed && sameMapping(a, b); }
 static void stairAdopt(Stair& s, const StairPlan& p, StairPiece k, const Face& f, const FaceTex& old) {
-    V3 n = stairLocal(s, f.p.n); int part = partOf(s, p, k, n); if (part == SP_HIDDEN) return; if (k.kind == 1 && part == SP_TREAD) k.step = p.T - 1; StairPart& q = s.part[part]; FaceTex t = f.t, was = q.t;
-    if (sameMapping(f.t, old)) copyMapTo(t, was); else if (partAuto(part, n)) { flatten(t, f.p); double a = len(t.U), b = len(t.V); t.U = norm(was.U) * a; t.V = norm(was.V) * b; t.uo = t.vo = 0; } else { t = partPull(s, p, k, n, part, t); q.fitU = q.fitV = false; } q.t = t;
+    V3 n = stairNl(s, p, k, f.p.n); int part = partOf(s, p, k, f.p.n); if (part == SP_HIDDEN) return; if (k.kind == 1 && part == SP_TREAD) k.step = p.T - 1; StairPart& q = s.part[part]; FaceTex t = f.t, was = q.t;
+    if (sameMapping(f.t, old)) copyMapTo(t, was); else if (partAuto(part, n)) { flatten(t, f.p); double a = len(t.U), b = len(t.V); t.U = norm(was.U) * a; t.V = norm(was.V) * b; t.uo = t.vo = 0; } else { t = partPull(s, p, k, f.p.n, part, t); q.fitU = q.fitV = false; } q.t = t;
 }
 static void stairBuild(int id, Stair& s) {
     std::vector<int> ix = groupB(id); std::vector<Brush> bs; std::vector<StairPiece> ks; stairPieces(s, bs, ks); s.dirty = false; s.made.clear(); s.kinds = ks; if (bs.empty()) { for (int i : ix) s.made.push_back(M.br[i]); s.kinds.assign(ix.size(), { 0, 0 }); return; }
@@ -31,7 +31,7 @@ static void stairSync(bool force = false) {
         bool broken = ix.size() != s.made.size(), painted = false; std::vector<std::pair<int, int>> ch; for (size_t k = 0; k < ix.size() && !broken; k++) { const Brush &a = *s.made[k], &b = *M.br[ix[k]]; if (&a == &b) continue; broken = !sameShape(a, b); for (size_t j = 0; j < b.f.size() && !broken; j++) if (!sameTex(a.f[j].t, b.f[j].t)) { ch.push_back({ (int)k, (int)j }); painted = true; } }
         if (broken) { finalizeStair(id); say("The stairs were cut up, so they are plain brushes now. Undo brings the live ones back"); continue; }
         if (painted) {   // the first changed side of every kind counts for all steps
-            const StairPlan p = stairPlan(s); Stair n = s; std::map<int, std::pair<int, int>> first; for (auto& c : ch) { int part = partOf(s, p, s.kinds[c.first], stairLocal(s, s.made[c.first]->f[c.second].p.n)); if (part != SP_HIDDEN) first.insert({ part, c }); } bool all = first.count(SP_TREAD) && first.count(SP_RISER);
+            const StairPlan p = stairPlan(s); Stair n = s; std::map<int, std::pair<int, int>> first; for (auto& c : ch) { int part = partOf(s, p, s.kinds[c.first], s.made[c.first]->f[c.second].p.n); if (part != SP_HIDDEN) first.insert({ part, c }); } bool all = first.count(SP_TREAD) && first.count(SP_RISER);
             for (auto& c : first) { if (all && (c.first == SP_FSIDE || c.first == SP_BACK) && s.part[c.first].t.mat == caulkMat()) continue; stairAdopt(n, p, s.kinds[c.second.first], M.br[ix[c.second.first]]->f[c.second.second], s.made[c.second.first]->f[c.second.second].t); } s = n; stairBuild(id, s); continue;   // painting the whole thing leaves the caulk alone
         }
         for (size_t k = 0; k < ix.size(); k++) s.made[k] = M.br[ix[k]];

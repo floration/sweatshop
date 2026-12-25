@@ -60,6 +60,10 @@ Window            shows one step. Click its tread, riser or side, pick a texture
                   Fit U and Fit V, which keep filling the step after a resize. "Step U +" shifts the texture a bit more on each step
 In the 3D view    painting any single step (Shift+M, Alt+click, T, the Face tab) also changes all of them
 Settings          step height or step count, whole units, side walls, and other builds: solid blocks, sloped slab, open steps
+Shape             straight, or a 90 degree turn to the left or right. The box is then the corner the stairs turn around in, and
+                  "Stair width" says how wide the steps are. Everything else works the same. A curve can not have one big
+                  triangle under it, so every step gets its own caulked piece of filler. Step depth is measured along the
+                  middle. With the angle locked, the turn gets wider as steps are added
 Side walls        run at the angle of the stairs. Rail height is their height at the first step: the height of one step makes
                   them flush with the front edges of all steps, more makes them stick out
 Lock angle        every step keeps its height and depth, and resizing only adds or removes whole steps. Pull the stairs longer
