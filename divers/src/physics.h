@@ -44,15 +44,30 @@ static const PhysName PHYS_NAMES[] = {
     P_(track_pitch), P_(steep_pitch), P_(dive_pitch), P_(pitch_up), P_(pitch_down), P_(lean), P_(wobble), P_(inertia_pitch), P_(inertia_yaw), P_(inertia_roll), P_(tumble), P_(tail), P_(roll_strength), P_(lost_control), P_(roll_hold), P_(tuck_area), P_(flip_throw), P_(flip_tuck), P_(flip_rate), P_(tuck_roll), P_(tuck_roll_rate), P_(back_belly), P_(back_along), P_(back_side), P_(back_force), P_(back_control), P_(back_pitch), P_(twist_rate), P_(dodge_area), P_(dodge_time), P_(dodge_rest), P_(swoop_force), P_(swoop_time), P_(wind_scale), P_(wind_x), P_(wind_y), P_(wind_z)
 #undef P_
 };
+// The tracking suit: the same body and the same laws, in cloth that fills with air. Everything that is not in here is as it is in the slick.
+//   more lift for the air he meets, so he glides about 1.45 instead of 1.1 and falls a quarter slower
+//   more area every way: a slower box and a slower dive
+//   he is wider and there is more air to move out of the way: he turns, rolls and nods slower and banks less, he slides through a turn instead of cutting it, and the suit takes longer to fill
+struct SuitNum { float Phys::*at; float v; };
+static const SuitNum SUIT[] = {
+    { &Phys::neutral_belly, 0.62f }, { &Phys::neutral_along, 1.10f }, { &Phys::neutral_side, 1.10f }, { &Phys::brake_belly, 1.15f }, { &Phys::brake_along, 1.75f }, { &Phys::brake_side, 1.75f },
+    { &Phys::track_belly, 0.78f }, { &Phys::track_along, 0.23f }, { &Phys::track_side, 0.36f }, { &Phys::lean, 0.22f }, { &Phys::track_force, 0.36f }, { &Phys::track_pitch, -13.0f },
+    { &Phys::track_time, 0.75f }, { &Phys::track_time_slow, 3.0f }, { &Phys::response, 5.2f }, { &Phys::spin_rate, 2.05f }, { &Phys::track_turn, 0.66f }, { &Phys::roll_rate, 3.0f }, { &Phys::pitch_rate, 1.5f },
+    { &Phys::wobble, 0.6f }, { &Phys::inertia_pitch, 12.5f }, { &Phys::inertia_yaw, 14.0f }, { &Phys::inertia_roll, 3.0f }, { &Phys::tail, 0.14f }, { &Phys::roll_strength, 36.0f },
+    { &Phys::tuck_area, 0.48f }, { &Phys::tuck_roll, 19.0f }, { &Phys::twist_rate, 4.8f }, { &Phys::back_belly, 0.74f }, { &Phys::back_along, 0.88f }, { &Phys::back_side, 1.0f }, { &Phys::back_pitch, -11.0f },
+    { &Phys::swoop_force, 0.9f }, { &Phys::swoop_time, 1.8f } };
+static void wearSuit(Phys& p) { for (const SuitNum& n : SUIT) p.*n.at = n.v; }
 // physics.cfg: "name value" lines. Lines that start with # are left alone, and that is how the file starts out, so the game's own numbers count
-static void loadPhys(Phys& p, const char* path) {
-    p = Phys(); FILE* f = fopen(path, "r"); if (!f) return; char line[200], k[64]; float v;
-    while (fgets(line, sizeof line, f)) if (line[0] != '#' && sscanf(line, "%63s %f", k, &v) == 2 && v == v) for (const PhysName& n : PHYS_NAMES) if (!strcmp(k, n.name)) p.*n.at = v;
+static void loadPhys(Phys& p, const char* path, bool suit = false) {      // suit_ in front of a name: only in the tracking suit
+    p = Phys(); FILE* f = fopen(path, "r"); if (!f) { if (suit) wearSuit(p); return; } char line[200], k[64]; float v;
+    for (int pass = 0; pass <= (suit ? 1 : 0); pass++) { if (pass) { wearSuit(p); rewind(f); }
+        while (fgets(line, sizeof line, f)) if (line[0] != '#' && sscanf(line, "%63s %f", k, &v) == 2 && v == v) { const char* name = k; if (pass) { if (strncmp(k, "suit_", 5)) continue; name = k + 5; } for (const PhysName& n : PHYS_NAMES) if (!strcmp(name, n.name)) p.*n.at = v; } }
     fclose(f); p.mass = tmax(p.mass, 1.0f); p.track_time = tmax(p.track_time, 0.02f); p.max_horizontal = tmax(p.max_horizontal, 1.0f); p.max_vertical = tmax(p.max_vertical, 1.0f);
 }
 static void savePhys(const char* path) {
     FILE* f = fopen(path, "r"); if (f) { fclose(f); return; } f = fopen(path, "w"); if (!f) return; Phys p;
-    fprintf(f, "# DIVERS freefall physics. Take away the # in front of a line to change it. Read again at the start of every jump.\n"); for (const PhysName& n : PHYS_NAMES) fprintf(f, "#%s %g\n", n.name, p.*n.at); fclose(f);
+    fprintf(f, "# DIVERS freefall physics. Take away the # in front of a line to change it. Read again at the start of every jump.\n"); for (const PhysName& n : PHYS_NAMES) fprintf(f, "#%s %g\n", n.name, p.*n.at);
+    fprintf(f, "# The tracking suit. suit_ goes in front of any name above and counts only in the suit.\n"); for (const SuitNum& s : SUIT) for (const PhysName& n : PHYS_NAMES) if (n.at == s.at) fprintf(f, "#suit_%s %g\n", n.name, s.v); fclose(f);
 }
 
 struct Fly {   // what he is told to do

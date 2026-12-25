@@ -15,5 +15,11 @@ void main() {
     if (i == 0u) discard;
     uint c = S.pal[i];
     vec3 rgb = vec3(c & 255u, c >> 8 & 255u, c >> 16 & 255u) / 255.0;
+    // the tracking suit: the orange cloth is dyed blue. Skin has far less color in it and stays
+    if (U.cloud.z > 0.5) {
+        float dye = smoothstep(0.30, 0.42, (rgb.r - rgb.b) / max(rgb.r, 0.02)) * step(rgb.b, rgb.g + 0.05) * smoothstep(0.12, 0.2, rgb.r);
+        float l = dot(rgb, vec3(0.45, 0.45, 0.10));
+        rgb = mix(rgb, l * vec3(0.42, 0.76, 1.22), dye);
+    }
     o = vec4(psx(mix(rgb, U.fogCol.rgb, vFog), gl_FragCoord.xy), 1.0);
 }
