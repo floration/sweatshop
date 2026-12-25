@@ -150,7 +150,10 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
   Details page  for headwear: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
                 fills the openings (drops, jewels with a halo, 25 inlays, stones packed edge to edge, flowers), what runs
                 along the wires (stones, pearls, beads, twisted wire), what tops the points, which color the larger jewels
-                take, and velvet inside a crown in seven colors
+                take, and velvet inside a crown in seven colors. And chains: from shape to shape in one row or two, one
+                or three rows of swags under the band, a fringe, long strands at the temples, or over the head to a jewel
+                on top (on a headband, to one on the forehead). 18 kinds of links, how long and how heavy they are, and
+                what hangs from them: small stones, pears, pearls, metal balls, stars or coins
   Shapes page   for headwear: change single shapes. Click one on the piece, or on the little plan, to pick
                 it; click it again to take it out or put it back (Delete and right click do the same). A shape can also be
                 taller or shorter than the rest, or swapped for one of the other 21. "Left and right alike" changes both
