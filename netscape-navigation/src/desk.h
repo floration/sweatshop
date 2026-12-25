@@ -2,6 +2,7 @@
 #pragma once
 #include "helper.h"
 #include <shellapi.h>
+#include <array>
 
 static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false; static Rng DR(1);
 struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false; Box old = {}; virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
@@ -106,7 +107,8 @@ struct GameWin : Win {
 };
 #include "apple.h"
 #include "mine.h"
-static bool playing() { return findW<GameWin>() || findW<AppleWin>() || findW<MineWin>(); }
+#include "spider.h"
+static bool playing() { return findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>(); }
 static void startGame(const Game1& g) {
     helperEvent("game", g.slug); if (g.virus) { static const char* const W[] = { "", "It has turned your screen around so you can see the other side.", "It says your monitor is too warm.", "It brought friends.", "It has some offers for you.", "It frightened your icons." }; infect(g.virus); msg(g.slug, "This was not a game. " + str(W[g.virus]) + "\n\nIt will get bored in a moment.", "bomb"); return; } openW(new GameWin(g));
 }
@@ -190,7 +192,7 @@ static void world() {
 }
 struct Ico { const char *m, *s; std::function<void()> f; };
 static void trash() { if (!GS.binny) { helperEvent("poke", ""); return; } msg("Trash", "Binny remembers:\n\n" + pick("- 3 drafts of a letter to Debbie\n- level 2|- a screensaver of a toaster\n- your first password (it was \"password\")|- the manual\n- the other manual\n- a photo of the manual|- a list called \"people who are Gary\"\n- it is one name", DR), "trashcan"); }
-static const std::vector<Ico>& icons() { static const std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } } }; return v; }
+static const std::vector<Ico>& icons() { static const std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } } }; return v; }
 static void quitAll() { saveState(); g_exit = true; }
 
 // ------------------------------------------------------------------ one picture of the whole desktop
