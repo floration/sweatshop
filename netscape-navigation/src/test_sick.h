@@ -44,6 +44,7 @@ static void sickTest() {
         }
         LOGT("Binny threw up %d things and %d drops of slime in %.1f s, the slowest frame took %.1f ms", (int)JK.v.size(), (int)JK.goo.size(), (g_now - t0) / 1000, most);
         check(!throwingUp() && GS.sick == turn && JK.v.size() >= 12 && JK.goo.size() >= 20, "he throws up");
+        check(!JK.goo.empty() && JK.goo.back().color == turn - 1, "a new color every time: green, blue, red");
         check(icons().size() == before + (turn == 3) && (GS.hateris != 0) == (turn == 3), "the game comes out the third time: " + num(turn));
         frames(100); shot(("sick_" + num(turn) + "_after").c_str()); if (turn == 3) { crop("sick_pile", 400, SH - 260, 512, 250, 2); }
         int out = 0, awake = 0; for (auto& a : JK.v) { out += a.x < 0 || a.x > SW || a.y > SH - BAR || a.y < 0; awake += !a.asleep; }

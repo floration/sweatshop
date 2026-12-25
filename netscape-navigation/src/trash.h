@@ -138,7 +138,7 @@ static struct JkArt {
 
 // ------------------------------------------------------------------ how it falls
 struct Junk { int kind; float x, y, vx, vy, turn, spin; double born; bool asleep = false, home = false; float still = 0, go = 0, hx = 0, hy = 0; };   // home: it is on its way back into him
-struct Goo { float x, y, vx, vy, r, stick, top; double born; int st = 0; };   // st: 0 flies, 1 runs down the glass, 2 a puddle on the task bar
+struct Goo { float x, y, vx, vy, r, stick, top; double born; int st = 0, color = 0; };   // st: 0 flies, 1 runs down the glass, 2 a puddle on the task bar
 static struct { std::vector<Junk> v; std::vector<Goo> goo; float mx = -1, my = -1; } JK;
 static const float JK_PULL = 900;                            // dots per second, per second
 static const double GOO_DRY = 15000, GOO_GONE = 21000;       // when slime starts to dry, and when nothing is left
@@ -209,11 +209,19 @@ static void drawJunk(const Junk& a, float size = 1) {
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { const int q = y * JK_SIZE / n * JK_SIZE + x * JK_SIZE / n; if (p.a[q]) dot1(X + x, Y + y, p.c[q]); }
 }
 // The slime: every drop adds a soft hill to one field, and where the field is high enough there is slime. So drops run together.
-static void drawGoo() {
-    if (JK.goo.empty()) return;
+// Every color has a field of its own, so blue slime lies on what is left of the green instead of turning into it.
+enum { GOO_GREEN, GOO_BLUE, GOO_RED, GOO_COLORS };
+struct GooLook { u32 shade[6], shine; };                     // from the dark edge to the light side, and the wet spot
+static const GooLook GOO_LOOK[GOO_COLORS] = {
+    { { 0x1E4A0A, 0x34700E, 0x4E9A14, 0x6CC020, 0x92DC34, 0xC0F060 }, 0xF8FFE0 },
+    { { 0x0A1C5C, 0x10348C, 0x1850C0, 0x2878E8, 0x50A4FF, 0x98D0FF }, 0xF0FAFF },
+    { { 0x5A0810, 0x8C0C14, 0xBC141C, 0xE42828, 0xFF5848, 0xFF9C88 }, 0xFFF4EC },
+};
+static void drawGoo(int color) {
     static std::vector<float> f; if (f.size() != (size_t)SW * SH) f.assign((size_t)SW * SH, 0);
     int x0 = SW, y0 = SH, x1 = -1, y1 = -1; const int bottom = SH - BAR;
     for (auto& g : JK.goo) {
+        if (g.color != color) continue;
         const float dry = 1 - sat((float)((g_now - g.born - GOO_DRY) / (GOO_GONE - GOO_DRY))), r = g.r * dry * 1.9f; if (r < 1) continue;
         const float top = g.st ? g.top : g.y, wide = g.st == 2 ? 1.9f : 1;
         const int a0 = std::max(1, (int)(g.x - r * wide) - 2), a1 = std::min(SW - 2, (int)(g.x + r * wide) + 3), b0 = std::max(1, (int)(top - r)), b1 = std::min(bottom - 1, (int)(g.y + r) + 1);
@@ -228,12 +236,17 @@ static void drawGoo() {
         }
         x0 = std::min(x0, a0); x1 = std::max(x1, a1); y0 = std::min(y0, b0); y1 = std::max(y1, b1);
     }
-    static const u32 SHADE[] = { 0x1E4A0A, 0x34700E, 0x4E9A14, 0x6CC020, 0x92DC34, 0xC0F060 };
+    const GooLook& look = GOO_LOOK[color];
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         const float* h = &f[(size_t)y * SW + x]; if (*h < .22f) continue;
         const float gx = h[1] - h[-1], gy = (y + 1 < bottom ? h[SW] : h[0]) - h[-SW], light = (gx * .5f + gy * .8f) * 2.2f;   // the lamp is up on the left, as for Binny
         const int k = clampv((int)floorf(3.f + light * 5 + ((x + y) & 1 ? .25f : -.25f)), 0, 5);
-        dot1(x, y, *h < .29f ? SHADE[0] : light > .42f && *h > .4f && *h < .8f ? 0xF8FFE0 : SHADE[k]);
+        dot1(x, y, *h < .29f ? look.shade[0] : light > .42f && *h > .4f && *h < .8f ? look.shine : look.shade[k]);
     }
     for (int y = y0; y <= y1; y++) std::fill(f.begin() + (size_t)y * SW + x0, f.begin() + (size_t)y * SW + x1 + 1, 0.f);
+}
+static void drawAllGoo() {                                   // the oldest color first, the newest on top
+    int last[GOO_COLORS] = { -1, -1, -1 }; for (size_t i = 0; i < JK.goo.size(); i++) last[JK.goo[i].color] = (int)i;
+    int order[GOO_COLORS] = { 0, 1, 2 }; std::sort(order, order + GOO_COLORS, [&](int a, int b) { return last[a] < last[b]; });
+    for (int c : order) if (last[c] >= 0) drawGoo(c);
 }

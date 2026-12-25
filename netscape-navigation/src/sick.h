@@ -38,7 +38,7 @@ static void spitJunk() {
 }
 static void spitGoo(bool weak) {
     Goo g = {}; mouthAt(g.x, g.y);
-    const int d = spitDir(); g.x += DR.r(-16, 16); g.vx = d * (weak ? DR.r(0, 60) : DR.r(40, 430)); g.vy = weak ? -DR.r(20, 120) : -DR.r(200, 540); g.r = DR.r(4, 10); g.stick = weak ? .1f : DR.r(.35f, 1.1f); g.born = g_now + DR.i(3000);
+    const int d = spitDir(); g.x += DR.r(-16, 16); g.vx = d * (weak ? DR.r(0, 60) : DR.r(40, 430)); g.vy = weak ? -DR.r(20, 120) : -DR.r(200, 540); g.r = DR.r(4, 10); g.stick = weak ? .1f : DR.r(.35f, 1.1f); g.born = g_now + DR.i(3000); g.color = GS.sick % GOO_COLORS;   // green, blue, red with the game, and from the start again
     JK.goo.push_back(g); if (JK.goo.size() > 90) JK.goo.erase(JK.goo.begin());
 }
 static void gameLands() {
@@ -104,7 +104,7 @@ static void sickPose(B3Pose& q) {
 // layer 0: under Binny, 1: over him
 static void trashDraw(int layer) {
     ClipTo k({ 0, 0, SW, SH - BAR });
-    if (!layer) { trashTick(); sickTick(); drawGoo(); }
+    if (!layer) { trashTick(); sickTick(); drawAllGoo(); }
     for (auto& a : JK.v) { const bool above = GS.binny && (g_now - a.born < 420 || (a.home && a.go > .35f)); if (above == (layer == 1)) drawJunk(a, a.home ? 1 - .45f * sat(a.go * 2 - 1) : 1); }
     if (layer && SICK.fly >= 0) {
         const float q = sat((float)((g_now - SICK.fly) / FLY_MS)); int x, y; iconAt((int)icons().size() - 1, x, y); const int z = SH >= 768 ? 2 : 1; x += z == 2 ? 10 : 26; y -= z == 2 ? 4 : 0;
