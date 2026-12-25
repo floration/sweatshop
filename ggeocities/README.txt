@@ -19,8 +19,10 @@ THE WALL
   Z                    1x or 2x
   P                    page background: stars, black, white, gray, a rolled tile
 On the left: which styles and kinds are in the dice (right-click one for only
-that), your own words separated by commas, and the tech limits. In Signatures
-there is also "Fan of": which sorts of made-up things people are fans of.
+that), your own words separated by commas, and the tech limits: select boxes for
+weight, colors, palette, dither and speed (click for the list, or scroll). In
+Signatures there is also "Fan of": which sorts of made-up things people are fans
+of.
 
 ONE GIF
   R                    reroll it
