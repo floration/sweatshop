@@ -23,7 +23,8 @@ static const int MAX_BALLS = 512;
 // goochie: floating balloons. They float over the whole picture (on top of every layer), each bobbing up and down
 // (and swaying a little) at its own phase, on the shader loop so GIFs loop seamlessly. Kept in the .ggp, drawn into
 // every export. Laser, fire, the bomb and the drift car pop them.
-struct Balloon { float x, y, r, phase; u32 col; u32 seed; float pad0, pad1; };   // x, y: middle of the balloon at rest
+// paint: shader id | pattern << 8 | pattern / shader scale - 1 << 16 (0 = plain colour, as in files from before balloons had paints)
+struct Balloon { float x, y, r, phase; u32 col; u32 seed; u32 col2; u32 paint; };   // x, y: middle of the balloon at rest; col2: the pattern's background
 static const int MAX_BALLOONS = 256;
 struct Doc {
     int w = 0, h = 0;
@@ -319,12 +320,26 @@ static void balloonCenter(const Balloon& b, float t, float& cx, float& cy) {
     cx = b.x + sinf(w + b.phase * 1.7f + 1.3f) * b.r * 0.07f;
     cy = b.y + sinf(w + b.phase) * b.r * 0.22f;
 }
+// goochie: the rubber's colour lx, ly pixels from the balloon's middle, in the pattern and shader it was made with (they
+// bob along with it); 0 = a see-through gap of the pattern
+static u32 balloonPaint(const Balloon& b, int lx, int ly, float t) {
+    int id = (int)(b.paint & 255), pat = (int)(b.paint >> 8 & 255), sc = (int)(b.paint >> 16 & 127) + 1;
+    if (!b.paint) return b.col;
+    const u32 c565 = (u32)(CR(b.col2) >> 3) << 11 | (u32)(CG(b.col2) >> 2) << 5 | (u32)(CB(b.col2) >> 3);
+    const float tq = fxs::fxStep(t, 60.f) / 60.f;   /* wrapped 60ths: loops exactly */
+    if (fxs::fxScrollId(id)) return fxEval(b.col, (u32)id | c565 << 8 | (u32)(pat & 127) << 24, lx, ly, tq);
+    if (!patBit(pat, (int)floorf((float)lx / sc), (int)floorf((float)ly / sc))) return CA(b.col2) ? withA(b.col2, 255) : 0;   /* the shader paints the pattern's dots, the gaps are background, like the brush */
+    if (!id) return b.col;
+    u32 f = fxs::fxTwoColor(id) ? c565 << 8 : (u32)((lx * 3 + ly) & 255) << 8 | (b.seed & 255) << 16;
+    return fxEval(b.col, (u32)id | f | (u32)(sc - 1) << 24, lx, ly, tq);
+}
 // the balloon's colour at canvas pixel (px, py) (pass the pixel's middle), or 0 where it isn't
 static u32 balloonPx(const Balloon& b, float t, float px, float py) {
     float cx, cy; balloonCenter(b, t, cx, cy);
     const float rx = b.r, ry = b.r * 1.18f;
     float u = (px - cx) / rx, v = (py - cy) / ry, d = u * u + v * v;
-    u32 c = b.col;
+    u32 c = b.col; bool gap = false;
+    if (b.paint && fabsf(u) <= 1.f && fabsf(v) <= 1.4f) { u32 k = balloonPaint(b, (int)floorf(px) - (int)lroundf(cx), (int)floorf(py) - (int)lroundf(cy), t); if (k) c = k; else gap = true; }   /* the outline, the shine and the knot stay whole over gaps */
     auto shade = [](u32 k, float m) { return RGBA(tclamp((int)(CR(k) * m), 0, 255), tclamp((int)(CG(k) * m), 0, 255), tclamp((int)(CB(k) * m), 0, 255), 255); };
     auto mixW = [](u32 k, float a) { return RGBA((int)(CR(k) + (255 - CR(k)) * a), (int)(CG(k) + (255 - CG(k)) * a), (int)(CB(k) + (255 - CB(k)) * a), 255); };
     if (d <= 1.f) {
@@ -332,6 +347,7 @@ static u32 balloonPx(const Balloon& b, float t, float px, float py) {
         if (rim < 1.2f) return shade(c, 0.45f);        // a dark outline
         float hx = u + 0.38f, hy = v + 0.42f;          // the shine, up and left
         if (hx * hx / 0.03f + hy * hy / 0.07f < 1.f) return mixW(c, 0.8f);
+        if (gap) return 0;
         float lit = 1.05f - 0.35f * tmax(0.f, u * 0.55f + v * 0.85f) - 0.15f * d * d;   // darker toward the bottom right
         return shade(c, lit);
     }

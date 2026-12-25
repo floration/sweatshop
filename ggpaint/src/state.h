@@ -69,7 +69,7 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Click: lightning strikes down from the top of the picture to that spot. Drag: a bolt arcs between where you pressed and where you let go. It flashes, flickers and strikes again along a new path, in your color. Right-click uses the background color.",
     "A see-through highlighter that never builds up within one stroke.",
     "Click to let a colony of termites loose on the layer (hold to keep more coming): they wander through the paint chewing see-through tunnels with gnawed edges, until they've had their fill.",
-    "Click to tie a balloon there, in your color (right-click: the background color). Each one bobs up and down on its own beat and stays, GIFs too. The laser, fire, the bomb and the drift car pop them.",
+    "Click to tie a balloon there, in your color / pattern / shader (right-click: the background color). Each one bobs up and down on its own beat and stays, GIFs too. The laser, fire, the bomb and the drift car pop them.",
     "Draw with a glowing glass tube, like a neon sign, in your color / pattern / shader: it lights up what's round it and flickers as fast as you like. Right-click uses the background color. Shift draws a straight tube." };
 
 // what the screen shader gets every frame (std140 layout, see shaders/screen.frag)

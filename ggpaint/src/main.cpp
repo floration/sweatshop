@@ -575,6 +575,34 @@ static void balloonTests() {
     fireMove(bx, by - 65); balloonsHazards(); TS.btn = -1; actEnd();
     check(n0 == 4 && g_doc.balloons.size() == 3, "balloons: a fast drag doesn't jump over one");
     g_fireMode = 0;
+    // goochie: "make the balloons respect the shader and patterns"
+    {
+        docNew(480, 240, HEX(0x9FD4F0)); afterDocChange(); g_undo.clear(); setTool(T_BALLOON); g_balloonSize = 60; g_pattern = 0; g_fx = 0; g_fxScale = 1;
+        struct Row { int pat, fx, scale; u32 fg, bg; };
+        const Row rows[10] = { { 0, 1, 1, HEX(0xFF2090), HEX(0xFFFFFF) }, { 31, 0, 2, HEX(0xE02030), HEX(0xFFFFFF) }, { 27, 0, 2, HEX(0x2060E0), HEX(0xFFE040) }, { 0, 69, 1, HEX(0x20B040), HEX(0xFFFFFF) }, { 20, 0, 2, HEX(0x202020), 0 },
+                               { 0, 44, 1, HEX(0xFFC020), HEX(0xFFFFFF) }, { 28, 98, 1, HEX(0xFF30A0), HEX(0xFFFFFF) }, { 49, 5, 2, HEX(0xFFC020), HEX(0x602090) }, { 0, 38, 1, HEX(0xFFFFFF), HEX(0xFFFFFF) }, { 0, 0, 1, HEX(0xE02030), HEX(0xFFFFFF) } };
+        for (int k = 0; k < 10; k++) {
+            g_pattern = rows[k].pat; g_fx = rows[k].fx; g_fxScale = rows[k].scale; g_fg = rows[k].fg; g_bg = rows[k].bg;
+            float x = 48.f + (k % 5) * 96, y = 50.f + (k / 5) * 105; toolDown(0, x, y, false); toolUp(0, x, y);
+        }
+        g_pattern = 0; g_fx = 0; g_fxScale = 1; g_bg = HEX(0xFFFFFF);
+        std::string got; bool painted = g_doc.balloons.size() == 10;
+        for (int k = 0; k < 10 && painted; k++) {   // how many different rubber colours each one has, over the loop
+            std::set<u32> cs; const Balloon& b = g_doc.balloons[k];
+            for (int f = 0; f < 4; f++) for (int y = -20; y < 20; y++) for (int x = -20; x < 20; x++) cs.insert(balloonPaint(b, x, y, f * 0.7f));
+            got += fmt(" %d", (int)cs.size()); if (k == 9 ? cs.size() != 1 : cs.size() < 2) painted = false;
+        }
+        check(painted, fmt("balloons: they take the pattern and shader, a plain one stays plain (colors each:%s)", got.c_str()).c_str());
+        std::vector<u32> p0, p1; flatten(g_doc, p0, 0.3f); flatten(g_doc, p1, 0.3f + (float)FX_LOOP);
+        float gx, gy; balloonCenter(g_doc.balloons[4], 0.3f, gx, gy); int see = 0; for (int y = -20; y < 20; y++) for (int x = -20; x < 20; x++) if (p0[(size_t)((int)gy + y) * 480 + (int)gx + x] == HEX(0x9FD4F0)) see++;
+        check(see > 300, fmt("balloons: see-through pattern gaps show the picture behind (%d px)", see).c_str());
+        check(p0 == p1, "balloons: patterned and shaded ones loop too");
+        std::vector<u8> g2; ggpEncode(g_doc, g2); Doc b2; std::string e3; bool ok = ggpDecode(g2, b2, e3); std::vector<u32> p2; if (ok) flatten(b2, p2, 0.3f); check(ok && p2 == p0, "balloons: their paint is kept in the .ggp");
+        appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); shotPng("67_balloon_paints_app.png");
+        shotCrop("67_balloon_paints.png", cxToUI(0) * g_scale, cyToUI(0) * g_scale, (cxToUI(480) - cxToUI(0)) * g_scale, (cyToUI(240) - cyToUI(0)) * g_scale, 2);
+        remove("test_results/balloon_paints.gif"); saveImageFile("test_results/balloon_paints.gif", g_doc, 0.f, e3);
+        g_balloonSize = 40;
+    }
     setTool(T_PENCIL); g_fg = HEX(0x000000);
 }
 // goochie: "a neon sign drawing tool, should have subtle animation"

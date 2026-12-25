@@ -83,7 +83,8 @@ red-orange. Shift draws a straight tube snapped to 15 degrees. Options: flicker 
 moment. It keeps animating in the picture, is kept in the .ggp and loops seamlessly in a GIF.
 
 Balloons (the red balloon): click to put one there in the foreground colour, right-click
-for the background colour. Each bobs up and down on its own beat, floating over every layer, and stays until
+for the background colour. It's made with the picked pattern and shader (at the brush's pattern / shader
+scale), which bob along with it; see-through pattern gaps stay see-through. Each bobs up and down on its own beat, floating over every layer, and stays until
 something pops it: the laser's beam, fire (torch, flames or lava), a bomb's blast or the drift car. The
 option sets their size. Placing and popping are undo steps. Balloons are kept in the .ggp and drawn into
 every saved picture; in a GIF they bob and loop seamlessly. Flip, rotate and scale carry them along.

@@ -1787,6 +1787,7 @@ static void balloonPlace(int btn, float cx, float cy) {
     finishPending(); selCommit();
     u32 c = btn == 1 ? g_bg : g_fg; if (!CA(c)) c = HEX(0xE02030);   // a see-through colour: a red one
     Balloon b = {}; b.x = cx; b.y = cy; b.r = tmax(4.f, g_balloonSize / 2.f); b.phase = rndf() * BALLOON_TAU; b.col = withA(c, 255); b.seed = (u32)(rndf() * 1e9f);
+    b.col2 = btn == 1 ? g_fg : g_bg; if (g_fx || g_pattern) b.paint = (u32)(g_fx & 255) | (u32)(g_pattern & 255) << 8 | (u32)(tclamp(g_fxScale, 1, 128) - 1) << 16;
     DocShape before = captureShape(); g_doc.balloons.push_back(b); pushShapeUndo("Balloon", before);
 }
 // pop every balloon touching the circle (x, y, rad) as it is right now; rubber shreds fly off on screen
@@ -1803,7 +1804,8 @@ static int balloonsPopCircle(float x, float y, float rad) {
         float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = b.r * g_zoom / g_scale;
         for (int k = 0; k < 26; k++) {
             float a = rndf() * BALLOON_TAU, v = (60 + rndf() * 160) * tmax(1.f, ur / 30.f);
-            g_parts.push_back({ ux + cosf(a) * ur * 0.6f, uy + sinf(a) * ur * 0.7f, cosf(a) * v, sinf(a) * v - 50, 0.25f + rndf() * 0.35f, k % 5 == 0 ? HEX(0xFFFFFF) : b.col });
+            u32 bit = balloonPaint(b, (int)(cosf(a) * b.r * 0.6f), (int)(sinf(a) * b.r * 0.7f), (float)g_fxTime); if (!bit) bit = b.col;   /* shreds of the paint it had there */
+            g_parts.push_back({ ux + cosf(a) * ur * 0.6f, uy + sinf(a) * ur * 0.7f, cosf(a) * v, sinf(a) * v - 50, 0.25f + rndf() * 0.35f, k % 5 == 0 ? HEX(0xFFFFFF) : bit });
         }
         g_doc.balloons.erase(g_doc.balloons.begin() + i); n++;
     }
