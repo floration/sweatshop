@@ -1,7 +1,21 @@
 // test_sick.h - part of the self test: Binny is clicked until he throws up, three times, and Hateris is played by a bot
 #pragma once
 
+// The computer starts in the size that was saved, so nobody has moved him yet: he must be on the screen in all of them
+static void cornerTest() {
+    const int was = GS.res; GS.binny = 1;
+    for (int r = 0; r < NMODE; r++) {
+        GS.res = r; setMode(r); BN.in = -1; BN.x = 1024 - 84; BN.y = 768 - 90;
+        frames(40); bnQuiet(); IN_.mx = 300; IN_.my = 200; frames(20);
+        const Px with = g_scr; GS.binny = 0; frames(1); int seen = 0; for (size_t i = 0; i < with.size(); i++) seen += with[i] != g_scr[i]; GS.binny = 1;
+        LOGT("Binny at a start with %d x %d: at %.0f, %.0f, %d dots of him can be seen", SW, SH, BN.x, BN.y, seen);
+        check(BN.x < SW - 50 && BN.y < SH - BAR - 50 && seen > 8000, "Binny is on the screen at a start with " + num(SW));
+        if (!r) { frames(2); shot("binny_start_640"); }
+    }
+    GS.res = was; setMode(was); BN.in = -1; frames(40); bnQuiet(); frames(2);
+}
 static void sickTest() {
+    cornerTest();
     for (auto& w : WINS) w->dead = true;
     GS.binny = 1; GS.sick = GS.hateris = 0; GS.metBinny = 1; bnQuiet(); BN.duck = -9999; frames(3);
     const size_t before = icons().size();
