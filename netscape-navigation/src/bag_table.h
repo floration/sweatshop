@@ -11,7 +11,10 @@ static const float LANE_X = 17.6f, LANE_MID = 18.45f, PLUNGER_Y = 36.6f, PLUNGER
 static const V2 EYE_AT = { 5.9f, 12.8f }, NOSE_AT = { FACE_X, 17.6f }, WING_AT = { 8.25f, 18.3f }, MOUTH_AT = { FACE_X, 24.0f };
 static const float EYE_R = 1.55f, NOSE_R = 1.25f, WING_R = .72f, MOUTH_RX = 1.5f, MOUTH_RY = .95f;
 static const V2 STACHE[] = { { 9.3f, 20.35f }, { 8.1f, 20.75f }, { 7.0f, 21.0f }, { 6.05f, 20.85f }, { 5.3f, 20.2f }, { 5.05f, 19.3f }, { 5.4f, 18.6f }, { 6.0f, 18.7f }, { 6.1f, 19.3f } };
-static const int STACHES = 9;
+static const int STACHES = 9, CURL_FROM = 3;                 // from here on it is the curl, a spring: it unrolls to these places and throws the ball away
+static const V2 UNROLLED[STACHES] = { { 9.3f, 20.35f }, { 8.1f, 20.75f }, { 7.0f, 20.95f }, { 6.0f, 20.6f }, { 5.15f, 20.0f }, { 4.4f, 19.3f }, { 3.75f, 18.5f }, { 3.2f, 17.7f }, { 2.8f, 16.9f } };
+static const float CURLS[4] = { 1, .5f, 0, 1.18f };           // its pictures: at rest, on the way, unrolled, and rolled up too far
+static V2 stacheAt(int k, int pic) { const float c = CURLS[pic]; return { mixf(UNROLLED[k].x, STACHE[k].x, c), mixf(UNROLLED[k].y, STACHE[k].y, c) }; }
 static const V2 SLING[3] = { { 4.15f, 28.4f }, { 4.15f, 31.5f }, { 6.45f, 33.2f } };
 static const V2 GUIDE[3] = { { 2.5f, 28.0f }, { 2.5f, 32.3f }, { 4.85f, 34.05f } };
 static const V2 FLIP_AT = { 5.2f, 34.6f }; static const float FLIP_L = 3.25f, FLIP_R0 = .5f, FLIP_R1 = .3f, FLIP_REST = .49f, FLIP_UP = -.50f; static const int FLIPS = 9;   // angles below and above the horizontal, and pictures between
@@ -53,7 +56,7 @@ enum { W_BROW, W_EAR, WIRES };                               // over the forehea
 static const BagWire& bWire(int i) {
     static const BagWire W[WIRES] = {
         { { 16.2f, 11.3f, 2.4f }, { 15.4f, 10.75f, 2.4f }, { 13.0f, 10.8f, 2.38f }, { 9.3f, 10.7f, 2.34f }, { 5.0f, 10.8f, 2.28f }, { 2.2f, 11.6f, 2.2f }, { .45f, 14.2f, 2.1f }, { .1f, 18.5f, 1.9f }, { .2f, 23.4f, 1.65f }, { 1.6f, 26.9f, 1.2f }, { 3.33f, 28.8f, .5f } },
-        { { 20.5f, 15.6f, 2.0f }, { 20.0f, 18.5f, 1.95f }, { 19.3f, 21.5f, 1.85f }, { 18.4f, 24.4f, 1.65f }, { 16.6f, 27.1f, 1.15f }, { bMir(3.33f), 28.8f, .5f } } };
+        { { 20.85f, 15.7f, 1.3f }, { 20.35f, 18.5f, 1.75f }, { 19.3f, 21.5f, 1.85f }, { 18.4f, 24.4f, 1.65f }, { 16.6f, 27.1f, 1.15f }, { bMir(3.33f), 28.8f, .5f } } };
     return W[i];
 }
 
@@ -62,8 +65,8 @@ static float cigLeft(int n) { return .30f + .70f * (1 - n / (float)(CIGS - 1)); 
 static V3 cigTip(int n) { return CIG_A + (CIG_B - CIG_A) * (cigLeft(n) + .05f); }
 static V2 archAt(float t) { const float a = PI_ + PI_ * t; return { ARCH_X + ARCH_RX * cosf(a), ARCH_Y + ARCH_RY * sinf(a) }; }   // 0 left, 1 right
 
-enum { G_EYEL, G_EYER, G_NOSE, G_CHEESE, G_CIG, G_MOUTH, G_TABAC, G_SLINGL, G_SLINGR, G_STACHE, G_FLIPL, G_FLIPR, G_PLUNGER, G_ALL };
-static const int BAG_STATES[G_ALL] = { 2, 2, 2, 8, CIGS, 2, 2, 2, 2, 2, FLIPS, FLIPS, 6 };
+enum { G_EYEL, G_EYER, G_NOSE, G_CHEESE, G_CIG, G_MOUTH, G_TABAC, G_SLINGL, G_SLINGR, G_STACHEL, G_STACHER, G_FLIPL, G_FLIPR, G_PLUNGER, G_ALL };
+static const int BAG_STATES[G_ALL] = { 2, 2, 2, 8, CIGS, 2, 2, 2, 2, 4, 4, FLIPS, FLIPS, 6 };
 
 // ---- the lamps under the paint
 enum { L_O, L_U, L_I, L_CHEESE, L_ARROW = L_CHEESE + 3, L_TABAC = L_ARROW + 3, L_RANK, L_MULT = L_RANK + 9, L_OUTL = L_MULT + 3, L_INL, L_INR, L_OUTR, L_AGAIN, L_RAMPL, L_RAMPR, LAMPS };
@@ -200,12 +203,36 @@ static void bagEye(BBuild& B, int g, float x) {
     B.part(g, 2); B.cyl(at, 0, .42f, EYE_R + .08f, BM_SKIRTLIT); B.ell({ at.x, at.y, .62f }, { 1.42f, 1.36f, 1.22f }, BM_EYE); B.lid({ at.x, at.y, .55f }, { 1.52f, 1.46f, 1.28f }, -.85f, 1, BM_SKIN);
     B.part();
 }
+// The beret: a wide soft saucer that is lower on the left, with a roll along its edge. The table is a hole in it
+static float bagBeret(V3 p) {
+    static const float RX = 13.3f, RY = 7.3f, RZ = 2.9f, N = 2.5f;
+    const float dx = p.x - 9.7f, dy = p.y - (5.25f - .055f * dx - .0035f * fabsf(dx) * dx * (dx > 0 ? 1.f : -1.f) * .5f), u = fabsf(dx) / RX, v = fabsf(dy) / RY;
+    const float rho = std::max(.001f, powf(powf(u, N) + powf(v, N), 1 / N)), ang = atan2f(dy / RY, dx / RX);
+    const float roll = (rho - .87f) / .045f, drape = .012f * sinf(ang * 5 + 1.2f) + .008f * sinf(ang * 13 + .5f * dx);
+    const float w = rho * (1 + drape), F = std::max(.001f, sqrtf(w * w + p.z * p.z / (RZ * RZ)));
+    const float gx = powf(u / rho, N - 1) / RX * w / F, gy = powf(v / rho, N - 1) / RY * w / F, gz = p.z / (RZ * RZ) / F;
+    float d = (F - 1) / std::max(.05f, sqrtf(gx * gx + gy * gy + gz * gz)) * .85f + .16f * expf(-roll * roll);
+    const float hole = p.y < ARCH_Y ? (hypotf((p.x - ARCH_X) / ARCH_RX, (p.y - ARCH_Y) / ARCH_RY) - 1) * ARCH_RX : std::max(WALL_L - p.x, p.x - WALL_R);
+    return std::max(d, (.25f - hole) * .9f);
+}
+// An ear, seen from the front: a plate, the rim that curls around it, the fold inside, the bowl and the lobe. e: -1 left, 1 right
+static void bagEar(BBuild& B, float x, float y, float e) {
+    auto at = [&](float u, float v, float z) { return V3{ x + e * (u + .10f * -v), y + v, z }; };   // a little further out at the top
+    auto line = [&](const std::vector<V3>& p, float r0, float r1) { const int n = (int)p.size() - 1; for (int i = 0; i < n; i++) B.caps(p[i], p[i + 1], mixf(r0, r1, i / (float)n), mixf(r0, r1, (i + 1) / (float)n), BM_EAR); };
+    B.melt = 3;
+    B.ell(at(1.15f, -.25f, .15f), { 1.40f, 2.15f, .42f }, BM_EAR, e * .10f); B.ell(at(.80f, 1.75f, .28f), { .66f, .80f, .42f }, BM_EAR);
+    line({ at(.55f, -.35f, .55f), at(.20f, -.9f, .68f), at(.25f, -1.6f, .74f), at(.75f, -2.2f, .76f), at(1.45f, -2.35f, .76f), at(2.1f, -1.95f, .76f), at(2.45f, -1.2f, .74f), at(2.45f, -.3f, .70f), at(2.2f, .55f, .64f), at(1.75f, 1.25f, .55f), at(1.25f, 1.75f, .45f) }, .22f, .27f);
+    line({ at(1.75f, -1.5f, .50f), at(1.65f, -.75f, .62f), at(1.62f, -.05f, .64f), at(1.35f, .65f, .62f), at(.85f, .98f, .60f) }, .12f, .20f); line({ at(1.05f, -1.55f, .48f), at(1.35f, -1.1f, .58f), at(1.65f, -.75f, .62f) }, .10f, .15f);
+    B.ell(at(.18f, .25f, .60f), { .27f, .46f, .40f }, BM_EAR);
+    B.melt = 0;
+    B.ell(at(.88f, -.02f, .42f), { .56f, .82f, .24f }, BM_EARIN); B.ell(at(.70f, .10f, .55f), { .34f, .46f, .16f }, BM_DARK);
+}
 static BScene bagScene() {
     BScene S; S.ground = bagGround; S.paint = bagPaint; BBuild B = { S.v };
     // the rail around the table
     B.wall({ WALL_L, 40 }, { WALL_L, ARCH_Y }, 0, 1.15f, WALL_W, BM_RAIL, .3f); B.wall({ WALL_R, 40 }, { WALL_R, ARCH_Y }, 0, 1.15f, WALL_W, BM_RAIL, .3f);
     const int N = 30; for (int i = 0; i < N; i++) B.wall(archAt(i / (float)N), archAt((i + 1) / (float)N), 0, 2.1f, WALL_W, BM_RAIL, .3f);
-    for (float x : { WALL_L, WALL_R }) B.caps({ x, 14.6f, .7f }, { x, ARCH_Y, 1.75f }, WALL_W, WALL_W, BM_FELT);
+    for (float x : { WALL_L, WALL_R }) B.caps({ x, 14.6f, .7f }, { x, ARCH_Y, 1.65f }, WALL_W, WALL_W, BM_HAIR);
     // the ramps and their rails, the edge behind the right one, and a piping along the beret
     B.caps({ RAMPL_X, RAMPL_Y, .25f }, { RAMPL_X, 10.1f, DECK_Z + .3f }, .16f, .16f, BM_GOLD); B.caps({ RAMPR_X, RAMPR_Y, .25f }, { RAMPR_X, RAMPR_TOP, RAMPR_Z + .3f }, .16f, .16f, BM_GOLD);
     B.caps({ RAMPR_X, RAMPR_TOP, RAMPR_Z + .3f }, { RAMPR_X, 10.7f, RAMPR_Z + .3f }, .16f, .16f, BM_GOLD); B.wall({ RAMPR_X, 10.5f }, { LANE_X, 9.5f }, DECK_Z, RAMPR_Z + .1f, .15f, BM_STEEL);
@@ -220,20 +247,11 @@ static BScene bagScene() {
     }
     for (float y : { 16.0f, 21.0f }) B.caps({ WALL_L - .3f, y, .9f }, { WALL_L - .1f, y, 1.75f }, .13f, .13f, BM_STEEL);   // and what holds them
     B.caps({ WALL_R, 18.6f, 1.0f }, { 19.95f, 18.6f, 1.8f }, .13f, .13f, BM_STEEL); B.caps({ LANE_X, 25.4f, .7f }, { 17.75f, 25.4f, 1.4f }, .13f, .13f, BM_STEEL);
-    B.ell({ 20.6f, 15.1f, 1.45f }, { .62f, .62f, .55f }, BM_DARK); B.cyl({ 20.55f, 15.45f }, 1.2f, 1.75f, .72f, BM_GOLD, .1f);   // his ear goes all the way through
-    // the beret hangs over the edge, further on the left
-    B.melt = 1;
-    for (int i = -1; i < 17; i++) {
-        auto at = [](int k) { const float t = k / 16.f, a = PI_ + PI_ * t; const float o = 1.25f + .75f * (1 - sat(t)) * sinf(PI_ * sat(t * .9f + .1f)); return V3{ ARCH_X + (ARCH_RX + o) * cosf(a), ARCH_Y + .2f + (ARCH_RY + o * .8f) * sinf(a), .35f }; };
-        auto fat = [](int k) { const float t = sat(k / 16.f); return .75f + 1.05f * powf(sinf(PI_ * sat(t * .88f + .07f)), .7f); };
-        B.caps(at(i), at(i + 1), fat(i), fat(i + 1), BM_FELT);
-    }
-    B.caps({ 8.4f, -1.3f, 1.6f }, { 9.0f, -2.6f, 2.5f }, .34f, .26f, BM_FELT);
-    B.melt = 0;
+    // the beret, and the little stub on top of it
+    S.own = bagBeret; B.put({ BP_OWN, { -5, -4, 0 }, { 25, 13, 0 }, 0, 0, BM_FELT }); B.wall({ 9.3f, -1.3f }, { 9.6f, -2.75f }, .7f, 1.5f, .36f, BM_FELT, .14f);
     for (int s = 0; s < 2; s++) {                            // ears, hair, sleeves
         const float e = s ? 1.f : -1.f, x0 = s ? WALL_R : WALL_L;
-        B.ell({ x0 + e * 1.15f, 15.0f, .30f }, { 1.15f, 2.1f, .85f }, BM_SKIN, -e * .16f); B.ell({ x0 + e * 1.25f, 14.9f, .95f }, { .62f, 1.35f, .32f }, BM_NOSE, -e * .16f); B.ell({ x0 + e * .75f, 16.4f, .5f }, { .6f, .75f, .65f }, BM_SKIN);
-        B.caps({ x0, 11.2f, .95f }, { x0 + e * .05f, 14.4f, .9f }, .52f, .34f, BM_HAIR);
+        bagEar(B, x0 + e * .35f, 15.4f, e); B.caps({ x0 + e * .15f, 11.0f, .9f }, { x0 + e * .1f, 14.0f, .8f }, .50f, .36f, BM_HAIR);
         B.caps({ x0 + e * .1f, 30.2f, -.6f }, { x0 + e * 1.9f, 34.0f, -.7f }, 1.0f, 1.5f, BM_SHIRT); B.caps({ x0 + e * 1.9f, 34.0f, -.7f }, { x0 + e * 1.7f, 43, -.7f }, 1.5f, 1.3f, BM_SHIRT);
     }
     // the bottle and the plunger, which is its cork
@@ -251,7 +269,7 @@ static BScene bagScene() {
     }
     B.melt = 0; B.part(); for (float x : { 8.72f, bMir(8.72f) }) B.ell({ x, 18.86f, .52f }, { .30f, .20f, .24f }, BM_DARK);
     // a very thin mustache, waxed
-    for (int s = 0; s < 2; s++) { B.part(G_STACHE, 1u << s); for (int e = 0; e < 2; e++) for (int i = 0; i + 1 < STACHES; i++) { auto at = [&](int k) { const V2 q = STACHE[k]; return V3{ e ? bMir(q.x) : q.x, q.y - s * .30f * sat((k - 1) / 4.f), .42f + .05f * sat(k - 5) }; }; auto fat = [](int k) { return .25f - .16f * k / (STACHES - 1); }; B.caps(at(i), at(i + 1), fat(i), fat(i + 1), BM_HAIR); } }
+    for (int e = 0; e < 2; e++) for (int s = 0; s < 4; s++) { B.part(e ? G_STACHER : G_STACHEL, 1u << s); for (int i = 0; i + 1 < STACHES; i++) { auto at = [&](int k) { const V2 q = stacheAt(k, s); return V3{ e ? bMir(q.x) : q.x, q.y, .42f + .05f * sat(k - 5) }; }; auto fat = [](int k) { return .25f - .16f * k / (STACHES - 1); }; B.caps(at(i), at(i + 1), fat(i), fat(i + 1), BM_HAIR); } }
     // the mouth, open, and the same mouth when it is full
     B.part(G_MOUTH, 1);
     for (int i = 0; i < 18; i++) { const float a = i * TAU / 18, b = (i + 1) * TAU / 18; auto at = [](float q) { return V3{ MOUTH_AT.x + (MOUTH_RX + .12f) * cosf(q), MOUTH_AT.y + (MOUTH_RY + .12f) * sinf(q) * (sinf(q) < 0 ? 1 - .18f * powf(1 - fabsf(cosf(q)), 4) : 1.05f), .02f }; }; B.caps(at(a), at(b), .20f + .08f * std::max(0.f, sinf(a)), .20f + .08f * std::max(0.f, sinf(b)), BM_LIP); }

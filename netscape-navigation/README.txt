@@ -51,7 +51,8 @@ CONTROLS
                    the Frenchman wants and you are promoted. The left ramp goes up on
                    the beret, the right one to the wire over his forehead (again
                    within ten seconds is worth more). What he eats comes out of his
-                   ear. Three cheeses and then the
+                   ear. A ball on top of the mustache is thrown off when that half
+                   unrolls. Three cheeses and then the
                    mouth is the jackpot, O U I multiplies the bonus. When only the
                    filter of his cigarette is left, the TABAC sign has a new one
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2

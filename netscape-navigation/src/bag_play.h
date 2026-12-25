@@ -6,14 +6,14 @@
 enum { J_EYES, J_NOSE, J_STACHE, J_CHEESE, J_FEED, J_LANES, J_TABAC, J_SLING, J_DECK, J_WIRE, J_ALL };
 struct BagJob { int what, n; const char* say; };
 static const BagJob BAG_JOBS[] = {
-    { J_NOSE, 3, "Hit the nose. It is asking for it" }, { J_SLING, 12, "Bother the big cheese" }, { J_EYES, 4, "Poke him in the eyes" }, { J_FEED, 1, "Put the ball in his mouth" },
+    { J_EYES, 6, "Poke him in the eyes" }, { J_SLING, 5, "Bother the big cheese" }, { J_NOSE, 2, "Hit the nose. It is asking for it" }, { J_FEED, 1, "Put the ball in his mouth" },
     { J_WIRE, 1, "Up the brass ramp, over his forehead" }, { J_STACHE, 8, "Ruin the mustache" }, { J_DECK, 1, "Up the leather ramp, onto the beret" }, { J_CHEESE, 2, "Knock over the small cheese" },{ J_TABAC, 2, "Hit the red TABAC sign" }, { J_LANES, 3, "Roll through O U I until he agrees" },
-    { J_NOSE, 6, "The nose again. He misses you" }, { J_EYES, 15, "Look him in the eyes. Hard" }, { J_FEED, 2, "Feed him twice. He is thin" }, { J_CHEESE, 6, "Two rounds of cheese" },
+    { J_NOSE, 4, "The nose again. He misses you" }, { J_EYES, 15, "Look him in the eyes. Hard" }, { J_FEED, 2, "Feed him twice. He is thin" }, { J_CHEESE, 6, "Two rounds of cheese" },
 };
 static const int BAG_NJOBS = sizeof BAG_JOBS / sizeof *BAG_JOBS;
 static const char* const BAG_RANKS[] = { "Tourist", "Intern", "Waiter", "Rude Waiter", "Baker", "Mime", "Painter (unsold)", "Philosopher", "Mayor", "President" };
 
-enum { E_EYE, E_NOSE, E_STACHE, E_SLING, E_WALL, E_POST, E_CHEESE, E_CHEESES, E_FEED, E_SPIT, E_TOOFAST, E_LANE, E_OUI, E_TABAC, E_SMOKE, E_NOCIG, E_LAUNCH,E_DRAIN, E_SAVED, E_JOB, E_EXTRA, E_TILT, E_OVER, E_ROLL, E_DECK, E_WIRE, E_WIREEND, E_DROP, E_ALL };
+enum { E_EYE, E_NOSE, E_STACHE, E_SLING, E_WALL, E_POST, E_CHEESE, E_CHEESES, E_FEED, E_SPIT, E_TOOFAST, E_LANE, E_OUI, E_TABAC, E_SMOKE, E_NOCIG, E_LAUNCH,E_DRAIN, E_SAVED, E_JOB, E_EXTRA, E_TILT, E_OVER, E_ROLL, E_DECK, E_WIRE, E_WIREEND, E_DROP, E_WHIP, E_ALL };
 struct BagEvent { int what; float power; };
 
 struct BagGame {
@@ -21,10 +21,11 @@ struct BagGame {
     enum { WAIT, LANE, PLAY, EATEN, BONUS, OVER, WIRE };
     struct Seg { V2 a, b; float r, bounce; int id; float top = 99; };   // a ball that is higher than top rolls over it
     struct Knob { V2 at; float r, bounce; int id; };
-    enum { S_WALL, S_GATE, S_POST, S_STACHE, S_SLINGL, S_SLINGR, S_CHEESE, S_TABAC = S_CHEESE + 3, S_EYEL, S_EYER, S_NOSE, S_WING };
+    enum { S_WALL, S_GATE, S_POST, S_STACHE, S_SLINGL, S_SLINGR, S_CHEESE, S_TABAC = S_CHEESE + 3, S_EYEL, S_EYER, S_NOSE, S_WING, S_CURL };
 
     Rng g{ 1 }; int st = WAIT; float x = LANE_MID, y = 30, z = 0, vx = 0, vy = 0, vz = 0, clock = 0, wait = 0;
-    int meals = 0;                                           // he is less and less hungry, until a ramp is climbed
+    static constexpr float WHIP = .42f; float whip[2] = {};  // the two halves of the mustache: how long until they are rolled up again
+    int meals = 0;                                       // he is less and less hungry, until a ramp is climbed
     int wire = 0, combo = 0, pokes = 0; float poked = 0, ws = 0, wv = 0, woff = 0, comboT = 0; bool ramp = false;   // on a wireform: which, how far, how fast, and how far beside its middle
     long long score = 0; int balls = 3, mult = 1, rank = 0, job = 0, did = 0, bonus = 0, lastBonus = 0, extra = 0, hits = 0, cig = 0, fed = 0, stuck = 0, tired = 0; bool lane[3] = {}, down[3] = {}, feed = false, noCig = false, tilt = false;
     float saver = 0, pull = 0, still = 0, shook = 0, ang[2] = { FLIP_REST, FLIP_REST }, spin[2] = {}, lit[G_ALL] = {}, lampT[LAMPS] = {}, eatPause = 0, spun = 0; bool flip[2] = {}, launched = false;
@@ -38,7 +39,7 @@ struct BagGame {
         segs.push_back({ { RAMPL_X, RAMPL_Y }, { RAMPL_X, 10.1f }, .14f, .3f, S_WALL }); segs.push_back({ { RAMPR_X, RAMPR_Y }, { RAMPR_X, 10.5f }, .14f, .3f, S_WALL }); segs.push_back({ { RAMPR_X, 10.5f }, { LANE_X, 9.5f }, .15f, .3f, S_WALL });
         for (int i = 0; i < 8; i++) { const float a = mixf(RAMPL_X, RAMPR_X, i / 8.f), b = mixf(RAMPL_X, RAMPR_X, (i + 1) / 8.f); segs.push_back({ { a, bRim(a) }, { b, bRim(b) }, .08f, .35f, S_WALL, DECK_Z - .3f }); }   // from below the beret is a wall, from above an edge
         for (float px : LANE_POST) segs.push_back({ { px, LANES_Y0 }, { px, LANES_Y1 }, .18f, .5f, S_POST });
-        for (int i = 0; i + 1 < STACHES; i++) both(STACHE[i], STACHE[i + 1], .20f, .4f, S_STACHE, S_STACHE);
+        for (int i = 0; i + 1 < STACHES; i++) { const int id = i < CURL_FROM ? S_STACHE : S_CURL; both(STACHE[i], STACHE[i + 1], .20f, .4f, id, id); }
         both(SLING[0], SLING[1], .15f, .4f, S_WALL, S_WALL); both(SLING[1], SLING[2], .15f, .3f, S_WALL, S_WALL); both(SLING[0], SLING[2], .15f, .5f, S_SLINGL, S_SLINGR);
         both(GUIDE[0], GUIDE[1], .15f, .3f, S_WALL, S_WALL); both(GUIDE[1], GUIDE[2], .15f, .1f, S_WALL, S_WALL);
         segs.push_back({ { FACE_X, 11.7f }, { FACE_X, 16.6f }, .60f, .5f, S_POST });
@@ -67,9 +68,17 @@ struct BagGame {
     // ---- one touch. n points away from what was hit
     void kick(V2 n, float speed, float spread) { const float a = atan2f(n.y, n.x) + g.r(-spread, spread); const float along = vx * -n.y + vy * n.x; vx = cosf(a) * speed - n.y * along * .6f; vy = sinf(a) * speed + n.x * along * .6f; }
     void bounce(V2 n, float e) { const float v = vx * n.x + vy * n.y; if (v >= 0) return; const float k = v < -1.2f ? 1 + e : 1; vx -= k * v * n.x; vy -= k * v * n.y; }
+    // A ball on top of the mustache: that half unrolls and throws it out over the cheek. Close to the nose it has to go sideways first
+    void unroll() {
+        const int s = x > FACE_X; const float v = g.r(26, 31); float a = fabsf(x - FACE_X) < 2 ? g.r(.08f, .45f) : g.r(.80f, 1.10f);
+        if (fabsf(x - FACE_X) >= 2 && g.ch(.25f)) a = PI_ - g.r(.6f, 1.0f);   // now and then into his own nose
+        vx = (s ? 1 : -1) * v * cosf(a); vy = -v * sinf(a); if (whip[s] <= 0) { add(500); tell(E_WHIP); progress(J_STACHE); } whip[s] = WHIP;
+    }
+    int stachePic(int s) const { const float w = whip[s]; return w > .37f ? 1 : w > .17f ? 2 : w > .11f ? 1 : w > 0 || lit[s ? G_STACHER : G_STACHEL] > 0 ? 3 : 0; }
     float weaker() { pokes = clock - poked < .7f ? pokes + 1 : 0; poked = clock; return std::max(.3f, powf(.88f, (float)pokes)); }   // many hits in a row
     void touch(int id, V2 n, float e) {
         const float v = -(vx * n.x + vy * n.y); if (v < 0) return;
+        if ((id == S_STACHE || id == S_CURL) && n.y < .3f && y < 20.9f && fabsf(x - FACE_X) < 4.1f) { unroll(); return; }
         if (tilt || id <= S_POST) { bounce(n, e); if (v > 5) tell(id == S_POST ? E_POST : E_WALL, sat(v / 30)); return; }
         if (id != S_SLINGL && id != S_SLINGR) tired = 0;     // the big cheeses get tired, or the ball goes back and forth between them all day
         const int half = noCig ? 2 : 1;                     // without a cigarette he does not feel much
@@ -78,7 +87,7 @@ struct BagGame {
             if (n.y < -.2f) { n.x += id == S_EYEL ? .9f : -.9f; const float l = hypotf(n.x, n.y); n = { n.x / l, n.y / l }; }
             kick(n, 17 * weaker(), .12f); lit[id == S_EYEL ? G_EYEL : G_EYER] = .22f; add(500 / half); tell(E_EYE); smoke(); progress(J_EYES); }
         else if (id == S_NOSE || id == S_WING) { kick(n, 19 * weaker(), .12f); lit[G_NOSE] = .30f; add(1000 / half); tell(E_NOSE); smoke(); progress(J_NOSE); }
-        else if (id == S_STACHE) { kick(n, 12, .30f); if (lit[G_STACHE] < .05f) { add(250); tell(E_STACHE); progress(J_STACHE); } lit[G_STACHE] = .12f; }
+        else if (id == S_STACHE || id == S_CURL) { float& l = lit[x > FACE_X ? G_STACHER : G_STACHEL]; kick(n, 13, .30f); if (l < .05f) { add(250); tell(E_STACHE); progress(J_STACHE); } l = .12f; }
         else if (id == S_SLINGL || id == S_SLINGR) { if (v > 3.5f) { kick(n, 16.f * powf(.72f, (float)std::min(tired++, 8)), .14f); lit[id == S_SLINGL ? G_SLINGL : G_SLINGR] = .14f; add(200); tell(E_SLING); progress(J_SLING); } else bounce(n, e); }
         else if (id == S_TABAC) { bounce(n, e); if (lit[G_TABAC] > 0) return; lit[G_TABAC] = .30f; if (noCig) { noCig = false; cig = 0; add(25000); tell(E_SMOKE); } else { add(1500); tell(E_TABAC); } progress(J_TABAC); }
         else if (id >= S_CHEESE && id < S_CHEESE + 3) {
@@ -114,7 +123,7 @@ struct BagGame {
         if (st == LANE) { const float floor_ = PLUNGER_Y + PLUNGER_PULL * pull - BALL_R; if (!launched && y > PLUNGER_Y - BALL_R - .05f) { y = floor_; vy = 0; }   // it sits on the cork
             if (y > floor_) { y = floor_; if (vy > 0) { vy = vy > 4 ? -vy * .25f : 0; if (launched && fabsf(vy) < 1) launched = false; } } if (y < 7.7f) { st = PLAY; } }
         for (auto& q : segs) {
-            if ((q.id == S_GATE && st == LANE) || z > q.top) continue; if (q.id >= S_CHEESE && q.id < S_CHEESE + 3 && down[q.id - S_CHEESE]) continue;
+            if ((q.id == S_GATE && st == LANE) || z > q.top || (q.id == S_CURL && whip[q.a.x > FACE_X] > .11f)) continue; if (q.id >= S_CHEESE && q.id < S_CHEESE + 3 && down[q.id - S_CHEESE]) continue;
             const float R = q.r + BALL_R; if (x < std::min(q.a.x, q.b.x) - R || x > std::max(q.a.x, q.b.x) + R || y < std::min(q.a.y, q.b.y) - R || y > std::max(q.a.y, q.b.y) + R) continue;
             const float ex = q.b.x - q.a.x, ey = q.b.y - q.a.y, t = sat(((x - q.a.x) * ex + (y - q.a.y) * ey) / (ex * ex + ey * ey)), dx = x - q.a.x - ex * t, dy = y - q.a.y - ey * t, l = hypotf(dx, dy);
             if (l >= R || l < 1e-4f) continue; const V2 n = { dx / l, dy / l }; x = q.a.x + ex * t + n.x * R; y = q.a.y + ey * t + n.y * R; touch(q.id, n, q.bounce);
@@ -146,7 +155,7 @@ struct BagGame {
         }
     }
     void step(float dt) {
-        clock += dt; for (float& l : lit) l = std::max(0.f, l - dt); for (float& l : lampT) l = std::max(0.f, l - dt); shook = std::max(0.f, shook - dt * .9f); eatPause -= dt; if (st == PLAY) { saver -= dt; comboT -= dt; }
+        clock += dt; for (float& w : whip) w = std::max(0.f, w - dt); for (float& l : lit) l = std::max(0.f, l - dt); for (float& l : lampT) l = std::max(0.f, l - dt); shook = std::max(0.f, shook - dt * .9f); eatPause -= dt; if (st == PLAY) { saver -= dt; comboT -= dt; }
         spun += dt; while (spun >= DT) {
             spun -= DT; if (st == LANE || st == PLAY || st == WIRE) roll();
             else for (int s = 0; s < 2; s++) { const float to = flip[s] && st != OVER ? FLIP_UP : FLIP_REST; ang[s] = to < ang[s] ? std::max(to, ang[s] - 17 * DT) : std::min(to, ang[s] + 11 * DT); }

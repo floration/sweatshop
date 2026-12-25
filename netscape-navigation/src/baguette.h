@@ -50,6 +50,7 @@ struct BagWin : Win {
         case E_DECK: sfx(260, 520, .30f, .14f, WV_NOISE); sfx(784, 1046, .16f, .13f, WV_FM, .1f); say(pick("You are on the beret. Wipe your ball.|It is warm up here.|Now O U I. He is easily convinced.", DR)); break;
         case E_WIRE: sfx(1500, 2300, 1.1f, .10f, WV_NOISE); for (int i = 0; i < 6; i++) sfx(2100.f + i * 90, 2050.f + i * 90, .05f, .07f, WV_FM, .08f + i * .16f); say(e.power > 1 ? "Again! " + num((int)(5000 * e.power)) : pick("Over the forehead.|He felt that go by.|That wire holds his thoughts together.", DR)); break;
         case E_WIREEND: sfx(1900, 900, .06f, .14f, WV_FM); sfx(240, 140, .07f, .18f, WV_NOISE); break;
+        case E_WHIP: for (int i = 0; i < 5; i++) sfx(i & 1 ? 420.f : 230.f + i * 50, i & 1 ? 260.f : 520.f, .07f, .20f - i * .03f, WV_TRI, i * .06f); sfx(900, 2600, .12f, .12f, WV_NOISE); if (DR.ch(.3f)) say(pick("Sproing.|He keeps it under tension.|Forty minutes of rolling, gone.|It does that at weddings, too.|Do not stand on the mustache.", DR)); break;
         case E_DROP: sfx(170, 80, .07f, .08f + .16f * e.power, WV_TRI); sfx(500, 200, .04f, .12f * e.power, WV_NOISE); break;
         case E_ROLL: sfx(1175, 1175, .07f, .10f, WV_FM); break;
         case E_OVER:
@@ -94,6 +95,7 @@ struct BagWin : Win {
         switch (g) {
         case G_CHEESE: return (int)b.down[0] + 2 * b.down[1] + 4 * b.down[2]; case G_CIG: return b.cig; case G_PLUNGER: return clampv((int)(b.pull * 5 + .5f), 0, 5);
         case G_FLIPL: case G_FLIPR: return clampv((int)((b.ang[g - G_FLIPL] - FLIP_REST) / (FLIP_UP - FLIP_REST) * (FLIPS - 1) + .5f), 0, FLIPS - 1);
+        case G_STACHEL: case G_STACHER: return b.stachePic(g - G_STACHEL);
         case G_MOUTH: return b.st == BagGame::EATEN && fmodf(b.wait, .33f) < .24f; default: return b.lit[g] > 0;
         }
     }

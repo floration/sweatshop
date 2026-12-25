@@ -4,8 +4,8 @@
 #pragma once
 
 enum { BM_FELT, BM_SKIN, BM_NOSE, BM_NOSELIT, BM_HAIR, BM_EYE, BM_SKIRT, BM_SKIRTLIT, BM_RAIL, BM_SHIRT, BM_CHEESE, BM_CHEESEHOT, BM_BRIE, BM_BLUE, BM_TABAC, BM_BREAD, BM_CORK,
-    BM_FILTER, BM_PAPER, BM_ASH, BM_EMBER, BM_LIP, BM_TOOTH, BM_TONGUE, BM_DARK, BM_GOLD, BM_STEEL, BM_GLASS };
-enum { BP_CAPS, BP_ELL, BP_LID, BP_BOX, BP_WALL, BP_CYL, BP_TRI };
+    BM_FILTER, BM_PAPER, BM_ASH, BM_EMBER, BM_LIP, BM_TOOTH, BM_TONGUE, BM_DARK, BM_GOLD, BM_STEEL, BM_GLASS, BM_EAR, BM_EARIN };
+enum { BP_CAPS, BP_ELL, BP_LID, BP_BOX, BP_WALL, BP_CYL, BP_TRI, BP_OWN };   // OWN: a shape that the scene knows itself
 
 struct BPrim {
     int type; V3 a, b; float r, r2; int mat;
@@ -50,7 +50,8 @@ static float bDist(const BPrim& q, V3 p) {
 
 struct BScene {
     std::vector<BPrim> v;
-    float (*ground)(V3) = nullptr;                           // the distance to the table itself
+    float (*own)(V3) = nullptr;                              // the shape of BP_OWN; a and b of the part are two corners around it
+    float (*ground)(V3) = nullptr;                          // the distance to the table itself
     BPaint (*paint)(float, float) = nullptr;                 // and what is painted on it
     u32 (*back)(float, float) = nullptr;                     // what is behind everything, 0 to 1 across the picture
     // Only what is near is looked at: a grid of cells that know which parts can be closer than REACH
@@ -73,8 +74,8 @@ struct BScene {
             float all[4] = { 9, 9, 9, 9 }, one[4] = { 9, 9, 9, 9 }; int who[4] = {};
             for (u16 i : cell[b * GX + a]) {
                 const BPrim& q = v[i]; if (q.grp >= 0 && !(q.when >> st[q.grp] & 1)) continue;
-                const float e = bDist(q, p);
-                if (q.melt) { const int m = q.melt; all[m] = all[m] > 8 ? e : pSmin(all[m], e, .55f); if (e < one[m]) { one[m] = e; who[m] = i; } }
+                const float e = q.type == BP_OWN ? own(p) : bDist(q, p);
+                if (q.melt) { const int m = q.melt; all[m] = all[m] > 8 ? e : pSmin(all[m], e, m == 3 ? .14f : .55f); if (e < one[m]) { one[m] = e; who[m] = i; } }
                 else if (e < d) { d = e; id = i; }
             }
             for (int m = 1; m < 4; m++) if (all[m] < d) { d = all[m]; id = who[m]; }
@@ -103,10 +104,12 @@ static BSkin bMaterial(const BPrim& q, V3 p, V3 n) {
     // along and around a long thing: baguettes, cigarettes and corks
     float along = 0, round = 0;
     if (q.type == BP_CAPS) { const V3 d = q.b - q.a, e = p - q.a; const float l = len(d); along = dot(e, d) / l; const V3 s = norm(V3{ -d.y, d.x, 0 }); round = dot(n, s); }
-    if (mat == BM_RAIL) mat = p.y < 9.4f ? BM_FELT : p.y < 26.9f ? BM_SKIN : BM_SHIRT;
+    if (mat == BM_RAIL) mat = p.y < 11.3f ? BM_FELT : p.y < 26.9f ? BM_SKIN : BM_SHIRT;
     switch (mat) {
     case BM_FELT: { const float f = bNoise(p.x * 14, p.y * 14 + p.z * 9, 7); return { mixc(hex(0x15151E), hex(0x33344A), f * .7f), 6, .10f, 0 }; }
     case BM_SKIN: return { mixc(hex(0xD99A6E), hex(0xEDB98F), .25f + .75f * grain), 18, .16f, 0 };
+    case BM_EAR: { const float out = smooth(.6f, 2.8f, std::max(.6f - p.x, p.x - 19.6f)); return { mixc(mixc(hex(0xD99A6E), hex(0xEDB98F), .25f + .75f * grain), hex(0xD8604C), .12f + .38f * out), 22, .22f, 0 }; }
+    case BM_EARIN: return { mixc(hex(0x9C4C3C), hex(0xB8644E), grain), 14, .08f, 0 };
     case BM_NOSE: { const float k = smooth(13.5f, 18.5f, p.y), vein = fabsf(bNoise(p.x * 3, p.y * 3, 12) - .5f); C4 c = mixc(hex(0xE4A87E), hex(0xDB6A52), k * .85f); return { vein < .035f && k > .5f ? mixc(c, hex(0xA02838), .5f) : c, 26, .38f, 0 }; }
     case BM_NOSELIT: { const float k = smooth(12.5f, 17.5f, p.y); return { mixc(hex(0xF0A878), hex(0xFF2A1C), k), 26, .5f, .75f * k }; }
     case BM_HAIR: return { mixc(hex(0x08080C), hex(0x24222C), bNoise(p.x * 9, p.y * 9, 5)), 30, .55f, 0 };
