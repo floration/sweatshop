@@ -85,6 +85,7 @@ DATES (work in progress, its own program for now)
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
   tools/props.py        the 64 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
+  tools/leather.py      the two leather mats and every stitch in them. table.py uses it.
   tools/table.py        the room, the table, the frames. Packs everything into assets/dates.bin and writes the camera and
                         every place on the table to src/dates/board.h. blender -b -P tools/table.py [-- draft] [-- ui scene pack]
                         (ui badges: only the clock and the tally, scene beads: only the date buttons)

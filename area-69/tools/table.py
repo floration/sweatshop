@@ -1,11 +1,13 @@
 # The table the dates are played on: a clay table in a gloomy room, seen from the chair. Also the frames, the hearts with the
 # numbers and the dark slab behind every text. tools/props.py makes the pictures on the cards and has to run first.
 #   blender -b -P tools/table.py [-- draft] [-- ui scene pack]     (ui badges: only the clock and the tally)
+# The leather mats are in tools/leather.py.
 # ui    -> obj/raw/ui_*.png          scene -> obj/raw/t_*.exr, one picture per set of lights
 # pack  -> assets/dates.bin (JPEGs, the game opens them with Windows' own decoder) and src/dates/board.h (camera and places)
 import os, sys, struct; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
 from clay import *
 from props import Zc, sheet, NAMES as THINGS, FW, FH, GOLD, INK, BONE
+from leather import mat, inside
 PARTS = [p for p in ('ui', 'scene', 'pack') if p in WANT] or ['ui', 'scene', 'pack']
 SW, SH = 1920, 1080
 
@@ -15,6 +17,7 @@ RR = np.array((1., 0, 0)); UU = np.array((0, math.sin(ELEV), math.cos(ELEV))); N
 def proj(p): q = np.array(p, float) - EYE; d = -(q @ NN); return SW / 2 + FOC * (q @ RR) / d, SH / 2 - FOC * (q @ UU) / d, d
 def ray(x, y, z=0.): v = RR * (x - SW / 2) / FOC + UU * (SH / 2 - y) / FOC - NN; t = (z - EYE[2]) / v[2]; return EYE + v * t, t      # where a pixel looks at height z, and how deep
 ROWS = (2.4, .87, -.87, -2.4); CARDH = FH / FW; STEP = 1.07; LANE = 4.95
+MATS = [((-LANE - .13, LANE + .13, .045, 3.30), 1.592, '#541c2e', '#d9bd84', 1), ((-LANE - .13, LANE + .13, -3.30, -.045), -1.678, '#144240', '#d9bd84', 2)]      # theirs and yours: edges, where the panels overlap, leather, thread
 # places on the screen: x, y, w, h
 BOARD = (24, 150, 316, 372); PHOTO = (46, 172, 118, 118); BELL = (1668, 458, 190, 150); SIGN = (1656, 622, 214, 50)
 UNDO = (1656, 262, 214, 50); AGAIN = (1656, 320, 214, 50); STUCK = (1656, 378, 214, 50); BEADS = [(1632 + 45 * (i % 6), 122 + 45 * (i // 6), 42, 42) for i in range(18)]; PILE = (6.0, -2.6)
@@ -64,17 +67,9 @@ def tabletop():
     r = (Y + wob) / 1.13; i = np.floor(r); e = np.minimum(r - i, 1 - (r - i)) * 1.13; k = np.mod(np.sin(i * 91.7) * 4375.5, 1); g = noise(np.stack([X * .18 + i * 9, Y * 2.2, 0 * X], 1), 1.0); gr = np.exp(-(g / .22) ** 2)
     c = np.array(lin('#6a4128')) * (1 + .5 * (k - .5) + .18 * n2 + .12 * n1)[:, None] * (1 - .4 * gr)[:, None]; groove = np.exp(-(e / .035) ** 2); z = z - .09 * groove - .018 * gr + .02 * (k - .5); c = c * (1 - .8 * groove)[:, None]
     gap, num = cells(p, .9); z -= .02 * np.exp(-(gap / .05) ** 2) * (n3 > .2)
-    on_any = 0 * X
-    # two runners of rolled out clay, theirs and yours, each with two lanes pressed into it
-    for lo, hi, col, col2 in ((.1, 3.22, '#482038', '#6e3850'), (-3.22, -.1, '#1c4042', '#3a6866')):
-        d = np.minimum(np.minimum(X + LANE + .22, LANE + .22 - X), np.minimum(Y - lo, hi - Y)) + wob * .8 + .02 * n2; on = smooth(0, .06, d); body = np.array(lin(col)) * (1 + .22 * n2 + .16 * n3)[:, None]; gap, num = cells(p * (1, 1.2, 1), 1.7, 1); body = body * (1 + .3 * (num - .5))[:, None]; h = .06 + .007 * n2 - .008 * np.exp(-(gap / .06) ** 2)
-        st = np.exp(-((d - .1) / .02) ** 2) * (np.sin((X + Y) * 26) > -.2); body = body * (1 - st)[:, None] + np.array(lin('#c89a50')) * st[:, None]; h = h + .02 * st
-        for yy in ROWS:
-            if not lo < yy < hi: continue
-            q = np.maximum(np.abs(X) - LANE + .12, np.abs(Y - yy) - CARDH / 2 - .015) + wob * .3; bed = smooth(.03, -.03, q); rim = np.exp(-(q / .035) ** 2); h = h - .045 * bed + .035 * rim; body = body * (1 - .3 * bed)[:, None]; body = body * (1 - .8 * rim)[:, None] + np.array(lin(col2)) * (.8 * rim)[:, None]
-        on_any = np.maximum(on_any, on); edge = np.exp(-(np.maximum(-d, 0) / .1) ** 2) * (1 - on); c = c * (1 - .55 * edge)[:, None]; c = c * (1 - on)[:, None] + body * on[:, None]; z = z * (1 - on * .85) + h * on
+    for box, *_ in MATS: d = inside(X, Y, box); z = z * (1 - .7 * smooth(-.3, .02, d)) - .1 * smooth(.04, .12, d)      # the planks are flat where the leather lies, and well below it
     far = smooth(3.72, 3.95, Y + wob); z = z - .5 * far ** 2                  # the far edge, rolled over
-    wet = np.where(on_any > .5, .05, np.clip(.2 + .1 * n3, 0, .5)); return sheet(x, y, z.reshape(x.shape), np.clip(c, 0, 1), wet)
+    wet = np.clip(.2 + .1 * n3, 0, .5); return sheet(x, y, z.reshape(x.shape), np.clip(c, 0, 1), wet)
 
 FLAMES, LAMPS, TOUCH = [], [], []
 def lamp(p, col, e, size, group, kind='POINT', to=None, **k):
@@ -99,7 +94,7 @@ def scene():
     ss, sm = (1, 40) if DRAFT else (1, 420); sm = 40 if DRAFT else 120; studio(SW, SH, 1, sm, transparent=False, amb=.02); s = bpy.context.scene
     for o in [o for o in bpy.data.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
     cam = s.camera; cam.data.angle = 2 * math.atan(SW / 2 / FOC); cam.matrix_world = Matrix([[RR[i], UU[i], NN[i], EYE[i]] for i in range(3)] + [[0, 0, 0, 1]]); s.cycles.max_bounces = 5; s.cycles.use_denoising = True      # there is an ambient occlusion lookup in every clay hit, so samples are dear
-    top = tabletop()
+    top = tabletop(); [mat(*m) for m in MATS]
     # the room: a floor far below, a wall, the chair on the other side, and something that lives in the dark
     y, x = np.meshgrid(np.linspace(11, 3, 160), np.linspace(-16, 16, 700), indexing='ij'); p = np.stack([x.ravel(), y.ravel(), 0 * x.ravel()], 1); r = p[:, 0] / 1.5; i = np.floor(r); e = np.minimum(r - i, 1 - r + i); c = np.array(lin('#4a3a34')) * (1 + .5 * (np.mod(np.sin(i * 57.3) * 999, 1) - .5) + .2 * noise(p, .8))[:, None] * (1 - .8 * np.exp(-(e / .04) ** 2))[:, None]; sheet(x, y, (-6 + .05 * noise(p, .5) - .1 * np.exp(-(e / .04) ** 2)).reshape(x.shape), c)
     z, x = np.meshgrid(np.linspace(2, -6.1, 200), np.linspace(-16, 16, 700), indexing='ij'); p = np.stack([x.ravel(), z.ravel(), 0 * x.ravel()], 1); gap, num = cells(p, .55); c = np.array(lin('#4a5650')) * (1 + .4 * (num - .5) + .25 * noise(p, .6))[:, None] * (1 - .5 * np.exp(-(gap / .05) ** 2))[:, None]; sheet(x, 10.5 - (.12 * num + .08 * noise(p, .5)).reshape(x.shape) - .35 * (z < -5.3), z, c)
