@@ -25,5 +25,5 @@ export function shot(html, w, h, out) {
   console.log('wrote ' + out.slice(root.length + 1));
 }
 
-shot((await import('./explore.mjs')).default, 1500, 1150, join(obj, 'explore.png'));
-if (existsSync(join(root, 'tools', 'brand.mjs'))) await (await import('./brand.mjs')).default(shot, root);
+// brand.mjs is round 1 (the hex nut), turned down for looking like esports. It stays off until a new logo is picked.
+await (await import('./round2.mjs')).default(shot, root);
