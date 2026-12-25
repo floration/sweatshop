@@ -49,6 +49,9 @@ E or Enter        the next obvious step. It is shown in the bottom line:
                     after placing two prefabs: another one, the same step further
 While you draw, a grid lies on the surface you draw on. It covers the shape, fades out past it and grows along with it.
 In the flat views cuts go all the way through.
+Cuts and Subtract first cut a tight box around the hole out of the brush, so the big brush stays in a few straight pieces. Only the
+small block in that box is cut to the shape of the hole, with the small pieces in its corners. A hole that does not go through gets
+one piece under it.
 
 
 STAIRS

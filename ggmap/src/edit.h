@@ -2,6 +2,7 @@
 #pragma once
 #include "stairlive.h"
 #include "cd.h"
+#include "cut.h"
 
 static double texScale() { return 1 / std::max(1e-6, g_density); }
 static FaceTex curTex() { FaceTex t; t.mat = A.mat; return t; }
@@ -48,10 +49,11 @@ static void copySel(bool cut) { if (!anySel()) return; V3 a, b; selBounds(a, b);
 static void paste(V3 at) { std::string t = g_clipText; if (!A.noShell && OpenClipboard(A.hwnd)) { if (HANDLE h = GetClipboardData(CF_TEXT)) if (const char* q = (const char*)GlobalLock(h)) { if (!strncmp(q, "ggmap ", 6)) t = q; GlobalUnlock(h); } CloseClipboard(); } Map c; LoadInfo li; if (t.empty() || !parseGgm(t, c, li, false)) { say("Nothing to paste"); return; } pushUndo("paste"); clearSel(); insertMap(c, moveMat(at), 0, true); say("Pasted at the cursor"); }
 
 // ---- solid geometry ----
-static std::vector<int> cutSel(const Brush& c, bool keepSel = true) {   // subtracts c from the selection, or from everything when the selection is not touched
-    (void)keepSel; std::vector<char> kill(M.br.size(), 0); std::vector<Brush> add; bool sel = false; for (auto& b : M.br) if (b->sel && !b->hidden && overlaps(*b, c)) sel = true; for (size_t i = 0; i < M.br.size(); i++) { const Brush& b = *M.br[i]; if (b.hidden || (sel && !b.sel)) continue; std::vector<Brush> o; if (!subtractBrush(b, c, o)) continue; kill[i] = 1; add.insert(add.end(), o.begin(), o.end()); }
+static std::vector<int> cutSel(const CutShape& c) {   // subtracts c from the selection, or from everything when the selection is not touched
+    std::vector<char> kill(M.br.size(), 0); std::vector<Brush> add; bool sel = false; for (auto& b : M.br) if (b->sel && !b->hidden) for (auto& q : c.parts) if (!sel && overlaps(*b, q)) sel = true; for (size_t i = 0; i < M.br.size(); i++) { const Brush& b = *M.br[i]; if (b.hidden || (sel && !b.sel)) continue; std::vector<Brush> o; if (!cleanCut(b, c, o)) continue; kill[i] = 1; add.insert(add.end(), o.begin(), o.end()); }
     bool any = std::find(kill.begin(), kill.end(), 1) != kill.end(); if (!any) return {}; eraseBrushes(kill); std::vector<int> r; for (auto& b : add) r.push_back((int)addBrush(b)); return r;
 }
+static std::vector<int> cutSel(const Brush& c) { CutShape s; s.parts = { c }; return cutSel(s); }
 static bool wouldCut(const Brush& c) { for (auto& b : M.br) if (!b->hidden && overlaps(*b, c)) return true; return false; }
 static void subtractSel() {
     auto bs = selB(); if (bs.empty()) { say("Select the brush to cut away first"); return; } pushUndo("subtract"); std::vector<Brush> cs; std::vector<char> k(M.br.size(), 0); for (int i : bs) { cs.push_back(*M.br[i]); k[i] = 1; } eraseBrushes(k); int n = 0; for (auto& c : cs) n += !cutSel(c).empty(); if (!n) { doUndo(); g_redo.clear(); say("The selection does not overlap anything"); return; } dropEmptyBrushEnts(); say("Cut the selection out of what it touched");
