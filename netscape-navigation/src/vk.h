@@ -1,4 +1,4 @@
-// vk.h - Vulkan: uploads the painted desktop and shows it on the monitor. vulkan-1.dll is loaded at runtime (needs 1.3).
+// vk.h - Vulkan: uploads the painted desktop and shows it, flat or through the television in crt.h. vulkan-1.dll is loaded at runtime (needs 1.3).
 #pragma once
 #define VK_NO_PROTOTYPES
 #include <vulkan/vk_platform.h>
@@ -22,7 +22,7 @@ static const uint32_t SPV_FRAG[] =
   X(vkCmdDraw) X(vkQueueSubmit) X(vkQueuePresentKHR) X(vkDeviceWaitIdle) X(vkQueueWaitIdle) X(vkCreateBuffer) \
   X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory) X(vkCmdPipelineBarrier) \
   X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCreateSampler) X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) \
-  X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkGetPhysicalDeviceSurfacePresentModesKHR)
+  X(vkDestroyImage) X(vkFreeMemory) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkGetPhysicalDeviceSurfacePresentModesKHR)
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 static PFN_vkCreateInstance vkCreateInstance;
 #define VKDECL(f) static PFN_##f f;
@@ -37,15 +37,15 @@ struct Vkr {
     int fi = 0; bool dirty = false, fresh = true, got = false; uint32_t idx = 0; VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
 };
 static Vkr V;
-struct PresentPC { float win[2], off[2], size[2], crt, time, bend, on; };
+struct PresentPC { float win[2], off[2], size[2]; };
 static bool g_quiet = false; static float g_time = 0, g_on = 1; static bool g_crt = true;
 static void fatal(const char* m) { if (g_quiet) { FILE* f = fopen("test_results\\test.log", "a"); if (f) { fprintf(f, "FATAL %s\n", m); fclose(f); } } else MessageBoxA(0, m, "NETSCAPE NAVIGATION", MB_ICONERROR); ExitProcess(1); }
 #define VKC(x) do { if ((x) != VK_SUCCESS) fatal("Vulkan call failed: " #x); } while (0)
 
 static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) { for (uint32_t i = 0; i < V.mp.memoryTypeCount; i++) if ((bits & (1u << i)) && (V.mp.memoryTypes[i].propertyFlags & want) == want) return i; fatal("no suitable Vulkan memory type"); return 0; }
-static void makeImage(uint32_t w, uint32_t h, VkFormat f, VkImageUsageFlags use, VkImage& img, VkImageView& view) {
+static void makeImage(uint32_t w, uint32_t h, VkFormat f, VkImageUsageFlags use, VkImage& img, VkImageView& view, VkDeviceMemory* keep = nullptr) {
     VkImageCreateInfo ic = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ic.imageType = VK_IMAGE_TYPE_2D; ic.format = f; ic.extent = { w, h, 1 }; ic.mipLevels = 1; ic.arrayLayers = 1; ic.samples = VK_SAMPLE_COUNT_1_BIT; ic.tiling = VK_IMAGE_TILING_OPTIMAL; ic.usage = use; VKC(vkCreateImage(V.dev, &ic, 0, &img));
-    VkMemoryRequirements mr; vkGetImageMemoryRequirements(V.dev, img, &mr); VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; VkDeviceMemory mem; ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); VKC(vkAllocateMemory(V.dev, &ai, 0, &mem)); VKC(vkBindImageMemory(V.dev, img, mem, 0));
+    VkMemoryRequirements mr; vkGetImageMemoryRequirements(V.dev, img, &mr); VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; VkDeviceMemory mem; ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); VKC(vkAllocateMemory(V.dev, &ai, 0, &mem)); VKC(vkBindImageMemory(V.dev, img, mem, 0)); if (keep) *keep = mem;
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = f; vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; VKC(vkCreateImageView(V.dev, &vi, 0, &view));
 }
 static void makeBuffer(VkDeviceSize sz, VkBufferUsageFlags use, VkBuffer& b, void** map) {
@@ -68,6 +68,22 @@ static bool createSwapchain() {
     V.dirty = false; return true;
 }
 static VkShaderModule shaderModule(const uint32_t* code, size_t bytes) { VkShaderModuleCreateInfo ci = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; ci.codeSize = bytes; ci.pCode = code; VkShaderModule m; VKC(vkCreateShaderModule(V.dev, &ci, 0, &m)); return m; }
+// Every pipeline here covers its whole target with one triangle. blend: 0 replaces, 1 adds rgb and keeps a of what was there, 2 is a layer with a as its cover
+static VkPipeline makePipe(const uint32_t* frag, size_t bytes, VkFormat fmt, VkPipelineLayout pl, int blend = 0) {
+    static VkShaderModule vert = shaderModule(SPV_VERT, sizeof SPV_VERT); VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } }; st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = vert; st[0].pName = "main"; st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = shaderModule(frag, bytes); st[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo vii = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO }; ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vp.viewportCount = vp.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.lineWidth = 1; VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT; VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 0xF;
+    if (blend) { ba.blendEnable = VK_TRUE; ba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = blend == 1 ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; }
+    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; cb.attachmentCount = 1; cb.pAttachments = &ba; VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }; VkPipelineDynamicStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; ds.dynamicStateCount = 2; ds.pDynamicStates = dyn; VkPipelineRenderingCreateInfo rci = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; rci.colorAttachmentCount = 1; rci.pColorAttachmentFormats = &fmt;
+    VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; gp.pNext = &rci; gp.stageCount = 2; gp.pStages = st; gp.pVertexInputState = &vii; gp.pInputAssemblyState = &ia; gp.pViewportState = &vp; gp.pRasterizationState = &rs; gp.pMultisampleState = &ms; gp.pColorBlendState = &cb; gp.pDynamicState = &ds; gp.layout = pl; VkPipeline p; VKC(vkCreateGraphicsPipelines(V.dev, 0, 1, &gp, 0, &p)); return p;
+}
+static void beginDraw(VkCommandBuffer cb, VkImageView to, VkExtent2D e) {
+    VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = to; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE; VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea = { { 0, 0 }, e }; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(cb, &ri);
+    VkViewport v = { 0, 0, (float)e.width, (float)e.height, 0, 1 }; vkCmdSetViewport(cb, 0, 1, &v); vkCmdSetScissor(cb, 0, 1, &ri.renderArea);
+}
+// where the picture sits in a window of w x h; with the television on there is room around it for the cabinet
+static void fitPicture(float w, float h, float& ox, float& oy, float& sw, float& sh) { float m = g_crt ? .92f : 1.f, k = std::min(w * m / SW, h * m / SH); sw = floorf(SW * k + .5f); sh = floorf(SH * k + .5f); ox = floorf((w - sw) / 2); oy = floorf((h - sh) / 2); }
+#include "crt.h"
 
 static void vkrInit(HINSTANCE hi, HWND hwnd) {
     V.hwnd = hwnd; HMODULE lib = LoadLibraryA("vulkan-1.dll"); if (!lib) fatal("vulkan-1.dll not found. Install or update your graphics driver.");
@@ -89,28 +105,22 @@ static void vkrInit(HINSTANCE hi, HWND hwnd) {
     VkDescriptorSetLayoutBinding lb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dli.bindingCount = 1; dli.pBindings = &lb; VKC(vkCreateDescriptorSetLayout(V.dev, &dli, 0, &V.dsl));
     VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 }; VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = 1; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps; VkDescriptorPool dp; VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &dp)); VkDescriptorSetAllocateInfo dai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; dai.descriptorPool = dp; dai.descriptorSetCount = 1; dai.pSetLayouts = &V.dsl; VKC(vkAllocateDescriptorSets(V.dev, &dai, &V.set));
     VkPushConstantRange pcr = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PresentPC) }; VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pli.setLayoutCount = 1; pli.pSetLayouts = &V.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr; VKC(vkCreatePipelineLayout(V.dev, &pli, 0, &V.pl));
-    VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } }; st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = shaderModule(SPV_VERT, sizeof SPV_VERT); st[0].pName = "main"; st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = shaderModule(SPV_FRAG, sizeof SPV_FRAG); st[1].pName = "main";
-    VkPipelineVertexInputStateCreateInfo vii = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO }; ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vp.viewportCount = vp.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.lineWidth = 1; VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT; VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 0xF;
-    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; cb.attachmentCount = 1; cb.pAttachments = &ba; VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }; VkPipelineDynamicStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; ds.dynamicStateCount = 2; ds.pDynamicStates = dyn; VkPipelineRenderingCreateInfo rci = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; rci.colorAttachmentCount = 1; rci.pColorAttachmentFormats = &V.fmt;
-    VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; gp.pNext = &rci; gp.stageCount = 2; gp.pStages = st; gp.pVertexInputState = &vii; gp.pInputAssemblyState = &ia; gp.pViewportState = &vp; gp.pRasterizationState = &rs; gp.pMultisampleState = &ms; gp.pColorBlendState = &cb; gp.pDynamicState = &ds; gp.layout = V.pl; VKC(vkCreateGraphicsPipelines(V.dev, 0, 1, &gp, 0, &V.pipe));
+    V.pipe = makePipe(SPV_FRAG, sizeof SPV_FRAG, V.fmt, V.pl);
     VkCommandPoolCreateInfo cpi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = V.qf; VKC(vkCreateCommandPool(V.dev, &cpi, 0, &V.pool));
     for (auto& f : V.fr) { VkCommandBufferAllocateInfo cai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; cai.commandPool = V.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(V.dev, &cai, &f.cb)); VkFenceCreateInfo fci = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(V.dev, &fci, 0, &f.fence)); VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(V.dev, &si, 0, &f.acq)); makeBuffer(SW * SH * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, f.buf, &f.map); }
-    makeImage(SW, SH, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, V.pic, V.picView); VkDescriptorImageInfo ii = { sm, V.picView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = V.set; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(V.dev, 1, &w, 0, 0);
+    makeImage(SW, SH, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, V.pic, V.picView); VkDescriptorImageInfo ii = { sm, V.picView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = V.set; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(V.dev, 1, &w, 0, 0); crtInit(sm);
 }
-// where the glass sits in a window of w x h; with the monitor on there is room around it for the case
-static float g_bend = .014f;
-static void fitPicture(float w, float h, float& ox, float& oy, float& sw, float& sh) { float m = g_crt ? .93f : 1.f, k = std::min(w * m / SW, h * m / SH); sw = floorf(SW * k + .5f); sh = floorf(SH * k + .5f); ox = floorf((w - sw) / 2); oy = floorf((h - sh) / 2); }
-static void toPic(float w, float h, int& x, int& y) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); float a = (x + .5f - ox) / sw * 2 - 1, b = (y + .5f - oy) / sh * 2 - 1, k = g_crt ? g_bend : 0, a2 = a * (1 + k * b * b), b2 = b * (1 + k * a * a); x = (int)floorf((a2 * .5f + .5f) * SW); y = (int)floorf((b2 * .5f + .5f) * SH); }
+// the mouse: from a dot of the window to a dot of the desktop, through the same glass the picture is seen through
+static void toPic(float w, float h, int& x, int& y) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); float a = (x + .5f - ox) / sw * 2 - 1, b = (y + .5f - oy) / sh * 2 - 1; if (g_crt) tubeAt(a * TUBE_ASP, b, a, b); x = (int)floorf((a * .5f + .5f) * SW); y = (int)floorf((b * .5f + .5f) * SH); }
 
 static void record(VkCommandBuffer cb, Vkr::Frame& f, const u32* px, VkImage dst, VkImageView dv, VkExtent2D e) {
     memcpy(f.map, px, SW * SH * 4); imgBarrier(cb, V.pic, V.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT); V.fresh = false;
     VkBufferImageCopy bc = {}; bc.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; bc.imageExtent = { (u32)SW, (u32)SH, 1 }; vkCmdCopyBufferToImage(cb, f.buf, V.pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
     imgBarrier(cb, V.pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-    VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = dv; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE; VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea = { { 0, 0 }, e }; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(cb, &ri);
-    VkViewport v = { 0, 0, (float)e.width, (float)e.height, 0, 1 }; vkCmdSetViewport(cb, 0, 1, &v); vkCmdSetScissor(cb, 0, 1, &ri.renderArea); vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pipe); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pl, 0, 1, &V.set, 0, 0);
-    PresentPC pc = { { (float)e.width, (float)e.height } }; pc.crt = g_crt ? 1.f : 0.f; pc.time = fmodf(g_time * 7.3f, 100.f); pc.bend = g_crt ? g_bend : 0; pc.on = g_on; fitPicture(pc.win[0], pc.win[1], pc.off[0], pc.off[1], pc.size[0], pc.size[1]); vkCmdPushConstants(cb, V.pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRendering(cb);
+    if (g_crt) { crtRecord(cb, dv, e); return; } C.held = false;   // the phosphor forgets while the television is away
+    beginDraw(cb, dv, e); vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pipe); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pl, 0, 1, &V.set, 0, 0);
+    PresentPC pc = { { (float)e.width, (float)e.height } }; fitPicture(pc.win[0], pc.win[1], pc.off[0], pc.off[1], pc.size[0], pc.size[1]); vkCmdPushConstants(cb, V.pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRendering(cb);
 }
 // All the waiting happens in here, before the mouse is read; vkrFrame() then shows what was painted without waiting for anything.
 static bool vkrReady() {

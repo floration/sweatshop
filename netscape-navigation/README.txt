@@ -42,6 +42,8 @@ CONTROLS
   come by themselves and sign the guestbook.
   The Control Panel has a window for each kind of setting: Display (screen saver,
   wallpaper, monitor), Mouse, Sounds and Modem.
+  Display, Monitor: a real tube with dots, stripes or slots in front of the phosphor,
+  with a cheap or a good cable, or a flat screen that changes nothing.
   The screen saver starts after one quiet minute. There are 36 kinds. Pick one in
   Display, press Test to see it at once, and move the mouse or press a key to end it.
 
@@ -57,6 +59,24 @@ BUILDING
                    is only needed to change the shaders.
   Self test: make an empty file obj\autotest and build. It reads 1500 pages, wins
   the games with a bot, and leaves pictures in test_results\. No window, no sound.
+  With the word crt in that file it only tests the television, with look only the icons.
+
+
+THE TELEVISION (src\crt.h, shaders\crt_*)
+  The desktop goes through these passes, all in linear light, 16 bit float:
+    signal     the cable: lines that start early or late, ringing, ghosts, noise
+    phosphor   red, green and blue fade at their own speed; remembers the last frame
+    glow       four small blurs: light that spreads in the glass
+    screen     curved tube, three guns that miss a little, scan lines whose width
+               depends on the brightness, the mask, the flickering power supply
+    glass      reflections of the room, darker toward the edges
+    frame      the cabinet, a height map lit by the room and by its own screen
+    output     back to the numbers of a real monitor
+  Screen, glass and frame are separate and can be switched off (g_crtParts).
+  Every number is in crtMaterial(). The shape of the tube is in tubeAt(), once in
+  crt.h for the mouse and once in crt_common.glsl for the picture: change both.
+  A scan line needs 2.4 dots of the window. On a 4K screen each of the 768 rows has
+  its own line; on smaller ones two or three rows share one, so text stays readable.
 
 
 WHERE THINGS ARE
