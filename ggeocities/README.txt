@@ -6,12 +6,13 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Three modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
-early 2000s forum signatures, userbars and avatars; and Screensavers, a wall of
-screensavers that run full screen or become real .scr files.
+Four modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
+screensavers that run full screen or become real .scr files; and Digicam, a wall
+of low-res photos of people and places that do not exist.
 
 THE WALL
-  M                    web gifs, signatures or screensavers
+  M                    web gifs, signatures, screensavers or digicam
   Space or ROLL 100    new wall
   Backspace / Ctrl+Z   back to the previous wall (keeps 12)
   Left click           open a gif's knobs
@@ -37,7 +38,7 @@ Type to search, Enter takes the first match, Esc closes it. Motifs also have
 category buttons. "Roll a wall like it" makes a wall of relatives; locked
 knobs never change.
 
-"Save as web page" writes the wall and an index.html to pages\, in the HTML of
+"Save page" writes the wall and an index.html to pages\, in the HTML of
 the day. Put your own .ttf or .otf files in fonts\ next to the program and they
 show up in the font list.
 
@@ -90,7 +91,7 @@ SCREENSAVERS
   F or Full screen     run the selected one on every monitor. Any key, a click or
                        moving the mouse ends it.
   Save .scr            writes a real Windows screensaver to screensavers\. It is a
-                       copy of this program with the recipe at the end (8 MB) and
+                       copy of this program with the recipe at the end (6 MB) and
                        needs nothing else.
   Install              the same, and opens the Windows screensaver settings with
                        it picked
@@ -108,6 +109,30 @@ SCREENSAVERS
                 scanlines, curved tube, glow, snowy reception, color bleed.
   The desktops that melt or get eaten are made up. It never looks at yours, and
   the defrag does not touch your drive.
+
+DIGICAM
+  Photos as somebody took them between 1997 and 2007. Every scene is built in 3D
+  out of nothing (people, rooms, props, landmarks, weather), lit, and shot with a
+  simulated cheap camera. No pictures are used, and nobody in them is real.
+  F or See it big      takes the selected photo again at 640 pixels
+  Save, Copy           a real .jpg with the date and the camera in it; Save goes to
+                       photos\
+  44 subjects   travel, parties, childhood, people, animals and things, everyday.
+                141 scenes in all, from a tour group at the leaning tower to a
+                class photo, a first bike, the singer from the crowd or a picture
+                of the inside of a pocket.
+  20 landmarks  towers, domes, a temple, pyramids, standing stones, a pagoda, the
+                world's largest donut
+  People        kids to grandparents, alone or in crowds, with 8 kinds of clothes
+                and 11 poses
+  Camera        13 of them, from a floppy disk camera to a flip phone, webcam and
+                camcorder, each with its own lens, noise, colors and JPEG. Without
+                a choice you get what was around in that year. 16 mishaps: shaky
+                hands, a finger, red eyes, somebody blinked, light leaks, double
+                exposure and so on. Five looks for the date stamp.
+  Knobs         also time of day, weather, flash, distance, size and year. "To
+                fit" leaves it to the scene. Your words end up on signs and
+                banners.
 
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
@@ -132,9 +157,14 @@ BUILD
   src\saverdata.h  the screensavers with their options; saverroll.h has the dice,
                  savers.h and savers2.h the screensavers themselves
   src\player.h   the full screen window and .scr files
+  src\digidata.h the digicam subjects and choices; digiroll.h has the dice
+  src\digiscene.h  how each photo is set up; digiprops.h has the furniture and
+                 landmarks, digipeople.h the people and animals
+  src\digirender.h  the ray tracer; digicam.h the cameras and the JPEG encoder
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
-  winbgs solids kinds styles strip files ui sigs sigfiles savers) and puts pictures
-  and a log in test_results\.
+  winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
+  camsub0 to camsub5 cambig camwall camopts camfiles) and puts pictures and a log
+  in test_results\.

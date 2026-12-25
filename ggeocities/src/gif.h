@@ -2,7 +2,7 @@
 #pragma once
 #include "base.h"
 
-struct Gif { int w = 0, h = 0, delay = 10, ncol = 0, trans = -1; std::vector<u32> pal; std::vector<std::vector<u8>> fr; std::vector<u8> file; };
+struct Gif { int w = 0, h = 0, delay = 10, ncol = 0, trans = -1; std::vector<u32> pal; std::vector<std::vector<u8>> fr; std::vector<u8> file; std::vector<u32> pic; std::string note; };   // a photo has pic (true color) instead of frames, and its file is a .jpg
 enum { PM_ADAPT, PM_WEB, PM_VGA, PM_GRAY, PM_1BIT, PM_MAC16, PM_CGA, PM_CGA2, PM_C64, PM_ZX, PM_PASTEL, PM_HANDHELD, PM_SEPIA, PM_AMBER, PM_GREEN, PM_CYANO, PM_HEAT, PM_DUO, PM_NEG, PM_POSTER, PM_COUNT };
 static const char* const PM_NAMES[] = { "adaptive", "web-safe 216", "Windows 16", "grayscale", "1-bit", "Macintosh 16", "CGA pink", "CGA red", "C64", "Spectrum", "8-bit pastel", "handheld green", "sepia", "amber screen", "green screen", "cyanotype", "heat map", "duotone", "negative", "posterized" };
 enum { DI_NONE, DI_PATTERN, DI_DIFFUSE, DI_NOISE, DI_COARSE, DI_DOTS, DI_LINES, DI_DIAG, DI_ATKIN, DI_COUNT };

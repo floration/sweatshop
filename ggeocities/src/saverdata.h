@@ -41,7 +41,7 @@ static const SvDef& svDef(int kind) {   // in the order of the kinds in styles.h
         { 0, { "defrag", "disk check", "format" }, 5 },
         { U_B | U_N | U_Z, { "bouncing", "floating", "checkered giant" }, 1 },
         { U_M, { "day and night", "stormy", "alien sky" }, 2 } };
-    static_assert(sizeof S / sizeof *S == KD_COUNT - KD_SAVER, "a screensaver has no definition"); return S[clampv(kind - KD_SAVER, 0, KD_COUNT - KD_SAVER - 1)];
+    static_assert(sizeof S / sizeof *S == KD_CAM - KD_SAVER, "a screensaver has no definition"); return S[clampv(kind - KD_SAVER, 0, KD_CAM - KD_SAVER - 1)];
 }
 static const char* const AMT_NAMES[] = { "a few", "some", "normal", "many", "way too many" };
 static const char* const BIG_NAMES[] = { "tiny", "small", "normal", "big", "huge" };

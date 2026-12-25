@@ -156,8 +156,13 @@ static std::string ttfFace(const u8* d, size_t N) {   // family name out of a fo
     }
     return narrow(face);
 }
+static bool unpackFont(const u8* p, size_t n, std::vector<u8>& out) {   // what pack.cpp made during the build
+    typedef BOOL(WINAPI * MakeFn)(DWORD, void*, HANDLE*); typedef BOOL(WINAPI * OpenFn)(HANDLE, const void*, SIZE_T, void*, SIZE_T, SIZE_T*); static HANDLE h = 0; static OpenFn open_ = nullptr; static bool tried = false;
+    if (!tried) { tried = true; if (HMODULE cab = LoadLibraryW(L"cabinet.dll")) { MakeFn mk = (MakeFn)(void*)GetProcAddress(cab, "CreateDecompressor"); open_ = (OpenFn)(void*)GetProcAddress(cab, "Decompress"); if (!mk || !open_ || !mk(5, 0, &h)) open_ = nullptr; } }
+    if (!open_ || n < 9 || memcmp(p, "GZF1", 4)) return false; u32 raw; memcpy(&raw, p + 4, 4); if (raw > 1u << 26) return false; out.resize(raw); SIZE_T got = 0; return open_(h, p + 8, n - 8, out.data(), raw, &got) && got == raw;
+}
 static BOOL CALLBACK resFont(HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR) {
-    HRSRC r = FindResourceW(m, name, type); if (!r) return TRUE; HGLOBAL h = LoadResource(m, r); const u8* p = (const u8*)LockResource(h); DWORD n = SizeofResource(m, r), cnt = 0; std::string f = ttfFace(p, n); if (f.empty() || !AddFontMemResourceEx((void*)p, n, 0, &cnt)) return TRUE;
+    HRSRC r = FindResourceW(m, name, type); if (!r) return TRUE; HGLOBAL h = LoadResource(m, r); std::vector<u8> d; if (!unpackFont((const u8*)LockResource(h), SizeofResource(m, r), d)) return TRUE; const u8* p = d.data(); DWORD n = (DWORD)d.size(), cnt = 0; std::string f = ttfFace(p, n); if (f.empty() || !AddFontMemResourceEx((void*)p, n, 0, &cnt)) return TRUE;
     std::string key; for (const wchar_t* c = name; *c; c++) key += (char)tolower(*c); g_fonts.push_back({ key, widen(f), key == "determination" ? FW_NORMAL : FW_BOLD, false }); return TRUE;
 }
 static int CALLBACK faceSeen(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM l) { *(bool*)l = true; return 0; }
