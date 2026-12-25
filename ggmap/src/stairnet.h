@@ -142,11 +142,15 @@ static bool netFree(const Stair& s, int i, double head) { for (int f : netAt(s, 
 static void netLike(const Stair& s, int i, double& run, double& dz, double& w) {   // a new flight looks like the one before
     run = 128; dz = 64; w = 64; int j = i; if (!j) { auto a = netAt(s, 0); if (!a.empty()) j = a[0]; } if (j > 0) w = s.net[j].w; while (j > 0) { double h = s.net[j].z - s.net[s.net[j].from].z; if (fabs(h) > 1e-6) { run = std::max(8., netRun(s, j)); dz = h; return; } j = s.net[j].from; } for (size_t k = 1; k < s.net.size(); k++) { double h = s.net[k].z - s.net[s.net[k].from].z; if (fabs(h) > 1e-6) { run = std::max(8., netRun(s, (int)k)); dz = h; return; } }
 }
-static void netSplit(Stair& s, int i, int n) {   // as many ways on as asked for, the ones that are there stay
-    double run, dz, w; netLike(s, i, run, dz, w); double b = netBase(s, i); static const double A[3] = { DPI / 2, -DPI / 2, 0 }; for (int j = 0; j < 3 && (int)netKids(s, i).size() < n; j++) if (netFree(s, i, b + A[j])) netAdd(s, i, b + A[j], run, dz, w); if (i > 0 && (int)netKids(s, i).size() == n) netFan(s, i, 90);
+static void netWay(Stair& s, int i, int dir, bool follow) {   // makes a flight go up (1), down (-1) or level (0). Same height, or as many steps as fit on its length
+    const double a = s.net[s.net[i].from].z, old = s.net[i].z - a; double h = fabs(old); if (dir && h < 1e-6) { double run, dz, w; netLike(s, i, run, dz, w); h = s.o.lock ? std::max(1., floor(netRun(s, i) / std::max(1., s.o.deep) + .5) + (s.o.topTread ? 0 : 1)) * s.o.rise : fabs(dz); } netShift(s, i, 0, 0, dir * h - old, follow);
 }
-static int netBack(Stair& s, int i, bool right) {   // a landing twice as wide, and back beside the flight before
-    double run, dz, w, b = netBase(s, i), a = right ? -DPI / 2 : DPI / 2; netLike(s, i, run, dz, w); int j = netAdd(s, i, b + a, 0, 0, w); return j < 0 ? -1 : netAdd(s, j, b + 2 * a, run, dz, w);
+static void netWayAll(Stair& s, int dir) { std::vector<double> h; for (auto& n : s.net) h.push_back(n.from < 0 ? 0 : fabs(n.z - s.net[n.from].z)); for (size_t i = 1; i < h.size(); i++) s.net[i].z = s.net[s.net[i].from].z + dir * h[i]; }
+static void netSplit(Stair& s, int i, int n, int dir = 0) {   // as many ways on as asked for, the ones that are there stay. dir: up or down, 0 like the flight before
+    double run, dz, w; netLike(s, i, run, dz, w); if (dir) dz = dir * fabs(dz); double b = netBase(s, i); static const double A[3] = { DPI / 2, -DPI / 2, 0 }; for (int j = 0; j < 3 && (int)netKids(s, i).size() < n; j++) if (netFree(s, i, b + A[j])) netAdd(s, i, b + A[j], run, dz, w); if (i > 0 && (int)netKids(s, i).size() == n) netFan(s, i, 90);
+}
+static int netBack(Stair& s, int i, bool right, int dir = 0) {   // a landing twice as wide, and back beside the flight before
+    double run, dz, w, b = netBase(s, i), a = right ? -DPI / 2 : DPI / 2; netLike(s, i, run, dz, w); if (dir) dz = dir * fabs(dz); int j = netAdd(s, i, b + a, 0, 0, w); return j < 0 ? -1 : netAdd(s, j, b + 2 * a, run, dz, w);
 }
 static bool netDrop(Stair& s, int i) {   // takes away a node and all that follows
     auto k = netAfter(s, i); int n = 0; for (char c : k) n += !c; if (i <= 0 || n < 2) return false; auto runs = netRuns(s); std::vector<int> to(k.size(), -1); std::vector<StairNode> r; std::vector<double> rr; for (size_t j = 0; j < k.size(); j++) if (!k[j]) { to[j] = (int)r.size(); r.push_back(s.net[j]); rr.push_back(runs[j]); if (j) r.back().from = to[s.net[j].from]; } s.net = r; netLay(s, rr); return true;

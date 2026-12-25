@@ -91,7 +91,11 @@ Column            elevation, length, width, turn in degrees and rise as numbers.
 Split 2, Split 3  two or three flights go on from the landing. Split angle sets the angle for all of them at once, All long
                   and All rise their length and height. Every flight still has its own numbers
 Back              a double landing, and back beside the flight before (Shift: on the right)
-Same slope        every flight gets steps of the same size: longer flights go higher, higher ones get longer
+Up, Level, Down   which way the picked flight goes. "Going up" and "Going down" do it for the flights you add next, "All up" and
+                  "All down" for all of them. The start stays where it is
+Lock angle        every flight gets steps of the same size: longer flights go higher, higher ones get longer. New designs are
+                  locked to steps 16 deep and 8 high. Stairs you open in the designer keep their steps, one button locks them to
+                  that size too
 Start from a      L, turn back, splits, a square tower and so on, made from the first flight
 shape
 Move the rest     changing a landing takes everything after it along. Ctrl while dragging does the other thing

@@ -76,7 +76,7 @@ static void stairReshape(Stair& s, int curve) {   // same width, same start, abo
     if (!old) { s.o.width = w; s.L = s.W = std::max(w, snapTo(2 * run / DPI + w / 2, g)); } else if (!curve) { s.W = w; s.L = std::max(1., snapTo(run, g)); } s.O = s.O + s.S * (e - stairEntry(s));
 }
 static void stairSetOpt(Stair& s, const StairOpt& o, double rise, double deep) {
-    if (!s.net.empty()) { bool on = o.lock, had = s.o.lock; s.o = o; s.o.curve = s.o.ell = 0; s.o.lock = had; s.dirty = true; if (on != had) netSlope(s, on); else if (on) { for (auto& n : s.net) n.z *= rise / o.rise; s.o.rise = rise; s.o.deep = deep; netDone(s, true); } else netBox(s); return; }
+    if (!s.net.empty()) { bool on = o.lock, had = s.o.lock; s.o = o; s.o.curve = s.o.ell = 0; s.o.lock = had; s.dirty = true; if (on && !had) { s.o.lock = true; s.o.rise = std::max(1., rise); s.o.deep = std::max(1., deep); netDone(s, true); } else if (on != had) netSlope(s, on); else if (on) { for (auto& n : s.net) n.z *= rise / o.rise; s.o.rise = rise; s.o.deep = deep; netDone(s, true); } else netBox(s); return; }
     bool was = s.o.lock; int old = s.o.curve; if (o.curve != old) stairReshape(s, o.curve); double w = o.curve != old ? s.o.width : o.width; s.o = o; s.o.width = w; s.dirty = true; if (o.lock && !was) stairLock(s); else if (was && !o.lock) stairUnlock(s); else if (o.lock) stairFit(s, rise, deep);
 }
 static bool stairSteps(const Stair& s, int k) { return s.net.empty() && s.o.lock && (s.o.curve || k < 2 || k > 3); }
