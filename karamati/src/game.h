@@ -25,7 +25,7 @@ struct SizePool { std::vector<int> id; std::vector<float> sz;
 };
 struct Decal { vec3 pos; float yaw, sx, sz; u8 shape, pat; vec3 c1, c2; };
 struct Area { vec3 c; float rad; };
-struct Stuck { int type; u32 seed; float scale; Xf local, from; vec3 dirL, off; float dist, anim; bool gold; };
+struct Stuck { int type; u32 seed; float scale; Xf local, from; vec3 dirL, off; float dist, anim; bool gold, fresh; };   // fresh: new to the Thingopedia when it was rolled up
 struct Lump { Xf local; vec3 col; u8 prim; bool gold; };   // a buried thing's colour left on the ball's surface, in units of r
 struct Bit { vec3 p, v; float life, max, size; vec3 col; u8 kind; };   // kind 0 confetti, 1 dust puff, 2 sparkle
 struct Popup { std::string text; vec3 col; float t; bool big; };
@@ -106,11 +106,25 @@ struct Game {
     struct Req { bool on; int kind, cls, tag, need, got; float left, total; std::string what; } req = {};
     struct Ev { int kind; float left, acc; int type; std::string name; } ev = {};
     float spurtT = 0;
+    // daily challenge: the same world for everyone on the same day, and five minutes to grow as big as you can
+    static constexpr float DAILY_SECS = 300;
+    bool daily = false; u32 dailyDay = 0; float dailyBest = 0, dailyT = 0; bool dailyNewBest = false;
+    static u32 today() { SYSTEMTIME st; GetLocalTime(&st); return st.wYear * 10000u + st.wMonth * 100u + st.wDay; }
+    static std::string dayName(u32 d) { static const char* M[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" }; char b[32]; snprintf(b, sizeof b, "%u %s %u", d % 100, M[((d / 100) % 100 + 11) % 12], d / 10000); return b; }
+    // the results turntable: the best things on the finished ball, with labels
+    struct Trophy { int idx; std::string label; vec3 col; }; std::vector<Trophy> trophies;
+    // Councillor Goose's own ball: it rolls things up too. Whichever ball is clearly bigger can roll up the other
+    struct Rival { bool on = false; vec3 pos = { 0, 0, 0 }, vel = { 0, 0, 0 }, goal = { 0, 0, 0 }; Xf R = xfIdent(); double vol = 0; float r = 0, heading = 0, stunT = 0, respawnT = 0, thinkT = 0, hitCd = 0;
+                   int things = 0, eaten = 0, stole = 0, spawns = 0; bool chase = false; } rv;
+    bool rivalHere() const { return level != 0; }   // not on the first level, which teaches you to roll
+    float climbT = 0, climbLast = -100;
     int statSets = 0, statReq = 0, statReqOk = 0, statEv = 0;   // for the self-test
 
     float startR() const { return level >= 0 ? levels()[level].startD * 0.5f : 0.05f; }
     void reset() {
         if (allPool.id.empty()) allPool.build(0);
+        if (daily && level < 0) { u32 d = today(); if (d != dailyDay) { dailyDay = d; dailyBest = 0; } g_rng = hashu(dailyDay * 2654435761u + 12345u) | 1u; dailyT = DAILY_SECS; dailyNewBest = false; }
+        rv = Rival(); rv.respawnT = level >= 0 ? 35 : 45; trophies.clear(); climbT = 0; climbLast = -100;
         if (level >= 0) { const LevelDef& L = levels()[level]; pool.build(L.th); levelTotal = levelT = L.minutes * 60; goalHit = false; goalT = -1; newFound = 0;
             // growth is tuned so a steady roller reaches the goal about 60% of the way through. EFF is how many
             // orders of magnitude per minute the self-test autopilot manages at growK = 1 in each place.
@@ -365,14 +379,13 @@ struct Game {
         Stuck s; s.type = o.type; s.seed = o.seed; s.scale = o.scale; s.dist = dd; s.anim = 0; s.gold = o.gold;
         s.local.x = rotT(R, W.x); s.local.y = rotT(R, W.y); s.local.z = rotT(R, W.z); s.local.t = rotT(R, W.t - pos);
         s.from = s.local; s.from.t = rotT(R, W0.t - pos); s.dirL = rotT(R, dir); s.off = s.local.t - s.dirL * dd;
-        stuck.push_back(s);
+        s.fresh = mode == PLAY && !found[o.type]; stuck.push_back(s);
         // growth, with a bonus for combos and golden things
         if (comboT < 1.3f) combo++; else combo = 1; comboT = 0; bestCombo = tmax(bestCombo, combo);
         double mult = (o.gold ? 5.0 : 1.0) * (1.0 + 0.02 * tmin(combo, 30));
         vol += growK * mult * (double)o.scale * o.scale * o.scale;
         // anything that was standing on it falls off
-        { float hx = T.hx * o.scale * 1.05f, hz = T.hz * o.scale * 1.6f, top = T.height * o.scale * 1.05f; float c = cosf(o.yaw), sn = sinf(o.yaw);
-          for (Obj& q : objs) if (q.perched) { vec3 d = q.pos - o.pos; float lx = d.x * c - d.z * sn, lz = d.x * sn + d.z * c; if (fabsf(lx) < hx && fabsf(lz) < hz && q.pos.y <= top) { q.perched = false; q.air = true; q.vel = V(rnd(-0.3f, 0.3f), 0.5f, rnd(-0.3f, 0.3f)) * q.scale; q.spin = rnd(-3, 3); } } } things++; pulse = tmin(1.0f, pulse + o.scale / r * 0.6f);
+        dropPerched(o); things++; pulse = tmin(1.0f, pulse + o.scale / r * 0.6f);
         // music: chained pickups climb the scale
         static const int PENTA[5] = { 0, 2, 4, 7, 9 };
         if (popTimer > 0.7f) popNote = 0; else popNote = tmin(popNote + 1, 12); popTimer = 0;
@@ -389,6 +402,10 @@ struct Game {
         else popup(nameOf(o), o.gold ? rgb(0xFFD040) : partColor(1, o.seed));
         // the Mayor's order
         if (req.on) { bool match = req.kind == 0 ? o.cls == req.cls : (T.tags & (1 << req.tag)) != 0; if (match) { req.got++; sfx(S_DING, 0.3f, 1 + req.got * 0.04f); if (req.got >= req.need) finishRequest(true); } }
+    }
+    void dropPerched(const Obj& o) {   // anything that was standing on o falls off
+        const ObjType& T = g_types[o.type]; float hx = T.hx * o.scale * 1.05f, hz = T.hz * o.scale * 1.6f, top = T.height * o.scale * 1.05f; float c = cosf(o.yaw), sn = sinf(o.yaw);
+        for (Obj& q : objs) if (q.perched) { vec3 d = q.pos - o.pos; float lx = d.x * c - d.z * sn, lz = d.x * sn + d.z * c; if (fabsf(lx) < hx && fabsf(lz) < hz && q.pos.y <= top) { q.perched = false; q.air = true; q.vel = V(rnd(-0.3f, 0.3f), 0.5f, rnd(-0.3f, 0.3f)) * q.scale; q.spin = rnd(-3, 3); } }
     }
     void bury(const Stuck& s) { const ObjType& T = g_types[s.type]; addLump(norm(s.dirL), partColor(T.parts[T.bigPart].col, s.seed), s.gold); }
     void addLump(vec3 d, vec3 col, bool gold) {
@@ -481,9 +498,25 @@ struct Game {
     void finishLevel() {
         double D = 2.0 * r; lastStars = starsFor(D); mode = RESULTS; modeT = 0; talkText.clear(); req.on = false; ev.kind = 0; pows.clear();
         if (lastStars > stars[level]) stars[level] = lastStars; if (D > levelBest[level]) levelBest[level] = (float)D;
+        pickTrophies();
         if (au) au->play(S_GONG, 0.7f);
     }
-    void afterResults() { const LevelDef& L = levels()[level]; int sp = specialAfter(level); bool show = lastStars && sp >= 0 && !(seenSpecials & (1u << sp));
+    void finishDaily() {
+        double D = 2.0 * r; lastStars = 0; dailyNewBest = D > dailyBest; if (dailyNewBest) dailyBest = (float)D; if (D > bestD) bestD = (float)D;
+        mode = RESULTS; modeT = 0; talkText.clear(); req.on = false; ev.kind = 0; pows.clear(); pickTrophies();
+        if (au) au->play(S_GONG, 0.7f);
+    }
+    void pickTrophies() {   // up to four labelled things for the results turntable: the biggest, a golden one, a brand-new find
+        trophies.clear(); std::vector<int> ord; for (int i = 0; i < (int)stuck.size(); i++) if (stuck[i].dist + stuck[i].scale * 0.5f >= r * CORE * 1.02f) ord.push_back(i);
+        std::sort(ord.begin(), ord.end(), [&](int a, int b) { return stuck[a].scale > stuck[b].scale; });
+        auto has = [&](int i) { for (const Trophy& t : trophies) if (t.idx == i || stuck[t.idx].type == stuck[i].type) return true; return false; };
+        auto add = [&](int i, const char* what, vec3 c) { if (i < 0 || has(i) || trophies.size() >= 4) return; Trophy t; t.idx = i; t.label = std::string(what) + (stuck[i].gold ? "golden " : "") + g_types[stuck[i].type].name; t.col = c; trophies.push_back(t); };
+        for (int k = 0, n = 0; k < (int)ord.size() && n < 2; k++) if (!has(ord[k])) { add(ord[k], n == 0 ? "BIGGEST: " : "HUGE: ", rgb(0xFFE14D)); n++; }
+        for (int i : ord) if (stuck[i].gold) { add(i, "SHINY: ", rgb(0xFFD040)); break; }
+        for (int i : ord) if (stuck[i].fresh) { add(i, "NEW: ", rgb(0x7CE0FF)); break; }
+    }
+    void afterResults() { if (level < 0) { daily = false; autoplay = true; reset(); mode = TITLE; modeT = 0; music(0, 1); return; }
+        const LevelDef& L = levels()[level]; int sp = specialAfter(level); bool show = lastStars && sp >= 0 && !(seenSpecials & (1u << sp));
         startScene(lastStars ? L.win : L.lose, show ? 3 : 1); }
     void startLevel(int lv) { level = lv; autoplay = false; mode = CUTSCENE; reset(); duckShow = gooseShow = 0; special = -1;
         int sp = specialAfter(lv - 1); if (lv == 0 && sp >= 0 && !(seenSpecials & 1u)) { startSpecial(sp, 2); return; }
@@ -537,7 +570,7 @@ struct Game {
     void update(float dt, Input in) {
         time += dt; modeT += dt; popTimer += dt; hintT += dt; comboT += dt; spurtT = tmax(0.0f, spurtT - dt); pulse = tmax(0.0f, pulse - dt * 2.5f);
         if (mode == RESULTS) { auto at = [&](float th) { return modeT - dt < th && modeT >= th && au; };
-            if (at(1.3f)) { au->play(lastStars ? S_FANFARE : S_SAD, 0.6f); if (lastStars) { au->play(S_YAY, 0.45f); au->play(S_CHEER, 0.4f); } else au->play(S_SLIDEDOWN, 0.4f); }
+            bool cheer = lastStars > 0 || (level < 0 && dailyNewBest); if (at(1.3f)) { au->play(cheer ? S_FANFARE : S_SAD, 0.6f); if (cheer) { au->play(S_YAY, 0.45f); au->play(S_CHEER, 0.4f); } else au->play(S_SLIDEDOWN, 0.4f); }
             for (int k = 0; k < lastStars; k++) if (at(1.8f + k * 0.45f)) au->play(S_DING, 0.6f, 1 + k * 0.26f); return; }
         for (Pow& p : pows) p.t += dt; while (!pows.empty() && pows[0].t > 1.3f) pows.erase(pows.begin());
         rollCardT += dt; powCd -= dt;
@@ -553,6 +586,12 @@ struct Game {
             if (levelT <= 10 && levelT + dt > 10) say(goalHit ? "Ten seconds! Grab everything you can!" : "Ten seconds left! Hurry hurry HURRY!");
             if (levelT > 0 && levelT < 10 && (int)levelT != (int)(levelT + dt)) sfx(S_TICK, 0.6f, 1.4f);
             if (levelT <= 0) { levelT = 0; finishLevel(); return; }
+        }
+        if (daily && level < 0 && mode == PLAY) {
+            dailyT -= dt;
+            if (dailyT <= 10 && dailyT + dt > 10) say("Ten seconds! Make it count, it's on the record!");
+            if (dailyT > 0 && dailyT < 10 && (int)dailyT != (int)(dailyT + dt)) sfx(S_TICK, 0.6f, 1.4f);
+            if (dailyT <= 0) { dailyT = 0; finishDaily(); return; }
         }
         updateMayor(dt);
         if (comboT > 1.3f && combo >= 8) { char b[64]; snprintf(b, sizeof b, "%d COMBO! SWEET!", combo); popup(b, rgb(0xFF7FE0), true); combo = 0; }
@@ -615,6 +654,11 @@ struct Game {
                     vec3 nl = dd > 1e-9f ? dl * (1 / dd) : V(1, 0, 0); vec3 n = ax * nl.x + V(0, nl.y, 0) + az * nl.z;
                     if (n.y > 0.7f) { pos += n * (r - dd); if (vel.y < 0) vel.y = 0; }
                     else { vec3 nh = norm(V(n.x, 0, n.z)); contactN = nh; pos += nh * (r - dd + r * 0.01f); float vn = dot(vel, nh);
+                        // sticky climbing: keep pushing into something big and the ball creeps up its side, then rolls out on top
+                        // (a soft push, no bonk, unless you zoom into it)
+                        if (!autoplay && in.throttle > 0.3f && boostT <= 0 && dot(fwd(), nh) < -0.55f && hh < r * 6 && ly < hh + r * 1.05f) {
+                            if (time - climbLast > 0.25f) climbT = 0; climbLast = time; climbT += dt;
+                            if (vn < 0) { vel -= nh * vn; vn = 0; } if (climbT > 0.2f) vel.y = tmax(vel.y, r * 2.4f); }
                         if (vn < 0) { vel -= nh * (vn * 1.6f); float hit = -vn / r;
                             if (hit > 1.2f) { o.jig = 1; if (hit > 2.5f && powCd <= 0) { static const char* B_[4] = { "BONK!", "WHOMP!", "OOF!", "HOW RUDE!" }; pow_(B_[rndi(4)], 8, rgb(0xFF5A5A)); powCd = 0.8f; }sfx(o.scale > r * 4 ? S_THUD : S_BOING, clampf(hit / 6, 0.2f, 0.8f), rnd(0.9f, 1.1f)); stunT = 0.25f + clampf(hit / 20, 0, 0.4f); shake = tmin(1.0f, hit / 8); if (T.snd == S_MOO || T.snd == S_YELP || T.snd == S_MEOW || T.snd == S_QUACK) sfx(T.snd, 0.4f); }
                             if (hit > 3.2f) knockOff(1 + (int)((hit - 3) / 2), nh); } }
@@ -622,6 +666,7 @@ struct Game {
             }
             i++;
         }
+        if (mode == PLAY) updateRival(dt);
         for (size_t i = 0; i < decals.size();) { const Decal& dc = decals[i]; vec3 d = dc.pos - pos; float h2 = d.x * d.x + d.z * d.z; float ext = tmax(dc.sx, dc.sz) * 0.6f; float lim = r * 52 + ext; if (h2 > lim * lim && (d.x * fw.x + d.z * fw.z < 0 || h2 > (r * 140 + ext) * (r * 140 + ext))) { decals[i] = decals.back(); decals.pop_back(); } else i++; }
         for (size_t i = 0; i < areas.size();) { vec3 d = areas[i].c - pos; if (len(d) > r * 60 + areas[i].rad) { areas[i] = areas.back(); areas.pop_back(); } else i++; }
         // stuck things fly in, then ride outward with the growing surface. Once one is tiny next to the ball it
@@ -645,15 +690,97 @@ struct Game {
         }
         if (bannerT > 0) { bannerT += dt; if (bannerT > 4) bannerT = 0; }
         zoneBlend = tmin(1.0f, zoneBlend + dt / 2.5f);
-        if (mode == PLAY && 2 * r > bestD) bestD = 2 * r;
+        if (mode == PLAY && level < 0 && 2 * r > bestD) bestD = 2 * r;   // story balls don't count toward the endless record
         if (au) { au->roll = mode == PLAY ? clampf(hs / (r * 6), 0, 1) : 0; au->rollPitch = 1; }
         if (mode == PLAY) { gorT = hs > r * 4.5f ? gorT + dt : 0; if (gorT > 2.5f && powCd <= 0) { { static const char* R_[4] = { "ZOOOM!", "UNSTOPPABLE!", "WHEEE!", "MAJESTIC!" }; pow_(R_[rndi(4)], 5.5f, V(1, 1, 1)); } gorT = 0; powCd = 1.5f; } }
         // keep the numbers small: shift the whole world back under the ball now and then
         if (fabsf(pos.x) > r * 1500 || fabsf(pos.z) > r * 1500) {
             float L = logf(r * 2.5f) / logf(4.0f), s0 = powf(4.0f, floorf(L)), P = 32 * s0;
             vec3 off = V(floorf(pos.x / P) * P, 0, floorf(pos.z / P) * P);
-            pos -= off; for (Obj& o : objs) o.pos -= off; for (Bit& b : bits) b.p -= off; for (Decal& d : decals) d.pos -= off; for (Area& a2 : areas) a2.c -= off;
+            pos -= off; for (Obj& o : objs) o.pos -= off; for (Bit& b : bits) b.p -= off; for (Decal& d : decals) d.pos -= off; for (Area& a2 : areas) a2.c -= off; rv.pos -= off; rv.goal -= off;
         }
+    }
+
+    // ---------------- Councillor Goose's rival ball
+    void placeRival(bool first) {   // in from the edge of view, a bit smaller than you
+        float a = heading + rnd(-1.2f, 1.2f); float rr = r * rnd(0.7f, 0.95f);
+        rv.pos = pos + V(sinf(a), 0, cosf(a)) * (r * rnd(20, 28)); rv.pos.y = rr; rv.r = rr; rv.vol = (double)rr * rr * rr; rv.vel = V(0, 0, 0);
+        rv.heading = a + PI; rv.stunT = 0; rv.thinkT = 0; rv.goal = pos; rv.hitCd = 2; rv.on = true; rv.spawns++;
+        if (first) { say(rv.spawns == 1 ? "HONK! Two can play at this game! Meet the GOOSE BALL!" : "HONK! I'm back, and I brought a fresh ball!", WHO_GOOSE); sfx(S_HONK, 0.5f, 0.9f); }
+    }
+    void updateRival(float dt) {
+        if (!rivalHere()) return;
+        if (!rv.on) { rv.respawnT -= dt; if (rv.respawnT <= 0) placeRival(true); return; }
+        rv.stunT -= dt; rv.hitCd -= dt; rv.thinkT -= dt;
+        vec3 d = rv.pos - pos; float dl = sqrtf(d.x * d.x + d.z * d.z);
+        // a goose that falls far behind, or wanders out of the world, waddles back in at about your size
+        if (dl > r * 48 || rv.r < r * 0.2f) { placeRival(false); return; }
+        float rr = rv.r;
+        if (rv.thinkT <= 0) { rv.thinkT = 0.25f;
+            float best = 1e30f; vec3 fw = V(sinf(rv.heading), 0, cosf(rv.heading)); rv.goal = rv.pos + fw * (rr * 6);
+            for (const Obj& o : objs) { if (o.air || o.scale >= rr * PICK * 0.95f) continue; vec3 q = o.pos - rv.pos; q.y = 0; float ql = len(q); if (ql > rr * 25 || ql < 1e-6f) continue;
+                float score = ql * (1.5f - dot(q * (1 / ql), fw) * 0.5f) / tmax(o.scale / rr, 0.05f); if (score < best) { best = score; rv.goal = o.pos; } }
+            rv.chase = rr > r * 1.15f && dl < r * 22 && rv.hitCd <= 0; if (rv.chase) rv.goal = pos;            // bigger: come and get you
+            else if (r > rr * 1.15f && dl < r * 9) rv.goal = rv.pos + V(d.x, 0, d.z) * 3; }      // smaller: waddle away
+        vec3 g = rv.goal - rv.pos; float want = atan2f(g.x, g.z); float diff = wrapAngle(want - rv.heading);
+        rv.heading = wrapAngle(rv.heading + clampf(diff, -2.2f * dt, 2.2f * dt));
+        vec3 f = V(sinf(rv.heading), 0, cosf(rv.heading)); float sp = tmax(rr, r * 0.75f) * (fabsf(diff) > 1.2f ? 1.8f : (rv.chase ? 4.4f : 3.6f));   // a small goose still waddles at a decent clip
+        float a = 1 - expf(-3 * dt);
+        if (rv.stunT <= 0) { rv.vel.x += (f.x * sp - rv.vel.x) * a; rv.vel.z += (f.z * sp - rv.vel.z) * a; } else { rv.vel.x *= 1 - a * 0.5f; rv.vel.z *= 1 - a * 0.5f; }
+        rv.pos += V(rv.vel.x, 0, rv.vel.z) * dt; rv.pos.y = rr;
+        { float hs = sqrtf(rv.vel.x * rv.vel.x + rv.vel.z * rv.vel.z); if (hs > 1e-9f) { vec3 ax = norm(cross(V(0, 1, 0), V(rv.vel.x, 0, rv.vel.z))); float ang = hs * dt / rr; rv.R.x = rotAxis(rv.R.x, ax, ang); rv.R.y = rotAxis(rv.R.y, ax, ang); rv.R.z = rotAxis(rv.R.z, ax, ang); orthonormalize(rv.R); } }
+        // the goose ball against things: small ones stick, big ones bonk it
+        for (size_t i = 0; i < objs.size();) {
+            Obj& o = objs[i]; if (o.air) { i++; continue; } const ObjType& T = g_types[o.type];
+            vec3 q = o.pos - rv.pos; float reach = rr + (tmax(T.hx, T.hz) * 1.5f + T.height) * o.scale; if (q.x * q.x + q.z * q.z > reach * reach) { i++; continue; }
+            vec3 lc = rv.pos - o.pos; float cy = cosf(o.yaw), sy = sinf(o.yaw); vec3 ax = V(cy, 0, -sy), az = V(sy, 0, cy); float lx = dot(lc, ax), lz = dot(lc, az), ly = lc.y;
+            float hx = T.hx * o.scale, hz = T.hz * o.scale, hh = T.height * o.scale; float qy = clampf(ly, 0, hh), tp = lerpf(1.0f, T.taper, qy / tmax(hh, 1e-20f)); hx *= tp; hz *= tp;
+            float qx = clampf(lx, -hx, hx), qz = clampf(lz, -hz, hz); vec3 dv = V(lx - qx, ly - qy, lz - qz); float dd = len(dv);
+            if (dd >= rr) { i++; continue; }
+            if (o.scale < rr * PICK && o.noPick <= 0) {
+                rv.vol += growK * 1.1 * clampf(r / rr, 1.0f, 4.0f) * (o.gold ? 3.0 : 1.0) * (double)o.scale * o.scale * o.scale; rv.things++;   // catches up faster when it's behind
+                if (o.keep && dl < r * 12 && rnd() < 0.25f) sfx(S_HONK, 0.15f, rnd(1.4f, 1.7f));
+                Obj gone = o; objs[i] = objs.back(); objs.pop_back(); dropPerched(gone); continue; }
+            vec3 nl = dd > 1e-9f ? dv * (1 / dd) : V(1, 0, 0); vec3 n = ax * nl.x + az * nl.z; float nn = len(n); if (nn < 1e-6f) { i++; continue; } n = n * (1 / nn);
+            rv.pos += n * (rr - dd + rr * 0.01f); float vn = dot(rv.vel, n); if (vn < 0) { rv.vel -= n * (vn * 1.5f); if (-vn > rr * 1.5f) rv.stunT = 0.3f; rv.heading = wrapAngle(rv.heading + (rnd() < 0.5f ? 1.0f : -1.0f) * rnd(0.6f, 1.4f)); }
+            i++;
+        }
+        // don't let the goose run away with it: never much more than half again your size
+        { double cap = (double)r * 1.5; cap = cap * cap * cap; if (rv.vol > cap) rv.vol = cap; }
+        rv.r = rr + ((float)cbrt(rv.vol) - rr) * (1 - expf(-5 * dt));
+        // ball against ball
+        vec3 cd = pos - rv.pos; float cl = len(cd);
+        if (cl < r + rv.r * 0.95f && cl > 1e-6f && rv.hitCd <= 0) {
+            vec3 n = norm(V(cd.x, 0, cd.z));
+            if (r > rv.r * 1.15f) {   // you roll up the goose ball
+                double got = growK * 1.5 * (double)rv.r * rv.r * rv.r; vol += got; things += 1 + rv.things / 4; rv.eaten++; pulse = 1; shake = tmin(1.0f, shake + 0.6f);
+                burst(rv.pos + V(0, rv.r, 0), 50, r * 6, true); sfx(S_GULP, 0.7f, 0.7f); sfx(S_HONK, 0.6f, 0.8f); sfx(S_CHEER, 0.45f);
+                popup("GOOSE'S BALL!", rgb(0xFFD040), true); powCd = 0; pow_("GOT YOU, GOOSE!", 7.5f, rgb(0xFFD040), true); powCd = 1.5f;
+                static const char* G_[3] = { "HONK?! My beautiful ball! This is ELECTION FRAUD!", "HONK! I demand a recount! And a new ball!", "You'll be hearing from my lawyers. HONK." };
+                say(G_[rndi(3)], WHO_GOOSE); rv.on = false; rv.respawnT = rnd(30, 45);
+            } else if (rv.r > r * 1.15f) {   // the goose ball rams you and knocks things off
+                double before = vol; knockOff(3 + rndi(3), n); rv.vol += (before - vol) * 0.8; rv.stole++;
+                vel += n * (r * 6); stunT = 0.6f; shake = 1; rv.vel = rv.vel * -0.5f; rv.stunT = 0.5f; rv.hitCd = 8;   // then it waddles off to gloat for a while rv.heading = wrapAngle(rv.heading + PI);
+                sfx(S_THUD, 0.7f); sfx(S_HONK, 0.6f, 1.2f); powCd = 0; pow_("HONK!!", 8, rgb(0xFF5A5A)); powCd = 1.0f;
+                static const char* T_[3] = { "HONK HONK! Mine now!", "Bigger is better. Vote Goose!", "Ooh, I'll take that. And that. HONK!" }; say(T_[rndi(3)], WHO_GOOSE);
+            } else {   // about the same size: bounce off each other
+                float push = (r + rv.r * 0.95f - cl) * 0.5f; pos += n * push; rv.pos -= n * push; float rel = dot(vel - rv.vel, n);
+                if (rel < 0) { vel -= n * rel; rv.vel += n * rel; } rv.hitCd = 0.4f; rv.stunT = 0.3f; sfx(S_BOING, 0.5f, 0.8f); if (powCd <= 0) { pow_("BONK!", 7, rgb(0xFF9A2A)); powCd = 0.8f; }
+            }
+        }
+    }
+    void drawRival() {
+        if (!rv.on) return;
+        float rr = rv.r; Xf b = rv.R; float cs = rr * 2 * CORE; b.x = b.x * cs; b.y = b.y * cs; b.z = b.z * cs; b.t = rv.pos; inst(PR_SPHERE, b, rgb(0xEDE8DC), 3, rgb(0xFFFFFF));
+        u32 h = 0xC0FFEEu; static const u32 COL[5] = { 0xFFD040, 0xF6F6FA, 0xFF9A2A, 0xC02040, 0xFFE89A };
+        for (int i = 0; i < 70; i++) { float z = rnd01(h) * 2 - 1, a = rnd01(h) * 2 * PI, q = sqrtf(1 - z * z); vec3 dl = V(q * cosf(a), z, q * sinf(a));
+            float sz = rr * (0.24f + rnd01(h) * 0.2f); Xf m = xfEuler(rnd01(h) * 360, rnd01(h) * 360, 0); m = scaled(m, sz, sz * (0.7f + rnd01(h) * 0.6f), sz);
+            Xf w2; w2.x = rot(rv.R, m.x); w2.y = rot(rv.R, m.y); w2.z = rot(rv.R, m.z); w2.t = rv.pos + rot(rv.R, dl * (rr * CORE * 0.97f)); u32 c = COL[rnd32(h) % 5];
+            inst(rnd01(h) < 0.5f ? PR_SPHERE : PR_CUBE, w2, rgb(c), c == 0xFFD040 ? 5 : 0); }
+        shadow(rv.pos, rr * 1.15f, 0.45f);
+        // Councillor Goose, pushing it along
+        vec3 f = V(sinf(rv.heading), 0, cosf(rv.heading)); float s = rr * 0.55f; vec3 base = rv.pos - f * (rr * 1.02f + s * 0.25f); base.y = 0;
+        Xf o = xfYaw(atan2f(-f.z, f.x), base); o.t.y += fabsf(sinf(time * 7)) * s * 0.05f; actorGoose(o, s, false); shadow(base, s * 0.5f, 0.35f);
     }
 
     // ---------------- drawing
@@ -771,9 +898,11 @@ struct Game {
         float sh = shake * shake; vec3 cf = V(sinf(camYaw), 0, cosf(camYaw)); float dist_ = r * 6.4f, hgt = r * 2.7f;
         if (mode == TITLE || mode == SELECT || mode == CUTSCENE || mode == RESULTS) { float a = time * 0.12f; cf = V(sinf(camYaw + 0.6f * sinf(a)), 0, cosf(camYaw + 0.6f * sinf(a))); dist_ = r * 7.5f; hgt = r * 3.2f; }
         if (boostT > 0) dist_ *= 1.08f;
+        bool turntable = mode == RESULTS && modeT > 1.2f;   // results: spin round the finished ball, which sits on the left
+        if (turntable) { float a = camYaw + (modeT - 1.2f) * 0.45f; cf = V(sinf(a), 0, cosf(a)); dist_ = r * 4.4f; hgt = r * 1.3f; }
         camPos = pos - cf * dist_ + V(0, hgt, 0) + V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (r * 0.08f * sh);
         if (camPos.y < r * 0.3f) camPos.y = r * 0.3f;
-        vec3 look = pos + cf * (r * 1.6f) + V(0, r * 0.55f, 0);
+        vec3 look = turntable ? pos + norm(cross(cf, V(0, 1, 0))) * (r * 1.25f) + V(0, r * 0.1f, 0) : pos + cf * (r * 1.6f) + V(0, r * 0.55f, 0);
         camF = norm(look - camPos); camR = norm(cross(camF, V(0, 1, 0))); camU = cross(camR, camF);
         float fov = 31.0f + (boostT > 0 ? 4.0f : 0.0f);
         f.camR = camR; f.camU = camU; f.camF = camF; f.tanY = tanf(fov * PI / 180); f.tanX = f.tanY * (float)w / (float)h; f.zn = r * 0.05f; f.zf = r * 120; tanX = f.tanX; tanY = f.tanY;
@@ -798,7 +927,7 @@ struct Game {
             if (s.anim < 1) { float t = smooth(0, 1, s.anim); l.x = mix(s.from.x, s.local.x, t); l.y = mix(s.from.y, s.local.y, t); l.z = mix(s.from.z, s.local.z, t); l.t = mix(s.from.t, s.local.t, t) + norm(s.local.t) * (sinf(t * PI) * s.scale * 0.6f); }
             Xf w2; w2.x = rot(R, l.x); w2.y = rot(R, l.y); w2.z = rot(R, l.z); w2.t = pos + rot(R, l.t); drawType(s.type, s.seed, w2, s.gold); }
         shadow(pos, r * 1.15f, 0.45f);
-        drawPip();
+        drawPip(); drawRival();
         if (stunT > 0) for (int i = 0; i < 5; i++) { float a = time * 6 + i * 1.2566f; Xf m = xfEuler(0, time * 200, 0); m = scaled(m, r * 0.16f, r * 0.16f, r * 0.16f); m.t = pos + V(cosf(a) * r * 0.7f, r * 1.35f, sinf(a) * r * 0.7f); inst(PR_SPHERE, m, rgb(0xFFE14D)); }
         // the world
         float cull = fogEnd * 1.25f;
@@ -909,11 +1038,13 @@ struct Game {
         if (mode == TITLE) {
             float s = 15 * u; textC("KARAMATI", W * 0.5f, H * 0.08f, s, white, 1, 0.6f, true);
             textC("roll up everything. win the election.", W * 0.5f, H * 0.08f + s * 8.6f, 4.0f * u, white, 1);
-            static const char* OPT[3] = { "STORY", "ENDLESS", "QUIT" };
-            rrect(W * 0.5f - 175 * u, H * 0.5f - 30 * u, W * 0.5f + 175 * u, H * 0.5f + 190 * u, 30 * u, rgb(0x3A2050), 0.55f);
-            for (int i = 0; i < 3; i++) { bool sel = menuSel == i; float y = H * 0.5f + i * 58 * u, pop = sel ? 1 + 0.05f * sinf(time * 6) : 1;
+            static const char* OPT[4] = { "STORY", "ENDLESS", "DAILY", "QUIT" };
+            rrect(W * 0.5f - 175 * u, H * 0.44f - 30 * u, W * 0.5f + 175 * u, H * 0.44f + 236 * u, 30 * u, rgb(0x3A2050), 0.55f);
+            for (int i = 0; i < 4; i++) { bool sel = menuSel == i; float y = H * 0.44f + i * 56 * u, pop = sel ? 1 + 0.05f * sinf(time * 6) : 1;
                 if (sel) rrect(W * 0.5f - 150 * u, y - 12 * u, W * 0.5f + 150 * u, y + 46 * u, 22 * u, pink, 0.85f);
                 textC(OPT[i], W * 0.5f, y, 6 * u * pop, sel ? white : V(1, 0.9f, 1), sel ? 1 : 0.75f, sel ? 0.2f : 0); }
+            if (menuSel == 2) { char d[96]; u32 td = today(); if (dailyDay == td && dailyBest > 0) snprintf(d, sizeof d, "today's world, 5 minutes. your best today: %s", fmtSize(dailyBest).c_str()); else snprintf(d, sizeof d, "today's world, the same for everyone. 5 minutes. how big?");
+                textC(d, W * 0.5f, H * 0.44f + 4 * 56 * u - 6 * u, 2.2f * u, white, 0.85f); }
             char b[160]; int nf = 0; for (u8 x : found) nf += x;
             snprintf(b, sizeof b, "stars %d / %d     things discovered %d / %d     biggest endless ball %s", totalStars, NLEVELS * 3, nf, (int)g_types.size(), bestD > 0 ? fmtSize(bestD).c_str() : "-");
             textC(b, W * 0.5f, H * 0.84f, 2.6f * u, yel, 0.95f);
@@ -929,6 +1060,13 @@ struct Game {
         { float pop = 1 + pulse * 0.08f; text(fmtSize(D), 30 * u, 46 * u - pulse * 3 * u, 6.2f * u * pop, white, 1, 0.08f); }
         text("THINGS " + fmtNum(things), 30 * u, 104 * u, 2.4f * u, white, 0.95f);
         if (combo >= 3) { float pop = 1 + 0.3f * expf(-comboT * 8); char b[32]; snprintf(b, sizeof b, "COMBO x%d", combo); text(b, 30 * u, 140 * u, 4.2f * u * pop, white, clampf(1.3f - comboT, 0, 1) + 0.3f, 0.3f, true); }
+        // the goose ball: how big it is, and where, if it's off screen
+        if (rv.on && mode == PLAY) { bool big = rv.r > r * 1.15f, small = r > rv.r * 1.15f; vec3 gc = big ? rgb(0xFF5A5A) : (small ? rgb(0x7CE06A) : white);
+            text("GOOSE BALL " + fmtSize(2.0 * rv.r), 30 * u, 186 * u, 2.6f * u, gc, 0.95f); text(big ? "bigger than you: RUN!" : (small ? "smaller: roll it up!" : "same size: bonk!"), 30 * u, 210 * u, 2.0f * u, gc, 0.85f);
+            vec3 rel = rv.pos + V(0, rv.r, 0) - camPos; float z = dot(rel, camF), sx = dot(rel, camR), sy = dot(rel, camU);
+            bool onScreen = z > 0 && fabsf(sx / (z * tanX)) < 0.95f && fabsf(sy / (z * tanY)) < 0.9f;
+            if (!onScreen) { float ex = sx, ey = -sy; if (z <= 0) { ey = fabsf(ey) + 1e-3f; } float m = tmax(fabsf(ex) / (W * 0.45f), fabsf(ey) / (H * 0.42f)); if (m < 1e-9f) m = 1;
+                float px = W * 0.5f + ex / m, py = H * 0.5f + ey / m; disc(px, py, 16 * u, rgb(0x2A1A3A), 0.5f); disc(px, py, 13 * u, gc, 0.95f); textC("G", px, py - 9 * u, 2.6f * u, rgb(0x2A1A3A), 1, 0, false, false); } }
         // the goal ring, top right: your ball inside the next milestone's circle
         if (level >= 0) {   // story: the goal ring, the clock, and the star marks
             const LevelDef& L = levels()[level]; float cx = W - 105 * u, cy = 100 * u, R0 = 72 * u; int st = starsFor(D); double tgt = L.goalD * (st == 0 ? 1.0 : st == 1 ? 1.5 : 2.5);
@@ -951,7 +1089,11 @@ struct Game {
           for (int i = 0; i < 12; i++) { float a = i * PI / 6 + time * 0.3f; disc(cx + cosf(a) * (R0 - 2.5f * u), cy + sinf(a) * (R0 - 2.5f * u), 3.5f * u, yel, 0.9f, 0, 8); }
           disc(cx, cy, R0 * fr, pink, 0.95f); disc(cx - R0 * fr * 0.3f, cy - R0 * fr * 0.3f, R0 * fr * 0.25f, V(1, 0.85f, 0.92f), 0.7f);
           textC("NEXT " + fmtSize(nm), cx, cy + R0 + 14 * u, 2.4f * u, white);
-          rrect(cx - R0, cy + R0 + 34 * u, cx + R0, cy + R0 + 42 * u, 4 * u, V(0.2f, 0.1f, 0.3f), 0.6f); rrect(cx - R0, cy + R0 + 34 * u, cx - R0 + tmax(8 * u, 2 * R0 * pr), cy + R0 + 42 * u, 4 * u, yel, 1); }
+          rrect(cx - R0, cy + R0 + 34 * u, cx + R0, cy + R0 + 42 * u, 4 * u, V(0.2f, 0.1f, 0.3f), 0.6f); rrect(cx - R0, cy + R0 + 34 * u, cx - R0 + tmax(8 * u, 2 * R0 * pr), cy + R0 + 42 * u, 4 * u, yel, 1);
+          if (daily) { int secs = (int)ceilf(dailyT); char tb[32]; snprintf(tb, sizeof tb, "%d:%02d", secs / 60, secs % 60); bool hurry = dailyT < 30; float tp = hurry ? 1 + 0.12f * fabsf(sinf(time * 8)) : 1;
+            rrect(W * 0.5f - 90 * u, 10 * u, W * 0.5f + 90 * u, 78 * u, 20 * u, rgb(0x3A2050), 0.3f); textC(tb, W * 0.5f, 18 * u, 6.5f * u * tp, hurry ? rgb(0xFF6A6A) : white, 1, hurry ? 0.2f : 0);
+            textC("DAILY  " + dayName(dailyDay), W * 0.5f, 84 * u, 2.2f * u, yel, 0.9f);
+            if (dailyBest > 0) textC("today's best " + fmtSize(dailyBest), W * 0.5f, 102 * u, 2.2f * u, white, 0.8f); } }
         // the Mayor's order card
         if (req.on) { float x1 = W - 20 * u, x0 = x1 - 290 * u, y0 = 254 * u, y1 = y0 + 96 * u; float wob = sinf(time * 3) * 2 * u;
             rrect(x0, y0 + 4 * u, x1, y1 + 4 * u, 16 * u, ink, 0.4f); rrect(x0, y0, x1, y1, 16 * u, rgb(0xFFF6E0), 0.97f);
@@ -1034,23 +1176,46 @@ struct Game {
     }
     void resultsScreen() {
         vec3 white = V(1, 1, 1), yel = rgb(0xFFE14D), pink = rgb(0xFF6FA8), ink = rgb(0x2A1A3A);
-        const LevelDef& L = levels()[level];
+        bool dly = level < 0; const LevelDef* L = dly ? 0 : &levels()[level]; bool cheer = lastStars > 0 || (dly && dailyNewBest);
         if (modeT < 1.5f) {   // the finish card: a slam of text over a sunburst
             float k = clampf(modeT * 5, 0, 1), out = clampf((1.5f - modeT) * 4, 0, 1); sunburst(W * 0.5f, H * 0.45f, rgb(0xFFE14D), rgb(0xFF6FA8), 0.55f * k * out);
-            float sl = 1 + 2.5f * expf(-modeT * 9); textC(goalHit ? "FINISH!!" : "TIME UP!", W * 0.5f, H * 0.38f, 14 * u * sl, white, k * out, 0.3f, true);
+            float sl = 1 + 2.5f * expf(-modeT * 9); textC(dly || goalHit ? "FINISH!!" : "TIME UP!", W * 0.5f, H * 0.38f, 14 * u * sl, white, k * out, 0.3f, true);
             if (modeT < 1.3f) return; }
         float a = clampf((modeT - 1.3f) * 3, 0, 1);
-        quad(0, 0, (float)W, (float)H, V(0.2f, 0.1f, 0.35f), 0.5f * a);
-        float x0 = W * 0.27f, x1 = W * 0.73f, y0 = H * 0.12f, y1 = H * 0.88f, cx = W * 0.5f;
+        quad(W * 0.5f, 0, (float)W, (float)H, V(0.2f, 0.1f, 0.35f), 0.35f * a);
+        // the turntable: label the best things on the ball as they swing into view
+        if (modeT > 2.0f) { float la = a * clampf((modeT - 2.0f) * 2, 0, 1);
+            vec3 bc = pos - camPos; float bz = dot(bc, camF); float bsx = bz > 0 ? W * 0.5f * (1 + dot(bc, camR) / (bz * tanX)) : W * 0.25f;
+            for (size_t k = 0; k < trophies.size(); k++) { const Trophy& t = trophies[k]; if (t.idx < 0 || t.idx >= (int)stuck.size()) continue; const Stuck& st = stuck[t.idx];
+                vec3 p = pos + rot(R, st.local.t); vec3 out = p - pos; float facing = dot(norm(out), norm(camPos - pos)); if (facing < 0.05f) continue;
+                vec3 rel = p - camPos; float z = dot(rel, camF); if (z <= 0) continue; float sx = W * 0.5f * (1 + dot(rel, camR) / (z * tanX)), sy = H * 0.5f * (1 - dot(rel, camU) / (z * tanY));
+                float fa = la * clampf((facing - 0.05f) * 4, 0, 1); float px = 2.2f * u, tw = textW(t.label, px); bool left = sx < bsx; float lx = left ? sx - 70 * u - tw : sx + 70 * u; float ly = sy - 40 * u + (float)k * 6 * u;
+                if (!left && lx + tw > W * 0.48f) { lx = W * 0.48f - tw; }
+                if (lx < 10 * u) lx = 10 * u;
+                for (int q = 1; q <= 8; q++) { float f = q / 9.0f; float qx = sx + ((left ? lx + tw : lx) - sx) * f, qy = sy + (ly + 10 * u - sy) * f; disc(qx, qy, 1.8f * u, white, fa * 0.8f, 0, 6); }
+                disc(sx, sy, 6 * u, ink, fa * 0.6f); disc(sx, sy, 4.5f * u, t.col, fa);
+                rrect(lx - 8 * u, ly - 4 * u, lx + tw + 8 * u, ly + 22 * u, 10 * u, ink, 0.7f * fa); text(t.label, lx, ly, px, t.col, fa, 0, false, false); } }
+        float x0 = W * 0.53f, x1 = W * 0.95f, y0 = H * 0.1f, y1 = H * 0.9f, cx = (x0 + x1) * 0.5f;
         rrect(x0, y0 + 6 * u, x1, y1 + 6 * u, 26 * u, ink, 0.5f * a); rrect(x0, y0, x1, y1, 26 * u, rgb(0xFFF6E8), 0.97f * a);
-        textC(lastStars ? "HOORAY!" : "TIME'S UP!", cx, y0 + 24 * u, 8 * u, lastStars ? pink : rgb(0x8A6AC8), a, 0.3f, lastStars > 0);
-        textC(L.name, cx, y0 + 100 * u, 3 * u, ink, a, 0, false, false);
-        for (int k = 0; k < 3; k++) { float t = modeT - 1.8f - k * 0.45f; float sc = k < lastStars ? clampf(t * 4, 0, 1) * (1 + 0.3f * expf(-t * 6) * sinf(t * 25)) : 1;
-            star(cx - 110 * u + k * 110 * u, y0 + 190 * u, 42 * u * (k < lastStars ? sc : 1), k < lastStars ? yel : V(0.8f, 0.75f, 0.85f), a); }
-        char b[96]; snprintf(b, sizeof b, "your ball: %s", fmtSize(2.0 * r).c_str()); textC(b, cx, y0 + 260 * u, 4 * u, ink, a, 0, false, false);
-        snprintf(b, sizeof b, "goal: %s", fmtSize(L.goalD).c_str()); textC(b, cx, y0 + 306 * u, 3 * u, ink, a, 0, false, false);
-        snprintf(b, sizeof b, "things rolled up: %s     new to the thingopedia: %d", fmtNum(things).c_str(), newFound); textC(b, cx, y0 + 346 * u, 2.4f * u, ink, a, 0, false, false);
-        snprintf(b, sizeof b, "best combo: %d     golden things: %d", bestCombo, goldens); textC(b, cx, y0 + 376 * u, 2.4f * u, ink, a, 0, false, false);
+        char b[128];
+        if (dly) {
+            textC(dailyNewBest ? "NEW BEST!" : "DAILY DONE!", cx, y0 + 24 * u, 7 * u, dailyNewBest ? pink : rgb(0x8A6AC8), a, 0.3f, dailyNewBest);
+            textC("daily ball for " + dayName(dailyDay), cx, y0 + 100 * u, 3 * u, ink, a, 0, false, false);
+            snprintf(b, sizeof b, "your ball: %s", fmtSize(2.0 * r).c_str()); textC(b, cx, y0 + 170 * u, 4 * u, ink, a, 0, false, false);
+            snprintf(b, sizeof b, "today's best: %s", fmtSize(dailyBest).c_str()); textC(b, cx, y0 + 220 * u, 3 * u, ink, a, 0, false, false);
+            textC("come back tomorrow for a new world", cx, y0 + 260 * u, 2.4f * u, ink, a, 0, false, false);
+        } else {
+            textC(lastStars ? "HOORAY!" : "TIME'S UP!", cx, y0 + 24 * u, 8 * u, lastStars ? pink : rgb(0x8A6AC8), a, 0.3f, lastStars > 0);
+            textC(L->name, cx, y0 + 100 * u, 3 * u, ink, a, 0, false, false);
+            for (int k = 0; k < 3; k++) { float t = modeT - 1.8f - k * 0.45f; float sc = k < lastStars ? clampf(t * 4, 0, 1) * (1 + 0.3f * expf(-t * 6) * sinf(t * 25)) : 1;
+                star(cx - 100 * u + k * 100 * u, y0 + 180 * u, 38 * u * (k < lastStars ? sc : 1), k < lastStars ? yel : V(0.8f, 0.75f, 0.85f), a); }
+            snprintf(b, sizeof b, "your ball: %s", fmtSize(2.0 * r).c_str()); textC(b, cx, y0 + 240 * u, 4 * u, ink, a, 0, false, false);
+            snprintf(b, sizeof b, "goal: %s", fmtSize(L->goalD).c_str()); textC(b, cx, y0 + 286 * u, 3 * u, ink, a, 0, false, false);
+        }
+        snprintf(b, sizeof b, "things rolled up: %s", fmtNum(things).c_str()); textC(b, cx, y0 + 326 * u, 2.4f * u, ink, a, 0, false, false);
+        snprintf(b, sizeof b, "new to the thingopedia: %d     best combo: %d", newFound, bestCombo); textC(b, cx, y0 + 354 * u, 2.4f * u, ink, a, 0, false, false);
+        snprintf(b, sizeof b, "golden things: %d     goose balls rolled up: %d", goldens, rv.eaten); textC(b, cx, y0 + 382 * u, 2.4f * u, ink, a, 0, false, false);
+        (void)cheer;
         if (modeT > 2.6f && fmodf(time, 1.0f) < 0.7f) textC("press enter", cx, y1 - 50 * u, 4 * u, pink, a, 0.2f);
     }
     void pauseScreen() {
