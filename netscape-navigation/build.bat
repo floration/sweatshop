@@ -50,14 +50,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock netnav.exe
 rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
-cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fenetnav.exe src\main.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib
+cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fenetnav.exe src\main.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib ole32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock netnav.exe
 windres -I . obj\fonts.rc -O coff -o obj\fonts.res || goto done
-g++ -std=c++17 -O2 -static -mwindows -Isrc -Ivkheaders -o netnav.exe src/main.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm
+g++ -std=c++17 -O2 -static -mwindows -Isrc -Ivkheaders -o netnav.exe src/main.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm -lole32
 goto done
 :unlock
 rem a running copy keeps its exe locked, but Windows still lets it be renamed

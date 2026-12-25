@@ -525,9 +525,12 @@ static void bootTest() {
     check(calm >= BOOT_MS - 100 && rude >= BOOT_MS - 200, "the boot picture is gone too fast");
 }
 #include "test_sick.h"
+#include "test_sound.h"
 static int runTest(HINSTANCE hi) {
     CreateDirectoryA("test_results", 0); g_log = fopen("test_results\\test.log", "w"); if (!g_log) return 1; g_test = true; double t0 = nowMs(); g_clockFixed = 19 * 3600 + 42 * 60; GS.res = NMODE - 1;   // the size most of these tests were written for
-    bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false, sick = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; sick = strstr(b, "sick") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; g_onlyPower = strstr(b, "power") != nullptr; tube_ = g_onlyPower || scenes || settings || modes || strstr(b, "crt"); }
+    bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false, sick = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; sick = strstr(b, "sick") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; g_onlyPower = strstr(b, "power") != nullptr; tube_ = g_onlyPower || scenes || settings || modes || strstr(b, "crt");
+        const bool sound = strstr(b, "sound") != nullptr; if (sound || strstr(b, "all")) soundTest();
+        if (sound) { LOGT("%s, only the sound, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; } }
     if (tube_) {   // "crt" in obj\autotest: only the television
         while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); if (modes) deskSizes(); g_online = true; browse("www.hamster2000.com"); IN_.mx = 600; IN_.my = 500; frames(60); if (Nav* n = findW<Nav>()) { n->x = 120; n->y = 20; n->w = 720; n->h = 560; } showW<DisplayWin>()->tab = 2; WINS.back()->x = 470; WINS.back()->y = 210; frames(3); POOL.wait(); shot("tv_desk"); television(hi, scenes, settings, modes); POOL.stop(); LOGT("%s, only the television, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
     }

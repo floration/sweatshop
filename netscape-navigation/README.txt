@@ -92,7 +92,8 @@ BUILDING
   cases (dark, bright, colorful, contrasty, fast, odd windows), with settings only its
   sliders (every one at both ends), with modes only the three sizes of the desktop (what
   fits, where lines and colors sit, whether the pointer can leave), with power only the
-  power button, with look only the icons, with sick only Binny's stomach and Hateris.
+  power button, with look only the icons, with sick only Binny's stomach and Hateris,
+  with sound only the mixer and the sound card (muted).
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
