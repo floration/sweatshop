@@ -1,9 +1,9 @@
 #version 450
 // "Flat, from the future": the picture and nothing else. The television is in the crt_ files.
 layout(set = 0, binding = 0) uniform sampler2D pic;
-layout(push_constant) uniform PC { vec2 win, off, size; float hdr; } pc;
+layout(push_constant) uniform PC { vec2 win, off, size, res; float hdr; } pc;
 layout(location = 0) out vec4 o;
-const vec2 RES = vec2(1024.0, 768.0);
+#define RES pc.res
 
 void main() {
     vec2 uv = (gl_FragCoord.xy - pc.off) / pc.size;

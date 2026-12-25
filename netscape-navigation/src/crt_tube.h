@@ -2,7 +2,7 @@
 // Lengths are in half screen heights: the picture is 2 tall, the middle is 0, 0 and y goes down.
 #pragma once
 
-static const float TUBE_ASP = (float)SW / SH;
+static const float TUBE_ASP = 4 / 3.f;                     // every row of MODES has this shape
 static const float TUBE_EYE = 7.f;                         // the eye, in front of the glass
 static const float TUBE_PAST = .012f;                      // the glass goes on this far past the picture
 

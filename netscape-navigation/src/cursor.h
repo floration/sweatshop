@@ -31,11 +31,20 @@ static CurImg curImg(int kind, int look, int frame, bool turned) {
 }
 static int curFrame(int kind, int look, double now) { return kind == CU_WAIT || kind == CU_BUSY ? (int)fmod(now / 130, GLASS * 12) : look == 3 ? (int)fmod(now / 90, 12) : 0; }
 static void drawCur(const CurImg& m, int x, int y, int z = 1) { for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) if (u32 c = m.p[j * CUS + i]) fillB(x + (i - m.hx) * z, y + (j - m.hy) * z, z, z, c & 0xFFFFFF); }
-// the same picture for Windows, z times as big
-static HCURSOR osCursor(int kind, int look, int frame, bool turned, int z) {
-    if (kind == CU_NONE) return nullptr; static std::map<int, HCURSOR> had; if (look != 3) frame %= GLASS; int key = ((((frame * 2 + turned) * 8 + z) * 8 + look) * 8) + kind; auto it = had.find(key); if (it != had.end()) return it->second; CurImg m = curImg(kind, look, frame, turned); const int n = CUS * z;
+// The same picture for Windows. z is how many dots of the monitor one dot of the desktop covers, so a dot of the pointer is as large as a dot
+// of the desktop. That is seldom a whole number: a monitor dot between two of them gets some of each.
+static std::vector<u32> curZoom(const CurImg& m, float z, int& n) {
+    n = (int)ceilf(CUS * z - 1e-3f); std::vector<u32> o((size_t)n * n);
+    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+        const float x0 = i / z, x1 = (i + 1) / z, y0 = j / z, y1 = (j + 1) / z; float a = 0, r = 0, g = 0, b = 0;
+        for (int v = (int)y0; v < CUS && v < y1 - 1e-4f; v++) for (int u = (int)x0; u < CUS && u < x1 - 1e-4f; u++) if (const u32 c = m.p[v * CUS + u]) { const float k = (std::min(x1, u + 1.f) - std::max(x0, (float)u)) * (std::min(y1, v + 1.f) - std::max(y0, (float)v)) * z * z; a += k; r += k * (c >> 16 & 255); g += k * (c >> 8 & 255); b += k * (c & 255); }
+        if (a > .004f) o[(size_t)j * n + i] = (u32)(sat(a) * 255 + .5f) << 24 | (u32)(r / a + .5f) << 16 | (u32)(g / a + .5f) << 8 | (u32)(b / a + .5f); }
+    return o;
+}
+static HCURSOR osCursor(int kind, int look, int frame, bool turned, float zoom) {
+    if (kind == CU_NONE) return nullptr; const int z32 = clampv((int)(zoom * 32 + .5f), 16, 255); const float z = z32 / 32.f; static std::map<int, HCURSOR> had; if (look != 3) frame %= GLASS; int key = ((((frame * 2 + turned) * 256 + z32) * 8 + look) * 16) + kind; auto it = had.find(key); if (it != had.end()) return it->second; CurImg m = curImg(kind, look, frame, turned); int n; const std::vector<u32> pic = curZoom(m, z, n);
     BITMAPV5HEADER h = {}; h.bV5Size = sizeof h; h.bV5Width = n; h.bV5Height = -n; h.bV5Planes = 1; h.bV5BitCount = 32; h.bV5Compression = BI_BITFIELDS; h.bV5RedMask = 0xFF0000; h.bV5GreenMask = 0xFF00; h.bV5BlueMask = 0xFF; h.bV5AlphaMask = 0xFF000000; void* px = nullptr; HDC dc = GetDC(0); HBITMAP col = CreateDIBSection(dc, (BITMAPINFO*)&h, DIB_RGB_COLORS, &px, 0, 0); ReleaseDC(0, dc); if (!col) return LoadCursor(0, IDC_ARROW);
-    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) ((u32*)px)[j * n + i] = m.p[j / z * CUS + i / z]; std::vector<u8> no((size_t)(n + 15) / 16 * 2 * n, 0); HBITMAP mask = CreateBitmap(n, n, 1, 1, no.data()); ICONINFO ii = { FALSE, (DWORD)(m.hx * z + (turned ? z - 1 : 0)), (DWORD)(m.hy * z + (turned ? z - 1 : 0)), mask, col }; HCURSOR c = (HCURSOR)CreateIconIndirect(&ii); DeleteObject(col); DeleteObject(mask); if (!c) return LoadCursor(0, IDC_ARROW); had[key] = c; return c;
+    memcpy(px, pic.data(), pic.size() * 4); std::vector<u8> no((size_t)(n + 15) / 16 * 2 * n, 0); HBITMAP mask = CreateBitmap(n, n, 1, 1, no.data()); ICONINFO ii = { FALSE, (DWORD)std::max(0.f, turned ? (m.hx + 1) * z - 1 : m.hx * z), (DWORD)std::max(0.f, turned ? (m.hy + 1) * z - 1 : m.hy * z), mask, col }; HCURSOR c = (HCURSOR)CreateIconIndirect(&ii); DeleteObject(col); DeleteObject(mask); if (!c) return LoadCursor(0, IDC_ARROW); had[key] = c; return c;
 }
 // pointer trails, for people who lose things
 static void curTrails(int x, int y, int kind, int look, double now, bool turned) {

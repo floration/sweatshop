@@ -5,7 +5,7 @@
 struct MineWin : Win {
     static const int C = 24; int nx = 9, ny = 9, mx = 0, my = 0, cx = -1, cy = -1, fx = -1, fy = -1; bool hold = false, faceHold = false, won = false, over = false, told = false; float t = 0, tst = 0, endT = 0; std::vector<float> at_; str note;
     MineWin() { title = "Minefinder"; icon = "bomb"; size(GS.mineLvl); }
-    void size(int l) { static const int S[3][2] = { { 9, 9 }, { 16, 16 }, { 30, 16 } }; GS.mineLvl = l; nx = S[l][0]; ny = S[l][1]; w = nx * C + 26; h = ny * C + 126; if (l == 2) { if (x < 0) y = 70; x = SW - w - 142; /* Binny stands on the right */ } if (x >= 0) { x = clampv(x, 0, SW - w); y = clampv(y, 0, SH - 30 - h); } fresh(); }
+    void size(int l) { static const int S[3][2] = { { 9, 9 }, { 16, 16 }, { 30, 16 } }; GS.mineLvl = l; nx = S[l][0]; ny = S[l][1]; w = nx * C + 26; h = ny * C + 126; if (l == 2) { if (x < 0) y = 70; x = std::max(0, SW - w - 142); /* Binny stands on the right */ } if (x >= 0) { x = clampv(x, 0, std::max(0, SW - w)); y = clampv(y, 0, std::max(0, SH - BAR - h)); } fresh(); }
     void fresh() { mx = DR.i(nx); my = DR.i(ny); cx = cy = fx = fy = -1; hold = won = over = told = false; t = tst = endT = 0; at_.assign((size_t)nx * ny, 1e9f); note = "One mine. One click."; }
     int num_(int a, int b) const { return abs(a - mx) <= 1 && abs(b - my) <= 1; }
     void click(int a, int b) {

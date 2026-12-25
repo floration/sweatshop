@@ -28,6 +28,8 @@ CONTROLS
   Backspace        one page back
   F5               reload
   F11, Alt+Enter   full screen
+  Ctrl + Alt       lets the mouse out of the television; a click on the picture takes
+                   it back. Alt+Tab lets it go too. Control Panel, Mouse turns this off
   In games         arrows or WASD, and Space
   Apple Eater      arrows, WASD or the phone's 2 4 6 8, Enter to choose, Esc back
   Minefinder       one click. Right-click plants a flag, F2 is a new field
@@ -44,7 +46,9 @@ CONTROLS
   come by themselves and sign the guestbook.
   The Control Panel has a window for each kind of setting: Display (screen saver,
   wallpaper, monitor), Mouse, Sounds and Modem.
-  Display, Monitor: a real tube with dots, stripes or slots in front of the phosphor,
+  Display, Monitor: the desktop has 640 x 480, 800 x 600 or 1024 x 768 pixels. A game
+  that needs more than that switches the monitor while it is open, as they did.
+  Below that: a real tube with dots, stripes or slots in front of the phosphor,
   with a cheap or a good cable, or a flat screen that changes nothing. Quality: Auto
   starts high and goes down by itself when the graphics card is too slow. HDR is used
   when Windows has it switched on for the monitor, and then has a check box here.
@@ -72,7 +76,9 @@ BUILDING
   file it only tests the internet.
   With the word crt in that file it only tests the television, with scenes only its hard
   cases (dark, bright, colorful, contrasty, fast, odd windows), with settings only its
-  sliders (every one at both ends), with look only the icons.
+  sliders (every one at both ends), with modes only the three sizes of the desktop (what
+  fits, where lines and colors sit, whether the pointer can leave), with look only the
+  icons.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
@@ -111,8 +117,12 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
   Screen, glass and frame are separate; glass and frame have a switch of their own.
   The shape of the tube is in tubeAt(), once in crt_tube.h for the mouse and once in
   crt_common.glsl for the picture: change both.
-  A scan line needs 2.4 dots of the window. On a 4K screen each of the 768 rows has
-  its own line; on smaller ones two or three rows share one, so text stays readable.
+  Scan lines and mask are locked to the pixels of the desktop: one row is one line, and
+  one column is one group of red, green and blue. That needs 2.4 dots of your monitor
+  for each pixel: 640 x 480 has it from a picture 1152 dots high (full screen at 1440p),
+  all three sizes have it in 4K. With fewer dots two or three pixels share a line and a
+  group, always a whole number, so nothing drifts. crtShare() in crt_material.h decides.
+  The sizes are the list MODES in gfx.h. The pointer is scaled to the same pixels.
 
 
 WHERE THINGS ARE

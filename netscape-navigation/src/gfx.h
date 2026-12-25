@@ -1,4 +1,4 @@
-// gfx.h - the 1024 x 768 screen, text, bevels, and the pool that rolls ggeocities gifs in the background
+// gfx.h - the screen of the 1997 computer, text, bevels, and the pool that rolls ggeocities gifs in the background
 #pragma once
 #include "geo/gen.h"
 typedef std::string str;
@@ -10,11 +10,14 @@ static str num(long long v) { return std::to_string(v); }
 static bool has(const str& s, const char* k) { return s.find(k) != str::npos; }
 static str swapAll(str s, const str& a, const str& b) { size_t p = 0; while ((p = s.find(a, p)) != str::npos) { s.replace(p, a.size(), b); p += b.size(); } return s; }
 
-static const int SW = 1024, SH = 768;
+// The desktop can have three sizes, all 4 : 3. Only setMode() changes them; whoever keeps a picture of the screen has to look at SW and SH again.
+struct Mode { int w, h; }; static const Mode MODES[] = { { 640, 480 }, { 800, 600 }, { 1024, 768 } }; static const int NMODE = 3;
+static int SW = 1024, SH = 768; static double g_modeAt = -1e9;   // when it was changed the last time
 static std::vector<u32> g_scr((size_t)SW * SH);
 struct Box { int x, y, w, h; bool in(int a, int b) const { return a >= x && b >= y && a < x + w && b < y + h; } };
 struct Surf { u32* p; int w, h; Box c; };                       // what is being drawn on: the screen, or the little screen of a game
 static Surf S0 = { g_scr.data(), SW, SH, { 0, 0, SW, SH } }, * SF = &S0;
+static void setMode(int i) { SW = MODES[i].w; SH = MODES[i].h; g_scr.assign((size_t)SW * SH, 0); S0 = { g_scr.data(), SW, SH, { 0, 0, SW, SH } }; SF = &S0; }
 static Box meet(Box a, Box b) { int x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y), x1 = std::min(a.x + a.w, b.x + b.w), y1 = std::min(a.y + a.h, b.y + b.h); return { x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0) }; }
 struct ClipTo { Box old; ClipTo(Box b) : old(SF->c) { SF->c = meet(old, b); } ~ClipTo() { SF->c = old; } };
 static float lumu(u32 c) { return ((c >> 16 & 255) * .3f + (c >> 8 & 255) * .59f + (c & 255) * .11f) / 255; }

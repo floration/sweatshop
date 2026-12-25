@@ -34,27 +34,22 @@ vec3 beam(vec2 r, vec2 g, vec2 b) {
     return c;
 }
 
-// How much of a stripe of width w around the middle c falls on the dot from x to x + 1, with a period of p
-float stripe(float x, float c, float w, float p) {
-    float d = mod(x + 0.5 - c + p * 0.5, p) - p * 0.5;
-    return clamp(min(d + 0.5, w * 0.5) - max(d - 0.5, -w * 0.5), 0.0, 1.0);
-}
-vec3 mask(vec2 f) {                                                     // f = a whole number of window dots. The average is 1
-    float p = m.mask.y, w = p / 3.0; vec3 c = vec3(0); f -= floor(m.win.zw);
-    if (m.mask.x < 0.5) {                                               // three dots: every other row is moved by half a group
-        float h = max(2.0, floor(p * 0.62 + 0.5)), row = floor(f.y / h), at = fract(f.y / h), sh = mod(row, 2.0) * floor(p * 0.5 + 0.5);
-        for (int i = 0; i < 3; i++) c[i] = stripe(f.x + sh, (float(i) + 0.5) * w, w, p) * 3.0;
-        float v = (at + 0.5 / h - 0.5) * 2.0; c *= h > 2.5 ? 1.22 * (1.0 - 0.55 * v * v) : 1.0;
-    } else {
-        for (int i = 0; i < 3; i++) c[i] = stripe(f.x, (float(i) + 0.5) * w, w, p) * 3.0;
-        if (m.mask.x > 1.5) {                                           // slots: the stripes have bridges, next to each other at different heights
-            float h = p * 2.0, s = mod(floor(f.x / p), 2.0) * p, at = mod(f.y + s, h); c *= at < 1.0 ? 0.35 : 1.0 + 0.65 / (h - 1.0);
-        }
-    }
-    return c;
+// The mask is fixed to the glass and to the dots of the desktop: group q.x, q.y covers m.mask.y of them each way, begins with red where
+// they begin, and has one scan line through its middle. So the lines, the mask and the desktop can never drift against each other.
+// What can drift is the monitor this is seen on, so the pattern is made of waves and those too fine for the monitor are left out.
+// w = groups for each window dot, across and down. The average is 1.
+float seen(float f) { return 1.0 - smoothstep(0.36, 0.5, f); }          // f = waves for each window dot. Half a wave is the finest there is
+float turns(float x) { return clamp(1.27 * sin(PI * x), -1.0, 1.0); }   // 1 in the even groups, -1 in the odd ones, with soft borders
+vec3 mask(vec2 q, vec2 w) {
+    vec3 at = 2.0 * PI * (q.x - vec3(0.5, 1.5, 2.5) / 3.0);             // three stripes in a group, each a third of it wide
+    float side = m.mask.x < 0.5 ? turns(q.y) : 1.0;                     // dots: every other row is moved by half a group
+    vec3 c = 1.0 + 1.654 * seen(w.x) * side * cos(at) + 0.827 * seen(2.0 * w.x) * cos(2.0 * at);
+    if (m.mask.x > 1.5) c *= 1.0 - 0.5 * seen(w.y) * turns(q.x) * cos(2.0 * PI * q.y);   // slots: bridges, next to each other at different heights
+    return max(c, 0.0);
 }
 void main() {
     vec2 p = fromMiddle(gl_FragCoord.xy), b = tubeAt(p), uv = b * 0.5 + 0.5; float d = glassEdge(b);
+    vec2 group = uv * RES / m.mask.y, gx = dFdx(group), gy = dFdy(group);
     if (d > 0.02) { o = vec4(0, 0, 0, 1); return; }
     vec2 e = (1.0 - abs(b)) * m.pic.xy * 0.5; float in_ = clamp(min(e.x, e.y) + 0.5, 0.0, 1.0);   // the edge of the picture, one window dot soft
     // The red and the blue gun are adjusted for the middle and drift apart toward the corners. On top of that the thick glass bends
@@ -63,7 +58,7 @@ void main() {
     vec3 c = beam(clamp(uv + m.conv.xy * miss + lens, 0.0, 1.0), clamp(uv, 0.0, 1.0), clamp(uv + m.conv.zw * miss - lens, 0.0, 1.0)) * in_;
 
     // Bright phosphor fills its hole in the mask and spills over, so the mask is deepest in the middle grays
-    vec3 k = mask(floor(gl_FragCoord.xy)), depth = m.mask.z * (1.0 - 0.52 * clamp(c, 0.0, 1.0));
+    vec3 k = mask(group, vec2(length(vec2(gx.x, gy.x)), length(vec2(gx.y, gy.y)))), depth = m.mask.z * (1.0 - 0.52 * clamp(c, 0.0, 1.0));
     c *= mix(vec3(1.0), k, depth);
     if (m.mask.w > 0.5) {                                               // the two wires that hold the grille
         float w = 2.0 / m.pic.y, y = min(abs(b.y + 0.34), abs(b.y - 0.34));

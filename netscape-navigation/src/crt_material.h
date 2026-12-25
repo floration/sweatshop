@@ -4,7 +4,7 @@
 // The same fields in the same order as "uniform Mat" in shaders/crt_common.glsl, which explains each of them
 struct CrtMat {
     float win[4], pic[4], tube[4], arc[4], beam[4], mask[4], glow[4], conv[4], sync[4], sig[4], keep[4], power[4], cab[4], seed[4];
-    float lamp[4], show[4], qual[4], look[4], plastic[4], wear[4], room[4];
+    float lamp[4], show[4], qual[4], look[4], plastic[4], wear[4], room[4], res[4];
 };
 static void set4(float* to, float a, float b, float c, float d) { to[0] = a; to[1] = b; to[2] = c; to[3] = d; }
 
@@ -18,18 +18,23 @@ struct CrtMoment {
     float warm, hdrWhite, hdrPeak;                         // warm-up 0..1; the monitor in units of 80 nits, white 0 = not HDR
 };
 
+// Lines and mask belong to the dots of the desktop. A scan line, or a group of red, green and blue, needs 2.4 window dots to be seen
+// without false patterns; where a desktop dot has fewer than that, two or three of them share one. Always whole numbers, so that
+// every dot of the desktop sits in the same place of its group.
+static const float CRT_SEEN = 2.4f;
+static int crtShare(float windowDots) { return clampv((int)ceilf(CRT_SEEN / std::max(windowDots, .1f) - 1e-3f), 1, 24); }
+
 static CrtMat crtMaterial(const CrtMoment& f, Rng& rng) {
     CrtMat m = {};
     float ox, oy, sw, sh;
     fitPicture(f.w, f.h, ox, oy, sw, sh);
     const float dots = sh / SH, hw = f.w / sh, hh = f.h / sh;      // window dots for each picture dot; half the window, in half screen heights
 
-    // A scan line needs 2.4 window dots to be seen. The desktop has 768 rows, so on a small window the beam paints two or three rows at
-    // once; from about 1840 picture dots in height (a 4K monitor) every row has a line of its own. That costs three times the samples,
-    // so not in low quality.
-    const float rows = clampv(ceilf(2.4f / std::max(dots, .1f)), f.quality > 1 ? 1.f : 2.f, 8.f);
+    // A line for every row costs three times the samples, so not in low quality
+    const int share = crtShare(dots);
     set4(m.win, f.w, f.h, ox, oy);
-    set4(m.pic, sw, sh, rows, f.dt);
+    set4(m.pic, sw, sh, (float)std::max(share, f.quality > 1 ? 1 : 2), f.dt);
+    set4(m.res, (float)SW, (float)SH, 0, 0);
 
     // the glass
     float ax, ay;
@@ -38,11 +43,11 @@ static CrtMat crtMaterial(const CrtMoment& f, Rng& rng) {
     set4(m.arc, ax, ay, TUBE_PAST, TV.dispersion * 1e-3f);
     set4(m.glow, TV.halation, TV.halo_ring, TV.phosphor_gray * .01f, TV.glass_tint);
 
-    // beam and mask. A group of red, green and blue needs 3 whole window dots, the round dots of a shadow mask 4
-    const float pitch = std::max(f.mask == 0 ? 4.f : 3.f, floorf(sh / 420 * TV.mask_size + .5f));
+    // beam and mask
     set4(m.beam, TV.spot_dark, TV.spot_bright, TV.brightness, TV.gamma);
-    set4(m.mask, (float)f.mask, pitch, TV.mask_depth, f.mask == 1 ? 1.f : 0.f);
-    set4(m.conv, .30f * TV.convergence, -.10f * TV.convergence, -.27f * TV.convergence, .12f * TV.convergence);
+    set4(m.mask, (float)f.mask, floorf(share * TV.mask_size + .5f), TV.mask_depth, f.mask == 1 ? 1.f : 0.f);
+    const float miss = TV.convergence * SW / 1024;                 // the guns miss by the same distance on the glass, whatever they paint
+    set4(m.conv, .30f * miss, -.10f * miss, -.27f * miss, .12f * miss);
     set4(m.look, TV.corner_falloff, TV.damper_wires, TV.sag * .01f, TV.glass_reflection);
 
     // the phosphor: green glows a little longer than red, and red longer than blue

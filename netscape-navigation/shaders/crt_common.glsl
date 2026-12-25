@@ -7,7 +7,7 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 tube;    // radius of the glass, distance of the eye, barrel error of the yoke, corner radius of the glass
     vec4 arc;     // half angles the picture covers across and down; how far the glass goes on past the picture; dispersion of the glass
     vec4 beam;    // width of the beam when dark, when bright (1 = one scan line); brightness; gamma of the gun
-    vec4 mask;    // kind (0 dots, 1 grille, 2 slots), width of one RGB group in window dots, depth, damper wires
+    vec4 mask;    // kind (0 dots, 1 grille, 2 slots), dots of the desktop that share one RGB group, depth, damper wires
     vec4 glow;    // light that spreads inside the glass, light that is thrown back from its front as a ring, unlit phosphor, tint of the glass
     vec4 conv;    // red gun x, y and blue gun x, y: how far they miss in the corners, in picture dots
     vec4 sync;    // line jitter, slow wobble, bent first lines (all in picture dots); phase of the wobble
@@ -23,6 +23,7 @@ layout(set = 0, binding = 0, std140) uniform Mat {
     vec4 plastic; // yellowing, roughness, scratches, part of the surface with a speck of dust on it
     vec4 wear;    // dirt in the corners, how much the bezel mirrors, smears on the glass
     vec4 room;    // brightness of the lamp, of the window, and of the light that bounces around
+    vec4 res;     // size of the desktop in dots
 } m;
 layout(set = 0, binding = 1) uniform sampler2D texA;
 layout(set = 0, binding = 2) uniform sampler2D texB;
@@ -30,7 +31,7 @@ layout(set = 0, binding = 3) uniform sampler2D texC;
 layout(set = 0, binding = 4) uniform sampler2D texD;
 layout(set = 0, binding = 5) uniform sampler2D texE;
 layout(set = 0, binding = 6) uniform sampler2D texF;
-const vec2 RES = vec2(1024.0, 768.0);
+#define RES m.res.xy
 const float ASP = 4.0 / 3.0, PI = 3.14159265;
 const vec2 LITBOX = vec2(ASP, 1.0) * 1.03;                 // half size of the part of the window that the light picture covers
 

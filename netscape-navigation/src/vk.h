@@ -35,12 +35,12 @@ struct Vkr {
     HWND hwnd; VkInstance inst; VkSurfaceKHR surf; VkPhysicalDevice pd; VkDevice dev; VkQueue q; uint32_t qf;
     VkPhysicalDeviceMemoryProperties mp; VkFormat fmt; VkPipelineLayout pl; VkPipeline pipe; VkDescriptorSetLayout dsl; VkDescriptorSet set;
     VkCommandPool pool; VkSwapchainKHR sc = 0; VkExtent2D ext = { 0, 0 };
-    std::vector<VkImage> imgs; std::vector<VkImageView> views; std::vector<VkSemaphore> done; VkImage pic; VkImageView picView;
+    std::vector<VkImage> imgs; std::vector<VkImageView> views; std::vector<VkSemaphore> done; VkImage pic = 0; VkImageView picView; VkDeviceMemory picMem; int pw = 0, ph = 0; VkSampler sm;   // pic: the desktop, pw x ph
     struct Frame { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer buf; void* map; } fr[2];
     int fi = 0; bool dirty = false, fresh = true, got = false; uint32_t idx = 0; VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
 };
 static Vkr V;
-struct PresentPC { float win[2], off[2], size[2], hdr; };
+struct PresentPC { float win[2], off[2], size[2], res[2], hdr; };
 static bool g_hdr = true;   // use HDR when the monitor is in HDR mode
 static bool g_quiet = false; static float g_time = 0, g_on = 1; static bool g_crt = true;
 static void fatal(const char* m) { if (g_quiet) { FILE* f = fopen("test_results\\test.log", "a"); if (f) { fprintf(f, "FATAL %s\n", m); fclose(f); } } else MessageBoxA(0, m, "NETSCAPE NAVIGATION", MB_ICONERROR); ExitProcess(1); }
@@ -97,6 +97,12 @@ static void fitPicture(float w, float h, float& ox, float& oy, float& sw, float&
 #include "crt.h"
 // Only the two passes that draw for the monitor itself know its format
 static void vkrFormat(VkFormat f) { V.fmt = f; if (V.pipe) vkDestroyPipeline(V.dev, V.pipe, 0); V.pipe = makePipe(SPV_FRAG, sizeof SPV_FRAG, { f }, V.pl); if (C.pl) crtOutputPipe(); }
+// The picture of the desktop, again whenever the desktop has changed its size. Nothing may be on the graphics card
+static void vkrDesktop() {
+    if (V.pic) { vkDestroyImageView(V.dev, V.picView, 0); vkDestroyImage(V.dev, V.pic, 0); vkFreeMemory(V.dev, V.picMem, 0); }
+    makeImage(SW, SH, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, V.pic, V.picView, &V.picMem); V.pw = SW; V.ph = SH; V.fresh = true;
+    VkDescriptorImageInfo ii = { V.sm, V.picView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = V.set; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(V.dev, 1, &w, 0, 0);
+}
 
 static void vkrInit(HINSTANCE hi, HWND hwnd) {
     V.hwnd = hwnd; HMODULE lib = LoadLibraryA("vulkan-1.dll"); if (!lib) fatal("vulkan-1.dll not found. Install or update your graphics driver.");
@@ -114,26 +120,35 @@ static void vkrInit(HINSTANCE hi, HWND hwnd) {
     float prio = 1; VkDeviceQueueCreateInfo qci = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qci.queueFamilyIndex = V.qf; qci.queueCount = 1; qci.pQueuePriorities = &prio; const char* dext[] = { "VK_KHR_swapchain" }; VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; f13.dynamicRendering = VK_TRUE;
     VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &f13; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.enabledExtensionCount = 1; dci.ppEnabledExtensionNames = dext; VKC(vkCreateDevice(V.pd, &dci, 0, &V.dev)); vkGetDeviceQueue(V.dev, V.qf, 0, &V.q);
     uint32_t fn = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, V.surf, &fn, 0); std::vector<VkSurfaceFormatKHR> fs(fn); vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, V.surf, &fn, fs.data()); V.fmt = fs[0].format; for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { V.fmt = f.format; break; } V.plain = V.fmt;
-    VkSamplerCreateInfo smi = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VkSampler sm; VKC(vkCreateSampler(V.dev, &smi, 0, &sm));
+    VkSamplerCreateInfo smi = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(V.dev, &smi, 0, &V.sm));
     VkDescriptorSetLayoutBinding lb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dli.bindingCount = 1; dli.pBindings = &lb; VKC(vkCreateDescriptorSetLayout(V.dev, &dli, 0, &V.dsl));
     VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 }; VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = 1; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps; VkDescriptorPool dp; VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &dp)); VkDescriptorSetAllocateInfo dai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; dai.descriptorPool = dp; dai.descriptorSetCount = 1; dai.pSetLayouts = &V.dsl; VKC(vkAllocateDescriptorSets(V.dev, &dai, &V.set));
     VkPushConstantRange pcr = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PresentPC) }; VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pli.setLayoutCount = 1; pli.pSetLayouts = &V.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr; VKC(vkCreatePipelineLayout(V.dev, &pli, 0, &V.pl));
     vkrFormat(V.fmt);
     VkCommandPoolCreateInfo cpi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = V.qf; VKC(vkCreateCommandPool(V.dev, &cpi, 0, &V.pool));
-    for (auto& f : V.fr) { VkCommandBufferAllocateInfo cai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; cai.commandPool = V.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(V.dev, &cai, &f.cb)); VkFenceCreateInfo fci = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(V.dev, &fci, 0, &f.fence)); VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(V.dev, &si, 0, &f.acq)); makeBuffer(SW * SH * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, f.buf, &f.map); }
-    makeImage(SW, SH, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, V.pic, V.picView); VkDescriptorImageInfo ii = { sm, V.picView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = V.set; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(V.dev, 1, &w, 0, 0); crtInit(sm);
+    for (auto& f : V.fr) { VkCommandBufferAllocateInfo cai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; cai.commandPool = V.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(V.dev, &cai, &f.cb)); VkFenceCreateInfo fci = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(V.dev, &fci, 0, &f.fence)); VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(V.dev, &si, 0, &f.acq)); makeBuffer(MODES[NMODE - 1].w * MODES[NMODE - 1].h * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, f.buf, &f.map); }   // large enough for every size of the desktop
+    vkrDesktop(); crtInit(V.sm);
 }
-// the mouse: from a dot of the window to a dot of the desktop, through the same glass the picture is seen through
-static void toPic(float w, float h, int& x, int& y) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); float a = (x + .5f - ox) / sw * 2 - 1, b = (y + .5f - oy) / sh * 2 - 1; if (g_crt) tubeAt(a * TUBE_ASP, b, a, b); x = (int)floorf((a * .5f + .5f) * SW); y = (int)floorf((b * .5f + .5f) * SH); }
+// ------------------------------------------------------------------ the mouse
+// From a dot of the window to a place on the picture, -1..1, through the same glass the picture is seen through
+static void onPic(float w, float h, int x, int y, float& a, float& b) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); a = (x + .5f - ox) / sw * 2 - 1; b = (y + .5f - oy) / sh * 2 - 1; if (g_crt) tubeAt(a * TUBE_ASP, b, a, b); }
+static void toPic(float w, float h, int& x, int& y) { float a, b; onPic(w, h, x, y, a, b); x = (int)floorf((a * .5f + .5f) * SW); y = (int)floorf((b * .5f + .5f) * SH); }
+static bool inPic(float w, float h, int x, int y) { float a, b; onPic(w, h, x, y, a, b); return fabsf(a) < 1 && fabsf(b) < 1; }
+// The nearest dot of the window that is on the picture. tubeAt() is nearly the identity, so correcting by the error finds the way back through it
+static void intoPic(float w, float h, int& x, int& y) {
+    if (inPic(w, h, x, y)) return; float ox, oy, sw, sh, a, b; fitPicture(w, h, ox, oy, sw, sh); onPic(w, h, x, y, a, b); const float ta = clampv(a, -1 + 3 / sw, 1 - 3 / sw), tb = clampv(b, -1 + 3 / sh, 1 - 3 / sh); float p = ta, q = tb;
+    if (g_crt) for (int i = 0; i < 12; i++) { float u, v; tubeAt(p * TUBE_ASP, q, u, v); p = clampv(p + ta - u, -1.f, 1.f); q = clampv(q + tb - v, -1.f, 1.f); } x = (int)floorf(ox + (p * .5f + .5f) * sw); y = (int)floorf(oy + (q * .5f + .5f) * sh);
+}
 
 static void record(VkCommandBuffer cb, Vkr::Frame& f, const u32* px, VkImage dst, VkImageView dv, VkExtent2D e) {
-    memcpy(f.map, px, SW * SH * 4); imgBarrier(cb, V.pic, V.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT); V.fresh = false;
+    if (V.pw != SW || V.ph != SH) { vkrDesktop(); crtDesktop(); }
+    memcpy(f.map, px, (size_t)SW * SH * 4); imgBarrier(cb, V.pic, V.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT); V.fresh = false;
     VkBufferImageCopy bc = {}; bc.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; bc.imageExtent = { (u32)SW, (u32)SH, 1 }; vkCmdCopyBufferToImage(cb, f.buf, V.pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
     imgBarrier(cb, V.pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     imgBarrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
     if (g_crt) { crtRecord(cb, dv, e); return; } C.held = false;   // the phosphor forgets while the television is away
     beginDraw(cb, &dv, 1, e); vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pipe); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pl, 0, 1, &V.set, 0, 0);
-    PresentPC pc = { { (float)e.width, (float)e.height } }; pc.hdr = V.hdr.on ? V.hdr.white / 80 : 0; fitPicture(pc.win[0], pc.win[1], pc.off[0], pc.off[1], pc.size[0], pc.size[1]); vkCmdPushConstants(cb, V.pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRendering(cb);
+    PresentPC pc = { { (float)e.width, (float)e.height } }; pc.hdr = V.hdr.on ? V.hdr.white / 80 : 0; pc.res[0] = (float)SW; pc.res[1] = (float)SH; fitPicture(pc.win[0], pc.win[1], pc.off[0], pc.off[1], pc.size[0], pc.size[1]); vkCmdPushConstants(cb, V.pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRendering(cb);
 }
 // All the waiting happens in here, before the mouse is read; vkrFrame() then shows what was painted without waiting for anything.
 static bool vkrReady() {

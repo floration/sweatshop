@@ -72,7 +72,8 @@ struct StepPC { float size[2], texel[2], k; };             // for the passes tha
 static struct Crt {
     // on the graphics card
     VkImage img[CT_N]; VkImageView view[CT_N]; VkDeviceMemory mem[CT_N];
-    VkExtent2D size[CT_N] = { { SW, SH }, { SW, SH }, { SW, SH }, { 256, 192 }, { 128, 96 }, { 64, 48 }, { 32, 24 }, { 16, 12 }, { 256, 192 },
+    VkExtent2D size[CT_N] = { { 1024, 768 }, { 1024, 768 }, { 1024, 768 }, { 256, 192 },   // the first three follow the desktop, see crtDesktop()
+ { 128, 96 }, { 64, 48 }, { 32, 24 }, { 16, 12 }, { 256, 192 },
                               { 48, 36 }, { 48, 36 }, { 2, 2 }, { 2, 2 }, { 96, 72 } };
     VkDescriptorSetLayout dsl; VkPipelineLayout pl; VkPipeline pipe[CP_N]; VkDescriptorSet set[4][CP_N];
     VkBuffer ubo; CrtMat* mat; VkSampler sm; VkQueryPool qp = 0;
@@ -147,12 +148,16 @@ static void crtBindAll() {
     }
     vkUpdateDescriptorSets(V.dev, (uint32_t)writes.size(), writes.data(), 0, 0);
 }
-// Nothing is on the graphics card when this is called: vkrReady() and vkrShot() have waited.
+static void crtDrop(int t) { vkDestroyImageView(V.dev, C.view[t], 0); vkDestroyImage(V.dev, C.img[t], 0); vkFreeMemory(V.dev, C.mem[t], 0); }
+// Nothing is on the graphics card when these are called: vkrReady() and vkrShot() have waited.
+static void crtDesktop() {                                 // the desktop has another size
+    for (int t : { CT_SIGNAL, CT_PHOS0, CT_PHOS1 }) { crtDrop(t); crtTarget(t, SW, SH); }
+    C.blank = true; C.held = false;
+    if (C.size[CT_SCENE].width) crtBindAll();              // otherwise crtResize() is about to do it
+}
 static void crtResize(VkExtent2D e, double now) {
     if (C.size[CT_SCENE].width == e.width && C.size[CT_SCENE].height == e.height) return;
-    if (C.size[CT_SCENE].width) for (int t = CT_SIZED; t < CT_N; t++) {
-        vkDestroyImageView(V.dev, C.view[t], 0); vkDestroyImage(V.dev, C.img[t], 0); vkFreeMemory(V.dev, C.mem[t], 0);
-    }
+    if (C.size[CT_SCENE].width) for (int t = CT_SIZED; t < CT_N; t++) crtDrop(t);
     for (int t : { CT_SCREEN, CT_SCENE, CT_LIT, CT_COLOR, CT_REACH }) crtTarget(t, e.width, e.height);
     crtTarget(CT_GLASS, (e.width + 1) / 2, (e.height + 1) / 2);
     for (int i = 0; i < 5; i++) crtTarget(CT_B0 + i, e.width >> (2 + i), e.height >> (2 + i));
@@ -213,7 +218,7 @@ static void crtInit(VkSampler sm) {
     void* map;
     makeBuffer(sizeof(CrtMat), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, C.ubo, &map);
     C.mat = (CrtMat*)map;
-    for (int t = 0; t < CT_SIZED; t++) crtTarget(t, C.size[t].width, C.size[t].height);
+    for (int t = 0; t < CT_SIZED; t++) if (t <= CT_PHOS1) crtTarget(t, SW, SH); else crtTarget(t, C.size[t].width, C.size[t].height);
     crtSets();
 
     VkPushConstantRange pcr = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(StepPC) };
